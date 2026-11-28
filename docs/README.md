@@ -1,0 +1,12 @@
+# 文档索引
+
+文档体系（各类文档写什么、三个稳定层级、改动门槛、决策流程）的唯一出处是 [ADR-0002](adr/0002-docs-and-decision-flow.md)，本文只做索引。
+
+| 文档 | 用途 |
+| --- | --- |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | 骨架摘要，每节链接到主管 ADR |
+| [requirements.md](requirements.md) | 需求基线与用户裁定（§9） |
+| [adr/](adr/README.md) | 全部决定（0001–0040） |
+| [ADR-0040](adr/0040-api-inventory.md) | 接口清单与页面映射 |
+| `guides/` | 新增模块、新增游戏、编码约定、测试规范（实施时编写） |
+| `roadmap.md` | 里程碑与待议（ADR 全部采纳后编写） |

@@ -1,0 +1,81 @@
+# ADR-0027：游戏 SDK 与声明
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+游戏是平台的使用方。用户：「通用优先……先做通用性,换个游戏,也能发现,而不是高度自定义」；不做游戏前端插件（「你考虑太复杂了」）。ERP3 的 `@gaerp/sdk` 纯声明式接入被珠车验证有效，但导出面过宽（约 80 行重导出，平台内部类型外泄）。
+
+## 决定
+
+### 1. 游戏是什么
+
+`games/<游戏>/` 是一个 TS 包，只依赖 `@erp4/sdk`：
+
+```text
+games/<游戏>/
+  module.ts        defineGame({...})：纯声明
+  src/shared/      两端共用的纯算法（ADR-0028）
+  src/server/      仅服务端的算法与适配（PNG 解码、打包）
+  player/          Phaser 试玩器（ADR-0029）
+  test/            单元测试（只靠 SDK）与 harness 集成测试
+  README.md        产品、生产、册与导出、试玩器
+```
+
+- **静态注册**：host 的 `GAMES = [...]` 显式列出；不做目录扫描与动态加载。
+- 游戏上线 = 代码登记；下线 = 从清单移除（定时任务随之删除、接口 404、数据保留）。
+- 平台代码不出现游戏特例。
+
+### 2. `defineGame`
+
+```ts
+export default defineGame({
+  id: "bead-bus", title: "珠车", errorPrefix: "BEAD_BUS",
+  products: [theme, artwork, level],          // ADR-0023
+  jobs: [themeRecord, artGenerate, artSelect, levelMake, levelsMake],  // ADR-0025
+  presets: [], preferences: [ranked],
+  allocators: [curveAllocator(levelCurve)],                 // ADR-0026：曲线是参数，不单独登记
+  exporters: [levels(levelCurve)], players: [levelPlayer, levelPreview, artworkViewer],  // ADR-0029
+  errors: [ARTWORK_SIZE_MISMATCH, …], schedules: [],
+});
+```
+
+声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`）。
+
+### 3. 装配校验
+
+一次报全：id 与前缀唯一；产品、Job 类型、偏好、分配算子、导出器、试玩器内部引用存在；分配算子与导出器的曲线所引用的档位在 `default_grades` 中；属性名 snake_case、类型合法（ADR-0023）；游戏参数不撞平台保留键 `preference`、`target_grade`（ADR-0025）；预设参数合 schema；错误码带前缀且有中文标题；参数 schema 能转成 JSON Schema。
+
+### 4. 游戏上下文（执行时）
+
+Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readInput(role, index?)`、`readEvidence(id)`、`compute(task, input)`、`submitChild` / `awaitChildren`（编排）、`progress`、确定性 `now()` 与 `seed()`（来自参数或 Job id）、`fail(code, detail?)`、日志。碰不到数据库、对象存储与 HTTP。
+
+### 5. SDK 导出面
+
+| 子路径 | 内容 | 谁用 |
+| --- | --- | --- |
+| `@erp4/sdk` | 声明函数、`GameContext` 等类型、错误辅助、`itemRef` / `gradeRef`、曲线纯函数与曲线分配辅助（ADR-0026） | 游戏 `module.ts`、`src/server` |
+| `@erp4/sdk/play` | 试玩器协议类型与客户端（浏览器可用） | 游戏 `player/`、工作台 |
+| `@erp4/sdk/testing` | 单元测试辅助（伪造上下文） | 游戏测试 |
+
+平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。
+
+### 6. 新游戏
+
+脚手架命令 `cli dev new-game <id>` 复制 `example` 模板并改名；接入清单写在 `docs/guides/new-game.md`。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 动态加载游戏 | 单人内部工具收益小，装配与测试变复杂 |
+| 游戏直接用平台服务 | 游戏会碰到数据库，平台无法保证确定性与冻结 |
+
+## 后果
+
+- 新游戏 = 复制模板、写声明与算法，不改平台。
+
+## 依据
+
+- 需求基线 §5；ERP3 `packages/sdk/index.ts`、`docs/guides/new-game.md`、ADR-0020。

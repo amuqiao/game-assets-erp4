@@ -1,0 +1,85 @@
+# ADR-0032：页面范式与组件复用
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+ERP3 工作台 38,185 行，大于整个后端；对象描述引擎加自写部件（列表工具栏、抽屉栈、表单渲染器、吸顶、列宽）导致四轮返工。用户要求「前端依赖成熟组件和范式」「以能够复用成熟组件为目标」，并在多轮反馈中确立 Ant Design Pro 的页面范式（页头固定含页签、主体唯一滚动区、表头吸顶、底部批量栏）。ProComponents 稳定版（2.8.10）只支持 antd 4/5，3.x 仍是 beta（npm 核实 2026-11-28）；用户裁定用 antd 6 原生组件按 Pro 的结构写。
+
+## 决定
+
+### 1. 组件准入顺序
+
+antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`react-querybuilder` + `@react-querybuilder/antd`、`react-resizable`、`qrcode.react`、`@tanstack/react-virtual`）→ 四个薄封装、列表钩子与 §2 白名单部件 → 页面内组合。新增自写部件或超出行数上限，先改本 ADR。
+
+### 2. 薄封装、列表钩子与自写部件白名单
+
+| 封装 | 对应 Pro 组件 | 内容 |
+| --- | --- | --- |
+| `PageContainer` | PageContainer | 固定页头（标题、主操作、页签；面包屑只在详情整页）+ 主体唯一滚动区 |
+| `ListTable` | ProTable 的表格部分 | 只吃 `dataSource / total / loading / columns`：antd `Table`（`tableLayout="auto"`）+ 页码分页 + 表头吸顶 + 列宽拖动（`react-resizable`）；不发请求 |
+| `DetailDrawer` | Drawer 详情 | 抽屉内浏览（ADR-0034） |
+| `StatusTag` | Tag / Badge | 五类标签规则（ADR-0035） |
+
+- 数据由页面经 TanStack Query 钩子取（`useJobs(params)`），轮询与失效走 ADR-0031；网址 ↔ 列表参数由 `useListParams(route)` 钩子同步。
+- 勾选、j / k 高亮、批量栏拆成 `useSelection`（跨页保留选中行，供 `actions` 判定）、`useRowCursor`、`BatchBar`，表格与卡片共用。
+- 封装是组件组合，不是声明式引擎：页面直接写 antd 的 `columns`、`Form.Item`、`Descriptions.items`。每个封装 props ≤ 12、单文件 ≤ 300 行。
+- 属性列只允许一个 `attributeColumn(attr)` 映射函数（游戏属性运行时才知道），是「每页显式列」的唯一例外。
+
+**自写部件白名单**（只用 antd 组件与所列库）：
+
+| 部件 | 位置 | 职责 | 行数上限 | 所用库 |
+| --- | --- | --- | --- | --- |
+| `Toolbar` | `components/list/` | 搜索、主筛选、筛选入口、排序、视图切换、列、常用视图的统一排布 | 200 | antd |
+| `FilterChips` | `components/list/` | 已选条件与清除全部 | 100 | antd |
+| `SavedViews` | `components/list/` | 常用视图（筛选 + 排序 + 视图）存本机 | 150 | antd |
+| `CardGrid` | `components/list/` | 卡片网格，共用选择与高亮 | 200 | antd |
+| `ColumnSetting` | `components/list/` | 列显隐 | 120 | antd |
+| `BatchBar` | `components/list/` | 底部批量栏 | 120 | antd |
+| `ReportView` | `components/report/` | 渲染 `ReportDocument`（`SECTION` 递归） | 200 | antd |
+| `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
+| `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
+| `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
+| `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码 | 200 | `@erp4/sdk/play`、qrcode.react |
+| `ScheduleRuleEditor` | `components/schedule/` | 执行方式 ↔ cron 的界面与纯函数 | 250 | antd |
+| `SlotMap` | `pages/album-editor/` | 册位地图与虚拟化格行 | 300 | antd、@tanstack/react-virtual |
+| `CallGraph` | `pages/game-integration/` | Job 类型调用关系（前端用全量 `/job-types` 算） | 200 | antd 与简单 SVG，不引图库 |
+| `ItemPicker` | `components/forms/` | 选件器 | 250 | antd |
+| `ConditionBuilder` | `components/forms/` | 条件构建器适配（或 `Form.List` 备选，ADR-0033） | 300 | react-querybuilder |
+| `ParamsForm` | `components/params-form/` | rjsf 外壳与按 `x-ref` 生成 uiSchema（唯一的 schema 遍历处，ADR-0033） | 200 | @rjsf/antd |
+| `CopyRef` | `components/` | 复制引用 | 80 | antd |
+
+### 3. 四种页面模板（每页只用一种）
+
+| 模板 | 结构 | 用于 |
+| --- | --- | --- |
+| 列表页 | `PageContainer`（标题 + 至多 1 主操作 + 可选页签，无面包屑）→ 主体：`Toolbar` → `FilterChips` → `ListTable` 或 `CardGrid` → `BatchBar` | 生产记录、定时生产、素材库、册、设置各页 |
+| 详情 | `DetailDrawer` 或整页路由（整页带面包屑）：头部（缩略图、名称、状态、短码、主操作）→ 平台信息紧凑表 → 分节 内容 / 关系 / 历史 | 件、Job、产品、定时任务、Job 类型 |
+| 编辑器 | `PageContainer` → 左主体 + 右选中项面板 | 册编辑（唯一） |
+| 卡片块页 | `PageContainer` → 各自独立加载的卡片块，空块折一行 | 首页、系统状态 |
+
+新建生产用列表页标题区，主体左选择右参数表单。
+
+### 4. 滚动与吸顶
+
+- 页头（含页签）固定在滚动区外；主体是唯一滚动区，工具栏与已选条件在主体里随内容滚动（Pro 范式，与 ERP3 最终裁定一致）。
+- 表头单元格 `position: sticky; top: 0`，不测量高度。
+- 禁止 antd `Table` 的 `scroll.x`、`scroll.y` 与 `sticky`：前者让 `.ant-table-content` 成为滚动盒，表头吸顶失效；后者把表头拆成第二张表、按测量对齐，会跳动错位。宽表由主体横向滚动。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| ProComponents 3.x beta | beta 依赖 |
+| 降回 antd 5 + ProComponents 2.8 | 大版本回退；用户已确认 antd 6 |
+| 对象描述引擎 | ERP3 返工根源 |
+
+## 后果
+
+- 新增一类对象 = 写一个页面目录，代码量与页面复杂度成正比；自写面以白名单为界。
+- ProComponents 3.x 稳定后可评估替换四个封装（接口形状已对齐）。
+
+## 依据
+
+- 需求基线 §6.3；ERP3 提交 `b236b94`（Pro 页面范式）、`apps/board` `data-table.tsx`（`scroll.x` 使表头吸顶失效）、ADR-0036 背景；npm 核实 `@ant-design/pro-components`、`@rjsf/antd` 6.11.1（antd `^5 || >6.3.5`）、`@react-querybuilder/antd` 8.29.0（antd `>=5.11.0`）、`react-resizable` 4.0.2。

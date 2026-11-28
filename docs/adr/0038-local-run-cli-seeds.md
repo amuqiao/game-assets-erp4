@@ -1,0 +1,44 @@
+# ADR-0038：本机运行、CLI 与种子
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Compose，仓库根 `./run.sh` 统一管理；开发库可随时清空，需要数据写种子脚本；CLI 供用户与 AI 编码助手调用（「方便我跟 agent 沟通」）。
+
+## 决定
+
+### 1. 本机运行
+
+- Docker Compose：PostgreSQL、MinIO。
+- 本机进程：api、worker、web（Vite dev server，只监听 localhost），由 PM2 管理（配置 `ecosystem.config.cjs`）。
+- `./run.sh`：`up`（起容器、迁移、起进程）、`down`、`status`（进程、端口、就绪状态、地址）、`restart [进程]`、`logs [进程]`、`migrate`、`seed`、`reset`（清空开发库并重建，需确认）、`verify`、`test`；`-h` 看全部。
+- 端口：web 5400、api 5401（试玩网关路由也挂在这里）、局域网试玩监听 5402（可选，ADR-0029）；与 ERP3 错开，可同时运行。
+
+### 2. CLI（`apps/cli`）
+
+- 只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）；写请求带 `X-Client: CLI`。
+- 命令：`erp4 api <operation_id> [--json]`（按 OpenAPI 调任意接口）、`erp4 jobs submit|get|wait|retry|cancel`、`erp4 items search|get|download`、`erp4 albums export`、`erp4 openapi`（打印合同，供 AI 助手发现接口）。
+- 开发命令 `erp4 dev …`：`seed`（种子数据）、`clear-items --game --product`（原型期清空，二次确认）、`new-game <id>`（脚手架）。
+- 输出默认人读，`--json` 机读。
+
+### 3. 种子
+
+- 每个游戏可提供种子脚本（经 CLI 提交免费 Job 生成件、建册），用假供应商；`./run.sh seed` 依次执行。
+- 开发库数据不备份，可随时 `reset`。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 全部进程跑 Docker | 本机开发调试慢 |
+| CLI 直连数据库 | 绕过合同与校验 |
+
+## 后果
+
+- AI 编码助手通过 `erp4 openapi` 与 `erp4 api` 即可使用全部能力。
+
+## 依据
+
+- ERP3 `run.sh`、ARCHITECTURE §1.1（CLI 与 AI 助手）、项目 CLAUDE.md §8。

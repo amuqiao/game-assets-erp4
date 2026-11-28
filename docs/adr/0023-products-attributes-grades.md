@@ -1,0 +1,77 @@
+# ADR-0023：产品、属性与档位
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+用户：「产品分级,是根据产品的属性进行分级的……产品分级可以随意变,但是产品的参数在产出的时候就是确定的」；属性「只放小而有类型的事实」「支持标量列表」；产品「需要登记媒体类型」；本轮裁定「属性必须有类型……否则拒绝……后端需要声明支持的类型,这些接口文档里也要说明字段类型」。档位：一个产品一条阶梯，从高到低，第一个满足的档；改规则同步重判全部件；用户裁定做试算（需求 §9）。查询的条件结构与档位约束要共用（ADR-0007）。
+
+## 决定
+
+### 1. 属性类型（封闭集合，平台声明）
+
+| 类型 | 值形状（JSON） | 可选约束 |
+| --- | --- | --- |
+| `STRING` | 字符串 | `min_length`、`max_length` |
+| `INTEGER` | 整数（JS safe integer，±(2^53−1)） | `min`、`max` |
+| `DECIMAL` | 有限数字（不含 NaN、无穷） | `min`、`max` |
+| `BOOLEAN` | `true / false` | — |
+| `ENUM` | 声明值之一（字符串） | `enum_values: [{ value, title }]`（必填，中文必填） |
+| `LIST` | 数组，元素为 `item_type`（`STRING / INTEGER / DECIMAL / ENUM`） | `min_items`、`max_items`、元素约束 |
+
+- 属性名 snake_case；游戏声明属性必须给 `type`；类型不在集合内、约束与类型不符、`ENUM` 缺值或缺中文 → 装配失败。
+- OpenAPI 中 `AttributeType` 是枚举，`AttributeValue` 是上述值形状的联合；每种类型的值形状写在 schema 描述里。
+- 属性声明：`{ name, title, type, item_type?, constraints, enum_values?, required, source: GIVEN | MEASURED, unit?, description?, key? }`（不含渲染、格式、列宽）；`key` 标记关键属性：最能代表该件的事实（1–8 个，游戏事实），怎么展示由前端决定。
+- 产品必须指定一个 `STRING` 类型、必填的**标题属性**（名称搜索与显示用）。
+- 件的属性产出后不再改变；大块诊断放报告附件。
+
+### 2. 产品声明
+
+`{ id, title, description?, attributes[], title_attribute, media: { content: [媒体类型], report?: [媒体类型] }, sources: [{ role, title, product, required, many?: { min, max } }], validate_content?, default_grades?, appearance?: { icon?, color? } }`
+
+- 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
+- 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
+- `appearance` 是产品的代表图标与色（用户在 ERP3 裁定要有），只能取平台封闭枚举：`icon` ∈ `AppearanceIcon`（内置图标名），`color` ∈ `AppearanceColor`（分类色槽位），见 ADR-0040 §1.6。
+- `validate_content(bytes, attributes)` 是纯函数，导入与产件入库前都执行，不合格拒绝；产件时在步骤内、结果事务之外执行，事务内只写入。
+- 启动时按代码同步：新增登记，消失则停用（数据保留，不能再建件、不能再往册里放新件）。
+
+### 3. 条件结构（档位与查询共用）
+
+```ts
+Condition = { attribute: string; op: "EXISTS"|"EQ"|"IN"|"NOT_IN"|"RANGE"|"CONTAINS"|"LENGTH"; value: … }
+```
+
+- `value` 按 `op` 判别：`EQ` 单值、`IN / NOT_IN` 数组、`RANGE { min?, max? }`、`CONTAINS` 单值（用于 `LIST`）、`LENGTH { min?, max? }`（用于 `STRING`、`LIST`）、`EXISTS` 无值。
+- 服务端按属性类型校验 `op` 与 `value` 是否适用；路径可经来源角色（如 `lead.rarity`，最多 4 层，不能经多件角色）。
+- 缺失属性不满足任何约束。
+
+### 4. 档位阶梯
+
+- 每档 `{ id, title, groups: Condition[][] }`：组间「或」，组内「且」；阶梯有序，件归入第一个满足的档，都不满足为 `UNGRADED`。
+- 档位 id 是游戏数据字符串（不进 OpenAPI 枚举）；保留值 `UNGRADED`（未分级）与 `PENDING`（待判定：运行时阶梯因代码变化失效时，件为待判定，同时报配置问题）不能用作档位 id。
+- 上限：每产品 50 档、每档 8 组、每组 20 条、合计 2000 个值。
+- 代码可给默认阶梯（`default_grades`）；运行时配置整体覆盖（不合并），可「回到代码默认」；运行时删除过的档位 id 成墓碑不能复用，代码默认里的档位 id 不进墓碑。
+- 曲线（分配算子与导出器的参数，ADR-0026）按档位匹配时，所引用的档位必须在该产品的 `default_grades` 中：装配时校验；保存阶梯时缺少被引用的档位 → 422 `GRADE_REFERENCED_BY_CURVE`。
+- **档位存在件上**：建件即判；保存阶梯时在同一事务内重判全部件（含已删除）；代码默认变化时启动重判。
+- 重判把条件编译成单条 SQL（`UPDATE … CASE`），不逐件跑 JS；性能门槛「十万件 ≤ 5 秒」写成测试，超出再改为 Job（先改本 ADR）。
+- 竞态：建件对该产品的阶梯行加 `FOR SHARE`、保存阶梯加 `FOR UPDATE`（没有阶梯行时锁产品登记行），保证新件不会带着旧阶梯的档位提交。
+- 待判定（`PENDING`）期间，受理带该产品 `target_grade` 的 Job 一律拒绝（409 `GRADE_LADDER_PENDING`）。
+- 阶梯资源 `/grade-ladders/{product_id}`：`GET`（含 `source: CODE | RUNTIME | NONE` 与代码默认，便于对比）、`PUT`（`If-Match`）、`DELETE`（回到默认）、`POST :preview`（试算：同一判定只计算不落库，返回新旧各档件数与变档样本）。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 属性类型由游戏自定义 | 前端与查询无法通用处理 |
+| 档位读时计算 | 列表按档位筛选与计数要扫全量 |
+| 档位规则用字符串 DSL | 用户裁定「不露 DSL」，且无法类型化 |
+
+## 后果
+
+- 前端一个 `attributeColumn(attr)` 与一个条件构建器覆盖所有游戏。
+- 改阶梯是一条批量 SQL，十万件以内由性能测试守住。
+
+## 依据
+
+- 需求基线 §2.2、§2.3、§4.1 #2、§9；ERP3 ADR-0017、0024、0026、products README。

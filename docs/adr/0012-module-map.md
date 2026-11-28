@@ -1,0 +1,62 @@
+# ADR-0012：模块地图与边界
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在产品模块却要回写件）、引擎合同混进业务词（jobs 的列表关系 `input_item`「用它作输入的件」）、专用接口过多（「大胆合并与删除专用接口」）。对抗审查指出 ERP4 草稿把档位阶梯放在 `games` 会成环。
+
+## 决定
+
+### 1. 模块与归属
+
+依赖自上而下，不成环；每个模块一个 PostgreSQL schema，数据只经本模块仓储访问。平台 `jobs`、`audit` 同样用 `defineModule` 登记路由、错误码、引用检查器与系统定时（ADR-0013），只是不含业务词。
+
+| # | 模块 | 职责 | 拥有的数据 |
+| --- | --- | --- | --- |
+| 1 | 平台 `jobs`（`packages/jobs`） | Job 引擎；Job、尝试、步骤、子 Job 树、原料绑定、产出登记、Job 临时文件、费用（记在尝试上）；唯一的 DBOS 定时（ADR-0014） | `jobs.jobs`、`jobs.attempts`、`jobs.job_inputs`、`jobs.job_outputs` |
+| 2 | 平台 `audit`（`packages/platform`） | 操作记录端口与查询 | `audit.records`、`audit.settings` |
+| 3 | `games` | 游戏注册的只读投影；启动时同步产品登记与停用 | `games.products`（登记与停用时间） |
+| 4 | `items` | 件、原件引用与原件台账、报告、来源关系、推荐；档位阶梯、判档、重判、试算；原件回收 | `items.items`、`items.item_sources`、`items.grade_ladders`、`items.grade_tombstones`、`items.blobs` |
+| 5 | `images` | 生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断 | `images.calls`、`images.evidence`、`images.settings` |
+| 6 | `production` | 平台的产件、批量、选交、偏好排名（Job 类型执行侧），建件经 `items` 服务 | 无表（结果在 Job 与件上） |
+| 7 | `albums` | 册、册位、格、发布、复制、册格候选、自动分配、导出、件所在册位查询 | `albums.albums`、`albums.slots`、`albums.cells` |
+| 8 | `schedules` | 定时生产（每分钟由 `jobs` 的定时调用其扫描） | `schedules.schedules`、`schedules.runs` |
+| 9 | `play` | 试玩分享、只读试玩网关 | `play.shares` |
+| 10 | `trash` | 回收站统一视图；恢复与清除委托登记的种类 | 无表（读各种类） |
+
+表名到此为止；列、索引与约束写在模块 README 与迁移里。
+
+依赖方向：`games` ← `items` ← `production`、`images`；`items` ← `albums`；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 依赖 `items`、`albums` 的登记；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 注入给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
+
+### 2. 跨模块协作
+
+- 只经对方 `contract/` 的服务接口，由 host 注入；不读写对方的表、不引用对方内部文件。
+- 跨模块只存 id，不建外键、不级联；写入时调对方服务校验存在，删除时经引用检查器（ADR-0013）。
+- 校验存在与删除之间的竞态用行锁封住：`items` 合同提供 `lockAlive(tx, ids)`（`SELECT … FOR SHARE`，件须在库），Job 受理与册放置在自己的事务里调用；删除先 `FOR UPDATE` 锁件行再跑引用检查器（ADR-0020）。
+- 同步调用即可，不用事件总线；需要「某事发生后」做事的，放进同一用例的事务里显式调用。
+- 平台包（`jobs`、`audit`）不认识任何业务词；需要业务关系（如「用某件作输入的 Job」）时，平台存中性结构（`job_inputs(job_id, ref_kind, ref_id, role)`），业务词由前端与调用方赋予。产出同理：`job_outputs(job_id, ref_kind, ref_id)` 与 `job_inputs` 对称，Job 表示带产出摘要 `outputs: { count, first }`，列表可按 `input_ref_*` / `output_ref_*` 反查。
+- 需要「反向」关系时由依赖方提供查询，不让被依赖方反查：件所在册位是 `albums` 的 `GET /album-placements?item_id=`，`items` 不依赖 `albums`。
+
+### 3. 游戏数据隔离
+
+所有业务数据带 `game_id`，跨游戏不可见；接口路径挂在 `/api/games/{game_id}/` 下。例外只有平台级记录：平台级系统定时及其 Job、无游戏上下文的操作记录，`game_id` 为空，查询时用 `scope = PLATFORM` 单独筛出。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 档位放 `games` | `items` 依赖 `games`，重判又要写 `items`，成环 |
+| 单独 `grading` 模块 | 判档只读写件，拆出来多一次服务调用，收益小 |
+| 回收站作为表（ERP3 `trash_entries`） | 软删除状态已在各自表上，统一视图按种类读取即可，少一份冗余 |
+| 事件总线解耦 | 单进程单用户，同步调用更直观可测 |
+
+## 后果
+
+- 新增业务能力先判断属于哪个模块；跨模块需求先看能否用现有服务接口满足。
+- `trash` 列表要合并两种来源分页：按删除时间归并，规模小时可接受（ADR-0020）。
+
+## 依据
+
+- 需求基线 §2、§3；ERP3 ARCHITECTURE、ADR-0036 §6.4；对抗审查 must-fix 3。

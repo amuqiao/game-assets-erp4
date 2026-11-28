@@ -1,0 +1,55 @@
+# ADR-0024：件、来源与缩略图
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+用户：「产件的原料只有是产品的时候,才继承属性……只记录自己的属性,需要用的时候联表查询,所以需要记录来源产品」；「缩略图 很简单,默认用默认图填充」（原件是图用自己，否则沿来源找最近一张图）；「一件产品可以放入多册,但是在同册中,就不能放多个册位了」；界面裁定「暂不支持导入」（需求 §9）。
+
+## 决定
+
+### 1. 件
+
+- 字段：`id`、`game_id`、`product_id`、`attributes`（按产品声明类型）、`content`（原件引用）、`report?`、`grade`、`recommended`、`producer_job_id`、`created_at`、删除字段（ADR-0020）。
+- 只由产件 Job 成功结果创建（经 `items` 服务的 `createItems(tx, …)`），或由导入接口创建（仅 CLI 与测试）。
+- 建件时（结果事务内）：校验属性类型与约束、媒体类型；判档；写来源关系；upsert 原件台账（ADR-0018）。`validate_content` 在事务之前的步骤里执行（ADR-0023）。
+
+### 2. 来源
+
+- `item_sources(item_id, role, position, source_item_id)`：按角色有序，多件角色带 `position`。
+- 来源只记 id 与角色，不复制属性；需要来源属性时联表（档位条件路径、详情展示）。
+- 来源被永久清除后，件上该来源标记「缺失」；凡引用已清除件的摘要都是 `ItemSummary { id, purged: true }`（ADR-0020）。
+- 查询：来源链（最上游 → … → 本件）、派生件（谁用我作来源）、产出它的 Job（候选排名在该 Job 结果里）、用它作输入的 Job（经 `job_inputs`）；所在册位由 `albums` 提供（`GET /album-placements?item_id=`，`items` 不依赖 `albums`）。
+
+### 3. 推荐
+
+产件声明偏好时，排名前 `recommend` 件标记推荐；建件后不变。
+
+### 4. 缩略图
+
+- 读时计算、不存：原件媒体类型是图片 → 自身；否则沿来源链找最近一张图（如关卡用画作）；都没有 → 前端默认图。
+- 列表与详情响应里给 `thumbnail: { item_id } | null`，前端用 `GET /items/{item_id}/content` 显示；批量计算一次查询完成。
+
+### 5. 接口要点
+
+`POST /items:search`（件的一切列表读取，含按 id 批量读 `id[]`、派生件 `source_item_id`、某 Job 产出 `producer_job_id`）、`POST /items:count`、`GET /items/{id}`（含直接来源与 `actions: { delete, play }`）、`/lineage`、`/content`、`/report`、`DELETE /items/{id}`、`POST /items:batch-delete`、`POST /items:export`（原件 ZIP；是 Job，经 Job 临时文件下载；属性表 CSV 由前端用 `items:search { id[] }` 生成并防注入，ADR-0010）、`POST /items:import`（仅 CLI 与测试）。并排对比 2–4 件由前端用 `items:search { id[] }` 完成，不开专用接口。完整清单见 ADR-0040 §2.3。
+
+### 6. 原型期清空
+
+开发命令 `erp4 dev clear-items --game --product`：清空某游戏某产品的全部件（改属性后旧件成废数据，不写兼容），需二次确认；经开发端点 `POST /items:clear`（tag `dev`，仅 `ERP4_DEV_ENDPOINTS=true` 时注册，请求体带确认字段）。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 来源属性复制到件上 | 用户裁定只记来源、联表查询 |
+| 缩略图预生成存储 | 需求「读时计算」，且来源图变化时要失效 |
+
+## 后果
+
+- 来源链查询用递归 CTE，深度上限 4 层用于条件，展示不限。
+
+## 依据
+
+- 需求基线 §2.4、§4.1 #3、#31；ERP3 items README。

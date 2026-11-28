@@ -1,0 +1,83 @@
+# ADR-0014：Job 引擎：受理、状态与对账
+
+- 状态：草稿
+- 日期：2026-11-28
+
+## 背景
+
+Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」「下单就是提交生产 Job」）。ERP3 与 Kiln 都把 Job 做成 DBOS 的薄封装，状态表是查询副本、对账单向收尾，这些已被验证。需求要求：防重、执行依据在受理时冻结（「发布 job 的时候就是确定的……算法被改了,应该直接 job 异常」）、五种状态、崩溃恢复已完成步骤不重做、提交前检查。父子、批量、重试、取消见 ADR-0015。
+
+## 决定
+
+### 1. 分工
+
+| DBOS 负责 | 平台引擎负责 |
+| --- | --- |
+| 排队、并发、限速、分区、恢复、步骤检查点、协作式取消、每分钟一次的定时触发 | 受理与防重、参数校验、冻结执行依据、状态副本、取消与人工重试入口、超时、对账、输出合同 |
+
+### 2. Job 类型
+
+- 声明：`{ type, title, description, visibility: PUBLIC | INTERNAL, kind, params: zod, result: zod, errors, queue, execution }`；`type` 命名 `<模块或游戏>.<名称>`。
+- 执行形态 `execution` 二选一：**叶子**（`LEAF`） `execute(ctx, params)`（整段一个步骤，必须可安全重跑）；**编排**（`ORCHESTRATED`）`run(ctx, params)`（workflow 代码，`ctx.step` 设检查点，可提交子 Job）。
+- `kind` 是给人看的分类：`PRODUCTION / BATCH / COMPOSITE / OBJECT_ACTION / PLAIN`。
+- 类型不分版本；改参数前先排空在途 Job（开发期从简）。
+
+### 3. 受理
+
+1. 校验：参数 zod、`x-ref` 引用存在且产品匹配、对象状态（对象动作）、所选实现可用；`target_grade` 所在产品的档位处于待判定（`PENDING`）时拒绝（`GRADE_LADDER_PENDING`，ADR-0023）。带 `validate_only=true` 的请求只跑到这里（ADR-0008 §4）。
+2. 一个事务内：
+   - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
+   - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
+   - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）；
+   - 写 Job（含受理来源 `source: RequestSource` 与 `request_id`，ADR-0021）、第 1 次尝试、原料绑定 `job_inputs`（从 `x-ref` 提取件与证据，锁定原料、支撑按件反查）；
+   - `DBOSClient.enqueueInTransaction(<本事务的 pg client>, options, …args)` 事务内入队（5.6.0 签名，5.7.0 锁版本前复核）。
+3. 前提：业务表与 DBOS 系统表在**同一个数据库**（DBOS 独立 schema）；Drizzle 用 node-postgres；`Tx` 可取出 `pg.ClientBase`，只给 `packages/jobs` 与模块 `infrastructure`；api 进程持有一个 `DBOSClient`。
+
+### 4. 执行
+
+- 一次尝试一个 workflow，workflow id = 尝试 id（引擎指定，业务不得指定）；所有类型共用一个包装 workflow，按类型分派。
+- 开始执行：核对代码指纹，不符 → 不可重试失败 `JOB_BASIS_CHANGED`。
+- `ctx` 只暴露：参数、读输入原件、`step`、`compute`、`submitChild` / `awaitChildren`（编排）、进度 `progress(done, total)`、记费 `addCost(cost)`（只叶子用，ADR-0019）、确定性的 `now()` 与种子、日志。
+- 成功写入事务只做写入：内容校验、解码等耗时检查在步骤内、事务开启前完成。
+
+### 5. 状态
+
+- `QUEUED → RUNNING → SUCCEEDED | FAILED | CANCELED`，没有「部分成功」。
+- 状态表是查询副本：只在开始、结束、取消时按「尝试号 + 当前状态」条件更新，防迟到写入。
+- 对账：每分钟（§7）比对 DBOS workflow 状态，DBOS 已结束而副本仍在进行 → 收尾为 FAILED（`JOB_LOST`）。唯一的反向动作是取消兜底：副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow`（ADR-0015 §6）；其余不做反向同步。
+- 失败记录：`{ code, title, hint?, retryable, detail? }`，另可带按 code 登记的扩展成员（如 `ALBUM_EXPORT_REJECTED` 的 `problems[]`，ADR-0008）；`retryable` 以每次失败记录为准，类型上的只是默认提示。
+- 来源：`source` 取 `RequestSource`（与审计共用）；子 Job 为 `JOB`，定时提交为 `SCHEDULE`（`source_ref` 指向定时）；父子由 `parent_job_id`、对象动作由 `target` 表达，不另设来源值。
+- 已处理：`handled: boolean` 只能对 FAILED 的根标记或取消（`PATCH /jobs/{id}`，批量由前端逐个调用；审计 `JOB_SET_HANDLED`）；新尝试开始时重置为 `false`，新尝试成功自动置 `true`。
+
+### 6. 输出合同
+
+外壳固定（`id`、`type`、`state`、`source`、`attempt`、`result`、`failure`、`outputs`、`cost`、`handled`、`created_at`…，见 ADR-0040 §2.2）；`result` 按类型固定，只能新增可选字段；产件类结果统一含产出件列表 `items[]`（件 id、排名、推荐、达标），导出类含临时文件 `files[]`。成功写入事务同时登记产出 `job_outputs(job_id, ref_kind, ref_id)`（ADR-0012）。
+
+### 7. 唯一的 DBOS 定时
+
+- `packages/jobs` 内只有一个 DBOS `scheduled` workflow，每分钟依次执行：① 对账（含取消兜底）；② worker 心跳（供 `GET /api/system-status`）；③ 调用 host 注入的 `schedules.scan(tx)`（ADR-0017）。
+- 对账与心跳是引擎内部职责，不是定时表里的行，不能暂停；其余维护任务一律是定时表里的系统定时。
+- DBOS 定时不补跑错过的触发。
+
+### 8. DBOS 边界
+
+业务代码只能用 `ctx` 暴露的能力；直接 import `@dbos-inc/dbos-sdk` 仅限 `packages/jobs`（lint 禁止其他位置）；禁止后台游离 workflow。
+
+## 备选方案
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| Temporal | 需独立集群 |
+| pg-boss / graphile-worker | 只是队列，没有 workflow 断点续跑 |
+| BullMQ | 依赖 Redis |
+| 发件箱表 + 后台投递 | DBOS 事务内入队已保证原子，不需要 |
+
+## 后果
+
+- 受理事务与入队原子；崩溃后 DBOS 从检查点恢复。
+- 改游戏代码后在途 Job 以「依据已变」失败，符合用户裁定。
+
+## 依据
+
+- Kiln：`ARCHITECTURE.md` §6、ADR-KILN-0002；ERP3：`packages/jobs/src/runtime/engine.ts`、ADR-0003、ADR-0023。
+- `@dbos-inc/dbos-sdk` 5.x `DBOSClient.enqueue` 的事务客户端参数（对抗审查核对 `client.d.ts`）。
