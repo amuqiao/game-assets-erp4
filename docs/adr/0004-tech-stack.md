@@ -19,7 +19,7 @@
 | 数据库 | PostgreSQL（业务与 DBOS 同库）+ Drizzle ORM（只用查询构建器，node-postgres 驱动）+ drizzle-kit | — | 类型安全、schema 即代码、生成可审阅的 SQL 迁移；node-postgres 让事务能交给 DBOS 入队 |
 | 对象存储 | `@aws-sdk/client-s3`，本机 MinIO | — | S3 协议通用 |
 | CPU 线程池 | piscina | — | 珠车出关需要并行，ERP3 已验证 |
-| 日志 | pino | — | 结构化、脱敏 |
+| 日志 | pino（本机可读输出用 pino-pretty，仅开发） | — | 结构化、脱敏 |
 | 前端 | React 19、antd 6、TanStack Router、TanStack Query | antd 6.7.2 | 用户裁定 antd 6；路由搜索参数类型化 |
 | API 客户端 | openapi-typescript + openapi-fetch | 7.13.0 / 0.17.0 | 运行时最少，类型来自合同 |
 | 参数表单 | @rjsf/antd（+ ajv 校验） | 6.11.1 | 成熟的 JSON Schema 表单，已支持 antd 6 |
