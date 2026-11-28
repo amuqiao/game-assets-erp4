@@ -63,6 +63,22 @@
 | react-querybuilder + antd 6 | 1 天 spike：能压成「组间或、组内且」两层与来源路径 | antd `Form.List` 自写（ADR-0033） |
 | `@rjsf/antd` + antd 6 | 参数表单渲染、`x-ref` 自定义控件、校验提示 | 记录缺口，必要时登记白名单部件 |
 
+### M1 细化计划（2026-11-29 用户确认）
+
+环境：Node 26.13、pnpm 12.18、Docker 29.8（本机已就绪）；端口 5400–5402 空闲。
+
+| 步 | 内容 | 产出 | 提交 |
+| --- | --- | --- | --- |
+| 1 | **验证项先行**（在草稿目录做最小样例，不进仓库）：fastify-zod-openapi 的 OpenAPI 3.1 输出；DBOS 5.7 接口签名；react-querybuilder + antd 6 压成两层条件；`@rjsf/antd` + antd 6 | 结论写回 ADR-0004 / 0014 / 0015 / 0033；不合格按备选切换并报告 | 并入第 2 步 |
+| 2 | **仓库地基**：workspace、包与 `exports`、tsconfig（含 `src/shared` 专用配置）、Biome、dependency-cruiser 边界规则、lefthook、Vitest 分层配置、Compose（PostgreSQL、MinIO）、PM2、`./run.sh`、`.env.example` | `pnpm verify` 可跑（空项目全绿） | ① |
+| 3 | **平台底座与注册**：配置严格校验、`Tx` / `connOf` / `transaction`、错误注册表与 problem+json、HTTP 辅助（列表、`validate_only`、ETag、`Host` 与 `X-Client` 校验）、pino 上下文、对象存储适配、操作记录端口；`defineModule`、`@erp4/sdk` 的 `defineGame` 与类型、host 两段装配与装配校验 | unit + integration 测试 | ② |
+| 4 | **Job 引擎**：受理事务（同库 DBOS、事务内入队、防重、冻结依据与代码指纹）、叶子与编排、状态副本与对账（含取消兜底）、唯一的每分钟定时（对账、心跳、定时扫描挂点）、子 Job 等待（LISTEN/NOTIFY + 复查）、取消递归、自动重试循环、`ctx.compute`（piscina）、队列死锁装配校验；testkit 夹具 Job | 引擎 integration 测试全绿 | ③ |
+| 5 | **合同工具链与首批接口**：离线导出 `openapi.json`、生成 `@erp4/api-types`、OpenAPI 规则测试、0040 ↔ OpenAPI 累计比对（`contract-milestone.ts = M1`）、字段黑名单、漂移测试；`games` 模块（只读投影、产品同步）、`jobs` / `audit` 平台模块骨架；接口 G1、G2、G3、Y1、Y3；`example` 最小声明与夹具 Job；api / worker 进程 | 合同测试全绿；`./run.sh up` 起得来 | ④ |
+| 6 | **工作台壳与 CLI**：路由与搜索参数、api 客户端与查询钩子、主题与像素 G、`PageContainer` / `ListTable` / `DetailDrawer` / `StatusTag` 骨架、系统状态页、游戏接入页（只读注册数据）、Playwright 布局检查框架；CLI `erp4 api` / `erp4 openapi`；`docs/guides/`（新增模块、新增游戏、编码约定、测试规范）与模块 README | 样板截图交用户确认 | ⑤ |
+| 7 | **收口**：`pnpm verify:full`（暂存树、日志写文件）；ARCHITECTURE 与 ADR 同步实施偏差到交付说明；roadmap 标 M1 完成 | 交付说明 | 并入 ⑤ |
+
+风险：Node 26 与 DBOS / piscina / drizzle 的兼容性（第 1 步一并验证）；Testcontainers 在本机 Docker 的启动耗时（必要时复用容器）；fastify-zod-openapi 若不合格需换库（已有备选）。
+
 ### M2 生产与素材
 
 **范围**：`items`（建件、属性类型校验、判档、来源、缩略图、原件台账）、`production`（产件 1..N、偏好、目标档位、批量、选交）、件查询 `:search` 与计数、`card-lab` 的产品与 Job、`example` 的多件来源与组合；页面：新建生产（立即执行）、生产记录、Job 详情、素材库、件详情抽屉、产品与档位（只读阶梯）、首页（生产相关块）。
