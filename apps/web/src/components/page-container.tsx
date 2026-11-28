@@ -1,0 +1,70 @@
+// Every page's frame (ADR-0032 §2–§4, Ant Design Pro's PageContainer): a fixed header — title, at most one primary
+// action on its right, an optional one-line description, the page's tabs — above the page body, the page's one scroll
+// area. Nothing is measured: what sticks inside the body (a table header) sticks at the body's top. Toolbars scroll
+// with the content. Content too wide for the page scrolls the body sideways, never the window.
+import { Flex, Tabs, Typography, theme } from "antd";
+import type { ReactNode } from "react";
+
+export interface PageTab {
+  readonly key: string;
+  readonly label: ReactNode;
+}
+
+export interface PageContainerProps {
+  readonly title: ReactNode;
+  /** Right of the title: at most one primary button (ADR-0032 §3). */
+  readonly extra?: ReactNode;
+  /** One line under the title (the integration page's game). */
+  readonly description?: ReactNode;
+  readonly tabs?: readonly PageTab[];
+  readonly activeTab?: string;
+  readonly onTabChange?: (key: string) => void;
+  readonly children: ReactNode;
+}
+
+export function PageContainer({
+  title,
+  extra,
+  description,
+  tabs,
+  activeTab,
+  onTabChange,
+  children,
+}: PageContainerProps) {
+  const { token } = theme.useToken();
+  return (
+    <Flex vertical style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+      <header
+        style={{
+          flex: "none",
+          background: token.colorBgContainer,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          padding: `${token.paddingSM}px ${token.paddingMD}px ${tabs ? 0 : token.paddingSM}px`,
+        }}
+      >
+        <Flex align="center" justify="space-between" gap="middle" wrap>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            {title}
+          </Typography.Title>
+          {extra}
+        </Flex>
+        {description === undefined ? null : (
+          <Typography.Paragraph type="secondary" style={{ margin: `${token.marginXXS}px 0 0` }}>
+            {description}
+          </Typography.Paragraph>
+        )}
+        {tabs ? (
+          <Tabs
+            {...(activeTab === undefined ? {} : { activeKey: activeTab })}
+            {...(onTabChange === undefined ? {} : { onChange: onTabChange })}
+            items={tabs.map((tab) => ({ key: tab.key, label: tab.label }))}
+            tabBarStyle={{ margin: 0 }}
+          />
+        ) : null}
+      </header>
+      <div data-page-body="" style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+        <div style={{ padding: token.paddingMD }}>{children}</div>
+      </div>
+    </Flex>
+  );
+}

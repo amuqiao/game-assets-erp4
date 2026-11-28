@@ -1,0 +1,124 @@
+// The game shell (ADR-0031 §1, ADR-0036 §1): top bar with the pixel G, 「GAERP」 and the game switcher (G1); the left
+// navigation; the page area, which a page fills and scrolls in its own body (`PageContainer`). The game comes from the
+// URL and is checked against the games the api has loaded.
+import { getRouteApi, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
+import { Alert, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme } from "antd";
+import { type ReactNode, useEffect } from "react";
+import { errorTitle } from "../api/client.ts";
+import { type Game, useGames } from "../api/queries/games.ts";
+import { BrandMark } from "./brand-mark.tsx";
+import { GAME_START, NAV_GROUPS, navPageOf } from "./nav.ts";
+import { rememberGame } from "./preferences.ts";
+
+const gameRoute = getRouteApi("/games/$gameId");
+
+export function GameShell() {
+  const { gameId } = gameRoute.useParams();
+  const games = useGames();
+  const { token } = theme.useToken();
+  const current = games.data?.items.find((game) => game.id === gameId);
+
+  useEffect(() => {
+    if (current) rememberGame(current.id);
+  }, [current]);
+
+  let content: ReactNode;
+  if (games.isPending) content = <Skeleton active style={{ padding: token.padding }} paragraph={{ rows: 8 }} />;
+  else if (games.isError)
+    content = <Alert type="error" showIcon title={errorTitle(games.error)} style={{ margin: token.padding }} />;
+  else if (current === undefined)
+    content = (
+      <Result
+        status="404"
+        title={`游戏「${gameId}」未加载`}
+        subTitle={games.data.items.length > 0 ? "从顶栏选择一个已加载的游戏。" : "api 没有加载任何游戏。"}
+      />
+    );
+  // Keyed by the game: switching remounts the page, so no page state carries over into the other game.
+  else content = <Outlet key={current.id} />;
+
+  return (
+    <Layout style={{ height: "100vh" }}>
+      <Layout.Header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: token.marginLG,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
+        <Flex align="center" gap="small">
+          <BrandMark size={22} />
+          <Typography.Text strong style={{ fontSize: token.fontSizeHeading4, letterSpacing: 0.5 }}>
+            GAERP
+          </Typography.Text>
+        </Flex>
+        <GameSwitcher gameId={current?.id} games={games.data?.items} loading={games.isPending} />
+      </Layout.Header>
+      <Layout>
+        <Layout.Sider width={200} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, overflow: "auto" }}>
+          {current ? <Navigation gameId={current.id} /> : null}
+        </Layout.Sider>
+        <Layout.Content style={{ display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" }}>
+          {content}
+        </Layout.Content>
+      </Layout>
+    </Layout>
+  );
+}
+
+/** Switching keeps the page: the same page of the other game, without the open object (it belongs to this game). */
+function GameSwitcher({
+  gameId,
+  games,
+  loading,
+}: {
+  readonly gameId: string | undefined;
+  readonly games: readonly Game[] | undefined;
+  readonly loading: boolean;
+}) {
+  const navigate = useNavigate();
+  const page = useNavPage();
+  return (
+    <Select
+      aria-label="切换游戏"
+      style={{ minWidth: 180 }}
+      loading={loading}
+      placeholder="选择游戏"
+      value={gameId ?? null}
+      options={games?.map((game) => ({ value: game.id, label: game.title })) ?? []}
+      onChange={(next: string) => void navigate({ to: page?.to ?? GAME_START, params: { gameId: next } })}
+    />
+  );
+}
+
+function useNavPage() {
+  const leaf = useMatches({ select: (matches) => matches.at(-1)?.fullPath });
+  return leaf === undefined ? undefined : navPageOf(leaf);
+}
+
+function Navigation({ gameId }: { readonly gameId: string }) {
+  const page = useNavPage();
+  return (
+    <nav aria-label="导航">
+      <Menu
+        mode="inline"
+        selectedKeys={page ? [page.to] : []}
+        defaultOpenKeys={NAV_GROUPS.map((group) => group.title)}
+        style={{ borderInlineEnd: "none" }}
+        items={NAV_GROUPS.map((group) => ({
+          key: group.title,
+          label: group.title,
+          children: group.pages.map((entry) => ({
+            key: entry.to,
+            label: (
+              <Link to={entry.to} params={{ gameId }}>
+                {entry.title}
+              </Link>
+            ),
+          })),
+        }))}
+      />
+    </nav>
+  );
+}

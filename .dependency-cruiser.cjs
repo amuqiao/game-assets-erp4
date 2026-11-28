@@ -64,6 +64,10 @@ module.exports = {
       pathNot: "^apps/web/src/pages/$1/",
     }),
     rule("web-components-no-pages", "^apps/web/src/components/", "^apps/web/src/pages/"),
+    rule("web-components-api-type-only", "^apps/web/src/components/", {
+      path: "^apps/web/src/api/",
+      dependencyTypesNot: ["type-only"],
+    }),
     rule("cli-only-contract", "^apps/cli/", { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] }),
     rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
 

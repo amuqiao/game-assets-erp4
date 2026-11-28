@@ -1,0 +1,84 @@
+import { expect, type Page, test } from "@playwright/test";
+import { GAMES, MANY_JOB_TYPES, PRODUCTS, SYSTEM_STATUS } from "../fixtures.ts";
+
+const FIXTURES: Readonly<Record<string, unknown>> = {
+  "/api/games": GAMES,
+  "/api/games/example/products": PRODUCTS,
+  "/api/games/example/job-types": MANY_JOB_TYPES,
+  "/api/system-status": SYSTEM_STATUS,
+};
+
+test.beforeEach(async ({ page }) => {
+  // Only the api: the dev server's own modules live under /src/api/ too.
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    (route) => {
+      const body = FIXTURES[new URL(route.request().url()).pathname];
+      return body === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ json: body });
+    },
+  );
+});
+
+const body = (page: Page) => page.locator("[data-page-body]");
+const top = async (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().top);
+
+test("the page header stays fixed and the table header sticks to the body's top while the body scrolls", async ({
+  page,
+}) => {
+  await page.goto("/games/example/integration");
+  await expect(page.getByText("步骤 49", { exact: true })).toBeAttached();
+  const bodyTop = await body(page).evaluate((element) => element.getBoundingClientRect().top);
+  const titleBefore = await top(page, "h4");
+  const headBefore = await top(page, "thead th");
+  expect(headBefore).toBeGreaterThan(bodyTop);
+
+  await body(page).evaluate((element) => element.scrollTo(0, 1200));
+  await expect.poll(() => body(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(1000);
+  expect(await top(page, "h4")).toBe(titleBefore);
+  expect(Math.abs((await top(page, "thead th")) - bodyTop)).toBeLessThanOrEqual(1);
+  // The window itself never scrolls.
+  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
+});
+
+for (const path of ["/games/example/integration", "/games/example/system-status"]) {
+  test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 4 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(() => {
+      const root = document.scrollingElement as HTMLElement;
+      const scroller = document.querySelector<HTMLElement>("[data-page-body]");
+      return {
+        window: root.scrollWidth - root.clientWidth,
+        body: scroller ? scroller.scrollWidth - scroller.clientWidth : 0,
+      };
+    });
+    expect(overflow).toEqual({ window: 0, body: 0 });
+  });
+}
+
+test("dragging a column's edge resizes it and the width survives a reload", async ({ page }) => {
+  await page.goto("/games/example/integration");
+  const header = page.getByRole("columnheader", { name: "名称" });
+  await expect(page.getByText("步骤 0", { exact: true })).toBeVisible();
+  const before = await header.evaluate((element) => element.getBoundingClientRect().width);
+  const handle = page.getByRole("button", { name: "调整「名称」列宽" });
+  const box = await handle.boundingBox();
+  if (box === null) throw new Error("resize handle is not visible");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const after = await header.evaluate((element) => element.getBoundingClientRect().width);
+  expect(after).toBeGreaterThan(before + 100);
+  expect(after).toBeLessThan(before + 140);
+
+  await page.reload();
+  await expect(page.getByText("步骤 0", { exact: true })).toBeVisible();
+  const reloaded = await header.evaluate((element) => element.getBoundingClientRect().width);
+  expect(Math.abs(reloaded - after)).toBeLessThanOrEqual(1);
+});

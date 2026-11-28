@@ -1,0 +1,21 @@
+// The mocked api (ADR-0037 §1): handlers answer the contract's paths with the typed fixtures.
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { CARD_PRODUCTS, GAMES, JOB_TYPES, PRODUCTS, page, SYSTEM_STATUS } from "./fixtures.ts";
+
+export const server = setupServer(
+  http.get("/api/games", () => HttpResponse.json(GAMES)),
+  http.get("/api/games/:gameId/products", ({ params }) =>
+    HttpResponse.json(params.gameId === "card-lab" ? CARD_PRODUCTS : PRODUCTS),
+  ),
+  http.get("/api/games/:gameId/job-types", ({ params }) =>
+    HttpResponse.json(params.gameId === "card-lab" ? page([]) : JOB_TYPES),
+  ),
+  http.get("/api/system-status", () => HttpResponse.json(SYSTEM_STATUS)),
+);
+
+export const problem = (status: number, code: string, title: string) =>
+  HttpResponse.json(
+    { type: "about:blank", title, status, code, request_id: "test-request" },
+    { status, headers: { "Content-Type": "application/problem+json" } },
+  );

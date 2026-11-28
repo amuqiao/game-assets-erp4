@@ -18,7 +18,8 @@
     "verify:full": "node tooling/verify-full.ts",
     "db:generate": "pnpm --filter @erp4/migrations generate",
     "db:check": "pnpm --filter @erp4/migrations check",
-    "contract:export": "node tooling/export-openapi.ts"
+    "contract:export": "node tooling/export-openapi.ts",
+    "erp4": "node --env-file=.env apps/cli/src/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

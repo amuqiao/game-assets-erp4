@@ -1,4 +1,192 @@
-// erp4 CLI entry: talks to the api over HTTP only, typed by @erp4/api-types (ADR-0038). Commands arrive in M1 step 6.
-import type { paths } from "@erp4/api-types";
+#!/usr/bin/env node
+// erp4 CLI (ADR-0038 §2): talks to the api over HTTP only. `erp4 openapi` prints the contract (how AI assistants
+// discover the api); `erp4 api <operationId>` calls any operation of it, its parameters checked against the contract.
+// Every request carries `X-Request-Id`; writes declare `X-Client: CLI` (ADR-0039). Output is for people by default,
+// JSON with `--json`.
+import type { components } from "@erp4/api-types";
 
-export const knownPaths = (spec: Partial<paths>): string[] => Object.keys(spec);
+type OpenApi = components["schemas"]["OpenApiDocument"];
+type Problem = components["schemas"]["Problem"];
+
+export interface Io {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
+}
+
+const USAGE = `用法：erp4 <命令>
+
+  openapi                                   打印 api 的 OpenAPI 合同（JSON）
+  api <operationId> [--param 名=值]... [--json]
+                                            按合同调用一个接口；--param 可重复（数组参数重复给出）
+  help                                      显示本帮助
+
+api 地址取自环境变量 ERP4_API_URL（见 .env.example）。`;
+
+/** A usage or contract mistake: reported as one line, exit code 2. */
+class UsageError extends Error {}
+
+interface Parameter {
+  readonly name: string;
+  readonly in: "path" | "query" | "header" | "cookie";
+  readonly required?: boolean;
+}
+
+interface Operation {
+  readonly method: string;
+  readonly path: string;
+  readonly parameters: readonly Parameter[];
+}
+
+const METHODS = ["get", "put", "post", "delete", "patch", "head", "options", "trace"] as const;
+const READS = new Set(["GET", "HEAD"]);
+
+function apiUrl(env: Io["env"]): string {
+  const url = env.ERP4_API_URL;
+  if (url === undefined || url === "") throw new UsageError("ERP4_API_URL 未设置（见 .env.example）");
+  return url.replace(/\/+$/, "");
+}
+
+function describeProblem(status: number, body: unknown): string {
+  if (typeof body !== "object" || body === null || !("code" in body)) return `错误 ${status}：${String(body)}`;
+  const problem = body as Problem;
+  const lines = [`错误 ${status} ${problem.code}：${problem.title}`];
+  if (problem.detail) lines.push(problem.detail);
+  for (const error of problem.errors ?? []) lines.push(`  ${error.pointer}：${error.message}`);
+  return lines.join("\n");
+}
+
+/** One HTTP call; a failure is written to stderr and comes back as `undefined`. */
+async function request(io: Io, method: string, url: string, headers: Record<string, string> = {}) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Accept: "application/json, application/problem+json",
+      "X-Request-Id": crypto.randomUUID(),
+      ...(READS.has(method) ? {} : { "X-Client": "CLI" }),
+      ...headers,
+    },
+  });
+  const type = response.headers.get("content-type") ?? "";
+  const body: unknown = type.includes("json") ? await response.json() : await response.text();
+  if (response.ok) return body;
+  io.err(describeProblem(response.status, body));
+  return undefined;
+}
+
+function findOperation(spec: OpenApi, operationId: string): Operation {
+  const paths = (spec.paths ?? {}) as Record<
+    string,
+    Record<string, { operationId?: string; parameters?: Parameter[] }>
+  >;
+  for (const [path, item] of Object.entries(paths))
+    for (const method of METHODS) {
+      const operation = item[method];
+      if (operation?.operationId === operationId)
+        return { method: method.toUpperCase(), path, parameters: operation.parameters ?? [] };
+    }
+  throw new UsageError(`合同里没有 operationId「${operationId}」（erp4 openapi 可查看全部）`);
+}
+
+function parseArgs(args: readonly string[]) {
+  const params: [string, string][] = [];
+  const positional: string[] = [];
+  let json = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === "--json") json = true;
+    else if (arg === "--param") {
+      const pair = args[++i];
+      const at = pair?.indexOf("=") ?? -1;
+      if (pair === undefined || at <= 0) throw new UsageError("--param 需要 名=值");
+      params.push([pair.slice(0, at), pair.slice(at + 1)]);
+    } else if (arg.startsWith("--")) throw new UsageError(`未知选项 ${arg}`);
+    else positional.push(arg);
+  }
+  return { params, json, positional };
+}
+
+function buildRequest(base: string, operation: Operation, params: readonly [string, string][]) {
+  const declared = new Map(operation.parameters.map((parameter) => [parameter.name, parameter]));
+  const query = new URLSearchParams();
+  const headers: Record<string, string> = {};
+  let path = operation.path;
+  for (const [name, value] of params) {
+    const parameter = declared.get(name);
+    if (parameter === undefined) throw new UsageError(`接口不接受参数「${name}」`);
+    if (parameter.in === "path") path = path.replace(`{${name}}`, encodeURIComponent(value));
+    else if (parameter.in === "query") query.append(name, value);
+    else if (parameter.in === "header") headers[name] = value;
+    else throw new UsageError(`不支持 ${parameter.in} 参数「${name}」`);
+  }
+  const missing = operation.parameters.filter((p) => p.required && !params.some(([name]) => name === p.name));
+  if (missing.length > 0) throw new UsageError(`缺少必填参数：${missing.map((p) => p.name).join("、")}`);
+  return { url: `${base}${path}${query.size > 0 ? `?${query}` : ""}`, headers };
+}
+
+/** Terminal columns of a text: CJK and full-width characters take two. */
+const columnsOf = (text: string) => [...text].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1), 0);
+
+const isScalar = (value: unknown) => value === null || ["string", "number", "boolean"].includes(typeof value);
+
+/** People's view: a page becomes a table of its scalar fields; anything else is indented JSON. */
+export function humanize(body: unknown): string {
+  if (typeof body !== "object" || body === null || !("items" in body) || !Array.isArray(body.items))
+    return JSON.stringify(body, null, 2);
+  const items = body.items as Record<string, unknown>[];
+  const total = "total" in body ? body.total : items.length;
+  if (items.length === 0) return `（空）共 ${total} 项`;
+  const columns = Object.keys(items[0] ?? {}).filter((key) => items.every((item) => isScalar(item[key])));
+  const rows = [columns, ...items.map((item) => columns.map((key) => String(item[key] ?? "")))];
+  const widths = columns.map((_, c) => Math.max(...rows.map((row) => columnsOf(row[c] as string))));
+  const lines = rows.map((row) =>
+    row
+      .map((cell, c) => cell + " ".repeat((widths[c] as number) - columnsOf(cell)))
+      .join("  ")
+      .trimEnd(),
+  );
+  return `${lines.join("\n")}\n共 ${total} 项`;
+}
+
+export async function run(argv: readonly string[], io: Io): Promise<number> {
+  try {
+    const { params, json, positional } = parseArgs(argv);
+    const [command, ...rest] = positional;
+    if (command === undefined || command === "help") {
+      io.out(USAGE);
+      return command === undefined ? 2 : 0;
+    }
+    if (command !== "openapi" && command !== "api") throw new UsageError(`未知命令「${command}」`);
+    const base = apiUrl(io.env);
+    if (command === "openapi") {
+      if (rest.length > 0 || params.length > 0 || json) throw new UsageError("openapi 不接受参数");
+      const spec = await request(io, "GET", `${base}/api/openapi.json`);
+      if (spec === undefined) return 1;
+      io.out(JSON.stringify(spec, null, 2));
+      return 0;
+    }
+    const [operationId, ...extra] = rest;
+    if (operationId === undefined || extra.length > 0)
+      throw new UsageError("用法：erp4 api <operationId> [--param 名=值]... [--json]");
+    const spec = (await request(io, "GET", `${base}/api/openapi.json`)) as OpenApi | undefined;
+    if (spec === undefined) return 1;
+    const operation = findOperation(spec, operationId);
+    const { url, headers } = buildRequest(base, operation, params);
+    const body = await request(io, operation.method, url, headers);
+    if (body === undefined) return 1;
+    io.out(json ? JSON.stringify(body) : humanize(body));
+    return 0;
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    io.err(error.message);
+    return 2;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await run(process.argv.slice(2), {
+    env: process.env,
+    out: (text) => process.stdout.write(`${text}\n`),
+    err: (text) => process.stderr.write(`${text}\n`),
+  });
+}

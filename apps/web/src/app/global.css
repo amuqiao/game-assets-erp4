@@ -1,0 +1,8 @@
+/* The window never scrolls: the shell fills it and each page scrolls its own body (ADR-0032 §4). */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}

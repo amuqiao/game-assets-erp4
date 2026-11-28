@@ -9,5 +9,11 @@
   },
   "dependencies": {
     "@erp4/api-types": "workspace:*"
+  },
+  "devDependencies": {
+    "msw": "3.0.7"
+  },
+  "bin": {
+    "erp4": "./src/main.ts"
   }
 }

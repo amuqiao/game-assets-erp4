@@ -1,0 +1,99 @@
+// Chinese words of the platform's fixed enums (ADR-0011 §1, ADR-0040 §1.6). `DICTS` is the index the coverage test
+// checks against openapi.json: every enum schema of the contract is either here, value for value, or listed in
+// `NOT_WORDED` with the reason it is never shown as a word.
+import type { components } from "@erp4/api-types";
+import { type DictEntry, MARK, NEUTRAL } from "./tone.ts";
+
+type Schemas = components["schemas"];
+type Dict<E extends string> = Readonly<Record<E, DictEntry>>;
+
+const neutral = (title: string): DictEntry => ({ title, tone: NEUTRAL });
+
+export const COMPONENT_STATUS: Dict<Schemas["ComponentStatus"]> = {
+  UP: { title: "正常", tone: { kind: "settled", dot: "success" } },
+  DOWN: { title: "故障", tone: { kind: "attention", color: "error" } },
+  DISABLED: { title: "未开启", tone: { kind: "settled", dot: "default" } },
+};
+
+export const ORIGIN: Dict<Schemas["Origin"]> = { PLATFORM: neutral("平台"), GAME: neutral("游戏") };
+
+export const JOB_KIND: Dict<Schemas["JobKind"]> = {
+  PRODUCTION: neutral("产件"),
+  BATCH: neutral("批量"),
+  COMPOSITE: neutral("组合"),
+  OBJECT_ACTION: neutral("对象动作"),
+  PLAIN: neutral("普通"),
+};
+
+export const JOB_EXECUTION: Dict<Schemas["JobExecution"]> = {
+  LEAF: neutral("单步执行"),
+  ORCHESTRATED: neutral("编排子 Job"),
+};
+
+export const JOB_VISIBILITY: Dict<Schemas["JobVisibility"]> = {
+  PUBLIC: neutral("公开"),
+  INTERNAL: neutral("内部"),
+};
+
+export const ATTRIBUTE_TYPE: Dict<Schemas["AttributeType"]> = {
+  STRING: neutral("文本"),
+  INTEGER: neutral("整数"),
+  DECIMAL: neutral("小数"),
+  BOOLEAN: neutral("是否"),
+  ENUM: neutral("枚举"),
+  LIST: neutral("列表"),
+};
+
+export const ATTRIBUTE_ITEM_TYPE: Dict<Schemas["AttributeItemType"]> = {
+  STRING: neutral("文本"),
+  INTEGER: neutral("整数"),
+  DECIMAL: neutral("小数"),
+  ENUM: neutral("枚举"),
+};
+
+/** A measured attribute is a mark (ADR-0035 §2 「实测属性」); a given one is plain. */
+export const ATTRIBUTE_SOURCE: Dict<Schemas["AttributeSource"]> = {
+  GIVEN: neutral("给定"),
+  MEASURED: { title: "实测", tone: MARK },
+};
+
+export const OBJECT_KIND: Dict<Schemas["ObjectKind"]> = {
+  ITEM: neutral("件"),
+  ALBUM: neutral("册"),
+  JOB: neutral("Job"),
+  SCHEDULE: neutral("定时生产"),
+  PLAY_SHARE: neutral("试玩分享"),
+  GRADE_LADDER: neutral("档位阶梯"),
+  IMAGE_SETTINGS: neutral("生图设置"),
+  AUDIT_SETTINGS: neutral("操作记录设置"),
+  PRODUCT: neutral("产品"),
+  JOB_TYPE: neutral("Job 类型"),
+  PRESET: neutral("预设"),
+  PLAYER: neutral("试玩器"),
+};
+
+/** The index: OpenAPI enum schema name → its dictionary. */
+export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>> = {
+  ComponentStatus: COMPONENT_STATUS,
+  Origin: ORIGIN,
+  JobKind: JOB_KIND,
+  JobExecution: JOB_EXECUTION,
+  JobVisibility: JOB_VISIBILITY,
+  AttributeType: ATTRIBUTE_TYPE,
+  AttributeItemType: ATTRIBUTE_ITEM_TYPE,
+  AttributeSource: ATTRIBUTE_SOURCE,
+  ObjectKind: OBJECT_KIND,
+};
+
+/** Enum schemas that are never shown as words, and why. */
+export const NOT_WORDED: Readonly<Record<string, string>> = {
+  AppearanceIcon: "mapped to an icon, not a word (ADR-0011 §2)",
+  AppearanceColor: "mapped to a category colour slot (ADR-0035 §2)",
+};
+
+/** `x-ref.kind` inside Job schemas (ADR-0040 §1.6 `RefKind`); the schemas are opaque in OpenAPI, so typed here. */
+export const REF_KIND: Readonly<Record<string, DictEntry>> = {
+  ITEM: neutral("引用件"),
+  GRADE: neutral("引用档位"),
+  EVIDENCE: neutral("引用证据"),
+};
