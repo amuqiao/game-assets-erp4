@@ -9,4 +9,4 @@
 | [adr/](adr/README.md) | 全部决定（0001–0040） |
 | [ADR-0040](adr/0040-api-inventory.md) | 接口清单与页面映射 |
 | `guides/` | 新增模块、新增游戏、编码约定、测试规范（实施时编写） |
-| `roadmap.md` | 里程碑与待议（ADR 全部采纳后编写） |
+| [`roadmap.md`](roadmap.md) | 里程碑 M1–M5 的范围、接口、验收与验证项，每个里程碑的流程，待议 |

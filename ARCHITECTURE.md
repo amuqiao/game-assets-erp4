@@ -2,7 +2,7 @@
 
 本文是 ERP4 的骨架摘要：每节几行，规则与理由以所链接的 ADR 为准，本文不复写规则表。需求见[需求基线](docs/requirements.md)，文档体系与改动门槛见 [ADR-0002](docs/adr/0002-docs-and-decision-flow.md)，全部决定见 [ADR 索引](docs/adr/README.md)。
 
-> 状态：草稿（2026-11-28），随 ADR 一并待用户确认。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
+> 状态：已采纳（2026-11-29）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
 
 ## 1. 定位与边界
 
