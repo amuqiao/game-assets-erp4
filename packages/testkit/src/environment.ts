@@ -61,6 +61,17 @@ export async function createTestDatabase(): Promise<TestDatabase> {
       const client = new pg.Client({ connectionString: postgresUrl });
       await client.connect();
       try {
+        // A pool's `end()` resolves before its sockets close; dropping WITH (FORCE) in that moment terminates
+        // connections whose clients no longer listen for errors (an uncaught 57P01). Let them leave first; FORCE
+        // only ends what is still connected after that (a test that leaked a connection).
+        for (let polls = 0; polls < 100; polls += 1) {
+          const { rows } = await client.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1",
+            [name],
+          );
+          if (rows[0]?.n === 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
         await client.query(`DROP DATABASE ${name} WITH (FORCE)`);
       } finally {
         await client.end();

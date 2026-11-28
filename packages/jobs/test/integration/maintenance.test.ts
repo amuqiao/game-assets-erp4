@@ -1,11 +1,13 @@
-// The minute task (ADR-0014 §7): reconciliation in both directions, the worker heartbeat, injected scanners and the
-// single DBOS schedule; and a waiting parent woken by the coarse re-check when a notification is lost.
+// The minute task (ADR-0014 §7): reconciliation in both directions with its report, the worker heartbeat and injected
+// scanners; a cancel whose DBOS call fails after commit; and a waiting parent woken by the coarse re-check when a
+// notification is lost. The DBOS schedule is left out here, so every correction comes from `runMaintenance` itself.
 import { DBOSClient } from "@dbos-inc/dbos-sdk";
 import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
 import {
   applyJobsSchema,
+  asClient,
   createFixtureEngine,
   type EngineParts,
   readJob,
@@ -14,12 +16,13 @@ import {
   waitUntil,
 } from "@erp4/testkit/jobs";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 let testDb: TestDatabase;
 let parts: EngineParts;
 let client: DBOSClient;
 const scanned: string[] = [];
+let scannerBroken = false;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -28,12 +31,13 @@ beforeAll(async () => {
     databaseUrl: testDb.url,
     engine: {
       recheckMs: 300,
+      minuteSchedule: false,
       scanners: [
         {
-          name: "broken",
+          name: "flaky",
           scan: async () => {
-            scanned.push("broken");
-            throw new Error("scanner failed");
+            scanned.push("flaky");
+            if (scannerBroken) throw new Error("scanner failed");
           },
         },
         {
@@ -63,18 +67,6 @@ const attemptId = async (jobId: string) =>
   (await parts.database.transaction((tx) => parts.engine.readAttempts(tx, jobId))).at(-1)?.id as string;
 const exec = (query: ReturnType<typeof sql>) => parts.database.transaction((tx) => connOf(tx).db.execute(query));
 
-/** Runs the minute task; the broken scanner makes it reject after every part ran. */
-async function maintenance() {
-  scanned.length = 0;
-  try {
-    return await parts.engine.runMaintenance();
-  } catch (error) {
-    expect(error).toBeInstanceOf(AggregateError);
-    expect(scanned).toEqual(["broken", "schedules"]);
-    return undefined;
-  }
-}
-
 test("DBOS ended a workflow while the copy still runs: reconciliation fails the attempt with JOB_LOST", async () => {
   const id = await run("fixture.gate", { gate: "never-lost" });
   await waitForJob(parts.engine, parts.database, id, "RUNNING");
@@ -83,7 +75,7 @@ test("DBOS ended a workflow while the copy still runs: reconciliation fails the 
   await client.cancelWorkflow(workflow);
   await waitUntil(() => !parts.engine.inFlight().includes(workflow), 15_000, "workflow stopped");
   expect((await readJob(parts.engine, parts.database, id)).state).toBe("RUNNING");
-  await maintenance();
+  expect(await parts.engine.runMaintenance()).toEqual({ lost: [workflow], canceled: [] });
   expect(await readJob(parts.engine, parts.database, id)).toMatchObject({
     state: "FAILED",
     failure: { code: "JOB_LOST", retryable: true },
@@ -97,13 +89,31 @@ test("the copy ended but DBOS still runs the workflow: reconciliation cancels it
   // As if the worker died between committing a cancel and calling DBOS.
   await exec(sql`UPDATE jobs.attempts SET state = 'CANCELED', finished_at = now() WHERE id = ${workflow}`);
   await exec(sql`UPDATE jobs.jobs SET state = 'CANCELED', finished_at = now() WHERE id = ${id}`);
-  await maintenance();
+  expect(await parts.engine.runMaintenance()).toEqual({ lost: [], canceled: [workflow] });
   expect((await client.getWorkflow(workflow))?.status).toBe("CANCELLED");
   await waitUntil(() => !parts.engine.inFlight().includes(workflow), 15_000, "workflow stopped");
   expect(await parts.probe.count(id, "gate-end")).toBe(0);
 });
 
-test("the heartbeat moves with every run; a failing scanner does not stop the next; one minute schedule", async () => {
+test("a cancel whose DBOS call fails after commit still succeeds; reconciliation cancels the workflow", async () => {
+  const id = await run("fixture.gate", { gate: "never-dbos-down" });
+  await waitForJob(parts.engine, parts.database, id, "RUNNING");
+  const workflow = await attemptId(id);
+  const cancelWorkflows = vi
+    .spyOn(DBOSClient.prototype, "cancelWorkflows")
+    .mockRejectedValueOnce(new Error("DBOS unavailable"));
+  try {
+    await asClient(() => parts.engine.cancel(id));
+  } finally {
+    cancelWorkflows.mockRestore();
+  }
+  expect((await readJob(parts.engine, parts.database, id)).state).toBe("CANCELED");
+  expect(await parts.engine.runMaintenance()).toEqual({ lost: [], canceled: [workflow] });
+  await waitUntil(() => !parts.engine.inFlight().includes(workflow), 15_000, "workflow stopped");
+  expect(await parts.probe.count(id, "gate-end")).toBe(0);
+});
+
+test("the heartbeat moves with every run; a failing scanner does not stop the next and fails the run", async () => {
   const beat = async () =>
     new Date(
       (await exec(sql`SELECT heartbeat_at FROM jobs.workers WHERE executor_id = 'erp4-worker'`)).rows[0]
@@ -111,10 +121,18 @@ test("the heartbeat moves with every run; a failing scanner does not stop the ne
     );
   const before = await beat();
   expect(Number.isNaN(before.getTime())).toBe(false);
-  await maintenance();
+  scanned.length = 0;
+  scannerBroken = true;
+  try {
+    await expect(parts.engine.runMaintenance()).rejects.toBeInstanceOf(AggregateError);
+  } finally {
+    scannerBroken = false;
+  }
+  expect(scanned).toEqual(["flaky", "schedules"]);
   expect((await beat()).getTime()).toBeGreaterThan(before.getTime());
-  const schedule = await client.getSchedule("erp4.engine_minute");
-  expect(schedule).toMatchObject({ workflowName: "erp4.engine_tick", schedule: "* * * * *", automaticBackfill: false });
+  const workers = await parts.database.transaction((tx) => parts.engine.workerHeartbeats(tx));
+  expect(workers).toEqual([{ executor_id: "erp4-worker", started_at: expect.any(Date), heartbeat_at: await beat() }]);
+  expect(await client.getSchedule("erp4.engine_minute")).toBeNull();
 });
 
 test("a waiting parent re-checks the database when a notification is lost", async () => {

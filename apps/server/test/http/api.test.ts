@@ -31,10 +31,10 @@ test("G1 lists the example game", async () => {
   });
 });
 
-test("G3 refuses while no engine is bound (offline app): Job calls never run before assembly finishes", async () => {
+test("G3 reads the frozen engine's types in the offline app, without database or DBOS", async () => {
   const response = await app.inject({ method: "GET", url: "/api/games/example/job-types", headers: HOST });
-  expect(response.statusCode).toBe(500);
-  expect(response.json()).toMatchObject({ code: "INTERNAL_ERROR" });
+  expect(response.statusCode).toBe(200);
+  expect(response.json().items.map((t: { type: string }) => t.type)).toContain("notes.tally");
 });
 
 test("Y1 reports components with 200 even when one is down", async () => {

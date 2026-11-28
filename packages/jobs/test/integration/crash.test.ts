@@ -51,3 +51,19 @@ test("after a crash, completed steps are not redone and the interrupted step run
   const view = await parts.database.transaction((tx) => parts.engine.readJob(tx, job.id));
   expect(view).toMatchObject({ state: "SUCCEEDED", attempt: 1, result: { done: true } });
 });
+
+test("recovered by a worker running changed code: JOB_BASIS_CHANGED (not JOB_LOST), and no step runs again", async () => {
+  const first = await startWorkerProcess(testDb.url);
+  const { job } = await submit(parts.engine, parts.database, "fixture.steps", { gate: "crash-changed" });
+  await waitUntil(async () => (await parts.probe.count(job.id, "b-start")) === 1, 30_000, "step b started");
+  await first.crash();
+
+  const second = await startWorkerProcess(testDb.url, { codeVersion: "next-release" });
+  try {
+    const failed = await waitForJob(parts.engine, parts.database, job.id, "FAILED", 30_000);
+    expect(failed.failure).toMatchObject({ code: "JOB_BASIS_CHANGED", retryable: false });
+  } finally {
+    await second.stop();
+  }
+  expect((await parts.probe.events(job.id)).map((e) => e.kind)).toEqual(["a", "b-start"]);
+});

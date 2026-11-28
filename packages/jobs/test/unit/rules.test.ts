@@ -50,6 +50,8 @@ describe("automatic retry", () => {
     expect(autoRetry(policy, 1, { code: "FLAKY" }, false).retry).toBe(false);
     expect(autoRetry({ ...policy, on: ["COST_UNKNOWN"] }, 1, { code: "COST_UNKNOWN" }, true).retry).toBe(false);
     expect(autoRetry(undefined, 1, { code: "FLAKY" }, true).retry).toBe(false);
+    // The deadline belongs to the attempt: a retry within the same attempt cannot beat it, even when listed.
+    expect(autoRetry({ ...policy, on: ["JOB_TIMEOUT"] }, 1, { code: "JOB_TIMEOUT" }, true).retry).toBe(false);
   });
 });
 

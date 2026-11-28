@@ -2,7 +2,7 @@
 // launched in this process, the start-up product sync, G2/G3 and Y1 over real data, and the example's fixture Job
 // submitted through the jobs service modules receive (HTTP submission, J3, is M2).
 import { Writable } from "node:stream";
-import { migrateEngine } from "@erp4/jobs";
+import { type JobEngine, migrateEngine } from "@erp4/jobs";
 import {
   createAudit,
   createDatabase,
@@ -17,7 +17,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createEngine, type Host } from "../../host/index.ts";
+import { assembleHost, type Host } from "../../host/index.ts";
 import type { JobsService } from "../../host/jobs/jobs-service.ts";
 import { syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
@@ -27,7 +27,7 @@ let testDb: TestDatabase;
 let database: Database;
 let storage: S3Storage;
 let host: Host;
-let engine: ReturnType<typeof createEngine>;
+let engine: JobEngine;
 let app: HttpServer;
 let jobs: JobsService;
 
@@ -41,24 +41,20 @@ beforeAll(async () => {
   database = createDatabase({ url: testDb.url, poolMax: 10 });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const audit = createAudit();
-  host = assembleHost({ platform: { database, storage, audit, logger }, settings: { jobs: { compute_threads: 1 } } });
-  engine = createEngine(host, {
-    database,
-    databaseUrl: testDb.url,
-    logger,
-    audit,
-    computeThreads: 1,
-    applicationName: "erp4-test",
-    queuePollingMs: 50,
+  host = assembleHost({
+    platform: { database, storage, audit, logger },
+    settings: { jobs: { compute_threads: 1 } },
+    engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
   });
+  engine = host.engine;
   await engine.launchWorker();
   await syncProducts(host, { database, logger } as Parameters<typeof syncProducts>[1]);
-  jobs = host.jobs.service;
+  jobs = host.assembled.services.get("jobs") as JobsService;
   app = await createApiApp({
     logger,
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
-    status: systemStatusProbe({ pool: database.pool, storage, logger }),
+    status: systemStatusProbe({ database, storage, jobs: engine, logger }),
   });
 });
 
@@ -146,7 +142,7 @@ test("Y1 reports database with the migration version, object storage and the wor
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0001_jobs_notify" },
+    database: { status: "UP", migration_version: "0002_attempt_cost_keys" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

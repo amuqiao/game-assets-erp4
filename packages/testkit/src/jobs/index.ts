@@ -22,4 +22,4 @@ export {
   waitUntil,
 } from "./harness.ts";
 export { createProbe, type FixtureEvent, type Probe } from "./probe.ts";
-export { startWorkerProcess, type WorkerProcess } from "./worker-control.ts";
+export { startWorkerProcess, type WorkerProcess, type WorkerProcessOptions } from "./worker-control.ts";

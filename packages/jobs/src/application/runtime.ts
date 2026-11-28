@@ -1,6 +1,8 @@
 // The single wrapper workflow every attempt runs (ADR-0014 §4, ADR-0015): start → (leaf execution loop | orchestration)
 // → succeed | fail | close. Every decision comes from checkpointed step results, so a recovered or replayed workflow
-// takes the same path; nothing a step returns depends on classes (`instanceof` does not survive a checkpoint).
+// takes the same path; nothing a step returns depends on classes (`instanceof` does not survive a checkpoint). The
+// engine, not orchestration code, has the last word on how an attempt ends: an end decided by the engine (a child's
+// failure, the deadline, a closed tree) is kept in the attempt's closure and wins over whatever the code returns.
 import { AppError, type RequestContext, runInContext } from "@erp4/platform";
 import type { ComputeTask } from "@erp4/sdk";
 import type {
@@ -9,12 +11,11 @@ import type {
   InputRef,
   LeafContext,
   LeafJobType,
-  Micros,
   OrchestratedJobType,
   OrchestrationContext,
+  SuccessOutput,
 } from "../contract/define.ts";
 import { seedOf } from "../domain/canonical.ts";
-import { sumCosts } from "../domain/cost.ts";
 import { COST_UNKNOWN, failureOf, type StoredError, storedErrorOf } from "../domain/failure.ts";
 import { autoRetry } from "../domain/retry.ts";
 import type { ComputePool } from "../infrastructure/compute.ts";
@@ -24,7 +25,7 @@ import * as store from "../infrastructure/store.ts";
 import { isTransientDatabaseError } from "../infrastructure/transient.ts";
 import { awaitChildren, type ParentAttempt, submitChild, type WaitResult } from "./children.ts";
 import { allowedCodes, cancelWorkflows, type EngineCore } from "./core.ts";
-import { closeSubtree, guardAttempt } from "./tree.ts";
+import { closeSubtree, failSubtree, guardAttempt } from "./tree.ts";
 
 export interface RuntimeDeps {
   readonly core: EngineCore;
@@ -41,6 +42,8 @@ type Started =
       readonly kind: "run";
       readonly attempt_id: string;
       readonly type: string;
+      /** The Job's frozen fingerprint, compared again with this process's code on every (re)execution. */
+      readonly fingerprint: string;
       readonly params: unknown;
       readonly game_id: string | null;
       readonly request_id: string;
@@ -59,12 +62,20 @@ type Outcome =
   | { readonly kind: "failed"; readonly error: StoredError }
   | { readonly kind: "closed" };
 
-/** Ends the attempt from inside workflow code (a closed tree, a timeout, a child's failure); never checkpointed. */
+/** Unwinds orchestration code once the engine ended the attempt; the end itself is kept in the context's closure. */
 class EndAttempt extends Error {
-  readonly outcome: Outcome;
   constructor(outcome: Outcome) {
     super(`attempt ends: ${outcome.kind}`);
-    this.outcome = outcome;
+    this.name = "EndAttempt";
+  }
+}
+
+/** A `commit` that refused the success; carries its error out of the rolled-back transaction. */
+class CommitRefused extends Error {
+  readonly reason: unknown;
+  constructor(reason: unknown) {
+    super("commit refused the success");
+    this.reason = reason;
   }
 }
 
@@ -74,8 +85,11 @@ type Execution =
   | { readonly kind: "err"; readonly error: StoredError; readonly retryable: boolean }
   | { readonly kind: "closed" };
 
-/** What a step of orchestration code records: its value, or the error it threw in stored form. */
-type StepRecord<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: StoredError };
+/** What a step of orchestration code records: its value, the error it threw in stored form, or the deadline. */
+type StepRecord<T> =
+  | { readonly kind: "ok"; readonly value: T }
+  | { readonly kind: "error"; readonly error: StoredError }
+  | { readonly kind: "timeout" };
 
 const TRANSIENT_RETRY = {
   retriesAllowed: true,
@@ -83,6 +97,8 @@ const TRANSIENT_RETRY = {
   intervalSeconds: 0.5,
   shouldRetry: isTransientDatabaseError,
 };
+
+const TIMEOUT: StoredError = { code: "JOB_TIMEOUT" };
 
 class DeadlineExceeded extends Error {
   constructor() {
@@ -110,6 +126,16 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
   });
 }
 
+const pastDeadline = (core: EngineCore, run: Running, now = core.now()) =>
+  run.deadline_ms !== null && now.getTime() >= run.deadline_ms;
+
+/** The cancel signal of the step this code runs in. */
+function stepCancelSignal(what: string): AbortSignal {
+  const signal = DBOS.stepStatus?.cancelSignal;
+  if (signal === undefined) throw new Error(`${what} runs inside a DBOS step`);
+  return signal;
+}
+
 export function createRuntime(deps: RuntimeDeps) {
   const { core } = deps;
   const inFlight = new Set<string>();
@@ -133,12 +159,12 @@ export function createRuntime(deps: RuntimeDeps) {
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED", detail: `type ${self.type} is gone` } };
       if (core.fingerprints.get(type.type) !== self.basis.fingerprint)
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED" } };
-      if (row.deadline !== null && now.getTime() >= row.deadline.getTime())
-        return { kind: "fail", error: { code: "JOB_TIMEOUT" } };
+      if (row.deadline !== null && now.getTime() >= row.deadline.getTime()) return { kind: "fail", error: TIMEOUT };
       return {
         kind: "run",
         attempt_id: row.id,
         type: type.type,
+        fingerprint: self.basis.fingerprint,
         params: self.params,
         game_id: self.game_id,
         request_id: self.request_id,
@@ -148,7 +174,11 @@ export function createRuntime(deps: RuntimeDeps) {
     });
   }
 
-  /** The success transaction; a type's `commit` that throws (not transiently) turns the attempt into a failure. */
+  /**
+   * The success transaction: the late-write guard, the deadline (an attempt is not a success after it), then the
+   * type's `commit`. Only a `commit` that throws (not transiently) turns into a business failure; any other error is
+   * the engine's and propagates.
+   */
   async function succeed(
     type: AnyJobType,
     jobId: string,
@@ -156,38 +186,42 @@ export function createRuntime(deps: RuntimeDeps) {
     run: Running,
     result: unknown,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: StoredError }> {
-    let workflows: readonly string[];
+    let verdict: { readonly kind: "done"; readonly workflows: readonly string[] } | { readonly kind: "timeout" };
     try {
-      workflows = await core.database.transaction(async (tx) => {
+      verdict = await core.database.transaction(async (tx) => {
         const now = core.now();
-        if ((await guardAttempt(tx, jobId, attempt, now)) === "closed") return [];
-        const output =
-          type.commit === undefined
-            ? {}
-            : await type.commit(tx, { job_id: jobId, game_id: run.game_id, attempt, result });
+        if ((await guardAttempt(tx, jobId, attempt, now)) === "closed") return { kind: "done", workflows: [] };
+        if (pastDeadline(core, run, now)) return { kind: "timeout" };
+        let output: SuccessOutput = {};
+        if (type.commit !== undefined) {
+          try {
+            output = await type.commit(tx, { job_id: jobId, game_id: run.game_id, attempt, result });
+          } catch (error) {
+            if (isTransientDatabaseError(error)) throw error;
+            throw new CommitRefused(error);
+          }
+        }
         await store.insertOutputs(tx, jobId, output.outputs ?? []);
         // Optional children still running when the parent ends are closed with it.
-        return (await closeSubtree(tx, jobId, attempt, { state: "SUCCEEDED", now, result })).workflows;
+        const closed = await closeSubtree(tx, jobId, attempt, { state: "SUCCEEDED", now, result });
+        return { kind: "done", workflows: closed.workflows };
       });
     } catch (error) {
-      if (isTransientDatabaseError(error)) throw error;
-      core.logger.warn({ event: "jobs.commit_failed", err: error }, "success transaction failed");
-      return { ok: false, error: storedErrorOf(error, allowedCodes(type)) };
+      if (!(error instanceof CommitRefused)) throw error;
+      core.logger.warn({ event: "jobs.commit_failed", err: error.reason }, "success transaction refused");
+      return { ok: false, error: storedErrorOf(error.reason, allowedCodes(type)) };
     }
-    await cancelWorkflows(core, workflows);
+    if (verdict.kind === "timeout") return { ok: false, error: TIMEOUT };
+    await cancelWorkflows(core, verdict.workflows);
     return { ok: true };
   }
 
   async function fail(jobId: string, attempt: number, attemptId: string | null, error: StoredError): Promise<void> {
     const failure = failureOf(core.errors, error);
-    const workflows = await core.database.transaction(async (tx) => {
-      const now = core.now();
-      if (error.code === COST_UNKNOWN && attemptId !== null) {
-        const row = await store.lockAttempt(tx, attemptId);
-        await store.setAttemptCost(tx, attemptId, { status: "PENDING", micros: row?.cost?.micros ?? {} });
-      }
-      return (await closeSubtree(tx, jobId, attempt, { state: "FAILED", now, failure })).workflows;
-    });
+    const unknownCostOf = error.code === COST_UNKNOWN ? attemptId : null;
+    const { workflows } = await core.database.transaction((tx) =>
+      failSubtree(tx, jobId, attempt, failure, core.now(), unknownCostOf),
+    );
     await cancelWorkflows(core, workflows);
   }
 
@@ -207,47 +241,46 @@ export function createRuntime(deps: RuntimeDeps) {
       now: () => new Date(run.created_at_ms),
       seed: () => seedOf(jobId),
       log: core.logger,
-      progress: async (done: number, total: number) => {
-        await core.database.transaction((tx) => store.setProgress(tx, jobId, attempt, { done, failed: 0, total }));
-      },
     };
   }
 
-  async function addCost(attemptId: string, micros: Micros): Promise<void> {
-    await core.database.transaction(async (tx) => {
-      const row = await store.lockAttempt(tx, attemptId);
-      if (row === undefined) throw new Error(`Attempt ${attemptId} does not exist`);
-      const total = sumCosts([row.cost, { status: "CONFIRMED", micros }]);
-      if (total !== null) await store.setAttemptCost(tx, attemptId, total);
-    });
-  }
-
-  /** One leaf execution inside its step: guard, run against cancel and deadline, record the outcome. */
+  /** One leaf execution inside its step: guard, deadline, run against cancel and deadline, record the outcome. */
   async function executeOnce(
     type: LeafJobType,
     jobId: string,
     attempt: number,
     run: Running,
     params: Params,
+    executed: number,
   ): Promise<Execution> {
     const alive = await core.database.transaction((tx) => guardAttempt(tx, jobId, attempt, core.now()));
     if (alive === "closed") return { kind: "closed" };
-    const cancel = DBOS.stepStatus?.cancelSignal;
-    if (cancel === undefined) throw new Error("A leaf execution runs inside a DBOS step");
+    // Past the deadline (a backoff outlived it) nothing starts: no paid call is made just to be judged late.
+    if (pastDeadline(core, run)) return { kind: "err", error: TIMEOUT, retryable: true };
+    const cancel = stepCancelSignal("A leaf execution");
     const deadline = deadlineSignal(core, run.deadline_ms);
     const signal = AbortSignal.any([cancel, deadline.signal]);
+    // A crashed step runs again from its start and adds the same spending under the same keys (counted once).
+    let costs = 0;
     const ctx: LeafContext<Params> = {
       ...baseContext(jobId, attempt, run, params),
+      progress: (done, total) =>
+        core.database.transaction((tx) => store.setProgress(tx, jobId, attempt, { done, failed: 0, total })),
       signal,
-      addCost: (micros) => addCost(run.attempt_id, micros),
+      addCost: (micros) => {
+        costs += 1;
+        const key = `${executed}:${costs}`;
+        return core.database.transaction(async (tx) => {
+          await store.addAttemptCost(tx, run.attempt_id, key, micros);
+        });
+      },
       compute: <I, O>(task: ComputeTask<I, O>, input: I) => deps.compute.run(task, input, signal),
     };
     try {
       const value = await Promise.race([type.execute(ctx, params), rejectOnAbort(deadline.signal)]);
       return { kind: "ok", result: type.result.parse(value) };
     } catch (error) {
-      if (deadline.signal.aborted && !cancel.aborted)
-        return { kind: "err", error: { code: "JOB_TIMEOUT" }, retryable: true };
+      if (deadline.signal.aborted && !cancel.aborted) return { kind: "err", error: TIMEOUT, retryable: true };
       if (cancel.aborted) throw error;
       core.logger.warn({ event: "jobs.execution_failed", err: error }, "leaf execution failed");
       const stored = storedErrorOf(error, allowedCodes(type));
@@ -266,7 +299,7 @@ export function createRuntime(deps: RuntimeDeps) {
     params: Params,
   ): Promise<Outcome> {
     for (let executed = 1; ; executed += 1) {
-      const execution = await DBOS.runStep(() => executeOnce(type, jobId, attempt, run, params), {
+      const execution = await DBOS.runStep(() => executeOnce(type, jobId, attempt, run, params, executed), {
         name: `execute#${executed}`,
         retriesAllowed: false,
       });
@@ -283,104 +316,128 @@ export function createRuntime(deps: RuntimeDeps) {
     }
   }
 
-  /** A step of orchestration code: errors are recorded as values and rethrown as AppError in workflow code. */
-  function orchestrationStep<T>(
-    name: string,
-    allowed: ReadonlySet<string>,
-    work: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    const reservation = DBOS.reserveStep();
-    return reservation
-      .run(
-        async (): Promise<StepRecord<T>> => {
-          const signal = DBOS.stepStatus?.cancelSignal;
-          if (signal === undefined) throw new Error("An orchestration step runs inside a DBOS step");
-          try {
-            return { ok: true, value: await work(signal) };
-          } catch (error) {
-            if (signal.aborted) throw error;
-            return { ok: false, error: storedErrorOf(error, allowed) };
-          }
-        },
-        { name },
-      )
-      .then((record) => {
-        if (record.ok) return record.value;
-        throw new AppError(record.error.code, record.error.detail === undefined ? {} : { detail: record.error.detail });
-      });
-  }
-
+  /**
+   * The context orchestration code sees, and the attempt's end once the engine decided it. Every capability reserves
+   * its step synchronously (replay order stays the same under concurrency); once the attempt ended, every call throws
+   * again without running anything, and whatever the code does with the error, `ended()` decides the outcome.
+   */
   function orchestrationContext(
     type: OrchestratedJobType,
     jobId: string,
     attempt: number,
     run: Running,
     params: Params,
-  ): OrchestrationContext<Params> {
+  ): { readonly ctx: OrchestrationContext<Params>; ended(): Outcome | undefined } {
     const allowed = allowedCodes(type);
     const parent: ParentAttempt = { job_id: jobId, attempt, type: type.type, deadline_ms: run.deadline_ms };
-    return {
+    let ended: Outcome | undefined;
+
+    const end = (outcome: Outcome): never => {
+      ended ??= outcome;
+      throw new EndAttempt(ended);
+    };
+
+    /** Runs a capability: refused once ended; an engine error (retries used up) ends the attempt, never the code. */
+    async function capability<T>(work: () => Promise<T>): Promise<T> {
+      if (ended !== undefined) throw new EndAttempt(ended);
+      try {
+        const value = await work();
+        if (ended !== undefined) throw new EndAttempt(ended);
+        return value;
+      } catch (error) {
+        if (error instanceof EndAttempt || error instanceof AppError || isWorkflowCancelled(error)) throw error;
+        core.logger.warn({ event: "jobs.engine_step_failed", err: error }, "engine step failed");
+        return end({ kind: "failed", error: storedErrorOf(error, allowed) });
+      }
+    }
+
+    /** A step of orchestration code, raced against the deadline; its own errors come back as AppError. */
+    const step = <T>(name: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> =>
+      capability(async () => {
+        const record = await DBOS.reserveStep().run(
+          async (): Promise<StepRecord<T>> => {
+            const cancel = stepCancelSignal("An orchestration step");
+            if (pastDeadline(core, run)) return { kind: "timeout" };
+            const deadline = deadlineSignal(core, run.deadline_ms);
+            try {
+              const value = await Promise.race([
+                work(AbortSignal.any([cancel, deadline.signal])),
+                rejectOnAbort(deadline.signal),
+              ]);
+              return { kind: "ok", value };
+            } catch (error) {
+              if (deadline.signal.aborted && !cancel.aborted) return { kind: "timeout" };
+              if (cancel.aborted) throw error;
+              return { kind: "error", error: storedErrorOf(error, allowed) };
+            } finally {
+              deadline.dispose();
+            }
+          },
+          { name },
+        );
+        if (record.kind === "timeout") return end({ kind: "failed", error: TIMEOUT });
+        if (record.kind === "ok") return record.value;
+        throw new AppError(record.error.code, record.error.detail === undefined ? {} : { detail: record.error.detail });
+      });
+
+    const ctx: OrchestrationContext<Params> = {
       ...baseContext(jobId, attempt, run, params),
-      step: (name, work) => orchestrationStep(name, allowed, work),
+      // A step of its own: written once, never again on replay; a transient error is retried, not handed to the code.
+      progress: (done, total) =>
+        capability(() =>
+          DBOS.reserveStep().run(
+            () => core.database.transaction((tx) => store.setProgress(tx, jobId, attempt, { done, failed: 0, total })),
+            { name: "progress", ...TRANSIENT_RETRY },
+          ),
+        ),
+      step,
       compute: <I, O>(task: ComputeTask<I, O>, input: I) =>
-        orchestrationStep(`compute:${task.id}`, allowed, async (cancel) => {
-          const deadline = deadlineSignal(core, run.deadline_ms);
-          try {
-            return await deps.compute.run(task, input, AbortSignal.any([cancel, deadline.signal]));
-          } catch (error) {
-            if (deadline.signal.aborted && !cancel.aborted) throw new AppError("JOB_TIMEOUT");
-            throw error;
-          } finally {
-            deadline.dispose();
+        step(`compute:${task.id}`, (signal) => deps.compute.run(task, input, signal)),
+      submitChild: (callKey, childType, childParams, options) =>
+        capability(async () => {
+          const inputs: readonly InputRef[] = options.inputs ?? [];
+          const result = await DBOS.reserveStep().run(
+            () =>
+              submitChild(core, parent, {
+                callKey,
+                type: childType,
+                params: childParams,
+                required: options.required,
+                inputs,
+              }),
+            { name: `submit:${callKey}`, ...TRANSIENT_RETRY },
+          );
+          if (result.kind === "closed") end({ kind: "closed" });
+          if (result.kind === "refused") end({ kind: "failed", error: result.error });
+        }),
+      awaitChildren: (callKeys): Promise<ChildrenOutcome> =>
+        capability(async () => {
+          const result: WaitResult = await DBOS.reserveStep().run(
+            () =>
+              awaitChildren(core, deps.signals, deps.recheckMs, parent, callKeys, stepCancelSignal("awaitChildren")),
+            { name: `await:${callKeys.join(",")}`, ...TRANSIENT_RETRY },
+          );
+          switch (result.kind) {
+            case "done":
+              return { children: result.children };
+            case "closed":
+              return end({ kind: "closed" });
+            case "timeout":
+              return end({ kind: "failed", error: TIMEOUT });
+            case "required_failed":
+              return end({
+                kind: "failed",
+                error: {
+                  code: "JOB_CHILD_FAILED",
+                  detail: result.call_key,
+                  // A child's failure is as retryable as the child; a canceled child can run again.
+                  retryable: result.child.state === "FAILED" ? result.child.retryable : true,
+                },
+              });
           }
         }),
-      submitChild: async (callKey, childType, childParams, options) => {
-        const reservation = DBOS.reserveStep();
-        const inputs: readonly InputRef[] = options.inputs ?? [];
-        const result = await reservation.run(
-          () =>
-            submitChild(core, parent, {
-              callKey,
-              type: childType,
-              params: childParams,
-              required: options.required,
-              inputs,
-            }),
-          { name: `submit:${callKey}`, ...TRANSIENT_RETRY },
-        );
-        if (result.kind === "closed") throw new EndAttempt({ kind: "closed" });
-        if (result.kind === "refused") throw new EndAttempt({ kind: "failed", error: result.error });
-      },
-      awaitChildren: async (callKeys): Promise<ChildrenOutcome> => {
-        const reservation = DBOS.reserveStep();
-        const result: WaitResult = await reservation.run(
-          () => {
-            const signal = DBOS.stepStatus?.cancelSignal;
-            if (signal === undefined) throw new Error("awaitChildren runs inside a DBOS step");
-            return awaitChildren(core, deps.signals, deps.recheckMs, parent, callKeys, signal);
-          },
-          { name: `await:${callKeys.join(",")}`, ...TRANSIENT_RETRY },
-        );
-        switch (result.kind) {
-          case "done":
-            return { children: result.children };
-          case "closed":
-            throw new EndAttempt({ kind: "closed" });
-          case "timeout":
-            throw new EndAttempt({ kind: "failed", error: { code: "JOB_TIMEOUT" } });
-          case "required_failed":
-            throw new EndAttempt({
-              kind: "failed",
-              error: {
-                code: "JOB_CHILD_FAILED",
-                detail: result.call_key,
-                // A child's failure is as retryable as the child; a canceled child can run again.
-                retryable: result.child.state === "FAILED" ? result.child.retryable : true,
-              },
-            });
-        }
-      },
     };
+    return { ctx, ended: () => ended };
   }
 
   async function runOrchestrated(
@@ -390,7 +447,19 @@ export function createRuntime(deps: RuntimeDeps) {
     run: Running,
     params: Params,
   ): Promise<Outcome> {
-    const value = await type.run(orchestrationContext(type, jobId, attempt, run, params), params);
+    const { ctx, ended } = orchestrationContext(type, jobId, attempt, run, params);
+    let value: unknown;
+    try {
+      value = await type.run(ctx, params);
+    } catch (error) {
+      // The engine's end wins over whatever the code threw instead (it may have caught and replaced it).
+      const end = ended();
+      if (end !== undefined) return end;
+      throw error;
+    }
+    // ... and over a normal return after the code swallowed it.
+    const end = ended();
+    if (end !== undefined) return end;
     const parsed = type.result.safeParse(value);
     if (!parsed.success)
       return { kind: "failed", error: { code: "INTERNAL_ERROR", detail: "result does not match its schema" } };
@@ -408,7 +477,16 @@ export function createRuntime(deps: RuntimeDeps) {
         await DBOS.runStep(() => fail(jobId, attempt, null, started.error), { name: "fail", ...TRANSIENT_RETRY });
         return;
       }
-      const type = core.types.get(started.type) as AnyJobType;
+      // The start step is checkpointed: a worker running other code that recovers this workflow replays it, so the
+      // fingerprint is compared again here. The end is written directly, not as a step: the checkpoints recorded
+      // after `start` belong to the old code and would clash with any step name; the write is conditional on the
+      // attempt still running, so writing it again is harmless (a transient failure leaves it to reconciliation).
+      const type = core.types.get(started.type);
+      if (type === undefined || core.fingerprints.get(type.type) !== started.fingerprint) {
+        core.logger.warn({ event: "jobs.basis_changed_on_recovery", job_id: jobId, attempt }, "code changed");
+        await fail(jobId, attempt, started.attempt_id, { code: "JOB_BASIS_CHANGED" });
+        return;
+      }
       const params = type.params.parse(started.params) as Params;
       const context: RequestContext = {
         request_id: started.request_id,
@@ -428,11 +506,8 @@ export function createRuntime(deps: RuntimeDeps) {
               : await runOrchestrated(type, jobId, attempt, started, params);
         } catch (error) {
           if (isWorkflowCancelled(error)) throw error;
-          if (error instanceof EndAttempt) outcome = error.outcome;
-          else {
-            core.logger.warn({ event: "jobs.attempt_failed", err: error }, "orchestration failed");
-            outcome = { kind: "failed", error: storedErrorOf(error, allowedCodes(type)) };
-          }
+          core.logger.warn({ event: "jobs.attempt_failed", err: error }, "orchestration failed");
+          outcome = { kind: "failed", error: storedErrorOf(error, allowedCodes(type)) };
         }
         if (outcome.kind === "succeeded") {
           const result = outcome.result;

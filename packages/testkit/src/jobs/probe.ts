@@ -66,15 +66,15 @@ export function createProbe(databaseUrl: string): Probe {
         const { rows } = await pool.query("SELECT 1 FROM fixture.gates WHERE name = $1", [name]);
         if (rows.length > 0) return;
         await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(resolve, 50);
-          signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(timer);
-              reject(signal.reason);
-            },
-            { once: true },
-          );
+          const onAbort = () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          };
+          const timer = setTimeout(() => {
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          }, 50);
+          signal.addEventListener("abort", onAbort, { once: true });
         });
       }
     },

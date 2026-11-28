@@ -177,7 +177,34 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
-  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned];
+  // Automatic retry whose backoff outlives the deadline; JOB_TIMEOUT listed on purpose (it must still never retry).
+  const flakyDeadline = defineJob({
+    ...flaky,
+    type: "fixture.flaky_deadline",
+    title: "夹具：退避越过截止",
+    timeout_ms: 300,
+    errors: [...flaky.errors, "JOB_TIMEOUT"],
+    retry: { max: 3, backoff_ms: 600, on: ["FIXTURE_FLAKY", "JOB_TIMEOUT"] },
+  });
+
+  const commitRejects = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.commit_rejects",
+    title: "夹具：成功写入被拒",
+    description: "Executes fine; its success transaction refuses with a business error after writing an output.",
+    params: z.strictObject({ value: z.int() }),
+    result: Value,
+    errors: ["FIXTURE_BROKEN"],
+    async execute(_ctx, params) {
+      return { value: params.value };
+    },
+    async commit() {
+      throw new AppError("FIXTURE_BROKEN", { detail: "commit refused" });
+    },
+  });
+
+  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned, flakyDeadline, commitRejects];
   const orchestration = {
     visibility: "PUBLIC",
     execution: "ORCHESTRATED",
@@ -277,7 +304,67 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     timeout_ms: 600,
   });
 
-  return [...leafTypes, parent, batch, steps, drifting, deadlineParent];
+  // Swallows whatever ends its attempt (a required child's failure) and returns normally.
+  const swallowing = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.swallowing",
+    title: "夹具：吞掉结束",
+    description: "Catches the error of awaiting a failing required child and returns as if nothing happened.",
+    kind: "COMPOSITE",
+    params: z.strictObject({}),
+    result: z.strictObject({ outcomes: z.record(z.string(), z.string()) }),
+    errors: [],
+    async run(ctx) {
+      try {
+        await runChildren(ctx, [
+          { key: "bad", type: "fixture.flaky", params: { failures: 1, code: "FIXTURE_BROKEN" }, required: true },
+        ]);
+      } catch {
+        await ctx.step("swallowed", () => probe.record(ctx.job_id, ctx.attempt, "swallowed"));
+      }
+      return { outcomes: {} };
+    },
+  });
+
+  // A step that ignores its signal and outlives the deadline, then one more step.
+  const lateSteps = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.late_steps",
+    title: "夹具：步骤越过截止",
+    description: "Step slow sleeps past the deadline without observing its signal; step after records.",
+    kind: "PLAIN",
+    timeout_ms: 300,
+    params: z.strictObject({}),
+    result: z.strictObject({ done: z.literal(true) }),
+    errors: [],
+    async run(ctx) {
+      await ctx.step("slow", () => new Promise<void>((resolve) => setTimeout(resolve, 900)));
+      await ctx.step("after", () => probe.record(ctx.job_id, ctx.attempt, "after-deadline"));
+      return { done: true as const };
+    },
+  });
+
+  const progress = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.progress",
+    title: "夹具：进度",
+    description: "Reports progress around a step.",
+    kind: "PLAIN",
+    params: z.strictObject({}),
+    result: z.strictObject({ done: z.literal(true) }),
+    errors: [],
+    async run(ctx) {
+      await ctx.progress(1, 2);
+      await ctx.step("work", async () => probe.record(ctx.job_id, ctx.attempt, "work"));
+      await ctx.progress(2, 2);
+      return { done: true as const };
+    },
+  });
+
+  return [...leafTypes, parent, batch, steps, drifting, deadlineParent, swallowing, lateSteps, progress];
 }
 
 export const fixtureQueues = (): QueueDeclaration[] => [

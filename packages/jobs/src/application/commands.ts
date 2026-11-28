@@ -58,9 +58,17 @@ export async function cancel(core: EngineCore, jobId: string): Promise<void> {
     });
     return ids;
   });
-  // Workflows enqueued through the client have no DBOS parent link, so each is canceled; a crash before this line is
-  // caught by reconciliation (copy ended, workflow still queued or running).
-  await cancelWorkflows(core, workflows);
+  // Workflows enqueued through the client have no DBOS parent link, so each is canceled. The cancel is committed
+  // already (the copy shows CANCELED and late writes are refused), so a crash before this line or a failing DBOS call
+  // does not fail the request: reconciliation cancels workflows still queued or running for ended attempts.
+  try {
+    await cancelWorkflows(core, workflows);
+  } catch (error) {
+    core.logger.error(
+      { event: "jobs.cancel_workflows_failed", workflows, err: error },
+      "canceling workflows failed after the cancel committed; reconciliation will cancel them",
+    );
+  }
 }
 
 /**

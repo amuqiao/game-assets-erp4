@@ -51,8 +51,21 @@ export async function startJobSignals(options: {
       reconnect(next);
     });
     next.on("end", () => reconnect(next));
-    await next.connect();
-    await next.query(`LISTEN ${JOB_CHANGED_CHANNEL}`);
+    try {
+      await next.connect();
+      await next.query(`LISTEN ${JOB_CHANGED_CHANNEL}`);
+    } catch (error) {
+      // Not the current client, so its `end` does not reconnect; the original error is the one reported.
+      await next
+        .end()
+        .catch((endError: unknown) =>
+          options.logger.warn(
+            { event: "jobs.signals_close_failed", err: endError },
+            "closing a failed connection failed",
+          ),
+        );
+      throw error;
+    }
     client = next;
   };
 

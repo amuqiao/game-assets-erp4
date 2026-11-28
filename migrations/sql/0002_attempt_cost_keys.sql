@@ -1,0 +1,1 @@
+ALTER TABLE "jobs"."attempts" ADD COLUMN "cost_keys" text[] DEFAULT '{}'::text[] NOT NULL;

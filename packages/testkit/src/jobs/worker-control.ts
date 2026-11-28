@@ -11,10 +11,17 @@ export interface WorkerProcess {
 
 const ENTRY = fileURLToPath(new URL("./worker-process.ts", import.meta.url));
 
-export function startWorkerProcess(databaseUrl: string, timeoutMs = 60_000): Promise<WorkerProcess> {
+export interface WorkerProcessOptions {
+  /** Runs the fixture types with another code version (changed code after a restart). */
+  readonly codeVersion?: string;
+  readonly timeoutMs?: number;
+}
+
+export function startWorkerProcess(databaseUrl: string, options: WorkerProcessOptions = {}): Promise<WorkerProcess> {
+  const args = [ENTRY, databaseUrl, ...(options.codeVersion === undefined ? [] : [options.codeVersion])];
   return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(process.execPath, [ENTRY, databaseUrl], { stdio: ["ignore", "pipe", "inherit"] });
-    const timer = setTimeout(() => reject(new Error("worker process did not get ready")), timeoutMs);
+    const child: ChildProcess = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "inherit"] });
+    const timer = setTimeout(() => reject(new Error("worker process did not get ready")), options.timeoutMs ?? 60_000);
     const exited = new Promise<void>((done) => child.once("exit", () => done()));
     child.once("error", reject);
     child.stdout?.on("data", (chunk: Buffer) => {

@@ -207,3 +207,11 @@ test("cost: each attempt keeps its own spending; the root's cost includes the at
   expect((await wait(id, "SUCCEEDED")).cost).toEqual({ status: "CONFIRMED", micros: { USD: 3_500 } });
   expect((await job(await child(id, "a"))).cost).toEqual({ status: "CONFIRMED", micros: { USD: 1_000 } });
 });
+
+test("orchestration code that swallows the end of its attempt cannot turn it into a success", async () => {
+  const id = await submit(parts.engine, parts.database, "fixture.swallowing", {}).then((a) => a.job.id);
+  const failed = await wait(id, "FAILED");
+  expect(failed.failure).toMatchObject({ code: "JOB_CHILD_FAILED", retryable: false, detail: "bad" });
+  // Once the attempt ended, the code's further context calls do not run.
+  expect(await parts.probe.count(id, "swallowed")).toBe(0);
+});

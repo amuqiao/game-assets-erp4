@@ -6,35 +6,38 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型、`createJobEngine`、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、`jobActions` 等领域函数、引擎枚举 | host、提交 Job 的模块、`packages/testkit` |
-| `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`）；第 5 步迁移生成前另有 `JOBS_TABLES_SQL` 供测试建表 | 只有迁移与测试 |
+| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、`jobActions` 等领域函数、引擎枚举 | host、提交 Job 的模块、`packages/testkit` |
+| `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 
 ## 引擎怎么用
 
 ```ts
-const engine = createJobEngine({ database, databaseUrl, errors, types, queues, logger, audit });
+const engine = createJobEngine({ database, databaseUrl, logger, audit });  // 先建：host 把它作为 jobs 服务交给模块
+engine.register({ types, queues });   // 装配完成后登记（可分多次）
+engine.freeze(errors);                // 装配校验并冻结；此前除 register 外的调用一律抛错
 await engine.connect();        // api 进程：DBOS 客户端（受理、取消、重试）
 await engine.launchWorker();   // worker 进程：DBOS、队列、每分钟定时、LISTEN、线程池
 await database.transaction((tx) => engine.admit(tx, { game_id, type, params, source, request_id }));
 ```
 
-- `createJobEngine` 先做装配校验（一次报全，`JobRegistryError`）：类型命名 `<命名空间>.<名称>`、队列已声明、分区队列的类型必须有 `partitionKey`、自动重试只在叶子且 `on` 的码在 `errors` 里、子类型已登记、**队列死锁**（编排类型的队列若有任何限额，不得被其后代类型使用）。
+- 建引擎不碰数据库（离线导出 OpenAPI 也建引擎）；`freeze` 做装配校验（一次报全，`JobRegistryError`）：类型命名 `<命名空间>.<名称>`、队列已声明、分区队列的类型必须有 `partitionKey`、自动重试只在叶子且 `on` 的码在 `errors` 里、子类型已登记、**队列死锁**（编排类型的队列若有任何限额，不得被其后代类型使用）。
 - `validate(request)` 是 `validate_only` 的同一段校验，不写库不入队；`admit(tx, request)` 在调用方事务内完成防重、冻结依据、写 Job / 第 1 次尝试 / `job_inputs`、`enqueueInTransaction`，并记 `JOB_SUBMIT` 审计（子 Job 不记）。业务校验（`lockAlive`、对象状态）由调用方用例在同一事务内、`admit` 之前做。
-- `cancel`、`retry`、`setHandled` 是引擎入口，自己开事务（取消要在提交后调 DBOS），审计记在同一事务里；判定与 `readJob(...).actions` 用同一组领域函数。
+- `cancel`、`retry`、`setHandled` 是引擎入口，自己开事务（取消要在提交后调 DBOS），审计记在同一事务里；判定与 `readJob(...).actions` 用同一组领域函数。取消提交后 DBOS 调用失败只记错误日志、接口照常成功（副本已是 CANCELED），由对账取消残留的 workflow。
+- `workerHeartbeats(tx)` 读 worker 心跳（`GET /api/system-status` 用它，不直接读表）。
 - `runMaintenance()` 是每分钟定时的同一段工作（对账 → 心跳 → 注入的扫描器），测试与启动任务可直接调用。
 
 ## 执行模型
 
 | 件 | 实现 |
 | --- | --- |
-| 包装 workflow | 一个 `erp4.job_attempt`，workflow id = 尝试 id；`start` 步骤按树序锁路径、条件更新为 RUNNING、核对代码指纹（不符 → `JOB_BASIS_CHANGED`）与截止时间 |
-| 叶子 | 每次执行一个步骤（`retriesAllowed: false`），开始前做迟到写入检查；与 `cancelSignal` ∪ 截止时间竞争；返回可序列化的 `{ok}` / `{err: {code, retryable}}` |
-| 自动重试 | 引擎循环：按已检查点的返回值决定；`on` 内的码、可重试、花费已知（`COST_UNKNOWN` 立即停）才重试；退避 `backoff_ms * 2^(n-1)`，用 `DBOS.sleep`；次数记在 `attempts.auto_retries` |
-| 编排 | `ctx.step`、`ctx.compute`、`ctx.submitChild`、`ctx.awaitChildren` 都先 `DBOS.reserveStep()` 同步占步骤号，并发调用时重放顺序不变；步骤里抛出的错误以值记录，在 workflow 代码里还原成 `AppError` |
+| 包装 workflow | 一个 `erp4.job_attempt`，workflow id = 尝试 id；`start` 步骤按树序锁路径、条件更新为 RUNNING、核对代码指纹（不符 → `JOB_BASIS_CHANGED`）与截止时间。`start` 有检查点，所以每次（含崩溃恢复）执行都在 workflow 代码里再比对一次指纹：换了代码的 worker 恢复时直接以条件写入记 `JOB_BASIS_CHANGED`（不可重试），不跑任何后续步骤 |
+| 叶子 | 每次执行一个步骤（`retriesAllowed: false`），开始前做迟到写入检查与截止检查（已过截止 → `JOB_TIMEOUT`，不发出执行）；与 `cancelSignal` ∪ 截止时间竞争；返回可序列化的 `{ok}` / `{err: {code, retryable}}`；`ctx.addCost` 按键 `<执行序号>:<第几次>` 去重，步骤重跑不重复计费 |
+| 自动重试 | 引擎循环：按已检查点的返回值决定；`on` 内的码、可重试、花费已知（`COST_UNKNOWN` 立即停）才重试，`JOB_TIMEOUT` 即使列在 `on` 里也不重试；退避 `backoff_ms * 2^(n-1)`，用 `DBOS.sleep`；次数记在 `attempts.auto_retries` |
+| 编排 | `ctx.step`、`ctx.compute`、`ctx.progress`、`ctx.submitChild`、`ctx.awaitChildren` 都先 `DBOS.reserveStep()` 同步占步骤号，并发调用时重放顺序不变；`step` / `compute` 开始前查截止并与截止竞争；步骤里抛出的错误以值记录，在 workflow 代码里还原成 `AppError`。**结局由引擎定**：必需子失败、截止、树已关闭、引擎步骤重试用尽时，结局记在本尝试的闭包里，编排代码 catch 后照常返回或改抛别的错误都不改变它，之后的 `ctx` 调用一律不再执行。`ctx.progress` 是带瞬时重试的步骤，重放不重写 |
 | 提交子 Job | 一个事务：按树序锁路径；父尝试不是 RUNNING 或祖先已结束 → 关闭；`UNIQUE (parent_job_id, call_key)` 找回已有子：类型或参数哈希不同 → `JOB_CHILD_MISMATCH`；已成功 → 复用；同一父尝试内结束的 → 重放；否则开新尝试（`parent_attempt` = 父尝试号） |
 | 等待子 Job | 一个步骤（只对瞬时数据库错误重试）：先登记关注（子、父、祖先）再读库；全部结束 → 返回；必需子失败 → 父失败 `JOB_CHILD_FAILED`（可重试性随子）并关闭兄弟；父或祖先结束 → 关闭；截止 → `JOB_TIMEOUT`；否则等 NOTIFY / 30 秒复查 / `cancelSignal` |
-| 成功写入 | 一个事务：迟到写入检查 → 类型的 `commit(tx, …)`（业务写入、返回产出引用）→ `job_outputs` → 关闭仍在跑的可选子 → SUCCEEDED（第 2 次及以后的尝试成功时 `handled = true`）；`commit` 非瞬时失败则转为失败 |
-| 失败与关闭 | 按树序锁路径，条件更新本尝试，取消未结束的后代，提交后逐个 `cancelWorkflow` |
+| 成功写入 | 一个事务：迟到写入检查 → 截止检查（过了 → `JOB_TIMEOUT`）→ 类型的 `commit(tx, …)`（业务写入、返回产出引用）→ `job_outputs` → 关闭仍在跑的可选子 → SUCCEEDED（第 2 次及以后的尝试成功时 `handled = true`）；只有 `commit` 的非瞬时失败转为业务失败（事务回滚），其余错误按引擎错误抛出 |
+| 失败与关闭 | 按树序锁路径，条件更新本尝试，取消未结束的后代，提交后逐个 `cancelWorkflow`；`COST_UNKNOWN` 的花费标 PENDING 放在关闭子树之后（所有写入一律先树后尝试行，不与取消死锁） |
 | 取消 | 只能取消根；一个事务内按树序锁整棵树（锁后再读一遍，收进等锁期间新提交的子），未结束节点全部 CANCELED，提交后逐个 `cancelWorkflow` |
 | 人工重试 | 可指定失败链上任意节点，落到失败的根；条件更新 `(根, 尝试号, FAILED)` 开新尝试并入队 |
 | 截止时间 | 每次尝试打开时冻结 `min(打开时刻 + timeout_ms, 父尝试的截止)`，存在 `attempts.deadline`；不用 DBOS 超时 |
@@ -50,7 +53,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 | 表 | 要点 |
 | --- | --- |
 | `jobs` | 状态副本（当前尝试的状态）、树（`parent_job_id`、`root_job_id`、`call_key`、`required`）、冻结的 `params` / `params_hash` / `basis`（含 `fingerprint`）、`target_*`、`source` / `source_ref_*` / `request_id`、`current_attempt`、`result`、`failure`、`progress`、`handled`；唯一索引 `(coalesce(game_id, ''), idempotency_key) WHERE idempotency_key IS NOT NULL`，`UNIQUE (parent_job_id, call_key)` |
-| `attempts` | id 即 workflow id；`state`、`parent_attempt`、`deadline`、`auto_retries`、`cost`（本尝试自己的花费）、`failure` |
+| `attempts` | id 即 workflow id；`state`、`parent_attempt`、`deadline`、`auto_retries`、`cost`（本尝试自己的花费）、`cost_keys`（已计入的花费键）、`failure` |
 | `job_inputs` / `job_outputs` | 中性引用 `(job_id, [role,] ref_kind, ref_id)`，按引用反查有索引 |
 | `job_files` | Job 临时文件（M3 起使用） |
 | `workers` | worker 心跳 |
@@ -59,5 +62,5 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 
 ## 测试
 
-- `test/unit`：装配校验（含死锁、分区键）、`actions` 判定、自动重试决策、费用汇总、截止时间、失败记录、指纹、禁用清单。
-- `test/integration`（夹具 Job 来自 `@erp4/testkit/jobs`）：`admission`（原子、防重与并发、校验、分区键、表与 DDL 一致）、`execution`（叶子、自动重试与可取消退避、超时、线程池与中止、依据已变、人工重试与已处理）、`tree`（必需 / 可选子、批量、复用、参数漂移、取消递归、迟到写入、父截止、NOTIFY 唤醒、费用汇总）、`maintenance`（对账双向、心跳、扫描器、定时登记、丢通知后的复查）、`crash`（子进程 worker 被杀后恢复，已完成步骤不重做）。
+- `test/unit`：装配校验（含死锁、分区键）、引擎生命周期（先建后登记、冻结前调用抛错）、`actions` 判定、自动重试决策（含 `JOB_TIMEOUT` 不重试）、费用汇总、截止时间、失败记录、指纹、禁用清单。
+- `test/integration`（夹具 Job 来自 `@erp4/testkit/jobs`）：`admission`（原子、防重与并发、校验、分区键、表与迁移一致）、`races`（失败与取消同时到达不死锁、花费键去重）、`signals`（LISTEN 失败不泄漏连接）、`execution`（叶子、自动重试与可取消退避、超时、退避越过截止、编排步骤越过截止、进度步骤、commit 拒绝、线程池与中止、依据已变、人工重试与已处理、定时登记）、`tree`（必需 / 可选子、批量、复用、参数漂移、取消递归、迟到写入、父截止、NOTIFY 唤醒、费用汇总、编排吞掉结局）、`maintenance`（对账双向与报告、取消后 DBOS 失败、心跳、扫描器、丢通知后的复查）、`crash`（子进程 worker 被杀后恢复，已完成步骤不重做；换代码恢复 → `JOB_BASIS_CHANGED`）。

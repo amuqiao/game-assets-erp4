@@ -1,7 +1,8 @@
-// The Job engine (ADR-0014, ADR-0015): built from the assembled Job types and queues. The api process `connect`s (a
-// DBOS client for admission, cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper
-// workflow, the minute schedule, the LISTEN connection and the thread pool). DBOS is a per-process singleton: one
-// launched engine per process.
+// The Job engine (ADR-0014, ADR-0015). Created first (the host hands it to modules as the `jobs` service before they
+// are built), then given the assembled Job types and queues with `register` and frozen with `freeze`, which runs the
+// registry check; every other call throws until then. The api process `connect`s (a DBOS client for admission,
+// cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
+// the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
 import type { Audit, Database, ErrorRegistry, Logger, Tx } from "@erp4/platform";
 import { type Admitted, admit, type Prepared, prepare, type SubmitRequest } from "./application/admission.ts";
 import * as commands from "./application/commands.ts";
@@ -13,7 +14,14 @@ import {
   reconcile,
   runScanners,
 } from "./application/maintenance.ts";
-import { type AttemptView, type JobView, readAttempts, readJob } from "./application/queries.ts";
+import {
+  type AttemptView,
+  type JobView,
+  readAttempts,
+  readJob,
+  readWorkerHeartbeats,
+  type WorkerHeartbeat,
+} from "./application/queries.ts";
 import { createRuntime } from "./application/runtime.ts";
 import type { AnyJobType, QueueDeclaration } from "./contract/define.ts";
 import { fingerprintOf } from "./domain/fingerprint.ts";
@@ -32,12 +40,10 @@ import {
 import { startJobSignals } from "./infrastructure/signals.ts";
 
 export interface JobEngineOptions {
+  /** Not touched before `connect` / `launchWorker` (the offline OpenAPI export creates an engine too). */
   readonly database: Database;
   /** The same database as `database` (DBOS system tables live in its `dbos` schema, ADR-0016 §1). */
   readonly databaseUrl: string;
-  readonly errors: ErrorRegistry;
-  readonly types: readonly AnyJobType[];
-  readonly queues: readonly QueueDeclaration[];
   readonly logger: Logger;
   readonly audit: Audit;
   /** Scopes workflows, queues and schedules in the DBOS tables; api and worker must agree. */
@@ -50,20 +56,37 @@ export interface JobEngineOptions {
   readonly scanners?: readonly MaintenanceScanner[];
   /** DBOS queue polling floor; tests lower it. */
   readonly queuePollingMs?: number;
+  /** false leaves out the DBOS minute schedule (tests that call `runMaintenance` and read its report); default true. */
+  readonly minuteSchedule?: boolean;
   readonly now?: () => Date;
 }
 
+/** Job types and queues handed to the engine before it is frozen; may come in several parts. */
+export interface JobRegistration {
+  readonly types: readonly AnyJobType[];
+  readonly queues: readonly QueueDeclaration[];
+}
+
 export interface JobEngine {
+  /** Adds Job types and queues; only before `freeze`. */
+  register(registration: JobRegistration): void;
+  /** Checks the whole registry against the assembled error codes (all problems at once) and freezes it; once. */
+  freeze(errors: ErrorRegistry): void;
+  /** The registered Job types, in registration order. */
+  types(): readonly AnyJobType[];
   /** The `validate_only` path: the same validation as `admit`, no writes, no enqueue (ADR-0008 §4). */
   validate(request: SubmitRequest): Prepared;
   /** Admission in the caller's transaction; replays a same-key same-params submission. */
   admit(tx: Tx, request: SubmitRequest): Promise<Admitted>;
+  /** Commits the cancel, then cancels the workflows; a failing DBOS call is logged and left to reconciliation. */
   cancel(jobId: string): Promise<void>;
   /** Returns the root that got a new attempt. */
   retry(jobId: string, nodeJobId?: string): Promise<string>;
   setHandled(jobId: string, handled: boolean): Promise<void>;
   readJob(tx: Tx, jobId: string): Promise<JobView | undefined>;
   readAttempts(tx: Tx, jobId: string): Promise<AttemptView[]>;
+  /** The worker heartbeats the minute task writes (`GET /api/system-status`). */
+  workerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]>;
   /** api process: the DBOS client. */
   connect(): Promise<void>;
   /** worker process: DBOS, queues, the minute schedule, signals and the thread pool. */
@@ -81,74 +104,103 @@ export async function migrateEngine(databaseUrl: string): Promise<void> {
 }
 
 export function createJobEngine(options: JobEngineOptions): JobEngine {
-  const problems = registryProblems(options.types, options.queues, (code) => options.errors.get(code) !== undefined);
-  if (problems.length > 0) throw new JobRegistryError(problems);
   const applicationName = options.applicationName ?? "erp4";
   const executorId = options.executorId ?? "erp4-worker";
+  const scanners = options.scanners ?? [];
+  const registered: { types: AnyJobType[]; queues: QueueDeclaration[] } = { types: [], queues: [] };
+  let core: EngineCore | undefined;
   let client: DBOSClient | undefined;
-  const core: EngineCore = {
-    database: options.database,
-    errors: options.errors,
-    types: new Map(options.types.map((t) => [t.type, t])),
-    queues: new Map(options.queues.map((q) => [q.name, q])),
-    fingerprints: new Map(options.types.map((t) => [t.type, fingerprintOf(t)])),
-    logger: options.logger,
-    audit: options.audit,
-    now: options.now ?? (() => new Date()),
-    client: () => {
-      if (client === undefined) throw new Error("The Job engine is not connected: call connect() or launchWorker()");
-      return client;
-    },
+  let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
+
+  const frozen = (): EngineCore => {
+    if (core === undefined)
+      throw new Error("The Job engine is not frozen: register its types and queues, then call freeze()");
+    return core;
   };
-  const dbosOptions = {
+  const dbosOptions = () => ({
     applicationName,
     databaseUrl: options.databaseUrl,
     pool: options.database.pool,
     logger: options.logger,
-  };
-  let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
-
-  const maintenance = async (): Promise<ReconcileReport> => {
-    const report = await reconcile(core);
-    await heartbeat(core, executorId);
-    await runScanners(core, options.scanners ?? []);
-    return report;
-  };
+  });
 
   return {
-    validate: (request) => prepare(core, request, "root"),
-    admit: (tx, request) => admit(core, tx, request),
-    cancel: (jobId) => commands.cancel(core, jobId),
-    retry: (jobId, nodeJobId) => commands.retry(core, jobId, nodeJobId),
-    setHandled: (jobId, handled) => commands.setHandled(core, jobId, handled),
-    readJob: (tx, jobId) => readJob(core, tx, jobId),
-    readAttempts: (tx, jobId) => readAttempts(tx, jobId),
+    register(registration) {
+      if (core !== undefined) throw new Error("The Job engine is frozen: types and queues register before freeze()");
+      registered.types.push(...registration.types);
+      registered.queues.push(...registration.queues);
+    },
+
+    freeze(errors) {
+      if (core !== undefined) throw new Error("The Job engine is frozen already");
+      const { types, queues } = registered;
+      const problems = registryProblems(types, queues, (code) => errors.get(code) !== undefined);
+      if (problems.length > 0) throw new JobRegistryError(problems);
+      core = {
+        database: options.database,
+        errors,
+        types: new Map(types.map((t) => [t.type, t])),
+        queues: new Map(queues.map((q) => [q.name, q])),
+        fingerprints: new Map(types.map((t) => [t.type, fingerprintOf(t)])),
+        logger: options.logger,
+        audit: options.audit,
+        now: options.now ?? (() => new Date()),
+        client: () => {
+          if (client === undefined)
+            throw new Error("The Job engine is not connected: call connect() or launchWorker()");
+          return client;
+        },
+      };
+      Object.freeze(types);
+      Object.freeze(queues);
+    },
+
+    types: () => [...frozen().types.values()],
+    validate: (request) => prepare(frozen(), request, "root"),
+    admit: (tx, request) => admit(frozen(), tx, request),
+    cancel: async (jobId) => commands.cancel(frozen(), jobId),
+    retry: async (jobId, nodeJobId) => commands.retry(frozen(), jobId, nodeJobId),
+    setHandled: async (jobId, handled) => commands.setHandled(frozen(), jobId, handled),
+    readJob: async (tx, jobId) => readJob(frozen(), tx, jobId),
+    readAttempts: async (tx, jobId) => {
+      frozen();
+      return readAttempts(tx, jobId);
+    },
+    workerHeartbeats: async (tx) => {
+      frozen();
+      return readWorkerHeartbeats(tx);
+    },
 
     async connect() {
-      client ??= await createDbosClient(dbosOptions);
+      frozen();
+      client ??= await createDbosClient(dbosOptions());
     },
 
     async launchWorker() {
+      const engine = frozen();
       if (worker !== undefined) throw new Error("The worker is already launched");
       const signals = await startJobSignals({ databaseUrl: options.databaseUrl, logger: options.logger });
       const compute = createComputePool(options.computeThreads ?? 2);
-      const runtime = createRuntime({ core, signals, compute, recheckMs: options.recheckMs ?? 30_000 });
-      configureDbos({ ...dbosOptions, executorId });
+      const runtime = createRuntime({ core: engine, signals, compute, recheckMs: options.recheckMs ?? 30_000 });
+      configureDbos({ ...dbosOptions(), executorId });
       DBOS.registerWorkflow((jobId: string, attempt: number) => runtime.runAttempt(jobId, attempt), {
         name: ATTEMPT_WORKFLOW,
       });
-      const tick = DBOS.registerWorkflow(
-        async (_scheduled: Date, _context: unknown) => {
-          // Each part is its own step; a failing scanner is reported after the others ran (ADR-0014 §7 order).
-          await DBOS.runStep(() => reconcile(core), { name: "reconcile" });
-          await DBOS.runStep(() => heartbeat(core, executorId), { name: "heartbeat" });
-          await DBOS.runStep(() => runScanners(core, options.scanners ?? []), { name: "scanners" });
-        },
-        { name: TICK_WORKFLOW },
-      );
+      const tick =
+        options.minuteSchedule === false
+          ? undefined
+          : DBOS.registerWorkflow(
+              async (_scheduled: Date, _context: unknown) => {
+                // Each part is its own step; a failing scanner is reported after the others ran (ADR-0014 §7 order).
+                await DBOS.runStep(() => reconcile(engine), { name: "reconcile" });
+                await DBOS.runStep(() => heartbeat(engine, executorId), { name: "heartbeat" });
+                await DBOS.runStep(() => runScanners(engine, scanners), { name: "scanners" });
+              },
+              { name: TICK_WORKFLOW },
+            );
       try {
         await DBOS.launch();
-        for (const queue of options.queues)
+        for (const queue of engine.queues.values())
           await DBOS.registerQueue(queue.name, {
             ...(queue.globalConcurrency === undefined ? {} : { globalConcurrency: queue.globalConcurrency }),
             ...(queue.workerConcurrency === undefined ? {} : { workerConcurrency: queue.workerConcurrency }),
@@ -158,9 +210,10 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
             onConflict: "always_update",
           });
         // The only DBOS schedule; no backfill of missed minutes (ADR-0014 §7).
-        await DBOS.applySchedules([{ scheduleName: TICK_SCHEDULE, workflowFn: tick, schedule: "* * * * *" }]);
-        client ??= await createDbosClient(dbosOptions);
-        await heartbeat(core, executorId);
+        if (tick !== undefined)
+          await DBOS.applySchedules([{ scheduleName: TICK_SCHEDULE, workflowFn: tick, schedule: "* * * * *" }]);
+        client ??= await createDbosClient(dbosOptions());
+        await heartbeat(engine, executorId);
       } catch (error) {
         await DBOS.shutdown({ deregister: true });
         await signals.close();
@@ -177,7 +230,14 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       };
     },
 
-    runMaintenance: maintenance,
+    async runMaintenance() {
+      const engine = frozen();
+      const report = await reconcile(engine);
+      await heartbeat(engine, executorId);
+      await runScanners(engine, scanners);
+      return report;
+    },
+
     inFlight: () => worker?.inFlight() ?? [],
 
     async shutdown() {

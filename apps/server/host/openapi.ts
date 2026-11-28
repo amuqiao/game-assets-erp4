@@ -38,7 +38,12 @@ export async function createOfflineApiApp(status: () => Promise<SystemStatus> = 
     audit: untouchable("audit"),
     logger,
   };
-  const host = assembleHost({ platform, settings: defaultSettings() });
+  // The engine is created and frozen but never connected: the URL is never dialed.
+  const host = assembleHost({
+    platform,
+    settings: defaultSettings(),
+    engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
+  });
   return createApiApp({
     logger,
     errors: host.assembled.registry.errors,

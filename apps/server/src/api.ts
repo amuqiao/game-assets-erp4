@@ -1,6 +1,6 @@
 // api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client.
 import { createApiApp } from "../host/http/api-app.ts";
-import { assembleHost, createEngine } from "../host/index.ts";
+import { assembleHost } from "../host/index.ts";
 import { jobsSettings, onShutdown, openProcess, syncProducts } from "../host/process.ts";
 import { systemStatusProbe } from "../host/system-status.ts";
 
@@ -12,14 +12,9 @@ if (platform.ERP4_PLAY_HOST !== undefined)
 const host = assembleHost({
   platform: { database: parts.database, storage: parts.storage, audit: parts.audit, logger: parts.logger },
   settings: parts.config.modules,
+  engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
 });
-const engine = createEngine(host, {
-  database: parts.database,
-  databaseUrl: platform.ERP4_DATABASE_URL,
-  logger: parts.logger,
-  audit: parts.audit,
-  computeThreads: jobsSettings(parts.config).compute_threads,
-});
+const { engine } = host;
 await engine.connect();
 await syncProducts(host, parts);
 
@@ -27,7 +22,7 @@ const app = await createApiApp({
   logger: parts.logger,
   errors: host.assembled.registry.errors,
   routes: host.assembled.routes.map((r) => r.value),
-  status: systemStatusProbe({ pool: parts.database.pool, storage: parts.storage, logger: parts.logger }),
+  status: systemStatusProbe({ database: parts.database, storage: parts.storage, jobs: engine, logger: parts.logger }),
 });
 await app.listen({ host: platform.ERP4_API_HOST, port: platform.ERP4_API_PORT });
 

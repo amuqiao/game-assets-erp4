@@ -88,6 +88,8 @@ export const attempts = jobsSchema.table(
     auto_retries: integer("auto_retries").notNull().default(0),
     /** This attempt's own spending (ADR-0019 §5). */
     cost: jsonb("cost"),
+    /** Keys of the spending already added (`<execution>:<n>`), so a re-run leaf step does not add it twice. */
+    cost_keys: text("cost_keys").array().notNull().default(sql`'{}'::text[]`),
     failure: jsonb("failure"),
     created_at: at("created_at").notNull().defaultNow(),
     started_at: at("started_at"),

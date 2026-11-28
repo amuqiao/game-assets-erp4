@@ -1,6 +1,7 @@
 // The platform module `jobs` (ADR-0012 §1, ADR-0013 §2): registers the engine's error codes, its settings and the two
-// default queues through the same assembly as business modules. The engine itself is built by the host from the
-// assembled Job types and queues (`createJobEngine`), because module Job types only exist after phase 2.
+// default queues through the same assembly as business modules. The engine itself is created by the host before
+// assembly (`createJobEngine`, the `jobs` service modules receive) and frozen with the assembled Job types and queues,
+// because module Job types only exist after phase 2.
 import { defineModule, integerFromText } from "@erp4/platform";
 import { z } from "zod";
 import { defineQueue } from "./contract/define.ts";

@@ -4,8 +4,9 @@
 import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { Cost, InputRef, OutputRef } from "../contract/define.ts";
+import type { Cost, InputRef, Micros, OutputRef } from "../contract/define.ts";
 import type { JobState } from "../contract/enums.ts";
+import { sumCosts } from "../domain/cost.ts";
 import type { FailureRecord } from "../domain/failure.ts";
 import { attempts, jobInputs, jobOutputs, jobs, workers } from "./tables.ts";
 
@@ -321,13 +322,34 @@ export async function setAutoRetries(tx: Tx, attemptId: string, count: number): 
   await db(tx).update(attempts).set({ auto_retries: count }).where(eq(attempts.id, attemptId));
 }
 
-export async function lockAttempt(tx: Tx, attemptId: string): Promise<AttemptRow | undefined> {
-  const [row] = await db(tx).select().from(attempts).where(eq(attempts.id, attemptId)).for("update");
-  return row === undefined ? undefined : asAttempt(row);
+/** Marks an attempt's spending unknown (PENDING), keeping what it recorded so far. */
+export async function markCostPending(tx: Tx, attemptId: string): Promise<void> {
+  const updated = await db(tx)
+    .update(attempts)
+    .set({ cost: sql`jsonb_build_object('status', 'PENDING', 'micros', coalesce(${attempts.cost} -> 'micros', '{}'))` })
+    .where(eq(attempts.id, attemptId))
+    .returning({ id: attempts.id });
+  if (updated.length === 0) throw new Error(`Attempt ${attemptId} does not exist`);
 }
 
-export async function setAttemptCost(tx: Tx, attemptId: string, cost: Cost): Promise<void> {
-  await db(tx).update(attempts).set({ cost }).where(eq(attempts.id, attemptId));
+/**
+ * Adds spending to an attempt once per `key` (`<execution>:<n>`): a leaf step that crashed and runs again records the
+ * same keys in the same order, so nothing is counted twice. False when the key was already recorded.
+ */
+export async function addAttemptCost(tx: Tx, attemptId: string, key: string, micros: Micros): Promise<boolean> {
+  const [row] = await db(tx)
+    .select({ cost: attempts.cost, cost_keys: attempts.cost_keys })
+    .from(attempts)
+    .where(eq(attempts.id, attemptId))
+    .for("update");
+  if (row === undefined) throw new Error(`Attempt ${attemptId} does not exist`);
+  if (row.cost_keys.includes(key)) return false;
+  const cost = sumCosts([row.cost as Cost | null, { status: "CONFIRMED", micros }]);
+  await db(tx)
+    .update(attempts)
+    .set({ cost, cost_keys: [...row.cost_keys, key] })
+    .where(eq(attempts.id, attemptId));
+  return true;
 }
 
 export async function setProgress(tx: Tx, jobId: string, attempt: number, progress: Progress): Promise<void> {

@@ -94,18 +94,53 @@ describe("engine assembly checks", () => {
     );
   });
 
-  test("createJobEngine refuses an invalid registry before touching anything", () => {
-    const create = () =>
-      createJobEngine({
-        database: {} as Database,
-        databaseUrl: "postgres://unused/unused",
-        errors: createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS]),
-        types: [orchestrated("t.parent", "q.limited", ["t.child"]), leaf("t.child", "q.limited")],
-        queues: [limited],
-        logger: createLogger({ level: "fatal" }),
-        audit: { record: async () => undefined },
-      });
-    expect(create).toThrow(JobRegistryError);
-    expect(create).toThrow(/dead-lock|has limits/);
+  test("freeze refuses an invalid registry before touching anything", () => {
+    const engine = createJobEngine({
+      database: {} as Database,
+      databaseUrl: "postgres://unused/unused",
+      logger: createLogger({ level: "fatal" }),
+      audit: { record: async () => undefined },
+    });
+    engine.register({
+      types: [orchestrated("t.parent", "q.limited", ["t.child"]), leaf("t.child", "q.limited")],
+      queues: [limited],
+    });
+    const freeze = () => engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS]));
+    expect(freeze).toThrow(JobRegistryError);
+    expect(freeze).toThrow(/dead-lock|has limits/);
+  });
+});
+
+describe("engine lifecycle", () => {
+  const errors = createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS]);
+  const create = () =>
+    createJobEngine({
+      // Never touched before connect / launchWorker (the offline OpenAPI export builds an engine too).
+      database: new Proxy({}, { get: () => expect.unreachable("database touched") }) as Database,
+      databaseUrl: "postgres://unused/unused",
+      logger: createLogger({ level: "fatal" }),
+      audit: { record: async () => undefined },
+    });
+  const request = { type: "t.one", params: { key: "k" }, source: "CLI", game_id: null, request_id: "r" } as const;
+
+  test("types are registered in parts after creation; every call before freeze throws", async () => {
+    const engine = create();
+    engine.register({ types: [leaf("t.one", "q.free")], queues: [] });
+    engine.register({ types: [leaf("t.two", "q.free")], queues: [defineQueue({ name: "q.free" })] });
+    expect(() => engine.validate(request)).toThrow(/not frozen/);
+    expect(() => engine.types()).toThrow(/not frozen/);
+    await expect(engine.connect()).rejects.toThrow(/not frozen/);
+    await expect(engine.launchWorker()).rejects.toThrow(/not frozen/);
+    engine.freeze(errors);
+    expect(engine.types().map((t) => t.type)).toEqual(["t.one", "t.two"]);
+    expect(engine.validate(request)).toMatchObject({ type: { type: "t.one" } });
+  });
+
+  test("after freeze nothing more can be registered and it cannot freeze again", () => {
+    const engine = create();
+    engine.register({ types: [], queues: [] });
+    engine.freeze(errors);
+    expect(() => engine.register({ types: [leaf("t.late", "q.free")], queues: [] })).toThrow(/frozen/);
+    expect(() => engine.freeze(errors)).toThrow(/frozen/);
   });
 });

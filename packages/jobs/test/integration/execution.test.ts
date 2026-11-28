@@ -1,5 +1,6 @@
 // Leaf execution on a launched worker: results, outputs and cost; failures; the engine-level automatic retry loop and
 // its cancellable backoff; deadlines; the thread pool and its abort; the code fingerprint; manual retry and `handled`.
+import { DBOSClient } from "@dbos-inc/dbos-sdk";
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
 import {
   applyJobsSchema,
@@ -15,15 +16,18 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 let testDb: TestDatabase;
 let parts: EngineParts;
+let client: DBOSClient;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await applyJobsSchema(testDb.url);
   parts = createFixtureEngine({ databaseUrl: testDb.url });
   await parts.engine.launchWorker();
+  client = await DBOSClient.create({ systemDatabaseUrl: testDb.url, systemDatabaseSchemaName: "dbos" });
 });
 
 afterAll(async () => {
+  await client.destroy();
   await parts.engine.shutdown();
   await parts.probe.close();
   await parts.database.close();
@@ -94,7 +98,9 @@ test("retries used up: the attempt fails retryable; manual retry opens attempt 2
 
   await asClient(() => parts.engine.setHandled(id, true));
   expect((await readJob(parts.engine, parts.database, id)).handled).toBe(true);
-  await expect(asClient(() => parts.engine.setHandled(`${id.slice(0, -1)}0`, true))).rejects.toMatchObject({
+  await expect(
+    asClient(() => parts.engine.setHandled("00000000-0000-7000-8000-000000000000", true)),
+  ).rejects.toMatchObject({
     code: "NOT_FOUND",
   });
 
@@ -129,6 +135,45 @@ test("a deadline fails the attempt with JOB_TIMEOUT (retryable), unlike a cancel
   const id = await run("fixture.gate_timeout", { gate: "never-timeout" });
   expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
   expect(await parts.probe.count(id, "gate-end")).toBe(0);
+});
+
+test("a leaf whose backoff outlives the deadline does not start again; JOB_TIMEOUT is never retried automatically", async () => {
+  const id = await run("fixture.flaky_deadline", { failures: 10 });
+  expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
+  // One execution, one backoff past the deadline, then the timeout without executing (and without retrying it).
+  expect(await parts.probe.count(id, "flaky")).toBe(1);
+  expect(await attemptsOf(id)).toMatchObject([{ state: "FAILED", auto_retries: 1 }]);
+});
+
+test("an orchestration past its deadline fails JOB_TIMEOUT at its next step instead of going on", async () => {
+  const id = await run("fixture.late_steps", {});
+  expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
+  expect(await parts.probe.count(id, "after-deadline")).toBe(0);
+});
+
+test("orchestration progress is a checkpointed step (a replay does not write it again)", async () => {
+  const id = await run("fixture.progress", {});
+  expect(await wait(id, "SUCCEEDED")).toMatchObject({ progress: { done: 2, failed: 0, total: 2 } });
+  const [attempt] = await attemptsOf(id);
+  const steps = (await client.listWorkflowSteps(attempt?.id as string)) ?? [];
+  expect(steps.map((s) => s.name).filter((n) => n === "progress")).toHaveLength(2);
+});
+
+test("a success transaction refused by the type's commit fails the attempt and writes nothing", async () => {
+  const id = await run("fixture.commit_rejects", { value: 1 });
+  expect(await wait(id, "FAILED")).toMatchObject({
+    failure: { code: "FIXTURE_BROKEN", detail: "commit refused" },
+    result: null,
+    outputs: { count: 0 },
+  });
+});
+
+test("the worker registers the single minute schedule, without backfill", async () => {
+  expect(await client.getSchedule("erp4.engine_minute")).toMatchObject({
+    workflowName: "erp4.engine_tick",
+    schedule: "* * * * *",
+    automaticBackfill: false,
+  });
 });
 
 test("ctx.compute runs on the thread pool", async () => {

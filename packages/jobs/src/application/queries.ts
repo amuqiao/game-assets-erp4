@@ -153,3 +153,14 @@ export async function readAttempts(tx: Tx, jobId: string): Promise<AttemptView[]
     finished_at: a.finished_at,
   }));
 }
+
+/** A worker's heartbeat row, written by the minute task (ADR-0014 §7). */
+export interface WorkerHeartbeat {
+  readonly executor_id: string;
+  readonly started_at: Date;
+  readonly heartbeat_at: Date;
+}
+
+export async function readWorkerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]> {
+  return store.readWorkers(tx);
+}

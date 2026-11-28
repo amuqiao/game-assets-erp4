@@ -2,6 +2,7 @@
 // taken in tree order.
 import type { Tx } from "@erp4/platform";
 import { isTerminal } from "../contract/enums.ts";
+import type { FailureRecord } from "../domain/failure.ts";
 import * as store from "../infrastructure/store.ts";
 
 export type Liveness = "alive" | "closed";
@@ -64,4 +65,22 @@ export async function closeSubtree(tx: Tx, jobId: string, attempt: number, outco
   const workflows = await cancelDescendants(tx, self, outcome.now);
   const closed = await store.finishAttempt(tx, jobId, attempt, outcome);
   return { closed, workflows };
+}
+
+/**
+ * The failure transaction of `attempt`: ends it FAILED and closes its subtree; `unknownCostOf` (the attempt id) marks
+ * the attempt's spending PENDING when the failure is COST_UNKNOWN — after the path is locked, like every writer (tree
+ * first, then attempt rows), and even when someone else ended the attempt first: the spending is unknown either way.
+ */
+export async function failSubtree(
+  tx: Tx,
+  jobId: string,
+  attempt: number,
+  failure: FailureRecord,
+  now: Date,
+  unknownCostOf: string | null,
+): Promise<Closed> {
+  const closed = await closeSubtree(tx, jobId, attempt, { state: "FAILED", now, failure });
+  if (unknownCostOf !== null) await store.markCostPending(tx, unknownCostOf);
+  return closed;
 }

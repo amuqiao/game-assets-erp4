@@ -1,8 +1,9 @@
 // Y1 `GET /api/system-status` (ADR-0022 §4): each component reports its own status and a failing one is DOWN, never an
 // error response. Each probe's failure is logged with its cause; the response says only UP / DOWN.
 
+import type { JobEngine } from "@erp4/jobs";
 import { journal, MIGRATIONS_TABLE } from "@erp4/migrations";
-import type { ComponentStatus, Logger } from "@erp4/platform";
+import type { ComponentStatus, Database, Logger } from "@erp4/platform";
 import type pg from "pg";
 
 /** The minute task writes the heartbeat (ADR-0014 §7); three missed minutes mean the worker is down. */
@@ -17,8 +18,9 @@ export interface SystemStatus {
 }
 
 export interface SystemStatusDeps {
-  readonly pool: pg.Pool;
+  readonly database: Database;
   readonly storage: { ping(): Promise<void> };
+  readonly jobs: Pick<JobEngine, "workerHeartbeats">;
   readonly logger: Logger;
   readonly now?: () => Date;
 }
@@ -45,23 +47,23 @@ async function migrationVersion(pool: pg.Pool): Promise<string | null> {
   return entry.tag;
 }
 
-/**
- * The worker heartbeat. The engine writes `jobs.workers` but exposes no reader yet, so this reads the row directly;
- * it moves behind a `@erp4/jobs` query once the engine offers one (reported for the engine owner).
- */
-async function lastHeartbeat(pool: pg.Pool): Promise<Date | null> {
-  const result = await pool.query<{ at: Date | null }>("SELECT max(heartbeat_at) AS at FROM jobs.workers");
-  return result.rows[0]?.at ?? null;
+/** The newest heartbeat of any worker, read through the engine. */
+async function lastHeartbeat(deps: SystemStatusDeps): Promise<Date | null> {
+  const workers = await deps.database.transaction((tx) => deps.jobs.workerHeartbeats(tx));
+  return workers.reduce<Date | null>(
+    (last, w) => (last === null || w.heartbeat_at > last ? w.heartbeat_at : last),
+    null,
+  );
 }
 
 export function systemStatusProbe(deps: SystemStatusDeps): () => Promise<SystemStatus> {
   const now = deps.now ?? (() => new Date());
   return async () => {
     const [database, version, storage, heartbeat] = await Promise.all([
-      probe(deps.logger, "database", () => deps.pool.query("SELECT 1")),
-      probe(deps.logger, "migrations", () => migrationVersion(deps.pool)),
+      probe(deps.logger, "database", () => deps.database.pool.query("SELECT 1")),
+      probe(deps.logger, "migrations", () => migrationVersion(deps.database.pool)),
       probe(deps.logger, "object_storage", () => deps.storage.ping()),
-      probe(deps.logger, "worker", () => lastHeartbeat(deps.pool)),
+      probe(deps.logger, "worker", () => lastHeartbeat(deps)),
     ]);
     const beat = heartbeat instanceof Error ? null : heartbeat;
     return {

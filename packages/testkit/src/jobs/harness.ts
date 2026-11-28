@@ -67,10 +67,12 @@ export interface EnginePartsOptions {
   readonly codeVersion?: string;
   readonly types?: (defaults: AnyJobType[]) => AnyJobType[];
   readonly queues?: readonly QueueDeclaration[];
-  readonly engine?: Partial<Pick<JobEngineOptions, "recheckMs" | "executorId" | "scanners" | "computeThreads">>;
+  readonly engine?: Partial<
+    Pick<JobEngineOptions, "recheckMs" | "executorId" | "scanners" | "computeThreads" | "minuteSchedule">
+  >;
 }
 
-/** The engine over the fixture types (not connected, not launched). */
+/** The engine over the fixture types, frozen (not connected, not launched). */
 export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const database = createDatabase({ url: options.databaseUrl, poolMax: 20 });
   const probe = createProbe(options.databaseUrl);
@@ -82,9 +84,6 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const engine = createJobEngine({
     database,
     databaseUrl: options.databaseUrl,
-    errors: fixtureErrorRegistry(),
-    types: options.types?.(defaults) ?? defaults,
-    queues: options.queues ?? fixtureQueues(),
     logger: createLogger({ level: "error" }),
     audit,
     applicationName: "erp4-test",
@@ -92,6 +91,8 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
     computeThreads: 2,
     ...options.engine,
   });
+  engine.register({ types: options.types?.(defaults) ?? defaults, queues: options.queues ?? fixtureQueues() });
+  engine.freeze(fixtureErrorRegistry());
   return { database, probe, engine, audit };
 }
 
