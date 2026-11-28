@@ -1,0 +1,16 @@
+// Games' src/shared must be deterministic (ADR-0028 §1): randomness comes from the SDK's seeded generator, time from
+// ctx.now(). Globals without a member access (process, Buffer) are banned by noRestrictedGlobals in biome.json.
+language js
+
+or {
+  `Math.random`,
+  `Date.now`,
+  `new Date()`,
+  `Date()`
+} as $banned where {
+  register_diagnostic(
+    span = $banned,
+    message = "Non-deterministic API in src/shared: use the SDK's seeded random and ctx.now() (ADR-0028).",
+    severity = "error"
+  )
+}

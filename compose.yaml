@@ -1,0 +1,37 @@
+# Local services for development (`./run.sh up`). Tests use Testcontainers, not this file. Host ports sit in ERP4's
+# 54xx range so ERP3 (55432, 59000, 59001) can run at the same time; both bind this machine only.
+name: erp4-local
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: erp4
+      POSTGRES_PASSWORD: erp4
+      POSTGRES_DB: erp4
+    ports:
+      - "127.0.0.1:5410:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp4 -d erp4"]
+      interval: 2s
+      retries: 30
+  minio:
+    image: cgr.dev/chainguard/minio:latest@sha256:bd92a45b821c0d85772c607ed7b49693efe78b3ffffae301b5d1b0981660de22
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: erp4
+      MINIO_ROOT_PASSWORD: erp4-dev-secret
+    ports:
+      - "127.0.0.1:5411:9000"
+      - "127.0.0.1:5412:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      # The image has no curl; `mc ready` probes the server's health endpoint.
+      test: ["CMD-SHELL", "MC_HOST_local=http://erp4:erp4-dev-secret@127.0.0.1:9000 mc ready local"]
+      interval: 2s
+      retries: 30
+volumes:
+  postgres-data:
+  minio-data:

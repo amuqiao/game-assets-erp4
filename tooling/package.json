@@ -1,0 +1,13 @@
+{
+  "name": "@erp4/tooling",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {},
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@erp4/api-types": "workspace:*"
+  }
+}

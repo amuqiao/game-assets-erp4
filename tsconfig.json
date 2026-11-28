@@ -1,0 +1,5 @@
+// Root config files only; every workspace package type-checks with its own tsconfig (`pnpm typecheck`).
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["*.ts"]
+}

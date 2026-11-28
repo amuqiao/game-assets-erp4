@@ -1,0 +1,97 @@
+// Boundary rules only (ADR-0003 §3, ADR-0028 §1); code style belongs to Biome and review. Keep it under 100 lines.
+// Each rule forbids `from` → `to` (string or array = `{ path }`); `$1` in `to` is the group captured by `from`.
+const WS = ["^(apps|packages|modules|games)/", "^tooling/"];
+const MOD_PUBLIC = "^modules/[^/]+/(contract/|index\\.ts$)";
+const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
+const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
+// Layers inside a module: interface → application → domain; infrastructure implements application's ports.
+const OUTER_LAYERS = {
+  contract: "domain|application|infrastructure|interface",
+  domain: "application|infrastructure|interface",
+  application: "infrastructure|interface",
+  infrastructure: "interface",
+};
+const layerRules = Object.entries(OUTER_LAYERS).map(([layer, outer]) =>
+  rule(`${layer}-direction`, `^modules/([^/]+)/${layer}/`, [`^modules/$1/(${outer})/`, "^modules/$1/module\\.ts$"]),
+);
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    // Workspace: one-way, resolvable, declared in package.json, crossing packages only by name and exports.
+    rule("no-circular", {}, { circular: true }),
+    rule("not-to-unresolvable", {}, { couldNotResolve: true }),
+    rule("no-undeclared-dependency", { pathNot: "/test/" }, { dependencyTypes: ["npm-no-pkg", "npm-unknown"] }),
+    rule("no-cross-package-relative-import", "^((apps|packages|modules|games)/[^/]+|tooling)/", {
+      dependencyTypes: ["local"],
+      pathNot: "^$1/",
+    }),
+    rule("no-runtime-to-tests", { pathNot: ["/test/", "^packages/testkit/"] }, ["/test/", "^packages/testkit/"]),
+    rule("platform-knows-no-business", "^packages/(platform|jobs|sdk|api-types)/", "^(apps|modules|games)/"),
+
+    // Modules: others only via contract; module.ts only for apps/server/host; migrations/ (tables) is not scanned.
+    rule("module-via-contract", "^modules/([^/]+)/", { path: "^modules/", pathNot: ["^modules/$1/", MOD_PUBLIC] }),
+    rule(
+      "module-public-entries",
+      { path: WS, pathNot: ["^modules/", "^apps/server/host/"] },
+      { path: "^modules/", pathNot: MOD_PUBLIC },
+    ),
+    rule("host-module-entries", "^apps/server/host/", {
+      path: "^modules/",
+      pathNot: [MOD_PUBLIC, "^modules/[^/]+/module\\.ts$"],
+    }),
+    ...layerRules,
+    rule("domain-no-platform", "^modules/[^/]+/domain/", "^packages/"),
+    // connOf(tx) lives in @erp4/platform/connection: only module infrastructure/ and packages/jobs use it.
+    rule(
+      "conn-of-only-infrastructure",
+      { pathNot: ["^modules/[^/]+/infrastructure/", "^packages/(jobs|platform)/"] },
+      "^packages/platform/src/connection/",
+    ),
+
+    // Clients see the backend only through the generated contract (ADR-0031, ADR-0038).
+    rule("web-only-contract", "^apps/web/", {
+      path: WS,
+      pathNot: ["^apps/web/", "^packages/(api-types|sdk/src/play)/"],
+    }),
+    rule(
+      "web-fetch-only-in-api",
+      { path: "^apps/web/src/", pathNot: "^apps/web/src/api/" },
+      "node_modules/openapi-fetch/",
+    ),
+    rule("web-pages-independent", "^apps/web/src/pages/([^/]+)/", {
+      path: "/pages/",
+      pathNot: "^apps/web/src/pages/$1/",
+    }),
+    rule("web-components-no-pages", "^apps/web/src/components/", "^apps/web/src/pages/"),
+    rule("cli-only-contract", "^apps/cli/", { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] }),
+    rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
+
+    // Games (ADR-0028): module.ts and src/server only @erp4/sdk; src/shared pure; player/ browser-only.
+    rule(
+      "game-only-sdk",
+      { path: "^games/([^/]+)/", pathNot: "^games/[^/]+/(src/shared|player)/" },
+      { path: WS, pathNot: ["^games/$1/", "^packages/sdk/"] },
+    ),
+    rule("shared-pure", "^games/([^/]+)/src/shared/", { pathNot: "^games/$1/src/shared/" }),
+    rule(
+      "player-browser-only",
+      { path: "^games/([^/]+)/player/", pathNot: "/player/vite\\.config\\.ts$" },
+      { pathNot: ["^games/$1/(player|src/shared)/", "^packages/(sdk/src/play|api-types)/", "node_modules/phaser/"] },
+    ),
+    rule("player-api-types-type-only", "^games/[^/]+/player/", {
+      path: "^packages/api-types/",
+      dependencyTypesNot: ["type-only"],
+    }),
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    exclude: { path: ["/dist/", "/node_modules/"] },
+    tsPreCompilationDeps: true,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "node", "default"],
+      extensions: [".ts", ".tsx", ".js"],
+    },
+  },
+};

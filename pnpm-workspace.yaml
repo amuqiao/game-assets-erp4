@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+  - modules/*
+  - games/*
+  - tooling
+saveExact: true
+# Install scripts stay off unless listed here; lefthook installs its hook through the root `prepare` script.
+allowBuilds:
+  lefthook: false

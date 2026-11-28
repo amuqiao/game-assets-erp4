@@ -1,0 +1,11 @@
+# Pre-commit: fast checks only (AGENTS §11). Full verification is `pnpm verify:full`, run by hand before milestone commits.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    - name: typecheck
+      run: pnpm typecheck
+    - name: related-tests
+      glob: "*.{ts,tsx}"
+      run: pnpm exec vitest related --run --project unit --project http --project contract --project web --passWithNoTests {staged_files}

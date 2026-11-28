@@ -1,0 +1,16 @@
+{
+  "name": "@erp4/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {},
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/game-example": "workspace:*",
+    "@erp4/jobs": "workspace:*",
+    "@erp4/mod-games": "workspace:*",
+    "@erp4/platform": "workspace:*"
+  }
+}

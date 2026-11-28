@@ -1,0 +1,8 @@
+// Games' src/shared (ADR-0028): runs on both server and browser, so no DOM lib and no Node types.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": []
+  }
+}

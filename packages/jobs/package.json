@@ -1,0 +1,15 @@
+{
+  "name": "@erp4/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/platform": "workspace:*"
+  }
+}

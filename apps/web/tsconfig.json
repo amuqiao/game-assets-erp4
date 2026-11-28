@@ -1,0 +1,6 @@
+// Workbench source and tests (browser). Vite and Vitest configs are checked by tsconfig.node.json.
+{
+  "extends": "../../tsconfig.web.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": ["src", "test"]
+}
