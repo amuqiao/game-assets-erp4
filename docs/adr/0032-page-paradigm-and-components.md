@@ -46,7 +46,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `SlotMap` | `pages/album-editor/` | 册位地图与虚拟化格行 | 300 | antd、@tanstack/react-virtual |
 | `CallGraph` | `pages/game-integration/` | Job 类型调用关系（前端用全量 `/job-types` 算） | 200 | antd 与简单 SVG，不引图库 |
 | `ItemPicker` | `components/forms/` | 选件器 | 250 | antd |
-| `ConditionBuilder` | `components/forms/` | 条件构建器适配（或 `Form.List` 备选，ADR-0033） | 300 | react-querybuilder |
+| `ConditionBuilder` | `components/forms/` | 条件构建器适配（react-querybuilder，ADR-0033） | 300 | react-querybuilder |
 | `ParamsForm` | `components/params-form/` | rjsf 外壳与按 `x-ref` 生成 uiSchema（唯一的 schema 遍历处，ADR-0033） | 200 | @rjsf/antd |
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |
 
