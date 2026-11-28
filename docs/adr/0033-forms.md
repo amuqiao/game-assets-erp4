@@ -13,7 +13,7 @@ ERP3 自写 `SchemaForm`（641 行）、`condition-builder`（467 行）、`item
 | --- | --- | --- |
 | 普通表单（册名、设置册位、分享时长、设置项） | antd `Form` | 无 |
 | Job 参数（游戏声明，运行时才知道） | `@rjsf/antd` + `@rjsf/validator-ajv8`，输入 `params_schema` | 一个自定义控件：选件器（`x-ref.kind = ITEM`）；档位引用（`GRADE`）、证据引用（`EVIDENCE`）用 antd `Select` 配档位阶梯 / `image-evidence` 数据 |
-| 条件（档位阶梯、素材库属性筛选、候选筛选） | `react-querybuilder` + `@react-querybuilder/antd`（须先过下文 spike） | 字段列表由产品属性声明生成（含来源角色路径）；运算符按属性类型限定；与 `Condition` 结构互转的纯函数（组内且、组间或） |
+| 条件（档位阶梯、素材库属性筛选、候选筛选） | `react-querybuilder` + `@react-querybuilder/antd`（M1 已验证） | 字段列表由产品属性声明生成（含来源角色路径）；运算符按属性类型限定；与 `Condition` 结构互转的纯函数（组内且、组间或） |
 | 执行方式（一次性 / 重复 / 条件） | antd `Segmented`、`DatePicker`、`TimePicker`、`Select` | 「每 N 分钟 / 每天 / 每周几 / 每月几号」↔ cron 的纯函数；效果文字与未来 5 次时间由前端用 croner 计算（与服务端同一精确版本，契约测试比对，ADR-0017 §4）；规则合法性以 `POST /schedules?validate_only=true` 为准 |
 
 ### 参数表单规则
@@ -24,9 +24,9 @@ ERP3 自写 `SchemaForm`（641 行）、`condition-builder`（467 行）、`item
 - 记住每类型上次参数、草稿暂存（`localStorage`，键带游戏与类型）；「以此参数再生产」「用它生产」通过网址参数预填。
 - 幂等键与优先级在「高级」折叠区。
 
-### 条件构建器的 spike 与备选
+### 条件构建器
 
-开工先做 1 天 spike，判据：react-querybuilder + antd 6 能压成两层结构（禁止内层再加组、组间固定「或」、组内固定「且」），值编辑器覆盖 `RANGE` / `LENGTH { min?, max? }` 与无值的 `EXISTS`，字段支持来源角色路径（≤4 层、不经多件角色），与 `Condition` 互转往返测试通过，控制台无 antd 弃用告警。不过关则改用 antd `Form.List` 自写（预计 200 行内），并从 ADR-0004 删去该库。
+M1 验证通过（ADR-0004 §M1 验证结论）：react-querybuilder + `@react-querybuilder/antd` 能压成两层结构（组间固定「或」、组内固定「且」、内层不再加组），值编辑器覆盖 `RANGE` / `LENGTH` / `EXISTS`，字段支持来源角色路径。用户裁定采用该成熟库，不手写 `Form.List`。适配（字段与运算符映射、值编辑器、与 `Condition` 互转）是白名单部件 `ConditionBuilder`，往返转换有单元测试。
 
 ### 选件器
 
@@ -44,7 +44,7 @@ ERP3 自写 `SchemaForm`（641 行）、`condition-builder`（467 行）、`item
 ## 后果
 
 - 新增依赖：`@rjsf/core`、`@rjsf/utils`、`@rjsf/antd`、`@rjsf/validator-ajv8`、`react-querybuilder`、`@react-querybuilder/antd`（ADR-0004 登记）。
-- 自写代码只剩选件器、参数表单外壳与几处转换纯函数（条件构建器视 spike 结果而定）。
+- 自写代码只剩选件器、参数表单外壳与几处转换纯函数（条件构建器用 react-querybuilder 适配）。
 
 ## 依据
 

@@ -35,6 +35,18 @@
 
 **引入前验证**：fastify-zod-openapi 用最小样例核对 OpenAPI 3.1 输出（枚举、数组参数、可空、判别联合、自定义方法路径 `:publish`），不合格再评估 fastify-type-provider-zod 7.x 或 @hono/zod-openapi。
 
+### M1 验证结论（2026-11-29）
+
+| 项 | 结论 | 约定 |
+| --- | --- | --- |
+| fastify-zod-openapi 5.7.0 | 通过（9 项） | 自定义方法路径写作 `:album_id([^:/]+)::publish`；重复查询参数用 `z.preprocess` 把单值包成数组；不用 `z.coerce` / `z.stringbool`（合同会变成 string），用 `z.preprocess`；`int32` 的 `format` 由全局 override 补；需要 `oneOf` 的联合加 `unionOneOf: true` |
+| openapi-typescript 7.13.0 | 通过 | 锁 `typescript@5.9.3`（TS 7 下崩溃）；生成时加 `--default-non-nullable false` |
+| `@dbos-inc/dbos-sdk` 5.7.0 | 通过（9 项） | 锁精确版本；验证用例写进 `packages/jobs` integration 测试作升级把关 |
+| drizzle-orm 0.45.4 + pg 8.23.1、piscina 5.3.2 | 通过（Node 26） | AbortSignal 中止约 50ms 生效 |
+| `@rjsf/*` 6.11.1 + antd 6.7.2 | 通过 | 校验器用 `customizeValidator({ AjvClass: Ajv2020 })`，`ajv@8.20.0` 作直接依赖；`constAsDefaults: "skipOneOf"`（防止必填枚举被悄悄填第一项）；错误文案用 `transformErrors` 中文化 |
+| react-querybuilder + `@react-querybuilder/antd` 8.29.0 | 通过（两层结构、来源路径、按类型限运算符） | 用户裁定采用成熟库（不手写 `Form.List`）；Vitest 需配置 antd 深层模块的 ESM 解析 |
+| react-resizable 4.0.2、@tanstack/react-virtual、qrcode.react 4.2.0 | 通过 | 不装 `@types/react-resizable`（已弃用） |
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

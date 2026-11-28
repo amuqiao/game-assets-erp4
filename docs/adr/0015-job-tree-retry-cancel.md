@@ -79,6 +79,14 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 - 中途崩溃或步骤重跑时整段重新计算（结果确定，代价最多约 70 秒）。
 - 结果写回前检查本尝试仍为 RUNNING；大结果先写库或对象存储，步骤只返回引用。
 
+### M1 验证结论（DBOS 5.7.0，2026-11-29）
+
+- 分区队列：`partitionQueue` 已移除，设了 `partitionConcurrency` 等 `partition*` 参数即为分区队列；入队漏 `queuePartitionKey` 会永远停在 ENQUEUED 而不报错——受理时必须校验分区键（装配校验 + 受理断言）。
+- 取消不打断 `DBOS.sleep`：状态立即为 CANCELLED，workflow 到原定唤醒时才退出、后续步骤不再执行；退避期间的取消在界面上立即生效即可。`cancelSignal` 实测取消后 0.1–0.8 秒触发。
+- `retriesAllowed: false` 不阻止崩溃恢复：未完成的步骤会整段重跑（付费调用由 `images.calls` 只买一次台账兜住，ADR-0019）。
+- 定时与队列：没有装饰器；DBOS launch 之后用 `DBOS.applySchedules` 与 `registerQueue` 登记。
+- 禁用清单补充 `rewindWorkflow` / `rewindWorkflows`（与 `resumeWorkflow`、`forkWorkflow` 同禁）。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |
