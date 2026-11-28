@@ -22,7 +22,13 @@ export default defineConfig({
       layer("unit"),
       layer("contract"),
       layer("http"),
-      layer("integration", { pool: "forks", testTimeout: 60_000, hookTimeout: 180_000 }),
+      // One PostgreSQL and one MinIO per run (Testcontainers); each test file makes its own database and bucket.
+      layer("integration", {
+        pool: "forks",
+        testTimeout: 60_000,
+        hookTimeout: 180_000,
+        globalSetup: ["packages/testkit/src/global-setup.ts"],
+      }),
       layer("e2e", { pool: "forks", testTimeout: 120_000, hookTimeout: 180_000 }),
       "apps/web/vitest.config.ts",
     ],

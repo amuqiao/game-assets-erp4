@@ -1,2 +1,112 @@
-// @erp4/platform: shared technical foundation (config, transactions, errors, logging, object storage). Filled in M1 step 3.
-export const PLATFORM_PACKAGE = "@erp4/platform";
+// @erp4/platform: the shared technical foundation (ADR-0016, 0008, 0009, 0013, 0018, 0021, 0022, 0039).
+// `connOf` is not here: it lives in @erp4/platform/connection, for module infrastructure/ and packages/jobs only.
+
+export { type Audit, type AuditEntry, type BusinessSnapshot, createAudit } from "./audit/audit.ts";
+export {
+  ConfigError,
+  ENV_PREFIX,
+  type Environment,
+  type LoadedConfig,
+  loadConfig,
+  type ModuleSettingsSource,
+  moduleVariable,
+  type PlatformConfig,
+  PlatformConfigSchema,
+} from "./config/config.ts";
+export {
+  currentContext,
+  type RequestContext,
+  requireContext,
+  runInContext,
+  withContext,
+} from "./context/request-context.ts";
+export { createDatabase, type Database, type DatabaseOptions, databaseFromPool } from "./db/database.ts";
+export { eachInSavepoint, type ItemOutcome, savepoint } from "./db/savepoint.ts";
+export type { Tx } from "./db/tx.ts";
+export { AppError, type AppErrorOptions, isAppError } from "./errors/app-error.ts";
+export {
+  defineErrors,
+  ERROR_CODE_PATTERN,
+  type ErrorDefinition,
+  errorDefinitionProblems,
+  isErrorStatus,
+} from "./errors/definition.ts";
+export { fieldErrorsFromZod, jsonPointer } from "./errors/field-errors.ts";
+export { INTERNAL_ERROR, PLATFORM_ERRORS, type PlatformErrorCode } from "./errors/platform-errors.ts";
+export {
+  checkedExtensions,
+  internalProblem,
+  PROBLEM_CONTENT_TYPE,
+  PROBLEM_EXTENSIONS,
+  type Problem,
+  type ProblemExtension,
+  ProblemMappingError,
+  problemOf,
+} from "./errors/problem.ts";
+export { createErrorRegistry, type ErrorRegistry } from "./errors/registry.ts";
+export { checkIfMatch, etagOf } from "./http/etag.ts";
+export { type Page, type PageQuery, pageOf, pageOffset, pageResult } from "./http/list.ts";
+export { isLoopbackHost, type LocalAccessOptions, localAccessPlugin } from "./http/local-access.ts";
+export {
+  arrayParam,
+  booleanParam,
+  integerParam,
+  PAGE_SIZE_DEFAULT,
+  PAGE_SIZE_MAX,
+  pageParam,
+  pageParams,
+  pageSizeParam,
+  sortParam,
+  sortValues,
+} from "./http/params.ts";
+export { type ProblemsOptions, problemsPlugin } from "./http/problems.ts";
+export { isClientKind, REQUEST_ID_PATTERN, requestContextPlugin } from "./http/request-context.ts";
+export { createHttpServer, fastifyOptions, type HttpServer, type HttpServerOptions } from "./http/server.ts";
+export {
+  VALIDATION_PASSED,
+  ValidationPassed,
+  validateOnlyParam,
+  validateOnlyResponses,
+  validationPassedWith,
+} from "./http/validate-only.ts";
+export { newId, shortCode } from "./ids.ts";
+export {
+  createLogger,
+  LOG_LEVELS,
+  type Logger,
+  type LoggerOptions,
+  type LogLevel,
+  REDACT_PATHS,
+} from "./logging/logger.ts";
+export {
+  type AnyModuleDeclaration,
+  type ConfigChecker,
+  type ConfigIssue,
+  defineModule,
+  type FrozenRegistry,
+  type Holding,
+  type ModuleBuild,
+  type ModuleBuildContext,
+  type ModuleDeclaration,
+  type ModuleJobType,
+  type ModuleQueue,
+  type ModuleRoute,
+  type ModuleSchedule,
+  type PlatformServices,
+  type ReferenceChecker,
+  type TrashEntry,
+  type TrashKind,
+} from "./module/define-module.ts";
+export * from "./shared/enums.ts";
+export { arrayFromText, booleanFromText, integerFromText } from "./shared/preprocess.ts";
+export { ActionState, CellConflict, ExportProblem, FieldError, ObjectRef } from "./shared/schemas.ts";
+export {
+  type BlobRef,
+  blobKey,
+  createS3Storage,
+  type ObjectStorage,
+  type ObjectStream,
+  type S3Storage,
+  type S3StorageOptions,
+  sha256Hex,
+} from "./storage/object-storage.ts";

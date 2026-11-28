@@ -1,0 +1,270 @@
+// One game's declarations (ADR-0027 §3): identity and error prefix, registry sizes, unique names, internal references,
+// reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas.
+
+import { errorDefinitionProblems } from "@erp4/platform";
+import {
+  type AnyJobDeclaration,
+  BATCH_SELECTS,
+  GAME_JOB_KINDS,
+  type GameDeclaration,
+  JOB_EXECUTIONS,
+  JOB_VISIBILITIES,
+  jsonSchemaOf,
+  PLAYER_USES,
+  RESERVED_PARAM_KEYS,
+  X_REF,
+  z,
+} from "@erp4/sdk";
+import { CRON_5_FIELDS, isNonEmptyText, isPositiveInteger, JOB_TYPE, KEBAB, type Problems, SNAKE } from "./problems.ts";
+import { checkProducts } from "./validate-products.ts";
+
+const REGISTRY_MAX = 200;
+const MAX_ITEMS = { min: 1, max: 20 };
+const EXPORT_FORMAT = /^[a-z][a-z0-9-]*(\.[a-z0-9_-]+)*$/;
+const PLAYER_ENTRY = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\.html$/;
+
+/** What a game is checked against: the platform and module names and codes known in phase 1. */
+export interface GameCheckContext {
+  readonly moduleNames: ReadonlySet<string>;
+  readonly errorCodes: ReadonlySet<string>;
+}
+
+/** `bead-bus` → `BEAD_BUS`. */
+export function expectedErrorPrefix(gameId: string): string {
+  return gameId.toUpperCase().replaceAll("-", "_");
+}
+
+/** Every `x-ref` object in a JSON Schema. */
+function refsIn(schema: unknown, found: { kind?: unknown; product?: unknown }[] = []): typeof found {
+  if (Array.isArray(schema)) for (const entry of schema) refsIn(entry, found);
+  else if (typeof schema === "object" && schema !== null) {
+    for (const [key, value] of Object.entries(schema)) {
+      if (key === X_REF && typeof value === "object" && value !== null) found.push(value as (typeof found)[number]);
+      else refsIn(value, found);
+    }
+  }
+  return found;
+}
+
+function checkSchema(
+  problems: Problems,
+  at: string,
+  game: GameDeclaration,
+  what: string,
+  schema: z.ZodType,
+  io: "input" | "output",
+): void {
+  let json: Record<string, unknown>;
+  try {
+    json = jsonSchemaOf(schema, io);
+  } catch (error) {
+    problems.add(
+      at,
+      `${what} cannot be expressed as JSON Schema (${error instanceof Error ? error.message : String(error)})`,
+    );
+    return;
+  }
+  for (const ref of refsIn(json)) {
+    if (ref.kind !== "EVIDENCE" && !game.products.some((p) => p.id === ref.product))
+      problems.add(at, `${what} references unknown product "${String(ref.product)}"`);
+  }
+}
+
+function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclaration, context: GameCheckContext): void {
+  const at = `game ${game.id} job "${job.type}"`;
+  if (!JOB_TYPE.test(job.type)) problems.add(at, "type must be <namespace>.<name> in lower snake segments");
+  else if (context.moduleNames.has(job.type.split(".")[0] as string))
+    problems.add(at, `namespace "${job.type.split(".")[0]}" is a platform module name`);
+  if (!isNonEmptyText(job.title)) problems.add(at, "has no title");
+  if (!isNonEmptyText(job.description)) problems.add(at, "has no description");
+  if (!(GAME_JOB_KINDS as readonly string[]).includes(job.kind))
+    problems.add(at, `kind must be one of ${GAME_JOB_KINDS.join(", ")}`);
+  if (job.visibility !== undefined && !(JOB_VISIBILITIES as readonly string[]).includes(job.visibility))
+    problems.add(at, `visibility must be one of ${JOB_VISIBILITIES.join(", ")}`);
+  if (job.timeout_ms !== undefined && !isPositiveInteger(job.timeout_ms))
+    problems.add(at, "timeout_ms must be a positive integer");
+  for (const code of job.errors ?? [])
+    if (!context.errorCodes.has(code)) problems.add(at, `error code ${code} is not registered`);
+
+  if (!(job.params instanceof z.ZodObject)) problems.add(at, "params must be a zod object schema");
+  else {
+    for (const key of RESERVED_PARAM_KEYS)
+      if (key in job.params.shape) problems.add(at, `parameter "${key}" is reserved by the platform`);
+    checkSchema(problems, at, game, "params", job.params, "input");
+  }
+
+  if (job.kind === "BATCH") {
+    const entry = game.jobs.find((j) => j.type === job.entry_type);
+    if (entry === undefined) problems.add(at, `entry_type "${job.entry_type}" is not a job of this game`);
+    else if (entry.kind !== "PRODUCTION") problems.add(at, `entry_type "${job.entry_type}" is not a PRODUCTION job`);
+    if (!(BATCH_SELECTS as readonly string[]).includes(job.select))
+      problems.add(at, `select must be ${BATCH_SELECTS.join(" or ")}`);
+    if (typeof job.plan !== "function") problems.add(at, "plan must be a function");
+    return;
+  }
+
+  if (!(JOB_EXECUTIONS as readonly string[]).includes(job.execution))
+    problems.add(at, `execution must be ${JOB_EXECUTIONS.join(" or ")}`);
+  else if (job.execution === "LEAF") {
+    if (typeof job.execute !== "function") problems.add(at, "LEAF needs execute(ctx, params)");
+    if (job.retry !== undefined) {
+      if (!isPositiveInteger(job.retry.max) || !Number.isSafeInteger(job.retry.backoff_ms) || job.retry.backoff_ms < 0)
+        problems.add(at, "retry needs max ≥ 1 and backoff_ms ≥ 0");
+      for (const code of job.retry.on)
+        if (!context.errorCodes.has(code)) problems.add(at, `retry.on code ${code} is not registered`);
+    }
+  } else {
+    if (typeof job.run !== "function") problems.add(at, "ORCHESTRATED needs run(ctx, params)");
+    if ("retry" in job) problems.add(at, "automatic retry is only for LEAF jobs");
+  }
+
+  if (job.kind === "PRODUCTION") {
+    const product = game.products.find((p) => p.id === job.product);
+    if (product === undefined) problems.add(at, `product "${job.product}" is not a product of this game`);
+    for (const role of job.inputs ?? [])
+      if (product !== undefined && !product.sources?.some((s) => s.role === role))
+        problems.add(at, `input "${role}" is not a source role of product ${job.product}`);
+    if (!Number.isSafeInteger(job.max_items) || job.max_items < MAX_ITEMS.min || job.max_items > MAX_ITEMS.max)
+      problems.add(at, `max_items must be ${MAX_ITEMS.min}–${MAX_ITEMS.max}`);
+    if (
+      job.recommend !== undefined &&
+      (!Number.isSafeInteger(job.recommend) || job.recommend < 0 || job.recommend > job.max_items)
+    )
+      problems.add(at, "recommend must be 0–max_items");
+    if (job.preferences !== undefined) {
+      if (job.preferences.allowed.length === 0) problems.add(at, "preferences.allowed is empty");
+      for (const id of job.preferences.allowed)
+        if (!game.preferences?.some((p) => p.id === id)) problems.add(at, `preference "${id}" is not declared`);
+      if (!job.preferences.allowed.includes(job.preferences.default))
+        problems.add(at, `default preference "${job.preferences.default}" is not in allowed`);
+    }
+  } else checkSchema(problems, at, game, "result", job.result, "output");
+}
+
+function checkPresets(problems: Problems, game: GameDeclaration): void {
+  for (const preset of game.presets ?? []) {
+    const at = `game ${game.id} preset "${preset.key}"`;
+    if (!SNAKE.test(preset.key)) problems.add(at, "key must be snake_case");
+    if (!isNonEmptyText(preset.title)) problems.add(at, "has no title");
+    const job = game.jobs.find((j) => j.type === preset.job_type);
+    if (job === undefined) {
+      problems.add(at, `job_type "${preset.job_type}" is not a job of this game`);
+      continue;
+    }
+    if (!(job.params instanceof z.ZodObject)) continue;
+    const fill = preset.fill ?? [];
+    if (job.kind === "BATCH" && fill.length > 0) problems.add(at, "a batch preset must be complete (no fill)");
+    for (const key of fill) if (!(key in job.params.shape)) problems.add(at, `fill key "${key}" is not a parameter`);
+    // Production presets may also set the platform's reserved keys; the game schema checks the rest.
+    const own = { ...preset.params };
+    if (job.kind === "PRODUCTION") {
+      const preference = own.preference;
+      if (preference !== undefined && !job.preferences?.allowed.includes(preference as string))
+        problems.add(at, `preference "${String(preference)}" is not allowed by ${job.type}`);
+      for (const key of RESERVED_PARAM_KEYS) delete own[key];
+    }
+    const parsed = job.params.safeParse(own);
+    if (parsed.success) continue;
+    for (const issue of parsed.error.issues) {
+      const top = issue.path[0];
+      const missingFill =
+        issue.code === "invalid_type" &&
+        issue.path.length === 1 &&
+        own[top as string] === undefined &&
+        fill.includes(top as string);
+      if (!missingFill) problems.add(at, `params ${issue.path.join(".") || "(root)"}: ${issue.message}`);
+    }
+  }
+}
+
+function checkOperators(problems: Problems, game: GameDeclaration): void {
+  const where = `game ${game.id}`;
+  const hasProduct = (id: string) => game.products.some((p) => p.id === id);
+  for (const preference of game.preferences ?? []) {
+    const at = `${where} preference "${preference.id}"`;
+    if (!SNAKE.test(preference.id)) problems.add(at, "id must be snake_case");
+    if (!isNonEmptyText(preference.title)) problems.add(at, "has no title");
+    if (typeof preference.rank !== "function") problems.add(at, "rank must be a function");
+  }
+  const defaults = new Map<string, string>();
+  for (const allocator of game.allocators ?? []) {
+    const at = `${where} allocator "${allocator.id}"`;
+    if (!SNAKE.test(allocator.id)) problems.add(at, "id must be snake_case");
+    if (!isNonEmptyText(allocator.title)) problems.add(at, "has no title");
+    if (allocator.products.length === 0) problems.add(at, "lists no product");
+    for (const product of allocator.products) {
+      if (!hasProduct(product)) problems.add(at, `names unknown product "${product}"`);
+      if (allocator.default) {
+        const other = defaults.get(product);
+        if (other !== undefined) problems.add(at, `is a second default for product ${product} (after ${other})`);
+        defaults.set(product, allocator.id);
+      }
+    }
+    if (typeof allocator.allocate !== "function") problems.add(at, "allocate must be a function");
+  }
+  for (const exporter of game.exporters ?? []) {
+    const at = `${where} exporter "${exporter.format}"`;
+    if (!EXPORT_FORMAT.test(exporter.format)) problems.add(at, "format must be lower case segments separated by dots");
+    if (!isNonEmptyText(exporter.title)) problems.add(at, "has no title");
+    if (typeof exporter.export !== "function") problems.add(at, "export must be a function");
+  }
+  for (const player of game.players ?? []) {
+    const at = `${where} player "${player.id}"`;
+    if (!SNAKE.test(player.id)) problems.add(at, "id must be snake_case");
+    if (!isNonEmptyText(player.title)) problems.add(at, "has no title");
+    for (const product of player.products)
+      if (!hasProduct(product)) problems.add(at, `names unknown product "${product}"`);
+    if (player.uses.length === 0 || !player.uses.every((u) => (PLAYER_USES as readonly string[]).includes(u)))
+      problems.add(at, `uses must list ${PLAYER_USES.join(" and/or ")}`);
+    if (!PLAYER_ENTRY.test(player.entry)) problems.add(at, `entry "${player.entry}" must be a relative .html path`);
+  }
+  for (const schedule of game.schedules ?? []) {
+    const at = `${where} schedule "${schedule.key}"`;
+    if (!SNAKE.test(schedule.key)) problems.add(at, "key must be snake_case");
+    if (!isNonEmptyText(schedule.name)) problems.add(at, "has no name");
+    if (!CRON_5_FIELDS.test(schedule.cron)) problems.add(at, "cron must have five fields");
+    if (!game.jobs.some((j) => j.type === schedule.job.type))
+      problems.add(at, `job type "${schedule.job.type}" is not a job of this game`);
+  }
+}
+
+/** Records every problem of one game. */
+export function checkGame(problems: Problems, game: GameDeclaration, context: GameCheckContext): void {
+  const where = `game ${game.id}`;
+  if (!KEBAB.test(game.id)) problems.add(where, "id must be kebab-case");
+  if (!isNonEmptyText(game.title)) problems.add(where, "has no title");
+  const prefix = expectedErrorPrefix(game.id);
+  if (game.errorPrefix !== prefix) problems.add(where, `errorPrefix must be "${prefix}"`);
+
+  const lists = {
+    products: game.products,
+    jobs: game.jobs,
+    presets: game.presets ?? [],
+    preferences: game.preferences ?? [],
+    allocators: game.allocators ?? [],
+    exporters: game.exporters ?? [],
+    players: game.players ?? [],
+    errors: game.errors ?? [],
+  };
+  for (const [name, list] of Object.entries(lists))
+    if (list.length > REGISTRY_MAX) problems.add(where, `declares more than ${REGISTRY_MAX} ${name}`);
+
+  problems.duplicates(where, "job type", game.jobs, (j) => j.type);
+  problems.duplicates(where, "preset key", lists.presets, (p) => p.key);
+  problems.duplicates(where, "preference id", lists.preferences, (p) => p.id);
+  problems.duplicates(where, "allocator id", lists.allocators, (a) => a.id);
+  problems.duplicates(where, "exporter format", lists.exporters, (e) => e.format);
+  problems.duplicates(where, "player id", lists.players, (p) => p.id);
+  problems.duplicates(where, "schedule key", game.schedules ?? [], (s) => s.key);
+
+  for (const error of lists.errors) {
+    for (const problem of errorDefinitionProblems(error)) problems.add(where, problem);
+    if (!error.code.startsWith(`${prefix}_`))
+      problems.add(where, `error code ${error.code} must start with ${prefix}_`);
+  }
+
+  checkProducts(problems, game);
+  for (const job of game.jobs) checkJob(problems, game, job, context);
+  checkPresets(problems, game);
+  checkOperators(problems, game);
+}

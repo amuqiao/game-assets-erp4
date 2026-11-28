@@ -37,8 +37,7 @@ const run = (command: string, args: readonly string[]): Promise<number> =>
 
 const steps: [string, string[]][] = [
   ["pnpm", ["verify"]],
-  // passWithNoTests until the first integration and e2e tests land (M1 steps 3–5).
-  ["pnpm", ["exec", "vitest", "run", "--project", "integration", "--project", "e2e", "--passWithNoTests"]],
+  ["pnpm", ["exec", "vitest", "run", "--project", "integration", "--project", "e2e"]],
 ];
 let failed = false;
 for (const [command, args] of steps) {

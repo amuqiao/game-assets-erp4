@@ -1,0 +1,34 @@
+# @erp4/platform
+
+通用技术底座（细节层）。规则与理由以 ADR 为准，本文只说明入口与用法。
+
+## 入口
+
+| 子路径 | 内容 | 谁能用 |
+| --- | --- | --- |
+| `@erp4/platform` | 配置、`Tx` / `transaction` / `savepoint`、错误注册表与 problem+json、HTTP 辅助与 Fastify 插件、日志与请求上下文、对象存储、操作记录端口、`defineModule` 与登记项类型、平台枚举与共享 schema | 模块、`packages/jobs`、host |
+| `@erp4/platform/connection` | `connOf(tx)` → `{ db, client }` | 只有模块 `infrastructure/` 与 `packages/jobs`（dependency-cruiser） |
+| `@erp4/platform/tables` | 平台表（`audit.records`） | 只有迁移 |
+
+## 各部分
+
+| 目录 | 内容 | ADR |
+| --- | --- | --- |
+| `config/` | `loadConfig(env, modules)`：zod 严格解析 `process.env` 快照；缺项、非法值、未知 `ERP4_*` 一次报全（`ConfigError.problems`），消息不含取值；模块配置读 `ERP4_<模块>_<键>` | 0022 |
+| `db/`、`connection/` | `createDatabase` → `Database.transaction(fn)`（只给入口）；`Tx` 是不透明品牌类型；`savepoint` / `eachInSavepoint` 给逐项独立的批量；事务里的 Drizzle 去掉了 `transaction` 与 `$client` | 0016、0009 |
+| `errors/` | `ErrorDefinition { code, status \| null, title, hint?, retryable }`、`PLATFORM_ERRORS`、`AppError`、`problemOf`（只允许 `PROBLEM_EXTENSIONS` 登记的扩展成员）、`fieldErrorsFromZod`（zod → `errors[]`） | 0008、0040 §1.4–1.5 |
+| `http/` | `createHttpServer`（fastify-zod-openapi 校验 + 下列插件）；`requestContextPlugin`（`X-Request-Id`、`X-Client` → 来源、`game_id`、完成日志）；`localAccessPlugin`（`Host` 只许回环、写请求必须 `X-Client`）；`problemsPlugin`；`pageParams` / `sortParam` / `arrayParam` / `booleanParam`（`z.preprocess`）；`pageOf`；`validateOnlyParam` / `validateOnlyResponses`；`etagOf` / `checkIfMatch` | 0006、0007、0008 §4、0009、0039 |
+| `context/`、`logging/` | AsyncLocalStorage 上下文（`request_id`、`source`、`game_id`、`job_id`、`attempt`、`job_type`、`module`）；pino 用 `mixin` 自动带上下文、`redact` 脱敏 | 0021 §2、0022 §2 |
+| `storage/` | S3 适配：`putIfAbsent`（`If-None-Match: *`）、`putBlob`（`blobs/sha256/<2>/<hash>`）、`openStream`、`readBytes`、`delete`、`ensureBucket` | 0018 |
+| `audit/` | `createAudit().record(tx, { object, action, before?, after? })`，来源与请求号取自上下文；查询接口在 M5 | 0021 |
+| `module/` | `defineModule` 与登记项类型（路由、Job 类型、队列、系统定时、引用检查器、回收站种类、配置检查器）；Job 相关类型是装配所需的最小形状，由 `packages/jobs` 补全 | 0013 |
+
+## 实现约定
+
+- 非请求体部分的字段错误 `pointer` 以所在部分开头：`/query/<参数>`、`/path/<参数>`、`/headers/<头>`；请求体的 `pointer` 相对请求体。
+- 非法 `Host`、缺失或非法 `X-Client`、非法 `X-Request-Id` 都是 `400 INVALID_REQUEST` 并带字段错误。
+- id 用 Node 内置 `crypto.randomUUIDv7()`。
+
+## 测试
+
+`test/unit`（配置、错误映射、参数辅助、ETag、日志）、`test/http`（`fastify.inject`）、`test/integration`（事务与保存点、对象存储、操作记录写入；容器来自 `@erp4/testkit`）。

@@ -57,6 +57,8 @@ tooling/           OpenAPI 导出与规则检查、依赖规则、脚手架
 
 TypeScript strict（含 `noUncheckedIndexedAccess`）、ESM、Biome 统一格式与 lint、精确版本锁定。
 
+补充（M1 实施）：`packages/platform` 可仅类型引用 `@erp4/sdk`（装配与注册类型需要游戏声明的形状；SDK 不反向依赖平台）。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

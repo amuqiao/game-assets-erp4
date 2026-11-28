@@ -60,6 +60,8 @@ ERP3 已用 RFC 9457，标题中文，这一点保留。需求还要求：失败
 - 请求头：`validate_only` 下忽略 `Idempotency-Key`；`If-Match` 可选，带了就校验（不符照常 412），不带不报 428。
 - 前端分工：rjsf + ajv 做即时格式提示（与后端 zod 同源的 JSON Schema，只作提示）；停止输入后防抖带 `validate_only=true` 调用，以后端结果为准标在字段上（权威校验）。
 
+补充（M1 实施）：`errors[].pointer` 对非请求体字段带位置前缀（`/query/…`、`/path/…`、`/headers/…`）；请求体字段直接用 JSON Pointer。非法 `Host` 返回 400 `INVALID_REQUEST`。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

@@ -11,6 +11,9 @@
     "@erp4/game-example": "workspace:*",
     "@erp4/jobs": "workspace:*",
     "@erp4/mod-games": "workspace:*",
-    "@erp4/platform": "workspace:*"
+    "@erp4/platform": "workspace:*",
+    "@erp4/sdk": "workspace:*",
+    "fastify": "5.12.8",
+    "zod": "4.6.7"
   }
 }

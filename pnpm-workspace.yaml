@@ -8,3 +8,7 @@ saveExact: true
 # Install scripts stay off unless listed here; lefthook installs its hook through the root `prepare` script.
 allowBuilds:
   lefthook: false
+  # Optional native add-ons pulled in by testcontainers (ssh2 → cpu-features); the pure JS paths are enough.
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

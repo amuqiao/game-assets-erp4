@@ -1,0 +1,141 @@
+// Object storage over the S3 protocol (ADR-0018; MinIO locally). The platform chooses the keys; tables store only the
+// reference `{ sha256, size_bytes, media_type }`. Writes are idempotent: an object is written once (conditional write
+// `If-None-Match: *`) and an existing key is left alone, so "write the object, then the row" can be retried safely.
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import {
+  CreateBucketCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  NoSuchKey,
+  PutObjectCommand,
+  S3Client,
+  S3ServiceException,
+} from "@aws-sdk/client-s3";
+
+/** A content-addressed object as tables store it. */
+export interface BlobRef {
+  readonly sha256: string;
+  readonly size_bytes: number;
+  readonly media_type: string;
+}
+
+export interface ObjectStream {
+  readonly body: Readable;
+  readonly size_bytes: number;
+  readonly media_type: string;
+}
+
+export interface ObjectStorage {
+  /** Writes `body` under `key` unless the key exists; reports whether this call created it. */
+  putIfAbsent(key: string, body: Uint8Array, mediaType: string): Promise<"created" | "exists">;
+  /** Writes `body` content-addressed (`blobs/sha256/<2>/<hash>`) and returns its reference. */
+  putBlob(body: Uint8Array, mediaType: string): Promise<BlobRef>;
+  /** Streams the object, or null when the key does not exist. */
+  openStream(key: string): Promise<ObjectStream | null>;
+  /** Reads the whole object, or null when the key does not exist. */
+  readBytes(key: string): Promise<Uint8Array | null>;
+  /** Removes the object; removing a missing key is not an error (S3 semantics). */
+  delete(key: string): Promise<void>;
+}
+
+export interface S3StorageOptions {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly forcePathStyle: boolean;
+  readonly bucket: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+}
+
+export interface S3Storage extends ObjectStorage {
+  /** Creates the bucket when it is missing (local set-up, tests); reports which happened. */
+  ensureBucket(): Promise<"created" | "exists">;
+  /** Closes the client's sockets. */
+  close(): void;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+export function sha256Hex(body: Uint8Array): string {
+  return createHash("sha256").update(body).digest("hex");
+}
+
+/** The key of a content-addressed object (originals and reports, ADR-0018 §1). */
+export function blobKey(sha256: string): string {
+  if (!SHA256_HEX.test(sha256)) throw new Error("A blob key needs a lowercase hex SHA-256");
+  return `blobs/sha256/${sha256.slice(0, 2)}/${sha256}`;
+}
+
+function statusOf(error: unknown): number | undefined {
+  return error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
+}
+
+export function createS3Storage(options: S3StorageOptions): S3Storage {
+  const client = new S3Client({
+    endpoint: options.endpoint,
+    region: options.region,
+    forcePathStyle: options.forcePathStyle,
+    credentials: { accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey },
+  });
+  const Bucket = options.bucket;
+
+  async function putIfAbsent(key: string, body: Uint8Array, mediaType: string): Promise<"created" | "exists"> {
+    try {
+      await client.send(
+        new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: mediaType, IfNoneMatch: "*" }),
+      );
+      return "created";
+    } catch (error) {
+      if (statusOf(error) === 412) return "exists";
+      throw error;
+    }
+  }
+
+  async function openStream(key: string): Promise<ObjectStream | null> {
+    try {
+      const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+      if (!(out.Body instanceof Readable)) throw new Error(`Object ${key} came back without a Node stream body`);
+      if (out.ContentLength === undefined || out.ContentType === undefined)
+        throw new Error(`Object ${key} came back without its length or media type`);
+      return { body: out.Body, size_bytes: out.ContentLength, media_type: out.ContentType };
+    } catch (error) {
+      if (error instanceof NoSuchKey) return null;
+      throw error;
+    }
+  }
+
+  return {
+    putIfAbsent,
+    async putBlob(body, mediaType) {
+      const sha256 = sha256Hex(body);
+      await putIfAbsent(blobKey(sha256), body, mediaType);
+      return { sha256, size_bytes: body.byteLength, media_type: mediaType };
+    },
+    openStream,
+    async readBytes(key) {
+      const object = await openStream(key);
+      if (object === null) return null;
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.body) chunks.push(chunk as Buffer);
+      return new Uint8Array(Buffer.concat(chunks));
+    },
+    async delete(key) {
+      await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    },
+    async ensureBucket() {
+      try {
+        await client.send(new HeadBucketCommand({ Bucket }));
+        return "exists";
+      } catch (error) {
+        if (statusOf(error) !== 404) throw error;
+      }
+      await client.send(new CreateBucketCommand({ Bucket }));
+      return "created";
+    },
+    close() {
+      client.destroy();
+    },
+  };
+}

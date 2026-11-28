@@ -1,0 +1,66 @@
+// Closed sets games declare against (ADR-0023, ADR-0027, ADR-0040 §1.6). Const tuples plus their union types: the
+// host validates declarations against the same lists the OpenAPI enums are generated from.
+
+export const ATTRIBUTE_TYPES = ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM", "LIST"] as const;
+export type AttributeType = (typeof ATTRIBUTE_TYPES)[number];
+
+export const ATTRIBUTE_ITEM_TYPES = ["STRING", "INTEGER", "DECIMAL", "ENUM"] as const;
+export type AttributeItemType = (typeof ATTRIBUTE_ITEM_TYPES)[number];
+
+/** `GIVEN`: set by whoever made the item; `MEASURED`: computed from the content. */
+export const ATTRIBUTE_SOURCES = ["GIVEN", "MEASURED"] as const;
+export type AttributeSource = (typeof ATTRIBUTE_SOURCES)[number];
+
+export const CONDITION_OPS = ["EXISTS", "EQ", "IN", "NOT_IN", "RANGE", "CONTAINS", "LENGTH"] as const;
+export type ConditionOp = (typeof CONDITION_OPS)[number];
+
+export const APPEARANCE_ICONS = [
+  "PICTURE",
+  "FILE_TEXT",
+  "APPSTORE",
+  "BUILD",
+  "TROPHY",
+  "STAR",
+  "CROWN",
+  "FIRE",
+  "THUNDERBOLT",
+  "EXPERIMENT",
+  "CAR",
+  "GIFT",
+] as const;
+export type AppearanceIcon = (typeof APPEARANCE_ICONS)[number];
+
+export const APPEARANCE_COLORS = ["CYAN", "PURPLE", "MAGENTA", "GEEKBLUE", "LIME", "ORANGE"] as const;
+export type AppearanceColor = (typeof APPEARANCE_COLORS)[number];
+
+/** `x-ref.kind` in parameter schemas. */
+export const REF_KINDS = ["ITEM", "GRADE", "EVIDENCE"] as const;
+export type RefKind = (typeof REF_KINDS)[number];
+
+export const PLAYER_USES = ["PLAY", "PREVIEW"] as const;
+export type PlayerUse = (typeof PLAYER_USES)[number];
+
+export const JOB_EXECUTIONS = ["LEAF", "ORCHESTRATED"] as const;
+export type JobExecution = (typeof JOB_EXECUTIONS)[number];
+
+export const JOB_VISIBILITIES = ["PUBLIC", "INTERNAL"] as const;
+export type JobVisibility = (typeof JOB_VISIBILITIES)[number];
+
+/** Kinds a game may declare; `OBJECT_ACTION` types belong to platform modules (ADR-0010 §2). */
+export const GAME_JOB_KINDS = ["PRODUCTION", "BATCH", "COMPOSITE", "PLAIN"] as const;
+export type GameJobKind = (typeof GAME_JOB_KINDS)[number];
+
+export const BATCH_SELECTS = ["ALL", "MATCHED"] as const;
+export type BatchSelect = (typeof BATCH_SELECTS)[number];
+
+export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "SECTION"] as const;
+export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
+
+/** Media type of a `ReportDocument` attachment (ADR-0023 §2). */
+export const REPORT_MEDIA_TYPE = "application/vnd.erp4.report+json";
+
+/** Grade ids the platform reserves: not graded, and pending while a runtime ladder is invalid (ADR-0023 §4). */
+export const RESERVED_GRADE_IDS = ["UNGRADED", "PENDING"] as const;
+
+/** Parameter keys the platform adds to production Jobs; a game's own parameters may not use them (ADR-0025 §1). */
+export const RESERVED_PARAM_KEYS = ["preference", "target_grade"] as const;

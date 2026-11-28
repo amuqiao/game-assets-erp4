@@ -1,0 +1,415 @@
+import { defineModule } from "@erp4/platform";
+import { type GameDeclaration, z } from "@erp4/sdk";
+import { describe, expect, test } from "vitest";
+import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
+import { hostModule } from "../../host/assembly/host-module.ts";
+import { AssemblyError } from "../../host/assembly/problems.ts";
+import { cardDraw, itemsModule, jobsModule, platform, productsOf, validGame } from "./fixtures.ts";
+
+function problemsOf(run: () => unknown): readonly string[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof AssemblyError) return error.problems;
+    throw error;
+  }
+  throw new Error("expected assembly to fail");
+}
+
+const input = (
+  games: GameDeclaration[] = [validGame()],
+  modules: HostModule[] = [itemsModule(), jobsModule()],
+): AssemblyInput => ({
+  modules,
+  games,
+});
+
+describe("a valid assembly", () => {
+  test("collects, freezes the registry and builds modules dependencies first", () => {
+    const assembled = assemble(input(), { platform, settings: {} });
+    expect(Object.isFrozen(assembled.registry)).toBe(true);
+    expect(Object.isFrozen(assembled.registry.games)).toBe(true);
+    expect(assembled.registry.game("card-lab")?.title).toBe("卡牌实验");
+    expect(assembled.registry.errors.get("CARD_LAB_DECK_EMPTY")?.status).toBeNull();
+    expect(assembled.registry.errors.get("INVALID_REQUEST")?.status).toBe(400);
+    expect((assembled.services.get("items") as { lockAlive(): string }).lockAlive()).toBe("locked via jobs");
+    expect(assembled.routes.map((r) => r.owner)).toEqual(["module items"]);
+    expect(assembled.jobs.map((j) => j.value.type)).toEqual(["jobs.cleanup_files"]);
+  });
+
+  test("collect orders modules by depends", () => {
+    expect(collect(input()).order.map((m) => m.module.name)).toEqual(["jobs", "items"]);
+  });
+
+  test("a module may only use the services it depends on", () => {
+    const sneaky = defineModule({
+      name: "albums",
+      depends: [],
+      build: (ctx) => ({ service: ctx.use("items") }),
+    });
+    const modules = [
+      jobsModule(),
+      itemsModule(),
+      { module: sneaky, packageName: "@erp4/mod-albums", packageDependencies: [] },
+    ];
+    expect(() => assemble(input([validGame()], modules), { platform, settings: {} })).toThrow("not in its depends");
+  });
+
+  test("hostModule reads the package's own dependencies", () => {
+    const games = hostModule(defineModule({ name: "games", depends: [], build: () => ({}) }), "@erp4/mod-games/module");
+    expect(games.packageName).toBe("@erp4/mod-games");
+    expect(games.packageDependencies).toContain("@erp4/platform");
+  });
+});
+
+describe("a broken game fails start-up with every problem at once", () => {
+  test("duplicates, missing attribute type, unprefixed error code, reserved parameter key", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    const broken: GameDeclaration = {
+      ...game,
+      products: [
+        {
+          ...card,
+          attributes: [
+            ...card.attributes,
+            { name: "power", title: "重复", type: "INTEGER", required: false, source: "GIVEN" },
+            { name: "speed", title: "速度", required: false, source: "GIVEN" } as never,
+          ],
+        },
+        deck,
+        { ...deck, title: "又一个卡组" },
+      ],
+      jobs: [
+        ...game.jobs,
+        { ...cardDraw, params: z.strictObject({ count: z.int(), preference: z.string(), target_grade: z.string() }) },
+      ],
+      errors: [...(game.errors ?? []), { code: "DECK_TOO_BIG", status: 422, title: "卡组太大", retryable: false }],
+    };
+    const problems = problemsOf(() => collect(input([broken])));
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        "game card-lab: error code DECK_TOO_BIG must start with CARD_LAB_",
+        'game card-lab: duplicate product id "deck"',
+        'game card-lab product "card": duplicate attribute "power"',
+        'game card-lab product "card" attribute "speed": type "undefined" is not one of STRING, INTEGER, DECIMAL, BOOLEAN, ENUM, LIST',
+        'game card-lab: duplicate job type "card.draw"',
+        'game card-lab job "card.draw": parameter "preference" is reserved by the platform',
+        'game card-lab job "card.draw": parameter "target_grade" is reserved by the platform',
+      ]),
+    );
+    expect(problems).toHaveLength(7);
+  });
+
+  test("attribute types, constraints and enum values must fit the closed set", () => {
+    const game = validGame();
+    const [card] = productsOf(game);
+    const broken: GameDeclaration = {
+      ...game,
+      products: [
+        {
+          ...card,
+          title_attribute: "power",
+          attributes: [
+            ...card.attributes.map((a) => ({ ...a, key: false })),
+            { name: "Bad-Name", title: "", type: "STRING", constraints: { min: 1 }, required: true, source: "GIVEN" },
+            { name: "kind", title: "种类", type: "ENUM", required: true, source: "GIVEN" },
+            {
+              name: "level",
+              title: "等级",
+              type: "INTEGER",
+              constraints: { min: 5, max: 1.5 },
+              enum_values: [{ value: "x", title: "x" }],
+              required: true,
+              source: "GIVEN",
+            },
+            { name: "items", title: "列表", type: "LIST", required: true, source: "COMPUTED" as never },
+            { name: "flag", title: "标记", type: "BOOLEAN", item_type: "STRING", required: true, source: "GIVEN" },
+          ],
+          media: { content: [] },
+          appearance: { icon: "ROCKET" as never },
+        },
+        ...game.products.slice(1),
+      ],
+    };
+    expect(problemsOf(() => collect(input([broken])))).toEqual([
+      'game card-lab product "card" attribute "Bad-Name": name must be snake_case',
+      'game card-lab product "card" attribute "Bad-Name": has no title',
+      'game card-lab product "card" attribute "Bad-Name": constraint min does not apply to STRING',
+      'game card-lab product "card" attribute "kind": ENUM needs enum_values',
+      'game card-lab product "card" attribute "level": constraint max must be a safe integer',
+      'game card-lab product "card" attribute "level": min is greater than max',
+      'game card-lab product "card" attribute "level": enum_values is only for ENUM',
+      'game card-lab product "card" attribute "items": source must be one of GIVEN, MEASURED',
+      'game card-lab product "card" attribute "items": LIST needs item_type, one of STRING, INTEGER, DECIMAL, ENUM',
+      'game card-lab product "card" attribute "flag": item_type is only for LIST',
+      'game card-lab product "card": title_attribute "power" must be a required STRING',
+      'game card-lab product "card": needs 1–8 key attributes, has 0',
+      'game card-lab product "card": media.content lists no media type',
+      'game card-lab product "card": appearance icon "ROCKET" is not an AppearanceIcon',
+    ]);
+  });
+
+  test("grade conditions must name attributes that exist and fit the operator", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    const broken: GameDeclaration = {
+      ...game,
+      products: [
+        {
+          ...card,
+          default_grades: [
+            { id: "UNGRADED", title: "保留", groups: [[{ attribute: "nope", op: "EXISTS" }]] },
+            {
+              id: "B",
+              title: "B",
+              groups: [
+                [
+                  { attribute: "power", op: "EQ", value: "high" },
+                  { attribute: "rarity", op: "RANGE", value: { min: 1 } },
+                ],
+              ],
+            },
+            { id: "B", title: "B2", groups: [[{ attribute: "rarity", op: "IN", value: ["UR"] }]] },
+            { id: "C", title: "C", groups: [] },
+          ],
+        },
+        {
+          ...deck,
+          default_grades: [{ id: "X", title: "X", groups: [[{ attribute: "others.power", op: "EXISTS" }]] }],
+        },
+      ],
+    };
+    expect(problemsOf(() => collect(input([broken])))).toEqual([
+      'game card-lab product "card": duplicate grade id "B"',
+      'game card-lab product "card" grade "UNGRADED": id is reserved by the platform',
+      'game card-lab product "card" grade "UNGRADED" group 1 condition 1: product card has no attribute "nope"',
+      'game card-lab product "card" grade "B" group 1 condition 1: EQ on power (INTEGER): value does not fit the attribute',
+      'game card-lab product "card" grade "B" group 1 condition 2: RANGE on rarity (ENUM): needs INTEGER or DECIMAL',
+      'game card-lab product "card" grade "B" group 1 condition 1: IN on rarity (ENUM): a value does not fit the attribute',
+      'game card-lab product "card" grade "C": has no condition group',
+      'game card-lab product "deck" grade "X" group 1 condition 1: path goes through many-role "others"',
+    ]);
+  });
+
+  test("jobs, presets and operators must point at things that exist", () => {
+    const game = validGame();
+    const broken: GameDeclaration = {
+      ...game,
+      id: "card-lab",
+      errorPrefix: "CARDLAB",
+      jobs: [
+        {
+          ...cardDraw,
+          type: "Card-Draw",
+          product: "monster",
+          preferences: { allowed: ["luck"], default: "power_first" },
+          errors: ["NO_SUCH_CODE"],
+        },
+        { ...cardDraw, type: "items.draw", max_items: 30, recommend: 40, inputs: ["lead"] },
+        {
+          type: "card.batch",
+          title: "批量",
+          description: "批量",
+          kind: "BATCH",
+          entry_type: "card.stats_missing",
+          select: "SOME" as never,
+          params: z.strictObject({ at: z.date() }),
+          plan: () => [],
+        },
+      ],
+      presets: [
+        {
+          key: "bad",
+          title: "坏",
+          description: "坏",
+          job_type: "items.draw",
+          params: { count: "three" },
+          fill: ["nope"],
+        },
+      ],
+      allocators: [
+        {
+          id: "a1",
+          title: "一",
+          description: "",
+          products: ["card"],
+          default: true,
+          allocate: () => ({ assignments: [] }),
+        },
+        {
+          id: "a2",
+          title: "二",
+          description: "",
+          products: ["card", "ghost"],
+          default: true,
+          allocate: () => ({ assignments: [] }),
+        },
+      ],
+      players: [{ id: "viewer", title: "看", products: ["card"], uses: [], entry: "../escape.html" }],
+      schedules: [{ key: "nightly", name: "每夜", cron: "0 3 * *", job: { type: "card.stats", params: {} } }],
+    };
+    expect(problemsOf(() => collect(input([broken])))).toEqual([
+      'game card-lab: errorPrefix must be "CARD_LAB"',
+      'game card-lab job "Card-Draw": type must be <namespace>.<name> in lower snake segments',
+      'game card-lab job "Card-Draw": error code NO_SUCH_CODE is not registered',
+      'game card-lab job "Card-Draw": product "monster" is not a product of this game',
+      'game card-lab job "Card-Draw": preference "luck" is not declared',
+      'game card-lab job "Card-Draw": default preference "power_first" is not in allowed',
+      'game card-lab job "items.draw": namespace "items" is a platform module name',
+      'game card-lab job "items.draw": input "lead" is not a source role of product card',
+      'game card-lab job "items.draw": max_items must be 1–20',
+      'game card-lab job "items.draw": recommend must be 0–max_items',
+      expect.stringMatching(/^game card-lab job "card.batch": params cannot be expressed as JSON Schema/),
+      'game card-lab job "card.batch": entry_type "card.stats_missing" is not a job of this game',
+      'game card-lab job "card.batch": select must be ALL or MATCHED',
+      'game card-lab preset "bad": fill key "nope" is not a parameter',
+      expect.stringMatching(/^game card-lab preset "bad": params count: /),
+      expect.stringMatching(/^game card-lab preset "bad": params theme: /),
+      'game card-lab allocator "a2": is a second default for product card (after a1)',
+      'game card-lab allocator "a2": names unknown product "ghost"',
+      'game card-lab player "viewer": uses must list PLAY and/or PREVIEW',
+      'game card-lab player "viewer": entry "../escape.html" must be a relative .html path',
+      'game card-lab schedule "nightly": cron must have five fields',
+      'game card-lab schedule "nightly": job type "card.stats" is not a job of this game',
+    ]);
+  });
+
+  test("parameter references must name products of the game", () => {
+    const game = validGame();
+    const broken: GameDeclaration = {
+      ...game,
+      jobs: game.jobs.map((job) =>
+        job.type === "deck.build"
+          ? {
+              ...job,
+              params: z.strictObject({ lead: z.string().meta({ "x-ref": { kind: "ITEM", product: "ghost" } }) }),
+            }
+          : job,
+      ),
+    };
+    expect(problemsOf(() => collect(input([broken])))).toEqual([
+      'game card-lab job "deck.build": params references unknown product "ghost"',
+    ]);
+  });
+});
+
+describe("modules and error codes", () => {
+  test("names, depends, cycles, package.json consistency and code ownership are checked together", () => {
+    const albums: HostModule = {
+      module: defineModule({
+        name: "albums",
+        depends: ["items", "trash", "albums"],
+        errors: [
+          { code: "ITEM_HAS_HOLDERS", status: 409, title: "重复", retryable: false },
+          { code: "CARD_LAB_ALBUM", status: 409, title: "借用前缀", retryable: false },
+          { code: "album_bad", status: 99, title: "", retryable: false },
+        ],
+        build: () => ({}),
+      }),
+      packageName: "@erp4/mod-albums",
+      packageDependencies: ["@erp4/platform", "@erp4/jobs"],
+    };
+    const cyclicJobs: HostModule = {
+      ...jobsModule(),
+      module: { ...jobsModule().module, depends: ["items"] },
+      packageDependencies: ["@erp4/mod-items"],
+    };
+    expect(problemsOf(() => collect(input([validGame()], [itemsModule(), cyclicJobs, albums])))).toEqual([
+      "module albums: depends on items but package.json does not list @erp4/mod-items",
+      'module albums: depends on unknown module "trash"',
+      "module albums: depends on itself",
+      "module albums: package.json lists @erp4/jobs but depends does not name jobs",
+      "modules: dependency cycle among items, jobs",
+      "module albums: error code ITEM_HAS_HOLDERS is already registered by module items",
+      "module albums: error code CARD_LAB_ALBUM uses game prefix CARD_LAB_",
+      'module albums: error code "album_bad" must be UPPER_SNAKE',
+      'module albums: error code "album_bad" has status 99; use a 4xx/5xx status or null for Job-only codes',
+      'module albums: error code "album_bad" has no title',
+    ]);
+  });
+
+  test("a game may not register a code another owner has", () => {
+    const game = validGame();
+    const broken = {
+      ...game,
+      errors: [...(game.errors ?? []), { code: "INVALID_REQUEST", status: 400, title: "x", retryable: false }],
+    };
+    expect(problemsOf(() => collect(input([broken])))).toEqual([
+      "game card-lab: error code INVALID_REQUEST is already registered by platform",
+      "game card-lab: error code INVALID_REQUEST must start with CARD_LAB_",
+    ]);
+  });
+});
+
+describe("what modules build is validated too", () => {
+  test("routes, job names, queues, error codes, schedules, trash order and config checkers", () => {
+    const albums: HostModule = {
+      module: defineModule({
+        name: "albums",
+        depends: [],
+        build: () => ({
+          routes: [{ method: ["GET", "HEAD"], url: "/api/games/:game_id/items", handler: async () => [] }],
+          jobs: [
+            { type: "export_album", queue: "default", errors: [] },
+            {
+              type: "albums.allocate",
+              queue: "albums_partitioned",
+              errors: ["NO_SUCH_CODE"],
+              childTypes: ["albums.ghost"],
+            },
+          ],
+          queues: [{ name: "default", workerConcurrency: 0 }],
+          schedules: [
+            { key: "Purge", name: "清理", scope: "GAME", cron: "@daily", job: { type: "albums.ghost", params: {} } },
+          ],
+          trashKinds: [
+            {
+              kind: "ALBUM",
+              restoreAfter: ["ITEM", "SHARE"],
+              list: async () => ({ items: [], total: 0, page: 1, page_size: 1 }),
+              restore: async () => {},
+              purge: async () => {},
+            },
+          ],
+          configCheckers: [
+            { code: "ALBUM_X", check: async () => [] },
+            { code: "ALBUM_X", check: async () => [] },
+          ],
+        }),
+      }),
+      packageName: "@erp4/mod-albums",
+      packageDependencies: ["@erp4/platform"],
+    };
+    const items = itemsModule();
+    const itemsWithCycle: HostModule = {
+      ...items,
+      module: {
+        ...items.module,
+        build: (ctx) => {
+          const built = items.module.build(ctx);
+          return { ...built, trashKinds: (built.trashKinds ?? []).map((t) => ({ ...t, restoreAfter: ["ALBUM"] })) };
+        },
+      },
+    };
+    const game = validGame();
+    const withQueue = { ...game, jobs: game.jobs.map((j) => (j.type === "card.stats" ? { ...j, queue: "cpu" } : j)) };
+    const collected = collect(input([withQueue], [itemsWithCycle, jobsModule(), albums]));
+    expect(problemsOf(() => build(collected, { platform, settings: {} }))).toEqual([
+      'routes: duplicate route "GET /api/games/:game_id/items"',
+      'queues: duplicate queue "default"',
+      "module albums: queue default: workerConcurrency must be a positive integer",
+      "module albums: job type export_album must be named albums.<name>",
+      "module albums: job type albums.allocate uses undeclared queue albums_partitioned",
+      "module albums: job type albums.allocate: error code NO_SUCH_CODE is not registered",
+      "module albums: job type albums.allocate: child type albums.ghost is not registered",
+      'game card-lab job "card.stats": uses undeclared queue cpu',
+      "module albums: schedule key Purge must be snake_case",
+      "module albums: schedule Purge: cron must have five fields",
+      "module albums: schedule Purge: job type albums.ghost is not registered",
+      "module albums: trash kind ALBUM restores after unknown kind SHARE",
+      "trash: restoreAfter has a cycle among ALBUM, ITEM",
+      'config checkers: duplicate config checker "ALBUM_X"',
+    ]);
+  });
+});

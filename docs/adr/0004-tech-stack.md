@@ -47,6 +47,8 @@
 | react-querybuilder + `@react-querybuilder/antd` 8.29.0 | 通过（两层结构、来源路径、按类型限运算符） | 用户裁定采用成熟库（不手写 `Form.List`）；Vitest 需配置 antd 深层模块的 ESM 解析 |
 | react-resizable 4.0.2、@tanstack/react-virtual、qrcode.react 4.2.0 | 通过 | 不装 `@types/react-resizable`（已弃用） |
 
+补充（M1 实施）：`@aws-sdk/client-s3` 锁 3.1169.0（最新版发布不足 2 天，被 pnpm 发布时长策略拒绝）；UUIDv7 用 Node 内置 `crypto.randomUUIDv7`，不引库；testcontainers 12.2.2（含 postgresql、minio 模块，测试依赖）。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

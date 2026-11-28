@@ -1,0 +1,105 @@
+// Game Job types (ADR-0014 §2, ADR-0025): production (1..N items), batch (a frozen plan of production entries),
+// composite (orchestrates children, produces nothing itself) and plain. Parameters and results are zod schemas.
+import type { z } from "zod";
+import type { AttributeValues } from "./attributes.ts";
+import type { GameContext, OrchestrationContext } from "./context.ts";
+import type { BatchSelect, JobVisibility } from "./enums.ts";
+
+export interface RetryPolicy {
+  readonly max: number;
+  readonly backoff_ms: number;
+  /** Error codes that are retried automatically. */
+  readonly on: readonly string[];
+}
+
+export interface ProducedFile {
+  readonly bytes: Uint8Array;
+  readonly media_type: string;
+}
+
+export interface ProducedItem {
+  readonly attributes: AttributeValues;
+  readonly content: ProducedFile;
+  readonly report?: ProducedFile;
+}
+
+export interface ProductionOutput {
+  readonly items: readonly ProducedItem[];
+}
+
+interface JobBase<P extends z.ZodObject> {
+  /** `<namespace>.<name>`, lower snake segments, unique in the game and across platform module types. */
+  readonly type: string;
+  readonly title: string;
+  readonly description: string;
+  readonly visibility?: JobVisibility;
+  readonly params: P;
+  /** Codes the type may fail with: the game's own or platform codes. */
+  readonly errors?: readonly string[];
+  /** A queue declared by a platform module (default: the engine's default queue). */
+  readonly queue?: string;
+  readonly timeout_ms?: number;
+  /** Whether a run may cost money (paid generation inside). */
+  readonly paid?: boolean;
+}
+
+type Leaf<P extends z.ZodObject, R> = {
+  readonly execution: "LEAF";
+  /** One step, must be safe to run again. */
+  execute(ctx: GameContext<z.output<P>>, params: z.output<P>): Promise<R>;
+  readonly retry?: RetryPolicy;
+};
+
+type Orchestrated<P extends z.ZodObject, R> = {
+  readonly execution: "ORCHESTRATED";
+  run(ctx: OrchestrationContext<z.output<P>>, params: z.output<P>): Promise<R>;
+};
+
+export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P> & {
+  readonly kind: "PRODUCTION";
+  /** The product it makes. */
+  readonly product: string;
+  /** Source roles of that product whose items it consumes. */
+  readonly inputs?: readonly string[];
+  /** 1–20 items per run. */
+  readonly max_items: number;
+  /** Preference ids allowed in `params.preference` and the default. */
+  readonly preferences?: { readonly allowed: readonly string[]; readonly default: string };
+  /** How many of the ranked items are recommended. */
+  readonly recommend?: number;
+} & (Leaf<P, ProductionOutput> | Orchestrated<P, ProductionOutput>);
+
+export type BatchJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P> & {
+  readonly kind: "BATCH";
+  /** The production type each entry runs. */
+  readonly entry_type: string;
+  /** Pure: the entries' parameters (1–50), frozen at acceptance. */
+  plan(params: z.output<P>): readonly Readonly<Record<string, unknown>>[];
+  readonly select: BatchSelect;
+};
+
+export type CompositeJobDeclaration<
+  P extends z.ZodObject = z.ZodObject,
+  R extends z.ZodType = z.ZodType,
+> = JobBase<P> & {
+  readonly kind: "COMPOSITE";
+  readonly result: R;
+} & Orchestrated<P, z.output<R>>;
+
+export type PlainJobDeclaration<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType> = JobBase<P> & {
+  readonly kind: "PLAIN";
+  readonly result: R;
+} & (Leaf<P, z.output<R>> | Orchestrated<P, z.output<R>>);
+
+export type JobDeclaration<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType> =
+  | ProductionJobDeclaration<P>
+  | BatchJobDeclaration<P>
+  | CompositeJobDeclaration<P, R>
+  | PlainJobDeclaration<P, R>;
+
+/** Declares a Job type; identity at runtime, typed so `execute`/`run`/`plan` see the parsed parameters. */
+export function defineJob<P extends z.ZodObject, R extends z.ZodType = z.ZodType>(
+  declaration: JobDeclaration<P, R>,
+): JobDeclaration<P, R> {
+  return declaration;
+}

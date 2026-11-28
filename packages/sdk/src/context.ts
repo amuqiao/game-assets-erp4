@@ -1,0 +1,79 @@
+// What game code sees while a Job runs (ADR-0027 §4): no database, storage or HTTP, only these capabilities.
+import type { AttributeValues } from "./attributes.ts";
+
+export interface InputItem {
+  readonly item_id: string;
+  readonly product: string;
+  readonly attributes: AttributeValues;
+  readonly content: Uint8Array;
+  readonly media_type: string;
+}
+
+export interface Evidence {
+  readonly id: string;
+  readonly media_type: string;
+  readonly content: Uint8Array;
+}
+
+/**
+ * A CPU task run on the thread pool (`ctx.compute`): the module file and export the worker loads. `I` and `O` only
+ * type the call; the engine (M1 step 4) owns how it runs.
+ */
+export interface ComputeTask<I, O> {
+  readonly id: string;
+  readonly file: string;
+  readonly export: string;
+  /** Phantom: never set at runtime. */
+  readonly __types?: (input: I) => O;
+}
+
+export function defineComputeTask<I, O>(task: Omit<ComputeTask<I, O>, "__types">): ComputeTask<I, O> {
+  return task;
+}
+
+export interface GameLogger {
+  info(event: string, fields?: Readonly<Record<string, unknown>>): void;
+  warn(event: string, fields?: Readonly<Record<string, unknown>>): void;
+  error(event: string, fields?: Readonly<Record<string, unknown>>): void;
+}
+
+export interface GameContext<P> {
+  readonly job_id: string;
+  readonly params: P;
+  /** An input item of a source role (`index` for many-roles); its content is checked against its digest. */
+  readInput(role: string, index?: number): Promise<InputItem>;
+  readEvidence(id: string): Promise<Evidence>;
+  compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
+  progress(done: number, total: number): Promise<void>;
+  /** The time the Job was accepted, frozen: the same on every retry and replay. */
+  now(): Date;
+  /** A 32-bit seed from the parameters or the Job id; feed it to a seeded generator. */
+  seed(): number;
+  /** Ends the Job with a declared error code. */
+  fail(code: string, detail?: string): never;
+  readonly log: GameLogger;
+}
+
+/** How a child Job ended, as the parent sees it (serialisable, replay-safe). */
+export type ChildOutcome =
+  | { readonly state: "SUCCEEDED"; readonly job_id: string; readonly result: unknown }
+  | { readonly state: "FAILED" | "CANCELED"; readonly job_id: string; readonly code: string };
+
+/** What waiting for children returned (ADR-0015 §2). */
+export type ChildrenOutcome =
+  | { readonly kind: "DONE"; readonly children: Readonly<Record<string, ChildOutcome>> }
+  | { readonly kind: "REQUIRED_FAILED"; readonly call_key: string; readonly child: ChildOutcome }
+  | { readonly kind: "CLOSED" };
+
+export interface OrchestrationContext<P> extends GameContext<P> {
+  /** A checkpointed step: done once, replayed from its stored result. */
+  step<T>(name: string, work: () => Promise<T>): Promise<T>;
+  /** Submits a child Job under a stable key unique within this parent. */
+  submitChild(
+    callKey: string,
+    type: string,
+    params: Readonly<Record<string, unknown>>,
+    options: { readonly required: boolean },
+  ): Promise<void>;
+  awaitChildren(callKeys: readonly string[]): Promise<ChildrenOutcome>;
+}
