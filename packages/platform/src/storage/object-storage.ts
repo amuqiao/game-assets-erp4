@@ -52,6 +52,8 @@ export interface S3StorageOptions {
 export interface S3Storage extends ObjectStorage {
   /** Creates the bucket when it is missing (local set-up, tests); reports which happened. */
   ensureBucket(): Promise<"created" | "exists">;
+  /** Checks the bucket is reachable (HeadBucket); throws the client's error when it is not (system status). */
+  ping(): Promise<void>;
   /** Closes the client's sockets. */
   close(): void;
 }
@@ -133,6 +135,9 @@ export function createS3Storage(options: S3StorageOptions): S3Storage {
       }
       await client.send(new CreateBucketCommand({ Bucket }));
       return "created";
+    },
+    async ping() {
+      await client.send(new HeadBucketCommand({ Bucket }));
     },
     close() {
       client.destroy();

@@ -3,6 +3,7 @@ packages:
   - packages/*
   - modules/*
   - games/*
+  - migrations
   - tooling
 saveExact: true
 # Install scripts stay off unless listed here; lefthook installs its hook through the root `prepare` script.
@@ -12,3 +13,5 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+  # drizzle-kit's bundler; its platform binary arrives as an optional dependency, no install script needed.
+  esbuild: false

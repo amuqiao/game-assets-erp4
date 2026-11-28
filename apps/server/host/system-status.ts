@@ -1,0 +1,82 @@
+// Y1 `GET /api/system-status` (ADR-0022 §4): each component reports its own status and a failing one is DOWN, never an
+// error response. Each probe's failure is logged with its cause; the response says only UP / DOWN.
+
+import { journal, MIGRATIONS_TABLE } from "@erp4/migrations";
+import type { ComponentStatus, Logger } from "@erp4/platform";
+import type pg from "pg";
+
+/** The minute task writes the heartbeat (ADR-0014 §7); three missed minutes mean the worker is down. */
+export const HEARTBEAT_STALE_MS = 3 * 60_000;
+
+export interface SystemStatus {
+  readonly database: { readonly status: ComponentStatus; readonly migration_version: string | null };
+  readonly object_storage: { readonly status: ComponentStatus };
+  readonly worker: { readonly status: ComponentStatus; readonly last_heartbeat_at: string | null };
+  readonly play_gateway: { readonly status: ComponentStatus; readonly address: string | null };
+  readonly config_issues: { readonly code: string; readonly title: string; readonly detail: string | null }[];
+}
+
+export interface SystemStatusDeps {
+  readonly pool: pg.Pool;
+  readonly storage: { ping(): Promise<void> };
+  readonly logger: Logger;
+  readonly now?: () => Date;
+}
+
+async function probe<T>(logger: Logger, component: string, work: () => Promise<T>): Promise<T | Error> {
+  try {
+    return await work();
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    logger.warn({ event: "system.component_down", component, err: failure }, `${component} is down`);
+    return failure;
+  }
+}
+
+/** The tag of the newest applied migration (the migrator records each migration's journal time). */
+async function migrationVersion(pool: pg.Pool): Promise<string | null> {
+  const result = await pool.query<{ created_at: string }>(
+    `SELECT created_at FROM "${MIGRATIONS_TABLE.schema}"."${MIGRATIONS_TABLE.table}" ORDER BY created_at DESC LIMIT 1`,
+  );
+  const applied = result.rows[0];
+  if (applied === undefined) return null;
+  const entry = journal().find((e) => String(e.when) === String(applied.created_at));
+  if (entry === undefined) throw new Error(`Applied migration ${applied.created_at} is not in this checkout's journal`);
+  return entry.tag;
+}
+
+/**
+ * The worker heartbeat. The engine writes `jobs.workers` but exposes no reader yet, so this reads the row directly;
+ * it moves behind a `@erp4/jobs` query once the engine offers one (reported for the engine owner).
+ */
+async function lastHeartbeat(pool: pg.Pool): Promise<Date | null> {
+  const result = await pool.query<{ at: Date | null }>("SELECT max(heartbeat_at) AS at FROM jobs.workers");
+  return result.rows[0]?.at ?? null;
+}
+
+export function systemStatusProbe(deps: SystemStatusDeps): () => Promise<SystemStatus> {
+  const now = deps.now ?? (() => new Date());
+  return async () => {
+    const [database, version, storage, heartbeat] = await Promise.all([
+      probe(deps.logger, "database", () => deps.pool.query("SELECT 1")),
+      probe(deps.logger, "migrations", () => migrationVersion(deps.pool)),
+      probe(deps.logger, "object_storage", () => deps.storage.ping()),
+      probe(deps.logger, "worker", () => lastHeartbeat(deps.pool)),
+    ]);
+    const beat = heartbeat instanceof Error ? null : heartbeat;
+    return {
+      database: {
+        status: database instanceof Error ? "DOWN" : "UP",
+        migration_version: version instanceof Error ? null : version,
+      },
+      object_storage: { status: storage instanceof Error ? "DOWN" : "UP" },
+      worker: {
+        status: beat !== null && now().getTime() - beat.getTime() <= HEARTBEAT_STALE_MS ? "UP" : "DOWN",
+        last_heartbeat_at: beat === null ? null : beat.toISOString(),
+      },
+      // The LAN listener arrives in M4; the api refuses to start with it configured until then.
+      play_gateway: { status: "DISABLED", address: null },
+      config_issues: [],
+    };
+  };
+}

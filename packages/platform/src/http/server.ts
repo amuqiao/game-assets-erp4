@@ -1,11 +1,12 @@
 // The HTTP server as every listener builds it: Fastify with zod validation (fastify-zod-openapi compilers), the
-// request context, local access checks and problem+json handling, in that order.
+// OpenAPI document when asked, the request context, local access checks and problem+json handling, in that order.
 import Fastify, { type FastifyServerOptions, LogController } from "fastify";
 import { type FastifyZodOpenApiTypeProvider, serializerCompiler, validatorCompiler } from "fastify-zod-openapi";
 import type { ErrorRegistry } from "../errors/registry.ts";
 import { newId } from "../ids.ts";
 import type { Logger } from "../logging/logger.ts";
 import { type LocalAccessOptions, localAccessPlugin } from "./local-access.ts";
+import { type OpenApiInfo, registerOpenApi } from "./openapi.ts";
 import { problemsPlugin } from "./problems.ts";
 import { REQUEST_ID_PATTERN, requestContextPlugin } from "./request-context.ts";
 
@@ -15,6 +16,8 @@ export interface HttpServerOptions {
   readonly access?: LocalAccessOptions;
   /** Largest request body in bytes (Fastify default 1 MiB). */
   readonly bodyLimit?: number;
+  /** Publishes the OpenAPI document of the routes registered afterwards (`app.swagger()`). */
+  readonly openapi?: OpenApiInfo;
 }
 
 /** Fastify options shared by every listener: our request ids, our logger without Fastify's own request lines. */
@@ -48,6 +51,7 @@ export type HttpServer = ReturnType<typeof baseServer>;
 
 export async function createHttpServer(options: HttpServerOptions): Promise<HttpServer> {
   const app = baseServer(options);
+  if (options.openapi !== undefined) await registerOpenApi(app, options.openapi);
   await app.register(requestContextPlugin);
   await app.register(localAccessPlugin, options.access ?? {});
   await app.register(problemsPlugin, { errors: options.errors });

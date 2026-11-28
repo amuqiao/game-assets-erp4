@@ -34,6 +34,8 @@ export const PlatformConfigSchema = z
       .optional(),
     ERP4_DEV_ENDPOINTS: textBoolean(),
     ERP4_LOG_LEVEL: z.enum(LOG_LEVELS),
+    /** Readable log lines on stdout (pino-pretty) for local development; JSON otherwise (ADR-0022 §2). */
+    ERP4_LOG_PRETTY: textBoolean().default(false),
   })
   .superRefine((config, ctx) => {
     if (config.ERP4_PLAY_HOST !== undefined && config.ERP4_PLAY_PUBLIC_HOST === undefined)

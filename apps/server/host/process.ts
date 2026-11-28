@@ -1,0 +1,98 @@
+// What every backend process opens first (ADR-0022): the strict configuration, the logger (readable on stdout when
+// ERP4_LOG_PRETTY, JSON Lines in var/log either way), the database pool, object storage and the audit port.
+import { fileURLToPath } from "node:url";
+import type { JobsSettings } from "@erp4/jobs";
+import type { GamesService } from "@erp4/mod-games";
+import {
+  type Audit,
+  createAudit,
+  createDatabase,
+  createLogger,
+  createS3Storage,
+  type Database,
+  type Environment,
+  type LoadedConfig,
+  type Logger,
+  loadConfig,
+  newId,
+  runInContext,
+  type S3Storage,
+} from "@erp4/platform";
+import type { z } from "zod";
+import { type Host, MODULES } from "./index.ts";
+
+export interface ProcessParts {
+  readonly config: LoadedConfig;
+  readonly logger: Logger;
+  readonly database: Database;
+  readonly storage: S3Storage;
+  readonly audit: Audit;
+  close(): Promise<void>;
+}
+
+export function openProcess(name: "api" | "worker" | "migrate", env: Environment): ProcessParts {
+  const config = loadConfig(
+    env,
+    MODULES.flatMap(({ module }) =>
+      module.settings === undefined ? [] : [{ name: module.name, settings: module.settings }],
+    ),
+  );
+  const platform = config.platform;
+  const logger = createLogger({
+    level: platform.ERP4_LOG_LEVEL,
+    file: `var/log/${name}.jsonl`,
+    ...(platform.ERP4_LOG_PRETTY ? { pretty: fileURLToPath(import.meta.resolve("pino-pretty")) } : {}),
+  });
+  const database = createDatabase({ url: platform.ERP4_DATABASE_URL, poolMax: platform.ERP4_DATABASE_POOL_MAX });
+  const storage = createS3Storage({
+    endpoint: platform.ERP4_S3_ENDPOINT,
+    region: platform.ERP4_S3_REGION,
+    forcePathStyle: platform.ERP4_S3_FORCE_PATH_STYLE,
+    bucket: platform.ERP4_S3_BUCKET,
+    accessKeyId: platform.ERP4_S3_ACCESS_KEY_ID,
+    secretAccessKey: platform.ERP4_S3_SECRET_ACCESS_KEY,
+  });
+  return {
+    config,
+    logger,
+    database,
+    storage,
+    audit: createAudit(),
+    async close() {
+      storage.close();
+      await database.close();
+    },
+  };
+}
+
+export function jobsSettings(config: LoadedConfig): z.output<typeof JobsSettings> {
+  return config.modules.jobs as z.output<typeof JobsSettings>;
+}
+
+/** The start-up product sync (ADR-0023 §2), as a STARTUP unit of work in its own transaction. */
+export async function syncProducts(host: Host, parts: ProcessParts): Promise<void> {
+  const games = host.assembled.services.get("games") as GamesService;
+  const report = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => games.syncProducts(tx)),
+  );
+  parts.logger.info({ event: "games.products_synced", ...report }, "products synced");
+}
+
+/** Runs `stop` once on SIGINT / SIGTERM, then exits. */
+export function onShutdown(logger: Logger, stop: () => Promise<void>): void {
+  let stopping = false;
+  const handler = (signal: NodeJS.Signals) => {
+    if (stopping) return;
+    stopping = true;
+    logger.info({ event: "process.stopping", signal }, "stopping");
+    stop().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        logger.error({ event: "process.stop_failed", err: error }, "stop failed");
+        process.exit(1);
+      },
+    );
+  };
+  process.once("SIGINT", handler);
+  process.once("SIGTERM", handler);
+}

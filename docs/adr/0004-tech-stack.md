@@ -49,6 +49,8 @@
 
 补充（M1 实施）：`@aws-sdk/client-s3` 锁 3.1169.0（最新版发布不足 2 天，被 pnpm 发布时长策略拒绝）；UUIDv7 用 Node 内置 `crypto.randomUUIDv7`，不引库；testcontainers 12.2.2（含 postgresql、minio 模块，测试依赖）。
 
+补充（M1 实施）：drizzle-kit 锁 0.31.11（与 drizzle-orm 0.45.4 配套，MIT，开发依赖，在 `migrations/` 包内）；pino-pretty 锁 13.2.0（MIT，`apps/server` 开发依赖，只在 `ERP4_LOG_PRETTY=true` 时作 stdout 传输）；openapi-typescript 7.13.0 为 `tooling` 开发依赖。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

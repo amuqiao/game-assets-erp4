@@ -1,4 +1,28 @@
-// Module assembly (defineModule), imported only by apps/server/host. Filled in M1 step 5.
-import { GAMES_MODULE_ID } from "./contract/index.ts";
+// The games module (ADR-0012 §1): read-only projection of the frozen registry (G1–G3) and the start-up product sync.
+// Depends on `jobs` for the catalog of Job types the engine runs (G3 lists platform and game types).
+import { defineModule } from "@erp4/platform";
+import type { JobCatalog } from "./application/ports.ts";
+import { syncProducts } from "./application/sync-products.ts";
+import { GAMES_MODULE_ID, type GamesService } from "./contract/index.ts";
+import { productRegistrations } from "./infrastructure/product-registrations.ts";
+import { gamesRoutes } from "./interface/routes.ts";
 
-export const gamesModule = { id: GAMES_MODULE_ID } as const;
+export const gamesModule = defineModule({
+  name: GAMES_MODULE_ID,
+  depends: ["jobs"],
+  build(ctx) {
+    const registrations = productRegistrations();
+    const service: GamesService = {
+      syncProducts: (tx) => syncProducts(tx, { games: ctx.registry.games, registrations, now: new Date() }),
+    };
+    return {
+      service,
+      routes: gamesRoutes({
+        registry: ctx.registry,
+        database: ctx.platform.database,
+        registrations,
+        catalog: ctx.use<JobCatalog>("jobs"),
+      }),
+    };
+  },
+});

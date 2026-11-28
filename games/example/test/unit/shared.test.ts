@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { describeScores } from "../../src/server/index.ts";
+import { tally } from "../../src/server/index.ts";
 import { totalScore } from "../../src/shared/index.ts";
 
-test("total score is the sum and the server describes it", () => {
+test("total score is the sum and the server summarises it", () => {
   expect(totalScore([1, 2, 3])).toBe(6);
-  expect(describeScores([4])).toBe("total 4");
+  expect(tally([4, 5])).toEqual({ total: 9, summary: "2 个分数，合计 9" });
 });

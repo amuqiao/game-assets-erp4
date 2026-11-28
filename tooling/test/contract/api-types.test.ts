@@ -1,8 +1,21 @@
-import type { paths } from "@erp4/api-types";
+import type { components, paths } from "@erp4/api-types";
 import { expectTypeOf, test } from "vitest";
 
-// Placeholder for the contract layer; the OpenAPI rule, cumulative 0040 comparison and drift tests replace it in M1
-// step 5 (ADR-0037 §1, ADR-0041 §5).
-test("api-types exposes the paths type", () => {
-  expectTypeOf<paths>().toEqualTypeOf<Record<string, never>>();
+// The generated types are what the workbench and the CLI compile against (ADR-0005 §1).
+test("api-types exposes exactly the delivered paths, typed from the contract", () => {
+  expectTypeOf<keyof paths>().toEqualTypeOf<
+    | "/api/games"
+    | "/api/games/{game_id}/products"
+    | "/api/games/{game_id}/job-types"
+    | "/api/system-status"
+    | "/api/openapi.json"
+  >();
+  expectTypeOf<components["schemas"]["AttributeType"]>().toEqualTypeOf<
+    "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | "ENUM" | "LIST"
+  >();
+  expectTypeOf<components["schemas"]["Product"]["deactivated_at"]>().toEqualTypeOf<string | null>();
+  expectTypeOf<NonNullable<paths["/api/games"]["get"]["parameters"]["query"]>>().toEqualTypeOf<{
+    page?: number;
+    page_size?: number;
+  }>();
 });

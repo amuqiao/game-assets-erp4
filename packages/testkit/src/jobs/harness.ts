@@ -12,7 +12,6 @@ import {
   type QueueDeclaration,
   type SubmitRequest,
 } from "@erp4/jobs";
-import { JOBS_NOTIFY_SQL, JOBS_TABLES_SQL } from "@erp4/jobs/tables";
 import {
   type Audit,
   type AuditEntry,
@@ -25,15 +24,17 @@ import {
   runInContext,
 } from "@erp4/platform";
 import pg from "pg";
+import { migrateDatabase } from "../environment.ts";
 import { FIXTURE_ERRORS, fixtureQueues, fixtureTypes } from "./fixtures.ts";
 import { createProbe, FIXTURE_SQL, type Probe } from "./probe.ts";
 
-/** Creates the `jobs` schema (until M1 step 5 generates migrations) and the fixture probe tables. */
+/** Runs the migrations (the `jobs` schema with its trigger among them) and creates the fixture probe tables. */
 export async function applyJobsSchema(databaseUrl: string): Promise<void> {
+  await migrateDatabase(databaseUrl);
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
-    await client.query(JOBS_TABLES_SQL + JOBS_NOTIFY_SQL + FIXTURE_SQL);
+    await client.query(FIXTURE_SQL);
   } finally {
     await client.end();
   }

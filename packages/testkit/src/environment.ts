@@ -1,6 +1,7 @@
 // The services an integration run shares (started once by the global setup) and how a test file isolates itself:
 // its own database on the shared PostgreSQL, its own bucket on the shared MinIO.
 import { randomUUID } from "node:crypto";
+import { runMigrations } from "@erp4/migrations";
 import pg from "pg";
 import { inject } from "vitest";
 
@@ -34,6 +35,11 @@ export interface TestDatabase {
   readonly url: string;
   /** Drops the database (close your pools first). */
   drop(): Promise<void>;
+}
+
+/** Applies the repository's migrations (migrations/, the same SQL as the development database) to `url`. */
+export async function migrateDatabase(url: string): Promise<void> {
+  await runMigrations(url);
 }
 
 /** Creates an empty database for one test file and returns its URL. */

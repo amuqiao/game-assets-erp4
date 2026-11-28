@@ -43,6 +43,14 @@ export const OBJECT_KINDS = [
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
+/** Who declared a registered thing: a platform module or the game (ADR-0040 §1.6 `Origin`). */
+export const ORIGINS = ["PLATFORM", "GAME"] as const;
+export type Origin = (typeof ORIGINS)[number];
+
+/** A component's health in the system status (ADR-0022 §4); `DISABLED` = not turned on. */
+export const COMPONENT_STATUSES = ["UP", "DOWN", "DISABLED"] as const;
+export type ComponentStatus = (typeof COMPONENT_STATUSES)[number];
+
 /** Whether a record belongs to a game or to the platform (`game_id` empty). */
 export const SCOPES = ["GAME", "PLATFORM"] as const;
 export type Scope = (typeof SCOPES)[number];

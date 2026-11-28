@@ -42,6 +42,11 @@ export interface LoggerOptions {
   readonly file?: string;
   /** Where lines go instead of stdout (tests capture lines with it). */
   readonly destination?: pino.DestinationStream;
+  /**
+   * Module path of pino-pretty (resolved by the process that has it as a dev dependency): stdout becomes readable text
+   * for local development; the file keeps JSON Lines (ADR-0022 §2).
+   */
+  readonly pretty?: string;
 }
 
 /** The context fields that are set, in a fixed order, for `mixin`. */
@@ -59,7 +64,15 @@ function contextFields(): Record<string, unknown> {
 }
 
 export function createLogger(options: LoggerOptions): Logger {
-  const streams: pino.StreamEntry[] = [{ stream: options.destination ?? process.stdout }];
+  const stdout =
+    options.destination ??
+    (options.pretty === undefined
+      ? process.stdout
+      : pino.transport({
+          target: options.pretty,
+          options: { colorize: true, translateTime: "SYS:HH:MM:ss.l", ignore: "pid,hostname" },
+        }));
+  const streams: pino.StreamEntry[] = [{ stream: stdout }];
   if (options.file !== undefined) {
     mkdirSync(dirname(options.file), { recursive: true });
     streams.push({ stream: pino.destination({ dest: options.file, append: true, sync: false }) });

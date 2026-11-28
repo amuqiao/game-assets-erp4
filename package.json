@@ -15,7 +15,10 @@
     "test": "vitest --project unit --project http --project contract --project web",
     "test:affected": "vitest run --changed --project unit --project http --project contract --project web",
     "verify": "pnpm lint && pnpm typecheck && pnpm deps && vitest run --project contract --project unit --project http --project web",
-    "verify:full": "node tooling/verify-full.ts"
+    "verify:full": "node tooling/verify-full.ts",
+    "db:generate": "pnpm --filter @erp4/migrations generate",
+    "db:check": "pnpm --filter @erp4/migrations check",
+    "contract:export": "node tooling/export-openapi.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

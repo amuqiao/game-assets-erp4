@@ -2,6 +2,7 @@
 // (`src/global-setup.ts`, wired in vitest.config.ts) and isolate themselves per file.
 export {
   createTestDatabase,
+  migrateDatabase,
   type TestDatabase,
   type TestServices,
   testServices,

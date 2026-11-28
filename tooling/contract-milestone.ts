@@ -1,0 +1,3 @@
+// The last delivered milestone (ADR-0006 §3, ADR-0041 §5): endpoints of ADR-0040 up to it must be in the OpenAPI
+// document, later ones must not. Moved forward when a milestone closes.
+export const CONTRACT_MILESTONE = "M1" as const;

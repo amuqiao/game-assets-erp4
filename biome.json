@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.md", "!**/*.grit", "!pnpm-lock.yaml"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!**/*.grit",
+      "!pnpm-lock.yaml",
+      "!packages/api-types/openapi.json",
+      "!packages/api-types/src/index.ts",
+      "!migrations/sql/meta"
+    ]
   },
   "formatter": {
     "enabled": true,

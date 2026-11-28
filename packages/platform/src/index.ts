@@ -47,6 +47,7 @@ export { createErrorRegistry, type ErrorRegistry } from "./errors/registry.ts";
 export { checkIfMatch, etagOf } from "./http/etag.ts";
 export { type Page, type PageQuery, pageOf, pageOffset, pageResult } from "./http/list.ts";
 export { isLoopbackHost, type LocalAccessOptions, localAccessPlugin } from "./http/local-access.ts";
+export { fixOpenApiDocument, type OpenApiInfo, registerOpenApi } from "./http/openapi.ts";
 export {
   arrayParam,
   booleanParam,
@@ -59,8 +60,16 @@ export {
   sortParam,
   sortValues,
 } from "./http/params.ts";
+export { ProblemSchema, type ProblemStatus, problemResponses } from "./http/problem-schema.ts";
 export { type ProblemsOptions, problemsPlugin } from "./http/problems.ts";
 export { isClientKind, REQUEST_ID_PATTERN, requestContextPlugin } from "./http/request-context.ts";
+export {
+  clientHeaders,
+  collectionMethodPath,
+  customMethodPath,
+  defineRoute,
+  type ZodRoute,
+} from "./http/route.ts";
 export { createHttpServer, fastifyOptions, type HttpServer, type HttpServerOptions } from "./http/server.ts";
 export {
   VALIDATION_PASSED,

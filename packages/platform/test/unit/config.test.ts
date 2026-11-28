@@ -41,6 +41,7 @@ describe("loadConfig", () => {
       ERP4_DEV_ENDPOINTS: false,
       ERP4_DATABASE_POOL_MAX: 10,
       ERP4_LOG_LEVEL: "info",
+      ERP4_LOG_PRETTY: false,
     });
     expect(platform.ERP4_PLAY_HOST).toBeUndefined();
   });

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@erp4/jobs": "workspace:*",
+    "@erp4/migrations": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",
     "@testcontainers/minio": "12.2.2",

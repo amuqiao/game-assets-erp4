@@ -1,0 +1,73 @@
+import { expect, test } from "vitest";
+import { gameView, jobTypeView, productDeclarationView } from "../../application/projection.ts";
+import { album, engineTypes, stickers } from "../fixtures/registry.ts";
+
+const [bindType, countType, exportType] = engineTypes as [
+  (typeof engineTypes)[0],
+  (typeof engineTypes)[1],
+  (typeof engineTypes)[2],
+];
+
+test("a game publishes its id, title and error prefix", () => {
+  expect(gameView(stickers)).toEqual({ id: "stickers", title: "贴纸", error_prefix: "STICKERS" });
+});
+
+test("a product publishes its facts with nulls for what it does not declare", () => {
+  expect(productDeclarationView(album)).toEqual({
+    id: "album",
+    title: "贴纸册",
+    description: "一本贴纸册",
+    attributes: [
+      {
+        name: "name",
+        title: "名称",
+        type: "STRING",
+        item_type: null,
+        constraints: {},
+        enum_values: null,
+        required: true,
+        source: "GIVEN",
+        unit: null,
+        description: null,
+        key: false,
+      },
+    ],
+    title_attribute: "name",
+    media: { content: ["application/json"], report: ["application/vnd.erp4.report+json"] },
+    sources: [{ role: "cover", title: "封面", product_id: "sticker", required: true, many: { min: 1, max: 3 } }],
+    appearance: null,
+  });
+});
+
+test("a game production type merges the engine's runtime facts with the game's declaration", () => {
+  const view = jobTypeView(bindType, stickers, stickers.jobs[0]);
+  expect(view).toMatchObject({
+    type: "stickers.bind",
+    origin: "GAME",
+    kind: "PRODUCTION",
+    execution: "LEAF",
+    product_id: "album",
+    inputs: [{ role: "cover", product_id: "sticker" }],
+    retry: { max: 2, backoff_ms: 1000, on: ["INTERNAL_ERROR"] },
+    timeout_ms: null,
+    queue: "jobs.default",
+    preferences: { allowed: [{ id: "neat", title: "整齐", description: "最整齐的" }], default: "neat" },
+    max_items: 2,
+    paid: true,
+    target_kind: null,
+  });
+  // Parameters are JSON Schema 2020-12 and keep the item reference.
+  expect(view.params_schema).toMatchObject({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    properties: { cover: { type: "string", "x-ref": { kind: "ITEM", product: "sticker" } } },
+  });
+  expect(view.result_schema).toMatchObject({ properties: { items: { type: "array" } } });
+});
+
+test("plain and platform types publish their own result schema", () => {
+  const plain = jobTypeView(countType, stickers, stickers.jobs[1]);
+  expect(plain).toMatchObject({ origin: "GAME", kind: "PLAIN", product_id: null, timeout_ms: 5000, preferences: null });
+  expect(plain.result_schema).toMatchObject({ properties: { total: { type: "integer" } } });
+  const platform = jobTypeView(exportType, undefined, undefined);
+  expect(platform).toMatchObject({ origin: "PLATFORM", kind: "OBJECT_ACTION", execution: "ORCHESTRATED", paid: false });
+});

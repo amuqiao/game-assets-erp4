@@ -1,20 +1,10 @@
-import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
-import { sql } from "drizzle-orm";
+import { createTestDatabase, migrateDatabase, type TestDatabase } from "@erp4/testkit";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createAudit } from "../../src/audit/audit.ts";
 import { auditRecords } from "../../src/audit/table.ts";
 import { connOf } from "../../src/connection/index.ts";
 import { runInContext } from "../../src/context/request-context.ts";
 import { createDatabase, type Database } from "../../src/db/database.ts";
-
-// Until migrations exist (M1 step 5) the table is created here, mirroring src/audit/table.ts.
-const DDL = sql`
-  CREATE SCHEMA audit;
-  CREATE TABLE audit.records (
-    id uuid PRIMARY KEY, game_id text, request_id text NOT NULL, source text NOT NULL, job_id uuid,
-    object_kind text NOT NULL, object_id text NOT NULL, object_name text NOT NULL, action text NOT NULL,
-    before jsonb, after jsonb, created_at timestamptz NOT NULL DEFAULT now()
-  )`;
 
 let testDb: TestDatabase;
 let database: Database;
@@ -23,10 +13,8 @@ const object = { kind: "ALBUM", id: "a1", name: "第一册" } as const;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
+  await migrateDatabase(testDb.url);
   database = createDatabase({ url: testDb.url, poolMax: 2 });
-  await database.transaction(async (tx) => {
-    await connOf(tx).db.execute(DDL);
-  });
 });
 
 afterAll(async () => {

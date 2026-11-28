@@ -1,0 +1,41 @@
+# @erp4/mod-games
+
+游戏注册数据的只读投影与启动时的产品同步（细节层）。规则与理由以 [ADR-0011](../../docs/adr/0011-words-and-registry-data.md)（注册数据是普通资源）、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md) §1–2 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.1 为准。
+
+## 入口
+
+| 子路径 | 内容 | 谁能用 |
+| --- | --- | --- |
+| `@erp4/mod-games` | `GamesService`（`syncProducts(tx)`）、`ProductSyncReport` | host、其他模块 |
+| `@erp4/mod-games/module` | `gamesModule`（`depends: ["jobs"]`） | 只有 host |
+| `@erp4/mod-games/tables` | `games.products` | 只有迁移 |
+
+## 接口
+
+| # | 路径 | 数据来源 |
+| --- | --- | --- |
+| G1 | `GET /api/games` | 冻结注册表，按声明顺序 |
+| G2 | `GET /api/games/{game_id}/products` | 先列代码中声明的产品（`deactivated_at = null`），再列已离开代码的登记行（最后一次同步的声明快照 + 停用时间） |
+| G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref` |
+
+三个列表只接受 `page` / `page_size`，不接受筛选、搜索与排序（ADR-0040 §1.2）；未知游戏 404 `GAME_NOT_FOUND`。产件与批量类型的 `result_schema` 是平台固定外壳（`items[]` / `entries[]`），由本模块给出。
+
+## 表 `games.products`
+
+| 列 | 说明 |
+| --- | --- |
+| `game_id`、`product_id` | 主键 |
+| `declaration` | G2 发布的产品表示（不含 `deactivated_at`），每次同步时刷新 |
+| `position` | 最后一次同步时在声明中的序号 |
+| `registered_at` | 首次登记时间，之后不变 |
+| `deactivated_at` | 离开代码的时间；回到代码时清空 |
+
+## 产品同步
+
+api 与 worker 启动时各跑一次（`source = STARTUP`，独立事务）：代码里新增的登记、仍在的刷新声明与序号（曾停用的恢复）、消失的停用（数据保留）。并发同步用事务级 advisory lock 串行。纯比较逻辑在 `domain/sync-plan.ts`。
+
+## 测试
+
+- `test/unit`：同步计划、投影（JSON Schema 与 `x-ref`、平台 / 游戏类型的合并）。
+- `test/http`：G1–G3 的分页、顺序、停用产品、未知游戏、拒绝排序参数（伪造数据库与类型目录）。
+- `test/integration`：同步在 PostgreSQL 上的登记、刷新、停用、恢复、首次登记时间不变、并发串行。

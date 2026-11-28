@@ -46,7 +46,10 @@ require_env() {
   [ -f .env ] || { echo "缺少 .env：先执行 cp .env.example .env" >&2; exit 1; }
 }
 
-migrate() { echo "migrate：尚未实现（M1 第 3–5 步引入迁移）"; }
+migrate() {
+  require_env
+  node --env-file=.env apps/server/src/migrate.ts
+}
 seed() { echo "seed：尚未实现（种子脚本随游戏接入，见 ADR-0038 §3）"; }
 
 up() {

@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { games, modules } from "../../host/index.ts";
+import { GAMES, MODULES } from "../../host/index.ts";
 
 test("host lists the registered modules and games", () => {
-  expect(modules.map((m) => m.id)).toEqual(["games"]);
-  expect(games.map((g) => g.id)).toEqual(["example"]);
+  expect(MODULES.map((m) => m.module.name)).toEqual(["jobs", "games"]);
+  expect(MODULES.map((m) => m.packageName)).toEqual(["@erp4/jobs", "@erp4/mod-games"]);
+  expect(GAMES.map((g) => g.id)).toEqual(["example"]);
 });

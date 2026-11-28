@@ -8,6 +8,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@erp4/api-types": "workspace:*"
+    "@erp4/api-types": "workspace:*",
+    "@erp4/platform": "workspace:*",
+    "@erp4/server": "workspace:*",
+    "openapi-typescript": "7.13.0"
   }
 }

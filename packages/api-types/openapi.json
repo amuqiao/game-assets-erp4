@@ -1,0 +1,1374 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ERP4 API",
+    "version": "0.1.0",
+    "description": "GAERP 内容生产引擎的 HTTP 接口：工作台、CLI 与 AI 助手共用（ADR-0005）。"
+  },
+  "components": {
+    "schemas": {
+      "GamePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Game"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "Game": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "error_prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "error_prefix"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "REQUIRED",
+                    "TYPE_MISMATCH",
+                    "OUT_OF_RANGE",
+                    "TOO_LONG",
+                    "TOO_SHORT",
+                    "PATTERN_MISMATCH",
+                    "UNKNOWN_FIELD",
+                    "UNKNOWN_ATTRIBUTE",
+                    "NOT_ALLOWED",
+                    "DUPLICATE",
+                    "REF_NOT_FOUND",
+                    "REF_PRODUCT_MISMATCH"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pointer",
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "ITEM",
+                    "ALBUM",
+                    "JOB",
+                    "SCHEDULE",
+                    "PLAY_SHARE",
+                    "GRADE_LADDER",
+                    "IMAGE_SETTINGS",
+                    "AUDIT_SETTINGS",
+                    "PRODUCT",
+                    "JOB_TYPE",
+                    "PRESET",
+                    "PLAYER"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cell_id": {
+                  "type": "string"
+                },
+                "reason_code": {
+                  "type": "string",
+                  "enum": [
+                    "CELL_ITEM_CHANGED",
+                    "CELL_NOT_FOUND",
+                    "ITEM_NOT_ELIGIBLE",
+                    "ITEM_ALREADY_IN_ALBUM",
+                    "PRODUCT_MISMATCH",
+                    "ITEM_DELETED"
+                  ]
+                },
+                "expected_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "actual_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "cell_id",
+                "reason_code",
+                "expected_item_id",
+                "actual_item_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot_index": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "format": "int32"
+                },
+                "cell_id": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "ProductPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeDeclaration"
+            }
+          },
+          "title_attribute": {
+            "type": "string"
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "report": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "content",
+              "report"
+            ],
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "product_id": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "many": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "integer",
+                          "minimum": -2147483648,
+                          "maximum": 2147483647,
+                          "format": "int32"
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": -2147483648,
+                          "maximum": 2147483647,
+                          "format": "int32"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "role",
+                "title",
+                "product_id",
+                "required",
+                "many"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "appearance": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AppearanceIcon"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AppearanceColor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "icon",
+                  "color"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deactivated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "attributes",
+          "title_attribute",
+          "media",
+          "sources",
+          "appearance",
+          "deactivated_at"
+        ],
+        "additionalProperties": false
+      },
+      "AttributeDeclaration": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AttributeType"
+          },
+          "item_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttributeItemType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number",
+                "format": "double"
+              },
+              "max": {
+                "type": "number",
+                "format": "double"
+              },
+              "min_length": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "format": "int32"
+              },
+              "max_length": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "format": "int32"
+              },
+              "min_items": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "format": "int32"
+              },
+              "max_items": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "format": "int32"
+              }
+            },
+            "additionalProperties": false
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AttributeSource"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "type",
+          "item_type",
+          "constraints",
+          "enum_values",
+          "required",
+          "source",
+          "unit",
+          "description",
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "AttributeType": {
+        "type": "string",
+        "enum": [
+          "STRING",
+          "INTEGER",
+          "DECIMAL",
+          "BOOLEAN",
+          "ENUM",
+          "LIST"
+        ]
+      },
+      "AttributeItemType": {
+        "type": "string",
+        "enum": [
+          "STRING",
+          "INTEGER",
+          "DECIMAL",
+          "ENUM"
+        ]
+      },
+      "AttributeSource": {
+        "type": "string",
+        "enum": [
+          "GIVEN",
+          "MEASURED"
+        ]
+      },
+      "AppearanceIcon": {
+        "type": "string",
+        "enum": [
+          "PICTURE",
+          "FILE_TEXT",
+          "APPSTORE",
+          "BUILD",
+          "TROPHY",
+          "STAR",
+          "CROWN",
+          "FIRE",
+          "THUNDERBOLT",
+          "EXPERIMENT",
+          "CAR",
+          "GIFT"
+        ]
+      },
+      "AppearanceColor": {
+        "type": "string",
+        "enum": [
+          "CYAN",
+          "PURPLE",
+          "MAGENTA",
+          "GEEKBLUE",
+          "LIME",
+          "ORANGE"
+        ]
+      },
+      "JobTypePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobType"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "JobType": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/JobVisibility"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/JobExecution"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "product_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "product_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "params_schema": {
+            "$ref": "#/components/schemas/JsonSchema"
+          },
+          "result_schema": {
+            "$ref": "#/components/schemas/JsonSchema"
+          },
+          "error_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "max": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647,
+                    "format": "int32"
+                  },
+                  "backoff_ms": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "on": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "max",
+                  "backoff_ms",
+                  "on"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queue": {
+            "type": "string"
+          },
+          "child_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "allowed": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  },
+                  "default": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "allowed",
+                  "default"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "format": "int32"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "target_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "description",
+          "origin",
+          "visibility",
+          "kind",
+          "execution",
+          "product_id",
+          "inputs",
+          "params_schema",
+          "result_schema",
+          "error_codes",
+          "retry",
+          "timeout_ms",
+          "queue",
+          "child_types",
+          "preferences",
+          "max_items",
+          "paid",
+          "target_kind"
+        ],
+        "additionalProperties": false
+      },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "PLATFORM",
+          "GAME"
+        ]
+      },
+      "JobVisibility": {
+        "type": "string",
+        "enum": [
+          "PUBLIC",
+          "INTERNAL"
+        ]
+      },
+      "JobKind": {
+        "type": "string",
+        "enum": [
+          "PRODUCTION",
+          "BATCH",
+          "COMPOSITE",
+          "OBJECT_ACTION",
+          "PLAIN"
+        ]
+      },
+      "JobExecution": {
+        "type": "string",
+        "enum": [
+          "LEAF",
+          "ORCHESTRATED"
+        ]
+      },
+      "JsonSchema": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {},
+        "description": "JSON Schema 2020-12；件、档位、证据引用带 x-ref { kind, product? }"
+      },
+      "Preference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "ObjectKind": {
+        "type": "string",
+        "enum": [
+          "ITEM",
+          "ALBUM",
+          "JOB",
+          "SCHEDULE",
+          "PLAY_SHARE",
+          "GRADE_LADDER",
+          "IMAGE_SETTINGS",
+          "AUDIT_SETTINGS",
+          "PRODUCT",
+          "JOB_TYPE",
+          "PRESET",
+          "PLAYER"
+        ]
+      },
+      "SystemStatus": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/ComponentStatus"
+              },
+              "migration_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "migration_version"
+            ],
+            "additionalProperties": false
+          },
+          "object_storage": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/ComponentStatus"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "worker": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/ComponentStatus"
+              },
+              "last_heartbeat_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "last_heartbeat_at"
+            ],
+            "additionalProperties": false
+          },
+          "play_gateway": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/ComponentStatus"
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "address"
+            ],
+            "additionalProperties": false
+          },
+          "config_issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "title",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "database",
+          "object_storage",
+          "worker",
+          "play_gateway",
+          "config_issues"
+        ],
+        "additionalProperties": false
+      },
+      "ComponentStatus": {
+        "type": "string",
+        "enum": [
+          "UP",
+          "DOWN",
+          "DISABLED"
+        ]
+      },
+      "OpenApiDocument": {
+        "type": "object",
+        "properties": {
+          "openapi": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "openapi"
+        ],
+        "additionalProperties": {}
+      }
+    }
+  },
+  "paths": {
+    "/api/games": {
+      "get": {
+        "operationId": "listGames",
+        "summary": "游戏（顶栏切游戏）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/products": {
+      "get": {
+        "operationId": "listProducts",
+        "summary": "产品与属性声明（停用的产品也返回）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/job-types": {
+      "get": {
+        "operationId": "listJobTypes",
+        "summary": "Job 类型（本游戏与平台的，含参数 schema 与内嵌偏好）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobTypePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system-status": {
+      "get": {
+        "operationId": "getSystemStatus",
+        "summary": "系统状态（下游故障也返回 200，用各组件 status 表达）",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "OpenAPI 3.1 合同",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenApiDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
