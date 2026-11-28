@@ -1,0 +1,67 @@
+// What every part of the engine shares: the frozen registry, the database, the DBOS client and the clock.
+import type { Audit, Database, ErrorRegistry, Logger, Tx } from "@erp4/platform";
+import { PLATFORM_ERRORS } from "@erp4/platform";
+import { connOf } from "@erp4/platform/connection";
+import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
+import { isPartitionedQueue } from "../contract/define.ts";
+import { JOBS_ERRORS } from "../contract/errors.ts";
+import { APPLICATION_VERSION, ATTEMPT_WORKFLOW, type DBOSClient } from "../infrastructure/dbos.ts";
+
+export interface EngineCore {
+  readonly database: Database;
+  readonly errors: ErrorRegistry;
+  readonly types: ReadonlyMap<string, AnyJobType>;
+  readonly queues: ReadonlyMap<string, QueueDeclaration>;
+  /** The current code fingerprint of each type. */
+  readonly fingerprints: ReadonlyMap<string, string>;
+  readonly logger: Logger;
+  readonly audit: Audit;
+  readonly now: () => Date;
+  /** The DBOS client; throws before `connect` / `launchWorker`. */
+  client(): DBOSClient;
+}
+
+const ENGINE_CODES = [...PLATFORM_ERRORS, ...JOBS_ERRORS].map((e) => e.code);
+
+/** Codes an execution of `type` may fail with; anything else is recorded as INTERNAL_ERROR. */
+export function allowedCodes(type: AnyJobType): ReadonlySet<string> {
+  return new Set([...ENGINE_CODES, ...type.errors]);
+}
+
+export function typeOf(core: EngineCore, name: string): AnyJobType {
+  const type = core.types.get(name);
+  if (type === undefined) throw new Error(`Job type ${name} is not registered`);
+  return type;
+}
+
+/** Enqueues attempt `attemptId` of a Job in the caller's transaction (ADR-0014 §3): it runs only if the commit does. */
+export async function enqueueAttempt(
+  core: EngineCore,
+  tx: Tx,
+  attempt: { readonly id: string; readonly jobId: string; readonly number: number },
+  type: AnyJobType,
+  partitionKey: string | null,
+): Promise<void> {
+  const queue = core.queues.get(type.queue);
+  if (queue === undefined) throw new Error(`Queue ${type.queue} of ${type.type} is not declared`);
+  // DBOS leaves a workflow on a partitioned queue without a key ENQUEUED forever, silently (ADR-0015 M1 conclusion).
+  if (isPartitionedQueue(queue) && (partitionKey === null || partitionKey === ""))
+    throw new Error(`Job type ${type.type} is on partitioned queue ${queue.name} but has no partition key`);
+  await core.client().enqueueInTransaction(
+    connOf(tx).client,
+    {
+      queueName: queue.name,
+      workflowName: ATTEMPT_WORKFLOW,
+      workflowID: attempt.id,
+      appVersion: APPLICATION_VERSION,
+      ...(partitionKey === null ? {} : { queuePartitionKey: partitionKey }),
+    },
+    attempt.jobId,
+    attempt.number,
+  );
+}
+
+/** Cancels DBOS workflows after the transaction that marked their attempts CANCELED committed (ADR-0015 §6). */
+export async function cancelWorkflows(core: EngineCore, workflowIds: readonly string[]): Promise<void> {
+  if (workflowIds.length > 0) await core.client().cancelWorkflows([...workflowIds]);
+}

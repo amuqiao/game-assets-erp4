@@ -1,0 +1,94 @@
+// Engine assembly checks (ADR-0013 §4, ADR-0015 §3): every problem of the type and queue registry, reported at once.
+import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
+import { isLimitedQueue, isPartitionedQueue } from "../contract/define.ts";
+
+export const JOB_TYPE_NAME = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
+
+const positiveInteger = (n: number) => Number.isInteger(n) && n > 0;
+
+/** The types reachable from `type` through `childTypes` (not including itself unless it recurses). */
+export function descendantTypes(type: AnyJobType, byName: ReadonlyMap<string, AnyJobType>): Set<string> {
+  const seen = new Set<string>();
+  const stack = type.execution === "ORCHESTRATED" ? [...type.childTypes] : [];
+  while (stack.length > 0) {
+    const name = stack.pop() as string;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const child = byName.get(name);
+    if (child?.execution === "ORCHESTRATED") stack.push(...child.childTypes);
+  }
+  return seen;
+}
+
+export function registryProblems(
+  types: readonly AnyJobType[],
+  queues: readonly QueueDeclaration[],
+  isRegisteredError: (code: string) => boolean,
+): string[] {
+  const problems: string[] = [];
+  const queueByName = new Map<string, QueueDeclaration>();
+  for (const queue of queues) {
+    if (queueByName.has(queue.name)) problems.push(`queue ${queue.name} is declared twice`);
+    queueByName.set(queue.name, queue);
+    for (const field of ["globalConcurrency", "workerConcurrency", "partitionConcurrency"] as const) {
+      const value = queue[field];
+      if (value !== undefined && !positiveInteger(value))
+        problems.push(`queue ${queue.name}: ${field} must be a positive integer`);
+    }
+  }
+  const byName = new Map<string, AnyJobType>();
+  for (const type of types) {
+    if (byName.has(type.type)) problems.push(`job type ${type.type} is registered twice`);
+    byName.set(type.type, type);
+  }
+  for (const type of types) {
+    const at = `job type ${type.type}`;
+    if (!JOB_TYPE_NAME.test(type.type)) problems.push(`${at}: name must be <namespace>.<name> in lower snake_case`);
+    const queue = queueByName.get(type.queue);
+    if (queue === undefined) problems.push(`${at}: queue ${type.queue} is not declared`);
+    else if (isPartitionedQueue(queue) && type.partitionKey === undefined)
+      problems.push(`${at}: queue ${queue.name} is partitioned, so the type needs a partitionKey function`);
+    if (type.timeout_ms !== undefined && !positiveInteger(type.timeout_ms))
+      problems.push(`${at}: timeout_ms must be a positive integer`);
+    for (const code of type.errors)
+      if (!isRegisteredError(code)) problems.push(`${at}: error code ${code} is not registered`);
+    if (type.execution === "LEAF") {
+      const retry = type.retry;
+      if (retry !== undefined) {
+        if (!positiveInteger(retry.max)) problems.push(`${at}: retry.max must be a positive integer`);
+        if (!positiveInteger(retry.backoff_ms)) problems.push(`${at}: retry.backoff_ms must be a positive integer`);
+        if (retry.on.length === 0) problems.push(`${at}: retry.on lists no error code`);
+        for (const code of retry.on)
+          if (!type.errors.includes(code)) problems.push(`${at}: retry.on code ${code} is not in its errors`);
+      }
+    } else {
+      if ("retry" in type && type.retry !== undefined)
+        problems.push(`${at}: automatic retry is only for leaf types (ADR-0015 §5)`);
+      for (const child of type.childTypes)
+        if (!byName.has(child)) problems.push(`${at}: child type ${child} is not registered`);
+      // Dead-lock rule: a waiting orchestration holds its queue slot, so no descendant may need a slot of the same
+      // limited queue.
+      if (queue !== undefined && isLimitedQueue(queue)) {
+        const clash = [...descendantTypes(type, byName)]
+          .filter((name) => byName.get(name)?.queue === queue.name)
+          .sort();
+        if (clash.length > 0)
+          problems.push(
+            `${at}: queue ${queue.name} has limits and is also used by its descendants ${clash.join(", ")}; ` +
+              "put orchestration on an unlimited queue (ADR-0015 §3)",
+          );
+      }
+    }
+  }
+  return problems;
+}
+
+export class JobRegistryError extends Error {
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
+    super(`Invalid Job registry (${problems.length}):\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    this.name = "JobRegistryError";
+    this.problems = problems;
+  }
+}

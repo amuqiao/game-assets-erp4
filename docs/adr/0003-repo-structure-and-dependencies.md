@@ -59,6 +59,8 @@ TypeScript strict（含 `noUncheckedIndexedAccess`）、ESM、Biome 统一格式
 
 补充（M1 实施）：`packages/platform` 可仅类型引用 `@erp4/sdk`（装配与注册类型需要游戏声明的形状；SDK 不反向依赖平台）。
 
+补充（M1 实施）：`packages/testkit` 依赖各平台包；平台包只以 devDependency 引用 testkit 写测试——这是唯一允许的「开发期互引」，运行时依赖图仍不成环。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

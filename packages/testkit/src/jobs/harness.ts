@@ -1,0 +1,158 @@
+// An engine against a test database, with the fixture types: schema, probe, a recording audit, submit and wait helpers.
+// DBOS is a per-process singleton, so a test file launches at most one worker; a second process (crash tests) runs
+// `worker-process.ts`.
+import {
+  type AnyJobType,
+  createJobEngine,
+  JOBS_ERRORS,
+  type JobEngine,
+  type JobEngineOptions,
+  type JobState,
+  type JobView,
+  type QueueDeclaration,
+  type SubmitRequest,
+} from "@erp4/jobs";
+import { JOBS_NOTIFY_SQL, JOBS_TABLES_SQL } from "@erp4/jobs/tables";
+import {
+  type Audit,
+  type AuditEntry,
+  createDatabase,
+  createErrorRegistry,
+  createLogger,
+  type Database,
+  type ErrorRegistry,
+  PLATFORM_ERRORS,
+  runInContext,
+} from "@erp4/platform";
+import pg from "pg";
+import { FIXTURE_ERRORS, fixtureQueues, fixtureTypes } from "./fixtures.ts";
+import { createProbe, FIXTURE_SQL, type Probe } from "./probe.ts";
+
+/** Creates the `jobs` schema (until M1 step 5 generates migrations) and the fixture probe tables. */
+export async function applyJobsSchema(databaseUrl: string): Promise<void> {
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    await client.query(JOBS_TABLES_SQL + JOBS_NOTIFY_SQL + FIXTURE_SQL);
+  } finally {
+    await client.end();
+  }
+}
+
+export function fixtureErrorRegistry(): ErrorRegistry {
+  return createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...FIXTURE_ERRORS]);
+}
+
+/** An audit port that keeps entries in memory (the audit table is the platform's; its writing is tested there). */
+export function recordingAudit(): Audit & { readonly entries: AuditEntry[] } {
+  const entries: AuditEntry[] = [];
+  return {
+    entries,
+    async record(_tx, entry) {
+      entries.push(entry);
+    },
+  };
+}
+
+export interface EngineParts {
+  readonly database: Database;
+  readonly probe: Probe;
+  readonly engine: JobEngine;
+  readonly audit: Audit & { readonly entries: AuditEntry[] };
+}
+
+export interface EnginePartsOptions {
+  readonly databaseUrl: string;
+  readonly codeVersion?: string;
+  readonly types?: (defaults: AnyJobType[]) => AnyJobType[];
+  readonly queues?: readonly QueueDeclaration[];
+  readonly engine?: Partial<Pick<JobEngineOptions, "recheckMs" | "executorId" | "scanners" | "computeThreads">>;
+}
+
+/** The engine over the fixture types (not connected, not launched). */
+export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
+  const database = createDatabase({ url: options.databaseUrl, poolMax: 20 });
+  const probe = createProbe(options.databaseUrl);
+  const audit = recordingAudit();
+  const defaults = fixtureTypes({
+    probe,
+    ...(options.codeVersion === undefined ? {} : { codeVersion: options.codeVersion }),
+  });
+  const engine = createJobEngine({
+    database,
+    databaseUrl: options.databaseUrl,
+    errors: fixtureErrorRegistry(),
+    types: options.types?.(defaults) ?? defaults,
+    queues: options.queues ?? fixtureQueues(),
+    logger: createLogger({ level: "error" }),
+    audit,
+    applicationName: "erp4-test",
+    queuePollingMs: 50,
+    computeThreads: 2,
+    ...options.engine,
+  });
+  return { database, probe, engine, audit };
+}
+
+export type Submission = Partial<Omit<SubmitRequest, "type" | "params">>;
+
+/** Submits a Job in its own transaction, as the CLI would. */
+export async function submit(
+  engine: JobEngine,
+  database: Database,
+  type: string,
+  params: unknown,
+  extra: Submission = {},
+) {
+  return runInContext({ request_id: extra.request_id ?? "test-request", source: extra.source ?? "CLI" }, () =>
+    database.transaction((tx) =>
+      engine.admit(tx, { game_id: "example", source: "CLI", request_id: "test-request", ...extra, type, params }),
+    ),
+  );
+}
+
+export async function readJob(engine: JobEngine, database: Database, jobId: string): Promise<JobView> {
+  const view = await database.transaction((tx) => engine.readJob(tx, jobId));
+  if (view === undefined) throw new Error(`Job ${jobId} does not exist`);
+  return view;
+}
+
+/** Polls until the Job satisfies `until` (a state or a predicate); fails with the last view after `timeoutMs`. */
+export async function waitForJob(
+  engine: JobEngine,
+  database: Database,
+  jobId: string,
+  until: JobState | readonly JobState[] | ((job: JobView) => boolean),
+  timeoutMs = 20_000,
+): Promise<JobView> {
+  const matches =
+    typeof until === "function"
+      ? until
+      : (job: JobView) => (typeof until === "string" ? [until] : until).includes(job.state);
+  const started = Date.now();
+  for (;;) {
+    const job = await readJob(engine, database, jobId);
+    if (matches(job)) return job;
+    if (Date.now() - started > timeoutMs)
+      throw new Error(`Job ${jobId} did not reach the expected state in ${timeoutMs} ms: ${JSON.stringify(job)}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** Polls an async condition until it holds. */
+export async function waitUntil(
+  condition: () => Promise<boolean> | boolean,
+  timeoutMs = 20_000,
+  what = "condition",
+): Promise<void> {
+  const started = Date.now();
+  while (!(await condition())) {
+    if (Date.now() - started > timeoutMs) throw new Error(`${what} did not hold in ${timeoutMs} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** Runs `work` as a CLI request (the context audited commands need). */
+export function asClient<T>(work: () => Promise<T>): Promise<T> {
+  return runInContext({ request_id: "test-request", source: "CLI" }, work);
+}

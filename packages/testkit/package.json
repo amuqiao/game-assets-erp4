@@ -4,16 +4,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./jobs": "./src/jobs/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@erp4/jobs": "workspace:*",
+    "@erp4/platform": "workspace:*",
+    "@erp4/sdk": "workspace:*",
     "@testcontainers/minio": "12.2.2",
     "@testcontainers/postgresql": "12.2.2",
     "pg": "8.23.1",
-    "testcontainers": "12.2.2"
+    "testcontainers": "12.2.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",

@@ -87,6 +87,15 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 - 定时与队列：没有装饰器；DBOS launch 之后用 `DBOS.applySchedules` 与 `registerQueue` 登记。
 - 禁用清单补充 `rewindWorkflow` / `rewindWorkflows`（与 `resumeWorkflow`、`forkWorkflow` 同禁）。
 
+### M1 实施偏差（2026-11-29）
+
+- 防重唯一约束实现为 `(coalesce(game_id, ''), idempotency_key) WHERE idempotency_key IS NOT NULL`（无键 Job 不互相冲突，语义同 §3）。
+- 截止时间存在每次尝试上（人工重试获得新的截止）；子 Job 继承父的截止，父超时时子可能记为 `JOB_TIMEOUT` 而非 CANCELED。
+- `awaitChildren` 只返回「全部结束」的结果；必需子失败、树已关闭、超时由引擎直接结束父尝试（效果同 §1、§2）。SDK 的 `ChildrenOutcome` 在 M2 对齐，可选子失败的结果须能返回给编排代码。
+- cancel、retry、设置「已处理」自己开事务（提交后要调 DBOS），属于入口。
+- 只设 `workerConcurrency` 的队列也参与死锁检查（偏保守）；`priority` 只入库，暂未传给 DBOS。
+- 迁移在 M1 第 5 步生成，须保留手写 DDL 中的触发器与表达式索引。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

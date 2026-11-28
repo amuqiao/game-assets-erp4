@@ -1,0 +1,288 @@
+// Fixture Job types (ADR-0037): engine behaviour exercised without any business module. Namespace `fixture`.
+import { type AnyJobType, defineJob, defineQueue, type OrchestrationContext, type QueueDeclaration } from "@erp4/jobs";
+import { AppError, currentContext, defineErrors } from "@erp4/platform";
+import { defineComputeTask } from "@erp4/sdk";
+import { z } from "zod";
+import type { Probe } from "./probe.ts";
+
+export const FIXTURE_ERRORS = defineErrors([
+  { code: "FIXTURE_FLAKY", status: null, title: "夹具：偶发失败", retryable: true },
+  { code: "FIXTURE_BROKEN", status: null, title: "夹具：确定失败", retryable: false },
+]);
+
+export const FIXTURE_QUEUES = {
+  leaves: defineQueue({ name: "fixture.leaves", workerConcurrency: 16 }),
+  orchestration: defineQueue({ name: "fixture.orchestration" }),
+  partitioned: defineQueue({ name: "fixture.partitioned", partitionConcurrency: 1 }),
+  /** A limited queue, for the dead-lock assembly check. */
+  limited: defineQueue({ name: "fixture.limited", globalConcurrency: 2 }),
+} as const satisfies Record<string, QueueDeclaration>;
+
+export const SLOW_DOUBLE = defineComputeTask<{ ms: number; value: number }, { value: number }>({
+  id: "fixture.slow_double",
+  file: new URL("./compute-task.ts", import.meta.url).href,
+  export: "slowDouble",
+});
+
+const Value = z.strictObject({ value: z.int() });
+const leaf = { visibility: "PUBLIC", kind: "PLAIN", execution: "LEAF", queue: FIXTURE_QUEUES.leaves.name } as const;
+
+export interface FixtureOptions {
+  readonly probe: Probe;
+  /** Overrides the code version of every fixture type (simulates changed game code). */
+  readonly codeVersion?: string;
+}
+
+const ChildSpec = z.strictObject({
+  key: z.string(),
+  type: z.string(),
+  params: z.record(z.string(), z.unknown()),
+  required: z.boolean(),
+});
+
+/** Submits every child, then waits for all of them; returns each child's end state. */
+async function runChildren(
+  ctx: OrchestrationContext<unknown>,
+  children: readonly z.output<typeof ChildSpec>[],
+): Promise<Record<string, string>> {
+  for (const child of children)
+    await ctx.submitChild(child.key, child.type, child.params, { required: child.required });
+  const { children: outcomes } = await ctx.awaitChildren(children.map((c) => c.key));
+  return Object.fromEntries(Object.entries(outcomes).map(([key, outcome]) => [key, outcome.state]));
+}
+
+export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
+  const { probe } = options;
+  const version = options.codeVersion === undefined ? {} : { codeVersion: options.codeVersion };
+
+  const ok = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.ok",
+    title: "夹具：成功",
+    description: "Doubles a value; may record spending and an output.",
+    params: z.strictObject({ value: z.int(), cost_micros: z.int().min(1).optional() }),
+    result: Value,
+    errors: [],
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, "ok");
+      // What audited writes made here would inherit (ADR-0021 §2).
+      const context = currentContext();
+      await probe.record(
+        ctx.job_id,
+        ctx.attempt,
+        `context:${context?.request_id}:${context?.source}:${context?.job_id}`,
+      );
+      if (params.cost_micros !== undefined) await ctx.addCost({ USD: params.cost_micros });
+      return { value: params.value * 2 };
+    },
+    async commit(_tx, success) {
+      return { outputs: [{ ref_kind: "ITEM", ref_id: `item-${success.job_id}` }] };
+    },
+  });
+
+  const flaky = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.flaky",
+    title: "夹具：前几次失败",
+    description: "Fails `failures` times in a Job's life with `code`, then succeeds.",
+    params: z.strictObject({
+      failures: z.int().min(0),
+      code: z.enum(["FIXTURE_FLAKY", "FIXTURE_BROKEN", "COST_UNKNOWN"]).default("FIXTURE_FLAKY"),
+      value: z.int().default(1),
+    }),
+    result: Value,
+    errors: ["FIXTURE_FLAKY", "FIXTURE_BROKEN", "COST_UNKNOWN"],
+    retry: { max: 3, backoff_ms: 100, on: ["FIXTURE_FLAKY"] },
+    async execute(ctx, params) {
+      const before = await probe.count(ctx.job_id, "flaky");
+      await probe.record(ctx.job_id, ctx.attempt, "flaky");
+      if (before < params.failures) throw new AppError(params.code, { detail: `execution ${before + 1}` });
+      return { value: params.value };
+    },
+  });
+
+  const backoff = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.backoff",
+    title: "夹具：长退避",
+    description: "Always fails with a retried code; the backoff is long enough to cancel during it.",
+    params: z.strictObject({}),
+    result: Value,
+    errors: ["FIXTURE_FLAKY"],
+    retry: { max: 2, backoff_ms: 2_000, on: ["FIXTURE_FLAKY"] },
+    async execute(ctx) {
+      await probe.record(ctx.job_id, ctx.attempt, "backoff");
+      throw new AppError("FIXTURE_FLAKY");
+    },
+  });
+
+  const gate = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.gate",
+    title: "夹具：等闸门",
+    description: "Waits until the test opens the gate; observes cancel and deadline.",
+    params: z.strictObject({ gate: z.string(), value: z.int().default(1) }),
+    result: Value,
+    errors: [],
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, "gate-start");
+      await probe.waitGate(params.gate, ctx.signal);
+      await probe.record(ctx.job_id, ctx.attempt, "gate-end");
+      return { value: params.value };
+    },
+  });
+
+  const gateTimeout = defineJob({
+    ...gate,
+    type: "fixture.gate_timeout",
+    title: "夹具：等闸门（限时）",
+    timeout_ms: 400,
+  });
+
+  const compute = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.compute",
+    title: "夹具：线程池计算",
+    description: "Runs a slow task on the thread pool.",
+    params: z.strictObject({ ms: z.int().min(0), value: z.int() }),
+    result: Value,
+    errors: [],
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, "compute-start");
+      const out = await ctx.compute(SLOW_DOUBLE, params);
+      await probe.record(ctx.job_id, ctx.attempt, "compute-end");
+      return out;
+    },
+  });
+
+  const partitioned = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.partitioned",
+    title: "夹具：分区队列",
+    description: "Runs on a partitioned queue keyed by `key`.",
+    queue: FIXTURE_QUEUES.partitioned.name,
+    params: z.strictObject({ key: z.string(), value: z.int() }),
+    result: Value,
+    errors: [],
+    partitionKey: (params) => params.key,
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, `partition:${params.key}`);
+      return { value: params.value };
+    },
+  });
+
+  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned];
+  const orchestration = {
+    visibility: "PUBLIC",
+    execution: "ORCHESTRATED",
+    queue: FIXTURE_QUEUES.orchestration.name,
+    childTypes: leafTypes.map((t) => t.type),
+  } as const;
+
+  const parent = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.parent",
+    title: "夹具：父任务",
+    description: "Submits the listed children and waits for all of them.",
+    kind: "COMPOSITE",
+    params: z.strictObject({ children: z.array(ChildSpec).min(1) }),
+    result: z.strictObject({ outcomes: z.record(z.string(), z.string()) }),
+    errors: [],
+    async run(ctx, params) {
+      await ctx.step("begin", async () => probe.record(ctx.job_id, ctx.attempt, "parent-begin"));
+      return { outcomes: await runChildren(ctx, params.children) };
+    },
+  });
+
+  const batch = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.batch",
+    title: "夹具：批量",
+    description: "One optional child per entry; fails when any entry failed, without canceling the others.",
+    kind: "BATCH",
+    params: z.strictObject({ entries: z.array(z.strictObject({ failures: z.int().min(0) })).min(1) }),
+    result: z.strictObject({ outcomes: z.record(z.string(), z.string()) }),
+    errors: [],
+    async run(ctx, params) {
+      const outcomes = await runChildren(
+        ctx,
+        params.entries.map((entry, index) => ({
+          key: `entry:${index}`,
+          type: "fixture.flaky",
+          params: { failures: entry.failures, code: "FIXTURE_FLAKY", value: index },
+          required: false,
+        })),
+      );
+      const failed = Object.entries(outcomes).filter(([, state]) => state !== "SUCCEEDED");
+      if (failed.length > 0) throw new AppError("JOB_CHILD_FAILED", { detail: failed.map(([key]) => key).join(",") });
+      return { outcomes };
+    },
+  });
+
+  const steps = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.steps",
+    title: "夹具：三步",
+    description: "Step a, step b waiting for a gate, step c: for crash recovery.",
+    kind: "PLAIN",
+    params: z.strictObject({ gate: z.string() }),
+    result: z.strictObject({ done: z.literal(true) }),
+    errors: [],
+    async run(ctx, params) {
+      await ctx.step("a", () => probe.record(ctx.job_id, ctx.attempt, "a"));
+      await ctx.step("b", async (signal) => {
+        await probe.record(ctx.job_id, ctx.attempt, "b-start");
+        await probe.waitGate(params.gate, signal);
+        await probe.record(ctx.job_id, ctx.attempt, "b-end");
+      });
+      await ctx.step("c", () => probe.record(ctx.job_id, ctx.attempt, "c"));
+      return { done: true as const };
+    },
+  });
+
+  // Not deterministic on purpose: its child's parameters change with the attempt, which reuse must refuse.
+  const drifting = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.drifting",
+    title: "夹具：参数漂移",
+    description: "Child a gets the attempt number as its value; child b fails `failures` times.",
+    kind: "COMPOSITE",
+    params: z.strictObject({ failures: z.int().min(0) }),
+    result: z.strictObject({ outcomes: z.record(z.string(), z.string()) }),
+    errors: [],
+    async run(ctx, params) {
+      return {
+        outcomes: await runChildren(ctx, [
+          { key: "a", type: "fixture.ok", params: { value: ctx.attempt }, required: true },
+          { key: "b", type: "fixture.flaky", params: { failures: params.failures }, required: true },
+        ]),
+      };
+    },
+  });
+
+  const deadlineParent = defineJob({
+    ...parent,
+    type: "fixture.deadline_parent",
+    title: "夹具：限时父任务",
+    timeout_ms: 600,
+  });
+
+  return [...leafTypes, parent, batch, steps, drifting, deadlineParent];
+}
+
+export const fixtureQueues = (): QueueDeclaration[] => [
+  FIXTURE_QUEUES.leaves,
+  FIXTURE_QUEUES.orchestration,
+  FIXTURE_QUEUES.partitioned,
+  FIXTURE_QUEUES.limited,
+];
