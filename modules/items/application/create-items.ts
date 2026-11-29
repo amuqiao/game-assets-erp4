@@ -5,11 +5,11 @@
 import { AppError, type Audit, newId, type Tx } from "@erp4/platform";
 import type { CreateItemsInput, NewItem } from "../contract/index.ts";
 import { checkAttributes } from "../domain/attributes.ts";
-import { resolveGrades } from "../domain/conditions.ts";
 import { type Issue, issue, under } from "../domain/issues.ts";
 import type { Catalog, ProductSpec } from "../domain/products.ts";
 import { checkSources, type StoredLink } from "../domain/sources.ts";
 import type { Catalogs } from "./catalog.ts";
+import { gradingOf } from "./ladders.ts";
 import type { BlobLedger, ItemStore, LadderStore, NewItemRow } from "./ports.ts";
 import { issuesError } from "./problems.ts";
 
@@ -116,14 +116,15 @@ export async function createItemsIn(
   if (mediaIssues.length > 0) throw issuesError("MEDIA_TYPE_NOT_ALLOWED", mediaIssues);
   if (sourceIssues.length > 0) throw issuesError("VALIDATION_FAILED", sourceIssues);
 
-  // 2. Items and sources, then their grade under the locked rules (sources first: conditions may follow them).
+  // 2. Items and sources, then their grade under the locked rules (sources first: conditions may follow them); PENDING
+  //    while the runtime ladder no longer fits the code (ADR-0023 §4).
   await deps.items.insert(
     tx,
     prepared.map((p) => p.row),
     prepared.flatMap((p) => p.links.map((link) => ({ ...link, item_id: p.row.id }))),
   );
   const ids = prepared.map((p) => p.row.id);
-  const grades = await deps.items.grade(tx, ids, resolveGrades(catalog, product, ladder.grades));
+  const grades = await deps.items.grade(tx, ids, gradingOf(catalog, product, ladder));
 
   // 3. The files are referenced now; a ledger row reclaimed meanwhile means the object is gone too.
   const files = [

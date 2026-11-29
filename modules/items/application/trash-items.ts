@@ -18,12 +18,12 @@ import {
   type TrashTarget,
   type Tx,
 } from "@erp4/platform";
-import { resolveGrades } from "../domain/conditions.ts";
 import type { Catalog } from "../domain/products.ts";
 import { derivedFirst, sourcesFirst } from "../domain/trash-order.ts";
 import { itemNotFound, itemRefOf, trashSnapshot } from "./delete-items.ts";
 import type { ItemsDeps } from "./deps.ts";
 import { heldError, holdersOf } from "./holders.ts";
+import { gradingOf } from "./ladders.ts";
 import { isItemId } from "./problems.ts";
 import type { TrashItemRecord } from "./trash-ports.ts";
 import { thumbnailsOf, titleOf } from "./views.ts";
@@ -156,7 +156,10 @@ export async function restoreItem(
   return null;
 }
 
-/** Regrades `items` (any product of the game) under their ladders, already locked FOR SHARE by `order`. */
+/**
+ * Regrades `items` (any product of the game) under their ladders, already locked FOR SHARE by `order`; the same grading
+ * as creation (`gradingOf`: PENDING under a runtime ladder the code no longer fits).
+ */
 export async function regrade(
   tx: Tx,
   deps: ItemsDeps,
@@ -171,7 +174,7 @@ export async function regrade(
     if (product === undefined) throw new Error(`Item of unknown product ${gameId}/${productId}`);
     const ladder = await deps.ladders.lockShare(tx, gameId, productId);
     if (ladder === undefined) throw new Error(`No grade ladder row for ${gameId}/${productId}`);
-    await deps.items.grade(tx, ids, resolveGrades(catalog, product, ladder.grades));
+    await deps.items.grade(tx, ids, gradingOf(catalog, product, ladder));
   }
 }
 

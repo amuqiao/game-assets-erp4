@@ -22,7 +22,7 @@ import { clearItems } from "./application/clear-items.ts";
 import { type CreateDeps, createItemsIn } from "./application/create-items.ts";
 import { deleteItem, deleteItems } from "./application/delete-items.ts";
 import type { ItemsDeps } from "./application/deps.ts";
-import { listLadders, previewLadder, resetLadder, saveLadder } from "./application/edit-ladders.ts";
+import { getLadder, listLadders, previewLadder, resetLadder, saveLadder } from "./application/edit-ladders.ts";
 import { exportItems } from "./application/export-items.ts";
 import { commitImport, prepareImport } from "./application/import-item.ts";
 import { gradeLadderSnapshot, matchGrade, syncGradeLadders } from "./application/ladders.ts";
@@ -31,7 +31,6 @@ import {
   countItems,
   directSources,
   getItem,
-  gradeLadder,
   itemFile,
   itemLineage,
   type QueryDeps,
@@ -85,7 +84,6 @@ export function itemsParts(options: ItemsPartsOptions) {
   const queries: QueryDeps = {
     catalogs: catalog,
     items,
-    ladders,
     errors: options.errors,
     references: options.references,
   };
@@ -135,7 +133,8 @@ export function itemsParts(options: ItemsPartsOptions) {
     },
     readBlob: (file) => readObject(blobKey(file.sha256)),
     lockAlive: (tx, gameId, ids) => items.lockAlive(tx, gameId, ids),
-    gradeLadderSnapshot: (tx, gameId, productId) => gradeLadderSnapshot(tx, { ladders }, gameId, productId),
+    gradeLadderSnapshot: (tx, gameId, productId) =>
+      gradeLadderSnapshot(tx, { ladders, catalogs: catalog }, gameId, productId),
     matchGrade: (tx, input) => matchGrade(tx, { catalogs: catalog, items }, input),
     summaries: async (tx, gameId, ids) => {
       catalog.game(gameId);
@@ -156,7 +155,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     get: (tx, gameId, itemId) => getItem(tx, queries, gameId, itemId),
     lineage: (tx, gameId, itemId) => itemLineage(tx, queries, gameId, itemId),
     file: (tx, gameId, itemId, kind) => itemFile(tx, queries, gameId, itemId, kind),
-    ladder: (tx, gameId, productId) => gradeLadder(tx, queries, catalog.game(gameId), productId),
+    ladder: (tx, gameId, productId) => getLadder(tx, deps, gameId, productId),
     prepareImport: (tx, request) => prepareImport(tx, create, request),
     commitImport: (tx, request, prepared) => commitImport(tx, create, request, prepared),
     deleteItem: (tx, gameId, itemId) => deleteItem(tx, deps, gameId, itemId),

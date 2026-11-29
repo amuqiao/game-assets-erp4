@@ -1,17 +1,15 @@
 // Item reads (ADR-0007 §2–§4, ADR-0024 §2–§5, ADR-0040 §2.3): `:search` and `:count` validated against the product's
 // declaration (conditions, sort attribute, title sort) and compiled by infrastructure; one item, its lineage, its
-// files, and a product's grade ladder.
+// files (grade ladders are read in edit-ladders.ts).
 import {
   AppError,
   type BlobRef,
   type ErrorRegistry,
-  etagOf,
   type Page,
   pageResult,
   type References,
   type Tx,
 } from "@erp4/platform";
-import type { GameDeclaration } from "@erp4/sdk";
 import type {
   CandidateFacts,
   CandidateQuery,
@@ -23,19 +21,16 @@ import type {
   SnapshotItem,
 } from "../contract/index.ts";
 import { checkSortAttribute, resolveConditions } from "../domain/conditions.ts";
-import { digestOf } from "../domain/digest.ts";
 import { type Issue, issue } from "../domain/issues.ts";
 import type { Catalog } from "../domain/products.ts";
 import type { Catalogs } from "./catalog.ts";
-import { codeLadder } from "./ladders.ts";
-import type { ItemFilter, ItemRecord, ItemStore, LadderStore, OrderKey } from "./ports.ts";
+import type { ItemFilter, ItemRecord, ItemStore, OrderKey } from "./ports.ts";
 import { isItemId, issuesError } from "./problems.ts";
 import { rowsOf, summariesOf, summaryOf, thumbnailsOf, titleOf } from "./views.ts";
 
 export interface QueryDeps {
   readonly catalogs: Catalogs;
   readonly items: ItemStore;
-  readonly ladders: LadderStore;
   readonly errors: ErrorRegistry;
   /** Every holder of items (the `delete` action, judged as deletion judges). */
   readonly references: References;
@@ -258,38 +253,6 @@ export async function itemFile(
   const file = kind === "content" ? record.content : record.report;
   if (file === null) throw new AppError("ITEM_HAS_NO_REPORT", { detail: `件 ${itemId}` });
   return { id: record.id, title: titleOf(catalog, record), file };
-}
-
-/** L2 (ADR-0040 §2.3): the row's rules; `code_default` from the code; the ETag covers the revision and the code. */
-export async function gradeLadder(tx: Tx, deps: QueryDeps, game: GameDeclaration, productId: string) {
-  const catalog = await deps.catalogs.load(tx, game.id);
-  const product = catalog.product(productId);
-  const row = await deps.ladders.read(tx, game.id, productId);
-  if (product === undefined || row === undefined) throw new AppError("NOT_FOUND", { detail: `产品 ${productId}` });
-  const declared = game.products.find((p) => p.id === productId);
-  const code = declared === undefined ? null : codeLadder(game.id, declared);
-  const refused = (code: string) => {
-    const definition = deps.errors.get(code);
-    if (definition === undefined) throw new Error(`Action reason ${code} is not registered`);
-    return { allowed: false, reason_code: code, reason: definition.title };
-  };
-  const view = {
-    product_id: productId,
-    source: row.source,
-    revision: row.revision,
-    grades: row.grades.map((g) => ({ id: g.id, title: g.title, groups: g.groups.map((group) => [...group]) })),
-    code_default:
-      code === null || code.source === "NONE"
-        ? null
-        : code.grades.map((g) => ({ id: g.id, title: g.title, groups: g.groups.map((group) => [...group]) })),
-    tombstones: [],
-    updated_at: null,
-    actions: {
-      save: product.active ? { allowed: true } : refused("PRODUCT_DEACTIVATED"),
-      reset: refused("GRADE_LADDER_NOT_OVERRIDDEN"),
-    },
-  };
-  return { view, etag: etagOf(row.revision, code === null ? "" : code.digest, digestOf(row.grades)) };
 }
 
 /**
