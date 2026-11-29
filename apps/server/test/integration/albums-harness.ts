@@ -135,6 +135,7 @@ export async function openAlbumsHarness(
     logger,
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
+    players: [],
     status: systemStatusProbe({ database, storage, jobs: host.engine, logger }),
   });
   const holders = host.assembled.referenceCheckers.find((c) => c.owner === "module albums")?.value;

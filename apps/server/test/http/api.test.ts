@@ -1,6 +1,7 @@
-// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G9, Y1,
-// Y3, the M2 and M3 routes that refuse before opening a transaction, and the M4 routes declared ahead of their
+// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G8, G9,
+// Y1, Y3, the M2–M4 routes that refuse before opening a transaction, and the M4 routes declared ahead of their
 // implementation (501 on the `m4` branch).
+import { exampleGame } from "@erp4/game-example/module";
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -314,17 +315,13 @@ test("declared M3 routes already validate their requests", async () => {
   }
 });
 
-// M4 step 1 (仅 m4 分支): the images and play routes are declared; an unknown game is refused, a known one answers
-// 501 NOT_IMPLEMENTED until steps 2A / 2B implement them, and requests are already validated.
+// M4 step 1 (仅 m4 分支): the images routes are declared; an unknown game is refused, a known one answers 501
+// NOT_IMPLEMENTED until step 2A implements them, and requests are already validated.
 const M4_GAME_ROUTES = [
   ["GET", "/image-evidence?id=e1&job_id=j1&root_job_id=r1", undefined],
   ["GET", "/image-evidence/e1/content", undefined],
   ["GET", "/image-settings", undefined],
   ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-1" }],
-  ["GET", "/players", undefined],
-  ["POST", "/play-shares", { item_id: "i1", player_id: "p1", purpose: "PLAY", ttl_hours: 2 }],
-  ["GET", "/play-shares?state=ACTIVE&purpose=PREVIEW&sort=-expires_at", undefined],
-  ["POST", "/play-shares/s1:revoke", undefined],
 ] as const;
 
 test.each(M4_GAME_ROUTES)("%s %s refuses an unknown game, then answers 501 for now", async (method, path, payload) => {
@@ -336,14 +333,44 @@ test.each(M4_GAME_ROUTES)("%s %s refuses an unknown game, then answers 501 for n
   expect(declared.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501 });
 });
 
+// The play routes of M4 step 2B run their use cases: an unknown game is refused before any transaction opens, which the
+// offline app (no database) shows. Behaviour on data: test/integration/play.test.ts.
 test.each([
+  ["GET", "/players", undefined],
+  ["POST", "/play-shares", { item_id: "i1", player_id: "p1", purpose: "PLAY", ttl_hours: 2 }],
+  ["GET", "/play-shares?state=ACTIVE&purpose=PREVIEW&sort=-expires_at", undefined],
+  ["POST", "/play-shares/s1:revoke", undefined],
+] as const)("%s %s refuses an unknown game first", async (method, path, payload) => {
+  const response = await injectM3("nope", method, path, payload);
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("G8 lists the game's declared players", async () => {
+  const response = await injectM3("example", "GET", "/players", undefined);
+  expect(response.statusCode).toBe(200);
+  const players = (exampleGame.players ?? []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    product_ids: [...p.products],
+    uses: [...p.uses],
+    entry: p.entry,
+  }));
+  expect(response.json()).toEqual({ items: players, total: players.length, page: 1, page_size: 50 });
+});
+
+// A missing or malformed token is refused before any transaction opens, with the same 404 as every bad token.
+test.each([
+  ["/api/play/share", {}],
   ["/api/play/share", { authorization: "Bearer x" }],
-  ["/api/play/content", {}],
-  ["/api/play/sources/artwork?position=1", {}],
-])("gateway GET %s needs no X-Client or game prefix and answers 501 for now", async (url, headers) => {
+  ["/api/play/content", { authorization: "Basic dXNlcjpwYXNz" }],
+  ["/api/play/sources/artwork?position=1", { authorization: "Bearer 0190f3c4-8b4a-7c3e-9f00-000000000000.short" }],
+])("gateway GET %s needs no X-Client or game prefix; a bad token %j is 404", async (url, headers) => {
   const response = await app.inject({ method: "GET", url, headers: { ...HOST, ...headers } });
-  expect(response.statusCode).toBe(501);
-  expect(response.json()).toMatchObject({ code: "NOT_IMPLEMENTED" });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "PLAY_SHARE_NOT_FOUND" });
+  expect(response.headers["cache-control"]).toBe("private, no-store");
+  expect(response.headers.vary).toMatch(/Authorization/);
 });
 
 test("declared M4 routes already validate their requests", async () => {
