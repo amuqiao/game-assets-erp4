@@ -83,6 +83,12 @@ describe("waves and stopping", () => {
     const { blocks } = reportOf(run.output);
     expect(blocks.map((b) => b.title)).toEqual(["目标", "结论", "选中候选", "候选", "停止原因", "选中理由"]);
     expect(blocks[1].entries).toEqual(["命中休闲档"]);
+    // The downsampled barn fills its whole grid: every colour sits behind others (occlusion listed, highest first).
+    expect(blocks[0].blocks[3]).toEqual({
+      kind: "METRIC",
+      label: "被遮挡的颜色（够不到出口的珠子占比）",
+      value: expect.stringMatching(/^([a-z] \d+%、){3}[a-z] \d+%$/),
+    });
     expect(blocks[3].rows).toHaveLength(8);
     expect(blocks[3].rows.filter((r: { chosen: string }) => r.chosen === "是")).toHaveLength(1);
     expect(blocks[4].entries).toEqual(["精测命中 8 个，达到产出数（评估 8 个种子）"]);

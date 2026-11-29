@@ -156,10 +156,10 @@ export const LevelsMakeParams = z.strictObject({
 export const LevelSearchParams = z.strictObject({
   row_key: RowKey.meta({ title: "曲线行" }),
   artwork: ArtworkGrid.meta({ title: "画作网格" }),
-  fleets: z
-    .array(z.array(Car).min(1))
-    .min(1)
-    .meta({ title: "可行车队", description: "每个可行车数一支车队，车数即车队长度（准入派生的结果）" }),
+  fleets: z.array(z.array(Car).min(1)).min(1).meta({
+    title: "可行车队",
+    description: "每个可行车数一支或几支车队（份额车队与遮挡变体），车数即车队长度（准入派生的结果）",
+  }),
   seeds: z
     .array(
       z.strictObject({

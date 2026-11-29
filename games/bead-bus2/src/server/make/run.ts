@@ -8,9 +8,11 @@
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { curveRowAtPosition, rowTier } from "../../shared/curve.ts";
+import { OCCLUSION_SCALE, occludedColors, occlusion } from "../../shared/exposure.ts";
 import { type Level, levelFacts, levelJson, readLevel } from "../../shared/level/format.ts";
 import { PALETTE } from "../../shared/palette.ts";
 import { splitMix64 } from "../../shared/random.ts";
+import { Geometry } from "../../shared/rules/board.ts";
 import { type LevelMakeParams, LevelMeasureResult, LevelSearchResult, SEEDS_PER_SEARCH } from "../job-schemas.ts";
 import { levelFile } from "../level-content.ts";
 import { type Admission, admitArtwork, targetGradeMismatch } from "./admit.ts";
@@ -135,7 +137,23 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   if (picked.length === 0) return ctx.fail("BEAD_BUS2_NO_SOLVABLE_LEVEL", noLevelDetail(candidates, measurements));
 
   // ④ 落件。
-  const record: MakeRecord = { row, tier, position: params.position, seed, candidates, measurements, ranked, stop };
+  const geometry = new Geometry(admission.artwork.width, admission.artwork.height, admission.artwork.rows);
+  const level = occlusion(geometry);
+  const occluded = occludedColors(geometry).map((color) => ({
+    color,
+    share: (level[geometry.colorIndex(color)] as number) / OCCLUSION_SCALE,
+  }));
+  const record: MakeRecord = {
+    row,
+    tier,
+    position: params.position,
+    seed,
+    candidates,
+    measurements,
+    ranked,
+    stop,
+    occluded,
+  };
   const items = picked.map((index, rank): ProducedItem => {
     const chosen = ranked.find((r) => r.candidate.index === index);
     if (chosen === undefined || chosen.candidate.level === null || chosen.measurement === null || chosen.final === null)

@@ -126,7 +126,7 @@ describe("level_search task", () => {
 
 describe("level_measure task", () => {
   const art = artOf("bus-street", "c3");
-  const found = searchSeeds(searchInput(art, seedsFrom(21n, 0, 1))).candidates[0];
+  const found = searchSeeds(searchInput(art, seedsFrom(22n, 0, 1))).candidates[0];
   if (found?.level == null) throw new Error("fixture candidate must be solvable");
   const params = {
     index: 0,

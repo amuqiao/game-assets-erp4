@@ -3,6 +3,7 @@
 // `solver/`、车队派生（2A）；tick 循环、呈现时间线与参考舞台 `play/`（3D）。
 export * from "./curve.ts";
 export * from "./derive.ts";
+export * from "./exposure.ts";
 export * from "./fleet.ts";
 export * from "./grading.ts";
 export * from "./level/format.ts";

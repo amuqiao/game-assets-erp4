@@ -1,4 +1,4 @@
-// 出关报告（B2-0006 §5，`ReportDocument`）：目标、结论（未命中时逐条差在哪）、选中候选、候选表（每个种子一行：
+// 出关报告（B2-0006 §5，`ReportDocument`）：目标（含画作的被遮挡颜色，出关改进）、结论（未命中时逐条差在哪）、选中候选、候选表（每个种子一行：
 // 三态、评估次数、便宜档与精测读数、距离、差在哪条）、停止原因与选中理由。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { type CurveRowSpec, rowBeads, rowColumns, rowTitle } from "../../shared/curve.ts";
@@ -22,6 +22,8 @@ export interface MakeRecord {
   readonly measurements: ReadonlyMap<number, Measurement>;
   readonly ranked: readonly Ranked[];
   readonly stop: StopReason;
+  /** 被遮挡的颜色与遮挡度（0–1，从高到低）；空表示每色都能自己剥完，车序造不出等待。 */
+  readonly occluded: readonly { readonly color: string; readonly share: number }[];
 }
 
 const METRIC_TITLE: Record<Metric, string> = {
@@ -56,7 +58,13 @@ function measuredText(m: Measurement | undefined): string {
   return m.exact ? `全枚举（${m.states} 状态）` : "便宜档 1024 局";
 }
 
-function targetSection(row: CurveRowSpec, tier: Tier): ReportBlock {
+/** 「o 100%、u 45%」；没有被遮挡的颜色时说明车序造不出等待。 */
+const occludedText = (occluded: MakeRecord["occluded"]): string =>
+  occluded.length === 0
+    ? "无（每色都能自己剥完，车序造不出等待）"
+    : occluded.map((o) => `${o.color} ${Math.round(o.share * 100)}%`).join("、");
+
+function targetSection(row: CurveRowSpec, tier: Tier, occluded: MakeRecord["occluded"]): ReportBlock {
   return {
     kind: "SECTION",
     title: "目标",
@@ -64,6 +72,7 @@ function targetSection(row: CurveRowSpec, tier: Tier): ReportBlock {
       { kind: "METRIC", label: "曲线行", value: rowTitle(row) },
       { kind: "METRIC", label: "档位", value: tier.title },
       { kind: "METRIC", label: "等待上限", value: tier.waitCapacity },
+      { kind: "METRIC", label: "被遮挡的颜色（够不到出口的珠子占比）", value: occludedText(occluded) },
       {
         kind: "TABLE",
         title: "量的区间",
@@ -185,7 +194,7 @@ function reasonLine(record: MakeRecord, chosen: Ranked, rank: number): string {
 export function levelReport(record: MakeRecord, chosen: Ranked, rank: number, facts: LevelFacts): ReportDocument {
   return {
     blocks: [
-      targetSection(record.row, record.tier),
+      targetSection(record.row, record.tier, record.occluded),
       {
         kind: "LIST",
         title: "结论",
