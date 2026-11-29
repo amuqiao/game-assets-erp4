@@ -56,7 +56,7 @@ export function ItemPage() {
         />
       }
       title={item.data.title}
-      extra={<ItemActions item={item.data} />}
+      extra={<ItemActions gameId={gameId} item={item.data} />}
     >
       <div style={{ maxWidth: DETAIL_MAX_WIDTH }}>
         <ItemDetail

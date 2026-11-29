@@ -13,12 +13,15 @@ import { GAMES, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "
 import {
   CARD_LAB_PRODUCTS,
   CARD_LADDER,
+  CARD_LINEAGE,
   CARD_ROWS,
   COUNTS_BY_GRADE,
   COUNTS_BY_PRODUCT,
+  itemId,
   MANY_CARD_ROWS,
 } from "../item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
+import { PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, playShare } from "../play-fixtures.ts";
 
 const ALBUM = albumHead(60);
 const ALBUM_PATH = `/api/games/card-lab/albums/${ALBUM_ID}`;
@@ -82,7 +85,16 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   "/api/games/card-lab/exporters": EXPORTERS,
   [`/api/games/card-lab/jobs/${PLAN_JOB}`]: PLAN_JOB_BODY,
   [`/api/games/card-lab/jobs/${EXPORT_JOB}`]: EXPORT_JOB_BODY,
+  "/api/games/card-lab/players": PLAYERS,
+  [`/api/games/card-lab/items/${itemId(1)}`]: PLAYABLE_ITEM,
+  [`/api/games/card-lab/items/${itemId(1)}/lineage`]: CARD_LINEAGE,
+  [`/api/games/card-lab/items/${itemId(1)}/content`]: "fire-21-1 power=17",
+  "/api/games/card-lab/album-placements": pageOf([]),
 };
+
+/** P1 answers by the share's purpose. */
+const shareOf = (body: string | null) =>
+  playShare((JSON.parse(body ?? "{}") as { purpose?: string }).purpose === "PLAY" ? "PLAY" : "PREVIEW", 1, true);
 
 /** `items:count` answers by its grouping. */
 const countsOf = (body: string | null) =>
@@ -95,7 +107,12 @@ test.beforeEach(async ({ page }) => {
     (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === ALBUM_PATH) return route.fulfill({ json: ALBUM, headers: { ETag: '"rev-1"' } });
-      const body = path.endsWith("/items:count") ? countsOf(route.request().postData()) : FIXTURES[path];
+      const posted = route.request().postData();
+      const body = path.endsWith("/items:count")
+        ? countsOf(posted)
+        : path.endsWith("/play-shares")
+          ? shareOf(posted)
+          : FIXTURES[path];
       return body === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ json: body });
     },
   );
@@ -251,4 +268,40 @@ test("with a plan previewed and an export's problems listed, the editor keeps it
     .toBeLessThanOrEqual(1);
   await expect(plan).toBeInViewport();
   expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
+});
+
+// A stand-in player at the shares' `play_url`: it reports a 480 × 640 size and that it is ready and done.
+const STUB_PLAYER = `<!doctype html><script>
+for (const body of [{ type: "SIZE", width: 480, height: 640 }, { type: "READY" }, { type: "PREVIEW_DONE" }])
+  parent.postMessage({ protocol: "erp4.play/1", ...body }, "*");
+</script>`;
+
+test("the item's play dialog sizes its frame from the player and nothing scrolls sideways", async ({ page }) => {
+  await page.route(`${PLAYER_ORIGIN}/players/**`, (route) =>
+    route.fulfill({ body: STUB_PLAYER, contentType: "text/html" }),
+  );
+  await page.goto(`/games/card-lab/items?open=%22item%3A${itemId(1)}%22`);
+  const drawer = page.locator(".ant-drawer-section");
+  // The preview in 原件 · 图 came through the protocol too.
+  await expect(drawer.locator('iframe[title="预览：fire-21-1"]')).toHaveCSS("height", "640px");
+  await drawer.getByRole("button", { name: /试玩/ }).click();
+  const dialog = page.locator(".ant-modal");
+  const frame = dialog.locator('iframe[title="试玩器：fire-21-1"]');
+  await expect(frame).toHaveCSS("height", "640px");
+  await expect(dialog.getByText("试玩器加载中")).toHaveCount(0);
+  await expect(dialog.getByRole("img", { name: "局域网试玩二维码" })).toBeVisible();
+  const overflow = await page.evaluate(() => {
+    const sideways = (element: Element | null) => (element ? element.scrollWidth - element.clientWidth : 0);
+    return {
+      window: sideways(document.scrollingElement),
+      drawer: sideways(document.querySelector(".ant-drawer-body")),
+      modalWrap: sideways(document.querySelector(".ant-modal-wrap")),
+      modalBody: sideways(document.querySelector(".ant-modal-body")),
+    };
+  });
+  expect(overflow).toEqual({ window: 0, drawer: 0, modalWrap: 0, modalBody: 0 });
+  // The frame fits inside the dialog.
+  const [frameBox, dialogBox] = [await frame.boundingBox(), await dialog.boundingBox()];
+  if (frameBox === null || dialogBox === null) throw new Error("frame or dialog not laid out");
+  expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width);
 });
