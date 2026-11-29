@@ -1,7 +1,7 @@
 // An item's detail (ADR-0036 §2 件详情, ADR-0032 §3 详情模板), one body for the drawer and the item's own page: the header
 // (picture, grade, recommended, short code; product, creation time, the Job that made it), then 内容 (attributes in
 // declaration order with key attributes stressed, the original, the report when there is one) and 关系 (the lineage
-// from the farthest upstream to this item). Buttons follow the item's `actions`; nothing is inferred from its state.
+// from the farthest upstream to this item, and 所在册位: the album slots holding it). Buttons follow the item's `actions`; nothing is inferred from its state.
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
@@ -27,6 +27,7 @@ import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
+import { Placements } from "./placements.tsx";
 
 type Product = components["schemas"]["Product"];
 
@@ -276,6 +277,9 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       )}
       <Section title="来源链">
         <Lineage gameId={gameId} item={item} products={products} open={open} />
+      </Section>
+      <Section title="所在册位">
+        <Placements gameId={gameId} itemId={item.id} />
       </Section>
     </Flex>
   );

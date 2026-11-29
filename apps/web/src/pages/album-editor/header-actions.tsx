@@ -1,6 +1,7 @@
-// The editor header's actions (ADR-0036 册编辑): rename (A4), set slots (A6, its own dialog), withdraw (A9) and publish
-// (A8). Each is enabled by `actions` — rename, set slots: the head's `edit`; withdraw: the head's `withdraw`; publish:
-// the cells' `publish` (it depends on the fill) — and shows the API's reason when it is not. A `412` means the album
+// The editor header's actions (ADR-0036 册编辑): rename (A4), set slots (A6, its own dialog), 自动分配 (A14), withdraw
+// (A9), publish (A8) and 导出 (A17). Each is enabled by `actions` — rename, set slots: the head's `edit`; allocate:
+// the head's `allocate`; withdraw: the head's `withdraw`; publish and export: the cells' `publish` and `export` (they
+// depend on the fill) — and shows the API's reason when it is not. A `412` means the album
 // changed since it was read: it has been reread, and the viewer is told so.
 import { App, Flex, Form, Input, Modal } from "antd";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import {
 import type { Product } from "../../api/queries/games.ts";
 import { ActionButton } from "./action-button.tsx";
 import { useWriteFailure } from "./feedback.ts";
+import { AllocateDialog, ExportDialog } from "./job-dialogs.tsx";
 import { SlotsDialog } from "./slots-dialog.tsx";
 
 export interface HeaderActionsProps {
@@ -21,14 +23,18 @@ export interface HeaderActionsProps {
   readonly album: Album;
   readonly cells: AlbumCells;
   readonly products: readonly Product[];
+  /** Previews the plan of an allocation Job. */
+  readonly onPlan: (jobId: string) => void;
+  /** Watches an export Job. */
+  readonly onExport: (jobId: string) => void;
 }
 
-export function HeaderActions({ gameId, album, cells, products }: HeaderActionsProps) {
+export function HeaderActions({ gameId, album, cells, products, onPlan, onExport }: HeaderActionsProps) {
   const { message } = App.useApp();
   const fail = useWriteFailure();
   const publish = usePublishAlbum(gameId, album.id);
   const withdraw = useWithdrawAlbum(gameId, album.id);
-  const [dialog, setDialog] = useState<"rename" | "slots" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "slots" | "allocate" | "export" | null>(null);
   return (
     <Flex gap="small" wrap>
       <ActionButton state={album.actions.edit} onClick={() => setDialog("rename")}>
@@ -36,6 +42,9 @@ export function HeaderActions({ gameId, album, cells, products }: HeaderActionsP
       </ActionButton>
       <ActionButton state={album.actions.edit} onClick={() => setDialog("slots")}>
         设置册位
+      </ActionButton>
+      <ActionButton state={album.actions.allocate} onClick={() => setDialog("allocate")}>
+        自动分配
       </ActionButton>
       <ActionButton
         state={album.actions.withdraw}
@@ -54,9 +63,24 @@ export function HeaderActions({ gameId, album, cells, products }: HeaderActionsP
       >
         发布
       </ActionButton>
+      <ActionButton state={cells.actions.export} onClick={() => setDialog("export")}>
+        导出
+      </ActionButton>
       {dialog === "rename" ? <RenameDialog gameId={gameId} album={album} onClose={() => setDialog(null)} /> : null}
       {dialog === "slots" ? (
         <SlotsDialog gameId={gameId} album={album} products={products} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog === "allocate" ? (
+        <AllocateDialog
+          gameId={gameId}
+          album={album}
+          products={products}
+          onPlan={onPlan}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "export" ? (
+        <ExportDialog gameId={gameId} albumId={album.id} onExport={onExport} onClose={() => setDialog(null)} />
       ) : null}
     </Flex>
   );

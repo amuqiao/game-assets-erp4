@@ -1,7 +1,9 @@
 // A Job's detail (ADR-0036 §2 Job 详情, ADR-0032 §3 详情模板), one body for the drawer and the Job's own page: the
 // header (state, source, attempt, times, cost), the failure with its hint, 产出 and 输入件, 过程 (attempts and steps,
 // the Job's tree) and the frozen parameters and result folded as JSON. Actions follow the Job's `actions` (ADR-0010):
-// 重试 (from the root, or a failed node of its chain), 取消, 以此参数再生产 (to 新建生产, prefilled from this Job).
+// 重试 (from the root, or a failed node of its chain), 取消, 以此参数再生产 (to 新建生产, prefilled from this Job; not
+// shown for a type that cannot be submitted at all, such as an object action, ADR-0014 §3). An album action
+// (allocate, export) shows its own result summary and, refused by an exporter, its problems.
 import { DownOutlined, ExpandOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,6 +33,7 @@ import { COST_STATUS } from "../../dicts/index.ts";
 import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/format.ts";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
+import { AlbumActionResult, FailureProblems, isAlbumAction } from "./object-action.tsx";
 import { callKeyTitle, JobSource, JobStateTag, jobTypeTitle } from "./parts.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -81,6 +84,9 @@ function Action({
   );
 }
 
+/** The refusal of 以此参数再生产 for a type nobody submits through J3 (object actions, internal types): no button. */
+const NOT_SUBMITTABLE = "JOB_TYPE_NOT_SUBMITTABLE";
+
 /** The Job's actions for the drawer's and the page's header. */
 export function JobActions({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
   const { message } = App.useApp();
@@ -99,22 +105,24 @@ export function JobActions({ gameId, job }: { readonly gameId: string; readonly 
     retry.mutate({ jobId: job.id, ...(nodeJobId === undefined ? {} : { nodeJobId }) }, { onError: fail });
   return (
     <Flex gap="small">
-      <Action state={job.actions.rerun}>
-        {(disabled) => (
-          <Button
-            disabled={disabled}
-            onClick={() =>
-              void navigate({
-                to: "/games/$gameId/production/new",
-                params: { gameId },
-                search: { type: job.type, from_job: job.id },
-              })
-            }
-          >
-            以此参数再生产
-          </Button>
-        )}
-      </Action>
+      {job.actions.rerun.reason_code === NOT_SUBMITTABLE ? null : (
+        <Action state={job.actions.rerun}>
+          {(disabled) => (
+            <Button
+              disabled={disabled}
+              onClick={() =>
+                void navigate({
+                  to: "/games/$gameId/production/new",
+                  params: { gameId },
+                  search: { type: job.type, from_job: job.id },
+                })
+              }
+            >
+              以此参数再生产
+            </Button>
+          )}
+        </Action>
+      )}
       <Action state={job.actions.retry}>
         {(disabled) =>
           failedNodes && failedNodes.length > 0 ? (
@@ -225,12 +233,18 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
           type="error"
           showIcon
           title={job.failure.title}
-          description={job.failure.hint ?? undefined}
+          description={
+            (job.failure.problems?.length ?? 0) > 0 ? (
+              <FailureProblems gameId={gameId} job={job} />
+            ) : (
+              (job.failure.hint ?? undefined)
+            )
+          }
           action={job.failure.retryable ? undefined : <Typography.Text type="secondary">不可重试</Typography.Text>}
         />
       )}
-      <Section title="产出">
-        <JobOutputs {...shared} />
+      <Section title={isAlbumAction(job) ? "结果" : "产出"}>
+        {isAlbumAction(job) ? <AlbumActionResult gameId={gameId} job={job} /> : <JobOutputs {...shared} />}
       </Section>
       <Section title="输入件">
         <JobInputs {...shared} />

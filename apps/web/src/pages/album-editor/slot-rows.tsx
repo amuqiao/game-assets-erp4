@@ -3,10 +3,11 @@
 // product it wants). Only the rows in view are rendered (@tanstack/react-virtual); the scroll element is the page
 // body, the page's one scroll area (ADR-0032 §4), so the rows scroll with everything else instead of in a box of their
 // own. Cells that do not fit a row's width scroll sideways inside that row. Rows are a fixed height, so jumping to a
-// slot is arithmetic (`scrollToSlot`), not a measurement of rendered rows.
+// slot is arithmetic (`scrollToSlot`), not a measurement of rendered rows. A plan being previewed lays its ghost over
+// a cell (`ghostOf`: the page composes it), and the tile's label says what the plan does there.
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Flex, Typography, theme } from "antd";
-import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Cell } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
@@ -26,12 +27,19 @@ export interface SlotRowsHandle {
   readonly scrollToSlot: (index: number) => void;
 }
 
+/** What a previewed plan does to a cell: its words (added to the tile's label) and the ghost laid over the tile. */
+export interface CellGhost {
+  readonly label: string;
+  readonly node: ReactNode;
+}
+
 export interface SlotRowsProps {
   readonly gameId: string;
   readonly rows: readonly SlotRow[];
   readonly products: ReadonlyMap<string, Product>;
   readonly selectedCellId: string | undefined;
   readonly onSelect: (cellId: string) => void;
+  readonly ghostOf?: ((cell: Cell) => CellGhost | undefined) | undefined;
   readonly ref?: Ref<SlotRowsHandle>;
 }
 
@@ -44,7 +52,7 @@ function offsetIn(list: HTMLElement, body: HTMLElement): number {
   return list.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
 }
 
-export function SlotRows({ gameId, rows, products, selectedCellId, onSelect, ref }: SlotRowsProps) {
+export function SlotRows({ gameId, rows, products, selectedCellId, onSelect, ghostOf, ref }: SlotRowsProps) {
   const { token } = theme.useToken();
   const listRef = useRef<HTMLUListElement>(null);
   const [margin, setMargin] = useState(0);
@@ -127,6 +135,7 @@ export function SlotRows({ gameId, rows, products, selectedCellId, onSelect, ref
                     product={products.get(cell.product_id)}
                     selected={cell.id === selectedCellId}
                     onSelect={() => onSelect(cell.id)}
+                    ghost={ghostOf?.(cell)}
                   />
                 ))
               )}
@@ -178,6 +187,7 @@ interface CellTileProps {
   readonly product: Product | undefined;
   readonly selected: boolean;
   readonly onSelect: () => void;
+  readonly ghost: CellGhost | undefined;
 }
 
 /** What a cell holds in words: the item's title, a purged item, or an empty place of its product. */
@@ -186,7 +196,7 @@ export function cellCaption(cell: Cell, product: Product | undefined): string {
   return cell.item.purged ? "已清除的件" : cell.item.title;
 }
 
-function CellTile({ gameId, cell, position, product, selected, onSelect }: CellTileProps) {
+function CellTile({ gameId, cell, position, product, selected, onSelect, ghost }: CellTileProps) {
   const { token } = theme.useToken();
   const item = cell.item;
   const caption = cellCaption(cell, product);
@@ -194,9 +204,10 @@ function CellTile({ gameId, cell, position, product, selected, onSelect }: CellT
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={`第 ${position + 1} 格：${caption}`}
+      aria-label={`第 ${position + 1} 格：${caption}${ghost ? `；方案：${ghost.label}` : ""}`}
       onClick={onSelect}
       style={{
+        position: "relative",
         width: TILE_WIDTH,
         flex: "none",
         display: "flex",
@@ -238,6 +249,7 @@ function CellTile({ gameId, cell, position, product, selected, onSelect }: CellT
       >
         {item === null ? (product?.title ?? cell.product_id) : caption}
       </Typography.Text>
+      {ghost?.node}
     </button>
   );
 }

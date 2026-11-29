@@ -1,0 +1,218 @@
+// The two object actions of the editor that start a Job (ADR-0014 §3: object-action Jobs are submitted only through
+// the album's endpoints). 自动分配 (A14): the mode and the allocator — the allocators that serve the album's products
+// (G6, filtered locally by `product_ids`, `[]` meaning every product) and 「默认」, which sends no allocator and names
+// the one ADR-0026 §3 says the API will pick — plus 「找回最近的方案」 (J1). 导出 (A17): the format (G7, the platform's
+// generic ZIP first). Each dialog keeps one idempotency key while open, so a double submit returns the same Job.
+import { Alert, App, Button, Flex, Form, Modal, Radio, Select, Skeleton } from "antd";
+import { useState } from "react";
+import { errorTitle } from "../../api/client.ts";
+import {
+  type Album,
+  type AllocationMode,
+  type Allocator,
+  fetchLatestPlan,
+  useAllocateAlbum,
+  useAllocators,
+  useExportAlbum,
+  useExporters,
+} from "../../api/queries/albums.ts";
+import type { Product } from "../../api/queries/games.ts";
+import { ALLOCATION_MODE } from "../../dicts/index.ts";
+import { validValues } from "../../lib/forms.ts";
+import { useWriteFailure } from "./feedback.ts";
+
+/** The products the album's slots want, deactivated ones left out (their cells are never allocated, ADR-0023 §2). */
+const albumProducts = (album: Album, products: readonly Product[]): string[] => {
+  const live = new Set(products.filter((product) => product.deactivated_at === null).map((product) => product.id));
+  return [...new Set(album.slots.flatMap((slot) => slot.requirements.map((entry) => entry.product_id)))].filter((id) =>
+    live.has(id),
+  );
+};
+
+const serves = (allocator: Allocator, productId: string) =>
+  allocator.product_ids.length === 0 || allocator.product_ids.includes(productId);
+
+/**
+ * The allocator the API uses when none is sent (ADR-0026 §3): the products' default allocator when they all share one,
+ * else the platform's. Shown only to name 「默认」; the request leaves the choice to the API.
+ */
+export function defaultAllocator(
+  allocators: readonly Allocator[],
+  productIds: readonly string[],
+): Allocator | undefined {
+  const defaults = productIds.map((id) => allocators.find((entry) => entry.default && serves(entry, id)));
+  const first = defaults[0];
+  if (first !== undefined && defaults.every((entry) => entry?.id === first.id)) return first;
+  return allocators.find((entry) => entry.origin === "PLATFORM");
+}
+
+const DEFAULT = "";
+
+interface AllocateValues {
+  readonly mode: AllocationMode;
+  readonly allocator: string;
+}
+
+export function AllocateDialog({
+  gameId,
+  album,
+  products,
+  onPlan,
+  onClose,
+}: {
+  readonly gameId: string;
+  readonly album: Album;
+  readonly products: readonly Product[];
+  /** Shows the plan of the allocation Job. */
+  readonly onPlan: (jobId: string) => void;
+  readonly onClose: () => void;
+}) {
+  const { message } = App.useApp();
+  const fail = useWriteFailure();
+  const [key] = useState(() => crypto.randomUUID());
+  const [form] = Form.useForm<AllocateValues>();
+  const allocators = useAllocators(gameId);
+  const allocate = useAllocateAlbum(gameId, album.id);
+  const [finding, setFinding] = useState(false);
+  const productIds = albumProducts(album, products);
+  const list = allocators.data?.items ?? [];
+  const usable = list.filter((entry) => productIds.some((id) => serves(entry, id)));
+  const fallback = defaultAllocator(list, productIds);
+
+  const submit = async () => {
+    const values = await validValues(form);
+    if (values === undefined) return;
+    allocate.mutate(
+      { request: { mode: values.mode, ...(values.allocator === DEFAULT ? {} : { allocator: values.allocator }) }, key },
+      {
+        onSuccess: (job) => {
+          onPlan(job.id);
+          onClose();
+        },
+        onError: fail,
+      },
+    );
+  };
+  const findLatest = async () => {
+    setFinding(true);
+    try {
+      const job = await fetchLatestPlan(gameId, album.id);
+      if (job === null) void message.info("这本册还没有成功的分配方案");
+      else {
+        onPlan(job.id);
+        onClose();
+      }
+    } catch (error) {
+      void message.error(errorTitle(error));
+    } finally {
+      setFinding(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title="自动分配"
+      onCancel={onClose}
+      destroyOnHidden
+      footer={
+        <Flex justify="space-between">
+          <Button loading={finding} onClick={() => void findLatest()}>
+            找回最近的方案
+          </Button>
+          <Flex gap="small">
+            <Button onClick={onClose}>取消</Button>
+            <Button type="primary" loading={allocate.isPending} onClick={() => void submit()}>
+              开始分配
+            </Button>
+          </Flex>
+        </Flex>
+      }
+    >
+      <Form<AllocateValues> form={form} layout="vertical" initialValues={{ mode: "EMPTY_ONLY", allocator: DEFAULT }}>
+        <Form.Item label="模式" name="mode">
+          <Radio.Group
+            options={(["EMPTY_ONLY", "ALL"] as const).map((mode) => ({
+              value: mode,
+              label: ALLOCATION_MODE[mode].title,
+            }))}
+          />
+        </Form.Item>
+        <Form.Item label="算子" name="allocator" extra="分配完成后先预览方案，确认后才写进册">
+          <Select
+            aria-label="算子"
+            loading={allocators.isPending}
+            options={[
+              { value: DEFAULT, label: fallback ? `默认（${fallback.title}）` : "默认" },
+              ...usable.map((entry) => ({ value: entry.id, label: entry.title })),
+            ]}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+export function ExportDialog({
+  gameId,
+  albumId,
+  onExport,
+  onClose,
+}: {
+  readonly gameId: string;
+  readonly albumId: string;
+  /** Watches the export Job. */
+  readonly onExport: (jobId: string) => void;
+  readonly onClose: () => void;
+}) {
+  const fail = useWriteFailure();
+  const [key] = useState(() => crypto.randomUUID());
+  const [form] = Form.useForm<{ format: string }>();
+  const exporters = useExporters(gameId);
+  const start = useExportAlbum(gameId, albumId);
+  const first = exporters.data?.items[0]?.format;
+
+  const submit = async () => {
+    if (first === undefined) return;
+    const values = await validValues(form);
+    if (values === undefined) return;
+    const { format } = values;
+    start.mutate(
+      { format, key },
+      {
+        onSuccess: (job) => {
+          onExport(job.id);
+          onClose();
+        },
+        onError: fail,
+      },
+    );
+  };
+
+  return (
+    <Modal
+      open
+      title="导出"
+      okText="开始导出"
+      confirmLoading={start.isPending}
+      onOk={() => void submit()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      {exporters.isError ? (
+        <Alert type="error" showIcon title={errorTitle(exporters.error)} />
+      ) : first === undefined ? (
+        <Skeleton active paragraph={{ rows: 1 }} />
+      ) : (
+        <Form form={form} layout="vertical" initialValues={{ format: first }}>
+          <Form.Item label="格式" name="format" rules={[{ required: true, message: "请选择格式" }]}>
+            <Select
+              aria-label="格式"
+              options={(exporters.data?.items ?? []).map((entry) => ({ value: entry.format, label: entry.title }))}
+            />
+          </Form.Item>
+        </Form>
+      )}
+    </Modal>
+  );
+}
