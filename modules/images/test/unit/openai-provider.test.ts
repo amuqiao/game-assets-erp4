@@ -1,17 +1,21 @@
 // The OpenAI adapter (ADR-0019 §2, ADR-0004 「M4 依赖」): nothing is read from OPENAI_* variables, OPENAI_CUSTOM_HEADERS
-// refuses construction, `fetch` is resolved per request (interception installed after construction still sees it),
-// the SDK never retries, responses are parsed by zod, and errors are classified (4xx but 408 refused; 408, 5xx,
-// network errors, timeouts and aborts unknown). No request leaves the process: `globalThis.fetch` is replaced by a
-// handler for every test (the module has no msw dependency, see the README).
+// refuses construction, the SDK never retries, responses are parsed by zod, and errors are classified (4xx but 408
+// refused; 408, 5xx, network errors, timeouts and aborts unknown). Requests are answered by msw (AGENTS §6); every
+// test builds the adapter first and starts msw after it, so each one also proves `fetch` is looked up per request:
+// an SDK holding the `fetch` it saw at construction would bypass the interception (and msw refuses what it does not
+// handle, so nothing leaves the process).
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { solidPng } from "../../infrastructure/fake-provider.ts";
 import {
   CUSTOM_HEADERS_VARIABLE,
   classifyError,
   createOpenAIClient,
   createOpenAIProvider,
 } from "../../infrastructure/openai-provider.ts";
-import { pngSize, solidPng } from "../../infrastructure/png.ts";
+import { pngSize } from "../../infrastructure/png.ts";
 
 const account = { apiKey: "sk-test-erp4", baseUrl: "https://images.test/v1" };
 const request = { model: "gpt-image-2.5-flare", prompt: "猫", size: "1024x1024", quality: "low" } as const;
@@ -24,17 +28,27 @@ const usage = {
 };
 
 const seen: Request[] = [];
-let answer: () => Response | Promise<Response>;
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+let answer: () => Response;
+const json = (body: unknown, status = 200) => HttpResponse.json(body as never, { status });
 
-/** The adapter is built first, then fetch is replaced: only a per-request lookup reaches the handler. */
+const server = setupServer(
+  http.post(`${account.baseUrl}/images/generations`, ({ request: sent }) => {
+    seen.push(sent.clone());
+    return answer();
+  }),
+);
+
+let listening = false;
+function stopMsw() {
+  if (listening) server.close();
+  listening = false;
+}
+
+/** The adapter is built first, then msw starts: only a per-request `fetch` lookup reaches the handler. */
 function provider(env: Record<string, string | undefined> = {}) {
   const built = createOpenAIProvider(account, env);
-  vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
-    seen.push(new Request(url, init));
-    return answer();
-  });
+  server.listen({ onUnhandledFrame: "error" });
+  listening = true;
   return built;
 }
 
@@ -43,7 +57,7 @@ beforeEach(() => {
   answer = () => json({ created: 1, data: [{ b64_json: Buffer.from(image).toString("base64") }], usage });
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
+  stopMsw();
   vi.unstubAllEnvs();
 });
 
@@ -85,21 +99,17 @@ test("OPENAI_CUSTOM_HEADERS refuses construction", () => {
 test("the SDK never retries: one request for a 500, a 408 and a network error", async () => {
   const client = createOpenAIClient(account, {});
   expect(client.maxRetries).toBe(0);
-  const cases: [() => Response | Promise<Response>, unknown][] = [
+  const cases: [() => Response, unknown][] = [
     [() => json({ error: { message: "boom" } }, 500), { kind: "UNKNOWN", cause: "SERVER", status: 500 }],
     [() => json({ error: { message: "slow" } }, 408), { kind: "UNKNOWN", cause: "SERVER", status: 408 }],
-    [
-      () => {
-        throw new TypeError("socket hang up");
-      },
-      { kind: "UNKNOWN", cause: "NETWORK", status: null },
-    ],
+    [() => HttpResponse.error(), { kind: "UNKNOWN", cause: "NETWORK", status: null }],
   ];
   for (const [respond, expected] of cases) {
     seen.length = 0;
     answer = respond;
     expect(await provider().generate(request)).toEqual(expected);
     expect(seen).toHaveLength(1);
+    stopMsw();
   }
 });
 
@@ -122,7 +132,7 @@ describe("responses are parsed, not trusted", () => {
   });
 
   test("a body that is not JSON is an unknown outcome", async () => {
-    answer = () => new Response("<html>", { status: 200, headers: { "content-type": "application/json" } });
+    answer = () => new HttpResponse("<html>", { status: 200, headers: { "content-type": "application/json" } });
     expect(await provider().generate(request)).toMatchObject({ kind: "UNKNOWN" });
   });
 });

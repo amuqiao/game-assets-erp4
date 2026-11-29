@@ -1,10 +1,11 @@
 // The static price table, the fake provider (deterministic PNG of the requested size, colored by the prompt, scripted
-// failures) and the PNG structure check every received image passes before it becomes evidence.
+// failures, encoded with @erp4/sdk/png) and the PNG check every received image passes before it becomes evidence
+// (`decodePng`).
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { isFree, OPENAI_PRICES, PENDING_COST, tokenCost } from "../../domain/pricing.ts";
-import { createFakeProvider, fakeColor, fakeImage } from "../../infrastructure/fake-provider.ts";
-import { pngSize, solidPng } from "../../infrastructure/png.ts";
+import { createFakeProvider, fakeColor, fakeImage, solidPng } from "../../infrastructure/fake-provider.ts";
+import { pngSize } from "../../infrastructure/png.ts";
 
 const request = { model: "fake-solid", prompt: "一只蓝色的猫", size: "1536x1024", quality: "low" } as const;
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
