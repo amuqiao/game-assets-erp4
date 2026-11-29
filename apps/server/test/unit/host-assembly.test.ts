@@ -188,7 +188,7 @@ describe("assembleHost", () => {
     expect(Object.keys(service).sort()).toEqual(
       [
         ...["admit", "cancel", "cancelIn", "cancelWorkflows", "checkDefinition", "inputHolders", "readAttempts"],
-        ...["readJob", "retry", "retryIn", "setHandled", "types", "validate"],
+        ...["jobSummaries", "readJob", "retry", "retryIn", "setHandled", "types", "validate"],
       ].sort(),
     );
     expect(service.types()).toEqual(host.engine.types());

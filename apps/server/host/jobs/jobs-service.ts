@@ -16,6 +16,7 @@ export type JobsService = Pick<
   | "retryIn"
   | "setHandled"
   | "readJob"
+  | "jobSummaries"
   | "readAttempts"
   | "inputHolders"
   | "types"
@@ -34,6 +35,7 @@ export function jobsServiceOf(engine: JobEngine): JobsService {
     retryIn: engine.retryIn,
     setHandled: engine.setHandled,
     readJob: engine.readJob,
+    jobSummaries: engine.jobSummaries,
     readAttempts: engine.readAttempts,
     inputHolders: engine.inputHolders,
     types: engine.types,

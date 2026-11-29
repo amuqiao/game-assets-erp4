@@ -1,0 +1,127 @@
+{
+  "description": "Cron contract vectors (ADR-0017 §2, §4): rule, time zone and start instant -> the next 5 due times in UTC. The server's wrapper (modules/schedules/domain/rule.ts) and the workbench's preview wrapper must both reproduce them; only stable zones. The three America/New_York vectors are the ADR's daylight-saving cases.",
+  "options": {
+    "mode": "5-part",
+    "domAndDow": false,
+    "fixedTimeRule": "single-value"
+  },
+  "vectors": [
+    {
+      "name": "New York 02:30 daily across the spring gap moves to 03:00",
+      "cron": "30 2 * * *",
+      "timezone": "America/New_York",
+      "from": "2026-03-07T12:00:00Z",
+      "next": [
+        "2026-03-08T07:00:00.000Z",
+        "2026-03-09T06:30:00.000Z",
+        "2026-03-10T06:30:00.000Z",
+        "2026-03-11T06:30:00.000Z",
+        "2026-03-12T06:30:00.000Z"
+      ]
+    },
+    {
+      "name": "New York 01:30 daily rings once on the repeated hour",
+      "cron": "30 1 * * *",
+      "timezone": "America/New_York",
+      "from": "2026-10-31T12:00:00Z",
+      "next": [
+        "2026-11-01T05:30:00.000Z",
+        "2026-11-02T06:30:00.000Z",
+        "2026-11-03T06:30:00.000Z",
+        "2026-11-04T06:30:00.000Z",
+        "2026-11-05T06:30:00.000Z"
+      ]
+    },
+    {
+      "name": "New York every 30 minutes in hour 1 rings in both repeated hours",
+      "cron": "*/30 1 * * *",
+      "timezone": "America/New_York",
+      "from": "2026-11-01T04:00:00Z",
+      "next": [
+        "2026-11-01T05:00:00.000Z",
+        "2026-11-01T05:30:00.000Z",
+        "2026-11-01T06:00:00.000Z",
+        "2026-11-01T06:30:00.000Z",
+        "2026-11-02T06:00:00.000Z"
+      ]
+    },
+    {
+      "name": "UTC hourly",
+      "cron": "0 * * * *",
+      "timezone": "UTC",
+      "from": "2026-11-29T10:15:00Z",
+      "next": [
+        "2026-11-29T11:00:00.000Z",
+        "2026-11-29T12:00:00.000Z",
+        "2026-11-29T13:00:00.000Z",
+        "2026-11-29T14:00:00.000Z",
+        "2026-11-29T15:00:00.000Z"
+      ]
+    },
+    {
+      "name": "day of month OR day of week (Vixie)",
+      "cron": "0 0 1 * 1",
+      "timezone": "UTC",
+      "from": "2026-11-29T00:00:00Z",
+      "next": [
+        "2026-11-30T00:00:00.000Z",
+        "2026-12-01T00:00:00.000Z",
+        "2026-12-07T00:00:00.000Z",
+        "2026-12-14T00:00:00.000Z",
+        "2026-12-21T00:00:00.000Z"
+      ]
+    },
+    {
+      "name": "Shanghai weekdays 09:00",
+      "cron": "0 9 * * 1-5",
+      "timezone": "Asia/Shanghai",
+      "from": "2026-11-27T00:00:00Z",
+      "next": [
+        "2026-11-27T01:00:00.000Z",
+        "2026-11-30T01:00:00.000Z",
+        "2026-12-01T01:00:00.000Z",
+        "2026-12-02T01:00:00.000Z",
+        "2026-12-03T01:00:00.000Z"
+      ]
+    },
+    {
+      "name": "Kolkata half-hour offset",
+      "cron": "15 10 * * *",
+      "timezone": "Asia/Kolkata",
+      "from": "2026-11-29T00:00:00Z",
+      "next": [
+        "2026-11-29T04:45:00.000Z",
+        "2026-11-30T04:45:00.000Z",
+        "2026-12-01T04:45:00.000Z",
+        "2026-12-02T04:45:00.000Z",
+        "2026-12-03T04:45:00.000Z"
+      ]
+    },
+    {
+      "name": "Berlin 28 February yearly (winter time)",
+      "cron": "0 12 28 2 *",
+      "timezone": "Europe/Berlin",
+      "from": "2026-11-29T00:00:00Z",
+      "next": [
+        "2027-02-28T11:00:00.000Z",
+        "2028-02-28T11:00:00.000Z",
+        "2029-02-28T11:00:00.000Z",
+        "2030-02-28T11:00:00.000Z",
+        "2031-02-28T11:00:00.000Z"
+      ]
+    },
+    {
+      "name": "Berlin 02:30 daily across the spring gap",
+      "cron": "30 2 * * *",
+      "timezone": "Europe/Berlin",
+      "from": "2027-03-27T12:00:00Z",
+      "next": [
+        "2027-03-28T01:00:00.000Z",
+        "2027-03-29T00:30:00.000Z",
+        "2027-03-30T00:30:00.000Z",
+        "2027-03-31T00:30:00.000Z",
+        "2027-04-01T00:30:00.000Z"
+      ]
+    }
+  ]
+}

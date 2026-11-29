@@ -33,12 +33,39 @@ export {
   ScheduleStateSchema,
 } from "./schemas.ts";
 
+/** A system schedule as the code declares it, one per (game, owner, key): the host expands per-game declarations. */
+export interface SystemScheduleRow {
+  /** Null for a platform-level schedule (`scope = PLATFORM`). */
+  readonly game_id: string | null;
+  /** The declaring module or game. */
+  readonly owner: string;
+  readonly key: string;
+  readonly name: string;
+  readonly cron: string;
+  /** IANA time zone; declarations without one run in UTC (`SYSTEM_TIMEZONE`). */
+  readonly timezone: string;
+  readonly job: { readonly type: string; readonly params: Readonly<Record<string, unknown>> };
+}
+
+/** What a start-up sync changed, by `<game>/<owner>/<key>`. */
+export interface SystemSyncReport {
+  readonly created: readonly string[];
+  readonly updated: readonly string[];
+  readonly removed: readonly string[];
+}
+
 export interface SchedulesService {
   /**
-   * The minute scan (ADR-0017 §1): in the caller's transaction, settle each due schedule's open rings, then handle the
-   * due ring; `now` is the engine's tick time. M5 2A.
+   * The minute scan (ADR-0017 §1): in the caller's transaction, lock every due row at once, then per row in a savepoint
+   * settle its open rings and handle the due ring; `now` is the engine's tick time. A row's error is logged and rolls
+   * back that row only. Handed to the engine as a scanner by the host (`register({ scanners })`).
    */
   scan(tx: Tx, now: Date): Promise<void>;
+  /**
+   * The start-up sync of system schedules (ADR-0017 §1), api process only, in the caller's transaction: upsert the
+   * declared rows (paused ones stay paused, an unchanged rule keeps `next_run_at`), delete the undeclared ones.
+   */
+  syncSystem(tx: Tx, declared: readonly SystemScheduleRow[], now: Date): Promise<SystemSyncReport>;
   /**
    * Why a system schedule's cron cannot be used (not five fields, rejected by the shared croner wrapper, never fires,
    * unknown time zone), or null. Assembly reports every system schedule's problem at once (ADR-0013 §4).

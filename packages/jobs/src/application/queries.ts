@@ -153,6 +153,29 @@ export async function readJob(core: EngineCore, tx: Tx, jobId: string): Promise<
   return view;
 }
 
+/** A Job in brief (ADR-0040 §1.3 `JobSummary`): what a schedule's runs embed. */
+export interface JobSummaryView {
+  readonly id: string;
+  readonly type: string;
+  readonly state: JobState;
+  readonly created_at: Date;
+  readonly finished_at: Date | null;
+  readonly failure: { readonly code: string; readonly title: string } | null;
+}
+
+/** The Jobs among `ids` in brief, read with one query; unknown or malformed ids are left out. */
+export async function jobSummaries(tx: Tx, ids: readonly string[]): Promise<JobSummaryView[]> {
+  const rows = await store.readJobs(tx, [...new Set(ids.filter(isJobId))]);
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    state: row.state,
+    created_at: row.created_at,
+    finished_at: row.finished_at,
+    failure: row.failure === null ? null : { code: row.failure.code, title: row.failure.title },
+  }));
+}
+
 /** One page of Jobs as views (J1). */
 export async function listJobs(
   core: EngineCore,
