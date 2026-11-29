@@ -122,11 +122,17 @@ test("撤销 follows actions.revoke: confirmed, it revokes and the row rereads; 
 
   const active = await rowOf("有效");
   fireEvent.click(active.getByRole("button", { name: "撤销" }));
-  fireEvent.click(await screen.findByRole("button", { name: "撤 销" }));
+  fireEvent.click(await confirmRevoke());
   await waitFor(() => expect(revokes).toEqual([{ id: ACTIVE.id, client: "WORKBENCH" }]));
   expect(await screen.findByText("已撤销", { selector: ".ant-message *" })).toBeDefined();
   await waitFor(() => expect(screen.queryByText("有效")).toBeNull());
 });
+
+/** The Popconfirm's 撤销, which shares its name with the row button that opened it. */
+async function confirmRevoke(): Promise<HTMLElement> {
+  await waitFor(() => expect(document.querySelector(".ant-popconfirm")).not.toBeNull());
+  return within(document.querySelector(".ant-popconfirm") as HTMLElement).getByRole("button", { name: "撤销" });
+}
 
 test("a refused revoke shows the problem and rereads the list", async () => {
   server.use(http.post(REVOKE, () => problem(409, "PLAY_SHARE_EXPIRED", "分享已过期")));
@@ -134,7 +140,7 @@ test("a refused revoke shows the problem and rereads the list", async () => {
   const active = await rowOf("有效");
   const before = queries.length;
   fireEvent.click(active.getByRole("button", { name: "撤销" }));
-  fireEvent.click(await screen.findByRole("button", { name: "撤 销" }));
+  fireEvent.click(await confirmRevoke());
   expect(await screen.findByText("分享已过期")).toBeDefined();
   await waitFor(() => expect(queries.length).toBeGreaterThan(before));
 });

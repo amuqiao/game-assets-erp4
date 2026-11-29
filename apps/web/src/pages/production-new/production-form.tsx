@@ -75,6 +75,8 @@ export function ProductionForm({
   // A filled form is checked at once, not only after the first edit.
   const [dirty, setDirty] = useState(start.source !== "blank");
   const [check, setCheck] = useState<Check>({ state: "idle" });
+  // Until the user edits a field or submits, a prefilled form's check does not flag the fields it left empty.
+  const [touched, setTouched] = useState(false);
   // One key per opening of the form (ADR-0009 §3).
   const [key] = useState(() => crypto.randomUUID());
   const submit = useSubmitJob(gameId);
@@ -107,6 +109,7 @@ export function ProductionForm({
   const send = (formData: Record<string, unknown>) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    setTouched(true);
     submit.mutate(
       { submission: { type: jobType.type, params: formData }, key },
       {
@@ -126,9 +129,12 @@ export function ProductionForm({
     );
   };
 
-  const fieldErrors = check.state === "failed" ? check.errors : [];
+  const allFieldErrors = check.state === "failed" ? check.errors : [];
+  const fieldErrors = touched ? allFieldErrors : allFieldErrors.filter((e) => !isEmptyAt(params, e.pointer));
   // A problem that points at no parameter (a deleted input, a pending ladder) shows above the submit row.
-  const general = check.state === "failed" && !fieldErrors.some((e) => e.pointer.startsWith("/params")) ? check : null;
+  const general =
+    check.state === "failed" && !allFieldErrors.some((e) => e.pointer.startsWith("/params")) ? check : null;
+  const flagged = check.state === "failed" && (general !== null || fieldErrors.length > 0);
   return (
     <Flex vertical gap="middle">
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
@@ -170,6 +176,7 @@ export function ProductionForm({
         onChange={(next, edited) => {
           setParams(next);
           if (!edited) return;
+          setTouched(true);
           setDirty(true);
           saveDraft(gameId, jobType.type, next);
         }}
@@ -207,7 +214,7 @@ export function ProductionForm({
                 ? "正在检查参数…"
                 : check.state === "ok"
                   ? "参数检查通过"
-                  : check.state === "failed"
+                  : flagged
                     ? "参数有问题，见标出的字段"
                     : "⌘/Ctrl + Enter 提交"}
             </Typography.Text>
@@ -216,4 +223,15 @@ export function ProductionForm({
       </ParamsForm>
     </Flex>
   );
+}
+
+/** Whether the parameter a `/params/...` pointer names is still empty in `params` (absent, blank text, empty list). */
+function isEmptyAt(params: Record<string, unknown>, pointer: string): boolean {
+  if (!pointer.startsWith("/params/")) return false;
+  let value: unknown = params;
+  for (const key of pointer.slice("/params/".length).split("/")) {
+    if (value === null || typeof value !== "object") return true;
+    value = (value as Record<string, unknown>)[key.replace(/~1/g, "/").replace(/~0/g, "~")];
+  }
+  return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }

@@ -183,7 +183,7 @@ test("a blank form is not checked until a field is edited (filling in defaults i
   await waitFor(() => expect(checks()).toHaveLength(1));
 });
 
-test("a preset's check marks a field it left empty, before any edit", async () => {
+test("a preset's check leaves the field it left empty unmarked until the user edits or submits", async () => {
   checkAnswer = () =>
     HttpResponse.json(
       {
@@ -199,7 +199,16 @@ test("a preset's check marks a field it left empty, before any edit", async () =
   renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_element"');
   await screen.findByLabelText("张数");
   await passCheckDelay();
-  expect(await form().findByText("请选一种元素")).toBeDefined();
+  // The preset names the field to fill; the check does not mark it red before the user has touched anything.
+  expect(await screen.findByText(/这个预设留给你填写/)).toBeDefined();
+  await waitFor(() => expect(checks().length).toBeGreaterThan(0));
+  expect(form().queryByText("请选一种元素")).toBeNull();
+  expect(screen.queryByText("参数有问题，见标出的字段")).toBeNull();
+  // Submitting marks it (the form's own check, before any request).
+  fireEvent.click(screen.getByRole("button", { name: "立即生产" }));
+  expect(
+    await form().findByText(/元素/, { selector: ".ant-form-item-explain-error, .ant-form-item-explain-error *" }),
+  ).toBeDefined();
 });
 
 const DRAFT = "erp4:job-draft:card-lab:card.draw";

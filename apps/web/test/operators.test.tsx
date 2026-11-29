@@ -66,7 +66,7 @@ test("an unset provider says so; saving sends If-Match and shows the new setting
   const view = await section();
   expect(await view.findByText("未设置")).toBeDefined();
   expect(view.getByText(/会买图的 Job 提交时就被拒绝/)).toBeDefined();
-  const save = view.getByRole("button", { name: "保 存" });
+  const save = view.getByRole("button", { name: "保存" });
   expect(save.hasAttribute("disabled")).toBe(true);
 
   await choose("供应商", "假供应商（免费）");
@@ -92,14 +92,14 @@ test("a 412 rereads the setting and the form starts again from it", async () => 
   stored = { settings: imageSettings(4, "FAKE", "flare"), etag: '"rev-4"' };
   await choose("供应商", "假供应商（免费）");
   await choose("默认模型", "Ember");
-  fireEvent.click((await section()).getByRole("button", { name: "保 存" }));
+  fireEvent.click((await section()).getByRole("button", { name: "保存" }));
   expect(await screen.findByText("生图设置刚被别处修改，已刷新为最新值，请重新确认")).toBeDefined();
   expect(puts[0]?.ifMatch).toBe('"rev-3"');
   await waitFor(() => expect(reads).toBe(2));
   const view = await section();
   expect(await view.findByText("Flare", { selector: ".ant-descriptions *" })).toBeDefined();
   // The form shows the stored values again, so there is nothing to save.
-  expect(view.getByRole("button", { name: "保 存" }).hasAttribute("disabled")).toBe(true);
+  expect(view.getByRole("button", { name: "保存" }).hasAttribute("disabled")).toBe(true);
 });
 
 test("a provider without its key names the environment variable, never a key, and cannot be saved", async () => {
@@ -109,7 +109,7 @@ test("a provider without its key names the environment variable, never a key, an
   const view = await section();
   expect(view.getByText("「OpenAI」的密钥未配置")).toBeDefined();
   expect(view.getByText(/需要在环境里设置 ERP4_OPENAI_API_KEY/)).toBeDefined();
-  expect(view.getByRole("button", { name: "保 存" }).hasAttribute("disabled")).toBe(true);
+  expect(view.getByRole("button", { name: "保存" }).hasAttribute("disabled")).toBe(true);
   expect(document.body.textContent).not.toMatch(/sk-/);
   expect(puts).toHaveLength(0);
 });

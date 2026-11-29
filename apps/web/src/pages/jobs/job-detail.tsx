@@ -257,11 +257,13 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
         <JobInputs {...shared} />
       </Section>
       <Section title="过程">
-        <Flex vertical gap="middle">
-          <JobAttempts gameId={gameId} job={job} />
-          <JobTree gameId={gameId} job={job} jobTypes={jobTypes.data?.items} open={open} from={name} />
-        </Flex>
+        <JobAttempts gameId={gameId} job={job} />
       </Section>
+      {job.child_count > 0 || job.parent_job_id !== null ? (
+        <Section title="Job 树">
+          <JobTree gameId={gameId} job={job} jobTypes={jobTypes.data?.items} open={open} from={name} />
+        </Section>
+      ) : null}
       <Collapse
         size="small"
         items={[
