@@ -1,7 +1,10 @@
 // card-lab (ADR-0030): a free, deterministic card game for exercising the whole platform chain: products with
-// typed attributes and sources, grades, production with preferences, orchestration, batches, presets. No gameplay.
+// typed attributes and sources, grades, production with preferences, orchestration, batches, presets, and a grade
+// curve allocator for albums (exported with the platform's generic ZIP). No gameplay.
 import {
+  type CurveDeclaration,
   choice,
+  curveAllocator,
   defineGame,
   defineJob,
   definePreset,
@@ -333,6 +336,30 @@ export const drawElementPreset = definePreset({
   fill: ["element"],
 });
 
+// ---- Allocation -------------------------------------------------------------------------------------------------
+
+/**
+ * The cards of an album cycle through the grades 入门 → 休闲 → 挑战 (ADR-0030): the k-th card of the album wants the
+ * k-th row, each row matching the card's stored grade. A curve is a parameter of its allocator, never registered alone.
+ */
+export const cardCurve: CurveDeclaration = {
+  product: "card",
+  initial: [],
+  cycle: [
+    { key: "starter", match: { grade: "starter" } },
+    { key: "casual", match: { grade: "casual" } },
+    { key: "challenge", match: { grade: "challenge" } },
+  ],
+};
+
+export const cardCurveAllocator = curveAllocator({
+  id: "card_curve",
+  title: "档位曲线",
+  description: "卡按「入门 → 休闲 → 挑战」循环：册里第 k 张卡取对应档位的卡，推荐优先、再最新，不重复用件；缺货留空",
+  curve: cardCurve,
+  default: true,
+});
+
 export const cardLabGame = defineGame({
   id: "card-lab",
   title: "卡牌实验",
@@ -341,4 +368,5 @@ export const cardLabGame = defineGame({
   jobs: [drawCard, makeCombo, makeDeck, drawBatch],
   presets: [drawFivePreset, drawElementPreset],
   preferences: [strongest, cheapest],
+  allocators: [cardCurveAllocator],
 });
