@@ -1,0 +1,7 @@
+// Tests of the player adapter and scenes: they run in jsdom and read the build output with Node, so they sit outside
+// player/ (which is browser-only) and see both the DOM and Node types.
+{
+  "extends": "../../../../../tsconfig.web.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [".", "../../../player/src", "../../../player/vite.config.ts"]
+}

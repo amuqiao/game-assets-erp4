@@ -1,5 +1,7 @@
-// Server side of the game: module.ts, src/server and its tests (Node). src/shared has its own tsconfig.
+// Server side of the game: module.ts, src/server and its tests (Node). src/shared, player/ and the player tests have
+// their own.
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["module.ts", "src", "test"]
+  "include": ["module.ts", "src", "test", "player/vite.config.ts"],
+  "exclude": ["test/unit/player"]
 }
