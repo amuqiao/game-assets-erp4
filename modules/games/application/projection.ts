@@ -8,7 +8,6 @@ import {
   type JsonSchema,
   jsonSchemaOf,
   type ProductDeclaration,
-  z,
 } from "@erp4/sdk";
 import type { AttributeView, GameView, JobTypeView, JsonSchemaValue, ProductView } from "./views.ts";
 
@@ -62,33 +61,14 @@ function assembled<T>(value: T | undefined, what: string): T {
   return value;
 }
 
-/** The platform's fixed result shells (ADR-0040 §2.2 `result`): production and batch types do not declare their own. */
-const PRODUCTION_RESULT = z.strictObject({
-  items: z.array(
-    z.strictObject({
-      item_id: z.string(),
-      rank: z.int32(),
-      recommended: z.boolean(),
-      matched: z.boolean().nullable(),
-    }),
-  ),
-});
-const BATCH_RESULT = z.strictObject({
-  entries: z.array(z.strictObject({ index: z.int32(), call_key: z.string(), job_id: z.string(), state: z.string() })),
-});
-
 /** z.toJSONSchema output is plain JSON; typed as such for the response. */
 const asJson = (schema: JsonSchema) => schema as JsonSchemaValue;
 
-function resultSchemaOf(declaration: AnyJobDeclaration | undefined, type: AnyJobType): JsonSchemaValue {
-  if (declaration?.kind === "PRODUCTION") return asJson(jsonSchemaOf(PRODUCTION_RESULT, "output"));
-  if (declaration?.kind === "BATCH") return asJson(jsonSchemaOf(BATCH_RESULT, "output"));
-  return asJson(jsonSchemaOf(type.result, "output"));
-}
-
 /**
- * A Job type as G3 publishes it. `type` is what the engine runs (queue, retry, timeout and errors as assembled);
- * `declaration` is the game's declaration when the type is a game's, which adds product, inputs and preferences.
+ * A Job type as G3 publishes it. `type` is what the engine runs (queue, retry, timeout, errors, parameters and result as
+ * assembled: a production type's parameters include `preference` / `target_grade` and its result is the platform's
+ * fixed shell); `declaration` is the game's declaration when the type is a game's, which adds product, inputs and
+ * preferences.
  */
 export function jobTypeView(
   type: AnyJobType,
@@ -114,7 +94,7 @@ export function jobTypeView(
       ).product,
     })),
     params_schema: asJson(jsonSchemaOf(type.params, "input")),
-    result_schema: resultSchemaOf(declaration, type),
+    result_schema: asJson(jsonSchemaOf(type.result, "output")),
     error_codes: [...type.errors],
     retry:
       type.execution === "LEAF" && type.retry

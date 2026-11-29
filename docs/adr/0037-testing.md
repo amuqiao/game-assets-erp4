@@ -17,12 +17,12 @@ ERP3 测试规模大（单元 + http + tooling + board 1300 余例，integration
 | contract | OpenAPI 规则测试（含 ADR-0040 ↔ OpenAPI「方法 + 路径」按已交付里程碑累计双向比对、`sort` 只限清单标明的集合、响应字段名黑名单，ADR-0041 §5）、`openapi.json` / `packages/api-types` 漂移、前端字典覆盖枚举、前后端同版本 croner 的触发时间比对 | 离线 | 秒级 |
 | http | 路由 + 校验 + 错误形状（进程内 `fastify.inject`，用例换成伪造实现） | 无库 | 毫秒级 |
 | integration | 仓储 SQL、约束、条件更新、事务、并发竞态、DBOS 入队与恢复、等待机制；游戏 harness（完整产件、批量、册、导出） | Testcontainers PostgreSQL + MinIO + 进程内 DBOS（harness 另带 worker） | 秒级 |
-| e2e | 主链路接通：API + worker 真实进程，CLI 驱动 | 同上 | 分钟级 |
+| e2e | 主链路接通：API + worker 真实进程，经 HTTP 驱动（与 CLI 同一合同；agent 裁决，M2） | 同上 | 分钟级 |
 | web | 组件与页面行为（Vitest + Testing Library，msw 模拟 API：handler 按 `paths` 定类型，夹具手写并用 `satisfies` 约束，不引入 openapi-msw，ADR-0041 §6）；另有 3–5 条 Playwright 布局检查（表头吸顶、无多余横向滚动、列宽） | jsdom；布局检查用真实浏览器 | 秒级 |
 
 ### 2. 规则
 
-- 业务规则在 unit 测，不为它起数据库；integration 只测 SQL、约束、事务、并发、DBOS 与游戏 harness；重判「十万件 ≤ 5 秒」的性能门槛也在这一层（ADR-0023）。
+- 业务规则在 unit 测，不为它起数据库；integration 只测 SQL、约束、事务、并发、DBOS 与游戏 harness；性能门槛（如重判「十万件 ≤ 5 秒」，ADR-0023）放在单独的 `perf` 层：逐个文件串行、在 integration 之后单独运行，测量不受并发负载影响；只在 `verify:full` 跑。
 - 仓储只在真实 PostgreSQL 上测，不写内存实现（ADR-0016）。
 - Job 引擎用夹具 Job 类型测（`packages/testkit`），不依赖真实游戏。
 - 前端测试测用户可见行为（「点发布后按钮置灰并显示原因」），不测组件内部结构；页面测试只覆盖关键交互，避免界面改版时大面积重写。

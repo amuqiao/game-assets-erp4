@@ -1,4 +1,4 @@
-// G1–G3 (ADR-0040 §2.1): registry lists, page/page_size only, declaration order.
+// G1–G4 and G9 (ADR-0040 §2.1): registry lists, page/page_size only, declaration order.
 import {
   type Database,
   defineRoute,
@@ -10,8 +10,8 @@ import {
 } from "@erp4/platform";
 import { z } from "zod";
 import type { JobCatalog, ProductRegistrations } from "../application/ports.ts";
-import { listGames, listJobTypes, listProducts } from "../application/queries.ts";
-import { Game, JobType, Product } from "../application/views.ts";
+import { listErrorCodes, listGames, listJobTypes, listPresets, listProducts } from "../application/queries.ts";
+import { ErrorCode, Game, JobType, Preset, Product } from "../application/views.ts";
 
 const TAG = "games";
 const gameParams = z.strictObject({ game_id: z.string() });
@@ -66,6 +66,32 @@ export function gamesRoutes(deps: GamesRouteDeps): ModuleRoute[] {
         response: { 200: pageOf(JobType).meta({ id: "JobTypePage" }), ...problemResponses(404) },
       },
       handler: async (request) => listJobTypes(deps.registry, deps.catalog, request.params.game_id, request.query),
+    }),
+    defineRoute({
+      method: "GET",
+      url: "/api/games/:game_id/presets",
+      schema: {
+        operationId: "listPresets",
+        tags: [TAG],
+        summary: "预设（快捷生产、预填）",
+        params: gameParams,
+        querystring: pageQuery,
+        response: { 200: pageOf(Preset).meta({ id: "PresetPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => listPresets(deps.registry, request.params.game_id, request.query),
+    }),
+    defineRoute({
+      method: "GET",
+      url: "/api/games/:game_id/error-codes",
+      schema: {
+        operationId: "listErrorCodes",
+        tags: [TAG],
+        summary: "错误码（平台、模块与本游戏的；失败码说明）",
+        params: gameParams,
+        querystring: pageQuery,
+        response: { 200: pageOf(ErrorCode).meta({ id: "ErrorCodePage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => listErrorCodes(deps.registry, request.params.game_id, request.query),
     }),
   ];
 }

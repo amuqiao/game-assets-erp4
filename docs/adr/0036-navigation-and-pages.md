@@ -27,7 +27,7 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 | --- | --- | --- | --- |
 | 首页 | 卡片块页 | 待处理（未处理的失败 Job、未填满的草稿册、配置问题、暂停的定时）、进行中、最近产出、快捷生产（预设）、继续上次的册；只放链接；各块独立加载，空块折一行 | jobs、albums、config-issues、schedules、items、presets |
 | 新建生产 | 列表页标题区 + 左右分栏 | 先选产品 → 只列能产出它的 Job 类型与预设 → rjsf 参数表单 → 执行方式（一次性 / 重复 / 条件）→ 提交前检查 | products、job-types、presets、items:search、grade-ladders、image-evidence、jobs（含 `validate_only`）、schedules（含 `validate_only`；未来几次时间前端算） |
-| 生产记录 | 列表页（可切卡片） | 默认只显示根、可展开子；默认只显示公开类型（`visibility`）；筛选类型、状态、时间、来源、含子、按件反查、已处理；批量重试 / 取消 / 标记已处理 | jobs、jobs:batch-retry、jobs:batch-cancel、jobs/{id}（批量标记已处理由前端逐个 `PATCH`） |
+| 生产记录 | 列表页（可切卡片） | 默认只显示根、可展开子；默认只显示公开类型（`visibility`）；筛选类型、状态、时间、来源、含子、按件反查、已处理；批量重试 / 取消 / 标记已处理 | jobs、jobs:batch-retry、jobs:batch-cancel、jobs/{id}（批量标记已处理由前端逐个 `PATCH`）、items:search（一页产出的缩略图与标题，按 `outputs.first.ref_id` 一次批量取） |
 | Job 详情 | 详情抽屉 | 产出（候选排名）、输入件、过程（尝试、步骤、子树）、失败、参数与结果、费用、操作记录；重试、以此参数再生产、取消、标记已处理 | jobs/{id}、attempts、jobs（子树）、items:search、image-evidence、jobs/{id}/files、audit-records |
 | 定时生产 | 列表页 | 只管理不新增；默认不显示已完成的一次性定时；系统定时折叠在页末 | schedules |
 | 定时详情 | 详情抽屉 | 规则、Job 与参数、条件、状态与暂停原因、执行记录、操作记录；修改（与新建同一表单）、暂停、恢复、立即执行、删除 | schedules/{id}、runs、audit-records |

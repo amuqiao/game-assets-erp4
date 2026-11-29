@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 // Node test layers (ADR-0037): each package keeps its tests in test/<layer>/. `pnpm verify` runs contract, unit, http
-// and web; integration and e2e need Docker and run only in `pnpm verify:full`.
+// and web; integration, perf and e2e need Docker and run only in `pnpm verify:full`.
 const layer = (name: string, extra: Record<string, unknown> = {}) => ({
   extends: true as const,
   test: {
@@ -20,7 +20,9 @@ export default defineConfig({
     maxWorkers: "50%",
     projects: [
       layer("unit"),
-      layer("contract"),
+      // Contract tests assemble the whole app and run openapi-typescript (about 2.5 s now, growing with the contract,
+      // 3x under a parallel typecheck): their budget is the generation's cost, not a performance assertion.
+      layer("contract", { testTimeout: 30_000 }),
       layer("http"),
       // One PostgreSQL and one MinIO per run (Testcontainers); each test file makes its own database and bucket.
       layer("integration", {
@@ -29,7 +31,21 @@ export default defineConfig({
         hookTimeout: 180_000,
         globalSetup: ["packages/testkit/src/global-setup.ts"],
       }),
-      layer("e2e", { pool: "forks", testTimeout: 120_000, hookTimeout: 180_000 }),
+      // Performance gates: their own layer, one file at a time, run after integration (never beside it).
+      layer("perf", {
+        pool: "forks",
+        fileParallelism: false,
+        testTimeout: 120_000,
+        hookTimeout: 180_000,
+        globalSetup: ["packages/testkit/src/global-setup.ts"],
+      }),
+      // The real api and worker processes on the same shared containers (their own database and bucket per file).
+      layer("e2e", {
+        pool: "forks",
+        testTimeout: 120_000,
+        hookTimeout: 180_000,
+        globalSetup: ["packages/testkit/src/global-setup.ts"],
+      }),
       "apps/web/vitest.config.ts",
     ],
   },

@@ -64,3 +64,46 @@ export function formatRange(min: number | null | undefined, max: number | null |
   if (min != null) return `≥ ${min}${suffix}`;
   return null;
 }
+
+/** An id's short code: its last six characters (ADR-0034 §6). */
+export const shortCode = (id: string): string => id.slice(-6);
+
+/** Media types as people say them (ADR-0035 §4): 「JSON / 文本 / 图片」; anything else keeps its type. */
+export function mediaTypeWord(mediaType: string): string {
+  const base = (mediaType.split(";")[0] ?? "").trim().toLowerCase();
+  if (base.startsWith("image/")) return "图片";
+  if (base === "application/json" || base.endsWith("+json")) return "JSON";
+  if (base.startsWith("text/")) return "文本";
+  return base;
+}
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
+
+/** A size in bytes, e.g. 「38 B」「1.2 MB」. */
+export function formatBytes(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${BYTE_UNITS[unit]}`;
+}
+
+const INTEGER = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 });
+const DECIMAL = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 4 });
+
+/** A number with digit grouping; decimals keep at most four places (ADR-0035 §3). */
+export const formatNumber = (value: number, decimal = false): string => (decimal ? DECIMAL : INTEGER).format(value);
+
+/** A cost (`micros` per ISO 4217 currency, ADR-0019) as money, e.g. 「US$0.04」; several currencies joined by 「 + 」. */
+export function formatCost(micros: Readonly<Record<string, number>>): string {
+  const parts = Object.entries(micros).map(([currency, amount]) =>
+    new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: 6 }).format(amount / 1e6),
+  );
+  return parts.length === 0 ? "—" : parts.join(" + ");
+}
+
+/** The time between two instants (ISO strings) as a duration; null while it has not ended. */
+export const formatElapsed = (from: string | null, to: string | null): string | null =>
+  from === null || to === null ? null : formatDuration(Math.max(0, new Date(to).getTime() - new Date(from).getTime()));

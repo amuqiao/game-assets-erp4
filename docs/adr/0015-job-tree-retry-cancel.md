@@ -71,7 +71,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 
 - 计划由游戏纯函数 `plan(params)` 在受理时冻结（1–50 条），每条一个子 Job，`callKey = entry:<序号>`。
 - 失败容忍度默认 0：有条目失败则批量失败，但不取消其他条目，已成功条目的件入库；重试只补跑失败条目（§4）。
-- 选交 `select: ALL | MATCHED`：`MATCHED` 以子产件对冻结的 `target_grade` 的命中（结果里的 `matched`）为准，不读件上当前的档位。
+- 选交 `select: ALL | MATCHED`：`MATCHED` 以子产件对冻结的 `target_grade` 的命中（结果里的 `matched`）为准，不读件上当前的档位。`select: MATCHED` 时 `target_grade` 必填（装配与受理校验）。零命中（子 Job 全部成功但无件达标）批量成功、选交为空，Job 详情显示「0 件达标」（用户 2026-11-29「按建议」）；容忍度只计失败的子 Job。重试复用的成功子 Job 中已被删除的件不计入选交，记在结果的 `unavailable` 里。
 
 ### 8. CPU 计算
 
@@ -91,7 +91,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 
 - 防重唯一约束实现为 `(coalesce(game_id, ''), idempotency_key) WHERE idempotency_key IS NOT NULL`（无键 Job 不互相冲突，语义同 §3）。
 - 截止时间存在每次尝试上（人工重试获得新的截止）；子 Job 继承父的截止，父超时时子可能记为 `JOB_TIMEOUT` 而非 CANCELED。
-- `awaitChildren` 只返回「全部结束」的结果；必需子失败、树已关闭、超时由引擎直接结束父尝试（效果同 §1、§2）。SDK 的 `ChildrenOutcome` 在 M2 对齐，可选子失败的结果须能返回给编排代码。
+- `awaitChildren` 只返回「全部结束」的结果 `{ kind: "DONE", children }`；必需子失败、树已关闭、超时由引擎直接结束父尝试（效果同 §1、§2），之后的编排代码不再执行，所以不设对应的返回分支。引擎与 SDK 共用同一组 `ChildrenOutcome` / `ChildOutcome` 类型：可选子失败时 `children` 里带它的失败码，被取消时带 `JOB_CANCELED`（引擎登记的码，只出现在等待结果里，不作为尝试的失败码）（M2 对齐）。
 - cancel、retry、设置「已处理」自己开事务（提交后要调 DBOS），属于入口。
 - 只设 `workerConcurrency` 的队列也参与死锁检查（偏保守）；`priority` 只入库，暂未传给 DBOS。
 - 迁移在 M1 第 5 步生成（触发器为手写迁移 `0001_jobs_notify`）；手写建表 SQL 已删除。

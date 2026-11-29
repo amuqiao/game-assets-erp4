@@ -1,9 +1,17 @@
-// G1–G3 through Fastify with the platform plugins; the database and the catalog are fakes (ADR-0037 http layer).
+// G1–G4 and G9 through Fastify with the platform plugins; the database and the catalog are fakes (ADR-0037 http layer).
 import { Writable } from "node:stream";
-import { createHttpServer, createLogger, type HttpServer, type Tx } from "@erp4/platform";
+import {
+  createErrorRegistry,
+  createHttpServer,
+  createLogger,
+  type HttpServer,
+  PLATFORM_ERRORS,
+  type Tx,
+} from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { ProductRegistrations, RegistrationRow } from "../../application/ports.ts";
 import { productDeclarationView } from "../../application/projection.ts";
+import { listErrorCodes, listPresets } from "../../application/queries.ts";
 import { gamesRoutes } from "../../interface/routes.ts";
 import { engineTypes, other, registryOf, sticker, stickers } from "../fixtures/registry.ts";
 
@@ -98,4 +106,47 @@ test("registry lists accept page/page_size only, and an unknown game is GAME_NOT
   expect(sorted.json()).toMatchObject({ code: "INVALID_REQUEST", errors: [{ code: "UNKNOWN_FIELD" }] });
   const tooBig = await get("/api/games?page_size=201");
   expect(tooBig.json()).toMatchObject({ code: "INVALID_REQUEST", errors: [{ pointer: "/query/page_size" }] });
+});
+
+test("G4 lists the game's presets in declaration order, `fill` defaulting to []", async () => {
+  const game = {
+    ...stickers,
+    presets: [{ key: "quick", title: "快", description: "d", job_type: "x.y", params: { a: 1 } }],
+  };
+  const local = registryOf([game, other]);
+  expect(listPresets(local, "stickers", { page: 1, page_size: 50 })).toEqual({
+    items: [{ key: "quick", title: "快", description: "d", job_type: "x.y", params: { a: 1 }, fill: [] }],
+    total: 1,
+    page: 1,
+    page_size: 50,
+  });
+  const empty = await get("/api/games/stickers/presets");
+  expect(empty.statusCode).toBe(200);
+  expect(empty.json()).toEqual({ items: [], total: 0, page: 1, page_size: 50 });
+  expect((await get("/api/games/nope/presets")).json()).toMatchObject({ status: 404, code: "GAME_NOT_FOUND" });
+});
+
+test("G9 lists platform codes and the game's own, never another game's", async () => {
+  const local = {
+    ...registryOf([stickers, other]),
+    errors: createErrorRegistry([
+      ...PLATFORM_ERRORS,
+      { code: "STICKERS_TORN", status: null, title: "撕坏了", retryable: false },
+      { code: "OTHER_BROKEN", status: 422, title: "坏", retryable: false },
+    ]),
+  };
+  const codes = listErrorCodes(local, "stickers", { page: 1, page_size: 200 }).items;
+  expect(codes.find((c) => c.code === "STICKERS_TORN")).toEqual({
+    code: "STICKERS_TORN",
+    status: null,
+    title: "撕坏了",
+    hint: null,
+    retryable: false,
+    origin: "GAME",
+  });
+  expect(codes.find((c) => c.code === "NOT_FOUND")).toMatchObject({ status: 404, origin: "PLATFORM" });
+  expect(codes.some((c) => c.code === "OTHER_BROKEN")).toBe(false);
+  const served = await get("/api/games/stickers/error-codes");
+  expect(served.statusCode).toBe(200);
+  expect(served.json().items.map((c: { code: string }) => c.code)).toContain("INVALID_REQUEST");
 });

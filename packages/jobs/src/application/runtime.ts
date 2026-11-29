@@ -45,6 +45,7 @@ type Started =
       /** The Job's frozen fingerprint, compared again with this process's code on every (re)execution. */
       readonly fingerprint: string;
       readonly params: unknown;
+      readonly basis: Readonly<Record<string, unknown>>;
       readonly game_id: string | null;
       readonly request_id: string;
       readonly created_at_ms: number;
@@ -166,6 +167,7 @@ export function createRuntime(deps: RuntimeDeps) {
         type: type.type,
         fingerprint: self.basis.fingerprint,
         params: self.params,
+        basis: self.basis,
         game_id: self.game_id,
         request_id: self.request_id,
         created_at_ms: self.created_at.getTime(),
@@ -192,18 +194,32 @@ export function createRuntime(deps: RuntimeDeps) {
         const now = core.now();
         if ((await guardAttempt(tx, jobId, attempt, now)) === "closed") return { kind: "done", workflows: [] };
         if (pastDeadline(core, run, now)) return { kind: "timeout" };
-        let output: SuccessOutput = {};
+        let output: SuccessOutput<unknown> = { result };
         if (type.commit !== undefined) {
           try {
-            output = await type.commit(tx, { job_id: jobId, game_id: run.game_id, attempt, result });
+            output = await type.commit(tx, {
+              job_id: jobId,
+              game_id: run.game_id,
+              attempt,
+              params: type.params.parse(run.params),
+              basis: run.basis,
+              result,
+            });
           } catch (error) {
             if (isTransientDatabaseError(error)) throw error;
             throw new CommitRefused(error);
           }
+          // The final result is the type's contract (ADR-0014 §4, §6): checked before it is stored.
+          const parsed = type.result.safeParse(output.result);
+          if (!parsed.success)
+            throw new CommitRefused(
+              new AppError("INTERNAL_ERROR", { detail: "commit result does not match its schema" }),
+            );
+          output = { ...output, result: parsed.data };
         }
         await store.insertOutputs(tx, jobId, output.outputs ?? []);
         // Optional children still running when the parent ends are closed with it.
-        const closed = await closeSubtree(tx, jobId, attempt, { state: "SUCCEEDED", now, result });
+        const closed = await closeSubtree(tx, jobId, attempt, { state: "SUCCEEDED", now, result: output.result });
         return { kind: "done", workflows: closed.workflows };
       });
     } catch (error) {
@@ -238,6 +254,7 @@ export function createRuntime(deps: RuntimeDeps) {
       attempt,
       game_id: run.game_id,
       params,
+      basis: run.basis,
       now: () => new Date(run.created_at_ms),
       seed: () => seedOf(jobId),
       log: core.logger,
@@ -278,7 +295,8 @@ export function createRuntime(deps: RuntimeDeps) {
     };
     try {
       const value = await Promise.race([type.execute(ctx, params), rejectOnAbort(deadline.signal)]);
-      return { kind: "ok", result: type.result.parse(value) };
+      // With a commit the execution returns references for it; without one, its value is the result.
+      return { kind: "ok", result: type.commit === undefined ? type.result.parse(value) : value };
     } catch (error) {
       if (deadline.signal.aborted && !cancel.aborted) return { kind: "err", error: TIMEOUT, retryable: true };
       if (cancel.aborted) throw error;
@@ -419,7 +437,7 @@ export function createRuntime(deps: RuntimeDeps) {
           );
           switch (result.kind) {
             case "done":
-              return { children: result.children };
+              return { kind: "DONE", children: result.children };
             case "closed":
               return end({ kind: "closed" });
             case "timeout":
@@ -430,8 +448,7 @@ export function createRuntime(deps: RuntimeDeps) {
                 error: {
                   code: "JOB_CHILD_FAILED",
                   detail: result.call_key,
-                  // A child's failure is as retryable as the child; a canceled child can run again.
-                  retryable: result.child.state === "FAILED" ? result.child.retryable : true,
+                  retryable: result.retryable,
                 },
               });
           }
@@ -460,6 +477,7 @@ export function createRuntime(deps: RuntimeDeps) {
     // ... and over a normal return after the code swallowed it.
     const end = ended();
     if (end !== undefined) return end;
+    if (type.commit !== undefined) return { kind: "succeeded", result: value };
     const parsed = type.result.safeParse(value);
     if (!parsed.success)
       return { kind: "failed", error: { code: "INTERNAL_ERROR", detail: "result does not match its schema" } };

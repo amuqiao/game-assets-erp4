@@ -1,0 +1,5 @@
+// Rules shared by server and browser: no DOM, no Node types (ADR-0028).
+{
+  "extends": "../../../../tsconfig.shared.json",
+  "include": ["."]
+}

@@ -1,6 +1,7 @@
 // An engine against a test database, with the fixture types: schema, probe, a recording audit, submit and wait helpers.
 // DBOS is a per-process singleton, so a test file launches at most one worker; a second process (crash tests) runs
 // `worker-process.ts`.
+
 import {
   type AnyJobType,
   createJobEngine,
@@ -25,6 +26,7 @@ import {
 } from "@erp4/platform";
 import pg from "pg";
 import { migrateDatabase } from "../environment.ts";
+import { createTestClock, type TestClock } from "./clock.ts";
 import { FIXTURE_ERRORS, fixtureQueues, fixtureTypes } from "./fixtures.ts";
 import { createProbe, FIXTURE_SQL, type Probe } from "./probe.ts";
 
@@ -58,6 +60,7 @@ export function recordingAudit(): Audit & { readonly entries: AuditEntry[] } {
 export interface EngineParts {
   readonly database: Database;
   readonly probe: Probe;
+  readonly clock: TestClock;
   readonly engine: JobEngine;
   readonly audit: Audit & { readonly entries: AuditEntry[] };
 }
@@ -77,8 +80,10 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const database = createDatabase({ url: options.databaseUrl, poolMax: 20 });
   const probe = createProbe(options.databaseUrl);
   const audit = recordingAudit();
+  const clock = createTestClock();
   const defaults = fixtureTypes({
     probe,
+    clock,
     ...(options.codeVersion === undefined ? {} : { codeVersion: options.codeVersion }),
   });
   const engine = createJobEngine({
@@ -89,11 +94,12 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 2,
+    now: clock.now,
     ...options.engine,
   });
   engine.register({ types: options.types?.(defaults) ?? defaults, queues: options.queues ?? fixtureQueues() });
   engine.freeze(fixtureErrorRegistry());
-  return { database, probe, engine, audit };
+  return { database, probe, engine, audit, clock };
 }
 
 export type Submission = Partial<Omit<SubmitRequest, "type" | "params">>;

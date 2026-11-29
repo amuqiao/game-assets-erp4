@@ -26,6 +26,7 @@ ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Com
 ### 3. 种子
 
 - 每个游戏可提供种子脚本（经 CLI 提交免费 Job 生成件、建册），用假供应商；`./run.sh seed` 依次执行。
+- 种子只经 HTTP（J3 提交、I2 读回），每次提交带固定的 `Idempotency-Key`：`seed-v<版本>:<游戏>:<步骤>`，重复运行不重复产件；改种子内容时升版本号（M2 实施：`erp4 dev seed [游戏]`）。
 - 开发库数据不备份，可随时 `reset`。
 
 ## 备选方案

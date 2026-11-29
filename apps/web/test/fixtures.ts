@@ -60,10 +60,6 @@ export const NOTE = {
 
 export const PRODUCTS = page([NOTE]) satisfies Json<"/api/games/{game_id}/products">;
 
-export const CARD_PRODUCTS = page([
-  { ...NOTE, id: "card", title: "卡牌", description: null },
-]) satisfies Json<"/api/games/{game_id}/products">;
-
 export const jobType = (type: string, title: string, extra: Partial<Schemas["JobType"]> = {}): Schemas["JobType"] => ({
   type,
   title,

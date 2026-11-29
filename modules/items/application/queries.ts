@@ -1,0 +1,275 @@
+// Item reads (ADR-0007 §2–§4, ADR-0024 §2–§5, ADR-0040 §2.3): `:search` and `:count` validated against the product's
+// declaration (conditions, sort attribute, title sort) and compiled by infrastructure; one item, its lineage, its
+// files, and a product's grade ladder.
+import { AppError, type BlobRef, type ErrorRegistry, etagOf, type Page, pageResult, type Tx } from "@erp4/platform";
+import type { GameDeclaration } from "@erp4/sdk";
+import type { ItemQuery, ItemRow, ItemSummary } from "../contract/index.ts";
+import { checkSortAttribute, resolveConditions } from "../domain/conditions.ts";
+import { digestOf } from "../domain/digest.ts";
+import { type Issue, issue } from "../domain/issues.ts";
+import type { Catalog } from "../domain/products.ts";
+import type { Catalogs } from "./catalog.ts";
+import { codeLadder } from "./ladders.ts";
+import type { ItemFilter, ItemRecord, ItemStore, LadderStore, OrderKey } from "./ports.ts";
+import { isItemId, issuesError } from "./problems.ts";
+import { rowsOf, summariesOf, summaryOf, thumbnailsOf, titleOf } from "./views.ts";
+
+export interface QueryDeps {
+  readonly catalogs: Catalogs;
+  readonly items: ItemStore;
+  readonly ladders: LadderStore;
+  readonly errors: ErrorRegistry;
+}
+
+type Filters = Pick<
+  ItemQuery,
+  | "id"
+  | "product_id"
+  | "grade"
+  | "recommended"
+  | "producer_job_id"
+  | "source_item_id"
+  | "conditions"
+  | "q"
+  | "created_at_from"
+  | "created_at_to"
+>;
+
+/** `q`: name contains (case-insensitive, `%` and `_` literal), or an id suffix of at least 6 hex characters. */
+const ID_SUFFIX = /^[0-9a-f-]{6,}$/i;
+
+/**
+ * The filter of a query. `exclude` drops the dimension a count groups by (ADR-0007 §3). Rules: `conditions` and
+ * `grade` need exactly one `product_id`, which must exist; malformed ids name no item.
+ */
+function filterOf(
+  catalog: Catalog,
+  query: Filters & { readonly sort_attribute?: unknown },
+  exclude: "PRODUCT" | "GRADE" | null,
+): ItemFilter {
+  const issues: Issue[] = [];
+  const needsProduct =
+    (query.conditions?.length ?? 0) > 0 || query.grade !== undefined || query.sort_attribute !== undefined;
+  if (needsProduct && query.product_id === undefined)
+    issues.push(issue(["product_id"], "REQUIRED", "按属性条件、档位或属性排序时须给一个产品"));
+  if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues);
+  const product = query.product_id === undefined ? undefined : catalog.product(query.product_id);
+  if (query.product_id !== undefined && product === undefined)
+    throw new AppError("PRODUCT_NOT_FOUND", { detail: query.product_id });
+
+  let conditions: ItemFilter["conditions"] = [];
+  if (product !== undefined && query.conditions !== undefined) {
+    const check = resolveConditions(catalog, product, query.conditions);
+    if (!check.ok) throw issuesError("VALIDATION_FAILED", check.issues, ["conditions"]);
+    conditions = check.resolved;
+  }
+
+  const q = query.q?.trim();
+  const titled = product === undefined ? catalog.products : [product];
+  return {
+    game_id: catalog.game_id,
+    ...(query.id === undefined ? {} : { ids: query.id.filter(isItemId).map((id) => id.toLowerCase()) }),
+    ...(query.product_id === undefined || exclude === "PRODUCT" ? {} : { product_id: query.product_id }),
+    ...(query.grade === undefined || exclude === "GRADE" ? {} : { grades: query.grade }),
+    ...(query.recommended === undefined ? {} : { recommended: query.recommended }),
+    ...(query.producer_job_id === undefined
+      ? {}
+      : { producer_job_ids: query.producer_job_id.filter(isItemId).map((id) => id.toLowerCase()) }),
+    ...(query.source_item_id === undefined ? {} : { source_item_id: query.source_item_id.toLowerCase() }),
+    ...(query.source_item_id !== undefined && !isItemId(query.source_item_id) ? { ids: [] } : {}),
+    conditions,
+    ...(q === undefined || q === ""
+      ? {}
+      : {
+          q: {
+            text: q,
+            titles: titled.map((p) => ({ product_id: p.id, title_attribute: p.title_attribute })),
+            id_suffix: ID_SUFFIX.test(q),
+          },
+        }),
+    ...(query.created_at_from === undefined ? {} : { created_from: new Date(query.created_at_from) }),
+    ...(query.created_at_to === undefined ? {} : { created_to: new Date(query.created_at_to) }),
+    include_deleted: query.id !== undefined,
+  };
+}
+
+function orderOf(catalog: Catalog, query: ItemQuery): OrderKey[] {
+  const issues: Issue[] = [];
+  const product = query.product_id === undefined ? undefined : catalog.product(query.product_id);
+  const order: OrderKey[] = [];
+  if (query.sort_attribute !== undefined && product !== undefined) {
+    const check = checkSortAttribute(product, query.sort_attribute.attribute);
+    if (!check.ok) issues.push({ ...check.issue, path: ["sort_attribute", ...check.issue.path] });
+    else order.push({ kind: "attribute", attribute: check.attribute, desc: query.sort_attribute.order === "DESC" });
+  }
+  for (const [index, value] of (query.sort ?? ["-created_at"]).entries()) {
+    const desc = value.startsWith("-");
+    const field = desc ? value.slice(1) : value;
+    if (field === "title") {
+      if (product === undefined) issues.push(issue(["sort", index], "NOT_ALLOWED", "按标题排序须给一个产品"));
+      else order.push({ kind: "title", title_attribute: product.title_attribute, desc });
+    } else order.push({ kind: field as "created_at" | "recommended", desc });
+  }
+  if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues);
+  return order;
+}
+
+export async function searchItems(tx: Tx, deps: QueryDeps, gameId: string, query: ItemQuery): Promise<Page<ItemRow>> {
+  const game = deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const filter = filterOf(catalog, query, null);
+  const order = orderOf(catalog, query);
+  const { rows, total } = await deps.items.search(tx, {
+    filter,
+    order,
+    offset: (query.page - 1) * query.page_size,
+    limit: query.page_size,
+  });
+  return pageResult(await rowsOf(tx, deps, game, catalog, rows), total, query);
+}
+
+export async function countItems(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  query: Filters & { readonly group_by: "PRODUCT" | "GRADE" },
+): Promise<{ groups: { key: string; count: number }[]; total: number }> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const issues: Issue[] = [];
+  if (query.group_by === "PRODUCT") {
+    if (query.conditions !== undefined) issues.push(issue(["conditions"], "NOT_ALLOWED", "按产品计数时不能带属性条件"));
+    if (query.grade !== undefined) issues.push(issue(["grade"], "NOT_ALLOWED", "按产品计数时不能带档位"));
+  } else if (query.product_id === undefined) issues.push(issue(["product_id"], "REQUIRED", "按档位计数时须给一个产品"));
+  if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues);
+  const groups = await deps.items.count(tx, filterOf(catalog, query, query.group_by), query.group_by);
+  return { groups, total: groups.reduce((sum, g) => sum + g.count, 0) };
+}
+
+async function recordOf(tx: Tx, deps: QueryDeps, gameId: string, itemId: string): Promise<ItemRecord> {
+  const [record] = isItemId(itemId) ? await deps.items.records(tx, gameId, [itemId.toLowerCase()]) : [];
+  if (record === undefined) throw new AppError("NOT_FOUND", { detail: `件 ${itemId}` });
+  return record;
+}
+
+/** Position as the API shows it: null for a single role (stored 0), the order within a many-role. */
+function apiPosition(catalog: Catalog, productId: string, role: string, position: number): number | null {
+  const declared = catalog.product(productId)?.sources.find((s) => s.role === role);
+  if (declared === undefined) return position;
+  return declared.many === null ? null : position;
+}
+
+export interface ItemDetail extends ItemRow {
+  readonly content: BlobRef;
+  readonly report: BlobRef | null;
+  readonly sources: {
+    readonly role: string;
+    readonly position: number | null;
+    readonly item: ItemSummary | null;
+    readonly missing: boolean;
+  }[];
+}
+
+export async function getItem(tx: Tx, deps: QueryDeps, gameId: string, itemId: string): Promise<ItemDetail> {
+  const game = deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const record = await recordOf(tx, deps, gameId, itemId);
+  const [row] = await rowsOf(tx, deps, game, catalog, [record]);
+  if (row === undefined) throw new Error(`No row built for item ${record.id}`);
+  const product = catalog.product(record.product_id);
+  const links = (await deps.items.sourcesOf(tx, [record.id])).sort((a, b) => {
+    const ra = product?.sources.findIndex((s) => s.role === a.role) ?? -1;
+    const rb = product?.sources.findIndex((s) => s.role === b.role) ?? -1;
+    return ra !== rb ? ra - rb : a.role !== b.role ? (a.role < b.role ? -1 : 1) : a.position - b.position;
+  });
+  const summaries = await summariesOf(
+    tx,
+    deps.items,
+    catalog,
+    links.map((l) => l.source_item_id),
+    isItemId,
+  );
+  return {
+    ...row,
+    content: record.content,
+    report: record.report,
+    sources: links.map((link, index) => {
+      const item = summaries[index] ?? null;
+      return {
+        role: link.role,
+        position: apiPosition(catalog, record.product_id, link.role, link.position),
+        item,
+        missing: item === null || item.purged,
+      };
+    }),
+  };
+}
+
+export async function itemLineage(tx: Tx, deps: QueryDeps, gameId: string, itemId: string) {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const record = await recordOf(tx, deps, gameId, itemId);
+  const links = await deps.items.lineage(tx, record.id);
+  const ids = [...new Set([record.id, ...links.map((l) => l.item_id), ...links.map((l) => l.source_item_id)])];
+  const nodes = await summariesOf(tx, deps.items, catalog, ids, isItemId);
+  const productOf = new Map(nodes.flatMap((n) => (n.purged ? [] : [[n.id, n.product_id] as const])));
+  return {
+    nodes,
+    edges: links.map((l) => ({
+      item_id: l.item_id,
+      source_item_id: l.source_item_id,
+      role: l.role,
+      position: apiPosition(catalog, productOf.get(l.item_id) ?? "", l.role, l.position),
+    })),
+  };
+}
+
+/** What a download needs: the stored file and the item's title (for the file name). */
+export async function itemFile(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  itemId: string,
+  kind: "content" | "report",
+): Promise<{ id: string; title: string; file: BlobRef }> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const record = await recordOf(tx, deps, gameId, itemId);
+  const file = kind === "content" ? record.content : record.report;
+  if (file === null) throw new AppError("ITEM_HAS_NO_REPORT", { detail: `件 ${itemId}` });
+  return { id: record.id, title: titleOf(catalog, record), file };
+}
+
+/** L2 (ADR-0040 §2.3): the row's rules; `code_default` from the code; the ETag covers the revision and the code. */
+export async function gradeLadder(tx: Tx, deps: QueryDeps, game: GameDeclaration, productId: string) {
+  const catalog = await deps.catalogs.load(tx, game.id);
+  const product = catalog.product(productId);
+  const row = await deps.ladders.read(tx, game.id, productId);
+  if (product === undefined || row === undefined) throw new AppError("NOT_FOUND", { detail: `产品 ${productId}` });
+  const declared = game.products.find((p) => p.id === productId);
+  const code = declared === undefined ? null : codeLadder(game.id, declared);
+  const refused = (code: string) => {
+    const definition = deps.errors.get(code);
+    if (definition === undefined) throw new Error(`Action reason ${code} is not registered`);
+    return { allowed: false, reason_code: code, reason: definition.title };
+  };
+  const view = {
+    product_id: productId,
+    source: row.source,
+    revision: row.revision,
+    grades: row.grades.map((g) => ({ id: g.id, title: g.title, groups: g.groups.map((group) => [...group]) })),
+    code_default:
+      code === null || code.source === "NONE"
+        ? null
+        : code.grades.map((g) => ({ id: g.id, title: g.title, groups: g.groups.map((group) => [...group]) })),
+    tombstones: [],
+    updated_at: null,
+    actions: {
+      save: product.active ? { allowed: true } : refused("PRODUCT_DEACTIVATED"),
+      reset: refused("GRADE_LADDER_NOT_OVERRIDDEN"),
+    },
+  };
+  return { view, etag: etagOf(row.revision, code === null ? "" : code.digest, digestOf(row.grades)) };
+}
+
+export { summaryOf, thumbnailsOf };

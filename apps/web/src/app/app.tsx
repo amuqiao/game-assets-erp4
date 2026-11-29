@@ -1,9 +1,11 @@
-// The providers around the router: antd (Chinese locale, theme, `App` for message and notification) and TanStack
-// Query. `createQueryClient` is shared with the tests.
+// The providers around the router: antd (Chinese locale, theme, `App` for message and notification), TanStack Query and
+// the kinds the detail drawer browses between. `createQueryClient` is shared with the tests.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
+import { DetailKindsContext } from "../components/detail-drawer.tsx";
+import { DETAIL_KINDS } from "./details.ts";
 import type { createAppRouter } from "./router.tsx";
 import { THEME } from "./theme.ts";
 
@@ -21,7 +23,9 @@ export function App({
     <ConfigProvider locale={zhCN} theme={THEME}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
+          <DetailKindsContext value={DETAIL_KINDS}>
+            <RouterProvider router={router} />
+          </DetailKindsContext>
         </QueryClientProvider>
       </AntApp>
     </ConfigProvider>

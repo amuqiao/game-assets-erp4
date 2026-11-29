@@ -104,15 +104,18 @@ export async function insertInputs(tx: Tx, jobId: string, inputs: readonly Input
   if (inputs.length === 0) return;
   await db(tx)
     .insert(jobInputs)
-    .values(inputs.map((i) => ({ job_id: jobId, role: i.role, ref_kind: i.ref_kind, ref_id: i.ref_id })));
+    .values(inputs.map((i) => ({ job_id: jobId, role: i.role, ref_kind: i.ref_kind, ref_id: i.ref_id })))
+    // Reopening a child binds its inputs again; a reference bound once stays one row (the order comes from params).
+    .onConflictDoNothing();
 }
 
 export async function insertOutputs(tx: Tx, jobId: string, outputs: readonly OutputRef[]): Promise<void> {
   if (outputs.length === 0) return;
   await db(tx)
     .insert(jobOutputs)
-    .values(outputs.map((o) => ({ job_id: jobId, ref_kind: o.ref_kind, ref_id: o.ref_id })))
-    .onConflictDoNothing();
+    // The registrant's order is kept as `position` (ADR-0012 §2): `first` is position 0.
+    .values(outputs.map((o, position) => ({ job_id: jobId, ref_kind: o.ref_kind, ref_id: o.ref_id, position })))
+    .onConflictDoNothing({ target: [jobOutputs.job_id, jobOutputs.ref_kind, jobOutputs.ref_id] });
 }
 
 export async function readJob(tx: Tx, id: string): Promise<JobRow | undefined> {
@@ -378,15 +381,6 @@ export async function attemptsByIds(tx: Tx, ids: readonly string[]): Promise<Att
   return rows.map(asAttempt);
 }
 
-export async function countOutputs(tx: Tx, jobId: string): Promise<{ count: number; first: OutputRef | null }> {
-  const rows = await db(tx)
-    .select({ ref_kind: jobOutputs.ref_kind, ref_id: jobOutputs.ref_id })
-    .from(jobOutputs)
-    .where(eq(jobOutputs.job_id, jobId))
-    .orderBy(asc(jobOutputs.ref_kind), asc(jobOutputs.ref_id));
-  return { count: rows.length, first: rows[0] ?? null };
-}
-
 export async function readInputs(tx: Tx, jobId: string): Promise<InputRef[]> {
   const rows = await db(tx).select().from(jobInputs).where(eq(jobInputs.job_id, jobId));
   return rows.map((r) => ({ role: r.role, ref_kind: r.ref_kind as InputRef["ref_kind"], ref_id: r.ref_id }));
@@ -406,4 +400,173 @@ export async function heartbeat(tx: Tx, executorId: string, now: Date): Promise<
 
 export async function readWorkers(tx: Tx): Promise<{ executor_id: string; started_at: Date; heartbeat_at: Date }[]> {
   return db(tx).select().from(workers);
+}
+
+/** J1 filters as the engine reads them (ADR-0040 §2.2); every field optional, all of them AND-ed. */
+export interface JobFilter {
+  /** `null` for platform-level Jobs (`scope = PLATFORM`). */
+  readonly game_id: string | null;
+  readonly types?: readonly string[];
+  /** Types left out (visibility filtering by the registry). */
+  readonly exclude_types?: readonly string[];
+  readonly states?: readonly JobState[];
+  readonly sources?: readonly string[];
+  readonly root_only?: boolean;
+  readonly parent_job_id?: string;
+  readonly root_job_id?: string;
+  readonly handled?: boolean;
+  readonly target_kind?: string;
+  readonly target_id?: string;
+  readonly target_action?: string;
+  readonly input_ref?: { readonly kind: string; readonly id: string };
+  readonly output_ref?: { readonly kind: string; readonly id: string };
+  readonly source_ref_id?: string;
+  readonly created_at_from?: Date;
+  readonly created_at_to?: Date;
+  readonly finished_at_from?: Date;
+  readonly finished_at_to?: Date;
+  /** A suffix of the id (short code), lower-case. */
+  readonly id_suffix?: string;
+}
+
+export type JobSortKey = "created_at" | "started_at" | "finished_at";
+export interface JobSort {
+  readonly key: JobSortKey;
+  readonly desc: boolean;
+}
+
+function filterSql(filter: JobFilter) {
+  const where = [
+    filter.game_id === null ? sql`${jobs.game_id} IS NULL` : eq(jobs.game_id, filter.game_id),
+    filter.types === undefined ? undefined : inArray(jobs.type, [...filter.types, ""]),
+    filter.exclude_types === undefined || filter.exclude_types.length === 0
+      ? undefined
+      : sql`${jobs.type} NOT IN (${sql.join(
+          filter.exclude_types.map((t) => sql`${t}`),
+          sql`, `,
+        )})`,
+    filter.states === undefined ? undefined : inArray(jobs.state, [...filter.states]),
+    filter.sources === undefined ? undefined : inArray(jobs.source, [...filter.sources]),
+    filter.root_only === true ? sql`${jobs.parent_job_id} IS NULL` : undefined,
+    filter.root_only === false ? sql`${jobs.parent_job_id} IS NOT NULL` : undefined,
+    // Ids compared as text: a malformed id matches nothing instead of failing the cast.
+    filter.parent_job_id === undefined ? undefined : sql`${jobs.parent_job_id}::text = ${filter.parent_job_id}`,
+    filter.root_job_id === undefined ? undefined : sql`${jobs.root_job_id}::text = ${filter.root_job_id}`,
+    filter.handled === undefined ? undefined : eq(jobs.handled, filter.handled),
+    filter.target_kind === undefined ? undefined : eq(jobs.target_kind, filter.target_kind),
+    filter.target_id === undefined ? undefined : eq(jobs.target_id, filter.target_id),
+    filter.target_action === undefined ? undefined : eq(jobs.target_action, filter.target_action),
+    filter.input_ref === undefined
+      ? undefined
+      : sql`EXISTS (SELECT 1 FROM jobs.job_inputs i WHERE i.job_id = ${jobs.id} AND i.ref_kind = ${filter.input_ref.kind} AND i.ref_id = ${filter.input_ref.id})`,
+    filter.output_ref === undefined
+      ? undefined
+      : sql`EXISTS (SELECT 1 FROM jobs.job_outputs o WHERE o.job_id = ${jobs.id} AND o.ref_kind = ${filter.output_ref.kind} AND o.ref_id = ${filter.output_ref.id})`,
+    filter.source_ref_id === undefined ? undefined : eq(jobs.source_ref_id, filter.source_ref_id),
+    filter.created_at_from === undefined ? undefined : sql`${jobs.created_at} >= ${filter.created_at_from}`,
+    filter.created_at_to === undefined ? undefined : sql`${jobs.created_at} < ${filter.created_at_to}`,
+    filter.finished_at_from === undefined ? undefined : sql`${jobs.finished_at} >= ${filter.finished_at_from}`,
+    filter.finished_at_to === undefined ? undefined : sql`${jobs.finished_at} < ${filter.finished_at_to}`,
+    filter.id_suffix === undefined
+      ? undefined
+      : sql`right(${jobs.id}::text, ${filter.id_suffix.length}) = ${filter.id_suffix}`,
+  ];
+  return and(...where.filter((w) => w !== undefined));
+}
+
+/** One page of Jobs: the sort keys in order (missing times last), the id breaking ties in the first key's direction. */
+export async function listJobs(
+  tx: Tx,
+  filter: JobFilter,
+  sort: readonly JobSort[],
+  page: { readonly offset: number; readonly limit: number },
+): Promise<{ rows: JobRow[]; total: number }> {
+  const where = filterSql(filter);
+  const keys = sort.length === 0 ? [{ key: "created_at" as const, desc: true }] : sort;
+  const order = keys.map((k) => (k.desc ? sql`${jobs[k.key]} DESC NULLS LAST` : sql`${jobs[k.key]} ASC NULLS LAST`));
+  order.push((keys[0] as JobSort).desc ? sql`${jobs.id} DESC` : sql`${jobs.id} ASC`);
+  const rows = await db(tx)
+    .select()
+    .from(jobs)
+    .where(where)
+    .orderBy(...order)
+    .offset(page.offset)
+    .limit(page.limit);
+  const [counted] = await db(tx).select({ n: sql<number>`count(*)::int` }).from(jobs).where(where);
+  return { rows: rows.map(asJob), total: counted?.n ?? 0 };
+}
+
+/** Every node of these trees, without locks. */
+export async function readTrees(tx: Tx, rootIds: readonly string[]): Promise<JobRow[]> {
+  if (rootIds.length === 0) return [];
+  const rows = await db(tx)
+    .select()
+    .from(jobs)
+    .where(inArray(jobs.root_job_id, [...rootIds]));
+  return rows.map(asJob);
+}
+
+/** Every attempt of every node of these trees. */
+export async function readTreesAttempts(
+  tx: Tx,
+  rootIds: readonly string[],
+): Promise<(AttemptRow & { parent_job_id: string | null })[]> {
+  if (rootIds.length === 0) return [];
+  const rows = await db(tx)
+    .select({ attempt: attempts, parent_job_id: jobs.parent_job_id })
+    .from(attempts)
+    .innerJoin(jobs, eq(jobs.id, attempts.job_id))
+    .where(inArray(jobs.root_job_id, [...rootIds]))
+    .orderBy(asc(attempts.job_id), asc(attempts.attempt));
+  return rows.map((r) => ({ ...asAttempt(r.attempt), parent_job_id: r.parent_job_id }));
+}
+
+/** The inputs of these Jobs, by Job id. */
+export async function readInputsOf(tx: Tx, jobIds: readonly string[]): Promise<Map<string, InputRef[]>> {
+  const byJob = new Map<string, InputRef[]>(jobIds.map((id) => [id, []]));
+  if (jobIds.length === 0) return byJob;
+  const rows = await db(tx)
+    .select()
+    .from(jobInputs)
+    .where(inArray(jobInputs.job_id, [...jobIds]))
+    .orderBy(asc(jobInputs.job_id), asc(jobInputs.role), asc(jobInputs.ref_kind), asc(jobInputs.ref_id));
+  for (const r of rows)
+    byJob.get(r.job_id)?.push({ role: r.role, ref_kind: r.ref_kind as InputRef["ref_kind"], ref_id: r.ref_id });
+  return byJob;
+}
+
+/** The number of outputs of these Jobs and the first one (the lowest `position`), by Job id. */
+export async function readOutputsOf(
+  tx: Tx,
+  jobIds: readonly string[],
+): Promise<Map<string, { count: number; first: OutputRef | null }>> {
+  const byJob = new Map<string, { count: number; first: OutputRef | null }>(
+    jobIds.map((id) => [id, { count: 0, first: null }]),
+  );
+  if (jobIds.length === 0) return byJob;
+  const ids = sql.join(
+    jobIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const result = await db(tx).execute<{ job_id: string; n: number; ref_kind: string; ref_id: string }>(sql`
+    SELECT DISTINCT ON (job_id) job_id, count(*) OVER (PARTITION BY job_id)::int AS n, ref_kind, ref_id
+    FROM jobs.job_outputs WHERE job_id IN (${ids})
+    ORDER BY job_id, position`);
+  for (const r of result.rows) byJob.set(r.job_id, { count: r.n, first: { ref_kind: r.ref_kind, ref_id: r.ref_id } });
+  return byJob;
+}
+
+/** Unfinished Jobs that bound any of these references as inputs (a holder blocks deleting the referenced object). */
+export async function inputHolders(
+  tx: Tx,
+  refKind: string,
+  refIds: readonly string[],
+): Promise<{ ref_id: string; job_id: string; type: string }[]> {
+  if (refIds.length === 0) return [];
+  return db(tx)
+    .select({ ref_id: jobInputs.ref_id, job_id: jobs.id, type: jobs.type })
+    .from(jobInputs)
+    .innerJoin(jobs, eq(jobs.id, jobInputs.job_id))
+    .where(and(eq(jobInputs.ref_kind, refKind), inArray(jobInputs.ref_id, [...refIds]), inArray(jobs.state, ACTIVE)))
+    .orderBy(asc(jobInputs.ref_id), asc(jobs.id));
 }

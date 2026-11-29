@@ -1,6 +1,16 @@
-// @erp4/sdk/testing: a fake `GameContext` for game unit tests (ADR-0028 §3): inputs and evidence are given up front,
-// time and seed are fixed, progress and log lines are recorded, `fail` throws `GameFailure` like the engine expects.
-import type { ComputeTask, Evidence, GameContext, InputItem } from "../context.ts";
+// @erp4/sdk/testing: fake contexts for game unit tests (ADR-0028 §3): inputs and evidence are given up front, time and
+// seed are fixed, progress and log lines are recorded, `fail` throws `GameFailure` like the engine expects. The
+// orchestration fake runs steps once (in order, recorded), records submitted children and answers `awaitChildren` from
+// the outcomes the test gives (or from a `children` function that plays the child).
+import type {
+  ChildOutcome,
+  ChildrenOutcome,
+  ComputeTask,
+  Evidence,
+  GameContext,
+  InputItem,
+  OrchestrationContext,
+} from "../context.ts";
 import { GameFailure } from "../errors.ts";
 
 export interface FakeContextOptions<P> {
@@ -47,6 +57,9 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
       if (item === undefined) throw new Error(`Fake context: no input ${role}[${index}]`);
       return item;
     },
+    async readOptionalInput(role, index = 0) {
+      return options.inputs?.[role]?.[index] ?? null;
+    },
     async readEvidence(id) {
       const evidence = options.evidence?.find((e) => e.id === id);
       if (evidence === undefined) throw new Error(`Fake context: no evidence ${id}`);
@@ -65,5 +78,69 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
       throw new GameFailure(code, detail);
     },
     log: { info: log("info"), warn: log("warn"), error: log("error") },
+  };
+}
+
+/** A child the fake orchestration recorded. */
+export interface FakeSubmittedChild {
+  readonly callKey: string;
+  readonly type: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly required: boolean;
+}
+
+export interface FakeOrchestrationOptions<P> extends FakeContextOptions<P> {
+  /**
+   * How each submitted child ends: an outcome per call key, or a function playing the child (e.g. running the
+   * child type's own `execute` with a fake context). A missing outcome makes `awaitChildren` throw.
+   */
+  readonly children?:
+    | Readonly<Record<string, ChildOutcome>>
+    | ((child: FakeSubmittedChild) => ChildOutcome | Promise<ChildOutcome>);
+}
+
+export interface FakeOrchestrationContext<P> extends FakeContext<P>, OrchestrationContext<P> {
+  /** Names of the steps run, in order. */
+  readonly steps: readonly string[];
+  readonly submitted: readonly FakeSubmittedChild[];
+}
+
+export function createFakeOrchestrationContext<P>(options: FakeOrchestrationOptions<P>): FakeOrchestrationContext<P> {
+  const base = createFakeContext(options);
+  const steps: string[] = [];
+  const submitted: FakeSubmittedChild[] = [];
+  const outcomeOf = async (callKey: string): Promise<ChildOutcome> => {
+    const child = submitted.find((c) => c.callKey === callKey);
+    if (child === undefined) throw new Error(`Fake orchestration: no child was submitted under ${callKey}`);
+    const given = typeof options.children === "function" ? await options.children(child) : options.children?.[callKey];
+    if (given === undefined) throw new Error(`Fake orchestration: no outcome given for child ${callKey}`);
+    return given;
+  };
+  return {
+    ...base,
+    steps,
+    submitted,
+    async step(name, work) {
+      steps.push(name);
+      return work();
+    },
+    async submitChild(callKey, type, params, submitOptions) {
+      if (submitted.some((c) => c.callKey === callKey))
+        throw new Error(`Fake orchestration: call key ${callKey} submitted twice`);
+      submitted.push({ callKey, type, params, required: submitOptions.required });
+    },
+    async awaitChildren(callKeys): Promise<ChildrenOutcome> {
+      const children: Record<string, ChildOutcome> = {};
+      for (const callKey of callKeys) {
+        const outcome = await outcomeOf(callKey);
+        const child = submitted.find((c) => c.callKey === callKey);
+        // As in the engine: a required child that did not succeed ends the attempt (JOB_CHILD_FAILED); the code after
+        // the wait never runs.
+        if (child?.required === true && outcome.state !== "SUCCEEDED")
+          throw new GameFailure("JOB_CHILD_FAILED", `${callKey}: ${outcome.code}`);
+        children[callKey] = outcome;
+      }
+      return { kind: "DONE", children };
+    },
   };
 }

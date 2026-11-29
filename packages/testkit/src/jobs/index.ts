@@ -1,4 +1,6 @@
 // @erp4/testkit/jobs: fixture Job types and an engine harness for integration tests (ADR-0037).
+
+export { createTestClock, type TestClock } from "./clock.ts";
 export {
   FIXTURE_ERRORS,
   FIXTURE_QUEUES,

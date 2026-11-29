@@ -1,0 +1,293 @@
+// 素材库 (ADR-0036 §2, list template): a tab per product with its item count (I3 by product), then the toolbar — name
+// search, grade filter, attribute conditions, sort, table / card view — the applied-filter chips, and the items of the
+// product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
+// card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
+// Rows and cards can be selected across pages: the batch bar compares 2–4 of them and exports their attribute sheet
+// as CSV (batch delete and the original-file ZIP arrive in M5). 「列」 hides attribute columns, kept in this browser.
+import { getRouteApi } from "@tanstack/react-router";
+import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
+import { type ReactNode, useState } from "react";
+import { errorTitle } from "../../api/client.ts";
+import { useProducts } from "../../api/queries/games.ts";
+import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
+import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
+import { attributeColumn, attributeColumnKey } from "../../components/item/attribute-column.tsx";
+import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { BatchBar } from "../../components/list/batch-bar.tsx";
+import { CardGrid } from "../../components/list/card-grid.tsx";
+import { ColumnSetting, useHiddenColumns } from "../../components/list/column-setting.tsx";
+import { FilterChips } from "../../components/list/filter-chips.tsx";
+import { Toolbar } from "../../components/list/toolbar.tsx";
+import { useSelection } from "../../components/list/use-selection.ts";
+import { type ListColumn, ListTable, type SortOrder } from "../../components/list-table.tsx";
+import { PageContainer } from "../../components/page-container.tsx";
+import { StatusTag } from "../../components/status-tag.tsx";
+import { ITEM_MARKS } from "../../dicts/index.ts";
+import { conditionFields } from "../../lib/conditions.ts";
+import { formatAbsolute, formatRelative } from "../../lib/format.ts";
+import { ItemBatchActions } from "./batch.tsx";
+import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
+import { DEFAULT_SORT, type ItemsSearch, PAGE_SIZE } from "./search.ts";
+
+const route = getRouteApi("/games/$gameId/items");
+
+/** The table header's sort state for a column key, read from the URL. */
+function orderOf(search: ItemsSearch, key: string): SortOrder {
+  if (search.sort_attribute !== undefined)
+    return attributeColumnKey(search.sort_attribute.attribute) === key
+      ? search.sort_attribute.order === "ASC"
+        ? "ascend"
+        : "descend"
+      : null;
+  const sort = search.sort ?? DEFAULT_SORT;
+  if (sort === key) return "ascend";
+  return sort === `-${key}` ? "descend" : null;
+}
+
+/** A header click as URL state: a fixed sort (`title`, `created_at`) or an attribute (`attr:<name>`). */
+function sortPatch(key: string, order: SortOrder): Pick<ItemsSearch, "sort" | "sort_attribute"> {
+  if (order === null) return { sort: undefined, sort_attribute: undefined };
+  if (key.startsWith("attr:"))
+    return { sort: undefined, sort_attribute: { attribute: key.slice(5), order: order === "ascend" ? "ASC" : "DESC" } };
+  const sort = `${order === "descend" ? "-" : ""}${key}` as ItemsSearch["sort"];
+  return { sort: sort === DEFAULT_SORT ? undefined : sort, sort_attribute: undefined };
+}
+
+export function ItemsPage() {
+  const { gameId } = route.useParams();
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const [panelOpen, setPanelOpen] = useState(search.conditions !== undefined);
+  const products = useProducts(gameId);
+  const active = products.data?.items.filter((p) => p.deactivated_at === null) ?? [];
+  const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
+  const ladder = useGradeLadder(gameId, product?.id);
+  const filters = {
+    ...(search.grade ? { grade: search.grade } : {}),
+    ...(search.conditions ? { conditions: search.conditions } : {}),
+    ...(search.q ? { q: search.q } : {}),
+  };
+  const query: ItemQuery = {
+    product_id: product?.id ?? "",
+    ...filters,
+    page: search.page ?? 1,
+    page_size: PAGE_SIZE,
+    sort: [search.sort ?? DEFAULT_SORT],
+    ...(search.sort_attribute ? { sort_attribute: search.sort_attribute } : {}),
+  };
+  const items = useItemSearch(gameId, query, product !== undefined);
+  const productCounts = useItemCounts(gameId, { group_by: "PRODUCT", ...(search.q ? { q: search.q } : {}) });
+  const { grade: _grade, ...gradeFilters } = filters;
+  const gradeCounts = useItemCounts(
+    gameId,
+    { group_by: "GRADE", product_id: product?.id ?? "", ...gradeFilters },
+    product !== undefined,
+  );
+
+  const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
+    void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
+  const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
+  const selection = useSelection(`${product?.id}`);
+  const [hidden, setHidden] = useHiddenColumns(`${gameId}:items:${product?.id ?? ""}`);
+  const drawer = useDrawerHistory(
+    openId !== undefined,
+    (next, options) =>
+      void navigate({
+        search: (prev) => ({ ...prev, open: next as ItemsSearch["open"] }),
+        replace: options.replace,
+        state: options.drawer === undefined ? {} : { drawer: options.drawer },
+      }),
+  );
+
+  if (products.isPending) return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 8 }} />;
+  if (products.isError)
+    return <Alert type="error" showIcon title={errorTitle(products.error)} style={{ margin: 16 }} />;
+  if (product === undefined)
+    return (
+      <Result
+        status="404"
+        title={search.product === undefined ? "这个游戏还没有产品" : `没有产品「${search.product}」`}
+        extra={
+          search.product === undefined ? null : (
+            <Button type="primary" onClick={() => void navigate({ search: {} })}>
+              回到素材库
+            </Button>
+          )
+        }
+      />
+    );
+
+  const fields = conditionFields(product, products.data.items);
+  const counts = new Map(productCounts.data?.groups.map((g) => [g.key, g.count]));
+  const now = Date.now();
+  const sorted = (key: string) => ({ sorter: true, sortOrder: orderOf(search, key) });
+  const columns: ListColumn<ItemRow>[] = [
+    {
+      key: "thumbnail",
+      title: "图",
+      render: (_, row) => (
+        <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size={40} />
+      ),
+    },
+    {
+      key: "title",
+      title: "名称",
+      ...sorted("title"),
+      render: (_, row) => (
+        <Flex gap={4} align="center" wrap>
+          <Typography.Text strong>{row.title}</Typography.Text>
+          {row.recommended ? (
+            <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
+          ) : null}
+        </Flex>
+      ),
+    },
+    {
+      key: "grade",
+      title: "档位",
+      nowrap: true,
+      render: (_, row) => <GradeTag grade={row.grade} ladder={ladder.data} />,
+    },
+    ...product.attributes
+      .filter((attr) => attr.name !== product.title_attribute && !hidden.includes(attr.name))
+      .map((attr) => ({
+        ...attributeColumn<ItemRow>(attr),
+        ...(attr.type === "LIST" ? {} : sorted(attributeColumnKey(attr.name))),
+      })),
+    {
+      key: "created_at",
+      title: "创建时间",
+      nowrap: true,
+      ...sorted("created_at"),
+      render: (_, row) => (
+        <Tooltip title={formatAbsolute(row.created_at)}>
+          <span>{formatRelative(row.created_at, now)}</span>
+        </Tooltip>
+      ),
+    },
+  ];
+  const chips = filterChips(search, ladder.data, fields, (patch) => set(patch));
+  const page = {
+    current: search.page ?? 1,
+    pageSize: PAGE_SIZE,
+    onChange: (next: number) => set({ page: next }, false),
+  };
+  const view = search.view ?? "table";
+  const rows = items.data?.items ?? [];
+  const filtered = chips.length > 0;
+
+  let body: ReactNode;
+  if (items.isError) body = <Alert type="error" showIcon title={errorTitle(items.error)} />;
+  else if (!items.isPending && items.data.total === 0)
+    body = filtered ? (
+      <Empty description="没有符合条件的件">
+        <Button onClick={() => set({ q: undefined, grade: undefined, conditions: undefined })}>清除筛选</Button>
+      </Empty>
+    ) : (
+      <Empty description={`还没有${product.title}：用「新建生产」产出后会出现在这里`} />
+    );
+  else if (view === "card")
+    body = (
+      <CardGrid<ItemRow>
+        dataSource={rows}
+        total={items.data?.total ?? 0}
+        loading={items.isFetching}
+        rowKey={(row) => row.id}
+        cover={(row) => (
+          <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size="cover" />
+        )}
+        title={(row) => row.title}
+        status={(row) => <GradeTag grade={row.grade} ladder={ladder.data} />}
+        onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
+        activeKey={openId}
+        page={page}
+        selection={selection}
+      />
+    );
+  else
+    body = (
+      <ListTable<ItemRow>
+        dataSource={rows}
+        total={items.data?.total ?? 0}
+        loading={items.isFetching}
+        columns={columns}
+        rowKey={(row) => row.id}
+        widthKey={`${gameId}:items:${product.id}`}
+        onRowClick={(row) => drawer.openFromList(`item:${row.id}`)}
+        activeRowKey={openId}
+        page={page}
+        onSort={(key, order) => set(sortPatch(key, order))}
+        selection={selection}
+      />
+    );
+
+  return (
+    <PageContainer
+      title="素材库"
+      tabs={active.map((p) => ({
+        key: p.id,
+        label: (
+          <Flex gap={6} align="center">
+            <ProductIcon product={p} />
+            <span>
+              {p.title} {counts.get(p.id) ?? (productCounts.data ? 0 : "")}
+            </span>
+          </Flex>
+        ),
+      }))}
+      activeTab={product.id}
+      onTabChange={(key) => void navigate({ search: { product: key, ...(search.view ? { view: search.view } : {}) } })}
+    >
+      <Flex vertical gap="small">
+        <Toolbar
+          search={{
+            value: search.q ?? "",
+            placeholder: "搜索名称或短码",
+            onSearch: (q) => set({ q: q === "" ? undefined : q }),
+          }}
+          filters={
+            <>
+              <GradeFilter
+                ladder={ladder.data}
+                counts={gradeCounts.data ? new Map(gradeCounts.data.groups.map((g) => [g.key, g.count])) : undefined}
+                value={search.grade}
+                onChange={(grade) => set({ grade })}
+              />
+              <ConditionToggle
+                count={search.conditions?.length ?? 0}
+                open={panelOpen}
+                onToggle={() => setPanelOpen(!panelOpen)}
+              />
+            </>
+          }
+          sort={<SortSelect product={product} search={search} onChange={(patch) => set(patch)} />}
+          view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
+          columns={
+            <ColumnSetting
+              columns={product.attributes
+                .filter((attr) => attr.name !== product.title_attribute)
+                .map((attr) => ({ key: attr.name, title: attr.title }))}
+              hidden={hidden}
+              onChange={setHidden}
+              disabled={view === "card"}
+            />
+          }
+        />
+        {panelOpen ? (
+          <ConditionPanel
+            key={`${product.id}:${JSON.stringify(search.conditions ?? [])}`}
+            fields={fields}
+            applied={search.conditions}
+            onApply={(conditions) => set({ conditions })}
+          />
+        ) : null}
+        <FilterChips chips={chips} onClearAll={() => set({ q: undefined, grade: undefined, conditions: undefined })} />
+        {body}
+      </Flex>
+      <BatchBar count={selection.keys.length} onClear={selection.clear}>
+        <ItemBatchActions gameId={gameId} ids={selection.keys} product={product} ladder={ladder.data} />
+      </BatchBar>
+      <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
+    </PageContainer>
+  );
+}

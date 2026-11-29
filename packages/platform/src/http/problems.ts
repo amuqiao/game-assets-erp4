@@ -56,6 +56,8 @@ function asAppError(error: FastifyError, request: FastifyRequest): AppError | un
         errors: [{ pointer: "", code: "TYPE_MISMATCH", message: "请求体不是合法的 JSON" }],
       });
   }
+  // Upload limits (@fastify/multipart: file size, parts, files, fields) all answer 413.
+  if (error.statusCode === 413) return new AppError("PAYLOAD_TOO_LARGE");
   // Other framework client errors (bad content length, malformed JSON surfaced as SyntaxError, ...).
   if (error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500)
     return new AppError("INVALID_REQUEST", { detail: error.message });

@@ -1,8 +1,10 @@
 // Fixture Job types (ADR-0037): engine behaviour exercised without any business module. Namespace `fixture`.
+
 import { type AnyJobType, defineJob, defineQueue, type OrchestrationContext, type QueueDeclaration } from "@erp4/jobs";
 import { AppError, currentContext, defineErrors } from "@erp4/platform";
 import { defineComputeTask } from "@erp4/sdk";
 import { z } from "zod";
+import type { TestClock } from "./clock.ts";
 import type { Probe } from "./probe.ts";
 
 export const FIXTURE_ERRORS = defineErrors([
@@ -29,6 +31,8 @@ const leaf = { visibility: "PUBLIC", kind: "PLAIN", execution: "LEAF", queue: FI
 
 export interface FixtureOptions {
   readonly probe: Probe;
+  /** The engine's clock: fixtures move it past deadlines instead of sleeping. */
+  readonly clock: TestClock;
   /** Overrides the code version of every fixture type (simulates changed game code). */
   readonly codeVersion?: string;
 }
@@ -52,7 +56,7 @@ async function runChildren(
 }
 
 export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
-  const { probe } = options;
+  const { probe, clock } = options;
   const version = options.codeVersion === undefined ? {} : { codeVersion: options.codeVersion };
 
   const ok = defineJob({
@@ -60,8 +64,12 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...version,
     type: "fixture.ok",
     title: "夹具：成功",
-    description: "Doubles a value; may record spending and an output.",
-    params: z.strictObject({ value: z.int(), cost_micros: z.int().min(1).optional() }),
+    description: "Doubles a value; may record spending; registers `outputs` in order (default: one output).",
+    params: z.strictObject({
+      value: z.int(),
+      cost_micros: z.int().min(1).optional(),
+      outputs: z.array(z.string()).min(1).optional(),
+    }),
     result: Value,
     errors: [],
     async execute(ctx, params) {
@@ -77,7 +85,8 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
       return { value: params.value * 2 };
     },
     async commit(_tx, success) {
-      return { outputs: [{ ref_kind: "ITEM", ref_id: `item-${success.job_id}` }] };
+      const refs = success.params.outputs ?? [`item-${success.job_id}`];
+      return { result: success.result, outputs: refs.map((ref_id) => ({ ref_kind: "ITEM" as const, ref_id })) };
     },
   });
 
@@ -204,7 +213,50 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
-  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned, flakyDeadline, commitRejects];
+  // The admission hook and the success hook (ADR-0014 §3–§4): the hook refuses on demand, binds `refs` (with a
+  // duplicate, which binds once) and freezes `frozen`; the step returns a reference, the commit builds the final result
+  // from it, the parameters and the basis.
+  const hooked = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.hooked",
+    title: "夹具：受理与成功钩子",
+    description: "Its admission hook freezes and binds; its commit turns the step's reference into the result.",
+    params: z.strictObject({
+      value: z.int(),
+      refs: z.array(z.string()).default([]),
+      refuse: z.boolean().default(false),
+    }),
+    result: z.strictObject({ value: z.int(), frozen: z.string(), inherited: z.string().nullable(), ref: z.string() }),
+    errors: ["FIXTURE_BROKEN"],
+    async admit(_tx, request) {
+      if (request.params.refuse) throw new AppError("FIXTURE_BROKEN", { detail: "hook refused" });
+      return {
+        basis: { frozen: `v${request.params.value}`, inherited: null },
+        inputs: [...request.params.refs, ...request.params.refs.slice(0, 1)].map((ref_id) => ({
+          role: "src",
+          ref_kind: "ITEM" as const,
+          ref_id,
+        })),
+      };
+    },
+    async execute(_ctx, params) {
+      return { ref: `ref-${params.value}` };
+    },
+    async commit(_tx, success) {
+      return {
+        result: {
+          value: success.params.value * 2,
+          frozen: String(success.basis.frozen),
+          inherited: success.basis.inherited === null ? null : String(success.basis.inherited),
+          ref: success.result.ref,
+        },
+        outputs: [{ ref_kind: "ITEM", ref_id: success.result.ref }],
+      };
+    },
+  });
+
+  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned, flakyDeadline, commitRejects, hooked];
   const orchestration = {
     visibility: "PUBLIC",
     execution: "ORCHESTRATED",
@@ -297,6 +349,24 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
+  // Hands back exactly what waiting returned (ADR-0015 §2): optional children's ends, with their codes.
+  const collect = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.collect",
+    title: "夹具：收集结果",
+    description: "Submits the listed children and returns what awaitChildren returned, unchanged.",
+    kind: "COMPOSITE",
+    params: z.strictObject({ children: z.array(ChildSpec).min(1) }),
+    result: z.strictObject({ waited: z.unknown() }),
+    errors: [],
+    async run(ctx, params) {
+      for (const child of params.children)
+        await ctx.submitChild(child.key, child.type, child.params, { required: child.required });
+      return { waited: await ctx.awaitChildren(params.children.map((c) => c.key)) };
+    },
+  });
+
   const deadlineParent = defineJob({
     ...parent,
     type: "fixture.deadline_parent",
@@ -340,7 +410,8 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     result: z.strictObject({ done: z.literal(true) }),
     errors: [],
     async run(ctx) {
-      await ctx.step("slow", () => new Promise<void>((resolve) => setTimeout(resolve, 900)));
+      // The step "takes" 900 ms of a 300 ms budget: the clock jumps instead of the test sleeping.
+      await ctx.step("slow", async () => clock.advance(900));
       await ctx.step("after", () => probe.record(ctx.job_id, ctx.attempt, "after-deadline"));
       return { done: true as const };
     },
@@ -364,7 +435,29 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
-  return [...leafTypes, parent, batch, steps, drifting, deadlineParent, swallowing, lateSteps, progress];
+  // A parent whose hook freezes `inherited`, which its children's basis takes over their own hook's.
+  const hookedParent = defineJob({
+    ...parent,
+    type: "fixture.hooked_parent",
+    title: "夹具：钩子父任务",
+    async admit() {
+      return { basis: { inherited: "from-parent" } };
+    },
+  });
+
+  return [
+    ...leafTypes,
+    parent,
+    batch,
+    steps,
+    drifting,
+    collect,
+    deadlineParent,
+    swallowing,
+    lateSteps,
+    progress,
+    hookedParent,
+  ];
 }
 
 export const fixtureQueues = (): QueueDeclaration[] => [

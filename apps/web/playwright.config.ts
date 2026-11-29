@@ -17,6 +17,10 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: false,
     // The proxy target is never reached: every /api request is fulfilled by the test.
-    env: { ERP4_WEB_PORT: String(PORT), ERP4_API_URL: "http://127.0.0.1:9" },
+    env: {
+      ERP4_WEB_PORT: String(PORT),
+      ERP4_API_URL: "http://127.0.0.1:9",
+      ERP4_VITE_CACHE_DIR: "node_modules/.vite-layout",
+    },
   },
 });

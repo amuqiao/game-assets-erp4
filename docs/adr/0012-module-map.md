@@ -36,7 +36,8 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 - 跨模块只存 id，不建外键、不级联；写入时调对方服务校验存在，删除时经引用检查器（ADR-0013）。
 - 校验存在与删除之间的竞态用行锁封住：`items` 合同提供 `lockAlive(tx, ids)`（`SELECT … FOR SHARE`，件须在库），Job 受理与册放置在自己的事务里调用；删除先 `FOR UPDATE` 锁件行再跑引用检查器（ADR-0020）。
 - 同步调用即可，不用事件总线；需要「某事发生后」做事的，放进同一用例的事务里显式调用。
-- 平台包（`jobs`、`audit`）不认识任何业务词；需要业务关系（如「用某件作输入的 Job」）时，平台存中性结构（`job_inputs(job_id, ref_kind, ref_id, role)`），业务词由前端与调用方赋予。产出同理：`job_outputs(job_id, ref_kind, ref_id)` 与 `job_inputs` 对称，Job 表示带产出摘要 `outputs: { count, first }`，列表可按 `input_ref_*` / `output_ref_*` 反查。
+- 平台包（`jobs`、`audit`）不认识任何业务词；需要业务关系（如「用某件作输入的 Job」）时，平台存中性结构（`job_inputs(job_id, ref_kind, ref_id, role)`），业务词由前端与调用方赋予。产出同理：`job_outputs(job_id, ref_kind, ref_id)` 与 `job_inputs` 对称，带登记方给定的顺序 `position`，`first` 取第一位；Job 表示带产出 `outputs: { count, first }`（`first` 是中性引用 `{ ref_kind, ref_id }`），列表可按 `input_ref_*` / `output_ref_*` 反查。
+- Job 的机制与 HTTP 接口（`/jobs` 的提交、列表、详情、重试、取消、尝试）都归平台 `jobs`，对所有已登记类型通用；业务模块与游戏只登记 Job 类型（参数、执行逻辑、错误码）与它的受理钩子（如产件锁原料），不提供 `/jobs` 路由（对齐 Kiln：`kiln/jobs/runtime/http.py` 的 `jobs_router` 由 host 以全部类型装配一次）。
 - 需要「反向」关系时由依赖方提供查询，不让被依赖方反查：件所在册位是 `albums` 的 `GET /album-placements?item_id=`，`items` 不依赖 `albums`。
 
 ### 3. 游戏数据隔离

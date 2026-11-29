@@ -42,7 +42,7 @@ const bind = defineJob({
   inputs: ["cover"],
   max_items: 2,
   preferences: { allowed: ["neat"], default: "neat" },
-  params: z.strictObject({ cover: itemRef("sticker") }),
+  params: z.strictObject({ cover: itemRef("sticker").meta({ title: "封面" }) }),
   paid: true,
   execution: "LEAF",
   async execute() {
@@ -56,7 +56,7 @@ const count = defineJob({
   description: "数一数",
   kind: "PLAIN",
   execution: "LEAF",
-  params: z.strictObject({ n: z.int().min(1) }),
+  params: z.strictObject({ n: z.int().min(1).meta({ title: "张数" }) }),
   result: z.strictObject({ total: z.int() }),
   async execute(_ctx, params) {
     return { total: params.n };
@@ -95,13 +95,14 @@ export const engineTypes = [
     visibility: "PUBLIC",
     kind: "PRODUCTION",
     execution: "LEAF",
-    params: z.strictObject({ cover: itemRef("sticker") }),
-    result: z.unknown(),
+    params: z.strictObject({ cover: itemRef("sticker").meta({ title: "封面" }) }),
+    // The platform's production shell, as the host registers it.
+    result: z.strictObject({ items: z.array(z.strictObject({ item_id: z.string() })) }),
     errors: [],
     queue: "jobs.default",
     retry: { max: 2, backoff_ms: 1000, on: ["INTERNAL_ERROR"] },
     async execute() {
-      return {};
+      return { items: [] };
     },
   }),
   defineEngineJob({
@@ -111,7 +112,7 @@ export const engineTypes = [
     visibility: "PUBLIC",
     kind: "PLAIN",
     execution: "LEAF",
-    params: z.strictObject({ n: z.int().min(1) }),
+    params: z.strictObject({ n: z.int().min(1).meta({ title: "张数" }) }),
     result: z.strictObject({ total: z.int() }),
     errors: [],
     queue: "jobs.default",

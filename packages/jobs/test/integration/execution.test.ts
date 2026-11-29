@@ -159,6 +159,22 @@ test("orchestration progress is a checkpointed step (a replay does not write it 
   expect(steps.map((s) => s.name).filter((n) => n === "progress")).toHaveLength(2);
 });
 
+test("outputs keep the registrant's order: `first` is the lowest position, not the lowest id", async () => {
+  // Registered in an order that sorts differently by id, so `first` cannot come from a by-id ordering.
+  const id = await run("fixture.ok", { value: 1, outputs: ["ref-b", "ref-c", "ref-a"] });
+  const job = await wait(id, "SUCCEEDED");
+  expect(job.outputs).toEqual({ count: 3, first: { ref_kind: "ITEM", ref_id: "ref-b" } });
+  const listed = await parts.database.transaction((tx) =>
+    parts.engine.listJobs(tx, { game_id: "example", output_ref: { kind: "ITEM", id: "ref-a" } }, [], {
+      offset: 0,
+      limit: 10,
+    }),
+  );
+  expect(listed.items.map((j) => [j.id, j.outputs])).toEqual([
+    [id, { count: 3, first: { ref_kind: "ITEM", ref_id: "ref-b" } }],
+  ]);
+});
+
 test("a success transaction refused by the type's commit fails the attempt and writes nothing", async () => {
   const id = await run("fixture.commit_rejects", { value: 1 });
   expect(await wait(id, "FAILED")).toMatchObject({

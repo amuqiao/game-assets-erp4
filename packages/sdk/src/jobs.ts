@@ -53,6 +53,11 @@ type Leaf<P extends z.ZodObject, R> = {
 type Orchestrated<P extends z.ZodObject, R> = {
   readonly execution: "ORCHESTRATED";
   run(ctx: OrchestrationContext<z.output<P>>, params: z.output<P>): Promise<R>;
+  /**
+   * Job types `run` may submit as children: this game's or platform module types. The engine refuses any other child
+   * and walks these for the queue dead-lock check (ADR-0015 §3).
+   */
+  readonly child_types: readonly string[];
 };
 
 export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P> & {

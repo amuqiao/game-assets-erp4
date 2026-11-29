@@ -1,0 +1,136 @@
+// Importing one item (I11; CLI, tests and seeds; ADR-0024 §1, ADR-0018 §1–§3, ADR-0009). Three steps the route runs in
+// order: `prepareImport` (checks and ledger registration, own transaction, committed) → writing the objects → `commitImport`
+// (the import key, then creation under the same lock order as production). The import key is a business key: the same
+// key with the same content returns the existing item, with other content 409.
+import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
+import { checkAttributes } from "../domain/attributes.ts";
+import { canonicalJson } from "../domain/digest.ts";
+import { under } from "../domain/issues.ts";
+import { activeProduct, type CreateDeps, checkMedia, createItemsIn } from "./create-items.ts";
+import type { ItemRecord } from "./ports.ts";
+import { issuesError } from "./problems.ts";
+
+export interface UploadedFile {
+  readonly bytes: Uint8Array;
+  readonly media_type: string;
+}
+
+export interface ImportRequest {
+  readonly game_id: string;
+  readonly metadata: {
+    readonly product_id: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+    readonly sources: readonly { readonly role: string; readonly position: number | null; readonly item_id: string }[];
+    readonly import_key: string;
+  };
+  readonly content: UploadedFile;
+  readonly report: UploadedFile | null;
+}
+
+export interface PreparedImport {
+  readonly content: BlobRef;
+  readonly report: BlobRef | null;
+}
+
+const refOf = (file: UploadedFile): BlobRef => ({
+  sha256: sha256Hex(file.bytes),
+  size_bytes: file.bytes.byteLength,
+  media_type: file.media_type,
+});
+
+/**
+ * Checks what can be checked without the store (product, attribute types, media types, the game's content check) and
+ * registers the files in the ledger. Commit before writing the objects.
+ */
+export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportRequest): Promise<PreparedImport> {
+  const game = deps.catalogs.game(request.game_id);
+  const catalog = await deps.catalogs.load(tx, request.game_id);
+  const product = activeProduct(catalog, request.metadata.product_id);
+  const attributes = checkAttributes(product, request.metadata.attributes);
+  if (attributes.issues.length > 0)
+    throw issuesError("ITEM_ATTRIBUTE_INVALID", under(["metadata", "attributes"], attributes.issues));
+  const prepared = { content: refOf(request.content), report: request.report === null ? null : refOf(request.report) };
+  const media = checkMedia(product, prepared);
+  if (media.length > 0) throw issuesError("MEDIA_TYPE_NOT_ALLOWED", media);
+  const validate = game.products.find((p) => p.id === product.id)?.validate_content;
+  const problems = validate === undefined ? [] : validate(request.content.bytes, attributes.values);
+  if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
+  for (const file of [prepared.content, ...(prepared.report === null ? [] : [prepared.report])])
+    await deps.ledger.register(tx, file.sha256, file.size_bytes);
+  return prepared;
+}
+
+/** Whether an existing item is what this request would create. */
+function sameImport(
+  existing: ItemRecord,
+  sources: readonly { role: string; position: number; source_item_id: string }[],
+  request: ImportRequest,
+  prepared: PreparedImport,
+  position: (role: string, position: number | null) => number,
+): boolean {
+  const asked = request.metadata.sources
+    .map((s) => ({ role: s.role, position: position(s.role, s.position), source_item_id: s.item_id.toLowerCase() }))
+    .sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
+  const stored = [...sources]
+    .map((s) => ({ role: s.role, position: s.position, source_item_id: s.source_item_id }))
+    .sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
+  return (
+    existing.product_id === request.metadata.product_id &&
+    canonicalJson(existing.attributes) === canonicalJson(request.metadata.attributes) &&
+    canonicalJson(existing.content) === canonicalJson(prepared.content) &&
+    canonicalJson(existing.report) === canonicalJson(prepared.report) &&
+    canonicalJson(stored) === canonicalJson(asked)
+  );
+}
+
+/** Creates the item, or returns the one the key already names (`created: false`). */
+export async function commitImport(
+  tx: Tx,
+  deps: CreateDeps,
+  request: ImportRequest,
+  prepared: PreparedImport,
+): Promise<{ id: string; created: boolean }> {
+  const { game_id } = request;
+  const { import_key, product_id } = request.metadata;
+  await deps.items.lockImportKey(tx, game_id, import_key);
+  const existing = await deps.items.byImportKey(tx, game_id, import_key);
+  if (existing !== undefined) {
+    const catalog = await deps.catalogs.load(tx, game_id);
+    const product = catalog.product(existing.product_id);
+    const position = (role: string, p: number | null) =>
+      product?.sources.find((s) => s.role === role)?.many === null ? 0 : (p ?? 0);
+    const sources = await deps.items.sourcesOf(tx, [existing.id]);
+    if (!sameImport(existing, sources, request, prepared, position))
+      throw new AppError("IMPORT_KEY_CONFLICT", { detail: `导入键 ${import_key} 已用于件 ${existing.id}` });
+    return { id: existing.id, created: false };
+  }
+  // Same lock order as production: the ladder row first, then the source items (FOR SHARE: no source can be deleted
+  // before this commits; production locked its inputs at admission instead), then creation.
+  await deps.ladders.lockShare(tx, game_id, product_id);
+  await deps.items.lockAlive(
+    tx,
+    game_id,
+    request.metadata.sources.map((s) => s.item_id.toLowerCase()),
+  );
+  const [id] = await createItemsIn(
+    tx,
+    deps,
+    {
+      game_id,
+      product_id,
+      producer_job_id: null,
+      items: [
+        {
+          attributes: request.metadata.attributes,
+          content: prepared.content,
+          report: prepared.report,
+          sources: request.metadata.sources.map((s) => ({ ...s, item_id: s.item_id.toLowerCase() })),
+          recommended: false,
+        },
+      ],
+    },
+    { at: () => ["metadata"], action: "ITEM_IMPORT", import_key },
+  );
+  if (id === undefined) throw new Error("Import created no item");
+  return { id, created: true };
+}

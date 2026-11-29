@@ -1,7 +1,7 @@
 // Job type and queue declarations (ADR-0014 §2, ADR-0015 §3, §5): values handed to the engine, checked at assembly.
 // Execution code sees only the contexts below; nothing here exposes DBOS (ADR-0014 §8).
 import type { Logger, Tx } from "@erp4/platform";
-import type { ComputeTask } from "@erp4/sdk";
+import type { ChildOutcome, ChildrenOutcome, ComputeTask } from "@erp4/sdk";
 import type { z } from "zod";
 import type { CostStatus, JobKind, JobVisibility, RefKind } from "./enums.ts";
 
@@ -66,15 +66,43 @@ export interface InputRef {
   readonly ref_id: string;
 }
 
-/** What a type's success transaction receives; it writes business rows with `tx` and names what it produced. */
-export interface SuccessInput<R> {
+/** The frozen execution basis of a Job: the admission hook's part plus the engine's code fingerprint. */
+export type Basis = Readonly<Record<string, unknown>>;
+
+/**
+ * What a type's admission hook sees (ADR-0014 §3): a root after the idempotency check, a child after its path is
+ * locked, both before any row is written, in the admitting transaction. `parent` is set for a child: its parent's
+ * frozen basis, which the child inherits (its keys win over the hook's).
+ */
+export interface AdmitRequest<P> {
+  readonly game_id: string | null;
+  readonly type: string;
+  readonly params: P;
+  readonly parent: { readonly job_id: string; readonly basis: Basis } | null;
+}
+
+/** What admission freezes and binds besides the parameters: part of the basis and neutral input references. */
+export interface AdmitDecision {
+  readonly basis?: Basis;
+  readonly inputs?: readonly InputRef[];
+}
+
+/**
+ * What a type's success transaction receives (ADR-0014 §4): the parameters, the frozen basis and what the execution
+ * returned (`result`: object references, never bytes). It writes business rows with `tx`.
+ */
+export interface SuccessInput<P, S> {
   readonly job_id: string;
   readonly game_id: string | null;
   readonly attempt: number;
-  readonly result: R;
+  readonly params: P;
+  readonly basis: Basis;
+  readonly result: S;
 }
 
-export interface SuccessOutput {
+/** The final result (checked against the type's `result` schema, then stored) and the references it produced. */
+export interface SuccessOutput<R> {
+  readonly result: R;
   readonly outputs?: readonly OutputRef[];
 }
 
@@ -84,6 +112,8 @@ export interface JobContext<P> {
   readonly attempt: number;
   readonly game_id: string | null;
   readonly params: P;
+  /** The frozen execution basis (admission hook's part, inherited by children, plus the fingerprint). */
+  readonly basis: Basis;
   /** The time the Job was accepted: the same on every retry and replay. */
   now(): Date;
   /** A 32-bit seed derived from the Job id. */
@@ -102,19 +132,12 @@ export interface LeafContext<P> extends JobContext<P> {
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
 }
 
-/** How a child ended, as its parent sees it (serialisable, replay-safe). */
-export type ChildOutcome =
-  | { readonly state: "SUCCEEDED"; readonly job_id: string; readonly result: unknown }
-  | { readonly state: "FAILED"; readonly job_id: string; readonly code: string; readonly retryable: boolean }
-  | { readonly state: "CANCELED"; readonly job_id: string };
-
 /**
- * What waiting returned once every child ended. A required child's failure, a closed tree and the deadline never come
- * back here: the engine ends the attempt itself (ADR-0015 §1–§2, §6).
+ * How a child ended and what waiting returned: the SDK's types, so platform and game orchestrations see the same
+ * values. A required child's failure, a closed tree and the deadline never come back from waiting: the engine ends the
+ * attempt itself (ADR-0015 §1–§2, §6).
  */
-export interface ChildrenOutcome {
-  readonly children: Readonly<Record<string, ChildOutcome>>;
-}
+export type { ChildOutcome, ChildrenOutcome };
 
 export interface OrchestrationContext<P> extends JobContext<P> {
   /** A checkpointed step: done once, replayed from its stored result (a small JSON value). */
@@ -132,7 +155,7 @@ export interface OrchestrationContext<P> extends JobContext<P> {
   awaitChildren(callKeys: readonly string[]): Promise<ChildrenOutcome>;
 }
 
-interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType> {
+interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
   /** `<namespace>.<name>`, lower snake segments. */
   readonly type: string;
   readonly title: string;
@@ -150,38 +173,53 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType> {
   readonly partitionKey?: (params: z.output<P>) => string;
   /** Part of the code fingerprint besides the parameter schema (a game sets its package version hash). */
   readonly codeVersion?: string;
-  /** Runs inside the success transaction (write business rows, name outputs); nothing slow here (ADR-0014 §4). */
-  readonly commit?: (tx: Tx, success: SuccessInput<z.output<R>>) => Promise<SuccessOutput>;
+  /**
+   * The admission hook of the module that registered the type (ADR-0014 §3): checks and locks what the Job needs and
+   * returns what to freeze and bind. Throwing an AppError refuses the admission (a child's refusal fails its parent).
+   * Also runs when a failed child is reopened (its inputs are bound again, duplicates ignored; its basis is kept).
+   */
+  admit?(tx: Tx, request: AdmitRequest<z.output<P>>): Promise<AdmitDecision>;
+  /**
+   * Runs inside the success transaction (ADR-0014 §4): business writes, then the final result and the produced
+   * references. Without it, what the execution returned is the result. Nothing slow here.
+   */
+  commit?(tx: Tx, success: SuccessInput<z.output<P>, S>): Promise<SuccessOutput<z.input<R>>>;
 }
 
-export interface LeafJobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType>
-  extends JobTypeBase<P, R> {
+export interface LeafJobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>>
+  extends JobTypeBase<P, R, S> {
   readonly execution: "LEAF";
-  /** One step; must be safe to run again (crash recovery reruns an unfinished step). */
-  execute(ctx: LeafContext<z.output<P>>, params: z.output<P>): Promise<z.input<R>>;
+  /** One step; must be safe to run again (crash recovery reruns an unfinished step). JSON-serialisable result. */
+  execute(ctx: LeafContext<z.output<P>>, params: z.output<P>): Promise<S>;
   readonly retry?: RetryPolicy;
 }
 
-export interface OrchestratedJobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType>
-  extends JobTypeBase<P, R> {
+export interface OrchestratedJobType<
+  P extends z.ZodObject = z.ZodObject,
+  R extends z.ZodType = z.ZodType,
+  S = z.input<R>,
+> extends JobTypeBase<P, R, S> {
   readonly execution: "ORCHESTRATED";
   /** Workflow code: deterministic outside `ctx.step`. */
-  run(ctx: OrchestrationContext<z.output<P>>, params: z.output<P>): Promise<z.input<R>>;
+  run(ctx: OrchestrationContext<z.output<P>>, params: z.output<P>): Promise<S>;
   /** Types it may submit as children (the queue dead-lock check walks them). */
   readonly childTypes: readonly string[];
 }
 
-export type JobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType> =
-  | LeafJobType<P, R>
-  | OrchestratedJobType<P, R>;
+export type JobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>> =
+  | LeafJobType<P, R, S>
+  | OrchestratedJobType<P, R, S>;
 
-// biome-ignore lint/suspicious/noExplicitAny: a registry holds types of every parameter and result shape.
-export type AnyJobType = JobType<any, any>;
+// biome-ignore lint/suspicious/noExplicitAny: a registry holds types of every parameter, result and execution shape.
+export type AnyJobType = JobType<any, any, any>;
 
-export function defineJob<P extends z.ZodObject, R extends z.ZodType>(type: LeafJobType<P, R>): LeafJobType<P, R>;
-export function defineJob<P extends z.ZodObject, R extends z.ZodType>(
-  type: OrchestratedJobType<P, R>,
-): OrchestratedJobType<P, R>;
+/** A type whose execution returns its result as is (no `commit`, or a `commit` that keeps the execution's shape). */
+export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
+  type: LeafJobType<P, R, S>,
+): LeafJobType<P, R, S>;
+export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
+  type: OrchestratedJobType<P, R, S>,
+): OrchestratedJobType<P, R, S>;
 export function defineJob(type: AnyJobType): AnyJobType {
   return type;
 }

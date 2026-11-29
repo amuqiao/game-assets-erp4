@@ -50,7 +50,8 @@ migrate() {
   require_env
   node --env-file=.env apps/server/src/migrate.ts
 }
-seed() { echo "seed：尚未实现（种子脚本随游戏接入，见 ADR-0038 §3）"; }
+# Seeds go through the api (ADR-0038 §3): `erp4 dev seed` submits free Jobs with fixed idempotency keys.
+seed() { pnpm -s erp4 dev seed; }
 
 up() {
   require_env

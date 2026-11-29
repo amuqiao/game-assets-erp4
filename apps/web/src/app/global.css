@@ -6,3 +6,22 @@ body,
   margin: 0;
   overflow: hidden;
 }
+
+/* A card's selection box shows on hover, and on every card once anything is selected (ADR-0034 §3). */
+.erp4-card-check {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.ant-card:hover .erp4-card-check,
+.ant-card:focus-within .erp4-card-check,
+.erp4-card-check.is-visible {
+  opacity: 1;
+}
+
+/* The parameter form's root object is the whole form: no frame around it (rjsf wraps objects in a fieldset). */
+.erp4-params fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

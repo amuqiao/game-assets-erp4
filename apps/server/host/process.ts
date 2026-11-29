@@ -3,6 +3,7 @@
 import { fileURLToPath } from "node:url";
 import type { JobsSettings } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
+import type { ItemsService } from "@erp4/mod-items";
 import {
   type Audit,
   createAudit,
@@ -76,6 +77,23 @@ export async function syncProducts(host: Host, parts: ProcessParts): Promise<voi
     parts.database.transaction((tx) => games.syncProducts(tx)),
   );
   parts.logger.info({ event: "games.products_synced", ...report }, "products synced");
+}
+
+/**
+ * The start-up ladder sync (ADR-0023 §4), after the product sync, as a STARTUP unit of work in its own transaction:
+ * every declared product gets a ladder row; only the api process (`regrade: true`) regrades a product whose code
+ * default changed.
+ */
+export async function syncGradeLadders(
+  host: Host,
+  parts: ProcessParts,
+  options: { readonly regrade: boolean },
+): Promise<void> {
+  const items = host.assembled.services.get("items") as ItemsService;
+  const report = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => items.syncGradeLadders(tx, options)),
+  );
+  parts.logger.info({ event: "items.grade_ladders_synced", ...report }, "grade ladders synced");
 }
 
 /** Runs `stop` once on SIGINT / SIGTERM, then exits. */

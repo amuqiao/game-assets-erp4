@@ -1,6 +1,7 @@
 // One game's declarations (ADR-0027 §3): identity and error prefix, registry sizes, unique names, internal references,
 // reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas.
 
+import { batchParams, productionParams } from "@erp4/mod-production";
 import { errorDefinitionProblems } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
@@ -53,7 +54,7 @@ function checkSchema(
   what: string,
   schema: z.ZodType,
   io: "input" | "output",
-): void {
+): Record<string, unknown> | undefined {
   let json: Record<string, unknown>;
   try {
     json = jsonSchemaOf(schema, io);
@@ -62,12 +63,44 @@ function checkSchema(
       at,
       `${what} cannot be expressed as JSON Schema (${error instanceof Error ? error.message : String(error)})`,
     );
-    return;
+    return undefined;
   }
   for (const ref of refsIn(json)) {
     if (ref.kind !== "EVIDENCE" && !game.products.some((p) => p.id === ref.product))
       problems.add(at, `${what} references unknown product "${String(ref.product)}"`);
   }
+  return json;
+}
+
+/**
+ * The workbench shows game words, never keys (ADR-0011, ADR-0033): every top-level parameter has a title, and every
+ * enum offers titled values (`choice()`); a plain `enum` has nowhere to put the titles.
+ */
+function checkParamWords(problems: Problems, at: string, params: Record<string, unknown>): void {
+  const properties = (params.properties ?? {}) as Record<string, Record<string, unknown>>;
+  for (const [name, schema] of Object.entries(properties)) {
+    if (!isNonEmptyText(schema.title)) problems.add(at, `parameter "${name}" has no title`);
+    walkEnums(schema, (where) =>
+      problems.add(at, `parameter "${name}"${where}: enum values need titles (use choice())`),
+    );
+  }
+}
+
+function walkEnums(schema: unknown, report: (where: string) => void, where = ""): void {
+  if (Array.isArray(schema)) {
+    for (const entry of schema) walkEnums(entry, report, where);
+    return;
+  }
+  if (typeof schema !== "object" || schema === null) return;
+  const node = schema as Record<string, unknown>;
+  if (Array.isArray(node.enum)) report(where);
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const options = node[key];
+    if (Array.isArray(options) && options.every((o) => typeof o === "object" && o !== null && "const" in o))
+      if (options.some((o) => !isNonEmptyText((o as Record<string, unknown>).title))) report(where);
+  }
+  for (const [key, value] of Object.entries(node))
+    if (key !== "enum") walkEnums(value, report, key === "items" ? `${where} items` : where);
 }
 
 function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclaration, context: GameCheckContext): void {
@@ -86,11 +119,13 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   for (const code of job.errors ?? [])
     if (!context.errorCodes.has(code)) problems.add(at, `error code ${code} is not registered`);
 
+  let paramsJson: Record<string, unknown> | undefined;
   if (!(job.params instanceof z.ZodObject)) problems.add(at, "params must be a zod object schema");
   else {
     for (const key of RESERVED_PARAM_KEYS)
       if (key in job.params.shape) problems.add(at, `parameter "${key}" is reserved by the platform`);
-    checkSchema(problems, at, game, "params", job.params, "input");
+    paramsJson = checkSchema(problems, at, game, "params", job.params, "input");
+    if (paramsJson !== undefined) checkParamWords(problems, at, paramsJson);
   }
 
   if (job.kind === "BATCH") {
@@ -105,6 +140,8 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
 
   if (!(JOB_EXECUTIONS as readonly string[]).includes(job.execution))
     problems.add(at, `execution must be ${JOB_EXECUTIONS.join(" or ")}`);
+  else if (job.kind === "COMPOSITE" && job.execution !== "ORCHESTRATED")
+    problems.add(at, "a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED");
   else if (job.execution === "LEAF") {
     if (typeof job.execute !== "function") problems.add(at, "LEAF needs execute(ctx, params)");
     if (job.retry !== undefined) {
@@ -116,14 +153,23 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   } else {
     if (typeof job.run !== "function") problems.add(at, "ORCHESTRATED needs run(ctx, params)");
     if ("retry" in job) problems.add(at, "automatic retry is only for LEAF jobs");
+    if (!Array.isArray(job.child_types)) problems.add(at, "ORCHESTRATED needs child_types (may be empty)");
+    else {
+      problems.duplicates(at, "child type", job.child_types, (t) => t);
+      for (const child of job.child_types)
+        if (!JOB_TYPE.test(child)) problems.add(at, `child type "${child}" must be <namespace>.<name>`);
+    }
   }
 
   if (job.kind === "PRODUCTION") {
     const product = game.products.find((p) => p.id === job.product);
     if (product === undefined) problems.add(at, `product "${job.product}" is not a product of this game`);
-    for (const role of job.inputs ?? [])
-      if (product !== undefined && !product.sources?.some((s) => s.role === role))
+    for (const role of job.inputs ?? []) {
+      const source = product?.sources?.find((s) => s.role === role);
+      if (product !== undefined && source === undefined)
         problems.add(at, `input "${role}" is not a source role of product ${job.product}`);
+      else if (source !== undefined && paramsJson !== undefined) checkInputParam(problems, at, paramsJson, source);
+    }
     if (!Number.isSafeInteger(job.max_items) || job.max_items < MAX_ITEMS.min || job.max_items > MAX_ITEMS.max)
       problems.add(at, `max_items must be ${MAX_ITEMS.min}–${MAX_ITEMS.max}`);
     if (
@@ -141,6 +187,38 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   } else checkSchema(problems, at, game, "result", job.result, "output");
 }
 
+/**
+ * An input role is the top-level parameter of the same name (ADR-0025 §1): an item reference of the source's product
+ * for a single role, an array of them for a many-role; required when the source is required.
+ */
+function checkInputParam(
+  problems: Problems,
+  at: string,
+  paramsJson: Record<string, unknown>,
+  source: { role: string; product: string; required: boolean; many?: { min: number; max: number } },
+): void {
+  const property = (paramsJson as { properties?: Record<string, unknown> }).properties?.[source.role];
+  if (property === undefined) {
+    problems.add(at, `input "${source.role}" needs a parameter "${source.role}"`);
+    return;
+  }
+  const refOf = (schema: unknown) => (schema as { [X_REF]?: { kind?: unknown; product?: unknown } })?.[X_REF];
+  const ref = source.many === undefined ? refOf(property) : refOf((property as { items?: unknown }).items);
+  if (ref?.kind !== "ITEM" || ref.product !== source.product)
+    problems.add(
+      at,
+      `parameter "${source.role}" must be ${source.many === undefined ? "itemRef" : "an array of itemRef"}("${source.product}")`,
+    );
+  const required = (paramsJson as { required?: string[] }).required ?? [];
+  if (source.required && !required.includes(source.role))
+    problems.add(at, `parameter "${source.role}" must be required: the source role is required`);
+}
+
+/**
+ * Presets (ADR-0025 §4): parameters checked against what the type accepts (a production type's own parameters plus
+ * `preference` and `target_grade`); keys listed in `fill` may be missing; a batch preset must be complete; object
+ * action types (platform modules only) can never be preset.
+ */
 function checkPresets(problems: Problems, game: GameDeclaration): void {
   for (const preset of game.presets ?? []) {
     const at = `game ${game.id} preset "${preset.key}"`;
@@ -151,26 +229,29 @@ function checkPresets(problems: Problems, game: GameDeclaration): void {
       problems.add(at, `job_type "${preset.job_type}" is not a job of this game`);
       continue;
     }
+    if ((job.kind as string) === "OBJECT_ACTION") {
+      problems.add(at, `job_type "${preset.job_type}" is an object action, which cannot be preset`);
+      continue;
+    }
     if (!(job.params instanceof z.ZodObject)) continue;
+    const entry = job.kind === "BATCH" ? game.jobs.find((j) => j.type === job.entry_type) : undefined;
+    const schema =
+      job.kind === "PRODUCTION"
+        ? productionParams(job)
+        : job.kind === "BATCH" && entry?.kind === "PRODUCTION"
+          ? batchParams(job, entry)
+          : job.params;
     const fill = preset.fill ?? [];
     if (job.kind === "BATCH" && fill.length > 0) problems.add(at, "a batch preset must be complete (no fill)");
-    for (const key of fill) if (!(key in job.params.shape)) problems.add(at, `fill key "${key}" is not a parameter`);
-    // Production presets may also set the platform's reserved keys; the game schema checks the rest.
-    const own = { ...preset.params };
-    if (job.kind === "PRODUCTION") {
-      const preference = own.preference;
-      if (preference !== undefined && !job.preferences?.allowed.includes(preference as string))
-        problems.add(at, `preference "${String(preference)}" is not allowed by ${job.type}`);
-      for (const key of RESERVED_PARAM_KEYS) delete own[key];
-    }
-    const parsed = job.params.safeParse(own);
+    for (const key of fill) if (!(key in schema.shape)) problems.add(at, `fill key "${key}" is not a parameter`);
+    const parsed = schema.safeParse(preset.params);
     if (parsed.success) continue;
     for (const issue of parsed.error.issues) {
       const top = issue.path[0];
       const missingFill =
         issue.code === "invalid_type" &&
         issue.path.length === 1 &&
-        own[top as string] === undefined &&
+        preset.params[top as string] === undefined &&
         fill.includes(top as string);
       if (!missingFill) problems.add(at, `params ${issue.path.join(".") || "(root)"}: ${issue.message}`);
     }

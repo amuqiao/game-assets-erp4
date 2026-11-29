@@ -72,6 +72,110 @@ export const OBJECT_KIND: Dict<Schemas["ObjectKind"]> = {
   PLAYER: neutral("试玩器"),
 };
 
+const processing: DictEntry["tone"] = { kind: "attention", color: "processing" };
+const failed: DictEntry["tone"] = { kind: "attention", color: "error" };
+
+/** Queued, running and failed need attention; finished and canceled are settled (ADR-0035 §2). */
+export const JOB_STATE: Dict<Schemas["JobState"]> = {
+  QUEUED: { title: "排队", tone: processing },
+  RUNNING: { title: "运行中", tone: processing },
+  SUCCEEDED: { title: "已完成", tone: { kind: "settled", dot: "success" } },
+  FAILED: { title: "失败", tone: failed },
+  CANCELED: { title: "已取消", tone: { kind: "settled", dot: "default" } },
+};
+
+export const STEP_STATE: Dict<Schemas["StepState"]> = {
+  RUNNING: JOB_STATE.RUNNING,
+  SUCCEEDED: JOB_STATE.SUCCEEDED,
+  FAILED: JOB_STATE.FAILED,
+  CANCELED: JOB_STATE.CANCELED,
+};
+
+export const REQUEST_SOURCE: Dict<Schemas["RequestSource"]> = {
+  WORKBENCH: neutral("工作台"),
+  CLI: neutral("命令行"),
+  SCHEDULE: neutral("定时生产"),
+  JOB: neutral("Job"),
+  STARTUP: neutral("启动"),
+  DEV: neutral("开发命令"),
+};
+
+export const SCOPE: Dict<Schemas["Scope"]> = { GAME: neutral("本游戏"), PLATFORM: neutral("平台") };
+
+/** A pending cost (provider bill not confirmed) needs attention. */
+export const COST_STATUS: Dict<Schemas["CostStatus"]> = {
+  CONFIRMED: { title: "已确认", tone: { kind: "settled", dot: "default" } },
+  PENDING: { title: "待确认", tone: { kind: "attention", color: "warning" } },
+};
+
+export const GRADE_LADDER_SOURCE: Dict<Schemas["GradeLadderSource"]> = {
+  CODE: neutral("代码默认"),
+  RUNTIME: neutral("运行时设置"),
+  NONE: neutral("无阶梯"),
+};
+
+/**
+ * `RefKind` (ADR-0040 §1.6): Job inputs and the `x-ref.kind` inside Job parameter schemas, which are opaque in OpenAPI,
+ * so it is indexed by plain strings.
+ */
+export const REF_KIND: Readonly<Record<string, DictEntry>> = {
+  ITEM: neutral("引用件"),
+  GRADE: neutral("引用档位"),
+  EVIDENCE: neutral("引用证据"),
+};
+
+/**
+ * The reserved grade values (ADR-0023 §4). Grade ids are game data, not an OpenAPI enum, so this is outside the index;
+ * a game's own grades take their titles from the ladder (L2).
+ */
+export const RESERVED_GRADES: Readonly<Record<string, DictEntry>> = {
+  UNGRADED: { title: "未分级", tone: { kind: "grade", graded: false } },
+  PENDING: { title: "待判定", tone: { kind: "grade", graded: false } },
+};
+
+/** An item's marks and states that are not enums of the contract (ADR-0035 §2). */
+export const ITEM_MARKS = {
+  recommended: { title: "推荐", tone: MARK },
+  deleted: { title: "在回收站", tone: { kind: "attention", color: "warning" } },
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
+/** A Job's output marks (ADR-0035 §2): recommended is a mark; meeting the target grade or not (`matched`). */
+export const OUTPUT_MARKS = {
+  recommended: ITEM_MARKS.recommended,
+  matched: { title: "达标", tone: MARK },
+  unmatched: { title: "未达标", tone: NEUTRAL },
+  fromPreset: { title: "来自预设", tone: MARK },
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
+/**
+ * The parameters the platform reserves in every production type's schema (ADR-0025): games declare them without a
+ * title, so their words live here. Other parameters take their schema `title`.
+ */
+export const RESERVED_PARAMS: Readonly<Record<string, string>> = {
+  preference: "偏好",
+  target_grade: "目标档位",
+};
+
+/**
+ * The steps the engine and the production module run themselves (ADR-0014 §3, modules/production): shown in Chinese and
+ * de-emphasised; a game's own steps (`draft`, `settle`…) keep the names the game gave them. Null for a game step.
+ */
+export function platformStepTitle(name: string): string | null {
+  if (name === "start") return "开始";
+  if (name === "succeed") return "登记成功";
+  if (name === "fail") return "登记失败";
+  if (name === "production.store") return "保存原件";
+  const execute = /^execute#(\d+)$/.exec(name);
+  if (execute) return execute[1] === "1" ? "执行" : `执行（第 ${execute[1]} 次）`;
+  const entry = (key: string) => {
+    const match = /^entry:(\d+)$/.exec(key);
+    return match ? `第 ${Number(match[1]) + 1} 条` : key;
+  };
+  if (name.startsWith("submit:")) return `提交子 Job ${entry(name.slice("submit:".length))}`;
+  if (name.startsWith("await:")) return `等待子 Job（${name.slice("await:".length).split(",").length} 个）`;
+  return null;
+}
+
 /** The index: OpenAPI enum schema name → its dictionary. */
 export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>> = {
   ComponentStatus: COMPONENT_STATUS,
@@ -83,17 +187,19 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   AttributeItemType: ATTRIBUTE_ITEM_TYPE,
   AttributeSource: ATTRIBUTE_SOURCE,
   ObjectKind: OBJECT_KIND,
+  JobState: JOB_STATE,
+  StepState: STEP_STATE,
+  RequestSource: REQUEST_SOURCE,
+  Scope: SCOPE,
+  CostStatus: COST_STATUS,
+  GradeLadderSource: GRADE_LADDER_SOURCE,
+  RefKind: REF_KIND,
 };
 
 /** Enum schemas that are never shown as words, and why. */
 export const NOT_WORDED: Readonly<Record<string, string>> = {
   AppearanceIcon: "mapped to an icon, not a word (ADR-0011 §2)",
   AppearanceColor: "mapped to a category colour slot (ADR-0035 §2)",
-};
-
-/** `x-ref.kind` inside Job schemas (ADR-0040 §1.6 `RefKind`); the schemas are opaque in OpenAPI, so typed here. */
-export const REF_KIND: Readonly<Record<string, DictEntry>> = {
-  ITEM: neutral("引用件"),
-  GRADE: neutral("引用档位"),
-  EVIDENCE: neutral("引用证据"),
+  SortOrder: "a request value of item queries; sorting shows as the table's sort indicator",
+  CountGroupBy: "a request value of item counts, never shown",
 };

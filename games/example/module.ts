@@ -1,7 +1,20 @@
-// The example game (ADR-0030): the platform's test game and the template for new games. M1 declares one product with
-// typed attributes and one leaf Job that runs end to end; the other mechanisms grow with the platform (M2–M4).
-import { defineErrors, defineGame, defineJob, defineProduct, z } from "@erp4/sdk";
-import { tally } from "./src/server/index.ts";
+// The example game (ADR-0030): the platform's test game and the template for new games. Every platform mechanism has
+// at least one declaration here: typed attributes, a single source role that continues its own product (note) and a
+// many-role of 2–3 (collection), leaf and orchestrated production with preferences and a target grade, a composite of
+// concurrent required children, a MATCHED batch and presets (complete and with `fill`). Generation, schedules and the
+// player grow with M4–M5.
+import {
+  choice,
+  defineErrors,
+  defineGame,
+  defineJob,
+  definePreference,
+  definePreset,
+  defineProduct,
+  itemRef,
+  z,
+} from "@erp4/sdk";
+import { collect, continueNote, outline, tally, writeNotes } from "./src/server/index.ts";
 
 export const EXAMPLE_ERRORS = defineErrors([
   {
@@ -69,7 +82,208 @@ export const note = defineProduct({
   ],
   title_attribute: "title",
   media: { content: ["text/plain"] },
+  // A note may continue an earlier note (a single source role of its own product).
+  sources: [{ role: "previous", title: "上一张", product: "note", required: false }],
+  validate_content: (content) => (content.byteLength === 0 ? ["便签是空的"] : []),
+  default_grades: [
+    { id: "long", title: "长便签", groups: [[{ attribute: "lines", op: "RANGE", value: { min: 10 } }]] },
+    { id: "bright", title: "明快", groups: [[{ attribute: "mood", op: "EQ", value: "BRIGHT" }]] },
+  ],
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
+});
+
+/** A collection gathers 2–3 notes (a many-role). */
+export const collection = defineProduct({
+  id: "collection",
+  title: "合集",
+  description: "把两到三张便签合成一份",
+  attributes: [
+    {
+      name: "title",
+      title: "标题",
+      type: "STRING",
+      constraints: { max_length: 40 },
+      required: true,
+      source: "GIVEN",
+      key: true,
+    },
+    {
+      name: "count",
+      title: "张数",
+      type: "INTEGER",
+      constraints: { min: 2, max: 3 },
+      required: true,
+      source: "MEASURED",
+    },
+  ],
+  title_attribute: "title",
+  media: { content: ["text/plain"] },
+  sources: [{ role: "notes", title: "便签", product: "note", required: true, many: { min: 2, max: 3 } }],
+  appearance: { icon: "APPSTORE", color: "PURPLE" },
+});
+
+const byLines =
+  (direction: 1 | -1) => (candidates: readonly { index: number; attributes: Record<string, unknown> }[]) =>
+    [...candidates]
+      .sort((a, b) => direction * (Number(b.attributes.lines) - Number(a.attributes.lines)) || a.index - b.index)
+      .map((c) => c.index);
+
+export const longest = definePreference({
+  id: "longest",
+  title: "最长优先",
+  description: "行数多的排前面",
+  rank: byLines(1),
+});
+
+export const shortest = definePreference({
+  id: "shortest",
+  title: "最短优先",
+  description: "行数少的排前面",
+  rank: byLines(-1),
+});
+
+const Title = z.string().min(1).max(40).meta({ title: "标题" });
+const Lines = z.int().min(1).max(20).meta({ title: "行数" });
+const Mood = choice({ CALM: "平静", BRIGHT: "明快" });
+
+/** Leaf production: 1–3 notes, optionally continuing an earlier note. */
+export const notesWrite = defineJob({
+  type: "notes.write",
+  title: "写便签",
+  description: "写 1–3 张便签；给了上一张时接着写",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "note",
+  inputs: ["previous"],
+  max_items: 3,
+  preferences: { allowed: ["longest", "shortest"], default: "longest" },
+  recommend: 1,
+  params: z.strictObject({
+    title: Title,
+    lines: Lines,
+    mood: Mood.default("CALM").meta({ title: "心情" }),
+    count: z.int().min(1).max(3).default(1).meta({ title: "张数" }),
+    previous: itemRef("note").optional().meta({ title: "上一张", description: "可选；给了就接着它写" }),
+  }),
+  timeout_ms: 60_000,
+  async execute(ctx, params) {
+    const previous = await ctx.readOptionalInput("previous");
+    const notes = writeNotes(params);
+    return {
+      items: notes.map((note) => ({
+        attributes: { title: note.title, lines: note.lines, mood: params.mood },
+        content: {
+          bytes: new TextEncoder().encode(
+            previous === null ? note.text : continueNote(new TextDecoder().decode(previous.content), note.text),
+          ),
+          media_type: "text/plain",
+        },
+      })),
+    };
+  },
+});
+
+/** Orchestrated production: an outline step, then the note. */
+export const notesCompose = defineJob({
+  type: "notes.compose",
+  title: "分步写便签",
+  description: "先拟提纲（一个检查点），再写成一张便签",
+  kind: "PRODUCTION",
+  execution: "ORCHESTRATED",
+  child_types: [],
+  product: "note",
+  max_items: 1,
+  params: z.strictObject({ title: Title, lines: Lines }),
+  timeout_ms: 60_000,
+  async run(ctx, params) {
+    const rows = await ctx.step("outline", async () => outline(params.title, params.lines));
+    return {
+      items: [
+        {
+          attributes: { title: params.title, lines: rows.length, mood: "CALM" },
+          content: { bytes: new TextEncoder().encode(rows.join("\n")), media_type: "text/plain" },
+        },
+      ],
+    };
+  },
+});
+
+/** Leaf production reading a many-role: 2–3 notes into one collection. */
+export const notesCollect = defineJob({
+  type: "notes.collect",
+  title: "合成合集",
+  description: "按顺序读 2–3 张便签，合成一份合集",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "collection",
+  inputs: ["notes"],
+  max_items: 1,
+  params: z.strictObject({ title: Title, notes: z.array(itemRef("note")).min(2).max(3).meta({ title: "便签" }) }),
+  timeout_ms: 60_000,
+  async execute(ctx, params) {
+    const texts: string[] = [];
+    for (const index of params.notes.keys())
+      texts.push(new TextDecoder().decode((await ctx.readInput("notes", index)).content));
+    return {
+      items: [
+        {
+          attributes: { title: params.title, count: texts.length },
+          content: { bytes: new TextEncoder().encode(collect(params.title, texts)), media_type: "text/plain" },
+        },
+      ],
+    };
+  },
+});
+
+/** Composite: two notes written concurrently, both required; produces nothing itself. */
+export const notesMake = defineJob({
+  type: "notes.make",
+  title: "写一对便签",
+  description: "同时写一张平静的、一张明快的便签（两个必需子任务）",
+  kind: "COMPOSITE",
+  execution: "ORCHESTRATED",
+  child_types: ["notes.write"],
+  params: z.strictObject({ title: Title, lines: Lines }),
+  result: z.strictObject({ item_ids: z.array(z.string()) }),
+  timeout_ms: 120_000,
+  async run(ctx, params) {
+    await ctx.submitChild(
+      "calm",
+      "notes.write",
+      { title: `${params.title}·静`, lines: params.lines },
+      { required: true },
+    );
+    await ctx.submitChild(
+      "bright",
+      "notes.write",
+      { title: `${params.title}·明`, lines: params.lines, mood: "BRIGHT" },
+      { required: true },
+    );
+    const { children } = await ctx.awaitChildren(["calm", "bright"]);
+    const itemIds = ["calm", "bright"].flatMap((key) => {
+      const child = children[key];
+      return child?.state === "SUCCEEDED"
+        ? (child.result as { items: { item_id: string }[] }).items.map((i) => i.item_id)
+        : [];
+    });
+    return { item_ids: itemIds };
+  },
+});
+
+/** Batch: one note per title; selects the notes that met the target grade. */
+export const notesBatch = defineJob({
+  type: "notes.batch",
+  title: "批量写便签",
+  description: "每个标题写一张便签，只选交达到目标档位的",
+  kind: "BATCH",
+  entry_type: "notes.write",
+  select: "MATCHED",
+  params: z.strictObject({
+    titles: z.array(Title).min(1).max(50).meta({ title: "各张标题" }),
+    lines: Lines,
+    mood: Mood.default("CALM").meta({ title: "心情" }),
+  }),
+  plan: (params) => params.titles.map((title) => ({ title, lines: params.lines, mood: params.mood })),
 });
 
 /** The fixture leaf Job: sums scores in one step (deterministic, no IO). */
@@ -79,7 +293,7 @@ export const notesTally = defineJob({
   description: "把一组分数加起来；合计超过上限时失败",
   kind: "PLAIN",
   execution: "LEAF",
-  params: z.strictObject({ scores: z.array(z.int().min(0).max(1000)).min(1).max(50) }),
+  params: z.strictObject({ scores: z.array(z.int().min(0).max(1000)).min(1).max(50).meta({ title: "分数" }) }),
   result: z.strictObject({ total: z.int(), summary: z.string() }),
   errors: ["EXAMPLE_SCORES_TOO_HIGH"],
   timeout_ms: 60_000,
@@ -91,11 +305,38 @@ export const notesTally = defineJob({
   },
 });
 
+export const examplePresets = [
+  definePreset({
+    key: "calm_note",
+    title: "写一张平静的便签",
+    description: "三行、平静",
+    job_type: "notes.write",
+    params: { title: "今天", lines: 3, mood: "CALM" },
+  }),
+  definePreset({
+    key: "titled_note",
+    title: "按标题写五行便签",
+    description: "标题由你填",
+    job_type: "notes.write",
+    params: { lines: 5 },
+    fill: ["title"],
+  }),
+  definePreset({
+    key: "long_notes",
+    title: "批量写长便签",
+    description: "三个标题各写一张十二行的便签，只选交长便签",
+    job_type: "notes.batch",
+    params: { titles: ["一", "二", "三"], lines: 12, target_grade: "long" },
+  }),
+];
+
 export const exampleGame = defineGame({
   id: "example",
   title: "示例游戏",
   errorPrefix: "EXAMPLE",
-  products: [note],
-  jobs: [notesTally],
+  products: [note, collection],
+  jobs: [notesTally, notesWrite, notesCompose, notesCollect, notesMake, notesBatch],
+  presets: examplePresets,
+  preferences: [longest, shortest],
   errors: EXAMPLE_ERRORS,
 });

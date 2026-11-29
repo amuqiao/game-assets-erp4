@@ -1,7 +1,7 @@
 // The registry resources (ADR-0040 §2.1) as zod schemas: the response schemas of G1–G3 and, inferred from them, the
 // view types the projection builds. Each enum is a named component defined once.
-import { JOB_EXECUTIONS, JOB_KINDS, JOB_VISIBILITIES } from "@erp4/jobs";
-import { OBJECT_KINDS, ORIGINS } from "@erp4/platform";
+import { JobExecutionSchema, JobKindSchema, JobVisibilitySchema } from "@erp4/jobs";
+import { ObjectKindSchema, ORIGINS } from "@erp4/platform";
 import {
   APPEARANCE_COLORS,
   APPEARANCE_ICONS,
@@ -17,10 +17,10 @@ export const AttributeSource = z.enum(ATTRIBUTE_SOURCES).meta({ id: "AttributeSo
 export const AppearanceIcon = z.enum(APPEARANCE_ICONS).meta({ id: "AppearanceIcon" });
 export const AppearanceColor = z.enum(APPEARANCE_COLORS).meta({ id: "AppearanceColor" });
 export const Origin = z.enum(ORIGINS).meta({ id: "Origin" });
-export const JobVisibility = z.enum(JOB_VISIBILITIES).meta({ id: "JobVisibility" });
-export const JobKind = z.enum(JOB_KINDS).meta({ id: "JobKind" });
-export const JobExecution = z.enum(JOB_EXECUTIONS).meta({ id: "JobExecution" });
-export const ObjectKind = z.enum(OBJECT_KINDS).meta({ id: "ObjectKind" });
+export const JobVisibility = JobVisibilitySchema;
+export const JobKind = JobKindSchema;
+export const JobExecution = JobExecutionSchema;
+export const ObjectKind = ObjectKindSchema;
 
 /** A JSON Schema 2020-12 document; item, grade and evidence references carry `x-ref { kind, product? }`. */
 export const JsonSchema = z
@@ -105,8 +105,34 @@ export const JobType = z
   })
   .meta({ id: "JobType" });
 
+/** A quick-start preset (ADR-0025 §4): parameters for `job_type`, the keys in `fill` left to the user. */
+export const Preset = z
+  .strictObject({
+    key: z.string(),
+    title: z.string(),
+    description: z.string(),
+    job_type: z.string(),
+    params: z.record(z.string(), z.unknown()),
+    fill: z.array(z.string()),
+  })
+  .meta({ id: "Preset" });
+
+/** A registered error code (ADR-0008 §2): platform, module and this game's own; `status` null for Job-only codes. */
+export const ErrorCode = z
+  .strictObject({
+    code: z.string(),
+    status: z.int32().nullable(),
+    title: z.string(),
+    hint: z.string().nullable(),
+    retryable: z.boolean(),
+    origin: Origin,
+  })
+  .meta({ id: "ErrorCode" });
+
 export type GameView = z.output<typeof Game>;
 export type AttributeView = z.output<typeof AttributeDeclaration>;
 export type ProductView = z.output<typeof Product>;
 export type JobTypeView = z.output<typeof JobType>;
 export type JsonSchemaValue = z.output<typeof JsonSchema>;
+export type PresetView = z.output<typeof Preset>;
+export type ErrorCodeView = z.output<typeof ErrorCode>;

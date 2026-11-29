@@ -4,6 +4,7 @@
 import { AppError, newId, type Tx } from "@erp4/platform";
 import { type ActionNode, cancelRefusal, failedChain, handleRefusal, retryRefusal } from "../domain/actions.ts";
 import { deadlineOf } from "../domain/deadline.ts";
+import { isJobId } from "../domain/ids.ts";
 import * as store from "../infrastructure/store.ts";
 import { partitionKeyOf } from "./admission.ts";
 import { cancelWorkflows, type EngineCore, enqueueAttempt, typeOf } from "./core.ts";
@@ -27,7 +28,7 @@ const jobRef = (core: EngineCore, row: store.JobRow) => ({
 });
 
 async function readExisting(tx: Tx, jobId: string): Promise<store.JobRow> {
-  const row = await store.readJob(tx, jobId);
+  const row = isJobId(jobId) ? await store.readJob(tx, jobId) : undefined;
   if (row === undefined) throw new AppError("NOT_FOUND", { detail: `Job ${jobId}` });
   return row;
 }
@@ -120,7 +121,7 @@ export async function retry(core: EngineCore, jobId: string, nodeJobId?: string)
 /** Marks or unmarks a failed root as handled (ADR-0014 §5). */
 export async function setHandled(core: EngineCore, jobId: string, handled: boolean): Promise<void> {
   await core.database.transaction(async (tx) => {
-    const [row] = await store.lockJobs(tx, [jobId]);
+    const [row] = isJobId(jobId) ? await store.lockJobs(tx, [jobId]) : [];
     if (row === undefined) throw new AppError("NOT_FOUND", { detail: `Job ${jobId}` });
     const refusal = handleRefusal(actionNode(core, row));
     if (refusal !== null) throw new AppError(refusal);

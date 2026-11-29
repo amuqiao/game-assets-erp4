@@ -12,5 +12,8 @@ export default defineProject({
     include: ["test/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: ["test/setup.ts"],
+    // @react-querybuilder/antd imports antd's ES build by a deep path whose own imports omit file extensions, which
+    // Node's ESM loader refuses; letting Vite transform the adapter resolves them (ADR-0004 §M1 验证结论).
+    server: { deps: { inline: ["@react-querybuilder/antd"] } },
   },
 });

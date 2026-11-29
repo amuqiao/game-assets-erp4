@@ -4,6 +4,7 @@
 // Every request carries `X-Request-Id`; writes declare `X-Client: CLI` (ADR-0039). Output is for people by default,
 // JSON with `--json`.
 import type { components } from "@erp4/api-types";
+import { httpSeedClient, SEEDS } from "./seed.ts";
 
 type OpenApi = components["schemas"]["OpenApiDocument"];
 type Problem = components["schemas"]["Problem"];
@@ -19,6 +20,7 @@ const USAGE = `用法：erp4 <命令>
   openapi                                   打印 api 的 OpenAPI 合同（JSON）
   api <operationId> [--param 名=值]... [--json]
                                             按合同调用一个接口；--param 可重复（数组参数重复给出）
+  dev seed [游戏]...                        经 api 提交免费 Job 写入种子数据（不传则全部游戏；可重复运行）
   help                                      显示本帮助
 
 api 地址取自环境变量 ERP4_API_URL（见 .env.example）。`;
@@ -148,6 +150,28 @@ export function humanize(body: unknown): string {
   return `${lines.join("\n")}\n共 ${total} 项`;
 }
 
+async function devCommand(base: string, args: readonly string[], options: boolean, io: Io): Promise<number> {
+  const [sub, ...games] = args;
+  if (sub !== "seed" || options) throw new UsageError("用法：erp4 dev seed [游戏]...");
+  const unknown = games.filter((game) => SEEDS[game] === undefined);
+  if (unknown.length > 0)
+    throw new UsageError(`没有游戏「${unknown.join("、")}」的种子（有：${Object.keys(SEEDS).join("、")}）`);
+  const client = httpSeedClient({ base, sleep: (ms) => new Promise((done) => setTimeout(done, ms)), log: io.out });
+  for (const game of games.length > 0 ? games : Object.keys(SEEDS)) {
+    io.out(`种子：${game}`);
+    try {
+      await (SEEDS[game] as (typeof SEEDS)[string])(client);
+    } catch (error) {
+      // An api refusal or a failed Job: reported as one line, the seed stops there.
+      if (!(error instanceof Error)) throw error;
+      io.err(`种子 ${game} 中止：${error.message}`);
+      return 1;
+    }
+  }
+  io.out("种子写入完成");
+  return 0;
+}
+
 export async function run(argv: readonly string[], io: Io): Promise<number> {
   try {
     const { params, json, positional } = parseArgs(argv);
@@ -156,8 +180,9 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       io.out(USAGE);
       return command === undefined ? 2 : 0;
     }
-    if (command !== "openapi" && command !== "api") throw new UsageError(`未知命令「${command}」`);
+    if (command !== "openapi" && command !== "api" && command !== "dev") throw new UsageError(`未知命令「${command}」`);
     const base = apiUrl(io.env);
+    if (command === "dev") return await devCommand(base, rest, params.length > 0 || json, io);
     if (command === "openapi") {
       if (rest.length > 0 || params.length > 0 || json) throw new UsageError("openapi 不接受参数");
       const spec = await request(io, "GET", `${base}/api/openapi.json`);

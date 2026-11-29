@@ -34,3 +34,13 @@ export const useJobTypes = (gameId: string) =>
     queryFn: async () =>
       unwrap(await api.GET("/api/games/{game_id}/job-types", { params: { path: { game_id: gameId }, query: WHOLE } })),
   });
+
+export type Preset = components["schemas"]["Preset"];
+
+/** G4: the game's presets (快捷生产, prefill of 新建生产). */
+export const usePresets = (gameId: string) =>
+  useQuery({
+    queryKey: [gameId, "presets", WHOLE],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/games/{game_id}/presets", { params: { path: { game_id: gameId }, query: WHOLE } })),
+  });

@@ -10,6 +10,7 @@ import {
   type Tx,
 } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
+import type { DeactivatedProduct } from "../contract/index.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
 import {
   type GameView,
@@ -19,6 +20,7 @@ import {
   type ProductView,
   productDeclarationView,
 } from "./projection.ts";
+import type { ErrorCodeView, PresetView } from "./views.ts";
 
 function pageOfAll<T>(all: readonly T[], query: PageQuery): Page<T> {
   const offset = pageOffset(query);
@@ -58,6 +60,19 @@ export async function listProducts(
   return pageOfAll([...active, ...gone], query);
 }
 
+/** Registered products of the game that the code no longer declares (an unknown game has none). */
+export async function deactivatedProducts(
+  tx: Tx,
+  registry: FrozenRegistry,
+  registrations: ProductRegistrations,
+  gameId: string,
+): Promise<DeactivatedProduct[]> {
+  const declared = new Set((registry.game(gameId)?.products ?? []).map((p) => p.id));
+  return (await registrations.listGame(tx, gameId))
+    .filter((row) => !declared.has(row.product_id))
+    .map((row) => row.declaration);
+}
+
 /** The game's own types in declaration order, then the platform modules' types (every type no game declares). */
 export function listJobTypes(
   registry: FrozenRegistry,
@@ -77,4 +92,45 @@ export function listJobTypes(
     .filter((t) => !gameTypes.has(t.type))
     .map((t) => jobTypeView(t, undefined, undefined));
   return pageOfAll([...own, ...platform], query);
+}
+
+/** The game's presets in declaration order (ADR-0025 §4); keys left to the user are listed in `fill`. */
+export function listPresets(registry: FrozenRegistry, gameId: string, query: PageQuery): Page<PresetView> {
+  const game = requireGame(registry, gameId);
+  return pageOfAll(
+    (game.presets ?? []).map((preset) => ({
+      key: preset.key,
+      title: preset.title,
+      description: preset.description,
+      job_type: preset.job_type,
+      params: { ...preset.params },
+      fill: [...(preset.fill ?? [])],
+    })),
+    query,
+  );
+}
+
+/**
+ * Error codes this game can meet (ADR-0008 §2): platform and module codes (`origin = PLATFORM`) and the game's own
+ * (`GAME`), in registration order; other games' codes are left out.
+ */
+export function listErrorCodes(registry: FrozenRegistry, gameId: string, query: PageQuery): Page<ErrorCodeView> {
+  const game = requireGame(registry, gameId);
+  const prefixOf = (g: GameDeclaration) => `${g.errorPrefix}_`;
+  const others = registry.games.filter((g) => g.id !== game.id).map(prefixOf);
+  const own = prefixOf(game);
+  const codes = registry.errors
+    .list()
+    .filter((e) => !others.some((prefix) => e.code.startsWith(prefix)))
+    .map(
+      (e): ErrorCodeView => ({
+        code: e.code,
+        status: e.status,
+        title: e.title,
+        hint: e.hint ?? null,
+        retryable: e.retryable,
+        origin: e.code.startsWith(own) ? "GAME" : "PLATFORM",
+      }),
+    );
+  return pageOfAll(codes, query);
 }
