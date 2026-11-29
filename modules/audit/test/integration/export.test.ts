@@ -56,6 +56,15 @@ async function idleInTransaction(): Promise<number[]> {
   return result.rows.map((r) => r.pid);
 }
 
+/** 本库里处于事务中的其他会话（只有导出的快照）：不论此刻在等客户端（idle in transaction）还是在取下一批（active）。 */
+async function inTransaction(): Promise<number[]> {
+  const result = await h.sql.query<{ pid: number }>(
+    "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND application_name <> $1 AND xact_start IS NOT NULL",
+    [PROBE_APPLICATION],
+  );
+  return result.rows.map((r) => r.pid);
+}
+
 /** Ends every other backend of this database that is inside a transaction (only the export's); how many. */
 async function terminateSnapshot(): Promise<number> {
   const result = await h.sql.query<{ n: number }>(
@@ -228,11 +237,15 @@ describe("failures mid-stream", () => {
               // One export at a time: this one waits behind the stalled export (no second snapshot opens).
               second = download(`/api/games/g1/audit-records/export?format=JSON&request_id=${small}`);
               await waitFor(async () => (await connections()) === 2, "the second export reaching the server");
-              expect(await idleInTransaction()).toHaveLength(1);
-              request.destroy();
+              // 第二个导出在进程内排队，没有开第二个快照。按「处于事务中」计数：停住的导出可能正好在取下一批
+              // （内核缓冲区还能吸收数据），此刻是 active 而不是 idle in transaction。
+              expect(await inTransaction()).toHaveLength(1);
               resolve();
             } catch (error) {
               reject(error);
+            } finally {
+              // 断言失败也要断开，否则停住的导出一直占着导出位与连接，afterAll 关闭时会挂到超时。
+              request.destroy();
             }
           });
         },

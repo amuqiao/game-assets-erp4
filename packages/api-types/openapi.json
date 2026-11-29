@@ -12331,7 +12331,7 @@
     "/api/games/{game_id}/play-shares": {
       "post": {
         "operationId": "createPlayShare",
-        "summary": "试玩分享 / 预览会话（带 Location）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url",
+        "summary": "试玩分享 / 预览会话（201 不带 Location：没有单个分享的 GET，ADR-0006 偏差）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url",
         "tags": [
           "play"
         ],
@@ -12369,7 +12369,7 @@
         ],
         "responses": {
           "201": {
-            "description": "已创建（带 Location）",
+            "description": "已创建",
             "content": {
               "application/json": {
                 "schema": {

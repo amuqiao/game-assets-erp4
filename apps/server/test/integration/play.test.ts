@@ -143,12 +143,12 @@ function expectNoStore(headers: Record<string, unknown>): void {
 }
 
 describe("P1 creates a share", () => {
-  test("201 with Location, the token once, absolute local and LAN player URLs; only the hash is stored", async () => {
+  test("201 without Location (no single-share GET), the token once, absolute local and LAN player URLs; only the hash is stored", async () => {
     const block = await createItem("block", "红");
     const created = await share({ item_id: block.id, player_id: "level", purpose: "PLAY", ttl_hours: 2 });
     expect(created.status).toBe(201);
     const { id, token } = created.body;
-    expect(created.headers.location).toBe(`/api/games/${TOY}/play-shares/${id}`);
+    expect(created.headers.location).toBeUndefined();
     expect(token).toMatch(new RegExp(`^${id}\\.[A-Za-z0-9_-]{43}$`));
     expect(created.body).toMatchObject({
       item: { id: block.id, title: "红", purged: false },

@@ -2,7 +2,7 @@
 
 册、册位、格、发布、复制、候选、自动分配、导出与件所在册位（细节层）。规则与理由以 [ADR-0026](../../docs/adr/0026-albums-allocation-export.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0027](../../docs/adr/0027-game-sdk.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.5、§2.1、§2.5 为准。
 
-> 状态：M3 第 4 步（仅 `m3` 分支）。A1–A4、A6–A12、A14、A16–A19、G6、G7 全部实现；登记了 items 的引用检查器、两个对象动作 Job 类型（`albums.allocate`、`albums.export`）与它们的分区队列。
+> 状态：M5 完成（2026-11-30）。A1–A4、A6–A12、A14、A16–A19、G6、G7 全部实现（M3）；登记了 items 的引用检查器、两个对象动作 Job 类型（`albums.allocate`、`albums.export`）与它们的分区队列。M5：回收站种类 `ALBUM`（2B，见下「回收站种类」），清除后仍在跑的册 Job 按 `ALBUM_DELETED` 失败；确定性 ZIP 与线程池任务移到 `@erp4/platform`。
 
 ## 入口
 

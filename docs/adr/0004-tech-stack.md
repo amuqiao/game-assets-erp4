@@ -106,7 +106,9 @@
 | DBOS 动态定时 | 已有 5.7.0 | — | 读 `scheduler/scheduler.js` 47–55、76–113、195–255、281–321、351–358、363–400、416 行，`scheduler/crontab.js` 21–36、317、336–341、456–571 行，`dbos.js` 1991、2021–2028、2082 行 | 只用于引擎每分钟 tick；用户定时不用（ADR-0017 备选方案） |
 | microdiff | 1.6.0，MIT，2026-08-02，无依赖 | `modules/audit` | 读 `dist/index.js` 全部约 70 行：输出带 `oldValue` / `value`，类型 `CREATE` / `REMOVE` / `CHANGE`；数组按下标；类型变化记一条 `CHANGE`；NaN 用 `Object.is` 比较；路径是数组、不转义；遇 `__proto__` 键算错（已知边界，ADR-0021 §3） | 采用，加约 15 行适配（数组整体化、RFC 6901 转义）。放弃 jsondiffpatch 0.7.7（自有 delta 格式，转 JSON Patch 丢旧值，NaN 变 `null`，292 KB）、fast-json-patch 3.1.1（无旧值）、rfc6902 5.4.0（无旧值，数组按 LCS） |
 | papaparse（服务端） | 5.7.1，MIT（已在 `apps/web`，见 M3 依赖） | 加到 `modules/audit` | 读 `papaparse.js` 208、296–300、367–402 行：Node 下分批 `unparse` 可行（首批带表头，之后 `header: false`，批间补 `\r\n`，开头写 BOM）；`escapeFormulae` 正则扩为 `/^[=+\-@\t\r＝＋－＠]/` | 采用：一类能力一个库。放弃 csv-stringify 6.9.0：设了 `record_delimiter` 后含换行的字段不加引号（实验复现），且前端已用 papaparse |
-| cronstrue | 3.39.0，MIT，2026-11-09 | `apps/web`（可选） | `zh_CN` 能描述试过的 10 个表达式，有少量多余空格；24.5 KB + 语言包 5 KB | 可选：「高级」手写 cron 时显示中文描述；不引入时只显示未来 5 次 |
+| cronstrue | 3.39.0，MIT，2026-11-09 | `apps/web`（可选） | `zh_CN` 能描述试过的 10 个表达式，有少量多余空格；24.5 KB + 语言包 5 KB | 可选：「高级」手写 cron 时显示中文描述；不引入时只显示未来 5 次。**最终未引入**（M5 实施）：前端用自写的表单状态 ↔ cron 互转函数生成中文描述（`describeRule`，只覆盖表单能表达的形状），手写 cron 只显示未来 5 次 |
+| dayjs | 1.11.23，MIT | `apps/web` 显式依赖（原为 antd 的传递依赖） | antd 6 的 `DatePicker` / `TimePicker` / `RangePicker` 以 dayjs 对象为值，官方文档指定的配套库；修改定时回显一次性时刻、操作记录的时间区间回显都要在页面里构造 dayjs 值，不能再依赖传递依赖（pnpm 严格隔离下直接 import 传递依赖会失败） | 采用（M5 实施补登）；版本与 antd 解析到的同一份，不另引日期库 |
+| fflate（服务端测试） | 0.8.3，MIT（已是 `@erp4/platform` 运行时依赖） | 加为 `@erp4/server` 的 devDependency | e2e 校验件导出（I10）的 ZIP：用 `unzipSync` 读条目名与字节，替换 e2e 里自写的 ZIP 读取工具（提交 8bc837a） | 采用（M5 实施补登）：一类能力一个库，与运行时写 ZIP 同一个库 |
 
 - 时区：服务端以 `new Intl.DateTimeFormat("en", { timeZone })` 能否构造校验；Node 的 `Intl.supportedValuesOf("timeZone")` 不含 `UTC`、`Asia/Kolkata`，只用于前端下拉（另补 `UTC`，ADR-0017 §2）。
 - 自研登记（交付说明用）：定时扫描与判定表；差异整形（约 15 行）；回收站归并分页、同批排序与保存点；审计导出流；全平台锁序规则。

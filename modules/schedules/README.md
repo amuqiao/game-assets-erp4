@@ -2,7 +2,7 @@
 
 定时生产（细节层）：一套触发器、用户与系统定时同一张表、每分钟扫描、不叠加、连续失败自动暂停、错过不补跑。规则与理由以 [ADR-0017](../../docs/adr/0017-schedules.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0013](../../docs/adr/0013-layering-and-assembly.md) §2–§4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.6 为准。
 
-> 状态：M5 2A 已实现 S1–S3、S6–S11、扫描、系统定时同步与配置检查器；第 3 步已接线：host 把 `scan` 经引擎 `register({ scanners })` 交给每分钟定时，api 启动任务以展开后的四个系统定时（`jobs.purge_files`、`items.reclaim_blobs`、`images.purge_evidence`、`audit.purge_expired`）调用 `syncSystem`。
+> 状态：M5 完成（2026-11-30）。S1–S3、S6–S11、扫描、系统定时同步与配置检查器已实现；工作台定时生产页、定时抽屉与新建生产的「执行方式」已接通（M5 F1 / F2），种子含 card-lab 补货定时与一次性定时。第 3 步已接线：host 把 `scan` 经引擎 `register({ scanners })` 交给每分钟定时，api 启动任务以展开后的四个系统定时（`jobs.purge_files`、`items.reclaim_blobs`、`images.purge_evidence`、`audit.purge_expired`）调用 `syncSystem`。
 
 ## 入口
 

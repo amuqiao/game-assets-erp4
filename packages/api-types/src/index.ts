@@ -888,7 +888,7 @@ export interface paths {
         /** 试玩分享（状态读时算且可筛；用途缺省只 PLAY） */
         get: operations["listPlayShares"];
         put?: never;
-        /** 试玩分享 / 预览会话（带 Location）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url */
+        /** 试玩分享 / 预览会话（201 不带 Location：没有单个分享的 GET，ADR-0006 偏差）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url */
         post: operations["createPlayShare"];
         delete?: never;
         options?: never;
@@ -6481,7 +6481,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 已创建（带 Location） */
+            /** @description 已创建 */
             201: {
                 headers: {
                     [name: string]: unknown;

@@ -2,7 +2,7 @@
 
 统一回收站（细节层）：件、册等登记种类的已删除对象，按删除时间归并列出；批量恢复与永久清除按种类顺序、逐项保存点执行。规则与理由以 [ADR-0020](../../docs/adr/0020-delete-and-trash.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0013](../../docs/adr/0013-layering-and-assembly.md) §2–§3 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.8 为准。
 
-> 状态：M5 2B 已实现 T1–T3（`domain/order.ts` 排序与归并的纯函数、`application/trash.ts`、`interface/routes.ts`）。
+> 状态：M5 完成（2026-11-30）。T1–T3 已实现（`domain/order.ts` 排序与归并的纯函数、`application/trash.ts`、`interface/routes.ts`）；种类 `ITEM`（items）与 `ALBUM`（albums）已登记；工作台回收站页已接通（M5 F2），种子含回收站数据。
 
 ## 入口
 

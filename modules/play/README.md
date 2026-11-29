@@ -2,7 +2,7 @@
 
 试玩分享、只读试玩网关、试玩器静态资源托管与试玩器列表（细节层）。规则与理由以 [ADR-0029](../../docs/adr/0029-players-and-play-gateway.md)、[ADR-0039](../../docs/adr/0039-security-and-cost.md) §1、[ADR-0013](../../docs/adr/0013-layering-and-assembly.md) §3 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.1（G8）、§2.7 为准。
 
-> 状态：M4 第 2B 步（仅 `m4` 分支）。G8、P1–P3、W1–W3 已实现；试玩器静态托管、构建产物检查与局域网监听在 host（`apps/server/host/http/players.ts`、`lan-app.ts`）。
+> 状态：M5 完成（2026-11-30）。G8、P1–P3、W1–W3 已实现（M4）；M5：W1 的产品投影改用 `GamesService.declaredProduct`（删除了本模块的副本）；试玩器静态托管、构建产物检查与局域网监听在 host（`apps/server/host/http/players.ts`、`lan-app.ts`）。
 
 ## 入口
 
@@ -19,7 +19,7 @@
 | # | 路径 | 行为 |
 | --- | --- | --- |
 | G8 | `GET /players`（OpenAPI tag `games`；前端按 `product_ids`、`uses` 本地筛） | 游戏声明的试玩器，按声明顺序 |
-| P1 | `POST /play-shares`（201 + `PlayShareCreated` + `Location`） | 判定顺序：`PREVIEW` 带 `ttl_hours` → 422 `VALIDATION_FAILED`；试玩器 `PLAYER_NOT_FOUND`、用途 `PLAYER_USE_MISMATCH`；件不存在 404 `NOT_FOUND`、已删 409 `ITEM_DELETED`（`FOR SHARE` 锁住到写完）；产品 `PLAYER_PRODUCT_MISMATCH`。`token` 只此一次，库里只存 SHA-256；`play_url` / `lan_url` 是绝对地址 `<base>/players/<game>/<entry>#token=<令牌>`；写 `PLAY_SHARE_CREATE` |
+| P1 | `POST /play-shares`（201 + `PlayShareCreated`，不带 `Location`：没有单个分享的 GET，ADR-0006 偏差） | 判定顺序：`PREVIEW` 带 `ttl_hours` → 422 `VALIDATION_FAILED`；试玩器 `PLAYER_NOT_FOUND`、用途 `PLAYER_USE_MISMATCH`；件不存在 404 `NOT_FOUND`、已删 409 `ITEM_DELETED`（`FOR SHARE` 锁住到写完）；产品 `PLAYER_PRODUCT_MISMATCH`。`token` 只此一次，库里只存 SHA-256；`play_url` / `lan_url` 是绝对地址 `<base>/players/<game>/<entry>#token=<令牌>`；写 `PLAY_SHARE_CREATE` |
 | P2 | `GET /play-shares`（`state[]`、`purpose[]`（缺省只 `PLAY`）、`item_id`、`player_id`、`created_at_from/to`（闭开）；sort ∈ `created_at`、`expires_at`，缺省 `-created_at`，`id` 降序决胜） | `state` 在 SQL 里按同一规则读时算（撤销优先） |
 | P3 | `POST /play-shares/{share_id}:revoke` | `FOR UPDATE` 后按 `revokeRefusal` 判 409（与 `actions.revoke` 同一规则）；写 `PLAY_SHARE_REVOKE`（前后快照，不含令牌与哈希） |
 | W1 | `GET /api/play/share`（路由组 `play-gateway`；`Authorization: Bearer <令牌>`） | 分享、游戏、产品声明（与 G2 同形）、件与来源清单（已清除的来源不列） |

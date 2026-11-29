@@ -2,7 +2,7 @@
 
 生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断（细节层）。规则与理由以 [ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md) §4、[ADR-0014](../../docs/adr/0014-job-engine-core.md) §4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4 为准。
 
-> 状态：M4 第 2A 步（仅 `m4-images` 分支）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现。M5 2E：清理按游戏执行（`purge(gameId)`），维护 Job 类型 `images.purge_evidence`（`INTERNAL`）包装它，系统定时 `PURGE_EVIDENCE_SCHEDULE`（每游戏、每日）写在模块定义里，由 api 启动同步（M5 第 3 步）。
+> 状态：M5 完成（2026-11-30）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现（M4）。M5 2D：配置检查器 `IMAGE_PROVIDER_NOT_SET`（见下「配置检查器」）。M5 2E：清理按游戏执行（`purge(gameId)`），维护 Job 类型 `images.purge_evidence`（`INTERNAL`）包装它，系统定时 `PURGE_EVIDENCE_SCHEDULE`（每游戏、每日）写在模块定义里，由 api 启动同步（M5 第 3 步）。
 
 ## 入口
 

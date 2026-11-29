@@ -71,7 +71,7 @@ export default defineModule({
 
 ### 4. 装配校验（一次报全）
 
-重名；引用不存在（预设指向的 Job 类型、曲线所引用的档位须在该产品的 `default_grades` 中……）；游戏 Job 参数不得使用平台保留键（ADR-0025）；系统定时引用的 Job 类型存在且不是对象动作、cron 能被 `schedules` 的 croner 封装解析（由 `schedules` 在 `build` 中校验并报装配错误，host 不引用模块内部；ADR-0017，M5 审查）；Job 类型命名 `<模块或游戏>.<名称>`；队列已声明；错误码唯一且游戏码带前缀；`restoreAfter` 无环；`depends` 与 `package.json` 一致。
+重名；引用不存在（预设指向的 Job 类型、曲线所引用的档位须在该产品的 `default_grades` 中……）；游戏 Job 参数不得使用平台保留键（ADR-0025）；系统定时引用的 Job 类型存在且不是对象动作、cron 能被 `schedules` 的 croner 封装解析（host 在第二段装配之后对全部模块与游戏的系统定时调用 `schedules` 合同的 `cronProblem(cron, timezone)`，一次报全；host 只经合同、不引用模块内部；ADR-0017，M5 审查；M5 实施时由「`schedules` 在 `build` 中校验」改为此做法，因为 `build` 拿不到其他模块与游戏的系统定时声明）；Job 类型命名 `<模块或游戏>.<名称>`；队列已声明；错误码唯一且游戏码带前缀；`restoreAfter` 无环；`depends` 与 `package.json` 一致。
 
 补充（M1 实施）：Job 类型命名为 `<命名空间>.<名称>`；平台模块的命名空间是模块名，游戏的命名空间由游戏自定（如 `card.draw`、`notes.make`），但不得与任何平台模块同名；类型名在「本游戏 + 平台」范围内唯一。
 
