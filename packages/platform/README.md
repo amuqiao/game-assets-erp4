@@ -15,7 +15,7 @@
 | 目录 | 内容 | ADR |
 | --- | --- | --- |
 | `config/` | `loadConfig(env, modules)`：zod 严格解析 `process.env` 快照；缺项、非法值、未知 `ERP4_*` 一次报全（`ConfigError.problems`），消息不含取值；模块配置读 `ERP4_<模块>_<键>`。OpenAI：`ERP4_OPENAI_API_KEY`、可选 `ERP4_OPENAI_BASE_URL`；设着 `OPENAI_CUSTOM_HEADERS` 拒绝启动；厂商自己的 `OPENAI_API_KEY` 不读取也不报告；不阻止启动的配置问题是游戏级的，由配置检查器经 Y2 报出（M5 起没有进程级配置问题管道）。局域网试玩：`ERP4_PLAY_HOST` 只许私网地址（`net.BlockList`：10/8、172.16/12、192.168/16、fc00::/7；拒绝通配、回环、链路本地、IPv4 映射与公网），`ERP4_PLAY_PUBLIC_HOST` 必须是 `host:port`（IPv6 加方括号），`isPublicHost` 比对 `Host` 不区分大小写 | 0019、0022、0029、0039 |
-| `db/`、`connection/` | `createDatabase` → `Database.transaction(fn)`（只给入口）；`Tx` 是不透明品牌类型；`savepoint` / `eachInSavepoint` 给逐项独立的批量；事务里的 Drizzle 去掉了 `transaction` 与 `$client` | 0016、0009 |
+| `db/`、`connection/` | `createDatabase` → `Database.transaction(fn)`（只给入口）；`Tx` 是不透明品牌类型；`savepoint` / `eachInSavepoint` 给逐项独立的批量；事务里的 Drizzle 去掉了 `transaction` 与 `$client`；借出期间监听连接的 `error` 事件（PostgreSQL 在两次查询之间结束会话时 pg 发出，否则无人接住会让进程崩溃），事务以该错误失败、连接丢弃不回池 | 0016、0009 |
 | `errors/` | `ErrorDefinition { code, status \| null, title, hint?, retryable }`、`PLATFORM_ERRORS`、`AppError`、`problemOf`（只允许 `PROBLEM_EXTENSIONS` 里 `in: "PROBLEM"` 的扩展成员；`in: "FAILURE"` 的成员只出现在 Job 失败记录上，引擎用 `FAILURE_EXTENSIONS` 校验）、`fieldErrorsFromZod`（zod → `errors[]`） | 0008、0040 §1.4–1.5 |
 | `http/` | `createHttpServer`（fastify-zod-openapi 校验 + 下列插件 + `@fastify/multipart` 解析器，不自动挂载请求体；`application/merge-patch+json` 按 JSON 解析，供 `PATCH`）；`multipartBody(maxBytes)`（路由的 `preValidation`：按该路由的上限读表单，字段保留文本、文件部分变成 `{ bytes, media_type }`，再由 zod 校验；超限与部分数超限一律 `413 PAYLOAD_TOO_LARGE`）；`requestContextPlugin`（`X-Request-Id`、`X-Client` → 来源、`game_id`、完成日志）；`localAccessPlugin`（`Host` 只许回环、写请求必须 `X-Client`；CORS 预检——带 `Access-Control-Request-Method` 的 `OPTIONS`——不要求 `X-Client`，交给路由：只有试玩网关组的作用域有预检路由）；`problemsPlugin`；`pageParams` / `sortParam` / `arrayParam` / `booleanParam`（`z.preprocess`）；`pageOf`；`validateOnlyParam` / `validateOnlyResponses`；`etagOf` / `checkIfMatch`；`idempotencyKeyHeader`（拒绝保留前缀 `schedule:`，`PATTERN_MISMATCH`）；批量（`batch.ts`）：`batchItems(item, limit)`、`checkBatchLimit`（超出 400 `BATCH_LIMIT_EXCEEDED`）、`BatchResult` / `batchResultOf(output, id)`、`batchResults(ids, outcomes, …)`（`eachInSavepoint` 的结果 → 207 逐项结果，业务错误转 problem，其他错误整体抛出） | 0006、0007、0008 §4、0009、0039 |
 | `context/`、`logging/` | AsyncLocalStorage 上下文（`request_id`、`source`、`game_id`、`job_id`、`attempt`、`job_type`、`module`）；pino 用 `mixin` 自动带上下文、`redact` 脱敏 | 0021 §2、0022 §2 |
@@ -34,4 +34,4 @@
 
 ## 测试
 
-`test/unit`（配置、错误映射、参数辅助、ETag、日志）、`test/http`（`fastify.inject`）、`test/integration`（事务与保存点、对象存储、操作记录写入；容器来自 `@erp4/testkit`）。
+`test/unit`（配置、错误映射、参数辅助、ETag、日志）、`test/http`（`fastify.inject`）、`test/integration`（事务与保存点、事务中途会话被终止、对象存储、操作记录写入；容器来自 `@erp4/testkit`）。

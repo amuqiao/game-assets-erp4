@@ -106,6 +106,57 @@ describe("transaction", () => {
   });
 });
 
+describe("the session ends while the transaction holds its connection", () => {
+  /**
+   * Ends the transaction's backend from another session and waits until pg has seen the socket close: pg then reports
+   * it as `error` events on the checked-out client (the pool listens only to idle clients), between two queries.
+   */
+  async function terminate(tx: Tx): Promise<void> {
+    const { client } = connOf(tx);
+    const { rows } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+    const ended = new Promise((resolve) => client.once("end", resolve));
+    const admin = await database.pool.connect();
+    try {
+      await admin.query("SELECT pg_terminate_backend($1)", [rows[0]?.pid]);
+    } finally {
+      admin.release();
+    }
+    await ended;
+  }
+
+  test("work that queries no more: the transaction fails with the session's error, nothing is committed", async () => {
+    await expect(
+      database.transaction(async (tx) => {
+        await insert(tx, 1);
+        await terminate(tx);
+        return "done";
+      }),
+    ).rejects.toMatchObject({ code: "57P01" });
+    expect(await ids()).toEqual([]);
+  });
+
+  test("work that queries again fails, the transaction fails with the session's error", async () => {
+    await expect(
+      database.transaction(async (tx) => {
+        await terminate(tx);
+        await insert(tx, 2);
+      }),
+    ).rejects.toMatchObject({ code: "57P01" });
+    expect(await ids()).toEqual([]);
+  });
+
+  test("the dead connection is discarded: the pool serves the next transactions", async () => {
+    await database
+      .transaction(async (tx) => {
+        await terminate(tx);
+      })
+      .catch(() => undefined);
+    for (let i = 0; i < 5; i += 1) await database.transaction(async (tx) => insert(tx, i));
+    expect(await ids()).toEqual([0, 1, 2, 3, 4]);
+    expect(database.pool.idleCount).toBe(database.pool.totalCount);
+  });
+});
+
 describe("savepoint", () => {
   test("a failing savepoint rolls back only its own writes", async () => {
     await database.transaction(async (tx) => {
