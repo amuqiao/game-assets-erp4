@@ -1,5 +1,6 @@
 // The item store over `items.items` and `items.item_sources` (raw SQL with the alias `i` for the judged item, so the
-// condition compiler's EXISTS subqueries can refer to it). Ids that are not UUIDs name no item and never reach SQL.
+// condition compiler's EXISTS subqueries and the grading query's scope can refer to it). Ids that are not UUIDs name
+// no item and never reach SQL.
 import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { type SQL, sql } from "drizzle-orm";
@@ -11,7 +12,8 @@ import type {
   OrderKey,
   SourceRecord,
 } from "../application/ports.ts";
-import { allOf, arrayOf, gradeOf, type JudgedItem, sortKey, UNGRADED } from "./sql/conditions.ts";
+import { allOf, arrayOf, gradedItems, type JudgedItem, sortKey, UNGRADED } from "./sql/conditions.ts";
+import { withoutJit } from "./sql/jit.ts";
 import { itemSources, items } from "./tables.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -199,18 +201,24 @@ export function itemStore(): ItemStore {
     async grade(tx, ids, grades) {
       if (ids.length === 0) return new Map();
       if (grades.length === 0) return new Map(ids.map((id) => [id, UNGRADED]));
-      const graded = await rows(
-        tx,
-        sql`UPDATE items.items i SET grade = ${gradeOf(grades, I)}
-            WHERE i.id = ANY(${arrayOf(wellFormed(ids), "uuid")}) RETURNING i.id, i.grade`,
+      const graded = await withoutJit(tx, () =>
+        rows(
+          tx,
+          sql`UPDATE items.items u SET grade = g.grade
+              FROM (${gradedItems(grades, sql`i.id = ANY(${arrayOf(wellFormed(ids), "uuid")})`)}) g
+              WHERE u.id = g.id RETURNING u.id, u.grade`,
+        ),
       );
       return new Map(graded.map((r) => [r.id as string, r.grade as string]));
     },
 
     async regradeProduct(tx, gameId, productId, grades) {
-      const result = await connOf(tx).db.execute(
-        sql`UPDATE items.items i SET grade = ${gradeOf(grades, I)}
-            WHERE i.game_id = ${gameId} AND i.product_id = ${productId}`,
+      const result = await withoutJit(tx, () =>
+        connOf(tx).db.execute(
+          sql`UPDATE items.items u SET grade = g.grade
+              FROM (${gradedItems(grades, sql`i.game_id = ${gameId} AND i.product_id = ${productId}`)}) g
+              WHERE u.id = g.id`,
+        ),
       );
       return result.rowCount ?? 0;
     },
@@ -218,10 +226,12 @@ export function itemStore(): ItemStore {
     async match(tx, gameId, ids, grades, target) {
       const wanted = wellFormed(ids);
       if (wanted.length === 0) return new Map();
-      const judged = await rows(
-        tx,
-        sql`SELECT i.id, (${gradeOf(grades, I)}) = ${target}::text AS matched FROM items.items i
-            WHERE i.game_id = ${gameId} AND i.id = ANY(${arrayOf(wanted, "uuid")})`,
+      const judged = await withoutJit(tx, () =>
+        rows(
+          tx,
+          sql`SELECT g.id, g.grade = ${target}::text AS matched
+              FROM (${gradedItems(grades, sql`i.game_id = ${gameId} AND i.id = ANY(${arrayOf(wanted, "uuid")})`)}) g`,
+        ),
       );
       return new Map(judged.map((r) => [r.id as string, r.matched as boolean]));
     },
