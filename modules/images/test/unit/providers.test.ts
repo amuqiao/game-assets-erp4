@@ -5,7 +5,14 @@ import { createHash } from "node:crypto";
 import { decodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
 import { isFree, OPENAI_PRICES, PENDING_COST, tokenCost } from "../../domain/pricing.ts";
-import { createFakeProvider, fakeColors, fakeImage, solidPng } from "../../infrastructure/fake-provider.ts";
+import {
+  createFakeProvider,
+  fakeColors,
+  fakeImage,
+  MULTI_COLORS,
+  multiPlan,
+  solidPng,
+} from "../../infrastructure/fake-provider.ts";
 import { pngSize } from "../../infrastructure/png.ts";
 
 const request = { model: "fake-flat", prompt: "一只蓝色的猫", size: "1536x1024", quality: "low" } as const;
@@ -48,7 +55,7 @@ describe("the fake provider", () => {
   });
 
   test("the picture is a flat icon: white margin, three bands of distinct saturated colors in the middle", () => {
-    const image = decodePng(fakeImage({ prompt: "a cat", size: "1024x1024" }));
+    const image = decodePng(fakeImage({ model: "fake-flat", prompt: "a cat", size: "1024x1024" }));
     const at = (x: number, y: number) => [...image.data.subarray((y * 1024 + x) * 4, (y * 1024 + x) * 4 + 4)];
     expect(at(0, 0)).toEqual([255, 255, 255, 255]);
     expect(at(1023, 1023)).toEqual([255, 255, 255, 255]);
@@ -60,6 +67,64 @@ describe("the fake provider", () => {
     for (const [r, g, b] of bands)
       expect(Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0)).toBeGreaterThan(100);
     for (const [r, g, b] of bands) expect(Math.max(r ?? 0, g ?? 0, b ?? 0)).toBeLessThan(235);
+  });
+
+  test("fake-multi: a solid background and a centered subject of N equal color sectors, N read from the prompt", () => {
+    const prompt = "A fox. Plain solid background, at most 6 distinct colors, no text.";
+    const plan = multiPlan(prompt);
+    expect(plan.colors).toHaveLength(6);
+    const bytes = fakeImage({ model: "fake-multi", prompt, size: "1024x1024" });
+    expect(sha(fakeImage({ model: "fake-multi", prompt, size: "1024x1024" }))).toBe(sha(bytes));
+    const image = decodePng(bytes);
+    const counts = new Map<string, number>();
+    let [minX, minY, maxX, maxY] = [1024, 1024, -1, -1];
+    for (let y = 0; y < 1024; y++)
+      for (let x = 0; x < 1024; x++) {
+        const at = (y * 1024 + x) * 4;
+        const key = [...image.data.subarray(at, at + 3)].join(",");
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        if (key !== "255,255,255")
+          [minX, minY, maxX, maxY] = [Math.min(minX, x), Math.min(minY, y), Math.max(maxX, x), Math.max(maxY, y)];
+      }
+    // Background plus exactly the plan's six colors, every one present with about the same area.
+    expect([...counts.keys()].sort()).toEqual(["255,255,255", ...plan.colors.map((c) => c.join(","))].sort());
+    const subject = 1024 * 1024 - (counts.get("255,255,255") ?? 0);
+    expect(Math.abs(subject / (1024 * 1024) - plan.coverage)).toBeLessThan(0.005);
+    for (const color of plan.colors) expect((counts.get(color.join(",")) ?? 0) / subject).toBeCloseTo(1 / 6, 2);
+    // Centered: the subject's bounding box sits in the middle.
+    expect(Math.abs(minX + maxX - 1023)).toBeLessThanOrEqual(2);
+    expect(Math.abs(minY + maxY - 1023)).toBeLessThanOrEqual(2);
+    // Every corner is background.
+    for (const at of [0, 1023, 1024 * 1023, 1024 * 1024 - 1])
+      expect([...image.data.subarray(at * 4, at * 4 + 3)]).toEqual([255, 255, 255]);
+  });
+
+  test("fake-multi: the color count is clamped, falls back to the hash, and colors stay apart", () => {
+    expect(multiPlan("only 40 colours please").colors).toHaveLength(MULTI_COLORS.max);
+    expect(multiPlan("0 colors").colors).toHaveLength(MULTI_COLORS.min);
+    const unspecified = ["a cat", "a dog", "a bus", "a tree", "a cup", "a key"].map((p) => multiPlan(p));
+    for (const plan of unspecified) {
+      expect(plan.colors.length).toBeGreaterThanOrEqual(3);
+      expect(plan.colors.length).toBeLessThanOrEqual(8);
+      expect(plan.coverage).toBeGreaterThanOrEqual(0.3);
+      expect(plan.coverage).toBeLessThanOrEqual(0.6);
+    }
+    expect(new Set(unspecified.map((p) => p.colors.length)).size).toBeGreaterThan(1);
+    for (let n = MULTI_COLORS.min; n <= MULTI_COLORS.max; n++) {
+      const { colors } = multiPlan(`a ${n} colors subject`);
+      // Pairwise apart (RGB distance) and none close to the white background.
+      for (let i = 0; i < colors.length; i++) {
+        expect(Math.min(...(colors[i] as readonly number[]))).toBeLessThan(200);
+        for (let j = i + 1; j < colors.length; j++)
+          expect(Math.hypot(...[0, 1, 2].map((k) => (colors[i]?.[k] ?? 0) - (colors[j]?.[k] ?? 0)))).toBeGreaterThan(
+            40,
+          );
+      }
+    }
+  });
+
+  test("an unknown model is a wiring error", () => {
+    expect(() => fakeImage({ model: "fake-none", prompt: "x", size: "1024x1024" })).toThrow(/no model fake-none/);
   });
 
   test("scripted outcomes", async () => {

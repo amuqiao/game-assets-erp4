@@ -1,8 +1,8 @@
-// The fake provider (ADR-0019 §2): free and deterministic — a flat "icon" of the requested size: a white background and
-// a centered block of three bands, their hues derived from the prompt's hash and a third of the color wheel apart, so a
-// game that pixelises the picture (bead-bus) gets several colors, like the flat icons a real provider is asked for.
-// Never chosen silently: a game picks it in its settings. Tests script failures per request (a refusal, an unknown
-// outcome, a corrupt or missing image, or a wait) through `script`.
+// 假供应商（ADR-0019 §2）：免费、确定性，同模型、同提示词、同尺寸得到同样的字节。两个模型：
+// - `fake-flat`：白底，中间三条横带，三色色相取自提示词哈希、相差 120°，像素化的游戏（bead-bus）能得到几种颜色；
+// - `fake-multi`：纯白背景 + 居中的多色椭圆主体，按扇形等分成 N 色；N 读提示词里的「N colors」（如
+//   `at most 6 distinct colors`），没有就取哈希，主体占画面的比例也取哈希（agent 裁决，B2）。
+// 不会被悄悄选中：游戏在设置里选它。测试经 `script` 按请求编排失败（拒绝、结果未知、坏图、缺图或等待）。
 import { createHash } from "node:crypto";
 import { encodePng } from "@erp4/sdk/png";
 import type { ImageProvider, ImageRequest, ProviderOutcome, UnknownCause } from "../application/ports.ts";
@@ -30,21 +30,23 @@ type Rgb = readonly [number, number, number];
 
 const SATURATION = 191; // of 255
 const VALUE = 217; // of 255: below any "white background" threshold a game may use
+/** 多色主体里奇数序号的颜色用更暗的明度，相邻色相靠得近时仍拉得开。 */
+const DARK_VALUE = 140;
 
 /** An opaque color of `hue` degrees at the fixed saturation and value (integer arithmetic). */
-function hueColor(hue: number): Rgb {
+function hueColor(hue: number, value = VALUE): Rgb {
   const sector = Math.floor(hue / 60) % 6;
   const within = hue % 60;
-  const low = Math.round((VALUE * (255 - SATURATION)) / 255);
-  const falling = Math.round((VALUE * (255 * 60 - SATURATION * within)) / (255 * 60));
-  const rising = Math.round((VALUE * (255 * 60 - SATURATION * (60 - within))) / (255 * 60));
+  const low = Math.round((value * (255 - SATURATION)) / 255);
+  const falling = Math.round((value * (255 * 60 - SATURATION * within)) / (255 * 60));
+  const rising = Math.round((value * (255 * 60 - SATURATION * (60 - within))) / (255 * 60));
   const table: readonly Rgb[] = [
-    [VALUE, rising, low],
-    [falling, VALUE, low],
-    [low, VALUE, rising],
-    [low, falling, VALUE],
-    [rising, low, VALUE],
-    [VALUE, low, falling],
+    [value, rising, low],
+    [falling, value, low],
+    [low, value, rising],
+    [low, falling, value],
+    [rising, low, value],
+    [value, low, falling],
   ];
   return table[sector] as Rgb;
 }
@@ -75,9 +77,74 @@ export function flatIconPng(width: number, height: number, colors: readonly [Rgb
   return encodePng({ width, height, data, channels: 3 });
 }
 
-export function fakeImage(request: Pick<ImageRequest, "prompt" | "size">): Uint8Array {
+/** 多色主体的颜色数上下限：提示词里写得更多或更少时取到边界。 */
+export const MULTI_COLORS = { min: 1, max: 12 } as const;
+/** 提示词里的颜色数：「6 colors」「at most 6 distinct colors」「5 colours」，取第一处。 */
+const COLOR_COUNT = /\b(\d{1,3})\s+(?:distinct\s+)?colou?rs?\b/i;
+
+export interface MultiPlan {
+  /** 背景色。 */
+  readonly background: Rgb;
+  /** 主体的颜色，按扇形顺序（从正上方顺时针）。 */
+  readonly colors: readonly Rgb[];
+  /** 主体椭圆占画面面积的比例（0.30–0.60）。 */
+  readonly coverage: number;
+}
+
+/**
+ * `fake-multi` 的画法，全由提示词推出：颜色数读提示词里的「N colors」（夹到 1–12），没写就取哈希（3–8）；色相从哈希
+ * 起步、按 360°/N 等分，奇数序号用暗色；主体占比取哈希，在 30%–60% 之间按 1% 取值。
+ */
+export function multiPlan(prompt: string): MultiPlan {
+  const digest = createHash("sha256").update(prompt).digest();
+  const asked = COLOR_COUNT.exec(prompt);
+  const count =
+    asked === null
+      ? 3 + ((digest[2] as number) % 6)
+      : Math.min(MULTI_COLORS.max, Math.max(MULTI_COLORS.min, Number(asked[1])));
+  const base = ((digest[0] as number) * 256 + (digest[1] as number)) % 360;
+  const colors = Array.from({ length: count }, (_, i) =>
+    hueColor((base + Math.floor((i * 360) / count)) % 360, i % 2 === 0 ? VALUE : DARK_VALUE),
+  );
+  return { background: [255, 255, 255], colors, coverage: (30 + ((digest[3] as number) % 31)) / 100 };
+}
+
+/**
+ * 纯色背景 + 居中椭圆主体：椭圆与画面同比例、面积占 `coverage`，从正上方顺时针等分成 `colors.length` 个扇形，每个
+ * 扇形一种颜色（各色面积相同）。
+ */
+export function multiSubjectPng(width: number, height: number, plan: MultiPlan): Uint8Array {
+  const data = new Uint8Array(width * height * 3);
+  for (let at = 0; at < data.length; at += 3) data.set(plan.background, at);
+  // 椭圆面积 = π·a·b，a = scale·w/2、b = scale·h/2，令它等于 coverage·w·h。
+  const scale = Math.sqrt((4 * plan.coverage) / Math.PI);
+  const [cx, cy] = [width / 2, height / 2];
+  const [a, b] = [(scale * width) / 2, (scale * height) / 2];
+  const count = plan.colors.length;
+  for (let y = 0; y < height; y++) {
+    const dy = (y + 0.5 - cy) / b;
+    for (let x = 0; x < width; x++) {
+      const dx = (x + 0.5 - cx) / a;
+      if (dx * dx + dy * dy > 1) continue;
+      // 从正上方顺时针的角度，归一到 [0, 1)。
+      const turn = (Math.atan2(dx, -dy) / (2 * Math.PI) + 1) % 1;
+      data.set(plan.colors[Math.min(count - 1, Math.floor(turn * count))] as Rgb, (y * width + x) * 3);
+    }
+  }
+  return encodePng({ width, height, data, channels: 3 });
+}
+
+/** 一次 `IMAGE` 动作的图，按模型画；模型已在受理时核对过（`hasModel`），这里遇到别的模型是接线错误。 */
+export function fakeImage(request: Pick<ImageRequest, "model" | "prompt" | "size">): Uint8Array {
   const { width, height } = dimensionsOf(request.size);
-  return flatIconPng(width, height, fakeColors(request.prompt));
+  switch (request.model) {
+    case "fake-flat":
+      return flatIconPng(width, height, fakeColors(request.prompt));
+    case "fake-multi":
+      return multiSubjectPng(width, height, multiPlan(request.prompt));
+    default:
+      throw new Error(`The fake provider has no model ${request.model}`);
+  }
 }
 
 export function createFakeProvider(options: FakeProviderOptions = {}): ImageProvider {

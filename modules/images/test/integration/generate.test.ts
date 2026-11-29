@@ -141,7 +141,9 @@ describe("buying", () => {
     expect(job.cost).toBeNull();
     const content = await h.parts.service.readEvidence("example", evidenceId);
     expect(
-      Buffer.from(content.content).equals(Buffer.from(fakeImage({ prompt: "plain:cat", size: "1024x1024" }))),
+      Buffer.from(content.content).equals(
+        Buffer.from(fakeImage({ model: "fake-flat", prompt: "plain:cat", size: "1024x1024" })),
+      ),
     ).toBe(true);
     const page = await h.database.transaction((tx) =>
       h.parts.useCases.listEvidence(tx, "example", { job_id: [id], page: 1, page_size: 50 }),
