@@ -2,7 +2,7 @@
 export type { Admitted, DefinitionCheck, Prepared, SubmitRequest } from "./application/admission.ts";
 export { FILE_TTL_MS, type OpenedFile, type PurgeReport, type ShellFile } from "./application/files.ts";
 export type { ReconcileReport } from "./application/maintenance.ts";
-export type { AttemptView, JobView, StepView, WorkerHeartbeat } from "./application/queries.ts";
+export type { AttemptView, JobSummaryView, JobView, StepView, WorkerHeartbeat } from "./application/queries.ts";
 export {
   type AdmitDecision,
   type AdmitRequest,

@@ -36,6 +36,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 - `cancel`、`retry`、`setHandled` 是引擎入口，自己开事务（取消要在提交后调 DBOS），审计记在同一事务里；判定与 `readJob(...).actions` 用同一组领域函数。取消提交后 DBOS 调用失败只记错误日志、接口照常成功（副本已是 CANCELED），由对账取消残留的 workflow。
 - 批量（J8 / J9，ADR-0015 §6，M5）用接收调用方事务的 `retryIn(tx, job_id, node?)` 与 `cancelIn(tx, job_id)`：每项一个保存点；`cancelIn` 返回要取消的 workflow，调用方在事务提交后只对成功项调 `cancelWorkflows(ids)`（失败只记日志，由对账兜底）。`cancel` / `retry` 就是「一个事务 + 这两步」。
 - `checkDefinition(type, params)`（ADR-0017 §2）：定时的定义检查，只查类型存在（`JOB_TYPE_NOT_FOUND`）与参数 schema（`VALIDATION_FAILED`，指针在 `/params` 下），返回 `{ visibility, kind }` 由调用方判；不跑受理钩子、不读库。
+- `jobSummaries(tx, ids)`（ADR-0040 §1.3 `JobSummary`）：一次查询读多个 Job 的摘要（类型、状态、创建与结束时刻、失败码与标题），不存在或格式不对的 id 略去；定时的响铃记录与结算用它（M5 2A）。
 - 每分钟定时依次：对账 → 心跳 → 登记的扫描器（`scan(tx, now)`，`now` 取本次 tick 的引擎时钟，同一 tick 的扫描器相同；每个一个事务，一个失败不影响其他、失败合并抛出）。worker 启动时先建 DBOS 客户端再 `applySchedules`（启动回看可能立即 tick）。扫描器重名是装配问题。
 - 类型可带 `steps: [{ key, title }]`（ADR-0027，M5）：G3 原样公布，`freeze` 校验键唯一、标题非空。
 - `workerHeartbeats(tx)` 读 worker 心跳（`GET /api/system-status` 用它，不直接读表）。

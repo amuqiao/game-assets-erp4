@@ -20,7 +20,9 @@ import {
   type AttemptView,
   attemptSteps,
   inputHolders,
+  type JobSummaryView,
   type JobView,
+  jobSummaries,
   listJobs,
   readAttempts,
   readJob,
@@ -115,6 +117,8 @@ export interface JobEngine {
   retryIn(tx: Tx, jobId: string, nodeJobId?: string): Promise<string>;
   setHandled(jobId: string, handled: boolean): Promise<void>;
   readJob(tx: Tx, jobId: string): Promise<JobView | undefined>;
+  /** The Jobs among `jobIds` in brief, with one query (a schedule's runs and their settlement, ADR-0017 §2). */
+  jobSummaries(tx: Tx, jobIds: readonly string[]): Promise<JobSummaryView[]>;
   readAttempts(tx: Tx, jobId: string): Promise<AttemptView[]>;
   /** One page of Jobs (J1), read with a fixed number of queries. */
   listJobs(
@@ -247,6 +251,10 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     retryIn: async (tx, jobId, nodeJobId) => commands.retryIn(frozen(), tx, jobId, nodeJobId),
     setHandled: async (jobId, handled) => commands.setHandled(frozen(), jobId, handled),
     readJob: async (tx, jobId) => readJob(frozen(), tx, jobId),
+    jobSummaries: async (tx, jobIds) => {
+      frozen();
+      return jobSummaries(tx, jobIds);
+    },
     readAttempts: async (tx, jobId) => {
       frozen();
       return readAttempts(tx, jobId);

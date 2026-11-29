@@ -644,6 +644,16 @@ export async function lockJobsNoWait(tx: Tx, ids: readonly string[]): Promise<{ 
   return rows.map((r) => ({ id: r.id, state: r.state as JobState }));
 }
 
+/** The Jobs among `ids` (no lock), in no particular order; unknown ids are left out. */
+export async function readJobs(tx: Tx, ids: readonly string[]): Promise<JobRow[]> {
+  if (ids.length === 0) return [];
+  const rows = await db(tx)
+    .select()
+    .from(jobs)
+    .where(inArray(jobs.id, [...ids]));
+  return rows.map(asJob);
+}
+
 /** Which of these ids are Jobs at all. */
 export async function existingJobs(tx: Tx, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
