@@ -1,6 +1,6 @@
 // Schedule and recycle-bin fixtures (ADR-0037 §1): card-lab's schedules in every state the page shows — a daily user
 // schedule with a stock condition, a paused one, a finished one-off one (DONE) and an overdue system schedule — their
-// rings, and deleted items and albums. Checked against the contract with `satisfies`. Shared by the jsdom tests (msw)
+// rings, a created schedule as S3 answers it, and deleted items and albums. Checked against the contract with `satisfies`. Shared by the jsdom tests (msw)
 // and the Playwright layout checks.
 import type { components } from "@erp4/api-types";
 import { ALBUM_ID } from "./album-fixtures.ts";
@@ -146,3 +146,23 @@ export const TRASH_SOURCELESS = {
 } satisfies Schemas["TrashEntry"];
 
 export const TRASH = page([TRASH_ITEM, TRASH_ALBUM, TRASH_SOURCELESS]) satisfies Schemas["TrashEntryPage"];
+
+/** What S3 answers for `input` (新建生产's 执行方式): the schedule with the server's next due time. */
+export const createdSchedule = (input: Schemas["ScheduleInput"], nextRunAt: string): Schedule =>
+  ({
+    id: scheduleId(1),
+    name: input.name,
+    origin: "USER",
+    rule: input.rule,
+    job: input.job,
+    condition: input.condition ?? null,
+    state: "ACTIVE",
+    pause_reason: null,
+    next_run_at: nextRunAt,
+    consecutive_failures: 0,
+    last_run: null,
+    health: null,
+    created_at: "2026-11-29T08:00:00.000Z",
+    updated_at: "2026-11-29T08:00:00.000Z",
+    actions: { edit: ALLOWED, pause: ALLOWED, resume: NOT_PAUSED, trigger: ALLOWED, delete: ALLOWED },
+  }) satisfies Schedule;

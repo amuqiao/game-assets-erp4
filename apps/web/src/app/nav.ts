@@ -16,7 +16,8 @@ export interface NavPage {
     | "/games/$gameId/play-shares"
     | "/games/$gameId/system-status"
     | "/games/$gameId/schedules"
-    | "/games/$gameId/trash";
+    | "/games/$gameId/trash"
+    | "/games/$gameId/audit-records";
   readonly title: string;
 }
 
@@ -54,6 +55,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: "/games/$gameId/integration", title: "游戏接入" },
       { to: "/games/$gameId/play-shares", title: "试玩分享" },
       { to: "/games/$gameId/trash", title: "回收站" },
+      { to: "/games/$gameId/audit-records", title: "操作记录" },
       { to: "/games/$gameId/system-status", title: "系统状态" },
     ],
   },

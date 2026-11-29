@@ -6,12 +6,14 @@
 // the type, else from the parameters last submitted for it (ADR-0033). While typing, the server checks the parameters
 // (`validate_only`, 400 ms after the last change) and its field errors land on the fields. Submitting sends the form's
 // `Idempotency-Key` (one per opening of the form, so a second click cannot submit twice) and opens the new Job in
-// 生产记录. Only 「立即执行」 exists; schedules arrive in M5.
+// 生产记录. 执行方式 can instead make it a schedule (once, repeating, on a stock condition; ADR-0033, ADR-0017): once
+// created, the card says so with the server's next due time (`next_run_at`, the truth after saving) and offers to make
+// another — the schedules' own page (定时生产) is where they are managed.
 
 import type { RJSFSchema } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";
-import { Alert, Card, Empty, Flex, Result, Segmented, Skeleton, Typography, theme } from "antd";
-import type { ReactNode } from "react";
+import { Alert, Button, Card, Empty, Flex, Result, Segmented, Skeleton, Typography, theme } from "antd";
+import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import {
   type JobType,
@@ -22,11 +24,13 @@ import {
   useProducts,
 } from "../../api/queries/games.ts";
 import { useJob } from "../../api/queries/jobs.ts";
+import type { Schedule } from "../../api/queries/schedules.ts";
 import { ProductIcon } from "../../components/item/item-thumb.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
+import { formatAbsolute } from "../../lib/format.ts";
 import { ProductionForm } from "./production-form.tsx";
 import type { NewProductionSearch } from "./search.ts";
 
@@ -90,6 +94,9 @@ export function NewProductionPage() {
   const jobTypes = useJobTypes(gameId);
   const presets = usePresets(gameId);
   const fromJob = useJob(gameId, search.from_job);
+  const [created, setCreated] = useState<Schedule | null>(null);
+  // A new opening of the form after 「再建一个」.
+  const [opening, setOpening] = useState(0);
 
   const loading = products.isPending || jobTypes.isPending || presets.isPending;
   const failed = products.error ?? jobTypes.error ?? presets.error ?? fromJob.error;
@@ -120,7 +127,10 @@ export function NewProductionPage() {
 
   const types = all.filter((entry) => makes(entry, product.id, all));
   const typePresets = presets.data.items.filter((p) => types.some((t) => t.type === p.job_type));
-  const go = (next: NewProductionSearch) => void navigate({ search: next, replace: true });
+  const go = (next: NewProductionSearch) => {
+    setCreated(null);
+    void navigate({ search: next, replace: true });
+  };
   const choosePreset = (p: Preset) => go({ product: product.id, type: p.job_type, preset: p.key });
 
   return (
@@ -185,6 +195,27 @@ export function NewProductionPage() {
             <Card>
               <Empty description="先在左边选一个 Job 类型或预设" />
             </Card>
+          ) : created !== null ? (
+            <Card>
+              <Result
+                status="success"
+                title={`已创建定时生产「${created.name}」`}
+                subTitle={
+                  created.next_run_at === null ? "没有下次执行时间" : `下次执行：${formatAbsolute(created.next_run_at)}`
+                }
+                extra={
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      setCreated(null);
+                      setOpening((n) => n + 1);
+                    }}
+                  >
+                    再建一个
+                  </Button>
+                }
+              />
+            </Card>
           ) : (
             <Card
               title={
@@ -199,12 +230,15 @@ export function NewProductionPage() {
               }
             >
               <ProductionForm
-                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}`}
+                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${opening}`}
                 gameId={gameId}
                 jobType={jobType}
                 all={all}
                 prefill={preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
                 toFill={preset?.fill ?? []}
+                products={active}
+                productId={product.id}
+                onScheduled={setCreated}
                 onSubmitted={(job) =>
                   void navigate({ to: "/games/$gameId/jobs", params: { gameId }, search: { open: `job:${job.id}` } })
                 }

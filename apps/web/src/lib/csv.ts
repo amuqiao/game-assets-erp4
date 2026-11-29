@@ -40,8 +40,12 @@ export const csvCell = (value: CsvValue): string => unparse([[value]]);
 export const toCsv = (rows: readonly (readonly CsvValue[])[]): string => `${BOM}${unparse(rows)}${NEWLINE}`;
 
 /** Hands the browser a file to save. */
-export function downloadText(text: string, fileName: string, mediaType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mediaType }));
+export const downloadText = (text: string, fileName: string, mediaType: string): void =>
+  downloadBlob(new Blob([text], { type: mediaType }), fileName);
+
+/** Hands the browser a file it already holds (a fetched export) to save. */
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
