@@ -17,8 +17,9 @@
   - 证据 `evidence/<game_id>/<evidence_id>`；
   - Job 临时文件（导出）`exports/<job_id>/<name>`。
 - 表里只存对象引用 `{ sha256, size_bytes, media_type }`，不存二进制、不存签名地址。
-- 先写对象再写引用；写对象幂等（同哈希已存在即跳过）。
-- 原件台账 `items.blobs(sha256, size_bytes, media_type, unreferenced_since)`：建件事务 upsert 台账行并把 `unreferenced_since` 置空；最后一个引用消失（永久清除）时记下时刻。
+- 原件台账 `items.blobs(sha256, size_bytes, unreferenced_since)`（媒体类型以件上的引用为准，同一字节可被不同媒体类型引用）。
+- 写入顺序：① 步骤在独立小事务里先登记台账（新行 `unreferenced_since = now()`；已有行若为「无引用」则刷新为 `now()`，有引用则保持空）→ ② 登记之后再判断对象是否存在，不在就写（幂等）→ ③ 建件事务把 `unreferenced_since` 置空。没被用上的对象（校验失败、取消、崩溃重跑产出不同字节）因已登记而在期满后照常回收，不会成为孤儿。
+- 最后一个引用消失（永久清除）时记下时刻：清除先 `FOR UPDATE` 锁台账行再统计引用，防止两个并发清除都以为「还有别人引用」。
 
 ### 2. 读取
 
@@ -36,7 +37,7 @@
 
 | 对象 | 规则 | 执行者 |
 | --- | --- | --- |
-| 原件 / 报告 | `unreferenced_since` 满 30 天（可配置）删除：先条件删除台账行（`DELETE … WHERE unreferenced_since < … RETURNING`，与建件的 upsert 互斥），再删对象 | 平台级系统定时（`items`） |
+| 原件 / 报告 | `unreferenced_since` 满 30 天（可配置）删除：同一事务内 `FOR UPDATE SKIP LOCKED` 锁住过期行 → 删对象 → 删行 → 提交；登记与建件会等待该行锁，不会出现「台账在、对象已删」 | 平台级系统定时（`items`） |
 | 证据 | 7 天过期；被未完成 Job 引用的保留 | 每游戏系统定时（`images`） |
 | Job 临时文件（导出） | 24 小时后删除（不在下载时删） | 平台级系统定时（`jobs`） |
 

@@ -24,11 +24,12 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 
 ### 3. 受理
 
-1. 校验：参数 zod、`x-ref` 引用存在且产品匹配、对象状态（对象动作）、所选实现可用；`target_grade` 所在产品的档位处于待判定（`PENDING`）时拒绝（`GRADE_LADDER_PENDING`，ADR-0023）。带 `validate_only=true` 的请求只跑到这里（ADR-0008 §4）。
+1. 校验（在防重回放之后执行：同键已有 Job 时直接回放或 409，不再跑业务校验，ADR-0009）：参数 zod、`x-ref` 引用存在且产品匹配、对象状态（对象动作）、所选实现可用；`target_grade` 所在产品的档位处于待判定（`PENDING`）时拒绝（`GRADE_LADDER_PENDING`，ADR-0023）。带 `validate_only=true` 的请求与提交走同一用例，在保存点内执行后回滚（不落库、不入队、不花钱，ADR-0008 §4）。
 2. 一个事务内：
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
    - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）；
+   - 子 Job 同样经受理钩子：`submitChild` 在锁路径之后、建行之前调用业务模块登记的 `admitChild(tx, request)`（产件由 `production` 实现：`lockAlive` 原料、校验产品仍在用）；批量根受理时用 `plan(params)` 算出全部计划原料，一并锁住并登记到根的 `job_inputs`，批量期间这些件不能删除；
    - 写 Job（含受理来源 `source: RequestSource` 与 `request_id`，ADR-0021）、第 1 次尝试、原料绑定 `job_inputs`（从 `x-ref` 提取件与证据，锁定原料、支撑按件反查）；
    - `DBOSClient.enqueueInTransaction(<本事务的 pg client>, options, …args)` 事务内入队（5.6.0 签名，5.7.0 锁版本前复核）。
 3. 前提：业务表与 DBOS 系统表在**同一个数据库**（DBOS 独立 schema）；Drizzle 用 node-postgres；`Tx` 可取出 `pg.ClientBase`，只给 `packages/jobs` 与模块 `infrastructure`；api 进程持有一个 `DBOSClient`。
@@ -39,6 +40,7 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - 开始执行：核对代码指纹，不符 → 不可重试失败 `JOB_BASIS_CHANGED`。
 - `ctx` 只暴露：参数、读输入原件、`step`、`compute`、`submitChild` / `awaitChildren`（编排）、进度 `progress(done, total)`、记费 `addCost(cost)`（只叶子用，ADR-0019）、确定性的 `now()` 与种子、日志。
 - 成功写入事务只做写入：内容校验、解码等耗时检查在步骤内、事务开启前完成。
+- 成功写入钩子 `commit(tx, { job_id, game_id, attempt, params, basis, result })`：拿到参数与冻结依据（如阶梯快照、`target_grade`），返回 `{ result, outputs }`；引擎按类型的 `result` schema 校验后写入 Job，并登记 `outputs`。产件类在这里建件，件 id 由建件生成，最终结果 `items[]` 由钩子返回（步骤只返回对象引用）。
 
 ### 5. 状态
 
@@ -51,7 +53,7 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 
 ### 6. 输出合同
 
-外壳固定（`id`、`type`、`state`、`source`、`attempt`、`result`、`failure`、`outputs`、`cost`、`handled`、`created_at`…，见 ADR-0040 §2.2）；`result` 按类型固定，只能新增可选字段；产件类结果统一含产出件列表 `items[]`（件 id、排名、推荐、达标），导出类含临时文件 `files[]`。成功写入事务同时登记产出 `job_outputs(job_id, ref_kind, ref_id)`（ADR-0012）。
+外壳固定（`id`、`type`、`state`、`source`、`attempt`、`result`、`failure`、`outputs`、`cost`、`handled`、`created_at`…，见 ADR-0040 §2.2）；`result` 按类型固定，只能新增可选字段；产件类结果统一含产出件列表 `items[]`（件 id、排名、推荐、达标），导出类含临时文件 `files[]`。成功写入事务同时登记产出 `job_outputs(job_id, ref_kind, ref_id)`（ADR-0012）。「某 Job 的产出」只认 `job_outputs`（批量根的选交登记在根上）；件上的 `producer_job_id` 只用于来源链与件详情。
 
 ### 7. 唯一的 DBOS 定时
 

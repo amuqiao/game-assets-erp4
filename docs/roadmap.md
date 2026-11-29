@@ -131,12 +131,14 @@
 
 | 表 | 归属 | 主键 | 跨表关系 |
 | --- | --- | --- | --- |
-| `items.items` | items | `id`（UUIDv7） | `product_id`、`producer_job_id` 只存 id（跨模块不建外键） |
-| `items.item_sources` | items | `(item_id, role, position)` | `item_id`、`source_item_id` → `items.items`（同模块外键） |
-| `items.blobs` | items | `sha256` | 件的 `content` / `report` 引用它（同模块，不建外键，条件删除互斥） |
-| `items.grade_ladders` | items | `(game_id, product_id)` | M2 只读（无运行时阶梯时 `source = CODE / NONE`）；保存与墓碑表 `items.grade_tombstones` 在 M5 |
+| `items.items` | items | `id`（UUIDv7） | `product_id`、`producer_job_id` 只存 id（跨模块不建外键）；`producer_job_id` 只用于来源链与件详情，Job 的产出只认 `jobs.job_outputs` |
+| `items.item_sources` | items | `(item_id, role, position)`；单件角色 `position = 0` | `item_id` → `items.items`（同模块外键，`ON DELETE CASCADE`）；`source_item_id` 只存 id、不建外键（清除后摘要为 `{ id, purged: true }`） |
+| `items.blobs` | items | `sha256`（不含媒体类型） | 件的 `content` / `report` 引用它（同模块，不建外键）；步骤先登记后写对象，回收用 `FOR UPDATE SKIP LOCKED` 与登记互斥（ADR-0018） |
+| `items.grade_ladders` | items | `(game_id, product_id)` | 每个产品一行（启动补齐），存生效规则快照与摘要，建件从锁住的行读规则；M2 无运行时保存（`source = CODE / NONE`）；保存与墓碑表 `items.grade_tombstones` 在 M5 |
 
-M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出登记，不新增引擎表。
+M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出登记，不新增引擎表；`job_inputs` 只作「谁锁了这件」的反查（插入去重），多件角色的顺序只从参数推出。
+
+**开工前审查修正**（2026-11-29 用户「按建议」，ADR-0014、0018、0023、0024 已改写）：引擎成功钩子拿 `params` 与冻结依据并返回最终结果；子 Job 受理钩子 `admitChild` 锁原料，批量根受理时锁全部计划原料；原件台账先登记后写对象；每产品一条阶梯行；来源件不建外键；条件编译加类型守卫；分页以 `id` 决胜、缺值排最后；防重回放先于业务校验，`validate_only` 与提交同一用例在保存点内回滚；判档与 `matched` 共用一个条件编译器；零命中的批量成功、选交为空。第 1 步之后先改引擎合同（并入第 3 步开头）。
 
 **技术自裁（记录）**
 - 参数表单只用 rjsf 遍历 schema；游戏接入页的入参字段表是只读说明，保留一层展开，不为共用而自写遍历器。
@@ -220,6 +222,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 回收站键集分页 | 页码归并 | 已删除对象超过万级 |
 | 多仓库 / 工作区 | 不引入 | 同一游戏需要并存多套互不干扰的原型数据 |
 | 估算计数、搜索索引 | 精确计数 | 件超过十万级 |
+| 批量失败容忍度可配置 | 固定为 0（用户裁定，与 Kiln 一致） | 需要「尽力而为」等场景时，按 Step Functions 形状（可容忍的失败个数或比例）由类型声明、调用方在上限内覆盖 |
+| 新旧代码进程混跑 | 单 worker、本机，重启间隙极短 | 多 worker 或滚动发布时，引入代码版本门禁 |
 
 ## 6. 用户裁定记录
 

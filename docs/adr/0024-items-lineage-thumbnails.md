@@ -17,7 +17,7 @@
 
 ### 2. 来源
 
-- `item_sources(item_id, role, position, source_item_id)`：按角色有序，多件角色带 `position`。
+- `item_sources(item_id, role, position, source_item_id)`：主键 `(item_id, role, position)`；按角色有序，多件角色 `position` 从 0 起，单件角色存 0（接口里映射为 `null`）。`item_id` 外键指向本件（`ON DELETE CASCADE`）；`source_item_id` 不建外键，只存 id，来源已被永久清除即联表为空，摘要返回 `{ id, purged: true }`。
 - 来源只记 id 与角色，不复制属性；需要来源属性时联表（档位条件路径、详情展示）。
 - 来源被永久清除后，件上该来源标记「缺失」；凡引用已清除件的摘要都是 `ItemSummary { id, purged: true }`（ADR-0020）。
 - 查询：来源链（最上游 → … → 本件）、派生件（谁用我作来源）、产出它的 Job（候选排名在该 Job 结果里）、用它作输入的 Job（经 `job_inputs`）；所在册位由 `albums` 提供（`GET /album-placements?item_id=`，`items` 不依赖 `albums`）。
@@ -28,7 +28,7 @@
 
 ### 4. 缩略图
 
-- 读时计算、不存：原件媒体类型是图片 → 自身；否则沿来源链找最近一张图（如关卡用画作）；都没有 → 前端默认图。
+- 读时计算、不存：原件媒体类型是图片 → 自身；否则沿来源链找最近一张图（如关卡用画作）；都没有 → 前端默认图。同层有多张图时按（层级、角色声明顺序、`position`）取第一张，结果稳定；原件媒体类型作为件上的列，便于递归查询过滤。
 - 列表与详情响应里给 `thumbnail: { item_id } | null`，前端用 `GET /items/{item_id}/content` 显示；批量计算一次查询完成。
 
 ### 5. 接口要点
@@ -49,6 +49,7 @@
 ## 后果
 
 - 来源链查询用递归 CTE，深度上限 4 层用于条件，展示不限。
+- 件列表分页稳定：排序末尾总追加 `id`（UUIDv7）作决胜键；按属性排序显式 `NULLS LAST`（缺值排最后）；按标题排序只在给定 `product_id` 时允许（各产品标题属性名不同）。
 
 ## 依据
 
