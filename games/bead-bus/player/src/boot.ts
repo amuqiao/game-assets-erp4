@@ -14,7 +14,18 @@ export function startGame(
   data: object,
   type: number = Phaser.CANVAS,
 ): Phaser.Game {
-  const game = new Phaser.Game({
+  const game = new Phaser.Game(gameConfig(parent, type));
+  game.scene.add(key, scene, true, data);
+  return game;
+}
+
+/**
+ * The game's configuration. Phaser's config defaults `input.mouse.preventDefaultWheel` to true, which swallows the
+ * wheel over the canvas: inside the workbench's frame the page around it stops scrolling. The players only take taps,
+ * so the wheel is left to the page.
+ */
+export function gameConfig(parent: HTMLElement, type: number): Phaser.Types.Core.GameConfig {
+  return {
     type,
     parent,
     width: CANVAS_SIZE.width,
@@ -22,12 +33,10 @@ export function startGame(
     banner: false,
     autoFocus: false,
     audio: { noAudio: true },
-    input: { windowEvents: false },
+    input: { windowEvents: false, mouse: { preventDefaultWheel: false } },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [],
-  });
-  game.scene.add(key, scene, true, data);
-  return game;
+  };
 }
 
 export const hostSize = { type: "SIZE", width: LOGICAL_SIZE.width, height: LOGICAL_SIZE.height } as const;

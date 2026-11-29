@@ -5,6 +5,7 @@ import "./support/dom-stubs.ts";
 import Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startGame } from "../../../player/src/boot.ts";
+import { TICKS_PER_SECOND } from "../../../player/src/clock.ts";
 import { CANVAS_SIZE, columnAt, layoutFor } from "../../../player/src/layout.ts";
 import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
@@ -86,9 +87,9 @@ describe("level play", () => {
     scene.update(0);
     expect(session.run.tick).toBe(0);
     tapColumn(level.witness[0]?.column ?? 0);
-    scene.update(250);
-    scene.update(500);
-    expect(session.run.tick).toBe(3);
+    // 1.5 s in six frames of the longest counted length.
+    for (let time = 250; time <= 1500; time += 250) scene.update(time);
+    expect(session.run.tick).toBe(1.5 * TICKS_PER_SECOND);
     expect(session.run.inputs).toHaveLength(1);
     expect(session.run.inputs[0]?.tick).toBe(0);
   });
@@ -119,4 +120,11 @@ describe("level play", () => {
     expect(scene.scale.width).toBe(CANVAS_SIZE.width);
     for (const [c, strip] of layout.columns.entries()) expect(columnAt(layout, strip.x + 1, strip.y + 1)).toBe(c);
   });
+});
+
+test("the wheel over a player is left to the page: inside the workbench's frame the page keeps scrolling", async () => {
+  const scene = await boot(PlayScene, "level-play", { session: new Session(level), onOutcome: () => undefined });
+  const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+  scene.game.canvas.dispatchEvent(wheel);
+  expect(wheel.defaultPrevented).toBe(false);
 });

@@ -3,7 +3,11 @@
 // rate (inputs are recorded by tick, and `simulate` replays them). Whole milliseconds times ticks per second keeps the
 // accumulator an exact integer. A frame longer than MAX_FRAME_MS (a tab coming back) counts as MAX_FRAME_MS.
 
-export const TICKS_PER_SECOND = 6;
+/**
+ * Two beads a second. At 6 the test levels could not be played by hand (a dispatch every ~0.5 s with ~0.6 s before the
+ * waiting room overflows); at 2 every row leaves at least 1.5 s of waiting room (tested against the rows).
+ */
+export const TICKS_PER_SECOND = 2;
 export const MAX_FRAME_MS = 250;
 
 export interface Clock {

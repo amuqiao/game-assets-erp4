@@ -5,7 +5,13 @@ import { advance, MAX_FRAME_MS, newClock, TICKS_PER_SECOND } from "../../../play
 import { columnAt, layoutFor } from "../../../player/src/layout.ts";
 import { Session } from "../../../player/src/session.ts";
 import { simulate } from "../../../src/shared/index.ts";
+import { CYCLE_ROWS, INITIAL_ROWS } from "../../../src/shared/rows.ts";
 import { firstLevel } from "./support/levels.ts";
+
+test("the page's pace leaves a hand at least 1.5 s between a bead starting to wait and the overflow, on every row", () => {
+  for (const row of [...INITIAL_ROWS, ...CYCLE_ROWS])
+    expect(row.waiting / TICKS_PER_SECOND).toBeGreaterThanOrEqual(1.5);
+});
 
 describe("clock", () => {
   const total = (frames: readonly number[]): number => {
