@@ -6,9 +6,6 @@ import { Cron } from "croner";
 
 export const CRON_OPTIONS = { mode: "5-part", domAndDow: false, fixedTimeRule: "single-value" } as const;
 
-/** System schedules declare no time zone (they are the platform's own): they run in UTC. */
-export const SYSTEM_TIMEZONE = "UTC";
-
 /** Whether `timeZone` names a zone this runtime knows (`Intl.supportedValuesOf` lacks UTC and some aliases). */
 export function isKnownTimezone(timeZone: string): boolean {
   try {

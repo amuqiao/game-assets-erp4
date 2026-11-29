@@ -182,7 +182,7 @@ describe("assembleHost", () => {
       "albums.export",
       "production.batch",
     ]);
-    // The maintenance schedules (ADR-0017 §3): temporary files hourly, the rest daily; wired in M5 step 3.
+    // The maintenance schedules (ADR-0017 §3): temporary files hourly, the rest daily.
     expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope} ${s.value.cron}`)).toEqual([
       "module jobs purge_files PLATFORM 0 * * * *",
       "module audit purge_expired GAME 30 3 * * *",
@@ -309,6 +309,42 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
       schedules: [{ ...(game.schedules?.[0] as NonNullable<typeof game.schedules>[number]), timezone: "Mars/Base" }],
     };
     expect(() => assembleHost({ platform, settings, engine, images, games: [zone] })).toThrow(/time zone "Mars\/Base"/);
+  });
+});
+
+describe("system schedules (ADR-0017 §1, §3)", () => {
+  test("expanded for the sync: a GAME declaration per game, a PLATFORM one with no game, UTC when undeclared", () => {
+    const game = validGame();
+    const example = GAMES.find((g) => g.id === "example");
+    if (example === undefined) throw new Error("the example game is not listed");
+    const host = assembleHost({
+      platform,
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      engine,
+      images,
+      games: [example, game],
+    });
+    const row = (gameId: string | null, owner: string, key: string) =>
+      host.systemSchedules.find((r) => r.game_id === gameId && r.owner === owner && r.key === key);
+    expect(host.systemSchedules.map((r) => `${r.game_id ?? "-"} ${r.owner} ${r.key}`)).toEqual([
+      "- jobs purge_files",
+      "example audit purge_expired",
+      "card-lab audit purge_expired",
+      "example images purge_evidence",
+      "card-lab images purge_evidence",
+      "- items reclaim_blobs",
+      "card-lab card-lab nightly",
+    ]);
+    expect(row(null, "jobs", "purge_files")).toEqual({
+      game_id: null,
+      owner: "jobs",
+      key: "purge_files",
+      name: "清理 Job 临时文件",
+      cron: "0 * * * *",
+      timezone: "UTC",
+      job: { type: "jobs.purge_files", params: {} },
+    });
+    expect(row("card-lab", "card-lab", "nightly")).toMatchObject({ timezone: "UTC", job: { type: "card.stats" } });
   });
 });
 

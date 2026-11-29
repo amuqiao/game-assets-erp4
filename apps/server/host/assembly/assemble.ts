@@ -145,7 +145,10 @@ export function collect(input: AssemblyInput): Collected {
 }
 
 export interface Owned<T> {
+  /** The registering module as messages name it (`module <name>`). */
   readonly owner: string;
+  /** The registering module's name. */
+  readonly module: string;
   readonly value: T;
 }
 
@@ -281,7 +284,7 @@ export function build(collected: Collected, input: BuildInput): Assembled {
   };
   // Reference checkers are static (phase 1): listed in build order with the rest.
   const referenceCheckers: Owned<ReferenceChecker>[] = collected.order.flatMap(({ module }) =>
-    (module.referenceCheckers ?? []).map((value) => ({ owner: `module ${module.name}`, value })),
+    (module.referenceCheckers ?? []).map((value) => ({ owner: `module ${module.name}`, module: module.name, value })),
   );
   for (const { module } of collected.order) {
     const owner = `module ${module.name}`;
@@ -299,7 +302,8 @@ export function build(collected: Collected, input: BuildInput): Assembled {
     });
     if (result.service !== undefined) services.set(module.name, result.service);
     for (const key of Object.keys(parts) as (keyof typeof parts)[])
-      for (const value of result[key] ?? []) (parts[key] as Owned<unknown>[]).push({ owner, value });
+      for (const value of result[key] ?? [])
+        (parts[key] as Owned<unknown>[]).push({ owner, module: module.name, value });
   }
   const problems = new Problems();
   checkBuilds(problems, collected.registry, { ...parts, referenceCheckers });

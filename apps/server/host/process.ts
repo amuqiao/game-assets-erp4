@@ -5,6 +5,7 @@ import type { JobsSettings } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
 import type { OpenAIAccount } from "@erp4/mod-images/module";
 import type { ItemsService } from "@erp4/mod-items";
+import type { SystemSyncReport } from "@erp4/mod-schedules";
 import {
   type Audit,
   createAudit,
@@ -23,6 +24,7 @@ import {
 } from "@erp4/platform";
 import type { z } from "zod";
 import { type Host, MODULES } from "./index.ts";
+import { requireSchedules } from "./system-schedules.ts";
 
 export interface ProcessParts {
   readonly config: LoadedConfig;
@@ -102,6 +104,24 @@ export async function syncGradeLadders(
     parts.database.transaction((tx) => items.syncGradeLadders(tx, options)),
   );
   parts.logger.info({ event: "items.grade_ladders_synced", ...report }, "grade ladders synced");
+}
+
+/**
+ * The start-up sync of system schedules (ADR-0017 §1), api process only, as a STARTUP unit of work in its own
+ * transaction: the declared rows upserted at `now` (paused ones stay paused, an unchanged rule keeps its next ring),
+ * the undeclared ones deleted. A worker started before it scans only the rows already there.
+ */
+export async function syncSystemSchedules(
+  host: Host,
+  parts: Pick<ProcessParts, "database" | "logger">,
+  now: Date,
+): Promise<SystemSyncReport> {
+  const schedules = requireSchedules(host.assembled);
+  const report = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
+    parts.database.transaction((tx) => schedules.syncSystem(tx, host.systemSchedules, now)),
+  );
+  parts.logger.info({ event: "schedules.system_synced", ...report }, "system schedules synced");
+  return report;
 }
 
 /** Runs `stop` once on SIGINT / SIGTERM, then exits. */

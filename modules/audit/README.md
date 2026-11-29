@@ -2,7 +2,7 @@
 
 操作记录接口与保留期（细节层）。规则与理由以 [ADR-0021](../../docs/adr/0021-audit-log.md)、[ADR-0012](../../docs/adr/0012-module-map.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.9 为准。
 
-> 状态：M5 第 2D 步（仅 `m5-2d` 分支）。U1–U4、保留期清理 Job 类型 `audit.purge_expired` 与每游戏系统定时声明已实现；系统定时的同步接线在第 3 步。
+> 状态：M5 第 2D 步（仅 `m5-2d` 分支）。U1–U4、保留期清理 Job 类型 `audit.purge_expired` 与每游戏系统定时声明已实现；系统定时由 api 启动同步（第 3 步）。
 
 ## 入口
 
@@ -28,6 +28,6 @@ U1 `GET /audit-records`（`scope`、`occurred_at_from/to`、`object_kind[]`、`o
 | --- | --- | --- |
 | `changes[]` | `domain/changes.ts` | microdiff 1.6.0 + 适配：路径转 RFC 6901 JSON Pointer（`~` → `~0`、`/` → `~1`）；路径经过数组时截到数组，整组记一条；缺失的一侧读作 `null`；`__proto__` 键为已知边界（ADR-0021 §3） |
 | U1 | `application/records.ts` | 平台查询函数 `listAuditRecords`；默认 `-occurred_at`，同时刻按 id 同方向；`scope = PLATFORM` 即 `game_id IS NULL`；时间区间左闭右开；`job_id` 按文本比较（格式不对即无结果） |
-| U2 | `application/export.ts`、`export-format.ts`、`infrastructure/snapshot.ts`、`interface/routes.ts` | 事务第一条语句 `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`，再设本事务的 `statement_timeout`（30 s）与 `idle_in_transaction_session_timeout`（60 s）；快照里先计数，超过 `AUDIT_EXPORT_MAX_RECORDS`（10 万）在写响应头前 422；否则 `reply.hijack()` 后按 `(occurred_at, id)` 键集每批 1000 条边取边写（等 `drain`）；事务提交后才 `end()`，任何失败（查询、超时、客户端断开）`reply.raw.destroy()` 并回滚、再抛出由 Fastify 记日志；PostgreSQL 结束会话时 pg 在借出连接上发的 `error` 事件由快照接住并让导出失败。进程内同一时间一个导出，后来的排队等。CSV：BOM、首批带表头、批间 `\r\n`、`escapeFormulae` = `/^[=+\-@\t\r＝＋－＠]/`，`changes` 为一格 JSON；JSON：一个数组 |
+| U2 | `application/export.ts`、`export-format.ts`、`infrastructure/snapshot.ts`、`interface/routes.ts` | 事务第一条语句 `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`，再设本事务的 `statement_timeout`（30 s）与 `idle_in_transaction_session_timeout`（60 s）；快照里先计数，超过 `AUDIT_EXPORT_MAX_RECORDS`（10 万）在写响应头前 422；否则 `reply.hijack()` 后按 `(occurred_at, id)` 键集每批 1000 条边取边写（等 `drain`）；事务提交后才 `end()`，任何失败（查询、超时、客户端断开）`reply.raw.destroy()` 并回滚、再抛出由 Fastify 记日志；PostgreSQL 结束会话时 pg 在借出连接上发的 `error` 事件由平台 `database.transaction` 接住并让导出的事务失败。进程内同一时间一个导出，后来的排队等。CSV：BOM、首批带表头、批间 `\r\n`、`escapeFormulae` = `/^[=+\-@\t\r＝＋－＠]/`，`changes` 为一格 JSON；JSON：一个数组 |
 | U3 / U4 | `application/settings.ts`、`infrastructure/settings-store.ts` | 无行即 `null`；`PUT null` 删行；同游戏写入按咨询锁串行；记 `AUDIT_SETTINGS_UPDATE`（before / after 为 `{ retention_days }`） |
 | 保留期清理 | `interface/jobs.ts`、`application/retention.ts` | `audit.purge_expired`：`INTERNAL`、`PLAIN`、叶子、默认队列；截止时间 = Job 受理时间 − 保留天数；每批 1000 条一个事务，按时间最旧先删；无设置行不删；平台删除函数必须带游戏 id，平台记录永不删。系统定时 `purge_expired`：`scope: GAME`，每天 03:30 UTC |

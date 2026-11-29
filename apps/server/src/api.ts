@@ -13,6 +13,7 @@ import {
   openProcess,
   syncGradeLadders,
   syncProducts,
+  syncSystemSchedules,
 } from "../host/process.ts";
 import { lanGatewayStatus, systemStatusProbe } from "../host/system-status.ts";
 
@@ -40,6 +41,8 @@ const { engine } = host;
 await engine.connect();
 await syncProducts(host, parts);
 await syncGradeLadders(host, parts, { regrade: true });
+// Only the api syncs system schedules (ADR-0017 §1); the worker's scan handles the rows that exist.
+await syncSystemSchedules(host, parts, new Date());
 
 // D1 is in the offline OpenAPI export always, but served only with ERP4_DEV_ENDPOINTS=true (ADR-0040 §5.2).
 const routes = servedRoutes(

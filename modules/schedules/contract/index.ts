@@ -33,6 +33,9 @@ export {
   ScheduleStateSchema,
 } from "./schemas.ts";
 
+/** The time zone of system schedules that declare none (they are the platform's own): UTC. The host fills it in. */
+export const SYSTEM_TIMEZONE = "UTC";
+
 /** A system schedule as the code declares it, one per (game, owner, key): the host expands per-game declarations. */
 export interface SystemScheduleRow {
   /** Null for a platform-level schedule (`scope = PLATFORM`). */
