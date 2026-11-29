@@ -8,3 +8,5 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+# tsc --incremental caches (typecheck reruns only what changed)
+*.tsbuildinfo

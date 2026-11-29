@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { testWorkers } from "./tooling/test-workers.ts";
 
 // Node test layers (ADR-0037): each package keeps its tests in test/<layer>/. `pnpm verify` runs contract, unit, http
 // and web; integration, perf and e2e need Docker and run only in `pnpm verify:full`.
@@ -16,8 +17,8 @@ const layer = (name: string, extra: Record<string, unknown> = {}) => ({
 
 export default defineConfig({
   test: {
-    // Half the cores: the pre-commit hook and verify run beside other work on the same machine.
-    maxWorkers: "50%",
+    // Half the cores by default; `TEST_WORKERS` lowers it when parallel worktrees share the machine.
+    maxWorkers: testWorkers(),
     projects: [
       layer("unit"),
       // Contract tests assemble the whole app and run openapi-typescript (about 2.5 s now, growing with the contract,

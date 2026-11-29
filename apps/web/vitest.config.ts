@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineProject } from "vitest/config";
+import { testWorkers } from "../../tooling/test-workers.ts";
 
 // The `web` test layer (ADR-0037): components and pages in jsdom with Testing Library; the API is mocked with msw.
 export default defineProject({
@@ -7,7 +8,7 @@ export default defineProject({
   test: {
     name: "web",
     // Same as the root config: projects sharing a run must agree on it.
-    maxWorkers: "50%",
+    maxWorkers: testWorkers(),
     root: import.meta.dirname,
     include: ["test/**/*.test.{ts,tsx}"],
     environment: "jsdom",
