@@ -60,7 +60,7 @@
 | 依赖 | 版本 / 许可 | 位置 | 用法 | 考察过的候选与放弃理由 |
 | --- | --- | --- | --- | --- |
 | fflate | 0.8.3，MIT，无依赖 | `apps/server` 运行时 | `zipSync`：固定条目修改时间与压缩级别、条目按名称排序，同一快照字节相同（ADR-0026 §5）。**实现已核实**：fflate 用本地时间 getter（`getFullYear` / `getHours` 等）把 `mtime` 转成 DOS 时间（0.8.3 `esm/index.mjs` 1902–1905 行），所以固定时间必须用本地构造 `new Date(1980, 0, 1)`（本地构造与本地 getter 往返，任何时区写出同一字段；ERP3 同做法），不能用 `Date.UTC` 时间戳；要写「换 TZ 字节不变」的测试 | archiver（流式但依赖多）、jszip（较慢，日期默认取当前时间）、yazl（回调式流 API）——这三项为通行认知，未逐个读实现；fflate 已覆盖需求且 ERP3 验证过；自写 ZIP 违反组装优先 |
-| papaparse + @types/papaparse | 5.7.1 / 5.5.2，MIT | `apps/web` | `unparse` + `escapeFormulae`，替换 M2 自写的 `lib/csv.ts` | csv-stringify（面向 Node 流，浏览器要打包 polyfill；通行认知，未读实现）；保留自写（M2 回溯：成熟库已覆盖，按 AGENTS §4 换掉） |
+| papaparse + @types/papaparse | 5.7.1 / 5.5.2，MIT | `apps/web` | `unparse` + `escapeFormulae`，替换 M2 自写的 `lib/csv.ts`。**实现已核实**（5.7.1 `papaparse.js` 296–300、367–402 行）：`escapeFormulae: true` 用 `/^[=+\-@\t\r].*$/`，无 `s` 标志时 `.` 不跨换行，`=1+2\n3` 这类带换行的公式会漏过，所以传自定义正则 `/^[=+\-@\t\r]/`（只看首字符）；命中时加前缀 `'` 并强制加引号；数字、布尔不检查；不写 BOM、末行不带换行，二者由 `lib/csv.ts` 补；默认换行即 `\r\n` | csv-stringify（面向 Node 流，浏览器要打包 polyfill；通行认知，未读实现）；保留自写（M2 回溯：成熟库已覆盖，按 AGENTS §4 换掉） |
 | @tanstack/react-virtual | 3.14.28，MIT | `apps/web` | 册编辑的册位行虚拟化，固定行高（ADR-0032 `SlotRows`） | 已在上表批准，M3 安装 |
 
 - **不引入拖拽库**（dnd-kit 等）：册编辑的需求没有拖动，放置走选中格面板（ADR-0026）。
