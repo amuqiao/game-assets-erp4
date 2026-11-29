@@ -2,7 +2,7 @@
 
 定时生产（细节层）：一套触发器、用户与系统定时同一张表、每分钟扫描、不叠加、连续失败自动暂停、错过不补跑。规则与理由以 [ADR-0017](../../docs/adr/0017-schedules.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0013](../../docs/adr/0013-layering-and-assembly.md) §2–§4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.6 为准。
 
-> 状态：M5 第 1 步（合同先行，仅 `m5` 分支）。合同、路由声明、错误码、表与迁移、croner 封装（`domain/rule.ts`）、系统定时 cron 的装配校验已写；S1–S11 的处理函数、`scan` 与配置检查器抛 `Not implemented: M5 2A`，由 2A 实现。
+> 状态：M5 2A 已实现 S1–S3、S6–S11、扫描、系统定时同步与配置检查器；扫描交给引擎 tick、系统定时声明与同步的启动接线在第 3 步。
 
 ## 入口
 
@@ -17,9 +17,23 @@
 | 方法 | 用途 |
 | --- | --- |
 | `scan(tx, now)` | 每分钟扫描（2A）：外层事务一次取全到期行（`FOR UPDATE SKIP LOCKED`），每行一个保存点，先结算再处理到期；由 host 经引擎 `register({ scanners })` 交给 tick（第 3 步接线） |
+| `syncSystem(tx, declared, now)` | 系统定时同步（只由 api 启动任务调用）：按 `(game_id, owner, key)` 写入或更新（名称、规则、Job），暂停保留、规则未变保留 `next_run_at`，规则或 Job 变了重置 `counted_from`；声明消失即删。`declared` 由 host 展开为每行一个游戏（`SystemScheduleRow`） |
 | `cronProblem(cron, timezone)` | 系统定时 cron 的问题文字或 `null`：不是 5 段、croner 拒绝、永不触发、时区未知（`Intl.DateTimeFormat` 能否构造）；系统定时未声明时区时按 `UTC`。host 在装配第二段之后对全部模块与游戏的系统定时调用，一次报全 |
 
 croner 封装（`domain/rule.ts`）：`{ mode: "5-part", domAndDow: false, fixedTimeRule: "single-value" }`，与工作台的封装由契约向量保证一致（ADR-0017 §4）。
+
+## 代码结构
+
+| 位置 | 内容 |
+| --- | --- |
+| `domain/rule.ts` | croner 封装、`ruleProblem`（一次性整分钟、晚于现在、一年内；循环 5 段、时区可构造、会触发）、`nextDue`（`nextRun(now)`，一次性保持原时刻） |
+| `domain/ring.ts` | 「这次响铃怎么处理」判定表 `decideRing`（顺序：连续失败已达 3 → 错过（宽限 5 分钟）→ 定义失效 → 上次未完 → 条件 → 提交）与 `afterSubmission`（受理拒绝记 `REJECTED` 并计入失败，第 3 次立即暂停）；`missedCount` |
+| `domain/failures.ts`、`health.ts`、`rules.ts` | 连续失败计数（`CANCELED` 跳过、成功截止）；系统定时 `overdue`（`last_success_at`，从未成功时用 `created_at`）；`actions` 与用例共用的拒绝函数 |
+| `application/scan.ts` | 扫描：外层一次锁全到期行，每行一个保存点与上下文（`request_id = schedule:<id>:<到期 ISO>`、`source = SCHEDULE`），先结算后判定，受理在嵌套保存点里，单行报错回滚该行并记日志 |
+| `application/commands/*`、`queries.ts`、`views.ts` | S3、S6–S10 写用例；S1、S2、S11 查询；表示（一页固定次数查询：最近响铃、计数响铃、Job 摘要各一次） |
+| `application/definition.ts`、`condition.ts` | 定义检查（引擎 `checkDefinition` + `USER` 须 `PUBLIC` 且非对象动作 + 游戏自有类型只属本游戏）；库存条件经 items `countStock` |
+| `application/sync-system.ts`、`config-check.ts` | 系统定时同步；配置检查器 `SCHEDULE_DEFINITION_INVALID`（不含 DONE / EXPIRED） |
+| `infrastructure/schedule-store.ts` | 全部 SQL |
 
 ## 接口
 
@@ -53,5 +67,9 @@ S1 `GET /schedules`、S2 `GET /schedules/{id}`、S3 `POST /schedules`（`validat
 
 ## 测试
 
-- `test/unit/rule.test.ts`：cron 封装（5 段、日与星期「或」、时区、永不触发）。
+- `test/unit/rule.test.ts`：cron 封装（5 段、日与星期「或」、时区、永不触发）、规则校验、契约向量 `test/fixtures/cron-vectors.json`（规则、时区、起算时刻 → 未来 5 次 UTC 时刻，含 ADR-0017 的三个夏令时向量；工作台预览封装要跑同一份）。
+- `test/unit/ring.test.ts`：判定表 × 假时钟、连续失败计数、健康、`actions`。
+- `test/unit/scan.test.ts`、`use-cases.test.ts`：内存仓储（`test/unit/fakes.ts`）上的扫描、S1–S11 与同步。
+- `test/http/routes.test.ts`：路由状态码、头、`validate_only`、保留前缀。
+- `test/integration/scan.test.ts`：不叠加（含人工触发、行锁与 `SKIP LOCKED` 并发、两次扫描并发）、防重键重放、连续 3 次失败暂停（`REJECTED` 计入、人工不计、恢复重置）、错过记 `MISSED`、一次性 DONE / EXPIRED、定义失效暂停、单行报错只回滚该行、系统定时并发同步只插一行。
 - 装配校验（系统定时 cron 经服务判定、对象动作类型被拒）在 `apps/server/test/unit`；约束在 `apps/server/test/integration/migrations.test.ts`。

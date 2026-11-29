@@ -36,3 +36,41 @@ export function cronProblem(cron: string, timezone: string, now: Date): string |
   }
   return pattern.nextRun(now) === null ? `cron "${cron}" never fires` : null;
 }
+
+/** A rule as the domain reads it: a one-off instant, or a cron read in an IANA time zone (ADR-0017 §2). */
+export type RuleValue =
+  | { readonly kind: "ONCE"; readonly at: Date }
+  | { readonly kind: "RECURRING"; readonly cron: string; readonly timezone: string };
+
+const MINUTE_MS = 60_000;
+
+/** One year after `now` (calendar year in UTC; 29 February moves to 1 March). */
+function oneYearAfter(now: Date): Date {
+  const limit = new Date(now.getTime());
+  limit.setUTCFullYear(limit.getUTCFullYear() + 1);
+  return limit;
+}
+
+/**
+ * Why `rule` cannot be stored at `now`, or null (SCHEDULE_RULE_INVALID): a one-off time on a whole minute, after now and
+ * within a year; a five-field cron the shared wrapper accepts in a known time zone that fires at all.
+ */
+export function ruleProblem(rule: RuleValue, now: Date): string | null {
+  if (rule.kind === "RECURRING") return cronProblem(rule.cron, rule.timezone, now);
+  if (rule.at.getTime() % MINUTE_MS !== 0) return "一次性时间必须是整分钟";
+  if (rule.at.getTime() <= now.getTime()) return "一次性时间必须晚于现在";
+  if (rule.at.getTime() > oneYearAfter(now).getTime()) return "一次性时间必须在一年之内";
+  return null;
+}
+
+/**
+ * The next due time from `now` (ADR-0017 §2 「推进」): a one-off rule keeps its instant; a recurring one rings at
+ * `nextRun(now)` — strictly after now, never counted on from the last due time, so a stopped scan rings once, not in a
+ * burst. A cron that no longer fires is an invariant broken (stored rules passed `ruleProblem`).
+ */
+export function nextDue(rule: RuleValue, now: Date): Date {
+  if (rule.kind === "ONCE") return rule.at;
+  const next = cronOf(rule.cron, rule.timezone).nextRun(now);
+  if (next === null) throw new Error(`cron "${rule.cron}" in ${rule.timezone} never fires after ${now.toISOString()}`);
+  return next;
+}
