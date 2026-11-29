@@ -203,6 +203,9 @@ importers:
       '@erp4/game-bead-bus':
         specifier: workspace:*
         version: link:../../games/bead-bus
+      '@erp4/game-bead-bus2':
+        specifier: workspace:*
+        version: link:../../games/bead-bus2
       '@erp4/game-card-lab':
         specifier: workspace:*
         version: link:../../games/card-lab
@@ -390,6 +393,25 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(msw@3.0.7(@types/node@26.6.11)(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
   games/bead-bus:
+    dependencies:
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+    devDependencies:
+      '@erp4/api-types':
+        specifier: workspace:*
+        version: link:../../packages/api-types
+      jsdom:
+        specifier: 31.0.1
+        version: 31.0.1
+      phaser:
+        specifier: 4.2.1
+        version: 4.2.1
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  games/bead-bus2:
     dependencies:
       '@erp4/sdk':
         specifier: workspace:*

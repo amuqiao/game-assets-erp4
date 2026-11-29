@@ -1,0 +1,5 @@
+// Player: a standalone Vite root embedded by the workbench in a sandboxed iframe (ADR-0029).
+{
+  "extends": "../../../tsconfig.web.json",
+  "include": ["src"]
+}

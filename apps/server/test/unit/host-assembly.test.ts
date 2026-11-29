@@ -159,6 +159,14 @@ describe("assembleHost", () => {
       ["art.select", "PRODUCTION", "LEAF", "jobs.default"],
       ["level.make", "PRODUCTION", "LEAF", "jobs.default"],
       ["levels.make", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0006 §6).
+      ["bead_bus2.level_search", "PLAIN", "LEAF", "jobs.compute"],
+      ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
+      ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
