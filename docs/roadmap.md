@@ -2,7 +2,7 @@
 
 本文写 ERP4 的里程碑、每个里程碑的范围与验收、当前计划与待议事项。需求见[需求基线](requirements.md)，设计见 [ADR 索引](adr/README.md)，接口与里程碑归属以 [ADR-0040](adr/0040-api-inventory.md) 的「里程碑」列为准。
 
-> 状态：已确认（2026-11-29，用户「按建议」）。当前：M1 已完成（2026-11-29），下一步写 M2 细化计划。
+> 状态：已确认（2026-11-29，用户「按建议」）。当前：M1 已完成（2026-11-29）；M2 进行中（分支 `m2`）。
 
 ## 1. 当前状态
 
@@ -112,6 +112,41 @@
 - 批量 `select: MATCHED` 失败容忍度 0，重试只补跑失败条目并复用成功子 Job。
 - 竞态集成测试：受理与删件（`lockAlive`）、建件与保存阶梯（阶梯行锁，保存在 M5，测试先锁住建件侧）、原件回收与建件（台账条件删除）。
 - 样板切片：素材库 + 件详情抽屉截图经用户确认后，再铺开其余页面。
+
+### M2 细化计划（2026-11-29 用户确认）
+
+前提：M1 已完成。M2 在短期分支 `m2` 上做（AGENTS §11），完成收口后合入 `main`；合同里程碑在第 1 步推进到 `M2`，之后 16 个接口必须全部在 OpenAPI 中出现才能通过累计比对。
+
+| 步 | 内容 | 产出 | 提交 |
+| --- | --- | --- | --- |
+| 1 | **合同先行与 SDK 放开**：在短期分支 `m2` 上提交 16 个接口的 zod schema 与路由声明（处理函数在第 2、3 步补齐，分支全部实现后才合入 `main`）；`ItemQuery` / `Condition` / `AttributeValue` / `Job` / `actions` 等共享 schema；`contract-milestone.ts = M2`；SDK：产件 / 批量 / 组合类 Job 与偏好、预设在装配时放开并校验（保留参数 `preference` / `target_grade` 撞名、`max_items`、来源角色、预设参数）；`ChildrenOutcome` 对齐（可选子失败的结果交回编排代码，ADR-0015 偏差收回） | 合同测试全绿；装配校验 unit 测试 | ① |
+| 2 | **`items` 模块**：建件服务 `createItems(tx, …)`（属性类型与约束、媒体类型、判档、来源、原件台账 upsert）；`lockAlive`；条件编译成 SQL（查询与判档共用，按类型校验 `op`）；件查询 `:search` / `:count`（档位、属性条件、按属性排序、`id[]`、派生件、Job 产出）；来源链递归 CTE；缩略图读时一次查询算出；原件与报告流式下载（`ETag` / `304`）；导入（CLI、种子）；代码默认阶梯变化时启动重判（单条 SQL，十万件 ≤ 5 秒的性能测试）；阶梯只读 `GET`；写操作记操作记录 | 接口 I2–I7、I11、L2；unit + integration（含竞态：受理与删件锁、建件与阶梯行锁、台账条件删除与建件） | ② |
+| 3 | **`production` 模块与 Job 用户接口**：游戏产件类型接到引擎（步骤内写对象存储与 `validate_content`，结果事务内建件、写 `job_outputs`；偏好排名与推荐；`target_grade` 逐件判 `matched`）；批量（冻结计划、`select: MATCHED`、失败容忍度 0、重试只补跑失败条目并复用成功子 Job）；组合；Job 接口：提交（`validate_only` 与提交同一校验、`Idempotency-Key` 防重）、列表筛选、详情、重试、取消、尝试与步骤时间线、Job 的 `actions`；预设与失败码列表 | 接口 G4、G9、J1–J3、J5、J6、J11；引擎与游戏 harness integration | ③ |
+| 4 | **游戏**：`card-lab` 从零编写（卡、组合、卡组三个产品；抽卡、组合、组卡组、批量抽卡；偏好 strongest / cheapest；预设「抽 5 张卡」；`default_grades` 入门 / 休闲 / 挑战）；`example` 补便签接续、合集多件来源、组合 Job、批量、预设；种子脚本（经 I11 与 J3） | 游戏 unit 测试（SDK 伪造上下文）+ harness 用例 | ④（可与 ③ 合并） |
+| 5 | **前端样板切片**：素材库（产品页签带件数、档位筛选、属性条件构建器、属性列与按属性排序、表格 / 卡片切换）+ 件详情抽屉（属性、原件、来源链、报告）+ 详情整页路由；搜索参数非法时显式报错（不再静默回落） | **截图交用户确认** | ⑤ |
+| 6 | **前端铺开**：新建生产（选产品 → Job 类型与预设 → rjsf 参数表单 → 提交前检查，问题标到字段）、生产记录（根与子、2 秒轮询未结束项、筛选）、Job 详情抽屉（产出与候选排名、输入件、尝试与步骤、失败、重试 / 取消 / 以此参数再生产）、产品与档位（只读阶梯与各档件数）、首页的生产相关块；侧栏随页面出现 | web 组件测试 + Playwright 布局检查 | ⑥ |
+| 7 | **接通与收口**：e2e 主链路（抽卡 → 生产记录成功 → 素材库筛选排序 → 件详情）；`pnpm verify:full`；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明 | 交付说明 | ⑦ |
+
+**平台表**（ADR-0002 §3：归属与主键经用户确认；列与索引写在模块 README 与迁移）
+
+| 表 | 归属 | 主键 | 跨表关系 |
+| --- | --- | --- | --- |
+| `items.items` | items | `id`（UUIDv7） | `product_id`、`producer_job_id` 只存 id（跨模块不建外键） |
+| `items.item_sources` | items | `(item_id, role, position)` | `item_id`、`source_item_id` → `items.items`（同模块外键） |
+| `items.blobs` | items | `sha256` | 件的 `content` / `report` 引用它（同模块，不建外键，条件删除互斥） |
+| `items.grade_ladders` | items | `(game_id, product_id)` | M2 只读（无运行时阶梯时 `source = CODE / NONE`）；保存与墓碑表 `items.grade_tombstones` 在 M5 |
+
+M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出登记，不新增引擎表。
+
+**技术自裁（记录）**
+- 参数表单只用 rjsf 遍历 schema；游戏接入页的入参字段表是只读说明，保留一层展开，不为共用而自写遍历器。
+- 搜索参数用路由的 zod 校验，失败进路由错误页并给「清除参数」链接。
+- 属性条件编译到 `attributes` jsonb（按声明类型转换后比较）；索引：`(game_id, product_id, grade, created_at)` 与 `attributes` 的 GIN。
+- 子 agent：按步委派实现（同 M1），主 agent 复跑验证并整合；第 2、3 步开工前派一个只读子 agent 对抗审查数据模型与产件接线。
+
+**新增依赖（2026-11-29 用户同意）**：`@ant-design/icons` 6.3.4 作为 `apps/web` 直接依赖，用于按钮与产品 `appearance` 图标（`AppearanceIcon` 映射）。它已是 antd 6.7.2 的依赖（锁文件里同一版本），改为直接依赖不新增代码。
+
+风险：里程碑大（16 个接口、2 个模块、6 个页面），按步提交、每步跑 `pnpm test:affected`；条件编译与按属性排序的 SQL 正确性靠类型矩阵测试守住；十万件重判的性能测试在本机 Docker 上可能偏慢，超标先改 ADR-0023 再改为 Job。
 
 ### M3 册与导出
 

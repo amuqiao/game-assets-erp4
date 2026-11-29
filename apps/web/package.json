@@ -10,6 +10,7 @@
     "test:layout": "playwright test"
   },
   "dependencies": {
+    "@ant-design/icons": "6.3.4",
     "@erp4/api-types": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",

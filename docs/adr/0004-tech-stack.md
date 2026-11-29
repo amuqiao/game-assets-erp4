@@ -51,7 +51,7 @@
 
 补充（M1 实施）：drizzle-kit 锁 0.31.11（与 drizzle-orm 0.45.4 配套，MIT，开发依赖，在 `migrations/` 包内）；pino-pretty 锁 13.2.0（MIT，`apps/server` 开发依赖，只在 `ERP4_LOG_PRETTY=true` 时作 stdout 传输）；openapi-typescript 7.13.0 为 `tooling` 开发依赖。
 
-补充（M1 实施，工作台与 CLI）：`apps/web` 锁 @tanstack/react-router 1.170.46、@tanstack/react-query 5.108.4、openapi-fetch 0.17.0、react-resizable 4.0.2、zod 4.6.7（搜索参数，与服务端同版本；TanStack Router 直接接受 zod 4 的 Standard Schema，不引适配包）；测试依赖 msw 3.0.7（web 与 cli）、@playwright/test 1.65.1（布局检查，用本机已缓存的 Chromium 1255）。CLI 用 Node 内置 `fetch`，不引 openapi-fetch（`erp4 api` 按运行时合同动态调用）。未引 `@ant-design/icons`（M1 不需要图标；产品 `appearance` 映射图标时再按准入补登）。
+补充（M1 实施，工作台与 CLI）：`apps/web` 锁 @tanstack/react-router 1.170.46、@tanstack/react-query 5.108.4、openapi-fetch 0.17.0、react-resizable 4.0.2、zod 4.6.7（搜索参数，与服务端同版本；TanStack Router 直接接受 zod 4 的 Standard Schema，不引适配包）；测试依赖 msw 3.0.7（web 与 cli）、@playwright/test 1.65.1（布局检查，用本机已缓存的 Chromium 1255）。CLI 用 Node 内置 `fetch`，不引 openapi-fetch（`erp4 api` 按运行时合同动态调用）。`@ant-design/icons` 6.3.4 自 M2 起为 `apps/web` 直接依赖（用户 2026-11-29 同意；antd 6.7.2 本身依赖同一版本，用于按钮图标与 `AppearanceIcon` 映射）。
 
 ## 备选方案
 
