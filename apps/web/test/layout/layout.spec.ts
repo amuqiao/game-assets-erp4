@@ -1,15 +1,73 @@
 import { expect, type Page, test } from "@playwright/test";
-import { GAMES, MANY_JOB_TYPES, PRODUCTS, SYSTEM_STATUS } from "../fixtures.ts";
+import {
+  ALBUM_ID,
+  ALLOCATORS,
+  albumCells,
+  albumHead,
+  albumRow,
+  cellId,
+  EXPORTERS,
+  MIXED_FILL,
+} from "../album-fixtures.ts";
+import { GAMES, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "../fixtures.ts";
 import {
   CARD_LAB_PRODUCTS,
   CARD_LADDER,
+  CARD_ROWS,
   COUNTS_BY_GRADE,
   COUNTS_BY_PRODUCT,
   MANY_CARD_ROWS,
 } from "../item-fixtures.ts";
-import { CARD_LAB_JOB_TYPES, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
+
+const ALBUM = albumHead(60);
+const ALBUM_PATH = `/api/games/card-lab/albums/${ALBUM_ID}`;
+const EDITOR = `/games/card-lab/albums/${ALBUM_ID}?cell=%22${cellId(1, 0)}%22`;
+const PLAN_JOB = jobId(70);
+const EXPORT_JOB = jobId(71);
+/** The editor previewing a plan that touches every cell of the first 30 slots, with a refused export beside it. */
+const EDITOR_WITH_PLAN = `${EDITOR}&plan=%22${PLAN_JOB}%22&export=%22${EXPORT_JOB}%22`;
+const PLAN_JOB_BODY = job(70, {
+  type: "albums.allocate",
+  target: { kind: "ALBUM", id: ALBUM_ID, action: "allocate" },
+  result: {
+    album_revision: 1,
+    mode: "ALL",
+    allocator: "card.curve",
+    assignments: Array.from({ length: 90 }, (_, n) => {
+      const slot = Math.floor(n / 3);
+      const position = n % 3;
+      const kind = n % 3;
+      return {
+        cell_id: cellId(slot, position),
+        from_item_id: kind === 0 ? CARD_ROWS[0]?.id : null,
+        item_id: kind === 2 ? null : (CARD_ROWS[1 + (n % 2)]?.id ?? null),
+        empty_reason: kind === 2 ? { code: "CURVE_SHORT", message: "缺少入门档且费用不高于 3 的卡" } : null,
+      };
+    }),
+  },
+});
+const EXPORT_JOB_BODY = job(71, {
+  type: "albums.export",
+  state: "FAILED",
+  target: { kind: "ALBUM", id: ALBUM_ID, action: "export" },
+  failure: {
+    code: "ALBUM_EXPORT_REJECTED",
+    title: "导出器拒绝了这本册",
+    hint: null,
+    retryable: false,
+    problems: Array.from({ length: 30 }, (_, n) => ({
+      cell_id: cellId(n, 0),
+      code: "CARD_TOO_WEAK",
+      message: `第 ${n + 1} 关的第一张卡攻击太低，低于这一关曲线要求的下限`,
+    })),
+  },
+});
 
 const FIXTURES: Readonly<Record<string, unknown>> = {
+  "/api/games/card-lab/albums": pageOf([albumRow()]),
+  [`${ALBUM_PATH}/cells`]: albumCells(ALBUM, MIXED_FILL),
+  [`${ALBUM_PATH}/candidates:search`]: { ...pageOf(CARD_ROWS), page_size: 5 },
   "/api/games": GAMES,
   "/api/games/example/products": PRODUCTS,
   "/api/games/example/job-types": MANY_JOB_TYPES,
@@ -20,6 +78,10 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   "/api/games/card-lab/job-types": CARD_LAB_JOB_TYPES,
   "/api/games/card-lab/presets": PRESETS,
   "/api/games/card-lab/jobs": MANY_JOBS,
+  "/api/games/card-lab/allocators": ALLOCATORS,
+  "/api/games/card-lab/exporters": EXPORTERS,
+  [`/api/games/card-lab/jobs/${PLAN_JOB}`]: PLAN_JOB_BODY,
+  [`/api/games/card-lab/jobs/${EXPORT_JOB}`]: EXPORT_JOB_BODY,
 };
 
 /** `items:count` answers by its grouping. */
@@ -32,6 +94,7 @@ test.beforeEach(async ({ page }) => {
     (url) => url.pathname.startsWith("/api/"),
     (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path === ALBUM_PATH) return route.fulfill({ json: ALBUM, headers: { ETag: '"rev-1"' } });
       const body = path.endsWith("/items:count") ? countsOf(route.request().postData()) : FIXTURES[path];
       return body === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ json: body });
     },
@@ -81,6 +144,10 @@ for (const path of [
   '/games/card-lab/products?view="card"',
   "/games/card-lab/production/new?type=%22card.draw%22",
   "/games/card-lab",
+  "/games/card-lab/albums",
+  '/games/card-lab/albums?view="card"',
+  EDITOR,
+  EDITOR_WITH_PLAN,
 ]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);
@@ -118,4 +185,70 @@ test("dragging a column's edge resizes it and the width survives a reload", asyn
   await expect(page.getByText("步骤 0", { exact: true })).toBeVisible();
   const reloaded = await header.evaluate((element) => element.getBoundingClientRect().width);
   expect(Math.abs(reloaded - after)).toBeLessThanOrEqual(1);
+});
+
+test("the album editor keeps its header fixed; map, rows and panel live in the one scroll area; a map click scrolls its row to the top", async ({
+  page,
+}) => {
+  await page.goto(EDITOR);
+  const map = page.getByRole("navigation", { name: "册位地图" });
+  const rows = page.getByRole("list", { name: "册位" });
+  await expect(rows.getByRole("listitem", { name: "#1 第 1 关" })).toBeVisible();
+  // Map, rows and the selected cell's panel are inside the page body.
+  for (const part of [map, rows, page.getByRole("region", { name: "选中的格" })])
+    expect(await part.evaluate((element) => element.closest("[data-page-body]") !== null)).toBe(true);
+  // The rows are not a scroll box of their own: the list is as tall as all its rows.
+  expect(await rows.evaluate((element) => getComputedStyle(element).overflowY)).toBe("visible");
+  const bodyTop = await body(page).evaluate((element) => element.getBoundingClientRect().top);
+  const titleBefore = await top(page, "h4");
+
+  await map.getByRole("button", { name: /^#40 / }).click();
+  const row = rows.getByRole("listitem", { name: "#40 第 40 关" });
+  await expect(row).toBeVisible();
+  await expect
+    .poll(async () => Math.abs((await row.evaluate((element) => element.getBoundingClientRect().top)) - bodyTop))
+    .toBeLessThanOrEqual(1);
+  expect(await body(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(1000);
+  // The header stays, the map and the panel stick at the body's top, the window never scrolls.
+  expect(await top(page, "h4")).toBe(titleBefore);
+  await expect(map).toBeInViewport();
+  await expect(page.getByRole("region", { name: "选中的格" })).toBeInViewport();
+  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
+  // Rows far from the view are not rendered.
+  await expect(rows.getByRole("listitem", { name: "#1 第 1 关" })).toHaveCount(0);
+});
+
+test("with a plan previewed and an export's problems listed, the editor keeps its three columns and its one scroll area", async ({
+  page,
+}) => {
+  await page.goto(EDITOR_WITH_PLAN);
+  const rows = page.getByRole("list", { name: "册位" });
+  const plan = page.getByRole("region", { name: "分配方案" });
+  const exported = page.getByRole("region", { name: "导出" });
+  await expect(plan.getByText("替换 30 · 新填 30 · 留空 30")).toBeVisible();
+  await expect(exported.getByText("导出器拒绝了这本册")).toBeVisible();
+  // Ghosts lie inside their tiles.
+  const tile = rows.getByRole("button", { name: /^第 3 格：.*；方案：留空/ }).first();
+  const ghost = tile.locator("[data-ghost]");
+  await expect(ghost).toBeVisible();
+  const [tileBox, ghostBox] = [await tile.boundingBox(), await ghost.boundingBox()];
+  if (tileBox === null || ghostBox === null) throw new Error("tile or ghost not laid out");
+  expect(ghostBox.x).toBeGreaterThanOrEqual(tileBox.x);
+  expect(ghostBox.x + ghostBox.width).toBeLessThanOrEqual(tileBox.x + tileBox.width + 0.5);
+  expect(ghostBox.height).toBeLessThanOrEqual(tileBox.height + 0.5);
+  // Rows end before the right-hand panel begins; the panel stays within the window.
+  const rowsBox = await rows.boundingBox();
+  const planBox = await plan.boundingBox();
+  if (rowsBox === null || planBox === null) throw new Error("rows or panel not laid out");
+  expect(rowsBox.x + rowsBox.width).toBeLessThanOrEqual(planBox.x);
+  expect(planBox.x + planBox.width).toBeLessThanOrEqual(1280);
+  // The rows still virtualize against the page body: a jump lands the slot's row at the body's top.
+  const bodyTop = await body(page).evaluate((element) => element.getBoundingClientRect().top);
+  await page.getByRole("navigation", { name: "册位地图" }).getByRole("button", { name: /^#40 / }).click();
+  const row = rows.getByRole("listitem", { name: "#40 第 40 关" });
+  await expect
+    .poll(async () => Math.abs((await row.evaluate((element) => element.getBoundingClientRect().top)) - bodyTop))
+    .toBeLessThanOrEqual(1);
+  await expect(plan).toBeInViewport();
+  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
 });

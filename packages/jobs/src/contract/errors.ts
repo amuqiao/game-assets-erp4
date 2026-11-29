@@ -38,6 +38,14 @@ export const JOBS_ERRORS = defineErrors([
     retryable: true,
   },
   { code: "COST_UNKNOWN", status: null, title: "花费不明", hint: "核对供应商账单后再决定是否重做", retryable: false },
+  // A leaf execution's temporary files break the file convention (ADR-0014 §6, ADR-0018 §3): nothing was stored.
+  {
+    code: "EXPORT_OUTPUT_INVALID",
+    status: null,
+    title: "导出的文件名不合格",
+    hint: "导出器返回的文件名或 ZIP 条目路径不合约定，需要修改游戏代码",
+    retryable: false,
+  },
   // Refusals of the engine's operations.
   { code: "JOB_TYPE_NOT_FOUND", status: 422, title: "Job 类型不存在", retryable: false },
   { code: "JOB_TYPE_NOT_SUBMITTABLE", status: 422, title: "该类型不能直接提交", retryable: false },
@@ -54,6 +62,15 @@ export const JOBS_ERRORS = defineErrors([
   { code: "JOB_ALREADY_FINISHED", status: 409, title: "Job 已结束", retryable: false },
   { code: "JOB_NOT_CANCELABLE", status: 409, title: "只能取消根 Job", retryable: false },
   { code: "JOB_NOT_HANDLEABLE", status: 409, title: "只能标记失败的根 Job", retryable: false },
+  // Downloading a Job's temporary file (J12, ADR-0018 §2).
+  { code: "JOB_FILE_NOT_FOUND", status: 404, title: "Job 没有这个文件", retryable: false },
+  {
+    code: "JOB_FILE_EXPIRED",
+    status: 410,
+    title: "文件已过期",
+    hint: "临时文件保留 24 小时，请重新导出",
+    retryable: false,
+  },
 ]);
 
 export type JobsErrorCode = (typeof JOBS_ERRORS)[number]["code"];

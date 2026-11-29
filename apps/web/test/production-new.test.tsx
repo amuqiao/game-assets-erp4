@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
@@ -200,4 +200,83 @@ test("a preset's check marks a field it left empty, before any edit", async () =
   await screen.findByLabelText("张数");
   await passCheckDelay();
   expect(await form().findByText("请选一种元素")).toBeDefined();
+});
+
+const DRAFT = "erp4:job-draft:card-lab:card.draw";
+const LAST = "erp4:job-params:card-lab:card.draw";
+const stored = (key: string) => JSON.parse(localStorage.getItem(key) ?? "null") as unknown;
+const fieldValue = async (label: string) => ((await screen.findByLabelText(label)) as HTMLInputElement).value;
+
+test("an unsubmitted form is kept as the type's draft and restored when the form opens again", async () => {
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  fireEvent.change(await screen.findByLabelText("种子"), { target: { value: "7" } });
+  expect(stored(DRAFT)).toMatchObject({ seed: 7, count: 1 });
+  cleanup();
+
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await fieldValue("种子")).toBe("7");
+  expect(screen.getByText("已恢复上次未提交的草稿")).toBeDefined();
+  // A draft is checked at once, like a prefilled form.
+  await passCheckDelay();
+  await waitFor(() => expect(checks().at(-1)?.body.params).toMatchObject({ seed: 7 }));
+});
+
+test("the URL's prefill comes before the draft, the draft before the last parameters", async () => {
+  localStorage.setItem(DRAFT, JSON.stringify({ seed: 7, count: 2 }));
+  localStorage.setItem(LAST, JSON.stringify({ seed: 3, count: 4 }));
+  renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
+  expect(await fieldValue("张数")).toBe("5");
+  expect(screen.queryByText("已恢复上次未提交的草稿")).toBeNull();
+  cleanup();
+
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await fieldValue("张数")).toBe("2");
+  fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
+  expect(await fieldValue("张数")).toBe("4");
+  expect(await fieldValue("种子")).toBe("3");
+  expect(screen.getByText("已填入上次提交的参数")).toBeDefined();
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+  cleanup();
+
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await fieldValue("张数")).toBe("4");
+  expect(screen.getByText("已填入上次提交的参数")).toBeDefined();
+});
+
+test("a successful submit remembers the parameters as the last ones and drops the draft", async () => {
+  localStorage.setItem(DRAFT, JSON.stringify({ seed: 9, count: 3 }));
+  const router = renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await fieldValue("种子")).toBe("9");
+  fireEvent.click(screen.getByRole("button", { name: "立即生产" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/jobs"));
+  expect(submits().at(-1)?.body.params).toMatchObject({ seed: 9, count: 3 });
+  expect(stored(LAST)).toEqual(submits().at(-1)?.body.params);
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+});
+
+test("a failed submit keeps the draft and remembers nothing", async () => {
+  submitAnswer = async () =>
+    HttpResponse.json(
+      { type: "about:blank", title: "额度不足", status: 409, code: "QUOTA", request_id: "r", errors: [] },
+      { status: 409, headers: { "Content-Type": "application/problem+json" } },
+    );
+  localStorage.setItem(DRAFT, JSON.stringify({ seed: 9, count: 3 }));
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await fieldValue("种子")).toBe("9");
+  fireEvent.click(screen.getByRole("button", { name: "立即生产" }));
+  expect(await screen.findByText("额度不足")).toBeDefined();
+  expect(stored(DRAFT)).toEqual({ seed: 9, count: 3 });
+  expect(localStorage.getItem(LAST)).toBeNull();
+});
+
+test("a broken draft or last parameters are dropped with a notice, and the form starts blank", async () => {
+  localStorage.setItem(DRAFT, "{not json");
+  localStorage.setItem(LAST, JSON.stringify(["not", "an", "object"]));
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  expect(await screen.findByText("本机保存的「抽卡」草稿已损坏，已丢弃")).toBeDefined();
+  expect(await screen.findByText("本机保存的「抽卡」上次参数已损坏，已丢弃")).toBeDefined();
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+  expect(localStorage.getItem(LAST)).toBeNull();
+  expect(await fieldValue("种子")).toBe("");
+  expect(await fieldValue("张数")).toBe("1");
 });

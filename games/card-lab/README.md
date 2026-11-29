@@ -1,12 +1,12 @@
 # card-lab（卡牌实验）
 
-免费、确定性的卡牌游戏，用来跑通平台主链路：抽卡 → 素材库 → 建册 → 自动分配 → 发布 → 导出。没有真实玩法，不调用任何外部服务。范围见 ADR-0030；M3 才有册的曲线分配与导出器，本包暂不含试玩器、分配算子和导出器。
+免费、确定性的卡牌游戏，用来跑通平台主链路：抽卡 → 素材库 → 建册 → 自动分配 → 发布 → 导出。没有真实玩法，不调用任何外部服务。范围见 ADR-0030。册用档位曲线分配算子 `card_curve`，导出用平台的通用 ZIP（本包不声明导出器）；没有试玩器。
 
 ## 目录
 
 | 位置 | 内容 |
 | --- | --- |
-| `module.ts` | `defineGame`：产品、Job、预设、偏好 |
+| `module.ts` | `defineGame`：产品、Job、预设、偏好、档位曲线分配算子 |
 | `src/shared/` | 两端共用的纯规则：mulberry32、抽卡、协同值、卡组元素、内容文本（不用 `node:*`、`Math.random`、`Date.now`） |
 | `src/server/` | 文本内容的编码与 `validate_content`、偏好排名（用到 `TextEncoder`，所以不放 shared） |
 | `test/unit/` | 单元测试，只靠 SDK 的 `testing`；`support/` 是测试用的属性校验、档位求值与编排伪造上下文 |
@@ -68,3 +68,7 @@
 ## 测试
 
 `pnpm vitest run --project unit games/card-lab`；类型检查 `pnpm --filter @erp4/game-card-lab typecheck`（含 `src/shared` 的无 Node 类型检查）。
+
+## 分配算子
+
+- `card_curve`「档位曲线」：SDK `curveAllocator` 构造，卡（`card`）的默认算子。曲线 `initial` 为空、`cycle` 为 入门 `starter` → 休闲 `casual` → 挑战 `challenge`（按件存储的档位匹配）：册里第 k 张卡取第 k 行；非目标的卡也占行；推荐优先、再最新，不重复用件；缺货留空并写明缺哪一行（`CURVE_OUT_OF_STOCK`）。只含卡的册不传算子时用它；混有别的产品时平台用 `recommended_first`。

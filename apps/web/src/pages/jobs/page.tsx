@@ -2,7 +2,8 @@
 // `visibility`), a row unfolding its children (`parent_job_id`); filters for type, state, source, time and the item a
 // Job took or made; the page polls every 2 seconds while a shown Job is unfinished and stops once all have finished. The
 // output column shows the first output's thumbnail and name, read for the whole page with one `items:search { id[] }`.
-// A row or a card opens the Job in the detail drawer; outputs and the Job's tree open inside it. Batch retry / cancel
+// A row or a card opens the Job in the detail drawer; outputs and the Job's tree open inside it; j / k and ↑ / ↓ move
+// through the rows (ADR-0034 §5) and 「常用视图」 keeps named filter / view combinations. Batch retry / cancel
 // and 已处理 arrive with their endpoints (M5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Skeleton, Table, Tooltip, Typography } from "antd";
@@ -13,7 +14,9 @@ import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts"
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { FilterChips } from "../../components/list/filter-chips.tsx";
+import { SavedViews } from "../../components/list/saved-views.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
+import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { formatAbsolute, formatElapsed, formatRelative } from "../../lib/format.ts";
@@ -27,7 +30,7 @@ import {
   OutputCover,
   useFirstOutputs,
 } from "./parts.tsx";
-import { type JobsSearch, PAGE_SIZE } from "./search.ts";
+import { type JobsSearch, jobsViewOf, jobsViewSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/jobs");
 
@@ -142,6 +145,13 @@ export function JobsPage() {
         state: options.drawer === undefined ? {} : { drawer: options.drawer },
       }),
   );
+  const openId = search.open?.startsWith("job:") ? search.open.slice(4) : undefined;
+  const cursor = useRowCursor({
+    keys: rows.map((row) => row.id),
+    drawerOpen: search.open !== undefined,
+    openKey: openId,
+    onOpen: (id) => drawer.openFromList(`job:${id}`),
+  });
 
   if (jobTypes.isPending || products.isPending)
     return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 8 }} />;
@@ -153,7 +163,6 @@ export function JobsPage() {
   const types = jobTypes.data.items;
   const productList = products.data.items;
   const now = Date.now();
-  const openId = search.open?.startsWith("job:") ? search.open.slice(4) : undefined;
   const columns: ListColumn<Job>[] = [
     {
       key: "output",
@@ -227,7 +236,7 @@ export function JobsPage() {
         title={(row) => jobTypeTitle(types, row.type)}
         status={(row) => <JobStateTag job={row} />}
         onOpen={open}
-        activeKey={openId}
+        activeKey={cursor}
         page={page}
       />
     );
@@ -241,7 +250,7 @@ export function JobsPage() {
         rowKey={(row) => row.id}
         widthKey={`${gameId}:jobs`}
         onRowClick={open}
-        activeRowKey={openId}
+        activeRowKey={cursor}
         page={page}
         expandable={{
           rowExpandable: (row) => row.child_count > 0,
@@ -277,6 +286,15 @@ export function JobsPage() {
             </>
           }
           view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
+          views={
+            <SavedViews
+              gameId={gameId}
+              page="jobs"
+              schema={jobsViewSearch}
+              current={jobsViewOf(search)}
+              onApply={(saved) => void navigate({ search: saved })}
+            />
+          }
         />
         <FilterChips chips={chips} onClearAll={() => set(CLEARED)} />
         {body}

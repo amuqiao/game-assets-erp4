@@ -1,0 +1,93 @@
+// A6 (ADR-0026 §2, ADR-0040 A6): replace the whole slot structure of a draft; revision +1. The `validate_only` check
+// runs the same steps and the same reconciliation, and answers the cells (with items) it would remove instead of
+// writing. The album row is locked FOR UPDATE (no item is locked: the change only removes items or adds empty cells).
+import type { Tx } from "@erp4/platform";
+import type { RemovedCell } from "../../contract/schemas.ts";
+import { ALBUM_LIMITS } from "../../contract/schemas.ts";
+import { editRefusal } from "../../domain/rules.ts";
+import { checkStructure, reconcileStructure, requirementsOf, type SlotInput } from "../../domain/structure.ts";
+import {
+  type AlbumsDeps,
+  albumRef,
+  issuesError,
+  lockForWrite,
+  productStatusOf,
+  refusalError,
+  requireGame,
+} from "../deps.ts";
+import type { AlbumRecord } from "../ports.ts";
+
+export interface SetSlotsInput {
+  readonly ifMatch: string | undefined;
+  readonly validateOnly: boolean;
+  readonly slots: readonly SlotInput[];
+}
+
+export type SetSlotsOutcome =
+  | { readonly kind: "CHECKED"; readonly removed: RemovedCell[] }
+  | { readonly kind: "WRITTEN"; readonly album: AlbumRecord };
+
+export async function setSlots(
+  tx: Tx,
+  deps: AlbumsDeps,
+  gameId: string,
+  albumId: string,
+  input: SetSlotsInput,
+): Promise<SetSlotsOutcome> {
+  requireGame(deps, gameId);
+  const album = await lockForWrite(tx, deps, gameId, albumId, input.ifMatch, { optional: input.validateOnly });
+  const refusal = editRefusal({ state: album.state, deleted: false });
+  if (refusal !== null) throw refusalError(refusal);
+
+  const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
+  const structureRefusal = checkStructure(
+    input.slots,
+    { slotIds: new Set(slots.map((s) => s.id)), cells },
+    await productStatusOf(tx, deps, gameId),
+    ALBUM_LIMITS,
+  );
+  if (structureRefusal !== null)
+    throw issuesError(structureRefusal.code, structureRefusal.issues, structureRefusal.detail);
+  const plan = reconcileStructure(input.slots, { slots, cells }, deps.newId);
+  const leaving = plan.removed.filter((c) => c.item_id !== null);
+
+  if (input.validateOnly) {
+    const summaries = await deps.items.summaries(
+      tx,
+      gameId,
+      leaving.map((c) => c.item_id as string),
+    );
+    return {
+      kind: "CHECKED",
+      removed: leaving.map((c, index) => ({
+        slot_id: c.slot_id,
+        cell_id: c.id,
+        item: summaries[index] ?? { id: c.item_id as string, purged: true as const },
+      })),
+    };
+  }
+
+  await deps.store.writeStructure(tx, album.id, {
+    slots: plan.slots,
+    removedSlotIds: plan.removedSlotIds,
+    removedCellIds: plan.removed.map((c) => c.id),
+    renumbered: plan.renumbered,
+    added: plan.added,
+  });
+  const written = await deps.store.update(tx, album.id, {});
+  const before = requirementsOf(cells);
+  await deps.audit.record(tx, {
+    object: albumRef(written),
+    action: "ALBUM_SET_SLOTS",
+    before: {
+      revision: album.revision,
+      slots: slots.map((s) => ({ id: s.id, name: s.name, requirements: before.get(s.id) ?? [] })),
+    },
+    after: {
+      revision: written.revision,
+      slots: plan.slots.map((s, i) => ({ id: s.id, name: s.name, requirements: input.slots[i]?.requirements ?? [] })),
+      removed: leaving.map((c) => ({ slot_id: c.slot_id, cell_id: c.id, item_id: c.item_id })),
+    },
+  });
+  return { kind: "WRITTEN", album: written };
+}

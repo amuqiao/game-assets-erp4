@@ -53,6 +53,24 @@ export const useItemsByIds = (gameId: string, ids: readonly string[]) => {
   });
 };
 
+/**
+ * I2 by id for any number of ids: batches of at most 200, one request each (a plan of up to 5000 cells is 25 batches,
+ * roadmap M3 技术自裁), as a query keyed by the sorted, distinct ids; disabled while there are none.
+ */
+export const useItemsByIdsBatched = (gameId: string, ids: readonly string[]) => {
+  const distinct = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: [gameId, "items-by-id-batched", distinct],
+    queryFn: async () => {
+      const batches: string[][] = [];
+      for (let at = 0; at < distinct.length; at += MAX_IDS) batches.push(distinct.slice(at, at + MAX_IDS));
+      const rows = (await Promise.all(batches.map((batch) => fetchItemsByIds(gameId, batch)))).flat();
+      return new Map(rows.map((row) => [row.id, row]));
+    },
+    enabled: distinct.length > 0,
+  });
+};
+
 /** I3: counts grouped by product or grade. */
 export const useItemCounts = (gameId: string, query: ItemCountQuery, enabled = true) =>
   useQuery({

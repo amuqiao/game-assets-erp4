@@ -6,6 +6,7 @@ import { errorDefinitionProblems } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
   BATCH_SELECTS,
+  type CurveDeclaration,
   GAME_JOB_KINDS,
   type GameDeclaration,
   JOB_EXECUTIONS,
@@ -258,6 +259,63 @@ function checkPresets(problems: Problems, game: GameDeclaration): void {
   }
 }
 
+const CURVE_KEY_MAX = 40;
+const SCALAR_TYPES: ReadonlySet<string> = new Set(["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM"]);
+const NUMERIC_TYPES: ReadonlySet<string> = new Set(["INTEGER", "DECIMAL"]);
+
+/**
+ * The curves an allocator or exporter carries (ADR-0026 §4, ADR-0027 §3): a known product (one the allocator covers),
+ * at least one row, row keys, grades among the product's `default_grades` (M5's GRADE_REFERENCED_BY_CURVE reads the
+ * same metadata), equality on plain scalar attributes and ranges on numeric ones (the selectors push both to the
+ * condition compiler, so they must mean there what they mean in `matchesRow`).
+ */
+function checkCurves(
+  problems: Problems,
+  at: string,
+  game: GameDeclaration,
+  curves: readonly CurveDeclaration[],
+  covered?: readonly string[],
+): void {
+  for (const curve of curves) {
+    const where = `curve of ${curve.product}`;
+    const product = game.products.find((p) => p.id === curve.product);
+    if (product === undefined) {
+      problems.add(at, `${where} names unknown product "${curve.product}"`);
+      continue;
+    }
+    if (covered !== undefined && !covered.includes(curve.product))
+      problems.add(at, `${where} is for a product the allocator does not cover`);
+    const rows = [...curve.initial, ...curve.cycle];
+    if (rows.length === 0) problems.add(at, `${where} has no row`);
+    const grades = new Set((product.default_grades ?? []).map((g) => g.id));
+    const typeOf = (name: string) => product.attributes.find((a) => a.name === name)?.type;
+    rows.forEach((row, index) => {
+      const r = `${where} row ${index + 1}`;
+      if (!isNonEmptyText(row.key) || row.key.length > CURVE_KEY_MAX)
+        problems.add(at, `${r} needs a key (1–${CURVE_KEY_MAX} characters)`);
+      if ("grade" in row.match) {
+        if (!grades.has(row.match.grade))
+          problems.add(at, `${r} grade "${row.match.grade}" is not a default grade of ${product.id}`);
+      } else {
+        const names = Object.keys(row.match.attributes);
+        if (names.length === 0) problems.add(at, `${r} matches no attribute`);
+        for (const name of names)
+          if (!SCALAR_TYPES.has(typeOf(name) ?? ""))
+            problems.add(at, `${r} attribute "${name}" is not a scalar attribute of ${product.id}`);
+      }
+      for (const [name, range] of Object.entries(row.ranges ?? {})) {
+        if (!NUMERIC_TYPES.has(typeOf(name) ?? ""))
+          problems.add(at, `${r} range "${name}" is not on a numeric attribute of ${product.id}`);
+        else if (
+          (range.min === undefined && range.max === undefined) ||
+          (range.min !== undefined && range.max !== undefined && range.min > range.max)
+        )
+          problems.add(at, `${r} range "${name}" needs min or max, min ≤ max`);
+      }
+    });
+  }
+}
+
 function checkOperators(problems: Problems, game: GameDeclaration): void {
   const where = `game ${game.id}`;
   const hasProduct = (id: string) => game.products.some((p) => p.id === id);
@@ -282,12 +340,14 @@ function checkOperators(problems: Problems, game: GameDeclaration): void {
       }
     }
     if (typeof allocator.allocate !== "function") problems.add(at, "allocate must be a function");
+    checkCurves(problems, at, game, allocator.curves ?? [], allocator.products);
   }
   for (const exporter of game.exporters ?? []) {
     const at = `${where} exporter "${exporter.format}"`;
     if (!EXPORT_FORMAT.test(exporter.format)) problems.add(at, "format must be lower case segments separated by dots");
     if (!isNonEmptyText(exporter.title)) problems.add(at, "has no title");
     if (typeof exporter.export !== "function") problems.add(at, "export must be a function");
+    checkCurves(problems, at, game, exporter.curves ?? []);
   }
   for (const player of game.players ?? []) {
     const at = `${where} player "${player.id}"`;

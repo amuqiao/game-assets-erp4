@@ -25,6 +25,23 @@ export const JobFailure = z
   })
   .meta({ id: "JobFailure" });
 
+/**
+ * One temporary file of the shell's `result.files[]` (ADR-0014 §6, ADR-0040 §2.2): filled by the engine from the leaf
+ * execution's files, never by the type's own result (`result_schema` does not describe it). Downloaded through J12
+ * until `expires_at`.
+ */
+export const JobFileSchema = z
+  .strictObject({
+    name: z.string(),
+    media_type: z.string(),
+    size_bytes: z.int().min(0),
+    expires_at: z.iso.datetime(),
+  })
+  .meta({ id: "JobFile" });
+
+/** Bytes of a download. */
+export const Binary = z.string().meta({ format: "binary" });
+
 /** Free-form JSON object: frozen parameters and basis. */
 const JsonObject = z.record(z.string(), z.unknown());
 

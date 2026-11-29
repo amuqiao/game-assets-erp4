@@ -1,0 +1,226 @@
+// 设置册位 (ADR-0026 §2 改结构, ADR-0040 A6): the number of slots N, then each slot's name and requirements (product ×
+// count). Raising N appends slots that copy the last slot's requirements; lowering it drops slots from the end. Saving
+// is two steps: the check (`:set-slots?validate_only=true`) lists the items the change would take out — which cells go
+// is the API's rule, the page does not work it out — and only the confirmation writes, with `If-Match`. A `412` (the
+// album changed meanwhile) rereads it and returns to editing; the edits stay.
+import { Alert, App, Button, Flex, Form, Input, InputNumber, Modal, Select, Typography, theme } from "antd";
+import { useState } from "react";
+import { ApiError, errorTitle } from "../../api/client.ts";
+import {
+  type Album,
+  checkAlbumSlots,
+  isStale,
+  type RemovedCell,
+  type SlotInput,
+  useSetAlbumSlots,
+} from "../../api/queries/albums.ts";
+import type { Product } from "../../api/queries/games.ts";
+import { STALE_MESSAGE } from "./feedback.ts";
+
+export const MAX_SLOTS = 1000;
+
+interface FormValues {
+  readonly count: number;
+  readonly slots: SlotInput[];
+}
+
+export interface SlotsDialogProps {
+  readonly gameId: string;
+  readonly album: Album;
+  readonly products: readonly Product[];
+  readonly onClose: () => void;
+}
+
+/** 「#3 册位：message」 for a problem's field pointer (`/slots/2/requirements/0/count`). */
+function locateError(pointer: string, message: string): string {
+  const match = /^\/slots\/(\d+)/.exec(pointer);
+  return match ? `#${Number(match[1]) + 1} 册位：${message}` : message;
+}
+
+export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogProps) {
+  const { token } = theme.useToken();
+  const { message } = App.useApp();
+  const [form] = Form.useForm<FormValues>();
+  const save = useSetAlbumSlots(gameId, album.id);
+  const [checking, setChecking] = useState(false);
+  const [removed, setRemoved] = useState<readonly RemovedCell[] | null>(null);
+  const [problem, setProblem] = useState<{ title: string; lines: string[] } | null>(null);
+  const slotName = new Map(album.slots.map((slot, index) => [slot.id, `#${index + 1} ${slot.name}`]));
+
+  const fail = (error: unknown) => {
+    setRemoved(null);
+    if (isStale(error)) {
+      void message.warning(STALE_MESSAGE);
+      return;
+    }
+    const errors = error instanceof ApiError ? error.errors : [];
+    setProblem({ title: errorTitle(error), lines: errors.map((entry) => locateError(entry.pointer, entry.message)) });
+  };
+
+  const slotsOf = (values: FormValues): SlotInput[] =>
+    values.slots.map((slot) => ({
+      ...(slot.id === undefined ? {} : { id: slot.id }),
+      name: slot.name,
+      requirements: slot.requirements,
+    }));
+
+  const check = async () => {
+    await form.validateFields();
+    // All values, not only the fields' own: a kept slot's `id` has no field.
+    const values = form.getFieldsValue(true) as FormValues;
+    setProblem(null);
+    setChecking(true);
+    try {
+      setRemoved(await checkAlbumSlots(gameId, album.id, slotsOf(values)));
+    } catch (error) {
+      fail(error);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const confirm = () =>
+    save.mutate(slotsOf(form.getFieldsValue(true) as FormValues), {
+      onSuccess: () => {
+        void message.success("已保存册位");
+        onClose();
+      },
+      onError: fail,
+    });
+
+  const resize = (count: number | null) => {
+    if (count === null) return;
+    const slots: SlotInput[] = form.getFieldValue("slots") ?? [];
+    const last = slots.at(-1);
+    const next = slots.slice(0, count);
+    for (let index = next.length; index < count; index++)
+      next.push({ name: `册位 ${index + 1}`, requirements: (last?.requirements ?? []).map((entry) => ({ ...entry })) });
+    form.setFieldValue("slots", next);
+  };
+
+  const footer =
+    removed === null
+      ? [
+          <Button key="cancel" onClick={onClose}>
+            取消
+          </Button>,
+          <Button key="check" type="primary" loading={checking} onClick={() => void check()}>
+            检查
+          </Button>,
+        ]
+      : [
+          <Button key="back" onClick={() => setRemoved(null)}>
+            返回修改
+          </Button>,
+          <Button key="confirm" type="primary" danger={removed.length > 0} loading={save.isPending} onClick={confirm}>
+            确认保存
+          </Button>,
+        ];
+
+  return (
+    <Modal open title="设置册位" width={720} onCancel={onClose} footer={footer} destroyOnHidden>
+      {problem === null ? null : (
+        <Alert
+          type="error"
+          showIcon
+          title={problem.title}
+          description={problem.lines.length > 0 ? problem.lines.join("；") : undefined}
+          style={{ marginBottom: token.marginSM }}
+        />
+      )}
+      {removed === null ? null : (
+        <Flex vertical gap="small" role="region" aria-label="检查结果">
+          {removed.length === 0 ? (
+            <Alert type="success" showIcon title="不会移出任何件" />
+          ) : (
+            <>
+              <Alert type="warning" showIcon title={`保存后将移出 ${removed.length} 件`} />
+              <ul aria-label="将移出的件" style={{ margin: 0, paddingInlineStart: token.paddingMD }}>
+                {removed.map((entry) => (
+                  <li key={entry.cell_id}>
+                    {entry.item.purged ? "已清除的件" : entry.item.title}
+                    <Typography.Text type="secondary">
+                      （{slotName.get(entry.slot_id) ?? entry.slot_id}）
+                    </Typography.Text>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Flex>
+      )}
+      <Form<FormValues>
+        form={form}
+        layout="vertical"
+        hidden={removed !== null}
+        initialValues={{
+          count: album.slots.length,
+          slots: album.slots.map((slot) => ({ id: slot.id, name: slot.name, requirements: slot.requirements })),
+        }}
+      >
+        <Form.Item label="册位数" name="count" rules={[{ required: true }]}>
+          <InputNumber min={1} max={MAX_SLOTS} precision={0} onChange={resize} />
+        </Form.Item>
+        <Form.List name="slots">
+          {(fields) => (
+            <Flex vertical gap="small">
+              {fields.map((field) => (
+                <Flex key={field.key} gap="small" align="start" role="group" aria-label={`第 ${field.name + 1} 个册位`}>
+                  <Typography.Text type="secondary" style={{ width: 40, paddingTop: 5 }}>
+                    #{field.name + 1}
+                  </Typography.Text>
+                  <Form.Item
+                    name={[field.name, "name"]}
+                    rules={[{ required: true, whitespace: true, message: "请填写名称" }]}
+                    style={{ width: 180, marginBottom: 0 }}
+                  >
+                    <Input aria-label={`#${field.name + 1} 名称`} maxLength={80} />
+                  </Form.Item>
+                  <Requirements slotField={field.name} products={products} />
+                </Flex>
+              ))}
+            </Flex>
+          )}
+        </Form.List>
+      </Form>
+    </Modal>
+  );
+}
+
+/** One slot's requirements: product × count rows. */
+function Requirements({ slotField, products }: { readonly slotField: number; readonly products: readonly Product[] }) {
+  const options = products.map((product) => ({
+    value: product.id,
+    label: product.deactivated_at === null ? product.title : `${product.title}（已停用）`,
+  }));
+  return (
+    <Form.List name={[slotField, "requirements"]}>
+      {(fields, { add, remove }) => (
+        <Flex vertical gap={4} style={{ flex: 1 }}>
+          {fields.map((field) => (
+            <Flex key={field.key} gap="small">
+              <Form.Item
+                name={[field.name, "product_id"]}
+                rules={[{ required: true, message: "请选择产品" }]}
+                style={{ flex: 1, marginBottom: 0 }}
+              >
+                <Select aria-label={`#${slotField + 1} 产品`} options={options} />
+              </Form.Item>
+              <Form.Item name={[field.name, "count"]} rules={[{ required: true }]} style={{ marginBottom: 0 }}>
+                <InputNumber aria-label={`#${slotField + 1} 数量`} min={1} precision={0} suffix="格" />
+              </Form.Item>
+              <Button type="text" onClick={() => remove(field.name)}>
+                删除
+              </Button>
+            </Flex>
+          ))}
+          <div>
+            <Button size="small" type="dashed" onClick={() => add({ product_id: products[0]?.id, count: 1 })}>
+              添加产品
+            </Button>
+          </div>
+        </Flex>
+      )}
+    </Form.List>
+  );
+}

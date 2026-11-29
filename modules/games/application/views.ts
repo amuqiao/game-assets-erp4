@@ -1,7 +1,7 @@
 // The registry resources (ADR-0040 §2.1) as zod schemas: the response schemas of G1–G3 and, inferred from them, the
 // view types the projection builds. Each enum is a named component defined once.
 import { JobExecutionSchema, JobKindSchema, JobVisibilitySchema } from "@erp4/jobs";
-import { ObjectKindSchema, ORIGINS } from "@erp4/platform";
+import { ObjectKindSchema, OriginSchema } from "@erp4/platform";
 import {
   APPEARANCE_COLORS,
   APPEARANCE_ICONS,
@@ -16,7 +16,7 @@ export const AttributeItemType = z.enum(ATTRIBUTE_ITEM_TYPES).meta({ id: "Attrib
 export const AttributeSource = z.enum(ATTRIBUTE_SOURCES).meta({ id: "AttributeSource" });
 export const AppearanceIcon = z.enum(APPEARANCE_ICONS).meta({ id: "AppearanceIcon" });
 export const AppearanceColor = z.enum(APPEARANCE_COLORS).meta({ id: "AppearanceColor" });
-export const Origin = z.enum(ORIGINS).meta({ id: "Origin" });
+export const Origin = OriginSchema;
 export const JobVisibility = JobVisibilitySchema;
 export const JobKind = JobKindSchema;
 export const JobExecution = JobExecutionSchema;

@@ -1,5 +1,5 @@
-// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G9, Y1, Y3 and
-// the M2 routes that refuse before opening a transaction.
+// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G9, Y1,
+// Y3, and the M2 and M3 routes that refuse before opening a transaction.
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -47,7 +47,7 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1 and M2 paths", async () => {
+test("Y3 serves the OpenAPI 3.1 document with the M1, M2 and M3 paths", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
@@ -55,7 +55,22 @@ test("Y3 serves the OpenAPI 3.1 document with the M1 and M2 paths", async () => 
   expect(Object.keys(document.paths).sort()).toEqual(
     [
       "/api/games",
+      "/api/games/{game_id}/album-placements",
+      "/api/games/{game_id}/albums",
+      "/api/games/{game_id}/albums/{album_id}",
+      "/api/games/{game_id}/albums/{album_id}/candidates:search",
+      "/api/games/{game_id}/albums/{album_id}/cells",
+      "/api/games/{game_id}/albums/{album_id}:allocate",
+      "/api/games/{game_id}/albums/{album_id}:apply-plan",
+      "/api/games/{game_id}/albums/{album_id}:copy",
+      "/api/games/{game_id}/albums/{album_id}:export",
+      "/api/games/{game_id}/albums/{album_id}:publish",
+      "/api/games/{game_id}/albums/{album_id}:set-cells",
+      "/api/games/{game_id}/albums/{album_id}:set-slots",
+      "/api/games/{game_id}/albums/{album_id}:withdraw",
+      "/api/games/{game_id}/allocators",
       "/api/games/{game_id}/error-codes",
+      "/api/games/{game_id}/exporters",
       "/api/games/{game_id}/grade-ladders/{product_id}",
       "/api/games/{game_id}/items/{item_id}",
       "/api/games/{game_id}/items/{item_id}/content",
@@ -68,6 +83,7 @@ test("Y3 serves the OpenAPI 3.1 document with the M1 and M2 paths", async () => 
       "/api/games/{game_id}/jobs",
       "/api/games/{game_id}/jobs/{job_id}",
       "/api/games/{game_id}/jobs/{job_id}/attempts",
+      "/api/games/{game_id}/jobs/{job_id}/files/{name}",
       "/api/games/{game_id}/jobs/{job_id}:cancel",
       "/api/games/{game_id}/jobs/{job_id}:retry",
       "/api/games/{game_id}/presets",
@@ -172,6 +188,120 @@ test("declared M2 routes already validate their requests", async () => {
   });
   expect(response.statusCode).toBe(400);
   expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
+});
+
+// The albums routes of M3 step 2 run their use cases: an unknown game is refused before any transaction opens, which
+// the offline app (no database) shows. Behaviour on data: modules/albums test/http and test/integration.
+const ALBUM_ROUTES = [
+  ["GET", "/albums?state=DRAFT&filled=false&sort=-updated_at", undefined],
+  [
+    "POST",
+    "/albums",
+    { name: "第一册", slots: [{ name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }] },
+  ],
+  ["GET", "/albums/a1", undefined],
+  ["DELETE", "/albums/a1", undefined],
+  ["POST", "/albums/a1:set-slots?validate_only=true", { slots: [{ id: "s1", name: "第 1 位", requirements: [] }] }],
+  ["POST", "/albums/a1:publish", undefined],
+  ["POST", "/albums/a1:withdraw", undefined],
+  ["POST", "/albums/a1:copy", {}],
+  ["GET", "/albums/a1/cells", undefined],
+  ["POST", "/albums/a1:set-cells", { changes: [{ cell_id: "c1", expected_item_id: null, item_id: "i1" }] }],
+  ["GET", "/album-placements?item_id=i1", undefined],
+  ["POST", "/albums/a1/candidates:search", { product_id: "note" }],
+] as const;
+
+// The object actions, the plan and the registry lists of albums.
+const M3_ROUTES = [
+  ["POST", "/albums/a1:allocate?validate_only=true", { mode: "EMPTY_ONLY" }],
+  ["POST", "/albums/a1:apply-plan", { job_id: "j1" }],
+  ["POST", "/albums/a1:export", { format: "zip" }],
+  ["GET", "/allocators", undefined],
+  ["GET", "/exporters", undefined],
+] as const;
+
+const injectM3 = (game: string, method: string, path: string, payload: object | undefined) =>
+  app.inject({
+    method: method as "GET",
+    url: `/api/games/${game}${path}`,
+    headers: { ...HOST, ...(method === "GET" ? {} : { "x-client": "CLI" }) },
+    ...(payload === undefined ? {} : { payload }),
+  });
+
+test("G6 lists the platform's recommended_first first, then the game's allocators in declaration order", async () => {
+  const lab = await injectM3("card-lab", "GET", "/allocators", undefined);
+  expect(lab.statusCode).toBe(200);
+  expect(lab.json()).toEqual({
+    items: [
+      {
+        id: "recommended_first",
+        title: "推荐优先",
+        description: expect.any(String),
+        origin: "PLATFORM",
+        product_ids: [],
+        default: false,
+      },
+      {
+        id: "card_curve",
+        title: "档位曲线",
+        description: expect.any(String),
+        origin: "GAME",
+        product_ids: ["card"],
+        default: true,
+      },
+    ],
+    total: 2,
+    page: 1,
+    page_size: 50,
+  });
+  const example = await injectM3("example", "GET", "/allocators?page_size=1&page=2", undefined);
+  expect(example.json()).toMatchObject({ items: [], total: 1, page: 2, page_size: 1 });
+});
+
+test("G7 lists the platform's generic ZIP first, then the game's exporters", async () => {
+  const example = await injectM3("example", "GET", "/exporters", undefined);
+  expect(example.statusCode).toBe(200);
+  expect(example.json().items.map((e: { format: string; origin: string }) => [e.format, e.origin])).toEqual([
+    ["zip", "PLATFORM"],
+    ["example.pinned", "GAME"],
+  ]);
+  const lab = await injectM3("card-lab", "GET", "/exporters", undefined);
+  expect(lab.json().items.map((e: { format: string }) => e.format)).toEqual(["zip"]);
+});
+
+test.each([...ALBUM_ROUTES, ...M3_ROUTES])("%s %s refuses an unknown game first", async (method, path, payload) => {
+  const response = await injectM3("nope", method, path, payload);
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("PATCH /albums/{album_id} reads a JSON Merge Patch body", async () => {
+  const patch = (contentType: string, payload: string) =>
+    app.inject({
+      method: "PATCH",
+      url: "/api/games/nope/albums/a1",
+      headers: { ...HOST, "x-client": "CLI", "content-type": contentType, "if-match": '"x"' },
+      payload,
+    });
+  // Accepted by validation, then refused by the handler for the unknown game.
+  expect((await patch("application/merge-patch+json", JSON.stringify({ name: "新名" }))).statusCode).toBe(404);
+  const unknown = await patch("application/merge-patch+json", JSON.stringify({ name: "新名", state: "DRAFT" }));
+  expect(unknown.statusCode).toBe(400);
+  expect(unknown.json()).toMatchObject({ code: "INVALID_REQUEST" });
+});
+
+test("declared M3 routes already validate their requests", async () => {
+  const cases = [
+    ["POST", "/albums/a1:set-cells", { changes: [] }],
+    ["POST", "/albums/a1:allocate", { mode: "SOME" }],
+    ["POST", "/albums", { name: "" }],
+    ["GET", "/album-placements", undefined],
+  ] as const;
+  for (const [method, path, payload] of cases) {
+    const response = await injectM3("example", method, path, payload);
+    expect(response.statusCode, `${method} ${path}`).toBe(400);
+    expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
+  }
 });
 
 test("a foreign Host is refused and writes need X-Client", async () => {

@@ -1,0 +1,136 @@
+// Ports of the albums module: the store infrastructure implements (SQL lives there only) and the rows it exchanges.
+// Lock order (ADR-0026 §2): items (`items.lockAlive`) → the album row → its cells; the store's locking reads follow it.
+import type { Tx } from "@erp4/platform";
+import type { AlbumStateValue } from "../domain/rules.ts";
+import type { CellState, SlotState } from "../domain/structure.ts";
+
+export interface AlbumRecord {
+  readonly id: string;
+  readonly game_id: string;
+  readonly name: string;
+  readonly state: AlbumStateValue;
+  readonly revision: number;
+  readonly published_at: Date | null;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+  readonly deleted_at: Date | null;
+}
+
+export type SlotRecord = SlotState;
+export type CellRecord = CellState;
+
+/** The fields one write changes; `revision` +1 and `updated_at` = now are always applied. */
+export interface AlbumChange {
+  readonly name?: string;
+  readonly state?: AlbumStateValue;
+  /** `true` sets now, `false` clears it. */
+  readonly published?: boolean;
+  /** Soft deletion: sets `deleted_at` and a new deletion generation. */
+  readonly deleted?: true;
+}
+
+export interface NewAlbum {
+  readonly id: string;
+  readonly game_id: string;
+  readonly name: string;
+  readonly slots: readonly { readonly id: string; readonly name: string; readonly position: number }[];
+  readonly cells: readonly CellRecord[];
+}
+
+/** One album of a list page, with what the page computes for all its albums in batch. */
+export interface AlbumListRecord extends AlbumRecord {
+  readonly slot_count: number;
+  readonly cell_count: number;
+  readonly filled_count: number;
+  /** The item of the first filled cell in album order. */
+  readonly cover_item_id: string | null;
+}
+
+export interface AlbumListFilter {
+  readonly game_id: string;
+  readonly states?: readonly AlbumStateValue[];
+  readonly filled?: boolean;
+  readonly q?: string;
+  readonly created_from?: Date;
+  readonly created_to?: Date;
+  readonly updated_from?: Date;
+  readonly updated_to?: Date;
+}
+
+export interface AlbumListPlan {
+  readonly filter: AlbumListFilter;
+  /** Fields with `-` for descending; the id breaks ties. */
+  readonly sort: readonly string[];
+  readonly offset: number;
+  readonly limit: number;
+}
+
+export interface PlacementRecord {
+  readonly album_id: string;
+  readonly album_name: string;
+  readonly album_state: AlbumStateValue;
+  readonly slot_id: string;
+  readonly slot_index: number;
+  readonly cell_id: string;
+  readonly item_id: string;
+}
+
+export interface AlbumStore {
+  /**
+   * Makes the caller's fresh transaction a consistent read-only snapshot (`REPEATABLE READ READ ONLY`): every later read
+   * sees the same committed state. Must be the transaction's first statement (allocation and export executions).
+   */
+  snapshot(tx: Tx): Promise<void>;
+  /** The album of the game, deleted ones included, without locking; malformed ids name none. */
+  find(tx: Tx, gameId: string, albumId: string): Promise<AlbumRecord | undefined>;
+  /** The album row locked FOR UPDATE (every multi-cell write and head write) or FOR SHARE (copy's source). */
+  lock(tx: Tx, gameId: string, albumId: string, mode: "UPDATE" | "SHARE"): Promise<AlbumRecord | undefined>;
+  /** Slots in order. */
+  slots(tx: Tx, albumId: string): Promise<SlotRecord[]>;
+  /** Every cell, in album order. */
+  cells(tx: Tx, albumId: string): Promise<CellRecord[]>;
+  /** The album's cells among `cellIds` locked FOR UPDATE (after the album row); malformed ids name none. */
+  lockCells(tx: Tx, albumId: string, cellIds: readonly string[]): Promise<CellRecord[]>;
+  insert(tx: Tx, album: NewAlbum): Promise<AlbumRecord>;
+  /** Applies `change`, adds 1 to the revision and sets `updated_at`; returns the new row. */
+  update(tx: Tx, albumId: string, change: AlbumChange): Promise<AlbumRecord>;
+  /** Sets `updated_at` only (placements do not add to the revision). */
+  touch(tx: Tx, albumId: string): Promise<void>;
+  /** Writes a reconciled structure; positions and ordinals are rewritten under the album row lock. */
+  writeStructure(
+    tx: Tx,
+    albumId: string,
+    plan: {
+      readonly slots: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly position: number;
+        readonly isNew: boolean;
+      }[];
+      readonly removedSlotIds: readonly string[];
+      readonly removedCellIds: readonly string[];
+      readonly renumbered: readonly { readonly id: string; readonly ordinal: number }[];
+      readonly added: readonly Omit<CellRecord, "item_id">[];
+    },
+  ): Promise<void>;
+  /** Defers `cells_album_item` for the rest of the transaction, so swaps within one write pass. */
+  deferItemUniqueness(tx: Tx): Promise<void>;
+  setItems(tx: Tx, changes: readonly { readonly cell_id: string; readonly item_id: string | null }[]): Promise<void>;
+  /**
+   * Checks `cells_album_item` now (IMMEDIATE, in a savepoint): returns the items that sit in more than one cell of the
+   * album after the writes (23505 caught and mapped), or none.
+   */
+  duplicatedItems(tx: Tx, albumId: string): Promise<ReadonlySet<string>>;
+  /** Distinct items placed in the album (no lock). */
+  itemIds(tx: Tx, albumId: string): Promise<string[]>;
+  list(tx: Tx, plan: AlbumListPlan): Promise<{ rows: AlbumListRecord[]; total: number }>;
+  /** Placements of an item in the game's albums that are not deleted, by album id. */
+  placements(
+    tx: Tx,
+    gameId: string,
+    itemId: string,
+    page: { readonly offset: number; readonly limit: number },
+  ): Promise<{ rows: PlacementRecord[]; total: number }>;
+  /** Albums not deleted holding each of `itemIds` (plain read, no lock: ADR-0026 §2). */
+  holders(tx: Tx, itemIds: readonly string[]): Promise<{ item_id: string; album_id: string; album_name: string }[]>;
+}

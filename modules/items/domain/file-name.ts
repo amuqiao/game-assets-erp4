@@ -1,5 +1,6 @@
 // Download names (ADR-0018 §2): 「件-<名称>-<短码>.<扩展名>」, the name being the item's title with characters file
 // systems refuse replaced, the short code the id's last 6 characters, the extension from the media type.
+import { create } from "content-disposition";
 
 /** Extensions of the media types products declare; any other type downloads as `.bin`. */
 const EXTENSIONS: Readonly<Record<string, string>> = {
@@ -32,8 +33,7 @@ export function downloadName(title: string, itemId: string, mediaType: string, k
   return `件-${name}${suffix}-${itemId.slice(-6)}.${extensionOf(mediaType)}`;
 }
 
-/** `Content-Disposition` with an ASCII fallback and the UTF-8 name (RFC 6266, RFC 8187). */
+/** `Content-Disposition` with an ASCII fallback and the UTF-8 name (RFC 6266, RFC 8187), built by `content-disposition`. */
 export function contentDisposition(fileName: string, itemId: string, mediaType: string): string {
-  const ascii = `item-${itemId.slice(-6)}.${extensionOf(mediaType)}`;
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  return create(fileName, { type: "inline", fallback: `item-${itemId.slice(-6)}.${extensionOf(mediaType)}` });
 }

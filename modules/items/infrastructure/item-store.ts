@@ -109,6 +109,10 @@ function whereOf(filter: ItemFilter): SQL {
     parts.push(sql`i.created_at >= ${filter.created_from.toISOString()}::timestamptz`);
   if (filter.created_to !== undefined) parts.push(sql`i.created_at < ${filter.created_to.toISOString()}::timestamptz`);
   if (!filter.include_deleted) parts.push(sql`i.deleted_at IS NULL`);
+  if (filter.exclude !== undefined) {
+    const excluded = wellFormed(filter.exclude);
+    if (excluded.length > 0) parts.push(sql`NOT (i.id = ANY(${arrayOf(excluded, "uuid")}))`);
+  }
   return sql.join(parts, sql` AND `);
 }
 
@@ -282,6 +286,15 @@ export function itemStore(): ItemStore {
         await rows(tx, sql`SELECT count(*)::int AS n FROM items.items i WHERE ${where}`),
       ];
       return { rows: page.map(recordOf), total: (counted[0]?.n as number | undefined) ?? 0 };
+    },
+
+    async pick(tx, filter, order, limit) {
+      if (limit <= 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT ${COLUMNS} FROM items.items i WHERE ${whereOf(filter)} ORDER BY ${orderOf(order)} LIMIT ${limit}`,
+      );
+      return found.map(recordOf);
     },
 
     async count(tx, filter, groupBy) {

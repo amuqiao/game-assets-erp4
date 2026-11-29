@@ -114,6 +114,35 @@ export const GRADE_LADDER_SOURCE: Dict<Schemas["GradeLadderSource"]> = {
   NONE: neutral("无阶梯"),
 };
 
+/** Both are ordinary states: dot and grey text (ADR-0035 §2). */
+export const ALBUM_STATE: Dict<Schemas["AlbumState"]> = {
+  DRAFT: { title: "草稿", tone: { kind: "settled", dot: "default" } },
+  PUBLISHED: { title: "已发布", tone: { kind: "settled", dot: "success" } },
+};
+
+export const ALLOCATION_MODE: Dict<Schemas["AllocationMode"]> = {
+  EMPTY_ONLY: neutral("只填空格"),
+  ALL: neutral("全部重排"),
+};
+
+/** What an entry of an allocation plan does to its cell (not an enum of the contract: read from the entry). */
+export const ASSIGNMENT_KIND = {
+  replace: neutral("替换"),
+  fill: neutral("新填"),
+  empty: neutral("留空"),
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
+/** Why a cell write or a plan application conflicted (the `conflicts[]` of a 409, located to the cell). */
+export const CELL_CONFLICT_REASON: Dict<Schemas["CellConflictReason"]> = {
+  CELL_ITEM_CHANGED: { title: "格里的件已变化", tone: failed },
+  CELL_NOT_FOUND: { title: "格已不存在", tone: failed },
+  ITEM_NOT_ELIGIBLE: { title: "件不能放进这一格", tone: failed },
+  ITEM_ALREADY_IN_ALBUM: { title: "件已在本册的其他格里", tone: failed },
+  PRODUCT_MISMATCH: { title: "件不是这一格要的产品", tone: failed },
+  ITEM_DELETED: { title: "件已删除", tone: failed },
+  PRODUCT_DEACTIVATED: { title: "这一格的产品已停用", tone: failed },
+};
+
 /**
  * `RefKind` (ADR-0040 §1.6): Job inputs and the `x-ref.kind` inside Job parameter schemas, which are opaque in OpenAPI,
  * so it is indexed by plain strings.
@@ -194,6 +223,9 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   CostStatus: COST_STATUS,
   GradeLadderSource: GRADE_LADDER_SOURCE,
   RefKind: REF_KIND,
+  AlbumState: ALBUM_STATE,
+  AllocationMode: ALLOCATION_MODE,
+  CellConflictReason: CELL_CONFLICT_REASON,
 };
 
 /** Enum schemas that are never shown as words, and why. */

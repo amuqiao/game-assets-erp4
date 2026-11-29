@@ -64,3 +64,7 @@ export const RESERVED_GRADE_IDS = ["UNGRADED", "PENDING"] as const;
 
 /** Parameter keys the platform adds to production Jobs; a game's own parameters may not use them (ADR-0025 §1). */
 export const RESERVED_PARAM_KEYS = ["preference", "target_grade"] as const;
+
+/** Which cells an allocation fills: the empty ones, or every cell (ADR-0026 §3). */
+export const ALLOCATION_MODES = ["EMPTY_ONLY", "ALL"] as const;
+export type AllocationMode = (typeof ALLOCATION_MODES)[number];

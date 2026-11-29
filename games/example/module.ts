@@ -1,11 +1,12 @@
 // The example game (ADR-0030): the platform's test game and the template for new games. Every platform mechanism has
 // at least one declaration here: typed attributes, a single source role that continues its own product (note) and a
 // many-role of 2–3 (collection), leaf and orchestrated production with preferences and a target grade, a composite of
-// concurrent required children, a MATCHED batch and presets (complete and with `fill`). Generation, schedules and the
-// player grow with M4–M5.
+// concurrent required children, a MATCHED batch, presets (complete and with `fill`) and an exporter that refuses
+// with every problem located to its cell. Generation, schedules and the player grow with M4–M5.
 import {
   choice,
   defineErrors,
+  defineExporter,
   defineGame,
   defineJob,
   definePreference,
@@ -14,6 +15,7 @@ import {
   itemRef,
   z,
 } from "@erp4/sdk";
+import { exportPinnedNotes, PINNED_NOTES_FORMAT } from "./src/server/exporter.ts";
 import { collect, continueNote, outline, tally, writeNotes } from "./src/server/index.ts";
 
 export const EXAMPLE_ERRORS = defineErrors([
@@ -330,6 +332,13 @@ export const examplePresets = [
   }),
 ];
 
+export const pinnedNotesExporter = defineExporter({
+  format: PINNED_NOTES_FORMAT,
+  title: "置顶便签清单",
+  description: "每格都必须是置顶的便签，否则列出全部问题；通过时导出按册序排列的便签标题清单",
+  export: exportPinnedNotes,
+});
+
 export const exampleGame = defineGame({
   id: "example",
   title: "示例游戏",
@@ -339,4 +348,5 @@ export const exampleGame = defineGame({
   presets: examplePresets,
   preferences: [longest, shortest],
   errors: EXAMPLE_ERRORS,
+  exporters: [pinnedNotesExporter],
 });

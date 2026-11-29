@@ -1,6 +1,6 @@
 // The platform's Job interface (ADR-0012 §2, ADR-0040 §2.2): J1 list, J2 one Job, J3 submit (`validate_only`,
-// `Idempotency-Key`), J5 retry, J6 cancel and J11 attempts, generic over every registered type (as Kiln's host mounts
-// one `jobs_router` with all types). Routes parse, check the game and open transactions; the engine decides, and the
+// `Idempotency-Key`), J5 retry, J6 cancel, J11 attempts and J12 a temporary file, generic over every registered type
+// (as Kiln's host mounts one `jobs_router` with all types). Routes parse, check the game and open transactions; the engine decides, and the
 // business checks of a type run in its admission hook.
 import {
   AppError,
@@ -32,12 +32,14 @@ import type { AttemptView, JobView, StepView } from "../application/queries.ts";
 import { JobStateSchema, JobVisibilitySchema, RefKindSchema } from "../contract/schemas.ts";
 import type { JobEngine } from "../engine.ts";
 import type { JobFilter, JobSort, JobSortKey } from "../infrastructure/store.ts";
-import { Job, JobAttempt, JobRetry, JobSubmission } from "./schemas.ts";
+import { attachmentDisposition } from "./disposition.ts";
+import { Binary, Job, JobAttempt, JobRetry, JobSubmission } from "./schemas.ts";
 
 const TAG = "jobs";
 const JOBS = "/api/games/:game_id/jobs";
 const gameParams = z.strictObject({ game_id: z.string() });
 const jobParams = z.strictObject({ game_id: z.string(), job_id: z.string() });
+const fileParams = z.strictObject({ game_id: z.string(), job_id: z.string(), name: z.string() });
 const dateTime = z.iso.datetime();
 
 /** J1 filters (ADR-0040 §2.2): repeated parameters are arrays; `visibility` defaults to PUBLIC only. */
@@ -76,7 +78,16 @@ const submitHeaders = clientHeaders.extend({ "idempotency-key": z.string().min(1
 export interface JobRouteDeps {
   readonly engine: Pick<
     JobEngine,
-    "types" | "validate" | "admit" | "readJob" | "listJobs" | "readAttempts" | "attemptSteps" | "cancel" | "retry"
+    | "types"
+    | "validate"
+    | "admit"
+    | "readJob"
+    | "listJobs"
+    | "readAttempts"
+    | "attemptSteps"
+    | "cancel"
+    | "retry"
+    | "openFile"
   >;
   readonly database: Pick<Database, "transaction">;
   readonly registry: Pick<FrozenRegistry, "game" | "games">;
@@ -388,6 +399,39 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
         const shown = attempts.slice((page - 1) * page_size, page * page_size);
         const items = await Promise.all(shown.map(async (a) => attemptBody(a, await engine.attemptSteps(a))));
         return { items, total: attempts.length, page, page_size };
+      },
+    }),
+    defineRoute({
+      method: "GET",
+      url: `${JOBS}/:job_id/files/:name`,
+      schema: {
+        operationId: "getJobFile",
+        tags: [TAG],
+        summary: "下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件",
+        params: fileParams,
+        response: {
+          200: {
+            description: "文件字节（Content-Disposition 用 RFC 5987 filename*）",
+            content: { "*/*": { schema: Binary } },
+          },
+          ...problemResponses(404, 410),
+        },
+      },
+      handler: async (request, reply) => {
+        const gameId = requireGame(request.params.game_id);
+        const { job_id: jobId, name } = request.params;
+        const file = await database.transaction(async (tx) => {
+          await jobIn(tx, gameId, jobId);
+          return engine.openFile(tx, jobId, name);
+        });
+        return (
+          reply
+            .type(file.media_type)
+            .header("content-length", file.size_bytes)
+            .header("content-disposition", attachmentDisposition(file.name))
+            // The schema shows the bytes as an OpenAPI binary string; Fastify streams the object's body.
+            .send(file.body as unknown as string)
+        );
       },
     }),
   ];

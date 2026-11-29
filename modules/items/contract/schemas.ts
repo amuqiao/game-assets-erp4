@@ -128,8 +128,18 @@ export const ItemQuery = z
   })
   .meta({ id: "ItemQuery" });
 
+/**
+ * The body of an album's candidate search (A19, ADR-0026 §2): the item query with exactly one product, sorted by the
+ * business picking order unless told otherwise (recommended first, then newest).
+ */
+export const CandidateQuery = ItemQuery.extend({
+  product_id: z.string(),
+  sort: ItemSort.default(["-recommended", "-created_at"]),
+}).meta({ id: "CandidateQuery" });
+
 export type ItemSummary = z.output<typeof ItemSummary>;
 export type ItemRow = z.output<typeof ItemRow>;
 export type ItemQuery = z.output<typeof ItemQuery>;
+export type CandidateQuery = z.output<typeof CandidateQuery>;
 export type Condition = z.output<typeof Condition>;
 export type AttributeValue = z.output<typeof AttributeValue>;

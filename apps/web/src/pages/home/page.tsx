@@ -1,14 +1,17 @@
 // 首页 (ADR-0036 §2, card-block template), the production part (M2): 进行中 (unfinished root Jobs, polled every 2
 // seconds), 最近产出 (the newest items, `items:search` by creation time), 快捷生产 (the presets, each opening 新建生产
 // prefilled) and 最近失败 (failed root Jobs, J1 by state). Each block loads on its own; an empty block folds to one line.
-// Blocks hold links only. 待处理's configuration problems, paused schedules and draft albums arrive with M3–M5.
+// Blocks hold links only. The album part (M3): 未填满的草稿册 (A1: drafts not yet filled) and 继续上次的册 (the albums this
+// browser opened last). 待处理's configuration problems and paused schedules arrive with M5.
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Alert, Card, Flex, Skeleton, Typography, theme } from "antd";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { errorTitle } from "../../api/client.ts";
+import { type AlbumListQuery, useAlbums } from "../../api/queries/albums.ts";
 import { useJobTypes, usePresets, useProducts } from "../../api/queries/games.ts";
 import { useItemSearch } from "../../api/queries/items.ts";
 import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts";
+import { readRecentAlbums } from "../../app/recent-albums.ts";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
@@ -25,6 +28,7 @@ const RUNNING_QUERY: JobListQuery = {
 };
 const FAILED_QUERY: JobListQuery = { state: ["FAILED"], root_only: true, sort: ["-created_at"], page_size: 5 };
 const RECENT_ITEMS = 12;
+const UNFILLED_DRAFTS: AlbumListQuery = { state: ["DRAFT"], filled: false, sort: ["-updated_at"], page_size: 5 };
 
 /** One block: its title and a link to everything; folded to one line when empty. */
 function Block({
@@ -102,6 +106,35 @@ function JobList({
   );
 }
 
+/** One line per album: its name, a link into the editor, and what follows it. */
+function AlbumLinks({
+  gameId,
+  albums,
+}: {
+  readonly gameId: string;
+  readonly albums: readonly { readonly id: string; readonly name: string; readonly extra?: ReactNode }[];
+}) {
+  const { token } = theme.useToken();
+  return (
+    <Flex vertical>
+      {albums.map((album) => (
+        <Flex
+          key={album.id}
+          justify="space-between"
+          align="center"
+          gap="small"
+          style={{ padding: `${token.paddingXS}px 0`, borderBottom: `1px solid ${token.colorSplit}` }}
+        >
+          <Link to="/games/$gameId/albums/$albumId" params={{ gameId, albumId: album.id }} search={{}}>
+            {album.name}
+          </Link>
+          {album.extra}
+        </Flex>
+      ))}
+    </Flex>
+  );
+}
+
 export function HomePage() {
   const { gameId } = route.useParams();
   const { token } = theme.useToken();
@@ -110,6 +143,8 @@ export function HomePage() {
   const items = useItemSearch(gameId, { sort: ["-created_at"], page: 1, page_size: RECENT_ITEMS });
   const presets = usePresets(gameId);
   const products = useProducts(gameId);
+  const drafts = useAlbums(gameId, UNFILLED_DRAFTS);
+  const recent = useMemo(() => readRecentAlbums(gameId), [gameId]);
   const now = Date.now();
   const total = (n: number | undefined) => (n === undefined ? "" : `（${n}）`);
   return (
@@ -140,6 +175,38 @@ export function HomePage() {
           }
         >
           <JobList gameId={gameId} jobs={failed.data?.items ?? []} now={now} />
+        </Block>
+        <Block
+          title={`未填满的草稿册${total(drafts.data?.total)}`}
+          loading={drafts.isPending}
+          error={drafts.error}
+          empty={drafts.data?.total === 0 ? "没有未填满的草稿册" : null}
+          more={
+            <Link to="/games/$gameId/albums" params={{ gameId }} search={{ state: ["DRAFT"], filled: false }}>
+              全部
+            </Link>
+          }
+        >
+          <AlbumLinks
+            gameId={gameId}
+            albums={(drafts.data?.items ?? []).map((row) => ({
+              id: row.id,
+              name: row.name,
+              extra: (
+                <Typography.Text type="secondary">
+                  已填 {row.fill.filled_count} / {row.fill.cell_count}
+                </Typography.Text>
+              ),
+            }))}
+          />
+        </Block>
+        <Block
+          title="继续上次的册"
+          loading={false}
+          error={recent.status === "discarded" ? new Error("本机记录的最近打开的册已损坏，已丢弃") : null}
+          empty={recent.status === "ok" && recent.value.length > 0 ? null : "这台电脑还没有打开过册"}
+        >
+          <AlbumLinks gameId={gameId} albums={recent.status === "ok" ? recent.value : []} />
         </Block>
         <Block
           title="最近产出"

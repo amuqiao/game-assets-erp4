@@ -1,9 +1,10 @@
 // Jobs (ADR-0014, ADR-0015, ADR-0040 §2.2): the list (J1) and one Job (J2), both polled every 2 seconds while anything
 // shown is unfinished and stopping once all of it has finished (ADR-0031 §3); attempts and steps (J11); submit (J3,
 // with `validate_only` for the check while typing and an `Idempotency-Key` for the real submit); retry (J5) and cancel
-// (J6). Query keys follow `[game_id, resource, params]`; a change invalidates the game's jobs.
+// (J6); a Job's temporary files (J12). Query keys follow `[game_id, resource, params]`; a change invalidates the game's jobs.
 import type { components, operations } from "@erp4/api-types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { api, unwrap } from "../client.ts";
 
 type Schemas = components["schemas"];
@@ -128,3 +129,21 @@ export function useCancelJob(gameId: string) {
     onSuccess: () => invalidateJob(client, gameId),
   });
 }
+
+/** The platform's result shell of a Job that writes files (ADR-0040 §2.2): `files[]` beside the type's own fields. */
+const filesShell = z.object({
+  files: z.array(
+    z.object({ name: z.string(), media_type: z.string(), size_bytes: z.int(), expires_at: z.iso.datetime() }),
+  ),
+});
+
+export type JobFile = z.output<typeof filesShell>["files"][number];
+
+/** The files a finished Job wrote; null when its result lacks the shell (an error to show, never guessed at). */
+export function jobFilesOf(job: Pick<Job, "result">): JobFile[] | null {
+  const parsed = filesShell.safeParse(job.result);
+  return parsed.success ? parsed.data.files : null;
+}
+
+/** What a page shows for a result without the files shell. */
+export const NO_FILES_SHELL = "结果不符合导出文件的平台外壳";

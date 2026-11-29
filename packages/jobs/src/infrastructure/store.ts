@@ -3,12 +3,12 @@
 // cancel, child submission and result writes cannot dead-lock or miss each other (ADR-0015 §1, §6).
 import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Cost, InputRef, Micros, OutputRef } from "../contract/define.ts";
 import type { JobState } from "../contract/enums.ts";
 import { sumCosts } from "../domain/cost.ts";
 import type { FailureRecord } from "../domain/failure.ts";
-import { attempts, jobInputs, jobOutputs, jobs, workers } from "./tables.ts";
+import { attempts, jobFiles, jobInputs, jobOutputs, jobs, workers } from "./tables.ts";
 
 export interface Basis {
   readonly fingerprint: string;
@@ -569,4 +569,81 @@ export async function inputHolders(
     .innerJoin(jobs, eq(jobs.id, jobInputs.job_id))
     .where(and(eq(jobInputs.ref_kind, refKind), inArray(jobInputs.ref_id, [...refIds]), inArray(jobs.state, ACTIVE)))
     .orderBy(asc(jobInputs.ref_id), asc(jobs.id));
+}
+
+/** A registered temporary file (ADR-0014 §6, ADR-0018). */
+export interface FileRow {
+  readonly job_id: string;
+  readonly name: string;
+  readonly media_type: string;
+  readonly size_bytes: number;
+  readonly storage_key: string;
+  readonly expires_at: Date;
+}
+
+export async function insertFiles(tx: Tx, rows: readonly FileRow[]): Promise<void> {
+  if (rows.length > 0)
+    await db(tx)
+      .insert(jobFiles)
+      .values([...rows]);
+}
+
+export async function readFile(tx: Tx, jobId: string, name: string): Promise<FileRow | undefined> {
+  const rows = await db(tx)
+    .select()
+    .from(jobFiles)
+    .where(and(eq(jobFiles.job_id, jobId), eq(jobFiles.name, name)));
+  return rows[0];
+}
+
+/** Files expired at `now`, locked; rows another purge holds are skipped (it deletes them). */
+export async function lockExpiredFiles(tx: Tx, now: Date): Promise<FileRow[]> {
+  return db(tx)
+    .select()
+    .from(jobFiles)
+    .where(lte(jobFiles.expires_at, now))
+    .orderBy(asc(jobFiles.job_id), asc(jobFiles.name))
+    .for("update", { skipLocked: true });
+}
+
+export async function deleteFiles(tx: Tx, rows: readonly Pick<FileRow, "job_id" | "name">[]): Promise<void> {
+  for (const row of rows)
+    await db(tx)
+      .delete(jobFiles)
+      .where(and(eq(jobFiles.job_id, row.job_id), eq(jobFiles.name, row.name)));
+}
+
+/** The storage keys among `keys` that a registered file uses. */
+export async function registeredKeys(tx: Tx, keys: readonly string[]): Promise<Set<string>> {
+  if (keys.length === 0) return new Set();
+  const rows = await db(tx)
+    .select({ key: jobFiles.storage_key })
+    .from(jobFiles)
+    .where(inArray(jobFiles.storage_key, [...keys]));
+  return new Set(rows.map((r) => r.key));
+}
+
+/**
+ * Locks these Jobs without waiting (rows locked elsewhere are left out and their state unknown): a purge holds a Job
+ * while it deletes its unregistered objects, so a retry cannot open an attempt that writes them meanwhile.
+ */
+export async function lockJobsNoWait(tx: Tx, ids: readonly string[]): Promise<{ id: string; state: JobState }[]> {
+  if (ids.length === 0) return [];
+  const rows = await db(tx)
+    .select({ id: jobs.id, state: jobs.state })
+    .from(jobs)
+    .where(inArray(jobs.id, [...ids]))
+    .orderBy(asc(jobs.id))
+    .for("update", { skipLocked: true });
+  return rows.map((r) => ({ id: r.id, state: r.state as JobState }));
+}
+
+/** Which of these ids are Jobs at all. */
+export async function existingJobs(tx: Tx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db(tx)
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(inArray(jobs.id, [...ids]));
+  return new Set(rows.map((r) => r.id));
 }

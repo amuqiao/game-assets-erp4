@@ -1,6 +1,8 @@
 # Pre-commit: fast checks only (AGENTS §11). Full verification is `pnpm verify:full`, run by hand before milestone commits.
 pre-commit:
-  parallel: true
+  # Sequential: typecheck (13 packages) beside the related tests starved the jsdom tests of CPU and their findBy
+  # waits timed out on a loaded machine; one after the other costs seconds and removes our own contention.
+  parallel: false
   jobs:
     - name: biome
       run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}

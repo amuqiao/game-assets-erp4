@@ -1,13 +1,14 @@
 // Public contract of the items module (pure declarations): the shared item schemas other modules' routes reuse, and the
 // items service the host injects into modules that depend on `items` (production creates items, locks inputs, freezes
 // ladders and judges `matched` through it; it never reaches into items' internals).
-import type { BlobRef, Tx } from "@erp4/platform";
-import type { Condition, ItemSummary } from "./schemas.ts";
+import type { BlobRef, Page, Tx } from "@erp4/platform";
+import type { CandidateQuery, Condition, ItemRow, ItemSummary } from "./schemas.ts";
 
 export const ITEMS_MODULE_ID = "items";
 
 export {
   AttributeValue,
+  CandidateQuery,
   Condition,
   ItemQuery,
   ItemRow,
@@ -95,6 +96,50 @@ export interface LadderSyncReport {
   readonly regraded: readonly { readonly product: string; readonly items: number }[];
 }
 
+/**
+ * One selector of an allocation's candidate read (ADR-0026 §3, matched before limited): the first `limit` live items
+ * of `product_id` whose stored grade is `grade` (when given) and that meet every condition (the same compiler as
+ * queries and ladders), recommended first, then newest, then id descending.
+ */
+export interface CandidateSelection {
+  readonly product_id: string;
+  readonly grade?: string;
+  readonly conditions: readonly Condition[];
+  readonly limit: number;
+}
+
+/** What an allocator may see of a candidate. */
+export interface CandidateFacts {
+  readonly id: string;
+  readonly product_id: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly grade: string;
+  readonly recommended: boolean;
+  readonly created_at: Date;
+}
+
+/** What an export snapshot reads of an item (a cell's item or a direct source of one), deleted ones included. */
+export interface SnapshotItem {
+  readonly id: string;
+  readonly product_id: string;
+  /** The value of the product's title attribute. */
+  readonly title: string;
+  readonly grade: string;
+  readonly recommended: boolean;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly content: BlobRef;
+  readonly deleted_at: Date | null;
+}
+
+/** A direct source relation (`item_sources`): `source_item_id` was the `role` source of `item_id`. */
+export interface DirectSource {
+  readonly item_id: string;
+  readonly role: string;
+  /** The order within a many-role; null for a single role. */
+  readonly position: number | null;
+  readonly source_item_id: string;
+}
+
 export interface ItemsService {
   /**
    * Creates items of one product in the caller's transaction (a production result, ADR-0024 §1) and returns their ids
@@ -133,4 +178,24 @@ export interface ItemsService {
    * regraded in one statement. The worker passes `regrade: false`.
    */
   syncGradeLadders(tx: Tx, options: { readonly regrade: boolean }): Promise<LadderSyncReport>;
+  /**
+   * Album candidates (A19, ADR-0026 §2): `items:search` restricted to the query's product, live items only, leaving
+   * out `exclude` (the items already in the album); paging and `total` computed with the exclusion. Same problems as
+   * `items:search` (VALIDATION_FAILED, PRODUCT_NOT_FOUND). Items does not know albums: the caller passes the set.
+   */
+  searchCandidates(tx: Tx, gameId: string, query: CandidateQuery, exclude: readonly string[]): Promise<Page<ItemRow>>;
+  /**
+   * An allocation's candidates (ADR-0026 §3): for each selector, in input order, its first `limit` live items leaving
+   * out `exclude` — conditions matched in SQL before the limit, never a limit before matching.
+   */
+  selectCandidates(
+    tx: Tx,
+    gameId: string,
+    selectors: readonly CandidateSelection[],
+    exclude: readonly string[],
+  ): Promise<readonly (readonly CandidateFacts[])[]>;
+  /** Items of the game among `ids` as an export snapshot reads them, in input order; unknown or purged ids left out. */
+  snapshotItems(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly SnapshotItem[]>;
+  /** The direct sources of the items among `ids` (one level), by item, then role, then position. */
+  directSources(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly DirectSource[]>;
 }

@@ -68,6 +68,8 @@ export const jobs = jobsSchema.table(
     index("jobs_root_idx").on(t.root_job_id),
     index("jobs_game_created_idx").on(t.game_id, t.created_at),
     index("jobs_state_idx").on(t.state),
+    // The latest Jobs of an object action (an album's allocation plans and exports, ADR-0026 §3, J1 `target_*`).
+    index("jobs_target_idx").on(t.target_kind, t.target_id, t.target_action, t.created_at),
   ],
 );
 

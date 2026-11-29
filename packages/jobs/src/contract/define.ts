@@ -194,6 +194,58 @@ export interface LeafJobType<P extends z.ZodObject = z.ZodObject, R extends z.Zo
   readonly retry?: RetryPolicy;
 }
 
+/**
+ * A temporary file a leaf execution wrote for its Job (ADR-0014 §6, ADR-0018): the bytes are in object storage under
+ * `exports/<job_id>/<name>`; only this reference crosses the checkpoint. The name follows the file convention of
+ * `@erp4/sdk` (`exportFileProblems`), checked before anything is written.
+ */
+export interface JobFile {
+  readonly name: string;
+  readonly media_type: string;
+  readonly size_bytes: number;
+}
+
+/**
+ * What a leaf execution of a file-producing type returns (ADR-0014 §6): `value` is the type's own result (checked
+ * against `result`, or handed to `commit`), `files` the files it wrote. The engine fills the shell's `result.files[]`
+ * from them and registers `jobs.job_files` in the success transaction; `commit` never writes `files[]`.
+ */
+export interface LeafFilesOutput<S> {
+  readonly value: S;
+  readonly files: readonly JobFile[];
+}
+
+/** The context of a file-producing leaf execution: a leaf context that can write the Job's temporary files. */
+export interface FilesLeafContext<P> extends LeafContext<P> {
+  /**
+   * Checks the name against the file convention (EXPORT_OUTPUT_INVALID, not retryable, nothing written), writes the
+   * bytes to `exports/<job_id>/<name>` and returns the reference to put in `files`. Writing the same name again (a
+   * re-run step) replaces the object.
+   */
+  writeFile(name: string, mediaType: string, bytes: Uint8Array): Promise<JobFile>;
+}
+
+/**
+ * A leaf type whose execution produces temporary files (exports, ADR-0026 §5). Its `result` describes `value` only and
+ * must be an object schema without a `files` key: the engine adds the shell's `files[]` next to the type's own fields.
+ */
+export interface FilesLeafJobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>>
+  extends JobTypeBase<P, R, S> {
+  readonly execution: "LEAF";
+  readonly files: true;
+  /** One step; must be safe to run again. */
+  execute(ctx: FilesLeafContext<z.output<P>>, params: z.output<P>): Promise<LeafFilesOutput<S>>;
+  readonly retry?: RetryPolicy;
+}
+
+/**
+ * The caller's precondition check an object-action endpoint hands to admission (ADR-0014 §3, ADR-0009): `:allocate`'s
+ * `If-Match` and the object's state. The engine calls it after the idempotency replay and before the type's admission
+ * hook, in the admitting transaction, so a replay answers with the original Job even when the object changed since.
+ * Throwing an AppError refuses the admission.
+ */
+export type CallerPrecheck = (tx: Tx) => Promise<void>;
+
 export interface OrchestratedJobType<
   P extends z.ZodObject = z.ZodObject,
   R extends z.ZodType = z.ZodType,
@@ -208,6 +260,7 @@ export interface OrchestratedJobType<
 
 export type JobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>> =
   | LeafJobType<P, R, S>
+  | FilesLeafJobType<P, R, S>
   | OrchestratedJobType<P, R, S>;
 
 // biome-ignore lint/suspicious/noExplicitAny: a registry holds types of every parameter, result and execution shape.
@@ -218,8 +271,16 @@ export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.inpu
   type: LeafJobType<P, R, S>,
 ): LeafJobType<P, R, S>;
 export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
+  type: FilesLeafJobType<P, R, S>,
+): FilesLeafJobType<P, R, S>;
+export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
   type: OrchestratedJobType<P, R, S>,
 ): OrchestratedJobType<P, R, S>;
 export function defineJob(type: AnyJobType): AnyJobType {
   return type;
+}
+
+/** Whether a type's leaf execution writes temporary files (`FilesLeafJobType`). */
+export function writesFiles(type: AnyJobType): type is FilesLeafJobType {
+  return type.execution === "LEAF" && "files" in type && type.files === true;
 }

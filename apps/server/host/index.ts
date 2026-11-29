@@ -13,6 +13,7 @@ import {
   jobsModule,
   type QueueDeclaration,
 } from "@erp4/jobs";
+import { albumsModule } from "@erp4/mod-albums/module";
 import { gamesModule } from "@erp4/mod-games/module";
 import { itemsModule } from "@erp4/mod-items/module";
 import type { ProductionService } from "@erp4/mod-production";
@@ -28,6 +29,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(gamesModule, "@erp4/mod-games/module"),
   hostModule(itemsModule, "@erp4/mod-items/module"),
   hostModule(productionModule, "@erp4/mod-production/module"),
+  hostModule(albumsModule, "@erp4/mod-albums/module"),
 ];
 
 export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame];
@@ -95,6 +97,7 @@ export function assembleHost(options: HostOptions): Host {
     databaseUrl: options.engine.databaseUrl,
     logger: platform.logger,
     audit: platform.audit,
+    storage: platform.storage,
     computeThreads: options.engine.computeThreads,
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),

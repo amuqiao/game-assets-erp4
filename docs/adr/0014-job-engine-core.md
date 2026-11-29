@@ -21,12 +21,14 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - 执行形态 `execution` 二选一：**叶子**（`LEAF`） `execute(ctx, params)`（整段一个步骤，必须可安全重跑）；**编排**（`ORCHESTRATED`）`run(ctx, params)`（workflow 代码，`ctx.step` 设检查点，可提交子 Job）。
 - `kind` 是给人看的分类：`PRODUCTION / BATCH / COMPOSITE / OBJECT_ACTION / PLAIN`。
 - 类型不分版本；改参数前先排空在途 Job（开发期从简）。
-- `kind = OBJECT_ACTION` 的类型只能经对象的动作端点提交（ADR-0010 §2）；`POST /jobs` 提交它 → 422 `JOB_TYPE_NOT_SUBMITTABLE`（agent 裁决，M3）。
+- `kind = OBJECT_ACTION` 的类型只能经对象的动作端点提交（ADR-0010 §2）；`POST /jobs` 提交它 → 422 `JOB_TYPE_NOT_SUBMITTABLE`（agent 裁决，M3）。拒绝由入口实现：对象动作端点调用受理时传一个「经对象动作端点提交」的标志，引擎见到 `OBJECT_ACTION` 类型而无此标志即拒绝；不靠受理来源 `source` 判断（工作台与 CLI 都可能走两种入口，agent 裁决，M3 审查）。
+- 对象动作 Job 的参数 = 路径里的对象 id（如 `album_id`）+ 请求体原样内容；受理时解析出的东西（所用算子、冻结的修订号）放进执行依据 `basis`，不放进 `params`；队列分区键取对象 id（ADR-0026 §3、§5，agent 裁决，M3 审查）。
 
 ### 3. 受理
 
 1. 校验（在防重回放之后执行：同键已有 Job 时直接回放或 409，不再跑业务校验，ADR-0009）：参数 zod、`x-ref` 引用存在且产品匹配、对象状态（对象动作）、所选实现可用；`target_grade` 所在产品的档位处于待判定（`PENDING`）时拒绝（`GRADE_LADDER_PENDING`，ADR-0023）。带 `validate_only=true` 的请求与提交走同一用例，在保存点内执行后回滚（不落库、不入队、不花钱，ADR-0008 §4）。
    - 调用方前置检查挂点：对象动作端点（册的 `:allocate`、`:export`）把自己的前置条件（`:allocate` 的 `If-Match`、对象状态）交给引擎受理，引擎在**防重回放之后、受理钩子之前**调用；因此同键重放先于 `If-Match` 返回原 Job，修订号已变也不会把重放判成 412（ADR-0009，agent 裁决，M3）。
+   - 防重回放在类型检查之后：用同一个键经 `POST /jobs` 提交，可以回放出已存在的对象动作 Job（回放只返回已受理的 Job，不新建、不绕过对象前置检查），可以接受（agent 裁决，M3 审查）。
 2. 一个事务内：
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
@@ -58,7 +60,12 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 
 外壳固定（`id`、`type`、`state`、`source`、`attempt`、`result`、`failure`、`outputs`、`cost`、`handled`、`created_at`…，见 ADR-0040 §2.2）；`result` 按类型固定，只能新增可选字段；产件类结果统一含产出件列表 `items[]`（件 id、排名、推荐、达标），导出类含临时文件 `files[]`。成功写入事务同时登记产出 `job_outputs(job_id, ref_kind, ref_id)`（ADR-0012）。「某 Job 的产出」只认 `job_outputs`（批量根的选交登记在根上）；件上的 `producer_job_id` 只用于来源链与件详情。
 
-Job 临时文件（agent 裁决，M3）：叶子步骤把字节写到对象 `exports/<job_id>/<name>`，步骤只返回 `{ name, media_type, size_bytes }`；成功写入事务登记 `jobs.job_files`（含 `expires_at`），`result.files[]` 由引擎按登记填入平台外壳，业务钩子不写它。下载与过期见 ADR-0018。
+Job 临时文件（agent 裁决，M3；通道与校验 M3 审查补全）：
+- 叶子步骤把字节写到对象 `exports/<job_id>/<name>`；步骤固定返回 `{ value, files }`，`value` 是类型自己的结果，`files` 每项只含 `{ name, media_type, size_bytes }`。
+- 文件名在叶子步骤里校验（写对象之前）：同一 Job 内唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 内的条目路径按同一规则逐段校验。不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`（Job 失败码）。
+- 引擎先按 `type.result` 校验 `value`，再把 `files[]` 填进平台外壳的 `result.files[]`；成功写入事务登记 `jobs.job_files`（含 `expires_at`），业务钩子不写 `files[]`。
+- 公布的 `result_schema`（G3）只描述类型自己的结果；`files[]` 是外壳字段，在 Job 外壳的 schema 里，不在 `result_schema` 里。
+- 下载与过期见 ADR-0018。
 
 ### 7. 唯一的 DBOS 定时
 
@@ -90,3 +97,11 @@ Job 临时文件（agent 裁决，M3）：叶子步骤把字节写到对象 `exp
 
 - Kiln：`ARCHITECTURE.md` §6、ADR-KILN-0002；ERP3：`packages/jobs/src/runtime/engine.ts`、ADR-0003、ADR-0023。
 - `@dbos-inc/dbos-sdk` 5.x `DBOSClient.enqueue` 的事务客户端参数（对抗审查核对 `client.d.ts`）。
+
+## 实施说明（M3 第 3 步，agent 自裁）
+
+- 受理顺序：类型存在与可见性 → 防重回放 → `OBJECT_ACTION` 无标志拒绝 → 参数 zod → 调用方前置检查 → 受理钩子 → 建行与入队。前置检查排在参数校验之后：参数不成立时先报 422，二者同时不成立时不先报 412。`via_object_action` 只能用于 `OBJECT_ACTION` 类型且必须带 `target`，否则按接线错误抛出（不是业务错误）。
+- Job 临时文件：叶子返回的 `files` 必须恰好是本次执行经 `writeFile` 写入的文件，多写或多报都按 `EXPORT_OUTPUT_INVALID` 失败；`writeFile` 拒绝过的执行即使代码吞掉错误也以该失败结束（与编排「结局由引擎定」同一原则）。写文件的类型的 `result` 须是不含 `files` 键的对象 schema（装配校验），引擎把 `files[]` 并到类型字段旁边。
+- 平台对象存储补了 `put`（覆盖写，供同名重跑替换）与 `list(prefix)`（删除用例按前缀列出）；内容寻址对象仍只用 `putIfAbsent` / `putBlob`。
+- J12 在物理删除之后仍返回 410：登记行已删时按 Job 外壳 `result.files[]` 里该文件的 `expires_at` 判断；外壳没有这个名字才是 404。
+- 失败扩展成员在叶子步骤与编排步骤里都以纯数据存进检查点，编排步骤还原 `AppError` 时带回；`failureOf` 读回后按登记再校验一次。成员未登记或不合 schema 记 `INTERNAL_ERROR`，不让 Job 卡住。

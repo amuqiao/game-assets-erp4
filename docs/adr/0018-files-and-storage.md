@@ -24,14 +24,14 @@
 ### 2. 读取
 
 - 工作台与 CLI：`GET /items/{item_id}/content`、`/report` 由 API 流式转发，带 `ETag: "<sha256>"`、`Cache-Control: immutable`、`Content-Disposition`（文件名「件-<名称>-<短码>.<扩展名>」）。
-- Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），按 `jobs.job_files.expires_at` 判断，过期返回 `410 JOB_FILE_EXPIRED`（物理删除之前也一样）；下载不删除文件，刷新可重下。
+- Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），按 `jobs.job_files.expires_at` 判断，过期返回 `410 JOB_FILE_EXPIRED`（物理删除之前也一样）；下载不删除文件，刷新可重下；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`（agent 裁决，M3 审查）。
 - 单人本机不必暴露对象存储签名地址；对外部署时再改为签名重定向。
 - Job 内读输入原件：`ctx.readInput(role, index?)`，按摘要校验，缺失 → 不可重试失败。
 
 ### 3. 写入
 
 - 产件的产出字节在步骤内写对象存储，结果只返回引用（检查点小）。
-- Job 临时文件：叶子步骤写对象 `exports/<job_id>/<name>`，成功写入事务登记 `jobs.job_files`（ADR-0014 §6）；成功事务被拒时（如结果校验失败）留下的对象没有登记，由下文的过期删除按对象键前缀一并清理（agent 裁决，M3）。
+- Job 临时文件：叶子步骤先校验文件名（唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 条目路径同样校验；不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`，agent 裁决，M3 审查），再写对象 `exports/<job_id>/<name>`，成功写入事务登记 `jobs.job_files`（ADR-0014 §6）；成功事务被拒时（如结果校验失败）留下的对象没有登记，由下文的过期删除按对象键前缀一并清理（agent 裁决，M3）。
 - 导入（仅 CLI 与测试）：原始字节上传，32 MiB 上限可配置，导入键幂等。
 
 ### 4. 生命周期

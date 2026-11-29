@@ -1,5 +1,5 @@
 // Admission (ADR-0014 §3) in the caller's transaction: a known idempotency key replays (before any business check),
-// then the parameters, the type's admission hook (business checks and locks of the module that registered the type,
+// then the object-action entry check, the parameters, the caller's precheck, the type's admission hook (business checks and locks of the module that registered the type,
 // returning its part of the basis and the inputs), the Job, its first attempt, its neutral inputs and the DBOS enqueue
 // — so the Job runs only if the transaction commits. `validate_only` runs the same use case in a rolled-back savepoint.
 import {
@@ -11,7 +11,7 @@ import {
   savepoint,
   type Tx,
 } from "@erp4/platform";
-import type { AnyJobType, InputRef } from "../contract/define.ts";
+import type { AnyJobType, CallerPrecheck, InputRef } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { paramsHash } from "../domain/canonical.ts";
 import { deadlineOf } from "../domain/deadline.ts";
@@ -34,6 +34,13 @@ export interface SubmitRequest {
   readonly inputs?: readonly InputRef[];
   /** The caller's part of the frozen basis (selected preference, rules snapshot...); the engine adds the fingerprint. */
   readonly basis?: Readonly<Record<string, unknown>>;
+  /**
+   * Set by object-action endpoints (`:allocate`, `:export`) only: an `OBJECT_ACTION` type is admitted only with it, so
+   * `POST /jobs` refuses one with JOB_TYPE_NOT_SUBMITTABLE whatever the request source (ADR-0014 §2, ADR-0010 §2).
+   */
+  readonly via_object_action?: true;
+  /** The caller's precondition check, run after the replay and before the admission hook (ADR-0014 §3). */
+  readonly precheck?: CallerPrecheck;
 }
 
 /** A request that passed validation: the parsed parameters and what admission derives from them. */
@@ -163,13 +170,21 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
  * rows and the enqueue (skipped when validating, whose savepoint is rolled back anyway).
  */
 async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue: boolean): Promise<Admitted> {
-  typeFor(core, request, "root");
+  const type = typeFor(core, request, "root");
+  if (request.via_object_action === true && (type.kind !== "OBJECT_ACTION" || request.target === undefined))
+    throw new Error(`Only an object-action type with a target is submitted through an object action (${type.type})`);
+  // A known key replays first: the same key through POST /jobs may answer an existing object-action Job (ADR-0014 §3).
   const key = request.idempotency_key;
   if (key !== undefined) {
     const existing = await store.findByIdempotencyKey(tx, request.game_id, key);
     if (existing !== undefined) return replayOrConflict(core, existing, request);
   }
+  // An object-action type is admitted only through its object's action endpoint (ADR-0014 §2, ADR-0010 §2).
+  if (type.kind === "OBJECT_ACTION" && request.via_object_action !== true)
+    throw new AppError("JOB_TYPE_NOT_SUBMITTABLE", { detail: `${type.type} 只能经对象动作提交` });
   const prepared = prepare(core, request, "root");
+  // The caller's preconditions (`If-Match`, the object's state): after the replay, before the type's hook.
+  await request.precheck?.(tx);
   const decision = (await prepared.type.admit?.(tx, {
     game_id: request.game_id,
     type: prepared.type.type,

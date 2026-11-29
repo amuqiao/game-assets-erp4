@@ -1,6 +1,8 @@
 // The form of one opening of 新建生产: its parameters (`ParamsForm`), the server's check while typing (`validate_only`,
 // 400 ms after the last change; the newest answer wins), and the submit under this opening's `Idempotency-Key`
-// (ADR-0009 §3: a second click, or a retry after a lost answer, returns the same Job instead of making another).
+// (ADR-0009 §3: a second click, or a retry after a lost answer, returns the same Job instead of making another). It
+// opens with the URL's prefill, else this browser's draft of the type, else its last submitted parameters; every edit
+// is kept as the draft, and a successful submit makes the parameters the last ones and drops the draft (ADR-0033).
 import type { RJSFSchema } from "@rjsf/utils";
 import { Alert, App, Button, Flex, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +12,7 @@ import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
 import { ParamsForm } from "../../components/params-form/params-form.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
 import { GradeRefWidget, ItemRefWidget } from "./ref-widgets.tsx";
+import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
 
 export const CHECK_DELAY_MS = 400;
 
@@ -39,28 +42,34 @@ export function ProductionForm({
   gameId,
   jobType,
   all,
-  initial,
-  prefilled,
+  prefill,
   toFill,
   onSubmitted,
 }: {
   readonly gameId: string;
   readonly jobType: JobType;
   readonly all: readonly JobType[];
-  readonly initial: Record<string, unknown>;
-  /** A preset or a Job filled the form: it is checked at once, not only after the first edit. */
-  readonly prefilled: boolean;
+  /** The parameters of a preset or a Job (以此参数再生产), when the URL names one. */
+  readonly prefill: Record<string, unknown> | undefined;
   readonly toFill: readonly string[];
   readonly onSubmitted: (job: Job) => void;
 }) {
   const { message } = App.useApp();
-  const [params, setParams] = useState<Record<string, unknown>>(initial);
-  const [dirty, setDirty] = useState(prefilled);
+  const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
+  const [source, setSource] = useState(start.source);
+  const [params, setParams] = useState<Record<string, unknown>>(start.params);
+  // A filled form is checked at once, not only after the first edit.
+  const [dirty, setDirty] = useState(start.source !== "blank");
   const [check, setCheck] = useState<Check>({ state: "idle" });
   // One key per opening of the form (ADR-0009 §3).
   const [key] = useState(() => crypto.randomUUID());
   const submit = useSubmitJob(gameId);
   const sequence = useRef(0);
+
+  useEffect(() => {
+    for (const what of start.discarded)
+      void message.warning(`本机保存的「${jobType.title}」${what === "draft" ? "草稿" : "上次参数"}已损坏，已丢弃`);
+  }, [start, jobType.title, message]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -94,7 +103,10 @@ export function ProductionForm({
         onSettled: () => {
           inFlight.current = false;
         },
-        onSuccess: onSubmitted,
+        onSuccess: (job) => {
+          rememberSubmitted(gameId, jobType.type, formData);
+          onSubmitted(job);
+        },
         onError: (error) => {
           if (error instanceof ApiError && error.errors.length > 0)
             setCheck({ state: "failed", title: error.title, errors: error.errors });
@@ -112,6 +124,29 @@ export function ProductionForm({
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
         {jobType.description}
       </Typography.Paragraph>
+      {source === "draft" ? (
+        <Flex align="center" gap="small">
+          <Typography.Text type="secondary">已恢复上次未提交的草稿</Typography.Text>
+          <Button
+            type="link"
+            size="small"
+            style={{ padding: 0 }}
+            onClick={() => {
+              discardDraft(gameId, jobType.type);
+              // An answer to a check of the draft must not land on the fields any more.
+              sequence.current += 1;
+              setParams(start.last ?? {});
+              setSource(start.last === undefined ? "blank" : "last");
+              setDirty(start.last !== undefined);
+              setCheck({ state: "idle" });
+            }}
+          >
+            丢弃草稿
+          </Button>
+        </Flex>
+      ) : source === "last" ? (
+        <Typography.Text type="secondary">已填入上次提交的参数</Typography.Text>
+      ) : null}
       {toFill.length === 0 ? null : (
         <Alert
           type="info"
@@ -124,7 +159,9 @@ export function ProductionForm({
         formData={params}
         onChange={(next, edited) => {
           setParams(next);
-          if (edited) setDirty(true);
+          if (!edited) return;
+          setDirty(true);
+          saveDraft(gameId, jobType.type, next);
         }}
         onSubmit={send}
         serverErrors={fieldErrors}

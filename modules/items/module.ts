@@ -20,12 +20,16 @@ import { gradeLadderSnapshot, matchGrade, syncGradeLadders } from "./application
 import { isItemId } from "./application/problems.ts";
 import {
   countItems,
+  directSources,
   getItem,
   gradeLadder,
   itemFile,
   itemLineage,
   type QueryDeps,
+  searchCandidates,
   searchItems,
+  selectCandidates,
+  snapshotItems,
 } from "./application/queries.ts";
 import { summariesOf } from "./application/views.ts";
 import { ITEMS_ERRORS } from "./contract/errors.ts";
@@ -97,6 +101,10 @@ export function itemsParts(options: ItemsPartsOptions) {
     },
     syncGradeLadders: (tx, syncOptions) =>
       syncGradeLadders(tx, { registry: options.registry, catalogs: catalog, items, ladders }, syncOptions),
+    searchCandidates: (tx, gameId, query, exclude) => searchCandidates(tx, queries, gameId, query, exclude),
+    selectCandidates: (tx, gameId, selectors, exclude) => selectCandidates(tx, queries, gameId, selectors, exclude),
+    snapshotItems: (tx, gameId, ids) => snapshotItems(tx, queries, gameId, ids),
+    directSources: (tx, gameId, ids) => directSources(tx, queries, gameId, ids),
   };
   const useCases: ItemsUseCases = {
     requireGame: (gameId) => void catalog.game(gameId),

@@ -1,0 +1,109 @@
+// Album representations (ADR-0040 §2.5): the head (A3, with ETag), the cells with the filling-dependent actions (A11),
+// and list rows (A1). `actions` come from the same rule functions the use cases refuse with (ADR-0010).
+import type { ActionState, ErrorRegistry, Tx } from "@erp4/platform";
+import type { Album, AlbumCells, AlbumRow, Cell } from "../contract/schemas.ts";
+import {
+  allocateRefusal,
+  copyRefusal,
+  deleteRefusal,
+  editRefusal,
+  exportRefusal,
+  publishRefusal,
+  type Refusal,
+  withdrawRefusal,
+} from "../domain/rules.ts";
+import { orderCells, requirementsOf } from "../domain/structure.ts";
+import type { AlbumsDeps } from "./deps.ts";
+import type { AlbumListRecord, AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
+
+export function actionState(errors: ErrorRegistry, refusal: Refusal | null): ActionState {
+  if (refusal === null) return { allowed: true };
+  const definition = errors.get(refusal.code);
+  if (definition === undefined) throw new Error(`Action reason ${refusal.code} is not a registered error code`);
+  return { allowed: false, reason_code: refusal.code, reason: refusal.reason ?? definition.title };
+}
+
+const factsOf = (album: AlbumRecord) => ({ state: album.state, deleted: album.deleted_at !== null });
+
+export function albumView(
+  errors: ErrorRegistry,
+  album: AlbumRecord,
+  slots: readonly SlotRecord[],
+  cells: readonly CellRecord[],
+): Album {
+  const requirements = requirementsOf(cells);
+  const facts = factsOf(album);
+  return {
+    id: album.id,
+    name: album.name,
+    state: album.state,
+    revision: album.revision,
+    slots: slots.map((s) => ({ id: s.id, name: s.name, requirements: requirements.get(s.id) ?? [] })),
+    published_at: album.published_at?.toISOString() ?? null,
+    created_at: album.created_at.toISOString(),
+    deleted_at: album.deleted_at?.toISOString() ?? null,
+    actions: {
+      edit: actionState(errors, editRefusal(facts)),
+      withdraw: actionState(errors, withdrawRefusal(facts)),
+      allocate: actionState(errors, allocateRefusal(facts, cells.length)),
+      copy: actionState(errors, copyRefusal(facts)),
+      delete: actionState(errors, deleteRefusal(facts)),
+    },
+  };
+}
+
+/** The head as it is now in the transaction. */
+export async function readAlbumView(tx: Tx, deps: Pick<AlbumsDeps, "store" | "registry">, album: AlbumRecord) {
+  const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
+  return albumView(deps.registry.errors, album, slots, cells);
+}
+
+/** Cells with their items' summaries, in the given order. */
+export async function cellViews(
+  tx: Tx,
+  deps: Pick<AlbumsDeps, "items">,
+  gameId: string,
+  cells: readonly CellRecord[],
+): Promise<Cell[]> {
+  const ids = [...new Set(cells.flatMap((c) => (c.item_id === null ? [] : [c.item_id])))];
+  const summaries = new Map((await deps.items.summaries(tx, gameId, ids)).map((s) => [s.id, s]));
+  return cells.map((c) => ({
+    id: c.id,
+    slot_id: c.slot_id,
+    product_id: c.product_id,
+    item: c.item_id === null ? null : (summaries.get(c.item_id) ?? { id: c.item_id, purged: true as const }),
+  }));
+}
+
+export async function albumCellsView(
+  tx: Tx,
+  deps: Pick<AlbumsDeps, "store" | "items" | "registry">,
+  album: AlbumRecord,
+): Promise<AlbumCells> {
+  const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
+  const ordered = orderCells(slots, cells);
+  const facts = factsOf(album);
+  return {
+    cells: await cellViews(tx, deps, album.game_id, ordered),
+    actions: {
+      publish: actionState(deps.registry.errors, publishRefusal(facts, ordered)),
+      export: actionState(deps.registry.errors, exportRefusal(facts)),
+    },
+  };
+}
+
+export function albumRowView(errors: ErrorRegistry, row: AlbumListRecord): AlbumRow {
+  const facts = factsOf(row);
+  return {
+    id: row.id,
+    name: row.name,
+    state: row.state,
+    revision: row.revision,
+    slot_count: row.slot_count,
+    fill: { cell_count: row.cell_count, filled_count: row.filled_count },
+    cover: row.cover_item_id === null ? null : { item_id: row.cover_item_id },
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+    actions: { copy: actionState(errors, copyRefusal(facts)), delete: actionState(errors, deleteRefusal(facts)) },
+  };
+}

@@ -2,11 +2,11 @@
 // extension members (ADR-0040 §1.5), each optional. Problems are sent as fixed JSON (problems.ts), so this schema only
 // documents them; the OpenAPI rule test checks every operation declares it for its error statuses.
 import { z } from "zod";
-import { PROBLEM_CONTENT_TYPE, PROBLEM_EXTENSIONS } from "../errors/problem.ts";
+import { HTTP_PROBLEM_EXTENSIONS, PROBLEM_CONTENT_TYPE } from "../errors/problem.ts";
 import { FieldError } from "../shared/schemas.ts";
 
 const extensionMembers = Object.fromEntries(
-  PROBLEM_EXTENSIONS.map((extension) => [extension.member, extension.schema.optional()]),
+  HTTP_PROBLEM_EXTENSIONS.map((extension) => [extension.member, extension.schema.optional()]),
 );
 
 export const ProblemSchema = z

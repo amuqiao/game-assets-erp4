@@ -2,13 +2,13 @@
 
 件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
 
-> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。
+> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-items` | 共享 schema（`ItemSummary`、`ItemRow`、`ItemQuery`、`itemFilters`、`Condition`、`AttributeValue`、`SortOrder`）；服务接口 `ItemsService` 与它的类型（`CreateItemsInput`、`NewItem`、`ItemSourceInput`、`AliveItem`、`GradeLadderSnapshot`、`FrozenGrade`、`MatchGradeInput`、`GradeMatch`、`LadderSyncReport`） | host、其他模块 |
+| `@erp4/mod-items` | 共享 schema（`ItemSummary`、`ItemRow`、`ItemQuery`、`CandidateQuery`、`itemFilters`、`Condition`、`AttributeValue`、`SortOrder`）；服务接口 `ItemsService` 与它的类型（`CreateItemsInput`、`NewItem`、`ItemSourceInput`、`AliveItem`、`GradeLadderSnapshot`、`FrozenGrade`、`MatchGradeInput`、`GradeMatch`、`LadderSyncReport`、`CandidateSelection`、`CandidateFacts`、`SnapshotItem`、`DirectSource`） | host、其他模块 |
 | `@erp4/mod-items/module` | `itemsModule`（`depends: ["games"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
 | `@erp4/mod-items/tables` | `items` schema 的表 | 只有迁移 |
 
@@ -27,6 +27,10 @@
 | `gradeLadderSnapshot(tx, game_id, product_id)` | 当前生效规则（不加锁），供受理时冻结进 Job 依据；纯 JSON |
 | `matchGrade(tx, { snapshot, target_grade, item_ids })` | 用冻结快照判定一批件是否命中目标档位，与判档同一编译器（`SELECT id, (CASE …) = target`） |
 | `summaries(tx, game_id, ids)` | 按输入顺序的 `ItemSummary`，已清除的为 `{ id, purged: true }` |
+| `searchCandidates(tx, game_id, query, exclude)` | 册格候选（A19）：`CandidateQuery`（必填 `product_id`），只含在库件，排除 `exclude`（本册已放的件，由 `albums` 传入，`items` 不认识册）；分页与 `total` 按排除后计算；带 `id` 也不返回已删除的件；问题同 `items:search` |
+| `selectCandidates(tx, game_id, selectors, exclude)` | 分配候选（ADR-0026 §3）：每个选择器 `{ product_id, grade?, conditions, limit }` 按输入顺序返回前 `limit` 件在库件（推荐优先、再最新、再 id 降序），条件经同一编译器在 SQL 里先匹配后限量；未知产品 `PRODUCT_NOT_FOUND`，条件不合产品 `VALIDATION_FAILED`（指针 `/selectors/<i>/conditions/…`） |
+| `snapshotItems(tx, game_id, ids)` | 导出快照读件（含已删除）：标题、档位、推荐、属性、原件引用；按输入顺序，未知 id 略去 |
+| `directSources(tx, game_id, ids)` | 直接来源关系（一层）：`{ item_id, role, position, source_item_id }`，按输入的件顺序、角色、序号排；单件角色的 `position` 为 null |
 | `syncGradeLadders(tx, { regrade })` | 启动任务：给每个声明的产品补齐阶梯行；`regrade: true`（只有 api）时逐行 `FOR UPDATE`，代码默认的摘要不同才写新快照并单条 `UPDATE … CASE` 重判该产品全部件（含已删除）；按 `(game, product)` 顺序加锁 |
 
 ## 接口

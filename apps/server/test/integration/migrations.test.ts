@@ -1,4 +1,5 @@
-// migrations/ on an empty database: every module schema, the hand-written Job trigger, and re-running is a no-op.
+// migrations/ on an empty database: every module schema, the hand-written Job trigger and deferrable album constraint,
+// and re-running is a no-op.
 import { journal, runMigrations } from "@erp4/migrations";
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
 import { waitUntil } from "@erp4/testkit/jobs";
@@ -23,9 +24,12 @@ afterAll(async () => {
 test("creates every module schema and table", async () => {
   const { rows } = await client.query<{ name: string }>(
     `SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-     WHERE table_schema IN ('audit', 'jobs', 'games', 'items') ORDER BY 1`,
+     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums') ORDER BY 1`,
   );
   expect(rows.map((r) => r.name)).toEqual([
+    "albums.albums",
+    "albums.cells",
+    "albums.slots",
     "audit.records",
     "games.products",
     "items.blobs",
@@ -66,6 +70,20 @@ test("keeps the expression index and the state-change trigger drizzle-kit cannot
   await client.query("UPDATE jobs.jobs SET state = 'RUNNING' WHERE id = $1", [first]);
   await waitUntil(() => notified.length >= 3, 10_000, "three notifications");
   expect(notified.slice(0, 3)).toEqual([first, second, first].map((id) => `erp4_job_changed:${id}`));
+});
+
+test("keeps the deferrable cell uniqueness and the object-action index drizzle-kit cannot write or must not lose", async () => {
+  const constraint = await client.query<{ deferrable: boolean; deferred: boolean; def: string }>(
+    `SELECT condeferrable AS deferrable, condeferred AS deferred, pg_get_constraintdef(oid) AS def
+     FROM pg_constraint WHERE conname = 'cells_album_item'`,
+  );
+  expect(constraint.rows).toEqual([
+    { deferrable: true, deferred: false, def: "UNIQUE (album_id, item_id) DEFERRABLE" },
+  ]);
+  const index = await client.query<{ def: string }>(
+    "SELECT indexdef AS def FROM pg_indexes WHERE schemaname = 'jobs' AND indexname = 'jobs_target_idx'",
+  );
+  expect(index.rows[0]?.def).toContain("(target_kind, target_id, target_action, created_at)");
 });
 
 test("records every journal entry once; running again applies nothing", async () => {

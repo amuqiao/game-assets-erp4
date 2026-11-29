@@ -8,6 +8,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  ListObjectsV2Command,
   NoSuchKey,
   PutObjectCommand,
   S3Client,
@@ -27,9 +28,22 @@ export interface ObjectStream {
   readonly media_type: string;
 }
 
+/** One object of a listing. */
+export interface ListedObject {
+  readonly key: string;
+  readonly last_modified: Date;
+}
+
 export interface ObjectStorage {
   /** Writes `body` under `key` unless the key exists; reports whether this call created it. */
   putIfAbsent(key: string, body: Uint8Array, mediaType: string): Promise<"created" | "exists">;
+  /**
+   * Writes `body` under `key`, replacing what is there (a Job's temporary file written again by a re-run step,
+   * ADR-0014 §6); content-addressed objects use `putIfAbsent` / `putBlob`.
+   */
+  put(key: string, body: Uint8Array, mediaType: string): Promise<void>;
+  /** Every object whose key starts with `prefix`, all pages (deleting Job temporary files, ADR-0018 §4). */
+  list(prefix: string): Promise<ListedObject[]>;
   /** Writes `body` content-addressed (`blobs/sha256/<2>/<hash>`) and returns its reference. */
   putBlob(body: Uint8Array, mediaType: string): Promise<BlobRef>;
   /** Streams the object, or null when the key does not exist. */
@@ -110,6 +124,29 @@ export function createS3Storage(options: S3StorageOptions): S3Storage {
 
   return {
     putIfAbsent,
+    async put(key, body, mediaType) {
+      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: mediaType }));
+    },
+    async list(prefix) {
+      const listed: ListedObject[] = [];
+      let token: string | undefined;
+      do {
+        const out = await client.send(
+          new ListObjectsV2Command({
+            Bucket,
+            Prefix: prefix,
+            ...(token === undefined ? {} : { ContinuationToken: token }),
+          }),
+        );
+        for (const object of out.Contents ?? []) {
+          if (object.Key === undefined || object.LastModified === undefined)
+            throw new Error(`A listing of ${prefix} returned an object without its key or modification time`);
+          listed.push({ key: object.Key, last_modified: object.LastModified });
+        }
+        token = out.IsTruncated === true ? out.NextContinuationToken : undefined;
+      } while (token !== undefined);
+      return listed;
+    },
     async putBlob(body, mediaType) {
       const sha256 = sha256Hex(body);
       await putIfAbsent(blobKey(sha256), body, mediaType);
