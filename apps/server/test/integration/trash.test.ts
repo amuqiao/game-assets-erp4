@@ -219,7 +219,9 @@ describe("T1: the trash lists every kind merged by deletion time", () => {
     const lead = await cardOf("回收源");
     const made = await deckOf("回收产物", lead);
     const album = await createAlbum(h, "回收册", [{ name: "位", requirements: [{ product_id: "card", count: 1 }] }]);
-    const since = new Date().toISOString();
+    // The database's clock, not Node's: `deleted_at` is the database's time, and the container's clock can lag the host's.
+    const [clock] = await rows<{ now: Date }>("SELECT clock_timestamp() AS now", []);
+    const since = (clock as { now: Date }).now.toISOString();
     expect((await batchDelete([made, lead])).status).toBe(207);
     expect((await call(h, "DELETE", `/albums/${album.id}`, { ifMatch: album.etag })).status).toBe(204);
 
