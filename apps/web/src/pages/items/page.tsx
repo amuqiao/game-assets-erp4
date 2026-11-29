@@ -2,8 +2,8 @@
 // search, grade filter, attribute conditions, sort, table / card view — the applied-filter chips, and the items of the
 // product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
 // card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
-// Rows and cards can be selected across pages: the batch bar compares 2–4 of them and exports their attribute sheet
-// as CSV (batch delete and the original-file ZIP arrive in M5). 「列」 hides attribute columns, kept in this browser;
+// Rows and cards can be selected across pages: the batch bar compares 2–4 of them, exports their attribute sheet as
+// CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 hides attribute columns, kept in this browser;
 // 「常用视图」 keeps named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
@@ -90,7 +90,7 @@ export function ItemsPage() {
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
-  const selection = useSelection(`${product?.id}`);
+  const selection = useSelection<ItemRow>(`${product?.id}`, items.data?.items ?? [], (row) => row.id);
   const [hidden, setHidden] = useHiddenColumns(`${gameId}:items:${product?.id ?? ""}`);
   const drawer = useDrawerHistory(
     openId !== undefined,
@@ -303,7 +303,7 @@ export function ItemsPage() {
         {body}
       </Flex>
       <BatchBar count={selection.keys.length} onClear={selection.clear}>
-        <ItemBatchActions gameId={gameId} ids={selection.keys} product={product} ladder={ladder.data} />
+        <ItemBatchActions gameId={gameId} selection={selection} product={product} ladder={ladder.data} />
       </BatchBar>
       <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
     </PageContainer>

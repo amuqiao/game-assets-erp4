@@ -275,8 +275,8 @@ test("buttons follow the item's actions: a refused action is disabled with its r
   // A disabled button gets no pointer events; its wrapper carries the tooltip.
   fireEvent.mouseEnter(play.parentElement as HTMLElement);
   expect(await screen.findByText("产品没有试玩器")).toBeDefined();
-  // Allowed, but its endpoint arrives with the trash (M5): disabled with that reason, not inferred from the state.
-  expect(detail.getByRole("button", { name: /删除/ }).hasAttribute("disabled")).toBe(true);
+  // Allowed by `actions.delete`: enabled.
+  expect(detail.getByRole("button", { name: /删除/ }).hasAttribute("disabled")).toBe(false);
 });
 
 test("the lineage runs upstream to the item; a source opens in the same drawer with a way back", async () => {

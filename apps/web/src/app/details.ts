@@ -4,5 +4,10 @@
 import type { DetailKind } from "../components/detail-drawer.tsx";
 import { ITEM_DETAIL } from "../pages/items/item-detail.tsx";
 import { JOB_DETAIL } from "../pages/jobs/job-detail.tsx";
+import { SCHEDULE_DETAIL } from "../pages/schedules/schedule-detail.tsx";
 
-export const DETAIL_KINDS: Readonly<Record<string, DetailKind>> = { item: ITEM_DETAIL, job: JOB_DETAIL };
+export const DETAIL_KINDS: Readonly<Record<string, DetailKind>> = {
+  item: ITEM_DETAIL,
+  job: JOB_DETAIL,
+  schedule: SCHEDULE_DETAIL,
+};
