@@ -1,12 +1,13 @@
 // The production module (ADR-0012 §1): the execution side of game Job types — production (items built through the
-// items service), batch, selection, preference ranking — and composite and plain game types. It has no tables and no
-// routes (the Job interface is the platform's, in packages/jobs). The host takes `gameJobTypes()` from its service and
-// registers them with the engine under their games.
+// items service), batch, selection, preference ranking — and composite and plain game types; evidence is bound and
+// read through the images service. It has no tables and no routes (the Job interface is the platform's, in
+// packages/jobs). The host takes `gameJobTypes()` from its service and registers them with the engine under their games.
+import type { ImagesService } from "@erp4/mod-images";
 import type { ItemsService } from "@erp4/mod-items";
 import { defineModule } from "@erp4/platform";
 import { PRODUCTION_ERRORS } from "./contract/errors.ts";
 import { PRODUCTION_MODULE_ID, type ProductionService } from "./contract/index.ts";
-import { gameJobTypes } from "./interface/game-jobs.ts";
+import { BATCH_QUEUE, gameJobTypes } from "./interface/game-jobs.ts";
 
 export const productionModule = defineModule({
   name: PRODUCTION_MODULE_ID,
@@ -15,10 +16,11 @@ export const productionModule = defineModule({
   build(ctx) {
     const types = gameJobTypes({
       items: ctx.use<ItemsService>("items"),
+      images: ctx.use<ImagesService>("images"),
       database: ctx.platform.database,
       registry: ctx.registry,
     });
     const service: ProductionService = { gameJobTypes: () => types };
-    return { service };
+    return { service, queues: [BATCH_QUEUE] };
   },
 });

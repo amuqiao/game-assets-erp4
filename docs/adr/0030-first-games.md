@@ -20,6 +20,12 @@
 - 珠车的真实付费生图只在用户授权并设预算上限时执行（ADR-0039）。
 - 交接合同中的写盘交付、`current.json` 原子切换不在首版（只做下载 ZIP）。
 
+### 实施说明（M4 第 3 步）
+
+- example 的画作（`art`，`image/png`，属性：标题、亮度 = 每像素 R+G+B 的均值）：`art.draw`（编排产件，并发提交两个可选 `images.generate`，按亮度挑一张；一张失败照样产出；两张都没买到 → 有花费不明或熔断时 `IMAGE_PURCHASE_HALTED`，否则 `EXAMPLE_ART_NOT_DRAWN`）、凭证据重选 `art.pick`（叶子产件，参数是一个 `evidenceRef()`，免费）、批量 `arts.draw`（`select: ALL`，每个标题一条 `art.draw`）。
+- 凭证据重选的类型名用 `art.pick` 而不是 `art.select`（agent 裁决，M4）：Job 类型名在整个 host 内唯一（装配校验跨游戏查重），`bead-bus` 已声明 `art.select`，两款游戏同时装配会冲突。
+- 最小试玩器不在本步（`player/` 归前端步骤）。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

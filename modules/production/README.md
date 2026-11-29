@@ -1,13 +1,13 @@
 # @erp4/mod-production
 
-游戏 Job 类型的执行侧（细节层）：产件、批量、选交、偏好排名，以及组合与普通类型的游戏代码运行。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0014](../../docs/adr/0014-job-engine-core.md)、[ADR-0015](../../docs/adr/0015-job-tree-retry-cancel.md)、[ADR-0025](../../docs/adr/0025-production-batch-preference.md) 为准。本模块没有表、没有路由：Job 的接口归平台 `packages/jobs`（ADR-0012 §2），结果在 Job 与件上。
+游戏 Job 类型的执行侧（细节层）：产件、批量、选交、偏好排名，以及组合与普通类型的游戏代码运行；证据的绑定与读取、编排里的停止购买。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0014](../../docs/adr/0014-job-engine-core.md)、[ADR-0015](../../docs/adr/0015-job-tree-retry-cancel.md)、[ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0025](../../docs/adr/0025-production-batch-preference.md) 为准。本模块没有表、没有路由：Job 的接口归平台 `packages/jobs`（ADR-0012 §2），结果在 Job 与件上。
 
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/mod-production` | `ProductionService`（`gameJobTypes()`）、`PRODUCTION_ERRORS`；平台参数与结果外壳 `productionParams` / `batchParams` / `PRODUCTION_RESULT` / `BATCH_RESULT`（host 的装配校验用它们校验预设） | host、其他模块 |
-| `@erp4/mod-production/module` | `productionModule`（`depends: ["jobs", "items"]`） | 只有 host |
+| `@erp4/mod-production/module` | `productionModule`（`depends: ["jobs", "items", "images"]`；登记批量的编排队列 `production.batch`） | 只有 host |
 
 ## 游戏类型怎么登记
 
@@ -27,11 +27,15 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 | 步骤 | 叶子：游戏 `execute` → 件数、媒体类型、`validate_content` 校验（不过 → `PRODUCTION_OUTPUT_INVALID`，不可重试）→ 独立小事务 `registerBlob` 并提交 → `putBlob`；编排：游戏 `run` 之后，同样的写对象放在检查点步骤 `production.store`。步骤只返回对象引用 | 按冻结计划逐条提交可选子 `entry:<序号>`（一条失败不取消其他条目），等待全部结束；有失败条目时批量失败：都可重试 → `JOB_BATCH_ENTRY_FAILED`，有不可重试的条目 → 用该条目的失败码（批量随之不可重试） |
 | 成功钩子 | 偏好排名（未声明偏好时按产出顺序）→ 前 `recommend` 件推荐（默认：有偏好 1、无偏好 0）→ `createItems`（来源按参数）→ 按名次登记 `job_outputs`（`outputs.first` 即第 1 名） → 用冻结快照 `matchGrade` → 结果 `items[]`（按名次） | 选交按计划顺序、再按名次（`MATCHED` 只取 `matched === true`）；`lockAlive` 后已删除的件不登记，记入结果 `unavailable`；`job_outputs` 按 `selected` 的顺序登记；零命中成功、选交为空 |
 
+- 证据（ADR-0019 §5）：每个游戏类型（产件、批量、组合、普通）的受理钩子把参数里的 `x-ref EVIDENCE` 交 `ImagesService.lockEvidence` 加 `FOR SHARE`（与清理互斥；先锁件再锁证据），不存在或已过期 → 422 `VALIDATION_FAILED`（`REF_NOT_FOUND`），登记为 `job_inputs(ref_kind = EVIDENCE)`；`ctx.readEvidence` 经 `ImagesService.readEvidence`，证据已清理 → `EVIDENCE_EXPIRED`（不可重试，每个游戏类型都允许）。
+- 停止购买（ADR-0019 实施说明）：编排上下文记下每个子的类型；等待返回付费子（`images.generate` 或本游戏 `paid` 的类型）以 `COST_UNKNOWN` / `IMAGE_PURCHASE_HALTED` 失败后，再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束（编排类型都允许这个码）。
+- 队列：叶子默认 `jobs.default`，编排产件、组合默认 `jobs.orchestration`，批量默认 `production.batch`（条目可能自己编排，批量不能与条目共用一个编排队列，ADR-0015 §3 / M4 实施偏差）。
 - 人工重试批量：成功条目由引擎复用，失败条目开新尝试（子的受理钩子重新检查并锁原料）。
 - `readInput` / `readOptionalInput`：按角色取参数里的件 id，短读事务读件的属性与原件引用，事务外读字节并按摘要校验；件已不存在、原件已不在或摘要不符 → `JOB_INPUT_MISSING`（不可重试）。
 
 ## 测试
 
-- `test/unit`：参数里的引用、排名与推荐、选交与 `unavailable`、来源绑定与位置；游戏声明转成引擎类型（种类、队列、钩子、平台参数、计划校验、组合运行游戏代码）。
+- `test/unit`：参数里的引用、排名与推荐、选交与 `unavailable`、来源绑定与位置；游戏声明转成引擎类型（种类、队列、钩子、平台参数、计划校验、组合运行游戏代码）；`readEvidence` 经 images 服务；停止购买（花费不明与熔断之后不再提交，拒绝与坏图之后照常）。
+- `apps/server/test/integration/example-art.test.ts`：根受理的 `IMAGE_PROVIDER_NOT_SET`（含 `validate_only`）、三层树（冻结继承、每张图只记一次、合计只取根）、凭证据重选免费且绑定证据、可选子失败父继续、`COST_UNKNOWN` 使祖先 PENDING 且熔断拦下批量的后续条目、编排停止购买、证据清理后人工重试 `EVIDENCE_EXPIRED`。
 - `apps/server/test/integration/production.test.ts`（装配好的 host，PostgreSQL + MinIO）：叶子产件、接续自身、多件来源、编排产件、组合、批量 `MATCHED` 与零命中、失败条目与重试复用、计划原料的持有者、受理与删件竞态、防重、`validate_only` 一致、原件缺失、取消与操作记录、J1 按引用反查、G4 / G9。
 - `apps/server/test/integration/production-crash.test.ts`：worker 在结果事务提交前被杀，恢复后不重复建件、写过的原件都在台账里。

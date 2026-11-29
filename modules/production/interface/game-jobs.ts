@@ -2,19 +2,23 @@
 // `GameContext` / `OrchestrationContext`; the engine's contexts stay in the platform. Production types get the
 // admission hook (lock inputs, freeze the target grade's ladder), a step that writes files and returns references, and
 // the success hook (create items, rank, judge `matched`); batches freeze their plan, run one optional production child
-// per entry and register the selection; composite and plain types only run the game's code.
+// per entry and register the selection; composite and plain types only run the game's code. Every game type binds the
+// items and evidence its parameters reference (`x-ref`) at admission; `readEvidence` reads through the images service;
+// an orchestration stops buying once a paid child's spending turned unknown or the breaker refused it (ADR-0019 §4).
 import {
   type AdmitDecision,
   type AdmitRequest,
   type AnyJobType,
   DEFAULT_QUEUE,
   defineJob,
+  defineQueue,
   type JobContext,
   type LeafContext,
   ORCHESTRATION_QUEUE,
   type OrchestrationContext,
   type SuccessInput,
 } from "@erp4/jobs";
+import { IMAGES_GENERATE_JOB_TYPE } from "@erp4/mod-images";
 import { AppError, type Tx } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
@@ -29,16 +33,23 @@ import {
   type ProductionJobDeclaration,
   type ProductionOutput,
 } from "@erp4/sdk";
-import { freezeGrade, lockItemRefs, requireProduct } from "../application/admit.ts";
+import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
 import { type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
-import { BATCH_PLAN, GRADE_LADDER, type ProductionDeps } from "../application/ports.ts";
+import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
 import { readInputItem } from "../application/read-input.ts";
 import { type StoredOutput, storeOutput } from "../application/store-output.ts";
 import { BATCH_RESULT, batchParams, PRODUCTION_RESULT, productionParams } from "../contract/shapes.ts";
 import { bindings, boundId, type RoleBinding } from "../domain/inputs.ts";
 import { refsIn } from "../domain/refs.ts";
 import { select } from "../domain/selection.ts";
+
+/**
+ * The orchestration queue of batches (ADR-0015 §3): a waiting batch holds its slot, and its entries may orchestrate
+ * themselves on `jobs.orchestration` (art.draw → images.generate), so batches wait on a queue of their own; no batch
+ * descendant runs on it (the engine's dead-lock check refuses one that would). Unlimited but per worker.
+ */
+export const BATCH_QUEUE = defineQueue({ name: "production.batch", workerConcurrency: 16 });
 
 /** What both engine contexts offer game code (leaf and orchestration). */
 type ComputingContext<P> = JobContext<P> & Pick<LeafContext<P>, "compute">;
@@ -57,7 +68,11 @@ function inputReader(deps: ProductionDeps, gameId: string, roles: readonly RoleB
   };
 }
 
-function gameContext<P>(ctx: ComputingContext<P>, read: InputReader): GameContext<P> {
+/** What the SDK context reads besides inputs: evidence of the Job's game, through the images service. */
+type EvidenceReader = ImagesPort["readEvidence"];
+
+function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidence: EvidenceReader): GameContext<P> {
+  const gameId = ctx.game_id;
   return {
     job_id: ctx.job_id,
     params: ctx.params,
@@ -67,8 +82,11 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader): GameContex
       return item;
     },
     readOptionalInput: (role, index) => read(role, index),
+    // Missing evidence (cleaned up after 7 days, ADR-0018 §2, §4) ends the Job with EVIDENCE_EXPIRED, not retried.
     readEvidence: async (id) => {
-      throw new Error(`readEvidence(${id}): evidence needs the images module (M4)`);
+      if (gameId === null) throw new Error(`readEvidence(${id}): a game Job runs without a game`);
+      const evidence = await readEvidence(gameId, id);
+      return { id: evidence.id, media_type: evidence.media_type, content: evidence.content };
     },
     compute: (task, input) => ctx.compute(task, input),
     progress: (done, total) => ctx.progress(done, total),
@@ -85,12 +103,46 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader): GameContex
   };
 }
 
-function orchestrationContext<P>(ctx: OrchestrationContext<P>, read: InputReader): GameOrchestrationContext<P> {
+/**
+ * Failure codes of a paid child after which the orchestration buys nothing more (ADR-0019 §4, requirement
+ * C-images-03 「停止购买」): its spending is unknown, or the purchase breaker refused it.
+ */
+const PURCHASE_STOPPERS: ReadonlySet<string> = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
+
+/**
+ * The game's orchestration context. Stop buying: once waiting returned a paid child (`paid` types, `images.generate`
+ * among them) that failed with a stopper code, submitting another paid child ends the Job with IMAGE_PURCHASE_HALTED
+ * instead (nothing is submitted). Replay-safe: the state is rebuilt from the same submissions and the same awaited
+ * outcomes (a checkpoint) on every replay.
+ */
+function orchestrationContext<P>(
+  ctx: OrchestrationContext<P>,
+  read: InputReader,
+  readEvidence: EvidenceReader,
+  paid: ReadonlySet<string>,
+): GameOrchestrationContext<P> {
+  const typeOf = new Map<string, string>();
+  let stopped: { readonly callKey: string; readonly code: string } | null = null;
   return {
-    ...gameContext(ctx, read),
+    ...gameContext(ctx, read, readEvidence),
     step: (name, work) => ctx.step(name, () => work()),
-    submitChild: (callKey, type, params, options) => ctx.submitChild(callKey, type, params, options),
-    awaitChildren: (callKeys) => ctx.awaitChildren(callKeys),
+    submitChild: async (callKey, type, params, options) => {
+      if (stopped !== null && paid.has(type))
+        throw new AppError("IMAGE_PURCHASE_HALTED", {
+          detail: `${stopped.callKey} 以 ${stopped.code} 结束，不再提交付费子 ${callKey}`,
+        });
+      typeOf.set(callKey, type);
+      await ctx.submitChild(callKey, type, params, options);
+    },
+    awaitChildren: async (callKeys) => {
+      const outcome = await ctx.awaitChildren(callKeys);
+      for (const callKey of callKeys) {
+        const child = outcome.children[callKey];
+        if (stopped === null && child !== undefined && child.state === "FAILED" && PURCHASE_STOPPERS.has(child.code))
+          if (paid.has(typeOf.get(callKey) ?? "")) stopped = { callKey, code: child.code };
+      }
+      return outcome;
+    },
   };
 }
 
@@ -113,6 +165,24 @@ function common(declaration: AnyJobDeclaration) {
     visibility: declaration.visibility ?? "PUBLIC",
     ...(declaration.timeout_ms === undefined ? {} : { timeout_ms: declaration.timeout_ms }),
   } as const;
+}
+
+/** Codes every game type may end with besides its own: evidence that is gone (`readEvidence`, ADR-0018 §2). */
+const GAME_CODES = ["EVIDENCE_EXPIRED"];
+/** Codes an orchestrated game type may end with besides those: it stopped buying (`orchestrationContext`). */
+const ORCHESTRATION_CODES = [...GAME_CODES, "IMAGE_PURCHASE_HALTED"];
+
+/** The child types that may cost money: `images.generate` and the game's types declared `paid`. */
+function paidTypes(game: GameDeclaration): ReadonlySet<string> {
+  return new Set([IMAGES_GENERATE_JOB_TYPE, ...game.jobs.filter((j) => j.paid === true).map((j) => j.type)]);
+}
+
+/** The admission hook of a game type: binds the items and evidence its parameters reference. */
+function refsAdmit(deps: ProductionDeps, game: GameDeclaration, schema: Record<string, unknown>) {
+  return async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
+    const gameId = sameGame(game, request.game_id);
+    return { inputs: await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`) };
+  };
 }
 
 /** Codes a production may end with besides the game's: invalid output and what creating its items may refuse. */
@@ -145,10 +215,11 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const recommend = declaration.recommend ?? (declaration.preferences === undefined ? 0 : 1);
   const preferenceOf = (id: unknown) => (id === undefined ? undefined : game.preferences?.find((p) => p.id === id));
   const store = (output: ProductionOutput) => storeOutput(deps, product, declaration.max_items, output);
+  const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
     requireProduct(game, declaration.product);
-    const inputs = await lockItemRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
+    const inputs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
     const target = request.params.target_grade as string | undefined;
     if (target === undefined) return { inputs };
     const snapshot = await freezeGrade(
@@ -179,30 +250,34 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     kind: "PRODUCTION",
     params,
     result: PRODUCTION_RESULT,
-    errors: unique([...(declaration.errors ?? []), ...PRODUCTION_CODES]),
     admit,
     commit,
   } as const;
+  const errorsWith = (extra: readonly string[]) =>
+    unique([...(declaration.errors ?? []), ...PRODUCTION_CODES, ...extra]);
   const readerOf = (p: Params) => inputReader(deps, game.id, bindings(roles, p));
   if (declaration.execution === "LEAF") {
     const execute = declaration.execute;
     return defineJob({
       ...base,
+      errors: errorsWith(GAME_CODES),
       execution: "LEAF",
       queue: declaration.queue ?? DEFAULT_QUEUE.name,
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
       execute: async (ctx, p: Params): Promise<StoredOutput> =>
-        store(await asGameRun(() => execute(gameContext(ctx, readerOf(p)), p as never))),
+        store(await asGameRun(() => execute(gameContext(ctx, readerOf(p), evidence), p as never))),
     });
   }
   const run = declaration.run;
+  const paid = paidTypes(game);
   return defineJob({
     ...base,
+    errors: errorsWith(ORCHESTRATION_CODES),
     execution: "ORCHESTRATED",
     queue: declaration.queue ?? ORCHESTRATION_QUEUE.name,
     childTypes: declaration.child_types,
     run: async (ctx, p: Params): Promise<StoredOutput> => {
-      const output = await asGameRun(() => run(orchestrationContext(ctx, readerOf(p)), p as never));
+      const output = await asGameRun(() => run(orchestrationContext(ctx, readerOf(p), evidence, paid), p as never));
       // Bytes never enter a checkpoint: the files are written in one step that records only their references.
       return ctx.step("production.store", () => store(output));
     },
@@ -230,14 +305,14 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
     params: batchParams(declaration, entry),
     result: BATCH_RESULT,
     errors: unique([...(declaration.errors ?? []), ...entryType.errors, "JOB_BATCH_ENTRY_FAILED"]),
-    queue: declaration.queue ?? ORCHESTRATION_QUEUE.name,
+    queue: declaration.queue ?? BATCH_QUEUE.name,
     childTypes: [entry.type],
     async admit(tx, request) {
       const gameId = sameGame(game, request.game_id);
       requireProduct(game, entry.product);
       const plan = planEntries(declaration, entryParams, request.params as Params);
-      // Every planned input is locked and bound to the batch: none can be deleted while the batch runs.
-      const inputs = await lockItemRefs(
+      // Every planned input (items and evidence) is locked and bound to the batch: none can be deleted while it runs.
+      const inputs = await lockRefs(
         tx,
         deps,
         gameId,
@@ -288,33 +363,40 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
   });
 }
 
-function plainOrComposite(declaration: AnyJobDeclaration): AnyJobType {
+function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declaration: AnyJobDeclaration): AnyJobType {
   if (declaration.kind === "PRODUCTION" || declaration.kind === "BATCH")
     throw new Error(`${declaration.type} is not a plain or composite type`);
-  const base = { ...common(declaration), kind: declaration.kind, result: declaration.result };
   const params = declaration.params;
-  const errors = declaration.errors ?? [];
+  const base = {
+    ...common(declaration),
+    kind: declaration.kind,
+    result: declaration.result,
+    admit: refsAdmit(deps, game, jsonSchemaOf(params, "input")),
+  };
+  const errorsWith = (extra: readonly string[]) => unique([...(declaration.errors ?? []), ...extra]);
+  const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
   if (declaration.execution === "LEAF") {
     const execute = declaration.execute;
     return defineJob({
       ...base,
       execution: "LEAF",
       params,
-      errors,
+      errors: errorsWith(GAME_CODES),
       queue: declaration.queue ?? DEFAULT_QUEUE.name,
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
-      execute: (ctx, p) => asGameRun(() => execute(gameContext(ctx, noInputs), p)),
+      execute: (ctx, p) => asGameRun(() => execute(gameContext(ctx, noInputs, evidence), p)),
     });
   }
   const run = declaration.run;
+  const paid = paidTypes(game);
   return defineJob({
     ...base,
     execution: "ORCHESTRATED",
     params,
-    errors,
+    errors: errorsWith(ORCHESTRATION_CODES),
     queue: declaration.queue ?? ORCHESTRATION_QUEUE.name,
     childTypes: declaration.child_types,
-    run: (ctx, p) => asGameRun(() => run(orchestrationContext(ctx, noInputs), p)),
+    run: (ctx, p) => asGameRun(() => run(orchestrationContext(ctx, noInputs, evidence, paid), p)),
   });
 }
 
@@ -325,7 +407,7 @@ function adapt(deps: ProductionDeps, game: GameDeclaration, declaration: AnyJobD
     case "BATCH":
       return batchType(deps, game, declaration) as AnyJobType;
     default:
-      return plainOrComposite(declaration);
+      return plainOrComposite(deps, game, declaration);
   }
 }
 
