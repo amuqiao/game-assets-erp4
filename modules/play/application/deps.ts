@@ -1,4 +1,5 @@
 // What the play use cases share: their dependencies, the game and player lookups, and the share's audit reference.
+import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
 import { AppError, type Audit, type FrozenRegistry, type ObjectRef, type ObjectStorage } from "@erp4/platform";
 import type { GameDeclaration, PlayerDeclaration } from "@erp4/sdk";
@@ -17,6 +18,8 @@ export interface PlayAddresses {
 export interface PlayDeps {
   readonly store: ShareStore;
   readonly items: Pick<ItemsService, "lockAlive" | "facts" | "summaries" | "snapshotItems" | "directSources">;
+  /** W1's product projection (the one G2 publishes). */
+  readonly games: Pick<GamesService, "declaredProduct">;
   readonly storage: Pick<ObjectStorage, "openStream">;
   readonly registry: Pick<FrozenRegistry, "game" | "errors">;
   readonly audit: Audit;

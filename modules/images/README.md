@@ -2,7 +2,7 @@
 
 生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断（细节层）。规则与理由以 [ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md) §4、[ADR-0014](../../docs/adr/0014-job-engine-core.md) §4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4 为准。
 
-> 状态：M4 第 2A 步（仅 `m4-images` 分支）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现；清理在 M5 有定时表后登记为每游戏系统定时。
+> 状态：M4 第 2A 步（仅 `m4-images` 分支）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现。M5 2E：清理按游戏执行（`purge(gameId)`），维护 Job 类型 `images.purge_evidence`（`INTERNAL`）包装它，系统定时 `PURGE_EVIDENCE_SCHEDULE`（每游戏、每日）写在模块定义里，接线在 M5 第 3 步。
 
 ## 入口
 
@@ -58,7 +58,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 - M1 只列未过期的证据（过期未清理的 M2 答 410）；id 不是 uuid 的筛选值不匹配任何行。M2：行不存在 404，已过期或对象已删 410；`ETag` 为 sha256。
 - M3 / M4：`ETag` = `etagOf("image-settings", game_id, revision)`；写入先取每游戏的事务级咨询锁（首次保存没有行可锁）再 `FOR UPDATE`，`If-Match` 缺失 428、不符 412；模型不属于供应商 `IMAGE_MODEL_UNKNOWN`，OpenAI 没账号 `IMAGE_PROVIDER_NOT_CONFIGURED`；修订号 +1，审计 `IMAGE_SETTINGS_UPDATE`（`IMAGE_SETTINGS` 对象，before / after 为 `{ provider, default_model, revision }`）。
 - `ImagesService`：`frozenProvider(tx, gameId)`（同 `rootAdmit` 的判定）、`lockEvidence(tx, gameId, ids)`（`FOR SHARE` 锁未过期的证据，返回找到的 id）、`readEvidence(gameId, id)`（不看过期：未结束 Job 持有的证据过期也保留；行或对象缺失 → `EVIDENCE_EXPIRED`；摘要不符 → 内部错误，不伪装成过期）。
-- 清理 `purge()`（`application/cleanup.ts`）：一个事务内 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
+- 清理 `purge(gameId)`（`application/cleanup.ts`）：只处理该游戏的行；每批一个事务，直到某批什么也没删。每批 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
 
 ## 表（迁移 `migrations/sql/0008_images.sql`）
 

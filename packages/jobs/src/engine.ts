@@ -3,7 +3,7 @@
 // registry check; every other call throws until then. The api process `connect`s (a DBOS client for admission,
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
-import type { Audit, Database, ErrorRegistry, Logger, ObjectStorage, Tx } from "@erp4/platform";
+import type { Audit, Database, ErrorRegistry, ItemOutcome, Logger, ObjectStorage, Tx } from "@erp4/platform";
 import {
   type Admitted,
   admit,
@@ -115,6 +115,20 @@ export interface JobEngine {
   retry(jobId: string, nodeJobId?: string): Promise<string>;
   /** The retry in the caller's transaction (J8); returns the root that got a new attempt. */
   retryIn(tx: Tx, jobId: string, nodeJobId?: string): Promise<string>;
+  /**
+   * J8 in the caller's transaction (ADR-0009 §4): the batch's trees locked by root in id order, then one retry per Job
+   * in its own savepoint; a Job of another game is NOT_FOUND. Outcomes in request order (the root retried).
+   */
+  retryEach(tx: Tx, jobIds: readonly string[], gameId: string): Promise<ItemOutcome<string>[]>;
+  /**
+   * J9 in the caller's transaction: locked as `retryEach`, one cancel per Job in its own savepoint. Hand `workflows`
+   * (only the items that held) to `cancelWorkflows` after the commit.
+   */
+  cancelEach(
+    tx: Tx,
+    jobIds: readonly string[],
+    gameId: string,
+  ): Promise<{ readonly outcomes: ItemOutcome<undefined>[]; readonly workflows: readonly string[] }>;
   setHandled(jobId: string, handled: boolean): Promise<void>;
   readJob(tx: Tx, jobId: string): Promise<JobView | undefined>;
   /** The Jobs among `jobIds` in brief, with one query (a schedule's runs and their settlement, ADR-0017 §2). */
@@ -249,6 +263,8 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     cancelWorkflows: async (workflows) => commands.cancelCommitted(frozen(), workflows),
     retry: async (jobId, nodeJobId) => commands.retry(frozen(), jobId, nodeJobId),
     retryIn: async (tx, jobId, nodeJobId) => commands.retryIn(frozen(), tx, jobId, nodeJobId),
+    retryEach: async (tx, jobIds, gameId) => commands.retryEach(frozen(), tx, jobIds, gameId),
+    cancelEach: async (tx, jobIds, gameId) => commands.cancelEach(frozen(), tx, jobIds, gameId),
     setHandled: async (jobId, handled) => commands.setHandled(frozen(), jobId, handled),
     readJob: async (tx, jobId) => readJob(frozen(), tx, jobId),
     jobSummaries: async (tx, jobIds) => {

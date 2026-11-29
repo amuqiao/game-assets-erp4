@@ -1,0 +1,89 @@
+// `erp4 dev new-game <id>` (ADR-0038 §2, ADR-0027 §6; C-games-03): copies the template `games/example` to
+// `games/<id>` and renames it — the only CLI command that works on repository files instead of the api (no database).
+// Names follow the template's spelling: `EXAMPLE` → the error prefix (`BEAD_BUS`), `Example` → PascalCase, `example`
+// before an upper-case letter → camelCase (`exampleGame` → `beadBusGame`), any other `example` → the id (package name,
+// game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
+// game in the host is left to the developer: the command prints the next steps.
+import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+
+/** A game id (kebab-case, as assembly checks it). */
+const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+const TEMPLATE = "example";
+const SKIPPED = new Set(["node_modules", "dist"]);
+
+export class NewGameError extends Error {}
+
+const words = (id: string) => id.split("-");
+const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** The template's spellings and what each becomes for `id`. */
+export function renamed(text: string, id: string): string {
+  const upper = id.toUpperCase().replaceAll("-", "_");
+  const pascal = words(id).map(capitalized).join("");
+  const camel = pascal.charAt(0).toLowerCase() + pascal.slice(1);
+  return text
+    .replaceAll("EXAMPLE", upper)
+    .replaceAll("Example", pascal)
+    .replace(/example(?=[A-Z])/g, camel)
+    .replaceAll("example", id);
+}
+
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  );
+}
+
+async function filesOf(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
+  return entries
+    .filter(
+      (e) =>
+        e.isFile() &&
+        !relative(dir, join(e.parentPath, e.name))
+          .split("/")
+          .some((s) => SKIPPED.has(s)),
+    )
+    .map((e) => join(e.parentPath, e.name))
+    .sort();
+}
+
+/** Copies and renames the template; returns the new directory and the files written. */
+export async function newGame(root: string, id: string): Promise<{ readonly dir: string; readonly files: string[] }> {
+  if (!KEBAB.test(id)) throw new NewGameError(`游戏 id「${id}」须为 kebab-case（如 bead-bus）`);
+  if (id === TEMPLATE) throw new NewGameError("游戏 id 不能是模板自己的 example");
+  const template = join(root, "games", TEMPLATE);
+  const dir = join(root, "games", id);
+  if (!(await exists(template))) throw new NewGameError(`找不到模板 ${relative(root, template)}`);
+  if (await exists(dir)) throw new NewGameError(`${relative(root, dir)} 已存在`);
+  await cp(template, dir, {
+    recursive: true,
+    errorOnExist: true,
+    filter: (source) =>
+      !relative(template, source)
+        .split("/")
+        .some((s) => SKIPPED.has(s)),
+  });
+  const files = await filesOf(dir);
+  for (const file of files) await writeFile(file, renamed(await readFile(file, "utf8"), id));
+  return { dir, files: files.map((f) => relative(root, f)) };
+}
+
+/** What the developer does next (the host's registration is code they own, ADR-0013 §2). */
+export function nextSteps(id: string): string[] {
+  const camel = renamed("exampleGame", id);
+  return [
+    `1. pnpm install（链接新包 @erp4/game-${id}）`,
+    `2. 在 apps/server/package.json 的 dependencies 加 "@erp4/game-${id}": "workspace:*"`,
+    `3. 在 apps/server/host/index.ts 引入 ${camel}（@erp4/game-${id}/module）并加入 GAMES`,
+    "4. 改写 module.ts 的标题、产品与 Job（模板内容来自 example），然后 pnpm contract:export",
+    "5. pnpm players:build（模板带试玩器，缺构建产物时 api 启动失败）",
+    "6. 接入清单见 docs/guides/new-game.md",
+  ];
+}

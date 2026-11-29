@@ -65,4 +65,13 @@ export {
   JobSubmission,
   JobSummary,
 } from "./interface/schemas.ts";
-export { DEFAULT_QUEUE, JobsSettings, jobInputHolders, jobsModule, ORCHESTRATION_QUEUE } from "./module.ts";
+export {
+  DEFAULT_QUEUE,
+  JobsSettings,
+  jobInputHolders,
+  jobsModule,
+  ORCHESTRATION_QUEUE,
+  PURGE_FILES_JOB_TYPE,
+  PURGE_FILES_SCHEDULE,
+  purgeFilesJob,
+} from "./module.ts";

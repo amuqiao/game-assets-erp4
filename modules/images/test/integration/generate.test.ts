@@ -297,7 +297,7 @@ describe("cleanup (ADR-0018 §4)", () => {
       )
     ).job.id;
     h.clock.advance(8 * 24 * 60 * 60 * 1000);
-    const report = await h.parts.purge();
+    const report = await h.parts.purge("example");
     expect(report.evidence).toBeGreaterThanOrEqual(1);
     const left = (await sql.query<{ id: string }>("SELECT id FROM images.evidence")).rows.map((r) => r.id);
     expect(left).toContain(keptEvidence);
@@ -309,7 +309,7 @@ describe("cleanup (ADR-0018 §4)", () => {
     expect(await call(unknown)).toBeUndefined();
     await h.probe.openGate("release-holder");
     await wait(holder, "SUCCEEDED");
-    await h.parts.purge();
+    await h.parts.purge("example");
     expect((await sql.query("SELECT 1 FROM images.evidence WHERE id = $1", [keptEvidence])).rowCount).toBe(0);
     await expect(h.parts.service.readEvidence("example", keptEvidence)).rejects.toMatchObject({
       code: "EVIDENCE_EXPIRED",
@@ -325,7 +325,7 @@ describe("cleanup (ADR-0018 §4)", () => {
     try {
       await client.query("BEGIN");
       await client.query("SELECT id FROM images.evidence WHERE id = $1 FOR SHARE", [evidenceId]);
-      await h.parts.purge();
+      await h.parts.purge("example");
       expect((await sql.query("SELECT 1 FROM images.evidence WHERE id = $1", [evidenceId])).rowCount).toBe(1);
       await client.query("COMMIT");
     } finally {

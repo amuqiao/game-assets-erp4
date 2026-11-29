@@ -209,6 +209,16 @@ export async function lockJobs(tx: Tx, ids: readonly string[]): Promise<JobRow[]
   return rows.map(asJob);
 }
 
+/** The distinct roots of the Jobs among `ids` (unknown ids name none), without locks; roots never change. */
+export async function rootsOf(tx: Tx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db(tx)
+    .selectDistinct({ root: jobs.root_job_id })
+    .from(jobs)
+    .where(inArray(jobs.id, [...ids]));
+  return rows.map((r) => r.root);
+}
+
 /** The ids of the path root → … → `jobId`. Parents never change, so a path read before locking is the path locked. */
 async function pathIds(tx: Tx, jobId: string): Promise<string[]> {
   const chain = await db(tx).execute<{ id: string }>(sql`

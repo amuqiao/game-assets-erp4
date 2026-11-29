@@ -12,7 +12,7 @@
 | `@erp4/mod-play/module` | `playModule`、`createPlayModule(addresses)`（绑定试玩器地址）、`PlayAddresses`、`playParts`（`depends: ["games", "items"]`） | 只有 host |
 | `@erp4/mod-play/tables` | `play` schema 的表 | 只有迁移 |
 
-依赖：`items`（分享的件、原件与来源）、`games`（W1 的产品声明 `Product`，自 M4 起在 games 合同里）。
+依赖：`items`（分享的件、原件与来源）、`games`（W1 的产品声明：schema `Product` 与投影 `GamesService.declaredProduct`，与 G2 同一份，M5 2E 删除了本模块的副本）。
 
 ## 接口
 

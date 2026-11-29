@@ -1,9 +1,12 @@
 // `images.generate` (ADR-0019 §1): the internal platform leaf that buys one image, on its own queue with a global
 // limit of 4 (the worst loss under one root when outcomes turn unknown, §4). Its root admission hook freezes the
 // game's provider and model into the basis of every root whose call closure reaches it (`validate_only` included);
-// children inherit it, and the frozen model wins over the `model?` parameter.
-import { defineJob, defineQueue } from "@erp4/jobs";
+// children inherit it, and the frozen model wins over the `model?` parameter. Also the daily per-game cleanup of
+// expired evidence and ledger rows (`images.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule.
+import { DEFAULT_QUEUE, defineJob, defineQueue } from "@erp4/jobs";
+import type { ModuleSchedule } from "@erp4/platform";
 import { z } from "zod";
+import type { CleanupReport } from "../application/cleanup.ts";
 import { commitGenerated, FROZEN_BASIS_KEY, type GenerateDeps, generateImage } from "../application/generate.ts";
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
 import { IMAGES_GENERATE_JOB_TYPE } from "../contract/index.ts";
@@ -39,11 +42,27 @@ const GENERATE_CODES = [
 ];
 
 function gameOf(gameId: string | null): string {
-  if (gameId === null) throw new Error("images.generate runs without a game");
+  if (gameId === null) throw new Error("An images Job runs without a game");
   return gameId;
 }
 
-export function imagesJobTypes(deps: { readonly generate: GenerateDeps; readonly settings: SettingsDeps }) {
+export const PURGE_EVIDENCE_JOB_TYPE = "images.purge_evidence";
+
+/** Daily, one row per game (ADR-0017 §3; agent 裁决，M4). */
+export const PURGE_EVIDENCE_SCHEDULE: ModuleSchedule = {
+  key: "purge_evidence",
+  name: "清理过期证据",
+  scope: "GAME",
+  cron: "0 4 * * *",
+  job: { type: PURGE_EVIDENCE_JOB_TYPE, params: {} },
+};
+
+export function imagesJobTypes(deps: {
+  readonly generate: GenerateDeps;
+  readonly settings: SettingsDeps;
+  /** The game's evidence and ledger cleanup. */
+  readonly purge: (gameId: string) => Promise<CleanupReport>;
+}) {
   const generate = defineJob({
     type: IMAGES_GENERATE_JOB_TYPE,
     title: "生图",
@@ -77,5 +96,18 @@ export function imagesJobTypes(deps: { readonly generate: GenerateDeps; readonly
       result: await commitGenerated(deps.generate, tx, success.job_id, success.result),
     }),
   });
-  return { types: [generate], queues: [IMAGES_QUEUE] };
+  const purge = defineJob({
+    type: PURGE_EVIDENCE_JOB_TYPE,
+    title: "清理过期证据",
+    description: "删除本游戏过期的证据与未记账的生图台账行（未结束的 Job 绑定的证据保留）",
+    visibility: "INTERNAL",
+    kind: "PLAIN",
+    execution: "LEAF",
+    params: z.strictObject({}),
+    result: z.strictObject({ evidence: z.int().min(0), kept: z.int().min(0), calls: z.int().min(0) }),
+    errors: [],
+    queue: DEFAULT_QUEUE.name,
+    execute: async (ctx) => ({ ...(await deps.purge(gameOf(ctx.game_id))) }),
+  });
+  return { types: [generate, purge], queues: [IMAGES_QUEUE] };
 }
