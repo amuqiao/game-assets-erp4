@@ -5,12 +5,12 @@
 import { DownloadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { Link } from "@tanstack/react-router";
-import { Alert, App, Button, Descriptions, Flex, Typography, theme } from "antd";
-import { ApiError, errorTitle } from "../../api/client.ts";
+import { Alert, Button, Descriptions, Flex, Typography, theme } from "antd";
 import { allocationResult, assignmentCounts, useAllocators } from "../../api/queries/albums.ts";
-import { downloadJobFile, type Job, jobFilesOf, NO_FILES_SHELL } from "../../api/queries/jobs.ts";
+import { type Job, jobFilesOf, NO_FILES_SHELL } from "../../api/queries/jobs.ts";
 import { ALLOCATION_MODE, ASSIGNMENT_KIND } from "../../dicts/index.ts";
 import { formatBytes } from "../../lib/format.ts";
+import { isFileExpired, jobFileUrl } from "../../lib/urls.ts";
 
 type ExportProblem = components["schemas"]["ExportProblem"];
 
@@ -56,22 +56,29 @@ function AllocationSummary({ gameId, job }: { readonly gameId: string; readonly 
 }
 
 function ExportFiles({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
-  const { message } = App.useApp();
-  const download = (name: string) =>
-    void downloadJobFile(gameId, job.id, name).catch((error: unknown) =>
-      error instanceof ApiError && error.status === 410
-        ? void message.warning("文件已过期，请重新导出")
-        : void message.error(errorTitle(error)),
-    );
   const files = jobFilesOf(job);
   if (files === null) return <Alert type="error" showIcon title={NO_FILES_SHELL} />;
   return (
     <Flex vertical gap={4} role="list" aria-label="导出的文件">
       {files.map((file) => (
         <Flex key={file.name} role="listitem" gap="small" align="center">
-          <Button size="small" icon={<DownloadOutlined />} onClick={() => download(file.name)}>
-            {file.name}
-          </Button>
+          {isFileExpired(file.expires_at) ? (
+            <>
+              <Button size="small" icon={<DownloadOutlined />} disabled>
+                {file.name}
+              </Button>
+              <Typography.Text type="warning">文件已过期，请重新导出</Typography.Text>
+            </>
+          ) : (
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              href={jobFileUrl(gameId, job.id, file.name)}
+              download={file.name}
+            >
+              {file.name}
+            </Button>
+          )}
           <Typography.Text type="secondary">{formatBytes(file.size_bytes)}</Typography.Text>
         </Flex>
       ))}

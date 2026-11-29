@@ -423,7 +423,7 @@ const exportJob = (state: Job["state"], extra: Partial<Job> = {}): Job =>
 
 const FILES = {
   files: [
-    { name: "新手册.zip", media_type: "application/zip", size_bytes: 2048, expires_at: "2026-11-30T02:40:01.300Z" },
+    { name: "新手册.zip", media_type: "application/zip", size_bytes: 2048, expires_at: "2999-01-01T00:00:00.000Z" },
   ],
 };
 
@@ -437,27 +437,15 @@ test("导出 follows the cells' actions.export", async () => {
   expect(await screen.findByText("册还没有发布")).toBeDefined();
 });
 
-test("exporting sends the format with an idempotency key, polls, and lists the files; a file downloads through J12", async () => {
+test("exporting sends the format with an idempotency key, polls, and lists the files as plain J12 download links", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   jobAnswers[EXPORT_JOB] = [exportJob("RUNNING"), exportJob("SUCCEEDED", { result: FILES })];
-  const downloads: string[] = [];
   server.use(
     http.post(action("export"), async ({ request }) => {
       await record(request);
       return HttpResponse.json(exportJob("QUEUED"), { status: 202 });
     }),
-    http.get("/api/games/card-lab/jobs/:jobId/files/:name", ({ params }) => {
-      downloads.push(`${String(params.jobId)}/${String(params.name)}`);
-      return new HttpResponse(new Blob(["zip"]), { headers: { "Content-Type": "application/zip" } });
-    }),
   );
-  const created = vi.fn(() => "blob:test");
-  const saved = vi.fn();
-  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: created });
-  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => {} });
-  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-    saved(this.download);
-  });
 
   const router = renderApp(EDITOR);
   await map();
@@ -471,25 +459,24 @@ test("exporting sends the format with an idempotency key, polls, and lists the f
   ]);
   expect((await exportPanel()).getByText("正在导出…")).toBeDefined();
   await act(() => vi.advanceTimersByTimeAsync(2000));
-  const file = await (await exportPanel()).findByRole("button", { name: /新手册\.zip/ });
+  // A plain link: the browser streams the file to disk (an export may be 512 MB), nothing is read into memory.
+  const file = await (await exportPanel()).findByRole("link", { name: /新手册\.zip/ });
   await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(jobReads[EXPORT_JOB]).toBe(2);
-
-  fireEvent.click(file);
-  await waitFor(() => expect(saved).toHaveBeenCalledWith("新手册.zip"));
-  expect(downloads).toEqual([`${EXPORT_JOB}/新手册.zip`]);
-  expect(created).toHaveBeenCalledTimes(1);
-  click.mockRestore();
+  expect(file.getAttribute("href")).toBe(
+    `/api/games/card-lab/jobs/${EXPORT_JOB}/files/${encodeURIComponent("新手册.zip")}`,
+  );
+  expect(file.getAttribute("download")).toBe("新手册.zip");
 });
 
-test("an expired file (410) asks for a new export", async () => {
-  jobAnswers[EXPORT_JOB] = [exportJob("SUCCEEDED", { result: FILES })];
-  server.use(
-    http.get("/api/games/card-lab/jobs/:jobId/files/:name", () => problem(410, "JOB_FILE_EXPIRED", "文件已过期")),
-  );
+test("a file past its expires_at is offered as expired, without a link or a request", async () => {
+  const expired = { files: [{ ...FILES.files[0], expires_at: "2000-01-01T00:00:00.000Z" }] };
+  jobAnswers[EXPORT_JOB] = [exportJob("SUCCEEDED", { result: expired })];
   renderApp(`${EDITOR}?export="${EXPORT_JOB}"`);
-  fireEvent.click(await (await exportPanel()).findByRole("button", { name: /新手册\.zip/ }));
-  expect(await screen.findByText("文件已过期，请重新导出")).toBeDefined();
+  const panel = await exportPanel();
+  expect(await panel.findByText("文件已过期，请重新导出")).toBeDefined();
+  expect(panel.queryByRole("link", { name: /新手册\.zip/ })).toBeNull();
+  expect((panel.getByRole("button", { name: /新手册\.zip/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("a refused export lists every problem; one with a cell selects it and scrolls it into view", async () => {

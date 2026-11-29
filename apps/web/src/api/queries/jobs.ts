@@ -147,22 +147,3 @@ export function jobFilesOf(job: Pick<Job, "result">): JobFile[] | null {
 
 /** What a page shows for a result without the files shell. */
 export const NO_FILES_SHELL = "结果不符合导出文件的平台外壳";
-
-/**
- * J12: downloads one of the Job's files and hands it to the browser as a saved file. Read through the client, not a
- * plain link, so an expired file (`410 JOB_FILE_EXPIRED`) reaches the page as an `ApiError` it can explain.
- */
-export async function downloadJobFile(gameId: string, jobId: string, name: string): Promise<void> {
-  const blob = unwrap(
-    await api.GET("/api/games/{game_id}/jobs/{job_id}/files/{name}", {
-      params: { path: { ...jobPath(gameId, jobId), name } },
-      parseAs: "blob",
-    }),
-  );
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}

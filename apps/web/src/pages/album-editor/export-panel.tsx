@@ -5,11 +5,12 @@
 // export; any other failure shows its title.
 import { DownloadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
-import { Alert, App, Button, Flex, Spin, Typography, theme } from "antd";
+import { Alert, Button, Flex, Spin, Typography, theme } from "antd";
 import type { ReactNode } from "react";
-import { ApiError, errorTitle } from "../../api/client.ts";
-import { downloadJobFile, isUnfinished, jobFilesOf, NO_FILES_SHELL, useJob } from "../../api/queries/jobs.ts";
+import { errorTitle } from "../../api/client.ts";
+import { isUnfinished, jobFilesOf, NO_FILES_SHELL, useJob } from "../../api/queries/jobs.ts";
 import { formatBytes, shortCode } from "../../lib/format.ts";
+import { isFileExpired, jobFileUrl } from "../../lib/urls.ts";
 
 type ExportProblem = components["schemas"]["ExportProblem"];
 
@@ -31,15 +32,7 @@ export interface ExportPanelProps {
 
 export function ExportPanel({ gameId, jobId, where, onLocate, onClose }: ExportPanelProps) {
   const { token } = theme.useToken();
-  const { message } = App.useApp();
   const job = useJob(gameId, jobId);
-
-  const download = (name: string) =>
-    void downloadJobFile(gameId, jobId, name).catch((error: unknown) =>
-      error instanceof ApiError && error.status === 410
-        ? void message.warning(EXPIRED_MESSAGE)
-        : void message.error(errorTitle(error)),
-    );
 
   let body: ReactNode;
   if (job.isError) body = <Alert type="error" showIcon title={errorTitle(job.error)} />;
@@ -59,9 +52,23 @@ export function ExportPanel({ gameId, jobId, where, onLocate, onClose }: ExportP
         <Flex vertical gap={4} role="list" aria-label="导出的文件">
           {files.map((file) => (
             <Flex key={file.name} role="listitem" align="center" gap="small">
-              <Button size="small" icon={<DownloadOutlined />} onClick={() => download(file.name)}>
-                {file.name}
-              </Button>
+              {isFileExpired(file.expires_at) ? (
+                <>
+                  <Button size="small" icon={<DownloadOutlined />} disabled>
+                    {file.name}
+                  </Button>
+                  <Typography.Text type="warning">{EXPIRED_MESSAGE}</Typography.Text>
+                </>
+              ) : (
+                <Button
+                  size="small"
+                  icon={<DownloadOutlined />}
+                  href={jobFileUrl(gameId, jobId, file.name)}
+                  download={file.name}
+                >
+                  {file.name}
+                </Button>
+              )}
               <Typography.Text type="secondary">{formatBytes(file.size_bytes)}</Typography.Text>
             </Flex>
           ))}

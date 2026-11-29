@@ -4,3 +4,14 @@
 /** I6: an item's original (also its thumbnail, ADR-0024 §4). */
 export const itemContentUrl = (gameId: string, itemId: string): string =>
   `/api/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(itemId)}/content`;
+
+/**
+ * J12: a Job's temporary file. A plain link, so the browser streams the download to disk (an export may be 512 MB);
+ * whether it has expired is read from the shell's `expires_at` before offering the link, not from a 410 afterwards.
+ */
+export const jobFileUrl = (gameId: string, jobId: string, name: string): string =>
+  `/api/games/${encodeURIComponent(gameId)}/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(name)}`;
+
+/** Whether a Job file's `expires_at` has passed (the server deletes it after 24 hours, ADR-0018 §4). */
+export const isFileExpired = (expiresAt: string, now: Date = new Date()): boolean =>
+  new Date(expiresAt).getTime() <= now.getTime();

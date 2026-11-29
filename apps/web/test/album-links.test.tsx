@@ -3,7 +3,7 @@
 import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { rememberAlbum } from "../src/app/recent-albums.ts";
 import { ALBUM_ID, albumRow, cellId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
@@ -206,31 +206,22 @@ test("an allocation Job sums its plan up and links to the preview; 以此参数�
   expect(router.state.location.search).toEqual({ plan: target.id });
 });
 
-test("an export Job lists its files, each downloaded through J12", async () => {
-  const downloads: string[] = [];
-  server.use(
-    http.get("/api/games/card-lab/jobs/:jobId/files/:name", ({ params }) => {
-      downloads.push(String(params.name));
-      return new HttpResponse(new Blob(["zip"]));
-    }),
-  );
-  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => "blob:test" });
-  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => {} });
-  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  showJob(
-    albumJob(81, "export", {
-      result: {
-        files: [
-          { name: "levels.zip", media_type: "application/zip", size_bytes: 10, expires_at: "2026-11-30T00:00:00Z" },
-        ],
-      },
-    }),
-  );
+test("an export Job lists its files as plain J12 links; an expired one is marked, not linked", async () => {
+  const job = albumJob(81, "export", {
+    result: {
+      files: [
+        { name: "levels.zip", media_type: "application/zip", size_bytes: 10, expires_at: "2999-01-01T00:00:00Z" },
+        { name: "old.zip", media_type: "application/zip", size_bytes: 10, expires_at: "2000-01-01T00:00:00Z" },
+      ],
+    },
+  });
+  showJob(job);
   const files = within(await screen.findByRole("list", { name: "导出的文件" }));
-  fireEvent.click(files.getByRole("button", { name: /levels\.zip/ }));
-  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-  expect(downloads).toEqual(["levels.zip"]);
-  click.mockRestore();
+  const link = files.getByRole("link", { name: /levels\.zip/ });
+  expect(link.getAttribute("href")).toBe(`/api/games/card-lab/jobs/${job.id}/files/levels.zip`);
+  expect(link.getAttribute("download")).toBe("levels.zip");
+  expect(files.queryByRole("link", { name: /old\.zip/ })).toBeNull();
+  expect(files.getByText("文件已过期，请重新导出")).toBeDefined();
 });
 
 test("a refused export shows its problems, each with a link to its cell", async () => {
