@@ -5,7 +5,7 @@
 
 ## 结论
 
-逐项对照 bead-bus2 的需要与 ERP4 现有能力（读平台 ADR 与代码核实，不凭印象），**没有阻塞首版的缺口**。确实缺的有 8 项。主 agent 裁决（2026-11-30）：G1（CPU 队列）、G4（假供应商多色图）、G7（文档体系）、G8（脚手架改类型名）**本阶段由平台补**；G2 用脚本；G3、G5、G6 不补。几项看起来像缺口、其实平台已具备，单列在 §2，避免重复建设。「费用上限守卫」不是缺口：平台「只记录不拦截」是用户裁定。
+逐项对照 bead-bus2 的需要与 ERP4 现有能力（读平台 ADR 与代码核实，不凭印象），**没有阻塞首版的缺口**。确实缺的有 9 项。主 agent 裁决（2026-11-30）：G1（CPU 队列）、G4（假供应商多色图）、G7（文档体系）、G8（脚手架改类型名）**本阶段由平台补**；G2 用脚本；G3、G5、G6 不补；G9（编排根并发）首版不补，靠批量条数与超时兜住。几项看起来像缺口、其实平台已具备，单列在 §2，避免重复建设。「费用上限守卫」不是缺口：平台「只记录不拦截」是用户裁定。
 
 ## 背景
 
@@ -18,14 +18,15 @@
 
 | # | 缺口 | 证据 | bead-bus2 为什么需要 | 补法（改哪里） | 阻塞首版 · 处理（主 agent 裁决 2026-11-30） |
 | --- | --- | --- | --- | --- | --- |
-| G1 | **没有 CPU 队列，游戏也不能声明队列** | 平台队列只有 `jobs.default`（`workerConcurrency: 8`）、`jobs.orchestration`、`images.generate`、`production.batch`、`items.export`、`albums.*`（`packages/jobs/src/module.ts`、各模块 `interface/`）；线程池默认 2 线程（`compute_threads`）；SDK `queue` 注释为「a queue declared by a platform module」。ADR-0015 §3 要求「CPU 队列的 `workerConcurrency` 不大于线程池线程数，避免排队时间计入超时」，目前没有队列满足 | `bus2.level_search` / `bus2.level_measure` 是 CPU 叶子；放在 `jobs.default` 上时 8 个子 Job 抢 2 个线程，等线程的时间计入截止 | `packages/jobs` 登记 `jobs.compute`，`workerConcurrency` 取 `compute_threads`；ADR-0015 §3 写明「游戏 CPU 叶子用 `jobs.compute`」；测试版 `bead-bus` 的 `level.make` 同样受益 | 否 · **本阶段补**（平台登记 `jobs.compute`，bead-bus2 的 search / measure 子 Job 用它） |
-| G2 | 没有费用合计查询 | ADR-0040 §「搁置」：「费用合计、按类型统计（`jobs:count`）P2 搁置」 | 开发期真实生图累计 ≤ 5 USD、4 USD 告知用户（[B2-0005](0005-artwork-generation.md) §6） | 先用 CLI：`erp4 api` 列出本游戏 `bus2.art_generate` 根 Job 的 `cost` 求和（约 20 行脚本，放 scratchpad，不进仓库）。真要做时按 ADR-0007 加计数 / 合计操作并改 ADR-0040 | 否 · 不补，用脚本 |
+| G1 | **没有 CPU 队列，游戏也不能声明队列** | 平台队列只有 `jobs.default`（`workerConcurrency: 8`）、`jobs.orchestration`、`images.generate`、`production.batch`、`items.export`、`albums.*`（`packages/jobs/src/module.ts`、各模块 `interface/`）；线程池默认 2 线程（`compute_threads`）；SDK `queue` 注释为「a queue declared by a platform module」。ADR-0015 §3 要求「CPU 队列的 `workerConcurrency` 不大于线程池线程数，避免排队时间计入超时」，目前没有队列满足 | `bead_bus2.level_search` / `bead_bus2.level_measure` 是 CPU 叶子；放在 `jobs.default` 上时 8 个子 Job 抢 2 个线程，等线程的时间计入截止 | `packages/jobs` 登记 `jobs.compute`，`workerConcurrency` 取 `compute_threads`；ADR-0015 §3 写明「游戏 CPU 叶子用 `jobs.compute`」；测试版 `bead-bus` 的 `level.make` 同样受益 | 否 · **本阶段补**（平台登记 `jobs.compute`，bead-bus2 的 search / measure 子 Job 用它） |
+| G2 | 没有费用合计查询 | ADR-0040 §「搁置」：「费用合计、按类型统计（`jobs:count`）P2 搁置」 | 开发期真实生图累计 ≤ 5 USD、4 USD 告知用户（[B2-0005](0005-artwork-generation.md) §6） | 先用 CLI：`erp4 api` 列出本游戏 `bead_bus2.art_generate` 根 Job 的 `cost` 求和（约 20 行脚本，放 scratchpad，不进仓库）；遇到 `status = PENDING` 按未知停下告知用户。真要做时按 ADR-0007 加计数 / 合计操作并改 ADR-0040 | 否 · 不补，用脚本 |
 | G3 | `images.generate` 不能要透明背景 | 参数只有 `{ prompt, size, quality, model? }`（`modules/images/interface/jobs.ts`），OpenAI 适配器固定 `output_format: "png"`，不传 `background` | 可省去去背景一步（[B2-0005](0005-artwork-generation.md) 备选方案 F） | ADR-0019 §1 给参数加可选 `background`（`transparent` 或 `opaque`），适配器透传；先核实当前模型是否画得出真透明（旧版实测会画棋盘格） | 否 · 不补 |
 | G4 | 假供应商的图只有三种颜色 | 假供应商 `fake-flat`：白底三条横带（ADR-0019 §2、`modules/images/README.md`） | 只能过入门档（3–4 色）；休闲（4–6 色）、挑战（5–7 色）用假供应商无法端到端测画作 → 出关 | ADR-0019 §2 改假供应商：生成「多色主体 + 纯色背景」的图，颜色数由提示词决定（如读 `at most N distinct colors`），仍确定、免费 | 否 · **本阶段补**（假供应商生成多色主体 + 纯色背景的图，休闲 / 挑战档 harness 可用） |
 | G5 | 游戏失败不能带结构化扩展成员 | SDK `ctx.fail(code, detail?)` 只有字符串 `detail`；扩展成员（如 `problems[]`）只能挂在平台登记的错误码上（ADR-0014 §5） | 画作准入失败、不可派生时想逐条列出差在哪 | 首版用多行 `detail` + 件报告；有第二个游戏也需要时，再在 ADR-0027 §2 允许游戏为自己的错误码登记扩展 schema | 否 · 不补（用 `detail` + 件报告） |
 | G6 | 动态步骤键没有中文标题 | `steps?: [{ key, title }]` 是静态声明（ADR-0027 §2）；编排里 `ctx.compute` 的步骤名是 `compute:<task.id>`（`packages/jobs/src/application/runtime.ts`），重复调用同名 | 根 Job 里若按波命名步骤（`wave:3`）或调用 `compute`，时间线只显示键 | 本设计规避：根步骤只用固定键，波用子 Job 表达（[B2-0006](0006-level-orchestration.md)）。跟进：ADR-0027 允许按前缀声明标题（`{ key_prefix, title }`） | 否 · 不补（设计上已规避） |
 | G7 | 文档体系没有「游戏内 ADR」这一类 | ADR-0002 §1「不新增上表之外的文档类别」，表里游戏只有 README；ADR-0030 写的是「先写 `games/bead-bus/docs/design.md`」 | 用户裁定「游戏模块内按主题写 ADR 式文档」，本目录即是 | ADR-0002 §1 文档清单加一行「游戏 `docs/adr/`：游戏内的原则层决定，随游戏评审，平台 ADR 优先」；ADR-0030 珠车第二步改指 `games/bead-bus2`（ADR-0002 本身改动须用户确认） | 否 · **本阶段补**（ADR-0002 补「游戏内 ADR」，ADR-0030 指向更新；用户要求在游戏模块里按 ADR 写文档，视为同意） |
-| G8 | 新游戏脚手架不改 Job 类型名 | `erp4 dev new-game` 只替换 `example` 拼写（`apps/cli/src/new-game.ts`），Job 类型名 `notes.write`、`art.draw` 等原样保留；Job 类型名全 host 唯一（`packages/jobs/src/domain/registry-check.ts`：「job type … is registered twice」） | bead-bus2 骨架原样登记会与 example 撞名、装配失败 | bead-bus2 自己全部改为 `bus2.*`（本来就要整体替换）。跟进：脚手架把类型命名空间也改成新游戏的名字，或打印提醒；新增游戏指南加一条 | 否 · **本阶段补**（`dev new-game` 改写 Job 类型名前缀） |
+| G8 | 新游戏脚手架不改 Job 类型名 | `erp4 dev new-game` 只替换 `example` 拼写（`apps/cli/src/new-game.ts`），Job 类型名 `notes.write`、`art.draw` 等原样保留；Job 类型名全 host 唯一（`packages/jobs/src/domain/registry-check.ts`：「job type … is registered twice」） | bead-bus2 骨架原样登记会与 example 撞名、装配失败 | 脚手架把 Job 类型命名空间改写为游戏 id 的 snake_case（`bead_bus2.*`）；新增游戏指南加一条 | 否 · **本阶段补，平台已完成**（`games/bead-bus2/module.ts` 已为 `bead_bus2.*`；本目录文档统一用此命名空间） |
+| G9 | 编排根的并发不受限 | 编排类型默认在 `jobs.orchestration`（`workerConcurrency: 64`），没有按游戏或类型的限额（`modules/production/interface/game-jobs.ts`、`packages/jobs/src/module.ts`） | 同时提交多个批量出关时，很多 `level_make` 根同时排队等 `jobs.compute`，排队时间计入子 Job 截止（对抗审查 M2） | 按游戏 / 类型给编排根加并发上限（ADR-0015 §3） | 否 · 不补：首版靠每批 ≤ 8 条与根 60 / 子 30 分钟超时（[B2-0006](0006-level-orchestration.md) §4） |
 
 ### 2. 看起来像缺口、其实已具备（核实结果）
 
@@ -46,7 +47,7 @@
 
 1. 本阶段由平台补：G1（`jobs.compute`，`workerConcurrency` 取线程数，改 ADR-0015 §3 并附死锁检查测试）、G4（改 ADR-0019 §2 的假供应商）、G7（改 ADR-0002 §1 与 ADR-0030）、G8（改 `dev new-game` 与新增游戏指南）。bead-bus2 按补完后的能力实现：子 Job 声明 `queue: "jobs.compute"`，休闲 / 挑战档 harness 走假供应商。
 2. G2：用脚本汇总费用，不加接口。
-3. G3、G5、G6：不补；需要时登记到 roadmap 待议，写明触发条件。
+3. G3、G5、G6、G9：不补；需要时登记到 roadmap 待议，写明触发条件（G9：同时跑多个批量出关、子 Job 出现排队超时）。
 
 ## 理由
 

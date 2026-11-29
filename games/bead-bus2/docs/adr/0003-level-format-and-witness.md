@@ -1,6 +1,6 @@
 # B2-0003：关卡格式与获胜见证
 
-- 状态：草稿（2026-11-30）
+- 状态：草稿（2026-11-30；已按对抗审查 should-fix 9、10 修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -11,7 +11,7 @@
 
 - ERP3 原件 `bead-bus-level@1.0`（`decompose/code-map.md` §6.2）：画作、列、`levelSeed`、`witness`、`waitCapacity`；读取 = zod 严格 → `validateLevel` → 列数与尺寸档一致 → 见证重放。这套做法被验证有效（`decompose/vectors.md` §2）。
 - ERP4 测试版 `bead-bus-test-level@0` 的 `parseLevel` 同样重放见证。
-- bead-bus2 保留等待上限（改名 `wait_capacity`，按档取值，[B2-0002](0002-rules.md) §5）；尺寸档不再固定为五档（画作网格边长 14–24、允许空格，[B2-0005](0005-artwork-generation.md)）。
+- bead-bus2 保留等待上限（改名 `wait_capacity`，按档取值，[B2-0002](0002-rules.md) §5）；尺寸档不再固定为五档（画作网格长边按档 8–24、允许空格，[B2-0005](0005-artwork-generation.md)）。
 
 ## 决定
 
@@ -39,11 +39,11 @@
 | 字段 | 约束 |
 | --- | --- |
 | `format` | 固定 `bead-bus2-level@1` |
-| `artwork.width` / `height` | 整数 1–32（生成只产 14–24，读取放宽以容纳手工关与测试关） |
+| `artwork.width` / `height` | 整数 1–32（生成只产长边 8–24，读取放宽以容纳手工关与测试关） |
 | `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且必须是全游戏调色板的颜色（[B2-0005](0005-artwork-generation.md)）；至少 1 色，键不重复使用同一颜色 |
 | `artwork.rows` | `height` 行，每行 `width` 个字符；`.` 为空格，其余字符必须是 `palette` 的键；调色板里每个键至少出现一次 |
 | `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats }`，`color` 是 `palette` 的键，`seats` 整数 1–12；首版车上不允许其他字段（机制字段随机制上线加入 `@2`） |
-| `level_seed` | uint64 十进制字符串（A4 重排的种子，D2:57） |
+| `level_seed` | uint64 十进制字符串（A4 重排的种子，D2:57）；生成时取候选种子流的下一个 64 位输出（[B2-0006](0006-level-orchestration.md) §2） |
 | `wait_capacity` | 整数 1–4：求解与见证每一步之后停靠中未坐满的车的上限（[B2-0002](0002-rules.md) §5）；生成按档取 4 / 3 / 2 |
 | `witness` | 列号序列（0 起），长度 = 车数；每步点该列队首 |
 
@@ -64,7 +64,7 @@
 
 | 调用方 | 用途 |
 | --- | --- |
-| 关卡产品 `validate_content` | 导入与产件入库前（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §2）；另核对件属性（宽、高、车数、列数、颜色数、座位上限）与原件一致 |
+| 关卡产品 `validate_content` | 导入与产件入库前（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §2）；另核对件属性（宽、高、车数、列数、颜色数、座位上限、珠子数、平均座位、等待上限）与原件一致 |
 | 出关落件 | 落件前对每个产出再读一遍（自检；失败按 `PRODUCTION_OUTPUT_INVALID` 由平台拦下） |
 | 导出器 | 逐格读取，问题并入导出问题清单（[B2-0010](0010-export-and-handoff.md)） |
 | 试玩器 | 经网关取原件后读取；失败发 `ERROR`（[B2-0009](0009-player.md)） |

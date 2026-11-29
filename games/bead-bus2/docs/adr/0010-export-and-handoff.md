@@ -1,6 +1,6 @@
 # B2-0010：导出与交接
 
-- 状态：草稿（2026-11-30）
+- 状态：草稿（2026-11-30；已按对抗审查 should-fix 4、9 修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -24,7 +24,7 @@
 | `level-NNNN.json` | 发布文件 `bead-bus2-published-level@1`：`{ format, id, artwork, columns, level_seed }`；`id` = 册内序号（从 1 起）；**不含见证** |
 | `rules-NNNN.json` | 规则核对向量（按关卡的 `wait_capacity` 回放）：沿见证逐步记录 `dispatchable`（可点的列）、`front`（位置 0、1 的车的可见视图）、`tap`（点的列）、`locks`（`车id@行,列` 序列）、`dispatched`、`waiting`、`win`（ERP3 `src/delivery/rule-vector.ts` 的字段，去掉车位号：车位只影响呈现） |
 
-- 发布文件不带见证：交付给玩家的包里不放解法；见证体现在核对向量里，只给引擎移植用。
+- 发布文件不带见证：交付给玩家的包里不放解法。核对向量含见证（`tap` 序列就是见证），**只交给引擎移植方**，不随游戏发布；游戏工程打包时排除 `rules-*.json`（交接说明里写明）。
 - 同一快照两次导出字节相同：JSON 键顺序固定、数字格式固定、文件顺序固定（[ADR-0028](../../../../docs/adr/0028-shared-rules-determinism.md) §2）。
 
 ### 2. 校验（收集全部问题，带 `slot_index` 与 `cell_id`）
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | 1 | 每格是关卡件 | `BEAD_BUS2_EXPORT_NOT_LEVEL` |
 | 2 | 关卡原件可读、见证有效（[B2-0003](0003-level-format-and-witness.md) 读取器，问题原样并入） | `BEAD_BUS2_EXPORT_LEVEL_INVALID` |
-| 3 | 件属性与原件一致（宽、高、车数、列数、颜色数、座位上限） | `BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH` |
+| 3 | 件属性与原件一致（宽、高、车数、列数、颜色数、座位上限、珠子数、平均座位、等待上限） | `BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH` |
 | 4 | 曲线：第 k 个关卡属于曲线第 k 行（档位匹配、量在行区间内），用 SDK 曲线纯函数判定 | `BEAD_BUS2_EXPORT_CURVE_MISMATCH` |
 | 5 | 内嵌画作与来源画作件逐格一致 | `BEAD_BUS2_EXPORT_ARTWORK_MISMATCH` |
 | 6 | 同一册内不重复（按发布文件指纹） | `BEAD_BUS2_EXPORT_DUPLICATE` |

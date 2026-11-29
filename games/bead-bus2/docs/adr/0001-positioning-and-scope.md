@@ -33,7 +33,7 @@
 | 改动 | 冻结，不改不删 | 本目录下全部文档与代码 |
 | 游戏标题 | 珠车 | 珠车 2 |
 | 游戏 id / 错误前缀 | `bead-bus` / `BEAD_BUS` | `bead-bus2` / `BEAD_BUS2` |
-| Job 类型名 | `theme.record`、`art.generate`、`level.make` 等 | 命名空间 `bus2.*`（Job 类型名全 host 唯一，[ADR-0030](../../../../docs/adr/0030-first-games.md) 实施说明） |
+| Job 类型名 | `theme.record`、`art.generate`、`level.make` 等 | 命名空间 `bead_bus2.*`（Job 类型名全 host 唯一，[ADR-0030](../../../../docs/adr/0030-first-games.md) 实施说明） |
 
 两款同时登记在 host 的 `GAMES` 里。工作台按游戏切换，互不影响。
 
