@@ -1,7 +1,7 @@
 // Item representations (ADR-0040 §1.3, §2.3): summaries, list rows and details, with the title read from the product's
 // title attribute, the thumbnail computed on read (one query per batch) and `actions` judged the same way for rows and
 // details (one holder query per batch).
-import type { ActionState, ErrorRegistry, Tx } from "@erp4/platform";
+import type { ActionState, ErrorRegistry, References, Tx } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type { ItemRow, ItemSummary } from "../contract/index.ts";
 import type { Catalog } from "../domain/products.ts";
@@ -85,9 +85,21 @@ function refused(errors: ErrorRegistry, code: string): ActionState {
 }
 
 /**
- * `delete` and `play` (ADR-0040 §2.3). Holders are the items module's own (live derived items); the holders other
- * modules register (Job inputs, albums) join with the delete endpoint in M5.
+ * Which of `ids` are held, judged as deletion judges (ADR-0020 §1): live derived items and every registered holder
+ * (`references`: albums not deleted, inputs of unfinished Jobs); one query per checker for the page (ADR-0040 §2.3).
  */
+export async function heldIds(
+  tx: Tx,
+  deps: { readonly items: ItemStore; readonly references: References },
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const held = new Set(await deps.items.withLiveDerived(tx, ids));
+  for (const h of await deps.references.holders(tx, "ITEM", ids)) held.add(h.id);
+  return held;
+}
+
+/** `delete` and `play` (ADR-0040 §2.3); `held` comes from `heldIds`. */
 export function actionsOf(
   errors: ErrorRegistry,
   game: GameDeclaration,
@@ -106,16 +118,13 @@ export function actionsOf(
 /** List rows for `records` (any order kept), with thumbnails and actions computed for the batch. */
 export async function rowsOf(
   tx: Tx,
-  deps: { readonly items: ItemStore; readonly errors: ErrorRegistry },
+  deps: { readonly items: ItemStore; readonly errors: ErrorRegistry; readonly references: References },
   game: GameDeclaration,
   catalog: Catalog,
   records: readonly ItemRecord[],
 ): Promise<ItemRow[]> {
   const ids = records.map((r) => r.id);
-  const [thumbnails, held] = [
-    await thumbnailsOf(tx, deps.items, catalog, ids),
-    await deps.items.withLiveDerived(tx, ids),
-  ];
+  const [thumbnails, held] = [await thumbnailsOf(tx, deps.items, catalog, ids), await heldIds(tx, deps, ids)];
   return records.map((record) => ({
     ...summaryOf(catalog, record, thumbnails.get(record.id) ?? null),
     attributes: record.attributes as ItemRow["attributes"],

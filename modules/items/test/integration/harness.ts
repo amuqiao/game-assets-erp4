@@ -111,6 +111,13 @@ export function registryOf(games: readonly GameDeclaration[]): FrozenRegistry {
   };
 }
 
+/** The platform's `references` frozen with no other module's checker (items alone: only its own holders count). */
+export function frozenReferences() {
+  const registries = createPlatformRegistries();
+  registries.freeze({ referenceCheckers: [], trashKinds: [], configCheckers: [] });
+  return registries.references;
+}
+
 export interface Harness {
   readonly testDb: TestDatabase;
   readonly database: Database;
@@ -143,7 +150,7 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         storage,
         audit: createAudit(),
         games: { deactivatedProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []) },
-        references: createPlatformRegistries().references,
+        references: frozenReferences(),
         jobs: {} as never,
         importMaxBytes: 1024 * 1024,
       });

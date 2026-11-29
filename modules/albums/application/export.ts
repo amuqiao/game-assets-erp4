@@ -123,14 +123,11 @@ const missing = (ids: readonly string[]) =>
 async function readExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams, basis: ExportBasis) {
   await deps.store.snapshot(tx);
   const album = await deps.store.find(tx, gameId, params.album_id);
-  if (
-    album === undefined ||
-    album.deleted_at !== null ||
-    album.state !== "PUBLISHED" ||
-    album.revision !== basis.album_revision
-  )
+  // Purged since admission: no row to read (ADR-0020 §3).
+  if (album === undefined) throw new AppError("ALBUM_DELETED", { detail: `册 ${params.album_id} 已永久清除` });
+  if (album.deleted_at !== null || album.state !== "PUBLISHED" || album.revision !== basis.album_revision)
     throw new AppError("ALBUM_CHANGED", {
-      detail: `受理时修订号 ${basis.album_revision}，现在${album === undefined ? "册已不在" : `修订号 ${album.revision}、${album.deleted_at === null ? album.state : "已删除"}`}`,
+      detail: `受理时修订号 ${basis.album_revision}，现在修订号 ${album.revision}、${album.deleted_at === null ? album.state : "已删除"}`,
     });
   const slots = await deps.store.slots(tx, album.id);
   const cells = orderCells(slots, await deps.store.cells(tx, album.id)).map((c) => {

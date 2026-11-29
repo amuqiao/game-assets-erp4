@@ -36,7 +36,7 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | 发布 | 册行锁内读全部格判填满；与 `:set-cells` 串行 |
 | 候选 A19 | 册存在即可（已删除的册也答）；停用产品返回空页；排除集 = 本册已放的件（不加锁读） |
 | 引用检查器 | `ITEM`：未删除的册持有的件，普通读、不加锁；只需 `tx`，写在模块静态声明上（M5） |
-| 回收站种类 | `ALBUM`（`restoreAfter: ["ITEM"]`，`interface/trash-kind.ts`）：登记已写，实现在 M5 2B |
+| 回收站种类 | `ALBUM`（`restoreAfter: ["ITEM"]`，`interface/trash-kind.ts` → `application/trash.ts`，SQL 在 `infrastructure/trash-store.ts`，M5 2B）：`list` 已删册按 `deleted_at` 取前 `limit` 条，标题 = 册名，缩略图 = 第一个有件的格的件，`actions` 恒可恢复、可清除；`order` 恢复时先 `items.lockAlive` 本批册格里的件、再按 id 锁册行 `FOR UPDATE`，清除只锁册行，执行顺序 = 请求顺序；`restore`：404 → `TRASH_NOT_DELETED` → `TRASH_GENERATION_MISMATCH` → 格里不在库的件（已删或已清除；同批先恢复的件算在库）清空并按册内顺序列进 `cleared_cells` → 恢复为草稿（清 `published_at`）、修订号 +1 → `ALBUM_RESTORE`；`purge`：同三项判定 → 删格、册位、册行 → `ALBUM_PURGE`。清除后仍在跑的分配与导出读不到册行 → `ALBUM_DELETED` |
 
 ## 分配、应用与导出（ADR-0026 §3、§5）
 
@@ -47,7 +47,7 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | A14 执行 | 一个 `REPEATABLE READ READ ONLY` 事务读册（已删除 → `ALBUM_DELETED`，非草稿 → `ALBUM_PUBLISHED`，均不可重试）、格、停用产品与候选。目标格 = 在用产品的格（`EMPTY_ONLY` 只空格）；所选算子填它覆盖的产品，其余目标由 `recommended_first` 填。选择器：曲线算子用 SDK `allocationSelectors`，其余每产品前 T 件；`Σ limit > 5000` → `ALLOCATION_TOO_LARGE`；`EMPTY_ONLY` 排除本册已放的件。事务外跑算子 → 逐个检查输出（`ALLOCATION_RESULT_INVALID`）→ 合并 → 规范化（保留原件不进方案；`ALL` 下 `null` 且原件未被分走 = 保留；空格留空保留原因；停用产品的空格写 `PRODUCT_DEACTIVATED`）→ 应用后唯一性 → 结果 = `AllocationResult` |
 | A16 | Job 须是本游戏本册的 `albums.allocate`（否则 422 `ALLOCATION_PLAN_INVALID`），已成功（否则 409 `ALLOCATION_PLAN_NOT_READY`）。锁序：方案里的件 `lockAlive` → 册行 `FOR UPDATE`（404 → `ALBUM_DELETED` → `If-Match`）→ 草稿 → 读全部格。修订号不等或任一条目冲突（`CELL_NOT_FOUND` → `CELL_ITEM_CHANGED` → `ITEM_DELETED` → `PRODUCT_MISMATCH` → `PRODUCT_DEACTIVATED`，再判应用后唯一性 `ITEM_ALREADY_IN_ALBUM`；双空条目不核对、不写）→ 409 `ALLOCATION_PLAN_STALE` + `conflicts[]`。写入时延迟唯一约束、保存点内切回检查（23505 → 同一 409）；修订号 +1；审计 `ALBUM_APPLY_PLAN`（含 `job_id` 与改动的格）。`validate_only` 同一检查、不写 |
 | A17 受理 | 防重回放 → 前置检查（册行 `FOR SHARE`：404 → `ALBUM_DELETED` / `ALBUM_NOT_PUBLISHED`）→ 受理钩子（格式不存在 `EXPORTER_NOT_FOUND`；冻结修订号） |
-| A17 执行 | 快照事务（`REPEATABLE READ READ ONLY`）比对冻结修订号与已发布状态（不符 `ALBUM_CHANGED`）、读格的件与直接来源件（不在 → `ITEM_CONTENT_MISSING`）、按 `size_bytes`（同一摘要只算一次）判 512 MB（`ALBUM_EXPORT_TOO_LARGE`）；事务外读字节并校验摘要（缺失或不符 → `ITEM_CONTENT_MISSING`，一次列全）。通用 ZIP（`zip`）：`manifest.json`（键逐层排序、两格缩进、末尾换行）+ `items/<item_id>.<扩展名>`；游戏导出器：拒绝 → `ALBUM_EXPORT_REJECTED` + `problems[]`（全部、定位到格），文件按 `exportFileProblems` 校验后放在 ZIP 根。条目路径逐段 `zipEntryProblems`（不合格 `EXPORT_OUTPUT_INVALID`）。打包在线程池（`ctx.compute`，取消与截止时间终止线程，中止后不写文件、不写库；打好的 ZIP 经平台任务的 `moveResult` 由引擎转回主线程，不复制）；游戏导出器是闭包，仍在叶子步骤里同进程运行。ZIP 一份，`ctx.writeFile`：`<册名>.zip` / `<册名>.<格式>.zip`（册名里的 `/ \ .` 与控制字符换成 `_`，≤100 字符） |
+| A17 执行 | 快照事务（`REPEATABLE READ READ ONLY`）读册：已永久清除 → `ALBUM_DELETED`；比对冻结修订号与已发布状态（不符 `ALBUM_CHANGED`）、读格的件与直接来源件（不在 → `ITEM_CONTENT_MISSING`）、按 `size_bytes`（同一摘要只算一次）判 512 MB（`ALBUM_EXPORT_TOO_LARGE`）；事务外读字节并校验摘要（缺失或不符 → `ITEM_CONTENT_MISSING`，一次列全）。通用 ZIP（`zip`）：`manifest.json`（键逐层排序、两格缩进、末尾换行）+ `items/<item_id>.<扩展名>`；游戏导出器：拒绝 → `ALBUM_EXPORT_REJECTED` + `problems[]`（全部、定位到格），文件按 `exportFileProblems` 校验后放在 ZIP 根。条目路径逐段 `zipEntryProblems`（不合格 `EXPORT_OUTPUT_INVALID`）。打包在线程池（`ctx.compute`，取消与截止时间终止线程，中止后不写文件、不写库；打好的 ZIP 经平台任务的 `moveResult` 由引擎转回主线程，不复制）；游戏导出器是闭包，仍在叶子步骤里同进程运行。ZIP 一份，`ctx.writeFile`：`<册名>.zip` / `<册名>.<格式>.zip`（册名里的 `/ \ .` 与控制字符换成 `_`，≤100 字符） |
 | ZIP 确定性 | fflate `zipSync`：条目按路径排序，固定 `mtime = new Date(1980, 0, 1)`（本地构造，换 TZ 字节不变），压缩级别固定（已压缩媒体 0，其余 6）；线程池里打包同样不受进程 TZ 影响（线程启动时取进程时区） |
 
 ## 接口（ADR-0040 §2.5；G6、G7 的 OpenAPI tag 为 `games`）

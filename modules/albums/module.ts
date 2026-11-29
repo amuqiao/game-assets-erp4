@@ -43,6 +43,7 @@ import {
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
+import { albumTrashStore } from "./infrastructure/trash-store.ts";
 import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
 import { type AlbumsUseCases, albumsRoutes } from "./interface/routes.ts";
 import { albumTrashKind } from "./interface/trash-kind.ts";
@@ -136,7 +137,7 @@ export function albumsParts(options: AlbumsPartsOptions) {
   };
   const routes = albumsRoutes({ registry: options.registry, database: options.database, useCases });
   const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool });
-  const trashKind = albumTrashKind(deps);
+  const trashKind = albumTrashKind({ ...deps, trash: albumTrashStore() });
   return { store, deps, useCases, routes, jobs, trashKind };
 }
 

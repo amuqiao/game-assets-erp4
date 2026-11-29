@@ -12,7 +12,7 @@ import type { ErrorDefinition } from "../errors/definition.ts";
 import type { ErrorRegistry } from "../errors/registry.ts";
 import type { Logger } from "../logging/logger.ts";
 import type { ObjectKind, Scope } from "../shared/enums.ts";
-import type { ObjectRef } from "../shared/schemas.ts";
+import type { ActionState, ObjectRef } from "../shared/schemas.ts";
 import type { ObjectStorage } from "../storage/object-storage.ts";
 
 /**
@@ -72,7 +72,7 @@ export interface ReferenceChecker {
   check(tx: Tx, ids: readonly string[]): Promise<readonly Holding[]>;
 }
 
-/** One deleted object as the unified trash lists it (ADR-0040 §2.8 `TrashEntry`, without its `actions`). */
+/** One deleted object as the unified trash lists it (ADR-0040 §2.8 `TrashEntry`). */
 export interface TrashEntry {
   readonly kind: string;
   readonly id: string;
@@ -81,6 +81,8 @@ export interface TrashEntry {
   readonly thumbnail: { readonly item_id: string } | null;
   readonly deleted_at: Date;
   readonly deletion_generation: number;
+  /** Judged by the kind with the same rules as `restore` and `purge` (AGENTS §3 #12). */
+  readonly actions: { readonly restore: ActionState; readonly purge: ActionState };
 }
 
 /** What T1 hands each kind: the game, its filters and how many entries the merge needs from it. */
@@ -122,7 +124,8 @@ export interface TrashKind {
   /**
    * The ids of one batch in the order to run them (restore: sources first; purge: derived first). Locks what the
    * batch touches in the platform lock order (ADR-0020 §3) before any entry runs; unknown ids are kept (they fail on
-   * their own).
+   * their own). The trash calls it for every kind in `restoreAfter` order whatever the action (the lock order: items
+   * before album rows), and only then runs the entries (purges in the reverse kind order).
    */
   order(tx: Tx, gameId: string, ids: readonly string[], action: "RESTORE" | "PURGE"): Promise<readonly string[]>;
   restore(tx: Tx, gameId: string, target: TrashTarget): Promise<TrashRestoreOutput | null>;
