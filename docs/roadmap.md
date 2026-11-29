@@ -491,6 +491,79 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 前后端 croner 触发时间契约测试通过。
 - 需求基线 §3 的全部能力编号都有对应实现或已登记为推迟。
 
+### M5 细化计划（2026-11-29 agent 定稿）
+
+前提：M4 已合入 `main`。M5 在短期分支 `m5` 上做，收口后合入 `main`；合同里程碑在第 1 步推进到 `M5`，之后 28 个接口必须全部出现在 OpenAPI 中才能通过累计比对。用户本会话授权「后面你来裁决吧,自动推进可以吗」，下列裁决（R1–R12、A1–A8）由 agent 作出，写进现有 ADR 时注明「agent 裁决，M5」；第 0 步审查的修正注明「M5 审查」，调研结论注明「M5 调研」。
+
+**开工前发现的结构问题**（第 0 步先改 ADR）：
+1. ADR-0017 不用 DBOS 定时的理由（「代码静态声明」）已不成立：DBOS 5.7.0 有 `createSchedule` / `applySchedules` / `pauseSchedule` / `triggerSchedule` / `backfillSchedule`，带 `cronTimezone` 与 `automaticBackfill`。仍保留「每分钟一次 tick + 自有表 + croner」，理由已按第 0 步实测重写进 ADR-0017 备选方案（暂停与修改靠轮询生效、下次时刻只在进程内存、cron 方言不同、无一次性规则、业务判定会写进引擎、`automaticBackfill` 即补跑）。
+2. 后装配的登记先装配的模块拿不到（items 先于 albums 装配，删除用例拿不到 albums、jobs 的引用检查器；回收站种类、配置检查器、`schedules.scan` 同理），ADR-0013 又禁止延迟取值。按 jobs 服务的先例（`apps/server/host/jobs/jobs-service.ts`）：装配前建、冻结后才能调用，冻结前调用直接抛错。引擎 `scanners` 改为在 `register` 时传入。
+3. 审计保留期的 Job 类型放不进 platform 包（platform 不能依赖 `@erp4/jobs`）：新建 `modules/audit`（R8）。
+4. ZIP 线程池任务在 `modules/albums/infrastructure/zip-pool.ts`，items 的件导出用不到：挪到 `@erp4/platform` 子路径（R11）。
+
+| 步 | 内容 | 产出 | 提交 |
+| --- | --- | --- | --- |
+| 0 | **开工前对抗审查与成熟库实现调研**：派一个只读子 agent 审本计划与已改写的 ADR（0012、0013、0014 §7、0017、0020、0021、0023 §4、0040），输出 must-fix / should-fix / follow-up；已排除的选项：ERP3 的两套定时接口、回收站独立表、数据库触发器审计、补跑。重点：①扫描事务（逐行 `FOR UPDATE SKIP LOCKED` + 每行一个保存点；先结算上次的 Job 再处理到期）、与「立即执行」的竞态、`counted_from`；②装配后才能取值的平台服务；③回收站同批排序与保存点、清除时同事务重判派生件；④改阶梯的锁与性能门槛。结论补进 ADR-0004「M5 依赖」。**已完成**：must-fix M1–M6、should-fix S1–S9 与 follow-up 全部采纳并写进 ADR（注明「M5 审查」），依赖结论见 ADR-0004「M5 依赖」（注明「M5 调研」） | 审查结论与 ADR 修正；依赖结论 | ① |
+| 1 | **合同先行**（一次加齐，之后只由主 agent 改）：28 个接口的 zod schema、路由声明与错误码，§1.6 的枚举（`ScheduleState`、`ScheduleRunOutcome`（含 `REJECTED`、`MISSED`）、`AuditExportFormat`、`TrashKind` 等）；`Idempotency-Key` 保留前缀 `schedule:`；`contract-milestone.ts = M5`；迁移 `0010_schedules`（`runs` 含 `manual`、`settled_at`）、`0011_audit`（`audit.settings`）、`0012_grade_ladders_runtime`（`source` 加 `RUNTIME`，新表 `items.grade_tombstones`）；模块骨架 `modules/schedules`、`modules/trash`、`modules/audit` 与 host `MODULES`；平台合同：`TrashKind` 改版（`list` 带筛选与 `count`，`restore` / `purge` 带代次，恢复有输出，加 `order(tx, ids, action)`）、平台服务 `references.holders(tx, kind, ids)` 等注册表（在 `assembleHost` 内创建、经 `ctx.platform` 注入，与 `engine.freeze` 同处冻结；只需 `tx` 的引用检查器放第一段静态声明）、引擎 `register({ types, queues, scanners })`、`scan(tx, now)`、`checkDefinition(type, params)`、接收 `tx` 的 `retry` / `cancel`，启动时 `createDbosClient` 先于 `applySchedules`；装配校验补系统定时的 Job 类型与 cron；ZIP 任务挪到 `@erp4/platform` 子路径、`configCheckers` 由 host 汇总为 Y2；依赖（精确版本）；ADR-0040 按 R6、R7、R10 改 Y1 / P1 / D1；G3 `JobType` 加 `steps[{ key, title }]`（R12）；D1 在离线导出 OpenAPI 时一律包含，运行时按 `ERP4_DEV_ENDPOINTS` 决定注册；**桩**：items 新增端口、合同签名与 `module.ts` 接线一次写齐，实现体抛 `Not implemented: M5 2X`（X 为负责的块），各块只替换自己的桩（M5 审查） | 合同测试全绿；装配校验 unit 测试 | ② |
+| 2A | **schedules 后端**（ADR-0017）：domain 纯函数（前后端共用的 croner 封装 `{ mode: "5-part", domAndDow: false, fixedTimeRule: "single-value" }`，`next_run_at = nextRun(now)`，`nextRun` 为 null 即 `SCHEDULE_RULE_INVALID`；宽限 5 分钟；一次性 `at` 整分钟且在一年内；时区以 `Intl.DateTimeFormat` 能否构造校验、必填；「这次响铃怎么处理」一张判定表：状态 × 到期 × 未结束的响铃 × 条件 → 结果码 + 迁移）；扫描 `scan(tx, now)`（外层事务在保存点之外一次取全：`SELECT id … WHERE state = 'ACTIVE' AND next_run_at <= $now ORDER BY next_run_at, id FOR UPDATE SKIP LOCKED LIMIT $n`；再每行一个保存点，失败行保留锁、本轮不再处理；每行先按 `schedules.runs` 逐条结算 `job_id IS NOT NULL AND settled_at IS NULL` 的响铃，再处理到期；扫描与 `:trigger` 一律 `source = SCHEDULE`、`source_ref = { SCHEDULE, id }`，提交 `Idempotency-Key = schedule:<id>:<到期 ISO>`，推进 `next_run_at` 与写响铃同一保存点；错过的循环记 `MISSED`，受理业务拒绝记 `REJECTED` 并计入连续失败）；建或改定时只做 `checkDefinition`，`USER` 定时的 Job 类型须 `PUBLIC`；系统定时同步只由 api 启动任务做（`(game_id, owner, key)` `UNIQUE NULLS NOT DISTINCT` upsert，声明消失即删，暂停状态保留，规则未变保留 `next_run_at`）；S1–S11，`actions` 与受理同一判定；`health`（`last_success_at` 早于 `previousRuns(3, now − 宽限)` 第 3 个时刻为超期，暂停中不算）；条件 `ITEMS_STOCK_BELOW` 经 items 服务；配置检查器 `SCHEDULE_DEFINITION_INVALID`。文件边界：`modules/schedules/**`、`modules/items/application/stock.ts`、`modules/items/infrastructure/stock-query.ts`（新文件，不改 `item-store.ts`） | 接口 S1–S11；unit（判定表 × 假时钟、夏令时契约向量）+ integration（不叠加含人工触发、连续 3 次失败暂停（`REJECTED` 计入、`CANCELED` 跳过、人工不计）、`counted_from`、错过记 `MISSED` 不补跑、一次性 DONE / EXPIRED、扫描与立即执行任何先后都不出现重复的定时 Job（人工先：到期记 `SKIPPED_RUNNING`；扫描先：人工照出第 2 个）、防重键重放、定义失效暂停、单行报错不影响其他行且本轮不重取） | ③ |
+| 2B | **删除与回收站**（ADR-0020）：全平台锁序 阶梯行 → 件 → 册行 → 格（ADR-0020 §3）；I8 / I9 先 `FOR UPDATE` 锁件（I9 按 id 一次锁全）再 `references.holders`，有持有者 409 + `holders[]`，同批先删产物后删来源；items 回收站种类（同种类按来源链排序；恢复时来源须不在回收站（在库或已清除均可）或同批先恢复，否则 `TRASH_SOURCE_MISSING`；清除同事务重判以它为来源的件，原件台账记无引用时刻）；albums 回收站种类（恢复清掉失效格并列进 `cleared_cells`，已发布恢复为草稿，修订号 +1；清除删行）；`modules/trash`：T1 按删除时间归并（每种类取前 `page × page_size`），T2 / T3 一个事务先排序、先一次锁全（T3：本批涉及产品（含派生件所在产品）按 `(game_id, product_id)` 对阶梯行 `FOR SHARE` → 本批件按 id `FOR UPDATE` → 按 id 锁册；T2 同样先锁件再锁册；恢复册先 `lockAlive` 格里的件再锁册行），再每项一个保存点，207；册被清除后在跑的册 Job 按 `ALBUM_DELETED` 失败；审计 `ITEM_DELETE / RESTORE / PURGE`、`ALBUM_RESTORE / PURGE`。文件边界：`modules/trash/**`、items 与 albums 的删除 / 恢复 / 清除用例、`trash-kind.ts`、`modules/items/infrastructure/trash-store.ts`（新文件，不改 `item-store.ts`） | 接口 I8、I9、T1–T3；integration（与 set-cells / 受理互斥、三类持有者、同批顺序、代次不符、清除后 `purged`、来源已清除时恢复成功、派生件重判、清除与保存阶梯并发不死锁、一批 100 项耗时） | ④ |
+| 2C | **档位阶梯编辑**（ADR-0023 §4）：L1、L3、L4、L5；墓碑；`GRADE_*` 校验；保存与回到默认同一事务锁阶梯行 `FOR UPDATE` 并重判全部件（含已删）；ETag 含代码默认摘要；试算用同一条件编译器（一条聚合 SQL 算新旧各档件数，一条取变档样本）；运行时阶梯失效时件判 `PENDING`，配置问题 `GRADE_LADDER_INVALID`。文件边界：items 的阶梯用例、`ladder-store.ts`、`test/perf/**` | 接口 L1、L3–L5；integration（建件 `FOR SHARE` 与保存 `FOR UPDATE` 不交错、墓碑、`GRADE_REFERENCED_BY_CURVE`）；perf：L3、L5 各 ≤ 5 秒——L3 经 HTTP 端到端（含墓碑、审计、ETag），十万件其中 10% 已删，阶梯按上限形状（约 50 档 × 8 组 × 20 条、约 2000 值），大多数件落 `UNGRADED`；若优化为只改有变化的行，改为在两套让大部分件换档的阶梯间来回切；L5 同数据集；perf 只由主 agent 单独跑（ADR-0023 §4） | ⑤ |
+| 2D | **操作记录与配置问题**（ADR-0021）：`modules/audit`：U1（`scope`、筛选，`occurred_at` + id 排序，`changes` 读时用差异库算，JSON Pointer 按 RFC 6901 转义，数组整体比较）；U2（首条语句 `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`，快照里先计数，超上限在写响应头前 422 `AUDIT_EXPORT_TOO_LARGE`，否则键集分批边取边写；断开或出错 `reply.raw.destroy()` 并回滚；语句与空闲事务超时；同一时间最多一个导出；papaparse 分批 `unparse`，防公式注入含全角符号、加 BOM；JSON 输出数组；`changes` 用 microdiff + 约 15 行适配）；U3 / U4；保留期清理 Job 类型（分批删，平台记录不删）与系统定时（每游戏每日）；Y2 由 host 汇总配置检查器，images 加 `IMAGE_PROVIDER_NOT_SET`；按 R6 删 Y1 `config_issues`。文件边界：`modules/audit/**`、`apps/server/host/config-issues.ts`、`modules/images/interface/config-checker.ts` | 接口 U1–U4、Y2；integration（请求带出 Job 执行期记录、平台范围、导出上限、保留期清理） | ⑥ |
+| 2E | **Job 批量、件导出、开发命令、带入项**（主 agent 在两波之间穿插）：J7（引擎 `setHandled`）；J8 / J9 按 ADR-0009 §4 同一请求一个事务、每项一个保存点（引擎补接收 `tx` 的 `retry` / `cancel`，取消工作流在提交后执行），207；I10 `items.export` 用平台 ZIP 线程池（512 MB 上限，同输入字节相同，条目名按 ADR-0014 §6 校验）；D1 与 `erp4 dev clear-items`（R10）；`erp4 dev new-game <id>`（C-games-03）；W1 产品投影收回 games 合同、删 play 的 `productView`；三个清理 Job 类型（jobs 临时文件平台级、images 证据每游戏、items 原件回收平台级），包装已有用例 | 接口 J7–J9、I10、D1；http + 少量 integration | ⑦ |
+| 3 | **系统定时接线**（2A、2D、2E 后）：`schedules.scan` 经引擎 `register` 交给 tick；四个系统定时声明（原件回收、证据过期、临时文件、审计保留）；跑通「同步 → 到期 → 提交 Job → 健康」 | integration（同步幂等、删声明后行消失、平台级 `game_id` 为空、`health.overdue`） | ⑧ |
+| F1 | **样板**：新建生产的「执行方式」（一次性 / 重复 / 条件；`Segmented` + `DatePicker` + `TimePicker`；表单状态与 cron 互转的纯函数；未来 5 次用 croner 算；「高级」手写 cron；提交前 `validate_only`）与操作记录页（筛选、平台范围、同一请求串联、前后差异、导出、保留期设置）；开发库真实数据截图 | **agent 自查截图**（R5） | ⑨ |
+| F2 | **管理页**：定时生产页（默认不显示 DONE，系统定时折叠在页末）与定时详情抽屉（执行记录、操作、修改沿用新建表单）；回收站（批量恢复、输入确认文字后永久清除、逐项结果、册恢复列出被清空的格）；素材库批量删除与下载 ZIP；生产记录批量重试 / 取消 / 标记已处理；件、Job、定时详情的「操作记录」节 | web 组件测试 + Playwright 布局检查 | ⑩ |
+| F3 | **编辑与总览**：产品与档位的阶梯编辑（react-querybuilder、试算、回到默认、`If-Match`）；首页补全（未处理的失败 Job、未填满的草稿册、配置问题、暂停的定时）；系统状态「平台维护」一节与配置问题；游戏接入页的配置问题；带入项：试玩分享页「创建时间」与「件」筛选、卡片视图与 Job 产出的试玩入口、卡片标题缩进、步骤标题（R12） | web 组件测试 + 截图自查 | ⑩ |
+| 4 | **接通**：种子（card-lab 补货定时：循环 + `ITEMS_STOCK_BELOW` + `card.draw`；一个一次性定时；几条回收站数据）；e2e（不靠真实时间等待）：建定时 → 立即执行 → Job 成功 → 删件被册阻止并列出持有者 → 删册 → 删件 → 回收站批量恢复 → 操作记录按 `request_id` 串联 → 导出 CSV；到期、错过、暂停的时序在 integration 里注入 `now` 测 | e2e | ⑪ |
+| 5 | **收口**：`pnpm verify:full`（暂存树、日志写文件、perf 单独跑）；需求基线 §3 能力编号逐条对照；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明（含自研说明） | 交付说明 | ⑫ |
+
+**依赖**（第 0 步调研已定，M5 调研）：croner 11.0.1、microdiff 1.6.0、papaparse 5.7.1（服务端）、cronstrue 3.39.0（可选）；版本、读过的实现与放弃的候选见 ADR-0004「M5 依赖」。
+
+**并行方式**：同 M4，主 agent 手工建 worktree，子 agent 各在自己的分支提交，主 agent 审阅后合入 `m5`。同时跑重测试的子 agent 最多两个：第一波 2A + 2B，第二波 2C + 2D，2E 由主 agent 在两波之间穿插；3 等 2A、2D、2E；F1 等 2A、2D；F2 等 2A、2B、2D、2E；F3 等 2A、2C、2D、2E（M5 审查补全）。共享文件只由主 agent 或第 1 步修改：合同（zod schema、路由声明、错误码、`define-module.ts`）、`pnpm-lock.yaml` 与各 `package.json`、迁移与元数据、host `MODULES` 与装配、`tooling/contract-milestone.ts`、`.dependency-cruiser.cjs`、`.env.example`。items 有三块并行改（2B、2C、2E），路由、新增端口、合同签名与 `module.ts` 接线在第 1 步写成桩，各块只替换自己的桩、只碰自己的用例文件；新 SQL 进各自的新文件（`trash-store.ts`、`stock-query.ts`），不改 `item-store.ts`。
+
+**平台表**（ADR-0002 §3）
+
+| 表 | 归属 | 主键 | 跨表关系 |
+| --- | --- | --- | --- |
+| `schedules.schedules` | schedules | `id`（UUIDv7） | `game_id` 可空（平台级）；系统定时 `(game_id, owner, key)` 部分唯一 `NULLS NOT DISTINCT`；`last_job_id` 只存 id；部分索引 `(next_run_at) WHERE state = 'ACTIVE'` |
+| `schedules.runs` | schedules | `id`（UUIDv7） | `schedule_id` → `schedules.schedules`（同模块外键，`ON DELETE CASCADE`）；`job_id` 只存 id；列 `manual`、`settled_at`；索引 `(schedule_id, due_at DESC)` |
+| `audit.records` | 平台（已有） | `id` | 只追加；排序列 `occurred_at` |
+| `audit.settings` | audit（R8） | `game_id` | 没有行 = 永久保留 |
+| `items.grade_tombstones` | items | `(game_id, product_id, grade_id)` | 代码默认里的档位不进墓碑 |
+| `items.grade_ladders` | items（已有） | 已有 | `source` 加 `RUNTIME`；失效标记与代码默认摘要 |
+
+**裁决**（agent 裁决，M5）
+
+| # | 问题 | 裁决 |
+| --- | --- | --- |
+| R1 | 一次性定时到点时条件不成立或上次未完 | 一律 DONE，响铃记录写明原因（只响一次；否则变成隐形循环；ERP3 用户裁定同） |
+| R2 | 连续失败口径 | CANCELED 不计数不清零；成功清零；修改、恢复时重置 `counted_from`；只数非人工、已结算的响铃。M5 审查修订：受理时的业务拒绝记 `REJECTED` 并计入连续失败，只有类型消失、非 `PUBLIC`、参数不合 schema 才 `DEFINITION_INVALID` 暂停 |
+| R3 | 暂停中能否「立即执行」 | 允许，不查不叠加；扫描把人工触发的 Job 算进不叠加（0040 S10 无暂停拒绝码） |
+| R4 | 库存怎么数 | 该产品（限定档位时恰好该档）未删除件数，含已入册；有 `PENDING` 件、产品停用、档位不在当前阶梯时暂停，`CONDITION_ERROR` |
+| R5 | 样板截图 | agent 自查（用户授权），交付说明附截图路径 |
+| R6 | Y1 `config_issues` 无来源 | 删字段与 `ProcessConfigIssue` 管道；游戏级问题归 Y2 |
+| R7 | P1 `Location` 指向无 GET 的地址 | P1 回 201 不带 `Location`，ADR-0006 登记偏差 |
+| R8 | 审计模块位置 | 新建 `modules/audit`（settings、U1–U4、保留期 Job）；`audit.records` 写入端口、表与查询留在平台 |
+| R9 | 新依赖 | 按第 0 步调研定，写明放弃的备选 |
+| R10 | D1 遇持有者 | 拒绝，409 `ITEM_HAS_HOLDERS` + `holders[]` |
+| R11 | ZIP 线程池任务 | 挪到 `@erp4/platform` 子路径 |
+| R12 | 游戏步骤标题 | G3 `JobType` 加 `steps[{ key, title }]`，ADR-0027 |
+| A1–A8 | 技术细节 | 不用 DBOS 动态定时（理由按实测重写）；日与星期按 croner「或」；装配前建、冻结后可调用；J8 / J9、T2 / T3、I9 都是一个事务每项一个保存点（J8 / J9 遵从已采纳的 ADR-0009 §4，计划草案的「每项一个事务」作废）；维护 Job `INTERNAL`，临时文件每小时、其余每日；`erp4 dev new-game` 进 M5；perf L3、L5；收口逐条对照能力编号（预计推迟 C-games-05、06，C-production-17、18、19，C-exports-04，C-system-02） |
+
+**§5 待议表态**：P1、Y1、W1 本次处理；回收站键集分页、Job 记录保留期、多 worker、估算计数、按「或」筛选、OTel、批量容忍度、珠车重设计均不变。
+
+**风险**
+- 定时是无人值守的付费入口：不叠加、连续 3 次失败暂停、不补跑三道防线逐条 integration 覆盖；种子只用 FAKE 供应商。
+- 装配后才绑定的服务在冻结前被调用必须直接抛错，装配 unit 测试守住。
+- worker 可能先于 api 起来：扫描只处理已存在的行，系统定时缺失只会让健康显示超期。
+- 保存阶梯持有 `FOR UPDATE`，同产品建件最多阻塞 5 秒，由 perf 门槛限住。
+- 导出边写边发：计数与上限判断必须在写响应头之前。
+- croner 浏览器与 Node 时区数据不同：只影响预览，执行以服务端 `next_run_at` 为准；契约向量只用稳定时区。
+- 维护 Job 每天约 24 + 2 + 2 × 游戏数条，「Job 记录保留期」触发条件不变。
+- 并行时 jsdom 偶发超时：先单独重跑确认，不放宽超时。
+
+**估时**：计划口径约 12–13 小时；按 M4 校准，实际墙钟约 5–7 小时。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：

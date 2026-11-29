@@ -74,9 +74,11 @@ Job 临时文件（agent 裁决，M3；通道与校验 M3 审查补全）：
 
 ### 7. 唯一的 DBOS 定时
 
-- `packages/jobs` 内只有一个 DBOS `scheduled` workflow，每分钟依次执行：① 对账（含取消兜底）；② worker 心跳（供 `GET /api/system-status`）；③ 调用 host 注入的 `schedules.scan(tx)`（ADR-0017）。
+- `packages/jobs` 内只有一个 DBOS `scheduled` workflow，每分钟依次执行：① 对账（含取消兜底）；② worker 心跳（供 `GET /api/system-status`）；③ 依次调用登记的扫描器（M5 起只有 `schedules.scan(tx, now)`，`now` 取本次 tick 的时钟，ADR-0017），每个扫描器一个事务，一个失败不影响其他，失败合并抛出。
+- 扫描器与 Job 类型、队列一起由 host 在装配第二段之后经 `register({ types, queues, scanners })` 交给引擎，再 `freeze`；不在创建引擎时传入（创建时 `schedules` 模块尚未 `build`，ADR-0013 §2「装配前建、冻结后可调用」，agent 裁决，M5）。
 - 对账与心跳是引擎内部职责，不是定时表里的行，不能暂停；其余维护任务一律是定时表里的系统定时。
-- DBOS 定时不补跑错过的触发。
+- DBOS 定时不自动补跑（不开 `automaticBackfill`），但重启时回看 30 秒（`startupLookbackMs`），会补响其间漏掉的一次；对账与扫描本身按当前状态处理，多响一次无副作用（M5 审查；第 3 步 integration 用「重启后立即 tick」验证不产生重复 Job）。
+- 启动顺序：先建好 DBOS 客户端（`createDbosClient`），再登记定时（`applySchedules`）——启动回看可能让定时立即 tick，此时客户端必须已可用（M5 审查）。
 
 ### 8. DBOS 边界
 

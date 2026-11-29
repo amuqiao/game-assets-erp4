@@ -23,7 +23,7 @@ ERP3 用 Drizzle + 每模块一个 schema，事务只在入口开（AGENTS 规�
 | `connOf(tx)` | 取出 Drizzle 实例与底层 `pg.ClientBase` | 只有模块 `infrastructure/` 与 `packages/jobs` |
 | `transaction(fn)` | 开事务 | 只有入口：HTTP 处理、Job 步骤、启动任务（CLI 只经 HTTP，不开事务） |
 
-- 用例与仓储只接收 `Tx`，不自己开事务；一次请求一个事务，响应前提交。逐项独立的批量也在这一个事务里，每项一个 `SAVEPOINT`，失败项回滚到保存点（ADR-0009 §4）。
+- 用例与仓储只接收 `Tx`，不自己开事务；一次请求一个事务，响应前提交。唯一例外是操作记录导出（ADR-0040 U2）：在只读快照事务里边取边写响应，出错时销毁连接并回滚，不正常结束响应（ADR-0021 §3，M5 审查）。逐项独立的批量也在这一个事务里，每项一个 `SAVEPOINT`，失败项回滚到保存点（ADR-0009 §4）。
 - 隔离级别默认 READ COMMITTED；需要防并发的写用条件更新或 `SELECT … FOR SHARE / FOR UPDATE`，在仓储里显式写；跨模块的存在校验经对方合同加锁（如 `items.lockAlive`，ADR-0012）。
 
 ### 3. 迁移

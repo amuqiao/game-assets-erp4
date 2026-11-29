@@ -66,6 +66,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 - **迟到写入保护**：叶子开始前、`awaitChildren` 每轮、成功写入事务里，按树序锁路径并检查「本尝试号 + 状态 + 祖先未结束」；祖先已结束则不入库件、不写结果。
 - **超时由引擎实现**：受理时冻结 `deadline = min(自身声明, 父的 deadline)`；叶子执行步骤与 `awaitChildren` 按 deadline 竞争；超时后由引擎在步骤里写 FAILED（`JOB_TIMEOUT`，可重试）并关闭子树。不用 DBOS 的 `workflowTimeoutMS` 与步骤 `timeoutMS`（DBOS 超时会把工作流标成取消且无法再写失败原因）。
 - `packages/jobs` 禁止调用 DBOS 的 `resumeWorkflow` 与 `forkWorkflow`（取消后的工作流不得被恢复）。
+- 批量重试与取消（J8 / J9，M5 审查）：按 ADR-0009 §4 同一请求一个事务、每项一个保存点；引擎补接收调用方 `tx` 的 `retry` / `cancel`。批量开始时把本批 Job 行按 id 排序一次加锁；`cancelWorkflow` 不在事务里调，事务提交后只对成功项执行（与上文「提交后逐个调用」同一做法，崩溃窗口由对账兜底）。
 
 ### 7. 批量
 

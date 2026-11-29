@@ -22,7 +22,7 @@
 ### 2. 规则
 
 - 同册一件只占一格；件须在库且是该格要求的产品（放置事务调用 `items.lockAlive`，与删件互斥，ADR-0012）；并发放置一胜一败。唯一性按**写入后的整册状态**判定：`ITEM_ALREADY_IN_ALBUM` 的口径是「件在本册 `:set-cells` **请求之外**（`:apply-plan` 为**方案未涉及**）的格里」，同一请求内换位合法。`:set-cells` 与 `:apply-plan` 在事务内 `SET CONSTRAINTS … DEFERRED`，换位的中间状态不撞约束；写完后在保存点内把约束切回 `IMMEDIATE` 触发检查，23505 在保存点内捕获，映射为 409 冲突、原因码 `ITEM_ALREADY_IN_ALBUM`（`:set-cells` 为 `ALBUM_CELL_CONFLICT`，`:apply-plan` 为 `ALLOCATION_PLAN_STALE`），不让数据库错误成为 500（agent 裁决，M3 审查）。
-- 全局锁序（agent 裁决，M3 审查）：**件**（`items.lockAlive`，按 id 排序，`FOR SHARE`）→ **册行** → **格**。
+- 全局锁序（agent 裁决，M3 审查）：**件**（`items.lockAlive`，按 id 排序，`FOR SHARE`）→ **册行** → **格**。M5 起前面加上**阶梯行**（`items.grade_ladders`，按 `(game_id, product_id)` 排序），即全平台 阶梯行 → 件 → 册行 → 格（ADR-0020 §3，M5 审查）。
   - `:set-cells`、`:apply-plan`、`:set-slots`、发布、撤回、删除（及 M5 的恢复）对册行一律 `FOR UPDATE`，并在锁内复核状态与修订号；需要锁件的操作先不加锁读出涉及的件，再按锁序加锁。
   - 复制：先不加锁读出源册的件 → `lockAlive` → 对源册 `FOR SHARE` 并复核修订号（读件与加锁之间源册变了即修订号不符，重读重来或报冲突）。
   - M5 的引用检查器（删件时问「件在不在某本册里」）只做普通读、不加锁：删件已 `FOR UPDATE` 锁住件行，放置方的 `lockAlive` 会排在它后面；检查器若再锁册行，就与「锁件 → 锁册行」的应用方案构成环。
@@ -93,7 +93,7 @@
 - 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
 - 运行位置（agent 裁决，M4）：
-  - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件，条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程；打包可被取消与截止时间中止（ADR-0015 §8）。
+  - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件（M5 起在 `@erp4/platform` 子路径，items 的件导出 I10 共用，agent 裁决，M5），条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程；打包可被取消与截止时间中止（ADR-0015 §8）。
   - 转移方式（agent 裁决，M4 审查）：每个条目先复制成长度精确的独立 `ArrayBuffer` 再放进转移列表（条目可能是大缓冲的切片、或同一缓冲被多个条目引用，直接转移会交出整块或重复转移而报错）；线程打出的 ZIP 用 `Piscina.move` 转回；为此扩展 `ComputePool` / `ComputeTask` 支持转移列表（ADR-0014 §4）。补「小条目、重复引用同一缓冲」的测试。
   - 游戏导出器是闭包（引用游戏模块里的曲线等值），无法按任务文件加载进线程，仍在 worker 的叶子步骤里同进程运行。
   - 日后某个导出器 CPU 变重，再给导出器声明加可选的 `task`（线程池任务文件），由平台改在线程池里运行；现在不加。

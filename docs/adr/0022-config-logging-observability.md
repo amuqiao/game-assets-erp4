@@ -34,7 +34,7 @@ Kiln：配置三层（进程环境变量 / 随代码的目录配置 / 模块配�
 
 ### 4. 系统状态
 
-- `GET /api/system-status`（全局）：数据库与迁移版本、对象存储、worker 心跳（由 `jobs` 的每分钟定时写入，ADR-0014 §7）、局域网试玩监听，以及进程级配置问题；下游故障仍返回 200，用各组件 `status` 表达。
+- `GET /api/system-status`（全局）：数据库与迁移版本、对象存储、worker 心跳（由 `jobs` 的每分钟定时写入，ADR-0014 §7）、局域网试玩监听；配置问题不在这里，统一走 `GET /config-issues`（ADR-0040 Y2，agent 裁决，M5）；下游故障仍返回 200，用各组件 `status` 表达。
 - 系统定时健康在定时资源上（`GET /schedules?origin=SYSTEM` 的 `health`，ADR-0017）；游戏级配置问题由配置检查器算出，经 `GET /config-issues`（ADR-0013）。
 
 ## 备选方案
