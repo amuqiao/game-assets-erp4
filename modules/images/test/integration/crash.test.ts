@@ -61,7 +61,7 @@ beforeAll(async () => {
       const current = await h.parts.useCases.readSettings(tx, "example");
       await h.parts.useCases.updateSettings(tx, "example", current.etag, {
         provider: "FAKE",
-        default_model: "fake-solid",
+        default_model: "fake-flat",
       });
     }),
   );

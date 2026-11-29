@@ -41,9 +41,9 @@ const record: EvidenceRecord = {
 const settings = (revision: number, provider: "FAKE" | null) => ({
   view: {
     provider,
-    default_model: provider === null ? null : "fake-solid",
+    default_model: provider === null ? null : "fake-flat",
     revision,
-    providers: [{ id: "FAKE" as const, title: "假", configured: true, models: [{ id: "fake-solid", title: "纯色" }] }],
+    providers: [{ id: "FAKE" as const, title: "假", configured: true, models: [{ id: "fake-flat", title: "纯色" }] }],
   },
   etag: `"rev-${revision}"`,
 });
@@ -65,7 +65,7 @@ const useCases: ImagesUseCases = {
   readSettings: async () => settings(0, null),
   updateSettings: async (_tx, _game, ifMatch, body) => {
     checkIfMatch(ifMatch, ETAG);
-    if (body.default_model !== "fake-solid") throw new AppError("IMAGE_MODEL_UNKNOWN");
+    if (body.default_model !== "fake-flat") throw new AppError("IMAGE_MODEL_UNKNOWN");
     return settings(2, "FAKE");
   },
 };
@@ -138,7 +138,7 @@ test("M4: If-Match handed through; 428 without it, 412 when stale, 422 for an un
       headers: { ...WRITE, ...headers },
       payload: body,
     });
-  const body = { provider: "FAKE", default_model: "fake-solid" };
+  const body = { provider: "FAKE", default_model: "fake-flat" };
   const saved = await put({ "if-match": ETAG }, body);
   expect(saved.statusCode).toBe(200);
   expect(saved.headers.etag).toBe('"rev-2"');

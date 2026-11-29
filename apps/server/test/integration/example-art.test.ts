@@ -213,7 +213,7 @@ async function chooseFakeProvider(game: string) {
   const saved = await call(
     "PUT",
     `/api/games/${game}/image-settings`,
-    { provider: "FAKE", default_model: "fake-solid" },
+    { provider: "FAKE", default_model: "fake-flat" },
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
@@ -262,7 +262,7 @@ describe("the three-level tree", () => {
     ]);
     expect(sent.sort()).toEqual(["山·春（候选 a）", "山·春（候选 b）", "山·秋（候选 a）", "山·秋（候选 b）"]);
     // The provider and model were frozen at the root and handed down the tree.
-    for (const node of nodes) expect(node.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-solid" });
+    for (const node of nodes) expect(node.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-flat" });
     // Each image is charged once, on its own attempt; a parent's cost is its children's; the root's is the total.
     const generated = nodes.filter((n) => n.type === "images.generate");
     for (const node of generated) expect(node.cost).toEqual(usd(52_000));

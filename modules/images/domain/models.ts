@@ -32,7 +32,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
       { id: "gpt-image-2.5-sunburst", title: "GPT Image 2.5 Sunburst" },
     ],
   },
-  { id: "FAKE", title: "假供应商（免费，纯色图）", models: [{ id: "fake-solid", title: "确定性纯色图" }] },
+  { id: "FAKE", title: "假供应商（免费，确定性色块图）", models: [{ id: "fake-flat", title: "确定性三色色块图" }] },
 ];
 
 export function providerEntry(id: ProviderId): ProviderEntry {

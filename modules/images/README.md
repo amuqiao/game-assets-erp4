@@ -47,11 +47,11 @@
 | 供应商 | 模型（首个为默认） | 说明 |
 | --- | --- | --- |
 | `OPENAI` | `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `infrastructure/openai-provider.ts`：显式 `apiKey` / `baseURL` / `logLevel: "off"`，`organization`、`project`、`webhookSecret`、`adminAPIKey` 为 `null`；`OPENAI_CUSTOM_HEADERS` 设着时构造即抛错；`fetch: (u, i) => globalThis.fetch(u, i)`；`maxRetries: 0`；`timeout` 180 s；响应 zod 解析（`data[0].b64_json`、`usage` 分开解析：收到响应即算已花钱，没有用量 → PENDING）；4xx（408 除外）为拒绝，408 / 5xx / 连接错误 / 超时 / 调用方中止 / 响应不是 JSON 为结果未知（超时与中止分开归类与记日志）。原始响应（去掉图片数据）另存为对象 |
-| `FAKE` | `fake-solid` | 免费、确定性：请求尺寸的纯色 PNG，颜色取提示词 sha256 的前 3 字节；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
+| `FAKE` | `fake-flat` | 免费、确定性：请求尺寸的平涂「图标」PNG——白底，中间 80% 见方分三条横带，三种颜色的色相取提示词 sha256 的前 2 字节、彼此相差 120°（饱和度、明度固定，低于白底阈值），使要像素化准入的游戏（珠车要求至少 2 色）能用假供应商跑通整条链路（M4 第 4 步，原为纯色图，珠车准入必然拒绝）；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
 
 价格表 `domain/pricing.ts`（USD / 百万 token = USD micros / token，整数运算）：文本输入 5、图片输入 8、输出 30（两个模型相同，2026-11-24 核对官方模型页，与 ERP3 同表）。价格变动单独提交。
 
-PNG：一律用 `@erp4/sdk/png`。假供应商的纯色图由 `encodePng` 写（RGB8、固定 zlib 级别，同参数同字节）；收到的每张图交 `infrastructure/png.ts` 的 `pngSize`，即 `decodePng`（逐块预检、限量解压后再解码像素），被它拒绝（`PngError`）即不是合法 PNG（`IMAGE_CORRUPT`），尺寸取解码结果。
+PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8、固定 zlib 级别，同参数同字节）；收到的每张图交 `infrastructure/png.ts` 的 `pngSize`，即 `decodePng`（逐块预检、限量解压后再解码像素），被它拒绝（`PngError`）即不是合法 PNG（`IMAGE_CORRUPT`），尺寸取解码结果。
 
 ## 证据、设置与服务
 

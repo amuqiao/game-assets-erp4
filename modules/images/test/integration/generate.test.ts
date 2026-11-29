@@ -106,8 +106,8 @@ describe("admission (ADR-0019 §1)", () => {
   test("settings: OpenAI without an account and unknown models are refused; FAKE is saved with a new revision", async () => {
     expect(await refused(() => setProvider("OPENAI", "gpt-image-2.5-flare"))).toBe("IMAGE_PROVIDER_NOT_CONFIGURED");
     expect(await refused(() => setProvider("FAKE", "gpt-image-2.5-flare"))).toBe("IMAGE_MODEL_UNKNOWN");
-    const saved = await setProvider("FAKE", "fake-solid");
-    expect(saved.view).toMatchObject({ provider: "FAKE", default_model: "fake-solid", revision: 1 });
+    const saved = await setProvider("FAKE", "fake-flat");
+    expect(saved.view).toMatchObject({ provider: "FAKE", default_model: "fake-flat", revision: 1 });
     expect(saved.view.providers.map((p) => [p.id, p.configured])).toEqual([
       ["OPENAI", false],
       ["FAKE", true],
@@ -115,7 +115,7 @@ describe("admission (ADR-0019 §1)", () => {
     const stale = await refused(() =>
       asClient(() =>
         h.database.transaction((tx) =>
-          h.parts.useCases.updateSettings(tx, "example", '"stale"', { provider: "FAKE", default_model: "fake-solid" }),
+          h.parts.useCases.updateSettings(tx, "example", '"stale"', { provider: "FAKE", default_model: "fake-flat" }),
         ),
       ),
     );
@@ -125,10 +125,10 @@ describe("admission (ADR-0019 §1)", () => {
   test("the provider and model are frozen into the root's basis and inherited by the child", async () => {
     const id = await buy(["plain:frozen"], true);
     const parent = await wait(id, "SUCCEEDED");
-    expect(parent.basis).toMatchObject({ image_provider: { provider: "FAKE", model: "fake-solid" } });
+    expect(parent.basis).toMatchObject({ image_provider: { provider: "FAKE", model: "fake-flat" } });
     const [child] = await children(id);
     const job = await readJob(h.engine, h.database, child as string);
-    expect(job.basis).toMatchObject({ image_provider: { provider: "FAKE", model: "fake-solid" } });
+    expect(job.basis).toMatchObject({ image_provider: { provider: "FAKE", model: "fake-flat" } });
   });
 });
 
@@ -246,7 +246,7 @@ describe("the breaker (ADR-0019 §4)", () => {
     await sql.query(
       `INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, sent_by_attempt,
          sender_boot_id, created_at, updated_at, expires_at)
-       VALUES ($1, 0, 'example', $2, 'SENDING', 'FAKE', 'fake-solid', 1, $3, now(), now(), now() + interval '7 days')`,
+       VALUES ($1, 0, 'example', $2, 'SENDING', 'FAKE', 'fake-flat', 1, $3, now(), now(), now() + interval '7 days')`,
       [randomUUID(), id, randomUUID()],
     );
     await h.probe.openGate(`go:decided:${child}`);

@@ -321,7 +321,7 @@ test.each([
   ["GET", "/image-evidence?id=e1&job_id=j1&root_job_id=r1", undefined],
   ["GET", "/image-evidence/e1/content", undefined],
   ["GET", "/image-settings", undefined],
-  ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-solid" }],
+  ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-flat" }],
 ] as const)("%s %s refuses an unknown game", async (method, path, payload) => {
   const unknown = await injectM3("nope", method, path, payload);
   expect(unknown.statusCode).toBe(404);

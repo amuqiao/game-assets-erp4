@@ -1,13 +1,14 @@
-// The static price table, the fake provider (deterministic PNG of the requested size, colored by the prompt, scripted
-// failures, encoded with @erp4/sdk/png) and the PNG check every received image passes before it becomes evidence
+// The static price table, the fake provider (deterministic flat-icon PNG of the requested size, its three band colors
+// from the prompt, scripted failures, encoded with @erp4/sdk/png) and the PNG check every received image passes before it becomes evidence
 // (`decodePng`).
 import { createHash } from "node:crypto";
+import { decodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
 import { isFree, OPENAI_PRICES, PENDING_COST, tokenCost } from "../../domain/pricing.ts";
-import { createFakeProvider, fakeColor, fakeImage, solidPng } from "../../infrastructure/fake-provider.ts";
+import { createFakeProvider, fakeColors, fakeImage, solidPng } from "../../infrastructure/fake-provider.ts";
 import { pngSize } from "../../infrastructure/png.ts";
 
-const request = { model: "fake-solid", prompt: "一只蓝色的猫", size: "1536x1024", quality: "low" } as const;
+const request = { model: "fake-flat", prompt: "一只蓝色的猫", size: "1536x1024", quality: "low" } as const;
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 describe("pricing", () => {
@@ -42,8 +43,23 @@ describe("the fake provider", () => {
     expect(sha(first.image)).toBe(sha(again.image));
     expect(pngSize(first.image)).toEqual({ width: 1536, height: 1024 });
     expect(first.cost).toEqual({ status: "CONFIRMED", micros: {} });
-    expect(fakeColor("一只蓝色的猫")).not.toEqual(fakeColor("一只红色的猫"));
+    expect(fakeColors("一只蓝色的猫")).not.toEqual(fakeColors("一只红色的猫"));
     expect(sha(fakeImage({ ...request, prompt: "一只红色的猫" }))).not.toBe(sha(first.image));
+  });
+
+  test("the picture is a flat icon: white margin, three bands of distinct saturated colors in the middle", () => {
+    const image = decodePng(fakeImage({ prompt: "a cat", size: "1024x1024" }));
+    const at = (x: number, y: number) => [...image.data.subarray((y * 1024 + x) * 4, (y * 1024 + x) * 4 + 4)];
+    expect(at(0, 0)).toEqual([255, 255, 255, 255]);
+    expect(at(1023, 1023)).toEqual([255, 255, 255, 255]);
+    expect(at(512, 50)).toEqual([255, 255, 255, 255]);
+    const bands = [200, 512, 800].map((y) => at(512, y));
+    expect(bands.map((rgba) => rgba.slice(0, 3))).toEqual(fakeColors("a cat").map((rgb) => [...rgb]));
+    expect(new Set(bands.map((rgba) => rgba.join(","))).size).toBe(3);
+    // Saturated and below any "white background" threshold: every band has a channel well under 235.
+    for (const [r, g, b] of bands)
+      expect(Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0)).toBeGreaterThan(100);
+    for (const [r, g, b] of bands) expect(Math.max(r ?? 0, g ?? 0, b ?? 0)).toBeLessThan(235);
   });
 
   test("scripted outcomes", async () => {
