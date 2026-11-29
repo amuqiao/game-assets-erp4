@@ -204,7 +204,7 @@ describe("a refused album lists every problem located to its cell", () => {
       "第 4 关「谷仓·第 1 关」与第 1 关是同一关卡",
       `第 5 关「谷仓·第 4 关」：不符合曲线第 5 行（p5）：档位为 challenge，要 casual${Number(level("p4").attributes.cars) < 16 ? `；cars 为 ${level("p4").attributes.cars}，要 16–20` : ""}`,
       "第 5 关是首个挑战关，挑战关不能早于第 9 关",
-      `第 6 关「谷仓·第 4 关」：不符合曲线第 6 行（p6）：档位为 challenge，要 intro；cars 为 ${level("p4").attributes.cars}，要 12–16；columns 为 3，要 2–2`,
+      `第 6 关「谷仓·第 4 关」：不符合曲线第 6 行（p6）：档位为 challenge，要 intro${Number(level("p4").attributes.cars) > 16 ? `；cars 为 ${level("p4").attributes.cars}，要 12–16` : ""}；columns 为 3，要 2–2`,
       "第 6 关「谷仓·第 4 关」与第 5 关是同一关卡",
       "第 6 关紧跟在挑战关后面，也是挑战关",
     ]);

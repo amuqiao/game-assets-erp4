@@ -1,0 +1,55 @@
+[
+  {
+    "name": "hot-air-balloon",
+    "row": "c1",
+    "width": 14,
+    "height": 20,
+    "beads": 172,
+    "colors": 5,
+    "rows": [
+      "....uojjou....",
+      "...uoojjoouq..",
+      "..uuojjjjouuq.",
+      ".quoojjjjoouq.",
+      "quuoojjjjoouuq",
+      "quuoojjjjoouuq",
+      "quuoojjjjoouuq",
+      "qquoojjjjoouuq",
+      "qquuojjjjouuqq",
+      ".quuoojjoouuq.",
+      ".qquoojjoouqq.",
+      "..quuojjouuq..",
+      "...quojjouq...",
+      "....qojjou....",
+      ".....ujju.....",
+      ".....h..h.....",
+      "..............",
+      ".....hhhh.....",
+      ".....hhhh.....",
+      "......hh......"
+    ]
+  },
+  {
+    "name": "cat",
+    "row": "p6",
+    "width": 9,
+    "height": 13,
+    "beads": 88,
+    "colors": 3,
+    "rows": [
+      ".n...nn..",
+      ".enyyne..",
+      ".nnnnnn..",
+      "nnynnyn..",
+      "nnnyenn..",
+      ".neeenn..",
+      ".nneen.nn",
+      ".neeen.yy",
+      ".yeeenynn",
+      "ynnennnyy",
+      "nnnennnnn",
+      "nnnnnnnn.",
+      ".neeee..."
+    ]
+  }
+]
