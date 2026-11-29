@@ -20,13 +20,16 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-test("G1 lists the example game", async () => {
+test("G1 lists the registered games", async () => {
   const response = await app.inject({ method: "GET", url: "/api/games", headers: HOST });
   expect(response.statusCode).toBe(200);
   expect(response.headers["x-request-id"]).toBeTruthy();
   expect(response.json()).toEqual({
-    items: [{ id: "example", title: "示例游戏", error_prefix: "EXAMPLE" }],
-    total: 1,
+    items: [
+      { id: "example", title: "示例游戏", error_prefix: "EXAMPLE" },
+      { id: "card-lab", title: "卡牌实验", error_prefix: "CARD_LAB" },
+    ],
+    total: 2,
     page: 1,
     page_size: 50,
   });

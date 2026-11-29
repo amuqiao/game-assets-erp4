@@ -9,5 +9,5 @@ test("host lists the registered modules and games", () => {
     "@erp4/mod-items",
     "@erp4/mod-production",
   ]);
-  expect(GAMES.map((g) => g.id)).toEqual(["example"]);
+  expect(GAMES.map((g) => g.id)).toEqual(["example", "card-lab"]);
 });

@@ -15,7 +15,7 @@ const platform = {
 const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
 
 describe("assembleHost", () => {
-  test("assembles jobs, games and the example game; the engine types are the example's adapted Job", () => {
+  test("assembles jobs, games and both games; the engine types are the games' adapted Jobs", () => {
     const host = assembleHost({
       platform,
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
@@ -52,6 +52,10 @@ describe("assembleHost", () => {
       ["notes.collect", "PRODUCTION", "LEAF", "jobs.default"],
       ["notes.make", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
       ["notes.batch", "BATCH", "ORCHESTRATED", "jobs.orchestration"],
+      ["card.draw", "PRODUCTION", "LEAF", "jobs.default"],
+      ["combo.make", "PRODUCTION", "LEAF", "jobs.default"],
+      ["deck.make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["card.draw_batch", "BATCH", "ORCHESTRATED", "jobs.orchestration"],
     ]);
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual(["module jobs ITEM"]);
     expect(host.queues.map((q) => q.name)).toEqual(["jobs.orchestration", "jobs.default"]);

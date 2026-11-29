@@ -2,6 +2,7 @@
 // receive it as the `jobs` service), the modules and games are assembled in two phases, then the engine gets every
 // module Job type, every game Job type (adapted by the production module) and every queue, and is frozen. Processes (api, worker, migrate) and the offline OpenAPI export start
 // here.
+import { cardLabGame } from "@erp4/game-card-lab/module";
 import { exampleGame } from "@erp4/game-example/module";
 import {
   type AnyJobType,
@@ -29,7 +30,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(productionModule, "@erp4/mod-production/module"),
 ];
 
-export const GAMES: readonly GameDeclaration[] = [exampleGame];
+export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame];
 
 export interface Host {
   readonly assembled: Assembled;

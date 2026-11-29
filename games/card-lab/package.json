@@ -1,0 +1,15 @@
+{
+  "name": "@erp4/game-card-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./module": "./module.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/sdk": "workspace:*"
+  }
+}

@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@erp4/game-card-lab": "workspace:*",
     "@erp4/game-example": "workspace:*",
     "@erp4/jobs": "workspace:*",
     "@erp4/migrations": "workspace:*",

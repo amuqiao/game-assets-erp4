@@ -200,6 +200,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@erp4/game-card-lab':
+        specifier: workspace:*
+        version: link:../../games/card-lab
       '@erp4/game-example':
         specifier: workspace:*
         version: link:../../games/example
