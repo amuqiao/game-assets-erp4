@@ -9,6 +9,7 @@ import {
   type PlatformServices,
   type Tx,
 } from "@erp4/platform";
+import { GAME_QUEUES } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import type { HostModule } from "../../host/assembly/assemble.ts";
 import { servedRoutes } from "../../host/http/api-app.ts";
@@ -158,6 +159,14 @@ describe("assembleHost", () => {
       ["art.select", "PRODUCTION", "LEAF", "jobs.default"],
       ["level.make", "PRODUCTION", "LEAF", "jobs.default"],
       ["levels.make", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0006 §6).
+      ["bead_bus2.level_search", "PLAIN", "LEAF", "jobs.compute"],
+      ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
+      ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
@@ -176,6 +185,7 @@ describe("assembleHost", () => {
     expect(host.queues.map((q) => q.name)).toEqual([
       "jobs.orchestration",
       "jobs.default",
+      "jobs.compute",
       "images.generate",
       "items.export",
       "albums.allocate",
@@ -190,6 +200,18 @@ describe("assembleHost", () => {
       "module items reclaim_blobs PLATFORM 30 3 * * *",
     ]);
     expect(host.assembled.registry.games).toEqual(GAMES);
+  });
+
+  test("the CPU queue runs as many leaves as the pool has threads; every queue games may declare exists", () => {
+    const host = assembleHost({
+      platform,
+      settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 } },
+      engine: { ...engine, computeThreads: 3 },
+      images,
+    });
+    expect(host.queues.find((q) => q.name === "jobs.compute")).toEqual({ name: "jobs.compute", workerConcurrency: 3 });
+    const names = new Set(host.queues.map((q) => q.name));
+    expect(GAME_QUEUES.filter((name) => !names.has(name))).toEqual([]);
   });
 
   test("the games module received the jobs service: a view of the engine, frozen with every assembled type", () => {

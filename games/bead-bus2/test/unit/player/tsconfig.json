@@ -1,0 +1,7 @@
+// 试玩器适配层与场景的测试：在 jsdom 里跑、用 Node 读构建产物，所以放在 player/ 外（player/ 只能是浏览器代码），
+// 同时看得到 DOM 与 Node 类型。
+{
+  "extends": "../../../../../tsconfig.web.json",
+  "compilerOptions": { "types": ["node"], "resolveJsonModule": true },
+  "include": [".", "../support", "../../fixtures/artworks", "../../../player/src", "../../../player/vite.config.ts"]
+}

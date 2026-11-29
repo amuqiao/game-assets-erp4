@@ -4,6 +4,9 @@
 // before an upper-case letter → camelCase (`exampleGame` → `beadBusGame`), any other `example` → the id (package name,
 // game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
 // game in the host is left to the developer: the command prints the next steps.
+// Job 类型名全 host 唯一，所以模板 `module.ts` 声明的每个 Job 类型（`notes.write`、`art.draw`、`arts.draw`……）在所有
+// 文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space_cats.notes_write`），骨架原样登记也不与 example
+// 撞名（ADR-0038 §2，agent 裁决，B2）。
 import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -12,11 +15,41 @@ const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const TEMPLATE = "example";
 const SKIPPED = new Set(["node_modules", "dist"]);
+/** 不复制的路径段：依赖、构建产物与类型检查的增量缓存（`*.tsbuildinfo`）。 */
+const skipped = (segment: string) => SKIPPED.has(segment) || segment.endsWith(".tsbuildinfo");
 
 export class NewGameError extends Error {}
 
 const words = (id: string) => id.split("-");
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/**
+ * 模板 `module.ts` 声明的 Job 类型名：`defineJob({` 后的第一个字段 `type: "<命名空间>.<名称>"`（模板的写法），按出现
+ * 顺序。只认声明，模板引用的平台类型（`images.generate`）不在其中，不会被改名。
+ */
+export function templateJobTypes(moduleSource: string): string[] {
+  return [...moduleSource.matchAll(/defineJob\(\{\s*type:\s*"([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)"/g)].map(
+    (m) => m[1] as string,
+  );
+}
+
+/** 新游戏的 Job 类型命名空间：游戏 id 的 snake 写法（`space-cats` → `space_cats`）。 */
+export function jobNamespace(id: string): string {
+  return id.replaceAll("-", "_");
+}
+
+/** 模板的一个 Job 类型名在新游戏里的名字：`notes.write` → `space_cats.notes_write`。 */
+export function renamedJobType(type: string, id: string): string {
+  return `${jobNamespace(id)}.${type.replace(".", "_")}`;
+}
+
+/** 把文本里整词出现的模板 Job 类型名换成新名字（`notes.txt`、`notes.tallied` 这类不是类型的不动）。 */
+export function renamedJobTypes(text: string, types: readonly string[], id: string): string {
+  if (types.length === 0) return text;
+  const escaped = types.map((t) => t.replaceAll(".", "\\."));
+  const pattern = new RegExp(`(?<![\\w.])(${escaped.join("|")})(?![\\w])`, "g");
+  return text.replace(pattern, (type) => renamedJobType(type, id));
+}
 
 /** The template's spellings and what each becomes for `id`. */
 export function renamed(text: string, id: string): string {
@@ -43,13 +76,7 @@ async function exists(path: string): Promise<boolean> {
 async function filesOf(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
   return entries
-    .filter(
-      (e) =>
-        e.isFile() &&
-        !relative(dir, join(e.parentPath, e.name))
-          .split("/")
-          .some((s) => SKIPPED.has(s)),
-    )
+    .filter((e) => e.isFile() && !relative(dir, join(e.parentPath, e.name)).split("/").some(skipped))
     .map((e) => join(e.parentPath, e.name))
     .sort();
 }
@@ -65,13 +92,12 @@ export async function newGame(root: string, id: string): Promise<{ readonly dir:
   await cp(template, dir, {
     recursive: true,
     errorOnExist: true,
-    filter: (source) =>
-      !relative(template, source)
-        .split("/")
-        .some((s) => SKIPPED.has(s)),
+    filter: (source) => !relative(template, source).split("/").some(skipped),
   });
   const files = await filesOf(dir);
-  for (const file of files) await writeFile(file, renamed(await readFile(file, "utf8"), id));
+  const types = templateJobTypes(await readFile(join(template, "module.ts"), "utf8"));
+  for (const file of files)
+    await writeFile(file, renamed(renamedJobTypes(await readFile(file, "utf8"), types, id), id));
   return { dir, files: files.map((f) => relative(root, f)) };
 }
 
@@ -82,7 +108,7 @@ export function nextSteps(id: string): string[] {
     `1. pnpm install（链接新包 @erp4/game-${id}）`,
     `2. 在 apps/server/package.json 的 dependencies 加 "@erp4/game-${id}": "workspace:*"`,
     `3. 在 apps/server/host/index.ts 引入 ${camel}（@erp4/game-${id}/module）并加入 GAMES`,
-    "4. 改写 module.ts 的标题、产品与 Job（模板内容来自 example），然后 pnpm contract:export",
+    `4. 改写 module.ts 的标题、产品与 Job（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}），然后 pnpm contract:export`,
     "5. pnpm players:build（模板带试玩器，缺构建产物时 api 启动失败）",
     "6. 接入清单见 docs/guides/new-game.md",
   ];

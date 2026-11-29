@@ -1,12 +1,13 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import spec from "@erp4/api-types/openapi.json" with { type: "json" };
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { humanize, type Io, run } from "../../src/main.ts";
-import { renamed } from "../../src/new-game.ts";
+import { nextSteps, renamed, renamedJobTypes, templateJobTypes } from "../../src/new-game.ts";
 
 const API = "http://127.0.0.1:5999";
 const seen: Request[] = [];
@@ -160,6 +161,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     );
     await writeFile(join(template, "src", "shared", "index.ts"), 'export const FORMAT = "example.pinned";\n');
     await writeFile(join(template, "node_modules", "dep", "index.js"), "skipped\n");
+    await writeFile(join(template, "tsconfig.tsbuildinfo"), "{}\n");
     const cli = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
     expect(cli.out[0]).toBe("已生成 games/space-cats（3 个文件）。下一步：");
@@ -171,6 +173,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe('{ "name": "@erp4/game-space-cats" }\n');
     expect(await readFile(join(dir, "src", "shared", "index.ts"), "utf8")).toContain('"space-cats.pinned"');
     await expect(readFile(join(dir, "node_modules", "dep", "index.js"), "utf8")).rejects.toThrow();
+    await expect(readFile(join(dir, "tsconfig.tsbuildinfo"), "utf8")).rejects.toThrow();
 
     const again = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], again.value)).toBe(1);
@@ -187,4 +190,71 @@ test("renamed keeps each spelling of the template", () => {
   expect(renamed("EXAMPLE_X Example exampleGame example.pinned @erp4/game-example", "bead-bus")).toBe(
     "BEAD_BUS_X BeadBus beadBusGame bead-bus.pinned @erp4/game-bead-bus",
   );
+});
+
+const TEMPLATE_DIR = fileURLToPath(new URL("../../../../games/example", import.meta.url));
+
+test("the template's declared Job types are found; referenced platform types are not", async () => {
+  // The example game's types (games/example/module.ts); images.generate is only referenced there.
+  expect(templateJobTypes(await readFile(join(TEMPLATE_DIR, "module.ts"), "utf8"))).toEqual([
+    "notes.write",
+    "notes.compose",
+    "notes.collect",
+    "notes.make",
+    "notes.batch",
+    "notes.tally",
+    "art.draw",
+    "art.pick",
+    "arts.draw",
+  ]);
+});
+
+test("Job type names are renamed as whole words into the game's namespace", () => {
+  const types = ["notes.write", "art.draw", "arts.draw"];
+  expect(
+    renamedJobTypes(
+      'type: "notes.write" ["art.draw"] `arts.draw` notes.write, notes.txt notes.tallied images.generate art.ts',
+      types,
+      "space-cats",
+    ),
+  ).toBe(
+    'type: "space_cats.notes_write" ["space_cats.art_draw"] `space_cats.arts_draw` space_cats.notes_write, ' +
+      "notes.txt notes.tallied images.generate art.ts",
+  );
+  expect(nextSteps("space-cats").join("\n")).toContain("命名空间 space_cats，如 space_cats.notes_write");
+});
+
+test("dev new-game on the real template leaves no example Job type behind", async () => {
+  const root = await mkdtemp(join(tmpdir(), "erp4-new-game-real-"));
+  try {
+    await cp(TEMPLATE_DIR, join(root, "games", "example"), {
+      recursive: true,
+      filter: (source) => !source.includes("node_modules"),
+    });
+    const cli = io({}, root);
+    expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
+    const dir = join(root, "games", "space-cats");
+    const module = await readFile(join(dir, "module.ts"), "utf8");
+    expect(templateJobTypes(module)).toEqual([
+      "space_cats.notes_write",
+      "space_cats.notes_compose",
+      "space_cats.notes_collect",
+      "space_cats.notes_make",
+      "space_cats.notes_batch",
+      "space_cats.notes_tally",
+      "space_cats.art_draw",
+      "space_cats.art_pick",
+      "space_cats.arts_draw",
+    ]);
+    expect(module).toContain('child_types: ["images.generate"]');
+    expect(module).toContain('entry_type: "space_cats.art_draw"');
+    const old = /(?<![\w.])(notes\.(write|compose|collect|make|batch|tally)|arts?\.(draw|pick))(?!\w)/;
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    for (const entry of entries.filter((e) => e.isFile())) {
+      const text = await readFile(join(entry.parentPath, entry.name), "utf8");
+      expect({ file: entry.name, match: old.exec(text)?.[0] ?? null }).toEqual({ file: entry.name, match: null });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

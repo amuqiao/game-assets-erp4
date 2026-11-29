@@ -5,6 +5,7 @@
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
 // bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
+// bead-bus2 同样走完整条链（预设主题 → 画作 → 批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用 fake-multi。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
 
@@ -18,6 +19,7 @@ type Schedule = components["schemas"]["Schedule"];
 type ScheduleInput = components["schemas"]["ScheduleInput"];
 type SchedulePage = components["schemas"]["SchedulePage"];
 type TrashEntryPage = components["schemas"]["TrashEntryPage"];
+type PresetPage = components["schemas"]["PresetPage"];
 type BatchResult = components["schemas"]["BatchResult"];
 type Slot = { readonly name: string; readonly requirements: { product_id: string; count: number }[] };
 
@@ -389,22 +391,31 @@ async function seedSchedule(client: SeedClient, game: string, input: ScheduleInp
   return created.id;
 }
 
-export const FAKE_IMAGE_PROVIDER = { provider: "FAKE", default_model: "fake-flat" } as const;
+export const FAKE_PROVIDER = "FAKE";
+/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`（画作要按曲线行的颜色数准入）。 */
+export const FAKE_MODEL = "fake-flat";
 
-/** Sets the game's image provider to the free FAKE one (M4 under If-Match); left alone when it already is. */
-export async function seedFakeImageProvider(client: SeedClient, game: string): Promise<void> {
+/** Sets the game's image provider to the free FAKE one with `model` (M4 under If-Match); left alone when it already is. */
+export async function seedFakeImageProvider(
+  client: SeedClient,
+  game: string,
+  model: string = FAKE_MODEL,
+): Promise<void> {
   const current = await client.request(game, "GET", "/image-settings");
   const settings = current.body as ImageSettings;
-  if (
-    settings.provider === FAKE_IMAGE_PROVIDER.provider &&
-    settings.default_model === FAKE_IMAGE_PROVIDER.default_model
-  ) {
-    client.log(`  ${game} 生图供应商已是 FAKE`);
+  if (settings.provider === FAKE_PROVIDER && settings.default_model === model) {
+    client.log(`  ${game} 生图供应商已是 FAKE（${model}）`);
     return;
   }
   if (current.etag === null) throw new Error(`GET /api/games/${game}/image-settings 没有 ETag`);
-  await client.request(game, "PUT", "/image-settings", FAKE_IMAGE_PROVIDER, { "If-Match": current.etag });
-  client.log(`  ${game} 生图供应商设为 FAKE（原为 ${settings.provider ?? "未设置"}）`);
+  await client.request(
+    game,
+    "PUT",
+    "/image-settings",
+    { provider: FAKE_PROVIDER, default_model: model },
+    { "If-Match": current.etag },
+  );
+  client.log(`  ${game} 生图供应商设为 FAKE（${model}，原为 ${settings.provider ?? "未设置"}）`);
 }
 
 export const BEAD_BUS_ALBUM = "种子册·难度曲线";
@@ -469,12 +480,80 @@ export async function seedExample(client: SeedClient): Promise<void> {
   await client.run(game, "arts-seasons", "arts.draw", { titles: ["春", "夏", "秋"], prompt: "a season landscape" });
 }
 
+export const BEAD_BUS2_ALBUM = "种子册·珠车 2";
+
+/** bead-bus2 的主题：三条预设，分别给入门、休闲、挑战三档的曲线行出画作。 */
+const BEAD_BUS2_THEMES = [
+  { key: "apple", preset: "theme_apple", rows: ["p1", "p2", "p3"] },
+  { key: "house", preset: "theme_house", rows: ["p4"] },
+  { key: "rocket", preset: "theme_rocket", rows: ["c3"] },
+] as const;
+
+/**
+ * bead-bus2：三条预设主题 → 每个曲线行一张画作（假供应商 fake-multi）→ 入门三关一次同档批量出关（第 1–3 关）、休闲
+ * 第 4 关与挑战第 11 关各一次单关出关 → 一册四关（第一章）按难度曲线分配、应用、发布。挑战关只进库、不进册（册的第 11
+ * 关之前还缺第 5–10 关）。批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
+ */
+export async function seedBeadBus2(client: SeedClient): Promise<void> {
+  const game = "bead-bus2";
+  const presets = ((await client.request(game, "GET", "/presets?page_size=200")).body as PresetPage).items;
+  const artworks = new Map<string, string>();
+  for (const t of BEAD_BUS2_THEMES) {
+    const preset = presets.find((p) => p.key === t.preset);
+    if (preset === undefined) throw new Error(`${game} 没有预设 ${t.preset}`);
+    const theme = at(
+      await client.outputs(game, await client.run(game, `theme-${t.key}`, preset.job_type, preset.params)),
+      0,
+      preset.title,
+    );
+    for (const row of t.rows) {
+      const art = await client.run(game, `art-${t.key}-${row}`, "bead_bus2.art_generate", { theme, row_key: row });
+      artworks.set(row, at(await client.outputs(game, art), 0, `${preset.title}（${row}）的画作`));
+    }
+  }
+  const artworkOf = (row: string) => {
+    const id = artworks.get(row);
+    if (id === undefined) throw new Error(`${game} 缺 ${row} 的画作`);
+    return id;
+  };
+
+  const batch = await client.run(game, "levels-intro-1-3", "bead_bus2.levels_make", {
+    entries: ["p1", "p2", "p3"].map((row, i) => ({ artwork: artworkOf(row), position: i + 1 })),
+    seed: 2026,
+    target_grade: "intro",
+  });
+  const selected = (batch.result as { selected: string[] }).selected;
+  client.log(`  ${game} 入门批量出关选中 ${selected.length} 件`);
+  await client.run(game, "level-casual-4", "bead_bus2.level_make", { artwork: artworkOf("p4"), position: 4, seed: 9 });
+  await client.run(game, "level-challenge-11", "bead_bus2.level_make", {
+    artwork: artworkOf("c3"),
+    position: 11,
+    seed: 9,
+  });
+
+  await seedAlbum(client, {
+    game,
+    name: BEAD_BUS2_ALBUM,
+    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 4 }] }],
+    allocator: "level_curve",
+    publish: true,
+  });
+}
+
+/** Each game's seed and the FAKE model it needs, set before its first Job. */
+const GAME_SEEDS: Readonly<Record<string, { seed: (client: SeedClient) => Promise<void>; model?: string }>> = {
+  "card-lab": { seed: seedCardLab },
+  example: { seed: seedExample },
+  "bead-bus": { seed: seedBeadBus },
+  "bead-bus2": { seed: seedBeadBus2, model: "fake-multi" },
+};
+
 /** Each game's seed, run after its image provider is set to FAKE. */
 export const SEEDS: Readonly<Record<string, (client: SeedClient) => Promise<void>>> = Object.fromEntries(
-  Object.entries({ "card-lab": seedCardLab, example: seedExample, "bead-bus": seedBeadBus }).map(([game, seed]) => [
+  Object.entries(GAME_SEEDS).map(([game, { seed, model }]) => [
     game,
     async (client: SeedClient) => {
-      await seedFakeImageProvider(client, game);
+      await seedFakeImageProvider(client, game, model);
       await seed(client);
     },
   ]),

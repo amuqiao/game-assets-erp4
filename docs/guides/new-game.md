@@ -1,10 +1,10 @@
 # 新增游戏
 
-细节层：步骤与检查清单。规则与理由以 [ADR-0027](../adr/0027-game-sdk.md)（游戏 SDK）、[ADR-0028](../adr/0028-shared-rules-determinism.md)（两端共用规则与确定性）、[ADR-0023](../adr/0023-products-attributes-grades.md)（产品与属性）、[ADR-0030](../adr/0030-first-games.md)（首批游戏）为准。模板是 `games/example`。
+细节层：步骤与检查清单。规则与理由以 [ADR-0027](../adr/0027-game-sdk.md)（游戏 SDK）、[ADR-0028](../adr/0028-shared-rules-determinism.md)（两端共用规则与确定性）、[ADR-0023](../adr/0023-products-attributes-grades.md)（产品与属性）、[ADR-0030](../adr/0030-first-games.md)（首批游戏）为准。模板是 `games/example`；按真实规则完整接入的范例是 `games/bead-bus2`（设计见其 [`docs/`](../../games/bead-bus2/docs/README.md)）。
 
 ## 步骤
 
-1. **建包** `games/<游戏>/`，包名 `@erp4/game-<游戏>`，只依赖 `@erp4/sdk`，`exports` 只开 `./module`（参照 `games/example/package.json`）。
+1. **建包**：`pnpm erp4 dev new-game <游戏>` 复制 `games/example` 并改名（包名、id、错误前缀，Job 类型改到游戏 id 的命名空间，如 `space_cats.notes_write`，ADR-0038 §2），再按打印的步骤接入 host（`pnpm install`、`apps/server/package.json` 加 `"@erp4/game-<游戏>": "workspace:*"`、`host/index.ts` 加入 `GAMES`）。Job 类型名全 host 唯一，自己新加的类型也写在 `<游戏 id 的 snake>.*` 下（如 `bead_bus2.level_make`）。骨架带着 example 的便签、合集、画作及其测试，写真实声明时整体删掉；手建时 `games/<游戏>/`，包名 `@erp4/game-<游戏>`，只依赖 `@erp4/sdk`，`exports` 只开 `./module`（参照 `games/example/package.json`）。
 2. **目录**：
 
    | 位置 | 内容 | 限制 |
@@ -14,11 +14,14 @@
    | `src/server/` | 只在服务端跑的步骤 | 碰不到数据库，经 `ctx` 用平台能力 |
    | `player/` | 试玩器（浏览器） | 只引用 `src/shared`、`@erp4/sdk/play`、`@erp4/api-types`（只许 `import type`） |
 
-3. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
-4. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名）。
-5. **合同**：`pnpm contract:export`；注册数据经 G1–G3 等接口自动出现在工作台「游戏接入」，前端不改代码。
-6. **测试**：算法与 Job 步骤写 unit（`games/<游戏>/test/unit`）；完整产件、批量、册与导出写 integration harness（[测试规范](testing.md)）。
-7. **种子**（可选）：经 CLI 提交免费 Job 或 `items:import` 生成开发数据（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。
+3. **先写游戏内 ADR**（规则、难度与档位、算法、编排这类要讲理由的决定）：放 `games/<游戏>/docs/adr/`，编号游戏内独立、标题带游戏简称前缀（如 `B2-0007`），`docs/README.md` 做索引（ADR-0002 §1）。平台能力不够时只在游戏内 ADR 列缺口与补法，平台改动另走平台 ADR 与改动门槛（bead-bus2 的做法见 B2-0012）。实现中与设计不符的地方，写回对应篇的「实现修订」。
+4. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
+5. **队列与线程池**：调用 `ctx.compute` 的 CPU 叶子声明 `queue: "jobs.compute"`（`queue` 只能取 SDK 的 `GAME_QUEUES`），它的并发等于线程数，等线程的时间不计入截止；编排根与普通叶子不写 `queue`，按执行形态取默认队列（ADR-0015 §3、ADR-0027 §2）。编排里把波次、候选这类动态步骤表达成子 Job（子类型设 `visibility: INTERNAL`，列进根的 `child_types`），根只用固定步骤键，时间线才有中文标题（B2-0012 G6）。
+6. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名）。
+7. **合同**：`pnpm contract:export`；注册数据经 G1–G3 等接口自动出现在工作台「游戏接入」，前端不改代码。
+8. **试玩器**（有的话）：`player/vite.config.ts` 存在即被 `pnpm players:build` 自动发现，构建到 `games/<游戏>/dist/player/`（ADR-0029）。游戏 `package.json` 的 `typecheck` 脚本要列出**全部** tsconfig（游戏根、`src/shared`、`player`，以及试玩器测试若有单独的 DOM tsconfig，如 bead-bus2 的 `test/unit/player/tsconfig.json`）：根 `pnpm typecheck` 只跑各包的这个脚本，漏列的 tsconfig 不会被检查。
+9. **测试**：算法与 Job 步骤写 unit（`games/<游戏>/test/unit`）；性能门槛写 perf 层（`games/<游戏>/test/perf`，需 Docker、只在 `verify:full` 跑）；完整产件、批量、册与导出写 integration harness（`apps/server/test/integration/<游戏>-*.test.ts`），主链路 e2e 写 `apps/server/test/e2e/<游戏>.test.ts`（[测试规范](testing.md)）。要多色画作时用假供应商的 `fake-multi` 模型（颜色数读提示词里的「N colors」），`fake-flat` 只有三色（ADR-0019 §2）。
+10. **种子**（可选）：在 `apps/cli/src/seed.ts` 加本游戏的种子函数，经 CLI 提交免费 Job 或 `items:import` 生成开发数据，防重键固定、重跑只重放（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。开发中要用真实付费生图须用户授权并设预算上限，用完把开发库的生图设置切回假供应商（ADR-0039）。
 
 ## 检查
 

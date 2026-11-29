@@ -30,8 +30,9 @@ test("G1 lists the registered games", async () => {
       { id: "example", title: "示例游戏", error_prefix: "EXAMPLE" },
       { id: "card-lab", title: "卡牌实验", error_prefix: "CARD_LAB" },
       { id: "bead-bus", title: "珠车", error_prefix: "BEAD_BUS" },
+      { id: "bead-bus2", title: "珠车 2", error_prefix: "BEAD_BUS2" },
     ],
-    total: 3,
+    total: 4,
     page: 1,
     page_size: 50,
   });

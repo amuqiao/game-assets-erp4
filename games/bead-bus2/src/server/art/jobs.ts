@@ -1,0 +1,91 @@
+// 画作的两个 Job 的执行体（B2-0005 §1）：`art_generate` 买 2 挑 1（两个可选的生图子 Job → 读证据 → 步骤 `assess`
+// 跑管线 → 挑选 → 落件），`art_select` 凭已买证据重跑同一条管线（免费）。声明在 `module.ts`。
+import type { GameContext, OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
+import { type CurveRowSpec, curveRowByKey } from "../../shared/curve.ts";
+import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
+import { themeFieldsOf } from "../theme.ts";
+import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "./artwork-file.ts";
+import { type Assessment, artPrompt, assessImage, chooseCandidate } from "./pipeline.ts";
+import { artworkReport, type CandidateReport, rejectionDetail, reportFile } from "./report.ts";
+
+/** 两个候选子 Job 的调用键（B2-0005 §1 第 1 步）。 */
+export const CANDIDATE_KEYS = ["candidate_1", "candidate_2"] as const;
+/** 生图请求（B2-0005 §1）：方图、低质量。 */
+export const IMAGE_REQUEST = { size: "1024x1024", quality: "low" } as const;
+/** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
+const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
+
+type Ctx = Pick<GameContext<unknown>, "readEvidence" | "readInput" | "fail">;
+
+/** 读证据、逐张评估。 */
+async function assessEvidence(
+  ctx: Pick<GameContext<unknown>, "readEvidence">,
+  evidence: readonly { name: string; id: string }[],
+  row: CurveRowSpec,
+): Promise<CandidateReport[]> {
+  const candidates: CandidateReport[] = [];
+  for (const { name, id } of evidence) {
+    const read = await ctx.readEvidence(id);
+    const assessment: Assessment = assessImage(read.content, row);
+    candidates.push({ name, evidence_id: id, assessment });
+  }
+  return candidates;
+}
+
+/** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
+async function produce(ctx: Ctx, row: CurveRowSpec, candidates: readonly CandidateReport[]): Promise<ProductionOutput> {
+  const chosen = chooseCandidate(
+    candidates.map((c) => c.assessment),
+    row,
+  );
+  const grid = chosen === null ? null : (candidates[chosen]?.assessment.chosen?.grid ?? null);
+  if (chosen === null || grid === null) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", rejectionDetail(candidates));
+  const theme = await ctx.readInput("theme");
+  const item: ProducedItem = {
+    attributes: artworkAttributes(String(theme.attributes.title), row, grid),
+    content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
+    report: reportFile(artworkReport(row, candidates, chosen)),
+  };
+  return { items: [item] };
+}
+
+export async function runArtGenerate(
+  ctx: OrchestrationContext<z.output<typeof ArtGenerateParams>>,
+  params: z.output<typeof ArtGenerateParams>,
+): Promise<ProductionOutput> {
+  const row = curveRowByKey(params.row_key);
+  const theme = themeFieldsOf((await ctx.readInput("theme")).content);
+  const prompt = artPrompt(theme.subject_en, theme.style_hint, row);
+  for (const key of CANDIDATE_KEYS)
+    await ctx.submitChild(key, "images.generate", { prompt, ...IMAGE_REQUEST }, { required: false });
+  const { children } = await ctx.awaitChildren(CANDIDATE_KEYS);
+  const bought: { name: string; id: string }[] = [];
+  const failures: string[] = [];
+  CANDIDATE_KEYS.forEach((key, index) => {
+    const child = children[key];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
+    if (child.state === "SUCCEEDED") {
+      const id = (child.result as { evidence_id?: unknown }).evidence_id;
+      if (typeof id !== "string") throw new Error(`images.generate child ${key} returned no evidence_id`);
+      bought.push({ name: `候选 ${index + 1}`, id });
+    } else failures.push(`${key} ${child.code}`);
+  });
+  if (bought.length === 0) {
+    const detail = failures.join("；");
+    // 花费不明或熔断：照实说明且不可重试；否则重试可以再买。
+    if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string)))
+      ctx.fail("IMAGE_PURCHASE_HALTED", detail);
+    ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
+  }
+  const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, row));
+  return produce(ctx, row, candidates);
+}
+
+export async function executeArtSelect(
+  ctx: GameContext<z.output<typeof ArtSelectParams>>,
+  params: z.output<typeof ArtSelectParams>,
+): Promise<ProductionOutput> {
+  const row = curveRowByKey(params.row_key);
+  const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id }));
+  return produce(ctx, row, await assessEvidence(ctx, evidence, row));
+}

@@ -1,0 +1,6 @@
+// 游戏的服务端：module.ts、src/server 与它们的测试（Node）。src/shared、player/ 与试玩器测试各有自己的 tsconfig。
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["module.ts", "src", "test", "player/vite.config.ts"],
+  "exclude": ["test/unit/player"]
+}

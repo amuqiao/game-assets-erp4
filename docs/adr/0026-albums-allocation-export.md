@@ -93,7 +93,7 @@
 - 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
 - 运行位置（agent 裁决，M4）：
-  - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件（M5 起在 `@erp4/platform` 子路径，items 的件导出 I10 共用，agent 裁决，M5），条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程；打包可被取消与截止时间中止（ADR-0015 §8）。
+  - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件（M5 起在 `@erp4/platform` 子路径，items 的件导出 I10 共用，agent 裁决，M5），条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程；打包可被取消与截止时间中止（ADR-0015 §8）。导出仍在按册分区的 `albums.export` 上，不改放 CPU 队列 `jobs.compute`（那里只收游戏的 CPU 叶子；导出要按册串行，且打包只占导出的一小段，agent 裁决，B2）。
   - 转移方式（agent 裁决，M4 审查）：每个条目先复制成长度精确的独立 `ArrayBuffer` 再放进转移列表（条目可能是大缓冲的切片、或同一缓冲被多个条目引用，直接转移会交出整块或重复转移而报错）；线程打出的 ZIP 用 `Piscina.move` 转回；为此扩展 `ComputePool` / `ComputeTask` 支持转移列表（ADR-0014 §4）。补「小条目、重复引用同一缓冲」的测试。
   - 游戏导出器是闭包（引用游戏模块里的曲线等值），无法按任务文件加载进线程，仍在 worker 的叶子步骤里同进程运行。
   - 日后某个导出器 CPU 变重，再给导出器声明加可选的 `task`（线程池任务文件），由平台改在线程池里运行；现在不加。

@@ -3,6 +3,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import {
   BEAD_BUS_ALBUM,
+  BEAD_BUS2_ALBUM,
   httpSeedClient,
   ONCE_SCHEDULE,
   onceAt,
@@ -10,6 +11,7 @@ import {
   SEED_ALBUM,
   SEEDS,
   seedBeadBus,
+  seedBeadBus2,
   seedCardLabSchedules,
   seedCardLabTrash,
   seedCurveAlbum,
@@ -238,7 +240,24 @@ test("the image provider is set to FAKE under If-Match, and left alone once it i
   await seedFakeImageProvider(client(log), "bead-bus");
   await seedFakeImageProvider(client(log), "bead-bus");
   expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-flat" }, ifMatch: '"s-0"' }]);
-  expect(log).toEqual(["  bead-bus 生图供应商设为 FAKE（原为 OPENAI）", "  bead-bus 生图供应商已是 FAKE"]);
+  expect(log).toEqual([
+    "  bead-bus 生图供应商设为 FAKE（fake-flat，原为 OPENAI）",
+    "  bead-bus 生图供应商已是 FAKE（fake-flat）",
+  ]);
+});
+
+test("bead-bus2's seed asks for the FAKE provider with fake-multi", async () => {
+  const state = settingsApi({ provider: "FAKE", default_model: "fake-flat" });
+  server.use(
+    http.get(`${API}/api/games/bead-bus2/presets`, () =>
+      HttpResponse.json(
+        { type: "about:blank", title: "停", status: 422, code: "STOP", request_id: "r" },
+        { status: 422 },
+      ),
+    ),
+  );
+  await expect((SEEDS["bead-bus2"] as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
+  expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-multi" }, ifMatch: '"s-0"' }]);
 });
 
 test("every game's seed sets the FAKE provider before its first Job", async () => {
@@ -261,7 +280,7 @@ test("every game's seed sets the FAKE provider before its first Job", async () =
       );
     }),
   );
-  expect(Object.keys(SEEDS)).toEqual(["card-lab", "example", "bead-bus"]);
+  expect(Object.keys(SEEDS)).toEqual(["card-lab", "example", "bead-bus", "bead-bus2"]);
   await expect((SEEDS.example as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
   expect(order).toEqual(["settings", "job"]);
 });
@@ -538,4 +557,127 @@ test("card-lab schedules: a restocking schedule triggered once and a one-off sch
 
 test("a one-off schedule runs seven days later on a whole minute", () => {
   expect(onceAt(new Date("2026-02-25T23:59:59.999Z"))).toBe("2026-03-04T23:59:00.000Z");
+});
+
+/** bead-bus2 看到的 api：预设、批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
+function beadBus2Api() {
+  const state = { created: [] as unknown[], allocate: [] as unknown[], published: false, revision: 0 };
+  const base = "/api/games/bead-bus2";
+  const preset = (key: string, title: string) => ({
+    key: `theme_${key}`,
+    title: `主题：${title}`,
+    description: key,
+    job_type: "bead_bus2.theme_record",
+    params: { title, subject_en: `a ${key}` },
+    fill: [],
+  });
+  const head = () =>
+    HttpResponse.json(
+      {
+        id: "album-2",
+        name: BEAD_BUS2_ALBUM,
+        state: state.published ? "PUBLISHED" : "DRAFT",
+        revision: state.revision,
+      },
+      { headers: { ETag: `"rev-${state.revision}"` } },
+    );
+  server.use(
+    http.all(`${API}${base}/*`, async ({ request }) => {
+      const url = new URL(request.url);
+      const route = `${request.method} ${url.pathname.slice(base.length)}`;
+      switch (route) {
+        case "GET /presets": {
+          const items = [preset("apple", "红苹果"), preset("house", "小房子"), preset("rocket", "火箭")];
+          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 200 });
+        }
+        case "GET /albums": {
+          const items = state.created.length > 0 ? [{ id: "album-2", name: BEAD_BUS2_ALBUM }] : [];
+          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
+        }
+        case "POST /albums":
+          state.created.push(await request.json());
+          return HttpResponse.json({ id: "album-2", name: BEAD_BUS2_ALBUM, revision: 0 }, { status: 201 });
+        case "GET /albums/album-2":
+          return head();
+        case "POST /albums/album-2:allocate":
+          state.allocate.push({ body: await request.json(), key: request.headers.get("idempotency-key") });
+          return HttpResponse.json(
+            { id: "alloc-2", type: "albums.allocate", state: "SUCCEEDED", result: { album_revision: state.revision } },
+            { status: 202 },
+          );
+        case "POST /albums/album-2:apply-plan":
+          state.revision += 1;
+          return head();
+        case "POST /albums/album-2:publish":
+          state.published = true;
+          state.revision += 1;
+          return head();
+        case "POST /jobs": {
+          // 批量出关的结果带选中的件；其余 Job 交给默认处理器。
+          const body = (await request.clone().json()) as { type: string; params: Record<string, unknown> };
+          if (body.type !== "bead_bus2.levels_make") return undefined;
+          submissions.push({
+            key: request.headers.get("idempotency-key"),
+            client: request.headers.get("x-client"),
+            ...body,
+          });
+          return HttpResponse.json(
+            { ...job("batch", "SUCCEEDED", body.type, body.params), result: { selected: ["l1", "l2", "l3"] } },
+            { status: 202 },
+          );
+        }
+        default:
+          if (route.startsWith("GET /jobs/") || route === "POST /items:search") return undefined;
+          throw new Error(`unexpected ${route}`);
+      }
+    }),
+  );
+  return state;
+}
+
+test("bead-bus2: preset themes → one artwork per row → an intro batch and two single levels → curve album published", async () => {
+  const state = beadBus2Api();
+  const log: string[] = [];
+  await seedBeadBus2(client(log));
+  expect(submissions.map((s) => [s.key, s.type])).toEqual([
+    ["seed-v1:bead-bus2:theme-apple", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-apple-p1", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:art-apple-p2", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:art-apple-p3", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:theme-house", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-house-p4", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:theme-rocket", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-rocket-c3", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:levels-intro-1-3", "bead_bus2.levels_make"],
+    ["seed-v1:bead-bus2:level-casual-4", "bead_bus2.level_make"],
+    ["seed-v1:bead-bus2:level-challenge-11", "bead_bus2.level_make"],
+  ]);
+  // 主题的参数取自预设；画作取主题的产出；出关取画作的产出。
+  expect(submissions[0]?.params).toEqual({ title: "红苹果", subject_en: "a apple" });
+  expect(submissions[1]?.params).toEqual({ theme: "job-1-a", row_key: "p1" });
+  expect(submissions[8]?.params).toEqual({
+    entries: [
+      { artwork: "job-2-a", position: 1 },
+      { artwork: "job-3-a", position: 2 },
+      { artwork: "job-4-a", position: 3 },
+    ],
+    seed: 2026,
+    target_grade: "intro",
+  });
+  expect(submissions[9]?.params).toEqual({ artwork: "job-6-a", position: 4, seed: 9 });
+  expect(submissions[10]?.params).toEqual({ artwork: "job-8-a", position: 11, seed: 9 });
+  expect(state.created).toEqual([
+    { name: BEAD_BUS2_ALBUM, slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 4 }] }] },
+  ]);
+  expect(state.allocate).toEqual([
+    { body: { mode: "EMPTY_ONLY", allocator: "level_curve" }, key: "seed-v1:bead-bus2:album-allocate:album-2" },
+  ]);
+  expect(state.published).toBe(true);
+  expect(log).toContain("  bead-bus2 入门批量出关选中 3 件");
+
+  // 再跑一次：Job 按同一防重键重放，已发布的册不动。
+  await seedBeadBus2(client(log));
+  expect(state.created).toHaveLength(1);
+  expect(state.allocate).toHaveLength(1);
+  expect(log.slice(-1)).toEqual([`  bead-bus2 册「${BEAD_BUS2_ALBUM}」已发布，跳过分配`]);
 });

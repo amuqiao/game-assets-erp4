@@ -2,7 +2,7 @@
 
 本文是 ERP4 的骨架摘要：每节几行，规则与理由以所链接的 ADR 为准，本文不复写规则表。需求见[需求基线](docs/requirements.md)，文档体系与改动门槛见 [ADR-0002](docs/adr/0002-docs-and-decision-flow.md)，全部决定见 [ADR 索引](docs/adr/README.md)。
 
-> 状态：已采纳（2026-11-29）；内容对齐 M5 完成后的现状（2026-11-30）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
+> 状态：已采纳（2026-11-29）；内容对齐 M5 完成与 bead-bus2 接入后的现状（2026-11-30）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
 
 ## 1. 定位与边界
 
@@ -41,7 +41,7 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 全栈 TypeScript、模块化单体（api 与 worker 两个进程共用代码，工作台独立）、合同先行于实现（合同即由 zod 生成的 OpenAPI，ADR-0041 §1）、按限界上下文切模块、模块内分层按需创建、值声明 + 工厂函数注册（Pure DI，两段装配）、组装优先。不采用微服务、事件溯源、DI 容器、运行时目录旁路、前端运行时页面引擎、自定义查询语言。见 [ADR-0001](docs/adr/0001-positioning-and-paradigm.md)、[ADR-0013](docs/adr/0013-layering-and-assembly.md)。
 
-**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）。
+**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）。游戏自己的算法（如 bead-bus2 的求解器与画作管线）不在此登记，自研说明写在该游戏的游戏内 ADR。
 
 ## 3. 仓库结构与依赖
 
@@ -78,13 +78,23 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 
 ## 6. Job 引擎
 
-DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。用户定时不用 DBOS 动态定时，自有表 + croner + 这一个 tick（理由见 ADR-0017 备选方案）。系统定时（原件回收、证据过期、Job 临时文件、操作记录保留期）由模块与游戏静态声明，api 启动时同步进 `schedules` 表，到期同样经这个 tick 提交 `INTERNAL` 维护 Job。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
+DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。平台队列有编排用的 `jobs.orchestration`、叶子默认的 `jobs.default` 与 CPU 队列 `jobs.compute`：后者并发等于线程池线程数 `compute_threads`，只收调用 `ctx.compute` 的叶子（装配拒绝编排类型），这样等线程的时间不计入截止；游戏 Job 的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），不写时按执行形态取默认队列（ADR-0015 §3、ADR-0027）。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。用户定时不用 DBOS 动态定时，自有表 + croner + 这一个 tick（理由见 ADR-0017 备选方案）。系统定时（原件回收、证据过期、Job 临时文件、操作记录保留期）由模块与游戏静态声明，api 启动时同步进 `schedules` 表，到期同样经这个 tick 提交 `INTERNAL` 维护 Job。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
 
 ## 7. 业务与游戏
 
 - 产品、属性、档位：[ADR-0023](docs/adr/0023-products-attributes-grades.md)；件与来源：[ADR-0024](docs/adr/0024-items-lineage-thumbnails.md)；产件、批量、偏好：[ADR-0025](docs/adr/0025-production-batch-preference.md)；册、自动分配、导出：[ADR-0026](docs/adr/0026-albums-allocation-export.md)；删除与回收站：[ADR-0020](docs/adr/0020-delete-and-trash.md)；生图与费用：[ADR-0019](docs/adr/0019-images-and-cost.md)；操作记录：[ADR-0021](docs/adr/0021-audit-log.md)。
 - 游戏是只依赖 `@erp4/sdk` 的 TS 包，静态注册；曲线是分配算子与导出器的参数，不单独登记。见 [ADR-0027](docs/adr/0027-game-sdk.md)、[ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
-- 试玩器是独立 Vite 根，工作台用 sandbox iframe 嵌入；网关路由始终挂在本机监听，局域网监听可选。见 [ADR-0029](docs/adr/0029-players-and-play-gateway.md)。首批游戏见 [ADR-0030](docs/adr/0030-first-games.md)。
+- 试玩器是独立 Vite 根，工作台用 sandbox iframe 嵌入；网关路由始终挂在本机监听，局域网监听可选。见 [ADR-0029](docs/adr/0029-players-and-play-gateway.md)。
+- 已接入的游戏（host `GAMES`，首批见 [ADR-0030](docs/adr/0030-first-games.md)）：
+
+  | 游戏 | 定位 |
+  | --- | --- |
+  | `example` | 夹具与 `erp4 dev new-game` 的模板 |
+  | `card-lab` | 卡牌实验：产件、批量、册与导出 |
+  | `bead-bus`（珠车） | 测试算法版：M4 用简化规则与快速出关跑通珠车链路，保留不动，继续作平台链路验证 |
+  | `bead-bus2`（珠车 2） | 正式游戏：设计包 D2 规则、真实生图画作、编排出关（编排根 + `jobs.compute` 上的搜索与精测子 Job）；与 `bead-bus` 并存、互不引用，Job 类型在 `bead_bus2.*` 命名空间 |
+
+- 游戏内 ADR：游戏自己的设计决定写在 `games/<游戏>/docs/adr/`，编号游戏内独立（如 bead-bus2 的 B2-0001–0012），不得改平台合同，冲突以平台 ADR 为准（[ADR-0002](docs/adr/0002-docs-and-decision-flow.md) §1）。
 
 ## 8. 数据
 
