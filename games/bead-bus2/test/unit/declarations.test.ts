@@ -15,8 +15,6 @@ import {
   level,
   levelCurveAllocator,
   levelMake,
-  levelMeasure,
-  levelSearch,
   levelsExporter,
   levelsMake,
   theme,
@@ -492,10 +490,8 @@ describe("stubs", () => {
     await expect(root(artGenerate)(ctx, ctx)).rejects.toThrow("Not implemented: B2 2B");
     await expect(leaf(artSelect)(ctx, ctx)).rejects.toThrow("Not implemented: B2 2B");
     await expect(root(levelMake)(ctx, ctx)).rejects.toThrow("Not implemented: B2 3C");
-    await expect(leaf(levelSearch)(ctx, ctx)).rejects.toThrow("Not implemented: B2 2A");
-    await expect(leaf(levelMeasure)(ctx, ctx)).rejects.toThrow("Not implemented: B2 2A");
     expect(() => levelsExporter.export({} as never)).toThrow("Not implemented: B2 3C");
-    expect(() => level.validate_content?.(new Uint8Array(), {})).toThrow("Not implemented: B2 2A");
+    expect(() => level.validate_content?.(new Uint8Array(), {})).toThrow("Not implemented: B2 3C");
     expect(() => artwork.validate_content?.(new Uint8Array(), {})).toThrow("Not implemented: B2 2B");
     expect(() => theme.validate_content?.(new Uint8Array(), {})).toThrow("Not implemented: B2 2B");
     expect(jobOf("bead_bus2.levels_make").kind).toBe("BATCH");

@@ -100,3 +100,11 @@
 
 - 内容校验是纯函数、在步骤内执行（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §2）；读取器放 `src/shared/`，两端共用（[ADR-0028](../../../../docs/adr/0028-shared-rules-determinism.md)）。
 - 严格读取、缺字段与未知字段报错（AGENTS §8「失败显式」）。
+
+## 实现修订（2A，2026-11-30）
+
+- **结构校验手写，不用 zod**：读取器在 `src/shared/level/format.ts`，试玩器也用；依赖规则 `shared-pure` 不许 `src/shared` 引用 zod 与 SDK，所以 §2 第 2 步按同样的条目手写（缺字段、未知字段、类型与范围、行数与行长、未知颜色键、调色板颜色不在全游戏调色板、同色重复、键未使用），全部收集、一次报全。Job 边界的 zod 合同（`src/server/job-schemas.ts`）只管形状。全游戏调色板由调用方传入（画作块维护 `PALETTE`）。
+- **由结构推出、不另查的条目**：「车颜色在画作中出现」（车的颜色是调色板键且每个键都在画作里出现）、「每列至少一辆车」（结构）、「至少一颗豆子能走出画作」（底边开放且至少一颗珠子即成立：底行有珠子即可走；底行全空时与它连通的空格区域必与某颗珠子相邻）。见证重放里「无空车位」不会出现（每步后等待车 ≤ 上限 ≤ 4 < 5）。
+- **「走完未胜」是不变量**：守恒成立、见证长度 = 车数且每步都被接受时，全部车发出后必胜（总有一颗珠子够得着，且它的颜色还有空座的等待车）；读取器把它当结算核心的缺陷抛错，不作为读取问题。
+- **问题的形状**：`{ path, code, message }`，`code` 英文（`FIELD_MISSING`、`FIELD_UNKNOWN`、`TYPE_INVALID`、`OUT_OF_RANGE`、`ROWS_COUNT`、`ROW_LENGTH`、`COLOR_UNKNOWN`、`PALETTE_*`、`COLUMN_EMPTY`、`BEADS_SEATS_MISMATCH`、`WITNESS_LENGTH`、`WITNESS_COLUMN`、`WITNESS_COLUMN_EMPTY`、`WITNESS_WAIT_CAPACITY`、`LEVEL_JSON_INVALID`），`message` 中文。
+- **件属性核对**：`validateLevelContent`（`src/server/level-content.ts`）核对 `width`、`height`、`beads`、`colors`、`cars`、`columns`、`max_seats`、`mean_seats`、`wait_capacity`；`mean_seats` = 珠子数 ÷ 车数四舍五入到 2 位小数（`levelFacts`，出关落件与校验用同一函数）。原件的规范 JSON 由 `levelJson` 给出（固定字段顺序、调色板键按字母序）。

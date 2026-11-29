@@ -122,3 +122,11 @@ visit(s):
 
 - 线程池经 `ctx.compute`（[ADR-0015](../../../../docs/adr/0015-job-tree-retry-cancel.md) §8），任务文件在 `src/server/`；结果确定、可整段重算。
 - 确定性与目录约束按 [ADR-0028](../../../../docs/adr/0028-shared-rules-determinism.md)。
+
+## 实现修订（2A，2026-11-30）
+
+- **代码位置**：`src/shared/rules/`（`board.ts` 编译形态、`core.ts` 结算核心、`algorithms.ts` A2/A4 与距离谓词）、`src/shared/solver/`（`table.ts`、`arena.ts` 按深度分层的后继缓冲、`solve.ts`、`readings.ts`）、`src/server/search/`（`climb.ts`、线程池任务文件 `tasks.ts`、`index.ts` 的 ComputeTask）。
+- **胜负表的记法**：值 `DEAD = 0`、`WIN = 1 + 列号`（获胜线的下一步）。同一核心配置的多次求解与便宜档共用一张表；求解碰到表里的 WIN 时沿记下的列号接出见证，所以共用表不丢见证。
+- **minDocks**：可解性对 D 单调（D 个车位的获胜序列在 D + 1 个车位下仍合法），从 5 往下遇到第一个无解即停；任一 D 预算用完记未知。
+- **状态布局**：ptr 每列 1 字节（某列超过 255 辆车时 2 字节）、等待车槽位数 = min(车位, 上限)（会话固定 6）、占用位集只编码有珠格。
+- **实测**（Apple M5、Node 26、单线程，`test/perf/solver.test.ts` 的固定关卡集：设计包 5 张真实画作按 12 条曲线行缩成格网 × 5 个排列，共 275 关）：精确求解 p50 0.09 ms、p99 1.1 ms、最长 23 ms；便宜档（64 局）p50 2.6 ms、p95 9.9 ms，终读（1 024 局）p50 34 ms、p95 128 ms；全枚举 272/275 关在 20 万状态内，p50 1.2 ms、p95 81 ms、最长 1.9 s（18 万状态）；挑战档上限大关（4 列 30 车 7 色、上限 2，16 关）全枚举最长 1.9 s（4 关触到 20 万上限），便宜档 64 局最长 32 ms、1 024 局最长 336 ms。与 ERP3 的对照：黄金向量逐步一致；60 个随机关 × 上限 1–4 共 240 次可解性一致，新求解器的 223 条见证在 ERP3 `verifyWitness` 下全部可赢、ERP3 的见证在新核心下全部可赢。

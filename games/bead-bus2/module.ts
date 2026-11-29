@@ -24,6 +24,8 @@ import {
   LevelSearchResult,
   LevelsMakeParams,
   levelCurve,
+  levelMeasureTask,
+  levelSearchTask,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
   ThemeRecordParams,
@@ -209,7 +211,8 @@ export const level = defineProduct({
   title_attribute: "title",
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
-  validate_content: () => notImplemented("2A"),
+  // 读取器与属性核对已就绪（`validateLevelContent`），差全游戏调色板：画作块（2B）合入后一行接上。
+  validate_content: () => notImplemented("3C (wire validateLevelContent with the 2B palette)"),
   default_grades: LEVEL_GRADES,
   appearance: { icon: "CAR", color: "ORANGE" },
 });
@@ -310,8 +313,8 @@ export const levelSearch = defineJob({
   params: LevelSearchParams,
   result: LevelSearchResult,
   timeout_ms: 30 * MINUTE,
-  async execute() {
-    return notImplemented("2A");
+  async execute(ctx, params) {
+    return ctx.compute(levelSearchTask, params);
   },
 });
 
@@ -327,8 +330,8 @@ export const levelMeasure = defineJob({
   params: LevelMeasureParams,
   result: LevelMeasureResult,
   timeout_ms: 30 * MINUTE,
-  async execute() {
-    return notImplemented("2A");
+  async execute(ctx, params) {
+    return ctx.compute(levelMeasureTask, params);
   },
 });
 
