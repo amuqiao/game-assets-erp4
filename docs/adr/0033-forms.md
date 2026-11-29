@@ -26,7 +26,7 @@ ERP3 自写 `SchemaForm`（641 行）、`condition-builder`（467 行）、`item
 
 ### 条件构建器
 
-M1 验证通过（ADR-0004 §M1 验证结论）：react-querybuilder + `@react-querybuilder/antd` 能压成两层结构（组间固定「或」、组内固定「且」、内层不再加组），值编辑器覆盖 `RANGE` / `LENGTH` / `EXISTS`，字段支持来源角色路径。用户裁定采用该成熟库，不手写 `Form.List`。适配（字段与运算符映射、值编辑器、与 `Condition` 互转）是白名单部件 `ConditionBuilder`，往返转换有单元测试。
+M1 验证通过（ADR-0004 §M1 验证结论）：react-querybuilder + `@react-querybuilder/antd` 能压成两层结构（组间固定「或」、组内固定「且」、内层不再加组），值编辑器覆盖 `RANGE` / `LENGTH` / `EXISTS`，字段支持来源角色路径。用户裁定采用该成熟库，不手写 `Form.List`。适配（字段与运算符映射、值编辑器、与 `Condition` 互转）是白名单部件 `ConditionBuilder`，往返转换有单元测试。两种形态：档位阶梯用两层（组间或、组内且，ADR-0023 §4）；素材库的属性条件用一组「且」，对应 `ItemQuery.conditions`（平铺数组）——档位筛选已承担「按规则分类」的或关系，M2 不为查询加组（agent 裁决，2026-11-29；需要在素材库按「或」筛选时，给 `ItemQuery` 加与阶梯同构的 `condition_groups`，先改 ADR-0040）。
 
 ### 选件器
 

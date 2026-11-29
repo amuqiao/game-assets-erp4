@@ -17,6 +17,9 @@ const port = (name: string): number => {
 // is proxied to the api, so the workbench calls it on its own origin.
 export default defineConfig(({ command }) => ({
   plugins: [react()],
+  // The Playwright layout server sets its own cache dir: Vite keeps its process lock and dependency cache there, so it
+  // runs beside the PM2 dev server instead of refusing to start (or sharing its cache).
+  cacheDir: process.env.ERP4_VITE_CACHE_DIR ?? "node_modules/.vite",
   server:
     command === "serve"
       ? {

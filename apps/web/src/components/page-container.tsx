@@ -11,6 +11,8 @@ export interface PageTab {
 }
 
 export interface PageContainerProps {
+  /** Only on a detail's own page (ADR-0034 §4): the way up, its last entry the object's name. */
+  readonly breadcrumb?: ReactNode;
   readonly title: ReactNode;
   /** Right of the title: at most one primary button (ADR-0032 §3). */
   readonly extra?: ReactNode;
@@ -23,6 +25,7 @@ export interface PageContainerProps {
 }
 
 export function PageContainer({
+  breadcrumb,
   title,
   extra,
   description,
@@ -42,6 +45,7 @@ export function PageContainer({
           padding: `${token.paddingSM}px ${token.paddingMD}px ${tabs ? 0 : token.paddingSM}px`,
         }}
       >
+        {breadcrumb ?? null}
         <Flex align="center" justify="space-between" gap="middle" wrap>
           <Typography.Title level={4} style={{ margin: 0 }}>
             {title}

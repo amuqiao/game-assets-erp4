@@ -124,6 +124,21 @@ export const REF_KIND: Readonly<Record<string, DictEntry>> = {
   EVIDENCE: neutral("引用证据"),
 };
 
+/**
+ * The reserved grade values (ADR-0023 §4). Grade ids are game data, not an OpenAPI enum, so this is outside the index;
+ * a game's own grades take their titles from the ladder (L2).
+ */
+export const RESERVED_GRADES: Readonly<Record<string, DictEntry>> = {
+  UNGRADED: { title: "未分级", tone: { kind: "grade", graded: false } },
+  PENDING: { title: "待判定", tone: { kind: "grade", graded: false } },
+};
+
+/** An item's marks and states that are not enums of the contract (ADR-0035 §2). */
+export const ITEM_MARKS = {
+  recommended: { title: "推荐", tone: MARK },
+  deleted: { title: "在回收站", tone: { kind: "attention", color: "warning" } },
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
 /** The index: OpenAPI enum schema name → its dictionary. */
 export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>> = {
   ComponentStatus: COMPONENT_STATUS,

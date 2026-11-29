@@ -12,12 +12,14 @@
   "dependencies": {
     "@ant-design/icons": "6.3.4",
     "@erp4/api-types": "workspace:*",
+    "@react-querybuilder/antd": "8.29.0",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
     "antd": "6.7.2",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-querybuilder": "8.29.0",
     "react-resizable": "4.0.2",
     "zod": "4.6.7"
   },

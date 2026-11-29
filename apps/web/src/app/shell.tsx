@@ -109,6 +109,7 @@ function Navigation({ gameId }: { readonly gameId: string }) {
         items={NAV_GROUPS.map((group) => ({
           key: group.title,
           label: group.title,
+          icon: <group.icon />,
           children: group.pages.map((entry) => ({
             key: entry.to,
             label: (

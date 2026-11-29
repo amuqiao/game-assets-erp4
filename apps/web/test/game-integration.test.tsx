@@ -55,10 +55,18 @@ test("a shared link opens the drawer without a way back; closing removes the obj
   await waitFor(() => expect(router.state.location.search).toEqual({}));
 });
 
-test("an unknown object in the URL says so; an invalid tab falls back to the default", async () => {
-  renderApp("/games/example/integration?tab=bogus&open=job-type%3Anope");
+test("an unknown object in the URL says so", async () => {
+  renderApp("/games/example/integration?open=job-type%3Anope");
   expect(await (await drawer()).findByText("没有这个 Job 类型")).toBeDefined();
-  expect(screen.getByRole("tab", { name: "Job 类型 2", selected: true })).toBeDefined();
+});
+
+test("an invalid search parameter is an error page whose 「清除参数」 reopens the page without them", async () => {
+  const router = renderApp("/games/example/integration?tab=bogus&extra=1");
+  expect(await screen.findByText("网址参数不正确")).toBeDefined();
+  expect(screen.getByText("无法识别的参数：tab、extra")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "清除参数" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  expect(await screen.findByRole("tab", { name: "Job 类型 2", selected: true })).toBeDefined();
 });
 
 test("the products tab lists products with their attribute counts", async () => {

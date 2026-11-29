@@ -21,7 +21,8 @@ test("the shell shows the brand and only the pages that exist", async () => {
   expect(within(nav).getByText("设置")).toBeDefined();
   expect(within(nav).getByRole("link", { name: "游戏接入" })).toBeDefined();
   expect(within(nav).getByRole("link", { name: "系统状态" })).toBeDefined();
-  expect(within(nav).queryByText("素材库")).toBeNull();
+  expect(within(nav).getByText("素材")).toBeDefined();
+  expect(within(nav).getByRole("link", { name: "素材库" })).toBeDefined();
   expect(within(nav).queryByText("生产")).toBeNull();
 });
 
@@ -39,6 +40,6 @@ test("switching the game keeps the page and shows the other game's data", async 
   await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/integration"));
   expect(await screen.findByText("卡牌实验（card-lab）· 错误码前缀 CARD")).toBeDefined();
   fireEvent.click(screen.getByRole("tab", { name: /产品/ }));
-  expect(await screen.findByText("卡牌")).toBeDefined();
+  expect(await screen.findByText("一张带元素、稀有度、费用与攻击的卡")).toBeDefined();
   expect(localStorage.getItem("erp4:last-game")).toBe("card-lab");
 });

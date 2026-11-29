@@ -29,7 +29,14 @@ export interface ListTableProps<T> {
   readonly activeRowKey?: string | undefined;
   /** Server-side paging; without it the table pages its rows locally (registry data, ADR-0034 §1). */
   readonly page?: { readonly current: number; readonly pageSize: number; readonly onChange: (page: number) => void };
+  /**
+   * Server-side sorting: a header with `sorter: true` and a controlled `sortOrder` reports clicks here (the column's
+   * key and the next order, null when the sort is cleared); the page writes it into the URL and fetches.
+   */
+  readonly onSort?: (key: string, order: SortOrder) => void;
 }
+
+export type SortOrder = "ascend" | "descend" | null;
 
 export const MIN_COLUMN_WIDTH = 48;
 export const MAX_COLUMN_WIDTH = 800;
@@ -124,6 +131,7 @@ export function ListTable<T extends object>({
   onRowClick,
   activeRowKey,
   page,
+  onSort,
 }: ListTableProps<T>) {
   const { token } = theme.useToken();
   const [widths, setWidths] = useState<Widths>(() => readWidths(widthKey));
@@ -159,6 +167,10 @@ export function ListTable<T extends object>({
       columns={tableColumns}
       rowKey={rowKey}
       components={{ header: { cell: HeaderCell } }}
+      onChange={(_pagination, _filters, sorter, extra) => {
+        if (extra.action !== "sort" || onSort === undefined || Array.isArray(sorter)) return;
+        onSort(String(sorter.columnKey), sorter.order ?? null);
+      }}
       pagination={
         page
           ? { current: page.current, pageSize: page.pageSize, total, onChange: page.onChange, showSizeChanger: false }

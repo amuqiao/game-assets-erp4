@@ -1,19 +1,34 @@
 import { expect, type Page, test } from "@playwright/test";
 import { GAMES, MANY_JOB_TYPES, PRODUCTS, SYSTEM_STATUS } from "../fixtures.ts";
+import {
+  CARD_LAB_PRODUCTS,
+  CARD_LADDER,
+  COUNTS_BY_GRADE,
+  COUNTS_BY_PRODUCT,
+  MANY_CARD_ROWS,
+} from "../item-fixtures.ts";
 
 const FIXTURES: Readonly<Record<string, unknown>> = {
   "/api/games": GAMES,
   "/api/games/example/products": PRODUCTS,
   "/api/games/example/job-types": MANY_JOB_TYPES,
   "/api/system-status": SYSTEM_STATUS,
+  "/api/games/card-lab/products": CARD_LAB_PRODUCTS,
+  "/api/games/card-lab/grade-ladders/card": CARD_LADDER,
+  "/api/games/card-lab/items:search": MANY_CARD_ROWS,
 };
+
+/** `items:count` answers by its grouping. */
+const countsOf = (body: string | null) =>
+  (JSON.parse(body ?? "{}") as { group_by?: string }).group_by === "PRODUCT" ? COUNTS_BY_PRODUCT : COUNTS_BY_GRADE;
 
 test.beforeEach(async ({ page }) => {
   // Only the api: the dev server's own modules live under /src/api/ too.
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
     (route) => {
-      const body = FIXTURES[new URL(route.request().url()).pathname];
+      const path = new URL(route.request().url()).pathname;
+      const body = path.endsWith("/items:count") ? countsOf(route.request().postData()) : FIXTURES[path];
       return body === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ json: body });
     },
   );
@@ -26,25 +41,36 @@ const top = async (page: Page, selector: string) =>
     .first()
     .evaluate((element) => element.getBoundingClientRect().top);
 
-test("the page header stays fixed and the table header sticks to the body's top while the body scrolls", async ({
-  page,
-}) => {
-  await page.goto("/games/example/integration");
-  await expect(page.getByText("步骤 49", { exact: true })).toBeAttached();
-  const bodyTop = await body(page).evaluate((element) => element.getBoundingClientRect().top);
-  const titleBefore = await top(page, "h4");
-  const headBefore = await top(page, "thead th");
-  expect(headBefore).toBeGreaterThan(bodyTop);
+const LONG_LISTS = [
+  { path: "/games/example/integration", last: "步骤 49" },
+  { path: "/games/card-lab/items", last: "fire-149-0" },
+];
 
-  await body(page).evaluate((element) => element.scrollTo(0, 1200));
-  await expect.poll(() => body(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(1000);
-  expect(await top(page, "h4")).toBe(titleBefore);
-  expect(Math.abs((await top(page, "thead th")) - bodyTop)).toBeLessThanOrEqual(1);
-  // The window itself never scrolls.
-  expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
-});
+for (const { path, last } of LONG_LISTS)
+  test(`the page header stays fixed and the table header sticks to the body's top while the body scrolls on ${path}`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    await expect(page.getByText(last, { exact: true })).toBeAttached();
+    const bodyTop = await body(page).evaluate((element) => element.getBoundingClientRect().top);
+    const titleBefore = await top(page, "h4");
+    const headBefore = await top(page, "thead th");
+    expect(headBefore).toBeGreaterThan(bodyTop);
 
-for (const path of ["/games/example/integration", "/games/example/system-status"]) {
+    await body(page).evaluate((element) => element.scrollTo(0, 1200));
+    await expect.poll(() => body(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(1000);
+    expect(await top(page, "h4")).toBe(titleBefore);
+    expect(Math.abs((await top(page, "thead th")) - bodyTop)).toBeLessThanOrEqual(1);
+    // The window itself never scrolls.
+    expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
+  });
+
+for (const path of [
+  "/games/example/integration",
+  "/games/example/system-status",
+  "/games/card-lab/items",
+  '/games/card-lab/items?view="card"',
+]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 4 })).toBeVisible();
