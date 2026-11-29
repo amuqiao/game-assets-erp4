@@ -127,9 +127,8 @@ export function TrashPage() {
       title: "标题",
       render: (_, row) => (
         <Flex gap="small" align="center">
-          {row.kind === "ITEM" ? (
-            <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={undefined} alt={row.title} size={32} />
-          ) : null}
+          {/* 件与册都有缩略图（册取第一个有件的格）；没有时显示占位，标题因此对齐。 */}
+          <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={undefined} alt={row.title} size={32} />
           <Typography.Text strong>{row.title}</Typography.Text>
         </Flex>
       ),
