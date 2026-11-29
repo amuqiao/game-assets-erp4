@@ -1,0 +1,160 @@
+import type { components } from "@erp4/api-types";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { beforeEach, expect, test } from "vitest";
+import { page } from "./fixtures.ts";
+import { CARD_LADDER, CARD_LINEAGE, itemId } from "./item-fixtures.ts";
+import { problem, server } from "./msw.ts";
+import { PLAYABLE_ITEM, PLAYERS, playShare } from "./play-fixtures.ts";
+import { renderApp } from "./render.tsx";
+
+type Share = components["schemas"]["PlayShare"];
+
+const REVOKE = /\/api\/games\/card-lab\/play-shares\/([^/]+):revoke$/;
+
+/** A listed share (P2 answers without the token and URLs). */
+const listed = (n: number, extra: Partial<Share> = {}): Share => {
+  const { token: _t, play_url: _p, lan_url: _l, ...share } = playShare("PLAY", n, false);
+  return { ...share, ...extra };
+};
+
+const ACTIVE = listed(1);
+const REVOKED = listed(2, {
+  state: "REVOKED",
+  revoked_at: "2026-11-29T06:30:00.000Z",
+  actions: { revoke: { allowed: false, reason_code: "PLAY_SHARE_ALREADY_REVOKED", reason: "分享已撤销" } },
+});
+const PREVIEW = { ...listed(3), purpose: "PREVIEW", player_id: "card_preview" } satisfies Share;
+
+let shares: Share[];
+const queries: URLSearchParams[] = [];
+const revokes: { id: string; client: string | null }[] = [];
+
+beforeEach(() => {
+  shares = [ACTIVE, REVOKED];
+  queries.length = 0;
+  revokes.length = 0;
+  server.use(
+    http.get("/api/games/card-lab/players", () => HttpResponse.json(PLAYERS)),
+    http.get("/api/games/card-lab/play-shares", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      queries.push(query);
+      const purposes = query.getAll("purpose");
+      const shown = (purposes.length === 0 ? shares.filter((s) => s.purpose === "PLAY") : shares).filter(
+        (s) => purposes.length === 0 || purposes.includes(s.purpose),
+      );
+      return HttpResponse.json({ ...page(shown), page_size: 50 });
+    }),
+    http.post(REVOKE, ({ request }) => {
+      const id = new URL(request.url).pathname.match(REVOKE)?.[1];
+      if (id === undefined) throw new Error("revoke without a share id");
+      revokes.push({ id, client: request.headers.get("x-client") });
+      shares = shares.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              state: "REVOKED",
+              revoked_at: "2026-11-29T07:00:00.000Z",
+              actions: { revoke: { allowed: false, reason_code: "PLAY_SHARE_ALREADY_REVOKED", reason: "分享已撤销" } },
+            }
+          : s,
+      );
+      const share = shares.find((s) => s.id === id);
+      return share ? HttpResponse.json(share) : problem(404, "PLAY_SHARE_NOT_FOUND", "分享不存在");
+    }),
+  );
+});
+
+const table = async () => within((await screen.findAllByRole("table"))[0] as HTMLElement);
+const rowOf = async (text: string) => {
+  const row = (await (await table()).findAllByText(text))[0]?.closest("tr");
+  if (!row) throw new Error(`no row with ${text}`);
+  return within(row);
+};
+
+test("the list shows PLAY shares by default with state, purpose, item, player and expiry", async () => {
+  renderApp("/games/card-lab/play-shares");
+  expect(await screen.findByRole("heading", { name: "试玩分享" })).toBeDefined();
+  const active = await rowOf("有效");
+  expect(active.getByText("试玩")).toBeDefined();
+  expect(active.getByText("fire-21-1")).toBeDefined();
+  expect(active.getByText("卡牌试玩")).toBeDefined();
+  const revoked = await rowOf("已撤销");
+  expect(revoked.getByText(/^已于 .+ 撤销$/)).toBeDefined();
+  // No purpose sent: the server's default (PLAY only); newest first; no create button on the page.
+  expect(queries[0]?.getAll("purpose")).toEqual([]);
+  expect(queries[0]?.getAll("sort")).toEqual(["-created_at"]);
+  expect(screen.queryByRole("button", { name: /^(新建|创建)/ })).toBeNull();
+});
+
+test("filters and the sort go to the server; preview shares are filtered in on purpose", async () => {
+  shares = [ACTIVE, REVOKED, PREVIEW];
+  const router = renderApp("/games/card-lab/play-shares");
+  await rowOf("有效");
+  expect(screen.queryByText("卡牌预览")).toBeNull();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "用途" }));
+  fireEvent.click(await screen.findByTitle("预览"));
+  await waitFor(() => expect(router.state.location.search).toEqual({ purpose: ["PLAY", "PREVIEW"] }));
+  expect(await screen.findByText("卡牌预览")).toBeDefined();
+  expect(queries.at(-1)?.getAll("purpose")).toEqual(["PLAY", "PREVIEW"]);
+  expect(screen.getByText("用途：试玩、预览")).toBeDefined();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "状态" }));
+  fireEvent.click(await screen.findByTitle("有效"));
+  await waitFor(() => expect(queries.at(-1)?.getAll("state")).toEqual(["ACTIVE"]));
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "排序" }));
+  fireEvent.click(await screen.findByTitle("最早到期"));
+  await waitFor(() => expect(queries.at(-1)?.getAll("sort")).toEqual(["expires_at"]));
+
+  fireEvent.click(screen.getByRole("button", { name: "清除全部" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ sort: "expires_at" }));
+});
+
+test("撤销 follows actions.revoke: confirmed, it revokes and the row rereads; a revoked share says why it cannot", async () => {
+  renderApp("/games/card-lab/play-shares");
+  const revoked = await rowOf("已撤销");
+  const disabled = revoked.getByRole("button", { name: "撤销" });
+  expect(disabled.hasAttribute("disabled")).toBe(true);
+  fireEvent.mouseEnter(disabled.parentElement as HTMLElement);
+  expect(await screen.findByText("分享已撤销")).toBeDefined();
+
+  const active = await rowOf("有效");
+  fireEvent.click(active.getByRole("button", { name: "撤销" }));
+  fireEvent.click(await screen.findByRole("button", { name: "撤 销" }));
+  await waitFor(() => expect(revokes).toEqual([{ id: ACTIVE.id, client: "WORKBENCH" }]));
+  expect(await screen.findByText("已撤销", { selector: ".ant-message *" })).toBeDefined();
+  await waitFor(() => expect(screen.queryByText("有效")).toBeNull());
+});
+
+test("a refused revoke shows the problem and rereads the list", async () => {
+  server.use(http.post(REVOKE, () => problem(409, "PLAY_SHARE_EXPIRED", "分享已过期")));
+  renderApp("/games/card-lab/play-shares");
+  const active = await rowOf("有效");
+  const before = queries.length;
+  fireEvent.click(active.getByRole("button", { name: "撤销" }));
+  fireEvent.click(await screen.findByRole("button", { name: "撤 销" }));
+  expect(await screen.findByText("分享已过期")).toBeDefined();
+  await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+});
+
+test("a row opens its item in the drawer", async () => {
+  server.use(
+    http.get("/api/games/card-lab/items/:id", () => HttpResponse.json(PLAYABLE_ITEM)),
+    http.get("/api/games/card-lab/items/:id/lineage", () => HttpResponse.json(CARD_LINEAGE)),
+    http.get("/api/games/card-lab/grade-ladders/:productId", () => HttpResponse.json(CARD_LADDER)),
+    http.get(
+      "/api/games/card-lab/items/:id/content",
+      () => new HttpResponse("x", { headers: { "Content-Type": "text/plain" } }),
+    ),
+    http.post(/\/api\/games\/card-lab\/items:search$/, () => HttpResponse.json({ ...page([]), page_size: 50 })),
+    http.post(/\/api\/games\/card-lab\/play-shares$/, () =>
+      HttpResponse.json(playShare("PREVIEW", 9, false), { status: 201 }),
+    ),
+  );
+  const router = renderApp("/games/card-lab/play-shares");
+  fireEvent.click((await rowOf("有效")).getByText("fire-21-1"));
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: `item:${itemId(1)}` }));
+  expect(await screen.findByRole("dialog")).toBeDefined();
+});

@@ -1,11 +1,14 @@
 // 新建生产 (ADR-0036 §2; list-page header, the body split into choices on the left and the parameter form on the right):
 // pick a product, then one of the Job types that make it (directly, or through the child type a batch or composite
 // runs) or one of their presets; the form is the type's parameter schema (`ParamsForm`), prefilled from the preset (its
-// `fill` keys left to the user) or from a Job (以此参数再生产); without either it starts from this browser's draft of
+// `fill` keys left to the user), from a Job (以此参数再生产) or with a piece of evidence in the type's evidence parameter
+// (用它重选, from a Job's candidates); without any it starts from this browser's draft of
 // the type, else from the parameters last submitted for it (ADR-0033). While typing, the server checks the parameters
 // (`validate_only`, 400 ms after the last change) and its field errors land on the fields. Submitting sends the form's
 // `Idempotency-Key` (one per opening of the form, so a second click cannot submit twice) and opens the new Job in
 // 生产记录. Only 「立即执行」 exists; schedules arrive in M5.
+
+import type { RJSFSchema } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Card, Empty, Flex, Result, Segmented, Skeleton, Typography, theme } from "antd";
 import type { ReactNode } from "react";
@@ -21,6 +24,7 @@ import {
 import { useJob } from "../../api/queries/jobs.ts";
 import { ProductIcon } from "../../components/item/item-thumb.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
+import { evidenceParam } from "../../components/params-form/params-form.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { ProductionForm } from "./production-form.tsx";
@@ -107,6 +111,12 @@ export function NewProductionPage() {
     return <Result status="404" title={`没有预设「${search.preset}」`} />;
   if (typeKey !== undefined && (jobType === undefined || !makes(jobType, product.id, all)))
     return <Result status="404" title={`「${jobType?.title ?? typeKey}」不能在这里新建`} />;
+  const reselect =
+    search.evidence === undefined || jobType === undefined
+      ? undefined
+      : evidenceParam(jobType.params_schema as RJSFSchema, search.evidence);
+  if (search.evidence !== undefined && (jobType === undefined || reselect === null))
+    return <Result status="404" title={`「${jobType?.title ?? "未选 Job 类型"}」不能凭证据重选`} />;
 
   const types = all.filter((entry) => makes(entry, product.id, all));
   const typePresets = presets.data.items.filter((p) => types.some((t) => t.type === p.job_type));
@@ -189,11 +199,11 @@ export function NewProductionPage() {
               }
             >
               <ProductionForm
-                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}`}
+                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}`}
                 gameId={gameId}
                 jobType={jobType}
                 all={all}
-                prefill={preset?.params ?? fromJob.data?.params}
+                prefill={preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
                 toFill={preset?.fill ?? []}
                 onSubmitted={(job) =>
                   void navigate({ to: "/games/$gameId/jobs", params: { gameId }, search: { open: `job:${job.id}` } })

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
-import { PlayHost } from "../src/components/play/play-host.tsx";
+import { fitScale, PlayHost, RESERVED_HEIGHT } from "../src/components/play/play-host.tsx";
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, CARD_LINEAGE, CARD_ROWS, COUNTS_BY_GRADE, COUNTS_BY_PRODUCT, itemId } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
@@ -57,6 +57,28 @@ test("SIZE sizes the frame", () => {
   post(frameOf("试玩器").contentWindow, { protocol: PROTOCOL, type: "SIZE", width: 480, height: 640 });
   expect(frameOf("试玩器").style.height).toBe("640px");
   expect(frameOf("试玩器").style.width).toBe("480px");
+});
+
+test("a frame taller than the window shrinks to fit, width and height alike, centred in its column", () => {
+  expect(fitScale({ width: 480, height: 640 }, 0, 700)).toBe((700 - RESERVED_HEIGHT) / 640);
+  expect(fitScale({ width: 480, height: 640 }, 240, 2000)).toBe(0.5);
+  expect(fitScale({ width: 200, height: 100 }, 1000, 2000)).toBe(1);
+  const height = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
+  try {
+    render(<PlayHost src="about:blank" title="试玩器" until="READY" />);
+    post(frameOf("试玩器").contentWindow, { protocol: PROTOCOL, type: "SIZE", width: 480, height: 640 });
+    const scale = (700 - RESERVED_HEIGHT) / 640;
+    // The player keeps the size it reported; the frame is scaled as a whole inside a box of the scaled size.
+    expect(frameOf("试玩器").style.height).toBe("640px");
+    expect(frameOf("试玩器").style.transform).toBe(`scale(${scale})`);
+    const box = frameOf("试玩器").parentElement as HTMLElement;
+    expect(box.style.height).toBe(`${640 * scale}px`);
+    expect(box.style.width).toBe(`${480 * scale}px`);
+    expect(box.style.margin).toBe("0px auto");
+  } finally {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  }
 });
 
 test("ERROR shows the player's problem and ends the loading state", () => {

@@ -347,3 +347,11 @@ test("publishing sends If-Match; the reread published album enables withdraw, wh
   expect(writes[1]?.ifMatch).toBe('"rev-2"');
   await waitFor(() => expect(screen.getByRole("button", { name: /发\s?布$/ })).toHaveProperty("disabled", false));
 });
+
+test("a cell tile shows its item's whole name on hover (the tile cuts it short)", async () => {
+  renderApp(EDITOR);
+  await map();
+  const tile = await rows().findByRole("button", { name: "第 1 格：card-1" });
+  fireEvent.mouseEnter(tile);
+  expect((await screen.findByRole("tooltip")).textContent).toBe("card-1");
+});
