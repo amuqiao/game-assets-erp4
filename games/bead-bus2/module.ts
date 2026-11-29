@@ -25,6 +25,8 @@ import {
   LevelSearchResult,
   LevelsMakeParams,
   levelCurve,
+  levelMeasureTask,
+  levelSearchTask,
   runArtGenerate,
   THEME_PRESETS,
   THEME_TEXT_MAX,
@@ -32,6 +34,7 @@ import {
   ThemeRecordParams,
   themeItem,
   validateArtworkContent,
+  validateLevelContent,
   validateThemeContent,
 } from "./src/server/index.ts";
 import {
@@ -40,6 +43,7 @@ import {
   DOCKS,
   high32,
   LEVEL_LIMITS,
+  PALETTE,
   PALETTE_SIZE,
   rowTitle,
   SEAT_MAX,
@@ -215,7 +219,13 @@ export const level = defineProduct({
   title_attribute: "title",
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
-  validate_content: () => notImplemented("2A"),
+  // 严格读取关卡、重放见证并核对属性；调色板用全游戏的 25 色（与画作同一张表）。
+  validate_content: (content, attributes) =>
+    validateLevelContent(
+      content,
+      attributes,
+      PALETTE.map((p) => p.hex),
+    ),
   default_grades: LEVEL_GRADES,
   appearance: { icon: "CAR", color: "ORANGE" },
 });
@@ -312,8 +322,8 @@ export const levelSearch = defineJob({
   params: LevelSearchParams,
   result: LevelSearchResult,
   timeout_ms: 30 * MINUTE,
-  async execute() {
-    return notImplemented("2A");
+  async execute(ctx, params) {
+    return ctx.compute(levelSearchTask, params);
   },
 });
 
@@ -329,8 +339,8 @@ export const levelMeasure = defineJob({
   params: LevelMeasureParams,
   result: LevelMeasureResult,
   timeout_ms: 30 * MINUTE,
-  async execute() {
-    return notImplemented("2A");
+  async execute(ctx, params) {
+    return ctx.compute(levelMeasureTask, params);
   },
 });
 
