@@ -1,6 +1,7 @@
 // 产品与档位 (ADR-0036 §2, list template, can show cards): the game's products (G2, registry data: one whole list,
 // filtered and paged locally) with their item counts (`items:count` by product, one request); a row or a card opens the
-// product in the detail drawer — attributes, source roles, the read-only grade ladder and the count of every grade.
+// product in the detail drawer — attributes, source roles, the read-only grade ladder and the count of every grade;
+// j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Flex, Result, Typography } from "antd";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { DetailDrawer, useDrawerHistory } from "../../components/detail-drawer.t
 import { ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
+import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { type ListColumn, ListTable, orDash } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
@@ -47,14 +49,22 @@ export function ProductsPage() {
         state: options.drawer === undefined ? {} : { drawer: options.drawer },
       }),
   );
+  const list = products.data?.items ?? [];
+  const openId = search.open?.slice("product:".length);
+  const view = search.view ?? "table";
+  // The rows shown: the card page, or the whole list (the table pages it locally by 50; a game has fewer products).
+  const shown = view === "card" ? list.slice((cardPage - 1) * LOCAL_PAGE_SIZE, cardPage * LOCAL_PAGE_SIZE) : list;
+  const cursor = useRowCursor({
+    keys: shown.map((row) => row.id),
+    drawerOpen: search.open !== undefined,
+    openKey: openId,
+    onOpen: (id) => drawer.openFromList(`product:${id}`),
+  });
   if (products.isError)
     return <Alert type="error" showIcon title={errorTitle(products.error)} style={{ margin: 16 }} />;
 
-  const list = products.data?.items ?? [];
   const count = (id: string) => counts.data?.groups.find((g) => g.key === id)?.count ?? (counts.data ? 0 : undefined);
-  const openId = search.open?.slice("product:".length);
   const openProduct = list.find((p) => p.id === openId);
-  const view = search.view ?? "table";
   const columns: ListColumn<Product>[] = [
     {
       key: "title",
@@ -98,7 +108,7 @@ export function ProductsPage() {
         <Toolbar view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }) }} />
         {view === "card" ? (
           <CardGrid<Product>
-            dataSource={list.slice((cardPage - 1) * LOCAL_PAGE_SIZE, cardPage * LOCAL_PAGE_SIZE)}
+            dataSource={shown}
             total={list.length}
             loading={products.isPending}
             rowKey={(row) => row.id}
@@ -108,7 +118,7 @@ export function ProductsPage() {
             }
             status={(row) => <ProductState product={row} />}
             onOpen={(row) => drawer.openFromList(`product:${row.id}`)}
-            activeKey={openId}
+            activeKey={cursor}
             page={{ current: cardPage, pageSize: LOCAL_PAGE_SIZE, onChange: setCardPage }}
           />
         ) : (
@@ -120,7 +130,7 @@ export function ProductsPage() {
             rowKey={(row) => row.id}
             widthKey={`${gameId}:products-and-grades`}
             onRowClick={(row) => drawer.openFromList(`product:${row.id}`)}
-            activeRowKey={openId}
+            activeRowKey={cursor}
           />
         )}
       </Flex>

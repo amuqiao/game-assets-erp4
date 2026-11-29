@@ -64,7 +64,7 @@
 | @tanstack/react-virtual | 3.14.28，MIT | `apps/web` | 册编辑的册位行虚拟化，固定行高（ADR-0032 `SlotRows`） | 已在上表批准，M3 安装 |
 
 - **不引入拖拽库**（dnd-kit 等）：册编辑的需求没有拖动，放置走选中格面板（ADR-0026）。
-- **`react-hotkeys-hook` 待定**：j / k 切换先由 F1 调研它在中文输入法组合输入（`isComposing`）期间的行为；不合格则用原生 `keydown` 加组合输入判断，结论写回本节。
+- **`react-hotkeys-hook` 5.4.0（MIT，`apps/web` 运行时，F1 引入）**：列表 j / k、↑ / ↓、Enter（`components/list/use-row-cursor.ts`）。**实现已核实**（5.4.0 `dist/index.js`）：① 焦点在 `input` / `textarea` / `select` 及 `textbox`、`searchbox`、`radio`、`option` 等角色上默认忽略（`isKeyboardEventTriggeredByInput`，`enableOnFormTags` 才放开），`contenteditable` 默认忽略；② **没有任何组合输入判断**（全文无 `isComposing` / 229），且默认按物理键 `code` 匹配——输入法组合中按 J 键送出 `key: "Process"`、`code: "KeyJ"`，会命中 `j`；组合输入只发生在可编辑元素里，被 ① 挡住，但不能依赖，所以用它的 `ignoreEventWhen` 补 `isComposing || keyCode === 229`，并开 `useKey` 按产出字符匹配（跟随键盘布局）；③ 作用域：不包 `HotkeysProvider` 时声明了 `scopes` 的快捷键永不触发、不声明则全局生效，本项目不用作用域，抽屉开关由钩子自己判断；④ 模块加载时在 `document` 上挂 keydown / keyup 记录按下的键（副作用小）。满足需求，按 AGENTS §4「成熟依赖优先」引入；放弃原生 `keydown` 自写（需要自己处理表单元素、`contenteditable`、修饰键与重复监听）。顶栏 `n` 仍是 M2 的原生监听，未迁移（范围外）。
 
 ## 备选方案
 

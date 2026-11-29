@@ -357,3 +357,99 @@ test("an api refusal of the query shows its title", async () => {
   renderApp("/games/card-lab/items");
   expect(await screen.findByText("条件里的属性不存在")).toBeDefined();
 });
+
+/** Presses a key where the focus is, as the browser sends it. */
+const press = (key: string, init: Partial<KeyboardEventInit> & { keyCode?: number } = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+const highlighted = () => document.querySelector("tr[aria-selected=true]")?.getAttribute("data-row-key");
+
+test("j / k and ↑ / ↓ move the highlight through the rows; Enter opens the highlighted one", async () => {
+  const router = renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  press("j");
+  expect(highlighted()).toBe(itemId(1));
+  expect(document.activeElement?.getAttribute("data-row-key")).toBe(itemId(1));
+  press("ArrowDown");
+  press("j");
+  expect(highlighted()).toBe(itemId(3));
+  press("j");
+  expect(highlighted()).toBe(itemId(3));
+  press("k");
+  press("ArrowUp");
+  expect(highlighted()).toBe(itemId(1));
+  // Nothing focused: the page-wide Enter opens the highlighted row.
+  (document.activeElement as HTMLElement).blur();
+  press("Enter");
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: `item:${itemId(1)}` }));
+});
+
+test("with the drawer open, j replaces the open row with the next and drops the way back", async () => {
+  server.use(
+    http.post(SEARCH, () =>
+      HttpResponse.json({ ...page([{ ...CARD_ROWS[0], ...COMBO_ITEM }, CARD_ROWS[1]]), page_size: 50 }),
+    ),
+  );
+  const router = renderApp("/games/card-lab/items?product=%22combo%22");
+  fireEvent.click(await screen.findByText("烈焰潮汐"));
+  const lineage = within(await (await drawer()).findByRole("region", { name: "来源链" }));
+  fireEvent.click(await lineage.findByText("fire-21-1（卡）"));
+  expect(await (await drawer()).findByRole("button", { name: "← 返回：烈焰潮汐" })).toBeDefined();
+  const length = router.history.length;
+
+  press("j");
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo", open: `item:${itemId(2)}` }));
+  expect(router.history.length).toBe(length);
+  expect((await drawer()).queryByRole("button", { name: /← 返回/ })).toBeNull();
+  // Closing still goes back to before the drawer opened.
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo" }));
+});
+
+test("keys of an IME composition and keys typed into the search box do not move the highlight", async () => {
+  renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  press("j", { isComposing: true });
+  press("j", { keyCode: 229 });
+  press("Process", { code: "KeyJ", keyCode: 229 });
+  expect(highlighted()).toBeUndefined();
+  const box = screen.getByRole("searchbox", { name: "搜索" });
+  box.focus();
+  press("j");
+  press("ArrowDown");
+  expect(highlighted()).toBeUndefined();
+  box.blur();
+  press("j");
+  expect(highlighted()).toBe(itemId(1));
+});
+
+const ITEM_VIEWS = "erp4:saved-views:card-lab:items";
+
+test("常用视图 saves the filters, sort and view in this browser, applies and deletes them", async () => {
+  const router = renderApp(
+    `/games/card-lab/items?grade=${encodeURIComponent('["challenge"]')}&sort=%22title%22&view=%22card%22&page=2`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /常用视图/ }));
+  expect(await screen.findByText("还没有常用视图")).toBeDefined();
+  fireEvent.change(screen.getByRole("textbox", { name: "视图名称" }), { target: { value: " 挑战卡 " } });
+  fireEvent.click(screen.getByRole("button", { name: "保存视图" }));
+  const saved = [{ name: "挑战卡", search: { product: "card", grade: ["challenge"], sort: "title", view: "card" } }];
+  expect(JSON.parse(localStorage.getItem(ITEM_VIEWS) ?? "null")).toEqual(saved);
+
+  router.navigate({ to: ".", search: {} as never });
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  const list = within(await screen.findByRole("list", { name: "常用视图列表" }));
+  fireEvent.click(list.getByRole("button", { name: "挑战卡" }));
+  await waitFor(() => expect(router.state.location.search).toEqual(saved[0]?.search));
+
+  fireEvent.click(await screen.findByRole("button", { name: /常用视图/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "删除「挑战卡」" }));
+  expect(localStorage.getItem(ITEM_VIEWS)).toBeNull();
+  expect(await screen.findByText("还没有常用视图")).toBeDefined();
+});
+
+test("stored views that no longer parse are dropped with a notice", async () => {
+  localStorage.setItem(ITEM_VIEWS, JSON.stringify([{ name: "旧", search: { grade: "challenge" } }]));
+  renderApp("/games/card-lab/items");
+  expect(await screen.findByText("本机保存的常用视图已损坏，已丢弃")).toBeDefined();
+  expect(localStorage.getItem(ITEM_VIEWS)).toBeNull();
+});

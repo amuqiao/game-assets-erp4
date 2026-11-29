@@ -1,5 +1,5 @@
 // The list toolbar (ADR-0034 §1, white-listed in ADR-0032 §2), one layout for every list:
-//   [search] [main filters] [filter entry]                           [sort] [view 表格|卡片] [列]
+//   [search] [main filters] [filter entry]                [sort] [view 表格|卡片] [列] [常用视图]
 // The page decides what goes in each slot; the toolbar only arranges them. No search box without a search ability;
 // the view switch only on object lists that can show cards.
 import { AppstoreOutlined, TableOutlined } from "@ant-design/icons";
@@ -18,9 +18,11 @@ export interface ToolbarProps {
   readonly view?: { readonly value: ListView; readonly onChange: (view: ListView) => void };
   /** Right of the view switch: the column setting (`ColumnSetting`). */
   readonly columns?: ReactNode;
+  /** Last on the right: the saved views (`SavedViews`). */
+  readonly views?: ReactNode;
 }
 
-export function Toolbar({ search, filters, sort, view, columns }: ToolbarProps) {
+export function Toolbar({ search, filters, sort, view, columns, views }: ToolbarProps) {
   const [draft, setDraft] = useState(search?.value ?? "");
   // A search applied elsewhere (a chip cleared, the URL changed) replaces what is typed.
   useEffect(() => setDraft(search?.value ?? ""), [search?.value]);
@@ -54,6 +56,7 @@ export function Toolbar({ search, filters, sort, view, columns }: ToolbarProps) 
           />
         ) : null}
         {columns}
+        {views}
       </Flex>
     </Flex>
   );

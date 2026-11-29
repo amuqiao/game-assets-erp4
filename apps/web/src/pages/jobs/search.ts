@@ -27,5 +27,19 @@ export const jobsSearch = z.strictObject({
 
 export type JobsSearch = z.output<typeof jobsSearch>;
 
+/**
+ * What a saved view of the records keeps (ADR-0034 §1): filters and view, not page or drawer. The time filter is left
+ * out: it is stored as an absolute instant (`from`), which a view reopened days later would turn into a stale range.
+ */
+export const jobsViewSearch = jobsSearch.omit({ page: true, open: true, from: true });
+
+export type JobsView = z.output<typeof jobsViewSearch>;
+
+/** The saved-view part of the URL state, absent keys left out. */
+export const jobsViewOf = (search: JobsSearch): JobsView => {
+  const { page: _page, open: _open, from: _from, ...view } = search;
+  return view;
+};
+
 /** A Job's own page takes no search parameters. */
 export const jobPageSearch = z.strictObject({});
