@@ -470,6 +470,9 @@ importers:
       '@erp4/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -486,6 +489,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      msw:
+        specifier: 3.0.7
+        version: 3.0.7(@types/node@26.6.11)(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -641,7 +647,7 @@ importers:
         version: 5.12.8
       fastify-zod-openapi:
         specifier: 5.7.0
-        version: 5.7.0(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(zod@4.6.7)
+        version: 5.7.0(@fastify/swagger-ui@6.1.4)(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(zod@4.6.7)
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -6665,7 +6671,7 @@ snapshots:
 
   fastify-plugin@6.0.1: {}
 
-  fastify-zod-openapi@5.7.0(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(zod@4.6.7):
+  fastify-zod-openapi@5.7.0(@fastify/swagger-ui@6.1.4)(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(zod@4.6.7):
     dependencies:
       '@fastify/error': 4.3.0
       fast-json-stringify: 7.3.10
@@ -6675,6 +6681,7 @@ snapshots:
       zod-openapi: 5.4.6(zod@4.6.7)
     optionalDependencies:
       '@fastify/swagger': 9.9.5(supports-color@7.2.0)
+      '@fastify/swagger-ui': 6.1.4
 
   fastify@5.12.8:
     dependencies:
