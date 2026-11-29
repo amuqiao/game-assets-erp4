@@ -3,7 +3,8 @@
 // the Job's tree) and the frozen parameters and result folded as JSON. Actions follow the Job's `actions` (ADR-0010):
 // 重试 (from the root, or a failed node of its chain), 取消, 以此参数再生产 (to 新建生产, prefilled from this Job; not
 // shown for a type that cannot be submitted at all, such as an object action, ADR-0014 §3). An album action
-// (allocate, export) shows its own result summary and, refused by an exporter, its problems.
+// (allocate, export) shows its own result summary and, refused by an exporter, its problems. A Job that buys images shows
+// its tree's candidate images (evidence) with 「用它重选」.
 import { DownOutlined, ExpandOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,6 +32,7 @@ import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-d
 import { DictTag } from "../../components/status-tag.tsx";
 import { COST_STATUS } from "../../dicts/index.ts";
 import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/format.ts";
+import { buysImages, JobEvidence } from "./job-evidence.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
 import { AlbumActionResult, FailureProblems, isAlbumAction } from "./object-action.tsx";
@@ -246,6 +248,11 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
       <Section title={isAlbumAction(job) ? "结果" : "产出"}>
         {isAlbumAction(job) ? <AlbumActionResult gameId={gameId} job={job} /> : <JobOutputs {...shared} />}
       </Section>
+      {jobTypes.data !== undefined && buysImages(job.type, jobTypes.data.items) ? (
+        <Section title="候选图">
+          <JobEvidence gameId={gameId} job={job} all={jobTypes.data.items} />
+        </Section>
+      ) : null}
       <Section title="输入件">
         <JobInputs {...shared} />
       </Section>

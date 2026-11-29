@@ -1,14 +1,23 @@
 // The parameter form's reference widgets (ADR-0033): `x-ref.kind = ITEM` is the item picker over the referenced
 // product's items (`items:search`, the chosen item read by id); `GRADE` is a select of the referenced product's grades
-// (the ladder, L2). They are rjsf widgets the page hands to `ParamsForm`; the game comes from the route.
+// (the ladder, L2); `EVIDENCE` is the evidence picker over the game's live evidence (M1, optionally one Job tree's; the
+// chosen evidence read by id). They are rjsf widgets the page hands to `ParamsForm`; the game comes from the route.
 import type { WidgetProps } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";
 import { Select } from "antd";
 import { useState } from "react";
+import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
+import { useEvidence } from "../../api/queries/images.ts";
 import { useGradeLadder, useItemSearch, useItemsByIds } from "../../api/queries/items.ts";
+import {
+  EVIDENCE_PAGE_SIZE,
+  EvidencePicker,
+  type EvidencePickerQuery,
+} from "../../components/forms/evidence-picker.tsx";
 import { ItemPicker, PICKER_PAGE_SIZE, type PickerQuery } from "../../components/forms/item-picker.tsx";
 import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { evidenceContentUrl } from "../../lib/urls.ts";
 
 const route = getRouteApi("/games/$gameId/production/new");
 
@@ -78,6 +87,35 @@ export function GradeRefWidget(props: WidgetProps) {
       options={(ladder.data?.grades ?? []).map((grade) => ({ value: grade.id, label: grade.title }))}
       onChange={(grade) => props.onChange(grade ?? undefined)}
       style={{ minWidth: 200 }}
+    />
+  );
+}
+
+export function EvidenceRefWidget(props: WidgetProps) {
+  const { gameId } = route.useParams();
+  const [query, setQuery] = useState<EvidencePickerQuery>({ rootJobId: "", page: 1 });
+  const [open, setOpen] = useState(false);
+  const value = typeof props.value === "string" && props.value !== "" ? props.value : undefined;
+  const rows = useEvidence(
+    gameId,
+    { ...(query.rootJobId ? { root_job_id: query.rootJobId } : {}), page: query.page, page_size: EVIDENCE_PAGE_SIZE },
+    open,
+  );
+  const chosen = useEvidence(gameId, { id: value === undefined ? [] : [value] }, value !== undefined);
+  return (
+    <EvidencePicker
+      id={props.id}
+      value={value}
+      onChange={(evidenceId) => props.onChange(evidenceId)}
+      chosen={chosen.data === undefined ? undefined : (chosen.data.items.find((e) => e.id === value) ?? null)}
+      rows={rows.data}
+      loading={rows.isFetching}
+      error={rows.error || chosen.error ? errorTitle(rows.error ?? chosen.error) : null}
+      query={query}
+      onQuery={setQuery}
+      imageUrl={(evidenceId) => evidenceContentUrl(gameId, evidenceId)}
+      onOpenChange={setOpen}
+      disabled={props.disabled === true || props.readonly === true}
     />
   );
 }

@@ -6,7 +6,7 @@
 // slot is arithmetic (`scrollToSlot`), not a measurement of rendered rows. A plan being previewed lays its ghost over
 // a cell (`ghostOf`: the page composes it), and the tile's label says what the plan does there.
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Flex, Typography, theme } from "antd";
+import { Flex, Tooltip, Typography, theme } from "antd";
 import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Cell } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
@@ -200,56 +200,60 @@ function CellTile({ gameId, cell, position, product, selected, onSelect, ghost }
   const { token } = theme.useToken();
   const item = cell.item;
   const caption = cellCaption(cell, product);
+  const deleted = item !== null && !item.purged && item.deleted_at !== null;
+  // The tile is narrow and its title cut short: hovering shows the whole name (attributes stay in the cell panel).
+  const fullName = deleted ? `${caption}（${ITEM_MARKS.deleted.title}）` : caption;
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      aria-label={`第 ${position + 1} 格：${caption}${ghost ? `；方案：${ghost.label}` : ""}`}
-      onClick={onSelect}
-      style={{
-        position: "relative",
-        width: TILE_WIDTH,
-        flex: "none",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 4,
-        padding: 4,
-        background: selected ? token.colorPrimaryBg : "transparent",
-        border: `${selected ? 2 : 1}px ${item === null ? "dashed" : "solid"} ${
-          selected ? token.colorPrimary : token.colorBorder
-        }`,
-        borderRadius: token.borderRadius,
-        cursor: "pointer",
-      }}
-    >
-      {item === null || item.purged ? (
-        <div
-          aria-hidden
-          style={{
-            width: THUMB,
-            height: THUMB,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: token.colorTextQuaternary,
-          }}
-        >
-          {item === null ? "空" : "—"}
-        </div>
-      ) : (
-        <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={THUMB} />
-      )}
-      <Typography.Text
-        ellipsis
-        {...(item === null ? { type: "secondary" as const } : {})}
-        delete={item !== null && !item.purged && item.deleted_at !== null}
-        title={item !== null && !item.purged && item.deleted_at !== null ? ITEM_MARKS.deleted.title : caption}
-        style={{ width: "100%", fontSize: token.fontSizeSM, textAlign: "center" }}
+    <Tooltip title={fullName} mouseEnterDelay={0.3}>
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-label={`第 ${position + 1} 格：${caption}${ghost ? `；方案：${ghost.label}` : ""}`}
+        onClick={onSelect}
+        style={{
+          position: "relative",
+          width: TILE_WIDTH,
+          flex: "none",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 4,
+          padding: 4,
+          background: selected ? token.colorPrimaryBg : "transparent",
+          border: `${selected ? 2 : 1}px ${item === null ? "dashed" : "solid"} ${
+            selected ? token.colorPrimary : token.colorBorder
+          }`,
+          borderRadius: token.borderRadius,
+          cursor: "pointer",
+        }}
       >
-        {item === null ? (product?.title ?? cell.product_id) : caption}
-      </Typography.Text>
-      {ghost?.node}
-    </button>
+        {item === null || item.purged ? (
+          <div
+            aria-hidden
+            style={{
+              width: THUMB,
+              height: THUMB,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: token.colorTextQuaternary,
+            }}
+          >
+            {item === null ? "空" : "—"}
+          </div>
+        ) : (
+          <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={THUMB} />
+        )}
+        <Typography.Text
+          ellipsis
+          {...(item === null ? { type: "secondary" as const } : {})}
+          delete={deleted}
+          style={{ width: "100%", fontSize: token.fontSizeSM, textAlign: "center" }}
+        >
+          {item === null ? (product?.title ?? cell.product_id) : caption}
+        </Typography.Text>
+        {ghost?.node}
+      </button>
+    </Tooltip>
   );
 }

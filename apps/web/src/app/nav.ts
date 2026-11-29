@@ -11,7 +11,9 @@ export interface NavPage {
     | "/games/$gameId/items"
     | "/games/$gameId/albums"
     | "/games/$gameId/products"
+    | "/games/$gameId/operators"
     | "/games/$gameId/integration"
+    | "/games/$gameId/play-shares"
     | "/games/$gameId/system-status";
   readonly title: string;
 }
@@ -45,7 +47,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: SettingOutlined,
     pages: [
       { to: "/games/$gameId/products", title: "产品与档位" },
+      { to: "/games/$gameId/operators", title: "算子" },
       { to: "/games/$gameId/integration", title: "游戏接入" },
+      { to: "/games/$gameId/play-shares", title: "试玩分享" },
       { to: "/games/$gameId/system-status", title: "系统状态" },
     ],
   },

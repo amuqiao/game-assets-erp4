@@ -1,5 +1,6 @@
 // 新建生产's URL state (ADR-0033 预填 through the URL): the product, the Job type, a preset to start from, or a Job whose
-// parameters to start from (以此参数再生产). Parsed strictly: an unknown key or a malformed value is an error page.
+// parameters to start from (以此参数再生产), or a piece of evidence to pick again (用它重选: the type's evidence parameter
+// prefilled). Parsed strictly: an unknown key or a malformed value is an error page.
 import { z } from "zod";
 
 export const newProductionSearch = z.strictObject({
@@ -7,6 +8,10 @@ export const newProductionSearch = z.strictObject({
   type: z.string().min(1).optional(),
   preset: z.string().min(1).optional(),
   from_job: z
+    .string()
+    .regex(/^[0-9a-f-]{36}$/)
+    .optional(),
+  evidence: z
     .string()
     .regex(/^[0-9a-f-]{36}$/)
     .optional(),

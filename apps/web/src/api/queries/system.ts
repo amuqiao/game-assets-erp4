@@ -8,9 +8,10 @@ export type SystemStatus = components["schemas"]["SystemStatus"];
 
 export const SYSTEM_STATUS_POLL_MS = 10_000;
 
-export const useSystemStatus = () =>
+export const useSystemStatus = (enabled = true) =>
   useQuery({
     queryKey: ["platform", "system-status"],
     queryFn: async () => unwrap(await api.GET("/api/system-status")),
     refetchInterval: SYSTEM_STATUS_POLL_MS,
+    enabled,
   });

@@ -1,6 +1,7 @@
 // The Job parameter form (ADR-0033, white-listed in ADR-0032 §2): rjsf with its antd theme over the type's
 // `params_schema` (JSON Schema 2020-12, Ajv2020). This file is the only place the workbench walks a parameter schema
-// (`uiSchemaOf`): `x-ref` fields get the page's reference widgets (件 → a picker, 档位 → the ladder's grades), enums get
+// (`uiSchemaOf`, `evidenceParam`): `x-ref` fields get the page's reference widgets (件 → a picker, 档位 → the ladder's
+// grades, 证据 → the evidence picker), enums get
 // their Chinese titles where the contract has them (`oneOf` const options with titles natively, as the SDK's `choice()` publishes them; the platform's `preference` from the
 // type's declared preferences), and untitled reserved parameters their platform words. Ajv hints show while typing
 // (`liveValidate`), in Chinese; the server's check (`validate_only`) is the authority, its `errors[]` land on the fields
@@ -22,7 +23,7 @@ export interface ParamsFormProps {
   readonly onSubmit: (formData: Record<string, unknown>) => void;
   /** The server check's field errors (`errors[]` of the problem). */
   readonly serverErrors: readonly { readonly pointer: string; readonly message: string }[];
-  readonly refWidgets: { readonly ITEM: RefWidget; readonly GRADE: RefWidget };
+  readonly refWidgets: { readonly ITEM: RefWidget; readonly GRADE: RefWidget; readonly EVIDENCE: RefWidget };
   /** Titles of enum values by parameter name, where the schema carries none (`preference`). */
   readonly enumTitles: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Titles of parameters the schema leaves untitled (the reserved `preference`, `target_grade`). */
@@ -47,7 +48,7 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: ParamsFormPro
   if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
     ui["ui:widget"] = ref.kind === "ITEM" ? "itemRef" : "gradeRef";
     ui["ui:options"] = { product: ref.product };
-  }
+  } else if (ref?.kind === "EVIDENCE") ui["ui:widget"] = "evidenceRef";
   if (name !== undefined && schema.title === undefined && props.paramTitles[name] !== undefined)
     ui["ui:title"] = props.paramTitles[name];
   const titles = name === undefined ? undefined : props.enumTitles[name];
@@ -68,6 +69,21 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: ParamsFormPro
 export function uiSchemaOf(props: ParamsFormProps): UiSchema {
   const ui = uiOf(props.schema, undefined, props) as Record<string, Record<string, unknown>>;
   return ui;
+}
+
+/**
+ * The first top-level parameter referencing evidence (`x-ref.kind = EVIDENCE`, itself or as an array's items) and the
+ * parameters that pick `evidenceId` again through it; null when the schema takes no evidence (用它重选).
+ */
+export function evidenceParam(schema: RJSFSchema, evidenceId: string): Record<string, unknown> | null {
+  for (const [key, child] of Object.entries(asSchema(schema.properties) ?? {})) {
+    const node = asSchema(child);
+    if (node === undefined) continue;
+    if (refOf(node)?.kind === "EVIDENCE") return { [key]: evidenceId };
+    const items = asSchema(node.items);
+    if (items !== undefined && refOf(items)?.kind === "EVIDENCE") return { [key]: [evidenceId] };
+  }
+  return null;
 }
 
 const LIMIT_WORDS: Readonly<Record<string, (limit: unknown) => string>> = {
@@ -137,6 +153,7 @@ export function serverErrorSchema(
 
 export function ParamsForm(props: ParamsFormProps) {
   const form = useRef<{ submit: () => void } | null>(null);
+  const { ITEM: itemRef, GRADE: gradeRef, EVIDENCE: evidenceRef } = props.refWidgets;
   // Ajv's hints show from the first edit on (`liveValidate`); until then every server error is shown.
   const [edited, setEdited] = useState(false);
   const local = edited
@@ -159,7 +176,7 @@ export function ParamsForm(props: ParamsFormProps) {
         uiSchema={uiSchemaOf(props)}
         formData={props.formData}
         validator={validator}
-        widgets={{ itemRef: props.refWidgets.ITEM, gradeRef: props.refWidgets.GRADE }}
+        widgets={{ itemRef, gradeRef, evidenceRef }}
         experimental_defaultFormStateBehavior={{ constAsDefaults: "skipOneOf" }}
         transformErrors={transformErrors}
         extraErrors={serverErrorSchema(props.serverErrors, local)}

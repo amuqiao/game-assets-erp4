@@ -1,13 +1,15 @@
 // A Job's process (ADR-0036 §2 Job 详情, ADR-0040 J11): each attempt with its steps as a timeline — the engine's own
 // steps in Chinese and de-emphasised (`platformStepTitle`), a game's steps by their names — and the Job's tree (the
-// other Jobs under the same root, J1 `root_job_id`), whose rows open inside the drawer.
-import { Alert, Card, Flex, Skeleton, Table, Timeline, Typography } from "antd";
+// Jobs under the same root, J1 `root_job_id`, nested by parent with the shown Job marked), whose rows open inside the
+// drawer.
+import { Alert, Card, Flex, Skeleton, Table, Timeline, Typography, theme } from "antd";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
 import { type Job, useJobAttempts, useJobs } from "../../api/queries/jobs.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
-import { DictTag } from "../../components/status-tag.tsx";
+import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { platformStepTitle, STEP_STATE } from "../../dicts/index.ts";
+import { MARK } from "../../dicts/tone.ts";
 import { formatAbsolute, formatElapsed, shortCode } from "../../lib/format.ts";
 import { callKeyTitle, JobStateTag, jobTypeTitle } from "./parts.tsx";
 
@@ -68,7 +70,29 @@ export function JobAttempts({ gameId, job }: { readonly gameId: string; readonly
   );
 }
 
-/** The Job's tree: every Job under its root, the shown one excluded; empty for a Job without children or parent. */
+/** A Job of the tree with the Jobs it submitted (antd's tree data: `children` only where there are any). */
+export interface TreeNode {
+  readonly job: Job;
+  readonly children?: TreeNode[];
+}
+
+/** The tree of `jobs` by `parent_job_id`, in their order; a Job whose parent is not among them is a top node. */
+export function buildJobTree(jobs: readonly Job[]): TreeNode[] {
+  const ids = new Set(jobs.map((entry) => entry.id));
+  const nodeOf = (entry: Job): TreeNode => {
+    const children = jobs.filter((child) => child.parent_job_id === entry.id).map(nodeOf);
+    return children.length === 0 ? { job: entry } : { job: entry, children };
+  };
+  return jobs.filter((entry) => entry.parent_job_id === null || !ids.has(entry.parent_job_id)).map(nodeOf);
+}
+
+const parentIds = (nodes: readonly TreeNode[]): string[] =>
+  nodes.flatMap((node) => (node.children ? [node.job.id, ...parentIds(node.children)] : []));
+
+/**
+ * The Job's whole tree under its root, nested by parent, every level unfolded, the shown Job marked (「当前」, not a
+ * link); empty for a Job without children or parent. The list page unfolds one level only; the full tree lives here.
+ */
 export function JobTree({
   gameId,
   job,
@@ -82,6 +106,7 @@ export function JobTree({
   readonly open: OpenRef;
   readonly from: string;
 }) {
+  const { token } = theme.useToken();
   const inTree = job.child_count > 0 || job.parent_job_id !== null;
   const tree = useJobs(
     gameId,
@@ -96,33 +121,45 @@ export function JobTree({
   if (!inTree) return null;
   if (tree.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
   if (tree.isError) return <Alert type="error" showIcon title={errorTitle(tree.error)} />;
-  const rows = tree.data.items.filter((other) => other.id !== job.id);
+  const jobs = tree.data.items.some((other) => other.id === job.id) ? tree.data.items : [job, ...tree.data.items];
+  const nodes = buildJobTree(jobs);
   return (
-    <Table<Job>
+    <Table<TreeNode>
       size="small"
+      aria-label="Job 树"
       pagination={false}
-      rowKey="id"
-      dataSource={rows}
-      onRow={(row) => ({ style: { cursor: "pointer" }, onClick: () => open(`job:${row.id}`, from) })}
+      rowKey={(node) => node.job.id}
+      dataSource={nodes}
+      expandable={{ expandedRowKeys: parentIds(nodes), showExpandColumn: true }}
+      onRow={(node) =>
+        node.job.id === job.id
+          ? { "aria-current": true, style: { background: token.controlItemBgActive } }
+          : { style: { cursor: "pointer" }, onClick: () => open(`job:${node.job.id}`, from) }
+      }
       columns={[
         {
           key: "type",
           title: "Job",
-          render: (_, row) => (
-            <Flex gap={4} align="center">
-              <Typography.Link>{jobTypeTitle(jobTypes, row.type)}</Typography.Link>
+          render: (_, { job: row }) => (
+            <Flex gap={4} align="center" style={{ display: "inline-flex" }}>
+              {row.id === job.id ? (
+                <Typography.Text strong>{jobTypeTitle(jobTypes, row.type)}</Typography.Text>
+              ) : (
+                <Typography.Link>{jobTypeTitle(jobTypes, row.type)}</Typography.Link>
+              )}
               <Typography.Text type="secondary">
                 {row.id === job.root_job_id ? "根" : (callKeyTitle(row.call_key) ?? shortCode(row.id))}
               </Typography.Text>
+              {row.id === job.id ? <StatusTag tone={MARK}>当前</StatusTag> : null}
             </Flex>
           ),
         },
-        { key: "state", title: "状态", render: (_, row) => <JobStateTag job={row} /> },
+        { key: "state", title: "状态", render: (_, { job: row }) => <JobStateTag job={row} /> },
         {
           key: "elapsed",
           title: "耗时",
           align: "right",
-          render: (_, row) => formatElapsed(row.started_at, row.finished_at) ?? "—",
+          render: (_, { job: row }) => formatElapsed(row.started_at, row.finished_at) ?? "—",
         },
       ]}
     />
