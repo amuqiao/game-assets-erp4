@@ -88,7 +88,7 @@
 - 下文各接口的「错误码」列不再重复 `INVALID_REQUEST`、`NOT_FOUND`、`GAME_NOT_FOUND`、`INTERNAL_ERROR`。
 - 模块码带模块前缀（`JOB_`、`ITEM_`、`GRADE_`、`IMAGE_`、`ALBUM_`、`ALLOCATION_`、`SCHEDULE_`、`PLAY_`、`TRASH_`、`AUDIT_`、`DEV_`），游戏码带 `<游戏>_`；一个 code 只有一个 HTTP 状态。
 - 同一 code 同时用作 `actions.*.reason_code` 与执行失败时的 problem `code`（ADR-0010）。
-- Job 失败码（错误注册表 `status` 为空）：`JOB_BASIS_CHANGED`、`JOB_LOST`、`JOB_TIMEOUT`、`JOB_CHILD_FAILED`、`JOB_CHILD_MISMATCH`、`JOB_BATCH_ENTRY_FAILED`、`JOB_INPUT_MISSING`、`PRODUCTION_OUTPUT_INVALID`（产出件数、媒体类型或内容校验不过，不可重试）、`COST_UNKNOWN`、`EVIDENCE_NOT_FOUND`、`ITEM_EXPORT_TOO_LARGE`、`ALBUM_EXPORT_REJECTED`、`ALBUM_CHANGED`（导出执行时册修订号已非受理时冻结的值；不可重试，重新导出）、`ALBUM_EXPORT_TOO_LARGE`（读字节前按 `size_bytes` 判 512 MB，含直接来源件；不可重试）、`ALLOCATION_RESULT_INVALID`（算子输出不合格：漏目标格、多出非目标格或不存在的格、件不在候选、格或件重复、按应用后整册状态重复；不可重试）、`ALLOCATION_TOO_LARGE`（「选择器数 × 每选择器限量 T」超过上限 5000，不静默截断；不可重试）等（后三者 agent 裁决，M3）；分配执行时册已不是草稿 `ALBUM_PUBLISHED`、已删除 `ALBUM_DELETED`（同一 code 兼作 Job 失败码，不可重试）；导出时原件缺失 `ITEM_CONTENT_MISSING`（不可重试）；Job 临时文件的文件名或 ZIP 条目路径不合格 `EXPORT_OUTPUT_INVALID`（不可重试，ADR-0014 §6）（以上 agent 裁决，M3 审查）；实际清单以各模块与游戏的 `errors` 声明为准，经 `GET /error-codes` 公布。
+- Job 失败码（错误注册表 `status` 为空）：`JOB_BASIS_CHANGED`、`JOB_LOST`、`JOB_TIMEOUT`、`JOB_CHILD_FAILED`、`JOB_CHILD_MISMATCH`、`JOB_BATCH_ENTRY_FAILED`、`JOB_INPUT_MISSING`、`PRODUCTION_OUTPUT_INVALID`（产出件数、媒体类型或内容校验不过，不可重试）、`COST_UNKNOWN`、`EVIDENCE_NOT_FOUND`、`ITEM_EXPORT_TOO_LARGE`、`ALBUM_EXPORT_REJECTED`、`ALBUM_CHANGED`（导出执行时册修订号已非受理时冻结的值；不可重试，重新导出）、`ALBUM_EXPORT_TOO_LARGE`（读字节前按 `size_bytes` 判 512 MB，含直接来源件；不可重试）、`ALLOCATION_RESULT_INVALID`（算子输出不合格：漏目标格、多出非目标格或不存在的格、件不在候选、格或件重复、按应用后整册状态重复；不可重试）、`ALLOCATION_TOO_LARGE`（「选择器数 × 每选择器限量 T」超过上限 5000，不静默截断；不可重试）等（后三者 agent 裁决，M3）；分配执行时册已不是草稿 `ALBUM_PUBLISHED`、已删除 `ALBUM_DELETED`（同一 code 兼作 Job 失败码，不可重试）；导出时原件缺失 `ITEM_CONTENT_MISSING`（不可重试）；Job 临时文件的文件名或 ZIP 条目路径不合格 `EXPORT_OUTPUT_INVALID`（不可重试，ADR-0014 §6）（以上 agent 裁决，M3 审查）；生图 `IMAGE_IN_FLIGHT`（上一次尝试的发送仍在途，可重试）、`IMAGE_CORRUPT`（收到的图不合格，不可重试）、`IMAGE_PURCHASE_HALTED`（同根已有花费不明，熔断，不可重试）（ADR-0019 §7）；续跑时所需证据已清理 `EVIDENCE_EXPIRED`（同一 code 兼作 Job 失败码，不可重试，ADR-0018 §4）（以上 agent 裁决，M4）；实际清单以各模块与游戏的 `errors` 声明为准，经 `GET /error-codes` 公布。
 
 #### 1.5 具名扩展成员登记
 
@@ -176,7 +176,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 全部注册数据列表只接受 `page` / `page_size`，按声明顺序返回（§1.2）；停用过滤、按产品 / 用途 / 类型筛选、搜索都在前端本地做。
 
-G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列表里平台项在前、游戏项按声明顺序：平台的推荐优先算子 `recommended_first` 与通用 ZIP 导出器属于 `albums`，`games` 不能反向依赖它（ADR-0012，agent 裁决，M3）。
+G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列表里平台项在前、游戏项按声明顺序：平台的推荐优先算子 `recommended_first` 与通用 ZIP 导出器属于 `albums`，`games` 不能反向依赖它（ADR-0012，agent 裁决，M3）。G8 的路由由 `play` 模块提供（OpenAPI tag 仍为 `games`；ADR-0012，agent 裁决，M4）。
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -186,7 +186,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | G4 | GET | `/presets` | 快捷生产、预填 | — | `Page<Preset>` | — | | C-production-13 | SERVER | M2 |
 | G6 | GET | `/allocators` | 算子页、自动分配下拉 | — | `Page<Allocator>` | — | 归 `albums`；平台项在前；前端按 `product_ids` 本地筛（`[]` 为全部产品）；CLI 用它发现 `:allocate` 的 `allocator` 取值 | C-albums-04 | SERVER | M3 |
 | G7 | GET | `/exporters` | 导出格式下拉 | — | `Page<Exporter>` | — | 归 `albums`；平台项（通用 ZIP）在前 | C-exports-02 | SERVER | M3 |
-| G8 | GET | `/players` | 试玩、预览 | — | `Page<Player>` | — | 前端按 `product_ids`、`uses` 本地筛 | C-play-01 | SERVER | M4 |
+| G8 | GET | `/players` | 试玩、预览 | — | `Page<Player>` | — | 归 `play`；前端按 `product_ids`、`uses` 本地筛 | C-play-01 | SERVER | M4 |
 | G9 | GET | `/error-codes` | 失败码说明（类型说明书、`erp4 explain`） | — | `Page<ErrorCode>` | — | 前端显示 problem 直接用 `title`；Job 详情用 `failure.hint`，不查本表 | C-games-01 | SERVER | M2 |
 
 #### 2.2 jobs（平台，10 个）
@@ -337,7 +337,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 #### 2.7 play（工作台 3 个 + 局域网网关 3 个）
 
-`PlayShare`：`id`、`item: ItemSummary`、`player_id`、`purpose: PlayerUse`、`state: PlayShareState`、`created_at`、`expires_at`、`revoked_at \| null`、`actions: { revoke }`；创建响应另含 `token`（只此一次）、`play_url`（本机地址 `/players/<game_id>/<entry>#token=<令牌>`，后端拼好）与 `lan_url \| null`（局域网地址，未开启局域网监听时为空，二维码用它）。`play_url` / `lan_url` 含只有服务端知道的公开地址，按 ADR-0041 §4 第 3 条例外保留（审计曾建议删 `play_url`，主 agent 仲裁保留）。
+`PlayShare`：`id`、`item: ItemSummary`、`player_id`、`purpose: PlayerUse`、`state: PlayShareState`、`created_at`、`expires_at`、`revoked_at \| null`、`actions: { revoke }`；创建响应另含 `token`（只此一次）、`play_url`（本机绝对地址 `${ERP4_API_URL}/players/<game_id>/<entry>#token=<令牌>`，后端拼好；ADR-0029 §3，agent 裁决，M4）与 `lan_url \| null`（局域网地址，未开启局域网监听时为空，二维码用它）。`play_url` / `lan_url` 含只有服务端知道的公开地址，按 ADR-0041 §4 第 3 条例外保留（审计曾建议删 `play_url`，主 agent 仲裁保留）。
 
 `actions.revoke` reason ∈ `PLAY_SHARE_ALREADY_REVOKED` / `PLAY_SHARE_EXPIRED`。
 
@@ -489,7 +489,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 | tag | 放行 |
 | --- | --- |
-| `play-gateway` | 不要求 `/api/games/{game_id}/` 前缀，路径为 `/api/play/...`；不要求 `X-Client`；认证用 Bearer 令牌；始终挂在本机监听，局域网监听可选；CORS 只放行 `Origin: null`、`GET`、`Authorization` 头（ADR-0029） |
+| `play-gateway` | 不要求 `/api/games/{game_id}/` 前缀，路径为 `/api/play/...`；不要求 `X-Client`；认证用 Bearer 令牌；始终挂在本机监听，局域网监听可选；CORS 只在 W 组的封装作用域生效，只放行 `Origin: null`、`GET`、`Authorization` 头（ADR-0029 §3，agent 裁决，M4） |
 | `dev` | 仅 `ERP4_DEV_ENDPOINTS=true` 时注册；必须要求 `X-Client: CLI` 与请求体确认字段；单独计数 |
 
 #### 5.3 分页豁免

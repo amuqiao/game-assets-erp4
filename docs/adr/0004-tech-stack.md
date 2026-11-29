@@ -26,13 +26,13 @@
 | 条件构建器 | react-querybuilder + @react-querybuilder/antd | 8.29.0 | 成熟的条件构建器，antd 适配 peer `antd >=5.11.0`；先过 ADR-0033 的 spike，不过关则改用 antd `Form.List` 自写并从本表删除 |
 | 表格列宽拖动 | react-resizable | 4.0.2 | antd 官方「可伸缩列」示例同款 |
 | 列表虚拟化 | @tanstack/react-virtual（MIT） | 3.14.28 | 册编辑大册只渲染可见行；与 TanStack Router / Query 同一生态 |
-| 二维码 | qrcode.react | 4.2.0 | 试玩扫码 |
-| 试玩器 | Phaser 4 + Vite | phaser 4.2.1 | 游戏原型渲染；ERP3 珠车已用 4.2.1 |
+| 二维码 | antd `QRCode`（antd 6 自带） | — | 试玩扫码；不另装 qrcode.react（agent 裁决，M4） |
+| 试玩器 | Phaser 4 + Vite | phaser 4.2.1 | 游戏原型渲染；ERP3 珠车已用 4.2.1；已批准，M4 安装 |
 | 定时计算 | croner | — | 带 IANA 时区的 cron 计算，DBOS 定时只负责每分钟触发 |
 | 参数校验（前端） | @rjsf/validator-ajv8 | — | rjsf 标准校验器，只做即时提示 |
 | 确定性 ZIP（服务端） | fflate（MIT） | 0.8.3 | 册与件导出；见下文「M3 依赖」 |
 | CSV（前端） | papaparse（MIT）+ @types/papaparse | 5.7.1 / 5.5.2 | 前端属性表 CSV，`escapeFormulae` 防注入；见下文「M3 依赖」 |
-| 文件处理（其余） | PNG 解码 | — | 珠车必需；具体库在 M4 引入前验证时定，写回本表 |
+| PNG 编解码（服务端） | fast-png（MIT） | 8.0.0 | 经 SDK 子路径 `@erp4/sdk/png` 提供给游戏 `src/server`（ADR-0027 §5）；见下文「M4 依赖」 |
 | 质量 | TypeScript strict、Biome、dependency-cruiser、Vitest、Testcontainers、msw、Playwright（截图自查与少量布局检查，ADR-0037） | — | ERP3 已验证 |
 
 **引入前验证**：fastify-zod-openapi 用最小样例核对 OpenAPI 3.1 输出（枚举、数组参数、可空、判别联合、自定义方法路径 `:publish`），不合格再评估 fastify-type-provider-zod 7.x 或 @hono/zod-openapi。
@@ -47,7 +47,7 @@
 | drizzle-orm 0.45.4 + pg 8.23.1、piscina 5.3.2 | 通过（Node 26） | AbortSignal 中止约 50ms 生效 |
 | `@rjsf/*` 6.11.1 + antd 6.7.2 | 通过 | 校验器用 `customizeValidator({ AjvClass: Ajv2020 })`，`ajv@8.20.0` 作直接依赖；`constAsDefaults: "skipOneOf"`（防止必填枚举被悄悄填第一项）；错误文案用 `transformErrors` 中文化 |
 | react-querybuilder + `@react-querybuilder/antd` 8.29.0 | 通过（两层结构、来源路径、按类型限运算符） | 用户裁定采用成熟库（不手写 `Form.List`）；Vitest 需配置 antd 深层模块的 ESM 解析 |
-| react-resizable 4.0.2、@tanstack/react-virtual、qrcode.react 4.2.0 | 通过 | 不装 `@types/react-resizable`（已弃用） |
+| react-resizable 4.0.2、@tanstack/react-virtual | 通过 | 不装 `@types/react-resizable`（已弃用） |
 
 补充（M1 实施）：`@aws-sdk/client-s3` 锁 3.1169.0（最新版发布不足 2 天，被 pnpm 发布时长策略拒绝）；UUIDv7 用 Node 内置 `crypto.randomUUIDv7`，不引库；testcontainers 12.2.2（含 postgresql、minio 模块，测试依赖）。
 
@@ -66,6 +66,31 @@
 
 - **不引入拖拽库**（dnd-kit 等）：册编辑的需求没有拖动，放置走选中格面板（ADR-0026）。
 - **`react-hotkeys-hook` 5.4.0（MIT，`apps/web` 运行时，F1 引入）**：列表 j / k、↑ / ↓、Enter（`components/list/use-row-cursor.ts`）。**实现已核实**（5.4.0 `dist/index.js`）：① 焦点在 `input` / `textarea` / `select` 及 `textbox`、`searchbox`、`radio`、`option` 等角色上默认忽略（`isKeyboardEventTriggeredByInput`，`enableOnFormTags` 才放开），`contenteditable` 默认忽略；② **没有任何组合输入判断**（全文无 `isComposing` / 229），且默认按物理键 `code` 匹配——输入法组合中按 J 键送出 `key: "Process"`、`code: "KeyJ"`，会命中 `j`；组合输入只发生在可编辑元素里，被 ① 挡住，但不能依赖，所以用它的 `ignoreEventWhen` 补 `isComposing || keyCode === 229`，并开 `useKey` 按产出字符匹配（跟随键盘布局）；③ 作用域：不包 `HotkeysProvider` 时声明了 `scopes` 的快捷键永不触发、不声明则全局生效，本项目不用作用域，抽屉开关由钩子自己判断；④ 模块加载时在 `document` 上挂 keydown / keyup 记录按下的键（副作用小）。满足需求，按 AGENTS §4「成熟依赖优先」引入；放弃原生 `keydown` 自写（需要自己处理表单元素、`contenteditable`、修饰键与重复监听）。顶栏 `n` 仍是 M2 的原生监听，未迁移（范围外）。
+
+### M4 依赖（agent 裁决，M4，2026-11-29）
+
+版本于 2026-11-29 用 `npm view` 核实，按 pnpm 发布时长策略只选发布满两周（2026-11-15 及以前）的版本。
+
+| 依赖 | 版本 / 许可 / 发布日期 | 位置 | 用法 | 放弃的候选与理由 |
+| --- | --- | --- | --- | --- |
+| fast-png | 8.0.0，MIT，2025-12-18；依赖 fflate `^0.8.2`（工作区已锁 0.8.3）、iobuffer `^6.0.1`（MIT） | `packages/sdk`（子路径 `@erp4/sdk/png`） | 解码前按 IHDR 预检尺寸 1–2048 与解压后大小（防 PNG 炸弹），再解码；编码确定（同像素同字节） | pngjs（基于 Node 流的 API）、sharp（原生二进制，功能远超所需）——通行认知，未读实现；fast-png 是纯 TS、基于 TypedArray，线程池里可直接用 |
+| openai | 7.57.0，Apache-2.0，2026-11-13；Node `>=22`；peer 依赖全部可选（不装） | `modules/images`（OpenAI 适配器） | `images.generate`；显式传 `apiKey` / `baseURL`，`maxRetries: 0`（ADR-0019 §2） | 7.58.0–7.65.0 发布不满两周；直接 `fetch` 自写（要自己维护错误分类与响应形状，违反组装优先） |
+| @fastify/static | 10.1.11，MIT，2026-11-13 | `modules/play` | 托管试玩器构建产物 `/players/<game_id>/**`，本机与局域网两个 Fastify 实例各注册一次 | 10.1.12、11.0.0 发布不满两周；自写静态文件路由（路径规范化与缓存头要自己做） |
+| @fastify/cors | 11.4.3，MIT，2026-11-13 | `modules/play` | 只在 W 组路由的封装作用域注册：`Origin: null`、`GET`、`Authorization`（ADR-0029 §3） | 手写 `onRequest` 钩子（预检细节易漏） |
+| phaser | 4.2.1，MIT，2026-07-09（已批准） | 各游戏 `player/` | 试玩器渲染 | — |
+
+- 二维码用 antd 6 自带的 `QRCode`，不装 qrcode.react（少一个依赖，样式随主题）。
+
+**第 0 步要读到的实现层**（结论读完源码后补在本表「结论」列，不合格的依赖在第 1 步前换掉）：
+
+| 依赖 | 要读到哪一层 | 结论 |
+| --- | --- | --- |
+| fast-png | `decode` 中 IHDR 解析与调用 fflate `inflate` 的位置：能否在解压前拿到宽高（不能则自读前 33 字节做 IHDR 预检）；解压有无输出上限；`encode` 是否确定（压缩级别固定、不写 `tIME` 与文本块）；调色板、16 位深度与 alpha 的输出形状 | 待第 0 步补 |
+| openai | 客户端构造时读取的环境变量全集（`readEnv` 的全部调用点）与显式传参能否逐个压掉；重试循环在 `maxRetries: 0` 下是否一次不重发；`timeout` 的实现与中止方式；是否自动给写请求加幂等头；`images.generate` 的响应形状（`b64_json`、`usage`）；错误类层次与状态码映射（连接错误、超时无状态码 → 结果未知） | 待第 0 步补 |
+| @fastify/static | 底层 `@fastify/send` 的路径规范化、`..`、符号链接与点文件处理；`setHeaders` 能否给每个响应加 CSP；同一进程两个 Fastify 实例各注册一次（`decorateReply`）；`fastify-plugin` 声明的 Fastify 版本范围是否覆盖 5.12.8；缓存头 | 待第 0 步补 |
+| @fastify/cors | `fastify-plugin` 包装对封装作用域的影响（只作用于注册它的子作用域）；预检 `OPTIONS` 路由注册在哪个作用域、`strictPreflight`；`origin: "null"` 字符串的匹配；不在 `allowedHeaders` 里的请求头是拒绝还是只不回显 | 待第 0 步补 |
+| phaser | 在 `sandbox="allow-scripts"` 的不透明源 iframe 与 CSP sandbox 下：启动时是否访问 `localStorage` / `document.cookie`（会抛 `SecurityError`）；从 `fetch` 得到的 Blob 加载纹理是否污染 canvas；渲染器选择与高分屏缩放 | 待第 0 步补 |
+| antd `QRCode` | jsdom 下的渲染方式（`type="svg"` 才能在组件测试里断言） | 待第 0 步补 |
 
 ## 备选方案
 

@@ -46,7 +46,7 @@ tooling/           OpenAPI 导出与规则检查、依赖规则、脚手架
 | 模块 | `packages/platform`、`packages/jobs` 公开入口、其他模块的 `.`（contract） | 其他模块内部文件与表 |
 | 模块内 | `interface → application → domain`；`infrastructure` 实现 `application` 的端口；`domain` 只依赖本模块 contract | 反向 |
 | `connOf(tx)` | 只有 `infrastructure/` 与 `packages/jobs` | 其他层 |
-| 游戏 `module.ts`、`src/server/` | `@erp4/sdk`、本游戏 `src/shared/` | 平台包、模块 |
+| 游戏 `module.ts`、`src/server/` | `@erp4/sdk`（含子路径，如 `@erp4/sdk/png`）、本游戏 `src/shared/`、Node 内置（`node:*`） | 平台包、模块、其他第三方包（PNG 编解码经 `@erp4/sdk/png`，agent 裁决，M4；Node 内置照 AGENTS §3 第 10 条只禁于 `src/shared`） |
 | 游戏 `src/shared/` | 纯 TS | `node:*`、`src/server/`、任何平台包（含 `@erp4/sdk`）；全局限制见 ADR-0028 |
 | 游戏 `player/` | `@erp4/sdk/play`、本游戏 `src/shared/`、`phaser`；`@erp4/api-types` 只许类型引用（`import type`，网关接口属合同 ①，ADR-0041） | `src/server/`、平台、模块、工作台；`api-types` 的值引用 |
 | `apps/web/src` 内 | 只有 `src/api/` 能引用 `openapi-fetch`；`pages/*` 互不引用；`components/` 不引用 `pages/`（ADR-0031） | — |

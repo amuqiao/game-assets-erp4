@@ -17,7 +17,7 @@
 games/<游戏>/
   module.ts        defineGame({...})：纯声明
   src/shared/      两端共用的纯算法（ADR-0028）
-  src/server/      仅服务端的算法与适配（PNG 解码、打包）
+  src/server/      仅服务端的算法与适配（PNG 编解码经 @erp4/sdk/png）
   player/          Phaser 试玩器（ADR-0029）
   test/            单元测试（只靠 SDK）与 harness 集成测试
   README.md        产品、生产、册与导出、试玩器
@@ -64,9 +64,10 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | --- | --- | --- |
 | `@erp4/sdk` | 声明函数、`GameContext` 等类型、错误辅助、`itemRef` / `gradeRef`、曲线纯函数与曲线分配辅助（ADR-0026） | 游戏 `module.ts`、`src/server` |
 | `@erp4/sdk/play` | 试玩器协议类型与客户端（浏览器可用） | 游戏 `player/`、工作台 |
-| `@erp4/sdk/testing` | 单元测试辅助（伪造上下文） | 游戏测试 |
+| `@erp4/sdk/png` | PNG 解码与编码（fast-png，ADR-0004）：解码前按 IHDR 预检尺寸（宽高 1–2048）与解压后大小，防 PNG 炸弹；编码确定（同像素同字节）（agent 裁决，M4） | 游戏 `src/server` |
+| `@erp4/sdk/testing` | 单元测试辅助（伪造上下文；含 `readEvidence` 的伪造，按 id 返回给定字节，agent 裁决，M4） | 游戏测试 |
 
-平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。
+平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。游戏 `src/server` 只许依赖 `@erp4/sdk`（含子路径）与本游戏 `src/shared/`（ADR-0003 §3，agent 裁决，M4）。
 
 ### 6. 新游戏
 

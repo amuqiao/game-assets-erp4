@@ -11,7 +11,7 @@ ERP3 工作台 38,185 行，大于整个后端；对象描述引擎加自写部�
 
 ### 1. 组件准入顺序
 
-antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`react-querybuilder` + `@react-querybuilder/antd`、`react-resizable`、`qrcode.react`、`@tanstack/react-virtual`）→ 四个薄封装、列表钩子与 §2 白名单部件 → 页面内组合。新增自写部件或超出行数上限，先改本 ADR。
+antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`react-querybuilder` + `@react-querybuilder/antd`、`react-resizable`、`@tanstack/react-virtual`；二维码用 antd 自带的 `QRCode`）→ 四个薄封装、列表钩子与 §2 白名单部件 → 页面内组合。新增自写部件或超出行数上限，先改本 ADR。
 
 ### 2. 薄封装、列表钩子与自写部件白名单
 
@@ -41,12 +41,13 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
-| `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码 | 200 | `@erp4/sdk/play`、qrcode.react |
+| `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码 | 200 | `@erp4/sdk/play`、antd（`QRCode`，agent 裁决，M4） |
 | `ScheduleRuleEditor` | `components/schedule/` | 执行方式 ↔ cron 的界面与纯函数 | 250 | antd |
 | `SlotMap` | `pages/album-editor/` | 册位地图（册位概览与跳转，agent 裁决，M3） | 150 | antd |
 | `SlotRows` | `pages/album-editor/` | 虚拟化册位行，固定行高（agent 裁决，M3） | 300 | antd、@tanstack/react-virtual |
 | `CallGraph` | `pages/game-integration/` | Job 类型调用关系（前端用全量 `/job-types` 算） | 200 | antd 与简单 SVG，不引图库 |
 | `ItemPicker` | `components/forms/` | 选件器 | 250 | antd |
+| `EvidencePicker` | `components/forms/` | 证据选择器（参数里 `x-ref EVIDENCE` 的字段：按 Job 列出未过期证据的缩略图，选中回填证据 id；agent 裁决，M4） | 150 | antd |
 | `ConditionBuilder` | `components/forms/` | 条件构建器适配（react-querybuilder，ADR-0033） | 300 | react-querybuilder |
 | `ParamsForm` | `components/params-form/` | rjsf 外壳与按 `x-ref` 生成 uiSchema（唯一的 schema 遍历处，ADR-0033） | 200 | @rjsf/antd |
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |

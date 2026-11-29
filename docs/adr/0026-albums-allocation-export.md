@@ -92,7 +92,10 @@
 - 只限已发布的册。
 - 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
-- 运行位置：导出器在 worker 的叶子步骤里同进程运行；CPU 重的导出器到 M4 评估是否走 `compute`（agent 裁决，M3）。
+- 运行位置（agent 裁决，M4）：
+  - fflate ZIP 打包移进线程池（`ctx.compute`）：平台提供打包任务文件，条目字节以转移缓冲（transferable `ArrayBuffer`）交给线程，不复制；打包可被取消与截止时间中止（ADR-0015 §8）。
+  - 游戏导出器是闭包（引用游戏模块里的曲线等值），无法按任务文件加载进线程，仍在 worker 的叶子步骤里同进程运行。
+  - 日后某个导出器 CPU 变重，再给导出器声明加可选的 `task`（线程池任务文件），由平台改在线程池里运行；现在不加。
 - 导出器输出的文件名在叶子步骤里校验：唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 内的条目路径按同一规则逐段校验。不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`（ADR-0014 §6、0018 §3，agent 裁决，M3 审查）。
 - 大小：读字节前按件的 `size_bytes`（含直接来源件）判 512 MB，超出 → Job FAILED `ALBUM_EXPORT_TOO_LARGE`（不可重试，agent 裁决，M3）。
 - 导出是 Job（`POST /albums/{album_id}:export` → 202，请求体 `{ format }`；Job 参数 = `{ album_id, format }`，分区键取 `album_id`，agent 裁决，M3 审查）：受理时把册修订号冻结在 `basis`；只在执行开始的快照事务里比对（快照就是该修订号的一致视图），修订号不一致或册已不是已发布 → FAILED `ALBUM_CHANGED`（不可重试：重试沿用冻结的修订号必然再失败，前端引导重新导出；agent 裁决，M3）；原件或直接来源件的字节缺失 → FAILED `ITEM_CONTENT_MISSING`（不可重试，agent 裁决，M3 审查）；成功时 `result.files[]`，经 `GET /jobs/{job_id}/files/{name}` 下载（Job 临时文件，ADR-0014、0018；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`，agent 裁决，M3 审查）；导出器拒绝时 Job 为 FAILED，`failure.code = ALBUM_EXPORT_REJECTED`（不可重试），`failure.problems[]` 列出**全部问题**，册编辑页按问题定位到格。
@@ -112,7 +115,7 @@
 - 册编辑页有两条写路径（改册头、改格）与一条方案路径，语义清楚。
 - 改结构前预检与应用方案前检查复用正式端点的 `validate_only`，不另设检查端点（ADR-0008 §4）。
 - 方案预览是前端组合三次读取，分配 Job 的 `result_schema` 即方案合同，改它按 ADR-0040 门槛走。
-- 风险：导出器与 fflate `zipSync` 同步运行，期间取消与截止时间无法打断，大册会阻塞 worker 的事件循环；M4 评估 `compute` 时一并处理（agent 裁决，M3 审查）。
+- 风险（agent 裁决，M4）：ZIP 打包已进线程池，可中止；游戏导出器仍同进程同步运行，期间取消与截止时间打断不了、会阻塞 worker 事件循环。现有导出器（通用清单、珠车测试算法、example）都是线性拼装，预计毫秒级，可以接受；出现耗时导出器时按上文加 `task`。转移缓冲交出后主线程不能再读这些字节，打包任务文件要自己持有条目顺序与元数据。
 - 风险：分配结果最多 5000 条（约 1 MB），在 DBOS 步骤检查点与 `jobs.result` 各存一份（agent 裁决，M3 审查）。
 
 ## 依据

@@ -23,12 +23,12 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 | 6 | `production` | 平台的产件、批量、选交、偏好排名（Job 类型执行侧），建件经 `items` 服务 | 无表（结果在 Job 与件上） |
 | 7 | `albums` | 册、册位、格、发布、复制、册格候选、自动分配（含平台算子 `recommended_first`）、导出（含通用 ZIP 导出器）、件所在册位查询；分配算子与导出器的注册数据列表（G6、G7，OpenAPI tag 仍为 `games`） | `albums.albums`、`albums.slots`、`albums.cells` |
 | 8 | `schedules` | 定时生产（每分钟由 `jobs` 的定时调用其扫描） | `schedules.schedules`、`schedules.runs` |
-| 9 | `play` | 试玩分享、只读试玩网关 | `play.shares` |
+| 9 | `play` | 试玩分享、只读试玩网关、试玩器静态资源托管；试玩器注册数据列表（G8，OpenAPI tag 仍为 `games`，agent 裁决，M4） | `play.shares` |
 | 10 | `trash` | 回收站统一视图；恢复与清除委托登记的种类 | 无表（读各种类） |
 
 表名到此为止；列、索引与约束写在模块 README 与迁移里。
 
-依赖方向：`games` ← `items` ← `production`、`images`；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 依赖 `items`、`albums` 的登记；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 注入给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
+依赖方向：`games` ← `items` ← `production`、`images`；`images` ← `production`（产件提交生图子 Job、读证据，agent 裁决，M4）；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 依赖 `items`、`albums` 的登记；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 注入给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
 
 ### 2. 跨模块协作
 
@@ -40,6 +40,7 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 - Job 的机制与 HTTP 接口（`/jobs` 的提交、列表、详情、重试、取消、尝试）都归平台 `jobs`，对所有已登记类型通用；业务模块与游戏只登记 Job 类型（参数、执行逻辑、错误码）与它的受理钩子（如产件锁原料），不提供 `/jobs` 路由（对齐 Kiln：`kiln/jobs/runtime/http.py` 的 `jobs_router` 由 host 以全部类型装配一次）。
 - 需要「反向」关系时由依赖方提供查询，不让被依赖方反查：件所在册位是 `albums` 的 `GET /album-placements?item_id=`，`items` 不依赖 `albums`。
 - 注册数据列表按「谁拥有平台项」归属：`/allocators`、`/exporters` 由 `albums` 提供（平台项在前，游戏项按声明顺序），因为平台的推荐优先算子与通用 ZIP 导出器属于 `albums`，而 `games` 不能反向依赖 `albums`（agent 裁决，M3）。
+- `/players` 由 `play` 提供：试玩器声明、构建产物检查、静态托管与分享都在 `play`，列表与它们放在一起（agent 裁决，M4）。
 
 ### 3. 游戏数据隔离
 

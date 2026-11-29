@@ -14,7 +14,7 @@
 | 目录 | 可以用 | 不可以 | 用于 |
 | --- | --- | --- | --- |
 | `src/shared/` | 纯 TS、本目录 | `node:*`、`src/server/`、平台包、DOM 专属 API | 服务端与浏览器 |
-| `src/server/` | `src/shared/`、`@erp4/sdk`、Node 内置 | 浏览器 | 只服务端 |
+| `src/server/` | `src/shared/`、`@erp4/sdk`（含子路径，如 `@erp4/sdk/png`）、Node 内置 | 浏览器、其他第三方包（agent 裁决，M4） | 只服务端 |
 | `player/` | `src/shared/`、`@erp4/sdk/play`、`phaser` | `src/server/` | 只浏览器 |
 
 - dependency-cruiser 检查引用；`player/` 构建时若引入 Node 内置即失败。
@@ -23,7 +23,7 @@
 ### 2. 确定性
 
 - 游戏算法、批量 `plan`、偏好、分配算子、曲线、导出器必须是纯函数：同输入同输出。
-- 随机数只用 SDK 提供的种子随机器（如 mulberry32），种子来自参数或 Job id。
+- 随机数只用游戏 `src/shared/` 自带的种子随机器（如 mulberry32；`src/shared/` 不能依赖 SDK，ADR-0003），种子来自参数或 Job id（`ctx.seed()`）（agent 裁决，M4，与现状一致）。
 - 时间只用 `ctx.now()`（受理时冻结）。
 - 排序必须稳定（同分保持原序）；不依赖对象键顺序以外的迭代顺序。
 - 线程池并行的结果合并按确定顺序；并行搜索的「达标即停」按固定批次边界、按序号判定，不看完成先后。
@@ -45,7 +45,7 @@
 
 ## 后果
 
-- 需要 Node 能力的代码（PNG 解码）只能放 `src/server/`，浏览器侧用 Phaser 加载图片。
+- PNG 编解码经 `@erp4/sdk/png`，只在 `src/server/` 使用；浏览器侧用 Phaser 加载图片。
 
 ## 依据
 

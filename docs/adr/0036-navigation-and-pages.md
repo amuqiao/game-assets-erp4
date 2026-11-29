@@ -38,7 +38,7 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 | 产品与档位 | 列表页（可切卡片） | 产品属性声明、来源角色、档位阶梯编辑（条件构建器、试算、回到默认）、各档件数；详情在抽屉 | products、grade-ladders、items:count |
 | 算子 | 列表页（只读） | 偏好与分配算子说明（用于哪里、默认；偏好内嵌在 Job 类型里，「用于哪里」前端按 Job 类型反推）；生图供应商设置一节 | job-types、allocators、image-settings |
 | 游戏接入 | 列表页 | 游戏信息与各类注册数量、Job 类型说明书（入参字段表、调用关系、失败码）、配置问题 | games、products、job-types、presets、players、exporters、error-codes、config-issues、schedules |
-| 试玩分享 | 列表页 | 列表与撤销；分享只从件的「试玩」创建 | play-shares |
+| 试玩分享 | 列表页 | 列表与撤销；分享只从件的「试玩」创建；默认只列 `PLAY`，可按用途筛出预览分享（预览在 10 分钟内按「件 × 试玩器」复用，ADR-0029 §3，agent 裁决，M4） | play-shares |
 | 回收站 | 列表页 | 件与册；批量恢复、永久清除（输入确认文字） | trash-entries |
 | 操作记录 | 列表页 | 筛选、按请求串联、前后差异、导出、保留期设置 | audit-records、audit-settings |
 | 系统状态 | 卡片块页 | 服务、系统定时健康、配置问题；「平台维护」一节：平台级定时的健康与最近的平台 Job（用户裁定：平台级记录在此查看，操作记录页另有「平台」范围筛选） | system-status、schedules、config-issues |

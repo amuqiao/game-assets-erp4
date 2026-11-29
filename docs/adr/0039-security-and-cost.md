@@ -16,7 +16,9 @@
   - 写请求（非 GET / HEAD）强制 `X-Client`：自定义头迫使跨站请求先预检，而 api 不开 CORS，预检必败；`multipart/form-data` 的 `items:import` 同样适用；
   - 不开 CORS（只读试玩网关例外，见下）。
 - Vite dev server 只监听 localhost。
-- 试玩网关路由始终挂在本机监听上；局域网监听默认关闭，显式配置后另起监听，只登记只读网关路由与试玩器静态资源，`Host` 须等于 `ERP4_PLAY_PUBLIC_HOST`；凭分享令牌访问（只存哈希、常量时间比较、URL 片段传递、错误一律 404）。网关 CORS 只放行 `Origin: null`（sandbox iframe）、`GET` 与 `Authorization` 头，不用 cookie（ADR-0029）。
+- 试玩网关路由始终挂在本机监听上；局域网监听默认关闭，显式配置后另起监听，只登记只读网关路由与试玩器静态资源，`Host` 须等于 `ERP4_PLAY_PUBLIC_HOST`；凭分享令牌访问（256 位随机、只存 SHA-256、`timingSafeEqual` 比较、URL 片段传递、错误一律 404）。网关 CORS 只在 W 组路由的封装作用域里生效，只放行 `Origin: null`（sandbox iframe）；预检只允许 `GET` 与 `Authorization` 头，不放行 `X-Client` 与任何非 GET 方法，不用 cookie；`/players/**` 一律带 `Content-Security-Policy: sandbox allow-scripts`（ADR-0029 §3，agent 裁决，M4）。
+- 局域网监听只许私网地址，拒绝 `0.0.0.0`；局域网明文 HTTP 可以接受，理由见 ADR-0029 §4（agent 裁决，M4）。
+- 请求日志对 `authorization` 头的脱敏（ADR-0022 的 pino `redact`）在 M4 核实并写测试：网关请求的日志里不出现令牌（agent 裁决，M4）。
 - 对外部署前另写 ADR（鉴权、HTTPS、签名下载地址）。
 
 ### 2. 密钥
@@ -24,6 +26,8 @@
 - 供应商密钥只来自环境变量；`.env` 不进仓库；日志统一脱敏（ADR-0022）；供应商原始响应只存证据对象，不进日志。
 - OpenAI 密钥的键名为 `ERP4_OPENAI_API_KEY`（ADR-0022 统一前缀），构造 SDK 客户端时**显式传入**，不让 SDK 隐式读取 `OPENAI_API_KEY`：e2e 进程只剥离 `ERP4_*`，厂商标准名会被继承，隐式读取可能在测试里触发真实付费调用。仍设着旧名 `OPENAI_API_KEY` 时报配置问题提示改名，不回退读取（用户 2026-11-29 同意并已改 `.env`）。
 - 真实付费调用的授权与上限：用户授权 agent 自行判断（2026-11-29）；M4 合计 ≤ 2 美元、≤ 10 次生图，只在收口冒烟一次，实花写进交付说明。
+- 冒烟方式（agent 裁决，M4；授权原话「付费调用 你自己判断」见需求 §9「付费调用与密钥名」）：M4 收口在假供应商测试全过、只买一次台账与熔断生效后执行一次，`art.generate` 买 2 张（最低档质量、常见尺寸），实花来自 Job 的 `cost`。
+- OpenAI 适配器的其余配置（可选 `ERP4_OPENAI_BASE_URL`、压掉 SDK 对 `OPENAI_*` 的隐式读取、关闭 SDK 自带重试）见 ADR-0019 §2。
 
 ### 3. 费用
 
