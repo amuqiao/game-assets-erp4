@@ -12,6 +12,8 @@ const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const TEMPLATE = "example";
 const SKIPPED = new Set(["node_modules", "dist"]);
+/** 不复制的路径段：依赖、构建产物与类型检查的增量缓存（`*.tsbuildinfo`）。 */
+const skipped = (segment: string) => SKIPPED.has(segment) || segment.endsWith(".tsbuildinfo");
 
 export class NewGameError extends Error {}
 
@@ -43,13 +45,7 @@ async function exists(path: string): Promise<boolean> {
 async function filesOf(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
   return entries
-    .filter(
-      (e) =>
-        e.isFile() &&
-        !relative(dir, join(e.parentPath, e.name))
-          .split("/")
-          .some((s) => SKIPPED.has(s)),
-    )
+    .filter((e) => e.isFile() && !relative(dir, join(e.parentPath, e.name)).split("/").some(skipped))
     .map((e) => join(e.parentPath, e.name))
     .sort();
 }
@@ -65,10 +61,7 @@ export async function newGame(root: string, id: string): Promise<{ readonly dir:
   await cp(template, dir, {
     recursive: true,
     errorOnExist: true,
-    filter: (source) =>
-      !relative(template, source)
-        .split("/")
-        .some((s) => SKIPPED.has(s)),
+    filter: (source) => !relative(template, source).split("/").some(skipped),
   });
   const files = await filesOf(dir);
   for (const file of files) await writeFile(file, renamed(await readFile(file, "utf8"), id));

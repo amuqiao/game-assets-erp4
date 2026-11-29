@@ -160,6 +160,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     );
     await writeFile(join(template, "src", "shared", "index.ts"), 'export const FORMAT = "example.pinned";\n');
     await writeFile(join(template, "node_modules", "dep", "index.js"), "skipped\n");
+    await writeFile(join(template, "tsconfig.tsbuildinfo"), "{}\n");
     const cli = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
     expect(cli.out[0]).toBe("已生成 games/space-cats（3 个文件）。下一步：");
@@ -171,6 +172,7 @@ test("dev new-game copies and renames the template without the api, then prints 
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe('{ "name": "@erp4/game-space-cats" }\n');
     expect(await readFile(join(dir, "src", "shared", "index.ts"), "utf8")).toContain('"space-cats.pinned"');
     await expect(readFile(join(dir, "node_modules", "dep", "index.js"), "utf8")).rejects.toThrow();
+    await expect(readFile(join(dir, "tsconfig.tsbuildinfo"), "utf8")).rejects.toThrow();
 
     const again = io({}, root);
     expect(await run(["dev", "new-game", "space-cats"], again.value)).toBe(1);
