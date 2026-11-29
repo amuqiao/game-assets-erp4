@@ -149,3 +149,19 @@ export interface BlobLedger {
   lockExpired(tx: Tx, cutoff: Date, limit: number): Promise<string[]>;
   remove(tx: Tx, sha256s: readonly string[]): Promise<void>;
 }
+
+/** What one read of the product's stock gives (infrastructure `stock-query.ts`, M5 2A). */
+export interface StockFacts {
+  /** The grade ids of the ladder in effect; null when the product has no ladder row. */
+  readonly grades: readonly string[] | null;
+  /** The runtime ladder no longer fits the code: the product's items are PENDING. */
+  readonly invalid: boolean;
+  /** Items not deleted (exactly `grade` when given). */
+  readonly stock: number;
+  /** Some item not deleted is PENDING. */
+  readonly pending: boolean;
+}
+
+export interface StockReader {
+  read(tx: Tx, gameId: string, productId: string, grade: string | undefined): Promise<StockFacts>;
+}

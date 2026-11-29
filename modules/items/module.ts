@@ -46,6 +46,7 @@ import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
 import { ladderStore } from "./infrastructure/ladder-store.ts";
+import { stockQuery } from "./infrastructure/stock-query.ts";
 import { gradeLadderChecker } from "./interface/config-checkers.ts";
 import { type ItemsUseCases, itemsRoutes } from "./interface/routes.ts";
 import { itemTrashKind } from "./interface/trash-kind.ts";
@@ -84,6 +85,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     items,
     ladders,
     ledger,
+    stock: stockQuery(),
     audit: options.audit,
     references: options.references,
     jobs: options.jobs,
