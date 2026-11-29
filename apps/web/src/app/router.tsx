@@ -1,7 +1,7 @@
 // The route tree (ADR-0031 §2): code-based routes under `/games/$gameId/<page>`, each page's search parameters declared
 // with zod and parsed strictly — a malformed or unknown parameter is an error page with 「清除参数」, never a silent
-// fallback (roadmap M2 技术自裁). `/` and `/games/$gameId` lead to a page: the last game of this browser (else the first
-// loaded game) and, until the home page exists, its system status.
+// fallback (roadmap M2 技术自裁). `/` leads to the last game of this browser (else the first loaded game); a game opens
+// on its home page.
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -18,9 +18,17 @@ import { errorTitle } from "../api/client.ts";
 import { useGames } from "../api/queries/games.ts";
 import { GameIntegrationPage } from "../pages/game-integration/page.tsx";
 import { integrationSearch } from "../pages/game-integration/search.ts";
+import { HomePage } from "../pages/home/page.tsx";
 import { ItemPage } from "../pages/items/item-page.tsx";
 import { ItemsPage } from "../pages/items/page.tsx";
 import { itemPageSearch, itemsSearch } from "../pages/items/search.ts";
+import { JobPage } from "../pages/jobs/job-page.tsx";
+import { JobsPage } from "../pages/jobs/page.tsx";
+import { jobPageSearch, jobsSearch } from "../pages/jobs/search.ts";
+import { NewProductionPage } from "../pages/production-new/page.tsx";
+import { newProductionSearch } from "../pages/production-new/search.ts";
+import { ProductsPage } from "../pages/products/page.tsx";
+import { productsSearch } from "../pages/products/search.ts";
 import { SystemStatusPage } from "../pages/system-status/page.tsx";
 import { GAME_START } from "./nav.ts";
 import { readLastGame } from "./preferences.ts";
@@ -76,13 +84,38 @@ const startRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", com
 
 const gameRoute = createRoute({ getParentRoute: () => rootRoute, path: "/games/$gameId", component: GameShell });
 
-const gameStartRoute = createRoute({
+const homeRoute = createRoute({ getParentRoute: () => gameRoute, path: "/", component: HomePage });
+
+const newProductionRoute = createRoute({
   getParentRoute: () => gameRoute,
-  path: "/",
-  component: () => {
-    const { gameId } = gameStartRoute.useParams();
-    return <Navigate to={GAME_START} params={{ gameId }} replace />;
-  },
+  path: "production/new",
+  validateSearch: newProductionSearch,
+  errorComponent: PageError,
+  component: NewProductionPage,
+});
+
+const jobsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "jobs",
+  validateSearch: jobsSearch,
+  errorComponent: PageError,
+  component: JobsPage,
+});
+
+const jobRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "jobs/$jobId",
+  validateSearch: jobPageSearch,
+  errorComponent: PageError,
+  component: JobPage,
+});
+
+const productsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "products",
+  validateSearch: productsSearch,
+  errorComponent: PageError,
+  component: ProductsPage,
 });
 
 const systemStatusRoute = createRoute({
@@ -117,7 +150,17 @@ const itemRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   startRoute,
-  gameRoute.addChildren([gameStartRoute, systemStatusRoute, integrationRoute, itemsRoute, itemRoute]),
+  gameRoute.addChildren([
+    homeRoute,
+    newProductionRoute,
+    jobsRoute,
+    jobRoute,
+    itemsRoute,
+    itemRoute,
+    productsRoute,
+    integrationRoute,
+    systemStatusRoute,
+  ]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

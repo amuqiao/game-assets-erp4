@@ -14,7 +14,7 @@
    | `src/server/` | 只在服务端跑的步骤 | 碰不到数据库，经 `ctx` 用平台能力 |
    | `player/` | 试玩器（浏览器） | 只引用 `src/shared`、`@erp4/sdk/play`、`@erp4/api-types`（只许 `import type`） |
 
-3. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。
+3. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
 4. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名）。
 5. **合同**：`pnpm contract:export`；注册数据经 G1–G3 等接口自动出现在工作台「游戏接入」，前端不改代码。
 6. **测试**：算法与 Job 步骤写 unit（`games/<游戏>/test/unit`）；完整产件、批量、册与导出写 integration harness（[测试规范](testing.md)）。

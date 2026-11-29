@@ -4,6 +4,7 @@
 // concurrent required children, a MATCHED batch and presets (complete and with `fill`). Generation, schedules and the
 // player grow with M4–M5.
 import {
+  choice,
   defineErrors,
   defineGame,
   defineJob,
@@ -141,9 +142,9 @@ export const shortest = definePreference({
   rank: byLines(-1),
 });
 
-const Title = z.string().min(1).max(40);
-const Lines = z.int().min(1).max(20);
-const Mood = z.enum(["CALM", "BRIGHT"]);
+const Title = z.string().min(1).max(40).meta({ title: "标题" });
+const Lines = z.int().min(1).max(20).meta({ title: "行数" });
+const Mood = choice({ CALM: "平静", BRIGHT: "明快" });
 
 /** Leaf production: 1–3 notes, optionally continuing an earlier note. */
 export const notesWrite = defineJob({
@@ -160,9 +161,9 @@ export const notesWrite = defineJob({
   params: z.strictObject({
     title: Title,
     lines: Lines,
-    mood: Mood.default("CALM"),
-    count: z.int().min(1).max(3).default(1),
-    previous: itemRef("note").optional(),
+    mood: Mood.default("CALM").meta({ title: "心情" }),
+    count: z.int().min(1).max(3).default(1).meta({ title: "张数" }),
+    previous: itemRef("note").optional().meta({ title: "上一张", description: "可选；给了就接着它写" }),
   }),
   timeout_ms: 60_000,
   async execute(ctx, params) {
@@ -217,7 +218,7 @@ export const notesCollect = defineJob({
   product: "collection",
   inputs: ["notes"],
   max_items: 1,
-  params: z.strictObject({ title: Title, notes: z.array(itemRef("note")).min(2).max(3) }),
+  params: z.strictObject({ title: Title, notes: z.array(itemRef("note")).min(2).max(3).meta({ title: "便签" }) }),
   timeout_ms: 60_000,
   async execute(ctx, params) {
     const texts: string[] = [];
@@ -277,7 +278,11 @@ export const notesBatch = defineJob({
   kind: "BATCH",
   entry_type: "notes.write",
   select: "MATCHED",
-  params: z.strictObject({ titles: z.array(Title).min(1).max(50), lines: Lines, mood: Mood.default("CALM") }),
+  params: z.strictObject({
+    titles: z.array(Title).min(1).max(50).meta({ title: "各张标题" }),
+    lines: Lines,
+    mood: Mood.default("CALM").meta({ title: "心情" }),
+  }),
   plan: (params) => params.titles.map((title) => ({ title, lines: params.lines, mood: params.mood })),
 });
 
@@ -288,7 +293,7 @@ export const notesTally = defineJob({
   description: "把一组分数加起来；合计超过上限时失败",
   kind: "PLAIN",
   execution: "LEAF",
-  params: z.strictObject({ scores: z.array(z.int().min(0).max(1000)).min(1).max(50) }),
+  params: z.strictObject({ scores: z.array(z.int().min(0).max(1000)).min(1).max(50).meta({ title: "分数" }) }),
   result: z.strictObject({ total: z.int(), summary: z.string() }),
   errors: ["EXAMPLE_SCORES_TOO_HIGH"],
   timeout_ms: 60_000,

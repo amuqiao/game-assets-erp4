@@ -264,7 +264,7 @@ test("an item without a report has no report section", async () => {
   const detail = await drawer();
   expect(await detail.findByText("费用")).toBeDefined();
   expect(detail.queryByRole("region", { name: "报告" })).toBeNull();
-  expect(detail.getByText("没有来源：这件不是由其他件做成的")).toBeDefined();
+  expect(await detail.findByText("没有来源：这件不是由其他件做成的")).toBeDefined();
 });
 
 test("buttons follow the item's actions: a refused action is disabled with its reason", async () => {

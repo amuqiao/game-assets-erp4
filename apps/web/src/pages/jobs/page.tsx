@@ -1,0 +1,287 @@
+// 生产记录 (ADR-0036 §2, list template, can show cards): root Jobs of the public types by default (J1 `root_only`,
+// `visibility`), a row unfolding its children (`parent_job_id`); filters for type, state, source, time and the item a
+// Job took or made; the page polls every 2 seconds while a shown Job is unfinished and stops once all have finished. The
+// output column shows the first output's thumbnail and name, read for the whole page with one `items:search { id[] }`.
+// A row or a card opens the Job in the detail drawer; outputs and the Job's tree open inside it. Batch retry / cancel
+// and 已处理 arrive with their endpoints (M5).
+import { getRouteApi } from "@tanstack/react-router";
+import { Alert, Button, Empty, Flex, Skeleton, Table, Tooltip, Typography } from "antd";
+import type { ReactNode } from "react";
+import { errorTitle } from "../../api/client.ts";
+import { type JobType, useJobTypes, useProducts } from "../../api/queries/games.ts";
+import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts";
+import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
+import { CardGrid } from "../../components/list/card-grid.tsx";
+import { FilterChips } from "../../components/list/filter-chips.tsx";
+import { Toolbar } from "../../components/list/toolbar.tsx";
+import { type ListColumn, ListTable } from "../../components/list-table.tsx";
+import { PageContainer } from "../../components/page-container.tsx";
+import { formatAbsolute, formatElapsed, formatRelative } from "../../lib/format.ts";
+import { CLEARED, filterChips, MoreFilters, StateFilter, TypeFilter } from "./filters.tsx";
+import {
+  callKeyTitle,
+  JobSource,
+  JobStateTag,
+  jobTypeTitle,
+  OutputCell,
+  OutputCover,
+  useFirstOutputs,
+} from "./parts.tsx";
+import { type JobsSearch, PAGE_SIZE } from "./search.ts";
+
+const route = getRouteApi("/games/$gameId/jobs");
+
+/** The list query of the URL state: roots only unless looking a Job up by an item (a child may have used it). */
+export function listQuery(search: JobsSearch): JobListQuery {
+  const itemRef =
+    search.item === undefined
+      ? {}
+      : search.item_role === "input"
+        ? { input_ref_kind: "ITEM" as const, input_ref_id: search.item }
+        : { output_ref_kind: "ITEM" as const, output_ref_id: search.item };
+  return {
+    root_only: search.item === undefined,
+    visibility: search.internal ? ["PUBLIC", "INTERNAL"] : ["PUBLIC"],
+    ...(search.type ? { type: search.type } : {}),
+    ...(search.state ? { state: search.state } : {}),
+    ...(search.source ? { source: search.source } : {}),
+    ...(search.from ? { created_at_from: search.from } : {}),
+    ...(search.q ? { q: search.q } : {}),
+    ...itemRef,
+    sort: ["-created_at"],
+    page: search.page ?? 1,
+    page_size: PAGE_SIZE,
+  };
+}
+
+function TimeCell({ iso, now }: { readonly iso: string; readonly now: number }) {
+  return (
+    <Tooltip title={formatAbsolute(iso)}>
+      <span>{formatRelative(iso, now)}</span>
+    </Tooltip>
+  );
+}
+
+/** An unfolded row: the Job's children, polled while any is unfinished; a child opens in the drawer. */
+function JobChildren({
+  gameId,
+  parent,
+  jobTypes,
+  onOpen,
+}: {
+  readonly gameId: string;
+  readonly parent: Job;
+  readonly jobTypes: readonly JobType[];
+  readonly onOpen: (job: Job) => void;
+}) {
+  const products = useProducts(gameId);
+  const children = useJobs(gameId, {
+    parent_job_id: parent.id,
+    visibility: ["PUBLIC", "INTERNAL"],
+    sort: ["created_at"],
+    page_size: 200,
+  });
+  const outputs = useFirstOutputs(gameId, children.data?.items ?? []);
+  if (children.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
+  if (children.isError) return <Alert type="error" showIcon title={errorTitle(children.error)} />;
+  return (
+    <Table<Job>
+      aria-label="子 Job"
+      size="small"
+      pagination={false}
+      rowKey="id"
+      dataSource={children.data.items}
+      onRow={(row) => ({ style: { cursor: "pointer" }, onClick: () => onOpen(row) })}
+      columns={[
+        {
+          key: "type",
+          title: "子 Job",
+          render: (_, row) => (
+            <Flex gap={4}>
+              <Typography.Text>{jobTypeTitle(jobTypes, row.type)}</Typography.Text>
+              <Typography.Text type="secondary">{callKeyTitle(row.call_key)}</Typography.Text>
+            </Flex>
+          ),
+        },
+        { key: "state", title: "状态", render: (_, row) => <JobStateTag job={row} /> },
+        {
+          key: "output",
+          title: "产出",
+          render: (_, row) => (
+            <OutputCell gameId={gameId} job={row} items={outputs.data} products={products.data?.items ?? []} />
+          ),
+        },
+        {
+          key: "elapsed",
+          title: "耗时",
+          align: "right",
+          render: (_, row) => formatElapsed(row.started_at, row.finished_at) ?? "—",
+        },
+      ]}
+    />
+  );
+}
+
+export function JobsPage() {
+  const { gameId } = route.useParams();
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const jobTypes = useJobTypes(gameId);
+  const products = useProducts(gameId);
+  const jobs = useJobs(gameId, listQuery(search));
+  const rows = jobs.data?.items ?? [];
+  const outputs = useFirstOutputs(gameId, rows);
+  const set = (patch: Partial<JobsSearch>, resetPage = true) =>
+    void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
+  const drawer = useDrawerHistory(
+    search.open !== undefined,
+    (next, options) =>
+      void navigate({
+        search: (prev) => ({ ...prev, open: next }),
+        replace: options.replace,
+        state: options.drawer === undefined ? {} : { drawer: options.drawer },
+      }),
+  );
+
+  if (jobTypes.isPending || products.isPending)
+    return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 8 }} />;
+  if (jobTypes.isError)
+    return <Alert type="error" showIcon title={errorTitle(jobTypes.error)} style={{ margin: 16 }} />;
+  if (products.isError)
+    return <Alert type="error" showIcon title={errorTitle(products.error)} style={{ margin: 16 }} />;
+
+  const types = jobTypes.data.items;
+  const productList = products.data.items;
+  const now = Date.now();
+  const openId = search.open?.startsWith("job:") ? search.open.slice(4) : undefined;
+  const columns: ListColumn<Job>[] = [
+    {
+      key: "output",
+      title: "产出",
+      render: (_, row) => <OutputCell gameId={gameId} job={row} items={outputs.data} products={productList} />,
+    },
+    {
+      key: "type",
+      title: "类型",
+      render: (_, row) => <Typography.Text strong>{jobTypeTitle(types, row.type)}</Typography.Text>,
+    },
+    { key: "state", title: "状态", nowrap: true, render: (_, row) => <JobStateTag job={row} /> },
+    { key: "source", title: "来源", nowrap: true, render: (_, row) => <JobSource job={row} /> },
+    {
+      key: "created_at",
+      title: "创建时间",
+      nowrap: true,
+      render: (_, row) => <TimeCell iso={row.created_at} now={now} />,
+    },
+    {
+      key: "elapsed",
+      title: "耗时",
+      nowrap: true,
+      align: "right",
+      render: (_, row) => formatElapsed(row.started_at, row.finished_at) ?? "—",
+    },
+  ];
+  const chips = filterChips(search, types, set);
+  const page = {
+    current: search.page ?? 1,
+    pageSize: PAGE_SIZE,
+    onChange: (next: number) => set({ page: next }, false),
+  };
+  const view = search.view ?? "table";
+  const open = (job: Job) => drawer.openFromList(`job:${job.id}`);
+
+  let body: ReactNode;
+  if (jobs.isError) body = <Alert type="error" showIcon title={errorTitle(jobs.error)} />;
+  else if (!jobs.isPending && jobs.data.total === 0)
+    body =
+      chips.length > 0 ? (
+        <Empty description="没有符合条件的 Job">
+          <Button onClick={() => set(CLEARED)}>清除筛选</Button>
+        </Empty>
+      ) : (
+        <Empty description="还没有 Job：从「新建生产」开始">
+          <Button
+            type="primary"
+            onClick={() => void navigate({ to: "/games/$gameId/production/new", params: { gameId } })}
+          >
+            新建生产
+          </Button>
+        </Empty>
+      );
+  else if (view === "card")
+    body = (
+      <CardGrid<Job>
+        dataSource={rows}
+        total={jobs.data?.total ?? 0}
+        loading={jobs.isPending}
+        rowKey={(row) => row.id}
+        cover={(row) => (
+          <OutputCover
+            gameId={gameId}
+            job={row}
+            items={outputs.data}
+            products={productList}
+            product={productList.find((p) => p.id === types.find((t) => t.type === row.type)?.product_id)}
+          />
+        )}
+        title={(row) => jobTypeTitle(types, row.type)}
+        status={(row) => <JobStateTag job={row} />}
+        onOpen={open}
+        activeKey={openId}
+        page={page}
+      />
+    );
+  else
+    body = (
+      <ListTable<Job>
+        dataSource={rows}
+        total={jobs.data?.total ?? 0}
+        loading={jobs.isPending}
+        columns={columns}
+        rowKey={(row) => row.id}
+        widthKey={`${gameId}:jobs`}
+        onRowClick={open}
+        activeRowKey={openId}
+        page={page}
+        expandable={{
+          rowExpandable: (row) => row.child_count > 0,
+          render: (row) => <JobChildren gameId={gameId} parent={row} jobTypes={types} onOpen={open} />,
+        }}
+      />
+    );
+
+  return (
+    <PageContainer
+      title="生产记录"
+      extra={
+        <Button
+          type="primary"
+          onClick={() => void navigate({ to: "/games/$gameId/production/new", params: { gameId } })}
+        >
+          新建生产
+        </Button>
+      }
+    >
+      <Flex vertical gap="small">
+        <Toolbar
+          search={{
+            value: search.q ?? "",
+            placeholder: "搜索短码",
+            onSearch: (q) => set({ q: q === "" ? undefined : q }),
+          }}
+          filters={
+            <>
+              <TypeFilter jobTypes={types} search={search} set={set} />
+              <StateFilter search={search} set={set} />
+              <MoreFilters search={search} set={set} />
+            </>
+          }
+          view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
+        />
+        <FilterChips chips={chips} onClearAll={() => set(CLEARED)} />
+        {body}
+      </Flex>
+      <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
+    </PageContainer>
+  );
+}

@@ -72,6 +72,37 @@ function checkSchema(
   return json;
 }
 
+/**
+ * The workbench shows game words, never keys (ADR-0011, ADR-0033): every top-level parameter has a title, and every
+ * enum offers titled values (`choice()`); a plain `enum` has nowhere to put the titles.
+ */
+function checkParamWords(problems: Problems, at: string, params: Record<string, unknown>): void {
+  const properties = (params.properties ?? {}) as Record<string, Record<string, unknown>>;
+  for (const [name, schema] of Object.entries(properties)) {
+    if (!isNonEmptyText(schema.title)) problems.add(at, `parameter "${name}" has no title`);
+    walkEnums(schema, (where) =>
+      problems.add(at, `parameter "${name}"${where}: enum values need titles (use choice())`),
+    );
+  }
+}
+
+function walkEnums(schema: unknown, report: (where: string) => void, where = ""): void {
+  if (Array.isArray(schema)) {
+    for (const entry of schema) walkEnums(entry, report, where);
+    return;
+  }
+  if (typeof schema !== "object" || schema === null) return;
+  const node = schema as Record<string, unknown>;
+  if (Array.isArray(node.enum)) report(where);
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const options = node[key];
+    if (Array.isArray(options) && options.every((o) => typeof o === "object" && o !== null && "const" in o))
+      if (options.some((o) => !isNonEmptyText((o as Record<string, unknown>).title))) report(where);
+  }
+  for (const [key, value] of Object.entries(node))
+    if (key !== "enum") walkEnums(value, report, key === "items" ? `${where} items` : where);
+}
+
 function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclaration, context: GameCheckContext): void {
   const at = `game ${game.id} job "${job.type}"`;
   if (!JOB_TYPE.test(job.type)) problems.add(at, "type must be <namespace>.<name> in lower snake segments");
@@ -94,6 +125,7 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
     for (const key of RESERVED_PARAM_KEYS)
       if (key in job.params.shape) problems.add(at, `parameter "${key}" is reserved by the platform`);
     paramsJson = checkSchema(problems, at, game, "params", job.params, "input");
+    if (paramsJson !== undefined) checkParamWords(problems, at, paramsJson);
   }
 
   if (job.kind === "BATCH") {

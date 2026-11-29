@@ -28,7 +28,10 @@ const draw = defineJob({
   product: "card",
   inputs: ["base"],
   max_items: 3,
-  params: z.strictObject({ count: z.int().min(1), base: itemRef("card").optional() }),
+  params: z.strictObject({
+    count: z.int().min(1).meta({ title: "张数" }),
+    base: itemRef("card").optional().meta({ title: "底卡" }),
+  }),
   execute: noItems,
 });
 const drawMany = defineJob({
@@ -38,7 +41,7 @@ const drawMany = defineJob({
   kind: "BATCH",
   entry_type: "card.draw",
   select: "MATCHED",
-  params: z.strictObject({ counts: z.array(z.int()).min(1) }),
+  params: z.strictObject({ counts: z.array(z.int()).min(1).meta({ title: "各次张数" }) }),
   plan: (params) => params.counts.map((count) => ({ count })),
 });
 const combo = defineJob({

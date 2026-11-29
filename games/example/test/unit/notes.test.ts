@@ -1,9 +1,18 @@
 // The example's production, composite and batch code with the SDK's fake contexts (no platform): optional and many
 // source roles, the orchestration fake, preferences and the batch plan.
-import type { InputItem } from "@erp4/sdk";
+import { type InputItem, jsonSchemaOf } from "@erp4/sdk";
 import { createFakeContext, createFakeOrchestrationContext } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
-import { longest, notesBatch, notesCollect, notesCompose, notesMake, notesWrite, shortest } from "../../module.ts";
+import {
+  exampleGame,
+  longest,
+  notesBatch,
+  notesCollect,
+  notesCompose,
+  notesMake,
+  notesWrite,
+  shortest,
+} from "../../module.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const noteItem = (id: string, body: string): InputItem => ({
@@ -97,4 +106,23 @@ test("notes.batch plans one entry per title; preferences rank by lines", () => {
   ];
   expect(longest.rank(candidates)).toEqual([1, 0, 2]);
   expect(shortest.rank(candidates)).toEqual([0, 2, 1]);
+});
+
+test("job parameters show words, not keys: every parameter has a Chinese title, the mood offers its titles", () => {
+  for (const job of exampleGame.jobs) {
+    const properties = jsonSchemaOf(job.params).properties as Record<string, { title?: string }>;
+    for (const [name, schema] of Object.entries(properties))
+      expect(schema.title, `${job.type} ${name}`).toMatch(/[一-鿿]/);
+  }
+  const mood = (jsonSchemaOf(notesWrite.params).properties as Record<string, unknown>).mood;
+  expect(mood).toEqual({
+    default: "CALM",
+    title: "心情",
+    type: "string",
+    oneOf: [
+      { type: "string", const: "CALM", title: "平静" },
+      { type: "string", const: "BRIGHT", title: "明快" },
+    ],
+  });
+  expect(notesWrite.params.safeParse({ title: "t", lines: 1, mood: "GLOOMY" }).success).toBe(false);
 });

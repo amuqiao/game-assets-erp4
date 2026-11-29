@@ -1,7 +1,7 @@
 // The card view of an object list (ADR-0034 §2, white-listed in ADR-0032 §2): antd `Card`s in a grid, each only a
 // cover picture, one line of name and one state; a click (or Enter) opens the object, as a table row does. Paging is
 // the same server paging as the table. It takes data, it never fetches.
-import { Card, Empty, Flex, Pagination, Skeleton, Typography, theme } from "antd";
+import { Card, Checkbox, Empty, Flex, Pagination, Skeleton, Typography, theme } from "antd";
 import type { ReactNode } from "react";
 
 export interface CardGridProps<T> {
@@ -16,6 +16,8 @@ export interface CardGridProps<T> {
   readonly onOpen: (row: T) => void;
   readonly activeKey?: string | undefined;
   readonly page: { readonly current: number; readonly pageSize: number; readonly onChange: (page: number) => void };
+  /** Selection shared with the table (ADR-0034 §3): the box shows on hover, and on every card once one is chosen. */
+  readonly selection?: { readonly keys: readonly string[]; readonly onChange: (keys: string[]) => void };
 }
 
 export const CARD_MIN_WIDTH = 168;
@@ -31,6 +33,7 @@ export function CardGrid<T>({
   onOpen,
   activeKey,
   page,
+  selection,
 }: CardGridProps<T>) {
   const { token } = theme.useToken();
   if (loading && dataSource.length === 0) return <Skeleton active paragraph={{ rows: 6 }} />;
@@ -49,6 +52,20 @@ export function CardGrid<T>({
         {dataSource.map((row) => {
           const key = rowKey(row);
           const active = key === activeKey;
+          const checked = selection?.keys.includes(key) ?? false;
+          const check = selection ? (
+            <Checkbox
+              aria-label={`选择「${title(row)}」`}
+              className={selection.keys.length > 0 ? "erp4-card-check is-visible" : "erp4-card-check"}
+              checked={checked}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) =>
+                selection.onChange(
+                  event.target.checked ? [...selection.keys, key] : selection.keys.filter((k) => k !== key),
+                )
+              }
+            />
+          ) : null;
           return (
             <Card
               key={key}
@@ -66,9 +83,12 @@ export function CardGrid<T>({
               style={active ? { borderColor: token.colorPrimary, boxShadow: `0 0 0 1px ${token.colorPrimary}` } : {}}
             >
               <Flex vertical gap={4}>
-                <Typography.Text strong ellipsis={{ tooltip: title(row) }}>
-                  {title(row)}
-                </Typography.Text>
+                <Flex gap={6} align="center">
+                  {check}
+                  <Typography.Text strong ellipsis={{ tooltip: title(row) }}>
+                    {title(row)}
+                  </Typography.Text>
+                </Flex>
                 {status ? <div>{status(row)}</div> : null}
               </Flex>
             </Card>

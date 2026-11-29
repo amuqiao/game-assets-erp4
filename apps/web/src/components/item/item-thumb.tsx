@@ -1,12 +1,14 @@
-// Small pieces the item library and the item detail share: the thumbnail (the API picks the picture, ADR-0024 §4 —
-// `thumbnail.item_id`'s original — or the product's default picture when there is none), the product's icon, and
-// the grade tag (titles from the ladder, reserved values from the dictionary).
+// Item display pieces shared by every page that shows items (素材库, 件详情, 生产记录, Job 详情, 首页, 选件器): the
+// thumbnail (the API picks the picture, ADR-0024 §4 — `thumbnail.item_id`'s original — or the product's default picture
+// when there is none), the product's icon, and the grade tag (titles from the ladder, reserved values from the
+// dictionary). Pure display over antd `Image` / `Tag`; moved here from the item library so pages stay independent.
 import type { components } from "@erp4/api-types";
 import { Image, theme } from "antd";
-import { type GradeLadder, itemContentUrl } from "../../api/queries/items.ts";
-import { StatusTag } from "../../components/status-tag.tsx";
+import type { GradeLadder } from "../../api/queries/items.ts";
 import { APPEARANCE_ICONS, appearanceColors, DEFAULT_ICON } from "../../dicts/appearance.tsx";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
+import { itemContentUrl } from "../../lib/urls.ts";
+import { StatusTag } from "../status-tag.tsx";
 
 type Product = components["schemas"]["Product"];
 

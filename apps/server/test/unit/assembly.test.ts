@@ -1,5 +1,5 @@
 import { defineModule } from "@erp4/platform";
-import { type AnyJobDeclaration, type GameDeclaration, itemRef, type PresetDeclaration, z } from "@erp4/sdk";
+import { type AnyJobDeclaration, choice, type GameDeclaration, itemRef, type PresetDeclaration, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
 import { hostModule } from "../../host/assembly/host-module.ts";
@@ -82,7 +82,14 @@ describe("a broken game fails start-up with every problem at once", () => {
       ],
       jobs: [
         ...game.jobs,
-        { ...cardDraw, params: z.strictObject({ count: z.int(), preference: z.string(), target_grade: z.string() }) },
+        {
+          ...cardDraw,
+          params: z.strictObject({
+            count: z.int().meta({ title: "张数" }),
+            preference: z.string().meta({ title: "偏好" }),
+            target_grade: z.string().meta({ title: "目标档位" }),
+          }),
+        },
       ],
       errors: [...(game.errors ?? []), { code: "DECK_TOO_BIG", status: 422, title: "卡组太大", retryable: false }],
     };
@@ -283,7 +290,9 @@ describe("a broken game fails start-up with every problem at once", () => {
         job.type === "deck.build"
           ? {
               ...job,
-              params: z.strictObject({ lead: z.string().meta({ "x-ref": { kind: "ITEM", product: "ghost" } }) }),
+              params: z.strictObject({
+                lead: z.string().meta({ title: "主卡", "x-ref": { kind: "ITEM", product: "ghost" } }),
+              }),
             }
           : job,
       ),
@@ -315,7 +324,10 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
   const rules: [string, Mutation, readonly (string | RegExp)[]][] = [
     [
       "a game parameter may not take a reserved key",
-      (g) => jobs(g, "card.draw", () => ({ params: cardDraw.params.extend({ target_grade: z.string() }) })),
+      (g) =>
+        jobs(g, "card.draw", () => ({
+          params: cardDraw.params.extend({ target_grade: z.string().meta({ title: "目标档位" }) }),
+        })),
       ['game card-lab job "card.draw": parameter "target_grade" is reserved by the platform'],
     ],
     [
@@ -330,17 +342,20 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
     ],
     [
       "an input role is the parameter of the same name, an item reference of the source's product",
-      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: z.string() }) })),
+      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: z.string().meta({ title: "主卡" }) }) })),
       ['game card-lab job "deck.build": parameter "lead" must be itemRef("card")'],
     ],
     [
       "the parameter of a required source role is required",
-      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: itemRef("card").optional() }) })),
+      (g) =>
+        jobs(g, "deck.build", () => ({
+          params: z.strictObject({ lead: itemRef("card").optional().meta({ title: "主卡" }) }),
+        })),
       ['game card-lab job "deck.build": parameter "lead" must be required: the source role is required'],
     ],
     [
       "an input role needs its parameter",
-      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ other: z.string() }) })),
+      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ other: z.string().meta({ title: "其他" }) }) })),
       ['game card-lab job "deck.build": input "lead" needs a parameter "lead"'],
     ],
     [
@@ -459,6 +474,53 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
     expect(problemsOf(() => assemble(input([game]), { platform, settings: {} }))).toEqual([
       'game card-lab job "deck.build": child type images.generate is not registered',
     ]);
+  });
+});
+
+describe("parameters show game words, not keys (ADR-0011, ADR-0033)", () => {
+  // The extra parameters are optional so the fixture's preset still fits.
+  const withParam = (shape: Record<string, z.ZodType>): GameDeclaration => {
+    const optional = Object.fromEntries(Object.entries(shape).map(([key, schema]) => [key, schema.optional()]));
+    const game = validGame();
+    return {
+      ...game,
+      jobs: game.jobs.map((job) =>
+        job.type === "card.draw" ? ({ ...job, params: cardDraw.params.extend(optional) } as AnyJobDeclaration) : job,
+      ),
+    };
+  };
+  const at = 'game card-lab job "card.draw"';
+
+  test.each<[string, Record<string, z.ZodType>, string]>([
+    ["a parameter without a title", { mode: z.string() }, `${at}: parameter "mode" has no title`],
+    [
+      "a plain z.enum",
+      { mode: z.enum(["FAST", "SLOW"]).meta({ title: "模式" }) },
+      `${at}: parameter "mode": enum values need titles (use choice())`,
+    ],
+    [
+      "a plain enum inside an array",
+      { modes: z.array(z.enum(["FAST", "SLOW"])).meta({ title: "模式" }) },
+      `${at}: parameter "modes" items: enum values need titles (use choice())`,
+    ],
+    [
+      "a union of literals without titles",
+      { mode: z.union([z.literal("FAST"), z.literal("SLOW")]).meta({ title: "模式" }) },
+      `${at}: parameter "mode": enum values need titles (use choice())`,
+    ],
+  ])("%s is rejected", (_case, shape, expected) => {
+    expect(problemsOf(() => collect(input([withParam(shape)])))).toEqual([expected]);
+  });
+
+  test("choice() gives every value a title, alone, optional, defaulted or in an array", () => {
+    const mode = choice({ FAST: "快", SLOW: "慢" });
+    const game = withParam({
+      mode: mode.meta({ title: "模式" }),
+      maybe: mode.optional().meta({ title: "可选模式" }),
+      usual: mode.default("FAST").meta({ title: "默认模式" }),
+      modes: z.array(mode).meta({ title: "多个模式" }),
+    });
+    expect(() => collect(input([game]))).not.toThrow();
   });
 });
 

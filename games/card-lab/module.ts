@@ -1,6 +1,15 @@
 // card-lab (ADR-0030): a free, deterministic card game for exercising the whole platform chain: products with
 // typed attributes and sources, grades, production with preferences, orchestration, batches, presets. No gameplay.
-import { defineGame, defineJob, definePreset, defineProduct, type GradeDeclaration, itemRef, z } from "@erp4/sdk";
+import {
+  choice,
+  defineGame,
+  defineJob,
+  definePreset,
+  defineProduct,
+  type GradeDeclaration,
+  itemRef,
+  z,
+} from "@erp4/sdk";
 import {
   cardFromInput,
   TEXT_MEDIA_TYPE,
@@ -204,8 +213,7 @@ const seedParam = z
   .int()
   .min(0)
   .max(SEED_LIMIT - 1);
-const elementParam = z.enum(ELEMENTS);
-const elementHint = ELEMENTS.map((e) => `${e}=${ELEMENT_TITLES[e]}`).join("、");
+const elementParam = choice(ELEMENT_TITLES);
 const titleParam = z.string().min(1).max(TITLE_MAX).meta({ title: "名称" });
 
 export const drawCard = defineJob({
@@ -221,9 +229,7 @@ export const drawCard = defineJob({
   params: z.strictObject({
     seed: seedParam.optional().meta({ title: "种子", description: "不填则取任务自带的种子；同一种子抽到同样的卡" }),
     count: z.int().min(1).max(DRAW_MAX).default(1).meta({ title: "张数" }),
-    element: elementParam
-      .optional()
-      .meta({ title: "元素", description: `只抽这种元素的卡，不填不限（${elementHint}）` }),
+    element: elementParam.optional().meta({ title: "元素", description: "只抽这种元素的卡，不填不限" }),
   }),
   async execute(ctx, params) {
     const seed = params.seed ?? ctx.seed();
@@ -268,7 +274,7 @@ export const makeDeck = defineJob({
   child_types: [],
   params: z.strictObject({
     title: titleParam,
-    themes: z.array(elementParam).min(1).max(ELEMENTS.length).meta({ title: "主题元素", description: elementHint }),
+    themes: z.array(elementParam).min(1).max(ELEMENTS.length).meta({ title: "主题元素" }),
     core: itemRef("combo").meta({ title: "核心组合" }),
     extra: itemRef("card").optional().meta({ title: "补充卡", description: "可选；选了则其元素并入卡组" }),
   }),
@@ -296,7 +302,7 @@ export const drawBatch = defineJob({
     draws: z
       .array(
         z.strictObject({
-          element: elementParam.meta({ title: "元素", description: elementHint }),
+          element: elementParam.meta({ title: "元素" }),
           count: z.int().min(1).max(DRAW_MAX).meta({ title: "张数" }),
         }),
       )

@@ -105,7 +105,10 @@ export const cardDraw = asProduction(
     max_items: 10,
     recommend: 3,
     preferences: { allowed: ["power_first"], default: "power_first" },
-    params: z.strictObject({ count: z.int().min(1).max(10), theme: z.string() }),
+    params: z.strictObject({
+      count: z.int().min(1).max(10).meta({ title: "张数" }),
+      theme: z.string().meta({ title: "主题" }),
+    }),
     errors: ["CARD_LAB_DECK_EMPTY"],
     execution: "LEAF",
     async execute() {
@@ -122,7 +125,10 @@ export const deckBuild = defineJob({
   product: "deck",
   inputs: ["lead"],
   max_items: 1,
-  params: z.strictObject({ lead: itemRef("card"), target: gradeRef("card").optional() }),
+  params: z.strictObject({
+    lead: itemRef("card").meta({ title: "主卡" }),
+    target: gradeRef("card").optional().meta({ title: "目标档位" }),
+  }),
   execution: "ORCHESTRATED",
   child_types: ["card.stats"],
   async run() {
@@ -137,7 +143,7 @@ export const cardBatch = defineJob({
   kind: "BATCH",
   entry_type: "card.draw",
   select: "ALL",
-  params: z.strictObject({ rounds: z.int().min(1).max(50) }),
+  params: z.strictObject({ rounds: z.int().min(1).max(50).meta({ title: "轮数" }) }),
   plan: (params) => Array.from({ length: params.rounds }, () => ({ count: 1, theme: "x" })),
 });
 

@@ -1,6 +1,6 @@
-import type { AttributeDeclaration, GradeDeclaration, ProductDeclaration } from "@erp4/sdk";
+import { type AttributeDeclaration, type GradeDeclaration, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { expect, test } from "vitest";
-import { card, cardLabGame, combo, deck, drawCard, makeCombo } from "../../module.ts";
+import { card, cardLabGame, combo, deck, drawBatch, drawCard, makeCombo, makeDeck } from "../../module.ts";
 import { attributeProblems } from "./support/attributes.ts";
 import { card as cardInput, runLeaf } from "./support/fakes.ts";
 import { gradeOf } from "./support/grades.ts";
@@ -146,4 +146,29 @@ test("game identity and registrations are consistent", () => {
   expect(cardLabGame.errorPrefix).toBe("CARD_LAB");
   expect(cardLabGame.jobs.map((j) => j.type)).toEqual(["card.draw", "combo.make", "deck.make", "card.draw_batch"]);
   for (const job of cardLabGame.jobs) expect(job.description.length).toBeGreaterThan(0);
+});
+
+test("job parameters show words, not keys: every parameter has a Chinese title, elements offer their titles", () => {
+  for (const job of cardLabGame.jobs) {
+    const properties = jsonSchemaOf(job.params).properties as Record<string, { title?: string }>;
+    for (const [name, schema] of Object.entries(properties))
+      expect(schema.title, `${job.type} ${name}`).toMatch(/[一-鿿]/);
+  }
+  const elementChoices = [
+    { type: "string", const: "fire", title: "火" },
+    { type: "string", const: "water", title: "水" },
+    { type: "string", const: "earth", title: "土" },
+    { type: "string", const: "air", title: "风" },
+  ];
+  expect(jsonSchemaOf(drawCard.params)).toMatchObject({
+    properties: {
+      element: { type: "string", title: "元素", description: "只抽这种元素的卡，不填不限", oneOf: elementChoices },
+    },
+  });
+  expect(jsonSchemaOf(makeDeck.params)).toMatchObject({
+    properties: { themes: { items: { type: "string", oneOf: elementChoices } } },
+  });
+  expect(jsonSchemaOf(drawBatch.params)).toMatchObject({
+    properties: { draws: { items: { properties: { element: { oneOf: elementChoices } } } } },
+  });
 });

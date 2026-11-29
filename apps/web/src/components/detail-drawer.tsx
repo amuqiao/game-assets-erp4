@@ -7,7 +7,7 @@
 
 import { type HistoryState, useRouter, useRouterState } from "@tanstack/react-router";
 import { Button, Drawer, Flex, Typography } from "antd";
-import type { ReactNode } from "react";
+import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -90,5 +90,69 @@ export function DetailDrawer({ open, title, history, extra, children }: DetailDr
     >
       {children}
     </Drawer>
+  );
+}
+
+/** What a detail does when a related object is clicked: browse to `ref` (`<kind>:<id>`), leaving `currentName` as the way back. */
+export type OpenRef = (ref: string, currentName: string) => void;
+
+export interface DetailProps {
+  readonly gameId: string;
+  readonly id: string;
+  readonly open: OpenRef;
+}
+
+/** One kind of object the drawer shows: its title (with 「打开整页」), its actions and its body. */
+export interface DetailKind {
+  readonly Title: ComponentType<DetailProps>;
+  readonly Extra?: ComponentType<DetailProps>;
+  readonly Body: ComponentType<DetailProps>;
+}
+
+/**
+ * The kinds the drawer can browse between, keyed by the ref's kind (`item`, `job`). The app shell, the composition root,
+ * provides them: a detail links to an object of another page's kind (an item to the Job that made it, a Job to its
+ * outputs) and the drawer replaces its content in place (ADR-0034 §4) while pages never import each other (ADR-0031 §1).
+ */
+export const DetailKindsContext = createContext<Readonly<Record<string, DetailKind>> | null>(null);
+
+/** Splits `<kind>:<id>` at its first colon. */
+export const splitRef = (ref: string): { readonly kind: string; readonly id: string } => {
+  const at = ref.indexOf(":");
+  if (at < 1) throw new Error(`not an object ref: ${ref}`);
+  return { kind: ref.slice(0, at), id: ref.slice(at + 1) };
+};
+
+/** The detail drawer showing the URL's open object, whatever its kind. */
+export function ObjectDrawer({
+  gameId,
+  openRef,
+  history,
+}: {
+  readonly gameId: string;
+  readonly openRef: string | undefined;
+  readonly history: DrawerHistory;
+}) {
+  const kinds = useContext(DetailKindsContext);
+  if (kinds === null) throw new Error("ObjectDrawer needs DetailKindsContext (provided by the app shell)");
+  if (openRef === undefined)
+    return (
+      <DetailDrawer open={false} title={null} history={history}>
+        {null}
+      </DetailDrawer>
+    );
+  const { kind, id } = splitRef(openRef);
+  const detail = kinds[kind];
+  if (detail === undefined) throw new Error(`no detail registered for kind ${kind}`);
+  const props: DetailProps = { gameId, id, open: history.openWithin };
+  return (
+    <DetailDrawer
+      open
+      history={history}
+      title={<detail.Title key={openRef} {...props} />}
+      extra={detail.Extra ? <detail.Extra key={openRef} {...props} /> : undefined}
+    >
+      <detail.Body key={openRef} {...props} />
+    </DetailDrawer>
   );
 }

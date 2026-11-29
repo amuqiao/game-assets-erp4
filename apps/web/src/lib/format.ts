@@ -95,3 +95,15 @@ const DECIMAL = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 4 });
 
 /** A number with digit grouping; decimals keep at most four places (ADR-0035 §3). */
 export const formatNumber = (value: number, decimal = false): string => (decimal ? DECIMAL : INTEGER).format(value);
+
+/** A cost (`micros` per ISO 4217 currency, ADR-0019) as money, e.g. 「US$0.04」; several currencies joined by 「 + 」. */
+export function formatCost(micros: Readonly<Record<string, number>>): string {
+  const parts = Object.entries(micros).map(([currency, amount]) =>
+    new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: 6 }).format(amount / 1e6),
+  );
+  return parts.length === 0 ? "—" : parts.join(" + ");
+}
+
+/** The time between two instants (ISO strings) as a duration; null while it has not ended. */
+export const formatElapsed = (from: string | null, to: string | null): string | null =>
+  from === null || to === null ? null : formatDuration(Math.max(0, new Date(to).getTime() - new Date(from).getTime()));

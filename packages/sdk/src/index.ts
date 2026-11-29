@@ -8,6 +8,7 @@ export type {
   AttributeValues,
   EnumValue,
 } from "./attributes.ts";
+export { choice } from "./choice.ts";
 export {
   type ChildOutcome,
   type ChildrenOutcome,

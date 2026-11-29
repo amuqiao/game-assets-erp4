@@ -43,9 +43,10 @@ export const itemsSearch = z.strictObject({
   sort_attribute: z.strictObject({ attribute, order: z.enum(["ASC", "DESC"]) }).optional(),
   page: z.int().min(1).optional(),
   view: z.enum(["table", "card"]).optional(),
+  // The open object: an item, or a Job reached from an item inside the drawer.
   open: z
     .string()
-    .regex(/^item:[0-9a-f-]{36}$/)
+    .regex(/^(item|job):[0-9a-f-]{36}$/)
     .optional(),
 });
 

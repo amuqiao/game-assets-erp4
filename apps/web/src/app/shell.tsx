@@ -1,13 +1,14 @@
 // The game shell (ADR-0031 §1, ADR-0036 §1): top bar with the pixel G, 「GAERP」 and the game switcher (G1); the left
 // navigation; the page area, which a page fills and scrolls in its own body (`PageContainer`). The game comes from the
-// URL and is checked against the games the api has loaded.
+// URL and is checked against the games the api has loaded. `n` anywhere (focus outside a text field, no dialog open)
+// opens 新建生产 (ADR-0034 §5).
 import { getRouteApi, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { Alert, Flex, Layout, Menu, Result, Select, Skeleton, Typography, theme } from "antd";
 import { type ReactNode, useEffect } from "react";
 import { errorTitle } from "../api/client.ts";
 import { type Game, useGames } from "../api/queries/games.ts";
 import { BrandMark } from "./brand-mark.tsx";
-import { GAME_START, NAV_GROUPS, navPageOf } from "./nav.ts";
+import { GAME_START, NAV_GROUPS, NAV_HOME, navPageOf } from "./nav.ts";
 import { rememberGame } from "./preferences.ts";
 
 const gameRoute = getRouteApi("/games/$gameId");
@@ -21,6 +22,7 @@ export function GameShell() {
   useEffect(() => {
     if (current) rememberGame(current.id);
   }, [current]);
+  useNewProductionKey(current?.id);
 
   let content: ReactNode;
   if (games.isPending) content = <Skeleton active style={{ padding: token.padding }} paragraph={{ rows: 8 }} />;
@@ -106,20 +108,53 @@ function Navigation({ gameId }: { readonly gameId: string }) {
         selectedKeys={page ? [page.to] : []}
         defaultOpenKeys={NAV_GROUPS.map((group) => group.title)}
         style={{ borderInlineEnd: "none" }}
-        items={NAV_GROUPS.map((group) => ({
-          key: group.title,
-          label: group.title,
-          icon: <group.icon />,
-          children: group.pages.map((entry) => ({
-            key: entry.to,
+        items={[
+          {
+            key: NAV_HOME.to,
+            icon: <NAV_HOME.icon />,
             label: (
-              <Link to={entry.to} params={{ gameId }}>
-                {entry.title}
+              <Link to={NAV_HOME.to} params={{ gameId }}>
+                {NAV_HOME.title}
               </Link>
             ),
+          },
+          ...NAV_GROUPS.map((group) => ({
+            key: group.title,
+            label: group.title,
+            icon: <group.icon />,
+            children: group.pages.map((entry) => ({
+              key: entry.to,
+              label: (
+                <Link to={entry.to} params={{ gameId }}>
+                  {entry.title}
+                </Link>
+              ),
+            })),
           })),
-        }))}
+        ]}
       />
     </nav>
   );
+}
+
+/** Whether a key press belongs to something being typed into or to an open dialog. */
+const typingOrDialog = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.closest("input, textarea, select, [role=combobox]") !== null ||
+    document.querySelector(".ant-modal-wrap, .ant-drawer-open") !== null);
+
+/** `n` opens 新建生产 (ADR-0034 §5). */
+function useNewProductionKey(gameId: string | undefined) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (gameId === undefined) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "n" || event.metaKey || event.ctrlKey || event.altKey || typingOrDialog(event.target)) return;
+      event.preventDefault();
+      void navigate({ to: "/games/$gameId/production/new", params: { gameId } });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [gameId, navigate]);
 }

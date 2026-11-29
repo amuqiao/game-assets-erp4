@@ -2,28 +2,40 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { renderApp } from "./render.tsx";
 
-test("the start page opens the first loaded game's system status", async () => {
+test("the start page opens the first loaded game's home page", async () => {
   const router = renderApp("/");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/games/example/system-status"));
-  expect(await screen.findByRole("heading", { name: "系统状态" })).toBeDefined();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games/example"));
+  expect(await screen.findByRole("heading", { name: "首页" })).toBeDefined();
 });
 
 test("the start page reopens the game this browser used last", async () => {
   localStorage.setItem("erp4:last-game", "card-lab");
   const router = renderApp("/");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/system-status"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab"));
 });
 
-test("the shell shows the brand and only the pages that exist", async () => {
+test("the shell shows the brand and the pages that exist, in ADR-0036's groups and order", async () => {
   renderApp("/games/example/integration");
   expect(await screen.findByText("GAERP")).toBeDefined();
   const nav = await screen.findByRole("navigation", { name: "导航" });
-  expect(within(nav).getByText("设置")).toBeDefined();
-  expect(within(nav).getByRole("link", { name: "游戏接入" })).toBeDefined();
-  expect(within(nav).getByRole("link", { name: "系统状态" })).toBeDefined();
-  expect(within(nav).getByText("素材")).toBeDefined();
-  expect(within(nav).getByRole("link", { name: "素材库" })).toBeDefined();
-  expect(within(nav).queryByText("生产")).toBeNull();
+  const links = within(nav)
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+  expect(links).toEqual(["首页", "新建生产", "生产记录", "素材库", "产品与档位", "游戏接入", "系统状态"]);
+  for (const group of ["生产", "素材", "设置"]) expect(within(nav).getByText(group)).toBeDefined();
+  expect(within(nav).queryByText("编排")).toBeNull();
+});
+
+test("n opens 新建生产 from any page, but not while typing", async () => {
+  const router = renderApp("/games/example/integration");
+  await screen.findByRole("heading", { name: "游戏接入" });
+  const input = document.createElement("input");
+  document.body.append(input);
+  fireEvent.keyDown(input, { key: "n" });
+  expect(router.state.location.pathname).toBe("/games/example/integration");
+  input.remove();
+  fireEvent.keyDown(document.body, { key: "n" });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games/example/production/new"));
 });
 
 test("an unknown game says it is not loaded", async () => {

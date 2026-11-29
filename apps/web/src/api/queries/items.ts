@@ -23,10 +23,6 @@ const path = (gameId: string, itemId: string) => ({ path: { game_id: gameId, ite
 /** Read-only POSTs still declare the client (ADR-0039); the middleware sets the same header, the contract types it. */
 const postParams = (gameId: string) => ({ path: { game_id: gameId }, header: { "x-client": "WORKBENCH" as const } });
 
-/** I6 as a plain URL: images and downloads load it through `<img>` / `<a>` (no headers needed, ADR-0031 §3). */
-export const itemContentUrl = (gameId: string, itemId: string): string =>
-  `/api/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(itemId)}/content`;
-
 /** I2: one page of items; the previous page stays on screen while the next loads. */
 export const useItemSearch = (gameId: string, query: ItemQuery, enabled = true) =>
   useQuery({
@@ -36,6 +32,26 @@ export const useItemSearch = (gameId: string, query: ItemQuery, enabled = true) 
     placeholderData: keepPreviousData,
     enabled,
   });
+
+/** Most ids one `items:search { id[] }` takes (ADR-0040 §2.3). */
+export const MAX_IDS = 200;
+
+/** I2 by id: one request for a set of items (a page of Job outputs, a Job's inputs, a comparison, a CSV). */
+export async function fetchItemsByIds(gameId: string, ids: readonly string[]): Promise<ItemRow[]> {
+  if (ids.length > MAX_IDS) throw new Error(`items:search takes at most ${MAX_IDS} ids, got ${ids.length}`);
+  const body: ItemQuery = { id: [...ids], page: 1, page_size: MAX_IDS };
+  return unwrap(await api.POST("/api/games/{game_id}/items:search", { params: postParams(gameId), body })).items;
+}
+
+/** I2 by id as a query keyed by the sorted, distinct ids; disabled while there are none. */
+export const useItemsByIds = (gameId: string, ids: readonly string[]) => {
+  const distinct = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: [gameId, "items-by-id", distinct],
+    queryFn: async () => new Map((await fetchItemsByIds(gameId, distinct)).map((row) => [row.id, row])),
+    enabled: distinct.length > 0,
+  });
+};
 
 /** I3: counts grouped by product or grade. */
 export const useItemCounts = (gameId: string, query: ItemCountQuery, enabled = true) =>

@@ -1,11 +1,12 @@
 // An item on its own page, `/games/$gameId/items/$itemId` (ADR-0034 §4): the same detail body as the drawer, under a
-// page header with the breadcrumb 素材库 / <产品> / <名称> and the item's actions. A source in the lineage opens its
-// own page (a push, so the browser's back returns here).
+// page header with the breadcrumb 素材库 / <产品> / <名称> and the item's actions. A source in the lineage, or the Job
+// that made the item, opens its own page (a push, so the browser's back returns here).
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Alert, Breadcrumb, Result, Skeleton } from "antd";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { useItem } from "../../api/queries/items.ts";
+import { splitRef } from "../../components/detail-drawer.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { ItemActions, ItemDetail } from "./item-detail.tsx";
 
@@ -62,7 +63,12 @@ export function ItemPage() {
           gameId={gameId}
           item={item.data}
           products={products.data.items}
-          onOpenItem={(id) => void navigate({ to: "/games/$gameId/items/$itemId", params: { gameId, itemId: id } })}
+          open={(ref) => {
+            const { kind, id } = splitRef(ref);
+            void (kind === "job"
+              ? navigate({ to: "/games/$gameId/jobs/$jobId", params: { gameId, jobId: id } })
+              : navigate({ to: "/games/$gameId/items/$itemId", params: { gameId, itemId: id } }));
+          }}
         />
       </div>
     </PageContainer>

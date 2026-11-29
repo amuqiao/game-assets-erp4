@@ -35,7 +35,11 @@ const chip = defineProduct({
   default_grades: [{ id: "strong", title: "强", groups: [[{ attribute: "power", op: "RANGE", value: { min: 5 } }]] }],
 });
 
-const Chip = z.strictObject({ title: z.string().min(1), power: z.int().min(0), base: itemRef("chip").optional() });
+const Chip = z.strictObject({
+  title: z.string().min(1).meta({ title: "名称" }),
+  power: z.int().min(0).meta({ title: "强度" }),
+  base: itemRef("chip").optional().meta({ title: "底片" }),
+});
 
 const chipsMake = defineJob({
   type: "chips.make",
@@ -71,7 +75,7 @@ const chipsBatch = defineJob({
   kind: "BATCH",
   entry_type: "chips.make",
   select: "MATCHED",
-  params: z.strictObject({ chips: z.array(Chip).min(1).max(50) }),
+  params: z.strictObject({ chips: z.array(Chip).min(1).max(50).meta({ title: "各片" }) }),
   plan: (params) => params.chips,
 });
 

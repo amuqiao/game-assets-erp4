@@ -7,6 +7,7 @@ import {
   COUNTS_BY_PRODUCT,
   MANY_CARD_ROWS,
 } from "../item-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
 
 const FIXTURES: Readonly<Record<string, unknown>> = {
   "/api/games": GAMES,
@@ -16,6 +17,9 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   "/api/games/card-lab/products": CARD_LAB_PRODUCTS,
   "/api/games/card-lab/grade-ladders/card": CARD_LADDER,
   "/api/games/card-lab/items:search": MANY_CARD_ROWS,
+  "/api/games/card-lab/job-types": CARD_LAB_JOB_TYPES,
+  "/api/games/card-lab/presets": PRESETS,
+  "/api/games/card-lab/jobs": MANY_JOBS,
 };
 
 /** `items:count` answers by its grouping. */
@@ -44,6 +48,7 @@ const top = async (page: Page, selector: string) =>
 const LONG_LISTS = [
   { path: "/games/example/integration", last: "步骤 49" },
   { path: "/games/card-lab/items", last: "fire-149-0" },
+  { path: "/games/card-lab/jobs", last: "组合两张卡" },
 ];
 
 for (const { path, last } of LONG_LISTS)
@@ -70,6 +75,12 @@ for (const path of [
   "/games/example/system-status",
   "/games/card-lab/items",
   '/games/card-lab/items?view="card"',
+  "/games/card-lab/jobs",
+  '/games/card-lab/jobs?view="card"',
+  "/games/card-lab/products",
+  '/games/card-lab/products?view="card"',
+  "/games/card-lab/production/new?type=%22card.draw%22",
+  "/games/card-lab",
 ]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);

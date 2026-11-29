@@ -139,6 +139,43 @@ export const ITEM_MARKS = {
   deleted: { title: "在回收站", tone: { kind: "attention", color: "warning" } },
 } as const satisfies Readonly<Record<string, DictEntry>>;
 
+/** A Job's output marks (ADR-0035 §2): recommended is a mark; meeting the target grade or not (`matched`). */
+export const OUTPUT_MARKS = {
+  recommended: ITEM_MARKS.recommended,
+  matched: { title: "达标", tone: MARK },
+  unmatched: { title: "未达标", tone: NEUTRAL },
+  fromPreset: { title: "来自预设", tone: MARK },
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
+/**
+ * The parameters the platform reserves in every production type's schema (ADR-0025): games declare them without a
+ * title, so their words live here. Other parameters take their schema `title`.
+ */
+export const RESERVED_PARAMS: Readonly<Record<string, string>> = {
+  preference: "偏好",
+  target_grade: "目标档位",
+};
+
+/**
+ * The steps the engine and the production module run themselves (ADR-0014 §3, modules/production): shown in Chinese and
+ * de-emphasised; a game's own steps (`draft`, `settle`…) keep the names the game gave them. Null for a game step.
+ */
+export function platformStepTitle(name: string): string | null {
+  if (name === "start") return "开始";
+  if (name === "succeed") return "登记成功";
+  if (name === "fail") return "登记失败";
+  if (name === "production.store") return "保存原件";
+  const execute = /^execute#(\d+)$/.exec(name);
+  if (execute) return execute[1] === "1" ? "执行" : `执行（第 ${execute[1]} 次）`;
+  const entry = (key: string) => {
+    const match = /^entry:(\d+)$/.exec(key);
+    return match ? `第 ${Number(match[1]) + 1} 条` : key;
+  };
+  if (name.startsWith("submit:")) return `提交子 Job ${entry(name.slice("submit:".length))}`;
+  if (name.startsWith("await:")) return `等待子 Job（${name.slice("await:".length).split(",").length} 个）`;
+  return null;
+}
+
 /** The index: OpenAPI enum schema name → its dictionary. */
 export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>> = {
   ComponentStatus: COMPONENT_STATUS,

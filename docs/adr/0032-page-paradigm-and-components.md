@@ -49,6 +49,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `ConditionBuilder` | `components/forms/` | 条件构建器适配（react-querybuilder，ADR-0033） | 300 | react-querybuilder |
 | `ParamsForm` | `components/params-form/` | rjsf 外壳与按 `x-ref` 生成 uiSchema（唯一的 schema 遍历处，ADR-0033） | 200 | @rjsf/antd |
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |
+| `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 
 ### 3. 四种页面模板（每页只用一种）
 

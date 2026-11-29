@@ -2,35 +2,31 @@
 // search, grade filter, attribute conditions, sort, table / card view — the applied-filter chips, and the items of the
 // product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
 // card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
-// Batch delete / export (M5) and compare / CSV (step 6) are not part of this slice.
-import { ExpandOutlined } from "@ant-design/icons";
+// Rows and cards can be selected across pages: the batch bar compares 2–4 of them and exports their attribute sheet
+// as CSV (batch delete and the original-file ZIP arrive in M5). 「列」 hides attribute columns, kept in this browser.
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
-import {
-  type ItemQuery,
-  type ItemRow,
-  useGradeLadder,
-  useItem,
-  useItemCounts,
-  useItemSearch,
-} from "../../api/queries/items.ts";
-import { DetailDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
+import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
+import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import { attributeColumn, attributeColumnKey } from "../../components/item/attribute-column.tsx";
+import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
+import { ColumnSetting, useHiddenColumns } from "../../components/list/column-setting.tsx";
 import { FilterChips } from "../../components/list/filter-chips.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
+import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable, type SortOrder } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
+import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
-import { ItemActions, ItemDetailLoader } from "./item-detail.tsx";
-import { GradeTag, ItemThumb, ProductIcon } from "./parts.tsx";
 import { DEFAULT_SORT, type ItemsSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/items");
@@ -90,8 +86,9 @@ export function ItemsPage() {
 
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
-  const openId = search.open?.slice("item:".length);
-  const openItem = useItem(gameId, openId);
+  const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
+  const selection = useSelection(`${product?.id}`);
+  const [hidden, setHidden] = useHiddenColumns(`${gameId}:items:${product?.id ?? ""}`);
   const drawer = useDrawerHistory(
     openId !== undefined,
     (next, options) =>
@@ -152,7 +149,7 @@ export function ItemsPage() {
       render: (_, row) => <GradeTag grade={row.grade} ladder={ladder.data} />,
     },
     ...product.attributes
-      .filter((attr) => attr.name !== product.title_attribute)
+      .filter((attr) => attr.name !== product.title_attribute && !hidden.includes(attr.name))
       .map((attr) => ({
         ...attributeColumn<ItemRow>(attr),
         ...(attr.type === "LIST" ? {} : sorted(attributeColumnKey(attr.name))),
@@ -204,6 +201,7 @@ export function ItemsPage() {
         onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
         activeKey={openId}
         page={page}
+        selection={selection}
       />
     );
   else
@@ -219,6 +217,7 @@ export function ItemsPage() {
         activeRowKey={openId}
         page={page}
         onSort={(key, order) => set(sortPatch(key, order))}
+        selection={selection}
       />
     );
 
@@ -263,6 +262,16 @@ export function ItemsPage() {
           }
           sort={<SortSelect product={product} search={search} onChange={(patch) => set(patch)} />}
           view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
+          columns={
+            <ColumnSetting
+              columns={product.attributes
+                .filter((attr) => attr.name !== product.title_attribute)
+                .map((attr) => ({ key: attr.name, title: attr.title }))}
+              hidden={hidden}
+              onChange={setHidden}
+              disabled={view === "card"}
+            />
+          }
         />
         {panelOpen ? (
           <ConditionPanel
@@ -275,38 +284,10 @@ export function ItemsPage() {
         <FilterChips chips={chips} onClearAll={() => set({ q: undefined, grade: undefined, conditions: undefined })} />
         {body}
       </Flex>
-      <DetailDrawer
-        open={openId !== undefined}
-        history={drawer}
-        title={
-          <Flex gap={4} align="center">
-            <span>{openItem.data?.title ?? "件"}</span>
-            {openId === undefined ? null : (
-              <Tooltip title="打开整页">
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label="打开整页"
-                  icon={<ExpandOutlined />}
-                  onClick={() =>
-                    void navigate({ to: "/games/$gameId/items/$itemId", params: { gameId, itemId: openId } })
-                  }
-                />
-              </Tooltip>
-            )}
-          </Flex>
-        }
-        extra={openItem.data ? <ItemActions item={openItem.data} /> : undefined}
-      >
-        {openId === undefined ? null : (
-          <ItemDetailLoader
-            gameId={gameId}
-            itemId={openId}
-            products={products.data.items}
-            onOpenItem={(id, name) => drawer.openWithin(`item:${id}`, name)}
-          />
-        )}
-      </DetailDrawer>
+      <BatchBar count={selection.keys.length} onClear={selection.clear}>
+        <ItemBatchActions gameId={gameId} ids={selection.keys} product={product} ladder={ladder.data} />
+      </BatchBar>
+      <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
     </PageContainer>
   );
 }

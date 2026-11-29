@@ -2,32 +2,33 @@
 // (picture, grade, recommended, short code; product, creation time, the Job that made it), then 内容 (attributes in
 // declaration order with key attributes stressed, the original, the report when there is one) and 关系 (the lineage
 // from the farthest upstream to this item). Buttons follow the item's `actions`; nothing is inferred from its state.
-import { DeleteOutlined, DownloadOutlined, PlayCircleOutlined } from "@ant-design/icons";
+// Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
+import { DeleteOutlined, DownloadOutlined, ExpandOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
+import { useNavigate } from "@tanstack/react-router";
 import { Alert, Button, Descriptions, Flex, Image, Result, Skeleton, Tooltip, Typography, theme } from "antd";
 import type { ReactNode } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
+import { useProducts } from "../../api/queries/games.ts";
 import {
   type Item,
-  itemContentUrl,
   useGradeLadder,
   useItem,
   useItemLineage,
   useItemReport,
   useItemText,
 } from "../../api/queries/items.ts";
+import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
+import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { ReportView } from "../../components/report/report-view.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
-import { GradeTag, ItemThumb, ProductIcon } from "./parts.tsx";
+import { itemContentUrl } from "../../lib/urls.ts";
 
 type Product = components["schemas"]["Product"];
-
-/** What the detail does when a source is clicked: browse to it, leaving `currentName` as the way back. */
-export type OpenItem = (itemId: string, currentName: string) => void;
 
 const isText = (mediaType: string) => ["文本", "JSON"].includes(mediaTypeWord(mediaType));
 
@@ -116,12 +117,12 @@ function Lineage({
   gameId,
   item,
   products,
-  onOpenItem,
+  open,
 }: {
   readonly gameId: string;
   readonly item: Item;
   readonly products: readonly Product[];
-  readonly onOpenItem: OpenItem;
+  readonly open: OpenRef;
 }) {
   const lineage = useItemLineage(gameId, item.id);
   if (lineage.isPending) return <Skeleton active paragraph={{ rows: 2 }} />;
@@ -135,7 +136,7 @@ function Lineage({
       itemId={item.id}
       productTitle={(id) => productOf(id)?.title ?? id}
       roleTitle={(productId, role) => productOf(productId)?.sources.find((s) => s.role === role)?.title ?? role}
-      onOpen={(node) => onOpenItem(node.id, item.title)}
+      onOpen={(node) => open(`item:${node.id}`, item.title)}
     />
   );
 }
@@ -193,10 +194,10 @@ export interface ItemDetailProps {
   readonly gameId: string;
   readonly item: Item;
   readonly products: readonly Product[];
-  readonly onOpenItem: OpenItem;
+  readonly open: OpenRef;
 }
 
-export function ItemDetail({ gameId, item, products, onOpenItem }: ItemDetailProps) {
+export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const product = products.find((p) => p.id === item.product_id);
   const ladder = useGradeLadder(gameId, item.product_id);
   return (
@@ -238,7 +239,9 @@ export function ItemDetail({ gameId, item, products, onOpenItem }: ItemDetailPro
                   item.producer_job_id === null ? (
                     "—"
                   ) : (
-                    <Typography.Text code>{shortCode(item.producer_job_id)}</Typography.Text>
+                    <Typography.Link code onClick={() => open(`job:${item.producer_job_id}`, item.title)}>
+                      {shortCode(item.producer_job_id)}
+                    </Typography.Link>
                   ),
               },
             ]}
@@ -272,26 +275,50 @@ export function ItemDetail({ gameId, item, products, onOpenItem }: ItemDetailPro
         </Section>
       )}
       <Section title="来源链">
-        <Lineage gameId={gameId} item={item} products={products} onOpenItem={onOpenItem} />
+        <Lineage gameId={gameId} item={item} products={products} open={open} />
       </Section>
     </Flex>
   );
 }
 
 /** Loads the item and shows its detail, or why it cannot. */
-export function ItemDetailLoader({
-  gameId,
-  itemId,
-  products,
-  onOpenItem,
-}: Omit<ItemDetailProps, "item"> & { readonly itemId: string }) {
-  const item = useItem(gameId, itemId);
-  if (item.isPending) return <Skeleton active paragraph={{ rows: 8 }} />;
+function ItemDetailLoader({ gameId, id, open }: DetailProps) {
+  const item = useItem(gameId, id);
+  const products = useProducts(gameId);
+  if (item.isPending || products.isPending) return <Skeleton active paragraph={{ rows: 8 }} />;
+  if (products.isError) return <Alert type="error" showIcon title={errorTitle(products.error)} />;
   if (item.isError)
     return item.error instanceof ApiError && item.error.status === 404 ? (
       <Result status="404" title="没有这件" subTitle={item.error.title} />
     ) : (
       <Alert type="error" showIcon title={errorTitle(item.error)} />
     );
-  return <ItemDetail gameId={gameId} item={item.data} products={products} onOpenItem={onOpenItem} />;
+  return <ItemDetail gameId={gameId} item={item.data} products={products.data.items} open={open} />;
 }
+
+function ItemTitle({ gameId, id }: DetailProps) {
+  const navigate = useNavigate();
+  const item = useItem(gameId, id);
+  return (
+    <Flex gap={4} align="center">
+      <span>{item.data?.title ?? "件"}</span>
+      <Tooltip title="打开整页">
+        <Button
+          type="text"
+          size="small"
+          aria-label="打开整页"
+          icon={<ExpandOutlined />}
+          onClick={() => void navigate({ to: "/games/$gameId/items/$itemId", params: { gameId, itemId: id } })}
+        />
+      </Tooltip>
+    </Flex>
+  );
+}
+
+function ItemExtra({ gameId, id }: DetailProps) {
+  const item = useItem(gameId, id);
+  return item.data ? <ItemActions item={item.data} /> : null;
+}
+
+/** The item as a kind of the detail drawer (registered by the app shell). */
+export const ITEM_DETAIL: DetailKind = { Title: ItemTitle, Extra: ItemExtra, Body: ItemDetailLoader };

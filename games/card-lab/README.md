@@ -30,6 +30,8 @@
 | `deck.make` 组卡组 | 产件，编排 | `inputs: [core, extra]`，参数 `title`、`themes`（1–4 个元素）、`core`（核心组合，必填）、`extra`（补充卡，可选）；两步 `ctx.step`：`draft`（用 `readOptionalInput` 读补充卡，没选则为空，取主题）与 `settle`（去重并按规范顺序排列元素） |
 | `card.draw_batch` 批量抽卡 | 批量 | `entry_type: card.draw`，`select: MATCHED`（提交时 `target_grade` 必填，由平台加入，游戏参数里不声明）；参数 `seed`（起始种子）、`draws`（1–20 项，每项 `element` 与 `count`）；`plan` 是纯函数，第 i 条的种子为 `seed + i`（对 2^32 取模） |
 
+每个参数都有中文 `title`；元素参数（`element`、`themes` 与 `draws` 的每一项）用 `choice(ELEMENT_TITLES)` 声明，工作台显示「火 / 水 / 土 / 风」而不是键。
+
 ## 预设
 
 - `draw_five`「抽 5 张卡」：`{ seed: 1, count: 5 }`，完整参数，每次得到同样的五张。

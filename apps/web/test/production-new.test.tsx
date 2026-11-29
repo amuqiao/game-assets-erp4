@@ -1,0 +1,203 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "./fixtures.ts";
+import { CARD_LADDER, CARD_ROWS, EMPTY_LADDER } from "./item-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, DRAW_JOB, FAILED_JOB, jobId, PRESETS } from "./job-fixtures.ts";
+import { server } from "./msw.ts";
+import { renderApp } from "./render.tsx";
+
+const SEARCH = /\/api\/games\/card-lab\/items:search$/;
+
+interface Sent {
+  readonly validateOnly: boolean;
+  readonly key: string | null;
+  readonly body: { type: string; params: Record<string, unknown> };
+}
+const sent: Sent[] = [];
+/** What the check answers: nothing wrong, or a problem. */
+let checkAnswer: () => Response = () => HttpResponse.json({ ok: true });
+let submitAnswer: () => Promise<Response> = async () => HttpResponse.json(DRAW_JOB, { status: 202 });
+
+beforeEach(() => {
+  sent.length = 0;
+  checkAnswer = () => HttpResponse.json({ ok: true });
+  submitAnswer = async () => HttpResponse.json(DRAW_JOB, { status: 202 });
+  // Fake timers that still follow the clock: the 400 ms check delay is jumped over, never waited for.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  server.use(
+    http.get("/api/games/card-lab/job-types", () => HttpResponse.json(CARD_LAB_JOB_TYPES)),
+    http.get("/api/games/card-lab/presets", () => HttpResponse.json(PRESETS)),
+    http.get("/api/games/card-lab/grade-ladders/:productId", ({ params }) =>
+      HttpResponse.json(params.productId === "card" ? CARD_LADDER : EMPTY_LADDER(String(params.productId))),
+    ),
+    http.get("/api/games/card-lab/jobs/:id", ({ params }) =>
+      HttpResponse.json(params.id === FAILED_JOB.id ? FAILED_JOB : DRAW_JOB),
+    ),
+    http.get("/api/games/card-lab/jobs", () => HttpResponse.json(page([DRAW_JOB]))),
+    http.post(SEARCH, async ({ request }) => {
+      const body = (await request.json()) as { id?: string[] };
+      const rows = body.id ? CARD_ROWS.filter((row) => body.id?.includes(row.id)) : CARD_ROWS;
+      return HttpResponse.json({ ...page(rows), page_size: 24 });
+    }),
+    http.post("/api/games/card-lab/jobs", async ({ request }) => {
+      const validateOnly = new URL(request.url).searchParams.get("validate_only") === "true";
+      sent.push({
+        validateOnly,
+        key: request.headers.get("Idempotency-Key"),
+        body: (await request.json()) as Sent["body"],
+      });
+      return validateOnly ? checkAnswer() : submitAnswer();
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const checks = () => sent.filter((entry) => entry.validateOnly);
+const submits = () => sent.filter((entry) => !entry.validateOnly);
+const form = () => within(screen.getByRole("group", { name: "参数" }));
+/** Jumps over the check delay and lets its answer arrive. */
+const passCheckDelay = () => act(() => vi.advanceTimersByTimeAsync(450));
+
+test("a product lists only the public Job types that make it, then their presets", async () => {
+  renderApp("/games/card-lab/production/new");
+  const types = within(await screen.findByRole("region", { name: "Job 类型" }));
+  // card.draw makes cards; the batch makes them through its child type; the internal type and combo.make are absent.
+  expect(types.getByText("抽卡")).toBeDefined();
+  expect(types.getByText("批量抽卡")).toBeDefined();
+  expect(types.queryByText("组合两张卡")).toBeNull();
+  expect(types.queryByText("清扫")).toBeNull();
+  expect(within(screen.getByRole("region", { name: "预设" })).getByText("按元素抽卡")).toBeDefined();
+
+  fireEvent.click(screen.getByText("组合"));
+  expect(await types.findByText("组合两张卡")).toBeDefined();
+  expect(types.queryByText("抽卡")).toBeNull();
+  expect(screen.queryByRole("region", { name: "预设" })).toBeNull();
+});
+
+test("a preset prefills the form and leaves its fill keys to the user; enums show their words", async () => {
+  const router = renderApp("/games/card-lab/production/new");
+  fireEvent.click(await screen.findByText("按元素抽卡"));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ product: "card", type: "card.draw", preset: "draw_element" }),
+  );
+  expect(await screen.findByText("来自预设「按元素抽卡」")).toBeDefined();
+  expect((form().getByLabelText("张数") as HTMLInputElement).value).toBe("5");
+  expect(screen.getByText("这个预设留给你填写：元素")).toBeDefined();
+  // The reserved parameters carry platform words; `preference` its declared titles.
+  expect(form().getByText("偏好")).toBeDefined();
+  expect(form().getByText("目标档位")).toBeDefined();
+  expect(form().getByText("最强优先")).toBeDefined();
+  // A prefilled form is checked at once.
+  await passCheckDelay();
+  // rjsf fills the schema's defaults (`preference`); the preset's values win over them.
+  await waitFor(() =>
+    expect(checks().at(-1)?.body).toEqual({ type: "card.draw", params: { count: 5, preference: "strongest" } }),
+  );
+  expect(await screen.findByText("参数检查通过")).toBeDefined();
+});
+
+test("the server's field errors land on the fields they point at", async () => {
+  checkAnswer = () =>
+    HttpResponse.json(
+      {
+        type: "about:blank",
+        title: "参数不成立",
+        status: 422,
+        code: "VALIDATION_FAILED",
+        request_id: "r",
+        errors: [{ pointer: "/params/seed", code: "OUT_OF_RANGE", message: "这个种子已被占用" }],
+      },
+      { status: 422, headers: { "Content-Type": "application/problem+json" } },
+    );
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  const seed = await screen.findByLabelText("种子");
+  fireEvent.change(seed, { target: { value: "7" } });
+  expect(checks()).toHaveLength(0);
+  await passCheckDelay();
+  expect(await form().findByText("这个种子已被占用")).toBeDefined();
+  expect(checks().at(-1)?.body.params).toMatchObject({ seed: 7 });
+  expect(screen.getByText("参数有问题，见标出的字段")).toBeDefined();
+});
+
+test("Ajv hints show in Chinese while typing, and a form with missing fields does not submit", async () => {
+  renderApp('/games/card-lab/production/new?product="combo"&type="combo.make"');
+  const title = await screen.findByLabelText(/名称/);
+  fireEvent.change(title, { target: { value: "迷雾" } });
+  expect((await form().findAllByText("必填")).length).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: "立即生产" }));
+  await passCheckDelay();
+  expect(submits()).toHaveLength(0);
+});
+
+test("an item reference is picked from the product's thumbnails", async () => {
+  renderApp('/games/card-lab/production/new?product="combo"&type="combo.make"');
+  await screen.findByRole("group", { name: "参数" });
+  // The field's label names the picker's button (rjsf associates it by id).
+  fireEvent.click(await form().findByRole("button", { name: /主卡/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(await dialog.findByText("water-31-2"));
+  expect(await form().findByText("water-31-2")).toBeDefined();
+  expect(form().getByRole("button", { name: /主卡/ }).textContent).toMatch(/^更 ?换$/);
+});
+
+test("submitting sends one request under the form's idempotency key and opens the Job in 生产记录", async () => {
+  let release: () => void = () => {};
+  submitAnswer = () =>
+    new Promise((resolve) => {
+      release = () => resolve(HttpResponse.json(DRAW_JOB, { status: 202 }));
+    });
+  const router = renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
+  const button = await screen.findByRole("button", { name: "立即生产" });
+  // A double click: the second lands before the first re-renders the form.
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(submits()).toHaveLength(1));
+  fireEvent.click(button);
+  await passCheckDelay();
+  expect(submits()).toHaveLength(1);
+  const [first] = submits();
+  expect(first?.key).toMatch(/^[0-9a-f-]{36}$/);
+  expect(first?.body).toEqual({ type: "card.draw", params: { seed: 1, count: 5, preference: "strongest" } });
+  release();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/games/card-lab/jobs"));
+  expect(router.state.location.search).toEqual({ open: `job:${DRAW_JOB.id}` });
+});
+
+test("以此参数再生产 prefills the form from the Job", async () => {
+  renderApp(`/games/card-lab/production/new?type="combo.make"&from_job="${jobId(5)}"`);
+  expect(((await screen.findByLabelText(/名称/)) as HTMLInputElement).value).toBe("迷雾");
+  expect(screen.getByRole("radio", { name: /组合/, checked: true })).toBeDefined();
+});
+
+test("a blank form is not checked until a field is edited (filling in defaults is not an edit)", async () => {
+  renderApp('/games/card-lab/production/new?type="card.draw"');
+  await screen.findByLabelText("种子");
+  await passCheckDelay();
+  expect(checks()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText("种子"), { target: { value: "3" } });
+  await passCheckDelay();
+  await waitFor(() => expect(checks()).toHaveLength(1));
+});
+
+test("a preset's check marks a field it left empty, before any edit", async () => {
+  checkAnswer = () =>
+    HttpResponse.json(
+      {
+        type: "about:blank",
+        title: "参数不成立",
+        status: 422,
+        code: "VALIDATION_FAILED",
+        request_id: "r",
+        errors: [{ pointer: "/params/element", code: "REQUIRED", message: "请选一种元素" }],
+      },
+      { status: 422, headers: { "Content-Type": "application/problem+json" } },
+    );
+  renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_element"');
+  await screen.findByLabelText("张数");
+  await passCheckDelay();
+  expect(await form().findByText("请选一种元素")).toBeDefined();
+});
