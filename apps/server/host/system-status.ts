@@ -24,7 +24,17 @@ export interface SystemStatusDeps {
   readonly logger: Logger;
   /** Process-level configuration issues found at start-up (`loadConfig(...).issues`); none when omitted. */
   readonly configIssues?: readonly ProcessConfigIssue[];
+  /** The LAN play listener (ADR-0029 §4): DISABLED with no address when it is not configured. */
+  readonly playGateway?: () => SystemStatus["play_gateway"];
   readonly now?: () => Date;
+}
+
+/** Off: the LAN listener is not configured. */
+const LAN_DISABLED: SystemStatus["play_gateway"] = { status: "DISABLED", address: null };
+
+/** The LAN listener's state: UP while its server listens, DOWN once it stopped; `address` is what phones open. */
+export function lanGatewayStatus(server: { readonly listening: boolean }, publicUrl: string) {
+  return (): SystemStatus["play_gateway"] => ({ status: server.listening ? "UP" : "DOWN", address: publicUrl });
 }
 
 async function probe<T>(logger: Logger, component: string, work: () => Promise<T>): Promise<T | Error> {
@@ -78,8 +88,7 @@ export function systemStatusProbe(deps: SystemStatusDeps): () => Promise<SystemS
         status: beat !== null && now().getTime() - beat.getTime() <= HEARTBEAT_STALE_MS ? "UP" : "DOWN",
         last_heartbeat_at: beat === null ? null : beat.toISOString(),
       },
-      // The LAN listener arrives in M4; the api refuses to start with it configured until then.
-      play_gateway: { status: "DISABLED", address: null },
+      play_gateway: deps.playGateway?.() ?? LAN_DISABLED,
       config_issues: (deps.configIssues ?? []).map((issue) => ({ ...issue })),
     };
   };

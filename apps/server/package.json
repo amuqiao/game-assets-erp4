@@ -23,7 +23,9 @@
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",
     "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.0",
     "@fastify/static": "10.1.11",
+    "@fastify/swagger-ui": "6.1.4",
     "fastify": "5.12.8",
     "pg": "8.23.1",
     "zod": "4.6.7"

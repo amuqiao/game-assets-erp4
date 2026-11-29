@@ -1,39 +1,66 @@
-// api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client.
+// api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client. Player
+// builds are checked before anything else starts (ADR-0029 §1); the LAN play listener (ADR-0029 §4) is a second
+// Fastify instance with the play gateway and the player builds only, started when ERP4_PLAY_HOST is set.
 import { createApiApp } from "../host/http/api-app.ts";
+import { createLanApp } from "../host/http/lan-app.ts";
+import { playerBuilds } from "../host/http/players.ts";
 import { assembleHost } from "../host/index.ts";
 import { jobsSettings, onShutdown, openProcess, syncGradeLadders, syncProducts } from "../host/process.ts";
-import { systemStatusProbe } from "../host/system-status.ts";
+import { lanGatewayStatus, systemStatusProbe } from "../host/system-status.ts";
 
 const parts = openProcess("api", process.env);
 const { platform } = parts.config;
-if (platform.ERP4_PLAY_HOST !== undefined)
-  throw new Error("ERP4_PLAY_HOST: the LAN play listener arrives in M4; leave it empty until then");
+// The configuration requires the public host whenever ERP4_PLAY_HOST turns the listener on.
+const lan =
+  platform.ERP4_PLAY_HOST === undefined || platform.ERP4_PLAY_PUBLIC_HOST === undefined
+    ? null
+    : {
+        host: platform.ERP4_PLAY_HOST,
+        publicHost: platform.ERP4_PLAY_PUBLIC_HOST,
+        publicUrl: `http://${platform.ERP4_PLAY_PUBLIC_HOST}`,
+      };
 
 const host = assembleHost({
   platform: { database: parts.database, storage: parts.storage, audit: parts.audit, logger: parts.logger },
   settings: parts.config.modules,
   engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
+  play: { apiUrl: platform.ERP4_API_URL.replace(/\/+$/, ""), lanUrl: lan?.publicUrl ?? null },
 });
+const players = playerBuilds(host.assembled.registry.games);
 const { engine } = host;
 await engine.connect();
 await syncProducts(host, parts);
 await syncGradeLadders(host, parts, { regrade: true });
 
+const routes = host.assembled.routes.map((r) => r.value);
+const errors = host.assembled.registry.errors;
+const lanApp =
+  lan === null
+    ? null
+    : await createLanApp({ logger: parts.logger, errors, routes, players, publicHost: lan.publicHost });
+
 const app = await createApiApp({
   logger: parts.logger,
-  errors: host.assembled.registry.errors,
-  routes: host.assembled.routes.map((r) => r.value),
+  errors,
+  routes,
+  players,
   status: systemStatusProbe({
     database: parts.database,
     storage: parts.storage,
     jobs: engine,
     logger: parts.logger,
     configIssues: parts.config.issues,
+    ...(lanApp === null || lan === null ? {} : { playGateway: lanGatewayStatus(lanApp.server, lan.publicUrl) }),
   }),
 });
 await app.listen({ host: platform.ERP4_API_HOST, port: platform.ERP4_API_PORT });
+if (lanApp !== null && lan !== null) {
+  await lanApp.listen({ host: lan.host, port: platform.ERP4_PLAY_PORT });
+  parts.logger.info({ event: "play.lan_listening", address: lan.publicUrl }, "LAN play listener started");
+}
 
 onShutdown(parts.logger, async () => {
+  await lanApp?.close();
   await app.close();
   await engine.shutdown();
   await parts.close();

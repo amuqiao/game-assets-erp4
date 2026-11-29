@@ -47,6 +47,8 @@
 - 只读网关接口属于 HTTP 合同 ①（ADR-0041），类型来自 `@erp4/api-types`，`player/` 只类型引用（ADR-0003），不在 `sdk/play` 另写一份（OpenAPI 单独 tag `play-gateway`，路径 `/api/play/...`，不挂游戏前缀，令牌决定游戏）：`GET /api/play/share`（件的属性、产品声明与来源清单）、`GET /api/play/content`（原件）、`GET /api/play/sources/{role}`（来源件原件，如关卡读画作）；过期 / 撤销 / 不存在一律 404，件被删除 410。
 - 分享不阻止删除件。
 
+- 实施说明（M4 2B）：`/players/**` 的安全头由 `@fastify/helmet` 在该作用域内给出——只开 `Content-Security-Policy: sandbox allow-scripts`（`useDefaults: false`，关掉默认 `default-src`）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`；默认的 `X-Frame-Options` 与 `Cross-Origin-Resource-Policy: same-origin` 关闭（前者挡工作台嵌入，后者挡不透明源页面取自己的文件）；`onSend` 只加 `Access-Control-Allow-Origin: *`。作用域自设 404 处理，点文件与路径穿越（`@fastify/send` 的 403）一律答 404，不泄露存在性（agent 裁决，M4）。
+
 ### 4. 局域网网关
 
 - 网关路由与试玩器静态资源**始终**挂在本机监听上：工作台的试玩与预览不依赖任何开关，取数走同一套网关接口（单一模式）。

@@ -17,7 +17,7 @@ import { albumsModule } from "@erp4/mod-albums/module";
 import { gamesModule } from "@erp4/mod-games/module";
 import { imagesModule } from "@erp4/mod-images/module";
 import { itemsModule } from "@erp4/mod-items/module";
-import { playModule } from "@erp4/mod-play/module";
+import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
 import type { ModuleBuild, ModuleJobType, PlatformServices } from "@erp4/platform";
@@ -63,6 +63,8 @@ export interface HostOptions {
   readonly engine: HostEngineOptions;
   readonly modules?: readonly HostModule[];
   readonly games?: readonly GameDeclaration[];
+  /** The player addresses play shares carry (ADR-0029 §3); only processes that serve play URLs bind them. */
+  readonly play?: PlayAddresses;
 }
 
 /**
@@ -88,6 +90,12 @@ function withEngine(module: HostModule, engine: JobEngine): HostModule {
   };
 }
 
+/** The `play` module bound to the player addresses the api process knows (only it builds play URLs). */
+function withPlayAddresses(module: HostModule, addresses: PlayAddresses | undefined): HostModule {
+  if (module.module.name !== "play" || addresses === undefined) return module;
+  return { ...module, module: createPlayModule(addresses) };
+}
+
 /** Module builds return engine Job types; the registry only types them by the fields assembly checks. */
 function engineType(type: ModuleJobType): AnyJobType {
   if (!("execution" in type)) throw new Error(`Module Job type ${type.type} is not an engine Job type (defineJob)`);
@@ -107,7 +115,7 @@ export function assembleHost(options: HostOptions): Host {
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),
   });
-  const modules = (options.modules ?? MODULES).map((m) => withEngine(m, engine));
+  const modules = (options.modules ?? MODULES).map((m) => withPlayAddresses(withEngine(m, engine), options.play));
   const assembled = assemble({ modules, games: options.games ?? GAMES }, options);
   // Route groups are the host's (ADR-0013 §3): every group known, its routes under its prefix, no other route under it.
   const groupProblems = routeGroupProblems(assembled.routes.map((r) => r.value));

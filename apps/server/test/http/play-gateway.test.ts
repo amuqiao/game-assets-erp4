@@ -59,7 +59,7 @@ describe("CORS inside the play gateway's scope", () => {
 
   test("an actual gateway request from the player carries the CORS headers (ETag readable)", async () => {
     const response = await app.inject({ method: "GET", url: "/api/play/share", headers: { ...HOST, origin: "null" } });
-    expect(response.statusCode).toBe(501);
+    expect(response.statusCode).toBe(404);
     expect(response.headers["access-control-allow-origin"]).toBe("null");
     expect(response.headers["access-control-expose-headers"]).toBe("ETag");
   });
@@ -74,13 +74,19 @@ describe("no CORS outside the scope", () => {
     expect(corsHeaders(response.headers)).toEqual([]);
   });
 
-  test.each(["/api/playground", "/api/play", "/api/games", "/players/example/level.html"])(
-    "OPTIONS %s gets no CORS headers",
-    async (url) => {
-      const response = await preflight(url, "GET");
-      expect(corsHeaders(response.headers)).toEqual([]);
-    },
-  );
+  test.each(["/api/playground", "/api/play", "/api/games"])("OPTIONS %s gets no CORS headers", async (url) => {
+    const response = await preflight(url, "GET");
+    expect(corsHeaders(response.headers)).toEqual([]);
+  });
+
+  test("player pages answer no preflight: only the static scope's Access-Control-Allow-Origin: *", async () => {
+    const response = await preflight("/players/example/level.html", "GET", {
+      "access-control-request-headers": "x-client",
+    });
+    expect(response.statusCode).toBe(404);
+    expect(corsHeaders(response.headers)).toEqual(["access-control-allow-origin"]);
+    expect(response.headers["access-control-allow-origin"]).toBe("*");
+  });
 
   test("other GETs from Origin: null get no CORS headers", async () => {
     const response = await app.inject({ method: "GET", url: "/api/games", headers: { ...HOST, origin: "null" } });

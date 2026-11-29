@@ -57,6 +57,7 @@ export async function openHostHarness(options: { games?: readonly GameDeclaratio
     logger,
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
+    players: [],
     status: systemStatusProbe({ database, storage, jobs: engine, logger }),
   });
   const sql = new pg.Pool({ connectionString: testDb.url, max: 2 });
