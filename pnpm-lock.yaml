@@ -279,6 +279,9 @@ importers:
       '@erp4/api-types':
         specifier: workspace:*
         version: link:../../packages/api-types
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@react-querybuilder/antd':
         specifier: 8.29.0
         version: 8.29.0(@ant-design/icons@6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(antd@6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dayjs@1.11.23)(react-querybuilder@8.29.0(@types/react@19.3.3)(drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1))(react@19.3.1)(redux@5.0.1))(react@19.3.1)

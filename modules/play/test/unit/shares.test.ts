@@ -48,7 +48,10 @@ describe("tokens", () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(tokenMatches(token, hash)).toBe(true);
     expect(tokenMatches(issueToken(ID), hash)).toBe(false);
-    expect(tokenMatches(`${token.slice(0, -1)}A`, hash)).toBe(false);
+    // Change the last character to one it is not (a random token ends in "A" one time in 64).
+    const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+    expect(tampered).not.toBe(token);
+    expect(tokenMatches(tampered, hash)).toBe(false);
     // A stored value of another length never reaches timingSafeEqual (it would throw).
     expect(tokenMatches(token, hash.slice(2))).toBe(false);
   });

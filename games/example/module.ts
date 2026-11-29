@@ -11,6 +11,7 @@ import {
   defineExporter,
   defineGame,
   defineJob,
+  definePlayer,
   definePreference,
   definePreset,
   defineProduct,
@@ -470,6 +471,15 @@ export const pinnedNotesExporter = defineExporter({
   export: exportPinnedNotes,
 });
 
+/** Plays and previews a note: its title and line count on a canvas (player/, ADR-0029). */
+export const notePlayer = definePlayer({
+  id: "note_view",
+  title: "便签查看",
+  products: ["note"],
+  uses: ["PLAY", "PREVIEW"],
+  entry: "index.html",
+});
+
 export const exampleGame = defineGame({
   id: "example",
   title: "示例游戏",
@@ -480,4 +490,5 @@ export const exampleGame = defineGame({
   preferences: [longest, shortest],
   errors: EXAMPLE_ERRORS,
   exporters: [pinnedNotesExporter],
+  players: [notePlayer],
 });
