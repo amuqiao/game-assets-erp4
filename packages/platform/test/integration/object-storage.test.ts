@@ -21,6 +21,24 @@ describe("S3 object storage", () => {
     expect(new TextDecoder().decode((await storage.readBytes("exports/a/one.txt")) ?? new Uint8Array())).toBe("first");
   });
 
+  test("put replaces what is under the key", async () => {
+    await storage.put("exports/c/one.txt", bytes("first"), "text/plain");
+    await storage.put("exports/c/one.txt", bytes("second"), "text/plain");
+    const object = await storage.openStream("exports/c/one.txt");
+    expect(object?.media_type).toBe("text/plain");
+    expect(new TextDecoder().decode((await storage.readBytes("exports/c/one.txt")) ?? new Uint8Array())).toBe("second");
+  });
+
+  test("list returns every object under a prefix with its modification time", async () => {
+    await storage.put("exports/d/a.txt", bytes("a"), "text/plain");
+    await storage.put("exports/d/b.txt", bytes("b"), "text/plain");
+    await storage.put("exports/dx/c.txt", bytes("c"), "text/plain");
+    const listed = await storage.list("exports/d/");
+    expect(listed.map((o) => o.key).sort()).toEqual(["exports/d/a.txt", "exports/d/b.txt"]);
+    for (const object of listed) expect(object.last_modified).toBeInstanceOf(Date);
+    expect(await storage.list("exports/none/")).toEqual([]);
+  });
+
   test("putBlob stores content-addressed and returns the reference", async () => {
     const body = bytes("pixel data");
     const ref = await storage.putBlob(body, "image/png");

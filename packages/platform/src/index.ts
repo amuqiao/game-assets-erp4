@@ -127,6 +127,7 @@ export {
   type BlobRef,
   blobKey,
   createS3Storage,
+  type ListedObject,
   type ObjectStorage,
   type ObjectStream,
   type S3Storage,
