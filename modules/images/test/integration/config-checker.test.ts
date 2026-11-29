@@ -35,7 +35,7 @@ let issues: (gameId: string) => Promise<readonly { code: string; object: unknown
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  database = createDatabase({ url: testDb.url, poolMax: 4 });
+  database = createDatabase({ url: testDb.url, poolMax: 4, logger: createLogger({ level: "fatal" }) });
   sql = new pg.Pool({ connectionString: testDb.url, max: 1 });
   const { configChecker } = imagesParts({
     openai: null,

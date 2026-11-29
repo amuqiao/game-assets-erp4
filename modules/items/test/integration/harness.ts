@@ -7,6 +7,7 @@ import {
   createAudit,
   createDatabase,
   createErrorRegistry,
+  createLogger,
   createPlatformRegistries,
   createS3Storage,
   type Database,
@@ -131,7 +132,11 @@ export interface Harness {
 export async function openHarness(options: { poolMax?: number } = {}): Promise<Harness> {
   const testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  const database = createDatabase({ url: testDb.url, poolMax: options.poolMax ?? 8 });
+  const database = createDatabase({
+    url: testDb.url,
+    poolMax: options.poolMax ?? 8,
+    logger: createLogger({ level: "fatal" }),
+  });
   const { s3 } = testServices();
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();

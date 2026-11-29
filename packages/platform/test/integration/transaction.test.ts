@@ -1,17 +1,19 @@
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
+import { waitUntil } from "@erp4/testkit/jobs";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { connOf } from "../../src/connection/index.ts";
 import { createDatabase, type Database } from "../../src/db/database.ts";
 import { eachInSavepoint, savepoint } from "../../src/db/savepoint.ts";
 import type { Tx } from "../../src/db/tx.ts";
+import { createLogger } from "../../src/logging/logger.ts";
 
 let testDb: TestDatabase;
 let database: Database;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  database = createDatabase({ url: testDb.url, poolMax: 4 });
+  database = createDatabase({ url: testDb.url, poolMax: 4, logger: createLogger({ level: "fatal" }) });
   await database.transaction(async (tx) => {
     await connOf(tx).db.execute(sql`CREATE TABLE notes (id int PRIMARY KEY, body text NOT NULL)`);
   });
@@ -205,5 +207,34 @@ describe("savepoint", () => {
     expect(outcomes.map((o) => o.ok)).toEqual([true, true, false, true]);
     expect(outcomes[0]).toEqual({ ok: true, value: 0 });
     expect(await ids()).toEqual([1, 2, 4]);
+  });
+});
+
+describe("an idle pooled connection whose session PostgreSQL ends", () => {
+  test("is logged and dropped by the pool instead of crashing the process", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const destination = { write: (line: string) => void lines.push(JSON.parse(line) as Record<string, unknown>) };
+    const logged = createDatabase({
+      url: testDb.url,
+      poolMax: 2,
+      logger: createLogger({ level: "error", destination }),
+    });
+    try {
+      // A transaction leaves its connection idle in the pool; its backend is then terminated from another connection.
+      const pid = await logged.transaction(async (tx) => {
+        const result = await connOf(tx).db.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+        return result.rows[0]?.pid;
+      });
+      expect(logged.pool.idleCount).toBe(1);
+      await database.transaction(async (tx) => {
+        await connOf(tx).db.execute(sql`SELECT pg_terminate_backend(${pid})`);
+      });
+      await waitUntil(async () => lines.some((line) => line.event === "db.idle_connection_lost"), 5_000, "logged");
+      expect(logged.pool.idleCount).toBe(0);
+      // The pool keeps serving: a new connection replaces the lost one.
+      expect(await logged.transaction(async () => "still serving")).toBe("still serving");
+    } finally {
+      await logged.close();
+    }
   });
 });

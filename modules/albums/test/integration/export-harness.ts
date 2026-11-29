@@ -98,7 +98,7 @@ export async function openExportHarness(): Promise<ExportHarness> {
   const packs: PackCall[] = [];
   const testDb: TestDatabase = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  const database = createDatabase({ url: testDb.url, poolMax: 10 });
+  const database = createDatabase({ url: testDb.url, poolMax: 10, logger: createLogger({ level: "fatal" }) });
   const storage = createS3Storage(testStorageOptions());
   await storage.ensureBucket();
   const sql = new pg.Client({ connectionString: testDb.url });

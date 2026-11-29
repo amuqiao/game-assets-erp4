@@ -50,7 +50,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
   const { s3 } = testServices();
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
-  const database = createDatabase({ url: testDb.url, poolMax: 16 });
+  const database = createDatabase({ url: testDb.url, poolMax: 16, logger: createLogger({ level: "fatal" }) });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },

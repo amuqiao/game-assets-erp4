@@ -48,7 +48,11 @@ export function openProcess(name: "api" | "worker" | "migrate", env: Environment
     file: `var/log/${name}.jsonl`,
     ...(platform.ERP4_LOG_PRETTY ? { pretty: fileURLToPath(import.meta.resolve("pino-pretty")) } : {}),
   });
-  const database = createDatabase({ url: platform.ERP4_DATABASE_URL, poolMax: platform.ERP4_DATABASE_POOL_MAX });
+  const database = createDatabase({
+    url: platform.ERP4_DATABASE_URL,
+    poolMax: platform.ERP4_DATABASE_POOL_MAX,
+    logger,
+  });
   const storage = createS3Storage({
     endpoint: platform.ERP4_S3_ENDPOINT,
     region: platform.ERP4_S3_REGION,

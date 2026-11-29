@@ -2,12 +2,15 @@
 // COMMITTED, committed before the response. Drizzle is only the query builder over the transaction's connection.
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import type { Logger } from "../logging/logger.ts";
 import type { Tx } from "./tx.ts";
 import { bindTx, type TxDatabase, type TxState } from "./tx-state.ts";
 
 export interface DatabaseOptions {
   readonly url: string;
   readonly poolMax: number;
+  /** Where an idle connection's lost session is reported (see `createDatabase`). */
+  readonly logger: Logger;
 }
 
 export interface Database {
@@ -32,7 +35,15 @@ function withoutTransaction(db: NodePgDatabase): TxDatabase {
 }
 
 export function createDatabase(options: DatabaseOptions): Database {
-  return databaseFromPool(new pg.Pool({ connectionString: options.url, max: options.poolMax }));
+  const pool = new pg.Pool({ connectionString: options.url, max: options.poolMax });
+  // An idle connection whose session PostgreSQL ends (restart, terminate, idle timeout) makes pg-pool emit `error` on
+  // the pool after removing the client; with no listener that is an uncaught exception that ends the process. Nothing
+  // is running on an idle connection, so the report is all there is to do: the pool opens a new one when needed.
+  // (DBOS gets this pool as its `customPool` and does not listen to it.)
+  pool.on("error", (error) => {
+    options.logger.error({ event: "db.idle_connection_lost", err: error }, "an idle database connection was lost");
+  });
+  return databaseFromPool(pool);
 }
 
 export function databaseFromPool(pool: pg.Pool): Database {

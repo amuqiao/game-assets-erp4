@@ -92,7 +92,7 @@ export interface EnginePartsOptions {
 
 /** The engine over the fixture types, frozen (not connected, not launched). */
 export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
-  const database = createDatabase({ url: options.databaseUrl, poolMax: 20 });
+  const database = createDatabase({ url: options.databaseUrl, poolMax: 20, logger: createLogger({ level: "fatal" }) });
   const probe = createProbe(options.databaseUrl);
   const audit = recordingAudit();
   const clock = createTestClock();

@@ -40,7 +40,7 @@ beforeAll(async () => {
   s3 = { ...testServices().s3, forcePathStyle: true, bucket: uniqueBucketName() };
   storage = createS3Storage(s3);
   await storage.ensureBucket();
-  database = createDatabase({ url: testDb.url, poolMax: 8 });
+  database = createDatabase({ url: testDb.url, poolMax: 8, logger: createLogger({ level: "fatal" }) });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },

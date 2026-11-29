@@ -1,5 +1,5 @@
 // The start-up product sync on PostgreSQL: register, refresh, deactivate, reactivate; concurrent syncs serialise.
-import { createDatabase, type Database } from "@erp4/platform";
+import { createDatabase, createLogger, type Database } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase } from "@erp4/testkit";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -14,7 +14,7 @@ const registrations = productRegistrations();
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  database = createDatabase({ url: testDb.url, poolMax: 4 });
+  database = createDatabase({ url: testDb.url, poolMax: 4, logger: createLogger({ level: "fatal" }) });
 });
 
 afterAll(async () => {

@@ -8,7 +8,7 @@ import { assembleHost, createImageSends } from "../../host/index.ts";
 const [databaseUrl, s3Json] = process.argv.slice(2);
 if (databaseUrl === undefined || s3Json === undefined)
   throw new Error("usage: host-worker-process.ts <database url> <s3 options json>");
-const database = createDatabase({ url: databaseUrl, poolMax: 8 });
+const database = createDatabase({ url: databaseUrl, poolMax: 8, logger: createLogger({ level: "fatal" }) });
 const storage = createS3Storage(JSON.parse(s3Json) as S3StorageOptions);
 const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
 const host = assembleHost({

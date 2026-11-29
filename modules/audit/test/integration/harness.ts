@@ -59,7 +59,7 @@ export async function openAuditHarness(
 ): Promise<AuditHarness> {
   const testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  const database = createDatabase({ url: testDb.url, poolMax: 8 });
+  const database = createDatabase({ url: testDb.url, poolMax: 8, logger: createLogger({ level: "fatal" }) });
   const audit = createAudit();
   const parts = auditParts({ registry, database, audit, ...options });
   const logger = createLogger({ level: "fatal", destination: new Writable({ write: (_c, _e, done) => done() }) });

@@ -117,7 +117,7 @@ export interface ImagesHarness {
 }
 
 export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarness {
-  const database = createDatabase({ url: options.databaseUrl, poolMax: 20 });
+  const database = createDatabase({ url: options.databaseUrl, poolMax: 20, logger: createLogger({ level: "fatal" }) });
   const storage = createS3Storage(options.storage);
   const probe = createProbe(options.databaseUrl);
   const gatePool = new pg.Pool({ connectionString: options.databaseUrl, max: 2 });
