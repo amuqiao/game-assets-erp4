@@ -39,6 +39,7 @@ const ExportResult = z.strictObject({ album_revision: z.int().min(0), format: z.
 /** Codes the export may fail with (ITEM_CONTENT_MISSING is items', EXPORT_OUTPUT_INVALID the engine's). */
 const EXPORT_CODES = [
   "ALBUM_CHANGED",
+  "ALBUM_DELETED",
   "ALBUM_EXPORT_TOO_LARGE",
   "ALBUM_EXPORT_REJECTED",
   "ITEM_CONTENT_MISSING",

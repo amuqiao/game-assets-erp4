@@ -1,21 +1,16 @@
 // The album trash kind (ADR-0020 §3, ADR-0013 §3): restored after items in the same batch (an album's cells need their
 // items back first), purged before them. Restoring clears the cells whose item is not in the library and lists them
 // (`cleared_cells`), turns a published album back into a draft and bumps its revision; purging deletes the rows.
-// The behaviour arrives with M5 2B; the registration is written now so the trash module and the host see the kind.
 import type { TrashKind } from "@erp4/platform";
-import type { AlbumsDeps } from "../application/deps.ts";
+import { type AlbumTrashDeps, listDeletedAlbums, orderAlbums, purgeAlbum, restoreAlbum } from "../application/trash.ts";
 
-function notImplemented(block: string): never {
-  throw new Error(`Not implemented: M5 ${block}`);
-}
-
-export function albumTrashKind(_deps: AlbumsDeps): TrashKind {
+export function albumTrashKind(deps: AlbumTrashDeps): TrashKind {
   return {
     kind: "ALBUM",
     restoreAfter: ["ITEM"],
-    list: async () => notImplemented("2B"),
-    order: async () => notImplemented("2B"),
-    restore: async () => notImplemented("2B"),
-    purge: async () => notImplemented("2B"),
+    list: (tx, query) => listDeletedAlbums(tx, deps, query),
+    order: (tx, gameId, ids, action) => orderAlbums(tx, deps, gameId, ids, action),
+    restore: (tx, gameId, target) => restoreAlbum(tx, deps, gameId, target),
+    purge: (tx, gameId, target) => purgeAlbum(tx, deps, gameId, target),
   };
 }
