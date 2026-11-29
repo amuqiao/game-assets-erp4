@@ -15,6 +15,7 @@
     "@erp4/mod-games": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",
+    "content-disposition": "3.0.0",
     "drizzle-orm": "0.45.4",
     "zod": "4.6.7"
   },

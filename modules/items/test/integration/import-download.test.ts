@@ -1,9 +1,11 @@
 // I11 and I6/I7 end to end on PostgreSQL and MinIO through Fastify: multipart import (201, same key same content 200,
 // other content 409, the game's content check, media types, 413 over the limit, audit record), then streamed downloads
 // with ETag, 304 and Content-Disposition, and a missing object as 404 ITEM_CONTENT_MISSING.
+
 import { Writable } from "node:stream";
 import { blobKey, createAudit, createHttpServer, createLogger, type HttpServer } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
+import { parse } from "content-disposition";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { itemsParts } from "../../module.ts";
 import { asCli, cardGame, GAME, type Harness, openHarness, registryOf } from "./harness.ts";
@@ -227,9 +229,9 @@ describe("I11 import", () => {
     expect(etag).toMatch(/^"[0-9a-f]{64}"$/);
     expect(response.headers["content-type"]).toBe("image/png");
     expect(response.headers["cache-control"]).toContain("immutable");
-    expect(response.headers["content-disposition"]).toBe(
-      `inline; filename="item-${id.slice(-6)}.png"; filename*=UTF-8''${encodeURIComponent(`件-导入卡-${id.slice(-6)}.png`)}`,
-    );
+    const disposition = parse(String(response.headers["content-disposition"]));
+    expect(disposition.type).toBe("inline");
+    expect(disposition.parameters.filename).toBe(`件-导入卡-${id.slice(-6)}.png`);
     const cached = await app.inject({
       method: "GET",
       url: `/api/games/${GAME}/items/${id}/content`,

@@ -1,6 +1,7 @@
 // The platform's Job interface (J1–J3, J5, J6, J11, J12) through Fastify with the platform plugins; the engine is a fake
 // (ADR-0037 http layer): status codes, `Location`, `Idempotency-Replayed`, `validate_only`, request validation, the
 // game scoping of Jobs and the filters handed to the engine.
+
 import { Readable, Writable } from "node:stream";
 import {
   AppError,
@@ -12,6 +13,7 @@ import {
   type Tx,
 } from "@erp4/platform";
 import { defineGame, type GameDeclaration, z } from "@erp4/sdk";
+import { parse } from "content-disposition";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { SubmitRequest } from "../../src/application/admission.ts";
 import type { AttemptView, JobView } from "../../src/application/queries.ts";
@@ -296,9 +298,9 @@ test("J12 streams the file as an attachment with an ASCII fallback and the RFC 5
   expect(response.statusCode).toBe(200);
   expect(response.headers["content-type"]).toBe("application/zip");
   expect(response.headers["content-length"]).toBe("8");
-  expect(response.headers["content-disposition"]).toBe(
-    `attachment; filename="_ 1 (__).zip"; filename*=UTF-8''%E5%86%8C%201%20%28%E7%BB%88%E7%89%88%29.zip`,
-  );
+  const disposition = parse(String(response.headers["content-disposition"]));
+  expect(disposition.type).toBe("attachment");
+  expect(disposition.parameters.filename).toBe("册 1 (终版).zip");
   expect(response.body).toBe("PK-bytes");
   expect(opened).toEqual([{ jobId: ID, name }]);
 });

@@ -1,4 +1,5 @@
 // Sources against declared roles, the thumbnail tie-break and rule digests.
+import { parse } from "content-disposition";
 import { describe, expect, test } from "vitest";
 import { canonicalJson, digestOf } from "../../domain/digest.ts";
 import { contentDisposition, downloadName } from "../../domain/file-name.ts";
@@ -111,8 +112,11 @@ describe("download names", () => {
     expect(downloadName("火龙/卡:1", id, "image/png", "content")).toBe("件-火龙_卡_1-bc1234.png");
     expect(downloadName("便签", id, "application/vnd.erp4.report+json", "report")).toBe("件-便签-报告-bc1234.json");
     expect(downloadName("x", id, "application/x-unknown", "content")).toBe("件-x-bc1234.bin");
-    expect(contentDisposition("件-a-bc1234.txt", id, "text/plain")).toBe(
-      `inline; filename="item-bc1234.txt"; filename*=UTF-8''${encodeURIComponent("件-a-bc1234.txt")}`,
-    );
+    const header = parse(contentDisposition("件-a(1)'b-bc1234.txt", id, "text/plain"));
+    expect(header.type).toBe("inline");
+    // The UTF-8 name round-trips (RFC 8187, including ' ( ) that encodeURIComponent leaves bare); the fallback is ASCII.
+    expect(header.parameters.filename).toBe("件-a(1)'b-bc1234.txt");
+    expect(header.parameters["filename*"]).toBe("UTF-8''%E4%BB%B6-a%281%29%27b-bc1234.txt");
+    expect(contentDisposition("件-a-bc1234.txt", id, "text/plain")).toMatch(/; filename=item-bc1234\.txt;/);
   });
 });

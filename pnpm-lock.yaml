@@ -449,6 +449,9 @@ importers:
       '@erp4/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      content-disposition:
+        specifier: 3.0.0
+        version: 3.0.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -507,6 +510,9 @@ importers:
       '@erp4/sdk':
         specifier: workspace:*
         version: link:../sdk
+      content-disposition:
+        specifier: 3.0.0
+        version: 3.0.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -2557,6 +2563,10 @@ packages:
 
   compute-scroll-into-view@3.2.2:
     resolution: {integrity: sha512-X+jf3y2j3TbtxA3fq3/kBNiSnD1QlIChiIQdAc2Yo1LtOc0yjO1TzgxWJf8PwtKPGgSvSfWUlVvrb7vGx1eYWA==}
+
+  content-disposition@3.0.0:
+    resolution: {integrity: sha512-ZH/0Xs9rMIFWCOmGdmS9eHBTF62qqQYNz4nVjQhkdIO/a0fCP4UIM3mRz/wiqL0L14YgAz/1xio4OaSY4+ON/A==}
+    engines: {node: '>=22'}
 
   cookie-es@3.1.1:
     resolution: {integrity: sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg==}
@@ -6082,6 +6092,8 @@ snapshots:
       readable-stream: 4.8.0
 
   compute-scroll-into-view@3.2.2: {}
+
+  content-disposition@3.0.0: {}
 
   cookie-es@3.1.1: {}
 
