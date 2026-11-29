@@ -26,7 +26,7 @@
 | 类型 | 种类 | 说明 |
 | --- | --- | --- |
 | `card.draw` 抽卡 | 产件，叶子 | 参数 `seed`（可选）、`count`（1–5，默认 1）、`element`（可选）；`max_items: 5`；偏好 `strongest` / `cheapest`，默认 `strongest`；推荐 1 张 |
-| `combo.make` 组合两张卡 | 产件，叶子 | `inputs: [lead, support]`，参数 `title`；协同 = 主卡攻击 + 辅卡攻击，同元素再加 20 |
+| `combo.make` 组合两张卡 | 产件，叶子 | `inputs: [lead, support]`，参数 `title`、`lead`、`support`（来源角色的同名件引用）；协同 = 主卡攻击 + 辅卡攻击，同元素再加 20 |
 | `deck.make` 组卡组 | 产件，编排 | `inputs: [core, extra]`，参数 `title`、`themes`（1–4 个元素）、`core`（核心组合，必填）、`extra`（补充卡，可选）；两步 `ctx.step`：`draft`（用 `readOptionalInput` 读补充卡，没选则为空，取主题）与 `settle`（去重并按规范顺序排列元素） |
 | `card.draw_batch` 批量抽卡 | 批量 | `entry_type: card.draw`，`select: MATCHED`（提交时 `target_grade` 必填，由平台加入，游戏参数里不声明）；参数 `seed`（起始种子）、`draws`（1–20 项，每项 `element` 与 `count`）；`plan` 是纯函数，第 i 条的种子为 `seed + i`（对 2^32 取模） |
 

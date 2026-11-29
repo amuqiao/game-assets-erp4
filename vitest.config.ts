@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 // Node test layers (ADR-0037): each package keeps its tests in test/<layer>/. `pnpm verify` runs contract, unit, http
-// and web; integration and e2e need Docker and run only in `pnpm verify:full`.
+// and web; integration, perf and e2e need Docker and run only in `pnpm verify:full`.
 const layer = (name: string, extra: Record<string, unknown> = {}) => ({
   extends: true as const,
   test: {
@@ -26,6 +26,14 @@ export default defineConfig({
       layer("integration", {
         pool: "forks",
         testTimeout: 60_000,
+        hookTimeout: 180_000,
+        globalSetup: ["packages/testkit/src/global-setup.ts"],
+      }),
+      // Performance gates: their own layer, one file at a time, run after integration (never beside it).
+      layer("perf", {
+        pool: "forks",
+        fileParallelism: false,
+        testTimeout: 120_000,
         hookTimeout: 180_000,
         globalSetup: ["packages/testkit/src/global-setup.ts"],
       }),

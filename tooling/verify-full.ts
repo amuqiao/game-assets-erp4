@@ -1,4 +1,4 @@
-// `pnpm verify:full` (AGENTS §11, ADR-0037 §3): verify + integration + e2e + the workbench's Playwright layout checks,
+// `pnpm verify:full` (AGENTS §11, ADR-0037 §3): verify + integration + e2e + perf (alone, after them) + the workbench's Playwright layout checks,
 // on a fully staged tree. Output is copied to var/verify-full-<time>.log; the tree must not change while it runs.
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
@@ -38,6 +38,7 @@ const run = (command: string, args: readonly string[]): Promise<number> =>
 const steps: [string, string[]][] = [
   ["pnpm", ["verify"]],
   ["pnpm", ["exec", "vitest", "run", "--project", "integration", "--project", "e2e"]],
+  ["pnpm", ["exec", "vitest", "run", "--project", "perf"]],
   ["pnpm", ["--filter", "@erp4/web", "test:layout"]],
 ];
 let failed = false;

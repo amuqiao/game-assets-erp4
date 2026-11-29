@@ -1,6 +1,6 @@
 // The start-up ladder sync (ADR-0023 §4): every declared product gets a row (worker and api alike); only the api
-// regrades, and only when the code default's digest changed; concurrent starts regrade once. Performance gate: one
-// UPDATE … CASE regrades 100 000 items within 5 seconds.
+// regrades, and only when the code default's digest changed; concurrent starts regrade once. The 100 000-item
+// performance gate runs alone in the `perf` layer (test/perf/regrade.test.ts).
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { asCli, cardGame, create, DEFAULT_GRADES, GAME, type Harness, openHarness } from "./harness.ts";
 
@@ -79,64 +79,4 @@ test("L2 reads the row with the code default, NONE for a product without rules, 
   await expect(h.database.transaction((tx) => parts.useCases.ladder(tx, GAME, "nope"))).rejects.toMatchObject({
     code: "NOT_FOUND",
   });
-});
-
-test("performance: regrading 100 000 items takes at most 5 seconds", async () => {
-  const parts = h.parts([cardGame(DEFAULT_GRADES)]);
-  await h.database.pool.query(
-    `
-      INSERT INTO items.items (id, game_id, product_id, attributes, content_sha256, content_size_bytes, media_type,
-                               grade, recommended, created_at)
-      SELECT gen_random_uuid(), $1, 'card',
-             jsonb_build_object(
-               'name', 'n' || g,
-               'cost', g % 11,
-               'power', (g % 97) / 7.0,
-               'foil', g % 13 = 0,
-               'rarity', (ARRAY['N', 'R', 'SR'])[1 + g % 3],
-               'tags', jsonb_build_array('t' || (g % 5))
-             ),
-             repeat('a', 64), 1, 'image/png', 'UNGRADED', false, now()
-      FROM generate_series(1, 100000) AS g`,
-    [GAME],
-  );
-  await h.database.pool.query("ANALYZE items.items");
-  // A ladder exercising the guarded forms on the item's own attributes (EQ, IN, RANGE, CONTAINS, LENGTH).
-  const ladder = cardGame([
-    {
-      id: "top",
-      title: "顶级",
-      groups: [
-        [
-          { attribute: "rarity", op: "EQ", value: "SR" },
-          { attribute: "cost", op: "RANGE", value: { min: 8 } },
-        ],
-        [{ attribute: "foil", op: "EQ", value: true }],
-      ],
-    },
-    {
-      id: "mid",
-      title: "中等",
-      groups: [
-        [
-          { attribute: "rarity", op: "IN", value: ["R", "SR"] },
-          { attribute: "power", op: "RANGE", value: { min: 3.5, max: 10 } },
-        ],
-        [{ attribute: "tags", op: "CONTAINS", value: "t1" }],
-      ],
-    },
-    { id: "low", title: "普通", groups: [[{ attribute: "name", op: "LENGTH", value: { min: 2 } }]] },
-  ]);
-  const changed = h.parts([ladder]);
-  const started = performance.now();
-  const report = await sync(changed, true);
-  const elapsed = performance.now() - started;
-  expect(report.regraded).toEqual([{ product: "cards/card", items: 100_002 }]);
-  console.info(`regrade of 100 002 items: ${elapsed.toFixed(0)} ms`);
-  expect(elapsed).toBeLessThanOrEqual(5000);
-  const counts = await h.database.transaction((tx) =>
-    parts.useCases.count(tx, GAME, { group_by: "GRADE", product_id: "card" }),
-  );
-  expect(counts.total).toBe(100_001);
-  expect(counts.groups.map((g) => g.key).sort()).toEqual(["low", "mid", "top"]);
 });

@@ -22,7 +22,7 @@ ERP3 测试规模大（单元 + http + tooling + board 1300 余例，integration
 
 ### 2. 规则
 
-- 业务规则在 unit 测，不为它起数据库；integration 只测 SQL、约束、事务、并发、DBOS 与游戏 harness；重判「十万件 ≤ 5 秒」的性能门槛也在这一层（ADR-0023）。
+- 业务规则在 unit 测，不为它起数据库；integration 只测 SQL、约束、事务、并发、DBOS 与游戏 harness；性能门槛（如重判「十万件 ≤ 5 秒」，ADR-0023）放在单独的 `perf` 层：逐个文件串行、在 integration 之后单独运行，测量不受并发负载影响；只在 `verify:full` 跑。
 - 仓储只在真实 PostgreSQL 上测，不写内存实现（ADR-0016）。
 - Job 引擎用夹具 Job 类型测（`packages/testkit`），不依赖真实游戏。
 - 前端测试测用户可见行为（「点发布后按钮置灰并显示原因」），不测组件内部结构；页面测试只覆盖关键交互，避免界面改版时大面积重写。

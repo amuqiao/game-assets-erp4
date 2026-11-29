@@ -1,8 +1,10 @@
 // Fixture Job types (ADR-0037): engine behaviour exercised without any business module. Namespace `fixture`.
+
 import { type AnyJobType, defineJob, defineQueue, type OrchestrationContext, type QueueDeclaration } from "@erp4/jobs";
 import { AppError, currentContext, defineErrors } from "@erp4/platform";
 import { defineComputeTask } from "@erp4/sdk";
 import { z } from "zod";
+import type { TestClock } from "./clock.ts";
 import type { Probe } from "./probe.ts";
 
 export const FIXTURE_ERRORS = defineErrors([
@@ -29,6 +31,8 @@ const leaf = { visibility: "PUBLIC", kind: "PLAIN", execution: "LEAF", queue: FI
 
 export interface FixtureOptions {
   readonly probe: Probe;
+  /** The engine's clock: fixtures move it past deadlines instead of sleeping. */
+  readonly clock: TestClock;
   /** Overrides the code version of every fixture type (simulates changed game code). */
   readonly codeVersion?: string;
 }
@@ -52,7 +56,7 @@ async function runChildren(
 }
 
 export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
-  const { probe } = options;
+  const { probe, clock } = options;
   const version = options.codeVersion === undefined ? {} : { codeVersion: options.codeVersion };
 
   const ok = defineJob({
@@ -401,7 +405,8 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     result: z.strictObject({ done: z.literal(true) }),
     errors: [],
     async run(ctx) {
-      await ctx.step("slow", () => new Promise<void>((resolve) => setTimeout(resolve, 900)));
+      // The step "takes" 900 ms of a 300 ms budget: the clock jumps instead of the test sleeping.
+      await ctx.step("slow", async () => clock.advance(900));
       await ctx.step("after", () => probe.record(ctx.job_id, ctx.attempt, "after-deadline"));
       return { done: true as const };
     },

@@ -1,6 +1,7 @@
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "./msw.ts";
+import { warmUpAntd } from "./warm-up.tsx";
 
 // jsdom has no matchMedia; antd's responsive grid and Menu read it.
 Object.defineProperty(window, "matchMedia", {
@@ -28,7 +29,10 @@ class NoResizeObserver {
 }
 Object.defineProperty(window, "ResizeObserver", { writable: true, value: NoResizeObserver });
 
-beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: "error" });
+  warmUpAntd();
+});
 afterEach(() => {
   cleanup();
   server.resetHandlers();
