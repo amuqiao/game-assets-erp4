@@ -5,12 +5,17 @@
 import {
   AppError,
   arrayParam,
+  BATCH_LIMIT,
+  BatchResult,
+  batchItems,
   booleanParam,
   clientHeaders,
+  collectionMethodPath,
   customMethodPath,
   type Database,
   defineRoute,
   type FrozenRegistry,
+  idempotencyKeyHeader,
   type ModuleRoute,
   ObjectKindSchema,
   pageOf,
@@ -72,7 +77,20 @@ const JobListQuery = z.strictObject({
 });
 
 /** `POST /jobs` takes an optional idempotency key besides `X-Client` (ignored with `validate_only`). */
-const submitHeaders = clientHeaders.extend({ "idempotency-key": z.string().min(1).max(255).optional() });
+const submitHeaders = clientHeaders.extend({ "idempotency-key": idempotencyKeyHeader });
+
+const MERGE_PATCH = "application/merge-patch+json";
+
+/** J7: the one writable field of a Job (ADR-0040 §2.2). */
+const JobPatch = z.strictObject({ handled: z.boolean() }).meta({ id: "JobPatch" });
+
+/** J8 / J9: the Jobs of one batch (1–200, ADR-0009 §4). */
+const JobBatch = z.strictObject({ job_ids: batchItems(z.string(), BATCH_LIMIT) }).meta({ id: "JobBatch" });
+
+/** A route whose behaviour arrives with its M5 block (ADR-0040 contract first, roadmap M5 step 1). */
+function notImplemented(block: string): never {
+  throw new Error(`Not implemented: M5 ${block}`);
+}
 
 /** What the routes use: the engine (frozen by the host before the first request) and the frozen registry. */
 export interface JobRouteDeps {
@@ -377,6 +395,54 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
         await engine.cancel(request.params.job_id);
         return jobBody(await database.transaction((tx) => jobIn(tx, gameId, request.params.job_id)));
       },
+    }),
+    defineRoute({
+      method: "PATCH",
+      url: `${JOBS}/:job_id`,
+      schema: {
+        operationId: "patchJob",
+        tags: [TAG],
+        summary: "标记 / 取消「已处理」（JSON Merge Patch；只对失败的根有意义）",
+        params: jobParams,
+        headers: clientHeaders,
+        body: { content: { [MERGE_PATCH]: { schema: JobPatch } } },
+        response: { 200: Job, ...problemResponses(404, 409) },
+      },
+      handler: async () => notImplemented("2E"),
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(JOBS, "batch-retry"),
+      schema: {
+        operationId: "batchRetryJobs",
+        tags: [TAG],
+        summary: "批量重试（一个事务，每项一个保存点，逐项结果）",
+        params: gameParams,
+        headers: clientHeaders,
+        body: JobBatch,
+        response: {
+          207: { description: "逐项结果", content: { "application/json": { schema: BatchResult } } },
+          ...problemResponses(404),
+        },
+      },
+      handler: async () => notImplemented("2E"),
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(JOBS, "batch-cancel"),
+      schema: {
+        operationId: "batchCancelJobs",
+        tags: [TAG],
+        summary: "批量取消（一个事务，每项一个保存点；提交后再取消工作流）",
+        params: gameParams,
+        headers: clientHeaders,
+        body: JobBatch,
+        response: {
+          207: { description: "逐项结果", content: { "application/json": { schema: BatchResult } } },
+          ...problemResponses(404),
+        },
+      },
+      handler: async () => notImplemented("2E"),
     }),
     defineRoute({
       method: "GET",

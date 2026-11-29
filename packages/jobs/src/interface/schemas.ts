@@ -25,6 +25,18 @@ export const JobFailure = z
   })
   .meta({ id: "JobFailure" });
 
+/** A Job in brief (ADR-0040 §1.3 `JobSummary`): a schedule's last run and its run records embed it. */
+export const JobSummary = z
+  .strictObject({
+    id: z.string(),
+    type: z.string(),
+    state: JobStateSchema,
+    created_at: z.iso.datetime(),
+    finished_at: z.iso.datetime().nullable(),
+    failure: z.strictObject({ code: z.string(), title: z.string() }).nullable(),
+  })
+  .meta({ id: "JobSummary" });
+
 /**
  * One temporary file of the shell's `result.files[]` (ADR-0014 §6, ADR-0040 §2.2): filled by the engine from the leaf
  * execution's files, never by the type's own result (`result_schema` does not describe it). Downloaded through J12

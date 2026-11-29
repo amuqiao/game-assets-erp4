@@ -1,5 +1,5 @@
-// Y1 carries the process-level configuration issues found at start-up,
-// whatever the components' state, and the LAN play listener's real state (ADR-0029 §4).
+// Y1 reports each component's state, a failing one as DOWN (never an error response), and the LAN play listener's real
+// state (ADR-0029 §4). Configuration problems are not in Y1 (Y2, ADR-0040; agent 裁决，M5).
 import { createLogger, type Database } from "@erp4/platform";
 import { expect, test } from "vitest";
 import { lanGatewayStatus, systemStatusProbe } from "../../host/system-status.ts";
@@ -8,21 +8,15 @@ const down = async () => {
   throw new Error("offline");
 };
 
-test("config issues from start-up are reported as they are", async () => {
-  const issue = {
-    code: "EXAMPLE_ISSUE",
-    title: "示例配置问题",
-    detail: "示例说明",
-  };
+test("failing components are DOWN and the answer has no configuration problems", async () => {
   const probe = systemStatusProbe({
     database: { pool: { query: down }, transaction: down } as unknown as Database,
     storage: { ping: down },
     jobs: { workerHeartbeats: down },
     logger: createLogger({ level: "fatal" }),
-    configIssues: [issue],
   });
   const status = await probe();
-  expect(status.config_issues).toEqual([issue]);
+  expect(Object.keys(status).sort()).toEqual(["database", "object_storage", "play_gateway", "worker"]);
   expect(status.database.status).toBe("DOWN");
   expect(status.play_gateway).toEqual({ status: "DISABLED", address: null });
 });

@@ -1,0 +1,28 @@
+{
+  "name": "@erp4/mod-schedules",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./module": "./module.ts",
+    "./tables": "./tables.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/jobs": "workspace:*",
+    "@erp4/mod-games": "workspace:*",
+    "@erp4/mod-items": "workspace:*",
+    "@erp4/platform": "workspace:*",
+    "croner": "11.0.1",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@erp4/testkit": "workspace:*",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1"
+  }
+}

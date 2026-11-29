@@ -1,7 +1,7 @@
-// 系统状态 (ADR-0036 §2, card-block template): one card per component of Y1, and the process-level configuration
-// problems; an empty block folds to one line. Polled every 10 seconds (`useSystemStatus`). Schedule health and the
-// 「平台维护」 section need the schedules and jobs resources (M5, M2) and arrive with them.
-import { Alert, Card, Col, Descriptions, Empty, Row, Skeleton, Tooltip, Typography } from "antd";
+// 系统状态 (ADR-0036 §2, card-block template): one card per component of Y1; an empty block folds to one line. Polled
+// every 10 seconds (`useSystemStatus`). Schedule health, the 「平台维护」 section and the configuration problems (Y2,
+// game-level since M5) need the schedules and config-issues resources and arrive with them (M5 F3).
+import { Alert, Card, Col, Descriptions, Row, Skeleton, Tooltip } from "antd";
 import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { type SystemStatus, useSystemStatus } from "../../api/queries/system.ts";
@@ -26,7 +26,7 @@ export function SystemStatusPage() {
 }
 
 function StatusBlocks({ status, now }: { readonly status: SystemStatus; readonly now: number }) {
-  const { database, object_storage, worker, play_gateway, config_issues } = status;
+  const { database, object_storage, worker, play_gateway } = status;
   const heartbeat = worker.last_heartbeat_at;
   return (
     <Row gutter={[16, 16]}>
@@ -59,32 +59,6 @@ function StatusBlocks({ status, now }: { readonly status: SystemStatus; readonly
         state={<DictTag dict={COMPONENT_STATUS} value={play_gateway.status} />}
         facts={{ 地址: play_gateway.address ?? "—" }}
       />
-      <Col span={24}>
-        <Card size="small" title="配置问题">
-          {config_issues.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有配置问题" style={{ margin: 0 }} />
-          ) : (
-            <Descriptions
-              size="small"
-              column={1}
-              items={config_issues.map((issue, index) => ({
-                key: `${issue.code}:${index}`,
-                label: (
-                  <Typography.Text type="secondary" code>
-                    {issue.code}
-                  </Typography.Text>
-                ),
-                children: (
-                  <span>
-                    <Typography.Text type="danger">{issue.title}</Typography.Text>
-                    {issue.detail ? <div>{issue.detail}</div> : null}
-                  </span>
-                ),
-              }))}
-            />
-          )}
-        </Card>
-      </Col>
     </Row>
   );
 }

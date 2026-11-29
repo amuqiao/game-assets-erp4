@@ -32,7 +32,7 @@ export function ladderStore(): LadderStore {
       if (wanted.length === 0) return [];
       const created = await connOf(tx)
         .db.insert(gradeLadders)
-        .values(wanted.map((row) => ({ ...row, grades: row.grades, revision: 0 })))
+        .values(wanted.map((row) => ({ ...row, grades: row.grades, code_digest: row.digest, revision: 0 })))
         .onConflictDoNothing()
         .returning();
       return created.map(rowOf);
@@ -47,6 +47,8 @@ export function ladderStore(): LadderStore {
           source: row.source,
           grades: row.grades,
           digest: row.digest,
+          // Only start-up rewrites rows here, always with the code default (M5 2C adds runtime saves).
+          code_digest: row.digest,
           revision: sql`${gradeLadders.revision} + 1`,
         })
         .where(and(eq(gradeLadders.game_id, row.game_id), eq(gradeLadders.product_id, row.product_id)));

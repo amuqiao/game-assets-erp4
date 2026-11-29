@@ -49,6 +49,27 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "/api/play/sources/{role}"
     | "/api/system-status"
     | "/api/openapi.json"
+    // M5.
+    | "/api/games/{game_id}/items:export"
+    | "/api/games/{game_id}/jobs:batch-retry"
+    | "/api/games/{game_id}/jobs:batch-cancel"
+    | "/api/games/{game_id}/items:batch-delete"
+    | "/api/games/{game_id}/items:clear"
+    | "/api/games/{game_id}/grade-ladders"
+    | "/api/games/{game_id}/grade-ladders/{product_id}:preview"
+    | "/api/games/{game_id}/schedules"
+    | "/api/games/{game_id}/schedules/{schedule_id}"
+    | "/api/games/{game_id}/schedules/{schedule_id}:pause"
+    | "/api/games/{game_id}/schedules/{schedule_id}:resume"
+    | "/api/games/{game_id}/schedules/{schedule_id}:trigger"
+    | "/api/games/{game_id}/schedules/{schedule_id}/runs"
+    | "/api/games/{game_id}/trash-entries"
+    | "/api/games/{game_id}/trash-entries:batch-restore"
+    | "/api/games/{game_id}/trash-entries:batch-purge"
+    | "/api/games/{game_id}/audit-records"
+    | "/api/games/{game_id}/audit-records/export"
+    | "/api/games/{game_id}/audit-settings"
+    | "/api/games/{game_id}/config-issues"
   >();
   expectTypeOf<components["schemas"]["AttributeType"]>().toEqualTypeOf<
     "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | "ENUM" | "LIST"
@@ -68,6 +89,13 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "PRODUCT_MISMATCH"
     | "ITEM_DELETED"
     | "PRODUCT_DEACTIVATED"
+  >();
+  expectTypeOf<components["schemas"]["ScheduleRunOutcome"]>().toEqualTypeOf<
+    "SUBMITTED" | "SKIPPED_RUNNING" | "CONDITION_FALSE" | "REJECTED" | "MISSED" | "PAUSED" | "EXPIRED"
+  >();
+  expectTypeOf<components["schemas"]["JobType"]["steps"]>().toEqualTypeOf<{ key: string; title: string }[]>();
+  expectTypeOf<keyof components["schemas"]["SystemStatus"]>().toEqualTypeOf<
+    "database" | "object_storage" | "worker" | "play_gateway"
   >();
   expectTypeOf<NonNullable<paths["/api/games"]["get"]["parameters"]["query"]>>().toEqualTypeOf<{
     page?: number;

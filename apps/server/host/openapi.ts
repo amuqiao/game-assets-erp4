@@ -2,7 +2,7 @@
 // the database, object storage or DBOS — any use of them throws — then read the document. tooling/export-openapi
 // writes it to packages/api-types; the contract tests regenerate it to catch drift.
 import { Writable } from "node:stream";
-import { createLogger, type Logger, type PlatformServices } from "@erp4/platform";
+import { createLogger, type Logger, type PlatformBase } from "@erp4/platform";
 import { createApiApp } from "./http/api-app.ts";
 import type { PlayerBuild } from "./http/players.ts";
 import { assembleHost, createImageSends, MODULES } from "./index.ts";
@@ -28,7 +28,7 @@ function defaultSettings(): Record<string, unknown> {
 
 /** The real assembly with no database, storage, audit or engine behind it (anything that touches them throws). */
 export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", destination: discard() })) {
-  const platform: PlatformServices = {
+  const platform: PlatformBase = {
     database: untouchable("database"),
     storage: untouchable("object storage"),
     audit: untouchable("audit"),

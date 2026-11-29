@@ -1,6 +1,8 @@
 // The items module (ADR-0012 §1): items, their files, sources and grades. Depends on `games` for the last declaration
-// of products that left the code. Builds the items service (other modules create items, lock inputs, freeze ladders
-// and judge `matched` through it) and the routes I2–I7, I11, L2.
+// of products that left the code and on `jobs` for the export Job (I10). Builds the items service (other modules create
+// items, lock inputs, freeze ladders, judge `matched` and count stock through it), the routes I2–I11, L1–L5 and D1, the
+// item trash kind and the ladder configuration checker. Deleting asks the platform's `references` for every holder (ADR-0013 §2).
+import type { JobEngine } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
 import {
   type Audit,
@@ -11,10 +13,16 @@ import {
   type FrozenRegistry,
   integerFromText,
   type ObjectStorage,
+  type References,
 } from "@erp4/platform";
 import { z } from "zod";
 import { catalogs } from "./application/catalog.ts";
+import { clearItems } from "./application/clear-items.ts";
 import { type CreateDeps, createItemsIn } from "./application/create-items.ts";
+import { deleteItem, deleteItems } from "./application/delete-items.ts";
+import type { ItemsDeps } from "./application/deps.ts";
+import { listLadders, previewLadder, resetLadder, saveLadder } from "./application/edit-ladders.ts";
+import { exportItems } from "./application/export-items.ts";
 import { commitImport, prepareImport } from "./application/import-item.ts";
 import { gradeLadderSnapshot, matchGrade, syncGradeLadders } from "./application/ladders.ts";
 import { isItemId } from "./application/problems.ts";
@@ -31,13 +39,16 @@ import {
   selectCandidates,
   snapshotItems,
 } from "./application/queries.ts";
+import { countStock } from "./application/stock.ts";
 import { summariesOf } from "./application/views.ts";
 import { ITEMS_ERRORS } from "./contract/errors.ts";
 import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
 import { ladderStore } from "./infrastructure/ladder-store.ts";
+import { gradeLadderChecker } from "./interface/config-checkers.ts";
 import { type ItemsUseCases, itemsRoutes } from "./interface/routes.ts";
+import { itemTrashKind } from "./interface/trash-kind.ts";
 
 export const ItemsSettings = z.strictObject({
   /** Largest file part `items:import` accepts (`ERP4_ITEMS_IMPORT_MAX_BYTES`), 32 MiB by default (ADR-0018 §3). */
@@ -51,6 +62,10 @@ export interface ItemsPartsOptions {
   readonly storage: Pick<ObjectStorage, "openStream" | "putBlob">;
   readonly audit: Audit;
   readonly games: Pick<GamesService, "deactivatedProducts">;
+  /** Every holder of items (the platform service, frozen after assembly). */
+  readonly references: References;
+  /** The jobs service: the export Job (I10). */
+  readonly jobs: Pick<JobEngine, "admit" | "readJob">;
   readonly importMaxBytes: number;
 }
 
@@ -62,6 +77,17 @@ export function itemsParts(options: ItemsPartsOptions) {
   const catalog = catalogs(options.registry, options.games);
   const create: CreateDeps = { catalogs: catalog, items, ladders, ledger, audit: options.audit };
   const queries: QueryDeps = { catalogs: catalog, items, ladders, errors: options.errors };
+  const deps: ItemsDeps = {
+    registry: options.registry,
+    errors: options.errors,
+    catalogs: catalog,
+    items,
+    ladders,
+    ledger,
+    audit: options.audit,
+    references: options.references,
+    jobs: options.jobs,
+  };
   const service: ItemsService = {
     createItems: (tx, input) =>
       createItemsIn(tx, create, input, { at: (index) => ["items", index], action: "ITEM_CREATE", import_key: null }),
@@ -105,6 +131,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     selectCandidates: (tx, gameId, selectors, exclude) => selectCandidates(tx, queries, gameId, selectors, exclude),
     snapshotItems: (tx, gameId, ids) => snapshotItems(tx, queries, gameId, ids),
     directSources: (tx, gameId, ids) => directSources(tx, queries, gameId, ids),
+    countStock: (tx, gameId, query) => countStock(tx, deps, gameId, query),
   };
   const useCases: ItemsUseCases = {
     requireGame: (gameId) => void catalog.game(gameId),
@@ -116,31 +143,57 @@ export function itemsParts(options: ItemsPartsOptions) {
     ladder: (tx, gameId, productId) => gradeLadder(tx, queries, catalog.game(gameId), productId),
     prepareImport: (tx, request) => prepareImport(tx, create, request),
     commitImport: (tx, request, prepared) => commitImport(tx, create, request, prepared),
+    deleteItem: (tx, gameId, itemId) => deleteItem(tx, deps, gameId, itemId),
+    deleteItems: (tx, gameId, itemIds) => deleteItems(tx, deps, gameId, itemIds),
+    ladders: (tx, gameId, query) => listLadders(tx, deps, gameId, query),
+    saveLadder: (tx, gameId, productId, input) => saveLadder(tx, deps, gameId, productId, input),
+    resetLadder: (tx, gameId, productId, ifMatch) => resetLadder(tx, deps, gameId, productId, ifMatch),
+    previewLadder: (tx, gameId, productId, request) => previewLadder(tx, deps, gameId, productId, request),
+    exportItems: (tx, gameId, request) => exportItems(tx, deps, gameId, request),
+    clearItems: (tx, gameId, request) => clearItems(tx, deps, gameId, request),
   };
   const routes = itemsRoutes({
     database: options.database,
+    errors: options.errors,
     storage: options.storage,
     useCases,
     importMaxBytes: options.importMaxBytes,
   });
-  return { items, ladders, ledger, catalogs: catalog, create, queries, useCases, service, routes };
+  const trashKind = itemTrashKind(deps);
+  const configChecker = gradeLadderChecker(deps);
+  return {
+    items,
+    ladders,
+    ledger,
+    catalogs: catalog,
+    create,
+    queries,
+    deps,
+    useCases,
+    service,
+    routes,
+    trashKind,
+    configChecker,
+  };
 }
 
 export const itemsModule = defineModule({
   name: ITEMS_MODULE_ID,
-  depends: ["games"],
+  depends: ["games", "jobs"],
   settings: ItemsSettings,
   errors: ITEMS_ERRORS,
   build(ctx) {
-    const { service, routes } = itemsParts({
+    const { service, routes, trashKind, configChecker } = itemsParts({
       registry: ctx.registry,
       errors: ctx.registry.errors,
       database: ctx.platform.database,
       storage: ctx.platform.storage,
       audit: ctx.platform.audit,
       games: ctx.use<GamesService>("games"),
+      references: ctx.platform.references,
+      jobs: ctx.use<Pick<JobEngine, "admit" | "readJob">>("jobs"),
       importMaxBytes: ctx.settings.import_max_bytes,
     });
-    return { service, routes };
+    return { service, routes, trashKinds: [trashKind], configCheckers: [configChecker] };
   },
 });

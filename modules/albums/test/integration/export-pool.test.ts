@@ -2,16 +2,15 @@
 // pool on PostgreSQL + MinIO (`export-harness.ts`). Covered: cancel aborts a running packing and nothing is written;
 // the same revision exported twice gives the same bytes, and packing on a thread started in another time zone gives
 // them too; small pooled Buffers and two entries sharing one buffer move without DataCloneError, the moved copies are
-// detached while the caller's bytes stay intact, and the ZIP comes back moved (`move` from @erp4/jobs/compute-task); a
+// detached while the caller's bytes stay intact, and the ZIP comes back moved (the task's `moveResult`, the engine's runner); a
 // game exporter's files are packed on the pool as well. The memory peak near the 512 MB bound is measured in the perf
 // layer (`test/perf/export-memory.test.ts`).
 import { randomFillSync } from "node:crypto";
 import { Worker } from "node:worker_threads";
+import { type ZipEntry, type ZipTaskInput, zipTaskInput } from "@erp4/platform";
 import { waitForJob, waitUntil } from "@erp4/testkit/jobs";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { ZipEntry, ZipTaskInput } from "../../infrastructure/zip.ts";
-import { zipTaskInput } from "../../infrastructure/zip-pool.ts";
 import { type ExportHarness, ended, openExportHarness, type PackCall, sha, shared } from "./export-harness.ts";
 
 let h: ExportHarness;

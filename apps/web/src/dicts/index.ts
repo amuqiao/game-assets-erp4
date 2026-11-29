@@ -141,6 +141,76 @@ export const PLAY_SHARE_STATE: Dict<Schemas["PlayShareState"]> = {
   REVOKED: { title: "已撤销", tone: { kind: "settled", dot: "default" } },
 };
 
+/** A user schedule or one the code declares (system: read-only, ADR-0017 §1). */
+export const SCHEDULE_ORIGIN: Dict<Schemas["ScheduleOrigin"]> = { USER: neutral("用户"), SYSTEM: neutral("系统") };
+
+/** Paused needs attention; active, expired and done are normal or final (ADR-0035 §2). */
+export const SCHEDULE_STATE: Dict<Schemas["ScheduleState"]> = {
+  ACTIVE: { title: "启用", tone: { kind: "settled", dot: "success" } },
+  PAUSED: { title: "已暂停", tone: { kind: "attention", color: "warning" } },
+  EXPIRED: { title: "已过期未响", tone: { kind: "settled", dot: "default" } },
+  DONE: { title: "已完成", tone: { kind: "settled", dot: "default" } },
+};
+
+export const SCHEDULE_PAUSE_REASON: Dict<Schemas["SchedulePauseReason"]> = {
+  MANUAL: neutral("手动暂停"),
+  CONSECUTIVE_FAILURES: neutral("连续 3 次失败"),
+  CONDITION_ERROR: neutral("条件无法判定"),
+  DEFINITION_INVALID: neutral("Job 定义已失效"),
+};
+
+/** What one ring did (ADR-0017 §2): refused, missed and paused need attention. */
+export const SCHEDULE_RUN_OUTCOME: Dict<Schemas["ScheduleRunOutcome"]> = {
+  SUBMITTED: { title: "已提交", tone: { kind: "settled", dot: "success" } },
+  SKIPPED_RUNNING: { title: "上次未完，跳过", tone: { kind: "settled", dot: "default" } },
+  CONDITION_FALSE: { title: "条件不成立", tone: { kind: "settled", dot: "default" } },
+  REJECTED: { title: "受理被拒", tone: failed },
+  MISSED: { title: "错过", tone: { kind: "attention", color: "warning" } },
+  PAUSED: { title: "已暂停", tone: { kind: "attention", color: "warning" } },
+  EXPIRED: { title: "已过期未响", tone: { kind: "settled", dot: "default" } },
+};
+
+export const TRASH_KIND: Dict<Schemas["TrashKind"]> = { ITEM: neutral("件"), ALBUM: neutral("册") };
+
+/** The platform's audited write actions (ADR-0021 §1): the words of the operation log. */
+export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
+  JOB_SUBMIT: neutral("提交 Job"),
+  JOB_RETRY: neutral("重试 Job"),
+  JOB_CANCEL: neutral("取消 Job"),
+  JOB_SET_HANDLED: neutral("标记 Job 已处理"),
+  ITEM_CREATE: neutral("产出件"),
+  ITEM_IMPORT: neutral("导入件"),
+  ITEM_DELETE: neutral("删除件"),
+  ITEM_RESTORE: neutral("恢复件"),
+  ITEM_PURGE: neutral("永久清除件"),
+  ITEM_CLEAR: neutral("清空产品的件"),
+  GRADE_LADDER_SAVE: neutral("保存档位阶梯"),
+  GRADE_LADDER_RESET: neutral("阶梯回到代码默认"),
+  IMAGE_SETTINGS_UPDATE: neutral("修改生图设置"),
+  ALBUM_CREATE: neutral("新建册"),
+  ALBUM_RENAME: neutral("册改名"),
+  ALBUM_SET_SLOTS: neutral("设置册位"),
+  ALBUM_SET_CELLS: neutral("编辑格"),
+  ALBUM_PUBLISH: neutral("发布册"),
+  ALBUM_WITHDRAW: neutral("撤回册"),
+  ALBUM_COPY: neutral("复制册"),
+  ALBUM_APPLY_PLAN: neutral("应用分配方案"),
+  ALBUM_DELETE: neutral("删除册"),
+  ALBUM_RESTORE: neutral("恢复册"),
+  ALBUM_PURGE: neutral("永久清除册"),
+  SCHEDULE_CREATE: neutral("新建定时"),
+  SCHEDULE_UPDATE: neutral("修改定时"),
+  SCHEDULE_DELETE: neutral("删除定时"),
+  SCHEDULE_PAUSE: neutral("暂停定时"),
+  SCHEDULE_RESUME: neutral("恢复定时"),
+  SCHEDULE_TRIGGER: neutral("立即执行定时"),
+  PLAY_SHARE_CREATE: neutral("创建试玩分享"),
+  PLAY_SHARE_REVOKE: neutral("撤销试玩分享"),
+  AUDIT_SETTINGS_UPDATE: neutral("修改操作记录保留期"),
+};
+
+export const AUDIT_EXPORT_FORMAT: Dict<Schemas["AuditExportFormat"]> = { CSV: neutral("CSV"), JSON: neutral("JSON") };
+
 /** What an entry of an allocation plan does to its cell (not an enum of the contract: read from the entry). */
 export const ASSIGNMENT_KIND = {
   replace: neutral("替换"),
@@ -245,6 +315,13 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   ImageProvider: IMAGE_PROVIDER,
   PlayerUse: PLAYER_USE,
   PlayShareState: PLAY_SHARE_STATE,
+  ScheduleOrigin: SCHEDULE_ORIGIN,
+  ScheduleState: SCHEDULE_STATE,
+  SchedulePauseReason: SCHEDULE_PAUSE_REASON,
+  ScheduleRunOutcome: SCHEDULE_RUN_OUTCOME,
+  TrashKind: TRASH_KIND,
+  AuditAction: AUDIT_ACTION,
+  AuditExportFormat: AUDIT_EXPORT_FORMAT,
 };
 
 /** Enum schemas that are never shown as words, and why. */

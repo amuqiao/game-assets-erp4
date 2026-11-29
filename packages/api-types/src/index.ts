@@ -33,7 +33,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** 标记 / 取消「已处理」（JSON Merge Patch；只对失败的根有意义） */
+        patch: operations["patchJob"];
         trace?: never;
     };
     "/api/games/{game_id}/jobs/{job_id}:retry": {
@@ -70,6 +71,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/jobs:batch-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量重试（一个事务，每项一个保存点，逐项结果） */
+        post: operations["batchRetryJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/jobs:batch-cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量取消（一个事务，每项一个保存点；提交后再取消工作流） */
+        post: operations["batchCancelJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/jobs/{job_id}/attempts": {
         parameters: {
             query?: never;
@@ -97,6 +132,109 @@ export interface paths {
         /** 下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件 */
         get: operations["getJobFile"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/trash-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 回收站：各种类的已删除对象按删除时间归并 */
+        get: operations["listTrashEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/trash-entries:batch-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量恢复（先来源后产物、先件后册；已发布册恢复为草稿；逐项结果） */
+        post: operations["batchRestoreTrashEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/trash-entries:batch-purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量永久清除（顺序与恢复相反；逐项结果） */
+        post: operations["batchPurgeTrashEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/audit-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 操作记录（按范围、时间、对象、动作、来源、请求与 Job 筛选；前后差异读时算出） */
+        get: operations["listAuditRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/audit-records/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出操作记录（CSV 或 JSON 数组；超上限 422，在写出任何字节之前） */
+        get: operations["exportAuditRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/audit-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 操作记录保留期（null 为永久） */
+        get: operations["getAuditSettings"];
+        /** 修改操作记录保留期（末写覆盖） */
+        put: operations["replaceAuditSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -303,7 +441,8 @@ export interface paths {
         get: operations["getItem"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** 删除件进回收站（被引用时 409 并列出持有者；删除代次 +1） */
+        delete: operations["deleteItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -369,8 +508,95 @@ export interface paths {
         };
         /** 档位阶梯（无阶梯时 source = NONE）；ETag 用于保存 */
         get: operations["getGradeLadder"];
+        /** 保存档位阶梯（整体覆盖，需 If-Match；同事务重判该产品全部件，含已删） */
+        put: operations["saveGradeLadder"];
+        post?: never;
+        /** 回到代码默认（需 If-Match；同事务重判；返回重判后的阶梯） */
+        delete: operations["resetGradeLadder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/items:batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量删除件（一个事务，每项一个保存点；同批先删产物后删来源；逐项结果） */
+        post: operations["batchDeleteItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/items:export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 所选件的原件打包成 ZIP（Job；完成后经 Job 文件下载） */
+        post: operations["exportItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/items:clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开发命令：物理清空某产品的全部件（有任何持有者整体拒绝） */
+        post: operations["clearItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/grade-ladders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 各产品的档位阶梯（产品列表的档位来源列；固定按产品 id） */
+        get: operations["listGradeLadders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/grade-ladders/{product_id}:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 试算阶梯：新旧各档件数与变档样本（只读，不落库） */
+        post: operations["previewGradeLadder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -687,6 +913,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 定时生产列表（缺省不含已完成；系统定时带健康） */
+        get: operations["listSchedules"];
+        put?: never;
+        /** 新建定时；validate_only=true 只做定义检查（不落库） */
+        post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 定时详情 */
+        get: operations["getSchedule"];
+        /** 修改定时（整体替换）；validate_only=true 只做定义检查 */
+        put: operations["replaceSchedule"];
+        post?: never;
+        /** 删除定时（响铃记录随之删除） */
+        delete: operations["deleteSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/schedules/{schedule_id}:pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停 */
+        post: operations["pauseSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/schedules/{schedule_id}:resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 恢复（清零连续失败计数） */
+        post: operations["resumeSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/schedules/{schedule_id}:trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即执行一次（不查条件与不叠加、不计连续失败；暂停中也允许） */
+        post: operations["triggerSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/schedules/{schedule_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 响铃记录 */
+        get: operations["listScheduleRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system-status": {
         parameters: {
             query?: never;
@@ -713,6 +1044,23 @@ export interface paths {
         };
         /** OpenAPI 3.1 合同 */
         get: operations["getOpenApi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/config-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 游戏级配置问题（读时由登记的配置检查器算出，固定按 code） */
+        get: operations["listConfigIssues"];
         put?: never;
         post?: never;
         delete?: never;
@@ -801,6 +1149,31 @@ export interface components {
         };
         JobRetry: {
             node_job_id?: string;
+        };
+        JobPatch: {
+            handled: boolean;
+        };
+        JobBatch: {
+            /** @description 1–200 项；超出返回 400 BATCH_LIMIT_EXCEEDED */
+            job_ids: string[];
+        };
+        /** @enum {string} */
+        TrashKind: "ITEM" | "ALBUM";
+        TrashBatch: {
+            /** @description 1–100 项；超出返回 400 BATCH_LIMIT_EXCEEDED */
+            entries: {
+                kind: components["schemas"]["TrashKind"];
+                id: string;
+                /** Format: int32 */
+                deletion_generation: number;
+            }[];
+        };
+        /** @enum {string} */
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
+        /** @enum {string} */
+        AuditExportFormat: "CSV" | "JSON";
+        AuditSettings: {
+            retention_days: number | null;
         };
         ImageSettingsUpdate: {
             provider: components["schemas"]["ImageProvider"];
@@ -928,6 +1301,35 @@ export interface components {
             import_key: string;
         };
         AttributeValue: string | number | boolean | (string | number)[];
+        ItemBatch: {
+            /** @description 1–200 项；超出返回 400 BATCH_LIMIT_EXCEEDED */
+            item_ids: string[];
+        };
+        ItemExport: {
+            item_ids: string[];
+        };
+        ItemsClear: {
+            product_id: string;
+            confirm: string;
+        };
+        /** @enum {string} */
+        GradeLadderSource: "CODE" | "RUNTIME" | "NONE";
+        GradeLadderUpdate: {
+            grades: components["schemas"]["Grade"][];
+        };
+        Grade: {
+            id: string;
+            title: string;
+            groups: components["schemas"]["Condition"][][];
+        };
+        GradeLadderPreviewRequest: {
+            grades: components["schemas"]["Grade"][];
+            /**
+             * Format: int32
+             * @default 10
+             */
+            sample_limit?: number;
+        };
         /** @enum {string} */
         AlbumState: "DRAFT" | "PUBLISHED";
         AlbumCreation: {
@@ -1023,6 +1425,43 @@ export interface components {
         PlayerUse: "PLAY" | "PREVIEW";
         /** @enum {string} */
         PlayShareState: "ACTIVE" | "EXPIRED" | "REVOKED";
+        /** @enum {string} */
+        ScheduleOrigin: "USER" | "SYSTEM";
+        /** @enum {string} */
+        ScheduleState: "ACTIVE" | "PAUSED" | "EXPIRED" | "DONE";
+        ScheduleInput: {
+            name: string;
+            rule: components["schemas"]["ScheduleRule"];
+            job: components["schemas"]["ScheduleJob"];
+            condition?: components["schemas"]["ScheduleCondition"];
+        };
+        ScheduleRule: {
+            /** @enum {string} */
+            kind: "ONCE";
+            /** Format: date-time */
+            at: string;
+        } | {
+            /** @enum {string} */
+            kind: "RECURRING";
+            cron: string;
+            timezone: string;
+        };
+        ScheduleJob: {
+            type: string;
+            params: {
+                [key: string]: unknown;
+            };
+        };
+        ScheduleCondition: {
+            /** @enum {string} */
+            kind: "ITEMS_STOCK_BELOW";
+            product_id: string;
+            grade?: string;
+            /** Format: int32 */
+            threshold: number;
+        };
+        /** @enum {string} */
+        ScheduleRunOutcome: "SUBMITTED" | "SKIPPED_RUNNING" | "CONDITION_FALSE" | "REJECTED" | "MISSED" | "PAUSED" | "EXPIRED";
         JobPage: {
             items: components["schemas"]["Job"][];
             /** Format: int64 */
@@ -1157,6 +1596,14 @@ export interface components {
         };
         /** @enum {string} */
         CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_DEACTIVATED";
+        BatchResult: {
+            results: {
+                id: string;
+                /** Format: int32 */
+                status: number;
+                problem?: components["schemas"]["Problem"];
+            }[];
+        };
         JobAttemptPage: {
             items: components["schemas"]["JobAttempt"][];
             /** Format: int64 */
@@ -1188,6 +1635,71 @@ export interface components {
         };
         /** @enum {string} */
         StepState: "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELED";
+        TrashEntryPage: {
+            items: components["schemas"]["TrashEntry"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        TrashEntry: {
+            kind: components["schemas"]["TrashKind"];
+            id: string;
+            title: string;
+            thumbnail: {
+                item_id: string;
+            } | null;
+            /** Format: date-time */
+            deleted_at: string;
+            /** Format: int32 */
+            deletion_generation: number;
+            actions: {
+                restore: components["schemas"]["ActionState"];
+                purge: components["schemas"]["ActionState"];
+            };
+        };
+        RestoreBatchResult: {
+            results: {
+                id: string;
+                /** Format: int32 */
+                status: number;
+                problem?: components["schemas"]["Problem"];
+                output?: components["schemas"]["RestoreOutput"];
+            }[];
+        };
+        RestoreOutput: {
+            cleared_cells: {
+                slot_id: string;
+                cell_id: string;
+                item_id: string;
+            }[];
+        };
+        AuditRecordPage: {
+            items: components["schemas"]["AuditRecord"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        AuditRecord: {
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            action: components["schemas"]["AuditAction"];
+            object: components["schemas"]["ObjectRef"];
+            source: components["schemas"]["RequestSource"];
+            request_id: string;
+            job_id: string | null;
+            changes: {
+                path: string;
+                before: unknown;
+                after: unknown;
+            }[];
+        };
         GamePage: {
             items: components["schemas"]["Game"][];
             /** Format: int64 */
@@ -1320,6 +1832,10 @@ export interface components {
             max_items: number | null;
             paid: boolean;
             target_kind: components["schemas"]["ObjectKind"] | null;
+            steps: {
+                key: string;
+                title: string;
+            }[];
         };
         /** @enum {string} */
         Origin: "PLATFORM" | "GAME";
@@ -1566,12 +2082,38 @@ export interface components {
                 reset: components["schemas"]["ActionState"];
             };
         };
-        /** @enum {string} */
-        GradeLadderSource: "CODE" | "RUNTIME" | "NONE";
-        Grade: {
-            id: string;
-            title: string;
-            groups: components["schemas"]["Condition"][][];
+        ItemsCleared: {
+            /** Format: int64 */
+            deleted: number;
+        };
+        GradeLadderPage: {
+            items: components["schemas"]["GradeLadder"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        GradeLadderPreview: {
+            grades: {
+                id: string;
+                /** Format: int64 */
+                before_count: number;
+                /** Format: int64 */
+                after_count: number;
+            }[];
+            ungraded: {
+                /** Format: int64 */
+                before_count: number;
+                /** Format: int64 */
+                after_count: number;
+            };
+            changed_samples: {
+                item: components["schemas"]["ItemSummary"];
+                before: string;
+                after: string;
+            }[];
         };
         AlbumRowPage: {
             items: components["schemas"]["AlbumRow"][];
@@ -1776,6 +2318,85 @@ export interface components {
                 revoke: components["schemas"]["ActionState"];
             };
         };
+        SchedulePage: {
+            items: components["schemas"]["Schedule"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        Schedule: {
+            id: string;
+            name: string;
+            origin: components["schemas"]["ScheduleOrigin"];
+            rule: components["schemas"]["ScheduleRule"];
+            job: components["schemas"]["ScheduleJob"];
+            condition: components["schemas"]["ScheduleCondition"] | null;
+            state: components["schemas"]["ScheduleState"];
+            pause_reason: {
+                reason: components["schemas"]["SchedulePauseReason"];
+                detail?: string;
+            } | null;
+            next_run_at: string | null;
+            /** Format: int32 */
+            consecutive_failures: number;
+            last_run: {
+                outcome: components["schemas"]["ScheduleRunOutcome"];
+                /** Format: date-time */
+                at: string;
+                job: components["schemas"]["JobSummary"] | null;
+            } | null;
+            health: {
+                last_round_at: string | null;
+                last_success_at: string | null;
+                overdue: boolean;
+            } | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            actions: {
+                edit: components["schemas"]["ActionState"];
+                pause: components["schemas"]["ActionState"];
+                resume: components["schemas"]["ActionState"];
+                trigger: components["schemas"]["ActionState"];
+                delete: components["schemas"]["ActionState"];
+            };
+        };
+        /** @enum {string} */
+        SchedulePauseReason: "MANUAL" | "CONSECUTIVE_FAILURES" | "CONDITION_ERROR" | "DEFINITION_INVALID";
+        JobSummary: {
+            id: string;
+            type: string;
+            state: components["schemas"]["JobState"];
+            /** Format: date-time */
+            created_at: string;
+            finished_at: string | null;
+            failure: {
+                code: string;
+                title: string;
+            } | null;
+        };
+        ScheduleRunPage: {
+            items: components["schemas"]["ScheduleRun"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        ScheduleRun: {
+            id: string;
+            /** Format: date-time */
+            due_at: string;
+            outcome: components["schemas"]["ScheduleRunOutcome"];
+            manual: boolean;
+            job: components["schemas"]["JobSummary"] | null;
+            detail: string | null;
+        };
         SystemStatus: {
             database: {
                 status: components["schemas"]["ComponentStatus"];
@@ -1792,11 +2413,6 @@ export interface components {
                 status: components["schemas"]["ComponentStatus"];
                 address: string | null;
             };
-            config_issues: {
-                code: string;
-                title: string;
-                detail: string | null;
-            }[];
         };
         /** @enum {string} */
         ComponentStatus: "UP" | "DOWN" | "DISABLED";
@@ -1804,6 +2420,21 @@ export interface components {
             openapi: string;
         } & {
             [key: string]: unknown;
+        };
+        ConfigIssuePage: {
+            items: components["schemas"]["ConfigIssue"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        ConfigIssue: {
+            code: string;
+            title: string;
+            detail: string | null;
+            object: components["schemas"]["ObjectRef"] | null;
         };
         PlayShareContext: {
             share: {
@@ -2059,6 +2690,71 @@ export interface operations {
             };
         };
     };
+    patchJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["JobPatch"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     retryJob: {
         parameters: {
             query?: never;
@@ -2194,6 +2890,116 @@ export interface operations {
             };
         };
     };
+    batchRetryJobs: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobBatch"];
+            };
+        };
+        responses: {
+            /** @description 逐项结果 */
+            207: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    batchCancelJobs: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobBatch"];
+            };
+        };
+        responses: {
+            /** @description 逐项结果 */
+            207: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listJobAttempts: {
         parameters: {
             query?: {
@@ -2289,6 +3095,418 @@ export interface operations {
             };
             /** @description 对象已删除或已过期 */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTrashEntries: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["TrashKind"][];
+                q?: string;
+                deleted_at_from?: string;
+                deleted_at_to?: string;
+                sort?: ("deleted_at" | "-deleted_at")[];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashEntryPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    batchRestoreTrashEntries: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashBatch"];
+            };
+        };
+        responses: {
+            /** @description 逐项结果 */
+            207: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreBatchResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    batchPurgeTrashEntries: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashBatch"];
+            };
+        };
+        responses: {
+            /** @description 逐项结果 */
+            207: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAuditRecords: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["Scope"];
+                occurred_at_from?: string;
+                occurred_at_to?: string;
+                object_kind?: components["schemas"]["ObjectKind"][];
+                object_id?: string;
+                action?: components["schemas"]["AuditAction"][];
+                source?: components["schemas"]["RequestSource"][];
+                request_id?: string;
+                job_id?: string;
+                sort?: ("occurred_at" | "-occurred_at")[];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRecordPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportAuditRecords: {
+        parameters: {
+            query: {
+                scope?: components["schemas"]["Scope"];
+                occurred_at_from?: string;
+                occurred_at_to?: string;
+                object_kind?: components["schemas"]["ObjectKind"][];
+                object_id?: string;
+                action?: components["schemas"]["AuditAction"][];
+                source?: components["schemas"]["RequestSource"][];
+                request_id?: string;
+                job_id?: string;
+                format: components["schemas"]["AuditExportFormat"];
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件字节（Content-Disposition 用 RFC 5987 filename*） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/json": components["schemas"]["AuditRecord"][];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAuditSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditSettings"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replaceAuditSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuditSettings"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditSettings"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3071,6 +4289,65 @@ export interface operations {
             };
         };
     };
+    deleteItem: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getItemLineage: {
         parameters: {
             query?: never;
@@ -3272,6 +4549,500 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saveGradeLadder: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeLadderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeLadder"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetGradeLadder: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeLadder"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    batchDeleteItems: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemBatch"];
+            };
+        };
+        responses: {
+            /** @description 逐项结果 */
+            207: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportItems: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemExport"];
+            };
+        };
+        responses: {
+            /** @description 同一幂等键与参数的重放（带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clearItems: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemsClear"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemsCleared"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listGradeLadders: {
+        parameters: {
+            query?: {
+                product_id?: string[];
+                source?: components["schemas"]["GradeLadderSource"][];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeLadderPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewGradeLadder: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeLadderPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeLadderPreview"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4827,6 +6598,598 @@ export interface operations {
             };
         };
     };
+    listSchedules: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["Scope"];
+                origin?: components["schemas"]["ScheduleOrigin"][];
+                state?: components["schemas"]["ScheduleState"][];
+                job_type?: string[];
+                q?: string;
+                sort?: ("next_run_at" | "created_at" | "name" | "-next_run_at" | "-created_at" | "-name")[];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createSchedule: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replaceSchedule: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description 修改后的定时，或 validate_only=true 的检查结果（ok: true） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pauseSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resumeSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    triggerSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 同一幂等键的重放（带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listScheduleRuns: {
+        parameters: {
+            query?: {
+                outcome?: components["schemas"]["ScheduleRunOutcome"][];
+                due_at_from?: string;
+                due_at_to?: string;
+                sort?: ("due_at" | "-due_at")[];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleRunPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getSystemStatus: {
         parameters: {
             query?: never;
@@ -4885,6 +7248,58 @@ export interface operations {
             };
             /** @description 请求不合法（INVALID_REQUEST） */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listConfigIssues: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigIssuePage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

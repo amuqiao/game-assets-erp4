@@ -3,7 +3,14 @@
 // with ETag, 304 and Content-Disposition, and a missing object as 404 ITEM_CONTENT_MISSING.
 
 import { Writable } from "node:stream";
-import { blobKey, createAudit, createHttpServer, createLogger, type HttpServer } from "@erp4/platform";
+import {
+  blobKey,
+  createAudit,
+  createHttpServer,
+  createLogger,
+  createPlatformRegistries,
+  type HttpServer,
+} from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { parse } from "content-disposition";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -24,6 +31,8 @@ beforeAll(async () => {
     storage: h.storage,
     audit: createAudit(),
     games: { deactivatedProducts: async () => [] },
+    references: createPlatformRegistries().references,
+    jobs: {} as never,
     importMaxBytes: 64,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));

@@ -1,7 +1,9 @@
-// Composition root (ADR-0013 §2): every module and game listed explicitly. The Job engine is created first (modules
-// receive it as the `jobs` service), the modules and games are assembled in two phases, then the engine gets every
-// module Job type, every game Job type (adapted by the production module) and every queue, and is frozen. Processes (api, worker, migrate) and the offline OpenAPI export start
-// here.
+// Composition root (ADR-0013 §2): every module and game listed explicitly. The Job engine and the platform registries
+// (references, trash kinds, configuration checkers) are created first — modules receive the engine as the `jobs`
+// service and the registries through `ctx.platform` — then the modules and games are assembled in two phases, then the
+// engine gets every module Job type, every game Job type (adapted by the production module), every queue and the
+// scanners, and is frozen in the same place as the registries. Processes (api, worker, migrate) and the offline
+// OpenAPI export start here.
 import { beadBusGame } from "@erp4/game-bead-bus/module";
 import { cardLabGame } from "@erp4/game-card-lab/module";
 import { exampleGame } from "@erp4/game-example/module";
@@ -15,16 +17,27 @@ import {
   type QueueDeclaration,
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
+import { auditModule } from "@erp4/mod-audit/module";
 import { gamesModule } from "@erp4/mod-games/module";
 import { type ImagesModuleOptions, imagesModule, imagesModuleWith } from "@erp4/mod-images/module";
 import { itemsModule } from "@erp4/mod-items/module";
 import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
-import type { ModuleBuild, ModuleJobType, PlatformServices } from "@erp4/platform";
+import type { SchedulesService } from "@erp4/mod-schedules";
+import { schedulesModule } from "@erp4/mod-schedules/module";
+import { trashModule } from "@erp4/mod-trash/module";
+import {
+  type ConfigIssues,
+  createPlatformRegistries,
+  type ModuleBuild,
+  type ModuleJobType,
+  type PlatformBase,
+} from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import { type Assembled, assemble, type HostModule } from "./assembly/assemble.ts";
 import { hostModule } from "./assembly/host-module.ts";
+import { AssemblyError } from "./assembly/problems.ts";
 import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
 
@@ -39,6 +52,9 @@ export const MODULES: readonly HostModule[] = [
   hostModule(productionModule, "@erp4/mod-production/module"),
   hostModule(albumsModule, "@erp4/mod-albums/module"),
   hostModule(playModule, "@erp4/mod-play/module"),
+  hostModule(schedulesModule, "@erp4/mod-schedules/module"),
+  hostModule(trashModule, "@erp4/mod-trash/module"),
+  hostModule(auditModule, "@erp4/mod-audit/module"),
 ];
 
 export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame, beadBusGame];
@@ -50,6 +66,8 @@ export interface Host {
   readonly queues: readonly QueueDeclaration[];
   /** Frozen; the api process `connect`s it, the worker `launchWorker`s it. */
   readonly engine: JobEngine;
+  /** Every configuration checker, frozen with the engine (Y2). */
+  readonly configIssues: ConfigIssues;
 }
 
 /** What the engine needs besides the platform services. */
@@ -61,7 +79,8 @@ export interface HostEngineOptions {
 }
 
 export interface HostOptions {
-  readonly platform: PlatformServices;
+  /** What the process opened; the host adds the platform registries before handing it to modules. */
+  readonly platform: PlatformBase;
   /** Parsed module settings by module name. */
   readonly settings: Readonly<Record<string, unknown>>;
   readonly engine: HostEngineOptions;
@@ -76,7 +95,7 @@ export interface HostOptions {
 /**
  * The `jobs` module bound to the engine (its package builds only the default queues): the jobs service, the `/jobs`
  * routes over every registered type (as Kiln's host mounts one `jobs_router`), and the reference checker that keeps
- * the inputs of unfinished Jobs from being deleted.
+ * the inputs of unfinished Jobs from being deleted (static: it needs only the engine, created before assembly).
  */
 function withEngine(module: HostModule, engine: JobEngine): HostModule {
   if (module.module.name !== "jobs") return module;
@@ -86,14 +105,33 @@ function withEngine(module: HostModule, engine: JobEngine): HostModule {
     ...module,
     module: {
       ...declaration,
+      referenceCheckers: [...(declaration.referenceCheckers ?? []), jobInputHolders(engine, "ITEM")],
       build: (ctx): ModuleBuild => ({
         ...declaration.build(ctx),
         service,
         routes: jobRoutes({ engine, database: ctx.platform.database, registry: ctx.registry }),
-        referenceCheckers: [jobInputHolders(engine, "ITEM")],
       }),
     },
   };
+}
+
+/**
+ * System schedules' crons, judged by the schedules module's croner wrapper (ADR-0013 §4: the host asks its service,
+ * never its internals): module schedules and game schedules, every problem at once.
+ */
+function systemScheduleProblems(assembled: Assembled): string[] {
+  const schedules = assembled.services.get("schedules") as SchedulesService | undefined;
+  if (schedules === undefined) return [];
+  const declared = [
+    ...assembled.schedules.map((s) => ({ owner: s.owner, ...s.value })),
+    ...assembled.registry.games.flatMap((game) =>
+      (game.schedules ?? []).map((s) => ({ owner: `game ${game.id}`, ...s })),
+    ),
+  ];
+  return declared.flatMap(({ owner, key, cron, timezone }) => {
+    const problem = schedules.cronProblem(cron, timezone);
+    return problem === null ? [] : [`${owner}: schedule ${key}: ${problem}`];
+  });
 }
 
 /** The `play` module bound to the player addresses the api process knows (only it builds play URLs). */
@@ -113,9 +151,13 @@ function engineType(type: ModuleJobType): AnyJobType {
   return type as AnyJobType;
 }
 
-/** The engine, phases 1–2, the game Job adapters, then the engine's registration and freeze (its registry check). */
+/**
+ * The engine and the platform registries, phases 1–2, the game Job adapters, then the engine's registration and
+ * freeze (its registry check) and the registries' freeze in the same place: nothing registered can be called before.
+ */
 export function assembleHost(options: HostOptions): Host {
-  const { platform } = options;
+  const registries = createPlatformRegistries();
+  const platform = { ...options.platform, references: registries.references, trash: registries.trash };
   const engine = createJobEngine({
     database: platform.database,
     databaseUrl: options.engine.databaseUrl,
@@ -129,7 +171,9 @@ export function assembleHost(options: HostOptions): Host {
   const modules = (options.modules ?? MODULES).map((m) =>
     withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images),
   );
-  const assembled = assemble({ modules, games: options.games ?? GAMES }, options);
+  const assembled = assemble({ modules, games: options.games ?? GAMES }, { platform, settings: options.settings });
+  const scheduleProblems = systemScheduleProblems(assembled);
+  if (scheduleProblems.length > 0) throw new AssemblyError(scheduleProblems);
   // Route groups are the host's (ADR-0013 §3): every group known, its routes under its prefix, no other route under it.
   const groupProblems = routeGroupProblems(assembled.routes.map((r) => r.value));
   if (groupProblems.length > 0) throw new Error(`Route groups:\n${groupProblems.map((p) => `  - ${p}`).join("\n")}`);
@@ -139,7 +183,14 @@ export function assembleHost(options: HostOptions): Host {
     throw new Error("Games declare Job types but the production module, which runs them, is not assembled");
   const types = [...assembled.jobs.map((j) => engineType(j.value)), ...(production?.gameJobTypes() ?? [])];
   const queues = assembled.queues.map((q) => q.value);
-  engine.register({ types, queues });
+  // The schedules scan joins the minute task with the system schedules' wiring (roadmap M5 step 3): until then the
+  // engine runs no scanner.
+  engine.register({ types, queues, scanners: [] });
   engine.freeze(assembled.registry.errors);
-  return { assembled, types, queues, engine };
+  registries.freeze({
+    referenceCheckers: assembled.referenceCheckers.map((c) => c.value),
+    trashKinds: assembled.trashKinds.map((t) => t.value),
+    configCheckers: assembled.configCheckers.map((c) => c.value),
+  });
+  return { assembled, types, queues, engine, configIssues: registries.configIssues };
 }

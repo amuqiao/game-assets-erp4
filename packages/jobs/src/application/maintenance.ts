@@ -1,18 +1,12 @@
 // The engine's minute task (ADR-0014 §7): reconciliation, the worker heartbeat, then the scanners the host injects
 // (`schedules.scan` from M5). Reconciliation is one-way (ADR-0014 §5) plus the single reverse action of ADR-0015 §6.
-import type { Tx } from "@erp4/platform";
+import type { MaintenanceScanner } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
 import { failureOf } from "../domain/failure.ts";
 import { ACTIVE_WORKFLOW_STATUSES, ATTEMPT_WORKFLOW } from "../infrastructure/dbos.ts";
 import * as store from "../infrastructure/store.ts";
 import { cancelWorkflows, type EngineCore } from "./core.ts";
 import { closeSubtree } from "./tree.ts";
-
-/** A maintenance hook run every minute in its own transaction (ADR-0013 §2: explicit host wiring). */
-export interface MaintenanceScanner {
-  readonly name: string;
-  scan(tx: Tx): Promise<void>;
-}
 
 export interface ReconcileReport {
   /** Attempts DBOS ended while the copy still ran: failed as JOB_LOST. */
@@ -67,9 +61,10 @@ export async function heartbeat(core: EngineCore, executorId: string): Promise<v
 /** Runs each scanner in its own transaction; one failing does not stop the others, and the failures are thrown together. */
 export async function runScanners(core: EngineCore, scanners: readonly MaintenanceScanner[]): Promise<void> {
   const failures: unknown[] = [];
+  const now = core.now();
   for (const scanner of scanners) {
     try {
-      await core.database.transaction((tx) => scanner.scan(tx));
+      await core.database.transaction((tx) => scanner.scan(tx, now));
     } catch (error) {
       core.logger.error(
         { event: "jobs.scanner_failed", scanner: scanner.name, err: error },

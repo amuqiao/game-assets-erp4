@@ -2,7 +2,7 @@
 import type { Audit, Database, ErrorRegistry, Logger, ObjectStorage, Tx } from "@erp4/platform";
 import { PLATFORM_ERRORS } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
-import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
+import type { AnyJobType, MaintenanceScanner, QueueDeclaration } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { JOBS_ERRORS } from "../contract/errors.ts";
 import { APPLICATION_VERSION, ATTEMPT_WORKFLOW, type DBOSClient } from "../infrastructure/dbos.ts";
@@ -19,6 +19,8 @@ export interface EngineCore {
    * by name (ADR-0019 §1).
    */
   readonly rootAdmits: ReadonlyMap<string, readonly AnyJobType[]>;
+  /** The minute task's scanners, registered with the types (ADR-0014 §7). */
+  readonly scanners: readonly MaintenanceScanner[];
   readonly logger: Logger;
   readonly audit: Audit;
   /** Where leaf executions write a Job's temporary files (`exports/<job_id>/<name>`, ADR-0018 §1). */

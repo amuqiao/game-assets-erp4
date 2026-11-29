@@ -7,14 +7,14 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
-| `@erp4/jobs/compute-task` | 线程池任务文件可直接引入的 `move`（重导出 piscina 的 `move`，与池用同一份 piscina；任务文件在 piscina 线程里由 Node 自己剥类型，故此入口只此一项、语法可擦除） | 平台模块的线程池任务文件（如 albums 的 `zip.ts`） |
+| `@erp4/jobs/compute-task` | 线程池任务文件可直接引入的 `move`（重导出 piscina 的 `move`，与池用同一份 piscina；任务文件在 piscina 线程里由 Node 自己剥类型，故此入口只此一项、语法可擦除） | 能依赖引擎的线程池任务文件；不能依赖引擎的（`@erp4/platform` 的 ZIP 任务）改为在任务上声明 `moveResult` |
 | `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 
 ## 引擎怎么用
 
 ```ts
 const engine = createJobEngine({ database, databaseUrl, logger, audit, storage });  // 先建：host 把它作为 jobs 服务交给模块
-engine.register({ types, queues });   // 装配完成后登记（可分多次）
+engine.register({ types, queues, scanners });   // 装配完成后登记（可分多次）；扫描器随类型一起交来（ADR-0014 §7）
 engine.freeze(errors);                // 装配校验并冻结；此前除 register 外的调用一律抛错
 await engine.connect();        // api 进程：DBOS 客户端（受理、取消、重试）
 await engine.launchWorker();   // worker 进程：DBOS、队列、每分钟定时、LISTEN、线程池
@@ -34,6 +34,10 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 - **失败扩展成员**（ADR-0014 §5）：执行代码抛 `new AppError(code, { extensions: { problems } })`，`storedErrorOf` 只在该成员登记于 `FAILURE_EXTENSIONS`（`problems[]` 只在 `ALBUM_EXPORT_REJECTED` 下）时以纯数据存进 `StoredError.extensions`，未登记或不合 schema → `INTERNAL_ERROR`；编排步骤的错误经检查点还原成 `AppError` 时带回扩展成员；`failureOf` 从检查点读回后再按登记校验一次，写进 `failure.problems`（J2、J11 可见）。全程不依赖 `instanceof` 识别检查点里的错误。
 - `jobInputHolders(engine, "ITEM")`：引用检查器，未结束的 Job 绑定为输入的对象即被它持有（删除时列出）。
 - `cancel`、`retry`、`setHandled` 是引擎入口，自己开事务（取消要在提交后调 DBOS），审计记在同一事务里；判定与 `readJob(...).actions` 用同一组领域函数。取消提交后 DBOS 调用失败只记错误日志、接口照常成功（副本已是 CANCELED），由对账取消残留的 workflow。
+- 批量（J8 / J9，ADR-0015 §6，M5）用接收调用方事务的 `retryIn(tx, job_id, node?)` 与 `cancelIn(tx, job_id)`：每项一个保存点；`cancelIn` 返回要取消的 workflow，调用方在事务提交后只对成功项调 `cancelWorkflows(ids)`（失败只记日志，由对账兜底）。`cancel` / `retry` 就是「一个事务 + 这两步」。
+- `checkDefinition(type, params)`（ADR-0017 §2）：定时的定义检查，只查类型存在（`JOB_TYPE_NOT_FOUND`）与参数 schema（`VALIDATION_FAILED`，指针在 `/params` 下），返回 `{ visibility, kind }` 由调用方判；不跑受理钩子、不读库。
+- 每分钟定时依次：对账 → 心跳 → 登记的扫描器（`scan(tx, now)`，`now` 取本次 tick 的引擎时钟，同一 tick 的扫描器相同；每个一个事务，一个失败不影响其他、失败合并抛出）。worker 启动时先建 DBOS 客户端再 `applySchedules`（启动回看可能立即 tick）。扫描器重名是装配问题。
+- 类型可带 `steps: [{ key, title }]`（ADR-0027，M5）：G3 原样公布，`freeze` 校验键唯一、标题非空。
 - `workerHeartbeats(tx)` 读 worker 心跳（`GET /api/system-status` 用它，不直接读表）。
 - `runMaintenance()` 是每分钟定时的同一段工作（对账 → 心跳 → 注入的扫描器），测试与启动任务可直接调用。
 
@@ -52,7 +56,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 | 取消 | 只能取消根；一个事务内按树序锁整棵树（锁后再读一遍，收进等锁期间新提交的子），未结束节点全部 CANCELED，提交后逐个 `cancelWorkflow` |
 | 人工重试 | 可指定失败链上任意节点，落到失败的根；条件更新 `(根, 尝试号, FAILED)` 开新尝试并入队 |
 | 截止时间 | 每次尝试打开时冻结 `min(打开时刻 + timeout_ms, 父尝试的截止)`，存在 `attempts.deadline`；不用 DBOS 超时 |
-| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程；任务的 `transfer(input)` 作为 piscina 的 `transferList`（输入缓冲转移不复制），任务文件用 `@erp4/jobs/compute-task` 的 `move` 转回结果（ADR-0014 §4） |
+| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程；任务的 `transfer(input)` 作为 piscina 的 `transferList`（输入缓冲转移不复制），任务文件用 `@erp4/jobs/compute-task` 的 `move` 转回结果，或在任务上声明 `moveResult: true`：池改为运行引擎的 `compute-runner.ts`（加载任务文件的导出、执行，再 `move` 返回值）（ADR-0014 §4） |
 | 平台叶子合同（ADR-0014 §4，M4 第 1 步；不经 SDK 给游戏，`test/unit/contexts.test.ts` 守住） | `ctx.deadline_ms`：本尝试冻结的截止时刻（毫秒，没有为 `null`）；`ctx.guard(tx)`：在调用方事务里按引擎锁序锁本 Job 路径，尝试已取消 / 已结束 / 不再是当前尝试时抛 `AttemptClosedError`，叶子执行据此以「已关闭」结束（发送前先 `guard` 再锁本模块的行）；`ctx.recordCost(tx, { job_id, attempt, key, cost })`：在调用方事务里把费用记到指定尝试，按 `key` 去重（键不得是 `addCost` 的 `<n>:<m>` 形状），随调用方事务回滚。`test/integration/platform-leaf.test.ts` |
 | 唤醒 | `jobs.jobs` 的触发器在状态或尝试号变化的同一事务内 `pg_notify('erp4_job_changed', id)`；每进程一个 LISTEN 连接，断线重连后所有等待者复查 |
 | 对账 | 先读副本未结束的尝试，再读 DBOS 进行中的 workflow：副本在跑而 DBOS 已结束 → `JOB_LOST` 并关闭子树；副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow` |

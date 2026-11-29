@@ -1,0 +1,26 @@
+// What the M5 use cases of items share (deletion and the trash, ladder editing, stock, export, the dev clear): the
+// stores, the registry and the platform's `references` (every holder of items, ADR-0013 §2: callable once assembly
+// froze it; items builds before albums and jobs register theirs). A block that adds a store adds it here and in
+// module.ts.
+import type { JobEngine } from "@erp4/jobs";
+import type { Audit, ErrorRegistry, FrozenRegistry, References } from "@erp4/platform";
+import type { Catalogs } from "./catalog.ts";
+import type { BlobLedger, ItemStore, LadderStore } from "./ports.ts";
+
+export interface ItemsDeps {
+  readonly registry: FrozenRegistry;
+  readonly errors: ErrorRegistry;
+  readonly catalogs: Catalogs;
+  readonly items: ItemStore;
+  readonly ladders: LadderStore;
+  readonly ledger: BlobLedger;
+  readonly audit: Audit;
+  readonly references: References;
+  /** Admitting the export Job (I10) and reading it back. */
+  readonly jobs: Pick<JobEngine, "admit" | "readJob">;
+}
+
+/** A use case whose behaviour arrives with its M5 block (roadmap M5 step 1: signatures first). */
+export function notImplemented(block: string): never {
+  throw new Error(`Not implemented: M5 ${block}`);
+}

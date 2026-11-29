@@ -4,6 +4,7 @@
 // api process, the offline export and http tests alike.
 import { createHttpServer, type ErrorRegistry, type HttpServer, type Logger, type ModuleRoute } from "@erp4/platform";
 import swaggerUi from "@fastify/swagger-ui";
+import { configIssueRoutes } from "../config-issues.ts";
 import type { SystemStatus } from "../system-status.ts";
 import { type PlayerBuild, registerPlayers } from "./players.ts";
 import { registerModuleRoutes } from "./route-groups.ts";
@@ -27,11 +28,28 @@ export interface ApiAppOptions {
   readonly players: readonly PlayerBuild[];
 }
 
+/** Whether a route is a dev command (`dev` tag, ADR-0040 §5.2). */
+function isDevRoute(route: ModuleRoute): boolean {
+  const tags = (route.schema as { tags?: readonly string[] } | undefined)?.tags ?? [];
+  return tags.includes("dev");
+}
+
+/**
+ * The routes a running api serves: dev commands only with ERP4_DEV_ENDPOINTS=true (otherwise they answer 404). The
+ * offline export keeps them all, so the contract always lists D1 (ADR-0040 §2.11).
+ */
+export function servedRoutes(
+  routes: readonly ModuleRoute[],
+  options: { readonly devEndpoints: boolean },
+): ModuleRoute[] {
+  return options.devEndpoints ? [...routes] : routes.filter((route) => !isDevRoute(route));
+}
+
 export async function createApiApp(options: ApiAppOptions): Promise<HttpServer> {
   const app = await createHttpServer({ logger: options.logger, errors: options.errors, openapi: OPENAPI_INFO });
   // Its routes are `schema.hide`, so the document (and the 0040 ↔ OpenAPI comparison) never sees them.
   await app.register(swaggerUi, { routePrefix: DOCS_PREFIX });
-  await registerModuleRoutes(app, [...options.routes, ...systemRoutes(app, options.status)]);
+  await registerModuleRoutes(app, [...options.routes, ...systemRoutes(app, options.status), ...configIssueRoutes()]);
   await registerPlayers(app, options.players);
   await app.ready();
   return app;

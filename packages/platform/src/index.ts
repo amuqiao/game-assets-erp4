@@ -12,7 +12,6 @@ export {
   moduleVariable,
   type PlatformConfig,
   PlatformConfigSchema,
-  type ProcessConfigIssue,
 } from "./config/config.ts";
 export {
   isPublicHost,
@@ -56,6 +55,16 @@ export {
 } from "./errors/problem.ts";
 export { createErrorRegistry, type ErrorRegistry } from "./errors/registry.ts";
 export { changedSources, sourceDigests } from "./files/source-digests.ts";
+export {
+  BATCH_LIMIT,
+  type BatchItemResult,
+  BatchResult,
+  batchItems,
+  batchResultOf,
+  batchResults,
+  checkBatchLimit,
+  TRASH_BATCH_LIMIT,
+} from "./http/batch.ts";
 export { checkIfMatch, etagOf } from "./http/etag.ts";
 export { type Page, type PageQuery, pageOf, pageOffset, pageResult } from "./http/list.ts";
 export { isLoopbackHost, type LocalAccessOptions, localAccessPlugin } from "./http/local-access.ts";
@@ -81,6 +90,8 @@ export {
   collectionMethodPath,
   customMethodPath,
   defineRoute,
+  idempotencyKeyHeader,
+  SCHEDULE_IDEMPOTENCY_PREFIX,
   type ZodRoute,
 } from "./http/route.ts";
 export { createHttpServer, fastifyOptions, type HttpServer, type HttpServerOptions } from "./http/server.ts";
@@ -114,11 +125,24 @@ export {
   type ModuleQueue,
   type ModuleRoute,
   type ModuleSchedule,
+  type PlatformBase,
   type PlatformServices,
   type ReferenceChecker,
+  type References,
   type TrashEntry,
   type TrashKind,
+  type TrashKinds,
+  type TrashListQuery,
+  type TrashRestoreOutput,
+  type TrashTarget,
 } from "./module/define-module.ts";
+export {
+  type CodedConfigIssue,
+  type ConfigIssues,
+  createPlatformRegistries,
+  type PlatformRegistrations,
+  type PlatformRegistries,
+} from "./module/platform-registries.ts";
 export * from "./shared/enums.ts";
 export { arrayFromText, booleanFromText, integerFromText } from "./shared/preprocess.ts";
 export {
@@ -144,3 +168,5 @@ export {
   type S3StorageOptions,
   sha256Hex,
 } from "./storage/object-storage.ts";
+export { deterministicZip, packZip, type ZipEntry, type ZipTaskInput } from "./zip/zip.ts";
+export { type ComputeRun, ZIP_TASK, zipInPool, zipTaskInput } from "./zip/zip-task.ts";

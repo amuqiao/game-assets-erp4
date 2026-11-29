@@ -1,9 +1,10 @@
 // Y1 `GET /api/system-status` (ADR-0022 §4): each component reports its own status and a failing one is DOWN, never an
-// error response. Each probe's failure is logged with its cause; the response says only UP / DOWN.
+// error response. Each probe's failure is logged with its cause; the response says only UP / DOWN. Configuration
+// problems are not here: they are game-level and come from Y2 (ADR-0040 Y1; agent 裁决，M5).
 
 import type { JobEngine } from "@erp4/jobs";
 import { journal, MIGRATIONS_TABLE } from "@erp4/migrations";
-import type { ComponentStatus, Database, Logger, ProcessConfigIssue } from "@erp4/platform";
+import type { ComponentStatus, Database, Logger } from "@erp4/platform";
 import type pg from "pg";
 
 /** The minute task writes the heartbeat (ADR-0014 §7); three missed minutes mean the worker is down. */
@@ -14,7 +15,6 @@ export interface SystemStatus {
   readonly object_storage: { readonly status: ComponentStatus };
   readonly worker: { readonly status: ComponentStatus; readonly last_heartbeat_at: string | null };
   readonly play_gateway: { readonly status: ComponentStatus; readonly address: string | null };
-  readonly config_issues: { readonly code: string; readonly title: string; readonly detail: string | null }[];
 }
 
 export interface SystemStatusDeps {
@@ -22,8 +22,6 @@ export interface SystemStatusDeps {
   readonly storage: { ping(): Promise<void> };
   readonly jobs: Pick<JobEngine, "workerHeartbeats">;
   readonly logger: Logger;
-  /** Process-level configuration issues found at start-up (`loadConfig(...).issues`); none when omitted. */
-  readonly configIssues?: readonly ProcessConfigIssue[];
   /** The LAN play listener (ADR-0029 §4): DISABLED with no address when it is not configured. */
   readonly playGateway?: () => SystemStatus["play_gateway"];
   readonly now?: () => Date;
@@ -89,7 +87,6 @@ export function systemStatusProbe(deps: SystemStatusDeps): () => Promise<SystemS
         last_heartbeat_at: beat === null ? null : beat.toISOString(),
       },
       play_gateway: deps.playGateway?.() ?? LAN_DISABLED,
-      config_issues: (deps.configIssues ?? []).map((issue) => ({ ...issue })),
     };
   };
 }

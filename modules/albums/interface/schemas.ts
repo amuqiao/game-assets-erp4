@@ -1,6 +1,14 @@
 // Request schemas of the albums routes (ADR-0040 §2.5) and the responses no other module reuses. Business rules that
 // answer 422 (duplicate products in a slot, count < 1, limits) are the use cases' to judge, not zod's (zod answers 400).
-import { arrayParam, booleanParam, clientHeaders, pageParams, sortParam, validationPassedWith } from "@erp4/platform";
+import {
+  arrayParam,
+  booleanParam,
+  clientHeaders,
+  idempotencyKeyHeader,
+  pageParams,
+  sortParam,
+  validationPassedWith,
+} from "@erp4/platform";
 import { z } from "zod";
 import { AlbumStateSchema, AllocationModeSchema, Cell, RemovedCell, SlotRequirement } from "../contract/schemas.ts";
 
@@ -81,7 +89,7 @@ export const PlacementQuery = z.strictObject({ item_id: z.string(), ...pageParam
 /** Writes to the album head carry `If-Match` (missing → 428 by the use case, so optional here). */
 export const ifMatchHeaders = clientHeaders.extend({ "if-match": z.string().optional() });
 
-const idempotencyKey = z.string().min(1).max(255).optional();
+const idempotencyKey = idempotencyKeyHeader;
 
 /** `:allocate`: `If-Match` and an optional idempotency key (both optional with `validate_only`). */
 export const allocateHeaders = ifMatchHeaders.extend({ "idempotency-key": idempotencyKey });

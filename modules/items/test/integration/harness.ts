@@ -7,6 +7,7 @@ import {
   createAudit,
   createDatabase,
   createErrorRegistry,
+  createPlatformRegistries,
   createS3Storage,
   type Database,
   type FrozenRegistry,
@@ -142,6 +143,8 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         storage,
         audit: createAudit(),
         games: { deactivatedProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []) },
+        references: createPlatformRegistries().references,
+        jobs: {} as never,
         importMaxBytes: 1024 * 1024,
       });
     },

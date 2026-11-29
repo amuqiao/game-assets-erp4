@@ -1,8 +1,8 @@
 // The albums module (ADR-0012 §1, ADR-0026): albums, slots and cells, publishing, copying, candidates, allocation and
 // export, placements of an item, and the allocator and exporter lists (G6, G7). Depends on `items` (candidates, locks,
 // summaries, snapshots), `games` (products that left the code) and `jobs` (allocation and export are object-action
-// Jobs on their own partitioned queues). Registers the items reference checker: an item held by an album that is not
-// deleted.
+// Jobs on their own partitioned queues). Registers the items reference checker (an item held by an album that is not
+// deleted) and the album trash kind (ADR-0020).
 import type { JobEngine } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
@@ -15,6 +15,8 @@ import {
   type PageQuery,
   pageOffset,
   pageResult,
+  type ReferenceChecker,
+  zipInPool,
 } from "@erp4/platform";
 import { ALLOCATE_JOB_TYPE, allocationPrecheck } from "./application/allocation.ts";
 import { applyPlan } from "./application/commands/apply-plan.ts";
@@ -41,9 +43,9 @@ import {
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
-import { zipInPool } from "./infrastructure/zip-pool.ts";
 import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
 import { type AlbumsUseCases, albumsRoutes } from "./interface/routes.ts";
+import { albumTrashKind } from "./interface/trash-kind.ts";
 
 /** The engine's part albums use: object-action admission and reading the plan's Job. */
 export type AlbumsJobs = Pick<JobEngine, "admit" | "validate" | "readJob">;
@@ -133,22 +135,26 @@ export function albumsParts(options: AlbumsPartsOptions) {
     exporters: (gameId, page) => pageOfAll(exporterRows(requireGame(deps, gameId)), page),
   };
   const routes = albumsRoutes({ registry: options.registry, database: options.database, useCases });
-  const itemHolders = {
-    kind: "ITEM" as const,
-    check: (tx: Parameters<typeof albumHolders>[0], ids: readonly string[]) => albumHolders(tx, deps, ids),
-  };
   const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool });
-  return { store, deps, useCases, routes, itemHolders, jobs };
+  const trashKind = albumTrashKind(deps);
+  return { store, deps, useCases, routes, jobs, trashKind };
 }
+
+/** Items held by an album that is not deleted: needs only the transaction, so declared statically (ADR-0013 §2). */
+const itemHolders: ReferenceChecker = {
+  kind: "ITEM",
+  check: (tx, ids) => albumHolders(tx, { store: albumStore() }, ids),
+};
 
 export const albumsModule = defineModule({
   name: ALBUMS_MODULE_ID,
   depends: ["jobs", "games", "items"],
   errors: ALBUMS_ERRORS,
+  referenceCheckers: [itemHolders],
   build(ctx) {
     const reserved = reservedNameProblems(ctx.registry.games);
     if (reserved.length > 0) throw new Error(`Albums: ${reserved.join("; ")}`);
-    const { routes, itemHolders, jobs } = albumsParts({
+    const { routes, jobs, trashKind } = albumsParts({
       registry: ctx.registry,
       database: ctx.platform.database,
       audit: ctx.platform.audit,
@@ -156,6 +162,6 @@ export const albumsModule = defineModule({
       games: ctx.use<GamesService>("games"),
       jobs: ctx.use<AlbumsJobs>("jobs"),
     });
-    return { routes, referenceCheckers: [itemHolders], jobs: jobs.types, queues: jobs.queues };
+    return { routes, jobs: jobs.types, queues: jobs.queues, trashKinds: [trashKind] };
   },
 });

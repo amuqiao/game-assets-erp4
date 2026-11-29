@@ -10,6 +10,7 @@ import {
   type JobEngineOptions,
   type JobState,
   type JobView,
+  type MaintenanceScanner,
   type QueueDeclaration,
   type SubmitRequest,
 } from "@erp4/jobs";
@@ -84,9 +85,9 @@ export interface EnginePartsOptions {
   readonly queues?: readonly QueueDeclaration[];
   /** Defaults to a fresh bucket on the shared MinIO (`testStorageOptions`). */
   readonly storage?: S3StorageOptions;
-  readonly engine?: Partial<
-    Pick<JobEngineOptions, "recheckMs" | "executorId" | "scanners" | "computeThreads" | "minuteSchedule">
-  >;
+  readonly engine?: Partial<Pick<JobEngineOptions, "recheckMs" | "executorId" | "computeThreads" | "minuteSchedule">>;
+  /** The minute task's scanners, registered with the types (ADR-0014 §7). */
+  readonly scanners?: readonly MaintenanceScanner[];
 }
 
 /** The engine over the fixture types, frozen (not connected, not launched). */
@@ -114,7 +115,11 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
     now: clock.now,
     ...options.engine,
   });
-  engine.register({ types: options.types?.(defaults) ?? defaults, queues: options.queues ?? fixtureQueues() });
+  engine.register({
+    types: options.types?.(defaults) ?? defaults,
+    queues: options.queues ?? fixtureQueues(),
+    scanners: options.scanners ?? [],
+  });
   engine.freeze(fixtureErrorRegistry());
   return { database, probe, engine, audit, clock, storage, storageOptions };
 }

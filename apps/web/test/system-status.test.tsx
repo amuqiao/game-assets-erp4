@@ -18,8 +18,8 @@ test("each component shows its health in words", async () => {
   expect(card("对象存储").getByText("故障")).toBeDefined();
   expect(card("Worker").getByText("正常")).toBeDefined();
   expect(card("局域网试玩").getByText("未开启")).toBeDefined();
-  expect(card("配置问题").getByText("局域网试玩地址无效")).toBeDefined();
-  expect(card("配置问题").getByText("ERP4_PLAY_HOST 不是本机地址")).toBeDefined();
+  // Configuration problems are game-level and come from Y2 (ADR-0040; agent 裁决，M5), not from the system status.
+  expect(screen.queryByText("配置问题", { selector: ".ant-card-head-title" })).toBeNull();
 });
 
 test("a failed read shows the problem's title", async () => {

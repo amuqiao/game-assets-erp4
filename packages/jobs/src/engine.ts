@@ -4,17 +4,18 @@
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
 import type { Audit, Database, ErrorRegistry, Logger, ObjectStorage, Tx } from "@erp4/platform";
-import { type Admitted, admit, type SubmitRequest, validate } from "./application/admission.ts";
+import {
+  type Admitted,
+  admit,
+  checkDefinition,
+  type DefinitionCheck,
+  type SubmitRequest,
+  validate,
+} from "./application/admission.ts";
 import * as commands from "./application/commands.ts";
 import type { EngineCore } from "./application/core.ts";
 import { type OpenedFile, openFile, type PurgeReport, purgeExpiredFiles } from "./application/files.ts";
-import {
-  heartbeat,
-  type MaintenanceScanner,
-  type ReconcileReport,
-  reconcile,
-  runScanners,
-} from "./application/maintenance.ts";
+import { heartbeat, type ReconcileReport, reconcile, runScanners } from "./application/maintenance.ts";
 import {
   type AttemptView,
   attemptSteps,
@@ -28,7 +29,7 @@ import {
   type WorkerHeartbeat,
 } from "./application/queries.ts";
 import { createRuntime } from "./application/runtime.ts";
-import type { AnyJobType, QueueDeclaration } from "./contract/define.ts";
+import type { AnyJobType, MaintenanceScanner, QueueDeclaration } from "./contract/define.ts";
 import { fingerprintOf } from "./domain/fingerprint.ts";
 import { descendantTypes, JobRegistryError, registryProblems } from "./domain/registry-check.ts";
 import { createComputePool } from "./infrastructure/compute.ts";
@@ -61,7 +62,6 @@ export interface JobEngineOptions {
   readonly computeThreads?: number;
   /** The coarse re-check of a waiting orchestration (ADR-0015 §2: 30 s). */
   readonly recheckMs?: number;
-  readonly scanners?: readonly MaintenanceScanner[];
   /** DBOS queue polling floor; tests lower it. */
   readonly queuePollingMs?: number;
   /** false leaves out the DBOS minute schedule (tests that call `runMaintenance` and read its report); default true. */
@@ -69,14 +69,19 @@ export interface JobEngineOptions {
   readonly now?: () => Date;
 }
 
-/** Job types and queues handed to the engine before it is frozen; may come in several parts. */
+/**
+ * Job types, queues and the minute task's scanners handed to the engine before it is frozen; may come in several parts.
+ * Scanners come here, not at creation: the host creates the engine before the modules that provide them are built
+ * (ADR-0014 §7, ADR-0013 §2).
+ */
 export interface JobRegistration {
   readonly types: readonly AnyJobType[];
   readonly queues: readonly QueueDeclaration[];
+  readonly scanners?: readonly MaintenanceScanner[];
 }
 
 export interface JobEngine {
-  /** Adds Job types and queues; only before `freeze`. */
+  /** Adds Job types, queues and scanners; only before `freeze`. */
   register(registration: JobRegistration): void;
   /** Checks the whole registry against the assembled error codes (all problems at once) and freezes it; once. */
   freeze(errors: ErrorRegistry): void;
@@ -89,10 +94,25 @@ export interface JobEngine {
   validate(tx: Tx, request: SubmitRequest): Promise<void>;
   /** Admission in the caller's transaction; replays a same-key same-params submission. */
   admit(tx: Tx, request: SubmitRequest): Promise<Admitted>;
+  /**
+   * The definition check of a stored submission (a schedule's `job`, ADR-0017 §2): JOB_TYPE_NOT_FOUND or
+   * VALIDATION_FAILED (`/params/...`); returns the type's visibility and kind for the caller's rules. No admission
+   * hook runs.
+   */
+  checkDefinition(type: string, params: unknown): DefinitionCheck;
   /** Commits the cancel, then cancels the workflows; a failing DBOS call is logged and left to reconciliation. */
   cancel(jobId: string): Promise<void>;
+  /**
+   * The cancel in the caller's transaction (J9, ADR-0015 §6); returns the workflows to hand to `cancelWorkflows` after
+   * the transaction committed (never inside it).
+   */
+  cancelIn(tx: Tx, jobId: string): Promise<readonly string[]>;
+  /** Cancels the workflows of committed cancels; a failing DBOS call is logged and left to reconciliation. */
+  cancelWorkflows(workflows: readonly string[]): Promise<void>;
   /** Returns the root that got a new attempt. */
   retry(jobId: string, nodeJobId?: string): Promise<string>;
+  /** The retry in the caller's transaction (J8); returns the root that got a new attempt. */
+  retryIn(tx: Tx, jobId: string, nodeJobId?: string): Promise<string>;
   setHandled(jobId: string, handled: boolean): Promise<void>;
   readJob(tx: Tx, jobId: string): Promise<JobView | undefined>;
   readAttempts(tx: Tx, jobId: string): Promise<AttemptView[]>;
@@ -157,8 +177,11 @@ function rootAdmitsOf(types: readonly AnyJobType[]): Map<string, AnyJobType[]> {
 export function createJobEngine(options: JobEngineOptions): JobEngine {
   const applicationName = options.applicationName ?? "erp4";
   const executorId = options.executorId ?? "erp4-worker";
-  const scanners = options.scanners ?? [];
-  const registered: { types: AnyJobType[]; queues: QueueDeclaration[] } = { types: [], queues: [] };
+  const registered: { types: AnyJobType[]; queues: QueueDeclaration[]; scanners: MaintenanceScanner[] } = {
+    types: [],
+    queues: [],
+    scanners: [],
+  };
   let core: EngineCore | undefined;
   let client: DBOSClient | undefined;
   let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
@@ -180,12 +203,16 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       if (core !== undefined) throw new Error("The Job engine is frozen: types and queues register before freeze()");
       registered.types.push(...registration.types);
       registered.queues.push(...registration.queues);
+      registered.scanners.push(...(registration.scanners ?? []));
     },
 
     freeze(errors) {
       if (core !== undefined) throw new Error("The Job engine is frozen already");
-      const { types, queues } = registered;
+      const { types, queues, scanners } = registered;
       const problems = registryProblems(types, queues, (code) => errors.get(code) !== undefined);
+      const scannerNames = scanners.map((s) => s.name);
+      for (const name of new Set(scannerNames.filter((n, i) => scannerNames.indexOf(n) !== i)))
+        problems.push(`scanner ${name} is registered twice`);
       if (problems.length > 0) throw new JobRegistryError(problems);
       core = {
         database: options.database,
@@ -194,6 +221,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         queues: new Map(queues.map((q) => [q.name, q])),
         fingerprints: new Map(types.map((t) => [t.type, fingerprintOf(t)])),
         rootAdmits: rootAdmitsOf(types),
+        scanners: Object.freeze([...scanners]),
         logger: options.logger,
         audit: options.audit,
         storage: options.storage,
@@ -211,8 +239,12 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     types: () => [...frozen().types.values()],
     validate: (tx, request) => validate(frozen(), tx, request),
     admit: (tx, request) => admit(frozen(), tx, request),
+    checkDefinition: (type, params) => checkDefinition(frozen(), type, params),
     cancel: async (jobId) => commands.cancel(frozen(), jobId),
+    cancelIn: async (tx, jobId) => commands.cancelIn(frozen(), tx, jobId),
+    cancelWorkflows: async (workflows) => commands.cancelCommitted(frozen(), workflows),
     retry: async (jobId, nodeJobId) => commands.retry(frozen(), jobId, nodeJobId),
+    retryIn: async (tx, jobId, nodeJobId) => commands.retryIn(frozen(), tx, jobId, nodeJobId),
     setHandled: async (jobId, handled) => commands.setHandled(frozen(), jobId, handled),
     readJob: async (tx, jobId) => readJob(frozen(), tx, jobId),
     readAttempts: async (tx, jobId) => {
@@ -252,12 +284,14 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
                 // Each part is its own step; a failing scanner is reported after the others ran (ADR-0014 §7 order).
                 await DBOS.runStep(() => reconcile(engine), { name: "reconcile" });
                 await DBOS.runStep(() => heartbeat(engine, executorId), { name: "heartbeat" });
-                await DBOS.runStep(() => runScanners(engine, scanners), { name: "scanners" });
+                await DBOS.runStep(() => runScanners(engine, engine.scanners), { name: "scanners" });
               },
               { name: TICK_WORKFLOW },
             );
       try {
         await DBOS.launch();
+        // The client first: the schedule's start-up lookback may tick right away, and the tick needs it (ADR-0014 §7).
+        client ??= await createDbosClient(dbosOptions());
         for (const queue of engine.queues.values())
           await DBOS.registerQueue(queue.name, {
             ...(queue.globalConcurrency === undefined ? {} : { globalConcurrency: queue.globalConcurrency }),
@@ -270,7 +304,6 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         // The only DBOS schedule; no backfill of missed minutes (ADR-0014 §7).
         if (tick !== undefined)
           await DBOS.applySchedules([{ scheduleName: TICK_SCHEDULE, workflowFn: tick, schedule: "* * * * *" }]);
-        client ??= await createDbosClient(dbosOptions());
         await heartbeat(engine, executorId);
       } catch (error) {
         await DBOS.shutdown({ deregister: true });
@@ -292,7 +325,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       const engine = frozen();
       const report = await reconcile(engine);
       await heartbeat(engine, executorId);
-      await runScanners(engine, scanners);
+      await runScanners(engine, engine.scanners);
       return report;
     },
 

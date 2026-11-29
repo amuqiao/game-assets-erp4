@@ -14,7 +14,6 @@ const STATUS: SystemStatus = {
   object_storage: { status: "UP" },
   worker: { status: "UP", last_heartbeat_at: null },
   play_gateway: { status: "DISABLED", address: null },
-  config_issues: [],
 };
 
 let app: HttpServer;

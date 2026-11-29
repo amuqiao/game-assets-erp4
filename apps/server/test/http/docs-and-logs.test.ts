@@ -14,7 +14,6 @@ const STATUS: SystemStatus = {
   object_storage: { status: "UP" },
   worker: { status: "UP", last_heartbeat_at: null },
   play_gateway: { status: "DISABLED", address: null },
-  config_issues: [],
 };
 const SECRET = "Q3VyaW91cy1hYm91dC10aGUtdG9rZW4tYXJlLXlvdT8";
 const TOKEN = `0190f3c4-8b4a-7c3e-9f00-0123456789ab.${SECRET}`;

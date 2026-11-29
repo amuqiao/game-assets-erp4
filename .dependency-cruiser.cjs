@@ -44,6 +44,10 @@ module.exports = {
       path: "^modules/",
       pathNot: [MOD_PUBLIC, "^modules/[^/]+/module\\.ts$"],
     }),
+    // Tables are for migrations only (not scanned): `audit.records` is the platform's, and modules/audit reaches it
+    // through the platform's port and query functions (ADR-0012 §1, M5). Who depends on whom (schedules → jobs, items;
+    // trash on neither items nor albums) is package.json's to say, checked by `no-undeclared-dependency`.
+    rule("tables-only-migrations", { pathNot: "/test/" }, "^(packages/[^/]+/src|modules/[^/]+)/tables\\.ts$"),
     ...layerRules,
     rule("domain-no-platform", "^modules/[^/]+/domain/", "^packages/"),
     // connOf(tx) lives in @erp4/platform/connection: only module infrastructure/ and packages/jobs use it.

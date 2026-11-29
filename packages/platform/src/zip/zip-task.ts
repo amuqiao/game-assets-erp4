@@ -1,11 +1,9 @@
-// The export's ZIP packing on the thread pool (ADR-0026 §5, ADR-0014 §4): the platform's own task file (`zip.ts`,
-// export `packZip`) run through the leaf's `ctx.compute`, so cancel and the deadline abort it (the thread is
-// terminated; nothing comes back to be written). Each entry is first copied into an exact-length `ArrayBuffer` of its
-// own and that copy is moved: an entry may be a slice of a larger buffer (Node's shared pool for small Buffers) or
-// share one buffer with another entry, and moving those directly would hand over the whole block or list a buffer
-// twice (DataCloneError). The caller's bytes stay intact; the copies are detached once the task starts and nothing
-// reads them again. The ZIP comes back moved, not copied: the task file returns it through `move` from
-// `@erp4/jobs/compute-task`.
+// The ZIP packing on the thread pool (ADR-0026 §5, ADR-0014 §4): `packZip` of `zip.ts` run through a leaf's
+// `ctx.compute`, so cancel and the deadline abort it (the thread is terminated; nothing comes back to be written). Each
+// entry is first copied into an exact-length `ArrayBuffer` of its own and that copy is moved: an entry may be a slice
+// of a larger buffer (Node's shared pool for small Buffers) or share one buffer with another entry, and moving those
+// directly would hand over the whole block or list a buffer twice (DataCloneError). The caller's bytes stay intact;
+// the copies are detached once the task starts and nothing reads them again. The ZIP comes back moved (`moveResult`).
 import { type ComputeTask, defineComputeTask } from "@erp4/sdk";
 import type { ZipEntry, ZipTaskInput } from "./zip.ts";
 
@@ -13,10 +11,11 @@ import type { ZipEntry, ZipTaskInput } from "./zip.ts";
 export type ComputeRun = <I, O>(task: ComputeTask<I, O>, input: I) => Promise<O>;
 
 export const ZIP_TASK: ComputeTask<ZipTaskInput, Uint8Array> = defineComputeTask<ZipTaskInput, Uint8Array>({
-  id: "albums.zip",
+  id: "platform.zip",
   file: new URL("./zip.ts", import.meta.url).href,
   export: "packZip",
   transfer: (input) => input.entries.map((e) => e.bytes),
+  moveResult: true,
 });
 
 /** The thread's input: every entry's bytes copied into a fresh buffer of exactly its length. */

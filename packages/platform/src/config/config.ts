@@ -62,31 +62,24 @@ export interface ModuleSettingsSource {
   readonly settings: z.ZodObject;
 }
 
-/** A process-level configuration problem that does not stop start-up (Y1 `config_issues`). */
-export interface ProcessConfigIssue {
-  readonly code: string;
-  readonly title: string;
-  readonly detail: string | null;
-}
-
 export interface LoadedConfig {
   readonly platform: PlatformConfig;
   /** Each module's parsed settings, by module name; modules without settings are absent. */
   readonly modules: Readonly<Record<string, unknown>>;
-  /** Problems reported in the system status instead of refusing to start. */
-  readonly issues: readonly ProcessConfigIssue[];
 }
 
-/** Vendor variables read only to warn or refuse (ADR-0019 §2, ADR-0039 §2); their values are never read. */
-function vendorChecks(env: Environment): { problems: string[]; issues: ProcessConfigIssue[] } {
+/**
+ * Vendor variables read only to refuse (ADR-0019 §2, ADR-0039 §2); their values are never read. Configuration problems
+ * that do not stop start-up are game-level and come from the config checkers (Y2, ADR-0040 Y1; agent 裁决，M5).
+ */
+function vendorProblems(env: Environment): string[] {
   const set = (name: string) => (env[name] ?? "").trim() !== "";
   const problems: string[] = [];
-  const issues: ProcessConfigIssue[] = [];
   if (set("OPENAI_CUSTOM_HEADERS"))
     problems.push(
       "OPENAI_CUSTOM_HEADERS is set: the OpenAI SDK adds its lines to every request and cannot be told not to; unset it",
     );
-  return { problems, issues };
+  return problems;
 }
 
 export class ConfigError extends Error {
@@ -179,8 +172,7 @@ export function loadConfig(
     .sort();
   for (const name of unknown) problems.push(`${name} is not a known variable`);
 
-  const vendor = vendorChecks(env);
-  problems.push(...vendor.problems);
+  problems.push(...vendorProblems(env));
 
   if (problems.length > 0 || !platform.success) throw new ConfigError(problems);
   const { ERP4_PLAY_HOST: playHost, ERP4_PLAY_PORT: playPort } = platform.data;
@@ -190,6 +182,5 @@ export function loadConfig(
   return {
     platform: { ...platform.data, ...(playPublicHost === undefined ? {} : { ERP4_PLAY_PUBLIC_HOST: playPublicHost }) },
     modules: moduleValues,
-    issues: vendor.issues,
   };
 }

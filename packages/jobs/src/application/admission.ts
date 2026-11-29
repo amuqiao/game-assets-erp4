@@ -99,6 +99,22 @@ export function prepare(
   };
 }
 
+/** What a definition check found: the type's visibility and kind, for the caller's own rules. */
+export interface DefinitionCheck {
+  readonly visibility: AnyJobType["visibility"];
+  readonly kind: AnyJobType["kind"];
+}
+
+/**
+ * The definition check of a stored submission (ADR-0017 §2, a schedule's `job`): the type exists and its parameters
+ * parse (VALIDATION_FAILED, pointers under `/params`). No hook, no read, no write: business checks run at each
+ * submission. Visibility is reported, not judged (who may submit what is the caller's rule).
+ */
+export function checkDefinition(core: EngineCore, type: string, params: unknown): DefinitionCheck {
+  const prepared = prepare(core, { type, params, source: "SCHEDULE" }, "root");
+  return { visibility: prepared.type.visibility, kind: prepared.type.kind };
+}
+
 /**
  * Same key as an existing Job (ADR-0009 §3): the same type and parameters replay it, anything else is a conflict. It
  * runs before any business check (ADR-0014 §3), so a replay answers even when the inputs are gone by now; parameters

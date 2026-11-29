@@ -10,6 +10,9 @@ test("host lists the registered modules and games", () => {
     "production",
     "albums",
     "play",
+    "schedules",
+    "trash",
+    "audit",
   ]);
   expect(MODULES.map((m) => m.packageName)).toEqual([
     "@erp4/jobs",
@@ -19,6 +22,9 @@ test("host lists the registered modules and games", () => {
     "@erp4/mod-production",
     "@erp4/mod-albums",
     "@erp4/mod-play",
+    "@erp4/mod-schedules",
+    "@erp4/mod-trash",
+    "@erp4/mod-audit",
   ]);
   expect(GAMES.map((g) => g.id)).toEqual(["example", "card-lab", "bead-bus"]);
 });

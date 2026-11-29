@@ -191,7 +191,7 @@ describe("loadConfig", () => {
   test("the vendor's own OPENAI_API_KEY, which other tools on the machine use, is neither read nor reported (ADR-0039 §2)", () => {
     const loaded = loadConfig({ ...VALID, OPENAI_API_KEY: "sk-global-value" });
     expect(loaded.platform.ERP4_OPENAI_API_KEY).toBeUndefined();
-    expect(loaded.issues).toEqual([]);
+    expect(Object.keys(loaded).sort()).toEqual(["modules", "platform"]);
   });
 
   test("OPENAI_CUSTOM_HEADERS refuses start-up without quoting it (ADR-0019 §2)", () => {

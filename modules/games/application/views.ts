@@ -56,6 +56,8 @@ export const JobType = z
     max_items: z.int32().nullable(),
     paid: z.boolean(),
     target_kind: ObjectKind.nullable(),
+    /** Titles of the steps the attempt timeline shows by key (J11 `steps[].name`, ADR-0027). */
+    steps: z.array(z.strictObject({ key: z.string(), title: z.string() })),
   })
   .meta({ id: "JobType" });
 

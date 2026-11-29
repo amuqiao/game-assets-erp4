@@ -93,6 +93,30 @@ const useCases: ItemsUseCases = {
     };
   },
   commitImport: async (_tx, request) => ({ id: ID, created: request.metadata.import_key !== "again" }),
+  deleteItem: async () => undefined,
+  deleteItems: async (_tx, _game, ids) =>
+    ids.map((id) =>
+      id === ID
+        ? { ok: true as const, value: undefined }
+        : {
+            ok: false as const,
+            error: new AppError("ITEM_HAS_HOLDERS", {
+              extensions: { holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }] },
+            }),
+          },
+    ),
+  ladders: async (_tx, _game, query) => ({ items: [], total: 0, page: query.page, page_size: query.page_size }),
+  saveLadder: async () => {
+    throw new AppError("PRECONDITION_REQUIRED");
+  },
+  resetLadder: async () => {
+    throw new AppError("GRADE_LADDER_NOT_OVERRIDDEN");
+  },
+  previewLadder: async () => ({ grades: [], ungraded: { before_count: 0, after_count: 0 }, changed_samples: [] }),
+  exportItems: async () => {
+    throw new AppError("VALIDATION_FAILED");
+  },
+  clearItems: async () => ({ deleted: 3 }),
 };
 
 const written: string[] = [];
@@ -102,6 +126,7 @@ beforeAll(async () => {
   app = await createHttpServer({ logger, errors, openapi: { title: "t", version: "0" } });
   const routes = itemsRoutes({
     database: { transaction: (work) => work({} as Tx) },
+    errors,
     storage: {
       openStream: async (key) =>
         key.endsWith(SHA)
@@ -252,4 +277,48 @@ test("I11: a file over the limit is 413; metadata is validated as the ItemImport
   });
   expect(invalid.statusCode).toBe(400);
   expect(invalid.json()).toMatchObject({ errors: [{ pointer: "/metadata/import_key", code: "REQUIRED" }] });
+});
+
+test("I9 answers 207 with one result per item, the held one with its holders; over 200 items is BATCH_LIMIT_EXCEEDED", async () => {
+  const other = "0193a000-0000-7000-8000-000000abc999";
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:batch-delete",
+    headers: { ...HOST, "x-client": "WORKBENCH" },
+    payload: { item_ids: [ID, other] },
+  });
+  expect(response.statusCode).toBe(207);
+  const { results } = response.json();
+  expect(results[0]).toEqual({ id: ID, status: 204 });
+  expect(results[1]).toMatchObject({
+    id: other,
+    status: 409,
+    problem: { code: "ITEM_HAS_HOLDERS", holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }] },
+  });
+  const tooMany = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:batch-delete",
+    headers: { ...HOST, "x-client": "WORKBENCH" },
+    payload: { item_ids: Array.from({ length: 201 }, (_, i) => `id-${i}`) },
+  });
+  expect(tooMany.statusCode).toBe(400);
+  expect(tooMany.json().code).toBe("BATCH_LIMIT_EXCEEDED");
+});
+
+test("D1 is for the CLI only and needs the confirmation field", async () => {
+  const fromWorkbench = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:clear",
+    headers: { ...HOST, "x-client": "WORKBENCH" },
+    payload: { product_id: "note", confirm: "note" },
+  });
+  expect(fromWorkbench.statusCode).toBe(400);
+  const cleared = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:clear",
+    headers: { ...HOST, "x-client": "CLI" },
+    payload: { product_id: "note", confirm: "note" },
+  });
+  expect(cleared.statusCode).toBe(200);
+  expect(cleared.json()).toEqual({ deleted: 3 });
 });

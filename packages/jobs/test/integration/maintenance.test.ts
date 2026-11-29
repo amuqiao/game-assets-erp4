@@ -22,6 +22,7 @@ let testDb: TestDatabase;
 let parts: EngineParts;
 let client: DBOSClient;
 const scanned: string[] = [];
+const ticks: Date[] = [];
 let scannerBroken = false;
 
 beforeAll(async () => {
@@ -29,26 +30,25 @@ beforeAll(async () => {
   await applyJobsSchema(testDb.url);
   parts = createFixtureEngine({
     databaseUrl: testDb.url,
-    engine: {
-      recheckMs: 300,
-      minuteSchedule: false,
-      scanners: [
-        {
-          name: "flaky",
-          scan: async () => {
-            scanned.push("flaky");
-            if (scannerBroken) throw new Error("scanner failed");
-          },
+    engine: { recheckMs: 300, minuteSchedule: false },
+    scanners: [
+      {
+        name: "flaky",
+        scan: async (_tx: Tx, now: Date) => {
+          scanned.push("flaky");
+          ticks.push(now);
+          if (scannerBroken) throw new Error("scanner failed");
         },
-        {
-          name: "schedules",
-          scan: async (tx: Tx) => {
-            await connOf(tx).db.execute(sql`SELECT 1`);
-            scanned.push("schedules");
-          },
+      },
+      {
+        name: "schedules",
+        scan: async (tx: Tx, now: Date) => {
+          await connOf(tx).db.execute(sql`SELECT 1`);
+          scanned.push("schedules");
+          ticks.push(now);
         },
-      ],
-    },
+      },
+    ],
   });
   await parts.engine.launchWorker();
   client = await DBOSClient.create({ systemDatabaseUrl: testDb.url, systemDatabaseSchemaName: "dbos" });
@@ -122,6 +122,7 @@ test("the heartbeat moves with every run; a failing scanner does not stop the ne
   const before = await beat();
   expect(Number.isNaN(before.getTime())).toBe(false);
   scanned.length = 0;
+  ticks.length = 0;
   scannerBroken = true;
   try {
     await expect(parts.engine.runMaintenance()).rejects.toBeInstanceOf(AggregateError);
@@ -129,6 +130,8 @@ test("the heartbeat moves with every run; a failing scanner does not stop the ne
     scannerBroken = false;
   }
   expect(scanned).toEqual(["flaky", "schedules"]);
+  // Both scanners of one run see the same tick time from the engine's clock (ADR-0014 §7).
+  expect(ticks.at(-1)).toEqual(ticks.at(-2));
   expect((await beat()).getTime()).toBeGreaterThan(before.getTime());
   const workers = await parts.database.transaction((tx) => parts.engine.workerHeartbeats(tx));
   expect(workers).toEqual([{ executor_id: "erp4-worker", started_at: expect.any(Date), heartbeat_at: await beat() }]);

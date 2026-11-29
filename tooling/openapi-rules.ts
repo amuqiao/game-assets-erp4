@@ -316,8 +316,8 @@ function inventoryRules(ops: readonly Op[], ctx: RuleContext, out: string[]): vo
   }
   for (const row of ctx.inventory.rows) {
     const due = (MILESTONES as readonly string[]).includes(row.milestone) && milestoneIndex(row.milestone) <= current;
-    // dev endpoints exist only with ERP4_DEV_ENDPOINTS=true, so the exported document never has them.
-    if (due && row.section !== "2.11" && !present.has(`${row.method} ${row.path}`))
+    // dev endpoints are served only with ERP4_DEV_ENDPOINTS=true, but the exported document always lists them.
+    if (due && !present.has(`${row.method} ${row.path}`))
       out.push(`inventory: ${row.id} ${row.method} ${row.path} (${row.milestone}) is missing from the document`);
   }
 }
