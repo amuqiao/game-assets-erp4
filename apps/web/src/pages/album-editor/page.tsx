@@ -1,19 +1,25 @@
 // 册编辑 (ADR-0032 §3 编辑器 template, ADR-0036): the header carries the album's name, its state and its actions; the
 // body — the page's one scroll area — holds the slot map (left, sticky), the slot rows (middle, virtualized against the
-// body) and the selected cell's panel (right, sticky). The selected cell lives in the URL (`cell`), so rereads (after a
-// `412` or a refused cell write) keep it; a cell that no longer exists after a reread just leaves nothing selected.
+// body) and the right-hand panel (sticky): the plan being previewed, the export being watched and the selected cell.
+// The selected cell, the allocation Job (`plan`) and the export Job (`export`) live in the URL, so rereads (after a
+// `412` or a refused write) and reloads keep them; a cell that no longer exists after a reread just leaves nothing
+// selected. Opening an album records it for the home page's 「继续上次的册」.
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Flex, Skeleton, Typography, theme } from "antd";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useAlbum, useAlbumCells } from "../../api/queries/albums.ts";
 import { useProducts } from "../../api/queries/games.ts";
+import { rememberAlbum } from "../../app/recent-albums.ts";
 import { PageContainer } from "../../components/page-container.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { ALBUM_STATE } from "../../dicts/index.ts";
 import { CellPanel } from "./cell-panel.tsx";
+import { ExportPanel } from "./export-panel.tsx";
 import { HeaderActions } from "./header-actions.tsx";
 import { findCell, slotRows } from "./model.ts";
+import { PlanPanel, usePlanPreview } from "./plan-panel.tsx";
+import type { AlbumEditorSearch } from "./search.ts";
 import { SlotMap } from "./slot-map.tsx";
 import { SlotRows, type SlotRowsHandle } from "./slot-rows.tsx";
 
@@ -41,6 +47,11 @@ export function AlbumEditorPage() {
     () => new Map((products.data?.items ?? []).map((product) => [product.id, product])),
     [products.data],
   );
+  const plan = usePlanPreview(gameId, search.plan, productById);
+  const albumName = album?.name;
+  useEffect(() => {
+    if (albumName !== undefined) rememberAlbum(gameId, { id: albumId, name: albumName });
+  }, [gameId, albumId, albumName]);
 
   const error = head.error ?? cells.error ?? products.error;
   if (error !== null)
@@ -57,11 +68,25 @@ export function AlbumEditorPage() {
     );
 
   const selected = findCell(rows, search.cell);
-  const select = (cellId: string) => void navigate({ search: { cell: cellId }, replace: true });
+  const patch = (next: Partial<AlbumEditorSearch>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
+  const select = (cellId: string) => patch({ cell: cellId });
   const pickSlot = (index: number) => {
     rowsRef.current?.scrollToSlot(index);
     const first = rows[index]?.cells[0];
     if (first !== undefined) select(first.id);
+  };
+  const locateProblem = (problem: { readonly cell_id?: string; readonly slot_index?: number }) => {
+    const place = findCell(rows, problem.cell_id);
+    if (place !== undefined) {
+      rowsRef.current?.scrollToSlot(place.row.index);
+      select(place.cell.id);
+    } else if (problem.slot_index !== undefined) pickSlot(problem.slot_index);
+  };
+  const whereProblem = (problem: { readonly cell_id?: string; readonly slot_index?: number }) => {
+    if (problem.cell_id !== undefined) return locate(problem.cell_id);
+    const row = problem.slot_index === undefined ? undefined : rows[problem.slot_index];
+    return row === undefined ? null : `#${row.index + 1} ${row.slot.name}`;
   };
   const locate = (cellId: string) => {
     const place = findCell(rows, cellId);
@@ -77,7 +102,16 @@ export function AlbumEditorPage() {
           <DictTag dict={ALBUM_STATE} value={album.state} />
         </Flex>
       }
-      extra={<HeaderActions gameId={gameId} album={album} cells={cells.data} products={products.data.items} />}
+      extra={
+        <HeaderActions
+          gameId={gameId}
+          album={album}
+          cells={cells.data}
+          products={products.data.items}
+          onPlan={(jobId) => patch({ plan: jobId })}
+          onExport={(jobId) => patch({ export: jobId })}
+        />
+      }
     >
       <div
         style={{
@@ -97,8 +131,29 @@ export function AlbumEditorPage() {
           products={productById}
           selectedCellId={selected?.cell.id}
           onSelect={select}
+          ghostOf={search.plan === undefined ? undefined : plan.ghostOf}
         />
-        <aside style={{ ...sticky, paddingTop: token.paddingXS }}>
+        <aside style={{ ...sticky, paddingTop: token.paddingXS, display: "flex", flexDirection: "column", gap: 12 }}>
+          {search.plan === undefined ? null : (
+            <PlanPanel
+              key={search.plan}
+              gameId={gameId}
+              albumId={albumId}
+              plan={plan}
+              locate={locate}
+              onClose={() => patch({ plan: undefined })}
+            />
+          )}
+          {search.export === undefined ? null : (
+            <ExportPanel
+              key={search.export}
+              gameId={gameId}
+              jobId={search.export}
+              where={whereProblem}
+              onLocate={locateProblem}
+              onClose={() => patch({ export: undefined })}
+            />
+          )}
           {selected === undefined ? (
             <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>
           ) : (
