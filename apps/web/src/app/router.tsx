@@ -20,6 +20,8 @@ import { AlbumEditorPage } from "../pages/album-editor/page.tsx";
 import { albumEditorSearch } from "../pages/album-editor/search.ts";
 import { AlbumsPage } from "../pages/albums/page.tsx";
 import { albumsSearch } from "../pages/albums/search.ts";
+import { AuditRecordsPage } from "../pages/audit-records/page.tsx";
+import { auditSearch } from "../pages/audit-records/search.ts";
 import { GameIntegrationPage } from "../pages/game-integration/page.tsx";
 import { integrationSearch } from "../pages/game-integration/search.ts";
 import { HomePage } from "../pages/home/page.tsx";
@@ -139,6 +141,14 @@ const playSharesRoute = createRoute({
   component: PlaySharesPage,
 });
 
+const auditRecordsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "audit-records",
+  validateSearch: auditSearch,
+  errorComponent: PageError,
+  component: AuditRecordsPage,
+});
+
 const systemStatusRoute = createRoute({
   getParentRoute: () => gameRoute,
   path: "system-status",
@@ -200,6 +210,7 @@ const routeTree = rootRoute.addChildren([
     operatorsRoute,
     integrationRoute,
     playSharesRoute,
+    auditRecordsRoute,
     systemStatusRoute,
   ]),
 ]);

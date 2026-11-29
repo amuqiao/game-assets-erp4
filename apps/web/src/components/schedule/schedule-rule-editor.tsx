@@ -214,7 +214,7 @@ export function ScheduleRuleEditor({ value, onChange, products, grades, disabled
             当
             <Select<string>
               aria-label="条件产品"
-              style={{ minWidth: 120 }}
+              style={{ width: 140 }}
               value={condition.product_id}
               options={products.map((p) => ({ value: p.id, label: p.title }))}
               onChange={(product_id) => set({ condition: { ...condition, product_id, grade: null } })}
@@ -222,7 +222,7 @@ export function ScheduleRuleEditor({ value, onChange, products, grades, disabled
             中
             <Select<string>
               aria-label="条件档位"
-              style={{ minWidth: 120 }}
+              style={{ width: 140 }}
               value={condition.grade ?? ""}
               options={[{ value: "", label: "任意档位" }, ...grades.map((g) => ({ value: g.id, label: g.title }))]}
               onChange={(grade) => set({ condition: { ...condition, grade: grade === "" ? null : grade } })}

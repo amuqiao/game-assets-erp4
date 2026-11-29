@@ -9,6 +9,7 @@ import {
   EXPORTERS,
   MIXED_FILL,
 } from "../album-fixtures.ts";
+import { FOREVER, MANY_AUDIT_RECORDS } from "../audit-fixtures.ts";
 import { GAMES, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "../fixtures.ts";
 import { imageSettings } from "../image-fixtures.ts";
 import {
@@ -91,6 +92,9 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   [`/api/games/card-lab/items/${itemId(1)}/lineage`]: CARD_LINEAGE,
   [`/api/games/card-lab/items/${itemId(1)}/content`]: "fire-21-1 power=17",
   "/api/games/card-lab/album-placements": pageOf([]),
+  "/api/games/card-lab/audit-records": MANY_AUDIT_RECORDS,
+  "/api/games/card-lab/audit-settings": FOREVER,
+  "/api/games/card-lab/schedules": { ok: true },
 };
 
 /** P2's page: a long-titled item's shares in every state, the last one revoked. */
@@ -147,6 +151,7 @@ const LONG_LISTS = [
   { path: "/games/example/integration", last: "步骤 49" },
   { path: "/games/card-lab/items", last: "fire-149-0" },
   { path: "/games/card-lab/jobs", last: "组合两张卡" },
+  { path: "/games/card-lab/audit-records", last: "对象 49" },
 ];
 
 for (const { path, last } of LONG_LISTS)
@@ -185,6 +190,7 @@ for (const path of [
   EDITOR_WITH_PLAN,
   "/games/card-lab/play-shares",
   "/games/card-lab/operators",
+  "/games/card-lab/audit-records",
 ]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);
@@ -356,4 +362,36 @@ test("in a 1024×700 window the play dialog shrinks the player to fit: nothing b
     };
   });
   expect(scrolls).toEqual({ window: 0, modalWrap: 0, modalBody: 0 });
+});
+
+const noSideways = (page: Page) =>
+  page.evaluate(() => {
+    const sideways = (element: Element | null) => (element ? element.scrollWidth - element.clientWidth : 0);
+    return { window: sideways(document.scrollingElement), body: sideways(document.querySelector("[data-page-body]")) };
+  });
+
+test("新建生产 with 条件 unfolded (frequency, time zone, condition, the next five times) fits without scrolling sideways", async ({
+  page,
+}) => {
+  await page.goto("/games/card-lab/production/new?type=%22card.draw%22");
+  await page.getByRole("radiogroup", { name: "执行方式" }).getByText("条件").click();
+  await page.getByLabel("频率").click();
+  await page.getByTitle("每 N 小时").click();
+  await expect(page.getByLabel("未来 5 次").getByRole("listitem")).toHaveCount(5);
+  expect(await noSideways(page)).toEqual({ window: 0, body: 0 });
+});
+
+test("an unfolded record's before / after keeps long values on one line inside the table", async ({ page }) => {
+  await page.goto("/games/card-lab/audit-records");
+  await expect(page.getByText("对象 1", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: /展开行|Expand row/ })
+    .first()
+    .click();
+  const diff = page.getByRole("table", { name: "前后差异" });
+  await expect(diff.getByText("rule › cron")).toBeVisible();
+  expect(await noSideways(page)).toEqual({ window: 0, body: 0 });
+  const [diffBox, bodyBox] = [await diff.boundingBox(), await body(page).boundingBox()];
+  if (diffBox === null || bodyBox === null) throw new Error("diff or body not laid out");
+  expect(diffBox.x + diffBox.width).toBeLessThanOrEqual(bodyBox.x + bodyBox.width);
 });

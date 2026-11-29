@@ -31,6 +31,7 @@ test("the shell shows the brand and the pages that exist, in ADR-0036's groups a
     "算子",
     "游戏接入",
     "试玩分享",
+    "操作记录",
     "系统状态",
   ]);
   for (const group of ["生产", "素材", "编排", "设置"]) expect(within(nav).getByText(group)).toBeDefined();
