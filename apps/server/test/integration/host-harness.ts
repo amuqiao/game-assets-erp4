@@ -16,7 +16,7 @@ import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import pg from "pg";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, GAMES, type Host } from "../../host/index.ts";
+import { assembleHost, createImageSends, GAMES, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -47,6 +47,7 @@ export async function openHostHarness(options: { games?: readonly GameDeclaratio
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+    images: { openai: null, sends: createImageSends() },
     games: options.games ?? GAMES,
   });
   const engine = host.engine;

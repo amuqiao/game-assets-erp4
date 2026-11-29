@@ -30,7 +30,7 @@ import {
 import { createRuntime } from "./application/runtime.ts";
 import type { AnyJobType, QueueDeclaration } from "./contract/define.ts";
 import { fingerprintOf } from "./domain/fingerprint.ts";
-import { JobRegistryError, registryProblems } from "./domain/registry-check.ts";
+import { descendantTypes, JobRegistryError, registryProblems } from "./domain/registry-check.ts";
 import { createComputePool } from "./infrastructure/compute.ts";
 import {
   ATTEMPT_WORKFLOW,
@@ -139,6 +139,21 @@ export async function migrateEngine(databaseUrl: string): Promise<void> {
   await DBOS.migrate(databaseUrl, { schemaName: DBOS_SCHEMA });
 }
 
+/** Per type, the types of its call closure with a root admission hook, by name (ADR-0019 §1). */
+function rootAdmitsOf(types: readonly AnyJobType[]): Map<string, AnyJobType[]> {
+  const byName = new Map(types.map((t) => [t.type, t]));
+  return new Map(
+    types.map((type) => {
+      const closure = [type.type, ...descendantTypes(type, byName)];
+      const hooked = [...new Set(closure)]
+        .sort()
+        .map((name) => byName.get(name))
+        .filter((t): t is AnyJobType => t?.rootAdmit !== undefined);
+      return [type.type, hooked];
+    }),
+  );
+}
+
 export function createJobEngine(options: JobEngineOptions): JobEngine {
   const applicationName = options.applicationName ?? "erp4";
   const executorId = options.executorId ?? "erp4-worker";
@@ -178,6 +193,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         types: new Map(types.map((t) => [t.type, t])),
         queues: new Map(queues.map((q) => [q.name, q])),
         fingerprints: new Map(types.map((t) => [t.type, fingerprintOf(t)])),
+        rootAdmits: rootAdmitsOf(types),
         logger: options.logger,
         audit: options.audit,
         storage: options.storage,

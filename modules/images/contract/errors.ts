@@ -30,6 +30,15 @@ export const IMAGES_ERRORS = defineErrors([
   },
   // Failure codes of images.generate.
   {
+    // The provider refused (4xx but 408): nothing was spent; the ledger row is REJECTED and a later attempt may send
+    // again (ADR-0019 §3). Retryable: rate limits and transient refusals are worth another attempt.
+    code: "IMAGE_PROVIDER_REJECTED",
+    status: null,
+    title: "生图供应商拒绝了请求",
+    hint: "未产生费用；检查提示词或稍后重试",
+    retryable: true,
+  },
+  {
     code: "IMAGE_IN_FLIGHT",
     status: null,
     title: "上一次尝试的生图请求仍在途",

@@ -4,8 +4,15 @@
 import { createApiApp } from "../host/http/api-app.ts";
 import { createLanApp } from "../host/http/lan-app.ts";
 import { playerBuilds } from "../host/http/players.ts";
-import { assembleHost } from "../host/index.ts";
-import { jobsSettings, onShutdown, openProcess, syncGradeLadders, syncProducts } from "../host/process.ts";
+import { assembleHost, createImageSends } from "../host/index.ts";
+import {
+  jobsSettings,
+  onShutdown,
+  openaiAccount,
+  openProcess,
+  syncGradeLadders,
+  syncProducts,
+} from "../host/process.ts";
 import { lanGatewayStatus, systemStatusProbe } from "../host/system-status.ts";
 
 const parts = openProcess("api", process.env);
@@ -25,6 +32,7 @@ const host = assembleHost({
   settings: parts.config.modules,
   engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
   play: { apiUrl: platform.ERP4_API_URL.replace(/\/+$/, ""), lanUrl: lan?.publicUrl ?? null },
+  images: { openai: openaiAccount(platform), sends: createImageSends() },
 });
 const players = playerBuilds(host.assembled.registry.games);
 const { engine } = host;

@@ -5,7 +5,7 @@ import { Writable } from "node:stream";
 import { createLogger, type Logger, type PlatformServices } from "@erp4/platform";
 import { createApiApp } from "./http/api-app.ts";
 import type { PlayerBuild } from "./http/players.ts";
-import { assembleHost, MODULES } from "./index.ts";
+import { assembleHost, createImageSends, MODULES } from "./index.ts";
 import type { SystemStatus } from "./system-status.ts";
 
 function untouchable<T>(part: string): T {
@@ -39,6 +39,7 @@ export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", 
     platform,
     settings: defaultSettings(),
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
+    images: { openai: null, sends: createImageSends() },
   });
   return { logger, errors: host.assembled.registry.errors, routes: host.assembled.routes.map((r) => r.value) };
 }

@@ -185,6 +185,12 @@ async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue
   const prepared = prepare(core, request, "root");
   // The caller's preconditions (`If-Match`, the object's state): after the replay, before the type's hook.
   await request.precheck?.(tx);
+  // Root admission hooks of the call closure (ADR-0019 §1): checked here, frozen into the root's basis.
+  let closureBasis: Readonly<Record<string, unknown>> = {};
+  for (const reached of core.rootAdmits.get(prepared.type.type) ?? []) {
+    const hooked = await reached.rootAdmit?.(tx, { game_id: request.game_id, type: prepared.type.type });
+    closureBasis = { ...closureBasis, ...hooked?.basis };
+  }
   const decision = (await prepared.type.admit?.(tx, {
     game_id: request.game_id,
     type: prepared.type.type,
@@ -208,6 +214,7 @@ async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue
     params_hash: prepared.hash,
     basis: {
       ...request.basis,
+      ...closureBasis,
       ...decision.basis,
       fingerprint: core.fingerprints.get(prepared.type.type) as string,
     },

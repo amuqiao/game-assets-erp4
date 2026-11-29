@@ -1,0 +1,138 @@
+// The OpenAI adapter (ADR-0019 §2, ADR-0004 「M4 依赖」): nothing is read from OPENAI_* variables, OPENAI_CUSTOM_HEADERS
+// refuses construction, `fetch` is resolved per request (interception installed after construction still sees it),
+// the SDK never retries, responses are parsed by zod, and errors are classified (4xx but 408 refused; 408, 5xx,
+// network errors, timeouts and aborts unknown). No request leaves the process: `globalThis.fetch` is replaced by a
+// handler for every test (the module has no msw dependency, see the README).
+import OpenAI from "openai";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  CUSTOM_HEADERS_VARIABLE,
+  classifyError,
+  createOpenAIClient,
+  createOpenAIProvider,
+} from "../../infrastructure/openai-provider.ts";
+import { pngSize, solidPng } from "../../infrastructure/png.ts";
+
+const account = { apiKey: "sk-test-erp4", baseUrl: "https://images.test/v1" };
+const request = { model: "gpt-image-2.5-flare", prompt: "猫", size: "1024x1024", quality: "low" } as const;
+const image = solidPng(1024, 1024, [9, 9, 9]);
+const usage = {
+  input_tokens: 20,
+  output_tokens: 1_000,
+  total_tokens: 1_020,
+  input_tokens_details: { image_tokens: 0, text_tokens: 20 },
+};
+
+const seen: Request[] = [];
+let answer: () => Response | Promise<Response>;
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+/** The adapter is built first, then fetch is replaced: only a per-request lookup reaches the handler. */
+function provider(env: Record<string, string | undefined> = {}) {
+  const built = createOpenAIProvider(account, env);
+  vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push(new Request(url, init));
+    return answer();
+  });
+  return built;
+}
+
+beforeEach(() => {
+  seen.length = 0;
+  answer = () => json({ created: 1, data: [{ b64_json: Buffer.from(image).toString("base64") }], usage });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+test("a response: the image, the usage priced, the raw response without the image data", async () => {
+  const outcome = await provider().generate(request);
+  expect(seen).toHaveLength(1);
+  expect(seen[0]?.url).toBe("https://images.test/v1/images/generations");
+  expect(await seen[0]?.json()).toMatchObject({ model: "gpt-image-2.5-flare", prompt: "猫", n: 1, size: "1024x1024" });
+  if (outcome.kind !== "RECEIVED" || outcome.image === null) throw new Error(`unexpected ${outcome.kind}`);
+  expect(pngSize(outcome.image)).toEqual({ width: 1024, height: 1024 });
+  expect(outcome.cost).toEqual({ status: "CONFIRMED", micros: { USD: 20 * 5 + 1_000 * 30 } });
+  const stored = JSON.parse(new TextDecoder().decode(outcome.response));
+  expect(stored).toMatchObject({ provider: "OPENAI", usage });
+  expect(stored.data).toBeUndefined();
+});
+
+test("OPENAI_* variables are not read: our key and base URL, no organization or project headers", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "sk-from-env");
+  vi.stubEnv("OPENAI_BASE_URL", "https://env.invalid/v1");
+  vi.stubEnv("OPENAI_ORG_ID", "org-env");
+  vi.stubEnv("OPENAI_PROJECT_ID", "proj-env");
+  vi.stubEnv("OPENAI_ADMIN_KEY", "admin-env");
+  vi.stubEnv("OPENAI_WEBHOOK_SECRET", "whsec-env");
+  vi.stubEnv("OPENAI_LOG", "debug");
+  await provider().generate(request);
+  const sent = seen[0] as Request;
+  expect(sent.url.startsWith("https://images.test/v1/")).toBe(true);
+  expect(sent.headers.get("authorization")).toBe("Bearer sk-test-erp4");
+  expect(sent.headers.get("openai-organization")).toBeNull();
+  expect(sent.headers.get("openai-project")).toBeNull();
+});
+
+test("OPENAI_CUSTOM_HEADERS refuses construction", () => {
+  expect(() => createOpenAIProvider(account, { [CUSTOM_HEADERS_VARIABLE]: "X-Leak: 1" })).toThrow(
+    /OPENAI_CUSTOM_HEADERS is set/,
+  );
+});
+
+test("the SDK never retries: one request for a 500, a 408 and a network error", async () => {
+  const client = createOpenAIClient(account, {});
+  expect(client.maxRetries).toBe(0);
+  const cases: [() => Response | Promise<Response>, unknown][] = [
+    [() => json({ error: { message: "boom" } }, 500), { kind: "UNKNOWN", cause: "SERVER", status: 500 }],
+    [() => json({ error: { message: "slow" } }, 408), { kind: "UNKNOWN", cause: "SERVER", status: 408 }],
+    [
+      () => {
+        throw new TypeError("socket hang up");
+      },
+      { kind: "UNKNOWN", cause: "NETWORK", status: null },
+    ],
+  ];
+  for (const [respond, expected] of cases) {
+    seen.length = 0;
+    answer = respond;
+    expect(await provider().generate(request)).toEqual(expected);
+    expect(seen).toHaveLength(1);
+  }
+});
+
+test.each([400, 401, 403, 404, 409, 422, 429])("HTTP %i is a refusal (nothing spent)", async (status) => {
+  answer = () => json({ error: { message: "no" } }, status);
+  expect(await provider().generate(request)).toEqual({ kind: "REJECTED", status });
+  expect(seen).toHaveLength(1);
+});
+
+describe("responses are parsed, not trusted", () => {
+  test("a malformed body still counts as received (money spent), without an image, priced from its usage", async () => {
+    answer = () => json({ created: "x", data: "nope", usage });
+    const outcome = await provider().generate(request);
+    expect(outcome).toMatchObject({ kind: "RECEIVED", image: null, cost: { status: "CONFIRMED" } });
+  });
+
+  test("no usage → the cost is PENDING", async () => {
+    answer = () => json({ created: 1, data: [{ b64_json: Buffer.from(image).toString("base64") }] });
+    expect(await provider().generate(request)).toMatchObject({ kind: "RECEIVED", cost: { status: "PENDING" } });
+  });
+
+  test("a body that is not JSON is an unknown outcome", async () => {
+    answer = () => new Response("<html>", { status: 200, headers: { "content-type": "application/json" } });
+    expect(await provider().generate(request)).toMatchObject({ kind: "UNKNOWN" });
+  });
+});
+
+test("the two abort kinds are told apart, both unknown", () => {
+  expect(classifyError(new OpenAI.APIConnectionTimeoutError())).toEqual({
+    kind: "UNKNOWN",
+    cause: "TIMEOUT",
+    status: null,
+  });
+  expect(classifyError(new OpenAI.APIUserAbortError())).toEqual({ kind: "UNKNOWN", cause: "ABORTED", status: null });
+  expect(classifyError(new OpenAI.APIConnectionError({ message: "reset" }))).toMatchObject({ cause: "NETWORK" });
+});

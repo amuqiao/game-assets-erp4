@@ -315,22 +315,16 @@ test("declared M3 routes already validate their requests", async () => {
   }
 });
 
-// M4 step 1 (仅 m4 分支): the images routes are declared; an unknown game is refused, a known one answers 501
-// NOT_IMPLEMENTED until step 2A implements them, and requests are already validated.
-const M4_GAME_ROUTES = [
+// M4: the images routes are implemented (step 2A); offline they refuse an unknown game before touching the database.
+test.each([
   ["GET", "/image-evidence?id=e1&job_id=j1&root_job_id=r1", undefined],
   ["GET", "/image-evidence/e1/content", undefined],
   ["GET", "/image-settings", undefined],
-  ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-1" }],
-] as const;
-
-test.each(M4_GAME_ROUTES)("%s %s refuses an unknown game, then answers 501 for now", async (method, path, payload) => {
+  ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-solid" }],
+] as const)("%s %s refuses an unknown game", async (method, path, payload) => {
   const unknown = await injectM3("nope", method, path, payload);
   expect(unknown.statusCode).toBe(404);
   expect(unknown.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
-  const declared = await injectM3("example", method, path, payload);
-  expect(declared.statusCode).toBe(501);
-  expect(declared.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501 });
 });
 
 // The play routes of M4 step 2B run their use cases: an unknown game is refused before any transaction opens, which the

@@ -15,7 +15,7 @@ import {
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
 import { gamesModule } from "@erp4/mod-games/module";
-import { imagesModule } from "@erp4/mod-images/module";
+import { type ImagesModuleOptions, imagesModule, imagesModuleWith } from "@erp4/mod-images/module";
 import { itemsModule } from "@erp4/mod-items/module";
 import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
@@ -26,6 +26,9 @@ import { type Assembled, assemble, type HostModule } from "./assembly/assemble.t
 import { hostModule } from "./assembly/host-module.ts";
 import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
+
+/** The in-flight image sends each process binds the images module to. */
+export { createImageSends } from "@erp4/mod-images/module";
 
 export const MODULES: readonly HostModule[] = [
   hostModule(jobsModule, "@erp4/jobs"),
@@ -61,6 +64,8 @@ export interface HostOptions {
   /** Parsed module settings by module name. */
   readonly settings: Readonly<Record<string, unknown>>;
   readonly engine: HostEngineOptions;
+  /** The images module's process options: the OpenAI account (null when not configured) and the in-flight sends. */
+  readonly images: ImagesModuleOptions;
   readonly modules?: readonly HostModule[];
   readonly games?: readonly GameDeclaration[];
   /** The player addresses play shares carry (ADR-0029 §3); only processes that serve play URLs bind them. */
@@ -96,6 +101,11 @@ function withPlayAddresses(module: HostModule, addresses: PlayAddresses | undefi
   return { ...module, module: createPlayModule(addresses) };
 }
 
+/** The images module bound to the process's options (ADR-0019 §2: the module reads no environment variable). */
+function withImages(module: HostModule, images: ImagesModuleOptions): HostModule {
+  return module.module.name === "images" ? { ...module, module: imagesModuleWith(images) } : module;
+}
+
 /** Module builds return engine Job types; the registry only types them by the fields assembly checks. */
 function engineType(type: ModuleJobType): AnyJobType {
   if (!("execution" in type)) throw new Error(`Module Job type ${type.type} is not an engine Job type (defineJob)`);
@@ -115,7 +125,9 @@ export function assembleHost(options: HostOptions): Host {
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),
   });
-  const modules = (options.modules ?? MODULES).map((m) => withPlayAddresses(withEngine(m, engine), options.play));
+  const modules = (options.modules ?? MODULES).map((m) =>
+    withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images),
+  );
   const assembled = assemble({ modules, games: options.games ?? GAMES }, options);
   // Route groups are the host's (ADR-0013 §3): every group known, its routes under its prefix, no other route under it.
   const groupProblems = routeGroupProblems(assembled.routes.map((r) => r.value));

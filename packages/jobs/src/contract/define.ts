@@ -87,6 +87,18 @@ export interface AdmitDecision {
   readonly inputs?: readonly InputRef[];
 }
 
+/** What a root admission hook sees (`rootAdmit`): the root being admitted. */
+export interface RootAdmitRequest {
+  readonly game_id: string | null;
+  /** The root's type. */
+  readonly type: string;
+}
+
+/** What a root admission hook freezes into the root's basis. */
+export interface RootAdmitDecision {
+  readonly basis: Basis;
+}
+
 /**
  * What a type's success transaction receives (ADR-0014 §4): the parameters, the frozen basis and what the execution
  * returned (`result`: object references, never bytes). It writes business rows with `tx`.
@@ -222,6 +234,14 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
    * Also runs when a failed child is reopened (its inputs are bound again, duplicates ignored; its basis is kept).
    */
   admit?(tx: Tx, request: AdmitRequest<z.output<P>>): Promise<AdmitDecision>;
+  /**
+   * The root admission hook of a type reachable from a root (ADR-0019 §1): runs when any root whose call closure — the
+   * root type itself and every descendant type through `childTypes`, as assembly computed it — contains this type is
+   * admitted, `validate_only` included, after the parameters and the caller's precheck and before the root type's own
+   * hook. Throwing an AppError refuses the admission; the basis it returns is frozen into the root's and inherited by
+   * the whole tree.
+   */
+  rootAdmit?(tx: Tx, request: RootAdmitRequest): Promise<RootAdmitDecision>;
   /**
    * Runs inside the success transaction (ADR-0014 §4): business writes, then the final result and the produced
    * references. Without it, what the execution returned is the result. Nothing slow here.

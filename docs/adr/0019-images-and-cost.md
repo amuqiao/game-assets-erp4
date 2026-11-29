@@ -58,7 +58,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - 发送绝不接 `cancelSignal`：中止在途 HTTP 等于花费不明，取消只在发送前与收到后生效。截止时间打断不了在途请求，由第 1 步的剩余截止检查保证发出的请求在截止前能收完并写齐对象。
 - 费用只记一次（agent 裁决，M4 审查）：只在第 3 步记，记给 `sent_by_attempt`；接管、恢复、重跑都不再记，也不从台账补记。
 - 收到的图不合格（响应不合 zod schema、不是合法 PNG、尺寸不符、哈希与台账不符）→ 不可重试失败 `IMAGE_CORRUPT`；钱已花，费用已在第 3 步记下。
-- 停机（agent 裁决，M4 审查）：worker 收到停机信号后，先让第 1 步拒绝新发送（`IMAGE_SEND_DEFERRED`，可重试），再等在途发送表清空，等待上限 = 供应商请求超时；PM2 的 worker `kill_timeout` 大于这个上限，DBOS 停机传 `workflowCompletionTimeoutMS`（ADR-0038 §1）。超过上限仍被杀掉的发送，重启后按上文「不在表里」处理。
+- 停机（agent 裁决，M4 审查）：worker 收到停机信号后，先让第 1 步拒绝新发送（`IMAGE_SEND_DEFERRED`，可重试），再等在途发送表清空，等待上限 = 供应商请求超时；PM2 的 worker `kill_timeout` 大于这个上限；在途发送清空后才关引擎，所以 DBOS 停机不必再等（实施时不传 `workflowCompletionTimeoutMS`，被截断的步骤靠恢复时接管，agent 裁决，M4 2A）（ADR-0038 §1）。超过上限仍被杀掉的发送，重启后按上文「不在表里」处理。
 - 已买未登记的图（agent 裁决，M4 审查）：证据行在第 5 步（`RECEIVED`）就建，之后即使父失败或可选子被关，也能「凭已购证据重选」（§5）。台账行与证据都有 `expires_at`；清理覆盖「状态不是 `RECORDED` 且所属 Job 已终态」的台账行及其对象（ADR-0018 §4）。
 
 ### 4. 购买熔断（agent 裁决，M4；M4 审查修正）
@@ -96,6 +96,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | `IMAGE_IN_FLIGHT` | 本进程仍在途的发送属于另一次尝试（§3，agent 裁决，M4 审查） | 是 |
 | `IMAGE_LOST` | 哈希已记、对象缺失：已花钱、费用已确认，不进熔断（§3，agent 裁决，M4 审查） | 否 |
 | `IMAGE_SEND_DEFERRED` | worker 停机中，拒绝新发送（§3，agent 裁决，M4 审查） | 是 |
+| `IMAGE_PROVIDER_REJECTED` | 供应商明确拒绝（4xx，408 除外），没有花费；人工重试可再发（如限流），内容被拒时重试仍会被拒（§2，agent 裁决，M4 2A） | 是 |
 | `IMAGE_CORRUPT` | 收到的图不合格（§3，agent 裁决，M4） | 否 |
 | `IMAGE_PURCHASE_HALTED` | 同根已有花费不明，熔断（§4，agent 裁决，M4） | 否 |
 

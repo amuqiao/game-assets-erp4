@@ -99,11 +99,12 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "notes.collect",
     "notes.make",
     "notes.batch",
-    // Platform module types after the game's: the albums object actions.
+    // Platform module types after the game's: images.generate (internal), the albums object actions.
+    "images.generate",
     "albums.allocate",
     "albums.export",
   ]);
-  expect(types.total).toBe(8);
+  expect(types.total).toBe(9);
   expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
     origin: "PLATFORM",
     kind: "OBJECT_ACTION",

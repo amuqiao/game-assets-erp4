@@ -14,7 +14,7 @@ ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Com
 - Docker Compose：PostgreSQL、MinIO。
 - 本机进程：api、worker、web（Vite dev server，只监听 localhost），由 PM2 管理（配置 `ecosystem.config.cjs`）；另有每个游戏试玩器的 `vite build --watch`，改试玩器代码后构建产物自动更新（ADR-0029 §1，agent 裁决，M4）。
 - 试玩器构建（agent 裁决，M4）：`pnpm players:build` 构建全部游戏的试玩器；`./run.sh up` 与 `pnpm verify:full` 都先执行它；声明了试玩器却缺构建产物、或构建产物落后于源码（源码哈希清单不一致，ADR-0029 §1）时 api 启动失败并提示该命令（后者 agent 裁决，M4 审查）。
-- worker 停机（agent 裁决，M4 审查）：worker 先拒绝新的生图发送，再等在途发送清空，等待上限 = 供应商请求超时（ADR-0019 §3）；`ecosystem.config.cjs` 里 worker 的 `kill_timeout` 大于这个上限，DBOS 停机传 `workflowCompletionTimeoutMS`，不让 PM2 在等待期间强杀。
+- worker 停机（agent 裁决，M4 审查）：worker 先拒绝新的生图发送，再等在途发送清空，等待上限 = 供应商请求超时（ADR-0019 §3）；`ecosystem.config.cjs` 里 worker 的 `kill_timeout` 大于这个上限，不让 PM2 在等待期间强杀；在途发送清空后才关引擎（不再传 `workflowCompletionTimeoutMS`）。
 - `./run.sh`：`up`（起容器、迁移、起进程）、`down`、`status`（进程、端口、就绪状态、地址）、`restart [进程]`、`logs [进程]`、`migrate`、`seed`、`reset`（清空开发库并重建，需确认）、`verify`、`test`；`-h` 看全部。
 - 端口：web 5400、api 5401（试玩网关路由也挂在这里）、局域网试玩监听 5402（可选，ADR-0029）；与 ERP3 错开，可同时运行。
 

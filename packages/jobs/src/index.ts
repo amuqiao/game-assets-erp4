@@ -33,6 +33,8 @@ export {
   type OutputRef,
   type QueueDeclaration,
   type RetryPolicy,
+  type RootAdmitDecision,
+  type RootAdmitRequest,
   type SuccessInput,
   type SuccessOutput,
   writesFiles,

@@ -21,7 +21,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost } from "../../host/index.ts";
+import { assembleHost, createImageSends } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 import { TOY, toyGame } from "../fixtures/player-build.ts";
@@ -53,6 +53,7 @@ beforeAll(async () => {
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
     games: [toyGame()],
     play: { apiUrl: API_URL, lanUrl: LAN_URL },
+    images: { openai: null, sends: createImageSends() },
   });
   const parts = { database, logger } as Parameters<typeof syncProducts>[1];
   await syncProducts(host, parts);
