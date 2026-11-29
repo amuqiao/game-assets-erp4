@@ -72,3 +72,10 @@
 ## 与平台 ADR 的关系
 
 - 导出器合同、问题清单、文件名规则、ZIP 打包按 [ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md) §5、[ADR-0014](../../../../docs/adr/0014-job-engine-core.md) §6；曲线判定用 SDK 曲线纯函数（与分配算子同一实现）。平台无需改动。
+
+## 实现修订（3C，2026-11-30）
+
+- **发布文件带等待上限**：`level-NNNN.json` 为 `{ format, id, artwork, columns, level_seed, wait_capacity }`。等待上限按档变化（[B2-0008](0008-metrics-and-tiers.md) §1），是规则参数；只放在清单里会让单独读取发布文件的一方无法开局。仍不含见证。
+- **规则核对向量**：`rules-NNNN.json` 为 `{ format: "bead-bus2-rule-vector@1", id, rules: { docks: 5, wait_capacity, release: "IMMEDIATE" }, witness, steps }`；每步 `dispatchable`（此刻可点的列号，升序）、`front`（每列位置 0、1 的可见车 `{ id, color, seats }`，没有为 null）、`tap`（点的列号，序列即见证）、`locks`（本步的锁定 `车id@行,列`，按先后）、`dispatched`（累计发车数）、`waiting`（等待车 id，按发车先后）、`win`。由会话（`src/shared/play/session.ts`）沿见证回放生成，与试玩器同一实现。
+- **查重**按关卡内容：发布文件含册内序号 `id`，同一关卡放两格时文件字节不同，所以查重用去掉序号（`id = 0`）的发布文件指纹；清单里的 `fingerprint` 仍是实际发布文件的指纹。原件可读的格都参加查重，即使它还有别的问题。
+- **问题的粒度与顺序**：读取器的每条问题一条；属性不一致每个属性一条；曲线不符每格合成一条（档位与各量的区间一起写）；节奏按件的档位判；问题按格在册里的先后排，同一格内按检查顺序（1–7）。

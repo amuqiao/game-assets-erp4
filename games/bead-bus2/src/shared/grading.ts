@@ -44,3 +44,26 @@ export function tierMisses(readings: Readings, tier: Tier): TierMiss[] {
   check("critical", readings.critical, tier.critical, false);
   return misses;
 }
+
+/** 胜率指标的取值范围：单边区间用它补齐另一端。 */
+const PROBABILITY: Required<Bound> = { min: 0, max: 1 };
+
+/**
+ * 离档位区间中心的归一距离（B2-0006 §2 ③ 挑选的第二键，实现修订 3C）：每个指标 |值 − 中心| ÷ 半宽，三项相加。
+ * 胜率的单边区间用 [0, 1] 补齐另一端；critical 只有下界时没有中心（越过下界都一样好），该项记 0；
+ * 区间退化为一点（半宽 0）时该项记 0（命中即恰好等于它）。只用来在命中的候选之间排先后，不判命中。
+ */
+export function centerDistance(readings: Readings, tier: Tier): number {
+  const term = (value: number, bound: Bound, closed: Bound): number => {
+    const min = bound.min ?? closed.min;
+    const max = bound.max ?? closed.max;
+    if (min === undefined || max === undefined) return 0;
+    const half = (max - min) / 2;
+    return half === 0 ? 0 : Math.abs(value - (min + max) / 2) / half;
+  };
+  return (
+    term(readings.pGreedy, tier.pGreedy, PROBABILITY) +
+    term(readings.pRand, tier.pRand, PROBABILITY) +
+    term(readings.critical, tier.critical, {})
+  );
+}
