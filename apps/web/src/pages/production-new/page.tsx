@@ -1,7 +1,8 @@
 // 新建生产 (ADR-0036 §2; list-page header, the body split into choices on the left and the parameter form on the right):
 // pick a product, then one of the Job types that make it (directly, or through the child type a batch or composite
 // runs) or one of their presets; the form is the type's parameter schema (`ParamsForm`), prefilled from the preset (its
-// `fill` keys left to the user) or from a Job (以此参数再生产). While typing, the server checks the parameters
+// `fill` keys left to the user) or from a Job (以此参数再生产); without either it starts from this browser's draft of
+// the type, else from the parameters last submitted for it (ADR-0033). While typing, the server checks the parameters
 // (`validate_only`, 400 ms after the last change) and its field errors land on the fields. Submitting sends the form's
 // `Idempotency-Key` (one per opening of the form, so a second click cannot submit twice) and opens the new Job in
 // 生产记录. Only 「立即执行」 exists; schedules arrive in M5.
@@ -192,8 +193,7 @@ export function NewProductionPage() {
                 gameId={gameId}
                 jobType={jobType}
                 all={all}
-                initial={preset?.params ?? fromJob.data?.params ?? {}}
-                prefilled={preset !== undefined || fromJob.data !== undefined}
+                prefill={preset?.params ?? fromJob.data?.params}
                 toFill={preset?.fill ?? []}
                 onSubmitted={(job) =>
                   void navigate({ to: "/games/$gameId/jobs", params: { gameId }, search: { open: `job:${job.id}` } })
