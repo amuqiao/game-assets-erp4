@@ -1,10 +1,11 @@
 import { createErrorRegistry, createLogger, type Database, type ObjectStorage, PLATFORM_ERRORS } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { type AnyJobType, defineJob, defineQueue } from "../../src/contract/define.ts";
+import { type AnyJobType, COMPUTE_QUEUE_NAME, defineJob, defineQueue } from "../../src/contract/define.ts";
 import { JOBS_ERRORS } from "../../src/contract/errors.ts";
 import { JobRegistryError, registryProblems } from "../../src/domain/registry-check.ts";
 import { createJobEngine } from "../../src/engine.ts";
+import { computeQueue } from "../../src/module.ts";
 
 const leaf = (type: string, queue: string, extra: Partial<AnyJobType> = {}) =>
   defineJob({
@@ -59,6 +60,17 @@ describe("engine assembly checks", () => {
       expect.stringContaining(
         "job type t.parent: queue q.limited has limits and is also used by its descendants t.child",
       ),
+    ]);
+  });
+
+  test("the CPU queue takes leaves under an orchestration, but no orchestration itself", () => {
+    const cpu = computeQueue(2);
+    const orchestration = defineQueue({ name: "q.orchestration", workerConcurrency: 64 });
+    const fine = [orchestrated("t.root", "q.orchestration", ["t.search"]), leaf("t.search", COMPUTE_QUEUE_NAME)];
+    expect(registryProblems(fine, [orchestration, cpu], known)).toEqual([]);
+    const wrong = [orchestrated("t.root", COMPUTE_QUEUE_NAME, ["t.other"]), leaf("t.other", "q.orchestration")];
+    expect(registryProblems(wrong, [orchestration, cpu], known)).toEqual([
+      "job type t.root: queue jobs.compute is for leaf types only; orchestration waits would hold its slots",
     ]);
   });
 

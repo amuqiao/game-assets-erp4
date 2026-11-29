@@ -143,6 +143,13 @@ describe("game Job types", () => {
     ]);
   });
 
+  test("a game leaf that declares the CPU queue runs on it (ADR-0015 §3)", () => {
+    const cpu = { ...draw, queue: "jobs.compute" } as typeof draw;
+    const only = { ...game, jobs: [cpu] };
+    const adapted = gameJobTypes({ ...deps, registry: { ...deps.registry, games: [only], game: () => only } });
+    expect(adapted.map((t) => [t.type, t.queue])).toEqual([["card.draw", "jobs.compute"]]);
+  });
+
   test("a production type may end with its output and item codes; a batch also with its entry's and its own", () => {
     const all = types();
     expect(all.get("card.draw")?.errors).toEqual([

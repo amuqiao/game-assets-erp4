@@ -458,6 +458,11 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       ['game card-lab job "card.draw_many": entry_type "card.stats" is not a PRODUCTION job'],
     ],
     [
+      "a game job's queue is one the platform offers games",
+      (g) => jobs(g, "card.stats", () => ({ queue: "images.generate" })),
+      ['game card-lab job "card.stats": queue must be one of jobs.compute'],
+    ],
+    [
       "a composite job is orchestrated",
       (g) => jobs(g, "card.stats", () => ({ kind: "COMPOSITE" })),
       ['game card-lab job "card.stats": a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED'],
@@ -715,7 +720,10 @@ describe("what modules build is validated too", () => {
       },
     };
     const game = validGame();
-    const withQueue = { ...game, jobs: game.jobs.map((j) => (j.type === "card.stats" ? { ...j, queue: "cpu" } : j)) };
+    const withQueue = {
+      ...game,
+      jobs: game.jobs.map((j) => (j.type === "card.stats" ? { ...j, queue: "jobs.compute" as const } : j)),
+    };
     const collected = collect(input([withQueue], [itemsWithCycle, jobsModule(), albums]));
     expect(problemsOf(() => build(collected, { platform, settings: {} }))).toEqual([
       'routes: duplicate route "GET /api/games/:game_id/items"',
@@ -725,7 +733,7 @@ describe("what modules build is validated too", () => {
       "module albums: job type albums.allocate uses undeclared queue albums_partitioned",
       "module albums: job type albums.allocate: error code NO_SUCH_CODE is not registered",
       "module albums: job type albums.allocate: child type albums.ghost is not registered",
-      'game card-lab job "card.stats": uses undeclared queue cpu',
+      'game card-lab job "card.stats": uses undeclared queue jobs.compute',
       "module albums: schedule key Purge must be snake_case",
       "module albums: schedule Purge: cron must have five fields",
       "module albums: schedule Purge: job type albums.ghost is not registered",

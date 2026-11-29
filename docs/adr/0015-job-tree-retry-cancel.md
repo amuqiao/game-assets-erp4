@@ -39,6 +39,11 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 - 「同一本册同时只算一份方案」：分配是叶子类型，放在按册分区的叶子队列（`queuePartitionKey = album_id`，`partitionConcurrency = 1`）。
 - 字段名对齐 DBOS：`globalConcurrency`、`workerConcurrency`、`rateLimit`、`partitionQueue` + `partitionConcurrency`；分区键由平台在受理时算出。
 - 队列的 `workerConcurrency` 不大于线程池线程数（CPU 队列），避免排队时间计入超时。
+- CPU 队列 `jobs.compute`（agent 裁决，B2：接入 bead-bus2 时补，出关的搜索、测量是 CPU 叶子，放在 `jobs.default`（并发 8）上会让 8 个子 Job 抢 2 个线程，等线程的时间计入截止）：
+  - 由 `jobs` 模块登记，`workerConcurrency` 取 `ERP4_JOBS_COMPUTE_THREADS`（`compute_threads`，默认 2）——api 与 worker 建线程池读的是同一个设置项，并发与线程数由同一个值推出，不另设配置；
+  - 只收叶子：编排类型放在这里会在等待子 Job 时占住线程名额，装配校验拒绝（引擎 `freeze`）；只设 `workerConcurrency`，照常参与上面的死锁检查（编排根在 `jobs.orchestration`，CPU 子在 `jobs.compute`，不同队列，不成环）；
+  - 游戏经 SDK 声明：Job 类型的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），不写时按执行形态取默认队列（叶子 `jobs.default`、编排 `jobs.orchestration`、批量 `production.batch`）；host 装配第一段校验游戏写的队列在枚举里，单测比对枚举里的队列都已由平台登记；
+  - 平台模块自己的 CPU 工作（册导出、件导出的 ZIP 打包）仍在各自的叶子队列上（分区或单并发），不改。
 
 ### 4. 复用与人工重试
 
@@ -76,7 +81,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 
 ### 8. CPU 计算
 
-- `ctx.compute(task, input)` 交给 piscina 线程池，`signal = AbortSignal.any([cancelSignal, deadlineSignal])`；中止会终止线程，由 piscina 重建。
+- `ctx.compute(task, input)` 交给 piscina 线程池（线程数 `compute_threads`；主要调用它的游戏叶子放 CPU 队列 `jobs.compute`，§3），`signal = AbortSignal.any([cancelSignal, deadlineSignal])`；中止会终止线程，由 piscina 重建。
 - 中途崩溃或步骤重跑时整段重新计算（结果确定，代价最多约 70 秒）。
 - 结果写回前检查本尝试仍为 RUNNING；大结果先写库或对象存储，步骤只返回引用。
 
