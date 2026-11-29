@@ -7,7 +7,10 @@ export default defineConfig({
   base: "./",
   server: { host: "127.0.0.1", strictPort: true },
   build: {
+    // Phaser 单独约 1.3 MB：默认 500 kB 的提示只是噪音，体积上限由测试把关。
+    chunkSizeWarningLimit: 2000,
     rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "phaser", test: /node_modules[\\/]phaser[\\/]/ }] } },
       input: {
         level: `${import.meta.dirname}/level.html`,
         "level-preview": `${import.meta.dirname}/level-preview.html`,

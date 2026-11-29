@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+// Phaser 场景跑在 `Phaser.HEADLESS` 上：测场景的逻辑（点按到输入、事件上报、PREVIEW_DONE、锁定车位与上限的显示、
+// 反馈文字、滚轮），不测像素；像素交给真实浏览器的截图自查。
+import "./support/dom-stubs.ts";
+import Phaser from "phaser";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { startGame } from "../../../player/src/boot.ts";
+import { CANVAS_SIZE, RENDER_SCALE } from "../../../player/src/layout.ts";
+import { PlayScene } from "../../../player/src/scene/play-scene.ts";
+import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
+import { queueCars } from "../../../player/src/targets.ts";
+import { type GameEvent, type Level, TOOL_RECTS } from "../../../src/shared/index.ts";
+import { showcase } from "./support/levels.ts";
+
+const { level } = showcase();
+let game: Phaser.Game | null = null;
+let root: HTMLElement;
+
+beforeEach(() => {
+  root = document.createElement("div");
+  document.body.replaceChildren(root);
+});
+
+afterEach(() => {
+  game?.destroy(true);
+  game = null;
+});
+
+/** 无头启动一个场景，建好后返回它。 */
+function boot<T extends Phaser.Scene>(scene: new () => T, key: string, data: object): Promise<T> {
+  return new Promise((resolve) => {
+    game = startGame(root, key, scene, data, Phaser.HEADLESS);
+    game.events.once(Phaser.Core.Events.READY, () => resolve(game?.scene.getScene(key) as T));
+  });
+}
+
+const texts = (scene: Phaser.Scene): string[] =>
+  scene.children.list
+    .filter((o): o is Phaser.GameObjects.Text => o.type === "Text" && (o as Phaser.GameObjects.Text).visible)
+    .map((o) => o.text);
+
+/** 推进 `ms` 毫秒（每帧 16 ms）。 */
+function run(scene: Phaser.Scene, from: number, ms: number): number {
+  let time = from;
+  for (const end = from + ms; time < end; ) {
+    time += 16;
+    scene.update(time, 16);
+  }
+  return time;
+}
+
+describe("level preview", () => {
+  test("draws the opening board, tells the host after the first rendered frame, then demonstrates the witness", async () => {
+    let drawn = 0;
+    const scene = await boot(PreviewScene, "level-preview", { level, onDrawn: () => (drawn += 1) });
+    expect(game?.canvas.width).toBe(CANVAS_SIZE.width);
+    expect(game?.canvas.height).toBe(CANVAS_SIZE.height);
+    expect(texts(scene)).toContain("本关可用车位 4");
+    // 队首车露出座位数（只露前两排）。
+    for (const column of level.columns) expect(texts(scene)).toContain(String(column[0]?.seats));
+    expect(drawn).toBe(0);
+    game?.events.emit(Phaser.Core.Events.POST_RENDER);
+    game?.events.emit(Phaser.Core.Events.POST_RENDER);
+    expect(drawn).toBe(1);
+    let time = 0;
+    for (let i = 0; i < 400 && scene.play.state !== "won"; i++) time = run(scene, time, 1000);
+    expect(scene.play.state).toBe("won");
+    expect(scene.play.session.dispatched).toBe(level.witness.length);
+  });
+});
+
+describe("level play", () => {
+  async function play(lv: Level = level) {
+    const events: GameEvent[] = [];
+    const scene = await boot(PlayScene, "level-play", { level: lv, onEvent: (e: GameEvent) => events.push(e) });
+    /** 按参考像素点一下（换成画布像素）。 */
+    const tap = (x: number, y: number) => scene.tapAt(x * RENDER_SCALE, y * RENDER_SCALE);
+    const tapCar = (id: string) => {
+      const box = queueCars(scene.play).find((b) => b.id === id);
+      if (box === undefined) throw new Error(`car ${id} is not drawn`);
+      tap(box.x + box.w / 2, box.y + box.h / 2);
+    };
+    return { scene, events, tap, tapCar };
+  }
+
+  test("reports level_started, shows the usable docks and draws the locked dock", async () => {
+    const { scene, events } = await play();
+    expect(events).toEqual([{ name: "level_started", data: { cars: 10, columns: 3, width: 7, height: 10 } }]);
+    expect(texts(scene)).toContain("本关可用车位 4");
+    expect(texts(scene).filter((t) => t === "锁")).toHaveLength(1);
+    expect(scene.play.session.open).toEqual([true, true, true, true, false, false]);
+  });
+
+  test("a tap on a front car dispatches it at the next tick and reports car_dispatched", async () => {
+    const { scene, events, tapCar } = await play();
+    const id = scene.play.session.frontCar(level.witness[0] as number) as string;
+    tapCar(id);
+    expect(scene.play.session.dispatched).toBe(0);
+    run(scene, 0, 50);
+    expect(scene.play.session.dispatched).toBe(1);
+    expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_id: id, dispatched: 1, cars: 10 } });
+  });
+
+  test("a column over the wait cap is greyed with 上限 and a tap says why", async () => {
+    // 上限 1：第一列的红车发出后，蓝车与黄车的珠子都被挡着，发出会超上限（会话测试的同一关）。
+    const { scene, tapCar } = await play(cappedLevel());
+    tapCar("0-0");
+    let time = run(scene, 0, 50);
+    expect(scene.play.tapRefusal("1-0")).toBe("waitCap");
+    time = run(scene, time, 50);
+    expect(texts(scene)).toContain("上限");
+    tapCar("1-0");
+    run(scene, time, 50);
+    expect(scene.play.session.dispatched).toBe(1);
+    expect(texts(scene)).toContain("发出后等待的车会超过上限（本关可用车位 2）");
+  });
+
+  test("the tool buttons map to the tools and show what is left", async () => {
+    const { scene, tap } = await play();
+    const pick = TOOL_RECTS[0] as (typeof TOOL_RECTS)[number];
+    tap(pick.x + pick.w / 2, pick.y + pick.h / 2);
+    run(scene, 0, 50);
+    expect(scene.play.state).toBe("pick");
+    expect(texts(scene)).toContain("剩 1 次");
+  });
+
+  test("the restart button starts over and reports it", async () => {
+    const { scene, events, tapCar, tap } = await play();
+    tapCar(scene.play.session.frontCar(0) as string);
+    let time = run(scene, 0, 50);
+    tap(330, 28);
+    time = run(scene, time, 50);
+    expect(scene.play.session.dispatched).toBe(0);
+    expect(events.slice(-2).map((e) => e.name)).toEqual(["level_restarted", "level_started"]);
+  });
+
+  test("playing the witness by taps wins, reports level_won once, and the popup offers another go", async () => {
+    const { scene, events, tapCar, tap } = await play();
+    let time = 0;
+    for (const col of level.witness) {
+      for (let i = 0; i < 400; i++) {
+        const id = scene.play.session.frontCar(col) as string;
+        if (scene.play.tapRefusal(id) === null) break;
+        time = run(scene, time, 100);
+      }
+      tapCar(scene.play.session.frontCar(col) as string);
+      time = run(scene, time, 50);
+    }
+    for (let i = 0; i < 200 && scene.play.state !== "won"; i++) time = run(scene, time, 500);
+    expect(scene.play.state).toBe("won");
+    expect(events.filter((e) => e.name === "level_won")).toHaveLength(1);
+    expect(texts(scene)).toContain("通关！");
+    tap(195, 444);
+    run(scene, time, 50);
+    expect(scene.play.state).toBe("playing");
+    expect(scene.play.session.dispatched).toBe(0);
+  });
+});
+
+/** 上限 1、三层交错：红车先发后，蓝车与黄车都会让等待车超过上限。 */
+function cappedLevel(): Level {
+  return {
+    artwork: {
+      width: 1,
+      height: 6,
+      palette: { j: "#e0332e", o: "#f9d22b", u: "#2f6fd6" },
+      rows: ["o", "u", "j", "o", "u", "j"],
+    },
+    columns: [[{ color: "j", seats: 2 }], [{ color: "u", seats: 2 }], [{ color: "o", seats: 2 }]],
+    levelSeed: "1",
+    waitCapacity: 1,
+    witness: [],
+  };
+}
+
+test("the wheel over a player is left to the page: inside the workbench's frame the page keeps scrolling", async () => {
+  const scene = await boot(PlayScene, "level-play", { level, onEvent: () => undefined });
+  const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+  scene.game.canvas.dispatchEvent(wheel);
+  expect(wheel.defaultPrevented).toBe(false);
+});
