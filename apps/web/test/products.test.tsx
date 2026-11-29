@@ -53,3 +53,14 @@ test("a product's drawer shows its ladder in words, top to bottom, with every gr
   expect(ladder.getAllByRole("link", { name: "1 件" })[0]?.getAttribute("href")).toContain("grade=");
   expect(within(screen.getByRole("region", { name: "属性" })).getByText("稀有度")).toBeDefined();
 });
+
+test("j moves through the products and Enter opens the highlighted one", async () => {
+  const router = renderApp("/games/card-lab/products");
+  await screen.findByText("31 件");
+  fireEvent.keyDown(document.body, { key: "j" });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "j" });
+  expect(document.activeElement?.getAttribute("data-row-key")).toBe("combo");
+  expect(document.querySelector("tr[aria-selected=true]")?.getAttribute("data-row-key")).toBe("combo");
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: "product:combo" }));
+});

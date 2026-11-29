@@ -3,7 +3,8 @@
 // product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
 // card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
 // Rows and cards can be selected across pages: the batch bar compares 2–4 of them and exports their attribute sheet
-// as CSV (batch delete and the original-file ZIP arrive in M5). 「列」 hides attribute columns, kept in this browser.
+// as CSV (batch delete and the original-file ZIP arrive in M5). 「列」 hides attribute columns, kept in this browser;
+// 「常用视图」 keeps named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
@@ -17,7 +18,9 @@ import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { ColumnSetting, useHiddenColumns } from "../../components/list/column-setting.tsx";
 import { FilterChips } from "../../components/list/filter-chips.tsx";
+import { SavedViews } from "../../components/list/saved-views.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
+import { useRowCursor } from "../../components/list/use-row-cursor.ts";
 import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable, type SortOrder } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
@@ -27,7 +30,7 @@ import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
-import { DEFAULT_SORT, type ItemsSearch, PAGE_SIZE } from "./search.ts";
+import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/items");
 
@@ -98,6 +101,12 @@ export function ItemsPage() {
         state: options.drawer === undefined ? {} : { drawer: options.drawer },
       }),
   );
+  const cursor = useRowCursor({
+    keys: items.data?.items.map((row) => row.id) ?? [],
+    drawerOpen: search.open !== undefined,
+    openKey: openId,
+    onOpen: (id) => drawer.openFromList(`item:${id}`),
+  });
 
   if (products.isPending) return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 8 }} />;
   if (products.isError)
@@ -199,7 +208,7 @@ export function ItemsPage() {
         title={(row) => row.title}
         status={(row) => <GradeTag grade={row.grade} ladder={ladder.data} />}
         onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
-        activeKey={openId}
+        activeKey={cursor}
         page={page}
         selection={selection}
       />
@@ -214,7 +223,7 @@ export function ItemsPage() {
         rowKey={(row) => row.id}
         widthKey={`${gameId}:items:${product.id}`}
         onRowClick={(row) => drawer.openFromList(`item:${row.id}`)}
-        activeRowKey={openId}
+        activeRowKey={cursor}
         page={page}
         onSort={(key, order) => set(sortPatch(key, order))}
         selection={selection}
@@ -270,6 +279,15 @@ export function ItemsPage() {
               hidden={hidden}
               onChange={setHidden}
               disabled={view === "card"}
+            />
+          }
+          views={
+            <SavedViews
+              gameId={gameId}
+              page="items"
+              schema={itemsViewSearch}
+              current={itemsViewOf(search, product.id)}
+              onApply={(saved) => void navigate({ search: saved })}
             />
           }
         />

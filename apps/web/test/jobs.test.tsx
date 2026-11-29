@@ -257,3 +257,34 @@ test("an open Job is polled until it finishes, then its final steps are read onc
   await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(jobReads).toBe(reads);
 });
+
+test("j / k move through the Jobs; with the drawer open, j opens the next Job in its place", async () => {
+  const router = renderApp("/games/card-lab/jobs");
+  await screen.findByText("批量抽卡");
+  fireEvent.keyDown(document.body, { key: "j" });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: `job:${jobId(1)}` }));
+  await drawer();
+  const length = router.history.length;
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "j" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: `job:${jobId(2)}` }));
+  expect(router.history.length).toBe(length);
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "k" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ open: `job:${jobId(1)}` }));
+});
+
+test("常用视图 of the records keeps filters and view per game, without the time window", async () => {
+  const router = renderApp(
+    `/games/card-lab/jobs?state=${encodeURIComponent('["FAILED"]')}&from=%222026-11-28T00:00:00.000Z%22&view=%22card%22`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /常用视图/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "视图名称" }), { target: { value: "失败" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存视图" }));
+  expect(JSON.parse(localStorage.getItem("erp4:saved-views:card-lab:jobs") ?? "null")).toEqual([
+    { name: "失败", search: { state: ["FAILED"], view: "card" } },
+  ]);
+  router.navigate({ to: ".", search: {} as never });
+  const list = within(await screen.findByRole("list", { name: "常用视图列表" }));
+  fireEvent.click(list.getByRole("button", { name: "失败" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ state: ["FAILED"], view: "card" }));
+});

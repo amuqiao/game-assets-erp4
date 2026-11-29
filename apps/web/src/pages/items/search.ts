@@ -54,3 +54,14 @@ export type ItemsSearch = z.output<typeof itemsSearch>;
 
 /** The item page takes no search parameters. */
 export const itemPageSearch = z.strictObject({});
+
+/** What a saved view of the library keeps (ADR-0034 §1): the product tab, filters, sort and view; not page or drawer. */
+export const itemsViewSearch = itemsSearch.omit({ page: true, open: true });
+
+export type ItemsView = z.output<typeof itemsViewSearch>;
+
+/** The saved-view part of the URL state, absent keys left out. */
+export const itemsViewOf = (search: ItemsSearch, product: string): ItemsView => {
+  const { page: _page, open: _open, ...view } = search;
+  return { ...view, product };
+};

@@ -69,6 +69,7 @@ export function CardGrid<T>({
           return (
             <Card
               key={key}
+              data-row-key={key}
               tabIndex={0}
               aria-selected={active}
               hoverable
