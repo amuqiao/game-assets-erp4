@@ -1,0 +1,337 @@
+// A1–A4, A6–A12, A14, A16–A19 (ADR-0040 §2.5) and the registry lists G6 / G7 (tag `games`, owned here because the
+// platform's `recommended_first` and generic ZIP exporter are albums', ADR-0012 §2). M3 step 1 declares them: schemas
+// validate requests and an unknown game is refused; every handler then answers 501 NOT_IMPLEMENTED until M3 steps
+// 2–4 implement it (only on the `m3` branch).
+
+import { JobSchema } from "@erp4/jobs";
+import { CandidateQuery, ItemRow } from "@erp4/mod-items";
+import {
+  AppError,
+  clientHeaders,
+  collectionMethodPath,
+  customMethodPath,
+  defineRoute,
+  type FrozenRegistry,
+  type ModuleRoute,
+  pageOf,
+  pageParams,
+  problemResponses,
+  ValidationPassed,
+  validateOnlyParam,
+} from "@erp4/platform";
+import { z } from "zod";
+import { Album, AlbumCells, AlbumRow, Allocator, Exporter, Placement } from "../contract/schemas.ts";
+import {
+  AlbumCopy,
+  AlbumCreation,
+  AlbumListQuery,
+  AlbumPatch,
+  AllocationRequest,
+  allocateHeaders,
+  CellChanges,
+  ChangedCells,
+  ExportRequest,
+  exportHeaders,
+  ifMatchHeaders,
+  PlacementQuery,
+  PlanApplication,
+  SlotsCheck,
+  SlotsUpdate,
+} from "./schemas.ts";
+
+const TAG = "albums";
+const ALBUMS = "/api/games/:game_id/albums";
+const gameParams = z.strictObject({ game_id: z.string() });
+const albumParams = z.strictObject({ game_id: z.string(), album_id: z.string() });
+const validateOnlyQuery = z.strictObject({ validate_only: validateOnlyParam });
+const MERGE_PATCH = "application/merge-patch+json";
+
+export interface AlbumsRouteDeps {
+  readonly registry: Pick<FrozenRegistry, "game">;
+}
+
+const json = <S extends z.ZodType>(description: string, schema: S) => ({
+  description,
+  content: { "application/json": { schema } },
+});
+
+export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
+  /** Refuses an unknown game, then says the operation is not implemented yet (M3 steps 2–4). */
+  const declared = (step: string) => (request: { params: { game_id: string } }) => {
+    if (deps.registry.game(request.params.game_id) === undefined)
+      throw new AppError("GAME_NOT_FOUND", { detail: request.params.game_id });
+    throw new AppError("NOT_IMPLEMENTED", { detail: `在 M3 ${step}实现` });
+  };
+  const step2 = declared("第 2 步");
+  const step4 = declared("第 4 步");
+
+  return [
+    defineRoute({
+      method: "GET",
+      url: ALBUMS,
+      schema: {
+        operationId: "listAlbums",
+        tags: [TAG],
+        summary: "册列表（状态、是否填满、名称、时间筛选；填充与封面批量算出）",
+        params: gameParams,
+        querystring: AlbumListQuery,
+        response: { 200: pageOf(AlbumRow).meta({ id: "AlbumRowPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: ALBUMS,
+      schema: {
+        operationId: "createAlbum",
+        tags: [TAG],
+        summary: "新建册（可带册位，模板在前端展开）",
+        params: gameParams,
+        headers: clientHeaders,
+        body: AlbumCreation,
+        response: { 201: json("已创建（带 ETag 与 Location）", Album), ...problemResponses(404, 422) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "GET",
+      url: `${ALBUMS}/:album_id`,
+      schema: {
+        operationId: "getAlbum",
+        tags: [TAG],
+        summary: "册头（名称、状态、册位结构与不依赖填充的 actions）；ETag 用于写操作，已删的册可读",
+        params: albumParams,
+        response: { 200: Album, ...problemResponses(404) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "PATCH",
+      url: `${ALBUMS}/:album_id`,
+      schema: {
+        operationId: "renameAlbum",
+        tags: [TAG],
+        summary: "改名（JSON Merge Patch，需 If-Match；修订号 +1）",
+        params: albumParams,
+        headers: ifMatchHeaders,
+        body: { content: { [MERGE_PATCH]: { schema: AlbumPatch } } },
+        response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "DELETE",
+      url: `${ALBUMS}/:album_id`,
+      schema: {
+        operationId: "deleteAlbum",
+        tags: [TAG],
+        summary: "删除进回收站（需 If-Match；修订号与代次 +1）",
+        params: albumParams,
+        headers: ifMatchHeaders,
+        response: { 204: { description: "已删除" }, ...problemResponses(404, 409, 412, 428) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "set-slots"),
+      schema: {
+        operationId: "setAlbumSlots",
+        tags: [TAG],
+        summary: "设置册位（整体，数组顺序即位置）；validate_only=true 预检将移出的件",
+        params: albumParams,
+        querystring: validateOnlyQuery,
+        headers: ifMatchHeaders,
+        body: SlotsUpdate,
+        response: {
+          200: json(
+            "已设置（Album，修订号 +1）；validate_only=true 时为预检结果（ok: true, removed）",
+            z.union([SlotsCheck, Album]).meta({ unionOneOf: true }),
+          ),
+          ...problemResponses(404, 409, 412, 422, 428),
+        },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "publish"),
+      schema: {
+        operationId: "publishAlbum",
+        tags: [TAG],
+        summary: "发布（只有填满的草稿；需 If-Match；修订号 +1）",
+        params: albumParams,
+        headers: ifMatchHeaders,
+        response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "withdraw"),
+      schema: {
+        operationId: "withdrawAlbum",
+        tags: [TAG],
+        summary: "撤回为草稿（需 If-Match；修订号 +1）",
+        params: albumParams,
+        headers: ifMatchHeaders,
+        response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "copy"),
+      schema: {
+        operationId: "copyAlbum",
+        tags: [TAG],
+        summary: "复制为新草稿（结构与件）",
+        params: albumParams,
+        headers: clientHeaders,
+        body: AlbumCopy,
+        response: { 201: json("新草稿（带 ETag 与 Location）", Album), ...problemResponses(404, 409) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "GET",
+      url: `${ALBUMS}/:album_id/cells`,
+      schema: {
+        operationId: "getAlbumCells",
+        tags: [TAG],
+        summary: "全部格（按顺序，≤5000，不分页）与依赖填充的 actions（发布、导出）",
+        params: albumParams,
+        response: { 200: AlbumCells, ...problemResponses(404) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "set-cells"),
+      schema: {
+        operationId: "setAlbumCells",
+        tags: [TAG],
+        summary: "放入、替换、移出、多格清空（原子，逐格期望值；修订号不加）",
+        params: albumParams,
+        headers: clientHeaders,
+        body: CellChanges,
+        response: { 200: ChangedCells, ...problemResponses(404, 409, 422) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "allocate"),
+      schema: {
+        operationId: "allocateAlbum",
+        tags: [TAG],
+        summary: "自动分配（对象动作 Job，结果即方案）；validate_only=true 为分配前检查",
+        params: albumParams,
+        querystring: validateOnlyQuery,
+        headers: allocateHeaders,
+        body: AllocationRequest,
+        response: {
+          200: json(
+            "validate_only=true 的检查结果（ok: true），或同一幂等键与参数的重放（Job，带 Idempotency-Replayed）",
+            z.union([ValidationPassed, JobSchema]).meta({ unionOneOf: true }),
+          ),
+          202: json("已受理（target = ALBUM / allocate）", JobSchema),
+          ...problemResponses(404, 409, 412, 422, 428),
+        },
+      },
+      handler: async (request) => step4(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "apply-plan"),
+      schema: {
+        operationId: "applyAlbumPlan",
+        tags: [TAG],
+        summary: "应用方案（原子，逐格核对，修订号 +1）；validate_only=true 判方案是否仍可应用",
+        params: albumParams,
+        querystring: validateOnlyQuery,
+        headers: ifMatchHeaders,
+        body: PlanApplication,
+        response: {
+          200: json(
+            "已应用（Album）；validate_only=true 时为检查结果（ok: true）",
+            z.union([ValidationPassed, Album]).meta({ unionOneOf: true }),
+          ),
+          ...problemResponses(404, 409, 412, 422, 428),
+        },
+      },
+      handler: async (request) => step4(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(ALBUMS, "album_id", "export"),
+      schema: {
+        operationId: "exportAlbum",
+        tags: [TAG],
+        summary: "导出（Job；只限已发布的册，成功时 result.files[] 经 Job 下载）",
+        params: albumParams,
+        headers: exportHeaders,
+        body: ExportRequest,
+        response: {
+          200: json("同一幂等键与参数的重放（Job，带 Idempotency-Replayed）", JobSchema),
+          202: json("已受理（target = ALBUM / export）", JobSchema),
+          ...problemResponses(404, 409, 422),
+        },
+      },
+      handler: async (request) => step4(request),
+    }),
+    defineRoute({
+      method: "GET",
+      url: "/api/games/:game_id/album-placements",
+      schema: {
+        operationId: "listAlbumPlacements",
+        tags: [TAG],
+        summary: "件所在册位（按册 id；不含已删除的册）",
+        params: gameParams,
+        querystring: PlacementQuery,
+        response: { 200: pageOf(Placement).meta({ id: "PlacementPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(`${ALBUMS}/:album_id/candidates`, "search"),
+      schema: {
+        operationId: "searchAlbumCandidates",
+        tags: [TAG],
+        summary: "册格候选：该产品、不在本册的在库件（推荐优先再最新；只读）",
+        params: albumParams,
+        headers: clientHeaders,
+        body: CandidateQuery,
+        response: { 200: pageOf(ItemRow).meta({ id: "CandidatePage" }), ...problemResponses(404, 422) },
+      },
+      handler: async (request) => step2(request),
+    }),
+    defineRoute({
+      method: "GET",
+      url: "/api/games/:game_id/allocators",
+      schema: {
+        operationId: "listAllocators",
+        tags: ["games"],
+        summary: "分配算子（平台的推荐优先在前，游戏的按声明顺序）",
+        params: gameParams,
+        querystring: z.strictObject(pageParams),
+        response: { 200: pageOf(Allocator).meta({ id: "AllocatorPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => step4(request),
+    }),
+    defineRoute({
+      method: "GET",
+      url: "/api/games/:game_id/exporters",
+      schema: {
+        operationId: "listExporters",
+        tags: ["games"],
+        summary: "导出格式（平台的通用 ZIP 在前，游戏的按声明顺序）",
+        params: gameParams,
+        querystring: z.strictObject(pageParams),
+        response: { 200: pageOf(Exporter).meta({ id: "ExporterPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => step4(request),
+    }),
+  ];
+}

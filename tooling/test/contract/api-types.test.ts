@@ -22,6 +22,22 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "/api/games/{game_id}/items/{item_id}/content"
     | "/api/games/{game_id}/items/{item_id}/report"
     | "/api/games/{game_id}/grade-ladders/{product_id}"
+    | "/api/games/{game_id}/jobs/{job_id}/files/{name}"
+    | "/api/games/{game_id}/allocators"
+    | "/api/games/{game_id}/exporters"
+    | "/api/games/{game_id}/albums"
+    | "/api/games/{game_id}/albums/{album_id}"
+    | "/api/games/{game_id}/albums/{album_id}:set-slots"
+    | "/api/games/{game_id}/albums/{album_id}:publish"
+    | "/api/games/{game_id}/albums/{album_id}:withdraw"
+    | "/api/games/{game_id}/albums/{album_id}:copy"
+    | "/api/games/{game_id}/albums/{album_id}/cells"
+    | "/api/games/{game_id}/albums/{album_id}:set-cells"
+    | "/api/games/{game_id}/albums/{album_id}:allocate"
+    | "/api/games/{game_id}/albums/{album_id}:apply-plan"
+    | "/api/games/{game_id}/albums/{album_id}:export"
+    | "/api/games/{game_id}/albums/{album_id}/candidates:search"
+    | "/api/games/{game_id}/album-placements"
     | "/api/system-status"
     | "/api/openapi.json"
   >();
@@ -29,6 +45,16 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | "ENUM" | "LIST"
   >();
   expectTypeOf<components["schemas"]["Product"]["deactivated_at"]>().toEqualTypeOf<string | null>();
+  expectTypeOf<components["schemas"]["AlbumState"]>().toEqualTypeOf<"DRAFT" | "PUBLISHED">();
+  expectTypeOf<components["schemas"]["CellConflict"]["reason_code"]>().toEqualTypeOf<
+    | "CELL_ITEM_CHANGED"
+    | "CELL_NOT_FOUND"
+    | "ITEM_NOT_ELIGIBLE"
+    | "ITEM_ALREADY_IN_ALBUM"
+    | "PRODUCT_MISMATCH"
+    | "ITEM_DELETED"
+    | "PRODUCT_DEACTIVATED"
+  >();
   expectTypeOf<NonNullable<paths["/api/games"]["get"]["parameters"]["query"]>>().toEqualTypeOf<{
     page?: number;
     page_size?: number;

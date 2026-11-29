@@ -35,6 +35,8 @@ export { fieldErrorsFromZod, jsonPointer } from "./errors/field-errors.ts";
 export { INTERNAL_ERROR, PLATFORM_ERRORS, type PlatformErrorCode } from "./errors/platform-errors.ts";
 export {
   checkedExtensions,
+  FAILURE_EXTENSIONS,
+  HTTP_PROBLEM_EXTENSIONS,
   internalProblem,
   PROBLEM_CONTENT_TYPE,
   PROBLEM_EXTENSIONS,
@@ -112,10 +114,12 @@ export { arrayFromText, booleanFromText, integerFromText } from "./shared/prepro
 export {
   ActionState,
   CellConflict,
+  CellConflictReasonSchema,
   ExportProblem,
   FieldError,
   ObjectKindSchema,
   ObjectRef,
+  OriginSchema,
   RequestSourceSchema,
   ScopeSchema,
 } from "./shared/schemas.ts";

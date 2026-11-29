@@ -1,0 +1,90 @@
+// Request schemas of the albums routes (ADR-0040 §2.5) and the responses no other module reuses. Business rules that
+// answer 422 (duplicate products in a slot, count < 1, limits) are the use cases' to judge, not zod's (zod answers 400).
+import { arrayParam, booleanParam, clientHeaders, pageParams, sortParam, validationPassedWith } from "@erp4/platform";
+import { z } from "zod";
+import { AlbumStateSchema, AllocationModeSchema, Cell, RemovedCell, SlotRequirement } from "../contract/schemas.ts";
+
+const dateTime = z.iso.datetime();
+const AlbumName = z.string().trim().min(1).max(100);
+
+/** A1 filters: `filled` = every cell has an item and there is at least one cell. */
+export const AlbumListQuery = z.strictObject({
+  state: arrayParam(AlbumStateSchema).optional(),
+  filled: booleanParam().optional(),
+  q: z.string().optional(),
+  created_at_from: dateTime.optional(),
+  created_at_to: dateTime.optional(),
+  updated_at_from: dateTime.optional(),
+  updated_at_to: dateTime.optional(),
+  sort: sortParam(["updated_at", "created_at", "name"]).optional(),
+  ...pageParams,
+});
+
+/** A new slot: its name and what it asks for. */
+export const SlotDraft = z
+  .strictObject({ name: AlbumName, requirements: z.array(SlotRequirement) })
+  .meta({ id: "SlotDraft" });
+
+/** A slot as `:set-slots` writes it: an existing one keeps its id (and its cells and items); one without `id` is new. */
+export const SlotInput = SlotDraft.extend({ id: z.string().optional() }).meta({ id: "SlotInput" });
+
+/** A2: a name and optionally the slots (templates are expanded by the client). */
+export const AlbumCreation = z
+  .strictObject({ name: AlbumName, slots: z.array(SlotDraft).optional() })
+  .meta({ id: "AlbumCreation" });
+
+/** A4: JSON Merge Patch of the only flat field. */
+export const AlbumPatch = z.strictObject({ name: AlbumName }).meta({ id: "AlbumPatch" });
+
+/** A6: the whole slot structure; array order is position, absent existing slots are removed with their cells. */
+export const SlotsUpdate = z.strictObject({ slots: z.array(SlotInput) }).meta({ id: "SlotsUpdate" });
+
+/** A6 `validate_only`: what the structure change would remove (same function as the real request). */
+export const SlotsCheck = validationPassedWith({ removed: z.array(RemovedCell) }).meta({ id: "SlotsCheck" });
+
+/** A10: the copy's name (default: derived from the source's). */
+export const AlbumCopy = z.strictObject({ name: AlbumName.optional() }).meta({ id: "AlbumCopy" });
+
+/** A12: atomic cell changes, each with the item the client expects the cell to hold now. */
+export const CellChanges = z
+  .strictObject({
+    changes: z
+      .array(
+        z.strictObject({
+          cell_id: z.string(),
+          expected_item_id: z.string().nullable(),
+          item_id: z.string().nullable(),
+        }),
+      )
+      .min(1)
+      .max(200),
+  })
+  .meta({ id: "CellChanges" });
+
+/** A12: the changed cells. */
+export const ChangedCells = z.strictObject({ cells: z.array(Cell) }).meta({ id: "ChangedCells" });
+
+/** A14: one allocator (default rule when absent) and the mode. */
+export const AllocationRequest = z
+  .strictObject({ allocator: z.string().optional(), mode: AllocationModeSchema })
+  .meta({ id: "AllocationRequest" });
+
+/** A16: the allocation Job whose result is the plan. */
+export const PlanApplication = z.strictObject({ job_id: z.string() }).meta({ id: "PlanApplication" });
+
+/** A17: the exporter's format. */
+export const ExportRequest = z.strictObject({ format: z.string() }).meta({ id: "ExportRequest" });
+
+/** A18: the item whose placements are listed. */
+export const PlacementQuery = z.strictObject({ item_id: z.string(), ...pageParams });
+
+/** Writes to the album head carry `If-Match` (missing → 428 by the use case, so optional here). */
+export const ifMatchHeaders = clientHeaders.extend({ "if-match": z.string().optional() });
+
+const idempotencyKey = z.string().min(1).max(255).optional();
+
+/** `:allocate`: `If-Match` and an optional idempotency key (both optional with `validate_only`). */
+export const allocateHeaders = ifMatchHeaders.extend({ "idempotency-key": idempotencyKey });
+
+/** `:export`: an optional idempotency key. */
+export const exportHeaders = clientHeaders.extend({ "idempotency-key": idempotencyKey });

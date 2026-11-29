@@ -1,0 +1,91 @@
+// The `albums` schema (ADR-0012 §1, ADR-0026 §1–§2; columns in the module README). `product_id` and `item_id` are
+// plain ids of other modules (no foreign keys). `slots.position` and `cells.ordinal` are internal sort keys, never in
+// a contract and not unique: the repository rewrites them under the album row lock.
+//
+// Not expressible here (drizzle-kit 0.31 has no deferrable unique constraints), so written by hand in migration
+// 0007_albums_cells_deferrable: `cells_album_item UNIQUE (album_id, item_id) DEFERRABLE INITIALLY IMMEDIATE` — one item
+// takes at most one cell per album; `:set-cells` and `:apply-plan` defer it inside their transaction so swaps pass.
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const albumsSchema = pgSchema("albums");
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+export const albums = albumsSchema.table(
+  "albums",
+  {
+    id: uuid("id").primaryKey(),
+    game_id: text("game_id").notNull(),
+    name: text("name").notNull(),
+    state: text("state").notNull(),
+    /** +1 on rename, structure change, publish, withdraw, delete, restore and plan application; not on placements. */
+    revision: bigint("revision", { mode: "number" }).notNull().default(0),
+    published_at: at("published_at"),
+    created_at: at("created_at").notNull(),
+    /** Every write, placements included (the list's `updated_at`). */
+    updated_at: at("updated_at").notNull(),
+    deleted_at: at("deleted_at"),
+    deletion_generation: integer("deletion_generation").notNull().default(0),
+  },
+  (t) => [
+    check("albums_state", sql`${t.state} IN ('DRAFT', 'PUBLISHED')`),
+    check("albums_revision", sql`${t.revision} >= 0`),
+    index("albums_game_updated_idx").on(t.game_id, t.updated_at),
+  ],
+);
+
+export const slots = albumsSchema.table(
+  "slots",
+  {
+    id: uuid("id").primaryKey(),
+    album_id: uuid("album_id")
+      .notNull()
+      .references(() => albums.id),
+    name: text("name").notNull(),
+    /** Internal sort key (the contract's position is the order). */
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    // Target of the cells' composite foreign key: a cell's `album_id` is its slot's.
+    unique("slots_id_album").on(t.id, t.album_id),
+    check("slots_position", sql`${t.position} >= 0`),
+    index("slots_album_position_idx").on(t.album_id, t.position),
+  ],
+);
+
+export const cells = albumsSchema.table(
+  "cells",
+  {
+    id: uuid("id").primaryKey(),
+    /** Redundant with the slot's, kept consistent by the composite foreign key; never in a contract. */
+    album_id: uuid("album_id").notNull(),
+    slot_id: uuid("slot_id").notNull(),
+    product_id: text("product_id").notNull(),
+    item_id: uuid("item_id"),
+    /** Internal sort key within (slot, product). */
+    ordinal: integer("ordinal").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "cells_slot_album_fk",
+      columns: [t.slot_id, t.album_id],
+      foreignColumns: [slots.id, slots.album_id],
+    }),
+    check("cells_ordinal", sql`${t.ordinal} >= 0`),
+    index("cells_slot_idx").on(t.slot_id, t.product_id, t.ordinal),
+    // Placements of an item (A18) and the reference checker of M5.
+    index("cells_item_idx").on(t.item_id).where(sql`${t.item_id} IS NOT NULL`),
+  ],
+);

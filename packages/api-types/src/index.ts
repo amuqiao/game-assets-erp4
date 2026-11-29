@@ -87,6 +87,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/jobs/{job_id}/files/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载 Job 产出的临时文件（导出）；过期返回 410，下载不删除文件 */
+        get: operations["getJobFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games": {
         parameters: {
             query?: never;
@@ -308,6 +325,264 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 册列表（状态、是否填满、名称、时间筛选；填充与封面批量算出） */
+        get: operations["listAlbums"];
+        put?: never;
+        /** 新建册（可带册位，模板在前端展开） */
+        post: operations["createAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 册头（名称、状态、册位结构与不依赖填充的 actions）；ETag 用于写操作，已删的册可读 */
+        get: operations["getAlbum"];
+        put?: never;
+        post?: never;
+        /** 删除进回收站（需 If-Match；修订号与代次 +1） */
+        delete: operations["deleteAlbum"];
+        options?: never;
+        head?: never;
+        /** 改名（JSON Merge Patch，需 If-Match；修订号 +1） */
+        patch: operations["renameAlbum"];
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:set-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 设置册位（整体，数组顺序即位置）；validate_only=true 预检将移出的件 */
+        post: operations["setAlbumSlots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布（只有填满的草稿；需 If-Match；修订号 +1） */
+        post: operations["publishAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回为草稿（需 If-Match；修订号 +1） */
+        post: operations["withdrawAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复制为新草稿（结构与件） */
+        post: operations["copyAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}/cells": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全部格（按顺序，≤5000，不分页）与依赖填充的 actions（发布、导出） */
+        get: operations["getAlbumCells"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:set-cells": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 放入、替换、移出、多格清空（原子，逐格期望值；修订号不加） */
+        post: operations["setAlbumCells"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 自动分配（对象动作 Job，结果即方案）；validate_only=true 为分配前检查 */
+        post: operations["allocateAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:apply-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 应用方案（原子，逐格核对，修订号 +1）；validate_only=true 判方案是否仍可应用 */
+        post: operations["applyAlbumPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}:export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出（Job；只限已发布的册，成功时 result.files[] 经 Job 下载） */
+        post: operations["exportAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/album-placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 件所在册位（按册 id；不含已删除的册） */
+        get: operations["listAlbumPlacements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/albums/{album_id}/candidates:search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 册格候选：该产品、不在本册的在库件（推荐优先再最新；只读） */
+        post: operations["searchAlbumCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/allocators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分配算子（平台的推荐优先在前，游戏的按声明顺序） */
+        get: operations["listAllocators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/exporters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出格式（平台的通用 ZIP 在前，游戏的按声明顺序） */
+        get: operations["listExporters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system-status": {
         parameters: {
             query?: never;
@@ -492,6 +767,90 @@ export interface components {
             import_key: string;
         };
         AttributeValue: string | number | boolean | (string | number)[];
+        /** @enum {string} */
+        AlbumState: "DRAFT" | "PUBLISHED";
+        AlbumCreation: {
+            name: string;
+            slots?: components["schemas"]["SlotDraft"][];
+        };
+        SlotDraft: {
+            name: string;
+            requirements: components["schemas"]["SlotRequirement"][];
+        };
+        /** @description 同一册位内 product_id 不重复、count ≥ 1（否则 422 VALIDATION_FAILED） */
+        SlotRequirement: {
+            product_id: string;
+            /** Format: int32 */
+            count: number;
+        };
+        AlbumPatch: {
+            name: string;
+        };
+        SlotsUpdate: {
+            slots: components["schemas"]["SlotInput"][];
+        };
+        SlotInput: {
+            name: string;
+            requirements: components["schemas"]["SlotRequirement"][];
+            id?: string;
+        };
+        AlbumCopy: {
+            name?: string;
+        };
+        CellChanges: {
+            changes: {
+                cell_id: string;
+                expected_item_id: string | null;
+                item_id: string | null;
+            }[];
+        };
+        AllocationRequest: {
+            allocator?: string;
+            mode: components["schemas"]["AllocationMode"];
+        };
+        /** @enum {string} */
+        AllocationMode: "EMPTY_ONLY" | "ALL";
+        PlanApplication: {
+            job_id: string;
+        };
+        ExportRequest: {
+            format: string;
+        };
+        CandidateQuery: {
+            id?: string[];
+            product_id: string;
+            grade?: string[];
+            recommended?: boolean;
+            producer_job_id?: string[];
+            source_item_id?: string;
+            conditions?: components["schemas"]["Condition"][];
+            q?: string;
+            /** Format: date-time */
+            created_at_from?: string;
+            /** Format: date-time */
+            created_at_to?: string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @default 50
+             */
+            page_size?: number;
+            /**
+             * @default [
+             *       "-recommended",
+             *       "-created_at"
+             *     ]
+             */
+            sort?: ("created_at" | "recommended" | "title" | "-created_at" | "-recommended" | "-title")[];
+            sort_attribute?: {
+                attribute: string;
+                order: components["schemas"]["SortOrder"];
+            };
+        };
         JobPage: {
             items: components["schemas"]["Job"][];
             /** Format: int64 */
@@ -574,13 +933,14 @@ export interface components {
             hint: string | null;
             retryable: boolean;
             detail?: string;
-            problems?: {
-                /** Format: int32 */
-                slot_index?: number;
-                cell_id?: string;
-                code: string;
-                message: string;
-            }[];
+            problems?: components["schemas"]["ExportProblem"][];
+        };
+        ExportProblem: {
+            /** Format: int32 */
+            slot_index?: number;
+            cell_id?: string;
+            code: string;
+            message: string;
         };
         Cost: {
             status: components["schemas"]["CostStatus"];
@@ -610,26 +970,21 @@ export interface components {
             }[];
             request_id: string;
             holders?: components["schemas"]["ObjectRef"][];
-            conflicts?: {
-                cell_id: string;
-                /** @enum {string} */
-                reason_code: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED";
-                expected_item_id: string | null;
-                actual_item_id: string | null;
-            }[];
-            problems?: {
-                /** Format: int32 */
-                slot_index?: number;
-                cell_id?: string;
-                code: string;
-                message: string;
-            }[];
+            conflicts?: components["schemas"]["CellConflict"][];
         };
         ObjectRef: {
             kind: components["schemas"]["ObjectKind"];
             id: string;
             name: string;
         };
+        CellConflict: {
+            cell_id: string;
+            reason_code: components["schemas"]["CellConflictReason"];
+            expected_item_id: string | null;
+            actual_item_id: string | null;
+        };
+        /** @enum {string} */
+        CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_DEACTIVATED";
         JobAttemptPage: {
             items: components["schemas"]["JobAttempt"][];
             /** Format: int64 */
@@ -1007,6 +1362,151 @@ export interface components {
             id: string;
             title: string;
             groups: components["schemas"]["Condition"][][];
+        };
+        AlbumRowPage: {
+            items: components["schemas"]["AlbumRow"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        AlbumRow: {
+            id: string;
+            name: string;
+            state: components["schemas"]["AlbumState"];
+            /** Format: int64 */
+            revision: number;
+            /** Format: int32 */
+            slot_count: number;
+            fill: components["schemas"]["AlbumFill"];
+            cover: {
+                item_id: string;
+            } | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            actions: {
+                copy: components["schemas"]["ActionState"];
+                delete: components["schemas"]["ActionState"];
+            };
+        };
+        AlbumFill: {
+            /** Format: int32 */
+            cell_count: number;
+            /** Format: int32 */
+            filled_count: number;
+        };
+        Album: {
+            id: string;
+            name: string;
+            state: components["schemas"]["AlbumState"];
+            /** Format: int64 */
+            revision: number;
+            slots: components["schemas"]["Slot"][];
+            published_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            deleted_at: string | null;
+            actions: {
+                edit: components["schemas"]["ActionState"];
+                withdraw: components["schemas"]["ActionState"];
+                allocate: components["schemas"]["ActionState"];
+                copy: components["schemas"]["ActionState"];
+                delete: components["schemas"]["ActionState"];
+            };
+        };
+        Slot: {
+            id: string;
+            name: string;
+            requirements: components["schemas"]["SlotRequirement"][];
+        };
+        SlotsCheck: {
+            /** @constant */
+            ok: true;
+            removed: components["schemas"]["RemovedCell"][];
+        };
+        RemovedCell: {
+            slot_id: string;
+            cell_id: string;
+            item: components["schemas"]["ItemSummary"];
+        };
+        AlbumCells: {
+            cells: components["schemas"]["Cell"][];
+            actions: {
+                publish: components["schemas"]["ActionState"];
+                export: components["schemas"]["ActionState"];
+            };
+        };
+        Cell: {
+            id: string;
+            slot_id: string;
+            product_id: string;
+            item: components["schemas"]["ItemSummary"] | null;
+        };
+        ChangedCells: {
+            cells: components["schemas"]["Cell"][];
+        };
+        PlacementPage: {
+            items: components["schemas"]["Placement"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        Placement: {
+            album: components["schemas"]["ObjectRef"];
+            album_state: components["schemas"]["AlbumState"];
+            slot_id: string;
+            /** Format: int32 */
+            slot_index: number;
+            cell_id: string;
+            item_id: string;
+        };
+        CandidatePage: {
+            items: components["schemas"]["ItemRow"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        AllocatorPage: {
+            items: components["schemas"]["Allocator"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        Allocator: {
+            id: string;
+            title: string;
+            description: string;
+            origin: components["schemas"]["Origin"];
+            product_ids: string[];
+            default: boolean;
+        };
+        ExporterPage: {
+            items: components["schemas"]["Exporter"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        Exporter: {
+            format: string;
+            title: string;
+            description: string;
+            origin: components["schemas"]["Origin"];
         };
         SystemStatus: {
             database: {
@@ -1429,6 +1929,66 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getJobFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+                job_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件字节（Content-Disposition 用 RFC 5987 filename*） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象已删除或已过期 */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2153,6 +2713,1298 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GradeLadder"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAlbums: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["AlbumState"][];
+                filled?: boolean;
+                q?: string;
+                created_at_from?: string;
+                created_at_to?: string;
+                updated_at_from?: string;
+                updated_at_to?: string;
+                sort?: ("updated_at" | "created_at" | "name" | "-updated_at" | "-created_at" | "-name")[];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumRowPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumCreation"];
+            };
+        };
+        responses: {
+            /** @description 已创建（带 ETag 与 Location） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renameAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["AlbumPatch"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setAlbumSlots: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotsUpdate"];
+            };
+        };
+        responses: {
+            /** @description 已设置（Album，修订号 +1）；validate_only=true 时为预检结果（ok: true, removed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotsCheck"] | components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publishAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdrawAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    copyAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumCopy"];
+            };
+        };
+        responses: {
+            /** @description 新草稿（带 ETag 与 Location） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAlbumCells: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumCells"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setAlbumCells: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CellChanges"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedCells"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    allocateAlbum: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationRequest"];
+            };
+        };
+        responses: {
+            /** @description validate_only=true 的检查结果（ok: true），或同一幂等键与参数的重放（Job，带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理（target = ALBUM / allocate） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    applyAlbumPlan: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanApplication"];
+            };
+        };
+        responses: {
+            /** @description 已应用（Album）；validate_only=true 时为检查结果（ok: true） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | components["schemas"]["Album"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportAlbum: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description 同一幂等键与参数的重放（Job，带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理（target = ALBUM / export） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAlbumPlacements: {
+        parameters: {
+            query: {
+                item_id: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchAlbumCandidates: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateQuery"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatePage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAllocators: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocatorPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listExporters: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExporterPage"];
                 };
             };
             /** @description 请求不合法（INVALID_REQUEST） */

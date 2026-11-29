@@ -1,8 +1,23 @@
 // Failure records (ADR-0014 §5): `{ code, title, hint, retryable, detail? }`; `retryable` is decided per failure, the
 // registry's value is only the default.
-import { type AppError, type ErrorRegistry, isAppError } from "@erp4/platform";
+import {
+  type AppError,
+  checkedExtensions,
+  type ErrorRegistry,
+  type ExportProblem,
+  FAILURE_EXTENSIONS,
+  isAppError,
+} from "@erp4/platform";
 
-export interface FailureRecord {
+/**
+ * Extension members a failure record may carry (ADR-0040 §1.5, the 「Job failure」 rows): each only under the codes
+ * registered for it in `FAILURE_EXTENSIONS` (`problems[]` under ALBUM_EXPORT_REJECTED).
+ */
+export interface FailureExtensions {
+  readonly problems?: ExportProblem[];
+}
+
+export interface FailureRecord extends FailureExtensions {
   readonly code: string;
   readonly title: string;
   readonly hint: string | null;
@@ -10,12 +25,24 @@ export interface FailureRecord {
   readonly detail?: string;
 }
 
-/** An execution's error as a checkpoint stores it (no class, so a replay does not depend on `instanceof`). */
+/**
+ * An execution's error as a checkpoint stores it: plain data, no class, so a replay does not depend on `instanceof`
+ * (ADR-0014 §5). `extensions` are the AppError's extension members, kept only when registered for the code.
+ */
 export interface StoredError {
   readonly code: string;
   readonly detail?: string;
   /** Overrides the registry's default. */
   readonly retryable?: boolean;
+  readonly extensions?: FailureExtensions;
+}
+
+/**
+ * The failure extension members of `code`, each checked against its registered schema. Throws ProblemMappingError for
+ * a member not registered for the code or not matching its schema: a programming error of the type that raised it.
+ */
+export function failureExtensionsOf(code: string, extensions: Readonly<Record<string, unknown>>): FailureExtensions {
+  return checkedExtensions(code, extensions, FAILURE_EXTENSIONS) as FailureExtensions;
 }
 
 export const COST_UNKNOWN = "COST_UNKNOWN";

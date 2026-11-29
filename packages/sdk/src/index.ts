@@ -1,5 +1,6 @@
 // @erp4/sdk: the only platform package games depend on. Pure declarations and types; no platform implementation.
 export { z } from "zod";
+export { allocateByCurve, allocationSelectors, curveAllocator, curveSelectors, EMPTY_REASONS } from "./allocation.ts";
 export type {
   AttributeConstraints,
   AttributeDeclaration,
@@ -20,8 +21,27 @@ export {
   type InputItem,
   type OrchestrationContext,
 } from "./context.ts";
+export {
+  type CandidateSelector,
+  type CurveDeclaration,
+  type CurveItem,
+  type CurveRange,
+  type CurveRow,
+  curveRowAt,
+  matchesRow,
+  meetsRow,
+  type RangeMiss,
+  rangeMisses,
+} from "./curves.ts";
 export * from "./enums.ts";
 export { defineErrors, type GameErrorDeclaration, GameFailure, isGameFailure } from "./errors.ts";
+export {
+  EXPORT_FILE_NAME_MAX,
+  EXPORT_FILE_TYPES,
+  type ExportFileProblem,
+  exportFileProblems,
+  zipEntryProblems,
+} from "./files.ts";
 export { type AnyJobDeclaration, defineGame, type GameDeclaration } from "./game.ts";
 export {
   type BatchJobDeclaration,
@@ -37,6 +57,7 @@ export {
 } from "./jobs.ts";
 export {
   type AllocationCandidate,
+  type AllocationCell,
   type AllocationInput,
   type AllocationOutput,
   type AllocatorDeclaration,
@@ -46,11 +67,14 @@ export {
   definePreference,
   definePreset,
   defineSchedule,
+  type EmptyReason,
   type ExporterDeclaration,
+  type ExportFile,
   type ExportOutput,
   type ExportProblem,
   type ExportSnapshot,
   type ExportSnapshotItem,
+  type ExportSnapshotSource,
   type PlayerDeclaration,
   type PreferenceDeclaration,
   type PresetDeclaration,

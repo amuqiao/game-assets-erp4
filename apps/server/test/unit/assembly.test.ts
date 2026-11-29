@@ -1,5 +1,13 @@
 import { defineModule } from "@erp4/platform";
-import { type AnyJobDeclaration, choice, type GameDeclaration, itemRef, type PresetDeclaration, z } from "@erp4/sdk";
+import {
+  type AnyJobDeclaration,
+  choice,
+  curveAllocator,
+  type GameDeclaration,
+  itemRef,
+  type PresetDeclaration,
+  z,
+} from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
 import { hostModule } from "../../host/assembly/host-module.ts";
@@ -300,6 +308,81 @@ describe("a broken game fails start-up with every problem at once", () => {
     expect(problemsOf(() => collect(input([broken])))).toEqual([
       'game card-lab job "deck.build": params references unknown product "ghost"',
       'game card-lab job "deck.build": parameter "lead" must be itemRef("card")',
+    ]);
+  });
+});
+
+// Curves are allocator and exporter parameters (ADR-0026 §4, ADR-0027 §3): the metadata `curves` carried by
+// `curveAllocator` (or set on an exporter) is checked against the products, and grades must be default grades.
+describe("curves named by allocators and exporters", () => {
+  test("a curve allocator over default grades and plain attributes is valid", () => {
+    const game: GameDeclaration = {
+      ...validGame(),
+      allocators: [
+        curveAllocator({
+          id: "power_curve",
+          title: "战力曲线",
+          description: "按档位与战力",
+          curve: {
+            product: "card",
+            initial: [{ key: "start", match: { grade: "A" } }],
+            cycle: [
+              { key: "ssr", match: { attributes: { rarity: "SSR" } }, ranges: { power: { min: 80 } } },
+              { key: "s", match: { grade: "S" } },
+            ],
+          },
+        }),
+      ],
+    };
+    expect(() => collect(input([game]))).not.toThrow();
+  });
+
+  test("unknown products, grades outside default_grades, unusable attributes and empty curves are reported", () => {
+    const game: GameDeclaration = {
+      ...validGame(),
+      allocators: [
+        {
+          ...curveAllocator({
+            id: "bad_curve",
+            title: "坏曲线",
+            description: "",
+            curve: {
+              product: "card",
+              initial: [
+                { key: "", match: { grade: "B" } },
+                { key: "x", match: { attributes: { tags: "hero", ghost: 1 } } },
+                { key: "y", match: { attributes: {} }, ranges: { name: { min: 1 }, power: {} } },
+              ],
+              cycle: [],
+            },
+          }),
+          products: ["deck"],
+        },
+      ],
+      exporters: [
+        {
+          format: "card-lab.curve",
+          title: "曲线检查",
+          description: "",
+          curves: [
+            { product: "ghost", initial: [], cycle: [] },
+            { product: "deck", initial: [], cycle: [] },
+          ],
+          export: () => ({ files: [] }),
+        },
+      ],
+    };
+    expect(problemsOf(() => collect(input([game])))).toEqual([
+      'game card-lab allocator "bad_curve": curve of card is for a product the allocator does not cover',
+      'game card-lab allocator "bad_curve": curve of card row 1 needs a key (1–40 characters)',
+      'game card-lab allocator "bad_curve": curve of card row 1 grade "B" is not a default grade of card',
+      'game card-lab allocator "bad_curve": curve of card row 2 attribute "tags" is not a scalar attribute of card',
+      'game card-lab allocator "bad_curve": curve of card row 2 attribute "ghost" is not a scalar attribute of card',
+      'game card-lab allocator "bad_curve": curve of card row 3 matches no attribute',
+      'game card-lab allocator "bad_curve": curve of card row 3 range "name" is not on a numeric attribute of card',
+      'game card-lab allocator "bad_curve": curve of card row 3 range "power" needs min or max, min ≤ max',
+      'game card-lab exporter "card-lab.curve": curve of ghost names unknown product "ghost"',
+      'game card-lab exporter "card-lab.curve": curve of deck has no row',
     ]);
   });
 });

@@ -25,18 +25,38 @@ describe("the generated document", () => {
     expect(checkOpenApi(document, context)).toEqual({ violations: [], devOperations: 0 });
   });
 
-  test("M1 and M2 deliver exactly their 5 + 16 endpoints", () => {
+  test("M1, M2 and M3 deliver exactly their 5 + 16 + 19 endpoints", () => {
     const delivered = inventory.rows.filter((r) => r.milestone === CONTRACT_MILESTONE).map((r) => r.id);
-    expect(CONTRACT_MILESTONE).toBe("M2");
+    expect(CONTRACT_MILESTONE).toBe("M3");
     expect(delivered.sort()).toEqual(
-      ["G4", "G9", "J1", "J2", "J3", "J5", "J6", "J11", "I2", "I3", "I4", "I5", "I6", "I7", "I11", "L2"].sort(),
+      [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A6",
+        "A7",
+        "A8",
+        "A9",
+        "A10",
+        "A11",
+        "A12",
+        "A14",
+        "A16",
+        "A17",
+        "A18",
+        "A19",
+        "G6",
+        "G7",
+        "J12",
+      ].sort(),
     );
     const operations = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`),
     );
     expect(operations.sort()).toEqual(
       inventory.rows
-        .filter((r) => r.milestone === "M1" || r.milestone === "M2")
+        .filter((r) => ["M1", "M2", "M3"].includes(r.milestone))
         .map((r) => `${r.method} ${r.path}`)
         .sort(),
     );

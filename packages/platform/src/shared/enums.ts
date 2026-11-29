@@ -101,5 +101,6 @@ export const CELL_CONFLICT_REASONS = [
   "ITEM_ALREADY_IN_ALBUM",
   "PRODUCT_MISMATCH",
   "ITEM_DELETED",
+  "PRODUCT_DEACTIVATED",
 ] as const;
 export type CellConflictReason = (typeof CELL_CONFLICT_REASONS)[number];

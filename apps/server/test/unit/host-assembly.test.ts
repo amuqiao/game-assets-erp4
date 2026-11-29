@@ -22,8 +22,8 @@ describe("assembleHost", () => {
       engine,
     });
     expect([...host.assembled.services.keys()]).toEqual(["jobs", "games", "items", "production"]);
-    // Modules build dependencies first, ties in listing order: jobs, games, items (depends on games), production;
-    // production builds no routes (the Job interface is the jobs module's).
+    // Modules build dependencies first, ties in listing order: jobs, games, items (depends on games), production,
+    // albums; production builds no routes (the Job interface is the jobs module's), albums no service yet.
     expect(host.assembled.routes.map((r) => `${r.owner} ${r.value.method} ${r.value.url}`)).toEqual([
       "module jobs GET /api/games/:game_id/jobs",
       "module jobs POST /api/games/:game_id/jobs",
@@ -31,6 +31,7 @@ describe("assembleHost", () => {
       "module jobs POST /api/games/:game_id/jobs/:job_id([^:/]+)::retry",
       "module jobs POST /api/games/:game_id/jobs/:job_id([^:/]+)::cancel",
       "module jobs GET /api/games/:game_id/jobs/:job_id/attempts",
+      "module jobs GET /api/games/:game_id/jobs/:job_id/files/:name",
       "module games GET /api/games",
       "module games GET /api/games/:game_id/products",
       "module games GET /api/games/:game_id/job-types",
@@ -44,6 +45,24 @@ describe("assembleHost", () => {
       "module items GET /api/games/:game_id/items/:item_id/content",
       "module items GET /api/games/:game_id/items/:item_id/report",
       "module items GET /api/games/:game_id/grade-ladders/:product_id",
+      "module albums GET /api/games/:game_id/albums",
+      "module albums POST /api/games/:game_id/albums",
+      "module albums GET /api/games/:game_id/albums/:album_id",
+      "module albums PATCH /api/games/:game_id/albums/:album_id",
+      "module albums DELETE /api/games/:game_id/albums/:album_id",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::set-slots",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::publish",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::withdraw",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::copy",
+      "module albums GET /api/games/:game_id/albums/:album_id/cells",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::set-cells",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::allocate",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::apply-plan",
+      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::export",
+      "module albums GET /api/games/:game_id/album-placements",
+      "module albums POST /api/games/:game_id/albums/:album_id/candidates::search",
+      "module albums GET /api/games/:game_id/allocators",
+      "module albums GET /api/games/:game_id/exporters",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],

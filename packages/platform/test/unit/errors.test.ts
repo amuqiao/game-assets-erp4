@@ -4,7 +4,13 @@ import { AppError } from "../../src/errors/app-error.ts";
 import { errorDefinitionProblems } from "../../src/errors/definition.ts";
 import { fieldErrorsFromZod, jsonPointer } from "../../src/errors/field-errors.ts";
 import { PLATFORM_ERRORS } from "../../src/errors/platform-errors.ts";
-import { internalProblem, ProblemMappingError, problemOf } from "../../src/errors/problem.ts";
+import {
+  checkedExtensions,
+  FAILURE_EXTENSIONS,
+  internalProblem,
+  ProblemMappingError,
+  problemOf,
+} from "../../src/errors/problem.ts";
 import { createErrorRegistry } from "../../src/errors/registry.ts";
 
 const registry = createErrorRegistry([
@@ -132,6 +138,16 @@ describe("problems", () => {
     expect(map(new AppError("VALIDATION_FAILED", { extensions: { title: "x" } }))).toThrow(ProblemMappingError);
     expect(map(new AppError("NO_SUCH_CODE"))).toThrow("not registered");
     expect(map(new AppError("ALBUM_CHANGED"))).toThrow("no HTTP status");
+  });
+
+  test("a member registered for Job failures is checked on failures and never shown on an HTTP problem", () => {
+    const problems = [{ cell_id: "c1", code: "EXAMPLE_TOO_SHORT", message: "太短" }];
+    expect(checkedExtensions("ALBUM_EXPORT_REJECTED", { problems }, FAILURE_EXTENSIONS)).toEqual({ problems });
+    expect(() => checkedExtensions("ALBUM_EXPORT_REJECTED", { problems })).toThrow(ProblemMappingError);
+    expect(() => checkedExtensions("ALBUM_CHANGED", { problems }, FAILURE_EXTENSIONS)).toThrow(ProblemMappingError);
+    expect(() => checkedExtensions("ALBUM_EXPORT_REJECTED", { problems: [{ code: 1 }] }, FAILURE_EXTENSIONS)).toThrow(
+      ProblemMappingError,
+    );
   });
 
   test("the internal problem says nothing about the cause", () => {

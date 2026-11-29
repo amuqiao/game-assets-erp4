@@ -28,7 +28,7 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 
 表名到此为止；列、索引与约束写在模块 README 与迁移里。
 
-依赖方向：`games` ← `items` ← `production`、`images`；`items` ← `albums`；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 依赖 `items`、`albums` 的登记；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 注入给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
+依赖方向：`games` ← `items` ← `production`、`images`；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 依赖 `items`、`albums` 的登记；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 注入给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
 
 ### 2. 跨模块协作
 

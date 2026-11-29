@@ -11,7 +11,7 @@ import {
   savepoint,
   type Tx,
 } from "@erp4/platform";
-import type { AnyJobType, InputRef } from "../contract/define.ts";
+import type { AnyJobType, CallerPrecheck, InputRef } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { paramsHash } from "../domain/canonical.ts";
 import { deadlineOf } from "../domain/deadline.ts";
@@ -34,6 +34,13 @@ export interface SubmitRequest {
   readonly inputs?: readonly InputRef[];
   /** The caller's part of the frozen basis (selected preference, rules snapshot...); the engine adds the fingerprint. */
   readonly basis?: Readonly<Record<string, unknown>>;
+  /**
+   * Set by object-action endpoints (`:allocate`, `:export`) only: an `OBJECT_ACTION` type is admitted only with it, so
+   * `POST /jobs` refuses one with JOB_TYPE_NOT_SUBMITTABLE whatever the request source (ADR-0014 §2, ADR-0010 §2).
+   */
+  readonly via_object_action?: true;
+  /** The caller's precondition check, run after the replay and before the admission hook (ADR-0014 §3). */
+  readonly precheck?: CallerPrecheck;
 }
 
 /** A request that passed validation: the parsed parameters and what admission derives from them. */
@@ -163,6 +170,9 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
  * rows and the enqueue (skipped when validating, whose savepoint is rolled back anyway).
  */
 async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue: boolean): Promise<Admitted> {
+  // Declared in M3 step 1 (the object-action entry and the caller's precheck); the engine honours them from M3 step 3.
+  if (request.via_object_action !== undefined || request.precheck !== undefined)
+    throw new AppError("NOT_IMPLEMENTED", { detail: "对象动作提交入口与调用方前置检查在 M3 第 3 步实现" });
   typeFor(core, request, "root");
   const key = request.idempotency_key;
   if (key !== undefined) {

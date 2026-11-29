@@ -14,6 +14,7 @@
     "@erp4/game-example": "workspace:*",
     "@erp4/jobs": "workspace:*",
     "@erp4/migrations": "workspace:*",
+    "@erp4/mod-albums": "workspace:*",
     "@erp4/mod-games": "workspace:*",
     "@erp4/mod-items": "workspace:*",
     "@erp4/mod-production": "workspace:*",

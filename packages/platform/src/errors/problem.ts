@@ -19,19 +19,34 @@ export interface Problem {
   readonly [member: string]: unknown;
 }
 
-/** One named extension member: which codes may carry it and the schema of its value. */
+/**
+ * One named extension member: which codes may carry it, the schema of its value and where it appears (ADR-0040 §1.5
+ * 「出现在」): on an HTTP problem, or on a Job's `failure` record.
+ */
 export interface ProblemExtension {
   readonly member: string;
   readonly codes: readonly string[];
   readonly schema: z.ZodType;
+  readonly in: "PROBLEM" | "FAILURE";
 }
 
 /** The registered extension members (ADR-0040 §1.5); the OpenAPI rule test allows nothing else. */
 export const PROBLEM_EXTENSIONS: readonly ProblemExtension[] = [
-  { member: "holders", codes: ["ITEM_HAS_HOLDERS"], schema: z.array(ObjectRef) },
-  { member: "conflicts", codes: ["ALBUM_CELL_CONFLICT", "ALLOCATION_PLAN_STALE"], schema: z.array(CellConflict) },
-  { member: "problems", codes: ["ALBUM_EXPORT_REJECTED"], schema: z.array(ExportProblem) },
+  { member: "holders", codes: ["ITEM_HAS_HOLDERS"], schema: z.array(ObjectRef), in: "PROBLEM" },
+  {
+    member: "conflicts",
+    codes: ["ALBUM_CELL_CONFLICT", "ALLOCATION_PLAN_STALE"],
+    schema: z.array(CellConflict),
+    in: "PROBLEM",
+  },
+  { member: "problems", codes: ["ALBUM_EXPORT_REJECTED"], schema: z.array(ExportProblem), in: "FAILURE" },
 ];
+
+/** The members an HTTP problem may carry. */
+export const HTTP_PROBLEM_EXTENSIONS = PROBLEM_EXTENSIONS.filter((e) => e.in === "PROBLEM");
+
+/** The members a Job failure record may carry (the engine checks them the same way, ADR-0014 §5). */
+export const FAILURE_EXTENSIONS = PROBLEM_EXTENSIONS.filter((e) => e.in === "FAILURE");
 
 const BASE_MEMBERS = new Set(["type", "title", "status", "detail", "code", "errors", "request_id"]);
 
@@ -50,7 +65,7 @@ export class ProblemMappingError extends Error {
 export function checkedExtensions(
   code: string,
   extensions: Readonly<Record<string, unknown>>,
-  registered: readonly ProblemExtension[] = PROBLEM_EXTENSIONS,
+  registered: readonly ProblemExtension[] = HTTP_PROBLEM_EXTENSIONS,
 ): Record<string, unknown> {
   const members: Record<string, unknown> = {};
   for (const [member, value] of Object.entries(extensions)) {

@@ -1,7 +1,7 @@
 // The HTTP server as every listener builds it: Fastify with zod validation (fastify-zod-openapi compilers), the
-// OpenAPI document when asked, the request context, local access checks, problem+json handling and the
-// multipart/form-data parser, in that order. Multipart bodies are not attached: a route that accepts one reads its
-// parts with its own limits (`request.parts({ limits })`, e.g. `items:import`, ADR-0018 §3).
+// OpenAPI document when asked, the request context, local access checks, problem+json handling, the
+// multipart/form-data parser and the JSON Merge Patch parser, in that order. Multipart bodies are not attached: a
+// route that accepts one reads its parts with its own limits (`request.parts({ limits })`, ADR-0018 §3).
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyServerOptions, LogController } from "fastify";
 import { type FastifyZodOpenApiTypeProvider, serializerCompiler, validatorCompiler } from "fastify-zod-openapi";
@@ -59,5 +59,11 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
   await app.register(localAccessPlugin, options.access ?? {});
   await app.register(problemsPlugin, { errors: options.errors });
   await app.register(multipart);
+  // JSON Merge Patch bodies (RFC 7396, ADR-0040 §1.2 `PATCH`) are JSON: parsed like application/json, same guards.
+  app.addContentTypeParser(
+    "application/merge-patch+json",
+    { parseAs: "string" },
+    app.getDefaultJsonParser("error", "error"),
+  );
   return app;
 }

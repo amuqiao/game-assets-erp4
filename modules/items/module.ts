@@ -3,6 +3,7 @@
 // and judge `matched` through it) and the routes I2–I7, I11, L2.
 import type { GamesService } from "@erp4/mod-games";
 import {
+  AppError,
   type Audit,
   blobKey,
   type Database,
@@ -49,6 +50,11 @@ export interface ItemsPartsOptions {
   readonly games: Pick<GamesService, "deactivatedProducts">;
   readonly importMaxBytes: number;
 }
+
+/** Only on the `m3` branch: a service method declared by M3 step 1 and implemented by M3 step 2. */
+const declaredForM3 = (method: string) => async (): Promise<never> => {
+  throw new AppError("NOT_IMPLEMENTED", { detail: `ItemsService.${method} 在 M3 第 2 步实现` });
+};
 
 /** The wired parts: stores, use-case dependencies, the service and the routes (tests use the same wiring). */
 export function itemsParts(options: ItemsPartsOptions) {
@@ -97,6 +103,10 @@ export function itemsParts(options: ItemsPartsOptions) {
     },
     syncGradeLadders: (tx, syncOptions) =>
       syncGradeLadders(tx, { registry: options.registry, catalogs: catalog, items, ladders }, syncOptions),
+    searchCandidates: declaredForM3("searchCandidates"),
+    selectCandidates: declaredForM3("selectCandidates"),
+    snapshotItems: declaredForM3("snapshotItems"),
+    directSources: declaredForM3("directSources"),
   };
   const useCases: ItemsUseCases = {
     requireGame: (gameId) => void catalog.game(gameId),

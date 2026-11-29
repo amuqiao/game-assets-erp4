@@ -46,7 +46,7 @@ export default defineGame({
 分配算子与导出器（ADR-0026，agent 裁决，M3）：
 - 两者的声明带可选元数据 `curves?: CurveDeclaration[]`；用 SDK 的曲线辅助函数（如 `curveAllocator(curve)`）构造时自动带上，游戏不手写。
 - 分配输入 `AllocationInput`：全部格（每格带 `target: boolean`）、`mode`、候选件（`EMPTY_ONLY` 时排除本册已放的件，`ALL` 时包含）；输出对**每个目标格恰好一条**（件或留空原因），漏格或多出非目标格即 `ALLOCATION_RESULT_INVALID`；平台随后规范化（去掉 `item_id == from_item_id`、`ALL` 下原件未被分走的 `null` 规范为保留原件、缺货留空条目保留），并按应用后的整册状态校验不重复（ADR-0026 §3，agent 裁决，M3 审查）。
-- 曲线分配辅助按曲线行自动生成候选选择器 `{ product, match: Condition[], limit: T }`（T = 该产品目标格数，按行条件去重），平台把条件下推到 `items` 的条件编译器后取前 T 件（先匹配后限量）；非曲线产品取该产品前 T 件；游戏不手写选择器（ADR-0026 §3，agent 裁决，M3 审查）。
+- 曲线分配辅助按曲线行自动生成候选选择器 `{ product, match: Condition[], grade?, limit: T }`（`grade` 用于按档位匹配的行：条件结构只表达属性，agent 裁决，M3 第 1 步）（T = 该产品目标格数，按行条件去重），平台把条件下推到 `items` 的条件编译器后取前 T 件（先匹配后限量）；非曲线产品取该产品前 T 件；游戏不手写选择器（ADR-0026 §3，agent 裁决，M3 审查）。
 - 导出快照 `ExportSnapshotItem` 除原件字节与 `sha256` 外，含 `title`、`recommended`、`sources: [{ role, position, item_id }]`（指向快照里的直接来源件）。
 - 导出器输出 `{ files }` 的文件名须唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 内条目路径同样要求；平台在叶子步骤里校验，不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`（ADR-0014 §6，agent 裁决，M3 审查）。
 
