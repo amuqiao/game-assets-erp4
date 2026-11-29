@@ -16,6 +16,7 @@ import {
   itemId,
 } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
+import { PLAYERS, playShare } from "./play-fixtures.ts";
 import { renderApp } from "./render.tsx";
 
 // msw reads `:name` in a path as a parameter, so the custom methods are matched by regular expressions.
@@ -452,4 +453,37 @@ test("stored views that no longer parse are dropped with a notice", async () => 
   renderApp("/games/card-lab/items");
   expect(await screen.findByText("本机保存的常用视图已损坏，已丢弃")).toBeDefined();
   expect(localStorage.getItem(ITEM_VIEWS)).toBeNull();
+});
+
+test("a card offers 试玩 by the row's actions.play; playing opens the dialog, not the item", async () => {
+  const shares: unknown[] = [];
+  server.use(
+    http.get("/api/games/card-lab/players", () => HttpResponse.json(PLAYERS)),
+    http.post(/\/api\/games\/card-lab\/items:search$/, () =>
+      HttpResponse.json({
+        ...page(
+          CARD_ROWS.map((row, n) => (n === 0 ? { ...row, actions: { ...row.actions, play: { allowed: true } } } : row)),
+        ),
+        page_size: 50,
+      }),
+    ),
+    http.post("/api/games/card-lab/play-shares", async ({ request }) => {
+      shares.push(await request.json());
+      return HttpResponse.json(playShare("PLAY", 1, false), { status: 201 });
+    }),
+  );
+  const router = renderApp('/games/card-lab/items?view="card"');
+  const cards = await screen.findByRole("region", { name: "卡片视图" });
+  const buttons = await within(cards).findAllByRole("button", { name: /试玩/ });
+  expect(buttons).toHaveLength(3);
+  // 第二张卡的件不能试玩：按钮不可用。
+  expect(buttons[1]?.hasAttribute("disabled")).toBe(true);
+  await waitFor(() => {
+    expect(buttons[0]?.hasAttribute("disabled")).toBe(false);
+    expect(buttons[0]?.className).not.toContain("loading");
+  });
+  fireEvent.click(buttons[0] as HTMLElement);
+  expect((await screen.findByText("试玩：fire-21-1")).closest("[role=dialog]")).not.toBeNull();
+  expect(shares).toEqual([{ item_id: itemId(1), player_id: "card_play", purpose: "PLAY", ttl_hours: 2 }]);
+  expect(router.state.location.search).toEqual({ view: "card" });
 });

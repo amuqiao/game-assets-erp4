@@ -164,3 +164,31 @@ test("a row opens its item in the drawer", async () => {
   await waitFor(() => expect(router.state.location.search).toEqual({ open: `item:${itemId(1)}` }));
   expect(await screen.findByRole("dialog")).toBeDefined();
 });
+
+test("创建时间 and 件 filter the list through P2's created_at_from and item_id, each with a chip", async () => {
+  const router = renderApp("/games/card-lab/play-shares");
+  await screen.findAllByText("fire-21-1");
+  const before = Date.now();
+  fireEvent.mouseDown(
+    within(screen.getByLabelText("创建时间").closest(".ant-select") as HTMLElement).getByRole("combobox"),
+  );
+  fireEvent.click(await screen.findByText("最近 24 小时"));
+  await waitFor(() => expect(router.state.location.search).toHaveProperty("from"));
+  const from = Date.parse(String((router.state.location.search as { from?: string }).from));
+  expect(Math.abs(from - (before - 86_400_000))).toBeLessThan(10_000);
+  await waitFor(() => expect(queries.at(-1)?.get("created_at_from")).not.toBeNull());
+  expect(screen.getByText(/^创建于 .* 之后$/)).toBeDefined();
+
+  const input = screen.getByRole("searchbox", { name: "件 id" });
+  fireEvent.change(input, { target: { value: "not-an-id" } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  fireEvent.keyUp(input, { key: "Enter", keyCode: 13 });
+  expect(router.state.location.search).not.toHaveProperty("item");
+  fireEvent.change(input, { target: { value: itemId(1) } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  fireEvent.keyUp(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(router.state.location.search).toHaveProperty("item", itemId(1)));
+  await waitFor(() => expect(queries.at(-1)?.get("item_id")).toBe(itemId(1)));
+  // 筛选标签用返回行里的件标题称呼它。
+  expect(await screen.findByText("件：fire-21-1")).toBeDefined();
+});
