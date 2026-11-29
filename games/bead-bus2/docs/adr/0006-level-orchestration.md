@@ -36,7 +36,7 @@
 | `count` | 产出几件，1–3，默认 1 |
 | `target_grade` | 平台保留键，可选；给了必须等于曲线行的档位，不等 → 步骤①失败 `BEAD_BUS2_TARGET_GRADE_MISMATCH`（游戏没有受理钩子，只能在执行第一步校验） |
 
-`bead_bus2.levels_make` 参数：`entries: [{ artwork, position, seed? }]`（1–8 条）、`seed`（必填整数）、`seed_budget`、`count`。纯函数 `plan` 为每条写出**显式** `seed`（条目自带的优先，否则 `SplitMix64(批量 seed)` 的第 i 个输出），批量重新提交得到同样的关卡。**一批出关只出同一档**（主 agent 裁决，3C）：`select: MATCHED` 的 `target_grade` 是批量的整批参数（平台必填、交给每一条），`plan` 不能写平台保留键；条目的关序所在曲线行的档位与批量档位不一致时，该条在 `level_make` 第一步以 `BEAD_BUS2_TARGET_GRADE_MISMATCH` 失败（批量里的条目是可选子，其余条目照常）。要出不同档的关，按档分批提交。
+`bead_bus2.levels_make` 参数：`entries: [{ artwork, position, seed? }]`（1–8 条）、`seed`（必填整数）、`seed_budget`、`count`。纯函数 `plan` 为每条写出**显式** `seed`（条目自带的优先，否则 `SplitMix64(批量 seed)` 的第 i 个输出），批量重新提交得到同样的关卡。**一批出关只出同一档**（主 agent 裁决，3C）：`select: MATCHED` 的 `target_grade` 是批量的整批参数（平台必填、交给每一条），`plan` 不能写平台保留键；条目的关序所在曲线行的档位与批量档位不一致时，该条在 `level_make` 第一步以 `BEAD_BUS2_TARGET_GRADE_MISMATCH` 失败；按平台批量语义（ADR-0015 §7）其余条目照常跑完，批量随之失败（失败码同该条，`detail` 写明条目调用键），什么也不选交。要出不同档的关，按档分批提交。
 
 ### 2. 步骤
 
@@ -180,3 +180,4 @@
 - **挑选的距离与排序键**（`src/server/make/pick.ts`、`src/shared/grading.ts`）：(命中, 有精测读数, 离档位区间的距离 `tierDistance`, 离区间中心的归一距离 `centerDistance`, 种子序号)，距离用精测读数，没有时用便宜档。`centerDistance` = 三个指标各自 |值 − 中心| ÷ 半宽之和：胜率的单边区间用 [0, 1] 补齐另一端（如挑战 `pGreedy ≤ 0.45` 按 [0, 0.45]）；`critical` 只有下界时没有中心，该项记 0；区间退化为一点（如入门 `pGreedy = 1`、`critical = 0`）时该项记 0。§2 表里「离区间中心的归一距离」只用于命中候选之间排先后，未命中的先按离区间的距离排。
 - **产出**：只取有精测读数的候选（属性里的读数都来自精测，`readings_exact` 说明是全枚举还是便宜档 1 024 局）；可解候选少于 `count` 时少产出。可解候选全部精测读数为空时也记 `BEAD_BUS2_NO_SOLVABLE_LEVEL`（详情写明）。属性 `seed` 是根的生成种子（参数 `seed` 或 `ctx.seed()`），凭它与参数复现；`title` 为「<画作标题>·第 N 关」。落件前用读取器读回规范 JSON，不过即 `PRODUCTION_OUTPUT_INVALID`（缺陷，不会在正常路径出现），属性的量取自读回的关卡。
 - **报告**（`src/server/make/report.ts`）：块依次为 目标（行、档位、等待上限、量的区间、判档指标区间）/ 结论（命中，或未命中逐条「指标 = 值，区间 …，偏易 / 偏难」）/ 选中候选 / 候选表（每个种子一行，含便宜档读数、精测方式与读数、距离、差在哪条、是否选中）/ 停止原因 / 选中理由。产出多件时每件一份报告，选中理由写名次。
+- **实测（3C，Apple M5，单线程，编排夹具里本进程跑子 Job；设计包降采样画作，每行 4–5 张 × 种子 1–4，`seed_budget` 32、`count` 1）**：全部在第 1 波（8 个种子）停，精测命中率 100%；每关 4 个 search + 5–8 个 measure 子 Job。单关耗时 p50 / 最长：p1 入门 17 ms / 29 ms，p4 休闲 2.1 s / 4.8 s，p8 休闲 1.4 s / 2.2 s，c3 挑战 1.6 s / 6.4 s。harness（真实 worker、`jobs.compute` 1 线程、假供应商 fake-multi 的画作）：入门三关一批 2.4 s，p4 休闲单关 1.6 s（精测命中 5 个），c3 挑战单关 2.0 s（4 列 29 车，全枚举 3 520 状态，精测命中 8 个）。降采样画作偏乐观，正式命中率以真实生图画作重测。设计包画作 sailboat-lighthouse 的 c3 网格按 2B 的逐色可拆判据不可派生（13、14 颗拆不成 8–12 座），出关第一步即 `BEAD_BUS2_ARTWORK_NOT_ADMITTED`。

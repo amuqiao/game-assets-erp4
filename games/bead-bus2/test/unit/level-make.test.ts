@@ -160,7 +160,7 @@ describe("failures", () => {
     const failing = async (child: FakeSubmittedChild): Promise<ChildOutcome> =>
       child.callKey === "measure:3" ? { state: "FAILED", job_id: "job-m3", code: "JOB_TIMEOUT" } : playChild(child);
     const failure = await failureOf(
-      runMake({ position: 4, seed: 7 }, p4, {
+      runMake({ position: 1, seed: 7 }, p1, {
         children: failing,
         onSubmitted: (s) => {
           first = [...s];
@@ -171,9 +171,9 @@ describe("failures", () => {
     expect(failure.detail).toMatch(/^measure:3/);
     // The manual retry submits the same children under the same keys with the same parameters (the engine reuses the
     // succeeded ones after checking the parameter hash), and ends as a clean run does.
-    const retry = await runMake({ position: 4, seed: 7 }, p4);
+    const retry = await runMake({ position: 1, seed: 7 }, p1);
     expect(retry.submitted.slice(0, first.length)).toEqual(first);
-    const clean = await runMake({ position: 4, seed: 7 }, p4);
+    const clean = await runMake({ position: 1, seed: 7 }, p1);
     expect(bytesOf(retry.output)).toEqual(bytesOf(clean.output));
   });
 

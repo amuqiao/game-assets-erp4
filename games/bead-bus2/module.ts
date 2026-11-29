@@ -340,7 +340,7 @@ export const levelMeasure = defineJob({
 
 /**
  * 批量出关（B2-0006 §1）：每条一个出关，plan 写显式种子，重新提交得到同样的关卡；只选交命中目标档的。一批只出同一档
- * （主 agent 裁决，3C）：目标档位是整批参数，条目的行档位不符时该条在出关第一步失败。
+ * （主 agent 裁决，3C）：目标档位是整批参数，条目的行档位不符时该条在出关第一步失败，批量随之失败。
  */
 export const levelsMake = defineJob({
   type: "bead_bus2.levels_make",
