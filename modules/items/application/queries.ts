@@ -3,7 +3,16 @@
 // files, and a product's grade ladder.
 import { AppError, type BlobRef, type ErrorRegistry, etagOf, type Page, pageResult, type Tx } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
-import type { ItemQuery, ItemRow, ItemSummary } from "../contract/index.ts";
+import type {
+  CandidateFacts,
+  CandidateQuery,
+  CandidateSelection,
+  DirectSource,
+  ItemQuery,
+  ItemRow,
+  ItemSummary,
+  SnapshotItem,
+} from "../contract/index.ts";
 import { checkSortAttribute, resolveConditions } from "../domain/conditions.ts";
 import { digestOf } from "../domain/digest.ts";
 import { type Issue, issue } from "../domain/issues.ts";
@@ -153,7 +162,7 @@ async function recordOf(tx: Tx, deps: QueryDeps, gameId: string, itemId: string)
 }
 
 /** Position as the API shows it: null for a single role (stored 0), the order within a many-role. */
-function apiPosition(catalog: Catalog, productId: string, role: string, position: number): number | null {
+export function apiPosition(catalog: Catalog, productId: string, role: string, position: number): number | null {
   const declared = catalog.product(productId)?.sources.find((s) => s.role === role);
   if (declared === undefined) return position;
   return declared.many === null ? null : position;
@@ -270,6 +279,153 @@ export async function gradeLadder(tx: Tx, deps: QueryDeps, game: GameDeclaration
     },
   };
   return { view, etag: etagOf(row.revision, code === null ? "" : code.digest, digestOf(row.grades)) };
+}
+
+/**
+ * A19 (ADR-0026 §2): `items:search` narrowed to live items of the query's product, leaving out `exclude` (the items
+ * already in the album); the total counts with the exclusion. Same validation and problems as `items:search`.
+ */
+export async function searchCandidates(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  query: CandidateQuery,
+  exclude: readonly string[],
+): Promise<Page<ItemRow>> {
+  const game = deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const filter: ItemFilter = { ...filterOf(catalog, query, null), include_deleted: false, exclude };
+  const order = orderOf(catalog, query);
+  const { rows, total } = await deps.items.search(tx, {
+    filter,
+    order,
+    offset: (query.page - 1) * query.page_size,
+    limit: query.page_size,
+  });
+  return pageResult(await rowsOf(tx, deps, game, catalog, rows), total, query);
+}
+
+/** The business picking order of candidates: recommended first, then newest (then id, newest first). */
+const PICKING_ORDER: readonly OrderKey[] = [
+  { kind: "recommended", desc: true },
+  { kind: "created_at", desc: true },
+];
+
+/**
+ * An allocation's candidates (ADR-0026 §3): per selector, its conditions compiled by the same compiler as queries and
+ * ladders and matched in SQL before the limit. A selector naming an unknown product is PRODUCT_NOT_FOUND; conditions
+ * that do not fit the product are VALIDATION_FAILED at `/selectors/<i>/conditions/...`.
+ */
+export async function selectCandidates(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  selectors: readonly CandidateSelection[],
+  exclude: readonly string[],
+): Promise<CandidateFacts[][]> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const filters: ItemFilter[] = [];
+  const issues: Issue[] = [];
+  for (const [index, selector] of selectors.entries()) {
+    const product = catalog.product(selector.product_id);
+    if (product === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: selector.product_id });
+    const check = resolveConditions(catalog, product, selector.conditions);
+    if (!check.ok) {
+      issues.push(...check.issues.map((i) => ({ ...i, path: ["selectors", index, "conditions", ...i.path] })));
+      continue;
+    }
+    filters.push({
+      game_id: gameId,
+      product_id: product.id,
+      ...(selector.grade === undefined ? {} : { grades: [selector.grade] }),
+      conditions: check.resolved,
+      include_deleted: false,
+      exclude,
+    });
+  }
+  if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues);
+  const picked: CandidateFacts[][] = [];
+  for (const [index, filter] of filters.entries()) {
+    const limit = selectors[index]?.limit ?? 0;
+    const records = await deps.items.pick(tx, filter, PICKING_ORDER, limit);
+    picked.push(
+      records.map((r) => ({
+        id: r.id,
+        product_id: r.product_id,
+        attributes: r.attributes,
+        grade: r.grade,
+        recommended: r.recommended,
+        created_at: r.created_at,
+      })),
+    );
+  }
+  return picked;
+}
+
+/** Items among `ids` as an export snapshot reads them (deleted ones included), in input order. */
+export async function snapshotItems(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  ids: readonly string[],
+): Promise<SnapshotItem[]> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const byId = new Map((await deps.items.records(tx, gameId, ids.filter(isItemId))).map((r) => [r.id, r]));
+  return ids.flatMap((id) => {
+    const r = byId.get(id.toLowerCase());
+    return r === undefined
+      ? []
+      : [
+          {
+            id: r.id,
+            product_id: r.product_id,
+            title: titleOf(catalog, r),
+            grade: r.grade,
+            recommended: r.recommended,
+            attributes: r.attributes,
+            content: r.content,
+            deleted_at: r.deleted_at,
+          },
+        ];
+  });
+}
+
+/** Direct sources of the game's items among `ids`: by item in input order, then role, then position. */
+export async function directSources(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  ids: readonly string[],
+): Promise<DirectSource[]> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const records = await deps.items.records(tx, gameId, ids.filter(isItemId));
+  const productOf = new Map(records.map((r) => [r.id, r.product_id]));
+  const order = new Map(
+    ids
+      .map((id) => id.toLowerCase())
+      .filter((id) => productOf.has(id))
+      .map((id, index) => [id, index] as const),
+  );
+  const links = await deps.items.sourcesOf(tx, [...order.keys()]);
+  return links
+    .sort((a, b) =>
+      a.item_id !== b.item_id
+        ? (order.get(a.item_id) ?? 0) - (order.get(b.item_id) ?? 0)
+        : a.role !== b.role
+          ? a.role < b.role
+            ? -1
+            : 1
+          : a.position - b.position,
+    )
+    .map((l) => ({
+      item_id: l.item_id,
+      role: l.role,
+      position: apiPosition(catalog, productOf.get(l.item_id) ?? "", l.role, l.position),
+      source_item_id: l.source_item_id,
+    }));
 }
 
 export { summaryOf, thumbnailsOf };
