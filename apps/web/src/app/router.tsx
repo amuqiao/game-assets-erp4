@@ -16,6 +16,10 @@ import {
 import { Alert, Button, Result, Skeleton } from "antd";
 import { errorTitle } from "../api/client.ts";
 import { useGames } from "../api/queries/games.ts";
+import { AlbumEditorPage } from "../pages/album-editor/page.tsx";
+import { albumEditorSearch } from "../pages/album-editor/search.ts";
+import { AlbumsPage } from "../pages/albums/page.tsx";
+import { albumsSearch } from "../pages/albums/search.ts";
 import { GameIntegrationPage } from "../pages/game-integration/page.tsx";
 import { integrationSearch } from "../pages/game-integration/search.ts";
 import { HomePage } from "../pages/home/page.tsx";
@@ -148,6 +152,22 @@ const itemRoute = createRoute({
   component: ItemPage,
 });
 
+const albumsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "albums",
+  validateSearch: albumsSearch,
+  errorComponent: PageError,
+  component: AlbumsPage,
+});
+
+const albumEditorRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "albums/$albumId",
+  validateSearch: albumEditorSearch,
+  errorComponent: PageError,
+  component: AlbumEditorPage,
+});
+
 const routeTree = rootRoute.addChildren([
   startRoute,
   gameRoute.addChildren([
@@ -157,6 +177,8 @@ const routeTree = rootRoute.addChildren([
     jobRoute,
     itemsRoute,
     itemRoute,
+    albumsRoute,
+    albumEditorRoute,
     productsRoute,
     integrationRoute,
     systemStatusRoute,

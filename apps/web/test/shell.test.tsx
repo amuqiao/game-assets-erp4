@@ -21,9 +21,8 @@ test("the shell shows the brand and the pages that exist, in ADR-0036's groups a
   const links = within(nav)
     .getAllByRole("link")
     .map((link) => link.textContent);
-  expect(links).toEqual(["首页", "新建生产", "生产记录", "素材库", "产品与档位", "游戏接入", "系统状态"]);
-  for (const group of ["生产", "素材", "设置"]) expect(within(nav).getByText(group)).toBeDefined();
-  expect(within(nav).queryByText("编排")).toBeNull();
+  expect(links).toEqual(["首页", "新建生产", "生产记录", "素材库", "册", "产品与档位", "游戏接入", "系统状态"]);
+  for (const group of ["生产", "素材", "编排", "设置"]) expect(within(nav).getByText(group)).toBeDefined();
 });
 
 test("n opens 新建生产 from any page, but not while typing", async () => {

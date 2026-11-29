@@ -1,0 +1,349 @@
+import type { components } from "@erp4/api-types";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { OVERSCAN, ROW_HEIGHT } from "../src/pages/album-editor/slot-rows.tsx";
+import {
+  ALBUM_ID,
+  albumCells,
+  albumHead,
+  CELLS_PER_SLOT,
+  cardSummary,
+  cellId,
+  MIXED_FILL,
+  PUBLISHED_EDIT,
+  slotId,
+} from "./album-fixtures.ts";
+import { page } from "./fixtures.ts";
+import { CARD_LADDER, CARD_ROWS, itemId } from "./item-fixtures.ts";
+import { problem, server } from "./msw.ts";
+import { renderApp } from "./render.tsx";
+
+type Schemas = components["schemas"];
+
+const BASE = `/api/games/card-lab/albums/${ALBUM_ID}`;
+// msw reads `:name` in a path as a parameter, so the custom methods are matched by regular expressions.
+const action = (name: string) => new RegExp(`/api/games/card-lab/albums/${ALBUM_ID}:${name}$`);
+const CANDIDATES = new RegExp(`/api/games/card-lab/albums/${ALBUM_ID}/candidates:search$`);
+const EDITOR = `/games/card-lab/albums/${ALBUM_ID}`;
+
+/** The page body's height in these tests: jsdom lays nothing out. */
+const VIEW = 600;
+
+interface Sent {
+  readonly url: string;
+  readonly ifMatch: string | null;
+  readonly body: unknown;
+}
+
+/** The current answers and what the page sent, newest last. */
+let head: { album: Schemas["Album"]; etag: string };
+let cells: Schemas["AlbumCells"];
+let cellReads = 0;
+const writes: Sent[] = [];
+const candidateQueries: Record<string, unknown>[] = [];
+const scrolls: number[] = [];
+
+const record = async (request: Request): Promise<Sent> => {
+  const text = await request.text();
+  const sent = { url: request.url, ifMatch: request.headers.get("If-Match"), body: text ? JSON.parse(text) : null };
+  writes.push(sent);
+  return sent;
+};
+
+const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+const scrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+
+beforeEach(() => {
+  head = { album: albumHead(3), etag: '"rev-1"' };
+  cells = albumCells(head.album, MIXED_FILL);
+  cellReads = 0;
+  writes.length = 0;
+  candidateQueries.length = 0;
+  scrolls.length = 0;
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.hasAttribute("data-page-body") ? VIEW : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    configurable: true,
+    value(this: HTMLElement, options: ScrollToOptions) {
+      const top = options.top ?? 0;
+      scrolls.push(top);
+      Object.defineProperty(this, "scrollTop", { configurable: true, writable: true, value: top });
+      this.dispatchEvent(new Event("scroll"));
+    },
+  });
+  server.use(
+    http.get(BASE, () => HttpResponse.json(head.album, { headers: { ETag: head.etag } })),
+    http.get(`${BASE}/cells`, () => {
+      cellReads += 1;
+      return HttpResponse.json(cells);
+    }),
+    http.get("/api/games/card-lab/grade-ladders/card", () => HttpResponse.json(CARD_LADDER)),
+    http.post(CANDIDATES, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      candidateQueries.push(body);
+      const rows = body.q === "water" ? CARD_ROWS.filter((row) => row.title.startsWith("water")) : CARD_ROWS;
+      return HttpResponse.json({ ...page(rows), page_size: 5 });
+    }),
+  );
+});
+
+afterEach(() => {
+  if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
+  if (scrollTo) Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollTo);
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+});
+
+const map = async () => within(await screen.findByRole("navigation", { name: "册位地图" }));
+const rows = () => within(screen.getByRole("list", { name: "册位" }));
+const panel = async () => within(await screen.findByRole("region", { name: "选中的格" }));
+
+test("the map colours each slot by its fill and a click scrolls its row into view and selects its first cell", async () => {
+  head = { album: albumHead(60), etag: '"rev-1"' };
+  cells = albumCells(head.album, MIXED_FILL);
+  const router = renderApp(EDITOR);
+  const squares = await map();
+  expect(squares.getByRole("button", { name: "#1 第 1 关：空 0/3" }).getAttribute("data-status")).toBe("empty");
+  expect(squares.getByRole("button", { name: "#2 第 2 关：部分 1/3" }).getAttribute("data-status")).toBe("partial");
+  expect(squares.getByRole("button", { name: "#3 第 3 关：满 3/3" }).getAttribute("data-status")).toBe("full");
+  expect(squares.getByText("空 58")).toBeDefined();
+  expect(rows().queryByRole("listitem", { name: "#40 第 40 关" })).toBeNull();
+
+  fireEvent.click(squares.getByRole("button", { name: /^#40 / }));
+  expect(scrolls.at(-1)).toBe(39 * ROW_HEIGHT);
+  await waitFor(() => expect(router.state.location.search).toEqual({ cell: cellId(39, 0) }));
+  expect(await rows().findByRole("listitem", { name: "#40 第 40 关" })).toBeDefined();
+  expect((await panel()).getByText(/第 40 关 · 第 1 格/)).toBeDefined();
+  expect(squares.getByRole("button", { name: /^#40 / }).getAttribute("aria-current")).toBe("true");
+});
+
+test("only the rows in view are rendered, however many slots the album has", async () => {
+  head = { album: albumHead(200), etag: '"rev-1"' };
+  cells = albumCells(head.album);
+  renderApp(EDITOR);
+  await map();
+  const shown = rows().getAllByRole("listitem");
+  expect(shown).toHaveLength(Math.ceil(VIEW / ROW_HEIGHT) + OVERSCAN);
+  expect(shown[0]?.getAttribute("aria-label")).toBe("#1 第 1 关");
+  expect(rows().queryByRole("listitem", { name: "#200 第 200 关" })).toBeNull();
+  // Each rendered row shows its cells.
+  expect(within(shown[0] as HTMLElement).getAllByRole("button")).toHaveLength(CELLS_PER_SLOT);
+});
+
+test("an empty cell's candidates come from A19 and are searchable; putting one in sends the expected empty item", async () => {
+  server.use(
+    http.post(action("set-cells"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({ cells: [] });
+    }),
+  );
+  renderApp(`${EDITOR}?cell=${cellId(0, 0)}`);
+  const selected = await panel();
+  expect(selected.getByText("这一格还是空的")).toBeDefined();
+  expect(await selected.findByRole("listitem", { name: "fire-21-1" })).toBeDefined();
+  expect(candidateQueries.at(-1)).toEqual({ product_id: "card", page: 1, page_size: 5 });
+
+  fireEvent.change(selected.getByRole("searchbox", { name: "搜索候选" }), { target: { value: "water" } });
+  fireEvent.keyDown(selected.getByRole("searchbox", { name: "搜索候选" }), { key: "Enter", code: "Enter" });
+  await waitFor(() =>
+    expect(candidateQueries.at(-1)).toEqual({ product_id: "card", q: "water", page: 1, page_size: 5 }),
+  );
+  const water = await selected.findByRole("listitem", { name: "water-31-2" });
+  await waitFor(() => expect(selected.queryByRole("listitem", { name: "fire-21-1" })).toBeNull());
+
+  const reads = cellReads;
+  fireEvent.click(within(water).getByRole("button", { name: /放\s?入$/ }));
+  await screen.findByText("已放入");
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.body).toEqual({
+    changes: [{ cell_id: cellId(0, 0), expected_item_id: null, item_id: itemId(2) }],
+  });
+  // The contract's optimistic check is per cell (`expected_item_id`); A12 takes no If-Match.
+  expect(writes[0]?.ifMatch).toBeNull();
+  await waitFor(() => expect(cellReads).toBeGreaterThan(reads));
+});
+
+test("a filled cell replaces its item or takes it out, each carrying the item it holds", async () => {
+  server.use(
+    http.post(action("set-cells"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({ cells: [] });
+    }),
+  );
+  renderApp(`${EDITOR}?cell=${cellId(2, 1)}`);
+  const selected = await panel();
+  expect(selected.getByText("card-11")).toBeDefined();
+  const fire = await selected.findByRole("listitem", { name: "fire-21-1" });
+  fireEvent.click(within(fire).getByRole("button", { name: /替\s?换$/ }));
+  await screen.findByText("已替换");
+  fireEvent.click(await selected.findByRole("button", { name: /移\s?出$/ }));
+  await screen.findByText("已移出");
+  expect(writes.map((sent) => sent.body)).toEqual([
+    { changes: [{ cell_id: cellId(2, 1), expected_item_id: itemId(11), item_id: itemId(1) }] },
+    { changes: [{ cell_id: cellId(2, 1), expected_item_id: itemId(11), item_id: null }] },
+  ]);
+});
+
+test("a refused cell write lists each conflicting cell with its reason and rereads the cells", async () => {
+  server.use(
+    http.post(action("set-cells"), () =>
+      HttpResponse.json(
+        {
+          type: "about:blank",
+          title: "格已被修改",
+          status: 409,
+          code: "ALBUM_CELL_CONFLICT",
+          request_id: "test-request",
+          conflicts: [
+            {
+              cell_id: cellId(0, 0),
+              reason_code: "ITEM_ALREADY_IN_ALBUM",
+              expected_item_id: null,
+              actual_item_id: null,
+            },
+          ],
+        },
+        { status: 409, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderApp(`${EDITOR}?cell=${cellId(0, 0)}`);
+  const selected = await panel();
+  const fire = await selected.findByRole("listitem", { name: "fire-21-1" });
+  const reads = cellReads;
+  fireEvent.click(within(fire).getByRole("button", { name: /放\s?入$/ }));
+  expect(await selected.findByText("格已被修改")).toBeDefined();
+  expect(selected.getByText("#1 第 1 关 · 第 1 格：件已在本册的其他格里")).toBeDefined();
+  await waitFor(() => expect(cellReads).toBeGreaterThan(reads));
+});
+
+test("a 412 rereads the album, says so, keeps the selection, and the next write sends the new ETag", async () => {
+  server.use(
+    http.patch(BASE, async ({ request }) => {
+      const sent = await record(request);
+      if (sent.ifMatch !== head.etag) return problem(412, "PRECONDITION_FAILED", "册已被修改");
+      head = { album: { ...head.album, name: (sent.body as { name: string }).name, revision: 3 }, etag: '"rev-3"' };
+      return HttpResponse.json(head.album);
+    }),
+  );
+  const router = renderApp(`${EDITOR}?cell=${cellId(1, 0)}`);
+  await panel();
+  // Somebody renamed the album meanwhile.
+  head = { album: { ...head.album, name: "被别人改过", revision: 2 }, etag: '"rev-2"' };
+
+  fireEvent.click(screen.getByRole("button", { name: /改\s?名$/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByRole("textbox", { name: "名称" }), { target: { value: "第一册" } });
+  fireEvent.click(dialog.getByRole("button", { name: /保\s?存$/ }));
+  expect(await screen.findByText("册已被修改，已刷新")).toBeDefined();
+  expect(writes[0]?.ifMatch).toBe('"rev-1"');
+  expect(writes[0]?.body).toEqual({ name: "第一册" });
+  expect(await screen.findByRole("heading", { name: /被别人改过/ })).toBeDefined();
+  expect(router.state.location.search).toEqual({ cell: cellId(1, 0) });
+  expect((await panel()).getByText(/第 2 关 · 第 1 格/)).toBeDefined();
+
+  fireEvent.click(dialog.getByRole("button", { name: /保\s?存$/ }));
+  expect(await screen.findByText("已改名")).toBeDefined();
+  expect(writes[1]?.ifMatch).toBe('"rev-2"');
+  expect(await screen.findByRole("heading", { name: /第一册/ })).toBeDefined();
+});
+
+test("setting slots checks first, lists the items it would take out, and writes only on confirmation", async () => {
+  server.use(
+    http.post(action("set-slots"), async ({ request }) => {
+      const sent = await record(request);
+      if (new URL(sent.url).searchParams.get("validate_only") === "true")
+        return HttpResponse.json({
+          ok: true,
+          removed: [0, 1, 2].map((position) => ({
+            slot_id: slotId(2),
+            cell_id: cellId(2, position),
+            item: cardSummary(10 + position),
+          })),
+        });
+      head = { album: albumHead(2, { revision: 2 }), etag: '"rev-2"' };
+      cells = albumCells(head.album, MIXED_FILL);
+      return HttpResponse.json(head.album);
+    }),
+  );
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: "设置册位" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getAllByRole("group")).toHaveLength(3);
+  fireEvent.change(dialog.getByRole("spinbutton", { name: "册位数" }), { target: { value: "2" } });
+  await waitFor(() => expect(dialog.getAllByRole("group")).toHaveLength(2));
+  fireEvent.click(dialog.getByRole("button", { name: /检\s?查$/ }));
+
+  const result = within(await dialog.findByRole("region", { name: "检查结果" }));
+  expect(result.getByText("保存后将移出 3 件")).toBeDefined();
+  const removed = within(result.getByRole("list", { name: "将移出的件" })).getAllByRole("listitem");
+  expect(removed.map((entry) => entry.textContent)).toEqual([
+    "card-10（#3 第 3 关）",
+    "card-11（#3 第 3 关）",
+    "card-12（#3 第 3 关）",
+  ]);
+  const slots = [0, 1].map((index) => ({
+    id: slotId(index),
+    name: `第 ${index + 1} 关`,
+    requirements: [{ product_id: "card", count: CELLS_PER_SLOT }],
+  }));
+  expect(writes).toEqual([{ url: expect.stringContaining("validate_only=true"), ifMatch: null, body: { slots } }]);
+
+  fireEvent.click(dialog.getByRole("button", { name: /确认保存/ }));
+  expect(await screen.findByText("已保存册位")).toBeDefined();
+  expect(writes[1]).toEqual({ url: expect.not.stringContaining("validate_only"), ifMatch: '"rev-1"', body: { slots } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^#3 / })).toBeNull());
+});
+
+test("publish and withdraw are disabled with the API's reason when actions refuse them", async () => {
+  cells = albumCells(head.album, MIXED_FILL, {
+    publish: { allowed: false, reason_code: "ALBUM_NOT_FULL", reason: "还有 5 格未填" },
+  });
+  renderApp(EDITOR);
+  await map();
+  const publish = screen.getByRole("button", { name: /发\s?布$/ });
+  expect(publish).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: /撤\s?回$/ })).toHaveProperty("disabled", true);
+  fireEvent.mouseEnter(publish.parentElement as HTMLElement);
+  expect(await screen.findByText("还有 5 格未填")).toBeDefined();
+});
+
+test("publishing sends If-Match; the reread published album enables withdraw, which sends the new ETag", async () => {
+  const publishedActions = { ...albumHead(3).actions, edit: PUBLISHED_EDIT, withdraw: { allowed: true } };
+  server.use(
+    http.post(action("publish"), async ({ request }) => {
+      await record(request);
+      head = { album: albumHead(3, { state: "PUBLISHED", revision: 2, actions: publishedActions }), etag: '"rev-2"' };
+      cells = albumCells(head.album, () => 1, {
+        publish: { allowed: false, reason_code: "ALBUM_PUBLISHED", reason: "册已发布" },
+      });
+      return HttpResponse.json(head.album);
+    }),
+    http.post(action("withdraw"), async ({ request }) => {
+      await record(request);
+      head = { album: albumHead(3, { revision: 3 }), etag: '"rev-3"' };
+      cells = albumCells(head.album, () => 1, { publish: { allowed: true } });
+      return HttpResponse.json(head.album);
+    }),
+  );
+  cells = albumCells(head.album, () => 1, { publish: { allowed: true } });
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: /发\s?布$/ }));
+  expect(await screen.findByText("已发布")).toBeDefined();
+  expect(writes[0]?.ifMatch).toBe('"rev-1"');
+  const withdraw = screen.getByRole("button", { name: /撤\s?回$/ });
+  await waitFor(() => expect(withdraw).toHaveProperty("disabled", false));
+  expect(screen.getByRole("button", { name: /发\s?布$/ })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: /改\s?名$/ })).toHaveProperty("disabled", true);
+
+  fireEvent.click(withdraw);
+  expect(await screen.findByText("已撤回为草稿")).toBeDefined();
+  expect(writes[1]?.ifMatch).toBe('"rev-2"');
+  await waitFor(() => expect(screen.getByRole("button", { name: /发\s?布$/ })).toHaveProperty("disabled", false));
+});

@@ -1,0 +1,97 @@
+// The editor header's actions (ADR-0036 册编辑): rename (A4), set slots (A6, its own dialog), withdraw (A9) and publish
+// (A8). Each is enabled by `actions` — rename, set slots: the head's `edit`; withdraw: the head's `withdraw`; publish:
+// the cells' `publish` (it depends on the fill) — and shows the API's reason when it is not. A `412` means the album
+// changed since it was read: it has been reread, and the viewer is told so.
+import { App, Flex, Form, Input, Modal } from "antd";
+import { useState } from "react";
+import {
+  type Album,
+  type AlbumCells,
+  usePublishAlbum,
+  useRenameAlbum,
+  useWithdrawAlbum,
+} from "../../api/queries/albums.ts";
+import type { Product } from "../../api/queries/games.ts";
+import { ActionButton } from "./action-button.tsx";
+import { useWriteFailure } from "./feedback.ts";
+import { SlotsDialog } from "./slots-dialog.tsx";
+
+export interface HeaderActionsProps {
+  readonly gameId: string;
+  readonly album: Album;
+  readonly cells: AlbumCells;
+  readonly products: readonly Product[];
+}
+
+export function HeaderActions({ gameId, album, cells, products }: HeaderActionsProps) {
+  const { message } = App.useApp();
+  const fail = useWriteFailure();
+  const publish = usePublishAlbum(gameId, album.id);
+  const withdraw = useWithdrawAlbum(gameId, album.id);
+  const [dialog, setDialog] = useState<"rename" | "slots" | null>(null);
+  return (
+    <Flex gap="small" wrap>
+      <ActionButton state={album.actions.edit} onClick={() => setDialog("rename")}>
+        改名
+      </ActionButton>
+      <ActionButton state={album.actions.edit} onClick={() => setDialog("slots")}>
+        设置册位
+      </ActionButton>
+      <ActionButton
+        state={album.actions.withdraw}
+        loading={withdraw.isPending}
+        onClick={() =>
+          withdraw.mutate(undefined, { onSuccess: () => void message.success("已撤回为草稿"), onError: fail })
+        }
+      >
+        撤回
+      </ActionButton>
+      <ActionButton
+        type="primary"
+        state={cells.actions.publish}
+        loading={publish.isPending}
+        onClick={() => publish.mutate(undefined, { onSuccess: () => void message.success("已发布"), onError: fail })}
+      >
+        发布
+      </ActionButton>
+      {dialog === "rename" ? <RenameDialog gameId={gameId} album={album} onClose={() => setDialog(null)} /> : null}
+      {dialog === "slots" ? (
+        <SlotsDialog gameId={gameId} album={album} products={products} onClose={() => setDialog(null)} />
+      ) : null}
+    </Flex>
+  );
+}
+
+function RenameDialog({ gameId, album, onClose }: { gameId: string; album: Album; onClose: () => void }) {
+  const { message } = App.useApp();
+  const fail = useWriteFailure();
+  const rename = useRenameAlbum(gameId, album.id);
+  const [form] = Form.useForm<{ name: string }>();
+  const submit = async () => {
+    const { name } = await form.validateFields();
+    rename.mutate(name.trim(), {
+      onSuccess: () => {
+        void message.success("已改名");
+        onClose();
+      },
+      onError: fail,
+    });
+  };
+  return (
+    <Modal
+      open
+      title="改名"
+      okText="保存"
+      confirmLoading={rename.isPending}
+      onOk={() => void submit()}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Form form={form} layout="vertical" initialValues={{ name: album.name }}>
+        <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写名称" }]}>
+          <Input maxLength={80} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}

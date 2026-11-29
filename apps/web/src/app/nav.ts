@@ -1,6 +1,6 @@
 // The navigation (ADR-0036 §1), cut to the pages that exist: 首页 first, then groups whose pages appear with their page,
 // never shown disabled. The order of groups and of pages inside a group follows ADR-0036 §1.
-import { AppstoreOutlined, ExperimentOutlined, HomeOutlined, SettingOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, BookOutlined, ExperimentOutlined, HomeOutlined, SettingOutlined } from "@ant-design/icons";
 import type { ComponentType } from "react";
 
 export interface NavPage {
@@ -9,6 +9,7 @@ export interface NavPage {
     | "/games/$gameId/production/new"
     | "/games/$gameId/jobs"
     | "/games/$gameId/items"
+    | "/games/$gameId/albums"
     | "/games/$gameId/products"
     | "/games/$gameId/integration"
     | "/games/$gameId/system-status";
@@ -38,6 +39,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   { title: "素材", icon: AppstoreOutlined, pages: [{ to: "/games/$gameId/items", title: "素材库" }] },
+  { title: "编排", icon: BookOutlined, pages: [{ to: "/games/$gameId/albums", title: "册" }] },
   {
     title: "设置",
     icon: SettingOutlined,
