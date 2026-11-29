@@ -124,8 +124,20 @@ export const D2_EXAMPLES: readonly D2Example[] = [
     ],
   },
   { id: 9, d2: "D2-17", title: "重新开始回到开局（冰冻关）", mark: ["mechanic"], note: "无机制的同一规则见例 16" },
-  { id: 10, d2: "D2-43、D2-44", title: "beadSpeed", mark: ["player"] },
-  { id: 11, d2: "D2-10", title: "浮窗期间反应时间与 ×2 不走", mark: ["player"] },
+  {
+    id: 10,
+    d2: "D2-43、D2-44",
+    title: "beadSpeed",
+    mark: ["player"],
+    note: "首版不做速度升级与 ×2（B2-0009 §3）；收尾加速按 D2 在 `test/unit/player/game.test.ts`「endgame boost」逐 tick 测",
+  },
+  {
+    id: 11,
+    d2: "D2-10",
+    title: "浮窗期间反应时间与 ×2 不走",
+    mark: ["player"],
+    note: "首版没有关内浮窗与 ×2；反应时间 180 tick 与道具演出期间停走在 `test/unit/player/game.test.ts` 测",
+  },
   { id: 12, d2: "D2-23", title: "隧道停在第二排挡列、全场计数、打开后前移停稳才可发", mark: ["mechanic"] },
   { id: 13, d2: "D2-04", title: "A2 单车取最近，同距取小", mark: ["core"] },
   {
