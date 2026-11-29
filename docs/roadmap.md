@@ -211,15 +211,15 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 ### M3 细化计划（2026-11-29 agent 定稿）
 
-前提：M2 已合入 `main`。M3 在短期分支 `m3` 上做，收口后合入 `main`；合同里程碑在第 1 步推进到 `M3`，之后 19 个接口必须全部出现在 OpenAPI 中才能通过累计比对。开工前的裁决（24 条）已写进对应 ADR，均注明「agent 裁决，M3」：ADR-0004、0008、0009、0012、0014、0018、0023、0026、0027、0030、0032、0040。
+前提：M2 已合入 `main`。M3 在短期分支 `m3` 上做，收口后合入 `main`；合同里程碑在第 1 步推进到 `M3`，之后 19 个接口必须全部出现在 OpenAPI 中才能通过累计比对。开工前的裁决（24 条）已写进对应 ADR，均注明「agent 裁决，M3」：ADR-0004、0008、0009、0012、0014、0018、0023、0026、0027、0030、0032、0040。第 0 步对抗审查的结论（must-fix M1–M4：全局锁序、同册一件只占一格的约束、方案语义闭合、候选先匹配后限量；should-fix S1–S6；follow-up F1–F5）已按 agent 裁决写进 ADR-0014、0018、0023、0026、0027、0040 与本计划，均注明「agent 裁决，M3 审查」。
 
 | 步 | 内容 | 产出 | 提交 |
 | --- | --- | --- | --- |
 | 0 | **开工前对抗审查**：派一个只读子 agent 审本计划与已改写的 ADR（数据模型、分配与应用的一致性、导出确定性、引擎改动），输出 must-fix / should-fix / follow-up；must-fix 先改 ADR 再开工 | 审查结论与 ADR 修正 | 并入 ① |
-| 1 | **合同先行**（`m3` 分支，一次加齐，之后只由主 agent 改）：19 个接口的 zod schema 与路由声明；`contract-milestone.ts = M3`；SDK：`AllocationInput`（全部格带 `target`、`mode`）、`ExportSnapshotItem`（`title`、`recommended`、`sources`）、`curves?: CurveDeclaration[]` 与曲线纯函数、曲线分配辅助；引擎合同（`job_files`、调用方前置检查挂点、失败扩展成员）；`albums` 模块骨架与 host `MODULES` 登记；依赖（fflate、papaparse、@types/papaparse、@tanstack/react-virtual，精确版本）；迁移（`albums` 三表、`jobs.jobs` 新索引；`jobs.job_files` M1 已建、列已齐） | 合同测试全绿；装配校验 unit 测试 | ① |
+| 1 | **合同先行**（`m3` 分支，一次加齐，之后只由主 agent 改）：19 个接口的 zod schema 与路由声明；`contract-milestone.ts = M3`；SDK：`AllocationInput`（全部格带 `target`、`mode`）、`ExportSnapshotItem`（`title`、`recommended`、`sources`）、`curves?: CurveDeclaration[]` 与曲线纯函数、曲线分配辅助；引擎合同（`job_files`、步骤返回 `{ value, files }`、调用方前置检查挂点、对象动作提交标志、失败扩展成员、Job 失败码 `EXPORT_OUTPUT_INVALID`）；items 合同新增：带排除集的候选查询与计数（A19 与分配用，支持选择器 `{ product, match, limit }`）、读取直接来源件（导出快照用）（agent 裁决，M3 审查）；`albums` 模块骨架与 host `MODULES` 登记；依赖（fflate、papaparse、@types/papaparse、@tanstack/react-virtual，精确版本）；迁移（`albums` 三表、`jobs.jobs` 新索引；`jobs.job_files` M1 已建、列已齐） | 合同测试全绿；装配校验 unit 测试 | ① |
 | 2 | **albums 核心**：册与册位 CRUD、`:set-slots`（缩小规则与 `removed[]` 同一函数）、`:set-cells`（原子、期望值、请求内去重、`lockAlive`）、发布 / 撤回 / 复制 / 删除（`ALBUM_DELETED` 优先）、`/cells` 与 `actions`、候选 A19、所在册位 A18（排除已删除）、列表 A1 的 `fill` / `cover` 批量算出、修订号与 `ETag`；操作记录 | 接口 A1–A12、A18、A19；unit（内存仓储）+ integration（并发放置一胜一败、`:set-cells` 原子） | ② |
 | 3 | **引擎改动**（与 2 并行）：`POST /jobs` 拒绝 `OBJECT_ACTION`；防重回放之后、受理钩子之前的调用方前置检查挂点；失败扩展成员经检查点序列化（不依赖 `instanceof`）；`job_files` 登记与 `result.files[]` 外壳；J12（`expires_at` 判 410）；24 小时物理删除用例（含孤儿对象）；补一条「子 Job 再派子 Job」的三层树集成测试（M4 珠车是第一个真实三层场景） | 接口 J12；引擎 integration | ③ |
-| 4 | **分配、应用、导出与游戏**：分配对象动作 Job（一个算子、默认算子规则、`recommended_first`、非覆盖产品由平台补填、候选上限 `ALLOCATION_TOO_LARGE`、输出校验 `ALLOCATION_RESULT_INVALID`）；`:apply-plan`（逐格核对、`ALLOCATION_PLAN_INVALID` / `_NOT_READY` / `_STALE`）；导出 Job（快照事务比对修订号、512 MB 预判、fflate 确定性 ZIP、游戏导出器在叶子步骤同进程运行）；G6、G7（归 `albums`）；card-lab 档位曲线分配算子；example 会拒绝的小导出器 | 接口 A14、A16、A17、G6、G7；harness integration（两次导出字节相同、`problems[]` 全部列出） | ④ |
+| 4 | **分配、应用、导出与游戏**：分配对象动作 Job（一个算子、默认算子规则、`recommended_first`、非覆盖产品由平台补填、候选先匹配后限量（每选择器前 T 件，选择器数 × T 超上限才 `ALLOCATION_TOO_LARGE`）、输出校验 `ALLOCATION_RESULT_INVALID` 与平台规范化）；`:apply-plan`（逐格核对、`ALLOCATION_PLAN_INVALID` / `_NOT_READY` / `_STALE`）；导出 Job（快照事务比对修订号、512 MB 预判、fflate 确定性 ZIP、游戏导出器在叶子步骤同进程运行）；G6、G7（归 `albums`）；card-lab 档位曲线分配算子；example 会拒绝的小导出器 | 接口 A14、A16、A17、G6、G7；harness integration（两次导出字节相同、`problems[]` 全部列出） | ④ |
 | F1 | **前端遗留项**（与 2、3 并行）：CSV 改用 PapaParse（`escapeFormulae`）；j / k 键盘切换（先调研 `react-hotkeys-hook` 在中文输入法组合输入期间的行为，结论写回 ADR-0004）；`SavedViews`；参数「记住上次 / 草稿」（ADR-0033） | web 组件测试 | ⑤ |
 | F2 | **册编辑样板**：册编辑页（`SlotMap` 册位地图、`SlotRows` 虚拟化册位行、选中格面板、候选、方案幽灵件预览与应用）；用开发库真实数据截图 | **agent 自查截图** | ⑥ |
 | F3 | **前端铺开**：册列表、新建 / 复制 / 删除、改结构预检、发布 / 撤回、导出与下载、导出失败按 `problems[]` 定位到格、件详情「所在册位」、首页未填满草稿块；侧栏「编排」组 | web 组件测试 + Playwright 布局检查 | ⑥ |
@@ -232,8 +232,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 表 | 归属 | 主键 | 跨表关系 |
 | --- | --- | --- | --- |
 | `albums.albums` | albums | `id`（UUIDv7） | 带 `game_id`；修订号、状态、删除字段在本行 |
-| `albums.slots` | albums | `id`（UUIDv7） | `album_id` → `albums.albums`（同模块外键）；`position` 是仓储内部排序键，不进合同（ADR-0026） |
-| `albums.cells` | albums | `id`（UUIDv7） | `slot_id` → `albums.slots`（同模块外键）；`product_id`、`item_id` 只存 id（跨模块不建外键）；`ordinal` 是仓储内部排序键；「同册一件只占一格」用本模块数据库约束兜底（约束写在迁移与模块 README） |
+| `albums.slots` | albums | `id`（UUIDv7） | `album_id` → `albums.albums`（同模块外键）；另设 `UNIQUE (id, album_id)` 供格的复合外键引用；`position` 是仓储内部排序键，不进合同、不设唯一约束，由仓储在册行锁内重写（ADR-0026） |
+| `albums.cells` | albums | `id`（UUIDv7） | 冗余列 `album_id`，复合外键 `(slot_id, album_id)` → `albums.slots(id, album_id)`（同模块）；`product_id`、`item_id` 只存 id（跨模块不建外键）；`ordinal` 是仓储内部排序键，不设唯一约束、由仓储在册行锁内重写；「同册一件只占一格」= `UNIQUE (album_id, item_id) DEFERRABLE INITIALLY IMMEDIATE`（NULL 互不冲突），`:set-cells` 与 `:apply-plan` 事务内 `SET CONSTRAINTS … DEFERRED`，23505 在保存点内捕获映射为 409 冲突原因 `ITEM_ALREADY_IN_ALBUM`（agent 裁决，M3 审查） |
 | `jobs.job_files` | jobs | `(job_id, name)` | M1 已建（`job_id` → `jobs.jobs` 同模块外键），自 M3 起由成功写入事务写入（含 `expires_at`、对象键 `exports/<job_id>/<name>`） |
 
 `jobs.jobs` 新增索引 `(target_kind, target_id, target_action, created_at)`，用于找回最近的分配方案与列出册的导出 Job。
@@ -250,6 +250,9 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 引擎改动与 albums 并行，合同由第 1 步一次定死，避免两条分支同时改引擎合同。
 - 大册（5000 格）的册编辑渲染靠虚拟化，样板阶段用种子造一本 5000 格的册自查。
 - 导出 ZIP 读原件全部进内存（上限 512 MB）；超出由 `ALBUM_EXPORT_TOO_LARGE` 预判拒绝，流式打包留到需要时再议。
+- 导出器与 `zipSync` 同步运行，期间取消与截止时间打断不了，会阻塞 worker；M4 评估 `compute` 时一并处理（agent 裁决，M3 审查）。
+- 分配结果最多 5000 条、约 1 MB，在 DBOS 检查点与 `jobs.result` 各存一份（agent 裁决，M3 审查）。
+- 锁序（件 → 册行 → 格，多格写对册行 `FOR UPDATE`）一旦有一条路径违背就会死锁；用并发 integration 测试覆盖交叉换件、应用方案与删件、复制与改结构（ADR-0026 §2）。
 
 **估时**：7–8 小时（第 1 步 1 h；2、3、F1 并行约 2.5 h；第 4 步 1.5 h；F2、F3 约 2 h；收口 1 h）。
 

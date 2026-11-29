@@ -14,28 +14,47 @@
 - 册：`id`、`name`、`state: DRAFT | PUBLISHED`、`revision`、删除字段。
 - 册位：有序，合同里的位置由顺序推出；`{ id, name, requirements: [{ product_id, count }] }`。同一册位内产品不重复（重复 → 422 `VALIDATION_FAILED`，字段码 `DUPLICATE`），`count ≥ 1`；返回时按 `product_id` 排序。册位要求由格推出（按产品计数），不单独存（agent 裁决，M3）。
 - 格：`{ id, slot_id, product_id, item_id | null }`；一格一件。
-- 顺序：`albums.slots.position` 与 `albums.cells.ordinal` 是**仓储内部排序键**，不进任何合同；格的顺序为 `(slot.position, product_id, cell.ordinal)`。「能推出的不存」针对合同字段；内部排序键保证顺序确定，不依赖 UUIDv7 在同一毫秒内的单调性（agent 裁决，M3）。
+- 顺序：`albums.slots.position` 与 `albums.cells.ordinal` 是**仓储内部排序键**，不进任何合同；格的顺序为 `(slot.position, product_id, cell.ordinal)`。「能推出的不存」针对合同字段；内部排序键保证顺序确定，不依赖 UUIDv7 在同一毫秒内的单调性（agent 裁决，M3）。两列都不设唯一约束，由仓储在册行锁内整体重写（agent 裁决，M3 审查）。
+- 存储兜底「同册一件只占一格」：`albums.cells` 带冗余列 `album_id`，用复合外键 `(slot_id, album_id) → albums.slots(id, album_id)` 保证它与所在册位一致（`albums.slots` 加 `UNIQUE (id, album_id)`）；约束 `UNIQUE (album_id, item_id) DEFERRABLE INITIALLY IMMEDIATE`（`item_id` 为 NULL 的空格互不冲突）。`album_id` 是存储列，不进合同（agent 裁决，M3 审查）。
 - 册位状态（空 / 部分 / 满，红 / 黄 / 绿）、填充计数、进度由前端按已返回的全部格分组算出，不进接口、不设枚举（ADR-0041 §3：由已取数据推导的展示）。
 - 读取分两块：册头 `GET /albums/{album_id}` 只含名称、状态、册位结构与不依赖格填充的 `actions`，带 `ETag`；`GET /albums/{album_id}/cells` 一次返回全部格（≤5000，分页豁免）与依赖格填充的业务判定 `actions.publish`、`actions.export`（不挂 `ETag`，ADR-0009）。册位的格数由 `requirements[].count` 求和，不另给字段。
 
 ### 2. 规则
 
-- 同册一件只占一格；件须在库且是该格要求的产品（放置事务调用 `items.lockAlive`，与删件互斥，ADR-0012）；并发放置一胜一败。
+- 同册一件只占一格；件须在库且是该格要求的产品（放置事务调用 `items.lockAlive`，与删件互斥，ADR-0012）；并发放置一胜一败。唯一性按**写入后的整册状态**判定：`ITEM_ALREADY_IN_ALBUM` 的口径是「件在本册 `:set-cells` **请求之外**（`:apply-plan` 为**方案未涉及**）的格里」，同一请求内换位合法。`:set-cells` 与 `:apply-plan` 在事务内 `SET CONSTRAINTS … DEFERRED`，换位的中间状态不撞约束；写完后在保存点内把约束切回 `IMMEDIATE` 触发检查，23505 在保存点内捕获，映射为 409 冲突、原因码 `ITEM_ALREADY_IN_ALBUM`（`:set-cells` 为 `ALBUM_CELL_CONFLICT`，`:apply-plan` 为 `ALLOCATION_PLAN_STALE`），不让数据库错误成为 500（agent 裁决，M3 审查）。
+- 全局锁序（agent 裁决，M3 审查）：**件**（`items.lockAlive`，按 id 排序，`FOR SHARE`）→ **册行** → **格**。
+  - `:set-cells`、`:apply-plan`、`:set-slots`、发布、撤回、删除（及 M5 的恢复）对册行一律 `FOR UPDATE`，并在锁内复核状态与修订号；需要锁件的操作先不加锁读出涉及的件，再按锁序加锁。
+  - 复制：先不加锁读出源册的件 → `lockAlive` → 对源册 `FOR SHARE` 并复核修订号（读件与加锁之间源册变了即修订号不符，重读重来或报冲突）。
+  - M5 的引用检查器（删件时问「件在不在某本册里」）只做普通读、不加锁：删件已 `FOR UPDATE` 锁住件行，放置方的 `lockAlive` 会排在它后面；检查器若再锁册行，就与「锁件 → 锁册行」的应用方案构成环。
+  - 依据 ERP3 album README:45 的同类教训：放置对册行只加 `FOR SHARE` 时，两个交叉换件的请求会在唯一索引上互等成死锁，所以多格写一律 `FOR UPDATE`；锁序固定、先读后锁、锁内复核。
+- 产品停用（ADR-0023 §2，agent 裁决，M3 审查）：已有的格保留；`:set-slots` 对停用产品只允许保留或减少其要求，新增或增大 → 422 `PRODUCT_DEACTIVATED`；`:set-cells` 往停用产品的格里放件 → 冲突原因 `PRODUCT_DEACTIVATED`（清空照常）；候选 A19 不为停用产品出候选；分配把这些格设为非目标并给留空原因（§3）；复制不受影响。
 - 多格修改原子，带期望值（`:set-cells`，ADR-0009）；请求内重复（同一格出现两次、同一件放进两格）→ 422 `VALIDATION_FAILED`，指针 `/changes/<i>`（agent 裁决，M3）。
 - 已删除的册上做任何写操作 → 409 `ALBUM_DELETED`；`actions` 先判它，再判其他原因（agent 裁决，M3）。M3 没有回收站，已删除的册在工作台不可见（M5 随回收站出现）。
 - 只有填满的草稿（至少一格且每格有件）能发布；发布后只读，改前先撤回。
-- 复制：结构和件都复制成新草稿。
+- 复制：结构和件都复制成新草稿（锁序见上）。
 - 改结构 `:set-slots`（`If-Match`，体 `{ slots: [{ id?, name, requirements }] }`，数组顺序即位置）：带 `id` 的册位保留其 id、格 id 与件，某产品的要求缩小时，在该产品的格内先移除空格，不够再从末尾移除已填格（agent 裁决，M3），增大时追加新格；不带 `id` 的是新册位、生成新格；缺席的已有册位连同其格移除。预检用同一端点 `:set-slots?validate_only=true`（同体，`If-Match` 可选，ADR-0008 §4）返回 `200 { ok: true, removed: [{ slot_id, cell_id, item: ItemSummary }] }` 列出将被移出的件，与正式请求由同一函数算出——缩小时丢哪些格是业务规则，前端不复刻；每本最多 1000 册位、5000 格。
 - 修订号：改名、改结构、发布、撤回、删除、恢复、应用方案加 1；放置不加。
-- 候选：某格的候选 = 该产品、不在本册的在库件，推荐优先再最新，可按档位与属性筛：`POST /albums/{album_id}/candidates:search`（请求体同 `items:search` 的筛选与排序），由 `albums` 调 `items` 服务并传入本册已放件作排除集；`items` 不认识册。
+- 候选：某格的候选 = 该产品、不在本册的在库件，推荐优先再最新，可按档位与属性筛：`POST /albums/{album_id}/candidates:search`（请求体同 `items:search` 的筛选与排序），由 `albums` 调 `items` 服务（带排除集的候选查询与计数）并传入本册已放件作排除集；`items` 不认识册。
 
 ### 3. 自动分配（对象动作 Job）
 
-- `POST /albums/{album_id}:allocate`（`If-Match`）→ 202 + Job；参数 `{ allocator?, mode: EMPTY_ONLY | ALL }`。先检查用 `:allocate?validate_only=true`（`200 { ok: true }`，不产生 Job、不要幂等键）。
-- **一个分配 Job 只用一个算子**。未传 `allocator` 时：册内全部目标产品的默认算子相同则用它，否则用平台的 `recommended_first`（推荐优先，归 `albums`）。平台算子的 `product_ids = []` 表示全部产品。不在所用算子 `product_ids` 里的目标格由平台按推荐优先填，填不上写留空原因（agent 裁决，M3）。
-- 分配算子是游戏声明的纯函数。输入：**全部格**（每格带 `target: boolean`，表示本次是否由它填）、各格当前件、`mode`、候选件（含属性、档位、推荐、创建时间）；`EMPTY_ONLY` 时候选排除本册已放的件，`ALL` 时包含（agent 裁决，M3）。输出每个目标格的件与留空原因。
-- 候选规模：每产品最多 5000 件（可配置）；超出时分配 Job 以 `ALLOCATION_TOO_LARGE`（不可重试）显式失败，不静默截断，也不「先限量后匹配」（ERP3 教训：曲线行因候选被截断而误报缺货）（agent 裁决，M3）。
-- 算子输出不合格（格不存在或不是目标格、件不在候选、同一件或同一格重复）→ Job FAILED `ALLOCATION_RESULT_INVALID`（不可重试，agent 裁决，M3）。
+- `POST /albums/{album_id}:allocate`（`If-Match`）→ 202 + Job；请求体 `{ allocator?, mode: EMPTY_ONLY | ALL }`。先检查用 `:allocate?validate_only=true`（`200 { ok: true }`，不产生 Job、不要幂等键）。
+- Job 参数 = 路径里的 `album_id` + 请求体原样内容（`{ album_id, allocator?, mode }`）；受理时解析出的算子与冻结的册修订号放进执行依据 `basis`，不放进 `params`；队列分区键取 `album_id`（agent 裁决，M3 审查）。
+- **一个分配 Job 只用一个算子**，在受理时按**册位结构**（要求的产品集合，与填充无关）解析并冻结进 `basis`，执行时不再解析，`result.allocator` 照抄 `basis`（agent 裁决，M3 审查）。未传 `allocator` 时：册内全部目标产品的默认算子相同则用它，否则用平台的 `recommended_first`（推荐优先，归 `albums`）。平台算子的 `product_ids = []` 表示全部产品。不在所用算子 `product_ids` 里的目标格由平台按推荐优先填，填不上写留空原因（agent 裁决，M3）。
+- 执行：册修订号、格与候选在同一个 `REPEATABLE READ READ ONLY` 事务里读，算子看到的是一致快照；此时册已不是草稿 → 不可重试失败 `ALBUM_PUBLISHED`，已删除 → 不可重试失败 `ALBUM_DELETED`（两者登记为 Job 失败码，agent 裁决，M3 审查）。
+- 目标格：`EMPTY_ONLY` 为空格，`ALL` 为全部格；停用产品的格一律不是目标（ADR-0023 §2）——其中的空格由平台在方案里写一条 `from_item_id`、`item_id` 均为空的留空条目，留空原因 `PRODUCT_DEACTIVATED`；有件的保留原件，不出现在方案里（agent 裁决，M3 审查）。
+- 分配算子是游戏声明的纯函数。输入：**全部格**（每格带 `target: boolean`，表示本次是否由它填）、各格当前件、`mode`、候选件（含属性、档位、推荐、创建时间）；`EMPTY_ONLY` 时候选排除本册已放的件，`ALL` 时包含（agent 裁决，M3）。输出：对**每个目标格恰好一条**（件或留空原因）。
+- 候选读取**先匹配后限量**（agent 裁决，M3 审查）：
+  - 平台算子与非曲线产品：每产品只读前 T 件（T = 该产品的目标格数；推荐优先、再最新）。
+  - 曲线算子：SDK 曲线辅助函数按曲线行自动生成选择器 `{ product, match: Condition[], limit: T }`（按行条件去重），条件下推到 `items` 的条件编译器（ADR-0023 §3–§4），每个选择器取匹配该行的前 T 件。
+  - 为什么 T 件够：一个选择器的件只用于同一产品的目标格，按序挑件时某格取到序里第 k 名，说明前 k−1 件都已被本方案用掉；本方案在该产品至多用掉 T−1 件，故 k ≤ T（ERP3 album README:60、64 的同一论证）。
+  - 这是「先按行条件匹配、再取前 T」，与被排除的「先限量后匹配」（先截取每产品前 N 件、再在内存里按行匹配，ERP3 曲线行因候选被截断而误报缺货）相反；不设「每产品最多 N 件」的上限。
+  - `ALLOCATION_TOO_LARGE`（不可重试）只在「选择器数 × T」超过上限（5000，可配置）时触发，不静默截断。
+- 算子输出不合格 → Job FAILED `ALLOCATION_RESULT_INVALID`（不可重试，agent 裁决，M3；口径 M3 审查补全）：漏了目标格、多出非目标格或不存在的格、同一格重复、件不在候选、同一件分给两格，或按**应用后的整册状态**有重复（方案未涉及的格保留原件，与方案分配的件合并后，同一件出现两次）。
+- 平台规范化算子输出后再写结果（agent 裁决，M3 审查）：
+  - 去掉 `item_id == from_item_id` 的条目（保留原件不进方案）；
+  - `ALL` 模式下算子返回 `null`、而原件未被分到别处的格，规范为「保留原件」（去掉该条）；原件已分到别处时保留为 `null` 加留空原因；
+  - 缺货留空（`from_item_id`、`item_id` 均为空）的条目保留，用来展示留空原因。
 - **方案 = Job 结果**：不写册，不设方案资源。分配 Job 类型的 `result_schema`：
 
 ```text
@@ -52,9 +71,9 @@
 }
 ```
 
-  `item_id` 一律表示应用后格里的最终值：保留原件的格不出现在方案里；原有件的格只在原件被分到别处、本格又无件可填时以 `null` 出现，并带留空原因；原本为空、仍无件可填的目标格同样以 `null` 加留空原因出现（应用时不改它）（agent 裁决，M3）。`from_item_id` 是 apply-plan 判定 `CELL_ITEM_CHANGED` 的依据，必须随结果冻结。
+  `item_id` 一律表示应用后格里的最终值（即规范化之后的结果）：保留原件的格不出现在方案里；原有件的格只在原件被分到别处、本格又无件可填时以 `null` 出现，并带留空原因；原本为空、仍无件可填的格同样以 `null` 加留空原因出现（应用时不改它）（agent 裁决，M3）。`from_item_id` 是 apply-plan 判定 `CELL_ITEM_CHANGED` 的依据，必须随结果冻结；`from_item_id` 与 `item_id` 都为空的条目不参与 `CELL_ITEM_CHANGED` 核对，只展示留空原因，但用户之后手动填进这些格的件照常参加唯一性检查（agent 裁决，M3 审查）。
 - 方案预览由前端组装，不设读方案接口：`GET /jobs/{job_id}` 取 `result` 与 `state`；`GET /albums/{album_id}/cells` 取格与当前件；`POST /items:search { id[] }` 按 `assignments[].item_id` 分批（每批 ≤200，上限 5000 格即 25 批）取 `ItemSummary`，以「幽灵件」叠在格上。找回最近一份方案用 `GET /jobs?target_kind=ALBUM&target_id=&target_action=allocate&state=SUCCEEDED&sort=-created_at&page_size=1`。
-- `POST /albums/{album_id}:apply-plan`（`If-Match` + `job_id`）：`job_id` 格式不对或不是本册的分配 Job → 422 `ALLOCATION_PLAN_INVALID`（agent 裁决，M3）；同一事务内校验该 Job 已成功（否则 409 `ALLOCATION_PLAN_NOT_READY`）、册仍是草稿、修订号未变，且逐格校验：格内件仍是 `from_item_id`（`CELL_ITEM_CHANGED`）、格仍存在（`CELL_NOT_FOUND`）、分配的件仍在库（`ITEM_DELETED`）、未被放进本册其他格（`ITEM_ALREADY_IN_ALBUM`）；任一不过整份作废（409 `ALLOCATION_PLAN_STALE`，`conflicts[]` 带原因码）；通过则原子写入。
+- `POST /albums/{album_id}:apply-plan`（`If-Match` + `job_id`）：`job_id` 格式不对或不是本册的分配 Job → 422 `ALLOCATION_PLAN_INVALID`（agent 裁决，M3）；同一事务内按锁序（§2）锁件与册行（`FOR UPDATE`），锁内校验该 Job 已成功（否则 409 `ALLOCATION_PLAN_NOT_READY`）、册仍是草稿、修订号未变，且逐格校验：格内件仍是 `from_item_id`（`CELL_ITEM_CHANGED`，双空条目不核对）、格仍存在（`CELL_NOT_FOUND`）、分配的件仍在库（`ITEM_DELETED`）、按应用后的整册状态不重复（件在本册**方案未涉及**的格里 → `ITEM_ALREADY_IN_ALBUM`）；任一不过整份作废（409 `ALLOCATION_PLAN_STALE`，`conflicts[]` 带原因码）；通过则原子写入（agent 裁决，M3 审查）。
 - 「方案还能否应用」不设 `actions.apply`：前端带 `validate_only=true` 调 `:apply-plan`（`200 { ok: true }` 或同一 409，不写库），或直接应用得 409 `conflicts[]`；册变了就提示重算。
 - `ALL` 模式换下的件只离开本册；未分配的格保留原件。同一本册同时只算一份方案（队列按册分区）。
 - 前端：方案以「幽灵件」叠在格上预览，整份应用或放弃（放弃只在前端）。
@@ -68,11 +87,12 @@
 ### 5. 导出
 
 - 只限已发布的册。
-- 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；同一快照字节相同；上限 512 MB。
+- 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
 - 运行位置：导出器在 worker 的叶子步骤里同进程运行；CPU 重的导出器到 M4 评估是否走 `compute`（agent 裁决，M3）。
+- 导出器输出的文件名在叶子步骤里校验：唯一、单段，不含 `/`、`\`、`..`、控制字符，长度 ≤ 128，扩展名与媒体类型一致；ZIP 内的条目路径按同一规则逐段校验。不合格 → 不可重试失败 `EXPORT_OUTPUT_INVALID`（ADR-0014 §6、0018 §3，agent 裁决，M3 审查）。
 - 大小：读字节前按件的 `size_bytes`（含直接来源件）判 512 MB，超出 → Job FAILED `ALBUM_EXPORT_TOO_LARGE`（不可重试，agent 裁决，M3）。
-- 导出是 Job（`POST /albums/{album_id}:export` → 202，参数 `format`）：受理时把册修订号冻结在 `basis`；只在执行开始的快照事务里比对（快照就是该修订号的一致视图），修订号不一致或册已不是已发布 → FAILED `ALBUM_CHANGED`（不可重试：重试沿用冻结的修订号必然再失败，前端引导重新导出；agent 裁决，M3）；成功时 `result.files[]`，经 `GET /jobs/{job_id}/files/{name}` 下载（Job 临时文件，ADR-0014、0018）；导出器拒绝时 Job 为 FAILED，`failure.code = ALBUM_EXPORT_REJECTED`（不可重试），`failure.problems[]` 列出**全部问题**，册编辑页按问题定位到格。
+- 导出是 Job（`POST /albums/{album_id}:export` → 202，请求体 `{ format }`；Job 参数 = `{ album_id, format }`，分区键取 `album_id`，agent 裁决，M3 审查）：受理时把册修订号冻结在 `basis`；只在执行开始的快照事务里比对（快照就是该修订号的一致视图），修订号不一致或册已不是已发布 → FAILED `ALBUM_CHANGED`（不可重试：重试沿用冻结的修订号必然再失败，前端引导重新导出；agent 裁决，M3）；原件或直接来源件的字节缺失 → FAILED `ITEM_CONTENT_MISSING`（不可重试，agent 裁决，M3 审查）；成功时 `result.files[]`，经 `GET /jobs/{job_id}/files/{name}` 下载（Job 临时文件，ADR-0014、0018；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`，agent 裁决，M3 审查）；导出器拒绝时 Job 为 FAILED，`failure.code = ALBUM_EXPORT_REJECTED`（不可重试），`failure.problems[]` 列出**全部问题**，册编辑页按问题定位到格。
 - 交付只做下载 ZIP。
 
 ## 备选方案
@@ -89,6 +109,8 @@
 - 册编辑页有两条写路径（改册头、改格）与一条方案路径，语义清楚。
 - 改结构前预检与应用方案前检查复用正式端点的 `validate_only`，不另设检查端点（ADR-0008 §4）。
 - 方案预览是前端组合三次读取，分配 Job 的 `result_schema` 即方案合同，改它按 ADR-0040 门槛走。
+- 风险：导出器与 fflate `zipSync` 同步运行，期间取消与截止时间无法打断，大册会阻塞 worker 的事件循环；M4 评估 `compute` 时一并处理（agent 裁决，M3 审查）。
+- 风险：分配结果最多 5000 条（约 1 MB），在 DBOS 步骤检查点与 `jobs.result` 各存一份（agent 裁决，M3 审查）。
 
 ## 依据
 
