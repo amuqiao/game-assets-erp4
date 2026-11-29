@@ -1,10 +1,12 @@
 // 游戏接入 (ADR-0036 §2, list template): the game and its registration counts in the header, a tab per registry list
 // (Job types from G3, products from G2), each a whole list paged locally; a row opens its manual in the detail drawer
-// (`open=job-type:<type>` / `open=product:<id>`). Presets, players, exporters, error codes and configuration problems
-// join the page with their endpoints (M2–M5).
+// (`open=job-type:<type>` / `open=product:<id>`). The header also counts the allocators (G6) and exporters (G7) the
+// game registers beside the platform's. Presets, players, error codes and configuration problems join the page with
+// their endpoints (M2–M5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Result, Skeleton, Typography } from "antd";
 import { errorTitle } from "../../api/client.ts";
+import { useAllocators, useExporters } from "../../api/queries/albums.ts";
 import { type JobType, type Product, useGames, useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { DetailDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import { type ListColumn, ListTable, orDash } from "../../components/list-table.tsx";
@@ -25,6 +27,8 @@ export function GameIntegrationPage() {
   const game = useGames().data?.items.find((entry) => entry.id === gameId);
   const jobTypes = useJobTypes(gameId);
   const products = useProducts(gameId);
+  const allocators = useAllocators(gameId);
+  const exporters = useExporters(gameId);
   const drawer = useDrawerHistory(
     open !== undefined,
     (next, options) =>
@@ -115,7 +119,17 @@ export function GameIntegrationPage() {
   return (
     <PageContainer
       title="游戏接入"
-      description={game ? `${game.title}（${game.id}）· 错误码前缀 ${game.error_prefix}` : undefined}
+      description={
+        game ? (
+          <>
+            <span>{`${game.title}（${game.id}）· 错误码前缀 ${game.error_prefix}`}</span>
+            <span>
+              {` · 分配算子 ${registered(allocators.data?.total, allocators.error)}`}
+              {` · 导出器 ${registered(exporters.data?.total, exporters.error)}`}
+            </span>
+          </>
+        ) : undefined
+      }
       tabs={[
         { key: "job-types", label: `Job 类型 ${jobTypes.data?.total ?? ""}` },
         { key: "products", label: `产品 ${products.data?.total ?? ""}` },
@@ -171,6 +185,10 @@ export function GameIntegrationPage() {
     </PageContainer>
   );
 }
+
+/** A registry count for the header: the number, 「…」 while loading, or why it could not be read. */
+const registered = (total: number | undefined, error: unknown): string =>
+  error ? `读取失败（${errorTitle(error)}）` : total === undefined ? "…" : String(total);
 
 const splitRef = (ref: string): [string, string] => {
   const at = ref.indexOf(":");
