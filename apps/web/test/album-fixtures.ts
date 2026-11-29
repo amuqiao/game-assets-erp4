@@ -106,3 +106,47 @@ export const albumRow = (extra: Partial<Schemas["AlbumRow"]> = {}): Schemas["Alb
   actions: { copy: ALLOWED, delete: ALLOWED },
   ...extra,
 });
+
+/** The platform's allocator first (every product), then card-lab's curve allocator, the default for cards. */
+export const ALLOCATORS = {
+  items: [
+    {
+      id: "recommended_first",
+      title: "推荐优先",
+      description: "推荐的件优先，再按最新",
+      origin: "PLATFORM",
+      product_ids: [],
+      default: false,
+    },
+    {
+      id: "card.curve",
+      title: "档位曲线",
+      description: "按档位曲线逐格挑卡",
+      origin: "GAME",
+      product_ids: ["card"],
+      default: true,
+    },
+    {
+      id: "deck.only",
+      title: "卡组专用",
+      description: "只给卡组用",
+      origin: "GAME",
+      product_ids: ["deck"],
+      default: true,
+    },
+  ],
+  total: 3,
+  page: 1,
+  page_size: 200,
+} satisfies Schemas["AllocatorPage"];
+
+/** The platform's generic ZIP first, then card-lab's exporter. */
+export const EXPORTERS = {
+  items: [
+    { format: "zip", title: "通用 ZIP", description: "清单与原件", origin: "PLATFORM" },
+    { format: "card.levels", title: "关卡包", description: "card-lab 的关卡包", origin: "GAME" },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 200,
+} satisfies Schemas["ExporterPage"];

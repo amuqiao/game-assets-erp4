@@ -125,6 +125,13 @@ export const ALLOCATION_MODE: Dict<Schemas["AllocationMode"]> = {
   ALL: neutral("全部重排"),
 };
 
+/** What an entry of an allocation plan does to its cell (not an enum of the contract: read from the entry). */
+export const ASSIGNMENT_KIND = {
+  replace: neutral("替换"),
+  fill: neutral("新填"),
+  empty: neutral("留空"),
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
 /** Why a cell write or a plan application conflicted (the `conflicts[]` of a 409, located to the cell). */
 export const CELL_CONFLICT_REASON: Dict<Schemas["CellConflictReason"]> = {
   CELL_ITEM_CHANGED: { title: "格里的件已变化", tone: failed },
