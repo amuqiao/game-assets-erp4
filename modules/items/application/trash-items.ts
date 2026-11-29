@@ -91,7 +91,7 @@ const productKey = (gameId: string, productId: string) => `${gameId}\u0000${prod
  * so the descendants are read again after each round until no new product turns up; share locks never conflict with
  * each other, and a ladder save holds one row FOR UPDATE before items, so the extra rounds add no cycle.
  */
-async function lockPurgeLadders(tx: Tx, deps: ItemsDeps, gameId: string, ids: readonly string[]): Promise<void> {
+export async function lockPurgeLadders(tx: Tx, deps: ItemsDeps, gameId: string, ids: readonly string[]): Promise<void> {
   const locked = new Set<string>();
   for (;;) {
     const touched = [...(await deps.trash.read(tx, gameId, ids)), ...(await deps.trash.descendants(tx, gameId, ids))];
@@ -157,7 +157,7 @@ export async function restoreItem(
 }
 
 /** Regrades `items` (any product of the game) under their ladders, already locked FOR SHARE by `order`. */
-async function regrade(
+export async function regrade(
   tx: Tx,
   deps: ItemsDeps,
   catalog: Catalog,

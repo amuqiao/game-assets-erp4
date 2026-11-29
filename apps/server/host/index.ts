@@ -14,6 +14,7 @@ import {
   jobInputHolders,
   jobRoutes,
   jobsModule,
+  purgeFilesJob,
   type QueueDeclaration,
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
@@ -106,11 +107,21 @@ function withEngine(module: HostModule, engine: JobEngine): HostModule {
     module: {
       ...declaration,
       referenceCheckers: [...(declaration.referenceCheckers ?? []), jobInputHolders(engine, "ITEM")],
-      build: (ctx): ModuleBuild => ({
-        ...declaration.build(ctx),
-        service,
-        routes: jobRoutes({ engine, database: ctx.platform.database, registry: ctx.registry }),
-      }),
+      build: (ctx): ModuleBuild => {
+        const built = declaration.build(ctx);
+        return {
+          ...built,
+          // The temporary-file cleanup wraps the engine's use case (its schedule is the module's own).
+          jobs: [...(built.jobs ?? []), purgeFilesJob(engine)],
+          service,
+          routes: jobRoutes({
+            engine,
+            database: ctx.platform.database,
+            registry: ctx.registry,
+            errors: ctx.registry.errors,
+          }),
+        };
+      },
     },
   };
 }

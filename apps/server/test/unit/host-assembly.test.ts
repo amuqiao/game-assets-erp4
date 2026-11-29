@@ -129,9 +129,14 @@ describe("assembleHost", () => {
       "play-gateway",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
-      // Module types first (images.generate on its limited queue, the albums object actions on their partitioned
-      // queues), then the games' adapted types (batches wait on their own queue: their entries may orchestrate).
+      // Module types first (the INTERNAL maintenance types on the default queue, images.generate on its limited
+      // queue, the item export one at a time, the albums object actions on their partitioned queues), then the games'
+      // adapted types (batches wait on their own queue: their entries may orchestrate).
+      ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
+      ["images.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
+      ["items.export", "PLAIN", "LEAF", "items.export"],
+      ["items.reclaim_blobs", "PLAIN", "LEAF", "jobs.default"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
@@ -170,9 +175,16 @@ describe("assembleHost", () => {
       "jobs.orchestration",
       "jobs.default",
       "images.generate",
+      "items.export",
       "albums.allocate",
       "albums.export",
       "production.batch",
+    ]);
+    // The maintenance schedules (ADR-0017 §3): temporary files hourly, the rest daily; wired in M5 step 3.
+    expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope} ${s.value.cron}`)).toEqual([
+      "module jobs purge_files PLATFORM 0 * * * *",
+      "module images purge_evidence GAME 0 4 * * *",
+      "module items reclaim_blobs PLATFORM 30 3 * * *",
     ]);
     expect(host.assembled.registry.games).toEqual(GAMES);
   });
@@ -223,7 +235,11 @@ describe("game Job types", () => {
       games: [validGame()],
     });
     expect(host.types.map((t) => t.type)).toEqual([
+      "jobs.purge_files",
       "images.generate",
+      "images.purge_evidence",
+      "items.export",
+      "items.reclaim_blobs",
       "albums.allocate",
       "albums.export",
       "card.draw",

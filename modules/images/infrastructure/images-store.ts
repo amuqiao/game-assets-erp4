@@ -87,11 +87,12 @@ export function callStore(): CallStore {
             WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
       );
     },
-    async lockExpired(tx, cutoff, limit) {
+    async lockExpired(tx, gameId, cutoff, limit) {
       return (
         await rowsOf<CallRow>(
           tx,
-          sql`SELECT ${CALL_COLUMNS} FROM images.calls WHERE state <> 'RECORDED' AND expires_at < ${iso(cutoff)}
+          sql`SELECT ${CALL_COLUMNS} FROM images.calls
+              WHERE game_id = ${gameId} AND state <> 'RECORDED' AND expires_at < ${iso(cutoff)}
               ORDER BY expires_at, job_id, seq LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
         )
       ).map(callOf);
@@ -167,11 +168,11 @@ export function evidenceStore(): EvidenceStore {
       );
       return rows.map((r) => r.id);
     },
-    async lockExpired(tx, cutoff, limit) {
+    async lockExpired(tx, gameId, cutoff, limit) {
       return (
         await rowsOf<EvidenceRow>(
           tx,
-          sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE expires_at < ${iso(cutoff)}
+          sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE game_id = ${gameId} AND expires_at < ${iso(cutoff)}
               ORDER BY expires_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
         )
       ).map(evidenceOf);

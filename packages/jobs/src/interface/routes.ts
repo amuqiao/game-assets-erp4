@@ -1,5 +1,6 @@
 // The platform's Job interface (ADR-0012 §2, ADR-0040 §2.2): J1 list, J2 one Job, J3 submit (`validate_only`,
-// `Idempotency-Key`), J5 retry, J6 cancel, J11 attempts and J12 a temporary file, generic over every registered type
+// `Idempotency-Key`), J5 retry, J6 cancel, J7 the handled mark, J8 / J9 batch retry and cancel (one transaction, one
+// savepoint per Job, 207; the workflows are canceled after the commit), J11 attempts and J12 a temporary file, generic over every registered type
 // (as Kiln's host mounts one `jobs_router` with all types). Routes parse, check the game and open transactions; the engine decides, and the
 // business checks of a type run in its admission hook.
 import {
@@ -8,12 +9,15 @@ import {
   BATCH_LIMIT,
   BatchResult,
   batchItems,
+  batchResults,
   booleanParam,
+  checkBatchLimit,
   clientHeaders,
   collectionMethodPath,
   customMethodPath,
   type Database,
   defineRoute,
+  type ErrorRegistry,
   type FrozenRegistry,
   idempotencyKeyHeader,
   type ModuleRoute,
@@ -87,11 +91,6 @@ const JobPatch = z.strictObject({ handled: z.boolean() }).meta({ id: "JobPatch" 
 /** J8 / J9: the Jobs of one batch (1–200, ADR-0009 §4). */
 const JobBatch = z.strictObject({ job_ids: batchItems(z.string(), BATCH_LIMIT) }).meta({ id: "JobBatch" });
 
-/** A route whose behaviour arrives with its M5 block (ADR-0040 contract first, roadmap M5 step 1). */
-function notImplemented(block: string): never {
-  throw new Error(`Not implemented: M5 ${block}`);
-}
-
 /** What the routes use: the engine (frozen by the host before the first request) and the frozen registry. */
 export interface JobRouteDeps {
   readonly engine: Pick<
@@ -105,10 +104,16 @@ export interface JobRouteDeps {
     | "attemptSteps"
     | "cancel"
     | "retry"
+    | "retryEach"
+    | "cancelEach"
+    | "cancelWorkflows"
+    | "setHandled"
     | "openFile"
   >;
   readonly database: Pick<Database, "transaction">;
   readonly registry: Pick<FrozenRegistry, "game" | "games">;
+  /** Maps the failed items of a batch to their problems (207). */
+  readonly errors: ErrorRegistry;
 }
 
 type JobBody = z.output<typeof Job>;
@@ -199,7 +204,7 @@ function refPair(kind: string | undefined, id: string | undefined, name: "input"
 }
 
 export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
-  const { engine, database, registry } = deps;
+  const { engine, database, registry, errors } = deps;
 
   const requireGame = (gameId: string): string => {
     if (registry.game(gameId) === undefined) throw new AppError("GAME_NOT_FOUND", { detail: gameId });
@@ -408,7 +413,13 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
         body: { content: { [MERGE_PATCH]: { schema: JobPatch } } },
         response: { 200: Job, ...problemResponses(404, 409) },
       },
-      handler: async () => notImplemented("2E"),
+      handler: async (request) => {
+        const gameId = requireGame(request.params.game_id);
+        const { handled } = request.body as z.output<typeof JobPatch>;
+        await database.transaction((tx) => jobIn(tx, gameId, request.params.job_id));
+        await engine.setHandled(request.params.job_id, handled);
+        return jobBody(await database.transaction((tx) => jobIn(tx, gameId, request.params.job_id)));
+      },
     }),
     defineRoute({
       method: "POST",
@@ -425,7 +436,19 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
           ...problemResponses(404),
         },
       },
-      handler: async () => notImplemented("2E"),
+      handler: async (request, reply) => {
+        const gameId = requireGame(request.params.game_id);
+        const ids = request.body.job_ids;
+        checkBatchLimit(ids.length, BATCH_LIMIT);
+        const results = await database.transaction(async (tx) => {
+          // The retried root is J5's Location; a batch result carries no output (ADR-0040 J8).
+          const outcomes = (await engine.retryEach(tx, ids, gameId)).map((o) =>
+            o.ok ? { ok: true as const, value: undefined } : o,
+          );
+          return batchResults(ids, outcomes, { errors, requestId: requireContext().request_id, status: 202 });
+        });
+        return reply.code(207).send({ results });
+      },
     }),
     defineRoute({
       method: "POST",
@@ -442,7 +465,23 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
           ...problemResponses(404),
         },
       },
-      handler: async () => notImplemented("2E"),
+      handler: async (request, reply) => {
+        const gameId = requireGame(request.params.game_id);
+        const ids = request.body.job_ids;
+        checkBatchLimit(ids.length, BATCH_LIMIT);
+        const { results, workflows } = await database.transaction(async (tx) => {
+          const { outcomes, workflows } = await engine.cancelEach(tx, ids, gameId);
+          const mapped = batchResults(ids, outcomes, {
+            errors,
+            requestId: requireContext().request_id,
+            status: 200,
+          });
+          return { results: mapped, workflows };
+        });
+        // After the commit, only for the items that held (ADR-0015 §6); a failure is left to reconciliation.
+        await engine.cancelWorkflows(workflows);
+        return reply.code(207).send({ results });
+      },
     }),
     defineRoute({
       method: "GET",

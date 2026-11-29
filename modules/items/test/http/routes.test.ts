@@ -1,7 +1,8 @@
-// I2–I7, I11 and L2 through Fastify with the platform plugins; the use cases and object storage are fakes (ADR-0037
+// I2–I11, D1 and L2 through Fastify with the platform plugins; the use cases and object storage are fakes (ADR-0037
 // http layer): request validation, status codes, headers (ETag, 304, Location, Content-Disposition) and the multipart
 // form handed to the import use cases.
 import { Readable, Writable } from "node:stream";
+import type { JobView } from "@erp4/jobs";
 import {
   AppError,
   createErrorRegistry,
@@ -21,6 +22,43 @@ const HOST = { host: "127.0.0.1:5401" };
 const ID = "0193a000-0000-7000-8000-000000abc123";
 const SHA = "a".repeat(64);
 const errors = createErrorRegistry([...PLATFORM_ERRORS, ...ITEMS_ERRORS]);
+const JOB = "0193a000-0000-7000-8000-000000000b01";
+
+const exportJob: JobView = {
+  id: JOB,
+  game_id: "example",
+  type: "items.export",
+  state: "QUEUED",
+  source: "WORKBENCH",
+  source_ref: null,
+  parent_job_id: null,
+  root_job_id: JOB,
+  call_key: null,
+  child_count: 0,
+  target: null,
+  params: { item_ids: [ID] },
+  basis: { fingerprint: "f" },
+  inputs: [],
+  outputs: { count: 0, first: null },
+  result: null,
+  failure: null,
+  attempt: 1,
+  progress: null,
+  cost: null,
+  priority: 5,
+  idempotency_key: "k1",
+  handled: false,
+  created_at: new Date("2026-11-29T00:00:00Z"),
+  started_at: null,
+  finished_at: null,
+  actions: {
+    retry: { allowed: false, reason_code: "JOB_NOT_RETRYABLE", reason: "不可重试" },
+    cancel: { allowed: true },
+    set_handled: { allowed: false, reason_code: "JOB_NOT_HANDLEABLE", reason: "不可标记" },
+    rerun: { allowed: true },
+  },
+};
+const exported: { item_ids: readonly string[]; idempotencyKey: string | undefined }[] = [];
 
 const detail: ItemDetail = {
   id: ID,
@@ -113,10 +151,21 @@ const useCases: ItemsUseCases = {
     throw new AppError("GRADE_LADDER_NOT_OVERRIDDEN");
   },
   previewLadder: async () => ({ grades: [], ungraded: { before_count: 0, after_count: 0 }, changed_samples: [] }),
-  exportItems: async () => {
-    throw new AppError("VALIDATION_FAILED");
+  exportItems: async (_tx, _game, request) => {
+    exported.push(request);
+    if (request.item_ids.includes("missing"))
+      throw new AppError("VALIDATION_FAILED", {
+        errors: [{ pointer: "/item_ids/0", code: "REF_NOT_FOUND", message: "件 missing 不存在" }],
+      });
+    return { job: exportJob, replayed: request.idempotencyKey === "seen" };
   },
-  clearItems: async () => ({ deleted: 3 }),
+  clearItems: async (_tx, _game, request) => {
+    if (request.product_id === "held")
+      throw new AppError("ITEM_HAS_HOLDERS", {
+        extensions: { holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }] },
+      });
+    return { deleted: 3 };
+  },
 };
 
 const written: string[] = [];
@@ -321,4 +370,51 @@ test("D1 is for the CLI only and needs the confirmation field", async () => {
   });
   expect(cleared.statusCode).toBe(200);
   expect(cleared.json()).toEqual({ deleted: 3 });
+});
+
+test("I10 admits the export Job with 202 and Location; a known key replays with 200; ids are validated", async () => {
+  exported.length = 0;
+  const admitted = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:export",
+    headers: { ...HOST, "x-client": "WORKBENCH", "idempotency-key": "k1" },
+    payload: { item_ids: [ID] },
+  });
+  expect(admitted.statusCode).toBe(202);
+  expect(admitted.headers.location).toBe(`/api/games/example/jobs/${JOB}`);
+  expect(admitted.json()).toMatchObject({ id: JOB, type: "items.export", state: "QUEUED" });
+  const replayed = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:export",
+    headers: { ...HOST, "x-client": "WORKBENCH", "idempotency-key": "seen" },
+    payload: { item_ids: [ID] },
+  });
+  expect(replayed.statusCode).toBe(200);
+  expect(replayed.headers["idempotency-replayed"]).toBe("true");
+  expect(exported).toEqual([
+    { item_ids: [ID], idempotencyKey: "k1" },
+    { item_ids: [ID], idempotencyKey: "seen" },
+  ]);
+  const unknown = await post("/api/games/example/items:export", { item_ids: ["missing"] });
+  expect(unknown.statusCode).toBe(422);
+  expect(unknown.json()).toMatchObject({ code: "VALIDATION_FAILED", errors: [{ pointer: "/item_ids/0" }] });
+  expect((await post("/api/games/example/items:export", { item_ids: [] })).statusCode).toBe(400);
+  const tooMany = await post("/api/games/example/items:export", {
+    item_ids: Array.from({ length: 201 }, (_, i) => `id-${i}`),
+  });
+  expect(tooMany.statusCode).toBe(400);
+});
+
+test("D1 passes the holders' refusal through as 409 with holders[]", async () => {
+  const held = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:clear",
+    headers: { ...HOST, "x-client": "CLI" },
+    payload: { product_id: "held", confirm: "held" },
+  });
+  expect(held.statusCode).toBe(409);
+  expect(held.json()).toMatchObject({
+    code: "ITEM_HAS_HOLDERS",
+    holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }],
+  });
 });

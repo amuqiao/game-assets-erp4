@@ -1,5 +1,5 @@
-// Cleanup of evidence and of the ledger (ADR-0018 §4, ADR-0019 §3): a use case, not registered as a schedule yet (M5
-// registers it per game once schedules exist). One transaction, two statements for evidence:
+// Cleanup of one game's evidence and ledger (ADR-0018 §4, ADR-0019 §3), run daily per game by the maintenance Job
+// `images.purge_evidence` (ADR-0017 §3). One transaction, two statements for evidence:
 //   ① lock a batch of expired evidence FOR UPDATE SKIP LOCKED (Job admission locks evidence FOR SHARE: the two exclude
 //     each other — a deleted piece is never bound by a new Job, a bound one is never deleted);
 //   ② ask the engine which of them unfinished Jobs bind (`inputHolders`) and whether their root ended (`readJob`); the
@@ -30,16 +30,31 @@ export interface CleanupReport {
   readonly calls: number;
 }
 
-/** Rows handled per run; a backlog is worked off over several runs. */
+/** Rows handled per transaction. */
 const BATCH = 500;
 
 const ended = (job: { readonly state: string } | undefined) => job === undefined || isTerminal(job.state as JobState);
 
-export async function purgeExpiredImages(deps: CleanupDeps): Promise<CleanupReport> {
+/**
+ * The game's cleanup, batch by batch in transactions of their own until a batch deletes nothing (kept evidence comes
+ * back in every batch, so only deleting makes progress). `kept` is what the last batch kept.
+ */
+export async function purgeExpiredImages(deps: CleanupDeps, gameId: string): Promise<CleanupReport> {
+  const total = { evidence: 0, kept: 0, calls: 0 };
+  for (;;) {
+    const report = await purgeBatch(deps, gameId);
+    total.evidence += report.evidence;
+    total.calls += report.calls;
+    total.kept = report.kept;
+    if (report.evidence === 0 && report.calls === 0) return total;
+  }
+}
+
+async function purgeBatch(deps: CleanupDeps, gameId: string): Promise<CleanupReport> {
   return deps.database.transaction(async (tx) => {
     const now = deps.now();
     // ① and ②: evidence.
-    const expired = await deps.evidence.lockExpired(tx, now, BATCH);
+    const expired = await deps.evidence.lockExpired(tx, gameId, now, BATCH);
     const held = new Set(
       (
         await deps.jobs.inputHolders(
@@ -62,7 +77,7 @@ export async function purgeExpiredImages(deps: CleanupDeps): Promise<CleanupRepo
 
     // The ledger: rows past expiry that never reached RECORDED, their Job ended and no evidence left.
     const removable: CallKey[] = [];
-    for (const call of await deps.calls.lockExpired(tx, now, BATCH)) {
+    for (const call of await deps.calls.lockExpired(tx, gameId, now, BATCH)) {
       if (!ended(await deps.jobs.readJob(tx, call.job_id))) continue;
       if ((await deps.evidence.ofCall(tx, call)) !== undefined) continue;
       if (call.image_key !== null) await deps.objects.delete(call.image_key);
@@ -71,7 +86,7 @@ export async function purgeExpiredImages(deps: CleanupDeps): Promise<CleanupRepo
     }
     await deps.calls.remove(tx, removable);
     const report = { evidence: doomed.length, kept: expired.length - doomed.length, calls: removable.length };
-    deps.logger.info({ event: "images.cleanup", ...report }, "image evidence and ledger cleaned");
+    deps.logger.info({ event: "images.cleanup", game_id: gameId, ...report }, "image evidence and ledger cleaned");
     return report;
   });
 }

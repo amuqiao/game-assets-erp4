@@ -1,7 +1,8 @@
 // The engine's operations on existing Jobs (ADR-0015 §4, §6; ADR-0014 §5): cancel, manual retry and the handled mark.
 // Each is an engine entry: it opens its own transaction (so it can call DBOS after commit), records the audit in it and
-// judges with the same domain functions the `actions` use.
-import { AppError, newId, type Tx } from "@erp4/platform";
+// judges with the same domain functions the `actions` use. The batches (J8, J9; ADR-0009 §4, ADR-0015 §6) run in the
+// caller's transaction, each Job in its own savepoint.
+import { AppError, eachInSavepoint, type ItemOutcome, newId, type Tx } from "@erp4/platform";
 import { type ActionNode, cancelRefusal, failedChain, handleRefusal, retryRefusal } from "../domain/actions.ts";
 import { deadlineOf } from "../domain/deadline.ts";
 import { isJobId } from "../domain/ids.ts";
@@ -148,4 +149,58 @@ export async function setHandled(core: EngineCore, jobId: string, handled: boole
       after: { handled },
     });
   });
+}
+
+/**
+ * Locks the trees a batch touches before any item runs (ADR-0015 §6: the batch's rows by id, once): the distinct
+ * roots of the well-formed ids, in id order. Every writer locks a tree root first, so taking several roots in id order
+ * and their descendants only after their own root adds no cycle; each item then locks its tree as a single call does
+ * (rows it holds already are no wait).
+ */
+async function lockBatch(tx: Tx, jobIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(jobIds.filter(isJobId).map((id) => id.toLowerCase()))];
+  const roots = (await store.rootsOf(tx, ids)).sort();
+  await store.lockJobs(tx, roots);
+}
+
+/** A Job of another game is not found from this one; platform Jobs (no game) are visible from every game. */
+async function inGame(tx: Tx, jobId: string, gameId: string): Promise<void> {
+  const row = await readExisting(tx, jobId);
+  if (row.game_id !== null && row.game_id !== gameId) throw new AppError("NOT_FOUND", { detail: `Job ${jobId}` });
+}
+
+/** J8: one manual retry per Job of the game, each in its own savepoint; outcomes in request order (the root retried). */
+export async function retryEach(
+  core: EngineCore,
+  tx: Tx,
+  jobIds: readonly string[],
+  gameId: string,
+): Promise<ItemOutcome<string>[]> {
+  await lockBatch(tx, jobIds);
+  return eachInSavepoint(tx, jobIds, async (jobId) => {
+    await inGame(tx, jobId, gameId);
+    return retryIn(core, tx, jobId);
+  });
+}
+
+/**
+ * J9: one cancel per Job of the game, each in its own savepoint; outcomes in request order and the workflows of the
+ * items that held, to hand to `cancelCommitted` once the caller's transaction committed (never inside it).
+ */
+export async function cancelEach(
+  core: EngineCore,
+  tx: Tx,
+  jobIds: readonly string[],
+  gameId: string,
+): Promise<{ readonly outcomes: ItemOutcome<undefined>[]; readonly workflows: readonly string[] }> {
+  await lockBatch(tx, jobIds);
+  const outcomes = await eachInSavepoint(tx, jobIds, async (jobId) => {
+    await inGame(tx, jobId, gameId);
+    return cancelIn(core, tx, jobId);
+  });
+  // Only items whose savepoint held hand their workflows on.
+  return {
+    outcomes: outcomes.map((o) => (o.ok ? { ok: true, value: undefined } : o)),
+    workflows: outcomes.flatMap((o) => (o.ok ? o.value : [])),
+  };
 }

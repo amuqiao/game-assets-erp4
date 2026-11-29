@@ -2,7 +2,7 @@
 
 件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
 
-> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。M5 第 1 步写了合同与桩：I8、I9、L1、L3–L5、D1 的路由（委派给 `application/` 里抛 `Not implemented: M5 2X` 的用例）、服务方法 `countStock`（2A）、回收站种类 `ITEM`（2B，已实现，见下「回收站种类」）、配置检查器 `GRADE_LADDER_INVALID`（2C）、阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`（迁移 `0012_grade_ladders_runtime.sql`）。I10（`items:export`，`items.export` Job 类型）的合同与用例桩也已加入（2E 实现）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
+> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。M5 第 1 步写了合同与桩：I8、I9、L1、L3–L5、D1 的路由（委派给 `application/` 里抛 `Not implemented: M5 2X` 的用例）、服务方法 `countStock`（2A）、回收站种类 `ITEM`（2B，已实现，见下「回收站种类」）、配置检查器 `GRADE_LADDER_INVALID`（2C）、阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`（迁移 `0012_grade_ladders_runtime.sql`）。M5 2E 实现了 I10（`items:export`：`items.export` Job，见下「Job 类型」）、D1（`erp4 dev clear-items`）与原件回收的维护 Job。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
 ## 入口
 
@@ -84,7 +84,16 @@
 
 ### `items.blobs`（原件台账）
 
-`sha256` PK（不含媒体类型，`CHECK` 64 位小写十六进制）、`size_bytes`、`unreferenced_since`（有引用为空）；部分索引 `unreferenced_since IS NOT NULL`。回收：`FOR UPDATE SKIP LOCKED` 锁过期行 → 删对象 → 删行 → 提交（`application/reclaim-blobs.ts`，M5 注册为平台系统定时，目前只有测试调用）。
+`sha256` PK（不含媒体类型，`CHECK` 64 位小写十六进制）、`size_bytes`、`unreferenced_since`（有引用为空）；部分索引 `unreferenced_since IS NOT NULL`。回收：`FOR UPDATE SKIP LOCKED` 锁过期行 → 删对象 → 删行 → 提交（`application/reclaim-blobs.ts`），由维护 Job `items.reclaim_blobs` 每批 500 行一个事务地调用。
+
+## Job 类型与系统定时（M5 2E，`interface/jobs.ts`）
+
+| 类型 | 说明 |
+| --- | --- |
+| `items.export`（`PUBLIC`、`PLAIN`、叶子、`files: true`，队列 `items.export` `workerConcurrency: 1`） | I10。受理：同一幂等键先重放；端点的预检与类型受理钩子同一判定（`checkExportIds`），每个不是本游戏未删件的 id 一条 `REF_NOT_FOUND`（I10 指针 `/item_ids/<i>`，经 `POST /jobs` 为 `/params/item_ids/<i>`）。执行：读行 → 按存储大小判 512 MB（`ITEM_EXPORT_TOO_LARGE`，读字节之前）→ 每个不同原件读一次并核对摘要（`ITEM_CONTENT_MISSING`，列出全部；受理后被清除的件同此）→ 条目名 `<item_id>.<扩展名>` 按文件约定校验（`EXPORT_OUTPUT_INVALID`）→ 平台 ZIP 线程池打包（确定性：同一组件不论顺序字节相同）→ 临时文件 `items.zip`，结果 `{ item_count }` |
+| `items.reclaim_blobs`（`INTERNAL`，`jobs.default`） | 参数 `retention_days`；截止 = 受理时刻 − 天数（重跑同一截止）；每批 500 行一个事务，直到某批不满。系统定时 `RECLAIM_SCHEDULE`：平台级、每日 03:30、`retention_days: 30`，接线在 M5 第 3 步 |
+
+D1（`application/clear-items.ts`，SQL 在 `infrastructure/clear-store.ts`）：`confirm` 必须等于产品 id（`DEV_CONFIRMATION_MISMATCH`），产品不在目录 404；锁序同清除（该产品与其派生件产品的阶梯行 `FOR SHARE` → 该产品全部件含已删 `FOR UPDATE`）；产品之外的任何持有者（他产品的在库派生件、册、未完成 Job）整体拒绝 409 `ITEM_HAS_HOLDERS` + `holders[]`；删除后同事务重判派生件、台账记无引用；一条 `ITEM_CLEAR` 审计（对象 `PRODUCT`，来源 `DEV`）。
 
 ### `items.grade_ladders`
 

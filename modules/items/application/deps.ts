@@ -5,6 +5,7 @@
 import type { JobEngine } from "@erp4/jobs";
 import type { Audit, ErrorRegistry, FrozenRegistry, References } from "@erp4/platform";
 import type { Catalogs } from "./catalog.ts";
+import type { ItemClearStore } from "./clear-ports.ts";
 import type { BlobLedger, ItemStore, LadderStore } from "./ports.ts";
 import type { ItemTrashStore } from "./trash-ports.ts";
 
@@ -17,6 +18,8 @@ export interface ItemsDeps {
   readonly ledger: BlobLedger;
   /** Deletion and the trash (2B). */
   readonly trash: ItemTrashStore;
+  /** The dev clear of a product (2E). */
+  readonly clear: ItemClearStore;
   readonly audit: Audit;
   readonly references: References;
   /** Admitting the export Job (I10) and reading it back. */

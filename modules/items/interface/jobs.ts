@@ -1,0 +1,105 @@
+// The items Job types (ADR-0014 §2) and the module's system schedule (ADR-0017 §3):
+// - `items.export` (I10): a file-producing leaf on its own queue (one at a time: an export may hold 512 MB), admitted by
+//   `items:export` (and by `POST /jobs`, whose submissions the hook checks the same way under `/params`);
+// - `items.reclaim_blobs`: the platform-wide daily reclaim of files unreferenced for longer than `retention_days`
+//   (ADR-0018 §4), INTERNAL (only the system schedule submits it, agent 裁决，M5), batch by batch in transactions of
+//   their own until a batch comes back short.
+import { DEFAULT_QUEUE, defineJob, defineQueue, type FilesLeafContext } from "@erp4/jobs";
+import { BATCH_LIMIT, type Database, type ModuleSchedule, type ObjectStorage, zipInPool } from "@erp4/platform";
+import { z } from "zod";
+import { checkExportIds, EXPORT_JOB_TYPE, type ExportDeps, runItemExport } from "../application/export-items.ts";
+import type { BlobLedger, ItemStore } from "../application/ports.ts";
+import { reclaimBlobs } from "../application/reclaim-blobs.ts";
+
+export const EXPORT_QUEUE = defineQueue({ name: "items.export", workerConcurrency: 1 });
+
+export const RECLAIM_JOB_TYPE = "items.reclaim_blobs";
+
+/** Daily, platform-wide: files are content-addressed across games (ADR-0017 §3); 30 days (ADR-0018 §4). */
+export const RECLAIM_SCHEDULE: ModuleSchedule = {
+  key: "reclaim_blobs",
+  name: "回收无引用的原件",
+  scope: "PLATFORM",
+  cron: "30 3 * * *",
+  job: { type: RECLAIM_JOB_TYPE, params: { retention_days: 30 } },
+};
+
+const ExportParams = z.strictObject({
+  item_ids: z.array(z.string()).min(1).max(BATCH_LIMIT).meta({ title: "件" }),
+});
+
+const ReclaimParams = z.strictObject({ retention_days: z.int().min(1).meta({ title: "无引用保留天数" }) });
+
+/** Ledger rows locked and reclaimed per transaction. */
+const RECLAIM_BATCH = 500;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function gameOf(gameId: string | null): string {
+  if (gameId === null) throw new Error("An item export was admitted without a game");
+  return gameId;
+}
+
+export interface ItemsJobDeps {
+  readonly database: Pick<Database, "transaction">;
+  readonly items: Pick<ItemStore, "records">;
+  readonly ledger: BlobLedger;
+  readonly storage: Pick<ObjectStorage, "delete">;
+  readonly readObject: ExportDeps["readObject"];
+}
+
+export function itemsJobTypes(deps: ItemsJobDeps) {
+  const exportType = defineJob({
+    type: EXPORT_JOB_TYPE,
+    title: "导出原件",
+    description: "把所选件的原件打包成 ZIP，经 Job 下载",
+    visibility: "PUBLIC",
+    kind: "PLAIN",
+    execution: "LEAF",
+    files: true,
+    params: ExportParams,
+    result: z.strictObject({ item_count: z.int().min(0) }),
+    errors: ["ITEM_EXPORT_TOO_LARGE", "ITEM_CONTENT_MISSING", "EXPORT_OUTPUT_INVALID"],
+    queue: EXPORT_QUEUE.name,
+    admit: async (tx, request) => {
+      await checkExportIds(tx, deps.items, gameOf(request.game_id), request.params.item_ids, "/params");
+      return {};
+    },
+    execute: (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) =>
+      runItemExport(
+        deps,
+        {
+          writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
+          zip: (entries) => zipInPool((task, input) => ctx.compute(task, input), entries),
+          signal: ctx.signal,
+        },
+        gameOf(ctx.game_id),
+        params,
+      ),
+  });
+  const reclaim = defineJob({
+    type: RECLAIM_JOB_TYPE,
+    title: "回收无引用的原件",
+    description: "删除无引用超过保留天数的原件与报告文件",
+    visibility: "INTERNAL",
+    kind: "PLAIN",
+    execution: "LEAF",
+    params: ReclaimParams,
+    result: z.strictObject({ reclaimed: z.int().min(0) }),
+    errors: [],
+    queue: DEFAULT_QUEUE.name,
+    execute: async (ctx, params) => {
+      // From the time the Job was accepted: a re-run step judges the same cutoff.
+      const unreferencedBefore = new Date(ctx.now().getTime() - params.retention_days * DAY_MS);
+      let reclaimed = 0;
+      for (;;) {
+        const batch = await deps.database.transaction((tx) =>
+          reclaimBlobs(tx, deps, { unreferencedBefore, limit: RECLAIM_BATCH }),
+        );
+        reclaimed += batch.length;
+        if (batch.length < RECLAIM_BATCH) return { reclaimed };
+      }
+    },
+  });
+  return { types: [exportType, reclaim], queues: [EXPORT_QUEUE] };
+}

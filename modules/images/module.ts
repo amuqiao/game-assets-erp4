@@ -1,7 +1,7 @@
 // The images module (ADR-0012 §1, ADR-0019): the image-buying child Job, evidence, the providers and each game's
 // provider setting, the buy-once ledger and the purchase breaker. Depends on `jobs` (images.generate runs on the
 // engine with the platform leaf contract `guard` / `recordCost` / `deadline_ms`; the cleanup reads `inputHolders` and
-// `readJob`). The host binds it to the process's options before building it (`imagesModuleWith`): the OpenAI account
+// `readJob`; the daily per-game cleanup is a maintenance Job with its system schedule). The host binds it to the process's options before building it (`imagesModuleWith`): the OpenAI account
 // from the platform configuration (the module reads no environment variable) and the process's in-flight sends.
 import {
   AppError,
@@ -33,7 +33,7 @@ import { createFakeProvider } from "./infrastructure/fake-provider.ts";
 import { callStore, evidenceStore, settingsStore } from "./infrastructure/images-store.ts";
 import { createOpenAIProvider, type OpenAIAccount } from "./infrastructure/openai-provider.ts";
 import { pngSize } from "./infrastructure/png.ts";
-import { imagesJobTypes } from "./interface/jobs.ts";
+import { imagesJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
 import { type ImagesUseCases, imagesRoutes } from "./interface/routes.ts";
 
 export { type CleanupReport, purgeExpiredImages } from "./application/cleanup.ts";
@@ -128,8 +128,9 @@ export function imagesParts(options: ImagesPartsOptions) {
     readEvidence: (gameId, id) => readEvidence(options.database, evidenceDeps, gameId, id),
   };
   const routes = imagesRoutes({ database: options.database, storage: options.storage, useCases });
-  const jobs = imagesJobTypes({ generate: generateDeps, settings: settingsDeps });
-  return { routes, service, jobs, useCases, purge: () => purgeExpiredImages(cleanupDeps) };
+  const purge = (gameId: string) => purgeExpiredImages(cleanupDeps, gameId);
+  const jobs = imagesJobTypes({ generate: generateDeps, settings: settingsDeps, purge });
+  return { routes, service, jobs, useCases, purge };
 }
 
 const declaration = { name: IMAGES_MODULE_ID, depends: ["jobs"], errors: IMAGES_ERRORS } as const;
@@ -149,7 +150,7 @@ export function imagesModuleWith(options: ImagesModuleOptions) {
         logger: ctx.platform.logger,
         jobs: ctx.use<ImagesJobs>("jobs"),
       });
-      return { routes, service, jobs: jobs.types, queues: jobs.queues };
+      return { routes, service, jobs: jobs.types, queues: jobs.queues, schedules: [PURGE_EVIDENCE_SCHEDULE] };
     },
   });
 }
