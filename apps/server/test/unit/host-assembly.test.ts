@@ -163,6 +163,7 @@ describe("assembleHost", () => {
       "module albums ALBUM after [ITEM]",
     ]);
     expect(host.assembled.configCheckers.map((c) => `${c.owner} ${c.value.code}`)).toEqual([
+      "module images IMAGE_PROVIDER_NOT_SET",
       "module items GRADE_LADDER_INVALID",
       "module schedules SCHEDULE_DEFINITION_INVALID",
     ]);

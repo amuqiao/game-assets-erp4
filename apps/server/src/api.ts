@@ -1,6 +1,7 @@
 // api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client. Player
 // builds are checked before anything else starts (ADR-0029 §1); the LAN play listener (ADR-0029 §4) is a second
 // Fastify instance with the play gateway and the player builds only, started when ERP4_PLAY_HOST is set.
+import { configIssueSource } from "../host/config-issues.ts";
 import { createApiApp, servedRoutes } from "../host/http/api-app.ts";
 import { createLanApp } from "../host/http/lan-app.ts";
 import { playerBuilds } from "../host/http/players.ts";
@@ -56,6 +57,7 @@ const app = await createApiApp({
   errors,
   routes,
   players,
+  configIssues: configIssueSource(host, parts.database),
   status: systemStatusProbe({
     database: parts.database,
     storage: parts.storage,

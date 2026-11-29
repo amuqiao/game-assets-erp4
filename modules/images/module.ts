@@ -33,6 +33,7 @@ import { createFakeProvider } from "./infrastructure/fake-provider.ts";
 import { callStore, evidenceStore, settingsStore } from "./infrastructure/images-store.ts";
 import { createOpenAIProvider, type OpenAIAccount } from "./infrastructure/openai-provider.ts";
 import { pngSize } from "./infrastructure/png.ts";
+import { imageProviderChecker } from "./interface/config-checker.ts";
 import { imagesJobTypes } from "./interface/jobs.ts";
 import { type ImagesUseCases, imagesRoutes } from "./interface/routes.ts";
 
@@ -129,7 +130,8 @@ export function imagesParts(options: ImagesPartsOptions) {
   };
   const routes = imagesRoutes({ database: options.database, storage: options.storage, useCases });
   const jobs = imagesJobTypes({ generate: generateDeps, settings: settingsDeps });
-  return { routes, service, jobs, useCases, purge: () => purgeExpiredImages(cleanupDeps) };
+  const configChecker = imageProviderChecker({ registry: options.registry, settings: settingsDeps.settings });
+  return { routes, service, jobs, useCases, configChecker, purge: () => purgeExpiredImages(cleanupDeps) };
 }
 
 const declaration = { name: IMAGES_MODULE_ID, depends: ["jobs"], errors: IMAGES_ERRORS } as const;
@@ -140,7 +142,7 @@ export function imagesModuleWith(options: ImagesModuleOptions) {
     ...declaration,
     depends: [...declaration.depends],
     build(ctx) {
-      const { routes, service, jobs } = imagesParts({
+      const { routes, service, jobs, configChecker } = imagesParts({
         ...options,
         registry: ctx.registry,
         database: ctx.platform.database,
@@ -149,7 +151,7 @@ export function imagesModuleWith(options: ImagesModuleOptions) {
         logger: ctx.platform.logger,
         jobs: ctx.use<ImagesJobs>("jobs"),
       });
-      return { routes, service, jobs: jobs.types, queues: jobs.queues };
+      return { routes, service, jobs: jobs.types, queues: jobs.queues, configCheckers: [configChecker] };
     },
   });
 }

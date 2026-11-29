@@ -114,3 +114,8 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 - `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试用 msw 应答，且每个用例都先构造适配器、再启动 msw：`fetch` 若在构造时取走，请求会绕过拦截（msw 对未处理的请求报错），由此证明 `fetch` 是请求时取的。
 - `test/http`：M1–M4 的校验、状态码与头。
 - `test/integration`（`harness.ts`：真实引擎 + 脚本化假供应商 + 按 boot id 武装的暂停点）：`generate.test.ts`（受理预检与冻结、免费与付费、拒绝后重试、三种坏图、结果未知、截止门、同根并发熔断上限、他进程的 `SENDING` 触发熔断、成功写入超时后人工重试不重买不重记、清理与持有、清理与受理互斥、停机）；`crash.test.ts`（子进程 worker 在第 2、3、4、5 步各窗口被 SIGKILL，新 boot id 的 worker 恢复：`UNKNOWN` 进熔断、`IMAGE_LOST` 不进熔断、接管、交付，各只买一次、只记一次）。
+
+## 配置检查器（M5 2D）
+
+`IMAGE_PROVIDER_NOT_SET`（`interface/config-checker.ts`）：游戏的某个 Job 类型沿 `child_types` 能到达 `images.generate`、且本游戏没有生图设置时，Y2 报一条，对象为该游戏的 `IMAGE_SETTINGS`。只沿游戏自己声明的类型走（平台模块类型目前都不提交 `images.generate`）。
+

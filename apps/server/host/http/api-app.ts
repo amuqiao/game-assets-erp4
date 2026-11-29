@@ -4,7 +4,7 @@
 // api process, the offline export and http tests alike.
 import { createHttpServer, type ErrorRegistry, type HttpServer, type Logger, type ModuleRoute } from "@erp4/platform";
 import swaggerUi from "@fastify/swagger-ui";
-import { configIssueRoutes } from "../config-issues.ts";
+import { type ConfigIssueSource, configIssueRoutes } from "../config-issues.ts";
 import type { SystemStatus } from "../system-status.ts";
 import { type PlayerBuild, registerPlayers } from "./players.ts";
 import { registerModuleRoutes } from "./route-groups.ts";
@@ -24,6 +24,8 @@ export interface ApiAppOptions {
   readonly errors: ErrorRegistry;
   readonly routes: readonly ModuleRoute[];
   readonly status: () => Promise<SystemStatus>;
+  /** Y2's checkers, games and database (`configIssueSource(host, database)`). */
+  readonly configIssues: ConfigIssueSource;
   /** Checked player builds (`playerBuilds`); none in the offline export. */
   readonly players: readonly PlayerBuild[];
 }
@@ -49,7 +51,11 @@ export async function createApiApp(options: ApiAppOptions): Promise<HttpServer> 
   const app = await createHttpServer({ logger: options.logger, errors: options.errors, openapi: OPENAPI_INFO });
   // Its routes are `schema.hide`, so the document (and the 0040 ↔ OpenAPI comparison) never sees them.
   await app.register(swaggerUi, { routePrefix: DOCS_PREFIX });
-  await registerModuleRoutes(app, [...options.routes, ...systemRoutes(app, options.status), ...configIssueRoutes()]);
+  await registerModuleRoutes(app, [
+    ...options.routes,
+    ...systemRoutes(app, options.status),
+    ...configIssueRoutes(options.configIssues),
+  ]);
   await registerPlayers(app, options.players);
   await app.ready();
   return app;

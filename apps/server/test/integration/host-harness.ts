@@ -15,6 +15,7 @@ import {
 import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import pg from "pg";
+import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, createImageSends, GAMES, type Host, type HostOptions } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
@@ -65,6 +66,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
     players: [],
+    configIssues: configIssueSource(host, database),
     status: systemStatusProbe({ database, storage, jobs: engine, logger }),
   });
   const sql = new pg.Pool({ connectionString: testDb.url, max: 2 });

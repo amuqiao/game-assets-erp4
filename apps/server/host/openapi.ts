@@ -3,6 +3,7 @@
 // writes it to packages/api-types; the contract tests regenerate it to catch drift.
 import { Writable } from "node:stream";
 import { createLogger, type Logger, type PlatformBase } from "@erp4/platform";
+import { configIssueSource } from "./config-issues.ts";
 import { createApiApp } from "./http/api-app.ts";
 import type { PlayerBuild } from "./http/players.ts";
 import { assembleHost, createImageSends, MODULES } from "./index.ts";
@@ -41,7 +42,12 @@ export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", 
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
     images: { openai: null, sends: createImageSends() },
   });
-  return { logger, errors: host.assembled.registry.errors, routes: host.assembled.routes.map((r) => r.value) };
+  return {
+    logger,
+    errors: host.assembled.registry.errors,
+    routes: host.assembled.routes.map((r) => r.value),
+    configIssues: configIssueSource(host, platform.database),
+  };
 }
 
 function discard(): Writable {
