@@ -1,6 +1,6 @@
 # B2-0009：试玩器
 
-- 状态：草稿（2026-11-30；已按对抗审查 should-fix 5 修订）
+- 状态：草稿（2026-11-30；已按对抗审查 should-fix 5 修订；实现修订见文末，3D）
 - 日期：2026-11-30
 
 ## 结论
@@ -20,7 +20,7 @@
 | 入口 | 试玩器 id | 用途 | 做什么 |
 | --- | --- | --- | --- |
 | `level.html` | `level_play` | PLAY | 取关卡 → 读取（[B2-0003](0003-level-format-and-witness.md)）→ 会话 → Phaser 试玩 |
-| `level-preview.html` | `level_preview` | PREVIEW | 取关卡 → 画开局一帧（只露前两排）→ `PREVIEW_DONE` |
+| `level-preview.html` | `level_preview` | PREVIEW | 取关卡 → 画开局一帧（只露前两排）→ `PREVIEW_DONE` → 沿获胜见证自动演示，通关后循环（实现修订，3D） |
 | `artwork.html` | `artwork_view` | PREVIEW | 取画作 PNG → 像素放大显示，不加载 Phaser |
 
 ### 2. 分层
@@ -88,3 +88,12 @@
 ## 与平台 ADR 的关系
 
 - 试玩器、预览、网关、令牌、CSP 与 CORS 全按 [ADR-0029](../../../../docs/adr/0029-players-and-play-gateway.md)；目录约束按 [ADR-0028](../../../../docs/adr/0028-shared-rules-determinism.md) §1（`player/` 只引用 `src/shared`、`@erp4/sdk/play`、`phaser`，`@erp4/api-types` 只许类型引用）。平台无需改动。
+
+## 实现修订（3D，2026-11-30）
+
+- **预览**：开局一帧画完即报 `PREVIEW_DONE`，之后沿关卡的获胜见证自动演示、通关后循环（`player/src/demo.ts`、`preview-scene`）。§1 表已按此改写。
+- **新增两个共用文件**：`src/shared/play/stage.ts`（参考设备 390×844 的舞台几何：画作、6 个车位、车道、队列 4 排、道具栏，呈现时间线按它算路程，试玩器按它画与判命中）、`src/shared/play/game.ts`（一次尝试的状态机：进行中、任选、反应时间、复活浮窗、通关、失败；道具次数按 §3；点车被拒给原因）。§2 的「会话」层由 `session.ts`（结算与车位口径）与 `game.ts`（尝试状态机）共同组成。
+- **呈现细节照搬 ERP3**：车走曼哈顿距离，豆子沿 A1 路线出框再走贝塞尔人流，连锁起跑，关门后离场，第六车位开放演出；收尾加速按 D2（本步开始时已进入收尾则 ×2）。手感待用户试玩校准。
+- **首版不做**：暂停浮窗、速度升级、进站演出。颜色与形状仍是占位（§5）。
+- **测试**：场景测试在 HEADLESS 下跑（事件、锁定车位、上限提示、道具、重来、按见证点到通关、滚轮不被拦截），D2 例 10、11 在这里测；试玩器测试单独一份 DOM tsconfig（`test/unit/player/tsconfig.json`），已列进游戏 `package.json` 的 `typecheck` 脚本。
+- **体积**（测试守住）：关卡试玩 1.42 MB / gzip 370 kB，画作查看 4.7 kB。

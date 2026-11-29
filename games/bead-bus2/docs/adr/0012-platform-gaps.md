@@ -1,6 +1,6 @@
 # B2-0012：ERP4 平台基建缺口
 
-- 状态：草稿（2026-11-30）；各缺口的补法要按平台改动门槛（[ADR-0002](../../../../docs/adr/0002-docs-and-decision-flow.md) §3）另行确认
+- 状态：草稿（2026-11-30）；G1、G4、G7、G8 已由平台补完，见文末「实现修订（平台基建）」；其余缺口若要补，按平台改动门槛（[ADR-0002](../../../../docs/adr/0002-docs-and-decision-flow.md) §3）另行确认
 - 日期：2026-11-30
 
 ## 结论
@@ -70,3 +70,16 @@
 ## 与平台 ADR 的关系
 
 涉及 [ADR-0002](../../../../docs/adr/0002-docs-and-decision-flow.md)（G7）、[ADR-0007](../../../../docs/adr/0007-list-query-count.md) 与 [ADR-0040](../../../../docs/adr/0040-api-inventory.md)（G2）、[ADR-0014](../../../../docs/adr/0014-job-engine-core.md) 与 [ADR-0027](../../../../docs/adr/0027-game-sdk.md)（G5、G6）、[ADR-0015](../../../../docs/adr/0015-job-tree-retry-cancel.md)（G1）、[ADR-0019](../../../../docs/adr/0019-images-and-cost.md)（G3、G4）、[ADR-0030](../../../../docs/adr/0030-first-games.md) 与 [ADR-0038](../../../../docs/adr/0038-local-run-cli-seeds.md)（G7、G8）。
+
+## 实现修订（平台基建，2026-11-30）
+
+四项本阶段补的缺口均已完成（合入 5f57325），平台 ADR 注明「agent 裁决，B2」：
+
+| # | 提交 | 补成什么 | 平台文档 |
+| --- | --- | --- | --- |
+| G1 | 1a67cf9 | `jobs` 登记 `jobs.compute`，并发取 `compute_threads`，装配拒绝编排类型；SDK 新增封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），游戏 Job 的 `queue` 只能取它，host 装配第一段校验。比补法多了一步：SDK `queue` 从「平台模块声明的队列」收紧为枚举 | ADR-0014、ADR-0015 §3、ADR-0026、ADR-0027 §2 |
+| G4 | 688023f | 假供应商新增模型 `fake-multi`：白底居中椭圆，按扇形等分 N 色，N 读提示词里第一处「N colors」（夹到 1–12，没写取哈希 3–8），同输入同字节；`fake-flat` 不变、仍是默认；不加 `images.generate` 参数 | ADR-0019 §2、`modules/images/README.md` |
+| G7 | 1c0b779 | ADR-0002 §1 文档清单加「游戏内 ADR」；`docs/README.md` 索引加一行；ADR-0030 珠车第二步指向 bead-bus2 | ADR-0002 §1、ADR-0030 |
+| G8 | 8a305aa、843b2b3 | `erp4 dev new-game` 把模板声明的 Job 类型按整词改到 `<游戏 id 的 snake>.<原命名空间>_<原名>`；不复制类型检查的增量缓存 | ADR-0038 §2、ADR-0027 §6、`docs/guides/new-game.md` |
+
+G9 仍未补，已登记 roadmap §5 待议（触发条件：批量出关的并发需求）。
