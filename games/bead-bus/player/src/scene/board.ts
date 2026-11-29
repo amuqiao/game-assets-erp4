@@ -1,9 +1,9 @@
 // Drawing the board from a run's state: the conveyor, the waiting beads, the dock and the car columns. Pure drawing, no
 // rules and no clock: the scenes call it whenever the state changed (play) or once (preview).
 import type Phaser from "phaser";
+import type { RunState } from "../../../src/shared/index.ts";
 import { type Grid, PALETTE, type TestCar } from "../../../src/shared/index.ts";
 import type { Layout, Rect } from "../layout.ts";
-import type { Run } from "../run.ts";
 
 export const colorNumber = (color: number): number => {
   const [r, g, b] = (PALETTE[color - 1] ?? PALETTE[0])?.rgb ?? [0, 0, 0];
@@ -74,7 +74,7 @@ export function drawBoard(
   labels: Labels,
   layout: Layout,
   centers: readonly { x: number; y: number }[],
-  run: Run,
+  run: RunState,
 ): void {
   g.clear();
   labels.begin();

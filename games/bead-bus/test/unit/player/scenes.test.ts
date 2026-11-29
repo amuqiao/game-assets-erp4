@@ -6,10 +6,10 @@ import Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startGame } from "../../../player/src/boot.ts";
 import { CANVAS_SIZE, columnAt, layoutFor } from "../../../player/src/layout.ts";
-import type { FinalOutcome } from "../../../player/src/run.ts";
 import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
 import { Session } from "../../../player/src/session.ts";
+import type { FinalOutcome } from "../../../src/shared/index.ts";
 import { firstLevel } from "./support/levels.ts";
 
 const { level } = firstLevel();
