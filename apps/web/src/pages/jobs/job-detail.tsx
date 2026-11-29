@@ -272,7 +272,7 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
         <JobInputs {...shared} />
       </Section>
       <Section title="过程">
-        <JobAttempts gameId={gameId} job={job} />
+        <JobAttempts gameId={gameId} job={job} jobType={jobType} />
       </Section>
       {job.child_count > 0 || job.parent_job_id !== null ? (
         <Section title="Job 树">

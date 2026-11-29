@@ -33,6 +33,16 @@ export const useSchedules = (gameId: string) =>
       ),
   });
 
+export type ScheduleListQuery = NonNullable<operations["listSchedules"]["parameters"]["query"]>;
+
+/** 按更窄的条件读 S1：首页的暂停数、系统状态的平台级系统定时。 */
+export const useScheduleList = (gameId: string, query: ScheduleListQuery) =>
+  useQuery({
+    queryKey: [gameId, "schedules", query],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/games/{game_id}/schedules", { params: { path: { game_id: gameId }, query } })),
+  });
+
 /** S2: one schedule (none asked while `scheduleId` is undefined). */
 export const useSchedule = (gameId: string, scheduleId: string | undefined) =>
   useQuery({

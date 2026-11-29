@@ -1,6 +1,5 @@
-// The production records' filters (ADR-0036 §2 生产记录, ADR-0034 §1): Job type and state as the main filters; source,
-// created-after, the item a Job took or made (按件反查) and whether internal types show behind 「筛选」; one chip per
-// applied filter. All of it reads and writes the URL through the page.
+// 生产记录的筛选（ADR-0036 §2 生产记录，ADR-0034 §1）：类型与状态是主筛选；来源、创建时间、按件反查、已处理与是否显示
+// 内部类型放在「筛选」里；每个已选条件一个标签。全部经页面读写网址。
 import { FilterOutlined } from "@ant-design/icons";
 import { Badge, Button, Checkbox, Flex, Input, Popover, Select, Typography } from "antd";
 import { useState } from "react";
@@ -72,7 +71,9 @@ const UUID = /^[0-9a-f-]{36}$/;
 export function MoreFilters({ search, set }: { readonly search: JobsSearch; readonly set: Set }) {
   const [itemDraft, setItemDraft] = useState(search.item ?? "");
   const [role, setRole] = useState<"input" | "output">(search.item_role ?? "output");
-  const count = [search.source, search.from, search.item, search.internal].filter((v) => v !== undefined).length;
+  const count = [search.source, search.from, search.item, search.handled, search.internal].filter(
+    (v) => v !== undefined,
+  ).length;
   const content = (
     <Flex vertical gap="middle" style={{ width: 340 }}>
       <Flex vertical gap={4}>
@@ -129,6 +130,20 @@ export function MoreFilters({ search, set }: { readonly search: JobsSearch; read
           />
         </Flex>
       </Flex>
+      <Flex vertical gap={4}>
+        <Typography.Text type="secondary">已处理（只对失败的 Job 有意义）</Typography.Text>
+        <Select<"yes" | "no">
+          aria-label="已处理"
+          allowClear
+          placeholder="不限"
+          value={search.handled === undefined ? null : search.handled ? "yes" : "no"}
+          options={[
+            { value: "no", label: "未处理" },
+            { value: "yes", label: "已处理" },
+          ]}
+          onChange={(next) => set({ handled: next === undefined ? undefined : next === "yes" })}
+        />
+      </Flex>
       <Checkbox checked={search.internal === true} onChange={(e) => set({ internal: e.target.checked || undefined })}>
         显示内部类型的 Job
       </Checkbox>
@@ -179,6 +194,12 @@ export function filterChips(search: JobsSearch, jobTypes: readonly JobType[], se
       label: `${search.item_role === "input" ? "用了" : "产出了"}件 ${shortCode(search.item)}`,
       onClose: () => set({ item: undefined, item_role: undefined }),
     });
+  if (search.handled !== undefined)
+    chips.push({
+      key: "handled",
+      label: search.handled ? "已处理" : "未处理",
+      onClose: () => set({ handled: undefined }),
+    });
   if (search.internal)
     chips.push({ key: "internal", label: "含内部类型", onClose: () => set({ internal: undefined }) });
   return chips;
@@ -193,5 +214,6 @@ export const CLEARED: Partial<JobsSearch> = {
   from: undefined,
   item: undefined,
   item_role: undefined,
+  handled: undefined,
   internal: undefined,
 };

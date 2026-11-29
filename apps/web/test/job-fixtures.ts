@@ -18,6 +18,7 @@ export const DRAW = jobType("card.draw", "抽卡", {
   kind: "PRODUCTION",
   product_id: "card",
   description: "按种子抽 1～5 张卡",
+  steps: [{ key: "shuffle", title: "洗牌" }],
   params_schema: {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     type: "object",
@@ -253,6 +254,13 @@ export const DRAW_ATTEMPTS = page([
         name: "shuffle",
         state: "SUCCEEDED",
         started_at: "2026-11-29T02:40:01.200Z",
+        finished_at: "2026-11-29T02:40:01.250Z",
+        error: null,
+      },
+      {
+        name: "polish",
+        state: "SUCCEEDED",
+        started_at: "2026-11-29T02:40:01.250Z",
         finished_at: "2026-11-29T02:40:01.250Z",
         error: null,
       },

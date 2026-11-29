@@ -30,6 +30,7 @@ import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
+import { CardPlayButton } from "./play.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/items");
@@ -207,6 +208,7 @@ export function ItemsPage() {
         )}
         title={(row) => row.title}
         status={(row) => <GradeTag grade={row.grade} ladder={ladder.data} />}
+        action={(row) => <CardPlayButton gameId={gameId} row={row} />}
         onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
         activeKey={cursor}
         page={page}

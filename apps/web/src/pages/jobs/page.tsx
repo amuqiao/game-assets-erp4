@@ -52,6 +52,7 @@ export function listQuery(search: JobsSearch): JobListQuery {
     ...(search.state ? { state: search.state } : {}),
     ...(search.source ? { source: search.source } : {}),
     ...(search.from ? { created_at_from: search.from } : {}),
+    ...(search.handled === undefined ? {} : { handled: search.handled }),
     ...(search.q ? { q: search.q } : {}),
     ...itemRef,
     sort: ["-created_at"],

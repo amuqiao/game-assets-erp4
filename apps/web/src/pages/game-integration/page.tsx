@@ -1,18 +1,19 @@
-// 游戏接入 (ADR-0036 §2, list template): the game and its registration counts in the header, a tab per registry list
-// (Job types from G3, products from G2), each a whole list paged locally; a row opens its manual in the detail drawer
-// (`open=job-type:<type>` / `open=product:<id>`). The header also counts the allocators (G6) and exporters (G7) the
-// game registers beside the platform's. Presets, players, error codes and configuration problems join the page with
-// their endpoints (M2–M5).
-import { getRouteApi } from "@tanstack/react-router";
-import { Alert, Result, Skeleton, Typography } from "antd";
+// 游戏接入（ADR-0036 §2，列表页）：头部是游戏与各类注册数量，每类注册数据一个页签（G3 的 Job 类型、G2 的产品），整表
+// 本地分页；点行在详情抽屉打开说明书（`open=job-type:<type>` / `open=product:<id>`）。头部还列出游戏在平台之外登记的
+// 分配算子（G6）与导出器（G7）数。第三个页签列出游戏的配置问题（Y2，读时算出）及其涉及的对象：产品的档位阶梯与定时
+// 生产链接到各自的管理页，Job 类型在本页抽屉打开。
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { Alert, Empty, Result, Skeleton, Typography } from "antd";
+import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useAllocators, useExporters } from "../../api/queries/albums.ts";
+import { type ConfigIssue, useConfigIssues } from "../../api/queries/config-issues.ts";
 import { type JobType, type Product, useGames, useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { DetailDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import { type ListColumn, ListTable, orDash } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
-import { JOB_EXECUTION, JOB_KIND, JOB_VISIBILITY, ORIGIN } from "../../dicts/index.ts";
+import { JOB_EXECUTION, JOB_KIND, JOB_VISIBILITY, OBJECT_KIND, ORIGIN } from "../../dicts/index.ts";
 import { formatDuration } from "../../lib/format.ts";
 import { type DetailLinks, JobTypeDetail } from "./job-type-detail.tsx";
 import { ProductDetail } from "./product-detail.tsx";
@@ -29,6 +30,7 @@ export function GameIntegrationPage() {
   const products = useProducts(gameId);
   const allocators = useAllocators(gameId);
   const exporters = useExporters(gameId);
+  const issues = useConfigIssues(gameId);
   const drawer = useDrawerHistory(
     open !== undefined,
     (next, options) =>
@@ -106,6 +108,55 @@ export function GameIntegrationPage() {
     },
   ];
 
+  /** 配置问题涉及的对象：能管理的链接到管理它的地方，其余只显示文字。 */
+  const issueObject = (object: NonNullable<ConfigIssue["object"]>): ReactNode => {
+    const name = `${OBJECT_KIND[object.kind].title}「${object.name}」`;
+    const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() };
+    if (object.kind === "GRADE_LADDER" || object.kind === "PRODUCT")
+      return (
+        <Link to="/games/$gameId/products" params={{ gameId }} search={{ open: `product:${object.id}` }} {...stop}>
+          {name}
+        </Link>
+      );
+    if (object.kind === "SCHEDULE")
+      return (
+        <Link to="/games/$gameId/schedules" params={{ gameId }} search={{ open: `schedule:${object.id}` }} {...stop}>
+          {name}
+        </Link>
+      );
+    if (object.kind === "JOB_TYPE")
+      return (
+        <Typography.Link
+          onClick={(event) => {
+            event.stopPropagation();
+            drawer.openFromList(`job-type:${object.id}`);
+          }}
+        >
+          {name}
+        </Typography.Link>
+      );
+    return name;
+  };
+  const issueColumns: ListColumn<ConfigIssue>[] = [
+    { key: "title", title: "问题", render: (_, row) => <Typography.Text strong>{row.title}</Typography.Text> },
+    {
+      key: "object",
+      title: "涉及",
+      render: (_, row) => (row.object === null ? "—" : issueObject(row.object)),
+    },
+    {
+      key: "detail",
+      title: "说明",
+      render: (_, row) => <Typography.Text type="secondary">{orDash(row.detail)}</Typography.Text>,
+    },
+    {
+      key: "code",
+      title: "代码",
+      nowrap: true,
+      render: (_, row) => <Typography.Text code>{row.code}</Typography.Text>,
+    },
+  ];
+
   const [openKind, openId] = open === undefined ? [undefined, undefined] : splitRef(open);
   const openJobType = openKind === "job-type" ? jobTypes.data?.items.find((j) => j.type === openId) : undefined;
   const openProduct = openKind === "product" ? products.data?.items.find((p) => p.id === openId) : undefined;
@@ -133,6 +184,7 @@ export function GameIntegrationPage() {
       tabs={[
         { key: "job-types", label: `Job 类型 ${jobTypes.data?.total ?? ""}` },
         { key: "products", label: `产品 ${products.data?.total ?? ""}` },
+        { key: "config-issues", label: `配置问题 ${issues.data?.total ?? ""}` },
       ]}
       activeTab={tab}
       onTabChange={(key) => void navigate({ search: { tab: key as IntegrationTab } })}
@@ -150,6 +202,21 @@ export function GameIntegrationPage() {
             widthKey={`${gameId}:job-types`}
             onRowClick={(row) => drawer.openFromList(`job-type:${row.type}`)}
             activeRowKey={openKind === "job-type" ? openId : undefined}
+          />
+        )
+      ) : tab === "config-issues" ? (
+        issues.isError ? (
+          <Alert type="error" showIcon title={errorTitle(issues.error)} />
+        ) : issues.data?.total === 0 ? (
+          <Empty description="没有配置问题" />
+        ) : (
+          <ListTable
+            dataSource={issues.data?.items ?? []}
+            total={issues.data?.total ?? 0}
+            loading={issues.isPending}
+            columns={issueColumns}
+            rowKey={(row) => `${row.code}:${row.object?.kind ?? ""}:${row.object?.id ?? ""}`}
+            widthKey={`${gameId}:config-issues`}
           />
         )
       ) : products.isError ? (

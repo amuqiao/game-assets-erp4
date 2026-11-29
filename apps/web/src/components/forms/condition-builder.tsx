@@ -1,8 +1,7 @@
-// The condition builder (ADR-0033, white-listed in ADR-0032 §2): react-querybuilder with its antd controls, pressed into
-// the contract's two levels — groups joined by 「或」, conditions inside a group joined by 「且」, no deeper nesting
-// (`flat`: one group at the root, for item queries). Fields come from the product's attribute declarations (with source
-// role paths), ops are limited by attribute type, and values are edited by type (numbers, enum choices, ranges). The
-// result goes out as condition groups, or as the reason it is incomplete.
+// 条件构建器（ADR-0033，ADR-0032 §2 白名单）：react-querybuilder 加它的 antd 控件，压成合同的两层——组间「或」、组内
+// 「且」，不再嵌套（`flat`：根上只有一组，用于件查询）。字段来自产品的属性声明（含来源角色路径），运算符按属性类型限定，
+// 值按类型编辑（数字、枚举选项、范围）。输出条件组，或说明哪里还没填完。保存被拒时，错误指针所指的条件按位置经
+// react-querybuilder 自带的校验标出（`queryBuilder-invalid`）。
 import { AntDActionElement, antdTranslations, QueryBuilderAntD } from "@react-querybuilder/antd";
 import { Flex, Input, InputNumber, Select, Typography } from "antd";
 import { useState } from "react";
@@ -12,6 +11,8 @@ import {
   type Field,
   QueryBuilder,
   type RuleGroupType,
+  type RuleGroupTypeAny,
+  type ValidationMap,
   type ValueEditorProps,
 } from "react-querybuilder";
 import {
@@ -38,6 +39,8 @@ export interface ConditionBuilderProps {
   readonly flat?: boolean;
   /** Most groups allowed (grade ladders: 8 per grade, ADR-0023 §4). */
   readonly maxGroups?: number;
+  /** 要标为被拒的条件，按 [组, 条件] 位置（保存的错误指针）。 */
+  readonly invalid?: readonly (readonly [number, number])[];
 }
 
 interface FieldData extends Field {
@@ -224,7 +227,27 @@ const Joiner = ({ value }: CombinatorSelectorProps) => (
   <Typography.Text type="secondary">{value === "or" ? "或" : "且"}</Typography.Text>
 );
 
-export function ConditionBuilder({ fields, initial, onChange, flat = false, maxGroups = 8 }: ConditionBuilderProps) {
+/** 被拒位置上的规则，按 react-querybuilder 给它们的 id。 */
+function markInvalid(query: RuleGroupTypeAny, invalid: readonly (readonly [number, number])[], flat: boolean) {
+  const groups = flat ? [query] : query.rules;
+  const map: ValidationMap = {};
+  for (const [group, condition] of invalid) {
+    const holder = groups[group];
+    const rule =
+      holder !== undefined && typeof holder === "object" && "rules" in holder ? holder.rules[condition] : undefined;
+    if (rule !== undefined && typeof rule === "object" && rule.id !== undefined) map[rule.id] = { valid: false };
+  }
+  return map;
+}
+
+export function ConditionBuilder({
+  fields,
+  initial,
+  onChange,
+  flat = false,
+  maxGroups = 8,
+  invalid = [],
+}: ConditionBuilderProps) {
   const [query, setQuery] = useState<RuleGroupType>(() => toRuleGroup(initial, flat));
   const fieldData: FieldData[] = fields.map((field) => ({
     name: field.name,
@@ -258,6 +281,7 @@ export function ConditionBuilder({ fields, initial, onChange, flat = false, maxG
         }}
         translations={TRANSLATIONS}
         context={context}
+        {...(invalid.length > 0 ? { validator: (q: RuleGroupTypeAny) => markInvalid(q, invalid, flat) } : {})}
         showCombinatorsBetweenRules
         addRuleToNewGroups
         resetOnOperatorChange
