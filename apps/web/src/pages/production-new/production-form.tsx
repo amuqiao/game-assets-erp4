@@ -8,7 +8,9 @@
 // 执行方式 (ADR-0033, ADR-0017): besides 「立即」 the same parameters can become a schedule — once, repeating or on the
 // stock condition (`ScheduleRuleEditor`). Then the check while typing is `POST /schedules?validate_only=true` with the
 // whole schedule (its `/job/params/...` errors land on the fields, rule and condition problems above the submit row), and
-// submitting creates the schedule (no idempotency key: one click sends once).
+// submitting creates the schedule (no idempotency key: one click sends once). With `editing` (定时详情's 修改) the form
+// opens with that schedule's parameters and rule, offers no 立即, checks and saves with S6 (`PUT`, whole replacement)
+// and keeps no draft (the type's draft belongs to new productions).
 import type { RJSFSchema } from "@rjsf/utils";
 import { Link } from "@tanstack/react-router";
 import { Alert, App, Button, Flex, Typography } from "antd";
@@ -17,12 +19,12 @@ import { ApiError, errorTitle } from "../../api/client.ts";
 import type { JobType, Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
 import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
-import { type Schedule, useCreateSchedule, validateSchedule } from "../../api/queries/schedules.ts";
+import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule } from "../../api/queries/schedules.ts";
 import { ParamsForm } from "../../components/params-form/params-form.tsx";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
 import { browserTimezone } from "../../lib/cron.ts";
-import { type Execution, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
+import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
 import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "./ref-widgets.tsx";
 import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
 
@@ -82,6 +84,7 @@ export function ProductionForm({
   productId,
   onSubmitted,
   onScheduled,
+  editing,
 }: {
   readonly gameId: string;
   readonly jobType: JobType;
@@ -94,6 +97,8 @@ export function ProductionForm({
   readonly productId: string;
   readonly onSubmitted: (job: Job) => void;
   readonly onScheduled: (schedule: Schedule) => void;
+  /** The schedule being changed (修改); its Job's parameters come as `prefill`. */
+  readonly editing?: Schedule | undefined;
 }) {
   const { message } = App.useApp();
   const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
@@ -108,8 +113,11 @@ export function ProductionForm({
   const [key] = useState(() => crypto.randomUUID());
   const submit = useSubmitJob(gameId);
   const create = useCreateSchedule(gameId);
+  const replace = useReplaceSchedule(gameId);
   const [execution, setExecution] = useState<Execution>(() =>
-    initialExecution(jobType.title, browserTimezone(), productId),
+    editing === undefined
+      ? initialExecution(jobType.title, browserTimezone(), productId)
+      : executionOf(editing, browserTimezone(), productId),
   );
   const scheduled = execution.mode !== "now";
   const ladder = useGradeLadder(gameId, execution.mode === "condition" ? execution.condition.product_id : undefined);
@@ -129,7 +137,7 @@ export function ProductionForm({
       else {
         const built = scheduleInputOf(execution, { type: jobType.type, params });
         if ("problem" in built) return setCheck(incomplete(built.problem));
-        request = validateSchedule(gameId, built.input);
+        request = validateSchedule(gameId, built.input, editing?.id);
       }
       setCheck({ state: "checking" });
       request.then(
@@ -141,7 +149,7 @@ export function ProductionForm({
       );
     }, CHECK_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [dirty, gameId, jobType.type, params, execution]);
+  }, [dirty, gameId, jobType.type, params, execution, editing?.id]);
 
   // A second click before the first answer re-renders the form must not send again (the key would make the server
   // replay the same Job, but one click is one request).
@@ -156,19 +164,21 @@ export function ProductionForm({
         return;
       }
       inFlight.current = true;
-      create.mutate(built.input, {
+      const handlers = {
         onSettled: () => {
           inFlight.current = false;
         },
-        onSuccess: (schedule) => {
-          rememberSubmitted(gameId, jobType.type, formData);
+        onSuccess: (schedule: Schedule) => {
+          if (editing === undefined) rememberSubmitted(gameId, jobType.type, formData);
           onScheduled(schedule);
         },
-        onError: (error) => {
+        onError: (error: unknown) => {
           setCheck(failedCheck(error));
           void message.error(errorTitle(error));
         },
-      });
+      };
+      if (editing === undefined) create.mutate(built.input, handlers);
+      else replace.mutate({ scheduleId: editing.id, input: built.input }, handlers);
       return;
     }
     inFlight.current = true;
@@ -196,7 +206,7 @@ export function ProductionForm({
   // A problem that points at no parameter (a deleted input, a pending ladder) shows above the submit row.
   const missing = check.state === "failed" && check.code === INCOMPLETE ? check.title : null;
   const general = check.state === "failed" && missing === null && allFieldErrors.length === 0 ? check : null;
-  const pending = submit.isPending || create.isPending;
+  const pending = submit.isPending || create.isPending || replace.isPending;
   const flagged = check.state === "failed" && (general !== null || fieldErrors.length > 0);
   return (
     <Flex vertical gap="middle">
@@ -241,7 +251,7 @@ export function ProductionForm({
           if (!edited) return;
           setTouched(true);
           setDirty(true);
-          saveDraft(gameId, jobType.type, next);
+          if (editing === undefined) saveDraft(gameId, jobType.type, next);
         }}
         onSubmit={send}
         serverErrors={fieldErrors}
@@ -254,6 +264,7 @@ export function ProductionForm({
           <ScheduleRuleEditor
             value={execution}
             disabled={pending}
+            scheduleOnly={editing !== undefined}
             products={products.map((p) => ({ id: p.id, title: p.title }))}
             grades={(ladder.data?.grades ?? []).map((g) => ({ id: g.id, title: g.title }))}
             onChange={(next) => {
@@ -286,7 +297,7 @@ export function ProductionForm({
           )}
           <Flex align="center" gap="middle">
             <Button type="primary" htmlType="submit" loading={pending}>
-              {scheduled ? "创建定时" : "立即生产"}
+              {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}
             </Button>
             <Typography.Text type="secondary">
               {check.state === "checking"

@@ -1,6 +1,6 @@
 // 新建生产's 执行方式 (ADR-0033, ADR-0017): the same parameters made into a schedule — the check while editing is
 // `POST /schedules?validate_only=true` with the whole schedule, the coming times are previewed in the browser, and
-// submitting creates the schedule once.
+// submitting creates the schedule once and opens it in 定时生产.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -55,9 +55,10 @@ const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Opens 新建生产 for 抽卡 with a preset (its parameters complete) and picks the execution mode. */
 async function openWith(mode: "一次性" | "重复" | "条件") {
-  renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
+  const router = renderApp('/games/card-lab/production/new?type="card.draw"&preset="draw_five"');
   const modes = await screen.findByRole("radiogroup", { name: "执行方式" });
   fireEvent.click(within(modes).getByText(mode));
+  return router;
 }
 
 /** Chooses `label` in the antd Select named `name`. */
@@ -79,7 +80,7 @@ test("「立即」 is the default; the other modes unfold only when chosen", asy
 });
 
 test("every N hours: its words, the next five times, the server's check of the whole schedule, then one create", async () => {
-  await openWith("重复");
+  const router = await openWith("重复");
   await choose("频率", "每 N 小时");
   expect(await screen.findByText("每 2 小时的第 0 分")).toBeDefined();
   const coming = screen.getByLabelText("未来 5 次");
@@ -98,12 +99,14 @@ test("every N hours: its words, the next five times, the server's check of the w
   const button = screen.getByRole("button", { name: "创建定时" });
   fireEvent.click(button);
   fireEvent.click(button);
-  expect(await screen.findByText("已创建定时生产「抽卡」")).toBeDefined();
+  // Created once; 定时生产 opens with the new schedule's drawer.
+  await waitFor(() =>
+    expect(router.state.location).toMatchObject({
+      pathname: "/games/card-lab/schedules",
+      search: { open: `schedule:${createdSchedule(creates()[0]?.body as never, NEXT_RUN).id}` },
+    }),
+  );
   expect(creates()).toHaveLength(1);
-  expect(screen.getByText(/^下次执行：/)).toBeDefined();
-  // 「再建一个」 opens the form again.
-  fireEvent.click(screen.getByRole("button", { name: "再建一个" }));
-  expect(await screen.findByRole("button", { name: "立即生产" })).toBeDefined();
 });
 
 test("「高级」: a cron typed by hand shows only its coming times, or why it has none", async () => {

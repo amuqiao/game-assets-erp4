@@ -3,7 +3,7 @@
 // (ADR-0017 §3), the rule, condition, Job and its frozen parameters, then 执行记录 (its rings, S11; a ring's Job opens
 // inside the drawer) and 操作记录 (its audit records). Actions follow the schedule's `actions` (ADR-0010): 立即执行 (S10),
 // 暂停 / 恢复 (S8 / S9), 删除 (S7, the one dangerous action, shown directly and confirmed, ADR-0034 §7) and 修改, which
-// reopens 新建生产's form with this schedule (the same form as creating, ADR-0036 §2).
+// opens 新建生产's form with this schedule (the same form as creating, ADR-0036 §2; saving returns to this drawer).
 import {
   DeleteOutlined,
   EditOutlined,
@@ -51,13 +51,11 @@ import {
   SCHEDULE_RUN_OUTCOME,
 } from "../../dicts/index.ts";
 import { formatAbsolute, shortCode } from "../../lib/format.ts";
+import { describeRule } from "../../lib/schedule-rule.ts";
 import { ScheduleAuditTrail } from "./audit-trail.tsx";
-import { ConditionText, ruleText, ScheduleStateTag } from "./parts.tsx";
+import { ConditionText, ScheduleStateTag } from "./parts.tsx";
 
 type ActionState = components["schemas"]["ActionState"];
-
-/** Why 修改 is not offered yet: the form is 新建生产's, wired when its execution mode lands. */
-export const EDIT_NOT_WIRED = "修改沿用新建生产的表单，随执行方式接通";
 
 const RUNS_PAGE_SIZE = 10;
 
@@ -99,7 +97,6 @@ export function ScheduleActions({ gameId, schedule }: { readonly gameId: string;
   const fail = (error: unknown) => void message.error(errorTitle(error));
   const { actions } = schedule;
   const resuming = actions.resume.allowed;
-  const edit: ActionState = actions.edit.allowed ? { allowed: false, reason: EDIT_NOT_WIRED } : actions.edit;
   return (
     <Flex gap="small">
       <Action state={actions.trigger}>
@@ -133,9 +130,19 @@ export function ScheduleActions({ gameId, schedule }: { readonly gameId: string;
           </Button>
         )}
       </Action>
-      <Action state={edit}>
+      <Action state={actions.edit}>
         {(disabled) => (
-          <Button icon={<EditOutlined />} disabled={disabled}>
+          <Button
+            icon={<EditOutlined />}
+            disabled={disabled}
+            onClick={() =>
+              void navigate({
+                to: "/games/$gameId/production/new",
+                params: { gameId },
+                search: { schedule: schedule.id },
+              })
+            }
+          >
             修改
           </Button>
         )}
@@ -293,7 +300,7 @@ export function ScheduleDetail({ gameId, schedule, open }: ScheduleDetailProps) 
         size="small"
         column={2}
         items={[
-          { key: "rule", label: "执行方式", children: ruleText(schedule.rule) },
+          { key: "rule", label: "执行方式", children: describeRule(schedule.rule) },
           {
             key: "next",
             label: "下次执行",

@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
 import { auditRecords } from "./audit-fixtures.ts";
 import { CARD_LAB_PRODUCTS, CARD_LADDER } from "./item-fixtures.ts";
-import { CARD_LAB_JOB_TYPES, job } from "./job-fixtures.ts";
+import { CARD_LAB_JOB_TYPES, job, PRESETS } from "./job-fixtures.ts";
 import { problem, server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 import { DAILY, DAILY_RUNS, PAUSED, SCHEDULES, SYSTEM, scheduleId } from "./schedule-fixtures.ts";
@@ -14,13 +14,23 @@ let listQueries: URLSearchParams[];
 let calls: { id: string; action: string; client: string | null }[];
 let deleted: string[];
 let auditQueries: URLSearchParams[];
+let replaced: { validateOnly: boolean; body: Record<string, unknown> }[];
 
 beforeEach(() => {
   listQueries = [];
   calls = [];
   deleted = [];
   auditQueries = [];
+  replaced = [];
   server.use(
+    http.get("/api/games/card-lab/presets", () => HttpResponse.json(PRESETS)),
+    http.put("/api/games/card-lab/schedules/:id", async ({ request, params }) => {
+      const validateOnly = new URL(request.url).searchParams.get("validate_only") === "true";
+      const body = (await request.json()) as Record<string, unknown>;
+      replaced.push({ validateOnly, body });
+      if (validateOnly) return HttpResponse.json({ ok: true });
+      return HttpResponse.json({ ...DAILY, id: String(params.id), ...body });
+    }),
     http.get("/api/games/card-lab/products", () => HttpResponse.json(CARD_LAB_PRODUCTS)),
     http.get("/api/games/card-lab/job-types", () => HttpResponse.json(CARD_LAB_JOB_TYPES)),
     http.get("/api/games/card-lab/grade-ladders/card", () => HttpResponse.json(CARD_LADDER)),
@@ -61,7 +71,7 @@ test("the list manages, never creates: DONE hidden by default, user schedules fi
   expect(await rows.findByText("每日补卡")).toBeDefined();
   expect(rows.getByText("周末抽卡")).toBeDefined();
   expect(rows.getByText("连续 3 次失败")).toBeDefined();
-  expect(rows.getByText("重复 · 0 9 * * *（Asia/Shanghai）")).toBeDefined();
+  expect(rows.getByText("重复 · 每天 09:00（Asia/Shanghai）")).toBeDefined();
   expect(await rows.findByText("卡 · 挑战 少于 20 件时")).toBeDefined();
   // The finished one-off schedule is hidden; the system schedule is not among the user rows.
   expect(screen.queryByText("一次性试抽")).toBeNull();
@@ -109,6 +119,11 @@ test("a row opens the detail: rule, condition, rings with the manual mark, audit
   expect(audit.getByText("1 处")).toBeDefined();
   expect(auditQueries[0]?.getAll("object_kind")).toEqual(["SCHEDULE"]);
   expect(auditQueries[0]?.get("object_id")).toBe(DAILY.id);
+  // 「查看全部」 leads to 操作记录 filtered to this schedule.
+  const all = detail.getByRole("link", { name: "查看全部" });
+  expect(decodeURIComponent(all.getAttribute("href") ?? "")).toBe(
+    `/games/card-lab/audit-records?kind=["SCHEDULE"]&object=${DAILY.id}`,
+  );
 
   server.use(http.get("/api/games/card-lab/jobs/:id", () => problem(404, "JOB_NOT_FOUND", "Job 不存在")));
   const ring = DAILY_RUNS.items[0]?.job?.id ?? "";
@@ -117,7 +132,7 @@ test("a row opens the detail: rule, condition, rings with the manual mark, audit
   expect(await screen.findByRole("button", { name: /返回：每日补卡/ })).toBeDefined();
 });
 
-test("actions follow `actions`: pause, trigger once, 修改 waits for the shared form, delete confirmed returns to the list", async () => {
+test("actions follow `actions`: pause, trigger once, delete confirmed returns to the list", async () => {
   const router = renderApp(`/games/card-lab/schedules?open=%22schedule%3A${DAILY.id}%22`);
   const detail = await drawer();
   fireEvent.click(await detail.findByRole("button", { name: /暂停/ }));
@@ -127,15 +142,43 @@ test("actions follow `actions`: pause, trigger once, 修改 waits for the shared
   expect(await screen.findByText("已提交 Job 000090")).toBeDefined();
   expect(calls.at(-1)?.action).toBe("trigger");
 
-  const edit = detail.getByRole("button", { name: /修改/ });
-  expect(edit.hasAttribute("disabled")).toBe(true);
-  fireEvent.mouseEnter(edit.parentElement as HTMLElement);
-  expect(await screen.findByText("修改沿用新建生产的表单，随执行方式接通")).toBeDefined();
-
   fireEvent.click(detail.getByRole("button", { name: /删除/ }));
   fireEvent.click(await screen.findByRole("button", { name: "删除" }));
   await waitFor(() => expect(deleted).toEqual([DAILY.id]));
   await waitFor(() => expect(router.state.location.search).toEqual({}));
+});
+
+test("修改 opens 新建生产's form with the schedule's rule and parameters; saving replaces it (S6) and reopens its drawer", async () => {
+  const router = renderApp(`/games/card-lab/schedules?open=%22schedule%3A${DAILY.id}%22`);
+  const detail = await drawer();
+  fireEvent.click(await detail.findByRole("button", { name: /修改/ }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ schedule: DAILY.id }));
+  expect(await screen.findByRole("heading", { name: "修改定时生产" })).toBeDefined();
+  // The rule is shown as saved: 条件 (it has a stock condition), every day at 09:00, its zone, its threshold; no 立即.
+  const modes = screen.getByRole("radiogroup", { name: "执行方式" });
+  expect(within(modes).queryByText("立即")).toBeNull();
+  expect((within(modes).getByText("条件").closest("label") as HTMLElement).className).toContain("selected");
+  expect((screen.getByLabelText("定时名称") as HTMLInputElement).value).toBe("每日补卡");
+  expect((screen.getByLabelText("时间") as HTMLInputElement).value).toBe("09:00");
+  expect(screen.getByLabelText("时区").closest(".ant-select")?.textContent).toContain("Asia/Shanghai");
+  expect((screen.getByLabelText("库存阈值") as HTMLInputElement).value).toBe("20");
+  // Checked with S6's validate_only, then saved once.
+  await waitFor(() => expect(replaced.filter((r) => r.validateOnly)).not.toHaveLength(0), { timeout: 2000 });
+  fireEvent.click(await screen.findByRole("button", { name: "保存修改" }));
+  await waitFor(() => expect(replaced.filter((r) => !r.validateOnly)).toHaveLength(1));
+  expect(replaced.at(-1)?.body).toEqual({
+    name: "每日补卡",
+    rule: DAILY.rule,
+    // The form fills the schema's defaults the saved parameters left out.
+    job: { type: DAILY.job.type, params: { ...DAILY.job.params, preference: "strongest" } },
+    condition: DAILY.condition,
+  });
+  await waitFor(() =>
+    expect(router.state.location).toMatchObject({
+      pathname: "/games/card-lab/schedules",
+      search: { open: `schedule:${DAILY.id}` },
+    }),
+  );
 });
 
 test("a paused schedule offers 恢复 and says why it paused", async () => {

@@ -1,5 +1,6 @@
-// Pieces the schedules list, the schedule detail and its page share (ADR-0017 §2): how a rule reads, the condition in
-// words (the grade's title from the product's ladder), the state with its pause reason, and the last ring.
+// Pieces the schedules list, the schedule detail and its page share (ADR-0017 §2): the condition in words (the grade's
+// title from the product's ladder), the state with its pause reason, and the last ring. How a rule reads is
+// `describeRule` in `lib/schedule-rule`, beside the editor's own words.
 import { Flex, Tooltip, Typography } from "antd";
 import type { Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
@@ -13,11 +14,6 @@ import {
   SCHEDULE_STATE,
 } from "../../dicts/index.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
-
-/** 「一次性 · <时刻>」 or 「重复 · <cron>（<时区>）」. */
-export function ruleText(rule: Schedule["rule"]): string {
-  return rule.kind === "ONCE" ? `一次性 · ${formatAbsolute(rule.at)}` : `重复 · ${rule.cron}（${rule.timezone}）`;
-}
 
 /** The condition in words, or 「—」 without one. */
 export function ConditionText({

@@ -3,22 +3,10 @@
 // frequency (every N minutes or hours, every day, some weekdays, one day of the month — a `TimePicker` for the time of
 // day — or 「高级」, a cron typed by hand) and the time zone it is read in (the browser's by default); 条件 is 重复 plus
 // the stock condition. Under a frequency: its words and the next five due times (`lib/cron`, the server's croner
-// options); 「高级」 shows only the times. The pickers' own date values stay inside this component: the execution holds
-// plain numbers and ISO instants (`lib/schedule-rule`).
-import {
-  Checkbox,
-  DatePicker,
-  Flex,
-  Form,
-  type GetProps,
-  Input,
-  InputNumber,
-  Segmented,
-  Select,
-  TimePicker,
-  Typography,
-} from "antd";
-import { useState } from "react";
+// options); 「高级」 shows only the times. The execution holds plain numbers and ISO instants (`lib/schedule-rule`); the
+// pickers' dayjs values are made from them, so a saved rule opens with its time shown (修改). 修改 offers no 立即.
+import { Checkbox, DatePicker, Flex, Form, Input, InputNumber, Segmented, Select, TimePicker, Typography } from "antd";
+import dayjs from "dayjs";
 import { browserTimezone, formatInZone, previewRuns, timezoneOptions } from "../../lib/cron.ts";
 import {
   cronOf,
@@ -33,8 +21,6 @@ import {
   wholeMinute,
 } from "../../lib/schedule-rule.ts";
 
-type PickerValue = NonNullable<GetProps<typeof TimePicker>["value"]>;
-
 interface Choice {
   readonly id: string;
   readonly title: string;
@@ -47,6 +33,8 @@ export interface ScheduleRuleEditorProps {
   readonly products: readonly Choice[];
   readonly grades: readonly Choice[];
   readonly disabled?: boolean;
+  /** Editing a saved schedule: it stays a schedule, so 立即 is not offered. */
+  readonly scheduleOnly?: boolean;
 }
 
 const MODES: { value: ExecutionMode; label: string }[] = [
@@ -84,8 +72,6 @@ function Coming({ frequency, timezone }: { readonly frequency: Frequency; readon
 }
 
 function FrequencyFields({ frequency, onChange }: { frequency: Frequency; onChange: (next: Frequency) => void }) {
-  // The picker's value of the time of day; the frequency itself keeps hour and minute.
-  const [clock, setClock] = useState<PickerValue | null>(null);
   const number = (label: string, value: number, min: number, max: number, set: (n: number) => void) => (
     <InputNumber
       aria-label={label}
@@ -130,11 +116,8 @@ function FrequencyFields({ frequency, onChange }: { frequency: Frequency; onChan
           aria-label="时间"
           format="HH:mm"
           needConfirm={false}
-          value={f.hour === null ? null : clock}
-          onChange={(next) => {
-            setClock(next);
-            onChange({ ...f, hour: next?.hour() ?? null, minute: next?.minute() ?? null });
-          }}
+          value={f.hour === null || f.minute === null ? null : dayjs().hour(f.hour).minute(f.minute).second(0)}
+          onChange={(next) => onChange({ ...f, hour: next?.hour() ?? null, minute: next?.minute() ?? null })}
         />
       ) : null}
       {f.kind === "cron" ? (
@@ -150,8 +133,8 @@ function FrequencyFields({ frequency, onChange }: { frequency: Frequency; onChan
   );
 }
 
-export function ScheduleRuleEditor({ value, onChange, products, grades, disabled = false }: ScheduleRuleEditorProps) {
-  const [picked, setPicked] = useState<PickerValue | null>(null);
+export function ScheduleRuleEditor(props: ScheduleRuleEditorProps) {
+  const { value, onChange, products, grades, disabled = false, scheduleOnly = false } = props;
   const set = (patch: Partial<Execution>) => onChange({ ...value, ...patch });
   const { mode, condition } = value;
   const recurring = mode === "repeat" || mode === "condition";
@@ -162,7 +145,7 @@ export function ScheduleRuleEditor({ value, onChange, products, grades, disabled
         <Segmented<ExecutionMode>
           aria-label="执行方式"
           value={mode}
-          options={MODES}
+          options={scheduleOnly ? MODES.filter((m) => m.value !== "now") : MODES}
           onChange={(m) => set({ mode: m })}
         />
       </Form.Item>
@@ -182,12 +165,9 @@ export function ScheduleRuleEditor({ value, onChange, products, grades, disabled
             aria-label="执行时间"
             showTime={{ format: "HH:mm" }}
             format="YYYY-MM-DD HH:mm"
-            value={value.at === null ? null : picked}
+            value={value.at === null ? null : dayjs(value.at)}
             disabledDate={(day) => day.endOf("day").valueOf() < Date.now()}
-            onChange={(next) => {
-              setPicked(next);
-              set({ at: next === null ? null : wholeMinute(next.valueOf()) });
-            }}
+            onChange={(next) => set({ at: next === null ? null : wholeMinute(next.valueOf()) })}
           />
         </Form.Item>
       ) : null}

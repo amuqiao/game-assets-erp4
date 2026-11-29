@@ -6,21 +6,8 @@
 // JSON); the header's line shows the game's retention, changed in a dialog (U3 / U4).
 import { DownOutlined, FilterOutlined } from "@ant-design/icons";
 import { getRouteApi } from "@tanstack/react-router";
-import {
-  Alert,
-  App,
-  Badge,
-  Button,
-  DatePicker,
-  Dropdown,
-  Empty,
-  Flex,
-  type GetProps,
-  Input,
-  Popover,
-  Select,
-  Typography,
-} from "antd";
+import { Alert, App, Badge, Button, DatePicker, Dropdown, Empty, Flex, Input, Popover, Select, Typography } from "antd";
+import dayjs from "dayjs";
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { type AuditListQuery, type AuditRecord, exportAuditRecords, useAuditRecords } from "../../api/queries/audit.ts";
@@ -37,8 +24,6 @@ import { Retention } from "./retention.tsx";
 import { AUDIT_ACTIONS, type AuditSearch, CLEARED, OBJECT_KINDS, PAGE_SIZE, REQUEST_SOURCES } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/audit-records");
-
-type RangeValue = NonNullable<GetProps<typeof DatePicker.RangePicker>["value"]> | null;
 
 /** The server's filters of the URL state (U1 and U2 share them). */
 export const filterQuery = (search: AuditSearch) => ({
@@ -64,8 +49,6 @@ type Set = (patch: Partial<AuditSearch>) => void;
 
 /** 「筛选」: source, time range, object id, request and Job, with the number applied. */
 function MoreFilters({ search, set }: { readonly search: AuditSearch; readonly set: Set }) {
-  // The picker's own values; the URL keeps the instants.
-  const [range, setRange] = useState<RangeValue>(null);
   const count = [search.source, search.from ?? search.to, search.object, search.request, search.job].filter(
     (v) => v !== undefined,
   ).length;
@@ -102,11 +85,18 @@ function MoreFilters({ search, set }: { readonly search: AuditSearch; readonly s
           showTime={{ format: "HH:mm" }}
           format="YYYY-MM-DD HH:mm"
           allowEmpty={[true, true]}
-          value={search.from === undefined && search.to === undefined ? null : range}
-          onChange={(next) => {
-            setRange(next);
-            set({ from: next?.[0]?.toISOString() ?? undefined, to: next?.[1]?.toISOString() ?? undefined });
-          }}
+          // Made from the URL's instants, so a reload or a shared link shows the chosen range.
+          value={
+            search.from === undefined && search.to === undefined
+              ? null
+              : [
+                  search.from === undefined ? null : dayjs(search.from),
+                  search.to === undefined ? null : dayjs(search.to),
+                ]
+          }
+          onChange={(next) =>
+            set({ from: next?.[0]?.toISOString() ?? undefined, to: next?.[1]?.toISOString() ?? undefined })
+          }
         />
       </Flex>
       {text("对象 id", search.object, (object) => set({ object }))}

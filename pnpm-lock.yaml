@@ -324,6 +324,9 @@ importers:
       croner:
         specifier: 11.0.1
         version: 11.0.1
+      dayjs:
+        specifier: 1.11.23
+        version: 1.11.23
       openapi-fetch:
         specifier: 0.17.0
         version: 0.17.0

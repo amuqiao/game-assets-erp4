@@ -15,7 +15,8 @@ import { Toolbar } from "../../components/list/toolbar.tsx";
 import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { SCHEDULE_STATE } from "../../dicts/index.ts";
-import { ConditionText, LastRun, ruleText, ScheduleStateTag, TimeCell } from "./parts.tsx";
+import { describeRule } from "../../lib/schedule-rule.ts";
+import { ConditionText, LastRun, ScheduleStateTag, TimeCell } from "./parts.tsx";
 import { DEFAULT_STATES, SCHEDULE_STATES, type SchedulesSearch } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/schedules");
@@ -79,7 +80,7 @@ export function SchedulesPage() {
   const columns = (withHealth: boolean): ListColumn<Schedule>[] => [
     { key: "name", title: "名称", render: (_, row) => <Typography.Text strong>{row.name}</Typography.Text> },
     { key: "state", title: "状态", nowrap: true, render: (_, row) => <ScheduleStateTag schedule={row} /> },
-    { key: "rule", title: "执行方式", render: (_, row) => ruleText(row.rule) },
+    { key: "rule", title: "执行方式", render: (_, row) => describeRule(row.rule) },
     { key: "job", title: "Job 类型", render: (_, row) => typeTitle(row.job.type) },
     ...(withHealth
       ? [

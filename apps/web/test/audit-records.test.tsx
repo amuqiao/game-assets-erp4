@@ -208,3 +208,14 @@ test("a refused retention shows the server's field error on the days", async () 
   fireEvent.click(dialog.getByRole("button", { name: "保存" }));
   expect(await dialog.findByText("保留天数须在 7–3650 之间")).toBeDefined();
 });
+
+test("a time range in the URL shows in the picker after a reload or from a shared link", async () => {
+  const from = new Date(2026, 10, 20, 8, 30).toISOString();
+  const to = new Date(2026, 10, 21, 18, 0).toISOString();
+  renderApp(`/games/card-lab/audit-records?from=%22${from}%22&to=%22${to}%22`);
+  await (await table()).findByText("修改定时");
+  expect(lastList()?.get("occurred_at_from")).toBe(from);
+  fireEvent.click(screen.getByRole("button", { name: /筛选/ }));
+  const inputs = (await screen.findAllByLabelText("时间")) as HTMLInputElement[];
+  expect(inputs.map((input) => input.value)).toEqual(["2026-11-20 08:30", "2026-11-21 18:00"]);
+});

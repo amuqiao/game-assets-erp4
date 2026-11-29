@@ -2,8 +2,10 @@
 // frequency only while the stock condition holds. The common frequencies — every N minutes, every N hours, every day,
 // some weekdays or one day of the month at a time — are kept as fields and written as a five-field cron; anything else
 // is 「高级」, a cron typed by hand. `frequencyOf` reads a cron back into the form it came from (any other cron stays
-// 「高级」), so the editor can open a saved rule. Pure: the editor component only edits an `Execution`.
+// 「高级」), so the editor can open a saved rule (`executionOf`, for 修改) and a saved rule reads in words
+// (`describeRule`, the schedules list and detail). Pure: the editor component only edits an `Execution`.
 import type { components } from "@erp4/api-types";
+import { formatAbsolute } from "./format.ts";
 
 type Schemas = components["schemas"];
 
@@ -65,6 +67,26 @@ export const initialExecution = (name: string, timezone: string, productId: stri
   timezone,
   condition: { product_id: productId, grade: null, threshold: null },
 });
+
+/**
+ * A saved schedule as the editor holds it (修改): its name, rule, zone and condition. `timezone` and `productId` are the
+ * defaults of what the rule does not say (a one-off rule has no zone, a schedule without a condition no product), used
+ * should the user switch modes.
+ */
+export function executionOf(schedule: Schemas["Schedule"], timezone: string, productId: string): Execution {
+  const { rule, condition } = schedule;
+  const base = initialExecution(schedule.name, rule.kind === "RECURRING" ? rule.timezone : timezone, productId);
+  if (rule.kind === "ONCE") return { ...base, mode: "once", at: rule.at };
+  return {
+    ...base,
+    mode: condition === null ? "repeat" : "condition",
+    frequency: frequencyOf(rule.cron),
+    condition:
+      condition === null
+        ? base.condition
+        : { product_id: condition.product_id, grade: condition.grade ?? null, threshold: condition.threshold },
+  };
+}
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
@@ -163,6 +185,12 @@ export function describeFrequency(frequency: Frequency): string | null {
       return `每周${frequency.days.map((d) => WEEKDAYS[d]).join("、")} ${clock}`;
     }
   }
+}
+
+/** A saved rule in words: 「一次性 · <时刻>」, 「重复 · 每天 09:00（<时区>）」, or the cron itself for 「高级」. */
+export function describeRule(rule: Schemas["Schedule"]["rule"]): string {
+  if (rule.kind === "ONCE") return `一次性 · ${formatAbsolute(rule.at)}`;
+  return `重复 · ${describeFrequency(frequencyOf(rule.cron)) ?? rule.cron}（${rule.timezone}）`;
 }
 
 export type ScheduleInput = Schemas["ScheduleInput"];

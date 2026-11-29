@@ -1,8 +1,8 @@
 // Schedules (ADR-0017, ADR-0040 §2.6): the game's schedules (S1) read whole — they are registry-like data the page
 // filters locally (ADR-0034 §1), so every state is asked for, DONE included; one schedule (S2) and its rings (S11);
-// pause (S8), resume (S9), trigger once (S10, a Job) and delete (S7). Creating one (S3) comes from 新建生产's 执行方式,
-// with `validate_only=true` as the check before it is created (the rule, the Job and its parameters, the condition —
-// the server is the judge, ADR-0033). A change rereads the game's schedules and, for a trigger, its jobs. Query keys
+// pause (S8), resume (S9), trigger once (S10, a Job) and delete (S7). Creating one (S3) and replacing one whole (S6,
+// 修改; no `If-Match`, last write wins) come from 新建生产's 执行方式, with `validate_only=true` as the check before
+// saving (the rule, the Job and its parameters, the condition — the server is the judge, ADR-0033). A change rereads the game's schedules and, for a trigger, its jobs. Query keys
 // follow `[game_id, resource, params]`.
 import type { components, operations } from "@erp4/api-types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,16 +33,17 @@ export const useSchedules = (gameId: string) =>
       ),
   });
 
-/** S2: one schedule. */
-export const useSchedule = (gameId: string, scheduleId: string) =>
+/** S2: one schedule (none asked while `scheduleId` is undefined). */
+export const useSchedule = (gameId: string, scheduleId: string | undefined) =>
   useQuery({
     queryKey: [gameId, "schedule", scheduleId],
     queryFn: async () =>
       unwrap(
         await api.GET("/api/games/{game_id}/schedules/{schedule_id}", {
-          params: { path: schedulePath(gameId, scheduleId) },
+          params: { path: schedulePath(gameId, scheduleId as string) },
         }),
       ),
+    enabled: scheduleId !== undefined,
   });
 
 /** S11: one page of the schedule's rings, newest first. */
@@ -112,13 +113,22 @@ export function useDeleteSchedule(gameId: string) {
   });
 }
 
-/** S3 with `validate_only=true`: resolves when the schedule would be created, throws the problem otherwise. */
-export async function validateSchedule(gameId: string, input: ScheduleInput): Promise<void> {
+/**
+ * S3 (a new schedule) or S6 (replacing `scheduleId`) with `validate_only=true`: resolves when the schedule would be
+ * saved, throws the problem otherwise.
+ */
+export async function validateSchedule(gameId: string, input: ScheduleInput, scheduleId?: string): Promise<void> {
+  const query = { validate_only: true };
   const data = unwrap(
-    await api.POST("/api/games/{game_id}/schedules", {
-      params: { path: { game_id: gameId }, header: CLIENT, query: { validate_only: true } },
-      body: input,
-    }),
+    scheduleId === undefined
+      ? await api.POST("/api/games/{game_id}/schedules", {
+          params: { path: { game_id: gameId }, header: CLIENT, query },
+          body: input,
+        })
+      : await api.PUT("/api/games/{game_id}/schedules/{schedule_id}", {
+          params: { path: schedulePath(gameId, scheduleId), header: CLIENT, query },
+          body: input,
+        }),
   );
   if (!("ok" in data)) throw new Error("validate_only answered with a schedule");
 }
@@ -138,5 +148,23 @@ export function useCreateSchedule(gameId: string) {
       return data;
     },
     onSuccess: () => client.invalidateQueries({ queryKey: [gameId, "schedules"] }),
+  });
+}
+
+/** S6: replaces the schedule whole (修改, the same form as creating). */
+export function useReplaceSchedule(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ scheduleId, input }: { scheduleId: string; input: ScheduleInput }): Promise<Schedule> => {
+      const data = unwrap(
+        await api.PUT("/api/games/{game_id}/schedules/{schedule_id}", {
+          params: { path: schedulePath(gameId, scheduleId), header: CLIENT },
+          body: input,
+        }),
+      );
+      if ("ok" in data) throw new Error("replace answered with a check result");
+      return data;
+    },
+    onSuccess: () => reread(client, gameId),
   });
 }
