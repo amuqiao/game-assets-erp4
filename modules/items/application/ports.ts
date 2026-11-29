@@ -121,24 +121,87 @@ export interface ItemStore {
   withLiveDerived(tx: Tx, ids: readonly string[]): Promise<ReadonlySet<string>>;
 }
 
-/** A product's ladder row. */
-export interface LadderRow {
+/** The rules the code asks for: its default ladder (`CODE`) or none (`NONE`), with their digest. */
+export interface CodeLadder {
   readonly game_id: string;
   readonly product_id: string;
   readonly source: "CODE" | "NONE";
   readonly grades: readonly FrozenGrade[];
   readonly digest: string;
+}
+
+/** A product's ladder row. */
+export interface LadderRow {
+  readonly game_id: string;
+  readonly product_id: string;
+  readonly source: "CODE" | "RUNTIME" | "NONE";
+  /** The rules in effect, highest first. */
+  readonly grades: readonly FrozenGrade[];
+  /** Digest of `{ source, grades }` in effect. */
+  readonly digest: string;
+  /** Digest of the code default as last synced (ADR-0023 §4): start-up compares it, the ETag covers it. */
+  readonly code_digest: string;
+  /** A runtime ladder the code no longer fits: the product's items are PENDING. */
+  readonly invalid: boolean;
   readonly revision: number;
+  /** The last runtime save or reset. */
+  readonly updated_at: Date | null;
+}
+
+/** The rules a runtime save or a reset writes. */
+export interface LadderWrite {
+  readonly game_id: string;
+  readonly product_id: string;
+  readonly source: "CODE" | "RUNTIME" | "NONE";
+  readonly grades: readonly FrozenGrade[];
+  readonly digest: string;
+}
+
+export interface LadderListFilter {
+  readonly game_id: string;
+  readonly product_ids?: readonly string[];
+  readonly sources?: readonly LadderRow["source"][];
+  readonly offset: number;
+  readonly limit: number;
 }
 
 export interface LadderStore {
   /** Inserts the rows that do not exist yet (concurrent starts insert once); returns the ones it created. */
-  insertMissing(tx: Tx, rows: readonly Omit<LadderRow, "revision">[]): Promise<Omit<LadderRow, "revision">[]>;
+  insertMissing(tx: Tx, rows: readonly CodeLadder[]): Promise<CodeLadder[]>;
   read(tx: Tx, gameId: string, productId: string): Promise<LadderRow | undefined>;
   lockShare(tx: Tx, gameId: string, productId: string): Promise<LadderRow | undefined>;
   lockUpdate(tx: Tx, gameId: string, productId: string): Promise<LadderRow | undefined>;
-  /** Writes new rules and bumps the revision. */
-  rewrite(tx: Tx, row: Omit<LadderRow, "revision">): Promise<void>;
+  /** Start-up: the code default is in effect (code digest the same, valid); bumps the revision. */
+  rewrite(tx: Tx, row: CodeLadder): Promise<void>;
+  /** Start-up under a runtime ladder: the code default's new digest and whether the runtime rules still fit. */
+  syncRuntime(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    state: { readonly code_digest: string; readonly invalid: boolean },
+  ): Promise<void>;
+  /** A runtime save or reset: new rules, valid, `updated_at` now, revision bumped; the row as written. */
+  write(tx: Tx, row: LadderWrite): Promise<LadderRow>;
+  /** The game's rows by product id, with the total the filter matches. */
+  list(tx: Tx, filter: LadderListFilter): Promise<{ rows: LadderRow[]; total: number }>;
+  /** Tombstoned grade ids by product (sorted). */
+  tombstones(tx: Tx, gameId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
+  /** Adds tombstones (ids already buried stay as they were). */
+  bury(tx: Tx, gameId: string, productId: string, gradeIds: readonly string[]): Promise<void>;
+  /**
+   * The preview's one statement (ADR-0023 §4): the live items of the product judged under `grades` once, counted by
+   * `(stored grade, new grade)`, and the first `sampleLimit` items whose grade changes (newest first).
+   */
+  preview(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    grades: readonly ResolvedGrade[],
+    sampleLimit: number,
+  ): Promise<{
+    pairs: { before: string; after: string; count: number }[];
+    samples: { id: string; before: string; after: string }[];
+  }>;
 }
 
 export interface BlobLedger {

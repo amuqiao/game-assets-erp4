@@ -7,6 +7,7 @@ import { deleteItem } from "../../application/delete-items.ts";
 import type { ItemsDeps } from "../../application/deps.ts";
 import { purgeItem, restoreItem } from "../../application/trash-items.ts";
 import type { ItemTrashStore, TrashItemRecord } from "../../application/trash-ports.ts";
+import { PENDING_LADDER } from "../../domain/ladders.ts";
 import { catalog } from "../fixtures/specs.ts";
 
 const tx = {} as Tx;
@@ -18,7 +19,7 @@ interface World {
   /** item → its direct sources. */
   readonly links: Map<string, string[]>;
   readonly holders: Holding[];
-  readonly graded: { ids: readonly string[] }[];
+  readonly graded: { ids: readonly string[]; grades: unknown }[];
   readonly unreferenced: string[][];
   readonly audit: { action: string; object: { id: string; name: string } }[];
 }
@@ -93,7 +94,12 @@ function store(world: World): ItemTrashStore {
   };
 }
 
-function setup(rows: TrashItemRecord[], links: Record<string, string[]> = {}, holders: Holding[] = []) {
+function setup(
+  rows: TrashItemRecord[],
+  links: Record<string, string[]> = {},
+  holders: Holding[] = [],
+  ladder: object = { source: "CODE", invalid: false, grades: [] },
+) {
   const world: World = {
     rows: new Map(rows.map((r) => [r.id, r])),
     links: new Map(Object.entries(links)),
@@ -106,12 +112,12 @@ function setup(rows: TrashItemRecord[], links: Record<string, string[]> = {}, ho
     catalogs: { game: () => ({}), load: async () => catalog },
     trash: store(world),
     items: {
-      grade: async (_tx: Tx, ids: readonly string[]) => {
-        world.graded.push({ ids });
+      grade: async (_tx: Tx, ids: readonly string[], grades: unknown) => {
+        world.graded.push({ ids, grades });
         return new Map();
       },
     },
-    ladders: { lockShare: async () => ({ grades: [] }) },
+    ladders: { lockShare: async () => ladder },
     references: {
       holders: async (_tx: Tx, _kind: string, ids: readonly string[]) => holders.filter((h) => ids.includes(h.id)),
     },
@@ -179,6 +185,17 @@ describe("purge", () => {
     expect(world.graded.map((g) => [...g.ids].sort())).toEqual([[id(2)], [id(3)]]);
     expect(world.unreferenced).toEqual([[record(1).content_sha256, "f".repeat(64)]]);
     expect(world.audit.map((a) => a.action)).toEqual(["ITEM_PURGE"]);
+  });
+
+  test("items made from it under a runtime ladder the code no longer fits are graded PENDING, as creation grades", async () => {
+    const stale = {
+      source: "RUNTIME",
+      invalid: false,
+      grades: [{ id: "x", title: "x", groups: [[{ attribute: "gone", op: "EXISTS" }]] }],
+    };
+    const { deps, world } = setup([record(1), record(2)], { [id(2)]: [id(1)] }, [], stale);
+    await purgeItem(tx, deps, GAME, { id: id(1), deletion_generation: 1 });
+    expect(world.graded).toEqual([{ ids: [id(2)], grades: PENDING_LADDER }]);
   });
 
   test("a stale generation refuses before anything is read about holders", async () => {
