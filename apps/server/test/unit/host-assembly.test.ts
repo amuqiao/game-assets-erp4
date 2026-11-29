@@ -131,6 +131,7 @@ describe("assembleHost", () => {
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
       // Module types first (images.generate on its limited queue, the albums object actions on their partitioned
       // queues), then the games' adapted types (batches wait on their own queue: their entries may orchestrate).
+      ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
@@ -224,6 +225,7 @@ describe("game Job types", () => {
       games: [validGame()],
     });
     expect(host.types.map((t) => t.type)).toEqual([
+      "audit.purge_expired",
       "images.generate",
       "albums.allocate",
       "albums.export",
