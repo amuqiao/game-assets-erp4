@@ -13,6 +13,8 @@ export class ApiError extends Error {
   readonly title: string;
   readonly detail: string | undefined;
   readonly errors: NonNullable<Problem["errors"]>;
+  /** The cells a 409 of `:set-cells` or `:apply-plan` is about, each with its reason (ADR-0040 §1.5). */
+  readonly conflicts: NonNullable<Problem["conflicts"]>;
   readonly requestId: string | undefined;
 
   constructor(status: number, problem: Pick<Problem, "code" | "title"> & Partial<Problem>) {
@@ -23,6 +25,7 @@ export class ApiError extends Error {
     this.title = problem.title;
     this.detail = problem.detail;
     this.errors = problem.errors ?? [];
+    this.conflicts = problem.conflicts ?? [];
     this.requestId = problem.request_id;
   }
 }
@@ -49,6 +52,14 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
     code: "UNEXPECTED_RESPONSE",
     title: response.ok ? "api 返回了空内容" : `请求失败（HTTP ${response.status}）`,
   });
+}
+
+/** For answers without a body (`204`): throws the `ApiError` a failed answer describes. */
+export function expectEmpty(result: { error?: unknown; response: Response }): void {
+  const { response } = result;
+  if (response.ok) return;
+  if (isProblem(result.error)) throw new ApiError(response.status, result.error);
+  throw new ApiError(response.status, { code: "UNEXPECTED_RESPONSE", title: `请求失败（HTTP ${response.status}）` });
 }
 
 /** A client for the api at `origin` (the workbench is served beside it: Vite proxies `/api` in development). */
