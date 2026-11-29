@@ -1,7 +1,14 @@
 // api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client.
 import { createApiApp } from "../host/http/api-app.ts";
-import { assembleHost } from "../host/index.ts";
-import { jobsSettings, onShutdown, openProcess, syncGradeLadders, syncProducts } from "../host/process.ts";
+import { assembleHost, createImageSends } from "../host/index.ts";
+import {
+  jobsSettings,
+  onShutdown,
+  openaiAccount,
+  openProcess,
+  syncGradeLadders,
+  syncProducts,
+} from "../host/process.ts";
 import { systemStatusProbe } from "../host/system-status.ts";
 
 const parts = openProcess("api", process.env);
@@ -13,6 +20,7 @@ const host = assembleHost({
   platform: { database: parts.database, storage: parts.storage, audit: parts.audit, logger: parts.logger },
   settings: parts.config.modules,
   engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
+  images: { openai: openaiAccount(platform), sends: createImageSends() },
 });
 const { engine } = host;
 await engine.connect();

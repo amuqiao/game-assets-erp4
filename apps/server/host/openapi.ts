@@ -4,7 +4,7 @@
 import { Writable } from "node:stream";
 import { createLogger, type PlatformServices } from "@erp4/platform";
 import { createApiApp } from "./http/api-app.ts";
-import { assembleHost, MODULES } from "./index.ts";
+import { assembleHost, createImageSends, MODULES } from "./index.ts";
 import type { SystemStatus } from "./system-status.ts";
 
 function untouchable<T>(part: string): T {
@@ -43,6 +43,7 @@ export async function createOfflineApiApp(status: () => Promise<SystemStatus> = 
     platform,
     settings: defaultSettings(),
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
+    images: { openai: null, sends: createImageSends() },
   });
   return createApiApp({
     logger,

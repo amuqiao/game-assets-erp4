@@ -6,7 +6,7 @@ import type { JobEngine } from "@erp4/jobs";
 
 export type JobsService = Pick<
   JobEngine,
-  "validate" | "admit" | "cancel" | "retry" | "setHandled" | "readJob" | "readAttempts" | "types"
+  "validate" | "admit" | "cancel" | "retry" | "setHandled" | "readJob" | "readAttempts" | "inputHolders" | "types"
 >;
 
 /** The part of the engine modules may use (not register, freeze, connect or launch it). */
@@ -19,6 +19,7 @@ export function jobsServiceOf(engine: JobEngine): JobsService {
     setHandled: engine.setHandled,
     readJob: engine.readJob,
     readAttempts: engine.readAttempts,
+    inputHolders: engine.inputHolders,
     types: engine.types,
   } satisfies JobsService);
 }

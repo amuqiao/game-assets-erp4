@@ -22,7 +22,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { assembleHost, type Host } from "../../host/index.ts";
+import { assembleHost, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 
 const ENTRY = fileURLToPath(new URL("./host-worker-process.ts", import.meta.url));
@@ -46,6 +46,7 @@ beforeAll(async () => {
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
+    images: { openai: null, sends: createImageSends() },
   });
   await host.engine.connect();
   await syncProducts(host, { database, logger } as Parameters<typeof syncProducts>[1]);

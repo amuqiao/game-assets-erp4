@@ -1,8 +1,19 @@
-// M1–M4 (ADR-0040 §2.4): evidence list and bytes, the game's image provider setting. M4 step 1 declares them: schemas
-// validate requests and an unknown game is refused; every handler then answers 501 NOT_IMPLEMENTED until step 2A
-// implements it (仅 m4 分支，合入前删除).
-import { AppError, defineRoute, type FrozenRegistry, type ModuleRoute, pageOf, problemResponses } from "@erp4/platform";
+// M1–M4 (ADR-0040 §2.4): evidence list and bytes, the game's image provider setting (ETag / If-Match).
+import {
+  AppError,
+  type Database,
+  defineRoute,
+  type ModuleRoute,
+  type ObjectStorage,
+  type Page,
+  pageOf,
+  problemResponses,
+  type Tx,
+} from "@erp4/platform";
 import { z } from "zod";
+import type { EvidenceQuery } from "../application/evidence.ts";
+import type { EvidenceRecord } from "../application/ports.ts";
+import type { SettingsView } from "../application/settings.ts";
 import { Evidence, ImageSettings } from "../contract/schemas.ts";
 import { Binary, EvidenceListQuery, ImageSettingsUpdate, settingsHeaders } from "./schemas.ts";
 
@@ -11,16 +22,35 @@ const GAME = "/api/games/:game_id";
 const gameParams = z.strictObject({ game_id: z.string() });
 const evidenceParams = z.strictObject({ game_id: z.string(), evidence_id: z.string() });
 
+/** Content never changes for an evidence id: cache it privately for the time it is kept. */
+const IMMUTABLE = "private, max-age=604800, immutable";
+
+/** The use cases the routes call (bound by module.ts; http tests pass fakes). */
+export interface ImagesUseCases {
+  /** Throws GAME_NOT_FOUND before any transaction is opened. */
+  requireGame(gameId: string): void;
+  listEvidence(tx: Tx, gameId: string, query: EvidenceQuery): Promise<Page<z.output<typeof Evidence>>>;
+  evidenceToDownload(tx: Tx, gameId: string, evidenceId: string): Promise<EvidenceRecord>;
+  readSettings(tx: Tx, gameId: string): Promise<SettingsView>;
+  updateSettings(
+    tx: Tx,
+    gameId: string,
+    ifMatch: string | undefined,
+    body: z.output<typeof ImageSettingsUpdate>,
+  ): Promise<SettingsView>;
+}
+
 export interface ImagesRouteDeps {
-  readonly registry: Pick<FrozenRegistry, "game">;
+  readonly database: Pick<Database, "transaction">;
+  readonly storage: Pick<ObjectStorage, "openStream">;
+  readonly useCases: ImagesUseCases;
 }
 
 export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
-  /** Refuses an unknown game, then says the operation is not implemented yet (M4 step 2A). */
-  const declared = (request: { params: { game_id: string } }): never => {
-    if (deps.registry.game(request.params.game_id) === undefined)
-      throw new AppError("GAME_NOT_FOUND", { detail: request.params.game_id });
-    throw new AppError("NOT_IMPLEMENTED", { detail: "在 M4 第 2A 步实现" });
+  const { database, useCases } = deps;
+  const run = <T>(gameId: string, work: (tx: Tx) => Promise<T>): Promise<T> => {
+    useCases.requireGame(gameId);
+    return database.transaction(work);
   };
 
   return [
@@ -35,7 +65,10 @@ export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
         querystring: EvidenceListQuery,
         response: { 200: pageOf(Evidence).meta({ id: "EvidencePage" }), ...problemResponses(404) },
       },
-      handler: async (request) => declared(request),
+      handler: async (request) => {
+        const { game_id } = request.params;
+        return run(game_id, (tx) => useCases.listEvidence(tx, game_id, request.query));
+      },
     }),
     defineRoute({
       method: "GET",
@@ -50,7 +83,21 @@ export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 410),
         },
       },
-      handler: async (request) => declared(request),
+      handler: async (request, reply) => {
+        const { game_id, evidence_id } = request.params;
+        const row = await run(game_id, (tx) => useCases.evidenceToDownload(tx, game_id, evidence_id));
+        const object = await deps.storage.openStream(row.object_key);
+        if (object === null) throw new AppError("EVIDENCE_EXPIRED", { detail: `证据 ${evidence_id} 的对象已清理` });
+        return (
+          reply
+            .type(row.media_type)
+            .header("content-length", row.size_bytes)
+            .header("etag", `"${row.sha256}"`)
+            .header("cache-control", IMMUTABLE)
+            // The schema shows the bytes as an OpenAPI binary string; Fastify streams the object's body.
+            .send(object.body as unknown as string)
+        );
+      },
     }),
     defineRoute({
       method: "GET",
@@ -62,7 +109,11 @@ export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
         params: gameParams,
         response: { 200: ImageSettings, ...problemResponses(404) },
       },
-      handler: async (request) => declared(request),
+      handler: async (request, reply) => {
+        const { game_id } = request.params;
+        const { view, etag } = await run(game_id, (tx) => useCases.readSettings(tx, game_id));
+        return reply.header("etag", etag).send(view);
+      },
     }),
     defineRoute({
       method: "PUT",
@@ -76,7 +127,13 @@ export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
         body: ImageSettingsUpdate,
         response: { 200: ImageSettings, ...problemResponses(404, 412, 422, 428) },
       },
-      handler: async (request) => declared(request),
+      handler: async (request, reply) => {
+        const { game_id } = request.params;
+        const { view, etag } = await run(game_id, (tx) =>
+          useCases.updateSettings(tx, game_id, request.headers["if-match"], request.body),
+        );
+        return reply.header("etag", etag).send(view);
+      },
     }),
   ];
 }

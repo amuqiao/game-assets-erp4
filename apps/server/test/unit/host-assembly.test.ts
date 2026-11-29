@@ -2,7 +2,7 @@
 import { createJobEngine } from "@erp4/jobs";
 import { createLogger, type Database, type ObjectStorage, type PlatformServices } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
-import { assembleHost, GAMES } from "../../host/index.ts";
+import { assembleHost, createImageSends, GAMES } from "../../host/index.ts";
 import { type JobsService, jobsServiceOf } from "../../host/jobs/jobs-service.ts";
 import { validGame } from "./fixtures.ts";
 
@@ -13,6 +13,7 @@ const platform = {
   logger: createLogger({ level: "fatal" }),
 } as unknown as PlatformServices;
 const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
+const images = { openai: null, sends: createImageSends() };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and both games; the engine types are the games' adapted Jobs", () => {
@@ -20,11 +21,12 @@ describe("assembleHost", () => {
       platform,
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
+      images,
     });
-    expect([...host.assembled.services.keys()]).toEqual(["jobs", "games", "items", "production"]);
+    expect([...host.assembled.services.keys()]).toEqual(["jobs", "games", "images", "items", "production"]);
     // Modules build dependencies first, ties by name: jobs, then games and images (both depend on jobs only), items
     // (depends on games), then albums and play, then production (depends on images and items); production builds no
-    // routes (the Job interface is the jobs module's), albums, images and play no service yet.
+    // routes (the Job interface is the jobs module's), albums and play no service yet.
     expect(host.assembled.routes.map((r) => `${r.owner} ${r.value.method} ${r.value.url}`)).toEqual([
       "module jobs GET /api/games/:game_id/jobs",
       "module jobs POST /api/games/:game_id/jobs",
@@ -83,7 +85,9 @@ describe("assembleHost", () => {
       "play-gateway",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
-      // Module types first (the albums object actions on their partitioned queues), then the games' adapted types.
+      // Module types first (images.generate on its limited queue, the albums object actions on their partitioned
+      // queues), then the games' adapted types.
+      ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
@@ -104,6 +108,7 @@ describe("assembleHost", () => {
     expect(host.queues.map((q) => q.name)).toEqual([
       "jobs.orchestration",
       "jobs.default",
+      "images.generate",
       "albums.allocate",
       "albums.export",
     ]);
@@ -115,10 +120,11 @@ describe("assembleHost", () => {
       platform,
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
+      images,
     });
     const service = host.assembled.services.get("jobs") as JobsService;
     expect(Object.keys(service).sort()).toEqual(
-      ["admit", "cancel", "readAttempts", "readJob", "retry", "setHandled", "types", "validate"].sort(),
+      ["admit", "cancel", "inputHolders", "readAttempts", "readJob", "retry", "setHandled", "types", "validate"].sort(),
     );
     expect(service.types()).toEqual(host.engine.types());
   });
@@ -148,9 +154,11 @@ describe("game Job types", () => {
       platform,
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
+      images,
       games: [validGame()],
     });
     expect(host.types.map((t) => t.type)).toEqual([
+      "images.generate",
       "albums.allocate",
       "albums.export",
       "card.draw",
