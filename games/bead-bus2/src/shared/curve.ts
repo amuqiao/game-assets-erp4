@@ -62,6 +62,23 @@ export function rowBeads(row: CurveRowSpec): Span {
   return { min: (row.cars.min + c) * seats.min, max: (row.cars.max - c) * seats.max };
 }
 
+/** 生成画作时网格长边的取值范围（格式读取另见 LEVEL_LIMITS）。 */
+export const GRID_SIDE: Span = { min: 8, max: 24 };
+/** 推长边上限时假定的主体最低填充率（珠子数 ÷ 长边²）：真实生图的主体至少占三成。 */
+const SUBJECT_FILL_MIN = 0.3;
+
+/**
+ * 行推出的网格长边范围（实现修订，B2 真实生图冒烟）：按档位固定的范围会让珠子区间够不着（c1 要 156–180 珠，
+ * 长边 12–18 时主体约占四成只出 120–142 珠），改由行的珠子区间推出。网格就是主体包围盒，珠子数 ≤ 长边²，
+ * 所以下限取 ⌈√珠子下限⌉（更小的长边一定够不着）；上限按主体至少占三成取 ⌈√(珠子上限 ÷ 0.3)⌉；再夹到 `GRID_SIDE`。
+ */
+export function rowGridSide(row: CurveRowSpec): Span {
+  const beads = rowBeads(row);
+  const min = Math.max(GRID_SIDE.min, Math.ceil(Math.sqrt(beads.min)));
+  const max = Math.min(GRID_SIDE.max, Math.ceil(Math.sqrt(beads.max / SUBJECT_FILL_MIN)));
+  return { min: Math.min(min, max), max };
+}
+
 /** 行的中文说明，如「p1：入门，10–12 车，3 色」。 */
 export function rowTitle(row: CurveRowSpec): string {
   const colors = row.colors.min === row.colors.max ? `${row.colors.min}` : `${row.colors.min}–${row.colors.max}`;

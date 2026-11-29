@@ -30,8 +30,6 @@ export interface Tier {
   /** 座位硬区间：派生时每辆车都在区间内。 */
   readonly seats: Span;
   readonly waitCapacity: number;
-  /** 画作网格长边。 */
-  readonly gridSide: Span;
   readonly pGreedy: Bound;
   readonly pRand: Bound;
   readonly critical: Bound;
@@ -45,7 +43,6 @@ export const TIERS: readonly Tier[] = [
     shapes: [{ columns: { min: 2, max: 2 }, cars: { min: 10, max: 16 } }],
     seats: { min: 4, max: 8 },
     waitCapacity: 4,
-    gridSide: { min: 8, max: 14 },
     pGreedy: { min: 1, max: 1 },
     pRand: { min: 0.7 },
     critical: { min: 0, max: 0 },
@@ -57,7 +54,6 @@ export const TIERS: readonly Tier[] = [
     shapes: [{ columns: { min: 3, max: 3 }, cars: { min: 14, max: 24 } }],
     seats: { min: 6, max: 10 },
     waitCapacity: 3,
-    gridSide: { min: 12, max: 18 },
     pGreedy: { min: 0.5 },
     pRand: { min: 0.15, max: 0.6 },
     critical: { min: 1, max: 3 },
@@ -72,7 +68,6 @@ export const TIERS: readonly Tier[] = [
     ],
     seats: { min: 8, max: 12 },
     waitCapacity: 2,
-    gridSide: { min: 16, max: 24 },
     pGreedy: { max: 0.45 },
     pRand: { max: 0.15 },
     critical: { min: 3 },

@@ -1,7 +1,7 @@
-// 画作管线（B2-0005 §3）：一张候选图 → 去背景 → 裁剪 → 按目标曲线行在档位的长边范围里逐个试网格 → 合并颜色 →
+// 画作管线（B2-0005 §3）：一张候选图 → 去背景 → 裁剪 → 按目标曲线行推出的长边范围逐个试网格 → 合并颜色 →
 // 取珠子数离行区间中心最近的网格 → 准入。纯函数：同样的字节与行得到同样的评估（可 JSON 序列化，作编排步骤的检查点）。
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
-import { type CurveRowSpec, rowBeads, rowTier } from "../../shared/curve.ts";
+import { type CurveRowSpec, rowBeads, rowGridSide, rowTier } from "../../shared/curve.ts";
 import { PALETTE } from "../../shared/palette.ts";
 import { admissionChecks, type Check, failedChecks } from "./admission.ts";
 import {
@@ -106,7 +106,8 @@ export function assessPixels(image: RgbaImage, row: CurveRowSpec): Assessment {
   const tier = rowTier(row);
   const beadSpan = rowBeads(row);
   const tried: { reading: SizeReading; merged: ReturnType<typeof mergeColors> | null }[] = [];
-  for (let side = tier.gridSide.min; side <= tier.gridSide.max; side++) {
+  const sides = rowGridSide(row);
+  for (let side = sides.min; side <= sides.max; side++) {
     const { width, height } = gridSize(subject.box, side);
     const voted = voteGrid(labels, subject.box, width, height);
     if (voted === null) {

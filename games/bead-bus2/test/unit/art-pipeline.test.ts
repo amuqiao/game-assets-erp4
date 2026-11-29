@@ -123,7 +123,10 @@ describe("the three design fixtures", () => {
 });
 
 describe("grid by curve row", () => {
-  test("the chosen long side is the in-range one nearest the row's bead center (ties to the smaller side)", () => {
+  test("every side in the row's range is tried; the chosen one is in range and nearest the bead center (ties to smaller)", () => {
+    // p2 64–80 beads → 8–17 (⌈√64⌉, ⌈√(80 ÷ 0.3)⌉); p3 72–96 → 9–18.
+    const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
+    const expectedSides: Record<string, number[]> = { p2: span(8, 17), p3: span(9, 18) };
     for (const key of ["p2", "p3"]) {
       const row = curveRowByKey(key);
       const a = assessImage(snowman(), row);
@@ -135,7 +138,7 @@ describe("grid by curve row", () => {
         Math.abs(2 * (s.beads as number) - center2) < Math.abs(2 * (b.beads as number) - center2) ? s : b,
       );
       expect(a.chosen?.side).toBe(best.side);
-      expect(a.sizes.map((s) => s.side)).toEqual([8, 9, 10, 11, 12, 13, 14]);
+      expect(a.sizes.map((s) => s.side)).toEqual(expectedSides[key]);
     }
     // A taller-than-wide subject keeps its long side vertical.
     const a = assessImage(snowman(), curveRowByKey("p3"));
@@ -143,7 +146,7 @@ describe("grid by curve row", () => {
     expect(a.chosen?.grid.width).toBeLessThan(a.chosen?.grid.height as number);
   });
 
-  test("a casual row uses the casual long sides (12–18) and a challenge row 16–24", () => {
+  test("each row's long side range comes from its bead span: p7 (138–170 beads) tries 12–24, c3 (232–276) 16–24", () => {
     const colors: Rgb[] = [
       [224, 51, 46],
       [47, 111, 214],
@@ -152,7 +155,7 @@ describe("grid by curve row", () => {
       [138, 76, 196],
     ];
     const casual = assessImage(sectors(colors), curveRowByKey("p7"));
-    expect(casual.sizes.map((s) => s.side)).toEqual([12, 13, 14, 15, 16, 17, 18]);
+    expect(casual.sizes.map((s) => s.side)).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
     expect(casual.problems).toEqual([]);
     expect(new Set(casual.chosen?.grid.rows.join("").replaceAll(".", "")).size).toBe(5);
     const challenge = assessImage(sectors([...colors, [31, 107, 58], [242, 123, 166]]), curveRowByKey("c3"));

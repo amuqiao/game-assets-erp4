@@ -42,6 +42,7 @@ import {
   ARTWORK_SHORT_SIDE_MIN,
   CURVE_ROWS,
   DOCKS,
+  GRID_SIDE,
   high32,
   LEVEL_LIMITS,
   PALETTE,
@@ -129,7 +130,7 @@ export const theme = defineProduct({
 
 const ROW_VALUES = CURVE_ROWS.map((row) => ({ value: row.key, title: rowTitle(row) }));
 const TIER_VALUES = TIERS.map((tier) => ({ value: tier.id, title: tier.title }));
-const GRID_SIDE_MAX = Math.max(...TIERS.map((t) => t.gridSide.max));
+const GRID_SIDE_MAX = GRID_SIDE.max;
 
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按目标曲线行准入。 */
 export const artwork = defineProduct({

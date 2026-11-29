@@ -11,7 +11,7 @@
 
 - ERP3 原件 `bead-bus-level@1.0`（`decompose/code-map.md` §6.2）：画作、列、`levelSeed`、`witness`、`waitCapacity`；读取 = zod 严格 → `validateLevel` → 列数与尺寸档一致 → 见证重放。这套做法被验证有效（`decompose/vectors.md` §2）。
 - ERP4 测试版 `bead-bus-test-level@0` 的 `parseLevel` 同样重放见证。
-- bead-bus2 保留等待上限（改名 `wait_capacity`，按档取值，[B2-0002](0002-rules.md) §5）；尺寸档不再固定为五档（画作网格长边按档 8–24、允许空格，[B2-0005](0005-artwork-generation.md)）。
+- bead-bus2 保留等待上限（改名 `wait_capacity`，按档取值，[B2-0002](0002-rules.md) §5）；尺寸档不再固定为五档（画作网格长边由曲线行推出、在 8–24 之内，允许空格，[B2-0005](0005-artwork-generation.md)）。
 
 ## 决定
 

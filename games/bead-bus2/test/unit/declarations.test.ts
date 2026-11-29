@@ -24,9 +24,11 @@ import {
 import {
   CURVE_ROWS,
   curveRowAtPosition,
+  GRID_SIDE,
   high32,
   INITIAL_ROWS,
   rowBeads,
+  rowGridSide,
   rowTier,
   splitMix64,
   TIERS,
@@ -329,6 +331,29 @@ describe("batch", () => {
 });
 
 describe("tiers, grades and curve (B2-0008)", () => {
+  test("each row's grid side range is derived from its bead span: ⌈√min⌉ to ⌈√(max ÷ 0.3)⌉, clamped to 8–24", () => {
+    for (const row of CURVE_ROWS) {
+      const sides = rowGridSide(row);
+      const beads = rowBeads(row);
+      expect(sides).toEqual({
+        min: Math.max(GRID_SIDE.min, Math.ceil(Math.sqrt(beads.min))),
+        max: Math.min(GRID_SIDE.max, Math.ceil(Math.sqrt(beads.max / 0.3))),
+      });
+      // 长边再小一格，整格铺满也够不着珠子下限。
+      expect((sides.min - 1) ** 2 < beads.min || sides.min === GRID_SIDE.min).toBe(true);
+    }
+    expect(Object.fromEntries(CURVE_ROWS.map((r) => [r.key, rowGridSide(r)]))).toMatchObject({
+      p1: { min: 8, max: 16 },
+      p7: { min: 12, max: 24 },
+      c3: { min: 16, max: 24 },
+    });
+    // 真实生图冒烟里够不着的 c1（156–180 珠，主体约占四成）现在长边可到 24。
+    expect(rowGridSide(CURVE_ROWS.find((r) => r.key === "c1") as (typeof CURVE_ROWS)[number])).toEqual({
+      min: 13,
+      max: 24,
+    });
+  });
+
   test("the tier table is §1 and §3", () => {
     expect(
       TIERS.map((t) => [
@@ -338,7 +363,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         t.seats,
         tierColumns(t),
         t.waitCapacity,
-        t.gridSide,
         t.pGreedy,
         t.pRand,
         t.critical,
@@ -351,7 +375,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 4, max: 8 },
         { min: 2, max: 2 },
         4,
-        { min: 8, max: 14 },
         { min: 1, max: 1 },
         { min: 0.7 },
         { min: 0, max: 0 },
@@ -363,7 +386,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 6, max: 10 },
         { min: 3, max: 3 },
         3,
-        { min: 12, max: 18 },
         { min: 0.5 },
         { min: 0.15, max: 0.6 },
         { min: 1, max: 3 },
@@ -375,7 +397,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 8, max: 12 },
         { min: 3, max: 4 },
         2,
-        { min: 16, max: 24 },
         { max: 0.45 },
         { max: 0.15 },
         { min: 3 },

@@ -7,7 +7,7 @@
     "./module": "./module.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json && tsc -p player/tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json && tsc -p player/tsconfig.json && tsc -p test/unit/player/tsconfig.json"
   },
   "dependencies": {
     "@erp4/sdk": "workspace:*"
