@@ -105,6 +105,10 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
   - 引擎先建后登记：`createJobEngine` 不要求类型，`register` 可分多次，`freeze(errors)` 做装配校验；冻结前除 `register` 外的调用一律抛错。host 先建引擎交给模块作 jobs 服务，装配完成后登记并冻结。
   - 新增 `workerHeartbeats(tx)`，系统状态（Y1）经它读心跳，不直接读 `jobs.workers`。
 
+### M4 实施偏差（2026-11-29，M4 第 3 步）
+
+- 批量的编排队列（agent 裁决，M4）：批量 `arts.draw` → 编排产件 `art.draw` → `images.generate` 是三层树，批量与它的条目若同在 `jobs.orchestration`（只设 `workerConcurrency`，按上文偏保守地参与死锁检查）会被装配校验拒绝，而且确有死锁可能（多个批量各占名额、等待排不进来的条目）。因此 production 模块登记批量专用的编排队列 `production.batch`（只设 `workerConcurrency: 16`），游戏批量默认放在这里；条目仍在 `jobs.orchestration` / 叶子队列。死锁规则不变：批量的后代都不在 `production.batch` 上，组合再提交批量这类会回到同一队列的闭包仍由装配校验拒绝。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

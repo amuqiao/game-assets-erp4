@@ -1,8 +1,8 @@
 // Export on PostgreSQL + MinIO with the worker in this process (ADR-0026 §5, ADR-0040 A17, J12): the generic ZIP
-// (canonical manifest + originals) downloaded through J12 with an RFC 8187 file name; the same revision exported twice
-// — once in Asia/Shanghai, once in UTC — gives the same bytes; a game exporter's refusal lists every problem located
-// to its cell; a bad output name is EXPORT_OUTPUT_INVALID; stored sizes over 512 MB are refused before any byte is
-// read; a missing original is ITEM_CONTENT_MISSING; the endpoint's checks.
+// (canonical manifest + originals) downloaded through J12 with an RFC 8187 file name; a game exporter's refusal lists
+// every problem located to its cell (byte equality across time zones is proven on threads started in each zone, in
+// modules/albums/test/integration/export-pool.test.ts); a bad output name is EXPORT_OUTPUT_INVALID; stored sizes over
+// 512 MB are refused before any byte is read; a missing original is ITEM_CONTENT_MISSING; the endpoint's checks.
 import type { ExporterDeclaration, ExportSnapshot } from "@erp4/sdk";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
@@ -136,22 +136,6 @@ test("the generic ZIP: canonical manifest + originals, downloaded through J12 wi
   expect(Buffer.from(entries[`items/${items[0]}.png`] as Uint8Array).equals(Buffer.from(original as Uint8Array))).toBe(
     true,
   );
-});
-
-test("the same revision exported twice, in Asia/Shanghai and in UTC, gives the same bytes", async () => {
-  const items = await createItems(h, "card", [{ name: "风", rarity: "SR" }]);
-  const album = await published("时区", items);
-  const zone = process.env.TZ;
-  try {
-    process.env.TZ = "Asia/Shanghai";
-    const shanghai = await download(await exportJob(album.id, "zip"));
-    process.env.TZ = "UTC";
-    const utc = await download(await exportJob(album.id, "zip"));
-    expect(Buffer.from(shanghai.bytes).equals(Buffer.from(utc.bytes))).toBe(true);
-  } finally {
-    if (zone === undefined) delete process.env.TZ;
-    else process.env.TZ = zone;
-  }
 });
 
 test("a game exporter's refusal fails with ALBUM_EXPORT_REJECTED and every problem located to its cell", async () => {

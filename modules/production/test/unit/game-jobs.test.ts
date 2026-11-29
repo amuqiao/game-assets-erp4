@@ -1,5 +1,7 @@
 // Game declarations as engine types (no database): kinds, queues and child types; the platform parameters of
-// production and batch types; the batch plan check; a composite running the game's code with the SDK's context.
+// production and batch types; the batch plan check; a composite running the game's code with the SDK's context;
+// evidence read through the images service; an orchestration that stops buying after a paid child's spending turned
+// unknown or the breaker refused it.
 import type { AnyJobType, OrchestrationContext } from "@erp4/jobs";
 import { createErrorRegistry, PLATFORM_ERRORS } from "@erp4/platform";
 import { defineGame, defineJob, defineProduct, type GameDeclaration, itemRef, z } from "@erp4/sdk";
@@ -63,16 +65,54 @@ const combo = defineJob({
   },
 });
 
+/** Buys up to `rounds` images one after another until one succeeds; reads the evidence it got. */
+const rounds = defineJob({
+  type: "card.rounds",
+  title: "多轮买图",
+  description: "一轮一张，买到为止",
+  kind: "PLAIN",
+  execution: "ORCHESTRATED",
+  child_types: ["images.generate"],
+  params: z.strictObject({ rounds: z.int().min(1) }),
+  result: z.unknown(),
+  async run(ctx, params) {
+    for (let round = 0; round < params.rounds; round++) {
+      const key = `img${round}`;
+      await ctx.submitChild(
+        key,
+        "images.generate",
+        { prompt: "p", size: "1024x1024", quality: "low" },
+        { required: false },
+      );
+      const child = (await ctx.awaitChildren([key])).children[key];
+      if (child?.state === "SUCCEEDED") {
+        const evidence = await ctx.readEvidence((child.result as { evidence_id: string }).evidence_id);
+        return { round, bytes: evidence.content.length };
+      }
+    }
+    return { round: null };
+  },
+});
+
 const game: GameDeclaration = defineGame({
   id: "lab",
   title: "实验",
   errorPrefix: "LAB",
   products: [card],
-  jobs: [draw, drawMany, combo],
+  jobs: [draw, drawMany, combo, rounds],
 });
+
+const evidenceReads: string[] = [];
 
 const deps = {
   items: {} as ProductionDeps["items"],
+  images: {
+    lockEvidence: async () => [],
+    readEvidence: async (gameId: string, id: string) => {
+      evidenceReads.push(`${gameId}/${id}`);
+      return { id, media_type: "image/png", content: new Uint8Array(3) };
+    },
+  },
   database: {} as ProductionDeps["database"],
   registry: {
     games: [game],
@@ -97,8 +137,9 @@ describe("game Job types", () => {
       ]),
     ).toEqual([
       ["card.draw", "PRODUCTION", "LEAF", "jobs.default", null, "function", "function"],
-      ["card.draw_many", "BATCH", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "function", "function"],
-      ["card.combo", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "undefined", "undefined"],
+      ["card.draw_many", "BATCH", "ORCHESTRATED", "production.batch", ["card.draw"], "function", "function"],
+      ["card.combo", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "function", "undefined"],
+      ["card.rounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["images.generate"], "function", "undefined"],
     ]);
   });
 
@@ -111,8 +152,11 @@ describe("game Job types", () => {
       "MEDIA_TYPE_NOT_ALLOWED",
       "ITEM_CONTENT_MISSING",
       "ITEM_DELETED",
+      "EVIDENCE_EXPIRED",
     ]);
     expect(all.get("card.draw_many")?.errors).toContain("JOB_BATCH_ENTRY_FAILED");
+    // Orchestrations may also stop buying.
+    expect(all.get("card.combo")?.errors).toEqual(["EVIDENCE_EXPIRED", "IMAGE_PURCHASE_HALTED"]);
   });
 
   test("a production type takes target_grade; a MATCHED batch requires it", () => {
@@ -171,5 +215,60 @@ describe("game Job types", () => {
       code: "LAB_BROKEN",
       detail: "X",
     });
+  });
+});
+
+describe("buying in an orchestration", () => {
+  type Outcome = { state: "SUCCEEDED"; result: unknown } | { state: "FAILED"; code: string };
+  /** An engine context answering each wait from `outcomes` in order; records what was submitted. */
+  function engineContext(outcomes: readonly Outcome[]) {
+    const submitted: string[] = [];
+    let waited = 0;
+    const ctx = {
+      job_id: "j",
+      game_id: "lab",
+      params: {},
+      step: async (_name: string, work: (signal: AbortSignal) => Promise<unknown>) =>
+        work(new AbortController().signal),
+      submitChild: async (callKey: string) => {
+        submitted.push(callKey);
+      },
+      awaitChildren: async (keys: readonly string[]) => {
+        const outcome = outcomes[waited++] as Outcome;
+        return { kind: "DONE", children: { [keys[0] as string]: { job_id: "c", ...outcome } } };
+      },
+    } as unknown as OrchestrationContext<unknown>;
+    return { ctx, submitted };
+  }
+  const run = (ctx: OrchestrationContext<unknown>, params: { rounds: number }) => {
+    const type = types().get("card.rounds");
+    if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
+    return type.run(ctx, params);
+  };
+
+  test("evidence of a succeeded child is read through the images service, under the Job's game", async () => {
+    evidenceReads.length = 0;
+    const { ctx } = engineContext([{ state: "SUCCEEDED", result: { evidence_id: "e1" } }]);
+    await expect(run(ctx, { rounds: 2 })).resolves.toEqual({ round: 0, bytes: 3 });
+    expect(evidenceReads).toEqual(["lab/e1"]);
+  });
+
+  test.each(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"])(
+    "after a paid child failed with %s, the next paid child is not submitted: IMAGE_PURCHASE_HALTED",
+    async (code) => {
+      const { ctx, submitted } = engineContext([{ state: "FAILED", code }]);
+      await expect(run(ctx, { rounds: 3 })).rejects.toMatchObject({ code: "IMAGE_PURCHASE_HALTED" });
+      expect(submitted).toEqual(["img0"]);
+    },
+  );
+
+  test("a refusal or a bad image costs nothing unknown: the next round still buys", async () => {
+    const { ctx, submitted } = engineContext([
+      { state: "FAILED", code: "IMAGE_PROVIDER_REJECTED" },
+      { state: "FAILED", code: "IMAGE_CORRUPT" },
+      { state: "SUCCEEDED", result: { evidence_id: "e3" } },
+    ]);
+    await expect(run(ctx, { rounds: 3 })).resolves.toEqual({ round: 2, bytes: 3 });
+    expect(submitted).toEqual(["img0", "img1", "img2"]);
   });
 });

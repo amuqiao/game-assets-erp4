@@ -86,7 +86,7 @@ describe("assembleHost", () => {
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
       // Module types first (images.generate on its limited queue, the albums object actions on their partitioned
-      // queues), then the games' adapted types.
+      // queues), then the games' adapted types (batches wait on their own queue: their entries may orchestrate).
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
@@ -95,11 +95,14 @@ describe("assembleHost", () => {
       ["notes.compose", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["notes.collect", "PRODUCTION", "LEAF", "jobs.default"],
       ["notes.make", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration"],
-      ["notes.batch", "BATCH", "ORCHESTRATED", "jobs.orchestration"],
+      ["notes.batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["art.draw", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["art.pick", "PRODUCTION", "LEAF", "jobs.default"],
+      ["arts.draw", "BATCH", "ORCHESTRATED", "production.batch"],
       ["card.draw", "PRODUCTION", "LEAF", "jobs.default"],
       ["combo.make", "PRODUCTION", "LEAF", "jobs.default"],
       ["deck.make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      ["card.draw_batch", "BATCH", "ORCHESTRATED", "jobs.orchestration"],
+      ["card.draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
       "module jobs ITEM",
@@ -111,6 +114,7 @@ describe("assembleHost", () => {
       "images.generate",
       "albums.allocate",
       "albums.export",
+      "production.batch",
     ]);
     expect(host.assembled.registry.games).toEqual(GAMES);
   });

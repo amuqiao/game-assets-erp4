@@ -1,8 +1,10 @@
 // The example game (ADR-0030): the platform's test game and the template for new games. Every platform mechanism has
 // at least one declaration here: typed attributes, a single source role that continues its own product (note) and a
 // many-role of 2–3 (collection), leaf and orchestrated production with preferences and a target grade, a composite of
-// concurrent required children, a MATCHED batch, presets (complete and with `fill`) and an exporter that refuses
-// with every problem located to its cell. Generation, schedules and the player grow with M4–M5.
+// concurrent required children, a MATCHED batch, presets (complete and with `fill`), an exporter that refuses with
+// every problem located to its cell, and image generation (art): buy 2 pick 1 through two optional `images.generate`
+// children, picking again from bought evidence for free, and a batch of drawings (batch → production →
+// images.generate, the three-level tree). Schedules and the player grow with M4–M5.
 import {
   choice,
   defineErrors,
@@ -12,9 +14,11 @@ import {
   definePreference,
   definePreset,
   defineProduct,
+  evidenceRef,
   itemRef,
   z,
 } from "@erp4/sdk";
+import { brightest, brightnessOf, CANDIDATE_KEYS, candidatePrompt } from "./src/server/art.ts";
 import { exportPinnedNotes, PINNED_NOTES_FORMAT } from "./src/server/exporter.ts";
 import { collect, continueNote, outline, tally, writeNotes } from "./src/server/index.ts";
 
@@ -25,6 +29,13 @@ export const EXAMPLE_ERRORS = defineErrors([
     title: "分数合计超过上限",
     hint: "减少分数个数或数值",
     retryable: false,
+  },
+  {
+    code: "EXAMPLE_ART_NOT_DRAWN",
+    status: null,
+    title: "两张候选图都没买到",
+    hint: "看各生图子任务的失败原因；可以重试",
+    retryable: true,
   },
 ]);
 
@@ -122,6 +133,35 @@ export const collection = defineProduct({
   media: { content: ["text/plain"] },
   sources: [{ role: "notes", title: "便签", product: "note", required: true, many: { min: 2, max: 3 } }],
   appearance: { icon: "APPSTORE", color: "PURPLE" },
+});
+
+/** A picture bought from the game's image provider (ADR-0019); measured by its brightness. */
+export const art = defineProduct({
+  id: "art",
+  title: "画作",
+  description: "按提示词生成的一张图",
+  attributes: [
+    {
+      name: "title",
+      title: "标题",
+      type: "STRING",
+      constraints: { max_length: 40 },
+      required: true,
+      source: "GIVEN",
+      key: true,
+    },
+    {
+      name: "brightness",
+      title: "亮度",
+      type: "INTEGER",
+      constraints: { min: 0, max: 765 },
+      required: true,
+      source: "MEASURED",
+    },
+  ],
+  title_attribute: "title",
+  media: { content: ["image/png"] },
+  appearance: { icon: "PICTURE", color: "MAGENTA" },
 });
 
 const byLines =
@@ -307,6 +347,97 @@ export const notesTally = defineJob({
   },
 });
 
+const Prompt = z.string().min(1).max(200).meta({ title: "提示词" });
+const IMAGE_REQUEST = { size: "1024x1024", quality: "low" } as const;
+
+const artItem = (title: string, png: Uint8Array) => ({
+  attributes: { title, brightness: brightnessOf(png) },
+  content: { bytes: png, media_type: "image/png" },
+});
+
+/** Buy 2 pick 1: two optional image children at once; the brighter image becomes the picture. */
+export const artDraw = defineJob({
+  type: "art.draw",
+  title: "画一幅画",
+  description: "按提示词同时买两张候选图（两个可选的生图子任务），挑亮的一张入库；一张失败也照样产出",
+  kind: "PRODUCTION",
+  execution: "ORCHESTRATED",
+  child_types: ["images.generate"],
+  product: "art",
+  max_items: 1,
+  paid: true,
+  errors: ["EXAMPLE_ART_NOT_DRAWN", "IMAGE_PURCHASE_HALTED"],
+  params: z.strictObject({ title: Title, prompt: Prompt }),
+  // Each image child needs one whole provider send (180 s) plus object writes inside this deadline.
+  timeout_ms: 900_000,
+  async run(ctx, params) {
+    for (const key of CANDIDATE_KEYS)
+      await ctx.submitChild(
+        key,
+        "images.generate",
+        { prompt: candidatePrompt(params.prompt, key), ...IMAGE_REQUEST },
+        { required: false },
+      );
+    const { children } = await ctx.awaitChildren(CANDIDATE_KEYS);
+    const bought = CANDIDATE_KEYS.flatMap((key) => {
+      const child = children[key];
+      return child?.state === "SUCCEEDED" ? [(child.result as { evidence_id: string }).evidence_id] : [];
+    });
+    if (bought.length === 0) {
+      const codes = CANDIDATE_KEYS.map((key) => {
+        const child = children[key];
+        return child === undefined || child.state === "SUCCEEDED" ? "?" : child.code;
+      });
+      const detail = CANDIDATE_KEYS.map((key, i) => `${key} ${codes[i]}`).join("；");
+      // Unknown spending or a tripped breaker: say so (not retryable); otherwise a retry may buy again.
+      if (codes.some((code) => code === "COST_UNKNOWN" || code === "IMAGE_PURCHASE_HALTED"))
+        ctx.fail("IMAGE_PURCHASE_HALTED", detail);
+      ctx.fail("EXAMPLE_ART_NOT_DRAWN", detail);
+    }
+    const picked = await ctx.step("pick", async () => {
+      const measured = [];
+      for (const id of bought) measured.push({ id, brightness: brightnessOf((await ctx.readEvidence(id)).content) });
+      return brightest(measured);
+    });
+    return { items: [artItem(params.title, (await ctx.readEvidence(picked.id)).content)] };
+  },
+});
+
+/** Picks again from evidence already bought: free, nothing is generated. */
+export const artPick = defineJob({
+  type: "art.pick",
+  title: "凭证据挑图",
+  description: "用已买的候选图证据重新入库一幅画（免费，不再买图）",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "art",
+  max_items: 1,
+  params: z.strictObject({
+    title: Title,
+    evidence: evidenceRef().meta({ title: "候选图证据" }),
+  }),
+  timeout_ms: 60_000,
+  async execute(ctx, params) {
+    return { items: [artItem(params.title, (await ctx.readEvidence(params.evidence)).content)] };
+  },
+});
+
+/** A batch of drawings: batch → art.draw → images.generate (the three-level tree). */
+export const artsDraw = defineJob({
+  type: "arts.draw",
+  title: "批量画画",
+  description: "每个标题画一幅（每条一个「画一幅画」），产出全部选交",
+  kind: "BATCH",
+  entry_type: "art.draw",
+  select: "ALL",
+  paid: true,
+  params: z.strictObject({
+    titles: z.array(Title).min(1).max(50).meta({ title: "各幅标题" }),
+    prompt: Prompt,
+  }),
+  plan: (params) => params.titles.map((title) => ({ title, prompt: `${params.prompt}·${title}` })),
+});
+
 export const examplePresets = [
   definePreset({
     key: "calm_note",
@@ -343,8 +474,8 @@ export const exampleGame = defineGame({
   id: "example",
   title: "示例游戏",
   errorPrefix: "EXAMPLE",
-  products: [note, collection],
-  jobs: [notesTally, notesWrite, notesCompose, notesCollect, notesMake, notesBatch],
+  products: [note, collection, art],
+  jobs: [notesTally, notesWrite, notesCompose, notesCollect, notesMake, notesBatch, artDraw, artPick, artsDraw],
   presets: examplePresets,
   preferences: [longest, shortest],
   errors: EXAMPLE_ERRORS,

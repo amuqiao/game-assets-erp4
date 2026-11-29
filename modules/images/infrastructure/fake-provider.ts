@@ -2,10 +2,10 @@
 // the prompt's hash. Never chosen silently: a game picks it in its settings. Tests script failures per request (a
 // refusal, an unknown outcome, a corrupt or missing image, or a wait) through `script`.
 import { createHash } from "node:crypto";
+import { encodePng } from "@erp4/sdk/png";
 import type { ImageProvider, ImageRequest, ProviderOutcome, UnknownCause } from "../application/ports.ts";
 import { dimensionsOf } from "../domain/models.ts";
 import { type CallCost, FREE_COST } from "../domain/pricing.ts";
-import { solidPng } from "./png.ts";
 
 export type FakeAction =
   /** The image; `cost` stands in for a paid provider's (free when absent). */
@@ -28,6 +28,13 @@ export interface FakeProviderOptions {
 export function fakeColor(prompt: string): [number, number, number] {
   const digest = createHash("sha256").update(prompt).digest();
   return [digest[0] as number, digest[1] as number, digest[2] as number];
+}
+
+/** An RGB8 PNG of one color (`encodePng` writes at a fixed level: the same arguments always give the same bytes). */
+export function solidPng(width: number, height: number, rgb: readonly [number, number, number]): Uint8Array {
+  const data = new Uint8Array(width * height * 3);
+  for (let at = 0; at < data.length; at += 3) data.set(rgb, at);
+  return encodePng({ width, height, data, channels: 3 });
 }
 
 export function fakeImage(request: Pick<ImageRequest, "prompt" | "size">): Uint8Array {

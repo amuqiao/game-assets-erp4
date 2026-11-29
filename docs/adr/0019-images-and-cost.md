@@ -102,6 +102,13 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 剩余截止不够一次完整发送时用引擎已有的 `JOB_TIMEOUT`（可重试，ADR-0015 §6），不另设码。
 
+### 实施说明（M4 第 3 步，产件接线）
+
+- 证据绑定：游戏 Job（产件、批量、组合、普通）的受理钩子按参数里的 `x-ref EVIDENCE` 经 `ImagesService.lockEvidence` 加 `FOR SHARE`（与清理的 `FOR UPDATE SKIP LOCKED` 互斥），不存在或已过期 → 422 `VALIDATION_FAILED`（`REF_NOT_FOUND`，定位到参数），并登记 `job_inputs(ref_kind = EVIDENCE, role = 顶层参数名)`；批量把计划里的证据一并绑到根。锁序先件后证据。
+- `ctx.readEvidence` 经 `ImagesService.readEvidence`（按 Job 的游戏）；证据已清理 → `EVIDENCE_EXPIRED`（不可重试），每个游戏类型都允许以它结束。人工重试不重跑受理钩子，所以「失败后证据过期被清理、再人工重试」的结局是执行时的 `EVIDENCE_EXPIRED`，带注册表的标题与提示。
+- 停止购买（需求 C-images-03，agent 裁决，M4）：production 包装给游戏的编排上下文记下每个子的类型；等待返回某个付费子（`images.generate` 或本游戏声明 `paid` 的类型）以 `COST_UNKNOWN` 或 `IMAGE_PURCHASE_HALTED` 失败后，本次编排再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束，不提交。状态由同样的提交与检查点里的等待结果重建，重放一致；不改 SDK 公开面。明确拒绝（`IMAGE_PROVIDER_REJECTED`）、坏图（`IMAGE_CORRUPT`）的花费已知，不触发停止。批量一次提交全部条目，后续条目的发送由 §4 的同根熔断拦下（三层树的根是批量）。
+- 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `art.draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

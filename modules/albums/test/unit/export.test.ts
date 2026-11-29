@@ -6,7 +6,7 @@ import { unzipSync } from "fflate";
 import { afterEach, expect, test } from "vitest";
 import { entryPathProblems } from "../../application/export.ts";
 import { canonicalJson, EXPORT_MAX_BYTES, exportBytes, fileBase, manifestOf } from "../../domain/export.ts";
-import { deterministicZip, packZip, type ZipEntry } from "../../infrastructure/zip.ts";
+import { deterministicZip, packEntries, type ZipEntry } from "../../infrastructure/zip.ts";
 import { ZIP_TASK, zipTaskInput } from "../../infrastructure/zip-pool.ts";
 
 const zone = process.env.TZ;
@@ -137,7 +137,7 @@ test("the thread input copies every entry into an exact-length buffer of its own
   expect(pooled.toString()).toBe("tiny");
   expect([...shared]).toEqual([7, 8, 9]);
   // The thread packs exactly what packing the caller's entries in place gives.
-  expect(Buffer.from(packZip(moved)).equals(Buffer.from(deterministicZip(source)))).toBe(true);
+  expect(Buffer.from(packEntries(moved)).equals(Buffer.from(deterministicZip(source)))).toBe(true);
 });
 
 test("moving the caller's buffers directly would fail: a shared buffer listed twice is a DataCloneError", () => {

@@ -51,7 +51,7 @@
 
 价格表 `domain/pricing.ts`（USD / 百万 token = USD micros / token，整数运算）：文本输入 5、图片输入 8、输出 30（两个模型相同，2026-11-24 核对官方模型页，与 ERP3 同表）。价格变动单独提交。
 
-PNG：`infrastructure/png.ts` 写假供应商的纯色 PNG（固定 zlib 级别）并检查收到的文件结构（签名、IHDR 在首、每块 CRC、有 IDAT、IEND 收尾）与尺寸，不解码像素。本应使用 `@erp4/sdk/png`，但本包未声明 `@erp4/sdk` 依赖（改 `package.json` / 锁文件归主 agent），加上依赖后换成 `encodePng` / `decodePng` 即可。
+PNG：一律用 `@erp4/sdk/png`。假供应商的纯色图由 `encodePng` 写（RGB8、固定 zlib 级别，同参数同字节）；收到的每张图交 `infrastructure/png.ts` 的 `pngSize`，即 `decodePng`（逐块预检、限量解压后再解码像素），被它拒绝（`PngError`）即不是合法 PNG（`IMAGE_CORRUPT`），尺寸取解码结果。
 
 ## 证据、设置与服务
 
@@ -111,6 +111,6 @@ PNG：`infrastructure/png.ts` 写假供应商的纯色 PNG（固定 zlib 级别�
 
 ## 测试
 
-- `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、构造后替换的 `fetch` 仍被调用、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试在构造后用 `vi.stubGlobal("fetch")` 接住请求，没有用 msw：本包未声明 `msw` 依赖。
+- `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试用 msw 应答，且每个用例都先构造适配器、再启动 msw：`fetch` 若在构造时取走，请求会绕过拦截（msw 对未处理的请求报错），由此证明 `fetch` 是请求时取的。
 - `test/http`：M1–M4 的校验、状态码与头。
 - `test/integration`（`harness.ts`：真实引擎 + 脚本化假供应商 + 按 boot id 武装的暂停点）：`generate.test.ts`（受理预检与冻结、免费与付费、拒绝后重试、三种坏图、结果未知、截止门、同根并发熔断上限、他进程的 `SENDING` 触发熔断、成功写入超时后人工重试不重买不重记、清理与持有、清理与受理互斥、停机）；`crash.test.ts`（子进程 worker 在第 2、3、4、5 步各窗口被 SIGKILL，新 boot id 的 worker 恢复：`UNKNOWN` 进熔断、`IMAGE_LOST` 不进熔断、接管、交付，各只买一次、只记一次）。

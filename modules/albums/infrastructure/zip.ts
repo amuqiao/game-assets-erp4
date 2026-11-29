@@ -4,7 +4,9 @@
 // (`new Date(1980, 0, 1)`): any time zone then writes 1980-01-01 00:00 and the bytes do not depend on the TZ.
 //
 // This file is also the platform's thread-pool task file (`packZip`, loaded by a piscina thread, see `zip-pool.ts`):
-// Node strips the types itself, so it imports nothing but fflate and keeps to erasable syntax.
+// Node strips the types itself, so it imports nothing but fflate and the engine's task entry (`move`) and keeps to
+// erasable syntax.
+import { move } from "@erp4/jobs/compute-task";
 import { type Zippable, zipSync } from "fflate";
 
 export interface ZipEntry {
@@ -33,7 +35,15 @@ export function deterministicZip(entries: readonly ZipEntry[]): Uint8Array {
   return zipSync(files, { mtime });
 }
 
-/** The thread's side: packs the moved buffers (paths and levels travel with them). */
-export function packZip(input: ZipTaskInput): Uint8Array {
+/** Packs the moved buffers (paths and levels travel with them). */
+export function packEntries(input: ZipTaskInput): Uint8Array {
   return deterministicZip(input.entries.map((e) => ({ path: e.path, level: e.level, bytes: new Uint8Array(e.bytes) })));
+}
+
+/**
+ * The thread's side: `packEntries`, with the ZIP moved back (fflate's output is a fresh exact-length buffer nothing
+ * else holds), so it is not copied on the way out.
+ */
+export function packZip(input: ZipTaskInput): Uint8Array {
+  return move(packEntries(input));
 }
