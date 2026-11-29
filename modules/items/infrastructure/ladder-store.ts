@@ -6,7 +6,8 @@ import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { and, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { CodeLadder, LadderRow, LadderStore } from "../application/ports.ts";
-import { gradeOf, type JudgedItem } from "./sql/conditions.ts";
+import { gradedItems } from "./sql/conditions.ts";
+import { withoutJit } from "./sql/jit.ts";
 import { gradeLadders, gradeTombstones } from "./tables.ts";
 
 type Stored = typeof gradeLadders.$inferSelect;
@@ -31,8 +32,6 @@ async function select(tx: Tx, gameId: string, productId: string, lock: "share" |
   const [row] = lock === null ? await query : await query.for(lock);
   return row === undefined ? undefined : rowOf(row);
 }
-
-const I: JudgedItem = { id: sql.raw("i.id"), attributes: sql.raw("i.attributes") };
 
 export function ladderStore(): LadderStore {
   return {
@@ -131,10 +130,12 @@ export function ladderStore(): LadderStore {
     },
     async preview(tx, gameId, productId, grades, sampleLimit) {
       // One judgment per item: the CTE is materialized and both answers read it.
-      const result = await connOf(tx).db.execute(
-        sql`WITH judged AS MATERIALIZED (
-              SELECT i.id, i.grade AS before, ${gradeOf(grades, I)} AS after FROM items.items i
-              WHERE i.game_id = ${gameId} AND i.product_id = ${productId} AND i.deleted_at IS NULL
+      const scope = sql`i.game_id = ${gameId} AND i.product_id = ${productId} AND i.deleted_at IS NULL`;
+      const result = await withoutJit(tx, () =>
+        connOf(tx).db.execute(
+          sql`WITH judged AS MATERIALIZED (
+              SELECT g.id, i.grade AS before, g.grade AS after
+              FROM (${gradedItems(grades, scope)}) g JOIN items.items i ON i.id = g.id
             )
             SELECT
               (SELECT COALESCE(jsonb_agg(jsonb_build_object('before', p.before, 'after', p.after, 'count', p.n)), '[]')
@@ -143,6 +144,7 @@ export function ladderStore(): LadderStore {
                                          ORDER BY s.id DESC), '[]')
                  FROM (SELECT id, before, after FROM judged WHERE before <> after ORDER BY id DESC
                        LIMIT ${sampleLimit}) s) AS samples`,
+        ),
       );
       const [row] = result.rows as { pairs: unknown; samples: unknown }[];
       if (row === undefined) throw new Error("The ladder preview returned no row");
