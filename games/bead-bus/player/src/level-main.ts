@@ -1,11 +1,12 @@
 // Entry of the level player (`level_play`): load the level through the gateway, play it with Phaser.
+
+import type { FinalOutcome } from "../../src/shared/index.ts";
 import { hostSize, startGame } from "./boot.ts";
 import { createGateway, tokenFromHash } from "./gateway.ts";
 import { createHost } from "./host.ts";
 import { loadLevel } from "./load.ts";
 import { describeError, showError } from "./page.ts";
 import { reportFailures } from "./report.ts";
-import type { FinalOutcome } from "./run.ts";
 import { PlayScene } from "./scene/play-scene.ts";
 import { Session } from "./session.ts";
 

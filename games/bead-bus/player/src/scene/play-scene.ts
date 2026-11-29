@@ -1,8 +1,8 @@
 // The level-play scene: renders a `Session` and turns pointer taps into `session.tap`. It owns no rules and no clock
 // logic; ticks come from the session, the scene only passes the real frame time in and animates what happened.
 import Phaser from "phaser";
+import type { FinalOutcome, StepEvent } from "../../../src/shared/index.ts";
 import { columnAt, type Layout, layoutFor } from "../layout.ts";
-import type { FinalOutcome, TickEvent } from "../run.ts";
 import type { Session } from "../session.ts";
 import { beadCenters, colorNumber, drawBoard, LABEL_CAPACITY, Labels } from "./board.ts";
 
@@ -109,7 +109,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** The bead that just moved glides from its belt cell to where it ended up. */
-  private fly(event: TickEvent): void {
+  private fly(event: StepEvent): void {
     const run = this.session.run;
     const bead = event.bead;
     if (bead === null || bead.from !== "conveyor") return;

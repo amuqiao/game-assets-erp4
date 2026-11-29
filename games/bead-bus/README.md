@@ -50,9 +50,10 @@
 | `level-preview.html` | `level_preview` | 取关卡 → 静态画开局棋盘，首帧渲染后发 `PREVIEW_DONE` |
 | `artwork.html` | `artwork_view` | 取画作 PNG → `<img>`（blob URL，像素风缩放），不加载 Phaser |
 
-- **适配层与场景分开**：`player/src/` 里 `host.ts`（协议，每条消息发出前过 `isPlayMessage`）、`gateway.ts`（令牌取自 `#token=`，`Authorization: Bearer`，地址取自 `location.href`）、`load.ts`（`parseLevel` 严格解析，产品不符即报错）、`clock.ts`（整数 tick 时钟）、`run.ts`（逐 tick 推进的引擎）、`session.ts`（时钟 + 输入映射 + 结局）、`layout.ts`（布局与点按命中）；`scene/` 只做渲染与动画。
+- **适配层与场景分开**：`player/src/` 里 `host.ts`（协议，每条消息发出前过 `isPlayMessage`）、`gateway.ts`（令牌取自 `#token=`，`Authorization: Bearer`，地址取自 `location.href`）、`load.ts`（`parseLevel` 严格解析，产品不符即报错）、`clock.ts`（整数 tick 时钟）、`session.ts`（时钟 + 输入映射，持有共享的 `RunState`）、`layout.ts`（布局与点按命中）；`scene/` 只做渲染与动画。
 - **输入**：点按列（含列首停车位）= 「下一刻放出该列的列首车」；每刻至多一个输入，不成立的点按（空列、停车位满）被拒绝且不记入。第一次点按只开始计时，不算操作。
-- **确定性**：结局只由 tick 与输入序列决定，与帧率无关；每局结束后用 `simulate` 重放整段输入，不一致即报 `PLAYER_OUTCOME_MISMATCH`，不显示结果。一致性向量（`buildVectors()` 的全部 run）由 `run.ts` 的 `replay` 复算比对，而不是再调一遍 `simulate`。
+- **规则只有一份**：逐刻推进的规则在 `src/shared/level.ts`：`createRun(level)` 返回 `RunState`（纯数据，可 JSON 往返），`step(run, column | null)` 原地推进一刻并返回 `StepEvent`（供场景画动画，规则不读它），`refusal(run, column)` 判定点按能否成立；`simulate` 就是对 `step` 的循环。服务端搜索、校验与试玩器跑的是同一段代码，试玩器没有自己的规则副本。
+- **确定性**：结局只由 tick 与输入序列决定，与帧率无关。`Session` 结束时不再用 `simulate` 重放核对：规则同源，那一步只剩「适配层记录的输入序列」这一个可能出错的地方，而 `run.inputs` 正是 `step` 自己记下的（它与 `simulate` 的输入序列同一份数据），重放核对是自证；改由测试保证（`test/unit/player/engine.test.ts`：适配层记录的输入经 `simulate` 重放，结局一致）。一致性向量（`buildVectors()` 的全部 run）经 `Session` 按点按与帧复算：能走完的核对结局与输入序列，`invalid` 的核对被拒绝的原因与刻（`order` 不可能由点按产生）。
 - **画布**：canvas 渲染器，画布 960×1280（2 倍）、CSS 缩放到 480×640（Scale FIT），高分屏保持清晰；`autoFocus: false`、`windowEvents: false` 避免沙箱里的权限警告与 `window.top` 访问。
 - **错误**：取数与解析失败发 `ERROR { code, message }`（网关的 problem `code` 原样带出，其余 `PLAYER_*`），页面内同时显示文字（手机扫码没有宿主页）。
 
