@@ -65,6 +65,9 @@ describe("assembleHost", () => {
       "module albums GET /api/games/:game_id/exporters",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
+      // Module types first (the albums object actions on their partitioned queues), then the games' adapted types.
+      ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
+      ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
       ["notes.write", "PRODUCTION", "LEAF", "jobs.default"],
       ["notes.compose", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
@@ -80,7 +83,12 @@ describe("assembleHost", () => {
       "module jobs ITEM",
       "module albums ITEM",
     ]);
-    expect(host.queues.map((q) => q.name)).toEqual(["jobs.orchestration", "jobs.default"]);
+    expect(host.queues.map((q) => q.name)).toEqual([
+      "jobs.orchestration",
+      "jobs.default",
+      "albums.allocate",
+      "albums.export",
+    ]);
     expect(host.assembled.registry.games).toEqual(GAMES);
   });
 
@@ -124,6 +132,13 @@ describe("game Job types", () => {
       engine,
       games: [validGame()],
     });
-    expect(host.types.map((t) => t.type)).toEqual(["card.draw", "deck.build", "card.draw_many", "card.stats"]);
+    expect(host.types.map((t) => t.type)).toEqual([
+      "albums.allocate",
+      "albums.export",
+      "card.draw",
+      "deck.build",
+      "card.draw_many",
+      "card.stats",
+    ]);
   });
 });

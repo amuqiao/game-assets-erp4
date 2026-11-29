@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
-import { httpSeedClient, seedExample } from "../../src/seed.ts";
+import { httpSeedClient, SEED_ALBUM, seedCurveAlbum, seedExample } from "../../src/seed.ts";
 
 const API = "http://127.0.0.1:5998";
 
@@ -105,4 +105,92 @@ test("an api refusal stops the seed with its code and title", async () => {
   await expect(client().run("example", "k", "notes.write", {})).rejects.toThrow(
     "POST /api/games/example/jobs 失败（HTTP 422 VALIDATION_FAILED）：参数不合法",
   );
+});
+
+/** The api of one card-lab album, as the seed sees it. */
+function albumApi() {
+  const state = {
+    created: 0,
+    revision: 0,
+    cells: [null, null, null] as (string | null)[],
+    allocations: new Map<string, { id: string; revision: number }>(),
+    applied: [] as { job: string; ifMatch: string | null }[],
+    setCells: 0,
+  };
+  const base = `${API}/api/games/card-lab`;
+  const head = () =>
+    HttpResponse.json(
+      { id: "album-1", name: SEED_ALBUM, state: "DRAFT", revision: state.revision },
+      { headers: { ETag: `"rev-${state.revision}"` } },
+    );
+  // One handler routing by path: `:verb` suffixes would read as path parameters in msw patterns.
+  server.use(
+    http.all(`${base}/*`, async ({ request }) => {
+      const url = new URL(request.url);
+      const route = `${request.method} ${url.pathname.slice("/api/games/card-lab".length)}`;
+      switch (route) {
+        case "GET /albums": {
+          expect(url.searchParams.get("q")).toBe(SEED_ALBUM);
+          const items = state.created > 0 ? [{ id: "album-1", name: SEED_ALBUM }] : [];
+          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
+        }
+        case "POST /albums":
+          state.created += 1;
+          return HttpResponse.json({ id: "album-1", name: SEED_ALBUM, revision: 0 }, { status: 201 });
+        case "GET /albums/album-1":
+          return head();
+        case "GET /albums/album-1/cells":
+          return HttpResponse.json({
+            cells: state.cells.map((item, i) => ({ id: `c${i}`, item: item === null ? null : { id: item } })),
+            actions: {},
+          });
+        case "POST /albums/album-1:set-cells": {
+          state.setCells += 1;
+          const body = (await request.json()) as { changes: { cell_id: string; item_id: string }[] };
+          for (const change of body.changes) state.cells[Number(change.cell_id.slice(1))] = change.item_id;
+          return HttpResponse.json({ cells: [] });
+        }
+        case "POST /albums/album-1:allocate": {
+          const key = request.headers.get("idempotency-key") as string;
+          expect(request.headers.get("if-match")).toMatch(/^"rev-\d+"$/);
+          const known = state.allocations.get(key);
+          const plan = known ?? { id: `alloc-${state.allocations.size + 1}`, revision: state.revision };
+          state.allocations.set(key, plan);
+          return HttpResponse.json(
+            { id: plan.id, type: "albums.allocate", state: "SUCCEEDED", result: { album_revision: plan.revision } },
+            { status: known === undefined ? 202 : 200 },
+          );
+        }
+        case "POST /albums/album-1:apply-plan": {
+          const body = (await request.json()) as { job_id: string };
+          state.applied.push({ job: body.job_id, ifMatch: request.headers.get("if-match") });
+          state.revision += 1;
+          return head();
+        }
+        default:
+          throw new Error(`unexpected ${route}`);
+      }
+    }),
+  );
+  return state;
+}
+
+test("card-lab's album: created, two cells by hand, allocated once, applied once; a second run changes nothing", async () => {
+  const state = albumApi();
+  const log: string[] = [];
+  await seedCurveAlbum(client(log), ["card-a", "card-b"]);
+  expect(state).toMatchObject({ created: 1, setCells: 1, revision: 1 });
+  expect(state.cells).toEqual(["card-a", "card-b", null]);
+  expect([...state.allocations.keys()]).toEqual(["seed-v1:card-lab:album-allocate:album-1"]);
+  expect(state.applied).toEqual([{ job: "alloc-1", ifMatch: '"rev-0"' }]);
+
+  await seedCurveAlbum(client(log), ["card-a", "card-b"]);
+  expect(state).toMatchObject({ created: 1, setCells: 1, revision: 1 });
+  expect(state.applied).toHaveLength(1);
+  expect(log).toEqual([
+    `  card-lab 册「${SEED_ALBUM}」已新建`,
+    "  card-lab 方案 alloc-1 已应用",
+    `  card-lab 册「${SEED_ALBUM}」已存在`,
+    "  card-lab 方案 alloc-1 已应用过或册已变化，跳过应用",
+  ]);
 });

@@ -1,17 +1,39 @@
 // `erp4 dev seed` (ADR-0038 §3): fills the development database through the api only — every item comes from a free
 // Job submitted over HTTP (J3) and read back with `items:search` (I2), never written to the database directly. Each
 // submission carries a fixed `Idempotency-Key`, so running the seed again replays the same Jobs (same params, same
-// items) instead of producing more. Later steps take their input items from the outputs of earlier ones.
+// items) instead of producing more. Later steps take their input items from the outputs of earlier ones. card-lab also
+// gets one album (found again by name), partly filled by hand, allocated once and the plan applied once.
 import type { components } from "@erp4/api-types";
 
 type Job = components["schemas"]["Job"];
 type ItemRowPage = components["schemas"]["ItemRowPage"];
+type Album = components["schemas"]["Album"];
+type AlbumRowPage = components["schemas"]["AlbumRowPage"];
+type AlbumCells = components["schemas"]["AlbumCells"];
+
+/** One api answer: the parsed body and the entity tag when there is one. */
+export interface SeedResponse {
+  readonly body: unknown;
+  readonly etag: string | null;
+}
 
 export interface SeedClient {
   /** Submits a Job under `key` and waits until it finishes; a failed or canceled Job throws. */
   readonly run: (game: string, key: string, type: string, params: Record<string, unknown>) => Promise<Job>;
   /** The ids of the items a Job produced, oldest first. */
   readonly outputs: (game: string, job: Job) => Promise<string[]>;
+  /** One request of the game (`path` after `/api/games/<game>`); a refusal throws. */
+  readonly request: (
+    game: string,
+    method: "GET" | "POST",
+    path: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+  ) => Promise<SeedResponse>;
+  /** Waits until an accepted Job finishes; a failed or canceled one throws. */
+  readonly wait: (game: string, job: Job) => Promise<Job>;
+  /** One progress line. */
+  readonly log: (text: string) => void;
 }
 
 export interface SeedOptions {
@@ -27,7 +49,13 @@ const POLL_MS = 500;
 const DEFAULT_MAX_POLLS = 240;
 const KEY_PREFIX = "seed-v1";
 
-async function call(base: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+async function call(
+  base: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<SeedResponse> {
   const response = await fetch(`${base}${path}`, {
     method,
     headers: {
@@ -43,42 +71,48 @@ async function call(base: string, method: string, path: string, body?: unknown, 
     const problem = parsed as { code?: string; title?: string };
     throw new Error(`${method} ${path} 失败（HTTP ${response.status} ${problem.code ?? ""}）：${problem.title ?? ""}`);
   }
-  return parsed;
+  return { body: parsed, etag: response.headers.get("etag") };
 }
 
 export function httpSeedClient({ base, sleep, log, maxPolls = DEFAULT_MAX_POLLS }: SeedOptions): SeedClient {
+  const wait = async (game: string, submitted: Job): Promise<Job> => {
+    let job = submitted;
+    for (let poll = 0; job.state === "QUEUED" || job.state === "RUNNING"; poll++) {
+      if (poll >= maxPolls) throw new Error(`Job ${job.id}（${job.type}）在 ${maxPolls} 次查询后仍未结束`);
+      await sleep(POLL_MS);
+      job = (await call(base, "GET", `/api/games/${game}/jobs/${job.id}`)).body as Job;
+    }
+    if (job.state !== "SUCCEEDED")
+      throw new Error(`Job ${job.id}（${job.type}）${job.state}：${job.failure?.title ?? "没有失败说明"}`);
+    return job;
+  };
   return {
     async run(game, key, type, params) {
-      const submitted = (await call(
-        base,
-        "POST",
-        `/api/games/${game}/jobs`,
-        { type, params },
-        {
-          "Idempotency-Key": `${KEY_PREFIX}:${game}:${key}`,
-        },
-      )) as Job;
-      let job = submitted;
-      for (let poll = 0; job.state === "QUEUED" || job.state === "RUNNING"; poll++) {
-        if (poll >= maxPolls) throw new Error(`Job ${job.id}（${type}）在 ${maxPolls} 次查询后仍未结束`);
-        await sleep(POLL_MS);
-        job = (await call(base, "GET", `/api/games/${game}/jobs/${job.id}`)) as Job;
-      }
-      if (job.state !== "SUCCEEDED")
-        throw new Error(`Job ${job.id}（${type}）${job.state}：${job.failure?.title ?? "没有失败说明"}`);
+      const submitted = (
+        await call(base, "POST", `/api/games/${game}/jobs`, { type, params }, { "Idempotency-Key": seedKey(game, key) })
+      ).body as Job;
+      const job = await wait(game, submitted);
       log(`  ${game} ${key}：${type} 完成，产出 ${job.outputs.count} 件`);
       return job;
     },
     async outputs(game, job) {
-      const page = (await call(base, "POST", `/api/games/${game}/items:search`, {
-        producer_job_id: [job.id],
-        sort: ["created_at"],
-        page_size: 200,
-      })) as ItemRowPage;
+      const page = (
+        await call(base, "POST", `/api/games/${game}/items:search`, {
+          producer_job_id: [job.id],
+          sort: ["created_at"],
+          page_size: 200,
+        })
+      ).body as ItemRowPage;
       return page.items.map((item) => item.id);
     },
+    request: (game, method, path, body, headers) => call(base, method, `/api/games/${game}${path}`, body, headers),
+    wait,
+    log,
   };
 }
+
+/** The idempotency key of a seed step: running the seed again replays it. */
+export const seedKey = (game: string, key: string) => `${KEY_PREFIX}:${game}:${key}`;
 
 const at = (ids: readonly string[], index: number, what: string): string => {
   const id = ids[index];
@@ -121,6 +155,70 @@ export async function seedCardLab(client: SeedClient): Promise<void> {
     ],
     target_grade: "casual",
   });
+
+  await seedCurveAlbum(client, [at(mixed, 1, "混抽"), at(mixed, 2, "混抽")]);
+}
+
+export const SEED_ALBUM = "种子册·档位曲线";
+
+/**
+ * card-lab's album, idempotent step by step: found again by name or created (two slots of three cards); the first two
+ * cells filled by hand while every cell is empty; one allocation under a fixed key (by album), whose plan (the card's
+ * default grade curve) is applied only while the album is still at the plan's revision.
+ */
+export async function seedCurveAlbum(client: SeedClient, byHand: readonly [string, string]): Promise<void> {
+  const game = "card-lab";
+  const found = (await client.request(game, "GET", `/albums?q=${encodeURIComponent(SEED_ALBUM)}&page_size=50`))
+    .body as AlbumRowPage;
+  const existing = found.items.find((row) => row.name === SEED_ALBUM);
+  const albumId =
+    existing?.id ??
+    (
+      (
+        await client.request(game, "POST", "/albums", {
+          name: SEED_ALBUM,
+          slots: [
+            { name: "第 1 关", requirements: [{ product_id: "card", count: 3 }] },
+            { name: "第 2 关", requirements: [{ product_id: "card", count: 3 }] },
+          ],
+        })
+      ).body as Album
+    ).id;
+  client.log(`  ${game} 册「${SEED_ALBUM}」${existing === undefined ? "已新建" : "已存在"}`);
+
+  const { cells } = (await client.request(game, "GET", `/albums/${albumId}/cells`)).body as AlbumCells;
+  if (cells.length >= 2 && cells.every((c) => c.item === null))
+    await client.request(game, "POST", `/albums/${albumId}:set-cells`, {
+      changes: byHand.map((item_id, i) => ({ cell_id: cells[i]?.id, expected_item_id: null, item_id })),
+    });
+
+  const head = await client.request(game, "GET", `/albums/${albumId}`);
+  const submitted = (
+    await client.request(
+      game,
+      "POST",
+      `/albums/${albumId}:allocate`,
+      { mode: "EMPTY_ONLY" },
+      { "Idempotency-Key": seedKey(game, `album-allocate:${albumId}`), "If-Match": head.etag ?? "" },
+    )
+  ).body as Job;
+  const plan = await client.wait(game, submitted);
+  const revision = (plan.result as { album_revision: number }).album_revision;
+
+  const now = await client.request(game, "GET", `/albums/${albumId}`);
+  const album = now.body as Album;
+  if (album.state !== "DRAFT" || album.revision !== revision) {
+    client.log(`  ${game} 方案 ${plan.id} 已应用过或册已变化，跳过应用`);
+    return;
+  }
+  await client.request(
+    game,
+    "POST",
+    `/albums/${albumId}:apply-plan`,
+    { job_id: plan.id },
+    { "If-Match": now.etag ?? "" },
+  );
+  client.log(`  ${game} 方案 ${plan.id} 已应用`);
 }
 
 /** example: a few notes, one continuing an earlier note, and a collection of three (a many-role source). */

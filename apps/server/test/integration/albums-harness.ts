@@ -1,9 +1,12 @@
 // What the albums integration tests share: the host assembled as the api process assembles it (every module, the
-// albums routes over the real items and games services, the albums reference checker) on PostgreSQL, with a small test
-// game, without launching the Job engine (albums of M3 step 2 submit no Job). Items are created through the items
-// service; albums are driven through HTTP (`app.inject`), so routes, use cases and SQL run together.
+// albums routes over the real items and games services, the albums reference checker) on PostgreSQL + MinIO, with a
+// small test game; with `worker: true` the Job engine runs in this process (allocation and export are Jobs). Items are
+// created through the items service (their bytes stored, so exports can read them); albums are driven through HTTP
+// (`app.inject`), so routes, use cases and SQL run together.
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
+import { inflateRawSync } from "node:zlib";
+import { migrateEngine } from "@erp4/jobs";
 import type { ItemsService } from "@erp4/mod-items";
 import {
   createAudit,
@@ -17,8 +20,15 @@ import {
   type S3Storage,
   sha256Hex,
 } from "@erp4/platform";
-import { defineGame, defineProduct, type GameDeclaration } from "@erp4/sdk";
+import {
+  type AllocatorDeclaration,
+  defineGame,
+  defineProduct,
+  type ExporterDeclaration,
+  type GameDeclaration,
+} from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
+import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, type Host } from "../../host/index.ts";
@@ -53,13 +63,25 @@ const named = (id: string, title: string) =>
   });
 
 /** The test game; without `relic` once the product left the code (deactivated by the next product sync). */
-export function shelfGame(options: { relic: boolean } = { relic: true }): GameDeclaration {
+export function shelfGame(
+  options: {
+    relic?: boolean;
+    allocators?: readonly AllocatorDeclaration[];
+    exporters?: readonly ExporterDeclaration[];
+  } = {},
+): GameDeclaration {
   return defineGame({
     id: GAME,
     title: "书架",
     errorPrefix: "SHELF",
-    products: [named("card", "卡"), named("deck", "卡组"), ...(options.relic ? [named("relic", "遗物")] : [])],
+    products: [
+      named("card", "卡"),
+      named("deck", "卡组"),
+      ...(options.relic === false ? [] : [named("relic", "遗物")]),
+    ],
     jobs: [],
+    ...(options.allocators === undefined ? {} : { allocators: options.allocators }),
+    ...(options.exporters === undefined ? {} : { exporters: options.exporters }),
   });
 }
 
@@ -72,25 +94,40 @@ export interface AlbumsHarness {
   readonly holders: ReferenceChecker;
   /** Plain SQL for assertions and arranging rows. */
   readonly sql: pg.Pool;
+  readonly storage: S3Storage;
   close(options?: { keepDatabase?: boolean }): Promise<void>;
 }
 
 /** Assembles the host on a migrated database (a new one unless `testDb` is given) and syncs products and ladders. */
 export async function openAlbumsHarness(
-  options: { games?: readonly GameDeclaration[]; testDb?: TestDatabase; poolMax?: number } = {},
+  options: {
+    games?: readonly GameDeclaration[];
+    testDb?: TestDatabase;
+    poolMax?: number;
+    /** Runs the Job engine's worker in this process. */
+    worker?: boolean;
+    /** Only the engine's client: Jobs are admitted and wait for a worker (a later harness on the same database). */
+    client?: boolean;
+  } = {},
 ): Promise<AlbumsHarness> {
   const testDb = options.testDb ?? (await createTestDatabase());
-  if (options.testDb === undefined) await migrateDatabase(testDb.url);
+  if (options.testDb === undefined) {
+    await migrateDatabase(testDb.url);
+    await migrateEngine(testDb.url);
+  }
   const { s3 } = testServices();
   const storage: S3Storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
+  await storage.ensureBucket();
   const database = createDatabase({ url: testDb.url, poolMax: options.poolMax ?? 16 });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
-    engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
+    engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
     games: options.games ?? [shelfGame()],
   });
+  if (options.worker === true) await host.engine.launchWorker();
+  else if (options.client === true) await host.engine.connect();
   const parts = { database, logger } as Parameters<typeof syncProducts>[1];
   await syncProducts(host, parts);
   await syncGradeLadders(host, parts, { regrade: true });
@@ -111,9 +148,11 @@ export async function openAlbumsHarness(
     items: host.assembled.services.get("items") as ItemsService,
     holders,
     sql,
+    storage,
     async close(closeOptions = {}) {
       await sql.end();
       await app.close();
+      if (options.worker === true || options.client === true) await host.engine.shutdown();
       storage.close();
       await database.close();
       if (closeOptions.keepDatabase !== true) await testDb.drop();
@@ -121,25 +160,30 @@ export async function openAlbumsHarness(
   };
 }
 
-/** Creates live items of a product through the items service (ledger first, as production does). */
+/** Creates live items of a product through the items service (ledger first, then the bytes, as production does). */
 export async function createItems(
   h: AlbumsHarness,
   productId: string,
   items: readonly { name: string; rarity?: "N" | "SR"; recommended?: boolean }[],
 ): Promise<string[]> {
-  const full = items.map((item) => {
+  const prepared = items.map((item) => {
     const bytes = new TextEncoder().encode(`${productId}-${item.name}-${randomUUID()}`);
     return {
-      attributes: { name: item.name, ...(item.rarity === undefined ? {} : { rarity: item.rarity }) },
-      content: { sha256: sha256Hex(bytes), size_bytes: bytes.byteLength, media_type: "image/png" },
-      report: null,
-      sources: [],
-      recommended: item.recommended ?? false,
+      bytes,
+      item: {
+        attributes: { name: item.name, ...(item.rarity === undefined ? {} : { rarity: item.rarity }) },
+        content: { sha256: sha256Hex(bytes), size_bytes: bytes.byteLength, media_type: "image/png" },
+        report: null,
+        sources: [],
+        recommended: item.recommended ?? false,
+      },
     };
   });
+  const full = prepared.map((p) => p.item);
   await h.database.transaction(async (tx) => {
     for (const item of full) await h.items.registerBlob(tx, item.content);
   });
+  for (const p of prepared) await h.items.putBlob(p.bytes, "image/png");
   const ids = await runInContext({ request_id: randomUUID(), source: "CLI", game_id: GAME }, () =>
     h.database.transaction((tx) =>
       h.items.createItems(tx, { game_id: GAME, product_id: productId, producer_job_id: null, items: full }),
@@ -168,7 +212,9 @@ export async function call(
       ? {}
       : { payload: method === "PATCH" ? JSON.stringify(options.body) : (options.body as object) }),
   });
-  return { status: response.statusCode, etag: response.headers.etag as string | undefined, body: response.json() };
+  // A 204 has no body.
+  const body = response.body === "" ? null : response.json();
+  return { status: response.statusCode, etag: response.headers.etag as string | undefined, body };
 }
 
 export interface CreatedAlbum {
@@ -209,4 +255,56 @@ export async function place(h: AlbumsHarness, albumId: string, pairs: readonly (
   return call(h, "POST", `/albums/${albumId}:set-cells`, {
     body: { changes: pairs.map(([cell_id, item_id]) => ({ cell_id, expected_item_id: null, item_id })) },
   });
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: Job bodies are read loosely; their shape is the OpenAPI's.
+export type JobBody = Record<string, any>;
+
+/** Reads the Job until it ends. */
+export async function settled(h: AlbumsHarness, jobId: string, game = GAME): Promise<JobBody> {
+  let last: JobBody = {};
+  await waitUntil(
+    async () => {
+      const read = await h.app.inject({ method: "GET", url: `/api/games/${game}/jobs/${jobId}`, headers: HOST });
+      last = read.json();
+      return ["SUCCEEDED", "FAILED", "CANCELED"].includes(last.state);
+    },
+    30_000,
+    `Job ${jobId} settled`,
+  );
+  return last;
+}
+
+/** `:allocate` with the album's current ETag; returns the accepted Job once it ended. */
+export async function allocate(
+  h: AlbumsHarness,
+  albumId: string,
+  body: { mode: "EMPTY_ONLY" | "ALL"; allocator?: string },
+): Promise<JobBody> {
+  const submitted = await call(h, "POST", `/albums/${albumId}:allocate`, { body, ifMatch: await etagOf(h, albumId) });
+  if (submitted.status !== 202) throw new Error(`Allocation not accepted: ${JSON.stringify(submitted.body)}`);
+  return settled(h, submitted.body.id);
+}
+
+/**
+ * The entries of an export ZIP, in archive order (test reading only: fflate writes every size in the local headers,
+ * stored or deflated, so walking the local headers is enough; the server package does not depend on fflate).
+ */
+export function readZip(bytes: Uint8Array): Record<string, Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const entries: Record<string, Uint8Array> = {};
+  let at = 0;
+  while (at + 30 <= bytes.byteLength && view.getUint32(at, true) === 0x04034b50) {
+    const method = view.getUint16(at + 8, true);
+    const size = view.getUint32(at + 18, true);
+    const nameLength = view.getUint16(at + 26, true);
+    const extraLength = view.getUint16(at + 28, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + nameLength));
+    const start = at + 30 + nameLength + extraLength;
+    const data = bytes.subarray(start, start + size);
+    if (method !== 0 && method !== 8) throw new Error(`ZIP entry ${name} uses method ${method}`);
+    entries[name] = method === 0 ? data : new Uint8Array(inflateRawSync(data));
+    at = start + size;
+  }
+  return entries;
 }

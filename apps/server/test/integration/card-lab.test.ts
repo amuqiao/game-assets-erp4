@@ -118,3 +118,72 @@ test("a MATCHED batch selects exactly the target-grade cards of its entries", as
   expect(batch.result.selected.length).toBeGreaterThan(0);
   expect(batch.outputs.first).toEqual({ ref_kind: "ITEM", ref_id: batch.result.selected[0] });
 });
+
+async function albumCall(method: "GET" | "POST", path: string, body?: unknown, ifMatch?: string) {
+  const response = await app.inject({
+    method,
+    url: `/api/games/card-lab${path}`,
+    headers: {
+      ...HOST,
+      ...(method === "POST" ? { "x-client": "CLI" } : {}),
+      ...(ifMatch ? { "if-match": ifMatch } : {}),
+    },
+    ...(body === undefined ? {} : { payload: body as Json }),
+  });
+  return { status: response.statusCode, etag: response.headers.etag as string, body: response.json() as Json };
+}
+
+async function settledJob(id: string): Promise<Json> {
+  let last: Json = {};
+  await waitUntil(
+    async () => {
+      last = (await call("GET", `/api/games/card-lab/jobs/${id}`)).body;
+      return ["SUCCEEDED", "FAILED", "CANCELED"].includes(last.state);
+    },
+    30_000,
+    `job ${id} settled`,
+  );
+  return last;
+}
+
+test("albums: the grade curve allocator is the card default; entries cycle 入门 → 休闲 → 挑战; apply, publish, export", async () => {
+  for (const seed of [21, 22, 23, 24]) await produce("card.draw", { seed, count: 5 });
+  const created = await albumCall("POST", "/albums", {
+    name: "曲线册",
+    slots: [
+      { name: "第 1 关", requirements: [{ product_id: "card", count: 3 }] },
+      { name: "第 2 关", requirements: [{ product_id: "card", count: 3 }] },
+    ],
+  });
+  expect(created.status).toBe(201);
+  const albumId = created.body.id as string;
+  const submitted = await albumCall("POST", `/albums/${albumId}:allocate`, { mode: "EMPTY_ONLY" }, created.etag);
+  expect(submitted.status).toBe(202);
+  const job = await settledJob(submitted.body.id);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  expect(job.basis).toMatchObject({ allocator: "card_curve" });
+  expect(job.result.allocator).toBe("card_curve");
+  const cells = (await albumCall("GET", `/albums/${albumId}/cells`)).body.cells as Json[];
+  const rows = ["starter", "casual", "challenge"];
+  const assignments = job.result.assignments as Json[];
+  expect(assignments.map((a) => a.cell_id)).toEqual(cells.map((c) => c.id));
+  const placed = await items(assignments.flatMap((a) => (a.item_id === null ? [] : [a.item_id])));
+  const gradeOf = new Map(placed.map((p) => [p.id, p.grade]));
+  assignments.forEach((a, k) => {
+    if (a.item_id === null) expect(a.empty_reason.code).toBe("CURVE_OUT_OF_STOCK");
+    else expect(gradeOf.get(a.item_id)).toBe(rows[k % 3]);
+  });
+  // The fixed seeds above (and the earlier tests of this file) draw enough cards of every grade.
+  expect(assignments.every((a) => a.item_id !== null)).toBe(true);
+
+  const head = await albumCall("GET", `/albums/${albumId}`);
+  const applied = await albumCall("POST", `/albums/${albumId}:apply-plan`, { job_id: job.id }, head.etag);
+  expect(applied.status).toBe(200);
+  const publishedHead = await albumCall("POST", `/albums/${albumId}:publish`, undefined, applied.etag);
+  expect(publishedHead.status).toBe(200);
+  const exported = await albumCall("POST", `/albums/${albumId}:export`, { format: "zip" });
+  expect(exported.status).toBe(202);
+  const done = await settledJob(exported.body.id);
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  expect(done.result.files[0]).toMatchObject({ name: "曲线册.zip", media_type: "application/zip" });
+});

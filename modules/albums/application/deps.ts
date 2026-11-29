@@ -1,6 +1,7 @@
 // What the albums use cases share: their dependencies and the steps every write takes in the same order (ADR-0026 §2,
 // ADR-0009 §1): find the album of the game (404) → lock its row → a deleted album refuses first (ALBUM_DELETED) →
 // `If-Match` against the head's ETag (428 / 412; optional for `validate_only`) → the operation's own rule.
+import type { JobEngine } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
 import {
@@ -21,8 +22,20 @@ import type { AlbumRecord, AlbumStore } from "./ports.ts";
 
 export interface AlbumsDeps {
   readonly store: AlbumStore;
-  readonly items: Pick<ItemsService, "lockAlive" | "facts" | "summaries" | "searchCandidates">;
+  readonly items: Pick<
+    ItemsService,
+    | "lockAlive"
+    | "facts"
+    | "summaries"
+    | "searchCandidates"
+    | "selectCandidates"
+    | "snapshotItems"
+    | "directSources"
+    | "readBlob"
+  >;
   readonly games: Pick<GamesService, "deactivatedProducts">;
+  /** Reads the allocation Job whose result `:apply-plan` applies. */
+  readonly jobs: Pick<JobEngine, "readJob">;
   readonly registry: Pick<FrozenRegistry, "game" | "errors">;
   readonly audit: Audit;
   readonly newId: () => string;

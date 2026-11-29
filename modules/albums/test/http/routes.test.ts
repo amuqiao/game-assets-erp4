@@ -1,6 +1,7 @@
-// A1–A4, A6–A12, A18 and A19 through Fastify with the platform plugins; the use cases are fakes (ADR-0037 http layer):
-// request validation, status codes, headers (ETag, Location, If-Match handed through, merge-patch), the `validate_only`
-// switch, and problems mapped to their statuses (412 / 428 / 409 / 422 with their members).
+// A1–A4, A6–A12, A14, A16–A19, G6 and G7 through Fastify with the platform plugins; the use cases are fakes (ADR-0037
+// http layer): request validation, status codes, headers (ETag, Location, If-Match and Idempotency-Key handed through,
+// Idempotency-Replayed, merge-patch), the `validate_only` switch, and problems mapped to their statuses (412 / 428 /
+// 409 / 422 with their members).
 import { Writable } from "node:stream";
 import {
   AppError,
@@ -36,6 +37,36 @@ const album: Album = {
   actions: { edit: allowed, withdraw: allowed, allocate: allowed, copy: allowed, delete: allowed },
 };
 const head = { view: album, etag: ETAG };
+
+const job = (id: string, action: string) => ({
+  id,
+  type: `albums.${action}`,
+  state: "QUEUED" as const,
+  source: "CLI" as const,
+  source_ref: null,
+  parent_job_id: null,
+  root_job_id: id,
+  call_key: null,
+  child_count: 0,
+  target: { kind: "ALBUM" as const, id: ID, action },
+  params: { album_id: ID },
+  basis: {},
+  inputs: [],
+  outputs: { count: 0, first: null },
+  result: null,
+  failure: null,
+  attempt: 1,
+  progress: null,
+  cost: null,
+  priority: 5,
+  idempotency_key: null,
+  handled: false,
+  created_at: "2026-11-29T00:00:00.000Z",
+  started_at: null,
+  finished_at: null,
+  actions: { retry: allowed, cancel: allowed, set_handled: allowed, rerun: allowed },
+});
+const page = <T>(items: T[]) => ({ items, total: items.length, page: 1, page_size: 50 });
 
 const calls: unknown[] = [];
 const guarded = (ifMatch: string | undefined, optional = false) => {
@@ -111,6 +142,45 @@ const useCases: AlbumsUseCases = {
     calls.push(query);
     return { items: [], total: 0, page: query.page, page_size: query.page_size };
   },
+  allocate: async (_tx, _game, _album, input) => {
+    calls.push(input);
+    guarded(input.ifMatch, input.validateOnly);
+    if (input.body.allocator === "nope") throw new AppError("ALLOCATOR_NOT_FOUND", { detail: "nope" });
+    if (input.validateOnly) return { kind: "CHECKED" };
+    return { kind: "ADMITTED", job: job("job-a", "allocate"), replayed: input.idempotencyKey === "again" };
+  },
+  applyPlan: async (_tx, _game, _album, input) => {
+    calls.push(input);
+    guarded(input.ifMatch, input.validateOnly);
+    if (input.jobId === "stale")
+      throw new AppError("ALLOCATION_PLAN_STALE", {
+        extensions: {
+          conflicts: [
+            { cell_id: "c1", reason_code: "CELL_ITEM_CHANGED", expected_item_id: null, actual_item_id: "i9" },
+          ],
+        },
+      });
+    if (input.jobId === "other") throw new AppError("ALLOCATION_PLAN_INVALID", { detail: "other" });
+    if (input.validateOnly) return { kind: "CHECKED" };
+    return { kind: "WRITTEN", head: { view: { ...album, revision: 4 }, etag: '"rev-4"' } };
+  },
+  exportAlbum: async (_tx, _game, _album, input) => {
+    calls.push(input);
+    if (input.format === "nope") throw new AppError("EXPORTER_NOT_FOUND", { detail: "nope" });
+    return { kind: "ADMITTED", job: job("job-e", "export"), replayed: false };
+  },
+  allocators: () =>
+    page([
+      {
+        id: "recommended_first",
+        title: "推荐优先",
+        description: "d",
+        origin: "PLATFORM" as const,
+        product_ids: [],
+        default: false,
+      },
+    ]),
+  exporters: () => page([{ format: "zip", title: "通用 ZIP", description: "d", origin: "PLATFORM" as const }]),
 };
 
 let app: HttpServer;
@@ -327,4 +397,76 @@ test("an unknown game is refused before the use case runs", async () => {
   const response = await app.inject({ method: "GET", url: "/api/games/nope/albums", headers: HOST });
   expect(response.statusCode).toBe(404);
   expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("A14 admits with 202 + Job and Location; a same-key replay is 200 with Idempotency-Replayed; validate_only is 200 ok", async () => {
+  const allocate = (query: string, headers: Record<string, string>, body: object = { mode: "EMPTY_ONLY" }) =>
+    app.inject({
+      method: "POST",
+      url: url(`/albums/${ID}:allocate${query}`),
+      headers: { ...WRITE, ...headers },
+      payload: body,
+    });
+  const accepted = await allocate("", { "if-match": ETAG, "idempotency-key": "k1" });
+  expect(accepted.statusCode).toBe(202);
+  expect(accepted.headers.location).toBe("/api/games/example/jobs/job-a");
+  expect(accepted.json()).toMatchObject({ id: "job-a", target: { kind: "ALBUM", id: ID, action: "allocate" } });
+  expect(calls.at(-2)).toMatchObject({ idempotencyKey: "k1", validateOnly: false, body: { mode: "EMPTY_ONLY" } });
+  const replay = await allocate("", { "if-match": ETAG, "idempotency-key": "again" });
+  expect(replay.statusCode).toBe(200);
+  expect(replay.headers["idempotency-replayed"]).toBe("true");
+  const checked = await allocate("?validate_only=true", {}, { mode: "ALL", allocator: "card_curve" });
+  expect(checked.statusCode).toBe(200);
+  expect(checked.json()).toEqual({ ok: true });
+  expect((await allocate("", {})).statusCode).toBe(428);
+  expect((await allocate("", { "if-match": '"old"' })).statusCode).toBe(412);
+  const unknown = await allocate("", { "if-match": ETAG }, { mode: "ALL", allocator: "nope" });
+  expect(unknown.statusCode).toBe(422);
+  expect(unknown.json()).toMatchObject({ code: "ALLOCATOR_NOT_FOUND" });
+  expect((await allocate("", { "if-match": ETAG }, { mode: "SOME" })).statusCode).toBe(400);
+});
+
+test("A16 answers the head with its new ETag, ok for validate_only, 409 with conflicts[] or 422 for another Job", async () => {
+  const apply = (query: string, headers: Record<string, string>, jobId = "job-a") =>
+    app.inject({
+      method: "POST",
+      url: url(`/albums/${ID}:apply-plan${query}`),
+      headers: { ...WRITE, ...headers },
+      payload: { job_id: jobId },
+    });
+  const applied = await apply("", { "if-match": ETAG });
+  expect(applied.statusCode).toBe(200);
+  expect(applied.headers.etag).toBe('"rev-4"');
+  expect(applied.json()).toMatchObject({ revision: 4 });
+  const checked = await apply("?validate_only=true", {});
+  expect(checked.statusCode).toBe(200);
+  expect(checked.json()).toEqual({ ok: true });
+  const stale = await apply("", { "if-match": ETAG }, "stale");
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json()).toMatchObject({
+    code: "ALLOCATION_PLAN_STALE",
+    conflicts: [{ cell_id: "c1", reason_code: "CELL_ITEM_CHANGED", actual_item_id: "i9" }],
+  });
+  expect((await apply("", { "if-match": ETAG }, "other")).statusCode).toBe(422);
+  expect((await apply("", {})).statusCode).toBe(428);
+});
+
+test("A17 admits with 202 + Job; an unknown format is 422; the body needs a format", async () => {
+  const exported = (payload: object, headers: Record<string, string> = {}) =>
+    app.inject({ method: "POST", url: url(`/albums/${ID}:export`), headers: { ...WRITE, ...headers }, payload });
+  const accepted = await exported({ format: "zip" }, { "idempotency-key": "e1" });
+  expect(accepted.statusCode).toBe(202);
+  expect(accepted.headers.location).toBe("/api/games/example/jobs/job-e");
+  expect(calls.at(-1)).toEqual({ idempotencyKey: "e1", format: "zip" });
+  expect((await exported({ format: "nope" })).statusCode).toBe(422);
+  expect((await exported({})).statusCode).toBe(400);
+});
+
+test("G6 / G7 list the platform's items (pages, no transaction needed)", async () => {
+  const allocators = await app.inject({ method: "GET", url: url("/allocators"), headers: HOST });
+  expect(allocators.statusCode).toBe(200);
+  expect(allocators.json().items[0]).toMatchObject({ id: "recommended_first", origin: "PLATFORM", product_ids: [] });
+  const exporters = await app.inject({ method: "GET", url: url("/exporters?page_size=5"), headers: HOST });
+  expect(exporters.statusCode).toBe(200);
+  expect(exporters.json().items[0]).toMatchObject({ format: "zip", origin: "PLATFORM" });
 });
