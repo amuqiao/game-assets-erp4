@@ -1,19 +1,28 @@
 // T1–T3 (ADR-0040 §2.8, ADR-0020): the unified trash over every registered kind — listing merged by deletion time,
-// restoring and purging in batches (one transaction, kinds in `restoreAfter` order, each entry in a savepoint). The
-// behaviour arrives with M5 2B: the routes are the contract (roadmap M5 step 1).
+// restoring and purging in batches (one transaction, kinds in `restoreAfter` order, each entry in a savepoint, 207).
 import {
+  AppError,
   arrayParam,
   BatchResult,
+  batchResults,
+  checkBatchLimit,
   clientHeaders,
   collectionMethodPath,
+  type Database,
   defineRoute,
+  type ErrorRegistry,
+  type FrozenRegistry,
   type ModuleRoute,
   pageOf,
   pageParams,
   problemResponses,
+  requireContext,
   sortParam,
+  TRASH_BATCH_LIMIT,
+  type TrashKinds,
 } from "@erp4/platform";
 import { z } from "zod";
+import { listTrash, purgeEntries, restoreEntries } from "../application/trash.ts";
 import { RestoreBatchResult, TrashBatch, TrashEntry, TrashKindSchema } from "../contract/schemas.ts";
 
 const TAG = "trash";
@@ -30,11 +39,18 @@ const TrashListQuery = z.strictObject({
   ...pageParams,
 });
 
-function notImplemented(block: string): never {
-  throw new Error(`Not implemented: M5 ${block}`);
+export interface TrashRoutesDeps {
+  readonly registry: Pick<FrozenRegistry, "game">;
+  readonly errors: ErrorRegistry;
+  readonly database: Pick<Database, "transaction">;
+  /** The registered kinds (the platform service, frozen after assembly). */
+  readonly kinds: TrashKinds;
 }
 
-export function trashRoutes(): ModuleRoute[] {
+export function trashRoutes({ registry, errors, database, kinds }: TrashRoutesDeps): ModuleRoute[] {
+  const requireGame = (gameId: string) => {
+    if (registry.game(gameId) === undefined) throw new AppError("GAME_NOT_FOUND", { detail: gameId });
+  };
   return [
     defineRoute({
       method: "GET",
@@ -47,7 +63,22 @@ export function trashRoutes(): ModuleRoute[] {
         querystring: TrashListQuery,
         response: { 200: pageOf(TrashEntry).meta({ id: "TrashEntryPage" }), ...problemResponses(404) },
       },
-      handler: async () => notImplemented("2B"),
+      handler: async (request) => {
+        const gameId = request.params.game_id;
+        requireGame(gameId);
+        const q = request.query;
+        return database.transaction((tx) =>
+          listTrash(tx, kinds, gameId, {
+            ...(q.kind === undefined ? {} : { kinds: q.kind }),
+            ...(q.q === undefined || q.q === "" ? {} : { q: q.q }),
+            ...(q.deleted_at_from === undefined ? {} : { deleted_at_from: new Date(q.deleted_at_from) }),
+            ...(q.deleted_at_to === undefined ? {} : { deleted_at_to: new Date(q.deleted_at_to) }),
+            order: q.sort?.[0] ?? "-deleted_at",
+            page: q.page,
+            page_size: q.page_size,
+          }),
+        );
+      },
     }),
     defineRoute({
       method: "POST",
@@ -64,7 +95,20 @@ export function trashRoutes(): ModuleRoute[] {
           ...problemResponses(404),
         },
       },
-      handler: async () => notImplemented("2B"),
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        requireGame(gameId);
+        const entries = request.body.entries;
+        checkBatchLimit(entries.length, TRASH_BATCH_LIMIT);
+        const results = await database.transaction(async (tx) =>
+          batchResults(
+            entries.map((e) => e.id),
+            await restoreEntries(tx, kinds, gameId, entries),
+            { errors, requestId: requireContext().request_id, status: 200 },
+          ),
+        );
+        return reply.code(207).send({ results });
+      },
     }),
     defineRoute({
       method: "POST",
@@ -81,7 +125,20 @@ export function trashRoutes(): ModuleRoute[] {
           ...problemResponses(404),
         },
       },
-      handler: async () => notImplemented("2B"),
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        requireGame(gameId);
+        const entries = request.body.entries;
+        checkBatchLimit(entries.length, TRASH_BATCH_LIMIT);
+        const results = await database.transaction(async (tx) =>
+          batchResults(
+            entries.map((e) => e.id),
+            await purgeEntries(tx, kinds, gameId, entries),
+            { errors, requestId: requireContext().request_id, status: 204 },
+          ),
+        );
+        return reply.code(207).send({ results });
+      },
     }),
   ];
 }
