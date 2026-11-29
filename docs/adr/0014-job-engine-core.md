@@ -97,3 +97,11 @@ Job 临时文件（agent 裁决，M3；通道与校验 M3 审查补全）：
 
 - Kiln：`ARCHITECTURE.md` §6、ADR-KILN-0002；ERP3：`packages/jobs/src/runtime/engine.ts`、ADR-0003、ADR-0023。
 - `@dbos-inc/dbos-sdk` 5.x `DBOSClient.enqueue` 的事务客户端参数（对抗审查核对 `client.d.ts`）。
+
+## 实施说明（M3 第 3 步，agent 自裁）
+
+- 受理顺序：类型存在与可见性 → 防重回放 → `OBJECT_ACTION` 无标志拒绝 → 参数 zod → 调用方前置检查 → 受理钩子 → 建行与入队。前置检查排在参数校验之后：参数不成立时先报 422，二者同时不成立时不先报 412。`via_object_action` 只能用于 `OBJECT_ACTION` 类型且必须带 `target`，否则按接线错误抛出（不是业务错误）。
+- Job 临时文件：叶子返回的 `files` 必须恰好是本次执行经 `writeFile` 写入的文件，多写或多报都按 `EXPORT_OUTPUT_INVALID` 失败；`writeFile` 拒绝过的执行即使代码吞掉错误也以该失败结束（与编排「结局由引擎定」同一原则）。写文件的类型的 `result` 须是不含 `files` 键的对象 schema（装配校验），引擎把 `files[]` 并到类型字段旁边。
+- 平台对象存储补了 `put`（覆盖写，供同名重跑替换）与 `list(prefix)`（删除用例按前缀列出）；内容寻址对象仍只用 `putIfAbsent` / `putBlob`。
+- J12 在物理删除之后仍返回 410：登记行已删时按 Job 外壳 `result.files[]` 里该文件的 `expires_at` 判断；外壳没有这个名字才是 404。
+- 失败扩展成员在叶子步骤与编排步骤里都以纯数据存进检查点，编排步骤还原 `AppError` 时带回；`failureOf` 读回后按登记再校验一次。成员未登记或不合 schema 记 `INTERNAL_ERROR`，不让 Job 卡住。

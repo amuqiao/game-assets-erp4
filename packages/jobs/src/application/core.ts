@@ -1,5 +1,5 @@
 // What every part of the engine shares: the frozen registry, the database, the DBOS client and the clock.
-import type { Audit, Database, ErrorRegistry, Logger, Tx } from "@erp4/platform";
+import type { Audit, Database, ErrorRegistry, Logger, ObjectStorage, Tx } from "@erp4/platform";
 import { PLATFORM_ERRORS } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
@@ -16,6 +16,8 @@ export interface EngineCore {
   readonly fingerprints: ReadonlyMap<string, string>;
   readonly logger: Logger;
   readonly audit: Audit;
+  /** Where leaf executions write a Job's temporary files (`exports/<job_id>/<name>`, ADR-0018 §1). */
+  readonly storage: ObjectStorage;
   readonly now: () => Date;
   /** The DBOS client; throws before `connect` / `launchWorker`. */
   client(): DBOSClient;

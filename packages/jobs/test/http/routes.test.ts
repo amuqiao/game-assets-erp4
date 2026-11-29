@@ -1,7 +1,7 @@
-// The platform's Job interface (J1–J3, J5, J6, J11) through Fastify with the platform plugins; the engine is a fake
+// The platform's Job interface (J1–J3, J5, J6, J11, J12) through Fastify with the platform plugins; the engine is a fake
 // (ADR-0037 http layer): status codes, `Location`, `Idempotency-Replayed`, `validate_only`, request validation, the
 // game scoping of Jobs and the filters handed to the engine.
-import { Writable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import {
   AppError,
   createErrorRegistry,
@@ -63,6 +63,7 @@ const games: GameDeclaration[] = [
   },
 ];
 
+const opened: { jobId: string; name: string }[] = [];
 const submitted: { request: SubmitRequest; validate: boolean }[] = [];
 const listed: { filter: JobFilter; sort: readonly JobSort[]; page: { offset: number; limit: number } }[] = [];
 const attempt: AttemptView = {
@@ -114,6 +115,13 @@ const engine: JobRouteDeps["engine"] = {
     if (id !== ID) throw new AppError("JOB_NOT_CANCELABLE");
   },
   retry: async () => ID,
+  openFile: async (_tx, jobId, name) => {
+    opened.push({ jobId, name });
+    if (name === "gone.zip") throw new AppError("JOB_FILE_EXPIRED", { detail: name });
+    if (name !== "册 1 (终版).zip") throw new AppError("JOB_FILE_NOT_FOUND", { detail: name });
+    const bytes = Buffer.from("PK-bytes");
+    return { name, media_type: "application/zip", size_bytes: bytes.byteLength, body: Readable.from([bytes]) };
+  },
 };
 
 let app: HttpServer;
@@ -279,4 +287,32 @@ test("J11 lists attempts with their steps", async () => {
     page: 1,
     page_size: 50,
   });
+});
+
+test("J12 streams the file as an attachment with an ASCII fallback and the RFC 5987 UTF-8 name", async () => {
+  opened.length = 0;
+  const name = "册 1 (终版).zip";
+  const response = await get(`/api/games/example/jobs/${ID}/files/${encodeURIComponent(name)}`);
+  expect(response.statusCode).toBe(200);
+  expect(response.headers["content-type"]).toBe("application/zip");
+  expect(response.headers["content-length"]).toBe("8");
+  expect(response.headers["content-disposition"]).toBe(
+    `attachment; filename="_ 1 (__).zip"; filename*=UTF-8''%E5%86%8C%201%20%28%E7%BB%88%E7%89%88%29.zip`,
+  );
+  expect(response.body).toBe("PK-bytes");
+  expect(opened).toEqual([{ jobId: ID, name }]);
+});
+
+test("J12 answers the engine's 404 and 410, and 404 for another game's Job before reading any file", async () => {
+  opened.length = 0;
+  const missing = await get(`/api/games/example/jobs/${ID}/files/other.zip`);
+  expect(missing.statusCode).toBe(404);
+  expect(missing.json()).toMatchObject({ code: "JOB_FILE_NOT_FOUND" });
+  const expired = await get(`/api/games/example/jobs/${ID}/files/gone.zip`);
+  expect(expired.statusCode).toBe(410);
+  expect(expired.json()).toMatchObject({ code: "JOB_FILE_EXPIRED", title: "文件已过期" });
+  const foreign = await get(`/api/games/example/jobs/${OTHER}/files/gone.zip`);
+  expect(foreign.statusCode).toBe(404);
+  expect(foreign.json()).toMatchObject({ code: "NOT_FOUND" });
+  expect(opened.map((o) => o.name)).toEqual(["other.zip", "gone.zip"]);
 });

@@ -236,3 +236,86 @@ test("orchestration code that swallows the end of its attempt cannot turn it int
   // Once the attempt ended, the code's further context calls do not run.
   expect(await parts.probe.count(id, "swallowed")).toBe(0);
 });
+
+// Three levels: a child that submits children of its own (M4's bead car is the first real one).
+const middle = (children: Child[]): Child => ({
+  key: "mid",
+  type: "fixture.parent",
+  params: { children },
+  required: true,
+});
+
+test("three levels: a grandchild hangs under its parent in the root's tree, and the tree completes bottom-up", async () => {
+  const id = await parent(
+    [
+      middle([{ key: "leaf", type: "fixture.ok", params: { value: 3 }, required: true }]),
+      { key: "side", type: "fixture.ok", params: { value: 1 }, required: true },
+    ],
+    "fixture.nest",
+  );
+  const done = await wait(id, "SUCCEEDED");
+  expect(done.result).toEqual({ outcomes: { mid: "SUCCEEDED", side: "SUCCEEDED" } });
+  const mid = await child(id, "mid");
+  const leaf = await child(mid, "leaf");
+  expect(await job(mid)).toMatchObject({
+    state: "SUCCEEDED",
+    parent_job_id: id,
+    root_job_id: id,
+    child_count: 1,
+    result: { outcomes: { leaf: "SUCCEEDED" } },
+  });
+  expect(await job(leaf)).toMatchObject({
+    state: "SUCCEEDED",
+    parent_job_id: mid,
+    root_job_id: id,
+    result: { value: 6 },
+  });
+  expect(done.child_count).toBe(2);
+});
+
+test("three levels: a required grandchild's failure fails its parent, then the root, along the chain", async () => {
+  const id = await parent(
+    [
+      middle([
+        { key: "bad", type: "fixture.flaky", params: { failures: 1, code: "FIXTURE_BROKEN" }, required: true },
+        { key: "slow", type: "fixture.gate", params: { gate: "never-nest-1" }, required: true },
+      ]),
+      { key: "uncle", type: "fixture.gate", params: { gate: "never-nest-2" }, required: true },
+    ],
+    "fixture.nest",
+  );
+  const failed = await wait(id, "FAILED");
+  expect(failed.failure).toMatchObject({ code: "JOB_CHILD_FAILED", detail: "mid", retryable: false });
+  const mid = await child(id, "mid");
+  expect((await job(mid)).failure).toMatchObject({ code: "JOB_CHILD_FAILED", detail: "bad", retryable: false });
+  expect((await job(await child(mid, "bad"))).failure).toMatchObject({ code: "FIXTURE_BROKEN" });
+  expect((await job(await child(mid, "slow"))).state).toBe("CANCELED");
+  expect((await job(await child(id, "uncle"))).state).toBe("CANCELED");
+});
+
+test("three levels: cancelling the root closes every level and stops the grandchildren's work", async () => {
+  const id = await parent(
+    [
+      middle([{ key: "deep", type: "fixture.gate", params: { gate: "never-nest-3" }, required: true }]),
+      { key: "near", type: "fixture.gate", params: { gate: "never-nest-4" }, required: true },
+    ],
+    "fixture.nest",
+  );
+  const mid = await child(id, "mid");
+  const [deep, near] = [await child(mid, "deep"), await child(id, "near")];
+  await waitUntil(
+    async () => (await parts.probe.count(deep, "gate-start")) + (await parts.probe.count(near, "gate-start")) === 2,
+  );
+  await expect(asClient(() => parts.engine.cancel(mid))).rejects.toMatchObject({ code: "JOB_NOT_CANCELABLE" });
+  await asClient(() => parts.engine.cancel(id));
+  expect((await Promise.all([id, mid, deep, near].map(job))).map((j) => j.state)).toEqual([
+    "CANCELED",
+    "CANCELED",
+    "CANCELED",
+    "CANCELED",
+  ]);
+  const workflows = (await Promise.all([id, mid, deep, near].map(attemptIdsOf))).flat();
+  await waitUntil(() => !parts.engine.inFlight().some((w) => workflows.includes(w)), 15_000, "tree left the worker");
+  expect(await parts.probe.count(deep, "gate-end")).toBe(0);
+  expect(await parts.probe.count(near, "gate-end")).toBe(0);
+});

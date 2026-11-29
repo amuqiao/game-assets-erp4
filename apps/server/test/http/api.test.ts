@@ -214,7 +214,6 @@ const M3_ROUTES = [
   ["POST", "/albums/a1/candidates:search", { product_id: "note" }],
   ["GET", "/allocators", undefined],
   ["GET", "/exporters", undefined],
-  ["GET", "/jobs/j1/files/%E5%86%8C.zip", undefined],
 ] as const;
 
 const injectM3 = (game: string, method: string, path: string, payload: object | undefined) =>

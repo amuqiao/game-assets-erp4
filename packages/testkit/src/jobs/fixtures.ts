@@ -10,6 +10,9 @@ import type { Probe } from "./probe.ts";
 export const FIXTURE_ERRORS = defineErrors([
   { code: "FIXTURE_FLAKY", status: null, title: "夹具：偶发失败", retryable: true },
   { code: "FIXTURE_BROKEN", status: null, title: "夹具：确定失败", retryable: false },
+  // The one code the platform registers a failure extension for (`problems[]`, ADR-0040 §1.5): borrowed by the
+  // fixtures that fail with extension members, so the engine is tested against the real registration.
+  { code: "ALBUM_EXPORT_REJECTED", status: null, title: "夹具：导出被拒", retryable: false },
 ]);
 
 export const FIXTURE_QUEUES = {
@@ -53,6 +56,32 @@ async function runChildren(
     await ctx.submitChild(child.key, child.type, child.params, { required: child.required });
   const { children: outcomes } = await ctx.awaitChildren(children.map((c) => c.key));
   return Object.fromEntries(Object.entries(outcomes).map(([key, outcome]) => [key, outcome.state]));
+}
+
+const FileSpec = z.strictObject({ name: z.string(), media_type: z.string(), text: z.string() });
+
+const FilesParams = z.strictObject({
+  files: z.array(FileSpec),
+  /** Waits for this gate after writing, before returning (a crash window between writing and registering). */
+  gate: z.string().optional(),
+  /** Also returns a file it never wrote. */
+  unwritten: z.boolean().default(false),
+  /** Catches a refused name and goes on as if nothing happened. */
+  swallow: z.boolean().default(false),
+  /** Refused by the success transaction (`fixture.files_commit` only). */
+  reject: z.boolean().default(false),
+});
+
+const Count = z.strictObject({ count: z.int() });
+
+const Problems = z.array(z.record(z.string(), z.unknown()));
+
+/** Throws ALBUM_EXPORT_REJECTED carrying `problems` under `member` (an unregistered member is a programming error). */
+function rejection(params: { problems: z.output<typeof Problems>; member: string }): AppError {
+  return new AppError("ALBUM_EXPORT_REJECTED", {
+    detail: `${params.problems.length} 处`,
+    extensions: { [params.member]: params.problems },
+  });
 }
 
 export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
@@ -256,7 +285,99 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
-  const leafTypes = [ok, flaky, backoff, gate, gateTimeout, compute, partitioned, flakyDeadline, commitRejects, hooked];
+  // A leaf writing temporary files (ADR-0014 §6). Each file's bytes end with the execution's number, so a re-run step
+  // shows it replaced the object.
+  const files = defineJob({
+    ...leaf,
+    ...version,
+    files: true,
+    type: "fixture.files",
+    title: "夹具：写临时文件",
+    description: "Writes the listed files, optionally waits for a gate, returns `{ count }` and the files.",
+    params: FilesParams,
+    result: Count,
+    errors: [],
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, "files-start");
+      const run = await probe.count(ctx.job_id, "files-start");
+      const written = [];
+      for (const file of params.files) {
+        const bytes = new TextEncoder().encode(`${file.text}#${run}`);
+        try {
+          written.push(await ctx.writeFile(file.name, file.media_type, bytes));
+        } catch (error) {
+          if (!params.swallow) throw error;
+        }
+      }
+      if (params.gate !== undefined) await probe.waitGate(params.gate, ctx.signal);
+      const ghost = params.unwritten ? [{ name: "ghost.txt", media_type: "text/plain", size_bytes: 1 }] : [];
+      return { value: { count: written.length }, files: [...written, ...ghost] };
+    },
+  });
+
+  // The same with a success hook: it sees `value` only, registers an output, and refuses on demand.
+  const filesCommit = defineJob<typeof FilesParams, typeof Count, z.output<typeof Count>>({
+    ...files,
+    type: "fixture.files_commit",
+    title: "夹具：写临时文件（成功钩子）",
+    errors: ["FIXTURE_BROKEN"],
+    async commit(_tx, success) {
+      if (success.params.reject) throw new AppError("FIXTURE_BROKEN", { detail: "commit refused" });
+      return { result: success.result, outputs: [{ ref_kind: "ITEM", ref_id: `file-${success.job_id}` }] };
+    },
+  });
+
+  // Fails with extension members (ADR-0014 §5) from a leaf step.
+  const rejected = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.rejected",
+    title: "夹具：带问题列表失败",
+    description: "Throws ALBUM_EXPORT_REJECTED with `problems` (or another member) from its leaf step.",
+    params: z.strictObject({ problems: Problems, member: z.string().default("problems") }),
+    result: Value,
+    errors: ["ALBUM_EXPORT_REJECTED"],
+    async execute(_ctx, params) {
+      throw rejection(params);
+    },
+  });
+
+  // An object action (ADR-0014 §2): admitted only with the object-action flag; its hook refuses on demand.
+  const objectAction = defineJob({
+    ...leaf,
+    ...version,
+    kind: "OBJECT_ACTION",
+    type: "fixture.object_action",
+    title: "夹具：对象动作",
+    description: "Acts on `object_id`; its admission hook freezes the object id and refuses on demand.",
+    params: z.strictObject({ object_id: z.string(), value: z.int(), refuse: z.boolean().default(false) }),
+    result: Value,
+    errors: ["FIXTURE_BROKEN"],
+    async admit(_tx, request) {
+      if (request.params.refuse) throw new AppError("FIXTURE_BROKEN", { detail: "hook refused" });
+      return { basis: { object_id: request.params.object_id } };
+    },
+    async execute(_ctx, params) {
+      return { value: params.value };
+    },
+  });
+
+  const leafTypes = [
+    ok,
+    flaky,
+    backoff,
+    gate,
+    gateTimeout,
+    compute,
+    partitioned,
+    flakyDeadline,
+    commitRejects,
+    hooked,
+    files,
+    filesCommit,
+    rejected,
+    objectAction,
+  ];
   const orchestration = {
     visibility: "PUBLIC",
     execution: "ORCHESTRATED",
@@ -445,9 +566,40 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
+  // The same failure from an orchestration step: recorded in the step's checkpoint, rethrown in workflow code.
+  const rejectedStep = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.rejected_step",
+    title: "夹具：步骤带问题列表失败",
+    description: "A step throws ALBUM_EXPORT_REJECTED with `problems`; the code does not catch it.",
+    kind: "PLAIN",
+    params: z.strictObject({ problems: Problems, member: z.string().default("problems") }),
+    result: z.strictObject({ done: z.literal(true) }),
+    errors: ["ALBUM_EXPORT_REJECTED"],
+    async run(ctx, params) {
+      await ctx.step("reject", async () => {
+        await probe.record(ctx.job_id, ctx.attempt, "reject");
+        throw rejection(params);
+      });
+      return { done: true as const };
+    },
+  });
+
+  // A parent whose children may be parents themselves: three levels (M4's bead car is the first real one).
+  const nest = defineJob({
+    ...parent,
+    type: "fixture.nest",
+    title: "夹具：嵌套父任务",
+    description: "Submits the listed children (leaves or fixture.parent) and waits for all of them.",
+    childTypes: [...leafTypes.map((t) => t.type), parent.type],
+  });
+
   return [
     ...leafTypes,
     parent,
+    nest,
+    rejectedStep,
     batch,
     steps,
     drifting,
