@@ -6,6 +6,7 @@ const GAME_SERVER = "^games/([^/]+)/(module\\.ts$|src/server/)";
 const GAME_OWN = "^games/$1/(module\\.ts$|src/(shared|server)/)";
 const GAME_CLIENT = "^games/[^/]+/(src/shared|player)/";
 const SDK = "^packages/sdk/";
+const CONFIG = "^(apps|packages|modules|games)/[^/]+/[^/]+\\.config\\.ts$";
 const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
 const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
 // Layers inside a module: interface → application → domain; infrastructure implements application's ports.
@@ -26,10 +27,16 @@ module.exports = {
     rule("no-circular", {}, { circular: true }),
     rule("not-to-unresolvable", {}, { couldNotResolve: true }),
     rule("no-undeclared-dependency", { pathNot: "/test/" }, { dependencyTypes: ["npm-no-pkg", "npm-unknown"] }),
-    rule("no-cross-package-relative-import", "^((apps|packages|modules|games)/[^/]+|tooling)/", {
-      dependencyTypes: ["local"],
-      pathNot: "^$1/",
-    }),
+    // A package's own test-runner config (e.g. apps/web/vitest.config.ts) is build tooling, not runtime code: it may
+    // share the repository's test settings in tooling/.
+    rule(
+      "no-cross-package-relative-import",
+      { path: "^((apps|packages|modules|games)/[^/]+|tooling)/", pathNot: CONFIG },
+      {
+        dependencyTypes: ["local"],
+        pathNot: "^$1/",
+      },
+    ),
     rule("no-runtime-to-tests", { pathNot: ["/test/", "^packages/testkit/"] }, ["/test/", "^packages/testkit/"]),
     rule("platform-knows-no-business", "^packages/(platform|jobs|sdk|api-types)/", "^(apps|modules|games)/"),
 
@@ -58,10 +65,14 @@ module.exports = {
     ),
 
     // Clients see the backend only through the generated contract (ADR-0031, ADR-0038).
-    rule("web-only-contract", "^apps/web/", {
-      path: WS,
-      pathNot: ["^apps/web/", "^packages/(api-types|sdk/src/play)/"],
-    }),
+    rule(
+      "web-only-contract",
+      { path: "^apps/web/", pathNot: CONFIG },
+      {
+        path: WS,
+        pathNot: ["^apps/web/", "^packages/(api-types|sdk/src/play)/"],
+      },
+    ),
     rule(
       "web-fetch-only-in-api",
       { path: "^apps/web/src/", pathNot: "^apps/web/src/api/" },
