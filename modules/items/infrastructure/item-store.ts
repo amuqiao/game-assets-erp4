@@ -1,0 +1,329 @@
+// The item store over `items.items` and `items.item_sources` (raw SQL with the alias `i` for the judged item, so the
+// condition compiler's EXISTS subqueries can refer to it). Ids that are not UUIDs name no item and never reach SQL.
+import type { Tx } from "@erp4/platform";
+import { connOf } from "@erp4/platform/connection";
+import { type SQL, sql } from "drizzle-orm";
+import type {
+  ImageCandidateRow,
+  ItemFilter,
+  ItemRecord,
+  ItemStore,
+  OrderKey,
+  SourceRecord,
+} from "../application/ports.ts";
+import { allOf, arrayOf, gradeOf, type JudgedItem, sortKey, UNGRADED } from "./sql/conditions.ts";
+import { itemSources, items } from "./tables.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const wellFormed = (ids: readonly string[]) => [
+  ...new Set(ids.filter((id) => UUID.test(id)).map((id) => id.toLowerCase())),
+];
+
+const I: JudgedItem = { id: sql.raw("i.id"), attributes: sql.raw("i.attributes") };
+
+const COLUMNS = sql.raw(
+  "i.id, i.game_id, i.product_id, i.attributes, i.content_sha256, i.content_size_bytes, i.media_type, i.report_sha256, " +
+    "i.report_size_bytes, i.report_media_type, i.grade, i.recommended, i.producer_job_id, i.import_key, " +
+    // ISO 8601 text: raw queries get timestamps as text, and this form parses everywhere.
+    "to_json(i.created_at) #>> '{}' AS created_at, to_json(i.deleted_at) #>> '{}' AS deleted_at",
+);
+
+type Row = Record<string, unknown>;
+
+function recordOf(row: Row): ItemRecord {
+  return {
+    id: row.id as string,
+    game_id: row.game_id as string,
+    product_id: row.product_id as string,
+    attributes: row.attributes as Record<string, unknown>,
+    content: {
+      sha256: row.content_sha256 as string,
+      size_bytes: Number(row.content_size_bytes),
+      media_type: row.media_type as string,
+    },
+    report:
+      row.report_sha256 === null
+        ? null
+        : {
+            sha256: row.report_sha256 as string,
+            size_bytes: Number(row.report_size_bytes),
+            media_type: row.report_media_type as string,
+          },
+    grade: row.grade as string,
+    recommended: row.recommended as boolean,
+    producer_job_id: (row.producer_job_id as string | null) ?? null,
+    import_key: (row.import_key as string | null) ?? null,
+    created_at: new Date(row.created_at as string),
+    deleted_at: row.deleted_at === null ? null : new Date(row.deleted_at as string),
+  };
+}
+
+async function rows(tx: Tx, query: SQL): Promise<Row[]> {
+  const result = await connOf(tx).db.execute(query);
+  return result.rows as Row[];
+}
+
+/** `%`, `_` and `\` match literally (ILIKE … ESCAPE '\'). */
+const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+function whereOf(filter: ItemFilter): SQL {
+  const parts: SQL[] = [sql`i.game_id = ${filter.game_id}`];
+  if (filter.ids !== undefined) {
+    const ids = wellFormed(filter.ids);
+    parts.push(ids.length === 0 ? sql`false` : sql`i.id = ANY(${arrayOf(ids, "uuid")})`);
+  }
+  if (filter.product_id !== undefined) parts.push(sql`i.product_id = ${filter.product_id}`);
+  if (filter.grades !== undefined) parts.push(sql`i.grade = ANY(${arrayOf(filter.grades, "text")})`);
+  if (filter.recommended !== undefined) parts.push(sql`i.recommended = ${filter.recommended}`);
+  if (filter.producer_job_ids !== undefined) {
+    const ids = wellFormed(filter.producer_job_ids);
+    parts.push(ids.length === 0 ? sql`false` : sql`i.producer_job_id = ANY(${arrayOf(ids, "uuid")})`);
+  }
+  if (filter.source_item_id !== undefined) {
+    const [source] = wellFormed([filter.source_item_id]);
+    parts.push(
+      source === undefined
+        ? sql`false`
+        : sql`EXISTS (SELECT 1 FROM items.item_sources d WHERE d.item_id = i.id AND d.source_item_id = ${source}::uuid)`,
+    );
+  }
+  if (filter.conditions.length > 0) parts.push(allOf(filter.conditions, I));
+  if (filter.q !== undefined) {
+    const title =
+      filter.q.titles.length === 0
+        ? sql`NULL::text`
+        : sql`(CASE i.product_id ${sql.join(
+            filter.q.titles.map(
+              (t) => sql`WHEN ${t.product_id}::text THEN i.attributes ->> ${t.title_attribute}::text`,
+            ),
+            sql` `,
+          )} END)`;
+    const named = sql`${title} ILIKE ${`%${likeLiteral(filter.q.text)}%`} ESCAPE '\\'`;
+    parts.push(
+      filter.q.id_suffix
+        ? sql`(${named} OR i.id::text ILIKE ${`%${likeLiteral(filter.q.text)}`} ESCAPE '\\')`
+        : sql`COALESCE(${named}, false)`,
+    );
+  }
+  if (filter.created_from !== undefined)
+    parts.push(sql`i.created_at >= ${filter.created_from.toISOString()}::timestamptz`);
+  if (filter.created_to !== undefined) parts.push(sql`i.created_at < ${filter.created_to.toISOString()}::timestamptz`);
+  if (!filter.include_deleted) parts.push(sql`i.deleted_at IS NULL`);
+  return sql.join(parts, sql` AND `);
+}
+
+function orderKeySql(key: OrderKey): SQL {
+  const direction = sql.raw(key.desc ? "DESC NULLS LAST" : "ASC NULLS LAST");
+  switch (key.kind) {
+    case "created_at":
+      return sql`i.created_at ${direction}`;
+    case "recommended":
+      return sql`i.recommended ${direction}`;
+    case "title":
+      return sql`(CASE WHEN jsonb_typeof(i.attributes -> ${key.title_attribute}::text) = 'string' THEN i.attributes ->> ${key.title_attribute}::text END) ${direction}`;
+    case "attribute":
+      return sql`${sortKey(key.attribute, I.attributes)} ${direction}`;
+  }
+}
+
+function orderOf(order: readonly OrderKey[]): SQL {
+  const keys = order.map(orderKeySql);
+  // The tie-breaker (ADR-0024): UUIDv7 ids follow creation time, so they run the way created_at runs when it is sorted.
+  const created = [...order].reverse().find((k) => k.kind === "created_at");
+  keys.push(sql`i.id ${sql.raw(created === undefined || created.desc ? "DESC" : "ASC")}`);
+  return sql.join(keys, sql`, `);
+}
+
+export function itemStore(): ItemStore {
+  return {
+    async findLive(tx, gameId, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return new Map();
+      const found = await rows(
+        tx,
+        sql`SELECT id, product_id FROM items.items
+            WHERE game_id = ${gameId} AND id = ANY(${arrayOf(wanted, "uuid")}) AND deleted_at IS NULL`,
+      );
+      return new Map(found.map((r) => [r.id as string, { product_id: r.product_id as string }]));
+    },
+
+    async lockAlive(tx, gameId, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT id, product_id FROM items.items
+            WHERE game_id = ${gameId} AND id = ANY(${arrayOf(wanted, "uuid")}) AND deleted_at IS NULL
+            ORDER BY id FOR SHARE`,
+      );
+      return found.map((r) => ({ id: r.id as string, product_id: r.product_id as string }));
+    },
+
+    async insert(tx, newRows, links) {
+      const { db } = connOf(tx);
+      if (newRows.length === 0) return;
+      await db.insert(items).values(
+        newRows.map((row) => ({
+          id: row.id,
+          game_id: row.game_id,
+          product_id: row.product_id,
+          attributes: row.attributes,
+          content_sha256: row.content.sha256,
+          content_size_bytes: row.content.size_bytes,
+          media_type: row.content.media_type,
+          report_sha256: row.report?.sha256 ?? null,
+          report_size_bytes: row.report?.size_bytes ?? null,
+          report_media_type: row.report?.media_type ?? null,
+          grade: UNGRADED,
+          recommended: row.recommended,
+          producer_job_id: row.producer_job_id,
+          import_key: row.import_key,
+          created_at: sql`now()`,
+        })),
+      );
+      if (links.length > 0)
+        await db.insert(itemSources).values(
+          links.map((l) => ({
+            item_id: l.item_id,
+            role: l.role,
+            position: l.position,
+            source_item_id: l.source_item_id,
+          })),
+        );
+    },
+
+    async grade(tx, ids, grades) {
+      if (ids.length === 0) return new Map();
+      if (grades.length === 0) return new Map(ids.map((id) => [id, UNGRADED]));
+      const graded = await rows(
+        tx,
+        sql`UPDATE items.items i SET grade = ${gradeOf(grades, I)}
+            WHERE i.id = ANY(${arrayOf(wellFormed(ids), "uuid")}) RETURNING i.id, i.grade`,
+      );
+      return new Map(graded.map((r) => [r.id as string, r.grade as string]));
+    },
+
+    async regradeProduct(tx, gameId, productId, grades) {
+      const result = await connOf(tx).db.execute(
+        sql`UPDATE items.items i SET grade = ${gradeOf(grades, I)}
+            WHERE i.game_id = ${gameId} AND i.product_id = ${productId}`,
+      );
+      return result.rowCount ?? 0;
+    },
+
+    async match(tx, gameId, ids, grades, target) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return new Map();
+      const judged = await rows(
+        tx,
+        sql`SELECT i.id, (${gradeOf(grades, I)}) = ${target}::text AS matched FROM items.items i
+            WHERE i.game_id = ${gameId} AND i.id = ANY(${arrayOf(wanted, "uuid")})`,
+      );
+      return new Map(judged.map((r) => [r.id as string, r.matched as boolean]));
+    },
+
+    async records(tx, gameId, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT ${COLUMNS} FROM items.items i WHERE i.game_id = ${gameId} AND i.id = ANY(${arrayOf(wanted, "uuid")})`,
+      );
+      return found.map(recordOf);
+    },
+
+    async lockImportKey(tx, gameId, importKey) {
+      await connOf(tx).db.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`items.import:${gameId}:${importKey}`}, 0))`,
+      );
+    },
+
+    async byImportKey(tx, gameId, importKey) {
+      const [row] = await rows(
+        tx,
+        sql`SELECT ${COLUMNS} FROM items.items i WHERE i.game_id = ${gameId} AND i.import_key = ${importKey}`,
+      );
+      return row === undefined ? undefined : recordOf(row);
+    },
+
+    async sourcesOf(tx, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT item_id, role, position, source_item_id FROM items.item_sources
+            WHERE item_id = ANY(${arrayOf(wanted, "uuid")}) ORDER BY item_id, role, position`,
+      );
+      return found as unknown as SourceRecord[];
+    },
+
+    async lineage(tx, id) {
+      const found = await rows(
+        tx,
+        sql`WITH RECURSIVE chain(item_id) AS (
+              SELECT ${id}::uuid
+              UNION
+              SELECT s.source_item_id FROM items.item_sources s JOIN chain c ON s.item_id = c.item_id
+            )
+            SELECT s.item_id, s.role, s.position, s.source_item_id FROM items.item_sources s
+            WHERE s.item_id IN (SELECT item_id FROM chain) ORDER BY s.item_id, s.role, s.position`,
+      );
+      return found as unknown as SourceRecord[];
+    },
+
+    async search(tx, plan) {
+      const where = whereOf(plan.filter);
+      const [page, counted] = [
+        await rows(
+          tx,
+          sql`SELECT ${COLUMNS} FROM items.items i WHERE ${where}
+              ORDER BY ${orderOf(plan.order)} LIMIT ${plan.limit} OFFSET ${plan.offset}`,
+        ),
+        await rows(tx, sql`SELECT count(*)::int AS n FROM items.items i WHERE ${where}`),
+      ];
+      return { rows: page.map(recordOf), total: (counted[0]?.n as number | undefined) ?? 0 };
+    },
+
+    async count(tx, filter, groupBy) {
+      const column = sql.raw(groupBy === "PRODUCT" ? "i.product_id" : "i.grade");
+      const found = await rows(
+        tx,
+        sql`SELECT ${column} AS key, count(*)::int AS count FROM items.items i WHERE ${whereOf(filter)}
+            GROUP BY ${column} ORDER BY ${column}`,
+      );
+      return found.map((r) => ({ key: r.key as string, count: r.count as number }));
+    },
+
+    async imageCandidates(tx, roots) {
+      const wanted = wellFormed(roots);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`WITH RECURSIVE walk(root, node, hops) AS (
+              SELECT i.id, i.id, '[]'::jsonb FROM items.items i WHERE i.id = ANY(${arrayOf(wanted, "uuid")})
+              UNION ALL
+              SELECT w.root, s.source_item_id,
+                     w.hops || jsonb_build_array(jsonb_build_object('product_id', n.product_id, 'role', s.role, 'position', s.position))
+              FROM walk w
+              JOIN items.items n ON n.id = w.node AND n.media_type NOT LIKE 'image/%'
+              JOIN items.item_sources s ON s.item_id = n.id
+            )
+            SELECT w.root, w.node AS item_id, w.hops FROM walk w
+            JOIN items.items x ON x.id = w.node WHERE x.media_type LIKE 'image/%'`,
+      );
+      return found as unknown as ImageCandidateRow[];
+    },
+
+    async withLiveDerived(tx, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return new Set();
+      const found = await rows(
+        tx,
+        sql`SELECT DISTINCT s.source_item_id AS id FROM items.item_sources s
+            JOIN items.items d ON d.id = s.item_id AND d.deleted_at IS NULL
+            WHERE s.source_item_id = ANY(${arrayOf(wanted, "uuid")})`,
+      );
+      return new Set(found.map((r) => r.id as string));
+    },
+  };
+}

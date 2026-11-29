@@ -2,6 +2,7 @@
 // Depends on `jobs` for the catalog of Job types the engine runs (G3 lists platform and game types).
 import { defineModule } from "@erp4/platform";
 import type { JobCatalog } from "./application/ports.ts";
+import { deactivatedProducts } from "./application/queries.ts";
 import { syncProducts } from "./application/sync-products.ts";
 import { GAMES_MODULE_ID, type GamesService } from "./contract/index.ts";
 import { productRegistrations } from "./infrastructure/product-registrations.ts";
@@ -14,6 +15,7 @@ export const gamesModule = defineModule({
     const registrations = productRegistrations();
     const service: GamesService = {
       syncProducts: (tx) => syncProducts(tx, { games: ctx.registry.games, registrations, now: new Date() }),
+      deactivatedProducts: (tx, gameId) => deactivatedProducts(tx, ctx.registry, registrations, gameId),
     };
     return {
       service,

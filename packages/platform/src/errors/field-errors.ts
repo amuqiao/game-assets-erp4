@@ -97,6 +97,11 @@ export function fieldErrorsFromZod(
           errors.push({ pointer: jsonPointer([...path, key]), code: "UNKNOWN_FIELD", message: "未知字段" });
         break;
       case "invalid_value":
+        // A missing enum or literal field is reported as invalid_value by zod: it is missing, not a wrong value.
+        if (valueAt(input, issue.path) === undefined) {
+          errors.push({ pointer, code: "REQUIRED", message: "必填" });
+          break;
+        }
         errors.push({
           pointer,
           code: "NOT_ALLOWED",
@@ -109,6 +114,11 @@ export function fieldErrorsFromZod(
         errors.push({ pointer, code: "TYPE_MISMATCH", message: "类型或形状不对" });
         break;
       case "custom": {
+        // A refinement on a value that is not there (a custom schema of a required field) reads as missing.
+        if (valueAt(input, issue.path) === undefined) {
+          errors.push({ pointer, code: "REQUIRED", message: "必填" });
+          break;
+        }
         const code = issue.params?.code;
         errors.push({ pointer, code: isFieldErrorCode(code) ? code : "NOT_ALLOWED", message: issue.message });
         break;

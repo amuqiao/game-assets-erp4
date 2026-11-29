@@ -47,6 +47,7 @@ export { createErrorRegistry, type ErrorRegistry } from "./errors/registry.ts";
 export { checkIfMatch, etagOf } from "./http/etag.ts";
 export { type Page, type PageQuery, pageOf, pageOffset, pageResult } from "./http/list.ts";
 export { isLoopbackHost, type LocalAccessOptions, localAccessPlugin } from "./http/local-access.ts";
+export { isUploadedPart, multipartBody, type UploadedPart } from "./http/multipart.ts";
 export { fixOpenApiDocument, type OpenApiInfo, registerOpenApi } from "./http/openapi.ts";
 export {
   arrayParam,

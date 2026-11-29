@@ -75,7 +75,8 @@ test("Y3 serves the OpenAPI 3.1 document with the M1 and M2 paths", async () => 
   );
 });
 
-// Only on the m2 branch: the M2 routes are declared (schemas validate requests) before their handlers exist.
+// Only on the m2 branch: the production and games M2 routes are declared (schemas validate requests) before their
+// handlers exist (M2 step 3).
 test.each([
   ["GET", "/api/games/example/presets", undefined],
   ["GET", "/api/games/example/error-codes", undefined],
@@ -85,13 +86,6 @@ test.each([
   ["POST", "/api/games/example/jobs/j1:retry", {}],
   ["POST", "/api/games/example/jobs/j1:cancel", undefined],
   ["GET", "/api/games/example/jobs/j1/attempts", undefined],
-  ["POST", "/api/games/example/items:search", { product_id: "note", sort: ["-created_at"] }],
-  ["POST", "/api/games/example/items:count", { group_by: "PRODUCT" }],
-  ["GET", "/api/games/example/items/i1", undefined],
-  ["GET", "/api/games/example/items/i1/lineage", undefined],
-  ["GET", "/api/games/example/items/i1/content", undefined],
-  ["GET", "/api/games/example/items/i1/report", undefined],
-  ["GET", "/api/games/example/grade-ladders/note", undefined],
 ] as const)("%s %s is declared and answers 501 NOT_IMPLEMENTED", async (method, url, payload) => {
   const response = await app.inject({
     method,
@@ -102,6 +96,42 @@ test.each([
   expect(response.statusCode).toBe(501);
   expect(response.headers["content-type"]).toContain("application/problem+json");
   expect(response.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501, title: "尚未实现" });
+});
+
+// The items routes run their use cases (M2 step 2): an unknown game is refused before any transaction opens, which
+// the offline app (no database) shows without touching storage. Behaviour on data: modules/items test/http and
+// test/integration.
+test.each([
+  ["POST", "/api/games/nope/items:search", { product_id: "note" }],
+  ["POST", "/api/games/nope/items:count", { group_by: "PRODUCT" }],
+  ["GET", "/api/games/nope/items/i1", undefined],
+  ["GET", "/api/games/nope/items/i1/lineage", undefined],
+  ["GET", "/api/games/nope/items/i1/content", undefined],
+  ["GET", "/api/games/nope/items/i1/report", undefined],
+  ["GET", "/api/games/nope/grade-ladders/note", undefined],
+] as const)("%s %s runs its handler: unknown game is 404 GAME_NOT_FOUND", async (method, url, payload) => {
+  const response = await app.inject({
+    method,
+    url,
+    headers: { ...HOST, ...(method === "POST" ? { "x-client": "CLI" } : {}) },
+    ...(payload === undefined ? {} : { payload }),
+  });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND", status: 404 });
+});
+
+test("items:import reads multipart only: a JSON body is refused before any work", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:import",
+    headers: { ...HOST, "x-client": "CLI" },
+    payload: { metadata: {} },
+  });
+  expect(response.statusCode).toBe(400);
+  expect(response.json()).toMatchObject({
+    code: "INVALID_REQUEST",
+    errors: [{ pointer: "/headers/content-type", code: "NOT_ALLOWED" }],
+  });
 });
 
 test("declared M2 routes already validate their requests", async () => {

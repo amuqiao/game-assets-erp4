@@ -1,0 +1,255 @@
+// I2–I7, I11 and L2 through Fastify with the platform plugins; the use cases and object storage are fakes (ADR-0037
+// http layer): request validation, status codes, headers (ETag, 304, Location, Content-Disposition) and the multipart
+// form handed to the import use cases.
+import { Readable, Writable } from "node:stream";
+import {
+  AppError,
+  createErrorRegistry,
+  createHttpServer,
+  createLogger,
+  type HttpServer,
+  PLATFORM_ERRORS,
+  type Tx,
+} from "@erp4/platform";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { ImportRequest } from "../../application/import-item.ts";
+import type { ItemDetail } from "../../application/queries.ts";
+import { ITEMS_ERRORS } from "../../contract/errors.ts";
+import { type ItemsUseCases, itemsRoutes } from "../../interface/routes.ts";
+
+const HOST = { host: "127.0.0.1:5401" };
+const ID = "0193a000-0000-7000-8000-000000abc123";
+const SHA = "a".repeat(64);
+const errors = createErrorRegistry([...PLATFORM_ERRORS, ...ITEMS_ERRORS]);
+
+const detail: ItemDetail = {
+  id: ID,
+  product_id: "note",
+  title: "便签",
+  grade: "UNGRADED",
+  recommended: false,
+  thumbnail: null,
+  deleted_at: null,
+  purged: false,
+  attributes: { title: "便签", lines: 2 },
+  media_type: "text/plain",
+  producer_job_id: null,
+  created_at: "2026-11-29T00:00:00.000Z",
+  actions: {
+    delete: { allowed: true },
+    play: { allowed: false, reason_code: "PRODUCT_HAS_NO_PLAYER", reason: "产品没有试玩器" },
+  },
+  content: { sha256: SHA, size_bytes: 5, media_type: "text/plain" },
+  report: null,
+  sources: [],
+};
+
+const imports: ImportRequest[] = [];
+const useCases: ItemsUseCases = {
+  requireGame: (gameId) => {
+    if (gameId !== "example") throw new AppError("GAME_NOT_FOUND", { detail: gameId });
+  },
+  search: async (_tx, _game, query) => {
+    if (query.product_id === "nope") throw new AppError("PRODUCT_NOT_FOUND");
+    return {
+      items: [detail].map(({ content, report, sources, ...row }) => row),
+      total: 1,
+      page: query.page,
+      page_size: query.page_size,
+    };
+  },
+  count: async () => ({ groups: [{ key: "note", count: 1 }], total: 1 }),
+  get: async (_tx, _game, itemId) => {
+    if (itemId !== ID) throw new AppError("NOT_FOUND");
+    return detail;
+  },
+  lineage: async () => ({ nodes: [{ id: ID, purged: true }], edges: [] }),
+  file: async (_tx, _game, itemId, kind) => {
+    if (kind === "report") throw new AppError("ITEM_HAS_NO_REPORT");
+    return {
+      id: itemId,
+      title: "便签",
+      file: { sha256: itemId === ID ? SHA : "b".repeat(64), size_bytes: 5, media_type: "text/plain" },
+    };
+  },
+  ladder: async (_tx, _game, productId) => ({
+    view: {
+      product_id: productId,
+      source: "NONE",
+      revision: 0,
+      grades: [],
+      code_default: null,
+      tombstones: [],
+      updated_at: null,
+      actions: { save: { allowed: true }, reset: { allowed: false, reason_code: "GRADE_LADDER_NOT_OVERRIDDEN" } },
+    },
+    etag: '"ladder-etag"',
+  }),
+  prepareImport: async (_tx, request) => {
+    imports.push(request);
+    return {
+      content: { sha256: SHA, size_bytes: request.content.bytes.byteLength, media_type: request.content.media_type },
+      report: null,
+    };
+  },
+  commitImport: async (_tx, request) => ({ id: ID, created: request.metadata.import_key !== "again" }),
+};
+
+const written: string[] = [];
+let app: HttpServer;
+beforeAll(async () => {
+  const logger = createLogger({ level: "fatal", destination: new Writable({ write: (_c, _e, done) => done() }) });
+  app = await createHttpServer({ logger, errors, openapi: { title: "t", version: "0" } });
+  const routes = itemsRoutes({
+    database: { transaction: (work) => work({} as Tx) },
+    storage: {
+      openStream: async (key) =>
+        key.endsWith(SHA)
+          ? { body: Readable.from([Buffer.from("hello")]), size_bytes: 5, media_type: "text/plain" }
+          : null,
+      putBlob: async (body, mediaType) => {
+        written.push(`${mediaType}:${Buffer.from(body).toString()}`);
+        return { sha256: SHA, size_bytes: body.byteLength, media_type: mediaType };
+      },
+    },
+    useCases,
+    importMaxBytes: 16,
+  });
+  for (const route of routes) app.route(route);
+  await app.ready();
+});
+afterAll(() => app.close());
+
+const post = (url: string, payload: unknown) =>
+  app.inject({ method: "POST", url, headers: { ...HOST, "x-client": "WORKBENCH" }, payload: payload as object });
+const get = (url: string, headers: Record<string, string> = {}) =>
+  app.inject({ method: "GET", url, headers: { ...HOST, ...headers } });
+
+test("I2 answers a page; the body is validated; use-case problems pass through", async () => {
+  const ok = await post("/api/games/example/items:search", { product_id: "note", sort: ["-created_at"] });
+  expect(ok.statusCode).toBe(200);
+  expect(ok.json()).toMatchObject({ items: [{ id: ID, title: "便签" }], total: 1, page: 1, page_size: 50 });
+  const invalid = await post("/api/games/example/items:search", { page_size: 500, color: "red" });
+  expect(invalid.statusCode).toBe(400);
+  expect(invalid.json()).toMatchObject({ code: "INVALID_REQUEST" });
+  expect((await post("/api/games/example/items:search", { product_id: "nope" })).json()).toMatchObject({
+    code: "PRODUCT_NOT_FOUND",
+    status: 422,
+  });
+  expect((await post("/api/games/other/items:search", {})).json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("I3 answers groups; group_by is required", async () => {
+  expect((await post("/api/games/example/items:count", { group_by: "PRODUCT" })).json()).toEqual({
+    groups: [{ key: "note", count: 1 }],
+    total: 1,
+  });
+  expect((await post("/api/games/example/items:count", {})).json()).toMatchObject({
+    code: "INVALID_REQUEST",
+    errors: [{ pointer: "/group_by", code: "REQUIRED" }],
+  });
+});
+
+test("I4 and I5 answer the item and its lineage; unknown items are 404", async () => {
+  expect((await get(`/api/games/example/items/${ID}`)).json()).toEqual(detail);
+  expect((await get("/api/games/example/items/other")).statusCode).toBe(404);
+  expect((await get(`/api/games/example/items/${ID}/lineage`)).json()).toEqual({
+    nodes: [{ id: ID, purged: true }],
+    edges: [],
+  });
+});
+
+test("I6 streams with ETag and caching headers, answers 304 on a match, 404 when the object is gone", async () => {
+  const response = await get(`/api/games/example/items/${ID}/content`);
+  expect(response.statusCode).toBe(200);
+  expect(response.body).toBe("hello");
+  expect(response.headers).toMatchObject({
+    etag: `"${SHA}"`,
+    "cache-control": "private, max-age=31536000, immutable",
+    "content-type": "text/plain",
+    "content-length": "5",
+  });
+  expect(response.headers["content-disposition"]).toContain(encodeURIComponent("件-便签-abc123.txt"));
+  const cached = await get(`/api/games/example/items/${ID}/content`, { "if-none-match": `"x", "${SHA}"` });
+  expect(cached.statusCode).toBe(304);
+  expect((await get(`/api/games/example/items/${ID}/content`, { "if-none-match": "*" })).statusCode).toBe(304);
+  const gone = await get("/api/games/example/items/missing/content");
+  expect(gone.statusCode).toBe(404);
+  expect(gone.json()).toMatchObject({ code: "ITEM_CONTENT_MISSING" });
+  expect((await get(`/api/games/example/items/${ID}/report`)).json()).toMatchObject({ code: "ITEM_HAS_NO_REPORT" });
+});
+
+test("L2 answers the ladder with its ETag", async () => {
+  const response = await get("/api/games/example/grade-ladders/note");
+  expect(response.statusCode).toBe(200);
+  expect(response.headers.etag).toBe('"ladder-etag"');
+  expect(response.json()).toMatchObject({ product_id: "note", source: "NONE", code_default: null });
+});
+
+function form(metadata: string, content: Buffer) {
+  const boundary = "b0undary";
+  const payload = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${metadata}\r\n`),
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="content"; filename="n.txt"\r\nContent-Type: text/plain\r\n\r\n`,
+    ),
+    content,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  return { payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
+}
+
+test("I11 reads the form, writes the objects between the two transactions, answers 201 then 200 with Location", async () => {
+  const metadata = JSON.stringify({ product_id: "note", attributes: { title: "a" }, sources: [], import_key: "first" });
+  const body = form(metadata, Buffer.from("bytes"));
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:import",
+    headers: { ...HOST, "x-client": "CLI", ...body.headers },
+    payload: body.payload,
+  });
+  expect(created.statusCode).toBe(201);
+  expect(created.headers.location).toBe(`/api/games/example/items/${ID}`);
+  expect(created.json()).toEqual(detail);
+  expect(imports.at(-1)).toMatchObject({
+    game_id: "example",
+    metadata: { product_id: "note", import_key: "first" },
+    content: { media_type: "text/plain" },
+    report: null,
+  });
+  expect(Buffer.from(imports.at(-1)?.content.bytes ?? []).toString()).toBe("bytes");
+  expect(written).toEqual(["text/plain:bytes"]);
+
+  const again = form(metadata.replace("first", "again"), Buffer.from("bytes"));
+  const replay = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:import",
+    headers: { ...HOST, "x-client": "CLI", ...again.headers },
+    payload: again.payload,
+  });
+  expect(replay.statusCode).toBe(200);
+});
+
+test("I11: a file over the limit is 413; metadata is validated as the ItemImportMetadata schema", async () => {
+  const big = form(
+    JSON.stringify({ product_id: "note", attributes: {}, sources: [], import_key: "k" }),
+    Buffer.alloc(17, 1),
+  );
+  const tooLarge = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:import",
+    headers: { ...HOST, "x-client": "CLI", ...big.headers },
+    payload: big.payload,
+  });
+  expect(tooLarge.statusCode).toBe(413);
+  expect(tooLarge.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+  const bad = form(JSON.stringify({ product_id: "note", attributes: {}, sources: [] }), Buffer.from("x"));
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:import",
+    headers: { ...HOST, "x-client": "CLI", ...bad.headers },
+    payload: bad.payload,
+  });
+  expect(invalid.statusCode).toBe(400);
+  expect(invalid.json()).toMatchObject({ errors: [{ pointer: "/metadata/import_key", code: "REQUIRED" }] });
+});

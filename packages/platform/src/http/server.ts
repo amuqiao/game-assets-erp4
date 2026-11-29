@@ -1,5 +1,8 @@
 // The HTTP server as every listener builds it: Fastify with zod validation (fastify-zod-openapi compilers), the
-// OpenAPI document when asked, the request context, local access checks and problem+json handling, in that order.
+// OpenAPI document when asked, the request context, local access checks, problem+json handling and the
+// multipart/form-data parser, in that order. Multipart bodies are not attached: a route that accepts one reads its
+// parts with its own limits (`request.parts({ limits })`, e.g. `items:import`, ADR-0018 §3).
+import multipart from "@fastify/multipart";
 import Fastify, { type FastifyServerOptions, LogController } from "fastify";
 import { type FastifyZodOpenApiTypeProvider, serializerCompiler, validatorCompiler } from "fastify-zod-openapi";
 import type { ErrorRegistry } from "../errors/registry.ts";
@@ -55,5 +58,6 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
   await app.register(requestContextPlugin);
   await app.register(localAccessPlugin, options.access ?? {});
   await app.register(problemsPlugin, { errors: options.errors });
+  await app.register(multipart);
   return app;
 }

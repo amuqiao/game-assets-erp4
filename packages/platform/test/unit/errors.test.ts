@@ -70,6 +70,20 @@ describe("field errors from zod", () => {
     ]);
   });
 
+  test("a missing enum or custom field is REQUIRED, not a wrong value", () => {
+    const schema = z.strictObject({
+      kind: z.enum(["A", "B"]),
+      file: z.custom<Uint8Array>((v) => v instanceof Uint8Array, { params: { code: "TYPE_MISMATCH" } }),
+    });
+    expect(issues(schema, {}).map((e) => [e.pointer, e.code])).toEqual([
+      ["/kind", "REQUIRED"],
+      ["/file", "REQUIRED"],
+    ]);
+    expect(issues(schema, { kind: "A", file: "x" }).map((e) => [e.pointer, e.code])).toEqual([
+      ["/file", "TYPE_MISMATCH"],
+    ]);
+  });
+
   test("a prefix names the request part for non-body parameters", () => {
     const result = z.strictObject({ page: z.int() }).safeParse({ page: "x" });
     if (result.success) throw new Error("expected a failure");

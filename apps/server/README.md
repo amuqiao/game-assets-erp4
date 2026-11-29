@@ -15,12 +15,12 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `index.ts` | `MODULES`（`jobs`、`games`）与 `GAMES`（`example`）清单；`assembleHost`（先建 Job 引擎交给模块作 jobs 服务 → 两段装配 + 游戏 Job 适配 → 引擎登记全部类型与队列并冻结） |
+| `index.ts` | `MODULES`（`jobs`、`games`、`items`、`production`）与 `GAMES`（`example`）清单；`assembleHost`（先建 Job 引擎交给模块作 jobs 服务 → 两段装配 + 游戏 Job 适配 → 引擎登记全部类型与队列并冻结） |
 | `jobs/jobs-service.ts` | 模块拿 Job 提交能力的方式：`jobs` 模块的服务（`ctx.use("jobs")`，须在 `depends` 列出 `jobs`），是引擎的只读视图（不含登记、冻结、连接、启动）。引擎在第二段之前创建，全部 build 之后才冻结；冻结前任何调用都抛错 |
 | `jobs/game-jobs.ts` | 游戏 Job 声明 → 引擎类型；游戏只见 `GameContext`，`ctx.fail` 与 `GameFailure` 变成声明的失败码。M1 只运行 PLAIN 叶子，其余种类装配失败（M2 随 `production` 模块接入） |
 | `http/api-app.ts`、`http/system-routes.ts` | api 监听：平台插件 + OpenAPI + 模块路由 + Y1 / Y3 |
 | `system-status.ts` | Y1 的探测：数据库、迁移版本（迁移日志对应的 tag）、对象存储（HeadBucket）、worker 心跳（经引擎 `workerHeartbeats` 读，3 分钟内为 UP）、局域网试玩（M4 之前恒为 `DISABLED`） |
-| `process.ts` | 进程公共部分：严格配置、日志（`ERP4_LOG_PRETTY` 时 stdout 用 pino-pretty，`var/log/<进程>.jsonl` 始终是 JSON）、数据库、对象存储、启动时产品同步、优雅退出 |
+| `process.ts` | 进程公共部分：严格配置、日志（`ERP4_LOG_PRETTY` 时 stdout 用 pino-pretty，`var/log/<进程>.jsonl` 始终是 JSON）、数据库、对象存储、启动时产品同步与阶梯同步（`syncGradeLadders`：两个进程都补齐阶梯行，只有 api 在代码默认变化时重判）、优雅退出 |
 | `openapi.ts` | 离线 api（数据库、对象存储、审计都是一碰就抛错的占位），供 `tooling/export-openapi` 与 http 测试 |
 
 ## 进程
@@ -28,5 +28,5 @@
 | 入口 | 做什么 |
 | --- | --- |
 | `src/migrate.ts`（`./run.sh migrate`） | `migrations/` 的业务迁移、DBOS 系统表、建桶 |
-| `src/api.ts` | 装配、建引擎并 `connect()`（受理用 DBOS 客户端）、产品同步，监听 `ERP4_API_HOST:ERP4_API_PORT`（127.0.0.1:5401）；设置了 `ERP4_PLAY_HOST` 时拒绝启动（局域网网关在 M4） |
-| `src/worker.ts` | 装配、建引擎、产品同步、`launchWorker()`（队列、每分钟定时：对账、心跳、扫描器、线程池） |
+| `src/api.ts` | 装配、建引擎并 `connect()`（受理用 DBOS 客户端）、产品同步、阶梯同步（含重判），监听 `ERP4_API_HOST:ERP4_API_PORT`（127.0.0.1:5401）；设置了 `ERP4_PLAY_HOST` 时拒绝启动（局域网网关在 M4） |
+| `src/worker.ts` | 装配、建引擎、产品同步、阶梯同步（只补齐行，不重判）、`launchWorker()`（队列、每分钟定时：对账、心跳、扫描器、线程池） |

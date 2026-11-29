@@ -1,7 +1,7 @@
 // api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client.
 import { createApiApp } from "../host/http/api-app.ts";
 import { assembleHost } from "../host/index.ts";
-import { jobsSettings, onShutdown, openProcess, syncProducts } from "../host/process.ts";
+import { jobsSettings, onShutdown, openProcess, syncGradeLadders, syncProducts } from "../host/process.ts";
 import { systemStatusProbe } from "../host/system-status.ts";
 
 const parts = openProcess("api", process.env);
@@ -17,6 +17,7 @@ const host = assembleHost({
 const { engine } = host;
 await engine.connect();
 await syncProducts(host, parts);
+await syncGradeLadders(host, parts, { regrade: true });
 
 const app = await createApiApp({
   logger: parts.logger,

@@ -646,13 +646,13 @@
         },
         "additionalProperties": false
       },
-      "ItemRowPage": {
+      "GamePage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ItemRow"
+              "$ref": "#/components/schemas/Game"
             }
           },
           "total": {
@@ -681,129 +681,23 @@
         ],
         "additionalProperties": false
       },
-      "ItemRow": {
+      "Game": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "product_id": {
-            "type": "string"
-          },
           "title": {
             "type": "string"
           },
-          "grade": {
+          "error_prefix": {
             "type": "string"
-          },
-          "recommended": {
-            "type": "boolean"
-          },
-          "thumbnail": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "item_id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "item_id"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "deleted_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purged": {
-            "type": "boolean",
-            "const": false
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "$ref": "#/components/schemas/AttributeValue"
-            }
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "producer_job_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "actions": {
-            "type": "object",
-            "properties": {
-              "delete": {
-                "$ref": "#/components/schemas/ActionState"
-              },
-              "play": {
-                "$ref": "#/components/schemas/ActionState"
-              }
-            },
-            "required": [
-              "delete",
-              "play"
-            ],
-            "additionalProperties": false
           }
         },
         "required": [
           "id",
-          "product_id",
           "title",
-          "grade",
-          "recommended",
-          "thumbnail",
-          "deleted_at",
-          "purged",
-          "attributes",
-          "media_type",
-          "producer_job_id",
-          "created_at",
-          "actions"
-        ],
-        "additionalProperties": false
-      },
-      "ActionState": {
-        "type": "object",
-        "properties": {
-          "allowed": {
-            "type": "boolean"
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "allowed"
+          "error_prefix"
         ],
         "additionalProperties": false
       },
@@ -970,703 +864,6 @@
           "kind",
           "id",
           "name"
-        ],
-        "additionalProperties": false
-      },
-      "ItemCounts": {
-        "type": "object",
-        "properties": {
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "key": {
-                  "type": "string"
-                },
-                "count": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "format": "int64"
-                }
-              },
-              "required": [
-                "key",
-                "count"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0,
-            "format": "int64"
-          }
-        },
-        "required": [
-          "groups",
-          "total"
-        ],
-        "additionalProperties": false
-      },
-      "Item": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "product_id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "grade": {
-            "type": "string"
-          },
-          "recommended": {
-            "type": "boolean"
-          },
-          "thumbnail": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "item_id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "item_id"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "deleted_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purged": {
-            "type": "boolean",
-            "const": false
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "$ref": "#/components/schemas/AttributeValue"
-            }
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "producer_job_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "actions": {
-            "type": "object",
-            "properties": {
-              "delete": {
-                "$ref": "#/components/schemas/ActionState"
-              },
-              "play": {
-                "$ref": "#/components/schemas/ActionState"
-              }
-            },
-            "required": [
-              "delete",
-              "play"
-            ],
-            "additionalProperties": false
-          },
-          "content": {
-            "type": "object",
-            "properties": {
-              "sha256": {
-                "type": "string"
-              },
-              "size_bytes": {
-                "type": "integer",
-                "minimum": 0,
-                "format": "int64"
-              },
-              "media_type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "sha256",
-              "size_bytes",
-              "media_type"
-            ],
-            "additionalProperties": false
-          },
-          "report": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "sha256": {
-                    "type": "string"
-                  },
-                  "size_bytes": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "format": "int64"
-                  },
-                  "media_type": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "sha256",
-                  "size_bytes",
-                  "media_type"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "role": {
-                  "type": "string"
-                },
-                "position": {
-                  "anyOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647,
-                      "format": "int32"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "item": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ItemSummary"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "missing": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "role",
-                "position",
-                "item",
-                "missing"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "id",
-          "product_id",
-          "title",
-          "grade",
-          "recommended",
-          "thumbnail",
-          "deleted_at",
-          "purged",
-          "attributes",
-          "media_type",
-          "producer_job_id",
-          "created_at",
-          "actions",
-          "content",
-          "report",
-          "sources"
-        ],
-        "additionalProperties": false
-      },
-      "ItemSummary": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "product_id": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "grade": {
-                "type": "string"
-              },
-              "recommended": {
-                "type": "boolean"
-              },
-              "thumbnail": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "item_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "item_id"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "deleted_at": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "purged": {
-                "type": "boolean",
-                "const": false
-              }
-            },
-            "required": [
-              "id",
-              "product_id",
-              "title",
-              "grade",
-              "recommended",
-              "thumbnail",
-              "deleted_at",
-              "purged"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "purged": {
-                "type": "boolean",
-                "const": true
-              }
-            },
-            "required": [
-              "id",
-              "purged"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "description": "purged 为 true 时件已永久清除，只剩 id",
-        "type": "object"
-      },
-      "ItemLineage": {
-        "type": "object",
-        "properties": {
-          "nodes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ItemSummary"
-            }
-          },
-          "edges": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "item_id": {
-                  "type": "string"
-                },
-                "source_item_id": {
-                  "type": "string"
-                },
-                "role": {
-                  "type": "string"
-                },
-                "position": {
-                  "anyOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 2147483647,
-                      "format": "int32"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "item_id",
-                "source_item_id",
-                "role",
-                "position"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "nodes",
-          "edges"
-        ],
-        "additionalProperties": false
-      },
-      "ReportDocument": {
-        "type": "object",
-        "properties": {
-          "blocks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReportBlock"
-            }
-          }
-        },
-        "required": [
-          "blocks"
-        ],
-        "additionalProperties": false
-      },
-      "ReportBlock": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "METRIC"
-              },
-              "label": {
-                "type": "string"
-              },
-              "value": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "format": "double"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              },
-              "unit": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "label",
-              "value"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "TABLE"
-              },
-              "title": {
-                "type": "string"
-              },
-              "columns": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string"
-                    },
-                    "label": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "key",
-                    "label"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "rows": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
-                  "additionalProperties": {}
-                }
-              }
-            },
-            "required": [
-              "kind",
-              "columns",
-              "rows"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "LIST"
-              },
-              "title": {
-                "type": "string"
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "required": [
-              "kind",
-              "entries"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "SECTION"
-              },
-              "title": {
-                "type": "string"
-              },
-              "blocks": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ReportBlock"
-                }
-              }
-            },
-            "required": [
-              "kind",
-              "title",
-              "blocks"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "type": "object"
-      },
-      "GradeLadder": {
-        "type": "object",
-        "properties": {
-          "product_id": {
-            "type": "string"
-          },
-          "source": {
-            "$ref": "#/components/schemas/GradeLadderSource"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0,
-            "format": "int64"
-          },
-          "grades": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Grade"
-            }
-          },
-          "code_default": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Grade"
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tombstones": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "actions": {
-            "type": "object",
-            "properties": {
-              "save": {
-                "$ref": "#/components/schemas/ActionState"
-              },
-              "reset": {
-                "$ref": "#/components/schemas/ActionState"
-              }
-            },
-            "required": [
-              "save",
-              "reset"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "required": [
-          "product_id",
-          "source",
-          "revision",
-          "grades",
-          "code_default",
-          "tombstones",
-          "updated_at",
-          "actions"
-        ],
-        "additionalProperties": false
-      },
-      "GradeLadderSource": {
-        "type": "string",
-        "enum": [
-          "CODE",
-          "RUNTIME",
-          "NONE"
-        ]
-      },
-      "Grade": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/Condition"
-              }
-            }
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "groups"
-        ],
-        "additionalProperties": false
-      },
-      "GamePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Game"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0,
-            "format": "int64"
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483647,
-            "format": "int32"
-          },
-          "page_size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483647,
-            "format": "int32"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "page_size"
-        ],
-        "additionalProperties": false
-      },
-      "Game": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "error_prefix": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "error_prefix"
         ],
         "additionalProperties": false
       },
@@ -2488,6 +1685,809 @@
         ],
         "additionalProperties": false
       },
+      "ItemRowPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "ItemRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purged": {
+            "type": "boolean",
+            "const": false
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AttributeValue"
+            }
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "producer_job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "delete": {
+                "$ref": "#/components/schemas/ActionState"
+              },
+              "play": {
+                "$ref": "#/components/schemas/ActionState"
+              }
+            },
+            "required": [
+              "delete",
+              "play"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "title",
+          "grade",
+          "recommended",
+          "thumbnail",
+          "deleted_at",
+          "purged",
+          "attributes",
+          "media_type",
+          "producer_job_id",
+          "created_at",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "ActionState": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "additionalProperties": false
+      },
+      "ItemCounts": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "key",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "groups",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purged": {
+            "type": "boolean",
+            "const": false
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AttributeValue"
+            }
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "producer_job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "delete": {
+                "$ref": "#/components/schemas/ActionState"
+              },
+              "play": {
+                "$ref": "#/components/schemas/ActionState"
+              }
+            },
+            "required": [
+              "delete",
+              "play"
+            ],
+            "additionalProperties": false
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "format": "int64"
+              },
+              "media_type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha256",
+              "size_bytes",
+              "media_type"
+            ],
+            "additionalProperties": false
+          },
+          "report": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "format": "int64"
+                  },
+                  "media_type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sha256",
+                  "size_bytes",
+                  "media_type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647,
+                      "format": "int32"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemSummary"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "missing": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "role",
+                "position",
+                "item",
+                "missing"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "title",
+          "grade",
+          "recommended",
+          "thumbnail",
+          "deleted_at",
+          "purged",
+          "attributes",
+          "media_type",
+          "producer_job_id",
+          "created_at",
+          "actions",
+          "content",
+          "report",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "ItemSummary": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "product_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "grade": {
+                "type": "string"
+              },
+              "recommended": {
+                "type": "boolean"
+              },
+              "thumbnail": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "item_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "item_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "purged": {
+                "type": "boolean",
+                "const": false
+              }
+            },
+            "required": [
+              "id",
+              "product_id",
+              "title",
+              "grade",
+              "recommended",
+              "thumbnail",
+              "deleted_at",
+              "purged"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "purged": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "id",
+              "purged"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "purged 为 true 时件已永久清除，只剩 id",
+        "type": "object"
+      },
+      "ItemLineage": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "source_item_id": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647,
+                      "format": "int32"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "item_id",
+                "source_item_id",
+                "role",
+                "position"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "additionalProperties": false
+      },
+      "ReportDocument": {
+        "type": "object",
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportBlock"
+            }
+          }
+        },
+        "required": [
+          "blocks"
+        ],
+        "additionalProperties": false
+      },
+      "ReportBlock": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "METRIC"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "unit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "TABLE"
+              },
+              "title": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "columns",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "LIST"
+              },
+              "title": {
+                "type": "string"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "entries"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "SECTION"
+              },
+              "title": {
+                "type": "string"
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReportBlock"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "title",
+              "blocks"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "type": "object"
+      },
+      "GradeLadder": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GradeLadderSource"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grade"
+            }
+          },
+          "code_default": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Grade"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tombstones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "save": {
+                "$ref": "#/components/schemas/ActionState"
+              },
+              "reset": {
+                "$ref": "#/components/schemas/ActionState"
+              }
+            },
+            "required": [
+              "save",
+              "reset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "product_id",
+          "source",
+          "revision",
+          "grades",
+          "code_default",
+          "tombstones",
+          "updated_at",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "GradeLadderSource": {
+        "type": "string",
+        "enum": [
+          "CODE",
+          "RUNTIME",
+          "NONE"
+        ]
+      },
+      "Grade": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Condition"
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "groups"
+        ],
+        "additionalProperties": false
+      },
       "JobPage": {
         "type": "object",
         "properties": {
@@ -3214,6 +3214,393 @@
     }
   },
   "paths": {
+    "/api/games": {
+      "get": {
+        "operationId": "listGames",
+        "summary": "游戏（顶栏切游戏）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/products": {
+      "get": {
+        "operationId": "listProducts",
+        "summary": "产品与属性声明（停用的产品也返回）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/job-types": {
+      "get": {
+        "operationId": "listJobTypes",
+        "summary": "Job 类型（本游戏与平台的，含参数 schema 与内嵌偏好）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobTypePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/presets": {
+      "get": {
+        "operationId": "listPresets",
+        "summary": "预设（快捷生产、预填）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/error-codes": {
+      "get": {
+        "operationId": "listErrorCodes",
+        "summary": "错误码（平台、模块与本游戏的；失败码说明）",
+        "tags": [
+          "games"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorCodePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/games/{game_id}/items:search": {
       "post": {
         "operationId": "searchItems",
@@ -3858,393 +4245,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GradeLadder"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求不合法（INVALID_REQUEST）",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务内部错误",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/games": {
-      "get": {
-        "operationId": "listGames",
-        "summary": "游戏（顶栏切游戏）",
-        "tags": [
-          "games"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page_size"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GamePage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求不合法（INVALID_REQUEST）",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务内部错误",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/games/{game_id}/products": {
-      "get": {
-        "operationId": "listProducts",
-        "summary": "产品与属性声明（停用的产品也返回）",
-        "tags": [
-          "games"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page_size"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "game_id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求不合法（INVALID_REQUEST）",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务内部错误",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/games/{game_id}/job-types": {
-      "get": {
-        "operationId": "listJobTypes",
-        "summary": "Job 类型（本游戏与平台的，含参数 schema 与内嵌偏好）",
-        "tags": [
-          "games"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page_size"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "game_id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobTypePage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求不合法（INVALID_REQUEST）",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务内部错误",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/games/{game_id}/presets": {
-      "get": {
-        "operationId": "listPresets",
-        "summary": "预设（快捷生产、预填）",
-        "tags": [
-          "games"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page_size"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "game_id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PresetPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求不合法（INVALID_REQUEST）",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务内部错误",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/games/{game_id}/error-codes": {
-      "get": {
-        "operationId": "listErrorCodes",
-        "summary": "错误码（平台、模块与本游戏的；失败码说明）",
-        "tags": [
-          "games"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 2147483647,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "format": "int32"
-            },
-            "in": "query",
-            "name": "page_size"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "game_id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorCodePage"
                 }
               }
             }

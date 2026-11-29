@@ -22,6 +22,20 @@
       "when": 1795894453779,
       "tag": "0002_attempt_cost_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795917110523,
+      "tag": "0003_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795917111014,
+      "tag": "0004_items_fillfactor",
+      "breakpoints": true
     }
   ]
 }

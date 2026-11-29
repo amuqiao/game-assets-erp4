@@ -10,6 +10,7 @@ import {
   type Tx,
 } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
+import type { DeactivatedProduct } from "../contract/index.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
 import {
   type GameView,
@@ -56,6 +57,19 @@ export async function listProducts(
       deactivated_at: row.deactivated_at === null ? null : row.deactivated_at.toISOString(),
     }));
   return pageOfAll([...active, ...gone], query);
+}
+
+/** Registered products of the game that the code no longer declares (an unknown game has none). */
+export async function deactivatedProducts(
+  tx: Tx,
+  registry: FrozenRegistry,
+  registrations: ProductRegistrations,
+  gameId: string,
+): Promise<DeactivatedProduct[]> {
+  const declared = new Set((registry.game(gameId)?.products ?? []).map((p) => p.id));
+  return (await registrations.listGame(tx, gameId))
+    .filter((row) => !declared.has(row.product_id))
+    .map((row) => row.declaration);
 }
 
 /** The game's own types in declaration order, then the platform modules' types (every type no game declares). */

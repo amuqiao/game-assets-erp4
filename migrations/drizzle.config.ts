@@ -7,6 +7,6 @@ export default defineConfig({
   dialect: "postgresql",
   schema: ["../packages/platform/src/tables.ts", "../packages/jobs/src/tables.ts", "../modules/*/tables.ts"],
   out: "./sql",
-  schemaFilter: ["audit", "jobs", "games"],
+  schemaFilter: ["audit", "jobs", "games", "items"],
   migrations: { schema: "drizzle", table: "migrations" },
 });

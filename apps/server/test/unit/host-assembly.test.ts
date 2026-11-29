@@ -18,10 +18,19 @@ const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and the example game; the engine types are the example's adapted Job", () => {
-    const host = assembleHost({ platform, settings: { jobs: { compute_threads: 1 } }, engine });
-    expect([...host.assembled.services.keys()]).toEqual(["jobs", "games"]);
-    // Modules build dependencies first, ties in listing order: jobs, items, games, production.
+    const host = assembleHost({
+      platform,
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      engine,
+    });
+    expect([...host.assembled.services.keys()]).toEqual(["jobs", "games", "items"]);
+    // Modules build dependencies first, ties in listing order: jobs, games, items (depends on games), production.
     expect(host.assembled.routes.map((r) => `${r.owner} ${r.value.method} ${r.value.url}`)).toEqual([
+      "module games GET /api/games",
+      "module games GET /api/games/:game_id/products",
+      "module games GET /api/games/:game_id/job-types",
+      "module games GET /api/games/:game_id/presets",
+      "module games GET /api/games/:game_id/error-codes",
       "module items POST /api/games/:game_id/items::search",
       "module items POST /api/games/:game_id/items::count",
       "module items POST /api/games/:game_id/items::import",
@@ -30,11 +39,6 @@ describe("assembleHost", () => {
       "module items GET /api/games/:game_id/items/:item_id/content",
       "module items GET /api/games/:game_id/items/:item_id/report",
       "module items GET /api/games/:game_id/grade-ladders/:product_id",
-      "module games GET /api/games",
-      "module games GET /api/games/:game_id/products",
-      "module games GET /api/games/:game_id/job-types",
-      "module games GET /api/games/:game_id/presets",
-      "module games GET /api/games/:game_id/error-codes",
       "module production GET /api/games/:game_id/jobs",
       "module production POST /api/games/:game_id/jobs",
       "module production GET /api/games/:game_id/jobs/:job_id",
@@ -50,7 +54,11 @@ describe("assembleHost", () => {
   });
 
   test("the games module received the jobs service: a view of the engine, frozen with every assembled type", () => {
-    const host = assembleHost({ platform, settings: { jobs: { compute_threads: 1 } }, engine });
+    const host = assembleHost({
+      platform,
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      engine,
+    });
     const service = host.assembled.services.get("jobs") as JobsService;
     expect(Object.keys(service).sort()).toEqual(
       ["admit", "cancel", "readAttempts", "readJob", "retry", "setHandled", "types", "validate"].sort(),
@@ -174,7 +182,7 @@ describe("game Job adapters", () => {
   test("the host assembles and freezes a game with production, batch and orchestrated types", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 } },
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       games: [validGame()],
     });

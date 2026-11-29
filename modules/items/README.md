@@ -1,31 +1,84 @@
 # @erp4/mod-items
 
-件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
+件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
 
-> 状态：M2 第 1 步（合同先行）。路由与 schema 已声明，处理函数一律返回 501 `NOT_IMPLEMENTED`；表、用例、服务在 M2 第 2 步。
+> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。
 
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-items` | 共享 schema：`ItemSummary`、`ItemRow`、`ItemQuery`（及 `itemFilters`）、`Condition`、`AttributeValue`、`SortOrder` | host、其他模块（Job 产出、册格候选等复用同一组件） |
-| `@erp4/mod-items/module` | `itemsModule`（`depends: []`） | 只有 host |
+| `@erp4/mod-items` | 共享 schema（`ItemSummary`、`ItemRow`、`ItemQuery`、`itemFilters`、`Condition`、`AttributeValue`、`SortOrder`）；服务接口 `ItemsService` 与它的类型（`CreateItemsInput`、`NewItem`、`ItemSourceInput`、`AliveItem`、`GradeLadderSnapshot`、`FrozenGrade`、`MatchGradeInput`、`GradeMatch`、`LadderSyncReport`） | host、其他模块 |
+| `@erp4/mod-items/module` | `itemsModule`（`depends: ["games"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
+| `@erp4/mod-items/tables` | `items` schema 的表 | 只有迁移 |
+
+依赖 `games`：已离开代码的产品，其件仍要显示标题、按属性类型读取，声明取自 `GamesService.deactivatedProducts`（最后一次同步的声明）。
+
+## 服务（`ItemsService`，host 注入给依赖 `items` 的模块）
+
+| 方法 | 用途 |
+| --- | --- |
+| `createItems(tx, input)` | 产件结果事务内建件，返回件 id（按输入顺序）。锁序固定：阶梯行 `FOR SHARE` → 插入件与来源 → 台账置空 `unreferenced_since`；档位从锁住的阶梯行读规则；来源件不再加锁（受理时已锁）。错误：`PRODUCT_NOT_FOUND` / `PRODUCT_DEACTIVATED`、`ITEM_ATTRIBUTE_INVALID`、`MEDIA_TYPE_NOT_ALLOWED`、`VALIDATION_FAILED`（来源，指针 `/items/<i>/sources/<j>/…`）、`ITEM_CONTENT_MISSING`（台账行已被回收：重跑步骤） |
+| `registerBlob(tx, { sha256, size_bytes })` | 步骤在独立小事务里登记台账并提交，之后再写对象：新行 `unreferenced_since = now()`，无引用的行刷新时间，有引用的行保持空 |
+| `putBlob(bytes, media_type)` | 登记之后写对象（已存在则不写，幂等） |
+| `lockAlive(tx, game_id, ids)` | `SELECT … FOR SHARE`（按 id 排序），返回在库（未删）的件 `{ id, product_id }`；不在的不返回 |
+| `gradeLadderSnapshot(tx, game_id, product_id)` | 当前生效规则（不加锁），供受理时冻结进 Job 依据；纯 JSON |
+| `matchGrade(tx, { snapshot, target_grade, item_ids })` | 用冻结快照判定一批件是否命中目标档位，与判档同一编译器（`SELECT id, (CASE …) = target`） |
+| `summaries(tx, game_id, ids)` | 按输入顺序的 `ItemSummary`，已清除的为 `{ id, purged: true }` |
+| `syncGradeLadders(tx, { regrade })` | 启动任务：给每个声明的产品补齐阶梯行；`regrade: true`（只有 api）时逐行 `FOR UPDATE`，代码默认的摘要不同才写新快照并单条 `UPDATE … CASE` 重判该产品全部件（含已删除）；按 `(game, product)` 顺序加锁 |
 
 ## 接口
 
 | # | 路径 | 说明 |
 | --- | --- | --- |
-| I2 | `POST /api/games/{game_id}/items:search` | `ItemQuery` → `Page<ItemRow>`（只读 POST） |
-| I3 | `POST /api/games/{game_id}/items:count` | `ItemCountQuery`（筛选 + `group_by`）→ `ItemCounts` |
-| I4 | `GET /api/games/{game_id}/items/{item_id}` | `Item` |
-| I5 | `GET /api/games/{game_id}/items/{item_id}/lineage` | `ItemLineage` |
-| I6 | `GET /api/games/{game_id}/items/{item_id}/content` | 字节流（`*/*`），`If-None-Match` → `304` |
-| I7 | `GET /api/games/{game_id}/items/{item_id}/report` | 字节流；`application/vnd.erp4.report+json` 时为 `ReportDocument` |
-| I11 | `POST /api/games/{game_id}/items:import` | `multipart/form-data`（`metadata` + `content` + 可选 `report`）→ `201` / `200` + `Item` |
-| L2 | `GET /api/games/{game_id}/grade-ladders/{product_id}` | `GradeLadder` |
+| I2 | `POST /api/games/{game_id}/items:search` | `ItemQuery` → `Page<ItemRow>`；不带 `id[]` 时排除已删件，带 `id[]` 时含已删件；默认排序 `-created_at`，末尾追加 `id` 决胜（方向随 `created_at`）；按属性排序 `NULLS LAST`（缺值与类型不符的值排最后），ENUM 按声明顺序；按标题排序须给 `product_id`；`q` 匹配标题属性（不分大小写，`%`、`_` 按字面）或 ≥6 位十六进制的 id 后缀 |
+| I3 | `POST /api/games/{game_id}/items:count` | `group_by = PRODUCT` 忽略 `product_id`、不得带 `conditions` / `grade`；`GRADE` 须给 `product_id`，忽略 `grade`；`total` 为各组之和 |
+| I4 | `GET /api/games/{game_id}/items/{item_id}` | `Item`；直接来源按角色声明顺序与 `position` 排；已清除的来源为 `{ id, purged: true }` 且 `missing = true` |
+| I5 | `GET /api/games/{game_id}/items/{item_id}/lineage` | 递归 CTE，不限层数；单件角色 `position` 为 `null` |
+| I6 / I7 | `…/content`、`…/report` | 经对象存储流式转发；`ETag: "<sha256>"`、`Cache-Control: private, max-age=31536000, immutable`、`Content-Disposition`（「件-<名称>-<短码>.<扩展名>」，报告名带「-报告」，未知媒体类型扩展名为 `bin`）；`If-None-Match`（弱比较，`*` 亦可）命中 → `304`；对象不在 → `404 ITEM_CONTENT_MISSING`；无报告 → `404 ITEM_HAS_NO_REPORT` |
+| I11 | `POST /api/games/{game_id}/items:import` | `multipart/form-data`：`metadata`（JSON 字段）、`content`、可选 `report`（文件部分，部分的 `Content-Type` 即媒体类型）。顺序：登记台账（独立事务）→ 写对象 → 建件事务（导入键 advisory lock → 同键同内容 `200`、异内容 `409 IMPORT_KEY_CONFLICT` → 阶梯行 `FOR SHARE` → 来源件 `FOR SHARE` → 建件）；`validate_content` 在登记前执行；单个文件超过上限 `413`；记操作记录 `ITEM_IMPORT` |
+| L2 | `GET /api/games/{game_id}/grade-ladders/{product_id}` | `GradeLadder` + `ETag`（修订号、代码默认摘要与规则摘要）；无规则 `source = NONE`；`tombstones = []`、`updated_at = null`（运行时保存在 M5） |
 
-schema 约定：`ItemSummary` 按 `purged` 判别，永久清除的件只剩 `id`；`Condition` 按 `op` 判别（`EXISTS` 无 `value`，`EQ` / `CONTAINS` 标量，`IN` / `NOT_IN` 非空数组，`RANGE` / `LENGTH` 为 `{ min?, max? }`，至少给一个）；`ItemQuery.sort` 是枚举数组，同一字段只能出现一次。
+`actions`：`delete` 只判本模块自己的持有者（未删的派生件）与已删；Job 原料、册等其他模块的持有者随 M5 的删除接口接入。`play` 看游戏是否有声明该产品、用途含 `PLAY` 的试玩器。
+
+## 表（迁移 `migrations/sql/0003_items.sql`、`0004_items_fillfactor.sql`）
+
+### `items.items`
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `uuid` PK | UUIDv7，应用生成 |
+| `game_id`、`product_id` | `text` | 跨模块只存 id |
+| `attributes` | `jsonb` | 按声明类型；可选属性缺值时不写键（不存 JSON `null`）；`CHECK jsonb_typeof = 'object'` |
+| `content_sha256`、`content_size_bytes`、`media_type` | `text`、`bigint`、`text` | 原件引用；`media_type` 是原件媒体类型的列（缩略图递归按它过滤） |
+| `report_sha256`、`report_size_bytes`、`report_media_type` | 可空 | 三者同空同有（`CHECK`） |
+| `grade` | `text` | 档位 id 或保留值 `UNGRADED` / `PENDING` |
+| `recommended` | `boolean` | 建件后不变 |
+| `producer_job_id` | `uuid` 可空 | 只用于来源链与件详情；Job 产出只认 `jobs.job_outputs` |
+| `import_key` | `text` 可空 | 导入业务键，`(game_id, import_key)` 唯一 |
+| `created_at` | `timestamptz` | 建件事务时间 |
+| `deleted_at`、`deletion_generation` | | 软删除（ADR-0020，M5） |
+
+索引：`(game_id, product_id, created_at)`、`(game_id, created_at, id)`、`attributes` GIN（`jsonb_path_ops`：条件只用 `@>`，`EQ / IN` 编译为它）、`content_sha256`；稀疏列用部分索引（无值的行不进索引，重判与导入少写索引）：`producer_job_id`、`report_sha256`、唯一 `(game_id, import_key)`。`grade` 刻意不进任何索引、表 `fillfactor = 50`（手写迁移 0004）：重判的 `UPDATE` 走堆内更新（HOT），不重写索引项，十万件重判从约 2.5 秒降到约 1.5 秒（本机单跑）；按档位筛选与计数走 `(game_id, product_id, created_at)` 后在行上过滤，十万级以内可接受。
+
+### `items.item_sources`
+
+主键 `(item_id, role, position)`；`position ≥ 0`，单件角色存 0；`item_id` → `items.items`（`ON DELETE CASCADE`）；`source_item_id` 不建外键（清除后摘要为 `{ id, purged: true }`）；索引 `source_item_id`（派生件、持有者）。
+
+### `items.blobs`（原件台账）
+
+`sha256` PK（不含媒体类型，`CHECK` 64 位小写十六进制）、`size_bytes`、`unreferenced_since`（有引用为空）；部分索引 `unreferenced_since IS NOT NULL`。回收：`FOR UPDATE SKIP LOCKED` 锁过期行 → 删对象 → 删行 → 提交（`application/reclaim-blobs.ts`，M5 注册为平台系统定时，目前只有测试调用）。
+
+### `items.grade_ladders`
+
+主键 `(game_id, product_id)`；`source`（`CODE` / `NONE`，M5 加 `RUNTIME`）、`grades`（生效规则快照，`Grade[]`）、`digest`（`{ source, grades }` 的规范 JSON SHA-256）、`revision`（规则每变一次加 1）。建件 `FOR SHARE`、启动重判（与 M5 保存）`FOR UPDATE`。
+
+## 条件编译（`infrastructure/sql/conditions.ts`）
+
+查询、建件判档、启动重判与 `matched` 共用：一切转换放在 `CASE WHEN jsonb_typeof(…)` 守卫内（INTEGER 另要求整值），类型不符按缺失；`EQ / IN / NOT_IN` 用 jsonb 包含比较（`1` 与 `1.0` 相等，`"1"` 不等于 `1`）；缺失不满足任何条件（含 `NOT_IN`）；来源路径经单件角色联 `item_sources`，同一路径的条件在同一个来源件上判定（一个 `EXISTS`）；字符串长度按码点（`char_length`），与属性校验一致。
 
 ## 测试
 
-- `apps/server/test/http/api.test.ts`：路由已注册、请求按 schema 校验、处理函数返回 501（第 2 步实现时改为真实断言）。
+- `test/unit`：属性校验、条件的路径解析与 op / value 校验、来源校验、缩略图平局、摘要、下载文件名。
+- `test/http`：路由（伪造用例与对象存储）的成功、校验失败、`304`、`ETag`、`Location`、导入表单与 `413`。
+- `test/integration`：条件类型矩阵（每种类型 × 每种 op、缺失、旧件类型不符、DECIMAL 边界、LIST、ENUM、来源路径）与判档 / `matched` 同一编译器；分页稳定（同一 `created_at` 的 20 件）、按属性排序缺值最后、搜索与计数、来源链与缩略图、已停用产品；竞态（`lockAlive` 与删件、建件与阶梯行、台账回收与登记、回收与建件）；启动阶梯同步（api 与 worker 并发只重判一次）与十万件重判性能（≤ 5 秒）；导入与下载经 Fastify 落到 PostgreSQL 与 MinIO。

@@ -1,5 +1,5 @@
 // Request and response schemas of the items routes (ADR-0040 §2.3) that no other module reuses.
-import { ActionState } from "@erp4/platform";
+import { ActionState, isUploadedPart, type UploadedPart } from "@erp4/platform";
 import { z } from "zod";
 import { AttributeValue, Condition, ItemRow, ItemSummary, itemFilters } from "../contract/schemas.ts";
 
@@ -125,7 +125,32 @@ export const ItemImportMetadata = z
   })
   .meta({ id: "ItemImportMetadata" });
 
-/** `items:import` body (multipart/form-data): metadata, content and an optional report. */
+/** JSON text (a multipart field) → the value; text that is not JSON is left for the schema to reject. */
+function jsonFromText(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/** A file part of the form; published as binary. A missing part reads as REQUIRED (the platform's mapping). */
+const FilePart = z
+  .custom<UploadedPart>(isUploadedPart, {
+    params: { code: "TYPE_MISMATCH" },
+    error: "应为文件（带文件名的表单部分）",
+  })
+  .meta({ override: { type: "string", format: "binary" } });
+
+/**
+ * `items:import` body (multipart/form-data): `metadata` (a JSON field), `content` and an optional `report` (files whose
+ * part `Content-Type` is the media type). The route reads the parts into this shape before validation.
+ */
 export const ItemImportForm = z
-  .strictObject({ metadata: ItemImportMetadata, content: Binary, report: Binary.optional() })
+  .strictObject({
+    metadata: z.preprocess(jsonFromText, ItemImportMetadata),
+    content: FilePart,
+    report: FilePart.optional(),
+  })
   .meta({ id: "ItemImportForm" });

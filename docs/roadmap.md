@@ -143,7 +143,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **技术自裁（记录）**
 - 参数表单只用 rjsf 遍历 schema；游戏接入页的入参字段表是只读说明，保留一层展开，不为共用而自写遍历器。
 - 搜索参数用路由的 zod 校验，失败进路由错误页并给「清除参数」链接。
-- 属性条件编译到 `attributes` jsonb（按声明类型转换后比较）；索引：`(game_id, product_id, grade, created_at)` 与 `attributes` 的 GIN。
+- 属性条件编译到 `attributes` jsonb（按声明类型转换后比较）；索引：`(game_id, product_id, created_at)`（不含 `grade`，使重判走 HOT 堆内更新；表 `fillfactor = 50`）与 `attributes` 的 GIN（`jsonb_path_ops`），`producer_job_id` 等为部分索引；十万件重判实测单独 1.3 s、整套并发 2.4 s（门槛 5 s）。
 - 子 agent：按步委派实现（同 M1），主 agent 复跑验证并整合；第 2、3 步开工前派一个只读子 agent 对抗审查数据模型与产件接线。
 
 **新增依赖（2026-11-29 用户同意）**：`@ant-design/icons` 6.3.4 作为 `apps/web` 直接依赖，用于按钮与产品 `appearance` 图标（`AppearanceIcon` 映射）。它已是 antd 6.7.2 的依赖（锁文件里同一版本），改为直接依赖不新增代码。

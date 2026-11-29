@@ -19,7 +19,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, type Host } from "../../host/index.ts";
 import type { JobsService } from "../../host/jobs/jobs-service.ts";
-import { syncProducts } from "../../host/process.ts";
+import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
 const HOST = { host: "127.0.0.1:5401" };
@@ -43,12 +43,13 @@ beforeAll(async () => {
   const audit = createAudit();
   host = assembleHost({
     platform: { database, storage, audit, logger },
-    settings: { jobs: { compute_threads: 1 } },
+    settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
   });
   engine = host.engine;
   await engine.launchWorker();
   await syncProducts(host, { database, logger } as Parameters<typeof syncProducts>[1]);
+  await syncGradeLadders(host, { database, logger } as Parameters<typeof syncGradeLadders>[1], { regrade: true });
   jobs = host.assembled.services.get("jobs") as JobsService;
   app = await createApiApp({
     logger,
@@ -138,11 +139,26 @@ test("G2 shows the synced example product and G3 its Job type", async () => {
   });
 });
 
+test("the items routes run on the assembled host: a ladder row per product, an empty search", async () => {
+  const ladder = await get("/api/games/example/grade-ladders/note");
+  expect(ladder.statusCode).toBe(200);
+  expect(ladder.headers.etag).toBeTruthy();
+  expect(ladder.json()).toMatchObject({ product_id: "note", source: "NONE", grades: [], code_default: null });
+  const search = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:search",
+    headers: { host: "127.0.0.1:5401", "x-client": "CLI" },
+    payload: { product_id: "note", conditions: [{ attribute: "lines", op: "RANGE", value: { min: 1 } }] },
+  });
+  expect(search.statusCode).toBe(200);
+  expect(search.json()).toEqual({ items: [], total: 0, page: 1, page_size: 50 });
+});
+
 test("Y1 reports database with the migration version, object storage and the worker heartbeat as UP", async () => {
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0002_attempt_cost_keys" },
+    database: { status: "UP", migration_version: "0004_items_fillfactor" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

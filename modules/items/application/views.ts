@@ -1,0 +1,127 @@
+// Item representations (ADR-0040 §1.3, §2.3): summaries, list rows and details, with the title read from the product's
+// title attribute, the thumbnail computed on read (one query per batch) and `actions` judged the same way for rows and
+// details (one holder query per batch).
+import type { ActionState, ErrorRegistry, Tx } from "@erp4/platform";
+import type { GameDeclaration } from "@erp4/sdk";
+import type { ItemRow, ItemSummary } from "../contract/index.ts";
+import type { Catalog } from "../domain/products.ts";
+import { roleIndex } from "../domain/products.ts";
+import { type ImageCandidate, pickThumbnail } from "../domain/thumbnail.ts";
+import type { ItemRecord, ItemStore } from "./ports.ts";
+
+type LiveSummary = Extract<ItemSummary, { purged: false }>;
+
+/** The title attribute's value; an old item whose value no longer is a string shows an empty title. */
+export function titleOf(catalog: Catalog, record: Pick<ItemRecord, "product_id" | "attributes">): string {
+  const product = catalog.product(record.product_id);
+  if (product === undefined) throw new Error(`Item of unknown product ${catalog.game_id}/${record.product_id}`);
+  const value = record.attributes[product.title_attribute];
+  return typeof value === "string" ? value : "";
+}
+
+/** The thumbnail item of each root (ADR-0024 §4), from one query over the batch. */
+export async function thumbnailsOf(
+  tx: Tx,
+  items: ItemStore,
+  catalog: Catalog,
+  roots: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  const byRoot = new Map<string, ImageCandidate[]>(roots.map((id) => [id, []]));
+  if (roots.length === 0) return new Map();
+  for (const row of await items.imageCandidates(tx, roots)) {
+    byRoot.get(row.root)?.push({
+      item_id: row.item_id,
+      hops: row.hops.map((h) => ({
+        role_index: roleIndex(catalog.product(h.product_id), h.role),
+        role: h.role,
+        position: h.position,
+      })),
+    });
+  }
+  return new Map([...byRoot].map(([root, candidates]) => [root, pickThumbnail(candidates)]));
+}
+
+export function summaryOf(catalog: Catalog, record: ItemRecord, thumbnail: string | null): LiveSummary {
+  return {
+    id: record.id,
+    product_id: record.product_id,
+    title: titleOf(catalog, record),
+    grade: record.grade,
+    recommended: record.recommended,
+    thumbnail: thumbnail === null ? null : { item_id: thumbnail },
+    deleted_at: record.deleted_at?.toISOString() ?? null,
+    purged: false,
+  };
+}
+
+/** Summaries of `ids` in input order; ids with no row (purged, or never existed) are `{ id, purged: true }`. */
+export async function summariesOf(
+  tx: Tx,
+  items: ItemStore,
+  catalog: Catalog,
+  ids: readonly string[],
+  isItemId: (id: string) => boolean,
+): Promise<ItemSummary[]> {
+  const records = await items.records(tx, catalog.game_id, ids.filter(isItemId));
+  const byId = new Map(records.map((r) => [r.id, r]));
+  const thumbnails = await thumbnailsOf(
+    tx,
+    items,
+    catalog,
+    records.map((r) => r.id),
+  );
+  return ids.map((id) => {
+    const record = byId.get(id);
+    return record === undefined
+      ? { id, purged: true as const }
+      : summaryOf(catalog, record, thumbnails.get(id) ?? null);
+  });
+}
+
+function refused(errors: ErrorRegistry, code: string): ActionState {
+  const definition = errors.get(code);
+  if (definition === undefined) throw new Error(`Action reason ${code} is not a registered error code`);
+  return { allowed: false, reason_code: code, reason: definition.title };
+}
+
+/**
+ * `delete` and `play` (ADR-0040 §2.3). Holders are the items module's own (live derived items); the holders other
+ * modules register (Job inputs, albums) join with the delete endpoint in M5.
+ */
+export function actionsOf(
+  errors: ErrorRegistry,
+  game: GameDeclaration,
+  record: ItemRecord,
+  held: boolean,
+): ItemRow["actions"] {
+  if (record.deleted_at !== null)
+    return { delete: refused(errors, "ITEM_DELETED"), play: refused(errors, "ITEM_DELETED") };
+  const playable = (game.players ?? []).some((p) => p.uses.includes("PLAY") && p.products.includes(record.product_id));
+  return {
+    delete: held ? refused(errors, "ITEM_HAS_HOLDERS") : { allowed: true },
+    play: playable ? { allowed: true } : refused(errors, "PRODUCT_HAS_NO_PLAYER"),
+  };
+}
+
+/** List rows for `records` (any order kept), with thumbnails and actions computed for the batch. */
+export async function rowsOf(
+  tx: Tx,
+  deps: { readonly items: ItemStore; readonly errors: ErrorRegistry },
+  game: GameDeclaration,
+  catalog: Catalog,
+  records: readonly ItemRecord[],
+): Promise<ItemRow[]> {
+  const ids = records.map((r) => r.id);
+  const [thumbnails, held] = [
+    await thumbnailsOf(tx, deps.items, catalog, ids),
+    await deps.items.withLiveDerived(tx, ids),
+  ];
+  return records.map((record) => ({
+    ...summaryOf(catalog, record, thumbnails.get(record.id) ?? null),
+    attributes: record.attributes as ItemRow["attributes"],
+    media_type: record.content.media_type,
+    producer_job_id: record.producer_job_id,
+    created_at: record.created_at.toISOString(),
+    actions: actionsOf(deps.errors, game, record, held.has(record.id)),
+  }));
+}
