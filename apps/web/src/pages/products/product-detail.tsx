@@ -1,18 +1,21 @@
-// A product in 产品与档位's drawer (ADR-0036 §2 产品详情): its attribute declarations, source roles and grade ladder
-// (L2), read-only — each grade's condition groups described in Chinese (groups joined by 「或」, conditions inside a
-// group by 「且」, ADR-0023 §4) — with the item count of every grade (`items:count` by grade). Editing, trying out and
-// resetting the ladder arrive in M5.
+// 产品与档位抽屉里的产品（ADR-0036 §2 产品详情）：属性声明、来源角色与档位阶梯（L2）——每档的条件组用中文描述（组间
+// 「或」、组内「且」，ADR-0023 §4）——以及各档件数（`items:count` 按档位）。「编辑」（按 `actions.save`）把阶梯切换成
+// 编辑器（`ladder-editor.tsx`：L3 保存、L5 试算）；「回到默认」（按 `actions.reset`）是 L4。运行时阶梯因代码变化失效时，
+// 显示它的配置问题（Y2 `GRADE_LADDER_INVALID`：件为待判定）。
 import { Link } from "@tanstack/react-router";
-import { Alert, Card, Descriptions, Flex, Skeleton, Table, Typography } from "antd";
-import type { ReactNode } from "react";
+import { Alert, App, Button, Card, Descriptions, Flex, Popconfirm, Skeleton, Table, Tooltip, Typography } from "antd";
+import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
+import { useConfigIssues } from "../../api/queries/config-issues.ts";
 import type { AttributeDeclaration, Product } from "../../api/queries/games.ts";
-import { type GradeLadder, useGradeLadder, useItemCounts } from "../../api/queries/items.ts";
+import { isStaleLadder, useLadderHead, useResetLadder } from "../../api/queries/grade-ladders.ts";
+import { type GradeLadder, useItemCounts } from "../../api/queries/items.ts";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { ATTRIBUTE_SOURCE, ATTRIBUTE_TYPE, GRADE_LADDER_SOURCE, RESERVED_GRADES } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { type ConditionField, conditionFields, describeCondition } from "../../lib/conditions.ts";
 import { formatNumber, formatRange } from "../../lib/format.ts";
+import { LadderEditor } from "./ladder-editor.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
@@ -48,12 +51,41 @@ function Ladder({
   readonly product: Product;
   readonly products: readonly Product[];
 }) {
-  const ladder = useGradeLadder(gameId, product.id);
+  const { message } = App.useApp();
+  const head = useLadderHead(gameId, product.id);
   const counts = useItemCounts(gameId, { group_by: "GRADE", product_id: product.id });
-  if (ladder.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
-  if (ladder.isError) return <Alert type="error" showIcon title={errorTitle(ladder.error)} />;
+  const issues = useConfigIssues(gameId);
+  const reset = useResetLadder(gameId, product.id);
+  const [editing, setEditing] = useState(false);
+  if (head.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
+  if (head.isError) return <Alert type="error" showIcon title={errorTitle(head.error)} />;
   if (counts.isError) return <Alert type="error" showIcon title={errorTitle(counts.error)} />;
   const fields = conditionFields(product, products);
+  const { ladder: data, etag } = head.data;
+  if (editing)
+    return (
+      <LadderEditor
+        // 重新加载带来新的 ETag：在重读的阶梯上重开编辑器。
+        key={etag}
+        gameId={gameId}
+        productId={product.id}
+        head={head.data}
+        fields={fields}
+        onReload={() => void head.refetch()}
+        onDone={() => setEditing(false)}
+      />
+    );
+  const broken = issues.data?.items.filter(
+    (issue) => issue.object?.kind === "GRADE_LADDER" && issue.object.id === product.id,
+  );
+  const resetLadder = () =>
+    reset.mutate(undefined, {
+      onSuccess: () => void message.success("已回到代码默认，全部件已重判"),
+      onError: (error) => {
+        void message.error(isStaleLadder(error) ? "阶梯已被修改，已重新读取" : errorTitle(error));
+        if (isStaleLadder(error)) void head.refetch();
+      },
+    });
   const count = (id: string) => counts.data?.groups.find((g) => g.key === id)?.count ?? (counts.data ? 0 : null);
   const countLink = (id: string) => {
     const n = count(id);
@@ -65,14 +97,40 @@ function Ladder({
   };
   return (
     <Flex vertical gap="small">
-      <Flex gap="small" align="center">
-        <DictTag dict={GRADE_LADDER_SOURCE} value={ladder.data.source} />
-        <Typography.Text type="secondary">从上到下判定，件取第一个满足的档位</Typography.Text>
+      {(broken ?? []).map((issue) => (
+        <Alert key={issue.code} type="warning" showIcon title={issue.title} description={issue.detail ?? undefined} />
+      ))}
+      <Flex gap="small" align="center" wrap>
+        <DictTag dict={GRADE_LADDER_SOURCE} value={data.source} />
+        <Typography.Text type="secondary" style={{ flex: 1 }}>
+          从上到下判定，件取第一个满足的档位
+        </Typography.Text>
+        <Tooltip title={data.actions.reset.allowed ? null : data.actions.reset.reason}>
+          <span>
+            <Popconfirm
+              title="回到代码默认？"
+              description="运行时的修改全部丢弃，并按代码默认重判这个产品的全部件。"
+              okText="回到默认"
+              cancelText="不了"
+              disabled={!data.actions.reset.allowed}
+              onConfirm={resetLadder}
+            >
+              <Button size="small" disabled={!data.actions.reset.allowed} loading={reset.isPending}>
+                回到默认
+              </Button>
+            </Popconfirm>
+          </span>
+        </Tooltip>
+        <Tooltip title={data.actions.save.allowed ? null : data.actions.save.reason}>
+          <Button size="small" type="primary" disabled={!data.actions.save.allowed} onClick={() => setEditing(true)}>
+            编辑
+          </Button>
+        </Tooltip>
       </Flex>
-      {ladder.data.grades.length === 0 ? (
+      {data.grades.length === 0 ? (
         <Typography.Text type="secondary">没有档位：这个产品的件都是「未分级」</Typography.Text>
       ) : (
-        ladder.data.grades.map((grade, index) => (
+        data.grades.map((grade, index) => (
           <Card
             key={grade.id}
             size="small"

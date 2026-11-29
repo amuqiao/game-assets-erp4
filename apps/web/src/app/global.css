@@ -25,3 +25,10 @@ body,
   margin: 0;
   min-width: 0;
 }
+
+/* 保存被拒的条件（错误指针所指）：用错误色描边（react-querybuilder 的类名）。 */
+.rule.queryBuilder-invalid {
+  outline: 1px solid var(--ant-color-error, #ff4d4f);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
