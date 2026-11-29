@@ -29,6 +29,7 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
    - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）；
+   - 受理钩子：Job 类型可声明 `admit(tx, request)`（由登记该类型的业务模块提供，如产件由 `production` 实现 `lockAlive` 原料、校验产品仍在用），引擎在防重之后、建行之前调用；`/jobs` 接口只「找类型 → 调钩子 → 受理」，不认识业务；
    - 子 Job 同样经受理钩子：`submitChild` 在锁路径之后、建行之前调用业务模块登记的 `admitChild(tx, request)`（产件由 `production` 实现：`lockAlive` 原料、校验产品仍在用）；批量根受理时用 `plan(params)` 算出全部计划原料，一并锁住并登记到根的 `job_inputs`，批量期间这些件不能删除；
    - 写 Job（含受理来源 `source: RequestSource` 与 `request_id`，ADR-0021）、第 1 次尝试、原料绑定 `job_inputs`（从 `x-ref` 提取件与证据，锁定原料、支撑按件反查）；
    - `DBOSClient.enqueueInTransaction(<本事务的 pg client>, options, …args)` 事务内入队（5.6.0 签名，5.7.0 锁版本前复核）。
@@ -73,6 +74,8 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 | pg-boss / graphile-worker | 只是队列，没有 workflow 断点续跑 |
 | BullMQ | 依赖 Redis |
 | 发件箱表 + 后台投递 | DBOS 事务内入队已保证原子，不需要 |
+| 按业务种类各设执行模式（ERP3 的产件 / 批量 / 组合 / 普通四种写法各自执行） | 执行只需回答「整段可重跑（一步）」还是「逐步检查点、可派子任务（流程）」：Kiln `execute` / `run`、DBOS step / workflow、Temporal Activity / Workflow、Step Functions Task / 状态机都只有这两种原语；批量、并行、嵌套是流程里的组合。业务种类保留为 `kind`（决定平台配套），执行只有 `LEAF` / `ORCHESTRATED`；嵌套由 `ORCHESTRATED` 派子 Job 实现（用户 2026-11-29「按建议」） |
+| `/jobs` 接口放进业务模块（如 `production`） | 会让一个业务模块代管全站 Job（册导出、定时 Job 也经过它）；按 Kiln，接口与引擎同属平台，业务需求经类型的受理钩子与中性引用解决 |
 
 ## 后果
 

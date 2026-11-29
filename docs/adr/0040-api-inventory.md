@@ -196,13 +196,13 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `id`、`type` | string |
 | `state` | `JobState` |
 | `source` | `RequestSource`（受理来源；子 Job 为 `JOB`） |
-| `source_ref` | `ObjectRef \| null`（`SCHEDULE` 来源时为该定时） |
+| `source_ref` | `{ kind: ObjectKind, id: string } \| null`（`SCHEDULE` 来源时为该定时；中性引用，名称由前端按 id 取） |
 | `parent_job_id`、`root_job_id`、`call_key` | 树；批量条目 `call_key = entry:<序号>` |
 | `child_count` | int32（批量查询算出，供「展开」） |
 | `target` | `{ kind: ObjectKind, id, action } \| null`（对象动作） |
 | `params`、`basis` | 冻结的参数；冻结的执行依据（所选偏好 / 分配算子 / 供应商与模型、规则快照、代码指纹） |
 | `inputs` | `[{ role, ref_kind: RefKind, ref_id }]`（来自 `job_inputs`） |
-| `outputs` | `{ count: int32, first: ItemSummary \| null }`（来自 `job_outputs`；列表行摘要字段，ADR-0041 §3 登记于此） |
+| `outputs` | `{ count: int32, first: { ref_kind: RefKind, ref_id: string } \| null }`（来自 `job_outputs`；中性引用，平台不认识业务。缩略图、标题等由前端收集一页的 `ref_id` 后调一次 `items:search { id[] }` 取得，用户 2026-11-29「按建议」，对齐 Kiln 的中性 Job 外壳） |
 | `result` | 按类型固定（见 `JobType.result_schema`）；平台固定外壳：产件类 `items: [{ item_id, rank: int32, recommended, matched: boolean \| null }]`，批量 `entries: [{ index: int32, call_key, job_id, state }]`，导出类 `files: [{ name, media_type, size_bytes: int64, expires_at }]`；自动分配见 ADR-0026 §3 |
 | `failure` | `{ code, title, hint \| null, retryable, detail?, problems?: ExportProblem[] } \| null`（`problems` 只在登记的 code 下出现，§1.5） |
 | `attempt` | int32 |
