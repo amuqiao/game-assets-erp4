@@ -99,8 +99,15 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "notes.collect",
     "notes.make",
     "notes.batch",
+    // Platform module types after the game's: the albums object actions.
+    "albums.allocate",
+    "albums.export",
   ]);
-  expect(types.total).toBe(6);
+  expect(types.total).toBe(8);
+  expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
+    origin: "PLATFORM",
+    kind: "OBJECT_ACTION",
+  });
   expect(types.items[0]).toMatchObject({
     type: "notes.tally",
     origin: "GAME",
@@ -142,4 +149,44 @@ test("Y1 reports database with the migration version, object storage and the wor
     play_gateway: { status: "DISABLED", address: null },
     config_issues: [],
   });
+});
+
+test("albums: the example's exporter refuses with every problem located to its cell (real host)", async () => {
+  const post = (url: string, payload: object, headers: Record<string, string> = {}) =>
+    app.inject({ method: "POST", url, headers: { ...HOST, "x-client": "CLI", ...headers }, payload });
+  const written = (
+    await post("/api/games/example/jobs", { type: "notes.write", params: { title: "周报", lines: 3, count: 2 } })
+  ).json();
+  const note = await finished(written.id);
+  expect(note.state).toBe("SUCCEEDED");
+  const noteIds = (note.result as { items: { item_id: string }[] }).items.map((i) => i.item_id);
+  const created = await post("/api/games/example/albums", {
+    name: "便签册",
+    slots: [{ name: "周一", requirements: [{ product_id: "note", count: 2 }] }],
+  });
+  expect(created.statusCode).toBe(201);
+  const albumId = created.json().id as string;
+  const cells = (await get(`/api/games/example/albums/${albumId}/cells`)).json().cells as { id: string }[];
+  const set = await post(`/api/games/example/albums/${albumId}:set-cells`, {
+    changes: cells.map((c, i) => ({ cell_id: c.id, expected_item_id: null, item_id: noteIds[i] })),
+  });
+  expect(set.statusCode).toBe(200);
+  const etag = (await get(`/api/games/example/albums/${albumId}`)).headers.etag as string;
+  expect((await post(`/api/games/example/albums/${albumId}:publish`, {}, { "if-match": etag })).statusCode).toBe(200);
+  const exported = await post(`/api/games/example/albums/${albumId}:export`, { format: "example.pinned" });
+  expect(exported.statusCode).toBe(202);
+  const done = await finished(exported.json().id);
+  expect(done.state).toBe("FAILED");
+  expect(done.failure).toMatchObject({ code: "ALBUM_EXPORT_REJECTED", retryable: false });
+  expect(done.failure?.problems).toEqual(
+    cells.map((c) => ({
+      slot_index: 0,
+      cell_id: c.id,
+      code: "NOTE_NOT_PINNED",
+      message: "第 1 册位「周一」的便签「周报」没有置顶",
+    })),
+  );
+  // J2 shows the same problems.
+  const read = (await get(`/api/games/example/jobs/${done.id}`)).json();
+  expect(read.failure.problems).toHaveLength(2);
 });

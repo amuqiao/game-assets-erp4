@@ -1,12 +1,11 @@
 // A1–A4, A6–A12, A14, A16–A19 (ADR-0040 §2.5) and the registry lists G6 / G7 (tag `games`, owned here because the
 // platform's `recommended_first` and generic ZIP exporter are albums', ADR-0012 §2). Routes parse, refuse an unknown
-// game before opening a transaction, open it and call the use cases; head responses carry the head's ETag. A14, A16,
-// A17, G6 and G7 still answer 501 NOT_IMPLEMENTED until M3 step 4 (only on the `m3` branch).
+// game before opening a transaction, open it and call the use cases; head responses carry the head's ETag. The two
+// object actions (A14 `:allocate`, A17 `:export`) answer 202 + Job, a same-key replay 200 + `Idempotency-Replayed`.
 
 import { JobSchema } from "@erp4/jobs";
 import { CandidateQuery, ItemRow } from "@erp4/mod-items";
 import {
-  AppError,
   clientHeaders,
   collectionMethodPath,
   customMethodPath,
@@ -15,10 +14,12 @@ import {
   type FrozenRegistry,
   type ModuleRoute,
   type Page,
+  type PageQuery,
   pageOf,
   pageParams,
   problemResponses,
   type Tx,
+  VALIDATION_PASSED,
   ValidationPassed,
   validateOnlyParam,
 } from "@erp4/platform";
@@ -33,6 +34,7 @@ import {
   Placement,
   type RemovedCell,
 } from "../contract/schemas.ts";
+import type { SubmissionOutcome } from "./jobs.ts";
 import {
   AlbumCopy,
   AlbumCreation,
@@ -91,6 +93,32 @@ export interface AlbumsUseCases {
     albumId: string,
     query: z.output<typeof CandidateQuery>,
   ): Promise<Page<z.output<typeof ItemRow>>>;
+  allocate(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    input: {
+      ifMatch: string | undefined;
+      idempotencyKey: string | undefined;
+      validateOnly: boolean;
+      body: z.output<typeof AllocationRequest>;
+    },
+  ): Promise<SubmissionOutcome>;
+  applyPlan(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    input: { ifMatch: string | undefined; validateOnly: boolean; jobId: string },
+  ): Promise<{ kind: "CHECKED" } | { kind: "WRITTEN"; head: Head }>;
+  exportAlbum(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    input: { idempotencyKey: string | undefined; format: string },
+  ): Promise<SubmissionOutcome>;
+  /** G6 / G7: registry reads, no transaction. */
+  allocators(gameId: string, page: PageQuery): Page<z.output<typeof Allocator>>;
+  exporters(gameId: string, page: PageQuery): Page<z.output<typeof Exporter>>;
 }
 
 export interface AlbumsRouteDeps {
@@ -106,18 +134,13 @@ const json = <S extends z.ZodType>(description: string, schema: S) => ({
 
 export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
   const { database, useCases } = deps;
-  /** Only on the `m3` branch: refuses an unknown game, then says the operation arrives with M3 step 4. */
-  const step4 = (request: { params: { game_id: string } }) => {
-    if (deps.registry.game(request.params.game_id) === undefined)
-      throw new AppError("GAME_NOT_FOUND", { detail: request.params.game_id });
-    throw new AppError("NOT_IMPLEMENTED", { detail: "在 M3 第 4 步实现" });
-  };
   /** Refuses an unknown game, then runs `work` in one transaction. */
   const run = <T>(gameId: string, work: (tx: Tx) => Promise<T>): Promise<T> => {
     useCases.requireGame(gameId);
     return database.transaction(work);
   };
   const location = (gameId: string, albumId: string) => `/api/games/${gameId}/albums/${albumId}`;
+  const jobLocation = (gameId: string, jobId: string) => `/api/games/${gameId}/jobs/${jobId}`;
 
   return [
     defineRoute({
@@ -351,7 +374,21 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 409, 412, 422, 428),
         },
       },
-      handler: async (request) => step4(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const outcome = await run(game_id, (tx) =>
+          useCases.allocate(tx, game_id, album_id, {
+            ifMatch: request.headers["if-match"],
+            idempotencyKey: request.headers["idempotency-key"],
+            validateOnly: request.query.validate_only,
+            body: request.body,
+          }),
+        );
+        if (outcome.kind === "CHECKED") return reply.code(200).send(VALIDATION_PASSED);
+        reply.header("location", jobLocation(game_id, outcome.job.id));
+        if (outcome.replayed) return reply.code(200).header("idempotency-replayed", "true").send(outcome.job);
+        return reply.code(202).send(outcome.job);
+      },
     }),
     defineRoute({
       method: "POST",
@@ -372,7 +409,18 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 409, 412, 422, 428),
         },
       },
-      handler: async (request) => step4(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const outcome = await run(game_id, (tx) =>
+          useCases.applyPlan(tx, game_id, album_id, {
+            ifMatch: request.headers["if-match"],
+            validateOnly: request.query.validate_only,
+            jobId: request.body.job_id,
+          }),
+        );
+        if (outcome.kind === "CHECKED") return reply.send(VALIDATION_PASSED);
+        return reply.header("etag", outcome.head.etag).send(outcome.head.view);
+      },
     }),
     defineRoute({
       method: "POST",
@@ -390,7 +438,19 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 409, 422),
         },
       },
-      handler: async (request) => step4(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const outcome = await run(game_id, (tx) =>
+          useCases.exportAlbum(tx, game_id, album_id, {
+            idempotencyKey: request.headers["idempotency-key"],
+            format: request.body.format,
+          }),
+        );
+        if (outcome.kind === "CHECKED") throw new Error("An export is never validate_only");
+        reply.header("location", jobLocation(game_id, outcome.job.id));
+        if (outcome.replayed) return reply.code(200).header("idempotency-replayed", "true").send(outcome.job);
+        return reply.code(202).send(outcome.job);
+      },
     }),
     defineRoute({
       method: "GET",
@@ -434,7 +494,7 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         querystring: z.strictObject(pageParams),
         response: { 200: pageOf(Allocator).meta({ id: "AllocatorPage" }), ...problemResponses(404) },
       },
-      handler: async (request) => step4(request),
+      handler: async (request) => useCases.allocators(request.params.game_id, request.query),
     }),
     defineRoute({
       method: "GET",
@@ -447,7 +507,7 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         querystring: z.strictObject(pageParams),
         response: { 200: pageOf(Exporter).meta({ id: "ExporterPage" }), ...problemResponses(404) },
       },
-      handler: async (request) => step4(request),
+      handler: async (request) => useCases.exporters(request.params.game_id, request.query),
     }),
   ];
 }

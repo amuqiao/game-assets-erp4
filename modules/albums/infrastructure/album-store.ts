@@ -92,6 +92,10 @@ const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export function albumStore(): AlbumStore {
   return {
+    async snapshot(tx) {
+      await query(tx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    },
+
     async find(tx, gameId, albumId) {
       if (!isUuid(albumId)) return undefined;
       const [row] = await query(tx, `SELECT ${ALBUM_COLUMNS} FROM albums.albums a WHERE a.id = $1 AND a.game_id = $2`, [

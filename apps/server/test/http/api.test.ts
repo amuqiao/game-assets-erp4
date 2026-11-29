@@ -1,5 +1,5 @@
-// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G9, Y1, Y3, the
-// M2 and M3 routes that refuse before opening a transaction, and the M3 routes declared ahead of their handlers.
+// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G9, Y1,
+// Y3, and the M2 and M3 routes that refuse before opening a transaction.
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -211,12 +211,11 @@ const ALBUM_ROUTES = [
   ["POST", "/albums/a1/candidates:search", { product_id: "note" }],
 ] as const;
 
-// Only on the m3 branch: the routes of M3 steps 3–4 are declared (schemas validate requests, an unknown game is
-// refused) before their handlers exist.
+// The object actions, the plan and the registry lists of albums.
 const M3_ROUTES = [
   ["POST", "/albums/a1:allocate?validate_only=true", { mode: "EMPTY_ONLY" }],
   ["POST", "/albums/a1:apply-plan", { job_id: "j1" }],
-  ["POST", "/albums/a1:export", { format: "albums.zip" }],
+  ["POST", "/albums/a1:export", { format: "zip" }],
   ["GET", "/allocators", undefined],
   ["GET", "/exporters", undefined],
 ] as const;
@@ -229,11 +228,45 @@ const injectM3 = (game: string, method: string, path: string, payload: object | 
     ...(payload === undefined ? {} : { payload }),
   });
 
-test.each(M3_ROUTES)("%s %s is declared and answers 501 NOT_IMPLEMENTED", async (method, path, payload) => {
-  const response = await injectM3("example", method, path, payload);
-  expect(response.statusCode).toBe(501);
-  expect(response.headers["content-type"]).toContain("application/problem+json");
-  expect(response.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501, title: "尚未实现" });
+test("G6 lists the platform's recommended_first first, then the game's allocators in declaration order", async () => {
+  const lab = await injectM3("card-lab", "GET", "/allocators", undefined);
+  expect(lab.statusCode).toBe(200);
+  expect(lab.json()).toEqual({
+    items: [
+      {
+        id: "recommended_first",
+        title: "推荐优先",
+        description: expect.any(String),
+        origin: "PLATFORM",
+        product_ids: [],
+        default: false,
+      },
+      {
+        id: "card_curve",
+        title: "档位曲线",
+        description: expect.any(String),
+        origin: "GAME",
+        product_ids: ["card"],
+        default: true,
+      },
+    ],
+    total: 2,
+    page: 1,
+    page_size: 50,
+  });
+  const example = await injectM3("example", "GET", "/allocators?page_size=1&page=2", undefined);
+  expect(example.json()).toMatchObject({ items: [], total: 1, page: 2, page_size: 1 });
+});
+
+test("G7 lists the platform's generic ZIP first, then the game's exporters", async () => {
+  const example = await injectM3("example", "GET", "/exporters", undefined);
+  expect(example.statusCode).toBe(200);
+  expect(example.json().items.map((e: { format: string; origin: string }) => [e.format, e.origin])).toEqual([
+    ["zip", "PLATFORM"],
+    ["example.pinned", "GAME"],
+  ]);
+  const lab = await injectM3("card-lab", "GET", "/exporters", undefined);
+  expect(lab.json().items.map((e: { format: string }) => e.format)).toEqual(["zip"]);
 });
 
 test.each([...ALBUM_ROUTES, ...M3_ROUTES])("%s %s refuses an unknown game first", async (method, path, payload) => {

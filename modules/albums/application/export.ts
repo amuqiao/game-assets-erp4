@@ -1,0 +1,296 @@
+// A17, the export object-action Job (ADR-0026 §5). Admission: the endpoint's precheck (album published, not deleted),
+// then the type's hook checks the format and freezes the album's revision into the basis. Execution: one `REPEATABLE
+// READ READ ONLY` transaction is the snapshot — the frozen revision must still be the published one (else
+// ALBUM_CHANGED) — and reads the cells' items and their direct sources; the stored sizes are judged against 512 MB
+// before any byte is read; then the originals are read and checked against their digests (ITEM_CONTENT_MISSING), the
+// exporter runs (the platform's generic manifest + originals, or the game's, whose refusal lists every problem), the
+// output is checked against the file convention (EXPORT_OUTPUT_INVALID) and packed into one deterministic ZIP, the
+// Job's temporary file.
+import { AppError, type Database, sha256Hex, type Tx } from "@erp4/platform";
+import {
+  type AttributeValues,
+  EXPORT_FILE_TYPES,
+  type ExporterDeclaration,
+  type ExportOutput,
+  type ExportSnapshot,
+  type ExportSnapshotItem,
+  exportFileProblems,
+  zipEntryProblems,
+} from "@erp4/sdk";
+import {
+  canonicalJson,
+  EXPORT_MAX_BYTES,
+  exportBytes,
+  fileBase,
+  type ManifestItem,
+  manifestOf,
+  originalPath,
+} from "../domain/export.ts";
+import { exportRefusal } from "../domain/rules.ts";
+import { orderCells } from "../domain/structure.ts";
+import { type AlbumsDeps, notFound, refusalError, requireGame } from "./deps.ts";
+import { exporterOf } from "./operators.ts";
+import type { AlbumRecord, SlotRecord } from "./ports.ts";
+
+export const EXPORT_JOB_TYPE = "albums.export";
+
+export interface ExportParams {
+  readonly album_id: string;
+  readonly format: string;
+}
+
+/** What admission freezes: the revision of the published album the request saw. */
+export interface ExportBasis {
+  readonly album_revision: number;
+}
+
+/** The type's own result (the engine adds `files[]` next to it). */
+export interface ExportValue {
+  readonly album_revision: number;
+  readonly format: string;
+}
+
+/** One ZIP entry before packing. */
+export interface PackEntry {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+  readonly level: 0 | 6;
+}
+
+/** What the execution writes through (the engine's `ctx.writeFile`) and packs with (fflate, infrastructure). */
+export interface ExportIo {
+  readonly writeFile: (
+    name: string,
+    mediaType: string,
+    bytes: Uint8Array,
+  ) => Promise<{ name: string; media_type: string; size_bytes: number }>;
+  readonly zip: (entries: readonly PackEntry[]) => Uint8Array;
+}
+
+type ExportDeps = Pick<AlbumsDeps, "store" | "items" | "registry">;
+
+const ZIP_MEDIA_TYPE = "application/zip";
+
+/** Media already compressed are stored as they are (level 0); everything else is deflated at level 6. */
+const STORED = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "audio/mpeg",
+  "application/zip",
+  "application/pdf",
+]);
+const levelOf = (mediaType: string): 0 | 6 => (STORED.has(mediaType) ? 0 : 6);
+
+/** The original's extension by media type (the export file convention's list), `bin` for any other type. */
+const extensionOf = (mediaType: string) => EXPORT_FILE_TYPES[mediaType]?.[0] ?? "bin";
+
+/** The precheck (after the idempotency replay): the album of the game (404), not deleted, published. */
+export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, albumId: string): Promise<void> {
+  const album = await deps.store.lock(tx, gameId, albumId, "SHARE");
+  if (album === undefined) throw notFound(albumId);
+  const refusal = exportRefusal({ state: album.state, deleted: album.deleted_at !== null });
+  if (refusal !== null) throw refusalError(refusal);
+}
+
+/** The admission hook: the format exists (EXPORTER_NOT_FOUND) and the revision is frozen. */
+export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams) {
+  exporterOf(requireGame(deps, gameId), params.format);
+  const album = await deps.store.find(tx, gameId, params.album_id);
+  if (album === undefined) throw notFound(params.album_id);
+  return { album_revision: album.revision } satisfies ExportBasis;
+}
+
+interface ExportRead {
+  readonly album: AlbumRecord;
+  readonly slots: readonly SlotRecord[];
+  readonly cells: readonly { readonly id: string; readonly slot_id: string; readonly item_id: string }[];
+  /** The cells' items and their direct sources, by id. */
+  readonly items: ReadonlyMap<string, Awaited<ReturnType<ExportDeps["items"]["snapshotItems"]>>[number]>;
+  readonly sources: ReadonlyMap<string, readonly { role: string; position: number | null; item_id: string }[]>;
+  readonly sourceIds: readonly string[];
+}
+
+const missing = (ids: readonly string[]) =>
+  new AppError("ITEM_CONTENT_MISSING", { detail: `件的原件不可用：${[...new Set(ids)].sort().join("、")}` });
+
+async function readExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams, basis: ExportBasis) {
+  await deps.store.snapshot(tx);
+  const album = await deps.store.find(tx, gameId, params.album_id);
+  if (
+    album === undefined ||
+    album.deleted_at !== null ||
+    album.state !== "PUBLISHED" ||
+    album.revision !== basis.album_revision
+  )
+    throw new AppError("ALBUM_CHANGED", {
+      detail: `受理时修订号 ${basis.album_revision}，现在${album === undefined ? "册已不在" : `修订号 ${album.revision}、${album.deleted_at === null ? album.state : "已删除"}`}`,
+    });
+  const slots = await deps.store.slots(tx, album.id);
+  const cells = orderCells(slots, await deps.store.cells(tx, album.id)).map((c) => {
+    if (c.item_id === null) throw new Error(`Published album ${album.id} has an empty cell ${c.id}`);
+    return { id: c.id, slot_id: c.slot_id, item_id: c.item_id };
+  });
+  const ids = cells.map((c) => c.item_id);
+  const relations = await deps.items.directSources(tx, gameId, ids);
+  const sourceIds = [...new Set(relations.map((r) => r.source_item_id))];
+  const found = await deps.items.snapshotItems(tx, gameId, [...new Set([...ids, ...sourceIds])]);
+  const items = new Map(found.map((i) => [i.id, i]));
+  const absent = [...ids, ...sourceIds].filter((id) => !items.has(id));
+  if (absent.length > 0) throw missing(absent);
+  const total = exportBytes(found.map((i) => i.content));
+  if (total > EXPORT_MAX_BYTES)
+    throw new AppError("ALBUM_EXPORT_TOO_LARGE", {
+      detail: `原件与直接来源件共 ${total} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
+    });
+  const sources = new Map<string, { role: string; position: number | null; item_id: string }[]>();
+  for (const r of relations)
+    sources.set(r.item_id, [
+      ...(sources.get(r.item_id) ?? []),
+      { role: r.role, position: r.position, item_id: r.source_item_id },
+    ]);
+  return { album, slots, cells, items, sources, sourceIds } satisfies ExportRead;
+}
+
+/** Reads every distinct original once and checks it against its digest; every missing one is listed at once. */
+async function readBytes(deps: ExportDeps, read: ExportRead): Promise<Map<string, Uint8Array>> {
+  const bytes = new Map<string, Uint8Array>();
+  const absent: string[] = [];
+  const bySha = new Map<string, string[]>();
+  for (const item of read.items.values())
+    bySha.set(item.content.sha256, [...(bySha.get(item.content.sha256) ?? []), item.id]);
+  for (const [sha, holders] of [...bySha].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const item = read.items.get(holders[0] as string);
+    const loaded = item === undefined ? null : await deps.items.readBlob(item.content);
+    if (loaded === null || sha256Hex(loaded) !== sha) absent.push(...holders);
+    else bytes.set(sha, loaded);
+  }
+  if (absent.length > 0) throw missing(absent);
+  return bytes;
+}
+
+function snapshotOf(read: ExportRead, bytes: ReadonlyMap<string, Uint8Array>): ExportSnapshot {
+  const view = (id: string, withSources: boolean): ExportSnapshotItem => {
+    const item = read.items.get(id);
+    if (item === undefined) throw new Error(`Item ${id} is not in the export snapshot`);
+    return {
+      item_id: item.id,
+      product: item.product_id,
+      title: item.title,
+      attributes: item.attributes as AttributeValues,
+      grade: item.grade,
+      recommended: item.recommended,
+      content: bytes.get(item.content.sha256) as Uint8Array,
+      media_type: item.content.media_type,
+      sha256: item.content.sha256,
+      sources: withSources ? (read.sources.get(id) ?? []) : [],
+    };
+  };
+  return {
+    album: {
+      id: read.album.id,
+      name: read.album.name,
+      revision: read.album.revision,
+      published_at: (read.album.published_at as Date).toISOString(),
+    },
+    slots: read.slots.map((slot) => ({
+      slot_id: slot.id,
+      name: slot.name,
+      cells: read.cells
+        .filter((c) => c.slot_id === slot.id)
+        .map((c) => ({ cell_id: c.id, item: view(c.item_id, true) })),
+    })),
+    sources: Object.fromEntries(read.sourceIds.map((id) => [id, view(id, false)])),
+  };
+}
+
+/** The generic exporter: the canonical manifest and each cell's original under `items/`. */
+function genericEntries(snapshot: ExportSnapshot): PackEntry[] {
+  const manifestItem = (item: ExportSnapshotItem): ManifestItem => ({
+    item_id: item.item_id,
+    product: item.product,
+    title: item.title,
+    grade: item.grade,
+    recommended: item.recommended,
+    attributes: item.attributes,
+    sha256: item.sha256,
+    media_type: item.media_type,
+    size_bytes: item.content.byteLength,
+  });
+  const manifest = manifestOf(
+    {
+      album: snapshot.album,
+      slots: snapshot.slots.map((s) => ({
+        slot_id: s.slot_id,
+        name: s.name,
+        cells: s.cells.map((c) => ({ cell_id: c.cell_id, item: manifestItem(c.item) })),
+      })),
+    },
+    extensionOf,
+  );
+  const originals = snapshot.slots.flatMap((s) =>
+    s.cells.map((c) => ({
+      path: originalPath(c.item.item_id, extensionOf(c.item.media_type)),
+      bytes: c.item.content,
+      level: levelOf(c.item.media_type),
+    })),
+  );
+  return [{ path: "manifest.json", bytes: new TextEncoder().encode(canonicalJson(manifest)), level: 6 }, ...originals];
+}
+
+const outputInvalid = (format: string, problems: readonly string[]) =>
+  new AppError("EXPORT_OUTPUT_INVALID", {
+    detail: `${format}：${problems.slice(0, 5).join("；")}${problems.length > 5 ? `（另有 ${problems.length - 5} 处）` : ""}`,
+  });
+
+/**
+ * The game exporter's output as ZIP entries: a refusal fails the Job with every problem (ALBUM_EXPORT_REJECTED,
+ * `problems[]`); files must follow the file convention, each becoming an entry at the ZIP's root.
+ */
+function gameEntries(exporter: ExporterDeclaration, snapshot: ExportSnapshot): PackEntry[] {
+  const output: ExportOutput = exporter.export(snapshot);
+  if ("problems" in output) {
+    if (output.problems.length === 0) throw outputInvalid(exporter.format, ["拒绝导出却没有列出问题"]);
+    throw new AppError("ALBUM_EXPORT_REJECTED", {
+      detail: `${output.problems.length} 处问题`,
+      extensions: {
+        problems: output.problems.map((p) => ({
+          ...(p.slot_index === undefined ? {} : { slot_index: p.slot_index }),
+          ...(p.cell_id === undefined ? {} : { cell_id: p.cell_id }),
+          code: p.code,
+          message: p.message,
+        })),
+      },
+    });
+  }
+  if (output.files.length === 0) throw outputInvalid(exporter.format, ["没有输出文件"]);
+  const problems = exportFileProblems(output.files).map((p) => `文件 ${p.index}「${p.name}」${p.message}`);
+  if (problems.length > 0) throw outputInvalid(exporter.format, problems);
+  return output.files.map((f) => ({ path: f.name, bytes: f.bytes, level: levelOf(f.media_type) }));
+}
+
+/** Every ZIP entry path that breaks the segment rule of the file convention (`zipEntryProblems`), one line each. */
+export function entryPathProblems(entries: readonly Pick<PackEntry, "path">[]): string[] {
+  return entries.flatMap((e) => zipEntryProblems(e.path).map((p) => `条目「${e.path}」${p}`));
+}
+
+/** The execution (one leaf step; running it again rewrites the same bytes under the same name). */
+export async function runExport(
+  deps: ExportDeps & { readonly database: Pick<Database, "transaction"> },
+  io: ExportIo,
+  gameId: string,
+  params: ExportParams,
+  basis: ExportBasis,
+) {
+  const exporter = exporterOf(requireGame(deps, gameId), params.format);
+  const read = await deps.database.transaction((tx) => readExport(tx, deps, gameId, params, basis));
+  const snapshot = snapshotOf(read, await readBytes(deps, read));
+  const entries = exporter === null ? genericEntries(snapshot) : gameEntries(exporter, snapshot);
+  const paths = entryPathProblems(entries);
+  if (paths.length > 0) throw outputInvalid(params.format, paths);
+  const base = fileBase(read.album.name);
+  const name = exporter === null ? `${base}.zip` : `${base}.${params.format}.zip`;
+  const file = await io.writeFile(name, ZIP_MEDIA_TYPE, io.zip(entries));
+  return { value: { album_revision: read.album.revision, format: params.format } satisfies ExportValue, files: [file] };
+}

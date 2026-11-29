@@ -76,6 +76,11 @@ export interface PlacementRecord {
 }
 
 export interface AlbumStore {
+  /**
+   * Makes the caller's fresh transaction a consistent read-only snapshot (`REPEATABLE READ READ ONLY`): every later read
+   * sees the same committed state. Must be the transaction's first statement (allocation and export executions).
+   */
+  snapshot(tx: Tx): Promise<void>;
   /** The album of the game, deleted ones included, without locking; malformed ids name none. */
   find(tx: Tx, gameId: string, albumId: string): Promise<AlbumRecord | undefined>;
   /** The album row locked FOR UPDATE (every multi-cell write and head write) or FOR SHARE (copy's source). */
