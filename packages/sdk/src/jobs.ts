@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import type { AttributeValues } from "./attributes.ts";
 import type { GameContext, OrchestrationContext } from "./context.ts";
-import type { BatchSelect, JobVisibility } from "./enums.ts";
+import type { BatchSelect, GameQueue, JobVisibility } from "./enums.ts";
 
 export interface RetryPolicy {
   readonly max: number;
@@ -36,8 +36,11 @@ interface JobBase<P extends z.ZodObject> {
   readonly params: P;
   /** Codes the type may fail with: the game's own or platform codes. */
   readonly errors?: readonly string[];
-  /** A queue declared by a platform module (default: the engine's default queue). */
-  readonly queue?: string;
+  /**
+   * 平台给游戏的队列之一（`GAME_QUEUES`）；不声明时叶子进默认叶子队列、编排进编排队列、批量进批量队列。CPU 叶子
+   * （调用 `ctx.compute`）声明 `jobs.compute`，只能是 LEAF（ADR-0015 §3）。
+   */
+  readonly queue?: GameQueue;
   readonly timeout_ms?: number;
   /** Whether a run may cost money (paid generation inside). */
   readonly paid?: boolean;

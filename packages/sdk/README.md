@@ -23,6 +23,7 @@
 
   JSON Schema 为 `{ type: "string", oneOf: [{ const: "CALM", title: "平静" }, …] }`，工作台渲染成显示中文的选择框；空对象抛错。普通 `z.enum`、缺标题的参数与缺标题的字面量联合在装配时报错。
 - 游戏的 Job 类型名是 `<命名空间>.<名称>`（如 `card.draw`），命名空间不能是平台模块名。
+- 队列：不写 `queue` 时叶子进 `jobs.default`、编排进 `jobs.orchestration`、批量进 `production.batch`；调用 `ctx.compute` 的 CPU 叶子写 `queue: "jobs.compute"`（`GAME_QUEUES` 是游戏能写的全部队列，装配校验；该队列并发等于线程池线程数，只收叶子，ADR-0015 §3）。
 - 编排类型（`execution: "ORCHESTRATED"`）声明 `child_types`：`run` 可能提交的子类型（本游戏或平台模块的），引擎拒绝其他子类型并据此做队列死锁检查；批量类型的子类型就是 `entry_type`，不另写。
 - 产件类型提交时的参数 = 游戏参数 + 平台保留参数 `preference`（声明了偏好时，取值为 `allowed`，默认 `default`）与可选的 `target_grade`（该产品的档位引用）；预设按这份参数校验。
 - `awaitChildren` 返回 `{ kind: "DONE", children }`：只有可选子会以非成功结束出现在这里（失败带失败码，取消带 `JOB_CANCELED`）；必需子失败、树已关闭、超时由引擎直接结束本次尝试，之后的编排代码不再执行。

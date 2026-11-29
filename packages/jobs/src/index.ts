@@ -13,6 +13,7 @@ export {
   type CallerPrecheck,
   type ChildOutcome,
   type ChildrenOutcome,
+  COMPUTE_QUEUE_NAME,
   type Cost,
   defineJob,
   defineQueue,
@@ -66,6 +67,7 @@ export {
   JobSummary,
 } from "./interface/schemas.ts";
 export {
+  computeQueue,
   DEFAULT_QUEUE,
   JobsSettings,
   jobInputHolders,

@@ -8,6 +8,7 @@ import {
   BATCH_SELECTS,
   type CurveDeclaration,
   GAME_JOB_KINDS,
+  GAME_QUEUES,
   type GameDeclaration,
   JOB_EXECUTIONS,
   JOB_VISIBILITIES,
@@ -115,6 +116,8 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
     problems.add(at, `kind must be one of ${GAME_JOB_KINDS.join(", ")}`);
   if (job.visibility !== undefined && !(JOB_VISIBILITIES as readonly string[]).includes(job.visibility))
     problems.add(at, `visibility must be one of ${JOB_VISIBILITIES.join(", ")}`);
+  if (job.queue !== undefined && !(GAME_QUEUES as readonly string[]).includes(job.queue))
+    problems.add(at, `queue must be one of ${GAME_QUEUES.join(", ")}`);
   if (job.timeout_ms !== undefined && !isPositiveInteger(job.timeout_ms))
     problems.add(at, "timeout_ms must be a positive integer");
   for (const code of job.errors ?? [])

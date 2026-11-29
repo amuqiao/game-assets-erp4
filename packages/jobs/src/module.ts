@@ -1,5 +1,5 @@
-// The platform module `jobs` (ADR-0012 §1, ADR-0013 §2): registers the engine's error codes, its settings and the two
-// default queues through the same assembly as business modules. The engine itself is created by the host before
+// The platform module `jobs` (ADR-0012 §1, ADR-0013 §2): registers the engine's error codes, its settings and the three
+// platform queues (orchestration, default leaf, CPU) through the same assembly as business modules. The engine itself is created by the host before
 // assembly (`createJobEngine`, the `jobs` service modules receive) and frozen with the assembled Job types and queues,
 // because module Job types only exist after phase 2. The temporary-file cleanup (`jobs.purge_files`, ADR-0018 §4,
 // ADR-0017 §3) is declared here as the module's hourly platform system schedule; its type wraps the engine's use case,
@@ -12,7 +12,7 @@ import {
   type ReferenceChecker,
 } from "@erp4/platform";
 import { z } from "zod";
-import { defineJob, defineQueue } from "./contract/define.ts";
+import { COMPUTE_QUEUE_NAME, defineJob, defineQueue } from "./contract/define.ts";
 import type { RefKind } from "./contract/enums.ts";
 import { JOBS_ERRORS } from "./contract/errors.ts";
 import type { JobEngine } from "./engine.ts";
@@ -21,6 +21,15 @@ import type { JobEngine } from "./engine.ts";
 export const ORCHESTRATION_QUEUE = defineQueue({ name: "jobs.orchestration", workerConcurrency: 64 });
 /** Leaf work without its own resource limits. */
 export const DEFAULT_QUEUE = defineQueue({ name: "jobs.default", workerConcurrency: 8 });
+
+/**
+ * CPU 队列（ADR-0015 §3、§8，agent 裁决，B2）：`workerConcurrency` 取线程池线程数 `compute_threads`——与 api、worker
+ * 建线程池用的是同一个设置项，所以同时在跑的 CPU 叶子不多于线程，排队等线程不计入截止。只设 `workerConcurrency`，
+ * 和其他叶子队列一样参与死锁检查。
+ */
+export function computeQueue(threads: number) {
+  return defineQueue({ name: COMPUTE_QUEUE_NAME, workerConcurrency: threads });
+}
 
 export const JobsSettings = z.strictObject({
   /** Threads of the `ctx.compute` pool (`ERP4_JOBS_COMPUTE_THREADS`); CPU queues keep workerConcurrency ≤ this. */
@@ -43,7 +52,10 @@ export const jobsModule = defineModule({
   depends: [],
   settings: JobsSettings,
   errors: JOBS_ERRORS,
-  build: () => ({ queues: [ORCHESTRATION_QUEUE, DEFAULT_QUEUE], schedules: [PURGE_FILES_SCHEDULE] }),
+  build: (ctx) => ({
+    queues: [ORCHESTRATION_QUEUE, DEFAULT_QUEUE, computeQueue(ctx.settings.compute_threads)],
+    schedules: [PURGE_FILES_SCHEDULE],
+  }),
 });
 
 /**

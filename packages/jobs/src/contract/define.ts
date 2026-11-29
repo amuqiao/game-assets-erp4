@@ -41,6 +41,12 @@ export interface MaintenanceScanner {
   scan(tx: Tx, now: Date): Promise<void>;
 }
 
+/**
+ * 平台 CPU 队列的名字（ADR-0015 §3、§8）：线程池（`ctx.compute`）上的叶子排在这里，并发等于线程数，排队等线程的时间
+ * 不计入截止；编排类型不得放在这里（等待子 Job 时会占住一个线程名额）。游戏经 SDK 的 `GAME_QUEUES` 声明同一个名字。
+ */
+export const COMPUTE_QUEUE_NAME = "jobs.compute";
+
 export function defineQueue<const Q extends QueueDeclaration>(queue: Q): Q {
   return queue;
 }

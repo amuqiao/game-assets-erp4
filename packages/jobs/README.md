@@ -6,7 +6,7 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
+| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、三个平台队列：`jobs.orchestration`、`jobs.default`、CPU 队列 `jobs.compute`，后者并发取 `compute_threads`）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
 | `@erp4/jobs/compute-task` | 线程池任务文件可直接引入的 `move`（重导出 piscina 的 `move`，与池用同一份 piscina；任务文件在 piscina 线程里由 Node 自己剥类型，故此入口只此一项、语法可擦除） | 能依赖引擎的线程池任务文件；不能依赖引擎的（`@erp4/platform` 的 ZIP 任务）改为在任务上声明 `moveResult` |
 | `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 
@@ -21,7 +21,7 @@ await engine.launchWorker();   // worker 进程：DBOS、队列、每分钟定�
 await database.transaction((tx) => engine.admit(tx, { game_id, type, params, source, request_id }));
 ```
 
-- 建引擎不碰数据库（离线导出 OpenAPI 也建引擎）；`freeze` 做装配校验（一次报全，`JobRegistryError`）：类型命名 `<命名空间>.<名称>`、队列已声明、分区队列的类型必须有 `partitionKey`、自动重试只在叶子且 `on` 的码在 `errors` 里、子类型已登记、**队列死锁**（编排类型的队列若有任何限额，不得被其后代类型使用）。
+- 建引擎不碰数据库（离线导出 OpenAPI 也建引擎）；`freeze` 做装配校验（一次报全，`JobRegistryError`）：类型命名 `<命名空间>.<名称>`、队列已声明、分区队列的类型必须有 `partitionKey`、自动重试只在叶子且 `on` 的码在 `errors` 里、子类型已登记、**队列死锁**（编排类型的队列若有任何限额，不得被其后代类型使用）、编排类型不得放在 CPU 队列 `jobs.compute`。
 - `admit(tx, request)` 在调用方事务内：类型存在与可见性 → 同键先回放或 409（早于任何业务校验，原料已删也照样回放；同键经 `POST /jobs` 也能回放出对象动作 Job）→ `kind = OBJECT_ACTION` 而没带 `via_object_action: true` → 422 `JOB_TYPE_NOT_SUBMITTABLE` → 参数 zod → 调用方前置检查 `precheck(tx)`（对象动作端点的 `If-Match` 与对象状态；同键重放不调用它）→ 类型的受理钩子 `admit(tx, { game_id, type, params, parent })`（登记该类型的模块提供：检查、锁原料，返回要冻结进依据的 `basis` 与 `inputs`）→ 写 Job（依据 = 钩子的 `basis` + 代码指纹）/ 第 1 次尝试 / `job_inputs`（插入去重）→ `enqueueInTransaction`，并记 `JOB_SUBMIT` 审计（子 Job 不记）。`validate(tx, request)` 是 `validate_only`：同一用例在一个总是回滚的保存点里执行（忽略幂等键、不入队），问题与正式提交一致。
 - **根受理钩子** `rootAdmit(tx, { game_id, type })`（ADR-0019 §1，M4 第 2A 步为 `images.generate` 补的最小合同）：冻结时按调用闭包（类型自身 + 沿 `childTypes` 的全部后代，与死锁检查同一份 `descendantTypes`）算出每个类型闭包里声明了它的类型（按名字排序）；受理根时（含 `validate_only`）在前置检查之后、根类型自己的受理钩子之前逐个调用，抛 AppError 即拒绝受理，返回的 `basis` 并进根的依据（根自己钩子的键优先），由整棵树继承。
 - 子 Job 的受理钩子在 `submitChild` 锁住路径之后、建行之前调用（`parent` 带父冻结的依据，子的依据里父的键优先）；失败子被重开时再调用一次（重新检查并锁原料，`inputs` 去重补登，依据不变）。钩子抛出的 AppError 使父以该码失败。

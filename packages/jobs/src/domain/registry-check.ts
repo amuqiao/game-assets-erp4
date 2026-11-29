@@ -1,7 +1,7 @@
 // Engine assembly checks (ADR-0013 §4, ADR-0015 §3): every problem of the type and queue registry, reported at once.
 import { z } from "zod";
 import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
-import { isLimitedQueue, isPartitionedQueue, writesFiles } from "../contract/define.ts";
+import { COMPUTE_QUEUE_NAME, isLimitedQueue, isPartitionedQueue, writesFiles } from "../contract/define.ts";
 
 export const JOB_TYPE_NAME = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
@@ -77,6 +77,11 @@ export function registryProblems(
         problems.push(`${at}: automatic retry is only for leaf types (ADR-0015 §5)`);
       for (const child of type.childTypes)
         if (!byName.has(child)) problems.push(`${at}: child type ${child} is not registered`);
+      // CPU 队列只放叶子：编排等待子 Job 时一直占着名额，会让线程空等（ADR-0015 §3，agent 裁决，B2）。
+      if (type.queue === COMPUTE_QUEUE_NAME)
+        problems.push(
+          `${at}: queue ${COMPUTE_QUEUE_NAME} is for leaf types only; orchestration waits would hold its slots`,
+        );
       // Dead-lock rule: a waiting orchestration holds its queue slot, so no descendant may need a slot of the same
       // limited queue.
       if (queue !== undefined && isLimitedQueue(queue)) {
