@@ -1,19 +1,34 @@
 // An item's detail (ADR-0036 §2 件详情, ADR-0032 §3 详情模板), one body for the drawer and the item's own page: the header
 // (picture, grade, recommended, short code; product, creation time, the Job that made it), then 内容 (attributes in
-// declaration order with key attributes stressed, the original, the report when there is one) and 关系 (the lineage
-// from the farthest upstream to this item, and 所在册位: the album slots holding it). The original shows 图 (the product's
-// preview player) beside 结构 / 原文 when the product has one. Buttons follow the item's `actions`; nothing is inferred
-// from its state.
+// declaration order with key attributes stressed, the original, the report when there is one), 关系 (the lineage
+// from the farthest upstream to this item, and 所在册位: the album slots holding it) and 操作记录 (its audit records).
+// The original shows 图 (the product's preview player) beside 结构 / 原文 when the product has one. Buttons follow the
+// item's `actions`; nothing is inferred from its state.
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { useNavigate } from "@tanstack/react-router";
-import { Alert, Button, Descriptions, Flex, Image, Result, Skeleton, Tabs, Tooltip, Typography, theme } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  Descriptions,
+  Flex,
+  Image,
+  Popconfirm,
+  Result,
+  Skeleton,
+  Tabs,
+  Tooltip,
+  Typography,
+  theme,
+} from "antd";
 import type { ReactNode } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import {
   type Item,
+  useDeleteItem,
   useGradeLadder,
   useItem,
   useItemLineage,
@@ -27,9 +42,10 @@ import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thu
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { ReportView } from "../../components/report/report-view.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
-import { ITEM_MARKS } from "../../dicts/index.ts";
+import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
+import { ItemAuditTrail } from "./audit-trail.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
@@ -162,46 +178,63 @@ function Lineage({
   );
 }
 
-/** One action button: enabled or disabled by `actions`, the reason on hover. */
-function ActionButton({
-  state,
-  label,
-  icon,
-  danger = false,
-  wired,
-}: {
-  readonly state: components["schemas"]["ActionState"];
-  readonly label: string;
-  readonly icon: ReactNode;
-  readonly danger?: boolean;
-  /** Whether the action's endpoint exists yet; an allowed action without one says when it arrives. */
-  readonly wired: string | null;
-}) {
-  const reason = state.allowed ? wired : (state.reason ?? "当前不能执行");
+/**
+ * 删除 (I8), enabled by `actions.delete` (the reason on hover): confirmed, the item moves into the recycle bin. A refusal
+ * because something still holds it (an album, an item made from it, an unfinished Job) lists the holders.
+ */
+function DeleteItem({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
+  const { message, modal } = App.useApp();
+  const remove = useDeleteItem(gameId);
+  const state = item.actions.delete;
+  const button = (
+    <Button icon={<DeleteOutlined />} danger disabled={!state.allowed} loading={remove.isPending}>
+      删除
+    </Button>
+  );
+  if (!state.allowed)
+    return (
+      <Tooltip title={state.reason ?? "当前不能删除"}>
+        {/* A disabled button gets no pointer events, so the tooltip sits on a wrapper. */}
+        <span>{button}</span>
+      </Tooltip>
+    );
+  const refused = (error: unknown) => {
+    if (!(error instanceof ApiError) || error.holders.length === 0) return void message.error(errorTitle(error));
+    modal.error({
+      title: error.title,
+      content: (
+        <ul aria-label="持有者" style={{ margin: 0, paddingInlineStart: 20 }}>
+          {error.holders.map((holder) => (
+            <li key={`${holder.kind}:${holder.id}`}>
+              {OBJECT_KIND[holder.kind].title}「{holder.name}」
+            </li>
+          ))}
+        </ul>
+      ),
+    });
+  };
   return (
-    <Tooltip title={reason}>
-      {/* A disabled button gets no pointer events, so the tooltip sits on a wrapper. */}
-      <span>
-        <Button icon={icon} danger={danger} disabled={reason !== null}>
-          {label}
-        </Button>
-      </span>
-    </Tooltip>
+    <Popconfirm
+      title={`删除「${item.title}」？`}
+      description="移入回收站，可在「回收站」恢复。"
+      okText="删除"
+      okButtonProps={{ danger: true }}
+      cancelText="不删除"
+      onConfirm={() =>
+        remove.mutate(item.id, { onSuccess: () => void message.success("已移入回收站"), onError: refused })
+      }
+    >
+      {button}
+    </Popconfirm>
   );
 }
 
-/** The item's actions for the drawer's and the page's header (ADR-0010 §3; 删除 is wired in M5). */
+/** The item's actions for the drawer's and the page's header (ADR-0010 §3). */
 export function ItemActions({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
   return (
     <Flex gap="small">
       <PlayButton gameId={gameId} item={item} />
-      <ActionButton
-        state={item.actions.delete}
-        label="删除"
-        icon={<DeleteOutlined />}
-        danger
-        wired="删除随回收站接通（M5）"
-      />
+      <DeleteItem gameId={gameId} item={item} />
     </Flex>
   );
 }
@@ -295,6 +328,9 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       </Section>
       <Section title="所在册位">
         <Placements gameId={gameId} itemId={item.id} />
+      </Section>
+      <Section title="操作记录">
+        <ItemAuditTrail gameId={gameId} itemId={item.id} />
       </Section>
     </Flex>
   );

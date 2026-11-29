@@ -3,8 +3,8 @@
 // Job took or made; the page polls every 2 seconds while a shown Job is unfinished and stops once all have finished. The
 // output column shows the first output's thumbnail and name, read for the whole page with one `items:search { id[] }`.
 // A row or a card opens the Job in the detail drawer; outputs and the Job's tree open inside it; j / k and ↑ / ↓ move
-// through the rows (ADR-0034 §5) and 「常用视图」 keeps named filter / view combinations. Batch retry / cancel
-// and 已处理 arrive with their endpoints (M5).
+// through the rows (ADR-0034 §5) and 「常用视图」 keeps named filter / view combinations. Rows and cards can be selected
+// across pages for batch 重试, 取消 and 标记已处理 (one result per Job).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Skeleton, Table, Tooltip, Typography } from "antd";
 import type { ReactNode } from "react";
@@ -12,14 +12,17 @@ import { errorTitle } from "../../api/client.ts";
 import { type JobType, useJobTypes, useProducts } from "../../api/queries/games.ts";
 import { type Job, type JobListQuery, useJobs } from "../../api/queries/jobs.ts";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
+import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { FilterChips } from "../../components/list/filter-chips.tsx";
 import { SavedViews } from "../../components/list/saved-views.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
 import { useRowCursor } from "../../components/list/use-row-cursor.ts";
+import { useSelection } from "../../components/list/use-selection.ts";
 import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { formatAbsolute, formatElapsed, formatRelative } from "../../lib/format.ts";
+import { JobBatchActions } from "./batch.tsx";
 import { CLEARED, filterChips, MoreFilters, StateFilter, TypeFilter } from "./filters.tsx";
 import {
   callKeyTitle,
@@ -134,6 +137,7 @@ export function JobsPage() {
   const jobs = useJobs(gameId, listQuery(search));
   const rows = jobs.data?.items ?? [];
   const outputs = useFirstOutputs(gameId, rows);
+  const selection = useSelection<Job>("jobs", rows, (row) => row.id);
   const set = (patch: Partial<JobsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const drawer = useDrawerHistory(
@@ -238,6 +242,7 @@ export function JobsPage() {
         onOpen={open}
         activeKey={cursor}
         page={page}
+        selection={selection}
       />
     );
   else
@@ -252,6 +257,7 @@ export function JobsPage() {
         onRowClick={open}
         activeRowKey={cursor}
         page={page}
+        selection={selection}
         expandable={{
           rowExpandable: (row) => row.child_count > 0,
           render: (row) => <JobChildren gameId={gameId} parent={row} jobTypes={types} onOpen={open} />,
@@ -299,6 +305,9 @@ export function JobsPage() {
         <FilterChips chips={chips} onClearAll={() => set(CLEARED)} />
         {body}
       </Flex>
+      <BatchBar count={selection.keys.length} onClear={selection.clear}>
+        <JobBatchActions gameId={gameId} selection={selection} jobTypes={types} />
+      </BatchBar>
       <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
     </PageContainer>
   );

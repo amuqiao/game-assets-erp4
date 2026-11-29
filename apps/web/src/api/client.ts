@@ -15,6 +15,8 @@ export class ApiError extends Error {
   readonly errors: NonNullable<Problem["errors"]>;
   /** The cells a 409 of `:set-cells` or `:apply-plan` is about, each with its reason (ADR-0040 §1.5). */
   readonly conflicts: NonNullable<Problem["conflicts"]>;
+  /** What holds an object a deletion was refused for (`ITEM_HAS_HOLDERS`, ADR-0020 §1). */
+  readonly holders: NonNullable<Problem["holders"]>;
   readonly requestId: string | undefined;
 
   constructor(status: number, problem: Pick<Problem, "code" | "title"> & Partial<Problem>) {
@@ -26,6 +28,7 @@ export class ApiError extends Error {
     this.detail = problem.detail;
     this.errors = problem.errors ?? [];
     this.conflicts = problem.conflicts ?? [];
+    this.holders = problem.holders ?? [];
     this.requestId = problem.request_id;
   }
 }

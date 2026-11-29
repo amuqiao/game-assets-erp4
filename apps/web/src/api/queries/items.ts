@@ -1,9 +1,10 @@
 // Items (ADR-0024, ADR-0007 §2–§3): every item list reads `items:search` (I2), counts read `items:count` (I3); one item
 // (I4), its lineage (I5), its original (I6) and its report (I7); the product's grade ladder (L2) for grade titles and
-// the grade filter. Query keys follow `[game_id, resource, params]` (ADR-0031 §3).
+// the grade filter. Query keys follow `[game_id, resource, params]` (ADR-0031 §3). Deleting into the recycle bin, one
+// item (I8) or a batch (I9, 207 per item), and the original-file ZIP of a selection (I10, a Job whose files J12 serves).
 import type { components } from "@erp4/api-types";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, unwrap } from "../client.ts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, expectEmpty, unwrap } from "../client.ts";
 
 type Schemas = components["schemas"];
 export type ItemQuery = Schemas["ItemQuery"];
@@ -144,3 +145,58 @@ export const useGradeLadder = (gameId: string, productId: string | undefined) =>
       ),
     enabled: productId !== undefined,
   });
+
+export type BatchDeleteResult = Schemas["BatchResult"]["results"][number];
+
+const CLIENT = { "x-client": "WORKBENCH" as const };
+/** What a deletion changes: the lists, counts, the item itself and the bin. */
+const DELETED = ["items", "item", "item-counts", "items-by-id", "trash-entries", "album-placements"];
+
+function useInvalidateDeleted(gameId: string) {
+  const client = useQueryClient();
+  return () => Promise.all(DELETED.map((resource) => client.invalidateQueries({ queryKey: [gameId, resource] })));
+}
+
+/** I8: moves the item into the recycle bin; a holder (album, made item, unfinished Job) refuses it with `holders[]`. */
+export function useDeleteItem(gameId: string) {
+  const invalidate = useInvalidateDeleted(gameId);
+  return useMutation({
+    mutationFn: async (itemId: string) =>
+      expectEmpty(
+        await api.DELETE("/api/games/{game_id}/items/{item_id}", {
+          params: { path: { game_id: gameId, item_id: itemId }, header: CLIENT },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+/** I9: deletes up to 200 items, each judged on its own (made items before their sources); one result per item. */
+export function useBatchDeleteItems(gameId: string) {
+  const invalidate = useInvalidateDeleted(gameId);
+  return useMutation({
+    mutationFn: async (itemIds: readonly string[]): Promise<BatchDeleteResult[]> =>
+      unwrap(
+        await api.POST("/api/games/{game_id}/items:batch-delete", {
+          params: { path: { game_id: gameId }, header: CLIENT },
+          body: { item_ids: [...itemIds] },
+        }),
+      ).results,
+    onSettled: invalidate,
+  });
+}
+
+/** I10: submits the ZIP of the items' originals under a fresh idempotency key; answers with the export Job. */
+export function useExportItems(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (itemIds: readonly string[]) =>
+      unwrap(
+        await api.POST("/api/games/{game_id}/items:export", {
+          params: { path: { game_id: gameId }, header: { ...CLIENT, "idempotency-key": crypto.randomUUID() } },
+          body: { item_ids: [...itemIds] },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: [gameId, "jobs"] }),
+  });
+}
