@@ -27,6 +27,7 @@
 - Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），按 `jobs.job_files.expires_at` 判断，过期返回 `410 JOB_FILE_EXPIRED`（物理删除之前也一样）；下载不删除文件，刷新可重下；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`（agent 裁决，M3 审查）。
 - 单人本机不必暴露对象存储签名地址；对外部署时再改为签名重定向。
 - Job 内读输入原件：`ctx.readInput(role, index?)`，按摘要校验，缺失 → 不可重试失败。
+- Job 内读证据：`ctx.readEvidence(id)`，证据行或对象缺失（已过期清理）→ 不可重试失败 `EVIDENCE_EXPIRED`；证据缺失只用这一个码（agent 裁决，M4 审查）。
 
 ### 3. 写入
 
@@ -39,7 +40,8 @@
 | 对象 | 规则 | 执行者 |
 | --- | --- | --- |
 | 原件 / 报告 | `unreferenced_since` 满 30 天（可配置）删除：同一事务内 `FOR UPDATE SKIP LOCKED` 锁住过期行 → 删对象 → 删行 → 提交；登记与建件会等待该行锁，不会出现「台账在、对象已删」 | 平台级系统定时（`items`） |
-| 证据 | `images.evidence.expires_at` = 创建 + 7 天，过期后删对象与行；保留条件（任一成立即不删）：被未结束 Job 的 `job_inputs` 引用，或所属根 Job 未结束。清理对证据行 `FOR UPDATE`，Job 受理锁证据用 `FOR SHARE`，二者互斥：已删的证据不会被新受理的 Job 引用，被受理锁住的证据不会被删 | M4 写成 `images` 的用例并测试；M5 有定时表后登记为每游戏系统定时（同 M3 临时文件的先例，agent 裁决，M4） |
+| 证据 | 证据行在生图台账进入 `RECEIVED` 时建（ADR-0019 §3，agent 裁决，M4 审查）；`images.evidence.expires_at` = 创建 + 7 天，过期后删对象与行；保留条件（任一成立即不删）：被未结束 Job 的 `job_inputs` 引用，或所属根 Job 未结束。清理分两条语句（agent 裁决，M4 审查）：① `SELECT … WHERE expires_at < now() FOR UPDATE SKIP LOCKED` 锁住一批过期行；② 对这批 id 调 `engine.inputHolders(tx, EVIDENCE, ids)`，再按证据所属根 Job 的状态（经引擎已有的 `readJob`）判断是否仍被引用，不再引用的删对象与行。Job 受理锁证据用 `FOR SHARE`，与 ① 的 `FOR UPDATE` 互斥：已删的证据不会被新受理的 Job 引用，被受理锁住的证据不会被删 | M4 写成 `images` 的用例并测试；M5 有定时表后登记为每游戏系统定时（同 M3 临时文件的先例，agent 裁决，M4） |
+| 生图台账 | `images.calls.expires_at` = 建行 + 7 天；过期且「状态不是 `RECORDED`、所属 Job 已终态」的行连同对象一并删除（含 `UNKNOWN`、`IMAGE_LOST` 留下的行与已买未登记的图，ADR-0019 §3，agent 裁决，M4 审查）；所属 Job 状态同样经引擎 `readJob` 读取 | 与证据清理同一用例 |
 | Job 临时文件（导出） | 24 小时后删除（不在下载时删），连同未登记的孤儿对象 | 删除写成 `jobs` 的用例并测试；M5 有定时表后登记为平台级系统定时（同原件回收的先例，agent 裁决，M3） |
 
 ## 备选方案

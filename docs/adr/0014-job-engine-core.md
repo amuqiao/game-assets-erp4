@@ -44,6 +44,11 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - 一次尝试一个 workflow，workflow id = 尝试 id（引擎指定，业务不得指定）；所有类型共用一个包装 workflow，按类型分派。
 - 开始执行：核对代码指纹，不符 → 不可重试失败 `JOB_BASIS_CHANGED`。
 - `ctx` 只暴露：参数、读输入原件、`step`、`compute`、`submitChild` / `awaitChildren`（编排）、进度 `progress(done, total)`、记费 `addCost(cost)`（只叶子用，ADR-0019）、确定性的 `now()` 与种子、日志。
+- 平台叶子的引擎合同（agent 裁决，M4 审查；供 `images.generate` 的「只买一次」用，ADR-0019 §3；不经 SDK 暴露给游戏）：
+  - `LeafContext.deadline_ms`：本尝试冻结的截止时刻（毫秒时间戳，ADR-0015 §6），供步骤在做不可中止的动作前判断剩余时间；
+  - `LeafContext.guard(tx)`：在调用方的事务里按引擎锁序锁本 Job 路径，确认本尝试仍存活（未取消、未结束、仍是当前尝试），否则抛出引擎给出的结局；调用方在同一事务里先 `guard` 再锁本模块的行（先 jobs 后模块，与成功写入事务一致）；
+  - 按尝试记费：`recordCost(tx, { job_id, attempt, key, cost })`，在调用方的事务里把费用记到指定尝试，按 `key` 去重（重放同键不重复记）；生图的键为 `images:<job_id>:<seq>`，记给台账的 `sent_by_attempt`。
+- 线程池（agent 裁决，M4 审查）：`ComputePool` / `ComputeTask` 支持转移列表，任务输入里的 `ArrayBuffer` 经 `transferList` 交给线程，回程用 `Piscina.move` 转回，不复制（ADR-0026 §5）。
 - 成功写入事务只做写入：内容校验、解码等耗时检查在步骤内、事务开启前完成。
 - 成功写入钩子 `commit(tx, { job_id, game_id, attempt, params, basis, result })`：拿到参数与冻结依据（如阶梯快照、`target_grade`），返回 `{ result, outputs }`；引擎按类型的 `result` schema 校验后写入 Job，并登记 `outputs`。产件类在这里建件，件 id 由建件生成，最终结果 `items[]` 由钩子返回（步骤只返回对象引用）。
 

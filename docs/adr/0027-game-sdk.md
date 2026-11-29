@@ -64,10 +64,10 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | --- | --- | --- |
 | `@erp4/sdk` | 声明函数、`GameContext` 等类型、错误辅助、`itemRef` / `gradeRef`、曲线纯函数与曲线分配辅助（ADR-0026） | 游戏 `module.ts`、`src/server` |
 | `@erp4/sdk/play` | 试玩器协议类型与客户端（浏览器可用） | 游戏 `player/`、工作台 |
-| `@erp4/sdk/png` | PNG 解码与编码（fast-png，ADR-0004）：解码前按 IHDR 预检尺寸（宽高 1–2048）与解压后大小，防 PNG 炸弹；编码确定（同像素同字节）（agent 裁决，M4） | 游戏 `src/server` |
+| `@erp4/sdk/png` | PNG 解码与编码（fast-png，ADR-0004）：fast-png 没有解压上限、不检查块顺序（M4 调研），所以解码前**自写逐块预检**——IHDR 必须是第一块、宽高 1–2048、每块校验 CRC、只保留 IHDR / PLTE / tRNS / IDAT / IEND；再用 fflate `Unzlib` 按 16 KB 切片累计解压 IDAT，超过按 IHDR 算出的精确大小即中止（防 PNG 炸弹）；然后交给 `decode(..., { checkCrc: true })`，输出统一成 RGBA8（16 位、调色板、tRNS 都并入），不把 fast-png 的多种形状暴露给游戏；位深 < 8 的隔行图明确拒绝（fast-png 解不对）。编码只写 RGBA8 / RGB8、固定 `zlib.level`，结果确定（同像素同字节）（agent 裁决，M4；做法为 M4 调研结论） | 游戏 `src/server` |
 | `@erp4/sdk/testing` | 单元测试辅助（伪造上下文；含 `readEvidence` 的伪造，按 id 返回给定字节，agent 裁决，M4） | 游戏测试 |
 
-平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。游戏 `src/server` 只许依赖 `@erp4/sdk`（含子路径）与本游戏 `src/shared/`（ADR-0003 §3，agent 裁决，M4）。
+平台内部类型不经 SDK 暴露；SDK 不依赖平台实现。游戏 `module.ts` 与 `src/server` 只许依赖 `@erp4/sdk`（含子路径）、本游戏 `src/shared/` 与 Node 内置；经 `package.json` 声明的第三方包（如 phaser）也不许被它们引用（ADR-0003 §3，agent 裁决，M4 审查）。
 
 ### 6. 新游戏
 
