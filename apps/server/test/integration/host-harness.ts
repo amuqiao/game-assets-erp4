@@ -39,6 +39,8 @@ export interface HostHarnessOptions {
   readonly games?: readonly GameDeclaration[];
   /** The images module's test options: a scripted stand-in provider, failpoints (the account stays unset). */
   readonly images?: Pick<HostOptions["images"], "providers" | "failpoint">;
+  /** False leaves out the DBOS minute schedule: the test runs the minute task itself (`engine.runMaintenance`). */
+  readonly minuteSchedule?: boolean;
 }
 
 export async function openHostHarness(options: HostHarnessOptions = {}): Promise<HostHarness> {
@@ -53,7 +55,13 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
-    engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+    engine: {
+      databaseUrl: testDb.url,
+      computeThreads: 1,
+      applicationName: "erp4-test",
+      queuePollingMs: 50,
+      ...(options.minuteSchedule === undefined ? {} : { minuteSchedule: options.minuteSchedule }),
+    },
     images: { openai: null, sends: createImageSends(), ...options.images },
     games: options.games ?? GAMES,
   });

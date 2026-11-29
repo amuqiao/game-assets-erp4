@@ -91,7 +91,7 @@
 | 类型 | 说明 |
 | --- | --- |
 | `items.export`（`PUBLIC`、`PLAIN`、叶子、`files: true`，队列 `items.export` `workerConcurrency: 1`） | I10。受理：同一幂等键先重放；端点的预检与类型受理钩子同一判定（`checkExportIds`），每个不是本游戏未删件的 id 一条 `REF_NOT_FOUND`（I10 指针 `/item_ids/<i>`，经 `POST /jobs` 为 `/params/item_ids/<i>`）。执行：读行 → 按存储大小判 512 MB（`ITEM_EXPORT_TOO_LARGE`，读字节之前）→ 每个不同原件读一次并核对摘要（`ITEM_CONTENT_MISSING`，列出全部；受理后被清除的件同此）→ 条目名 `<item_id>.<扩展名>` 按文件约定校验（`EXPORT_OUTPUT_INVALID`）→ 平台 ZIP 线程池打包（确定性：同一组件不论顺序字节相同）→ 临时文件 `items.zip`，结果 `{ item_count }` |
-| `items.reclaim_blobs`（`INTERNAL`，`jobs.default`） | 参数 `retention_days`；截止 = 受理时刻 − 天数（重跑同一截止）；每批 500 行一个事务，直到某批不满。系统定时 `RECLAIM_SCHEDULE`：平台级、每日 03:30、`retention_days: 30`，接线在 M5 第 3 步 |
+| `items.reclaim_blobs`（`INTERNAL`，`jobs.default`） | 参数 `retention_days`；截止 = 受理时刻 − 天数（重跑同一截止）；每批 500 行一个事务，直到某批不满。系统定时 `RECLAIM_SCHEDULE`：平台级、每日 03:30、`retention_days: 30`，由 api 启动同步（M5 第 3 步） |
 
 D1（`application/clear-items.ts`，SQL 在 `infrastructure/clear-store.ts`）：`confirm` 必须等于产品 id（`DEV_CONFIRMATION_MISMATCH`），产品不在目录 404；锁序同清除（该产品与其派生件产品的阶梯行 `FOR SHARE` → 该产品全部件含已删 `FOR UPDATE`）；产品之外的任何持有者（他产品的在库派生件、册、未完成 Job）整体拒绝 409 `ITEM_HAS_HOLDERS` + `holders[]`；删除后同事务重判派生件、台账记无引用；一条 `ITEM_CLEAR` 审计（对象 `PRODUCT`，来源 `DEV`）。
 

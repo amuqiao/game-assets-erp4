@@ -25,7 +25,7 @@ import { itemsModule } from "@erp4/mod-items/module";
 import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
-import type { SchedulesService } from "@erp4/mod-schedules";
+import type { SystemScheduleRow } from "@erp4/mod-schedules";
 import { schedulesModule } from "@erp4/mod-schedules/module";
 import { trashModule } from "@erp4/mod-trash/module";
 import {
@@ -41,6 +41,7 @@ import { hostModule } from "./assembly/host-module.ts";
 import { AssemblyError } from "./assembly/problems.ts";
 import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
+import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from "./system-schedules.ts";
 
 /** The in-flight image sends each process binds the images module to. */
 export { createImageSends } from "@erp4/mod-images/module";
@@ -69,6 +70,8 @@ export interface Host {
   readonly engine: JobEngine;
   /** Every configuration checker, frozen with the engine (Y2). */
   readonly configIssues: ConfigIssues;
+  /** The declared system schedules, expanded per game; the api's start-up task syncs them (ADR-0017 §1). */
+  readonly systemSchedules: readonly SystemScheduleRow[];
 }
 
 /** What the engine needs besides the platform services. */
@@ -77,6 +80,8 @@ export interface HostEngineOptions {
   readonly computeThreads: number;
   readonly applicationName?: string;
   readonly queuePollingMs?: number;
+  /** False leaves out the DBOS minute schedule (tests drive the minute task with `runMaintenance`). */
+  readonly minuteSchedule?: boolean;
 }
 
 export interface HostOptions {
@@ -126,25 +131,6 @@ function withEngine(module: HostModule, engine: JobEngine): HostModule {
   };
 }
 
-/**
- * System schedules' crons, judged by the schedules module's croner wrapper (ADR-0013 §4: the host asks its service,
- * never its internals): module schedules and game schedules, every problem at once.
- */
-function systemScheduleProblems(assembled: Assembled): string[] {
-  const schedules = assembled.services.get("schedules") as SchedulesService | undefined;
-  if (schedules === undefined) return [];
-  const declared = [
-    ...assembled.schedules.map((s) => ({ owner: s.owner, ...s.value })),
-    ...assembled.registry.games.flatMap((game) =>
-      (game.schedules ?? []).map((s) => ({ owner: `game ${game.id}`, ...s })),
-    ),
-  ];
-  return declared.flatMap(({ owner, key, cron, timezone }) => {
-    const problem = schedules.cronProblem(cron, timezone);
-    return problem === null ? [] : [`${owner}: schedule ${key}: ${problem}`];
-  });
-}
-
 /** The `play` module bound to the player addresses the api process knows (only it builds play URLs). */
 function withPlayAddresses(module: HostModule, addresses: PlayAddresses | undefined): HostModule {
   if (module.module.name !== "play" || addresses === undefined) return module;
@@ -178,6 +164,7 @@ export function assembleHost(options: HostOptions): Host {
     computeThreads: options.engine.computeThreads,
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),
+    ...(options.engine.minuteSchedule === undefined ? {} : { minuteSchedule: options.engine.minuteSchedule }),
   });
   const modules = (options.modules ?? MODULES).map((m) =>
     withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images),
@@ -194,14 +181,20 @@ export function assembleHost(options: HostOptions): Host {
     throw new Error("Games declare Job types but the production module, which runs them, is not assembled");
   const types = [...assembled.jobs.map((j) => engineType(j.value)), ...(production?.gameJobTypes() ?? [])];
   const queues = assembled.queues.map((q) => q.value);
-  // The schedules scan joins the minute task with the system schedules' wiring (roadmap M5 step 3): until then the
-  // engine runs no scanner.
-  engine.register({ types, queues, scanners: [] });
+  // The schedules scan runs in the engine's minute task (ADR-0014 §7, ADR-0017 §1).
+  engine.register({ types, queues, scanners: maintenanceScanners(assembled) });
   engine.freeze(assembled.registry.errors);
   registries.freeze({
     referenceCheckers: assembled.referenceCheckers.map((c) => c.value),
     trashKinds: assembled.trashKinds.map((t) => t.value),
     configCheckers: assembled.configCheckers.map((c) => c.value),
   });
-  return { assembled, types, queues, engine, configIssues: registries.configIssues };
+  return {
+    assembled,
+    types,
+    queues,
+    engine,
+    configIssues: registries.configIssues,
+    systemSchedules: systemScheduleRows(assembled),
+  };
 }

@@ -2,7 +2,7 @@
 
 操作记录接口与保留期（细节层）。规则与理由以 [ADR-0021](../../docs/adr/0021-audit-log.md)、[ADR-0012](../../docs/adr/0012-module-map.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.9 为准。
 
-> 状态：M5 第 2D 步（仅 `m5-2d` 分支）。U1–U4、保留期清理 Job 类型 `audit.purge_expired` 与每游戏系统定时声明已实现；系统定时的同步接线在第 3 步。
+> 状态：M5 第 2D 步（仅 `m5-2d` 分支）。U1–U4、保留期清理 Job 类型 `audit.purge_expired` 与每游戏系统定时声明已实现；系统定时由 api 启动同步（第 3 步）。
 
 ## 入口
 
