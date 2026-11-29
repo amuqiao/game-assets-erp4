@@ -1,8 +1,12 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import spec from "@erp4/api-types/openapi.json" with { type: "json" };
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { humanize, type Io, run } from "../../src/main.ts";
+import { renamed } from "../../src/new-game.ts";
 
 const API = "http://127.0.0.1:5999";
 const seen: Request[] = [];
@@ -27,6 +31,23 @@ const server = setupServer(
       );
     return HttpResponse.json({ items: [], total: 0, page: 1, page_size: 50 });
   }),
+  http.post(`${API}/api/games/:gameId/items:clear`, async ({ request }) => {
+    seen.push(request.clone());
+    const body = (await request.json()) as { product_id: string };
+    if (body.product_id === "held")
+      return HttpResponse.json(
+        {
+          type: "about:blank",
+          title: "件仍被引用",
+          status: 409,
+          code: "ITEM_HAS_HOLDERS",
+          request_id: "r1",
+          holders: [{ kind: "ALBUM", id: "a1", name: "第一册" }],
+        },
+        { status: 409, headers: { "Content-Type": "application/problem+json" } },
+      );
+    return HttpResponse.json({ deleted: 4 });
+  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -36,10 +57,15 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function io(env: Record<string, string> = { ERP4_API_URL: API }) {
+function io(env: Record<string, string> = { ERP4_API_URL: API }, repoRoot?: string) {
   const out: string[] = [];
   const err: string[] = [];
-  const value: Io = { env, out: (text) => out.push(text), err: (text) => err.push(text) };
+  const value: Io = {
+    env,
+    out: (text) => out.push(text),
+    err: (text) => err.push(text),
+    ...(repoRoot === undefined ? {} : { repoRoot }),
+  };
   return { value, out, err };
 }
 
@@ -93,4 +119,72 @@ test("the api address must be configured", async () => {
 
 test("humanize shows non-page bodies as indented JSON", () => {
   expect(humanize({ ok: true })).toBe('{\n  "ok": true\n}');
+});
+
+test("dev clear-items posts D1 as the CLI with the product typed twice", async () => {
+  const cli = io();
+  expect(
+    await run(["dev", "clear-items", "--game", "example", "--product", "note", "--confirm", "note"], cli.value),
+  ).toBe(0);
+  expect(cli.out).toEqual(["已清空 example/note 的 4 件"]);
+  const [request] = seen;
+  expect(new URL(request?.url ?? "").pathname).toBe("/api/games/example/items:clear");
+  expect(request?.headers.get("x-client")).toBe("CLI");
+  expect(await request?.json()).toEqual({ product_id: "note", confirm: "note" });
+});
+
+test("dev clear-items prints the holders of a refusal, exit 1; without --confirm nothing is sent", async () => {
+  const cli = io();
+  expect(
+    await run(["dev", "clear-items", "--game", "example", "--product", "held", "--confirm", "held"], cli.value),
+  ).toBe(1);
+  expect(cli.err.join("\n")).toBe("错误 409 ITEM_HAS_HOLDERS：件仍被引用\n  持有者 ALBUM 第一册（a1）");
+  seen.length = 0;
+  const unconfirmed = io();
+  expect(await run(["dev", "clear-items", "--game", "example", "--product", "note"], unconfirmed.value)).toBe(2);
+  expect(unconfirmed.err).toEqual(["清空不可恢复：请用 --confirm note 再输入一遍产品 id"]);
+  expect(await run(["api", "listGames", "--game", "x"], unconfirmed.value)).toBe(2);
+  expect(seen).toEqual([]);
+});
+
+test("dev new-game copies and renames the template without the api, then prints the next steps", async () => {
+  const root = await mkdtemp(join(tmpdir(), "erp4-new-game-"));
+  try {
+    const template = join(root, "games", "example");
+    await mkdir(join(template, "src", "shared"), { recursive: true });
+    await mkdir(join(template, "node_modules", "dep"), { recursive: true });
+    await writeFile(join(template, "package.json"), '{ "name": "@erp4/game-example" }\n');
+    await writeFile(
+      join(template, "module.ts"),
+      'export const exampleGame = defineGame({ id: "example", errorPrefix: "EXAMPLE" }); // Example\n',
+    );
+    await writeFile(join(template, "src", "shared", "index.ts"), 'export const FORMAT = "example.pinned";\n');
+    await writeFile(join(template, "node_modules", "dep", "index.js"), "skipped\n");
+    const cli = io({}, root);
+    expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
+    expect(cli.out[0]).toBe("已生成 games/space-cats（3 个文件）。下一步：");
+    expect(cli.out.join("\n")).toContain("spaceCatsGame");
+    const dir = join(root, "games", "space-cats");
+    expect(await readFile(join(dir, "module.ts"), "utf8")).toBe(
+      'export const spaceCatsGame = defineGame({ id: "space-cats", errorPrefix: "SPACE_CATS" }); // SpaceCats\n',
+    );
+    expect(await readFile(join(dir, "package.json"), "utf8")).toBe('{ "name": "@erp4/game-space-cats" }\n');
+    expect(await readFile(join(dir, "src", "shared", "index.ts"), "utf8")).toContain('"space-cats.pinned"');
+    await expect(readFile(join(dir, "node_modules", "dep", "index.js"), "utf8")).rejects.toThrow();
+
+    const again = io({}, root);
+    expect(await run(["dev", "new-game", "space-cats"], again.value)).toBe(1);
+    expect(again.err).toEqual(["games/space-cats 已存在"]);
+    const bad = io({}, root);
+    expect(await run(["dev", "new-game", "Space_Cats"], bad.value)).toBe(1);
+    expect(bad.err).toEqual(["游戏 id「Space_Cats」须为 kebab-case（如 bead-bus）"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("renamed keeps each spelling of the template", () => {
+  expect(renamed("EXAMPLE_X Example exampleGame example.pinned @erp4/game-example", "bead-bus")).toBe(
+    "BEAD_BUS_X BeadBus beadBusGame bead-bus.pinned @erp4/game-bead-bus",
+  );
 });
