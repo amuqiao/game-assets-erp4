@@ -15,6 +15,7 @@ import {
 import {
   ArtGenerateParams,
   ArtSelectParams,
+  executeArtSelect,
   LEVEL_COUNT,
   LEVEL_GRADES,
   LevelMakeParams,
@@ -24,9 +25,14 @@ import {
   LevelSearchResult,
   LevelsMakeParams,
   levelCurve,
+  runArtGenerate,
+  THEME_PRESETS,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
   ThemeRecordParams,
+  themeItem,
+  validateArtworkContent,
+  validateThemeContent,
 } from "./src/server/index.ts";
 import {
   ARTWORK_SHORT_SIDE_MIN,
@@ -117,7 +123,7 @@ export const theme = defineProduct({
   ],
   title_attribute: "title",
   media: { content: ["application/json"] },
-  validate_content: () => notImplemented("2B"),
+  validate_content: validateThemeContent,
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
 });
 
@@ -158,7 +164,7 @@ export const artwork = defineProduct({
   title_attribute: "title",
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "theme", title: "主题", product: "theme", required: true }],
-  validate_content: () => notImplemented("2B"),
+  validate_content: validateArtworkContent,
   appearance: { icon: "PICTURE", color: "MAGENTA" },
 });
 
@@ -227,8 +233,8 @@ export const themeRecord = defineJob({
   max_items: 1,
   params: ThemeRecordParams,
   timeout_ms: 60_000,
-  async execute() {
-    return notImplemented("2B");
+  async execute(_ctx, params) {
+    return { items: [themeItem(params)] };
   },
 });
 
@@ -249,9 +255,7 @@ export const artGenerate = defineJob({
   steps: [{ key: "assess", title: "评估候选图" }],
   // 每个生图子 Job 要一次完整的供应商请求（180 s）加对象写入，都在这个截止之内。
   timeout_ms: 900_000,
-  async run() {
-    return notImplemented("2B");
-  },
+  run: runArtGenerate,
 });
 
 /** 重选画作（B2-0005 §1）：凭已买的证据重跑管线，免费。 */
@@ -267,9 +271,7 @@ export const artSelect = defineJob({
   errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
   params: ArtSelectParams,
   timeout_ms: 120_000,
-  async execute() {
-    return notImplemented("2B");
-  },
+  execute: executeArtSelect,
 });
 
 const MINUTE = 60_000;
@@ -406,5 +408,6 @@ export const beadBus2Game = defineGame({
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
+  presets: THEME_PRESETS,
   errors: BEAD_BUS2_ERRORS,
 });
