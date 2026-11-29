@@ -1,7 +1,7 @@
 // 系统状态 (ADR-0036 §2, card-block template): one card per component of Y1, and the process-level configuration
 // problems; an empty block folds to one line. Polled every 10 seconds (`useSystemStatus`). Schedule health and the
 // 「平台维护」 section need the schedules and jobs resources (M5, M2) and arrive with them.
-import { Alert, Card, Col, Descriptions, Empty, List, Row, Skeleton, Tooltip, Typography } from "antd";
+import { Alert, Card, Col, Descriptions, Empty, Row, Skeleton, Tooltip, Typography } from "antd";
 import type { ReactNode } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { type SystemStatus, useSystemStatus } from "../../api/queries/system.ts";
@@ -64,20 +64,23 @@ function StatusBlocks({ status, now }: { readonly status: SystemStatus; readonly
           {config_issues.length === 0 ? (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有配置问题" style={{ margin: 0 }} />
           ) : (
-            <List
+            <Descriptions
               size="small"
-              dataSource={config_issues}
-              renderItem={(issue) => (
-                <List.Item>
-                  <List.Item.Meta
-                    title={<Typography.Text type="danger">{issue.title}</Typography.Text>}
-                    description={issue.detail}
-                  />
+              column={1}
+              items={config_issues.map((issue, index) => ({
+                key: `${issue.code}:${index}`,
+                label: (
                   <Typography.Text type="secondary" code>
                     {issue.code}
                   </Typography.Text>
-                </List.Item>
-              )}
+                ),
+                children: (
+                  <span>
+                    <Typography.Text type="danger">{issue.title}</Typography.Text>
+                    {issue.detail ? <div>{issue.detail}</div> : null}
+                  </span>
+                ),
+              }))}
             />
           )}
         </Card>
