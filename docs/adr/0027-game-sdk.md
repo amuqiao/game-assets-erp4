@@ -43,9 +43,14 @@ export default defineGame({
 
 声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`）。工作台显示游戏的词而不是键（ADR-0011、ADR-0033）：每个顶层参数带中文 `title`，枚举参数用 SDK 的 `choice({ 键: "中文" })` 写（JSON Schema 为 `{ type: "string", oneOf: [{ const, title }] }`），普通 `z.enum` 与缺标题的字面量联合在装配时报错。
 
+分配算子与导出器（ADR-0026，agent 裁决，M3）：
+- 两者的声明带可选元数据 `curves?: CurveDeclaration[]`；用 SDK 的曲线辅助函数（如 `curveAllocator(curve)`）构造时自动带上，游戏不手写。
+- 分配输入 `AllocationInput`：全部格（每格带 `target: boolean`）、`mode`、候选件（`EMPTY_ONLY` 时排除本册已放的件，`ALL` 时包含）；输出只含目标格。
+- 导出快照 `ExportSnapshotItem` 除原件字节与 `sha256` 外，含 `title`、`recommended`、`sources: [{ role, position, item_id }]`（指向快照里的直接来源件）。
+
 ### 3. 装配校验
 
-一次报全：id 与前缀唯一；产品、Job 类型、偏好、分配算子、导出器、试玩器内部引用存在；分配算子与导出器的曲线所引用的档位在 `default_grades` 中；属性名 snake_case、类型合法（ADR-0023）；游戏参数不撞平台保留键 `preference`、`target_grade`（ADR-0025）；预设参数合 schema；错误码带前缀且有中文标题；参数 schema 能转成 JSON Schema。
+一次报全：id 与前缀唯一；产品、Job 类型、偏好、分配算子、导出器、试玩器内部引用存在；分配算子与导出器经 `curves` 元数据声明的曲线所引用的档位在 `default_grades` 中（M5 保存阶梯时的 `GRADE_REFERENCED_BY_CURVE` 用同一份元数据）；属性名 snake_case、类型合法（ADR-0023）；游戏参数不撞平台保留键 `preference`、`target_grade`（ADR-0025）；预设参数合 schema；错误码带前缀且有中文标题；参数 schema 能转成 JSON Schema。
 
 ### 4. 游戏上下文（执行时）
 

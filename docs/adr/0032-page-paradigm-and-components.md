@@ -43,7 +43,8 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
 | `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码 | 200 | `@erp4/sdk/play`、qrcode.react |
 | `ScheduleRuleEditor` | `components/schedule/` | 执行方式 ↔ cron 的界面与纯函数 | 250 | antd |
-| `SlotMap` | `pages/album-editor/` | 册位地图与虚拟化格行 | 300 | antd、@tanstack/react-virtual |
+| `SlotMap` | `pages/album-editor/` | 册位地图（册位概览与跳转，agent 裁决，M3） | 150 | antd |
+| `SlotRows` | `pages/album-editor/` | 虚拟化册位行，固定行高（agent 裁决，M3） | 300 | antd、@tanstack/react-virtual |
 | `CallGraph` | `pages/game-integration/` | Job 类型调用关系（前端用全量 `/job-types` 算） | 200 | antd 与简单 SVG，不引图库 |
 | `ItemPicker` | `components/forms/` | 选件器 | 250 | antd |
 | `ConditionBuilder` | `components/forms/` | 条件构建器适配（react-querybuilder，ADR-0033） | 300 | react-querybuilder |

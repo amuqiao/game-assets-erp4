@@ -15,13 +15,13 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 
 | # | 模块 | 职责 | 拥有的数据 |
 | --- | --- | --- | --- |
-| 1 | 平台 `jobs`（`packages/jobs`） | Job 引擎；Job、尝试、步骤、子 Job 树、原料绑定、产出登记、Job 临时文件、费用（记在尝试上）；唯一的 DBOS 定时（ADR-0014） | `jobs.jobs`、`jobs.attempts`、`jobs.job_inputs`、`jobs.job_outputs` |
+| 1 | 平台 `jobs`（`packages/jobs`） | Job 引擎；Job、尝试、步骤、子 Job 树、原料绑定、产出登记、Job 临时文件、费用（记在尝试上）；唯一的 DBOS 定时（ADR-0014） | `jobs.jobs`、`jobs.attempts`、`jobs.job_inputs`、`jobs.job_outputs`、`jobs.job_files`（自 M3 起写入） |
 | 2 | 平台 `audit`（`packages/platform`） | 操作记录端口与查询 | `audit.records`、`audit.settings` |
 | 3 | `games` | 游戏注册的只读投影；启动时同步产品登记与停用 | `games.products`（登记与停用时间） |
 | 4 | `items` | 件、原件引用与原件台账、报告、来源关系、推荐；档位阶梯、判档、重判、试算；原件回收 | `items.items`、`items.item_sources`、`items.grade_ladders`、`items.grade_tombstones`、`items.blobs` |
 | 5 | `images` | 生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断 | `images.calls`、`images.evidence`、`images.settings` |
 | 6 | `production` | 平台的产件、批量、选交、偏好排名（Job 类型执行侧），建件经 `items` 服务 | 无表（结果在 Job 与件上） |
-| 7 | `albums` | 册、册位、格、发布、复制、册格候选、自动分配、导出、件所在册位查询 | `albums.albums`、`albums.slots`、`albums.cells` |
+| 7 | `albums` | 册、册位、格、发布、复制、册格候选、自动分配（含平台算子 `recommended_first`）、导出（含通用 ZIP 导出器）、件所在册位查询；分配算子与导出器的注册数据列表（G6、G7，OpenAPI tag 仍为 `games`） | `albums.albums`、`albums.slots`、`albums.cells` |
 | 8 | `schedules` | 定时生产（每分钟由 `jobs` 的定时调用其扫描） | `schedules.schedules`、`schedules.runs` |
 | 9 | `play` | 试玩分享、只读试玩网关 | `play.shares` |
 | 10 | `trash` | 回收站统一视图；恢复与清除委托登记的种类 | 无表（读各种类） |
@@ -39,6 +39,7 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 - 平台包（`jobs`、`audit`）不认识任何业务词；需要业务关系（如「用某件作输入的 Job」）时，平台存中性结构（`job_inputs(job_id, ref_kind, ref_id, role)`），业务词由前端与调用方赋予。产出同理：`job_outputs(job_id, ref_kind, ref_id)` 与 `job_inputs` 对称，带登记方给定的顺序 `position`，`first` 取第一位；Job 表示带产出 `outputs: { count, first }`（`first` 是中性引用 `{ ref_kind, ref_id }`），列表可按 `input_ref_*` / `output_ref_*` 反查。
 - Job 的机制与 HTTP 接口（`/jobs` 的提交、列表、详情、重试、取消、尝试）都归平台 `jobs`，对所有已登记类型通用；业务模块与游戏只登记 Job 类型（参数、执行逻辑、错误码）与它的受理钩子（如产件锁原料），不提供 `/jobs` 路由（对齐 Kiln：`kiln/jobs/runtime/http.py` 的 `jobs_router` 由 host 以全部类型装配一次）。
 - 需要「反向」关系时由依赖方提供查询，不让被依赖方反查：件所在册位是 `albums` 的 `GET /album-placements?item_id=`，`items` 不依赖 `albums`。
+- 注册数据列表按「谁拥有平台项」归属：`/allocators`、`/exporters` 由 `albums` 提供（平台项在前，游戏项按声明顺序），因为平台的推荐优先算子与通用 ZIP 导出器属于 `albums`，而 `games` 不能反向依赖 `albums`（agent 裁决，M3）。
 
 ### 3. 游戏数据隔离
 

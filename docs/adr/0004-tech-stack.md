@@ -30,7 +30,9 @@
 | 试玩器 | Phaser 4 + Vite | phaser 4.2.1 | 游戏原型渲染；ERP3 珠车已用 4.2.1 |
 | 定时计算 | croner | — | 带 IANA 时区的 cron 计算，DBOS 定时只负责每分钟触发 |
 | 参数校验（前端） | @rjsf/validator-ajv8 | — | rjsf 标准校验器，只做即时提示 |
-| 文件处理 | 确定性 ZIP、PNG 解码、二维码 | — | 珠车与导出必需；具体库在引入前验证时定，写回本表 |
+| 确定性 ZIP（服务端） | fflate（MIT） | 0.8.3 | 册与件导出；见下文「M3 依赖」 |
+| CSV（前端） | papaparse（MIT）+ @types/papaparse | 5.7.1 / 5.5.2 | 前端属性表 CSV，`escapeFormulae` 防注入；见下文「M3 依赖」 |
+| 文件处理（其余） | PNG 解码 | — | 珠车必需；具体库在 M4 引入前验证时定，写回本表 |
 | 质量 | TypeScript strict、Biome、dependency-cruiser、Vitest、Testcontainers、msw、Playwright（截图自查与少量布局检查，ADR-0037） | — | ERP3 已验证 |
 
 **引入前验证**：fastify-zod-openapi 用最小样例核对 OpenAPI 3.1 输出（枚举、数组参数、可空、判别联合、自定义方法路径 `:publish`），不合格再评估 fastify-type-provider-zod 7.x 或 @hono/zod-openapi。
@@ -52,6 +54,17 @@
 补充（M1 实施）：drizzle-kit 锁 0.31.11（与 drizzle-orm 0.45.4 配套，MIT，开发依赖，在 `migrations/` 包内）；pino-pretty 锁 13.2.0（MIT，`apps/server` 开发依赖，只在 `ERP4_LOG_PRETTY=true` 时作 stdout 传输）；openapi-typescript 7.13.0 为 `tooling` 开发依赖。
 
 补充（M1 实施，工作台与 CLI）：`apps/web` 锁 @tanstack/react-router 1.170.46、@tanstack/react-query 5.108.4、openapi-fetch 0.17.0、react-resizable 4.0.2、zod 4.6.7（搜索参数，与服务端同版本；TanStack Router 直接接受 zod 4 的 Standard Schema，不引适配包）；测试依赖 msw 3.0.7（web 与 cli）、@playwright/test 1.65.1（布局检查，用本机已缓存的 Chromium 1255）。CLI 用 Node 内置 `fetch`，不引 openapi-fetch（`erp4 api` 按运行时合同动态调用）。`@fastify/multipart` 10.1.8 自 M2 起为服务端运行时依赖（用户 2026-11-29 同意；Fastify 官方插件，MIT；用于 `POST /items:import` 的原始字节上传，32 MiB 上限由其 `limits` 执行）。`@ant-design/icons` 6.3.4 自 M2 起为 `apps/web` 直接依赖（用户 2026-11-29 同意；antd 6.7.2 本身依赖同一版本，用于按钮图标与 `AppearanceIcon` 映射）。
+
+### M3 依赖（agent 裁决，M3，2026-11-29）
+
+| 依赖 | 版本 / 许可 | 位置 | 用法 | 考察过的候选与放弃理由 |
+| --- | --- | --- | --- | --- |
+| fflate | 0.8.3，MIT，无依赖 | `apps/server` 运行时 | `zipSync`：固定条目修改时间与压缩级别、条目按名称排序，同一快照字节相同（ADR-0026 §5）。**实现已核实**：fflate 用本地时间 getter（`getFullYear` / `getHours` 等）把 `mtime` 转成 DOS 时间（0.8.3 `esm/index.mjs` 1902–1905 行），所以固定时间必须用本地构造 `new Date(1980, 0, 1)`（本地构造与本地 getter 往返，任何时区写出同一字段；ERP3 同做法），不能用 `Date.UTC` 时间戳；要写「换 TZ 字节不变」的测试 | archiver（流式但依赖多）、jszip（较慢，日期默认取当前时间）、yazl（回调式流 API）——这三项为通行认知，未逐个读实现；fflate 已覆盖需求且 ERP3 验证过；自写 ZIP 违反组装优先 |
+| papaparse + @types/papaparse | 5.7.1 / 5.5.2，MIT | `apps/web` | `unparse` + `escapeFormulae`，替换 M2 自写的 `lib/csv.ts` | csv-stringify（面向 Node 流，浏览器要打包 polyfill；通行认知，未读实现）；保留自写（M2 回溯：成熟库已覆盖，按 AGENTS §4 换掉） |
+| @tanstack/react-virtual | 3.14.28，MIT | `apps/web` | 册编辑的册位行虚拟化，固定行高（ADR-0032 `SlotRows`） | 已在上表批准，M3 安装 |
+
+- **不引入拖拽库**（dnd-kit 等）：册编辑的需求没有拖动，放置走选中格面板（ADR-0026）。
+- **`react-hotkeys-hook` 待定**：j / k 切换先由 F1 调研它在中文输入法组合输入（`isComposing`）期间的行为；不合格则用原生 `keydown` 加组合输入判断，结论写回本节。
 
 ## 备选方案
 

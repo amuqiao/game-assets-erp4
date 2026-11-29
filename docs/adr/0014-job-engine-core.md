@@ -21,10 +21,12 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - 执行形态 `execution` 二选一：**叶子**（`LEAF`） `execute(ctx, params)`（整段一个步骤，必须可安全重跑）；**编排**（`ORCHESTRATED`）`run(ctx, params)`（workflow 代码，`ctx.step` 设检查点，可提交子 Job）。
 - `kind` 是给人看的分类：`PRODUCTION / BATCH / COMPOSITE / OBJECT_ACTION / PLAIN`。
 - 类型不分版本；改参数前先排空在途 Job（开发期从简）。
+- `kind = OBJECT_ACTION` 的类型只能经对象的动作端点提交（ADR-0010 §2）；`POST /jobs` 提交它 → 422 `JOB_TYPE_NOT_SUBMITTABLE`（agent 裁决，M3）。
 
 ### 3. 受理
 
 1. 校验（在防重回放之后执行：同键已有 Job 时直接回放或 409，不再跑业务校验，ADR-0009）：参数 zod、`x-ref` 引用存在且产品匹配、对象状态（对象动作）、所选实现可用；`target_grade` 所在产品的档位处于待判定（`PENDING`）时拒绝（`GRADE_LADDER_PENDING`，ADR-0023）。带 `validate_only=true` 的请求与提交走同一用例，在保存点内执行后回滚（不落库、不入队、不花钱，ADR-0008 §4）。
+   - 调用方前置检查挂点：对象动作端点（册的 `:allocate`、`:export`）把自己的前置条件（`:allocate` 的 `If-Match`、对象状态）交给引擎受理，引擎在**防重回放之后、受理钩子之前**调用；因此同键重放先于 `If-Match` 返回原 Job，修订号已变也不会把重放判成 412（ADR-0009，agent 裁决，M3）。
 2. 一个事务内：
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
@@ -48,13 +50,15 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - `QUEUED → RUNNING → SUCCEEDED | FAILED | CANCELED`，没有「部分成功」。
 - 状态表是查询副本：只在开始、结束、取消时按「尝试号 + 当前状态」条件更新，防迟到写入。
 - 对账：每分钟（§7）比对 DBOS workflow 状态，DBOS 已结束而副本仍在进行 → 收尾为 FAILED（`JOB_LOST`）。唯一的反向动作是取消兜底：副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow`（ADR-0015 §6）；其余不做反向同步。
-- 失败记录：`{ code, title, hint?, retryable, detail? }`，另可带按 code 登记的扩展成员（如 `ALBUM_EXPORT_REJECTED` 的 `problems[]`，ADR-0008）；`retryable` 以每次失败记录为准，类型上的只是默认提示。
+- 失败记录：`{ code, title, hint?, retryable, detail? }`，另可带按 code 登记的扩展成员（如 `ALBUM_EXPORT_REJECTED` 的 `problems[]`，ADR-0008）；`retryable` 以每次失败记录为准，类型上的只是默认提示。扩展成员只能挂在已登记该扩展的错误码下，失败以纯数据（`{ code, detail?, 扩展成员 }`）经 DBOS 检查点序列化传回，引擎不依赖 `instanceof` 识别错误类（agent 裁决，M3）。
 - 来源：`source` 取 `RequestSource`（与审计共用）；子 Job 为 `JOB`，定时提交为 `SCHEDULE`（`source_ref` 指向定时）；父子由 `parent_job_id`、对象动作由 `target` 表达，不另设来源值。
 - 已处理：`handled: boolean` 只能对 FAILED 的根标记或取消（`PATCH /jobs/{id}`，批量由前端逐个调用；审计 `JOB_SET_HANDLED`）；新尝试开始时重置为 `false`，新尝试成功自动置 `true`。
 
 ### 6. 输出合同
 
 外壳固定（`id`、`type`、`state`、`source`、`attempt`、`result`、`failure`、`outputs`、`cost`、`handled`、`created_at`…，见 ADR-0040 §2.2）；`result` 按类型固定，只能新增可选字段；产件类结果统一含产出件列表 `items[]`（件 id、排名、推荐、达标），导出类含临时文件 `files[]`。成功写入事务同时登记产出 `job_outputs(job_id, ref_kind, ref_id)`（ADR-0012）。「某 Job 的产出」只认 `job_outputs`（批量根的选交登记在根上）；件上的 `producer_job_id` 只用于来源链与件详情。
+
+Job 临时文件（agent 裁决，M3）：叶子步骤把字节写到对象 `exports/<job_id>/<name>`，步骤只返回 `{ name, media_type, size_bytes }`；成功写入事务登记 `jobs.job_files`（含 `expires_at`），`result.files[]` 由引擎按登记填入平台外壳，业务钩子不写它。下载与过期见 ADR-0018。
 
 ### 7. 唯一的 DBOS 定时
 

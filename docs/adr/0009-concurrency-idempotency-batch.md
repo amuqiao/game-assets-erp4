@@ -38,6 +38,7 @@ POST /api/games/{game_id}/albums/{album_id}:set-cells
 - 人工重试 `:retry` 不用幂等键，靠条件更新（状态须为 FAILED）防双击；新建册、定时、分享不设幂等键（重复提交会建两份，可接受）。
 - 其他写操作靠业务唯一键（如导入键）与期望值保证幂等，不提供通用 `Idempotency-Key`。
 - 带 `validate_only=true` 的检查请求不产生 Job，忽略 `Idempotency-Key`，也不占用该键（ADR-0008 §4）。
+- 与 `If-Match` 同时出现时（`:allocate`）：**先回放，后 `If-Match`**。同键重放直接返回原 Job，不因册修订号已变而报 412；`If-Match` 与对象状态经引擎受理的调用方前置检查挂点执行（ADR-0014 §3，agent 裁决，M3）。
 
 ### 4. 批量
 

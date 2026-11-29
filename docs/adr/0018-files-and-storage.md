@@ -24,13 +24,14 @@
 ### 2. 读取
 
 - 工作台与 CLI：`GET /items/{item_id}/content`、`/report` 由 API 流式转发，带 `ETag: "<sha256>"`、`Cache-Control: immutable`、`Content-Disposition`（文件名「件-<名称>-<短码>.<扩展名>」）。
-- Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），过期返回 `410 JOB_FILE_EXPIRED`；下载不删除文件，刷新可重下。
+- Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），按 `jobs.job_files.expires_at` 判断，过期返回 `410 JOB_FILE_EXPIRED`（物理删除之前也一样）；下载不删除文件，刷新可重下。
 - 单人本机不必暴露对象存储签名地址；对外部署时再改为签名重定向。
 - Job 内读输入原件：`ctx.readInput(role, index?)`，按摘要校验，缺失 → 不可重试失败。
 
 ### 3. 写入
 
 - 产件的产出字节在步骤内写对象存储，结果只返回引用（检查点小）。
+- Job 临时文件：叶子步骤写对象 `exports/<job_id>/<name>`，成功写入事务登记 `jobs.job_files`（ADR-0014 §6）；成功事务被拒时（如结果校验失败）留下的对象没有登记，由下文的过期删除按对象键前缀一并清理（agent 裁决，M3）。
 - 导入（仅 CLI 与测试）：原始字节上传，32 MiB 上限可配置，导入键幂等。
 
 ### 4. 生命周期
@@ -39,7 +40,7 @@
 | --- | --- | --- |
 | 原件 / 报告 | `unreferenced_since` 满 30 天（可配置）删除：同一事务内 `FOR UPDATE SKIP LOCKED` 锁住过期行 → 删对象 → 删行 → 提交；登记与建件会等待该行锁，不会出现「台账在、对象已删」 | 平台级系统定时（`items`） |
 | 证据 | 7 天过期；被未完成 Job 引用的保留 | 每游戏系统定时（`images`） |
-| Job 临时文件（导出） | 24 小时后删除（不在下载时删） | 平台级系统定时（`jobs`） |
+| Job 临时文件（导出） | 24 小时后删除（不在下载时删），连同未登记的孤儿对象 | 删除写成 `jobs` 的用例并测试；M5 有定时表后登记为平台级系统定时（同原件回收的先例，agent 裁决，M3） |
 
 ## 备选方案
 

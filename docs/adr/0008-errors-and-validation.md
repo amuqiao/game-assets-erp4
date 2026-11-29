@@ -26,7 +26,7 @@ ERP3 已用 RFC 9457，标题中文，这一点保留。需求还要求：失败
 - `code`：UPPER_SNAKE，全局唯一；平台码无前缀，游戏码 `<游戏 ID 大写>_`。
 - `title`：来自错误注册表的中文；`detail`：本次的具体原因，可选。
 - `errors[]`：字段级问题，`pointer` 是 JSON Pointer（相对请求体），`code` 取平台枚举 `FieldErrorCode`（ADR-0040 §1.6）。
-- 扩展成员按 `code` 登记、各有具名 schema：`holders[]`（删除被引用）、`conflicts[]`（格冲突）、`problems[]`（导出问题，出现在 Job `failure`）；（`removed[]` 是 `:set-slots?validate_only=true` 的 200 响应里的预览数据，不是 problem 扩展）规则测试只允许登记过的成员，清单见 ADR-0040 §1.5。
+- 扩展成员按 `code` 登记、各有具名 schema：`holders[]`（删除被引用）、`conflicts[]`（格冲突）、`problems[]`（导出问题，出现在 Job `failure`）；（`removed[]` 是 `:set-slots?validate_only=true` 的 200 响应里的预览数据，不是 problem 扩展）规则测试只允许登记过的成员，清单见 ADR-0040 §1.5。Job `failure` 上的扩展成员只能挂在已登记该扩展的 code 下，以纯数据经检查点传回（ADR-0014 §5）。
 - 每个 problem 带 `request_id`（同 `X-Request-Id`）。
 
 ### 2. 错误注册表
