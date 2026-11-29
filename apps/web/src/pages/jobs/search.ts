@@ -1,6 +1,5 @@
-// The production records' URL state (ADR-0031 §2): Job type, state, source, created-after, the item a Job took or
-// made (按件反查), whether internal types show, the short-code search, page, view and the open object (a Job, or an item
-// reached from a Job inside the drawer). Parsed strictly: an unknown key or a malformed value is an error page.
+// 生产记录的网址状态（ADR-0031 §2）：Job 类型、状态、来源、创建时间、按件反查的件、失败 Job 是否已处理（J7）、是否显示
+// 内部类型、短码搜索、页码、视图与打开的对象（Job，或在抽屉内从 Job 进入的件）。严格解析：未知键或值不合法即错误页。
 import { z } from "zod";
 
 export const JOB_STATES = ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELED"] as const;
@@ -17,6 +16,7 @@ export const jobsSearch = z.strictObject({
   from: z.iso.datetime().optional(),
   item: z.string().regex(uuid).optional(),
   item_role: z.enum(["input", "output"]).optional(),
+  handled: z.boolean().optional(),
   internal: z.literal(true).optional(),
   // The router reads `q=12` as a number; a short code is a string either way.
   q: z.union([z.string(), z.number()]).transform(String).pipe(z.string().min(1)).optional(),
