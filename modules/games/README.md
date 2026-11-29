@@ -6,7 +6,7 @@
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-games` | `GamesService`（`syncProducts(tx)`、`deactivatedProducts(tx, game_id)`）、`ProductSyncReport`、`DeactivatedProduct` | host、其他模块（`items` 读已停用产品的最后声明，以便其件仍能显示标题、按属性类型读取） |
+| `@erp4/mod-games` | `GamesService`（`syncProducts(tx)`、`deactivatedProducts(tx, game_id)`、`declaredProduct(game_id, product_id)`：代码里声明的产品按 G2 的 `Product` 投影，W1 用它）、`ProductSyncReport`、`DeactivatedProduct` | host、其他模块（`items` 读已停用产品的最后声明，以便其件仍能显示标题、按属性类型读取） |
 | `@erp4/mod-games/module` | `gamesModule`（`depends: ["jobs"]`） | 只有 host |
 | `@erp4/mod-games/tables` | `games.products` | 只有迁移 |
 

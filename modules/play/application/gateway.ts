@@ -10,7 +10,6 @@ import { shareState } from "../domain/share.ts";
 import { type PlayDeps, playerOf } from "./deps.ts";
 import type { ShareRecord } from "./ports.ts";
 import { bearerToken, shareIdOf, tokenMatches } from "./tokens.ts";
-import { productView } from "./views.ts";
 
 export interface OpenedShare {
   readonly share: ShareRecord;
@@ -50,6 +49,13 @@ export async function openShare(tx: Tx, deps: PlayDeps, { token, shareId }: Gate
   return { share, game, player, product, item };
 }
 
+/** The share's product as G2 publishes it; the player declares it, so it is in the code (a miss is a wiring bug). */
+function declared(deps: PlayDeps, gameId: string, productId: string): z.output<typeof PlayShareContext>["product"] {
+  const product = deps.games.declaredProduct(gameId, productId);
+  if (product === undefined) throw new Error(`Product ${gameId}/${productId} of an open share is not declared`);
+  return product;
+}
+
 /** W1: what the player reads at start-up. Purged sources are left out (nothing to read). */
 export async function shareContext(
   tx: Tx,
@@ -75,7 +81,7 @@ export async function shareContext(
       expires_at: share.expires_at.toISOString(),
     },
     game: { id: game.id, title: game.title },
-    product: productView(product),
+    product: declared(deps, game.id, product.id),
     item: {
       id: item.id,
       title: item.title,
