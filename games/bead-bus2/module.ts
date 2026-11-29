@@ -1,7 +1,6 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关重做，关卡生成用编排 Job。本文件是游戏的
 // 全部声明：主题 → 画作（真实生图买 2 挑 1）→ 关卡（编排根 + CPU 子 Job）→ 曲线分配 → 导出，以及三个试玩器入口。
-// 合同先行阶段：声明与合同完整，执行体抛 `Not implemented: B2 <块>`，由后续块实现（2A 规则与求解、2B 主题与画作、
-// 3C 编排与导出、3D 试玩器）。设计见 `docs/`。
+// 设计见 `docs/`。
 import {
   curveAllocator,
   defineErrors,
@@ -16,6 +15,7 @@ import {
   ArtGenerateParams,
   ArtSelectParams,
   executeArtSelect,
+  exportLevels,
   LEVEL_COUNT,
   LEVEL_GRADES,
   LevelMakeParams,
@@ -28,6 +28,7 @@ import {
   levelMeasureTask,
   levelSearchTask,
   runArtGenerate,
+  runLevelMake,
   THEME_PRESETS,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
@@ -51,11 +52,6 @@ import {
   splitMix64,
   TIERS,
 } from "./src/shared/index.ts";
-
-/** 合同先行阶段的执行体：指明由哪一块实现。 */
-const notImplemented = (block: string): never => {
-  throw new Error(`Not implemented: B2 ${block}`);
-};
 
 export const BEAD_BUS2_ERRORS = defineErrors([
   {
@@ -305,9 +301,7 @@ export const levelMake = defineJob({
     { key: "pick", title: "挑选" },
   ],
   timeout_ms: 60 * MINUTE,
-  async run() {
-    return notImplemented("3C");
-  },
+  run: runLevelMake,
 });
 
 /** 定向生成（B2-0006 §2 ②）：2 个种子在一个线程池任务里按序号串行。 */
@@ -344,11 +338,14 @@ export const levelMeasure = defineJob({
   },
 });
 
-/** 批量出关（B2-0006 §1）：每条一个出关，plan 写显式种子，重新提交得到同样的关卡；只选交命中目标档的。 */
+/**
+ * 批量出关（B2-0006 §1）：每条一个出关，plan 写显式种子，重新提交得到同样的关卡；只选交命中目标档的。一批只出同一档
+ * （主 agent 裁决，3C）：目标档位是整批参数，条目的行档位不符时该条在出关第一步失败，批量随之失败。
+ */
 export const levelsMake = defineJob({
   type: "bead_bus2.levels_make",
   title: "批量出关",
-  description: "按清单为每张画作出关（每条一个「出关」，每批最多 8 条），只选交命中目标档位的关卡",
+  description: "按清单为每张画作出关（每条一个「出关」，每批最多 8 条），一批只出同一档，只选交命中目标档位的关卡",
   kind: "BATCH",
   entry_type: "bead_bus2.level_make",
   select: "MATCHED",
@@ -382,7 +379,7 @@ export const levelsExporter = defineExporter({
   description:
     "核对每格都是有效关卡（见证成立、属性与原件一致、符合曲线行、画作一致、不重复、节奏合规），否则列出全部问题；通过时导出清单、逐关发布文件与规则核对向量",
   curves: [levelCurve],
-  export: () => notImplemented("3C"),
+  export: (snapshot) => exportLevels(snapshot, levelCurve),
 });
 
 export const levelPlayer = definePlayer({

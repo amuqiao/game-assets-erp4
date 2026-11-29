@@ -13,7 +13,7 @@
 | B2-0003 | [关卡格式与获胜见证](adr/0003-level-format-and-witness.md) | `bead-bus2-level@1`；严格读取一次报全；重放见证不赢即拒收 |
 | B2-0004 | [生成主题](adr/0004-themes.md) | 主题件由人填或预设，不用 LLM |
 | B2-0005 | [生成画作](adr/0005-artwork-generation.md) | 真实生图买 2 挑 1，以曲线行为目标；四边定背景色、全图判背景、裁剪、按行选网格、颜色合并、准入；5 USD 上限 |
-| B2-0006 | [关卡生成编排](adr/0006-level-orchestration.md) | 编排根 Job + 生成 / 精测子 Job（每子 Job 一个 compute 任务）；按波推进；只有精测能命中；批量 ≤ 8 条、`select: MATCHED`、plan 写显式种子；超时 60 / 30 分钟 |
+| B2-0006 | [关卡生成编排](adr/0006-level-orchestration.md) | 编排根 Job + 生成 / 精测子 Job（每子 Job 一个 compute 任务）；按波推进；只有精测能命中；批量 ≤ 8 条、一批同档、`select: MATCHED`、plan 写显式种子；超时 60 / 30 分钟 |
 | B2-0007 | [求解器](adr/0007-solver.md) | 自研精确 DFS + 精确转置表 + 进度排序；三态；两档读数；自研说明 |
 | B2-0008 | [出关指标、量的约束与难度档](adr/0008-metrics-and-tiers.md) | 量是硬约束（座位 ≤ 12）；等待上限按档 4 / 3 / 2；四个指标；三档草案；属性、阶梯与曲线 |
 | B2-0009 | [试玩器](adr/0009-player.md) | 借 ERP3 分层，接 `erp4.play/1`；三个入口；整数 tick |

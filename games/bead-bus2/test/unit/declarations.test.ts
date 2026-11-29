@@ -1,11 +1,5 @@
 // 声明层（B2-0004、0005、0006、0008、0009、0010）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
-import {
-  type AnyJobDeclaration,
-  type BatchJobDeclaration,
-  curveRowAt,
-  jsonSchemaOf,
-  type ProductDeclaration,
-} from "@erp4/sdk";
+import { type BatchJobDeclaration, curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
   artGenerate,
@@ -41,11 +35,6 @@ import {
 } from "../../src/shared/index.ts";
 
 const MINUTE = 60_000;
-const jobOf = (type: string): AnyJobDeclaration => {
-  const job = beadBus2Game.jobs.find((j) => j.type === type);
-  if (job === undefined) throw new Error(`no job ${type}`);
-  return job;
-};
 const attributeNames = (product: ProductDeclaration) => product.attributes.map((a) => a.name);
 const keyAttributes = (product: ProductDeclaration) => product.attributes.filter((a) => a.key).map((a) => a.name);
 const optionalAttributes = (product: ProductDeclaration) =>
@@ -478,15 +467,5 @@ describe("tiers, grades and curve (B2-0008)", () => {
     tiers.forEach((tier, i) => {
       if (tier === "challenge") expect(tiers[i + 1]).not.toBe("challenge");
     });
-  });
-});
-
-describe("stubs", () => {
-  test("execution bodies name the block that implements them", async () => {
-    const ctx = {} as never;
-    const root = (job: AnyJobDeclaration) => (job as { run(ctx: never, params: never): Promise<unknown> }).run;
-    await expect(root(levelMake)(ctx, ctx)).rejects.toThrow("Not implemented: B2 3C");
-    expect(() => levelsExporter.export({} as never)).toThrow("Not implemented: B2 3C");
-    expect(jobOf("bead_bus2.levels_make").kind).toBe("BATCH");
   });
 });

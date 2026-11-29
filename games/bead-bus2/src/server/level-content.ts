@@ -12,7 +12,7 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
 }
 
 /** 件属性里必须与原件一致的量（B2-0003 §3）。 */
-const FACT_NAMES: readonly (keyof LevelFacts)[] = [
+export const LEVEL_FACT_NAMES: readonly (keyof LevelFacts)[] = [
   "width",
   "height",
   "beads",
@@ -42,7 +42,7 @@ export function validateLevelContent(
   const read = readLevelText(text, palette);
   if (!read.ok) return read.problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`));
   const facts = levelFacts(read.level);
-  return FACT_NAMES.flatMap((name) =>
+  return LEVEL_FACT_NAMES.flatMap((name) =>
     attributes[name] === facts[name] ? [] : [`属性 ${name} 为 ${String(attributes[name])}，原件实际为 ${facts[name]}`],
   );
 }
