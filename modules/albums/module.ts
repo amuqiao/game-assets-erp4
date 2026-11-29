@@ -41,7 +41,7 @@ import {
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
 import { ALBUMS_MODULE_ID } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
-import { deterministicZip } from "./infrastructure/zip.ts";
+import { zipInPool } from "./infrastructure/zip-pool.ts";
 import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
 import { type AlbumsUseCases, albumsRoutes } from "./interface/routes.ts";
 
@@ -137,7 +137,7 @@ export function albumsParts(options: AlbumsPartsOptions) {
     kind: "ITEM" as const,
     check: (tx: Parameters<typeof albumHolders>[0], ids: readonly string[]) => albumHolders(tx, deps, ids),
   };
-  const jobs = albumsJobTypes({ deps, database: options.database, zip: deterministicZip });
+  const jobs = albumsJobTypes({ deps, database: options.database, zip: zipInPool });
   return { store, deps, useCases, routes, itemHolders, jobs };
 }
 
