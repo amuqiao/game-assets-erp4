@@ -21,6 +21,8 @@
 | `createItems(tx, input)` | 产件结果事务内建件，返回件 id（按输入顺序）。锁序固定：阶梯行 `FOR SHARE` → 插入件与来源 → 台账置空 `unreferenced_since`；档位从锁住的阶梯行读规则；来源件不再加锁（受理时已锁）。错误：`PRODUCT_NOT_FOUND` / `PRODUCT_DEACTIVATED`、`ITEM_ATTRIBUTE_INVALID`、`MEDIA_TYPE_NOT_ALLOWED`、`VALIDATION_FAILED`（来源，指针 `/items/<i>/sources/<j>/…`）、`ITEM_CONTENT_MISSING`（台账行已被回收：重跑步骤） |
 | `registerBlob(tx, { sha256, size_bytes })` | 步骤在独立小事务里登记台账并提交，之后再写对象：新行 `unreferenced_since = now()`，无引用的行刷新时间，有引用的行保持空 |
 | `putBlob(bytes, media_type)` | 登记之后写对象（已存在则不写，幂等） |
+| `facts(tx, game_id, ids)` | 按输入顺序返回存在的件（含已删除）的产品、属性与原件引用，不加锁；不存在、已清除或格式不对的 id 不返回（受理校验引用、读输入件用） |
+| `readBlob(file)` | 读原件字节，对象不在时为 `null`；不校验摘要（调用方校验） |
 | `lockAlive(tx, game_id, ids)` | `SELECT … FOR SHARE`（按 id 排序），返回在库（未删）的件 `{ id, product_id }`；不在的不返回 |
 | `gradeLadderSnapshot(tx, game_id, product_id)` | 当前生效规则（不加锁），供受理时冻结进 Job 依据；纯 JSON |
 | `matchGrade(tx, { snapshot, target_grade, item_ids })` | 用冻结快照判定一批件是否命中目标档位，与判档同一编译器（`SELECT id, (CASE …) = target`） |

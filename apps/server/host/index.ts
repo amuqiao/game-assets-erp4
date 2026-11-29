@@ -1,17 +1,25 @@
 // Composition root (ADR-0013 §2): every module and game listed explicitly. The Job engine is created first (modules
 // receive it as the `jobs` service), the modules and games are assembled in two phases, then the engine gets every
-// assembled Job type and queue and is frozen. Processes (api, worker, migrate) and the offline OpenAPI export start
+// module Job type, every game Job type (adapted by the production module) and every queue, and is frozen. Processes (api, worker, migrate) and the offline OpenAPI export start
 // here.
 import { exampleGame } from "@erp4/game-example/module";
-import { type AnyJobType, createJobEngine, type JobEngine, jobsModule, type QueueDeclaration } from "@erp4/jobs";
+import {
+  type AnyJobType,
+  createJobEngine,
+  type JobEngine,
+  jobInputHolders,
+  jobRoutes,
+  jobsModule,
+  type QueueDeclaration,
+} from "@erp4/jobs";
 import { gamesModule } from "@erp4/mod-games/module";
 import { itemsModule } from "@erp4/mod-items/module";
+import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
 import type { ModuleBuild, ModuleJobType, PlatformServices } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import { type Assembled, assemble, type HostModule } from "./assembly/assemble.ts";
 import { hostModule } from "./assembly/host-module.ts";
-import { gameJobTypes } from "./jobs/game-jobs.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
 
 export const MODULES: readonly HostModule[] = [
@@ -49,14 +57,26 @@ export interface HostOptions {
   readonly games?: readonly GameDeclaration[];
 }
 
-/** The `jobs` module with the Job submission service attached (its package builds only the default queues). */
-function withJobsService(module: HostModule, engine: JobEngine): HostModule {
+/**
+ * The `jobs` module bound to the engine (its package builds only the default queues): the jobs service, the `/jobs`
+ * routes over every registered type (as Kiln's host mounts one `jobs_router`), and the reference checker that keeps
+ * the inputs of unfinished Jobs from being deleted.
+ */
+function withEngine(module: HostModule, engine: JobEngine): HostModule {
   if (module.module.name !== "jobs") return module;
   const declaration = module.module;
   const service = jobsServiceOf(engine);
   return {
     ...module,
-    module: { ...declaration, build: (ctx): ModuleBuild => ({ ...declaration.build(ctx), service }) },
+    module: {
+      ...declaration,
+      build: (ctx): ModuleBuild => ({
+        ...declaration.build(ctx),
+        service,
+        routes: jobRoutes({ engine, database: ctx.platform.database, registry: ctx.registry }),
+        referenceCheckers: [jobInputHolders(engine, "ITEM")],
+      }),
+    },
   };
 }
 
@@ -78,9 +98,13 @@ export function assembleHost(options: HostOptions): Host {
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),
   });
-  const modules = (options.modules ?? MODULES).map((m) => withJobsService(m, engine));
+  const modules = (options.modules ?? MODULES).map((m) => withEngine(m, engine));
   const assembled = assemble({ modules, games: options.games ?? GAMES }, options);
-  const types = [...assembled.jobs.map((j) => engineType(j.value)), ...gameJobTypes(assembled.registry.games)];
+  // Game types run through the production module's adapters, registered under their games (not as module types).
+  const production = assembled.services.get("production") as ProductionService | undefined;
+  if (production === undefined && assembled.registry.games.some((g) => g.jobs.length > 0))
+    throw new Error("Games declare Job types but the production module, which runs them, is not assembled");
+  const types = [...assembled.jobs.map((j) => engineType(j.value)), ...(production?.gameJobTypes() ?? [])];
   const queues = assembled.queues.map((q) => q.value);
   engine.register({ types, queues });
   engine.freeze(assembled.registry.errors);

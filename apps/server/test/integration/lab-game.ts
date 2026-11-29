@@ -1,0 +1,85 @@
+// A test-only game beside the example, steered from the test (the worker runs in this process): a chip production that
+// fails while its title is in `control.failing` and waits while it is in `control.gates`, and a MATCHED batch of chips.
+import { defineErrors, defineGame, defineJob, defineProduct, itemRef, z } from "@erp4/sdk";
+
+export const control = {
+  failing: new Set<string>(),
+  gates: new Map<string, Promise<void>>(),
+};
+
+/** Holds every chip titled `title` until the returned function is called. */
+export function gate(title: string): () => void {
+  let open: () => void = () => {};
+  control.gates.set(
+    title,
+    new Promise<void>((resolve) => {
+      open = resolve;
+    }),
+  );
+  return () => {
+    control.gates.delete(title);
+    open();
+  };
+}
+
+const chip = defineProduct({
+  id: "chip",
+  title: "芯片",
+  attributes: [
+    { name: "title", title: "标题", type: "STRING", required: true, source: "GIVEN", key: true },
+    { name: "power", title: "功率", type: "INTEGER", required: true, source: "GIVEN" },
+  ],
+  title_attribute: "title",
+  media: { content: ["text/plain"] },
+  sources: [{ role: "base", title: "底片", product: "chip", required: false }],
+  default_grades: [{ id: "strong", title: "强", groups: [[{ attribute: "power", op: "RANGE", value: { min: 5 } }]] }],
+});
+
+const Chip = z.strictObject({ title: z.string().min(1), power: z.int().min(0), base: itemRef("chip").optional() });
+
+const chipsMake = defineJob({
+  type: "chips.make",
+  title: "做芯片",
+  description: "做一片芯片",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "chip",
+  inputs: ["base"],
+  max_items: 1,
+  params: Chip,
+  errors: ["LAB_FLAKY"],
+  async execute(ctx, params) {
+    await control.gates.get(params.title);
+    if (control.failing.has(params.title)) ctx.fail("LAB_FLAKY", params.title);
+    const base = await ctx.readOptionalInput("base");
+    const text = `${params.title}:${params.power}${base === null ? "" : `<-${new TextDecoder().decode(base.content)}`}`;
+    return {
+      items: [
+        {
+          attributes: { title: params.title, power: params.power },
+          content: { bytes: new TextEncoder().encode(text), media_type: "text/plain" },
+        },
+      ],
+    };
+  },
+});
+
+const chipsBatch = defineJob({
+  type: "chips.batch",
+  title: "批量做芯片",
+  description: "每条做一片，只选交强芯片",
+  kind: "BATCH",
+  entry_type: "chips.make",
+  select: "MATCHED",
+  params: z.strictObject({ chips: z.array(Chip).min(1).max(50) }),
+  plan: (params) => params.chips,
+});
+
+export const labGame = defineGame({
+  id: "lab",
+  title: "实验",
+  errorPrefix: "LAB",
+  products: [chip],
+  jobs: [chipsMake, chipsBatch],
+  errors: defineErrors([{ code: "LAB_FLAKY", status: null, title: "实验：暂时失败", retryable: true }]),
+});

@@ -47,6 +47,15 @@ export interface AliveItem {
   readonly product_id: string;
 }
 
+/** What another module may read of an existing item (deleted ones included): enough to check and read an input. */
+export interface ItemFacts {
+  readonly id: string;
+  readonly product_id: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly content: BlobRef;
+  readonly deleted_at: Date | null;
+}
+
 /** A grade as stored and frozen: OR across `groups`, AND within one (the `Condition` shape of ADR-0023 §3). */
 export interface FrozenGrade {
   readonly id: string;
@@ -103,6 +112,13 @@ export interface ItemsService {
   registerBlob(tx: Tx, file: { readonly sha256: string; readonly size_bytes: number }): Promise<void>;
   /** Writes the file content-addressed unless it is already there (after `registerBlob` committed); idempotent. */
   putBlob(body: Uint8Array, mediaType: string): Promise<BlobRef>;
+  /**
+   * Items of the game among `ids` with their attributes and content reference, deleted ones included, in input order;
+   * ids that name no item (purged, never existed, malformed) are left out. No lock.
+   */
+  facts(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly ItemFacts[]>;
+  /** The bytes of a stored file, or null when the object is gone. Not checked against the digest (the caller does). */
+  readBlob(file: BlobRef): Promise<Uint8Array | null>;
   /** Locks the live (not deleted) items among `ids` FOR SHARE, in id order, and returns them; others are left out. */
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly AliveItem[]>;
   /** The product's rules in effect now (no lock), to freeze into a Job's basis. */

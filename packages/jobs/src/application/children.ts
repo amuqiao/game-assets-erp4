@@ -1,7 +1,7 @@
 // Child Jobs (ADR-0015 §1–§2, §4): submitting under a call key in tree-order locks, and waiting for children in one
 // step woken by NOTIFY, a coarse re-check or the cancel signal.
-import { AppError, newId, type Tx } from "@erp4/platform";
-import type { ChildOutcome, InputRef } from "../contract/define.ts";
+import { AppError, newId, savepoint, type Tx } from "@erp4/platform";
+import type { AdmitDecision, AnyJobType, ChildOutcome, InputRef } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
 import { childOutcome } from "../domain/child-outcome.ts";
 import { deadlineOf } from "../domain/deadline.ts";
@@ -9,7 +9,7 @@ import type { StoredError } from "../domain/failure.ts";
 import { fingerprintOf } from "../domain/fingerprint.ts";
 import type { JobSignals } from "../infrastructure/signals.ts";
 import * as store from "../infrastructure/store.ts";
-import { prepare } from "./admission.ts";
+import { prepare, uniqueInputs } from "./admission.ts";
 import { type EngineCore, enqueueAttempt } from "./core.ts";
 
 /** The attempt of an orchestration, as its children see it. */
@@ -33,7 +33,54 @@ export interface ChildRequest {
   readonly inputs: readonly InputRef[];
 }
 
-/** One transaction: lock the path, find or create the child, reopen it on a new parent attempt, enqueue. */
+/** A refusal of the child's admission hook: the parent fails with its code (ADR-0014 §3). */
+class HookRefused extends Error {
+  readonly error: StoredError;
+  constructor(error: StoredError) {
+    super(`admission hook refused: ${error.code}`);
+    this.error = error;
+  }
+}
+
+/** The basis a parent hands down: everything but its own fingerprint. */
+function inheritedBasis(parent: store.JobRow): Record<string, unknown> {
+  const { fingerprint: _own, ...rest } = parent.basis;
+  return rest;
+}
+
+/** Runs the child type's admission hook in a savepoint; an AppError it throws becomes a refusal. */
+async function runHook(
+  tx: Tx,
+  type: AnyJobType,
+  parent: store.JobRow,
+  params: unknown,
+  callKey: string,
+): Promise<AdmitDecision> {
+  const hook = type.admit;
+  if (hook === undefined) return {};
+  try {
+    return await savepoint(tx, () =>
+      hook(tx, {
+        game_id: parent.game_id,
+        type: type.type,
+        params,
+        parent: { job_id: parent.id, basis: inheritedBasis(parent) },
+      }),
+    );
+  } catch (error) {
+    if (error instanceof AppError)
+      throw new HookRefused({
+        code: error.code,
+        detail: error.detail === undefined ? callKey : `${callKey}: ${error.detail}`,
+      });
+    throw error;
+  }
+}
+
+/**
+ * One transaction: lock the path, find or create the child (its type's admission hook runs before any row is written,
+ * and again when a failed child is reopened), reopen it on a new parent attempt, enqueue.
+ */
 export async function submitChild(
   core: EngineCore,
   parent: ParentAttempt,
@@ -53,6 +100,21 @@ export async function submitChild(
     throw error;
   }
   const childType = prepared.type;
+  try {
+    return await submitIn(core, parent, request, prepared, childType);
+  } catch (error) {
+    if (error instanceof HookRefused) return { kind: "refused", error: error.error };
+    throw error;
+  }
+}
+
+async function submitIn(
+  core: EngineCore,
+  parent: ParentAttempt,
+  request: ChildRequest,
+  prepared: ReturnType<typeof prepare>,
+  childType: AnyJobType,
+): Promise<SubmitResult> {
   return core.database.transaction(async (tx): Promise<SubmitResult> => {
     const path = await store.lockPath(tx, parent.job_id);
     const self = path.at(-1) as store.JobRow;
@@ -70,7 +132,8 @@ export async function submitChild(
     );
     const existing = await store.findChild(tx, parent.job_id, request.callKey);
     if (existing === undefined) {
-      await createChild(core, tx, self, request, prepared, deadline, now);
+      const decision = await runHook(tx, childType, self, prepared.params, request.callKey);
+      await createChild(core, tx, self, request, prepared, decision, deadline, now);
       return { kind: "submitted" };
     }
     // Reuse needs the same submission: an orchestration whose parameters drift is not deterministic.
@@ -82,6 +145,9 @@ export async function submitChild(
     // Ended within this very parent attempt: a replay of the submission, not a reason to run it again.
     if (ended.parent_attempt === parent.attempt) return { kind: "submitted" };
     if (existing.state === "FAILED" && existing.failure?.retryable === false) return { kind: "submitted" };
+    // Reopened: checked and locked again (its inputs may have gone since it ended); the basis stays as frozen.
+    const decision = await runHook(tx, childType, self, prepared.params, request.callKey);
+    await store.insertInputs(tx, existing.id, uniqueInputs([...request.inputs, ...(decision.inputs ?? [])]));
     const next = {
       id: newId(),
       job_id: existing.id,
@@ -116,6 +182,7 @@ async function createChild(
   parent: store.JobRow,
   request: ChildRequest,
   prepared: ReturnType<typeof prepare>,
+  decision: AdmitDecision,
   deadline: Date | null,
   now: Date,
 ): Promise<void> {
@@ -133,8 +200,13 @@ async function createChild(
     idempotency_key: null,
     params: prepared.params,
     params_hash: prepared.hash,
-    // A child inherits its parent's frozen basis; the fingerprint is its own type's (ADR-0015 §1).
-    basis: { ...parent.basis, fingerprint: core.fingerprints.get(prepared.type.type) ?? fingerprintOf(prepared.type) },
+    // A child inherits its parent's frozen basis, which wins over its own hook's; the fingerprint is its own type's
+    // (ADR-0015 §1).
+    basis: {
+      ...decision.basis,
+      ...inheritedBasis(parent),
+      fingerprint: core.fingerprints.get(prepared.type.type) ?? fingerprintOf(prepared.type),
+    },
     target_kind: null,
     target_id: null,
     target_action: null,
@@ -154,7 +226,7 @@ async function createChild(
     deadline,
     created_at: now,
   });
-  await store.insertInputs(tx, jobId, request.inputs);
+  await store.insertInputs(tx, jobId, uniqueInputs([...request.inputs, ...(decision.inputs ?? [])]));
   await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
 }
 

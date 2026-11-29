@@ -1,7 +1,5 @@
-// G1–G4 and G9 (ADR-0040 §2.1): registry lists, page/page_size only, declaration order. G4 and G9 are declared ahead of
-// their implementation (M2 step 1) and answer NOT_IMPLEMENTED until M2 step 3.
+// G1–G4 and G9 (ADR-0040 §2.1): registry lists, page/page_size only, declaration order.
 import {
-  AppError,
   type Database,
   defineRoute,
   type FrozenRegistry,
@@ -12,7 +10,7 @@ import {
 } from "@erp4/platform";
 import { z } from "zod";
 import type { JobCatalog, ProductRegistrations } from "../application/ports.ts";
-import { listGames, listJobTypes, listProducts } from "../application/queries.ts";
+import { listErrorCodes, listGames, listJobTypes, listPresets, listProducts } from "../application/queries.ts";
 import { ErrorCode, Game, JobType, Preset, Product } from "../application/views.ts";
 
 const TAG = "games";
@@ -24,11 +22,6 @@ export interface GamesRouteDeps {
   readonly database: Pick<Database, "transaction">;
   readonly registrations: ProductRegistrations;
   readonly catalog: JobCatalog;
-}
-
-/** Until M2 step 3: the route is declared, its query is not. */
-async function notImplemented(): Promise<never> {
-  throw new AppError("NOT_IMPLEMENTED");
 }
 
 export function gamesRoutes(deps: GamesRouteDeps): ModuleRoute[] {
@@ -85,7 +78,7 @@ export function gamesRoutes(deps: GamesRouteDeps): ModuleRoute[] {
         querystring: pageQuery,
         response: { 200: pageOf(Preset).meta({ id: "PresetPage" }), ...problemResponses(404) },
       },
-      handler: notImplemented,
+      handler: async (request) => listPresets(deps.registry, request.params.game_id, request.query),
     }),
     defineRoute({
       method: "GET",
@@ -98,7 +91,7 @@ export function gamesRoutes(deps: GamesRouteDeps): ModuleRoute[] {
         querystring: pageQuery,
         response: { 200: pageOf(ErrorCode).meta({ id: "ErrorCodePage" }), ...problemResponses(404) },
       },
-      handler: notImplemented,
+      handler: async (request) => listErrorCodes(deps.registry, request.params.game_id, request.query),
     }),
   ];
 }

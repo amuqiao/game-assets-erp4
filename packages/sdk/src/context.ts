@@ -40,8 +40,17 @@ export interface GameLogger {
 export interface GameContext<P> {
   readonly job_id: string;
   readonly params: P;
-  /** An input item of a source role (`index` for many-roles); its content is checked against its digest. */
+  /**
+   * The input item bound to a source role (`index`, from 0, for a many-role; none for a single role); its content is
+   * checked against its digest. The role must be bound: an unbound role is a bug in the game code. An item whose
+   * content is gone ends the Job with `JOB_INPUT_MISSING` (not retried).
+   */
   readInput(role: string, index?: number): Promise<InputItem>;
+  /**
+   * Like `readInput`, for an optional role: null when the role is not bound (or `index` is past a many-role's end),
+   * so the game can tell whether an optional source was given.
+   */
+  readOptionalInput(role: string, index?: number): Promise<InputItem | null>;
   readEvidence(id: string): Promise<Evidence>;
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
   progress(done: number, total: number): Promise<void>;

@@ -1,9 +1,12 @@
 // @erp4/jobs: the Job engine on DBOS (ADR-0014, ADR-0015); the only package allowed to import @dbos-inc/dbos-sdk.
 export type { Admitted, Prepared, SubmitRequest } from "./application/admission.ts";
 export type { MaintenanceScanner, ReconcileReport } from "./application/maintenance.ts";
-export type { AttemptView, JobView, WorkerHeartbeat } from "./application/queries.ts";
+export type { AttemptView, JobView, StepView, WorkerHeartbeat } from "./application/queries.ts";
 export {
+  type AdmitDecision,
+  type AdmitRequest,
   type AnyJobType,
+  type Basis,
   type ChildOutcome,
   type ChildrenOutcome,
   type Cost,
@@ -39,4 +42,7 @@ export {
   type JobRegistration,
   migrateEngine,
 } from "./engine.ts";
-export { DEFAULT_QUEUE, JobsSettings, jobsModule, ORCHESTRATION_QUEUE } from "./module.ts";
+export type { JobFilter, JobSort, JobSortKey } from "./infrastructure/store.ts";
+export { type JobRouteDeps, jobBody, jobRoutes } from "./interface/routes.ts";
+export { Cost as CostSchema, Job as JobSchema, JobFailure, JobSubmission } from "./interface/schemas.ts";
+export { DEFAULT_QUEUE, JobsSettings, jobInputHolders, jobsModule, ORCHESTRATION_QUEUE } from "./module.ts";

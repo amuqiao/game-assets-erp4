@@ -127,13 +127,12 @@ describe("engine lifecycle", () => {
     const engine = create();
     engine.register({ types: [leaf("t.one", "q.free")], queues: [] });
     engine.register({ types: [leaf("t.two", "q.free")], queues: [defineQueue({ name: "q.free" })] });
-    expect(() => engine.validate(request)).toThrow(/not frozen/);
+    expect(() => engine.validate({} as never, request)).toThrow(/not frozen/);
     expect(() => engine.types()).toThrow(/not frozen/);
     await expect(engine.connect()).rejects.toThrow(/not frozen/);
     await expect(engine.launchWorker()).rejects.toThrow(/not frozen/);
     engine.freeze(errors);
     expect(engine.types().map((t) => t.type)).toEqual(["t.one", "t.two"]);
-    expect(engine.validate(request)).toMatchObject({ type: { type: "t.one" } });
   });
 
   test("after freeze nothing more can be registered and it cannot freeze again", () => {

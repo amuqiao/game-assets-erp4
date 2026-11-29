@@ -1,5 +1,5 @@
 import { defineModule } from "@erp4/platform";
-import { type AnyJobDeclaration, type GameDeclaration, type PresetDeclaration, z } from "@erp4/sdk";
+import { type AnyJobDeclaration, type GameDeclaration, itemRef, type PresetDeclaration, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
 import { hostModule } from "../../host/assembly/host-module.ts";
@@ -290,6 +290,7 @@ describe("a broken game fails start-up with every problem at once", () => {
     };
     expect(problemsOf(() => collect(input([broken])))).toEqual([
       'game card-lab job "deck.build": params references unknown product "ghost"',
+      'game card-lab job "deck.build": parameter "lead" must be itemRef("card")',
     ]);
   });
 });
@@ -326,6 +327,21 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       "inputs are source roles of the product",
       (g) => jobs(g, "deck.build", () => ({ inputs: ["lead", "cover"] })),
       ['game card-lab job "deck.build": input "cover" is not a source role of product deck'],
+    ],
+    [
+      "an input role is the parameter of the same name, an item reference of the source's product",
+      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: z.string() }) })),
+      ['game card-lab job "deck.build": parameter "lead" must be itemRef("card")'],
+    ],
+    [
+      "the parameter of a required source role is required",
+      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ lead: itemRef("card").optional() }) })),
+      ['game card-lab job "deck.build": parameter "lead" must be required: the source role is required'],
+    ],
+    [
+      "an input role needs its parameter",
+      (g) => jobs(g, "deck.build", () => ({ params: z.strictObject({ other: z.string() }) })),
+      ['game card-lab job "deck.build": input "lead" needs a parameter "lead"'],
     ],
     [
       "the default preference is one of the allowed",
@@ -404,6 +420,8 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       "allowed preferences are declared by the game",
       "a preset's target_grade is a grade id",
       "a composite job is orchestrated",
+      "an input role is the parameter of the same name, an item reference of the source's product",
+      "the parameter of a required source role is required",
     ]);
     const chosen = rules.filter(([rule]) => !overlapping.has(rule));
     const found = problemsOf(() => collect(input([chosen.reduce((game, [, mutate]) => mutate(game), validGame())])));

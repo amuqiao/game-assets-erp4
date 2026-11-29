@@ -4,7 +4,7 @@
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
 import type { Audit, Database, ErrorRegistry, Logger, Tx } from "@erp4/platform";
-import { type Admitted, admit, type Prepared, prepare, type SubmitRequest } from "./application/admission.ts";
+import { type Admitted, admit, type SubmitRequest, validate } from "./application/admission.ts";
 import * as commands from "./application/commands.ts";
 import type { EngineCore } from "./application/core.ts";
 import {
@@ -16,10 +16,14 @@ import {
 } from "./application/maintenance.ts";
 import {
   type AttemptView,
+  attemptSteps,
+  inputHolders,
   type JobView,
+  listJobs,
   readAttempts,
   readJob,
   readWorkerHeartbeats,
+  type StepView,
   type WorkerHeartbeat,
 } from "./application/queries.ts";
 import { createRuntime } from "./application/runtime.ts";
@@ -38,6 +42,7 @@ import {
   TICK_WORKFLOW,
 } from "./infrastructure/dbos.ts";
 import { startJobSignals } from "./infrastructure/signals.ts";
+import type { JobFilter, JobSort } from "./infrastructure/store.ts";
 
 export interface JobEngineOptions {
   /** Not touched before `connect` / `launchWorker` (the offline OpenAPI export creates an engine too). */
@@ -74,8 +79,11 @@ export interface JobEngine {
   freeze(errors: ErrorRegistry): void;
   /** The registered Job types, in registration order. */
   types(): readonly AnyJobType[];
-  /** The `validate_only` path: the same validation as `admit`, no writes, no enqueue (ADR-0008 §4). */
-  validate(request: SubmitRequest): Prepared;
+  /**
+   * The `validate_only` path (ADR-0008 §4): the same use case as `admit` in the caller's transaction, inside a savepoint
+   * that is rolled back (no rows, no enqueue, no audit); the idempotency key is ignored. Throws the same problems.
+   */
+  validate(tx: Tx, request: SubmitRequest): Promise<void>;
   /** Admission in the caller's transaction; replays a same-key same-params submission. */
   admit(tx: Tx, request: SubmitRequest): Promise<Admitted>;
   /** Commits the cancel, then cancels the workflows; a failing DBOS call is logged and left to reconciliation. */
@@ -85,6 +93,21 @@ export interface JobEngine {
   setHandled(jobId: string, handled: boolean): Promise<void>;
   readJob(tx: Tx, jobId: string): Promise<JobView | undefined>;
   readAttempts(tx: Tx, jobId: string): Promise<AttemptView[]>;
+  /** One page of Jobs (J1), read with a fixed number of queries. */
+  listJobs(
+    tx: Tx,
+    filter: JobFilter,
+    sort: readonly JobSort[],
+    page: { readonly offset: number; readonly limit: number },
+  ): Promise<{ items: JobView[]; total: number }>;
+  /** The steps of an attempt from DBOS's step records (J11); needs `connect` or `launchWorker`. */
+  attemptSteps(attempt: AttemptView): Promise<StepView[]>;
+  /** Unfinished Jobs that bound any of these references as inputs (deleting them must be refused). */
+  inputHolders(
+    tx: Tx,
+    refKind: string,
+    refIds: readonly string[],
+  ): Promise<{ readonly ref_id: string; readonly job_id: string; readonly title: string }[]>;
   /** The worker heartbeats the minute task writes (`GET /api/system-status`). */
   workerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]>;
   /** api process: the DBOS client. */
@@ -156,7 +179,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     },
 
     types: () => [...frozen().types.values()],
-    validate: (request) => prepare(frozen(), request, "root"),
+    validate: (tx, request) => validate(frozen(), tx, request),
     admit: (tx, request) => admit(frozen(), tx, request),
     cancel: async (jobId) => commands.cancel(frozen(), jobId),
     retry: async (jobId, nodeJobId) => commands.retry(frozen(), jobId, nodeJobId),
@@ -166,6 +189,9 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       frozen();
       return readAttempts(tx, jobId);
     },
+    listJobs: async (tx, filter, sort, page) => listJobs(frozen(), tx, filter, sort, page),
+    attemptSteps: async (attempt) => attemptSteps(frozen(), attempt),
+    inputHolders: async (tx, refKind, refIds) => inputHolders(frozen(), tx, refKind, refIds),
     workerHeartbeats: async (tx) => {
       frozen();
       return readWorkerHeartbeats(tx);

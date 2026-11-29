@@ -4,7 +4,7 @@ import { DBOSClient } from "@dbos-inc/dbos-sdk";
 import { AppError, runInContext } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
-import { applyJobsSchema, createFixtureEngine, type EngineParts, submit } from "@erp4/testkit/jobs";
+import { applyJobsSchema, asClient, createFixtureEngine, type EngineParts, submit } from "@erp4/testkit/jobs";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -120,31 +120,29 @@ test("concurrent admissions with one key make one Job", async () => {
 
 test("validation: unknown type, invalid parameters with pointers; validate writes nothing", async () => {
   const before = await count("jobs.jobs");
-  expect(() =>
-    parts.engine.validate({ type: "fixture.nope", params: {}, source: "CLI", game_id: null, request_id: "r" }),
-  ).toThrow(expect.objectContaining({ code: "JOB_TYPE_NOT_FOUND" }));
-  let error: unknown;
-  try {
-    parts.engine.validate({
-      type: "fixture.ok",
-      params: { value: "x", extra: 1 },
-      source: "CLI",
-      game_id: null,
-      request_id: "r",
-    });
-  } catch (e) {
-    error = e;
-  }
+  const validate = (type: string, params: unknown) =>
+    asClient(() =>
+      parts.database.transaction((tx) =>
+        parts.engine.validate(tx, {
+          type,
+          params,
+          source: "CLI",
+          game_id: null,
+          request_id: "r",
+          idempotency_key: "k",
+        }),
+      ),
+    );
+  await expect(validate("fixture.nope", {})).rejects.toMatchObject({ code: "JOB_TYPE_NOT_FOUND" });
+  const error = await validate("fixture.ok", { value: "x", extra: 1 }).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(AppError);
   expect((error as AppError).code).toBe("VALIDATION_FAILED");
   expect((error as AppError).errors?.map((e) => e.pointer).sort()).toEqual(["/params/extra", "/params/value"]);
-  expect(
-    parts.engine.validate({ type: "fixture.ok", params: { value: 5 }, source: "CLI", game_id: null, request_id: "r" }),
-  ).toMatchObject({
-    params: { value: 5 },
-    partitionKey: null,
-  });
+  await expect(validate("fixture.ok", { value: 5 })).resolves.toBeUndefined();
   expect(await count("jobs.jobs")).toBe(before);
+  // The key was ignored: a real submission with it is a new Job, not a replay.
+  const real = await submit(parts.engine, parts.database, "fixture.ok", { value: 5 }, { idempotency_key: "k" });
+  expect(real.replayed).toBe(false);
 });
 
 test("a partitioned type without a partition key is refused at admission and nothing is written", async () => {

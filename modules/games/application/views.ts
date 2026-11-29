@@ -134,3 +134,5 @@ export type AttributeView = z.output<typeof AttributeDeclaration>;
 export type ProductView = z.output<typeof Product>;
 export type JobTypeView = z.output<typeof JobType>;
 export type JsonSchemaValue = z.output<typeof JsonSchema>;
+export type PresetView = z.output<typeof Preset>;
+export type ErrorCodeView = z.output<typeof ErrorCode>;

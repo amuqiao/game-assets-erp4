@@ -22,6 +22,21 @@ export const JOBS_ERRORS = defineErrors([
     hint: "编排里有不确定的参数，请以此参数再生产",
     retryable: false,
   },
+  // Raised by the module that registered the type (reading an input, ending a batch); generic over every type.
+  {
+    code: "JOB_INPUT_MISSING",
+    status: null,
+    title: "输入已不存在",
+    hint: "输入的原件已被清除或与登记的摘要不符，请换输入后重新生产",
+    retryable: false,
+  },
+  {
+    code: "JOB_BATCH_ENTRY_FAILED",
+    status: null,
+    title: "批量有条目失败",
+    hint: "重试只补跑失败的条目",
+    retryable: true,
+  },
   { code: "COST_UNKNOWN", status: null, title: "花费不明", hint: "核对供应商账单后再决定是否重做", retryable: false },
   // Refusals of the engine's operations.
   { code: "JOB_TYPE_NOT_FOUND", status: 422, title: "Job 类型不存在", retryable: false },

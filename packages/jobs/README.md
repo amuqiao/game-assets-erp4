@@ -6,7 +6,7 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、`jobActions` 等领域函数、引擎枚举 | host、提交 Job 的模块、`packages/testkit` |
+| `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
 | `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 
 ## 引擎怎么用
@@ -21,7 +21,11 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 ```
 
 - 建引擎不碰数据库（离线导出 OpenAPI 也建引擎）；`freeze` 做装配校验（一次报全，`JobRegistryError`）：类型命名 `<命名空间>.<名称>`、队列已声明、分区队列的类型必须有 `partitionKey`、自动重试只在叶子且 `on` 的码在 `errors` 里、子类型已登记、**队列死锁**（编排类型的队列若有任何限额，不得被其后代类型使用）。
-- `validate(request)` 是 `validate_only` 的同一段校验，不写库不入队；`admit(tx, request)` 在调用方事务内完成防重、冻结依据、写 Job / 第 1 次尝试 / `job_inputs`、`enqueueInTransaction`，并记 `JOB_SUBMIT` 审计（子 Job 不记）。业务校验（`lockAlive`、对象状态）由调用方用例在同一事务内、`admit` 之前做。
+- `admit(tx, request)` 在调用方事务内：同键先回放或 409（早于任何业务校验，原料已删也照样回放）→ 参数 zod → 类型的受理钩子 `admit(tx, { game_id, type, params, parent })`（登记该类型的模块提供：检查、锁原料，返回要冻结进依据的 `basis` 与 `inputs`）→ 写 Job（依据 = 钩子的 `basis` + 代码指纹）/ 第 1 次尝试 / `job_inputs`（插入去重）→ `enqueueInTransaction`，并记 `JOB_SUBMIT` 审计（子 Job 不记）。`validate(tx, request)` 是 `validate_only`：同一用例在一个总是回滚的保存点里执行（忽略幂等键、不入队），问题与正式提交一致。
+- 子 Job 的受理钩子在 `submitChild` 锁住路径之后、建行之前调用（`parent` 带父冻结的依据，子的依据里父的键优先）；失败子被重开时再调用一次（重新检查并锁原料，`inputs` 去重补登，依据不变）。钩子抛出的 AppError 使父以该码失败。
+- 成功钩子 `commit(tx, { job_id, game_id, attempt, params, basis, result })`：`result` 是执行返回的引用；钩子返回 `{ result, outputs }`，引擎按类型的 `result` schema 校验后写入并登记 `job_outputs`。没有 `commit` 的类型，执行的返回值就是结果。
+- Job 接口（ADR-0040 J1–J3、J5、J6、J11）在 `src/interface/`：`jobRoutes({ engine, database, registry })` 对全部已登记类型通用，由 host 装进 `jobs` 模块（同 Kiln 的 host 以全部类型装配一次 `jobs_router`）。外壳的 `outputs.first`、`source_ref` 是中性引用；列表的 `actions` 与详情同一判定，一页固定次数查询算出。提交只接受本游戏声明的类型与平台模块类型。
+- `jobInputHolders(engine, "ITEM")`：引用检查器，未结束的 Job 绑定为输入的对象即被它持有（删除时列出）。
 - `cancel`、`retry`、`setHandled` 是引擎入口，自己开事务（取消要在提交后调 DBOS），审计记在同一事务里；判定与 `readJob(...).actions` 用同一组领域函数。取消提交后 DBOS 调用失败只记错误日志、接口照常成功（副本已是 CANCELED），由对账取消残留的 workflow。
 - `workerHeartbeats(tx)` 读 worker 心跳（`GET /api/system-status` 用它，不直接读表）。
 - `runMaintenance()` 是每分钟定时的同一段工作（对账 → 心跳 → 注入的扫描器），测试与启动任务可直接调用。

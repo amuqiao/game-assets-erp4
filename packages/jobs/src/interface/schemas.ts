@@ -1,9 +1,9 @@
-// The Job resource and its parts as the Job user interface shows them (ADR-0040 §2.2): the engine's copy, its neutral
-// inputs, the first output as an item, cost, failure and `actions`.
-import { CostStatusSchema, JobStateSchema, RefKindSchema, StepStateSchema } from "@erp4/jobs";
-import { ItemSummary } from "@erp4/mod-items";
-import { ActionState, ExportProblem, ObjectKindSchema, ObjectRef, RequestSourceSchema } from "@erp4/platform";
+// The Job resource and its parts as the platform's Job interface shows them (ADR-0040 §2.2): the engine's copy, its
+// neutral inputs and outputs (`first` is a neutral reference: titles and thumbnails come from the owning module's
+// queries, ADR-0012 §2), cost, failure and `actions`. No business words.
+import { ActionState, ExportProblem, ObjectKindSchema, RequestSourceSchema } from "@erp4/platform";
 import { z } from "zod";
+import { CostStatusSchema, JobStateSchema, RefKindSchema, StepStateSchema } from "../contract/schemas.ts";
 
 /** Money in integer micro units per ISO 4217 currency; null where nothing was spent. */
 export const Cost = z
@@ -34,8 +34,8 @@ export const Job = z
     type: z.string(),
     state: JobStateSchema,
     source: RequestSourceSchema,
-    /** The schedule that submitted it (`source = SCHEDULE`). */
-    source_ref: ObjectRef.nullable(),
+    /** The schedule that submitted it (`source = SCHEDULE`); a neutral reference, its name is read by id. */
+    source_ref: z.strictObject({ kind: ObjectKindSchema, id: z.string() }).nullable(),
     parent_job_id: z.string().nullable(),
     root_job_id: z.string(),
     /** Unique within the parent; a batch entry is `entry:<index>`. */
@@ -47,7 +47,11 @@ export const Job = z
     /** The frozen basis: chosen preference / allocator / provider and model, rule snapshot, code fingerprint. */
     basis: JsonObject,
     inputs: z.array(z.strictObject({ role: z.string(), ref_kind: RefKindSchema, ref_id: z.string() })),
-    outputs: z.strictObject({ count: z.int32().min(0), first: ItemSummary.nullable() }),
+    /** From `job_outputs`; `first` by reference kind then id. */
+    outputs: z.strictObject({
+      count: z.int32().min(0),
+      first: z.strictObject({ ref_kind: RefKindSchema, ref_id: z.string() }).nullable(),
+    }),
     /** Fixed by the type (`JobType.result_schema`); null until it succeeds. */
     result: z.unknown().meta({ description: "按类型固定（见 JobType.result_schema）；成功前为 null" }),
     failure: JobFailure.nullable(),

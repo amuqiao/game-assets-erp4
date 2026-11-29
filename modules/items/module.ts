@@ -4,6 +4,7 @@
 import type { GamesService } from "@erp4/mod-games";
 import {
   type Audit,
+  blobKey,
   type Database,
   defineModule,
   type ErrorRegistry,
@@ -62,6 +63,31 @@ export function itemsParts(options: ItemsPartsOptions) {
       createItemsIn(tx, create, input, { at: (index) => ["items", index], action: "ITEM_CREATE", import_key: null }),
     registerBlob: (tx, file) => ledger.register(tx, file.sha256, file.size_bytes),
     putBlob: (body, mediaType) => options.storage.putBlob(body, mediaType),
+    facts: async (tx, gameId, ids) => {
+      const valid = ids.filter(isItemId);
+      const byId = new Map((await items.records(tx, gameId, valid)).map((r) => [r.id, r]));
+      return valid.flatMap((id) => {
+        const r = byId.get(id);
+        return r === undefined
+          ? []
+          : [
+              {
+                id: r.id,
+                product_id: r.product_id,
+                attributes: r.attributes,
+                content: r.content,
+                deleted_at: r.deleted_at,
+              },
+            ];
+      });
+    },
+    readBlob: async (file) => {
+      const object = await options.storage.openStream(blobKey(file.sha256));
+      if (object === null) return null;
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.body) chunks.push(chunk as Buffer);
+      return new Uint8Array(Buffer.concat(chunks));
+    },
     lockAlive: (tx, gameId, ids) => items.lockAlive(tx, gameId, ids),
     gradeLadderSnapshot: (tx, gameId, productId) => gradeLadderSnapshot(tx, { ladders }, gameId, productId),
     matchGrade: (tx, input) => matchGrade(tx, { catalogs: catalog, items }, input),

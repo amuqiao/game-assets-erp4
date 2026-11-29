@@ -1,6 +1,7 @@
 // One game's declarations (ADR-0027 §3): identity and error prefix, registry sizes, unique names, internal references,
 // reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas.
 
+import { batchParams, productionParams } from "@erp4/mod-production";
 import { errorDefinitionProblems } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
@@ -15,7 +16,6 @@ import {
   X_REF,
   z,
 } from "@erp4/sdk";
-import { productionParams } from "../jobs/production-shapes.ts";
 import { CRON_5_FIELDS, isNonEmptyText, isPositiveInteger, JOB_TYPE, KEBAB, type Problems, SNAKE } from "./problems.ts";
 import { checkProducts } from "./validate-products.ts";
 
@@ -54,7 +54,7 @@ function checkSchema(
   what: string,
   schema: z.ZodType,
   io: "input" | "output",
-): void {
+): Record<string, unknown> | undefined {
   let json: Record<string, unknown>;
   try {
     json = jsonSchemaOf(schema, io);
@@ -63,12 +63,13 @@ function checkSchema(
       at,
       `${what} cannot be expressed as JSON Schema (${error instanceof Error ? error.message : String(error)})`,
     );
-    return;
+    return undefined;
   }
   for (const ref of refsIn(json)) {
     if (ref.kind !== "EVIDENCE" && !game.products.some((p) => p.id === ref.product))
       problems.add(at, `${what} references unknown product "${String(ref.product)}"`);
   }
+  return json;
 }
 
 function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclaration, context: GameCheckContext): void {
@@ -87,11 +88,12 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   for (const code of job.errors ?? [])
     if (!context.errorCodes.has(code)) problems.add(at, `error code ${code} is not registered`);
 
+  let paramsJson: Record<string, unknown> | undefined;
   if (!(job.params instanceof z.ZodObject)) problems.add(at, "params must be a zod object schema");
   else {
     for (const key of RESERVED_PARAM_KEYS)
       if (key in job.params.shape) problems.add(at, `parameter "${key}" is reserved by the platform`);
-    checkSchema(problems, at, game, "params", job.params, "input");
+    paramsJson = checkSchema(problems, at, game, "params", job.params, "input");
   }
 
   if (job.kind === "BATCH") {
@@ -130,9 +132,12 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   if (job.kind === "PRODUCTION") {
     const product = game.products.find((p) => p.id === job.product);
     if (product === undefined) problems.add(at, `product "${job.product}" is not a product of this game`);
-    for (const role of job.inputs ?? [])
-      if (product !== undefined && !product.sources?.some((s) => s.role === role))
+    for (const role of job.inputs ?? []) {
+      const source = product?.sources?.find((s) => s.role === role);
+      if (product !== undefined && source === undefined)
         problems.add(at, `input "${role}" is not a source role of product ${job.product}`);
+      else if (source !== undefined && paramsJson !== undefined) checkInputParam(problems, at, paramsJson, source);
+    }
     if (!Number.isSafeInteger(job.max_items) || job.max_items < MAX_ITEMS.min || job.max_items > MAX_ITEMS.max)
       problems.add(at, `max_items must be ${MAX_ITEMS.min}–${MAX_ITEMS.max}`);
     if (
@@ -148,6 +153,33 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
         problems.add(at, `default preference "${job.preferences.default}" is not in allowed`);
     }
   } else checkSchema(problems, at, game, "result", job.result, "output");
+}
+
+/**
+ * An input role is the top-level parameter of the same name (ADR-0025 §1): an item reference of the source's product
+ * for a single role, an array of them for a many-role; required when the source is required.
+ */
+function checkInputParam(
+  problems: Problems,
+  at: string,
+  paramsJson: Record<string, unknown>,
+  source: { role: string; product: string; required: boolean; many?: { min: number; max: number } },
+): void {
+  const property = (paramsJson as { properties?: Record<string, unknown> }).properties?.[source.role];
+  if (property === undefined) {
+    problems.add(at, `input "${source.role}" needs a parameter "${source.role}"`);
+    return;
+  }
+  const refOf = (schema: unknown) => (schema as { [X_REF]?: { kind?: unknown; product?: unknown } })?.[X_REF];
+  const ref = source.many === undefined ? refOf(property) : refOf((property as { items?: unknown }).items);
+  if (ref?.kind !== "ITEM" || ref.product !== source.product)
+    problems.add(
+      at,
+      `parameter "${source.role}" must be ${source.many === undefined ? "itemRef" : "an array of itemRef"}("${source.product}")`,
+    );
+  const required = (paramsJson as { required?: string[] }).required ?? [];
+  if (source.required && !required.includes(source.role))
+    problems.add(at, `parameter "${source.role}" must be required: the source role is required`);
 }
 
 /**
@@ -170,7 +202,13 @@ function checkPresets(problems: Problems, game: GameDeclaration): void {
       continue;
     }
     if (!(job.params instanceof z.ZodObject)) continue;
-    const schema = job.kind === "PRODUCTION" ? productionParams(job) : job.params;
+    const entry = job.kind === "BATCH" ? game.jobs.find((j) => j.type === job.entry_type) : undefined;
+    const schema =
+      job.kind === "PRODUCTION"
+        ? productionParams(job)
+        : job.kind === "BATCH" && entry?.kind === "PRODUCTION"
+          ? batchParams(job, entry)
+          : job.params;
     const fill = preset.fill ?? [];
     if (job.kind === "BATCH" && fill.length > 0) problems.add(at, "a batch preset must be complete (no fill)");
     for (const key of fill) if (!(key in schema.shape)) problems.add(at, `fill key "${key}" is not a parameter`);

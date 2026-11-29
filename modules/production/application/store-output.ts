@@ -1,0 +1,60 @@
+// The step side of a production (ADR-0014 §4, ADR-0018 §1, ADR-0025 §1): check the game's output against the product
+// (count, media types, content validation) before anything is written, register every file in the ledger in its own
+// small transaction and commit, then write the objects. The step returns only references; a rerun step registers and
+// writes the same or other files again, all of them in the ledger, so nothing is orphaned.
+import type { BlobRef } from "@erp4/platform";
+import { AppError, sha256Hex } from "@erp4/platform";
+import type { ProducedFile, ProductDeclaration, ProductionOutput } from "@erp4/sdk";
+import type { ProductionDeps } from "./ports.ts";
+
+/** One produced item as the success transaction receives it: attributes and file references. */
+export interface StoredItem {
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly content: BlobRef;
+  readonly report: BlobRef | null;
+}
+
+export interface StoredOutput {
+  readonly items: readonly StoredItem[];
+}
+
+function problemsOf(product: ProductDeclaration, output: ProductionOutput, maxItems: number): string[] {
+  const problems: string[] = [];
+  if (output.items.length < 1 || output.items.length > maxItems)
+    problems.push(`产出 ${output.items.length} 件，须为 1–${maxItems} 件`);
+  output.items.forEach((item, index) => {
+    if (!product.media.content.includes(item.content.media_type))
+      problems.push(`第 ${index + 1} 件原件的媒体类型 ${item.content.media_type} 不在产品允许的列表中`);
+    if (item.report !== undefined && !(product.media.report ?? []).includes(item.report.media_type))
+      problems.push(`第 ${index + 1} 件报告的媒体类型 ${item.report.media_type} 不在产品允许的列表中`);
+    for (const problem of product.validate_content?.(item.content.bytes, item.attributes) ?? [])
+      problems.push(`第 ${index + 1} 件：${problem}`);
+  });
+  return problems;
+}
+
+export async function storeOutput(
+  deps: ProductionDeps,
+  product: ProductDeclaration,
+  maxItems: number,
+  output: ProductionOutput,
+): Promise<StoredOutput> {
+  const problems = problemsOf(product, output, maxItems);
+  if (problems.length > 0) throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: problems.join("；") });
+  const files: ProducedFile[] = output.items.flatMap((item) =>
+    item.report === undefined ? [item.content] : [item.content, item.report],
+  );
+  await deps.database.transaction(async (tx) => {
+    for (const file of files)
+      await deps.items.registerBlob(tx, { sha256: sha256Hex(file.bytes), size_bytes: file.bytes.byteLength });
+  });
+  const put = (file: ProducedFile) => deps.items.putBlob(file.bytes, file.media_type);
+  const items: StoredItem[] = [];
+  for (const item of output.items)
+    items.push({
+      attributes: { ...item.attributes },
+      content: await put(item.content),
+      report: item.report === undefined ? null : await put(item.report),
+    });
+  return { items };
+}

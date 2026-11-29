@@ -1,7 +1,7 @@
-// Admission (ADR-0014 §3): validate, then in the caller's transaction — idempotency, frozen basis with the code
-// fingerprint, the Job, its first attempt, its neutral inputs and the DBOS enqueue — so the Job runs only if the
-// business transaction commits. Business checks (`items.lockAlive`, object state...) are the calling use case's, in the
-// same transaction, before `admit`.
+// Admission (ADR-0014 §3) in the caller's transaction: a known idempotency key replays (before any business check),
+// then the parameters, the type's admission hook (business checks and locks of the module that registered the type,
+// returning its part of the basis and the inputs), the Job, its first attempt, its neutral inputs and the DBOS enqueue
+// — so the Job runs only if the transaction commits. `validate_only` runs the same use case in a rolled-back savepoint.
 import {
   AppError,
   fieldErrorsFromZod,
@@ -63,16 +63,22 @@ export function partitionKeyOf(core: EngineCore, type: AnyJobType, params: unkno
   return key;
 }
 
-/** Validation only (the `validate_only` path and the start of `admit`): no writes, no enqueue. */
+/** The registered type a request names, refused when a client may not submit it. */
+function typeFor(core: EngineCore, request: Pick<SubmitRequest, "type" | "source">, as: "root" | "child"): AnyJobType {
+  const type = core.types.get(request.type);
+  if (type === undefined) throw new AppError("JOB_TYPE_NOT_FOUND", { detail: request.type });
+  if (as === "root" && type.visibility === "INTERNAL" && CLIENT_SOURCES.includes(request.source))
+    throw new AppError("JOB_TYPE_NOT_SUBMITTABLE", { detail: request.type });
+  return type;
+}
+
+/** Parameter validation (zod) of a request; no reads, no writes. */
 export function prepare(
   core: EngineCore,
   request: Pick<SubmitRequest, "type" | "params" | "source">,
   as: "root" | "child",
 ): Prepared {
-  const type = core.types.get(request.type);
-  if (type === undefined) throw new AppError("JOB_TYPE_NOT_FOUND", { detail: request.type });
-  if (as === "root" && type.visibility === "INTERNAL" && CLIENT_SOURCES.includes(request.source))
-    throw new AppError("JOB_TYPE_NOT_SUBMITTABLE", { detail: request.type });
+  const type = typeFor(core, request, as);
   const parsed = type.params.safeParse(request.params);
   if (!parsed.success)
     throw new AppError("VALIDATION_FAILED", {
@@ -86,8 +92,19 @@ export function prepare(
   };
 }
 
-function replayOrConflict(existing: store.JobRow, prepared: Prepared): Admitted {
-  if (existing.type === prepared.type.type && existing.params_hash === prepared.hash)
+/**
+ * Same key as an existing Job (ADR-0009 §3): the same type and parameters replay it, anything else is a conflict. It
+ * runs before any business check (ADR-0014 §3), so a replay answers even when the inputs are gone by now; parameters
+ * that no longer parse cannot be the accepted ones.
+ */
+function replayOrConflict(core: EngineCore, existing: store.JobRow, request: SubmitRequest): Admitted {
+  const type = core.types.get(request.type);
+  const parsed = type?.params.safeParse(request.params);
+  if (
+    existing.type === request.type &&
+    parsed?.success === true &&
+    existing.params_hash === paramsHash(request.type, parsed.data)
+  )
     return { job: existing, replayed: true };
   throw new AppError("IDEMPOTENCY_KEY_CONFLICT", { detail: `key used by Job ${existing.id}` });
 }
@@ -102,13 +119,63 @@ const isIdempotencyViolation = (error: unknown) =>
 const violatesIdempotency = (error: unknown) =>
   isIdempotencyViolation(error) || (error instanceof Error && isIdempotencyViolation(error.cause));
 
+/** Inputs without duplicates (same role and reference), first occurrence first. */
+export function uniqueInputs(inputs: readonly InputRef[]): InputRef[] {
+  const seen = new Set<string>();
+  return inputs.filter((input) => {
+    const key = `${input.role}\u0000${input.ref_kind}\u0000${input.ref_id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Thrown inside a validation savepoint to roll it back; carries nothing out. */
+class ValidationRollback extends Error {
+  constructor() {
+    super("validate_only rolls back");
+    this.name = "ValidationRollback";
+  }
+}
+
+/**
+ * The `validate_only` path (ADR-0008 §4, ADR-0014 §3): the same use case as `admit` in a savepoint that is always
+ * rolled back, so the problems are the same ones. The idempotency key is ignored and nothing is enqueued.
+ */
+export async function validate(core: EngineCore, tx: Tx, request: SubmitRequest): Promise<void> {
+  const { idempotency_key: _ignored, ...rest } = request;
+  try {
+    await savepoint(tx, async () => {
+      await admitIn(core, tx, rest, false);
+      throw new ValidationRollback();
+    });
+  } catch (error) {
+    if (!(error instanceof ValidationRollback)) throw error;
+  }
+}
+
 export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): Promise<Admitted> {
-  const prepared = prepare(core, request, "root");
+  return admitIn(core, tx, request, true);
+}
+
+/**
+ * Admission in the caller's transaction: type, replay of a known key, parameters, the type's admission hook, then the
+ * rows and the enqueue (skipped when validating, whose savepoint is rolled back anyway).
+ */
+async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue: boolean): Promise<Admitted> {
+  typeFor(core, request, "root");
   const key = request.idempotency_key;
   if (key !== undefined) {
     const existing = await store.findByIdempotencyKey(tx, request.game_id, key);
-    if (existing !== undefined) return replayOrConflict(existing, prepared);
+    if (existing !== undefined) return replayOrConflict(core, existing, request);
   }
+  const prepared = prepare(core, request, "root");
+  const decision = (await prepared.type.admit?.(tx, {
+    game_id: request.game_id,
+    type: prepared.type.type,
+    params: prepared.params,
+    parent: null,
+  })) ?? { basis: {}, inputs: [] };
   const now = core.now();
   const jobId = newId();
   const attemptId = newId();
@@ -124,7 +191,11 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
     idempotency_key: key ?? null,
     params: prepared.params,
     params_hash: prepared.hash,
-    basis: { ...request.basis, fingerprint: core.fingerprints.get(prepared.type.type) as string },
+    basis: {
+      ...request.basis,
+      ...decision.basis,
+      fingerprint: core.fingerprints.get(prepared.type.type) as string,
+    },
     target_kind: request.target?.kind ?? null,
     target_id: request.target?.id ?? null,
     target_action: request.target?.action ?? null,
@@ -143,7 +214,7 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
     if (key === undefined || !violatesIdempotency(error)) throw error;
     const existing = await store.findByIdempotencyKey(tx, request.game_id, key);
     if (existing === undefined) throw error;
-    return replayOrConflict(existing, prepared);
+    return replayOrConflict(core, existing, request);
   }
   await store.insertAttempt(tx, {
     id: attemptId,
@@ -153,8 +224,9 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
     deadline: deadlineOf(now, prepared.type.timeout_ms, null),
     created_at: now,
   });
-  await store.insertInputs(tx, jobId, request.inputs ?? []);
-  await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
+  await store.insertInputs(tx, jobId, uniqueInputs([...(request.inputs ?? []), ...(decision.inputs ?? [])]));
+  if (enqueue)
+    await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
   if (request.source !== "JOB")
     await core.audit.record(tx, {
       object: { kind: "JOB", id: jobId, name: prepared.type.title },
