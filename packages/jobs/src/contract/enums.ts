@@ -11,6 +11,10 @@ export function isTerminal(state: JobState): state is TerminalState {
   return (TERMINAL_STATES as readonly JobState[]).includes(state);
 }
 
+/** A step of an attempt as the attempt timeline shows it (ADR-0040 §2.2 J11). */
+export const STEP_STATES = ["RUNNING", "SUCCEEDED", "FAILED", "CANCELED"] as const;
+export type StepState = (typeof STEP_STATES)[number];
+
 /** A human grouping of Job types (ADR-0014 §2). */
 export const JOB_KINDS = ["PRODUCTION", "BATCH", "COMPOSITE", "OBJECT_ACTION", "PLAIN"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];

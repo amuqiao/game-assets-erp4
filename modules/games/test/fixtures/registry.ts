@@ -96,12 +96,13 @@ export const engineTypes = [
     kind: "PRODUCTION",
     execution: "LEAF",
     params: z.strictObject({ cover: itemRef("sticker") }),
-    result: z.unknown(),
+    // The platform's production shell, as the host registers it.
+    result: z.strictObject({ items: z.array(z.strictObject({ item_id: z.string() })) }),
     errors: [],
     queue: "jobs.default",
     retry: { max: 2, backoff_ms: 1000, on: ["INTERNAL_ERROR"] },
     async execute() {
-      return {};
+      return { items: [] };
     },
   }),
   defineEngineJob({

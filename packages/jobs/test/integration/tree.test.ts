@@ -96,6 +96,27 @@ test("an optional child's failure lets the parent go on; retrying that child is 
   expect((await job(b)).actions.cancel).toMatchObject({ allowed: false, reason_code: "JOB_NOT_CANCELABLE" });
 });
 
+test("waiting hands optional children's ends back to the orchestration code, failures with their code", async () => {
+  const id = await parent(
+    [
+      { key: "a", type: "fixture.ok", params: { value: 2 }, required: true },
+      { key: "b", type: "fixture.flaky", params: { failures: 1, code: "FIXTURE_BROKEN" }, required: false },
+    ],
+    "fixture.collect",
+  );
+  const done = await wait(id, "SUCCEEDED");
+  const [a, b] = [await child(id, "a"), await child(id, "b")];
+  expect(done.result).toEqual({
+    waited: {
+      kind: "DONE",
+      children: {
+        a: { state: "SUCCEEDED", job_id: a, result: { value: 4 } },
+        b: { state: "FAILED", job_id: b, code: "FIXTURE_BROKEN" },
+      },
+    },
+  });
+});
+
 test("manual retry of a failed child lands on the root and reuses the succeeded sibling", async () => {
   const id = await parent([
     { key: "a", type: "fixture.ok", params: { value: 1 }, required: true },

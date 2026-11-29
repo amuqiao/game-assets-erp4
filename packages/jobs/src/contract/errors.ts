@@ -13,6 +13,8 @@ export const JOBS_ERRORS = defineErrors([
   { code: "JOB_LOST", status: null, title: "执行中断", hint: "可以重试", retryable: true },
   { code: "JOB_TIMEOUT", status: null, title: "执行超时", hint: "可以重试", retryable: true },
   { code: "JOB_CHILD_FAILED", status: null, title: "子任务失败", retryable: true },
+  // The code a canceled child carries in its parent's wait outcome (`ChildOutcome`); never an attempt's failure.
+  { code: "JOB_CANCELED", status: null, title: "子任务已取消", retryable: true },
   {
     code: "JOB_CHILD_MISMATCH",
     status: null,

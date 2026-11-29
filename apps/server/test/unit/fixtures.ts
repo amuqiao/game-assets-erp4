@@ -124,6 +124,7 @@ export const deckBuild = defineJob({
   max_items: 1,
   params: z.strictObject({ lead: itemRef("card"), target: gradeRef("card").optional() }),
   execution: "ORCHESTRATED",
+  child_types: ["card.stats"],
   async run() {
     return { items: [] };
   },
@@ -147,6 +148,7 @@ export const cardStats = defineJob({
   kind: "PLAIN",
   params: z.strictObject({}),
   result: z.strictObject({ total: z.int() }),
+  errors: ["CARD_LAB_DECK_EMPTY"],
   execution: "LEAF",
   retry: { max: 2, backoff_ms: 1000, on: ["CARD_LAB_DECK_EMPTY"] },
   async execute() {

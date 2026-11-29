@@ -16,9 +16,11 @@
 | --- | --- | --- |
 | G1 | `GET /api/games` | 冻结注册表，按声明顺序 |
 | G2 | `GET /api/games/{game_id}/products` | 先列代码中声明的产品（`deactivated_at = null`），再列已离开代码的登记行（最后一次同步的声明快照 + 停用时间） |
-| G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref` |
+| G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码、参数与结果 schema 取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref` |
+| G4 | `GET /api/games/{game_id}/presets` | 游戏声明的预设（M2 第 1 步只有合同，处理函数返回 501 `NOT_IMPLEMENTED`） |
+| G9 | `GET /api/games/{game_id}/error-codes` | 平台、模块与本游戏的错误码（同上，501） |
 
-三个列表只接受 `page` / `page_size`，不接受筛选、搜索与排序（ADR-0040 §1.2）；未知游戏 404 `GAME_NOT_FOUND`。产件与批量类型的 `result_schema` 是平台固定外壳（`items[]` / `entries[]`），由本模块给出。
+列表只接受 `page` / `page_size`，不接受筛选、搜索与排序（ADR-0040 §1.2）；未知游戏 404 `GAME_NOT_FOUND`。产件类型的参数含平台保留参数 `preference` / `target_grade`，产件与批量类型的 `result_schema` 是平台固定外壳（`items[]` / `entries[]`），都由 host 装配引擎类型时给出（`apps/server/host/jobs/production-shapes.ts`），本模块原样投影。
 
 ## 表 `games.products`
 

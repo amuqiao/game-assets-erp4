@@ -1,0 +1,18 @@
+{
+  "name": "@erp4/mod-items",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./module": "./module.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/platform": "workspace:*",
+    "@erp4/sdk": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

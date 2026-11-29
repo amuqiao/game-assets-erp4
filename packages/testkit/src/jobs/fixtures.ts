@@ -297,6 +297,24 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
+  // Hands back exactly what waiting returned (ADR-0015 §2): optional children's ends, with their codes.
+  const collect = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.collect",
+    title: "夹具：收集结果",
+    description: "Submits the listed children and returns what awaitChildren returned, unchanged.",
+    kind: "COMPOSITE",
+    params: z.strictObject({ children: z.array(ChildSpec).min(1) }),
+    result: z.strictObject({ waited: z.unknown() }),
+    errors: [],
+    async run(ctx, params) {
+      for (const child of params.children)
+        await ctx.submitChild(child.key, child.type, child.params, { required: child.required });
+      return { waited: await ctx.awaitChildren(params.children.map((c) => c.key)) };
+    },
+  });
+
   const deadlineParent = defineJob({
     ...parent,
     type: "fixture.deadline_parent",
@@ -364,7 +382,7 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
-  return [...leafTypes, parent, batch, steps, drifting, deadlineParent, swallowing, lateSteps, progress];
+  return [...leafTypes, parent, batch, steps, drifting, collect, deadlineParent, swallowing, lateSteps, progress];
 }
 
 export const fixtureQueues = (): QueueDeclaration[] => [

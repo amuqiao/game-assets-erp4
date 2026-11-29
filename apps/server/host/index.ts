@@ -5,6 +5,8 @@
 import { exampleGame } from "@erp4/game-example/module";
 import { type AnyJobType, createJobEngine, type JobEngine, jobsModule, type QueueDeclaration } from "@erp4/jobs";
 import { gamesModule } from "@erp4/mod-games/module";
+import { itemsModule } from "@erp4/mod-items/module";
+import { productionModule } from "@erp4/mod-production/module";
 import type { ModuleBuild, ModuleJobType, PlatformServices } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import { type Assembled, assemble, type HostModule } from "./assembly/assemble.ts";
@@ -15,6 +17,8 @@ import { jobsServiceOf } from "./jobs/jobs-service.ts";
 export const MODULES: readonly HostModule[] = [
   hostModule(jobsModule, "@erp4/jobs"),
   hostModule(gamesModule, "@erp4/mod-games/module"),
+  hostModule(itemsModule, "@erp4/mod-items/module"),
+  hostModule(productionModule, "@erp4/mod-production/module"),
 ];
 
 export const GAMES: readonly GameDeclaration[] = [exampleGame];

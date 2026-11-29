@@ -15,6 +15,7 @@ import {
   X_REF,
   z,
 } from "@erp4/sdk";
+import { productionParams } from "../jobs/production-shapes.ts";
 import { CRON_5_FIELDS, isNonEmptyText, isPositiveInteger, JOB_TYPE, KEBAB, type Problems, SNAKE } from "./problems.ts";
 import { checkProducts } from "./validate-products.ts";
 
@@ -105,6 +106,8 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
 
   if (!(JOB_EXECUTIONS as readonly string[]).includes(job.execution))
     problems.add(at, `execution must be ${JOB_EXECUTIONS.join(" or ")}`);
+  else if (job.kind === "COMPOSITE" && job.execution !== "ORCHESTRATED")
+    problems.add(at, "a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED");
   else if (job.execution === "LEAF") {
     if (typeof job.execute !== "function") problems.add(at, "LEAF needs execute(ctx, params)");
     if (job.retry !== undefined) {
@@ -116,6 +119,12 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   } else {
     if (typeof job.run !== "function") problems.add(at, "ORCHESTRATED needs run(ctx, params)");
     if ("retry" in job) problems.add(at, "automatic retry is only for LEAF jobs");
+    if (!Array.isArray(job.child_types)) problems.add(at, "ORCHESTRATED needs child_types (may be empty)");
+    else {
+      problems.duplicates(at, "child type", job.child_types, (t) => t);
+      for (const child of job.child_types)
+        if (!JOB_TYPE.test(child)) problems.add(at, `child type "${child}" must be <namespace>.<name>`);
+    }
   }
 
   if (job.kind === "PRODUCTION") {
@@ -141,6 +150,11 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
   } else checkSchema(problems, at, game, "result", job.result, "output");
 }
 
+/**
+ * Presets (ADR-0025 §4): parameters checked against what the type accepts (a production type's own parameters plus
+ * `preference` and `target_grade`); keys listed in `fill` may be missing; a batch preset must be complete; object
+ * action types (platform modules only) can never be preset.
+ */
 function checkPresets(problems: Problems, game: GameDeclaration): void {
   for (const preset of game.presets ?? []) {
     const at = `game ${game.id} preset "${preset.key}"`;
@@ -151,26 +165,23 @@ function checkPresets(problems: Problems, game: GameDeclaration): void {
       problems.add(at, `job_type "${preset.job_type}" is not a job of this game`);
       continue;
     }
+    if ((job.kind as string) === "OBJECT_ACTION") {
+      problems.add(at, `job_type "${preset.job_type}" is an object action, which cannot be preset`);
+      continue;
+    }
     if (!(job.params instanceof z.ZodObject)) continue;
+    const schema = job.kind === "PRODUCTION" ? productionParams(job) : job.params;
     const fill = preset.fill ?? [];
     if (job.kind === "BATCH" && fill.length > 0) problems.add(at, "a batch preset must be complete (no fill)");
-    for (const key of fill) if (!(key in job.params.shape)) problems.add(at, `fill key "${key}" is not a parameter`);
-    // Production presets may also set the platform's reserved keys; the game schema checks the rest.
-    const own = { ...preset.params };
-    if (job.kind === "PRODUCTION") {
-      const preference = own.preference;
-      if (preference !== undefined && !job.preferences?.allowed.includes(preference as string))
-        problems.add(at, `preference "${String(preference)}" is not allowed by ${job.type}`);
-      for (const key of RESERVED_PARAM_KEYS) delete own[key];
-    }
-    const parsed = job.params.safeParse(own);
+    for (const key of fill) if (!(key in schema.shape)) problems.add(at, `fill key "${key}" is not a parameter`);
+    const parsed = schema.safeParse(preset.params);
     if (parsed.success) continue;
     for (const issue of parsed.error.issues) {
       const top = issue.path[0];
       const missingFill =
         issue.code === "invalid_type" &&
         issue.path.length === 1 &&
-        own[top as string] === undefined &&
+        preset.params[top as string] === undefined &&
         fill.includes(top as string);
       if (!missingFill) problems.add(at, `params ${issue.path.join(".") || "(root)"}: ${issue.message}`);
     }

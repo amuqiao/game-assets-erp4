@@ -1,7 +1,7 @@
 // Job type and queue declarations (ADR-0014 §2, ADR-0015 §3, §5): values handed to the engine, checked at assembly.
 // Execution code sees only the contexts below; nothing here exposes DBOS (ADR-0014 §8).
 import type { Logger, Tx } from "@erp4/platform";
-import type { ComputeTask } from "@erp4/sdk";
+import type { ChildOutcome, ChildrenOutcome, ComputeTask } from "@erp4/sdk";
 import type { z } from "zod";
 import type { CostStatus, JobKind, JobVisibility, RefKind } from "./enums.ts";
 
@@ -102,19 +102,12 @@ export interface LeafContext<P> extends JobContext<P> {
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
 }
 
-/** How a child ended, as its parent sees it (serialisable, replay-safe). */
-export type ChildOutcome =
-  | { readonly state: "SUCCEEDED"; readonly job_id: string; readonly result: unknown }
-  | { readonly state: "FAILED"; readonly job_id: string; readonly code: string; readonly retryable: boolean }
-  | { readonly state: "CANCELED"; readonly job_id: string };
-
 /**
- * What waiting returned once every child ended. A required child's failure, a closed tree and the deadline never come
- * back here: the engine ends the attempt itself (ADR-0015 §1–§2, §6).
+ * How a child ended and what waiting returned: the SDK's types, so platform and game orchestrations see the same
+ * values. A required child's failure, a closed tree and the deadline never come back from waiting: the engine ends the
+ * attempt itself (ADR-0015 §1–§2, §6).
  */
-export interface ChildrenOutcome {
-  readonly children: Readonly<Record<string, ChildOutcome>>;
-}
+export type { ChildOutcome, ChildrenOutcome };
 
 export interface OrchestrationContext<P> extends JobContext<P> {
   /** A checkpointed step: done once, replayed from its stored result (a small JSON value). */

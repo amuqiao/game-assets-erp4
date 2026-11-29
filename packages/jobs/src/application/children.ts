@@ -3,6 +3,7 @@
 import { AppError, newId, type Tx } from "@erp4/platform";
 import type { ChildOutcome, InputRef } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
+import { childOutcome } from "../domain/child-outcome.ts";
 import { deadlineOf } from "../domain/deadline.ts";
 import type { StoredError } from "../domain/failure.ts";
 import { fingerprintOf } from "../domain/fingerprint.ts";
@@ -157,24 +158,15 @@ async function createChild(
   await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
 }
 
-/** What one wait ended with (serialisable: it is the step's checkpoint). */
+/**
+ * What one wait ended with (serialisable: it is the step's checkpoint). A failed required child ends the parent with
+ * `JOB_CHILD_FAILED`, as retryable as the child (a canceled child can run again).
+ */
 export type WaitResult =
   | { readonly kind: "done"; readonly children: Readonly<Record<string, ChildOutcome>> }
-  | { readonly kind: "required_failed"; readonly call_key: string; readonly child: ChildOutcome }
+  | { readonly kind: "required_failed"; readonly call_key: string; readonly retryable: boolean }
   | { readonly kind: "closed" }
   | { readonly kind: "timeout" };
-
-function outcomeOf(row: store.JobRow): ChildOutcome {
-  if (row.state === "SUCCEEDED") return { state: "SUCCEEDED", job_id: row.id, result: row.result };
-  if (row.state === "FAILED")
-    return {
-      state: "FAILED",
-      job_id: row.id,
-      code: row.failure?.code ?? "INTERNAL_ERROR",
-      retryable: row.failure?.retryable ?? true,
-    };
-  return { state: "CANCELED", job_id: row.id };
-}
 
 /** One read of the database: null while children still run and the tree above is open. */
 async function check(
@@ -201,9 +193,14 @@ async function check(
       running = true;
       continue;
     }
-    const outcome = outcomeOf(row);
+    const outcome = childOutcome({ id: row.id, state: row.state, result: row.result, failure: row.failure });
     if (row.required && outcome.state !== "SUCCEEDED")
-      return { kind: "required_failed", call_key: callKey, child: outcome };
+      return {
+        kind: "required_failed",
+        call_key: callKey,
+        // A failed child has its record (childOutcome checked); a canceled one has none and can run again.
+        retryable: row.failure?.retryable ?? true,
+      };
     outcomes[callKey] = outcome;
   }
   return running ? null : { kind: "done", children: outcomes };

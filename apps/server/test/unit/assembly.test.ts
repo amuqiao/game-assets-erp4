@@ -1,5 +1,5 @@
 import { defineModule } from "@erp4/platform";
-import { type GameDeclaration, z } from "@erp4/sdk";
+import { type AnyJobDeclaration, type GameDeclaration, type PresetDeclaration, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
 import { hostModule } from "../../host/assembly/host-module.ts";
@@ -290,6 +290,156 @@ describe("a broken game fails start-up with every problem at once", () => {
     };
     expect(problemsOf(() => collect(input([broken])))).toEqual([
       'game card-lab job "deck.build": params references unknown product "ghost"',
+    ]);
+  });
+});
+
+describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", () => {
+  type Mutation = (game: GameDeclaration) => GameDeclaration;
+  const jobs = (game: GameDeclaration, type: string, change: (job: AnyJobDeclaration) => object): GameDeclaration => ({
+    ...game,
+    jobs: game.jobs.map((job) => (job.type === type ? ({ ...job, ...change(job) } as AnyJobDeclaration) : job)),
+  });
+  const presets = (game: GameDeclaration, ...extra: PresetDeclaration[]): GameDeclaration => ({
+    ...game,
+    presets: [...(game.presets ?? []), ...extra],
+  });
+  const quick =
+    (params: Record<string, unknown>): Mutation =>
+    (game) => ({
+      ...game,
+      presets: (game.presets ?? []).map((p) => (p.key === "quick" ? { ...p, params } : p)),
+    });
+
+  const rules: [string, Mutation, readonly (string | RegExp)[]][] = [
+    [
+      "a game parameter may not take a reserved key",
+      (g) => jobs(g, "card.draw", () => ({ params: cardDraw.params.extend({ target_grade: z.string() }) })),
+      ['game card-lab job "card.draw": parameter "target_grade" is reserved by the platform'],
+    ],
+    [
+      "max_items is 1–20",
+      (g) => jobs(g, "deck.build", () => ({ max_items: 21 })),
+      ['game card-lab job "deck.build": max_items must be 1–20'],
+    ],
+    [
+      "inputs are source roles of the product",
+      (g) => jobs(g, "deck.build", () => ({ inputs: ["lead", "cover"] })),
+      ['game card-lab job "deck.build": input "cover" is not a source role of product deck'],
+    ],
+    [
+      "the default preference is one of the allowed",
+      (g) => jobs(g, "card.draw", () => ({ preferences: { allowed: ["power_first"], default: "luck" } })),
+      ['game card-lab job "card.draw": default preference "luck" is not in allowed'],
+    ],
+    [
+      "allowed preferences are declared by the game",
+      (g) =>
+        jobs(g, "card.draw", () => ({ preferences: { allowed: ["power_first", "cheap"], default: "power_first" } })),
+      ['game card-lab job "card.draw": preference "cheap" is not declared'],
+    ],
+    [
+      "a batch runs a production type of the same game",
+      (g) => jobs(g, "card.draw_many", () => ({ entry_type: "card.stats" })),
+      ['game card-lab job "card.draw_many": entry_type "card.stats" is not a PRODUCTION job'],
+    ],
+    [
+      "a composite job is orchestrated",
+      (g) => jobs(g, "card.stats", () => ({ kind: "COMPOSITE" })),
+      ['game card-lab job "card.stats": a COMPOSITE job orchestrates children, so execution must be ORCHESTRATED'],
+    ],
+    [
+      "child types are named job types, each listed once",
+      (g) => jobs(g, "deck.build", () => ({ child_types: ["Stats", "card.stats", "card.stats"] })),
+      [
+        'game card-lab job "deck.build": duplicate child type "card.stats"',
+        'game card-lab job "deck.build": child type "Stats" must be <namespace>.<name>',
+      ],
+    ],
+    [
+      "preset parameters fit the type's parameters, preference included",
+      quick({ count: 3, preference: "cheapest" }),
+      [/^game card-lab preset "quick": params preference: /],
+    ],
+    [
+      "a preset's target_grade is a grade id",
+      quick({ count: 3, target_grade: 3 }),
+      [/^game card-lab preset "quick": params target_grade: /],
+    ],
+    [
+      "a batch preset is complete",
+      (g) =>
+        presets(g, {
+          key: "many",
+          title: "多抽",
+          description: "批量",
+          job_type: "card.draw_many",
+          params: {},
+          fill: ["rounds"],
+        }),
+      ['game card-lab preset "many": a batch preset must be complete (no fill)'],
+    ],
+    [
+      "an object action cannot be preset",
+      (g) =>
+        presets(
+          jobs(g, "card.stats", () => ({ kind: "OBJECT_ACTION" })),
+          { key: "act", title: "动作", description: "对象动作", job_type: "card.stats", params: {} },
+        ),
+      [
+        'game card-lab job "card.stats": kind must be one of PRODUCTION, BATCH, COMPOSITE, PLAIN',
+        'game card-lab preset "act": job_type "card.stats" is an object action, which cannot be preset',
+      ],
+    ],
+  ];
+
+  test.each(rules)("%s", (_rule, mutate, expected) => {
+    const found = problemsOf(() => collect(input([mutate(validGame())])));
+    expect(found).toEqual(expected.map((e) => (typeof e === "string" ? e : expect.stringMatching(e))));
+  });
+
+  test("every broken rule of one game is reported at once", () => {
+    // Rules that break different fields; the ones sharing a field with another are left out.
+    const overlapping = new Set([
+      "allowed preferences are declared by the game",
+      "a preset's target_grade is a grade id",
+      "a composite job is orchestrated",
+    ]);
+    const chosen = rules.filter(([rule]) => !overlapping.has(rule));
+    const found = problemsOf(() => collect(input([chosen.reduce((game, [, mutate]) => mutate(game), validGame())])));
+    const expected = chosen.flatMap(([, , messages]) => messages);
+    expect(found).toEqual(
+      expect.arrayContaining(expected.map((e) => (typeof e === "string" ? e : expect.stringMatching(e)))),
+    );
+    expect(found).toHaveLength(expected.length);
+  });
+
+  test("a production preset may leave preference and target_grade to the user, or set them", () => {
+    const game = presets(
+      validGame(),
+      {
+        key: "aim",
+        title: "冲档",
+        description: "抽到 S 档",
+        job_type: "card.draw",
+        params: { count: 5, theme: "火", preference: "power_first", target_grade: "S" },
+      },
+      {
+        key: "pick",
+        title: "自选",
+        description: "自己选档位",
+        job_type: "card.draw",
+        params: { count: 5 },
+        fill: ["theme", "target_grade"],
+      },
+    );
+    expect(() => collect(input([game]))).not.toThrow();
+  });
+
+  test("child types must be registered once modules are built", () => {
+    const game = jobs(validGame(), "deck.build", () => ({ child_types: ["card.stats", "images.generate"] }));
+    expect(problemsOf(() => assemble(input([game]), { platform, settings: {} }))).toEqual([
+      'game card-lab job "deck.build": child type images.generate is not registered',
     ]);
   });
 });

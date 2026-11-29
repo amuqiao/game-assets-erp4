@@ -108,7 +108,16 @@ export {
 } from "./module/define-module.ts";
 export * from "./shared/enums.ts";
 export { arrayFromText, booleanFromText, integerFromText } from "./shared/preprocess.ts";
-export { ActionState, CellConflict, ExportProblem, FieldError, ObjectRef } from "./shared/schemas.ts";
+export {
+  ActionState,
+  CellConflict,
+  ExportProblem,
+  FieldError,
+  ObjectKindSchema,
+  ObjectRef,
+  RequestSourceSchema,
+  ScopeSchema,
+} from "./shared/schemas.ts";
 export {
   type BlobRef,
   blobKey,

@@ -1,4 +1,4 @@
-// The games module (ADR-0012 §1): read-only projection of the frozen registry (G1–G3) and the start-up product sync.
+// The games module (ADR-0012 §1): read-only projection of the frozen registry (G1–G4, G9) and the start-up product sync.
 // Depends on `jobs` for the catalog of Job types the engine runs (G3 lists platform and game types).
 import { defineModule } from "@erp4/platform";
 import type { JobCatalog } from "./application/ports.ts";

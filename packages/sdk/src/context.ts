@@ -54,16 +54,23 @@ export interface GameContext<P> {
   readonly log: GameLogger;
 }
 
-/** How a child Job ended, as the parent sees it (serialisable, replay-safe). */
+/**
+ * How a child Job ended, as the parent sees it (serialisable, replay-safe). A failed child carries its failure code; a
+ * canceled one carries `JOB_CANCELED`.
+ */
 export type ChildOutcome =
   | { readonly state: "SUCCEEDED"; readonly job_id: string; readonly result: unknown }
   | { readonly state: "FAILED" | "CANCELED"; readonly job_id: string; readonly code: string };
 
-/** What waiting for children returned (ADR-0015 §2). */
-export type ChildrenOutcome =
-  | { readonly kind: "DONE"; readonly children: Readonly<Record<string, ChildOutcome>> }
-  | { readonly kind: "REQUIRED_FAILED"; readonly call_key: string; readonly child: ChildOutcome }
-  | { readonly kind: "CLOSED" };
+/**
+ * What waiting for children returned once every listed child ended (ADR-0015 §2). Only optional children can end
+ * other than SUCCEEDED here: a required child's failure, a closed tree and the deadline end the attempt in the engine,
+ * and the orchestration code after the wait never runs.
+ */
+export interface ChildrenOutcome {
+  readonly kind: "DONE";
+  readonly children: Readonly<Record<string, ChildOutcome>>;
+}
 
 export interface OrchestrationContext<P> extends GameContext<P> {
   /** A checkpointed step: done once, replayed from its stored result. */

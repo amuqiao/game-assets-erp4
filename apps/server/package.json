@@ -14,6 +14,8 @@
     "@erp4/jobs": "workspace:*",
     "@erp4/migrations": "workspace:*",
     "@erp4/mod-games": "workspace:*",
+    "@erp4/mod-items": "workspace:*",
+    "@erp4/mod-production": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",
     "fastify": "5.12.8",

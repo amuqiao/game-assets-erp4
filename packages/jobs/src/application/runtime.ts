@@ -419,7 +419,7 @@ export function createRuntime(deps: RuntimeDeps) {
           );
           switch (result.kind) {
             case "done":
-              return { children: result.children };
+              return { kind: "DONE", children: result.children };
             case "closed":
               return end({ kind: "closed" });
             case "timeout":
@@ -430,8 +430,7 @@ export function createRuntime(deps: RuntimeDeps) {
                 error: {
                   code: "JOB_CHILD_FAILED",
                   detail: result.call_key,
-                  // A child's failure is as retryable as the child; a canceled child can run again.
-                  retryable: result.child.state === "FAILED" ? result.child.retryable : true,
+                  retryable: result.retryable,
                 },
               });
           }

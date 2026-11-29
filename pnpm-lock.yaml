@@ -212,6 +212,12 @@ importers:
       '@erp4/mod-games':
         specifier: workspace:*
         version: link:../../modules/games
+      '@erp4/mod-items':
+        specifier: workspace:*
+        version: link:../../modules/items
+      '@erp4/mod-production':
+        specifier: workspace:*
+        version: link:../../modules/production
       '@erp4/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -349,6 +355,33 @@ importers:
       '@erp4/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
+
+  modules/items:
+    dependencies:
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  modules/production:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/mod-items':
+        specifier: workspace:*
+        version: link:../items
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/api-types: {}
 

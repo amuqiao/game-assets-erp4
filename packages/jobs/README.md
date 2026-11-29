@@ -35,7 +35,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 | 自动重试 | 引擎循环：按已检查点的返回值决定；`on` 内的码、可重试、花费已知（`COST_UNKNOWN` 立即停）才重试，`JOB_TIMEOUT` 即使列在 `on` 里也不重试；退避 `backoff_ms * 2^(n-1)`，用 `DBOS.sleep`；次数记在 `attempts.auto_retries` |
 | 编排 | `ctx.step`、`ctx.compute`、`ctx.progress`、`ctx.submitChild`、`ctx.awaitChildren` 都先 `DBOS.reserveStep()` 同步占步骤号，并发调用时重放顺序不变；`step` / `compute` 开始前查截止并与截止竞争；步骤里抛出的错误以值记录，在 workflow 代码里还原成 `AppError`。**结局由引擎定**：必需子失败、截止、树已关闭、引擎步骤重试用尽时，结局记在本尝试的闭包里，编排代码 catch 后照常返回或改抛别的错误都不改变它，之后的 `ctx` 调用一律不再执行。`ctx.progress` 是带瞬时重试的步骤，重放不重写 |
 | 提交子 Job | 一个事务：按树序锁路径；父尝试不是 RUNNING 或祖先已结束 → 关闭；`UNIQUE (parent_job_id, call_key)` 找回已有子：类型或参数哈希不同 → `JOB_CHILD_MISMATCH`；已成功 → 复用；同一父尝试内结束的 → 重放；否则开新尝试（`parent_attempt` = 父尝试号） |
-| 等待子 Job | 一个步骤（只对瞬时数据库错误重试）：先登记关注（子、父、祖先）再读库；全部结束 → 返回；必需子失败 → 父失败 `JOB_CHILD_FAILED`（可重试性随子）并关闭兄弟；父或祖先结束 → 关闭；截止 → `JOB_TIMEOUT`；否则等 NOTIFY / 30 秒复查 / `cancelSignal` |
+| 等待子 Job | 一个步骤（只对瞬时数据库错误重试）：先登记关注（子、父、祖先）再读库；全部结束 → 返回 `{ kind: "DONE", children }`（与 SDK 同一类型；可选子失败带失败码，取消带 `JOB_CANCELED`）；必需子失败 → 父失败 `JOB_CHILD_FAILED`（可重试性随子）并关闭兄弟；父或祖先结束 → 关闭；截止 → `JOB_TIMEOUT`；否则等 NOTIFY / 30 秒复查 / `cancelSignal` |
 | 成功写入 | 一个事务：迟到写入检查 → 截止检查（过了 → `JOB_TIMEOUT`）→ 类型的 `commit(tx, …)`（业务写入、返回产出引用）→ `job_outputs` → 关闭仍在跑的可选子 → SUCCEEDED（第 2 次及以后的尝试成功时 `handled = true`）；只有 `commit` 的非瞬时失败转为业务失败（事务回滚），其余错误按引擎错误抛出 |
 | 失败与关闭 | 按树序锁路径，条件更新本尝试，取消未结束的后代，提交后逐个 `cancelWorkflow`；`COST_UNKNOWN` 的花费标 PENDING 放在关闭子树之后（所有写入一律先树后尝试行，不与取消死锁） |
 | 取消 | 只能取消根；一个事务内按树序锁整棵树（锁后再读一遍，收进等锁期间新提交的子），未结束节点全部 CANCELED，提交后逐个 `cancelWorkflow` |

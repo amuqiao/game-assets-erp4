@@ -26,6 +26,9 @@ export const PLATFORM_ERRORS = defineErrors([
   { code: "VALIDATION_FAILED", status: 422, title: "参数不成立", retryable: false },
   { code: "PRECONDITION_REQUIRED", status: 428, title: "缺少 If-Match 请求头", retryable: false },
   INTERNAL_ERROR,
+  // Only on the `m2` branch, while M2 routes and production types are declared before their implementation; deleted
+  // with the last stub before the branch merges into main.
+  { code: "NOT_IMPLEMENTED", status: 501, title: "尚未实现", retryable: false },
 ]);
 
 export type PlatformErrorCode = (typeof PLATFORM_ERRORS)[number]["code"];

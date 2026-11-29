@@ -217,9 +217,13 @@ function checkBuilds(
       if (!typeNames.has(child)) problems.add(owner, `job type ${job.type}: child type ${child} is not registered`);
   }
   for (const game of registry.games)
-    for (const job of game.jobs)
-      if (job.queue !== undefined && !queueNames.has(job.queue))
-        problems.add(`game ${game.id} job "${job.type}"`, `uses undeclared queue ${job.queue}`);
+    for (const job of game.jobs) {
+      const at = `game ${game.id} job "${job.type}"`;
+      if (job.queue !== undefined && !queueNames.has(job.queue)) problems.add(at, `uses undeclared queue ${job.queue}`);
+      if (job.kind !== "BATCH" && job.execution === "ORCHESTRATED")
+        for (const child of job.child_types)
+          if (!typeNames.has(child)) problems.add(at, `child type ${child} is not registered`);
+    }
 
   for (const { owner, value: schedule } of assembled.schedules) {
     if (!SNAKE.test(schedule.key)) problems.add(owner, `schedule key ${schedule.key} must be snake_case`);

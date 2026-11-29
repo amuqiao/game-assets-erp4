@@ -10,4 +10,7 @@
 
 - 声明的校验（重名、引用、属性类型与约束、保留参数键、错误码前缀……）在 host 装配时一次报全，见 `apps/server/host/assembly/`。
 - 游戏的 Job 类型名是 `<命名空间>.<名称>`（如 `card.draw`），命名空间不能是平台模块名。
+- 编排类型（`execution: "ORCHESTRATED"`）声明 `child_types`：`run` 可能提交的子类型（本游戏或平台模块的），引擎拒绝其他子类型并据此做队列死锁检查；批量类型的子类型就是 `entry_type`，不另写。
+- 产件类型提交时的参数 = 游戏参数 + 平台保留参数 `preference`（声明了偏好时，取值为 `allowed`，默认 `default`）与可选的 `target_grade`（该产品的档位引用）；预设按这份参数校验。
+- `awaitChildren` 返回 `{ kind: "DONE", children }`：只有可选子会以非成功结束出现在这里（失败带失败码，取消带 `JOB_CANCELED`）；必需子失败、树已关闭、超时由引擎直接结束本次尝试，之后的编排代码不再执行。
 - 曲线纯函数与曲线分配辅助随 M3 加入。

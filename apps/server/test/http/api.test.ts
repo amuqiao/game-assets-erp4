@@ -1,4 +1,5 @@
-// The api listener as the process builds it (real assembly, no database): platform guards, G1, Y1 and Y3.
+// The api listener as the process builds it (real assembly, no database): platform guards, G1, Y1, Y3 and the M2
+// routes declared ahead of their handlers.
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -43,18 +44,75 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1 paths", async () => {
+test("Y3 serves the OpenAPI 3.1 document with the M1 and M2 paths", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
   expect(document.openapi).toBe("3.1.0");
-  expect(Object.keys(document.paths).sort()).toEqual([
-    "/api/games",
-    "/api/games/{game_id}/job-types",
-    "/api/games/{game_id}/products",
-    "/api/openapi.json",
-    "/api/system-status",
-  ]);
+  expect(Object.keys(document.paths).sort()).toEqual(
+    [
+      "/api/games",
+      "/api/games/{game_id}/error-codes",
+      "/api/games/{game_id}/grade-ladders/{product_id}",
+      "/api/games/{game_id}/items/{item_id}",
+      "/api/games/{game_id}/items/{item_id}/content",
+      "/api/games/{game_id}/items/{item_id}/lineage",
+      "/api/games/{game_id}/items/{item_id}/report",
+      "/api/games/{game_id}/items:count",
+      "/api/games/{game_id}/items:import",
+      "/api/games/{game_id}/items:search",
+      "/api/games/{game_id}/job-types",
+      "/api/games/{game_id}/jobs",
+      "/api/games/{game_id}/jobs/{job_id}",
+      "/api/games/{game_id}/jobs/{job_id}/attempts",
+      "/api/games/{game_id}/jobs/{job_id}:cancel",
+      "/api/games/{game_id}/jobs/{job_id}:retry",
+      "/api/games/{game_id}/presets",
+      "/api/games/{game_id}/products",
+      "/api/openapi.json",
+      "/api/system-status",
+    ].sort(),
+  );
+});
+
+// Only on the m2 branch: the M2 routes are declared (schemas validate requests) before their handlers exist.
+test.each([
+  ["GET", "/api/games/example/presets", undefined],
+  ["GET", "/api/games/example/error-codes", undefined],
+  ["GET", "/api/games/example/jobs?state=FAILED&root_only=true&sort=-created_at", undefined],
+  ["POST", "/api/games/example/jobs?validate_only=true", { type: "notes.tally", params: {} }],
+  ["GET", "/api/games/example/jobs/j1", undefined],
+  ["POST", "/api/games/example/jobs/j1:retry", {}],
+  ["POST", "/api/games/example/jobs/j1:cancel", undefined],
+  ["GET", "/api/games/example/jobs/j1/attempts", undefined],
+  ["POST", "/api/games/example/items:search", { product_id: "note", sort: ["-created_at"] }],
+  ["POST", "/api/games/example/items:count", { group_by: "PRODUCT" }],
+  ["GET", "/api/games/example/items/i1", undefined],
+  ["GET", "/api/games/example/items/i1/lineage", undefined],
+  ["GET", "/api/games/example/items/i1/content", undefined],
+  ["GET", "/api/games/example/items/i1/report", undefined],
+  ["GET", "/api/games/example/grade-ladders/note", undefined],
+] as const)("%s %s is declared and answers 501 NOT_IMPLEMENTED", async (method, url, payload) => {
+  const response = await app.inject({
+    method,
+    url,
+    headers: { ...HOST, ...(method === "POST" ? { "x-client": "CLI" } : {}) },
+    ...(payload === undefined ? {} : { payload }),
+  });
+  expect(response.statusCode).toBe(501);
+  expect(response.headers["content-type"]).toContain("application/problem+json");
+  expect(response.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501, title: "尚未实现" });
+});
+
+test("declared M2 routes already validate their requests", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/games/example/items:search",
+    headers: { ...HOST, "x-client": "CLI" },
+    payload: { conditions: [{ attribute: "size", op: "RANGE", value: {} }], sort: ["title", "-title"] },
+  });
+  expect(response.statusCode).toBe(400);
+  expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
 });
 
 test("a foreign Host is refused and writes need X-Client", async () => {
