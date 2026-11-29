@@ -1,4 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["index.ts", "module.ts", "tables.ts", "contract", "infrastructure", "interface", "test"]
+  "include": [
+    "index.ts",
+    "module.ts",
+    "tables.ts",
+    "contract",
+    "domain",
+    "application",
+    "infrastructure",
+    "interface",
+    "test"
+  ]
 }

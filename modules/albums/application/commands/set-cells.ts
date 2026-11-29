@@ -1,0 +1,89 @@
+// A12 (ADR-0026 §2, ADR-0009 §2): place, replace, remove or clear several cells of a draft at once, all or nothing;
+// the revision does not change. Lock order: the items to place (`items.lockAlive`, FOR SHARE, by id) → the album row
+// FOR UPDATE → the named cells FOR UPDATE. Every conflict judged on the locked rows is reported at once. Uniqueness
+// ("one item, one cell per album") is judged on the album after writing: the unique constraint is deferred for the
+// writes and checked in a savepoint, so swaps within the request pass and a duplicate becomes a 409, never a 500.
+import { AppError, type Tx } from "@erp4/platform";
+import type { Cell } from "../../contract/schemas.ts";
+import {
+  type CellChange,
+  duplicateConflicts,
+  type JudgedCell,
+  judgeChanges,
+  requestIssues,
+} from "../../domain/cell-changes.ts";
+import { editRefusal } from "../../domain/rules.ts";
+import {
+  type AlbumsDeps,
+  albumRef,
+  issuesError,
+  notFound,
+  productStatusOf,
+  refusalError,
+  requireGame,
+} from "../deps.ts";
+import { cellViews } from "../views.ts";
+
+export async function setCells(
+  tx: Tx,
+  deps: AlbumsDeps,
+  gameId: string,
+  albumId: string,
+  changes: readonly CellChange[],
+): Promise<Cell[]> {
+  requireGame(deps, gameId);
+  const placing = [...new Set(changes.flatMap((c) => (c.item_id === null ? [] : [c.item_id])))];
+  const alive = new Map((await deps.items.lockAlive(tx, gameId, placing)).map((i) => [i.id, i.product_id]));
+
+  const album = await deps.store.lock(tx, gameId, albumId, "UPDATE");
+  if (album === undefined) throw notFound(albumId);
+  const refusal = editRefusal({ state: album.state, deleted: album.deleted_at !== null });
+  if (refusal !== null) throw refusalError(refusal);
+  const issues = requestIssues(changes);
+  if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues, "请求内重复的格或件");
+
+  const locked = await deps.store.lockCells(
+    tx,
+    album.id,
+    changes.map((c) => c.cell_id),
+  );
+  const cells = new Map<string, JudgedCell>(locked.map((c) => [c.id, c]));
+  const notAlive = placing.filter((id) => !alive.has(id));
+  const deleted = new Set(
+    (await deps.items.facts(tx, gameId, notAlive)).flatMap((f) => (f.deleted_at === null ? [] : [f.id])),
+  );
+  const status = await productStatusOf(tx, deps, gameId);
+  const conflicts = judgeChanges(changes, {
+    cells,
+    alive,
+    deleted,
+    active: (productId) => status(productId) === "ACTIVE",
+  });
+  if (conflicts.length > 0) throw new AppError("ALBUM_CELL_CONFLICT", { extensions: { conflicts } });
+
+  await deps.store.deferItemUniqueness(tx);
+  await deps.store.setItems(tx, changes);
+  const duplicated = await deps.store.duplicatedItems(tx, album.id);
+  if (duplicated.size > 0)
+    throw new AppError("ALBUM_CELL_CONFLICT", {
+      detail: "件已在本册请求之外的格里",
+      extensions: { conflicts: duplicateConflicts(changes, cells, duplicated) },
+    });
+  await deps.store.touch(tx, album.id);
+  await deps.audit.record(tx, {
+    object: albumRef(album),
+    action: "ALBUM_SET_CELLS",
+    before: { cells: changes.map((c) => ({ cell_id: c.cell_id, item_id: cells.get(c.cell_id)?.item_id ?? null })) },
+    after: { cells: changes.map((c) => ({ cell_id: c.cell_id, item_id: c.item_id })) },
+  });
+  const written = new Map(changes.map((c) => [c.cell_id, c.item_id]));
+  return cellViews(
+    tx,
+    deps,
+    gameId,
+    changes.map((c) => {
+      const cell = locked.find((l) => l.id === c.cell_id) as (typeof locked)[number];
+      return { ...cell, item_id: written.get(c.cell_id) ?? null };
+    }),
+  );
+}

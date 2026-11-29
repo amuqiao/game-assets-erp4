@@ -1,0 +1,381 @@
+// The album store over `albums.albums`, `albums.slots` and `albums.cells` (raw SQL through the transaction's pg
+// client, arrays passed as array parameters). Ids that are not UUIDs name nothing and never reach SQL. `position` and
+// `ordinal` are internal sort keys rewritten here under the album row lock (ADR-0026 §1).
+import { savepoint, type Tx } from "@erp4/platform";
+import { connOf } from "@erp4/platform/connection";
+import type {
+  AlbumChange,
+  AlbumListPlan,
+  AlbumListRecord,
+  AlbumRecord,
+  AlbumStore,
+  CellRecord,
+  PlacementRecord,
+  SlotRecord,
+} from "../application/ports.ts";
+import type { AlbumStateValue } from "../domain/rules.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (id: string) => UUID.test(id);
+const wellFormed = (ids: readonly string[]) => [...new Set(ids.filter(isUuid).map((id) => id.toLowerCase()))];
+
+/** Rows per multi-row INSERT (6 parameters per cell, well under PostgreSQL's 65535). */
+const CHUNK = 1000;
+const UNIQUE_VIOLATION = "23505";
+
+type Row = Record<string, unknown>;
+
+async function query(tx: Tx, text: string, values: readonly unknown[] = []): Promise<Row[]> {
+  const result = await connOf(tx).client.query(text, values as unknown[]);
+  return result.rows as Row[];
+}
+
+const ALBUM_COLUMNS =
+  "a.id, a.game_id, a.name, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at";
+
+function albumOf(row: Row): AlbumRecord {
+  return {
+    id: row.id as string,
+    game_id: row.game_id as string,
+    name: row.name as string,
+    state: row.state as AlbumStateValue,
+    revision: Number(row.revision),
+    published_at: (row.published_at as Date | null) ?? null,
+    created_at: row.created_at as Date,
+    updated_at: row.updated_at as Date,
+    deleted_at: (row.deleted_at as Date | null) ?? null,
+  };
+}
+
+function cellOf(row: Row): CellRecord {
+  return {
+    id: row.id as string,
+    slot_id: row.slot_id as string,
+    product_id: row.product_id as string,
+    item_id: (row.item_id as string | null) ?? null,
+    ordinal: row.ordinal as number,
+  };
+}
+
+const CELL_ORDER = "s.position, s.id, c.product_id, c.ordinal, c.id";
+
+async function insertCells(tx: Tx, albumId: string, cells: readonly CellRecord[]): Promise<void> {
+  for (let start = 0; start < cells.length; start += CHUNK) {
+    const chunk = cells.slice(start, start + CHUNK);
+    const values: unknown[] = [];
+    const tuples = chunk.map((c, i) => {
+      values.push(c.id, albumId, c.slot_id, c.product_id, c.item_id, c.ordinal);
+      const b = i * 6;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`;
+    });
+    await query(
+      tx,
+      `INSERT INTO albums.cells (id, album_id, slot_id, product_id, item_id, ordinal) VALUES ${tuples.join(", ")}`,
+      values,
+    );
+  }
+}
+
+/** `ORDER BY` of the list from validated sort values (`-` = descending); the id breaks ties. */
+function listOrder(sort: readonly string[]): string {
+  const columns: Record<string, string> = { updated_at: "a.updated_at", created_at: "a.created_at", name: "a.name" };
+  const keys = sort.map((value) => {
+    const desc = value.startsWith("-");
+    const column = columns[desc ? value.slice(1) : value];
+    if (column === undefined) throw new Error(`Unknown album sort ${value}`);
+    return `${column} ${desc ? "DESC" : "ASC"}`;
+  });
+  return [...keys, "a.id DESC"].join(", ");
+}
+
+const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+export function albumStore(): AlbumStore {
+  return {
+    async find(tx, gameId, albumId) {
+      if (!isUuid(albumId)) return undefined;
+      const [row] = await query(tx, `SELECT ${ALBUM_COLUMNS} FROM albums.albums a WHERE a.id = $1 AND a.game_id = $2`, [
+        albumId,
+        gameId,
+      ]);
+      return row === undefined ? undefined : albumOf(row);
+    },
+
+    async lock(tx, gameId, albumId, mode) {
+      if (!isUuid(albumId)) return undefined;
+      const [row] = await query(
+        tx,
+        `SELECT ${ALBUM_COLUMNS} FROM albums.albums a WHERE a.id = $1 AND a.game_id = $2 FOR ${mode === "UPDATE" ? "UPDATE" : "SHARE"}`,
+        [albumId, gameId],
+      );
+      return row === undefined ? undefined : albumOf(row);
+    },
+
+    async slots(tx, albumId) {
+      const rows = await query(
+        tx,
+        "SELECT id, name, position FROM albums.slots WHERE album_id = $1 ORDER BY position, id",
+        [albumId],
+      );
+      return rows.map(
+        (r): SlotRecord => ({ id: r.id as string, name: r.name as string, position: r.position as number }),
+      );
+    },
+
+    async cells(tx, albumId) {
+      const rows = await query(
+        tx,
+        `SELECT c.id, c.slot_id, c.product_id, c.item_id, c.ordinal FROM albums.cells c
+         JOIN albums.slots s ON s.id = c.slot_id WHERE c.album_id = $1 ORDER BY ${CELL_ORDER}`,
+        [albumId],
+      );
+      return rows.map(cellOf);
+    },
+
+    async lockCells(tx, albumId, cellIds) {
+      const wanted = wellFormed(cellIds);
+      if (wanted.length === 0) return [];
+      const rows = await query(
+        tx,
+        `SELECT id, slot_id, product_id, item_id, ordinal FROM albums.cells
+         WHERE album_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+        [albumId, wanted],
+      );
+      return rows.map(cellOf);
+    },
+
+    async insert(tx, album) {
+      const [row] = await query(
+        tx,
+        `INSERT INTO albums.albums AS a (id, game_id, name, state, revision, created_at, updated_at)
+         VALUES ($1, $2, $3, 'DRAFT', 0, now(), now()) RETURNING ${ALBUM_COLUMNS}`,
+        [album.id, album.game_id, album.name],
+      );
+      if (album.slots.length > 0)
+        await query(
+          tx,
+          `INSERT INTO albums.slots (id, album_id, name, position)
+           SELECT s.id, $1, s.name, s.position FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)`,
+          [album.id, album.slots.map((s) => s.id), album.slots.map((s) => s.name), album.slots.map((s) => s.position)],
+        );
+      await insertCells(tx, album.id, album.cells);
+      return albumOf(row as Row);
+    },
+
+    async update(tx, albumId, change: AlbumChange) {
+      const sets = ["revision = a.revision + 1", "updated_at = now()"];
+      const values: unknown[] = [albumId];
+      if (change.name !== undefined) {
+        values.push(change.name);
+        sets.push(`name = $${values.length}`);
+      }
+      if (change.state !== undefined) {
+        values.push(change.state);
+        sets.push(`state = $${values.length}`);
+      }
+      if (change.published !== undefined) sets.push(change.published ? "published_at = now()" : "published_at = NULL");
+      if (change.deleted === true) sets.push("deleted_at = now()", "deletion_generation = a.deletion_generation + 1");
+      const [row] = await query(
+        tx,
+        `UPDATE albums.albums AS a SET ${sets.join(", ")} WHERE a.id = $1 RETURNING ${ALBUM_COLUMNS}`,
+        values,
+      );
+      if (row === undefined) throw new Error(`Album ${albumId} vanished under its row lock`);
+      return albumOf(row);
+    },
+
+    async touch(tx, albumId) {
+      await query(tx, "UPDATE albums.albums SET updated_at = now() WHERE id = $1", [albumId]);
+    },
+
+    async writeStructure(tx, albumId, plan) {
+      if (plan.removedCellIds.length > 0)
+        await query(tx, "DELETE FROM albums.cells WHERE album_id = $1 AND id = ANY($2::uuid[])", [
+          albumId,
+          plan.removedCellIds,
+        ]);
+      if (plan.removedSlotIds.length > 0)
+        await query(tx, "DELETE FROM albums.slots WHERE album_id = $1 AND id = ANY($2::uuid[])", [
+          albumId,
+          plan.removedSlotIds,
+        ]);
+      const kept = plan.slots.filter((s) => !s.isNew);
+      if (kept.length > 0)
+        await query(
+          tx,
+          `UPDATE albums.slots AS t SET name = s.name, position = s.position
+           FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)
+           WHERE t.id = s.id AND t.album_id = $1`,
+          [albumId, kept.map((s) => s.id), kept.map((s) => s.name), kept.map((s) => s.position)],
+        );
+      const fresh = plan.slots.filter((s) => s.isNew);
+      if (fresh.length > 0)
+        await query(
+          tx,
+          `INSERT INTO albums.slots (id, album_id, name, position)
+           SELECT s.id, $1, s.name, s.position FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)`,
+          [albumId, fresh.map((s) => s.id), fresh.map((s) => s.name), fresh.map((s) => s.position)],
+        );
+      if (plan.renumbered.length > 0)
+        await query(
+          tx,
+          `UPDATE albums.cells AS t SET ordinal = v.ordinal FROM unnest($2::uuid[], $3::int[]) AS v(id, ordinal)
+           WHERE t.id = v.id AND t.album_id = $1`,
+          [albumId, plan.renumbered.map((c) => c.id), plan.renumbered.map((c) => c.ordinal)],
+        );
+      await insertCells(
+        tx,
+        albumId,
+        plan.added.map((c) => ({ ...c, item_id: null })),
+      );
+    },
+
+    async deferItemUniqueness(tx) {
+      await query(tx, "SET CONSTRAINTS albums.cells_album_item DEFERRED");
+    },
+
+    async setItems(tx, changes) {
+      if (changes.length === 0) return;
+      await query(
+        tx,
+        `UPDATE albums.cells AS t SET item_id = v.item_id FROM unnest($1::uuid[], $2::uuid[]) AS v(id, item_id)
+         WHERE t.id = v.id`,
+        [changes.map((c) => c.cell_id.toLowerCase()), changes.map((c) => c.item_id?.toLowerCase() ?? null)],
+      );
+    },
+
+    async duplicatedItems(tx, albumId) {
+      try {
+        await savepoint(tx, () => query(tx, "SET CONSTRAINTS albums.cells_album_item IMMEDIATE"));
+        return new Set();
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== UNIQUE_VIOLATION) throw error;
+      }
+      const rows = await query(
+        tx,
+        `SELECT item_id FROM albums.cells WHERE album_id = $1 AND item_id IS NOT NULL
+         GROUP BY item_id HAVING count(*) > 1`,
+        [albumId],
+      );
+      return new Set(rows.map((r) => r.item_id as string));
+    },
+
+    async itemIds(tx, albumId) {
+      const rows = await query(
+        tx,
+        "SELECT DISTINCT item_id FROM albums.cells WHERE album_id = $1 AND item_id IS NOT NULL ORDER BY item_id",
+        [albumId],
+      );
+      return rows.map((r) => r.item_id as string);
+    },
+
+    async list(tx, plan: AlbumListPlan) {
+      const f = plan.filter;
+      const values: unknown[] = [f.game_id];
+      const where = ["a.game_id = $1", "a.deleted_at IS NULL"];
+      const add = (clause: (n: number) => string, value: unknown) => {
+        values.push(value);
+        where.push(clause(values.length));
+      };
+      if (f.states !== undefined) add((n) => `a.state = ANY($${n}::text[])`, f.states);
+      if (f.q !== undefined) add((n) => `a.name ILIKE $${n} ESCAPE '\\'`, `%${likeLiteral(f.q)}%`);
+      if (f.created_from !== undefined) add((n) => `a.created_at >= $${n}`, f.created_from);
+      if (f.created_to !== undefined) add((n) => `a.created_at < $${n}`, f.created_to);
+      if (f.updated_from !== undefined) add((n) => `a.updated_at >= $${n}`, f.updated_from);
+      if (f.updated_to !== undefined) add((n) => `a.updated_at < $${n}`, f.updated_to);
+      if (f.filled !== undefined)
+        where.push(
+          f.filled
+            ? "fill.cells > 0 AND fill.filled = fill.cells"
+            : "NOT (fill.cells > 0 AND fill.filled = fill.cells)",
+        );
+      const from = `FROM albums.albums a
+        CROSS JOIN LATERAL (SELECT count(*)::int AS cells, count(c.item_id)::int AS filled
+                            FROM albums.cells c WHERE c.album_id = a.id) fill
+        WHERE ${where.join(" AND ")}`;
+      const page = await query(
+        tx,
+        `SELECT ${ALBUM_COLUMNS}, fill.cells AS cell_count, fill.filled AS filled_count ${from}
+         ORDER BY ${listOrder(plan.sort)} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, plan.limit, plan.offset],
+      );
+      const [counted] = await query(tx, `SELECT count(*)::int AS n ${from}`, values);
+      const ids = page.map((r) => r.id as string);
+      const slotCounts = new Map<string, number>();
+      const covers = new Map<string, string>();
+      if (ids.length > 0) {
+        for (const r of await query(
+          tx,
+          "SELECT album_id, count(*)::int AS n FROM albums.slots WHERE album_id = ANY($1::uuid[]) GROUP BY album_id",
+          [ids],
+        ))
+          slotCounts.set(r.album_id as string, r.n as number);
+        for (const r of await query(
+          tx,
+          `SELECT DISTINCT ON (c.album_id) c.album_id, c.item_id FROM albums.cells c JOIN albums.slots s ON s.id = c.slot_id
+           WHERE c.album_id = ANY($1::uuid[]) AND c.item_id IS NOT NULL ORDER BY c.album_id, ${CELL_ORDER}`,
+          [ids],
+        ))
+          covers.set(r.album_id as string, r.item_id as string);
+      }
+      return {
+        rows: page.map(
+          (r): AlbumListRecord => ({
+            ...albumOf(r),
+            slot_count: slotCounts.get(r.id as string) ?? 0,
+            cell_count: r.cell_count as number,
+            filled_count: r.filled_count as number,
+            cover_item_id: covers.get(r.id as string) ?? null,
+          }),
+        ),
+        total: (counted?.n as number | undefined) ?? 0,
+      };
+    },
+
+    async placements(tx, gameId, itemId, page) {
+      if (!isUuid(itemId)) return { rows: [], total: 0 };
+      const from = `FROM albums.cells c JOIN albums.albums a ON a.id = c.album_id
+        WHERE a.game_id = $1 AND a.deleted_at IS NULL AND c.item_id = $2`;
+      const rows = await query(
+        tx,
+        `SELECT c.id AS cell_id, c.slot_id, c.item_id, a.id AS album_id, a.name AS album_name, a.state AS album_state,
+                (SELECT count(*)::int FROM albums.slots s2 JOIN albums.slots s ON s.id = c.slot_id
+                 WHERE s2.album_id = c.album_id AND (s2.position, s2.id) < (s.position, s.id)) AS slot_index
+         ${from} ORDER BY a.id, c.id LIMIT $3 OFFSET $4`,
+        [gameId, itemId.toLowerCase(), page.limit, page.offset],
+      );
+      const [counted] = await query(tx, `SELECT count(*)::int AS n ${from}`, [gameId, itemId.toLowerCase()]);
+      return {
+        rows: rows.map(
+          (r): PlacementRecord => ({
+            album_id: r.album_id as string,
+            album_name: r.album_name as string,
+            album_state: r.album_state as AlbumStateValue,
+            slot_id: r.slot_id as string,
+            slot_index: r.slot_index as number,
+            cell_id: r.cell_id as string,
+            item_id: r.item_id as string,
+          }),
+        ),
+        total: (counted?.n as number | undefined) ?? 0,
+      };
+    },
+
+    async holders(tx, itemIds) {
+      const wanted = wellFormed(itemIds);
+      if (wanted.length === 0) return [];
+      const rows = await query(
+        tx,
+        `SELECT c.item_id, a.id AS album_id, a.name AS album_name FROM albums.cells c
+         JOIN albums.albums a ON a.id = c.album_id
+         WHERE c.item_id = ANY($1::uuid[]) AND a.deleted_at IS NULL ORDER BY c.item_id, a.id`,
+        [wanted],
+      );
+      return rows.map((r) => ({
+        item_id: r.item_id as string,
+        album_id: r.album_id as string,
+        album_name: r.album_name as string,
+      }));
+    },
+  };
+}

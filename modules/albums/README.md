@@ -2,23 +2,44 @@
 
 册、册位、格、发布、复制、候选、自动分配、导出与件所在册位（细节层）。规则与理由以 [ADR-0026](../../docs/adr/0026-albums-allocation-export.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0027](../../docs/adr/0027-game-sdk.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.5、§2.1、§2.5 为准。
 
-> 状态：M3 第 1 步（骨架，仅 `m3` 分支）。错误码、合同 schema、19 个路由声明（A1–A4、A6–A12、A14、A16–A19、G6、G7）与三张表的迁移已就位；处理函数在校验请求、拒绝未知游戏之后一律返回 `501 NOT_IMPLEMENTED`。第 2 步补册与格的用例、A19 与 A18，第 4 步补分配、应用、导出与 G6 / G7。
+> 状态：M3 第 2 步（仅 `m3` 分支）。A1–A4、A6–A12、A18、A19 已实现，并登记了 items 的引用检查器；A14、A16、A17、G6、G7 在校验请求、拒绝未知游戏之后仍返回 `501 NOT_IMPLEMENTED`，第 4 步实现。
 
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/mod-albums` | 模块 id、`ALBUMS_ERRORS`、`ALBUM_LIMITS`（1000 册位、5000 格）、资源 schema（`Album`、`AlbumRow`、`AlbumFill`、`Slot`、`SlotRequirement`、`Cell`、`AlbumCells`、`RemovedCell`、`Placement`、`Allocator`、`Exporter`、`EmptyReason`、`AllocationResult`）、枚举 `AlbumState` / `AllocationMode` | host、其他模块（M5 回收站复用 `Album`） |
-| `@erp4/mod-albums/module` | `albumsModule`（`depends: ["jobs", "games", "items"]`） | 只有 host |
+| `@erp4/mod-albums/module` | `albumsModule`（`depends: ["jobs", "games", "items"]`）、`albumsParts`（测试与 host 同一装配） | 只有 host |
 | `@erp4/mod-albums/tables` | `albums` schema 的表 | 只有迁移 |
 
 依赖：`items`（候选查询与计数、`lockAlive`、`summaries`、导出快照与直接来源件）、`games`（已离开代码的产品，判 `PRODUCT_DEACTIVATED`）、`jobs`（分配与导出是对象动作 Job）。运行时依赖 `fflate` 0.8.3（导出的确定性 ZIP，第 4 步使用；放在本包而非 `apps/server`，因为打包代码在本模块，依赖规则要求在使用方的 `package.json` 声明）。
+
+## 目录
+
+```
+domain/          structure.ts（结构检查、展开、:set-slots 协调；预检 removed[] 与正式请求同一函数）、rules.ts（actions 与用例共用的判定）、cell-changes.ts（:set-cells 请求内重复、逐格冲突）
+application/     ports.ts（AlbumStore）、deps.ts（写操作共同步骤：404 → 锁册行 → ALBUM_DELETED → If-Match）、views.ts、queries.ts（A1、A3、A11、A18、A19、引用检查器）、commands/（一个写操作一个文件）
+infrastructure/  album-store.ts（SQL；排序键在册行锁内重写；可延迟唯一约束的切换与 23505 映射）、tables.ts
+interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Location 头）
+```
+
+## 规则落地（ADR-0026 §2）
+
+| 事项 | 做法 |
+| --- | --- |
+| 写操作顺序 | 找册（404）→ 册行 `FOR UPDATE` → 已删除先报 `ALBUM_DELETED` → `If-Match`（缺 428、不符 412；`validate_only` 可省）→ 操作自己的规则。`ETag` = 册 id + 修订号 |
+| `:set-cells` | 锁序：要放的件 `lockAlive`（`FOR SHARE`，按 id）→ 册行 `FOR UPDATE` → 涉及的格 `FOR UPDATE`。先判已删除 / 已发布，再判请求内重复（422，`/changes/<i>`），再逐格判冲突并一次列全：`CELL_NOT_FOUND` → `CELL_ITEM_CHANGED` → 件不在库（已删除 `ITEM_DELETED`，不存在或别的游戏 `ITEM_NOT_ELIGIBLE`）→ `PRODUCT_MISMATCH` → `PRODUCT_DEACTIVATED`（清空不判后三条）。都过后 `SET CONSTRAINTS albums.cells_album_item DEFERRED`、写入，再在保存点内切回 `IMMEDIATE`：23505 → 查出重复的件 → 409 `ALBUM_CELL_CONFLICT`（`ITEM_ALREADY_IN_ALBUM`），同请求换位合法。修订号不加，`updated_at` 更新 |
+| `:set-slots` | 只锁册行（只会移出件或加空格，不锁件）。检查顺序：形状（`VALIDATION_FAILED`）→ 册位 id 属于本册（`ALBUM_SLOT_NOT_FOUND`）→ 产品存在（`PRODUCT_NOT_FOUND`）→ 停用产品只能保留或减少（`PRODUCT_DEACTIVATED`）→ 上限（`ALBUM_LIMIT_EXCEEDED`）。协调：缩小时同产品内先移除空格（从末尾），不够再从末尾移除已填格，幸存格重排 `ordinal`；增大追加；缺席册位连格移除；`position` 按数组重写 |
+| 复制 | 先不加锁读源册修订号与件 → `lockAlive` → 源册 `FOR SHARE` → 复核修订号未变、格里没有未锁的件；变了就回滚本次尝试的保存点（连同其锁）重来，最多 3 次，仍不稳定报 409 `ALBUM_CELL_CONFLICT`（`conflicts` 为空）。已不在库的件复制成空格 |
+| 发布 | 册行锁内读全部格判填满；与 `:set-cells` 串行 |
+| 候选 A19 | 册存在即可（已删除的册也答）；停用产品返回空页；排除集 = 本册已放的件（不加锁读） |
+| 引用检查器 | `ITEM`：未删除的册持有的件，普通读、不加锁 |
 
 ## 接口（ADR-0040 §2.5；G6、G7 的 OpenAPI tag 为 `games`）
 
 | # | 路径 | 实现步骤 |
 | --- | --- | --- |
-| A1 | `GET /albums` | 2 |
+| A1 | `GET /albums`（`fill` / `cover` / `slot_count` 按页批量算；`cover` = 册序第一个已填格的件；默认 `-updated_at`，id 兜底） | 2 |
 | A2 | `POST /albums` | 2 |
 | A3 / A4 / A7 | `GET` / `PATCH`（`application/merge-patch+json`）/ `DELETE /albums/{album_id}` | 2 |
 | A6 | `POST /albums/{album_id}:set-slots`（`validate_only` → `SlotsCheck { ok, removed[] }`） | 2 |
@@ -77,6 +98,8 @@
 约束与索引：
 - `cells_album_item UNIQUE (album_id, item_id) DEFERRABLE INITIALLY IMMEDIATE`：「同册一件只占一格」的存储兜底；`NULL`（空格）互不冲突。**drizzle-kit 0.31 不支持可延迟约束**，所以它不在 `infrastructure/tables.ts`，而在手写迁移 `0007_albums_cells_deferrable.sql`（`drizzle-kit generate` 不会碰它）。`:set-cells` 与 `:apply-plan` 在事务内 `SET CONSTRAINTS albums.cells_album_item DEFERRED`，写完后在保存点内切回 `IMMEDIATE` 触发检查，23505 映射为 409（原因码 `ITEM_ALREADY_IN_ALBUM`）。约束的索引同时服务按册读格。
 - `cells_slot_idx (slot_id, product_id, ordinal)`；`cells_item_idx (item_id) WHERE item_id IS NOT NULL`（所在册位 A18、M5 的引用检查器）。
+
+测试：`test/unit`（结构、规则、格变更）、`test/http`（路由与假用例）、`test/integration/cells-constraint.test.ts`；跨模块的 integration（真实 items / games 服务）在 `apps/server/test/integration/albums*.test.ts`，因为模块测试不能引用别的模块的装配（依赖规则）。
 
 `test/integration/cells-constraint.test.ts` 证明：延迟后同事务换位通过；不延迟时换位的中间状态立即 23505；延迟后切回 `IMMEDIATE` 在保存点内报 23505；空格不冲突、同一件可在另一本册；复合外键拒绝与册位不一致的 `album_id`。
 
