@@ -1,6 +1,6 @@
 # bead-bus（珠车）
 
-真实形态的游戏，当前跑**测试算法**（ADR-0030：快速、确定、必然可解），用来贯通整条链路：主题 → 画作（付费生图，买 2 挑 1）→ 关卡（线程池搜索）→ 按曲线分配进册 → 导出。真实玩法、格式与难度在 M1–M5 之后另行设计；下文的属性、曲线行与数值都只是示例。试玩器只做了声明，构建在 F2（`player/` 尚不存在）。
+真实形态的游戏，当前跑**测试算法**（ADR-0030：快速、确定、必然可解），用来贯通整条链路：主题 → 画作（付费生图，买 2 挑 1）→ 关卡（线程池搜索）→ 按曲线分配进册 → 导出。真实玩法、格式与难度在 M1–M5 之后另行设计；下文的属性、曲线行与数值都只是示例。试玩器三个，Phaser 4 + Vite（见「试玩器」）。
 
 ## 目录
 
@@ -8,8 +8,10 @@
 | --- | --- |
 | `module.ts` | `defineGame`：产品、Job、错误码、偏好、曲线分配算子、导出器、试玩器声明 |
 | `src/shared/` | 两端共用的纯规则：调色板与像素化、画作准入、关卡格式 `bead-bus-test-level@0` 与简化规则（整数 tick）、构造式生成器、测试曲线数据、一致性向量、mulberry32 |
+| `player/` | 三个试玩器（独立 Vite 根，多入口），只依赖 `@erp4/sdk/play`、本游戏 `src/shared`、`phaser`（类型引用 `@erp4/api-types`） |
 | `src/server/` | PNG 编解码（`@erp4/sdk/png`）、画作候选评估与内容校验、关卡内容与校验、线程池任务与搜索、偏好、曲线、导出器 |
 | `test/unit/` | 单元测试，只靠 SDK 的 `testing` 伪造上下文；compute 在进程内加载真实任务文件执行 |
+| `test/unit/player/` | 试玩器测试：jsdom（适配层、协议、取数）、`Phaser.HEADLESS`（场景）、体积上限；自带 tsconfig（`player/` 不许引用 Node 与测试库） |
 
 ## 产品
 
@@ -37,3 +39,31 @@
 - 生成器与获胜见证同时构造：按各色珠数抽车，见证在「下一颗珠没有车可上」时才放出该色的车，所以无珠候场、停车位不超过颜色数；放出顺序轮流发进各列，保证每辆车在需要时都在列首。生成后再经模拟器验证。
 - 曲线（`src/shared/rows.ts`）：`p1`–`p3` 固定，`c1`、`c2` 循环；每行限定边长、列数、车数范围；分配算子 `level_curve` 与导出器共用同一条曲线。
 - 导出器 `bead-bus.levels`：逐格核对（是关卡、见证成立、属性与内容一致、属于对应曲线行且在范围内、不重复），问题全部返回；通过时导出 `manifest.json`、`level-NNNN.json` 与 `conformance.json`（一致性向量，试玩器侧复算）。
+
+## 试玩器
+
+`pnpm players:build` 生成 `dist/player/`（与源码哈希清单）。三个入口，一个构建：
+
+| 入口 | 试玩器 | 做什么 |
+| --- | --- | --- |
+| `level.html` | `level_play` | 取关卡 → Phaser canvas 试玩；发 `SIZE`、`READY`，通关/失败发 `EVENT level_won` / `level_lost` |
+| `level-preview.html` | `level_preview` | 取关卡 → 静态画开局棋盘，首帧渲染后发 `PREVIEW_DONE` |
+| `artwork.html` | `artwork_view` | 取画作 PNG → `<img>`（blob URL，像素风缩放），不加载 Phaser |
+
+- **适配层与场景分开**：`player/src/` 里 `host.ts`（协议，每条消息发出前过 `isPlayMessage`）、`gateway.ts`（令牌取自 `#token=`，`Authorization: Bearer`，地址取自 `location.href`）、`load.ts`（`parseLevel` 严格解析，产品不符即报错）、`clock.ts`（整数 tick 时钟）、`run.ts`（逐 tick 推进的引擎）、`session.ts`（时钟 + 输入映射 + 结局）、`layout.ts`（布局与点按命中）；`scene/` 只做渲染与动画。
+- **输入**：点按列（含列首停车位）= 「下一刻放出该列的列首车」；每刻至多一个输入，不成立的点按（空列、停车位满）被拒绝且不记入。第一次点按只开始计时，不算操作。
+- **确定性**：结局只由 tick 与输入序列决定，与帧率无关；每局结束后用 `simulate` 重放整段输入，不一致即报 `PLAYER_OUTCOME_MISMATCH`，不显示结果。一致性向量（`buildVectors()` 的全部 run）由 `run.ts` 的 `replay` 复算比对，而不是再调一遍 `simulate`。
+- **画布**：canvas 渲染器，画布 960×1280（2 倍）、CSS 缩放到 480×640（Scale FIT），高分屏保持清晰；`autoFocus: false`、`windowEvents: false` 避免沙箱里的权限警告与 `window.top` 访问。
+- **错误**：取数与解析失败发 `ERROR { code, message }`（网关的 problem `code` 原样带出，其余 `PLAYER_*`），页面内同时显示文字（手机扫码没有宿主页）。
+
+### 体积
+
+单个入口 = html + 入口脚本 + 它预加载的块（Phaser 单独成块 `phaser-*.js`，两个画布入口共用）。上限写在 `test/unit/player/size.test.ts`，测试用同一份 Vite 配置在临时目录里现构建：
+
+| 入口 | 实测（raw / gzip） | 上限（raw / gzip） |
+| --- | --- | --- |
+| `level` | 1 385 178 B / 360 272 B | 1 450 000 / 375 000 |
+| `level-preview` | 1 382 152 B / 358 867 B | 1 450 000 / 375 000 |
+| `artwork` | 9 729 B / 4 814 B | 20 000 / 8 000 |
+
+Phaser 约 1.37 MB（gzip 352 kB）占了画布入口的 99%，不做裁剪（ESM 入口整体引入）；升级 Phaser 或加依赖导致超限时，先查是谁变大，再决定调上限。
