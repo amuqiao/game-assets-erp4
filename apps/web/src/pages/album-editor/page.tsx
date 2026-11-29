@@ -92,6 +92,11 @@ export function AlbumEditorPage() {
     const place = findCell(rows, cellId);
     return place ? `#${place.row.index + 1} ${place.row.slot.name} · 第 ${place.position + 1} 格` : "已不存在的格";
   };
+  const selectedGhost = selected === undefined ? undefined : plan.ghostOf?.(selected.cell);
+  const planSelection =
+    selected === undefined || selectedGhost === undefined
+      ? undefined
+      : { cellId: selected.cell.id, label: selectedGhost.label };
   const sticky = { position: "sticky", top: 0, alignSelf: "start" } as const;
 
   return (
@@ -141,6 +146,7 @@ export function AlbumEditorPage() {
               albumId={albumId}
               plan={plan}
               locate={locate}
+              selection={planSelection}
               onClose={() => patch({ plan: undefined })}
             />
           )}

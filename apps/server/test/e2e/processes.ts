@@ -1,7 +1,8 @@
 // The real backend processes for e2e (ADR-0037 §1): `src/migrate.ts`, then `src/worker.ts` and `src/api.ts` as child
 // processes on a test database and bucket of the shared containers, configured only through their environment (the
 // same strict ERP4_* configuration as development). Each runs in its own temporary directory, so its `var/log` stays
-// out of the repository. Output is kept to explain a process that dies or a test that fails.
+// out of the repository. Output is kept to explain a process that dies or a test that fails. The worker can be stopped
+// and started again, so a test can hold accepted Jobs in their queues while it changes what they will read.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -54,6 +55,10 @@ export interface BackendProcesses {
   readonly apiUrl: string;
   /** The processes' recent output (for failure messages). */
   output(): string;
+  /** Stops the worker process (SIGTERM) and waits until it exits: accepted Jobs stay queued. */
+  stopWorker(): Promise<void>;
+  /** Starts a new worker process on the same database and bucket; it picks up the queued Jobs. */
+  startWorker(): void;
   stop(): Promise<void>;
 }
 
@@ -90,13 +95,12 @@ export async function startBackend(options: { readonly readyTimeoutMs: number })
   const running: Running[] = [];
   const output = () => running.map((r) => `--- ${r.name} ---\n${r.output()}`).join("\n");
 
+  const halt = async (r: Running) => {
+    if (r.child.exitCode === null && r.child.signalCode === null) r.child.kill("SIGTERM");
+    await r.exited;
+  };
   const stop = async () => {
-    await Promise.all(
-      running.map(async (r) => {
-        if (r.child.exitCode === null && r.child.signalCode === null) r.child.kill("SIGTERM");
-        await r.exited;
-      }),
-    );
+    await Promise.all(running.map(halt));
     await testDb.drop();
     rmSync(cwd, { recursive: true, force: true });
   };
@@ -127,5 +131,19 @@ export async function startBackend(options: { readonly readyTimeoutMs: number })
     await stop();
     throw error;
   }
-  return { apiUrl, output, stop };
+  const workers = () => running.filter((r) => r.name === "worker" && r.child.exitCode === null && !r.child.killed);
+  return {
+    apiUrl,
+    output,
+    stopWorker: async () => {
+      const alive = workers();
+      if (alive.length !== 1) throw new Error(`expected one running worker, found ${alive.length}`);
+      await halt(alive[0] as Running);
+    },
+    startWorker: () => {
+      if (workers().length !== 0) throw new Error("a worker is already running");
+      running.push(start("worker", env, cwd));
+    },
+    stop,
+  };
 }

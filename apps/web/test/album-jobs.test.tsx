@@ -270,6 +270,19 @@ test("the plan lays ghosts over its cells: replace and fill with the planned ite
   expect(idReads).toEqual([[itemId(20), itemId(21)]]);
 });
 
+test("the selected cell's entry is spelled out in full in the plan panel; a cell the plan does not list adds nothing", async () => {
+  jobAnswers[PLAN_JOB] = [allocationJob("SUCCEEDED", PLAN)];
+  renderApp(`${EDITOR}?plan="${PLAN_JOB}"&cell="${cellId(0, 1)}"`);
+  const panel = await planPanel();
+  expect(await panel.findByText("#1 第 1 关 · 第 2 格：留空：缺少入门档的卡")).toBeDefined();
+
+  const first = within(rows().getByRole("listitem", { name: "#1 第 1 关" }));
+  fireEvent.click(await first.findByRole("button", { name: "第 1 格：空（卡）；方案：新填 card-21" }));
+  expect(await panel.findByText("#1 第 1 关 · 第 1 格：新填 card-21")).toBeDefined();
+  fireEvent.click(first.getByRole("button", { name: "第 3 格：空（卡）" }));
+  await waitFor(() => expect(panel.queryByText("选中格")).toBeNull());
+});
+
 test("a plan of more than 200 items reads them in batches of at most 200", async () => {
   head = { album: albumHead(90), etag: '"rev-1"' };
   cells = albumCells(head.album);

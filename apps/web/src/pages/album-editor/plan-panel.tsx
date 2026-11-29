@@ -137,10 +137,12 @@ export interface PlanPanelProps {
   readonly plan: PlanPreview;
   /** 「#3 名称 · 第 2 格」 of any cell of the album, for the conflicts. */
   readonly locate: (cellId: string) => string;
+  /** The selected cell and what the plan does there, spelled out in full (a tile only has room for a glimpse). */
+  readonly selection: { readonly cellId: string; readonly label: string } | undefined;
   readonly onClose: () => void;
 }
 
-export function PlanPanel({ gameId, albumId, plan, locate, onClose }: PlanPanelProps) {
+export function PlanPanel({ gameId, albumId, plan, locate, selection, onClose }: PlanPanelProps) {
   const { token } = theme.useToken();
   const { message } = App.useApp();
   const allocators = useAllocators(gameId);
@@ -192,6 +194,9 @@ export function PlanPanel({ gameId, albumId, plan, locate, onClose }: PlanPanelP
                 .map((kind) => `${GHOST_TITLE[kind]} ${counts[kind]}`)
                 .join(" · "),
             },
+            ...(selection === undefined
+              ? []
+              : [{ key: "selected", label: "选中格", children: `${locate(selection.cellId)}：${selection.label}` }]),
           ]}
         />
         {stale === null ? null : (
