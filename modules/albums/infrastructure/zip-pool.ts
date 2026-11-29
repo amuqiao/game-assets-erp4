@@ -4,8 +4,8 @@
 // own and that copy is moved: an entry may be a slice of a larger buffer (Node's shared pool for small Buffers) or
 // share one buffer with another entry, and moving those directly would hand over the whole block or list a buffer
 // twice (DataCloneError). The caller's bytes stay intact; the copies are detached once the task starts and nothing
-// reads them again. The ZIP comes back by structured clone (one copy of it): piscina's `move` would have to be
-// imported by the task file, and albums does not declare piscina.
+// reads them again. The ZIP comes back moved, not copied: the task file returns it through `move` from
+// `@erp4/jobs/compute-task`.
 import { type ComputeTask, defineComputeTask } from "@erp4/sdk";
 import type { ZipEntry, ZipTaskInput } from "./zip.ts";
 

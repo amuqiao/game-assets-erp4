@@ -7,6 +7,7 @@ Job 引擎（细节层）。规则与理由以 [ADR-0014](../../docs/adr/0014-jo
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/jobs` | `defineJob` / `defineQueue` 与执行上下文类型（含钩子类型 `AdmitRequest` / `AdmitDecision` / `SuccessInput` / `SuccessOutput`）、`createJobEngine`（`JobEngine`、`JobRegistration`、`WorkerHeartbeat`）、`migrateEngine`、平台模块 `jobsModule`（错误码、设置、两个默认队列）、Job 接口 `jobRoutes` 与资源 schema、引用检查器 `jobInputHolders`、`jobActions` 等领域函数、引擎枚举 | host、登记 Job 类型的模块、`packages/testkit` |
+| `@erp4/jobs/compute-task` | 线程池任务文件可直接引入的 `move`（重导出 piscina 的 `move`，与池用同一份 piscina；任务文件在 piscina 线程里由 Node 自己剥类型，故此入口只此一项、语法可擦除） | 平台模块的线程池任务文件（如 albums 的 `zip.ts`） |
 | `@erp4/jobs/tables` | `jobs` schema 的 Drizzle 表，以及 drizzle-kit 生成不了的 SQL（状态变化触发器 `JOBS_NOTIFY_SQL`，与手写迁移 `0001_jobs_notify.sql` 同一段） | 只有迁移与测试 |
 
 ## 引擎怎么用
@@ -51,7 +52,7 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 | 取消 | 只能取消根；一个事务内按树序锁整棵树（锁后再读一遍，收进等锁期间新提交的子），未结束节点全部 CANCELED，提交后逐个 `cancelWorkflow` |
 | 人工重试 | 可指定失败链上任意节点，落到失败的根；条件更新 `(根, 尝试号, FAILED)` 开新尝试并入队 |
 | 截止时间 | 每次尝试打开时冻结 `min(打开时刻 + timeout_ms, 父尝试的截止)`，存在 `attempts.deadline`；不用 DBOS 超时 |
-| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程；任务的 `transfer(input)` 作为 piscina 的 `transferList`（输入缓冲转移不复制），任务文件用 `move` 转回结果（ADR-0014 §4） |
+| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程；任务的 `transfer(input)` 作为 piscina 的 `transferList`（输入缓冲转移不复制），任务文件用 `@erp4/jobs/compute-task` 的 `move` 转回结果（ADR-0014 §4） |
 | 平台叶子合同（ADR-0014 §4，M4 第 1 步；不经 SDK 给游戏，`test/unit/contexts.test.ts` 守住） | `ctx.deadline_ms`：本尝试冻结的截止时刻（毫秒，没有为 `null`）；`ctx.guard(tx)`：在调用方事务里按引擎锁序锁本 Job 路径，尝试已取消 / 已结束 / 不再是当前尝试时抛 `AttemptClosedError`，叶子执行据此以「已关闭」结束（发送前先 `guard` 再锁本模块的行）；`ctx.recordCost(tx, { job_id, attempt, key, cost })`：在调用方事务里把费用记到指定尝试，按 `key` 去重（键不得是 `addCost` 的 `<n>:<m>` 形状），随调用方事务回滚。`test/integration/platform-leaf.test.ts` |
 | 唤醒 | `jobs.jobs` 的触发器在状态或尝试号变化的同一事务内 `pg_notify('erp4_job_changed', id)`；每进程一个 LISTEN 连接，断线重连后所有等待者复查 |
 | 对账 | 先读副本未结束的尝试，再读 DBOS 进行中的 workflow：副本在跑而 DBOS 已结束 → `JOB_LOST` 并关闭子树；副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow` |
