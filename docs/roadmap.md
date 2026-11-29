@@ -465,6 +465,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - M5：
   - 证据、台账、Job 临时文件的清理定时登记；
   - P1 `Location` 指向无 GET 的地址；
+  - Y1 `config_issues` 已无来源（删掉旧名 `OPENAI_API_KEY` 提示后），合同复核时决定保留还是删除；
   - W1 产品投影收回 games 合同；
   - 试玩分享页补「创建时间」与「件」筛选；
   - 卡片视图与 Job 产出上的试玩入口。
@@ -475,7 +476,6 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - 画作查看是否需要手机试玩（目前只有预览用途）；
   - Phaser 体积约 1.37 MB。
 - 风险：
-  - 环境里仍有旧名 `OPENAI_API_KEY`（系统状态报 `OPENAI_API_KEY_RENAMED`），需要用户删掉旧行；
   - 多 agent 并行时 jsdom 偶发超时，按先单独重跑确认处理，没有放宽超时。
 
 ### M5 运营能力

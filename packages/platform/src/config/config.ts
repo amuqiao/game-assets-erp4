@@ -1,8 +1,8 @@
 // Process configuration (ADR-0022 §1): one strict parse of a `process.env` snapshot at start-up. Missing or invalid
 // values and unknown `ERP4_*` keys all fail together, each listed once; values never appear in the messages. A few
 // vendor variables are checked too (ADR-0019 §2, ADR-0039 §2): `OPENAI_CUSTOM_HEADERS` refuses start-up (the OpenAI
-// SDK merges it into every request and has no switch to stop that); the old key name `OPENAI_API_KEY` is reported as
-// a process configuration issue and never read.
+// SDK merges it into every request and has no switch to stop that). The vendor's own `OPENAI_API_KEY` is neither read
+// nor reported: other tools on the machine use it, and the adapter passes `ERP4_OPENAI_API_KEY` explicitly.
 import { z } from "zod";
 import { LOG_LEVELS } from "../logging/logger.ts";
 import { textBoolean, textInteger } from "../shared/preprocess.ts";
@@ -87,12 +87,6 @@ function vendorChecks(env: Environment): { problems: string[]; issues: ProcessCo
     problems.push(
       "OPENAI_CUSTOM_HEADERS is set: the OpenAI SDK adds its lines to every request and cannot be told not to; unset it",
     );
-  if (set("OPENAI_API_KEY"))
-    issues.push({
-      code: "OPENAI_API_KEY_RENAMED",
-      title: "OpenAI 密钥用了旧变量名",
-      detail: "环境里设着 OPENAI_API_KEY，平台不读它；请改名为 ERP4_OPENAI_API_KEY",
-    });
   return { problems, issues };
 }
 

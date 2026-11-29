@@ -132,19 +132,10 @@ describe("loadConfig", () => {
     ]);
   });
 
-  test("the old OPENAI_API_KEY is a configuration issue and never read (ADR-0039 §2)", () => {
-    const loaded = loadConfig({ ...VALID, OPENAI_API_KEY: "sk-old-name-value" });
+  test("the vendor's own OPENAI_API_KEY, which other tools on the machine use, is neither read nor reported (ADR-0039 §2)", () => {
+    const loaded = loadConfig({ ...VALID, OPENAI_API_KEY: "sk-global-value" });
     expect(loaded.platform.ERP4_OPENAI_API_KEY).toBeUndefined();
-    expect(loaded.issues).toEqual([
-      {
-        code: "OPENAI_API_KEY_RENAMED",
-        title: "OpenAI 密钥用了旧变量名",
-        detail: "环境里设着 OPENAI_API_KEY，平台不读它；请改名为 ERP4_OPENAI_API_KEY",
-      },
-    ]);
-    expect(JSON.stringify(loaded.issues)).not.toContain("sk-old-name-value");
-    expect(loadConfig({ ...VALID, OPENAI_API_KEY: "" }).issues).toEqual([]);
-    expect(loadConfig(VALID).issues).toEqual([]);
+    expect(loaded.issues).toEqual([]);
   });
 
   test("OPENAI_CUSTOM_HEADERS refuses start-up without quoting it (ADR-0019 §2)", () => {

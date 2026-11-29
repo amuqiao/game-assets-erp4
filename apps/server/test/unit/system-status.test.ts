@@ -1,4 +1,4 @@
-// Y1 carries the process-level configuration issues found at start-up (ADR-0039 §2: the old OPENAI_API_KEY name),
+// Y1 carries the process-level configuration issues found at start-up,
 // whatever the components' state, and the LAN play listener's real state (ADR-0029 §4).
 import { createLogger, type Database } from "@erp4/platform";
 import { expect, test } from "vitest";
@@ -10,9 +10,9 @@ const down = async () => {
 
 test("config issues from start-up are reported as they are", async () => {
   const issue = {
-    code: "OPENAI_API_KEY_RENAMED",
-    title: "OpenAI 密钥用了旧变量名",
-    detail: "改名为 ERP4_OPENAI_API_KEY",
+    code: "EXAMPLE_ISSUE",
+    title: "示例配置问题",
+    detail: "示例说明",
   };
   const probe = systemStatusProbe({
     database: { pool: { query: down }, transaction: down } as unknown as Database,
