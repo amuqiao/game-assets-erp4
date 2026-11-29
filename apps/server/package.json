@@ -37,6 +37,7 @@
   "devDependencies": {
     "@erp4/testkit": "workspace:*",
     "@types/pg": "8.23.1",
+    "fflate": "0.8.3",
     "pino-pretty": "13.2.0"
   }
 }

@@ -4,10 +4,10 @@
 // 下载，校验 ZIP 条目。只证明链路接通；到期、错过、暂停的时序与各条规则由 unit / integration 覆盖。api 启动会同步
 // 系统定时，worker 可能在整点提交维护 Job，所以断言都按具体的 Job 与记录，不按总数。
 import { createHash } from "node:crypto";
+import { unzipSync } from "fflate";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type GameClient, gameClient, type Json } from "./client.ts";
 import { type BackendProcesses, startBackend } from "./processes.ts";
-import { readZip } from "./zip.ts";
 
 let backend: BackendProcesses;
 let api: GameClient;
@@ -146,7 +146,10 @@ test("items.export: accepted → run by the worker → the ZIP downloaded throug
   const download = await call("GET", `/jobs/${job.id}/files/items.zip`);
   expect(download.status).toBe(200);
   expect(download.headers.get("content-type")).toBe("application/zip");
-  const entries = readZip(Buffer.from(await download.arrayBuffer()));
+  const entries = Object.entries(unzipSync(new Uint8Array(await download.arrayBuffer()))).map(([name, bytes]) => ({
+    name,
+    bytes: Buffer.from(bytes),
+  }));
 
   // 每件一个条目 `<id>.<扩展名>`（扩展名按原件的媒体类型），字节与件的原件摘要一致。
   const items = await Promise.all(ids.map(async (id) => (await json("GET", `/items/${id}`)).body));
