@@ -1,5 +1,5 @@
 // The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G9, Y1, Y3, the
-// M2 routes that refuse before opening a transaction, and the M3 routes declared ahead of their handlers.
+// M2 and M3 routes that refuse before opening a transaction, and the M3 routes declared ahead of their handlers.
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -190,9 +190,9 @@ test("declared M2 routes already validate their requests", async () => {
   expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
 });
 
-// Only on the m3 branch: the M3 routes are declared (schemas validate requests, an unknown game is refused) before
-// their handlers exist (M3 steps 2–4).
-const M3_ROUTES = [
+// The albums routes of M3 step 2 run their use cases: an unknown game is refused before any transaction opens, which
+// the offline app (no database) shows. Behaviour on data: modules/albums test/http and test/integration.
+const ALBUM_ROUTES = [
   ["GET", "/albums?state=DRAFT&filled=false&sort=-updated_at", undefined],
   [
     "POST",
@@ -207,11 +207,16 @@ const M3_ROUTES = [
   ["POST", "/albums/a1:copy", {}],
   ["GET", "/albums/a1/cells", undefined],
   ["POST", "/albums/a1:set-cells", { changes: [{ cell_id: "c1", expected_item_id: null, item_id: "i1" }] }],
+  ["GET", "/album-placements?item_id=i1", undefined],
+  ["POST", "/albums/a1/candidates:search", { product_id: "note" }],
+] as const;
+
+// Only on the m3 branch: the routes of M3 steps 3–4 are declared (schemas validate requests, an unknown game is
+// refused) before their handlers exist.
+const M3_ROUTES = [
   ["POST", "/albums/a1:allocate?validate_only=true", { mode: "EMPTY_ONLY" }],
   ["POST", "/albums/a1:apply-plan", { job_id: "j1" }],
   ["POST", "/albums/a1:export", { format: "albums.zip" }],
-  ["GET", "/album-placements?item_id=i1", undefined],
-  ["POST", "/albums/a1/candidates:search", { product_id: "note" }],
   ["GET", "/allocators", undefined],
   ["GET", "/exporters", undefined],
   ["GET", "/jobs/j1/files/%E5%86%8C.zip", undefined],
@@ -232,7 +237,7 @@ test.each(M3_ROUTES)("%s %s is declared and answers 501 NOT_IMPLEMENTED", async 
   expect(response.json()).toMatchObject({ code: "NOT_IMPLEMENTED", status: 501, title: "尚未实现" });
 });
 
-test.each(M3_ROUTES)("%s %s refuses an unknown game first", async (method, path, payload) => {
+test.each([...ALBUM_ROUTES, ...M3_ROUTES])("%s %s refuses an unknown game first", async (method, path, payload) => {
   const response = await injectM3("nope", method, path, payload);
   expect(response.statusCode).toBe(404);
   expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
@@ -242,11 +247,12 @@ test("PATCH /albums/{album_id} reads a JSON Merge Patch body", async () => {
   const patch = (contentType: string, payload: string) =>
     app.inject({
       method: "PATCH",
-      url: "/api/games/example/albums/a1",
+      url: "/api/games/nope/albums/a1",
       headers: { ...HOST, "x-client": "CLI", "content-type": contentType, "if-match": '"x"' },
       payload,
     });
-  expect((await patch("application/merge-patch+json", JSON.stringify({ name: "新名" }))).statusCode).toBe(501);
+  // Accepted by validation, then refused by the handler for the unknown game.
+  expect((await patch("application/merge-patch+json", JSON.stringify({ name: "新名" }))).statusCode).toBe(404);
   const unknown = await patch("application/merge-patch+json", JSON.stringify({ name: "新名", state: "DRAFT" }));
   expect(unknown.statusCode).toBe(400);
   expect(unknown.json()).toMatchObject({ code: "INVALID_REQUEST" });

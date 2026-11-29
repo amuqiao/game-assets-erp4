@@ -1,7 +1,7 @@
 // A1–A4, A6–A12, A14, A16–A19 (ADR-0040 §2.5) and the registry lists G6 / G7 (tag `games`, owned here because the
-// platform's `recommended_first` and generic ZIP exporter are albums', ADR-0012 §2). M3 step 1 declares them: schemas
-// validate requests and an unknown game is refused; every handler then answers 501 NOT_IMPLEMENTED until M3 steps
-// 2–4 implement it (only on the `m3` branch).
+// platform's `recommended_first` and generic ZIP exporter are albums', ADR-0012 §2). Routes parse, refuse an unknown
+// game before opening a transaction, open it and call the use cases; head responses carry the head's ETag. A14, A16,
+// A17, G6 and G7 still answer 501 NOT_IMPLEMENTED until M3 step 4 (only on the `m3` branch).
 
 import { JobSchema } from "@erp4/jobs";
 import { CandidateQuery, ItemRow } from "@erp4/mod-items";
@@ -10,17 +10,29 @@ import {
   clientHeaders,
   collectionMethodPath,
   customMethodPath,
+  type Database,
   defineRoute,
   type FrozenRegistry,
   type ModuleRoute,
+  type Page,
   pageOf,
   pageParams,
   problemResponses,
+  type Tx,
   ValidationPassed,
   validateOnlyParam,
 } from "@erp4/platform";
 import { z } from "zod";
-import { Album, AlbumCells, AlbumRow, Allocator, Exporter, Placement } from "../contract/schemas.ts";
+import {
+  Album,
+  AlbumCells,
+  AlbumRow,
+  Allocator,
+  type Cell,
+  Exporter,
+  Placement,
+  type RemovedCell,
+} from "../contract/schemas.ts";
 import {
   AlbumCopy,
   AlbumCreation,
@@ -46,8 +58,45 @@ const albumParams = z.strictObject({ game_id: z.string(), album_id: z.string() }
 const validateOnlyQuery = z.strictObject({ validate_only: validateOnlyParam });
 const MERGE_PATCH = "application/merge-patch+json";
 
+/** The head of an album and its entity tag. */
+export interface Head {
+  readonly view: Album;
+  readonly etag: string;
+}
+
+/** The use cases the routes call (bound to the store by module.ts; http tests pass fakes). */
+export interface AlbumsUseCases {
+  /** Throws GAME_NOT_FOUND before any transaction is opened. */
+  requireGame(gameId: string): void;
+  list(tx: Tx, gameId: string, query: z.output<typeof AlbumListQuery>): Promise<Page<AlbumRow>>;
+  create(tx: Tx, gameId: string, body: z.output<typeof AlbumCreation>): Promise<Head>;
+  get(tx: Tx, gameId: string, albumId: string): Promise<Head>;
+  rename(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined, name: string): Promise<Head>;
+  remove(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<void>;
+  setSlots(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    input: { ifMatch: string | undefined; validateOnly: boolean; slots: z.output<typeof SlotsUpdate>["slots"] },
+  ): Promise<{ kind: "CHECKED"; removed: RemovedCell[] } | { kind: "WRITTEN"; head: Head }>;
+  publish(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
+  withdraw(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
+  copy(tx: Tx, gameId: string, albumId: string, name: string | undefined): Promise<Head>;
+  cells(tx: Tx, gameId: string, albumId: string): Promise<z.output<typeof AlbumCells>>;
+  setCells(tx: Tx, gameId: string, albumId: string, changes: z.output<typeof CellChanges>["changes"]): Promise<Cell[]>;
+  placements(tx: Tx, gameId: string, query: z.output<typeof PlacementQuery>): Promise<Page<z.output<typeof Placement>>>;
+  candidates(
+    tx: Tx,
+    gameId: string,
+    albumId: string,
+    query: z.output<typeof CandidateQuery>,
+  ): Promise<Page<z.output<typeof ItemRow>>>;
+}
+
 export interface AlbumsRouteDeps {
   readonly registry: Pick<FrozenRegistry, "game">;
+  readonly database: Pick<Database, "transaction">;
+  readonly useCases: AlbumsUseCases;
 }
 
 const json = <S extends z.ZodType>(description: string, schema: S) => ({
@@ -56,14 +105,19 @@ const json = <S extends z.ZodType>(description: string, schema: S) => ({
 });
 
 export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
-  /** Refuses an unknown game, then says the operation is not implemented yet (M3 steps 2–4). */
-  const declared = (step: string) => (request: { params: { game_id: string } }) => {
+  const { database, useCases } = deps;
+  /** Only on the `m3` branch: refuses an unknown game, then says the operation arrives with M3 step 4. */
+  const step4 = (request: { params: { game_id: string } }) => {
     if (deps.registry.game(request.params.game_id) === undefined)
       throw new AppError("GAME_NOT_FOUND", { detail: request.params.game_id });
-    throw new AppError("NOT_IMPLEMENTED", { detail: `在 M3 ${step}实现` });
+    throw new AppError("NOT_IMPLEMENTED", { detail: "在 M3 第 4 步实现" });
   };
-  const step2 = declared("第 2 步");
-  const step4 = declared("第 4 步");
+  /** Refuses an unknown game, then runs `work` in one transaction. */
+  const run = <T>(gameId: string, work: (tx: Tx) => Promise<T>): Promise<T> => {
+    useCases.requireGame(gameId);
+    return database.transaction(work);
+  };
+  const location = (gameId: string, albumId: string) => `/api/games/${gameId}/albums/${albumId}`;
 
   return [
     defineRoute({
@@ -77,7 +131,8 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         querystring: AlbumListQuery,
         response: { 200: pageOf(AlbumRow).meta({ id: "AlbumRowPage" }), ...problemResponses(404) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request) =>
+        run(request.params.game_id, (tx) => useCases.list(tx, request.params.game_id, request.query)),
     }),
     defineRoute({
       method: "POST",
@@ -91,7 +146,15 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         body: AlbumCreation,
         response: { 201: json("已创建（带 ETag 与 Location）", Album), ...problemResponses(404, 422) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        const head = await run(gameId, (tx) => useCases.create(tx, gameId, request.body));
+        return reply
+          .code(201)
+          .header("etag", head.etag)
+          .header("location", location(gameId, head.view.id))
+          .send(head.view);
+      },
     }),
     defineRoute({
       method: "GET",
@@ -103,7 +166,11 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         params: albumParams,
         response: { 200: Album, ...problemResponses(404) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const head = await run(game_id, (tx) => useCases.get(tx, game_id, album_id));
+        return reply.header("etag", head.etag).send(head.view);
+      },
     }),
     defineRoute({
       method: "PATCH",
@@ -117,7 +184,14 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         body: { content: { [MERGE_PATCH]: { schema: AlbumPatch } } },
         response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const { name } = request.body as z.output<typeof AlbumPatch>;
+        const head = await run(game_id, (tx) =>
+          useCases.rename(tx, game_id, album_id, request.headers["if-match"], name),
+        );
+        return reply.header("etag", head.etag).send(head.view);
+      },
     }),
     defineRoute({
       method: "DELETE",
@@ -130,7 +204,11 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         headers: ifMatchHeaders,
         response: { 204: { description: "已删除" }, ...problemResponses(404, 409, 412, 428) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        await run(game_id, (tx) => useCases.remove(tx, game_id, album_id, request.headers["if-match"]));
+        return reply.code(204).send();
+      },
     }),
     defineRoute({
       method: "POST",
@@ -151,7 +229,18 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 409, 412, 422, 428),
         },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const outcome = await run(game_id, (tx) =>
+          useCases.setSlots(tx, game_id, album_id, {
+            ifMatch: request.headers["if-match"],
+            validateOnly: request.query.validate_only,
+            slots: request.body.slots,
+          }),
+        );
+        if (outcome.kind === "CHECKED") return reply.send({ ok: true as const, removed: outcome.removed });
+        return reply.header("etag", outcome.head.etag).send(outcome.head.view);
+      },
     }),
     defineRoute({
       method: "POST",
@@ -164,7 +253,11 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         headers: ifMatchHeaders,
         response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const head = await run(game_id, (tx) => useCases.publish(tx, game_id, album_id, request.headers["if-match"]));
+        return reply.header("etag", head.etag).send(head.view);
+      },
     }),
     defineRoute({
       method: "POST",
@@ -177,7 +270,11 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         headers: ifMatchHeaders,
         response: { 200: Album, ...problemResponses(404, 409, 412, 428) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const head = await run(game_id, (tx) => useCases.withdraw(tx, game_id, album_id, request.headers["if-match"]));
+        return reply.header("etag", head.etag).send(head.view);
+      },
     }),
     defineRoute({
       method: "POST",
@@ -191,7 +288,15 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         body: AlbumCopy,
         response: { 201: json("新草稿（带 ETag 与 Location）", Album), ...problemResponses(404, 409) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request, reply) => {
+        const { game_id, album_id } = request.params;
+        const head = await run(game_id, (tx) => useCases.copy(tx, game_id, album_id, request.body.name));
+        return reply
+          .code(201)
+          .header("etag", head.etag)
+          .header("location", location(game_id, head.view.id))
+          .send(head.view);
+      },
     }),
     defineRoute({
       method: "GET",
@@ -203,7 +308,10 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         params: albumParams,
         response: { 200: AlbumCells, ...problemResponses(404) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request) => {
+        const { game_id, album_id } = request.params;
+        return run(game_id, (tx) => useCases.cells(tx, game_id, album_id));
+      },
     }),
     defineRoute({
       method: "POST",
@@ -217,7 +325,11 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         body: CellChanges,
         response: { 200: ChangedCells, ...problemResponses(404, 409, 422) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request) => {
+        const { game_id, album_id } = request.params;
+        const cells = await run(game_id, (tx) => useCases.setCells(tx, game_id, album_id, request.body.changes));
+        return { cells };
+      },
     }),
     defineRoute({
       method: "POST",
@@ -291,7 +403,8 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         querystring: PlacementQuery,
         response: { 200: pageOf(Placement).meta({ id: "PlacementPage" }), ...problemResponses(404) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request) =>
+        run(request.params.game_id, (tx) => useCases.placements(tx, request.params.game_id, request.query)),
     }),
     defineRoute({
       method: "POST",
@@ -305,7 +418,10 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         body: CandidateQuery,
         response: { 200: pageOf(ItemRow).meta({ id: "CandidatePage" }), ...problemResponses(404, 422) },
       },
-      handler: async (request) => step2(request),
+      handler: async (request) => {
+        const { game_id, album_id } = request.params;
+        return run(game_id, (tx) => useCases.candidates(tx, game_id, album_id, request.body));
+      },
     }),
     defineRoute({
       method: "GET",

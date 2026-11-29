@@ -76,7 +76,10 @@ describe("assembleHost", () => {
       ["deck.make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["card.draw_batch", "BATCH", "ORCHESTRATED", "jobs.orchestration"],
     ]);
-    expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual(["module jobs ITEM"]);
+    expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
+      "module jobs ITEM",
+      "module albums ITEM",
+    ]);
     expect(host.queues.map((q) => q.name)).toEqual(["jobs.orchestration", "jobs.default"]);
     expect(host.assembled.registry.games).toEqual(GAMES);
   });
