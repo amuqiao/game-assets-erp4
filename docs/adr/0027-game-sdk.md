@@ -75,7 +75,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 ### 6. 新游戏
 
-脚手架命令 `erp4 dev new-game <id>`（ADR-0038 §2，M5 实现，agent 裁决，M5）复制 `example` 模板并改名；接入清单写在 `docs/guides/new-game.md`。
+脚手架命令 `erp4 dev new-game <id>`（ADR-0038 §2，M5 实现，agent 裁决，M5）复制 `example` 模板并改名（Job 类型改到以游戏 id 推出的命名空间，ADR-0038 §2，agent 裁决，B2）；接入清单写在 `docs/guides/new-game.md`。
 
 ## 备选方案
 

@@ -25,6 +25,7 @@ ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Com
 - 开发命令 `erp4 dev …`：`seed`（种子数据）、`clear-items --game <游戏> --product <产品> --confirm <产品>`（原型期清空；`--confirm` 再输入一遍产品 id 作二次确认，缺了 CLI 直接报用法错误，不发请求）、`new-game <id>`（脚手架）。
 - `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空（agent 裁决，M5）。D1 在离线导出 OpenAPI 时一律包含（合同稳定、累计比对可查），运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
 - `new-game <id>` 在 M5 实现（agent 裁决，M5）：它改的是仓库文件（复制 `games/example` 并改名，见 ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。
+  - Job 类型改名（agent 裁决，B2）：Job 类型名全 host 唯一（引擎与装配都会拒绝重名），只替换 `example` 拼写时新游戏的骨架带着 `notes.write`、`art.draw` 等原名，原样登记会与 example 撞名、装配失败。因此脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`、`space_cats.arts_draw`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。命名空间取游戏 id 而不是保留模板的多个命名空间：一个游戏一个命名空间，`art.draw` 与 `arts.draw` 也不会合并撞名。打印的接入步骤写明新命名空间，提示按游戏自己的命名改写。
 - 输出默认人读，`--json` 机读。
 
 ### 3. 种子
