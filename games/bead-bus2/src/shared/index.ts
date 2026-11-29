@@ -1,7 +1,17 @@
 // 两端共用的规则与数据（服务端与试玩器都用）。纯、确定：不用 node:*、Math.random、Date.now（ADR-0028）。
-// 合同先行阶段只有档位表、曲线、上限与随机流；规则核心 `rules/`、关卡格式 `level/`、会话 `play/` 由后续块填充
-// （2A 规则与求解、3D 试玩器）。
+// 档位表、曲线、上限与随机流（合同先行）；结算核心 `rules/`、关卡读取器 `level/`、会话 `play/`、求解器与读数
+// `solver/`、车队派生（2A）。
 export * from "./curve.ts";
+export * from "./fleet.ts";
+export * from "./grading.ts";
+export * from "./level/format.ts";
 export * from "./limits.ts";
+export * from "./play/session.ts";
 export * from "./random.ts";
+export * from "./rules/algorithms.ts";
+export * from "./rules/board.ts";
+export * from "./rules/core.ts";
+export * from "./solver/readings.ts";
+export * from "./solver/solve.ts";
+export * from "./solver/table.ts";
 export * from "./tiers.ts";
