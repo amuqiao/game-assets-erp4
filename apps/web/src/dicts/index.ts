@@ -170,6 +170,12 @@ export const SCHEDULE_RUN_OUTCOME: Dict<Schemas["ScheduleRunOutcome"]> = {
   EXPIRED: { title: "已过期未响", tone: { kind: "settled", dot: "default" } },
 };
 
+/** A schedule's marks that are not enums of the contract: a system schedule past due, a ring run by hand (ADR-0017). */
+export const SCHEDULE_MARKS = {
+  overdue: { title: "超期", tone: { kind: "attention", color: "warning" } },
+  manual: { title: "立即执行", tone: MARK },
+} as const satisfies Readonly<Record<string, DictEntry>>;
+
 export const TRASH_KIND: Dict<Schemas["TrashKind"]> = { ITEM: neutral("件"), ALBUM: neutral("册") };
 
 /** The platform's audited write actions (ADR-0021 §1): the words of the operation log. */

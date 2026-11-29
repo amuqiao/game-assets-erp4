@@ -23,6 +23,7 @@ import {
 } from "../item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
 import { PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, playShare } from "../play-fixtures.ts";
+import { DAILY, DAILY_RUNS, SCHEDULES, TRASH } from "../schedule-fixtures.ts";
 
 const ALBUM = albumHead(60);
 const ALBUM_PATH = `/api/games/card-lab/albums/${ALBUM_ID}`;
@@ -91,6 +92,11 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   [`/api/games/card-lab/items/${itemId(1)}/lineage`]: CARD_LINEAGE,
   [`/api/games/card-lab/items/${itemId(1)}/content`]: "fire-21-1 power=17",
   "/api/games/card-lab/album-placements": pageOf([]),
+  "/api/games/card-lab/schedules": SCHEDULES,
+  [`/api/games/card-lab/schedules/${DAILY.id}`]: DAILY,
+  [`/api/games/card-lab/schedules/${DAILY.id}/runs`]: DAILY_RUNS,
+  "/api/games/card-lab/audit-records": pageOf([]),
+  "/api/games/card-lab/trash-entries": TRASH,
 };
 
 /** P2's page: a long-titled item's shares in every state, the last one revoked. */
@@ -185,6 +191,9 @@ for (const path of [
   EDITOR_WITH_PLAN,
   "/games/card-lab/play-shares",
   "/games/card-lab/operators",
+  "/games/card-lab/schedules",
+  `/games/card-lab/schedules?open=%22schedule%3A${DAILY.id}%22`,
+  "/games/card-lab/trash",
 ]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);
