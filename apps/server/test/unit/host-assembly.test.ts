@@ -103,6 +103,11 @@ describe("assembleHost", () => {
       ["combo.make", "PRODUCTION", "LEAF", "jobs.default"],
       ["deck.make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["card.draw_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["theme.record", "PRODUCTION", "LEAF", "jobs.default"],
+      ["art.generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["art.select", "PRODUCTION", "LEAF", "jobs.default"],
+      ["level.make", "PRODUCTION", "LEAF", "jobs.default"],
+      ["levels.make", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
       "module jobs ITEM",

@@ -200,6 +200,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@erp4/game-bead-bus':
+        specifier: workspace:*
+        version: link:../../games/bead-bus
       '@erp4/game-card-lab':
         specifier: workspace:*
         version: link:../../games/card-lab
