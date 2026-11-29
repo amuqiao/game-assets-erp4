@@ -61,6 +61,8 @@ test("a draw lands five ranked cards; one is recommended and matched agrees with
   expect(results.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
   expect(results.filter((r) => r.recommended)).toHaveLength(1);
   expect(draw.outputs.count).toBe(5);
+  // The outputs keep the ranking's order: `first` is the rank-1 card (what a Job row's thumbnail shows).
+  expect(draw.outputs.first).toEqual({ ref_kind: "ITEM", ref_id: results.find((r) => r.rank === 1)?.item_id });
   const rows = await items(results.map((r) => r.item_id));
   const gradeOf = new Map(rows.map((row) => [row.id, row.grade]));
   for (const r of results) expect(r.matched).toBe(gradeOf.get(r.item_id) === "challenge");
@@ -113,4 +115,6 @@ test("a MATCHED batch selects exactly the target-grade cards of its entries", as
   ).flat();
   expect(batch.result.selected).toEqual(entryItems.filter((i) => i.matched).map((i) => i.item_id));
   expect(batch.outputs.count).toBe(batch.result.selected.length);
+  expect(batch.result.selected.length).toBeGreaterThan(0);
+  expect(batch.outputs.first).toEqual({ ref_kind: "ITEM", ref_id: batch.result.selected[0] });
 });

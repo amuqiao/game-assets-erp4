@@ -1,5 +1,6 @@
-// Vitest global setup of the integration project: one PostgreSQL and one MinIO for the whole run (Testcontainers),
-// handed to test files with `provide` / `inject`. Test files isolate themselves (createTestDatabase, uniqueBucketName).
+// Vitest global setup of the integration, perf and e2e projects: one PostgreSQL and one MinIO for the whole run
+// (Testcontainers), handed to test files with `provide` / `inject`. Test files isolate themselves (createTestDatabase,
+// uniqueBucketName).
 import { MinioContainer } from "@testcontainers/minio";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import type { TestProject } from "vitest/node";

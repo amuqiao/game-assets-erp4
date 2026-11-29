@@ -70,7 +70,7 @@ const query = async <T extends Json>(text: string, values: unknown[] = []) =>
 
 const outputsOf = async (jobId: string) =>
   (
-    await query<{ ref_id: string }>("SELECT ref_id FROM jobs.job_outputs WHERE job_id = $1 ORDER BY ref_id", [jobId])
+    await query<{ ref_id: string }>("SELECT ref_id FROM jobs.job_outputs WHERE job_id = $1 ORDER BY position", [jobId])
   ).map((r) => r.ref_id);
 
 async function items(game: string, body: Json): Promise<Json[]> {
@@ -99,8 +99,9 @@ test("a leaf production stores its items, ranks them by the preference and judge
   ]);
   expect(done.basis.grade_ladder).toMatchObject({ product_id: "note", grades: [{ id: "long" }, { id: "bright" }] });
   expect(done.outputs.count).toBe(3);
-  expect(done.outputs.first).toMatchObject({ ref_kind: "ITEM" });
-  expect(await outputsOf(done.id)).toEqual(ranked.map((i) => i.item_id).sort());
+  // Registered in rank order: `first` is rank 1 (created last here, so not the lowest id).
+  expect(done.outputs.first).toEqual({ ref_kind: "ITEM", ref_id: ranked[0]?.item_id });
+  expect(await outputsOf(done.id)).toEqual(ranked.map((i) => i.item_id));
   const stored = await items("example", { producer_job_id: [done.id], product_id: "note", sort: ["created_at"] });
   const byId = new Map(stored.map((i) => [i.id, i]));
   expect(ranked.map((i) => byId.get(i.item_id)?.attributes.lines)).toEqual([11, 10, 9]);
@@ -175,7 +176,7 @@ test("a MATCHED batch selects the entries' matched items; zero hits succeed with
   const entryItems = (
     await Promise.all(done.result.entries.map(async (e: Json) => (await job("example", e.job_id)).result.items))
   ).flat();
-  expect(await outputsOf(done.id)).toEqual(entryItems.map((i: Json) => i.item_id).sort());
+  expect(await outputsOf(done.id)).toEqual(entryItems.map((i: Json) => i.item_id));
   expect(done.result.selected).toEqual(entryItems.map((i: Json) => i.item_id));
   expect(done.basis.batch_plan).toEqual([
     { title: "一", lines: 12, mood: "CALM", count: 1, preference: "longest", target_grade: "long" },
@@ -239,7 +240,7 @@ test("a failing entry fails the batch; retry reruns only it, reuses the others a
   const c2Item = after[2]?.result.items[0].item_id as string;
   expect(done.result.unavailable).toEqual([c0Item]);
   expect(done.result.selected).toEqual([c1Item, c2Item]);
-  expect(await outputsOf(done.id)).toEqual([c1Item, c2Item].sort());
+  expect(await outputsOf(done.id)).toEqual([c1Item, c2Item]);
   const audit = await query<{ action: string }>(
     "SELECT action FROM audit.records WHERE object_id = $1 ORDER BY created_at",
     [failed.id],

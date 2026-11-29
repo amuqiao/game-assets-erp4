@@ -1,0 +1,131 @@
+// The real backend processes for e2e (ADR-0037 §1): `src/migrate.ts`, then `src/worker.ts` and `src/api.ts` as child
+// processes on a test database and bucket of the shared containers, configured only through their environment (the
+// same strict ERP4_* configuration as development). Each runs in its own temporary directory, so its `var/log` stays
+// out of the repository. Output is kept to explain a process that dies or a test that fails.
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createTestDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
+import { waitUntil } from "@erp4/testkit/jobs";
+
+const entry = (name: "migrate" | "worker" | "api") => fileURLToPath(new URL(`../../src/${name}.ts`, import.meta.url));
+
+/** A port nobody listens on right now (the api's configuration needs a fixed number). */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === "string") throw new Error("no port assigned");
+  return address.port;
+}
+
+interface Running {
+  readonly name: string;
+  readonly child: ChildProcess;
+  readonly exited: Promise<number | null>;
+  output(): string;
+}
+
+function start(name: "migrate" | "worker" | "api", env: NodeJS.ProcessEnv, cwd: string): Running {
+  const child = spawn(process.execPath, [entry(name)], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  const keep = (chunk: Buffer) => {
+    // The tail is enough to explain a failure.
+    output = (output + chunk.toString()).slice(-20_000);
+  };
+  child.stdout?.on("data", keep);
+  child.stderr?.on("data", keep);
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => resolve(code));
+  });
+  return { name, child, exited, output: () => output };
+}
+
+export interface BackendProcesses {
+  /** `http://127.0.0.1:<port>`: the api process. */
+  readonly apiUrl: string;
+  /** The processes' recent output (for failure messages). */
+  output(): string;
+  stop(): Promise<void>;
+}
+
+/**
+ * Migrates a fresh database and bucket with the migrate process, starts the worker and api processes and waits (with a
+ * deadline) until the api answers and reports the worker UP.
+ */
+export async function startBackend(options: { readonly readyTimeoutMs: number }): Promise<BackendProcesses> {
+  const testDb: TestDatabase = await createTestDatabase();
+  const { s3 } = testServices();
+  const port = await freePort();
+  const apiUrl = `http://127.0.0.1:${port}`;
+  // Nothing from the developer's shell configures these processes: only the variables below.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("ERP4_")));
+  const env: NodeJS.ProcessEnv = {
+    ...inherited,
+    ERP4_DATABASE_URL: testDb.url,
+    ERP4_S3_ENDPOINT: s3.endpoint,
+    ERP4_S3_REGION: s3.region,
+    ERP4_S3_FORCE_PATH_STYLE: "true",
+    ERP4_S3_BUCKET: uniqueBucketName(),
+    ERP4_S3_ACCESS_KEY_ID: s3.accessKeyId,
+    ERP4_S3_SECRET_ACCESS_KEY: s3.secretAccessKey,
+    ERP4_WEB_PORT: String(await freePort()),
+    ERP4_API_HOST: "127.0.0.1",
+    ERP4_API_PORT: String(port),
+    ERP4_API_URL: apiUrl,
+    ERP4_PLAY_PORT: String(await freePort()),
+    ERP4_DEV_ENDPOINTS: "false",
+    ERP4_LOG_LEVEL: "warn",
+    ERP4_JOBS_COMPUTE_THREADS: "1",
+  };
+  const cwd = mkdtempSync(join(tmpdir(), "erp4-e2e-"));
+  const running: Running[] = [];
+  const output = () => running.map((r) => `--- ${r.name} ---\n${r.output()}`).join("\n");
+
+  const stop = async () => {
+    await Promise.all(
+      running.map(async (r) => {
+        if (r.child.exitCode === null && r.child.signalCode === null) r.child.kill("SIGTERM");
+        await r.exited;
+      }),
+    );
+    await testDb.drop();
+    rmSync(cwd, { recursive: true, force: true });
+  };
+
+  try {
+    const migrate = start("migrate", env, cwd);
+    running.push(migrate);
+    const code = await migrate.exited;
+    if (code !== 0) throw new Error(`migrate exited with ${code}\n${output()}`);
+
+    running.push(start("worker", env, cwd), start("api", env, cwd));
+    await waitUntil(
+      async () => {
+        const dead = running.find((r) => r.name !== "migrate" && r.child.exitCode !== null);
+        if (dead !== undefined) throw new Error(`${dead.name} exited with ${dead.child.exitCode}`);
+        // Refused while the api is still starting: not an answer yet.
+        const response = await fetch(`${apiUrl}/api/system-status`).catch(() => null);
+        if (response === null || response.status !== 200) return false;
+        const status = (await response.json()) as { worker: { status: string } };
+        return status.worker.status === "UP";
+      },
+      options.readyTimeoutMs,
+      "api answering with the worker UP",
+    ).catch((error: unknown) => {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${output()}`);
+    });
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { apiUrl, output, stop };
+}

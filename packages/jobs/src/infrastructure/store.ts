@@ -113,8 +113,9 @@ export async function insertOutputs(tx: Tx, jobId: string, outputs: readonly Out
   if (outputs.length === 0) return;
   await db(tx)
     .insert(jobOutputs)
-    .values(outputs.map((o) => ({ job_id: jobId, ref_kind: o.ref_kind, ref_id: o.ref_id })))
-    .onConflictDoNothing();
+    // The registrant's order is kept as `position` (ADR-0012 §2): `first` is position 0.
+    .values(outputs.map((o, position) => ({ job_id: jobId, ref_kind: o.ref_kind, ref_id: o.ref_id, position })))
+    .onConflictDoNothing({ target: [jobOutputs.job_id, jobOutputs.ref_kind, jobOutputs.ref_id] });
 }
 
 export async function readJob(tx: Tx, id: string): Promise<JobRow | undefined> {
@@ -380,15 +381,6 @@ export async function attemptsByIds(tx: Tx, ids: readonly string[]): Promise<Att
   return rows.map(asAttempt);
 }
 
-export async function countOutputs(tx: Tx, jobId: string): Promise<{ count: number; first: OutputRef | null }> {
-  const rows = await db(tx)
-    .select({ ref_kind: jobOutputs.ref_kind, ref_id: jobOutputs.ref_id })
-    .from(jobOutputs)
-    .where(eq(jobOutputs.job_id, jobId))
-    .orderBy(asc(jobOutputs.ref_kind), asc(jobOutputs.ref_id));
-  return { count: rows.length, first: rows[0] ?? null };
-}
-
 export async function readInputs(tx: Tx, jobId: string): Promise<InputRef[]> {
   const rows = await db(tx).select().from(jobInputs).where(eq(jobInputs.job_id, jobId));
   return rows.map((r) => ({ role: r.role, ref_kind: r.ref_kind as InputRef["ref_kind"], ref_id: r.ref_id }));
@@ -543,7 +535,7 @@ export async function readInputsOf(tx: Tx, jobIds: readonly string[]): Promise<M
   return byJob;
 }
 
-/** The number of outputs of these Jobs and the first one (by kind, then id), by Job id. */
+/** The number of outputs of these Jobs and the first one (the lowest `position`), by Job id. */
 export async function readOutputsOf(
   tx: Tx,
   jobIds: readonly string[],
@@ -559,7 +551,7 @@ export async function readOutputsOf(
   const result = await db(tx).execute<{ job_id: string; n: number; ref_kind: string; ref_id: string }>(sql`
     SELECT DISTINCT ON (job_id) job_id, count(*) OVER (PARTITION BY job_id)::int AS n, ref_kind, ref_id
     FROM jobs.job_outputs WHERE job_id IN (${ids})
-    ORDER BY job_id, ref_kind, ref_id`);
+    ORDER BY job_id, position`);
   for (const r of result.rows) byJob.set(r.job_id, { count: r.n, first: { ref_kind: r.ref_kind, ref_id: r.ref_id } });
   return byJob;
 }

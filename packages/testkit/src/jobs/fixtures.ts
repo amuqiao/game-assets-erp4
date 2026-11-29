@@ -64,8 +64,12 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...version,
     type: "fixture.ok",
     title: "夹具：成功",
-    description: "Doubles a value; may record spending and an output.",
-    params: z.strictObject({ value: z.int(), cost_micros: z.int().min(1).optional() }),
+    description: "Doubles a value; may record spending; registers `outputs` in order (default: one output).",
+    params: z.strictObject({
+      value: z.int(),
+      cost_micros: z.int().min(1).optional(),
+      outputs: z.array(z.string()).min(1).optional(),
+    }),
     result: Value,
     errors: [],
     async execute(ctx, params) {
@@ -81,7 +85,8 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
       return { value: params.value * 2 };
     },
     async commit(_tx, success) {
-      return { result: success.result, outputs: [{ ref_kind: "ITEM", ref_id: `item-${success.job_id}` }] };
+      const refs = success.params.outputs ?? [`item-${success.job_id}`];
+      return { result: success.result, outputs: refs.map((ref_id) => ({ ref_kind: "ITEM" as const, ref_id })) };
     },
   });
 

@@ -126,9 +126,13 @@ export const jobOutputs = jobsSchema.table(
       .references(() => jobs.id),
     ref_kind: text("ref_kind").notNull(),
     ref_id: text("ref_id").notNull(),
+    /** The order the registrant gave its outputs, from 0; `first` is position 0's reference. */
+    position: integer("position").notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.job_id, t.ref_kind, t.ref_id] }),
+    unique("job_outputs_job_position").on(t.job_id, t.position),
+    check("job_outputs_position", sql`${t.position} >= 0`),
     index("job_outputs_ref_idx").on(t.ref_kind, t.ref_id),
   ],
 );

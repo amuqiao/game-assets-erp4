@@ -47,7 +47,7 @@ export const Job = z
     /** The frozen basis: chosen preference / allocator / provider and model, rule snapshot, code fingerprint. */
     basis: JsonObject,
     inputs: z.array(z.strictObject({ role: z.string(), ref_kind: RefKindSchema, ref_id: z.string() })),
-    /** From `job_outputs`; `first` by reference kind then id. */
+    /** From `job_outputs`; `first` is the registrant's first output (lowest `position`). */
     outputs: z.strictObject({
       count: z.int32().min(0),
       first: z.strictObject({ ref_kind: RefKindSchema, ref_id: z.string() }).nullable(),
