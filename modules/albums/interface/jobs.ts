@@ -67,7 +67,8 @@ const allocationBasis = (basis: Basis): AllocationBasis => ({
 export interface AlbumsJobDeps {
   readonly deps: AlbumsDeps;
   readonly database: Pick<Database, "transaction">;
-  readonly zip: (entries: readonly PackEntry[]) => Uint8Array;
+  /** Packs the export's entries with the leaf's `compute` (the thread pool, aborted with the leaf's signal). */
+  readonly zip: (compute: FilesLeafContext<unknown>["compute"], entries: readonly PackEntry[]) => Promise<Uint8Array>;
 }
 
 export function albumsJobTypes({ deps, database, zip }: AlbumsJobDeps) {
@@ -108,7 +109,11 @@ export function albumsJobTypes({ deps, database, zip }: AlbumsJobDeps) {
     execute: (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) =>
       runExport(
         { ...deps, database },
-        { writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes), zip },
+        {
+          writeFile: (name, mediaType, bytes) => ctx.writeFile(name, mediaType, bytes),
+          zip: (entries) => zip((task, input) => ctx.compute(task, input), entries),
+          signal: ctx.signal,
+        },
         gameOf(ctx.game_id),
         params,
         { album_revision: ctx.basis.album_revision as number } satisfies ExportBasis,
