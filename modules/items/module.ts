@@ -46,6 +46,7 @@ import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
 import { ladderStore } from "./infrastructure/ladder-store.ts";
+import { itemTrashStore } from "./infrastructure/trash-store.ts";
 import { gradeLadderChecker } from "./interface/config-checkers.ts";
 import { type ItemsUseCases, itemsRoutes } from "./interface/routes.ts";
 import { itemTrashKind } from "./interface/trash-kind.ts";
@@ -76,7 +77,14 @@ export function itemsParts(options: ItemsPartsOptions) {
   const ledger = blobLedger();
   const catalog = catalogs(options.registry, options.games);
   const create: CreateDeps = { catalogs: catalog, items, ladders, ledger, audit: options.audit };
-  const queries: QueryDeps = { catalogs: catalog, items, ladders, errors: options.errors };
+  const trash = itemTrashStore();
+  const queries: QueryDeps = {
+    catalogs: catalog,
+    items,
+    ladders,
+    errors: options.errors,
+    references: options.references,
+  };
   const deps: ItemsDeps = {
     registry: options.registry,
     errors: options.errors,
@@ -84,6 +92,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     items,
     ladders,
     ledger,
+    trash,
     audit: options.audit,
     references: options.references,
     jobs: options.jobs,

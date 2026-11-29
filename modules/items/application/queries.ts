@@ -1,7 +1,16 @@
 // Item reads (ADR-0007 §2–§4, ADR-0024 §2–§5, ADR-0040 §2.3): `:search` and `:count` validated against the product's
 // declaration (conditions, sort attribute, title sort) and compiled by infrastructure; one item, its lineage, its
 // files, and a product's grade ladder.
-import { AppError, type BlobRef, type ErrorRegistry, etagOf, type Page, pageResult, type Tx } from "@erp4/platform";
+import {
+  AppError,
+  type BlobRef,
+  type ErrorRegistry,
+  etagOf,
+  type Page,
+  pageResult,
+  type References,
+  type Tx,
+} from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type {
   CandidateFacts,
@@ -28,6 +37,8 @@ export interface QueryDeps {
   readonly items: ItemStore;
   readonly ladders: LadderStore;
   readonly errors: ErrorRegistry;
+  /** Every holder of items (the `delete` action, judged as deletion judges). */
+  readonly references: References;
 }
 
 type Filters = Pick<

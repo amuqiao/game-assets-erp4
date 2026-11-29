@@ -2,7 +2,7 @@
 
 件、原件、来源、档位（细节层）。规则与理由以 [ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md)、[ADR-0024](../../docs/adr/0024-items-lineage-thumbnails.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.3、§2.3 为准。
 
-> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。M5 第 1 步写了合同与桩：I8、I9、L1、L3–L5、D1 的路由（委派给 `application/` 里抛 `Not implemented: M5 2X` 的用例）、服务方法 `countStock`（2A）、回收站种类 `ITEM`（2B）、配置检查器 `GRADE_LADDER_INVALID`（2C）、阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`（迁移 `0012_grade_ladders_runtime.sql`）。I10（`items:export`，`items.export` Job 类型）的合同与用例桩也已加入（2E 实现）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
+> 状态：M2 第 2 步。表、用例、服务与 I2–I7、I11、L2 已实现；件删除、回收站、阶梯保存与试算、原件回收定时在 M5。M5 第 1 步写了合同与桩：I8、I9、L1、L3–L5、D1 的路由（委派给 `application/` 里抛 `Not implemented: M5 2X` 的用例）、服务方法 `countStock`（2A）、回收站种类 `ITEM`（2B，已实现，见下「回收站种类」）、配置检查器 `GRADE_LADDER_INVALID`（2C）、阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`（迁移 `0012_grade_ladders_runtime.sql`）。I10（`items:export`，`items.export` Job 类型）的合同与用例桩也已加入（2E 实现）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
 ## 入口
 
@@ -44,8 +44,19 @@
 | I6 / I7 | `…/content`、`…/report` | 经对象存储流式转发；`ETag: "<sha256>"`、`Cache-Control: private, max-age=31536000, immutable`、`Content-Disposition`（「件-<名称>-<短码>.<扩展名>」，报告名带「-报告」，未知媒体类型扩展名为 `bin`）；`If-None-Match`（弱比较，`*` 亦可）命中 → `304`；对象不在 → `404 ITEM_CONTENT_MISSING`；无报告 → `404 ITEM_HAS_NO_REPORT` |
 | I11 | `POST /api/games/{game_id}/items:import` | `multipart/form-data`：`metadata`（JSON 字段）、`content`、可选 `report`（文件部分，部分的 `Content-Type` 即媒体类型）。顺序：登记台账（独立事务）→ 写对象 → 建件事务（导入键 advisory lock → 同键同内容 `200`、异内容 `409 IMPORT_KEY_CONFLICT` → 阶梯行 `FOR SHARE` → 来源件 `FOR SHARE` → 建件）；`validate_content` 在登记前执行；单个文件超过上限 `413`；记操作记录 `ITEM_IMPORT` |
 | L2 | `GET /api/games/{game_id}/grade-ladders/{product_id}` | `GradeLadder` + `ETag`（修订号、代码默认摘要与规则摘要）；无规则 `source = NONE`；`tombstones = []`、`updated_at = null`（运行时保存在 M5） |
+| I8 | `DELETE /api/games/{game_id}/items/{item_id}` | 件行 `FOR UPDATE` → 不存在 404、已删 `ITEM_DELETED` → 持有者（本模块的未删派生件 + 平台 `references.holders`：未删的册、未完成 Job 的原料）→ 有则 409 `ITEM_HAS_HOLDERS` + `holders[]`（每个持有者一次，派生件在前）→ `deleted_at = now()`、代次 +1、`ITEM_DELETE`（M5 2B，`application/delete-items.ts`） |
+| I9 | `POST /api/games/{game_id}/items:batch-delete` | 一个事务：先按 id 一次 `FOR UPDATE` 锁全本批件，再按本批内的来源关系排成「产物在前」（同级保持请求顺序），每项一个保存点，207 按请求顺序；每项同 I8 |
 
-`actions`：`delete` 只判本模块自己的持有者（未删的派生件）与已删；Job 原料、册等其他模块的持有者随 M5 的删除接口接入。`play` 看游戏是否有声明该产品、用途含 `PLAY` 的试玩器。
+`actions`：`delete` 与删除同一判定（`heldIds`：未删派生件 + `references.holders`，每页每检查器一次查询）与已删。`play` 看游戏是否有声明该产品、用途含 `PLAY` 的试玩器。
+
+## 回收站种类 `ITEM`（M5 2B，`interface/trash-kind.ts` → `application/trash-items.ts`，SQL 在 `infrastructure/trash-store.ts`）
+
+| 成员 | 说明 |
+| --- | --- |
+| `list` | 已删件按 `deleted_at`（同时刻按 id，同向）取前 `limit` 条与总数；`q` 同 `items:search`（标题属性或 ≥6 位 id 后缀）；`actions.restore` 直接来源有在回收站的 → `TRASH_SOURCE_MISSING`，`actions.purge` 有持有者 → `ITEM_HAS_HOLDERS` |
+| `order` | 锁序 阶梯行 → 件 → 册行 → 格：清除先读本批件与其全部后代（递归，含已删）所在产品，按 `(game_id, product_id)` 对阶梯行 `FOR SHARE`（再读一次后代，有新产品再补锁，直到不变），再按 id `FOR UPDATE` 本批件；恢复只锁件。恢复「来源在前」，清除「产物在前」 |
+| `restore` | 不存在 404 → 不在回收站 `TRASH_NOT_DELETED` → 代次不符 `TRASH_GENERATION_MISMATCH` → 直接来源在回收站（行在且已删）`TRASH_SOURCE_MISSING`（已清除的来源不挡）→ `deleted_at = NULL`（代次不变）、`ITEM_RESTORE` |
+| `purge` | 同上三项判定 → 持有者 `ITEM_HAS_HOLDERS` + `holders[]` → 删行（自己的来源链接随之删除，指向它的链接保留，读出 `{ id, purged: true }`）→ 同事务按各自阶梯重判它的全部后代（条件可经来源路径读它的属性）→ 原件与报告若已无任何件行引用，台账记 `unreferenced_since = now()` → `ITEM_PURGE`（前快照含属性） |
 
 ## 表（迁移 `migrations/sql/0003_items.sql`、`0004_items_fillfactor.sql`）
 
