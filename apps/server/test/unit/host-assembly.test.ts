@@ -133,6 +133,7 @@ describe("assembleHost", () => {
       // queue, the item export one at a time, the albums object actions on their partitioned queues), then the games'
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
+      ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["images.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
       ["items.export", "PLAIN", "LEAF", "items.export"],
@@ -168,6 +169,7 @@ describe("assembleHost", () => {
       "module albums ALBUM after [ITEM]",
     ]);
     expect(host.assembled.configCheckers.map((c) => `${c.owner} ${c.value.code}`)).toEqual([
+      "module images IMAGE_PROVIDER_NOT_SET",
       "module items GRADE_LADDER_INVALID",
       "module schedules SCHEDULE_DEFINITION_INVALID",
     ]);
@@ -183,6 +185,7 @@ describe("assembleHost", () => {
     // The maintenance schedules (ADR-0017 §3): temporary files hourly, the rest daily; wired in M5 step 3.
     expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope} ${s.value.cron}`)).toEqual([
       "module jobs purge_files PLATFORM 0 * * * *",
+      "module audit purge_expired GAME 30 3 * * *",
       "module images purge_evidence GAME 0 4 * * *",
       "module items reclaim_blobs PLATFORM 30 3 * * *",
     ]);
@@ -236,6 +239,7 @@ describe("game Job types", () => {
     });
     expect(host.types.map((t) => t.type)).toEqual([
       "jobs.purge_files",
+      "audit.purge_expired",
       "images.generate",
       "images.purge_evidence",
       "items.export",

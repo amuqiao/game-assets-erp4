@@ -3,6 +3,15 @@
 
 export { type Audit, type AuditEntry, type BusinessSnapshot, createAudit } from "./audit/audit.ts";
 export {
+  type AuditRecordFilter,
+  type AuditRecordOrder,
+  type AuditRecordRow,
+  auditRecordsAfter,
+  countAuditRecords,
+  deleteAuditRecordsBefore,
+  listAuditRecords,
+} from "./audit/queries.ts";
+export {
   ConfigError,
   ENV_PREFIX,
   type Environment,
