@@ -19,13 +19,16 @@ import {
   createDatabase,
   createErrorRegistry,
   createLogger,
+  createS3Storage,
   type Database,
   type ErrorRegistry,
   PLATFORM_ERRORS,
   runInContext,
+  type S3Storage,
+  type S3StorageOptions,
 } from "@erp4/platform";
 import pg from "pg";
-import { migrateDatabase } from "../environment.ts";
+import { migrateDatabase, testServices, uniqueBucketName } from "../environment.ts";
 import { createTestClock, type TestClock } from "./clock.ts";
 import { FIXTURE_ERRORS, fixtureQueues, fixtureTypes } from "./fixtures.ts";
 import { createProbe, FIXTURE_SQL, type Probe } from "./probe.ts";
@@ -63,6 +66,15 @@ export interface EngineParts {
   readonly clock: TestClock;
   readonly engine: JobEngine;
   readonly audit: Audit & { readonly entries: AuditEntry[] };
+  /** The engine's object storage: a bucket of its own, created by `ensureBucket()` in tests that write files. */
+  readonly storage: S3Storage;
+  /** What a worker in another process needs to reach the same bucket. */
+  readonly storageOptions: S3StorageOptions;
+}
+
+/** A bucket of its own on the shared MinIO (inside the integration project, whose global setup provides it). */
+export function testStorageOptions(): S3StorageOptions {
+  return { ...testServices().s3, forcePathStyle: true, bucket: uniqueBucketName() };
 }
 
 export interface EnginePartsOptions {
@@ -70,6 +82,8 @@ export interface EnginePartsOptions {
   readonly codeVersion?: string;
   readonly types?: (defaults: AnyJobType[]) => AnyJobType[];
   readonly queues?: readonly QueueDeclaration[];
+  /** Defaults to a fresh bucket on the shared MinIO (`testStorageOptions`). */
+  readonly storage?: S3StorageOptions;
   readonly engine?: Partial<
     Pick<JobEngineOptions, "recheckMs" | "executorId" | "scanners" | "computeThreads" | "minuteSchedule">
   >;
@@ -81,6 +95,8 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const probe = createProbe(options.databaseUrl);
   const audit = recordingAudit();
   const clock = createTestClock();
+  const storageOptions = options.storage ?? testStorageOptions();
+  const storage = createS3Storage(storageOptions);
   const defaults = fixtureTypes({
     probe,
     clock,
@@ -91,6 +107,7 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
     databaseUrl: options.databaseUrl,
     logger: createLogger({ level: "error" }),
     audit,
+    storage,
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 2,
@@ -99,7 +116,7 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   });
   engine.register({ types: options.types?.(defaults) ?? defaults, queues: options.queues ?? fixtureQueues() });
   engine.freeze(fixtureErrorRegistry());
-  return { database, probe, engine, audit, clock };
+  return { database, probe, engine, audit, clock, storage, storageOptions };
 }
 
 export type Submission = Partial<Omit<SubmitRequest, "type" | "params">>;

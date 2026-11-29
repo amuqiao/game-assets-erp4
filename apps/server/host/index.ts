@@ -97,6 +97,7 @@ export function assembleHost(options: HostOptions): Host {
     databaseUrl: options.engine.databaseUrl,
     logger: platform.logger,
     audit: platform.audit,
+    storage: platform.storage,
     computeThreads: options.engine.computeThreads,
     ...(options.engine.applicationName === undefined ? {} : { applicationName: options.engine.applicationName }),
     ...(options.engine.queuePollingMs === undefined ? {} : { queuePollingMs: options.engine.queuePollingMs }),

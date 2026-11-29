@@ -1,5 +1,5 @@
 // Admission (ADR-0014 §3) in the caller's transaction: a known idempotency key replays (before any business check),
-// then the parameters, the type's admission hook (business checks and locks of the module that registered the type,
+// then the object-action entry check, the parameters, the caller's precheck, the type's admission hook (business checks and locks of the module that registered the type,
 // returning its part of the basis and the inputs), the Job, its first attempt, its neutral inputs and the DBOS enqueue
 // — so the Job runs only if the transaction commits. `validate_only` runs the same use case in a rolled-back savepoint.
 import {
@@ -170,16 +170,21 @@ export async function admit(core: EngineCore, tx: Tx, request: SubmitRequest): P
  * rows and the enqueue (skipped when validating, whose savepoint is rolled back anyway).
  */
 async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue: boolean): Promise<Admitted> {
-  // Declared in M3 step 1 (the object-action entry and the caller's precheck); the engine honours them from M3 step 3.
-  if (request.via_object_action !== undefined || request.precheck !== undefined)
-    throw new AppError("NOT_IMPLEMENTED", { detail: "对象动作提交入口与调用方前置检查在 M3 第 3 步实现" });
-  typeFor(core, request, "root");
+  const type = typeFor(core, request, "root");
+  if (request.via_object_action === true && (type.kind !== "OBJECT_ACTION" || request.target === undefined))
+    throw new Error(`Only an object-action type with a target is submitted through an object action (${type.type})`);
+  // A known key replays first: the same key through POST /jobs may answer an existing object-action Job (ADR-0014 §3).
   const key = request.idempotency_key;
   if (key !== undefined) {
     const existing = await store.findByIdempotencyKey(tx, request.game_id, key);
     if (existing !== undefined) return replayOrConflict(core, existing, request);
   }
+  // An object-action type is admitted only through its object's action endpoint (ADR-0014 §2, ADR-0010 §2).
+  if (type.kind === "OBJECT_ACTION" && request.via_object_action !== true)
+    throw new AppError("JOB_TYPE_NOT_SUBMITTABLE", { detail: `${type.type} 只能经对象动作提交` });
   const prepared = prepare(core, request, "root");
+  // The caller's preconditions (`If-Match`, the object's state): after the replay, before the type's hook.
+  await request.precheck?.(tx);
   const decision = (await prepared.type.admit?.(tx, {
     game_id: request.game_id,
     type: prepared.type.type,

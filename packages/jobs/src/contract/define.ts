@@ -226,8 +226,8 @@ export interface FilesLeafContext<P> extends LeafContext<P> {
 }
 
 /**
- * A leaf type whose execution produces temporary files (exports, ADR-0026 §5). Declared in M3 step 1; the engine
- * accepts it in its registry and runs it from M3 step 3 (until then it is not part of `JobType`).
+ * A leaf type whose execution produces temporary files (exports, ADR-0026 §5). Its `result` describes `value` only and
+ * must be an object schema without a `files` key: the engine adds the shell's `files[]` next to the type's own fields.
  */
 export interface FilesLeafJobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>>
   extends JobTypeBase<P, R, S> {
@@ -260,6 +260,7 @@ export interface OrchestratedJobType<
 
 export type JobType<P extends z.ZodObject = z.ZodObject, R extends z.ZodType = z.ZodType, S = z.input<R>> =
   | LeafJobType<P, R, S>
+  | FilesLeafJobType<P, R, S>
   | OrchestratedJobType<P, R, S>;
 
 // biome-ignore lint/suspicious/noExplicitAny: a registry holds types of every parameter, result and execution shape.
@@ -270,8 +271,16 @@ export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.inpu
   type: LeafJobType<P, R, S>,
 ): LeafJobType<P, R, S>;
 export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
+  type: FilesLeafJobType<P, R, S>,
+): FilesLeafJobType<P, R, S>;
+export function defineJob<P extends z.ZodObject, R extends z.ZodType, S = z.input<R>>(
   type: OrchestratedJobType<P, R, S>,
 ): OrchestratedJobType<P, R, S>;
 export function defineJob(type: AnyJobType): AnyJobType {
   return type;
+}
+
+/** Whether a type's leaf execution writes temporary files (`FilesLeafJobType`). */
+export function writesFiles(type: AnyJobType): type is FilesLeafJobType {
+  return type.execution === "LEAF" && "files" in type && type.files === true;
 }

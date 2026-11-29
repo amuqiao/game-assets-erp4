@@ -3,10 +3,11 @@
 // registry check; every other call throws until then. The api process `connect`s (a DBOS client for admission,
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
-import type { Audit, Database, ErrorRegistry, Logger, Tx } from "@erp4/platform";
+import type { Audit, Database, ErrorRegistry, Logger, ObjectStorage, Tx } from "@erp4/platform";
 import { type Admitted, admit, type SubmitRequest, validate } from "./application/admission.ts";
 import * as commands from "./application/commands.ts";
 import type { EngineCore } from "./application/core.ts";
+import { type OpenedFile, openFile, type PurgeReport, purgeExpiredFiles } from "./application/files.ts";
 import {
   heartbeat,
   type MaintenanceScanner,
@@ -51,6 +52,8 @@ export interface JobEngineOptions {
   readonly databaseUrl: string;
   readonly logger: Logger;
   readonly audit: Audit;
+  /** Object storage for a Job's temporary files (written by leaf executions, read by J12, ADR-0018). */
+  readonly storage: ObjectStorage;
   /** Scopes workflows, queues and schedules in the DBOS tables; api and worker must agree. */
   readonly applicationName?: string;
   /** Fixed per worker so a restarted worker recovers its own workflows (single worker, roadmap 待议). */
@@ -108,6 +111,16 @@ export interface JobEngine {
     refKind: string,
     refIds: readonly string[],
   ): Promise<{ readonly ref_id: string; readonly job_id: string; readonly title: string }[]>;
+  /**
+   * J12: a temporary file's bytes (ADR-0018 §2). JOB_FILE_NOT_FOUND when the Job has no file of that name,
+   * JOB_FILE_EXPIRED once `expires_at` passed (also after its physical deletion).
+   */
+  openFile(tx: Tx, jobId: string, name: string): Promise<OpenedFile>;
+  /**
+   * Deletes expired temporary files and unregistered objects past the time to live (ADR-0018 §4). A use case until M5
+   * registers it as a platform system schedule; not part of the minute task.
+   */
+  purgeExpiredFiles(): Promise<PurgeReport>;
   /** The worker heartbeats the minute task writes (`GET /api/system-status`). */
   workerHeartbeats(tx: Tx): Promise<WorkerHeartbeat[]>;
   /** api process: the DBOS client. */
@@ -167,6 +180,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         fingerprints: new Map(types.map((t) => [t.type, fingerprintOf(t)])),
         logger: options.logger,
         audit: options.audit,
+        storage: options.storage,
         now: options.now ?? (() => new Date()),
         client: () => {
           if (client === undefined)
@@ -192,6 +206,8 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     listJobs: async (tx, filter, sort, page) => listJobs(frozen(), tx, filter, sort, page),
     attemptSteps: async (attempt) => attemptSteps(frozen(), attempt),
     inputHolders: async (tx, refKind, refIds) => inputHolders(frozen(), tx, refKind, refIds),
+    openFile: async (tx, jobId, name) => openFile(frozen(), tx, jobId, name),
+    purgeExpiredFiles: async () => purgeExpiredFiles(frozen()),
     workerHeartbeats: async (tx) => {
       frozen();
       return readWorkerHeartbeats(tx);

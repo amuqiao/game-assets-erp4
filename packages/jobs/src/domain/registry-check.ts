@@ -1,6 +1,7 @@
 // Engine assembly checks (ADR-0013 §4, ADR-0015 §3): every problem of the type and queue registry, reported at once.
+import { z } from "zod";
 import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
-import { isLimitedQueue, isPartitionedQueue } from "../contract/define.ts";
+import { isLimitedQueue, isPartitionedQueue, writesFiles } from "../contract/define.ts";
 
 export const JOB_TYPE_NAME = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
@@ -52,6 +53,9 @@ export function registryProblems(
       problems.push(`${at}: timeout_ms must be a positive integer`);
     for (const code of type.errors)
       if (!isRegisteredError(code)) problems.push(`${at}: error code ${code} is not registered`);
+    // The shell adds `files[]` next to a file-writing type's own fields (ADR-0014 §6).
+    if (writesFiles(type) && !(type.result instanceof z.ZodObject && !("files" in type.result.shape)))
+      problems.push(`${at}: a file-writing type's result must be an object schema without a files key`);
     if (type.execution === "LEAF") {
       const retry = type.retry;
       if (retry !== undefined) {

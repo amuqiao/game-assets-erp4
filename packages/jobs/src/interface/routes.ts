@@ -32,6 +32,7 @@ import type { AttemptView, JobView, StepView } from "../application/queries.ts";
 import { JobStateSchema, JobVisibilitySchema, RefKindSchema } from "../contract/schemas.ts";
 import type { JobEngine } from "../engine.ts";
 import type { JobFilter, JobSort, JobSortKey } from "../infrastructure/store.ts";
+import { attachmentDisposition } from "./disposition.ts";
 import { Binary, Job, JobAttempt, JobRetry, JobSubmission } from "./schemas.ts";
 
 const TAG = "jobs";
@@ -77,7 +78,16 @@ const submitHeaders = clientHeaders.extend({ "idempotency-key": z.string().min(1
 export interface JobRouteDeps {
   readonly engine: Pick<
     JobEngine,
-    "types" | "validate" | "admit" | "readJob" | "listJobs" | "readAttempts" | "attemptSteps" | "cancel" | "retry"
+    | "types"
+    | "validate"
+    | "admit"
+    | "readJob"
+    | "listJobs"
+    | "readAttempts"
+    | "attemptSteps"
+    | "cancel"
+    | "retry"
+    | "openFile"
   >;
   readonly database: Pick<Database, "transaction">;
   readonly registry: Pick<FrozenRegistry, "game" | "games">;
@@ -407,10 +417,21 @@ export function jobRoutes(deps: JobRouteDeps): ModuleRoute[] {
           ...problemResponses(404, 410),
         },
       },
-      handler: async (request) => {
-        requireGame(request.params.game_id);
-        // Only on the `m3` branch: the download (job_files lookup, expires_at → 410, streaming) is M3 step 3.
-        throw new AppError("NOT_IMPLEMENTED", { detail: "J12 在 M3 第 3 步实现" });
+      handler: async (request, reply) => {
+        const gameId = requireGame(request.params.game_id);
+        const { job_id: jobId, name } = request.params;
+        const file = await database.transaction(async (tx) => {
+          await jobIn(tx, gameId, jobId);
+          return engine.openFile(tx, jobId, name);
+        });
+        return (
+          reply
+            .type(file.media_type)
+            .header("content-length", file.size_bytes)
+            .header("content-disposition", attachmentDisposition(file.name))
+            // The schema shows the bytes as an OpenAPI binary string; Fastify streams the object's body.
+            .send(file.body as unknown as string)
+        );
       },
     }),
   ];

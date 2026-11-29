@@ -5,15 +5,18 @@
 // failure, the deadline, a closed tree) is kept in the attempt's closure and wins over whatever the code returns.
 import { AppError, type RequestContext, runInContext } from "@erp4/platform";
 import type { ComputeTask } from "@erp4/sdk";
-import type {
-  AnyJobType,
-  ChildrenOutcome,
-  InputRef,
-  LeafContext,
-  LeafJobType,
-  OrchestratedJobType,
-  OrchestrationContext,
-  SuccessOutput,
+import {
+  type AnyJobType,
+  type ChildrenOutcome,
+  type FilesLeafJobType,
+  type InputRef,
+  type JobFile,
+  type LeafContext,
+  type LeafJobType,
+  type OrchestratedJobType,
+  type OrchestrationContext,
+  type SuccessOutput,
+  writesFiles,
 } from "../contract/define.ts";
 import { seedOf } from "../domain/canonical.ts";
 import { COST_UNKNOWN, failureOf, type StoredError, storedErrorOf } from "../domain/failure.ts";
@@ -25,6 +28,7 @@ import * as store from "../infrastructure/store.ts";
 import { isTransientDatabaseError } from "../infrastructure/transient.ts";
 import { awaitChildren, type ParentAttempt, submitChild, type WaitResult } from "./children.ts";
 import { allowedCodes, cancelWorkflows, type EngineCore } from "./core.ts";
+import { fileWriter, registerFiles } from "./files.ts";
 import { closeSubtree, failSubtree, guardAttempt } from "./tree.ts";
 
 export interface RuntimeDeps {
@@ -57,9 +61,12 @@ type Running = Extract<Started, { kind: "run" }>;
 /** Parsed parameters (every type's `params` is a zod object). */
 type Params = Record<string, unknown>;
 
-/** How the attempt ends. */
+/** A leaf type: plain or writing temporary files. */
+type AnyLeafType = LeafJobType | FilesLeafJobType;
+
+/** How the attempt ends; a file-writing leaf's success carries the files it wrote (registered on success). */
 type Outcome =
-  | { readonly kind: "succeeded"; readonly result: unknown }
+  | { readonly kind: "succeeded"; readonly result: unknown; readonly files?: readonly JobFile[] }
   | { readonly kind: "failed"; readonly error: StoredError }
   | { readonly kind: "closed" };
 
@@ -82,7 +89,7 @@ class CommitRefused extends Error {
 
 /** One leaf execution, as its step records it. */
 type Execution =
-  | { readonly kind: "ok"; readonly result: unknown }
+  | { readonly kind: "ok"; readonly result: unknown; readonly files?: readonly JobFile[] }
   | { readonly kind: "err"; readonly error: StoredError; readonly retryable: boolean }
   | { readonly kind: "closed" };
 
@@ -187,6 +194,7 @@ export function createRuntime(deps: RuntimeDeps) {
     attempt: number,
     run: Running,
     result: unknown,
+    files: readonly JobFile[] | undefined,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: StoredError }> {
     let verdict: { readonly kind: "done"; readonly workflows: readonly string[] } | { readonly kind: "timeout" };
     try {
@@ -216,6 +224,14 @@ export function createRuntime(deps: RuntimeDeps) {
               new AppError("INTERNAL_ERROR", { detail: "commit result does not match its schema" }),
             );
           output = { ...output, result: parsed.data };
+        }
+        // The type's result is checked; the engine adds the shell's files[] next to its fields (ADR-0014 §6).
+        if (files !== undefined) {
+          if (typeof output.result !== "object" || output.result === null || Array.isArray(output.result))
+            throw new CommitRefused(
+              new AppError("INTERNAL_ERROR", { detail: "a file-writing type's result is not an object" }),
+            );
+          output = { ...output, result: { ...output.result, files: await registerFiles(tx, jobId, files, now) } };
         }
         await store.insertOutputs(tx, jobId, output.outputs ?? []);
         // Optional children still running when the parent ends are closed with it.
@@ -263,7 +279,7 @@ export function createRuntime(deps: RuntimeDeps) {
 
   /** One leaf execution inside its step: guard, deadline, run against cancel and deadline, record the outcome. */
   async function executeOnce(
-    type: LeafJobType,
+    type: AnyLeafType,
     jobId: string,
     attempt: number,
     run: Running,
@@ -279,6 +295,7 @@ export function createRuntime(deps: RuntimeDeps) {
     const signal = AbortSignal.any([cancel, deadline.signal]);
     // A crashed step runs again from its start and adds the same spending under the same keys (counted once).
     let costs = 0;
+    const files = writesFiles(type) ? fileWriter(core.storage, jobId) : undefined;
     const ctx: LeafContext<Params> = {
       ...baseContext(jobId, attempt, run, params),
       progress: (done, total) =>
@@ -292,11 +309,17 @@ export function createRuntime(deps: RuntimeDeps) {
         });
       },
       compute: <I, O>(task: ComputeTask<I, O>, input: I) => deps.compute.run(task, input, signal),
+      ...(files === undefined ? {} : { writeFile: files.writeFile }),
     };
     try {
-      const value = await Promise.race([type.execute(ctx, params), rejectOnAbort(deadline.signal)]);
+      // A file-writing type gets `writeFile` in its context (FilesLeafContext) and returns `{ value, files }`.
+      const execute = type.execute as (context: LeafContext<Params>, p: Params) => Promise<unknown>;
+      const returned = await Promise.race([execute(ctx, params), rejectOnAbort(deadline.signal)]);
+      const value = files === undefined ? returned : (returned as { value?: unknown } | null)?.value;
+      const written = files?.filesOf((returned as { files?: unknown } | null)?.files);
       // With a commit the execution returns references for it; without one, its value is the result.
-      return { kind: "ok", result: type.commit === undefined ? type.result.parse(value) : value };
+      const result = type.commit === undefined ? type.result.parse(value) : value;
+      return written === undefined ? { kind: "ok", result } : { kind: "ok", result, files: written };
     } catch (error) {
       if (deadline.signal.aborted && !cancel.aborted) return { kind: "err", error: TIMEOUT, retryable: true };
       if (cancel.aborted) throw error;
@@ -310,7 +333,7 @@ export function createRuntime(deps: RuntimeDeps) {
 
   /** Leaf: one step per execution; the engine-level automatic retry loop between them (ADR-0015 §5). */
   async function runLeaf(
-    type: LeafJobType,
+    type: AnyLeafType,
     jobId: string,
     attempt: number,
     run: Running,
@@ -322,7 +345,10 @@ export function createRuntime(deps: RuntimeDeps) {
         retriesAllowed: false,
       });
       if (execution.kind === "closed") return { kind: "closed" };
-      if (execution.kind === "ok") return { kind: "succeeded", result: execution.result };
+      if (execution.kind === "ok")
+        return execution.files === undefined
+          ? { kind: "succeeded", result: execution.result }
+          : { kind: "succeeded", result: execution.result, files: execution.files };
       const decision = autoRetry(type.retry, executed, execution.error, execution.retryable);
       if (!decision.retry) return { kind: "failed", error: execution.error };
       await DBOS.runStep(() => core.database.transaction((tx) => store.setAutoRetries(tx, run.attempt_id, executed)), {
@@ -395,7 +421,11 @@ export function createRuntime(deps: RuntimeDeps) {
         );
         if (record.kind === "timeout") return end({ kind: "failed", error: TIMEOUT });
         if (record.kind === "ok") return record.value;
-        throw new AppError(record.error.code, record.error.detail === undefined ? {} : { detail: record.error.detail });
+        // Back from the checkpoint as plain data: the code, the detail and the registered extension members.
+        throw new AppError(record.error.code, {
+          ...(record.error.detail === undefined ? {} : { detail: record.error.detail }),
+          ...(record.error.extensions === undefined ? {} : { extensions: record.error.extensions }),
+        });
       });
 
     const ctx: OrchestrationContext<Params> = {
@@ -528,8 +558,8 @@ export function createRuntime(deps: RuntimeDeps) {
           outcome = { kind: "failed", error: storedErrorOf(error, allowedCodes(type)) };
         }
         if (outcome.kind === "succeeded") {
-          const result = outcome.result;
-          const committed = await DBOS.runStep(() => succeed(type, jobId, attempt, started, result), {
+          const { result, files } = outcome;
+          const committed = await DBOS.runStep(() => succeed(type, jobId, attempt, started, result, files), {
             name: "succeed",
             ...TRANSIENT_RETRY,
           });

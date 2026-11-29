@@ -1,6 +1,6 @@
 // The composition root with the real modules and the example game; how modules get Job submission.
 import { createJobEngine } from "@erp4/jobs";
-import { createLogger, type Database, type PlatformServices } from "@erp4/platform";
+import { createLogger, type Database, type ObjectStorage, type PlatformServices } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
 import { assembleHost, GAMES } from "../../host/index.ts";
 import { type JobsService, jobsServiceOf } from "../../host/jobs/jobs-service.ts";
@@ -102,6 +102,7 @@ describe("the jobs service", () => {
       databaseUrl: "postgres://unused/unused",
       logger: createLogger({ level: "fatal" }),
       audit: { record: async () => undefined },
+      storage: {} as ObjectStorage,
     });
     const service = jobsServiceOf(unfrozen);
     expect(() => service.types()).toThrow(/not frozen/);

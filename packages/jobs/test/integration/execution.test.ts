@@ -234,3 +234,36 @@ test("partitioned queue: Jobs with a key run", async () => {
   ]);
   for (const id of ids) await wait(id, "SUCCEEDED");
 });
+
+const PROBLEMS = [
+  { slot_index: 0, cell_id: "c1", code: "EXAMPLE_EMPTY", message: "第 1 位第 1 格为空" },
+  { slot_index: 2, code: "EXAMPLE_TOO_SHORT", message: "第 3 位的便签太短" },
+];
+
+test.each(["fixture.rejected", "fixture.rejected_step"])(
+  "%s: problems[] come back through the checkpoint onto the Job's and the attempt's failure",
+  async (type) => {
+    const id = await run(type, { problems: PROBLEMS });
+    const job = await wait(id, "FAILED");
+    expect(job.failure).toEqual({
+      code: "ALBUM_EXPORT_REJECTED",
+      title: "夹具：导出被拒",
+      hint: null,
+      retryable: false,
+      detail: "2 处",
+      problems: PROBLEMS,
+    });
+    expect((await attemptsOf(id))[0]?.failure).toEqual(job.failure);
+  },
+);
+
+test.each(["fixture.rejected", "fixture.rejected_step"])(
+  "%s: a member its code does not register fails INTERNAL_ERROR and shows no member",
+  async (type) => {
+    const id = await run(type, { problems: PROBLEMS, member: "holders" });
+    const job = await wait(id, "FAILED");
+    expect(job.failure).toMatchObject({ code: "INTERNAL_ERROR" });
+    expect(job.failure).not.toHaveProperty("holders");
+    expect(job.failure).not.toHaveProperty("problems");
+  },
+);

@@ -7,15 +7,16 @@ import {
   type ExportProblem,
   FAILURE_EXTENSIONS,
   isAppError,
+  ProblemMappingError,
 } from "@erp4/platform";
 
 /**
  * Extension members a failure record may carry (ADR-0040 §1.5, the 「Job failure」 rows): each only under the codes
  * registered for it in `FAILURE_EXTENSIONS` (`problems[]` under ALBUM_EXPORT_REJECTED).
  */
-export interface FailureExtensions {
+export type FailureExtensions = {
   readonly problems?: ExportProblem[];
-}
+};
 
 export interface FailureRecord extends FailureExtensions {
   readonly code: string;
@@ -47,17 +48,29 @@ export function failureExtensionsOf(code: string, extensions: Readonly<Record<st
 
 export const COST_UNKNOWN = "COST_UNKNOWN";
 
-/** The stored form of anything thrown by execution code: registered codes it may use, otherwise INTERNAL_ERROR. */
+/**
+ * The stored form of anything thrown by execution code: registered codes it may use, otherwise INTERNAL_ERROR. An
+ * AppError's extension members are kept as plain data when registered for its code (ADR-0014 §5); a member that is not
+ * (or does not match its schema) is a programming error of the type and records INTERNAL_ERROR instead.
+ */
 export function storedErrorOf(error: unknown, allowed: ReadonlySet<string>): StoredError {
-  if (isAppError(error)) {
-    const appError = error as AppError;
-    if (allowed.has(appError.code))
-      return appError.detail === undefined ? { code: appError.code } : { code: appError.code, detail: appError.detail };
-    return { code: "INTERNAL_ERROR", detail: `undeclared error code ${appError.code}` };
+  if (!isAppError(error)) return { code: "INTERNAL_ERROR" };
+  const appError = error as AppError;
+  if (!allowed.has(appError.code)) return { code: "INTERNAL_ERROR", detail: `undeclared error code ${appError.code}` };
+  const detail = appError.detail === undefined ? {} : { detail: appError.detail };
+  if (Object.keys(appError.extensions).length === 0) return { code: appError.code, ...detail };
+  try {
+    return { code: appError.code, ...detail, extensions: failureExtensionsOf(appError.code, appError.extensions) };
+  } catch (mapping) {
+    if (!(mapping instanceof ProblemMappingError)) throw mapping;
+    return { code: "INTERNAL_ERROR", detail: mapping.message };
   }
-  return { code: "INTERNAL_ERROR" };
 }
 
+/**
+ * The failure record of a stored error. Its extension members came back through a checkpoint as plain JSON: they are
+ * checked against the registry again, so a record never carries a member its code does not register.
+ */
 export function failureOf(registry: ErrorRegistry, error: StoredError): FailureRecord {
   const definition = registry.get(error.code);
   if (definition === undefined) throw new Error(`Failure code ${error.code} is not registered`);
@@ -67,6 +80,7 @@ export function failureOf(registry: ErrorRegistry, error: StoredError): FailureR
     hint: definition.hint ?? null,
     retryable: error.retryable ?? definition.retryable,
     ...(error.detail === undefined ? {} : { detail: error.detail }),
+    ...(error.extensions === undefined ? {} : failureExtensionsOf(error.code, error.extensions)),
   };
 }
 

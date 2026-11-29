@@ -20,6 +20,7 @@ export {
   recordingAudit,
   type Submission,
   submit,
+  testStorageOptions,
   waitForJob,
   waitUntil,
 } from "./harness.ts";
