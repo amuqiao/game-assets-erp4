@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { ConfigError, loadConfig, moduleVariable } from "../../src/config/config.ts";
-import { isPublicHost } from "../../src/config/lan-address.ts";
+import { isPublicHost, type NetworkInterfaces } from "../../src/config/lan-address.ts";
 import { integerFromText } from "../../src/shared/preprocess.ts";
 
 const VALID = {
@@ -23,9 +23,35 @@ const VALID = {
   ERP4_LOG_LEVEL: "info",
 };
 
-function problems(env: Record<string, string | undefined>, modules = [] as Parameters<typeof loadConfig>[1]): string[] {
+const v4 = (address: string, internal = false) =>
+  ({ address, family: "IPv4", internal, netmask: "255.255.255.0", mac: "00:00:00:00:00:00", cidr: null }) as const;
+const v6 = (address: string) =>
+  ({
+    address,
+    family: "IPv6",
+    internal: false,
+    netmask: "ffff::",
+    mac: "00:00:00:00:00:00",
+    cidr: null,
+    scopeid: 0,
+  }) as const;
+
+/** A laptop on Wi-Fi (en0) with a VPN tunnel (utun4) up: two private IPv4 addresses on different interfaces. */
+const INTERFACES: NetworkInterfaces = {
+  lo0: [v4("127.0.0.1", true)],
+  en0: [v6("fe80::1"), v4("192.168.1.5")],
+  utun4: [v4("10.1.250.8")],
+  en7: [v4("169.254.3.3")],
+  bridge0: [v4("192.168.2.1"), v4("192.168.3.1")],
+};
+
+function problems(
+  env: Record<string, string | undefined>,
+  modules = [] as Parameters<typeof loadConfig>[1],
+  interfaces = INTERFACES,
+): string[] {
   try {
-    loadConfig(env, modules);
+    loadConfig(env, modules, interfaces);
   } catch (error) {
     if (error instanceof ConfigError) return [...error.problems];
     throw error;
@@ -81,18 +107,48 @@ describe("loadConfig", () => {
     expect(found.join("\n")).not.toContain("70000");
   });
 
-  test("turning the LAN play listener on requires its public host", () => {
-    expect(problems({ ...VALID, ERP4_PLAY_HOST: "192.168.1.5" })).toEqual([
-      "ERP4_PLAY_PUBLIC_HOST is required when ERP4_PLAY_HOST turns the LAN play listener on",
+  test("the public play host defaults to the play host and port; a written one is kept", () => {
+    const platform = (env: Record<string, string>) => loadConfig({ ...VALID, ...env }, [], INTERFACES).platform;
+    expect(platform({ ERP4_PLAY_HOST: "192.168.1.5" }).ERP4_PLAY_PUBLIC_HOST).toBe("192.168.1.5:5402");
+    expect(platform({ ERP4_PLAY_HOST: "fd12::1" }).ERP4_PLAY_PUBLIC_HOST).toBe("[fd12::1]:5402");
+    expect(
+      platform({ ERP4_PLAY_HOST: "192.168.1.5", ERP4_PLAY_PUBLIC_HOST: "laptop.local:80" }).ERP4_PLAY_PUBLIC_HOST,
+    ).toBe("laptop.local:80");
+    expect(platform({}).ERP4_PLAY_PUBLIC_HOST).toBeUndefined();
+  });
+
+  test("ERP4_PLAY_HOST may name the interface, read at start-up: moving networks needs no edit (ADR-0029 §4)", () => {
+    const platform = (interfaces: NetworkInterfaces) =>
+      loadConfig({ ...VALID, ERP4_PLAY_HOST: "en0" }, [], interfaces).platform;
+    expect(platform(INTERFACES)).toMatchObject({
+      ERP4_PLAY_HOST: "192.168.1.5",
+      ERP4_PLAY_PUBLIC_HOST: "192.168.1.5:5402",
+    });
+    // The same .env on another network: the interface now carries another address.
+    expect(platform({ ...INTERFACES, en0: [v4("10.20.0.31")] })).toMatchObject({
+      ERP4_PLAY_HOST: "10.20.0.31",
+      ERP4_PLAY_PUBLIC_HOST: "10.20.0.31:5402",
+    });
+    const named = (name: string, interfaces = INTERFACES) =>
+      problems({ ...VALID, ERP4_PLAY_HOST: name }, [], interfaces);
+    const listed = "en0 192.168.1.5, utun4 10.1.250.8, bridge0 192.168.2.1, bridge0 192.168.3.1";
+    expect(named("en9")).toEqual([
+      `ERP4_PLAY_HOST names no network interface of this machine (interfaces with a private address: ${listed})`,
     ]);
-    expect(problems({ ...VALID, ERP4_PLAY_HOST: "192.168.1.5", ERP4_PLAY_PUBLIC_HOST: "192.168.1.5:5402" })).toEqual(
-      [],
-    );
+    expect(named("en7")).toEqual([
+      `ERP4_PLAY_HOST names interface en7, which has no private IPv4 address (interfaces with a private address: ${listed})`,
+    ]);
+    expect(named("bridge0")).toEqual([
+      expect.stringMatching(/^ERP4_PLAY_HOST names interface bridge0, which has more than one/),
+    ]);
+    // Off the network: the interface is there with no private address; start-up fails instead of serving nothing.
+    expect(named("en0", { en0: [v6("fe80::1")] })).toEqual([
+      "ERP4_PLAY_HOST names interface en0, which has no private IPv4 address (interfaces with a private address: none)",
+    ]);
   });
 
   test("the LAN listener binds a private address only (ADR-0029 §4)", () => {
-    const lan = (host: string) =>
-      problems({ ...VALID, ERP4_PLAY_HOST: host, ERP4_PLAY_PUBLIC_HOST: "192.168.1.5:5402" });
+    const lan = (host: string) => problems({ ...VALID, ERP4_PLAY_HOST: host });
     for (const ok of ["192.168.1.5", "10.0.0.7", "172.16.4.2", "172.31.255.1", "fd12:3456::1"])
       expect(lan(ok)).toEqual([]);
     expect(lan("0.0.0.0")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be a private address/)]);
@@ -101,7 +157,7 @@ describe("loadConfig", () => {
     expect(lan("::ffff:c0a8:105")).toEqual(["ERP4_PLAY_HOST must not be an IPv4-mapped IPv6 address"]);
     for (const refused of ["169.254.10.1", "fe80::1", "127.0.0.1", "8.8.8.8", "172.32.0.1"])
       expect(lan(refused)).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be a private address/)]);
-    expect(lan("my-laptop.local")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be an IP address/)]);
+    expect(lan("my-laptop.local")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST names no network interface/)]);
   });
 
   test("the public play host carries its port", () => {

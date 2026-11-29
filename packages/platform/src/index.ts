@@ -14,7 +14,14 @@ export {
   PlatformConfigSchema,
   type ProcessConfigIssue,
 } from "./config/config.ts";
-export { isPublicHost, lanBindProblem, publicHostProblem } from "./config/lan-address.ts";
+export {
+  isPublicHost,
+  lanAddresses,
+  lanBindProblem,
+  type NetworkInterfaces,
+  publicHostProblem,
+  resolvePlayHost,
+} from "./config/lan-address.ts";
 export {
   currentContext,
   type RequestContext,

@@ -3,10 +3,12 @@
 // vendor variables are checked too (ADR-0019 §2, ADR-0039 §2): `OPENAI_CUSTOM_HEADERS` refuses start-up (the OpenAI
 // SDK merges it into every request and has no switch to stop that). The vendor's own `OPENAI_API_KEY` is neither read
 // nor reported: other tools on the machine use it, and the adapter passes `ERP4_OPENAI_API_KEY` explicitly.
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { z } from "zod";
 import { LOG_LEVELS } from "../logging/logger.ts";
 import { textBoolean, textInteger } from "../shared/preprocess.ts";
-import { lanBindProblem, publicHostProblem } from "./lan-address.ts";
+import { lanBindProblem, type NetworkInterfaces, publicHostProblem, resolvePlayHost } from "./lan-address.ts";
 
 export const ENV_PREFIX = "ERP4_";
 
@@ -28,10 +30,13 @@ export const PlatformConfigSchema = z
     ERP4_API_HOST: z.string().min(1),
     ERP4_API_PORT: port,
     ERP4_API_URL: httpUrl,
-    /** LAN play listener (ADR-0029 §4): off while unset; a private address of this machine only. */
+    /**
+     * LAN play listener (ADR-0029 §4): off while unset; a private address of this machine only, written as the address
+     * or as the network interface carrying it (`en0`, resolved at start-up by `loadConfig`).
+     */
     ERP4_PLAY_HOST: z.string().min(1).optional(),
     ERP4_PLAY_PORT: port,
-    /** The `host:port` phones open (port included, compared with `Host` without case); required once the LAN listener is on. */
+    /** The `host:port` phones open (port included, compared with `Host` without case); `<play host>:<play port>` when unset. */
     ERP4_PLAY_PUBLIC_HOST: z.string().min(1).optional(),
     /** OpenAI image provider (ADR-0019 §2): passed to the SDK explicitly; unset means the provider is not configured. */
     ERP4_OPENAI_API_KEY: z.string().min(1).optional(),
@@ -47,12 +52,6 @@ export const PlatformConfigSchema = z
     const publicHost =
       config.ERP4_PLAY_PUBLIC_HOST === undefined ? null : publicHostProblem(config.ERP4_PLAY_PUBLIC_HOST);
     if (publicHost !== null) ctx.addIssue({ code: "custom", path: ["ERP4_PLAY_PUBLIC_HOST"], message: publicHost });
-    if (config.ERP4_PLAY_HOST !== undefined && config.ERP4_PLAY_PUBLIC_HOST === undefined)
-      ctx.addIssue({
-        code: "custom",
-        path: ["ERP4_PLAY_PUBLIC_HOST"],
-        message: "is required when ERP4_PLAY_HOST turns the LAN play listener on",
-      });
   });
 
 export type PlatformConfig = z.output<typeof PlatformConfigSchema>;
@@ -134,11 +133,22 @@ function problemsOf(error: z.ZodError, input: Record<string, string | undefined>
  * Parses the platform variables and every module's settings from `env`. Throws `ConfigError` listing every problem:
  * missing, invalid, and `ERP4_*` names nobody declared (a typo or a removed variable).
  */
-export function loadConfig(env: Environment, modules: readonly ModuleSettingsSource[] = []): LoadedConfig {
+export function loadConfig(
+  env: Environment,
+  modules: readonly ModuleSettingsSource[] = [],
+  interfaces: NetworkInterfaces = networkInterfaces(),
+): LoadedConfig {
   const problems: string[] = [];
   const known = new Set<string>(Object.keys(PlatformConfigSchema.shape));
 
   const platformInput = pick(env, [...known]);
+  if (platformInput.ERP4_PLAY_HOST !== undefined) {
+    const play = resolvePlayHost(platformInput.ERP4_PLAY_HOST, interfaces);
+    if ("problem" in play) {
+      problems.push(`ERP4_PLAY_HOST ${play.problem}`);
+      platformInput.ERP4_PLAY_HOST = undefined;
+    } else platformInput.ERP4_PLAY_HOST = play.address;
+  }
   const platform = PlatformConfigSchema.safeParse(platformInput);
   if (!platform.success) problems.push(...problemsOf(platform.error, platformInput));
 
@@ -173,5 +183,13 @@ export function loadConfig(env: Environment, modules: readonly ModuleSettingsSou
   problems.push(...vendor.problems);
 
   if (problems.length > 0 || !platform.success) throw new ConfigError(problems);
-  return { platform: platform.data, modules: moduleValues, issues: vendor.issues };
+  const { ERP4_PLAY_HOST: playHost, ERP4_PLAY_PORT: playPort } = platform.data;
+  const playPublicHost =
+    platform.data.ERP4_PLAY_PUBLIC_HOST ??
+    (playHost === undefined ? undefined : `${isIP(playHost) === 6 ? `[${playHost}]` : playHost}:${playPort}`);
+  return {
+    platform: { ...platform.data, ...(playPublicHost === undefined ? {} : { ERP4_PLAY_PUBLIC_HOST: playPublicHost }) },
+    modules: moduleValues,
+    issues: vendor.issues,
+  };
 }

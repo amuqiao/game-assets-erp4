@@ -180,7 +180,7 @@ export function lanOf(share: PlayShareCreated, status: SystemStatus | undefined)
     return {
       url: null,
       reason:
-        "局域网试玩未开启：在 .env 里设置 ERP4_PLAY_HOST（本机局域网地址）与 ERP4_PLAY_PUBLIC_HOST（手机访问的主机:端口）后重启 api，即可扫码在手机上试玩",
+        "局域网试玩未开启：在 .env 里设置 ERP4_PLAY_HOST=en0（Wi-Fi 网卡名，启动时取它当前的地址；也可写本机局域网 IP）后重启 api，即可扫码在手机上试玩",
     };
   if (gateway.status === "DOWN")
     return { url: null, reason: `局域网试玩监听故障（${gateway.address ?? "无地址"}），请到系统状态查看` };

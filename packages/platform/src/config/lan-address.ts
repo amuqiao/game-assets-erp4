@@ -1,7 +1,9 @@
 // The LAN play listener's addresses (ADR-0029 §4, ADR-0039 §1): it binds a private address only, never a wildcard,
 // loopback, link-local, IPv4-mapped or public one; phones reach it at a public `host:port` the gateway compares with
-// `Host`. Uses Node's `net.BlockList` for subnet membership (no hand-written address arithmetic).
+// `Host`. Uses Node's `net.BlockList` for subnet membership (no hand-written address arithmetic). The bind address may
+// be named by its network interface (`en0`), read at start-up, so a laptop moving between networks needs no edit.
 import { BlockList, isIP } from "node:net";
+import type { NetworkInterfaceInfo } from "node:os";
 
 /** RFC 1918 IPv4 ranges and IPv6 unique local addresses (RFC 4193). */
 const PRIVATE = new BlockList();
@@ -22,6 +24,39 @@ export function lanBindProblem(address: string): string | null {
   if (!PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4"))
     return "must be a private address (10/8, 172.16/12, 192.168/16 or fc00::/7); wildcard, loopback, link-local and public addresses are refused";
   return null;
+}
+
+/** `os.networkInterfaces()`, or a test's fixed interfaces. */
+export type NetworkInterfaces = Readonly<Record<string, readonly NetworkInterfaceInfo[] | undefined>>;
+
+/** The addresses of `interfaces` the LAN listener accepts, by interface, in the order the system lists them. */
+export function lanAddresses(interfaces: NetworkInterfaces): { readonly name: string; readonly address: string }[] {
+  return Object.entries(interfaces).flatMap(([name, infos]) =>
+    (infos ?? [])
+      .filter((i) => !i.internal && lanBindProblem(i.address) === null)
+      .map((i) => ({ name, address: i.address })),
+  );
+}
+
+/**
+ * `ERP4_PLAY_HOST` as the address to bind: an IP address stays as written (checked by `lanBindProblem`); any other
+ * value names a network interface, which must carry exactly one accepted IPv4 address.
+ */
+export function resolvePlayHost(
+  value: string,
+  interfaces: NetworkInterfaces,
+): { readonly address: string } | { readonly problem: string } {
+  if (isIP(value) !== 0) return { address: value };
+  const accepted = lanAddresses(interfaces);
+  const listed = accepted.length === 0 ? "none" : accepted.map((a) => `${a.name} ${a.address}`).join(", ");
+  if (interfaces[value] === undefined)
+    return { problem: `names no network interface of this machine (interfaces with a private address: ${listed})` };
+  const own = accepted.filter((a) => a.name === value && isIP(a.address) === 4);
+  if (own.length !== 1)
+    return {
+      problem: `names interface ${value}, which has ${own.length === 0 ? "no" : "more than one"} private IPv4 address (interfaces with a private address: ${listed})`,
+    };
+  return { address: (own[0] as { address: string }).address };
 }
 
 /** `host:port` or `[ipv6]:port`. */

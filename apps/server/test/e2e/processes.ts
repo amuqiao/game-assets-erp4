@@ -6,11 +6,11 @@
 // the api also opens its LAN play listener (ADR-0029 §4) on a private address of this machine, when it has one.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, isIP } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lanBindProblem } from "@erp4/platform";
+import { lanAddresses } from "@erp4/platform";
 import { createTestDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import { waitUntil } from "@erp4/testkit/jobs";
 
@@ -54,9 +54,7 @@ function start(name: "migrate" | "worker" | "api", env: NodeJS.ProcessEnv, cwd: 
 
 /** The first IPv4 address of this machine that the LAN listener accepts (private, not loopback), or null. */
 export function privateIpv4(): string | null {
-  for (const addresses of Object.values(networkInterfaces()))
-    for (const a of addresses ?? []) if (a.family === "IPv4" && lanBindProblem(a.address) === null) return a.address;
-  return null;
+  return lanAddresses(networkInterfaces()).find((a) => isIP(a.address) === 4)?.address ?? null;
 }
 
 export interface BackendProcesses {

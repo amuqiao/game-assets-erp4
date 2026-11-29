@@ -207,7 +207,7 @@ test("without a LAN address the dialog says how to turn the LAN listener on", as
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
   fireEvent.click(button);
   const dialog = await playDialog();
-  expect(await dialog.findByText(/局域网试玩未开启：在 \.env 里设置 ERP4_PLAY_HOST/)).toBeDefined();
+  expect(await dialog.findByText(/局域网试玩未开启：在 \.env 里设置 ERP4_PLAY_HOST=en0/)).toBeDefined();
   expect(dialog.queryByLabelText("局域网试玩二维码")).toBeNull();
 });
 
