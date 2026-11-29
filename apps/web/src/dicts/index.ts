@@ -125,6 +125,22 @@ export const ALLOCATION_MODE: Dict<Schemas["AllocationMode"]> = {
   ALL: neutral("全部重排"),
 };
 
+/** The platform's image providers (ADR-0019 §2): an option, not a state. */
+export const IMAGE_PROVIDER: Dict<Schemas["ImageProvider"]> = {
+  OPENAI: neutral("OpenAI"),
+  FAKE: neutral("假供应商（免费）"),
+};
+
+/** A player's use and a share's purpose (ADR-0029). */
+export const PLAYER_USE: Dict<Schemas["PlayerUse"]> = { PLAY: neutral("试玩"), PREVIEW: neutral("预览") };
+
+/** All three are ordinary or final states: dot and grey text (ADR-0035 §2). */
+export const PLAY_SHARE_STATE: Dict<Schemas["PlayShareState"]> = {
+  ACTIVE: { title: "有效", tone: { kind: "settled", dot: "success" } },
+  EXPIRED: { title: "已过期", tone: { kind: "settled", dot: "default" } },
+  REVOKED: { title: "已撤销", tone: { kind: "settled", dot: "default" } },
+};
+
 /** What an entry of an allocation plan does to its cell (not an enum of the contract: read from the entry). */
 export const ASSIGNMENT_KIND = {
   replace: neutral("替换"),
@@ -226,6 +242,9 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   AlbumState: ALBUM_STATE,
   AllocationMode: ALLOCATION_MODE,
   CellConflictReason: CELL_CONFLICT_REASON,
+  ImageProvider: IMAGE_PROVIDER,
+  PlayerUse: PLAYER_USE,
+  PlayShareState: PLAY_SHARE_STATE,
 };
 
 /** Enum schemas that are never shown as words, and why. */

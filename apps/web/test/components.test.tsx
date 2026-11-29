@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { ItemThumb } from "../src/components/item/item-thumb.tsx";
 import { ListTable } from "../src/components/list-table.tsx";
 import { StatusTag } from "../src/components/status-tag.tsx";
 
@@ -69,4 +70,9 @@ test("arrow keys on a column's handle resize it and keep the width", () => {
   fireEvent.keyDown(handle, { key: "ArrowRight" });
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
   expect(JSON.parse(localStorage.getItem("erp4:column-widths:example:keys") ?? "{}")).toEqual({ name: 108 });
+});
+
+test("item thumbnails keep pixel art crisp: no smoothing when scaled up", () => {
+  render(<ItemThumb gameId="g" thumbnail={{ item_id: "i1" }} product={undefined} alt="像素画" size={64} />);
+  expect((screen.getByAltText("像素画") as HTMLImageElement).style.imageRendering).toBe("pixelated");
 });

@@ -15,3 +15,7 @@ export const jobFileUrl = (gameId: string, jobId: string, name: string): string 
 /** Whether a Job file's `expires_at` has passed (the server deletes it after 24 hours, ADR-0018 §4). */
 export const isFileExpired = (expiresAt: string, now: Date = new Date()): boolean =>
   new Date(expiresAt).getTime() <= now.getTime();
+
+/** M2: a piece of evidence's image (a bought candidate, kept 7 days; 410 once it has expired). */
+export const evidenceContentUrl = (gameId: string, evidenceId: string): string =>
+  `/api/games/${encodeURIComponent(gameId)}/image-evidence/${encodeURIComponent(evidenceId)}/content`;

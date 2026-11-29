@@ -41,7 +41,14 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
       ? { width: "100%", aspectRatio: "4 / 3" }
       : { width: size, height: size, borderRadius: token.borderRadiusSM };
   if (thumbnail !== null) {
-    const style = { ...box, display: "block", objectFit: "cover", background: token.colorFillQuaternary } as const;
+    // Pixel art scaled up stays crisp instead of blurred by smooth interpolation (the games' pictures are pixel grids).
+    const style = {
+      ...box,
+      display: "block",
+      objectFit: "cover",
+      imageRendering: "pixelated",
+      background: token.colorFillQuaternary,
+    } as const;
     const src = itemContentUrl(gameId, thumbnail.item_id);
     return preview ? (
       <Image src={src} alt={alt} style={style} />

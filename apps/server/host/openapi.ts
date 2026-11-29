@@ -2,9 +2,10 @@
 // the database, object storage or DBOS — any use of them throws — then read the document. tooling/export-openapi
 // writes it to packages/api-types; the contract tests regenerate it to catch drift.
 import { Writable } from "node:stream";
-import { createLogger, type PlatformServices } from "@erp4/platform";
+import { createLogger, type Logger, type PlatformServices } from "@erp4/platform";
 import { createApiApp } from "./http/api-app.ts";
-import { assembleHost, MODULES } from "./index.ts";
+import type { PlayerBuild } from "./http/players.ts";
+import { assembleHost, createImageSends, MODULES } from "./index.ts";
 import type { SystemStatus } from "./system-status.ts";
 
 function untouchable<T>(part: string): T {
@@ -25,13 +26,8 @@ function defaultSettings(): Record<string, unknown> {
   );
 }
 
-/**
- * The api app over the real assembly with no database, storage, audit or engine behind it (routes that would touch
- * them throw). `status` stands in for the system status probe (http tests pass a fake).
- */
-export async function createOfflineApiApp(status: () => Promise<SystemStatus> = untouchable("system status")) {
-  const discard = new Writable({ write: (_chunk, _encoding, done) => done() });
-  const logger = createLogger({ level: "fatal", destination: discard });
+/** The real assembly with no database, storage, audit or engine behind it (anything that touches them throws). */
+export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", destination: discard() })) {
   const platform: PlatformServices = {
     database: untouchable("database"),
     storage: untouchable("object storage"),
@@ -43,13 +39,24 @@ export async function createOfflineApiApp(status: () => Promise<SystemStatus> = 
     platform,
     settings: defaultSettings(),
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
+    images: { openai: null, sends: createImageSends() },
   });
-  return createApiApp({
-    logger,
-    errors: host.assembled.registry.errors,
-    routes: host.assembled.routes.map((r) => r.value),
-    status,
-  });
+  return { logger, errors: host.assembled.registry.errors, routes: host.assembled.routes.map((r) => r.value) };
+}
+
+function discard(): Writable {
+  return new Writable({ write: (_chunk, _encoding, done) => done() });
+}
+
+/**
+ * The api app over the offline assembly (routes that would touch the database or storage throw). `status` stands in
+ * for the system status probe (http tests pass a fake); `options` let http tests serve player builds and capture logs.
+ */
+export async function createOfflineApiApp(
+  status: () => Promise<SystemStatus> = untouchable("system status"),
+  options: { readonly players?: readonly PlayerBuild[]; readonly logger?: Logger } = {},
+) {
+  return createApiApp({ ...offlineAssembly(options.logger), status, players: options.players ?? [] });
 }
 
 export async function buildOpenApiDocument(): Promise<Record<string, unknown>> {

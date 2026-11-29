@@ -7,7 +7,7 @@ import type { BackendProcesses } from "./processes.ts";
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely; their shapes are the OpenAPI's, asserted by the tests.
 export type Json = Record<string, any>;
 
-export type Method = "GET" | "POST";
+export type Method = "GET" | "POST" | "PUT";
 
 export interface GameClient {
   /** One request under `/api/games/<game>`; the raw response. */
@@ -31,7 +31,7 @@ export function gameClient(backend: BackendProcesses, game: string): GameClient 
     fetch(`${base}${path}`, {
       method,
       headers: {
-        ...(method === "POST" ? { "x-client": "CLI" } : {}),
+        ...(method === "GET" ? {} : { "x-client": "CLI" }),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...headers,
       },

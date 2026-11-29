@@ -38,6 +38,15 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "/api/games/{game_id}/albums/{album_id}:export"
     | "/api/games/{game_id}/albums/{album_id}/candidates:search"
     | "/api/games/{game_id}/album-placements"
+    | "/api/games/{game_id}/image-evidence"
+    | "/api/games/{game_id}/image-evidence/{evidence_id}/content"
+    | "/api/games/{game_id}/image-settings"
+    | "/api/games/{game_id}/players"
+    | "/api/games/{game_id}/play-shares"
+    | "/api/games/{game_id}/play-shares/{share_id}:revoke"
+    | "/api/play/share"
+    | "/api/play/content"
+    | "/api/play/sources/{role}"
     | "/api/system-status"
     | "/api/openapi.json"
   >();
@@ -46,6 +55,11 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
   >();
   expectTypeOf<components["schemas"]["Product"]["deactivated_at"]>().toEqualTypeOf<string | null>();
   expectTypeOf<components["schemas"]["AlbumState"]>().toEqualTypeOf<"DRAFT" | "PUBLISHED">();
+  expectTypeOf<components["schemas"]["ImageProvider"]>().toEqualTypeOf<"OPENAI" | "FAKE">();
+  expectTypeOf<components["schemas"]["PlayerUse"]>().toEqualTypeOf<"PLAY" | "PREVIEW">();
+  expectTypeOf<components["schemas"]["PlayShareState"]>().toEqualTypeOf<"ACTIVE" | "EXPIRED" | "REVOKED">();
+  expectTypeOf<components["schemas"]["PlayShareCreated"]["lan_url"]>().toEqualTypeOf<string | null>();
+  expectTypeOf<components["schemas"]["ImageSettings"]["provider"]>().toEqualTypeOf<"OPENAI" | "FAKE" | null>();
   expectTypeOf<components["schemas"]["CellConflict"]["reason_code"]>().toEqualTypeOf<
     | "CELL_ITEM_CHANGED"
     | "CELL_NOT_FOUND"

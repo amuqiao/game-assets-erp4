@@ -16,8 +16,12 @@ import type { ObjectKind, Scope } from "../shared/enums.ts";
 import type { ObjectRef } from "../shared/schemas.ts";
 import type { ObjectStorage } from "../storage/object-storage.ts";
 
-/** A route the module serves; the host registers it on the api listener (OpenAPI comes from its zod schemas). */
-export type ModuleRoute = RouteOptions;
+/**
+ * A route the module serves; the host registers it on the api listener (OpenAPI comes from its zod schemas). A route
+ * with a `group` goes into that group's encapsulated scope with its dedicated prefix and the plugins only the group
+ * needs (ADR-0013 §3: `play-gateway` and its CORS); without one it is registered on the root scope.
+ */
+export type ModuleRoute = RouteOptions & { readonly group?: string };
 
 /**
  * A Job type as assembly sees it. The Job engine (packages/jobs, M1 step 4) defines the full type with params, result

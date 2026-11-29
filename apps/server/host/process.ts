@@ -3,6 +3,7 @@
 import { fileURLToPath } from "node:url";
 import type { JobsSettings } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
+import type { OpenAIAccount } from "@erp4/mod-images/module";
 import type { ItemsService } from "@erp4/mod-items";
 import {
   type Audit,
@@ -16,6 +17,7 @@ import {
   type Logger,
   loadConfig,
   newId,
+  type PlatformConfig,
   runInContext,
   type S3Storage,
 } from "@erp4/platform";
@@ -64,6 +66,12 @@ export function openProcess(name: "api" | "worker" | "migrate", env: Environment
       await database.close();
     },
   };
+}
+
+/** The OpenAI account from the platform configuration (ADR-0019 §2); null when ERP4_OPENAI_API_KEY is unset. */
+export function openaiAccount(platform: PlatformConfig): OpenAIAccount | null {
+  if (platform.ERP4_OPENAI_API_KEY === undefined) return null;
+  return { apiKey: platform.ERP4_OPENAI_API_KEY, baseUrl: platform.ERP4_OPENAI_BASE_URL ?? null };
 }
 
 export function jobsSettings(config: LoadedConfig): z.output<typeof JobsSettings> {

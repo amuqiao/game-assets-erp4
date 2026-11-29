@@ -3,7 +3,7 @@
 // another to watch the Job recover.
 import { Writable } from "node:stream";
 import { createAudit, createDatabase, createLogger, createS3Storage, type S3StorageOptions } from "@erp4/platform";
-import { assembleHost } from "../../host/index.ts";
+import { assembleHost, createImageSends } from "../../host/index.ts";
 
 const [databaseUrl, s3Json] = process.argv.slice(2);
 if (databaseUrl === undefined || s3Json === undefined)
@@ -15,6 +15,7 @@ const host = assembleHost({
   platform: { database, storage, audit: createAudit(), logger },
   settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
   engine: { databaseUrl, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+  images: { openai: null, sends: createImageSends() },
 });
 await host.engine.launchWorker();
 process.stdout.write("READY\n");

@@ -74,4 +74,14 @@ describe("fake context", () => {
     });
     await expect(createFakeContext({ params: {} }).readInput("deck")).rejects.toThrow("no input deck[0]");
   });
+
+  test("readEvidence returns the given bytes by id; an unknown id fails like cleaned-up evidence", async () => {
+    const content = Uint8Array.of(1, 2, 3);
+    const ctx = createFakeContext({ params: {}, evidence: [{ id: "e1", media_type: "image/png", content }] });
+    const read = await ctx.readEvidence("e1");
+    expect(read).toEqual({ id: "e1", media_type: "image/png", content: Uint8Array.of(1, 2, 3) });
+    read.content[0] = 9;
+    expect([...(await ctx.readEvidence("e1")).content]).toEqual([1, 2, 3]);
+    await expect(ctx.readEvidence("e2")).rejects.toMatchObject({ name: "GameFailure", code: "EVIDENCE_EXPIRED" });
+  });
 });

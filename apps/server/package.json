@@ -10,16 +10,23 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@erp4/game-bead-bus": "workspace:*",
     "@erp4/game-card-lab": "workspace:*",
     "@erp4/game-example": "workspace:*",
     "@erp4/jobs": "workspace:*",
     "@erp4/migrations": "workspace:*",
     "@erp4/mod-albums": "workspace:*",
     "@erp4/mod-games": "workspace:*",
+    "@erp4/mod-images": "workspace:*",
     "@erp4/mod-items": "workspace:*",
+    "@erp4/mod-play": "workspace:*",
     "@erp4/mod-production": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.0",
+    "@fastify/static": "10.1.11",
+    "@fastify/swagger-ui": "6.1.4",
     "fastify": "5.12.8",
     "pg": "8.23.1",
     "zod": "4.6.7"

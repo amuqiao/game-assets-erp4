@@ -57,6 +57,20 @@
       "when": 1795928612154,
       "tag": "0007_albums_cells_deferrable",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795937756264,
+      "tag": "0008_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795937756677,
+      "tag": "0009_play",
+      "breakpoints": true
     }
   ]
 }

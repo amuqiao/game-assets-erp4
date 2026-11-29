@@ -1,7 +1,9 @@
-// Admission checks of production and batch Jobs (ADR-0014 §3, ADR-0025 §1, ADR-0015 §7), run by the engine as the
-// types' admission hook in the admitting transaction: referenced items exist, belong to the right product and are alive
-// (locked FOR SHARE until the transaction ends, against a concurrent deletion); the target grade exists in the
-// product's current ladder, whose snapshot is frozen into the basis (a child reuses the one its batch froze).
+// Admission checks of game Jobs (ADR-0014 §3, ADR-0025 §1, ADR-0015 §7), run by the engine as the types' admission
+// hook in the admitting transaction: referenced items exist, belong to the right product and are alive (locked FOR
+// SHARE until the transaction ends, against a concurrent deletion); referenced evidence exists and has not expired
+// (locked FOR SHARE through the images service, against the cleanup's FOR UPDATE, ADR-0018 §4); the target grade
+// exists in the product's current ladder, whose snapshot is frozen into the basis (a child reuses the one its batch
+// froze). Items and evidence are bound as `job_inputs` under their top-level parameter key.
 import type { InputRef } from "@erp4/jobs";
 import type { GradeLadderSnapshot } from "@erp4/mod-items";
 import { AppError, type FieldError, type Tx } from "@erp4/platform";
@@ -50,6 +52,42 @@ export async function lockItemRefs(
   const gone = ids.filter((id) => !alive.has(id));
   if (gone.length > 0) throw new AppError("ITEM_DELETED", { detail: gone.join(", ") });
   return items.map((r) => ({ role: r.key, ref_kind: "ITEM", ref_id: r.id }));
+}
+
+/**
+ * Checks and locks the evidence references (`kind = EVIDENCE`, ADR-0019 §5) through the images service: evidence that
+ * does not exist in this game or has expired is `REF_NOT_FOUND` at its pointer (`pointerOf(ref)`). Returns them as
+ * inputs bound under their top-level key.
+ */
+export async function lockEvidenceRefs(
+  tx: Tx,
+  deps: ProductionDeps,
+  gameId: string,
+  refs: readonly FoundRef[],
+  pointerOf: (ref: FoundRef) => string,
+): Promise<InputRef[]> {
+  const evidence = refs.filter((r) => r.kind === "EVIDENCE");
+  if (evidence.length === 0) return [];
+  const found = new Set(await deps.images.lockEvidence(tx, gameId, [...new Set(evidence.map((r) => r.id))]));
+  const errors: FieldError[] = evidence
+    .filter((ref) => !found.has(ref.id))
+    .map((ref) => ({ pointer: pointerOf(ref), code: "REF_NOT_FOUND", message: `证据 ${ref.id} 不存在或已过期` }));
+  if (errors.length > 0) throw new AppError("VALIDATION_FAILED", { errors });
+  return evidence.map((r) => ({ role: r.key, ref_kind: "EVIDENCE", ref_id: r.id }));
+}
+
+/** Items, then evidence (the order every game admission takes its locks in). */
+export async function lockRefs(
+  tx: Tx,
+  deps: ProductionDeps,
+  gameId: string,
+  refs: readonly FoundRef[],
+  pointerOf: (ref: FoundRef) => string,
+): Promise<InputRef[]> {
+  return [
+    ...(await lockItemRefs(tx, deps, gameId, refs, pointerOf)),
+    ...(await lockEvidenceRefs(tx, deps, gameId, refs, pointerOf)),
+  ];
 }
 
 /**

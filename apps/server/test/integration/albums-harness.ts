@@ -31,7 +31,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, type Host } from "../../host/index.ts";
+import { assembleHost, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -124,6 +124,7 @@ export async function openAlbumsHarness(
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+    images: { openai: null, sends: createImageSends() },
     games: options.games ?? [shelfGame()],
   });
   if (options.worker === true) await host.engine.launchWorker();
@@ -135,6 +136,7 @@ export async function openAlbumsHarness(
     logger,
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
+    players: [],
     status: systemStatusProbe({ database, storage, jobs: host.engine, logger }),
   });
   const holders = host.assembled.referenceCheckers.find((c) => c.owner === "module albums")?.value;

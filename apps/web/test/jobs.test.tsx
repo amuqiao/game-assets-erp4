@@ -162,8 +162,8 @@ test("a batch lists its selected items, the unavailable ones, and its tree", asy
   expect(await outputs.findByText("air-51-1")).toBeDefined();
   expect(outputs.getByText("water-31-2")).toBeDefined();
   expect(outputs.getByText("1 件已删除，不再可用")).toBeDefined();
-  const process = within(panel.getByRole("region", { name: "过程" }));
-  expect(await process.findByText("第 3 条")).toBeDefined();
+  const tree = within(await panel.findByRole("region", { name: "Job 树" }));
+  expect(await tree.findByText("第 3 条")).toBeDefined();
 });
 
 test("a batch where nothing met the grade says 0 件达标", async () => {

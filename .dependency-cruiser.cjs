@@ -1,7 +1,11 @@
-// Boundary rules only (ADR-0003 §3, ADR-0028 §1); code style belongs to Biome and review. Keep it under 100 lines.
+// Boundary rules only (ADR-0003 §3, ADR-0028 §1); code style belongs to Biome and review. Keep it about 100 lines.
 // Each rule forbids `from` → `to` (string or array = `{ path }`); `$1` in `to` is the group captured by `from`.
 const WS = ["^(apps|packages|modules|games)/", "^tooling/"];
 const MOD_PUBLIC = "^modules/[^/]+/(contract/|index\\.ts$)";
+const GAME_SERVER = "^games/([^/]+)/(module\\.ts$|src/server/)";
+const GAME_OWN = "^games/$1/(module\\.ts$|src/(shared|server)/)";
+const GAME_CLIENT = "^games/[^/]+/(src/shared|player)/";
+const SDK = "^packages/sdk/";
 const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
 const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
 // Layers inside a module: interface → application → domain; infrastructure implements application's ports.
@@ -71,12 +75,15 @@ module.exports = {
     rule("cli-only-contract", "^apps/cli/", { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] }),
     rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
 
-    // Games (ADR-0028): module.ts and src/server only @erp4/sdk; src/shared pure; player/ browser-only.
+    // Games (ADR-0028, ADR-0003 §3): module.ts and src/server only the SDK (subpaths by resolved path), their own
+    // module.ts / src, Node built-ins, no npm package even if declared (phaser); src/shared pure; player/ browser-only.
     rule(
       "game-only-sdk",
-      { path: "^games/([^/]+)/", pathNot: "^games/[^/]+/(src/shared|player)/" },
-      { path: WS, pathNot: ["^games/$1/", "^packages/sdk/"] },
+      { path: "^games/([^/]+)/", pathNot: GAME_CLIENT },
+      { path: WS, pathNot: ["^games/$1/", SDK] },
     ),
+    rule("game-server-only-sdk", GAME_SERVER, { path: WS, pathNot: [GAME_OWN, SDK] }),
+    rule("game-server-no-npm", GAME_SERVER, { dependencyTypes: ["npm"], pathNot: SDK }),
     rule("shared-pure", "^games/([^/]+)/src/shared/", { pathNot: "^games/$1/src/shared/" }),
     rule(
       "player-browser-only",

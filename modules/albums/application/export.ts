@@ -4,8 +4,9 @@
 // ALBUM_CHANGED) — and reads the cells' items and their direct sources; the stored sizes are judged against 512 MB
 // before any byte is read; then the originals are read and checked against their digests (ITEM_CONTENT_MISSING), the
 // exporter runs (the platform's generic manifest + originals, or the game's, whose refusal lists every problem), the
-// output is checked against the file convention (EXPORT_OUTPUT_INVALID) and packed into one deterministic ZIP, the
-// Job's temporary file.
+// output is checked against the file convention (EXPORT_OUTPUT_INVALID) and packed into one deterministic ZIP on the
+// thread pool (cancel and the deadline abort the packing; an aborted export writes nothing), the Job's temporary file.
+// A game exporter is a closure over the game's code, so it runs here in the leaf step, not on a thread.
 import { AppError, type Database, sha256Hex, type Tx } from "@erp4/platform";
 import {
   type AttributeValues,
@@ -57,14 +58,18 @@ export interface PackEntry {
   readonly level: 0 | 6;
 }
 
-/** What the execution writes through (the engine's `ctx.writeFile`) and packs with (fflate, infrastructure). */
+/**
+ * What the execution writes through (the engine's `ctx.writeFile`), packs with (fflate on the thread pool,
+ * infrastructure) and is aborted by (the leaf's `signal`: cancel or the deadline).
+ */
 export interface ExportIo {
   readonly writeFile: (
     name: string,
     mediaType: string,
     bytes: Uint8Array,
   ) => Promise<{ name: string; media_type: string; size_bytes: number }>;
-  readonly zip: (entries: readonly PackEntry[]) => Uint8Array;
+  readonly zip: (entries: readonly PackEntry[]) => Promise<Uint8Array>;
+  readonly signal: AbortSignal;
 }
 
 type ExportDeps = Pick<AlbumsDeps, "store" | "items" | "registry">;
@@ -291,6 +296,9 @@ export async function runExport(
   if (paths.length > 0) throw outputInvalid(params.format, paths);
   const base = fileBase(read.album.name);
   const name = exporter === null ? `${base}.zip` : `${base}.${params.format}.zip`;
-  const file = await io.writeFile(name, ZIP_MEDIA_TYPE, io.zip(entries));
+  const zip = await io.zip(entries);
+  // Aborted after the packing finished: the ZIP is dropped, not written.
+  io.signal.throwIfAborted();
+  const file = await io.writeFile(name, ZIP_MEDIA_TYPE, zip);
   return { value: { album_revision: read.album.revision, format: params.format } satisfies ExportValue, files: [file] };
 }

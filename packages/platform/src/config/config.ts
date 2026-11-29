@@ -1,8 +1,12 @@
 // Process configuration (ADR-0022 §1): one strict parse of a `process.env` snapshot at start-up. Missing or invalid
-// values and unknown `ERP4_*` keys all fail together, each listed once; values never appear in the messages.
+// values and unknown `ERP4_*` keys all fail together, each listed once; values never appear in the messages. A few
+// vendor variables are checked too (ADR-0019 §2, ADR-0039 §2): `OPENAI_CUSTOM_HEADERS` refuses start-up (the OpenAI
+// SDK merges it into every request and has no switch to stop that); the old key name `OPENAI_API_KEY` is reported as
+// a process configuration issue and never read.
 import { z } from "zod";
 import { LOG_LEVELS } from "../logging/logger.ts";
 import { textBoolean, textInteger } from "../shared/preprocess.ts";
+import { lanBindProblem, publicHostProblem } from "./lan-address.ts";
 
 export const ENV_PREFIX = "ERP4_";
 
@@ -24,20 +28,25 @@ export const PlatformConfigSchema = z
     ERP4_API_HOST: z.string().min(1),
     ERP4_API_PORT: port,
     ERP4_API_URL: httpUrl,
-    /** LAN play listener (ADR-0029 §4): off while unset. */
+    /** LAN play listener (ADR-0029 §4): off while unset; a private address of this machine only. */
     ERP4_PLAY_HOST: z.string().min(1).optional(),
     ERP4_PLAY_PORT: port,
-    /** The `host:port` phones open; required once the LAN listener is on. */
-    ERP4_PLAY_PUBLIC_HOST: z
-      .string()
-      .regex(/^[A-Za-z0-9.-]+:[0-9]{1,5}$/)
-      .optional(),
+    /** The `host:port` phones open (port included, compared with `Host` without case); required once the LAN listener is on. */
+    ERP4_PLAY_PUBLIC_HOST: z.string().min(1).optional(),
+    /** OpenAI image provider (ADR-0019 §2): passed to the SDK explicitly; unset means the provider is not configured. */
+    ERP4_OPENAI_API_KEY: z.string().min(1).optional(),
+    ERP4_OPENAI_BASE_URL: httpUrl.optional(),
     ERP4_DEV_ENDPOINTS: textBoolean(),
     ERP4_LOG_LEVEL: z.enum(LOG_LEVELS),
     /** Readable log lines on stdout (pino-pretty) for local development; JSON otherwise (ADR-0022 §2). */
     ERP4_LOG_PRETTY: textBoolean().default(false),
   })
   .superRefine((config, ctx) => {
+    const bind = config.ERP4_PLAY_HOST === undefined ? null : lanBindProblem(config.ERP4_PLAY_HOST);
+    if (bind !== null) ctx.addIssue({ code: "custom", path: ["ERP4_PLAY_HOST"], message: bind });
+    const publicHost =
+      config.ERP4_PLAY_PUBLIC_HOST === undefined ? null : publicHostProblem(config.ERP4_PLAY_PUBLIC_HOST);
+    if (publicHost !== null) ctx.addIssue({ code: "custom", path: ["ERP4_PLAY_PUBLIC_HOST"], message: publicHost });
     if (config.ERP4_PLAY_HOST !== undefined && config.ERP4_PLAY_PUBLIC_HOST === undefined)
       ctx.addIssue({
         code: "custom",
@@ -54,10 +63,37 @@ export interface ModuleSettingsSource {
   readonly settings: z.ZodObject;
 }
 
+/** A process-level configuration problem that does not stop start-up (Y1 `config_issues`). */
+export interface ProcessConfigIssue {
+  readonly code: string;
+  readonly title: string;
+  readonly detail: string | null;
+}
+
 export interface LoadedConfig {
   readonly platform: PlatformConfig;
   /** Each module's parsed settings, by module name; modules without settings are absent. */
   readonly modules: Readonly<Record<string, unknown>>;
+  /** Problems reported in the system status instead of refusing to start. */
+  readonly issues: readonly ProcessConfigIssue[];
+}
+
+/** Vendor variables read only to warn or refuse (ADR-0019 §2, ADR-0039 §2); their values are never read. */
+function vendorChecks(env: Environment): { problems: string[]; issues: ProcessConfigIssue[] } {
+  const set = (name: string) => (env[name] ?? "").trim() !== "";
+  const problems: string[] = [];
+  const issues: ProcessConfigIssue[] = [];
+  if (set("OPENAI_CUSTOM_HEADERS"))
+    problems.push(
+      "OPENAI_CUSTOM_HEADERS is set: the OpenAI SDK adds its lines to every request and cannot be told not to; unset it",
+    );
+  if (set("OPENAI_API_KEY"))
+    issues.push({
+      code: "OPENAI_API_KEY_RENAMED",
+      title: "OpenAI 密钥用了旧变量名",
+      detail: "环境里设着 OPENAI_API_KEY，平台不读它；请改名为 ERP4_OPENAI_API_KEY",
+    });
+  return { problems, issues };
 }
 
 export class ConfigError extends Error {
@@ -139,6 +175,9 @@ export function loadConfig(env: Environment, modules: readonly ModuleSettingsSou
     .sort();
   for (const name of unknown) problems.push(`${name} is not a known variable`);
 
+  const vendor = vendorChecks(env);
+  problems.push(...vendor.problems);
+
   if (problems.length > 0 || !platform.success) throw new ConfigError(problems);
-  return { platform: platform.data, modules: moduleValues };
+  return { platform: platform.data, modules: moduleValues, issues: vendor.issues };
 }

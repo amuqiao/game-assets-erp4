@@ -1,0 +1,215 @@
+// The images stores over schema `images` (ADR-0019 §3–§5): the ledger, evidence and settings. SQL lives here only.
+import type { Tx } from "@erp4/platform";
+import { connOf } from "@erp4/platform/connection";
+import { type SQL, sql } from "drizzle-orm";
+import type {
+  CallKey,
+  CallRecord,
+  CallStore,
+  EvidenceRecord,
+  EvidenceStore,
+  SettingsRecord,
+  SettingsStore,
+} from "../application/ports.ts";
+
+const iso = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+const uuids = (values: readonly string[]): SQL =>
+  sql`ARRAY[${sql.join(
+    values.map((v) => sql`${v}`),
+    sql`, `,
+  )}]::uuid[]`;
+
+async function rowsOf<T>(tx: Tx, query: SQL): Promise<T[]> {
+  return (await connOf(tx).db.execute(query)).rows as T[];
+}
+
+type CallRow = Omit<CallRecord, "seq" | "sent_by_attempt"> & { seq: number | string; sent_by_attempt: number | null };
+
+const callOf = (row: CallRow): CallRecord => ({ ...row, seq: Number(row.seq), expires_at: new Date(row.expires_at) });
+
+const CALL_COLUMNS = sql`job_id, seq, game_id, root_job_id, state, provider, model, sent_by_attempt, sender_boot_id,
+  cost, sha256, image_key, response_key, expires_at`;
+
+export function callStore(): CallStore {
+  const lock = async (tx: Tx, key: CallKey) =>
+    (
+      await rowsOf<CallRow>(
+        tx,
+        sql`SELECT ${CALL_COLUMNS} FROM images.calls WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq} FOR UPDATE`,
+      )
+    ).map(callOf)[0];
+  return {
+    async lockRoot(tx, rootJobId) {
+      await connOf(tx).db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${rootJobId}))`);
+    },
+    async lockOrOpen(tx, call) {
+      await connOf(tx).db.execute(
+        sql`INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at,
+              expires_at)
+            VALUES (${call.job_id}::uuid, ${call.seq}, ${call.game_id}, ${call.root_job_id}::uuid, 'OPENED',
+              ${call.provider}, ${call.model}, ${iso(call.now)}, ${iso(call.now)}, ${iso(call.expires_at)})
+            ON CONFLICT (job_id, seq) DO NOTHING`,
+      );
+      const row = await lock(tx, call);
+      if (row === undefined) throw new Error(`Call ${call.job_id}/${call.seq} vanished in its own transaction`);
+      return row;
+    },
+    lock,
+    async halted(tx, rootJobId, bootId, key) {
+      const rows = await rowsOf<{ one: number }>(
+        tx,
+        sql`SELECT 1 AS one FROM images.calls
+            WHERE root_job_id = ${rootJobId}::uuid AND state IN ('SENDING', 'UNKNOWN')
+              AND NOT (job_id = ${key.job_id}::uuid AND seq = ${key.seq})
+              AND (state = 'UNKNOWN' OR (sha256 IS NULL AND sender_boot_id IS DISTINCT FROM ${bootId}::uuid))
+            LIMIT 1`,
+      );
+      return rows.length > 0;
+    },
+    async markSending(tx, key, attempt, bootId, now) {
+      await connOf(tx).db.execute(
+        sql`UPDATE images.calls SET state = 'SENDING', sent_by_attempt = ${attempt}, sender_boot_id = ${bootId}::uuid,
+              updated_at = ${iso(now)}
+            WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+      );
+    },
+    async recordReceipt(tx, key, receipt, now) {
+      await connOf(tx).db.execute(
+        sql`UPDATE images.calls SET usage = ${JSON.stringify(receipt.usage ?? null)}::jsonb,
+              cost = ${JSON.stringify(receipt.cost)}::jsonb, sha256 = ${receipt.sha256},
+              image_key = ${receipt.image_key}, response_key = ${receipt.response_key}, updated_at = ${iso(now)}
+            WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+      );
+    },
+    async setState(tx, key, state, now) {
+      await connOf(tx).db.execute(
+        sql`UPDATE images.calls SET state = ${state}, updated_at = ${iso(now)}
+            WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+      );
+    },
+    async lockExpired(tx, cutoff, limit) {
+      return (
+        await rowsOf<CallRow>(
+          tx,
+          sql`SELECT ${CALL_COLUMNS} FROM images.calls WHERE state <> 'RECORDED' AND expires_at < ${iso(cutoff)}
+              ORDER BY expires_at, job_id, seq LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
+        )
+      ).map(callOf);
+    },
+    async remove(tx, keys) {
+      for (const key of keys)
+        await connOf(tx).db.execute(
+          sql`DELETE FROM images.calls WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+        );
+    },
+  };
+}
+
+type EvidenceRow = Omit<EvidenceRecord, "size_bytes" | "seq"> & { size_bytes: string | number; seq: string | number };
+
+const evidenceOf = (row: EvidenceRow): EvidenceRecord => ({
+  ...row,
+  seq: Number(row.seq),
+  size_bytes: Number(row.size_bytes),
+  created_at: new Date(row.created_at),
+  expires_at: new Date(row.expires_at),
+});
+
+const EVIDENCE_COLUMNS = sql`id, game_id, job_id, seq, root_job_id, media_type, size_bytes, sha256, object_key,
+  created_at, expires_at`;
+
+export function evidenceStore(): EvidenceStore {
+  return {
+    async insert(tx, e) {
+      await connOf(tx).db.execute(
+        sql`INSERT INTO images.evidence (${EVIDENCE_COLUMNS})
+            VALUES (${e.id}::uuid, ${e.game_id}, ${e.job_id}::uuid, ${e.seq}, ${e.root_job_id}::uuid, ${e.media_type},
+              ${e.size_bytes}, ${e.sha256}, ${e.object_key}, ${iso(e.created_at)}, ${iso(e.expires_at)})`,
+      );
+    },
+    async ofCall(tx, key) {
+      const rows = await rowsOf<EvidenceRow>(
+        tx,
+        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+      );
+      return rows.map(evidenceOf)[0];
+    },
+    async get(tx, gameId, id) {
+      const rows = await rowsOf<EvidenceRow>(
+        tx,
+        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE game_id = ${gameId} AND id = ${id}::uuid`,
+      );
+      return rows.map(evidenceOf)[0];
+    },
+    async list(tx, filter, offset, limit) {
+      const conditions = [sql`game_id = ${filter.game_id}`, sql`expires_at > ${iso(filter.alive_at)}`];
+      if (filter.ids !== undefined) conditions.push(sql`id = ANY(${uuids(filter.ids)})`);
+      if (filter.job_ids !== undefined) conditions.push(sql`job_id = ANY(${uuids(filter.job_ids)})`);
+      if (filter.root_job_id !== undefined) conditions.push(sql`root_job_id = ${filter.root_job_id}::uuid`);
+      const where = sql.join(conditions, sql` AND `);
+      const rows = await rowsOf<EvidenceRow>(
+        tx,
+        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE ${where}
+            ORDER BY created_at DESC, id DESC OFFSET ${offset} LIMIT ${limit}`,
+      );
+      const [count] = await rowsOf<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM images.evidence WHERE ${where}`,
+      );
+      return { rows: rows.map(evidenceOf), total: count?.n ?? 0 };
+    },
+    async lockShared(tx, gameId, ids, at) {
+      const rows = await rowsOf<{ id: string }>(
+        tx,
+        sql`SELECT id FROM images.evidence WHERE game_id = ${gameId} AND id = ANY(${uuids(ids)})
+              AND expires_at > ${iso(at)}
+            ORDER BY id FOR SHARE`,
+      );
+      return rows.map((r) => r.id);
+    },
+    async lockExpired(tx, cutoff, limit) {
+      return (
+        await rowsOf<EvidenceRow>(
+          tx,
+          sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE expires_at < ${iso(cutoff)}
+              ORDER BY expires_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
+        )
+      ).map(evidenceOf);
+    },
+    async remove(tx, ids) {
+      if (ids.length === 0) return;
+      await connOf(tx).db.execute(sql`DELETE FROM images.evidence WHERE id = ANY(${uuids(ids)})`);
+    },
+  };
+}
+
+type SettingsRow = Omit<SettingsRecord, "revision"> & { revision: string | number };
+
+const settingsOf = (row: SettingsRow): SettingsRecord => ({ ...row, revision: Number(row.revision) });
+
+export function settingsStore(): SettingsStore {
+  const read = async (tx: Tx, gameId: string, lock: boolean) =>
+    (
+      await rowsOf<SettingsRow>(
+        tx,
+        sql`SELECT game_id, provider, default_model, revision FROM images.settings WHERE game_id = ${gameId}
+            ${lock ? sql`FOR UPDATE` : sql``}`,
+      )
+    ).map(settingsOf)[0];
+  return {
+    get: (tx, gameId) => read(tx, gameId, false),
+    async lockForWrite(tx, gameId) {
+      // The first save has no row to lock: a transaction-scoped advisory lock serialises it with any other writer.
+      await connOf(tx).db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`images.settings:${gameId}`}))`);
+      return read(tx, gameId, true);
+    },
+    async save(tx, record, now) {
+      await connOf(tx).db.execute(
+        sql`INSERT INTO images.settings (game_id, provider, default_model, revision, updated_at)
+            VALUES (${record.game_id}, ${record.provider}, ${record.default_model}, ${record.revision}, ${iso(now)})
+            ON CONFLICT (game_id) DO UPDATE SET provider = EXCLUDED.provider,
+              default_model = EXCLUDED.default_model, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+      );
+    },
+  };
+}

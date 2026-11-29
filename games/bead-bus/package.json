@@ -1,0 +1,21 @@
+{
+  "name": "@erp4/game-bead-bus",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./module": "./module.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/shared/tsconfig.json && tsc -p player/tsconfig.json && tsc -p test/unit/player/tsconfig.json"
+  },
+  "dependencies": {
+    "@erp4/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@erp4/api-types": "workspace:*",
+    "jsdom": "31.0.1",
+    "phaser": "4.2.1",
+    "vite": "8.4.0"
+  }
+}

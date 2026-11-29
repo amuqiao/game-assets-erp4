@@ -1,0 +1,28 @@
+// PM2's processes (ecosystem.config.cjs, ADR-0038 §1): PM2 must not kill a stopping worker before it waited the
+// provider timeout for in-flight image sends (ADR-0019 §3); the player watcher is not restarted when it has nothing to do.
+import { createRequire } from "node:module";
+import { IMAGE_PROVIDER_TIMEOUT_MS } from "@erp4/mod-images";
+import { expect, test } from "vitest";
+
+interface App {
+  readonly name: string;
+  readonly script: string;
+  readonly kill_timeout?: number;
+  readonly autorestart?: boolean;
+  readonly args?: readonly string[];
+}
+
+const { apps } = createRequire(import.meta.url)("../../../../ecosystem.config.cjs") as { apps: App[] };
+const named = (name: string) => apps.find((app) => app.name === name);
+
+test("the worker's kill_timeout outlasts the provider timeout", () => {
+  expect(named("erp4-worker")?.kill_timeout).toBeGreaterThan(IMAGE_PROVIDER_TIMEOUT_MS);
+});
+
+test("players are rebuilt on change by players:build --watch, not restarted when it exits", () => {
+  expect(named("erp4-players")).toMatchObject({
+    script: "tooling/players-build.ts",
+    args: ["--watch"],
+    autorestart: false,
+  });
+});

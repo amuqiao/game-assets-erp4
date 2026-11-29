@@ -3,10 +3,12 @@
 // takes the same path; nothing a step returns depends on classes (`instanceof` does not survive a checkpoint). The
 // engine, not orchestration code, has the last word on how an attempt ends: an end decided by the engine (a child's
 // failure, the deadline, a closed tree) is kept in the attempt's closure and wins over whatever the code returns.
-import { AppError, type RequestContext, runInContext } from "@erp4/platform";
+import { AppError, type RequestContext, runInContext, type Tx } from "@erp4/platform";
 import type { ComputeTask } from "@erp4/sdk";
 import {
   type AnyJobType,
+  type AttemptCharge,
+  AttemptClosedError,
   type ChildrenOutcome,
   type FilesLeafJobType,
   type InputRef,
@@ -142,6 +144,18 @@ function stepCancelSignal(what: string): AbortSignal {
   const signal = DBOS.stepStatus?.cancelSignal;
   if (signal === undefined) throw new Error(`${what} runs inside a DBOS step`);
   return signal;
+}
+
+/** `addCost`'s own keys (`<execution>:<n>`); a `recordCost` key may not look like one. */
+const ADD_COST_KEY = /^[0-9]+:[0-9]+$/;
+
+/** `recordCost` (ADR-0014 §4): the named attempt, charged once per key in the caller's transaction. */
+async function recordCost(tx: Tx, charge: AttemptCharge): Promise<boolean> {
+  if (charge.key === "" || ADD_COST_KEY.test(charge.key))
+    throw new Error(`recordCost: key "${charge.key}" is empty or collides with addCost's keys`);
+  const row = await store.readAttempt(tx, charge.job_id, charge.attempt);
+  if (row === undefined) throw new Error(`recordCost: Job ${charge.job_id} has no attempt ${charge.attempt}`);
+  return store.chargeAttempt(tx, row.id, charge.key, charge.cost);
 }
 
 export function createRuntime(deps: RuntimeDeps) {
@@ -309,6 +323,12 @@ export function createRuntime(deps: RuntimeDeps) {
         });
       },
       compute: <I, O>(task: ComputeTask<I, O>, input: I) => deps.compute.run(task, input, signal),
+      deadline_ms: run.deadline_ms,
+      guard: async (tx) => {
+        if ((await guardAttempt(tx, jobId, attempt, core.now())) === "closed")
+          throw new AttemptClosedError(jobId, attempt);
+      },
+      recordCost: (tx, charge) => recordCost(tx, charge),
       ...(files === undefined ? {} : { writeFile: files.writeFile }),
     };
     try {
@@ -323,6 +343,9 @@ export function createRuntime(deps: RuntimeDeps) {
     } catch (error) {
       if (deadline.signal.aborted && !cancel.aborted) return { kind: "err", error: TIMEOUT, retryable: true };
       if (cancel.aborted) throw error;
+      // `guard` found the attempt closed: the engine ends it as closed, whatever the code did after.
+      if (error instanceof AttemptClosedError && error.job_id === jobId && error.attempt === attempt)
+        return { kind: "closed" };
       core.logger.warn({ event: "jobs.execution_failed", err: error }, "leaf execution failed");
       const stored = storedErrorOf(error, allowedCodes(type));
       return { kind: "err", error: stored, retryable: failureOf(core.errors, stored).retryable };

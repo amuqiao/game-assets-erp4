@@ -336,10 +336,16 @@ export async function markCostPending(tx: Tx, attemptId: string): Promise<void> 
 }
 
 /**
- * Adds spending to an attempt once per `key` (`<execution>:<n>`): a leaf step that crashed and runs again records the
- * same keys in the same order, so nothing is counted twice. False when the key was already recorded.
+ * Adds spending to an attempt once per `key` (`<execution>:<n>` for `addCost`, the caller's key for `recordCost`): a
+ * leaf step that crashed and runs again records the same keys, so nothing is counted twice. False when the key was
+ * already recorded.
  */
 export async function addAttemptCost(tx: Tx, attemptId: string, key: string, micros: Micros): Promise<boolean> {
+  return chargeAttempt(tx, attemptId, key, { status: "CONFIRMED", micros });
+}
+
+/** `addAttemptCost` with a cost of either status (a PENDING charge makes the attempt's total PENDING). */
+export async function chargeAttempt(tx: Tx, attemptId: string, key: string, charge: Cost): Promise<boolean> {
   const [row] = await db(tx)
     .select({ cost: attempts.cost, cost_keys: attempts.cost_keys })
     .from(attempts)
@@ -347,7 +353,7 @@ export async function addAttemptCost(tx: Tx, attemptId: string, key: string, mic
     .for("update");
   if (row === undefined) throw new Error(`Attempt ${attemptId} does not exist`);
   if (row.cost_keys.includes(key)) return false;
-  const cost = sumCosts([row.cost as Cost | null, { status: "CONFIRMED", micros }]);
+  const cost = sumCosts([row.cost as Cost | null, charge]);
   await db(tx)
     .update(attempts)
     .set({ cost, cost_keys: [...row.cost_keys, key] })

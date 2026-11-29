@@ -1,0 +1,6 @@
+// Player: a standalone Vite root embedded by the workbench in a sandboxed iframe (ADR-0029). Its tests live in
+// ../test/unit/player (they need Node and jsdom, which player/ may not import).
+{
+  "extends": "../../../tsconfig.web.json",
+  "include": ["src"]
+}

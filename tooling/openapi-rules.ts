@@ -39,6 +39,9 @@ const UPPER_SNAKE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 const PROBLEM_TYPE = "application/problem+json";
 const PROBLEM_REF = "#/components/schemas/Problem";
 const PROBLEM_BASE = ["type", "title", "status", "detail", "code", "errors", "request_id"];
+/** Nouns whose plural is the same word: a collection named by one is still plural (`/image-evidence`, ADR-0040 §2.4). */
+const SAME_PLURAL = new Set(["evidence"]);
+const isPlural = (segment: string) => segment.endsWith("s") || SAME_PLURAL.has(segment.split("-").at(-1) as string);
 const BOOLEAN_PARAMS = /^(is_|has_)|_only$|^(handled|recommended|filled)$/;
 const BLACKLIST = new Set(["label", "color", "icon", "width", "layout", "order_for_display"]);
 const BLACKLIST_PREFIXES = ["ui_", "display_"];
@@ -144,7 +147,7 @@ function pathRules(doc: OpenApiDocument, ctx: RuleContext, out: string[]): void 
         base !== "api" &&
         !(last && singleton) &&
         !path.startsWith("/api/play/") &&
-        !base.endsWith("s")
+        !isPlural(base)
       )
         out.push(`path-plural: segment "${base}" in ${path} is not a plural collection (singletons: ADR-0040 §5.5)`);
       if (verb !== undefined) {

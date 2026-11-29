@@ -20,7 +20,7 @@ export function App({
   readonly router: ReturnType<typeof createAppRouter>;
 }) {
   return (
-    <ConfigProvider locale={zhCN} theme={THEME}>
+    <ConfigProvider locale={zhCN} theme={THEME} button={{ autoInsertSpace: false }}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <DetailKindsContext value={DETAIL_KINDS}>

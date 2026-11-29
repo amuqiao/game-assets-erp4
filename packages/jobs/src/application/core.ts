@@ -14,6 +14,11 @@ export interface EngineCore {
   readonly queues: ReadonlyMap<string, QueueDeclaration>;
   /** The current code fingerprint of each type. */
   readonly fingerprints: ReadonlyMap<string, string>;
+  /**
+   * For each type, the types of its call closure (itself and its descendants) that declare a root admission hook,
+   * by name (ADR-0019 §1).
+   */
+  readonly rootAdmits: ReadonlyMap<string, readonly AnyJobType[]>;
   readonly logger: Logger;
   readonly audit: Audit;
   /** Where leaf executions write a Job's temporary files (`exports/<job_id>/<name>`, ADR-0018 §1). */

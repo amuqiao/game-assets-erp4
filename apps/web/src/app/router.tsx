@@ -29,6 +29,9 @@ import { itemPageSearch, itemsSearch } from "../pages/items/search.ts";
 import { JobPage } from "../pages/jobs/job-page.tsx";
 import { JobsPage } from "../pages/jobs/page.tsx";
 import { jobPageSearch, jobsSearch } from "../pages/jobs/search.ts";
+import { OperatorsPage } from "../pages/operators/page.tsx";
+import { PlaySharesPage } from "../pages/play-shares/page.tsx";
+import { playSharesSearch } from "../pages/play-shares/search.ts";
 import { NewProductionPage } from "../pages/production-new/page.tsx";
 import { newProductionSearch } from "../pages/production-new/search.ts";
 import { ProductsPage } from "../pages/products/page.tsx";
@@ -122,6 +125,20 @@ const productsRoute = createRoute({
   component: ProductsPage,
 });
 
+const operatorsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "operators",
+  component: OperatorsPage,
+});
+
+const playSharesRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "play-shares",
+  validateSearch: playSharesSearch,
+  errorComponent: PageError,
+  component: PlaySharesPage,
+});
+
 const systemStatusRoute = createRoute({
   getParentRoute: () => gameRoute,
   path: "system-status",
@@ -180,7 +197,9 @@ const routeTree = rootRoute.addChildren([
     albumsRoute,
     albumEditorRoute,
     productsRoute,
+    operatorsRoute,
     integrationRoute,
+    playSharesRoute,
     systemStatusRoute,
   ]),
 ]);

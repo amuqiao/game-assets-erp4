@@ -18,6 +18,7 @@ export interface FakeContextOptions<P> {
   readonly job_id?: string;
   /** Input items by source role, in order. */
   readonly inputs?: Readonly<Record<string, readonly InputItem[]>>;
+  /** Evidence `readEvidence` returns by id (ADR-0027 §5); any other id fails with EVIDENCE_EXPIRED. */
   readonly evidence?: readonly Evidence[];
   /** RFC 3339; default 2026-01-01T00:00:00Z. */
   readonly now?: string;
@@ -60,10 +61,12 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
     async readOptionalInput(role, index = 0) {
       return options.inputs?.[role]?.[index] ?? null;
     },
+    // As the engine: evidence that is not there (never given, or cleaned up after 7 days) ends the Job with
+    // EVIDENCE_EXPIRED, not retried (ADR-0018 §2). The bytes are a copy, so a test's buffer cannot be changed.
     async readEvidence(id) {
       const evidence = options.evidence?.find((e) => e.id === id);
-      if (evidence === undefined) throw new Error(`Fake context: no evidence ${id}`);
-      return evidence;
+      if (evidence === undefined) throw new GameFailure("EVIDENCE_EXPIRED", `evidence ${id}`);
+      return { id: evidence.id, media_type: evidence.media_type, content: Uint8Array.from(evidence.content) };
     },
     async compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O> {
       if (options.compute === undefined) throw new Error(`Fake context: no compute runner for task ${task.id}`);

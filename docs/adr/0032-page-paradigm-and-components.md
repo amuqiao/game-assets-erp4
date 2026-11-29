@@ -41,7 +41,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
-| `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码 | 200 | `@erp4/sdk/play`、antd（`QRCode`，agent 裁决，M4） |
+| `PlayHost` | `components/play/` | 试玩 iframe 宿主、消息协议、二维码；按 `SIZE` 的宽高在列宽与视口高度内等比缩放、居中；件的「试玩」按钮与对话框（`PlayButton`，件详情与册编辑选中格共用，agent 裁决，M4 F3） | 250 | `@erp4/sdk/play`、antd（`QRCode`，agent 裁决，M4）。`QRCode` 显式传 `color="#000"`、`bgColor="#fff"`（默认前景随主题、背景透明，暗色主题下是反色码）；组件测试用 `type="svg"`（jsdom 下 canvas 画不出）；内容超出容量会抛 `RangeError`，由调用方保证 URL 长度（M4 调研） |
 | `ScheduleRuleEditor` | `components/schedule/` | 执行方式 ↔ cron 的界面与纯函数 | 250 | antd |
 | `SlotMap` | `pages/album-editor/` | 册位地图（册位概览与跳转，agent 裁决，M3） | 150 | antd |
 | `SlotRows` | `pages/album-editor/` | 虚拟化册位行，固定行高（agent 裁决，M3） | 300 | antd、@tanstack/react-virtual |

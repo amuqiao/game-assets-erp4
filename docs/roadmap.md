@@ -2,14 +2,14 @@
 
 本文写 ERP4 的里程碑、每个里程碑的范围与验收、当前计划与待议事项。需求见[需求基线](requirements.md)，设计见 [ADR 索引](adr/README.md)，接口与里程碑归属以 [ADR-0040](adr/0040-api-inventory.md) 的「里程碑」列为准。
 
-> 状态：已确认（2026-11-29，用户「按建议」）。当前：M1、M2、M3 已完成（2026-11-29）；M4 进行中（分支 `m4`），计划见 §3「M4 细化计划」。
+> 状态：已确认（2026-11-29，用户「按建议」）。当前：M1–M4 已完成（2026-11-29）；下一步写 M5 细化计划。
 
 ## 1. 当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 需求基线、ARCHITECTURE、41 份 ADR、本路线图 | 已采纳（2026-11-29） |
-| 代码 | M1、M2、M3 完成（交付说明见 §3 各里程碑「交付说明」）；合同里程碑 `contract-milestone.ts = M3`；M4 进行中（分支 `m4`） |
+| 代码 | M1–M4 完成（交付说明见 §3 各里程碑「交付说明」）；合同里程碑 `contract-milestone.ts = M4` |
 | ERP3 | 冻结，只作参考（`/Users/admin/Code/Game/other/game-assets-erp3`） |
 
 ## 2. 里程碑总表
@@ -19,7 +19,7 @@
 | M1 骨架与合同 ✅ | 五道合同的骨架与守护全部生效；引擎跑通夹具 Job；工作台壳 | 5 | example（夹具） | 工作台壳与系统状态页 |
 | M2 生产与素材 ✅ | 卡牌实验产件与批量；生产记录、素材库、件详情 | 16 | card-lab、example | 素材库 + 件详情抽屉（列表与抽屉范式） |
 | M3 册与导出 ✅ | 册、格、候选、自动分配、发布、导出 | 19 | card-lab | 册编辑页 |
-| M4 珠车链路 | 生图（假供应商）、线程池出关（测试算法）、曲线分配、导出器、试玩器与局域网网关 | 11 | bead-bus（测试算法） | 试玩宿主与预览 |
+| M4 珠车链路 ✅ | 生图（假供应商）、线程池出关（测试算法）、曲线分配、导出器、试玩器与局域网网关 | 11 | bead-bus（测试算法） | 试玩宿主与预览 |
 | M5 运营能力 | 定时生产、回收站、操作记录、档位编辑、批量操作、配置问题、开发命令 | 28 | 全部 | 新建生产的执行方式、操作记录 |
 
 接口合计 79；各里程碑的接口编号见 §3 各节与 ADR-0040。
@@ -338,29 +338,29 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **验收**
 - 主题 → 画作（假供应商）→ 关卡（线程池，并行与串行逐字节相同）→ 曲线分配进册 → 发布 → 导出交付包（收集全部问题后一次返回）。
 - 关卡在工作台 iframe 与手机局域网扫码试玩；预览器在件详情静态渲染。
-- 只买一次：恢复与重放不再发送，结果未知以 `COST_UNKNOWN` 失败；费用按尝试记录、合计只取根。
+- 只买一次：恢复与重放不再发送，结果未知以 `COST_UNKNOWN` 失败；费用只记一次（记给发出请求的尝试）、合计只取根。
 - 一致性向量：服务端生成、试玩器侧复算一致。
 - 测试算法满足平台约束：确定（同种子同结果）、并行与串行逐字节相同、关卡必然可解，规则同一份代码服务端与试玩器共用。
 - 真实付费生图冒烟：收口执行一次，上限 ≤ 2 美元、≤ 10 次（用户授权 agent 自定，ADR-0039 §2）。
 
 ### M4 细化计划（2026-11-29 agent 定稿）
 
-前提：M3 已合入 `main`。M4 在短期分支 `m4` 上做，收口后合入 `main`；合同里程碑在第 1 步推进到 `M4`，之后 11 个接口必须全部出现在 OpenAPI 中才能通过累计比对。开工前的裁决（19 条）已写进现有 ADR，均注明「agent 裁决，M4」：ADR-0003、0004、0012、0017、0018、0019、0026、0027、0028、0029、0030、0032、0036、0038、0039、0040。用户裁定的部分（付费调用的授权与上限、密钥名 `ERP4_OPENAI_API_KEY`）原话见需求基线 §9「付费调用与密钥名」。
+前提：M3 已合入 `main`。M4 在短期分支 `m4` 上做，收口后合入 `main`；合同里程碑在第 1 步推进到 `M4`，之后 11 个接口必须全部出现在 OpenAPI 中才能通过累计比对。开工前的裁决（19 条）已写进现有 ADR，均注明「agent 裁决，M4」：ADR-0003、0004、0012、0017、0018、0019、0026、0027、0028、0029、0030、0032、0036、0038、0039、0040。用户裁定的部分（付费调用的授权与上限、密钥名 `ERP4_OPENAI_API_KEY`）原话见需求基线 §9「付费调用与密钥名」。第 0 步对抗审查的修正（M1–M5、S1–S7、F1–F3）已按主 agent 裁决写进 ADR-0003、0013、0014、0018、0019、0026、0027、0029、0032、0038、0039、0040，注明「agent 裁决，M4 审查」；成熟库调研的约束写进 ADR-0004「M4 依赖」的「用法」列与相关 ADR，注明「M4 调研」。
 
 | 步 | 内容 | 产出 | 提交 |
 | --- | --- | --- | --- |
 | 0 | **开工前对抗审查与成熟库实现调研**：派一个只读子 agent 审本计划与已改写的 ADR（只买一次台账与熔断、证据清理与受理的锁、网关 CORS 与令牌、导出打包进线程池），输出 must-fix / should-fix / follow-up，must-fix 先改 ADR 再开工；按 ADR-0004「M4 依赖」的清单读 fast-png、openai、@fastify/static、@fastify/cors、phaser、antd `QRCode` 的实现，结论补回该表，不合格的在第 1 步前换掉 | 审查结论与 ADR 修正；依赖结论 | ① |
-| 1 | **合同先行**（`m4` 分支，一次加齐，之后只由主 agent 改）：11 个接口的 zod schema 与路由声明；`contract-milestone.ts = M4`；模块骨架 `images`、`play` 与 host `MODULES` 登记；SDK 子路径 `@erp4/sdk/png`、`@erp4/sdk/testing` 的 `readEvidence` 伪造；引擎合同：只读合同（按 Job id 批量取状态与根 id，供熔断用）与证据锁钩子（受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`，与清理的 `FOR UPDATE` 互斥）；迁移 `0008_images`、`0009_play`；依赖（ADR-0004「M4 依赖」，精确版本）；`pnpm players:build` 脚本与 PM2 的 `vite build --watch`；依赖规则收紧（游戏 `src/server` 只许 `@erp4/sdk` 及其子路径） | 合同测试全绿；装配校验 unit 测试 | ① |
-| 2A | **images 模块**：`images.generate`（台账五态与发送顺序、接管 / `COST_UNKNOWN` / `IMAGE_IN_FLIGHT`、发送不接 `cancelSignal`、重跑按台账补记 `addCost`）、熔断（锁行同事务判定）、假供应商、OpenAI 适配器（msw；断言不读 `OPENAI_*`、`maxRetries: 0`、4xx / 408 / 5xx 分类）、静态价格表、`IMAGE_CORRUPT`；证据 M1、M2；设置 M3、M4；生图前置检查 `IMAGE_PROVIDER_NOT_SET`（含 `validate_only`）；证据清理用例。文件边界：`modules/images/**` | 接口 M1–M4；unit（内存仓储：台账状态 × 恢复点矩阵）+ integration（各崩溃点恢复不重买、同根并发熔断、清理与受理互斥） | ② |
-| 2B | **play 模块与局域网网关**：P1–P3、W1–W3、G8；令牌（256 位随机、只存 SHA-256、`timingSafeEqual`、错误一律 404）；CORS 只在 W 组作用域；`/players/**` 的 CSP；静态托管；局域网监听只许私网地址；缺构建产物启动失败；`authorization` 头脱敏核实。文件边界：`modules/play/**`（第二监听的装配交主 agent） | 接口 P1–P3、W1–W3、G8；integration（预检拒绝 `X-Client` 与非 GET、CSP 头、`Host` 校验、日志无令牌） | ③ |
+| 1 | **合同先行**（`m4` 分支，一次加齐，之后只由主 agent 改）：11 个接口的 zod schema 与路由声明；`contract-milestone.ts = M4`；模块骨架 `images`、`play` 与 host `MODULES` 登记；SDK 子路径 `@erp4/sdk/png`、`@erp4/sdk/testing` 的 `readEvidence` 伪造；引擎合同（ADR-0014 §4）：`LeafContext.deadline_ms` 与 `guard(tx)`（锁本 Job 路径、确认尝试存活）、按尝试记费 `recordCost(tx, { job_id, attempt, key, cost })`（按键去重）、`ComputePool` / `ComputeTask` 的转移列表、证据锁钩子（受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`，与清理的 `FOR UPDATE` 互斥）；路由分组（`defineModule` 路由带 `group`，host 用带专用 prefix 的封装作用域注册，prefix 不是任何其他路由的字符串前缀，ADR-0013 §3）；迁移 `0008_images`、`0009_play`；依赖（ADR-0004「M4 依赖」，精确版本）；`pnpm players:build` 脚本（写源码哈希清单）与 PM2 的 `vite build --watch`、worker `kill_timeout`；依赖规则收紧（游戏 `module.ts` 与 `src/server` 只许 `@erp4/sdk` 含子路径、本游戏 `src/shared`、Node 内置，另加 `dependencyTypes: ["npm"]` 禁止规则，ADR-0003 §3） | 合同测试全绿；装配校验 unit 测试 | ① |
+| 2A | **images 模块**（ADR-0019）：`images.generate`（台账六态与发送顺序；`sender_boot_id` 与进程内在途发送表；第 1 步 `guard` 确认尝试存活、剩余截止检查、同根咨询锁；读到 `SENDING` 的四种处理：await / `IMAGE_IN_FLIGHT`、接管、`IMAGE_LOST`、转 `UNKNOWN` + `COST_UNKNOWN`；第 3 步同事务按尝试记费，接管不再记费；发送不接 `cancelSignal`；停机先拒绝新发送 `IMAGE_SEND_DEFERRED` 再等在途清空）、熔断（只读 `images.calls`：同根有 `UNKNOWN` 或非本进程的未记哈希 `SENDING`）、假供应商、OpenAI 适配器（msw；断言不读 `OPENAI_*`、有 `OPENAI_CUSTOM_HEADERS` 拒绝启动、显式 `fetch`、`maxRetries: 0`、zod 解析响应、4xx / 408 / 5xx 与两类中止错误的分类）、静态价格表、`IMAGE_CORRUPT`；证据在 `RECEIVED` 时建；证据 M1、M2；设置 M3、M4；生图前置检查 `IMAGE_PROVIDER_NOT_SET`（沿调用闭包判断，含 `validate_only`；`{ provider, model }` 冻结进根 `basis`）；证据与台账清理用例（两条语句：`FOR UPDATE SKIP LOCKED` 后用 `inputHolders` 加根状态判断）。文件边界：`modules/images/**` | 接口 M1–M4；unit（内存仓储：台账状态 × 恢复点矩阵）+ integration（各崩溃点恢复不重买、费用只记一次、同根并发熔断、换 `boot_id` 后熔断、停机等待、清理与受理互斥） | ② |
+| 2B | **play 模块与局域网网关**（ADR-0029、0039）：P1–P3、W1–W3、G8；令牌（256 位随机、只存 SHA-256、`timingSafeEqual`、错误一律 404）；W 组为路由分组 `play-gateway`，CORS 只在其带专用 prefix 的作用域（`origin: ["null"]`）；`localAccess` 放行 CORS 预检；`/players/**` 静态托管（`dotfiles: 'deny'`、`onSend` 统一加 ACAO `*`、`nosniff`、`no-referrer`、CSP sandbox）；W2 / W3 缓存头；局域网实例只装配这一组（路由白名单）、地址校验拒绝 `::` / IPv4 映射 / 链路本地、`Host` 含端口不区分大小写；缺构建产物或源码哈希不符时启动失败；`authorization` 头脱敏核实。文件边界：`modules/play/**`（第二监听的装配交主 agent） | 接口 P1–P3、W1–W3、G8；integration（POST 带 `X-Client` 的预检失败、作用域外预检无 CORS 头、prefix 不是其他路由前缀、静态响应含 403 / 404 都带 CSP、局域网路由白名单、`Host` 校验、日志无令牌） | ③ |
 | 2C | **bead-bus 测试算法与声明**：主题、画作、关卡三个产品与 Job 声明；测试出关算法（确定、必然可解，经 `compute`，并行与串行逐字节相同）；按名次偏好；测试曲线分配；导出器 `bead-bus.levels`（收集全部问题）；一致性向量。文件边界：`games/bead-bus/**`（不含 `player/`） | 游戏 unit + harness integration | ④ |
-| 2D | **导出打包进线程池**：平台 ZIP 打包任务文件、条目以转移缓冲交给线程、可被取消与截止时间中止；albums 导出改调 `compute`，游戏导出器仍在进程内（ADR-0026 §5）。文件边界：`modules/albums/**` 的导出部分、`packages/jobs` 的线程池任务入口 | integration（换 TZ 字节相同、打包中取消生效） | ⑤ |
+| 2D | **导出打包进线程池**：平台 ZIP 打包任务文件；条目先复制成长度精确的独立 `ArrayBuffer` 再转移，回程 `Piscina.move`；可被取消与截止时间中止；albums 导出改调 `compute`，游戏导出器仍在进程内（ADR-0026 §5）。文件边界：`modules/albums/**` 的导出部分、`packages/jobs` 的线程池任务入口（转移列表的合同在第 1 步） | integration（换 TZ 字节相同、打包中取消生效、小条目与重复引用同一缓冲） | ⑤ |
 | 3 | **产件接线与 example**（2A 后）：`production` 提交生图子 Job、经 `readEvidence` 读证据、凭证据重选；example 的 `art.draw`（两个可选生图子）与批量 `arts.draw`（三层树：批量 → 产件 → `images.generate`，假供应商）、最小试玩器；bead-bus「生成画作」接线 | harness integration（三层树成功、可选子失败父继续、熔断贯穿树） | ⑥ |
-| F1 | **试玩宿主与预览样板**（2B 后）：`PlayHost`（iframe、消息协议、antd `QRCode`）；件详情「原件 · 图」预览（10 分钟内按「件 × 试玩器」复用预览分享）；用开发库真实数据截图 | **agent 自查截图** | ⑦ |
+| F1 | **试玩宿主与预览样板**（2B 后）：`PlayHost`（iframe、消息协议、antd `QRCode` 显式黑白配色）；实测 sandbox iframe 里模块脚本与纹理能加载；件详情「原件 · 图」预览（10 分钟内按「件 × 试玩器」复用预览分享）；用开发库真实数据截图 | **agent 自查截图** | ⑦ |
 | F2 | **bead-bus 三个试玩器**（2C 后）：Phaser 4，整数 tick，多入口（关卡试玩、关卡预览、画作查看）；试玩器侧复算一致性向量 | 试玩器测试 + 截图自查 | ⑧ |
 | F3 | **前端铺开**：试玩分享页（按用途筛）、算子页的生图供应商设置、`EvidencePicker`、Job 详情候选证据、册编辑选中格试玩 | web 组件测试 + Playwright 布局检查 | ⑦ |
 | 4 | **接通**：种子（主题 → 画作 → 关卡 → 建册 → 曲线分配 → 应用 → 发布）；e2e 全链路加网关（W1–W3 取数、撤销后 404） | e2e | ⑨ |
-| 5 | **收口**：`pnpm verify:full`（先构建试玩器；暂存树、日志写文件）；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明；手机局域网扫码请用户手工确认一次；付费冒烟一次（`art.generate` 买 2 张，ADR-0039 §2），实花写进交付说明 | 交付说明 | ⑩ |
+| 5 | **收口**：`pnpm verify:full`（先构建试玩器；暂存树、日志写文件）；文档同步（模块 README、ARCHITECTURE、受影响 ADR）；交付说明（手机局域网扫码列为「待用户手工验证」，不作卡点）；付费冒烟一次（`art.generate` 买 2 张，ADR-0039 §2），实花写进交付说明 | 交付说明 | ⑩ |
 
 **并行方式**：同 M3。主 agent 手工在 ERP4 旁建独立 git worktree（`game-assets-erp4-<名称>`），实现子 agent 各在自己的分支上提交，主 agent 审阅后合入 `m4`，合入即删。2A、2B、2C、2D 四路并行；3 等 2A，F1 等 2B，F2 等 2C。以下共享文件只由主 agent 或第 1 步修改，子 agent 需要改时提出：合同（zod schema、路由声明、SDK 类型与子路径导出）、`pnpm-lock.yaml` 与各 `package.json`、迁移与元数据、host 的 `MODULES` / `GAMES` 与监听装配、`ecosystem.config.cjs`、`run.sh`、`tooling/contract-milestone.ts`、`.dependency-cruiser.cjs`、`.env.example`。
 
@@ -368,23 +368,115 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 | 表 | 归属 | 主键 | 跨表关系 |
 | --- | --- | --- | --- |
-| `images.calls` | images | `(job_id, seq)` | `job_id`、`root_job_id` 只存 id（跨模块不建外键）；列含 `sent_by_attempt`、`state`、冻结的 `provider` / `model`、`usage`、`cost`、`sha256`、对象键；部分索引 `(root_job_id) WHERE state = 'SENDING'`（ADR-0019 §3–§4） |
-| `images.evidence` | images | `id`（UUIDv7） | `(job_id, seq)` → `images.calls`（同模块外键，唯一）；`expires_at` = 创建 + 7 天（ADR-0018 §4） |
+| `images.calls` | images | `(job_id, seq)` | `job_id`、`root_job_id` 只存 id（跨模块不建外键）；列含 `sent_by_attempt`、`sender_boot_id`、`state`（`OPENED` / `SENDING` / `RECEIVED` / `RECORDED` / `REJECTED` / `UNKNOWN`）、冻结的 `provider` / `model`、`usage`、`cost`、`sha256`、对象键、`expires_at`；部分索引 `(root_job_id) WHERE state IN ('SENDING', 'UNKNOWN')`（ADR-0019 §3–§4） |
+| `images.evidence` | images | `id`（UUIDv7） | `(job_id, seq)` → `images.calls`（同模块外键，唯一）；台账进入 `RECEIVED` 时建；`expires_at` = 创建 + 7 天（ADR-0018 §4） |
 | `images.settings` | images | `game_id` | 带修订号；`game_id` 只存 id |
 | `play.shares` | play | `id`（UUIDv7，即令牌前半段） | `token_hash` 唯一；`item_id` 只存 id，不建外键 |
 | `jobs.job_inputs` | jobs | 已有 | 证据引用复用（`ref_kind = EVIDENCE`），不另建表 |
 
 **风险**
-- Phaser 在不透明源 iframe 与 CSP sandbox 下的行为（存储访问抛错、纹理加载污染 canvas）：第 0 步读源码，F1 样板实测。
+- Phaser 在不透明源 iframe 与 CSP sandbox 下：第 0 步已读源码并实验，直接可用、纹理不污染 canvas；剩下的风险是 Loader 依赖 `/players/**` 与 W 组的 CORS 头、高分屏缩放未覆盖，F1 样板实测。
 - `compute` 加载游戏代码：线程池任务文件要能按路径加载游戏的出关算法；游戏导出器是闭包，不进线程池（ADR-0026 §5）。
-- 只买一次与截止时间交错：发送不接 `cancelSignal`，`timeout_ms` 必须大于供应商超时加余量；各崩溃点的恢复用 integration 逐点覆盖。
-- CORS 作用域：`@fastify/cors` 若跳出封装作用域，会给整个 api 开 CORS、破坏 ADR-0039 §1 的防护；用「作用域外预检失败」的测试守住。
+- 只买一次与截止时间交错：发送不接 `cancelSignal`；第 1 步按 `deadline_ms` 检查剩余时间 ≥ 供应商超时 + 对象写入预算，不够就不发；各崩溃点的恢复用 integration 逐点覆盖。
+- worker 重启即熔断：旧进程未收完的发送一律判花费不明，同根后续发送被熔断；停机先拒绝新发送并等在途清空，PM2 `kill_timeout` 必须大于供应商超时，否则停机也会造成花费不明。
+- 引擎合同变宽：`guard`、`deadline_ms`、`recordCost` 只给平台叶子，不经 SDK 暴露给游戏，第 1 步写类型测试守住。
+- CORS 作用域：第 0 步实验确认 `@fastify/cors` 的 `OPTIONS <prefix>*` 进全局路由表、按字符串前缀匹配，无 prefix 时会给整个 api 回预检；W 组必须带专用 prefix，用「prefix 不是其他路由前缀」「作用域外预检无 CORS 头」的测试守住。CORS 不是服务端防线，写请求靠 `X-Client`、取数靠令牌。
+- PNG 炸弹：fast-png 没有解压上限，`@erp4/sdk/png` 的逐块预检与限量解压是唯一防线，用 1 GiB 零字节炸弹、块顺序错乱、CRC 错误、位深 < 8 的隔行图写测试。
 - 发布时长策略：openai、@fastify/static 的最新版不满两周，已选较早版本；第 1 步安装时若被策略拒绝，按 ADR-0004 记录改选。
-- 手机扫码只能人工验证：收口请用户确认一次，自动测试只覆盖局域网监听的 `Host` 校验与取数。
-- 试玩器构建产物落后于源码：PM2 的 `vite build --watch` 与启动检查只能防缺失，防不了旧产物；`verify:full` 先构建。
+- 手机扫码只能人工验证：**不作为收口卡点**（用户 2026-11-29：「这个不用等我,就算有问题,后面再修就可以了,不作为卡点」）；交付说明列为「待用户手工验证」，发现问题按缺陷另修；自动测试覆盖局域网监听的 `Host` 校验、路由白名单与取数。
+- 试玩器构建产物落后于源码：构建时写源码哈希清单、api 启动比对，不一致即失败；`verify:full` 先构建。
 - 并行时 jsdom 偶发超时（M3 遗留）：先单独重跑确认，不放宽超时。
 
 **估时**：计划口径约 8–9 小时（第 0 步 0.5 h；第 1 步 1 h；2A–2D 并行约 2.5 h；第 3 步 1 h；F1–F3 约 2 h；第 4–5 步约 1.5 h）；按 M3 校准，实际墙钟约 3.5–5 小时。
+
+### M4 交付说明（2026-11-29 完成）
+
+**做了什么**（分支 `m4`，合入 `main`）：
+- **第 0 步 开工前**：24 条裁决写进现有 ADR；对抗审查 15 条全部采纳，推翻了原写法里的在途判定、熔断、记费与本机网关；6 个候选库读源码，其中 5 项做了实验：fast-png 无 PNG 炸弹防护、@fastify/cors 预检路由进全局表、OpenAI SDK 隐式读取 8 个环境变量且 `OPENAI_CUSTOM_HEADERS` 关不掉、Phaser 沙箱可用、antd QRCode 暗色反色。
+- **第 1 步 合同先行**：11 个接口；路由分组与网关预检；`@erp4/sdk/png`（逐块预检 + 分片限量解压）；引擎 `deadline_ms`、`guard`、`recordCost`、线程池转移列表；依赖规则收紧（游戏 `src/server` 禁 npm 包）；配置（`ERP4_OPENAI_API_KEY`，拒绝 `OPENAI_CUSTOM_HEADERS`，旧名报配置问题，局域网只许私网地址）；试玩器构建与源码哈希清单。
+- **第 2 步 四路并行**：
+  - images：只买一次台账、`sender_boot_id` 与进程内在途表、同根咨询锁熔断、存活与截止门、收到图事务内只记一次费、停机等在途、假供应商、OpenAI 适配器、M1–M4、证据清理用例；
+  - play：分享令牌只存哈希、网关、`/players` 静态与 helmet、局域网第二实例、`/api/docs`（swagger-ui，对合同隐藏）；
+  - bead-bus：测试关卡格式、整数 tick 规则、构造式生成器、像素化与准入、线程池搜索、导出器；
+  - 导出打包进线程池。
+- **第 3 步**：产件接生图证据（受理锁证据、`readEvidence`、停止购买）；`rootAdmit` 沿调用闭包前置检查与冻结；example 买 2 挑 1 与三层树；新增平台队列 `production.batch`。清理四项：images 用 sdk/png 与 msw、`move` 零复制、删除名不副实的 TZ 测试、内存粗测进 perf 层。
+- **F1 / F2 / F3**：
+  - F1：PlayHost 与件详情试玩、预览，example 便签试玩器；
+  - F2：bead-bus 三个 Phaser 4 试玩器；之后规则去重，`src/shared` 提供 `createRun` / `step`，试玩器不再有规则副本；
+  - F3：试玩分享页、算子页与生图供应商设置、EvidencePicker、候选图与「用它重选」、册编辑试玩，并修了截图发现的 5 个问题。
+- **第 4 步**：bead-bus 注册进 host；种子跑通珠车全链路（主题 → 画作 → 关卡 → 建册 → 曲线分配 → 发布）与 example 三层树；e2e 全链路含导出两次字节相同、令牌经网关取数、本机有私网地址时真实起局域网监听验证白名单；假供应商改为三色图（纯色图过不了珠车准入）。
+
+**验证**（亲自运行）：`pnpm verify:full` 在收口暂存树上通过，数字见收口提交。
+
+**付费冒烟**（用户授权「付费调用 你自己判断」，上限 ≤ 2 美元、≤ 10 次）：
+- 在 bead-bus 上切到 OpenAI `gpt-image-2.5-flare`，提交一次 `art.generate`（Job `01a226c4…`）。两个 `images.generate` 子 Job 成功，**实花 0.01203 美元**（每张 0.006015），费用 CONFIRMED，根合计等于两张之和；证据 2 份（约 0.77 MB 每张），7 天内可免费重选。
+- Job 最终以 `BEAD_BUS_CANDIDATES_NOT_ADMITTED` 失败：真实图有大面积白底，珠子只占画面 14% 与 18%，测试算法的准入要求 ≥ 40%。这是测试算法的局限，平台链路（真实发送、只买一次、记费、证据）全部通过。
+- 冒烟后已把 bead-bus 切回 FAKE。
+
+**样板截图**（agent 自查，供事后查看）：会话草稿目录 `scratchpad/m4-shots/`。
+- 1–6：F1 与第 4 步——便签预览与试玩、珠车关卡预览与试玩（含 1024×700）、画作、三层树、曲线册；
+- 10 起：F3——试玩分享、算子、证据选择、候选图与重选、册编辑试玩、像素缩略图。
+
+**待用户手工验证（不作卡点，用户 2026-11-29）**：手机扫码打开局域网试玩。需要先在 `.env` 设 `ERP4_PLAY_HOST`（本机私网地址）与 `ERP4_PLAY_PUBLIC_HOST`（手机访问的主机:端口），再重启 api。
+
+**用户裁定**：
+- M4 定稿依赖：fast-png、openai、@fastify/static、@fastify/cors，外加 @fastify/helmet 与 @fastify/swagger-ui（用户「按建议」并要求加 swagger-ui）；
+- 付费调用由 agent 判断；
+- 密钥改名 `ERP4_OPENAI_API_KEY`；
+- 手机扫码不作卡点。
+
+**agent 裁决清单**（均已写进对应 ADR）：
+- 台账以 Job 为单位 `(job_id, seq)`，去掉 `count`；
+- 在途按发送进程判定，UNKNOWN 态；
+- 熔断只读台账加同根咨询锁；
+- 发送前存活与截止门；
+- 费用只记一次；
+- RECEIVED 时建证据，`IMAGE_LOST`、`IMAGE_SEND_DEFERRED`、`IMAGE_PROVIDER_REJECTED`；
+- 停机等在途后关引擎；
+- `rootAdmit`；
+- `production.batch` 队列；
+- 网关 CORS 专用前缀与 `origin: ["null"]`；
+- `/players` 由 helmet 只开三个头，关 X-Frame-Options 与 CORP，403 改答 404；
+- 局域网只许私网地址；
+- `@erp4/sdk/png`；
+- 游戏 `src/server` 只许 SDK、`src/shared`、Node 内置；
+- 导出打包进线程池、回程 `move`；
+- example 重选类型名 `art.pick`（与 bead-bus `art.select` 避开全局重名）；
+- 假供应商三色图；
+- PlayHost 并入试玩按钮，上限 250；
+- 规则去重（`createRun` / `step`）；
+- 同时运行的重测试子 agent 不超过两个（负载过高时 jsdom 超时成片）。
+
+**自研说明**（AGENTS §4）：
+- PNG 预检与限量解压：fast-png、pngjs、sharp 都没有按 IHDR 限制解压量的选项，已读源码并实验。
+- 局域网地址校验：用 Node `net.BlockList`，没有手写地址运算。
+- 源码哈希清单：fs + crypto，约 30 行。
+- 进程内在途发送表：Map + Promise，约 60 行。
+- 试玩 iframe 等比缩放：一个函数 + ResizeObserver；没有专门的库，在外层做 CSS 缩放是通行做法。
+- PlayHost 消息过滤：直接用 SDK 的 `isPlayMessage`；考察过 penpal 一类 RPC 库，协议是单向的，用不上。
+- 珠车规则、生成器、像素化：游戏自有算法，从零编写。
+
+**实施偏差**：
+- 2A 与 F1 的子 agent 改 `package.json` 被权限分类器拦下，`@erp4/sdk`、`msw` 的声明由主 agent 补上。
+- 一个 play 令牌单测有 1/64 的随机失败（篡改末字符可能恰好不变），合入时修复。
+- F3 中途有文件被并行修改，子 agent 按磁盘上的内容继续，最终验证全绿。
+
+**遗留与带入后续**：
+- M5：
+  - 证据、台账、Job 临时文件的清理定时登记；
+  - P1 `Location` 指向无 GET 的地址；
+  - W1 产品投影收回 games 合同；
+  - 试玩分享页补「创建时间」与「件」筛选；
+  - 卡片视图与 Job 产出上的试玩入口。
+  - 卡片视图标题缩进（截图自查 #6）；
+  - 游戏步骤标题由 SDK 声明，Job 详情不再显示步骤键（截图自查 #2，当前显示键是有意保留）。
+- 珠车重设计（待议）：
+  - 准入要考虑真实图的背景占比（冒烟实测 14–18%）；
+  - 画作查看是否需要手机试玩（目前只有预览用途）；
+  - Phaser 体积约 1.37 MB。
+- 风险：
+  - 环境里仍有旧名 `OPENAI_API_KEY`（系统状态报 `OPENAI_API_KEY_RENAMED`），需要用户删掉旧行；
+  - 多 agent 并行时 jsdom 偶发超时，按先单独重跑确认处理，没有放宽超时。
 
 ### M5 运营能力
 
@@ -421,7 +513,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 多 worker 的恢复归属与租约 | 单 worker | 对外部署或需要横向扩展 |
 | 对外部署安全（鉴权、HTTPS、签名下载） | 本机无鉴权 | 对外部署前另写 ADR |
 | ProComponents 3.x 替换四个薄封装 | 用 antd 6 原生 | 3.x 发布稳定版并支持 antd 6 |
-| 珠车玩法与难度重设计（真实出关算法、车数与载客数、难度曲线、教学节奏） | M4 用测试算法跑通链路（用户裁定滞后） | 平台 M1–M5 链路跑通后；先产出 `games/bead-bus/docs/design.md`（同类调研、第一性原理分析难度参数、对照 ERP3 体验问题：「游戏太难,车数太多,载客数太多」），经用户确认后从零实现，可借 ERP3 测试与向量对照「可解、获胜见证有效」等仍有效的行为 |
+| 珠车玩法与难度重设计（真实出关算法、车数与载客数、难度曲线、教学节奏） | M4 用测试算法跑通链路（用户裁定滞后） | 平台 M1–M5 链路跑通后；先产出 `games/bead-bus/docs/design.md`（同类调研、第一性原理分析难度参数、对照 ERP3 体验问题：「游戏太难,车数太多,载客数太多」），经用户确认后从零实现，可借 ERP3 测试与向量对照「可解、获胜见证有效」等仍有效的行为；画作准入要考虑真实生图的背景占比（M4 付费冒烟实测珠子只占 14–18%，测试算法要求 ≥ 40%） |
 | 写盘交付、`current.json` 原子切换、已发布前缀不变 | 只做下载 ZIP | 珠车交接合同需要 |
 | 册版本 | 没有版本（用户裁定） | 需要保留发布快照 |
 | 按顺序试玩整册 | 推迟 | 试玩协议增加 `COMPLETE` 消息时 |
@@ -431,6 +523,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 估算计数、搜索索引 | 精确计数 | 件超过十万级 |
 | 册编辑器选中格面板高于视口时底部被挡（贴顶不滚动） | 面板贴主体顶部 | 出现候选很多或窗口很矮的实际反馈时，面板改为自身可滚动 |
 | 设置册位对话框在近千个册位时变慢 | 普通表单 | 实测超过 1 秒或用户反馈时，改虚拟化表单行 |
+| P1 创建分享的 `Location` 指向无 GET 的地址 | 合同要求 201 带 `Location`，但 ADR-0040 砍掉了 `GET /play-shares/{id}` | M5 合同复核时二选一：恢复单个分享的 GET，或在 0040 登记 P1 不带 `Location` 的偏差 |
+| 试玩网关 W1 另写了一份产品投影 | play 模块 `productView`，有测试断言与 G2 相同 | M5 把单个产品投影收进 games 合同 / 服务，删除 play 里的副本 |
 | 素材库按「或」筛选属性 | 只支持一组「且」，档位筛选承担分类（agent 裁决） | 用户提出需要；给 `ItemQuery` 加与阶梯同构的 `condition_groups`（先改 ADR-0040） |
 | 批量失败容忍度可配置 | 固定为 0（用户裁定，与 Kiln 一致） | 需要「尽力而为」等场景时，按 Step Functions 形状（可容忍的失败个数或比例）由类型声明、调用方在上限内覆盖 |
 | 新旧代码进程混跑 | 单 worker、本机，重启间隙极短 | 多 worker 或滚动发布时，引入代码版本门禁 |

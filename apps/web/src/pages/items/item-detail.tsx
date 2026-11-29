@@ -1,12 +1,14 @@
 // An item's detail (ADR-0036 §2 件详情, ADR-0032 §3 详情模板), one body for the drawer and the item's own page: the header
 // (picture, grade, recommended, short code; product, creation time, the Job that made it), then 内容 (attributes in
 // declaration order with key attributes stressed, the original, the report when there is one) and 关系 (the lineage
-// from the farthest upstream to this item, and 所在册位: the album slots holding it). Buttons follow the item's `actions`; nothing is inferred from its state.
+// from the farthest upstream to this item, and 所在册位: the album slots holding it). The original shows 图 (the product's
+// preview player) beside 结构 / 原文 when the product has one. Buttons follow the item's `actions`; nothing is inferred
+// from its state.
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
-import { DeleteOutlined, DownloadOutlined, ExpandOutlined, PlayCircleOutlined } from "@ant-design/icons";
+import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { useNavigate } from "@tanstack/react-router";
-import { Alert, Button, Descriptions, Flex, Image, Result, Skeleton, Tooltip, Typography, theme } from "antd";
+import { Alert, Button, Descriptions, Flex, Image, Result, Skeleton, Tabs, Tooltip, Typography, theme } from "antd";
 import type { ReactNode } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
@@ -18,6 +20,7 @@ import {
   useItemReport,
   useItemText,
 } from "../../api/queries/items.ts";
+import { playerFor, usePlayers } from "../../api/queries/play.ts";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
@@ -28,6 +31,7 @@ import { ITEM_MARKS } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { Placements } from "./placements.tsx";
+import { PlayButton, PreviewPicture } from "./play.tsx";
 
 type Product = components["schemas"]["Product"];
 
@@ -88,9 +92,25 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
   else if (text.isPending) preview = <Skeleton active paragraph={{ rows: 2 }} />;
   else if (text.isError) preview = <Alert type="error" showIcon title={errorTitle(text.error)} />;
   else preview = <TextPreview text={text.data} json={word === "JSON"} />;
+  const players = usePlayers(gameId);
+  const previewPlayer = players.data ? playerFor(players.data.items, item.product_id, "PREVIEW") : null;
   return (
     <Flex vertical gap="small">
-      {preview}
+      {previewPlayer === null ? (
+        preview
+      ) : (
+        <Tabs
+          size="small"
+          items={[
+            {
+              key: "picture",
+              label: "图",
+              children: <PreviewPicture gameId={gameId} item={item} playerId={previewPlayer.id} />,
+            },
+            { key: "raw", label: word === "JSON" ? "结构" : word === "图片" ? "原图" : "原文", children: preview },
+          ]}
+        />
+      )}
       <Flex align="center" gap="small">
         <Button size="small" icon={<DownloadOutlined />} href={url} download>
           下载原件
@@ -170,16 +190,11 @@ function ActionButton({
   );
 }
 
-/** The item's actions for the drawer's and the page's header (ADR-0010 §3; 删除 and 试玩 are wired in M4–M5). */
-export function ItemActions({ item }: { readonly item: Item }) {
+/** The item's actions for the drawer's and the page's header (ADR-0010 §3; 删除 is wired in M5). */
+export function ItemActions({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
   return (
     <Flex gap="small">
-      <ActionButton
-        state={item.actions.play}
-        label="试玩"
-        icon={<PlayCircleOutlined />}
-        wired="试玩随试玩分享接通（M4）"
-      />
+      <PlayButton gameId={gameId} item={item} />
       <ActionButton
         state={item.actions.delete}
         label="删除"
@@ -321,7 +336,7 @@ function ItemTitle({ gameId, id }: DetailProps) {
 
 function ItemExtra({ gameId, id }: DetailProps) {
   const item = useItem(gameId, id);
-  return item.data ? <ItemActions item={item.data} /> : null;
+  return item.data ? <ItemActions gameId={gameId} item={item.data} /> : null;
 }
 
 /** The item as a kind of the detail drawer (registered by the app shell). */

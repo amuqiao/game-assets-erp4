@@ -19,6 +19,7 @@
     "db:generate": "pnpm --filter @erp4/migrations generate",
     "db:check": "pnpm --filter @erp4/migrations check",
     "contract:export": "node tooling/export-openapi.ts",
+    "players:build": "node tooling/players-build.ts",
     "erp4": "node --env-file=.env apps/cli/src/main.ts"
   },
   "devDependencies": {

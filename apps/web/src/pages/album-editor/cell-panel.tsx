@@ -2,15 +2,18 @@
 // holds (take out), and its candidates (A19: live items of the cell's product not yet in this album, best first,
 // searchable) to put in or to replace with. Every write is A12 `:set-cells` with the item the cell held when read
 // (`expected_item_id`); a refusal lists each conflicting cell with its reason (`conflicts[]`), and the cells are
-// reread. Whether the album can be changed at all is `actions.edit` of the head.
+// reread. Whether the album can be changed at all is `actions.edit` of the head. A cell holding an item offers 「试玩」
+// (the shared play button), enabled by the item's own `actions.play` (I4).
 import type { components } from "@erp4/api-types";
 import { Alert, App, Empty, Flex, Input, Pagination, Skeleton, Typography, theme } from "antd";
 import { type ReactNode, useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { type Cell, type CellConflict, useAlbumCandidates, useSetAlbumCells } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
-import { type GradeLadder, type ItemRow, useGradeLadder } from "../../api/queries/items.ts";
+import { type GradeLadder, type ItemRow, useGradeLadder, useItem } from "../../api/queries/items.ts";
+import { usePlaySession } from "../../api/queries/play.ts";
 import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { PlayButton } from "../../components/play/play-host.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { CELL_CONFLICT_REASON, ITEM_MARKS } from "../../dicts/index.ts";
 import { ActionButton } from "./action-button.tsx";
@@ -88,11 +91,12 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
         <Typography.Text strong>当前的件</Typography.Text>
         <CurrentItem gameId={gameId} cell={cell} product={product} ladder={ladder} />
         {cell.item === null ? null : (
-          <div>
+          <Flex gap="small">
             <ActionButton state={edit} loading={setCells.isPending} onClick={() => write(null, "已移出")}>
               移出
             </ActionButton>
-          </div>
+            {cell.item.purged ? null : <CellPlay key={cell.item.id} gameId={gameId} itemId={cell.item.id} />}
+          </Flex>
         )}
       </Flex>
 
@@ -152,6 +156,15 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
       </Flex>
     </Flex>
   );
+}
+
+/** 「试玩」 of the cell's item: its `actions.play` comes with the item itself (I4), read when the cell is selected. */
+function CellPlay({ gameId, itemId }: { readonly gameId: string; readonly itemId: string }) {
+  const item = useItem(gameId, itemId);
+  const session = usePlaySession(gameId, item.data?.product_id ?? "");
+  if (item.isError) return <Typography.Text type="danger">{errorTitle(item.error)}</Typography.Text>;
+  if (item.data === undefined) return <Skeleton.Button active />;
+  return <PlayButton item={item.data} action={item.data.actions.play} session={session} />;
 }
 
 type Ladder = GradeLadder | undefined;

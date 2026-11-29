@@ -27,7 +27,7 @@ test("a titled const union renders as a select showing the Chinese titles, and p
       onChange={onChange}
       onSubmit={() => {}}
       serverErrors={[]}
-      refWidgets={{ ITEM: noWidget, GRADE: noWidget }}
+      refWidgets={{ ITEM: noWidget, GRADE: noWidget, EVIDENCE: noWidget }}
       enumTitles={{}}
       paramTitles={{}}
       disabled={false}

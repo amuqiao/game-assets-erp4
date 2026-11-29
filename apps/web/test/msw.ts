@@ -18,6 +18,7 @@ export const server = setupServer(
   http.get("/api/games/:gameId/allocators", () => HttpResponse.json(ALLOCATORS)),
   http.get("/api/games/:gameId/exporters", () => HttpResponse.json(EXPORTERS)),
   http.get("/api/games/:gameId/albums", () => HttpResponse.json(page([]))),
+  http.get("/api/games/:gameId/players", () => HttpResponse.json(page([]))),
 );
 
 export const problem = (status: number, code: string, title: string) =>

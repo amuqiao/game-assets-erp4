@@ -1,0 +1,116 @@
+# @erp4/mod-images
+
+生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断（细节层）。规则与理由以 [ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md) §4、[ADR-0014](../../docs/adr/0014-job-engine-core.md) §4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4 为准。
+
+> 状态：M4 第 2A 步（仅 `m4-images` 分支）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现；清理在 M5 有定时表后登记为每游戏系统定时。
+
+## 入口
+
+| 子路径 | 内容 | 谁能用 |
+| --- | --- | --- |
+| `@erp4/mod-images` | 模块 id、`IMAGES_ERRORS`、`IMAGES_GENERATE_JOB_TYPE`、`IMAGE_PROVIDER_TIMEOUT_MS`（180 s：SDK `timeout`、停机等待上限、PM2 worker `kill_timeout` 的下限）、资源 schema（`Evidence`、`ImageSettings`、`ImageProviderOption`、`ImageModel`）、枚举 `ImageProvider`；服务接口 `ImagesService`（`frozenProvider`、`lockEvidence`、`readEvidence`） | host、`production`（第 3 步） |
+| `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、类型 `ImagesModuleOptions`、`OpenAIAccount`、`Failpoint` | 只有 host 与本模块测试 |
+| `@erp4/mod-images/tables` | `images` schema 的表 | 只有迁移 |
+
+依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器）。
+
+**进程选项**（主 agent 裁决）：模块不读环境变量。host 构建时注入 `ImagesModuleOptions`：`openai: { apiKey, baseUrl } | null`（来自平台配置 `ERP4_OPENAI_API_KEY` / `ERP4_OPENAI_BASE_URL`，`apps/server/host/process.ts` 的 `openaiAccount`），`configured` 只看它是否为 null；`sends` 是本进程的在途发送表（worker 停机时先 `sends.stop(IMAGE_PROVIDER_TIMEOUT_MS)` 再关引擎）。测试另可注入 `providers`（脚本化的假供应商）、`failpoint`（崩溃窗口暂停点）、`delay`、`now`（与引擎同一个测试时钟）。
+
+## 接口（ADR-0040 §2.4）
+
+| # | 路径 | 实现步骤 |
+| --- | --- | --- |
+| M1 | `GET /image-evidence`（`id[]`、`job_id[]`、`root_job_id`；固定按 `-created_at`） | 2A |
+| M2 | `GET /image-evidence/{evidence_id}/content`（过期 `410 EVIDENCE_EXPIRED`） | 2A |
+| M3 | `GET /image-settings`（`ImageSettings` + `ETag`；未设置时 `provider`、`default_model` 为 `null`、`revision` 为 0） | 2A |
+| M4 | `PUT /image-settings`（`If-Match`；`{ provider, default_model }`；`IMAGE_MODEL_UNKNOWN`、`IMAGE_PROVIDER_NOT_CONFIGURED`） | 2A |
+
+`If-Match` 在 schema 里可选：缺失由用例判 `428`。模型是否属于供应商、供应商是否配置了密钥都是 `422`，由用例判。
+
+## 错误码
+
+端点与受理：`IMAGE_PROVIDER_NOT_SET` 422、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422（也作受理与执行时的失败码：冻结的供应商在本进程没有账号）、`EVIDENCE_EXPIRED` 410（兼作 Job 失败码）。`images.generate` 的失败码（`status` 为空）：`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，未花钱，可重试；第 2A 步补，ADR-0019 §7 未列，待主 agent 补 ADR）、`IMAGE_IN_FLIGHT`（可重试）、`IMAGE_LOST`、`IMAGE_SEND_DEFERRED`（可重试）、`IMAGE_CORRUPT`、`IMAGE_PURCHASE_HALTED`。`COST_UNKNOWN`、`JOB_TIMEOUT` 是引擎的。
+
+## `images.generate`
+
+内部可见、叶子、队列 `images.generate`（`globalConcurrency: 4`），`timeout_ms` 10 分钟；参数 `{ prompt, size, quality, model? }`（尺寸 `1024x1024` / `1536x1024` / `1024x1536`，质量 `low` / `medium` / `high`），结果 `{ evidence_id }`。一个 Job 只买一张图（台账 `seq` 恒为 0）。
+
+- **受理**：根受理钩子 `rootAdmit`：凡调用闭包（根类型自身及沿 `childTypes` 的全部后代）含本类型的根，受理时（含 `validate_only`）读本游戏设置，未设置 → `IMAGE_PROVIDER_NOT_SET`，OpenAI 没账号 → `IMAGE_PROVIDER_NOT_CONFIGURED`；通过则把 `image_provider: { provider, model }` 冻结进根的 `basis`，子 Job 继承，冻结值优先于参数 `model?`。
+- **执行**（`application/generate.ts`，ADR-0019 §3 的六步）：① 一个事务：`ctx.guard(tx)` → 同根 `pg_advisory_xact_lock(hashtext(root_job_id))` → `FOR UPDATE` 锁调用行（没有就建为 `OPENED`）→ `domain/ledger.ts` 的 `decide`；要发送时依次判剩余截止（`deadline_ms − now < 180 s + 30 s` → `JOB_TIMEOUT`）、是否停机（`IMAGE_SEND_DEFERRED`）、熔断（`IMAGE_PURCHASE_HALTED`），通过则 `SENDING` + `sent_by_attempt` + `sender_boot_id`，提交后登记进在途表；② 调供应商（不接取消信号）；③ 一个事务：先 `guard`（只为锁序；尝试已关闭也照记）→ 记 `usage`、`cost`、`sha256`、对象键（仍 `SENDING`）→ 非免费时 `recordCost` 记给 `sent_by_attempt`，键 `images:<job_id>:0`；④ 写供应商响应与原图对象（瞬时错误共试 3 次，仍失败 → `IMAGE_LOST`）；⑤ 一个事务：`RECEIVED` + 证据行；⑥ 成功写入钩子改 `RECORDED`。尝试在 ③ 时已关闭：仍走到 ⑤ 建证据（可凭证据重选），之后以「已关闭」结束。
+- **读到 `SENDING`**：本进程在途且同一尝试 → 等它的结果；本进程在途、别的尝试 → `IMAGE_IN_FLIGHT`；不在途、哈希未记 → 同事务改 `UNKNOWN` 后 `COST_UNKNOWN`；不在途、哈希已记、对象齐 → 接管（核对摘要与 PNG，不再记费）；对象缺 → `IMAGE_LOST`；响应里没有图（`image_key` 为空）→ `IMAGE_CORRUPT`。
+- **结果分类**：明确拒绝 → `REJECTED` + `IMAGE_PROVIDER_REJECTED`（之后的尝试可从该行重发）；结果未知 → `UNKNOWN` + `COST_UNKNOWN`（引擎把尝试费用标 PENDING）；收到的图不是合法 PNG、尺寸不符、没有图 → `IMAGE_CORRUPT`（费用已在 ③ 记下）。
+- **熔断**：只读 `images.calls`：同根有别的调用为 `UNKNOWN`，或 `SENDING`、哈希未记、`sender_boot_id` 不是本进程。
+- **停机**：`sends.stop(ms)` 先让 ① 拒绝新发送，再等在途表清空，上限 `ms`；返回是否清空。
+
+## 供应商与费用
+
+| 供应商 | 模型（首个为默认） | 说明 |
+| --- | --- | --- |
+| `OPENAI` | `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `infrastructure/openai-provider.ts`：显式 `apiKey` / `baseURL` / `logLevel: "off"`，`organization`、`project`、`webhookSecret`、`adminAPIKey` 为 `null`；`OPENAI_CUSTOM_HEADERS` 设着时构造即抛错；`fetch: (u, i) => globalThis.fetch(u, i)`；`maxRetries: 0`；`timeout` 180 s；响应 zod 解析（`data[0].b64_json`、`usage` 分开解析：收到响应即算已花钱，没有用量 → PENDING）；4xx（408 除外）为拒绝，408 / 5xx / 连接错误 / 超时 / 调用方中止 / 响应不是 JSON 为结果未知（超时与中止分开归类与记日志）。原始响应（去掉图片数据）另存为对象 |
+| `FAKE` | `fake-flat` | 免费、确定性：请求尺寸的平涂「图标」PNG——白底，中间 80% 见方分三条横带，三种颜色的色相取提示词 sha256 的前 2 字节、彼此相差 120°（饱和度、明度固定，低于白底阈值），使要像素化准入的游戏（珠车要求至少 2 色）能用假供应商跑通整条链路（M4 第 4 步，原为纯色图，珠车准入必然拒绝）；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
+
+价格表 `domain/pricing.ts`（USD / 百万 token = USD micros / token，整数运算）：文本输入 5、图片输入 8、输出 30（两个模型相同，2026-11-24 核对官方模型页，与 ERP3 同表）。价格变动单独提交。
+
+PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8、固定 zlib 级别，同参数同字节）；收到的每张图交 `infrastructure/png.ts` 的 `pngSize`，即 `decodePng`（逐块预检、限量解压后再解码像素），被它拒绝（`PngError`）即不是合法 PNG（`IMAGE_CORRUPT`），尺寸取解码结果。
+
+## 证据、设置与服务
+
+- M1 只列未过期的证据（过期未清理的 M2 答 410）；id 不是 uuid 的筛选值不匹配任何行。M2：行不存在 404，已过期或对象已删 410；`ETag` 为 sha256。
+- M3 / M4：`ETag` = `etagOf("image-settings", game_id, revision)`；写入先取每游戏的事务级咨询锁（首次保存没有行可锁）再 `FOR UPDATE`，`If-Match` 缺失 428、不符 412；模型不属于供应商 `IMAGE_MODEL_UNKNOWN`，OpenAI 没账号 `IMAGE_PROVIDER_NOT_CONFIGURED`；修订号 +1，审计 `IMAGE_SETTINGS_UPDATE`（`IMAGE_SETTINGS` 对象，before / after 为 `{ provider, default_model, revision }`）。
+- `ImagesService`：`frozenProvider(tx, gameId)`（同 `rootAdmit` 的判定）、`lockEvidence(tx, gameId, ids)`（`FOR SHARE` 锁未过期的证据，返回找到的 id）、`readEvidence(gameId, id)`（不看过期：未结束 Job 持有的证据过期也保留；行或对象缺失 → `EVIDENCE_EXPIRED`；摘要不符 → 内部错误，不伪装成过期）。
+- 清理 `purge()`（`application/cleanup.ts`）：一个事务内 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
+
+## 表（迁移 `migrations/sql/0008_images.sql`）
+
+### `images.calls`（只买一次台账，ADR-0019 §3）
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `job_id` | `uuid` | 主键 `(job_id, seq)`；以 Job 为单位，人工重试的新尝试读到同一行；跨模块只存 id |
+| `seq` | `integer` | 本 Job 的第几次调用，从 0 起；`CHECK >= 0` |
+| `game_id` | `text` | 跨模块只存 id |
+| `root_job_id` | `uuid` | 熔断按根判定；跨模块只存 id |
+| `state` | `text` | `OPENED` / `SENDING` / `RECEIVED` / `RECORDED` / `REJECTED` / `UNKNOWN`（`CHECK`） |
+| `provider`、`model` | `text` | 建行时从根的 `basis` 冻结 |
+| `sent_by_attempt` | `integer` 可空 | 决定发送的尝试号；费用记给它；`CHECK >= 1` |
+| `sender_boot_id` | `uuid` 可空 | 发送者 worker 进程的 `boot_id`；判「在途」与熔断用它，不看尝试状态 |
+| `usage`、`cost` | `jsonb` 可空 | 收到图时记供应商用量与按静态价格表算出的费用（第 3 步，同事务经 `recordCost` 记到尝试） |
+| `sha256` | `text` 可空 | 收到的图的摘要（hex；响应里没有图时为原始响应的摘要）；`CHECK` 形如 64 位小写十六进制 |
+| `image_key`、`response_key` | `text` 可空 | 原图与供应商原始响应的对象键：`evidence/<game_id>/<evidence_id>` 与其后加 `.response.json`（证据 id 在 ③ 生成，由键推出，不另存）；响应里没有图时 `image_key` 为空 |
+| `created_at`、`updated_at` | `timestamptz` | |
+| `expires_at` | `timestamptz` | 建行 + 7 天；清理「不是 `RECORDED` 且所属 Job 已终态」的过期行与对象（ADR-0018 §4） |
+
+约束：`calls_sender`（`OPENED` 之外的状态必须有 `sent_by_attempt` 与 `sender_boot_id`）、`calls_received`（`RECEIVED` / `RECORDED` 必须有 `sha256` 与 `cost`）。索引：部分索引 `calls_root_inflight_idx (root_job_id) WHERE state IN ('SENDING', 'UNKNOWN')`（熔断只读它）；`calls_expires_idx (expires_at) WHERE state <> 'RECORDED'`（清理）。
+
+### `images.evidence`（证据，ADR-0019 §5）
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `uuid` PK | UUIDv7 |
+| `game_id` | `text` | 跨模块只存 id |
+| `job_id`、`seq` | `uuid`、`integer` | 同模块外键 `evidence_call_fk` → `images.calls (job_id, seq)`，唯一 `evidence_call`（一次调用至多一份证据）；台账进入 `RECEIVED` 时建 |
+| `root_job_id` | `uuid` | 「Job 详情候选」与清理时判断根是否结束 |
+| `media_type` | `text` | |
+| `size_bytes` | `bigint` | `CHECK >= 0` |
+| `sha256` | `text` | 64 位小写十六进制 |
+| `object_key` | `text` | `evidence/<game_id>/<id>`（ADR-0018 §1） |
+| `created_at` | `timestamptz` | |
+| `expires_at` | `timestamptz` | 创建 + 7 天；`CHECK > created_at` |
+
+索引：`evidence_game_created_idx (game_id, created_at)`（M1）、`evidence_root_idx (root_job_id)`、`evidence_expires_idx (expires_at)`（清理）。Job 受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`（`ImagesService.lockEvidence`），与清理的 `FOR UPDATE SKIP LOCKED` 互斥。
+
+### `images.settings`（每游戏供应商设置，ADR-0019 §2）
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `game_id` | `text` PK | 跨模块只存 id；首次设置前没有行（合同里 `revision` 为 0） |
+| `provider` | `text` | `OPENAI` / `FAKE`（`CHECK`） |
+| `default_model` | `text` | |
+| `revision` | `bigint` | 每次保存 +1，即 `ETag`；`CHECK >= 1` |
+| `updated_at` | `timestamptz` | |
+
+## 测试
+
+- `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试用 msw 应答，且每个用例都先构造适配器、再启动 msw：`fetch` 若在构造时取走，请求会绕过拦截（msw 对未处理的请求报错），由此证明 `fetch` 是请求时取的。
+- `test/http`：M1–M4 的校验、状态码与头。
+- `test/integration`（`harness.ts`：真实引擎 + 脚本化假供应商 + 按 boot id 武装的暂停点）：`generate.test.ts`（受理预检与冻结、免费与付费、拒绝后重试、三种坏图、结果未知、截止门、同根并发熔断上限、他进程的 `SENDING` 触发熔断、成功写入超时后人工重试不重买不重记、清理与持有、清理与受理互斥、停机）；`crash.test.ts`（子进程 worker 在第 2、3、4、5 步各窗口被 SIGKILL，新 boot id 的 worker 恢复：`UNKNOWN` 进熔断、`IMAGE_LOST` 不进熔断、接管、交付，各只买一次、只记一次）。

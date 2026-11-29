@@ -1,5 +1,7 @@
-// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G9, Y1,
-// Y3, and the M2 and M3 routes that refuse before opening a transaction.
+// The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G8, G9,
+// Y1, Y3, the M2–M4 routes that refuse before opening a transaction, and the M4 routes declared ahead of their
+// implementation (501 on the `m4` branch).
+import { exampleGame } from "@erp4/game-example/module";
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOfflineApiApp } from "../../host/openapi.ts";
@@ -28,8 +30,9 @@ test("G1 lists the registered games", async () => {
     items: [
       { id: "example", title: "示例游戏", error_prefix: "EXAMPLE" },
       { id: "card-lab", title: "卡牌实验", error_prefix: "CARD_LAB" },
+      { id: "bead-bus", title: "珠车", error_prefix: "BEAD_BUS" },
     ],
-    total: 2,
+    total: 3,
     page: 1,
     page_size: 50,
   });
@@ -47,7 +50,7 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1, M2 and M3 paths", async () => {
+test("Y3 serves the OpenAPI 3.1 document with the M1–M4 paths", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
@@ -72,6 +75,9 @@ test("Y3 serves the OpenAPI 3.1 document with the M1, M2 and M3 paths", async ()
       "/api/games/{game_id}/error-codes",
       "/api/games/{game_id}/exporters",
       "/api/games/{game_id}/grade-ladders/{product_id}",
+      "/api/games/{game_id}/image-evidence",
+      "/api/games/{game_id}/image-evidence/{evidence_id}/content",
+      "/api/games/{game_id}/image-settings",
       "/api/games/{game_id}/items/{item_id}",
       "/api/games/{game_id}/items/{item_id}/content",
       "/api/games/{game_id}/items/{item_id}/lineage",
@@ -86,9 +92,15 @@ test("Y3 serves the OpenAPI 3.1 document with the M1, M2 and M3 paths", async ()
       "/api/games/{game_id}/jobs/{job_id}/files/{name}",
       "/api/games/{game_id}/jobs/{job_id}:cancel",
       "/api/games/{game_id}/jobs/{job_id}:retry",
+      "/api/games/{game_id}/play-shares",
+      "/api/games/{game_id}/play-shares/{share_id}:revoke",
+      "/api/games/{game_id}/players",
       "/api/games/{game_id}/presets",
       "/api/games/{game_id}/products",
       "/api/openapi.json",
+      "/api/play/content",
+      "/api/play/share",
+      "/api/play/sources/{role}",
       "/api/system-status",
     ].sort(),
   );
@@ -302,6 +314,76 @@ test("declared M3 routes already validate their requests", async () => {
     expect(response.statusCode, `${method} ${path}`).toBe(400);
     expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
   }
+});
+
+// M4: the images routes are implemented (step 2A); offline they refuse an unknown game before touching the database.
+test.each([
+  ["GET", "/image-evidence?id=e1&job_id=j1&root_job_id=r1", undefined],
+  ["GET", "/image-evidence/e1/content", undefined],
+  ["GET", "/image-settings", undefined],
+  ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-flat" }],
+] as const)("%s %s refuses an unknown game", async (method, path, payload) => {
+  const unknown = await injectM3("nope", method, path, payload);
+  expect(unknown.statusCode).toBe(404);
+  expect(unknown.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+// The play routes of M4 step 2B run their use cases: an unknown game is refused before any transaction opens, which the
+// offline app (no database) shows. Behaviour on data: test/integration/play.test.ts.
+test.each([
+  ["GET", "/players", undefined],
+  ["POST", "/play-shares", { item_id: "i1", player_id: "p1", purpose: "PLAY", ttl_hours: 2 }],
+  ["GET", "/play-shares?state=ACTIVE&purpose=PREVIEW&sort=-expires_at", undefined],
+  ["POST", "/play-shares/s1:revoke", undefined],
+] as const)("%s %s refuses an unknown game first", async (method, path, payload) => {
+  const response = await injectM3("nope", method, path, payload);
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("G8 lists the game's declared players", async () => {
+  const response = await injectM3("example", "GET", "/players", undefined);
+  expect(response.statusCode).toBe(200);
+  const players = (exampleGame.players ?? []).map((p) => ({
+    id: p.id,
+    title: p.title,
+    product_ids: [...p.products],
+    uses: [...p.uses],
+    entry: p.entry,
+  }));
+  expect(response.json()).toEqual({ items: players, total: players.length, page: 1, page_size: 50 });
+});
+
+// A missing or malformed token is refused before any transaction opens, with the same 404 as every bad token.
+test.each([
+  ["/api/play/share", {}],
+  ["/api/play/share", { authorization: "Bearer x" }],
+  ["/api/play/content", { authorization: "Basic dXNlcjpwYXNz" }],
+  ["/api/play/sources/artwork?position=1", { authorization: "Bearer 0190f3c4-8b4a-7c3e-9f00-000000000000.short" }],
+])("gateway GET %s needs no X-Client or game prefix; a bad token %j is 404", async (url, headers) => {
+  const response = await app.inject({ method: "GET", url, headers: { ...HOST, ...headers } });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "PLAY_SHARE_NOT_FOUND" });
+  expect(response.headers["cache-control"]).toBe("private, no-store");
+  expect(response.headers.vary).toMatch(/Authorization/);
+});
+
+test("declared M4 routes already validate their requests", async () => {
+  const cases = [
+    ["PUT", "/image-settings", { provider: "MIDJOURNEY", default_model: "m" }],
+    ["PUT", "/image-settings", { provider: "FAKE" }],
+    ["POST", "/play-shares", { item_id: "i1", player_id: "p1", purpose: "PLAY", ttl_hours: 721 }],
+    ["POST", "/play-shares", { item_id: "i1", player_id: "p1", purpose: "DEMO" }],
+    ["GET", "/play-shares?sort=-expires_at&sort=expires_at", undefined],
+    ["GET", "/play-shares?state=GONE", undefined],
+  ] as const;
+  for (const [method, path, payload] of cases) {
+    const response = await injectM3("example", method, path, payload);
+    expect(response.statusCode, `${method} ${path}`).toBe(400);
+    expect(response.json()).toMatchObject({ code: "INVALID_REQUEST" });
+  }
+  const position = await app.inject({ method: "GET", url: "/api/play/sources/artwork?position=-1", headers: HOST });
+  expect(position.statusCode).toBe(400);
 });
 
 test("a foreign Host is refused and writes need X-Client", async () => {

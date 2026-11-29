@@ -2,20 +2,19 @@
 // view types the projection builds. Each enum is a named component defined once.
 import { JobExecutionSchema, JobKindSchema, JobVisibilitySchema } from "@erp4/jobs";
 import { ObjectKindSchema, OriginSchema } from "@erp4/platform";
-import {
-  APPEARANCE_COLORS,
-  APPEARANCE_ICONS,
-  ATTRIBUTE_ITEM_TYPES,
-  ATTRIBUTE_SOURCES,
-  ATTRIBUTE_TYPES,
-} from "@erp4/sdk";
 import { z } from "zod";
+import type { AttributeDeclaration, Product } from "../contract/schemas.ts";
 
-export const AttributeType = z.enum(ATTRIBUTE_TYPES).meta({ id: "AttributeType" });
-export const AttributeItemType = z.enum(ATTRIBUTE_ITEM_TYPES).meta({ id: "AttributeItemType" });
-export const AttributeSource = z.enum(ATTRIBUTE_SOURCES).meta({ id: "AttributeSource" });
-export const AppearanceIcon = z.enum(APPEARANCE_ICONS).meta({ id: "AppearanceIcon" });
-export const AppearanceColor = z.enum(APPEARANCE_COLORS).meta({ id: "AppearanceColor" });
+export {
+  AppearanceColor,
+  AppearanceIcon,
+  AttributeDeclaration,
+  AttributeItemType,
+  AttributeSource,
+  AttributeType,
+  Product,
+} from "../contract/schemas.ts";
+
 export const Origin = OriginSchema;
 export const JobVisibility = JobVisibilitySchema;
 export const JobKind = JobKindSchema;
@@ -30,51 +29,6 @@ export const JsonSchema = z
 export const Game = z
   .strictObject({ id: z.string(), title: z.string(), error_prefix: z.string() })
   .meta({ id: "Game" });
-
-export const AttributeDeclaration = z
-  .strictObject({
-    name: z.string(),
-    title: z.string(),
-    type: AttributeType,
-    item_type: AttributeItemType.nullable(),
-    constraints: z.strictObject({
-      min: z.number().optional(),
-      max: z.number().optional(),
-      min_length: z.int32().optional(),
-      max_length: z.int32().optional(),
-      min_items: z.int32().optional(),
-      max_items: z.int32().optional(),
-    }),
-    enum_values: z.array(z.strictObject({ value: z.string(), title: z.string() })).nullable(),
-    required: z.boolean(),
-    source: AttributeSource,
-    unit: z.string().nullable(),
-    description: z.string().nullable(),
-    key: z.boolean(),
-  })
-  .meta({ id: "AttributeDeclaration" });
-
-export const Product = z
-  .strictObject({
-    id: z.string(),
-    title: z.string(),
-    description: z.string().nullable(),
-    attributes: z.array(AttributeDeclaration),
-    title_attribute: z.string(),
-    media: z.strictObject({ content: z.array(z.string()), report: z.array(z.string()).nullable() }),
-    sources: z.array(
-      z.strictObject({
-        role: z.string(),
-        title: z.string(),
-        product_id: z.string(),
-        required: z.boolean(),
-        many: z.strictObject({ min: z.int32(), max: z.int32() }).nullable(),
-      }),
-    ),
-    appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),
-    deactivated_at: z.iso.datetime().nullable(),
-  })
-  .meta({ id: "Product" });
 
 export const Preference = z
   .strictObject({ id: z.string(), title: z.string(), description: z.string() })

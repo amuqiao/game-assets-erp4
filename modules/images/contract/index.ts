@@ -1,0 +1,56 @@
+// Public contract of the images module (pure declarations): its id, errors and resource schemas, and the service the
+// host injects into modules that depend on `images` (production submits `images.generate` children and reads evidence
+// through it, ADR-0012 §1). Implemented in M4 step 2A; production calls it from step 3.
+import type { Tx } from "@erp4/platform";
+import type { ImageProvider } from "./schemas.ts";
+
+export const IMAGES_MODULE_ID = "images";
+
+/** The platform Job type that buys one image (ADR-0019 §1). */
+export const IMAGES_GENERATE_JOB_TYPE = "images.generate";
+
+/**
+ * The provider request timeout (ADR-0019 §3): the SDK's `timeout`, the bound a worker waits for in-flight sends when it
+ * stops, and the floor of PM2's `kill_timeout` for the worker (ecosystem.config.cjs, checked by a test).
+ */
+export const IMAGE_PROVIDER_TIMEOUT_MS = 180_000;
+
+export { IMAGES_ERRORS, type ImagesErrorCode } from "./errors.ts";
+export {
+  Evidence,
+  IMAGE_PROVIDERS,
+  ImageModel,
+  type ImageProvider,
+  ImageProviderOption,
+  ImageProviderSchema,
+  ImageSettings,
+} from "./schemas.ts";
+
+/** The provider and model frozen into a root's basis at admission (ADR-0019 §1). */
+export interface FrozenImageProvider {
+  readonly provider: ImageProvider;
+  readonly model: string;
+}
+
+/** Evidence as another module reads it inside a Job (`ctx.readEvidence`, ADR-0018 §2). */
+export interface EvidenceContent {
+  readonly id: string;
+  readonly media_type: string;
+  readonly content: Uint8Array;
+}
+
+export interface ImagesService {
+  /**
+   * The game's provider and default model, to freeze into the basis of a root whose call closure reaches
+   * `images.generate` (ADR-0019 §1); throws AppError IMAGE_PROVIDER_NOT_SET when the game has none.
+   */
+  frozenProvider(tx: Tx, gameId: string): Promise<FrozenImageProvider>;
+  /**
+   * Locks the evidence among `ids` FOR SHARE at Job admission (`x-ref EVIDENCE`), mutually exclusive with the cleanup's
+   * FOR UPDATE (ADR-0018 §4), and returns the ids found (expired or unknown ones are left out: the caller reports them
+   * as `REF_NOT_FOUND`).
+   */
+  lockEvidence(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly string[]>;
+  /** The evidence bytes; throws AppError EVIDENCE_EXPIRED when the row or its object is gone. */
+  readEvidence(gameId: string, id: string): Promise<EvidenceContent>;
+}

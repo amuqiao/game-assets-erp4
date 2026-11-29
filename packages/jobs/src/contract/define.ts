@@ -87,6 +87,18 @@ export interface AdmitDecision {
   readonly inputs?: readonly InputRef[];
 }
 
+/** What a root admission hook sees (`rootAdmit`): the root being admitted. */
+export interface RootAdmitRequest {
+  readonly game_id: string | null;
+  /** The root's type. */
+  readonly type: string;
+}
+
+/** What a root admission hook freezes into the root's basis. */
+export interface RootAdmitDecision {
+  readonly basis: Basis;
+}
+
 /**
  * What a type's success transaction receives (ADR-0014 §4): the parameters, the frozen basis and what the execution
  * returned (`result`: object references, never bytes). It writes business rows with `tx`.
@@ -123,6 +135,31 @@ export interface JobContext<P> {
   readonly log: Logger;
 }
 
+/** Spending charged to one attempt by a platform leaf (`recordCost`, ADR-0014 §4); counted once per `key`. */
+export interface AttemptCharge {
+  readonly job_id: string;
+  readonly attempt: number;
+  /** Stable for the spending it names (images: `images:<job_id>:<seq>`); a repeated key records nothing. */
+  readonly key: string;
+  readonly cost: Cost;
+}
+
+/**
+ * What `guard` throws when the attempt is no longer the live one (canceled, ended, superseded): the caller rolls its
+ * transaction back and lets the error out of `execute`, and the engine closes the attempt. Never caught by business
+ * code to go on.
+ */
+export class AttemptClosedError extends Error {
+  readonly job_id: string;
+  readonly attempt: number;
+  constructor(jobId: string, attempt: number) {
+    super(`attempt ${attempt} of Job ${jobId} is no longer alive`);
+    this.name = "AttemptClosedError";
+    this.job_id = jobId;
+    this.attempt = attempt;
+  }
+}
+
 export interface LeafContext<P> extends JobContext<P> {
   /** Fires when the attempt is canceled or its deadline passes; long work must observe it (ADR-0015 §2). */
   readonly signal: AbortSignal;
@@ -130,6 +167,24 @@ export interface LeafContext<P> extends JobContext<P> {
   addCost(micros: Micros): Promise<void>;
   /** Runs a CPU task on the thread pool, aborted with `signal` (ADR-0015 §8). */
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
+  /**
+   * Platform leaves only (ADR-0014 §4; never handed to game code through the SDK). The attempt's frozen deadline in
+   * epoch milliseconds (ADR-0015 §6), null without one: checked before an action that cannot be aborted (a paid send
+   * must finish before it).
+   */
+  readonly deadline_ms: number | null;
+  /**
+   * Platform leaves only. In the caller's transaction, locks this Job's path in the engine's lock order and confirms
+   * the attempt is still alive (not canceled, not ended, still the current attempt); otherwise throws
+   * `AttemptClosedError`. Call it first, then lock the module's own rows (jobs before the module, like the success
+   * transaction).
+   */
+  guard(tx: Tx): Promise<void>;
+  /**
+   * Platform leaves only. In the caller's transaction, adds `cost` to the named attempt unless `key` was recorded on it
+   * already; returns whether it was recorded. Rolls back with the caller.
+   */
+  recordCost(tx: Tx, charge: AttemptCharge): Promise<boolean>;
 }
 
 /**
@@ -179,6 +234,14 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
    * Also runs when a failed child is reopened (its inputs are bound again, duplicates ignored; its basis is kept).
    */
   admit?(tx: Tx, request: AdmitRequest<z.output<P>>): Promise<AdmitDecision>;
+  /**
+   * The root admission hook of a type reachable from a root (ADR-0019 §1): runs when any root whose call closure — the
+   * root type itself and every descendant type through `childTypes`, as assembly computed it — contains this type is
+   * admitted, `validate_only` included, after the parameters and the caller's precheck and before the root type's own
+   * hook. Throwing an AppError refuses the admission; the basis it returns is frozen into the root's and inherited by
+   * the whole tree.
+   */
+  rootAdmit?(tx: Tx, request: RootAdmitRequest): Promise<RootAdmitDecision>;
   /**
    * Runs inside the success transaction (ADR-0014 §4): business writes, then the final result and the produced
    * references. Without it, what the execution returned is the result. Nothing slow here.

@@ -77,10 +77,11 @@ test("validation is the engine's: bad parameters are VALIDATION_FAILED with poin
 test("G2 shows the synced example products and G3 its Job types", async () => {
   const products = (await get("/api/games/example/products")).json();
   expect(products).toMatchObject({
-    total: 2,
+    total: 3,
     items: [
       { id: "note", title: "便签", deactivated_at: null },
       { id: "collection", title: "合集", deactivated_at: null },
+      { id: "art", title: "画作", deactivated_at: null },
     ],
   });
   expect(products.items[0].attributes.map((a: { name: string; type: string }) => `${a.name}:${a.type}`)).toEqual([
@@ -99,11 +100,15 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "notes.collect",
     "notes.make",
     "notes.batch",
-    // Platform module types after the game's: the albums object actions.
+    "art.draw",
+    "art.pick",
+    "arts.draw",
+    // Platform module types after the game's: images.generate (internal), the albums object actions.
+    "images.generate",
     "albums.allocate",
     "albums.export",
   ]);
-  expect(types.total).toBe(8);
+  expect(types.total).toBe(12);
   expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
     origin: "PLATFORM",
     kind: "OBJECT_ACTION",
@@ -115,7 +120,8 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     execution: "LEAF",
     queue: "jobs.default",
     timeout_ms: 60000,
-    error_codes: ["EXAMPLE_SCORES_TOO_HIGH"],
+    // The game's own codes, then what the platform's context may end any game type with (missing evidence).
+    error_codes: ["EXAMPLE_SCORES_TOO_HIGH", "EVIDENCE_EXPIRED"],
     params_schema: { $schema: "https://json-schema.org/draft/2020-12/schema", required: ["scores"] },
   });
 });
@@ -143,7 +149,7 @@ test("Y1 reports database with the migration version, object storage and the wor
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0007_albums_cells_deferrable" },
+    database: { status: "UP", migration_version: "0009_play" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

@@ -12,6 +12,7 @@
   "dependencies": {
     "@ant-design/icons": "6.3.4",
     "@erp4/api-types": "workspace:*",
+    "@erp4/sdk": "workspace:*",
     "@react-querybuilder/antd": "8.29.0",
     "@rjsf/antd": "6.11.1",
     "@rjsf/core": "6.11.1",

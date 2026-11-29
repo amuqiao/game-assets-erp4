@@ -49,13 +49,18 @@ export default defineModule({
 
 | 登记项 | 为什么要登记 |
 | --- | --- |
-| 路由 | 对外公布（OpenAPI） |
+| 路由 | 对外公布（OpenAPI）；可带分组（如 `group: "play-gateway"`），见下文 |
 | Job 类型、队列 | 启动前校验、引擎持有 |
 | 系统定时 | 写入定时表（ADR-0017） |
 | 错误码 | 对外公布、校验唯一与前缀 |
 | 引用检查器 `{ kind, check(tx, ids) → holders[] }` | 删除前列出持有者（id、种类、名称） |
 | 回收站种类 `{ kind, restoreAfter[], list, restore, purge }` | 统一回收站与恢复顺序（ADR-0020） |
 | 配置检查器 `{ code, check(tx, game) → issues[] }` | 读时汇总运行时配置问题（未设生图供应商、阶梯失效、定时定义失效），驱动 `GET /config-issues` |
+
+路由分组（agent 裁决，M4 审查）：
+- `build` 返回的路由可带 `group`；同一组的路由由 host 放进一个带专用 prefix 的 Fastify 封装作用域注册，组需要的插件（如试玩网关的 `@fastify/cors`）只在这个作用域里注册（ADR-0029 §3）。没有 `group` 的路由照旧注册在根作用域。
+- 组的 prefix 不得是任何其他路由路径的字符串前缀：`@fastify/cors` 的预检路由 `OPTIONS <prefix>*` 按字符串前缀匹配（M4 调研：`/play` 会匹配到 `/playground`），由装配校验与测试守住。
+- 一组路由可被 host 单独装配进另一个 Fastify 实例（如局域网试玩监听，ADR-0029 §4），该实例只注册这一组与它的静态资源。
 
 ### 4. 装配校验（一次报全）
 

@@ -7,6 +7,16 @@ type StoredConstraints = { readonly [K in keyof AttributeConstraints]?: Attribut
 
 export const GAMES_MODULE_ID = "games";
 
+export {
+  AppearanceColor,
+  AppearanceIcon,
+  AttributeDeclaration,
+  AttributeItemType,
+  AttributeSource,
+  AttributeType,
+  Product,
+} from "./schemas.ts";
+
 /** What one start-up sync changed, as `<game>/<product>` keys. */
 export interface ProductSyncReport {
   readonly registered: readonly string[];

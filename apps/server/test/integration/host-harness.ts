@@ -16,7 +16,7 @@ import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import pg from "pg";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, GAMES, type Host } from "../../host/index.ts";
+import { assembleHost, createImageSends, GAMES, type Host, type HostOptions } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -34,7 +34,13 @@ export interface HostHarness {
   close(): Promise<void>;
 }
 
-export async function openHostHarness(options: { games?: readonly GameDeclaration[] } = {}): Promise<HostHarness> {
+export interface HostHarnessOptions {
+  readonly games?: readonly GameDeclaration[];
+  /** The images module's test options: a scripted stand-in provider, failpoints (the account stays unset). */
+  readonly images?: Pick<HostOptions["images"], "providers" | "failpoint">;
+}
+
+export async function openHostHarness(options: HostHarnessOptions = {}): Promise<HostHarness> {
   const testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
   await migrateEngine(testDb.url);
@@ -47,6 +53,7 @@ export async function openHostHarness(options: { games?: readonly GameDeclaratio
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+    images: { openai: null, sends: createImageSends(), ...options.images },
     games: options.games ?? GAMES,
   });
   const engine = host.engine;
@@ -57,6 +64,7 @@ export async function openHostHarness(options: { games?: readonly GameDeclaratio
     logger,
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
+    players: [],
     status: systemStatusProbe({ database, storage, jobs: engine, logger }),
   });
   const sql = new pg.Pool({ connectionString: testDb.url, max: 2 });
