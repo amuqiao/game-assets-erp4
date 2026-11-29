@@ -88,7 +88,6 @@ export function playRoutes(deps: PlayRouteDeps): ModuleRoute[] {
     useCases.requireGame(gameId);
     return database.transaction(work);
   };
-  const location = (gameId: string, shareId: string) => `/api/games/${gameId}/play-shares/${shareId}`;
 
   /** Opens a stored file the gateway resolved. */
   const open = async (file: BlobRef) => {
@@ -118,16 +117,17 @@ export function playRoutes(deps: PlayRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "createPlayShare",
         tags: ["play"],
-        summary: "试玩分享 / 预览会话（带 Location）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url",
+        summary:
+          "试玩分享 / 预览会话（201 不带 Location：没有单个分享的 GET，ADR-0006 偏差）；响应含令牌（只此一次）与后端拼好的 play_url、lan_url",
         params: gameParams,
         headers: writeHeaders,
         body: PlayShareCreation,
-        response: { 201: json("已创建（带 Location）", PlayShareCreated), ...problemResponses(404, 409, 422) },
+        response: { 201: json("已创建", PlayShareCreated), ...problemResponses(404, 409, 422) },
       },
       handler: async (request, reply) => {
         const gameId = request.params.game_id;
         const created = await run(gameId, (tx) => useCases.create(tx, gameId, request.body));
-        return reply.code(201).header("location", location(gameId, created.id)).send(created);
+        return reply.code(201).send(created);
       },
     }),
     defineRoute({

@@ -7,6 +7,8 @@ import {
   createAudit,
   createDatabase,
   createErrorRegistry,
+  createLogger,
+  createPlatformRegistries,
   createS3Storage,
   type Database,
   type FrozenRegistry,
@@ -110,6 +112,13 @@ export function registryOf(games: readonly GameDeclaration[]): FrozenRegistry {
   };
 }
 
+/** The platform's `references` frozen with no other module's checker (items alone: only its own holders count). */
+export function frozenReferences() {
+  const registries = createPlatformRegistries();
+  registries.freeze({ referenceCheckers: [], trashKinds: [], configCheckers: [] });
+  return registries.references;
+}
+
 export interface Harness {
   readonly testDb: TestDatabase;
   readonly database: Database;
@@ -123,7 +132,11 @@ export interface Harness {
 export async function openHarness(options: { poolMax?: number } = {}): Promise<Harness> {
   const testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  const database = createDatabase({ url: testDb.url, poolMax: options.poolMax ?? 8 });
+  const database = createDatabase({
+    url: testDb.url,
+    poolMax: options.poolMax ?? 8,
+    logger: createLogger({ level: "fatal" }),
+  });
   const { s3 } = testServices();
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
@@ -142,6 +155,8 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         storage,
         audit: createAudit(),
         games: { deactivatedProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []) },
+        references: frozenReferences(),
+        jobs: {} as never,
         importMaxBytes: 1024 * 1024,
       });
     },

@@ -1,5 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
+import { page } from "./fixtures.ts";
+import { server } from "./msw.ts";
 import { renderApp } from "./render.tsx";
 
 const drawer = async () => within(await screen.findByRole("dialog"));
@@ -74,4 +77,36 @@ test("the products tab lists products with their attribute counts", async () => 
   expect(await screen.findByText("便签")).toBeDefined();
   expect(screen.getByText("2 个")).toBeDefined();
   expect(screen.getByText("启用")).toBeDefined();
+});
+
+test("the configuration problems tab lists Y2 with the object each is about, linked to where it is managed", async () => {
+  server.use(
+    http.get("/api/games/example/config-issues", () =>
+      HttpResponse.json(
+        page([
+          {
+            code: "GRADE_LADDER_INVALID",
+            title: "运行时档位阶梯失效",
+            detail: "产品「便签」的件待判定：属性 mood 已不存在",
+            object: { kind: "GRADE_LADDER", id: "note", name: "便签" },
+          },
+          { code: "EXAMPLE_SETUP", title: "示例缺少设置", detail: null, object: null },
+        ]),
+      ),
+    ),
+  );
+  const router = renderApp('/games/example/integration?tab="config-issues"');
+  expect(await screen.findByRole("tab", { name: "配置问题 2" })).toBeDefined();
+  expect(await screen.findByText("运行时档位阶梯失效")).toBeDefined();
+  expect(screen.getByText("产品「便签」的件待判定：属性 mood 已不存在")).toBeDefined();
+  const link = screen.getByRole("link", { name: "档位阶梯「便签」" });
+  expect(link.getAttribute("href")).toContain("/games/example/products");
+  expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("product:note");
+  expect(screen.getByText("EXAMPLE_SETUP")).toBeDefined();
+  expect(router.state.location.search).toEqual({ tab: "config-issues" });
+});
+
+test("without configuration problems the tab says so", async () => {
+  renderApp('/games/example/integration?tab="config-issues"');
+  expect(await screen.findByText("没有配置问题")).toBeDefined();
 });

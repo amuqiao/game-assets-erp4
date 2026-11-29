@@ -1,7 +1,6 @@
-// A Job's process (ADR-0036 §2 Job 详情, ADR-0040 J11): each attempt with its steps as a timeline — the engine's own
-// steps in Chinese and de-emphasised (`platformStepTitle`), a game's steps by their names — and the Job's tree (the
-// Jobs under the same root, J1 `root_job_id`, nested by parent with the shown Job marked), whose rows open inside the
-// drawer.
+// Job 的过程（ADR-0036 §2 Job 详情，ADR-0040 J11）：每次尝试的步骤时间线——引擎自己的步骤用中文、淡化显示
+// （`platformStepTitle`），游戏的步骤用其 Job 类型声明的标题（G3 `JobType.steps`，ADR-0027；声明是可选的，没声明的步骤
+// 显示步骤键）；以及 Job 树（同一根下的 Job，J1 `root_job_id`，按父子嵌套并标出当前 Job），点行在抽屉内打开。
 import { Alert, Card, Flex, Skeleton, Table, Timeline, Typography, theme } from "antd";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType } from "../../api/queries/games.ts";
@@ -15,7 +14,15 @@ import { callKeyTitle, JobStateTag, jobTypeTitle } from "./parts.tsx";
 
 const STEP_COLORS = { RUNNING: "blue", SUCCEEDED: "green", FAILED: "red", CANCELED: "gray" } as const;
 
-export function JobAttempts({ gameId, job }: { readonly gameId: string; readonly job: Job }) {
+export function JobAttempts({
+  gameId,
+  job,
+  jobType,
+}: {
+  readonly gameId: string;
+  readonly job: Job;
+  readonly jobType: JobType | undefined;
+}) {
   const attempts = useJobAttempts(gameId, job);
   if (attempts.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
   if (attempts.isError) return <Alert type="error" showIcon title={errorTitle(attempts.error)} />;
@@ -52,7 +59,9 @@ export function JobAttempts({ gameId, job }: { readonly gameId: string; readonly
                 content: (
                   <Flex gap="small" align="center" wrap>
                     {platform === null ? (
-                      <Typography.Text strong>{step.name}</Typography.Text>
+                      <Typography.Text strong>
+                        {jobType?.steps.find((declared) => declared.key === step.name)?.title ?? step.name}
+                      </Typography.Text>
                     ) : (
                       <Typography.Text type="secondary">{platform}</Typography.Text>
                     )}

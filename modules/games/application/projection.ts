@@ -118,5 +118,6 @@ export function jobTypeView(
     max_items: production?.max_items ?? null,
     paid: declaration?.paid ?? false,
     target_kind: null,
+    steps: (type.steps ?? []).map((s) => ({ key: s.key, title: s.title })),
   };
 }

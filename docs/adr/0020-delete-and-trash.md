@@ -14,20 +14,31 @@
 - 可删对象（件、册）表上有 `deleted_at` 与 `deletion_generation`（每次删除加 1）；默认查询排除已删除。
 - 删除先 `FOR UPDATE` 锁住对象行（与 Job 受理、册放置的 `lockAlive` 互斥，ADR-0012），再调用全部引用检查器（ADR-0013），有持有者 → `409`，problem 的 `holders[]` 列出 `{ kind, id, name }`（册名、产物名、在途 Job）。
 - 件的持有者：未删除的产物件、未删除的册、未完成 Job 的原料绑定。
+- 用例经平台服务 `references.holders(tx, kind, ids)` 调全部引用检查器（ADR-0013 §2「装配前建、冻结后可调用」），不依赖登记方模块；items 先于 albums 装配也能拿到册与 Job 的检查器（agent 裁决，M5）。
+- 批量删除（`items:batch-delete`）一个事务、每项一个保存点（ADR-0009 §4）；先按 id 一次 `FOR UPDATE` 锁全本批件，再逐项执行；同批先删产物后删来源，使「产物与来源同批删除」不被产物挡住（agent 裁决，M5；锁法 M5 审查）。
+- 开发命令清空某产品的件（ADR-0040 D1）同样过引用检查，有持有者整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），不绕过本节（agent 裁决，M5）。
 
 ### 2. 回收站视图
 
-- `trash` 模块无表：`GET /trash-entries?kind=ITEM&kind=ALBUM&q=&page=` 按删除时间合并各登记种类的已删除对象；规模小（单用户），按删除时间归并分页可接受。
+- `trash` 模块无表：`GET /trash-entries?kind=ITEM&kind=ALBUM&q=&page=` 按删除时间合并各登记种类的已删除对象；规模小（单用户），按删除时间归并分页可接受：每个种类按筛选取前 `page × page_size` 条与 `count`，归并后切出当页，`total` 为各种类计数之和（agent 裁决，M5；超过万级改键集分页，见 roadmap 待议）。
 - 每项：`{ kind, id, title, thumbnail, deleted_at, deletion_generation, actions: { restore, purge } }`。
 
 ### 3. 恢复与清除
 
 - `POST /trash-entries:batch-restore`、`:batch-purge`：请求体 `{ entries: [{ kind, id, deletion_generation }] }`（1–100），代次不符即该项失败；返回 207 逐项结果（恢复册的 `output.cleared_cells[]`，ADR-0009 §4）。
 - 同批内按种类的 `restoreAfter` 拓扑序执行，同种类内按来源链排序：恢复先来源后产物、先件后册；清除相反。
-- 恢复件：来源须都在库，否则该项失败并说明。
+- 事务形状（agent 裁决，M5）：一个请求一个事务，**先排序**（种类拓扑序 + 种类的 `order(tx, ids, action)`）**再逐项执行**，每项一个保存点；失败项回滚到保存点，后续项照常执行，所以「同批先恢复的来源」对后面的产物可见。
+- 锁序（M5 审查）：全平台统一为 **阶梯行 → 件 → 册行 → 格**（扩展 ADR-0026 §2 的「件 → 册行 → 格」）。逐项执行前一次锁全：
+  - 清除（T3）：先读出本批要动的产品（含以被清除件为来源的派生件所在产品），按 `(game_id, product_id)` 排序对阶梯行 `FOR SHARE`，再按 id 一次 `FOR UPDATE` 本批件，再按 id 锁册行。清除要重判派生件（读阶梯），若先锁件后锁阶梯，会与保存阶梯（阶梯 → 件）死锁（实验复现 40P01）；建件与导入本来就是先阶梯后件。
+  - 恢复（T2）与批量删除（I9）：同样先按 id 一次锁全件、再锁册行。
+  - 恢复册：先对格里的件 `lockAlive`，再锁册行（与 ADR-0026 §2 一致）。
+  - 用集成测试守住「清除与保存阶梯并发不死锁」。
+- 恢复件：来源须**不在回收站**——在库，或已永久清除（来源链上显示为 `{ id, purged: true }`）都可以；来源在回收站且未在同批中先恢复成功 → 该项失败（`TRASH_SOURCE_MISSING`）（M5 审查）。
 - 恢复册：不在库的件所在格清空并在结果里列出；已发布的册恢复为草稿；修订号加 1。
-- 永久清除：再次过引用检查；删除行，原件台账记下无引用时刻（按 ADR-0018 延期回收）；操作记录保留（只存 id 与快照名称）；仍指向它的摘要（如 Job 产出）返回 `ItemSummary { id, purged: true }`，不悬空。
+- 永久清除：再次过引用检查；删除行，同一事务内重判以它为来源的件（ADR-0023 §4；派生件可以在库，因为恢复只要求来源不在回收站，所以重判有意义），原件台账记下无引用时刻（按 ADR-0018 延期回收）；操作记录保留（只存 id 与快照名称）；仍指向它的摘要（如 Job 产出）返回 `ItemSummary { id, purged: true }`，不悬空。
 - 确认文字是前端交互，不进接口。
+- 册被永久清除后，仍在执行的册 Job（分配、导出）读不到册行时按 `ALBUM_DELETED` 失败（M5 审查）。
+- 操作记录（ADR-0021）：`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ALBUM_RESTORE`、`ALBUM_PURGE`，与写入同一保存点（agent 裁决，M5）。
 
 ## 备选方案
 

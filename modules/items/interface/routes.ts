@@ -1,13 +1,25 @@
-// I2–I7, I11 and L2 (ADR-0040 §2.3): item queries and counts, an item, its lineage, content and report, importing
-// items, and reading a grade ladder. Routes parse and open transactions; the use cases decide.
+// I2–I11, L1–L5 (ADR-0040 §2.3) and D1 (§2.11): item queries and counts, an item, its lineage, content and report,
+// deleting items, importing items, reading and editing grade ladders, and the dev clear. Routes parse and open
+// transactions; the use cases decide. I10 exports the originals of chosen items as an `items.export` Job.
+
+import { JobSchema, type JobView, jobBody } from "@erp4/jobs";
 import {
   AppError,
+  BATCH_LIMIT,
+  type BatchItemResult,
+  BatchResult,
   type BlobRef,
+  batchResults,
   blobKey,
+  checkBatchLimit,
   clientHeaders,
   collectionMethodPath,
+  customMethodPath,
   type Database,
   defineRoute,
+  type ErrorRegistry,
+  type ItemOutcome,
+  idempotencyKeyHeader,
   type ModuleRoute,
   multipartBody,
   type ObjectStorage,
@@ -15,6 +27,7 @@ import {
   type Page,
   pageOf,
   problemResponses,
+  requireContext,
   type Tx,
 } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
@@ -26,18 +39,34 @@ import { contentDisposition, downloadName } from "../domain/file-name.ts";
 import {
   Binary,
   GradeLadder,
+  GradeLadderListQuery,
+  GradeLadderPreview,
+  GradeLadderPreviewRequest,
+  GradeLadderUpdate,
   Item,
+  ItemBatch,
   ItemCountQuery,
   ItemCounts,
+  ItemExport,
   ItemImportForm,
   ItemLineage,
+  ItemsClear,
+  ItemsCleared,
   ReportDocument,
 } from "./schemas.ts";
 
 const TAG = "items";
 const ITEMS = "/api/games/:game_id/items";
+const LADDERS = "/api/games/:game_id/grade-ladders";
 const gameParams = z.strictObject({ game_id: z.string() });
 const itemParams = z.strictObject({ game_id: z.string(), item_id: z.string() });
+const ladderParams = z.strictObject({ game_id: z.string(), product_id: z.string() });
+/** Ladder writes carry the ETag of L2 (ADR-0009): missing 428, stale 412 (the use case judges). */
+const ladderWriteHeaders = clientHeaders.extend({ "if-match": z.string().optional() });
+/** D1 is the CLI's only (ADR-0040 §5.2 `dev`). */
+const devHeaders = z.looseObject({ "x-client": z.enum(["CLI"]) });
+
+type Ladder = z.output<typeof GradeLadder>;
 /** Download GETs answer `304` when `If-None-Match` names the current digest. */
 const conditionalHeaders = z.looseObject({ "if-none-match": z.string().optional() });
 const notModified = { 304: { description: "未修改（If-None-Match 命中）" } };
@@ -56,13 +85,50 @@ export interface ItemsUseCases {
     itemId: string,
     kind: "content" | "report",
   ): Promise<{ id: string; title: string; file: BlobRef }>;
-  ladder(tx: Tx, gameId: string, productId: string): Promise<{ view: z.output<typeof GradeLadder>; etag: string }>;
+  ladder(tx: Tx, gameId: string, productId: string): Promise<{ view: Ladder; etag: string }>;
   prepareImport(tx: Tx, request: ImportRequest): Promise<PreparedImport>;
   commitImport(tx: Tx, request: ImportRequest, prepared: PreparedImport): Promise<{ id: string; created: boolean }>;
+  /** I8 (M5 2B). */
+  deleteItem(tx: Tx, gameId: string, itemId: string): Promise<void>;
+  /** I9 (M5 2B): one outcome per id, in request order, each in its own savepoint. */
+  deleteItems(tx: Tx, gameId: string, itemIds: readonly string[]): Promise<ItemOutcome<undefined>[]>;
+  /** L1 (M5 2C). */
+  ladders(tx: Tx, gameId: string, query: z.output<typeof GradeLadderListQuery>): Promise<Page<Ladder>>;
+  /** L3 (M5 2C). */
+  saveLadder(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    input: { ifMatch: string | undefined; grades: z.output<typeof GradeLadderUpdate>["grades"] },
+  ): Promise<{ view: Ladder; etag: string }>;
+  /** L4 (M5 2C). */
+  resetLadder(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    ifMatch: string | undefined,
+  ): Promise<{ view: Ladder; etag: string }>;
+  /** L5 (M5 2C). */
+  previewLadder(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    request: z.output<typeof GradeLadderPreviewRequest>,
+  ): Promise<z.output<typeof GradeLadderPreview>>;
+  /** I10 (M5 2E): the admitted export Job, or the one the same idempotency key admitted before. */
+  exportItems(
+    tx: Tx,
+    gameId: string,
+    request: { item_ids: readonly string[]; idempotencyKey: string | undefined },
+  ): Promise<{ job: JobView; replayed: boolean }>;
+  /** D1 (M5 2E). */
+  clearItems(tx: Tx, gameId: string, request: z.output<typeof ItemsClear>): Promise<z.output<typeof ItemsCleared>>;
 }
 
 export interface ItemsRouteDeps {
   readonly database: Pick<Database, "transaction">;
+  /** Maps the failed items of a batch to their problems (207). */
+  readonly errors: ErrorRegistry;
   readonly storage: Pick<ObjectStorage, "openStream" | "putBlob">;
   readonly useCases: ItemsUseCases;
   /** Largest file part `items:import` accepts (bytes). */
@@ -119,6 +185,10 @@ const IMMUTABLE = "private, max-age=31536000, immutable";
 
 export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
   const { database, useCases } = deps;
+  const ladderRoute = (request: { params: z.output<typeof ladderParams> }) => {
+    useCases.requireGame(request.params.game_id);
+    return request.params;
+  };
   return [
     defineRoute({
       method: "POST",
@@ -297,6 +367,178 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
           useCases.ladder(tx, request.params.game_id, request.params.product_id),
         );
         return reply.header("etag", etag).send(view);
+      },
+    }),
+    defineRoute({
+      method: "DELETE",
+      url: `${ITEMS}/:item_id`,
+      schema: {
+        operationId: "deleteItem",
+        tags: [TAG],
+        summary: "删除件进回收站（被引用时 409 并列出持有者；删除代次 +1）",
+        params: itemParams,
+        headers: clientHeaders,
+        response: { 204: { description: "已删除" }, ...problemResponses(404, 409) },
+      },
+      handler: async (request, reply) => {
+        useCases.requireGame(request.params.game_id);
+        await database.transaction((tx) => useCases.deleteItem(tx, request.params.game_id, request.params.item_id));
+        return reply.code(204).send();
+      },
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(ITEMS, "batch-delete"),
+      schema: {
+        operationId: "batchDeleteItems",
+        tags: [TAG],
+        summary: "批量删除件（一个事务，每项一个保存点；同批先删产物后删来源；逐项结果）",
+        params: gameParams,
+        headers: clientHeaders,
+        body: ItemBatch,
+        response: {
+          207: { description: "逐项结果", content: { "application/json": { schema: BatchResult } } },
+          ...problemResponses(404),
+        },
+      },
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        useCases.requireGame(gameId);
+        const ids = request.body.item_ids;
+        checkBatchLimit(ids.length, BATCH_LIMIT);
+        const results: BatchItemResult<undefined>[] = await database.transaction(async (tx) =>
+          batchResults(ids, await useCases.deleteItems(tx, gameId, ids), {
+            errors: deps.errors,
+            requestId: requireContext().request_id,
+            status: 204,
+          }),
+        );
+        return reply.code(207).send({ results });
+      },
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(ITEMS, "export"),
+      schema: {
+        operationId: "exportItems",
+        tags: [TAG],
+        summary: "所选件的原件打包成 ZIP（Job；完成后经 Job 文件下载）",
+        params: gameParams,
+        headers: clientHeaders.extend({ "idempotency-key": idempotencyKeyHeader }),
+        body: ItemExport,
+        response: {
+          200: {
+            description: "同一幂等键与参数的重放（带 Idempotency-Replayed）",
+            content: { "application/json": { schema: JobSchema } },
+          },
+          202: { description: "已受理", content: { "application/json": { schema: JobSchema } } },
+          ...problemResponses(404, 409, 422),
+        },
+      },
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        useCases.requireGame(gameId);
+        const { job, replayed } = await database.transaction((tx) =>
+          useCases.exportItems(tx, gameId, {
+            item_ids: request.body.item_ids,
+            idempotencyKey: request.headers["idempotency-key"],
+          }),
+        );
+        reply.header("location", `/api/games/${gameId}/jobs/${job.id}`);
+        if (replayed) return reply.code(200).header("idempotency-replayed", "true").send(jobBody(job));
+        return reply.code(202).send(jobBody(job));
+      },
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(ITEMS, "clear"),
+      schema: {
+        operationId: "clearItems",
+        tags: ["dev"],
+        summary: "开发命令：物理清空某产品的全部件（有任何持有者整体拒绝）",
+        params: gameParams,
+        headers: devHeaders,
+        body: ItemsClear,
+        response: { 200: ItemsCleared, ...problemResponses(404, 409, 422) },
+      },
+      handler: async (request) => {
+        useCases.requireGame(request.params.game_id);
+        return database.transaction((tx) => useCases.clearItems(tx, request.params.game_id, request.body));
+      },
+    }),
+    defineRoute({
+      method: "GET",
+      url: LADDERS,
+      schema: {
+        operationId: "listGradeLadders",
+        tags: [TAG],
+        summary: "各产品的档位阶梯（产品列表的档位来源列；固定按产品 id）",
+        params: gameParams,
+        querystring: GradeLadderListQuery,
+        response: { 200: pageOf(GradeLadder).meta({ id: "GradeLadderPage" }), ...problemResponses(404) },
+      },
+      handler: async (request) => {
+        useCases.requireGame(request.params.game_id);
+        return database.transaction((tx) => useCases.ladders(tx, request.params.game_id, request.query));
+      },
+    }),
+    defineRoute({
+      method: "PUT",
+      url: `${LADDERS}/:product_id`,
+      schema: {
+        operationId: "saveGradeLadder",
+        tags: [TAG],
+        summary: "保存档位阶梯（整体覆盖，需 If-Match；同事务重判该产品全部件，含已删）",
+        params: ladderParams,
+        headers: ladderWriteHeaders,
+        body: GradeLadderUpdate,
+        response: { 200: GradeLadder, ...problemResponses(404, 412, 422, 428) },
+      },
+      handler: async (request, reply) => {
+        const { game_id, product_id } = ladderRoute(request);
+        const { view, etag } = await database.transaction((tx) =>
+          useCases.saveLadder(tx, game_id, product_id, {
+            ifMatch: request.headers["if-match"],
+            grades: request.body.grades,
+          }),
+        );
+        return reply.header("etag", etag).send(view);
+      },
+    }),
+    defineRoute({
+      method: "DELETE",
+      url: `${LADDERS}/:product_id`,
+      schema: {
+        operationId: "resetGradeLadder",
+        tags: [TAG],
+        summary: "回到代码默认（需 If-Match；同事务重判；返回重判后的阶梯）",
+        params: ladderParams,
+        headers: ladderWriteHeaders,
+        response: { 200: GradeLadder, ...problemResponses(404, 409, 412, 428) },
+      },
+      handler: async (request, reply) => {
+        const { game_id, product_id } = ladderRoute(request);
+        const { view, etag } = await database.transaction((tx) =>
+          useCases.resetLadder(tx, game_id, product_id, request.headers["if-match"]),
+        );
+        return reply.header("etag", etag).send(view);
+      },
+    }),
+    defineRoute({
+      method: "POST",
+      url: customMethodPath(LADDERS, "product_id", "preview"),
+      schema: {
+        operationId: "previewGradeLadder",
+        tags: [TAG],
+        summary: "试算阶梯：新旧各档件数与变档样本（只读，不落库）",
+        params: ladderParams,
+        headers: clientHeaders,
+        body: GradeLadderPreviewRequest,
+        response: { 200: GradeLadderPreview, ...problemResponses(404, 422) },
+      },
+      handler: async (request) => {
+        const { game_id, product_id } = ladderRoute(request);
+        return database.transaction((tx) => useCases.previewLadder(tx, game_id, product_id, request.body));
       },
     }),
   ];

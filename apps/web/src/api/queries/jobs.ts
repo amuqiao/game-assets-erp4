@@ -1,11 +1,12 @@
 // Jobs (ADR-0014, ADR-0015, ADR-0040 §2.2): the list (J1) and one Job (J2), both polled every 2 seconds while anything
 // shown is unfinished and stopping once all of it has finished (ADR-0031 §3); attempts and steps (J11); submit (J3,
 // with `validate_only` for the check while typing and an `Idempotency-Key` for the real submit); retry (J5) and cancel
-// (J6); a Job's temporary files (J12). Query keys follow `[game_id, resource, params]`; a change invalidates the game's jobs.
+// (J6), each also in batches of up to 200 (J8, J9; 207 per Job); 已处理 (J7), batched by the page as calls of at most 5
+// at a time (ADR-0009 §4); a Job's temporary files (J12). Query keys follow `[game_id, resource, params]`; a change invalidates the game's jobs.
 import type { components, operations } from "@erp4/api-types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { api, unwrap } from "../client.ts";
+import { ApiError, api, unwrap } from "../client.ts";
 
 type Schemas = components["schemas"];
 export type Job = Schemas["Job"];
@@ -127,6 +128,87 @@ export function useCancelJob(gameId: string) {
         }),
       ),
     onSuccess: () => invalidateJob(client, gameId),
+  });
+}
+
+export type JobBatchResult = Schemas["BatchResult"]["results"][number];
+
+/** J8 / J9: retries or cancels up to 200 Jobs, each judged on its own; one result per Job. */
+export function useBatchJobs(gameId: string, action: "retry" | "cancel") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (jobIds: readonly string[]): Promise<JobBatchResult[]> => {
+      const options = { params: { path: gamePath(gameId), header: CLIENT }, body: { job_ids: [...jobIds] } };
+      const result =
+        action === "retry"
+          ? await api.POST("/api/games/{game_id}/jobs:batch-retry", options)
+          : await api.POST("/api/games/{game_id}/jobs:batch-cancel", options);
+      return unwrap(result).results;
+    },
+    onSettled: () => invalidateJob(client, gameId),
+  });
+}
+
+/** J7: marks one Job as handled or not. */
+async function setHandled(gameId: string, jobId: string, handled: boolean): Promise<Job> {
+  return unwrap(
+    await api.PATCH("/api/games/{game_id}/jobs/{job_id}", {
+      params: { path: jobPath(gameId, jobId), header: CLIENT },
+      headers: { "Content-Type": "application/merge-patch+json" },
+      body: { handled },
+    }),
+  );
+}
+
+/** J7 for one Job (its detail's 标记已处理 / 取消已处理). */
+export function useSetJobHandled(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ jobId, handled }: { jobId: string; handled: boolean }) => setHandled(gameId, jobId, handled),
+    onSuccess: () => invalidateJob(client, gameId),
+  });
+}
+
+/** How many J7 calls a batch runs at once (ADR-0009 §4). */
+export const HANDLED_CONCURRENCY = 5;
+
+/**
+ * 标记已处理 for many Jobs without a batch endpoint: J7 per Job, at most 5 at a time, each outcome turned into the same
+ * per-Job result a 207 carries (a refusal keeps its problem; anything else that is not an api answer is thrown).
+ */
+export function useBatchSetHandled(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (jobIds: readonly string[]): Promise<JobBatchResult[]> => {
+      const results: JobBatchResult[] = new Array(jobIds.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < jobIds.length) {
+          const at = next++;
+          const id = jobIds[at] as string;
+          try {
+            await setHandled(gameId, id, true);
+            results[at] = { id, status: 200 };
+          } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            results[at] = {
+              id,
+              status: error.status,
+              problem: {
+                type: "about:blank",
+                title: error.title,
+                status: error.status,
+                code: error.code,
+                request_id: error.requestId ?? "",
+              },
+            };
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(HANDLED_CONCURRENCY, jobIds.length) }, worker));
+      return results;
+    },
+    onSettled: () => invalidateJob(client, gameId),
   });
 }
 

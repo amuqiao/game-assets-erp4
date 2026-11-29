@@ -1,6 +1,7 @@
-// The platform's Job interface (J1–J3, J5, J6, J11, J12) through Fastify with the platform plugins; the engine is a fake
+// The platform's Job interface (J1–J3, J5–J9, J11, J12) through Fastify with the platform plugins; the engine is a fake
 // (ADR-0037 http layer): status codes, `Location`, `Idempotency-Replayed`, `validate_only`, request validation, the
-// game scoping of Jobs and the filters handed to the engine.
+// game scoping of Jobs, the filters handed to the engine, and the batches' 207 results (workflows canceled after the
+// transaction, only for the items that held).
 
 import { Readable, Writable } from "node:stream";
 import {
@@ -67,6 +68,9 @@ const games: GameDeclaration[] = [
 
 const opened: { jobId: string; name: string }[] = [];
 const submitted: { request: SubmitRequest; validate: boolean }[] = [];
+const handledCalls: { jobId: string; handled: boolean }[] = [];
+const batchCalls: { kind: "retry" | "cancel" | "workflows"; ids: readonly string[]; gameId?: string }[] = [];
+const events: string[] = [];
 const listed: { filter: JobFilter; sort: readonly JobSort[]; page: { offset: number; limit: number } }[] = [];
 const attempt: AttemptView = {
   id: "a1",
@@ -117,6 +121,33 @@ const engine: JobRouteDeps["engine"] = {
     if (id !== ID) throw new AppError("JOB_NOT_CANCELABLE");
   },
   retry: async () => ID,
+  setHandled: async (jobId, handled) => {
+    handledCalls.push({ jobId, handled });
+    if (!handled) throw new AppError("JOB_NOT_HANDLEABLE");
+  },
+  // Each fake item: ID succeeds, OTHER is refused, anything else is not found (as the engine answers per item).
+  retryEach: async (_tx, ids, gameId) => {
+    batchCalls.push({ kind: "retry", ids, gameId });
+    return ids.map((id) =>
+      id === ID
+        ? { ok: true, value: ID }
+        : { ok: false, error: new AppError(id === OTHER ? "JOB_NOT_RETRYABLE" : "NOT_FOUND", { detail: id }) },
+    );
+  },
+  cancelEach: async (_tx, ids, gameId) => {
+    batchCalls.push({ kind: "cancel", ids, gameId });
+    events.push("cancelEach");
+    return {
+      outcomes: ids.map((id) =>
+        id === ID ? { ok: true, value: undefined } : { ok: false, error: new AppError("JOB_NOT_CANCELABLE") },
+      ),
+      workflows: ["w1"],
+    };
+  },
+  cancelWorkflows: async (workflows) => {
+    batchCalls.push({ kind: "workflows", ids: workflows });
+    events.push("cancelWorkflows");
+  },
   openFile: async (_tx, jobId, name) => {
     opened.push({ jobId, name });
     if (name === "gone.zip") throw new AppError("JOB_FILE_EXPIRED", { detail: name });
@@ -131,8 +162,14 @@ beforeAll(async () => {
   const logger = createLogger({ level: "fatal", destination: new Writable({ write: (_c, _e, done) => done() }) });
   app = await createHttpServer({ logger, errors, openapi: { title: "t", version: "0" } });
   const registry = { games, game: (id: string) => games.find((g) => g.id === id) };
-  for (const route of jobRoutes({ engine, database: { transaction: (work) => work({} as Tx) }, registry }))
-    app.route(route);
+  const database = {
+    transaction: async <T>(work: (tx: Tx) => Promise<T>) => {
+      const value = await work({} as Tx);
+      events.push("commit");
+      return value;
+    },
+  };
+  for (const route of jobRoutes({ engine, database, registry, errors })) app.route(route);
   await app.ready();
 });
 afterAll(() => app.close());
@@ -317,4 +354,71 @@ test("J12 answers the engine's 404 and 410, and 404 for another game's Job befor
   expect(foreign.statusCode).toBe(404);
   expect(foreign.json()).toMatchObject({ code: "NOT_FOUND" });
   expect(opened.map((o) => o.name)).toEqual(["other.zip", "gone.zip"]);
+});
+
+const patch = (url: string, payload: unknown, type = "application/merge-patch+json") =>
+  app.inject({
+    method: "PATCH",
+    url,
+    headers: { ...HOST, "x-client": "WORKBENCH", "content-type": type },
+    payload: JSON.stringify(payload),
+  });
+
+test("J7 sets the handled mark through the engine and answers the Job; refusals and other games' Jobs are problems", async () => {
+  handledCalls.length = 0;
+  const marked = await patch(`/api/games/example/jobs/${ID}`, { handled: true });
+  expect(marked.statusCode).toBe(200);
+  expect(marked.json()).toMatchObject({ id: ID });
+  expect((await patch(`/api/games/example/jobs/${ID}`, { handled: false })).json()).toMatchObject({
+    status: 409,
+    code: "JOB_NOT_HANDLEABLE",
+  });
+  expect((await patch(`/api/games/example/jobs/${OTHER}`, { handled: true })).statusCode).toBe(404);
+  expect((await patch(`/api/games/example/jobs/${ID}`, { handled: true, state: "X" })).statusCode).toBe(400);
+  expect(handledCalls).toEqual([
+    { jobId: ID, handled: true },
+    { jobId: ID, handled: false },
+  ]);
+});
+
+test("J8 answers 207 with one result per id in request order: 202 for a retried Job, the problem otherwise", async () => {
+  batchCalls.length = 0;
+  const response = await post("/api/games/example/jobs:batch-retry", { job_ids: [OTHER, ID, "nope"] });
+  expect(response.statusCode).toBe(207);
+  expect(response.json()).toMatchObject({
+    results: [
+      { id: OTHER, status: 409, problem: { code: "JOB_NOT_RETRYABLE" } },
+      { id: ID, status: 202 },
+      { id: "nope", status: 404, problem: { code: "NOT_FOUND" } },
+    ],
+  });
+  expect(response.json().results[1]).toEqual({ id: ID, status: 202 });
+  expect(batchCalls).toEqual([{ kind: "retry", ids: [OTHER, ID, "nope"], gameId: "example" }]);
+});
+
+test("J9 answers 207 and cancels the held items' workflows after the transaction committed", async () => {
+  batchCalls.length = 0;
+  events.length = 0;
+  const response = await post("/api/games/example/jobs:batch-cancel", { job_ids: [ID, OTHER] });
+  expect(response.statusCode).toBe(207);
+  expect(response.json()).toMatchObject({
+    results: [
+      { id: ID, status: 200 },
+      { id: OTHER, status: 409, problem: { code: "JOB_NOT_CANCELABLE" } },
+    ],
+  });
+  expect(events).toEqual(["cancelEach", "commit", "cancelWorkflows"]);
+  expect(batchCalls.at(-1)).toEqual({ kind: "workflows", ids: ["w1"] });
+});
+
+test("J8 / J9 refuse an empty batch (400) and more than 200 ids (400 BATCH_LIMIT_EXCEEDED) for the whole request", async () => {
+  batchCalls.length = 0;
+  expect((await post("/api/games/example/jobs:batch-retry", { job_ids: [] })).statusCode).toBe(400);
+  const over = await post("/api/games/example/jobs:batch-cancel", {
+    job_ids: Array.from({ length: 201 }, (_, i) => `j${i}`),
+  });
+  expect(over.statusCode).toBe(400);
+  expect(over.json()).toMatchObject({ code: "BATCH_LIMIT_EXCEEDED" });
+  expect((await post("/api/games/nope/jobs:batch-retry", { job_ids: [ID] })).statusCode).toBe(404);
+  expect(batchCalls).toEqual([]);
 });

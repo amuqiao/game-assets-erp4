@@ -24,19 +24,21 @@ afterAll(async () => {
 test("creates every module schema and table", async () => {
   const { rows } = await client.query<{ name: string }>(
     `SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'play') ORDER BY 1`,
+     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'play', 'schedules') ORDER BY 1`,
   );
   expect(rows.map((r) => r.name)).toEqual([
     "albums.albums",
     "albums.cells",
     "albums.slots",
     "audit.records",
+    "audit.settings",
     "games.products",
     "images.calls",
     "images.evidence",
     "images.settings",
     "items.blobs",
     "items.grade_ladders",
+    "items.grade_tombstones",
     "items.item_sources",
     "items.items",
     "jobs.attempts",
@@ -46,6 +48,8 @@ test("creates every module schema and table", async () => {
     "jobs.jobs",
     "jobs.workers",
     "play.shares",
+    "schedules.runs",
+    "schedules.schedules",
   ]);
 });
 
@@ -126,6 +130,36 @@ test("a share's token hash is unique hex and its purpose closed", async () => {
   await expect(insert(hash)).rejects.toMatchObject({ constraint: "shares_token_hash" });
   await expect(insert("A".repeat(64))).rejects.toMatchObject({ constraint: "shares_token_hash_hex" });
   await expect(insert("b".repeat(64), "DEMO")).rejects.toMatchObject({ constraint: "shares_purpose" });
+});
+
+test("a system schedule is unique per game, owner and key, the platform-level ones (no game) included", async () => {
+  const insert = (gameId: string | null, state = "ACTIVE", next: string | null = "now()") =>
+    client.query(
+      `INSERT INTO schedules.schedules (id, game_id, origin, owner, key, name, rule_kind, cron, timezone, job_type,
+         job_params, state, next_run_at, counted_from, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, 'SYSTEM', 'jobs', 'purge', 'p', 'RECURRING', '0 * * * *', 'UTC', 'jobs.purge',
+         '{}', $2, ${next ?? "NULL"}, now(), now(), now())`,
+      [gameId, state],
+    );
+  await insert(null);
+  await expect(insert(null)).rejects.toMatchObject({ constraint: "schedules_system_key" });
+  await insert("g");
+  await expect(insert("h", "PAUSED")).rejects.toMatchObject({ constraint: "schedules_next_run" });
+  await expect(insert("h", "ACTIVE", null)).rejects.toMatchObject({ constraint: "schedules_next_run" });
+});
+
+test("a ladder may be marked invalid only under runtime rules, and tombstones belong to a ladder row", async () => {
+  await client.query(
+    `INSERT INTO items.grade_ladders (game_id, product_id, source, grades, digest, code_digest, revision)
+     VALUES ('g', 'card', 'CODE', '[]', 'd', 'd', 0)`,
+  );
+  await expect(client.query("UPDATE items.grade_ladders SET invalid = true WHERE game_id = 'g'")).rejects.toMatchObject(
+    { constraint: "grade_ladders_invalid" },
+  );
+  await client.query("UPDATE items.grade_ladders SET source = 'RUNTIME', invalid = true WHERE game_id = 'g'");
+  await expect(
+    client.query("INSERT INTO items.grade_tombstones VALUES ('g', 'nope', 'gold', now())"),
+  ).rejects.toMatchObject({ constraint: "grade_tombstones_ladder" });
 });
 
 test("records every journal entry once; running again applies nothing", async () => {

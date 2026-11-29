@@ -1,6 +1,5 @@
-// 试玩分享's URL state (ADR-0031 §2): the state, purpose and player filters, the sort, the page and the open object (a
-// share's item in the drawer, or a Job reached from it). Without `purpose` the server lists only PLAY shares (ADR-0040
-// P2); preview shares are filtered in on purpose. Parsed strictly: an unknown key or a malformed value is an error page.
+// 试玩分享的网址状态（ADR-0031 §2）：状态、用途、试玩器、创建时间与件的筛选，排序、页码与打开的对象（分享的件，或从它
+// 进入的 Job）。不带 `purpose` 时服务端只列试玩分享（ADR-0040 P2），预览分享要主动筛出。严格解析：未知键或值不合法即错误页。
 import { z } from "zod";
 
 export const PAGE_SIZE = 50;
@@ -12,6 +11,11 @@ export const playSharesSearch = z.strictObject({
   state: z.array(z.enum(SHARE_STATES)).min(1).optional(),
   purpose: z.array(z.enum(PURPOSES)).min(1).optional(),
   player: z.string().min(1).optional(),
+  from: z.iso.datetime().optional(),
+  item: z
+    .string()
+    .regex(/^[0-9a-f-]{36}$/)
+    .optional(),
   sort: z.enum(SORTS).optional(),
   page: z.int().min(1).optional(),
   open: z

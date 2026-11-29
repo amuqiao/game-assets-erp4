@@ -84,8 +84,8 @@ export interface CallStore {
   markSending(tx: Tx, key: CallKey, attempt: number, bootId: string, now: Date): Promise<void>;
   recordReceipt(tx: Tx, key: CallKey, receipt: Receipt, now: Date): Promise<void>;
   setState(tx: Tx, key: CallKey, state: "REJECTED" | "UNKNOWN" | "RECEIVED" | "RECORDED", now: Date): Promise<void>;
-  /** Locks ledger rows that expired before `cutoff` and never reached RECORDED, skipping locked ones. */
-  lockExpired(tx: Tx, cutoff: Date, limit: number): Promise<CallRecord[]>;
+  /** Locks the game's ledger rows that expired before `cutoff` and never reached RECORDED, skipping locked ones. */
+  lockExpired(tx: Tx, gameId: string, cutoff: Date, limit: number): Promise<CallRecord[]>;
   remove(tx: Tx, keys: readonly CallKey[]): Promise<void>;
 }
 
@@ -103,8 +103,8 @@ export interface EvidenceStore {
   ): Promise<{ rows: EvidenceRecord[]; total: number }>;
   /** Locks FOR SHARE the evidence among `ids` that exists and is alive at `at` (Job admission). */
   lockShared(tx: Tx, gameId: string, ids: readonly string[], at: Date): Promise<string[]>;
-  /** Locks FOR UPDATE SKIP LOCKED evidence that expired before `cutoff` (cleanup statement ①). */
-  lockExpired(tx: Tx, cutoff: Date, limit: number): Promise<EvidenceRecord[]>;
+  /** Locks FOR UPDATE SKIP LOCKED the game's evidence that expired before `cutoff` (cleanup statement ①). */
+  lockExpired(tx: Tx, gameId: string, cutoff: Date, limit: number): Promise<EvidenceRecord[]>;
   remove(tx: Tx, ids: readonly string[]): Promise<void>;
 }
 

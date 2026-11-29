@@ -1,5 +1,13 @@
 // Request and response schemas of the items routes (ADR-0040 §2.3) that no other module reuses.
-import { ActionState, isUploadedPart, type UploadedPart } from "@erp4/platform";
+import {
+  ActionState,
+  arrayParam,
+  BATCH_LIMIT,
+  batchItems,
+  isUploadedPart,
+  pageParams,
+  type UploadedPart,
+} from "@erp4/platform";
 import { z } from "zod";
 import { AttributeValue, Condition, ItemRow, ItemSummary, itemFilters } from "../contract/schemas.ts";
 
@@ -67,6 +75,45 @@ export const GradeLadder = z
     actions: z.strictObject({ save: ActionState, reset: ActionState }),
   })
   .meta({ id: "GradeLadder" });
+
+/** L1 filters: fixed order by product id (ADR-0040 §2.3). */
+export const GradeLadderListQuery = z.strictObject({
+  product_id: arrayParam(z.string()).optional(),
+  source: arrayParam(GradeLadderSource).optional(),
+  ...pageParams,
+});
+
+/** L3: the whole ladder, highest grade first (replaces the rules in effect). */
+export const GradeLadderUpdate = z.strictObject({ grades: z.array(Grade) }).meta({ id: "GradeLadderUpdate" });
+
+/** L5: a ladder to try against the product's items, and how many changed items to sample. */
+export const GradeLadderPreviewRequest = z
+  .strictObject({ grades: z.array(Grade), sample_limit: z.int32().min(1).max(50).default(10) })
+  .meta({ id: "GradeLadderPreviewRequest" });
+
+const BeforeAfter = z.strictObject({ before_count: z.int().min(0), after_count: z.int().min(0) });
+
+/** L5: item counts per grade under the rules in effect and the tried ones, and a sample of items that change grade. */
+export const GradeLadderPreview = z
+  .strictObject({
+    grades: z.array(z.strictObject({ id: z.string(), ...BeforeAfter.shape })),
+    ungraded: BeforeAfter,
+    changed_samples: z.array(z.strictObject({ item: ItemSummary, before: z.string(), after: z.string() })),
+  })
+  .meta({ id: "GradeLadderPreview" });
+
+/** I9: the items of one batch (1–200). */
+export const ItemBatch = z.strictObject({ item_ids: batchItems(z.string(), BATCH_LIMIT) }).meta({ id: "ItemBatch" });
+
+/** I10: the items whose originals go into the ZIP (1–200). */
+export const ItemExport = z
+  .strictObject({ item_ids: z.array(z.string()).min(1).max(BATCH_LIMIT) })
+  .meta({ id: "ItemExport" });
+
+/** D1: the product to empty and its id typed again as the confirmation (ADR-0040 §2.11). */
+export const ItemsClear = z.strictObject({ product_id: z.string(), confirm: z.string() }).meta({ id: "ItemsClear" });
+
+export const ItemsCleared = z.strictObject({ deleted: z.int().min(0) }).meta({ id: "ItemsCleared" });
 
 /** Bytes of a download response (ADR-0040 §5.4). */
 export const Binary = z.string().meta({ format: "binary" });

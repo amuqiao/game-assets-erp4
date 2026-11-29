@@ -10,7 +10,7 @@
     "prepare": "lefthook install",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel run typecheck",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --no-sort --workspace-concurrency=6 run typecheck",
     "deps": "depcruise --config .dependency-cruiser.cjs apps packages modules games tooling",
     "test": "vitest --project unit --project http --project contract --project web",
     "test:affected": "vitest run --changed --project unit --project http --project contract --project web",

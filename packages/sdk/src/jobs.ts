@@ -41,6 +41,11 @@ interface JobBase<P extends z.ZodObject> {
   readonly timeout_ms?: number;
   /** Whether a run may cost money (paid generation inside). */
   readonly paid?: boolean;
+  /**
+   * Titles of the steps the execution names (`ctx.step` names), shown on the attempt timeline instead of the keys
+   * (ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
+   */
+  readonly steps?: readonly { readonly key: string; readonly title: string }[];
 }
 
 type Leaf<P extends z.ZodObject, R> = {

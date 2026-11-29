@@ -145,7 +145,10 @@ export function collect(input: AssemblyInput): Collected {
 }
 
 export interface Owned<T> {
+  /** The registering module as messages name it (`module <name>`). */
   readonly owner: string;
+  /** The registering module's name. */
+  readonly module: string;
   readonly value: T;
 }
 
@@ -225,11 +228,17 @@ function checkBuilds(
           if (!typeNames.has(child)) problems.add(at, `child type ${child} is not registered`);
     }
 
+  const objectActions = new Set(
+    assembled.jobs.filter((j) => j.value.kind === "OBJECT_ACTION").map((j) => j.value.type),
+  );
   for (const { owner, value: schedule } of assembled.schedules) {
     if (!SNAKE.test(schedule.key)) problems.add(owner, `schedule key ${schedule.key} must be snake_case`);
     if (!CRON_5_FIELDS.test(schedule.cron)) problems.add(owner, `schedule ${schedule.key}: cron must have five fields`);
     if (!typeNames.has(schedule.job.type))
       problems.add(owner, `schedule ${schedule.key}: job type ${schedule.job.type} is not registered`);
+    // An object action runs only through its object's endpoint (ADR-0013 §4, ADR-0017 §1).
+    if (objectActions.has(schedule.job.type))
+      problems.add(owner, `schedule ${schedule.key}: job type ${schedule.job.type} is an object action`);
   }
   problems.duplicates("schedules", "schedule", assembled.schedules, (s) => `${s.owner}/${s.value.key}`);
 
@@ -242,6 +251,9 @@ function checkBuilds(
   if (cyclic.length > 0) problems.add("trash", `restoreAfter has a cycle among ${cyclic.join(", ")}`);
 
   problems.duplicates("config checkers", "config checker", assembled.configCheckers, (c) => c.value.code);
+  for (const { owner, value } of assembled.configCheckers)
+    if (registry.errors.get(value.code) === undefined)
+      problems.add(owner, `config checker code ${value.code} is not a registered error code`);
 }
 
 /** Names that reach themselves through `edges` (members of a cycle, not the ones merely blocked by it), sorted. */
@@ -267,10 +279,13 @@ export function build(collected: Collected, input: BuildInput): Assembled {
     jobs: [] as Owned<ModuleJobType>[],
     queues: [] as Owned<ModuleQueue>[],
     schedules: [] as Owned<ModuleSchedule>[],
-    referenceCheckers: [] as Owned<ReferenceChecker>[],
     trashKinds: [] as Owned<TrashKind>[],
     configCheckers: [] as Owned<ConfigChecker>[],
   };
+  // Reference checkers are static (phase 1): listed in build order with the rest.
+  const referenceCheckers: Owned<ReferenceChecker>[] = collected.order.flatMap(({ module }) =>
+    (module.referenceCheckers ?? []).map((value) => ({ owner: `module ${module.name}`, module: module.name, value })),
+  );
   for (const { module } of collected.order) {
     const owner = `module ${module.name}`;
     if (module.settings !== undefined && !(module.name in input.settings))
@@ -287,12 +302,13 @@ export function build(collected: Collected, input: BuildInput): Assembled {
     });
     if (result.service !== undefined) services.set(module.name, result.service);
     for (const key of Object.keys(parts) as (keyof typeof parts)[])
-      for (const value of result[key] ?? []) (parts[key] as Owned<unknown>[]).push({ owner, value });
+      for (const value of result[key] ?? [])
+        (parts[key] as Owned<unknown>[]).push({ owner, module: module.name, value });
   }
   const problems = new Problems();
-  checkBuilds(problems, collected.registry, parts);
+  checkBuilds(problems, collected.registry, { ...parts, referenceCheckers });
   problems.throwIfAny();
-  return { registry: collected.registry, services, ...parts };
+  return { registry: collected.registry, services, ...parts, referenceCheckers };
 }
 
 export function assemble(input: AssemblyInput, buildInput: BuildInput): Assembled {

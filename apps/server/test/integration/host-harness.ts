@@ -15,6 +15,7 @@ import {
 import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import pg from "pg";
+import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, createImageSends, GAMES, type Host, type HostOptions } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
@@ -38,6 +39,8 @@ export interface HostHarnessOptions {
   readonly games?: readonly GameDeclaration[];
   /** The images module's test options: a scripted stand-in provider, failpoints (the account stays unset). */
   readonly images?: Pick<HostOptions["images"], "providers" | "failpoint">;
+  /** False leaves out the DBOS minute schedule: the test runs the minute task itself (`engine.runMaintenance`). */
+  readonly minuteSchedule?: boolean;
 }
 
 export async function openHostHarness(options: HostHarnessOptions = {}): Promise<HostHarness> {
@@ -47,12 +50,18 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
   const { s3 } = testServices();
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
-  const database = createDatabase({ url: testDb.url, poolMax: 16 });
+  const database = createDatabase({ url: testDb.url, poolMax: 16, logger: createLogger({ level: "fatal" }) });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
-    engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
+    engine: {
+      databaseUrl: testDb.url,
+      computeThreads: 1,
+      applicationName: "erp4-test",
+      queuePollingMs: 50,
+      ...(options.minuteSchedule === undefined ? {} : { minuteSchedule: options.minuteSchedule }),
+    },
     images: { openai: null, sends: createImageSends(), ...options.images },
     games: options.games ?? GAMES,
   });
@@ -65,6 +74,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
     players: [],
+    configIssues: configIssueSource(host, database),
     status: systemStatusProbe({ database, storage, jobs: engine, logger }),
   });
   const sql = new pg.Pool({ connectionString: testDb.url, max: 2 });

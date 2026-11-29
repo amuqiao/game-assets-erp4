@@ -9,6 +9,7 @@ import {
   EXPORTERS,
   MIXED_FILL,
 } from "../album-fixtures.ts";
+import { FOREVER, MANY_AUDIT_RECORDS } from "../audit-fixtures.ts";
 import { GAMES, MANY_JOB_TYPES, PRODUCTS, page as pageOf, SYSTEM_STATUS } from "../fixtures.ts";
 import { imageSettings } from "../image-fixtures.ts";
 import {
@@ -23,6 +24,7 @@ import {
 } from "../item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job, jobId, MANY_JOBS, PRESETS } from "../job-fixtures.ts";
 import { PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, playShare } from "../play-fixtures.ts";
+import { DAILY, DAILY_RUNS, SCHEDULES, TRASH } from "../schedule-fixtures.ts";
 
 const ALBUM = albumHead(60);
 const ALBUM_PATH = `/api/games/card-lab/albums/${ALBUM_ID}`;
@@ -91,6 +93,21 @@ const FIXTURES: Readonly<Record<string, unknown>> = {
   [`/api/games/card-lab/items/${itemId(1)}/lineage`]: CARD_LINEAGE,
   [`/api/games/card-lab/items/${itemId(1)}/content`]: "fire-21-1 power=17",
   "/api/games/card-lab/album-placements": pageOf([]),
+  "/api/games/card-lab/schedules": SCHEDULES,
+  [`/api/games/card-lab/schedules/${DAILY.id}`]: DAILY,
+  [`/api/games/card-lab/schedules/${DAILY.id}/runs`]: DAILY_RUNS,
+  "/api/games/card-lab/audit-records": MANY_AUDIT_RECORDS,
+  "/api/games/card-lab/audit-settings": FOREVER,
+  "/api/games/card-lab/trash-entries": TRASH,
+  "/api/games/card-lab/config-issues": pageOf([
+    {
+      code: "GRADE_LADDER_INVALID",
+      title: "运行时档位阶梯失效",
+      detail:
+        "产品「卡」的件待判定：属性 power 已不存在，这条说明故意写得很长，用来检查配置问题表格会不会把页面撑出横向滚动条",
+      object: { kind: "GRADE_LADDER", id: "card", name: "卡" },
+    },
+  ]),
 };
 
 /** P2's page: a long-titled item's shares in every state, the last one revoked. */
@@ -111,6 +128,13 @@ const shareOf = (body: string | null) =>
   playShare((JSON.parse(body ?? "{}") as { purpose?: string }).purpose === "PLAY" ? "PLAY" : "PREVIEW", 1, true);
 
 /** `items:count` answers by its grouping. */
+/** 可编辑的卡牌阶梯（运行时设置过，可保存、可回到默认）。 */
+const EDITABLE_LADDER = {
+  ...CARD_LADDER,
+  source: "RUNTIME",
+  actions: { save: { allowed: true }, reset: { allowed: true } },
+};
+
 const countsOf = (body: string | null) =>
   (JSON.parse(body ?? "{}") as { group_by?: string }).group_by === "PRODUCT" ? COUNTS_BY_PRODUCT : COUNTS_BY_GRADE;
 
@@ -121,10 +145,15 @@ test.beforeEach(async ({ page }) => {
     (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === ALBUM_PATH) return route.fulfill({ json: ALBUM, headers: { ETag: '"rev-1"' } });
+      if (path === "/api/games/card-lab/grade-ladders/card")
+        return route.fulfill({ json: EDITABLE_LADDER, headers: { ETag: '"v1"' } });
       if (path === "/api/games/card-lab/image-settings")
         return route.fulfill({ json: imageSettings(2, "FAKE", "flare"), headers: { ETag: '"rev-2"' } });
       if (path === "/api/games/card-lab/play-shares" && route.request().method() === "GET")
         return route.fulfill({ json: SHARE_LIST });
+      // S3 with validate_only: 新建生产's execution mode checks a schedule before creating it.
+      if (path === "/api/games/card-lab/schedules" && route.request().method() === "POST")
+        return route.fulfill({ json: { ok: true } });
       const posted = route.request().postData();
       const body = path.endsWith("/items:count")
         ? countsOf(posted)
@@ -147,6 +176,7 @@ const LONG_LISTS = [
   { path: "/games/example/integration", last: "步骤 49" },
   { path: "/games/card-lab/items", last: "fire-149-0" },
   { path: "/games/card-lab/jobs", last: "组合两张卡" },
+  { path: "/games/card-lab/audit-records", last: "对象 49" },
 ];
 
 for (const { path, last } of LONG_LISTS)
@@ -185,6 +215,12 @@ for (const path of [
   EDITOR_WITH_PLAN,
   "/games/card-lab/play-shares",
   "/games/card-lab/operators",
+  "/games/card-lab/schedules",
+  `/games/card-lab/schedules?open=%22schedule%3A${DAILY.id}%22`,
+  "/games/card-lab/trash",
+  "/games/card-lab/audit-records",
+  "/games/card-lab/system-status",
+  '/games/card-lab/integration?tab="config-issues"',
 ]) {
   test(`no horizontal scroll at 1280px on ${path}`, async ({ page }) => {
     await page.goto(path);
@@ -356,4 +392,73 @@ test("in a 1024×700 window the play dialog shrinks the player to fit: nothing b
     };
   });
   expect(scrolls).toEqual({ window: 0, modalWrap: 0, modalBody: 0 });
+});
+
+const noSideways = (page: Page) =>
+  page.evaluate(() => {
+    const sideways = (element: Element | null) => (element ? element.scrollWidth - element.clientWidth : 0);
+    return { window: sideways(document.scrollingElement), body: sideways(document.querySelector("[data-page-body]")) };
+  });
+
+test("新建生产 with 条件 unfolded (frequency, time zone, condition, the next five times) fits without scrolling sideways", async ({
+  page,
+}) => {
+  await page.goto("/games/card-lab/production/new?type=%22card.draw%22");
+  await page.getByRole("radiogroup", { name: "执行方式" }).getByText("条件").click();
+  await page.getByLabel("频率").click();
+  await page.getByTitle("每 N 小时").click();
+  await expect(page.getByLabel("未来 5 次").getByRole("listitem")).toHaveCount(5);
+  expect(await noSideways(page)).toEqual({ window: 0, body: 0 });
+});
+
+test("an unfolded record's before / after keeps long values on one line inside the table", async ({ page }) => {
+  await page.goto("/games/card-lab/audit-records");
+  await expect(page.getByText("对象 1", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: /展开行|Expand row/ })
+    .first()
+    .click();
+  const diff = page.getByRole("table", { name: "前后差异" });
+  await expect(diff.getByText("rule › cron")).toBeVisible();
+  expect(await noSideways(page)).toEqual({ window: 0, body: 0 });
+  const [diffBox, bodyBox] = [await diff.boundingBox(), await body(page).boundingBox()];
+  if (diffBox === null || bodyBox === null) throw new Error("diff or body not laid out");
+  expect(diffBox.x + diffBox.width).toBeLessThanOrEqual(bodyBox.x + bodyBox.width);
+});
+
+test("the ladder editor in the product drawer fits the drawer: no sideways scroll, conditions inside their grade cards", async ({
+  page,
+}) => {
+  await page.goto("/games/card-lab/products?open=%22product%3Acard%22");
+  const section = page.getByRole("region", { name: "档位阶梯" });
+  await section.getByRole("button", { name: "编辑" }).click();
+  const first = section.locator('[aria-label="第 1 档"]');
+  await expect(first.locator(".rule").first()).toBeVisible();
+  const overflow = await page.evaluate(() => {
+    const sideways = (element: Element | null) => (element ? element.scrollWidth - element.clientWidth : 0);
+    return {
+      window: sideways(document.scrollingElement),
+      drawer: sideways(document.querySelector(".ant-drawer-body")),
+    };
+  });
+  expect(overflow).toEqual({ window: 0, drawer: 0 });
+  const [card, rule] = [await first.boundingBox(), await first.locator(".rule").first().boundingBox()];
+  if (card === null || rule === null) throw new Error("grade card or condition not laid out");
+  expect(rule.x + rule.width).toBeLessThanOrEqual(card.x + card.width);
+});
+
+test("a card's name starts at the same place whether or not its selection box shows", async ({ page }) => {
+  await page.goto('/games/card-lab/items?view="card"');
+  const card = page.getByRole("region", { name: "卡片视图" }).locator(".ant-card").first();
+  const title = card.locator(".ant-typography strong, strong.ant-typography, .ant-typography").first();
+  await expect(title).toBeVisible();
+  const before = await title.boundingBox();
+  await card.hover();
+  await expect(card.locator(".erp4-card-check")).toHaveCSS("opacity", "1");
+  const after = await title.boundingBox();
+  const body = await card.locator(".ant-card-body").boundingBox();
+  if (before === null || after === null || body === null) throw new Error("card not laid out");
+  expect(after.x).toBe(before.x);
+  // The name starts at the body's padding, not after an invisible box.
+  expect(before.x - body.x).toBeLessThanOrEqual(16);
 });

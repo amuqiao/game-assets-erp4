@@ -20,6 +20,8 @@ import { AlbumEditorPage } from "../pages/album-editor/page.tsx";
 import { albumEditorSearch } from "../pages/album-editor/search.ts";
 import { AlbumsPage } from "../pages/albums/page.tsx";
 import { albumsSearch } from "../pages/albums/search.ts";
+import { AuditRecordsPage } from "../pages/audit-records/page.tsx";
+import { auditSearch } from "../pages/audit-records/search.ts";
 import { GameIntegrationPage } from "../pages/game-integration/page.tsx";
 import { integrationSearch } from "../pages/game-integration/search.ts";
 import { HomePage } from "../pages/home/page.tsx";
@@ -36,7 +38,12 @@ import { NewProductionPage } from "../pages/production-new/page.tsx";
 import { newProductionSearch } from "../pages/production-new/search.ts";
 import { ProductsPage } from "../pages/products/page.tsx";
 import { productsSearch } from "../pages/products/search.ts";
+import { SchedulesPage } from "../pages/schedules/page.tsx";
+import { SchedulePage } from "../pages/schedules/schedule-page.tsx";
+import { schedulePageSearch, schedulesSearch } from "../pages/schedules/search.ts";
 import { SystemStatusPage } from "../pages/system-status/page.tsx";
+import { TrashPage } from "../pages/trash/page.tsx";
+import { trashSearch } from "../pages/trash/search.ts";
 import { GAME_START } from "./nav.ts";
 import { readLastGame } from "./preferences.ts";
 import { GameShell } from "./shell.tsx";
@@ -139,6 +146,14 @@ const playSharesRoute = createRoute({
   component: PlaySharesPage,
 });
 
+const auditRecordsRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "audit-records",
+  validateSearch: auditSearch,
+  errorComponent: PageError,
+  component: AuditRecordsPage,
+});
+
 const systemStatusRoute = createRoute({
   getParentRoute: () => gameRoute,
   path: "system-status",
@@ -185,6 +200,30 @@ const albumEditorRoute = createRoute({
   component: AlbumEditorPage,
 });
 
+const schedulesRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "schedules",
+  validateSearch: schedulesSearch,
+  errorComponent: PageError,
+  component: SchedulesPage,
+});
+
+const scheduleRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "schedules/$scheduleId",
+  validateSearch: schedulePageSearch,
+  errorComponent: PageError,
+  component: SchedulePage,
+});
+
+const trashRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "trash",
+  validateSearch: trashSearch,
+  errorComponent: PageError,
+  component: TrashPage,
+});
+
 const routeTree = rootRoute.addChildren([
   startRoute,
   gameRoute.addChildren([
@@ -200,7 +239,11 @@ const routeTree = rootRoute.addChildren([
     operatorsRoute,
     integrationRoute,
     playSharesRoute,
+    auditRecordsRoute,
     systemStatusRoute,
+    schedulesRoute,
+    scheduleRoute,
+    trashRoute,
   ]),
 ]);
 

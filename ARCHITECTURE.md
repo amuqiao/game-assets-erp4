@@ -2,7 +2,7 @@
 
 本文是 ERP4 的骨架摘要：每节几行，规则与理由以所链接的 ADR 为准，本文不复写规则表。需求见[需求基线](docs/requirements.md)，文档体系与改动门槛见 [ADR-0002](docs/adr/0002-docs-and-decision-flow.md)，全部决定见 [ADR 索引](docs/adr/README.md)。
 
-> 状态：已采纳（2026-11-29）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
+> 状态：已采纳（2026-11-29）；内容对齐 M5 完成后的现状（2026-11-30）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
 
 ## 1. 定位与边界
 
@@ -41,7 +41,7 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 全栈 TypeScript、模块化单体（api 与 worker 两个进程共用代码，工作台独立）、合同先行于实现（合同即由 zod 生成的 OpenAPI，ADR-0041 §1）、按限界上下文切模块、模块内分层按需创建、值声明 + 工厂函数注册（Pure DI，两段装配）、组装优先。不采用微服务、事件溯源、DI 容器、运行时目录旁路、前端运行时页面引擎、自定义查询语言。见 [ADR-0001](docs/adr/0001-positioning-and-paradigm.md)、[ADR-0013](docs/adr/0013-layering-and-assembly.md)。
 
-**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）。
+**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）。
 
 ## 3. 仓库结构与依赖
 
@@ -49,8 +49,26 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 
 ## 4. 模块与注册
 
-- 模块地图、职责、依赖方向与**各模块表名**见 [ADR-0012](docs/adr/0012-module-map.md)：平台 `jobs`、`audit`，业务 `games`、`items`、`images`、`production`、`albums`、`schedules`、`play`、`trash`。模块之间只经 `contract/`，由 host 注入；跨模块只存 id。
-- 注册：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。
+模块地图、职责、依赖方向与**各模块表名**以 [ADR-0012](docs/adr/0012-module-map.md) 为准；模块之间只经 `contract/`，由 host 注入；跨模块只存 id。
+
+| 模块 | 职责（一句话） | 依赖（`package.json`，不计 `platform`、`sdk`） |
+| --- | --- | --- |
+| 平台 `jobs`（`packages/jobs`） | Job 引擎、`/jobs` 接口、唯一的 DBOS 定时 | — |
+| 平台操作记录（`packages/platform`） | `audit.records` 的写入端口 `audit.record`、表与查询函数 | — |
+| `games` | 游戏注册的只读投影、产品同步与停用 | `jobs` |
+| `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、件导出 | `games`、`jobs` |
+| `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
+| `production` | 产件、批量、选交、偏好排名的执行侧 | `items`、`images`、`jobs` |
+| `albums` | 册、格、自动分配、导出、册的回收站种类 | `items`、`games`、`jobs` |
+| `play` | 试玩分享、只读网关、试玩器托管 | `items`、`games` |
+| `schedules` | 定时生产（用户定时与系统定时同一张表）、每分钟扫描 | `jobs`、`items`、`games` |
+| `trash` | 回收站统一视图，恢复与清除委托登记的种类 | 只经平台注册表读种类，不依赖 `items`、`albums` |
+| `audit`（`modules/audit`） | 操作记录接口（U1–U4）、保留期设置 `audit.settings` 与清理 Job | `jobs`；读写记录只经平台端口与查询函数 |
+
+- **操作记录分两处**：所有模块的写用例都要调写入端口，所以 `audit.records` 的表、端口与查询留在底座 `packages/platform`；保留期清理是 Job 类型，而底座不能依赖 `@erp4/jobs`，所以接口、设置与清理 Job 放在 `modules/audit`（ADR-0012 §1）。
+- **注册**：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与两段装配、装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。
+- **平台注册表（装配前建、冻结后可调用）**：`references.holders`（汇总全部引用检查器）、回收站种类表（`trash` 读）、配置检查器汇总（Y2）、引擎扫描器四项，在 `assembleHost` 内先建、经 `ctx.platform` 交给模块，第二段装配结束后与 `engine.freeze` 同处冻结；冻结前调用直接抛错，所以 `build` 只能持有、不能调用。这是「模块之间禁止延迟取服务」的唯一例外（ADR-0013 §2）。
+- `schedules.scan` 由 host 经引擎 `register({ scanners })` 交给 `jobs` 的每分钟定时，不构成 `jobs` → `schedules` 的包依赖。
 
 ## 5. 前后端接口
 
@@ -60,7 +78,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 
 ## 6. Job 引擎
 
-DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
+DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。用户定时不用 DBOS 动态定时，自有表 + croner + 这一个 tick（理由见 ADR-0017 备选方案）。系统定时（原件回收、证据过期、Job 临时文件、操作记录保留期）由模块与游戏静态声明，api 启动时同步进 `schedules` 表，到期同样经这个 tick 提交 `INTERNAL` 维护 Job。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
 
 ## 7. 业务与游戏
 
@@ -70,7 +88,7 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
 
 ## 8. 数据
 
-一个 PostgreSQL，每模块一个 schema，DBOS 系统表同库；Drizzle 查询构建器 + node-postgres；事务只在入口开（HTTP 处理、Job 步骤、启动任务），用例只接收 `Tx`；CLI 只经 HTTP，不开事务。原件按 SHA-256 内容寻址存对象存储，台账与回收见 [ADR-0018](docs/adr/0018-files-and-storage.md)；事务与迁移见 [ADR-0016](docs/adr/0016-data-and-transactions.md)。
+一个 PostgreSQL，每模块一个 schema，DBOS 系统表同库；Drizzle 查询构建器 + node-postgres；事务只在入口开（HTTP 处理、Job 步骤、启动任务、定时扫描），用例只接收 `Tx`；CLI 只经 HTTP，不开事务。全平台锁序统一为 **阶梯行 → 件 → 册行 → 格**：删除、回收站批量与清空先按此序一次锁全再逐项（每项一个保存点），建件与保存阶梯同样先阶梯后件（[ADR-0020](docs/adr/0020-delete-and-trash.md) §3、[ADR-0023](docs/adr/0023-products-attributes-grades.md) §4、[ADR-0026](docs/adr/0026-albums-allocation-export.md) §2）；Job 树另按「根 → 后代」加锁，批量先按 id 锁各树的根（[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md) §6）。原件按 SHA-256 内容寻址存对象存储，台账与回收见 [ADR-0018](docs/adr/0018-files-and-storage.md)；事务与迁移见 [ADR-0016](docs/adr/0016-data-and-transactions.md)。
 
 ## 9. 工作台前端
 

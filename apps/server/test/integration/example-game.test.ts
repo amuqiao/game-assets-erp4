@@ -103,12 +103,18 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "art.draw",
     "art.pick",
     "arts.draw",
-    // Platform module types after the game's: images.generate (internal), the albums object actions.
+    // Platform module types after the game's, in assembly order, the INTERNAL ones included (G3 lists them all for the
+    // manual and the call graph): the maintenance types, images.generate, the item export, the albums object actions.
+    "jobs.purge_files",
+    "audit.purge_expired",
     "images.generate",
+    "images.purge_evidence",
+    "items.export",
+    "items.reclaim_blobs",
     "albums.allocate",
     "albums.export",
   ]);
-  expect(types.total).toBe(12);
+  expect(types.total).toBe(17);
   expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
     origin: "PLATFORM",
     kind: "OBJECT_ACTION",
@@ -149,11 +155,10 @@ test("Y1 reports database with the migration version, object storage and the wor
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0009_play" },
+    database: { status: "UP", migration_version: "0012_grade_ladders_runtime" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },
-    config_issues: [],
   });
 });
 

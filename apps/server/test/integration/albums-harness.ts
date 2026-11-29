@@ -30,6 +30,7 @@ import {
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
+import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
@@ -118,7 +119,11 @@ export async function openAlbumsHarness(
   const { s3 } = testServices();
   const storage: S3Storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
-  const database = createDatabase({ url: testDb.url, poolMax: options.poolMax ?? 16 });
+  const database = createDatabase({
+    url: testDb.url,
+    poolMax: options.poolMax ?? 16,
+    logger: createLogger({ level: "fatal" }),
+  });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
@@ -137,6 +142,7 @@ export async function openAlbumsHarness(
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
     players: [],
+    configIssues: configIssueSource(host, database),
     status: systemStatusProbe({ database, storage, jobs: host.engine, logger }),
   });
   const holders = host.assembled.referenceCheckers.find((c) => c.owner === "module albums")?.value;

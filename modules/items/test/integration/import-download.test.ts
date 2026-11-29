@@ -8,7 +8,7 @@ import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { parse } from "content-disposition";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { itemsParts } from "../../module.ts";
-import { asCli, cardGame, GAME, type Harness, openHarness, registryOf } from "./harness.ts";
+import { asCli, cardGame, frozenReferences, GAME, type Harness, openHarness, registryOf } from "./harness.ts";
 
 const HOST = { host: "127.0.0.1:5401" };
 let h: Harness;
@@ -24,6 +24,8 @@ beforeAll(async () => {
     storage: h.storage,
     audit: createAudit(),
     games: { deactivatedProducts: async () => [] },
+    references: frozenReferences(),
+    jobs: {} as never,
     importMaxBytes: 64,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));

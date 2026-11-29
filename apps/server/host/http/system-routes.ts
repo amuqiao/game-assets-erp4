@@ -11,7 +11,6 @@ const SystemStatusSchema = z
     object_storage: z.strictObject({ status: ComponentStatus }),
     worker: z.strictObject({ status: ComponentStatus, last_heartbeat_at: z.iso.datetime().nullable() }),
     play_gateway: z.strictObject({ status: ComponentStatus, address: z.string().nullable() }),
-    config_issues: z.array(z.strictObject({ code: z.string(), title: z.string(), detail: z.string().nullable() })),
   })
   .meta({ id: "SystemStatus" }) satisfies z.ZodType<SystemStatus>;
 

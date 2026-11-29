@@ -3,7 +3,7 @@
 // item from a short PREVIEW share, reused per item × player while it lasts.
 import { Alert, Skeleton } from "antd";
 import { errorTitle } from "../../api/client.ts";
-import type { Item } from "../../api/queries/items.ts";
+import type { Item, ItemRow } from "../../api/queries/items.ts";
 import { usePlaySession, usePreviewShare } from "../../api/queries/play.ts";
 import { PlayHost, PlayButton as SharedPlayButton } from "../../components/play/play-host.tsx";
 
@@ -11,6 +11,12 @@ import { PlayHost, PlayButton as SharedPlayButton } from "../../components/play/
 export function PlayButton({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
   const session = usePlaySession(gameId, item.product_id);
   return <SharedPlayButton item={item} action={item.actions.play} session={session} />;
+}
+
+/** 件卡片上的「试玩」（素材库卡片视图）：同一个按钮的小号，按行的 `actions.play`。 */
+export function CardPlayButton({ gameId, row }: { readonly gameId: string; readonly row: ItemRow }) {
+  const session = usePlaySession(gameId, row.product_id);
+  return <SharedPlayButton item={row} action={row.actions.play} session={session} size="small" />;
 }
 
 /** 「原件 · 图」: the PREVIEW player drawing the item. */

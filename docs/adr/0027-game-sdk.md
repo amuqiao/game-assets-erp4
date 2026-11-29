@@ -43,6 +43,8 @@ export default defineGame({
 
 声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`）。工作台显示游戏的词而不是键（ADR-0011、ADR-0033）：每个顶层参数带中文 `title`，枚举参数用 SDK 的 `choice({ 键: "中文" })` 写（JSON Schema 为 `{ type: "string", oneOf: [{ const, title }] }`），普通 `z.enum` 与缺标题的字面量联合在装配时报错。
 
+步骤标题（agent 裁决，M5）：Job 类型声明可带 `steps?: [{ key, title }]`，`key` 与执行时 `ctx.step` 的步骤名一致，`title` 是给人看的中文；经 G3 `JobType.steps` 对外，工作台在尝试时间线（J11 `steps[].name`）里按 `key` 显示标题，不在前端另写一份步骤词（ADR-0011）。装配校验 `key` 在类型内唯一、`title` 非空。
+
 分配算子与导出器（ADR-0026，agent 裁决，M3）：
 - 两者的声明带可选元数据 `curves?: CurveDeclaration[]`；用 SDK 的曲线辅助函数（如 `curveAllocator(curve)`）构造时自动带上，游戏不手写。
 - 分配输入 `AllocationInput`：全部格（每格带 `target: boolean`）、`mode`、候选件（`EMPTY_ONLY` 时排除本册已放的件，`ALL` 时包含）；输出对**每个目标格恰好一条**（件或留空原因），漏格或多出非目标格即 `ALLOCATION_RESULT_INVALID`；平台随后规范化（去掉 `item_id == from_item_id`、`ALL` 下原件未被分走的 `null` 规范为保留原件、缺货留空条目保留），并按应用后的整册状态校验不重复（ADR-0026 §3，agent 裁决，M3 审查）。
@@ -71,7 +73,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 ### 6. 新游戏
 
-脚手架命令 `cli dev new-game <id>` 复制 `example` 模板并改名；接入清单写在 `docs/guides/new-game.md`。
+脚手架命令 `erp4 dev new-game <id>`（ADR-0038 §2，M5 实现，agent 裁决，M5）复制 `example` 模板并改名；接入清单写在 `docs/guides/new-game.md`。
 
 ## 备选方案
 

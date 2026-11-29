@@ -218,6 +218,9 @@ importers:
       '@erp4/mod-albums':
         specifier: workspace:*
         version: link:../../modules/albums
+      '@erp4/mod-audit':
+        specifier: workspace:*
+        version: link:../../modules/audit
       '@erp4/mod-games':
         specifier: workspace:*
         version: link:../../modules/games
@@ -233,6 +236,12 @@ importers:
       '@erp4/mod-production':
         specifier: workspace:*
         version: link:../../modules/production
+      '@erp4/mod-schedules':
+        specifier: workspace:*
+        version: link:../../modules/schedules
+      '@erp4/mod-trash':
+        specifier: workspace:*
+        version: link:../../modules/trash
       '@erp4/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -267,6 +276,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       pino-pretty:
         specifier: 13.2.0
         version: 13.2.0
@@ -312,6 +324,12 @@ importers:
       antd:
         specifier: 6.7.2
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      croner:
+        specifier: 11.0.1
+        version: 11.0.1
+      dayjs:
+        specifier: 1.11.23
+        version: 1.11.23
       openapi-fetch:
         specifier: 0.17.0
         version: 0.17.0
@@ -442,9 +460,6 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
-      fflate:
-        specifier: 0.8.3
-        version: 0.8.3
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -452,6 +467,43 @@ importers:
       '@erp4/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
+  modules/audit:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      microdiff:
+        specifier: 1.6.0
+        version: 1.6.0
+      papaparse:
+        specifier: 5.7.1
+        version: 5.7.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/papaparse':
+        specifier: 5.5.2
+        version: 5.5.2
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -517,6 +569,9 @@ importers:
 
   modules/items:
     dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@erp4/mod-games':
         specifier: workspace:*
         version: link:../games
@@ -608,6 +663,62 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  modules/schedules:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/mod-games':
+        specifier: workspace:*
+        version: link:../games
+      '@erp4/mod-items':
+        specifier: workspace:*
+        version: link:../items
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      croner:
+        specifier: 11.0.1
+        version: 11.0.1
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
+  modules/trash:
+    dependencies:
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
   packages/api-types: {}
 
   packages/jobs:
@@ -667,6 +778,9 @@ importers:
       fastify-zod-openapi:
         specifier: 5.7.0
         version: 5.7.0(@fastify/swagger-ui@6.1.4)(@fastify/swagger@9.9.5(supports-color@7.2.0))(fastify@5.12.8)(zod@4.6.7)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -2751,6 +2865,10 @@ packages:
     resolution: {integrity: sha512-piICUB6ei4IlTv1+653yq5+KoqfBYmj9bw6LqXoOneTMDXk5nM1qt12mFW1caG3LlJXEKW1Bp0WggEmIfQB34g==}
     engines: {node: '>= 14'}
 
+  croner@11.0.1:
+    resolution: {integrity: sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA==}
+    engines: {node: '>=18.0'}
+
   croner@4.1.97:
     resolution: {integrity: sha512-/f6gpQuxDaqXu+1kwQYSckUglPaOrHdbIlBAu0YuW8/Cdb45XwXYNUBXg3r/9Mo6n540Kn/smKcZWko5x99KrQ==}
 
@@ -3518,6 +3636,9 @@ packages:
         optional: true
       vue:
         optional: true
+
+  microdiff@1.6.0:
+    resolution: {integrity: sha512-w7JWt8Bno6I8h0rEqlxr4lNG4UbT1FVtWo42wWosIiaJ+rP3pXh7shCYDnyqBrYx36LJ1CZ64p8A62aVp0sJpQ==}
 
   mime@3.0.0:
     resolution: {integrity: sha512-jSCU7/VB1loIWBZe14aEYHU/+1UMEHoaO7qxCOVJOw9GgH72VAWppxNcjU+x9a2k3GSIBXNKxXQFqRvvZ7vr3A==}
@@ -6404,6 +6525,8 @@ snapshots:
       crc-32: 1.2.2
       readable-stream: 4.8.0
 
+  croner@11.0.1: {}
+
   croner@4.1.97: {}
 
   cross-spawn@7.0.6:
@@ -7092,6 +7215,8 @@ snapshots:
   markdown-to-jsx@9.11.0(react@19.3.1):
     optionalDependencies:
       react: 19.3.1
+
+  microdiff@1.6.0: {}
 
   mime@3.0.0: {}
 

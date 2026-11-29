@@ -2,7 +2,7 @@
 
 生图子 Job、证据、供应商与每游戏供应商设置、只买一次台账、购买熔断（细节层）。规则与理由以 [ADR-0019](../../docs/adr/0019-images-and-cost.md)、[ADR-0018](../../docs/adr/0018-files-and-storage.md) §4、[ADR-0014](../../docs/adr/0014-job-engine-core.md) §4 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4 为准。
 
-> 状态：M4 第 2A 步（仅 `m4-images` 分支）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现；清理在 M5 有定时表后登记为每游戏系统定时。
+> 状态：M5 完成（2026-11-30）。`images.generate`、假供应商与 OpenAI 适配器、M1–M4、`ImagesService`、清理用例均已实现（M4）。M5 2D：配置检查器 `IMAGE_PROVIDER_NOT_SET`（见下「配置检查器」）。M5 2E：清理按游戏执行（`purge(gameId)`），维护 Job 类型 `images.purge_evidence`（`INTERNAL`）包装它，系统定时 `PURGE_EVIDENCE_SCHEDULE`（每游戏、每日）写在模块定义里，由 api 启动同步（M5 第 3 步）。
 
 ## 入口
 
@@ -58,7 +58,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 - M1 只列未过期的证据（过期未清理的 M2 答 410）；id 不是 uuid 的筛选值不匹配任何行。M2：行不存在 404，已过期或对象已删 410；`ETag` 为 sha256。
 - M3 / M4：`ETag` = `etagOf("image-settings", game_id, revision)`；写入先取每游戏的事务级咨询锁（首次保存没有行可锁）再 `FOR UPDATE`，`If-Match` 缺失 428、不符 412；模型不属于供应商 `IMAGE_MODEL_UNKNOWN`，OpenAI 没账号 `IMAGE_PROVIDER_NOT_CONFIGURED`；修订号 +1，审计 `IMAGE_SETTINGS_UPDATE`（`IMAGE_SETTINGS` 对象，before / after 为 `{ provider, default_model, revision }`）。
 - `ImagesService`：`frozenProvider(tx, gameId)`（同 `rootAdmit` 的判定）、`lockEvidence(tx, gameId, ids)`（`FOR SHARE` 锁未过期的证据，返回找到的 id）、`readEvidence(gameId, id)`（不看过期：未结束 Job 持有的证据过期也保留；行或对象缺失 → `EVIDENCE_EXPIRED`；摘要不符 → 内部错误，不伪装成过期）。
-- 清理 `purge()`（`application/cleanup.ts`）：一个事务内 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
+- 清理 `purge(gameId)`（`application/cleanup.ts`）：只处理该游戏的行；每批一个事务，直到某批什么也没删。每批 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
 
 ## 表（迁移 `migrations/sql/0008_images.sql`）
 
@@ -114,3 +114,8 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 - `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试用 msw 应答，且每个用例都先构造适配器、再启动 msw：`fetch` 若在构造时取走，请求会绕过拦截（msw 对未处理的请求报错），由此证明 `fetch` 是请求时取的。
 - `test/http`：M1–M4 的校验、状态码与头。
 - `test/integration`（`harness.ts`：真实引擎 + 脚本化假供应商 + 按 boot id 武装的暂停点）：`generate.test.ts`（受理预检与冻结、免费与付费、拒绝后重试、三种坏图、结果未知、截止门、同根并发熔断上限、他进程的 `SENDING` 触发熔断、成功写入超时后人工重试不重买不重记、清理与持有、清理与受理互斥、停机）；`crash.test.ts`（子进程 worker 在第 2、3、4、5 步各窗口被 SIGKILL，新 boot id 的 worker 恢复：`UNKNOWN` 进熔断、`IMAGE_LOST` 不进熔断、接管、交付，各只买一次、只记一次）。
+
+## 配置检查器（M5 2D）
+
+`IMAGE_PROVIDER_NOT_SET`（`interface/config-checker.ts`）：游戏的某个 Job 类型沿 `child_types` 能到达 `images.generate`、且本游戏没有生图设置时，Y2 报一条，对象为该游戏的 `IMAGE_SETTINGS`。只沿游戏自己声明的类型走（平台模块类型目前都不提交 `images.generate`）。
+

@@ -140,6 +140,13 @@ export interface DirectSource {
   readonly source_item_id: string;
 }
 
+/** What a schedule's `ITEMS_STOCK_BELOW` condition counts (ADR-0017 §2). */
+export interface StockQuery {
+  readonly product_id: string;
+  /** Only items whose grade is exactly this one. */
+  readonly grade?: string;
+}
+
 export interface ItemsService {
   /**
    * Creates items of one product in the caller's transaction (a production result, ADR-0024 §1) and returns their ids
@@ -198,4 +205,11 @@ export interface ItemsService {
   snapshotItems(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly SnapshotItem[]>;
   /** The direct sources of the items among `ids` (one level), by item, then role, then position. */
   directSources(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly DirectSource[]>;
+  /**
+   * The stock of a schedule's condition (ADR-0017 §2, M5 2A): the product's items not deleted (exactly `grade` when
+   * given), items in albums included. Throws AppError instead of counting when the stock cannot be told: unknown
+   * product PRODUCT_NOT_FOUND, deactivated PRODUCT_DEACTIVATED, PENDING items GRADE_LADDER_PENDING, a grade not in the
+   * ladder in effect VALIDATION_FAILED (pointer `/grade`).
+   */
+  countStock(tx: Tx, gameId: string, query: StockQuery): Promise<number>;
 }

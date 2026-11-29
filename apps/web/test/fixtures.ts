@@ -89,6 +89,7 @@ export const jobType = (type: string, title: string, extra: Partial<Schemas["Job
   max_items: null,
   paid: false,
   target_kind: null,
+  steps: [],
   ...extra,
 });
 
@@ -107,5 +108,4 @@ export const SYSTEM_STATUS = {
   object_storage: { status: "DOWN" },
   worker: { status: "UP", last_heartbeat_at: "2026-11-29T06:00:00.000Z" },
   play_gateway: { status: "DISABLED", address: null },
-  config_issues: [{ code: "PLAY_HOST_INVALID", title: "局域网试玩地址无效", detail: "ERP4_PLAY_HOST 不是本机地址" }],
 } satisfies Json<"/api/system-status">;

@@ -20,6 +20,7 @@ import {
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, createImageSends } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
@@ -45,7 +46,7 @@ beforeAll(async () => {
   const { s3 } = testServices();
   storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
-  database = createDatabase({ url: testDb.url, poolMax: 8 });
+  database = createDatabase({ url: testDb.url, poolMax: 8, logger: createLogger({ level: "fatal" }) });
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
@@ -64,6 +65,7 @@ beforeAll(async () => {
     errors: host.assembled.registry.errors,
     routes: host.assembled.routes.map((r) => r.value),
     players: [],
+    configIssues: configIssueSource(host, database),
     status: systemStatusProbe({ database, storage, jobs: host.engine, logger }),
   });
   sql = new pg.Pool({ connectionString: testDb.url, max: 2 });
@@ -141,12 +143,12 @@ function expectNoStore(headers: Record<string, unknown>): void {
 }
 
 describe("P1 creates a share", () => {
-  test("201 with Location, the token once, absolute local and LAN player URLs; only the hash is stored", async () => {
+  test("201 without Location (no single-share GET), the token once, absolute local and LAN player URLs; only the hash is stored", async () => {
     const block = await createItem("block", "红");
     const created = await share({ item_id: block.id, player_id: "level", purpose: "PLAY", ttl_hours: 2 });
     expect(created.status).toBe(201);
     const { id, token } = created.body;
-    expect(created.headers.location).toBe(`/api/games/${TOY}/play-shares/${id}`);
+    expect(created.headers.location).toBeUndefined();
     expect(token).toMatch(new RegExp(`^${id}\\.[A-Za-z0-9_-]{43}$`));
     expect(created.body).toMatchObject({
       item: { id: block.id, title: "红", purged: false },

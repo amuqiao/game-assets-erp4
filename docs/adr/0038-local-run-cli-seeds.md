@@ -22,7 +22,9 @@ ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Com
 
 - 只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）；写请求带 `X-Client: CLI`。
 - 命令：`erp4 api <operation_id> [--json]`（按 OpenAPI 调任意接口）、`erp4 jobs submit|get|wait|retry|cancel`、`erp4 items search|get|download`、`erp4 albums export`、`erp4 openapi`（打印合同，供 AI 助手发现接口）。
-- 开发命令 `erp4 dev …`：`seed`（种子数据）、`clear-items --game --product`（原型期清空，二次确认）、`new-game <id>`（脚手架）。
+- 开发命令 `erp4 dev …`：`seed`（种子数据）、`clear-items --game <游戏> --product <产品> --confirm <产品>`（原型期清空；`--confirm` 再输入一遍产品 id 作二次确认，缺了 CLI 直接报用法错误，不发请求）、`new-game <id>`（脚手架）。
+- `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空（agent 裁决，M5）。D1 在离线导出 OpenAPI 时一律包含（合同稳定、累计比对可查），运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
+- `new-game <id>` 在 M5 实现（agent 裁决，M5）：它改的是仓库文件（复制 `games/example` 并改名，见 ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。
 - 输出默认人读，`--json` 机读。
 
 ### 3. 种子

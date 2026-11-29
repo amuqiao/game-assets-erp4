@@ -7,7 +7,7 @@ import type { BackendProcesses } from "./processes.ts";
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely; their shapes are the OpenAPI's, asserted by the tests.
 export type Json = Record<string, any>;
 
-export type Method = "GET" | "POST" | "PUT";
+export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 export interface GameClient {
   /** One request under `/api/games/<game>`; the raw response. */

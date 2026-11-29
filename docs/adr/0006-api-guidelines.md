@@ -44,6 +44,7 @@
 | tag `dev` 的开发端点只在 `ERP4_DEV_ENDPOINTS=true` 时注册，须 `X-Client: CLI` 与请求体确认字段 | 合同稳定 | CLI 只经 HTTP（ADR-0038），开发命令也要有端点 |
 | `GET /albums/{album_id}/cells` 一次返回全部格（≤5000），不分页 | 集合必须分页 | 册位地图与列表需要整册格；上限由每册 5000 格保证 |
 | 下载类 `GET`（原件、报告、证据、Job 临时文件、审计导出）返回字节流 | 集合与 JSON 规则 | 浏览器 `<a href>` 直接下载 |
+| `POST /play-shares`（ADR-0040 P1）回 `201` 不带 `Location` | 创建返回 `201` 时 `Location` 指向新资源 | 单个分享没有 GET（ADR-0040 §4 已砍掉 `GET /play-shares/{id}`，列表 P2 即可），`Location` 会指向不存在的地址；为一个头恢复一个只读端点不划算（agent 裁决，M5） |
 
 ### 3. 规则测试
 

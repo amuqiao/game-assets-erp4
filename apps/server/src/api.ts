@@ -1,7 +1,8 @@
 // api process (ADR-0039 §1): Fastify on the loopback address only; Job admission through the DBOS client. Player
 // builds are checked before anything else starts (ADR-0029 §1); the LAN play listener (ADR-0029 §4) is a second
 // Fastify instance with the play gateway and the player builds only, started when ERP4_PLAY_HOST is set.
-import { createApiApp } from "../host/http/api-app.ts";
+import { configIssueSource } from "../host/config-issues.ts";
+import { createApiApp, servedRoutes } from "../host/http/api-app.ts";
 import { createLanApp } from "../host/http/lan-app.ts";
 import { playerBuilds } from "../host/http/players.ts";
 import { assembleHost, createImageSends } from "../host/index.ts";
@@ -12,6 +13,7 @@ import {
   openProcess,
   syncGradeLadders,
   syncProducts,
+  syncSystemSchedules,
 } from "../host/process.ts";
 import { lanGatewayStatus, systemStatusProbe } from "../host/system-status.ts";
 
@@ -39,8 +41,14 @@ const { engine } = host;
 await engine.connect();
 await syncProducts(host, parts);
 await syncGradeLadders(host, parts, { regrade: true });
+// Only the api syncs system schedules (ADR-0017 §1); the worker's scan handles the rows that exist.
+await syncSystemSchedules(host, parts, new Date());
 
-const routes = host.assembled.routes.map((r) => r.value);
+// D1 is in the offline OpenAPI export always, but served only with ERP4_DEV_ENDPOINTS=true (ADR-0040 §5.2).
+const routes = servedRoutes(
+  host.assembled.routes.map((r) => r.value),
+  { devEndpoints: platform.ERP4_DEV_ENDPOINTS },
+);
 const errors = host.assembled.registry.errors;
 const lanApp =
   lan === null
@@ -52,12 +60,12 @@ const app = await createApiApp({
   errors,
   routes,
   players,
+  configIssues: configIssueSource(host, parts.database),
   status: systemStatusProbe({
     database: parts.database,
     storage: parts.storage,
     jobs: engine,
     logger: parts.logger,
-    configIssues: parts.config.issues,
     ...(lanApp === null || lan === null ? {} : { playGateway: lanGatewayStatus(lanApp.server, lan.publicUrl) }),
   }),
 });

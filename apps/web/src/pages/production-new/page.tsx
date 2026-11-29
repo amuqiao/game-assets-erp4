@@ -6,7 +6,11 @@
 // the type, else from the parameters last submitted for it (ADR-0033). While typing, the server checks the parameters
 // (`validate_only`, 400 ms after the last change) and its field errors land on the fields. Submitting sends the form's
 // `Idempotency-Key` (one per opening of the form, so a second click cannot submit twice) and opens the new Job in
-// 生产记录. Only 「立即执行」 exists; schedules arrive in M5.
+// 生产记录. 执行方式 can instead make it a schedule (once, repeating, on a stock condition; ADR-0033, ADR-0017): once
+// created, 定时生产 opens with the new schedule's drawer (its next due time is the server's, the truth after saving).
+// With `schedule` in the URL (定时详情's 修改, ADR-0036 §2 「与新建同一表单」) the page is that schedule's form: its Job type
+// and parameters, its rule; the choices on the left are not shown (the schedule keeps its Job type), saving replaces it
+// (S6) and returns to its drawer.
 
 import type { RJSFSchema } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";
@@ -22,6 +26,7 @@ import {
   useProducts,
 } from "../../api/queries/games.ts";
 import { useJob } from "../../api/queries/jobs.ts";
+import { type Schedule, useSchedule } from "../../api/queries/schedules.ts";
 import { ProductIcon } from "../../components/item/item-thumb.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { evidenceParam } from "../../components/params-form/params-form.tsx";
@@ -90,19 +95,23 @@ export function NewProductionPage() {
   const jobTypes = useJobTypes(gameId);
   const presets = usePresets(gameId);
   const fromJob = useJob(gameId, search.from_job);
+  const editing = useSchedule(gameId, search.schedule);
 
   const loading = products.isPending || jobTypes.isPending || presets.isPending;
-  const failed = products.error ?? jobTypes.error ?? presets.error ?? fromJob.error;
+  const failed = products.error ?? jobTypes.error ?? presets.error ?? fromJob.error ?? editing.error;
   if (failed) return <Alert type="error" showIcon title={errorTitle(failed)} style={{ margin: 16 }} />;
   if (loading || products.data === undefined || jobTypes.data === undefined || presets.data === undefined)
     return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 10 }} />;
-  if (search.from_job !== undefined && fromJob.isPending)
+  if ((search.from_job !== undefined && fromJob.isPending) || (search.schedule !== undefined && editing.isPending))
     return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 10 }} />;
+  const schedule = editing.data;
+  if (schedule !== undefined && !schedule.actions.edit.allowed)
+    return <Result status="warning" title={`「${schedule.name}」不能修改`} subTitle={schedule.actions.edit.reason} />;
 
   const all = jobTypes.data.items;
   const active = products.data.items.filter((p) => p.deactivated_at === null);
   const preset = presets.data.items.find((p) => p.key === search.preset);
-  const typeKey = search.type ?? preset?.job_type ?? fromJob.data?.type;
+  const typeKey = schedule?.job.type ?? search.type ?? preset?.job_type ?? fromJob.data?.type;
   const jobType = all.find((entry) => entry.type === typeKey);
   const product: Product | undefined =
     active.find((p) => p.id === (search.product ?? productMadeBy(jobType, all))) ?? active[0];
@@ -121,65 +130,69 @@ export function NewProductionPage() {
   const types = all.filter((entry) => makes(entry, product.id, all));
   const typePresets = presets.data.items.filter((p) => types.some((t) => t.type === p.job_type));
   const go = (next: NewProductionSearch) => void navigate({ search: next, replace: true });
+  const openSchedule = (saved: Schedule) =>
+    void navigate({ to: "/games/$gameId/schedules", params: { gameId }, search: { open: `schedule:${saved.id}` } });
   const choosePreset = (p: Preset) => go({ product: product.id, type: p.job_type, preset: p.key });
 
   return (
-    <PageContainer title="新建生产">
+    <PageContainer title={schedule === undefined ? "新建生产" : "修改定时生产"}>
       <Flex gap="large" align="flex-start" wrap>
-        <Flex vertical gap="middle" style={{ width: 320, flex: "none" }}>
-          <section aria-label="产品">
-            <Typography.Title level={5}>产品</Typography.Title>
-            <Segmented<string>
-              vertical
-              block
-              value={product.id}
-              options={active.map((p) => ({
-                value: p.id,
-                label: (
-                  <Flex gap={6} align="center">
-                    <ProductIcon product={p} />
-                    {p.title}
-                  </Flex>
-                ),
-              }))}
-              onChange={(id) => go({ product: id })}
-            />
-          </section>
-          <section aria-label="Job 类型">
-            <Typography.Title level={5}>Job 类型</Typography.Title>
-            {types.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`没有能产出${product.title}的 Job 类型`} />
-            ) : (
-              <Flex vertical gap="small">
-                {types.map((entry) => (
-                  <Choice
-                    key={entry.type}
-                    active={entry.type === jobType?.type && preset === undefined}
-                    title={entry.title}
-                    description={entry.description}
-                    onClick={() => go({ product: product.id, type: entry.type })}
-                  />
-                ))}
-              </Flex>
-            )}
-          </section>
-          {typePresets.length === 0 ? null : (
-            <section aria-label="预设">
-              <Typography.Title level={5}>预设</Typography.Title>
-              <Flex vertical gap="small">
-                {typePresets.map((p) => (
-                  <Choice
-                    key={p.key}
-                    active={p.key === preset?.key}
-                    title={p.title}
-                    description={p.description}
-                    onClick={() => choosePreset(p)}
-                  />
-                ))}
-              </Flex>
+        {schedule === undefined ? (
+          <Flex vertical gap="middle" style={{ width: 320, flex: "none" }}>
+            <section aria-label="产品">
+              <Typography.Title level={5}>产品</Typography.Title>
+              <Segmented<string>
+                vertical
+                block
+                value={product.id}
+                options={active.map((p) => ({
+                  value: p.id,
+                  label: (
+                    <Flex gap={6} align="center">
+                      <ProductIcon product={p} />
+                      {p.title}
+                    </Flex>
+                  ),
+                }))}
+                onChange={(id) => go({ product: id })}
+              />
             </section>
-          )}
-        </Flex>
+            <section aria-label="Job 类型">
+              <Typography.Title level={5}>Job 类型</Typography.Title>
+              {types.length === 0 ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`没有能产出${product.title}的 Job 类型`} />
+              ) : (
+                <Flex vertical gap="small">
+                  {types.map((entry) => (
+                    <Choice
+                      key={entry.type}
+                      active={entry.type === jobType?.type && preset === undefined}
+                      title={entry.title}
+                      description={entry.description}
+                      onClick={() => go({ product: product.id, type: entry.type })}
+                    />
+                  ))}
+                </Flex>
+              )}
+            </section>
+            {typePresets.length === 0 ? null : (
+              <section aria-label="预设">
+                <Typography.Title level={5}>预设</Typography.Title>
+                <Flex vertical gap="small">
+                  {typePresets.map((p) => (
+                    <Choice
+                      key={p.key}
+                      active={p.key === preset?.key}
+                      title={p.title}
+                      description={p.description}
+                      onClick={() => choosePreset(p)}
+                    />
+                  ))}
+                </Flex>
+              </section>
+            )}
+          </Flex>
+        ) : null}
         <div style={{ flex: 1, minWidth: 360 }}>
           {jobType === undefined ? (
             <Card>
@@ -189,7 +202,7 @@ export function NewProductionPage() {
             <Card
               title={
                 <Flex gap="small" align="center">
-                  <span>{jobType.title}</span>
+                  <span>{schedule === undefined ? jobType.title : `${schedule.name} · ${jobType.title}`}</span>
                   {preset ? (
                     <StatusTag tone={OUTPUT_MARKS.fromPreset.tone}>
                       {OUTPUT_MARKS.fromPreset.title}「{preset.title}」
@@ -199,12 +212,16 @@ export function NewProductionPage() {
               }
             >
               <ProductionForm
-                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}`}
+                key={`${jobType.type}:${preset?.key ?? ""}:${fromJob.data?.id ?? ""}:${search.evidence ?? ""}:${schedule?.id ?? ""}`}
                 gameId={gameId}
                 jobType={jobType}
                 all={all}
-                prefill={preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
+                prefill={schedule?.job.params ?? preset?.params ?? fromJob.data?.params ?? reselect ?? undefined}
                 toFill={preset?.fill ?? []}
+                products={active}
+                productId={product.id}
+                onScheduled={openSchedule}
+                editing={schedule}
                 onSubmitted={(job) =>
                   void navigate({ to: "/games/$gameId/jobs", params: { gameId }, search: { open: `job:${job.id}` } })
                 }

@@ -671,17 +671,26 @@ describe("what modules build is validated too", () => {
               errors: ["NO_SUCH_CODE"],
               childTypes: ["albums.ghost"],
             },
+            { type: "albums.export", kind: "OBJECT_ACTION", queue: "default", errors: [] },
           ],
           queues: [{ name: "default", workerConcurrency: 0 }],
           schedules: [
             { key: "Purge", name: "清理", scope: "GAME", cron: "@daily", job: { type: "albums.ghost", params: {} } },
+            {
+              key: "nightly_export",
+              name: "每夜导出",
+              scope: "GAME",
+              cron: "0 3 * * *",
+              job: { type: "albums.export", params: {} },
+            },
           ],
           trashKinds: [
             {
               kind: "ALBUM",
               restoreAfter: ["ITEM", "SHARE"],
-              list: async () => ({ items: [], total: 0, page: 1, page_size: 1 }),
-              restore: async () => {},
+              list: async () => ({ entries: [], total: 0 }),
+              order: async (_tx, _game, ids) => ids,
+              restore: async () => null,
               purge: async () => {},
             },
           ],
@@ -720,9 +729,12 @@ describe("what modules build is validated too", () => {
       "module albums: schedule key Purge must be snake_case",
       "module albums: schedule Purge: cron must have five fields",
       "module albums: schedule Purge: job type albums.ghost is not registered",
+      "module albums: schedule nightly_export: job type albums.export is an object action",
       "module albums: trash kind ALBUM restores after unknown kind SHARE",
       "trash: restoreAfter has a cycle among ALBUM, ITEM",
       'config checkers: duplicate config checker "ALBUM_X"',
+      "module albums: config checker code ALBUM_X is not a registered error code",
+      "module albums: config checker code ALBUM_X is not a registered error code",
     ]);
   });
 });

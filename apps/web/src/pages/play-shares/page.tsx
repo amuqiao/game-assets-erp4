@@ -1,10 +1,10 @@
-// 试玩分享 (ADR-0036 §2, list template): one page of the game's play shares (P2) with state, purpose, item, player, when
-// made and until when; filters for the state, the purpose (PLAY only unless preview shares are filtered in) and the
-// player; a sort. Shares are made only from an item's 「试玩」 (ADR-0036), so the page has no create button; 撤销 (P3)
-// follows each row's `actions.revoke`. Clicking a row opens its item in the drawer.
+// 试玩分享（ADR-0036 §2，列表页）：本游戏试玩分享的一页（P2），列出状态、用途、件、试玩器、创建时间与有效期；筛选状态、
+// 用途（不筛时只列试玩，预览分享要主动筛出）、试玩器、创建时间（最近一段，P2 `created_at_from`）与件（完整 id，P2
+// `item_id`）；可排序。分享只从件的「试玩」创建（ADR-0036），所以页面没有新建按钮；撤销（P3）按每行的 `actions.revoke`。
+// 点行在抽屉打开它的件。
 import { getRouteApi } from "@tanstack/react-router";
-import { Alert, App, Button, Empty, Flex, Popconfirm, Select, Skeleton, Tooltip, Typography } from "antd";
-import type { ReactNode } from "react";
+import { Alert, App, Button, Empty, Flex, Input, Popconfirm, Select, Skeleton, Tooltip, Typography } from "antd";
+import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import {
@@ -22,7 +22,7 @@ import { type ListColumn, ListTable } from "../../components/list-table.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { PLAY_SHARE_STATE, PLAYER_USE } from "../../dicts/index.ts";
-import { formatAbsolute } from "../../lib/format.ts";
+import { formatAbsolute, shortCode } from "../../lib/format.ts";
 import { PAGE_SIZE, type PlaySharesSearch, PURPOSES, SHARE_STATES, SORTS } from "./search.ts";
 
 const route = getRouteApi("/games/$gameId/play-shares");
@@ -34,13 +34,30 @@ const SORT_TITLE: Readonly<Record<(typeof SORTS)[number], string>> = {
   expires_at: "最早到期",
 };
 
-const CLEARED: Partial<PlaySharesSearch> = { state: undefined, purpose: undefined, player: undefined };
+const CLEARED: Partial<PlaySharesSearch> = {
+  state: undefined,
+  purpose: undefined,
+  player: undefined,
+  from: undefined,
+  item: undefined,
+};
+
+const WINDOWS = [
+  { key: "1h", label: "最近 1 小时", ms: 3_600_000 },
+  { key: "24h", label: "最近 24 小时", ms: 86_400_000 },
+  { key: "7d", label: "最近 7 天", ms: 7 * 86_400_000 },
+  { key: "30d", label: "最近 30 天", ms: 30 * 86_400_000 },
+] as const;
+
+const UUID = /^[0-9a-f-]{36}$/;
 
 /** The list query of the URL state. */
 export const listQuery = (search: PlaySharesSearch): PlayShareListQuery => ({
   ...(search.state ? { state: search.state } : {}),
   ...(search.purpose ? { purpose: search.purpose } : {}),
   ...(search.player ? { player_id: search.player } : {}),
+  ...(search.from ? { created_at_from: search.from } : {}),
+  ...(search.item ? { item_id: search.item } : {}),
   sort: [search.sort ?? "-created_at"],
   page: search.page ?? 1,
   page_size: PAGE_SIZE,
@@ -92,6 +109,7 @@ export function PlaySharesPage() {
   const products = useProducts(gameId);
   const players = usePlayers(gameId);
   const shares = usePlayShares(gameId, listQuery(search));
+  const [itemDraft, setItemDraft] = useState(search.item ?? "");
   const set = (patch: Partial<PlaySharesSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const drawer = useDrawerHistory(
@@ -111,6 +129,11 @@ export function PlaySharesPage() {
   const playerList = players.data.items;
 
   const playerTitle = (id: string) => playerList.find((p) => p.id === id)?.title ?? id;
+  /** 被筛的件的标题取自返回的行，取不到时显示短码。 */
+  const itemName = (id: string) => {
+    const item = shares.data?.items.find((row) => row.item.id === id)?.item;
+    return item && !item.purged ? item.title : shortCode(id);
+  };
   const columns: ListColumn<PlayShare>[] = [
     {
       key: "state",
@@ -174,6 +197,21 @@ export function PlaySharesPage() {
       : []),
     ...(search.player
       ? [{ key: "player", label: `试玩器：${playerTitle(search.player)}`, onClose: () => set({ player: undefined }) }]
+      : []),
+    ...(search.from
+      ? [{ key: "from", label: `创建于 ${formatAbsolute(search.from)} 之后`, onClose: () => set({ from: undefined }) }]
+      : []),
+    ...(search.item
+      ? [
+          {
+            key: "item",
+            label: `件：${itemName(search.item)}`,
+            onClose: () => {
+              setItemDraft("");
+              set({ item: undefined });
+            },
+          },
+        ]
       : []),
   ];
 
@@ -242,6 +280,30 @@ export function PlaySharesPage() {
                 value={search.player ?? null}
                 options={playerList.map((p) => ({ value: p.id, label: p.title }))}
                 onChange={(next) => set({ player: next ?? undefined })}
+              />
+              <Select<string>
+                aria-label="创建时间"
+                allowClear
+                placeholder="创建时间"
+                style={{ minWidth: 130 }}
+                value={null}
+                options={WINDOWS.map((w) => ({ value: w.key, label: w.label }))}
+                onChange={(key) => {
+                  const window = WINDOWS.find((w) => w.key === key);
+                  set({ from: window ? new Date(Date.now() - window.ms).toISOString() : undefined });
+                }}
+              />
+              <Input.Search
+                aria-label="件 id"
+                allowClear
+                placeholder="件 id（完整）"
+                style={{ width: 220 }}
+                value={itemDraft}
+                status={itemDraft === "" || UUID.test(itemDraft) ? "" : "error"}
+                onChange={(event) => setItemDraft(event.target.value.trim())}
+                onSearch={(value) =>
+                  value === "" ? set({ item: undefined }) : UUID.test(value) && set({ item: value })
+                }
               />
             </>
           }

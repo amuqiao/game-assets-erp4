@@ -1,11 +1,12 @@
 // A Job's detail (ADR-0036 §2 Job 详情, ADR-0032 §3 详情模板), one body for the drawer and the Job's own page: the
 // header (state, source, attempt, times, cost), the failure with its hint, 产出 and 输入件, 过程 (attempts and steps,
-// the Job's tree) and the frozen parameters and result folded as JSON. Actions follow the Job's `actions` (ADR-0010):
-// 重试 (from the root, or a failed node of its chain), 取消, 以此参数再生产 (to 新建生产, prefilled from this Job; not
-// shown for a type that cannot be submitted at all, such as an object action, ADR-0014 §3). An album action
+// the Job's tree), the frozen parameters and result folded as JSON, and 操作记录 (its audit records). Actions follow the
+// Job's `actions` (ADR-0010): 标记已处理 / 取消已处理 (J7), 重试 (from the root, or a failed node of its chain), 取消,
+// 以此参数再生产 (to 新建生产, prefilled from this Job; not shown for a type that cannot be submitted at all, such as an
+// object action, ADR-0014 §3). An album action
 // (allocate, export) shows its own result summary and, refused by an exporter, its problems. A Job that buys images shows
 // its tree's candidate images (evidence) with 「用它重选」.
-import { DownOutlined, ExpandOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
+import { CheckOutlined, DownOutlined, ExpandOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -27,11 +28,12 @@ import {
 import type { ReactNode } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
 import { useJobTypes, useProducts } from "../../api/queries/games.ts";
-import { type Job, useCancelJob, useJob, useJobs, useRetryJob } from "../../api/queries/jobs.ts";
+import { type Job, useCancelJob, useJob, useJobs, useRetryJob, useSetJobHandled } from "../../api/queries/jobs.ts";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { COST_STATUS } from "../../dicts/index.ts";
 import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/format.ts";
+import { JobAuditTrail } from "./audit-trail.tsx";
 import { buysImages, JobEvidence } from "./job-evidence.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
@@ -96,6 +98,7 @@ export function JobActions({ gameId, job }: { readonly gameId: string; readonly 
   const jobTypes = useJobTypes(gameId);
   const retry = useRetryJob(gameId);
   const cancel = useCancelJob(gameId);
+  const handled = useSetJobHandled(gameId);
   // A failed node of the chain can be retried from (ADR-0015 §4): the failed Jobs under this root.
   const failedNodes = useJobs(
     gameId,
@@ -150,6 +153,18 @@ export function JobActions({ gameId, job }: { readonly gameId: string; readonly 
             </Button>
           )
         }
+      </Action>
+      <Action state={job.actions.set_handled}>
+        {(disabled) => (
+          <Button
+            icon={<CheckOutlined />}
+            disabled={disabled}
+            loading={handled.isPending}
+            onClick={() => handled.mutate({ jobId: job.id, handled: !job.handled }, { onError: fail })}
+          >
+            {job.handled ? "取消已处理" : "标记已处理"}
+          </Button>
+        )}
       </Action>
       <Action state={job.actions.cancel}>
         {(disabled) => (
@@ -257,7 +272,7 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
         <JobInputs {...shared} />
       </Section>
       <Section title="过程">
-        <JobAttempts gameId={gameId} job={job} />
+        <JobAttempts gameId={gameId} job={job} jobType={jobType} />
       </Section>
       {job.child_count > 0 || job.parent_job_id !== null ? (
         <Section title="Job 树">
@@ -271,6 +286,9 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
           { key: "result", label: "结果", children: <Json value={job.result} /> },
         ]}
       />
+      <Section title="操作记录">
+        <JobAuditTrail gameId={gameId} jobId={job.id} />
+      </Section>
     </Flex>
   );
 }

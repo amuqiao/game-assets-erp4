@@ -27,9 +27,15 @@ export interface ComputeTask<I, O> {
    * The `ArrayBuffer`s of `input` to move to the thread instead of copying (ADR-0014 §4, ADR-0026 §5): they are
    * detached on the caller's side once the task starts, so list only buffers nothing else reads afterwards, each once
    * and whole (copy a slice of a larger buffer into its own exact-length buffer first). The task file moves its result
-   * back with piscina's `move`.
+   * back with piscina's `move`, or declares `moveResult`.
    */
   readonly transfer?: (input: I) => readonly ArrayBuffer[];
+  /**
+   * The result is a buffer (or a view on an exact-length one) nothing else in the thread holds: the engine moves it
+   * back instead of copying, so the task file needs no engine import (platform task files cannot depend on the
+   * engine, ADR-0003).
+   */
+  readonly moveResult?: true;
   /** Phantom: never set at runtime. */
   readonly __types?: (input: I) => O;
 }

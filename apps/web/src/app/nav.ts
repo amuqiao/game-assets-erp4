@@ -14,7 +14,10 @@ export interface NavPage {
     | "/games/$gameId/operators"
     | "/games/$gameId/integration"
     | "/games/$gameId/play-shares"
-    | "/games/$gameId/system-status";
+    | "/games/$gameId/system-status"
+    | "/games/$gameId/schedules"
+    | "/games/$gameId/trash"
+    | "/games/$gameId/audit-records";
   readonly title: string;
 }
 
@@ -38,6 +41,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     pages: [
       { to: "/games/$gameId/production/new", title: "新建生产" },
       { to: "/games/$gameId/jobs", title: "生产记录" },
+      { to: "/games/$gameId/schedules", title: "定时生产" },
     ],
   },
   { title: "素材", icon: AppstoreOutlined, pages: [{ to: "/games/$gameId/items", title: "素材库" }] },
@@ -50,6 +54,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: "/games/$gameId/operators", title: "算子" },
       { to: "/games/$gameId/integration", title: "游戏接入" },
       { to: "/games/$gameId/play-shares", title: "试玩分享" },
+      { to: "/games/$gameId/trash", title: "回收站" },
+      { to: "/games/$gameId/audit-records", title: "操作记录" },
       { to: "/games/$gameId/system-status", title: "系统状态" },
     ],
   },

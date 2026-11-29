@@ -5,6 +5,7 @@ import { auditRecords } from "../../src/audit/table.ts";
 import { connOf } from "../../src/connection/index.ts";
 import { runInContext } from "../../src/context/request-context.ts";
 import { createDatabase, type Database } from "../../src/db/database.ts";
+import { createLogger } from "../../src/logging/logger.ts";
 
 let testDb: TestDatabase;
 let database: Database;
@@ -14,7 +15,7 @@ const object = { kind: "ALBUM", id: "a1", name: "第一册" } as const;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  database = createDatabase({ url: testDb.url, poolMax: 2 });
+  database = createDatabase({ url: testDb.url, poolMax: 2, logger: createLogger({ level: "fatal" }) });
 });
 
 afterAll(async () => {

@@ -1,4 +1,4 @@
-// Where albums show outside the editor (M3 F3): an item's 所在册位, the home page's two album blocks, the game
+// Where albums show outside the editor (M3 F3): an item's 所在册位, the home page's unfilled-draft count and recent albums, the game
 // integration page's allocator and exporter counts, and the Job detail of an album action (allocate, export).
 import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -78,7 +78,7 @@ test("an item in no album says so", async () => {
 
 const block = (name: string) => within(screen.getByRole("generic", { name }));
 
-test("首页 lists the unfilled drafts (A1 by state and fill) and the albums this browser opened last", async () => {
+test("首页 counts the unfilled drafts in 待处理 (A1 by state and fill) and lists the albums this browser opened last", async () => {
   const queries: URLSearchParams[] = [];
   server.use(
     http.get("/api/games/card-lab/albums", ({ request }) => {
@@ -90,10 +90,9 @@ test("首页 lists the unfilled drafts (A1 by state and fill) and the albums thi
   rememberAlbum("card-lab", { id: ALBUM_ID, name: "新手册" });
   rememberAlbum("card-lab", { id: OTHER_ID, name: "进阶册（改名）" });
   renderApp("/games/card-lab");
-  const drafts = await screen.findByRole("generic", { name: "未填满的草稿册（1）" });
-  const draft = within(drafts).getByRole("link", { name: "新手册" });
-  expect(draft.getAttribute("href")).toBe(`/games/card-lab/albums/${ALBUM_ID}`);
-  expect(within(drafts).getByText("已填 4 / 9")).toBeDefined();
+  const drafts = await screen.findByRole("link", { name: "未填满的草稿册" });
+  expect(drafts.getAttribute("href")).toContain("/games/card-lab/albums");
+  expect(drafts.getAttribute("href")).toContain("filled=false");
   const query = queries[0] as URLSearchParams;
   expect(query.getAll("state")).toEqual(["DRAFT"]);
   expect(query.get("filled")).toBe("false");
@@ -103,10 +102,9 @@ test("首页 lists the unfilled drafts (A1 by state and fill) and the albums thi
   expect(recent[0]?.getAttribute("href")).toBe(`/games/card-lab/albums/${OTHER_ID}`);
 });
 
-test("the two album blocks fold to one line when empty", async () => {
+test("继续上次的册 folds to one line when this browser opened none", async () => {
   renderApp("/games/card-lab");
-  expect(await screen.findByText("没有未填满的草稿册")).toBeDefined();
-  expect(screen.getByText("这台电脑还没有打开过册")).toBeDefined();
+  expect(await screen.findByText("这台电脑还没有打开过册")).toBeDefined();
 });
 
 test("opening an album in the editor records it for 继续上次的册", async () => {

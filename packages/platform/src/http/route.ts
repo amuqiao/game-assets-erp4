@@ -33,6 +33,20 @@ export function defineRoute<const S extends FastifyZodOpenApiSchema>(
   return route as unknown as ModuleRoute;
 }
 
+/**
+ * The `Idempotency-Key` prefix the schedule scan uses for its submissions (`schedule:<id>:<due ISO>`, ADR-0017 §1):
+ * reserved, so a client request carrying it is refused (400 INVALID_REQUEST, PATTERN_MISMATCH).
+ */
+export const SCHEDULE_IDEMPOTENCY_PREFIX = "schedule:";
+
+/** The optional `Idempotency-Key` header of the operations that create Jobs (ADR-0009 §3, ADR-0040 §1.1). */
+export const idempotencyKeyHeader = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^(?!schedule:)/, { error: `以 ${SCHEDULE_IDEMPOTENCY_PREFIX} 开头的幂等键留给定时生产` })
+  .optional();
+
 /** The `X-Client` header every write declares (ADR-0006 §3; the local access plugin enforces it). */
 export const clientHeaders = z.looseObject({ "x-client": z.enum(CLIENT_KINDS) });
 

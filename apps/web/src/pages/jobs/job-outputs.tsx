@@ -1,16 +1,17 @@
-// A Job's outputs and inputs (ADR-0036 §2 Job 详情, ADR-0040 §2.2 the platform's result shell): a production Job lists
-// its items by the result's `items[]` rank, marking the recommended one and whether each met the target grade
-// (`matched`); a batch lists the items it selected (`selected`), the reused items no longer available (`unavailable`)
-// and 「0 件达标」 when nothing met the grade; other kinds show their first output. Inputs come from `inputs`. Item
-// details come from one `items:search { id[] }` per list.
+// Job 的产出与输入件（ADR-0036 §2 Job 详情，ADR-0040 §2.2 平台结果外壳）：产件 Job 按结果 `items[]` 的排名列出件，标出
+// 推荐件与是否达到目标档位（`matched`）；批量列出选交的件（`selected`）、已不可用的复用件（`unavailable`），一件都未达标时
+// 显示「0 件达标」；其他种类显示第一件产出。输入件来自 `inputs`。每个列表的件信息由一次 `items:search { id[] }` 取得。
+// 每件产出都有「试玩」（按件的 `actions.play`）。
 import { Alert, Empty, Flex, Skeleton, Typography, theme } from "antd";
 import { z } from "zod";
 import { errorTitle } from "../../api/client.ts";
 import type { JobType, Product } from "../../api/queries/games.ts";
 import { type ItemRow, useItemsByIds } from "../../api/queries/items.ts";
 import type { Job } from "../../api/queries/jobs.ts";
+import { usePlaySession } from "../../api/queries/play.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
+import { PlayButton } from "../../components/play/play-host.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { shortCode } from "../../lib/format.ts";
@@ -30,13 +31,22 @@ interface Row {
   readonly matched?: boolean | null;
 }
 
+/** 一件产出的「试玩」。 */
+function OutputPlay({ gameId, item }: { readonly gameId: string; readonly item: ItemRow }) {
+  const session = usePlaySession(gameId, item.product_id);
+  return <PlayButton item={item} action={item.actions.play} session={session} size="small" />;
+}
+
 function ItemList({
   gameId,
   rows,
   products,
   open,
   from,
+  play = false,
 }: {
+  /** 产出提供「试玩」，输入件不提供。 */
+  readonly play?: boolean;
   readonly gameId: string;
   readonly rows: readonly Row[];
   readonly products: readonly Product[];
@@ -86,6 +96,11 @@ function ItemList({
             ) : row.matched === false ? (
               <StatusTag tone={OUTPUT_MARKS.unmatched.tone}>{OUTPUT_MARKS.unmatched.title}</StatusTag>
             ) : null}
+            {play && item && item.deleted_at === null ? (
+              <span style={{ marginLeft: "auto" }}>
+                <OutputPlay gameId={gameId} item={item} />
+              </span>
+            ) : null}
           </Flex>
         );
       })}
@@ -111,7 +126,7 @@ export function JobOutputs({
   if (job.state !== "SUCCEEDED" || job.result === null)
     return <Typography.Text type="secondary">{job.state === "FAILED" ? "没有产出" : "完成后显示产出"}</Typography.Text>;
   const list = (rows: readonly Row[]) => (
-    <ItemList gameId={gameId} rows={rows} products={products} open={open} from={from} />
+    <ItemList gameId={gameId} rows={rows} products={products} open={open} from={from} play />
   );
   if (jobType?.kind === "PRODUCTION") {
     const parsed = productionResult.safeParse(job.result);

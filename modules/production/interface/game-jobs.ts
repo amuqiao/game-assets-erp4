@@ -164,6 +164,9 @@ function common(declaration: AnyJobDeclaration) {
     description: declaration.description,
     visibility: declaration.visibility ?? "PUBLIC",
     ...(declaration.timeout_ms === undefined ? {} : { timeout_ms: declaration.timeout_ms }),
+    ...(declaration.steps === undefined
+      ? {}
+      : { steps: declaration.steps.map((s) => ({ key: s.key, title: s.title })) }),
   } as const;
 }
 

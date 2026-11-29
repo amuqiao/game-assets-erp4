@@ -10,10 +10,9 @@ import type { Database } from "../db/database.ts";
 import type { Tx } from "../db/tx.ts";
 import type { ErrorDefinition } from "../errors/definition.ts";
 import type { ErrorRegistry } from "../errors/registry.ts";
-import type { Page, PageQuery } from "../http/list.ts";
 import type { Logger } from "../logging/logger.ts";
 import type { ObjectKind, Scope } from "../shared/enums.ts";
-import type { ObjectRef } from "../shared/schemas.ts";
+import type { ActionState, ObjectRef } from "../shared/schemas.ts";
 import type { ObjectStorage } from "../storage/object-storage.ts";
 
 /**
@@ -31,6 +30,8 @@ export interface ModuleJobType {
   /** `<module>.<name>`. */
   readonly type: string;
   readonly queue: string;
+  /** `OBJECT_ACTION` types run only through their object's endpoint (a system schedule may not name one). */
+  readonly kind?: string;
   /** Codes it may fail with; each must be registered. */
   readonly errors: readonly string[];
   /** Types an orchestrated type may submit as children (the queue dead-lock check walks them). */
@@ -71,21 +72,64 @@ export interface ReferenceChecker {
   check(tx: Tx, ids: readonly string[]): Promise<readonly Holding[]>;
 }
 
+/** One deleted object as the unified trash lists it (ADR-0040 §2.8 `TrashEntry`). */
 export interface TrashEntry {
-  readonly id: string;
   readonly kind: string;
-  readonly name: string;
+  readonly id: string;
+  readonly title: string;
+  /** The item whose content is the thumbnail, null without one. */
+  readonly thumbnail: { readonly item_id: string } | null;
   readonly deleted_at: Date;
+  readonly deletion_generation: number;
+  /** Judged by the kind with the same rules as `restore` and `purge` (AGENTS §3 #12). */
+  readonly actions: { readonly restore: ActionState; readonly purge: ActionState };
 }
 
-/** One kind of object the unified trash restores and purges (ADR-0020); restore order follows `restoreAfter`. */
+/** What T1 hands each kind: the game, its filters and how many entries the merge needs from it. */
+export interface TrashListQuery {
+  readonly game_id: string;
+  /** Title search (the kind decides which field), case-insensitive. */
+  readonly q?: string;
+  readonly deleted_at_from?: Date;
+  readonly deleted_at_to?: Date;
+  /** `-deleted_at` (newest first, the default) or `deleted_at`; ties by id in the same direction. */
+  readonly order: "deleted_at" | "-deleted_at";
+  /** The first `limit` entries in `order` (T1 asks each kind for `page × page_size`, ADR-0020 §2). */
+  readonly limit: number;
+}
+
+/** One entry of a restore or purge batch as T2 / T3 hand it to its kind. */
+export interface TrashTarget {
+  readonly id: string;
+  /** The generation the caller saw; a different current generation fails the entry (TRASH_GENERATION_MISMATCH). */
+  readonly deletion_generation: number;
+}
+
+/** What restoring one entry gives back (ADR-0040 §1.5 `RestoreOutput`); null for kinds without an output. */
+export interface TrashRestoreOutput {
+  readonly cleared_cells: readonly { readonly slot_id: string; readonly cell_id: string; readonly item_id: string }[];
+}
+
+/**
+ * One kind of object the unified trash lists, restores and purges (ADR-0020, ADR-0013 §3). A batch runs in one
+ * transaction: kinds in `restoreAfter` order (purge the reverse), within a kind in the order `order` gives, each entry
+ * in its own savepoint. `restore` and `purge` throw an AppError to fail their entry.
+ */
 export interface TrashKind {
   readonly kind: string;
   /** Kinds restored before this one in the same batch (purge runs the reverse order). */
   readonly restoreAfter: readonly string[];
-  list(tx: Tx, gameId: string, page: PageQuery): Promise<Page<TrashEntry>>;
-  restore(tx: Tx, id: string): Promise<void>;
-  purge(tx: Tx, id: string): Promise<void>;
+  /** The deleted objects of the game matching the filters, at most `limit` in `order`, and how many match in all. */
+  list(tx: Tx, query: TrashListQuery): Promise<{ readonly entries: readonly TrashEntry[]; readonly total: number }>;
+  /**
+   * The ids of one batch in the order to run them (restore: sources first; purge: derived first). Locks what the
+   * batch touches in the platform lock order (ADR-0020 §3) before any entry runs; unknown ids are kept (they fail on
+   * their own). The trash calls it for every kind in `restoreAfter` order whatever the action (the lock order: items
+   * before album rows), and only then runs the entries (purges in the reverse kind order).
+   */
+  order(tx: Tx, gameId: string, ids: readonly string[], action: "RESTORE" | "PURGE"): Promise<readonly string[]>;
+  restore(tx: Tx, gameId: string, target: TrashTarget): Promise<TrashRestoreOutput | null>;
+  purge(tx: Tx, gameId: string, target: TrashTarget): Promise<void>;
 }
 
 export interface ConfigIssue {
@@ -94,7 +138,10 @@ export interface ConfigIssue {
   readonly object: ObjectRef | null;
 }
 
-/** Computes runtime configuration problems of one game on read (`GET /config-issues`). */
+/**
+ * Computes runtime configuration problems of one game on read (`GET /config-issues`, Y2). `code` is a registered error
+ * code (checked at assembly); every issue it returns carries it.
+ */
 export interface ConfigChecker {
   readonly code: string;
   check(tx: Tx, gameId: string): Promise<readonly ConfigIssue[]>;
@@ -108,7 +155,6 @@ export interface ModuleBuild<Service = unknown> {
   readonly jobs?: readonly ModuleJobType[];
   readonly queues?: readonly ModuleQueue[];
   readonly schedules?: readonly ModuleSchedule[];
-  readonly referenceCheckers?: readonly ReferenceChecker[];
   readonly trashKinds?: readonly TrashKind[];
   readonly configCheckers?: readonly ConfigChecker[];
 }
@@ -120,12 +166,39 @@ export interface FrozenRegistry {
   readonly errors: ErrorRegistry;
 }
 
-/** Platform services given to every module (Job submission is the `jobs` module's service). */
-export interface PlatformServices {
+/** What every process opens and hands to the host (ADR-0022): database, object storage, the audit port, the logger. */
+export interface PlatformBase {
   readonly database: Database;
   readonly storage: ObjectStorage;
   readonly audit: Audit;
   readonly logger: Logger;
+}
+
+/**
+ * Every holder of objects of a kind, from all registered reference checkers (ADR-0013 §2「装配前建、冻结后可调用」):
+ * deletions call it instead of depending on the registering modules.
+ */
+export interface References {
+  holders(tx: Tx, kind: ObjectKind, ids: readonly string[]): Promise<readonly Holding[]>;
+}
+
+/** The registered trash kinds (the trash module reads them). */
+export interface TrashKinds {
+  /** In registration order. */
+  all(): readonly TrashKind[];
+  /** The kind, or undefined when none is registered under that name. */
+  get(kind: string): TrashKind | undefined;
+}
+
+/**
+ * Platform services given to every module (Job submission is the `jobs` module's service). `references` and `trash`
+ * are created before phase 2 and bound to what every module registered after it: a module keeps them while building
+ * and calls them only at run time — any call before the host freezes them throws (a wiring error, never a business
+ * one).
+ */
+export interface PlatformServices extends PlatformBase {
+  readonly references: References;
+  readonly trash: TrashKinds;
 }
 
 export interface ModuleBuildContext<Settings> {
@@ -146,6 +219,11 @@ export interface ModuleDeclaration<S extends z.ZodObject | undefined = z.ZodObje
   readonly depends: readonly string[];
   readonly settings?: S;
   readonly errors?: readonly ErrorDefinition[];
+  /**
+   * Reference checkers that need nothing but the transaction, declared statically (phase 1, ADR-0013 §2): deletions
+   * reach them through `ctx.platform.references`.
+   */
+  readonly referenceCheckers?: readonly ReferenceChecker[];
   build(ctx: ModuleBuildContext<SettingsOf<S>>): ModuleBuild<Service>;
 }
 

@@ -1,6 +1,6 @@
 // The api listener as the process builds it (real assembly, no database): platform guards, G1, G3, G4, G6, G7, G8, G9,
-// Y1, Y3, the M2–M4 routes that refuse before opening a transaction, and the M4 routes declared ahead of their
-// implementation (501 on the `m4` branch).
+// Y1, Y3, the M2–M4 routes that refuse before opening a transaction, and the M5 contract (D1 included: the offline
+// document always lists it).
 import { exampleGame } from "@erp4/game-example/module";
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -13,7 +13,6 @@ const STATUS: SystemStatus = {
   object_storage: { status: "DOWN" },
   worker: { status: "UP", last_heartbeat_at: "2026-11-29T00:00:00.000Z" },
   play_gateway: { status: "DISABLED", address: null },
-  config_issues: [],
 };
 
 let app: HttpServer;
@@ -50,7 +49,7 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1–M4 paths", async () => {
+test("Y3 serves the OpenAPI 3.1 document with the M1–M5 paths", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
@@ -72,9 +71,15 @@ test("Y3 serves the OpenAPI 3.1 document with the M1–M4 paths", async () => {
       "/api/games/{game_id}/albums/{album_id}:set-slots",
       "/api/games/{game_id}/albums/{album_id}:withdraw",
       "/api/games/{game_id}/allocators",
+      "/api/games/{game_id}/audit-records",
+      "/api/games/{game_id}/audit-records/export",
+      "/api/games/{game_id}/audit-settings",
+      "/api/games/{game_id}/config-issues",
       "/api/games/{game_id}/error-codes",
       "/api/games/{game_id}/exporters",
+      "/api/games/{game_id}/grade-ladders",
       "/api/games/{game_id}/grade-ladders/{product_id}",
+      "/api/games/{game_id}/grade-ladders/{product_id}:preview",
       "/api/games/{game_id}/image-evidence",
       "/api/games/{game_id}/image-evidence/{evidence_id}/content",
       "/api/games/{game_id}/image-settings",
@@ -82,7 +87,10 @@ test("Y3 serves the OpenAPI 3.1 document with the M1–M4 paths", async () => {
       "/api/games/{game_id}/items/{item_id}/content",
       "/api/games/{game_id}/items/{item_id}/lineage",
       "/api/games/{game_id}/items/{item_id}/report",
+      "/api/games/{game_id}/items:batch-delete",
+      "/api/games/{game_id}/items:clear",
       "/api/games/{game_id}/items:count",
+      "/api/games/{game_id}/items:export",
       "/api/games/{game_id}/items:import",
       "/api/games/{game_id}/items:search",
       "/api/games/{game_id}/job-types",
@@ -92,11 +100,22 @@ test("Y3 serves the OpenAPI 3.1 document with the M1–M4 paths", async () => {
       "/api/games/{game_id}/jobs/{job_id}/files/{name}",
       "/api/games/{game_id}/jobs/{job_id}:cancel",
       "/api/games/{game_id}/jobs/{job_id}:retry",
+      "/api/games/{game_id}/jobs:batch-cancel",
+      "/api/games/{game_id}/jobs:batch-retry",
       "/api/games/{game_id}/play-shares",
       "/api/games/{game_id}/play-shares/{share_id}:revoke",
       "/api/games/{game_id}/players",
       "/api/games/{game_id}/presets",
       "/api/games/{game_id}/products",
+      "/api/games/{game_id}/schedules",
+      "/api/games/{game_id}/schedules/{schedule_id}",
+      "/api/games/{game_id}/schedules/{schedule_id}/runs",
+      "/api/games/{game_id}/schedules/{schedule_id}:pause",
+      "/api/games/{game_id}/schedules/{schedule_id}:resume",
+      "/api/games/{game_id}/schedules/{schedule_id}:trigger",
+      "/api/games/{game_id}/trash-entries",
+      "/api/games/{game_id}/trash-entries:batch-purge",
+      "/api/games/{game_id}/trash-entries:batch-restore",
       "/api/openapi.json",
       "/api/play/content",
       "/api/play/share",

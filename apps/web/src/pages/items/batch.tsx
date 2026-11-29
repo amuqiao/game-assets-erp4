@@ -1,18 +1,32 @@
 // The item library's batch actions that need no endpoint of their own (ADR-0036 §2 素材库, ADR-0031 §4): 对比 lays 2–4
 // selected items side by side (read with one `items:search { id[] }`), 导出 CSV writes the selected items' attribute
 // sheet in the browser (the same read plus the product's attribute declarations; cells guarded against formula
-// injection). Batch delete and the original-file ZIP arrive with their endpoints (M5).
-import { DiffOutlined, DownloadOutlined } from "@ant-design/icons";
+// injection). 下载原件 submits the originals' ZIP as an `items:export` Job and watches it (I10); 删除 moves the items into
+// the recycle bin (I9), enabled while a selected item's `actions.delete` allows it, and lists every refused item with
+// its reason and holders, keeping only those selected.
+import { DeleteOutlined, DiffOutlined, DownloadOutlined, FileZipOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
-import { Alert, App, Button, Modal, Skeleton, Table, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Modal, Popconfirm, Skeleton, Table, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
-import { fetchItemsByIds, type GradeLadder, type ItemRow, MAX_IDS, useItemsByIds } from "../../api/queries/items.ts";
+import {
+  type BatchDeleteResult,
+  fetchItemsByIds,
+  type GradeLadder,
+  type ItemRow,
+  MAX_IDS,
+  useBatchDeleteItems,
+  useExportItems,
+  useItemsByIds,
+} from "../../api/queries/items.ts";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/batch-bar.tsx";
+import type { Selection } from "../../components/list/use-selection.ts";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
 import { type CsvValue, downloadText, toCsv } from "../../lib/csv.ts";
 import { formatAbsolute } from "../../lib/format.ts";
+import { ExportDialog } from "./export-dialog.tsx";
 
 type Product = components["schemas"]["Product"];
 type Attribute = components["schemas"]["AttributeDeclaration"];
@@ -117,20 +131,47 @@ export function attributeSheet(rows: readonly ItemRow[], product: Product, ladde
   ]);
 }
 
+/** Most items one batch delete or one ZIP takes (ADR-0009 §4, ADR-0040 I9 / I10). */
+export const MAX_BATCH = 200;
+
 export function ItemBatchActions({
   gameId,
-  ids,
+  selection,
   product,
   ladder,
 }: {
   readonly gameId: string;
-  readonly ids: readonly string[];
+  readonly selection: Selection<ItemRow>;
   readonly product: Product;
   readonly ladder: GradeLadder | undefined;
 }) {
   const { message } = App.useApp();
+  const ids = selection.keys;
   const [comparing, setComparing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [zipJob, setZipJob] = useState<{ readonly id: string; readonly count: number } | null>(null);
+  const [outcome, setOutcome] = useState<{ results: BatchDeleteResult[]; names: Map<string, string> } | null>(null);
+  const remove = useBatchDeleteItems(gameId);
+  const zip = useExportItems(gameId);
+  const deleteBlocked = batchBlocked(
+    selection.rows.map((row) => row.actions.delete),
+    MAX_BATCH,
+  );
+  const deleteAll = () => {
+    const names = new Map(selection.rows.map((row) => [row.id, row.title]));
+    remove.mutate(ids, {
+      onSuccess: (results) => {
+        setOutcome({ results, names });
+        selection.onChange(results.filter(isFailure).map((entry) => entry.id));
+      },
+      onError: (error) => void message.error(errorTitle(error)),
+    });
+  };
+  const downloadZip = () =>
+    zip.mutate(ids, {
+      onSuccess: (job) => setZipJob({ id: job.id, count: ids.length }),
+      onError: (error) => void message.error(errorTitle(error)),
+    });
   const canCompare = ids.length >= COMPARE_MIN && ids.length <= COMPARE_MAX;
   const exportCsv = async () => {
     setExporting(true);
@@ -166,6 +207,49 @@ export function ItemBatchActions({
           </Button>
         </span>
       </Tooltip>
+      <Tooltip title={ids.length > MAX_BATCH ? `一次最多下载 ${MAX_BATCH} 件` : null}>
+        <span>
+          <Button
+            icon={<FileZipOutlined />}
+            loading={zip.isPending}
+            disabled={ids.length > MAX_BATCH}
+            onClick={downloadZip}
+          >
+            下载原件
+          </Button>
+        </span>
+      </Tooltip>
+      {deleteBlocked === null ? (
+        <Popconfirm
+          title={`删除所选 ${ids.length} 件？`}
+          description="移入回收站，可在「回收站」恢复。"
+          okText="删除"
+          okButtonProps={{ danger: true }}
+          cancelText="不删除"
+          onConfirm={deleteAll}
+        >
+          <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>
+            删除
+          </Button>
+        </Popconfirm>
+      ) : (
+        <Tooltip title={deleteBlocked}>
+          <span>
+            <Button danger icon={<DeleteOutlined />} disabled>
+              删除
+            </Button>
+          </span>
+        </Tooltip>
+      )}
+      <BatchOutcome
+        title="删除结果"
+        results={outcome?.results ?? null}
+        nameOf={(id) => outcome?.names.get(id) ?? id}
+        onClose={() => setOutcome(null)}
+      />
+      {zipJob === null ? null : (
+        <ExportDialog gameId={gameId} jobId={zipJob.id} count={zipJob.count} onClose={() => setZipJob(null)} />
+      )}
       {comparing ? (
         <CompareModal gameId={gameId} ids={ids} product={product} ladder={ladder} onClose={() => setComparing(false)} />
       ) : null}

@@ -112,19 +112,51 @@ export const gradeLadders = itemsSchema.table(
   {
     game_id: text("game_id").notNull(),
     product_id: text("product_id").notNull(),
-    /** `CODE`: the code default is in effect; `NONE`: the product declares none (M5 adds `RUNTIME`). */
+    /** `CODE`: the code default is in effect; `NONE`: the product declares none; `RUNTIME`: saved in the workbench. */
     source: text("source").notNull(),
     /** The grades in effect, highest first (`Grade[]`). */
     grades: jsonb("grades").notNull(),
-    /** Digest of `{ source, grades }`; start-up compares it with the code default's. */
+    /** Digest of `{ source, grades }` in effect. */
     digest: text("digest").notNull(),
+    /**
+     * Digest of the code default as last synced (`{ source, grades }` of `CODE` / `NONE`): start-up compares it with the
+     * code's, also under a runtime ladder; part of the ETag (ADR-0023 §4).
+     */
+    code_digest: text("code_digest").notNull(),
+    /** A runtime ladder the code no longer fits: the product's items are PENDING (GRADE_LADDER_INVALID). */
+    invalid: boolean("invalid").notNull().default(false),
     /** Bumped whenever the rules change; part of the ETag. */
     revision: bigint("revision", { mode: "number" }).notNull(),
+    /** The last runtime save or reset; null while only start-up wrote the row. */
+    updated_at: at("updated_at"),
   },
   (t) => [
     primaryKey({ columns: [t.game_id, t.product_id] }),
-    check("grade_ladders_source", sql`${t.source} IN ('CODE', 'NONE')`),
+    check("grade_ladders_source", sql`${t.source} IN ('CODE', 'RUNTIME', 'NONE')`),
     check("grade_ladders_grades", sql`jsonb_typeof(${t.grades}) = 'array'`),
     check("grade_ladders_revision", sql`${t.revision} >= 0`),
+    check("grade_ladders_invalid", sql`NOT ${t.invalid} OR ${t.source} = 'RUNTIME'`),
+  ],
+);
+
+/**
+ * Grade ids a runtime save removed (ADR-0023 §4): never used again in that product. Ids of the code default are never
+ * tombstoned.
+ */
+export const gradeTombstones = itemsSchema.table(
+  "grade_tombstones",
+  {
+    game_id: text("game_id").notNull(),
+    product_id: text("product_id").notNull(),
+    grade_id: text("grade_id").notNull(),
+    created_at: at("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.game_id, t.product_id, t.grade_id] }),
+    foreignKey({
+      columns: [t.game_id, t.product_id],
+      foreignColumns: [gradeLadders.game_id, gradeLadders.product_id],
+      name: "grade_tombstones_ladder",
+    }).onDelete("cascade"),
   ],
 );

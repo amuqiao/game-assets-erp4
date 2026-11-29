@@ -32,6 +32,15 @@ export interface QueueDeclaration {
   readonly rateLimit?: { readonly limitPerPeriod: number; readonly periodSec: number };
 }
 
+/**
+ * A maintenance hook run every minute in its own transaction (ADR-0014 §7, ADR-0013 §2: explicit host wiring through
+ * `register`). `now` is the tick's time from the engine's clock, the same for every scanner of one tick (ADR-0017 §1).
+ */
+export interface MaintenanceScanner {
+  readonly name: string;
+  scan(tx: Tx, now: Date): Promise<void>;
+}
+
 export function defineQueue<const Q extends QueueDeclaration>(queue: Q): Q {
   return queue;
 }
@@ -210,6 +219,12 @@ export interface OrchestrationContext<P> extends JobContext<P> {
   awaitChildren(callKeys: readonly string[]): Promise<ChildrenOutcome>;
 }
 
+/** A step's title, shown for its key on the attempt timeline (ADR-0027). */
+export interface StepTitle {
+  readonly key: string;
+  readonly title: string;
+}
+
 interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
   /** `<namespace>.<name>`, lower snake segments. */
   readonly type: string;
@@ -224,6 +239,11 @@ interface JobTypeBase<P extends z.ZodObject, R extends z.ZodType, S> {
   readonly queue: string;
   /** Per attempt: the deadline is `min(start of the attempt window + timeout, parent's deadline)`. */
   readonly timeout_ms?: number;
+  /**
+   * Titles of the steps an execution names (`ctx.step` names, the platform's own steps), shown on the attempt timeline
+   * by key (G3 `JobType.steps`, ADR-0027; agent 裁决，M5). Keys unique within the type, titles not empty.
+   */
+  readonly steps?: readonly StepTitle[];
   /** Required on a partitioned queue: the partition key, computed at acceptance (ADR-0015 §3). */
   readonly partitionKey?: (params: z.output<P>) => string;
   /** Part of the code fingerprint besides the parameter schema (a game sets its package version hash). */

@@ -53,6 +53,13 @@ export function registryProblems(
       problems.push(`${at}: timeout_ms must be a positive integer`);
     for (const code of type.errors)
       if (!isRegisteredError(code)) problems.push(`${at}: error code ${code} is not registered`);
+    // Step titles (ADR-0027): one title per key, none empty.
+    const stepKeys = (type.steps ?? []).map((s) => s.key);
+    for (const key of new Set(stepKeys.filter((k, i) => stepKeys.indexOf(k) !== i)))
+      problems.push(`${at}: step ${key} has more than one title`);
+    for (const step of type.steps ?? [])
+      if (step.key.trim() === "" || step.title.trim() === "")
+        problems.push(`${at}: step titles need a key and a title`);
     // The shell adds `files[]` next to a file-writing type's own fields (ADR-0014 §6).
     if (writesFiles(type) && !(type.result instanceof z.ZodObject && !("files" in type.result.shape)))
       problems.push(`${at}: a file-writing type's result must be an object schema without a files key`);

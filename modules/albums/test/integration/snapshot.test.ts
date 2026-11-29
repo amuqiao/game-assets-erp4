@@ -2,7 +2,7 @@
 // transaction REPEATABLE READ READ ONLY, so the revision, the cells and every later read see one committed state even
 // while another transaction commits a placement or a revision change, and nothing can be written through it.
 import { randomUUID } from "node:crypto";
-import { createDatabase, type Database } from "@erp4/platform";
+import { createDatabase, createLogger, type Database } from "@erp4/platform";
 import { createTestDatabase, migrateDatabase, type TestDatabase } from "@erp4/testkit";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -19,7 +19,7 @@ const CELL = randomUUID();
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await migrateDatabase(testDb.url);
-  database = createDatabase({ url: testDb.url, poolMax: 2 });
+  database = createDatabase({ url: testDb.url, poolMax: 2, logger: createLogger({ level: "fatal" }) });
   other = new pg.Client({ connectionString: testDb.url });
   await other.connect();
   await other.query(

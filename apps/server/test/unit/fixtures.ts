@@ -219,8 +219,9 @@ export function itemsModule(): HostModule {
           {
             kind: "ITEM",
             restoreAfter: [],
-            list: async () => ({ items: [], total: 0, page: 1, page_size: 50 }),
-            restore: async () => {},
+            list: async () => ({ entries: [], total: 0 }),
+            order: async (_tx, _game, ids) => ids,
+            restore: async () => null,
             purge: async () => {},
           },
         ],

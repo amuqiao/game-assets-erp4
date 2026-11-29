@@ -2,7 +2,7 @@
 
 册、册位、格、发布、复制、候选、自动分配、导出与件所在册位（细节层）。规则与理由以 [ADR-0026](../../docs/adr/0026-albums-allocation-export.md)、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0027](../../docs/adr/0027-game-sdk.md) 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §1.5、§2.1、§2.5 为准。
 
-> 状态：M3 第 4 步（仅 `m3` 分支）。A1–A4、A6–A12、A14、A16–A19、G6、G7 全部实现；登记了 items 的引用检查器、两个对象动作 Job 类型（`albums.allocate`、`albums.export`）与它们的分区队列。
+> 状态：M5 完成（2026-11-30）。A1–A4、A6–A12、A14、A16–A19、G6、G7 全部实现（M3）；登记了 items 的引用检查器、两个对象动作 Job 类型（`albums.allocate`、`albums.export`）与它们的分区队列。M5：回收站种类 `ALBUM`（2B，见下「回收站种类」），清除后仍在跑的册 Job 按 `ALBUM_DELETED` 失败；确定性 ZIP 与线程池任务移到 `@erp4/platform`。
 
 ## 入口
 
@@ -12,7 +12,7 @@
 | `@erp4/mod-albums/module` | `albumsModule`（`depends: ["jobs", "games", "items"]`）、`albumsParts`（测试与 host 同一装配）、`AlbumsJobs`（用到的引擎部分：`admit`、`validate`、`readJob`） | 只有 host |
 | `@erp4/mod-albums/tables` | `albums` schema 的表 | 只有迁移 |
 
-依赖：`items`（候选查询与计数、分配候选 `selectCandidates`、`lockAlive`、`summaries`、导出快照 `snapshotItems`、直接来源件 `directSources`、`readBlob`）、`games`（已离开代码的产品，判 `PRODUCT_DEACTIVATED`）、`jobs`（分配与导出是对象动作 Job；`:apply-plan` 读分配 Job）。运行时依赖 `fflate` 0.8.3（导出的确定性 ZIP，在 `infrastructure/zip.ts`；放在本包而非 `apps/server`，因为打包代码在本模块，依赖规则要求在使用方的 `package.json` 声明）。
+依赖：`items`（候选查询与计数、分配候选 `selectCandidates`、`lockAlive`、`summaries`、导出快照 `snapshotItems`、直接来源件 `directSources`、`readBlob`）、`games`（已离开代码的产品，判 `PRODUCT_DEACTIVATED`）、`jobs`（分配与导出是对象动作 Job；`:apply-plan` 读分配 Job）。导出的确定性 ZIP 与线程池任务在 `@erp4/platform`（`zipInPool`，与件导出共用，M5 移出本包）；本包的测试仍用 `fflate` 解包校验。
 
 装配时检查：游戏的分配算子 id 不能是 `recommended_first`、导出格式不能是 `zip`（平台项占用），一次列出全部冲突。
 
@@ -21,7 +21,7 @@
 ```
 domain/          structure.ts（结构检查、展开、:set-slots 协调；预检 removed[] 与正式请求同一函数）、rules.ts（actions 与用例共用的判定）、cell-changes.ts（:set-cells 请求内重复、逐格冲突）、allocation.ts（目标格、recommended_first、算子输出检查、规范化、应用后唯一性、读取量）、plan.ts（:apply-plan 逐格核对与应用后唯一性）、export.ts（512 MB、规范化清单、下载文件名）
 application/     ports.ts（AlbumStore）、deps.ts（写操作共同步骤：404 → 锁册行 → ALBUM_DELETED → If-Match）、views.ts、queries.ts（A1、A3、A11、A18、A19、引用检查器）、operators.ts（G6 / G7 列表、默认算子规则、平台算子与导出器）、allocation.ts（A14 前置检查、受理钩子、执行）、export.ts（A17 前置检查、受理钩子、执行）、commands/（一个写操作一个文件，含 apply-plan.ts）
-infrastructure/  album-store.ts（SQL；排序键在册行锁内重写；可延迟唯一约束的切换与 23505 映射；`snapshot` = REPEATABLE READ READ ONLY）、zip.ts（fflate 确定性 ZIP，兼作线程池任务文件 `packZip`：打包后用 `@erp4/jobs/compute-task` 的 `move` 转回）、zip-pool.ts（打包任务 `albums.zip`：条目逐个复制成长度精确的独立 `ArrayBuffer` 后转移，经 `ctx.compute` 运行）、tables.ts
+infrastructure/  album-store.ts（SQL；排序键在册行锁内重写；可延迟唯一约束的切换与 23505 映射；`snapshot` = REPEATABLE READ READ ONLY）、tables.ts
 interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Location / Idempotency-Replayed 头）、jobs.ts（两个 Job 类型、两个分区队列、对象动作提交）
 ```
 
@@ -35,7 +35,8 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | 复制 | 先不加锁读源册修订号与件 → `lockAlive` → 源册 `FOR SHARE` → 复核修订号未变、格里没有未锁的件；变了就回滚本次尝试的保存点（连同其锁）重来，最多 3 次，仍不稳定报 409 `ALBUM_CELL_CONFLICT`（`conflicts` 为空）。已不在库的件复制成空格 |
 | 发布 | 册行锁内读全部格判填满；与 `:set-cells` 串行 |
 | 候选 A19 | 册存在即可（已删除的册也答）；停用产品返回空页；排除集 = 本册已放的件（不加锁读） |
-| 引用检查器 | `ITEM`：未删除的册持有的件，普通读、不加锁 |
+| 引用检查器 | `ITEM`：未删除的册持有的件，普通读、不加锁；只需 `tx`，写在模块静态声明上（M5） |
+| 回收站种类 | `ALBUM`（`restoreAfter: ["ITEM"]`，`interface/trash-kind.ts` → `application/trash.ts`，SQL 在 `infrastructure/trash-store.ts`，M5 2B）：`list` 已删册按 `deleted_at` 取前 `limit` 条，标题 = 册名，缩略图 = 第一个有件的格的件，`actions` 恒可恢复、可清除；`order` 恢复时先 `items.lockAlive` 本批册格里的件、再按 id 锁册行 `FOR UPDATE`，清除只锁册行，执行顺序 = 请求顺序；`restore`：404 → `TRASH_NOT_DELETED` → `TRASH_GENERATION_MISMATCH` → 格里不在库的件（已删或已清除；同批先恢复的件算在库）清空并按册内顺序列进 `cleared_cells` → 恢复为草稿（清 `published_at`）、修订号 +1 → `ALBUM_RESTORE`；`purge`：同三项判定 → 删格、册位、册行 → `ALBUM_PURGE`。清除后仍在跑的分配与导出读不到册行 → `ALBUM_DELETED` |
 
 ## 分配、应用与导出（ADR-0026 §3、§5）
 
@@ -46,7 +47,7 @@ interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Lo
 | A14 执行 | 一个 `REPEATABLE READ READ ONLY` 事务读册（已删除 → `ALBUM_DELETED`，非草稿 → `ALBUM_PUBLISHED`，均不可重试）、格、停用产品与候选。目标格 = 在用产品的格（`EMPTY_ONLY` 只空格）；所选算子填它覆盖的产品，其余目标由 `recommended_first` 填。选择器：曲线算子用 SDK `allocationSelectors`，其余每产品前 T 件；`Σ limit > 5000` → `ALLOCATION_TOO_LARGE`；`EMPTY_ONLY` 排除本册已放的件。事务外跑算子 → 逐个检查输出（`ALLOCATION_RESULT_INVALID`）→ 合并 → 规范化（保留原件不进方案；`ALL` 下 `null` 且原件未被分走 = 保留；空格留空保留原因；停用产品的空格写 `PRODUCT_DEACTIVATED`）→ 应用后唯一性 → 结果 = `AllocationResult` |
 | A16 | Job 须是本游戏本册的 `albums.allocate`（否则 422 `ALLOCATION_PLAN_INVALID`），已成功（否则 409 `ALLOCATION_PLAN_NOT_READY`）。锁序：方案里的件 `lockAlive` → 册行 `FOR UPDATE`（404 → `ALBUM_DELETED` → `If-Match`）→ 草稿 → 读全部格。修订号不等或任一条目冲突（`CELL_NOT_FOUND` → `CELL_ITEM_CHANGED` → `ITEM_DELETED` → `PRODUCT_MISMATCH` → `PRODUCT_DEACTIVATED`，再判应用后唯一性 `ITEM_ALREADY_IN_ALBUM`；双空条目不核对、不写）→ 409 `ALLOCATION_PLAN_STALE` + `conflicts[]`。写入时延迟唯一约束、保存点内切回检查（23505 → 同一 409）；修订号 +1；审计 `ALBUM_APPLY_PLAN`（含 `job_id` 与改动的格）。`validate_only` 同一检查、不写 |
 | A17 受理 | 防重回放 → 前置检查（册行 `FOR SHARE`：404 → `ALBUM_DELETED` / `ALBUM_NOT_PUBLISHED`）→ 受理钩子（格式不存在 `EXPORTER_NOT_FOUND`；冻结修订号） |
-| A17 执行 | 快照事务（`REPEATABLE READ READ ONLY`）比对冻结修订号与已发布状态（不符 `ALBUM_CHANGED`）、读格的件与直接来源件（不在 → `ITEM_CONTENT_MISSING`）、按 `size_bytes`（同一摘要只算一次）判 512 MB（`ALBUM_EXPORT_TOO_LARGE`）；事务外读字节并校验摘要（缺失或不符 → `ITEM_CONTENT_MISSING`，一次列全）。通用 ZIP（`zip`）：`manifest.json`（键逐层排序、两格缩进、末尾换行）+ `items/<item_id>.<扩展名>`；游戏导出器：拒绝 → `ALBUM_EXPORT_REJECTED` + `problems[]`（全部、定位到格），文件按 `exportFileProblems` 校验后放在 ZIP 根。条目路径逐段 `zipEntryProblems`（不合格 `EXPORT_OUTPUT_INVALID`）。打包在线程池（`ctx.compute`，取消与截止时间终止线程，中止后不写文件、不写库；打好的 ZIP 由任务文件经 `@erp4/jobs/compute-task` 的 `move` 转回主线程，不复制）；游戏导出器是闭包，仍在叶子步骤里同进程运行。ZIP 一份，`ctx.writeFile`：`<册名>.zip` / `<册名>.<格式>.zip`（册名里的 `/ \ .` 与控制字符换成 `_`，≤100 字符） |
+| A17 执行 | 快照事务（`REPEATABLE READ READ ONLY`）读册：已永久清除 → `ALBUM_DELETED`；比对冻结修订号与已发布状态（不符 `ALBUM_CHANGED`）、读格的件与直接来源件（不在 → `ITEM_CONTENT_MISSING`）、按 `size_bytes`（同一摘要只算一次）判 512 MB（`ALBUM_EXPORT_TOO_LARGE`）；事务外读字节并校验摘要（缺失或不符 → `ITEM_CONTENT_MISSING`，一次列全）。通用 ZIP（`zip`）：`manifest.json`（键逐层排序、两格缩进、末尾换行）+ `items/<item_id>.<扩展名>`；游戏导出器：拒绝 → `ALBUM_EXPORT_REJECTED` + `problems[]`（全部、定位到格），文件按 `exportFileProblems` 校验后放在 ZIP 根。条目路径逐段 `zipEntryProblems`（不合格 `EXPORT_OUTPUT_INVALID`）。打包在线程池（`ctx.compute`，取消与截止时间终止线程，中止后不写文件、不写库；打好的 ZIP 经平台任务的 `moveResult` 由引擎转回主线程，不复制）；游戏导出器是闭包，仍在叶子步骤里同进程运行。ZIP 一份，`ctx.writeFile`：`<册名>.zip` / `<册名>.<格式>.zip`（册名里的 `/ \ .` 与控制字符换成 `_`，≤100 字符） |
 | ZIP 确定性 | fflate `zipSync`：条目按路径排序，固定 `mtime = new Date(1980, 0, 1)`（本地构造，换 TZ 字节不变），压缩级别固定（已压缩媒体 0，其余 6）；线程池里打包同样不受进程 TZ 影响（线程启动时取进程时区） |
 
 ## 接口（ADR-0040 §2.5；G6、G7 的 OpenAPI tag 为 `games`）

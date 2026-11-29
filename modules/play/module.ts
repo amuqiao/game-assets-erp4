@@ -1,7 +1,8 @@
 // The play module (ADR-0012 §1, ADR-0029): play shares (P1–P3), the read-only play gateway (W1–W3, route group
 // `play-gateway`) and the player list (G8). Depends on `items` (the shared item, its content and sources) and `games`
-// (the `Product` schema the gateway hands out). Static hosting of player builds, the build checks and the LAN listener
+// (the `Product` schema and projection the gateway hands out). Static hosting of player builds, the build checks and the LAN listener
 // are the host's (apps/server): they are about processes, not about shares.
+import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
 import {
   type Audit,
@@ -29,6 +30,7 @@ export interface PlayPartsOptions {
   readonly storage: Pick<ObjectStorage, "openStream">;
   readonly audit: Audit;
   readonly items: PlayDeps["items"];
+  readonly games: PlayDeps["games"];
   readonly addresses: PlayAddresses | undefined;
   /** The clock shares are created, judged and listed by; the system clock by default. */
   readonly now?: () => Date;
@@ -39,6 +41,7 @@ export function playParts(options: PlayPartsOptions) {
   const deps: PlayDeps = {
     store: shareStore(),
     items: options.items,
+    games: options.games,
     storage: options.storage,
     registry: options.registry,
     audit: options.audit,
@@ -78,6 +81,7 @@ export function createPlayModule(addresses?: PlayAddresses) {
         storage: ctx.platform.storage,
         audit: ctx.platform.audit,
         items: ctx.use<ItemsService>("items"),
+        games: ctx.use<GamesService>("games"),
         addresses,
       }).routes,
     }),
