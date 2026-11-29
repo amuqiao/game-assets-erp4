@@ -24,7 +24,7 @@ afterAll(async () => {
 test("creates every module schema and table", async () => {
   const { rows } = await client.query<{ name: string }>(
     `SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums') ORDER BY 1`,
+     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'play') ORDER BY 1`,
   );
   expect(rows.map((r) => r.name)).toEqual([
     "albums.albums",
@@ -32,6 +32,9 @@ test("creates every module schema and table", async () => {
     "albums.slots",
     "audit.records",
     "games.products",
+    "images.calls",
+    "images.evidence",
+    "images.settings",
     "items.blobs",
     "items.grade_ladders",
     "items.item_sources",
@@ -42,6 +45,7 @@ test("creates every module schema and table", async () => {
     "jobs.job_outputs",
     "jobs.jobs",
     "jobs.workers",
+    "play.shares",
   ]);
 });
 
@@ -84,6 +88,44 @@ test("keeps the deferrable cell uniqueness and the object-action index drizzle-k
     "SELECT indexdef AS def FROM pg_indexes WHERE schemaname = 'jobs' AND indexname = 'jobs_target_idx'",
   );
   expect(index.rows[0]?.def).toContain("(target_kind, target_id, target_action, created_at)");
+});
+
+test("the images ledger keys calls by Job, guards its states and indexes only what the breaker reads", async () => {
+  const index = await client.query<{ def: string }>(
+    "SELECT indexdef AS def FROM pg_indexes WHERE schemaname = 'images' AND indexname = 'calls_root_inflight_idx'",
+  );
+  expect(index.rows[0]?.def).toContain("(root_job_id) WHERE (state = ANY (ARRAY['SENDING'::text, 'UNKNOWN'::text]))");
+  const key = await client.query<{ def: string }>(
+    "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'calls_pkey'",
+  );
+  expect(key.rows).toEqual([{ def: "PRIMARY KEY (job_id, seq)" }]);
+  const insert = (state: string, extra = "") =>
+    client.query(
+      `INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at,
+         expires_at${extra === "" ? "" : ", sent_by_attempt, sender_boot_id"})
+       VALUES (gen_random_uuid(), 0, 'g', gen_random_uuid(), $1, 'FAKE', 'fake-1', now(), now(), now() + interval '7 days'
+         ${extra})`,
+      [state],
+    );
+  await insert("OPENED");
+  await insert("SENDING", ", 1, gen_random_uuid()");
+  await expect(insert("SENDING")).rejects.toMatchObject({ constraint: "calls_sender" });
+  await expect(insert("RECEIVED", ", 1, gen_random_uuid()")).rejects.toMatchObject({ constraint: "calls_received" });
+  await expect(insert("LOST", ", 1, gen_random_uuid()")).rejects.toMatchObject({ constraint: "calls_state" });
+});
+
+test("a share's token hash is unique hex and its purpose closed", async () => {
+  const insert = (hash: string, purpose = "PLAY") =>
+    client.query(
+      `INSERT INTO play.shares (id, game_id, item_id, player_id, purpose, token_hash, created_at, expires_at)
+       VALUES (gen_random_uuid(), 'g', gen_random_uuid(), 'p', $2, $1, now(), now() + interval '2 hours')`,
+      [hash, purpose],
+    );
+  const hash = "a".repeat(64);
+  await insert(hash);
+  await expect(insert(hash)).rejects.toMatchObject({ constraint: "shares_token_hash" });
+  await expect(insert("A".repeat(64))).rejects.toMatchObject({ constraint: "shares_token_hash_hex" });
+  await expect(insert("b".repeat(64), "DEMO")).rejects.toMatchObject({ constraint: "shares_purpose" });
 });
 
 test("records every journal entry once; running again applies nothing", async () => {

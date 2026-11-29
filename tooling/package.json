@@ -9,8 +9,10 @@
   },
   "devDependencies": {
     "@erp4/api-types": "workspace:*",
+    "@erp4/mod-play": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/server": "workspace:*",
+    "dependency-cruiser": "18.9.0",
     "openapi-typescript": "7.13.0"
   }
 }

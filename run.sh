@@ -11,7 +11,7 @@ usage() {
 用法：./run.sh <命令> [参数]
 
 服务（Compose 跑 PostgreSQL、MinIO；PM2 跑 api、worker、web）
-  up                     启动容器（等待健康）、执行迁移、启动或重载全部进程
+  up                     启动容器（等待健康）、执行迁移、构建试玩器、启动或重载全部进程
   down                   停止全部进程与容器（数据卷保留）
   status                 容器、进程与端口
   restart [api|worker|web]...
@@ -57,6 +57,8 @@ up() {
   require_env
   docker compose up -d --wait
   migrate
+  # The api refuses to start on a missing or stale player build (ADR-0029 §1).
+  pnpm -s players:build
   pm2 startOrReload ecosystem.config.cjs
   status
 }

@@ -123,6 +123,31 @@ export interface JobContext<P> {
   readonly log: Logger;
 }
 
+/** Spending charged to one attempt by a platform leaf (`recordCost`, ADR-0014 §4); counted once per `key`. */
+export interface AttemptCharge {
+  readonly job_id: string;
+  readonly attempt: number;
+  /** Stable for the spending it names (images: `images:<job_id>:<seq>`); a repeated key records nothing. */
+  readonly key: string;
+  readonly cost: Cost;
+}
+
+/**
+ * What `guard` throws when the attempt is no longer the live one (canceled, ended, superseded): the caller rolls its
+ * transaction back and lets the error out of `execute`, and the engine closes the attempt. Never caught by business
+ * code to go on.
+ */
+export class AttemptClosedError extends Error {
+  readonly job_id: string;
+  readonly attempt: number;
+  constructor(jobId: string, attempt: number) {
+    super(`attempt ${attempt} of Job ${jobId} is no longer alive`);
+    this.name = "AttemptClosedError";
+    this.job_id = jobId;
+    this.attempt = attempt;
+  }
+}
+
 export interface LeafContext<P> extends JobContext<P> {
   /** Fires when the attempt is canceled or its deadline passes; long work must observe it (ADR-0015 §2). */
   readonly signal: AbortSignal;
@@ -130,6 +155,24 @@ export interface LeafContext<P> extends JobContext<P> {
   addCost(micros: Micros): Promise<void>;
   /** Runs a CPU task on the thread pool, aborted with `signal` (ADR-0015 §8). */
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
+  /**
+   * Platform leaves only (ADR-0014 §4; never handed to game code through the SDK). The attempt's frozen deadline in
+   * epoch milliseconds (ADR-0015 §6), null without one: checked before an action that cannot be aborted (a paid send
+   * must finish before it).
+   */
+  readonly deadline_ms: number | null;
+  /**
+   * Platform leaves only. In the caller's transaction, locks this Job's path in the engine's lock order and confirms
+   * the attempt is still alive (not canceled, not ended, still the current attempt); otherwise throws
+   * `AttemptClosedError`. Call it first, then lock the module's own rows (jobs before the module, like the success
+   * transaction).
+   */
+  guard(tx: Tx): Promise<void>;
+  /**
+   * Platform leaves only. In the caller's transaction, adds `cost` to the named attempt unless `key` was recorded on it
+   * already; returns whether it was recorded. Rolls back with the caller.
+   */
+  recordCost(tx: Tx, charge: AttemptCharge): Promise<boolean>;
 }
 
 /**

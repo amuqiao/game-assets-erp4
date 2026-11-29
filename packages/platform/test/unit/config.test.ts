@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { ConfigError, loadConfig, moduleVariable } from "../../src/config/config.ts";
+import { isPublicHost } from "../../src/config/lan-address.ts";
 import { integerFromText } from "../../src/shared/preprocess.ts";
 
 const VALID = {
@@ -87,6 +88,70 @@ describe("loadConfig", () => {
     expect(problems({ ...VALID, ERP4_PLAY_HOST: "192.168.1.5", ERP4_PLAY_PUBLIC_HOST: "192.168.1.5:5402" })).toEqual(
       [],
     );
+  });
+
+  test("the LAN listener binds a private address only (ADR-0029 §4)", () => {
+    const lan = (host: string) =>
+      problems({ ...VALID, ERP4_PLAY_HOST: host, ERP4_PLAY_PUBLIC_HOST: "192.168.1.5:5402" });
+    for (const ok of ["192.168.1.5", "10.0.0.7", "172.16.4.2", "172.31.255.1", "fd12:3456::1"])
+      expect(lan(ok)).toEqual([]);
+    expect(lan("0.0.0.0")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be a private address/)]);
+    expect(lan("::")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be a private address/)]);
+    expect(lan("::ffff:192.168.1.5")).toEqual(["ERP4_PLAY_HOST must not be an IPv4-mapped IPv6 address"]);
+    expect(lan("::ffff:c0a8:105")).toEqual(["ERP4_PLAY_HOST must not be an IPv4-mapped IPv6 address"]);
+    for (const refused of ["169.254.10.1", "fe80::1", "127.0.0.1", "8.8.8.8", "172.32.0.1"])
+      expect(lan(refused)).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be a private address/)]);
+    expect(lan("my-laptop.local")).toEqual([expect.stringMatching(/^ERP4_PLAY_HOST must be an IP address/)]);
+  });
+
+  test("the public play host carries its port", () => {
+    const publicHost = (value: string) =>
+      problems({ ...VALID, ERP4_PLAY_HOST: "192.168.1.5", ERP4_PLAY_PUBLIC_HOST: value });
+    expect(publicHost("192.168.1.5:5402")).toEqual([]);
+    expect(publicHost("Laptop.local:5402")).toEqual([]);
+    expect(publicHost("[fd00::5]:5402")).toEqual([]);
+    expect(publicHost("192.168.1.5")).toEqual([expect.stringMatching(/^ERP4_PLAY_PUBLIC_HOST must be host:port/)]);
+    expect(publicHost("192.168.1.5:70000")).toEqual([
+      expect.stringMatching(/^ERP4_PLAY_PUBLIC_HOST has a port outside/),
+    ]);
+    expect(isPublicHost("LAPTOP.local:5402", "laptop.LOCAL:5402")).toBe(true);
+    expect(isPublicHost("laptop.local:5403", "laptop.local:5402")).toBe(false);
+  });
+
+  test("the OpenAI key is ERP4_OPENAI_API_KEY; the base URL is optional", () => {
+    const { platform } = loadConfig({
+      ...VALID,
+      ERP4_OPENAI_API_KEY: "sk-test-not-real",
+      ERP4_OPENAI_BASE_URL: "http://127.0.0.1:9/v1",
+    });
+    expect(platform.ERP4_OPENAI_API_KEY).toBe("sk-test-not-real");
+    expect(platform.ERP4_OPENAI_BASE_URL).toBe("http://127.0.0.1:9/v1");
+    expect(loadConfig(VALID).platform.ERP4_OPENAI_API_KEY).toBeUndefined();
+    expect(problems({ ...VALID, ERP4_OPENAI_BASE_URL: "ftp://x" })).toEqual([
+      expect.stringMatching(/^ERP4_OPENAI_BASE_URL is invalid/),
+    ]);
+  });
+
+  test("the old OPENAI_API_KEY is a configuration issue and never read (ADR-0039 §2)", () => {
+    const loaded = loadConfig({ ...VALID, OPENAI_API_KEY: "sk-old-name-value" });
+    expect(loaded.platform.ERP4_OPENAI_API_KEY).toBeUndefined();
+    expect(loaded.issues).toEqual([
+      {
+        code: "OPENAI_API_KEY_RENAMED",
+        title: "OpenAI 密钥用了旧变量名",
+        detail: "环境里设着 OPENAI_API_KEY，平台不读它；请改名为 ERP4_OPENAI_API_KEY",
+      },
+    ]);
+    expect(JSON.stringify(loaded.issues)).not.toContain("sk-old-name-value");
+    expect(loadConfig({ ...VALID, OPENAI_API_KEY: "" }).issues).toEqual([]);
+    expect(loadConfig(VALID).issues).toEqual([]);
+  });
+
+  test("OPENAI_CUSTOM_HEADERS refuses start-up without quoting it (ADR-0019 §2)", () => {
+    const found = problems({ ...VALID, OPENAI_CUSTOM_HEADERS: "X-Secret: s3cr3t" });
+    expect(found).toEqual([expect.stringMatching(/^OPENAI_CUSTOM_HEADERS is set/)]);
+    expect(found.join("\n")).not.toContain("s3cr3t");
+    expect(problems({ ...VALID, OPENAI_CUSTOM_HEADERS: "" })).toEqual([]);
   });
 
   test("module settings come from ERP4_<MODULE>_<KEY> and count as known variables", () => {

@@ -23,7 +23,13 @@ const app = await createApiApp({
   logger: parts.logger,
   errors: host.assembled.registry.errors,
   routes: host.assembled.routes.map((r) => r.value),
-  status: systemStatusProbe({ database: parts.database, storage: parts.storage, jobs: engine, logger: parts.logger }),
+  status: systemStatusProbe({
+    database: parts.database,
+    storage: parts.storage,
+    jobs: engine,
+    logger: parts.logger,
+    configIssues: parts.config.issues,
+  }),
 });
 await app.listen({ host: platform.ERP4_API_HOST, port: platform.ERP4_API_PORT });
 

@@ -22,8 +22,9 @@ describe("assembleHost", () => {
       engine,
     });
     expect([...host.assembled.services.keys()]).toEqual(["jobs", "games", "items", "production"]);
-    // Modules build dependencies first, ties in listing order: jobs, games, items (depends on games), production,
-    // albums; production builds no routes (the Job interface is the jobs module's), albums no service yet.
+    // Modules build dependencies first, ties by name: jobs, then games and images (both depend on jobs only), items
+    // (depends on games), then albums and play, then production (depends on images and items); production builds no
+    // routes (the Job interface is the jobs module's), albums, images and play no service yet.
     expect(host.assembled.routes.map((r) => `${r.owner} ${r.value.method} ${r.value.url}`)).toEqual([
       "module jobs GET /api/games/:game_id/jobs",
       "module jobs POST /api/games/:game_id/jobs",
@@ -37,6 +38,10 @@ describe("assembleHost", () => {
       "module games GET /api/games/:game_id/job-types",
       "module games GET /api/games/:game_id/presets",
       "module games GET /api/games/:game_id/error-codes",
+      "module images GET /api/games/:game_id/image-evidence",
+      "module images GET /api/games/:game_id/image-evidence/:evidence_id/content",
+      "module images GET /api/games/:game_id/image-settings",
+      "module images PUT /api/games/:game_id/image-settings",
       "module items POST /api/games/:game_id/items::search",
       "module items POST /api/games/:game_id/items::count",
       "module items POST /api/games/:game_id/items::import",
@@ -63,6 +68,19 @@ describe("assembleHost", () => {
       "module albums POST /api/games/:game_id/albums/:album_id/candidates::search",
       "module albums GET /api/games/:game_id/allocators",
       "module albums GET /api/games/:game_id/exporters",
+      "module play GET /api/games/:game_id/players",
+      "module play POST /api/games/:game_id/play-shares",
+      "module play GET /api/games/:game_id/play-shares",
+      "module play POST /api/games/:game_id/play-shares/:share_id([^:/]+)::revoke",
+      "module play GET /api/play/share",
+      "module play GET /api/play/content",
+      "module play GET /api/play/sources/:role",
+    ]);
+    // The gateway's routes are its group's (ADR-0013 §3); every other route is on the root scope.
+    expect(host.assembled.routes.filter((r) => r.value.group !== undefined).map((r) => r.value.group)).toEqual([
+      "play-gateway",
+      "play-gateway",
+      "play-gateway",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
       // Module types first (the albums object actions on their partitioned queues), then the games' adapted types.

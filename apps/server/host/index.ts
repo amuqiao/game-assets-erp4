@@ -15,21 +15,26 @@ import {
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
 import { gamesModule } from "@erp4/mod-games/module";
+import { imagesModule } from "@erp4/mod-images/module";
 import { itemsModule } from "@erp4/mod-items/module";
+import { playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
 import type { ModuleBuild, ModuleJobType, PlatformServices } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import { type Assembled, assemble, type HostModule } from "./assembly/assemble.ts";
 import { hostModule } from "./assembly/host-module.ts";
+import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
 
 export const MODULES: readonly HostModule[] = [
   hostModule(jobsModule, "@erp4/jobs"),
   hostModule(gamesModule, "@erp4/mod-games/module"),
   hostModule(itemsModule, "@erp4/mod-items/module"),
+  hostModule(imagesModule, "@erp4/mod-images/module"),
   hostModule(productionModule, "@erp4/mod-production/module"),
   hostModule(albumsModule, "@erp4/mod-albums/module"),
+  hostModule(playModule, "@erp4/mod-play/module"),
 ];
 
 export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame];
@@ -104,6 +109,9 @@ export function assembleHost(options: HostOptions): Host {
   });
   const modules = (options.modules ?? MODULES).map((m) => withEngine(m, engine));
   const assembled = assemble({ modules, games: options.games ?? GAMES }, options);
+  // Route groups are the host's (ADR-0013 §3): every group known, its routes under its prefix, no other route under it.
+  const groupProblems = routeGroupProblems(assembled.routes.map((r) => r.value));
+  if (groupProblems.length > 0) throw new Error(`Route groups:\n${groupProblems.map((p) => `  - ${p}`).join("\n")}`);
   // Game types run through the production module's adapters, registered under their games (not as module types).
   const production = assembled.services.get("production") as ProductionService | undefined;
   if (production === undefined && assembled.registry.games.some((g) => g.jobs.length > 0))

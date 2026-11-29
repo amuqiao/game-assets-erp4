@@ -6,8 +6,10 @@
 | --- | --- | --- |
 | `@erp4/sdk` | `defineGame`、`defineProduct`、`defineJob`、`definePreset` / `definePreference` / `defineAllocator` / `defineExporter` / `definePlayer` / `defineSchedule`、`defineErrors`、`GameFailure`；`itemRef` / `gradeRef` / `evidenceRef`（生成 `x-ref`）、`choice`（带中文标题的枚举）、`jsonSchemaOf`（zod → JSON Schema 2020-12）；`GameContext` 等类型；封闭枚举（属性类型、外观、`RefKind`……）；重导出 `z` | 游戏 `module.ts`、`src/server` |
 | `@erp4/sdk/play` | 试玩协议 `erp4.play/1`：消息类型、`playMessage`、`isPlayMessage`（浏览器可用，无依赖） | 游戏 `player/`、工作台 |
-| `@erp4/sdk/testing` | `createFakeContext`：固定输入、时间与种子，记录进度与日志，`fail` 抛 `GameFailure`；`createFakeOrchestrationContext`：另有 `step`（按序执行并记录名称）、`submitChild`（记录）、`awaitChildren`（按测试给的结局或扮演子 Job 的函数回答；必需子未成功时抛 `JOB_CHILD_FAILED`，同引擎） | 游戏单元测试 |
+| `@erp4/sdk/png` | `decodePng(bytes) → { width, height, data }`（统一 RGBA8）、`encodePng({ width, height, data, channels? })`（RGBA8 / RGB8，固定 zlib 级别 6，同像素同字节）、`PngError`（`code` 指出哪项检查不过）、`PNG_LIMITS`（宽高 1–2048、文件 ≤ 32 MiB）。解码前自写逐块预检：签名、IHDR 必须第一块且 13 字节、位深与颜色类型组合、每块 CRC、块顺序（PLTE / tRNS 在 IDAT 前、IDAT 连续、IEND 收尾且其后无字节）、未知关键块拒绝；只把 IHDR / PLTE（仅调色板图）/ IDAT / IEND 交给 fast-png（iCCP、zTXt 等辅助块从不解压）；IDAT 用 fflate `Unzlib` 按 16 KB 切片累计解压，超过 IHDR 算出的精确字节数即中止，解完必须恰好等于它（防 PNG 炸弹）；位深 < 8 的隔行图拒绝（fast-png 解不对）；调色板、tRNS、16 位由本模块并入 RGBA8（绕开 fast-png 的 RGB tRNS 缺陷）。ADR-0027 §5、ADR-0004「M4 依赖」 | 游戏 `src/server` |
+| `@erp4/sdk/testing` | `createFakeContext`：固定输入、时间与种子，记录进度与日志，`fail` 抛 `GameFailure`；`readEvidence` 按 id 返回给定证据的字节副本，未给的 id 抛 `GameFailure("EVIDENCE_EXPIRED")`（同引擎）；`createFakeOrchestrationContext`：另有 `step`（按序执行并记录名称）、`submitChild`（记录）、`awaitChildren`（按测试给的结局或扮演子 Job 的函数回答；必需子未成功时抛 `JOB_CHILD_FAILED`，同引擎） | 游戏单元测试 |
 
+- `ComputeTask.transfer?(input)`：列出要转移（不复制）给线程的输入 `ArrayBuffer`，调用方那边随即分离；每个缓冲只列一次、整块列（大缓冲的切片先复制成长度精确的独立缓冲）；任务文件用 piscina 的 `move` 把结果（类型化数组或 `ArrayBuffer`）转回（ADR-0014 §4、ADR-0026 §5）。
 - 声明的校验（重名、引用、属性类型与约束、保留参数键、错误码前缀……）在 host 装配时一次报全，见 `apps/server/host/assembly/`。
 - Job 参数显示游戏的词（ADR-0011、ADR-0033）：每个顶层参数写 `.meta({ title: "中文" })`；枚举用 `choice`，键是值、值是中文标题，推出的类型是键的联合：
 

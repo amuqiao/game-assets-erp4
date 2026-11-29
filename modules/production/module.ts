@@ -10,7 +10,7 @@ import { gameJobTypes } from "./interface/game-jobs.ts";
 
 export const productionModule = defineModule({
   name: PRODUCTION_MODULE_ID,
-  depends: ["jobs", "items"],
+  depends: ["jobs", "items", "images"],
   errors: PRODUCTION_ERRORS,
   build(ctx) {
     const types = gameJobTypes({

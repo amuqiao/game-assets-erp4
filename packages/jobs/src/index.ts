@@ -7,6 +7,8 @@ export {
   type AdmitDecision,
   type AdmitRequest,
   type AnyJobType,
+  type AttemptCharge,
+  AttemptClosedError,
   type Basis,
   type CallerPrecheck,
   type ChildOutcome,

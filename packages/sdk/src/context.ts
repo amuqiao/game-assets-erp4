@@ -17,12 +17,19 @@ export interface Evidence {
 
 /**
  * A CPU task run on the thread pool (`ctx.compute`): the module file and export the worker loads. `I` and `O` only
- * type the call; the engine (M1 step 4) owns how it runs.
+ * type the call; the engine owns how it runs.
  */
 export interface ComputeTask<I, O> {
   readonly id: string;
   readonly file: string;
   readonly export: string;
+  /**
+   * The `ArrayBuffer`s of `input` to move to the thread instead of copying (ADR-0014 §4, ADR-0026 §5): they are
+   * detached on the caller's side once the task starts, so list only buffers nothing else reads afterwards, each once
+   * and whole (copy a slice of a larger buffer into its own exact-length buffer first). The task file moves its result
+   * back with piscina's `move`.
+   */
+  readonly transfer?: (input: I) => readonly ArrayBuffer[];
   /** Phantom: never set at runtime. */
   readonly __types?: (input: I) => O;
 }

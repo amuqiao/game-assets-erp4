@@ -1,8 +1,9 @@
 // The api listener (ADR-0039 §1): platform plugins (request context, Host check, X-Client on writes, problem+json),
-// the OpenAPI document, every module's routes and the system routes. Used by the api process, the offline export
-// and http tests alike.
+// the OpenAPI document, every module's routes (grouped ones in their prefixed scopes, ADR-0013 §3) and the system
+// routes. Used by the api process, the offline export and http tests alike.
 import { createHttpServer, type ErrorRegistry, type HttpServer, type Logger, type ModuleRoute } from "@erp4/platform";
 import type { SystemStatus } from "../system-status.ts";
+import { registerModuleRoutes } from "./route-groups.ts";
 import { systemRoutes } from "./system-routes.ts";
 
 export const OPENAPI_INFO = {
@@ -20,7 +21,7 @@ export interface ApiAppOptions {
 
 export async function createApiApp(options: ApiAppOptions): Promise<HttpServer> {
   const app = await createHttpServer({ logger: options.logger, errors: options.errors, openapi: OPENAPI_INFO });
-  for (const route of [...options.routes, ...systemRoutes(app, options.status)]) app.route(route);
+  await registerModuleRoutes(app, [...options.routes, ...systemRoutes(app, options.status)]);
   await app.ready();
   return app;
 }

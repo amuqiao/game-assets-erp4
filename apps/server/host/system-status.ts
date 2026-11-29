@@ -3,7 +3,7 @@
 
 import type { JobEngine } from "@erp4/jobs";
 import { journal, MIGRATIONS_TABLE } from "@erp4/migrations";
-import type { ComponentStatus, Database, Logger } from "@erp4/platform";
+import type { ComponentStatus, Database, Logger, ProcessConfigIssue } from "@erp4/platform";
 import type pg from "pg";
 
 /** The minute task writes the heartbeat (ADR-0014 §7); three missed minutes mean the worker is down. */
@@ -22,6 +22,8 @@ export interface SystemStatusDeps {
   readonly storage: { ping(): Promise<void> };
   readonly jobs: Pick<JobEngine, "workerHeartbeats">;
   readonly logger: Logger;
+  /** Process-level configuration issues found at start-up (`loadConfig(...).issues`); none when omitted. */
+  readonly configIssues?: readonly ProcessConfigIssue[];
   readonly now?: () => Date;
 }
 
@@ -78,7 +80,7 @@ export function systemStatusProbe(deps: SystemStatusDeps): () => Promise<SystemS
       },
       // The LAN listener arrives in M4; the api refuses to start with it configured until then.
       play_gateway: { status: "DISABLED", address: null },
-      config_issues: [],
+      config_issues: (deps.configIssues ?? []).map((issue) => ({ ...issue })),
     };
   };
 }

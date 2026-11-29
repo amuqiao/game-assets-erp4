@@ -50,7 +50,8 @@ await database.transaction((tx) => engine.admit(tx, { game_id, type, params, sou
 | 取消 | 只能取消根；一个事务内按树序锁整棵树（锁后再读一遍，收进等锁期间新提交的子），未结束节点全部 CANCELED，提交后逐个 `cancelWorkflow` |
 | 人工重试 | 可指定失败链上任意节点，落到失败的根；条件更新 `(根, 尝试号, FAILED)` 开新尝试并入队 |
 | 截止时间 | 每次尝试打开时冻结 `min(打开时刻 + timeout_ms, 父尝试的截止)`，存在 `attempts.deadline`；不用 DBOS 超时 |
-| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程 |
+| `ctx.compute` | piscina（每个 worker 一个池），`signal = AbortSignal.any([cancelSignal, deadline])`，中止即终止线程；任务的 `transfer(input)` 作为 piscina 的 `transferList`（输入缓冲转移不复制），任务文件用 `move` 转回结果（ADR-0014 §4） |
+| 平台叶子合同（ADR-0014 §4，M4 第 1 步；不经 SDK 给游戏，`test/unit/contexts.test.ts` 守住） | `ctx.deadline_ms`：本尝试冻结的截止时刻（毫秒，没有为 `null`）；`ctx.guard(tx)`：在调用方事务里按引擎锁序锁本 Job 路径，尝试已取消 / 已结束 / 不再是当前尝试时抛 `AttemptClosedError`，叶子执行据此以「已关闭」结束（发送前先 `guard` 再锁本模块的行）；`ctx.recordCost(tx, { job_id, attempt, key, cost })`：在调用方事务里把费用记到指定尝试，按 `key` 去重（键不得是 `addCost` 的 `<n>:<m>` 形状），随调用方事务回滚。`test/integration/platform-leaf.test.ts` |
 | 唤醒 | `jobs.jobs` 的触发器在状态或尝试号变化的同一事务内 `pg_notify('erp4_job_changed', id)`；每进程一个 LISTEN 连接，断线重连后所有等待者复查 |
 | 对账 | 先读副本未结束的尝试，再读 DBOS 进行中的 workflow：副本在跑而 DBOS 已结束 → `JOB_LOST` 并关闭子树；副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow` |
 | 上下文 | 执行在受理请求的 `request_id` 下运行，`source = JOB`、带 `job_id`、`attempt`、`job_type`（ADR-0021 §2） |

@@ -12,7 +12,9 @@ export {
   moduleVariable,
   type PlatformConfig,
   PlatformConfigSchema,
+  type ProcessConfigIssue,
 } from "./config/config.ts";
+export { isPublicHost, lanBindProblem, publicHostProblem } from "./config/lan-address.ts";
 export {
   currentContext,
   type RequestContext,
@@ -46,6 +48,7 @@ export {
   problemOf,
 } from "./errors/problem.ts";
 export { createErrorRegistry, type ErrorRegistry } from "./errors/registry.ts";
+export { changedSources, sourceDigests } from "./files/source-digests.ts";
 export { checkIfMatch, etagOf } from "./http/etag.ts";
 export { type Page, type PageQuery, pageOf, pageOffset, pageResult } from "./http/list.ts";
 export { isLoopbackHost, type LocalAccessOptions, localAccessPlugin } from "./http/local-access.ts";

@@ -23,8 +23,13 @@ export type ZodRoute<S extends FastifyZodOpenApiSchema> = RouteOptions<
   FastifyZodOpenApiTypeProvider
 >;
 
-/** Declares a route; identity at runtime, typed so the handler sees what the schemas parse. */
-export function defineRoute<const S extends FastifyZodOpenApiSchema>(route: ZodRoute<S> & { schema: S }): ModuleRoute {
+/**
+ * Declares a route; identity at runtime, typed so the handler sees what the schemas parse. `group` names the route
+ * group the host registers it in (ADR-0013 §3); its `url` is still the full path.
+ */
+export function defineRoute<const S extends FastifyZodOpenApiSchema>(
+  route: ZodRoute<S> & { schema: S; readonly group?: string },
+): ModuleRoute {
   return route as unknown as ModuleRoute;
 }
 
