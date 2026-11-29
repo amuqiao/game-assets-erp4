@@ -5,6 +5,7 @@
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
 // bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
+// M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
 
 type Job = components["schemas"]["Job"];
@@ -13,9 +14,14 @@ type Album = components["schemas"]["Album"];
 type AlbumRowPage = components["schemas"]["AlbumRowPage"];
 type AlbumCells = components["schemas"]["AlbumCells"];
 type ImageSettings = components["schemas"]["ImageSettings"];
+type Schedule = components["schemas"]["Schedule"];
+type ScheduleInput = components["schemas"]["ScheduleInput"];
+type SchedulePage = components["schemas"]["SchedulePage"];
+type TrashEntryPage = components["schemas"]["TrashEntryPage"];
+type BatchResult = components["schemas"]["BatchResult"];
 type Slot = { readonly name: string; readonly requirements: { product_id: string; count: number }[] };
 
-export type SeedMethod = "GET" | "POST" | "PUT";
+export type SeedMethod = "GET" | "POST" | "PUT" | "DELETE";
 
 /** One api answer: the parsed body and the entity tag when there is one. */
 export interface SeedResponse {
@@ -73,7 +79,8 @@ async function call(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const parsed: unknown = await response.json();
+  // 204（删除成功）没有响应体。
+  const parsed: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const problem = parsed as { code?: string; title?: string };
     throw new Error(`${method} ${path} 失败（HTTP ${response.status} ${problem.code ?? ""}）：${problem.title ?? ""}`);
@@ -127,8 +134,12 @@ const at = (ids: readonly string[], index: number, what: string): string => {
   return id;
 };
 
-/** card-lab: draws of every element, combos of two cards, decks with and without an extra card, one batch draw. */
-export async function seedCardLab(client: SeedClient): Promise<void> {
+/**
+ * card-lab: draws of every element, combos of two cards, decks with and without an extra card, one batch draw, the
+ * curve album; then the trash (M5: a deleted album and deleted items) and the schedules (M5: a restocking schedule
+ * triggered once, and a one-off schedule).
+ */
+export async function seedCardLab(client: SeedClient, now: Date = new Date()): Promise<void> {
   const game = "card-lab";
   const draw = async (key: string, params: Record<string, unknown>) =>
     client.outputs(game, await client.run(game, key, "card.draw", params));
@@ -164,6 +175,8 @@ export async function seedCardLab(client: SeedClient): Promise<void> {
   });
 
   await seedCurveAlbum(client, [at(mixed, 1, "混抽"), at(mixed, 2, "混抽")]);
+  await seedCardLabTrash(client);
+  await seedCardLabSchedules(client, now);
 }
 
 export const SEED_ALBUM = "种子册·档位曲线";
@@ -255,6 +268,125 @@ export async function seedCurveAlbum(client: SeedClient, byHand: readonly [strin
     ],
     byHand,
   });
+}
+
+export const TRASH_ALBUM = "种子册·已删除";
+
+/**
+ * card-lab 的回收站数据（M5）：抽 3 张卡、用前两张做一个组合；建一册把第 3 张放进格里，删册；再一批删掉组合与 3 张卡
+ * （I9，服务端先删产物后删来源）。于是回收站里有一册（单独恢复时列出被清空的格）和一条来源链。可重复运行：这批卡已不在
+ * 库里（已删或已清除）就整步跳过；册已在回收站就不再建。用户从回收站恢复过的，再跑一次会重新删掉。
+ */
+export async function seedCardLabTrash(client: SeedClient): Promise<void> {
+  const game = "card-lab";
+  const cards = await client.outputs(game, await client.run(game, "draw-trash", "card.draw", { seed: 61, count: 3 }));
+  if (cards.length === 0) {
+    client.log(`  ${game} 待删的卡已不在库里，跳过回收站数据`);
+    return;
+  }
+  const combo = await client.outputs(
+    game,
+    await client.run(game, "combo-trash", "combo.make", {
+      title: "待删双卡",
+      lead: at(cards, 0, "待删的卡"),
+      support: at(cards, 1, "待删的卡"),
+    }),
+  );
+  // 先删册：册不再持有第 3 张卡，这批件才能删。
+  await seedTrashAlbum(client, at(cards, 2, "待删的卡"));
+  const ids = [...combo, ...cards];
+  const { results } = (await client.request(game, "POST", "/items:batch-delete", { item_ids: ids }))
+    .body as BatchResult;
+  const refused = results.filter((r) => r.status !== 204);
+  if (refused.length > 0)
+    throw new Error(
+      `批量删除有 ${refused.length} 件失败：${refused.map((r) => `${r.id} ${r.problem?.code ?? r.status}`).join("、")}`,
+    );
+  client.log(`  ${game} 已删除 ${ids.length} 件进回收站`);
+}
+
+/** 回收站里的那一册：已在回收站则跳过；否则找回或新建，空册时把 `item` 放进第一格，再删除（If-Match）。 */
+async function seedTrashAlbum(client: SeedClient, item: string): Promise<void> {
+  const game = "card-lab";
+  const name = TRASH_ALBUM;
+  const trashed = (await client.request(game, "GET", `/trash-entries?kind=ALBUM&q=${encodeURIComponent(name)}`))
+    .body as TrashEntryPage;
+  if (trashed.items.some((entry) => entry.title === name)) {
+    client.log(`  ${game} 册「${name}」已在回收站`);
+    return;
+  }
+  const found = (await client.request(game, "GET", `/albums?q=${encodeURIComponent(name)}&page_size=50`))
+    .body as AlbumRowPage;
+  const albumId =
+    found.items.find((row) => row.name === name)?.id ??
+    (
+      (
+        await client.request(game, "POST", "/albums", {
+          name,
+          slots: [{ name: "第 1 关", requirements: [{ product_id: "card", count: 2 }] }],
+        })
+      ).body as Album
+    ).id;
+  const { cells } = (await client.request(game, "GET", `/albums/${albumId}/cells`)).body as AlbumCells;
+  const first = cells[0];
+  if (first !== undefined && cells.every((c) => c.item === null))
+    await client.request(game, "POST", `/albums/${albumId}:set-cells`, {
+      changes: [{ cell_id: first.id, expected_item_id: null, item_id: item }],
+    });
+  const head = await client.request(game, "GET", `/albums/${albumId}`);
+  if (head.etag === null) throw new Error(`GET /api/games/${game}/albums/${albumId} 没有 ETag`);
+  await client.request(game, "DELETE", `/albums/${albumId}`, undefined, { "If-Match": head.etag });
+  client.log(`  ${game} 册「${name}」已删除进回收站`);
+}
+
+export const RESTOCK_SCHEDULE = "种子定时·卡牌补货";
+export const ONCE_SCHEDULE = "种子定时·一次性抽卡";
+
+/** 一次性定时的执行时刻：`now` 之后 7 天，取整到分钟（ONCE 须是整分钟、在一年内）。 */
+export function onceAt(now: Date): string {
+  const at = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  at.setUTCSeconds(0, 0);
+  return at.toISOString();
+}
+
+/**
+ * card-lab 的定时（M5）：补货定时（每天 9 点，卡少于 40 张时抽 5 张），立即执行一次（S10，固定防重键，重跑只重放），
+ * 让执行记录与 Job 有数据；一次性定时（7 天后抽 3 张火卡）。按名称找回，已存在就不再建。
+ */
+export async function seedCardLabSchedules(client: SeedClient, now: Date): Promise<void> {
+  const game = "card-lab";
+  const restock = await seedSchedule(client, game, {
+    name: RESTOCK_SCHEDULE,
+    rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
+    job: { type: "card.draw", params: { seed: 71, count: 5 } },
+    condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 40 },
+  });
+  const triggered = (
+    await client.request(game, "POST", `/schedules/${restock}:trigger`, undefined, {
+      "Idempotency-Key": seedKey(game, `schedule-trigger:${restock}`),
+    })
+  ).body as Job;
+  const job = await client.wait(game, triggered);
+  client.log(`  ${game} 定时「${RESTOCK_SCHEDULE}」立即执行：Job ${job.id} 产出 ${job.outputs.count} 件`);
+  await seedSchedule(client, game, {
+    name: ONCE_SCHEDULE,
+    rule: { kind: "ONCE", at: onceAt(now) },
+    job: { type: "card.draw", params: { seed: 81, count: 3, element: "fire" } },
+  });
+}
+
+/** 一个用户定时：按名称找回或新建，返回 id。 */
+async function seedSchedule(client: SeedClient, game: string, input: ScheduleInput): Promise<string> {
+  const found = (await client.request(game, "GET", `/schedules?q=${encodeURIComponent(input.name)}&page_size=50`))
+    .body as SchedulePage;
+  const existing = found.items.find((row) => row.name === input.name);
+  if (existing !== undefined) {
+    client.log(`  ${game} 定时「${input.name}」已存在`);
+    return existing.id;
+  }
+  const created = (await client.request(game, "POST", "/schedules", input)).body as Schedule;
+  client.log(`  ${game} 定时「${input.name}」已新建`);
+  return created.id;
 }
 
 export const FAKE_IMAGE_PROVIDER = { provider: "FAKE", default_model: "fake-flat" } as const;

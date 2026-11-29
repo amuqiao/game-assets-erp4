@@ -4,12 +4,18 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import {
   BEAD_BUS_ALBUM,
   httpSeedClient,
+  ONCE_SCHEDULE,
+  onceAt,
+  RESTOCK_SCHEDULE,
   SEED_ALBUM,
   SEEDS,
   seedBeadBus,
+  seedCardLabSchedules,
+  seedCardLabTrash,
   seedCurveAlbum,
   seedExample,
   seedFakeImageProvider,
+  TRASH_ALBUM,
 } from "../../src/seed.ts";
 
 const API = "http://127.0.0.1:5998";
@@ -354,4 +360,182 @@ test("bead-bus: themes → artworks → levels for positions 1–3 → album all
     `  bead-bus 册「${BEAD_BUS_ALBUM}」已存在`,
     `  bead-bus 册「${BEAD_BUS_ALBUM}」已发布，跳过分配`,
   ]);
+});
+
+/** card-lab 回收站数据看到的 api：Job 交给默认处理器；产出按 Job 给 3 张卡或 1 个组合，删掉的不再列出。 */
+function trashApi(options: { refuse?: string } = {}) {
+  const state = {
+    deleted: new Set<string>(),
+    albumCreated: 0,
+    albumInTrash: false,
+    setCells: [] as unknown[],
+    albumDeletes: [] as (string | null)[],
+    batches: [] as string[][],
+  };
+  const base = "/api/games/card-lab";
+  server.use(
+    // 按路径分派：msw 的路径模式会把 `:verb` 当成路径参数。
+    http.all(`${API}${base}/*`, async ({ request }) => {
+      const url = new URL(request.url);
+      const route = `${request.method} ${url.pathname.slice(base.length)}`;
+      switch (route) {
+        case "POST /items:search": {
+          const body = (await request.json()) as { producer_job_id: string[] };
+          // 默认处理器不按防重键重放，产出按提交时的键给固定的 id。
+          const key = submissions[Number(body.producer_job_id[0]?.slice("job-".length)) - 1]?.key;
+          const ids = key === "seed-v1:card-lab:draw-trash" ? ["card-a", "card-b", "card-c"] : ["combo"];
+          const items = ids.filter((id) => !state.deleted.has(id)).map((id) => ({ id }));
+          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 200 });
+        }
+        case "GET /trash-entries": {
+          expect(url.searchParams.get("kind")).toBe("ALBUM");
+          const items = state.albumInTrash ? [{ kind: "ALBUM", id: "album-t", title: TRASH_ALBUM }] : [];
+          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
+        }
+        case "GET /albums":
+          return HttpResponse.json({ items: [], total: 0, page: 1, page_size: 50 });
+        case "POST /albums":
+          state.albumCreated += 1;
+          return HttpResponse.json({ id: "album-t", name: TRASH_ALBUM, revision: 0 }, { status: 201 });
+        case "GET /albums/album-t/cells":
+          return HttpResponse.json({
+            cells: [
+              { id: "c0", item: null },
+              { id: "c1", item: null },
+            ],
+            actions: {},
+          });
+        case "POST /albums/album-t:set-cells":
+          state.setCells.push(await request.json());
+          return HttpResponse.json({ cells: [] });
+        case "GET /albums/album-t":
+          return HttpResponse.json({ id: "album-t", state: "DRAFT", revision: 1 }, { headers: { ETag: '"rev-1"' } });
+        case "DELETE /albums/album-t":
+          state.albumDeletes.push(request.headers.get("if-match"));
+          state.albumInTrash = true;
+          return new HttpResponse(null, { status: 204 });
+        case "POST /items:batch-delete": {
+          const { item_ids } = (await request.json()) as { item_ids: string[] };
+          state.batches.push(item_ids);
+          const results = item_ids.map((id) => {
+            if (id === options.refuse)
+              return {
+                id,
+                status: 409,
+                problem: {
+                  type: "about:blank",
+                  title: "被持有",
+                  status: 409,
+                  code: "ITEM_HAS_HOLDERS",
+                  request_id: "r",
+                },
+              };
+            state.deleted.add(id);
+            return { id, status: 204 };
+          });
+          return HttpResponse.json({ results }, { status: 207 });
+        }
+        default:
+          // Job 的提交与查询交给默认处理器。
+          if (route.startsWith("POST /jobs") || route.startsWith("GET /jobs/")) return undefined;
+          throw new Error(`unexpected ${route}`);
+      }
+    }),
+  );
+  return state;
+}
+
+test("card-lab trash: a combo of two drawn cards, an album holding the third deleted first, then one batch delete", async () => {
+  const state = trashApi();
+  const log: string[] = [];
+  await seedCardLabTrash(client(log));
+  expect(submissions.map((s) => [s.key, s.type, s.params])).toEqual([
+    ["seed-v1:card-lab:draw-trash", "card.draw", { seed: 61, count: 3 }],
+    ["seed-v1:card-lab:combo-trash", "combo.make", { title: "待删双卡", lead: "card-a", support: "card-b" }],
+  ]);
+  expect(state.albumCreated).toBe(1);
+  expect(state.setCells).toEqual([{ changes: [{ cell_id: "c0", expected_item_id: null, item_id: "card-c" }] }]);
+  expect(state.albumDeletes).toEqual(['"rev-1"']);
+  expect(state.batches).toEqual([["combo", "card-a", "card-b", "card-c"]]);
+
+  // 再跑一次：卡已不在库里，整步跳过（Job 只按防重键重放）。
+  await seedCardLabTrash(client(log));
+  expect(state.albumCreated).toBe(1);
+  expect(state.batches).toHaveLength(1);
+  expect(log.slice(-1)).toEqual(["  card-lab 待删的卡已不在库里，跳过回收站数据"]);
+});
+
+test("card-lab trash: an album already in the trash is not made again; a refused delete stops the seed", async () => {
+  const state = trashApi({ refuse: "card-b" });
+  state.albumInTrash = true;
+  await expect(seedCardLabTrash(client())).rejects.toThrow("批量删除有 1 件失败：card-b ITEM_HAS_HOLDERS");
+  expect(state.albumCreated).toBe(0);
+  expect(state.albumDeletes).toEqual([]);
+});
+
+/** card-lab 定时看到的 api：按名称查、建、立即执行（同一防重键重放同一个 Job）。 */
+function schedulesApi() {
+  const state = {
+    created: [] as { name: string }[],
+    triggers: [] as (string | null)[],
+  };
+  const base = "/api/games/card-lab";
+  server.use(
+    http.all(`${API}${base}/schedules*`, async ({ request }) => {
+      const url = new URL(request.url);
+      const route = `${request.method} ${url.pathname.slice(base.length)}`;
+      if (route === "GET /schedules") {
+        const q = url.searchParams.get("q");
+        const items = state.created.map((s, i) => ({ id: `sch-${i + 1}`, name: s.name })).filter((s) => s.name === q);
+        return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
+      }
+      if (route === "POST /schedules") {
+        const body = (await request.json()) as { name: string };
+        state.created.push(body);
+        return HttpResponse.json({ id: `sch-${state.created.length}`, name: body.name }, { status: 201 });
+      }
+      if (route === "POST /schedules/sch-1:trigger") {
+        state.triggers.push(request.headers.get("idempotency-key"));
+        return HttpResponse.json(job("job-t", "SUCCEEDED", "card.draw", {}), {
+          status: state.triggers.length === 1 ? 202 : 200,
+        });
+      }
+      throw new Error(`unexpected ${route}`);
+    }),
+  );
+  return state;
+}
+
+test("card-lab schedules: a restocking schedule triggered once and a one-off schedule; a second run only replays", async () => {
+  const state = schedulesApi();
+  const now = new Date("2026-11-30T08:15:42.123Z");
+  const log: string[] = [];
+  await seedCardLabSchedules(client(log), now);
+  expect(state.created).toEqual([
+    {
+      name: RESTOCK_SCHEDULE,
+      rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
+      job: { type: "card.draw", params: { seed: 71, count: 5 } },
+      condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 40 },
+    },
+    {
+      name: ONCE_SCHEDULE,
+      rule: { kind: "ONCE", at: "2026-12-07T08:15:00.000Z" },
+      job: { type: "card.draw", params: { seed: 81, count: 3, element: "fire" } },
+    },
+  ]);
+  expect(state.triggers).toEqual(["seed-v1:card-lab:schedule-trigger:sch-1"]);
+
+  await seedCardLabSchedules(client(log), new Date("2026-12-01T00:00:00Z"));
+  expect(state.created).toHaveLength(2);
+  expect(state.triggers).toEqual(Array(2).fill("seed-v1:card-lab:schedule-trigger:sch-1"));
+  expect(log.slice(-3)).toEqual([
+    `  card-lab 定时「${RESTOCK_SCHEDULE}」已存在`,
+    `  card-lab 定时「${RESTOCK_SCHEDULE}」立即执行：Job job-t 产出 2 件`,
+    `  card-lab 定时「${ONCE_SCHEDULE}」已存在`,
+  ]);
+});
+
+test("a one-off schedule runs seven days later on a whole minute", () => {
+  expect(onceAt(new Date("2026-02-25T23:59:59.999Z"))).toBe("2026-03-04T23:59:00.000Z");
 });
