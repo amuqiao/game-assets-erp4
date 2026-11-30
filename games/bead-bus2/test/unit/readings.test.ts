@@ -1,16 +1,19 @@
 // 难度读数（B2-0008 §1–§4、B2-0009 §3）：精测与按定义的朴素递归逐值相等（车位压力从 1 往上、关键步数、安全占比、
 // 决策点、盲发、陷阱、可见贪心与全枚举的随机胜率）；快档是精测的结构部分；预算用完是未知（null），不给部分值；
-// 三态区分；同输入同输出。
+// 三态区分；同输入同输出；跨评估复用（ReadingsMemo）在一串逐步改动的关上与每次从头算逐值相同，预算紧时只会更常已知。
 import { describe, expect, test } from "vitest";
 import {
   analyze,
   Board,
   blindAlong,
+  type CarSpec,
   dockPressure,
   preciseReadings,
   quickReadings,
+  ReadingsMemo,
   type RuleCore,
   rollouts,
+  SplitMix64,
 } from "../../src/shared/index.ts";
 import { coreOf, layout, level, randomLevel, type TestLevel } from "./support/levels.ts";
 
@@ -236,6 +239,50 @@ describe("readings", () => {
     expect(limited.exact).toBe(false);
     const core = coreOf(small(3));
     expect(limited.readings.pRand).toBe(rollouts(core, core.initial(), 64, 5));
+  });
+
+  test("the readings memo reused across a chain of edited levels agrees with fresh readings", () => {
+    // Each step moves one car to another place (like the hardening operations), so consecutive levels share long
+    // column suffixes and the memo's tables are partly valid. With a large budget both are exact and must be equal;
+    // with a tight budget every reading the fresh run knows, the memo run knows with the same value.
+    let compared = 0;
+    let moreKnown = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const lv = small(seed);
+      const rng = new SplitMix64(BigInt(seed) * 7919n);
+      let columns: CarSpec[][] = lv.columns.map((c) => [...c]);
+      const roomy = new ReadingsMemo();
+      const tight = new ReadingsMemo();
+      for (let step = 0; step < 25; step++) {
+        const board = Board.of({ ...layout(lv), columns });
+        const fresh = quickReadings(board, { nodeBudget: 1_000_000 });
+        expect(quickReadings(board, { nodeBudget: 1_000_000, memo: roomy }), `seed ${seed} step ${step}`).toEqual({
+          ...fresh,
+          nodes: expect.any(Number),
+        });
+        const freshTight = quickReadings(board, { nodeBudget: 40 });
+        const memoTight = quickReadings(board, { nodeBudget: 40, memo: tight });
+        if (freshTight.status !== "BUDGET_EXHAUSTED") expect(memoTight.status).toBe(freshTight.status);
+        if (freshTight.status === "SOLVED" && memoTight.status === "SOLVED") {
+          for (const [key, value] of Object.entries(freshTight.readings))
+            if (value !== null) expect(memoTight.readings[key as keyof typeof memoTight.readings]).toBe(value);
+          if (!freshTight.exact && memoTight.exact) moreKnown++;
+        }
+        compared++;
+        // Move one car: take it out of its column and put it somewhere in a (possibly other) column (on fresh arrays,
+        // as the hardening does; the memo keeps its own copy either way).
+        columns = columns.map((c) => [...c]);
+        const from = rng.below(columns.length);
+        const source = columns[from] as CarSpec[];
+        if (source.length <= 1) continue;
+        const [car] = source.splice(rng.below(source.length), 1) as [CarSpec];
+        const to = rng.below(columns.length);
+        const target = columns[to] as CarSpec[];
+        target.splice(rng.below(target.length + 1), 0, car);
+      }
+    }
+    expect(compared).toBeGreaterThan(500);
+    console.info("readings memo: tight-budget evaluations made exact only by reuse", moreKnown);
   });
 
   test("the same input gives the same readings", () => {

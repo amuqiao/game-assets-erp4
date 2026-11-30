@@ -15,7 +15,7 @@ import { buildBase } from "../layouts/build.ts";
 import { NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
-import { blindAlong, quickReadings, type StructuralReadings } from "../solver/readings.ts";
+import { blindAlong, quickReadings, ReadingsMemo, type StructuralReadings } from "../solver/readings.ts";
 import { coreFor, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
 import { STREAMS } from "../spec/streams.ts";
@@ -137,12 +137,14 @@ export function harden(input: HardenInput): HardenResult {
   let best: { ev: Evaluated; start: number; baseLoss: number } | null = null;
   let starts = 0;
   let unknownBases = 0;
+  // 同一候选的各次评估共用胜负表与车位压力起点（只复用已证完的结论，见 readings.ts 文件头）。
+  const memo = new ReadingsMemo();
 
   const evaluate = (arr: Arrangement): Evaluated | "UNKNOWN" | "CONSTRAINT" => {
     const board = new Board(geometry, arr.columns());
     const witness = arr.witness();
     if (spec.blindMax !== null && blindAlong(coreFor(board), witness) > spec.blindMax) return "CONSTRAINT";
-    const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness });
+    const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness, memo });
     if (r.status !== "SOLVED") throw new Error(`harden: a level whose witness wins reads as ${r.status}`);
     const values = { dock_pressure: r.readings.dockPressure, critical: r.readings.critical };
     const loss = lossOf(values, targets, spec, "quick", cars);
