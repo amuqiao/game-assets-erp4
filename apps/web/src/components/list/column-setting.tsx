@@ -1,5 +1,6 @@
 // Column visibility (ADR-0034 §2, white-listed in ADR-0032 §2): a 「列」 button opening the list of the table's optional
-// columns; hidden columns are kept in this browser under a key that carries the game id (ADR-0031 §3). Off in the card
+// columns. Until the user chooses, the list shows its default columns; a choice is the full set of shown columns, kept
+// in this browser under a key that carries the game id (ADR-0031 §3), and 「恢复默认」 forgets it. Off in the card
 // view, where there are no columns.
 import { SettingOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Flex, Popover, Tooltip } from "antd";
@@ -12,40 +13,51 @@ export interface ColumnChoice {
 
 export interface ColumnSettingProps {
   readonly columns: readonly ColumnChoice[];
-  readonly hidden: readonly string[];
-  readonly onChange: (hidden: string[]) => void;
+  readonly shown: readonly string[];
+  readonly onChange: (shown: string[]) => void;
+  readonly onReset: () => void;
   readonly disabled?: boolean;
 }
 
-const storageKey = (key: string) => `erp4:hidden-columns:${key}`;
+const storageKey = (key: string) => `erp4:shown-columns:${key}`;
 
-function readHidden(key: string): string[] {
+function readShown(key: string): string[] | null {
   const raw = localStorage.getItem(storageKey(key));
-  if (raw === null) return [];
+  if (raw === null) return null;
   const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed) || !parsed.every((entry) => typeof entry === "string"))
-    throw new Error(`hidden columns of ${key} are not a list of keys`);
+    throw new Error(`shown columns of ${key} are not a list of keys`);
   return parsed;
 }
 
-/** The hidden columns of a list in this browser: read when the list (`key`) changes, written on change. */
-export function useHiddenColumns(key: string): [string[], (hidden: string[]) => void] {
-  const [state, setState] = useState(() => ({ key, hidden: readHidden(key) }));
+/**
+ * The shown columns of a list in this browser: the user's choice, read when the list (`key`) changes, or `defaults`
+ * while there is none. Returns the shown columns, a setter that stores a choice and a reset that forgets it.
+ */
+export function useShownColumns(
+  key: string,
+  defaults: readonly string[],
+): [readonly string[], (shown: string[]) => void, () => void] {
+  const [state, setState] = useState(() => ({ key, chosen: readShown(key) }));
   let current = state;
   if (state.key !== key) {
-    current = { key, hidden: readHidden(key) };
+    current = { key, chosen: readShown(key) };
     setState(current);
   }
   return [
-    current.hidden,
-    (hidden) => {
-      localStorage.setItem(storageKey(key), JSON.stringify(hidden));
-      setState({ key, hidden });
+    current.chosen ?? defaults,
+    (shown) => {
+      localStorage.setItem(storageKey(key), JSON.stringify(shown));
+      setState({ key, chosen: shown });
+    },
+    () => {
+      localStorage.removeItem(storageKey(key));
+      setState({ key, chosen: null });
     },
   ];
 }
 
-export function ColumnSetting({ columns, hidden, onChange, disabled = false }: ColumnSettingProps) {
+export function ColumnSetting({ columns, shown, onChange, onReset, disabled = false }: ColumnSettingProps) {
   const button = (
     <Button icon={<SettingOutlined />} disabled={disabled} aria-label="列">
       列
@@ -67,17 +79,26 @@ export function ColumnSetting({ columns, hidden, onChange, disabled = false }: C
           {columns.map((column) => (
             <Checkbox
               key={column.key}
-              checked={!hidden.includes(column.key)}
+              checked={shown.includes(column.key)}
               onChange={(event) =>
-                onChange(event.target.checked ? hidden.filter((key) => key !== column.key) : [...hidden, column.key])
+                onChange(
+                  columns
+                    .map((c) => c.key)
+                    .filter((key) => (key === column.key ? event.target.checked : shown.includes(key))),
+                )
               }
             >
               {column.title}
             </Checkbox>
           ))}
-          <Button size="small" type="link" style={{ alignSelf: "flex-start", padding: 0 }} onClick={() => onChange([])}>
-            全部显示
-          </Button>
+          <Flex gap="small">
+            <Button size="small" type="link" style={{ padding: 0 }} onClick={() => onChange(columns.map((c) => c.key))}>
+              全部显示
+            </Button>
+            <Button size="small" type="link" style={{ padding: 0 }} onClick={onReset}>
+              恢复默认
+            </Button>
+          </Flex>
         </Flex>
       }
     >

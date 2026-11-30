@@ -3,8 +3,9 @@
 // product (I2) as a table (attribute columns from the product's declarations, sortable headers) or as cards. A row or a
 // card opens the item in the detail drawer (`open=item:<id>`); sources open inside the same drawer with a way back.
 // Rows and cards can be selected across pages: the batch bar compares 2–4 of them, exports their attribute sheet as
-// CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 hides attribute columns, kept in this browser;
-// 「常用视图」 keeps named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
+// CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 picks the
+// attribute columns (the product's summary attributes until the user chooses), kept in this browser; 「常用视图」 keeps
+// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
@@ -12,11 +13,11 @@ import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
-import { attributeColumn, attributeColumnKey } from "../../components/item/attribute-column.tsx";
+import { attributeColumn, attributeColumnKey, listAttributes } from "../../components/item/attribute-column.tsx";
 import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
-import { ColumnSetting, useHiddenColumns } from "../../components/list/column-setting.tsx";
+import { ColumnSetting, useShownColumns } from "../../components/list/column-setting.tsx";
 import { FilterChips } from "../../components/list/filter-chips.tsx";
 import { SavedViews } from "../../components/list/saved-views.tsx";
 import { Toolbar } from "../../components/list/toolbar.tsx";
@@ -92,7 +93,8 @@ export function ItemsPage() {
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
   const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
   const selection = useSelection<ItemRow>(`${product?.id}`, items.data?.items ?? [], (row) => row.id);
-  const [hidden, setHidden] = useHiddenColumns(`${gameId}:items:${product?.id ?? ""}`);
+  const listed = product === undefined ? { attributes: [], defaults: [] } : listAttributes(product);
+  const [shown, setShown, resetShown] = useShownColumns(`${gameId}:items:${product?.id ?? ""}`, listed.defaults);
   const drawer = useDrawerHistory(
     openId !== undefined,
     (next, options) =>
@@ -158,8 +160,8 @@ export function ItemsPage() {
       nowrap: true,
       render: (_, row) => <GradeTag grade={row.grade} ladder={ladder.data} />,
     },
-    ...product.attributes
-      .filter((attr) => attr.name !== product.title_attribute && !hidden.includes(attr.name))
+    ...listed.attributes
+      .filter((attr) => shown.includes(attr.name))
       .map((attr) => ({
         ...attributeColumn<ItemRow>(attr),
         ...(attr.type === "LIST" ? {} : sorted(attributeColumnKey(attr.name))),
@@ -275,11 +277,10 @@ export function ItemsPage() {
           view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
           columns={
             <ColumnSetting
-              columns={product.attributes
-                .filter((attr) => attr.name !== product.title_attribute)
-                .map((attr) => ({ key: attr.name, title: attr.title }))}
-              hidden={hidden}
-              onChange={setHidden}
+              columns={listed.attributes.map((attr) => ({ key: attr.name, title: attr.title }))}
+              shown={shown}
+              onChange={setShown}
+              onReset={resetShown}
               disabled={view === "card"}
             />
           }
