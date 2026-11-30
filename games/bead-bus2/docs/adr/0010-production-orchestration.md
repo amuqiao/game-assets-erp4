@@ -1,6 +1,6 @@
 # B2-0010：生产编排
 
-- 状态：草稿 v2（代码未改；准入颜色核对与不可达策略已按 2026-11-30 裁定 R19、R21 修订）
+- 状态：草稿 v2（代码未改；不可达策略按 R19；出关时取 N 并现算合并按 R28–R30 修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -20,7 +20,7 @@
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
 | `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 默认 | 登记主题（[B2-0005](0005-artwork-data.md) §1） |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`colors?`（规整颜色数 N，缺省由种子取）；买 2 挑 1 |
+| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`；买 2 挑 1；画作只存原件（R28） |
 | `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 凭证据重选 |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；产出 1–3 件关卡 |
 | `bead_bus2.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 2 个种子，一个 compute 任务内按序号串行 |
@@ -55,7 +55,7 @@
 
 | 步 | 输入 → 输出 | 失败 |
 | --- | --- | --- |
-| ① 准入 | 画作 PNG + 规格 → 网格、预设尺寸、特征（[B2-0006](0006-artwork-features.md)）、车队（[B2-0007](0007-generation.md) §1）、规格解析结果（Smax 取默认值后的最终值；列数按尺寸固定）、上限对照与策略决定 | 规格不合法 → `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、颜色数不在该预设区间，或规格限定了颜色区间而画作实际颜色数不在其内（R21）→ `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（不可重试，`detail` 逐条：「画作 9 色，规格要求 6–8 色」）；`reject` 策略触发 → `BEAD_BUS2_SPEC_UNREACHABLE`（不可重试） |
+| ① 准入 | 画作 PNG + 规格 → 由根种子取 N（规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]，R30）→ 按 B2-0005 §4.1 合并到 N（现算，明细进报告，R28）→ 网格、预设尺寸、特征（[B2-0006](0006-artwork-features.md)）、车队（[B2-0007](0007-generation.md) §1）、规格解析结果（Smax 取默认值后的最终值；列数按尺寸固定）、上限对照与策略决定 | 规格不合法 → `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、颜色数不在该预设区间，或画作实际颜色数低于规格颜色区间下限（只能往下合并，R28）→ `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（不可重试，`detail` 逐条：「画作 5 色，规格要求至少 6 色」）；`reject` 策略触发 → `BEAD_BUS2_SPEC_UNREACHABLE`（不可重试） |
 | ② 构造与加难（build） | 网格 + 车队 + 规格 + 2 个种子 → 每个种子一个候选：关卡、见证、快档读数、损失、评估次数、撤回次数与原因计数 | 构造失败记 `BASE_UNBUILDABLE`（候选级，不使 Job 失败）；抛错即子 Job 失败 |
 | ② 精测（measure） | 一个候选 → 精测读数（[B2-0008](0008-metrics-and-specs.md) §4） | 见证重放不赢即抛错（上游缺陷） |
 | ③ 挑选 | 全部候选 → 前 `count` 名 | 排序键 (命中, 有精测读数, 损失, 中心距离, 种子序号)；只有精测能命中 |

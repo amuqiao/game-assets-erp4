@@ -77,7 +77,8 @@
 | | `spec_key`、`spec_digest` | STRING | 规格名与规格内容摘要（规格可内联，[B2-0010](0010-production-orchestration.md)） |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
-| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | |
+| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N |
+| | `colors_source` | INTEGER | 画作原件的颜色数（合并前，R28） |
 | | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的单车上限 Smax 与实际最大最小座位 |
 | | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
