@@ -80,23 +80,24 @@
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33） |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
-| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；尺寸、车数、颜色、珠子数是「累」（[B2-0008](0008-metrics-and-specs.md) §1.3） |
-| | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度），「累」 |
+| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；规模量只记录（[B2-0008](0008-metrics-and-specs.md) §1.3） |
+| | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度） |
 | | `colors_source` | INTEGER | 画作原件的颜色数（合并前，R28） |
 | | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的单车上限 Smax 与实际最大最小座位 |
 | | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
-| 难 | `l1_win_rate` | DECIMAL（0–1，可选） | L1 可见贪心胜率（精确，[B2-0008](0008-metrics-and-specs.md) §1.1） |
-| | `l2_win_rate` | DECIMAL（0–1，可选） | L2 普通玩家胜率（精测 512 局的估计）；规格目标、定档的依据 |
+| 难度 | `l2_win_rate` | DECIMAL（0–1，三位小数，可选） | L2 普通玩家胜率（精测 512 局的估计，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §1.1） |
 | | `l2_games` | INTEGER | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
+| | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
 | | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |
+| | `l2_step_error` | DECIMAL（0–1，可选） | 每步失误率 `1 − l2_win_rate^(1 / decisions)`，诊断 |
 | 错误成本 | `fatal_share` | DECIMAL（0–1，可选） | 决策点上致命发车的平均占比（= 1 − 安全占比） |
 | | `trap_depth`、`trap_depth_max` | INTEGER（可选） | 致命一步之后到卡死的步数（中位数、最大值）；没有致命发车不写 |
 | 结构 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写；`dock_slack_min` 约束的依据 |
 | | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
-| | `p_rand` | DECIMAL（0–1，可选） | 随机胜率（L0，诊断） |
+| | `p_rand`、`p_greedy` | DECIMAL（0–1，可选） | 随机胜率、可见贪心胜率（诊断） |
 | | `readings_exact` | BOOLEAN | 求解类读数（车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数）是否全部已知；不看模拟类读数（按局数跑完、不会未知）与随机胜率 |
 | | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛 |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
@@ -110,7 +111,7 @@
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
-- **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`l2_win_rate`（L2 胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是「累」，L2 胜率是「难」，后两项回答「是不是按目标出的」；其余属性在详情里看。
+- **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`l2_win_rate`（L2 胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是规模，L2 胜率是难度，后两项回答「是不是按目标出的」；其余属性在详情里看。
 
 ### 5. 见证的意义与边界
 
