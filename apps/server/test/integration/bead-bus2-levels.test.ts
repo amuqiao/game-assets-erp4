@@ -178,7 +178,7 @@ describe("level making", () => {
 
   test("one candidate: a single build child; the level carries its report", { timeout: LONG }, async () => {
     const started = Date.now();
-    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "dock3", seed: 9, candidates: 1 });
+    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "regular", seed: 9, candidates: 1 });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
     const children = await query<{ type: string; call_key: string }>(
@@ -191,8 +191,8 @@ describe("level making", () => {
     ]);
     const id = done.result.items[0].item_id as string;
     const item = await itemOf(id);
-    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "dock3", seed: 9 } });
-    expect(item.attributes.title).toMatch(/·dock3·#0$/);
+    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9 } });
+    expect(item.attributes.title).toMatch(/·regular·#0$/);
     const report = await call("GET", `/items/${id}/report`);
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
     const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
@@ -205,7 +205,7 @@ describe("level making", () => {
       "停止原因",
     ]);
     console.info(
-      `bead-bus2 harness: dock3 level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}, ${JSON.stringify(blocks[1]?.entries)}`,
+      `bead-bus2 harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}, ${JSON.stringify(blocks[1]?.entries)}`,
     );
   });
 

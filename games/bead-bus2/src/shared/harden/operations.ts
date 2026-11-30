@@ -6,13 +6,13 @@
 //                  （没有前一辆则挪到 S 开头）。
 //   O4 同列微调    交换同列相邻两车，S 中交换二者次序。
 // 修补后各列仍是 S 的子序列；修补的见证能否赢由调用方重放，失败交求解器复核。
-// 效应表（+1 推高难度、−1 降低、0 无，B2-0007 §3「主要推高」与「副作用」）；只列规格目标的两项（R37：安全占比只记录，
-// 不再是推动目标）：
-//          车位压力  关键步数
-//   O1       +1        0
-//   O2       −1       +1
-//   O3       +1       +1
-//   O4        0        0
+// 效应表（B2-0007 §3 `EFFECTS`，先验）：只列规格目标 L2 胜率的预期方向（−1 压低、0 不变）；结构操作没有往易调的，
+// 偏难不靠反向操作回调（B2-0007 §6 结束该起点）。致命率、陷阱深度的副作用只在报告里解释，不参与选操作：
+//          L2 胜率
+//   O1       −1
+//   O2       −1
+//   O3       −1
+//   O4        0
 import type { Metric } from "../spec/types.ts";
 import type { Arrangement } from "./arrangement.ts";
 
@@ -20,10 +20,10 @@ export type OperationKey = "O1" | "O2" | "O3" | "O4";
 export const OPERATION_KEYS: readonly OperationKey[] = ["O1", "O2", "O3", "O4"];
 
 export const EFFECTS: { readonly [O in OperationKey]: { readonly [M in Metric]: number } } = {
-  O1: { dock_pressure: 1, critical: 0 },
-  O2: { dock_pressure: -1, critical: 1 },
-  O3: { dock_pressure: 1, critical: 1 },
-  O4: { dock_pressure: 0, critical: 0 },
+  O1: { l2_win_rate: -1 },
+  O2: { l2_win_rate: -1 },
+  O3: { l2_win_rate: -1 },
+  O4: { l2_win_rate: 0 },
 };
 
 /** 配比先验 `op_mix`（暂定 3 : 2 : 2 : 1，Q7-2）。 */

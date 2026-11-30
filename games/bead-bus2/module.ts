@@ -88,7 +88,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_SPEC_INVALID",
     status: null,
     title: "规格不合法",
-    hint: "看失败详情逐条改规格；P1 不支持机制数量非 0 的规格，不可达策略只有 nearest",
+    hint: "看失败详情逐条改规格（目标只有 L2 胜率区间，两位小数、宽度不小于两倍容差）；P1 不支持机制数量非 0 的规格，不可达策略只有 nearest",
     retryable: false,
   },
   {
@@ -102,14 +102,14 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_READINGS_UNKNOWN",
     status: null,
     title: "全部候选的基础关读数都说不清",
-    hint: "看失败详情是哪个读数、在哪个车位数或哪一步、用完多少节点预算；换排布策略、换画作或调大单车上限（车少的关好判）；同参数重试结果相同",
+    hint: "看失败详情是哪条约束判不清（车位余量在 D* 下的求解用完多少节点预算）；换排布策略、换画作或调大单车上限（车少的关好判）；同参数重试结果相同",
     retryable: false,
   },
   {
     code: "BEAD_BUS2_CONSTRAINT_UNMET",
     status: null,
     title: "全部候选都违反硬约束",
-    hint: "看失败详情是哪条约束（如盲发上限）；放宽规格的结构约束或换画作",
+    hint: "看失败详情是哪条约束（盲发上限、车位余量）；放宽规格的结构约束或换画作",
     retryable: false,
   },
 ] as const);
@@ -273,9 +273,8 @@ const decimal = (name: string, title: string, min: number, max: number | undefin
 const boolean = (name: string, title: string, extra: Extra = {}) =>
   ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
-/** 难度四维（R38）里只记录的两维的说明。 */
-const INFORMATION = "难度维度：信息（只记录）";
-const QUANTITY = "难度维度：量（只记录）";
+/** 只记录的读数（R4、R38：不进规格、不定档）。 */
+const RECORD_ONLY = "只记录（不进规格、不定档）";
 const LAYOUT_VALUES = [
   { value: "peel_round_robin", title: "剥层轮流分列" },
   { value: "peel_cluster", title: "同色集中" },
@@ -352,16 +351,17 @@ export const level = defineProduct({
     integer("beads", "珠子数", 1, LEVEL_CELLS_MAX),
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     integer("colors_source", "原件颜色数", 1, PALETTE_SIZE),
-    integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true, description: QUANTITY }),
+    integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true, description: RECORD_ONLY }),
+    integer("steps", "步数", 1, LEVEL_CELLS_MAX, { description: "车数 − 双车对数（见证长度）" }),
     integer("columns", "列数", LEVEL_LIMITS.columns.min, LEVEL_LIMITS.columns.max),
     integer("seat_cap", "单车上限", 1, SEAT_MAX),
-    integer("max_seats", "最大座位", 1, SEAT_MAX, { description: QUANTITY }),
-    integer("min_seats", "最小座位", 1, SEAT_MAX, { description: QUANTITY }),
+    integer("max_seats", "最大座位", 1, SEAT_MAX),
+    integer("min_seats", "最小座位", 1, SEAT_MAX),
     decimal("mean_seats", "平均座位", 1, SEAT_MAX),
     // 机制 ★
     ...MECHANISM_KINDS.map((kind) => integer(`mech_${kind}`, `${MECHANISM_TITLES[kind]}数`, 0, LEVEL_CELLS_MAX)),
     integer("mech_kinds", "机制种类数", 0, MECHANISM_KINDS.length),
-    integer("mech_total", "机制总数", 0, LEVEL_CELLS_MAX, { description: QUANTITY }),
+    integer("mech_total", "机制总数", 0, LEVEL_CELLS_MAX),
     {
       name: "mechanisms",
       title: "机制",
@@ -374,24 +374,41 @@ export const level = defineProduct({
     },
     boolean("teach_ok", "教学构成满足"),
     integer("base_blind", "沿见证的盲发", 0, LEVEL_CELLS_MAX),
-    // 指标（精测；未知不写）。难度四维（R38）：空间 / 精度 / 信息 / 量，写在说明里供工作台按维度查看。
-    optional(integer("dock_pressure", "车位压力", 1, DOCKS, { key: true, description: "难度维度：空间（规格目标）" })),
+    // 难度（精测；B2-0008 §1）：L2 胜率是规格目标与定档依据，其余只记录。模拟类读数按局数跑完；求解类读数未知不写。
     optional(
-      decimal("safe_share", "安全占比", 0, 1, {
+      decimal("l2_win_rate", "L2 胜率", 0, 1, {
         key: true,
-        description: "难度维度：精度（只记录，不作规格目标，R37）",
+        description: "普通玩家（只看前两排、前瞻 2 步）的模拟胜率，精测 512 局，三位小数；规格目标与定档依据",
       }),
     ),
     optional(
-      integer("critical", "关键步数", 0, LEVEL_CELLS_MAX, { key: true, description: "难度维度：精度（规格目标）" }),
+      integer("l2_games", "L2 局数", 1, 1_000_000, { description: "l2_win_rate 的局数（SE = √(p(1−p) ÷ 局数)）" }),
     ),
-    optional(integer("decisions", "决策点数", 0, LEVEL_CELLS_MAX)),
-    optional(integer("traps", "陷阱数", 0, LEVEL_CELLS_MAX, { description: INFORMATION })),
-    optional(integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX, { description: INFORMATION })),
-    optional(decimal("p_greedy", "可见贪心胜率", 0, 1, { description: INFORMATION })),
-    optional(decimal("p_rand", "随机胜率", 0, 1)),
-    boolean("readings_exact", "结构读数精确", {
-      description: "车位压力、关键步数、安全占比、决策点数、盲发步数都已知（随机胜率另见 p_rand_exact）",
+    optional(
+      decimal("l1_win_rate", "L1 胜率", 0, 1, { description: `前瞻 1 步的同族玩家，精测 512 局；${RECORD_ONLY}` }),
+    ),
+    optional(decimal("l3_win_rate", "L3 胜率", 0, 1, { description: `搜索玩家，只在深测写；${RECORD_ONLY}` })),
+    optional(decimal("info_gap", "信息代价", -1, 1, { description: `L3ᶠ − L3，只在深测写；${RECORD_ONLY}` })),
+    optional(decimal("l2_step_error", "每步失误率", 0, 1, { description: "1 − L2^(1 ÷ 决策点数)，诊断" })),
+    optional(decimal("fatal_share", "致命率", 0, 1, { description: `决策点上致命发车的平均占比；${RECORD_ONLY}` })),
+    optional(
+      integer("trap_depth", "陷阱深度", 0, LEVEL_CELLS_MAX, {
+        description: `致命一步之后到卡死的步数（下中位数），没有致命发车不写；${RECORD_ONLY}`,
+      }),
+    ),
+    optional(integer("trap_depth_max", "最大陷阱深度", 0, LEVEL_CELLS_MAX, { description: RECORD_ONLY })),
+    optional(
+      integer("dock_pressure", "车位压力", 1, DOCKS, { description: "能赢的最少车位数；车位余量约束的依据，只记录" }),
+    ),
+    optional(integer("critical", "关键步数", 0, LEVEL_CELLS_MAX, { description: RECORD_ONLY })),
+    optional(integer("decisions", "决策点数", 0, LEVEL_CELLS_MAX, { description: RECORD_ONLY })),
+    optional(
+      integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX, { description: "首选获胜线上的盲发；盲发上限复核" }),
+    ),
+    optional(decimal("p_greedy", "可见贪心胜率", 0, 1, { description: "诊断" })),
+    optional(decimal("p_rand", "随机胜率", 0, 1, { description: "诊断" })),
+    boolean("readings_exact", "求解类读数精确", {
+      description: "车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数都已知（模拟类读数按局数跑完，不看）",
     }),
     boolean("p_rand_exact", "随机胜率精确", { description: "随机胜率来自全枚举；否则是蒙特卡洛估计" }),
     // 规格
@@ -406,13 +423,15 @@ export const level = defineProduct({
       source: "GIVEN",
     }),
     boolean("spec_downgraded", "按降级规格生产"),
-    optional({ ...integer("target_dock_pressure", "目标车位压力", 1, DOCKS), source: "GIVEN" }),
-    optional({ ...integer("target_critical", "目标关键步数", 0, LEVEL_CELLS_MAX), source: "GIVEN" }),
+    {
+      ...decimal("target_l2_win_rate", "目标 L2 胜率", 0, 1, { description: "本次准入由种子抽到的目标点（两位小数）" }),
+      source: "GIVEN",
+    },
     // 画作
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "colors", "cars", "dock_pressure", "critical", "p_greedy", "spec_hit", "spec_key"],
+  summary_attributes: ["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
   // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。
@@ -507,7 +526,7 @@ export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
   description:
-    "按规格与种子出关：由种子取颜色数 N 与各指标目标点，每个候选一个构造子任务朝目标点受控加难，精测后按到目标点的损失挑选；没命中规格照样产出最近的可解关并在报告写明差在哪条",
+    "按规格与种子出关：由种子取颜色数 N 与 L2 胜率目标点，每个候选一个构造子任务朝目标点受控加难，精测后按到目标点的损失挑选；没命中规格照样产出最近的可解关并在报告写明偏易还是偏难",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "level",
@@ -531,11 +550,11 @@ export const levelMake = defineJob({
   run: runLevelMake,
 });
 
-/** 一个候选（B2-0010 §2 ②）：排布策略构造基础关 → 受控加难 O1–O4 → 快档读数；纯计算，崩溃整段重跑结果一致。 */
+/** 一个候选（B2-0010 §2 ②）：排布策略构造基础关 → 朝 L2 胜率目标点受控加难 O1–O4；纯计算，崩溃整段重跑结果一致。 */
 export const levelBuild = defineJob({
   type: LEVEL_BUILD,
   title: "构造候选",
-  description: "一个候选：按排布策略构造基础关，再朝目标点受控加难，给出关卡、见证、快档读数与加难轨迹",
+  description: "一个候选：按排布策略构造基础关，再朝 L2 胜率目标点受控加难，给出关卡、见证、快档 L2 胜率与加难轨迹",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",
@@ -546,11 +565,12 @@ export const levelBuild = defineJob({
   execute: executeLevelBuild,
 });
 
-/** 一个候选的精测（B2-0008 §4）：结构读数 + 只记录的信息读数，预算加大，全枚举可行时用精确值。 */
+/** 一个候选的精测（B2-0008 §4）：L1、L2 各 512 局（独立子流）、结构读数与错误成本、诊断；可选深测（L3、信息代价）。 */
 export const levelMeasure = defineJob({
   type: LEVEL_MEASURE,
   title: "精测候选",
-  description: "一个候选的精测：车位压力、安全占比、关键步数，另测盲发、陷阱、可见贪心与随机胜率",
+  description:
+    "一个候选的精测：L2、L1 胜率各 512 局，车位压力、关键步数、致命率、陷阱深度、盲发，可见贪心与随机胜率；可选深测 L3 与信息代价",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",

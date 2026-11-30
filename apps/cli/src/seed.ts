@@ -516,7 +516,7 @@ const BEAD_BUS2_SIZE = "s17x18";
 
 /**
  * bead-bus2：三条预设主题 → 每条一张 17×18 画作（假供应商 fake-multi）→ 三张画作按规格预设 `easy` 一次批量出关（显式
- * 批量种子）、小房子再按 `dock3` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 +
+ * 批量种子）、小房子再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 +
  * 种子生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
 export async function seedBeadBus2(client: SeedClient): Promise<void> {
@@ -549,9 +549,9 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
   });
   const selected = (batch.result as { selected: string[] }).selected;
   client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
-  await client.run(game, "level-house-dock3", "bead_bus2.level_make", {
+  await client.run(game, "level-house-regular", "bead_bus2.level_make", {
     artwork: artworkOf("house"),
-    spec: "dock3",
+    spec: "regular",
     seed: 9,
   });
 

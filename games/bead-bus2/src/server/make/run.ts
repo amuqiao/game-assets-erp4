@@ -12,6 +12,7 @@ import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@e
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import {
   type Level,
+  l2StepError,
   levelFacts,
   levelJson,
   PALETTE,
@@ -33,6 +34,7 @@ import {
   waveMeasures,
 } from "./pick.ts";
 import { levelReport, type MakeRecord, type StopReason } from "./report.ts";
+import { decideUnreachable } from "./unreachable.ts";
 
 export const LEVEL_BUILD = "bead_bus2.level_build";
 export const LEVEL_MEASURE = "bead_bus2.level_measure";
@@ -157,8 +159,22 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
+  // 不可达（B2-0010 §2）：精测后全部候选都没命中，按 `on_unreachable` 处理。
+  let unreachable: string | null = null;
+  if (hits() === 0) {
+    const nearest = ranked[0]?.measurement?.readings?.l2 ?? null;
+    const decision = decideUnreachable(admission.resolved.onUnreachable, {
+      target: admission.targets.l2_win_rate,
+      tolerance: admission.resolved.tolerance,
+      interval: admission.resolved.target,
+      nearest: nearest === null ? null : nearest.wins / nearest.games,
+    });
+    if (decision.action === "fail") return ctx.fail(decision.code, decision.detail);
+    unreachable = decision.note;
+  }
+
   // ④ 落件。
-  const record: MakeRecord = { admission, seed, builds, measurements, ranked, stop };
+  const record: MakeRecord = { admission, seed, builds, measurements, ranked, stop, unreachable };
   const emitted = await ctx.step("emit", async (): Promise<EmitStep> => {
     const items: Emitted[] = [];
     for (const [rank, index] of picked.entries()) {
@@ -178,20 +194,6 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           detail: `第 ${index} 号候选的关卡自检不过：${read.problems.map((p) => `${p.path}：${p.message}`).join("；")}`,
         };
       const facts = levelFacts(read.level);
-      const r = chosen.measurement?.readings ?? null;
-      const readings: Record<string, number> = {};
-      const put = (name: string, value: number | null | undefined, digits?: number) => {
-        if (value !== null && value !== undefined)
-          readings[name] = digits === undefined ? value : Math.round(value * 10 ** digits) / 10 ** digits;
-      };
-      put("dock_pressure", r?.dock_pressure);
-      put("critical", r?.critical);
-      put("decisions", r?.decisions);
-      put("traps", r?.traps);
-      put("blind_steps", r?.blind_steps);
-      put("safe_share", r?.safe_share, 4);
-      put("p_greedy", r?.p_greedy, 4);
-      put("p_rand", r?.p_rand, 4);
       items.push({
         attributes: {
           title: `${admitted.artworkTitle}·${admission.resolved.key}·#${index}`,
@@ -207,12 +209,12 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
             targets: admission.targets,
             ceilingDock: admission.features.ceilingDock,
           }),
-          ...readings,
+          ...readingAttributes(chosen.measurement),
           readings_exact: chosen.measurement?.exact === true,
           p_rand_exact: chosen.measurement?.readings?.p_rand_exact === true,
           spec_hit: chosen.hit,
           loss: round4(chosen.loss),
-          ...(admission.unreachable === null ? {} : { unreachable_policy: admission.unreachable.policy }),
+          ...(unreachable === null ? {} : { unreachable_policy: admission.resolved.onUnreachable }),
           spec_downgraded: false,
         },
         content,
@@ -231,6 +233,41 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       }),
     ),
   };
+}
+
+/**
+ * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；`l2_step_error` 由 L2 与
+ * 决策点数推出；L3 与信息代价只在深测写（出关不深测）。
+ */
+export function readingAttributes(measurement: Measurement | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  const r = measurement?.readings ?? null;
+  if (r === null) return out;
+  const put = (name: string, value: number | null | undefined, digits?: number) => {
+    if (value !== null && value !== undefined)
+      out[name] = digits === undefined ? value : Math.round(value * 10 ** digits) / 10 ** digits;
+  };
+  const l2 = r.l2.wins / r.l2.games;
+  put("l2_win_rate", l2, 3);
+  put("l2_games", r.l2.games);
+  put("l1_win_rate", r.l1.wins / r.l1.games, 3);
+  put("l2_step_error", l2StepError(l2, r.decisions), 4);
+  put("fatal_share", r.fatal_share, 4);
+  put("trap_depth", r.trap_depth);
+  put("trap_depth_max", r.trap_depth_max);
+  put("dock_pressure", r.dock_pressure);
+  put("critical", r.critical);
+  put("decisions", r.decisions);
+  put("blind_steps", r.blind_steps);
+  put("p_greedy", r.p_greedy, 4);
+  put("p_rand", r.p_rand, 4);
+  const deep = measurement?.deep ?? null;
+  if (deep !== null) {
+    const l3 = deep.l3.wins / deep.l3.games;
+    put("l3_win_rate", l3, 3);
+    put("info_gap", deep.l3_full.wins / deep.l3_full.games - l3, 3);
+  }
+  return out;
 }
 
 /** 必需子 Job 等到时一定成功（失败由引擎记 `JOB_CHILD_FAILED` 结束本次尝试）；别的情形是缺陷。 */

@@ -682,7 +682,7 @@ test("bead-bus2: preset themes → one 17×18 artwork each → a batch by spec p
     ["seed-v1:bead-bus2:theme-rocket", "bead_bus2.theme_record"],
     ["seed-v1:bead-bus2:art-rocket-s17x18", "bead_bus2.art_generate"],
     ["seed-v1:bead-bus2:levels-easy", "bead_bus2.levels_make"],
-    ["seed-v1:bead-bus2:level-house-dock3", "bead_bus2.level_make"],
+    ["seed-v1:bead-bus2:level-house-regular", "bead_bus2.level_make"],
   ]);
   // 主题的参数取自预设；画作取主题的产出；出关取画作的产出，规格用预设名。
   expect(submissions[0]?.params).toEqual({ title: "红苹果", subject_en: "a apple" });
@@ -695,7 +695,7 @@ test("bead-bus2: preset themes → one 17×18 artwork each → a batch by spec p
     ],
     seed: 2026,
   });
-  expect(submissions[7]?.params).toEqual({ artwork: "job-4-a", spec: "dock3", seed: 9 });
+  expect(submissions[7]?.params).toEqual({ artwork: "job-4-a", spec: "regular", seed: 9 });
   expect(state.created).toEqual([
     { name: BEAD_BUS2_ALBUM, slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }] },
   ]);

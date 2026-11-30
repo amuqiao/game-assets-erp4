@@ -1,7 +1,9 @@
 // 关卡属性的纯函数派生（B2-0003 §4）。两部分：
 //   `levelFacts`            ★ 项：由原件推出，`validate_content` 拿它核对件属性（量、机制计数、teach_ok、base_blind）；
-//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout、target_*、ceiling_dock）。
-// 指标与规格项（dock_pressure、loss、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
+//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout、target_l2_win_rate、
+//                           ceiling_dock）。
+//   `l2StepError`           由属性推出的每步失误率（B2-0008 §1.2）。
+// 指标与规格项（l2_win_rate、dock_pressure、loss、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
 import { DOCKS } from "../limits.ts";
 import { Board, EMPTY } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";
@@ -20,6 +22,8 @@ export interface LevelFacts {
   /** 出关合并后的颜色数 N（= 原件调色板的颜色数）。 */
   readonly colors: number;
   readonly cars: number;
+  /** 步数 = 车数 − 双车对数（见证长度）。 */
+  readonly steps: number;
   readonly columns: number;
   readonly max_seats: number;
   readonly min_seats: number;
@@ -67,6 +71,7 @@ export function levelFacts(level: Level): LevelFacts {
     beads,
     colors: Object.keys(level.artwork.palette).length,
     cars: cars.length,
+    steps: cars.length - perKind.pair,
     columns: level.columns.length,
     max_seats: Math.max(...seats),
     min_seats: Math.min(...seats),
@@ -91,25 +96,28 @@ export interface ProductionFacts {
   readonly seatCap: number;
   /** 构造基础关所用的排布策略（R33）。 */
   readonly layout: string;
-  /** 准入时由种子抽到的目标点（R32）；规格没写的指标不出现。 */
-  readonly targets: {
-    readonly dock_pressure?: number | undefined;
-    readonly critical?: number | undefined;
-  };
+  /** 准入时由种子抽到的目标点（R32）。 */
+  readonly targets: { readonly l2_win_rate: number };
   /** 车位压力估计（B2-0006 §4，按合并到 N 后的网格与规格 Smax 算）。 */
   readonly ceilingDock: number;
 }
 
-/** 出关确定的属性（snake_case，与件属性同名）；目标点只写规格里有的指标（可选属性缺值即不写）。 */
+/** 出关确定的属性（snake_case，与件属性同名）。 */
 export function productionAttributes(facts: ProductionFacts): Record<string, number | string> {
-  const out: Record<string, number | string> = {
+  return {
     colors_source: facts.colorsSource,
     seat_cap: facts.seatCap,
     layout: facts.layout,
+    target_l2_win_rate: facts.targets.l2_win_rate,
     ceiling_dock: facts.ceilingDock,
   };
-  const { targets } = facts;
-  if (targets.dock_pressure !== undefined) out.target_dock_pressure = targets.dock_pressure;
-  if (targets.critical !== undefined) out.target_critical = targets.critical;
-  return out;
+}
+
+/**
+ * 每步失误率 `1 − l2^(1 / decisions)`（B2-0008 §1.2，诊断）：把 L2 的失败摊到每个决策点上。决策点数为 0 或未知时
+ * 不写（null）。
+ */
+export function l2StepError(l2: number, decisions: number | null): number | null {
+  if (decisions === null || decisions === 0) return null;
+  return 1 - l2 ** (1 / decisions);
 }

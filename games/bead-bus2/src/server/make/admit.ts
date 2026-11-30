@@ -3,7 +3,8 @@
 //   画作：读 PNG 原件 → 预设尺寸 → 原件颜色数在该预设区间内；不符 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（逐条）。
 //   解析规格到该尺寸 → 由根种子取 N（规格颜色区间 ∩ [尺寸下限, 原件颜色数]；交集为空 → NOT_ADMITTED，只能往下合并）
 //   → 按「色差 × 边界惩罚」现算合并到 N（明细进报告，R28）→ 特征（按合并后网格与规格 Smax）→ 车队（Smax 平均拆车）
-//   → 由根种子抽各指标目标点 → 不可达判定（t_dock > ceiling_dock 时按策略：nearest 照常、预留的两种报未实现）。
+//   → 由根种子在 [lo + ε, hi − ε] 内抽 L2 胜率目标点。L2 胜率没有事前判据，准入不判不可达（B2-0010 §2）；
+//   `ceiling_dock` 只进报告。
 import { createHash } from "node:crypto";
 import {
   artworkFeatures,
@@ -24,7 +25,6 @@ import {
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
 import { type MergeStep, mergeToN } from "../art/merge.ts";
 import { parseSpec } from "../spec.ts";
-import { decideUnreachable } from "./unreachable.ts";
 
 export const ARTWORK_NOT_ADMITTED = "BEAD_BUS2_ARTWORK_NOT_ADMITTED";
 
@@ -58,11 +58,9 @@ export interface Admission {
   readonly merges: readonly MergeStep[];
   readonly artwork: LevelArtworkGrid;
   readonly fleet: readonly CarSpec[];
-  /** 生效的目标点（R32）。 */
+  /** 由种子抽到的目标点（R32）。 */
   readonly targets: Targets;
   readonly features: AdmissionFeatures;
-  /** 不可达策略触发时：策略与说明（未触发为 null）。 */
-  readonly unreachable: { readonly policy: string; readonly note: string } | null;
 }
 
 export type AdmitOutcome =
@@ -120,14 +118,7 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
   const merged = mergeToN(grid, drawn.n);
   const features = artworkFeatures(merged.grid, resolved.seatCap);
   const fleet = deriveFleet(beadCounts(merged.grid.rows), resolved.seatCap);
-  const drawnTargets = drawTargets(resolved, root);
-
-  const unreachable = decideUnreachable(resolved.onUnreachable, {
-    targets: drawnTargets,
-    ceilingDock: features.ceilingDock,
-  });
-  if (unreachable.triggered && unreachable.decision.action === "fail")
-    return { ok: false, code: unreachable.decision.code, detail: unreachable.decision.detail };
+  const targets = drawTargets(resolved, root);
 
   const occluded = features.colors
     .filter((c) => c.occlusion > 0)
@@ -146,10 +137,7 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
       merges: merged.steps,
       artwork: artworkGridOf(merged.grid),
       fleet,
-      targets:
-        unreachable.triggered && unreachable.decision.action === "generate"
-          ? unreachable.decision.targets
-          : drawnTargets,
+      targets,
       features: {
         layers: features.layers,
         ceilingDock: features.ceilingDock,
@@ -158,10 +146,6 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
         dependencyCycles: features.dependencyCycles,
         dependencyDepth: features.dependencyDepth,
       },
-      unreachable:
-        unreachable.triggered && unreachable.decision.action === "generate"
-          ? { policy: unreachable.policy, note: unreachable.decision.note }
-          : null,
     },
   };
 }

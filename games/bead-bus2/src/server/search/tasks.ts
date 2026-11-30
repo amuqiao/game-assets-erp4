@@ -1,16 +1,23 @@
 // 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心。
 // 每个任务是输入的纯函数（一个候选一次）；Job 合同、子 Job 编排与参数哈希属出关编排（C 段），这里只是调用新核心的
-// 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快档读数；`measureCandidate` = 精测。种子以十进制字符串传
+// 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快档读数；`measureCandidate` = 精测（可选深测）。种子以十进制字符串传
 // （uint64，Job 参数里不放 bigint）。
 import {
   Board,
   type CarSpec,
   coreFor,
+  DEEP_DEFAULTS,
+  type Games,
   type Grid,
+  gameSeeds,
   type HardenLimits,
   type HardenResult,
   harden,
+  L2_MODEL,
+  meanSeatsOf,
+  PolicyCache,
   type PreciseReadings,
+  playDeep,
   preciseReadings,
   type ReadingsResult,
   type ResolvedSpec,
@@ -48,11 +55,16 @@ export interface MeasureInput {
   readonly grid: Grid;
   readonly columns: readonly (readonly CarSpec[])[];
   readonly witness: readonly number[];
-  /** 蒙特卡洛种子由它派生（uint64 十进制）。 */
+  /** 候选子流种子（uint64 十进制）：精测对局子流 `measure:<g>`、深测 `deep:<g>` 与随机胜率的种子由它派生。 */
   readonly seed: string;
+  /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
+  readonly deep?: boolean;
 }
 
-export type MeasureOutput = ReadingsResult<PreciseReadings>;
+export interface MeasureOutput {
+  readonly precise: ReadingsResult<PreciseReadings>;
+  readonly deep: { readonly l3: Games; readonly l3Full: Games } | null;
+}
 
 /** 一个候选的精测（B2-0008 §4）；见证重放不赢是上游缺陷，抛错。 */
 export function measureCandidate(input: MeasureInput): MeasureOutput {
@@ -63,6 +75,18 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
     columns: input.columns,
   });
   if (!replay(coreFor(board), input.witness).won) throw new Error("measure: the candidate's witness does not win");
-  const seed = new SplitMix64(BigInt(input.seed)).nextUint32();
-  return preciseReadings(board, { witness: input.witness, seed });
+  const candidate = BigInt(input.seed);
+  const seed = new SplitMix64(candidate).nextUint32();
+  const precise = preciseReadings(board, { witness: input.witness, seed, candidate });
+  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null };
+}
+
+/** 深测（B2-0008 §4）：L3 与 L3ᶠ 各 32 局，同一子流 `deep:<g>`（成对），共用一个 L2 策略缓存。 */
+export function deepReadings(board: Board, candidate: bigint): { l3: Games; l3Full: Games } {
+  const seeds = gameSeeds(candidate, "deep", DEEP_DEFAULTS.games);
+  const cache = new PolicyCache(L2_MODEL, meanSeatsOf(coreFor(board)));
+  return {
+    l3: playDeep(board, cache, seeds, 0, DEEP_DEFAULTS.games, false),
+    l3Full: playDeep(board, cache, seeds, 0, DEEP_DEFAULTS.games, true),
+  };
 }

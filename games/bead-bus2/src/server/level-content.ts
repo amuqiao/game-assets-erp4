@@ -11,7 +11,7 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
   return { bytes: encoder.encode(levelJson(level)), media_type: LEVEL_MEDIA_TYPE };
 }
 
-/** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量、机制计数、`teach_ok`、`base_blind`；`mechanisms` 另按列表核对。 */
+/** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量（含步数）、机制计数、`teach_ok`、`base_blind`；`mechanisms` 另按列表核对。 */
 export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms">[] = [
   "size",
   "width",
@@ -19,6 +19,7 @@ export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms">[
   "beads",
   "colors",
   "cars",
+  "steps",
   "columns",
   "max_seats",
   "min_seats",

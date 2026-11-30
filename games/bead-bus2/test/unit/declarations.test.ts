@@ -17,7 +17,16 @@ import {
   themeRecord,
 } from "../../module.ts";
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
-import { CYCLE_ROWS, high32, INITIAL_ROWS, splitMix64, TIERS } from "../../src/shared/index.ts";
+import {
+  CYCLE_ROWS,
+  high32,
+  INITIAL_ROWS,
+  L2_PRECISION,
+  specPreset,
+  splitMix64,
+  TIER_THRESHOLDS,
+  TIERS,
+} from "../../src/shared/index.ts";
 
 const MINUTE = 60_000;
 const attributeNames = (product: ProductDeclaration) => product.attributes.map((a) => a.name);
@@ -134,6 +143,7 @@ describe("products", () => {
       "colors",
       "colors_source",
       "cars",
+      "steps",
       "columns",
       "seat_cap",
       "max_seats",
@@ -148,11 +158,18 @@ describe("products", () => {
       "mechanisms",
       "teach_ok",
       "base_blind",
+      "l2_win_rate",
+      "l2_games",
+      "l1_win_rate",
+      "l3_win_rate",
+      "info_gap",
+      "l2_step_error",
+      "fatal_share",
+      "trap_depth",
+      "trap_depth_max",
       "dock_pressure",
-      "safe_share",
       "critical",
       "decisions",
-      "traps",
       "blind_steps",
       "p_greedy",
       "p_rand",
@@ -162,32 +179,30 @@ describe("products", () => {
       "loss",
       "unreachable_policy",
       "spec_downgraded",
-      "target_dock_pressure",
-      "target_critical",
+      "target_l2_win_rate",
       "ceiling_dock",
     ]);
-    expect(keyAttributes(level)).toEqual([
-      "size",
-      "colors",
-      "cars",
-      "dock_pressure",
-      "safe_share",
-      "critical",
-      "spec_hit",
-    ]);
+    expect(keyAttributes(level)).toEqual(["size", "colors", "cars", "l2_win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
+      "l2_win_rate",
+      "l2_games",
+      "l1_win_rate",
+      "l3_win_rate",
+      "info_gap",
+      "l2_step_error",
+      "fatal_share",
+      "trap_depth",
+      "trap_depth_max",
       "dock_pressure",
-      "safe_share",
       "critical",
       "decisions",
-      "traps",
       "blind_steps",
       "p_greedy",
       "p_rand",
       "unreachable_policy",
-      "target_dock_pressure",
-      "target_critical",
     ]);
+    // The list's key columns (B2-0003 §4): size, cars, colours, L2 win rate, spec hit, spec name.
+    expect(level.summary_attributes).toEqual(["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
       "s17x18",
@@ -286,7 +301,7 @@ describe("jobs", () => {
     const params = levelsMake.params.parse({
       entries: [
         { artwork: "a1", spec: "easy" },
-        { artwork: "a2", spec: "dock3", seed: 7 },
+        { artwork: "a2", spec: "regular", seed: 7 },
         { artwork: "a3", spec: "easy" },
       ],
       seed: 2026,
@@ -296,7 +311,7 @@ describe("jobs", () => {
     const derived = splitMix64(2026n, 3).map(high32);
     expect(levelsMake.plan(params)).toEqual([
       { artwork: "a1", spec: "easy", seed: derived[0], candidates: 4, count: 2 },
-      { artwork: "a2", spec: "dock3", seed: 7, candidates: 4, count: 2 },
+      { artwork: "a2", spec: "regular", seed: 7, candidates: 4, count: 2 },
       { artwork: "a3", spec: "easy", seed: derived[2], candidates: 4, count: 2 },
     ]);
     for (const entry of levelsMake.plan(params)) expect(levelMake.params.safeParse(entry).success).toBe(true);
@@ -380,6 +395,9 @@ describe("tiers, grades and curve (B2-0011)", () => {
       ["casual", "休闲"],
       ["intro", "入门"],
     ]);
+    const l2 = (min: number, max: number) => ({ attribute: "l2_win_rate", op: "RANGE", value: { min, max } });
+    const { challenge, casual } = TIER_THRESHOLDS;
+    const below = (x: number) => Math.round((x - L2_PRECISION) * 1000) / 1000;
     expect(LEVEL_GRADES.map((g) => [g.id, g.groups])).toEqual([
       [
         "teach",
@@ -387,44 +405,40 @@ describe("tiers, grades and curve (B2-0011)", () => {
           [
             { attribute: "mech_total", op: "EQ", value: 1 },
             { attribute: "mech_kinds", op: "EQ", value: 1 },
-            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
+            l2(casual, 1),
             { attribute: "teach_ok", op: "EQ", value: true },
           ],
         ],
       ],
-      [
-        "challenge",
-        [
-          [
-            { attribute: "dock_pressure", op: "RANGE", value: { min: 4 } },
-            { attribute: "critical", op: "RANGE", value: { min: 3 } },
-          ],
-          [{ attribute: "dock_pressure", op: "EQ", value: 5 }],
-        ],
-      ],
-      [
-        "casual",
-        [
-          [{ attribute: "dock_pressure", op: "EQ", value: 3 }],
-          [
-            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
-            { attribute: "critical", op: "RANGE", value: { min: 2 } },
-          ],
-          [{ attribute: "mech_total", op: "RANGE", value: { min: 2 } }],
-        ],
-      ],
-      [
-        "intro",
-        [
-          [
-            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
-            { attribute: "critical", op: "RANGE", value: { max: 1 } },
-            { attribute: "mech_total", op: "EQ", value: 0 },
-          ],
-        ],
-      ],
+      ["challenge", [[l2(0, below(challenge))]]],
+      ["casual", [[l2(challenge, below(casual))], [{ attribute: "mech_total", op: "RANGE", value: { min: 2 } }]]],
+      ["intro", [[l2(casual, 1), { attribute: "mech_total", op: "EQ", value: 0 }]]],
     ]);
-    // 阶梯只读结构指标与机制计数（R4），都是关卡产品声明过的属性。
+    // The thresholds sit in the gaps between the preset intervals: hard < challenge | regular | casual < easy.
+    expect(challenge).toBeGreaterThan(specPreset("hard").targets.l2_win_rate[1]);
+    expect(challenge).toBeLessThan(specPreset("regular").targets.l2_win_rate[0]);
+    expect(casual).toBeGreaterThan(specPreset("regular").targets.l2_win_rate[1]);
+    expect(casual).toBeLessThan(specPreset("easy").targets.l2_win_rate[0]);
+    // Left-closed, right-open on three-decimal values (the platform RANGE is closed): with no mechanism, every
+    // stored L2 win rate falls in exactly one of challenge, casual and intro.
+    const inRange = (c: { value: unknown }, v: number) => {
+      const b = c.value as { min?: number; max?: number };
+      return (b.min === undefined || v >= b.min) && (b.max === undefined || v <= b.max);
+    };
+    for (let k = 0; k <= 1000; k++) {
+      const v = k / 1000;
+      const matched = LEVEL_GRADES.filter((g) =>
+        g.groups.some((group) =>
+          group.every((c) =>
+            c.attribute === "l2_win_rate" && c.op === "RANGE"
+              ? inRange(c, v)
+              : c.attribute === "mech_total" && c.op === "EQ" && c.value === 0,
+          ),
+        ),
+      ).map((g) => g.id);
+      expect(matched, `l2 ${v}`).toHaveLength(1);
+    }
+    // 阶梯只读 L2 胜率与机制计数（R4、R37），都是关卡产品声明过的属性。
     const names = new Set(level.attributes.map((a) => a.name));
     for (const grade of LEVEL_GRADES)
       for (const group of grade.groups) for (const c of group) expect(names.has(c.attribute), c.attribute).toBe(true);
