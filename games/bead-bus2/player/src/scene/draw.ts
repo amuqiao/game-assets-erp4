@@ -152,13 +152,14 @@ export class Painter {
     // 豆子起身后原格画成空（D2「结算与呈现」：格子只在锁定时变空，画面上离开不触发结算）。
     const gone = new Set<number>();
     for (const lock of game.session.locks) if (game.presenter.beadLeftCell(lock.seq)) gone.add(lock.r * W + lock.c);
-    const radius = size * 0.42;
+    // Beads fill their whole cell: round beads on the light frame left ~45% of the picture showing the frame colour,
+    // which washed the true palette colours out on large grids.
     rows.forEach((row, r) => {
       for (let c = 0; c < W; c++) {
         const key = row[c] as string;
         if (key === EMPTY_CELL || gone.has(r * W + c)) continue;
         const at = cellCentre(r, c, W, H);
-        this.g.fillStyle(this.color(key), 1).fillCircle(at.x * k, at.y * k, radius * k);
+        this.g.fillStyle(this.color(key), 1).fillRect((at.x - size / 2) * k, (at.y - size / 2) * k, size * k, size * k);
       }
     });
     // 唯一开放的底边。
