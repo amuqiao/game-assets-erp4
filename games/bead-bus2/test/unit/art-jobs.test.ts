@@ -1,4 +1,4 @@
-// 主题与画作的 Job（B2-0004、B2-0005 §1、§3、§6，R36）：登记主题与预设、买 candidates 张挑 1（默认 2；每张一个可选生图
+// 主题与画作的 Job（B2-0004、B2-0005 §1、§3、§6，R36）：登记主题与预设、买 candidates 张挑 1（默认 1，R46；每张一个可选生图
 // 子 Job、按预设尺寸的提示词与画布、步骤 assess、按「颜色数 → 保真分 → 序号」挑选、报告；1 张时不挑、准入不过即失败）、
 // 买不到与花费不明、都不准入时逐张写明、凭证据重选、原件校验（规范 PNG、尺寸、透明规则、属性与特征一致）与确定性。
 
@@ -87,16 +87,16 @@ describe("theme", () => {
   });
 });
 
-describe("art_generate: buy candidates (default 2), pick 1", () => {
+describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   const run = (
     outcomes: Record<string, ReturnType<typeof succeeded>>,
     evidences: ReturnType<typeof evidence>[],
     size = "s17x18",
-    candidates?: number,
+    candidates = 2,
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, ...(candidates === undefined ? {} : { candidates }) },
+      { size, candidates },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children: outcomes },
     );
 

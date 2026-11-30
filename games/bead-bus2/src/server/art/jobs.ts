@@ -1,4 +1,4 @@
-// 画作的两个 Job 的执行体（B2-0005 §3，R35、R36）：`art_generate` 买 `candidates` 张（默认 2，1–4；每张一个可选的生图
+// 画作的两个 Job 的执行体（B2-0005 §3，R35、R36）：`art_generate` 买 `candidates` 张（默认 1，1–4；每张一个可选的生图
 // 子 Job → 读证据 → 步骤 `assess` 跑管线 → 挑选 → 落件；1 张时不挑、准入不过即失败），`art_select` 凭已买证据重跑同一
 // 条管线（免费）。声明在 `module.ts`。
 import type { GameContext, OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";

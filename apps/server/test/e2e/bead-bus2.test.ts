@@ -50,13 +50,13 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   // 17×18 画作：默认买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
   const artworks: string[] = [];
   for (const [candidates, keys] of [
-    [undefined, ["candidate_1", "candidate_2"]],
+    [2, ["candidate_1", "candidate_2"]],
     [1, ["candidate_1"]],
   ] as const) {
     const art = await produce(
       "bead_bus2.art_generate",
-      { theme, size: "s17x18", ...(candidates === undefined ? {} : { candidates }) },
-      `e2e-b2-art-${candidates ?? "default"}`,
+      { theme, size: "s17x18", candidates },
+      `e2e-b2-art-${candidates}`,
     );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
     const children = await json(
@@ -79,11 +79,11 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   expect(queueOf("bead_bus2.level_build")).toBe("jobs.compute");
   expect(queueOf("bead_bus2.level_measure")).toBe("jobs.compute");
   const levels: string[] = [];
-  for (const [i, candidates] of [undefined, 1].entries()) {
+  for (const [i, candidates] of [8, 1].entries()) {
     const root = await produce(
       "bead_bus2.level_make",
-      { artwork: artworks[i], spec: "easy", seed: 9, ...(candidates === undefined ? {} : { candidates }) },
-      `e2e-b2-level-${candidates ?? "default"}`,
+      { artwork: artworks[i], spec: "easy", seed: 9, candidates },
+      `e2e-b2-level-${candidates}`,
     );
     const children = await json(
       "GET",
@@ -94,7 +94,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
     expect(kids).toHaveLength(root.child_count);
     for (const kid of kids) expect(kid.state, `${kid.type} ${kid.call_key}`).toBe("SUCCEEDED");
     const builds = kids.filter((c) => c.type === "bead_bus2.level_build").map((c) => c.call_key);
-    expect(builds.sort()).toEqual(Array.from({ length: candidates ?? 8 }, (_, k) => `build:${k}`).sort());
+    expect(builds.sort()).toEqual(Array.from({ length: candidates }, (_, k) => `build:${k}`).sort());
     expect(kids.some((c) => c.type === "bead_bus2.level_measure")).toBe(true);
     const id = root.result.items[0].item_id as string;
     const level = (await json("GET", `/items/${id}`)).body;

@@ -64,15 +64,15 @@ const sizeParam = ArtSizeKey.meta({
   description: "决定提示词模板（17×18 单主体留空，其余铺满场景）、提示词颜色数与颜色区间",
 });
 
-/** 生图张数（R36）：1–4，默认 2；为 1 时不挑，准入不过即失败。 */
-export const ART_CANDIDATES = { min: 1, max: 4, default: 2 } as const;
+/** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
+export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
 export const ArtGenerateParams = z.strictObject({
   theme: themeParam,
   size: sizeParam,
   candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
     title: "生图张数",
-    description: "买几张候选图（1–4，默认 2）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
+    description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
   }),
 });
 
@@ -89,7 +89,7 @@ export const ArtSelectParams = z.strictObject({
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------
 
 /** 候选数（R32、R35）：每个候选一个 `level_build` 子 Job。 */
-export const CANDIDATES = { min: 1, max: 64, default: 8 } as const;
+export const CANDIDATES = { min: 1, max: 64, default: 1 } as const;
 /** 每关产出数。 */
 export const LEVEL_COUNT = { min: 1, max: 3, default: 1 } as const;
 /** 每批条数。 */
@@ -105,7 +105,7 @@ const candidatesParam = z
   .min(CANDIDATES.min)
   .max(CANDIDATES.max)
   .default(CANDIDATES.default)
-  .meta({ title: "候选数", description: "每个候选一个构造子任务，全部朝同一目标点爬（1–64，默认 8）" });
+  .meta({ title: "候选数", description: "每个候选一个构造子任务，全部朝同一目标点爬（1–64，默认 1）" });
 const countParam = z
   .int()
   .min(LEVEL_COUNT.min)

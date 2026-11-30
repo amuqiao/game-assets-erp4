@@ -27,7 +27,7 @@
 | Job | 说明 |
 | --- | --- |
 | `bead_bus2.theme_record` | 登记主题（免费） |
-| `bead_bus2.art_generate` | 编排：每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 2），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑 |
+| `bead_bus2.art_generate` | 编排：每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 1），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑 |
 | `bead_bus2.art_select` | 凭证据重选，不新增生图 |
 | `bead_bus2.level_make` | 编排根（参数 `artwork`、`spec`、`seed?`、`candidates`、`count`、`on_unreachable?`）：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |

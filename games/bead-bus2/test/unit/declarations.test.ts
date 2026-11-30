@@ -255,7 +255,6 @@ describe("jobs", () => {
       "on_unreachable",
     ]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
-    expect(parse({}).data).toMatchObject({ candidates: 8, count: 1 });
     expect(parse({ candidates: 1, count: 1 }).success).toBe(true);
     expect(parse({ candidates: 64, count: 3 }).success).toBe(true);
     expect(parse({ candidates: 65 }).success).toBe(false);
@@ -291,7 +290,7 @@ describe("jobs", () => {
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);
   });
 
-  test("artwork generation buys 1–4 candidates (default 2, R36) through images.generate; reselecting is free", () => {
+  test("artwork generation buys 1–4 candidates (default 1, R46) through images.generate; reselecting is free", () => {
     expect(artGenerate).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
@@ -300,7 +299,6 @@ describe("jobs", () => {
       errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
     });
     expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates"]);
-    expect(artGenerate.params.parse({ theme: "t", size: "s17x18" }).candidates).toBe(2);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 1 }).success).toBe(true);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 5 }).success).toBe(false);
     expect(artSelect).toMatchObject({

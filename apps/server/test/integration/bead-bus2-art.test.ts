@@ -94,7 +94,7 @@ describe("theme → artwork", () => {
   });
 
   test.each([
-    [undefined, ["candidate_1", "candidate_2"]],
+    [2, ["candidate_1", "candidate_2"]],
     [1, ["candidate_1"]],
   ])(
     "candidates %s: one image child per candidate, an admitted 17×18 palette artwork with its report",
@@ -102,10 +102,10 @@ describe("theme → artwork", () => {
       const done = await run("bead_bus2.art_generate", {
         theme,
         size: "s17x18",
-        ...(candidates === undefined ? {} : { candidates }),
+        candidates,
       });
       expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
-      if (candidates === undefined) defaultRoot = done;
+      if (candidates === 2) defaultRoot = done;
       const children = await query<{ type: string; call_key: string; state: string }>(
         "SELECT type, call_key, state FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
         [done.id],

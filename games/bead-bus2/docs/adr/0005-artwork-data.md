@@ -95,7 +95,7 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 | `{W}x{H}`、块数 | 预设尺寸 | 模型总比要求画得细，只要一半分辨率的「块」；画布按宽高比选 1024×1024 或 1024×1536 |
 | `{P}` | 提示词颜色数：该预设区间的上限（17×18 4、24×28 16、30×32 16、38×42 18、38×52 20，暂定；R25、R43） | 生图多给颜色，规范化再合并收到规整颜色数 N；「色块分明、少渐变」从源头减少过渡色 |
 
-- Job `bead_bus2.art_generate`（ORCHESTRATED，R35、R36）：参数 `theme`、`size`（预设，决定用哪套模板与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 2）。子 Job：每张一个可选的 `images.generate`（调用键 `candidate_1` … `candidate_<n>`），并发购买（`quality: low`），付费只买一次，台账记账；重跑时已成功的子 Job 复用、不重买。步骤：规整（每张走 §4 管线）→ 挑选 → 落件。准入通过的里按「颜色数多（可合并的余地大）→ 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。**`candidates = 1` 时不挑**：只看这一张是否达标，准入不过即失败（R36，用户原话「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」）。`art_select` 的证据上限随之为 4 张。
+- Job `bead_bus2.art_generate`（ORCHESTRATED，R35、R36）：参数 `theme`、`size`（预设，决定用哪套模板与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）。子 Job：每张一个可选的 `images.generate`（调用键 `candidate_1` … `candidate_<n>`），并发购买（`quality: low`），付费只买一次，台账记账；重跑时已成功的子 Job 复用、不重买。步骤：规整（每张走 §4 管线）→ 挑选 → 落件。准入通过的里按「颜色数多（可合并的余地大）→ 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。**`candidates = 1` 时不挑**：只看这一张是否达标，准入不过即失败（R36，用户原话「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」）。`art_select` 的证据上限随之为 4 张。
 - `bead_bus2.art_select`（LEAF，免费）：凭已买证据重跑管线，不新增生图。
 - `bead_bus2.art_import`（P3 新增，LEAF，免费）：输入外部原图与来源、授权说明，走同一条管线，产出画作件；不调用生图。
 - 费用（开发期）：每张约 0.006 USD；累计 ≤ 5 USD，到 4 USD 停下告知用户；汇总中有 `PENDING` 按未知处理。测试用假供应商与 msw。

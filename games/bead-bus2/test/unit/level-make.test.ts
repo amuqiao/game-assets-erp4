@@ -297,7 +297,7 @@ describe("ranking and measuring (pure)", () => {
 
 describe("orchestration", () => {
   test("one level_build child per candidate in one wave of 8; params from the seed; the level and its report", async () => {
-    const run = await runMake({ spec: "easy", seed: 7 }, cat);
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 8 }, cat);
     const builds = run.submitted.filter((c) => c.type === "bead_bus2.level_build");
     expect(keysOf(builds)).toEqual(Array.from({ length: 8 }, (_, i) => `build:${i}`));
     builds.forEach((c, i) => {
@@ -469,7 +469,7 @@ describe("failures", () => {
     const play = childPlayer();
     const failing = async (child: FakeSubmittedChild) =>
       child.callKey === "build:3" ? ({ state: "FAILED", job_id: "j", code: "JOB_TIMEOUT" } as const) : play(child);
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7 }, cat, { children: failing }));
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 8 }, cat, { children: failing }));
     expect([failure.code, failure.detail]).toEqual(["JOB_CHILD_FAILED", "build:3: JOB_TIMEOUT"]);
   });
 

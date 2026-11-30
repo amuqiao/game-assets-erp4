@@ -22,7 +22,7 @@
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
 | `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 默认 | 一次写入（[B2-0005](0005-artwork-data.md) §1） |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`candidates`（生图张数 1–4，默认 2，R36）；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑、准入不过即失败；画作只存原件（R28） |
+| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`candidates`（生图张数 1–4，默认 1（R46），R36）；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑、准入不过即失败；画作只存原件（R28） |
 | `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 凭证据重选，不新增生图 |
 | `bead_bus2.art_import`（P3 新增） | PRODUCTION · LEAF，免费 | 默认 | 原图 → 同一管线 → 画作件（[B2-0005](0005-artwork-data.md) §3） |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；步骤：① 准入（取 N、合并、抽目标点、特征、车队）设检查点 → ② 每个候选一个 `level_build` 子 Job → ③ 命中或快档靠前的候选各一个 `level_measure` 子 Job → ④ 挑选（纯函数步骤）→ ⑤ 落件；产出 1–3 件关卡 |
@@ -40,7 +40,7 @@
 | `artwork` | 画作件 |
 | `spec` | 规格对象（[B2-0008](0008-metrics-and-specs.md) §3），zod 严格校验；游戏用预设（[ADR-0025](../../../../docs/adr/0025-production-batch-preference.md) §4）提供标准规格，表单里选预设即填好 |
 | `seed` | 可选；不填取 `ctx.seed()`；实际种子写进属性与报告 |
-| `candidates` | 候选数，1–64，默认 8；每个候选一个 `level_build` 子 Job；全部候选朝同一目标点爬（R32） |
+| `candidates` | 候选数，1–64，默认 1（R46）；每个候选一个 `level_build` 子 Job；全部候选朝同一目标点爬（R32） |
 | `count` | 1–3，默认 1，且 ≤ `candidates` |
 | `on_unreachable` | 可选，覆盖规格里的策略（`nearest` / `reject` / `downgrade`） |
 
@@ -87,7 +87,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 每关候选数 `candidates` | 默认 8，上限 64（R35：每个候选一个 `level_build` 子 Job） |
+| 每关候选数 `candidates` | 默认 1（R46），上限 64（R35：每个候选一个 `level_build` 子 Job） |
 | 每波 | 8 个候选（即 8 个 `level_build` 子 Job；常量，与线程数无关地在波边界判停） |
 | 每候选评估次数 | ≤ 300（[B2-0007](0007-generation.md) §6） |
 | 每批条数 | ≤ 8 |
