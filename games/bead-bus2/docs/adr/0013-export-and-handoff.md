@@ -21,7 +21,7 @@
 | --- | --- |
 | `manifest.json` | `format: "bead-bus2-manifest@2"`、`album: { id, name, revision, published_at }`、`levels: [{ index, file, rules, item, artwork, size, tier, spec_key, spec_digest, mechanisms, fingerprint }]`；`item` / `artwork` = `<产品>:<原件 sha256 前 16 位>`，`fingerprint` = 发布文件 sha256 前 16 位 |
 | `level-NNNN.json` | `bead-bus2-published-level@2`：`{ format, id, artwork, columns, level_seed }`，车带机制字段；`id` = 册内序号；**不含见证** |
-| `rules-NNNN.json` | 规则核对向量：沿见证逐步记录 `dispatchable`、`front`（位置 0、1 的可见视图，按 H5 显示机制）、`tap`、`group`（本步发出的车 id，双车两个）、`locks`（`车id@行,列` 序列）、`dispatched`、`waiting`、`thawed` / `opened`（本步解冻的冰冻车、打开的隧道）、`win` |
+| `rules-NNNN.json` | 规则核对向量：沿见证逐步记录 `dispatchable`、`front`（位置 0、1 的可见视图，按 0002 §3 显示问号、遮罩、数字）、`tap`、`group`（本步发出的车 id，双车两个）、`locks`（`车id@行,列` 序列）、`dispatched`、`waiting`、`thawed` / `opened` / `revealed`（本步解冻的冰冻车、打开的隧道、揭晓的神秘车）、`win` |
 
 - 发布文件不带见证；核对向量含见证，只交给引擎移植方，游戏工程打包时排除 `rules-*.json`。
 - 同一快照两次导出字节相同（键序、数字格式、文件顺序固定）。

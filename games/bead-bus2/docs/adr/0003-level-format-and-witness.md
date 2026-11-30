@@ -43,22 +43,22 @@
 | `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且属于全游戏调色板；至少 1 色；同一颜色不重复；每个键在 `rows` 里至少出现一次 |
 | `artwork.rows` | `height` 行、每行 `width` 个字符；`.` 为空格，其余为调色板键 |
 | `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的 Smax；点缀色的小车可为 1–4 座） |
-| 机制字段 | `freeze`：正整数；`pair`：单个小写字母标签，全关恰两辆车共用；`mystery`：只能为 `true`；`tunnel`：正整数 |
+| 机制字段（一车至多一个） | `freeze`：正整数（全场已发数门槛）；`pair`：单个小写字母标签，全关恰两辆车共用；`mystery`：只能为 `true`；`tunnel`：正整数 T（本列已发数门槛），须 `1 ≤ T ≤ p`（p = 该车开局在本列的序号） |
 | `level_seed` | uint64 十进制字符串（A4 重排的种子） |
 | `witness` | 列号序列（0 起），每项一个发车组；双车写任一辆所在的列；长度 = 车数 − 双车对数 |
 
 - 车 id 不存，由「列号-序号」推出；字段名 snake_case；原件里不放度量、规格、档位。
-- 机制合法性（[B2-0002](0002-rules.md) §3 H1）：双车两辆在相邻列、依赖图无环；隧道车开局序号 ≥ 1。机制的出题约束（有效、出场）不在读取时查，由生成器保证、导出时复查（[B2-0013](0013-export-and-handoff.md)）。
+- 机制合法性（[B2-0002](0002-rules.md) §3）：双车两辆在相邻列、双车依赖图无环；隧道 `1 ≤ T ≤ p`。机制的出题约束（有效、出场）不在读取时查，由生成器保证、导出时复查（[B2-0013](0013-export-and-handoff.md)）。
 
 ### 2. 读取（严格，一次报全）
 
 1. JSON 解析失败 → 一条问题，结束。
 2. 结构：缺字段、未知字段、类型与范围、行数与行长、未知颜色键、调色板颜色不在全游戏调色板、同色重复、键未使用、一车多个机制字段、`pair` 标签不是恰好两辆。
-3. 合法性：每色珠子数 = 该色座位之和（逐色列差额）；双车相邻且无环；隧道序号 ≥ 1；见证长度与列号范围。
+3. 合法性：每色珠子数 = 该色座位之和（逐色列差额）；双车相邻且依赖无环；隧道 `1 ≤ T ≤ p`；见证长度与列号范围。
 4. 前三步有问题 → 返回全部问题，不重放。
-5. 见证重放：5 个车位、不用道具、归还即时；某步该列不可发（空、冻结、被隧道挡住、双车另一辆不在队首、空车位不足）→ 拒收并指出第几步与原因。
+5. 见证重放：5 个车位、不用道具、归还即时；某步该列不可发（空、冻结、双车另一辆不在队首、空车位不足）→ 拒收并指出第几步与原因。
 
-结果为判别联合 `{ ok: true, level } | { ok: false, problems: [{ path, code, message }] }`；`code` 英文，`message` 中文。v1 的问题码保留，删 `WITNESS_WAIT_CAPACITY`，加 `MECHANISM_MULTIPLE`、`PAIR_LABEL`、`PAIR_NOT_ADJACENT`、`PAIR_CYCLE`、`TUNNEL_AT_HEAD`、`WITNESS_NOT_DISPATCHABLE`（`detail` 带原因）。
+结果为判别联合 `{ ok: true, level } | { ok: false, problems: [{ path, code, message }] }`；`code` 英文，`message` 中文。v1 的问题码保留，删 `WITNESS_WAIT_CAPACITY`，加 `MECHANISM_MULTIPLE`、`PAIR_LABEL`、`PAIR_NOT_ADJACENT`、`PAIR_CYCLE`、`TUNNEL_RANGE`、`WITNESS_NOT_DISPATCHABLE`（`detail` 带原因）。
 
 ### 3. 用在哪里
 
