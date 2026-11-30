@@ -76,6 +76,7 @@
 | 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」 |
 | | `spec_key`、`spec_digest` | STRING | 规格名与规格内容摘要（规格可内联，[B2-0010](0010-production-orchestration.md)） |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
+| | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33） |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
 | | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N |
 | | `colors_source` | INTEGER | 画作原件的颜色数（合并前，R28） |

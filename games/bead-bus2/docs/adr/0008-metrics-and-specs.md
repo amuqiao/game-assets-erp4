@@ -52,7 +52,7 @@
   "key": "dock4",
   "title": "车位紧",
   "structure": {
-    "seat_cap": null, "colors": null,
+    "seat_cap": null, "colors": null, "layout": null,
     "blind_max": null,
     "mechanisms": { "freeze": [0, 0], "pair": [0, 0], "mystery": [0, 0], "tunnel": [0, 0] },
     "mechanism_use": "normal"
@@ -66,7 +66,7 @@
 }
 ```
 
-- `seat_cap`（单车上限 Smax）为 `null` 时取预设尺寸的默认值（[B2-0005](0005-artwork-data.md) §2）；列数不在规格里：每个预设尺寸固定一个列数（R22），不作为生成搜索变量；`colors`（颜色区间，可按尺寸给 `{ "s38x52": [14, 16] }`，须在该尺寸区间内）：出关时 N 由种子在「此区间 ∩ [尺寸下限, 画作实际颜色数]」内取一次（`lo = hi` 即指定 N），画作现算合并到 N（R28、R30）；交集为空（画作颜色少于区间下限）→ 准入拒收；为 `null` 时在 [尺寸下限, 画作实际颜色数] 内取。N 不是搜索变量，颜色越少大体越易：易规格给偏低区间、难规格给偏高区间；`blind_max` 为 `null` 不约束；`targets` 只接受结构指标（`dock_pressure`、`safe_share`、`critical`），没写的不进损失；`weights` 未写的为 1。
+- `seat_cap`（单车上限 Smax）为 `null` 时取预设尺寸的默认值（[B2-0005](0005-artwork-data.md) §2）；列数不在规格里：每个预设尺寸固定一个列数（R22），不作为生成搜索变量；`colors`（颜色区间，可按尺寸给 `{ "s38x52": [14, 16] }`，须在该尺寸区间内）：出关时 N 由种子在「此区间 ∩ [尺寸下限, 画作实际颜色数]」内取一次（`lo = hi` 即指定 N），画作现算合并到 N（R28、R30）；交集为空（画作颜色少于区间下限）→ 准入拒收；为 `null` 时在 [尺寸下限, 画作实际颜色数] 内取。N 不是搜索变量，颜色越少大体越易：易规格给偏低区间、难规格给偏高区间；`layout`（排布策略名，R33）为 `null` 时取 `peel_round_robin`，未登记的名字 → `BEAD_BUS2_SPEC_INVALID`；`blind_max` 为 `null` 不约束；`targets` 只接受结构指标（`dock_pressure`、`safe_share`、`critical`），没写的不进损失；`weights` 未写的为 1。
 - `on_unreachable`（R19，策略模式）：画作难度上限低于规格时怎么办——`nearest`（默认，首版）照出离规格最近的关并标记未命中；`reject` 拒绝生产，提示换画作或换规格；`downgrade` 自动降为画作达得到的规格（车位压力目标改为 `[ceiling_dock, ceiling_dock]`，其余目标不变），报告写明原规格与生效规格。判定与落地见 [B2-0006](0006-artwork-features.md) §4、[B2-0010](0010-production-orchestration.md) §2；生产参数可覆盖规格里的值。
 - `mechanism_use: "teach"` 表示教学用途：机制恰一个、一种，且结构目标取「最易附近」（[B2-0007](0007-generation.md) §5）。
 - `by_size`：计数类指标（关键步数）随车数增长，允许按预设覆盖。
