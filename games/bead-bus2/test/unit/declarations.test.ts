@@ -58,6 +58,8 @@ describe("game", () => {
     const codes = (beadBus2Game.errors ?? []).map((e) => e.code);
     expect(codes).toEqual([
       "BEAD_BUS2_NO_CANDIDATE",
+      "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+      "BEAD_BUS2_PROMPT_INVALID",
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
@@ -65,7 +67,9 @@ describe("game", () => {
       "BEAD_BUS2_CONSTRAINT_UNMET",
     ]);
     for (const error of beadBus2Game.errors ?? [])
-      expect(error.retryable, error.code).toBe(error.code === "BEAD_BUS2_NO_CANDIDATE");
+      expect(error.retryable, error.code).toBe(
+        ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_EXPAND_FAILED"].includes(error.code),
+      );
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
   });
@@ -98,6 +102,8 @@ describe("products", () => {
       "max_occlusion",
       "dependency_cycles",
       "ceiling_dock",
+      "prompt_strategy",
+      "prompt_version",
     ]);
     expect(artwork.sources).toEqual([{ role: "theme", title: "主题", product: "theme", required: true }]);
     expect(artwork.media).toEqual({ content: ["image/png"], report: ["application/vnd.erp4.report+json"] });
@@ -105,6 +111,13 @@ describe("products", () => {
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
+    // B2-0016 §4: where the prompt came from; reselected and imported artworks have none (and no version).
+    const strategy = artwork.attributes.find((a) => a.name === "prompt_strategy");
+    expect(strategy?.enum_values?.map((v) => v.value)).toEqual(["llm_expand", "template", "none"]);
+    expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
+      type: "INTEGER",
+      required: false,
+    });
   });
 
   test("level (B2-0003 §4): the full attribute table; readings and targets optional (unknown = absent)", () => {
@@ -290,15 +303,27 @@ describe("jobs", () => {
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);
   });
 
-  test("artwork generation buys 1–4 candidates (default 1, R46) through images.generate; reselecting is free", () => {
+  test("artwork generation expands the prompt through texts.generate, buys 1–4 candidates through images.generate; reselecting is free", () => {
     expect(artGenerate).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
-      child_types: ["images.generate"],
-      steps: [{ key: "assess", title: "评估候选图" }],
-      errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
+      child_types: ["texts.generate", "images.generate"],
+      errors: [
+        "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+        "BEAD_BUS2_PROMPT_INVALID",
+        "BEAD_BUS2_NO_CANDIDATE",
+        "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      ],
     });
-    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates"]);
+    expect(artGenerate.steps?.map((s) => s.key)).toEqual(["plan_input", "prompt_1", "prompt_2", "assess"]);
+    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates", "prompt_strategy"]);
+    for (const strategy of ["llm_expand", "template"])
+      expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: strategy }).success).toBe(
+        true,
+      );
+    expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: "pixel_model" }).success).toBe(
+      false,
+    );
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 1 }).success).toBe(true);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 5 }).success).toBe(false);
     expect(artSelect).toMatchObject({

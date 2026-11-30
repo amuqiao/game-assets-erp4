@@ -6,7 +6,7 @@
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
 // bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
 // bead-bus2 同样走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
-// fake-multi。
+// fake-multi；画作先扩写提示词（B2-0016），文本模型设为假供应商 fake-schema（ADR-0042）。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
 
@@ -16,6 +16,7 @@ type Album = components["schemas"]["Album"];
 type AlbumRowPage = components["schemas"]["AlbumRowPage"];
 type AlbumCells = components["schemas"]["AlbumCells"];
 type ImageSettings = components["schemas"]["ImageSettings"];
+type TextSettings = components["schemas"]["TextSettings"];
 type Schedule = components["schemas"]["Schedule"];
 type ScheduleInput = components["schemas"]["ScheduleInput"];
 type SchedulePage = components["schemas"]["SchedulePage"];
@@ -419,6 +420,28 @@ export async function seedFakeImageProvider(
   client.log(`  ${game} 生图供应商设为 FAKE（${model}，原为 ${settings.provider ?? "未设置"}）`);
 }
 
+/** 假文本模型（ADR-0042 §5）：按请求的 JSON Schema 造确定性实例。 */
+export const FAKE_TEXT_MODEL = "fake-schema";
+
+/** Sets the game's text provider to the free FAKE one (X2 under If-Match); left alone when it already is. */
+export async function seedFakeTextProvider(client: SeedClient, game: string): Promise<void> {
+  const current = await client.request(game, "GET", "/text-settings");
+  const settings = current.body as TextSettings;
+  if (settings.provider === FAKE_PROVIDER && settings.default_model === FAKE_TEXT_MODEL) {
+    client.log(`  ${game} 文本模型已是 FAKE（${FAKE_TEXT_MODEL}）`);
+    return;
+  }
+  if (current.etag === null) throw new Error(`GET /api/games/${game}/text-settings 没有 ETag`);
+  await client.request(
+    game,
+    "PUT",
+    "/text-settings",
+    { provider: FAKE_PROVIDER, default_model: FAKE_TEXT_MODEL },
+    { "If-Match": current.etag },
+  );
+  client.log(`  ${game} 文本模型设为 FAKE（${FAKE_TEXT_MODEL}，原为 ${settings.provider ?? "未设置"}）`);
+}
+
 export const BEAD_BUS_ALBUM = "种子册·难度曲线";
 
 /** The bead-bus themes, each drawn at a side that fits the curve row of its level (p1 6–8, p2 8–12, p3 10–16). */
@@ -541,20 +564,23 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
   });
 }
 
-/** Each game's seed and the FAKE model it needs, set before its first Job. */
-const GAME_SEEDS: Readonly<Record<string, { seed: (client: SeedClient) => Promise<void>; model?: string }>> = {
+/** Each game's seed, the FAKE image model it needs and whether it asks a text model, set before its first Job. */
+const GAME_SEEDS: Readonly<
+  Record<string, { seed: (client: SeedClient) => Promise<void>; model?: string; texts?: true }>
+> = {
   "card-lab": { seed: seedCardLab },
   example: { seed: seedExample },
   "bead-bus": { seed: seedBeadBus },
-  "bead-bus2": { seed: seedBeadBus2, model: "fake-multi" },
+  "bead-bus2": { seed: seedBeadBus2, model: "fake-multi", texts: true },
 };
 
-/** Each game's seed, run after its image provider is set to FAKE. */
+/** Each game's seed, run after its image provider (and its text provider, when it asks one) is set to FAKE. */
 export const SEEDS: Readonly<Record<string, (client: SeedClient) => Promise<void>>> = Object.fromEntries(
-  Object.entries(GAME_SEEDS).map(([game, { seed, model }]) => [
+  Object.entries(GAME_SEEDS).map(([game, { seed, model, texts }]) => [
     game,
     async (client: SeedClient) => {
       await seedFakeImageProvider(client, game, model);
+      if (texts === true) await seedFakeTextProvider(client, game);
       await seed(client);
     },
   ]),

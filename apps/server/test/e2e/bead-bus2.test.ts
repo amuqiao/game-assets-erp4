@@ -1,5 +1,5 @@
-// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi（If-Match）→ 预设主题 → 17×18 画作（默认买 2 张：两个
-// 生图子 Job；`candidates = 1` 只买 1 张，R36）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 预设主题 → 17×18 画作（先扩写
+// 子 Job `expand_1`，B2-0016；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
 // 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。只证明链路
 // 接通；规则、编排与导出校验在游戏的 unit 与 integration harness 测。
@@ -39,6 +39,15 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   expect(saved.body).toMatchObject({ provider: "FAKE", default_model: "fake-multi" });
+  // 扩写的文本模型设为免费的 FAKE（ADR-0042，If-Match）。
+  const text = await json("GET", "/text-settings");
+  const savedText = await json(
+    "PUT",
+    "/text-settings",
+    { provider: "FAKE", default_model: "fake-schema" },
+    { "if-match": text.etag as string },
+  );
+  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
 
   // 主题取自游戏的预设（G4），按预设的 Job 类型与参数登记。
   const presets = (await json("GET", "/presets?page_size=200")).body.items as Json[];
@@ -55,21 +64,28 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   ] as const) {
     const art = await produce(
       "bead_bus2.art_generate",
-      { theme, size: "s17x18", candidates },
+      { theme, size: "s17x18", candidates, prompt_strategy: "llm_expand" },
       `e2e-b2-art-${candidates}`,
     );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
+    expect(art.basis.text_provider).toEqual({ provider: "FAKE", model: "fake-schema" });
     const children = await json(
       "GET",
       `/jobs?parent_job_id=${art.id}&visibility=PUBLIC&visibility=INTERNAL&page_size=50`,
     );
     expect(children.status, JSON.stringify(children.body)).toBe(200);
-    expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual(
-      keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
-    );
+    expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual([
+      ...keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
+      ["texts.generate", "expand_1", "SUCCEEDED"],
+    ]);
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
-    expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", width: 17, height: 18 } });
+    expect(item).toMatchObject({
+      product_id: "artwork",
+      attributes: { size: "s17x18", width: 17, height: 18, prompt_strategy: "llm_expand" },
+    });
+    const report = (await json("GET", `/items/${id}/report`)).body;
+    expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "提示词")).toBe(true);
     artworks.push(id);
   }
 

@@ -1,9 +1,33 @@
-// 画作报告（B2-0005 §4，`ReportDocument`）：预设与颜色区间；每张候选一节——背景或取景、各切法与一致率、选用切法、
+// 画作报告（B2-0005 §4，`ReportDocument`）：预设与颜色区间；「提示词」一节（B2-0016 §4：策略与版本、每轮扩写的模型、
+// 推理强度、用量、扩写 JSON 原样与校验结果、最终提示词全文）；每张候选一节——背景或取景、各切法与一致率、选用切法、
 // 合并明细（每轮的一对、ΔE、接触率、代价、改动格数、保真分）、点缀色清单、准入逐条；最后写选中哪张及理由。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
 import { paletteColor } from "../../shared/palette.ts";
 import type { Assessment } from "./pipeline.ts";
 import { type ArtSize, artSizeTitle } from "./sizes.ts";
+
+/** 一轮扩写（`expand_<n>`）：模型、推理强度、用量、输出原样（不可用时为 null）与校验原因（合格时为空）。 */
+export interface ExpansionRound {
+  readonly key: string;
+  readonly model: string | null;
+  readonly reasoning_effort: string | null;
+  readonly usage: {
+    readonly input_tokens: number;
+    readonly cached_input_tokens: number;
+    readonly output_tokens: number;
+    readonly reasoning_tokens: number;
+  } | null;
+  readonly output: unknown;
+  readonly reasons: readonly string[];
+}
+
+/** 一张画作的提示词：策略与版本、各轮扩写与最终提示词。 */
+export interface PromptRecord {
+  readonly strategy: "llm_expand" | "template";
+  readonly version: number;
+  readonly rounds: readonly ExpansionRound[];
+  readonly prompt: string;
+}
 
 export interface CandidateReport {
   /** 候选名，如「候选 1」。 */
@@ -118,8 +142,58 @@ function candidateSection({ name, evidence_id, assessment: a }: CandidateReport)
   return { kind: "SECTION", title: name, blocks };
 }
 
-/** 整份报告；`chosen` 是选中候选的下标。 */
-export function artworkReport(size: ArtSize, candidates: readonly CandidateReport[], chosen: number): ReportDocument {
+const orDash = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v);
+
+/** 「提示词」一节。 */
+export function promptSection(prompt: PromptRecord): ReportBlock {
+  const blocks: ReportBlock[] = [{ kind: "METRIC", label: "策略", value: `${prompt.strategy} v${prompt.version}` }];
+  if (prompt.rounds.length > 0) {
+    blocks.push({
+      kind: "TABLE",
+      title: "扩写（首版不计费，用量供手算）",
+      columns: [
+        { key: "key", label: "轮次" },
+        { key: "model", label: "模型" },
+        { key: "effort", label: "推理强度" },
+        { key: "input", label: "输入 token" },
+        { key: "cached", label: "缓存输入 token" },
+        { key: "output", label: "输出 token" },
+        { key: "reasoning", label: "推理 token" },
+        { key: "check", label: "校验" },
+      ],
+      rows: prompt.rounds.map((r) => ({
+        key: r.key,
+        model: r.model ?? "—",
+        effort: r.reasoning_effort ?? "—",
+        input: orDash(r.usage?.input_tokens),
+        cached: orDash(r.usage?.cached_input_tokens),
+        output: orDash(r.usage?.output_tokens),
+        reasoning: orDash(r.usage?.reasoning_tokens),
+        check: r.reasons.length === 0 ? "合格" : r.reasons.join("；"),
+      })),
+    });
+    for (const r of prompt.rounds)
+      blocks.push({
+        kind: "LIST",
+        title: `${r.key} 扩写 JSON`,
+        entries: [r.output === null ? "（输出不可用）" : JSON.stringify(r.output)],
+      });
+  }
+  blocks.push({ kind: "LIST", title: "最终提示词", entries: [prompt.prompt] });
+  return { kind: "SECTION", title: "提示词", blocks };
+}
+
+/** 失败详情末尾的提示词摘要（不含全文；全文在扩写子 Job 的结果里）。 */
+export const promptSummary = (prompt: PromptRecord): string =>
+  `提示词：${prompt.strategy} v${prompt.version}${prompt.rounds.length === 0 ? "" : `，扩写 ${prompt.rounds.length} 轮`}`;
+
+/** 整份报告；`chosen` 是选中候选的下标；`prompt` 为 null 时没有「提示词」一节（凭证据重选不知道原提示词）。 */
+export function artworkReport(
+  size: ArtSize,
+  candidates: readonly CandidateReport[],
+  chosen: number,
+  prompt: PromptRecord | null,
+): ReportDocument {
   const pick = candidates[chosen] as CandidateReport;
   const picked = pick.assessment.chosen;
   if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
@@ -128,6 +202,7 @@ export function artworkReport(size: ArtSize, candidates: readonly CandidateRepor
     blocks: [
       { kind: "METRIC", label: "预设尺寸", value: artSizeTitle(size) },
       { kind: "METRIC", label: "提示词颜色数", value: size.colors.max },
+      ...(prompt === null ? [] : [promptSection(prompt)]),
       ...candidates.map(candidateSection),
       {
         kind: "LIST",

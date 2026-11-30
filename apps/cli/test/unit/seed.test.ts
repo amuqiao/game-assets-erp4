@@ -17,6 +17,7 @@ import {
   seedCurveAlbum,
   seedExample,
   seedFakeImageProvider,
+  seedFakeTextProvider,
   TRASH_ALBUM,
 } from "../../src/seed.ts";
 
@@ -246,8 +247,41 @@ test("the image provider is set to FAKE under If-Match, and left alone once it i
   ]);
 });
 
-test("bead-bus2's seed asks for the FAKE provider with fake-multi", async () => {
+/** The text settings of one game: GET with an entity tag, PUT under If-Match. */
+function textSettingsApi(initial: { provider: string | null; default_model: string | null }) {
+  const state = { ...initial, revision: 0, puts: [] as { body: unknown; ifMatch: string | null }[] };
+  server.use(
+    http.get(`${API}/api/games/:game/text-settings`, () =>
+      HttpResponse.json(
+        { provider: state.provider, default_model: state.default_model, revision: state.revision, providers: [] },
+        { headers: { ETag: `"t-${state.revision}"` } },
+      ),
+    ),
+    http.put(`${API}/api/games/:game/text-settings`, async ({ request }) => {
+      const body = (await request.json()) as { provider: string; default_model: string };
+      state.puts.push({ body, ifMatch: request.headers.get("if-match") });
+      Object.assign(state, body, { revision: state.revision + 1 });
+      return HttpResponse.json({ ...body, revision: state.revision, providers: [] });
+    }),
+  );
+  return state;
+}
+
+test("the text provider is set to FAKE fake-schema under If-Match, and left alone once it is", async () => {
+  const state = textSettingsApi({ provider: null, default_model: null });
+  const log: string[] = [];
+  await seedFakeTextProvider(client(log), "bead-bus2");
+  await seedFakeTextProvider(client(log), "bead-bus2");
+  expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-schema" }, ifMatch: '"t-0"' }]);
+  expect(log).toEqual([
+    "  bead-bus2 文本模型设为 FAKE（fake-schema，原为 未设置）",
+    "  bead-bus2 文本模型已是 FAKE（fake-schema）",
+  ]);
+});
+
+test("bead-bus2's seed asks for the FAKE providers: fake-multi and fake-schema", async () => {
   const state = settingsApi({ provider: "FAKE", default_model: "fake-flat" });
+  const text = textSettingsApi({ provider: null, default_model: null });
   server.use(
     http.get(`${API}/api/games/bead-bus2/presets`, () =>
       HttpResponse.json(
@@ -258,6 +292,7 @@ test("bead-bus2's seed asks for the FAKE provider with fake-multi", async () => 
   );
   await expect((SEEDS["bead-bus2"] as (typeof SEEDS)[string])(client())).rejects.toThrow("STOP");
   expect(state.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-multi" }, ifMatch: '"s-0"' }]);
+  expect(text.puts).toEqual([{ body: { provider: "FAKE", default_model: "fake-schema" }, ifMatch: '"t-0"' }]);
 });
 
 test("every game's seed sets the FAKE provider before its first Job", async () => {
