@@ -1,6 +1,6 @@
 # B2-0010：生产编排
 
-- 状态：草稿 v2（代码未改；已按 2026-11-30 审查修订、R35 Job 执行形态；不可达策略按 R19；出关时取 N 并现算合并按 R28–R30 修订）
+- 状态：草稿 v2（P1 已实现，见文末「实施记录（P1）」；已按 2026-11-30 审查修订、R35 Job 执行形态、R36 生图张数；不可达策略按 R19；出关时取 N 并现算合并按 R28–R30 修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -22,7 +22,7 @@
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
 | `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 默认 | 一次写入（[B2-0005](0005-artwork-data.md) §1） |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`；子 Job：2 个 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；画作只存原件（R28） |
+| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`candidates`（生图张数 1–4，默认 2，R36）；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑、准入不过即失败；画作只存原件（R28） |
 | `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 凭证据重选，不新增生图 |
 | `bead_bus2.art_import`（P3 新增） | PRODUCTION · LEAF，免费 | 默认 | 原图 → 同一管线 → 画作件（[B2-0005](0005-artwork-data.md) §3） |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；步骤：① 准入（取 N、合并、抽目标点、特征、车队）设检查点 → ② 每个候选一个 `level_build` 子 Job → ③ 命中或快档靠前的候选各一个 `level_measure` 子 Job → ④ 挑选（纯函数步骤）→ ⑤ 落件；产出 1–3 件关卡 |
@@ -31,7 +31,7 @@
 | `bead_bus2.levels_make` | PRODUCTION · ORCHESTRATED（BATCH），`select: ALL` | `production.batch` | 每条一个 `level_make` 子 Job；每批 ≤ 8 条；有条目失败则批量失败，重试时已成功条目不重跑 |
 
 - `level_make` 的单个候选失败或超时，只重跑那一个子 Job（§3）；Job 树里每个候选可见。
-- `art_generate` 的两张生图子 Job 失败时，只重跑失败的那张，已买的不重买。
+- `art_generate` 的生图子 Job 失败时，只重跑失败的那张，已买的不重买。
 
 `level_make` 参数：
 
@@ -142,3 +142,16 @@ build、measure 声明 `queue: "jobs.compute"`；每个子 Job 同一时刻最�
 | Q10-1 | 规格以内联对象传入、游戏提供规格预设 | 采用 | 灵活且可追溯（属性存摘要） |
 | Q10-2 | 批量是否支持按档位过滤 | 首版 `select: ALL`；需要时再加可选 `target_grade` 只作过滤 | 档位产出后判定，过滤不改变生产 |
 | Q10-3 | 一候选一子 Job（R35）的受理开销是否小于单候选计算量 | 基准前按此设计；若不成立，基准后重新定粒度 | 粒度是否合适只能测 |
+
+## 实施记录（P1）
+
+代码：`src/server/make/`（`admit.ts` 准入、`unreachable.ts` 不可达策略、`children.ts` 两种子 Job 的执行体、`pick.ts` 精测选择与挑选、`report.ts` 报告、`run.ts` 编排根），Job 合同在 `src/server/job-schemas.ts`，声明在 `module.ts`。
+
+- **Job 树**：`level_make`（run）→ step `admit` → 子 Job `build:<i>`（`level_build`，exec，INTERNAL，`jobs.compute`，必需）× 候选数，按波提交 → 子 Job `measure:<i>`（`level_measure`，同上）→ step `pick` → step `emit`（落件：读回自检、属性、报告；step 结果可 JSON，字节在 step 外转换）。`levels_make`（BATCH）每条一个 `level_make`。
+- **每波并发**：每波至多 8 个 `level_build`（`WAVE_SIZE = 8`；最后一波按剩余候选数），一波全部提交后一起等；同一波的子 Job 在 `jobs.compute` 上按线程池并行，每个子 Job 只跑一个 `ctx.compute` 任务。波边界判停：精测命中数 ≥ `count` 即停，结果与线程数无关。
+- **每波精测**（§2 ② 的具体规则）：本波快档到达目标点（快档损失 0）且不违反硬约束的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够 `count` 时，再精测本波快档损失最小的一个。候选用完仍不够 `count`：按快档损失从小到大补测到够数（或没有可补的）。
+- **候选失败与重试**：构造失败（`BASE_UNBUILDABLE`、`READINGS_UNKNOWN`）是候选级结果，子 Job 照常成功、进候选表；子 Job 抛错或超时 → 引擎以 `JOB_CHILD_FAILED` 结束本次尝试（`detail` 为调用键）。人工重试时根 Job 从 `admit` 检查点重放，按调用键 `build:<i>` / `measure:<i>` 复用已成功的子 Job（参数只由画作、规格与根种子决定，哈希一致），只重跑失败的那个；不声明自动重试（计算确定）。
+- **子 Job 参数**：`level_build` 带候选序号、预设尺寸、生效规格对象（子 Job 自行 `resolveSpec`）、目标点、合并后网格、车队、候选子流种子（`STREAMS.candidate(root, i)`，十进制字符串），可选 `limits`（加难上限覆盖，默认用代码常量；单元测试注入小值）；`level_measure` 带网格、各列、见证与候选子流种子。`level_build` 的结果只留被接受的加难步与按原因的撤回计数。
+- **种子**：根种子 = 参数 `seed` 或 `ctx.seed()`（32 位），写进属性 `seed` 与报告；关卡原件的 `level_seed` 取该候选的子流种子。
+- **失败码**：规格不合法（含 P1 的机制数量非 0、`on_unreachable` 选 `reject` / `downgrade`）→ `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `BEAD_BUS2_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。`BEAD_BUS2_SPEC_UNREACHABLE` 随 `reject` 实现时再登记。
+- **实施偏差**：① 指标属性（`dock_pressure` 之外的 `safe_share`、`critical`、`decisions`、`traps`、`blind_steps`、`p_greedy`、`p_rand`）也设为可选，精测未知即不写（B2-0003 §4 只把 `dock_pressure` 标为可选，但这些读数同样可能预算用完）；② 命中 = 精测 SOLVED 且规格里的指标都已知、损失 0（只看规格写了的指标，非目标指标未知只影响 `readings_exact`）；③ 关卡标题长度上限 80（「画作标题·规格名·#候选序号」可超过 40）；④ 规格参数接受预设名或内联对象（`spec: "easy"` 或完整对象），内联对象的形状错误在受理时由参数校验拒绝，语义错误在 `admit` 报 `BEAD_BUS2_SPEC_INVALID`；⑤ 不可达判定用的 `ceiling_dock` 与关卡属性 `ceiling_dock` 同为「合并到 N 后的网格 + 规格 Smax」，画作属性 `ceiling_dock` 是「原件 + 预设默认 Smax」（S4），两者可以不同。

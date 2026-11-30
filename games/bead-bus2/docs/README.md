@@ -2,7 +2,7 @@
 
 珠车 2 的游戏内 ADR（[ADR-0002](../../../docs/adr/0002-docs-and-decision-flow.md) §1）。平台规则以 `docs/adr/` 为准，本目录只写本游戏的决定；冲突时以平台 ADR 为准，并在 [B2-0015](adr/0015-platform-gaps.md) 登记。
 
-> **状态：草稿 v2（代码未改；已按 2026-11-30 审查修订，R34、R35 已并入），供用户逐篇讨论。** v2 依据用户对 v1 的纠正重写全部篇目：规格 ≠ 档位、生产与分配解耦、只跑五个预设尺寸、四种机制首版纳入、每色按单车上限 Smax 平均拆车、等待上限改为指标「车位压力」、剥洋葱式生成、按神经网络训练全生命周期梳理。仓库里的代码仍是 v1，差距见下文「v1 与 v2 的差距」。各篇末尾的「待讨论」汇总在本页最后；用户已裁定的条目移入「裁定记录」。
+> **状态：草稿 v2（P1 主线已实现：共享核心、画作管线、出关编排与接通；P2 机制、P3 收尾未做；R34–R36 已并入），供用户逐篇讨论。** v2 依据用户对 v1 的纠正重写全部篇目：规格 ≠ 档位、生产与分配解耦、只跑五个预设尺寸、四种机制首版纳入、每色按单车上限 Smax 平均拆车、等待上限改为指标「车位压力」、剥洋葱式生成、按神经网络训练全生命周期梳理。代码进度见下文「v2 改动清单」的「进度」列。各篇末尾的「待讨论」汇总在本页最后；用户已裁定的条目移入「裁定记录」。
 
 ## 篇目
 
@@ -41,40 +41,40 @@
 
 按 R34（不兼容 v1，直接替换）：v1 只是占位，v2 直接升级，格式只认 `@2`，被替换的代码与测试直接删除，不留兼容层。v1 已合入并在真实进程上走通（见 `docs/roadmap.md`「B2 珠车 2 接入」）。下表是 v2 落地的对照（复用 = 基本保留、改 = 局部修改、重写 = 换掉、新增 = 本轮新建；路径均已对照 `games/bead-bus2/` 现有文件核对）：
 
-| v1 代码 | v2 处理 | 说明 |
-| --- | --- | --- |
-| `src/shared/rules/`（`core.ts`、`board.ts`、`algorithms.ts`） | 改 | 删等待上限；加双车发车组、冰冻（全场计数）/ 隧道（本列计数）门槛与双车无环校验；状态编码不变 |
-| `src/shared/solver/table.ts`、`arena.ts`、`solve.ts` | 复用 / 改 | 参数改为车位数；加 `verify`（修补重放优先） |
-| `src/shared/solver/readings.ts` | 改 | `minDocks` → `dock_pressure`（从 1 往上）；加安全占比、陷阱、盲发；`pGreedy` 改可见口径；`pRand` 留作诊断 |
-| `src/shared/exposure.ts` | 改 | 并入 `src/shared/features/`，加剥层、依赖、上限估计 |
-| `src/shared/fleet.ts`、`derive.ts` | 重写 | 每色 ⌈b / Smax⌉ 辆、座位差 ≤ 1、点缀色单辆小车；删可行车数区间与遮挡变体车队 |
-| `src/shared/tiers.ts`、`src/shared/curve.ts`、`grading.ts` | 重写 | 档位改为阶梯条件（属性）；曲线只给分配；`tierDistance` → 规格损失 |
-| `src/server/curve.ts` | 重写 | 曲线只在分配（[B2-0011](adr/0011-tiers-and-allocation.md)），删除曲线行进生产的入口 |
-| `src/server/level-content.ts`、`src/shared/limits.ts` | 改 | 关卡件内容校验与属性全表（[B2-0003](adr/0003-level-format-and-witness.md) §4）；上限按 v2 改写：边长 1–64、座位 1–64、列 1–6 |
-| `src/server/art/artwork-file.ts` | 改 | 原件只存一份（R28），颜色数上限按预设；去掉 `colors` 参数（R28） |
-| 新增 `src/shared/layouts/` | 新增 | 三个排布策略（`peel_round_robin`、`peel_cluster`、`peel_seeded`）与 `LAYOUTS` 登记表（R33、S6） |
-| 新增 `src/shared/features/` | 新增 | 静态剥层、遮挡度、颜色依赖、上限估计（并入 `exposure.ts`） |
-| 新增 目标点与损失模块（路径 P1 定，拟 `src/shared/spec/`） | 新增 | 规格校验、N 与目标点抽取、损失（R32、R30、[B2-0008](adr/0008-metrics-and-specs.md) §5） |
-| 新增 `src/server/make/unreachable.ts` | 新增 | 不可达策略接口与 `nearest` 实现（R19，`reject` / `downgrade` 预留） |
-| `src/shared/level/format.ts` | 改 | `@1` → `@2`：机制字段、删 `wait_capacity`、边长 1–64、座位 1–64 |
-| `src/shared/play/`（`session.ts`、`presenter.ts`、`game.ts`、`stage.ts`） | 改 | 删车位锁定与 `waitCap`；加机制可见性（问号、遮罩、数字、链子）、H4 道具限制、原因码；神秘发车即揭晓（无 H6），隧道无 H8 |
-| `src/shared/palette.ts`、`random.ts` | 复用 | 25 色调色板、SplitMix64 |
-| `src/server/art/`（`image.ts`、`color.ts`） | 复用 | 背景判定、CIEDE2000 |
-| `src/server/art/merge.ts` | 改 | 合并判据改为「色差 × 边界惩罚」（需要共享边与周长统计），只在颜色数超区间上限时合并 |
-| `src/server/art/pipeline.ts`、`admission.ts`、`jobs.ts`、`report.ts` | 改 | 两套构图（17×18 去背景留空、其余铺满取中心）、多切法切格、颜色数超区间才合并（删每色下限并色）；准入去掉曲线行；`art_generate` 参数改为 `size`（不再有 `colors`，R28） |
-| `src/server/make/`（`run.ts`、`admit.ts`、`pick.ts`、`report.ts`） | 改 | 骨架（波、子 Job、精测、挑选）复用；子 Job 改为一候选一个（R35）；准入改为特征 + 车队 + 规格；挑选改用损失；报告加加难轨迹 |
-| `src/server/search/climb.ts`、`tasks.ts` | 重写 | 改为剥洋葱构造 + 受控加难；Job `level_search` → `level_build`（LEAF，一候选一子 Job，R35） |
-| `src/server/export/levels.ts` | 改 | 清单 `@2`、机制字段与向量；新增先教后用、教学构成、机制有效、节奏校验 |
-| `src/server/theme.ts` | 复用 | 主题件不变 |
-| `module.ts`、`src/server/job-schemas.ts` | 改 | 关卡属性全表、默认阶梯（含教学档）、规格预设、Job 参数、分配算子曲线 |
-| `player/src/scene/draw.ts`、`player/src/targets.ts`、`player/src/texts.ts` | 改 | 删锁定车位绘制；加机制图形与原因码文案；大尺寸版面 |
-| `player/src/layout.ts` | 改 | 大尺寸版面（38×52、5 列，[B2-0012](adr/0012-player.md) Q12-1） |
-| `player/src/` 其余适配层 | 复用 | 协议、网关、时钟、加载 |
-| `test/fixtures/d2/`、`golden/` | 复用 / 补 | 补机制例 2、3、4、12、17；黄金向量不变 |
-| `test/perf/solver.test.ts`、按曲线行写的单元测试 | 重写 | 改为按预设尺寸与基准集 |
-| `test/fixtures/artworks/` | 补 | 17×18 品红底单主体夹具，以及 24×28、38×52 铺满场景夹具（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） |
-| `test/unit/support/` | 补 | 规格、关卡、画作的测试支持函数（随新合同改写） |
-| `src/server/art/`、`src/server/make/` 等新增环节的测试 | 新增 | N 抽取与出关合并、目标点与损失、挑选、nearest、三策略确定性与 base_blind（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） |
+| v1 代码 | v2 处理 | 说明 | 进度 |
+| --- | --- | --- | --- |
+| `src/shared/rules/`（`core.ts`、`board.ts`、`algorithms.ts`） | 改 | 删等待上限；加双车发车组、冰冻（全场计数）/ 隧道（本列计数）门槛与双车无环校验；状态编码不变 | P1 已完成：删等待上限；机制门槛与双车无环属 P2 |
+| `src/shared/solver/table.ts`、`arena.ts`、`solve.ts` | 复用 / 改 | 参数改为车位数；加 `verify`（修补重放优先） | P1 已完成 |
+| `src/shared/solver/readings.ts` | 改 | `minDocks` → `dock_pressure`（从 1 往上）；加安全占比、陷阱、盲发；`pGreedy` 改可见口径；`pRand` 留作诊断 | P1 已完成 |
+| `src/shared/exposure.ts` | 改 | 并入 `src/shared/features/`，加剥层、依赖、上限估计 | P1 已完成 |
+| `src/shared/fleet.ts`、`derive.ts` | 重写 | 每色 ⌈b / Smax⌉ 辆、座位差 ≤ 1、点缀色单辆小车；删可行车数区间与遮挡变体车队 | P1 已完成（`derive.ts` 已删） |
+| `src/shared/tiers.ts`、`src/shared/curve.ts`、`grading.ts` | 重写 | 档位改为阶梯条件（属性）；曲线只给分配；`tierDistance` → 规格损失 | P1 已完成（`grading.ts` 已删） |
+| `src/server/curve.ts` | 重写 | 曲线只在分配（[B2-0011](adr/0011-tiers-and-allocation.md)），删除曲线行进生产的入口 | P1 已完成 |
+| `src/server/level-content.ts`、`src/shared/limits.ts` | 改 | 关卡件内容校验与属性全表（[B2-0003](adr/0003-level-format-and-witness.md) §4）；上限按 v2 改写：边长 1–64、座位 1–64、列 1–6 | P1 已完成 |
+| `src/server/art/artwork-file.ts` | 改 | 原件只存一份（R28），颜色数上限按预设；去掉 `colors` 参数（R28） | P1 已完成（另补画作特征属性，0006 §5） |
+| 新增 `src/shared/layouts/` | 新增 | 三个排布策略（`peel_round_robin`、`peel_cluster`、`peel_seeded`）与 `LAYOUTS` 登记表（R33、S6） | P1 已完成 |
+| 新增 `src/shared/features/` | 新增 | 静态剥层、遮挡度、颜色依赖、上限估计（并入 `exposure.ts`） | P1 已完成 |
+| 新增 目标点与损失模块（路径 P1 定，拟 `src/shared/spec/`） | 新增 | 规格校验、N 与目标点抽取、损失（R32、R30、[B2-0008](adr/0008-metrics-and-specs.md) §5） | P1 已完成（`src/shared/spec/`） |
+| 新增 `src/server/make/unreachable.ts` | 新增 | 不可达策略接口与 `nearest` 实现（R19，`reject` / `downgrade` 预留） | P1 已完成（`nearest`；另两种登记为未实现） |
+| `src/shared/level/format.ts` | 改 | `@1` → `@2`：机制字段、删 `wait_capacity`、边长 1–64、座位 1–64 | P1 已完成（机制字段的读取与合法性已做全） |
+| `src/shared/play/`（`session.ts`、`presenter.ts`、`game.ts`、`stage.ts`） | 改 | 删车位锁定与 `waitCap`；加机制可见性（问号、遮罩、数字、链子）、H4 道具限制、原因码；神秘发车即揭晓（无 H6），隧道无 H8 | P1 部分完成：删等待上限；机制可见性、H4、原因码属 P2 |
+| `src/shared/palette.ts`、`random.ts` | 复用 | 25 色调色板、SplitMix64 | P1 已完成 |
+| `src/server/art/`（`image.ts`、`color.ts`） | 复用 | 背景判定、CIEDE2000 | P1 已完成 |
+| `src/server/art/merge.ts` | 改 | 合并判据改为「色差 × 边界惩罚」（需要共享边与周长统计），只在颜色数超区间上限时合并 | P1 已完成 |
+| `src/server/art/pipeline.ts`、`admission.ts`、`jobs.ts`、`report.ts` | 改 | 两套构图（17×18 去背景留空、其余铺满取中心）、多切法切格、颜色数超区间才合并（删每色下限并色）；准入去掉曲线行；`art_generate` 参数改为 `size`（不再有 `colors`，R28） | P1 已完成（含 R36 `candidates`） |
+| `src/server/make/`（`run.ts`、`admit.ts`、`pick.ts`、`report.ts`） | 改 | 骨架（波、子 Job、精测、挑选）复用；子 Job 改为一候选一个（R35）；准入改为特征 + 车队 + 规格；挑选改用损失；报告加加难轨迹 | P1 已完成 |
+| `src/server/search/climb.ts`、`tasks.ts` | 重写 | 改为剥洋葱构造 + 受控加难；Job `level_search` → `level_build`（LEAF，一候选一子 Job，R35） | P1 已完成 |
+| `src/server/export/levels.ts` | 改 | 清单 `@2`、机制字段与向量；新增先教后用、教学构成、机制有效、节奏校验 | P1 只做最小适配（★ 属性、内嵌画作按 N 现算合并后比对、清单 `size` / `spec_key`）；清单 `@2` 与十项校验属 P3 |
+| `src/server/theme.ts` | 复用 | 主题件不变 | P1 已完成 |
+| `module.ts`、`src/server/job-schemas.ts` | 改 | 关卡属性全表、默认阶梯（含教学档）、规格预设、Job 参数、分配算子曲线 | P1 已完成（机制相关的规格预设在 P1 报未实现） |
+| `player/src/scene/draw.ts`、`player/src/targets.ts`、`player/src/texts.ts` | 改 | 删锁定车位绘制；加机制图形与原因码文案；大尺寸版面 | P2 |
+| `player/src/layout.ts` | 改 | 大尺寸版面（38×52、5 列，[B2-0012](adr/0012-player.md) Q12-1） | P2 / P3 |
+| `player/src/` 其余适配层 | 复用 | 协议、网关、时钟、加载 | P1 已完成 |
+| `test/fixtures/d2/`、`golden/` | 复用 / 补 | 补机制例 2、3、4、12、17；黄金向量不变 | P1 复用；机制例属 P2 |
+| `test/perf/solver.test.ts`、按曲线行写的单元测试 | 重写 | 改为按预设尺寸与基准集 | P1 已改写；大尺寸快档门槛未达标（待 P3 基准修订） |
+| `test/fixtures/artworks/` | 补 | 17×18 品红底单主体夹具，以及 24×28、38×52 铺满场景夹具（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） | P1 已完成 |
+| `test/unit/support/` | 补 | 规格、关卡、画作的测试支持函数（随新合同改写） | P1 已完成 |
+| `src/server/art/`、`src/server/make/` 等新增环节的测试 | 新增 | N 抽取与出关合并、目标点与损失、挑选、nearest、三策略确定性与 base_blind（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） | P1 已完成（三策略、N 抽取与合并、目标点与损失、挑选、nearest、出关编排夹具） |
 
 ## 实现计划
 
@@ -138,6 +138,7 @@
 | R33 | 2026-11-30 | 车辆排布（构造基础关）用策略模式：接口「合并后网格 + 车队 + 列数 + 种子 → 各列车 + 获胜见证」，纯函数、确定；策略按名登记在游戏内，规格字段 `layout` 选用（缺省 `peel_round_robin`）；首版三个：`peel_round_robin`（剥层顺序轮流分列）、`peel_cluster`（同色尽量集中在一两列）、`peel_seeded`（剥层带种子扰动、随机分列保列内次序）。加难 O1–O4 与机制放置所有策略共用，首版不做成策略。关卡属性 `layout` 与报告记用的策略，便于同画作 × 规格 × 种子横向比较 | 「怎么排布我一点头绪都没有，你能给我用策略模式来做么…用不同的策略模式接入，互不影响」 | 0007 §2、0008 §3、0010 §5、0003 |
 | R34 | 2026-11-30 | 不兼容 bead-bus2 v1（v1 只是占位），直接升级：格式只认 `@2`，不读 `@1`，被替换的代码与测试直接删，开发库 v1 的 bead-bus2 数据作废（清库须用户同意）。`games/bead-bus` 不动 | 「不用兼容 v1，v1 只是占位，直接升级即可」；「直接改 bead-bus2」 | 0001 §6；本页「v2 改动清单」 |
 | R35 | 2026-11-30 | Job 执行形态划分（平台 ADR-0014：LEAF = execute，整段一步、可安全重跑；ORCHESTRATED = run，DBOS workflow、`ctx.step` 检查点、可派子 Job）。需要单独重跑、单独看进度或要并行的环节拆成子 Job 由 run 编排；纯计算、无副作用、整段重跑代价可接受的放在 LEAF。`level_make` 为 ORCHESTRATED，每个候选一个 `level_build` 子 Job（LEAF，一候选一子 Job）；`level_measure` LEAF；`art_generate` ORCHESTRATED（2 个 `images.generate` 子 Job，付费只买一次）；`art_select`、`art_import`、`theme_record` LEAF；`levels_make` ORCHESTRATED（BATCH） | 「注意你需要区分，哪些用 job exec 做、哪些用 job dbos workflow 做，特别是出关，需要重跑的，用 job run 来做编排更清晰」 | 0010 §1–§2、§5；0004 §1 第 7 行；0005 §3；0015 G9 |
+| R36 | 2026-11-30 | 「买 2 挑 1」改为设置项：`art_generate` 加参数 `candidates`（生图张数 1–4，默认 2），每张一个可选的 `images.generate` 子 Job，按「颜色数多 → 保真分高 → 序号小」挑一张；`candidates = 1` 时不挑，准入不过即失败。`art_select` 的证据上限随之为 4 | 「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」 | 0005 §3、0010 §1 |
 
 ## 待讨论汇总
 
