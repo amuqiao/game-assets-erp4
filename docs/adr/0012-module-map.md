@@ -26,12 +26,13 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 | 9 | `play` | 试玩分享、只读试玩网关、试玩器静态资源托管；试玩器注册数据列表（G8，OpenAPI tag 仍为 `games`，agent 裁决，M4） | `play.shares` |
 | 10 | `trash` | 回收站统一视图；恢复与清除委托登记的种类 | 无表（读各种类） |
 | 11 | `audit`（`modules/audit`） | 操作记录接口（U1–U4：查询、导出、保留期设置）、保留期清理 Job 类型与系统定时；读写 `audit.records` 一律经平台的端口与查询函数（agent 裁决，M5） | `audit.settings` |
+| 12 | `texts` | 文本生成子 Job `texts.generate`（结构化输出，首版不计费）、供应商与模型字典、每游戏文本模型设置（ADR-0042） | `texts.settings` |
 
 表名到此为止；列、索引与约束写在模块 README 与迁移里。
 
 例外：`audit` schema 由两方共用——`audit.records` 归 `packages/platform`（只追加），`audit.settings` 归 `modules/audit`；`modules/audit` 读写记录只经平台的端口与查询函数，不直接写 SQL（agent 裁决，M5）。
 
-依赖方向：`games` ← `items` ← `production`、`images`；`images` ← `production`（产件提交生图子 Job、读证据，agent 裁决，M4）；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 经平台服务读登记的回收站种类（ADR-0013 §2），不依赖 `items`、`albums` 包；`audit` → `jobs`（保留期清理是 Job 类型）；`play` 依赖 `items`、`games`。`schedules.scan` 由 host 经引擎 `register` 交给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
+依赖方向：`games` ← `items` ← `production`、`images`；`images` ← `production`（产件提交生图子 Job、读证据，agent 裁决，M4）；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 经平台服务读登记的回收站种类（ADR-0013 §2），不依赖 `items`、`albums` 包；`audit` → `jobs`（保留期清理是 Job 类型）；`play` 依赖 `items`、`games`；`texts` → `jobs`，没有模块依赖 `texts`（游戏按类型名提交 `texts.generate` 子 Job，ADR-0042）。`schedules.scan` 由 host 经引擎 `register` 交给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
 
 ### 2. 跨模块协作
 

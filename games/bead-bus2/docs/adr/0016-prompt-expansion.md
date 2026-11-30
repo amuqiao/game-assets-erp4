@@ -1,8 +1,8 @@
 # B2-0016：提示词优化——生图前用大模型扩写
 
-- 状态：草稿（2026-11-30；用户已裁定做「大模型扩写」、默认扩写模型 `gpt-6-luna`、扩写首版不计费，其余待确认）
+- 状态：已采纳（2026-11-30，R45；用户裁定做「大模型扩写」、默认扩写模型 `gpt-6-luna`、扩写首版不计费，其余按推荐项；2026-12-01 实现，见文末「实施偏差」）
 - 日期：2026-11-30
-- 依赖平台：[ADR-0042](../../../../docs/adr/0042-text-generation.md)（`texts.generate`，草稿）
+- 依赖平台：[ADR-0042](../../../../docs/adr/0042-text-generation.md)（`texts.generate`，已采纳）
 
 ## 结论
 
@@ -324,3 +324,21 @@ no gradients, no soft shading, no text, no faces or eyes, no dense dots, no tiny
 | 5 | 每层物体数表与 V4 点缀上限 | 按 §3.1 / §3.4 暂定 | **按暂定先跑第一轮**，用 RS-05 读数再调 |
 | 6 | 调优预算 | 每轮单独授权 / 一次授权前 3 轮合计 ≤ 0.6 USD | **一次授权 3 轮 ≤ 0.6 USD**，每轮报告实花（生图取 `cost`，扩写按 `usage` × 参考价手算） |
 | 7 | 扩写的随机性设置 | a. `reasoning_effort: low`、不传 `temperature`；b. `effort: none` + `temperature` 0.3（更稳定，少推理） | **先用 a**；第一轮调优同时加跑 b 做对比（`gpt-6-luna` 只在 `effort = none` 时接受 `temperature`，主 agent 2026-11-30 实测，ADR-0042 §5） |
+
+## 实施偏差（2026-12-01，实现时）
+
+待讨论 1–4、7 按推荐项实现（修正 1 次；候选共用一次扩写；`prompt_strategy` 为 Job 参数、默认 `llm_expand`；`art_select` 记 `none`、版本为空；扩写用 `reasoning_effort: low`、不传 `temperature`）；5、6 未动（物体数表与 V4 按暂定值，调优未开始）。与正文不一致处：
+
+| # | 正文 | 实现 | 理由 |
+| --- | --- | --- | --- |
+| 1 | §3.5 颜色句 `Use exactly {P} distinct flat colors in total, only these: …` | `Use exactly {P} distinct colors in total, all flat, only these: …`；单主体为 `… distinct colors for the subject (the background stays plain magenta), all flat, …` | 假供应商 `fake-multi` 读「N colors」的正则只认 `N (distinct )?colors`，原句读不到；改写后第一处「N colors」= P 才真起作用。`template` 策略逐字节不变（所以它在 `fake-multi` 下仍取哈希色数） |
+| 2 | §3.5 构图部分取模板的构图句 | 铺满：只留格数、块数、铺满无边框；模板里「几个大物体叠在分层背景上」一句由 Layers 行代替；单主体与模板构图句相同。主题原文不进最终提示词（由 `scene_prompt` 承担） | 避免与计划的层与物体重复或矛盾 |
+| 3 | §3.5 最终提示词 ≤ 2 400 字符 | 超过时作为不合格原因进修正轮，不截断 | 截断会丢硬约束句 |
+| 4 | §3.4 V5 禁词、V6 物体名 | 禁词按整词（含复数）匹配，`design`、`signal` 不误伤；物体名比较忽略大小写与首尾空白 | 子串匹配误伤常见词；大小写不同仍是同一物体 |
+| 5 | §3.4 结构不合 zod 的原因 | 原因写「结构不合：<路径>：<消息>」，与 V1–V6 同列 | 修正轮能看懂哪里不合 |
+| 6 | §7 扩写被拒、不可用、超时 | 扩写子 Job 以其他码结束（含取消 `JOB_CANCELED`）也按 `BEAD_BUS2_PROMPT_EXPAND_FAILED`，`detail` 带子码；只有 `TEXT_OUTPUT_INVALID` 进修正轮 | 失败语义只有两类：重新请求能好的、和输出本身不合格的 |
+| 7 | §4 失败时 detail 写摘要 | `PROMPT_INVALID` 的 detail 逐轮写原因；生图之后的失败（`NO_CANDIDATE`、`ARTWORK_NOT_ADMITTED`、`IMAGE_PURCHASE_HALTED`）在原 detail 末尾附一行「提示词：<策略> v<版本>，扩写 N 轮」 | 原 detail 格式不变，只追加 |
+| 8 | §4 属性 | `prompt_strategy` 必填（`llm_expand` / `template` / `none`）；`prompt_version` 可空，1–1000 | 导入的画作同样写 `none` |
+| 9 | §4 报告 | 「提示词」一节放在「提示词颜色数」之后、各候选之前：策略与版本、扩写表（轮次、模型、推理强度、四项 token、校验）、每轮扩写 JSON 原样、最终提示词 | — |
+| 10 | §9 integration「重跑复用已成功的扩写与生图」 | 未单独写用例：已成功子 Job 在重跑时复用是引擎的行为（引擎测试覆盖）；本游戏测了扩写失败后人工重试只重新扩写、只买一次图 | 不重复测平台行为 |
+| 11 | §9「扩写请求带 `reasoning_effort: low`」 | 测试只断言「不是 `none`、不带 `temperature` / `top_p`」 | 用户：「测试断言过度设计了，本来就是可调参数」；不变量是 luna 不会 400 |
