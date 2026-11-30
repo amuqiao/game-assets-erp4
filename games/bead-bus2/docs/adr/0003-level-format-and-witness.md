@@ -1,7 +1,7 @@
 # B2-0003：关卡数据结构与获胜见证
 
 - 状态：草稿 v2
-- 日期：2026-11-30
+- 日期：2026-12-01
 
 ## 结论
 
@@ -80,29 +80,38 @@
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33） |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
-| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N |
+| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；规模量只记录（[B2-0008](0008-metrics-and-specs.md) §1.3） |
+| | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度） |
 | | `colors_source` | INTEGER | 画作原件的颜色数（合并前，R28） |
 | | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的单车上限 Smax 与实际最大最小座位 |
 | | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
-| 指标 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写 |
-| | `critical`、`traps`、`blind_steps`、`decisions` | INTEGER | 关键步数、陷阱数、盲发步数、决策点数 |
-| | `safe_share`、`p_greedy`、`p_rand` | DECIMAL（0–1） | 安全占比、可见贪心胜率、随机胜率 |
-| | `readings_exact` | BOOLEAN | 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；不看随机胜率（P1.5，RS-03 §3.4：30×32 起随机胜率几乎总是蒙特卡洛，结构读数其实精确） |
-| | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛（P1.5 新增） |
+| 难度 | `l2_win_rate` | DECIMAL（0–1，三位小数，可选） | L2 普通玩家胜率（精测 512 局的估计，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §1.1） |
+| | `l2_games` | INTEGER（可选，与 `l2_win_rate` 同在） | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
+| | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
+| | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |
+| | `l2_step_error` | DECIMAL（0–1，可选） | 每步失误率 `1 − l2_win_rate^(1 / decisions)`，诊断 |
+| 错误成本 | `fatal_share` | DECIMAL（0–1，可选） | 决策点上致命发车的平均占比（= 1 − 安全占比） |
+| | `trap_depth`、`trap_depth_max` | INTEGER（可选） | 致命一步之后到卡死的步数（下中位数、最大值）；没有致命发车不写 |
+| 结构 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写；`dock_slack_min` 约束的依据 |
+| | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
+| | `p_rand`、`p_greedy` | DECIMAL（0–1，可选） | 随机胜率、可见贪心胜率（诊断） |
+| | `readings_exact` | BOOLEAN | 求解类读数（车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数）是否全部已知；不看模拟类读数（按局数跑完、不会未知）与随机胜率 |
+| | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛 |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
 | | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
 | | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
 | | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
 | 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
-| 指标 | `target_dock_pressure`、`target_critical` | INTEGER | 本次准入由种子抽到的目标点（R32）；只有规格的两项目标（R37，安全占比不再有目标点）；原件无法自证，不标 ★ |
+| 规格 | `target_l2_win_rate` | DECIMAL | 本次准入由种子抽到的 L2 胜率目标点（R32、R37，两位小数）；原件无法自证，不标 ★ |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
 | 画作 | `ceiling_dock` | INTEGER | 车位压力估计（[B2-0006](0006-artwork-features.md) §4）：按合并到 N 后的网格与规格 Smax 算，不作 ★；仅进报告与不可达判定 |
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
+- **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`l2_win_rate`（L2 胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是规模，L2 胜率是难度，后两项回答「是不是按目标出的」；其余属性在详情里看。
 
 ### 5. 见证的意义与边界
 
@@ -128,7 +137,7 @@
 ## 后果与风险
 
 - 画作在画作件与关卡件里各存一份；38×52 约 2 KB，可接受。导出器核对二者逐格一致。
-- 属性较多（约 30 个），都是阶梯与分配可能用到的事实；后续若某项从不被引用，再删。
+- 属性较多（约 35 个），都是阶梯、分配与校准可能用到的事实；后续若某项从不被引用，再删。
 
 ## 待讨论
 

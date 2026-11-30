@@ -111,7 +111,7 @@ export const BATCH_ENTRIES_MAX = 8;
 const artworkParam = itemRef("artwork").meta({ title: "画作" });
 const specParam = SpecArg.meta({
   title: "规格",
-  description: "规格预设名（如 easy、dock3），或内联规格对象（B2-0008 §3）；P1 只支持机制数量为 0 的规格",
+  description: "规格预设名（如 easy、regular、hard），或内联规格对象（B2-0008 §3）；P1 只支持机制数量为 0 的规格",
 });
 const candidatesParam = z
   .int()
@@ -127,7 +127,7 @@ const countParam = z
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
 const onUnreachableParam = UnreachablePolicy.optional().meta({
   title: "不可达策略",
-  description: "画作车位压力估计低于目标点时怎么办；不填取规格里的值",
+  description: "全部候选都没命中目标点时怎么办（精测后才知道）；不填取规格里的值",
 });
 const countWithin = (p: { count: number; candidates: number }) => p.count <= p.candidates;
 const COUNT_WITHIN = { message: "产出数不能多于候选数", path: ["count"] };
@@ -177,20 +177,20 @@ const Index = z
   .int()
   .min(0)
   .max(CANDIDATES.max - 1);
-const Metric = z.enum(["dock_pressure", "critical"]);
 
-/** 目标点（规格没写的指标不出现；只有车位压力与关键步数，R37）。 */
-export const TargetsWire = z.strictObject({
-  dock_pressure: z.int().min(1).max(DOCKS).optional(),
-  critical: z.int().min(0).optional(),
-});
+/** 目标点（R32）：只有 L2 胜率（两位小数，R37）。 */
+export const TargetsWire = z.strictObject({ l2_win_rate: z.number().min(0).max(1) });
 
-/** 加难的超参数覆盖（B2-0008 §6「优化超参数」；不填用代码常量）。 */
+/** 加难与快档估计的超参数覆盖（B2-0008 §6「优化 / 评估超参数」；不填用按尺寸的代码常量）。 */
 export const HardenLimitsWire = z.strictObject({
   evaluations: z.int().min(1).optional(),
   patience: z.int().min(1).optional(),
-  quickBudget: z.int().min(1).optional(),
-  verifyBudget: z.int().min(1).optional(),
+  quickBudget: z.int().min(0).optional(),
+  verifyBudget: z.int().min(0).optional(),
+  games: z.int().min(2).optional(),
+  extraGames: z.int().min(2).optional(),
+  sequential: z.boolean().optional(),
+  z: z.number().min(0).optional(),
 });
 
 /** 一个 `level_build` 子 Job：一个候选的构造 + 受控加难 + 快档读数（B2-0010 §2 ②）。 */
@@ -205,21 +205,12 @@ export const LevelBuildParams = z.strictObject({
   limits: HardenLimitsWire.optional().meta({ title: "加难上限", description: "不填用代码常量" }),
 });
 
-/** 结构读数（快档）。 */
-export const StructuralWire = z.strictObject({
-  dock_pressure: z.int().min(1).max(DOCKS).nullable(),
-  safe_share: z.number().min(0).max(1).nullable(),
-  critical: z.int().min(0).nullable(),
-  decisions: z.int().min(0).nullable(),
-});
+const Count = z.int().min(0);
 
-export const LossTermWire = z.strictObject({
-  metric: Metric,
-  value: z.number().nullable(),
-  target: z.number(),
-  distance: z.number().min(0),
-  direction: z.enum(["on", "easy", "hard", "unknown"]),
-});
+/** 一组模拟对局：胜局数与局数。 */
+export const WinCountWire = z.strictObject({ wins: Count, games: z.int().min(1) });
+
+const Direction = z.enum(["on", "easy", "hard"]);
 
 /** 加难轨迹里被接受的一步（`BASE` 是起点的基础关）。 */
 export const TraceStepWire = z.strictObject({
@@ -228,11 +219,15 @@ export const TraceStepWire = z.strictObject({
   op: z.enum(["BASE", "O1", "O2", "O3", "O4"]),
   target: z.string().nullable(),
   k: z.int().min(0),
+  /** 这一关的快档胜局数与局数。 */
+  wins: Count,
+  games: z.int().min(1),
+  /** 之后当前关的可靠损失。 */
   loss: z.number().min(0),
+  /** 之后当前关的加测胜率（加测过时）。 */
+  extra: z.number().min(0).max(1).nullable(),
   solver_witness: z.boolean(),
 });
-
-const Evaluations = z.int().min(0);
 
 export const LevelBuildResult = z.discriminatedUnion("status", [
   z.strictObject({
@@ -250,18 +245,26 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
           .max(LEVEL_LIMITS.columns.max - 1),
       )
       .min(1),
-    readings: StructuralWire,
+    /** 快档 L2（g = 0..n−1）与加测（g = 64..255，到达时才有）。 */
+    quick: WinCountWire,
+    extra: WinCountWire.nullable(),
+    /** 可靠损失（加测过用加测，否则快档）与方向。 */
     loss: z.number().min(0),
-    terms: z.array(LossTermWire),
+    direction: Direction,
     reached: z.boolean(),
     base_loss: z.number().min(0),
-    evaluations: Evaluations,
+    evaluations: Count,
     retractions: z.strictObject({
-      unsolvable: Evaluations,
-      budget_exhausted: Evaluations,
-      loss_up: Evaluations,
-      constraint: Evaluations,
+      unsolvable: Count,
+      budget_exhausted: Count,
+      constraint: Count,
+      loss_up: Count,
+      crossed: Count,
     }),
+    extra_tests: Count,
+    hard_ends: Count,
+    cache: z.strictObject({ visits: Count, misses: Count }),
+    dock_checks: z.strictObject({ replayed: Count, solved: Count, infeasible: Count, budget: Count }),
     trace: z.array(TraceStepWire),
     violations: z.array(z.string()),
   }),
@@ -269,11 +272,11 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
     index: Index,
     status: z.enum(["BASE_UNBUILDABLE", "READINGS_UNKNOWN"]),
     detail: z.string(),
-    evaluations: Evaluations,
+    evaluations: Count,
   }),
 ]);
 
-/** 一个 `level_measure` 子 Job：一个候选的精测（B2-0008 §4）。 */
+/** 一个 `level_measure` 子 Job：一个候选的精测（B2-0008 §4），可选深测（基准与校准用，不进生产）。 */
 export const LevelMeasureParams = z.strictObject({
   index: Index.meta({ title: "候选序号" }),
   grid: PlainGrid.meta({ title: "合并后的网格" }),
@@ -287,24 +290,39 @@ export const LevelMeasureParams = z.strictObject({
     )
     .min(1)
     .meta({ title: "获胜见证" }),
-  seed: Uint64.meta({ title: "候选子流种子", description: "蒙特卡洛随机流由它派生" }),
+  seed: Uint64.meta({ title: "候选子流种子", description: "精测对局子流 measure:<g> 与随机胜率的种子由它派生" }),
+  deep: z
+    .boolean()
+    .default(false)
+    .meta({ title: "深测", description: "另算 L3 与信息代价（L3、L3ᶠ 各 32 局，分钟级）；出关不用" }),
 });
 
-/** 精测读数：结构 + 只记录的信息读数。 */
-export const PreciseWire = StructuralWire.extend({
-  blind_steps: z.int().min(0).nullable(),
-  traps: z.int().min(0).nullable(),
+/** 精测读数：结构、错误成本、L1 与 L2、诊断。 */
+export const PreciseWire = z.strictObject({
+  dock_pressure: z.int().min(1).max(DOCKS).nullable(),
+  critical: Count.nullable(),
+  decisions: Count.nullable(),
+  fatal_share: z.number().min(0).max(1).nullable(),
+  trap_depth: Count.nullable(),
+  trap_depth_max: Count.nullable(),
+  blind_steps: Count.nullable(),
+  l1: WinCountWire,
+  l2: WinCountWire,
   p_greedy: z.number().min(0).max(1).nullable(),
-  p_rand: z.number().min(0).max(1).nullable(),
+  p_rand: z.number().min(0).max(1),
   p_rand_exact: z.boolean(),
   states: z.int().min(1).nullable(),
 });
+
+/** 深测读数：L3 与 L3ᶠ（同子流成对），信息代价 = L3ᶠ − L3。 */
+export const DeepWire = z.strictObject({ l3: WinCountWire, l3_full: WinCountWire });
 
 export const LevelMeasureResult = z.strictObject({
   index: Index,
   /** 求解三态；不是 SOLVED 时没有读数（不给部分值）。 */
   status: z.enum(["SOLVED", "UNSOLVABLE", "BUDGET_EXHAUSTED"]),
   readings: PreciseWire.nullable(),
-  /** 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；随机胜率另见 `p_rand_exact`。 */
+  /** 求解类读数（车位压力、关键步数、决策点数、致命率、陷阱深度、盲发步数）是否全部已知。 */
   exact: z.boolean(),
+  deep: DeepWire.nullable(),
 });

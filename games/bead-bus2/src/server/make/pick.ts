@@ -1,13 +1,13 @@
 // 精测的选择与挑选（B2-0010 §2 ②–③，R32）：纯函数。
-//   命中只看精测：精测 SOLVED、规格里的指标都已知、到目标点的损失 = 0。未精测的一律不命中。
-//   硬约束精测复核（R41）：规格设了 `blind_max` / `p_greedy_min` 时，精测的盲发步数超上限、可见贪心胜率低于下限（或
-//   未知，无从证明满足）记为违反硬约束，该候选不参与挑选、不算「有精测读数」。
-//   排序键：(命中, 有精测读数, 到目标点的损失, 候选序号)；损失有精测读数时用精测（精测未知按最大偏差 + 1 计），
-//   否则用快档。只排构造成功（BUILT）且不违反硬约束（构造时与精测复核）的候选。
-//   每波精测：本波快档到达目标点（快档损失 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够产出数时，
-//   再精测本波快档损失最小的一个（「快档损失最靠前的候选」）。候选用完仍不够：按快档损失从小到大补测到够数。
+//   命中只看精测：精测 SOLVED 且 L2 胜率（512 局，独立子流）到目标点的损失 = 0。未精测的一律不命中。
+//   硬约束精测复核（R41）：规格设了 `blind_max` 时盲发步数（首选获胜线）超上限，设了 `dock_slack_min` 时车位压力全值
+//   超过 5 − 余量（未知也算违反，无从证明满足），记为违反硬约束，该候选不参与挑选、不算「有精测读数」。
+//   排序键：(命中, 有精测读数, 到目标点的损失, 候选序号)；损失有精测读数时用精测，否则用快档交出的可靠损失（加测过用
+//   加测）。只排构造成功（BUILT）且不违反硬约束（构造时与精测复核）的候选。
+//   每波精测：本波快档到达目标点（加测确认 L₁₉₂ = 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够
+//   产出数时，再精测本波快档损失最小的一个。候选用完仍不够：按快档损失从小到大补测到够数。
 import type { z } from "@erp4/sdk";
-import { type Loss, lossOf, type ResolvedSpec, type Targets } from "../../shared/index.ts";
+import { DOCKS, type Loss, lossOf, type ResolvedSpec, type Targets } from "../../shared/index.ts";
 import type { LevelBuildResult, LevelMeasureResult } from "../job-schemas.ts";
 
 export type BuildRecord = z.output<typeof LevelBuildResult>;
@@ -27,10 +27,11 @@ export function preciseViolations(measurement: Measurement, spec: ResolvedSpec):
     if (r.blind_steps === null) out.push(`盲发步数未知，无法确认 ≤ blind_max ${spec.blindMax}`);
     else if (r.blind_steps > spec.blindMax) out.push(`盲发步数 ${r.blind_steps} > blind_max ${spec.blindMax}`);
   }
-  if (spec.pGreedyMin !== null) {
-    if (r.p_greedy === null) out.push(`可见贪心胜率未知，无法确认 ≥ p_greedy_min ${spec.pGreedyMin}`);
-    else if (r.p_greedy < spec.pGreedyMin)
-      out.push(`可见贪心胜率 ${Math.round(r.p_greedy * 10_000) / 10_000} < p_greedy_min ${spec.pGreedyMin}`);
+  if (spec.dockSlackMin !== null) {
+    const most = DOCKS - spec.dockSlackMin;
+    if (r.dock_pressure === null) out.push(`车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）`);
+    else if (r.dock_pressure > most)
+      out.push(`车位压力 ${r.dock_pressure} > ${most}（dock_slack_min ${spec.dockSlackMin}）`);
   }
   return out;
 }
@@ -39,18 +40,11 @@ export function preciseViolations(measurement: Measurement, spec: ResolvedSpec):
 export const usableMeasurements = (measurements: ReadonlyMap<number, Measurement>, spec: ResolvedSpec): number =>
   [...measurements.values()].filter((m) => m.status === "SOLVED" && preciseViolations(m, spec).length === 0).length;
 
-const carsOf = (b: BuiltRecord) => b.columns.reduce((sum, column) => sum + column.length, 0);
-
-/** 精测读数到目标点的损失；精测不是 SOLVED 时为 null（没有读数）。 */
-export function preciseLoss(
-  build: BuiltRecord,
-  measurement: Measurement,
-  targets: Targets,
-  spec: ResolvedSpec,
-): Loss | null {
+/** 精测 L2 胜率到目标点的损失；精测不是 SOLVED 时为 null（没有读数）。 */
+export function preciseLoss(measurement: Measurement, targets: Targets, spec: ResolvedSpec): Loss | null {
   if (measurement.status !== "SOLVED" || measurement.readings === null) return null;
-  const r = measurement.readings;
-  return lossOf({ dock_pressure: r.dock_pressure, critical: r.critical }, targets, spec, "precise", carsOf(build));
+  const { wins, games } = measurement.readings.l2;
+  return lossOf(wins / games, targets.l2_win_rate, spec);
 }
 
 export interface Ranked {
@@ -77,7 +71,7 @@ export function rankCandidates(
     })
     .map((build): Ranked => {
       const measurement = measurements.get(build.index) ?? null;
-      const precise = measurement === null ? null : preciseLoss(build, measurement, targets, spec);
+      const precise = measurement === null ? null : preciseLoss(measurement, targets, spec);
       return {
         build,
         measurement,

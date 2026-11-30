@@ -1,24 +1,23 @@
-// 出关编排 `bead_bus2.level_make`（B2-0010，R19、R28–R32、R35）：准入（规格校验、画作准入、取 N 与合并、目标点、
-// 不可达判定）、挑选（只有精测能命中；排序键）、每波精测与补测、一候选一个 `level_build` 子 Job（调用键与参数稳定）、
-// 落件（属性全表、读回自检、报告）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
+// 出关编排 `bead_bus2.level_make`（B2-0010，R19、R28–R32、R35、R37）：准入（规格校验、画作准入、取 N 与合并、L2 胜率
+// 目标点；不判不可达）、挑选（只有精测能命中；排序键；精测复核盲发与车位余量）、每波精测与补测、一候选一个
+// `level_build` 子 Job（调用键与参数稳定）、落件（属性全表、读回自检、报告）、不可达（全部候选没命中才按策略处理，
+// nearest 跑满候选）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
 // 子 Job 在本进程里用真实的执行体与任务函数跑，加难上限注入小值（默认值不改）。
 import { createHash } from "node:crypto";
-import { GameFailure, type InputItem } from "@erp4/sdk";
+import { GameFailure } from "@erp4/sdk";
 import type { FakeSubmittedChild } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { level as levelProduct } from "../../module.ts";
 import {
   admitLevel,
-  artSizeByKey,
-  artworkAttributes,
   artworkPng,
   type BuildRecord,
   canonicalJson,
   decideUnreachable,
   type Measurement,
-  PNG_MEDIA_TYPE,
   preciseViolations,
   rankCandidates,
+  readingAttributes,
   specDigestOf,
   topUpMeasures,
   usableMeasurements,
@@ -40,8 +39,8 @@ import { artworkInput, childPlayer, contentOf, reportOf, rewrite, runMake } from
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
-/** dock5 without the 17×18 intro override (R39): the fixtures are 17×18 and some tests need the tight target there. */
-const dock5Everywhere: SpecInput = { ...specPreset("dock5"), key: "dock5-all", by_size: {} };
+/** A target no 17×18 level reaches (L2 win rate pinned at 0, no intro override): every candidate misses. */
+const never: SpecInput = { ...specPreset("hard"), key: "never", targets: { l2_win_rate: [0, 0] }, by_size: {} };
 /** A spec as Job params (JSON, mutable tuples). */
 const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
 const keysOf = (submitted: readonly FakeSubmittedChild[], type?: string) =>
@@ -58,22 +57,6 @@ async function failureOf(promise: Promise<unknown>): Promise<GameFailure> {
   return error;
 }
 
-/** 17×18 竖条画：左半 a、右半 j，每色都贴着底边，车位压力估计很低。 */
-function stripes(): InputItem {
-  const grid = {
-    width: 17,
-    height: 18,
-    rows: Array.from({ length: 18 }, () => `${"a".repeat(8)}${"j".repeat(9)}`),
-  };
-  return {
-    item_id: "artwork-stripes",
-    product: "artwork",
-    attributes: artworkAttributes({ title: "竖条", size: artSizeByKey("s17x18"), source_kind: "generated" }, grid, 1),
-    content: artworkPng(grid),
-    media_type: PNG_MEDIA_TYPE,
-  };
-}
-
 const withColors = (spec: SpecInput, colors: readonly [number, number]): SpecInput => ({
   ...spec,
   structure: { ...spec.structure, colors },
@@ -87,9 +70,9 @@ describe("admission (step ①)", () => {
       code: "BEAD_BUS2_SPEC_INVALID",
       detail: "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
     });
-    const bad = admitLevel(cat.content, { ...easy, targets: { dock_pressure: [3, 2], critical: [0, 1] } }, 7n);
+    const bad = admitLevel(cat.content, { ...easy, targets: { l2_win_rate: [0.8, 0.7] } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
-    expect(!bad.ok && bad.detail).toMatch(/targets\.dock_pressure：targets\.dock_pressure 下限 3 大于上限 2/);
+    expect(!bad.ok && bad.detail).toMatch(/targets\.l2_win_rate：targets\.l2_win_rate 下限 0\.8 大于上限 0\.7/);
   });
 
   test("the reserved unreachable policies are refused, not silently replaced (R19)", () => {
@@ -133,7 +116,9 @@ describe("admission (step ①)", () => {
     const resolved = resolveSpec(withColors(easy, [2, 2]), "s17x18");
     expect(a.targets).toEqual(drawTargets(resolved, 7n));
     expect(a.resolved).toEqual(resolved);
-    expect(a.unreachable).toBeNull();
+    // The L2 target has no prior criterion: admission never judges unreachability (ceiling_dock is for the report).
+    expect(a).not.toHaveProperty("unreachable");
+    expect(a.features.ceilingDock).toBeGreaterThanOrEqual(1);
     // Without a color range N is the artwork's own color count: no merge (R44); the same seed gives the same result.
     const free = admitLevel(cat.content, easy, 7n);
     if (!free.ok) throw new Error(free.detail);
@@ -148,58 +133,36 @@ describe("admission (step ①)", () => {
     expect(Object.keys(reordered)[0]).toBe("targets");
     expect(specDigestOf(reordered)).toBe(specDigestOf(easy));
     expect(specDigestOf(easy)).toBe(createHash("sha256").update(canonicalJson(easy)).digest("hex").slice(0, 16));
-    expect(specDigestOf(easy)).not.toBe(specDigestOf(specPreset("dock3")));
+    expect(specDigestOf(easy)).not.toBe(specDigestOf(specPreset("regular")));
     expect(canonicalJson({ b: 1, a: [2, { d: undefined, c: 3 }] })).toBe('{"a":[2,{"c":3}],"b":1}');
-  });
-
-  test("a dock target above the artwork's estimate triggers nearest: generate anyway, say so (R19)", () => {
-    const outcome = admitLevel(stripes().content, dock5Everywhere, 7n);
-    if (!outcome.ok) throw new Error(outcome.detail);
-    const { features, unreachable, targets } = outcome.admission;
-    expect(features.ceilingDock).toBeLessThan(5);
-    expect(targets.dock_pressure).toBe(5);
-    expect(unreachable).toEqual({
-      policy: "nearest",
-      note: `画作车位压力估计 ${features.ceilingDock} < 目标点 5，按 nearest 跑满候选`,
-    });
   });
 });
 
 describe("unreachable strategies (R19)", () => {
-  test("not triggered when the dock target is within the estimate or absent", () => {
-    expect(decideUnreachable("nearest", { targets: { dock_pressure: 3 }, ceilingDock: 3 })).toEqual({
-      triggered: false,
-    });
-    expect(decideUnreachable("reject", { targets: { critical: 9 }, ceilingDock: 1 })).toEqual({ triggered: false });
-  });
-
-  test("nearest keeps the targets; reject and downgrade are registered but not implemented", () => {
-    const input = { targets: { dock_pressure: 4, critical: 2 }, ceilingDock: 2 };
+  test("nearest emits and says how far the nearest candidate is; reject and downgrade are registered, not implemented", () => {
+    const input = { target: 0.6, tolerance: 0.05, interval: [0.5, 0.75] as const, nearest: 0.8125 };
     expect(decideUnreachable("nearest", input)).toEqual({
-      triggered: true,
-      policy: "nearest",
-      decision: {
-        action: "generate",
-        targets: input.targets,
-        note: "画作车位压力估计 2 < 目标点 4，按 nearest 跑满候选",
-      },
+      action: "emit",
+      note: "全部候选都没命中：L2 胜率目标点 0.6（区间 [0.5, 0.75]，容差 0.05），最近候选精测 0.813，偏易；按 nearest 落件",
+    });
+    expect(decideUnreachable("nearest", { ...input, nearest: 0.3 })).toMatchObject({
+      note: expect.stringMatching(/最近候选精测 0\.3，偏难/),
+    });
+    expect(decideUnreachable("nearest", { ...input, nearest: null })).toMatchObject({
+      note: expect.stringMatching(/最近候选没有精测读数/),
     });
     for (const policy of ["reject", "downgrade"] as const)
       expect(decideUnreachable(policy, input)).toEqual({
-        triggered: true,
-        policy,
-        decision: {
-          action: "fail",
-          code: "BEAD_BUS2_SPEC_INVALID",
-          detail: `不可达策略 ${policy} 尚未实现（首版只有 nearest）`,
-        },
+        action: "fail",
+        code: "BEAD_BUS2_SPEC_INVALID",
+        detail: `不可达策略 ${policy} 尚未实现（首版只有 nearest）`,
       });
   });
 });
 
 describe("ranking and measuring (pure)", () => {
   const spec = resolveSpec(easy, "s17x18");
-  const targets = { dock_pressure: 2, critical: 1 };
+  const targets = { l2_win_rate: 0.95 };
   const built = (index: number, loss: number, extra: Partial<Extract<BuildRecord, { status: "BUILT" }>> = {}) =>
     ({
       index,
@@ -209,37 +172,47 @@ describe("ranking and measuring (pure)", () => {
       starts: 1,
       columns: [[{ color: "a", seats: 3 }]],
       witness: [0],
-      readings: { dock_pressure: 2, safe_share: 1, critical: 0, decisions: 0 },
+      quick: { wins: 64, games: 64 },
+      extra: null,
       loss,
-      terms: [],
+      direction: loss === 0 ? "on" : "easy",
       reached: loss === 0,
       base_loss: loss,
       evaluations: 1,
-      retractions: { unsolvable: 0, budget_exhausted: 0, loss_up: 0, constraint: 0 },
+      retractions: { unsolvable: 0, budget_exhausted: 0, constraint: 0, loss_up: 0, crossed: 0 },
+      extra_tests: 0,
+      hard_ends: 0,
+      cache: { visits: 10, misses: 5 },
+      dock_checks: { replayed: 1, solved: 0, infeasible: 0, budget: 0 },
       trace: [],
       violations: [],
       ...extra,
     }) as BuildRecord;
   const measured = (
     index: number,
-    readings: { dock_pressure: number | null; safe_share: number; critical: number },
-    info: { blind_steps?: number; p_greedy?: number } = {},
-  ) =>
-    ({
-      index,
-      status: "SOLVED",
-      readings: {
-        ...readings,
-        decisions: 1,
-        blind_steps: info.blind_steps ?? 0,
-        traps: 0,
-        p_greedy: info.p_greedy ?? 1,
-        p_rand: 1,
-        p_rand_exact: true,
-        states: 10,
-      },
-      exact: readings.dock_pressure !== null,
-    }) as Measurement;
+    l2: number,
+    info: { blind_steps?: number | null; dock_pressure?: number | null } = {},
+  ): Measurement => ({
+    index,
+    status: "SOLVED",
+    readings: {
+      dock_pressure: info.dock_pressure === undefined ? 1 : info.dock_pressure,
+      critical: 0,
+      decisions: 1,
+      fatal_share: 0,
+      trap_depth: null,
+      trap_depth_max: null,
+      blind_steps: info.blind_steps === undefined ? 0 : info.blind_steps,
+      l1: { wins: l2, games: 100 },
+      l2: { wins: l2, games: 100 },
+      p_greedy: 1,
+      p_rand: 1,
+      p_rand_exact: true,
+      states: 10,
+    },
+    exact: info.dock_pressure !== null,
+    deep: null,
+  });
 
   test("hit first, then having precise readings, then loss, then index; violators and failures are left out", () => {
     const builds: BuildRecord[] = [
@@ -251,18 +224,19 @@ describe("ranking and measuring (pure)", () => {
       built(5, 0.05),
     ];
     const measurements = new Map<number, Measurement>([
-      [0, measured(0, { dock_pressure: 3, safe_share: 0.9, critical: 1 })], // precise miss: loss 2
-      [1, measured(1, { dock_pressure: 2, safe_share: 0.92, critical: 1 })], // precise hit
-      [4, measured(4, { dock_pressure: null, safe_share: 0.9, critical: 1 })], // unknown: never a hit
+      [0, measured(0, 70)], // precise miss: |0.7 − 0.95| − 0.05 = 0.2 → loss 2
+      [1, measured(1, 93)], // precise hit
+      [4, measured(4, 80)], // precise miss: loss 1
     ]);
     const ranked = rankCandidates(builds, measurements, targets, spec);
     expect(ranked.map((r) => [r.build.index, r.hit, r.precise !== null, r.loss])).toEqual([
       [1, true, true, 0],
-      [0, false, true, 2],
-      [4, false, true, ranked[2]?.loss],
+      [4, false, true, ranked[1]?.loss],
+      [0, false, true, ranked[2]?.loss],
       [5, false, false, 0.05],
     ]);
-    expect(ranked[2]?.loss).toBeGreaterThan(2);
+    expect(ranked[1]?.loss).toBeCloseTo((0.95 - 0.8 - spec.tolerance) / spec.scale, 9);
+    expect(ranked[2]?.loss).toBeCloseTo((0.95 - 0.7 - spec.tolerance) / spec.scale, 9);
   });
 
   test("a wave measures its reached candidates, else its best one while measured readings are short", () => {
@@ -276,19 +250,40 @@ describe("ranking and measuring (pure)", () => {
 
   test("top-up measures by quick loss until enough candidates have precise readings", () => {
     const builds = [built(0, 0.3), built(1, 0.2), built(2, 0.1), built(3, 0.05, { violations: ["x"] })];
-    const some = new Map([[2, measured(2, { dock_pressure: 2, safe_share: 0.9, critical: 1 })]]);
+    const some = new Map([[2, measured(2, 90)]]);
     expect(topUpMeasures(builds, some, 3, spec)).toEqual([1, 0]);
     expect(topUpMeasures(builds, some, 1, spec)).toEqual([]);
   });
 
-  test("precise re-check of the hard constraints (R41): a violating measurement is neither usable nor ranked", () => {
-    expect([spec.blindMax, spec.pGreedyMin]).toEqual([1, 0.1]);
+  test("reading attributes: rates to three decimals, unknown readings absent, L3 and info gap only from a deep measure", () => {
+    const m = measured(0, 61, { dock_pressure: null });
+    const attrs = readingAttributes(m);
+    expect(attrs).toMatchObject({ l2_win_rate: 0.61, l2_games: 100, l1_win_rate: 0.61, decisions: 1, fatal_share: 0 });
+    expect(attrs.l2_step_error).toBeCloseTo(0.39, 4);
+    expect(attrs).not.toHaveProperty("dock_pressure");
+    expect(attrs).not.toHaveProperty("trap_depth");
+    expect(attrs).not.toHaveProperty("l3_win_rate");
+    const deep = readingAttributes({ ...m, deep: { l3: { wins: 20, games: 32 }, l3_full: { wins: 30, games: 32 } } });
+    expect(deep).toMatchObject({ l3_win_rate: 0.625, info_gap: 0.313 });
+    expect(readingAttributes(null)).toEqual({});
+  });
+
+  test("precise re-check of the hard constraints (R41): blind steps and dock slack; unknown counts as broken", () => {
+    const blindMax = spec.blindMax as number;
+    const most = 5 - (spec.dockSlackMin as number);
     const builds = [built(0, 0.3), built(1, 0.2)];
-    const guessy = measured(1, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { p_greedy: 0.05 });
-    const blind = measured(0, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { blind_steps: 2 });
-    expect(preciseViolations(guessy, spec)).toEqual(["可见贪心胜率 0.05 < p_greedy_min 0.1"]);
-    expect(preciseViolations(blind, spec)).toEqual(["盲发步数 2 > blind_max 1"]);
-    const measurements = new Map([[1, guessy]]);
+    const tight = measured(1, 90, { dock_pressure: most + 1 });
+    const blind = measured(0, 90, { blind_steps: blindMax + 1 });
+    expect(preciseViolations(tight, spec)).toEqual([
+      `车位压力 ${most + 1} > ${most}（dock_slack_min ${spec.dockSlackMin}）`,
+    ]);
+    expect(preciseViolations(blind, spec)).toEqual([`盲发步数 ${blindMax + 1} > blind_max ${blindMax}`]);
+    expect(preciseViolations(measured(0, 90, { dock_pressure: null, blind_steps: null }), spec)).toEqual([
+      `盲发步数未知，无法确认 ≤ blind_max ${blindMax}`,
+      `车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）`,
+    ]);
+    expect(preciseViolations(measured(0, 90, { dock_pressure: most }), spec)).toEqual([]);
+    const measurements = new Map([[1, tight]]);
     expect(usableMeasurements(measurements, spec)).toBe(0);
     expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
     expect(rankCandidates(builds, measurements, targets, spec).map((r) => r.build.index)).toEqual([0]);
@@ -344,7 +339,13 @@ describe("orchestration", () => {
       base_blind: 0,
     });
     expect(attributes).not.toHaveProperty("unreachable_policy");
-    expect(attributes.target_dock_pressure).toBeGreaterThanOrEqual(1);
+    expect(attributes.target_l2_win_rate).toBe(drawTargets(resolveSpec(easy, "s17x18"), 7n).l2_win_rate);
+    expect(attributes.steps).toBe(attributes.cars);
+    expect(typeof attributes.l2_win_rate).toBe("number");
+    expect(typeof attributes.l1_win_rate).toBe("number");
+    expect(attributes.l2_games).toBeGreaterThan(0);
+    expect(attributes).not.toHaveProperty("l3_win_rate");
+    expect(attributes).not.toHaveProperty("info_gap");
     expect(typeof attributes.spec_hit).toBe("boolean");
     expect(attributes.spec_hit).toBe(attributes.loss === 0);
     const { blocks } = reportOf(run.output);
@@ -374,7 +375,7 @@ describe("orchestration", () => {
   });
 
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
-    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 10 }, cat);
+    const run = await runMake({ spec: json(never), seed: 7, candidates: 10 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
     expect(WAVE_SIZE).toBe(8);
     expect(run.progress).toEqual([
@@ -422,44 +423,62 @@ describe("orchestration", () => {
     expect(submitted).toEqual([]);
   });
 
-  test("nearest when the artwork cannot reach the dock target: all candidates run, marked unreachable and missed", async () => {
-    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 3 }, stripes());
+  test("nearest when no candidate hits: all candidates run, the level is marked unreachable and missed", async () => {
+    const run = await runMake({ spec: json(never), seed: 7, candidates: 3 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
     expect(run.output.items[0]?.attributes).toMatchObject({ unreachable_policy: "nearest", spec_hit: false });
     const target = reportOf(run.output).blocks[0].blocks as { label: string; value: unknown }[];
-    expect(target.find((b) => b.label === "不可达（nearest）")?.value).toMatch(/^画作车位压力估计 \d < 目标点 5/);
+    expect(target.find((b) => b.label === "不可达（nearest）")?.value).toMatch(
+      /^全部候选都没命中：L2 胜率目标点 0（区间 \[0, 0\]，容差 [\d.]+），最近候选精测 [\d.]+，偏易；按 nearest 落件$/,
+    );
   });
 });
 
 describe("hits come only from measurements", () => {
-  test("a quick hit measured off the target is not a hit; the conclusion says which metric and which way", async () => {
+  test("a quick hit measured off the target is not a hit; the conclusion says the L2 win rate and which way", async () => {
     const off = rewrite((child, result) =>
       child.type === "bead_bus2.level_measure"
-        ? { ...result, readings: { ...(result.readings as object), dock_pressure: 5 } }
+        ? { ...result, readings: { ...(result.readings as object), l2: { wins: 0, games: 512 } } }
         : child.type === "bead_bus2.level_build" && result.status === "BUILT"
-          ? { ...result, loss: 0, reached: true }
+          ? { ...result, loss: 0, direction: "on", reached: true }
           : result,
     );
     const run = await runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: off });
     // Every reached candidate of the wave was measured; none hit, so no top-up is needed (count 1).
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0", "measure:1"]);
-    expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false, dock_pressure: 5 });
+    expect(run.output.items[0]?.attributes).toMatchObject({
+      spec_hit: false,
+      l2_win_rate: 0,
+      unreachable_policy: "nearest",
+    });
     const { blocks } = reportOf(run.output);
     expect(blocks[1].entries[0]).toMatch(/^未命中规格 easy（损失 [\d.]+）$/);
-    expect(blocks[1].entries).toContainEqual(expect.stringMatching(/^车位压力 = 5，目标点 \d（区间 \[1, 2\]），偏难$/));
+    expect(blocks[1].entries[1]).toMatch(
+      /^L2 胜率 = 0（512 局），目标点 [\d.]+（区间 \[0\.9, 1\]，容差 [\d.]+），偏难$/,
+    );
   });
 
   test("a measurement on the target is a hit: the run stops at the wave boundary with HITS", async () => {
-    let targets: Record<string, number> = {};
+    let target = 0;
     const onTarget = rewrite((child, result) => {
-      if (child.type === "bead_bus2.level_build") targets = child.params.targets as Record<string, number>;
+      if (child.type === "bead_bus2.level_build")
+        target = (child.params.targets as { l2_win_rate: number }).l2_win_rate;
       if (child.type !== "bead_bus2.level_measure") return result;
-      return { ...result, readings: { ...(result.readings as object), ...targets } };
+      return {
+        ...result,
+        readings: { ...(result.readings as object), l2: { wins: Math.round(target * 400), games: 400 } },
+      };
     });
     const run = await runMake({ spec: "easy", seed: 7, candidates: 16 }, cat, { children: onTarget });
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toHaveLength(8);
-    expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, loss: 0 });
-    expect(reportOf(run.output).blocks[1].entries).toEqual(["命中规格 easy（损失 0）"]);
+    expect(run.output.items[0]?.attributes).toMatchObject({
+      spec_hit: true,
+      loss: 0,
+      l2_win_rate: target,
+      l2_games: 400,
+    });
+    expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
+    expect(reportOf(run.output).blocks[1].entries[0]).toBe("命中规格 easy（损失 0）");
     expect(reportOf(run.output).blocks.at(-1).entries[0]).toMatch(/^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/);
   });
 });
@@ -487,7 +506,7 @@ describe("failures", () => {
   });
 
   test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
-    const reason = "第 0 个起点的基础关快档读数说不清：车位压力：D = 1 的求解用完 20000 节点预算仍未判出可解与否";
+    const reason = "第 0 个起点的基础关快档读数说不清：车位余量：D* = 3 的求解用完 20000 节点预算仍未判出可解与否";
     const unknown = rewrite((child, result) =>
       child.type === "bead_bus2.level_build"
         ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }

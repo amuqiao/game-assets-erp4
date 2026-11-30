@@ -1,51 +1,78 @@
-// 规格（B2-0008 §3，R19、R30、R32、R33、R37）：指标目标区间 + 结构约束，是生产的输入，不是档位。这里是形状的 TS 类型
+// 规格（B2-0008 §3，R19、R30、R32、R33、R37、R41）：目标区间 + 结构约束，是生产的输入，不是档位。这里是形状的 TS 类型
 // （与服务端 zod 合同同形，snake_case 与 Job 参数一致）与解析后的形态；校验在 `check.ts`，解析在 `resolve.ts`。
+// 难度 = 模拟玩家通关率（R38）：规格的出关目标只有 L2 胜率 `l2_win_rate`（区间，所有尺寸共用，17×18 用 `by_size`）。
 import type { MechanismKind } from "../rules/mechanisms.ts";
 import type { SizeKey } from "../sizes.ts";
 
 /** 闭区间 [lo, hi]。 */
 export type Interval = readonly [number, number];
 
-/**
- * 规格目标只有车位压力与关键步数（R37）：安全占比与关键步数相关 −1.00，是同一维度的重复计数，照常计算、写进属性与报告，
- * 但不进损失，也不能写进规格的 `targets`。
- */
-export type Metric = "dock_pressure" | "critical";
-export const METRICS: readonly Metric[] = ["dock_pressure", "critical"];
+/** 规格目标只有 L2 胜率（R37）。 */
+export type Metric = "l2_win_rate";
+export const METRICS: readonly Metric[] = ["l2_win_rate"];
 
-/** 只记录、不能作规格目标的读数（R37）：写进规格报 `SPEC_METRIC_RECORD_ONLY`。 */
-export const RECORD_ONLY_METRICS: readonly string[] = ["safe_share"];
+/**
+ * 只记录、不能作规格目标的读数（B2-0008 §1.2–§1.3）：写进规格的 `targets` 或 `tolerance` 报 `SPEC_METRIC_RECORD_ONLY`；
+ * 别的未知键报形状或 `SPEC_METRIC_UNKNOWN`。
+ */
+export const RECORD_ONLY_METRICS: readonly string[] = [
+  "l1_win_rate",
+  "l3_win_rate",
+  "info_gap",
+  "l2_step_error",
+  "fatal_share",
+  "trap_depth",
+  "trap_depth_max",
+  "dock_pressure",
+  "critical",
+  "decisions",
+  "blind_steps",
+  "p_greedy",
+  "p_rand",
+];
 
 export type UnreachablePolicy = "nearest" | "reject" | "downgrade";
 export const UNREACHABLE_POLICIES: readonly UnreachablePolicy[] = ["nearest", "reject", "downgrade"];
 
 export type MechanismUse = "normal" | "teach";
 
-export type MetricMap<T> = { readonly [M in Metric]?: T | undefined };
-
 export interface SpecStructure {
   /** 单车上限 Smax；null 取预设尺寸的默认值。 */
   readonly seat_cap: number | null;
-  /** 颜色区间；null 时 N 在 [尺寸下限, 画作实际颜色数] 内取。 */
+  /** 颜色区间；null 时 N = 画作原件颜色数、不合并（R44）。 */
   readonly colors: Interval | null;
   /** 排布策略名；null 取 `peel_round_robin`。 */
   readonly layout: string | null;
   /** 盲发上限（硬约束，R41）；null 不约束。 */
   readonly blind_max: number | null;
-  /** 可见贪心胜率下限（硬约束，R41）；null 不约束。 */
-  readonly p_greedy_min: number | null;
+  /** 车位余量下限（硬约束，R40、R41）：车位压力 ≤ 5 − 余量；0–4 的整数，null 不约束。 */
+  readonly dock_slack_min: number | null;
   /** 各机制数量区间（双车按对计）。 */
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanism_use: MechanismUse;
 }
 
+/** 目标区间：只有 L2 胜率（0–1，两位小数）。 */
+export interface SpecTargets {
+  readonly l2_win_rate: Interval;
+}
+
+/** 容差覆盖（默认 ε = 0.05）。 */
+export interface SpecTolerance {
+  readonly l2_win_rate?: number | undefined;
+}
+
 /** `by_size` 的一项：按叶子键整体替换（同一键内的子项不做合并）。 */
 export interface SpecSizeOverride {
   readonly structure?:
-    | { readonly seat_cap?: number | null | undefined; readonly colors?: Interval | null | undefined }
+    | {
+        readonly seat_cap?: number | null | undefined;
+        readonly colors?: Interval | null | undefined;
+        readonly dock_slack_min?: number | null | undefined;
+      }
     | undefined;
-  readonly targets?: MetricMap<Interval> | undefined;
-  readonly tolerance?: MetricMap<number> | undefined;
+  readonly targets?: { readonly l2_win_rate?: Interval | undefined } | undefined;
+  readonly tolerance?: SpecTolerance | undefined;
 }
 
 /** 规格（与 Job 参数同形）。 */
@@ -54,9 +81,8 @@ export interface SpecInput {
   readonly title: string;
   readonly structure: SpecStructure;
   readonly on_unreachable: UnreachablePolicy;
-  readonly targets: MetricMap<Interval>;
-  readonly tolerance?: MetricMap<number> | undefined;
-  readonly weights?: MetricMap<number> | undefined;
+  readonly targets: SpecTargets;
+  readonly tolerance?: SpecTolerance | undefined;
   readonly by_size?: { readonly [K in SizeKey]?: SpecSizeOverride | undefined } | undefined;
 }
 
@@ -71,14 +97,16 @@ export interface ResolvedSpec {
   readonly colors: Interval | null;
   readonly layout: string;
   readonly blindMax: number | null;
-  readonly pGreedyMin: number | null;
+  readonly dockSlackMin: number | null;
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanismUse: MechanismUse;
   readonly onUnreachable: UnreachablePolicy;
-  readonly targets: MetricMap<Interval>;
-  readonly tolerance: { readonly [M in Metric]: number };
-  readonly weights: { readonly [M in Metric]: number };
-  readonly scales: { readonly [M in Metric]: number };
+  /** L2 胜率目标区间。 */
+  readonly target: Interval;
+  /** 容差 ε。 */
+  readonly tolerance: number;
+  /** 尺度 s。 */
+  readonly scale: number;
 }
 
 /** 一条规格问题：`path` 指到字段，`code` 英文，`message` 中文。调用方一律报 `BEAD_BUS2_SPEC_INVALID`。 */
@@ -88,5 +116,7 @@ export interface SpecProblem {
   readonly message: string;
 }
 
-/** 由种子抽到的目标点（R32）：规格没写的指标不出现。 */
-export type Targets = MetricMap<number>;
+/** 由种子抽到的目标点（R32）。 */
+export interface Targets {
+  readonly l2_win_rate: number;
+}

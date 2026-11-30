@@ -1,30 +1,36 @@
-// 一个候选的构造 + 受控加难（B2-0007 §2–§6，只有结构操作 O1–O4；机制 M1–M4 属 P2）。
+// 一个候选的构造 + 受控加难（B2-0007 §2–§6，只有结构操作 O1–O4；机制 M1–M4 属 P2）：朝 L2 胜率目标点 t 爬。
 //
-//   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 快档读数 → 损失 L_base。
-//   每步：缺口 g = min(1, L ÷ L_base)；操作得分 = Σ_m 效应(操作, m) × 推向(m) × d_m × w_m × 配比；取最高（同分按
-//         种子）；对象在候选里按启发式取前 3（去掉禁忌）由种子挑；步长 k = clamp(⌈g·k_max⌉, 1, k_max)。
-//   复核：重放修补后的见证；不赢交求解器（20 万节点），无解或预算用完撤回。硬约束（R41，不进损失）：规格设了
-//         `blind_max` 时沿见证的盲发 ≤ 上限；设了 `p_greedy_min` 时快档预算下的可见贪心胜率 ≥ 下限（预算用完按读数
-//         未知处理）。快档读数有未知 → 撤回（预算用完）。损失不升即接受（严格下降清耐心，持平计耐心）。
-//   撤回：恢复、记禁忌 (操作, 车, 位置)、该操作 k_max 减半（下限 1）、计耐心。
-//   停止：L = 0 即停；连续 P 次未严格下降 → 换下一个起点；评估总数达上限 → 交出全部起点中损失最小者（同损失先到者）。
-//         某个起点的基础关快档读数说不清（预算用完）→ 立即交出：已有起点的最好者，没有就 `READINGS_UNKNOWN`（详情写哪个
-//         读数、卡在哪、多少预算）。基础关是该排布最易的起点，它都判不清，后面的起点同样大概率判不清（RS-03 §3.4：火箭
-//         升空 60 个起点白跑约 8 分钟）。
-// 一切随机取自候选子流（`STREAMS.layout` / `STREAMS.ops`），同输入逐字节同输出。
+//   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 评估 → 损失 L_base。
+//   评估一关：① 见证（修补的见证重放不赢交求解器，无解或预算用完撤回）；② 硬约束先于 L2（R41，违反即撤回、不跑 L2）：
+//         `blind_max` 沿见证计盲发，`dock_slack_min` 在 D* = 5 − 余量下单点判定（预算用完撤回）；③ L2 前 64 局（公共随机数
+//         `play:<g>`，同一候选的全部评估、全部起点共用；38×52 序贯 32 / 64 局）。
+//   每步：缺口 g = min(1, L ÷ L_base)；操作得分 = 效应(操作) × 推向 × d × 配比，只有「压低 L2」的操作在偏易时得正分；
+//         对象在候选里按启发式取前 3（去掉禁忌）由种子挑；步长 k = clamp(⌈g·k_max⌉, 1, k_max)。
+//   比较（`noise.ts`）：新关 n 与当前关 c 在共同的前若干局上成对比较——L(n) > L(c) 且显著 → 撤回「变差」；L 相等但 p̂
+//         显著变化 → 撤回「越过目标」；其余接受。撤回：恢复、记禁忌 (操作, 车, 位置)、该操作 k_max 减半、耐心 + 1。
+//         接受后与锚点比：L 更小且显著 → 耐心清零、锚点 = n；否则耐心 + 1。
+//   偏难：当前关 p̂ + z·SE < t − ε → 结束本起点。到达：当前关 L = 0 → 加测 g = 64..255，只用这 192 局判：L₁₉₂ = 0 → 到达，
+//         停止全部起点；显著偏难 → 结束本起点；否则这一关的方向与缺口改用 p̂₁₉₂ 继续加难。
+//   最好状态：按「可用的最可靠 L」（加测过的用 L₁₉₂，否则快档 L）升序，同 L 局数多者优先，再同先到者。
+//   换起点与交出：耐心用尽或偏难 → 换下一个起点；评估总数达上限 → 交出全部起点里最好者；某个起点的基础关约束判定说不清
+//         （D* 求解预算用完）→ 立即交出（已有起点的最好者，没有就 `READINGS_UNKNOWN`）。
+// 一切随机取自候选子流，同输入逐字节同输出。
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
 import { buildBase } from "../layouts/build.ts";
-import { NODE_BUDGET } from "../limits.ts";
+import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
-import { blindAlong, greedyAtLeast, quickReadings, ReadingsMemo, type StructuralReadings } from "../solver/readings.ts";
-import { coreFor, replay, verify } from "../solver/solve.ts";
+import type { SizeKey } from "../sizes.ts";
+import { L2_MODEL, Player, PolicyCache } from "../solver/players.ts";
+import { blindAlong, dockFeasible, ReadingsMemo } from "../solver/readings.ts";
+import { coreFor, DEAD, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
-import { STREAMS } from "../spec/streams.ts";
-import { METRICS, type ResolvedSpec, type Targets } from "../spec/types.ts";
+import { gameSeeds, STREAMS } from "../spec/streams.ts";
+import type { ResolvedSpec, Targets } from "../spec/types.ts";
 import { Arrangement } from "./arrangement.ts";
+import { NOISE_Z, paired, rateOf, significantlyHard } from "./noise.ts";
 import {
   candidates,
   EFFECTS,
@@ -35,16 +41,26 @@ import {
   type OperationKey,
 } from "./operations.ts";
 
-/** 加难的超参数（暂定，Q7-2；B2-0008 §6「优化超参数」）。 */
+/** 加难与快档估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
 export interface HardenLimits {
   /** 评估上限（每个候选）。 */
   readonly evaluations: number;
-  /** 耐心：连续这么多次评估损失未严格下降就换起点。 */
+  /** 耐心：相对锚点连续这么多次评估没有显著改进就换起点。 */
   readonly patience: number;
-  /** 快档每次子求解的节点预算。 */
+  /** 快档每次子求解的节点预算（车位余量单点判定）。 */
   readonly quickBudget: number;
   /** 修补失败后求解器复核的节点预算。 */
   readonly verifyBudget: number;
+  /** 快档 L2 局数（判接受与方向）。 */
+  readonly games: number;
+  /** 到达时加测的新局数（只判到达）。 */
+  readonly extraGames: number;
+  /** 序贯局数：先跑一半，与当前关的成对比较已显著就不补。 */
+  readonly sequential: boolean;
+  /** 噪声带 z。 */
+  readonly z: number;
+  /** 余量为 0（D* = 5）时用 D = 5 的复用胜负表提前判负（只省步数，结果不变；测试比对开 / 关用）。 */
+  readonly earlyLoss: boolean;
 }
 
 export const HARDEN_LIMITS: HardenLimits = {
@@ -52,7 +68,27 @@ export const HARDEN_LIMITS: HardenLimits = {
   patience: 15,
   quickBudget: NODE_BUDGET.quick,
   verifyBudget: NODE_BUDGET.verify,
+  games: 64,
+  extraGames: 192,
+  sequential: false,
+  z: NOISE_Z,
+  earlyLoss: true,
 };
+
+/** 按尺寸的默认值：38×52 单独设（评估上限 200、序贯 32 / 64 局，B2-0008 §4.1；实测缓存命中率后再定）。 */
+export function hardenLimits(size: SizeKey): HardenLimits {
+  return size === "s38x52" ? { ...HARDEN_LIMITS, evaluations: 200, sequential: true } : HARDEN_LIMITS;
+}
+
+/** 被接受的一个状态（基准脚本按轨迹采样精测用）。 */
+export interface AcceptedState {
+  readonly evaluation: number;
+  readonly start: number;
+  readonly columns: CarSpec[][];
+  readonly witness: number[];
+  readonly wins: number;
+  readonly games: number;
+}
 
 /** 一个候选的输入（B2-0010 §2 ②）：合并后网格 + 车队 + 规格解析结果 + 目标点 + 候选子流。 */
 export interface HardenInput {
@@ -62,10 +98,23 @@ export interface HardenInput {
   readonly targets: Targets;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
   readonly candidate: bigint;
+  /** 覆盖按尺寸的默认值。 */
   readonly limits?: Partial<HardenLimits>;
+  /** 每接受一个状态（含各起点的基础关）回调一次；只给基准与测试用，不影响结果。 */
+  readonly onAccept?: (state: AcceptedState) => void;
 }
 
-export type RetractReason = "UNSOLVABLE" | "BUDGET_EXHAUSTED" | "LOSS_UP" | "CONSTRAINT";
+export type RetractReason = "UNSOLVABLE" | "BUDGET_EXHAUSTED" | "CONSTRAINT" | "LOSS_UP" | "CROSSED";
+export const RETRACT_REASONS: readonly RetractReason[] = [
+  "UNSOLVABLE",
+  "BUDGET_EXHAUSTED",
+  "CONSTRAINT",
+  "LOSS_UP",
+  "CROSSED",
+];
+
+/** 起点为什么结束。 */
+export type StartEnd = "REACHED" | "HARD" | "PATIENCE" | "EVALUATIONS" | "NO_MOVE" | "BASE_VIOLATION" | "UNBUILT";
 
 /** 加难轨迹的一步。 */
 export interface TraceStep {
@@ -79,10 +128,20 @@ export interface TraceStep {
   readonly k: number;
   readonly accepted: boolean;
   readonly reason: RetractReason | null;
-  /** 这一步之后的当前损失（撤回时为未变的损失）。 */
+  /** 这一关的快档胜局数与局数（没跑 L2 的撤回为 null）。 */
+  readonly wins: number | null;
+  readonly games: number | null;
+  /** 这一步之后当前关的可靠损失（撤回时为未变的损失；基础关撤回为 null）。 */
   readonly loss: number | null;
+  /** 这一步之后当前关的加测胜率（加测过时）。 */
+  readonly extra: number | null;
   /** 修补的见证不赢、改用求解器给的见证。 */
   readonly solverWitness: boolean;
+}
+
+export interface WinCount {
+  readonly wins: number;
+  readonly games: number;
 }
 
 export interface HardenBuilt {
@@ -92,17 +151,33 @@ export interface HardenBuilt {
   readonly start: number;
   readonly columns: CarSpec[][];
   readonly witness: number[];
-  readonly readings: StructuralReadings;
+  /** 快档估计（g = 0..n−1）。 */
+  readonly quick: WinCount;
+  /** 加测估计（g = 64..255，到达时才有）。 */
+  readonly extra: WinCount | null;
+  /** 可靠损失（加测过用加测，否则快档）。只有精测能判命中。 */
   readonly loss: Loss;
-  /** 到达目标点（快档损失 0）。只有精测能判命中。 */
+  /** 加测确认到达目标点（L₁₉₂ = 0）。 */
   readonly reached: boolean;
   readonly baseLoss: number;
   readonly evaluations: number;
   readonly starts: number;
+  readonly startEnds: readonly StartEnd[];
   readonly retractions: { readonly [R in RetractReason]: number };
+  /** 加测次数。 */
+  readonly extraTests: number;
   readonly trace: readonly TraceStep[];
-  /** 硬约束状态（终态）：P1 只有盲发上限；违反的写进 `violations`。 */
+  /** 硬约束状态（终态）：违反的写进 `violations`。 */
   readonly constraints: { readonly ok: boolean; readonly violations: readonly string[] };
+  /** 策略缓存：查询数、新算的局面数（新局面占访问比例 = misses ÷ visits）。 */
+  readonly cache: { readonly visits: number; readonly misses: number };
+  /** 车位余量单点判定：D* 下见证重放即赢、求解判可解、判不可解、预算用完的次数。 */
+  readonly dockChecks: {
+    readonly replayed: number;
+    readonly solved: number;
+    readonly infeasible: number;
+    readonly budget: number;
+  };
 }
 
 export type HardenResult =
@@ -115,18 +190,43 @@ export type HardenResult =
     }
   | { readonly status: "READINGS_UNKNOWN"; readonly detail: string; readonly evaluations: number };
 
-interface Evaluated {
-  readonly arr: Arrangement;
-  readonly readings: StructuralReadings;
-  /** 违反的硬约束（R41），空 = 满足。 */
-  readonly violations: readonly string[];
-  readonly loss: Loss;
-  readonly value: number;
+/** 一关的快档估计。 */
+interface Estimate {
+  readonly perGame: Uint8Array;
+  readonly wins: number;
 }
 
+interface Evaluated {
+  readonly arr: Arrangement;
+  readonly quick: Estimate;
+  readonly quickLoss: Loss;
+  /** 加测（g = 64..255）。 */
+  extra: Estimate | null;
+  extraLoss: Loss | null;
+  /** 违反的硬约束（基础关兜底时非空）。 */
+  readonly violations: readonly string[];
+  readonly evaluation: number;
+  readonly start: number;
+}
+
+/** 可靠损失与局数。 */
+const reliable = (ev: Evaluated): Loss => ev.extraLoss ?? ev.quickLoss;
+const reliableGames = (ev: Evaluated): number => (ev.extra ?? ev.quick).perGame.length;
+/** ev 比 best 好（`betterState`）。 */
+const better = (ev: Evaluated, best: Evaluated | null): boolean =>
+  betterState(
+    { loss: reliable(ev).loss, games: reliableGames(ev) },
+    best === null ? null : { loss: reliable(best).loss, games: reliableGames(best) },
+  );
+
+type Constraints =
+  | { readonly kind: "OK"; readonly violations: readonly string[] }
+  | { readonly kind: "UNKNOWN"; readonly detail: string };
+
 export function harden(input: HardenInput): HardenResult {
-  const limits: HardenLimits = { ...HARDEN_LIMITS, ...input.limits };
   const { spec, targets } = input;
+  const limits: HardenLimits = { ...hardenLimits(spec.size), ...input.limits };
+  const target = targets.l2_win_rate;
   const geometry = new Geometry(input.grid.width, input.grid.height, input.grid.rows);
   const occ = occlusion(geometry);
   const peel = staticPeel(geometry);
@@ -136,49 +236,130 @@ export function harden(input: HardenInput): HardenResult {
     columns: spec.columns,
   };
   const cars = input.fleet.length;
+  const beads = input.fleet.reduce((sum, car) => sum + car.seats, 0);
   const kMaxInitial = Math.max(1, Math.ceil(cars / spec.columns / 4));
-  const retractions: Record<RetractReason, number> = { UNSOLVABLE: 0, BUDGET_EXHAUSTED: 0, LOSS_UP: 0, CONSTRAINT: 0 };
+  const retractions: Record<RetractReason, number> = {
+    UNSOLVABLE: 0,
+    BUDGET_EXHAUSTED: 0,
+    CONSTRAINT: 0,
+    LOSS_UP: 0,
+    CROSSED: 0,
+  };
+  const dockChecks = { replayed: 0, solved: 0, infeasible: 0, budget: 0 };
   const trace: TraceStep[] = [];
-  let evaluations = 0;
-  let best: { ev: Evaluated; start: number; baseLoss: number } | null = null;
-  let starts = 0;
-  let unknownBase: string | null = null;
-  let fallback: { ev: Evaluated; start: number; baseLoss: number } | null = null;
-  // 同一候选的各次评估共用胜负表与车位压力起点（只复用已证完的结论，见 readings.ts 文件头）。
+  const startEnds: StartEnd[] = [];
+  const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
+  const seeds = gameSeeds(input.candidate, "play", limits.games + limits.extraGames);
+  const cache = new PolicyCache(L2_MODEL, beads / cars);
+  // 同一候选的各次评估共用 D* 的胜负表（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
+  const slackDocks = spec.dockSlackMin === null ? null : DOCKS - spec.dockSlackMin;
+  let evaluations = 0;
+  let extraTests = 0;
+  let best: Evaluated | null = null;
+  let fallback: Evaluated | null = null;
+  let reachedLevel: Evaluated | null = null;
+  let unknownBase: string | null = null;
+  let starts = 0;
+  /** 各起点基础关的可靠损失（L_base）。 */
+  const baseLosses: number[] = [];
 
-  /** 最近一次读数说不清的原因。 */
-  let unknownDetail = "";
-  const evaluate = (arr: Arrangement): Evaluated | "UNKNOWN" => {
-    const board = new Board(geometry, arr.columns());
-    const witness = arr.witness();
+  const lossFor = (wins: number, games: number) => lossOf(wins / games, target, spec);
+
+  const constraints = (board: Board, witness: readonly number[]): Constraints => {
     const violations: string[] = [];
     if (spec.blindMax !== null) {
       const blind = blindAlong(coreFor(board), witness);
       if (blind > spec.blindMax) violations.push(`盲发 ${blind} > blind_max ${spec.blindMax}`);
     }
-    const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness, memo });
-    if (r.status !== "SOLVED") throw new Error(`harden: a level whose witness wins reads as ${r.status}`);
-    const values = { dock_pressure: r.readings.dockPressure, critical: r.readings.critical };
-    const loss = lossOf(values, targets, spec, "quick", cars);
-    if (loss.loss === null) {
-      unknownDetail = r.unknown.join("；");
-      return "UNKNOWN";
-    }
-    if (spec.pGreedyMin !== null) {
-      // 只判「≥ 下限」，不算精确值（greedyAtLeast，结论与精确值相同、通常快得多）；精确值由精测给。
-      const g = greedyAtLeast(coreFor(board), spec.pGreedyMin, limits.quickBudget, memo);
-      if (g.status !== "KNOWN") {
-        unknownDetail = `可见贪心胜率：用完 ${limits.quickBudget} 节点预算`;
-        return "UNKNOWN";
+    if (slackDocks !== null) {
+      const r = dockFeasible(board, slackDocks, witness, limits.quickBudget, memo);
+      if (r.status === "BUDGET_EXHAUSTED") {
+        dockChecks.budget++;
+        return {
+          kind: "UNKNOWN",
+          detail: `车位余量：D* = ${slackDocks} 的求解用完 ${limits.quickBudget} 节点预算仍未判出可解与否`,
+        };
       }
-      if (!g.ok) violations.push(`可见贪心胜率 < p_greedy_min ${spec.pGreedyMin}`);
+      if (r.status === "INFEASIBLE") {
+        dockChecks.infeasible++;
+        violations.push(`车位压力 > ${slackDocks}（dock_slack_min ${spec.dockSlackMin}）`);
+      } else if (r.replayed) dockChecks.replayed++;
+      else dockChecks.solved++;
     }
-    return { arr, readings: r.readings, loss, value: loss.loss, violations };
+    return { kind: "OK", violations };
   };
 
-  const offer = (ev: Evaluated, start: number, baseLoss: number): void => {
-    if (best === null || ev.value < best.ev.value) best = { ev, start, baseLoss };
+  /** 跑第 from..to−1 局 L2。D* = 5 时用 D = 5 的复用胜负表提前判负；D* < 5 的死局在 5 个车位下未必是死局，不用。 */
+  const play = (board: Board, from: number, count: number): Estimate => {
+    const core = coreFor(board);
+    let dead: ((s: Uint8Array) => boolean) | undefined;
+    if (slackDocks === DOCKS && limits.earlyLoss) {
+      const table = memo.outcomes(core);
+      dead = (s) => table.find(s, 0) === DEAD;
+    }
+    const r = new Player(core, cache).play(seeds, from, count, dead);
+    return { perGame: r.perGame, wins: r.wins };
+  };
+
+  /** 把估计补到 n 局（g = 0..n−1）。 */
+  const extend = (board: Board, est: Estimate, n: number): Estimate => {
+    const have = est.perGame.length;
+    if (have >= n) return est;
+    const more = play(board, have, n - have);
+    const perGame = new Uint8Array(n);
+    perGame.set(est.perGame);
+    perGame.set(more.perGame, have);
+    return { perGame, wins: est.wins + more.wins };
+  };
+
+  const evaluated = (
+    arr: Arrangement,
+    quick: Estimate,
+    violations: readonly string[],
+    evaluation: number,
+    start: number,
+  ): Evaluated => ({
+    arr,
+    quick,
+    quickLoss: lossFor(quick.wins, quick.perGame.length),
+    extra: null,
+    extraLoss: null,
+    violations,
+    evaluation,
+    start,
+  });
+
+  const accept = (ev: Evaluated): void => {
+    if (better(ev, best)) best = ev;
+    input.onAccept?.({
+      evaluation: ev.evaluation,
+      start: ev.start,
+      columns: ev.arr.columns(),
+      witness: ev.arr.witness(),
+      wins: ev.quick.wins,
+      games: ev.quick.perGame.length,
+    });
+  };
+
+  /** 当前关已到快档目标（L = 0）或刚换成新关：判偏难与到达。返回本起点是否结束（及原因）。 */
+  const settle = (cur: Evaluated, board: Board): StartEnd | null => {
+    const q = cur.quick;
+    const n = q.perGame.length;
+    if (significantlyHard(q.wins / n, n, target, spec.tolerance, limits.z)) return "HARD";
+    if (cur.quickLoss.loss !== 0 || cur.extra !== null) return null;
+    extraTests++;
+    const extra = play(board, limits.games, limits.extraGames);
+    cur.extra = extra;
+    cur.extraLoss = lossFor(extra.wins, limits.extraGames);
+    if (better(cur, best)) best = cur;
+    if (cur.extraLoss.loss === 0) {
+      reachedLevel = cur;
+      return "REACHED";
+    }
+    if (significantlyHard(extra.wins / limits.extraGames, limits.extraGames, target, spec.tolerance, limits.z))
+      return "HARD";
+    return null;
   };
 
   for (let start = 0; evaluations < limits.evaluations; start++) {
@@ -194,44 +375,78 @@ export function harden(input: HardenInput): HardenResult {
     evaluations++;
     if (!base.ok) {
       if (start === 0) return { status: "BASE_UNBUILDABLE", code: base.code, detail: base.detail, evaluations };
+      startEnds.push("UNBUILT");
       continue;
     }
-    const first = evaluate(Arrangement.of(base.columns, base.witness));
-    if (first !== "UNKNOWN" && first.violations.length > 0) {
-      // 基础关就违反硬约束：留作兜底（没有别的起点可交时照样交出，标违反硬约束，不参与挑选），换下一个起点。
-      fallback ??= { ev: first, start, baseLoss: first.value };
-      trace.push(step(evaluations, start, "BASE", null, 0, false, "CONSTRAINT", null, false));
-      continue;
-    }
-    if (first === "UNKNOWN") {
-      trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, false));
-      unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${unknownDetail}`;
+    const arr = Arrangement.of(base.columns, base.witness);
+    const board = new Board(geometry, arr.columns());
+    memo.advance(board);
+    const c = constraints(board, base.witness);
+    if (c.kind === "UNKNOWN") {
+      trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, null, null, null, false));
+      unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${c.detail}`;
       break;
     }
-    const baseLoss = first.value;
-    trace.push(step(evaluations, start, "BASE", null, 0, true, null, baseLoss, false));
-    offer(first, start, baseLoss);
-    if (baseLoss === 0) break;
-    const reached = climb(first, start, baseLoss);
-    if (reached) break;
+    const quick = play(board, 0, limits.games);
+    const first = evaluated(arr, quick, c.violations, evaluations, start);
+    if (c.violations.length > 0) {
+      // 基础关就违反硬约束：留作兜底（没有别的起点可交时照样交出，标违反硬约束，不参与挑选），换下一个起点。
+      fallback ??= first;
+      trace.push(
+        step(evaluations, start, "BASE", null, 0, false, "CONSTRAINT", quick.wins, limits.games, null, null, false),
+      );
+      startEnds.push("BASE_VIOLATION");
+      continue;
+    }
+    accept(first);
+    const end = settle(first, board);
+    trace.push(
+      step(
+        evaluations,
+        start,
+        "BASE",
+        null,
+        0,
+        true,
+        null,
+        quick.wins,
+        limits.games,
+        reliable(first).loss,
+        extraRate(first),
+        false,
+      ),
+    );
+    if (end !== null) {
+      baseLosses[start] = reliable(first).loss;
+      startEnds.push(end);
+      if (end === "REACHED") break;
+      continue;
+    }
+    baseLosses[start] = reliable(first).loss;
+    const ended = climb(first, start);
+    startEnds.push(ended);
+    if (ended === "REACHED") break;
   }
 
-  function climb(from: Evaluated, start: number, baseLoss: number): boolean {
+  function climb(from: Evaluated, start: number): StartEnd {
     const rng = STREAMS.ops(input.candidate, start);
     const kMax: Record<OperationKey, number> = { O1: kMaxInitial, O2: kMaxInitial, O3: kMaxInitial, O4: 1 };
     const taboo = new Set<string>();
+    const baseLoss = reliable(from).loss;
     let cur = from;
+    let anchor = from;
     let patience = 0;
-    while (evaluations < limits.evaluations && patience < limits.patience) {
-      const g = gapOf(cur.value, baseLoss);
-      const choice = chooseMove(cur, g, kMax, taboo, rng);
-      if (choice === null) return false;
+    for (;;) {
+      if (evaluations >= limits.evaluations) return "EVALUATIONS";
+      if (patience >= limits.patience) return "PATIENCE";
+      const choice = chooseMove(cur, gapOf(reliable(cur).loss, baseLoss), kMax, taboo, rng);
+      if (choice === null) return "NO_MOVE";
       const { move, k } = choice;
       evaluations++;
       let next = move.apply(cur.arr, k);
       let solverWitness = false;
       let reason: RetractReason | null = null;
-      const board = new Board(geometry, next.columns());
+      let board = new Board(geometry, next.columns());
       if (!replay(coreFor(board), next.witness()).won) {
         const v = verify(board, next.witness(), limits.verifyBudget);
         if (v.status === "SOLVED") {
@@ -240,12 +455,26 @@ export function harden(input: HardenInput): HardenResult {
         } else reason = v.status;
       }
       let ev: Evaluated | null = null;
+      let ran: Estimate | null = null;
       if (reason === null) {
-        const r = evaluate(next);
-        if (r === "UNKNOWN") reason = "BUDGET_EXHAUSTED";
-        else if (r.violations.length > 0) reason = "CONSTRAINT";
-        else if (r.value > cur.value) reason = "LOSS_UP";
-        else ev = r;
+        board = new Board(geometry, next.columns());
+        memo.advance(board);
+        const c = constraints(board, next.witness());
+        if (c.kind === "UNKNOWN") reason = "BUDGET_EXHAUSTED";
+        else if (c.violations.length > 0) reason = "CONSTRAINT";
+        else {
+          // 序贯：先跑前一半；与当前关的成对比较已显著就不补。
+          let est = play(board, 0, firstChunk);
+          if (firstChunk < limits.games) {
+            const n = Math.min(firstChunk, cur.quick.perGame.length);
+            if (!paired(cur.quick.perGame, est.perGame, n, limits.z).significant)
+              est = extend(board, est, limits.games);
+          }
+          ran = est;
+          const verdict = judgeMove(cur.quick.perGame, est.perGame, target, spec, limits.z);
+          if (verdict === "ACCEPT") ev = evaluated(next, est, [], evaluations, start);
+          else reason = verdict;
+        }
       }
       if (ev === null) {
         const why = reason as RetractReason;
@@ -253,16 +482,50 @@ export function harden(input: HardenInput): HardenResult {
         taboo.add(move.key);
         kMax[move.op] = Math.max(1, Math.floor(kMax[move.op] / 2));
         patience++;
-        trace.push(step(evaluations, start, move.op, move.target, k, false, why, cur.value, solverWitness));
+        trace.push(
+          step(
+            evaluations,
+            start,
+            move.op,
+            move.target,
+            k,
+            false,
+            why,
+            ran?.wins ?? null,
+            ran?.perGame.length ?? null,
+            reliable(cur).loss,
+            extraRate(cur),
+            solverWitness,
+          ),
+        );
         continue;
       }
-      patience = ev.value < cur.value ? 0 : patience + 1;
+      // 接受：与锚点比，显著改进才清零耐心（平台期横移耗耐心，Q7-5）。
+      if (improvesOn(anchor.quick.perGame, ev.quick.perGame, target, spec, limits.z)) {
+        patience = 0;
+        anchor = ev;
+      } else patience++;
       cur = ev;
-      trace.push(step(evaluations, start, move.op, move.target, k, true, null, cur.value, solverWitness));
-      offer(cur, start, baseLoss);
-      if (cur.value === 0) return true;
+      accept(cur);
+      const end = settle(cur, board);
+      trace.push(
+        step(
+          evaluations,
+          start,
+          move.op,
+          move.target,
+          k,
+          true,
+          null,
+          ev.quick.wins,
+          ev.quick.perGame.length,
+          reliable(cur).loss,
+          extraRate(cur),
+          solverWitness,
+        ),
+      );
+      if (end !== null) return end;
     }
-    return false;
   }
 
   function chooseMove(
@@ -272,14 +535,13 @@ export function harden(input: HardenInput): HardenResult {
     taboo: ReadonlySet<string>,
     rng: SplitMix64,
   ): { move: Move; k: number } | null {
+    const loss = reliable(cur);
     const scored: { op: OperationKey; score: number; k: number; moves: Move[] }[] = [];
     for (const op of OPERATION_KEYS) {
       const k = op === "O4" ? 1 : stepSize(g, kMax[op]);
       const moves = candidates(op, cur.arr, ctx, k).filter((m) => !taboo.has(m.key));
       if (moves.length === 0) continue;
-      let score = 0;
-      for (const term of cur.loss.terms)
-        score += EFFECTS[op][term.metric] * pushOf(term) * term.distance * spec.weights[term.metric] * OP_MIX[op];
+      const score = EFFECTS[op].l2_win_rate * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
     if (scored.length === 0) return null;
@@ -291,33 +553,80 @@ export function harden(input: HardenInput): HardenResult {
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
   }
 
-  const found = (best as { ev: Evaluated; start: number; baseLoss: number } | null) ?? fallback;
+  const found = (reachedLevel as Evaluated | null) ?? (best as Evaluated | null) ?? fallback;
   if (found === null)
     return {
       status: "READINGS_UNKNOWN",
       detail: unknownBase ?? "没有起点给出读数",
       evaluations,
     };
-  const { ev } = found;
-  const witness = ev.arr.witness();
-  const violations = [...ev.violations];
+  const ev: Evaluated = found;
   return {
     status: "BUILT",
     layout: spec.layout,
-    start: found.start,
+    start: ev.start,
     columns: ev.arr.columns(),
-    witness,
-    readings: ev.readings,
-    loss: ev.loss,
-    reached: ev.value === 0,
-    baseLoss: found.baseLoss,
+    witness: ev.arr.witness(),
+    quick: { wins: ev.quick.wins, games: ev.quick.perGame.length },
+    extra: ev.extra === null ? null : { wins: ev.extra.wins, games: ev.extra.perGame.length },
+    loss: reliable(ev),
+    reached: ev.extraLoss?.loss === 0,
+    baseLoss: baseLosses[ev.start] ?? reliable(ev).loss,
     evaluations,
     starts,
+    startEnds,
     retractions,
+    extraTests,
     trace,
-    constraints: { ok: violations.length === 0, violations },
+    constraints: { ok: ev.violations.length === 0, violations: [...ev.violations] },
+    cache: { visits: cache.visits, misses: cache.misses },
+    dockChecks,
   };
 }
+
+/** 新关 `next` 与当前关 `cur` 在共同的前 n 局上成对比较（B2-0007 §6「撤回」）：变差且显著、或损失相等但 p̂ 显著变化即撤回。 */
+export function judgeMove(
+  cur: Uint8Array,
+  next: Uint8Array,
+  target: number,
+  spec: Pick<ResolvedSpec, "tolerance" | "scale">,
+  z: number,
+): "ACCEPT" | "LOSS_UP" | "CROSSED" {
+  const n = Math.min(cur.length, next.length);
+  const p = paired(cur, next, n, z);
+  if (!p.significant) return "ACCEPT";
+  const lossNext = lossOf(rateOf(next, n), target, spec).loss;
+  const lossCur = lossOf(rateOf(cur, n), target, spec).loss;
+  if (lossNext > lossCur) return "LOSS_UP";
+  if (lossNext === lossCur) return "CROSSED";
+  return "ACCEPT";
+}
+
+/** 接受的关相对锚点「L 更小且显著」（耐心清零，B2-0007 §6「接受」）。 */
+export function improvesOn(
+  anchor: Uint8Array,
+  next: Uint8Array,
+  target: number,
+  spec: Pick<ResolvedSpec, "tolerance" | "scale">,
+  z: number,
+): boolean {
+  const n = Math.min(anchor.length, next.length);
+  if (!paired(anchor, next, n, z).significant) return false;
+  return lossOf(rateOf(next, n), target, spec).loss < lossOf(rateOf(anchor, n), target, spec).loss;
+}
+
+/**
+ * 最好状态的排序（B2-0007 §6「最好状态」）：可靠 L 小者好；同 L 局数多者好；再同保留先到者（返回 false）。
+ */
+export function betterState(
+  a: { readonly loss: number; readonly games: number },
+  b: { readonly loss: number; readonly games: number } | null,
+): boolean {
+  return b === null || a.loss < b.loss || (a.loss === b.loss && a.games > b.games);
+}
+
+const extraRate = (ev: Evaluated): number | null =>
+  ev.extra === null ? null : ev.extra.wins / ev.extra.perGame.length;
 
 function step(
   evaluation: number,
@@ -327,11 +636,11 @@ function step(
   k: number,
   accepted: boolean,
   reason: RetractReason | null,
+  wins: number | null,
+  games: number | null,
   loss: number | null,
+  extra: number | null,
   solverWitness: boolean,
 ): TraceStep {
-  return { evaluation, start, op, target, k, accepted, reason, loss, solverWitness };
+  return { evaluation, start, op, target, k, accepted, reason, wins, games, loss, extra, solverWitness };
 }
-
-/** 规格里有目标的指标（报告与选操作用）。 */
-export const targetedMetrics = (targets: Targets) => METRICS.filter((m) => targets[m] !== undefined);

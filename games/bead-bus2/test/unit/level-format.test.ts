@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest";
 import {
   type LevelProblem,
+  l2StepError,
   levelFacts,
   levelJson,
   productionAttributes,
@@ -279,6 +280,7 @@ describe("level attributes", () => {
       beads: 6,
       colors: 3,
       cars: 3,
+      steps: 3,
       columns: 3,
       max_seats: 2,
       min_seats: 2,
@@ -310,7 +312,7 @@ describe("level attributes", () => {
         colorsSource: 7,
         seatCap: 24,
         layout: "peel_cluster",
-        targets: { dock_pressure: 4, critical: 3 },
+        targets: { l2_win_rate: 0.62 },
         ceilingDock: 5,
       }),
     ).toEqual({
@@ -318,8 +320,11 @@ describe("level attributes", () => {
       seat_cap: 24,
       layout: "peel_cluster",
       ceiling_dock: 5,
-      target_dock_pressure: 4,
-      target_critical: 3,
+      target_l2_win_rate: 0.62,
     });
+    // The per-step error rate is derived from L2 and the decision points; zero or unknown decisions write nothing.
+    expect(l2StepError(0.81, 2)).toBeCloseTo(0.1, 12);
+    expect(l2StepError(0.5, 0)).toBeNull();
+    expect(l2StepError(0.5, null)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # B2-0010：生产编排
 
-- 状态：草稿 v2（P1 已实现，见文末「实施记录（P1）」；Job 执行形态按 R35，生图张数按 R36，不可达策略按 R19，取 N 与合并按 R28–R30、R44；P1.5 新增 `BEAD_BUS2_READINGS_UNKNOWN`，精测复核按 R41）
+- 状态：草稿 v2（P1 已实现，见文末「实施记录（P1）」；Job 执行形态按 R35，生图张数按 R36，不可达策略按 R19，取 N 与合并按 R28–R30、R44；P1.5 新增 `BEAD_BUS2_READINGS_UNKNOWN`，精测复核按 R41；P1.6 按 L2 胜率目标出关已实现）
 - 日期：2026-11-30
 
 ## 结论
@@ -62,21 +62,21 @@
 | 步 | 输入 → 输出 | 失败 |
 | --- | --- | --- |
 | ① 准入 | 画作 PNG + 规格 → 取 N：规格没写颜色区间时 N = 原件颜色数、不合并（R44）；写了才由根种子在「规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]」内取（R30）→ 按 B2-0005 §4.1 合并到 N（现算，明细进报告，R28）→ 网格、预设尺寸、特征（[B2-0006](0006-artwork-features.md)）、车队（[B2-0007](0007-generation.md) §1）、规格解析结果（Smax 取默认值后的最终值；列数按尺寸固定）、上限对照与策略决定 | 规格不合法 → `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、颜色数不在该预设区间，或画作实际颜色数低于规格颜色区间下限（只能往下合并，R28）→ `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（不可重试，`detail` 逐条：「画作 5 色，规格要求至少 6 色」）；`reject` 策略触发 → `BEAD_BUS2_SPEC_UNREACHABLE`（不可重试） |
-| ② 构造与加难（build） | 网格 + 车队 + 规格 + 候选子流（[B2-0007](0007-generation.md) §7 `cand:<i>`）→ 一个候选：关卡、见证、快档读数、损失、评估次数、撤回次数与原因计数、违反硬约束与否 | 构造失败记 `BASE_UNBUILDABLE`、基础关快档读数说不清记 `READINGS_UNKNOWN`（都是候选级，不使 Job 失败；读数说不清时立即交出该候选，不再换起点空跑，[B2-0007](0007-generation.md) §6）；抛错即子 Job 失败 |
+| ② 构造与加难（build） | 网格 + 车队 + 规格 + 候选子流（[B2-0007](0007-generation.md) §7 `cand:<i>`）→ 一个候选：关卡、见证、快档与加测的 L2 胜率、可靠损失与方向、评估次数、撤回与起点结束的原因计数、策略缓存与车位余量判定统计、违反硬约束与否 | 构造失败记 `BASE_UNBUILDABLE`、基础关的车位余量判定说不清记 `READINGS_UNKNOWN`（都是候选级，不使 Job 失败；读数说不清时立即交出该候选，不再换起点空跑，[B2-0007](0007-generation.md) §6）；抛错即子 Job 失败 |
 | ② 精测（measure） | 一个候选 → 精测读数（[B2-0008](0008-metrics-and-specs.md) §4） | 见证重放不赢即抛错（上游缺陷） |
-| ③ 挑选 | 全部候选（剔除「违反硬约束」者：构造时违反，或精测复核 `blind_max` / `p_greedy_min` 违反或未知，R41；精测违反的不算「有精测读数」，照常补测别的候选）→ 前 `count` 名；若无合格者且全部候选都违反硬约束 → 根失败 | 排序键 (命中, 有精测读数, 到目标点的损失, 候选序号)；只有精测能命中；全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试，`detail` 写哪条约束，如「机制数量下限 freeze ≥ 1 摆不齐」或「盲发 3 > blind_max 0」） |
+| ③ 挑选 | 全部候选（剔除「违反硬约束」者：构造时违反，或精测复核 `blind_max` / `dock_slack_min` 违反或未知，R41；精测违反的不算「有精测读数」，照常补测别的候选）→ 前 `count` 名；若无合格者且全部候选都违反硬约束 → 根失败 | 排序键 (命中, 有精测读数, 到目标点的损失, 候选序号)；只有精测能命中；全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试，`detail` 写哪条约束，如「机制数量下限 freeze ≥ 1 摆不齐」或「盲发 3 > blind_max 0」） |
 | ④ 落件 | 选中候选 → 关卡件（原件 + 属性 + 报告） | 读回自检不过 → `PRODUCTION_OUTPUT_INVALID` |
 
-- **不可达策略（R19，策略模式）**：准入判定「抽到的车位压力目标点 `t_dock` > `ceiling_dock`」（[B2-0006](0006-artwork-features.md) §4）后，按 `on_unreachable` 选策略；未触发时三者都照常生产。`ceiling_dock` 是估计，只进报告与本判定，不截断搜索。
+- **不可达策略（R19，策略模式）**：规格目标 L2 胜率没有事前判据（[B2-0008](0008-metrics-and-specs.md) §3），准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，按 `on_unreachable` 处理。`ceiling_dock` 只进报告。
 
   | 策略 | 做法 | 结果与报告 |
   | --- | --- | --- |
-  | `nearest`（默认，首版） | 跑满全部候选（不截断），按损失挑最近的候选精测后落件 | 根成功，`spec_hit = false`；报告「目标」块写「画作车位压力估计 X < 目标点 Y，按 nearest 跑满候选」 |
-  | `reject`（预留） | 不进入生成 | 根失败 `BEAD_BUS2_SPEC_UNREACHABLE`，`detail`：「画作车位压力估计约 X，目标点为 Y；请换画作或换规格」 |
-  | `downgrade`（预留） | 生效规格 = 原规格把 `t_dock` 截到 X（其余目标点不变），按生效规格正常生产 | `spec_hit` 按生效规格判；属性 `spec_downgraded = true`；报告列出原规格与生效规格 |
+  | `nearest`（默认，首版） | 跑满全部候选（不截断），按损失挑最近的候选精测后落件 | 根成功，`spec_hit = false`；报告「目标」块写「L2 胜率目标点 t，最近候选精测 p̂，偏易 / 偏难」 |
+  | `reject`（预留） | 全部候选未命中时不落件 | 根失败 `BEAD_BUS2_SPEC_UNREACHABLE`，`detail`：「L2 胜率目标点 t，最近候选 p̂；请换画作或换规格」 |
+  | `downgrade`（预留） | 生效规格 = 把目标点移到最近候选的精测值所在的预设区间 | `spec_hit` 按生效规格判；属性 `spec_downgraded = true`；报告列出原规格与生效规格 |
 
-  - 代码形态：`src/server/make/unreachable.ts` 里一个策略接口 `decide(spec, features) → { action: "generate" | "fail", effectiveSpec }`，三种实现按名登记；新增策略只加一个实现，不改编排步骤。首版只实现并测试 `nearest`，另两种先登记为「未实现」，选中即 `BEAD_BUS2_SPEC_INVALID`（明确报错，不静默回退）。
-- 所有候选都构造失败 → 根失败 `BEAD_BUS2_BASE_UNBUILDABLE`（不可重试）；所有候选的基础关读数都说不清 → `BEAD_BUS2_READINGS_UNKNOWN`（不可重试）；全部候选都违反硬约束 → 根失败 `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试）；有可解且合格的候选但都不命中 → 根成功、`spec_hit = false`。
+  - 代码形态：`src/server/make/unreachable.ts` 里一个策略接口 `decide({ 目标点, 容差, 区间, 最近候选的精测 p̂ }) → { action: "emit", note } | { action: "fail", code, detail }`，三种实现按名登记，只在挑选后「全部候选都没命中」时调用；新增策略只加一个实现，不改编排步骤。首版只实现并测试 `nearest`，另两种先登记为「未实现」，选中即 `BEAD_BUS2_SPEC_INVALID`（明确报错，不静默回退）。
+- 所有候选都构造失败 → 根失败 `BEAD_BUS2_BASE_UNBUILDABLE`（不可重试）；所有候选的基础关约束判定都说不清 → `BEAD_BUS2_READINGS_UNKNOWN`（不可重试）；全部候选都违反硬约束 → 根失败 `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试）；有可解且合格的候选但都不命中 → 根成功、`spec_hit = false`。
 - 错误码：本篇新增 `BEAD_BUS2_CONSTRAINT_UNMET`（根失败，不可重试），与其他出关错误码一并在 [B2-0007](0007-generation.md) §2、§6 与 [B2-0008](0008-metrics-and-specs.md) §3 所列处登记。
 
 ### 3. 重试、取消与失败
@@ -151,7 +151,7 @@ build、measure 声明 `queue: "jobs.compute"`；每个子 Job 同一时刻最�
 - **每波并发**：每波至多 8 个 `level_build`（`WAVE_SIZE = 8`；最后一波按剩余候选数），一波全部提交后一起等；同一波的子 Job 在 `jobs.compute` 上按线程池并行，每个子 Job 只跑一个 `ctx.compute` 任务。波边界判停：精测命中数 ≥ `count` 即停，结果与线程数无关。
 - **每波精测**（§2 ② 的具体规则）：本波快档到达目标点（快档损失 0）且不违反硬约束的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够 `count` 时，再精测本波快档损失最小的一个。候选用完仍不够 `count`：按快档损失从小到大补测到够数（或没有可补的）。
 - **候选失败与重试**：构造失败（`BASE_UNBUILDABLE`、`READINGS_UNKNOWN`）是候选级结果，子 Job 照常成功、进候选表；子 Job 抛错或超时 → 引擎以 `JOB_CHILD_FAILED` 结束本次尝试（`detail` 为调用键）。人工重试时根 Job 从 `admit` 检查点重放，按调用键 `build:<i>` / `measure:<i>` 复用已成功的子 Job（参数只由画作、规格与根种子决定，哈希一致），只重跑失败的那个；不声明自动重试（计算确定）。
-- **子 Job 参数**：`level_build` 带候选序号、预设尺寸、生效规格对象（子 Job 自行 `resolveSpec`）、目标点、合并后网格、车队、候选子流种子（`STREAMS.candidate(root, i)`，十进制字符串），可选 `limits`（加难上限覆盖，默认用代码常量；单元测试注入小值）；`level_measure` 带网格、各列、见证与候选子流种子。`level_build` 的结果只留被接受的加难步与按原因的撤回计数。
+- **子 Job 参数**：`level_build` 带候选序号、预设尺寸、生效规格对象（子 Job 自行 `resolveSpec`）、目标点、合并后网格、车队、候选子流种子（`STREAMS.candidate(root, i)`，十进制字符串），可选 `limits`（加难上限覆盖，默认用代码常量；单元测试注入小值）；`level_measure` 带网格、各列、见证、候选子流种子与可选的 `deep`（默认关；开时另算 L3 与 L3ᶠ，出关不用）。`level_build` 的结果只留被接受的加难步（每步带快档胜局数、局数、之后的可靠损失与加测胜率）与按原因的撤回计数。
 - **种子**：根种子 = 参数 `seed` 或 `ctx.seed()`（32 位），写进属性 `seed` 与报告；关卡原件的 `level_seed` 取该候选的子流种子。
-- **失败码**：规格不合法（含 P1 的机制数量非 0、`on_unreachable` 选 `reject` / `downgrade`）→ `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `BEAD_BUS2_BASE_UNBUILDABLE`；全部候选都是「基础关读数说不清」（`READINGS_UNKNOWN`）→ `BEAD_BUS2_READINGS_UNKNOWN`（P1.5 新增，`detail` 逐个候选写哪个读数、卡在哪个车位数 D 或首选线第几步、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `BEAD_BUS2_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。`BEAD_BUS2_SPEC_UNREACHABLE` 随 `reject` 实现时再登记。
-- **实施偏差**：① 指标属性（`dock_pressure` 之外的 `safe_share`、`critical`、`decisions`、`traps`、`blind_steps`、`p_greedy`、`p_rand`）也设为可选，精测未知即不写（B2-0003 §4 只把 `dock_pressure` 标为可选，但这些读数同样可能预算用完）；② 命中 = 精测 SOLVED 且规格里的指标都已知、损失 0（只看规格写了的指标，非目标指标未知只影响 `readings_exact`）；③ 关卡标题长度上限 80（「画作标题·规格名·#候选序号」可超过 40）；④ 规格参数接受预设名或内联对象（`spec: "easy"` 或完整对象），内联对象的形状错误在受理时由参数校验拒绝，语义错误在 `admit` 报 `BEAD_BUS2_SPEC_INVALID`；⑤ 不可达判定用的 `ceiling_dock` 与关卡属性 `ceiling_dock` 同为「合并到 N 后的网格 + 规格 Smax」，画作属性 `ceiling_dock` 是「原件 + 预设默认 Smax」（S4），两者可以不同。
+- **失败码**：规格不合法（含 P1 的机制数量非 0、`on_unreachable` 选 `reject` / `downgrade`）→ `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `BEAD_BUS2_BASE_UNBUILDABLE`；全部候选都是「基础关约束判定说不清」（`READINGS_UNKNOWN`）→ `BEAD_BUS2_READINGS_UNKNOWN`（P1.5 新增，`detail` 逐个候选写哪条约束、在哪个车位数 D*、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `BEAD_BUS2_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。`BEAD_BUS2_SPEC_UNREACHABLE` 随 `reject` 实现时再登记。
+- **实施偏差**：① 精测读数属性都可选：求解类读数未知即不写，模拟类读数（`l2_win_rate`、`l2_games`、`l1_win_rate`）只在精测 SOLVED 时写（精测求解预算用完、没有读数时不写）；② 命中 = 精测 SOLVED 且精测 L2 胜率到目标点的损失 0（求解类读数未知只影响 `readings_exact`）；③ 关卡标题长度上限 80（「画作标题·规格名·#候选序号」可超过 40）；④ 规格参数接受预设名或内联对象（`spec: "easy"` 或完整对象），内联对象的形状错误在受理时由参数校验拒绝，语义错误在 `admit` 报 `BEAD_BUS2_SPEC_INVALID`；⑤ 不可达判定用的 `ceiling_dock` 与关卡属性 `ceiling_dock` 同为「合并到 N 后的网格 + 规格 Smax」，画作属性 `ceiling_dock` 是「原件 + 预设默认 Smax」（S4），两者可以不同。

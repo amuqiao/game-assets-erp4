@@ -2,11 +2,11 @@
 //   N：默认不降不合（R44）——规格没给颜色区间时 N = 画作原件颜色数（原件已在尺寸区间内，由画作准入保证）；规格写了
 //      区间才在「规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]」内均匀取整数（子流 `n`）并合并到 N。交集为空 → 不可准入
 //      （`BEAD_BUS2_ARTWORK_NOT_ADMITTED`，只能往下合并、不能补色，R28）。
-//   目标点：对规格 `targets` 的每个指标 m 在 [lo, hi] 内均匀抽整数（子流 `target:<m>`）；lo = hi 即 t = lo。目标只有
-//      车位压力与关键步数两项（R37），两者不再有「安全占比与关键步数方向相反」的矛盾组合（RS-03 §3.1）。
+//   目标点：L2 胜率在 [lo + ε, hi − ε] 内均匀抽 0.01 的整数倍（子流 `target:l2_win_rate`，B2-0008 §5）；lo = hi 即
+//      t = lo。目标点离区间边界至少 ε，按容差判命中的关其估计一定落在区间内。
 import { sizePreset } from "../sizes.ts";
 import { STREAMS } from "./streams.ts";
-import { type Interval, METRICS, type ResolvedSpec, type Targets } from "./types.ts";
+import type { Interval, ResolvedSpec, Targets } from "./types.ts";
 
 export type DrawN =
   | { readonly ok: true; readonly n: number; readonly range: Interval }
@@ -38,13 +38,13 @@ export function drawN(spec: ResolvedSpec, artworkColors: number, root: bigint): 
   return { ok: true, n: lo + rng.below(hi - lo + 1), range: [lo, hi] };
 }
 
-/** 由根种子在每个目标区间内抽目标点。 */
+/** 由根种子在 [lo + ε, hi − ε] 内抽 L2 胜率目标点（0.01 的整数倍，子流 `target:l2_win_rate`）；lo = hi 即 t = lo。 */
 export function drawTargets(spec: ResolvedSpec, root: bigint): Targets {
-  const out: { -readonly [M in keyof Targets]: number } = {};
-  for (const m of METRICS) {
-    const range = spec.targets[m];
-    if (range === undefined) continue;
-    out[m] = range[0] + STREAMS.target(root, m).below(range[1] - range[0] + 1);
-  }
-  return out;
+  const [lo, hi] = spec.target;
+  if (lo === hi) return { l2_win_rate: lo };
+  const from = Math.ceil(Math.round((lo + spec.tolerance) * 1e6) / 1e4);
+  const to = Math.floor(Math.round((hi - spec.tolerance) * 1e6) / 1e4);
+  if (from > to) throw new RangeError(`target interval [${lo}, ${hi}] is narrower than 2ε = ${2 * spec.tolerance}`);
+  const cents = from + STREAMS.target(root, "l2_win_rate").below(to - from + 1);
+  return { l2_win_rate: cents / 100 };
 }

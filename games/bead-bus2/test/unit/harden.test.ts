@@ -1,28 +1,41 @@
-// 受控加难 O1–O4（B2-0007 §3–§6）：操作的修补保持「各列是 S 的子序列」；加难结果可解、车队不变、损失不高于基础关、
-// 读数与损失可复算；到达目标点即停；盲发上限是硬约束；构造失败按候选报 BASE_UNBUILDABLE；同输入逐字节同输出。
+// 受控加难 O1–O4（B2-0007 §3–§6）：操作的修补保持「各列是 S 的子序列」；加难结果可解、车队不变、快档 L2 胜率可复算
+// （公共随机数）；加测只用 g = 64..255；到达即停、偏难结束本起点；接受 / 撤回 / 锚点 / 最好状态的规则；盲发上限与车位
+// 余量是硬约束；构造失败按候选报 BASE_UNBUILDABLE；提前判负开 / 关结果相同；同输入逐字节同输出。
 import { describe, expect, test } from "vitest";
 import { buildCandidate, measureCandidate } from "../../src/server/search/tasks.ts";
 import {
   Arrangement,
   Board,
   beadCounts,
+  betterState,
   blindAlong,
-  buildBase,
   type CarSpec,
   candidates,
   coreFor,
+  DEEP_DEFAULTS,
+  DOCKS,
   deriveFleet,
+  dockPressure,
   drawTargets,
-  greedyWin,
+  gameSeeds,
   type HardenBuilt,
   harden,
+  improvesOn,
+  judgeMove,
+  L2_MODEL,
   lossOf,
+  Mulberry32,
+  meanSeatsOf,
   type OpContext,
-  quickReadings,
+  Player,
+  PolicyCache,
+  paired,
   replay,
   resolveSpec,
   type SpecInput,
   STREAMS,
+  significantlyHard,
+  solve,
   specPreset,
 } from "../../src/shared/index.ts";
 import { presetGrid } from "./support/presets.ts";
@@ -111,7 +124,7 @@ describe("operations keep every column a subsequence of S", () => {
   });
 });
 
-const setup = (size: "s17x18" | "s24x28", spec: SpecInput, root: bigint) => {
+const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigint) => {
   const resolved = resolveSpec(spec, size);
   const grid = presetGrid(size);
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
@@ -123,138 +136,215 @@ const built = (r: ReturnType<typeof harden>): HardenBuilt => {
   return r;
 };
 
+const boardOf = (input: ReturnType<typeof setup>, columns: readonly (readonly CarSpec[])[]) =>
+  Board.of({ width: input.grid.width, height: input.grid.height, rows: input.grid.rows, columns });
+
+/** 用同一子流在交出的关上重跑 L2 第 from..from+count−1 局。 */
+function replayGames(
+  input: ReturnType<typeof setup>,
+  columns: readonly (readonly CarSpec[])[],
+  from: number,
+  count: number,
+) {
+  const core = coreFor(boardOf(input, columns));
+  const seeds = gameSeeds(input.candidate, "play", from + count);
+  return new Player(core, new PolicyCache(L2_MODEL, meanSeatsOf(core))).play(seeds, from, count);
+}
+
+const bits = (s: string) => Uint8Array.from(s.split("").map(Number));
+
+describe("noise control (B2-0007 §6)", () => {
+  test("paired comparison: Δ̂ = mean(y − x), SE from the sample sd; significant ⇔ |Δ̂| > z·SE (SE = 0: Δ̂ ≠ 0)", () => {
+    const x = bits("11111111");
+    expect(paired(x, x, 8)).toEqual({ delta: 0, se: 0, significant: false });
+    expect(paired(x, bits("01111111"), 8).delta).toBe(-1 / 8);
+    expect(paired(x, bits("00000000"), 8)).toEqual({ delta: -1, se: 0, significant: true });
+    // Two of eight games flip: Δ̂ = −0.25, sd = √(2·0.75² + 6·0.25²) / √7 ≈ 0.463, SE ≈ 0.164 → |Δ̂| < 2·SE.
+    const two = paired(x, bits("00111111"), 8);
+    expect(two.delta).toBe(-0.25);
+    expect(two.se).toBeCloseTo(0.16366, 4);
+    expect(two.significant).toBe(false);
+    expect(significantlyHard(0.5, 64, 0.8, 0.05)).toBe(true);
+    expect(significantlyHard(0.7, 64, 0.8, 0.05)).toBe(false);
+  });
+
+  test("retract when worse and significant; retract when the loss is equal but p̂ moved significantly; else accept", () => {
+    const spec = { tolerance: 0.05, scale: 0.1 };
+    const ones = new Uint8Array(64).fill(1);
+    const half = Uint8Array.from({ length: 64 }, (_, g) => g % 2);
+    const most = Uint8Array.from({ length: 64 }, (_, g) => (g % 8 === 0 ? 0 : 1));
+    // Target 0.9: 1.0 → 0.5 is significantly worse.
+    expect(judgeMove(ones, half, 0.9, spec, 2)).toBe("LOSS_UP");
+    // Target 0.5: 1.0 → 0.5 is a significant improvement.
+    expect(judgeMove(ones, half, 0.5, spec, 2)).toBe("ACCEPT");
+    // Target 0.9 with ε = 0.2: both 1.0 and 0.875 are within tolerance (loss 0 each), yet p̂ moved significantly.
+    expect(judgeMove(ones, most, 0.9, { tolerance: 0.2, scale: 0.1 }, 2)).toBe("CROSSED");
+    // Not significant → accept even if the estimate is a little worse (lateral move, costs patience).
+    expect(
+      judgeMove(
+        ones,
+        Uint8Array.from({ length: 64 }, (_, g) => (g === 0 ? 0 : 1)),
+        0.9,
+        spec,
+        2,
+      ),
+    ).toBe("ACCEPT");
+    // The anchor rule: only a significant decrease of L resets patience.
+    const oneOff = Uint8Array.from({ length: 64 }, (_, g) => (g === 0 ? 0 : 1));
+    expect(improvesOn(ones, half, 0.5, spec, 2)).toBe(true);
+    expect(improvesOn(ones, oneOff, 0.5, spec, 2)).toBe(false);
+  });
+
+  test("sequential 32 / 64 games and fixed 64 disagree only near the significance boundary", () => {
+    const spec = { tolerance: 0.05, scale: 0.1 };
+    let pairs = 0;
+    let disagree = 0;
+    const rng = new Mulberry32(17);
+    for (let trial = 0; trial < 3000; trial++) {
+      const pa = 0.2 + 0.6 * (rng.next() / 2 ** 32);
+      const pb = pa + 0.3 * (rng.next() / 2 ** 32 - 0.5);
+      // Coupled games (common random numbers): the same uniform decides both.
+      const x = new Uint8Array(64);
+      const y = new Uint8Array(64);
+      for (let g = 0; g < 64; g++) {
+        const u = rng.next() / 2 ** 32;
+        x[g] = u < pa ? 1 : 0;
+        y[g] = u < pb ? 1 : 0;
+      }
+      const fixed = judgeMove(x, y, 0.6, spec, 2);
+      const early = paired(x, y, 32).significant;
+      const sequential = early ? judgeMove(x.subarray(0, 32), y.subarray(0, 32), 0.6, spec, 2) : fixed;
+      pairs++;
+      // They can only differ when 32 games are already significant but 64 games say otherwise.
+      if (sequential !== fixed) {
+        disagree++;
+        expect(early).toBe(true);
+      }
+    }
+    expect(pairs).toBe(3000);
+    expect(disagree / pairs).toBeLessThan(0.1);
+  });
+
+  test("best state: smaller reliable loss wins; equal loss → more games; still equal → the first one stays", () => {
+    expect(betterState({ loss: 1, games: 64 }, null)).toBe(true);
+    expect(betterState({ loss: 0.5, games: 64 }, { loss: 1, games: 192 })).toBe(true);
+    expect(betterState({ loss: 1, games: 192 }, { loss: 1, games: 64 })).toBe(true);
+    expect(betterState({ loss: 1, games: 64 }, { loss: 1, games: 64 })).toBe(false);
+    expect(betterState({ loss: 1, games: 64 }, { loss: 1, games: 192 })).toBe(false);
+  });
+});
+
 describe("harden", () => {
-  test("a hardened candidate is winnable, keeps its fleet, and its readings and loss recompute; loss ≤ base loss", () => {
-    const input = setup("s24x28", specPreset("dock4"), 7n);
+  test("a hardened candidate is winnable, keeps its fleet, and its quick L2 estimate replays on the common streams", () => {
+    const input = setup("s24x28", specPreset("regular"), 7n);
     const r = built(harden({ ...input, limits: { evaluations: 40 } }));
-    const board = Board.of({
-      width: input.grid.width,
-      height: input.grid.height,
-      rows: input.grid.rows,
-      columns: r.columns,
-    });
-    expect(replay(coreFor(board), r.witness).won).toBe(true);
+    expect(replay(coreFor(boardOf(input, r.columns)), r.witness).won).toBe(true);
     expect(
       r.columns
         .flat()
         .map((c) => `${c.color}${c.seats}`)
         .sort(),
     ).toEqual(input.fleet.map((c) => `${c.color}${c.seats}`).sort());
-    const quick = quickReadings(board, { witness: r.witness });
-    expect(quick.status === "SOLVED" && quick.readings).toEqual(r.readings);
-    const loss = lossOf(
-      { dock_pressure: r.readings.dockPressure, critical: r.readings.critical },
-      input.targets,
-      input.spec,
-      "quick",
-      input.fleet.length,
-    );
+    // The delivered level's quick estimate is games 0..63 of the common streams (no early loss: slack ≥ 1).
+    const again = replayGames(input, r.columns, 0, r.quick.games);
+    expect(again.wins).toBe(r.quick.wins);
+    const loss = lossOf((r.extra ?? r.quick).wins / (r.extra ?? r.quick).games, input.targets.l2_win_rate, input.spec);
     expect(r.loss).toEqual(loss);
-    expect(r.loss.loss).toBeLessThan(r.baseLoss);
     expect(r.evaluations).toBeLessThanOrEqual(40);
     expect(r.trace).toHaveLength(r.evaluations);
     const retracted = r.trace.filter((s) => !s.accepted && s.op !== "BASE").length;
     expect(Object.values(r.retractions).reduce((s, x) => s + x, 0)).toBe(retracted);
     expect(r.constraints).toEqual({ ok: true, violations: [] });
-    // Accepted steps never raise the loss.
-    let last = Number.POSITIVE_INFINITY;
-    for (const s of r.trace) {
-      if (s.op === "BASE") last = s.loss ?? last;
-      else if (s.accepted) {
-        expect(s.loss as number).toBeLessThanOrEqual(last);
-        last = s.loss as number;
-      }
-    }
+    expect(r.cache.misses).toBeGreaterThan(0);
+    expect(r.cache.misses).toBeLessThan(r.cache.visits);
+    // The dock slack (regular: 1) holds for the delivered level.
+    const docks = dockPressure(boardOf(input, r.columns), 1_000_000);
+    expect(docks).toMatchObject({ status: "KNOWN" });
+    if (docks.status === "KNOWN") expect(docks.docks).toBeLessThanOrEqual(DOCKS - 1);
   });
 
   test("the same input gives byte-identical output", () => {
-    const input = setup("s17x18", specPreset("dock3"), 3n);
-    const a = harden({ ...input, limits: { evaluations: 30 } });
-    const b = harden({ ...input, limits: { evaluations: 30 } });
+    const input = setup("s24x28", specPreset("regular"), 3n);
+    const a = harden({ ...input, limits: { evaluations: 25 } });
+    const b = harden({ ...input, limits: { evaluations: 25 } });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 
-  test("a target the base level already hits stops at once (reached), without hardening", () => {
+  test("reaching the target point: the extra test uses only the fresh games 64..255, and reaching stops at once", () => {
+    // 17×18 is the intro size: the base level wins every game, so target 0.95 is reached by the base itself.
     const input = setup("s17x18", specPreset("easy"), 1n);
-    const base = buildBase({
-      layout: input.spec.layout,
-      grid: input.grid,
-      fleet: input.fleet,
-      columns: 3,
-      candidate: input.candidate,
-      start: 0,
-    });
-    if (!base.ok) throw new Error(base.detail);
-    const board = Board.of({
-      width: input.grid.width,
-      height: input.grid.height,
-      rows: input.grid.rows,
-      columns: base.columns,
-    });
-    const q = quickReadings(board, { witness: base.witness });
-    if (q.status !== "SOLVED") throw new Error(q.status);
-    const targets = { dock_pressure: q.readings.dockPressure as number, critical: q.readings.critical as number };
-    const r = built(harden({ ...input, targets }));
+    const r = built(harden(input));
     expect(r.reached).toBe(true);
     expect(r.loss.loss).toBe(0);
     expect(r.evaluations).toBe(1);
+    expect(r.startEnds).toEqual(["REACHED"]);
+    expect(r.extraTests).toBe(1);
+    expect(r.extra?.games).toBe(192);
+    expect(r.extra?.wins).toBe(replayGames(input, r.columns, 64, 192).wins);
     expect(r.trace.map((s) => s.op)).toEqual(["BASE"]);
   });
 
-  test("blind_max is a hard constraint along the witness", () => {
-    const strict: SpecInput = { ...specPreset("dock4"), structure: { ...specPreset("dock4").structure, blind_max: 0 } };
+  test("significantly too hard ends the start and the next start begins; the best state is handed over", () => {
+    // Target 0.99 with no tolerance: the base wins every game (slightly too easy); a few hardening steps overshoot.
+    const input = setup("s24x28", specPreset("regular"), 5n);
+    const strict = { ...input, spec: { ...input.spec, tolerance: 0 }, targets: { l2_win_rate: 0.99 } };
+    const r = built(harden({ ...strict, limits: { evaluations: 40 } }));
+    const first = r.startEnds.indexOf("HARD");
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(r.starts).toBeGreaterThan(first + 1);
+    expect(r.trace.some((s) => s.op === "BASE" && s.start === first + 1)).toBe(true);
+    // The delivered level is the best accepted state of all starts.
+    const accepted = r.trace.filter((s) => s.accepted).map((s) => s.loss as number);
+    expect(r.loss.loss).toBe(Math.min(...accepted));
+  });
+
+  test("blind_max and dock_slack_min are hard constraints along the witness", () => {
+    const strict: SpecInput = {
+      ...specPreset("hard"),
+      structure: { ...specPreset("hard").structure, blind_max: 0, dock_slack_min: 2 },
+    };
     const input = setup("s24x28", strict, 7n);
     const r = built(harden({ ...input, limits: { evaluations: 30 } }));
-    const board = Board.of({
-      width: input.grid.width,
-      height: input.grid.height,
-      rows: input.grid.rows,
-      columns: r.columns,
-    });
-    expect(blindAlong(coreFor(board), r.witness)).toBe(0);
-    expect(r.constraints.ok).toBe(true);
+    const board = boardOf(input, r.columns);
+    if (r.constraints.ok) {
+      expect(blindAlong(coreFor(board), r.witness)).toBe(0);
+      const docks = dockPressure(board, 1_000_000);
+      expect(docks.status === "KNOWN" && docks.docks).toBeLessThanOrEqual(DOCKS - 2);
+    } else expect(r.trace.filter((t) => t.accepted && t.op !== "BASE")).toEqual([]);
+    expect(r.dockChecks.replayed + r.dockChecks.solved + r.dockChecks.infeasible).toBeGreaterThan(0);
   });
 
-  test("p_greedy_min is a hard constraint (R41): every accepted level keeps the visible-greedy win rate", () => {
-    for (const minimum of [0.3, 0.9]) {
-      const strict: SpecInput = {
-        ...specPreset("dock4"),
-        structure: { ...specPreset("dock4").structure, p_greedy_min: minimum },
-      };
-      const input = setup("s24x28", strict, 7n);
-      const r = built(harden({ ...input, limits: { evaluations: 40 } }));
-      const board = Board.of({ ...input.grid, columns: r.columns });
-      const g = greedyWin(coreFor(board), 1_000_000);
-      if (g.status !== "KNOWN") throw new Error("greedy unknown");
-      if (r.constraints.ok) expect(g.value, `min ${minimum}`).toBeGreaterThanOrEqual(minimum);
-      else {
-        // Only a base that already breaks the minimum is handed over with the violation (never picked, B2-0010 §2).
-        expect(g.value).toBeLessThan(minimum);
-        expect(r.constraints.violations).toEqual([expect.stringMatching(/^可见贪心胜率 < p_greedy_min /)]);
-        expect(r.trace.filter((t) => t.accepted && t.op !== "BASE")).toEqual([]);
-      }
-    }
+  test("early loss with dock slack 0 (D* = 5) leaves every game unchanged", () => {
+    const input = setup("s24x28", specPreset("hard"), 11n);
+    const on = built(harden({ ...input, limits: { evaluations: 20 } }));
+    const off = built(harden({ ...input, limits: { evaluations: 20, earlyLoss: false } }));
+    const { cache: _a, ...restOn } = on;
+    const { cache: _b, ...restOff } = off;
+    expect(JSON.stringify(restOn)).toBe(JSON.stringify(restOff));
   });
 
-  test("base readings unknown: the candidate is handed over at once, naming the reading and the budget", () => {
-    const input = setup("s24x28", specPreset("dock3"), 7n);
+  test("base constraint check unknown: the candidate is handed over at once, naming the constraint and the budget", () => {
+    // The 30×32 base needs two docks: under D* = 1 its witness does not win, and a zero budget cannot decide.
+    const strict: SpecInput = {
+      ...specPreset("regular"),
+      structure: { ...specPreset("regular").structure, dock_slack_min: 4 },
+    };
+    const input = setup("s30x32", strict, 7n);
     const r = harden({ ...input, limits: { evaluations: 30, quickBudget: 0 } });
     expect(r).toEqual({
       status: "READINGS_UNKNOWN",
-      // The base witness wins with one dock, so dock pressure is known; the line's branches are not.
-      detail:
-        "第 0 个起点的基础关快档读数说不清：关键步数、安全占比：首选获胜线第 1 步有分支用完 0 节点预算仍未判出胜负",
+      detail: "第 0 个起点的基础关快档读数说不清：车位余量：D* = 1 的求解用完 0 节点预算仍未判出可解与否",
       evaluations: 1,
     });
   });
 
   test("a candidate whose base cannot be built is BASE_UNBUILDABLE (candidate level)", () => {
-    const spec = resolveSpec(specPreset("dock3"), "s17x18");
+    const spec = resolveSpec(specPreset("regular"), "s17x18");
     const r = harden({
       grid: { width: 2, height: 1, rows: ["ab"] },
       fleet: deriveFleet({ a: 1, b: 1 }, 15),
       spec,
-      targets: { dock_pressure: 3 },
+      targets: { l2_win_rate: 0.95 },
       candidate: 1n,
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "BEAD_BUS2_BASE_UNBUILDABLE", evaluations: 1 });
@@ -263,7 +353,7 @@ describe("harden", () => {
 
 describe("compute task shell", () => {
   test("build and measure run the shared core on plain inputs", () => {
-    const input = setup("s17x18", specPreset("dock3"), 9n);
+    const input = setup("s17x18", specPreset("regular"), 9n);
     const r = buildCandidate({
       grid: input.grid,
       fleet: input.fleet,
@@ -275,10 +365,33 @@ describe("compute task shell", () => {
     expect(r).toEqual(harden({ ...input, limits: { evaluations: 10 } }));
     const b = built(r);
     const m = measureCandidate({ grid: input.grid, columns: b.columns, witness: b.witness, seed: "5" });
-    expect(m.status).toBe("SOLVED");
-    if (m.status === "SOLVED") expect(m.readings.dockPressure).toBe(b.readings.dockPressure);
+    expect(m.deep).toBeNull();
+    expect(m.precise).toMatchObject({ status: "SOLVED", readings: { l2: { games: 512 }, l1: { games: 512 } } });
     expect(() => measureCandidate({ grid: input.grid, columns: b.columns, witness: [], seed: "5" })).toThrow(
       /does not win/,
     );
+  });
+
+  test("the optional deep measure adds L3 and L3ᶠ on the deep sub-streams (not used by level making)", () => {
+    const grid = { width: 3, height: 3, rows: ["abc", "cab", "bca"] };
+    const columns = [
+      [
+        { color: "a", seats: 2 },
+        { color: "b", seats: 1 },
+        { color: "a", seats: 1 },
+      ],
+      [
+        { color: "b", seats: 2 },
+        { color: "c", seats: 2 },
+      ],
+      [{ color: "c", seats: 1 }],
+    ];
+    const solved = solve(coreFor(Board.of({ ...grid, columns })), { nodeBudget: 10_000 });
+    if (solved.status !== "SOLVED") throw new Error(solved.status);
+    const witness = [...solved.witness];
+    const m = measureCandidate({ grid, columns, witness, seed: "5", deep: true });
+    expect(m.deep?.l3.perGame).toHaveLength(DEEP_DEFAULTS.games);
+    expect(m.deep?.l3Full.perGame).toHaveLength(DEEP_DEFAULTS.games);
+    expect(measureCandidate({ grid, columns, witness, seed: "5", deep: true }).deep).toEqual(m.deep);
   });
 });

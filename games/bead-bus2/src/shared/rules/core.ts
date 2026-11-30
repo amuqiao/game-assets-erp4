@@ -20,6 +20,11 @@
 import { exitDock } from "./algorithms.ts";
 import type { Board } from "./board.ts";
 
+/** 玩家看得见的排数（B2-0002 §2：每列位置 0、1）。 */
+export const VISIBLE_ROWS = 2;
+/** 可见键里各列剩余车数截到几（两步前瞻只需知道 0、1、2、≥ 3，B2-0009 §3.1）。 */
+export const VISIBLE_REMAINING = 3;
+
 export interface CoreOptions {
   /** 车位数 D：发车前要求等待车 < D（见证与难度口径用 5；车位压力逐个 D 求解；会话用本次尝试开放的车位数）。 */
   readonly docks: number;
@@ -58,6 +63,9 @@ export class RuleCore {
   private readonly offOcc: number;
   private readonly occBytes: number;
   private readonly lengths: Int32Array;
+  // 结算读的车队数组（默认就是 board 的；L3 确定化用 `useFleet` 换成同列长的另一份，B2-0009 §3.2）
+  private carColor: readonly Uint8Array[];
+  private carSeats: readonly Uint8Array[];
   // 结算用的临时区（一个核心同一时刻只做一次结算）
   private occ: Uint8Array;
   private dist: Int32Array;
@@ -97,6 +105,8 @@ export class RuleCore {
       throw new RangeError(`slots ${this.slots} must be docks–255`);
     this.columns = board.columns.length;
     this.lengths = Int32Array.from(board.columns, (column) => column.length);
+    this.carColor = board.carColor;
+    this.carSeats = board.carSeats;
     const longest = Math.max(...this.lengths);
     if (longest > 0xffff) throw new RangeError("a column longer than 65535 cars");
     this.ptrBytes = longest > 0xff ? 2 : 1;
@@ -176,6 +186,56 @@ export class RuleCore {
     return this.pointer(key, 0, k);
   }
 
+  /**
+   * 换结算读的车队数组（L3 确定化，B2-0009 §3.2）：各列车数必须不变，状态编码因此不变；只改「列 k 第 i 辆是什么颜色、
+   * 几个座位」。调用方拥有这两份数组，之后改它们的内容即改结算（不复制）。
+   */
+  useFleet(colors: readonly Uint8Array[], seats: readonly Uint8Array[]): void {
+    if (colors.length !== this.columns || seats.length !== this.columns)
+      throw new RangeError("useFleet: the column count changed");
+    for (let k = 0; k < this.columns; k++)
+      if ((colors[k] as Uint8Array).length !== this.lengths[k] || (seats[k] as Uint8Array).length !== this.lengths[k])
+        throw new RangeError(`useFleet: column ${k} changed its length`);
+    this.carColor = colors;
+    this.carSeats = seats;
+  }
+
+  /** 列 k 第 `index` 辆车（开局序号）的颜色编号与座位。 */
+  carAt(k: number, index: number): { readonly color: number; readonly seats: number } {
+    return {
+      color: (this.carColor[k] as Uint8Array)[index] as number,
+      seats: (this.carSeats[k] as Uint8Array)[index] as number,
+    };
+  }
+
+  /** 可见键的字节数（`visibleKey`）。 */
+  get visibleWidth(): number {
+    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 2 * VISIBLE_ROWS);
+  }
+
+  /**
+   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、各列位置
+   * 0、1 的车（颜色、座位；没有车写 0xff）。位置 ≥ 2 的车不进键（只知道有车，剩余车数已截到 3）。P2 的机制可见字段
+   * （神秘、被遮的车颜色未知、冰冻数字……）随机制结算一起加进这里。
+   */
+  visibleKey(s: Uint8Array, so: number, dst: Uint8Array, d0: number): void {
+    let at = d0;
+    for (let b = 0; b < this.occBytes; b++) dst[at++] = s[so + this.offOcc + b] as number;
+    const waiting = s[so + this.offCount] as number;
+    dst[at++] = waiting;
+    for (let i = 0; i < 2 * this.slots; i++) dst[at++] = i < 2 * waiting ? (s[so + this.offWait + i] as number) : 0;
+    for (let k = 0; k < this.columns; k++) {
+      const ptr = this.pointer(s, so, k);
+      const left = (this.lengths[k] as number) - ptr;
+      dst[at++] = Math.min(left, VISIBLE_REMAINING);
+      for (let p = 0; p < VISIBLE_ROWS; p++) {
+        const has = p < left;
+        dst[at++] = has ? ((this.carColor[k] as Uint8Array)[ptr + p] as number) : 0xff;
+        dst[at++] = has ? ((this.carSeats[k] as Uint8Array)[ptr + p] as number) : 0xff;
+      }
+    }
+  }
+
   /** 列 k 剩余的车数。 */
   remaining(s: Uint8Array, so: number, k: number): number {
     return (this.lengths[k] as number) - this.pointer(s, so, k);
@@ -235,8 +295,8 @@ export class RuleCore {
       wc[i] = src[so + this.offWait + 2 * i] as number;
       wf[i] = src[so + this.offWait + 2 * i + 1] as number;
     }
-    wc[waiting] = (this.board.carColor[col] as Uint8Array)[ptr] as number;
-    wf[waiting] = (this.board.carSeats[col] as Uint8Array)[ptr] as number;
+    wc[waiting] = (this.carColor[col] as Uint8Array)[ptr] as number;
+    wf[waiting] = (this.carSeats[col] as Uint8Array)[ptr] as number;
     this.prepare(src, so);
     this.lockedCount = 0;
     const locks = this.lockNormal(waiting + 1, sink);
@@ -322,13 +382,13 @@ export class RuleCore {
   /** 列 k 队首车的颜色编号；列已发完为 -1。 */
   frontColor(s: Uint8Array, so: number, k: number): number {
     const ptr = this.pointer(s, so, k);
-    return ptr < (this.lengths[k] as number) ? ((this.board.carColor[k] as Uint8Array)[ptr] as number) : -1;
+    return ptr < (this.lengths[k] as number) ? ((this.carColor[k] as Uint8Array)[ptr] as number) : -1;
   }
 
   /** 列 k 第 `offset` 辆还在列里的车（0 = 队首）的颜色编号；没有为 -1。 */
   queuedColor(s: Uint8Array, so: number, k: number, offset: number): number {
     const at = this.pointer(s, so, k) + offset;
-    return at < (this.lengths[k] as number) ? ((this.board.carColor[k] as Uint8Array)[at] as number) : -1;
+    return at < (this.lengths[k] as number) ? ((this.carColor[k] as Uint8Array)[at] as number) : -1;
   }
 
   /** 格子此刻在规则上是否为空（空格或已锁定）。 */
