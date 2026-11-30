@@ -33,6 +33,7 @@ export function resolveSpec(spec: SpecInput, size: SizeKey): ResolvedSpec {
     colors: colors ?? null,
     layout: spec.structure.layout ?? DEFAULT_LAYOUT,
     blindMax: spec.structure.blind_max,
+    pGreedyMin: spec.structure.p_greedy_min,
     mechanisms: spec.structure.mechanisms,
     mechanismUse: spec.structure.mechanism_use,
     onUnreachable: spec.on_unreachable,

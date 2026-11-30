@@ -4,16 +4,19 @@
 // 车位数、槽位数）与 RS-04 测试集 15 张真实画作的基础关（三个排布策略）。
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { admitLevel } from "../../src/server/index.ts";
+import { readArtworkPng } from "../../src/server/index.ts";
 import {
   Board,
+  beadCounts,
   buildBase,
+  deriveFleet,
   LAYOUT_KEYS,
   type LockSink,
   RuleCore,
+  type SizeKey,
   SplitMix64,
   STREAMS,
-  specPreset,
+  sizePreset,
 } from "../../src/shared/index.ts";
 import { layout, randomLevel } from "./support/levels.ts";
 import { ReferenceRuleCore } from "./support/reference-core.ts";
@@ -123,16 +126,18 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
     expect(files).toHaveLength(15);
     let settled = 0;
     files.sort().forEach((file, i) => {
-      const admitted = admitLevel(new Uint8Array(readFileSync(new URL(file, dir))), specPreset("easy"), 1n);
-      if (!admitted.ok) throw new Error(`${file}: ${admitted.detail}`);
-      const a = admitted.admission;
-      const grid = { width: a.artwork.width, height: a.artwork.height, rows: a.artwork.rows };
+      // Straight from the PNG (no admission: some of these fall below the R43 color floors, the core does not care).
+      const read = readArtworkPng(new Uint8Array(readFileSync(new URL(file, dir))));
+      if (!("grid" in read)) throw new Error(`${file}: ${read.problems.join("; ")}`);
+      const grid = read.grid;
+      const preset = sizePreset(file.split("_")[0] as SizeKey);
+      const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
       for (const key of LAYOUT_KEYS) {
         const base = buildBase({
           layout: key,
           grid,
-          fleet: a.fleet,
-          columns: a.resolved.columns,
+          fleet,
+          columns: preset.columns,
           candidate: STREAMS.candidate(1n, 0),
           start: 0,
         });

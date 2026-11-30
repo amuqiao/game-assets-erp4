@@ -139,7 +139,8 @@ describe("spec resolution", () => {
       columns: 4,
       colors: null,
       layout: "peel_round_robin",
-      blindMax: null,
+      blindMax: 1,
+      pGreedyMin: 0.1,
       onUnreachable: "nearest",
       targets: { dock_pressure: [4, 4], critical: [3, 8] },
       tolerance: { dock_pressure: 0, critical: 0 },
@@ -173,28 +174,39 @@ describe("spec resolution", () => {
 });
 
 describe("draws", () => {
-  test("N is drawn once in spec ∩ [size floor, artwork colours]; an empty intersection is not admitted", () => {
-    const spec = resolveSpec({ ...DOCK4, structure: { ...DOCK4.structure, colors: [6, 9] } }, "s30x32");
+  test("N: no merge by default (R44); a spec color range draws N once in spec ∩ [size floor, artwork colours]", () => {
+    const spec = resolveSpec({ ...DOCK4, structure: { ...DOCK4.structure, colors: [12, 15] } }, "s30x32");
     const seen = new Set<number>();
     for (let seed = 0n; seed < 64n; seed++) {
-      const r = drawN(spec, 8, seed);
+      const r = drawN(spec, 14, seed);
       if (!r.ok) throw new Error(r.detail);
-      expect(r.range).toEqual([6, 8]);
+      expect(r.range).toEqual([12, 14]);
       seen.add(r.n);
     }
-    expect([...seen].sort()).toEqual([6, 7, 8]);
-    expect(drawN(spec, 5, 1n)).toEqual({
+    expect([...seen].sort()).toEqual([12, 13, 14]);
+    expect(drawN(spec, 11, 1n)).toEqual({
       ok: false,
-      range: [6, 5],
-      detail: "画作 5 色，规格要求至少 6 色（只能往下合并、不能补色）",
+      range: [12, 11],
+      detail: "画作 11 色，规格要求至少 12 色（只能往下合并、不能补色）",
     });
-    // No spec interval: N lies in [size floor, artwork colours].
-    const open = resolveSpec(DOCK4, "s17x18");
-    const r = drawN(open, 3, 9n);
-    expect(r.ok && r.range).toEqual([2, 3]);
+    // No spec interval: N is the artwork's own count, whatever the seed (R44).
+    const open = resolveSpec(DOCK4, "s30x32");
+    for (const seed of [1n, 9n, 77n]) expect(drawN(open, 14, seed)).toEqual({ ok: true, n: 14, range: [14, 14] });
+    expect(drawN(resolveSpec(DOCK4, "s17x18"), 3, 9n)).toEqual({ ok: true, n: 3, range: [3, 3] });
+    expect(drawN(open, 11, 1n)).toEqual({
+      ok: false,
+      range: [12, 11],
+      detail: "画作 11 色，低于该尺寸的颜色下限 12（只能往下合并、不能补色）",
+    });
     // lo = hi pins N.
-    const pinned = resolveSpec({ ...DOCK4, structure: { ...DOCK4.structure, colors: [7, 7] } }, "s30x32");
-    expect(drawN(pinned, 12, 3n)).toMatchObject({ ok: true, n: 7 });
+    const pinned = resolveSpec({ ...DOCK4, structure: { ...DOCK4.structure, colors: [13, 13] } }, "s30x32");
+    expect(drawN(pinned, 16, 3n)).toMatchObject({ ok: true, n: 13 });
+  });
+
+  test("p_greedy_min is checked in 0–1 (R41)", () => {
+    const bad = { ...DOCK4, structure: { ...DOCK4.structure, p_greedy_min: 1.5 } };
+    expect(codes(bad)).toEqual([["structure.p_greedy_min", "SPEC_OUT_OF_RANGE"]]);
+    expect(codes({ ...DOCK4, structure: { ...DOCK4.structure, p_greedy_min: null } })).toEqual([]);
   });
 
   test("targets: integers for dock pressure and critical; lo = hi pins the point; no safe share (R37)", () => {

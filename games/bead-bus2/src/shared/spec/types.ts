@@ -30,8 +30,10 @@ export interface SpecStructure {
   readonly colors: Interval | null;
   /** 排布策略名；null 取 `peel_round_robin`。 */
   readonly layout: string | null;
-  /** 盲发上限；null 不约束。 */
+  /** 盲发上限（硬约束，R41）；null 不约束。 */
   readonly blind_max: number | null;
+  /** 可见贪心胜率下限（硬约束，R41）；null 不约束。 */
+  readonly p_greedy_min: number | null;
   /** 各机制数量区间（双车按对计）。 */
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanism_use: MechanismUse;
@@ -69,6 +71,7 @@ export interface ResolvedSpec {
   readonly colors: Interval | null;
   readonly layout: string;
   readonly blindMax: number | null;
+  readonly pGreedyMin: number | null;
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanismUse: MechanismUse;
   readonly onUnreachable: UnreachablePolicy;

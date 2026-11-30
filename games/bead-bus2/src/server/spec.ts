@@ -46,7 +46,11 @@ export const SpecParams = z.strictObject({
     seat_cap: z.number().nullable().meta({ title: "单车上限 Smax", description: "不填取预设尺寸的默认值" }),
     colors: Interval.nullable().meta({ title: "颜色区间", description: "不填在 [尺寸下限, 画作颜色数] 内取 N" }),
     layout: z.string().nullable().meta({ title: "排布策略", description: "不填为 peel_round_robin" }),
-    blind_max: z.number().nullable().meta({ title: "盲发上限", description: "不填不约束" }),
+    blind_max: z.number().nullable().meta({ title: "盲发上限", description: "硬约束（R41）；不填不约束" }),
+    p_greedy_min: z
+      .number()
+      .nullable()
+      .meta({ title: "可见贪心胜率下限", description: "硬约束（R41）：低于它的加难步撤回；不填不约束" }),
     mechanisms: z.strictObject({ freeze: Interval, pair: Interval, mystery: Interval, tunnel: Interval }),
     mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }),
   }),

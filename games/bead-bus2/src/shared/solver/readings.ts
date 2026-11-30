@@ -184,13 +184,32 @@ class SuffixOutcomes implements Outcomes {
   }
 
   find(buf: Uint8Array, off: number): number {
+    const id = this.valid(buf, off);
+    return id < 0 ? -1 : this.table.int(id);
+  }
+
+  /** 实数值（可见贪心胜率用）；没有或失效为 −1。 */
+  findReal(buf: Uint8Array, off: number): number {
+    const id = this.valid(buf, off);
+    return id < 0 ? -1 : this.table.real(id);
+  }
+
+  storeReal(buf: Uint8Array, off: number, value: number): void {
+    this.core.suffixKey(buf, off, this.key);
+    const id = this.table.insert(this.key, 0);
+    this.table.setReal(id, value);
+    this.table.setTag(id, this.memo.generation);
+  }
+
+  /** 有效表项的编号；没有或已失效为 −1。 */
+  private valid(buf: Uint8Array, off: number): number {
     this.core.suffixKey(buf, off, this.key);
     const id = this.table.find(this.key, 0);
     if (id < 0) return -1;
     const since = this.memo.commonSince(this.table.tag(id));
     for (let k = 0; k < this.core.columns; k++)
       if (this.core.keyRemaining(this.key, k) > (since[k] as number)) return -1;
-    return this.table.int(id);
+    return id;
   }
 
   store(buf: Uint8Array, off: number, value: number): void {
@@ -241,10 +260,19 @@ export class ReadingsMemo {
 
   /** D 个车位的复用胜负表（换成这一关的核心）。 */
   outcomes(core: RuleCore): SuffixOutcomes {
-    let t = this.tables.get(core.docks);
+    return this.table(core.docks, core);
+  }
+
+  /** 可见贪心胜率的复用表（5 车位）。 */
+  greedy(core: RuleCore): SuffixOutcomes {
+    return this.table(-1, core);
+  }
+
+  private table(slot: number, core: RuleCore): SuffixOutcomes {
+    let t = this.tables.get(slot);
     if (t === undefined) {
       t = new SuffixOutcomes(core, this);
-      this.tables.set(core.docks, t);
+      this.tables.set(slot, t);
     } else t.use(core);
     return t;
   }
@@ -564,7 +592,7 @@ function greedyStepsUntilStuck(core: RuleCore, start: Uint8Array): number {
 
 // ---- 可见贪心胜率 -----------------------------------------------------------------------------------------------
 
-type Greedy =
+export type Greedy =
   | { readonly status: "KNOWN"; readonly value: number; readonly nodes: number }
   | {
       readonly status: "BUDGET_EXHAUSTED";
@@ -574,16 +602,30 @@ type Greedy =
 class Exhausted {}
 const EXHAUSTED = new Exhausted();
 
-/** 每步在锁定最多的发车里均匀随机的玩家的精确胜率（贪心可达子图，B2-0008 §1）。 */
-function greedyWin(core: RuleCore, nodeBudget: number): Greedy {
+/**
+ * 每步在锁定最多的发车里均匀随机的玩家的精确胜率（贪心可达子图，B2-0008 §1）。加难的硬约束 `p_greedy_min`（R41）
+ * 每次评估也用它（快档预算，给 `reuse` 时与胜负表同一套跨评估复用：一个局面的贪心胜率同样只取决于占用、等待车与
+ * 各列剩余的车）。
+ */
+export function greedyWin(core: RuleCore, nodeBudget: number, reuse?: ReadingsMemo): Greedy {
   const root = core.initial();
   const arena = new Arena(core, Arena.levelsFrom(core, root, 0));
-  const memo = new StateTable(core.width);
+  const shared = reuse?.greedy(core);
+  const memo = shared === undefined ? new StateTable(core.width) : null;
+  const find = (buf: Uint8Array, off: number): number => {
+    if (shared !== undefined) return shared.findReal(buf, off);
+    const id = (memo as StateTable).find(buf, off);
+    return id < 0 ? -1 : (memo as StateTable).real(id);
+  };
+  const store = (buf: Uint8Array, off: number, value: number): void => {
+    if (shared !== undefined) shared.storeReal(buf, off, value);
+    else (memo as StateTable).setReal((memo as StateTable).insert(buf, off), value);
+  };
   let nodes = 0;
   const visit = (buf: Uint8Array, off: number, level: number): number => {
     if (core.isWin(buf, off)) return 1;
-    const id = memo.find(buf, off);
-    if (id >= 0) return memo.real(id);
+    const known = find(buf, off);
+    if (known >= 0) return known;
     if (nodes >= nodeBudget) throw EXHAUSTED;
     nodes++;
     const n = arena.expand(buf, off, level, true);
@@ -600,7 +642,7 @@ function greedyWin(core: RuleCore, nodeBudget: number): Greedy {
       }
       value /= ties;
     }
-    memo.setReal(memo.insert(buf, off), value);
+    store(buf, off, value);
     return value;
   };
   try {

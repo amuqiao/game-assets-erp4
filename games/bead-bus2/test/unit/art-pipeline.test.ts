@@ -42,6 +42,8 @@ const fixture = (name: string) =>
 const S17 = artSizeByKey("s17x18");
 const S24 = artSizeByKey("s24x28");
 const S38 = artSizeByKey("s38x52");
+/** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
+const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
 /** 铺满的竖条纹图：每格 `cell` 像素，列 c 取 `keys[c % keys.length]`；`offset` 像素的整体右移（左边沿用第一列色）。 */
@@ -85,15 +87,15 @@ describe("color distance", () => {
 });
 
 describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
-  test("five presets: color upper limits 4 / 8 / 12 / 16 / 20, lower 2 / 4 / 6 / 8 / 10; only 17×18 leaves space", () => {
+  test("five presets: colors 2–4, 12–16, 12–16, 14–18, 16–20 (R43); only 17×18 leaves space", () => {
     expect(
       ART_SIZES.map((s) => [s.key, s.width, s.height, s.composition, s.canvas, s.colors.min, s.colors.max, s.smax]),
     ).toEqual([
       ["s17x18", 17, 18, "SUBJECT", "1024x1024", 2, 4, 15],
-      ["s24x28", 24, 28, "SCENE", "1024x1024", 4, 8, 24],
-      ["s30x32", 30, 32, "SCENE", "1024x1024", 6, 12, 32],
-      ["s38x42", 38, 42, "SCENE", "1024x1024", 8, 16, 40],
-      ["s38x52", 38, 52, "SCENE", "1024x1536", 10, 20, 45],
+      ["s24x28", 24, 28, "SCENE", "1024x1024", 12, 16, 24],
+      ["s30x32", 30, 32, "SCENE", "1024x1024", 12, 16, 32],
+      ["s38x42", 38, 42, "SCENE", "1024x1024", 14, 18, 40],
+      ["s38x52", 38, 52, "SCENE", "1024x1536", 16, 20, 45],
     ]);
     expect(() => artSizeByKey("s20x20")).toThrow("unknown artwork size s20x20");
   });
@@ -119,12 +121,14 @@ describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
       [
         "a lighthouse by the sea. Pixel-art style flat scene for a 38x52 bead grid, filling the entire canvas edge to edge,",
         "drawn in large blocks (about 19x26 blocks across the whole canvas): a few big objects overlapping",
-        "a simple background made of one to three flat color areas (sky, ground, wall or a bold pattern), no empty space, no border.",
-        "Use exactly 20 distinct flat colors in total including the background, in bold, clearly separated color blocks,",
+        "a layered background (far, middle and near bands such as sky, hills, ground or water), no empty space, no border.",
+        "Use exactly 20 distinct flat colors in total including the background, every one clearly different from the others:",
+        "give the sky, the ground and each main object two or three distinct tones each (light, mid and dark flat areas),",
+        "so the whole palette is used; bold, clearly separated color blocks, every color covering a visible area,",
         "no gradients or soft shading, dark outlines one block thick, no text, no tiny details, no faces or eyes, no dense dots.",
       ].join("\n"),
     );
-    expect(artPrompt("a street", undefined, artSizeByKey("s30x32"))).toContain("Use exactly 12 distinct flat colors");
+    expect(artPrompt("a street", undefined, artSizeByKey("s30x32"))).toContain("Use exactly 16 distinct flat colors");
     expect(artPrompt("a street", undefined, S24)).toContain("(about 12x14 blocks across the whole canvas)");
     expect(artPrompt("a street", undefined, artSizeByKey("s38x42"))).not.toContain("magenta");
   });
@@ -222,7 +226,11 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
 
 describe("full scene (24×28 and up): no background removed, centered crop", () => {
   test("the rasterized trial snow night (24×28): every cell a bead, the scene's six colors, no merge", () => {
-    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
+    // Six colors are below the 24×28 floor of 12 (R43): refused for real, pipeline checked with the floor lowered.
+    expect(assessImage(fixture("scene-snowman-24x28.png"), S24).problems).toEqual([
+      "颜色不足：6 色，24×28 至少 12 色；请换主题（更多色块的题材）或换更小的尺寸",
+    ]);
+    const a = assessImage(fixture("scene-snowman-24x28.png"), S24_LOOSE);
     expect(a.problems).toEqual([]);
     expect(a.excluded).toEqual([]);
     expect(a.subject_share).toBeNull();
@@ -252,8 +260,8 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
   });
 
   test("nine cuts are tried; a picture drawn a third of a cell off is cut where it lines up", () => {
-    const off = stripes(S24, ["j", "u", "o", "q"], 12, 4);
-    const a = assessImage(off, S24);
+    const off = stripes(S24_LOOSE, ["j", "u", "o", "q"], 12, 4);
+    const a = assessImage(off, S24_LOOSE);
     expect(a.cuts.map((c) => c.shift)).toEqual(CUT_SHIFTS);
     expect(a.chosen?.shift).toEqual([1, 0]);
     const best = a.cuts.find((c) => c.shift[0] === 1 && c.shift[1] === 0);
@@ -265,11 +273,11 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
 
   test("fewer colors than the lower limit: refused as 「颜色不足」, naming the preset and its minimum", () => {
     const a = assessImage(stripes(S38, ["j", "u", "o"], 10), S38);
-    expect(a.problems).toEqual(["颜色不足：3 色，38×52 至少 10 色；请换主题（更多色块的题材）或换更小的尺寸"]);
+    expect(a.problems).toEqual(["颜色不足：3 色，38×52 至少 16 色；请换主题（更多色块的题材）或换更小的尺寸"]);
     expect(a.checks.find((c) => c.id === "COLORS")).toMatchObject({
       ok: false,
       actual: "3（颜色不足）",
-      expected: "10–20",
+      expected: "16–20",
     });
   });
 
@@ -292,7 +300,7 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
 describe("admission for the preset (B2-0005 §5)", () => {
   test("each condition is reported with its rule and the actual value", () => {
     const ok = grid(["jjuu", "ooqq"]);
-    const s = { ...S24, width: 4, height: 2 };
+    const s = { ...S24_LOOSE, width: 4, height: 2 };
     expect(admissionChecks(ok, s).map((c) => [c.id, c.title, c.ok])).toEqual([
       ["SIZE", "尺寸", true],
       ["COLORS", "颜色数", true],

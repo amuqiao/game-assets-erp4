@@ -1,7 +1,9 @@
 // 精测的选择与挑选（B2-0010 §2 ②–③，R32）：纯函数。
 //   命中只看精测：精测 SOLVED、规格里的指标都已知、到目标点的损失 = 0。未精测的一律不命中。
+//   硬约束精测复核（R41）：规格设了 `blind_max` / `p_greedy_min` 时，精测的盲发步数超上限、可见贪心胜率低于下限（或
+//   未知，无从证明满足）记为违反硬约束，该候选不参与挑选、不算「有精测读数」。
 //   排序键：(命中, 有精测读数, 到目标点的损失, 候选序号)；损失有精测读数时用精测（精测未知按最大偏差 + 1 计），
-//   否则用快档。只排构造成功（BUILT）且不违反硬约束的候选。
+//   否则用快档。只排构造成功（BUILT）且不违反硬约束（构造时与精测复核）的候选。
 //   每波精测：本波快档到达目标点（快档损失 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够产出数时，
 //   再精测本波快档损失最小的一个（「快档损失最靠前的候选」）。候选用完仍不够：按快档损失从小到大补测到够数。
 import type { z } from "@erp4/sdk";
@@ -15,6 +17,27 @@ export type Measurement = z.output<typeof LevelMeasureResult>;
 export const isBuilt = (b: BuildRecord): b is BuiltRecord => b.status === "BUILT";
 /** 可参加挑选：构造成功且不违反硬约束。 */
 export const eligible = (b: BuildRecord): b is BuiltRecord => isBuilt(b) && b.violations.length === 0;
+
+/** 精测复核硬约束（R41）：违反的条目（中文），没有精测读数时为空。 */
+export function preciseViolations(measurement: Measurement, spec: ResolvedSpec): string[] {
+  if (measurement.status !== "SOLVED" || measurement.readings === null) return [];
+  const r = measurement.readings;
+  const out: string[] = [];
+  if (spec.blindMax !== null) {
+    if (r.blind_steps === null) out.push(`盲发步数未知，无法确认 ≤ blind_max ${spec.blindMax}`);
+    else if (r.blind_steps > spec.blindMax) out.push(`盲发步数 ${r.blind_steps} > blind_max ${spec.blindMax}`);
+  }
+  if (spec.pGreedyMin !== null) {
+    if (r.p_greedy === null) out.push(`可见贪心胜率未知，无法确认 ≥ p_greedy_min ${spec.pGreedyMin}`);
+    else if (r.p_greedy < spec.pGreedyMin)
+      out.push(`可见贪心胜率 ${Math.round(r.p_greedy * 10_000) / 10_000} < p_greedy_min ${spec.pGreedyMin}`);
+  }
+  return out;
+}
+
+/** 有精测读数且精测复核不违反硬约束的候选数。 */
+export const usableMeasurements = (measurements: ReadonlyMap<number, Measurement>, spec: ResolvedSpec): number =>
+  [...measurements.values()].filter((m) => m.status === "SOLVED" && preciseViolations(m, spec).length === 0).length;
 
 const carsOf = (b: BuiltRecord) => b.columns.reduce((sum, column) => sum + column.length, 0);
 
@@ -48,6 +71,10 @@ export function rankCandidates(
 ): Ranked[] {
   return builds
     .filter(eligible)
+    .filter((build) => {
+      const m = measurements.get(build.index);
+      return m === undefined || preciseViolations(m, spec).length === 0;
+    })
     .map((build): Ranked => {
       const measurement = measurements.get(build.index) ?? null;
       const precise = measurement === null ? null : preciseLoss(build, measurement, targets, spec);
@@ -84,8 +111,9 @@ export function topUpMeasures(
   builds: readonly BuildRecord[],
   measurements: ReadonlyMap<number, Measurement>,
   count: number,
+  spec: ResolvedSpec,
 ): number[] {
-  const usable = [...measurements.values()].filter((m) => m.status === "SOLVED").length;
+  const usable = usableMeasurements(measurements, spec);
   if (usable >= count) return [];
   return builds
     .filter((b): b is BuiltRecord => eligible(b) && !measurements.has(b.index))

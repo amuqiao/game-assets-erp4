@@ -22,7 +22,16 @@ import {
 import { LevelBuildResult, type LevelMakeParams, LevelMeasureResult } from "../job-schemas.ts";
 import { specOf } from "../spec.ts";
 import { type Admission, admitLevel } from "./admit.ts";
-import { type BuildRecord, isBuilt, type Measurement, rankCandidates, topUpMeasures, waveMeasures } from "./pick.ts";
+import {
+  type BuildRecord,
+  isBuilt,
+  type Measurement,
+  preciseViolations,
+  rankCandidates,
+  topUpMeasures,
+  usableMeasurements,
+  waveMeasures,
+} from "./pick.ts";
 import { levelReport, type MakeRecord, type StopReason } from "./report.ts";
 
 export const LEVEL_BUILD = "bead_bus2.level_build";
@@ -119,8 +128,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     const { children } = await ctx.awaitChildren(keys);
     const wave = keys.map((key) => LevelBuildResult.parse(succeededResult(children, key)));
     builds.push(...wave);
-    const usable = [...measurements.values()].filter((m) => m.status === "SOLVED").length;
-    await measure(waveMeasures(wave, usable, params.count));
+    await measure(waveMeasures(wave, usableMeasurements(measurements, admission.resolved), params.count));
     await ctx.progress(builds.length, params.candidates);
     if (hits() >= params.count) {
       stop = { kind: "HITS", hits: hits(), built: builds.length };
@@ -129,10 +137,10 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   }
   if (stop === null) {
     let extra = 0;
-    for (let next = topUpMeasures(builds, measurements, params.count); next.length > 0; ) {
+    for (let next = topUpMeasures(builds, measurements, params.count, admission.resolved); next.length > 0; ) {
       await measure(next);
       extra += next.length;
-      next = topUpMeasures(builds, measurements, params.count);
+      next = topUpMeasures(builds, measurements, params.count, admission.resolved);
     }
     stop = { kind: "CANDIDATES_USED_UP", built: builds.length, extra };
   }
@@ -146,7 +154,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       return builds.every((b) => b.status === "READINGS_UNKNOWN")
         ? ctx.fail("BEAD_BUS2_READINGS_UNKNOWN", unknownDetail(builds))
         : ctx.fail("BEAD_BUS2_BASE_UNBUILDABLE", unbuildableDetail(builds));
-    return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds));
+    return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
   // ④ 落件。
@@ -243,8 +251,15 @@ function unknownDetail(builds: readonly BuildRecord[]): string {
   return `${builds.length} 个候选的基础关快档读数都说不清\n${lines.filter(Boolean).join("\n")}`;
 }
 
-function constraintDetail(builds: readonly BuildRecord[]): string {
-  const violated = builds.filter(isBuilt).filter((b) => b.violations.length > 0);
-  const lines = violated.map((b) => `候选 ${b.index}：${b.violations.join("；")}`);
-  return `${violated.length} 个构造成功的候选都违反硬约束\n${lines.join("\n")}`;
+function constraintDetail(
+  builds: readonly BuildRecord[],
+  measurements: ReadonlyMap<number, Measurement>,
+  spec: Admission["resolved"],
+): string {
+  const lines = builds.filter(isBuilt).map((b) => {
+    const m = measurements.get(b.index);
+    const all = [...b.violations, ...(m === undefined ? [] : preciseViolations(m, spec).map((v) => `精测：${v}`))];
+    return `候选 ${b.index}：${all.join("；")}`;
+  });
+  return `${lines.length} 个构造成功的候选都违反硬约束\n${lines.join("\n")}`;
 }

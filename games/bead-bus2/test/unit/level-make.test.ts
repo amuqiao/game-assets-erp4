@@ -17,9 +17,11 @@ import {
   decideUnreachable,
   type Measurement,
   PNG_MEDIA_TYPE,
+  preciseViolations,
   rankCandidates,
   specDigestOf,
   topUpMeasures,
+  usableMeasurements,
   validateLevelContent,
   WAVE_SIZE,
   waveMeasures,
@@ -132,12 +134,11 @@ describe("admission (step ①)", () => {
     expect(a.targets).toEqual(drawTargets(resolved, 7n));
     expect(a.resolved).toEqual(resolved);
     expect(a.unreachable).toBeNull();
-    // Without a color range N is drawn in [size lower bound, artwork colors]; the same seed draws the same N.
+    // Without a color range N is the artwork's own color count: no merge (R44); the same seed gives the same result.
     const free = admitLevel(cat.content, easy, 7n);
     if (!free.ok) throw new Error(free.detail);
-    expect(free.admission.nRange).toEqual([2, 3]);
-    const drawn = drawN(resolveSpec(easy, "s17x18"), 3, 7n);
-    expect(drawn.ok && drawn.n).toBe(free.admission.n);
+    expect([free.admission.nRange, free.admission.n, free.admission.merges]).toEqual([[3, 3], 3, []]);
+    expect(drawN(resolveSpec(easy, "s17x18"), 3, 7n)).toEqual({ ok: true, n: 3, range: [3, 3] });
     expect(admitLevel(cat.content, easy, 7n)).toEqual(free);
   });
 
@@ -198,7 +199,7 @@ describe("unreachable strategies (R19)", () => {
 
 describe("ranking and measuring (pure)", () => {
   const spec = resolveSpec(easy, "s17x18");
-  const targets = { dock_pressure: 2, safe_share: 0.9, critical: 1 };
+  const targets = { dock_pressure: 2, critical: 1 };
   const built = (index: number, loss: number, extra: Partial<Extract<BuildRecord, { status: "BUILT" }>> = {}) =>
     ({
       index,
@@ -219,16 +220,20 @@ describe("ranking and measuring (pure)", () => {
       violations: [],
       ...extra,
     }) as BuildRecord;
-  const measured = (index: number, readings: { dock_pressure: number | null; safe_share: number; critical: number }) =>
+  const measured = (
+    index: number,
+    readings: { dock_pressure: number | null; safe_share: number; critical: number },
+    info: { blind_steps?: number; p_greedy?: number } = {},
+  ) =>
     ({
       index,
       status: "SOLVED",
       readings: {
         ...readings,
         decisions: 1,
-        blind_steps: 0,
+        blind_steps: info.blind_steps ?? 0,
         traps: 0,
-        p_greedy: 1,
+        p_greedy: info.p_greedy ?? 1,
         p_rand: 1,
         p_rand_exact: true,
         states: 10,
@@ -272,8 +277,21 @@ describe("ranking and measuring (pure)", () => {
   test("top-up measures by quick loss until enough candidates have precise readings", () => {
     const builds = [built(0, 0.3), built(1, 0.2), built(2, 0.1), built(3, 0.05, { violations: ["x"] })];
     const some = new Map([[2, measured(2, { dock_pressure: 2, safe_share: 0.9, critical: 1 })]]);
-    expect(topUpMeasures(builds, some, 3)).toEqual([1, 0]);
-    expect(topUpMeasures(builds, some, 1)).toEqual([]);
+    expect(topUpMeasures(builds, some, 3, spec)).toEqual([1, 0]);
+    expect(topUpMeasures(builds, some, 1, spec)).toEqual([]);
+  });
+
+  test("precise re-check of the hard constraints (R41): a violating measurement is neither usable nor ranked", () => {
+    expect([spec.blindMax, spec.pGreedyMin]).toEqual([1, 0.1]);
+    const builds = [built(0, 0.3), built(1, 0.2)];
+    const guessy = measured(1, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { p_greedy: 0.05 });
+    const blind = measured(0, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { blind_steps: 2 });
+    expect(preciseViolations(guessy, spec)).toEqual(["可见贪心胜率 0.05 < p_greedy_min 0.1"]);
+    expect(preciseViolations(blind, spec)).toEqual(["盲发步数 2 > blind_max 1"]);
+    const measurements = new Map([[1, guessy]]);
+    expect(usableMeasurements(measurements, spec)).toBe(0);
+    expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
+    expect(rankCandidates(builds, measurements, targets, spec).map((r) => r.build.index)).toEqual([0]);
   });
 });
 

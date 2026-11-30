@@ -261,7 +261,7 @@ describe("art_generate: buy candidates (default 2), pick 1", () => {
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       detail: expect.stringMatching(
-        /^候选 1（ev-1）：画成了单主体留白图：[^\n]*\n候选 2（ev-2）：颜色不足：6 色，38×52 至少 10 色；/,
+        /^候选 1（ev-1）：画成了单主体留白图：[^\n]*\n候选 2（ev-2）：颜色不足：6 色，38×52 至少 16 色；/,
       ),
     });
   });
@@ -314,12 +314,13 @@ describe("art_select: pick again from bought evidence", () => {
   });
 
   test("another preset re-runs the pipeline for it; evidence that is gone ends with EVIDENCE_EXPIRED", async () => {
+    // 16 colors: inside the 38×52 range 16–20 (R43).
     const one = await runLeaf(
       artSelect,
-      { evidence: ["ev-1"], size: "s24x28" },
-      { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", fixture("scene-snowman-24x28.png"))] },
+      { evidence: ["ev-1"], size: "s38x52" },
+      { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", fixture("scene-island-38x52.png"))] },
     );
-    expect(one.items[0]?.attributes).toMatchObject({ size: "s24x28", width: 24, height: 28, beads: 672, colors: 6 });
+    expect(one.items[0]?.attributes).toMatchObject({ size: "s38x52", width: 38, height: 52, beads: 1976, colors: 16 });
     await expect(
       runLeaf(artSelect, { evidence: ["ev-9"], size: "s24x28" }, { inputs: { theme: [themeInput()] } }),
     ).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });

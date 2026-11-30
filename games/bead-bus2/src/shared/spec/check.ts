@@ -3,7 +3,7 @@
 //   目标、容差、权重只认车位压力与关键步数（R37）：写了安全占比报 `SPEC_METRIC_RECORD_ONLY`（它只记录），别的键报
 //   `SPEC_METRIC_UNKNOWN`（zod 合同已挡住未知键，这里给不经合同的调用方兜同一条规则）。
 //   区间 lo ≤ hi；值域：车位压力 1–5 的整数、关键步数 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；
-//   盲发上限 ≥ 0 的整数；机制区间为 ≥ 0 的整数且 lo ≤ hi；`teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；
+//   盲发上限 ≥ 0 的整数；可见贪心胜率下限 0–1；机制区间为 ≥ 0 的整数且 lo ≤ hi；`teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；
 //   `by_size` 的键是预设名；`layout` 已登记；`tolerance` ≥ 0；`weights` ≥ 0。
 //   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」；`on_unreachable` 选 `reject` / `downgrade` 报「未实现」
 //   （R19：首版只实现 `nearest`，选中另两种即明确报错，不静默回退）。
@@ -103,6 +103,9 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
       "SPEC_OUT_OF_RANGE",
       `structure.blind_max 应为 ≥ 0 的整数，实际是 ${structure.blind_max}`,
     );
+  const pMin = structure.p_greedy_min;
+  if (pMin !== null && !(Number.isFinite(pMin) && pMin >= 0 && pMin <= 1))
+    push("structure.p_greedy_min", "SPEC_OUT_OF_RANGE", `structure.p_greedy_min 应在 0–1 之间，实际是 ${pMin}`);
   for (const kind of MECHANISM_KINDS)
     interval(`structure.mechanisms.${kind}`, structure.mechanisms[kind], 0, Number.MAX_SAFE_INTEGER, true);
   if (structure.mechanism_use === "teach") {
