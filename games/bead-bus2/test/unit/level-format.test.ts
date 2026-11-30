@@ -1,10 +1,19 @@
-// 关卡格式 `bead-bus2-level@1` 的读取器（B2-0003 §2、B2-0011 §4）：严格读取一次报全，结构无误后查合法性，再重放见证，
-// 不赢即拒收并指出第几步；同一见证在更窄的等待上限下拒收；规范 JSON 同一关卡同一字节。
+// 关卡格式 `bead-bus2-level@2` 的读取器（B2-0003 §2）：严格读取一次报全，结构无误后查合法性（含机制 H1），再按 5 个
+// 车位重放见证，不赢即拒收并指出第几步与原因；带机制字段的关卡在 P1 报「机制尚未实现」；规范 JSON 同一关卡同一字节；
+// ★ 属性由原件推出。
 import { describe, expect, test } from "vitest";
-import { type LevelProblem, levelFacts, levelJson, readLevel, readLevelText, solve } from "../../src/shared/index.ts";
+import {
+  type LevelProblem,
+  levelFacts,
+  levelJson,
+  productionAttributes,
+  readLevel,
+  readLevelText,
+  solve,
+} from "../../src/shared/index.ts";
 import { asLevel, coreOf, level, levelValue, TEST_PALETTE } from "./support/levels.ts";
 
-const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]], 2);
+const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);
 const witnessOf = (lv: typeof THREE_LAYERS): number[] => {
   const r = solve(coreOf(lv), { nodeBudget: 10_000 });
   if (r.status !== "SOLVED") throw new Error("fixture must be solvable");
@@ -18,9 +27,15 @@ const problemsOf = (value: unknown): readonly LevelProblem[] => {
   if (r.ok) throw new Error("expected problems");
   return r.problems;
 };
+/** 原件的值，车按给定的对象写（可带机制字段）。 */
+const withColumns = (rows: readonly string[], columns: readonly (readonly object[])[], witness: readonly number[]) => {
+  const base = levelValue(level(rows, [["a1"]]), witness);
+  return { ...base, columns };
+};
 
 describe("readLevel", () => {
   test("a valid level reads back as the level, and its canonical JSON round-trips byte for byte", () => {
+    expect(GOOD.format).toBe("bead-bus2-level@2");
     const r = read(GOOD);
     expect(r).toEqual({ ok: true, level: asLevel(THREE_LAYERS, GOOD.witness as number[]) });
     if (!r.ok) return;
@@ -28,17 +43,13 @@ describe("readLevel", () => {
     expect(text).toBe(JSON.stringify(GOOD));
     const again = readLevelText(text, TEST_PALETTE);
     expect(again.ok && levelJson(again.level)).toBe(text);
-    expect(levelFacts(r.level)).toEqual({
-      width: 1,
-      height: 6,
-      beads: 6,
-      colors: 3,
-      cars: 3,
-      columns: 3,
-      max_seats: 2,
-      mean_seats: 2,
-      wait_capacity: 2,
-    });
+  });
+
+  test("@1 is not read (R34) and wait_capacity is an unknown field", () => {
+    expect(codes(problemsOf({ ...GOOD, format: "bead-bus2-level@1", wait_capacity: 4 }))).toEqual([
+      ["wait_capacity", "FIELD_UNKNOWN"],
+      ["format", "FORMAT_UNKNOWN"],
+    ]);
   });
 
   test("text that is not JSON is one problem", () => {
@@ -54,7 +65,7 @@ describe("readLevel", () => {
       format: "bead-bus-level@1.0",
       artwork: {
         ...art,
-        width: 0,
+        width: 65,
         palette: {
           a: "#ffffff",
           b: (art.palette as Record<string, string>).b,
@@ -64,9 +75,8 @@ describe("readLevel", () => {
         rows: ["a", "b", "x", "c", "b"],
         extra: 1,
       },
-      columns: [[{ color: "a", seats: 13 }], [{ color: "q", seats: 2 }], []],
+      columns: [[{ color: "a", seats: 65 }], [{ color: "q", seats: 2 }], [], [], [], [], [{ color: "a", seats: 1 }]],
       level_seed: "18446744073709551616",
-      wait_capacity: 5,
       witness: [0, "1", 9],
       title: "unknown field",
     };
@@ -82,63 +92,234 @@ describe("readLevel", () => {
       ["artwork.rows[2]", "COLOR_UNKNOWN"],
       ["artwork.rows[3]", "COLOR_UNKNOWN"],
       ["artwork.palette.d", "PALETTE_KEY_UNUSED"],
+      ["columns", "OUT_OF_RANGE"],
       ["columns[0][0].seats", "OUT_OF_RANGE"],
       ["columns[1][0].color", "COLOR_UNKNOWN"],
       ["columns[2]", "COLUMN_EMPTY"],
+      ["columns[3]", "COLUMN_EMPTY"],
+      ["columns[4]", "COLUMN_EMPTY"],
+      ["columns[5]", "COLUMN_EMPTY"],
       ["level_seed", "TYPE_INVALID"],
-      ["wait_capacity", "OUT_OF_RANGE"],
       ["witness[1]", "TYPE_INVALID"],
       ["witness[2]", "OUT_OF_RANGE"],
     ]);
-    const missing = problemsOf({ format: "bead-bus2-level@1", artwork: { width: 1 } });
+    const missing = problemsOf({ format: "bead-bus2-level@2", artwork: { width: 1 } });
     expect(codes(missing)).toEqual([
       ["columns", "FIELD_MISSING"],
       ["level_seed", "FIELD_MISSING"],
-      ["wait_capacity", "FIELD_MISSING"],
       ["witness", "FIELD_MISSING"],
       ["artwork.height", "FIELD_MISSING"],
       ["artwork.palette", "FIELD_MISSING"],
       ["artwork.rows", "FIELD_MISSING"],
     ]);
     expect(problemsOf([])[0]?.code).toBe("TYPE_INVALID");
-    expect(problemsOf({ ...GOOD, columns: [[{ color: "a", seats: 2, tunnel: 3 }]] }).map((p) => p.code)).toEqual([
-      "FIELD_UNKNOWN",
+  });
+
+  test("the reading range is side 1–64, seats 1–64, columns 1–6", () => {
+    const wide = level(["a".repeat(64)], [["a64"]]);
+    expect(read(levelValue(wide, [0])).ok).toBe(true);
+    expect(codes(problemsOf({ ...levelValue(wide, [0]), columns: [[{ color: "a", seats: 0 }]] }))).toEqual([
+      ["columns[0][0].seats", "OUT_OF_RANGE"],
     ]);
   });
 
-  test("legality problems are all listed: conservation per colour, a car colour not in the painting, no bead can leave, witness length", () => {
-    const lv = level(["ab", "aa"], [["a2", "b1"], ["a2"]], 2);
-    const value = levelValue(lv, [0]);
-    const problems = problemsOf(value);
-    expect(problems).toEqual([
+  test("mechanism fields are read: one per car, right types, pair labels on exactly two cars", () => {
+    const value = withColumns(
+      ["abc", "abc"],
+      [
+        [
+          { color: "a", seats: 1, freeze: 2, mystery: true },
+          { color: "a", seats: 1, freeze: 0 },
+        ],
+        [
+          { color: "b", seats: 1, mystery: false },
+          { color: "b", seats: 1, pair: "AB" },
+        ],
+        [
+          { color: "c", seats: 1, pair: "p" },
+          { color: "c", seats: 1, tunnel: 1.5 },
+        ],
+      ],
+      [0],
+    );
+    expect(codes(problemsOf(value))).toEqual([
+      ["columns[0][0]", "MECHANISM_MULTIPLE"],
+      ["columns[0][1].freeze", "OUT_OF_RANGE"],
+      ["columns[1][0].mystery", "TYPE_INVALID"],
+      ["columns[1][1].pair", "TYPE_INVALID"],
+      ["columns[2][1].tunnel", "TYPE_INVALID"],
+    ]);
+    const lonely = withColumns(["ab"], [[{ color: "a", seats: 1, pair: "p" }], [{ color: "b", seats: 1 }]], [0, 1]);
+    expect(problemsOf(lonely)).toEqual([
+      { path: "columns[0][0].pair", code: "PAIR_LABEL", message: "双车标签 p 有 1 辆车，应恰好 2 辆" },
+    ]);
+  });
+
+  test("mechanism legality: pairs in adjacent columns and without a dependency cycle, tunnels within 1 ≤ T ≤ p", () => {
+    const apart = withColumns(
+      ["aab"],
+      [[{ color: "a", seats: 1, pair: "p" }], [{ color: "b", seats: 1 }], [{ color: "a", seats: 1, pair: "p" }]],
+      [0, 1],
+    );
+    expect(codes(problemsOf(apart))).toEqual([["columns[2][0].pair", "PAIR_NOT_ADJACENT"]]);
+    // Column 0 puts x before y (y waits for x); column 1 puts y before x (x waits for y): deadlock.
+    const cycle = withColumns(
+      ["abab"],
+      [
+        [
+          { color: "a", seats: 1, pair: "x" },
+          { color: "b", seats: 1, pair: "y" },
+        ],
+        [
+          { color: "b", seats: 1, pair: "y" },
+          { color: "a", seats: 1, pair: "x" },
+        ],
+      ],
+      [0, 0],
+    );
+    expect(problemsOf(cycle)).toEqual([
+      {
+        path: "columns",
+        code: "PAIR_CYCLE",
+        message: "双车依赖成环（x、y）：同列前后次序让它们互相等待，永远发不出",
+      },
+    ]);
+    const tunnels = withColumns(
+      ["abc", "abc"],
+      [
+        [
+          { color: "a", seats: 1, tunnel: 1 },
+          { color: "a", seats: 1 },
+        ],
+        [
+          { color: "b", seats: 1 },
+          { color: "b", seats: 1, tunnel: 2 },
+        ],
+        [
+          { color: "c", seats: 1 },
+          { color: "c", seats: 1, tunnel: 1 },
+        ],
+      ],
+      [0, 0, 1, 1, 2, 2],
+    );
+    expect(problemsOf(tunnels)).toEqual([
+      { path: "columns[0][0].tunnel", code: "TUNNEL_RANGE", message: "隧道车不能在第一排（第 1 列第 1 辆）" },
+      {
+        path: "columns[1][1].tunnel",
+        code: "TUNNEL_RANGE",
+        message: "隧道数字 2 应在 1–1 之间（它前面有 1 辆车）",
+      },
+    ]);
+  });
+
+  test("a legal level with mechanism fields is refused at replay: mechanisms are not implemented yet (P1)", () => {
+    const paired = withColumns(
+      ["aabb"],
+      [
+        [
+          { color: "a", seats: 1, pair: "x" },
+          { color: "b", seats: 1 },
+        ],
+        [
+          { color: "a", seats: 1, pair: "x" },
+          { color: "b", seats: 1 },
+        ],
+      ],
+      [0, 0, 1],
+    );
+    expect(codes(problemsOf(paired))).toEqual([["columns", "MECHANISM_NOT_IMPLEMENTED"]]);
+    // The witness counts one group per pair: 4 cars, 1 pair → 3 steps.
+    expect(problemsOf({ ...paired, witness: [0, 0, 1, 1] })).toEqual([
+      { path: "witness", code: "WITNESS_LENGTH", message: "见证有 4 步，应等于发车组数 3（4 辆车、1 对双车）" },
+    ]);
+  });
+
+  test("legality problems are all listed: conservation per colour and witness length", () => {
+    const lv = level(["ab", "aa"], [["a2", "b1"], ["a2"]]);
+    expect(problemsOf(levelValue(lv, [0]))).toEqual([
       { path: "artwork.palette.a", code: "BEADS_SEATS_MISMATCH", message: "颜色 a：珠子 3 颗，座位合计 4（差 1）" },
-      { path: "witness", code: "WITNESS_LENGTH", message: "见证有 1 步，应等于车数 3" },
+      { path: "witness", code: "WITNESS_LENGTH", message: "见证有 1 步，应等于发车组数 3（3 辆车、0 对双车）" },
     ]);
-    // No bead can leave: only possible when the bottom row is empty and walled off — the bottom row is open, so a
-    // painting with any bead on it always lets that bead out; with an empty bottom row and beads above it, they leave
-    // through the empty cells. The check exists for read-time safety and is covered by the core's reachability.
-    const top = level(["a", "."], [["a1"]], 2);
-    expect(read(levelValue(top, [0])).ok).toBe(true);
   });
 
-  test("the witness replays under five docks and the level's wait capacity; a losing witness names its step", () => {
-    // Cap 1 rejects the same witness at its second step (ERP3 conformance.test.ts:155).
+  test("the witness replays under five docks; a refused step is named with its reason", () => {
     expect(GOOD.witness).toEqual([0, 1, 2]);
-    expect(codes(problemsOf({ ...GOOD, wait_capacity: 1 }))).toEqual([["witness[1]", "WITNESS_WAIT_CAPACITY"]]);
-    const empty = problemsOf({ ...GOOD, witness: [0, 0, 1] });
-    expect(empty).toEqual([
-      { path: "witness[1]", code: "WITNESS_COLUMN_EMPTY", message: "见证第 2 步：第 1 列已经没有车" },
+    expect(problemsOf({ ...GOOD, witness: [0, 0, 1] })).toEqual([
+      {
+        path: "witness[1]",
+        code: "WITNESS_NOT_DISPATCHABLE",
+        message: "见证第 2 步：第 1 列已经没有车",
+        detail: "COLUMN_EMPTY",
+      },
     ]);
-    const outOfRange = problemsOf({ ...GOOD, witness: [0, 1, 4] });
-    expect(codes(outOfRange)).toEqual([["witness[2]", "WITNESS_COLUMN"]]);
+    expect(codes(problemsOf({ ...GOOD, witness: [0, 1, 4] }))).toEqual([["witness[2]", "WITNESS_COLUMN"]]);
+    // Six single-seat cars, one colour per row; only the bottom colour g can leave first. Sending a–e first parks five
+    // cars that cannot board: the sixth finds no dock. Sending them bottom-up wins.
+    const stack = level(["a", "b", "c", "d", "e", "g"], [["a1"], ["b1"], ["c1"], ["d1"], ["e1"], ["g1"]]);
+    expect(read(levelValue(stack, [5, 4, 3, 2, 1, 0])).ok).toBe(true);
+    expect(problemsOf(levelValue(stack, [0, 1, 2, 3, 4, 5]))).toEqual([
+      {
+        path: "witness[5]",
+        code: "WITNESS_NOT_DISPATCHABLE",
+        message: "见证第 6 步：5 个车位都停着未坐满的车，第 6 列发不出",
+        detail: "NO_DOCK",
+      },
+    ]);
+  });
+});
+
+describe("level attributes", () => {
+  test("★ facts come from the original: quantities, mechanism counts, teach_ok, base_blind along the witness", () => {
+    const r = read(GOOD);
+    if (!r.ok) throw new Error("GOOD must read");
+    expect(levelFacts(r.level)).toEqual({
+      size: "custom",
+      width: 1,
+      height: 6,
+      beads: 6,
+      colors: 3,
+      cars: 3,
+      columns: 3,
+      max_seats: 2,
+      min_seats: 2,
+      mean_seats: 2,
+      mech_freeze: 0,
+      mech_pair: 0,
+      mech_mystery: 0,
+      mech_tunnel: 0,
+      mech_kinds: 0,
+      mech_total: 0,
+      mechanisms: [],
+      teach_ok: false,
+      base_blind: 0,
+    });
   });
 
-  test("a witness that is refused at a step names the step", () => {
-    // Red first waits behind blue; a second red would exceed cap 1. Blue first frees red at once.
-    const two = level(["r", "r", "b"], [["r1", "r1"], ["b1"]], 1);
-    expect(read(levelValue(two, [1, 0, 0])).ok).toBe(true);
-    expect(problemsOf(levelValue(two, [0, 0, 1]))).toEqual([
-      { path: "witness[1]", code: "WITNESS_WAIT_CAPACITY", message: "见证第 2 步：发车后等待车会超过上限 1" },
-    ]);
+  test("base_blind counts the steps whose first two rows hold no car with a bead that can leave", () => {
+    // One column a, b, c over a painting where only c (bottom) can leave. Step 1: the front rows show a and b, neither
+    // can board → blind. Step 2 shows b and c → c can board. Step 3 sends c, which frees b and then a.
+    const hidden = level(["a", "b", "c"], [["a1", "b1", "c1"]]);
+    const h = read(levelValue(hidden, [0, 0, 0]));
+    if (!h.ok) throw new Error(JSON.stringify(h.problems));
+    expect(levelFacts(h.level).base_blind).toBe(1);
+  });
+
+  test("production attributes carry what the original cannot prove", () => {
+    expect(
+      productionAttributes({
+        colorsSource: 7,
+        seatCap: 24,
+        layout: "peel_cluster",
+        targets: { dock_pressure: 4, safe_share: 0.512 },
+        ceilingDock: 5,
+      }),
+    ).toEqual({
+      colors_source: 7,
+      seat_cap: 24,
+      layout: "peel_cluster",
+      ceiling_dock: 5,
+      target_dock_pressure: 4,
+      target_safe_share: 0.512,
+    });
   });
 });

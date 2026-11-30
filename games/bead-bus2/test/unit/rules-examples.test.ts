@@ -132,7 +132,6 @@ describe("D2 examples of single algorithms", () => {
           ["r4", "b3"],
           ["y2", "g4"],
         ],
-        4,
         "1",
       ),
     );
@@ -156,7 +155,6 @@ describe("D2 examples of single algorithms", () => {
           ["r4", "b3"],
           ["y2", "g4"],
         ],
-        4,
         "21",
       ),
     );
@@ -184,6 +182,6 @@ describe("D2 examples of single algorithms", () => {
   test("car ids are column-index, derived from the position (B2-0003 §1)", () => {
     expect(carId(2, 7)).toBe("2-7");
     const board = Board.of(layout(level(["ab"], [["a1"], ["b1"]])));
-    expect(new RuleCore(board, { docks: 5, waitCapacity: 4 }).columns).toBe(2);
+    expect(new RuleCore(board, { docks: 5 }).columns).toBe(2);
   });
 });

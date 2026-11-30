@@ -1,4 +1,4 @@
-// 难度档（B2-0008 §1、§3，暂定值，收口后由用户试玩校准）：量的硬约束、等待上限与三个判档指标的区间。画作准入、
+// 难度档（v1，B2-0008 §1、§3，暂定值）：量的硬约束与三个判档指标的区间。v2 档位改为阶梯条件（B2-0011），随 C 段重写；画作准入、
 // 出关派生与关卡产品的默认档位阶梯读这同一张表，校准后只改这里。
 
 /** 闭区间。 */
@@ -29,7 +29,6 @@ export interface Tier {
   readonly shapes: readonly TierShape[];
   /** 座位硬区间：派生时每辆车都在区间内。 */
   readonly seats: Span;
-  readonly waitCapacity: number;
   readonly pGreedy: Bound;
   readonly pRand: Bound;
   readonly critical: Bound;
@@ -42,7 +41,6 @@ export const TIERS: readonly Tier[] = [
     colors: { min: 3, max: 4 },
     shapes: [{ columns: { min: 2, max: 2 }, cars: { min: 10, max: 16 } }],
     seats: { min: 4, max: 8 },
-    waitCapacity: 4,
     pGreedy: { min: 1, max: 1 },
     pRand: { min: 0.7 },
     critical: { min: 0, max: 0 },
@@ -53,7 +51,6 @@ export const TIERS: readonly Tier[] = [
     colors: { min: 4, max: 6 },
     shapes: [{ columns: { min: 3, max: 3 }, cars: { min: 14, max: 24 } }],
     seats: { min: 6, max: 10 },
-    waitCapacity: 3,
     pGreedy: { min: 0.5 },
     pRand: { min: 0.15, max: 0.6 },
     critical: { min: 1, max: 3 },
@@ -67,7 +64,6 @@ export const TIERS: readonly Tier[] = [
       { columns: { min: 4, max: 4 }, cars: { min: 20, max: 30 } },
     ],
     seats: { min: 8, max: 12 },
-    waitCapacity: 2,
     pGreedy: { max: 0.45 },
     pRand: { max: 0.15 },
     critical: { min: 3 },

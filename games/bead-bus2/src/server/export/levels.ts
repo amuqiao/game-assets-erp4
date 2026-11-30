@@ -13,7 +13,8 @@ import {
   matchesRow,
   rangeMisses,
 } from "@erp4/sdk";
-import { type Level, type LevelFacts, levelFacts, readLevelText } from "../../shared/level/format.ts";
+import { type LevelFacts, levelFacts } from "../../shared/level/attributes.ts";
+import { type Level, readLevelText } from "../../shared/level/format.ts";
 import { PALETTE } from "../../shared/palette.ts";
 import { Session } from "../../shared/play/session.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
@@ -70,13 +71,12 @@ function publishedLevel(level: Level, id: number): Uint8Array {
       },
       columns: level.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats }))),
       level_seed: level.levelSeed,
-      wait_capacity: level.waitCapacity,
     }),
   );
 }
 
 /**
- * 规则核对向量：按关卡的等待上限沿见证逐步回放（归还即时），记录每步可点的列、各列位置 0、1 的可见车、点的列、
+ * 规则核对向量：按 5 个车位沿见证逐步回放（归还即时），记录每步可点的列、各列位置 0、1 的可见车、点的列、
  * 本步的锁定（`车id@行,列`）、累计发车数、等待车与是否获胜（ERP3 `rule-vector.ts` 的字段，去掉车位号）。
  */
 export function ruleVector(level: Level, id: number): Record<string, unknown> {
@@ -111,7 +111,7 @@ export function ruleVector(level: Level, id: number): Record<string, unknown> {
   return {
     format: RULE_VECTOR_FORMAT,
     id,
-    rules: { docks: 5, wait_capacity: level.waitCapacity, release: "IMMEDIATE" },
+    rules: { docks: 5, release: "IMMEDIATE" },
     witness: level.witness,
     steps,
   };
@@ -304,7 +304,6 @@ export function exportLevels(snapshot: ExportSnapshot, curve: CurveDeclaration):
       artwork: `artwork:${short((c.artwork as ExportSnapshotItem).sha256)}`,
       tier: c.item.grade,
       curve_key: c.item.attributes.curve_key,
-      wait_capacity: c.level.waitCapacity,
       fingerprint: c.fingerprint,
     })),
   };

@@ -1,108 +1,68 @@
-// 线程池任务文件（ADR-0015 §8、B2-0006 §6）：由 worker 线程按 `file`/`export` 加载，只引用共用规则与本目录。
-// 每个任务是输入的纯函数；一个子 Job 同一时刻只跑一个任务，search 的 2 个种子在任务内按序号串行。
-import type { z } from "@erp4/sdk";
+// 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心。
+// 每个任务是输入的纯函数（一个候选一次）；Job 合同、子 Job 编排与参数哈希属出关编排（C 段），这里只是调用新核心的
+// 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快档读数；`measureCandidate` = 精测。种子以十进制字符串传
+// （uint64，Job 参数里不放 bigint）。
 import {
-  analyze,
   Board,
-  curveRowByKey,
-  DOCKS,
-  Geometry,
-  minDocks,
-  quickReadings,
-  type Readings,
-  RuleCore,
+  type CarSpec,
+  coreFor,
+  type Grid,
+  type HardenLimits,
+  type HardenResult,
+  harden,
+  type PreciseReadings,
+  preciseReadings,
+  type ReadingsResult,
+  type ResolvedSpec,
   replay,
   SplitMix64,
-  STATE_LIMIT,
+  type Targets,
 } from "../../shared/index.ts";
-import type { LevelMeasureParams, LevelMeasureResult, LevelSearchParams, LevelSearchResult } from "../job-schemas.ts";
-import { NODE_BUDGET, ROLLOUTS, searchSeed } from "./climb.ts";
 
-export type SearchInput = z.output<typeof LevelSearchParams>;
-export type SearchOutput = z.output<typeof LevelSearchResult>;
-export type MeasureInput = z.output<typeof LevelMeasureParams>;
-export type MeasureOutput = z.output<typeof LevelMeasureResult>;
+export interface BuildInput {
+  /** 已合并到 N 的网格。 */
+  readonly grid: Grid;
+  readonly fleet: readonly CarSpec[];
+  readonly spec: ResolvedSpec;
+  readonly targets: Targets;
+  /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
+  readonly candidate_seed: string;
+  readonly limits?: Partial<HardenLimits>;
+}
 
-const toWire = (r: Readings) => ({ p_rand: r.pRand, p_greedy: r.pGreedy, critical: r.critical });
+export type BuildOutput = HardenResult;
 
-/** search 子 Job：同一网格、同一行，逐个种子（按给定顺序）做定向局部搜索。 */
-export function searchSeeds(input: SearchInput): SearchOutput {
-  const geometry = new Geometry(input.artwork.width, input.artwork.height, input.artwork.rows);
-  const row = curveRowByKey(input.row_key);
-  const candidates = input.seeds.map(({ index, seed }) => {
-    const found = searchSeed({ geometry, row, fleets: input.fleets, seed: BigInt(seed) });
-    const solved = found.status === "SOLVED";
-    return {
-      index,
-      seed,
-      status: found.status,
-      level: solved
-        ? {
-            columns: found.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats }))),
-            level_seed: found.levelSeed,
-            wait_capacity: found.waitCapacity,
-            witness: [...(found.witness as readonly number[])],
-          }
-        : null,
-      readings: found.readings === null ? null : toWire(found.readings),
-      distance: found.distance,
-      evaluations: found.evaluations,
-      budget_exhausted: found.budgetExhausted,
-    };
+/** 一个候选：构造 + 加难 + 快档读数（B2-0010 §2 ②）。 */
+export function buildCandidate(input: BuildInput): BuildOutput {
+  return harden({
+    grid: input.grid,
+    fleet: input.fleet,
+    spec: input.spec,
+    targets: input.targets,
+    candidate: BigInt(input.candidate_seed),
+    ...(input.limits === undefined ? {} : { limits: input.limits }),
   });
-  return { candidates };
 }
 
-/** 蒙特卡洛种子的盐：与搜索里用同一种子的随机流错开。 */
-const MEASURE_SALT = 0x6d656173757265n;
-
-/** measure 子 Job：可达状态 ≤ 上限时全枚举（精确），否则便宜档 1 024 局；另测最少车位（逐 D 三态）。 */
-export function measureLevel(input: MeasureInput): MeasureOutput {
-  return measure(input, { stateLimit: STATE_LIMIT, nodeBudget: NODE_BUDGET });
+export interface MeasureInput {
+  readonly grid: Grid;
+  readonly columns: readonly (readonly CarSpec[])[];
+  readonly witness: readonly number[];
+  /** 蒙特卡洛种子由它派生（uint64 十进制）。 */
+  readonly seed: string;
 }
 
-/** `measureLevel` 的本体；上限可调只为测试覆盖「超过状态上限退回便宜档」与「预算用完」。 */
-export function measure(
-  input: MeasureInput,
-  limits: { readonly stateLimit: number; readonly nodeBudget: number },
-): MeasureOutput {
-  const { level } = input;
+export type MeasureOutput = ReadingsResult<PreciseReadings>;
+
+/** 一个候选的精测（B2-0008 §4）；见证重放不赢是上游缺陷，抛错。 */
+export function measureCandidate(input: MeasureInput): MeasureOutput {
   const board = Board.of({
-    width: level.artwork.width,
-    height: level.artwork.height,
-    rows: level.artwork.rows,
-    columns: level.columns,
+    width: input.grid.width,
+    height: input.grid.height,
+    rows: input.grid.rows,
+    columns: input.columns,
   });
-  const core = new RuleCore(board, { docks: DOCKS, waitCapacity: level.wait_capacity });
-  if (!replay(core, level.witness).won)
-    throw new Error(`measure: the witness of candidate ${input.index} does not win`);
-  let readings: Readings | null;
-  let exact: boolean;
-  let states: number | null;
-  const full = analyze(core, { stateLimit: limits.stateLimit });
-  if (full.status === "COMPLETE") {
-    if (full.readings === null) throw new Error(`measure: candidate ${input.index} is unsolvable under full analysis`);
-    readings = full.readings;
-    exact = true;
-    states = full.states;
-  } else {
-    const seed = new SplitMix64(BigInt(input.seed) ^ MEASURE_SALT).nextUint32();
-    const quick = quickReadings(core, { nodeBudget: limits.nodeBudget, rollouts: ROLLOUTS.final, seed });
-    if (quick.status === "UNSOLVABLE") throw new Error(`measure: candidate ${input.index} is unsolvable`);
-    readings = quick.status === "SOLVED" ? quick.readings : null;
-    exact = false;
-    states = null;
-  }
-  const docks = minDocks(board, { nodeBudget: limits.nodeBudget });
-  if (docks.status === "UNSOLVABLE")
-    throw new Error(`measure: candidate ${input.index} is unsolvable with ${DOCKS} docks`);
-  const minimum = docks.status === "KNOWN" ? docks.minDocks : null;
-  return {
-    index: input.index,
-    readings: readings === null ? null : toWire(readings),
-    exact,
-    states,
-    min_docks: minimum,
-    budget_exhausted: readings === null || minimum === null,
-  };
+  if (!replay(coreFor(board), input.witness).won) throw new Error("measure: the candidate's witness does not win");
+  const seed = new SplitMix64(BigInt(input.seed)).nextUint32();
+  return preciseReadings(board, { witness: input.witness, seed });
 }

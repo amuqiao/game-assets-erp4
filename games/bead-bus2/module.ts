@@ -1,6 +1,7 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关重做，关卡生成用编排 Job。本文件是游戏的
-// 全部声明：主题 → 画作（真实生图买 2 挑 1）→ 关卡（编排根 + CPU 子 Job）→ 曲线分配 → 导出，以及三个试玩器入口。
-// 设计见 `docs/`。
+// 全部声明：主题 → 画作（真实生图买 2 挑 1）→ 关卡 → 曲线分配 → 导出，以及三个试玩器入口。设计见 `docs/`。
+// v2 升级进行中（R34）：出关 Job（level_make / level_build / level_measure / levels_make）由出关编排段（C 段）按 v2
+// 重新登记；共享核心（格式 `@2`、车队、规格、排布、加难、读数）已就位。
 import {
   curveAllocator,
   defineErrors,
@@ -9,7 +10,9 @@ import {
   defineJob,
   definePlayer,
   defineProduct,
+  itemRef,
   REPORT_MEDIA_TYPE,
+  z,
 } from "@erp4/sdk";
 import {
   ART_SIZES,
@@ -18,19 +21,9 @@ import {
   artSizeTitle,
   executeArtSelect,
   exportLevels,
-  LEVEL_COUNT,
   LEVEL_GRADES,
-  LevelMakeParams,
-  LevelMeasureParams,
-  LevelMeasureResult,
-  LevelSearchParams,
-  LevelSearchResult,
-  LevelsMakeParams,
   levelCurve,
-  levelMeasureTask,
-  levelSearchTask,
   runArtGenerate,
-  runLevelMake,
   THEME_PRESETS,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
@@ -40,16 +33,7 @@ import {
   validateLevelContent,
   validateThemeContent,
 } from "./src/server/index.ts";
-import {
-  DOCKS,
-  high32,
-  LEVEL_LIMITS,
-  PALETTE,
-  PALETTE_SIZE,
-  SEAT_MAX,
-  STATE_LIMIT,
-  splitMix64,
-} from "./src/shared/index.ts";
+import { DOCKS, LEVEL_LIMITS, PALETTE, PALETTE_SIZE, SEAT_MAX, STATE_LIMIT } from "./src/shared/index.ts";
 
 export const BEAD_BUS2_ERRORS = defineErrors([
   {
@@ -64,20 +48,6 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "画作对这一曲线行不合格",
     hint: "看失败详情差在哪条（珠子数、颜色数、能否派生、能否出豆）；换主题、换目标行或换画作",
-    retryable: false,
-  },
-  {
-    code: "BEAD_BUS2_TARGET_GRADE_MISMATCH",
-    status: null,
-    title: "目标档位与关序的曲线行不符",
-    hint: "不填目标档位，或改成该关序曲线行的档位",
-    retryable: false,
-  },
-  {
-    code: "BEAD_BUS2_NO_SOLVABLE_LEVEL",
-    status: null,
-    title: "没有出成可解的关卡",
-    hint: "换种子、加大种子数或换画作",
     retryable: false,
   },
 ] as const);
@@ -189,11 +159,14 @@ const LEVEL_SIDE_MAX = LEVEL_LIMITS.side.max;
 const decimal = (name: string, title: string, min: number, max: number, extra: { key?: true; unit?: string } = {}) =>
   ({ name, title, type: "DECIMAL", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
 
-/** 关卡（B2-0003、B2-0008 §4）：原件内嵌画作、车队、`level_seed`、等待上限与获胜见证；属性是量与读数。 */
+/**
+ * 关卡（B2-0003、B2-0008 §4）：原件 `bead-bus2-level@2` 内嵌画作、车队、`level_seed` 与获胜见证；属性是量与读数。
+ * v2 属性全表（B2-0003 §4）随出关编排段（C 段）补齐；这里只删了 v1 的等待上限。
+ */
 export const level = defineProduct({
   id: "level",
   title: "关卡",
-  description: "一关珠车：画作的珠子、各列车队、等待上限与一条获胜见证；属性记录量与难度读数",
+  description: "一关珠车：画作的珠子、各列车队与一条获胜见证；属性记录量与难度读数",
   attributes: [
     {
       name: "title",
@@ -218,7 +191,6 @@ export const level = defineProduct({
     integer("cars", "车数", 1, LEVEL_SIDE_MAX ** 2, { key: true }),
     integer("columns", "列数", LEVEL_LIMITS.columns.min, LEVEL_LIMITS.columns.max),
     integer("max_seats", "最大座位", 1, SEAT_MAX, { key: true }),
-    integer("wait_capacity", "等待上限", LEVEL_LIMITS.waitCapacity.min, LEVEL_LIMITS.waitCapacity.max),
     decimal("mean_seats", "平均座位", 1, SEAT_MAX),
     decimal("p_rand", "随机玩家胜率", 0, 1, { key: true }),
     decimal("p_greedy", "贪心玩家胜率", 0, 1),
@@ -298,86 +270,72 @@ export const artSelect = defineJob({
   execute: executeArtSelect,
 });
 
-const MINUTE = 60_000;
+// ---- 出关（v2 升级中的占位） -------------------------------------------------------------------------------------
 
-/** 出关编排根（B2-0006）：准入派生 → 按波提交 search / measure 子 Job → 挑选 → 落件。 */
+/**
+ * v1 出关已按 R34 删除，v2 出关编排（`level_make` 根 + 每候选一个 `level_build` 子 Job + `level_measure`，R35）由
+ * C 段重写。在那之前四个类型保留登记（类型、形态与队列同 v1，平台装配与 apps 的测试按它们核对），参数为空，执行即
+ * 明确报错，不静默产出任何东西。C 段接通时整段替换。
+ */
+const V2_PENDING = "bead-bus2 v2 出关尚未接通（C 段重写 level_make / level_build / level_measure）";
+const PendingParams = z.strictObject({});
+const PendingMakeParams = z.strictObject({ artwork: itemRef("artwork").meta({ title: "画作" }) });
+const pending = async (): Promise<never> => {
+  throw new Error(V2_PENDING);
+};
+
 export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
-  description:
-    "按关序对应的曲线行，从画作派生车队，分波并行搜索与精测，产出离档位最近的可解关卡；没命中档位时照样产出并在报告写明差在哪条",
+  description: "v2 出关编排尚未接通（C 段）：提交即失败",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "level",
   inputs: ["artwork"],
-  max_items: LEVEL_COUNT.max,
+  max_items: 3,
   child_types: ["bead_bus2.level_search", "bead_bus2.level_measure"],
-  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED", "BEAD_BUS2_TARGET_GRADE_MISMATCH", "BEAD_BUS2_NO_SOLVABLE_LEVEL"],
-  params: LevelMakeParams,
-  steps: [
-    { key: "admit", title: "准入派生" },
-    { key: "pick", title: "挑选" },
-  ],
-  timeout_ms: 60 * MINUTE,
-  run: runLevelMake,
+  params: PendingMakeParams,
+  timeout_ms: 60_000,
+  run: pending,
 });
 
-/** 定向生成（B2-0006 §2 ②）：2 个种子在一个线程池任务里按序号串行。 */
 export const levelSearch = defineJob({
   type: "bead_bus2.level_search",
-  title: "搜索关卡",
-  description: "对一组种子做定向局部搜索：交换两车、精确判可解、按便宜档读数朝档位爬",
+  title: "构造候选",
+  description: "v2 出关尚未接通（C 段改为 level_build）：提交即失败",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",
   queue: "jobs.compute",
-  params: LevelSearchParams,
-  result: LevelSearchResult,
-  timeout_ms: 30 * MINUTE,
-  async execute(ctx, params) {
-    return ctx.compute(levelSearchTask, params);
-  },
+  params: PendingParams,
+  result: PendingParams,
+  timeout_ms: 60_000,
+  execute: pending,
 });
 
-/** 精测（B2-0006 §2 ②）：一个候选的全枚举读数或 1 024 局便宜档复核，加 `minDocks`。 */
 export const levelMeasure = defineJob({
   type: "bead_bus2.level_measure",
   title: "精测关卡",
-  description: "对一个候选关卡做精测：可达状态不超过上限时全枚举，否则便宜档 1024 局复核；另测最少车位",
+  description: "v2 出关尚未接通（C 段）：提交即失败",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",
   queue: "jobs.compute",
-  params: LevelMeasureParams,
-  result: LevelMeasureResult,
-  timeout_ms: 30 * MINUTE,
-  async execute(ctx, params) {
-    return ctx.compute(levelMeasureTask, params);
-  },
+  params: PendingParams,
+  result: PendingParams,
+  timeout_ms: 60_000,
+  execute: pending,
 });
 
-/**
- * 批量出关（B2-0006 §1）：每条一个出关，plan 写显式种子，重新提交得到同样的关卡；只选交命中目标档的。一批只出同一档
- * （主 agent 裁决，3C）：目标档位是整批参数，条目的行档位不符时该条在出关第一步失败，批量随之失败。
- */
 export const levelsMake = defineJob({
   type: "bead_bus2.levels_make",
   title: "批量出关",
-  description: "按清单为每张画作出关（每条一个「出关」，每批最多 8 条），一批只出同一档，只选交命中目标档位的关卡",
+  description: "v2 出关尚未接通（C 段）：提交即失败",
   kind: "BATCH",
   entry_type: "bead_bus2.level_make",
-  select: "MATCHED",
-  params: LevelsMakeParams,
-  plan: (params) => {
-    const derived = splitMix64(BigInt(params.seed), params.entries.length);
-    return params.entries.map((entry, index) => ({
-      artwork: entry.artwork,
-      position: entry.position,
-      seed: entry.seed ?? high32(derived[index] as bigint),
-      seed_budget: params.seed_budget,
-      count: params.count,
-    }));
-  },
+  select: "ALL",
+  params: z.strictObject({ entries: z.array(PendingMakeParams).min(1).max(8).meta({ title: "各关" }) }),
+  plan: (params) => params.entries,
 });
 
 // ---- 分配、导出、试玩器 ------------------------------------------------------------------------------------------

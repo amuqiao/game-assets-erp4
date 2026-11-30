@@ -1,5 +1,7 @@
 // 声明层（B2-0004、0005、0006、0008、0009、0010）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
-import { type BatchJobDeclaration, curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
+// v2 升级中（R34）：v1 出关的四个 Job（level_make、level_search、level_measure、levels_make）与它们的错误码、等待上限
+// 属性与阶梯条件已删除，出关 Job 由 C 段按 v2 重新登记后再补断言。
+import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
   artGenerate,
@@ -9,18 +11,13 @@ import {
   level,
   levelCurveAllocator,
   levelMake,
+  levelMeasure,
+  levelSearch,
   levelsExporter,
-  levelsMake,
   theme,
   themeRecord,
 } from "../../module.ts";
-import {
-  LEVEL_GRADES,
-  LevelMeasureResult,
-  LevelSearchResult,
-  LevelsMakeParams,
-  levelCurve,
-} from "../../src/server/index.ts";
+import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
 import {
   CURVE_ROWS,
   curveRowAtPosition,
@@ -73,12 +70,7 @@ describe("game", () => {
 
   test("error codes carry the prefix and Chinese titles; jobs list only declared codes", () => {
     const codes = (beadBus2Game.errors ?? []).map((e) => e.code);
-    expect(codes).toEqual([
-      "BEAD_BUS2_NO_CANDIDATE",
-      "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      "BEAD_BUS2_TARGET_GRADE_MISMATCH",
-      "BEAD_BUS2_NO_SOLVABLE_LEVEL",
-    ]);
+    expect(codes).toEqual(["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"]);
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
   });
@@ -125,7 +117,6 @@ describe("products", () => {
       "cars",
       "columns",
       "max_seats",
-      "wait_capacity",
       "mean_seats",
       "p_rand",
       "p_greedy",
@@ -141,8 +132,7 @@ describe("products", () => {
     const type = (name: string) => level.attributes.find((a) => a.name === name)?.type;
     expect(["mean_seats", "p_rand", "p_greedy"].map(type)).toEqual(["DECIMAL", "DECIMAL", "DECIMAL"]);
     expect(["readings_exact", "tier_hit"].map(type)).toEqual(["BOOLEAN", "BOOLEAN"]);
-    expect(level.attributes.find((a) => a.name === "max_seats")?.constraints).toEqual({ min: 1, max: 12 });
-    expect(level.attributes.find((a) => a.name === "wait_capacity")?.constraints).toEqual({ min: 1, max: 4 });
+    expect(level.attributes.find((a) => a.name === "max_seats")?.constraints).toEqual({ min: 1, max: 64 });
     expect(level.sources).toEqual([{ role: "artwork", title: "画作", product: "artwork", required: true }]);
     expect(level.media).toEqual({ content: ["application/json"], report: ["application/vnd.erp4.report+json"] });
     expect(level.default_grades).toBe(LEVEL_GRADES);
@@ -165,36 +155,23 @@ describe("jobs", () => {
       ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
-      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, false, 60 * MINUTE],
-      ["bead_bus2.level_search", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
-      ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
+      // v2 出关的占位（C 段重写）：类型、形态与队列保持，执行即报错。
+      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, false, MINUTE],
+      ["bead_bus2.level_search", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, MINUTE],
+      ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, MINUTE],
       ["bead_bus2.levels_make", "BATCH", null, "PUBLIC", null, false, null],
     ]);
   });
 
-  test("the level root orchestrates search and measure children, makes 1–3 levels from an artwork", () => {
-    expect(levelMake).toMatchObject({
-      product: "level",
-      inputs: ["artwork"],
-      max_items: 3,
-      child_types: ["bead_bus2.level_search", "bead_bus2.level_measure"],
-      steps: [
-        { key: "admit", title: "准入派生" },
-        { key: "pick", title: "挑选" },
-      ],
-      errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED", "BEAD_BUS2_TARGET_GRADE_MISMATCH", "BEAD_BUS2_NO_SOLVABLE_LEVEL"],
-    });
-    expect(Object.keys(levelMake.params.shape)).toEqual(["artwork", "position", "seed", "seed_budget", "count"]);
-    expect(levelMake.params.parse({ artwork: "a", position: 1 })).toEqual({
-      artwork: "a",
-      position: 1,
-      seed_budget: 32,
-      count: 1,
-    });
-    for (const bad of [{ seed_budget: 12 }, { seed_budget: 72 }, { count: 4 }, { position: 100 }, { seed: -1 }])
-      expect(levelMake.params.safeParse({ artwork: "a", position: 1, ...bad }).success, JSON.stringify(bad)).toBe(
-        false,
-      );
+  test("until the v2 orchestration lands, the level jobs fail explicitly instead of producing anything", async () => {
+    const call = (job: object): Promise<unknown> => {
+      const entry = ("run" in job ? job.run : "execute" in job ? job.execute : undefined) as
+        | ((ctx: unknown, params: unknown) => Promise<unknown>)
+        | undefined;
+      if (entry === undefined) throw new Error("not an executable job");
+      return entry(undefined, {});
+    };
+    for (const job of [levelMake, levelSearch, levelMeasure]) await expect(call(job)).rejects.toThrow(/尚未接通/);
   });
 
   test("artwork generation buys two candidates through images.generate; reselecting is free", () => {
@@ -229,8 +206,6 @@ describe("jobs", () => {
       expect(Object.keys(job.params.shape)).not.toContain("preference");
       expect(Object.keys(job.params.shape)).not.toContain("target_grade");
     }
-    const make = jsonSchemaOf(levelMake.params) as { properties: Record<string, Record<string, unknown>> };
-    expect(make.properties.artwork?.["x-ref"]).toEqual({ kind: "ITEM", product: "artwork" });
     const select = jsonSchemaOf(artSelect.params) as {
       properties: { theme: Record<string, unknown>; evidence: { items: Record<string, unknown> }; size: unknown };
     };
@@ -244,89 +219,9 @@ describe("jobs", () => {
       ]),
     });
   });
-
-  test("search and measure results are three-state: an exhausted budget gives no readings", () => {
-    const level = {
-      columns: [[{ color: "a", seats: 4 }]],
-      level_seed: "18446744073709551615",
-      wait_capacity: 4,
-      witness: [0],
-    };
-    expect(
-      LevelSearchResult.safeParse({
-        candidates: [
-          {
-            index: 0,
-            seed: "1",
-            status: "SOLVED",
-            level,
-            readings: { p_rand: 0.8, p_greedy: 1, critical: 0 },
-            distance: 0,
-            evaluations: 12,
-            budget_exhausted: 0,
-          },
-          {
-            index: 1,
-            seed: "2",
-            status: "BUDGET_EXHAUSTED",
-            level: null,
-            readings: null,
-            distance: null,
-            evaluations: 300,
-            budget_exhausted: 3,
-          },
-        ],
-      }).success,
-    ).toBe(true);
-    expect(LevelSearchResult.safeParse({ candidates: [] }).success).toBe(false);
-    const tooBig = { ...level, level_seed: "18446744073709551616" };
-    expect(
-      LevelSearchResult.shape.candidates.element.shape.level.safeParse(tooBig).success,
-      "level_seed beyond uint64",
-    ).toBe(false);
-    expect(
-      LevelMeasureResult.safeParse({
-        index: 3,
-        readings: null,
-        exact: false,
-        states: null,
-        min_docks: null,
-        budget_exhausted: true,
-      }).success,
-    ).toBe(true);
-  });
 });
 
-describe("batch", () => {
-  const batch = levelsMake as BatchJobDeclaration<typeof LevelsMakeParams>;
-  const params = (entries: object[], seed = 7) => LevelsMakeParams.parse({ entries, seed });
-
-  test("a batch takes 1–8 entries and runs level_make for each, selecting only matched levels", () => {
-    expect(levelsMake).toMatchObject({ entry_type: "bead_bus2.level_make", select: "MATCHED" });
-    const entry = { artwork: "a", position: 1 };
-    expect(levelsMake.params.safeParse({ entries: Array(8).fill(entry), seed: 1 }).success).toBe(true);
-    expect(levelsMake.params.safeParse({ entries: Array(9).fill(entry), seed: 1 }).success).toBe(false);
-    expect(levelsMake.params.safeParse({ entries: [entry] }).success, "the batch seed is required").toBe(false);
-  });
-
-  test("the plan writes an explicit seed into every entry: the entry's own, else SplitMix64 of the batch seed", () => {
-    const planned = batch.plan(
-      params([
-        { artwork: "a", position: 1 },
-        { artwork: "b", position: 2, seed: 99 },
-        { artwork: "c", position: 11 },
-      ]),
-    );
-    const derived = splitMix64(7n, 3).map(high32);
-    expect(planned).toEqual([
-      { artwork: "a", position: 1, seed: derived[0], seed_budget: 32, count: 1 },
-      { artwork: "b", position: 2, seed: 99, seed_budget: 32, count: 1 },
-      { artwork: "c", position: 11, seed: derived[2], seed_budget: 32, count: 1 },
-    ]);
-    for (const entry of planned) expect(levelMake.params.safeParse(entry).success).toBe(true);
-    expect(batch.plan(params([{ artwork: "a", position: 1 }]))).toEqual(planned.slice(0, 1));
-  });
-
+describe("random streams", () => {
   test("SplitMix64 matches the reference outputs", () => {
     expect(splitMix64(0n, 1)).toEqual([0xe220a8397b1dcdafn]);
     expect(splitMix64(1234567n, 3)).toEqual([6457827717110365317n, 3203168211198807973n, 9817491932198370423n]);
@@ -360,17 +255,7 @@ describe("tiers, grades and curve (B2-0008)", () => {
 
   test("the tier table is §1 and §3", () => {
     expect(
-      TIERS.map((t) => [
-        t.id,
-        t.colors,
-        tierCars(t),
-        t.seats,
-        tierColumns(t),
-        t.waitCapacity,
-        t.pGreedy,
-        t.pRand,
-        t.critical,
-      ]),
+      TIERS.map((t) => [t.id, t.colors, tierCars(t), t.seats, tierColumns(t), t.pGreedy, t.pRand, t.critical]),
     ).toEqual([
       [
         "intro",
@@ -378,7 +263,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 10, max: 16 },
         { min: 4, max: 8 },
         { min: 2, max: 2 },
-        4,
         { min: 1, max: 1 },
         { min: 0.7 },
         { min: 0, max: 0 },
@@ -389,7 +273,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 14, max: 24 },
         { min: 6, max: 10 },
         { min: 3, max: 3 },
-        3,
         { min: 0.5 },
         { min: 0.15, max: 0.6 },
         { min: 1, max: 3 },
@@ -400,7 +283,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
         { min: 20, max: 35 },
         { min: 8, max: 12 },
         { min: 3, max: 4 },
-        2,
         { max: 0.45 },
         { max: 0.15 },
         { min: 3 },
@@ -409,7 +291,7 @@ describe("tiers, grades and curve (B2-0008)", () => {
     for (const tier of TIERS) expect(tier.seats.max).toBeLessThanOrEqual(12);
   });
 
-  test("the default ladder is challenge, casual, intro: quantities as RANGE, wait_capacity as EQ, three readings", () => {
+  test("the default ladder is challenge, casual, intro: quantities and three readings as RANGE", () => {
     expect(LEVEL_GRADES.map((g) => [g.id, g.title, g.groups.length])).toEqual([
       ["challenge", "挑战", 2],
       ["casual", "休闲", 1],
@@ -420,7 +302,6 @@ describe("tiers, grades and curve (B2-0008)", () => {
       { attribute: "cars", op: "RANGE", value: { min: 14, max: 24 } },
       { attribute: "columns", op: "RANGE", value: { min: 3, max: 3 } },
       { attribute: "max_seats", op: "RANGE", value: { min: 6, max: 10 } },
-      { attribute: "wait_capacity", op: "EQ", value: 3 },
       { attribute: "p_greedy", op: "RANGE", value: { min: 0.5 } },
       { attribute: "p_rand", op: "RANGE", value: { min: 0.15, max: 0.6 } },
       { attribute: "critical", op: "RANGE", value: { min: 1, max: 3 } },

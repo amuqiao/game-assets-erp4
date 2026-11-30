@@ -28,7 +28,7 @@ const hexOf = (key: string): string => {
 
 /** 测试关卡 → 关卡原件文本与读回的关卡；无解或求解预算不够为 null。 */
 export function levelText(lv: TestLevel): { text: string; level: Level } | null {
-  const core = new RuleCore(Board.of(layout(lv)), { docks: 5, waitCapacity: lv.waitCapacity });
+  const core = new RuleCore(Board.of(layout(lv)), { docks: 5 });
   const solved = solve(core, { nodeBudget: 200_000 });
   if (solved.status !== "SOLVED") return null;
   const map = (k: string): string => KEYS[k.charCodeAt(0) - 97] as string;
@@ -43,7 +43,6 @@ export function levelText(lv: TestLevel): { text: string; level: Level } | null 
     },
     columns: lv.columns.map((column) => column.map((car) => ({ color: map(car.color), seats: car.seats }))),
     levelSeed: lv.levelSeed,
-    waitCapacity: lv.waitCapacity,
     witness: solved.witness,
   });
   const read = readLevelText(text, PALETTE_HEX);
@@ -52,10 +51,7 @@ export function levelText(lv: TestLevel): { text: string; level: Level } | null 
 }
 
 /** 有解的随机小关，按种子顺序取前 `count` 个。 */
-export function solvableLevels(
-  count: number,
-  options: { waitCapacity?: number; columns?: [number, number] } = {},
-): Level[] {
+export function solvableLevels(count: number, options: { columns?: [number, number] } = {}): Level[] {
   const out: Level[] = [];
   for (let seed = 1; out.length < count; seed++) {
     if (seed > 10_000) throw new Error("not enough solvable random levels");
@@ -66,7 +62,6 @@ export function solvableLevels(
       columns: options.columns ?? [2, 4],
       maxSeats: 4,
       maxCars: 14,
-      ...(options.waitCapacity === undefined ? {} : { waitCapacity: options.waitCapacity }),
     });
     const read = levelText(lv);
     if (read !== null) out.push(read.level);
@@ -74,14 +69,17 @@ export function solvableLevels(
   return out;
 }
 
+/** 展示用关卡的单车上限：样例画作每色 ⌈b ÷ 8⌉ 辆，共 11 辆车（B2-0007 §1）。 */
+export const SHOWCASE_SEAT_CAP = 8;
+
 /**
- * 展示用的关卡（截图与场景测试）：样例画作 `barn-tractor` p2（7×10、4 色、70 颗），10 辆车分 3 列，等待上限 3
- * （本关可用车位 4，锁 4 号车位）。从种子 1 起找第一个有解的排列。
+ * 展示用的关卡（截图与场景测试）：样例画作 `barn-tractor` p2（7×10、4 色、70 颗），按单车上限 8 拆成 11 辆车分 3 列
+ * （5 个车位，v2 无等待上限）。从种子 1 起找第一个有解的排列。
  */
 export function showcase(): { text: string; level: Level } {
   const sample = samples.find((s) => s.name === "barn-tractor" && s.row === "p2");
   if (sample === undefined) throw new Error("sample barn-tractor p2 missing");
-  const fleet = deriveFleet(beadCounts(sample.rows), 10, { min: 1, max: 12 });
+  const fleet = deriveFleet(beadCounts(sample.rows), SHOWCASE_SEAT_CAP);
   for (let seed = 1; seed < 500; seed++) {
     const rng = new SplitMix64(BigInt(seed));
     const cars = [...fleet];
@@ -97,7 +95,6 @@ export function showcase(): { text: string; level: Level } {
       artwork: { width: sample.width, height: sample.height, rows: sample.rows },
       columns,
       levelSeed: String(seed),
-      waitCapacity: 3,
     });
     if (read !== null) return read;
   }

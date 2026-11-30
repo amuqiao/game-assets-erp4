@@ -30,7 +30,6 @@ export class WitnessDemo {
     const id = game.session.frontCar(col);
     if (id === null) throw new Error(`demo: witness column ${col} is empty`);
     const refusal = game.tapRefusal(id);
-    if (refusal === "waitCap") throw new Error(`demo: witness step ${game.session.dispatched} is over the wait cap`);
     if (refusal === null) game.send({ k: "tapCar", id });
   }
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Phaser 场景跑在 `Phaser.HEADLESS` 上：测场景的逻辑（点按到输入、事件上报、PREVIEW_DONE、锁定车位与上限的显示、
+// Phaser 场景跑在 `Phaser.HEADLESS` 上：测场景的逻辑（点按到输入、事件上报、PREVIEW_DONE、车位与「没有空车位」的显示、
 // 反馈文字、滚轮），不测像素；像素交给真实浏览器的截图自查。
 import "./support/dom-stubs.ts";
 import Phaser from "phaser";
@@ -9,7 +9,7 @@ import { CANVAS_SIZE, RENDER_SCALE } from "../../../player/src/layout.ts";
 import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
 import { queueCars } from "../../../player/src/targets.ts";
-import { type GameEvent, type Level, TOOL_RECTS } from "../../../src/shared/index.ts";
+import { type GameEvent, type Level, PALETTE, TOOL_RECTS } from "../../../src/shared/index.ts";
 import { showcase } from "./support/levels.ts";
 
 const { level } = showcase();
@@ -55,7 +55,7 @@ describe("level preview", () => {
     const scene = await boot(PreviewScene, "level-preview", { level, onDrawn: () => (drawn += 1) });
     expect(game?.canvas.width).toBe(CANVAS_SIZE.width);
     expect(game?.canvas.height).toBe(CANVAS_SIZE.height);
-    expect(texts(scene)).toContain("本关可用车位 4");
+    expect(texts(scene)).toContain("本关可用车位 5");
     // 队首车露出座位数（只露前两排）。
     for (const column of level.columns) expect(texts(scene)).toContain(String(column[0]?.seats));
     expect(drawn).toBe(0);
@@ -83,12 +83,12 @@ describe("level play", () => {
     return { scene, events, tap, tapCar };
   }
 
-  test("reports level_started, shows the usable docks and draws the locked dock", async () => {
+  test("reports level_started and shows the five open docks, none locked", async () => {
     const { scene, events } = await play();
-    expect(events).toEqual([{ name: "level_started", data: { cars: 10, columns: 3, width: 7, height: 10 } }]);
-    expect(texts(scene)).toContain("本关可用车位 4");
-    expect(texts(scene).filter((t) => t === "锁")).toHaveLength(1);
-    expect(scene.play.session.open).toEqual([true, true, true, true, false, false]);
+    expect(events).toEqual([{ name: "level_started", data: { cars: 11, columns: 3, width: 7, height: 10 } }]);
+    expect(texts(scene)).toContain("本关可用车位 5");
+    expect(texts(scene).filter((t) => t === "锁")).toHaveLength(0);
+    expect(scene.play.session.open).toEqual([true, true, true, true, true, false]);
   });
 
   test("a tap on a front car dispatches it at the next tick and reports car_dispatched", async () => {
@@ -98,21 +98,25 @@ describe("level play", () => {
     expect(scene.play.session.dispatched).toBe(0);
     run(scene, 0, 50);
     expect(scene.play.session.dispatched).toBe(1);
-    expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_id: id, dispatched: 1, cars: 10 } });
+    expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_id: id, dispatched: 1, cars: 11 } });
   });
 
-  test("a column over the wait cap is greyed with 上限 and a tap says why", async () => {
-    // 上限 1：第一列的红车发出后，蓝车与黄车的珠子都被挡着，发出会超上限（会话测试的同一关）。
-    const { scene, tapCar } = await play(cappedLevel());
-    tapCar("0-0");
-    let time = run(scene, 0, 50);
-    expect(scene.play.tapRefusal("1-0")).toBe("waitCap");
-    time = run(scene, time, 50);
-    expect(texts(scene)).toContain("上限");
-    tapCar("1-0");
+  test("with all five docks held by waiting cars a tap says there is no free dock", async () => {
+    // 一列 6 辆单座车，底行是最后一辆的颜色：前 5 辆的珠子都被挡着，停满 5 个车位后第 6 辆发不出。
+    const { scene, tapCar } = await play(fullDocksLevel());
+    let time = 0;
+    for (const id of ["0-0", "0-1", "0-2", "0-3", "0-4"]) {
+      for (let i = 0; i < 400 && scene.play.tapRefusal(id) !== null; i++) time = run(scene, time, 100);
+      tapCar(id);
+      time = run(scene, time, 50);
+    }
+    for (let i = 0; i < 400 && scene.play.session.car("0-4").phase !== "docked"; i++) time = run(scene, time, 100);
+    expect(scene.play.session.dispatched).toBe(5);
+    expect(scene.play.tapRefusal("0-5")).toBe("noDock");
+    tapCar("0-5");
     run(scene, time, 50);
-    expect(scene.play.session.dispatched).toBe(1);
-    expect(texts(scene)).toContain("发出后等待的车会超过上限（本关可用车位 2）");
+    expect(scene.play.session.dispatched).toBe(5);
+    expect(texts(scene)).toContain("没有空车位");
   });
 
   test("the tool buttons map to the tools and show what is left", async () => {
@@ -157,18 +161,14 @@ describe("level play", () => {
   });
 });
 
-/** 上限 1、三层交错：红车先发后，蓝车与黄车都会让等待车超过上限。 */
-function cappedLevel(): Level {
+/** 一列 6 辆单座车：从上到下 j u o q w n，前 5 辆的珠子都被底行的 n 挡着（见证不用，场景只玩前几步）。 */
+function fullDocksLevel(): Level {
+  const keys = ["j", "u", "o", "q", "w", "n"];
+  const hex = (key: string) => PALETTE.find((c) => c.key === key)?.hex as string;
   return {
-    artwork: {
-      width: 1,
-      height: 6,
-      palette: { j: "#e0332e", o: "#f9d22b", u: "#2f6fd6" },
-      rows: ["o", "u", "j", "o", "u", "j"],
-    },
-    columns: [[{ color: "j", seats: 2 }], [{ color: "u", seats: 2 }], [{ color: "o", seats: 2 }]],
+    artwork: { width: 1, height: 6, palette: Object.fromEntries(keys.map((k) => [k, hex(k)])), rows: keys },
+    columns: [keys.map((color) => ({ color, seats: 1 }))],
     levelSeed: "1",
-    waitCapacity: 1,
     witness: [],
   };
 }
