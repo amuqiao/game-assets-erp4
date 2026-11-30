@@ -1,6 +1,6 @@
 # B2-0013：导出与交接
 
-- 状态：草稿 v2（代码未改）
+- 状态：草稿 v2（代码未改；已按 2026-11-30 审查修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -37,8 +37,8 @@
 | 5 | 内嵌画作与来源画作件逐格一致 | `BEAD_BUS2_EXPORT_ARTWORK_MISMATCH` |
 | 6 | 同册不重复（发布文件指纹） | `BEAD_BUS2_EXPORT_DUPLICATE` |
 | 7 | 先教后用：每种机制第一次出现的关是该机制的教学档关，之前的关该机制数为 0 | `BEAD_BUS2_EXPORT_TEACH_ORDER` |
-| 8 | 教学构成：教学档关只一种、一个机制；冰冻教学摆在它那种颜色唯一的车上 | `BEAD_BUS2_EXPORT_TEACH_COMPOSITION` |
-| 9 | 机制出场与有效（[B2-0002](0002-rules.md) §5，在见证回放上复判） | `BEAD_BUS2_EXPORT_MECHANISM_INEFFECTIVE` |
+| 8 | 教学构成：教学档关只一种、一个机制；冰冻教学摆在它那种颜色唯一的车上（与属性 `teach_ok` 同口径，S8） | `BEAD_BUS2_EXPORT_TEACH_COMPOSITION` |
+| 9 | 机制出场与有效（[B2-0002](0002-rules.md) §5，在见证回放上复判；见证取自关卡件原件，发布文件不含见证，F6） | `BEAD_BUS2_EXPORT_MECHANISM_INEFFECTIVE` |
 | 10 | 节奏（D3-55）：首个挑战不早于第 9 关；挑战后下一关是入门或教学；教学后至少一关休闲再出挑战 | `BEAD_BUS2_EXPORT_RHYTHM` |
 
 任一问题 → 平台记 `ALBUM_EXPORT_REJECTED`，`problems[]` 列出全部，册编辑页按问题定位到格。

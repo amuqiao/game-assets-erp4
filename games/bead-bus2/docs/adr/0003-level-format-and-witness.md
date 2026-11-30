@@ -1,6 +1,6 @@
 # B2-0003：关卡数据结构与获胜见证
 
-- 状态：草稿 v2（代码未改）
+- 状态：草稿 v2（代码未改；已按 2026-11-30 审查修订）
 - 日期：2026-11-30
 
 ## 结论
@@ -27,14 +27,16 @@
     "rows": ["....aaaa.........", "..."]
   },
   "columns": [
-    [{ "color": "a", "seats": 12 }, { "color": "b", "seats": 11, "freeze": 4 }],
-    [{ "color": "c", "seats": 12, "pair": "p" }, { "color": "a", "seats": 12, "mystery": true }],
-    [{ "color": "b", "seats": 12, "pair": "p" }, { "color": "c", "seats": 11, "tunnel": 6 }]
+    [{ "color": "a", "seats": 12 }, { "color": "b", "seats": 11 }, { "color": "c", "seats": 12, "freeze": 4 }],
+    [{ "color": "c", "seats": 12, "pair": "p" }, { "color": "a", "seats": 12 }, { "color": "b", "seats": 12, "mystery": true }],
+    [{ "color": "b", "seats": 12, "pair": "p" }, { "color": "c", "seats": 11 }, { "color": "a", "seats": 12, "tunnel": 2 }]
   ],
   "level_seed": "1234567890123",
-  "witness": [0, 1, 2, 0, 1]
+  "witness": [1, 0, 2, 0, 1, 2, 0, 1]
 }
 ```
+
+- 示例只示意机制字段的位置与合法性：冰冻、神秘在位置 2（开局位置 ≥ 2），隧道 `tunnel: 2` 在位置 2、前方 2 辆（T = p）。画作行与座位和未展开，见证为 8 个发车组（9 辆车，双车算一组）；正式关卡以读取器的重放为准。
 
 | 字段 | 约束 |
 | --- | --- |
@@ -42,7 +44,7 @@
 | `artwork.width` / `height` | 整数 1–64（生成只产五个预设尺寸，读取放宽以容纳手工关与测试关） |
 | `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且属于全游戏调色板；至少 1 色；同一颜色不重复；每个键在 `rows` 里至少出现一次 |
 | `artwork.rows` | `height` 行、每行 `width` 个字符；`.` 为空格，其余为调色板键 |
-| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的 Smax；点缀色的小车可为 1–4 座） |
+| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的 Smax；珠子数 < Smax 的颜色为单辆车、座位 = 珠子数，F2） |
 | 机制字段（一车至多一个） | `freeze`：正整数，冰冻数字的初值（全场每次发车减 1）；`pair`：单个小写字母标签，全关恰两辆车共用；`mystery`：只能为 `true`；`tunnel`：正整数 T，隧道数字的初值（本列发走它前面的车各减 1），须 `1 ≤ T ≤ p`（p = 它前面的车数）；一个隧道只盖这一辆车 |
 | `level_seed` | uint64 十进制字符串（A4 重排的种子） |
 | `witness` | 列号序列（0 起），每项一个发车组；双车写任一辆所在的列；长度 = 车数 − 双车对数 |
@@ -93,9 +95,12 @@
 | | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
 | | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
 | | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
-| 画作 | `ceiling_dock` | INTEGER | 画作的车位压力上限估计（[B2-0006](0006-artwork-features.md)） |
+| 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
+| 指标 | `target_dock_pressure`、`target_safe_share`、`target_critical` | INTEGER / DECIMAL | 本次准入由种子抽到的目标点（R32）；原件无法自证，不标 ★ |
+| | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
+| 画作 | `ceiling_dock` | INTEGER | 车位压力估计（[B2-0006](0006-artwork-features.md) §4）：按合并到 N 后的网格与规格 Smax 算，不作 ★；仅进报告与不可达判定 |
 
-- ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
+- ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
 
 ### 5. 见证的意义与边界
