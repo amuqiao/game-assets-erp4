@@ -214,6 +214,26 @@ describe("ranking and measuring (pure)", () => {
     deep: null,
   });
 
+  test("a hit is a precise L2 inside the spec interval, even off the target point; outside the interval is a miss", () => {
+    const wide = { ...spec, target: [0.5, 0.75] as const };
+    const point = { l2_win_rate: 0.7 };
+    // 0.52 is inside the interval but farther than ε from the target point: a hit only by the interval rule.
+    expect(Math.abs(0.52 - point.l2_win_rate)).toBeGreaterThan(wide.tolerance);
+    const ranked = rankCandidates(
+      [built(0, 0), built(1, 0)],
+      new Map<number, Measurement>([
+        [0, measured(0, 48)],
+        [1, measured(1, 52)],
+      ]),
+      point,
+      wide,
+    );
+    expect(ranked.map((r) => [r.build.index, r.hit])).toEqual([
+      [1, true],
+      [0, false],
+    ]);
+  });
+
   test("hit first, then having precise readings, then loss, then index; violators and failures are left out", () => {
     const builds: BuildRecord[] = [
       built(0, 0),

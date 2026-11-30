@@ -40,11 +40,16 @@ export function preciseViolations(measurement: Measurement, spec: ResolvedSpec):
 export const usableMeasurements = (measurements: ReadonlyMap<number, Measurement>, spec: ResolvedSpec): number =>
   [...measurements.values()].filter((m) => m.status === "SOLVED" && preciseViolations(m, spec).length === 0).length;
 
-/** 精测 L2 胜率到目标点的损失；精测不是 SOLVED 时为 null（没有读数）。 */
+/**
+ * 精测 L2 胜率到目标点的损失；精测不是 SOLVED 时为 null（没有读数）。命中 = 精测 L2 落在规格区间 [lo, hi] 内（RS-08 §3：
+ * 目标点 ± ε 要求快档与精测的估计误差都小于 ε，太严；目标点只负责同档内的多样性与排序）。
+ */
 export function preciseLoss(measurement: Measurement, targets: Targets, spec: ResolvedSpec): Loss | null {
   if (measurement.status !== "SOLVED" || measurement.readings === null) return null;
   const { wins, games } = measurement.readings.l2;
-  return lossOf(wins / games, targets.l2_win_rate, spec);
+  const rate = wins / games;
+  const [lo, hi] = spec.target;
+  return { ...lossOf(rate, targets.l2_win_rate, spec), hit: rate >= lo && rate <= hi };
 }
 
 export interface Ranked {
