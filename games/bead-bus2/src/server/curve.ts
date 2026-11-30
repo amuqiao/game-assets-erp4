@@ -25,7 +25,6 @@ function gradeOf(tier: Tier): GradeDeclaration {
       { attribute: "cars", op: "RANGE", value: shape.cars },
       { attribute: "columns", op: "RANGE", value: shape.columns },
       { attribute: "max_seats", op: "RANGE", value: tier.seats },
-      { attribute: "wait_capacity", op: "EQ", value: tier.waitCapacity },
       { attribute: "p_greedy", op: "RANGE", value: tier.pGreedy },
       { attribute: "p_rand", op: "RANGE", value: tier.pRand },
       { attribute: "critical", op: "RANGE", value: tier.critical },

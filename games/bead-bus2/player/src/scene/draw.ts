@@ -22,7 +22,6 @@ import { feedbackText, TOOL_TITLES, usableDocksText } from "../texts.ts";
 const INK = 0x1f2937;
 const FAINT = 0xe5e7eb;
 const SLOT = 0x9ca3af;
-const LOCKED = 0xd1d5db;
 const SILHOUETTE = 0xcbd5e1;
 const PRIMARY = 0x1677ff;
 const DANGER = "#cf1322";
@@ -172,11 +171,7 @@ export class Painter {
     const s = game.session;
     DOCK_RECTS.forEach((r, d) => {
       if (s.open[d] === true) this.outline(this.g, r, SLOT, 1.5, 8);
-      else if (d < 5) {
-        // 被本关等待上限锁定的车位：灰色、不可点（B2-0002 §5）。
-        this.rect(this.g, r, LOCKED, 0.6, 8);
-        this.text(r.x + r.w / 2, r.y + r.h / 2, "锁", 13, "#9ca3af");
-      } else {
+      else {
         const k = this.k;
         this.g.lineStyle(1 * k, FAINT, 1).strokeRoundedRect(r.x * k, r.y * k, r.w * k, r.h * k, 8 * k);
       }
@@ -203,17 +198,14 @@ export class Painter {
       const left = c.seats - (p.boarded.get(id) ?? 0);
       if (left > 0) this.text(box.x + box.w / 2, box.y + box.h / 2, String(left), 18);
     }
-    // 列中的车：队首能发照常画；会超等待上限的置灰并标「上限」；任选模式里可选的后排车描蓝边。
+    // 列中的车：照常画；任选模式里可选的后排车描蓝边。
     for (const box of queueCars(game)) {
       const view = s.view(box.id);
       const refusal = game.tapRefusal(box.id);
-      const capped = refusal === "waitCap";
-      const alpha = capped ? 0.3 : 1;
-      this.rect(this.g, box, view === null ? SILHOUETTE : this.color(view.color), alpha, 8);
+      this.rect(this.g, box, view === null ? SILHOUETTE : this.color(view.color), 1, 8);
       if (game.state === "pick" && s.isSelectableBack(box.id) && refusal === null)
         this.outline(this.overlay, box, PRIMARY, 3, 8);
-      if (view !== null) this.text(box.x + box.w / 2, box.y + box.h / 2 - (capped ? 6 : 0), String(view.seats), 18);
-      if (capped) this.text(box.x + box.w / 2, box.y + box.h - 10, "上限", 11, "#1f2937");
+      if (view !== null) this.text(box.x + box.w / 2, box.y + box.h / 2, String(view.seats), 18);
     }
   }
 
@@ -251,7 +243,7 @@ export class Painter {
   private feedback(game: Game): void {
     const f = game.feedback;
     if (f === null || game.tick - f.tick >= FEEDBACK_TICKS) return;
-    this.text(195, LANE.y + LANE.h / 2, feedbackText(f, game.usableDocks()), 14, DANGER, "ui");
+    this.text(195, LANE.y + LANE.h / 2, feedbackText(f), 14, DANGER, "ui");
   }
 
   private popup(game: Game): void {

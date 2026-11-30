@@ -1,6 +1,8 @@
 // 黄金向量（B2-0011 §2）：用 ERP3 旧规则核心（提交号见夹具 `erp3Commit`）一次性生成并冻结的逐步结算记录，新结算核心
-// 按同一发车序列逐步比对锁定序列、等待车、已发数与胜负（不比对可发集合，口径不同）；随机关另比对 ERP3 求解器在
-// 等待上限 1–4 下的可解性，ERP3 的见证在新核心里重放可赢。生成脚本只读 ERP3，不进本仓库。
+// 按同一发车序列逐步比对锁定序列、等待车、已发数与胜负（不比对可发集合，口径不同）。生成脚本只读 ERP3，不进本仓库。
+// 夹具里随机关还带 ERP3 求解器在「等待上限 1–4」下的可解性：v2 没有等待上限（B2-0002，R34），「上限 c 下无解」在 v2
+// 没有对应的规则，那部分比对删除；仍成立的推论保留——上限 c ≤ 4 下的获胜见证每步发车前等待车 ≤ c < 5，所以在 5 个
+// 车位下照样合法、照样获胜，于是这些关在 v2 下可解。
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { Board, type CarSpec, carId, RuleCore, replay, solve } from "../../src/shared/index.ts";
@@ -40,8 +42,7 @@ const boardOf = (lv: GoldenLevel) =>
 /** 按序列推进新核心，逐步给出与向量同形的记录。 */
 function playOnCore(lv: GoldenLevel, moves: readonly number[]): Step[] {
   const board = boardOf(lv);
-  // 旧版不设等待上限：上限取车位数即不约束。
-  const core = new RuleCore(board, { docks: golden.docks, waitCapacity: golden.docks });
+  const core = new RuleCore(board, { docks: golden.docks });
   const W = board.geometry.width;
   let s = core.initial();
   let waiting: string[] = [];
@@ -89,7 +90,7 @@ describe(`golden vectors from ERP3 ${golden.erp3Commit}`, () => {
   test("where ERP3 got stuck the new core has no legal move either", () => {
     for (const lv of golden.levels)
       for (const play of lv.plays.filter((p) => p.stuck)) {
-        const core = new RuleCore(boardOf(lv), { docks: golden.docks, waitCapacity: golden.docks });
+        const core = new RuleCore(boardOf(lv), { docks: golden.docks });
         let s = core.initial();
         for (const st of play.steps) s = core.dispatch(s, st.col) as Uint8Array;
         const legal = Array.from({ length: core.columns }, (_, k) => k).filter((k) => core.canDispatch(s, 0, k));
@@ -97,14 +98,14 @@ describe(`golden vectors from ERP3 ${golden.erp3Commit}`, () => {
       }
   });
 
-  test("solvability under wait capacity 1–4 agrees with ERP3's solver, and ERP3's witnesses win here", () => {
+  test("ERP3's witnesses under wait capacity 1–4 win with 5 docks, and those levels solve with 5 docks", () => {
     let compared = 0;
     for (const lv of golden.levels)
       for (const r of lv.solves ?? []) {
-        const core = new RuleCore(boardOf(lv), { docks: 5, waitCapacity: r.waitCap });
-        const mine = solve(core, { nodeBudget: 200_000 });
-        expect(mine.status, `${lv.name} cap ${r.waitCap}`).toBe(r.status === "solved" ? "SOLVED" : "UNSOLVABLE");
+        if (r.status !== "solved") continue;
+        const core = new RuleCore(boardOf(lv), { docks: 5 });
         if (r.witness !== undefined) expect(replay(core, r.witness).won, `${lv.name} cap ${r.waitCap}`).toBe(true);
+        expect(solve(core, { nodeBudget: 200_000 }).status, `${lv.name} cap ${r.waitCap}`).toBe("SOLVED");
         compared++;
       }
     expect(compared).toBeGreaterThanOrEqual(200);

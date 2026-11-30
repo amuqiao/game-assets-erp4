@@ -6,7 +6,7 @@
 //   core+session  数据表，结算核心与会话各跑一遍
 //   session       数据表或专门用例，只在会话层（道具、复活、重新开始）
 //   core          专门用例，单个算法（A1、A2、A4）
-//   adapted       实现修订：bead-bus2 的等待上限同样约束玩家（B2-0002 §5），原例的数值不再成立，按上限口径改写
+//   adapted       实现修订：原例拆开测（机制部分随机制上线，其余部分单独成用例）
 //   mechanic      依赖机制（冰冻、双车、神秘、隧道），随机制上线
 //   player        呈现时间线与 tick 循环（速度、反应时间与浮窗），在试玩器块（3D）
 import type { TapResult } from "../../../src/shared/index.ts";
@@ -52,7 +52,6 @@ const FIVE_RED_SPLIT = level(
     ["r1", "r1", "r1"],
     ["r1", "r1", "b1"],
   ],
-  4,
 );
 
 export const D2_EXAMPLES: readonly D2Example[] = [
@@ -61,7 +60,7 @@ export const D2_EXAMPLES: readonly D2Example[] = [
     d2: "D2-05",
     title: "A3 先发优先、锁定即开路、每锁一颗从最先发出的车重找",
     mark: ["core+session"],
-    level: level(["rb", "b."], [["r1"], ["b2"]], 4),
+    level: level(["rb", "b."], [["r1"], ["b2"]]),
     steps: [
       { action: { tap: "0-0" }, expect: { locks: [], waiting: ["0-0"], dispatched: 1, state: "playing" } },
       {
@@ -98,20 +97,23 @@ export const D2_EXAMPLES: readonly D2Example[] = [
     id: 8,
     d2: "D2-11",
     title: "复活不受阻挡锁定最先发出的 3 辆",
-    mark: ["session", "adapted"],
-    note: "原例发出 5 辆红车后卡住；上限 4 时第 5 辆被拒（waitCap）即卡住，其余锁定序列与原例相同",
+    mark: ["session"],
+    note: "D2 原文：发出 5 辆红车占满 5 个车位后卡住（v2 无等待上限，B2-0002 §1）",
     level: FIVE_RED_SPLIT,
     steps: [
       { action: { tap: "0-0" } },
       { action: { tap: "0-1" } },
       { action: { tap: "0-2" } },
-      { action: { tap: "1-0" }, expect: { locks: [], waiting: ["0-0", "0-1", "0-2", "1-0"], dispatched: 4 } },
+      { action: { tap: "1-0" } },
       {
-        action: { tap: "1-1", result: "waitCap" },
-        expect: { dispatched: 4, state: "stuck", sixthHelps: true, canRevive: true, wayOut: true },
+        action: { tap: "1-1" },
+        expect: { locks: [], waiting: ["0-0", "0-1", "0-2", "1-0", "1-1"], dispatched: 5 },
       },
-      { action: { revive: true }, expect: { locks: ["0-0@4,0", "0-1@3,0", "0-2@2,0"], waiting: ["1-0"] } },
-      { action: { tap: "1-1" }, expect: { waiting: ["1-0", "1-1"], dispatched: 5 } },
+      {
+        action: { tap: "1-2", result: "noDock" },
+        expect: { dispatched: 5, state: "stuck", sixthHelps: true, canRevive: true, wayOut: true },
+      },
+      { action: { revive: true }, expect: { locks: ["0-0@4,0", "0-1@3,0", "0-2@2,0"], waiting: ["1-0", "1-1"] } },
       {
         action: { tap: "1-2" },
         expect: {
@@ -144,26 +146,20 @@ export const D2_EXAMPLES: readonly D2Example[] = [
     id: 14,
     d2: "D2-10",
     title: "没有任何出路时直接失败（只有普通车）",
-    mark: ["session", "adapted"],
-    note:
-      "等待上限下 N = 上限 + 1 > 等待车数，卡住时总有空车位，原例「车位占满」不再出现；无机制时队列只剩一种车则发车必坐满，" +
-      "队列有两种车则重排有用。于是「无出路」只在道具未解锁、复活用完时出现：上限 1，第 2 辆红车被拒即卡住",
-    level: level(
-      ["r", "r", "r", "r", "r", "b"],
-      [
-        ["r1", "r1", "r1"],
-        ["r1", "r1", "b1"],
-      ],
-      1,
-    ),
+    mark: ["session"],
+    note: "D2 原文：5 辆红车占满车位、蓝车发不出；道具未解锁、复活用完，无出路",
+    level: FIVE_RED_SPLIT,
     lockedTools: ["pick", "shuffle", "sixth"],
     revivesUsed: 2,
     steps: [
-      { action: { tap: "0-0" }, expect: { waiting: ["0-0"] } },
-      { action: { tap: "0-1", result: "waitCap" } },
+      { action: { tap: "0-0" } },
+      { action: { tap: "0-1" } },
+      { action: { tap: "0-2" } },
+      { action: { tap: "1-0" } },
+      { action: { tap: "1-1" }, expect: { waiting: ["0-0", "0-1", "0-2", "1-0", "1-1"] } },
       {
-        action: { tap: "1-0", result: "waitCap" },
-        expect: { dispatched: 1, state: "stuck", wayOut: false, canRevive: false },
+        action: { tap: "1-2", result: "noDock" },
+        expect: { dispatched: 5, state: "stuck", wayOut: false, canRevive: false },
       },
     ],
   },

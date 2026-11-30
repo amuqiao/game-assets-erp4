@@ -11,7 +11,9 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
   return { bytes: encoder.encode(levelJson(level)), media_type: LEVEL_MEDIA_TYPE };
 }
 
-/** 件属性里必须与原件一致的量（B2-0003 §3）。 */
+/**
+ * 件属性里必须与原件一致的量（B2-0003 §4 ★ 项的子集：v1 关卡产品已声明的那几个；其余 ★ 项随出关编排段扩充产品属性）。
+ */
 export const LEVEL_FACT_NAMES: readonly (keyof LevelFacts)[] = [
   "width",
   "height",
@@ -21,7 +23,6 @@ export const LEVEL_FACT_NAMES: readonly (keyof LevelFacts)[] = [
   "columns",
   "max_seats",
   "mean_seats",
-  "wait_capacity",
 ];
 
 /**

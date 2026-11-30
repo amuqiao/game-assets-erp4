@@ -4,7 +4,9 @@
 // 车位编号、车 id、已离场的车、动画阶段都不进状态（D2-47）：结算只取决于被接受的发车顺序。
 //
 // dispatch(col)：列 col 的队首车追加到等待车末尾 → A3 循环（每锁一颗都从最先发出的车重找）→ 坐满的车离开。
-// 合法 = 列非空、发车前等待车 < docks，且结算后等待车 ≤ waitCapacity（B2-0002 §5 的 canDispatch 的结算部分）。
+// 合法 = 列非空、发车前等待车 < docks（空车位数 ≥ 发车组大小，B2-0002 §2 的 canDispatch 的结算部分）。v2 没有等待
+// 上限（B2-0002 结论）：车位压力是指标，求解器改车位数 D 度量（B2-0009 §1）。
+// 机制门槛（冰冻、双车发车组、隧道）属 P2：带机制字段的车队在构造核心时即抛错，不静默当普通车结算。
 // A1 的步数用增量距离场：空格到出口的 BFS 距离，锁定让格子变空时只减不增，局部松弛（B2-0007 §1）。
 //
 // 热路径零分配：调用方给出源与目标缓冲区及偏移（求解器用按深度划分的大缓冲区）。
@@ -13,13 +15,10 @@ import { exitDock } from "./algorithms.ts";
 import type { Board } from "./board.ts";
 
 export interface CoreOptions {
-  /** 发车前要求等待车 < docks（求解与见证用 5；会话用本关可用车位数）。 */
+  /** 车位数 D：发车前要求等待车 < D（见证与难度口径用 5；车位压力逐个 D 求解；会话用本次尝试开放的车位数）。 */
   readonly docks: number;
-  /** 结算后等待车（停靠中未坐满）的上限。 */
-  readonly waitCapacity: number;
   /**
-   * 等待车槽位数，默认 min(docks, waitCapacity)（合法动作之后等待车不会更多，状态最短）。会话固定给 6，
-   * 开第六车位换核心时状态布局不变。
+   * 等待车槽位数，默认 docks（合法动作之后等待车不会更多，状态最短）。会话固定给 6，开第六车位换核心时状态布局不变。
    */
   readonly slots?: number;
 }
@@ -42,8 +41,7 @@ export interface Route {
 export class RuleCore {
   readonly board: Board;
   readonly docks: number;
-  readonly waitCapacity: number;
-  /** 等待车槽位数 = min(docks, waitCapacity)：合法动作之后等待车不会更多。 */
+  /** 等待车槽位数（默认 = docks）：合法动作之后等待车不会更多。 */
   readonly slots: number;
   /** 状态字节数。 */
   readonly width: number;
@@ -63,16 +61,15 @@ export class RuleCore {
   private readonly probe: Uint8Array;
 
   constructor(board: Board, options: CoreOptions) {
-    const { docks, waitCapacity } = options;
-    if (!Number.isSafeInteger(docks) || docks < 1) throw new RangeError(`docks must be ≥ 1, got ${docks}`);
-    if (!Number.isSafeInteger(waitCapacity) || waitCapacity < 1)
-      throw new RangeError(`waitCapacity must be ≥ 1, got ${waitCapacity}`);
+    const { docks } = options;
+    if (!Number.isSafeInteger(docks) || docks < 1 || docks > 255)
+      throw new RangeError(`docks must be 1–255, got ${docks}`);
+    if (board.mechanisms) throw new Error("mechanisms are not implemented yet (P2): the core settles plain cars only");
     this.board = board;
     this.docks = docks;
-    this.waitCapacity = waitCapacity;
-    this.slots = options.slots ?? Math.min(docks, waitCapacity);
-    if (!Number.isSafeInteger(this.slots) || this.slots < Math.min(docks, waitCapacity))
-      throw new RangeError(`slots ${this.slots} is fewer than min(docks, waitCapacity)`);
+    this.slots = options.slots ?? docks;
+    if (!Number.isSafeInteger(this.slots) || this.slots < docks || this.slots > 255)
+      throw new RangeError(`slots ${this.slots} must be docks–255`);
     this.columns = board.columns.length;
     this.lengths = Int32Array.from(board.columns, (column) => column.length);
     const longest = Math.max(...this.lengths);
@@ -173,13 +170,12 @@ export class RuleCore {
     this.spread();
     const locks = this.lockNormal(waiting + 1, sink);
     const left = this.compact(waiting + 1);
-    if (left > this.waitCapacity) return -1;
     this.write(src, so, dst, d0, left);
     this.bumpPointer(dst, d0, col, ptr + 1);
     return locks;
   }
 
-  /** 列 col 此刻能否发车（结算部分：非空、等待车 < docks、结算后不超上限）。 */
+  /** 列 col 此刻能否发车（结算部分：非空、等待车 < docks）。 */
   canDispatch(s: Uint8Array, so: number, col: number): boolean {
     return this.dispatchInto(s, so, col, this.probe, 0) >= 0;
   }
@@ -192,7 +188,7 @@ export class RuleCore {
 
   /**
    * 复活（D2-11、D2:206-210）：等待车中按发车先后取前 `cars` 辆，不受阻挡锁满（同色未锁定豆子按 (H−1−r, −r, c)
-   * 取最小，即最靠下、再靠左）；再对全部等待车正常锁一遍；坐满的离开。不受等待上限约束（B2-0002 §5）。
+   * 取最小，即最靠下、再靠左）；再对全部等待车正常锁一遍；坐满的离开。
    */
   revive(s: Uint8Array, cars: number, sink?: LockSink): { state: Uint8Array; locks: number } {
     const waiting = s[this.offCount] as number;
@@ -217,6 +213,50 @@ export class RuleCore {
   load(s: Uint8Array, so: number): void {
     this.unpack(s, so);
     this.spread();
+  }
+
+  /**
+   * 状态 s 里每色此刻走得出去（A1 可达）的未锁定珠子数（按颜色编号）。盲发、可见贪心与剥层特征用它判「有客可接」。
+   */
+  reachableByColor(s: Uint8Array, so: number): Int32Array {
+    this.unpack(s, so);
+    this.spread();
+    const g = this.board.geometry;
+    const out = new Int32Array(g.colorKeys.length);
+    for (let color = 0; color < out.length; color++) {
+      const list = g.beadsByColor[color] as Int32Array;
+      let n = 0;
+      for (let j = 0; j < list.length; j++) {
+        const cell = list[j] as number;
+        if (this.occ[cell] !== 0 && this.beadSteps(cell) >= 0) n++;
+      }
+      out[color] = n;
+    }
+    return out;
+  }
+
+  /** 状态 s 里此刻走得出去的未锁定珠子格：`out[cell] = 1`，其余 0（`out` 长度 = 格数）。 */
+  reachableCells(s: Uint8Array, so: number, out: Uint8Array): void {
+    this.unpack(s, so);
+    this.spread();
+    out.fill(0);
+    const { beadCell } = this.board.geometry;
+    for (let j = 0; j < beadCell.length; j++) {
+      const cell = beadCell[j] as number;
+      if (this.occ[cell] !== 0 && this.beadSteps(cell) >= 0) out[cell] = 1;
+    }
+  }
+
+  /** 列 k 队首车的颜色编号；列已发完为 -1。 */
+  frontColor(s: Uint8Array, so: number, k: number): number {
+    const ptr = this.pointer(s, so, k);
+    return ptr < (this.lengths[k] as number) ? ((this.board.carColor[k] as Uint8Array)[ptr] as number) : -1;
+  }
+
+  /** 列 k 第 `offset` 辆还在列里的车（0 = 队首）的颜色编号；没有为 -1。 */
+  queuedColor(s: Uint8Array, so: number, k: number, offset: number): number {
+    const at = this.pointer(s, so, k) + offset;
+    return at < (this.lengths[k] as number) ? ((this.board.carColor[k] as Uint8Array)[at] as number) : -1;
   }
 
   /** 格子此刻在规则上是否为空（空格或已锁定）。 */

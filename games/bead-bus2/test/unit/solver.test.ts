@@ -1,8 +1,8 @@
-// 精确求解（B2-0007 §2、B2-0011 §3）：三态、等待上限小关、与朴素穷举对拍有解性、共用转置表不改变结论、
-// 从中途局面接着求解、可解性对上限单调、确定性。
+// 精确求解（B2-0009 §2、§4）：三态、按车位数 D 求解、与朴素穷举对拍有解性、共用转置表不改变结论、
+// 从中途局面接着求解、可解性对 D 单调、见证复核（先重放再搜索）、确定性。
 import { describe, expect, test } from "vitest";
-import { outcomeTable, type RuleCore, replay, solve } from "../../src/shared/index.ts";
-import { coreOf, level, randomLevel, type TestLevel } from "./support/levels.ts";
+import { Board, outcomeTable, type RuleCore, replay, solve, verify } from "../../src/shared/index.ts";
+import { coreOf, layout, level, randomLevel, type TestLevel } from "./support/levels.ts";
 
 /** 三层交错：至少两辆车同时等（ERP2 measure.test.ts:42、:153）。 */
 const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);
@@ -19,7 +19,7 @@ function naiveSolvable(core: RuleCore, s: Uint8Array): boolean {
 }
 
 /** 随机小关：车 ≤ 10、2–3 列、画 ≤ 8×8；一行一带层层交错，无解与陷阱更常见。 */
-const small = (seed: number, waitCapacity?: number): TestLevel =>
+const small = (seed: number): TestLevel =>
   randomLevel(seed, {
     empty: 0,
     bandRows: 1,
@@ -29,32 +29,35 @@ const small = (seed: number, waitCapacity?: number): TestLevel =>
     columns: [2, 3],
     maxSeats: 4,
     maxCars: 10,
-    ...(waitCapacity === undefined ? {} : { waitCapacity }),
   });
 
 describe("solve", () => {
   test("three outcomes: a witness that wins, a proof of none, or an exhausted budget", () => {
+    // With D docks a dispatch needs a free dock first: the third car can go only when D ≥ 3.
     expect(solve(coreOf(THREE_LAYERS, 1), { nodeBudget: 10_000 }).status).toBe("UNSOLVABLE");
-    const solved = solve(coreOf(THREE_LAYERS, 2), { nodeBudget: 10_000 });
+    expect(solve(coreOf(THREE_LAYERS, 2), { nodeBudget: 10_000 }).status).toBe("UNSOLVABLE");
+    const solved = solve(coreOf(THREE_LAYERS, 3), { nodeBudget: 10_000 });
     expect(solved.status).toBe("SOLVED");
     if (solved.status !== "SOLVED") return;
-    const run = replay(coreOf(THREE_LAYERS, 2), solved.witness);
+    const run = replay(coreOf(THREE_LAYERS, 3), solved.witness);
     expect(run).toEqual({ won: true, refusedAt: -1, peakWaiting: 2 });
-    expect(solve(coreOf(THREE_LAYERS, 2), { nodeBudget: 1 }).status).toBe("BUDGET_EXHAUSTED");
-    // Five waiting red cars would be needed before the blue one: impossible within any cap ≤ 4.
+    expect(solve(coreOf(THREE_LAYERS, 3), { nodeBudget: 1 }).status).toBe("BUDGET_EXHAUSTED");
+    // Five waiting red cars hold all 5 docks before the blue one: impossible without a sixth dock.
     const blocked = level(["r", "r", "r", "r", "r", "b"], [["r1", "r1", "r1", "r1", "r1", "b1"]]);
-    expect(solve(coreOf(blocked, 4), { nodeBudget: 10_000 }).status).toBe("UNSOLVABLE");
+    expect(solve(coreOf(blocked), { nodeBudget: 10_000 }).status).toBe("UNSOLVABLE");
+    expect(solve(coreOf(blocked, 6), { nodeBudget: 10_000 }).status).toBe("SOLVED");
   });
 
-  test("every step of a witness stays within the wait capacity", () => {
+  test("every step of a witness stays within the D docks", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const lv = small(seed);
-      const core = coreOf(lv);
+      const docks = 1 + (seed % 5);
+      const core = coreOf(lv, docks);
       const r = solve(core, { nodeBudget: 100_000 });
       if (r.status !== "SOLVED") continue;
       const run = replay(core, r.witness);
       expect(run.won).toBe(true);
-      expect(run.peakWaiting).toBeLessThanOrEqual(lv.waitCapacity);
+      expect(run.peakWaiting).toBeLessThanOrEqual(docks);
       expect(r.witness.length).toBe(lv.columns.flat().length);
     }
   });
@@ -62,7 +65,7 @@ describe("solve", () => {
   test("solvability agrees with memoryless exhaustive search on 2 000 random small levels", () => {
     const counts = { SOLVED: 0, UNSOLVABLE: 0 };
     for (let seed = 1; seed <= 2000; seed++) {
-      const core = coreOf(small(seed, 1 + (seed % 2)));
+      const core = coreOf(small(seed), 1 + (seed % 2));
       const r = solve(core, { nodeBudget: 1_000_000 });
       expect(r.status).not.toBe("BUDGET_EXHAUSTED");
       expect(r.status === "SOLVED", `seed ${seed}`).toBe(naiveSolvable(core, core.initial()));
@@ -98,17 +101,33 @@ describe("solve", () => {
     }
   });
 
-  test("solvability is monotone in the wait capacity: c solvable ⇒ c + 1 solvable", () => {
+  test("solvability is monotone in the docks: D solvable ⇒ D + 1 solvable", () => {
     let tightened = 0;
     for (let seed = 1; seed <= 400; seed++) {
-      const lv = small(seed, 1);
-      const status = [1, 2, 3, 4].map((c) => solve(coreOf(lv, c), { nodeBudget: 200_000 }).status);
+      const lv = small(seed);
+      const status = [1, 2, 3, 4, 5].map((d) => solve(coreOf(lv, d), { nodeBudget: 200_000 }).status);
       expect(status).not.toContain("BUDGET_EXHAUSTED");
-      for (let c = 0; c < 3; c++)
-        if (status[c] === "SOLVED") expect(status[c + 1], `seed ${seed} cap ${c + 1}`).toBe("SOLVED");
-      if (status[0] === "UNSOLVABLE" && status[3] === "SOLVED") tightened++;
+      for (let d = 0; d < 4; d++)
+        if (status[d] === "SOLVED") expect(status[d + 1], `seed ${seed} docks ${d + 1}`).toBe("SOLVED");
+      if (status[0] === "UNSOLVABLE" && status[4] === "SOLVED") tightened++;
     }
     expect(tightened).toBeGreaterThan(10);
+  });
+
+  test("verify replays a winning witness without searching, and searches when the witness loses", () => {
+    const board = Board.of(layout(THREE_LAYERS));
+    const solved = solve(coreOf(THREE_LAYERS), { nodeBudget: 10_000 });
+    if (solved.status !== "SOLVED") throw new Error("THREE_LAYERS is solvable with 5 docks");
+    expect(verify(board, solved.witness, 10_000)).toEqual({ status: "SOLVED", witness: solved.witness, nodes: 0 });
+    // A witness that does not even dispatch every car: the solver takes over and finds one.
+    const searched = verify(board, [0], 10_000);
+    expect(searched.status).toBe("SOLVED");
+    expect(searched.nodes).toBeGreaterThan(0);
+    if (searched.status === "SOLVED") expect(replay(coreOf(THREE_LAYERS), searched.witness).won).toBe(true);
+    // Five reds before the blue one cannot win with 5 docks: replay fails and the search proves it.
+    const blocked = level(["r", "r", "r", "r", "r", "b"], [["r1", "r1", "r1", "r1", "r1", "b1"]]);
+    expect(verify(Board.of(layout(blocked)), [0, 0, 0, 0, 0, 0], 10_000).status).toBe("UNSOLVABLE");
+    expect(verify(board, [0], 1).status).toBe("BUDGET_EXHAUSTED");
   });
 
   test("the same level gives the same witness and node count", () => {

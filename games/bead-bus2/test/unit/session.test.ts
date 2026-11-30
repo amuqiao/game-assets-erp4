@@ -1,7 +1,7 @@
-// 会话层（B2-0002 §5、§7，B2-0011 §1、§3）：等待上限对玩家同样生效、锁定车位与 A2、第六车位、不变量、D2-47，
+// 会话层（B2-0002 §1、§2、§7）：5 个开放车位与 A2、车位满时的拒绝、第六车位（开 5 号）、不变量、D2-47，
 // 以及会话与结算核心（求解器的推进）在同一发车序列上每步一致。
 import { describe, expect, test } from "vitest";
-import { type RuleCore, Session, SplitMix64, sixthDock, solve, usableDocks } from "../../src/shared/index.ts";
+import { type RuleCore, Session, SplitMix64, solve } from "../../src/shared/index.ts";
 import { coreOf, level, locksOf, randomLevel, start, type TestLevel, tap } from "./support/levels.ts";
 
 const SMALL = { w: [3, 7], h: [3, 7], colors: [2, 4], columns: [1, 4], maxSeats: 4, maxCars: 14 } as const;
@@ -15,92 +15,70 @@ const randomSmall = (seed: number): TestLevel =>
     maxCars: SMALL.maxCars,
   });
 
-describe("wait capacity in play", () => {
-  test("usable docks are the N = cap + 1 nearest the centre; the others are locked", () => {
-    expect(usableDocks(5)).toEqual([0, 1, 2, 3, 4]);
-    expect(usableDocks(4)).toEqual([0, 1, 2, 3]);
-    expect(usableDocks(3)).toEqual([1, 2, 3]);
-    expect(usableDocks(2)).toEqual([1, 2]);
-    expect(usableDocks(1)).toEqual([2]);
-    const a = start(level(["ab"], [["a1"], ["b1"]], 2));
-    expect(a.open).toEqual([false, true, true, true, false, false]);
-    expect(a.freeDocks()).toEqual([1, 2, 3]);
+describe("docks in play (5 open + the sixth, no wait cap)", () => {
+  test("docks 0–4 are open at the start; dock 5 opens only with the sixth-dock item", () => {
+    const a = start(level(["ab"], [["a1"], ["b1"]]));
+    expect(a.open).toEqual([true, true, true, true, true, false]);
+    expect(a.freeDocks()).toEqual([0, 1, 2, 3, 4]);
   });
 
-  test("A2 chooses only among usable docks", () => {
-    // Two columns: column 0 prefers dock 2 (colDock 0), then 1 and 3; with cap 1 only dock 2 is usable.
-    const a = start(level(["..", "ab"], [["a1"], ["b1"]], 2));
+  test("A2 chooses the nearest free dock", () => {
+    // Two columns: column 0 prefers dock 2 (colDock 0), then 1 and 3 (tie: the smaller number).
+    const a = start(level(["..", "ab"], [["a1"], ["b1"]]));
     expect(tap(a, "0-0")).toBe("dispatched");
     expect(a.car("0-0").dock).toBe(2);
-    const b = new Session(level(["r.", "rb"], [["r1", "r1"], ["b1"]], 2));
+    const b = new Session(level(["r.", "rb"], [["r1", "r1"], ["b1"]]));
     b.tapCar("0-0");
     expect(b.car("0-0").dock).toBe(2);
     b.settleColumn(0);
-    // 0-0 is still driving (holds dock 2): the next car takes the nearest other usable dock.
+    // 0-0 is still driving (holds dock 2): the next car takes the nearest other free dock.
     expect(b.tapCar("0-1")).toBe("dispatched");
     expect(b.car("0-1").dock).toBe(1);
   });
 
-  test("a dispatch that would exceed the cap is refused (waitCap) and changes nothing", () => {
-    const a = start(level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]], 1));
-    expect(tap(a, "0-0")).toBe("dispatched");
-    const before = {
-      locks: locksOf(a),
-      dispatched: a.dispatched,
-      order: a.order,
-      docks: [...a.docks],
-      waiting: [...a.waitingCars()],
-    };
-    expect(a.refusal(1)).toBe("waitCap");
-    expect(tap(a, "1-0")).toBe("waitCap");
-    expect({
-      locks: locksOf(a),
-      dispatched: a.dispatched,
-      order: a.order,
-      docks: [...a.docks],
-      waiting: [...a.waitingCars()],
-    }).toEqual(before);
-    expect(a.car("1-0").phase).toBe("column");
-    // C finds its beads behind the blue layer too: also over the cap, so the attempt is stuck.
-    expect(tap(a, "2-0")).toBe("waitCap");
+  // One column, bottom row f: a–e find no reachable bead (g and f block them) and wait on all 5 docks.
+  const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
+
+  test("with 5 waiting cars every dispatch is refused (noDock) and changes nothing; the attempt is stuck", () => {
+    const a = start(FULL, { pick: 0, shuffle: 0 });
+    for (const id of ["0-0", "0-1", "0-2", "0-3", "0-4"]) expect(tap(a, id)).toBe("dispatched");
+    expect(a.waitingCars()).toEqual(["0-0", "0-1", "0-2", "0-3", "0-4"]);
+    expect(a.freeDocks()).toEqual([]);
+    const before = { locks: locksOf(a), dispatched: a.dispatched, docks: [...a.docks] };
+    expect(a.refusal(0)).toBe("noDock");
+    expect(tap(a, "0-5")).toBe("noDock");
+    expect({ locks: locksOf(a), dispatched: a.dispatched, docks: [...a.docks] }).toEqual(before);
     expect(a.isStuck()).toBe(true);
   });
 
-  test("being stuck counts waitCap refusals as not dispatchable; the sixth dock helps with cap + 1", () => {
-    const a = start(level(["r", "r", "b"], [["r1", "r1"], ["b1"]], 1), { pick: 0, shuffle: 0 });
-    a.claimSixth();
+  test("the sixth dock opens dock 5 and lets the attempt go on to a win", () => {
+    const a = start(FULL, { pick: 0, shuffle: 0 });
+    for (const id of ["0-0", "0-1", "0-2", "0-3", "0-4"]) tap(a, id);
+    expect(a.sixthHelps()).toBe(true);
+    expect(a.claimSixth()).toBe("done");
     expect(a.sixthHelps()).toBe(false); // already claimed: no longer a way out
-    const b = start(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1), { pick: 0, shuffle: 0 });
-    expect(tap(b, "0-0")).toBe("dispatched");
-    expect(tap(b, "0-1")).toBe("waitCap");
-    expect(b.isStuck()).toBe(true);
-    expect(b.sixthHelps()).toBe(true);
-    expect(b.claimSixth()).toBe("done");
-    expect(b.playbackStopped()).toBe(false);
-    b.completeSixth();
-    expect([b.waitCapacity, b.open]).toEqual([2, [false, true, true, true, false, false]]);
-    expect(tap(b, "0-1")).toBe("dispatched");
+    expect(a.playbackStopped()).toBe(false);
+    a.completeSixth();
+    expect(a.open).toEqual([true, true, true, true, true, true]);
+    // f takes the bottom bead and leaves; g then frees e, d, c, b, a in turn.
+    expect(tap(a, "0-5")).toBe("dispatched");
+    expect(tap(a, "0-6")).toBe("dispatched");
+    expect(a.isWin()).toBe(true);
   });
 
-  test("the sixth dock opens the locked dock nearest the centre, or dock 5 when none is locked", () => {
-    expect(sixthDock([true, true, true, true, true, false])).toBe(5);
-    expect(sixthDock([true, true, true, true, false, false])).toBe(4);
-    expect(sixthDock([false, true, true, true, false, false])).toBe(0);
-    expect(sixthDock([false, false, true, false, false, false])).toBe(1);
-  });
-
-  test("pick-any is useful only for a back car that keeps within the cap", () => {
-    const a = start(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1));
-    tap(a, "0-0");
-    // Back cars: 0-2 (red, exceeds), 0-3 (blue at position 2: frees everything).
-    expect(a.pickRefusal("0-2")).toBe("waitCap");
-    expect(a.pickRefusal("0-3")).toBeNull();
+  test("pick-any sends a back car while a dock is free, and is refused (noDock) when all are taken", () => {
+    const a = start(level(["a", "b", "c", "d", "e", "f"], [["a1", "b1", "c1", "d1", "e1", "f1"]]));
+    for (const id of ["0-0", "0-1", "0-2"]) tap(a, id);
+    // Front 0-3 (d); back cars 0-4 (e) and 0-5 (f, its bead is the bottom one).
+    expect(a.pickRefusal("0-5")).toBeNull();
     expect(a.enterPickAny()).toBe("done");
-    expect(a.tapCar("0-2")).toBe("waitCap");
-    expect(a.tapCar("0-3")).toBe("dispatched");
+    expect(a.tapCar("0-5")).toBe("dispatched");
     a.settleAll();
-    expect(locksOf(a)).toEqual(["0-3@3,0", "0-0@2,0"]);
-    expect(a.columns).toEqual([["0-1", "0-2"]]);
+    expect(locksOf(a)).toEqual(["0-5@5,0"]);
+    expect(a.columns).toEqual([["0-3", "0-4"]]);
+    const b = start(FULL, { pick: 1, shuffle: 0 });
+    for (const id of ["0-0", "0-1", "0-2", "0-3", "0-4"]) tap(b, id);
+    expect(b.pickRefusal("0-6")).toBe("noDock");
   });
 });
 
@@ -157,8 +135,8 @@ describe("D2 invariants on random levels and random legal inputs", () => {
         for (const [d, id] of a.docks.entries()) if (id !== null) expect(a.car(id).dock).toBe(d);
         expect(a.dispatched).toBeGreaterThanOrEqual(before.dispatched); // D2-86
         if (a.pickMode) expect(a.freeDocks().length).toBeGreaterThanOrEqual(1); // D2-87
-        // Settled: waiting cars never exceed the current cap.
-        expect(a.waitingCars().length).toBeLessThanOrEqual(a.waitCapacity);
+        // Waiting cars never exceed the open docks.
+        expect(a.waitingCars().length).toBeLessThanOrEqual(a.open.filter(Boolean).length);
       });
     }
   });
