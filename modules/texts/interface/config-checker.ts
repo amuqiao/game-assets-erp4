@@ -1,4 +1,4 @@
-// The texts configuration checker (Y2; ADR-0013 §3, ADR-0042 §2): a game that declares a Job type whose call closure —
+// The texts configuration checker (Y2; ADR-0013 §3, ADR-0019 §9): a game that declares a Job type whose call closure —
 // the type and every descendant through `child_types` — reaches `texts.generate` but has no text provider set cannot
 // run those types (admission refuses them with TEXT_PROVIDER_NOT_SET); Y2 reports it once for the game, pointing at
 // its text settings. Games that ask no text model have nothing to set.

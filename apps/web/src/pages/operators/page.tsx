@@ -1,6 +1,6 @@
 // 算子 (ADR-0036 §2, list template, read-only; ADR-0025 §5): the game's preferences (declared on Job types, G3) and
 // allocators (G6) with what they are for and which is the default — registry data, read whole — and the two model
-// settings: the image provider (ADR-0019 §1) and the text model (ADR-0042 §6). 「用于哪里」 is derived here: a
+// settings: the image provider (ADR-0019 §1) and the text model (ADR-0019 §12). 「用于哪里」 is derived here: a
 // preference serves the type declaring it and every type that runs that type as its child without declaring its own
 // (the batch passing `preference` through).
 import { getRouteApi } from "@tanstack/react-router";

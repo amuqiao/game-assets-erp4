@@ -313,7 +313,7 @@ describe("art_select: pick again from bought evidence", () => {
       },
     );
     expect(selected.items[0]?.content.bytes).toEqual(generated.output.items[0]?.content.bytes);
-    // The same measured artwork; reselecting does not know the prompt (B2-0016 §4: strategy none, no version).
+    // The same measured artwork; reselecting does not know the prompt (B2-0005 §3.8: strategy none, no version).
     const { prompt_strategy: _s, prompt_version: _v, ...measured } = generated.output.items[0]?.attributes ?? {};
     expect(selected.items[0]?.attributes).toEqual({ ...measured, prompt_strategy: "none" });
     expect(

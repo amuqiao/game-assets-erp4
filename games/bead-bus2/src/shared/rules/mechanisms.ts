@@ -1,6 +1,6 @@
 // 机制字段（B2-0002 §3、B2-0003 §1–§2，R10–R15）：一辆车至多一个，冰冻 / 双车 / 神秘 / 隧道。本文件只有字段的
 // 识别与「读取时查」的静态合法性（双车相邻且依赖无环、隧道数字范围）；机制的结算门槛、出题约束与生成放置属 P2。
-// 隧道的数字语义待裁定（Q2-S1：按现文档 1 ≤ T ≤ p 时只有 T = p 能让遮挡真的发生），范围判定集中在 `tunnelRange`。
+// 隧道的数字语义见 B2-0002 §3（R13：遮罩，不挡发车），范围判定集中在 `tunnelRange`。
 import type { CarSpec } from "./car.ts";
 
 export type MechanismKind = "freeze" | "pair" | "mystery" | "tunnel";
@@ -18,7 +18,7 @@ export const mechanismCount = (car: CarSpec): number => MECHANISM_KINDS.filter((
 
 /**
  * 隧道数字的合法范围（B2-0002 §3）：开局序号 `position`（= 它前面的车数 p）时 `1 ≤ T ≤ p`；p = 0（第一排）没有
- * 合法值。Q2-S1 裁定后只改这里。
+ * 合法值。隧道的合法范围改写（B2-0002 §3）时只改这里。
  */
 export function tunnelRange(position: number): { readonly min: number; readonly max: number } | null {
   return position >= 1 ? { min: 1, max: position } : null;

@@ -1,4 +1,4 @@
-// The texts settings store over schema `texts` (ADR-0042 §6). SQL lives here only.
+// The texts settings store over schema `texts` (ADR-0019 §12). SQL lives here only.
 import type { Tx } from "@erp4/platform";
 import { connOf } from "@erp4/platform/connection";
 import { sql } from "drizzle-orm";

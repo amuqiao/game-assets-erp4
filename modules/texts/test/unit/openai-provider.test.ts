@@ -1,4 +1,4 @@
-// The OpenAI text adapter (ADR-0042 §5): the Responses API request (`text.format` json_schema strict, `store: false`,
+// The OpenAI text adapter (ADR-0019 §11): the Responses API request (`text.format` json_schema strict, `store: false`,
 // the knobs only when set), nothing read from OPENAI_*, OPENAI_CUSTOM_HEADERS refused, one request (no SDK retry),
 // the classification (4xx but 408 refused; 408, 5xx, network unavailable; incomplete, refusal and malformed bodies
 // invalid) and the usage with cached and reasoning tokens. Requests are answered by msw; each test builds the adapter

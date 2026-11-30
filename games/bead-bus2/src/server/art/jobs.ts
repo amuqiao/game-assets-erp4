@@ -1,4 +1,4 @@
-// 画作的两个 Job 的执行体（B2-0005 §3，B2-0016 §1，R35、R36）。`art_generate`：
+// 画作的两个 Job 的执行体（B2-0005 §3.2，R35、R36）。`art_generate`：
 //   step plan_input → [llm_expand] 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
 //   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
 //   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 → 挑选 → 落件（1 张时不挑、准入不过即失败）。
@@ -21,11 +21,11 @@ import {
 } from "./report.ts";
 import { type ArtSize, artSizeByKey } from "./sizes.ts";
 
-/** 平台的文本生成子 Job 类型（ADR-0042）。 */
+/** 平台的文本生成子 Job 类型（ADR-0019 §8–§15）。 */
 export const TEXTS_GENERATE = "texts.generate";
 /** 平台的生图子 Job 类型（ADR-0019）。 */
 export const IMAGES_GENERATE = "images.generate";
-/** 扩写轮数上限（B2-0016 待讨论 1：修正 1 次）。 */
+/** 扩写轮数上限（B2-0005 §3.2：修正 1 次）。 */
 export const EXPANSION_ROUNDS = 2;
 
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
@@ -36,10 +36,10 @@ export const expansionKey = (round: number): string => `expand_${round}`;
 export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "low" }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
-/** 扩写收到但不可用（截断、拒答、非 JSON）：按不合格处理，进修正轮（B2-0016 §7）。 */
+/** 扩写收到但不可用（截断、拒答、非 JSON）：按不合格处理，进修正轮（B2-0005 §3.7）。 */
 const OUTPUT_INVALID = "TEXT_OUTPUT_INVALID";
 
-/** `texts.generate` 的结果（ADR-0042 §2）：本游戏严格读取，形状不对是平台违约，不是悄悄跳过。 */
+/** `texts.generate` 的结果（ADR-0019 §9）：本游戏严格读取，形状不对是平台违约，不是悄悄跳过。 */
 const TextsResult = z.strictObject({
   text: z.string(),
   output: z.unknown(),
@@ -108,7 +108,7 @@ async function produce(
 type Orchestration = OrchestrationContext<z.output<typeof ArtGenerateParams>>;
 
 /**
- * 提示词（B2-0016 §1、§7）：要扩写的策略最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
+ * 提示词（B2-0005 §3.2、§3.7）：要扩写的策略最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
  * `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试：重试只重跑失败的扩写），输出不可用与校验不过进修正轮，两轮都不合格即
  * `BEAD_BUS2_PROMPT_INVALID`（不可重试：重试会复用两次已成功的扩写）。一次扩写供全部候选共用。
  */

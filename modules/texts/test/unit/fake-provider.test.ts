@@ -1,4 +1,4 @@
-// fake-schema (ADR-0042 §5): free text as `fake:<digest>`; JSON as a valid instance of the requested schema —
+// fake-schema (ADR-0019 §11): free text as `fake:<digest>`; JSON as a valid instance of the requested schema —
 // every property, `minItems` elements, enums spread over an array's elements, strings unique per position, numbers at
 // `minimum`, the first `anyOf` branch, local `$ref`s — the same bytes for the same request, a refused `pattern`.
 import { AppError } from "@erp4/platform";

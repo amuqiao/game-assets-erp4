@@ -68,7 +68,7 @@ const sizeParam = ArtSizeKey.meta({
 /** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 提示词策略（B2-0016 §2）：默认大模型扩写，固定模板作对照。 */
+/** 提示词策略（B2-0005 §3.3）：默认大模型扩写，固定模板作对照。 */
 export const PROMPT_STRATEGY_TITLES = {
   llm_expand: "大模型扩写（默认）",
   llm_expand_t03: "大模型扩写（无推理 + 温度 0.3，调优对照）",

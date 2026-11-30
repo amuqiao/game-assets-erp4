@@ -58,7 +58,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | `games` | 游戏注册的只读投影、产品同步与停用 | `jobs` |
 | `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、件导出 | `games`、`jobs` |
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
-| `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0042） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |
+| `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0019 §8–§15） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |
 | `production` | 产件、批量、选交、偏好排名的执行侧 | `items`、`images`、`jobs` |
 | `albums` | 册、格、自动分配、导出、册的回收站种类 | `items`、`games`、`jobs` |
 | `play` | 试玩分享、只读网关、试玩器托管 | `items`、`games` |
@@ -83,7 +83,7 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
 
 ## 7. 业务与游戏
 
-- 产品、属性、档位：[ADR-0023](docs/adr/0023-products-attributes-grades.md)；件与来源：[ADR-0024](docs/adr/0024-items-lineage-thumbnails.md)；产件、批量、偏好：[ADR-0025](docs/adr/0025-production-batch-preference.md)；册、自动分配、导出：[ADR-0026](docs/adr/0026-albums-allocation-export.md)；删除与回收站：[ADR-0020](docs/adr/0020-delete-and-trash.md)；生图与费用：[ADR-0019](docs/adr/0019-images-and-cost.md)；文本生成：[ADR-0042](docs/adr/0042-text-generation.md)；操作记录：[ADR-0021](docs/adr/0021-audit-log.md)。
+- 产品、属性、档位：[ADR-0023](docs/adr/0023-products-attributes-grades.md)；件与来源：[ADR-0024](docs/adr/0024-items-lineage-thumbnails.md)；产件、批量、偏好：[ADR-0025](docs/adr/0025-production-batch-preference.md)；册、自动分配、导出：[ADR-0026](docs/adr/0026-albums-allocation-export.md)；删除与回收站：[ADR-0020](docs/adr/0020-delete-and-trash.md)；生图、文本生成与费用：[ADR-0019](docs/adr/0019-images-and-cost.md)；操作记录：[ADR-0021](docs/adr/0021-audit-log.md)。
 - 游戏是只依赖 `@erp4/sdk` 的 TS 包，静态注册；曲线是分配算子与导出器的参数，不单独登记。见 [ADR-0027](docs/adr/0027-game-sdk.md)、[ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
 - 试玩器是独立 Vite 根，工作台用 sandbox iframe 嵌入；网关路由始终挂在本机监听，局域网监听可选。见 [ADR-0029](docs/adr/0029-players-and-play-gateway.md)。
 - 已接入的游戏（host `GAMES`，首批见 [ADR-0030](docs/adr/0030-first-games.md)）：

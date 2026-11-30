@@ -1,4 +1,4 @@
-// The request contract of texts.generate (ADR-0042 §2) and the model capabilities checked at admission (§5): strict
+// The request contract of texts.generate (ADR-0019 §9) and the model capabilities checked at admission (§11): strict
 // parameters, the conditional `temperature` / `top_p` of gpt-6-luna (only with effort none, measured), models that
 // allow nothing extra, the fake that accepts everything; refusals are TEXT_PARAM_UNSUPPORTED / TEXT_MODEL_UNKNOWN.
 import { AppError } from "@erp4/platform";

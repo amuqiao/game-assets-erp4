@@ -1,4 +1,4 @@
-// Request schemas of the texts routes (ADR-0042 §6). Whether a model belongs to the provider and whether the provider
+// Request schemas of the texts routes (ADR-0019 §12). Whether a model belongs to the provider and whether the provider
 // is configured are the use case's to judge (422), not zod's (400).
 import { clientHeaders } from "@erp4/platform";
 import { z } from "zod";

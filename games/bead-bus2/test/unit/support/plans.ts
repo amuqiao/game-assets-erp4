@@ -36,7 +36,7 @@ export function validPlan(input: PromptInput): ScenePlan {
   return plan;
 }
 
-/** `texts.generate` 成功时的子 Job 结果（ADR-0042 §2）。 */
+/** `texts.generate` 成功时的子 Job 结果（ADR-0019 §9）。 */
 export const textsResult = (output: unknown) => ({
   text: JSON.stringify(output),
   output,

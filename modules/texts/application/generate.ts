@@ -1,4 +1,4 @@
-// `texts.generate`'s admission check and execution (ADR-0042 §2–§4). One execution sends one request:
+// `texts.generate`'s admission check and execution (ADR-0019 §9–§10). One execution sends one request:
 //   1. guard the attempt (it is still the live one); the remaining deadline must fit one whole request
 //      (TEXT_PROVIDER_TIMEOUT_MS + a margin), otherwise JOB_TIMEOUT (retryable);
 //   2. call the provider with the attempt's signal (cancel or deadline aborts the request in flight: it is not charged,
@@ -40,7 +40,7 @@ export interface GenerateParams {
 }
 
 /**
- * Admission (ADR-0042 §2): the request's knobs against the frozen model's capabilities. TEXT_MODEL_UNKNOWN when the
+ * Admission (ADR-0019 §9): the request's knobs against the frozen model's capabilities. TEXT_MODEL_UNKNOWN when the
  * frozen model is not in the dictionary, TEXT_PARAM_UNSUPPORTED (with every problem) when a knob does not fit —
  * refused, never dropped.
  */

@@ -1,4 +1,4 @@
-// 算子 ▸ 文本模型 (ADR-0042 §6, ADR-0040 X1 / X2): the game's text provider and default model, beside the image one and
+// 算子 ▸ 文本模型 (ADR-0019 §12, ADR-0040 X1 / X2): the game's text provider and default model, beside the image one and
 // through the same provider form (`provider-settings.tsx`).
 import { Alert, Skeleton } from "antd";
 import { errorTitle } from "../../api/client.ts";

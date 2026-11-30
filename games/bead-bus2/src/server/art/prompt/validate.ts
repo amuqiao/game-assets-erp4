@@ -1,4 +1,4 @@
-// 扩写计划的游戏侧校验（B2-0016 §3.4，V1–V6）：OpenAI strict 管不到的规则（不支持 `uniqueItems`、`maxLength`，以及
+// 扩写计划的游戏侧校验（B2-0005 §3.4.4，V1–V6）：OpenAI strict 管不到的规则（不支持 `uniqueItems`、`maxLength`，以及
 // 层、点缀色、禁词、引用这类只有本游戏知道的规则）。每条不合格一句中文原因，进 detail、报告与修正轮的 `repair`。
 import { type Layer, plannedColors, type ScenePlan } from "./plan.ts";
 import type { PromptInput } from "./types.ts";

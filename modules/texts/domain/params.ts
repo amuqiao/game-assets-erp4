@@ -1,4 +1,4 @@
-// Whether a request's optional knobs fit the model it will run on (ADR-0042 §2, §5): checked at admission against the
+// Whether a request's optional knobs fit the model it will run on (ADR-0019 §9, §11): checked at admission against the
 // frozen model, so a caller never believes a setting took effect that the provider would reject or ignore.
 import type { ReasoningEffort, TextModelEntry } from "./models.ts";
 

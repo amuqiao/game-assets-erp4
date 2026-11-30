@@ -1,4 +1,4 @@
-// The provider form of a model setting (生图 ADR-0019 §1–§2, 文本模型 ADR-0042 §6): the game's provider and default
+// The provider form of a model setting (生图 ADR-0019 §1–§2, 文本模型 ADR-0019 §12): the game's provider and default
 // model. The options and whether each provider's key is set (`configured`) come from the server; the key itself never
 // reaches the workbench, so a provider without one says which environment variable the api reads. Saving sends
 // `If-Match` (the section's query hook); a `412` (changed elsewhere) rereads the setting and the form starts again.

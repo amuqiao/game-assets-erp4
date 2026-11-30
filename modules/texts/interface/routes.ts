@@ -1,4 +1,4 @@
-// X1–X2 (ADR-0042 §6, ADR-0040 §2.4a): the game's text provider setting (ETag / If-Match).
+// X1–X2 (ADR-0019 §12, ADR-0040 §2.4a): the game's text provider setting (ETag / If-Match).
 import { type Database, defineRoute, type ModuleRoute, problemResponses, type Tx } from "@erp4/platform";
 import { z } from "zod";
 import type { SettingsView } from "../application/settings.ts";

@@ -1,4 +1,4 @@
-// `texts.generate` (ADR-0042 §2): the internal platform leaf that makes one text-model request, on its own queue
+// `texts.generate` (ADR-0019 §9): the internal platform leaf that makes one text-model request, on its own queue
 // (global 4, 50 per minute, ADR-0015 §3). Its root admission hook freezes the game's provider and model into the basis of
 // every root whose call closure reaches it (`validate_only` included); children inherit it and the frozen model wins
 // over the `model?` parameter. Its own admission hook checks the request's knobs against that model
@@ -25,7 +25,7 @@ export const TEXTS_QUEUE = defineQueue({
 /** The attempt window: one request (TEXT_PROVIDER_TIMEOUT_MS) with room for the queue wait. */
 export const GENERATE_TIMEOUT_MS = 5 * 60 * 1000;
 
-/** Limits of a request (ADR-0042 §2). */
+/** Limits of a request (ADR-0019 §9). */
 export const TEXT_LIMITS = {
   messages: { min: 1, max: 8 },
   messageChars: 32_000,

@@ -101,7 +101,7 @@ test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 ar
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  // art_generate expands its prompt first (B2-0016): the free fake-schema text model.
+  // art_generate expands its prompt first (B2-0005 §3.2): the free fake-schema text model.
   const text = await call("GET", "/text-settings");
   const savedText = await call(
     "PUT",

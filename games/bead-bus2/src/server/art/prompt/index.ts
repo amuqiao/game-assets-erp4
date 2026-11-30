@@ -1,4 +1,4 @@
-// 提示词策略（B2-0016 §2）：一个接口、按名登记的实现，同 B2-0010 §2 不可达策略的写法。`llm_expand` 默认，`template`
+// 提示词策略（B2-0005 §3.3）：一个接口、按名登记的实现，同 B2-0010 §2 不可达策略的写法。`llm_expand` 默认，`template`
 // 作对照基线；其他（像素画模型、参考图等）未登记，参数枚举里没有就不能选。
 import type { ThemeFields } from "../../theme.ts";
 import type { ArtSize } from "../sizes.ts";

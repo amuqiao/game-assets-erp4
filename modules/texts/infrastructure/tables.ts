@@ -1,4 +1,4 @@
-// The `texts` schema (ADR-0042 §6): each game's text provider setting, the module's only table. `game_id` is a plain
+// The `texts` schema (ADR-0019 §12): each game's text provider setting, the module's only table. `game_id` is a plain
 // id of the games module (no foreign key).
 import { sql } from "drizzle-orm";
 import { bigint, check, pgSchema, text, timestamp } from "drizzle-orm/pg-core";

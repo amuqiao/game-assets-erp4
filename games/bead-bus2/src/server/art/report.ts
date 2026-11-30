@@ -1,4 +1,4 @@
-// 画作报告（B2-0005 §4，`ReportDocument`）：预设与颜色区间；「提示词」一节（B2-0016 §4：策略与版本、每轮扩写的模型、
+// 画作报告（B2-0005 §4，`ReportDocument`）：预设与颜色区间；「提示词」一节（B2-0005 §3.8：策略与版本、每轮扩写的模型、
 // 推理强度、用量、扩写 JSON 原样与校验结果、最终提示词全文）；每张候选一节——背景或取景、各切法与一致率、选用切法、
 // 合并明细（每轮的一对、ΔE、接触率、代价、改动格数、保真分）、点缀色清单、准入逐条；最后写选中哪张及理由。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";

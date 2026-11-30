@@ -132,7 +132,7 @@ export const IMAGE_PROVIDER: Dict<Schemas["ImageProvider"]> = {
   FAKE: neutral("假供应商（免费）"),
 };
 
-/** The platform's text providers (ADR-0042 §5): an option, not a state. */
+/** The platform's text providers (ADR-0019 §11): an option, not a state. */
 export const TEXT_PROVIDER: Dict<Schemas["TextProvider"]> = {
   OPENAI: neutral("OpenAI"),
   FAKE: neutral("假供应商（免费）"),

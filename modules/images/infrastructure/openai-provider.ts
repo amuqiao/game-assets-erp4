@@ -1,5 +1,5 @@
 // The OpenAI adapter (ADR-0019 §2, ADR-0004 「M4 依赖」 openai row): the official SDK through the platform's client
-// (`@erp4/platform/openai`, ADR-0042 §1: no OPENAI_* variable read, no SDK retries, `fetch` per request, errors
+// (`@erp4/platform/openai`, ADR-0019 §8: no OPENAI_* variable read, no SDK retries, `fetch` per request, errors
 // classified), with its responses parsed by zod (the SDK does not check them). 4xx but 408 is a refusal (nothing
 // spent); 408, 5xx, network errors, timeouts, aborts and malformed responses are unknown outcomes. The provider's
 // message never leaves this file (it may quote the key): only status and cause.

@@ -1,4 +1,4 @@
-// Texts (ADR-0042 §6, ADR-0040 §2.4a): the game's text provider setting (X1 with its `ETag`, X2 with `If-Match`), the
+// Texts (ADR-0019 §12, ADR-0040 §2.4a): the game's text provider setting (X1 with its `ETag`, X2 with `If-Match`), the
 // same shape and rules as the image setting. The `ETag` is kept beside the setting in the query result; a write answers
 // with the new one, which replaces the cached setting at once. A `412` rereads the setting before the error reaches the
 // page.

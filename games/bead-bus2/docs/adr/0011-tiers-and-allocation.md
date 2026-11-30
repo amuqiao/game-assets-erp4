@@ -1,6 +1,6 @@
 # B2-0011：产品档位与册位分配
 
-- 状态：草稿 v2（P1 已实现：默认阶梯 `src/shared/tiers.ts`、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`；已按 2026-11-30 审查修订；定档只用结构指标，已按用户 2026-11-30 裁定修订；挑战档条件按 R37 改用关键步数）
+- 状态：草稿 v2（P1 已实现：默认阶梯 `src/shared/tiers.ts`、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`；定档只用结构指标，挑战档条件按 R37 用关键步数）
 - 日期：2026-11-30
 
 ## 结论

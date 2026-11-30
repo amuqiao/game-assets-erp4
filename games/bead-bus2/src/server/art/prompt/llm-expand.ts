@@ -1,4 +1,4 @@
-// `llm_expand` 策略（B2-0016 §3）：先由文本模型把主题扩写成分层场景计划（三层物体、恰好 P 色的配色计划、英文场景
+// `llm_expand` 策略（B2-0005 §3.4）：先由文本模型把主题扩写成分层场景计划（三层物体、恰好 P 色的配色计划、英文场景
 // 描述、负面约束），校验 V1–V6，再由本游戏代码确定性地拼成最终生图提示词。硬约束（颜色数、块大小、禁画项）总由
 // 代码写进提示词，不依赖模型照抄。
 import { layersOf, OBJECT_COUNTS, planJsonSchema, plannedColors, planSchema, type ScenePlan } from "./plan.ts";
@@ -15,7 +15,7 @@ const EXPANSION = { name: "bead_scene_plan", max_output_tokens: 4_000 } as const
 
 /** Sampling knobs of an expansion request. */
 type Knobs = Pick<TextsGenerateRequest, "reasoning_effort" | "temperature">;
-/** `llm_expand`: reasoning low and no temperature (gpt-6-luna takes temperature only when effort is none, ADR-0042 §5). */
+/** `llm_expand`: reasoning low and no temperature (gpt-6-luna takes temperature only when effort is none, ADR-0019 §11). */
 const LOW_EFFORT: Knobs = { reasoning_effort: "low" };
 /** `llm_expand_t03` (tuning comparison): no reasoning, temperature 0.3. */
 const NO_REASONING_T03: Knobs = { reasoning_effort: "none", temperature: 0.3 };

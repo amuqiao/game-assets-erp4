@@ -1,6 +1,6 @@
-// Each game's text provider setting (ADR-0042 §6, ADR-0040 X1 / X2): read with its ETag, replaced with If-Match
+// Each game's text provider setting (ADR-0019 §12, ADR-0040 X1 / X2): read with its ETag, replaced with If-Match
 // (revision +1, audited as TEXT_SETTINGS_UPDATE), and frozen into a root's basis at admission. Same rules as the image
-// setting (ADR-0019 §1–§2), its own resource (ADR-0042 待讨论 2: two endpoints, one page section each).
+// setting (ADR-0019 §1–§2), its own resource (ADR-0019 §12: two endpoints, one page section each).
 import { AppError, type Audit, checkIfMatch, etagOf, type Tx } from "@erp4/platform";
 import type { z } from "zod";
 import type { FrozenTextProvider } from "../contract/index.ts";
@@ -87,7 +87,7 @@ export async function updateSettings(
 }
 
 /**
- * The provider and model to freeze into a root whose call closure reaches `texts.generate` (ADR-0042 §2): the game's
+ * The provider and model to freeze into a root whose call closure reaches `texts.generate` (ADR-0019 §9): the game's
  * setting; TEXT_PROVIDER_NOT_SET without one, TEXT_PROVIDER_NOT_CONFIGURED when its account is missing here,
  * TEXT_MODEL_UNKNOWN when the stored model left the dictionary.
  */

@@ -1,7 +1,7 @@
 // bead-bus2 主题 → 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：扩写用假供应商 `fake-schema`（按计划
 // schema 造的实例能过 V1–V6），生图用多色主体图 `fake-multi`（免费、确定）。登记主题 → 17×18 生成画作（扩写子 Job
 // `expand_1` → 每张候选一个可选生图子 Job，共用拼好的提示词；平台按 validate_content 建件、附报告，属性含画作特征与提示词
-// 策略）→ 凭证据重选（不再买图）→ 铺满尺寸收到白底单主体图时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。扩写编排（B2-0016
+// 策略）→ 凭证据重选（不再买图）→ 铺满尺寸收到白底单主体图时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。扩写编排（B2-0005 §3.2
 // §9）：第一轮不合格 → `expand_2` 带修正原因 → 成功；两轮都不合格 → BEAD_BUS2_PROMPT_INVALID 且没有提交生图；扩写不可用
 // → BEAD_BUS2_PROMPT_EXPAND_FAILED、不买图，人工重试只重新扩写后成功。规则本身在游戏的 unit 测；这里只证明链路接通与失败
 // 语义。
@@ -110,7 +110,7 @@ test("the FAKE providers: fake-multi draws; without a text provider art_generate
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  // Its call closure reaches texts.generate: even the template strategy needs the setting (B2-0016 §1).
+  // Its call closure reaches texts.generate: even the template strategy needs the setting (B2-0005 §3.2).
   const theme = await themeOf("未设置", "a red apple");
   for (const prompt_strategy of ["llm_expand", "template"]) {
     const refused = await call("POST", "/jobs", {
@@ -244,7 +244,7 @@ test("an image that does not fit the size fails the root, not retryable, saying 
   expect(done.failure.detail).toMatch(/^候选 1（[0-9a-f-]+）：画成了单主体留白图：四边主导色近白/);
 });
 
-describe("prompt expansion (B2-0016 §1, §7)", () => {
+describe("prompt expansion (B2-0005 §3.2, §3.7)", () => {
   const childrenOf = async (rootId: string) =>
     query<{ type: string; call_key: string; state: string; params: Json }>(
       "SELECT type, call_key, state, params FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",

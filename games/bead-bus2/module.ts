@@ -227,7 +227,7 @@ export const artwork = defineProduct({
     },
     integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
-    // 提示词来源（B2-0016 §4）：凭证据重选与导入的画作为 none，版本为空。
+    // 提示词来源（B2-0005 §3.8）：凭证据重选与导入的画作为 none，版本为空。
     {
       name: "prompt_strategy",
       title: "提示词策略",
@@ -445,7 +445,7 @@ export const themeRecord = defineJob({
 });
 
 /**
- * 生成画作（B2-0005 §3，B2-0016 §1，R36）：先按提示词策略准备提示词（默认大模型扩写：`texts.generate` 子 Job，不合格
+ * 生成画作（B2-0005 §3.2，R36）：先按提示词策略准备提示词（默认大模型扩写：`texts.generate` 子 Job，不合格
  * 再修正一次），再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。
  */
 export const artGenerate = defineJob({

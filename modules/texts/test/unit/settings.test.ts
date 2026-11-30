@@ -1,4 +1,4 @@
-// The text setting use cases (ADR-0042 §6) over an in-memory store: unset until saved (revision 0), If-Match, the
+// The text setting use cases (ADR-0019 §12) over an in-memory store: unset until saved (revision 0), If-Match, the
 // model checked against the provider, OPENAI refused without an account, revision +1 and the audit record; the
 // provider frozen at admission (TEXT_PROVIDER_NOT_SET / NOT_CONFIGURED / MODEL_UNKNOWN).
 import { AppError, type Audit, type AuditEntry, type Tx } from "@erp4/platform";
