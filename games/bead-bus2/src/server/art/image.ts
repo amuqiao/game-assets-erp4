@@ -1,7 +1,7 @@
-// 管线第 1–3 步（B2-0005 §3）：四边定背景主导色、全图按色差判背景、像素映射到调色板、按主体包围盒裁剪、格内投票。
-// 输入是 `@erp4/sdk/png` 解出的 RGBA8；同一张图得到同样的结果（只用确定的整数遍历顺序与固定的平局规则）。
+// 管线第 1–3 步（B2-0005 §4）：四边定背景主导色、全图按色差判背景、像素映射到调色板、取景（单主体按包围盒扩到预设
+// 宽高比，铺满取中心最大裁切框）、多切法切格投票与像素一致率。输入是 `@erp4/sdk/png` 解出的 RGBA8；同一张图得到同样
+// 的结果（只用确定的遍历顺序与固定的平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
-import { ARTWORK_SHORT_SIDE_MIN } from "../../shared/limits.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import { deltaE2000, hexOf, type Lab, PALETTE_LAB, rgbToLab } from "./color.ts";
 
@@ -15,6 +15,8 @@ export const EDGE_PURITY_MIN = 0.7;
 export const BACKGROUND_DELTA = 12;
 /** 与背景主导色色差低于它的调色板色不参与映射。 */
 export const EXCLUDE_DELTA = 20;
+/** 铺满构图：四边主导色占边缘达到它、且是品红或近白（或边缘透明）时，判「画成了单主体留白图」（Q5-3，暂定）。 */
+export const SCENE_EDGE_PURITY_MAX = 0.9;
 /** 主体（非背景像素）占画面的比例下限。 */
 export const SUBJECT_SHARE_MIN = 0.04;
 /** 投票时每格四边各内缩的比例。 */
@@ -73,7 +75,7 @@ export function excludedColors(background: Background): number[] {
   return PALETTE_LAB.flatMap((p, i) => (deltaE2000(lab, p) < EXCLUDE_DELTA ? [i] : []));
 }
 
-const labOfHex = (hex: string): Lab =>
+export const labOfHex = (hex: string): Lab =>
   rgbToLab(
     Number.parseInt(hex.slice(1, 3), 16),
     Number.parseInt(hex.slice(3, 5), 16),
@@ -89,10 +91,11 @@ export interface Labels {
 
 /**
  * 第 1 步后半与第 3 步的映射：透明或与主导色色差 ≤ 12 的像素是背景；其余像素取最近的参与映射的调色板色（平局取
- * 序号小的）。按精确颜色缓存，一张图里每种颜色只算一次。
+ * 序号小的）。`background` 为 null（铺满构图，不去背景）时只有透明像素是背景。按精确颜色缓存，一张图里每种颜色只算
+ * 一次。
  */
-export function labelImage(image: RgbaImage, background: Background, excluded: readonly number[]): Labels {
-  const bgLab = background.kind === "COLOR" ? labOfHex(background.hex) : null;
+export function labelImage(image: RgbaImage, background: Background | null, excluded: readonly number[]): Labels {
+  const bgLab = background?.kind === "COLOR" ? labOfHex(background.hex) : null;
   const allowed = PALETTE.map((_, i) => i).filter((i) => !excluded.includes(i));
   if (allowed.length === 0) throw new Error("every palette color is excluded");
   const cache = new Map<number, number>();
@@ -129,6 +132,7 @@ export function labelImage(image: RgbaImage, background: Background, excluded: r
   return { width, height, labels };
 }
 
+/** 整数像素矩形。 */
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -136,7 +140,15 @@ export interface Rect {
   readonly h: number;
 }
 
-/** 第 2 步：非背景像素的包围盒与像素数；没有主体时为 null。 */
+/** 取景框：像素坐标（像素 p 占 [p, p + 1)），可以是小数，可以伸出图外（图外的像素不参与投票与一致率）。 */
+export interface Frame {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** 第 2 步（留空）：非背景像素的包围盒与像素数；没有主体时为 null。 */
 export function subjectBox(labels: Labels): { box: Rect; pixels: number } | null {
   const { width, height } = labels;
   let [x0, y0, x1, y1, pixels] = [width, height, -1, -1, 0];
@@ -152,10 +164,21 @@ export function subjectBox(labels: Labels): { box: Rect; pixels: number } | null
   return x1 < 0 ? null : { box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, pixels };
 }
 
-/** 长边 `side` 格时网格的宽高：短边按比例取整，且 ≥ 4。 */
-export function gridSize(box: Rect, side: number): { width: number; height: number } {
-  const short = (a: number, b: number) => Math.max(ARTWORK_SHORT_SIDE_MIN, Math.round((side * a) / b));
-  return box.w >= box.h ? { width: side, height: short(box.h, box.w) } : { width: short(box.w, box.h), height: side };
+/** 第 2 步（留空）：主体包围盒以中心扩到 `width : height`（只扩不缩、不拉伸）。 */
+export function subjectFrame(box: Rect, width: number, height: number): Frame {
+  const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
+  const [w, h] =
+    box.w * height >= box.h * width ? [box.w, (box.w * height) / width] : [(box.h * width) / height, box.h];
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+/** 第 2 步（铺满）：图中心按 `width : height` 的最大裁切框。 */
+export function sceneFrame(imageWidth: number, imageHeight: number, width: number, height: number): Frame {
+  const [w, h] =
+    imageWidth * height >= imageHeight * width
+      ? [(imageHeight * width) / height, imageHeight]
+      : [imageWidth, (imageWidth * height) / width];
+  return { x: (imageWidth - w) / 2, y: (imageHeight - h) / 2, w, h };
 }
 
 /** 网格：行字符串，`.` 为空格，其余字符是调色板键。 */
@@ -165,41 +188,55 @@ export interface Grid {
   readonly rows: readonly string[];
 }
 
-/** 一格在包围盒里的像素范围 `[a, b)`（按格号等分）。 */
-const cellSpan = (index: number, cells: number, length: number): [number, number] => [
-  Math.floor((index * length) / cells),
-  Math.floor(((index + 1) * length) / cells),
-];
+/** 亚格平移（暂定 3 × 3 种，1/3 格步长），以格宽 / 格高的三分之一计；不平移的一种排第一。 */
+export const CUT_SHIFTS: readonly (readonly [number, number])[] = [0, -1, 1].flatMap((dy) =>
+  [0, -1, 1].map((dx) => [dx, dy] as const),
+);
 
-/** 内缩后的范围；内缩后为空时用整格。 */
-function inset([a, b]: [number, number]): [number, number] {
-  const m = Math.floor((b - a) * CELL_INSET);
-  return b - a - 2 * m > 0 ? [a + m, b - m] : [a, b];
+/** 平移后的取景框（`shift` 以 1/3 格计）。 */
+export function shiftFrame(frame: Frame, width: number, height: number, [dx, dy]: readonly [number, number]): Frame {
+  return { ...frame, x: frame.x + (dx * frame.w) / width / 3, y: frame.y + (dy * frame.h) / height / 3 };
+}
+
+/** 中心落在 `[a, b)` 里、且在 `[0, limit)` 内的像素下标范围 `[p0, p1)`。 */
+function pixelSpan(a: number, b: number, limit: number): [number, number] {
+  return [Math.max(0, Math.ceil(a - 0.5)), Math.min(limit, Math.ceil(b - 0.5))];
+}
+
+/** 一格（第 `index` 格，共 `cells` 格）在取景框一条边上的像素范围；`inset` 为真时四边各内缩 20%（内缩后没有像素用整格）。 */
+function cellPixels(origin: number, length: number, index: number, cells: number, limit: number, inset: boolean) {
+  const size = length / cells;
+  const [a, b] = [origin + index * size, origin + (index + 1) * size];
+  if (inset) {
+    const m = size * CELL_INSET;
+    const [p0, p1] = pixelSpan(a + m, b - m, limit);
+    if (p1 > p0) return [p0, p1] as const;
+  }
+  return pixelSpan(a, b, limit);
 }
 
 /**
- * 第 3 步的投票：每格内缩 20% 后，背景过半为空格，否则取各像素调色板色的众数（平局取序号小的）。包围盒任一边的像素
- * 少于格数时切不出这个网格，返回 null。
+ * 第 3 步的投票：每格内缩 20% 后（只数图内像素），背景过半为空格，否则取各像素调色板色的众数（平局取序号小的）；一格
+ * 里没有图内像素时为空格。
  */
-export function voteGrid(labels: Labels, box: Rect, width: number, height: number): Grid | null {
-  if (box.w < width || box.h < height) return null;
+export function voteGrid(labels: Labels, frame: Frame, width: number, height: number): Grid {
   const rows: string[] = [];
   const counts = new Array<number>(PALETTE.length).fill(0);
   for (let cy = 0; cy < height; cy++) {
-    const [ya, yb] = inset(cellSpan(cy, height, box.h));
+    const [ya, yb] = cellPixels(frame.y, frame.h, cy, height, labels.height, true);
     let row = "";
     for (let cx = 0; cx < width; cx++) {
-      const [xa, xb] = inset(cellSpan(cx, width, box.w));
+      const [xa, xb] = cellPixels(frame.x, frame.w, cx, width, labels.width, true);
       counts.fill(0);
-      let empty = 0;
+      let [empty, total] = [0, 0];
       for (let y = ya; y < yb; y++)
         for (let x = xa; x < xb; x++) {
-          const label = labels.labels[(box.y + y) * labels.width + box.x + x] as number;
+          const label = labels.labels[y * labels.width + x] as number;
+          total += 1;
           if (label < 0) empty += 1;
           else counts[label] = (counts[label] as number) + 1;
         }
-      const total = (yb - ya) * (xb - xa);
-      if (empty * 2 > total) {
+      if (total === 0 || empty * 2 > total) {
         row += EMPTY_CELL;
         continue;
       }
@@ -213,24 +250,26 @@ export function voteGrid(labels: Labels, box: Rect, width: number, height: numbe
 }
 
 /**
- * 保真分（只进报告，B2-0005 §4）：包围盒内像素的类与其所在格一致的比例（背景像素落在空格算一致）；`recolor` 是
- * 合并后的调色板序号映射。
+ * 像素一致率（保真分，v1 口径，B2-0005 §4）：取景框内的图内像素里，类（经 `recolor` 换成合并后的颜色）与其所在格
+ * 一致的比例；背景像素落在空格算一致。`recolor` 是调色板序号映射（不合并时为恒等）。
  */
-export function agreement(labels: Labels, box: Rect, grid: Grid, recolor: readonly number[]): number {
+export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[]): number {
   const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
-  let same = 0;
+  let [same, total] = [0, 0];
   for (let cy = 0; cy < grid.height; cy++) {
-    const [ya, yb] = cellSpan(cy, grid.height, box.h);
+    const [ya, yb] = cellPixels(frame.y, frame.h, cy, grid.height, labels.height, false);
     for (let cx = 0; cx < grid.width; cx++) {
-      const [xa, xb] = cellSpan(cx, grid.width, box.w);
+      const [xa, xb] = cellPixels(frame.x, frame.w, cx, grid.width, labels.width, false);
       const cell = (grid.rows[cy] as string)[cx] as string;
       const want = cell === EMPTY_CELL ? -1 : (keyIndex.get(cell) as number);
       for (let y = ya; y < yb; y++)
         for (let x = xa; x < xb; x++) {
-          const label = labels.labels[(box.y + y) * labels.width + box.x + x] as number;
+          const label = labels.labels[y * labels.width + x] as number;
+          total += 1;
           if ((label < 0 ? -1 : (recolor[label] as number)) === want) same += 1;
         }
     }
   }
-  return same / (box.w * box.h);
+  if (total === 0) throw new Error("agreement: the frame covers no pixel of the image");
+  return same / total;
 }
