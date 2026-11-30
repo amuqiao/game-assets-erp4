@@ -221,6 +221,11 @@ describe("readings", () => {
       exact: false,
       readings: { dockPressure: null, safeShare: null, critical: null, decisions: null },
     });
+    // The unknown readings say which reading, where, and which budget.
+    expect(known.status === "SOLVED" && known.unknown).toEqual([
+      "车位压力：D = 1 的求解用完 0 节点预算仍未判出可解与否",
+      "关键步数、安全占比：首选获胜线第 1 步有分支用完 0 节点预算仍未判出胜负",
+    ]);
     // Seven stacked colours in one column, top colour first: six cars park before the bottom colour arrives.
     const dead = level(["a", "b", "c", "d", "e", "f", "g"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
     expect(quickReadings(boardOf(dead)).status).toBe("UNSOLVABLE");
@@ -236,7 +241,9 @@ describe("readings", () => {
     if (limited.status !== "SOLVED") throw new Error(limited.status);
     expect(limited.readings.pRandExact).toBe(false);
     expect(limited.readings.states).toBeNull();
-    expect(limited.exact).toBe(false);
+    // readings exactness covers the structural readings only; Monte Carlo is flagged by pRandExact alone.
+    expect(limited.exact).toBe(true);
+    expect(limited.unknown).toEqual([]);
     const core = coreOf(small(3));
     expect(limited.readings.pRand).toBe(rollouts(core, core.initial(), 64, 5));
   });

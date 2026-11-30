@@ -468,6 +468,30 @@ describe("failures", () => {
     ]);
   });
 
+  test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
+    const reason = "第 0 个起点的基础关快档读数说不清：车位压力：D = 1 的求解用完 20000 节点预算仍未判出可解与否";
+    const unknown = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+        : result,
+    );
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unknown }));
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_READINGS_UNKNOWN",
+      `2 个候选的基础关快档读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
+    ]);
+    // Mixed with an unbuildable candidate it stays BASE_UNBUILDABLE.
+    const mixed = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? result.index === 0
+          ? { index: 0, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+          : { index: result.index, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 }
+        : result,
+    );
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    expect(other.code).toBe("BEAD_BUS2_BASE_UNBUILDABLE");
+  });
+
   test("every built candidate breaks a hard constraint: BEAD_BUS2_CONSTRAINT_UNMET naming it", async () => {
     const violating = rewrite((child, result) =>
       child.type === "bead_bus2.level_build" ? { ...result, violations: ["盲发 3 > blind_max 0"] } : result,

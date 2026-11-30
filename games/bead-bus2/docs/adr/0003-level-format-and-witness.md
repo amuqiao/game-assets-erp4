@@ -90,7 +90,8 @@
 | 指标 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写 |
 | | `critical`、`traps`、`blind_steps`、`decisions` | INTEGER | 关键步数、陷阱数、盲发步数、决策点数 |
 | | `safe_share`、`p_greedy`、`p_rand` | DECIMAL（0–1） | 安全占比、可见贪心胜率、随机胜率 |
-| | `readings_exact` | BOOLEAN | 指标是否全部精确（否则含蒙特卡洛或预算内未知） |
+| | `readings_exact` | BOOLEAN | 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；不看随机胜率（P1.5，RS-03 §3.4：30×32 起随机胜率几乎总是蒙特卡洛，结构读数其实精确） |
+| | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛（P1.5 新增） |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
 | | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
 | | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |

@@ -7,6 +7,9 @@
 //         盲发 ≤ 上限。快档读数有未知 → 撤回（预算用完）。损失不升即接受（严格下降清耐心，持平计耐心）。
 //   撤回：恢复、记禁忌 (操作, 车, 位置)、该操作 k_max 减半（下限 1）、计耐心。
 //   停止：L = 0 即停；连续 P 次未严格下降 → 换下一个起点；评估总数达上限 → 交出全部起点中损失最小者（同损失先到者）。
+//         某个起点的基础关快档读数说不清（预算用完）→ 立即交出：已有起点的最好者，没有就 `READINGS_UNKNOWN`（详情写哪个
+//         读数、卡在哪、多少预算）。基础关是该排布最易的起点，它都判不清，后面的起点同样大概率判不清（RS-03 §3.4：火箭
+//         升空 60 个起点白跑约 8 分钟）。
 // 一切随机取自候选子流（`STREAMS.layout` / `STREAMS.ops`），同输入逐字节同输出。
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
@@ -136,10 +139,12 @@ export function harden(input: HardenInput): HardenResult {
   let evaluations = 0;
   let best: { ev: Evaluated; start: number; baseLoss: number } | null = null;
   let starts = 0;
-  let unknownBases = 0;
+  let unknownBase: string | null = null;
   // 同一候选的各次评估共用胜负表与车位压力起点（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
 
+  /** 最近一次读数说不清的原因。 */
+  let unknownDetail = "";
   const evaluate = (arr: Arrangement): Evaluated | "UNKNOWN" | "CONSTRAINT" => {
     const board = new Board(geometry, arr.columns());
     const witness = arr.witness();
@@ -148,7 +153,10 @@ export function harden(input: HardenInput): HardenResult {
     if (r.status !== "SOLVED") throw new Error(`harden: a level whose witness wins reads as ${r.status}`);
     const values = { dock_pressure: r.readings.dockPressure, critical: r.readings.critical };
     const loss = lossOf(values, targets, spec, "quick", cars);
-    if (loss.loss === null) return "UNKNOWN";
+    if (loss.loss === null) {
+      unknownDetail = r.unknown.join("；");
+      return "UNKNOWN";
+    }
     return { arr, readings: r.readings, loss, value: loss.loss };
   };
 
@@ -172,22 +180,14 @@ export function harden(input: HardenInput): HardenResult {
       continue;
     }
     const first = evaluate(Arrangement.of(base.columns, base.witness));
-    if (first === "UNKNOWN" || first === "CONSTRAINT") {
-      unknownBases++;
-      trace.push(
-        step(
-          evaluations,
-          start,
-          "BASE",
-          null,
-          0,
-          false,
-          first === "UNKNOWN" ? "BUDGET_EXHAUSTED" : "CONSTRAINT",
-          null,
-          false,
-        ),
-      );
+    if (first === "CONSTRAINT") {
+      trace.push(step(evaluations, start, "BASE", null, 0, false, "CONSTRAINT", null, false));
       continue;
+    }
+    if (first === "UNKNOWN") {
+      trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, false));
+      unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${unknownDetail}`;
+      break;
     }
     const baseLoss = first.value;
     trace.push(step(evaluations, start, "BASE", null, 0, true, null, baseLoss, false));
@@ -276,7 +276,7 @@ export function harden(input: HardenInput): HardenResult {
   if (found === null)
     return {
       status: "READINGS_UNKNOWN",
-      detail: `${unknownBases} 个起点的基础关快档读数都说不清（预算用完或违反盲发上限）`,
+      detail: unknownBase ?? `${starts} 个起点的基础关都违反盲发上限（blind_max ${spec.blindMax}）`,
       evaluations,
     };
   const { ev } = found;

@@ -61,6 +61,7 @@ describe("game", () => {
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
+      "BEAD_BUS2_READINGS_UNKNOWN",
       "BEAD_BUS2_CONSTRAINT_UNMET",
     ]);
     for (const error of beadBus2Game.errors ?? [])
@@ -143,6 +144,7 @@ describe("products", () => {
       "p_greedy",
       "p_rand",
       "readings_exact",
+      "p_rand_exact",
       "spec_hit",
       "loss",
       "unreachable_policy",
@@ -235,6 +237,7 @@ describe("jobs", () => {
         "BEAD_BUS2_SPEC_INVALID",
         "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
         "BEAD_BUS2_BASE_UNBUILDABLE",
+        "BEAD_BUS2_READINGS_UNKNOWN",
         "BEAD_BUS2_CONSTRAINT_UNMET",
       ],
       steps: [

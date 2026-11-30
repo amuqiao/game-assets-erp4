@@ -214,6 +214,18 @@ describe("harden", () => {
     expect(r.constraints.ok).toBe(true);
   });
 
+  test("base readings unknown: the candidate is handed over at once, naming the reading and the budget", () => {
+    const input = setup("s24x28", specPreset("dock3"), 7n);
+    const r = harden({ ...input, limits: { evaluations: 30, quickBudget: 0 } });
+    expect(r).toEqual({
+      status: "READINGS_UNKNOWN",
+      // The base witness wins with one dock, so dock pressure is known; the line's branches are not.
+      detail:
+        "第 0 个起点的基础关快档读数说不清：关键步数、安全占比：首选获胜线第 1 步有分支用完 0 节点预算仍未判出胜负",
+      evaluations: 1,
+    });
+  });
+
   test("a candidate whose base cannot be built is BASE_UNBUILDABLE (candidate level)", () => {
     const spec = resolveSpec(specPreset("dock3"), "s17x18");
     const r = harden({

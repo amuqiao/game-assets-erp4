@@ -85,6 +85,13 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "BEAD_BUS2_READINGS_UNKNOWN",
+    status: null,
+    title: "全部候选的基础关读数都说不清",
+    hint: "看失败详情是哪个读数、在哪个车位数或哪一步、用完多少节点预算；换排布策略、换画作或调大单车上限（车少的关好判）；同参数重试结果相同",
+    retryable: false,
+  },
+  {
     code: "BEAD_BUS2_CONSTRAINT_UNMET",
     status: null,
     title: "全部候选都违反硬约束",
@@ -345,7 +352,10 @@ export const level = defineProduct({
     optional(integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX, { description: INFORMATION })),
     optional(decimal("p_greedy", "可见贪心胜率", 0, 1, { description: INFORMATION })),
     optional(decimal("p_rand", "随机胜率", 0, 1)),
-    boolean("readings_exact", "读数精确"),
+    boolean("readings_exact", "结构读数精确", {
+      description: "车位压力、关键步数、安全占比、决策点数、盲发步数都已知（随机胜率另见 p_rand_exact）",
+    }),
+    boolean("p_rand_exact", "随机胜率精确", { description: "随机胜率来自全枚举；否则是蒙特卡洛估计" }),
     // 规格
     boolean("spec_hit", "命中规格", { key: true }),
     decimal("loss", "到规格的损失", 0, undefined),
@@ -456,6 +466,7 @@ export const levelMake = defineJob({
     "BEAD_BUS2_SPEC_INVALID",
     "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
     "BEAD_BUS2_BASE_UNBUILDABLE",
+    "BEAD_BUS2_READINGS_UNKNOWN",
     "BEAD_BUS2_CONSTRAINT_UNMET",
   ],
   params: LevelMakeParams,

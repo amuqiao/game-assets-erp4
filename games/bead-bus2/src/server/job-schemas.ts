@@ -292,6 +292,6 @@ export const LevelMeasureResult = z.strictObject({
   /** 求解三态；不是 SOLVED 时没有读数（不给部分值）。 */
   status: z.enum(["SOLVED", "UNSOLVABLE", "BUDGET_EXHAUSTED"]),
   readings: PreciseWire.nullable(),
-  /** 读数是否全部精确（含随机胜率来自全枚举）。 */
+  /** 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；随机胜率另见 `p_rand_exact`。 */
   exact: z.boolean(),
 });

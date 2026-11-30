@@ -52,7 +52,18 @@ export interface PreciseReadings extends StructuralReadings {
 }
 
 export type ReadingsResult<R> =
-  | { readonly status: "SOLVED"; readonly readings: R; readonly exact: boolean; readonly nodes: number }
+  | {
+      readonly status: "SOLVED";
+      readonly readings: R;
+      /**
+       * 结构读数（车位压力、关键步数、安全占比、决策点数；精测再加盲发）全部已知。随机胜率精确与否另记
+       * `pRandExact`，不进这里（RS-03 §3.4 第 6 条：30×32 起几乎总是蒙特卡洛，结构读数其实精确）。
+       */
+      readonly exact: boolean;
+      readonly nodes: number;
+      /** 说不清的读数与原因（哪个读数、卡在哪、多少预算）；全部已知为空。 */
+      readonly unknown: readonly string[];
+    }
   | { readonly status: "UNSOLVABLE"; readonly nodes: number }
   | { readonly status: "BUDGET_EXHAUSTED"; readonly nodes: number };
 
@@ -79,8 +90,8 @@ export function quickReadings(board: Board, options: QuickOptions = {}): Reading
   const budget = options.nodeBudget ?? NODE_BUDGET.quick;
   const line = structural(board, budget, options.witness, false, options.memo);
   if (line.status !== "SOLVED") return line;
-  const { readings, nodes } = line;
-  return { status: "SOLVED", readings, exact: allKnown(readings), nodes };
+  const { readings, nodes, unknown } = line;
+  return { status: "SOLVED", readings, exact: allKnown(readings), nodes, unknown };
 }
 
 /** 精测：快档全部 + 盲发、陷阱、可见贪心、随机胜率（B2-0008 §4）。 */
@@ -116,8 +127,14 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
   return {
     status: "SOLVED",
     readings,
-    exact: allKnown(readings) && pRandExact,
+    exact: allKnown(line.readings) && line.blindSteps !== null,
     nodes: line.nodes + greedy.nodes,
+    unknown: [
+      ...line.unknown,
+      ...(line.blindSteps === null ? ["盲发步数：首选获胜线没走完"] : []),
+      ...(line.traps === null && line.blindSteps !== null ? ["陷阱数：首选获胜线上有分支未判出胜负"] : []),
+      ...(greedy.status === "KNOWN" ? [] : [`可见贪心胜率：用完 ${budget} 节点预算`]),
+    ],
   };
 }
 
