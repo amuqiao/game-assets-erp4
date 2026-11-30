@@ -1,5 +1,6 @@
-// 画作的两个 Job 的执行体（B2-0005 §3，R35）：`art_generate` 买 2 挑 1（两个可选的生图子 Job → 读证据 → 步骤 `assess`
-// 跑管线 → 挑选 → 落件），`art_select` 凭已买证据重跑同一条管线（免费）。声明在 `module.ts`。
+// 画作的两个 Job 的执行体（B2-0005 §3，R35、R36）：`art_generate` 买 `candidates` 张（默认 2，1–4；每张一个可选的生图
+// 子 Job → 读证据 → 步骤 `assess` 跑管线 → 挑选 → 落件；1 张时不挑、准入不过即失败），`art_select` 凭已买证据重跑同一
+// 条管线（免费）。声明在 `module.ts`。
 import type { GameContext, OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
@@ -8,8 +9,8 @@ import { type Assessment, artPrompt, assessImage, chooseCandidate } from "./pipe
 import { artworkReport, type CandidateReport, rejectionDetail, reportFile } from "./report.ts";
 import { type ArtSize, artSizeByKey } from "./sizes.ts";
 
-/** 两个候选子 Job 的调用键（B2-0005 §3）。 */
-export const CANDIDATE_KEYS = ["candidate_1", "candidate_2"] as const;
+/** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
+export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
 export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "low" }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
@@ -58,12 +59,13 @@ export async function runArtGenerate(
   const size = artSizeByKey(params.size);
   const theme = themeFieldsOf((await ctx.readInput("theme")).content);
   const prompt = artPrompt(theme.subject_en, theme.style_hint, size);
-  for (const key of CANDIDATE_KEYS)
+  const keys = candidateKeys(params.candidates);
+  for (const key of keys)
     await ctx.submitChild(key, "images.generate", { prompt, ...imageRequest(size) }, { required: false });
-  const { children } = await ctx.awaitChildren(CANDIDATE_KEYS);
+  const { children } = await ctx.awaitChildren(keys);
   const bought: { name: string; id: string }[] = [];
   const failures: string[] = [];
-  CANDIDATE_KEYS.forEach((key, index) => {
+  keys.forEach((key, index) => {
     const child = children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {

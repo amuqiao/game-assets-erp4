@@ -1,8 +1,15 @@
 // 规格的 Job 边界合同（B2-0008 §3）：zod 只管形状（字段、类型、未知字段、`by_size` 的键），语义校验（区间、值域、
 // 已登记的排布、P1 不支持机制……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
 // `BEAD_BUS2_SPEC_INVALID`。
-import { z } from "@erp4/sdk";
-import { checkSpec, SIZE_KEYS, type SpecInput, type SpecProblem, UNREACHABLE_POLICIES } from "../shared/index.ts";
+import { choice, z } from "@erp4/sdk";
+import { checkSpec, SIZE_KEYS, SPEC_PRESETS, type SpecInput, type SpecProblem, specPreset } from "../shared/index.ts";
+
+/** 不可达策略（R19），选项带中文说明；首版只实现 `nearest`，另两种选中即 `BEAD_BUS2_SPEC_INVALID`。 */
+export const UnreachablePolicy = choice({
+  nearest: "nearest：跑满候选，产出离规格最近的关并标未命中",
+  reject: "reject：拒绝生产（尚未实现）",
+  downgrade: "downgrade：降到画作达得到的车位压力（尚未实现）",
+});
 
 const Interval = z.tuple([z.number(), z.number()]);
 const MetricIntervals = z.strictObject({
@@ -34,9 +41,9 @@ export const SpecParams = z.strictObject({
     layout: z.string().nullable().meta({ title: "排布策略", description: "不填为 peel_round_robin" }),
     blind_max: z.number().nullable().meta({ title: "盲发上限", description: "不填不约束" }),
     mechanisms: z.strictObject({ freeze: Interval, pair: Interval, mystery: Interval, tunnel: Interval }),
-    mechanism_use: z.enum(["normal", "teach"]),
+    mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }),
   }),
-  on_unreachable: z.enum(UNREACHABLE_POLICIES as unknown as ["nearest", "reject", "downgrade"]),
+  on_unreachable: UnreachablePolicy,
   targets: MetricIntervals,
   tolerance: MetricNumbers.optional(),
   weights: MetricNumbers.optional(),
@@ -72,3 +79,10 @@ export function parseSpec(value: unknown): SpecRead {
   const problems = checkSpec(spec);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, spec };
 }
+
+/** 规格参数：预设名（B2-0008 §3 预设表）或内联规格对象（Q10-1）。 */
+export const SpecPresetKey = choice(Object.fromEntries(SPEC_PRESETS.map((s) => [s.key, `${s.key}：${s.title}`])));
+export const SpecArg = z.union([SpecPresetKey, SpecParams]);
+
+/** 规格参数 → 规格对象（预设名取预设表里的那一份）。 */
+export const specOf = (arg: z.output<typeof SpecArg>): SpecInput => (typeof arg === "string" ? specPreset(arg) : arg);

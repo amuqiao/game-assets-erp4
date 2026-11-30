@@ -1,6 +1,6 @@
-// 主题与画作的 Job（B2-0004、B2-0005 §1、§3、§6）：登记主题与预设、买 2 挑 1（两个可选生图子 Job、按预设尺寸的提示词与
-// 画布、步骤 assess、按「颜色数 → 保真分 → 序号」挑选、报告）、买不到与花费不明、都不准入时逐张写明、凭证据重选、原件
-// 校验（规范 PNG、尺寸、透明规则、属性一致）与确定性。
+// 主题与画作的 Job（B2-0004、B2-0005 §1、§3、§6，R36）：登记主题与预设、买 candidates 张挑 1（默认 2；每张一个可选生图
+// 子 Job、按预设尺寸的提示词与画布、步骤 assess、按「颜色数 → 保真分 → 序号」挑选、报告；1 张时不挑、准入不过即失败）、
+// 买不到与花费不明、都不准入时逐张写明、凭证据重选、原件校验（规范 PNG、尺寸、透明规则、属性与特征一致）与确定性。
 
 import { readFileSync } from "node:fs";
 import { REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
@@ -8,6 +8,8 @@ import { encodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
 import { artGenerate, artSelect, artwork, beadBus2Game, theme, themeRecord } from "../../module.ts";
 import {
+  artSizeByKey,
+  artworkAttributes,
   artworkPng,
   readArtworkPng,
   THEME_PRESETS,
@@ -25,6 +27,19 @@ const reportOf = (bytes: Uint8Array | undefined) =>
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 const strawberry = () => fixture("subject-strawberry-17x18.png");
+const FEATURE_NAMES = [
+  "layers",
+  "occluded_colors",
+  "occluded_cars",
+  "max_occlusion",
+  "dependency_cycles",
+  "ceiling_dock",
+] as const;
+/** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
+const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
+  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
+  return Object.fromEntries(FEATURE_NAMES.map((name) => [name, all[name]]));
+};
 
 describe("theme", () => {
   test("theme_record writes the theme: attributes and JSON content agree, style hint optional", async () => {
@@ -72,15 +87,16 @@ describe("theme", () => {
   });
 });
 
-describe("art_generate: buy 2 pick 1", () => {
+describe("art_generate: buy candidates (default 2), pick 1", () => {
   const run = (
     outcomes: Record<string, ReturnType<typeof succeeded>>,
     evidences: ReturnType<typeof evidence>[],
     size = "s17x18",
+    candidates?: number,
   ) =>
     runOrchestrated(
       artGenerate,
-      { size },
+      { size, ...(candidates === undefined ? {} : { candidates }) },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children: outcomes },
     );
 
@@ -120,9 +136,11 @@ describe("art_generate: buy 2 pick 1", () => {
       "colors",
       "accent_colors",
       "min_color_beads",
+      ...FEATURE_NAMES,
       "fidelity",
     ]);
     expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
+    expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
     expect(attributeProblems(artwork, item?.attributes ?? {})).toEqual([]);
     expect(item?.content.media_type).toBe("image/png");
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
@@ -178,6 +196,34 @@ describe("art_generate: buy 2 pick 1", () => {
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
     expect(report.blocks.filter((b) => b.kind === "SECTION")).toHaveLength(1);
+  });
+
+  test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
+    const one = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", strawberry())], "s17x18", 1);
+    expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
+    expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
+    expect(reportOf(one.output.items[0]?.report?.bytes).blocks.filter((b) => b.kind === "SECTION")).toHaveLength(1);
+    await expect(
+      run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
+    ).rejects.toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: expect.stringMatching(/^候选 1（ev-1）：背景不是纯色：/),
+    });
+  });
+
+  test("candidates = 3 buys three images, each an optional child; the best admitted is kept", async () => {
+    const three = await run(
+      { candidate_1: succeeded("1"), candidate_2: succeeded("2"), candidate_3: succeeded("3") },
+      [evidence("ev-1", strawberry()), evidence("ev-2", gradient()), evidence("ev-3", snowman())],
+      "s17x18",
+      3,
+    );
+    expect(three.submitted.map((c) => [c.callKey, c.required])).toEqual([
+      ["candidate_1", false],
+      ["candidate_2", false],
+      ["candidate_3", false],
+    ]);
+    expect(three.output.items[0]?.attributes).toMatchObject({ colors: 4 });
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {
@@ -313,8 +359,15 @@ describe("artwork content", () => {
       accent_colors: 0,
       min_color_beads: 336,
       fidelity: 0.97,
+      ...featuresOf(scene, "s24x28"),
     };
     expect(validateArtworkContent(artworkPng(scene), attrs)).toEqual([]);
+    // The features are measured on the picture (default Smax of the preset, S4) and must agree too.
+    const ceiling = Number(featuresOf(scene, "s24x28").ceiling_dock);
+    const wrong = ceiling === 1 ? 2 : 1;
+    expect(validateArtworkContent(artworkPng(scene), { ...attrs, ceiling_dock: wrong })).toEqual([
+      `属性 ceiling_dock 为 ${wrong}，画作实际为 ${ceiling}`,
+    ]);
     expect(validateArtworkContent(artworkPng(scene), { ...attrs, size: "s20x20" })).toEqual([
       "属性 size 为 s20x20，不是预设尺寸",
     ]);
@@ -322,16 +375,21 @@ describe("artwork content", () => {
       "原件 24×28，预设 s17x18 是 17×18",
     ]);
     const holed = { ...scene, rows: [`.${"u".repeat(23)}`, ...scene.rows.slice(1)] };
-    expect(validateArtworkContent(artworkPng(holed), attrs)).toEqual([
+    expect(validateArtworkContent(artworkPng(holed), { ...attrs, ...featuresOf(holed, "s24x28") })).toEqual([
       "铺满构图不允许空格（透明像素），原件有 1 格",
       "属性 beads 为 672，画作实际为 671",
       "属性 min_color_beads 为 336，画作实际为 335",
     ]);
     // A color with fewer beads than Smax 24 is an accent; the counts must agree with the picture.
     const accent = { ...scene, rows: [`j${"u".repeat(23)}`, ...scene.rows.slice(1)] };
-    expect(validateArtworkContent(artworkPng(accent), { ...attrs, colors: 3, min_color_beads: 1 })).toEqual([
-      "属性 accent_colors 为 0，画作实际为 1",
-    ]);
+    expect(
+      validateArtworkContent(artworkPng(accent), {
+        ...attrs,
+        colors: 3,
+        min_color_beads: 1,
+        ...featuresOf(accent, "s24x28"),
+      }),
+    ).toEqual(["属性 accent_colors 为 0，画作实际为 1"]);
     // A single subject may leave cells empty; there is no re-admission against a target (R28).
     const subject = {
       width: 17,
@@ -348,6 +406,7 @@ describe("artwork content", () => {
         colors: 1,
         accent_colors: 0,
         min_color_beads: 153,
+        ...featuresOf(subject, "s17x18"),
       }),
     ).toEqual([]);
   });

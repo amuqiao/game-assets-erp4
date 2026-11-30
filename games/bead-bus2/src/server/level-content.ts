@@ -11,10 +11,9 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
   return { bytes: encoder.encode(levelJson(level)), media_type: LEVEL_MEDIA_TYPE };
 }
 
-/**
- * 件属性里必须与原件一致的量（B2-0003 §4 ★ 项的子集：v1 关卡产品已声明的那几个；其余 ★ 项随出关编排段扩充产品属性）。
- */
-export const LEVEL_FACT_NAMES: readonly (keyof LevelFacts)[] = [
+/** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量、机制计数、`teach_ok`、`base_blind`；`mechanisms` 另按列表核对。 */
+export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms">[] = [
+  "size",
   "width",
   "height",
   "beads",
@@ -22,8 +21,34 @@ export const LEVEL_FACT_NAMES: readonly (keyof LevelFacts)[] = [
   "cars",
   "columns",
   "max_seats",
+  "min_seats",
   "mean_seats",
+  "mech_freeze",
+  "mech_pair",
+  "mech_mystery",
+  "mech_tunnel",
+  "mech_kinds",
+  "mech_total",
+  "teach_ok",
+  "base_blind",
 ];
+
+/** 件属性与原件推出的 ★ 项不一致之处（中文，一条一句）。 */
+export function factMismatches(attributes: AttributeValues, facts: LevelFacts): string[] {
+  const problems = LEVEL_FACT_NAMES.flatMap((name) =>
+    attributes[name] === facts[name] ? [] : [`属性 ${name} 为 ${String(attributes[name])}，原件实际为 ${facts[name]}`],
+  );
+  const listed = attributes.mechanisms;
+  const same =
+    Array.isArray(listed) &&
+    listed.length === facts.mechanisms.length &&
+    listed.every((m, i) => m === facts.mechanisms[i]);
+  if (!same)
+    problems.push(
+      `属性 mechanisms 为 ${JSON.stringify(listed ?? null)}，原件实际为 ${JSON.stringify(facts.mechanisms)}`,
+    );
+  return problems;
+}
 
 /**
  * 内容校验：严格读取（结构、合法性、见证重放，一次报全），再核对件属性与原件一致。`palette` 是全游戏调色板的
@@ -42,8 +67,5 @@ export function validateLevelContent(
   }
   const read = readLevelText(text, palette);
   if (!read.ok) return read.problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`));
-  const facts = levelFacts(read.level);
-  return LEVEL_FACT_NAMES.flatMap((name) =>
-    attributes[name] === facts[name] ? [] : [`属性 ${name} 为 ${String(attributes[name])}，原件实际为 ${facts[name]}`],
-  );
+  return factMismatches(attributes, levelFacts(read.level));
 }

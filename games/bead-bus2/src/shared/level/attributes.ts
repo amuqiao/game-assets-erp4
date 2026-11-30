@@ -92,7 +92,11 @@ export interface ProductionFacts {
   /** 构造基础关所用的排布策略（R33）。 */
   readonly layout: string;
   /** 准入时由种子抽到的目标点（R32）；规格没写的指标不出现。 */
-  readonly targets: { readonly dock_pressure?: number; readonly safe_share?: number; readonly critical?: number };
+  readonly targets: {
+    readonly dock_pressure?: number | undefined;
+    readonly safe_share?: number | undefined;
+    readonly critical?: number | undefined;
+  };
   /** 车位压力估计（B2-0006 §4，按合并到 N 后的网格与规格 Smax 算）。 */
   readonly ceilingDock: number;
 }

@@ -1,88 +1,62 @@
-// 难度档（v1，B2-0008 §1、§3，暂定值）：量的硬约束与三个判档指标的区间。v2 档位改为阶梯条件（B2-0011），随 C 段重写；画作准入、
-// 出关派生与关卡产品的默认档位阶梯读这同一张表，校准后只改这里。
+// 产品档位的默认阶梯（B2-0011 §1，暂定）：档位是关卡件的分级，由平台阶梯在建件时按属性判定（ADR-0023 §4），可在工作台
+// 运行时修改并试算；这里只是代码默认（`default_grades`）。从上到下取第一个满足的档；组间或、组内且。定档只用结构指标
+// （车位压力、安全占比、关键步数）与机制计数，信息指标只记录（R4）。`dock_pressure` 未知（属性缺失）的关条件不成立，
+// 自然落 UNGRADED。条件与平台 `Condition` 同形（这里不依赖 SDK，服务端原样交给阶梯声明）。
 
-/** 闭区间。 */
-export interface Span {
-  readonly min: number;
-  readonly max: number;
-}
+export type TierId = "teach" | "challenge" | "casual" | "intro";
 
-/** 至少给出一端的区间（判档指标用）。 */
-export interface Bound {
-  readonly min?: number;
-  readonly max?: number;
-}
-
-export type TierId = "intro" | "casual" | "challenge";
-
-/** 一种列数下允许的车数（挑战档 4 列时车数 ≤ 30，B2-0008 §1）。 */
-export interface TierShape {
-  readonly columns: Span;
-  readonly cars: Span;
-}
+/** 一个属性条件（平台 `Condition` 的子集：等值与数值区间）。 */
+export type TierCondition =
+  | { readonly attribute: string; readonly op: "EQ"; readonly value: number | boolean }
+  | {
+      readonly attribute: string;
+      readonly op: "RANGE";
+      readonly value: { readonly min?: number; readonly max?: number };
+    };
 
 export interface Tier {
   readonly id: TierId;
   readonly title: string;
-  readonly colors: Span;
-  /** 列数与车数的组合；车数、列数的总区间由它推出。 */
-  readonly shapes: readonly TierShape[];
-  /** 座位硬区间：派生时每辆车都在区间内。 */
-  readonly seats: Span;
-  readonly pGreedy: Bound;
-  readonly pRand: Bound;
-  readonly critical: Bound;
+  /** 组间或、组内且。 */
+  readonly groups: readonly (readonly TierCondition[])[];
 }
 
+const eq = (attribute: string, value: number | boolean): TierCondition => ({ attribute, op: "EQ", value });
+const atMost = (attribute: string, max: number): TierCondition => ({ attribute, op: "RANGE", value: { max } });
+const atLeast = (attribute: string, min: number): TierCondition => ({ attribute, op: "RANGE", value: { min } });
+
+/** 默认阶梯，按判定顺序（教学 → 挑战 → 休闲 → 入门）。 */
 export const TIERS: readonly Tier[] = [
   {
-    id: "intro",
-    title: "入门",
-    colors: { min: 3, max: 4 },
-    shapes: [{ columns: { min: 2, max: 2 }, cars: { min: 10, max: 16 } }],
-    seats: { min: 4, max: 8 },
-    pGreedy: { min: 1, max: 1 },
-    pRand: { min: 0.7 },
-    critical: { min: 0, max: 0 },
-  },
-  {
-    id: "casual",
-    title: "休闲",
-    colors: { min: 4, max: 6 },
-    shapes: [{ columns: { min: 3, max: 3 }, cars: { min: 14, max: 24 } }],
-    seats: { min: 6, max: 10 },
-    pGreedy: { min: 0.5 },
-    pRand: { min: 0.15, max: 0.6 },
-    critical: { min: 1, max: 3 },
+    id: "teach",
+    title: "教学",
+    groups: [[eq("mech_total", 1), eq("mech_kinds", 1), atMost("dock_pressure", 2), eq("teach_ok", true)]],
   },
   {
     id: "challenge",
     title: "挑战",
-    colors: { min: 5, max: 7 },
-    shapes: [
-      { columns: { min: 3, max: 3 }, cars: { min: 20, max: 35 } },
-      { columns: { min: 4, max: 4 }, cars: { min: 20, max: 30 } },
+    groups: [[atLeast("dock_pressure", 4), atMost("safe_share", 0.7)], [eq("dock_pressure", 5)]],
+  },
+  {
+    id: "casual",
+    title: "休闲",
+    groups: [
+      [eq("dock_pressure", 3)],
+      [atMost("dock_pressure", 2), atLeast("critical", 2)],
+      [atLeast("mech_total", 2)],
     ],
-    seats: { min: 8, max: 12 },
-    pGreedy: { max: 0.45 },
-    pRand: { max: 0.15 },
-    critical: { min: 3 },
+  },
+  {
+    id: "intro",
+    title: "入门",
+    groups: [[atMost("dock_pressure", 2), atMost("critical", 1), eq("mech_total", 0)]],
   },
 ];
+
+export const TIER_IDS: readonly TierId[] = TIERS.map((t) => t.id);
 
 export function tierById(id: TierId): Tier {
   const tier = TIERS.find((t) => t.id === id);
   if (tier === undefined) throw new RangeError(`unknown tier ${id}`);
   return tier;
 }
-
-const spanOf = (spans: readonly Span[]): Span => ({
-  min: Math.min(...spans.map((s) => s.min)),
-  max: Math.max(...spans.map((s) => s.max)),
-});
-
-/** 该档车数的总区间。 */
-export const tierCars = (tier: Tier): Span => spanOf(tier.shapes.map((s) => s.cars));
-
-/** 该档列数的总区间。 */
-export const tierColumns = (tier: Tier): Span => spanOf(tier.shapes.map((s) => s.columns));

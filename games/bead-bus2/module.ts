@@ -1,8 +1,8 @@
-// 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关重做，关卡生成用编排 Job。本文件是游戏的
-// 全部声明：主题 → 画作（真实生图买 2 挑 1）→ 关卡 → 曲线分配 → 导出，以及三个试玩器入口。设计见 `docs/`。
-// v2 升级进行中（R34）：出关 Job（level_make / level_build / level_measure / levels_make）由出关编排段（C 段）按 v2
-// 重新登记；共享核心（格式 `@2`、车队、规格、排布、加难、读数）已就位。
+// 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
+// 是游戏的全部声明：主题 → 画作（真实生图，默认买 2 挑 1，R36）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
+// → 导出，以及三个试玩器入口。设计见 `docs/`。
 import {
+  type AttributeDeclaration,
   curveAllocator,
   defineErrors,
   defineExporter,
@@ -10,9 +10,7 @@ import {
   defineJob,
   definePlayer,
   defineProduct,
-  itemRef,
   REPORT_MEDIA_TYPE,
-  z,
 } from "@erp4/sdk";
 import {
   ART_SIZES,
@@ -20,10 +18,22 @@ import {
   ArtSelectParams,
   artSizeTitle,
   executeArtSelect,
+  executeLevelBuild,
+  executeLevelMeasure,
   exportLevels,
+  LEVEL_BUILD,
+  LEVEL_COUNT,
   LEVEL_GRADES,
+  LEVEL_MEASURE,
+  LevelBuildParams,
+  LevelBuildResult,
+  LevelMakeParams,
+  LevelMeasureParams,
+  LevelMeasureResult,
+  LevelsMakeParams,
   levelCurve,
   runArtGenerate,
+  runLevelMake,
   THEME_PRESETS,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
@@ -33,28 +43,60 @@ import {
   validateLevelContent,
   validateThemeContent,
 } from "./src/server/index.ts";
-import { DOCKS, LEVEL_LIMITS, PALETTE, PALETTE_SIZE, SEAT_MAX, STATE_LIMIT } from "./src/shared/index.ts";
+import {
+  DOCKS,
+  high32,
+  LEVEL_LIMITS,
+  MECHANISM_KINDS,
+  PALETTE,
+  PALETTE_SIZE,
+  SEAT_MAX,
+  SIZE_PRESETS,
+  splitMix64,
+} from "./src/shared/index.ts";
 
 export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_NO_CANDIDATE",
     status: null,
-    title: "两张候选图都没买到",
+    title: "候选图都没买到",
     hint: "看各生图子任务的失败原因；可以重试",
     retryable: true,
   },
   {
     code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
     status: null,
-    title: "画作对这一曲线行不合格",
-    hint: "看失败详情差在哪条（珠子数、颜色数、能否派生、能否出豆）；换主题、换目标行或换画作",
+    title: "画作不合格",
+    hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；换主题、换尺寸、换画作或换规格",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_SPEC_INVALID",
+    status: null,
+    title: "规格不合法",
+    hint: "看失败详情逐条改规格；P1 不支持机制数量非 0 的规格，不可达策略只有 nearest",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_BASE_UNBUILDABLE",
+    status: null,
+    title: "全部候选都构造不出基础关",
+    hint: "看失败详情每个候选卡在哪一步；换排布策略、换画作或调大单车上限",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_CONSTRAINT_UNMET",
+    status: null,
+    title: "全部候选都违反硬约束",
+    hint: "看失败详情是哪条约束（如盲发上限）；放宽规格的结构约束或换画作",
     retryable: false,
   },
 ] as const);
 
 // ---- 产品 --------------------------------------------------------------------------------------------------------
 
-const integer = (name: string, title: string, min: number, max: number, extra: { key?: true; unit?: string } = {}) =>
+type Extra = { key?: true; unit?: string; description?: string };
+const integer = (name: string, title: string, min: number, max: number, extra: Extra = {}) =>
   ({ name, title, type: "INTEGER", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
 
 /** 主题（B2-0004）：人填或预设，不调用 LLM；只承载画什么，不承载难度。 */
@@ -146,7 +188,23 @@ export const artwork = defineProduct({
       constraints: { min: 0, max: 1 },
       required: true,
       source: "MEASURED",
+      description: "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数",
     },
+    // 画作特征（B2-0006 §5）：按原件与该预设的默认 Smax 算（S4）。
+    integer("layers", "剥层层数", 1, ART_CELLS_MAX),
+    integer("occluded_colors", "被遮挡颜色数", 0, PALETTE_SIZE),
+    integer("occluded_cars", "被遮挡车数", 0, ART_CELLS_MAX),
+    {
+      name: "max_occlusion",
+      title: "最大遮挡度",
+      type: "DECIMAL",
+      constraints: { min: 0, max: 1 },
+      required: true,
+      source: "MEASURED",
+      description: "某色够不到出口的珠子占比的最大值（0 = 每色都能自己剥完）",
+    },
+    integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
+    integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
@@ -156,55 +214,150 @@ export const artwork = defineProduct({
 });
 
 const LEVEL_SIDE_MAX = LEVEL_LIMITS.side.max;
-const decimal = (name: string, title: string, min: number, max: number, extra: { key?: true; unit?: string } = {}) =>
-  ({ name, title, type: "DECIMAL", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
+const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
+const decimal = (name: string, title: string, min: number, max: number | undefined, extra: Extra = {}) =>
+  ({
+    name,
+    title,
+    type: "DECIMAL",
+    constraints: max === undefined ? { min } : { min, max },
+    required: true,
+    source: "MEASURED",
+    ...extra,
+  }) as const;
+const boolean = (name: string, title: string, extra: Extra = {}) =>
+  ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
+const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
+const LAYOUT_VALUES = [
+  { value: "peel_round_robin", title: "剥层轮流分列" },
+  { value: "peel_cluster", title: "同色集中" },
+  { value: "peel_seeded", title: "剥层带种子扰动" },
+];
+const UNREACHABLE_VALUES = [
+  { value: "nearest", title: "最近" },
+  { value: "reject", title: "拒绝" },
+  { value: "downgrade", title: "降级" },
+];
+const SIZE_VALUES = [
+  ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height} 预设` })),
+  { value: "custom", title: "非预设" },
+];
+const MECHANISM_TITLES = { freeze: "冰冻", pair: "双车", mystery: "神秘", tunnel: "隧道" } as const;
 
 /**
- * 关卡（B2-0003、B2-0008 §4）：原件 `bead-bus2-level@2` 内嵌画作、车队、`level_seed` 与获胜见证；属性是量与读数。
- * v2 属性全表（B2-0003 §4）随出关编排段（C 段）补齐；这里只删了 v1 的等待上限。
+ * 关卡（B2-0003 §4 属性全表）：原件 `bead-bus2-level@2` 内嵌画作、车队、`level_seed` 与获胜见证；属性分标识、量 ★、
+ * 机制 ★、指标、规格、画作几组。★ 项由原件推出，`validate_content` 核对；指标来自精测，可能未知（缺值即未知，Q3-2）；
+ * 规格项与目标点来自出关准入，原件无法自证。
  */
 export const level = defineProduct({
   id: "level",
   title: "关卡",
-  description: "一关珠车：画作的珠子、各列车队与一条获胜见证；属性记录量与难度读数",
+  description: "一关珠车：画作的珠子、各列车队与一条获胜见证；属性记录量、机制、难度读数与生产时的规格",
   attributes: [
+    // 标识
     {
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: 40 },
+      constraints: { min_length: 1, max_length: 80 },
       required: true,
       source: "GIVEN",
     },
     {
-      name: "curve_key",
-      title: "曲线行",
+      name: "spec_key",
+      title: "规格名",
       type: "STRING",
       constraints: { min_length: 1, max_length: 40 },
       required: true,
       source: "GIVEN",
     },
+    {
+      name: "spec_digest",
+      title: "规格摘要",
+      type: "STRING",
+      constraints: { min_length: 16, max_length: 16 },
+      required: true,
+      source: "GIVEN",
+      description: "规格规范 JSON 的 sha256 前 16 位",
+    },
+    { ...integer("seed", "生成种子", 0, 2 ** 32 - 1), source: "GIVEN" },
+    {
+      name: "layout",
+      title: "排布策略",
+      type: "ENUM",
+      enum_values: LAYOUT_VALUES,
+      required: true,
+      source: "GIVEN",
+    },
+    // 量 ★
+    {
+      name: "size",
+      title: "预设尺寸",
+      type: "ENUM",
+      enum_values: SIZE_VALUES,
+      required: true,
+      source: "MEASURED",
+      key: true,
+    },
     integer("width", "宽", LEVEL_LIMITS.side.min, LEVEL_SIDE_MAX, { unit: "格" }),
     integer("height", "高", LEVEL_LIMITS.side.min, LEVEL_SIDE_MAX, { unit: "格" }),
-    integer("beads", "珠子数", 1, LEVEL_SIDE_MAX ** 2),
+    integer("beads", "珠子数", 1, LEVEL_CELLS_MAX),
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
-    integer("cars", "车数", 1, LEVEL_SIDE_MAX ** 2, { key: true }),
+    integer("colors_source", "原件颜色数", 1, PALETTE_SIZE),
+    integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true }),
     integer("columns", "列数", LEVEL_LIMITS.columns.min, LEVEL_LIMITS.columns.max),
-    integer("max_seats", "最大座位", 1, SEAT_MAX, { key: true }),
+    integer("seat_cap", "单车上限", 1, SEAT_MAX),
+    integer("max_seats", "最大座位", 1, SEAT_MAX),
+    integer("min_seats", "最小座位", 1, SEAT_MAX),
     decimal("mean_seats", "平均座位", 1, SEAT_MAX),
-    decimal("p_rand", "随机玩家胜率", 0, 1, { key: true }),
-    decimal("p_greedy", "贪心玩家胜率", 0, 1),
-    integer("critical", "关键决策数", 0, LEVEL_SIDE_MAX ** 2, { key: true }),
-    { ...integer("min_docks", "最少车位", 1, DOCKS), required: false },
-    { name: "readings_exact", title: "读数精确", type: "BOOLEAN", required: true, source: "MEASURED" },
-    { ...integer("states", "可达状态数", 1, STATE_LIMIT), required: false },
-    { name: "tier_hit", title: "命中目标档", type: "BOOLEAN", required: true, source: "MEASURED" },
-    { ...integer("seed", "生成种子", 0, 2 ** 32 - 1), source: "GIVEN" },
+    // 机制 ★
+    ...MECHANISM_KINDS.map((kind) => integer(`mech_${kind}`, `${MECHANISM_TITLES[kind]}数`, 0, LEVEL_CELLS_MAX)),
+    integer("mech_kinds", "机制种类数", 0, MECHANISM_KINDS.length),
+    integer("mech_total", "机制总数", 0, LEVEL_CELLS_MAX),
+    {
+      name: "mechanisms",
+      title: "机制",
+      type: "LIST",
+      item_type: "ENUM",
+      enum_values: MECHANISM_KINDS.map((kind) => ({ value: kind, title: MECHANISM_TITLES[kind] })),
+      constraints: { min_items: 0, max_items: MECHANISM_KINDS.length },
+      required: true,
+      source: "MEASURED",
+    },
+    boolean("teach_ok", "教学构成满足"),
+    integer("base_blind", "沿见证的盲发", 0, LEVEL_CELLS_MAX),
+    // 指标（精测；未知不写）
+    optional(integer("dock_pressure", "车位压力", 1, DOCKS, { key: true })),
+    optional(decimal("safe_share", "安全占比", 0, 1, { key: true })),
+    optional(integer("critical", "关键步数", 0, LEVEL_CELLS_MAX, { key: true })),
+    optional(integer("decisions", "决策点数", 0, LEVEL_CELLS_MAX)),
+    optional(integer("traps", "陷阱数", 0, LEVEL_CELLS_MAX)),
+    optional(integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX)),
+    optional(decimal("p_greedy", "可见贪心胜率", 0, 1)),
+    optional(decimal("p_rand", "随机胜率", 0, 1)),
+    boolean("readings_exact", "读数精确"),
+    // 规格
+    boolean("spec_hit", "命中规格", { key: true }),
+    decimal("loss", "到规格的损失", 0, undefined),
+    optional({
+      name: "unreachable_policy",
+      title: "不可达策略",
+      type: "ENUM",
+      enum_values: UNREACHABLE_VALUES,
+      required: true,
+      source: "GIVEN",
+    }),
+    boolean("spec_downgraded", "按降级规格生产"),
+    optional({ ...integer("target_dock_pressure", "目标车位压力", 1, DOCKS), source: "GIVEN" }),
+    optional({ ...decimal("target_safe_share", "目标安全占比", 0, 1), source: "GIVEN" }),
+    optional({ ...integer("target_critical", "目标关键步数", 0, LEVEL_CELLS_MAX), source: "GIVEN" }),
+    // 画作
+    integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
-  // 严格读取关卡、重放见证并核对属性；调色板用全游戏的 25 色（与画作同一张表）。
+  // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。
   validate_content: (content, attributes) =>
     validateLevelContent(
       content,
@@ -233,12 +386,12 @@ export const themeRecord = defineJob({
   },
 });
 
-/** 生成画作（B2-0005 §3）：并发买 2 张候选图（两个可选的生图子 Job），按预设尺寸规整与准入，留下一张。 */
+/** 生成画作（B2-0005 §3，R36）：并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。 */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "按主题与预设尺寸买 2 张候选图（两个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张",
+    "按主题与预设尺寸买候选图（默认 2 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
@@ -249,7 +402,7 @@ export const artGenerate = defineJob({
   errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
   params: ArtGenerateParams,
   steps: [{ key: "assess", title: "评估候选图" }],
-  // 每个生图子 Job 要一次完整的供应商请求（180 s）加对象写入，都在这个截止之内。
+  // 每个生图子 Job（并发）要一次完整的供应商请求（180 s）加对象写入，都在这个截止之内。
   timeout_ms: 900_000,
   run: runArtGenerate,
 });
@@ -270,72 +423,95 @@ export const artSelect = defineJob({
   execute: executeArtSelect,
 });
 
-// ---- 出关（v2 升级中的占位） -------------------------------------------------------------------------------------
+// ---- 出关（B2-0010，R35） ---------------------------------------------------------------------------------------
+
+const MINUTE = 60_000;
 
 /**
- * v1 出关已按 R34 删除，v2 出关编排（`level_make` 根 + 每候选一个 `level_build` 子 Job + `level_measure`，R35）由
- * C 段重写。在那之前四个类型保留登记（类型、形态与队列同 v1，平台装配与 apps 的测试按它们核对），参数为空，执行即
- * 明确报错，不静默产出任何东西。C 段接通时整段替换。
+ * 出关（B2-0010 §1–§2）：按规格 + 种子生产。准入（取 N、合并、特征、车队、目标点）→ 每个候选一个 `level_build` 子 Job
+ * （按波，每波至多 8 个）→ 要精测的候选各一个 `level_measure` 子 Job → 挑选 → 落件。命中不了规格照样产出损失最小的
+ * 可解关，`spec_hit = false`。
  */
-const V2_PENDING = "bead-bus2 v2 出关尚未接通（C 段重写 level_make / level_build / level_measure）";
-const PendingParams = z.strictObject({});
-const PendingMakeParams = z.strictObject({ artwork: itemRef("artwork").meta({ title: "画作" }) });
-const pending = async (): Promise<never> => {
-  throw new Error(V2_PENDING);
-};
-
 export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
-  description: "v2 出关编排尚未接通（C 段）：提交即失败",
+  description:
+    "按规格与种子出关：由种子取颜色数 N 与各指标目标点，每个候选一个构造子任务朝目标点受控加难，精测后按到目标点的损失挑选；没命中规格照样产出最近的可解关并在报告写明差在哪条",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "level",
   inputs: ["artwork"],
-  max_items: 3,
-  child_types: ["bead_bus2.level_search", "bead_bus2.level_measure"],
-  params: PendingMakeParams,
-  timeout_ms: 60_000,
-  run: pending,
+  max_items: LEVEL_COUNT.max,
+  child_types: [LEVEL_BUILD, LEVEL_MEASURE],
+  errors: [
+    "BEAD_BUS2_SPEC_INVALID",
+    "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+    "BEAD_BUS2_BASE_UNBUILDABLE",
+    "BEAD_BUS2_CONSTRAINT_UNMET",
+  ],
+  params: LevelMakeParams,
+  steps: [
+    { key: "admit", title: "准入" },
+    { key: "pick", title: "挑选" },
+    { key: "emit", title: "落件" },
+  ],
+  timeout_ms: 60 * MINUTE,
+  run: runLevelMake,
 });
 
-export const levelSearch = defineJob({
-  type: "bead_bus2.level_search",
+/** 一个候选（B2-0010 §2 ②）：排布策略构造基础关 → 受控加难 O1–O4 → 快档读数；纯计算，崩溃整段重跑结果一致。 */
+export const levelBuild = defineJob({
+  type: LEVEL_BUILD,
   title: "构造候选",
-  description: "v2 出关尚未接通（C 段改为 level_build）：提交即失败",
+  description: "一个候选：按排布策略构造基础关，再朝目标点受控加难，给出关卡、见证、快档读数与加难轨迹",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",
   queue: "jobs.compute",
-  params: PendingParams,
-  result: PendingParams,
-  timeout_ms: 60_000,
-  execute: pending,
+  params: LevelBuildParams,
+  result: LevelBuildResult,
+  timeout_ms: 30 * MINUTE,
+  execute: executeLevelBuild,
 });
 
+/** 一个候选的精测（B2-0008 §4）：结构读数 + 只记录的信息读数，预算加大，全枚举可行时用精确值。 */
 export const levelMeasure = defineJob({
-  type: "bead_bus2.level_measure",
-  title: "精测关卡",
-  description: "v2 出关尚未接通（C 段）：提交即失败",
+  type: LEVEL_MEASURE,
+  title: "精测候选",
+  description: "一个候选的精测：车位压力、安全占比、关键步数，另测盲发、陷阱、可见贪心与随机胜率",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",
   queue: "jobs.compute",
-  params: PendingParams,
-  result: PendingParams,
-  timeout_ms: 60_000,
-  execute: pending,
+  params: LevelMeasureParams,
+  result: LevelMeasureResult,
+  timeout_ms: 30 * MINUTE,
+  execute: executeLevelMeasure,
 });
 
+/**
+ * 批量出关（B2-0010 §1）：每条一个出关，plan 写显式种子（条目自带优先，否则批量种子流第 i 个输出的高 32 位），重新
+ * 提交得到同样的关卡；一批可以混合不同画作与规格。`select: ALL`：生产不朝档位优化，档位产出后由阶梯判（Q10-2）。
+ */
 export const levelsMake = defineJob({
   type: "bead_bus2.levels_make",
   title: "批量出关",
-  description: "v2 出关尚未接通（C 段）：提交即失败",
+  description: "按清单为每张画作出关（每条一个「出关」，每批最多 8 条），种子写死在每条里，重新提交得到同样的关卡",
   kind: "BATCH",
   entry_type: "bead_bus2.level_make",
   select: "ALL",
-  params: z.strictObject({ entries: z.array(PendingMakeParams).min(1).max(8).meta({ title: "各关" }) }),
-  plan: (params) => params.entries,
+  params: LevelsMakeParams,
+  plan: (params) => {
+    const derived = splitMix64(BigInt(params.seed), params.entries.length);
+    return params.entries.map((entry, index) => ({
+      artwork: entry.artwork,
+      spec: entry.spec,
+      seed: entry.seed ?? high32(derived[index] as bigint),
+      candidates: params.candidates,
+      count: params.count,
+      ...(params.on_unreachable === undefined ? {} : { on_unreachable: params.on_unreachable }),
+    }));
+  },
 });
 
 // ---- 分配、导出、试玩器 ------------------------------------------------------------------------------------------
@@ -387,7 +563,7 @@ export const beadBus2Game = defineGame({
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
   products: [theme, artwork, level],
-  jobs: [themeRecord, artGenerate, artSelect, levelMake, levelSearch, levelMeasure, levelsMake],
+  jobs: [themeRecord, artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],

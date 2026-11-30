@@ -163,8 +163,8 @@ describe("assembleHost", () => {
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0006 §6).
-      ["bead_bus2.level_search", "PLAIN", "LEAF", "jobs.compute"],
+      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
+      ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);

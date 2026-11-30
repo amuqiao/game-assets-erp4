@@ -5,7 +5,8 @@
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
 // bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
-// bead-bus2 同样走完整条链（预设主题 → 画作 → 批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用 fake-multi。
+// bead-bus2 同样走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
+// fake-multi。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
 
@@ -392,7 +393,7 @@ async function seedSchedule(client: SeedClient, game: string, input: ScheduleInp
 }
 
 export const FAKE_PROVIDER = "FAKE";
-/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`（画作要按曲线行的颜色数准入）。 */
+/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`（画作按预设尺寸的颜色区间准入）。 */
 export const FAKE_MODEL = "fake-flat";
 
 /** Sets the game's image provider to the free FAKE one with `model` (M4 under If-Match); left alone when it already is. */
@@ -482,17 +483,18 @@ export async function seedExample(client: SeedClient): Promise<void> {
 
 export const BEAD_BUS2_ALBUM = "种子册·珠车 2";
 
-/** bead-bus2 的主题：三条预设，分别给入门、休闲、挑战三档的曲线行出画作。 */
+/** bead-bus2 的主题：三条预设，各出一张 17×18 画作（fake-multi 画的是白底单主体，只有留空构图的 17×18 能准入）。 */
 const BEAD_BUS2_THEMES = [
-  { key: "apple", preset: "theme_apple", rows: ["p1", "p2", "p3"] },
-  { key: "house", preset: "theme_house", rows: ["p4"] },
-  { key: "rocket", preset: "theme_rocket", rows: ["c3"] },
+  { key: "apple", preset: "theme_apple" },
+  { key: "house", preset: "theme_house" },
+  { key: "rocket", preset: "theme_rocket" },
 ] as const;
+const BEAD_BUS2_SIZE = "s17x18";
 
 /**
- * bead-bus2：三条预设主题 → 每个曲线行一张画作（假供应商 fake-multi）→ 入门三关一次同档批量出关（第 1–3 关）、休闲
- * 第 4 关与挑战第 11 关各一次单关出关 → 一册四关（第一章）按难度曲线分配、应用、发布。挑战关只进库、不进册（册的第 11
- * 关之前还缺第 5–10 关）。批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
+ * bead-bus2：三条预设主题 → 每条一张 17×18 画作（假供应商 fake-multi）→ 三张画作按规格预设 `easy` 一次批量出关（显式
+ * 批量种子）、小房子再按 `dock3` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 +
+ * 种子生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
 export async function seedBeadBus2(client: SeedClient): Promise<void> {
   const game = "bead-bus2";
@@ -506,35 +508,34 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
       0,
       preset.title,
     );
-    for (const row of t.rows) {
-      const art = await client.run(game, `art-${t.key}-${row}`, "bead_bus2.art_generate", { theme, row_key: row });
-      artworks.set(row, at(await client.outputs(game, art), 0, `${preset.title}（${row}）的画作`));
-    }
+    const art = await client.run(game, `art-${t.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_generate", {
+      theme,
+      size: BEAD_BUS2_SIZE,
+    });
+    artworks.set(t.key, at(await client.outputs(game, art), 0, `${preset.title}的画作`));
   }
-  const artworkOf = (row: string) => {
-    const id = artworks.get(row);
-    if (id === undefined) throw new Error(`${game} 缺 ${row} 的画作`);
+  const artworkOf = (key: string) => {
+    const id = artworks.get(key);
+    if (id === undefined) throw new Error(`${game} 缺 ${key} 的画作`);
     return id;
   };
 
-  const batch = await client.run(game, "levels-intro-1-3", "bead_bus2.levels_make", {
-    entries: ["p1", "p2", "p3"].map((row, i) => ({ artwork: artworkOf(row), position: i + 1 })),
+  const batch = await client.run(game, "levels-easy", "bead_bus2.levels_make", {
+    entries: BEAD_BUS2_THEMES.map((t) => ({ artwork: artworkOf(t.key), spec: "easy" })),
     seed: 2026,
-    target_grade: "intro",
   });
   const selected = (batch.result as { selected: string[] }).selected;
-  client.log(`  ${game} 入门批量出关选中 ${selected.length} 件`);
-  await client.run(game, "level-casual-4", "bead_bus2.level_make", { artwork: artworkOf("p4"), position: 4, seed: 9 });
-  await client.run(game, "level-challenge-11", "bead_bus2.level_make", {
-    artwork: artworkOf("c3"),
-    position: 11,
+  client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
+  await client.run(game, "level-house-dock3", "bead_bus2.level_make", {
+    artwork: artworkOf("house"),
+    spec: "dock3",
     seed: 9,
   });
 
   await seedAlbum(client, {
     game,
     name: BEAD_BUS2_ALBUM,
-    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 4 }] }],
+    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     allocator: "level_curve",
     publish: true,
   });
