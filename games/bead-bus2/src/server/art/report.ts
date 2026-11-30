@@ -4,6 +4,7 @@
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
 import { paletteColor } from "../../shared/palette.ts";
 import type { Assessment } from "./pipeline.ts";
+import type { PromptStrategyName } from "./prompt/types.ts";
 import { type ArtSize, artSizeTitle } from "./sizes.ts";
 
 /** 一轮扩写（`expand_<n>`）：模型、推理强度、用量、输出原样（不可用时为 null）与校验原因（合格时为空）。 */
@@ -23,7 +24,7 @@ export interface ExpansionRound {
 
 /** 一张画作的提示词：策略与版本、各轮扩写与最终提示词。 */
 export interface PromptRecord {
-  readonly strategy: "llm_expand" | "template";
+  readonly strategy: PromptStrategyName;
   readonly version: number;
   readonly rounds: readonly ExpansionRound[];
   readonly prompt: string;

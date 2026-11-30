@@ -32,7 +32,6 @@ export function validPlan(input: PromptInput): ScenePlan {
     ),
     color_plan: colorPlan,
     scene_prompt: "A tall lighthouse stands in front of rolling hills under a wide evening sky.",
-    avoid: ["busy patterns"],
   };
   return plan;
 }

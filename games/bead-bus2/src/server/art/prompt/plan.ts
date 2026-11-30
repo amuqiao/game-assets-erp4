@@ -36,10 +36,9 @@ export const OBJECT_COUNTS: Readonly<Record<SizeKey, Partial<Record<Layer, Range
 
 /** 单主体的部件数（写进主体的 `colors` 与 `name`）。 */
 const SUBJECT_PARTS: Range = [2, 4];
-/** 每个物体的颜色数（铺满）、`overlaps` 与 `avoid` 的条数上限。 */
+/** 每个物体的颜色数（铺满）与 `overlaps` 的条数上限。 */
 const OBJECT_COLORS: Range = [1, 4];
 const OVERLAPS_MAX = 4;
-const AVOID_MAX = 8;
 
 /** 本预设计划里出现的层（按从后到前）。 */
 export const layersOf = (input: PromptInput): Layer[] =>
@@ -77,7 +76,6 @@ export function planSchema(input: PromptInput) {
       .min(input.colors)
       .max(input.colors),
     scene_prompt: z.string(),
-    avoid: z.array(z.string()).min(0).max(AVOID_MAX),
   });
 }
 
@@ -94,7 +92,16 @@ export interface ScenePlan {
   readonly layers: Partial<Record<Layer, readonly PlanObject[]>>;
   readonly color_plan: readonly { readonly color: string; readonly layer: Layer; readonly role: string }[];
   readonly scene_prompt: string;
-  readonly avoid: readonly string[];
+}
+
+/** The plan's colors deduplicated by first appearance, each with the entry that first names it. */
+export function plannedColors(plan: ScenePlan): ScenePlan["color_plan"] {
+  const seen = new Set<string>();
+  return plan.color_plan.filter((c) => {
+    if (seen.has(c.color)) return false;
+    seen.add(c.color);
+    return true;
+  });
 }
 
 /** `texts.generate` 的 `output.schema`：zod 生成的 JSON Schema，去掉 `$schema`（只要 schema 本身）。 */

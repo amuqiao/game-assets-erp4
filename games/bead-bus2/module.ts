@@ -233,6 +233,7 @@ export const artwork = defineProduct({
       type: "ENUM",
       enum_values: [
         { value: "llm_expand", title: "大模型扩写" },
+        { value: "llm_expand_t03", title: "大模型扩写（无推理 + 温度 0.3）" },
         { value: "template", title: "固定模板" },
         { value: "none", title: "无（重选或导入）" },
       ],

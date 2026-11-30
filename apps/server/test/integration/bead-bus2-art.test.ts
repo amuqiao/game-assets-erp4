@@ -26,11 +26,11 @@ const expansions: { title: string; repair: boolean }[] = [];
 /** Themes whose next expansion is unavailable (taken off once used). */
 const unavailableOnce = new Set<string>();
 
-/** Breaks V1: the second planned color repeats the first. */
+/** Breaks V5: the scene prompt names a banned word. */
 function brokenPlan(made: Outcome): Outcome {
   if (made.kind !== "COMPLETED") return made;
-  const plan = JSON.parse(made.text) as { color_plan: { color: string }[] };
-  plan.color_plan[1] = { ...(plan.color_plan[1] as { color: string }), color: plan.color_plan[0]?.color as string };
+  const plan = JSON.parse(made.text) as { scene_prompt: string };
+  plan.scene_prompt = "a sign";
   return { ...made, text: JSON.stringify(plan) };
 }
 
@@ -183,7 +183,7 @@ describe("theme → artwork", () => {
           height: 18,
           source_kind: "generated",
           prompt_strategy: "llm_expand",
-          prompt_version: 1,
+          prompt_version: 2,
         },
       });
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);
@@ -264,6 +264,21 @@ describe("prompt expansion (B2-0016 §1, §7)", () => {
     expect(expansion?.params).not.toHaveProperty("top_p");
   });
 
+  test("llm_expand_t03 asks with no reasoning and temperature 0.3, which the platform accepts", async () => {
+    const theme = await themeOf("无推理", "a blue kite");
+    const done = await run("bead_bus2.art_generate", {
+      theme,
+      size: "s17x18",
+      candidates: 1,
+      prompt_strategy: "llm_expand_t03",
+    });
+    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+    const [expansion] = (await childrenOf(done.id)).filter((c) => c.type === "texts.generate");
+    expect(expansion?.params).toMatchObject({ reasoning_effort: "none", temperature: 0.3 });
+    const item = (await call("GET", `/items/${done.result.items[0].item_id}`)).body;
+    expect(item.attributes).toMatchObject({ prompt_strategy: "llm_expand_t03", prompt_version: 2 });
+  });
+
   test("a first plan that fails the checks is expanded again with the reasons, then bought", async () => {
     const theme = await themeOf("修一次", "a red apple with one green leaf");
     const done = await generate(theme);
@@ -281,7 +296,7 @@ describe("prompt expansion (B2-0016 §1, §7)", () => {
     const section = (JSON.parse(report.raw.toString("utf8")).blocks as Json[]).find((b) => b.title === "提示词");
     const rounds = section?.blocks.find((b: Json) => b.kind === "TABLE").rows as Json[];
     expect(rounds.map((r) => r.key)).toEqual(["expand_1", "expand_2"]);
-    expect(rounds[0]?.check).toMatch(/^V1 /);
+    expect(rounds[0]?.check).toMatch(/^V5 /);
     expect(rounds[1]?.check).toBe("合格");
   });
 
@@ -290,7 +305,7 @@ describe("prompt expansion (B2-0016 §1, §7)", () => {
     const done = await generate(theme);
     expect(done.state).toBe("FAILED");
     expect(done.failure).toMatchObject({ code: "BEAD_BUS2_PROMPT_INVALID", retryable: false });
-    expect(done.failure.detail).toMatch(/^expand_1：V1 [^\n]*\nexpand_2：V1 /);
+    expect(done.failure.detail).toMatch(/^expand_1：V5 [^\n]*\nexpand_2：V5 /);
     expect((await childrenOf(done.id)).map((c) => c.type)).toEqual(["texts.generate", "texts.generate"]);
   });
 
