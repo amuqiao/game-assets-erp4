@@ -1,7 +1,8 @@
 // 算子 (ADR-0036 §2, list template, read-only; ADR-0025 §5): the game's preferences (declared on Job types, G3) and
-// allocators (G6) with what they are for and which is the default — registry data, read whole — and the image provider
-// section, the page's one setting (ADR-0019 §1). 「用于哪里」 is derived here: a preference serves the type declaring it
-// and every type that runs that type as its child without declaring its own (the batch passing `preference` through).
+// allocators (G6) with what they are for and which is the default — registry data, read whole — and the two model
+// settings: the image provider (ADR-0019 §1) and the text model (ADR-0042 §6). 「用于哪里」 is derived here: a
+// preference serves the type declaring it and every type that runs that type as its child without declaring its own
+// (the batch passing `preference` through).
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Flex, Typography } from "antd";
 import type { ReactNode } from "react";
@@ -14,6 +15,7 @@ import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { ORIGIN } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { ImageProviderSection } from "./image-provider.tsx";
+import { TextProviderSection } from "./text-provider.tsx";
 
 const route = getRouteApi("/games/$gameId/operators");
 
@@ -139,6 +141,9 @@ export function OperatorsPage() {
         </Section>
         <Section id="image-provider" title="生图供应商">
           <ImageProviderSection gameId={gameId} />
+        </Section>
+        <Section id="text-provider" title="文本模型">
+          <TextProviderSection gameId={gameId} />
         </Section>
       </Flex>
     </PageContainer>
