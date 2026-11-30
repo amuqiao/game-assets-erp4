@@ -221,6 +221,7 @@ describe("the minute task runs the schedules scan", () => {
         minuteSchedule: false,
       },
       images: { openai: null, sends: createImageSends() },
+      texts: { openai: null },
     });
     await restarted.engine.launchWorker();
     try {

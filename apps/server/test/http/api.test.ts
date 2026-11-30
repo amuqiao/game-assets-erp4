@@ -114,6 +114,7 @@ test("Y3 serves the OpenAPI 3.1 document with the M1–M5 paths", async () => {
       "/api/games/{game_id}/schedules/{schedule_id}:pause",
       "/api/games/{game_id}/schedules/{schedule_id}:resume",
       "/api/games/{game_id}/schedules/{schedule_id}:trigger",
+      "/api/games/{game_id}/text-settings",
       "/api/games/{game_id}/trash-entries",
       "/api/games/{game_id}/trash-entries:batch-purge",
       "/api/games/{game_id}/trash-entries:batch-restore",
@@ -342,6 +343,8 @@ test.each([
   ["GET", "/image-evidence/e1/content", undefined],
   ["GET", "/image-settings", undefined],
   ["PUT", "/image-settings", { provider: "FAKE", default_model: "fake-flat" }],
+  ["GET", "/text-settings", undefined],
+  ["PUT", "/text-settings", { provider: "FAKE", default_model: "fake-schema" }],
 ] as const)("%s %s refuses an unknown game", async (method, path, payload) => {
   const unknown = await injectM3("nope", method, path, payload);
   expect(unknown.statusCode).toBe(404);

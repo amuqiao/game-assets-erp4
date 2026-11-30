@@ -1,22 +1,51 @@
-// bead-bus2 主题 → 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：假供应商的多色主体图 `fake-multi`（免费、
-// 确定）。登记主题 → 17×18 生成画作（默认买 2 张：两个可选生图子 Job；`candidates = 1` 只买 1 张、不挑，R36；平台按
-// validate_content 建件、附报告，属性含画作特征）→ 凭证据重选（不再买图）→ 铺满尺寸收到白底单主体图时根失败
-// BEAD_BUS2_ARTWORK_NOT_ADMITTED、detail 写明差在哪条（fake-multi 只会画白底单主体，画不出铺满场景）。规则本身在游戏的
-// unit 测；这里只证明链路接通与失败语义。
+// bead-bus2 主题 → 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：扩写用假供应商 `fake-schema`（按计划
+// schema 造的实例能过 V1–V6），生图用多色主体图 `fake-multi`（免费、确定）。登记主题 → 17×18 生成画作（扩写子 Job
+// `expand_1` → 每张候选一个可选生图子 Job，共用拼好的提示词；平台按 validate_content 建件、附报告，属性含画作特征与提示词
+// 策略）→ 凭证据重选（不再买图）→ 铺满尺寸收到白底单主体图时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。扩写编排（B2-0016
+// §9）：第一轮不合格 → `expand_2` 带修正原因 → 成功；两轮都不合格 → BEAD_BUS2_PROMPT_INVALID 且没有提交生图；扩写不可用
+// → BEAD_BUS2_PROMPT_EXPAND_FAILED、不买图，人工重试只重新扩写后成功。规则本身在游戏的 unit 测；这里只证明链路接通与失败
+// 语义。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import type { HttpServer } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { decodePng } from "@erp4/sdk/png";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { HostOptions } from "../../host/index.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
 
 const GAME = "bead-bus2";
 let harness: HostHarness;
 let app: HttpServer;
 
+type Script = NonNullable<NonNullable<HostOptions["texts"]["fake"]>["script"]>;
+type Outcome = Awaited<ReturnType<Script>>;
+
+/** Every expansion request, by the theme title in its user message, and whether it carried repair reasons. */
+const expansions: { title: string; repair: boolean }[] = [];
+/** Themes whose next expansion is unavailable (taken off once used). */
+const unavailableOnce = new Set<string>();
+
+/** Breaks V1: the second planned color repeats the first. */
+function brokenPlan(made: Outcome): Outcome {
+  if (made.kind !== "COMPLETED") return made;
+  const plan = JSON.parse(made.text) as { color_plan: { color: string }[] };
+  plan.color_plan[1] = { ...(plan.color_plan[1] as { color: string }), color: plan.color_plan[0]?.color as string };
+  return { ...made, text: JSON.stringify(plan) };
+}
+
+/** fake-schema, except for themes titled 「修一次」 (bad until repaired) and 「总不合格」 (always bad). */
+const script: Script = async (request, made) => {
+  const user = JSON.parse(request.messages.find((m) => m.role === "user")?.content ?? "{}");
+  const title = String(user.theme?.title);
+  expansions.push({ title, repair: Array.isArray(user.repair) });
+  if (unavailableOnce.delete(title)) return { kind: "UNAVAILABLE", cause: "SERVER", status: 503 };
+  if (title === "总不合格" || (title === "修一次" && !Array.isArray(user.repair))) return brokenPlan(made());
+  return made();
+};
+
 beforeAll(async () => {
-  harness = await openHostHarness({ games: [beadBus2Game] });
+  harness = await openHostHarness({ games: [beadBus2Game], texts: { fake: { script } } });
   ({ app } = harness);
 });
 
@@ -72,7 +101,7 @@ async function themeOf(title: string, subjectEn: string): Promise<string> {
   return recorded.result.items[0].item_id as string;
 }
 
-test("the FAKE provider with fake-multi as the game's model", async () => {
+test("the FAKE providers: fake-multi draws; without a text provider art_generate is refused at admission", async () => {
   const current = await call("GET", "/image-settings");
   const saved = await call(
     "PUT",
@@ -81,6 +110,27 @@ test("the FAKE provider with fake-multi as the game's model", async () => {
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  // Its call closure reaches texts.generate: even the template strategy needs the setting (B2-0016 §1).
+  const theme = await themeOf("未设置", "a red apple");
+  for (const prompt_strategy of ["llm_expand", "template"]) {
+    const refused = await call("POST", "/jobs", {
+      type: "bead_bus2.art_generate",
+      params: { theme, size: "s17x18", prompt_strategy },
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({ code: "TEXT_PROVIDER_NOT_SET" });
+  }
+});
+
+test("the FAKE text provider: fake-schema expands", async () => {
+  const text = await call("GET", "/text-settings");
+  const savedText = await call(
+    "PUT",
+    "/text-settings",
+    { provider: "FAKE", default_model: "fake-schema" },
+    { "if-match": text.headers.etag as string },
+  );
+  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
 });
 
 describe("theme → artwork", () => {
@@ -97,12 +147,13 @@ describe("theme → artwork", () => {
     [2, ["candidate_1", "candidate_2"]],
     [1, ["candidate_1"]],
   ])(
-    "candidates %s: one image child per candidate, an admitted 17×18 palette artwork with its report",
+    "candidates %s: one expansion, then one image child per candidate, an admitted 17×18 palette artwork with its report",
     async (candidates, keys) => {
       const done = await run("bead_bus2.art_generate", {
         theme,
         size: "s17x18",
         candidates,
+        prompt_strategy: "llm_expand",
       });
       expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
       if (candidates === 2) defaultRoot = done;
@@ -110,12 +161,30 @@ describe("theme → artwork", () => {
         "SELECT type, call_key, state FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
         [done.id],
       );
-      expect(children).toEqual(keys.map((key) => ({ type: "images.generate", call_key: key, state: "SUCCEEDED" })));
+      expect(children).toEqual([
+        ...keys.map((key) => ({ type: "images.generate", call_key: key, state: "SUCCEEDED" })),
+        { type: "texts.generate", call_key: "expand_1", state: "SUCCEEDED" },
+      ]);
+      // Every candidate was bought with the one assembled prompt.
+      const prompts = await query<{ prompt: string }>(
+        "SELECT DISTINCT params->>'prompt' AS prompt FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.generate'",
+        [done.id],
+      );
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]?.prompt).toMatch(/^Pixel-art style flat icon[\s\S]*Use exactly 4 distinct colors/);
       const id = done.result.items[0].item_id as string;
       const item = (await call("GET", `/items/${id}`)).body;
       expect(item).toMatchObject({
         product_id: "artwork",
-        attributes: { title: "小房子", size: "s17x18", width: 17, height: 18, source_kind: "generated" },
+        attributes: {
+          title: "小房子",
+          size: "s17x18",
+          width: 17,
+          height: 18,
+          source_kind: "generated",
+          prompt_strategy: "llm_expand",
+          prompt_version: 1,
+        },
       });
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);
       expect(item.attributes.colors).toBeLessThanOrEqual(4);
@@ -133,9 +202,10 @@ describe("theme → artwork", () => {
       const report = await call("GET", `/items/${id}/report`);
       expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
       const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-      expect(blocks.filter((b) => b.kind === "SECTION").map((b) => b.title)).toEqual(
-        keys.map((_, i) => `候选 ${i + 1}`),
-      );
+      expect(blocks.filter((b) => b.kind === "SECTION").map((b) => b.title)).toEqual([
+        "提示词",
+        ...keys.map((_, i) => `候选 ${i + 1}`),
+      ]);
     },
   );
 
@@ -151,14 +221,20 @@ describe("theme → artwork", () => {
     expect(picked.cost).toBeNull();
     expect(await query<{ n: number }>("SELECT count(*)::int AS n FROM images.calls")).toEqual(calls);
     const item = (await call("GET", `/items/${picked.result.items[0].item_id}`)).body;
-    expect(item.attributes).toMatchObject({ size: "s17x18" });
+    expect(item.attributes).toMatchObject({ size: "s17x18", prompt_strategy: "none" });
+    expect(item.attributes).not.toHaveProperty("prompt_version");
   });
 });
 
 test("an image that does not fit the size fails the root, not retryable, saying which condition failed", async () => {
   // fake-multi draws a single subject on white; a full-bleed scene size refuses it as a cut-out picture.
   const theme = await themeOf("甜甜圈", "a donut with pink icing and colorful sprinkles, hole in the middle");
-  const done = await run("bead_bus2.art_generate", { theme, size: "s24x28", candidates: 1 });
+  const done = await run("bead_bus2.art_generate", {
+    theme,
+    size: "s24x28",
+    candidates: 1,
+    prompt_strategy: "llm_expand",
+  });
   expect(done.state).toBe("FAILED");
   expect(done.failure).toMatchObject({
     code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
@@ -166,4 +242,85 @@ test("an image that does not fit the size fails the root, not retryable, saying 
     retryable: false,
   });
   expect(done.failure.detail).toMatch(/^候选 1（[0-9a-f-]+）：画成了单主体留白图：四边主导色近白/);
+});
+
+describe("prompt expansion (B2-0016 §1, §7)", () => {
+  const childrenOf = async (rootId: string) =>
+    query<{ type: string; call_key: string; state: string; params: Json }>(
+      "SELECT type, call_key, state, params FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
+      [rootId],
+    );
+  const generate = (theme: string) =>
+    run("bead_bus2.art_generate", { theme, size: "s17x18", candidates: 1, prompt_strategy: "llm_expand" });
+
+  test("the expansion asks with a reasoning effort other than none and no temperature or top_p", async () => {
+    const theme = await themeOf("看请求", "a yellow umbrella");
+    const done = await generate(theme);
+    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+    const [expansion] = (await childrenOf(done.id)).filter((c) => c.type === "texts.generate");
+    expect(expansion?.params.reasoning_effort).toBeDefined();
+    expect(expansion?.params.reasoning_effort).not.toBe("none");
+    expect(expansion?.params).not.toHaveProperty("temperature");
+    expect(expansion?.params).not.toHaveProperty("top_p");
+  });
+
+  test("a first plan that fails the checks is expanded again with the reasons, then bought", async () => {
+    const theme = await themeOf("修一次", "a red apple with one green leaf");
+    const done = await generate(theme);
+    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+    expect((await childrenOf(done.id)).map((c) => [c.call_key, c.type, c.state])).toEqual([
+      ["candidate_1", "images.generate", "SUCCEEDED"],
+      ["expand_1", "texts.generate", "SUCCEEDED"],
+      ["expand_2", "texts.generate", "SUCCEEDED"],
+    ]);
+    expect(expansions.filter((e) => e.title === "修一次")).toEqual([
+      { title: "修一次", repair: false },
+      { title: "修一次", repair: true },
+    ]);
+    const report = await call("GET", `/items/${done.result.items[0].item_id}/report`);
+    const section = (JSON.parse(report.raw.toString("utf8")).blocks as Json[]).find((b) => b.title === "提示词");
+    const rounds = section?.blocks.find((b: Json) => b.kind === "TABLE").rows as Json[];
+    expect(rounds.map((r) => r.key)).toEqual(["expand_1", "expand_2"]);
+    expect(rounds[0]?.check).toMatch(/^V1 /);
+    expect(rounds[1]?.check).toBe("合格");
+  });
+
+  test("two plans failing the checks: BEAD_BUS2_PROMPT_INVALID, not retryable, and no image was asked for", async () => {
+    const theme = await themeOf("总不合格", "a green cactus in a pot");
+    const done = await generate(theme);
+    expect(done.state).toBe("FAILED");
+    expect(done.failure).toMatchObject({ code: "BEAD_BUS2_PROMPT_INVALID", retryable: false });
+    expect(done.failure.detail).toMatch(/^expand_1：V1 [^\n]*\nexpand_2：V1 /);
+    expect((await childrenOf(done.id)).map((c) => c.type)).toEqual(["texts.generate", "texts.generate"]);
+  });
+
+  test("an unavailable expansion fails the root before buying; a manual retry expands again and buys", async () => {
+    const theme = await themeOf("扩写失败", "a hot air balloon");
+    unavailableOnce.add("扩写失败");
+    const failed = await generate(theme);
+    expect(failed.state).toBe("FAILED");
+    expect(failed.failure).toMatchObject({
+      code: "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+      detail: "expand_1 TEXT_PROVIDER_UNAVAILABLE",
+      retryable: true,
+    });
+    expect((await childrenOf(failed.id)).map((c) => c.type)).toEqual(["texts.generate"]);
+    const retried = await call("POST", `/jobs/${failed.id}:retry`, {});
+    expect(retried.status, JSON.stringify(retried.body)).toBeLessThan(300);
+    let last: Json = {};
+    await waitUntil(
+      async () => {
+        last = (await call("GET", `/jobs/${failed.id}`)).body;
+        return ["SUCCEEDED", "FAILED"].includes(last.state);
+      },
+      30_000,
+      "retried art_generate settled",
+    );
+    expect(last.state, JSON.stringify(last.failure)).toBe("SUCCEEDED");
+    expect(expansions.filter((e) => e.title === "扩写失败")).toHaveLength(2);
+    expect((await childrenOf(failed.id)).map((c) => [c.call_key, c.state])).toEqual([
+      ["candidate_1", "SUCCEEDED"],
+      ["expand_1", "SUCCEEDED"],
+    ]);
+  });
 });

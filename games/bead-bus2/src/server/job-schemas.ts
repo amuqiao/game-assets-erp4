@@ -3,6 +3,7 @@
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
+import type { PromptStrategyName } from "./art/prompt/types.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
 
@@ -67,12 +68,23 @@ const sizeParam = ArtSizeKey.meta({
 /** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
+/** 提示词策略（B2-0016 §2）：默认大模型扩写，固定模板作对照。 */
+export const PROMPT_STRATEGY_TITLES = {
+  llm_expand: "大模型扩写（默认）",
+  template: "固定模板（对照基线）",
+} as const satisfies Readonly<Record<PromptStrategyName, string>>;
+export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_expand";
+
 export const ArtGenerateParams = z.strictObject({
   theme: themeParam,
   size: sizeParam,
   candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
     title: "生图张数",
     description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
+  }),
+  prompt_strategy: choice(PROMPT_STRATEGY_TITLES).default(DEFAULT_PROMPT_STRATEGY).meta({
+    title: "提示词策略",
+    description: "大模型扩写：先由文本模型把主题扩写成分层场景计划再拼提示词；固定模板：按主题直接套模板（对照）",
   }),
 });
 

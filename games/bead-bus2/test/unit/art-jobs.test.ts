@@ -96,7 +96,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, candidates },
+      { size, candidates, prompt_strategy: "template" },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children: outcomes },
     );
 
@@ -114,7 +114,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       size: "1024x1024",
       quality: "low",
     });
-    expect(steps).toEqual(["assess"]);
+    expect(steps).toEqual(["plan_input", "assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
     // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
@@ -138,7 +138,10 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       "min_color_beads",
       ...FEATURE_NAMES,
       "fidelity",
+      "prompt_strategy",
+      "prompt_version",
     ]);
+    expect(item?.attributes).toMatchObject({ prompt_strategy: "template", prompt_version: 1 });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
     expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
     expect(attributeProblems(artwork, item?.attributes ?? {})).toEqual([]);
@@ -148,6 +151,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     const report = reportOf(item?.report?.bytes);
     expect(report.blocks[0]).toEqual({ kind: "METRIC", label: "预设尺寸", value: "17×18，单主体留空，2–4 色" });
     expect(report.blocks.filter((b) => b.kind === "SECTION").map((b) => b.kind === "SECTION" && b.title)).toEqual([
+      "提示词",
       "候选 1",
       "候选 2",
     ]);
@@ -179,7 +183,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(item?.attributes).toMatchObject({ size: "s38x52", width: 38, height: 52, beads: 38 * 52, colors: 16 });
     expect(item?.attributes.accent_colors).toBeGreaterThan(0);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
-    const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION");
+    const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION" && b.title === "候选 1");
     const titles =
       section?.kind === "SECTION"
         ? section.blocks.map((b) => (b.kind === "METRIC" ? b.label : "title" in b ? b.title : undefined))
@@ -195,14 +199,14 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(report.blocks.filter((b) => b.kind === "SECTION")).toHaveLength(1);
+    expect(report.blocks.filter((b) => b.kind === "SECTION")).toHaveLength(2);
   });
 
   test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
     const one = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", strawberry())], "s17x18", 1);
     expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
-    expect(reportOf(one.output.items[0]?.report?.bytes).blocks.filter((b) => b.kind === "SECTION")).toHaveLength(1);
+    expect(reportOf(one.output.items[0]?.report?.bytes).blocks.filter((b) => b.kind === "SECTION")).toHaveLength(2);
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({
@@ -231,7 +235,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") }, []),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_NO_CANDIDATE",
-      detail: "candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED",
+      detail: "candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED\n提示词：template v1",
     });
     await expect(
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("COST_UNKNOWN") }, []),
@@ -270,7 +274,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18" },
+        { size: "s17x18", candidates: 2, prompt_strategy: "template" },
         {
           inputs: { theme: [themeInput()] },
           children: { candidate_1: { state: "SUCCEEDED", job_id: "j", result: {} }, candidate_2: failed("X") },
@@ -301,7 +305,7 @@ describe("art_select: pick again from bought evidence", () => {
     );
     const generated = await runOrchestrated(
       artGenerate,
-      { size: "s17x18" },
+      { size: "s17x18", candidates: 2, prompt_strategy: "template" },
       {
         inputs: { theme: [themeInput()] },
         evidence: evidences,
@@ -309,7 +313,12 @@ describe("art_select: pick again from bought evidence", () => {
       },
     );
     expect(selected.items[0]?.content.bytes).toEqual(generated.output.items[0]?.content.bytes);
-    expect(selected.items[0]?.attributes).toEqual(generated.output.items[0]?.attributes);
+    // The same measured artwork; reselecting does not know the prompt (B2-0016 §4: strategy none, no version).
+    const { prompt_strategy: _s, prompt_version: _v, ...measured } = generated.output.items[0]?.attributes ?? {};
+    expect(selected.items[0]?.attributes).toEqual({ ...measured, prompt_strategy: "none" });
+    expect(
+      reportOf(selected.items[0]?.report?.bytes).blocks.some((b) => b.kind === "SECTION" && b.title === "提示词"),
+    ).toBe(false);
     expect(artSelect.paid).toBeUndefined();
   });
 

@@ -78,6 +78,20 @@ export function artworkAttributes(
   };
 }
 
+/** 画作的提示词来源（B2-0016 §4）：策略名，`none` 为没有提示词的画作（凭证据重选、导入）。 */
+export type PromptSource = "llm_expand" | "template" | "none";
+
+/** 属性 `prompt_strategy` 与 `prompt_version`（策略的版本；`none` 时不写，即为空）。 */
+export function promptAttributes(prompt: {
+  readonly strategy: PromptSource;
+  readonly version: number | null;
+}): AttributeValues {
+  return {
+    prompt_strategy: prompt.strategy,
+    ...(prompt.version === null ? {} : { prompt_version: prompt.version }),
+  };
+}
+
 /**
  * 由原件测得的属性：量与画作特征（B2-0006 §5）。特征按原件与该预设的默认 Smax 算（S4）；出关时另按合并到 N 后的
  * 网格与规格 Smax 重算 `ceiling_dock`（关卡属性）。

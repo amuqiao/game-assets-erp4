@@ -39,6 +39,8 @@ export interface HostHarnessOptions {
   readonly games?: readonly GameDeclaration[];
   /** The images module's test options: a scripted stand-in provider, failpoints (the account stays unset). */
   readonly images?: Pick<HostOptions["images"], "providers" | "failpoint">;
+  /** The texts module's test options: the fake provider's script (the account stays unset). */
+  readonly texts?: Pick<HostOptions["texts"], "fake">;
   /** False leaves out the DBOS minute schedule: the test runs the minute task itself (`engine.runMaintenance`). */
   readonly minuteSchedule?: boolean;
 }
@@ -63,6 +65,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
       ...(options.minuteSchedule === undefined ? {} : { minuteSchedule: options.minuteSchedule }),
     },
     images: { openai: null, sends: createImageSends(), ...options.images },
+    texts: { openai: null, ...options.texts },
     games: options.games ?? GAMES,
   });
   const engine = host.engine;

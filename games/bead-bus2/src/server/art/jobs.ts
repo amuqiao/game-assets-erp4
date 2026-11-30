@@ -1,20 +1,59 @@
-// 画作的两个 Job 的执行体（B2-0005 §3，R35、R36）：`art_generate` 买 `candidates` 张（默认 1，1–4；每张一个可选的生图
-// 子 Job → 读证据 → 步骤 `assess` 跑管线 → 挑选 → 落件；1 张时不挑、准入不过即失败），`art_select` 凭已买证据重跑同一
-// 条管线（免费）。声明在 `module.ts`。
-import type { GameContext, OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
+// 画作的两个 Job 的执行体（B2-0005 §3，B2-0016 §1，R35、R36）。`art_generate`：
+//   step plan_input → [llm_expand] 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
+//   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
+//   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 → 挑选 → 落件（1 张时不挑、准入不过即失败）。
+// `template` 策略不扩写，直接生图。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
+import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
-import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "./artwork-file.ts";
-import { type Assessment, artPrompt, assessImage, chooseCandidate } from "./pipeline.ts";
-import { artworkReport, type CandidateReport, rejectionDetail, reportFile } from "./report.ts";
+import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, promptAttributes } from "./artwork-file.ts";
+import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
+import { PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
+import type { PromptBuild, PromptInput, PromptStrategy } from "./prompt/types.ts";
+import {
+  artworkReport,
+  type CandidateReport,
+  type ExpansionRound,
+  type PromptRecord,
+  promptSummary,
+  rejectionDetail,
+  reportFile,
+} from "./report.ts";
 import { type ArtSize, artSizeByKey } from "./sizes.ts";
+
+/** 平台的文本生成子 Job 类型（ADR-0042）。 */
+export const TEXTS_GENERATE = "texts.generate";
+/** 平台的生图子 Job 类型（ADR-0019）。 */
+export const IMAGES_GENERATE = "images.generate";
+/** 扩写轮数上限（B2-0016 待讨论 1：修正 1 次）。 */
+export const EXPANSION_ROUNDS = 2;
 
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
 export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
+/** 扩写子 Job 的调用键：`expand_1`、`expand_2`。 */
+export const expansionKey = (round: number): string => `expand_${round}`;
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
 export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "low" }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
+/** 扩写收到但不可用（截断、拒答、非 JSON）：按不合格处理，进修正轮（B2-0016 §7）。 */
+const OUTPUT_INVALID = "TEXT_OUTPUT_INVALID";
+
+/** `texts.generate` 的结果（ADR-0042 §2）：本游戏严格读取，形状不对是平台违约，不是悄悄跳过。 */
+const TextsResult = z.strictObject({
+  text: z.string(),
+  output: z.unknown(),
+  model: z.string(),
+  finish: z.literal("COMPLETED"),
+  usage: z
+    .strictObject({
+      input_tokens: z.int().min(0),
+      cached_input_tokens: z.int().min(0),
+      output_tokens: z.int().min(0),
+      reasoning_tokens: z.int().min(0),
+    })
+    .nullable(),
+});
 
 type Ctx = Pick<GameContext<unknown>, "readEvidence" | "readInput" | "fail">;
 
@@ -33,35 +72,96 @@ async function assessEvidence(
   return candidates;
 }
 
+/** 失败详情：有提示词时末尾附一行摘要。 */
+const withPrompt = (detail: string, prompt: PromptRecord | null) =>
+  prompt === null ? detail : `${detail}\n${promptSummary(prompt)}`;
+
 /** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
-async function produce(ctx: Ctx, size: ArtSize, candidates: readonly CandidateReport[]): Promise<ProductionOutput> {
+async function produce(
+  ctx: Ctx,
+  size: ArtSize,
+  candidates: readonly CandidateReport[],
+  prompt: PromptRecord | null,
+): Promise<ProductionOutput> {
   const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
   if (chosen === null || picked === null)
-    return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", rejectionDetail(candidates));
+    return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
   const theme = await ctx.readInput("theme");
+  const source: { strategy: PromptSource; version: number | null } =
+    prompt === null ? { strategy: "none", version: null } : { strategy: prompt.strategy, version: prompt.version };
   const item: ProducedItem = {
-    attributes: artworkAttributes(
-      { title: String(theme.attributes.title), size, source_kind: "generated" },
-      picked.grid,
-      picked.fidelity,
-    ),
+    attributes: {
+      ...artworkAttributes(
+        { title: String(theme.attributes.title), size, source_kind: "generated" },
+        picked.grid,
+        picked.fidelity,
+      ),
+      ...promptAttributes(source),
+    },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
-    report: reportFile(artworkReport(size, candidates, chosen)),
+    report: reportFile(artworkReport(size, candidates, chosen, prompt)),
   };
   return { items: [item] };
 }
 
+type Orchestration = OrchestrationContext<z.output<typeof ArtGenerateParams>>;
+
+/**
+ * 提示词（B2-0016 §1、§7）：要扩写的策略最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
+ * `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试：重试只重跑失败的扩写），输出不可用与校验不过进修正轮，两轮都不合格即
+ * `BEAD_BUS2_PROMPT_INVALID`（不可重试：重试会复用两次已成功的扩写）。一次扩写供全部候选共用。
+ */
+async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input: PromptInput): Promise<PromptRecord> {
+  const rounds: ExpansionRound[] = [];
+  let repair: readonly string[] | null = null;
+  for (let round = 1; round <= EXPANSION_ROUNDS; round += 1) {
+    const request = strategy.expansion(input, repair);
+    if (request === null) {
+      const built = strategy.build(input, null);
+      if (!built.ok) throw new Error(`${strategy.name} built no prompt without expanding: ${built.reasons.join("; ")}`);
+      return { strategy: strategy.name, version: strategy.version, rounds, prompt: built.prompt };
+    }
+    const key = expansionKey(round);
+    await ctx.submitChild(key, TEXTS_GENERATE, { ...request }, { required: false });
+    const child = (await ctx.awaitChildren([key])).children[key];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
+    if (child.state !== "SUCCEEDED" && child.code !== OUTPUT_INVALID) {
+      const earlier = rounds.map((r) => `${r.key}：${r.reasons.join("；")}`);
+      ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", [...earlier, `${key} ${child.code}`].join("\n"));
+    }
+    const result = child.state === "SUCCEEDED" ? TextsResult.parse(child.result) : null;
+    const built: PromptBuild = await ctx.step(`prompt_${round}`, async () =>
+      result === null
+        ? { ok: false, reasons: [`扩写输出不可用（${OUTPUT_INVALID}：截断、拒答或不是 JSON）`] }
+        : strategy.build(input, result.output),
+    );
+    rounds.push({
+      key,
+      model: result?.model ?? null,
+      reasoning_effort: request.reasoning_effort ?? null,
+      usage: result?.usage ?? null,
+      output: result?.output ?? null,
+      reasons: built.ok ? [] : built.reasons,
+    });
+    if (built.ok) return { strategy: strategy.name, version: strategy.version, rounds, prompt: built.prompt };
+    repair = built.reasons;
+  }
+  return ctx.fail("BEAD_BUS2_PROMPT_INVALID", rounds.map((r) => `${r.key}：${r.reasons.join("；")}`).join("\n"));
+}
+
 export async function runArtGenerate(
-  ctx: OrchestrationContext<z.output<typeof ArtGenerateParams>>,
+  ctx: Orchestration,
   params: z.output<typeof ArtGenerateParams>,
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const theme = themeFieldsOf((await ctx.readInput("theme")).content);
-  const prompt = artPrompt(theme.subject_en, theme.style_hint, size);
+  const strategy = PROMPT_STRATEGIES[params.prompt_strategy];
+  const input = await ctx.step("plan_input", async () => planInput(theme, size));
+  const prompt = await preparePrompt(ctx, strategy, input);
   const keys = candidateKeys(params.candidates);
   for (const key of keys)
-    await ctx.submitChild(key, "images.generate", { prompt, ...imageRequest(size) }, { required: false });
+    await ctx.submitChild(key, IMAGES_GENERATE, { prompt: prompt.prompt, ...imageRequest(size) }, { required: false });
   const { children } = await ctx.awaitChildren(keys);
   const bought: { name: string; id: string }[] = [];
   const failures: string[] = [];
@@ -75,14 +175,14 @@ export async function runArtGenerate(
     } else failures.push(`${key} ${child.code}`);
   });
   if (bought.length === 0) {
-    const detail = failures.join("；");
+    const detail = withPrompt(failures.join("；"), prompt);
     // 花费不明或熔断：照实说明且不可重试；否则重试可以再买。
     if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string)))
       ctx.fail("IMAGE_PURCHASE_HALTED", detail);
     ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size));
-  return produce(ctx, size, candidates);
+  return produce(ctx, size, candidates, prompt);
 }
 
 export async function executeArtSelect(
@@ -91,5 +191,5 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id }));
-  return produce(ctx, size, await assessEvidence(ctx, evidence, size));
+  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null);
 }

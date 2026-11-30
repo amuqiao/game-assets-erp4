@@ -149,6 +149,21 @@ test.beforeEach(async ({ page }) => {
         return route.fulfill({ json: EDITABLE_LADDER, headers: { ETag: '"v1"' } });
       if (path === "/api/games/card-lab/image-settings")
         return route.fulfill({ json: imageSettings(2, "FAKE", "flare"), headers: { ETag: '"rev-2"' } });
+      if (path === "/api/games/card-lab/text-settings")
+        return route.fulfill({
+          json: {
+            ...imageSettings(1, "FAKE", "fake-schema"),
+            providers: [
+              {
+                id: "FAKE",
+                title: "假供应商（免费）",
+                configured: true,
+                models: [{ id: "fake-schema", title: "按 schema" }],
+              },
+            ],
+          },
+          headers: { ETag: '"t-1"' },
+        });
       if (path === "/api/games/card-lab/play-shares" && route.request().method() === "GET")
         return route.fulfill({ json: SHARE_LIST });
       // S3 with validate_only: 新建生产's execution mode checks a schedule before creating it.

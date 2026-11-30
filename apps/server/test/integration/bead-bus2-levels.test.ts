@@ -90,7 +90,9 @@ const levels: string[] = [];
 let batchParams: Json;
 let batchSelected: string[] = [];
 
-test("the FAKE provider with fake-multi, two themes and one 17×18 artwork each", { timeout: LONG }, async () => {
+test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 artwork each", {
+  timeout: LONG,
+}, async () => {
   const current = await call("GET", "/image-settings");
   const saved = await call(
     "PUT",
@@ -99,6 +101,15 @@ test("the FAKE provider with fake-multi, two themes and one 17×18 artwork each"
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  // art_generate expands its prompt first (B2-0016): the free fake-schema text model.
+  const text = await call("GET", "/text-settings");
+  const savedText = await call(
+    "PUT",
+    "/text-settings",
+    { provider: "FAKE", default_model: "fake-schema" },
+    { "if-match": text.headers.etag as string },
+  );
+  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
   for (const [title, subject] of THEMES) {
     const recorded = await run("bead_bus2.theme_record", { title, subject_en: subject });
     expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");

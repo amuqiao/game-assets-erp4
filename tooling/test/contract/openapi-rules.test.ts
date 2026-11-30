@@ -25,14 +25,14 @@ describe("the generated document", () => {
     expect(checkOpenApi(document, context)).toEqual({ violations: [], devOperations: 1 });
   });
 
-  test("M1–M5 deliver exactly their 5 + 16 + 19 + 11 + 28 endpoints", () => {
+  test("M1–M5 deliver exactly their 5 + 16 + 19 + 11 + 30 endpoints", () => {
     const delivered = inventory.rows.filter((r) => r.milestone === CONTRACT_MILESTONE).map((r) => r.id);
     expect(CONTRACT_MILESTONE).toBe("M5");
     expect(delivered.sort()).toEqual(
       [
         ...["J7", "J8", "J9", "I8", "I9", "I10", "L1", "L3", "L4", "L5"],
         ...["S1", "S2", "S3", "S6", "S7", "S8", "S9", "S10", "S11"],
-        ...["T1", "T2", "T3", "U1", "U2", "U3", "U4", "Y2", "D1"],
+        ...["T1", "T2", "T3", "U1", "U2", "U3", "U4", "Y2", "D1", "X1", "X2"],
       ].sort(),
     );
     const operations = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
@@ -43,11 +43,11 @@ describe("the generated document", () => {
 });
 
 describe("ADR-0040 as data", () => {
-  test("has the 79 endpoints of §2.12 with their milestones", () => {
+  test("has the 81 endpoints of §2.12 with their milestones", () => {
     const count = (m: string) => inventory.rows.filter((r) => r.milestone === m).length;
-    expect(inventory.rows).toHaveLength(79);
-    expect(["M1", "M2", "M3", "M4", "M5"].map(count)).toEqual([5, 16, 19, 11, 28]);
-    expect(new Set(inventory.rows.map((r) => r.id)).size).toBe(79);
+    expect(inventory.rows).toHaveLength(81);
+    expect(["M1", "M2", "M3", "M4", "M5"].map(count)).toEqual([5, 16, 19, 11, 30]);
+    expect(new Set(inventory.rows.map((r) => r.id)).size).toBe(81);
   });
 });
 

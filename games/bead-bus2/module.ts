@@ -64,6 +64,20 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     retryable: true,
   },
   {
+    code: "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+    status: null,
+    title: "提示词扩写失败",
+    hint: "看详情里扩写子任务的失败码（被拒、不可用或超时）；没有买图，可以重试（只重新扩写）",
+    retryable: true,
+  },
+  {
+    code: "BEAD_BUS2_PROMPT_INVALID",
+    status: null,
+    title: "扩写两轮都不合格",
+    hint: "看详情逐条原因（颜色计划、层、点缀色、禁词、物体名）；没有买图；重新提交即重新扩写，或改用固定模板策略",
+    retryable: false,
+  },
+  {
     code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
     status: null,
     title: "画作不合格",
@@ -212,6 +226,27 @@ export const artwork = defineProduct({
     },
     integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
+    // 提示词来源（B2-0016 §4）：凭证据重选与导入的画作为 none，版本为空。
+    {
+      name: "prompt_strategy",
+      title: "提示词策略",
+      type: "ENUM",
+      enum_values: [
+        { value: "llm_expand", title: "大模型扩写" },
+        { value: "template", title: "固定模板" },
+        { value: "none", title: "无（重选或导入）" },
+      ],
+      required: true,
+      source: "GIVEN",
+    },
+    {
+      name: "prompt_version",
+      title: "提示词版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: false,
+      source: "GIVEN",
+    },
   ],
   title_attribute: "title",
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
@@ -405,23 +440,36 @@ export const themeRecord = defineJob({
   },
 });
 
-/** 生成画作（B2-0005 §3，R36）：并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。 */
+/**
+ * 生成画作（B2-0005 §3，B2-0016 §1，R36）：先按提示词策略准备提示词（默认大模型扩写：`texts.generate` 子 Job，不合格
+ * 再修正一次），再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。
+ */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "按主题与预设尺寸买候选图（默认 2 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败",
+    "先把主题扩写成分层场景计划并拼成提示词（默认大模型扩写，不合格修正一次；可选固定模板），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
   inputs: ["theme"],
   max_items: 1,
-  child_types: ["images.generate"],
+  child_types: ["texts.generate", "images.generate"],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
+  errors: [
+    "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+    "BEAD_BUS2_PROMPT_INVALID",
+    "BEAD_BUS2_NO_CANDIDATE",
+    "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+  ],
   params: ArtGenerateParams,
-  steps: [{ key: "assess", title: "评估候选图" }],
-  // 每个生图子 Job（并发）要一次完整的供应商请求（180 s）加对象写入，都在这个截止之内。
+  steps: [
+    { key: "plan_input", title: "算提示词输入" },
+    { key: "prompt_1", title: "校验第 1 轮扩写并拼提示词" },
+    { key: "prompt_2", title: "校验第 2 轮扩写并拼提示词" },
+    { key: "assess", title: "评估候选图" },
+  ],
+  // 最多两次扩写（各 120 s 的供应商超时）加并发生图子 Job（一次完整的供应商请求 180 s 加对象写入），都在这个截止之内。
   timeout_ms: 900_000,
   run: runArtGenerate,
 });

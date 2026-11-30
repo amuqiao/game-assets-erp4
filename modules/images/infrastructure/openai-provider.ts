@@ -1,29 +1,14 @@
-// The OpenAI adapter (ADR-0019 §2, ADR-0004 「M4 依赖」 openai row): the official SDK, built so that it reads nothing
-// from the environment and never retries by itself, with its responses parsed by zod (the SDK does not check them).
-// - `apiKey`, `baseURL` and `logLevel` passed; `organization`, `project`, `webhookSecret`, `adminAPIKey` null: the SDK
-//   falls back to OPENAI_* variables only for `undefined`;
-// - OPENAI_CUSTOM_HEADERS cannot be switched off (every line joins every request): building refuses while it is set;
-// - `fetch` resolved per call (`globalThis.fetch` at request time, not at construction), so interception set up later
-//   still sees the request;
-// - `maxRetries: 0` (the SDK silently turns invalid values into 2), `timeout` = the provider timeout;
-// - 4xx but 408 is a refusal (nothing spent); 408, 5xx, network errors, timeouts, aborts and malformed responses are
-//   unknown outcomes. The provider's message never leaves this file (it may quote the key): only status and cause.
-import OpenAI from "openai";
+// The OpenAI adapter (ADR-0019 §2, ADR-0004 「M4 依赖」 openai row): the official SDK through the platform's client
+// (`@erp4/platform/openai`, ADR-0042 §1: no OPENAI_* variable read, no SDK retries, `fetch` per request, errors
+// classified), with its responses parsed by zod (the SDK does not check them). 4xx but 408 is a refusal (nothing
+// spent); 408, 5xx, network errors, timeouts, aborts and malformed responses are unknown outcomes. The provider's
+// message never leaves this file (it may quote the key): only status and cause.
+import { classifyOpenAIError, createOpenAIClient, type OpenAIAccount } from "@erp4/platform/openai";
+import type OpenAI from "openai";
 import { z } from "zod";
-import type { ImageProvider, ProviderOutcome, UnknownCause } from "../application/ports.ts";
+import type { ImageProvider, ProviderOutcome } from "../application/ports.ts";
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";
 import { openaiPrice, PENDING_COST, type TokenUsage, tokenCost } from "../domain/pricing.ts";
-
-/** The OpenAI account from the process configuration (ERP4_OPENAI_API_KEY, ERP4_OPENAI_BASE_URL). */
-export interface OpenAIAccount {
-  readonly apiKey: string;
-  readonly baseUrl: string | null;
-}
-
-const DEFAULT_BASE_URL = "https://api.openai.com/v1";
-
-/** The SDK's own retries: always none (the engine decides retries, ADR-0015 §5). */
-const MAX_RETRIES = 0;
 
 const Usage = z.looseObject({
   input_tokens: z.int().min(0),
@@ -36,9 +21,6 @@ const ImagesResponse = z.looseObject({
   data: z.array(z.looseObject({ b64_json: z.string().min(1) })).min(1),
 });
 
-/** The variable the SDK merges into every request with no way to stop it. */
-export const CUSTOM_HEADERS_VARIABLE = "OPENAI_CUSTOM_HEADERS";
-
 export function usageOf(raw: unknown): TokenUsage | null {
   const parsed = Usage.safeParse(raw);
   if (!parsed.success) return null;
@@ -50,52 +32,11 @@ export function usageOf(raw: unknown): TokenUsage | null {
   };
 }
 
-/** How a thrown SDK error is classified (ADR-0019 §2). */
-export function classifyError(
-  error: unknown,
-):
-  | { readonly kind: "REJECTED"; readonly status: number }
-  | { readonly kind: "UNKNOWN"; readonly cause: UnknownCause; readonly status: number | null } {
-  // Timeout before connection error: the timeout error extends it. The two abort kinds are told apart.
-  if (error instanceof OpenAI.APIConnectionTimeoutError) return { kind: "UNKNOWN", cause: "TIMEOUT", status: null };
-  if (error instanceof OpenAI.APIUserAbortError) return { kind: "UNKNOWN", cause: "ABORTED", status: null };
-  if (error instanceof OpenAI.APIConnectionError) return { kind: "UNKNOWN", cause: "NETWORK", status: null };
-  if (error instanceof OpenAI.APIError && typeof error.status === "number") {
-    const status = error.status;
-    if (status >= 400 && status < 500 && status !== 408) return { kind: "REJECTED", status };
-    return { kind: "UNKNOWN", cause: "SERVER", status };
-  }
-  return { kind: "UNKNOWN", cause: "MALFORMED", status: null };
-}
-
-/** Builds the client; throws while OPENAI_CUSTOM_HEADERS is set in `env` (a configuration problem, not a fallback). */
-export function createOpenAIClient(
-  account: OpenAIAccount,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): OpenAI {
-  if ((env[CUSTOM_HEADERS_VARIABLE] ?? "").trim() !== "")
-    throw new Error(
-      `${CUSTOM_HEADERS_VARIABLE} is set: the OpenAI SDK adds its lines to every request and cannot be told not to; unset it`,
-    );
-  return new OpenAI({
-    apiKey: account.apiKey,
-    baseURL: account.baseUrl ?? DEFAULT_BASE_URL,
-    organization: null,
-    project: null,
-    webhookSecret: null,
-    adminAPIKey: null,
-    logLevel: "off",
-    maxRetries: MAX_RETRIES,
-    timeout: IMAGE_PROVIDER_TIMEOUT_MS,
-    fetch: (url, init) => globalThis.fetch(url, init),
-  });
-}
-
 export function createOpenAIProvider(
   account: OpenAIAccount,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): ImageProvider {
-  const client = createOpenAIClient(account, env);
+  const client = createOpenAIClient(account, { timeoutMs: IMAGE_PROVIDER_TIMEOUT_MS }, env);
   return {
     async generate(request): Promise<ProviderOutcome> {
       let body: unknown;
@@ -109,7 +50,7 @@ export function createOpenAIProvider(
           output_format: "png",
         } as OpenAI.Images.ImageGenerateParamsNonStreaming);
       } catch (error) {
-        const classified = classifyError(error);
+        const classified = classifyOpenAIError(error);
         return classified.kind === "REJECTED"
           ? { kind: "REJECTED", status: classified.status }
           : { kind: "UNKNOWN", cause: classified.cause, status: classified.status };
