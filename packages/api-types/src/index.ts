@@ -1753,6 +1753,7 @@ export interface components {
             description: string | null;
             attributes: components["schemas"]["AttributeDeclaration"][];
             title_attribute: string;
+            summary_attributes: string[] | null;
             media: {
                 content: string[];
                 report: string[] | null;

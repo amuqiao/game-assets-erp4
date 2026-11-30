@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { gameView, jobTypeView, productDeclarationView } from "../../application/projection.ts";
-import { album, engineTypes, stickers } from "../fixtures/registry.ts";
+import { album, engineTypes, sticker, stickers } from "../fixtures/registry.ts";
 
 const [bindType, countType, exportType] = engineTypes as [
   (typeof engineTypes)[0],
@@ -33,10 +33,15 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       },
     ],
     title_attribute: "name",
+    summary_attributes: null,
     media: { content: ["application/json"], report: ["application/vnd.erp4.report+json"] },
     sources: [{ role: "cover", title: "封面", product_id: "sticker", required: true, many: { min: 1, max: 3 } }],
     appearance: null,
   });
+});
+
+test("a product publishes the attributes lists show by default, in declared order", () => {
+  expect(productDeclarationView(sticker).summary_attributes).toEqual(sticker.summary_attributes);
 });
 
 test("a game production type merges the engine's runtime facts with the game's declaration", () => {

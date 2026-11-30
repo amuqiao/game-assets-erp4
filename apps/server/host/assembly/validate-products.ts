@@ -1,5 +1,6 @@
 // Product declarations (ADR-0023): attribute types from the closed set with matching constraints, the title attribute,
-// key facts, media types, sources and the default grade ladder whose conditions must fit the attributes they name.
+// the summary attributes, key facts, media types, sources and the default grade ladder whose conditions must fit the
+// attributes they name.
 import {
   APPEARANCE_COLORS,
   APPEARANCE_ICONS,
@@ -247,6 +248,14 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     if (title === undefined) problems.add(at, `title_attribute "${product.title_attribute}" is not an attribute`);
     else if (title.type !== "STRING" || !title.required)
       problems.add(at, `title_attribute "${product.title_attribute}" must be a required STRING`);
+
+    const summary = product.summary_attributes ?? [];
+    problems.duplicates(at, "summary attribute", summary, (name) => name);
+    for (const name of new Set(summary)) {
+      if (name === product.title_attribute) problems.add(at, `summary_attributes lists the title attribute "${name}"`);
+      else if (!product.attributes.some((a) => a.name === name))
+        problems.add(at, `summary_attributes names unknown attribute "${name}"`);
+    }
 
     const keys = product.attributes.filter((a) => a.key === true).length;
     if (keys < KEY_ATTRIBUTES.min || keys > KEY_ATTRIBUTES.max)

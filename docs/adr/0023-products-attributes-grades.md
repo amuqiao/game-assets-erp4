@@ -28,8 +28,9 @@
 
 ### 2. 产品声明
 
-`{ id, title, description?, attributes[], title_attribute, media: { content: [媒体类型], report?: [媒体类型] }, sources: [{ role, title, product, required, many?: { min, max } }], validate_content?, default_grades?, appearance?: { icon?, color? } }`
+`{ id, title, description?, attributes[], title_attribute, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型] }, sources: [{ role, title, product, required, many?: { min, max } }], validate_content?, default_grades?, appearance?: { icon?, color? } }`
 
+- `summary_attributes` 是列表默认显示的属性：有序的属性名列表，必须是本产品已声明的属性，不含标题属性，不重复，可以为空；未知属性、标题属性、重复项 → 装配失败。它是业务事实（哪些属性最该一眼看到），由游戏声明。工作台列表默认只显示标题列和这些列（按声明顺序），其余属性列由用户在「列」设置里勾出；没声明时默认显示全部属性。
 - 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
 - 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
 - `appearance` 是产品的代表图标与色（用户在 ERP3 裁定要有），只能取平台封闭枚举：`icon` ∈ `AppearanceIcon`（内置图标名），`color` ∈ `AppearanceColor`（分类色槽位），见 ADR-0040 §1.6。

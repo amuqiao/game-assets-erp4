@@ -2678,6 +2678,19 @@
           "title_attribute": {
             "type": "string"
           },
+          "summary_attributes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "media": {
             "type": "object",
             "properties": {
@@ -2819,6 +2832,7 @@
           "description",
           "attributes",
           "title_attribute",
+          "summary_attributes",
           "media",
           "sources",
           "appearance",

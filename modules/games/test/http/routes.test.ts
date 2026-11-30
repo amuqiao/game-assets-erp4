@@ -72,7 +72,9 @@ test("G2 lists declared products, then deactivated ones with their last declarat
     ["album", null],
     ["poster", "2026-11-01T00:00:00.000Z"],
   ]);
+  expect(body.items[1].summary_attributes).toBeNull();
   expect(body.items[0]).toMatchObject({
+    summary_attributes: sticker.summary_attributes,
     appearance: { icon: "STAR", color: null },
     attributes: [
       { name: "name", key: true },
