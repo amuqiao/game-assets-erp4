@@ -59,8 +59,8 @@ export class RuleCore {
   private readonly occBytes: number;
   private readonly lengths: Int32Array;
   // 结算用的临时区（一个核心同一时刻只做一次结算）
-  private readonly occ: Uint8Array;
-  private readonly dist: Int32Array;
+  private occ: Uint8Array;
+  private dist: Int32Array;
   private readonly queue: Int32Array;
   private readonly wc: Uint8Array;
   private readonly wf: Uint8Array;
@@ -69,21 +69,21 @@ export class RuleCore {
   private readonly cellBead: Int32Array;
   private readonly rankOf: Int32Array;
   private readonly cellOfRank: Int32Array;
-  private readonly steps: Int32Array;
-  private readonly heap: Int32Array;
+  private steps: Int32Array;
+  private heap: Int32Array;
   private readonly heapBase: Int32Array;
   private readonly heapCap: Int32Array;
-  private readonly heapSize: Int32Array;
+  private heapSize: Int32Array;
   private readonly locked: Int32Array;
   private lockedCount = 0;
   // 按占用位集缓存的结算起点（占用、距离场、步数、各色堆）
   private readonly cacheKey: Uint8Array;
   private cacheValid = false;
-  private readonly cacheOcc: Uint8Array;
-  private readonly cacheDist: Int32Array;
-  private readonly cacheSteps: Int32Array;
-  private readonly cacheHeap: Int32Array;
-  private readonly cacheHeapSize: Int32Array;
+  private cacheOcc: Uint8Array;
+  private cacheDist: Int32Array;
+  private cacheSteps: Int32Array;
+  private cacheHeap: Int32Array;
+  private cacheHeapSize: Int32Array;
 
   constructor(board: Board, options: CoreOptions) {
     const { docks } = options;
@@ -403,19 +403,26 @@ export class RuleCore {
     const base = so + this.offOcc;
     const key = this.cacheKey;
     if (this.cacheValid) {
-      let b = 0;
-      while (b < this.occBytes && key[b] === s[base + b]) b++;
-      if (b === this.occBytes) {
-        this.occ.set(this.cacheOcc);
-        this.dist.set(this.cacheDist);
-        this.steps.set(this.cacheSteps);
-        const colors = this.heapSize.length;
-        for (let c = 0; c < colors; c++) {
-          const start = this.heapBase[c] as number;
-          const n = this.cacheHeapSize[c] as number;
-          this.heap.set(this.cacheHeap.subarray(start, start + n), start);
+      // 与缓存相同 → 直接恢复；是缓存的子集（只多锁了几颗珠子，深度优先往下走时的常态）→ 在缓存上逐颗打开这些
+      // 珠子推进缓存（距离只减不增，逐颗松弛与重做 BFS 结果相同），再恢复；否则重算。
+      let subset = true;
+      let removed = 0;
+      for (let b = 0; b < this.occBytes; b++) {
+        const c = key[b] as number;
+        const n = s[base + b] as number;
+        if ((n & ~c) !== 0) {
+          subset = false;
+          break;
         }
-        this.heapSize.set(this.cacheHeapSize);
+        let d = c & ~n;
+        while (d !== 0) {
+          d &= d - 1;
+          removed++;
+        }
+      }
+      if (subset && removed <= RuleCore.ADVANCE_LIMIT) {
+        if (removed > 0) this.advanceCache(s, base);
+        this.restore();
         return;
       }
     }
@@ -433,6 +440,52 @@ export class RuleCore {
     }
     this.cacheHeapSize.set(this.heapSize);
     this.cacheValid = true;
+  }
+
+  /** 缓存推进时最多逐颗打开的珠子数；更多就重算全图 BFS。 */
+  private static readonly ADVANCE_LIMIT = 256;
+
+  /** 工作区 ← 缓存（结算起点）。 */
+  private restore(): void {
+    this.occ.set(this.cacheOcc);
+    this.dist.set(this.cacheDist);
+    this.steps.set(this.cacheSteps);
+    const colors = this.heapSize.length;
+    for (let c = 0; c < colors; c++) {
+      const start = this.heapBase[c] as number;
+      const n = this.cacheHeapSize[c] as number;
+      this.heap.set(this.cacheHeap.subarray(start, start + n), start);
+    }
+    this.heapSize.set(this.cacheHeapSize);
+  }
+
+  /** 工作区与缓存互换（缓存推进时让松弛直接作用在缓存上，省一次复制）。 */
+  private swapCache(): void {
+    [this.occ, this.cacheOcc] = [this.cacheOcc, this.occ];
+    [this.dist, this.cacheDist] = [this.cacheDist, this.dist];
+    [this.steps, this.cacheSteps] = [this.cacheSteps, this.steps];
+    [this.heap, this.cacheHeap] = [this.cacheHeap, this.heap];
+    [this.heapSize, this.cacheHeapSize] = [this.cacheHeapSize, this.heapSize];
+  }
+
+  /** 缓存的占用去掉 `s` 里已锁定的珠子：逐颗打开并松弛，缓存键换成 `s` 的占用位集。 */
+  private advanceCache(s: Uint8Array, base: number): void {
+    const key = this.cacheKey;
+    const { beadCell } = this.board.geometry;
+    this.swapCache();
+    for (let b = 0; b < this.occBytes; b++) {
+      const n = s[base + b] as number;
+      let d = (key[b] as number) & ~n;
+      while (d !== 0) {
+        const bit = 31 - Math.clz32(d & -d);
+        d &= d - 1;
+        const cell = beadCell[b * 8 + bit] as number;
+        this.occ[cell] = 0;
+        this.opened(cell);
+      }
+      key[b] = n;
+    }
+    this.swapCache();
   }
 
   /**

@@ -230,7 +230,7 @@ describe("harden", () => {
       else {
         // Only a base that already breaks the minimum is handed over with the violation (never picked, B2-0010 §2).
         expect(g.value).toBeLessThan(minimum);
-        expect(r.constraints.violations).toEqual([expect.stringMatching(/^可见贪心胜率 [\d.]+ < p_greedy_min /)]);
+        expect(r.constraints.violations).toEqual([expect.stringMatching(/^可见贪心胜率 < p_greedy_min /)]);
         expect(r.trace.filter((t) => t.accepted && t.op !== "BASE")).toEqual([]);
       }
     }

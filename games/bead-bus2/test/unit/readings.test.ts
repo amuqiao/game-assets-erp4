@@ -7,7 +7,10 @@ import {
   Board,
   blindAlong,
   type CarSpec,
+  coreFor,
   dockPressure,
+  greedyAtLeast,
+  greedyWin,
   preciseReadings,
   quickReadings,
   ReadingsMemo,
@@ -290,6 +293,31 @@ describe("readings", () => {
     }
     expect(compared).toBeGreaterThan(500);
     console.info("readings memo: tight-budget evaluations made exact only by reuse", moreKnown);
+  });
+
+  test("greedyAtLeast decides p_greedy ≥ m exactly like the exact value, with and without reuse", () => {
+    let decided = 0;
+    let both = 0;
+    for (let seed = 1; seed <= 120; seed++) {
+      const board = boardOf(small(seed));
+      const core = coreFor(board);
+      const exact = greedyWin(core, 1_000_000);
+      if (exact.status !== "KNOWN") throw new Error("exact greedy unknown");
+      const memo = new ReadingsMemo();
+      memo.advance(board);
+      for (const m of [0.01, 0.1, 0.25, 1 / 3, 0.5, exact.value, 0.75, 0.99, 1]) {
+        const fresh = greedyAtLeast(core, m, 1_000_000);
+        const reused = greedyAtLeast(core, m, 1_000_000, memo);
+        expect(fresh, `seed ${seed} m ${m}`).toMatchObject({ status: "KNOWN", ok: exact.value >= m });
+        expect(reused).toMatchObject({ status: "KNOWN", ok: exact.value >= m });
+        if (exact.value >= m && exact.value < 1) both++;
+        decided++;
+      }
+      // The values it stores are exact: the full computation on the same memo agrees.
+      expect(greedyWin(core, 1_000_000, memo)).toMatchObject({ status: "KNOWN", value: exact.value });
+    }
+    expect(decided).toBe(120 * 9);
+    expect(both).toBeGreaterThan(50);
   });
 
   test("the same input gives the same readings", () => {

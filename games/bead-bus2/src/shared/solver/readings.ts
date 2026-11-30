@@ -653,6 +653,84 @@ export function greedyWin(core: RuleCore, nodeBudget: number, reuse?: ReadingsMe
   }
 }
 
+export type GreedyCheck =
+  | { readonly status: "KNOWN"; readonly ok: boolean; readonly nodes: number }
+  | { readonly status: "BUDGET_EXHAUSTED"; readonly nodes: number };
+
+/**
+ * 可见贪心胜率是否 ≥ `minimum`（硬约束 `p_greedy_min` 的判定，R41）：结论与 `greedyWin(...).value >= minimum` 相同，但
+ * 不必算出精确值。每个局面只向子局面要「还差的那点胜率」：子局面按顺序算，累计够了就提前返回（返回的是下界）；
+ * 一个局面若没够，说明它的子局面都已算完（提前返回的子局面一定把累计补够了），所以它的值是精确的——于是根上
+ * 「下界 ≥ 下限」当且仅当「精确值 ≥ 下限」。只有精确值写表（可与 `greedyWin` 共用复用表）。
+ */
+export function greedyAtLeast(core: RuleCore, minimum: number, nodeBudget: number, reuse?: ReadingsMemo): GreedyCheck {
+  if (minimum <= 0) return { status: "KNOWN", ok: true, nodes: 0 };
+  const root = core.initial();
+  const arena = new Arena(core, Arena.levelsFrom(core, root, 0));
+  const shared = reuse?.greedy(core);
+  const memo = shared === undefined ? new StateTable(core.width) : null;
+  const find = (buf: Uint8Array, off: number): number => {
+    if (shared !== undefined) return shared.findReal(buf, off);
+    const id = (memo as StateTable).find(buf, off);
+    return id < 0 ? -1 : (memo as StateTable).real(id);
+  };
+  const store = (buf: Uint8Array, off: number, value: number): void => {
+    if (shared !== undefined) shared.storeReal(buf, off, value);
+    else (memo as StateTable).setReal((memo as StateTable).insert(buf, off), value);
+  };
+  let nodes = 0;
+  // 返回下界；`exact` 记最近一次返回是否为精确值。
+  let exact = true;
+  const visit = (buf: Uint8Array, off: number, level: number, need: number): number => {
+    if (core.isWin(buf, off)) {
+      exact = true;
+      return 1;
+    }
+    const known = find(buf, off);
+    if (known >= 0) {
+      exact = true;
+      return known;
+    }
+    if (nodes >= nodeBudget) throw EXHAUSTED;
+    nodes++;
+    const n = arena.expand(buf, off, level, true);
+    const base = level * core.columns;
+    if (n === 0) {
+      store(buf, off, 0);
+      exact = true;
+      return 0;
+    }
+    const top = arena.locks[base + (arena.order[base] as number)] as number;
+    let ties = 0;
+    while (ties < n && (arena.locks[base + (arena.order[base + ties] as number)] as number) === top) ties++;
+    const goal = need * ties;
+    let sum = 0;
+    for (let i = 0; i < ties; i++) {
+      const col = arena.order[base + i] as number;
+      const lower = visit(arena.buf, arena.offset(level, col), level + 1, Math.min(1, goal - sum));
+      // 胜率不超过 1：下界到了 1 就是精确值。于是提前返回的子局面一定补够了它被要的量（< 1），累计已够 goal。
+      if (lower >= 1) exact = true;
+      sum += lower;
+      if (!exact) return sum / ties;
+      if (sum >= goal && i + 1 < ties) {
+        exact = false;
+        return sum / ties;
+      }
+    }
+    const value = sum / ties;
+    store(buf, off, value);
+    exact = true;
+    return value;
+  };
+  try {
+    const lower = visit(root, 0, 0, minimum);
+    return { status: "KNOWN", ok: lower >= minimum, nodes };
+  } catch (error) {
+    if (error === EXHAUSTED) return { status: "BUDGET_EXHAUSTED", nodes };
+    throw error;
+  }
+}
+
 // ---- 随机胜率 -----------------------------------------------------------------------------------------------------
 
 /** 随机玩家的蒙特卡洛胜率：每局从 `root` 起每步在合法发车中均匀选一个，直到胜或无路可走。 */

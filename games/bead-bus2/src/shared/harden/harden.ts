@@ -19,7 +19,7 @@ import { buildBase } from "../layouts/build.ts";
 import { NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
-import { blindAlong, greedyWin, quickReadings, ReadingsMemo, type StructuralReadings } from "../solver/readings.ts";
+import { blindAlong, greedyAtLeast, quickReadings, ReadingsMemo, type StructuralReadings } from "../solver/readings.ts";
 import { coreFor, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
 import { STREAMS } from "../spec/streams.ts";
@@ -118,8 +118,6 @@ export type HardenResult =
 interface Evaluated {
   readonly arr: Arrangement;
   readonly readings: StructuralReadings;
-  /** 快档预算下的可见贪心胜率（规格设了 `p_greedy_min` 才算）。 */
-  readonly pGreedy: number | null;
   /** 违反的硬约束（R41），空 = 满足。 */
   readonly violations: readonly string[];
   readonly loss: Loss;
@@ -167,18 +165,16 @@ export function harden(input: HardenInput): HardenResult {
       unknownDetail = r.unknown.join("；");
       return "UNKNOWN";
     }
-    let pGreedy: number | null = null;
     if (spec.pGreedyMin !== null) {
-      const g = greedyWin(coreFor(board), limits.quickBudget, memo);
+      // 只判「≥ 下限」，不算精确值（greedyAtLeast，结论与精确值相同、通常快得多）；精确值由精测给。
+      const g = greedyAtLeast(coreFor(board), spec.pGreedyMin, limits.quickBudget, memo);
       if (g.status !== "KNOWN") {
         unknownDetail = `可见贪心胜率：用完 ${limits.quickBudget} 节点预算`;
         return "UNKNOWN";
       }
-      if (g.value < spec.pGreedyMin)
-        violations.push(`可见贪心胜率 ${Math.round(g.value * 10_000) / 10_000} < p_greedy_min ${spec.pGreedyMin}`);
-      pGreedy = g.value;
+      if (!g.ok) violations.push(`可见贪心胜率 < p_greedy_min ${spec.pGreedyMin}`);
     }
-    return { arr, readings: r.readings, loss, value: loss.loss, pGreedy, violations };
+    return { arr, readings: r.readings, loss, value: loss.loss, violations };
   };
 
   const offer = (ev: Evaluated, start: number, baseLoss: number): void => {
