@@ -113,7 +113,7 @@ describe("products", () => {
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
     // B2-0016 §4: where the prompt came from; reselected and imported artworks have none (and no version).
     const strategy = artwork.attributes.find((a) => a.name === "prompt_strategy");
-    expect(strategy?.enum_values?.map((v) => v.value)).toEqual(["llm_expand", "template", "none"]);
+    expect(strategy?.enum_values?.map((v) => v.value)).toEqual(["llm_expand", "llm_expand_t03", "template", "none"]);
     expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
       type: "INTEGER",
       required: false,
@@ -317,7 +317,7 @@ describe("jobs", () => {
     });
     expect(artGenerate.steps?.map((s) => s.key)).toEqual(["plan_input", "prompt_1", "prompt_2", "assess"]);
     expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates", "prompt_strategy"]);
-    for (const strategy of ["llm_expand", "template"])
+    for (const strategy of ["llm_expand", "llm_expand_t03", "template"])
       expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: strategy }).success).toBe(
         true,
       );

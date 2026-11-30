@@ -27,6 +27,7 @@ import { evidence, failed, runOrchestrated, succeeded, themeInput } from "./supp
 import { textsResult, validPlan } from "./support/plans.ts";
 
 const expand = PROMPT_STRATEGIES.llm_expand;
+const expandT03 = PROMPT_STRATEGIES.llm_expand_t03;
 const template = PROMPT_STRATEGIES.template;
 const THEME = { title: "海边灯塔", subject_en: "a red and white lighthouse on rocks by the sea" };
 const inputOf = (key: string): PromptInput => planInput(THEME, artSizeByKey(key));
@@ -38,6 +39,12 @@ const reasonsOf = (input: PromptInput, output: unknown) => {
   return built.ok ? [] : built.reasons;
 };
 const withPlan = (input: PromptInput, change: (plan: ScenePlan) => ScenePlan) => change(validPlan(input));
+/** The plan with every color from index `from` on replaced by the first one. */
+const repeatedFrom = (from: number) =>
+  withPlan(S38, (p) => ({
+    ...p,
+    color_plan: p.color_plan.map((c, i) => (i >= from ? { ...c, color: p.color_plan[0]?.color as string } : c)),
+  }));
 /** The plan's first foreground object. */
 const front = (plan: ScenePlan) => {
   const object = plan.layers.foreground?.[0];
@@ -113,8 +120,8 @@ describe("V1–V6", () => {
   });
 
   test("the shape is checked first: a missing field or an unknown color is a structural reason", () => {
-    const { avoid: _avoid, ...missing } = validPlan(S38);
-    expect(reasonsOf(S38, missing)).toEqual([expect.stringMatching(/^结构不合：avoid/)]);
+    const { scene_prompt: _scene, ...missing } = validPlan(S38);
+    expect(reasonsOf(S38, missing)).toEqual([expect.stringMatching(/^结构不合：scene_prompt/)]);
     const unknown = withPlan(S38, (p) => ({
       ...p,
       color_plan: [{ color: "gold", layer: "background", role: "main" }, ...p.color_plan.slice(1)],
@@ -123,20 +130,19 @@ describe("V1–V6", () => {
     expect(reasonsOf(S38, "not a plan")).toEqual([expect.stringMatching(/^结构不合/)]);
   });
 
-  test("V1 exactly P distinct colors", () => {
-    const repeated = withPlan(S38, (p) => ({
-      ...p,
-      color_plan: p.color_plan.map((c, i) => (i === 1 ? { ...c, color: p.color_plan[0]?.color as string } : c)),
-    }));
-    expect(reasonsOf(S38, repeated)[0]).toMatch(/^V1 .*恰好 20 种.*实际 19 种（重复：black）/);
+  test("V1 repeats are deduplicated; at least the size's color floor of distinct colors", () => {
+    expect(S38.size.colors.min).toBe(16);
+    expect(reasonsOf(S38, repeatedFrom(16))).toEqual([]);
+    expect(reasonsOf(S38, repeatedFrom(15))).toEqual(["V1 配色计划去重后 15 种颜色，少于该尺寸的下限 16 种"]);
   });
 
-  test("V2 every object color is a planned one", () => {
+  test("V2 is not checked: an object color outside the plan passes and stays out of the prompt", () => {
     const outside = withPlan(S38, (p) => ({
       ...p,
       layers: { ...p.layers, foreground: [{ ...front(p), colors: ["rust"] }] },
     }));
-    expect(reasonsOf(S38, outside)).toEqual(["V2 物体「foreground object 1」用了配色计划之外的颜色：rust"]);
+    expect(reasonsOf(S38, outside)).toEqual([]);
+    expect(assemble(S38, outside)).not.toContain("rust");
   });
 
   test("V3 a scene gives every layer a color", () => {
@@ -155,7 +161,7 @@ describe("V1–V6", () => {
     expect(reasonsOf(S38, accents(6))).toEqual(["V4 点缀色（accent）6 个，最多 5 个"]);
   });
 
-  test("V5 scene prompt length, printable ASCII and banned words; avoid items up to 60 characters", () => {
+  test("V5 scene prompt length, printable ASCII and banned words", () => {
     const scene = (text: string) => withPlan(S38, (p) => ({ ...p, scene_prompt: text }));
     expect(reasonsOf(S38, scene(""))).toEqual(["V5 scene_prompt 0 字符，要 1–700"]);
     expect(reasonsOf(S38, scene("x".repeat(701)))).toEqual(["V5 scene_prompt 701 字符，要 1–700"]);
@@ -165,26 +171,25 @@ describe("V1–V6", () => {
     ]);
     // Whole words only: "design" and "signal" are not "sign".
     expect(reasonsOf(S38, scene("A design of a signal tower"))).toEqual([]);
-    const avoid = withPlan(S38, (p) => ({ ...p, avoid: ["x".repeat(61)] }));
-    expect(reasonsOf(S38, avoid)).toEqual(["V5 avoid 有 1 项超过 60 字符"]);
   });
 
-  test("V6 object names are unique and overlaps name objects of the plan", () => {
+  test("V6 is not checked: duplicate names and overlaps naming no object pass; assembly drops what it cannot resolve", () => {
     const duplicate = withPlan(S38, (p) => ({
       ...p,
       layers: { ...p.layers, foreground: [{ ...front(p), name: "Background Object 1" }] },
     }));
-    expect(reasonsOf(S38, duplicate)).toEqual(["V6 物体名重复：background object 1"]);
+    expect(reasonsOf(S38, duplicate)).toEqual([]);
     const dangling = withPlan(S38, (p) => ({
       ...p,
       layers: {
         ...p.layers,
-        foreground: [{ ...front(p), overlaps: ["background object 1", "moon"] }],
+        foreground: [{ ...front(p), overlaps: [" Background Object 1 ", "sky", "moon"] }],
       },
     }));
-    expect(reasonsOf(S38, dangling)).toEqual([
-      "V6 物体「foreground object 1」的 overlaps 引用了计划里没有的物体：moon",
-    ]);
+    expect(reasonsOf(S38, dangling)).toEqual([]);
+    const prompt = assemble(S38, dangling);
+    expect(prompt).toContain("foreground object 1 (center, large, overlapping Background Object 1)");
+    expect(/^Layers, back to front: .*$/m.exec(prompt)?.[0]).not.toMatch(/\bsky\b|\bmoon\b/);
   });
 });
 
@@ -217,29 +222,35 @@ describe("assembly", () => {
     expect(prompt).toContain("Use exactly 4 distinct colors for the subject");
   });
 
-  test("objects carry their position, size and what they overlap; avoid is appended", () => {
+  test("objects carry their position, size and what they overlap; the negative clause is the fixed one", () => {
     const plan = withPlan(S38, (p) => ({
       ...p,
       layers: {
         ...p.layers,
         foreground: [{ ...front(p), overlaps: ["background object 1"] }],
       },
-      avoid: ["busy patterns", "tiny boats"],
     }));
     const prompt = assemble(S38, plan);
     expect(prompt).toContain("foreground: foreground object 1 (center, large, overlapping background object 1)");
-    expect(prompt).toMatch(/no tiny details, avoid: busy patterns, tiny boats\.$/);
+    expect(prompt).toMatch(/no dense dots, no tiny details\.$/);
+  });
+
+  test("repeated planned colors are listed once, by first appearance, after the 'exactly P' sentence", () => {
+    const prompt = assemble(S38, repeatedFrom(16));
+    expect(prompt).toContain("Use exactly 20 distinct colors in total, all flat, built from these planned colors: ");
+    const listed = /built from these planned colors: (.*)\.$/m.exec(prompt)?.[1]?.split(", ") ?? [];
+    expect(listed).toHaveLength(16);
+    expect(listed[0]).toBe(`black ${PROMPT_PALETTE[0]?.hex} for background main`);
   });
 
   test("too long once assembled is a reason, not a cut", () => {
     const long = withPlan(S38, (p) => ({
       ...p,
       scene_prompt: "y".repeat(700),
-      avoid: Array.from({ length: 8 }, () => "z".repeat(60)),
       layers: Object.fromEntries(
         Object.entries(p.layers).map(([layer, objs]) => [
           layer,
-          (objs ?? []).map((o, i) => ({ ...o, name: `${layer}-${i}-${"n".repeat(60)}` })),
+          (objs ?? []).map((o, i) => ({ ...o, name: `${layer}-${i}-${"n".repeat(200)}` })),
         ]),
       ),
     }));
@@ -270,6 +281,18 @@ describe("expansion request", () => {
       grid: { blocks: "9x9" },
       objects: { foreground: [1, 1] },
     });
+  });
+
+  test("llm_expand_t03 asks the same with no reasoning and temperature 0.3", () => {
+    const request = expandT03.expansion(S38, ["V1 重复"]);
+    if (request === null) throw new Error("llm_expand_t03 must expand");
+    expect(request.reasoning_effort).toBe("none");
+    expect(request.temperature).toBe(0.3);
+    const { reasoning_effort: _e, temperature: _t, ...same } = request;
+    const { reasoning_effort: _e2, ...base } = expand.expansion(S38, ["V1 重复"]) ?? {};
+    expect(same).toEqual(base);
+    expect(expandT03.version).toBe(LLM_EXPAND_VERSION);
+    expect(expandT03.build(S38, validPlan(S38))).toEqual(expand.build(S38, validPlan(S38)));
   });
 
   test("the repair round adds the reasons of the round before; the system prompt stays", () => {
@@ -358,7 +381,7 @@ describe("art_generate with llm_expand", () => {
   });
 
   test("two rounds not valid → BEAD_BUS2_PROMPT_INVALID with both rounds' reasons, no image bought", async () => {
-    const bad = { ...S17_PLAN, avoid: ["x".repeat(61)] };
+    const bad = { ...S17_PLAN, scene_prompt: "a sign" };
     const types: string[] = [];
     await expect(
       runOrchestrated(
@@ -374,7 +397,7 @@ describe("art_generate with llm_expand", () => {
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_PROMPT_INVALID",
-      detail: expect.stringMatching(/^expand_1：V5 avoid[^\n]*\nexpand_2：扩写输出不可用/),
+      detail: expect.stringMatching(/^expand_1：V5 scene_prompt 含禁词[^\n]*\nexpand_2：扩写输出不可用/),
     });
     expect(types).toEqual(["texts.generate", "texts.generate"]);
   });
@@ -414,7 +437,7 @@ describe("art_generate with llm_expand", () => {
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(/\n提示词：llm_expand v1，扩写 1 轮$/),
+      detail: expect.stringMatching(new RegExp(`\\n提示词：llm_expand v${LLM_EXPAND_VERSION}，扩写 1 轮$`)),
     });
   });
 });

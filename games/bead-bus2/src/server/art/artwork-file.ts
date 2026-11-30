@@ -7,6 +7,7 @@ import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
+import type { PromptStrategyName } from "./prompt/types.ts";
 import { ART_SIZES, type ArtSize } from "./sizes.ts";
 
 export const PNG_MEDIA_TYPE = "image/png";
@@ -79,7 +80,7 @@ export function artworkAttributes(
 }
 
 /** 画作的提示词来源（B2-0016 §4）：策略名，`none` 为没有提示词的画作（凭证据重选、导入）。 */
-export type PromptSource = "llm_expand" | "template" | "none";
+export type PromptSource = PromptStrategyName | "none";
 
 /** 属性 `prompt_strategy` 与 `prompt_version`（策略的版本；`none` 时不写，即为空）。 */
 export function promptAttributes(prompt: {

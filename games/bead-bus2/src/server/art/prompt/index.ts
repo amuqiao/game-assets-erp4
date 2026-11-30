@@ -2,7 +2,7 @@
 // 作对照基线；其他（像素画模型、参考图等）未登记，参数枚举里没有就不能选。
 import type { ThemeFields } from "../../theme.ts";
 import type { ArtSize } from "../sizes.ts";
-import { llmExpandStrategy } from "./llm-expand.ts";
+import { llmExpandStrategy, llmExpandT03Strategy } from "./llm-expand.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 import { templateStrategy } from "./template.ts";
 import type { PromptInput, PromptStrategy, PromptStrategyName } from "./types.ts";
@@ -16,6 +16,7 @@ export * from "./validate.ts";
 
 export const PROMPT_STRATEGIES: Readonly<Record<PromptStrategyName, PromptStrategy>> = {
   llm_expand: llmExpandStrategy,
+  llm_expand_t03: llmExpandT03Strategy,
   template: templateStrategy,
 };
 

@@ -71,6 +71,7 @@ export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 /** 提示词策略（B2-0016 §2）：默认大模型扩写，固定模板作对照。 */
 export const PROMPT_STRATEGY_TITLES = {
   llm_expand: "大模型扩写（默认）",
+  llm_expand_t03: "大模型扩写（无推理 + 温度 0.3，调优对照）",
   template: "固定模板（对照基线）",
 } as const satisfies Readonly<Record<PromptStrategyName, string>>;
 export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_expand";
