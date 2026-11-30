@@ -1,0 +1,497 @@
+[
+ {
+  "size": "s17x18",
+  "title": "红苹果",
+  "job": "01a22bfd-c502-7ca7-9e4d-19649ccdb6a0",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6670
+   }
+  },
+  "item": "01a22bfd-f3e5-7a8d-a203-3944e866151f",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s17x18",
+   "beads": 191,
+   "title": "红苹果",
+   "width": 17,
+   "colors": 4,
+   "height": 18,
+   "layers": 8,
+   "fidelity": 0.9114273244102242,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 11,
+   "min_color_beads": 3,
+   "occluded_colors": 3,
+   "dependency_cycles": 0
+  }
+ },
+ {
+  "size": "s17x18",
+  "title": "蓝色马克杯",
+  "job": "01a22bfd-c514-7671-b5ac-4fe76def4324",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6670
+   }
+  },
+  "item": "01a22bfd-f2ad-7c7c-a606-ae2ca254caac",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s17x18",
+   "beads": 205,
+   "title": "蓝色马克杯",
+   "width": 17,
+   "colors": 3,
+   "height": 18,
+   "layers": 10,
+   "fidelity": 0.8800479273287944,
+   "source_kind": "generated",
+   "ceiling_dock": 3,
+   "accent_colors": 0,
+   "max_occlusion": 1,
+   "occluded_cars": 15,
+   "min_color_beads": 22,
+   "occluded_colors": 3,
+   "dependency_cycles": 2
+  }
+ },
+ {
+  "size": "s17x18",
+  "title": "黄色雨伞",
+  "job": "01a22bfd-c523-7576-b675-c25f96c23d0b",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6655
+   }
+  },
+  "item": "01a22bfe-8511-74f7-b0b2-428dd47b31f8",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s17x18",
+   "beads": 144,
+   "title": "黄色雨伞",
+   "width": 17,
+   "colors": 4,
+   "height": 18,
+   "layers": 7,
+   "fidelity": 0.852286993068064,
+   "source_kind": "generated",
+   "ceiling_dock": 4,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 12,
+   "min_color_beads": 2,
+   "occluded_colors": 4,
+   "dependency_cycles": 3
+  }
+ },
+ {
+  "size": "s24x28",
+  "title": "红色谷仓",
+  "job": "01a22bfd-c533-79ec-b7f6-4d43b4e21172",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6635
+   }
+  },
+  "item": "01a22bfe-535b-74f1-ab7e-ceed30148c5a",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s24x28",
+   "beads": 672,
+   "title": "红色谷仓",
+   "width": 24,
+   "colors": 7,
+   "height": 28,
+   "layers": 28,
+   "fidelity": 0.8725791639280794,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 30,
+   "min_color_beads": 16,
+   "occluded_colors": 7,
+   "dependency_cycles": 8
+  }
+ },
+ {
+  "size": "s24x28",
+  "title": "热气球",
+  "job": "01a22bfd-c542-7809-8379-37b8465790b7",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6630
+   }
+  },
+  "item": "01a22bfe-314b-7977-9a76-8fd65c5ac756",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s24x28",
+   "beads": 672,
+   "title": "热气球",
+   "width": 24,
+   "colors": 8,
+   "height": 28,
+   "layers": 28,
+   "fidelity": 0.8850659962004916,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 26,
+   "min_color_beads": 11,
+   "occluded_colors": 7,
+   "dependency_cycles": 11
+  }
+ },
+ {
+  "size": "s24x28",
+  "title": "沙漠仙人掌",
+  "job": "01a22bfd-c554-7a84-830a-aeef55c00ef6",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6630
+   }
+  },
+  "item": "01a22bfe-6e57-7993-a382-bb84619b3c8f",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s24x28",
+   "beads": 672,
+   "title": "沙漠仙人掌",
+   "width": 24,
+   "colors": 8,
+   "height": 28,
+   "layers": 28,
+   "fidelity": 0.8939018790459813,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 25,
+   "min_color_beads": 3,
+   "occluded_colors": 7,
+   "dependency_cycles": 10
+  }
+ },
+ {
+  "size": "s30x32",
+  "title": "海上帆船",
+  "job": "01a22bfd-c563-7f8f-9b43-f417006c6ca7",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6640
+   }
+  },
+  "item": "01a22bfe-bb99-7cf9-a31f-15265de35c6f",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s30x32",
+   "beads": 960,
+   "title": "海上帆船",
+   "width": 30,
+   "colors": 8,
+   "height": 32,
+   "layers": 32,
+   "fidelity": 0.8436955001645278,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 3,
+   "max_occlusion": 1,
+   "occluded_cars": 33,
+   "min_color_beads": 16,
+   "occluded_colors": 8,
+   "dependency_cycles": 19
+  }
+ },
+ {
+  "size": "s30x32",
+  "title": "乡间风车",
+  "job": "01a22bfd-c56e-7b43-92f7-353dc2b22669",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6640
+   }
+  },
+  "item": "01a22bfe-89ea-7bac-a383-68c7e5f57e51",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s30x32",
+   "beads": 960,
+   "title": "乡间风车",
+   "width": 30,
+   "colors": 11,
+   "height": 32,
+   "layers": 32,
+   "fidelity": 0.7984731038411458,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 37,
+   "min_color_beads": 1,
+   "occluded_colors": 11,
+   "dependency_cycles": 25
+  }
+ },
+ {
+  "size": "s30x32",
+  "title": "夜晚篝火",
+  "job": "01a22bfd-c579-7842-88c0-6e53114fe270",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6630
+   }
+  },
+  "item": "01a22bfd-fa91-7934-9f63-768fa7364626",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s30x32",
+   "beads": 960,
+   "title": "夜晚篝火",
+   "width": 30,
+   "colors": 9,
+   "height": 32,
+   "layers": 32,
+   "fidelity": 0.8562154134114583,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 28,
+   "min_color_beads": 6,
+   "occluded_colors": 8,
+   "dependency_cycles": 14
+  }
+ },
+ {
+  "size": "s38x42",
+  "title": "雪山小屋",
+  "job": "01a22bfd-c584-7ab8-91a6-5ec2f56ec881",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6630
+   }
+  },
+  "item": "01a22bfd-fd67-7d11-88dd-966b403562df",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x42",
+   "beads": 1596,
+   "title": "雪山小屋",
+   "width": 38,
+   "colors": 9,
+   "height": 42,
+   "layers": 42,
+   "fidelity": 0.8412822286717062,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 2,
+   "max_occlusion": 1,
+   "occluded_cars": 44,
+   "min_color_beads": 4,
+   "occluded_colors": 9,
+   "dependency_cycles": 22
+  }
+ },
+ {
+  "size": "s38x42",
+  "title": "森林小溪",
+  "job": "01a22bfd-c58f-7cf2-80cc-751f71212db7",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6635
+   }
+  },
+  "item": "01a22bfe-21f7-7232-bc53-9173a41b5ea7",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x42",
+   "beads": 1596,
+   "title": "森林小溪",
+   "width": 38,
+   "colors": 9,
+   "height": 42,
+   "layers": 42,
+   "fidelity": 0.8723118166171706,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 3,
+   "max_occlusion": 1,
+   "occluded_cars": 36,
+   "min_color_beads": 15,
+   "occluded_colors": 8,
+   "dependency_cycles": 18
+  }
+ },
+ {
+  "size": "s38x42",
+  "title": "铁路桥",
+  "job": "01a22bfd-c599-7d80-8e81-865657e21b2b",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 6640
+   }
+  },
+  "item": "01a22bfe-24dd-7567-8edc-b6f3520f7008",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x42",
+   "beads": 1596,
+   "title": "铁路桥",
+   "width": 38,
+   "colors": 12,
+   "height": 42,
+   "layers": 42,
+   "fidelity": 0.8448038723831227,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 3,
+   "max_occlusion": 1,
+   "occluded_cars": 46,
+   "min_color_beads": 2,
+   "occluded_colors": 12,
+   "dependency_cycles": 29
+  }
+ },
+ {
+  "size": "s38x52",
+  "title": "城市夜景",
+  "job": "01a22bfd-c5a3-7625-ad12-e877fde541d6",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 5490
+   }
+  },
+  "item": "01a22bfe-3dbf-7e26-8348-f7b1e8bbc72e",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x52",
+   "beads": 1976,
+   "title": "城市夜景",
+   "width": 38,
+   "colors": 11,
+   "height": 52,
+   "layers": 52,
+   "fidelity": 0.8019855842100571,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 3,
+   "max_occlusion": 1,
+   "occluded_cars": 50,
+   "min_color_beads": 1,
+   "occluded_colors": 11,
+   "dependency_cycles": 22
+  }
+ },
+ {
+  "size": "s38x52",
+  "title": "火箭升空",
+  "job": "01a22bfd-c5ac-7ec4-85d9-9fd94f7b9678",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 5490
+   }
+  },
+  "item": "01a22bfe-57ca-73bd-b02b-e4428b2f62a9",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x52",
+   "beads": 1976,
+   "title": "火箭升空",
+   "width": 38,
+   "colors": 13,
+   "height": 52,
+   "layers": 52,
+   "fidelity": 0.8920236715406562,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 6,
+   "max_occlusion": 1,
+   "occluded_cars": 45,
+   "min_color_beads": 3,
+   "occluded_colors": 12,
+   "dependency_cycles": 22
+  }
+ },
+ {
+  "size": "s38x52",
+  "title": "灯塔海岸",
+  "job": "01a22bfd-c5b5-7c4e-9032-fb5c625396d6",
+  "state": "SUCCEEDED",
+  "cost": {
+   "status": "CONFIRMED",
+   "micros": {
+    "USD": 5490
+   }
+  },
+  "item": "01a22bfe-8047-7549-977c-76e329a74f49",
+  "code": null,
+  "detail": null,
+  "attrs": {
+   "size": "s38x52",
+   "beads": 1976,
+   "title": "灯塔海岸",
+   "width": 38,
+   "colors": 15,
+   "height": 52,
+   "layers": 52,
+   "fidelity": 0.88012620956691,
+   "source_kind": "generated",
+   "ceiling_dock": 5,
+   "accent_colors": 6,
+   "max_occlusion": 1,
+   "occluded_cars": 52,
+   "min_color_beads": 2,
+   "occluded_colors": 15,
+   "dependency_cycles": 24
+  }
+ }
+]
