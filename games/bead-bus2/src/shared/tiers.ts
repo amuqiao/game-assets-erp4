@@ -1,6 +1,7 @@
 // 产品档位的默认阶梯（B2-0011 §1，暂定）：档位是关卡件的分级，由平台阶梯在建件时按属性判定（ADR-0023 §4），可在工作台
-// 运行时修改并试算；这里只是代码默认（`default_grades`）。从上到下取第一个满足的档；组间或、组内且。定档只用结构指标
-// （车位压力、安全占比、关键步数）与机制计数，信息指标只记录（R4）。`dock_pressure` 未知（属性缺失）的关条件不成立，
+// 运行时修改并试算；这里只是代码默认（`default_grades`）。从上到下取第一个满足的档；组间或、组内且。定档只用规格的两项
+// 结构指标（车位压力、关键步数，R37）与机制计数；安全占比与信息指标只记录（R4、R37）。挑战档原用「安全占比 ≤ 0.7」，
+// R37 后改为「关键步数 ≥ 3」（与 dock4 预设的关键步数下限一致；两者相关 −1.00，是同一维度）。`dock_pressure` 未知（属性缺失）的关条件不成立，
 // 自然落 UNGRADED。条件与平台 `Condition` 同形（这里不依赖 SDK，服务端原样交给阶梯声明）。
 
 export type TierId = "teach" | "challenge" | "casual" | "intro";
@@ -35,7 +36,7 @@ export const TIERS: readonly Tier[] = [
   {
     id: "challenge",
     title: "挑战",
-    groups: [[atLeast("dock_pressure", 4), atMost("safe_share", 0.7)], [eq("dock_pressure", 5)]],
+    groups: [[atLeast("dock_pressure", 4), atLeast("critical", 3)], [eq("dock_pressure", 5)]],
   },
   {
     id: "casual",

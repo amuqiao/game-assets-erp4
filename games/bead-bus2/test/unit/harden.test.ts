@@ -142,7 +142,7 @@ describe("harden", () => {
     const quick = quickReadings(board, { witness: r.witness });
     expect(quick.status === "SOLVED" && quick.readings).toEqual(r.readings);
     const loss = lossOf(
-      { dock_pressure: r.readings.dockPressure, safe_share: r.readings.safeShare, critical: r.readings.critical },
+      { dock_pressure: r.readings.dockPressure, critical: r.readings.critical },
       input.targets,
       input.spec,
       "quick",

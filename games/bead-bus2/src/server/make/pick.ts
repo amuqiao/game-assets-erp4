@@ -27,13 +27,7 @@ export function preciseLoss(
 ): Loss | null {
   if (measurement.status !== "SOLVED" || measurement.readings === null) return null;
   const r = measurement.readings;
-  return lossOf(
-    { dock_pressure: r.dock_pressure, safe_share: r.safe_share, critical: r.critical },
-    targets,
-    spec,
-    "precise",
-    carsOf(build),
-  );
+  return lossOf({ dock_pressure: r.dock_pressure, critical: r.critical }, targets, spec, "precise", carsOf(build));
 }
 
 export interface Ranked {

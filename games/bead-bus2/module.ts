@@ -228,6 +228,9 @@ const decimal = (name: string, title: string, min: number, max: number | undefin
 const boolean = (name: string, title: string, extra: Extra = {}) =>
   ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
+/** 难度四维（R38）里只记录的两维的说明。 */
+const INFORMATION = "难度维度：信息（只记录）";
+const QUANTITY = "难度维度：量（只记录）";
 const LAYOUT_VALUES = [
   { value: "peel_round_robin", title: "剥层轮流分列" },
   { value: "peel_cluster", title: "同色集中" },
@@ -304,16 +307,16 @@ export const level = defineProduct({
     integer("beads", "珠子数", 1, LEVEL_CELLS_MAX),
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     integer("colors_source", "原件颜色数", 1, PALETTE_SIZE),
-    integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true }),
+    integer("cars", "车数", 1, LEVEL_CELLS_MAX, { key: true, description: QUANTITY }),
     integer("columns", "列数", LEVEL_LIMITS.columns.min, LEVEL_LIMITS.columns.max),
     integer("seat_cap", "单车上限", 1, SEAT_MAX),
-    integer("max_seats", "最大座位", 1, SEAT_MAX),
-    integer("min_seats", "最小座位", 1, SEAT_MAX),
+    integer("max_seats", "最大座位", 1, SEAT_MAX, { description: QUANTITY }),
+    integer("min_seats", "最小座位", 1, SEAT_MAX, { description: QUANTITY }),
     decimal("mean_seats", "平均座位", 1, SEAT_MAX),
     // 机制 ★
     ...MECHANISM_KINDS.map((kind) => integer(`mech_${kind}`, `${MECHANISM_TITLES[kind]}数`, 0, LEVEL_CELLS_MAX)),
     integer("mech_kinds", "机制种类数", 0, MECHANISM_KINDS.length),
-    integer("mech_total", "机制总数", 0, LEVEL_CELLS_MAX),
+    integer("mech_total", "机制总数", 0, LEVEL_CELLS_MAX, { description: QUANTITY }),
     {
       name: "mechanisms",
       title: "机制",
@@ -326,14 +329,21 @@ export const level = defineProduct({
     },
     boolean("teach_ok", "教学构成满足"),
     integer("base_blind", "沿见证的盲发", 0, LEVEL_CELLS_MAX),
-    // 指标（精测；未知不写）
-    optional(integer("dock_pressure", "车位压力", 1, DOCKS, { key: true })),
-    optional(decimal("safe_share", "安全占比", 0, 1, { key: true })),
-    optional(integer("critical", "关键步数", 0, LEVEL_CELLS_MAX, { key: true })),
+    // 指标（精测；未知不写）。难度四维（R38）：空间 / 精度 / 信息 / 量，写在说明里供工作台按维度查看。
+    optional(integer("dock_pressure", "车位压力", 1, DOCKS, { key: true, description: "难度维度：空间（规格目标）" })),
+    optional(
+      decimal("safe_share", "安全占比", 0, 1, {
+        key: true,
+        description: "难度维度：精度（只记录，不作规格目标，R37）",
+      }),
+    ),
+    optional(
+      integer("critical", "关键步数", 0, LEVEL_CELLS_MAX, { key: true, description: "难度维度：精度（规格目标）" }),
+    ),
     optional(integer("decisions", "决策点数", 0, LEVEL_CELLS_MAX)),
-    optional(integer("traps", "陷阱数", 0, LEVEL_CELLS_MAX)),
-    optional(integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX)),
-    optional(decimal("p_greedy", "可见贪心胜率", 0, 1)),
+    optional(integer("traps", "陷阱数", 0, LEVEL_CELLS_MAX, { description: INFORMATION })),
+    optional(integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX, { description: INFORMATION })),
+    optional(decimal("p_greedy", "可见贪心胜率", 0, 1, { description: INFORMATION })),
     optional(decimal("p_rand", "随机胜率", 0, 1)),
     boolean("readings_exact", "读数精确"),
     // 规格
@@ -349,7 +359,6 @@ export const level = defineProduct({
     }),
     boolean("spec_downgraded", "按降级规格生产"),
     optional({ ...integer("target_dock_pressure", "目标车位压力", 1, DOCKS), source: "GIVEN" }),
-    optional({ ...decimal("target_safe_share", "目标安全占比", 0, 1), source: "GIVEN" }),
     optional({ ...integer("target_critical", "目标关键步数", 0, LEVEL_CELLS_MAX), source: "GIVEN" }),
     // 画作
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),

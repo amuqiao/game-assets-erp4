@@ -1,6 +1,7 @@
 // 规格（B2-0008 §3、§5，R19、R30、R32）：形状 + 语义一次报全；P1 机制数量非 0 与 reject / downgrade 报未实现；
-// by_size 按叶子键整体替换；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空不可准入；目标点整数抽
-// 整数、安全占比抽千分位；损失带容差、尺度、权重与方向；缺口与步长；子流按名字确定派生。
+// 安全占比只记录、写进规格报错（R37）；预设对 17×18 统一入门目标（R39）；by_size 按叶子键整体替换；N 在「规格区间 ∩
+// [尺寸下限, 画作颜色数]」内由种子取，交集为空不可准入；目标点抽整数；损失带容差、尺度、权重与方向；缺口与步长；子流
+// 按名字确定派生。
 import { describe, expect, test } from "vitest";
 import { parseSpec } from "../../src/server/spec.ts";
 import {
@@ -45,8 +46,8 @@ describe("spec validation", () => {
         mechanisms: { freeze: [0, 2], pair: [1, 0], mystery: [0, 0], tunnel: [0, 0] },
       },
       on_unreachable: "reject",
-      targets: { dock_pressure: [0, 6], safe_share: [0.7, 0.4], critical: [1.5, 3] },
-      tolerance: { safe_share: -0.1 },
+      targets: { dock_pressure: [0, 6], critical: [3, 1.5] },
+      tolerance: { critical: -0.1 },
       weights: { critical: -1 },
       by_size: { s38x52: { structure: { seat_cap: 0 }, targets: { dock_pressure: [3, 9] } } },
     };
@@ -60,9 +61,9 @@ describe("spec validation", () => {
       ["on_unreachable", "SPEC_POLICY_NOT_IMPLEMENTED"],
       ["targets.dock_pressure[0]", "SPEC_OUT_OF_RANGE"],
       ["targets.dock_pressure[1]", "SPEC_OUT_OF_RANGE"],
-      ["targets.safe_share", "SPEC_INTERVAL_ORDER"],
-      ["targets.critical[0]", "SPEC_NOT_INTEGER"],
-      ["tolerance.safe_share", "SPEC_OUT_OF_RANGE"],
+      ["targets.critical[1]", "SPEC_NOT_INTEGER"],
+      ["targets.critical", "SPEC_INTERVAL_ORDER"],
+      ["tolerance.critical", "SPEC_OUT_OF_RANGE"],
       ["weights.critical", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.seat_cap", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.targets.dock_pressure[1]", "SPEC_OUT_OF_RANGE"],
@@ -79,6 +80,41 @@ describe("spec validation", () => {
       ["structure.mechanisms", "SPEC_TEACH_SHAPE"],
       ["structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED"],
     ]);
+  });
+
+  test("safe share is record-only (R37): as a target, tolerance or weight it is BEAD_BUS2_SPEC_INVALID", () => {
+    const withSafe = {
+      ...DOCK4,
+      targets: { ...DOCK4.targets, safe_share: [0.4, 0.7] },
+      tolerance: { safe_share: 0.05 },
+      by_size: { s30x32: { targets: { safe_share: [0.4, 0.6] } } },
+    };
+    const r = parseSpec(withSafe);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.problems.map((p) => [p.path, p.code])).toEqual(
+      expect.arrayContaining([
+        ["targets.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+        ["tolerance.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+        ["by_size.s30x32.targets.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+      ]),
+    );
+    expect(r.problems).toHaveLength(3);
+    // The shared check says the same for callers that skip the zod contract.
+    expect(codes({ ...withSafe, weights: { safe_share: 1 } } as unknown as SpecInput)).toEqual([
+      ["targets.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+      ["tolerance.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+      ["weights.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+      ["by_size.s30x32.targets.safe_share", "SPEC_METRIC_RECORD_ONLY"],
+    ]);
+  });
+
+  test("every preset targets dock pressure and critical only, and treats 17×18 as the intro level (R37, R39)", () => {
+    for (const spec of SPEC_PRESETS) {
+      expect(Object.keys(spec.targets).sort(), spec.key).toEqual(["critical", "dock_pressure"]);
+      expect(resolveSpec(spec, "s17x18").targets, spec.key).toEqual({ dock_pressure: [1, 2], critical: [0, 0] });
+    }
+    expect(resolveSpec(specPreset("dock4"), "s24x28").targets).toEqual({ dock_pressure: [4, 4], critical: [3, 8] });
   });
 
   test("the zod shape rejects unknown fields, wrong types and unknown sizes before the semantic check", () => {
@@ -105,10 +141,10 @@ describe("spec resolution", () => {
       layout: "peel_round_robin",
       blindMax: null,
       onUnreachable: "nearest",
-      targets: { dock_pressure: [4, 4], safe_share: [0.4, 0.7], critical: [3, 8] },
-      tolerance: { dock_pressure: 0, safe_share: 0.05, critical: 0 },
-      weights: { dock_pressure: 2, safe_share: 1, critical: 1 },
-      scales: { dock_pressure: 1, safe_share: 0.1, critical: 2 },
+      targets: { dock_pressure: [4, 4], critical: [3, 8] },
+      tolerance: { dock_pressure: 0, critical: 0 },
+      weights: { dock_pressure: 2, critical: 1 },
+      scales: { dock_pressure: 1, critical: 2 },
     });
   });
 
@@ -129,8 +165,8 @@ describe("spec resolution", () => {
       seatCap: 40,
       columns: 5,
       colors: [14, 16],
-      targets: { dock_pressure: [4, 4], safe_share: [0.4, 0.7], critical: [5, 14] },
-      tolerance: { dock_pressure: 0, safe_share: 0.05, critical: 2 },
+      targets: { dock_pressure: [4, 4], critical: [5, 14] },
+      tolerance: { dock_pressure: 0, critical: 2 },
     });
     expect(resolveSpec(spec, "s38x42")).toMatchObject({ seatCap: 40, colors: [8, 12], targets: { critical: [3, 8] } });
   });
@@ -161,22 +197,19 @@ describe("draws", () => {
     expect(drawN(pinned, 12, 3n)).toMatchObject({ ok: true, n: 7 });
   });
 
-  test("targets: integers for dock pressure and critical, thousandths for safe share; lo = hi pins the point", () => {
+  test("targets: integers for dock pressure and critical; lo = hi pins the point; no safe share (R37)", () => {
     const spec = resolveSpec(DOCK4, "s24x28");
-    const shares = new Set<number>();
+    const criticals = new Set<number>();
     for (let seed = 0n; seed < 200n; seed++) {
       const t = drawTargets(spec, seed);
+      expect(Object.keys(t).sort()).toEqual(["critical", "dock_pressure"]);
       expect(t.dock_pressure).toBe(4);
       expect(Number.isInteger(t.critical)).toBe(true);
       expect(t.critical).toBeGreaterThanOrEqual(3);
       expect(t.critical).toBeLessThanOrEqual(8);
-      const share = t.safe_share as number;
-      expect(share).toBeGreaterThanOrEqual(0.4);
-      expect(share).toBeLessThanOrEqual(0.7);
-      expect(Math.round(share * 1000)).toBeCloseTo(share * 1000, 9);
-      shares.add(share);
+      criticals.add(t.critical as number);
     }
-    expect(shares.size).toBeGreaterThan(100);
+    expect([...criticals].sort()).toEqual([3, 4, 5, 6, 7, 8]);
     expect(drawTargets(spec, 42n)).toEqual(drawTargets(spec, 42n));
     expect(drawTargets(resolveSpec({ ...DOCK4, targets: { critical: [2, 6] } }, "s24x28"), 1n)).toEqual({
       critical: expect.any(Number),
@@ -200,30 +233,30 @@ describe("draws", () => {
 
 describe("loss", () => {
   const spec = resolveSpec(DOCK4, "s24x28");
-  const targets = { dock_pressure: 4, safe_share: 0.5, critical: 5 };
+  const targets = { dock_pressure: 4, critical: 5 };
 
   test("d = max(0, |v − t| − τ) / s, L = Σ w·d, with directions; hit only when every reading is known and L = 0", () => {
-    const easy = lossOf({ dock_pressure: 2, safe_share: 0.9, critical: 1 }, targets, spec, "quick", 30);
+    const easy = lossOf({ dock_pressure: 2, critical: 1 }, targets, spec, "quick", 30);
     expect(easy.terms).toEqual([
       { metric: "dock_pressure", value: 2, target: 4, distance: 2, direction: "easy" },
-      { metric: "safe_share", value: 0.9, target: 0.5, distance: 3.5, direction: "easy" },
       { metric: "critical", value: 1, target: 5, distance: 2, direction: "easy" },
     ]);
-    expect(easy.loss).toBe(2 * 2 + 3.5 + 2);
-    const hard = lossOf({ dock_pressure: 5, safe_share: 0.3, critical: 9 }, targets, spec, "quick", 30);
-    expect(hard.terms.map((t) => t.direction)).toEqual(["hard", "hard", "hard"]);
-    const within = lossOf({ dock_pressure: 4, safe_share: 0.54, critical: 5 }, targets, spec, "precise", 30);
+    expect(easy.loss).toBe(2 * 2 + 2);
+    const hard = lossOf({ dock_pressure: 5, critical: 9 }, targets, spec, "quick", 30);
+    expect(hard.terms.map((t) => t.direction)).toEqual(["hard", "hard"]);
+    const tolerant = resolveSpec({ ...DOCK4, tolerance: { critical: 1 } }, "s24x28");
+    const within = lossOf({ dock_pressure: 4, critical: 6 }, targets, tolerant, "precise", 30);
     expect(within).toMatchObject({ loss: 0, hit: true });
-    expect(within.terms.map((t) => t.direction)).toEqual(["on", "on", "on"]);
+    expect(within.terms.map((t) => t.direction)).toEqual(["on", "on"]);
   });
 
   test("unknown readings: quick has no loss (the step is retracted), precise ranks them below every known value", () => {
-    const quick = lossOf({ dock_pressure: null, safe_share: 0.5, critical: 5 }, targets, spec, "quick", 30);
+    const quick = lossOf({ dock_pressure: null, critical: 5 }, targets, spec, "quick", 30);
     expect(quick).toMatchObject({ loss: null, hit: false });
-    const precise = lossOf({ dock_pressure: 4, safe_share: 0.5, critical: null }, targets, spec, "precise", 30);
+    const precise = lossOf({ dock_pressure: 4, critical: null }, targets, spec, "precise", 30);
     // critical's largest deviation from 5 within 0..30 is 25 → (25 − 0) / 2 + 1.
     expect(precise).toMatchObject({ loss: 13.5, hit: false });
-    expect(precise.terms[2]).toMatchObject({ direction: "unknown", value: null });
+    expect(precise.terms[1]).toMatchObject({ direction: "unknown", value: null });
   });
 
   test("gap g = min(1, L ÷ L_base) and step k = clamp(⌈g·k_max⌉, 1, k_max)", () => {

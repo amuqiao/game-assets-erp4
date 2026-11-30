@@ -1,6 +1,6 @@
 # B2-0011：产品档位与册位分配
 
-- 状态：草稿 v2（P1 已实现：默认阶梯 `src/shared/tiers.ts`、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`；已按 2026-11-30 审查修订；定档只用结构指标，已按用户 2026-11-30 裁定修订）
+- 状态：草稿 v2（P1 已实现：默认阶梯 `src/shared/tiers.ts`、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`；已按 2026-11-30 审查修订；定档只用结构指标，已按用户 2026-11-30 裁定修订；挑战档条件按 R37 改用关键步数）
 - 日期：2026-11-30
 
 ## 结论
@@ -20,11 +20,12 @@
 | 档位 id | 中文 | 条件（组间或，组内且） |
 | --- | --- | --- |
 | `teach` | 教学 | `mech_total = 1` 且 `mech_kinds = 1` 且 `dock_pressure ≤ 2` 且 `teach_ok = true`（教学构成全部满足，[B2-0003](0003-level-format-and-witness.md) §4） |
-| `challenge` | 挑战 | (`dock_pressure ≥ 4` 且 `safe_share ≤ 0.7`) 或 (`dock_pressure = 5`) |
+| `challenge` | 挑战 | (`dock_pressure ≥ 4` 且 `critical ≥ 3`) 或 (`dock_pressure = 5`) |
 | `casual` | 休闲 | (`dock_pressure = 3`) 或 (`dock_pressure ≤ 2` 且 `critical ≥ 2`) 或 (`mech_total ≥ 2`) |
 | `intro` | 入门 | `dock_pressure ≤ 2` 且 `critical ≤ 1` 且 `mech_total = 0` |
 
-- **定档先只用结构指标**（车位压力、安全占比、关键步数）与机制计数；盲发、陷阱、可见贪心胜率只记录，不进阶梯，校准后再决定（用户裁定 2026-11-30）。
+- **定档先只用规格的两项结构指标**（车位压力、关键步数，R37）与机制计数；安全占比、盲发、陷阱、可见贪心胜率只记录，不进阶梯，校准后再决定（用户裁定 2026-11-30）。
+- 挑战档原条件是「`dock_pressure ≥ 4` 且 `safe_share ≤ 0.7`」；R37 后改为「且 `critical ≥ 3`」：两者相关 −1.00、是同一维度，3 取 `dock4` 预设关键步数区间的下限，与「`dock4` / `dock5` → 挑战」的初始对齐一致（实施偏差，主 agent 技术裁决，待校准）。
 - 都不满足为 `UNGRADED`；`dock_pressure` 未知（属性缺失）的关条件不成立，自然落 `UNGRADED`。
 - 阶梯阈值是**校准超参数**：试玩后在工作台改阶梯、先试算看各档件数变化，确认后保存；稳定后回写代码默认（`default_grades`）。
 - 阶梯与规格预设初始对齐（`easy` → 入门、`dock3` → 休闲、`dock4` / `dock5` → 挑战、`teach-*` → 教学），但二者独立：规格是生成目标，阶梯是分级口径，校准时可以只改阶梯。

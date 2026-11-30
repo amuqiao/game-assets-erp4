@@ -96,7 +96,7 @@
 | | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
 | | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
 | 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
-| 指标 | `target_dock_pressure`、`target_safe_share`、`target_critical` | INTEGER / DECIMAL | 本次准入由种子抽到的目标点（R32）；原件无法自证，不标 ★ |
+| 指标 | `target_dock_pressure`、`target_critical` | INTEGER | 本次准入由种子抽到的目标点（R32）；只有规格的两项目标（R37，安全占比不再有目标点）；原件无法自证，不标 ★ |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
 | 画作 | `ceiling_dock` | INTEGER | 车位压力估计（[B2-0006](0006-artwork-features.md) §4）：按合并到 N 后的网格与规格 Smax 算，不作 ★；仅进报告与不可达判定 |
 

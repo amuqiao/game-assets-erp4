@@ -144,11 +144,7 @@ export function harden(input: HardenInput): HardenResult {
     if (spec.blindMax !== null && blindAlong(coreFor(board), witness) > spec.blindMax) return "CONSTRAINT";
     const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness });
     if (r.status !== "SOLVED") throw new Error(`harden: a level whose witness wins reads as ${r.status}`);
-    const values = {
-      dock_pressure: r.readings.dockPressure,
-      safe_share: r.readings.safeShare,
-      critical: r.readings.critical,
-    };
+    const values = { dock_pressure: r.readings.dockPressure, critical: r.readings.critical };
     const loss = lossOf(values, targets, spec, "quick", cars);
     if (loss.loss === null) return "UNKNOWN";
     return { arr, readings: r.readings, loss, value: loss.loss };

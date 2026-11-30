@@ -164,12 +164,11 @@ const Index = z
   .int()
   .min(0)
   .max(CANDIDATES.max - 1);
-const Metric = z.enum(["dock_pressure", "safe_share", "critical"]);
+const Metric = z.enum(["dock_pressure", "critical"]);
 
-/** 目标点（规格没写的指标不出现）。 */
+/** 目标点（规格没写的指标不出现；只有车位压力与关键步数，R37）。 */
 export const TargetsWire = z.strictObject({
   dock_pressure: z.int().min(1).max(DOCKS).optional(),
-  safe_share: z.number().min(0).max(1).optional(),
   critical: z.int().min(0).optional(),
 });
 

@@ -148,7 +148,6 @@ describe("products", () => {
       "unreachable_policy",
       "spec_downgraded",
       "target_dock_pressure",
-      "target_safe_share",
       "target_critical",
       "ceiling_dock",
     ]);
@@ -172,7 +171,6 @@ describe("products", () => {
       "p_rand",
       "unreachable_policy",
       "target_dock_pressure",
-      "target_safe_share",
       "target_critical",
     ]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
@@ -373,7 +371,7 @@ describe("tiers, grades and curve (B2-0011)", () => {
         [
           [
             { attribute: "dock_pressure", op: "RANGE", value: { min: 4 } },
-            { attribute: "safe_share", op: "RANGE", value: { max: 0.7 } },
+            { attribute: "critical", op: "RANGE", value: { min: 3 } },
           ],
           [{ attribute: "dock_pressure", op: "EQ", value: 5 }],
         ],

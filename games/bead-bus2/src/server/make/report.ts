@@ -25,7 +25,6 @@ export interface MakeRecord {
 
 export const METRIC_TITLE: { readonly [M in Metric]: string } = {
   dock_pressure: "车位压力",
-  safe_share: "安全占比",
   critical: "关键步数",
 };
 const DIRECTION_TITLE = { on: "命中", easy: "偏易", hard: "偏难", unknown: "未知" } as const;
@@ -33,8 +32,7 @@ const STATUS_TITLE = { BUILT: "构造成功", BASE_UNBUILDABLE: "基础关构造
 
 const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
 const percent = (v: number) => `${round(v * 100, 1)}%`;
-const show = (metric: Metric, v: number | null) =>
-  v === null ? "未知" : metric === "safe_share" ? round(v).toFixed(3) : `${v}`;
+const show = (_metric: Metric, v: number | null) => (v === null ? "未知" : `${v}`);
 const interval = (v: readonly [number, number] | undefined) =>
   v === undefined ? "—" : v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`;
 
@@ -166,19 +164,42 @@ function chosenSection(chosen: Ranked, rank: number, facts: LevelFacts, candidat
       metric("base_blind（沿见证的盲发）", facts.base_blind),
       metric("车数", facts.cars),
       metric("颜色数 N", facts.colors),
-      metric("座位", `${facts.min_seats}–${facts.max_seats}，平均 ${facts.mean_seats}`),
-      metric("机制", "无（P1 不摆机制）"),
-      metric("车位压力", r?.dock_pressure ?? null),
-      metric("安全占比", r?.safe_share === null || r === null ? null : round(r.safe_share, 4)),
-      metric("关键步数", r?.critical ?? null),
       metric("决策点数", r?.decisions ?? null),
-      metric("盲发步数 blind_steps", r?.blind_steps ?? null),
-      metric("陷阱", r?.traps ?? null),
-      metric("可见贪心胜率", r?.p_greedy === null || r === null ? null : round(r.p_greedy, 4)),
       metric("随机胜率", r?.p_rand === null || r === null ? null : round(r.p_rand, 4)),
-      metric("读数精确", m?.exact === true ? "是" : "否"),
+      metric("结构读数精确", m?.exact === true ? "是" : "否"),
+      metric("随机胜率精确", r?.p_rand_exact === true ? "是（全枚举）" : "否（蒙特卡洛）"),
       metric("到目标点的损失", round(chosen.loss, 4)),
+      dimensionTable(r, facts),
     ],
+  };
+}
+
+/** 难度四维（R38）：每关都算、都写进属性；暂不合成综合分，等盲玩打分后再拟合。 */
+function dimensionTable(r: Measurement["readings"] | null, facts: LevelFacts): ReportBlock {
+  const v = (value: number | null | undefined, digits?: number) =>
+    value === null || value === undefined ? "未知" : digits === undefined ? value : round(value, digits);
+  const rows: { dimension: string; reading: string; value: number | string; role: string }[] = [
+    { dimension: "空间", reading: "车位压力", value: v(r?.dock_pressure), role: "规格目标" },
+    { dimension: "精度", reading: "关键步数", value: v(r?.critical), role: "规格目标" },
+    { dimension: "精度", reading: "安全占比", value: v(r?.safe_share, 4), role: "只记录（R37）" },
+    { dimension: "信息", reading: "盲发步数", value: v(r?.blind_steps), role: "只记录" },
+    { dimension: "信息", reading: "陷阱数", value: v(r?.traps), role: "只记录" },
+    { dimension: "信息", reading: "可见贪心胜率", value: v(r?.p_greedy, 4), role: "只记录" },
+    { dimension: "量", reading: "车数", value: facts.cars, role: "只记录" },
+    { dimension: "量", reading: "颜色数", value: facts.colors, role: "只记录" },
+    { dimension: "量", reading: "座位上下限", value: `${facts.min_seats}–${facts.max_seats}`, role: "只记录" },
+    { dimension: "量", reading: "机制数", value: facts.mech_total, role: "只记录" },
+  ];
+  return {
+    kind: "TABLE",
+    title: "难度四维（R38）",
+    columns: [
+      { key: "dimension", label: "维度" },
+      { key: "reading", label: "读数" },
+      { key: "value", label: "值" },
+      { key: "role", label: "用途" },
+    ],
+    rows,
   };
 }
 

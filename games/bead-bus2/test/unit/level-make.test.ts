@@ -38,6 +38,10 @@ import { artworkInput, childPlayer, contentOf, reportOf, rewrite, runMake } from
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
+/** dock5 without the 17×18 intro override (R39): the fixtures are 17×18 and some tests need the tight target there. */
+const dock5Everywhere: SpecInput = { ...specPreset("dock5"), key: "dock5-all", by_size: {} };
+/** A spec as Job params (JSON, mutable tuples). */
+const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
 const keysOf = (submitted: readonly FakeSubmittedChild[], type?: string) =>
   submitted.filter((c) => type === undefined || c.type === type).map((c) => c.callKey);
 const bytesOf = (output: { items: readonly { content: { bytes: Uint8Array }; report?: { bytes: Uint8Array } }[] }) =>
@@ -148,7 +152,7 @@ describe("admission (step ①)", () => {
   });
 
   test("a dock target above the artwork's estimate triggers nearest: generate anyway, say so (R19)", () => {
-    const outcome = admitLevel(stripes().content, specPreset("dock5"), 7n);
+    const outcome = admitLevel(stripes().content, dock5Everywhere, 7n);
     if (!outcome.ok) throw new Error(outcome.detail);
     const { features, unreachable, targets } = outcome.admission;
     expect(features.ceilingDock).toBeLessThan(5);
@@ -352,7 +356,7 @@ describe("orchestration", () => {
   });
 
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
-    const run = await runMake({ spec: "dock5", seed: 7, candidates: 10 }, cat);
+    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 10 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
     expect(WAVE_SIZE).toBe(8);
     expect(run.progress).toEqual([
@@ -401,7 +405,7 @@ describe("orchestration", () => {
   });
 
   test("nearest when the artwork cannot reach the dock target: all candidates run, marked unreachable and missed", async () => {
-    const run = await runMake({ spec: "dock5", seed: 7, candidates: 3 }, stripes());
+    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 3 }, stripes());
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
     expect(run.output.items[0]?.attributes).toMatchObject({ unreachable_policy: "nearest", spec_hit: false });
     const target = reportOf(run.output).blocks[0].blocks as { label: string; value: unknown }[];

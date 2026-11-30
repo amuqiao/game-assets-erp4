@@ -1,4 +1,4 @@
-// 规格（B2-0008 §3，R19、R30、R32、R33）：指标目标区间 + 结构约束，是生产的输入，不是档位。这里是形状的 TS 类型
+// 规格（B2-0008 §3，R19、R30、R32、R33、R37）：指标目标区间 + 结构约束，是生产的输入，不是档位。这里是形状的 TS 类型
 // （与服务端 zod 合同同形，snake_case 与 Job 参数一致）与解析后的形态；校验在 `check.ts`，解析在 `resolve.ts`。
 import type { MechanismKind } from "../rules/mechanisms.ts";
 import type { SizeKey } from "../sizes.ts";
@@ -6,9 +6,15 @@ import type { SizeKey } from "../sizes.ts";
 /** 闭区间 [lo, hi]。 */
 export type Interval = readonly [number, number];
 
-/** 规格目标只接受结构指标（R4、R5）。 */
-export type Metric = "dock_pressure" | "safe_share" | "critical";
-export const METRICS: readonly Metric[] = ["dock_pressure", "safe_share", "critical"];
+/**
+ * 规格目标只有车位压力与关键步数（R37）：安全占比与关键步数相关 −1.00，是同一维度的重复计数，照常计算、写进属性与报告，
+ * 但不进损失，也不能写进规格的 `targets`。
+ */
+export type Metric = "dock_pressure" | "critical";
+export const METRICS: readonly Metric[] = ["dock_pressure", "critical"];
+
+/** 只记录、不能作规格目标的读数（R37）：写进规格报 `SPEC_METRIC_RECORD_ONLY`。 */
+export const RECORD_ONLY_METRICS: readonly string[] = ["safe_share"];
 
 export type UnreachablePolicy = "nearest" | "reject" | "downgrade";
 export const UNREACHABLE_POLICIES: readonly UnreachablePolicy[] = ["nearest", "reject", "downgrade"];
