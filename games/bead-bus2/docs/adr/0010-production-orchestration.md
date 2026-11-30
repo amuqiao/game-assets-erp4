@@ -20,7 +20,7 @@
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
 | `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 默认 | 登记主题（[B2-0005](0005-artwork-data.md) §1） |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`colors`、`fill?`；买 2 挑 1 |
+| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`colors?`（规整颜色数 N，缺省由种子取）；买 2 挑 1 |
 | `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 凭证据重选 |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；产出 1–3 件关卡 |
 | `bead_bus2.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 2 个种子，一个 compute 任务内按序号串行 |

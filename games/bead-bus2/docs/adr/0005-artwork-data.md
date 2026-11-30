@@ -5,7 +5,7 @@
 
 ## 结论
 
-画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（主题 → 按预设尺寸选提示词模板，写明目标颜色数 → 真实生图，买 2 挑 1）、**清洗**（17×18 去背景并裁剪主体；24×28 及以上铺满、整图入画）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数超出该预设区间上限时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到进区间；少于下限即拒收「颜色不足」）。**点缀色不因珠子少而合并**，在出关时成为 1–4 座的小车。生成只产五个预设尺寸；颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值（§2）。画作不绑定曲线行或档位。
+画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（主题 → 按预设尺寸选提示词模板，写明目标颜色数 → 真实生图，买 2 挑 1）、**清洗**（17×18 去背景并裁剪主体；24×28 及以上铺满、整图入画）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数多于规整颜色数 N（由规格在该尺寸区间内指定，未指定时由种子取）时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到收到 N；少于下限即拒收「颜色不足」）。**点缀色不因珠子少而合并**，在出关时成为 1–4 座的小车。生成只产五个预设尺寸；颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值（§2）。画作不绑定曲线行或档位。
 
 ## 背景
 
@@ -16,7 +16,8 @@
   - 17×18 允许留空（单主体提示词、去背景）；24×28 及以上铺满（场景画提示词，背景本身是画面的一种或几种颜色）。
   - 颜色区间沿用旧版并标暂定：2–3、4–6、6–9、8–12、10–17。
   - 合并判据（R7）：优先合并色差小且不接触的一对，保留相邻色的边界（「是否代表不同的东西不是靠颜色决定的，比如绿色的树叶、绿色的垃圾桶；但是你把相邻的合并了，反而让画更模糊了没有层次感了」）。
-  - 目标颜色数 N 取区间偏上的值，多出的过渡色由合并收回（R9）。
+  - 提示词按区间偏上的值要求生图，多出的过渡色由合并收回（R9）。
+  - 规整颜色数 N 是可调参数：由规格在该尺寸的颜色区间内指定；规格未指定时由随机种子在区间内取（可复现）；合并收到 N（R16）。
   - 颜色少于区间下限（R8）：拒收并报告「颜色不足」，提示换主题或换尺寸。
 - 旧版（D3-56、D3-57、D3-70）：小档留空、38×52 铺满；品红抠像背景；铺满档取图中心裁切；多种切法取像素一致率最高；提示词经验「模型总比要求画得细，只要格数的一部分（一个画格约 2×2 颗珠子）；描边一整格粗；无五官、无密集小点与孔洞；小档只画单个简单物体；铺满档按档位写背景，物体少而大，交错靠带图案的背景与物体叠压」。
 - v1 管线（`src/server/art/`）已实现背景判定、包围盒裁剪、格内缩投票、CIEDE2000 量化、颜色合并与 25 色调色板；v1 的「按曲线行选网格长边」「每色珠子数下限并色」删除。
@@ -58,7 +59,7 @@
 drawn in large blocks (about 9x9 blocks across the whole canvas), centered,
 the subject filling about 70% of the canvas with an empty margin on all sides,
 on a plain solid magenta (#FF00FF) background: one flat color, no gradient, no shadow, no ground, no frame.
-Use exactly {N} distinct flat colors in bold, clearly separated color blocks, no gradients or soft shading,
+Use exactly {P} distinct flat colors in bold, clearly separated color blocks, no gradients or soft shading,
 a dark outline one block thick, no text, no tiny details, no faces or eyes, no dense dots, no holes.
 ```
 
@@ -68,16 +69,16 @@ a dark outline one block thick, no text, no tiny details, no faces or eyes, no d
 {subject_en}{, style_hint}. Pixel-art style flat scene for a {W}x{H} bead grid, filling the entire canvas edge to edge,
 drawn in large blocks (about {⌈W/2⌉}x{⌈H/2⌉} blocks across the whole canvas): a few big objects overlapping
 a simple background made of one to three flat color areas (sky, ground, wall or a bold pattern), no empty space, no border.
-Use exactly {N} distinct flat colors in total including the background, in bold, clearly separated color blocks,
+Use exactly {P} distinct flat colors in total including the background, in bold, clearly separated color blocks,
 no gradients or soft shading, dark outlines one block thick, no text, no tiny details, no faces or eyes, no dense dots.
 ```
 
 | 占位 | 来源 | 与规范化的关系 |
 | --- | --- | --- |
 | `{W}x{H}`、块数 | 预设尺寸 | 模型总比要求画得细，只要一半分辨率的「块」；画布按宽高比选 1024×1024 或 1024×1536 |
-| `{N}` | 目标颜色数（`art_generate` 参数，默认取该预设区间偏上的值，如 38×52 取 16；R9） | 规范化只保证颜色数落在区间内，不强制等于 N；「色块分明、少渐变」从源头减少量化后多出来的过渡色与合并 |
+| `{P}` | 提示词颜色数：该预设区间偏上的值（17×18 3、24×28 6、30×32 8、38×42 11、38×52 16，暂定；R9） | 生图多给颜色，规范化再合并收到规整颜色数 N；「色块分明、少渐变」从源头减少过渡色 |
 
-- Job `bead_bus2.art_generate`：参数 `theme`、`size`（预设，决定用哪套模板）、`colors`（目标 N，须在该预设区间内，默认取区间偏上的值：17×18 3、24×28 6、30×32 8、38×42 11、38×52 16，暂定）；两个 `images.generate` 子 Job 并发买 2 张（`quality: low`），每张走 §4 管线，准入通过的里按「颜色数离 N 最近 → 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
+- Job `bead_bus2.art_generate`：参数 `theme`、`size`（预设，决定用哪套模板）、`colors`（可选，规整颜色数 N，须在该预设区间内；由规格给出，未给时用 Job 种子在区间内取，实际值写进属性 `colors_target`，R16）；两个 `images.generate` 子 Job 并发买 2 张（`quality: low`），每张走 §4 管线，准入通过的里按「颜色数等于 N → 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
 - `bead_bus2.art_select`：凭已买证据重跑管线，不新增生图。
 - 费用（开发期）：每张约 0.006 USD；累计 ≤ 5 USD，到 4 USD 停下告知用户；汇总中有 `PENDING` 按未知处理。测试用假供应商与 msw。
 
@@ -89,7 +90,7 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 | 2 取景 | 主体包围盒，以中心扩到 17:18（不拉伸） | 取图中心按预设宽高比的最大裁切框 | 留空：主体像素 < 画面 4% |
 | 3 切格 | 等分 `W × H`，每格内缩 20% 投票：背景过半为空格，否则取最近调色板色的众数（平局取序号小）；与背景 ΔE < 20 的调色板色不参与 | 同左，但没有背景，每格都取颜色（不允许空格） | — |
 | | 两者都试若干亚格平移（暂定 3×3 种，1/3 格步长），取像素一致率最高的一种 | | |
-| 4 收颜色数 | 颜色数 > 该预设区间上限时，按 §4.1 每次合并代价最小的一对，直到 ≤ 上限；**不因珠子少而合并** | 同左 | 颜色数 < 区间下限：拒收「颜色不足」（§4.2） |
+| 4 收颜色数 | 颜色数 > N 时，按 §4.1 每次合并代价最小的一对，直到 = N；量化后已在 [区间下限, N] 内则不合并（报告写明实际数）；**不因珠子少而合并** | 同左 | 颜色数 < 区间下限：拒收「颜色不足」（§4.2） |
 | 5 准入 | 见 §5 | 同左 | 任一条不过 |
 
 #### 4.1 合并判据：色差 × 边界惩罚（R7，公式与系数暂定）
@@ -102,7 +103,7 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
   r(a, b)    = L(a, b) ÷ min(P(a), P(b))          # 接触率 0–1：0 = 不接触，1 = 小的那色被大的整个包住
   代价(a, b) = ΔE(a, b) × (1 + λ · r(a, b))        # λ = 3（暂定）
 每轮：取代价最小的一对（同代价取两色珠子总数小的，再取调色板序号小的），
-      珠子少的颜色并入珠子多的颜色（结果仍是调色板里已有的那一色），重算 L、P，重复直到颜色数 ≤ 区间上限
+      珠子少的颜色并入珠子多的颜色（结果仍是调色板里已有的那一色），重算 L、周长，重复直到颜色数 = N
 ```
 
 - 不接触的两色代价就是色差，最先被合并：它们在画面上不构成明暗过渡，合并只改变某处物体的色相细节。
@@ -110,12 +111,12 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 - 保留珠子多的颜色：改动的格子最少；结果仍在 25 色调色板内。
 - 合并明细（每轮的一对、ΔE、r、代价、改动格数）进画作报告。
 
-示例（38×52，区间 10–17，量化后 19 色；数值为示意）：
+示例（38×52，区间 10–17，N = 17，量化后 19 色；数值为示意）：
 
 | 候选对 | ΔE | 接触率 r | 代价 = ΔE × (1 + 3r) | 结果 |
 | --- | --- | --- | --- | --- |
 | 米白 / 浅灰（米白在天空云朵，浅灰在地面石块，不接触） | 13.1 | 0 | 13.1 | 第 1 轮合并：浅灰（珠子少）并入米白 |
-| 深蓝 / 藏青（深蓝是车窗，藏青是远处屋顶，不接触） | 14.0 | 0 | 14.0 | 第 2 轮合并：藏青并入深蓝 → 17 色，进区间，停止 |
+| 深蓝 / 藏青（深蓝是车窗，藏青是远处屋顶，不接触） | 14.0 | 0 | 14.0 | 第 2 轮合并：藏青并入深蓝 → 17 色，达到 N，停止 |
 | 浅绿 / 草绿（树冠的亮面与暗面，相邻） | 12.8 | 0.45 | 30.1 | 保留：边界是树冠的层次 |
 | 棕 / 赭（树干与地面，略有接触） | 15.2 | 0.10 | 19.8 | 保留（本例两轮已够） |
 
