@@ -1,9 +1,12 @@
 // 两端共用的规则与数据（服务端与试玩器都用）。纯、确定：不用 node:*、Math.random、Date.now（ADR-0028）。
 // 尺寸预设与上限、随机流；结算核心 `rules/`、关卡读取器与属性派生 `level/`、会话 `play/`、求解器与读数 `solver/`、
-// 车队。
+// 车队、画作特征 `features/`、规格 `spec/`、排布策略 `layouts/`、受控加难 `harden/`。
 export * from "./curve.ts";
 export * from "./derive.ts";
+export * from "./features/index.ts";
 export * from "./fleet.ts";
+export * from "./harden/index.ts";
+export * from "./layouts/index.ts";
 export * from "./level/attributes.ts";
 export * from "./level/format.ts";
 export * from "./limits.ts";
@@ -21,4 +24,5 @@ export * from "./sizes.ts";
 export * from "./solver/readings.ts";
 export * from "./solver/solve.ts";
 export * from "./solver/table.ts";
+export * from "./spec/index.ts";
 export * from "./tiers.ts";
