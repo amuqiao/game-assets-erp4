@@ -1,17 +1,17 @@
-# B2-0003：关卡格式与获胜见证
+# B2-0003：关卡数据结构与获胜见证
 
-- 状态：草稿（2026-11-30；已按对抗审查 should-fix 9、10 修订）
+- 状态：草稿 v2（代码未改）
 - 日期：2026-11-30
 
 ## 结论
 
-关卡原件是一个 JSON 文件，格式名 `bead-bus2-level@1`，内嵌画作、各列车队、`levelSeed` 与获胜见证。读取器只有一个（`src/shared/level/format.ts`），入库校验、出关落件、导出、试玩器都用它：严格读取，结构问题**一次报全**；结构无误后重放见证，**不赢即拒收**。可读即可解。
+关卡原件升为 `bead-bus2-level@2`：内嵌画作、各列车队（车可带一个机制字段）、`level_seed` 与获胜见证；**删除 `wait_capacity`**。读取器只有一个（`src/shared/level/format.ts`），严格读取、结构问题一次报全，结构无误后按 5 车位重放见证，不赢即拒收——可读即可解。原件里不放任何度量；规格、指标、尺寸、机制计数等都是关卡件的**属性**，供平台阶梯判档与分配挑选（§4）。
 
 ## 背景
 
-- ERP3 原件 `bead-bus-level@1.0`（`decompose/code-map.md` §6.2）：画作、列、`levelSeed`、`witness`、`waitCapacity`；读取 = zod 严格 → `validateLevel` → 列数与尺寸档一致 → 见证重放。这套做法被验证有效（`decompose/vectors.md` §2）。
-- ERP4 测试版 `bead-bus-test-level@0` 的 `parseLevel` 同样重放见证。
-- bead-bus2 保留等待上限（改名 `wait_capacity`，按档取值，[B2-0002](0002-rules.md) §5）；尺寸档不再固定为五档（画作网格长边由曲线行推出、在 8–24 之内，允许空格，[B2-0005](0005-artwork-generation.md)）。
+- v1 `@1`：无机制字段、带 `wait_capacity`、画作边长 1–32、座位 1–12。v2 规则去掉等待上限（[B2-0002](0002-rules.md)），加四种机制，画作上限 64×64，座位上限由规格定（[B2-0008](0008-metrics-and-specs.md)）。
+- 旧格式 D3-03：车字段 `id`、`color`、`seats` 与最多一个机制字段，`pair` 用另一辆的 `id`。v1 已裁定车 id 不存（由「列号-序号」推出），所以双车改用共享标签。
+- 档位、分配都只读属性（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md)、[ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md)），属性要覆盖阶梯与分配会用到的全部事实。
 
 ## 决定
 
@@ -19,92 +19,110 @@
 
 ```json
 {
-  "format": "bead-bus2-level@1",
+  "format": "bead-bus2-level@2",
   "artwork": {
-    "width": 18,
-    "height": 16,
+    "width": 17,
+    "height": 18,
     "palette": { "a": "#dc322f", "b": "#2aa198", "c": "#f9d22b" },
-    "rows": ["....aaaa....", "..."]
+    "rows": ["....aaaa.........", "..."]
   },
   "columns": [
-    [{ "color": "a", "seats": 6 }, { "color": "b", "seats": 8 }],
-    [{ "color": "c", "seats": 5 }]
+    [{ "color": "a", "seats": 12 }, { "color": "b", "seats": 11, "freeze": 4 }],
+    [{ "color": "c", "seats": 12, "pair": "p" }, { "color": "a", "seats": 12, "mystery": true }],
+    [{ "color": "b", "seats": 12, "pair": "p" }, { "color": "c", "seats": 11, "tunnel": 6 }]
   ],
   "level_seed": "1234567890123",
-  "wait_capacity": 3,
-  "witness": [0, 1, 0, 2]
+  "witness": [0, 1, 2, 0, 1]
 }
 ```
 
 | 字段 | 约束 |
 | --- | --- |
-| `format` | 固定 `bead-bus2-level@1` |
-| `artwork.width` / `height` | 整数 1–32（生成只产长边 8–24，读取放宽以容纳手工关与测试关） |
-| `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且必须是全游戏调色板的颜色（[B2-0005](0005-artwork-generation.md)）；至少 1 色，键不重复使用同一颜色 |
-| `artwork.rows` | `height` 行，每行 `width` 个字符；`.` 为空格，其余字符必须是 `palette` 的键；调色板里每个键至少出现一次 |
-| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats }`，`color` 是 `palette` 的键，`seats` 整数 1–12；首版车上不允许其他字段（机制字段随机制上线加入 `@2`） |
-| `level_seed` | uint64 十进制字符串（A4 重排的种子，D2:57）；生成时取候选种子流的下一个 64 位输出（[B2-0006](0006-level-orchestration.md) §2） |
-| `wait_capacity` | 整数 1–4：求解与见证每一步之后停靠中未坐满的车的上限（[B2-0002](0002-rules.md) §5）；生成按档取 4 / 3 / 2 |
-| `witness` | 列号序列（0 起），长度 = 车数；每步点该列队首 |
+| `format` | 固定 `bead-bus2-level@2` |
+| `artwork.width` / `height` | 整数 1–64（生成只产五个预设尺寸，读取放宽以容纳手工关与测试关） |
+| `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且属于全游戏调色板；至少 1 色；同一颜色不重复；每个键在 `rows` 里至少出现一次 |
+| `artwork.rows` | `height` 行、每行 `width` 个字符；`.` 为空格，其余为调色板键 |
+| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的座位上限） |
+| 机制字段 | `freeze`：正整数；`pair`：单个小写字母标签，全关恰两辆车共用；`mystery`：只能为 `true`；`tunnel`：正整数 |
+| `level_seed` | uint64 十进制字符串（A4 重排的种子） |
+| `witness` | 列号序列（0 起），每项一个发车组；双车写任一辆所在的列；长度 = 车数 − 双车对数 |
 
-- 车 id 不存：由「列号-序号」推出（AGENTS §8「能推出的不存」）；规则向量与试玩事件里的车 id 一律用这个推法。
-- 字段名用 snake_case，与平台合同风格一致；原件里不放任何度量值（度量是件的属性与报告，[B2-0008](0008-metrics-and-tiers.md)）。
+- 车 id 不存，由「列号-序号」推出；字段名 snake_case；原件里不放度量、规格、档位。
+- 机制合法性（[B2-0002](0002-rules.md) §3 H1）：双车两辆在相邻列、依赖图无环；隧道车开局序号 ≥ 1。机制的出题约束（有效、出场）不在读取时查，由生成器保证、导出时复查（[B2-0013](0013-export-and-handoff.md)）。
 
 ### 2. 读取（严格，一次报全）
 
 1. JSON 解析失败 → 一条问题，结束。
-2. 结构校验（zod `strictObject`，收集全部问题，不在第一个处停）：缺字段、未知字段、类型与范围、行长、未知颜色键、调色板颜色不在全游戏调色板、调色板键未被使用。
-3. 合法性（D2-01，同样收集全部问题）：每色豆子数 = 该色座位之和（逐色列出差额）；车颜色在画作中出现；每列至少一辆车；至少一颗豆子能走出画作；见证长度 = 车数、列号在范围内。
-4. 前三步有任何问题 → 返回全部问题，不重放。
-5. 见证重放：按 5 个车位、等待上限 `wait_capacity`、不用道具、「归还即时」回放（[B2-0002](0002-rules.md) §4）；某步点的列已空、无空车位或该步之后等待车超过上限 → 拒收并指出第几步；走完未胜 → 拒收并指出剩余豆子与车。
+2. 结构：缺字段、未知字段、类型与范围、行数与行长、未知颜色键、调色板颜色不在全游戏调色板、同色重复、键未使用、一车多个机制字段、`pair` 标签不是恰好两辆。
+3. 合法性：每色珠子数 = 该色座位之和（逐色列差额）；双车相邻且无环；隧道序号 ≥ 1；见证长度与列号范围。
+4. 前三步有问题 → 返回全部问题，不重放。
+5. 见证重放：5 个车位、不用道具、归还即时；某步该列不可发（空、冻结、被隧道挡住、双车另一辆不在队首、空车位不足）→ 拒收并指出第几步与原因。
 
-读取结果是判别联合 `{ ok: true, level } | { ok: false, problems: [{ path, code, message }] }`，问题码英文、文字中文（AGENTS §7）。
+结果为判别联合 `{ ok: true, level } | { ok: false, problems: [{ path, code, message }] }`；`code` 英文，`message` 中文。v1 的问题码保留，删 `WITNESS_WAIT_CAPACITY`，加 `MECHANISM_MULTIPLE`、`PAIR_LABEL`、`PAIR_NOT_ADJACENT`、`PAIR_CYCLE`、`TUNNEL_AT_HEAD`、`WITNESS_NOT_DISPATCHABLE`（`detail` 带原因）。
 
 ### 3. 用在哪里
 
 | 调用方 | 用途 |
 | --- | --- |
-| 关卡产品 `validate_content` | 导入与产件入库前（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §2）；另核对件属性（宽、高、车数、列数、颜色数、座位上限、珠子数、平均座位、等待上限）与原件一致 |
-| 出关落件 | 落件前对每个产出再读一遍（自检；失败按 `PRODUCTION_OUTPUT_INVALID` 由平台拦下） |
-| 导出器 | 逐格读取，问题并入导出问题清单（[B2-0010](0010-export-and-handoff.md)） |
-| 试玩器 | 经网关取原件后读取；失败发 `ERROR`（[B2-0009](0009-player.md)） |
+| 关卡产品 `validate_content` | 入库前读取，并核对属性中的「量」与原件一致（§4 标 ★ 的项） |
+| 出关落件 | 落件前读回自检，不过即 `PRODUCTION_OUTPUT_INVALID` |
+| 导出器 | 逐格读取，问题并入导出问题清单 |
+| 试玩器 | 经网关取原件后读取，失败发 `ERROR` |
 
-### 4. 见证的意义与边界
+### 4. 关卡属性（件上，阶梯与分配只读这些）
 
-- 见证只证明「存在一条获胜顺序」，不代表难度；它由求解器的首选获胜线给出（[B2-0007](0007-solver.md)）。
+| 组 | 属性 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」 |
+| | `spec_key`、`spec_digest` | STRING | 规格名与规格内容摘要（规格可内联，[B2-0010](0010-production-orchestration.md)） |
+| | `seed` | INTEGER | 生成种子，凭它与参数复现 |
+| 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
+| | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | |
+| | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的座位上限与实际最大最小座位 |
+| | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
+| 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
+| | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
+| | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
+| 指标 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写 |
+| | `critical`、`traps`、`blind_steps`、`decisions` | INTEGER | 关键步数、陷阱数、盲发步数、决策点数 |
+| | `safe_share`、`p_greedy`、`p_rand` | DECIMAL（0–1） | 安全占比、可见贪心胜率、随机胜率 |
+| | `readings_exact` | BOOLEAN | 指标是否全部精确（否则含蒙特卡洛或预算内未知） |
+| 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
+| | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
+| 画作 | `ceiling_dock` | INTEGER | 画作的车位压力上限估计（[B2-0006](0006-artwork-features.md)） |
+
+- ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
+- 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
+
+### 5. 见证的意义与边界
+
+- 见证只证明存在一条获胜顺序，不代表难度；它来自构造（[B2-0007](0007-generation.md)）并经每步加难修补。
 - 见证重放用结算核心，不经会话层；D2-47 保证会话里同一顺序同样获胜。
-- 已发布的关卡不悄改：规则改动让旧见证重放失败时，只能撤回规则改动或带原因替换关卡（D3-42）。开发期没有已发布到玩家的关卡，此条在发行前生效。
+- 已发布关卡不悄改（D3-42）；开发期没有发布到玩家的关卡，此条在发行前生效。
 
 ## 理由
 
-- 读取即重放，让「可解」成为原件本身的性质，而不是生产流程的承诺；任何入口（导入、手工改、导出）都绕不过去。
-- 一次报全：用户裁定导出拒绝「一次列出全部问题」（[ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md)），读取沿用同一口径，修关卡时不用一轮轮试。
-- 新格式名 `bead-bus2-level@1`：与 ERP3 `bead-bus-level@1.0`、ERP4 测试版 `bead-bus-test-level@0` 区分，避免把旧关卡误读成新规则下的关卡（字段相近、语义不同）。
+- 读取即重放，「可解」是原件自己的性质；任何入口都绕不过去。
+- 删 `wait_capacity`：它在 v2 不是规则，见证只在 5 车位下有意义。
+- 双车用共享标签而不是另一辆的 id：id 不存（能推出的不存），标签同样唯一且手工改关时不必维护序号。
+- 指标放属性：阶梯与分配只能读属性；放原件既无法自证，又让同一关卡因口径修订而改字节。
 
-## 备选方案与放弃理由
+## 备选与放弃理由
 
 | 方案 | 放弃理由 |
 | --- | --- |
-| 原件不带见证，读取时现场求解 | 读取变成可能很慢、可能判不清的操作；试玩器也得带求解器 |
-| 见证放在报告或属性里 | 原件与见证分离后，「可读即可解」无法由原件自证 |
-| 不存等待上限，按档推出 | 关卡脱离曲线后（导入、手工关）无从推出；见证的有效性依赖它，必须随原件自证 |
-| 车带显式 id | 能推出的不存；手工改关时还要维护 id 唯一 |
-| 画作与关卡分成两个原件，关卡只引用画作件 | 试玩器与导出都要再取一次来源件；关卡被导出后脱离 ERP 仍需自包含 |
+| 保留 `@1` 并加可选机制字段 | `wait_capacity` 语义已删除；开发期不留兼容层，直接升 `@2` |
+| 双车写 `pair: { column, index }` | 手工改关挪车时要同步改引用；标签更稳 |
+| 原件里存规格与指标 | 无法由原件验证；口径修订会改字节 |
 
 ## 后果与风险
 
-- 画作在画作件与关卡件里各存一份（重复几 KB）；导出器核对二者逐格一致（[B2-0010](0010-export-and-handoff.md)）。
-- 格式版本只有 `@1`；机制上线时升 `@2`，开发期按「不留兼容层」直接替换读取器（AGENTS §8），不并存两版。
+- 画作在画作件与关卡件里各存一份；38×52 约 2 KB，可接受。导出器核对二者逐格一致。
+- 属性较多（约 30 个），都是阶梯与分配可能用到的事实；后续若某项从不被引用，再删。
 
-## 与平台 ADR 的关系
+## 待讨论
 
-- 内容校验是纯函数、在步骤内执行（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §2）；读取器放 `src/shared/`，两端共用（[ADR-0028](../../../../docs/adr/0028-shared-rules-determinism.md)）。
-- 严格读取、缺字段与未知字段报错（AGENTS §8「失败显式」）。
-
-## 实现修订（2A，2026-11-30）
-
-- **结构校验手写，不用 zod**：读取器在 `src/shared/level/format.ts`，试玩器也用；依赖规则 `shared-pure` 不许 `src/shared` 引用 zod 与 SDK，所以 §2 第 2 步按同样的条目手写（缺字段、未知字段、类型与范围、行数与行长、未知颜色键、调色板颜色不在全游戏调色板、同色重复、键未使用），全部收集、一次报全。Job 边界的 zod 合同（`src/server/job-schemas.ts`）只管形状。全游戏调色板由调用方传入（画作块维护 `PALETTE`）。
-- **由结构推出、不另查的条目**：「车颜色在画作中出现」（车的颜色是调色板键且每个键都在画作里出现）、「每列至少一辆车」（结构）、「至少一颗豆子能走出画作」（底边开放且至少一颗珠子即成立：底行有珠子即可走；底行全空时与它连通的空格区域必与某颗珠子相邻）。见证重放里「无空车位」不会出现（每步后等待车 ≤ 上限 ≤ 4 < 5）。
-- **「走完未胜」是不变量**：守恒成立、见证长度 = 车数且每步都被接受时，全部车发出后必胜（总有一颗珠子够得着，且它的颜色还有空座的等待车）；读取器把它当结算核心的缺陷抛错，不作为读取问题。
-- **问题的形状**：`{ path, code, message }`，`code` 英文（`FIELD_MISSING`、`FIELD_UNKNOWN`、`TYPE_INVALID`、`OUT_OF_RANGE`、`ROWS_COUNT`、`ROW_LENGTH`、`COLOR_UNKNOWN`、`PALETTE_*`、`COLUMN_EMPTY`、`BEADS_SEATS_MISMATCH`、`WITNESS_LENGTH`、`WITNESS_COLUMN`、`WITNESS_COLUMN_EMPTY`、`WITNESS_WAIT_CAPACITY`、`LEVEL_JSON_INVALID`），`message` 中文。
-- **件属性核对**：`validateLevelContent`（`src/server/level-content.ts`）核对 `width`、`height`、`beads`、`colors`、`cars`、`columns`、`max_seats`、`mean_seats`、`wait_capacity`；`mean_seats` = 珠子数 ÷ 车数四舍五入到 2 位小数（`levelFacts`，出关落件与校验用同一函数）。原件的规范 JSON 由 `levelJson` 给出（固定字段顺序、调色板键按字母序）。
+| # | 问题 | 推荐 | 依据 |
+| --- | --- | --- | --- |
+| Q3-1 | 读取范围：座位 1–64、列 1–6、边长 1–64 是否合适 | 采用；生成范围由规格收窄 | 引擎接受 ≤ 64×64；座位上限待 Q5-1 定 |
+| Q3-2 | 指标属性是否要存「未知」 | 可选属性缺值即未知，不存 `null`；另有 `readings_exact` | ADR-0023「可选属性缺值时不写这个键」 |
