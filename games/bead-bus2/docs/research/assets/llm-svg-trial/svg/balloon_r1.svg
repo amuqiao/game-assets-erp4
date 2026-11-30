@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 28">
+<g data-obj="bg"><rect width="24" height="28" fill="#69c3f0"/></g>
+<g data-obj="cloud1"><rect x="2" y="2" width="4" height="2" fill="#f5f4ee"/><rect x="1" y="4" width="6" height="2" fill="#f5f4ee"/></g>
+<g data-obj="cloud2"><rect x="17" y="12" width="4" height="2" fill="#f5f4ee"/><rect x="16" y="13" width="6" height="2" fill="#f5f4ee"/></g>
+<g data-obj="hill-back"><polygon points="0,20 6,16 12,19 18,15 24,18 24,28 0,28" fill="#a6d63c"/></g>
+<g data-obj="hill-front"><polygon points="0,24 8,21 16,24 24,22 24,28 0,28" fill="#3caa4a"/></g>
+<g data-obj="balloon"><circle cx="12" cy="9" r="7" fill="#e0332e"/><polygon points="6,12 18,12 14,18 10,18" fill="#e0332e"/>
+<rect x="11" y="2" width="2" height="16" fill="#f5f4ee"/></g>
+<g data-obj="basket"><rect x="10" y="18" width="4" height="3" fill="#8a5530"/></g>
+</svg>

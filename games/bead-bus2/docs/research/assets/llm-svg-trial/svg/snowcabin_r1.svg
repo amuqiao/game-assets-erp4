@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 42">
+<g data-obj="bg"><rect width="38" height="42" fill="#69c3f0"/></g>
+<g data-obj="mountain"><polygon points="0,24 10,8 18,16 26,6 38,22 38,26 0,26" fill="#9a9aa3"/></g>
+<g data-obj="mountain-shade"><polygon points="26,6 38,22 38,26 30,26 29,16" fill="#4a4a55"/></g>
+<g data-obj="cap1"><polygon points="10,8 6,14 8,13 10,15 12,13 14,14" fill="#f5f4ee"/></g>
+<g data-obj="cap2"><polygon points="26,6 22,11 24,10 26,12 28,10 30,11" fill="#f5f4ee"/></g>
+<g data-obj="snowfield"><polygon points="0,26 38,24 38,42 0,42" fill="#c4a7e6"/></g>
+<g data-obj="pine-l"><polygon points="2,30 6,18 10,30" fill="#1f6b3a"/><rect x="5" y="30" width="2" height="3" fill="#4e2e1c"/></g>
+<g data-obj="pine-r"><polygon points="29,30 33,17 37,30" fill="#1f6b3a"/><rect x="32" y="30" width="2" height="3" fill="#4e2e1c"/></g>
+<g data-obj="cabin"><rect x="12" y="22" width="14" height="12" fill="#8a5530"/></g>
+<g data-obj="chimney"><rect x="22" y="13" width="3" height="6" fill="#8c1f2a"/></g>
+<g data-obj="roof"><polygon points="10,23 19,14 28,23" fill="#4e2e1c"/></g>
+<g data-obj="roofsnow"><polygon points="14,19 19,14 24,19" fill="#f5f4ee"/></g>
+<g data-obj="windows"><rect x="14" y="25" width="4" height="4" fill="#f9d22b"/><rect x="21" y="25" width="4" height="4" fill="#f9d22b"/></g>
+<g data-obj="door"><rect x="18" y="27" width="3" height="7" fill="#e0332e"/></g>
+<g data-obj="snowfront"><polygon points="0,35 14,34 26,35 38,33 38,42 0,42" fill="#f5f4ee"/></g>
+</svg>

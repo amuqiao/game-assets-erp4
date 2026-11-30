@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 17 18">
+<g data-obj="stem"><rect x="5" y="9" width="7" height="8" fill="#f3dfae"/></g>
+<g data-obj="cap"><polygon points="1,10 2,5 5,2 8,1 9,1 12,2 15,5 16,10" fill="#e0332e"/>
+<rect x="4" y="4" width="2" height="2" fill="#f5f4ee"/><rect x="10" y="3" width="3" height="2" fill="#f5f4ee"/>
+<rect x="7" y="6" width="3" height="2" fill="#f5f4ee"/><rect x="13" y="6" width="2" height="2" fill="#f5f4ee"/></g>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 28">
+<g data-obj="bg"><rect width="24" height="28" fill="#69c3f0"/></g>
+<g data-obj="sun"><circle cx="19" cy="5" r="3" fill="#f9d22b"/></g>
+<g data-obj="mesa-l"><polygon points="0,16 2,10 9,10 11,16" fill="#ca6d3c"/></g>
+<g data-obj="mesa-r"><polygon points="15,16 17,12 22,12 24,16" fill="#ca6d3c"/></g>
+<g data-obj="sand"><rect x="0" y="16" width="24" height="6" fill="#f3dfae"/></g>
+<g data-obj="dune"><polygon points="0,22 10,20 24,23 24,28 0,28" fill="#be8c58"/></g>
+<g data-obj="cactus"><rect x="10" y="8" width="4" height="16" fill="#3caa4a"/><rect x="6" y="12" width="2" height="6" fill="#3caa4a"/><rect x="6" y="16" width="4" height="2" fill="#3caa4a"/>
+<rect x="16" y="10" width="2" height="6" fill="#3caa4a"/><rect x="14" y="14" width="4" height="2" fill="#3caa4a"/></g>
+</svg>

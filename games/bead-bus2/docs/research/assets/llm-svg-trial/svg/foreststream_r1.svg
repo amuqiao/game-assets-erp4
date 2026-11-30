@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 42">
+<g data-obj="bg"><rect width="38" height="42" fill="#69c3f0"/></g>
+<g data-obj="sun"><circle cx="31" cy="6" r="3.5" fill="#f9d22b"/></g>
+<g data-obj="cloud1"><rect x="5" y="2" width="4" height="2" fill="#f5f4ee"/><rect x="3" y="4" width="8" height="2" fill="#f5f4ee"/></g>
+<g data-obj="cloud2"><rect x="16" y="8" width="7" height="2" fill="#f5f4ee"/></g>
+<g data-obj="forest"><polygon points="0,20 3,12 6,18 9,10 12,18 15,11 18,18 21,9 24,17 27,11 30,18 33,10 36,17 38,13 38,22 0,22" fill="#1f6b3a"/></g>
+<g data-obj="meadow"><rect x="0" y="21" width="38" height="21" fill="#a6d63c"/></g>
+<g data-obj="stream"><polygon points="16,21 22,21 24,28 30,36 34,42 18,42 16,34 12,28" fill="#2f6fd6"/></g>
+<g data-obj="ripples"><rect x="18" y="25" width="2" height="2" fill="#2bb3a8"/><rect x="20" y="33" width="3" height="2" fill="#2bb3a8"/><rect x="24" y="38" width="3" height="2" fill="#2bb3a8"/></g>
+<g data-obj="tree1"><rect x="5" y="30" width="3" height="5" fill="#8a5530"/><circle cx="6" cy="26" r="4.5" fill="#3caa4a"/></g>
+<g data-obj="tree2"><rect x="31" y="27" width="3" height="5" fill="#8a5530"/><circle cx="32" cy="24" r="4" fill="#3caa4a"/></g>
+<g data-obj="rock1"><polygon points="10,36 12,33 15,33 16,36" fill="#9a9aa3"/></g>
+<g data-obj="rock2"><polygon points="26,30 28,27 31,28 32,31" fill="#9a9aa3"/></g>
+<g data-obj="rock3"><polygon points="3,40 5,37 8,37 9,40" fill="#4a4a55"/></g>
+</svg>
