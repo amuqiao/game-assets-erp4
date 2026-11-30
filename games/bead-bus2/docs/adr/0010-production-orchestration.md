@@ -54,7 +54,7 @@
 
 | 步 | 输入 → 输出 | 失败 |
 | --- | --- | --- |
-| ① 准入 | 画作 PNG + 规格 → 网格、预设尺寸、特征（[B2-0006](0006-artwork-features.md)）、车队（[B2-0007](0007-generation.md) §1）、规格解析结果（座位上限、列数取默认值后的最终值）、上限对照 | 规格不合法 → `BEAD_BUS2_SPEC_INVALID`；画作颜色数 / 每色下限与规格的座位上限不符 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（不可重试，`detail` 逐条） |
+| ① 准入 | 画作 PNG + 规格 → 网格、预设尺寸、特征（[B2-0006](0006-artwork-features.md)）、车队（[B2-0007](0007-generation.md) §1）、规格解析结果（Smax、列数取默认值后的最终值）、上限对照 | 规格不合法 → `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸或颜色数不在该预设区间 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（不可重试，`detail` 逐条） |
 | ② 构造与加难（build） | 网格 + 车队 + 规格 + 2 个种子 → 每个种子一个候选：关卡、见证、快档读数、损失、评估次数、撤回次数与原因计数 | 构造失败记 `BASE_UNBUILDABLE`（候选级，不使 Job 失败）；抛错即子 Job 失败 |
 | ② 精测（measure） | 一个候选 → 精测读数（[B2-0008](0008-metrics-and-specs.md) §4） | 见证重放不赢即抛错（上游缺陷） |
 | ③ 挑选 | 全部候选 → 前 `count` 名 | 排序键 (命中, 有精测读数, 损失, 中心距离, 种子序号)；只有精测能命中 |

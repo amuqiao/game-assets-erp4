@@ -9,7 +9,7 @@
 
 ## 背景
 
-- v1 `@1`：无机制字段、带 `wait_capacity`、画作边长 1–32、座位 1–12。v2 规则去掉等待上限（[B2-0002](0002-rules.md)），加四种机制，画作上限 64×64，座位上限由规格定（[B2-0008](0008-metrics-and-specs.md)）。
+- v1 `@1`：无机制字段、带 `wait_capacity`、画作边长 1–32、座位 1–12。v2 规则去掉等待上限（[B2-0002](0002-rules.md)），加四种机制，画作上限 64×64，座位只受单车上限 Smax 约束（按预设 15–45，[B2-0005](0005-artwork-data.md) §2）。
 - 旧格式 D3-03：车字段 `id`、`color`、`seats` 与最多一个机制字段，`pair` 用另一辆的 `id`。v1 已裁定车 id 不存（由「列号-序号」推出），所以双车改用共享标签。
 - 档位、分配都只读属性（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md)、[ADR-0026](../../../../docs/adr/0026-albums-allocation-export.md)），属性要覆盖阶梯与分配会用到的全部事实。
 
@@ -42,7 +42,7 @@
 | `artwork.width` / `height` | 整数 1–64（生成只产五个预设尺寸，读取放宽以容纳手工关与测试关） |
 | `artwork.palette` | 键为单个小写字母，值为 `#rrggbb` 且属于全游戏调色板；至少 1 色；同一颜色不重复；每个键在 `rows` 里至少出现一次 |
 | `artwork.rows` | `height` 行、每行 `width` 个字符；`.` 为空格，其余为调色板键 |
-| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的座位上限） |
+| `columns` | 1–6 列，每列至少一辆车；车 `{ color, seats, <至多一个机制字段> }`；`seats` 整数 1–64（生成不超过规格的 Smax；点缀色的小车可为 1–4 座） |
 | 机制字段 | `freeze`：正整数；`pair`：单个小写字母标签，全关恰两辆车共用；`mystery`：只能为 `true`；`tunnel`：正整数 |
 | `level_seed` | uint64 十进制字符串（A4 重排的种子） |
 | `witness` | 列号序列（0 起），每项一个发车组；双车写任一辆所在的列；长度 = 车数 − 双车对数 |
@@ -78,7 +78,7 @@
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
 | | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | |
-| | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的座位上限与实际最大最小座位 |
+| | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的单车上限 Smax 与实际最大最小座位 |
 | | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
@@ -124,5 +124,5 @@
 
 | # | 问题 | 推荐 | 依据 |
 | --- | --- | --- | --- |
-| Q3-1 | 读取范围：座位 1–64、列 1–6、边长 1–64 是否合适 | 采用；生成范围由规格收窄 | 引擎接受 ≤ 64×64；座位上限待 Q5-1 定 |
+| Q3-1 | 读取范围：座位 1–64、列 1–6、边长 1–64 是否合适 | 采用；生成范围由规格收窄 | 引擎接受 ≤ 64×64；Smax 最大 45 |
 | Q3-2 | 指标属性是否要存「未知」 | 可选属性缺值即未知，不存 `null`；另有 `readings_exact` | ADR-0023「可选属性缺值时不写这个键」 |
