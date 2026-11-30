@@ -37,6 +37,29 @@ describe("layout registry", () => {
   });
 });
 
+describe("starts", () => {
+  test("starts after the first perturb the peel order: not just a rotation or relabelling of the columns", () => {
+    // Column contents as a multiset of sequences: equal for two bases that only differ by which column is which.
+    const shape = (columns: readonly (readonly CarSpec[])[]) => columns.map((c) => c.map(key).join(",")).sort();
+    for (const layout of LAYOUT_KEYS)
+      for (const size of PRESET_SIZES.filter((s) => s !== "s17x18")) {
+        const grid = presetGrid(size);
+        const preset = sizePreset(size);
+        const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
+        const at = (start: number) => {
+          const b = buildBase({ layout, grid, fleet, columns: preset.columns, candidate: 3n, start });
+          if (!b.ok) throw new Error(b.detail);
+          return shape(b.columns);
+        };
+        const first = at(0);
+        expect(
+          [1, 2, 3].some((start) => JSON.stringify(at(start)) !== JSON.stringify(first)),
+          `${layout} ${size}`,
+        ).toBe(true);
+      }
+  });
+});
+
 describe.each(LAYOUT_KEYS)("%s", (layout) => {
   test.each(PRESET_SIZES)(
     "%s: columns non-empty, the witness wins with 5 docks, base_blind = 0, deterministic",

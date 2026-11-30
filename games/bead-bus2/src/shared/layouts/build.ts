@@ -40,7 +40,14 @@ export function buildBase(input: BaseInput): BaseBuild {
   const failures: string[] = [];
   for (let attempt = 0; attempt <= LAYOUT_RETRIES; attempt++) {
     const rng = STREAMS.layout(input.candidate, input.start, attempt);
-    const built = strategy.build({ grid: input.grid, fleet: input.fleet, columns: input.columns, docks: DOCKS, rng });
+    const built = strategy.build({
+      grid: input.grid,
+      fleet: input.fleet,
+      columns: input.columns,
+      docks: DOCKS,
+      rng,
+      perturb: input.start > 0,
+    });
     if ("fail" in built) {
       failures.push(built.fail);
       continue;

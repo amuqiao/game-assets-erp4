@@ -90,13 +90,14 @@
 | 指标 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写 |
 | | `critical`、`traps`、`blind_steps`、`decisions` | INTEGER | 关键步数、陷阱数、盲发步数、决策点数 |
 | | `safe_share`、`p_greedy`、`p_rand` | DECIMAL（0–1） | 安全占比、可见贪心胜率、随机胜率 |
-| | `readings_exact` | BOOLEAN | 指标是否全部精确（否则含蒙特卡洛或预算内未知） |
+| | `readings_exact` | BOOLEAN | 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；不看随机胜率（P1.5，RS-03 §3.4：30×32 起随机胜率几乎总是蒙特卡洛，结构读数其实精确） |
+| | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛（P1.5 新增） |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
 | | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
 | | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
 | | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
 | 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
-| 指标 | `target_dock_pressure`、`target_safe_share`、`target_critical` | INTEGER / DECIMAL | 本次准入由种子抽到的目标点（R32）；原件无法自证，不标 ★ |
+| 指标 | `target_dock_pressure`、`target_critical` | INTEGER | 本次准入由种子抽到的目标点（R32）；只有规格的两项目标（R37，安全占比不再有目标点）；原件无法自证，不标 ★ |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
 | 画作 | `ceiling_dock` | INTEGER | 车位压力估计（[B2-0006](0006-artwork-features.md) §4）：按合并到 N 后的网格与规格 Smax 算，不作 ★；仅进报告与不可达判定 |
 

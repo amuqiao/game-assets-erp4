@@ -17,9 +17,11 @@ import {
   decideUnreachable,
   type Measurement,
   PNG_MEDIA_TYPE,
+  preciseViolations,
   rankCandidates,
   specDigestOf,
   topUpMeasures,
+  usableMeasurements,
   validateLevelContent,
   WAVE_SIZE,
   waveMeasures,
@@ -38,6 +40,10 @@ import { artworkInput, childPlayer, contentOf, reportOf, rewrite, runMake } from
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
+/** dock5 without the 17×18 intro override (R39): the fixtures are 17×18 and some tests need the tight target there. */
+const dock5Everywhere: SpecInput = { ...specPreset("dock5"), key: "dock5-all", by_size: {} };
+/** A spec as Job params (JSON, mutable tuples). */
+const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
 const keysOf = (submitted: readonly FakeSubmittedChild[], type?: string) =>
   submitted.filter((c) => type === undefined || c.type === type).map((c) => c.callKey);
 const bytesOf = (output: { items: readonly { content: { bytes: Uint8Array }; report?: { bytes: Uint8Array } }[] }) =>
@@ -128,12 +134,11 @@ describe("admission (step ①)", () => {
     expect(a.targets).toEqual(drawTargets(resolved, 7n));
     expect(a.resolved).toEqual(resolved);
     expect(a.unreachable).toBeNull();
-    // Without a color range N is drawn in [size lower bound, artwork colors]; the same seed draws the same N.
+    // Without a color range N is the artwork's own color count: no merge (R44); the same seed gives the same result.
     const free = admitLevel(cat.content, easy, 7n);
     if (!free.ok) throw new Error(free.detail);
-    expect(free.admission.nRange).toEqual([2, 3]);
-    const drawn = drawN(resolveSpec(easy, "s17x18"), 3, 7n);
-    expect(drawn.ok && drawn.n).toBe(free.admission.n);
+    expect([free.admission.nRange, free.admission.n, free.admission.merges]).toEqual([[3, 3], 3, []]);
+    expect(drawN(resolveSpec(easy, "s17x18"), 3, 7n)).toEqual({ ok: true, n: 3, range: [3, 3] });
     expect(admitLevel(cat.content, easy, 7n)).toEqual(free);
   });
 
@@ -148,7 +153,7 @@ describe("admission (step ①)", () => {
   });
 
   test("a dock target above the artwork's estimate triggers nearest: generate anyway, say so (R19)", () => {
-    const outcome = admitLevel(stripes().content, specPreset("dock5"), 7n);
+    const outcome = admitLevel(stripes().content, dock5Everywhere, 7n);
     if (!outcome.ok) throw new Error(outcome.detail);
     const { features, unreachable, targets } = outcome.admission;
     expect(features.ceilingDock).toBeLessThan(5);
@@ -194,7 +199,7 @@ describe("unreachable strategies (R19)", () => {
 
 describe("ranking and measuring (pure)", () => {
   const spec = resolveSpec(easy, "s17x18");
-  const targets = { dock_pressure: 2, safe_share: 0.9, critical: 1 };
+  const targets = { dock_pressure: 2, critical: 1 };
   const built = (index: number, loss: number, extra: Partial<Extract<BuildRecord, { status: "BUILT" }>> = {}) =>
     ({
       index,
@@ -215,16 +220,20 @@ describe("ranking and measuring (pure)", () => {
       violations: [],
       ...extra,
     }) as BuildRecord;
-  const measured = (index: number, readings: { dock_pressure: number | null; safe_share: number; critical: number }) =>
+  const measured = (
+    index: number,
+    readings: { dock_pressure: number | null; safe_share: number; critical: number },
+    info: { blind_steps?: number; p_greedy?: number } = {},
+  ) =>
     ({
       index,
       status: "SOLVED",
       readings: {
         ...readings,
         decisions: 1,
-        blind_steps: 0,
+        blind_steps: info.blind_steps ?? 0,
         traps: 0,
-        p_greedy: 1,
+        p_greedy: info.p_greedy ?? 1,
         p_rand: 1,
         p_rand_exact: true,
         states: 10,
@@ -268,8 +277,21 @@ describe("ranking and measuring (pure)", () => {
   test("top-up measures by quick loss until enough candidates have precise readings", () => {
     const builds = [built(0, 0.3), built(1, 0.2), built(2, 0.1), built(3, 0.05, { violations: ["x"] })];
     const some = new Map([[2, measured(2, { dock_pressure: 2, safe_share: 0.9, critical: 1 })]]);
-    expect(topUpMeasures(builds, some, 3)).toEqual([1, 0]);
-    expect(topUpMeasures(builds, some, 1)).toEqual([]);
+    expect(topUpMeasures(builds, some, 3, spec)).toEqual([1, 0]);
+    expect(topUpMeasures(builds, some, 1, spec)).toEqual([]);
+  });
+
+  test("precise re-check of the hard constraints (R41): a violating measurement is neither usable nor ranked", () => {
+    expect([spec.blindMax, spec.pGreedyMin]).toEqual([1, 0.1]);
+    const builds = [built(0, 0.3), built(1, 0.2)];
+    const guessy = measured(1, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { p_greedy: 0.05 });
+    const blind = measured(0, { dock_pressure: 2, safe_share: 0.9, critical: 1 }, { blind_steps: 2 });
+    expect(preciseViolations(guessy, spec)).toEqual(["可见贪心胜率 0.05 < p_greedy_min 0.1"]);
+    expect(preciseViolations(blind, spec)).toEqual(["盲发步数 2 > blind_max 1"]);
+    const measurements = new Map([[1, guessy]]);
+    expect(usableMeasurements(measurements, spec)).toBe(0);
+    expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
+    expect(rankCandidates(builds, measurements, targets, spec).map((r) => r.build.index)).toEqual([0]);
   });
 });
 
@@ -352,7 +374,7 @@ describe("orchestration", () => {
   });
 
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
-    const run = await runMake({ spec: "dock5", seed: 7, candidates: 10 }, cat);
+    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 10 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
     expect(WAVE_SIZE).toBe(8);
     expect(run.progress).toEqual([
@@ -401,7 +423,7 @@ describe("orchestration", () => {
   });
 
   test("nearest when the artwork cannot reach the dock target: all candidates run, marked unreachable and missed", async () => {
-    const run = await runMake({ spec: "dock5", seed: 7, candidates: 3 }, stripes());
+    const run = await runMake({ spec: json(dock5Everywhere), seed: 7, candidates: 3 }, stripes());
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
     expect(run.output.items[0]?.attributes).toMatchObject({ unreachable_policy: "nearest", spec_hit: false });
     const target = reportOf(run.output).blocks[0].blocks as { label: string; value: unknown }[];
@@ -462,6 +484,30 @@ describe("failures", () => {
       "BEAD_BUS2_BASE_UNBUILDABLE",
       "2 个候选都构造失败\n候选 0：第 3 步等待 6 辆\n候选 1：第 3 步等待 6 辆",
     ]);
+  });
+
+  test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
+    const reason = "第 0 个起点的基础关快档读数说不清：车位压力：D = 1 的求解用完 20000 节点预算仍未判出可解与否";
+    const unknown = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+        : result,
+    );
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unknown }));
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_READINGS_UNKNOWN",
+      `2 个候选的基础关快档读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
+    ]);
+    // Mixed with an unbuildable candidate it stays BASE_UNBUILDABLE.
+    const mixed = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? result.index === 0
+          ? { index: 0, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+          : { index: result.index, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 }
+        : result,
+    );
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    expect(other.code).toBe("BEAD_BUS2_BASE_UNBUILDABLE");
   });
 
   test("every built candidate breaks a hard constraint: BEAD_BUS2_CONSTRAINT_UNMET naming it", async () => {

@@ -15,6 +15,12 @@ export interface LayoutInput {
   readonly docks: 5;
   /** 子流 `cand:<i>:start:<j>:layout`（S5）。 */
   readonly rng: SplitMix64;
+  /**
+   * 第 j ≥ 1 个起点：剥层顺序 S 带种子扰动（与 `peel_seeded` 同一扰动）。第 0 个起点是该策略的标准最易起点；之后的
+   * 起点若仍用同一个 S，`peel_round_robin` 只差列偏移、`peel_cluster` 只差同长列的挑法，读数等价、白换起点
+   * （RS-03 §3.4 第 2 条）。
+   */
+  readonly perturb: boolean;
 }
 
 export type LayoutResult = { readonly columns: CarSpec[][]; readonly witness: number[] } | { readonly fail: string };

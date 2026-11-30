@@ -1,6 +1,6 @@
 // 损失、缺口与步长（B2-0008 §5、B2-0007 §4）。
 //   d_m = max(0, |v − t_m| − τ_m) / s_m；L = Σ w_m · d_m；命中 ⇔ L = 0。
-//   方向：车位压力、关键步数 v > t 偏难；安全占比越高越易，v > t 偏易（实现按指标语义给方向）。
+//   方向：车位压力、关键步数 v > t 偏难。损失只含规格目标的两项（R37：安全占比只记录，不进损失）。
 //   精测时 v 未知：d_m = 该指标可能的最大偏差 + 1（只用于候选排序，不作为命中依据）；快档时 v 未知：不计损失，
 //   该步撤回（返回 null）。
 //   缺口 g = min(1, L ÷ L_base)，L_base = 0 时为 0（基础关已命中，不加难）；步长 k = clamp(⌈g · k_max⌉, 1, k_max)。
@@ -28,7 +28,7 @@ export interface Loss {
   readonly hit: boolean;
 }
 
-/** 浮点比较的余量：安全占比是有理数，|v − t| − τ 在边界上可能差一个舍入。 */
+/** 浮点比较的余量：容差与尺度可以是小数，|v − t| − τ 在边界上可能差一个舍入。 */
 const EPS = 1e-9;
 
 /**
@@ -63,7 +63,7 @@ export function lossOf(
       const over = Math.abs(v - t) - tau;
       distance = over > EPS ? over / s : 0;
       const higher = v > t;
-      direction = distance === 0 ? "on" : higher === (m === "safe_share") ? "easy" : "hard";
+      direction = distance === 0 ? "on" : higher ? "hard" : "easy";
     }
     terms.push({ metric: m, value: v, target: t, distance, direction });
     loss += spec.weights[m] * distance;

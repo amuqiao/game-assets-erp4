@@ -3,10 +3,14 @@
 //   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 快档读数 → 损失 L_base。
 //   每步：缺口 g = min(1, L ÷ L_base)；操作得分 = Σ_m 效应(操作, m) × 推向(m) × d_m × w_m × 配比；取最高（同分按
 //         种子）；对象在候选里按启发式取前 3（去掉禁忌）由种子挑；步长 k = clamp(⌈g·k_max⌉, 1, k_max)。
-//   复核：重放修补后的见证；不赢交求解器（20 万节点），无解或预算用完撤回。约束：规格设了 `blind_max` 时沿见证的
-//         盲发 ≤ 上限。快档读数有未知 → 撤回（预算用完）。损失不升即接受（严格下降清耐心，持平计耐心）。
+//   复核：重放修补后的见证；不赢交求解器（20 万节点），无解或预算用完撤回。硬约束（R41，不进损失）：规格设了
+//         `blind_max` 时沿见证的盲发 ≤ 上限；设了 `p_greedy_min` 时快档预算下的可见贪心胜率 ≥ 下限（预算用完按读数
+//         未知处理）。快档读数有未知 → 撤回（预算用完）。损失不升即接受（严格下降清耐心，持平计耐心）。
 //   撤回：恢复、记禁忌 (操作, 车, 位置)、该操作 k_max 减半（下限 1）、计耐心。
 //   停止：L = 0 即停；连续 P 次未严格下降 → 换下一个起点；评估总数达上限 → 交出全部起点中损失最小者（同损失先到者）。
+//         某个起点的基础关快档读数说不清（预算用完）→ 立即交出：已有起点的最好者，没有就 `READINGS_UNKNOWN`（详情写哪个
+//         读数、卡在哪、多少预算）。基础关是该排布最易的起点，它都判不清，后面的起点同样大概率判不清（RS-03 §3.4：火箭
+//         升空 60 个起点白跑约 8 分钟）。
 // 一切随机取自候选子流（`STREAMS.layout` / `STREAMS.ops`），同输入逐字节同输出。
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
@@ -15,7 +19,7 @@ import { buildBase } from "../layouts/build.ts";
 import { NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
-import { blindAlong, quickReadings, type StructuralReadings } from "../solver/readings.ts";
+import { blindAlong, greedyAtLeast, quickReadings, ReadingsMemo, type StructuralReadings } from "../solver/readings.ts";
 import { coreFor, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
 import { STREAMS } from "../spec/streams.ts";
@@ -114,6 +118,8 @@ export type HardenResult =
 interface Evaluated {
   readonly arr: Arrangement;
   readonly readings: StructuralReadings;
+  /** 违反的硬约束（R41），空 = 满足。 */
+  readonly violations: readonly string[];
   readonly loss: Loss;
   readonly value: number;
 }
@@ -136,22 +142,39 @@ export function harden(input: HardenInput): HardenResult {
   let evaluations = 0;
   let best: { ev: Evaluated; start: number; baseLoss: number } | null = null;
   let starts = 0;
-  let unknownBases = 0;
+  let unknownBase: string | null = null;
+  let fallback: { ev: Evaluated; start: number; baseLoss: number } | null = null;
+  // 同一候选的各次评估共用胜负表与车位压力起点（只复用已证完的结论，见 readings.ts 文件头）。
+  const memo = new ReadingsMemo();
 
-  const evaluate = (arr: Arrangement): Evaluated | "UNKNOWN" | "CONSTRAINT" => {
+  /** 最近一次读数说不清的原因。 */
+  let unknownDetail = "";
+  const evaluate = (arr: Arrangement): Evaluated | "UNKNOWN" => {
     const board = new Board(geometry, arr.columns());
     const witness = arr.witness();
-    if (spec.blindMax !== null && blindAlong(coreFor(board), witness) > spec.blindMax) return "CONSTRAINT";
-    const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness });
+    const violations: string[] = [];
+    if (spec.blindMax !== null) {
+      const blind = blindAlong(coreFor(board), witness);
+      if (blind > spec.blindMax) violations.push(`盲发 ${blind} > blind_max ${spec.blindMax}`);
+    }
+    const r = quickReadings(board, { nodeBudget: limits.quickBudget, witness, memo });
     if (r.status !== "SOLVED") throw new Error(`harden: a level whose witness wins reads as ${r.status}`);
-    const values = {
-      dock_pressure: r.readings.dockPressure,
-      safe_share: r.readings.safeShare,
-      critical: r.readings.critical,
-    };
+    const values = { dock_pressure: r.readings.dockPressure, critical: r.readings.critical };
     const loss = lossOf(values, targets, spec, "quick", cars);
-    if (loss.loss === null) return "UNKNOWN";
-    return { arr, readings: r.readings, loss, value: loss.loss };
+    if (loss.loss === null) {
+      unknownDetail = r.unknown.join("；");
+      return "UNKNOWN";
+    }
+    if (spec.pGreedyMin !== null) {
+      // 只判「≥ 下限」，不算精确值（greedyAtLeast，结论与精确值相同、通常快得多）；精确值由精测给。
+      const g = greedyAtLeast(coreFor(board), spec.pGreedyMin, limits.quickBudget, memo);
+      if (g.status !== "KNOWN") {
+        unknownDetail = `可见贪心胜率：用完 ${limits.quickBudget} 节点预算`;
+        return "UNKNOWN";
+      }
+      if (!g.ok) violations.push(`可见贪心胜率 < p_greedy_min ${spec.pGreedyMin}`);
+    }
+    return { arr, readings: r.readings, loss, value: loss.loss, violations };
   };
 
   const offer = (ev: Evaluated, start: number, baseLoss: number): void => {
@@ -174,22 +197,16 @@ export function harden(input: HardenInput): HardenResult {
       continue;
     }
     const first = evaluate(Arrangement.of(base.columns, base.witness));
-    if (first === "UNKNOWN" || first === "CONSTRAINT") {
-      unknownBases++;
-      trace.push(
-        step(
-          evaluations,
-          start,
-          "BASE",
-          null,
-          0,
-          false,
-          first === "UNKNOWN" ? "BUDGET_EXHAUSTED" : "CONSTRAINT",
-          null,
-          false,
-        ),
-      );
+    if (first !== "UNKNOWN" && first.violations.length > 0) {
+      // 基础关就违反硬约束：留作兜底（没有别的起点可交时照样交出，标违反硬约束，不参与挑选），换下一个起点。
+      fallback ??= { ev: first, start, baseLoss: first.value };
+      trace.push(step(evaluations, start, "BASE", null, 0, false, "CONSTRAINT", null, false));
       continue;
+    }
+    if (first === "UNKNOWN") {
+      trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, false));
+      unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${unknownDetail}`;
+      break;
     }
     const baseLoss = first.value;
     trace.push(step(evaluations, start, "BASE", null, 0, true, null, baseLoss, false));
@@ -226,7 +243,7 @@ export function harden(input: HardenInput): HardenResult {
       if (reason === null) {
         const r = evaluate(next);
         if (r === "UNKNOWN") reason = "BUDGET_EXHAUSTED";
-        else if (r === "CONSTRAINT") reason = "CONSTRAINT";
+        else if (r.violations.length > 0) reason = "CONSTRAINT";
         else if (r.value > cur.value) reason = "LOSS_UP";
         else ev = r;
       }
@@ -274,20 +291,16 @@ export function harden(input: HardenInput): HardenResult {
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
   }
 
-  const found = best as { ev: Evaluated; start: number; baseLoss: number } | null;
+  const found = (best as { ev: Evaluated; start: number; baseLoss: number } | null) ?? fallback;
   if (found === null)
     return {
       status: "READINGS_UNKNOWN",
-      detail: `${unknownBases} 个起点的基础关快档读数都说不清（预算用完或违反盲发上限）`,
+      detail: unknownBase ?? "没有起点给出读数",
       evaluations,
     };
   const { ev } = found;
   const witness = ev.arr.witness();
-  const violations: string[] = [];
-  if (spec.blindMax !== null) {
-    const blind = blindAlong(coreFor(new Board(geometry, ev.arr.columns())), witness);
-    if (blind > spec.blindMax) violations.push(`盲发 ${blind} > blind_max ${spec.blindMax}`);
-  }
+  const violations = [...ev.violations];
   return {
     status: "BUILT",
     layout: spec.layout,

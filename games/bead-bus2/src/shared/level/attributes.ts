@@ -94,7 +94,6 @@ export interface ProductionFacts {
   /** 准入时由种子抽到的目标点（R32）；规格没写的指标不出现。 */
   readonly targets: {
     readonly dock_pressure?: number | undefined;
-    readonly safe_share?: number | undefined;
     readonly critical?: number | undefined;
   };
   /** 车位压力估计（B2-0006 §4，按合并到 N 后的网格与规格 Smax 算）。 */
@@ -111,7 +110,6 @@ export function productionAttributes(facts: ProductionFacts): Record<string, num
   };
   const { targets } = facts;
   if (targets.dock_pressure !== undefined) out.target_dock_pressure = targets.dock_pressure;
-  if (targets.safe_share !== undefined) out.target_safe_share = targets.safe_share;
   if (targets.critical !== undefined) out.target_critical = targets.critical;
   return out;
 }

@@ -61,6 +61,7 @@ describe("game", () => {
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
+      "BEAD_BUS2_READINGS_UNKNOWN",
       "BEAD_BUS2_CONSTRAINT_UNMET",
     ]);
     for (const error of beadBus2Game.errors ?? [])
@@ -143,12 +144,12 @@ describe("products", () => {
       "p_greedy",
       "p_rand",
       "readings_exact",
+      "p_rand_exact",
       "spec_hit",
       "loss",
       "unreachable_policy",
       "spec_downgraded",
       "target_dock_pressure",
-      "target_safe_share",
       "target_critical",
       "ceiling_dock",
     ]);
@@ -172,7 +173,6 @@ describe("products", () => {
       "p_rand",
       "unreachable_policy",
       "target_dock_pressure",
-      "target_safe_share",
       "target_critical",
     ]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
@@ -237,6 +237,7 @@ describe("jobs", () => {
         "BEAD_BUS2_SPEC_INVALID",
         "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
         "BEAD_BUS2_BASE_UNBUILDABLE",
+        "BEAD_BUS2_READINGS_UNKNOWN",
         "BEAD_BUS2_CONSTRAINT_UNMET",
       ],
       steps: [
@@ -334,7 +335,7 @@ describe("jobs", () => {
       type: "string",
       oneOf: expect.arrayContaining([
         expect.objectContaining({ const: "s17x18", title: "17×18，单主体留空，2–4 色" }),
-        expect.objectContaining({ const: "s38x52", title: "38×52，铺满场景，10–20 色" }),
+        expect.objectContaining({ const: "s38x52", title: "38×52，铺满场景，16–20 色" }),
       ]),
     });
   });
@@ -373,7 +374,7 @@ describe("tiers, grades and curve (B2-0011)", () => {
         [
           [
             { attribute: "dock_pressure", op: "RANGE", value: { min: 4 } },
-            { attribute: "safe_share", op: "RANGE", value: { max: 0.7 } },
+            { attribute: "critical", op: "RANGE", value: { min: 3 } },
           ],
           [{ attribute: "dock_pressure", op: "EQ", value: 5 }],
         ],

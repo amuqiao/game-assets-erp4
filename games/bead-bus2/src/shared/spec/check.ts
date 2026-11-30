@@ -1,7 +1,9 @@
 // 规格的完整校验（B2-0008 §3 M3）：形状由 Job 边界的 zod 合同保证，这里查语义，一次报全。不合法一律
 // `BEAD_BUS2_SPEC_INVALID`（错误码由出关编排给）。
-//   区间 lo ≤ hi；值域：车位压力 1–5 的整数、安全占比 0–1、关键步数 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；
-//   盲发上限 ≥ 0 的整数；机制区间为 ≥ 0 的整数且 lo ≤ hi；`teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；
+//   目标、容差、权重只认车位压力与关键步数（R37）：写了安全占比报 `SPEC_METRIC_RECORD_ONLY`（它只记录），别的键报
+//   `SPEC_METRIC_UNKNOWN`（zod 合同已挡住未知键，这里给不经合同的调用方兜同一条规则）。
+//   区间 lo ≤ hi；值域：车位压力 1–5 的整数、关键步数 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；
+//   盲发上限 ≥ 0 的整数；可见贪心胜率下限 0–1；机制区间为 ≥ 0 的整数且 lo ≤ hi；`teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；
 //   `by_size` 的键是预设名；`layout` 已登记；`tolerance` ≥ 0；`weights` ≥ 0。
 //   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」；`on_unreachable` 选 `reject` / `downgrade` 报「未实现」
 //   （R19：首版只实现 `nearest`，选中另两种即明确报错，不静默回退）。
@@ -10,14 +12,21 @@ import { isLayoutKey, LAYOUT_KEYS } from "../layouts/registry.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { isSizeKey } from "../sizes.ts";
-import { type Interval, METRICS, type Metric, type MetricMap, type SpecInput, type SpecProblem } from "./types.ts";
+import {
+  type Interval,
+  METRICS,
+  type Metric,
+  type MetricMap,
+  RECORD_ONLY_METRICS,
+  type SpecInput,
+  type SpecProblem,
+} from "./types.ts";
 
 /** 指标的值域与是否整数（B2-0008 §3）。 */
 export const METRIC_DOMAIN: {
   readonly [M in Metric]: { readonly min: number; readonly max: number; readonly integer: boolean };
 } = {
   dock_pressure: { min: 1, max: DOCKS, integer: true },
-  safe_share: { min: 0, max: 1, integer: false },
   critical: { min: 0, max: Number.MAX_SAFE_INTEGER, integer: true },
 };
 
@@ -40,7 +49,21 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
     }
     if (lo > hi) push(path, "SPEC_INTERVAL_ORDER", `${path} 下限 ${lo} 大于上限 ${hi}`);
   };
+  const metricKeys = (path: string, value: object | undefined): void => {
+    if (value === undefined) return;
+    for (const key of Object.keys(value)) {
+      if ((METRICS as readonly string[]).includes(key)) continue;
+      if (RECORD_ONLY_METRICS.includes(key))
+        push(
+          `${path}.${key}`,
+          "SPEC_METRIC_RECORD_ONLY",
+          `${key} 只记录、不能作规格目标（R37：与关键步数是同一维度），请删掉 ${path}.${key}`,
+        );
+      else push(`${path}.${key}`, "SPEC_METRIC_UNKNOWN", `${path}.${key} 不是规格指标（只有 ${METRICS.join("、")}）`);
+    }
+  };
   const targets = (path: string, value: MetricMap<Interval>): void => {
+    metricKeys(path, value);
     for (const m of METRICS) {
       const v = value[m];
       if (v !== undefined)
@@ -49,6 +72,7 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
   };
   const tolerance = (path: string, value: MetricMap<number> | undefined): void => {
     if (value === undefined) return;
+    metricKeys(path, value);
     for (const m of METRICS) {
       const v = value[m];
       if (v !== undefined && !(Number.isFinite(v) && v >= 0))
@@ -79,6 +103,9 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
       "SPEC_OUT_OF_RANGE",
       `structure.blind_max 应为 ≥ 0 的整数，实际是 ${structure.blind_max}`,
     );
+  const pMin = structure.p_greedy_min;
+  if (pMin !== null && !(Number.isFinite(pMin) && pMin >= 0 && pMin <= 1))
+    push("structure.p_greedy_min", "SPEC_OUT_OF_RANGE", `structure.p_greedy_min 应在 0–1 之间，实际是 ${pMin}`);
   for (const kind of MECHANISM_KINDS)
     interval(`structure.mechanisms.${kind}`, structure.mechanisms[kind], 0, Number.MAX_SAFE_INTEGER, true);
   if (structure.mechanism_use === "teach") {
@@ -101,6 +128,7 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
     );
   targets("targets", spec.targets);
   tolerance("tolerance", spec.tolerance);
+  metricKeys("weights", spec.weights);
   if (spec.weights !== undefined)
     for (const m of METRICS) {
       const v = spec.weights[m];

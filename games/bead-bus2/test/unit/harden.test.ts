@@ -13,6 +13,7 @@ import {
   coreFor,
   deriveFleet,
   drawTargets,
+  greedyWin,
   type HardenBuilt,
   harden,
   lossOf,
@@ -142,7 +143,7 @@ describe("harden", () => {
     const quick = quickReadings(board, { witness: r.witness });
     expect(quick.status === "SOLVED" && quick.readings).toEqual(r.readings);
     const loss = lossOf(
-      { dock_pressure: r.readings.dockPressure, safe_share: r.readings.safeShare, critical: r.readings.critical },
+      { dock_pressure: r.readings.dockPressure, critical: r.readings.critical },
       input.targets,
       input.spec,
       "quick",
@@ -212,6 +213,39 @@ describe("harden", () => {
     });
     expect(blindAlong(coreFor(board), r.witness)).toBe(0);
     expect(r.constraints.ok).toBe(true);
+  });
+
+  test("p_greedy_min is a hard constraint (R41): every accepted level keeps the visible-greedy win rate", () => {
+    for (const minimum of [0.3, 0.9]) {
+      const strict: SpecInput = {
+        ...specPreset("dock4"),
+        structure: { ...specPreset("dock4").structure, p_greedy_min: minimum },
+      };
+      const input = setup("s24x28", strict, 7n);
+      const r = built(harden({ ...input, limits: { evaluations: 40 } }));
+      const board = Board.of({ ...input.grid, columns: r.columns });
+      const g = greedyWin(coreFor(board), 1_000_000);
+      if (g.status !== "KNOWN") throw new Error("greedy unknown");
+      if (r.constraints.ok) expect(g.value, `min ${minimum}`).toBeGreaterThanOrEqual(minimum);
+      else {
+        // Only a base that already breaks the minimum is handed over with the violation (never picked, B2-0010 §2).
+        expect(g.value).toBeLessThan(minimum);
+        expect(r.constraints.violations).toEqual([expect.stringMatching(/^可见贪心胜率 < p_greedy_min /)]);
+        expect(r.trace.filter((t) => t.accepted && t.op !== "BASE")).toEqual([]);
+      }
+    }
+  });
+
+  test("base readings unknown: the candidate is handed over at once, naming the reading and the budget", () => {
+    const input = setup("s24x28", specPreset("dock3"), 7n);
+    const r = harden({ ...input, limits: { evaluations: 30, quickBudget: 0 } });
+    expect(r).toEqual({
+      status: "READINGS_UNKNOWN",
+      // The base witness wins with one dock, so dock pressure is known; the line's branches are not.
+      detail:
+        "第 0 个起点的基础关快档读数说不清：关键步数、安全占比：首选获胜线第 1 步有分支用完 0 节点预算仍未判出胜负",
+      evaluations: 1,
+    });
   });
 
   test("a candidate whose base cannot be built is BASE_UNBUILDABLE (candidate level)", () => {

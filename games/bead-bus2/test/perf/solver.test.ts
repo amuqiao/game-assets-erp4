@@ -1,109 +1,143 @@
-// 求解与读数的性能门槛（B2-0014 §4，暂定，首轮基准后修订一次）：按预设尺寸分组——
-//   单次评估（快档读数）p95：17×18 / 24×28 ≤ 20 ms、30×32 ≤ 50 ms、38×42 / 38×52 ≤ 200 ms；
-//   精测 p95：≤ 2 s、≤ 10 s、≤ 30 s。
-// 关卡集固定：五个预设尺寸的夹具（test/unit/support/presets.ts）× 三个排布策略 × 4 个起点的基础关。单关出关耗时
-// （4 线程、8 候选）属出关编排，在编排的基准里量。超出门槛先查原因，不放宽数值。
+// 求解与读数的性能门槛（B2-0014 §4，暂定；超出先查原因，不放宽数值）：按预设尺寸分组——
+//   单次评估（快档）p95：17×18 / 24×28 ≤ 20 ms、30×32 ≤ 50 ms、38×42 / 38×52 ≤ 200 ms；
+//   精测 p95：≤ 2 s、≤ 10 s、≤ 30 s；精测未知比例：0、≤ 5%、≤ 20%。
+// 关卡集：RS-04 测试集 15 张真实画作（docs/research/assets/testset-v2/，每个预设尺寸 3 张），规格用主力预设 `regular`
+// （R42，含 R41 的硬约束；17×18 按 R39 是入门目标）。直接读 PNG、按预设 Smax 拆车队，不经出关准入：R43 提高颜色下限后
+// 这批画作多数准入不过，但求解耗时与准入无关（准入结果见 RS-05）。
+// 「每次评估」口径同 RS-03 §3.3：一个候选的受控加难总耗时 ÷ 评估次数（含修补复核、硬约束与跨评估复用），每张画 4 个
+// 候选、每候选至多 40 次评估；读数说不清立即交出的候选也算一次评估。精测：每张画前 2 个候选交出的关。
+// 设了环境变量 BEAD_BUS2_PERF_REPORT（文件路径）时，每组的统计与逐画样本追加写进该文件（JSON 行），供 RS-05 汇总。
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { readArtworkPng } from "../../src/server/index.ts";
 import {
   Board,
   beadCounts,
-  buildBase,
   deriveFleet,
-  LAYOUT_KEYS,
+  drawTargets,
+  harden,
   preciseReadings,
-  quickReadings,
+  resolveSpec,
   type SizeKey,
   STREAMS,
-  sizePreset,
+  specPreset,
 } from "../../src/shared/index.ts";
-import { PRESET_SIZES, presetGrid } from "../unit/support/presets.ts";
 
-const GROUPS: readonly { readonly sizes: readonly SizeKey[]; readonly quickMs: number; readonly preciseMs: number }[] =
-  [
-    { sizes: ["s17x18", "s24x28"], quickMs: 20, preciseMs: 2_000 },
-    { sizes: ["s30x32"], quickMs: 50, preciseMs: 10_000 },
-    { sizes: ["s38x42", "s38x52"], quickMs: 200, preciseMs: 30_000 },
-  ];
+const GROUPS: readonly {
+  readonly sizes: readonly SizeKey[];
+  readonly quickMs: number;
+  readonly preciseMs: number;
+  readonly unknownShare: number;
+}[] = [
+  { sizes: ["s17x18", "s24x28"], quickMs: 20, preciseMs: 2_000, unknownShare: 0 },
+  { sizes: ["s30x32"], quickMs: 50, preciseMs: 10_000, unknownShare: 0.05 },
+  { sizes: ["s38x42", "s38x52"], quickMs: 200, preciseMs: 30_000, unknownShare: 0.2 },
+];
 
-interface Case {
+const CANDIDATES = 4;
+const EVALUATIONS = 40;
+const MEASURED = 2;
+const DIR = new URL("../../docs/research/assets/testset-v2/", import.meta.url);
+
+interface Sample {
   readonly name: string;
-  readonly board: Board;
-  readonly witness: readonly number[];
+  readonly perEvaluation: number[];
+  readonly precise: { ms: number; exact: boolean }[];
+  unknownCandidates: number;
 }
 
-function cases(size: SizeKey): Case[] {
-  const grid = presetGrid(size);
-  const preset = sizePreset(size);
-  const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-  return LAYOUT_KEYS.flatMap((layout) =>
-    Array.from({ length: 4 }, (_, start): Case[] => {
-      const b = buildBase({
-        layout,
-        grid,
-        fleet,
-        columns: preset.columns,
-        candidate: STREAMS.candidate(20261130n, 0),
-        start,
-      });
-      if (!b.ok) throw new Error(`${size}/${layout}/${start}: ${b.detail}`);
-      const board = Board.of({ width: grid.width, height: grid.height, rows: grid.rows, columns: b.columns });
-      return [{ name: `${size}/${layout}/${start}`, board, witness: b.witness }];
-    }).flat(),
-  );
+function sample(file: string): Sample {
+  const size = file.split("_")[0] as SizeKey;
+  const read = readArtworkPng(new Uint8Array(readFileSync(new URL(file, DIR))));
+  if (!("grid" in read)) throw new Error(`${file}: ${read.problems.join("; ")}`);
+  const grid = read.grid;
+  const spec = resolveSpec(specPreset("regular"), size);
+  const fleet = deriveFleet(beadCounts(grid.rows), spec.seatCap);
+  const targets = drawTargets(spec, 1n);
+  const out: Sample = { name: file, perEvaluation: [], precise: [], unknownCandidates: 0 };
+  for (let i = 0; i < CANDIDATES; i++) {
+    const t0 = performance.now();
+    const r = harden({
+      grid,
+      fleet,
+      spec,
+      targets,
+      candidate: STREAMS.candidate(1n, i),
+      limits: { evaluations: EVALUATIONS },
+    });
+    out.perEvaluation.push((performance.now() - t0) / r.evaluations);
+    if (r.status !== "BUILT") {
+      out.unknownCandidates++;
+      continue;
+    }
+    if (i >= MEASURED) continue;
+    const board = Board.of({ ...grid, columns: r.columns });
+    const t1 = performance.now();
+    const p = preciseReadings(board, { witness: r.witness, seed: 1 });
+    out.precise.push({ ms: performance.now() - t1, exact: p.status === "SOLVED" && p.exact });
+  }
+  return out;
 }
 
 const quantile = (xs: readonly number[], p: number): number => {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(p * s.length))] as number;
 };
-const timed = <T>(work: () => T): [T, number] => {
-  const t0 = performance.now();
-  const value = work();
-  return [value, performance.now() - t0];
-};
+const round = (v: number) => Math.round(v * 10) / 10;
 
 describe("readings performance gates by preset size (provisional, B2-0014 §4)", () => {
-  test.each(GROUPS)("quick readings p95 within the gate: $sizes", ({ sizes, quickMs }) => {
-    const ms: number[] = [];
-    let unknown = 0;
-    for (const size of sizes)
-      for (const c of cases(size)) {
-        const [r, t] = timed(() => quickReadings(c.board, { witness: c.witness }));
-        ms.push(t);
-        if (r.status !== "SOLVED" || !r.exact) unknown++;
-      }
-    console.info("quick", {
-      sizes,
-      levels: ms.length,
-      unknown,
-      p50: quantile(ms, 0.5),
-      p95: quantile(ms, 0.95),
-      max: Math.max(...ms),
-    });
-    expect(quantile(ms, 0.95)).toBeLessThanOrEqual(quickMs);
-  });
-
-  test.each(GROUPS)("precise readings p95 within the gate: $sizes", ({ sizes, preciseMs }) => {
-    const ms: number[] = [];
-    let exact = 0;
-    for (const size of sizes)
-      for (const c of cases(size).filter((_, i) => i % 4 === 0)) {
-        const [r, t] = timed(() => preciseReadings(c.board, { witness: c.witness, seed: 1 }));
-        ms.push(t);
-        if (r.status === "SOLVED" && r.exact) exact++;
-      }
-    console.info("precise", {
-      sizes,
-      levels: ms.length,
-      exact,
-      p50: quantile(ms, 0.5),
-      p95: quantile(ms, 0.95),
-      max: Math.max(...ms),
-    });
-    expect(quantile(ms, 0.95)).toBeLessThanOrEqual(preciseMs);
-  });
-});
-
-test("every preset has a fixture", () => {
-  expect(PRESET_SIZES).toHaveLength(5);
+  test.each(GROUPS)(
+    "per-evaluation p95, precise p95 and precise unknown share within the gates: $sizes",
+    ({ sizes, quickMs, preciseMs, unknownShare }) => {
+      const files = readdirSync(DIR).filter((f) => sizes.some((s) => f.startsWith(`${s}_`)));
+      expect(files).toHaveLength(3 * sizes.length);
+      const samples = files.sort().map(sample);
+      const evaluations = samples.flatMap((s) => s.perEvaluation);
+      const precise = samples.flatMap((s) => s.precise);
+      const unknown = precise.filter((p) => !p.exact).length / Math.max(1, precise.length);
+      const report = JSON.stringify({
+        sizes,
+        samples: samples.map((s) => ({ ...s, perEvaluation: s.perEvaluation.map(round) })),
+      });
+      const path = process.env.BEAD_BUS2_PERF_REPORT;
+      if (path !== undefined) appendFileSync(path, `${report}\n`);
+      console.info(
+        JSON.stringify({
+          sizes,
+          perEvaluation: {
+            candidates: evaluations.length,
+            p50: round(quantile(evaluations, 0.5)),
+            p95: round(quantile(evaluations, 0.95)),
+            max: round(Math.max(...evaluations)),
+          },
+          precise: {
+            levels: precise.length,
+            p50: round(
+              quantile(
+                precise.map((p) => p.ms),
+                0.5,
+              ),
+            ),
+            p95: round(
+              quantile(
+                precise.map((p) => p.ms),
+                0.95,
+              ),
+            ),
+            unknownShare: unknown,
+          },
+          readingsUnknownCandidates: samples.map((s) => [s.name, s.unknownCandidates]).filter(([, n]) => n !== 0),
+        }),
+      );
+      expect(quantile(evaluations, 0.95)).toBeLessThanOrEqual(quickMs);
+      expect(
+        quantile(
+          precise.map((p) => p.ms),
+          0.95,
+        ),
+      ).toBeLessThanOrEqual(preciseMs);
+      expect(unknown).toBeLessThanOrEqual(unknownShare);
+    },
+    900_000,
+  );
 });

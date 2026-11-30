@@ -1,5 +1,6 @@
 // 首版三个排布策略（R33，B2-0007 §2 表）。三者都以动态剥层排序得到 S，再把 S 拆进各列；各列都是 S 的子序列，所以
-// S 始终是获胜见证（必有解），且 S 第 i 步的车在队首、锁得到珠子（base_blind = 0）。
+// S 始终是获胜见证（必有解），且 S 第 i 步的车在队首、锁得到珠子（base_blind = 0）。第 j ≥ 1 个起点（`perturb`）的
+// S 带种子扰动（`peelOrder` 的 seeded），三个策略都是：起点真正变化，不只是列的轮换。
 //   peel_round_robin  S 的第 i 辆进 (i + offset) mod K 列，offset 由种子取（缺省策略，最稳）。
 //   peel_cluster      同色车进该色首车所在列；新颜色的首车进当前最短列（同长按种子）；拆完仍有空列时，把最长列的最后
 //                     一辆依次挪进空列（列内次序不变，S 仍是见证；实现补充：颜色数少于列数时保证各列非空）。
@@ -14,7 +15,7 @@ export const peelRoundRobin: LayoutStrategy = {
   key: "peel_round_robin",
   title: "剥层轮流分列",
   build(input: LayoutInput): LayoutResult {
-    const peeled = peelOrder(input.grid, input.fleet, input.docks);
+    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
     if ("fail" in peeled) return peeled;
     const k = input.columns;
     const offset = input.rng.below(k);
@@ -30,7 +31,7 @@ export const peelCluster: LayoutStrategy = {
   key: "peel_cluster",
   title: "同色集中分列",
   build(input: LayoutInput): LayoutResult {
-    const peeled = peelOrder(input.grid, input.fleet, input.docks);
+    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
     if ("fail" in peeled) return peeled;
     const k = input.columns;
     const lengths = Array.from({ length: k }, () => 0);

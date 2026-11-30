@@ -1,6 +1,6 @@
 // 精确转置表（B2-0007 §2）：键是定长状态字节，FNV-1a 只用来定位槽，命中必须整字节相等。哈希碰撞只会多比较几次，
 // 不会把不同状态当成同一个，所以「证明无解」不受碰撞影响。开放寻址、线性探测，条目编号稠密（0..size−1），
-// 每条带一个 int32 值和一个 float64 值（读数用）。扁平类型化数组，查找与插入不分配。
+// 每条带一个 int32 值、一个 float64 值（读数用）和一个 int32 标签（跨评估复用时记写入的代号）。扁平类型化数组，查找与插入不分配。
 
 const EMPTY_SLOT = -1;
 
@@ -13,6 +13,7 @@ export class StateTable {
   private hashes: Int32Array;
   private ints: Int32Array;
   private reals: Float64Array;
+  private tags: Int32Array;
 
   constructor(width: number, initialEntries = 1 << 10) {
     if (!Number.isSafeInteger(width) || width < 1) throw new RangeError(`width must be ≥ 1, got ${width}`);
@@ -26,6 +27,7 @@ export class StateTable {
     this.hashes = new Int32Array(entries);
     this.ints = new Int32Array(entries);
     this.reals = new Float64Array(entries);
+    this.tags = new Int32Array(entries);
   }
 
   static hash(s: Uint8Array, so: number, width: number): number {
@@ -58,6 +60,7 @@ export class StateTable {
     this.hashes[id] = h;
     this.ints[id] = 0;
     this.reals[id] = 0;
+    this.tags[id] = 0;
     this.slots[-1 - slot] = id;
     return id;
   }
@@ -76,6 +79,15 @@ export class StateTable {
 
   setReal(id: number, value: number): void {
     this.reals[id] = value;
+  }
+
+  /** 条目的标签（跨评估复用的胜负表记写入时的代号）。 */
+  tag(id: number): number {
+    return this.tags[id] as number;
+  }
+
+  setTag(id: number, value: number): void {
+    this.tags[id] = value;
   }
 
   /** 第 id 条的状态字节（只读视图）。 */
@@ -109,6 +121,8 @@ export class StateTable {
     ints.set(this.ints);
     const reals = new Float64Array(entries);
     reals.set(this.reals);
+    const tags = new Int32Array(entries);
+    tags.set(this.tags);
     const slots = new Int32Array(capacity).fill(EMPTY_SLOT);
     const mask = capacity - 1;
     for (let id = 0; id < this.size; id++) {
@@ -122,5 +136,6 @@ export class StateTable {
     this.hashes = hashes;
     this.ints = ints;
     this.reals = reals;
+    this.tags = tags;
   }
 }

@@ -310,7 +310,7 @@ describe("level attributes", () => {
         colorsSource: 7,
         seatCap: 24,
         layout: "peel_cluster",
-        targets: { dock_pressure: 4, safe_share: 0.512 },
+        targets: { dock_pressure: 4, critical: 3 },
         ceilingDock: 5,
       }),
     ).toEqual({
@@ -319,7 +319,7 @@ describe("level attributes", () => {
       layout: "peel_cluster",
       ceiling_dock: 5,
       target_dock_pressure: 4,
-      target_safe_share: 0.512,
+      target_critical: 3,
     });
   });
 });

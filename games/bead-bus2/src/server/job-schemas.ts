@@ -164,12 +164,11 @@ const Index = z
   .int()
   .min(0)
   .max(CANDIDATES.max - 1);
-const Metric = z.enum(["dock_pressure", "safe_share", "critical"]);
+const Metric = z.enum(["dock_pressure", "critical"]);
 
-/** 目标点（规格没写的指标不出现）。 */
+/** 目标点（规格没写的指标不出现；只有车位压力与关键步数，R37）。 */
 export const TargetsWire = z.strictObject({
   dock_pressure: z.int().min(1).max(DOCKS).optional(),
-  safe_share: z.number().min(0).max(1).optional(),
   critical: z.int().min(0).optional(),
 });
 
@@ -293,6 +292,6 @@ export const LevelMeasureResult = z.strictObject({
   /** 求解三态；不是 SOLVED 时没有读数（不给部分值）。 */
   status: z.enum(["SOLVED", "UNSOLVABLE", "BUDGET_EXHAUSTED"]),
   readings: PreciseWire.nullable(),
-  /** 读数是否全部精确（含随机胜率来自全枚举）。 */
+  /** 结构读数（车位压力、关键步数、安全占比、决策点数、盲发步数）是否全部已知；随机胜率另见 `p_rand_exact`。 */
   exact: z.boolean(),
 });
