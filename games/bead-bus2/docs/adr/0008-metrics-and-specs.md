@@ -52,7 +52,7 @@
   "key": "dock4",
   "title": "车位紧",
   "structure": {
-    "seat_cap": null, "columns": null, "colors": null,
+    "seat_cap": null, "colors": null,
     "blind_max": null,
     "mechanisms": { "freeze": [0, 0], "pair": [0, 0], "mystery": [0, 0], "tunnel": [0, 0] },
     "mechanism_use": "normal"
@@ -66,7 +66,7 @@
 }
 ```
 
-- `seat_cap`（单车上限 Smax）、`columns` 为 `null` 时取预设尺寸的默认值（[B2-0005](0005-artwork-data.md) §2）；`colors`（颜色区间，可按尺寸给 `{ "s38x52": [14, 16] }`，须在该尺寸区间内）：规整画作时 N 由种子在此区间取（`lo = hi` 即指定 N，R16），出关准入核对画作**实际**颜色数在此区间内、不符拒收（R21，不要求等于画作的目标颜色数）；为 `null` 时不核对、规整时在该尺寸区间内取；`blind_max` 为 `null` 不约束；`targets` 只接受结构指标（`dock_pressure`、`safe_share`、`critical`），没写的不进损失；`weights` 未写的为 1。
+- `seat_cap`（单车上限 Smax）为 `null` 时取预设尺寸的默认值（[B2-0005](0005-artwork-data.md) §2）；列数不在规格里：每个预设尺寸固定一个列数（R22），不作为生成搜索变量；`colors`（颜色区间，可按尺寸给 `{ "s38x52": [14, 16] }`，须在该尺寸区间内）：规整画作时 N 由种子在此区间取（`lo = hi` 即指定 N，R16），出关准入核对画作**实际**颜色数在此区间内、不符拒收（R21，不要求等于画作的目标颜色数）；为 `null` 时不核对、规整时在该尺寸区间内取；`blind_max` 为 `null` 不约束；`targets` 只接受结构指标（`dock_pressure`、`safe_share`、`critical`），没写的不进损失；`weights` 未写的为 1。
 - `on_unreachable`（R19，策略模式）：画作难度上限低于规格时怎么办——`nearest`（默认，首版）照出离规格最近的关并标记未命中；`reject` 拒绝生产，提示换画作或换规格；`downgrade` 自动降为画作达得到的规格（车位压力目标改为 `[ceiling_dock, ceiling_dock]`，其余目标不变），报告写明原规格与生效规格。判定与落地见 [B2-0006](0006-artwork-features.md) §4、[B2-0010](0010-production-orchestration.md) §2；生产参数可覆盖规格里的值。
 - `mechanism_use: "teach"` 表示教学用途：机制恰一个、一种，且结构目标取「最易附近」（[B2-0007](0007-generation.md) §5）。
 - `by_size`：计数类指标（关键步数）随车数增长，允许按预设覆盖。
@@ -120,7 +120,8 @@ d_m = 0                    若 lo ≤ v ≤ hi
 | 预设尺寸、颜色区间、提示词颜色数 P、构图模板 | 数据超参数 | 代码常量（按尺寸） | 画作属性 |
 | 规整颜色数 N | 超参数（规格的颜色区间内由种子取） | 规格 / 种子 | 画作属性 `colors_target` |
 | 不可达策略 `on_unreachable` | 超参数（策略选择） | 规格，生产参数可覆盖 | 报告、属性 `unreachable_policy` |
-| 单车上限 Smax、列数、盲发上限（可选）、机制数量 | 规格 · 结构约束 | 规格 | 关卡属性（摘要） |
+| 单车上限 Smax、盲发上限（可选）、机制数量 | 规格 · 结构约束 |
+| 列数（按预设尺寸固定：3 / 3 / 4 / 5 / 5） | 数据超参数（随尺寸，不搜索、不由规格改） | 代码常量 | 关卡属性 `columns` | 规格 | 关卡属性（摘要） |
 | 指标目标区间、权重、尺度 | 规格 · 目标 | 规格 | 关卡属性（摘要） |
 | 配比先验、步长上限、耐心、评估上限、种子预算 | 优化超参数 | 代码常量 / Job 参数 | 报告 |
 | 节点预算、状态上限、蒙特卡洛局数 | 验证 / 评估超参数 | 代码常量 | 报告 |
