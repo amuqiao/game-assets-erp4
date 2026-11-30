@@ -44,6 +44,8 @@ export const Product = z
     description: z.string().nullable(),
     attributes: z.array(AttributeDeclaration),
     title_attribute: z.string(),
+    /** Attributes lists show by default besides the title, in order; null: not declared, every attribute shown. */
+    summary_attributes: z.array(z.string()).nullable(),
     media: z.strictObject({ content: z.array(z.string()), report: z.array(z.string()).nullable() }),
     sources: z.array(
       z.strictObject({

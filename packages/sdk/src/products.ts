@@ -40,6 +40,11 @@ export interface ProductDeclaration {
   readonly attributes: readonly AttributeDeclaration[];
   /** A required STRING attribute: the item's name in lists and search. */
   readonly title_attribute: string;
+  /**
+   * Attributes the workbench lists show by default besides the title, in this order (ADR-0023 §2): declared attributes,
+   * not the title attribute, no repeats, may be empty. Absent: every attribute is shown.
+   */
+  readonly summary_attributes?: readonly string[];
   /** Exact allowed media types; without `report` items carry no report. */
   readonly media: { readonly content: readonly string[]; readonly report?: readonly string[] };
   readonly sources?: readonly SourceDeclaration[];

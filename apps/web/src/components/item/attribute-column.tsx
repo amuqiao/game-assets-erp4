@@ -10,6 +10,7 @@ import type { ListColumn } from "../list-table.tsx";
 import { StatusTag } from "../status-tag.tsx";
 
 type Attribute = components["schemas"]["AttributeDeclaration"];
+type Product = components["schemas"]["Product"];
 type AttributeValue = components["schemas"]["AttributeValue"];
 
 const NUMERIC = new Set<string>(["INTEGER", "DECIMAL"]);
@@ -79,4 +80,21 @@ export function attributeColumn<T extends { readonly attributes: Readonly<Record
     ...(attr.type === "LIST" ? {} : { sorter: true }),
     render: (_: unknown, row: T) => <AttributeValueView attribute={attr} value={row.attributes[attr.name]} />,
   };
+}
+
+/**
+ * The attribute columns a product's list offers — every attribute but the title — with the summary attributes first in
+ * their declared order (ADR-0023 §2), and the ones shown until the user chooses: the summary attributes, or all of them
+ * when the game declares none.
+ */
+export function listAttributes(product: Product): { readonly attributes: Attribute[]; readonly defaults: string[] } {
+  const others = product.attributes.filter((attr) => attr.name !== product.title_attribute);
+  const summary = product.summary_attributes;
+  if (summary === null) return { attributes: others, defaults: others.map((attr) => attr.name) };
+  const first = summary.map((name) => {
+    const attr = others.find((a) => a.name === name);
+    if (attr === undefined) throw new Error(`summary attribute ${name} is not an attribute of product ${product.id}`);
+    return attr;
+  });
+  return { attributes: [...first, ...others.filter((attr) => !summary.includes(attr.name))], defaults: [...summary] };
 }

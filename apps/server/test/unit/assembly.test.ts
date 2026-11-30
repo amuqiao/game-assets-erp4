@@ -165,6 +165,22 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("summary attributes must be declared attributes other than the title, listed once", () => {
+    const game = validGame();
+    const [card] = productsOf(game);
+    const withSummary = (summary: readonly string[]): GameDeclaration => ({
+      ...game,
+      products: [{ ...card, summary_attributes: summary }, ...game.products.slice(1)],
+    });
+    expect(() => collect(input([withSummary(["rarity", "power"])]))).not.toThrow();
+    expect(() => collect(input([withSummary([])]))).not.toThrow();
+    expect(problemsOf(() => collect(input([withSummary(["power", "speed", "name", "power"])])))).toEqual([
+      'game card-lab product "card": duplicate summary attribute "power"',
+      'game card-lab product "card": summary_attributes names unknown attribute "speed"',
+      'game card-lab product "card": summary_attributes lists the title attribute "name"',
+    ]);
+  });
+
   test("grade conditions must name attributes that exist and fit the operator", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

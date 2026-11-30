@@ -52,6 +52,7 @@ export const NOTE = {
     },
   ],
   title_attribute: "title",
+  summary_attributes: null,
   media: { content: ["text/plain"], report: null },
   sources: [],
   appearance: { icon: "FILE_TEXT", color: "CYAN" },

@@ -153,6 +153,7 @@ export const theme = defineProduct({
     },
   ],
   title_attribute: "title",
+  summary_attributes: ["subject_en"],
   media: { content: ["application/json"] },
   validate_content: validateThemeContent,
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
@@ -249,6 +250,7 @@ export const artwork = defineProduct({
     },
   ],
   title_attribute: "title",
+  summary_attributes: ["size", "colors", "beads", "fidelity", "prompt_version"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "theme", title: "主题", product: "theme", required: true }],
   validate_content: validateArtworkContent,
@@ -409,6 +411,7 @@ export const level = defineProduct({
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
+  summary_attributes: ["size", "colors", "cars", "dock_pressure", "critical", "p_greedy", "spec_hit", "spec_key"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
   // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。

@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
 import {
+  CARD,
   CARD_ITEM,
+  CARD_LAB_PRODUCTS,
   CARD_LADDER,
   CARD_LINEAGE,
   CARD_ROWS,
@@ -100,14 +102,61 @@ test("导出 CSV writes the selected items' attribute sheet in the browser, form
   expect(byId).toHaveLength(1);
 });
 
-test("「列」 hides an attribute column and remembers it in this browser", async () => {
+/** The attribute columns the table shows, left to right. */
+const orderedHeaders = () =>
+  screen
+    .getAllByRole("columnheader")
+    .map((h) => CARD.attributes.find((a) => a.title === h.textContent)?.name)
+    .filter((name) => name !== undefined && name !== CARD.title_attribute);
+
+test("without summary attributes every attribute column shows; 「列」 hides one and remembers it", async () => {
   renderApp("/games/card-lab/items");
   await screen.findByText("fire-21-1");
-  expect(screen.getByRole("columnheader", { name: /攻击/ })).toBeDefined();
+  const all = CARD.attributes.filter((a) => a.name !== CARD.title_attribute).map((a) => a.name);
+  expect(orderedHeaders()).toEqual(all);
   fireEvent.click(screen.getByRole("button", { name: "列" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "攻击" }));
   await waitFor(() => expect(screen.queryByRole("columnheader", { name: /攻击/ })).toBeNull());
-  expect(localStorage.getItem("erp4:hidden-columns:card-lab:items:card")).toBe('["power"]');
+  expect(JSON.parse(localStorage.getItem("erp4:shown-columns:card-lab:items:card") ?? "null")).toEqual(
+    all.filter((name) => name !== "power"),
+  );
+});
+
+describe("a product declaring summary attributes", () => {
+  const SUMMARY = ["power", "element"];
+  beforeEach(() => {
+    server.use(
+      http.get("/api/games/card-lab/products", () =>
+        HttpResponse.json(page([{ ...CARD, summary_attributes: SUMMARY }, ...CARD_LAB_PRODUCTS.items.slice(1)])),
+      ),
+    );
+  });
+
+  test("shows the title and the summary attributes by default, in declared order", async () => {
+    renderApp("/games/card-lab/items");
+    await screen.findByText("fire-21-1");
+    expect(screen.getByRole("columnheader", { name: /名称/ })).toBeDefined();
+    expect(orderedHeaders()).toEqual(SUMMARY);
+  });
+
+  test("「列」 shows any other attribute, keeps the choice, and 「恢复默认」 goes back to the summary", async () => {
+    renderApp("/games/card-lab/items");
+    await screen.findByText("fire-21-1");
+    const hidden = CARD.attributes.find((a) => a.name !== CARD.title_attribute && !SUMMARY.includes(a.name));
+    if (hidden === undefined) throw new Error("the fixture has an attribute outside the summary");
+    expect(screen.queryByRole("columnheader", { name: new RegExp(hidden.title) })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "列" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: hidden.title }));
+    expect(await screen.findByRole("columnheader", { name: new RegExp(hidden.title) })).toBeDefined();
+    expect(orderedHeaders()).toEqual([...SUMMARY, hidden.name]);
+    expect(JSON.parse(localStorage.getItem("erp4:shown-columns:card-lab:items:card") ?? "null")).toEqual([
+      ...SUMMARY,
+      hidden.name,
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    await waitFor(() => expect(orderedHeaders()).toEqual(SUMMARY));
+    expect(localStorage.getItem("erp4:shown-columns:card-lab:items:card")).toBeNull();
+  });
 });
 
 test("an item's producing Job opens in the same drawer", async () => {
