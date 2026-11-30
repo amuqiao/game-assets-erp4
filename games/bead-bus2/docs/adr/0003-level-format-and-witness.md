@@ -89,6 +89,8 @@
 | | `readings_exact` | BOOLEAN | 指标是否全部精确（否则含蒙特卡洛或预算内未知） |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
 | | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
+| | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
+| | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
 | 画作 | `ceiling_dock` | INTEGER | 画作的车位压力上限估计（[B2-0006](0006-artwork-features.md)） |
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
