@@ -1,5 +1,5 @@
 // bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 预设主题 → 17×18 画作（先扩写
-// 子 Job `expand_1`，B2-0016；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// 子 Job `expand_1`，B2-0005 §3.2；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
 // 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。只证明链路
 // 接通；规则、编排与导出校验在游戏的 unit 与 integration harness 测。
@@ -39,7 +39,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   expect(saved.body).toMatchObject({ provider: "FAKE", default_model: "fake-multi" });
-  // 扩写的文本模型设为免费的 FAKE（ADR-0042，If-Match）。
+  // 扩写的文本模型设为免费的 FAKE（ADR-0019 §12，If-Match）。
   const text = await json("GET", "/text-settings");
   const savedText = await json(
     "PUT",

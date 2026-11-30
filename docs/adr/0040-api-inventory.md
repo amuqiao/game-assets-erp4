@@ -88,7 +88,7 @@
 - 下文各接口的「错误码」列不再重复 `INVALID_REQUEST`、`NOT_FOUND`、`GAME_NOT_FOUND`、`INTERNAL_ERROR`。
 - 模块码带模块前缀（`JOB_`、`ITEM_`、`GRADE_`、`IMAGE_`、`TEXT_`、`ALBUM_`、`ALLOCATION_`、`SCHEDULE_`、`PLAY_`、`TRASH_`、`AUDIT_`、`DEV_`），游戏码带 `<游戏>_`；一个 code 只有一个 HTTP 状态。
 - 同一 code 同时用作 `actions.*.reason_code` 与执行失败时的 problem `code`（ADR-0010）。
-- Job 失败码（错误注册表 `status` 为空）：`JOB_BASIS_CHANGED`、`JOB_LOST`、`JOB_TIMEOUT`、`JOB_CHILD_FAILED`、`JOB_CHILD_MISMATCH`、`JOB_BATCH_ENTRY_FAILED`、`JOB_INPUT_MISSING`、`PRODUCTION_OUTPUT_INVALID`（产出件数、媒体类型或内容校验不过，不可重试）、`COST_UNKNOWN`、`ITEM_EXPORT_TOO_LARGE`、`ALBUM_EXPORT_REJECTED`、`ALBUM_CHANGED`（导出执行时册修订号已非受理时冻结的值；不可重试，重新导出）、`ALBUM_EXPORT_TOO_LARGE`（读字节前按 `size_bytes` 判 512 MB，含直接来源件；不可重试）、`ALLOCATION_RESULT_INVALID`（算子输出不合格：漏目标格、多出非目标格或不存在的格、件不在候选、格或件重复、按应用后整册状态重复；不可重试）、`ALLOCATION_TOO_LARGE`（「选择器数 × 每选择器限量 T」超过上限 5000，不静默截断；不可重试）等（后三者 agent 裁决，M3）；分配执行时册已不是草稿 `ALBUM_PUBLISHED`、已删除 `ALBUM_DELETED`（同一 code 兼作 Job 失败码，不可重试）；导出时原件缺失 `ITEM_CONTENT_MISSING`（不可重试）；Job 临时文件的文件名或 ZIP 条目路径不合格 `EXPORT_OUTPUT_INVALID`（不可重试，ADR-0014 §6）（以上 agent 裁决，M3 审查）；生图 `IMAGE_IN_FLIGHT`（上一次尝试的发送仍在途，可重试）、`IMAGE_CORRUPT`（收到的图不合格，不可重试）、`IMAGE_PURCHASE_HALTED`（同根已有花费不明，熔断，不可重试）（ADR-0019 §7）；续跑或 `readEvidence` 时所需证据已清理 `EVIDENCE_EXPIRED`（同一 code 兼作 Job 失败码，不可重试；证据缺失只用这一个码，ADR-0018 §2、§4）（以上 agent 裁决，M4）；生图 `IMAGE_LOST`（哈希已记、对象缺失，费用已确认，不可重试）、`IMAGE_SEND_DEFERRED`（worker 停机中拒绝新发送，可重试）（ADR-0019 §7，agent 裁决，M4 审查）；`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，无花费，可重试，agent 裁决，M4 2A）；文本生成 `TEXT_PROVIDER_REJECTED`、`TEXT_PROVIDER_UNAVAILABLE`、`TEXT_OUTPUT_INVALID`（均可重试，重试即重新请求；受理时 `TEXT_PROVIDER_NOT_SET`、`TEXT_MODEL_UNKNOWN`、`TEXT_PROVIDER_NOT_CONFIGURED`、`TEXT_PARAM_UNSUPPORTED` 为 422，ADR-0042 §4）；实际清单以各模块与游戏的 `errors` 声明为准，经 `GET /error-codes` 公布。
+- Job 失败码（错误注册表 `status` 为空）：`JOB_BASIS_CHANGED`、`JOB_LOST`、`JOB_TIMEOUT`、`JOB_CHILD_FAILED`、`JOB_CHILD_MISMATCH`、`JOB_BATCH_ENTRY_FAILED`、`JOB_INPUT_MISSING`、`PRODUCTION_OUTPUT_INVALID`（产出件数、媒体类型或内容校验不过，不可重试）、`COST_UNKNOWN`、`ITEM_EXPORT_TOO_LARGE`、`ALBUM_EXPORT_REJECTED`、`ALBUM_CHANGED`（导出执行时册修订号已非受理时冻结的值；不可重试，重新导出）、`ALBUM_EXPORT_TOO_LARGE`（读字节前按 `size_bytes` 判 512 MB，含直接来源件；不可重试）、`ALLOCATION_RESULT_INVALID`（算子输出不合格：漏目标格、多出非目标格或不存在的格、件不在候选、格或件重复、按应用后整册状态重复；不可重试）、`ALLOCATION_TOO_LARGE`（「选择器数 × 每选择器限量 T」超过上限 5000，不静默截断；不可重试）等（后三者 agent 裁决，M3）；分配执行时册已不是草稿 `ALBUM_PUBLISHED`、已删除 `ALBUM_DELETED`（同一 code 兼作 Job 失败码，不可重试）；导出时原件缺失 `ITEM_CONTENT_MISSING`（不可重试）；Job 临时文件的文件名或 ZIP 条目路径不合格 `EXPORT_OUTPUT_INVALID`（不可重试，ADR-0014 §6）（以上 agent 裁决，M3 审查）；生图 `IMAGE_IN_FLIGHT`（上一次尝试的发送仍在途，可重试）、`IMAGE_CORRUPT`（收到的图不合格，不可重试）、`IMAGE_PURCHASE_HALTED`（同根已有花费不明，熔断，不可重试）（ADR-0019 §7）；续跑或 `readEvidence` 时所需证据已清理 `EVIDENCE_EXPIRED`（同一 code 兼作 Job 失败码，不可重试；证据缺失只用这一个码，ADR-0018 §2、§4）（以上 agent 裁决，M4）；生图 `IMAGE_LOST`（哈希已记、对象缺失，费用已确认，不可重试）、`IMAGE_SEND_DEFERRED`（worker 停机中拒绝新发送，可重试）（ADR-0019 §7，agent 裁决，M4 审查）；`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，无花费，可重试，agent 裁决，M4 2A）；文本生成 `TEXT_PROVIDER_REJECTED`、`TEXT_PROVIDER_UNAVAILABLE`、`TEXT_OUTPUT_INVALID`（均可重试，重试即重新请求；受理时 `TEXT_PROVIDER_NOT_SET`、`TEXT_MODEL_UNKNOWN`、`TEXT_PROVIDER_NOT_CONFIGURED`、`TEXT_PARAM_UNSUPPORTED` 为 422，ADR-0019 §10）；实际清单以各模块与游戏的 `errors` 声明为准，经 `GET /error-codes` 公布。
 
 #### 1.5 具名扩展成员登记
 
@@ -137,7 +137,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `SchedulePauseReason` | `MANUAL`、`CONSECUTIVE_FAILURES`、`CONDITION_ERROR`、`DEFINITION_INVALID` |
 | `ScheduleRunOutcome` | `SUBMITTED`、`SKIPPED_RUNNING`、`CONDITION_FALSE`、`REJECTED`、`MISSED`、`PAUSED`、`EXPIRED`（`REJECTED`、`MISSED` 为 M5 审查补充，ADR-0017 §2） |
 | `ImageProvider` | `OPENAI`、`FAKE` |
-| `TextProvider` | `OPENAI`、`FAKE`（ADR-0042） |
+| `TextProvider` | `OPENAI`、`FAKE`（ADR-0019 §11） |
 | `PlayerUse` | `PLAY`、`PREVIEW`（试玩器用途与分享 `purpose` 共用） |
 | `PlayShareState` | `ACTIVE`、`EXPIRED`、`REVOKED`（读时由 `expires_at` / `revoked_at` 算出，可筛选） |
 | `TrashKind` | `ITEM`、`ALBUM` |
@@ -277,7 +277,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | M3 | GET | `/image-settings` | 算子页生图一节 | — | `ImageSettings` + `ETag` | — | 每游戏一份；`configured` 只有服务端知道 | C-images-01 | STATE、SERVER | M4 |
 | M4 | PUT | `/image-settings` | 设置供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `ImageSettings` + 新 `ETag` | `PRECONDITION_*`、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422 | 审计 before/after | C-images-01 | STATE | M4 |
 
-#### 2.4a texts（2 个，ADR-0042）
+#### 2.4a texts（2 个，ADR-0019 §12）
 
 | 类型 | 主要字段 |
 | --- | --- |
@@ -288,7 +288,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | X1 | GET | `/text-settings` | 算子页文本模型一节 | — | `TextSettings` + `ETag` | — | 每游戏一份；未设置时 `provider`、`default_model` 为 `null`、`revision` 0 | C-texts-01 | STATE、SERVER | M5 |
 | X2 | PUT | `/text-settings` | 设置文本模型供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `TextSettings` + 新 `ETag` | `PRECONDITION_*`、`TEXT_MODEL_UNKNOWN` 422、`TEXT_PROVIDER_NOT_CONFIGURED` 422 | 审计 `TEXT_SETTINGS_UPDATE` before/after | C-texts-01 | STATE | M5 |
 
-X1、X2 在 M5 签核后由 ADR-0042 增补（2026-11-30），记在 M5 名下（合同里程碑不再前移）。
+X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里程碑不再前移）。
 
 #### 2.5 albums（册、格、候选、分配、导出、所在册位，16 个）
 
@@ -423,7 +423,7 @@ X1、X2 在 M5 签核后由 ADR-0042 增补（2026-11-30），记在 M5 名下�
 | M2 生产与素材（card-lab） | 16 | G4、G9、J1、J2、J3、J5、J6、J11、I2、I3、I4、I5、I6、I7、I11、L2 |
 | M3 册与导出 | 19 | A1、A2、A3、A4、A6、A7、A8、A9、A10、A11、A12、A14、A16、A17、A18、A19、G6、G7、J12 |
 | M4 珠车（生图、试玩） | 11 | M1、M2、M3、M4、G8、P1、P2、P3、W1、W2、W3 |
-| M5 运营能力 | 30 | J7、J8、J9、I8、I9、I10、L1、L3、L4、L5、S1、S2、S3、S6、S7、S8、S9、S10、S11、T1、T2、T3、U1、U2、U3、U4、Y2、D1、X1、X2（X1、X2 为 ADR-0042 增补） |
+| M5 运营能力 | 30 | J7、J8、J9、I8、I9、I10、L1、L3、L4、L5、S1、S2、S3、S6、S7、S8、S9、S10、S11、T1、T2、T3、U1、U2、U3、U4、Y2、D1、X1、X2（X1、X2 为文本模型设置，ADR-0019 §12） |
 
 合计 5 + 16 + 19 + 11 + 30 = 81。
 
@@ -534,7 +534,7 @@ X1、X2 在 M5 签核后由 ADR-0042 增补（2026-11-30），记在 M5 名下�
 ## 后果
 
 - 前后端按本清单并行实现；新增或改动接口先改本 ADR 再改代码，规则测试与 `openapi.json` diff 兜底。
-- 81 个端点（M1 5、M2 16、M3 19、M4 11、M5 30，含 ADR-0042 增补的 X1、X2）中写操作集中在 jobs、albums、schedules；注册数据 8 个只读列表，不接受筛选与排序。
+- 81 个端点（M1 5、M2 16、M3 19、M4 11、M5 30，含文本模型设置 X1、X2，ADR-0019 §12）中写操作集中在 jobs、albums、schedules；注册数据 8 个只读列表，不接受筛选与排序。
 - 每行的能力、准入、里程碑三列由 `tooling/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。
 - 前端承担的派生与组合（定时预览、方案预览、批量标记已处理、属性表 CSV、册位状态）集中登记在 ADR-0031 §4。
 - 需求 §9 要求另做一份可按模块、按页面切换的私有审阅网页，仓库以本 ADR 为准。

@@ -1,4 +1,4 @@
-// `template` 策略（B2-0016 §2）：B2-0005 §3 的两套模板，不扩写，作调优的对照基线。从 `pipeline.ts` 原样搬来，输出与
+// `template` 策略（B2-0005 §3.3）：B2-0005 §3.6 的两套模板，不扩写，作调优的对照基线。从 `pipeline.ts` 原样搬来，输出与
 // 搬迁前逐字节一致（测试比对搬迁前的输出）。
 import type { ArtSize } from "../sizes.ts";
 import type { PromptStrategy } from "./types.ts";

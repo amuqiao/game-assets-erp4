@@ -1,4 +1,4 @@
-// 提示词策略的合同（B2-0016 §2）：策略输入、扩写请求（平台 `texts.generate` 的参数，游戏只按类型名提交子 Job，所以
+// 提示词策略的合同（B2-0005 §3.3）：策略输入、扩写请求（平台 `texts.generate` 的参数，游戏只按类型名提交子 Job，所以
 // 这里自己写一份形状）、校验与拼装的结果。
 import type { ArtSize, Composition } from "../sizes.ts";
 
@@ -23,7 +23,7 @@ export interface PromptInput {
   readonly palette: readonly PromptColor[];
 }
 
-/** `texts.generate` 的参数（ADR-0042 §2）里本游戏用到的部分。 */
+/** `texts.generate` 的参数（ADR-0019 §9）里本游戏用到的部分。 */
 export interface TextsGenerateRequest {
   readonly messages: readonly { readonly role: "system" | "user"; readonly content: string }[];
   readonly output: { readonly kind: "JSON"; readonly name: string; readonly schema: Readonly<Record<string, unknown>> };

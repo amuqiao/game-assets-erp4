@@ -1,5 +1,5 @@
 // Ports of the texts module: the settings store infrastructure implements (SQL lives there only), the provider
-// adapters and what they exchange. No ledger: the first version is not charged (ADR-0042 §3).
+// adapters and what they exchange. No ledger: the first version is not charged (ADR-0019 §10).
 import type { Tx } from "@erp4/platform";
 import type { ReasoningEffort, TextProviderId } from "../domain/models.ts";
 
@@ -38,7 +38,7 @@ export interface TextRequest {
   readonly top_p?: number | undefined;
 }
 
-/** The provider's token usage (ADR-0042 §2): kept for charging later, never priced now. */
+/** The provider's token usage (ADR-0019 §9): kept for charging later, never priced now. */
 export interface TextUsage {
   readonly input_tokens: number;
   readonly cached_input_tokens: number;

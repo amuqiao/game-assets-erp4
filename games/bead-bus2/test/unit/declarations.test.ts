@@ -111,7 +111,7 @@ describe("products", () => {
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
-    // B2-0016 §4: where the prompt came from; reselected and imported artworks have none (and no version).
+    // B2-0005 §3.8: where the prompt came from; reselected and imported artworks have none (and no version).
     const strategy = artwork.attributes.find((a) => a.name === "prompt_strategy");
     expect(strategy?.enum_values?.map((v) => v.value)).toEqual(["llm_expand", "template", "none"]);
     expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({

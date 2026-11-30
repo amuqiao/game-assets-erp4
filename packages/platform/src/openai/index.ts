@@ -1,4 +1,4 @@
-// @erp4/platform/openai (ADR-0042 §1, ADR-0019 §2): the OpenAI client every module that calls OpenAI builds (images,
+// @erp4/platform/openai (ADR-0019 §2, §8): the OpenAI client every module that calls OpenAI builds (images,
 // texts), so its construction rules live in one place:
 // - `apiKey`, `baseURL` and `logLevel` passed; `organization`, `project`, `webhookSecret`, `adminAPIKey` null: the SDK
 //   falls back to OPENAI_* variables only for `undefined`;
@@ -32,7 +32,7 @@ export type OpenAIErrorClass =
   | { readonly kind: "REJECTED"; readonly status: number }
   | { readonly kind: "UNKNOWN"; readonly cause: OpenAIUnknownCause; readonly status: number | null };
 
-/** How a thrown SDK error is classified (ADR-0019 §2, ADR-0042 §4). */
+/** How a thrown SDK error is classified (ADR-0019 §2, §10). */
 export function classifyOpenAIError(error: unknown): OpenAIErrorClass {
   // Timeout before connection error: the timeout error extends it. The two abort kinds are told apart.
   if (error instanceof OpenAI.APIConnectionTimeoutError) return { kind: "UNKNOWN", cause: "TIMEOUT", status: null };

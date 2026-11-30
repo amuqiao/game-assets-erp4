@@ -6,7 +6,7 @@
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
 // bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
 // bead-bus2 同样走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
-// fake-multi；画作先扩写提示词（B2-0016），文本模型设为假供应商 fake-schema（ADR-0042）。
+// fake-multi；画作先扩写提示词（B2-0005 §3.2），文本模型设为假供应商 fake-schema（ADR-0019 §11）。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
 
@@ -420,7 +420,7 @@ export async function seedFakeImageProvider(
   client.log(`  ${game} 生图供应商设为 FAKE（${model}，原为 ${settings.provider ?? "未设置"}）`);
 }
 
-/** 假文本模型（ADR-0042 §5）：按请求的 JSON Schema 造确定性实例。 */
+/** 假文本模型（ADR-0019 §11）：按请求的 JSON Schema 造确定性实例。 */
 export const FAKE_TEXT_MODEL = "fake-schema";
 
 /** Sets the game's text provider to the free FAKE one (X2 under If-Match); left alone when it already is. */

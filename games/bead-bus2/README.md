@@ -27,7 +27,7 @@
 | Job | 说明 |
 | --- | --- |
 | `bead_bus2.theme_record` | 登记主题（免费） |
-| `bead_bus2.art_generate` | 编排：先按 `prompt_strategy` 准备提示词（默认 `llm_expand`：`texts.generate` 子 Job `expand_1` 扩写成场景计划，V1–V6 不合格再 `expand_2` 修正一次，由代码拼提示词；`template` 不扩写），再每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 1，共用同一提示词），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑（B2-0016） |
+| `bead_bus2.art_generate` | 编排：先按 `prompt_strategy` 准备提示词（默认 `llm_expand`：`texts.generate` 子 Job `expand_1` 扩写成场景计划，V1–V6 不合格再 `expand_2` 修正一次，由代码拼提示词；`template` 不扩写），再每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 1，共用同一提示词），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑（B2-0005 §3） |
 | `bead_bus2.art_select` | 凭证据重选，不新增生图 |
 | `bead_bus2.level_make` | 编排根（参数 `artwork`、`spec`、`seed?`、`candidates`、`count`、`on_unreachable?`）：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |

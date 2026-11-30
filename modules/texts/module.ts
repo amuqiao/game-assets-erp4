@@ -1,4 +1,4 @@
-// The texts module (ADR-0042, ADR-0012 §1): the text-generation child Job `texts.generate`, its providers and each
+// The texts module (ADR-0019 §8–§15, ADR-0012 §1): the text-generation child Job `texts.generate`, its providers and each
 // game's provider setting. Depends on `jobs` (it runs on the engine with the platform leaf contract `guard` /
 // `deadline_ms` / `signal` and the root admission hook). No other module depends on it: games submit it as a child by
 // type name. The host binds it to the process's options before building it (`textsModuleWith`): the OpenAI account

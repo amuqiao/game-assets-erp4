@@ -1,4 +1,4 @@
-// 扩写的场景计划（B2-0016 §3.1、§3.3）：每层物体数表与计划的 zod schema。同一份 zod 定义两处用——`z.toJSONSchema`
+// 扩写的场景计划（B2-0005 §3.4.1、§3.4.3）：每层物体数表与计划的 zod schema。同一份 zod 定义两处用——`z.toJSONSchema`
 // 生成 `texts.generate` 的 `output.schema`（OpenAI strict：全部字段 required、`additionalProperties: false`，不用
 // `maxLength` / `uniqueItems`），游戏侧再用它解析扩写结果；strict 管不到的规则在 `validate.ts`（V1–V6）。
 import { z } from "@erp4/sdk";
@@ -25,7 +25,7 @@ export const OBJECT_SIZES = ["huge", "large", "medium"] as const;
 
 type Range = readonly [number, number];
 
-/** 每层物体数（暂定，B2-0016 §3.1）：铺满按「物体少而大」，随尺寸略增；17×18 只有一个前景主体。 */
+/** 每层物体数（暂定，B2-0005 §3.4.1）：铺满按「物体少而大」，随尺寸略增；17×18 只有一个前景主体。 */
 export const OBJECT_COUNTS: Readonly<Record<SizeKey, Partial<Record<Layer, Range>>>> = {
   s17x18: { foreground: [1, 1] },
   s24x28: { background: [2, 3], midground: [1, 2], foreground: [1, 2] },

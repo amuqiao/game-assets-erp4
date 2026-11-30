@@ -1,4 +1,4 @@
-// The execution of texts.generate (ADR-0042 §3–§4, §7) with a scripted adapter: the frozen model is used, the attempt
+// The execution of texts.generate (ADR-0019 §10, §13) with a scripted adapter: the frozen model is used, the attempt
 // is guarded first, the deadline gate refuses what would not fit one request, every outcome maps to its code (the
 // detail never carries the model's text), JSON output is parsed, and the log keeps no message, schema or output text.
 import { Writable } from "node:stream";

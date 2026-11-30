@@ -1,4 +1,4 @@
-// 提示词策略（B2-0016 §2–§4、§9）：策略输入（P 按 R43、构图按尺寸、物体数表）；计划 schema（五尺寸，OpenAI strict 的
+// 提示词策略（B2-0005 §3.3–§3.5、§3.11）：策略输入（P 按 R43、构图按尺寸、物体数表）；计划 schema（五尺寸，OpenAI strict 的
 // 要求）；V1–V6 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、禁词不出现）；扩写请求（不带
 // temperature / top_p、修正轮带原因）；`template` 与搬迁前的输出逐字节一致；以及 `art_generate` 的扩写编排：扩写 →
 // 生图 → 落件、`expand_1` 不合格 → `expand_2`、两轮都不合格不买图、扩写失败不买图。
@@ -253,7 +253,7 @@ describe("expansion request", () => {
     if (request === null) throw new Error("llm_expand must expand");
     expect(request.messages.map((m) => m.role)).toEqual(["system", "user"]);
     expect(request.output).toEqual({ kind: "JSON", name: "bead_scene_plan", schema: planJsonSchema(S38) });
-    // gpt-6-luna refuses temperature / top_p unless effort is none (ADR-0042 §5): neither is sent.
+    // gpt-6-luna refuses temperature / top_p unless effort is none (ADR-0019 §11): neither is sent.
     expect(request).not.toHaveProperty("temperature");
     expect(request).not.toHaveProperty("top_p");
     expect(request.reasoning_effort).not.toBe("none");

@@ -1,4 +1,4 @@
-// texts.generate on a real engine with the fake provider (ADR-0042 §8): the provider check at root admission
+// texts.generate on a real engine with the fake provider (ADR-0019 §14): the provider check at root admission
 // (`validate_only` too) and the frozen basis inherited by the child; the request's knobs checked at the child's
 // admission against the frozen model (gpt-6-luna: temperature only with effort none); a successful result with its
 // usage; a refusal and a manual retry that requests again; unusable output; a cancel aborting the request in flight.

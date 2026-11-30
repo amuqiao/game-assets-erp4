@@ -1,4 +1,4 @@
-// The text providers and their models (ADR-0042 §5): a dictionary in code, no prices (first version is not charged).
+// The text providers and their models (ADR-0019 §11): a dictionary in code, no prices (first version is not charged).
 // The first model of a provider is its default. Capabilities are what was measured: `gpt-6-luna` takes `temperature` /
 // `top_p` only with `reasoning.effort = none` (主 agent 实测 2026-11-30); unmeasured ones allow nothing extra.
 

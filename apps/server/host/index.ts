@@ -147,7 +147,7 @@ function withImages(module: HostModule, images: ImagesModuleOptions): HostModule
   return module.module.name === "images" ? { ...module, module: imagesModuleWith(images) } : module;
 }
 
-/** The texts module bound to the process's options (ADR-0042 §5: the module reads no environment variable). */
+/** The texts module bound to the process's options (ADR-0019 §11: the module reads no environment variable). */
 function withTexts(module: HostModule, texts: TextsModuleOptions): HostModule {
   return module.module.name === "texts" ? { ...module, module: textsModuleWith(texts) } : module;
 }

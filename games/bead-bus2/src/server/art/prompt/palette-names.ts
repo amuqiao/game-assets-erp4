@@ -1,4 +1,4 @@
-// 调色板英文名（B2-0016 §3.1）：扩写请求与最终提示词里的颜色名，与 `PALETTE` 的单字母键一一对应。
+// 调色板英文名（B2-0005 §3.4.1）：扩写请求与最终提示词里的颜色名，与 `PALETTE` 的单字母键一一对应。
 import { PALETTE } from "../../../shared/palette.ts";
 import type { PromptColor } from "./types.ts";
 

@@ -1,8 +1,8 @@
-// The texts resources (ADR-0042 §6, ADR-0040 §1.6, §2.4a), defined once: the response schema of X1 / X2 and the enum of
+// The texts resources (ADR-0019 §12, ADR-0040 §1.6, §2.4a), defined once: the response schema of X1 / X2 and the enum of
 // providers. Declarations only: the OpenAPI document and request validation are generated from them.
 import { z } from "zod";
 
-/** Built-in provider adapters (ADR-0042 §5): `FAKE` is free and deterministic, for tests and development. */
+/** Built-in provider adapters (ADR-0019 §11): `FAKE` is free and deterministic, for tests and development. */
 export const TEXT_PROVIDERS = ["OPENAI", "FAKE"] as const;
 export type TextProvider = (typeof TEXT_PROVIDERS)[number];
 

@@ -1,4 +1,4 @@
-// The OpenAI adapter (ADR-0042 §5): the Responses API through the platform's client (`@erp4/platform/openai`: no
+// The OpenAI adapter (ADR-0019 §11): the Responses API through the platform's client (`@erp4/platform/openai`: no
 // OPENAI_* variable read, no SDK retries, `fetch` per request), one non-streaming request with `store: false`, the
 // output format as `text.format` (`json_schema`, `strict: true`, or plain text), `reasoning.effort`, `temperature` and
 // `top_p` only when the caller set them (admission already checked them against the model). The response is parsed by
@@ -40,7 +40,7 @@ export function usageOf(raw: unknown): TextUsage | null {
   };
 }
 
-/** The request body (ADR-0042 §5). */
+/** The request body (ADR-0019 §11). */
 export function requestBody(request: TextRequest): OpenAI.Responses.ResponseCreateParamsNonStreaming {
   const format: OpenAI.Responses.ResponseFormatTextConfig =
     request.output.kind === "JSON"

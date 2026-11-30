@@ -12,7 +12,7 @@
 | `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、类型 `ImagesModuleOptions`、`Failpoint`（`OpenAIAccount` 在 `@erp4/platform/openai`） | 只有 host 与本模块测试 |
 | `@erp4/mod-images/tables` | `images` schema 的表 | 只有迁移 |
 
-依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器；客户端构造与错误分类在 `@erp4/platform/openai`，与 `texts` 共用，ADR-0042 §1）。
+依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器；客户端构造与错误分类在 `@erp4/platform/openai`，与 `texts` 共用，ADR-0019 §8）。
 
 **进程选项**（主 agent 裁决）：模块不读环境变量。host 构建时注入 `ImagesModuleOptions`：`openai: { apiKey, baseUrl } | null`（来自平台配置 `ERP4_OPENAI_API_KEY` / `ERP4_OPENAI_BASE_URL`，`apps/server/host/process.ts` 的 `openaiAccount`），`configured` 只看它是否为 null；`sends` 是本进程的在途发送表（worker 停机时先 `sends.stop(IMAGE_PROVIDER_TIMEOUT_MS)` 再关引擎）。测试另可注入 `providers`（脚本化的假供应商）、`failpoint`（崩溃窗口暂停点）、`delay`、`now`（与引擎同一个测试时钟）。
 

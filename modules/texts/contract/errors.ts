@@ -1,4 +1,4 @@
-// Error codes of the texts module (ADR-0042 §4, ADR-0040 §2.4a): problem codes of its endpoints and of Job admission,
+// Error codes of the texts module (ADR-0019 §10, ADR-0040 §2.4a): problem codes of its endpoints and of Job admission,
 // and the failure codes of `texts.generate` (status null). TEXT_PROVIDER_NOT_CONFIGURED serves both: 422 on X2 and
 // at admission, and the failure of an execution whose account is gone. JOB_TIMEOUT and JOB_CANCELED are the engine's.
 import { defineErrors } from "@erp4/platform";
