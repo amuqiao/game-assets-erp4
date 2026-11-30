@@ -47,6 +47,7 @@ beforeAll(async () => {
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
     images: { openai: null, sends: createImageSends() },
+    texts: { openai: null },
   });
   await host.engine.connect();
   await syncProducts(host, { database, logger } as Parameters<typeof syncProducts>[1]);

@@ -3,6 +3,7 @@
 // engine with the platform leaf contract `guard` / `recordCost` / `deadline_ms`; the cleanup reads `inputHolders` and
 // `readJob`; the daily per-game cleanup is a maintenance Job with its system schedule). The host binds it to the process's options before building it (`imagesModuleWith`): the OpenAI account
 // from the platform configuration (the module reads no environment variable) and the process's in-flight sends.
+
 import {
   AppError,
   type Audit,
@@ -14,6 +15,7 @@ import {
   type ObjectStorage,
   sha256Hex,
 } from "@erp4/platform";
+import type { OpenAIAccount } from "@erp4/platform/openai";
 import { type CleanupDeps, purgeExpiredImages } from "./application/cleanup.ts";
 import {
   type EvidenceDeps,
@@ -31,7 +33,7 @@ import { IMAGES_MODULE_ID, type ImagesService } from "./contract/index.ts";
 import type { ProviderId } from "./domain/models.ts";
 import { createFakeProvider } from "./infrastructure/fake-provider.ts";
 import { callStore, evidenceStore, settingsStore } from "./infrastructure/images-store.ts";
-import { createOpenAIProvider, type OpenAIAccount } from "./infrastructure/openai-provider.ts";
+import { createOpenAIProvider } from "./infrastructure/openai-provider.ts";
 import { pngSize } from "./infrastructure/png.ts";
 import { imageProviderChecker } from "./interface/config-checker.ts";
 import { imagesJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
@@ -41,7 +43,6 @@ export { type CleanupReport, purgeExpiredImages } from "./application/cleanup.ts
 export type { Failpoint } from "./application/generate.ts";
 export { createImageSends, type ImageSends, type ImageSendsOptions } from "./application/sends.ts";
 export { createFakeProvider, type FakeAction, type FakeProviderOptions } from "./infrastructure/fake-provider.ts";
-export type { OpenAIAccount } from "./infrastructure/openai-provider.ts";
 
 /** What the host binds the module to (one value per process). */
 export interface ImagesModuleOptions {

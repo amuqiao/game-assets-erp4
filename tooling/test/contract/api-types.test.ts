@@ -63,6 +63,7 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "/api/games/{game_id}/schedules/{schedule_id}:resume"
     | "/api/games/{game_id}/schedules/{schedule_id}:trigger"
     | "/api/games/{game_id}/schedules/{schedule_id}/runs"
+    | "/api/games/{game_id}/text-settings"
     | "/api/games/{game_id}/trash-entries"
     | "/api/games/{game_id}/trash-entries:batch-restore"
     | "/api/games/{game_id}/trash-entries:batch-purge"

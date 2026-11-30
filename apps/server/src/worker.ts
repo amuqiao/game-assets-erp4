@@ -22,6 +22,7 @@ const host = assembleHost({
     computeThreads: jobsSettings(parts.config).compute_threads,
   },
   images: { openai: openaiAccount(parts.config.platform), sends },
+  texts: { openai: openaiAccount(parts.config.platform) },
 });
 const { engine } = host;
 await syncProducts(host, parts);

@@ -4,17 +4,14 @@
 // test builds the adapter first and starts msw after it, so each one also proves `fetch` is looked up per request:
 // an SDK holding the `fetch` it saw at construction would bypass the interception (and msw refuses what it does not
 // handle, so nothing leaves the process).
+
+import { CUSTOM_HEADERS_VARIABLE, classifyOpenAIError, createOpenAIClient } from "@erp4/platform/openai";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { solidPng } from "../../infrastructure/fake-provider.ts";
-import {
-  CUSTOM_HEADERS_VARIABLE,
-  classifyError,
-  createOpenAIClient,
-  createOpenAIProvider,
-} from "../../infrastructure/openai-provider.ts";
+import { createOpenAIProvider } from "../../infrastructure/openai-provider.ts";
 import { pngSize } from "../../infrastructure/png.ts";
 
 const account = { apiKey: "sk-test-erp4", baseUrl: "https://images.test/v1" };
@@ -97,7 +94,7 @@ test("OPENAI_CUSTOM_HEADERS refuses construction", () => {
 });
 
 test("the SDK never retries: one request for a 500, a 408 and a network error", async () => {
-  const client = createOpenAIClient(account, {});
+  const client = createOpenAIClient(account, { timeoutMs: 1_000 }, {});
   expect(client.maxRetries).toBe(0);
   const cases: [() => Response, unknown][] = [
     [() => json({ error: { message: "boom" } }, 500), { kind: "UNKNOWN", cause: "SERVER", status: 500 }],
@@ -138,11 +135,15 @@ describe("responses are parsed, not trusted", () => {
 });
 
 test("the two abort kinds are told apart, both unknown", () => {
-  expect(classifyError(new OpenAI.APIConnectionTimeoutError())).toEqual({
+  expect(classifyOpenAIError(new OpenAI.APIConnectionTimeoutError())).toEqual({
     kind: "UNKNOWN",
     cause: "TIMEOUT",
     status: null,
   });
-  expect(classifyError(new OpenAI.APIUserAbortError())).toEqual({ kind: "UNKNOWN", cause: "ABORTED", status: null });
-  expect(classifyError(new OpenAI.APIConnectionError({ message: "reset" }))).toMatchObject({ cause: "NETWORK" });
+  expect(classifyOpenAIError(new OpenAI.APIUserAbortError())).toEqual({
+    kind: "UNKNOWN",
+    cause: "ABORTED",
+    status: null,
+  });
+  expect(classifyOpenAIError(new OpenAI.APIConnectionError({ message: "reset" }))).toMatchObject({ cause: "NETWORK" });
 });

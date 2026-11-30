@@ -24,6 +24,7 @@
     "@erp4/mod-play": "workspace:*",
     "@erp4/mod-production": "workspace:*",
     "@erp4/mod-schedules": "workspace:*",
+    "@erp4/mod-texts": "workspace:*",
     "@erp4/mod-trash": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/sdk": "workspace:*",

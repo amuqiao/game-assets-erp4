@@ -130,6 +130,7 @@ export async function openAlbumsHarness(
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
     images: { openai: null, sends: createImageSends() },
+    texts: { openai: null },
     games: options.games ?? [shelfGame()],
   });
   if (options.worker === true) await host.engine.launchWorker();

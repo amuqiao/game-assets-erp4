@@ -16,6 +16,7 @@ const host = assembleHost({
   settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
   engine: { databaseUrl, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
   images: { openai: null, sends: createImageSends() },
+  texts: { openai: null },
 });
 await host.engine.launchWorker();
 process.stdout.write("READY\n");
