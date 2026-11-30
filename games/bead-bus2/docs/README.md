@@ -64,10 +64,10 @@
 | `src/server/art/pipeline.ts`、`admission.ts`、`jobs.ts`、`report.ts` | 改 | 两套构图（17×18 去背景留空、其余铺满取中心）、多切法切格、颜色数超区间才合并（删每色下限并色）；准入去掉曲线行；`art_generate` 参数改为 `size`（不再有 `colors`，R28） | P1 已完成（含 R36 `candidates`） |
 | `src/server/make/`（`run.ts`、`admit.ts`、`pick.ts`、`report.ts`） | 改 | 骨架（波、子 Job、精测、挑选）复用；子 Job 改为一候选一个（R35）；准入改为特征 + 车队 + 规格；挑选改用损失；报告加加难轨迹 | P1 已完成 |
 | `src/server/search/climb.ts`、`tasks.ts` | 重写 | 改为剥洋葱构造 + 受控加难；Job `level_search` → `level_build`（LEAF，一候选一子 Job，R35） | P1 已完成 |
-| `src/shared/solver/players.ts` | 新增 | 难度模型：L1 / L2 同一族的策略与对局（可见键策略缓存、公共随机数子流、逐局胜负、只用 D = 5 表提前判负、P2 信念局面前瞻）、L3 确定化搜索与 L3ᶠ（[B2-0009](adr/0009-solver.md) §3.1–§3.2） | 未开始 |
-| `src/shared/solver/readings.ts`（难度模型） | 改 | 快档改为见证复核 + 盲发 + 车位余量单点判定（`dockFeasible`）+ L2；精测加 L1、L2 各 512 局、致命率、陷阱深度、`p_greedy`（诊断）；删 `greedyAtLeast` | 未开始 |
-| `src/shared/spec/`、`src/shared/harden/`（难度模型） | 改 | 规格只认 `l2_win_rate` 目标、`dock_slack_min` 约束、删 `p_greedy_min` 与 `weights`；目标点从 `[lo + ε, hi − ε]` 抽 0.01 整数倍；损失带容差 ε；效应表改 L2；[B2-0007](adr/0007-generation.md) §6 的状态机（成对比较、锚点耐心、加测 192 局新局、偏难结束、最好状态）；预设重写（`hard`、`mixed-hard`） | 未开始 |
-| `src/shared/level/attributes.ts`、`src/shared/tiers.ts`、`src/server/make/`（难度模型） | 改 | 属性增删（[B2-0003](adr/0003-level-format-and-witness.md) §4）、阶梯改用 L2 胜率；精测与挑选按新读数；深测入口（`level_measure` 可选深测） | 未开始 |
+| `src/shared/solver/players.ts` | 新增 | 难度模型：L1 / L2 同一族的策略与对局（可见键策略缓存、公共随机数子流、逐局胜负、只用 D = 5 表提前判负、P2 信念局面前瞻）、L3 确定化搜索与 L3ᶠ（[B2-0009](adr/0009-solver.md) §3.1–§3.2） | P1.6 已完成（L3 在 `deep.ts`；P2 信念局面只预留了 `Lookahead` 接口） |
+| `src/shared/solver/readings.ts`（难度模型） | 改 | 快档改为见证复核 + 盲发 + 车位余量单点判定（`dockFeasible`）+ L2；精测加 L1、L2 各 512 局、致命率、陷阱深度、`p_greedy`（诊断）；删 `greedyAtLeast` | P1.6 已完成 |
+| `src/shared/spec/`、`src/shared/harden/`（难度模型） | 改 | 规格只认 `l2_win_rate` 目标、`dock_slack_min` 约束、删 `p_greedy_min` 与 `weights`；目标点从 `[lo + ε, hi − ε]` 抽 0.01 整数倍；损失带容差 ε；效应表改 L2；[B2-0007](adr/0007-generation.md) §6 的状态机（成对比较、锚点耐心、加测 192 局新局、偏难结束、最好状态）；预设重写（`hard`、`mixed-hard`） | P1.6 已完成 |
+| `src/shared/level/attributes.ts`、`src/shared/tiers.ts`、`src/server/make/`（难度模型） | 改 | 属性增删（[B2-0003](adr/0003-level-format-and-witness.md) §4）、阶梯改用 L2 胜率；精测与挑选按新读数；深测入口（`level_measure` 可选深测） | P1.6 已完成；基准脚本在 `research/assets/difficulty-bench/`，校准（B2-0014 §5）未做 |
 | `src/server/export/levels.ts` | 改 | 清单 `@2`、机制字段与向量；新增先教后用、教学构成、机制有效、节奏校验 | P1 只做最小适配（★ 属性、内嵌画作按 N 现算合并后比对、清单 `size` / `spec_key`）；清单 `@2` 与十项校验属 P3 |
 | `src/server/theme.ts` | 复用 | 主题件不变 | P1 已完成 |
 | `module.ts`、`src/server/job-schemas.ts` | 改 | 关卡属性全表、默认阶梯（含教学档）、规格预设、Job 参数、分配算子曲线 | P1 已完成（机制相关的规格预设在 P1 报未实现） |

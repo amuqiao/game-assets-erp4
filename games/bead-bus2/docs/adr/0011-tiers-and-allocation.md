@@ -1,6 +1,6 @@
 # B2-0011：产品档位与册位分配
 
-- 状态：草稿 v2（P1 已实现：默认阶梯 `src/shared/tiers.ts`、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`；阶梯条件按 R37 改用 L2 胜率，待实现）
+- 状态：草稿 v2（已实现：默认阶梯 `src/shared/tiers.ts`（P1.6 起按 R37 用 L2 胜率）、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`）
 - 日期：2026-12-01
 
 ## 结论
@@ -25,7 +25,8 @@
 | `intro` | 入门 | `l2_win_rate` ∈ [0.775, 1] 且 `mech_total = 0` |
 
 - **定档只用 L2 胜率**（规格的唯一目标，R37）与机制计数，所有尺寸共用一组阈值；错误成本、信息代价、结构读数与规模量只记录，不进阶梯。阈值取在规格预设区间之间空档的中点（`hard` [0.25, 0.45] 与 `regular` [0.50, 0.75] 之间取 0.475，`regular` 与 `easy` [0.80, 0.95] 之间取 0.775）；区间按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 改写后阈值同步改。
-- **区间开闭**：`l2_win_rate` 存三位小数（[B2-0003](0003-level-format-and-witness.md) §4），阶梯的 RANGE 一律左闭右开 `[lo, hi)`，最上一档右端取 1 且闭合，相邻档首尾相接、不留缝也不重叠。
+- **区间开闭**：`l2_win_rate` 存三位小数（[B2-0003](0003-level-format-and-witness.md) §4），阶梯的 RANGE 一律左闭右开 `[lo, hi)`，最上一档右端取 1 且闭合，相邻档首尾相接、不留缝也不重叠。平台 RANGE 两端都闭（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §3），所以 `[lo, hi)` 写成 `{ min: lo, max: hi − 0.001 }`，在三位小数的值上二者等价（单元测试逐个 0.001 验证每个值恰落一档）。
+- **阈值由预设推出**：代码按 `hard`、`regular`、`easy` 预设区间的空档中点算阈值（`TIER_THRESHOLDS`），预设区间改写后阈值自动跟着改。
 - L2 胜率是模拟玩家的排序信号，不是真人通关率（RS-07 §5）：阈值只表达「相对多难」，真人数据到了再在工作台按通关率重切。
 - 都不满足为 `UNGRADED`；`l2_win_rate` 缺失的关条件不成立，自然落 `UNGRADED`。
 - 阶梯阈值是**校准超参数**：试玩后在工作台改阶梯、先试算看各档件数变化，确认后保存；稳定后回写代码默认（`default_grades`）。

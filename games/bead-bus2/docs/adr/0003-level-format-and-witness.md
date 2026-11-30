@@ -89,12 +89,12 @@
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
 | 难度 | `l2_win_rate` | DECIMAL（0–1，三位小数，可选） | L2 普通玩家胜率（精测 512 局的估计，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §1.1） |
-| | `l2_games` | INTEGER | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
+| | `l2_games` | INTEGER（可选，与 `l2_win_rate` 同在） | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
 | | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
 | | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |
 | | `l2_step_error` | DECIMAL（0–1，可选） | 每步失误率 `1 − l2_win_rate^(1 / decisions)`，诊断 |
 | 错误成本 | `fatal_share` | DECIMAL（0–1，可选） | 决策点上致命发车的平均占比（= 1 − 安全占比） |
-| | `trap_depth`、`trap_depth_max` | INTEGER（可选） | 致命一步之后到卡死的步数（中位数、最大值）；没有致命发车不写 |
+| | `trap_depth`、`trap_depth_max` | INTEGER（可选） | 致命一步之后到卡死的步数（下中位数、最大值）；没有致命发车不写 |
 | 结构 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写；`dock_slack_min` 约束的依据 |
 | | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
 | | `p_rand`、`p_greedy` | DECIMAL（0–1，可选） | 随机胜率、可见贪心胜率（诊断） |

@@ -59,7 +59,7 @@
 | 未知比例（预算用完的求解类读数占比） | 预设 × 指标 |
 | 多样性：同一画作 × 规格的命中关之间，车序的 Kendall 距离均值；加难轨迹的操作构成 | 预设 × 规格 |
 
-报告写进 `test/perf/` 的输出文件与本篇「基准记录」一节（只记结论与数字，不贴原始输出）。
+报告由基准脚本 [research/assets/difficulty-bench/](../research/assets/difficulty-bench/README.md) 产出（`target` 模式对应本表，`natural` 模式对应 §5 第 ①–③、⑤ 步），性能门槛另由 `test/perf/solver.test.ts` 判；结论与数字写进本篇「基准记录」一节（不贴原始输出）。
 
 ### 4. 性能门槛（perf，主 agent 单独运行；暂定，首轮基准后修订一次）
 
