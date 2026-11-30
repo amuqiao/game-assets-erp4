@@ -93,27 +93,25 @@ describe("products", () => {
     expect(theme.sources).toBeUndefined();
   });
 
-  test("artwork (B2-0005 §5): a palette PNG from a theme, with its target row and tier", () => {
+  test("artwork (B2-0005 §6): a palette PNG from a theme, with its source kind, preset size and measured counts", () => {
     expect(attributeNames(artwork)).toEqual([
+      "source_kind",
       "title",
-      "row_key",
-      "tier",
+      "size",
       "width",
       "height",
       "beads",
       "colors",
+      "accent_colors",
       "min_color_beads",
+      "fidelity",
     ]);
     expect(artwork.sources).toEqual([{ role: "theme", title: "主题", product: "theme", required: true }]);
     expect(artwork.media).toEqual({ content: ["image/png"], report: ["application/vnd.erp4.report+json"] });
-    const rowKey = artwork.attributes.find((a) => a.name === "row_key");
-    expect(rowKey?.enum_values?.map((v) => v.value)).toEqual(CURVE_ROWS.map((r) => r.key));
-    const tier = artwork.attributes.find((a) => a.name === "tier");
-    expect(tier?.enum_values).toEqual([
-      { value: "intro", title: "入门" },
-      { value: "casual", title: "休闲" },
-      { value: "challenge", title: "挑战" },
-    ]);
+    const size = artwork.attributes.find((a) => a.name === "size");
+    expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
+    const source = artwork.attributes.find((a) => a.name === "source_kind");
+    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
   });
 
   test("level (B2-0008 §4): quantities, readings and outcome; the key facts; min_docks and states optional", () => {
@@ -207,20 +205,23 @@ describe("jobs", () => {
       steps: [{ key: "assess", title: "评估候选图" }],
       errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
     });
-    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "row_key"]);
+    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size"]);
     expect(artSelect).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
       errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
     });
-    expect(artSelect.params.safeParse({ theme: "t", evidence: ["e1", "e2", "e3"], row_key: "p1" }).success).toBe(false);
+    expect(artSelect.params.safeParse({ theme: "t", evidence: ["e1", "e2", "e3"], size: "s17x18" }).success).toBe(
+      false,
+    );
+    expect(artGenerate.params.safeParse({ theme: "t", size: "s20x20" }).success).toBe(false);
     expect(themeRecord.params.parse({ title: "红苹果", subject_en: "a red apple" })).toEqual({
       title: "红苹果",
       subject_en: "a red apple",
     });
   });
 
-  test("every parameter has a Chinese title, item and evidence references are tagged, row keys are titled", () => {
+  test("every parameter has a Chinese title, item and evidence references are tagged, preset sizes are titled", () => {
     for (const job of beadBus2Game.jobs) {
       const schema = jsonSchemaOf(job.params) as { properties: Record<string, { title?: string }> };
       for (const [name, property] of Object.entries(schema.properties))
@@ -231,13 +232,16 @@ describe("jobs", () => {
     const make = jsonSchemaOf(levelMake.params) as { properties: Record<string, Record<string, unknown>> };
     expect(make.properties.artwork?.["x-ref"]).toEqual({ kind: "ITEM", product: "artwork" });
     const select = jsonSchemaOf(artSelect.params) as {
-      properties: { theme: Record<string, unknown>; evidence: { items: Record<string, unknown> }; row_key: unknown };
+      properties: { theme: Record<string, unknown>; evidence: { items: Record<string, unknown> }; size: unknown };
     };
     expect(select.properties.theme["x-ref"]).toEqual({ kind: "ITEM", product: "theme" });
     expect(select.properties.evidence.items["x-ref"]).toEqual({ kind: "EVIDENCE" });
-    expect(select.properties.row_key).toMatchObject({
+    expect(select.properties.size).toMatchObject({
       type: "string",
-      oneOf: expect.arrayContaining([expect.objectContaining({ const: "p1", title: "p1：入门，10–12 车，3 色" })]),
+      oneOf: expect.arrayContaining([
+        expect.objectContaining({ const: "s17x18", title: "17×18，单主体留空，2–4 色" }),
+        expect.objectContaining({ const: "s38x52", title: "38×52，铺满场景，10–20 色" }),
+      ]),
     });
   });
 

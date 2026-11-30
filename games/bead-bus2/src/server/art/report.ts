@@ -1,9 +1,9 @@
-// 画作报告（B2-0005 §5，`ReportDocument`）：每张候选一节——背景主导色与纯色比例、被排除的近背景调色板色、主体占比、
-// 各长边的珠子数与颜色数、合并了哪些颜色（谁并入谁、色差）、准入逐条；最后写选中哪张及理由。
+// 画作报告（B2-0005 §4，`ReportDocument`）：预设与颜色区间；每张候选一节——背景或取景、各切法与一致率、选用切法、
+// 合并明细（每轮的一对、ΔE、接触率、代价、改动格数、保真分）、点缀色清单、准入逐条；最后写选中哪张及理由。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
-import { type CurveRowSpec, rowBeads, rowTitle } from "../../shared/curve.ts";
 import { paletteColor } from "../../shared/palette.ts";
 import type { Assessment } from "./pipeline.ts";
+import { type ArtSize, artSizeTitle } from "./sizes.ts";
 
 export interface CandidateReport {
   /** 候选名，如「候选 1」。 */
@@ -14,61 +14,83 @@ export interface CandidateReport {
 }
 
 const percent = (v: number) => Math.round(v * 1000) / 10;
+const round2 = (v: number) => Math.round(v * 100) / 100;
 const colorName = (key: string) => `${paletteColor(key).title}（${key}）`;
-const REASON = { FEW_BEADS: "少于最少座位", TOO_MANY_COLORS: "超过颜色上限" } as const;
+const shiftText = ([dx, dy]: readonly [number, number]) =>
+  dx === 0 && dy === 0 ? "不平移" : `横 ${dx > 0 ? "+" : ""}${dx}/3 格、纵 ${dy > 0 ? "+" : ""}${dy}/3 格`;
 
 function candidateSection({ name, evidence_id, assessment: a }: CandidateReport): ReportBlock {
   const blocks: ReportBlock[] = [{ kind: "METRIC", label: "证据", value: evidence_id }];
   if (a.background !== null) {
-    blocks.push({ kind: "METRIC", label: "背景主导色", value: a.background.hex ?? "透明" });
-    blocks.push({ kind: "METRIC", label: "边缘纯色比例", value: percent(a.background.purity), unit: "%" });
+    blocks.push({ kind: "METRIC", label: "四边主导色", value: a.background.hex ?? "透明" });
+    blocks.push({ kind: "METRIC", label: "边缘同色比例", value: percent(a.background.purity), unit: "%" });
+  }
+  if (a.composition === "SUBJECT" && a.background !== null)
     blocks.push({
       kind: "LIST",
       title: "不参与映射的近背景调色板色",
       entries: a.excluded.length === 0 ? ["无"] : a.excluded.map(colorName),
     });
-  }
   if (a.subject_share !== null)
     blocks.push({ kind: "METRIC", label: "主体占比", value: percent(a.subject_share), unit: "%" });
-  if (a.sizes.length > 0)
+  if (a.frame !== null)
+    blocks.push({
+      kind: "METRIC",
+      label: a.composition === "SUBJECT" ? "取景（主体包围盒扩到预设宽高比）" : "取景（中心最大裁切框）",
+      value: `${round2(a.frame.w)}×${round2(a.frame.h)} 像素，左上 (${round2(a.frame.x)}, ${round2(a.frame.y)})`,
+    });
+  if (a.cuts.length > 0)
     blocks.push({
       kind: "TABLE",
-      title: "各长边",
+      title: "切法",
       columns: [
-        { key: "side", label: "长边" },
-        { key: "size", label: "网格" },
+        { key: "shift", label: "亚格平移" },
+        { key: "agreement", label: "像素一致率（%）" },
         { key: "beads", label: "珠子数" },
         { key: "colors", label: "颜色数" },
-        { key: "in_range", label: "珠子数在区间" },
       ],
-      rows: a.sizes.map((s) => ({
-        side: s.side,
-        size: `${s.width}×${s.height}`,
-        beads: s.beads ?? "切不出",
-        colors: s.colors ?? "—",
-        in_range: s.in_range ? "是" : "否",
+      rows: a.cuts.map((c) => ({
+        shift: shiftText(c.shift),
+        agreement: percent(c.agreement),
+        beads: c.beads,
+        colors: c.colors,
       })),
     });
   if (a.chosen !== null) {
-    blocks.push({ kind: "METRIC", label: "选用长边", value: a.chosen.side, unit: "格" });
-    blocks.push({ kind: "METRIC", label: "保真分（像素一致率）", value: percent(a.chosen.agreement), unit: "%" });
+    blocks.push({ kind: "METRIC", label: "选用切法", value: shiftText(a.chosen.shift) });
+    blocks.push({ kind: "METRIC", label: "量化后颜色数", value: a.chosen.quantized_colors });
+    blocks.push({ kind: "METRIC", label: "保真分（规整后像素一致率）", value: percent(a.chosen.fidelity), unit: "%" });
     blocks.push({
       kind: "TABLE",
-      title: "颜色合并",
+      title: "颜色合并（色差 × 边界惩罚）",
       columns: [
+        { key: "pair", label: "一对" },
         { key: "from", label: "并掉" },
         { key: "into", label: "并入" },
-        { key: "beads", label: "珠子数" },
         { key: "delta", label: "色差" },
-        { key: "reason", label: "原因" },
+        { key: "r", label: "接触率" },
+        { key: "cost", label: "代价" },
+        { key: "changed", label: "改动格数" },
+        { key: "colors", label: "合并后颜色数" },
+        { key: "fidelity", label: "逐格保真（%）" },
       ],
       rows: a.chosen.merges.map((m) => ({
+        pair: m.pair.map(colorName).join(" / "),
         from: colorName(m.from),
         into: colorName(m.into),
-        beads: m.beads,
-        delta: m.delta,
-        reason: REASON[m.reason],
+        delta: round2(m.deltaE),
+        r: round2(m.r),
+        cost: round2(m.cost),
+        changed: m.changedCells,
+        colors: m.colors,
+        fidelity: percent(m.fidelity),
       })),
+    });
+    blocks.push({
+      kind: "LIST",
+      title: "点缀色（珠子数少于 Smax）",
+      entries:
+        a.chosen.accents.length === 0 ? ["无"] : a.chosen.accents.map((c) => `${colorName(c.key)} ${c.beads} 颗`),
     });
   }
   if (a.checks.length > 0)
@@ -97,24 +119,21 @@ function candidateSection({ name, evidence_id, assessment: a }: CandidateReport)
 }
 
 /** 整份报告；`chosen` 是选中候选的下标。 */
-export function artworkReport(
-  row: CurveRowSpec,
-  candidates: readonly CandidateReport[],
-  chosen: number,
-): ReportDocument {
-  const beads = rowBeads(row);
+export function artworkReport(size: ArtSize, candidates: readonly CandidateReport[], chosen: number): ReportDocument {
   const pick = candidates[chosen] as CandidateReport;
-  const pickBeads = (pick.assessment.chosen?.grid.rows.join("").replaceAll(".", "") ?? "").length;
+  const picked = pick.assessment.chosen;
+  if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
+  const colors = new Set(picked.grid.rows.join("").replaceAll(".", "")).size;
   return {
     blocks: [
-      { kind: "METRIC", label: "目标曲线行", value: rowTitle(row) },
-      { kind: "METRIC", label: "珠子区间", value: `${beads.min}–${beads.max}` },
+      { kind: "METRIC", label: "预设尺寸", value: artSizeTitle(size) },
+      { kind: "METRIC", label: "提示词颜色数", value: size.colors.max },
       ...candidates.map(candidateSection),
       {
         kind: "LIST",
         title: "选择",
         entries: [
-          `选中${pick.name}：准入通过的候选里珠子数 ${pickBeads} 离区间中心 ${(beads.min + beads.max) / 2} 最近（同距取序号小的）`,
+          `选中${pick.name}：准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一（${colors} 色，保真分 ${percent(picked.fidelity)}%）`,
         ],
       },
     ],

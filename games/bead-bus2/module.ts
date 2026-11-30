@@ -12,8 +12,10 @@ import {
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
 import {
+  ART_SIZES,
   ArtGenerateParams,
   ArtSelectParams,
+  artSizeTitle,
   executeArtSelect,
   exportLevels,
   LEVEL_COUNT,
@@ -39,19 +41,14 @@ import {
   validateThemeContent,
 } from "./src/server/index.ts";
 import {
-  ARTWORK_SHORT_SIDE_MIN,
-  CURVE_ROWS,
   DOCKS,
-  GRID_SIDE,
   high32,
   LEVEL_LIMITS,
   PALETTE,
   PALETTE_SIZE,
-  rowTitle,
   SEAT_MAX,
   STATE_LIMIT,
   splitMix64,
-  TIERS,
 } from "./src/shared/index.ts";
 
 export const BEAD_BUS2_ERRORS = defineErrors([
@@ -128,16 +125,27 @@ export const theme = defineProduct({
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
 });
 
-const ROW_VALUES = CURVE_ROWS.map((row) => ({ value: row.key, title: rowTitle(row) }));
-const TIER_VALUES = TIERS.map((tier) => ({ value: tier.id, title: tier.title }));
-const GRID_SIDE_MAX = GRID_SIDE.max;
+const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: artSizeTitle(size) }));
+const ART_SIDE_MAX = Math.max(...ART_SIZES.flatMap((size) => [size.width, size.height]));
+const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
 
-/** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按目标曲线行准入。 */
+/** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
   id: "artwork",
   title: "画作",
-  description: "调色板像素画：一像素一颗珠子，透明为空格；按目标曲线行的珠子数与颜色数准入",
+  description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
+    {
+      name: "source_kind",
+      title: "来源",
+      type: "ENUM",
+      enum_values: [
+        { value: "generated", title: "通用生图" },
+        { value: "imported", title: "外部导入" },
+      ],
+      required: true,
+      source: "GIVEN",
+    },
     {
       name: "title",
       title: "名称",
@@ -147,20 +155,28 @@ export const artwork = defineProduct({
       source: "GIVEN",
     },
     {
-      name: "row_key",
-      title: "目标曲线行",
+      name: "size",
+      title: "预设尺寸",
       type: "ENUM",
-      enum_values: ROW_VALUES,
+      enum_values: ART_SIZE_VALUES,
       required: true,
       source: "GIVEN",
       key: true,
     },
-    { name: "tier", title: "档位", type: "ENUM", enum_values: TIER_VALUES, required: true, source: "GIVEN" },
-    integer("width", "宽", ARTWORK_SHORT_SIDE_MIN, GRID_SIDE_MAX, { unit: "格" }),
-    integer("height", "高", ARTWORK_SHORT_SIDE_MIN, GRID_SIDE_MAX, { unit: "格" }),
-    integer("beads", "珠子数", 1, GRID_SIDE_MAX ** 2, { key: true }),
+    integer("width", "宽", 1, ART_SIDE_MAX, { unit: "格" }),
+    integer("height", "高", 1, ART_SIDE_MAX, { unit: "格" }),
+    integer("beads", "珠子数", 1, ART_CELLS_MAX, { key: true }),
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
-    integer("min_color_beads", "最少一色珠子数", 1, GRID_SIDE_MAX ** 2),
+    integer("accent_colors", "点缀色数", 0, PALETTE_SIZE),
+    integer("min_color_beads", "最少一色珠子数", 1, ART_CELLS_MAX),
+    {
+      name: "fidelity",
+      title: "保真分",
+      type: "DECIMAL",
+      constraints: { min: 0, max: 1 },
+      required: true,
+      source: "MEASURED",
+    },
   ],
   title_attribute: "title",
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
@@ -245,11 +261,12 @@ export const themeRecord = defineJob({
   },
 });
 
-/** 生成画作（B2-0005 §1）：并发买 2 张候选图（两个可选的生图子 Job），按目标曲线行准入，留下最合适的一张。 */
+/** 生成画作（B2-0005 §3）：并发买 2 张候选图（两个可选的生图子 Job），按预设尺寸规整与准入，留下一张。 */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
-  description: "按主题买 2 张候选图（两个可选的生图子任务），像素化后按目标曲线行准入，留下珠子数最合适的一张",
+  description:
+    "按主题与预设尺寸买 2 张候选图（两个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
@@ -265,11 +282,11 @@ export const artGenerate = defineJob({
   run: runArtGenerate,
 });
 
-/** 重选画作（B2-0005 §1）：凭已买的证据重跑管线，免费。 */
+/** 重选画作（B2-0005 §3）：凭已买的证据重跑管线，免费。 */
 export const artSelect = defineJob({
   type: "bead_bus2.art_select",
   title: "重选画作",
-  description: "凭已买的候选图证据重新像素化、准入并入库（免费，不再买图）",
+  description: "凭已买的候选图证据按预设尺寸重新像素化、规整、准入并入库（免费，不再买图）",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

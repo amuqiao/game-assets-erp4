@@ -1,5 +1,8 @@
-// 主题与画作的 Job（B2-0004、B2-0005 §1、§5）：登记主题与预设、买 2 挑 1（两个可选生图子 Job、步骤 assess、挑选、报告）、
-// 买不到与花费不明、都不准入时逐张写明、凭证据重选、原件校验与确定性。
+// 主题与画作的 Job（B2-0004、B2-0005 §1、§3、§6）：登记主题与预设、买 2 挑 1（两个可选生图子 Job、按预设尺寸的提示词与
+// 画布、步骤 assess、按「颜色数 → 保真分 → 序号」挑选、报告）、买不到与花费不明、都不准入时逐张写明、凭证据重选、原件
+// 校验（规范 PNG、尺寸、透明规则、属性一致）与确定性。
+
+import { readFileSync } from "node:fs";
 import { REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
@@ -19,6 +22,9 @@ import { evidence, failed, runLeaf, runOrchestrated, succeeded, themeInput } fro
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const reportOf = (bytes: Uint8Array | undefined) =>
   JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())) as ReportDocument;
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
+const strawberry = () => fixture("subject-strawberry-17x18.png");
 
 describe("theme", () => {
   test("theme_record writes the theme: attributes and JSON content agree, style hint optional", async () => {
@@ -52,7 +58,7 @@ describe("theme", () => {
     );
   });
 
-  test("the game declares 10–20 complete theme presets of theme_record, distinct and valid", () => {
+  test("the game declares 10–20 complete theme presets of theme_record (single subjects and scenes), distinct and valid", () => {
     expect(beadBus2Game.presets).toBe(THEME_PRESETS);
     expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(10);
     expect(THEME_PRESETS.length).toBeLessThanOrEqual(20);
@@ -70,47 +76,59 @@ describe("art_generate: buy 2 pick 1", () => {
   const run = (
     outcomes: Record<string, ReturnType<typeof succeeded>>,
     evidences: ReturnType<typeof evidence>[],
-    row = "p2",
+    size = "s17x18",
   ) =>
     runOrchestrated(
       artGenerate,
-      { row_key: row },
+      { size },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children: outcomes },
     );
 
-  test("two optional image children, one assess step, the admitted candidate nearest the row's center kept", async () => {
+  test("two optional image children, one assess step; of the admitted, the one with more colors is kept", async () => {
     const { output, submitted, steps } = await run({ candidate_1: succeeded("1"), candidate_2: succeeded("2") }, [
-      evidence("ev-1", snowman()),
-      evidence("ev-2", donut()),
+      evidence("ev-1", strawberry()),
+      evidence("ev-2", snowman()),
     ]);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
       ["candidate_1", "images.generate", false],
       ["candidate_2", "images.generate", false],
     ]);
     expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(/^a snowman\. Flat 2D icon[\s\S]*at most 4 distinct colors/),
+      prompt: expect.stringMatching(/^a snowman\. Pixel-art style flat icon[\s\S]*Use exactly 4 distinct flat colors/),
       size: "1024x1024",
       quality: "low",
     });
     expect(steps).toEqual(["assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
-    // p2 (64–80 beads, center 72): the donut's 68 beats the snowman's 66.
-    expect(item?.attributes).toEqual({
+    // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
+    expect(item?.attributes).toMatchObject({
+      source_kind: "generated",
       title: "雪人",
-      row_key: "p2",
-      tier: "intro",
-      width: 10,
-      height: 10,
-      beads: 68,
-      colors: 3,
-      min_color_beads: 8,
+      size: "s17x18",
+      width: 17,
+      height: 18,
+      colors: 4,
     });
+    expect(Object.keys(item?.attributes ?? {})).toEqual([
+      "source_kind",
+      "title",
+      "size",
+      "width",
+      "height",
+      "beads",
+      "colors",
+      "accent_colors",
+      "min_color_beads",
+      "fidelity",
+    ]);
+    expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
     expect(attributeProblems(artwork, item?.attributes ?? {})).toEqual([]);
     expect(item?.content.media_type).toBe("image/png");
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(item?.report?.media_type).toBe(REPORT_MEDIA_TYPE);
     const report = reportOf(item?.report?.bytes);
+    expect(report.blocks[0]).toEqual({ kind: "METRIC", label: "预设尺寸", value: "17×18，单主体留空，2–4 色" });
     expect(report.blocks.filter((b) => b.kind === "SECTION").map((b) => b.kind === "SECTION" && b.title)).toEqual([
       "候选 1",
       "候选 2",
@@ -118,15 +136,46 @@ describe("art_generate: buy 2 pick 1", () => {
     expect(report.blocks.at(-1)).toEqual({
       kind: "LIST",
       title: "选择",
-      entries: [expect.stringMatching(/^选中候选 2：准入通过的候选里珠子数 68 离区间中心 72 最近/)],
+      entries: [
+        expect.stringMatching(
+          /^选中候选 2：准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一（4 色，保真分 [\d.]+%）$/,
+        ),
+      ],
     });
+  });
+
+  test("a scene preset uses the scene prompt and its canvas; accent colors and merges are reported", async () => {
+    const { output, submitted } = await run(
+      { candidate_1: succeeded("1"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") },
+      [evidence("ev-1", fixture("scene-island-38x52.png"))],
+      "s38x52",
+    );
+    expect(submitted[0]?.params).toEqual({
+      prompt: expect.stringMatching(
+        /^a snowman\. Pixel-art style flat scene for a 38x52 bead grid[\s\S]*exactly 20 distinct/,
+      ),
+      size: "1024x1536",
+      quality: "low",
+    });
+    const [item] = output.items;
+    expect(item?.attributes).toMatchObject({ size: "s38x52", width: 38, height: 52, beads: 38 * 52, colors: 16 });
+    expect(item?.attributes.accent_colors).toBeGreaterThan(0);
+    expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
+    const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION");
+    const titles =
+      section?.kind === "SECTION"
+        ? section.blocks.map((b) => (b.kind === "METRIC" ? b.label : "title" in b ? b.title : undefined))
+        : [];
+    expect(titles).toEqual(
+      expect.arrayContaining(["切法", "选用切法", "颜色合并（色差 × 边界惩罚）", "点缀色（珠子数少于 Smax）", "准入"]),
+    );
   });
 
   test("an optional child failing does not stop the Job: the other candidate is used", async () => {
     const { output } = await run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: succeeded("2") }, [
       evidence("ev-2", snowman()),
     ]);
-    expect(output.items[0]?.attributes).toMatchObject({ beads: 66, colors: 4 });
+    expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
     expect(report.blocks.filter((b) => b.kind === "SECTION")).toHaveLength(1);
   });
@@ -148,14 +197,26 @@ describe("art_generate: buy 2 pick 1", () => {
 
   test("no candidate admitted: BEAD_BUS2_ARTWORK_NOT_ADMITTED, the detail naming what each one lacks", async () => {
     await expect(
-      run(
-        { candidate_1: succeeded("1"), candidate_2: succeeded("2") },
-        [evidence("ev-1", gradient()), evidence("ev-2", tiny())],
-        "p1",
-      ),
+      run({ candidate_1: succeeded("1"), candidate_2: succeeded("2") }, [
+        evidence("ev-1", gradient()),
+        evidence("ev-2", tiny()),
+      ]),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       detail: expect.stringMatching(/^候选 1（ev-1）：背景不是纯色：[^\n]*\n候选 2（ev-2）：主体太小：/),
+    });
+    // A scene preset with a cut-out subject and with too few colors.
+    await expect(
+      run(
+        { candidate_1: succeeded("1"), candidate_2: succeeded("2") },
+        [evidence("ev-1", snowman()), evidence("ev-2", fixture("scene-snowman-24x28.png"))],
+        "s38x52",
+      ),
+    ).rejects.toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: expect.stringMatching(
+        /^候选 1（ev-1）：画成了单主体留白图：[^\n]*\n候选 2（ev-2）：颜色不足：6 色，38×52 至少 10 色；/,
+      ),
     });
   });
 
@@ -163,7 +224,7 @@ describe("art_generate: buy 2 pick 1", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { row_key: "p1" },
+        { size: "s17x18" },
         {
           inputs: { theme: [themeInput()] },
           children: { candidate_1: { state: "SUCCEEDED", job_id: "j", result: {} }, candidate_2: failed("X") },
@@ -189,12 +250,12 @@ describe("art_select: pick again from bought evidence", () => {
     const evidences = [evidence("ev-1", snowman()), evidence("ev-2", donut())];
     const selected = await runLeaf(
       artSelect,
-      { evidence: ["ev-1", "ev-2"], row_key: "p2" },
+      { evidence: ["ev-1", "ev-2"], size: "s17x18" },
       { inputs: { theme: [themeInput()] }, evidence: evidences },
     );
     const generated = await runOrchestrated(
       artGenerate,
-      { row_key: "p2" },
+      { size: "s17x18" },
       {
         inputs: { theme: [themeInput()] },
         evidence: evidences,
@@ -206,23 +267,22 @@ describe("art_select: pick again from bought evidence", () => {
     expect(artSelect.paid).toBeUndefined();
   });
 
-  test("another row re-runs the pipeline for that row; evidence that is gone ends with EVIDENCE_EXPIRED", async () => {
+  test("another preset re-runs the pipeline for it; evidence that is gone ends with EVIDENCE_EXPIRED", async () => {
     const one = await runLeaf(
       artSelect,
-      { evidence: ["ev-1"], row_key: "p3" },
-      { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", snowman())] },
+      { evidence: ["ev-1"], size: "s24x28" },
+      { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", fixture("scene-snowman-24x28.png"))] },
     );
-    expect(one.items[0]?.attributes).toMatchObject({ row_key: "p3", height: 14, colors: 4, beads: 82 });
+    expect(one.items[0]?.attributes).toMatchObject({ size: "s24x28", width: 24, height: 28, beads: 672, colors: 6 });
     await expect(
-      runLeaf(artSelect, { evidence: ["ev-9"], row_key: "p3" }, { inputs: { theme: [themeInput()] } }),
+      runLeaf(artSelect, { evidence: ["ev-9"], size: "s24x28" }, { inputs: { theme: [themeInput()] } }),
     ).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });
   });
 });
 
 describe("artwork content", () => {
-  const grid = { width: 4, height: 3, rows: ["aaaa", "jjjj", "u..u"] };
-
   test("palette PNG round trip: transparent cells are empty", () => {
+    const grid = { width: 4, height: 3, rows: ["aaaa", "jjjj", "u..u"] };
     expect(readArtworkPng(artworkPng(grid))).toEqual({ grid });
   });
 
@@ -236,28 +296,59 @@ describe("artwork content", () => {
     expect(validateArtworkContent(Uint8Array.of(1), {})).toEqual([expect.stringMatching(/^PNG 无法读取/)]);
   });
 
-  test("attributes must agree with the picture and the row; admission is checked again for the row", () => {
-    const evidenceGrid = readArtworkPng(artworkPng(grid));
-    expect("grid" in evidenceGrid).toBe(true);
-    const attrs = {
-      title: "x",
-      row_key: "p1",
-      tier: "casual",
-      width: 4,
-      height: 3,
-      beads: 9,
-      colors: 3,
-      min_color_beads: 2,
+  test("the size must be a preset and match the picture; a scene has no empty cell; attributes agree", () => {
+    const scene = {
+      width: 24,
+      height: 28,
+      rows: Array.from({ length: 28 }, (_, y) => (y < 14 ? "u" : "q").repeat(24)),
     };
-    expect(validateArtworkContent(artworkPng(grid), attrs)).toEqual([
-      "属性 tier 为 casual，曲线行 p1 的档位是 intro",
-      "属性 beads 为 9，画作实际为 10",
-      "珠子数：要求 52–72，实际 10",
-      "每色珠子数：要求 ≥ 4，实际 最少 2",
-      expect.stringMatching(/^可派生：/),
+    const attrs = {
+      source_kind: "generated",
+      title: "x",
+      size: "s24x28",
+      width: 24,
+      height: 28,
+      beads: 672,
+      colors: 2,
+      accent_colors: 0,
+      min_color_beads: 336,
+      fidelity: 0.97,
+    };
+    expect(validateArtworkContent(artworkPng(scene), attrs)).toEqual([]);
+    expect(validateArtworkContent(artworkPng(scene), { ...attrs, size: "s20x20" })).toEqual([
+      "属性 size 为 s20x20，不是预设尺寸",
     ]);
-    expect(validateArtworkContent(artworkPng(grid), { ...attrs, row_key: "zz" })).toEqual([
-      "属性 row_key 为 zz，不是曲线行",
+    expect(validateArtworkContent(artworkPng(scene), { ...attrs, size: "s17x18" })).toEqual([
+      "原件 24×28，预设 s17x18 是 17×18",
     ]);
+    const holed = { ...scene, rows: [`.${"u".repeat(23)}`, ...scene.rows.slice(1)] };
+    expect(validateArtworkContent(artworkPng(holed), attrs)).toEqual([
+      "铺满构图不允许空格（透明像素），原件有 1 格",
+      "属性 beads 为 672，画作实际为 671",
+      "属性 min_color_beads 为 336，画作实际为 335",
+    ]);
+    // A color with fewer beads than Smax 24 is an accent; the counts must agree with the picture.
+    const accent = { ...scene, rows: [`j${"u".repeat(23)}`, ...scene.rows.slice(1)] };
+    expect(validateArtworkContent(artworkPng(accent), { ...attrs, colors: 3, min_color_beads: 1 })).toEqual([
+      "属性 accent_colors 为 0，画作实际为 1",
+    ]);
+    // A single subject may leave cells empty; there is no re-admission against a target (R28).
+    const subject = {
+      width: 17,
+      height: 18,
+      rows: Array.from({ length: 18 }, (_, y) => (y < 9 ? "." : "j").repeat(17)),
+    };
+    expect(
+      validateArtworkContent(artworkPng(subject), {
+        ...attrs,
+        size: "s17x18",
+        width: 17,
+        height: 18,
+        beads: 153,
+        colors: 1,
+        accent_colors: 0,
+        min_color_beads: 153,
+      }),
+    ).toEqual([]);
   });
 });

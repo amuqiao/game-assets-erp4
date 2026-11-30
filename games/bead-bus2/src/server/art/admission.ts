@@ -1,12 +1,11 @@
-// 管线第 6 步（B2-0005 §4）：画作对目标曲线行的准入，逐条给出判据、实际值与结果。画作件的 `validate_content` 与出关
-// 步骤①（3C）也调它，判据只有这一份。
-import { type CurveRowSpec, rowBeads, rowTier } from "../../shared/curve.ts";
-import { feasibleCars } from "../../shared/derive.ts";
+// 管线第 5 步（B2-0005 §5）：画作对所选预设尺寸的准入，逐条给出判据、实际值与结果：尺寸、颜色数（低于下限即「颜色
+// 不足」，R8）、空格（只有单主体留空允许）、能出珠。保真分只进报告、不拦截。
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import type { Grid } from "./image.ts";
 import { colorCounts } from "./merge.ts";
+import type { ArtSize } from "./sizes.ts";
 
-export type CheckId = "BEADS" | "COLORS" | "COLOR_BEADS" | "DERIVABLE" | "EXIT";
+export type CheckId = "SIZE" | "COLORS" | "EMPTY" | "EXIT";
 
 export interface Check {
   readonly id: CheckId;
@@ -17,11 +16,11 @@ export interface Check {
   /** 实际（中文）。 */
   readonly actual: string;
   readonly ok: boolean;
+  /** 不通过时给人看的一句话（缺省按「条件：要求 …，实际 …」）。 */
+  readonly problem?: string;
 }
 
-const span = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
-
-/** 网格的量：宽高、珠子数、颜色数、各色珠子数（只含出现的颜色，按调色板序）。 */
+/** 网格的量：宽高、珠子数、空格数、颜色数、各色珠子数（只含出现的颜色，按调色板序）。 */
 export function gridStats(grid: Grid) {
   const counts = colorCounts(grid);
   const perColor = counts.flatMap((n, i) =>
@@ -32,21 +31,27 @@ export function gridStats(grid: Grid) {
     width: grid.width,
     height: grid.height,
     beads,
+    empty: grid.width * grid.height - beads,
     colors: perColor.length,
     perColor,
     minColorBeads: perColor.length === 0 ? 0 : Math.min(...perColor.map((c) => c.beads)),
   };
 }
 
+/** 点缀色（B2-0005 §4、§6）：珠子数 < 该预设 Smax 的颜色，按调色板序。 */
+export function accentColors(grid: Grid, size: ArtSize): { key: string; beads: number }[] {
+  return gridStats(grid).perColor.filter((c) => c.beads < size.smax);
+}
+
 /**
- * 能出豆（D3-02、B2-0002 §1 合法性）：至少一颗豆子能经空格（上下左右）走到底行；本身在底行的豆子直接可出。
+ * 能出珠（D3-02、B2-0002 §1 合法性）：至少一颗珠子能经空格（上下左右）走到底行；本身在底行的珠子直接可出。
  */
 export function canExit(grid: Grid): boolean {
   const { width, height, rows } = grid;
   const cell = (x: number, y: number) => (rows[y] as string)[x] as string;
   const bottom = height - 1;
   for (let x = 0; x < width; x++) if (cell(x, bottom) !== EMPTY_CELL) return true;
-  // 底行全空：从底行的空格出发，沿空格扩展；碰到的豆子能出。
+  // 底行全空：从底行的空格出发，沿空格扩展；碰到的珠子能出。
   const seen = new Uint8Array(width * height);
   const queue: number[] = [];
   for (let x = 0; x < width; x++) {
@@ -71,78 +76,54 @@ export function canExit(grid: Grid): boolean {
   return false;
 }
 
-/** 对目标行逐条准入；`ok` 全为真才准入。 */
-export function admissionChecks(grid: Grid, row: CurveRowSpec): Check[] {
-  const tier = rowTier(row);
+/** 对所选预设逐条准入；`ok` 全为真才准入。 */
+export function admissionChecks(grid: Grid, size: ArtSize): Check[] {
   const stats = gridStats(grid);
-  const beadSpan = rowBeads(row);
-  const feasible =
-    stats.colors === 0
-      ? null
-      : feasibleCars(
-          stats.perColor.map((c) => c.beads),
-          tier.seats,
-          row.cars,
-        );
-  const colorsActual =
-    stats.colors < row.colors.min
-      ? `${stats.colors}（颜色太少）`
-      : stats.colors > row.colors.max
-        ? `${stats.colors}（颜色太多）`
-        : `${stats.colors}`;
-  const derivable =
-    feasible === null
-      ? "没有颜色"
-      : feasible.cars !== null
-        ? `可行车数 ${span(feasible.cars.min, feasible.cars.max)}`
-        : feasible.perColor.some((s) => s.min > s.max)
-          ? `${stats.perColor
-              .filter((_, i) => {
-                const s = feasible.perColor[i] as { min: number; max: number };
-                return s.min > s.max;
-              })
-              .map((c) => `${c.key} 色 ${c.beads} 颗`)
-              .join("、")}拆不成座位 ${span(tier.seats.min, tier.seats.max)} 的车`
-          : `各色可拆 ${span(feasible.total.min, feasible.total.max)} 辆，与行的车数不相交`;
+  const { min, max } = size.colors;
+  const exits = canExit(grid);
+  const subject = size.composition === "SUBJECT";
   return [
     {
-      id: "BEADS",
-      title: "珠子数",
-      expected: span(beadSpan.min, beadSpan.max),
-      actual: `${stats.beads}`,
-      ok: stats.beads >= beadSpan.min && stats.beads <= beadSpan.max,
+      id: "SIZE",
+      title: "尺寸",
+      expected: `${size.width}×${size.height}`,
+      actual: `${stats.width}×${stats.height}`,
+      ok: stats.width === size.width && stats.height === size.height,
     },
     {
       id: "COLORS",
       title: "颜色数",
-      expected: span(row.colors.min, row.colors.max),
-      actual: colorsActual,
-      ok: stats.colors >= row.colors.min && stats.colors <= row.colors.max,
+      expected: `${min}–${max}`,
+      actual:
+        stats.colors < min
+          ? `${stats.colors}（颜色不足）`
+          : stats.colors > max
+            ? `${stats.colors}（颜色太多）`
+            : `${stats.colors}`,
+      ok: stats.colors >= min && stats.colors <= max,
+      ...(stats.colors < min
+        ? {
+            problem: `颜色不足：${stats.colors} 色，${size.title} 至少 ${min} 色；请换主题（更多色块的题材）或换更小的尺寸`,
+          }
+        : {}),
     },
     {
-      id: "COLOR_BEADS",
-      title: "每色珠子数",
-      expected: `≥ ${tier.seats.min}`,
-      actual: `最少 ${stats.minColorBeads}`,
-      ok: stats.colors > 0 && stats.minColorBeads >= tier.seats.min,
-    },
-    {
-      id: "DERIVABLE",
-      title: "可派生",
-      expected: `车数 ${span(row.cars.min, row.cars.max)}、座位 ${span(tier.seats.min, tier.seats.max)}`,
-      actual: derivable,
-      ok: feasible?.cars != null,
+      id: "EMPTY",
+      title: "空格",
+      expected: subject ? "允许（单主体留空）" : "不允许（铺满）",
+      actual: `${stats.empty} 格`,
+      ok: subject || stats.empty === 0,
     },
     {
       id: "EXIT",
-      title: "能出豆",
-      expected: "至少一颗豆子能走出底边",
-      actual: canExit(grid) ? "能" : "不能",
-      ok: canExit(grid),
+      title: "能出珠",
+      expected: "至少一颗珠子能走出底边",
+      actual: exits ? "能" : "不能",
+      ok: exits,
     },
   ];
 }
 
 /** 不过的条目，一条一句（报告与失败详情用）。 */
 export const failedChecks = (checks: readonly Check[]): string[] =>
-  checks.filter((c) => !c.ok).map((c) => `${c.title}：要求 ${c.expected}，实际 ${c.actual}`);
+  checks.filter((c) => !c.ok).map((c) => c.problem ?? `${c.title}：要求 ${c.expected}，实际 ${c.actual}`);

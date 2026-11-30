@@ -8,7 +8,7 @@
 | --- | --- |
 | `module.ts` | `defineGame`：产品、Job（`bead_bus2.*`）、错误码、预设、档位阶梯、曲线分配算子、导出器、试玩器声明 |
 | `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定、等待上限与可发判定，规则只有一份）、会话层 `play/`（车位锁定、道具、tick 循环与呈现时间线）、关卡格式 `level/`（`bead-bus2-level@1`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、两档读数）、车队派生 `fleet.ts`、遮挡度 `exposure.ts`、档位与曲线 `tiers.ts` / `curve.ts`、调色板 |
-| `src/server/` | 画作管线 `art/`（背景判定、包围盒裁剪、按行选网格、调色板合并、准入）、出关编排 `make/`（准入派生、分波、挑选、报告）、线程池任务 `search/`（定向生成、精测）、导出器 `export/`、主题预设、Job 合同 |
+| `src/server/` | 画作管线 `art/`（预设尺寸与颜色区间、两套构图与提示词、多切法切格、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入派生、分波、挑选、报告）、线程池任务 `search/`（定向生成、精测）、导出器 `export/`、主题预设、Job 合同 |
 | `player/` | 三个试玩器（Vite 多入口，Phaser 单独成块）：关卡试玩、预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |
@@ -27,7 +27,7 @@
 | Job | 说明 |
 | --- | --- |
 | `bead_bus2.theme_record` | 登记主题（免费） |
-| `bead_bus2.art_generate` | 编排：两个 `images.generate` 子 Job，按目标曲线行评估挑一张 |
+| `bead_bus2.art_generate` | 编排：两个 `images.generate` 子 Job，按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张 |
 | `bead_bus2.art_select` | 凭证据重选，不新增生图 |
 | `bead_bus2.level_make` | 编排根：准入派生 → 分波 `level_search` → `level_measure` 精测 → 挑选 → 落件与报告 |
 | `bead_bus2.level_search` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute` |

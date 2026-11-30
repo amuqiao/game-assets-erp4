@@ -4,9 +4,8 @@ import { readFileSync } from "node:fs";
 import type { ChildOutcome, ComputeTask, InputItem, ProductionOutput, z } from "@erp4/sdk";
 import { createFakeContext, createFakeOrchestrationContext, type FakeSubmittedChild } from "@erp4/sdk/testing";
 import { levelMake, levelMeasure, levelSearch } from "../../../module.ts";
-import { artworkAttributes, artworkPng, LevelMakeParams, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
+import { artworkPng, LevelMakeParams, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
 import { measureLevel, searchSeeds } from "../../../src/server/search/tasks.ts";
-import { curveRowByKey } from "../../../src/shared/index.ts";
 
 export interface Art {
   readonly name: string;
@@ -26,13 +25,13 @@ export const artOf = (name: string, row: string): Art => {
   return art;
 };
 
-/** 夹具画作做成画作件（PNG 原件 + 属性，与画作 Job 落件同形）。 */
+/** 夹具画作做成画作件（PNG 原件；属性只给出关读的 `title`——v1 样本不是预设尺寸，画作属性全表见 art-jobs 测试）。 */
 export function artworkInput(art: Art, title = art.name): InputItem {
   const grid = { width: art.width, height: art.height, rows: [...art.rows] };
   return {
     item_id: `artwork-${art.name}-${art.row}`,
     product: "artwork",
-    attributes: artworkAttributes(title, curveRowByKey(art.row), grid),
+    attributes: { title },
     content: artworkPng(grid),
     media_type: PNG_MEDIA_TYPE,
   };

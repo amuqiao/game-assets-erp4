@@ -3,6 +3,7 @@
 // （B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责（2A）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { CURVE_ROWS, DOCKS, LEVEL_LIMITS, rowTitle, SEAT_MAX, STATE_LIMIT } from "../shared/index.ts";
+import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -96,14 +97,19 @@ export const ThemeRecordParams = z.strictObject({
 // ---- 画作（B2-0005） ----------------------------------------------------------------------------------------------
 
 const themeParam = itemRef("theme").meta({ title: "主题" });
-const rowKeyParam = RowKey.meta({ title: "目标曲线行", description: "画作按这一行的珠子数与颜色数准入" });
+/** 预设尺寸，选项带中文说明（B2-0005 §2）。 */
+export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key, artSizeTitle(s)])));
+const sizeParam = ArtSizeKey.meta({
+  title: "预设尺寸",
+  description: "决定提示词模板（17×18 单主体留空，其余铺满场景）、提示词颜色数与颜色区间",
+});
 
-export const ArtGenerateParams = z.strictObject({ theme: themeParam, row_key: rowKeyParam });
+export const ArtGenerateParams = z.strictObject({ theme: themeParam, size: sizeParam });
 
 export const ArtSelectParams = z.strictObject({
   theme: themeParam,
   evidence: z.array(evidenceRef()).min(1).max(2).meta({ title: "候选图证据", description: "已买的 1–2 张候选图" }),
-  row_key: rowKeyParam,
+  size: sizeParam,
 });
 
 // ---- 出关（B2-0006） ----------------------------------------------------------------------------------------------

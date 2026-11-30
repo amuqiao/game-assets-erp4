@@ -1,5 +1,6 @@
-// 主题（B2-0004）：原件 JSON `{ title, subject_en, style_hint? }`，与属性一致；登记免费、不调用 AI。预设是游戏声明的
-// 完整登记参数（ADR-0025 §4），挑选标准：单一主体、轮廓简单、天然 3–7 种颜色。
+// 主题（B2-0004、B2-0005 §1）：原件 JSON `{ title, subject_en, style_hint? }`，与属性一致；登记免费、不调用 AI。预设是
+// 游戏声明的完整登记参数（ADR-0025 §4），分两类：单物体（轮廓简单，供 17×18 单主体留空）与场景（大块物体叠在一到三块
+// 背景色上，供 24×28 及以上铺满）；避开成堆小物件、细密质感、人物与动物的脸。
 import { type AttributeValues, definePreset, type PresetDeclaration, type ProducedItem, type z } from "@erp4/sdk";
 import { ThemeRecordParams } from "./job-schemas.ts";
 
@@ -53,7 +54,7 @@ const preset = (key: string, fields: ThemeFields): PresetDeclaration =>
     params: fields,
   });
 
-/** 主题预设（B2-0004 §3）：16 条，单一主体、轮廓简单、3–7 种颜色。 */
+/** 主题预设（B2-0005 §1）：20 条，前 16 条单物体，后 4 条场景。 */
 export const THEME_PRESETS: readonly PresetDeclaration[] = [
   preset("apple", { title: "红苹果", subject_en: "a red apple with one green leaf and a brown stem" }),
   preset("chick", { title: "小鸡", subject_en: "a round yellow baby chick with an orange beak and feet" }),
@@ -86,4 +87,20 @@ export const THEME_PRESETS: readonly PresetDeclaration[] = [
     subject_en: "a sunflower with yellow petals, a brown center and a green stem",
   }),
   preset("penguin", { title: "企鹅", subject_en: "a standing penguin, black back, white belly, orange beak and feet" }),
+  preset("island", {
+    title: "海边小岛",
+    subject_en: "a small sandy island with one palm tree and a red sailboat under a sunset sky",
+  }),
+  preset("snow_night", {
+    title: "雪夜雪人",
+    subject_en: "a snowman on a snowy hill at night with a yellow moon and dark pine trees",
+  }),
+  preset("street_bus", {
+    title: "街角巴士",
+    subject_en: "a red city bus passing brick buildings with blue windows under a clear sky",
+  }),
+  preset("forest_stream", {
+    title: "林间小溪",
+    subject_en: "a blue stream through green hills and round trees under a sky with white clouds",
+  }),
 ];
