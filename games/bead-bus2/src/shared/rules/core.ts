@@ -436,7 +436,7 @@ export class RuleCore {
   }
 
   /**
-   * 结算起点的全图 BFS 连同各色堆：底行未锁定珠子步数 0；BFS 按距离从小到大出队，空格出队时用 `touch` 给四邻珠子
+   * 结算起点的全图 BFS 连同各色堆：底行未锁定珠子步数 0；BFS 按距离从小到大出队，空格出队时给四邻珠子
    * 定步数（第一次碰到即最小值，即 `beadSteps`），于是每颗走得出去的珠子恰好压堆一次，不再逐珠重算。
    */
   private spreadFrontier(): void {
@@ -460,13 +460,15 @@ export class RuleCore {
     const nb = g.neighbors;
     for (let head = 0; head < tail; head++) {
       const at = queue[head] as number;
-      this.touch(at);
       const d = (dist[at] as number) + 1;
       for (let k = 0; k < 4; k++) {
         const n = nb[at * 4 + k] as number;
-        if (n < 0 || occ[n] !== 0 || dist[n] !== -1) continue;
-        dist[n] = d;
-        queue[tail++] = n;
+        if (n < 0) continue;
+        if (occ[n] !== 0) this.reach(n, d);
+        else if (dist[n] === -1) {
+          dist[n] = d;
+          queue[tail++] = n;
+        }
       }
     }
   }
@@ -523,27 +525,20 @@ export class RuleCore {
     }
   }
 
-  /** 空格 x 的距离刚定或下降：更新它四邻未锁定珠子的步数。 */
-  private touch(x: number): void {
-    const g = this.board.geometry;
-    const { occ, steps } = this;
-    const d = (this.dist[x] as number) + 1;
-    for (let k = 0; k < 4; k++) {
-      const b = g.neighbors[x * 4 + k] as number;
-      if (b < 0 || occ[b] === 0) continue;
-      const st = steps[b] as number;
-      if (st >= 0 && st <= d) continue;
-      steps[b] = d;
-      this.push(g.cellColor[b] as number, d * g.cells + (this.rankOf[b] as number));
-    }
-  }
-
   private unpack(s: Uint8Array, so: number): void {
     const { beadCell } = this.board.geometry;
     const occ = this.occ;
     const base = so + this.offOcc;
     for (let j = 0; j < beadCell.length; j++)
       occ[beadCell[j] as number] = ((s[base + (j >> 3)] as number) >> (j & 7)) & 1;
+  }
+
+  /** 未锁定珠子 b 有一个距离为 d − 1 的空邻格：步数更小就更新并压入新键。 */
+  private reach(b: number, d: number): void {
+    const st = this.steps[b] as number;
+    if (st >= 0 && st <= d) return;
+    this.steps[b] = d;
+    this.push(this.board.geometry.cellColor[b] as number, d * this.board.geometry.cells + (this.rankOf[b] as number));
   }
 
   /** 全图 BFS：空格到出口（底行空格为 0）的距离，-1 为不可达。 */
@@ -571,7 +566,7 @@ export class RuleCore {
     }
   }
 
-  /** 豆子格 `at` 刚变空：给它定距离并向外松弛（距离只减不增）；距离定下或下降的格子都更新四邻珠子的步数。 */
+  /** 豆子格 `at` 刚变空：给它定距离并向外松弛（距离只减不增）；距离定下或下降的格子出队时更新四邻珠子的步数。 */
   private opened(at: number): void {
     const g = this.board.geometry;
     const { occ, dist, queue } = this;
@@ -579,7 +574,6 @@ export class RuleCore {
     if (best < 0) return;
     if (dist[at] !== -1 && (dist[at] as number) <= best) return;
     dist[at] = best;
-    this.touch(at);
     queue[0] = at;
     let tail = 1;
     const nb = g.neighbors;
@@ -588,10 +582,13 @@ export class RuleCore {
       const d = (dist[x] as number) + 1;
       for (let k = 0; k < 4; k++) {
         const n = nb[x * 4 + k] as number;
-        if (n < 0 || occ[n] !== 0) continue;
+        if (n < 0) continue;
+        if (occ[n] !== 0) {
+          this.reach(n, d);
+          continue;
+        }
         if (dist[n] !== -1 && (dist[n] as number) <= d) continue;
         dist[n] = d;
-        this.touch(n);
         queue[tail++] = n;
       }
     }
