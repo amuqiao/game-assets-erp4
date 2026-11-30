@@ -3,6 +3,7 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
+import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
@@ -77,9 +78,13 @@ export function artworkAttributes(
   };
 }
 
-/** 由原件测得的属性。 */
+/**
+ * 由原件测得的属性：量与画作特征（B2-0006 §5）。特征按原件与该预设的默认 Smax 算（S4）；出关时另按合并到 N 后的
+ * 网格与规格 Smax 重算 `ceiling_dock`（关卡属性）。
+ */
 function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
   const stats = gridStats(grid);
+  const features = artworkFeatures(grid, size.smax);
   return {
     width: stats.width,
     height: stats.height,
@@ -87,6 +92,12 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     colors: stats.colors,
     accent_colors: accentColors(grid, size).length,
     min_color_beads: stats.minColorBeads,
+    layers: features.layers,
+    occluded_colors: features.occludedColors,
+    occluded_cars: features.occludedCars,
+    max_occlusion: Math.round((features.maxOcclusion / OCCLUSION_SCALE) * 1000) / 1000,
+    dependency_cycles: features.dependencyCycles,
+    ceiling_dock: features.ceilingDock,
   };
 }
 
@@ -102,6 +113,7 @@ export function validateArtworkContent(content: Uint8Array, attributes: Attribut
   const problems: string[] = [];
   const empty = grid.rows.join("").split(EMPTY_CELL).length - 1;
   if (size.composition === "SCENE" && empty > 0) problems.push(`铺满构图不允许空格（透明像素），原件有 ${empty} 格`);
+  if (empty === grid.width * grid.height) return [...problems, "原件没有珠子"];
   for (const [name, value] of Object.entries(measuredAttributes(grid, size)))
     if (attributes[name] !== value) problems.push(`属性 ${name} 为 ${String(attributes[name])}，画作实际为 ${value}`);
   return problems;

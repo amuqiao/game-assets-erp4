@@ -1,9 +1,10 @@
-// bead-bus2 主链路经真实进程（ADR-0037 §1，B2-0011 §4）：假供应商 fake-multi（If-Match）→ 预设主题 → 画作（两个生图
-// 子 Job）→ 出关（编排根 + search / measure 子 Job，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
-// 一册两关按难度曲线分配、应用、发布 → 导出 ZIP（清单、发布文件不带见证、规则核对向量）→ 试玩网关取数（W1–W3）与撤销后
-// 404。只证明链路接通；规则、编排与导出校验在游戏的 unit 与 integration harness 测。
+// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi（If-Match）→ 预设主题 → 17×18 画作（默认买 2 张：两个
+// 生图子 Job；`candidates = 1` 只买 1 张，R36）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
+// 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。只证明链路
+// 接通；规则、编排与导出校验在游戏的 unit 与 integration harness 测。
 import { createHash } from "node:crypto";
-import { unzipSync } from "fflate";
+import { level as levelProduct } from "@erp4/game-bead-bus2/module";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type GameClient, gameClient, type Json } from "./client.ts";
 import { type BackendProcesses, startBackend } from "./processes.ts";
@@ -22,12 +23,11 @@ afterAll(async () => {
 });
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-const decode = (bytes: Uint8Array | undefined): Json => JSON.parse(new TextDecoder().decode(bytes));
 
-test("FAKE fake-multi → preset theme → artworks → level making on jobs.compute → curve album → export ZIP → play gateway", {
+test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
   timeout: 300_000,
 }, async () => {
-  const { call, json, settled, produce } = api;
+  const { json, produce } = api;
 
   // 生图供应商设为免费的 FAKE、多色主体图模型（M4，If-Match）。
   const settings = await json("GET", "/image-settings");
@@ -47,40 +47,44 @@ test("FAKE fake-multi → preset theme → artworks → level making on jobs.com
   const recorded = await produce(preset.job_type, preset.params, "e2e-b2-theme");
   const theme = recorded.result.items[0].item_id as string;
 
-  // 第 1、2 关曲线行各一张画作：根 Job 买两张候选图（两个生图子 Job），留下一张。
+  // 17×18 画作：默认买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
   const artworks: string[] = [];
-  for (const row of ["p1", "p2"]) {
-    const art = await produce("bead_bus2.art_generate", { theme, row_key: row }, `e2e-b2-art-${row}`);
+  for (const [candidates, keys] of [
+    [undefined, ["candidate_1", "candidate_2"]],
+    [1, ["candidate_1"]],
+  ] as const) {
+    const art = await produce(
+      "bead_bus2.art_generate",
+      { theme, size: "s17x18", ...(candidates === undefined ? {} : { candidates }) },
+      `e2e-b2-art-${candidates ?? "default"}`,
+    );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
     const children = await json(
       "GET",
       `/jobs?parent_job_id=${art.id}&visibility=PUBLIC&visibility=INTERNAL&page_size=50`,
     );
     expect(children.status, JSON.stringify(children.body)).toBe(200);
-    expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual([
-      ["images.generate", "candidate_1", "SUCCEEDED"],
-      ["images.generate", "candidate_2", "SUCCEEDED"],
-    ]);
+    expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual(
+      keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
+    );
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
-    expect(item).toMatchObject({ product_id: "artwork", attributes: { row_key: row, tier: "intro" } });
+    expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", width: 17, height: 18 } });
     artworks.push(id);
   }
 
-  // 出关：每关一个编排根，它的 search / measure 子 Job 是内部 Job，类型登记在 `jobs.compute` 队列。
+  // 出关：编排根的 level_build / level_measure 子 Job 是内部 Job，类型登记在 `jobs.compute` 队列。
   const jobTypes = (await json("GET", "/job-types?page_size=200")).body.items as Json[];
   const queueOf = (type: string) => jobTypes.find((t) => t.type === type)?.queue;
-  expect(queueOf("bead_bus2.level_search")).toBe("jobs.compute");
+  expect(queueOf("bead_bus2.level_build")).toBe("jobs.compute");
   expect(queueOf("bead_bus2.level_measure")).toBe("jobs.compute");
   const levels: string[] = [];
-  for (const [i, artwork] of artworks.entries()) {
-    const position = i + 1;
+  for (const [i, candidates] of [undefined, 1].entries()) {
     const root = await produce(
       "bead_bus2.level_make",
-      { artwork, position, seed: 9, seed_budget: 8 },
-      `e2e-b2-level-${position}`,
+      { artwork: artworks[i], spec: "easy", seed: 9, ...(candidates === undefined ? {} : { candidates }) },
+      `e2e-b2-level-${candidates ?? "default"}`,
     );
-    expect(root.child_count).toBeGreaterThan(0);
     const children = await json(
       "GET",
       `/jobs?parent_job_id=${root.id}&visibility=INTERNAL&sort=created_at&page_size=200`,
@@ -88,77 +92,24 @@ test("FAKE fake-multi → preset theme → artworks → level making on jobs.com
     expect(children.status, JSON.stringify(children.body)).toBe(200);
     const kids = children.body.items as Json[];
     expect(kids).toHaveLength(root.child_count);
-    expect(new Set(kids.map((c) => c.type))).toEqual(new Set(["bead_bus2.level_search", "bead_bus2.level_measure"]));
     for (const kid of kids) expect(kid.state, `${kid.type} ${kid.call_key}`).toBe("SUCCEEDED");
+    const builds = kids.filter((c) => c.type === "bead_bus2.level_build").map((c) => c.call_key);
+    expect(builds.sort()).toEqual(Array.from({ length: candidates ?? 8 }, (_, k) => `build:${k}`).sort());
+    expect(kids.some((c) => c.type === "bead_bus2.level_measure")).toBe(true);
     const id = root.result.items[0].item_id as string;
     const level = (await json("GET", `/items/${id}`)).body;
     expect(level).toMatchObject({
       product_id: "level",
-      grade: "intro",
-      attributes: { curve_key: `p${position}`, tier_hit: true, wait_capacity: 4, seed: 9 },
+      attributes: { spec_key: "easy", size: "s17x18", seed: 9, mech_total: 0 },
     });
+    // 读回原件：严格读取、按 5 车位重放见证获胜，★ 属性与原件一致（与平台建件时同一个 validate_content）。
+    const content = await api.call("GET", `/items/${id}/content`);
+    expect(content.status).toBe(200);
+    const bytes = new Uint8Array(await content.arrayBuffer());
+    expect(JSON.parse(new TextDecoder().decode(bytes))).toMatchObject({ format: "bead-bus2-level@2" });
+    expect(levelProduct.validate_content?.(bytes, level.attributes)).toEqual([]);
     levels.push(id);
   }
-
-  // 一册两关，按难度曲线分配（第 k 格取第 k 行的关卡）、应用、发布。
-  const created = await json("POST", "/albums", {
-    name: "e2e 珠车 2",
-    slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 2 }] }],
-  });
-  expect(created.status, JSON.stringify(created.body)).toBe(201);
-  const path = `/albums/${created.body.id}`;
-  const allocated = await json(
-    "POST",
-    `${path}:allocate`,
-    { mode: "EMPTY_ONLY", allocator: "level_curve" },
-    { "if-match": created.etag as string, "idempotency-key": "e2e-b2-allocate" },
-  );
-  expect(allocated.status, JSON.stringify(allocated.body)).toBe(202);
-  const plan = await settled(allocated.body.id);
-  expect(plan.state, JSON.stringify(plan.failure)).toBe("SUCCEEDED");
-  const head = await json("GET", path);
-  const applied = await json("POST", `${path}:apply-plan`, { job_id: plan.id }, { "if-match": head.etag as string });
-  expect(applied.status, JSON.stringify(applied.body)).toBe(200);
-  const cells = (await json("GET", `${path}/cells`)).body.cells as Json[];
-  expect(cells.map((c) => c.item?.id)).toEqual(levels);
-  const published = await json("POST", `${path}:publish`, undefined, { "if-match": applied.etag as string });
-  expect(published.status, JSON.stringify(published.body)).toBe(200);
-
-  // 导出关卡交付包：清单 + 逐关发布文件（不带见证）+ 规则核对向量。
-  const accepted = await json(
-    "POST",
-    `${path}:export`,
-    { format: "bead-bus2.levels" },
-    { "idempotency-key": "e2e-b2-x" },
-  );
-  expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
-  const exported = await settled(accepted.body.id);
-  expect(exported.state, JSON.stringify(exported.failure)).toBe("SUCCEEDED");
-  const [file] = exported.result.files as Json[];
-  expect(file?.name).toBe("e2e 珠车 2.bead-bus2.levels.zip");
-  const download = await call("GET", `/jobs/${exported.id}/files/${encodeURIComponent(file?.name)}`);
-  expect(download.status).toBe(200);
-  expect(download.headers.get("content-type")).toBe("application/zip");
-  const zip = unzipSync(new Uint8Array(await download.arrayBuffer()));
-  expect(Object.keys(zip).sort()).toEqual([
-    "level-0001.json",
-    "level-0002.json",
-    "manifest.json",
-    "rules-0001.json",
-    "rules-0002.json",
-  ]);
-  const manifest = decode(zip["manifest.json"]);
-  expect(manifest).toMatchObject({ format: "bead-bus2-manifest@1", album: { id: created.body.id } });
-  expect(manifest.levels.map((l: Json) => [l.file, l.rules, l.curve_key, l.tier, l.wait_capacity])).toEqual([
-    ["level-0001.json", "rules-0001.json", "p1", "intro", 4],
-    ["level-0002.json", "rules-0002.json", "p2", "intro", 4],
-  ]);
-  for (const name of ["level-0001.json", "level-0002.json"]) {
-    const published = decode(zip[name]);
-    expect(published).toMatchObject({ format: "bead-bus2-published-level@1", wait_capacity: 4 });
-    expect(published).not.toHaveProperty("witness");
-  }
-  expect(decode(zip["rules-0001.json"]).steps.at(-1).win).toBe(true);
 
   // 试玩网关（ADR-0029）：第 1 关的试玩分享，凭令牌读 W1 上下文、W2 原件、W3 来源画作；撤销后全部 404。
   const share = await json("POST", "/play-shares", { item_id: levels[0], player_id: "level_play", purpose: "PLAY" });

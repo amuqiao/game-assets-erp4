@@ -1,6 +1,4 @@
-// 声明层（B2-0004、0005、0006、0008、0009、0010）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
-// v2 升级中（R34）：v1 出关的四个 Job（level_make、level_search、level_measure、levels_make）与它们的错误码、等待上限
-// 属性与阶梯条件已删除，出关 Job 由 C 段按 v2 重新登记后再补断言。
+// 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
 import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
@@ -9,29 +7,17 @@ import {
   artwork,
   beadBus2Game,
   level,
+  levelBuild,
   levelCurveAllocator,
   levelMake,
   levelMeasure,
-  levelSearch,
   levelsExporter,
+  levelsMake,
   theme,
   themeRecord,
 } from "../../module.ts";
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
-import {
-  CURVE_ROWS,
-  curveRowAtPosition,
-  GRID_SIDE,
-  high32,
-  INITIAL_ROWS,
-  rowBeads,
-  rowGridSide,
-  rowTier,
-  splitMix64,
-  TIERS,
-  tierCars,
-  tierColumns,
-} from "../../src/shared/index.ts";
+import { CYCLE_ROWS, high32, INITIAL_ROWS, splitMix64, TIERS } from "../../src/shared/index.ts";
 
 const MINUTE = 60_000;
 const attributeNames = (product: ProductDeclaration) => product.attributes.map((a) => a.name);
@@ -48,7 +34,7 @@ describe("game", () => {
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
       "bead_bus2.level_make",
-      "bead_bus2.level_search",
+      "bead_bus2.level_build",
       "bead_bus2.level_measure",
       "bead_bus2.levels_make",
     ]);
@@ -70,7 +56,15 @@ describe("game", () => {
 
   test("error codes carry the prefix and Chinese titles; jobs list only declared codes", () => {
     const codes = (beadBus2Game.errors ?? []).map((e) => e.code);
-    expect(codes).toEqual(["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"]);
+    expect(codes).toEqual([
+      "BEAD_BUS2_NO_CANDIDATE",
+      "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      "BEAD_BUS2_SPEC_INVALID",
+      "BEAD_BUS2_BASE_UNBUILDABLE",
+      "BEAD_BUS2_CONSTRAINT_UNMET",
+    ]);
+    for (const error of beadBus2Game.errors ?? [])
+      expect(error.retryable, error.code).toBe(error.code === "BEAD_BUS2_NO_CANDIDATE");
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
   });
@@ -97,6 +91,12 @@ describe("products", () => {
       "accent_colors",
       "min_color_beads",
       "fidelity",
+      "layers",
+      "occluded_colors",
+      "occluded_cars",
+      "max_occlusion",
+      "dependency_cycles",
+      "ceiling_dock",
     ]);
     expect(artwork.sources).toEqual([{ role: "theme", title: "主题", product: "theme", required: true }]);
     expect(artwork.media).toEqual({ content: ["image/png"], report: ["application/vnd.erp4.report+json"] });
@@ -106,33 +106,98 @@ describe("products", () => {
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
   });
 
-  test("level (B2-0008 §4): quantities, readings and outcome; the key facts; min_docks and states optional", () => {
+  test("level (B2-0003 §4): the full attribute table; readings and targets optional (unknown = absent)", () => {
     expect(attributeNames(level)).toEqual([
       "title",
-      "curve_key",
+      "spec_key",
+      "spec_digest",
+      "seed",
+      "layout",
+      "size",
       "width",
       "height",
       "beads",
       "colors",
+      "colors_source",
       "cars",
       "columns",
+      "seat_cap",
       "max_seats",
+      "min_seats",
       "mean_seats",
-      "p_rand",
-      "p_greedy",
+      "mech_freeze",
+      "mech_pair",
+      "mech_mystery",
+      "mech_tunnel",
+      "mech_kinds",
+      "mech_total",
+      "mechanisms",
+      "teach_ok",
+      "base_blind",
+      "dock_pressure",
+      "safe_share",
       "critical",
-      "min_docks",
+      "decisions",
+      "traps",
+      "blind_steps",
+      "p_greedy",
+      "p_rand",
       "readings_exact",
-      "states",
-      "tier_hit",
-      "seed",
+      "spec_hit",
+      "loss",
+      "unreachable_policy",
+      "spec_downgraded",
+      "target_dock_pressure",
+      "target_safe_share",
+      "target_critical",
+      "ceiling_dock",
     ]);
-    expect(keyAttributes(level)).toEqual(["colors", "cars", "max_seats", "p_rand", "critical"]);
-    expect(optionalAttributes(level)).toEqual(["min_docks", "states"]);
-    const type = (name: string) => level.attributes.find((a) => a.name === name)?.type;
-    expect(["mean_seats", "p_rand", "p_greedy"].map(type)).toEqual(["DECIMAL", "DECIMAL", "DECIMAL"]);
-    expect(["readings_exact", "tier_hit"].map(type)).toEqual(["BOOLEAN", "BOOLEAN"]);
-    expect(level.attributes.find((a) => a.name === "max_seats")?.constraints).toEqual({ min: 1, max: 64 });
+    expect(keyAttributes(level)).toEqual([
+      "size",
+      "colors",
+      "cars",
+      "dock_pressure",
+      "safe_share",
+      "critical",
+      "spec_hit",
+    ]);
+    expect(optionalAttributes(level)).toEqual([
+      "dock_pressure",
+      "safe_share",
+      "critical",
+      "decisions",
+      "traps",
+      "blind_steps",
+      "p_greedy",
+      "p_rand",
+      "unreachable_policy",
+      "target_dock_pressure",
+      "target_safe_share",
+      "target_critical",
+    ]);
+    const attr = (name: string) => level.attributes.find((a) => a.name === name);
+    expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
+      "s17x18",
+      "s24x28",
+      "s30x32",
+      "s38x42",
+      "s38x52",
+      "custom",
+    ]);
+    expect(attr("layout")?.enum_values?.map((v) => v.value)).toEqual([
+      "peel_round_robin",
+      "peel_cluster",
+      "peel_seeded",
+    ]);
+    expect(attr("mechanisms")).toMatchObject({ type: "LIST", item_type: "ENUM", constraints: { max_items: 4 } });
+    expect(["teach_ok", "readings_exact", "spec_hit", "spec_downgraded"].map((n) => attr(n)?.type)).toEqual([
+      "BOOLEAN",
+      "BOOLEAN",
+      "BOOLEAN",
+      "BOOLEAN",
+    ]);
+    expect(attr("max_seats")?.constraints).toEqual({ min: 1, max: 64 });
+    for (const a of level.attributes) for (const v of a.enum_values ?? []) expect(v.title, a.name).toMatch(/[一-鿿]/);
     expect(level.sources).toEqual([{ role: "artwork", title: "画作", product: "artwork", required: true }]);
     expect(level.media).toEqual({ content: ["application/json"], report: ["application/vnd.erp4.report+json"] });
     expect(level.default_grades).toBe(LEVEL_GRADES);
@@ -155,26 +220,77 @@ describe("jobs", () => {
       ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
-      // v2 出关的占位（C 段重写）：类型、形态与队列保持，执行即报错。
-      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, false, MINUTE],
-      ["bead_bus2.level_search", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, MINUTE],
-      ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, MINUTE],
+      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, false, 60 * MINUTE],
+      ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
+      ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.levels_make", "BATCH", null, "PUBLIC", null, false, null],
     ]);
   });
 
-  test("until the v2 orchestration lands, the level jobs fail explicitly instead of producing anything", async () => {
-    const call = (job: object): Promise<unknown> => {
-      const entry = ("run" in job ? job.run : "execute" in job ? job.execute : undefined) as
-        | ((ctx: unknown, params: unknown) => Promise<unknown>)
-        | undefined;
-      if (entry === undefined) throw new Error("not an executable job");
-      return entry(undefined, {});
-    };
-    for (const job of [levelMake, levelSearch, levelMeasure]) await expect(call(job)).rejects.toThrow(/尚未接通/);
+  test("level making (B2-0010 §1): a run over one build child per candidate and measure children", () => {
+    expect(levelMake).toMatchObject({
+      product: "level",
+      inputs: ["artwork"],
+      max_items: 3,
+      child_types: ["bead_bus2.level_build", "bead_bus2.level_measure"],
+      errors: [
+        "BEAD_BUS2_SPEC_INVALID",
+        "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+        "BEAD_BUS2_BASE_UNBUILDABLE",
+        "BEAD_BUS2_CONSTRAINT_UNMET",
+      ],
+      steps: [
+        { key: "admit", title: "准入" },
+        { key: "pick", title: "挑选" },
+        { key: "emit", title: "落件" },
+      ],
+    });
+    expect(Object.keys(levelMake.params.shape)).toEqual([
+      "artwork",
+      "spec",
+      "seed",
+      "candidates",
+      "count",
+      "on_unreachable",
+    ]);
+    const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
+    expect(parse({}).data).toMatchObject({ candidates: 8, count: 1 });
+    expect(parse({ candidates: 1, count: 1 }).success).toBe(true);
+    expect(parse({ candidates: 64, count: 3 }).success).toBe(true);
+    expect(parse({ candidates: 65 }).success).toBe(false);
+    expect(parse({ candidates: 0 }).success).toBe(false);
+    expect(parse({ count: 4, candidates: 8 }).success).toBe(false);
+    expect(parse({ count: 3, candidates: 2 }).error?.issues[0]).toMatchObject({ path: ["count"] });
+    expect(parse({ spec: "nope" }).success).toBe(false);
+    expect(parse({ on_unreachable: "reject" }).success).toBe(true);
+    expect(levelBuild).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
+    expect(levelMeasure).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
   });
 
-  test("artwork generation buys two candidates through images.generate; reselecting is free", () => {
+  test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {
+    expect(levelsMake).toMatchObject({ kind: "BATCH", entry_type: "bead_bus2.level_make", select: "ALL" });
+    if (levelsMake.kind !== "BATCH") throw new Error("levels_make is a batch");
+    const params = levelsMake.params.parse({
+      entries: [
+        { artwork: "a1", spec: "easy" },
+        { artwork: "a2", spec: "dock3", seed: 7 },
+        { artwork: "a3", spec: "easy" },
+      ],
+      seed: 2026,
+      candidates: 4,
+      count: 2,
+    });
+    const derived = splitMix64(2026n, 3).map(high32);
+    expect(levelsMake.plan(params)).toEqual([
+      { artwork: "a1", spec: "easy", seed: derived[0], candidates: 4, count: 2 },
+      { artwork: "a2", spec: "dock3", seed: 7, candidates: 4, count: 2 },
+      { artwork: "a3", spec: "easy", seed: derived[2], candidates: 4, count: 2 },
+    ]);
+    for (const entry of levelsMake.plan(params)) expect(levelMake.params.safeParse(entry).success).toBe(true);
+    expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);
+  });
+
+  test("artwork generation buys 1–4 candidates (default 2, R36) through images.generate; reselecting is free", () => {
     expect(artGenerate).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
@@ -182,15 +298,18 @@ describe("jobs", () => {
       steps: [{ key: "assess", title: "评估候选图" }],
       errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
     });
-    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size"]);
+    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates"]);
+    expect(artGenerate.params.parse({ theme: "t", size: "s17x18" }).candidates).toBe(2);
+    expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 1 }).success).toBe(true);
+    expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 5 }).success).toBe(false);
     expect(artSelect).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
       errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
     });
-    expect(artSelect.params.safeParse({ theme: "t", evidence: ["e1", "e2", "e3"], size: "s17x18" }).success).toBe(
-      false,
-    );
+    const evidence = (n: number) => Array.from({ length: n }, (_, i) => `e${i}`);
+    expect(artSelect.params.safeParse({ theme: "t", evidence: evidence(4), size: "s17x18" }).success).toBe(true);
+    expect(artSelect.params.safeParse({ theme: "t", evidence: evidence(5), size: "s17x18" }).success).toBe(false);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s20x20" }).success).toBe(false);
     expect(themeRecord.params.parse({ title: "红苹果", subject_en: "a red apple" })).toEqual({
       title: "红苹果",
@@ -229,149 +348,130 @@ describe("random streams", () => {
   });
 });
 
-describe("tiers, grades and curve (B2-0008)", () => {
-  test("each row's grid side range is derived from its bead span: ⌈√min⌉ to ⌈√(max ÷ 0.3)⌉, clamped to 8–24", () => {
-    for (const row of CURVE_ROWS) {
-      const sides = rowGridSide(row);
-      const beads = rowBeads(row);
-      expect(sides).toEqual({
-        min: Math.max(GRID_SIDE.min, Math.ceil(Math.sqrt(beads.min))),
-        max: Math.min(GRID_SIDE.max, Math.ceil(Math.sqrt(beads.max / 0.3))),
-      });
-      // 长边再小一格，整格铺满也够不着珠子下限。
-      expect((sides.min - 1) ** 2 < beads.min || sides.min === GRID_SIDE.min).toBe(true);
-    }
-    expect(Object.fromEntries(CURVE_ROWS.map((r) => [r.key, rowGridSide(r)]))).toMatchObject({
-      p1: { min: 8, max: 16 },
-      p7: { min: 12, max: 24 },
-      c3: { min: 16, max: 24 },
-    });
-    // 真实生图冒烟里够不着的 c1（156–180 珠，主体约占四成）现在长边可到 24。
-    expect(rowGridSide(CURVE_ROWS.find((r) => r.key === "c1") as (typeof CURVE_ROWS)[number])).toEqual({
-      min: 13,
-      max: 24,
-    });
-  });
-
-  test("the tier table is §1 and §3", () => {
-    expect(
-      TIERS.map((t) => [t.id, t.colors, tierCars(t), t.seats, tierColumns(t), t.pGreedy, t.pRand, t.critical]),
-    ).toEqual([
+describe("tiers, grades and curve (B2-0011)", () => {
+  test("the default ladder: teach, challenge, casual, intro, by attribute conditions (§1)", () => {
+    expect(TIERS.map((t) => [t.id, t.title])).toEqual([
+      ["teach", "教学"],
+      ["challenge", "挑战"],
+      ["casual", "休闲"],
+      ["intro", "入门"],
+    ]);
+    expect(LEVEL_GRADES.map((g) => [g.id, g.groups])).toEqual([
       [
-        "intro",
-        { min: 3, max: 4 },
-        { min: 10, max: 16 },
-        { min: 4, max: 8 },
-        { min: 2, max: 2 },
-        { min: 1, max: 1 },
-        { min: 0.7 },
-        { min: 0, max: 0 },
-      ],
-      [
-        "casual",
-        { min: 4, max: 6 },
-        { min: 14, max: 24 },
-        { min: 6, max: 10 },
-        { min: 3, max: 3 },
-        { min: 0.5 },
-        { min: 0.15, max: 0.6 },
-        { min: 1, max: 3 },
+        "teach",
+        [
+          [
+            { attribute: "mech_total", op: "EQ", value: 1 },
+            { attribute: "mech_kinds", op: "EQ", value: 1 },
+            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
+            { attribute: "teach_ok", op: "EQ", value: true },
+          ],
+        ],
       ],
       [
         "challenge",
-        { min: 5, max: 7 },
-        { min: 20, max: 35 },
-        { min: 8, max: 12 },
-        { min: 3, max: 4 },
-        { max: 0.45 },
-        { max: 0.15 },
-        { min: 3 },
-      ],
-    ]);
-    for (const tier of TIERS) expect(tier.seats.max).toBeLessThanOrEqual(12);
-  });
-
-  test("the default ladder is challenge, casual, intro: quantities and three readings as RANGE", () => {
-    expect(LEVEL_GRADES.map((g) => [g.id, g.title, g.groups.length])).toEqual([
-      ["challenge", "挑战", 2],
-      ["casual", "休闲", 1],
-      ["intro", "入门", 1],
-    ]);
-    expect(LEVEL_GRADES[1]?.groups[0]).toEqual([
-      { attribute: "colors", op: "RANGE", value: { min: 4, max: 6 } },
-      { attribute: "cars", op: "RANGE", value: { min: 14, max: 24 } },
-      { attribute: "columns", op: "RANGE", value: { min: 3, max: 3 } },
-      { attribute: "max_seats", op: "RANGE", value: { min: 6, max: 10 } },
-      { attribute: "p_greedy", op: "RANGE", value: { min: 0.5 } },
-      { attribute: "p_rand", op: "RANGE", value: { min: 0.15, max: 0.6 } },
-      { attribute: "critical", op: "RANGE", value: { min: 1, max: 3 } },
-    ]);
-    // 挑战档 4 列只在车数 ≤ 30 时成立：两组，组间 OR。
-    const challenge = LEVEL_GRADES[0]?.groups.map((group) =>
-      group.filter((c) => c.attribute === "columns" || c.attribute === "cars").map((c) => "value" in c && c.value),
-    );
-    expect(challenge).toEqual([
-      [
-        { min: 20, max: 35 },
-        { min: 3, max: 3 },
+        [
+          [
+            { attribute: "dock_pressure", op: "RANGE", value: { min: 4 } },
+            { attribute: "safe_share", op: "RANGE", value: { max: 0.7 } },
+          ],
+          [{ attribute: "dock_pressure", op: "EQ", value: 5 }],
+        ],
       ],
       [
-        { min: 20, max: 30 },
-        { min: 4, max: 4 },
+        "casual",
+        [
+          [{ attribute: "dock_pressure", op: "EQ", value: 3 }],
+          [
+            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
+            { attribute: "critical", op: "RANGE", value: { min: 2 } },
+          ],
+          [{ attribute: "mech_total", op: "RANGE", value: { min: 2 } }],
+        ],
+      ],
+      [
+        "intro",
+        [
+          [
+            { attribute: "dock_pressure", op: "RANGE", value: { max: 2 } },
+            { attribute: "critical", op: "RANGE", value: { max: 1 } },
+            { attribute: "mech_total", op: "EQ", value: 0 },
+          ],
+        ],
       ],
     ]);
+    // 阶梯只读结构指标与机制计数（R4），都是关卡产品声明过的属性。
+    const names = new Set(level.attributes.map((a) => a.name));
+    for (const grade of LEVEL_GRADES)
+      for (const group of grade.groups) for (const c of group) expect(names.has(c.attribute), c.attribute).toBe(true);
   });
 
-  test("the curve rows are §5's draft with the derived bead ranges", () => {
-    expect(
-      CURVE_ROWS.map((r) => [r.key, r.tier, r.cars.min, r.cars.max, r.colors.min, r.colors.max, rowBeads(r)]),
-    ).toEqual([
-      ["p1", "intro", 10, 12, 3, 3, { min: 52, max: 72 }],
-      ["p2", "intro", 12, 14, 3, 4, { min: 64, max: 80 }],
-      ["p3", "intro", 14, 16, 4, 4, { min: 72, max: 96 }],
-      ["p4", "casual", 14, 18, 4, 4, { min: 108, max: 140 }],
-      ["p5", "casual", 16, 20, 4, 5, { min: 126, max: 150 }],
-      ["p6", "intro", 12, 16, 3, 4, { min: 64, max: 96 }],
-      ["p7", "casual", 18, 22, 5, 5, { min: 138, max: 170 }],
-      ["p8", "casual", 20, 24, 5, 6, { min: 156, max: 180 }],
-      ["c1", "casual", 20, 24, 5, 6, { min: 156, max: 180 }],
-      ["c2", "casual", 20, 24, 5, 6, { min: 156, max: 180 }],
-      ["c3", "challenge", 22, 30, 5, 7, { min: 232, max: 276 }],
-      ["c4", "intro", 14, 16, 4, 4, { min: 72, max: 96 }],
+  test("the curve (§3): 16 initial rows and a 4-row cycle; match by grade, size and mechanisms as ranges", () => {
+    expect(INITIAL_ROWS.map((r) => [r.key, r.tier, r.sizes.join("|")])).toEqual([
+      ["r1", "intro", "s17x18"],
+      ["r2", "intro", "s24x28"],
+      ["r3", "teach", "s24x28|s30x32"],
+      ["r4", "casual", "s30x32"],
+      ["r5", "casual", "s30x32"],
+      ["r6", "teach", "s30x32"],
+      ["r7", "casual", "s38x42"],
+      ["r8", "casual", "s38x42"],
+      ["r9", "challenge", "s38x42"],
+      ["r10", "teach", "s30x32"],
+      ["r11", "casual", "s38x52"],
+      ["r12", "challenge", "s38x52"],
+      ["r13", "intro", "s30x32"],
+      ["r14", "teach", "s30x32"],
+      ["r15", "casual", "s38x52"],
+      ["r16", "casual", "s38x52"],
     ]);
-    expect(INITIAL_ROWS).toHaveLength(8);
-  });
-
-  test("every row narrows its tier's quantities; challenge rows allow 4 columns only up to 30 cars", () => {
-    for (const row of CURVE_ROWS) {
-      const tier = rowTier(row);
-      const cars = tierCars(tier);
-      expect(row.cars.min >= cars.min && row.cars.max <= cars.max, row.key).toBe(true);
-      expect(row.colors.min >= tier.colors.min && row.colors.max <= tier.colors.max, row.key).toBe(true);
-      if (row.tier === "challenge") expect(row.cars.max, row.key).toBeLessThanOrEqual(30);
+    expect(CYCLE_ROWS.map((r) => [r.key, r.tier])).toEqual([
+      ["c1", "casual"],
+      ["c2", "casual"],
+      ["c3", "challenge"],
+      ["c4", "intro"],
+    ]);
+    expect(levelCurve.initial[0]).toEqual({
+      key: "r1",
+      match: { grade: "intro" },
+      ranges: {
+        width: { min: 17, max: 17 },
+        height: { min: 18, max: 18 },
+        mech_freeze: { min: 0, max: 0 },
+        mech_pair: { min: 0, max: 0 },
+        mech_mystery: { min: 0, max: 0 },
+        mech_tunnel: { min: 0, max: 0 },
+      },
+    });
+    expect(levelCurve.initial[2]?.ranges).toMatchObject({
+      width: { min: 24, max: 30 },
+      height: { min: 28, max: 32 },
+      mech_freeze: { min: 1, max: 1 },
+      mech_pair: { min: 0, max: 0 },
+    });
+    // 「可有」的机制不设区间。
+    expect(Object.keys(levelCurve.cycle[0]?.ranges ?? {})).toEqual(["width", "height"]);
+    expect(Object.keys(levelCurve.initial[10]?.ranges ?? {})).toEqual(["width", "height", "mech_tunnel"]);
+    const grades = new Set(LEVEL_GRADES.map((g) => g.id));
+    const names = new Set(level.attributes.map((a) => a.name));
+    for (const row of [...levelCurve.initial, ...levelCurve.cycle]) {
+      expect("grade" in row.match && grades.has(row.match.grade), row.key).toBe(true);
+      for (const name of Object.keys(row.ranges ?? {})) expect(names.has(name), `${row.key}.${name}`).toBe(true);
     }
   });
 
-  test("the platform curve matches by grade and ranges cars, colors, columns; the rhythm keeps the first challenge late", () => {
-    expect(levelCurve.initial.map((r) => r.key)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
-    expect(levelCurve.cycle.map((r) => r.key)).toEqual(["c1", "c2", "c3", "c4"]);
-    expect(levelCurve.cycle[2]).toEqual({
-      key: "c3",
-      match: { grade: "challenge" },
-      ranges: { cars: { min: 22, max: 30 }, colors: { min: 5, max: 7 }, columns: { min: 3, max: 4 } },
-    });
-    const grades = new Set(LEVEL_GRADES.map((g) => g.id));
-    for (const row of [...levelCurve.initial, ...levelCurve.cycle])
-      expect("grade" in row.match && grades.has(row.match.grade), row.key).toBe(true);
-    // 关序与 SDK 的曲线取行一致；首个挑战在第 11 关，挑战之后不是挑战（D3-55）。
-    const tiers = Array.from({ length: 40 }, (_, i) => {
-      const row = curveRowAtPosition(i + 1);
-      expect(curveRowAt(levelCurve, i)?.key).toBe(row.key);
-      return row.tier;
-    });
-    expect(tiers.indexOf("challenge") + 1).toBe(11);
+  test("the rhythm (D3-55): first challenge at 9, after a challenge comes teach or intro; teach before use (D3-31)", () => {
+    const rows = Array.from({ length: 40 }, (_, i) => curveRowAt(levelCurve, i));
+    const tiers = rows.map((r) => (r !== null && "grade" in r.match ? r.match.grade : null));
+    expect(tiers.indexOf("challenge") + 1).toBe(9);
     tiers.forEach((tier, i) => {
-      if (tier === "challenge") expect(tiers[i + 1]).not.toBe("challenge");
+      if (tier === "challenge") expect(["teach", "intro"]).toContain(tiers[i + 1]);
     });
+    for (const kind of ["freeze", "pair", "mystery", "tunnel"]) {
+      const taught = INITIAL_ROWS.findIndex((r) => r.tier === "teach" && r.mechanisms[kind as "freeze"]?.[0] === 1);
+      expect(taught, kind).toBeGreaterThan(0);
+      for (const row of INITIAL_ROWS.slice(0, taught))
+        expect(row.mechanisms[kind as "freeze"], row.key).toEqual([0, 0]);
+    }
   });
 });

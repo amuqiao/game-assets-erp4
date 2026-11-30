@@ -1,16 +1,13 @@
-// Job 参数与结果的 zod 合同（B2-0004、B2-0005）。根 Job 的参数给人填（都有中文标题）。关卡数据的结构与
-// `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责。
-// v2 出关（level_make / level_build / level_measure / levels_make）的合同由出关编排段（C 段）重写；规格的形状在
-// `spec.ts`。
+// Job 参数与结果的 zod 合同（B2-0004、B2-0005、B2-0010）。根 Job 的参数给人填（都有中文标题）。关卡数据的结构与
+// `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
+// `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import { CURVE_ROWS, LEVEL_LIMITS, rowTitle, SEAT_MAX } from "../shared/index.ts";
+import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
+import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
-
-/** 曲线行，选项带中文说明（B2-0005 §1）。 */
-export const RowKey = choice(Object.fromEntries(CURVE_ROWS.map((row) => [row.key, rowTitle(row)])));
 
 /** 32 位种子（`ctx.seed()` 同宽）。 */
 export const Seed32 = z.int().min(0).max(UINT32_MAX);
@@ -34,7 +31,7 @@ export const ArtworkGrid = z.strictObject({
 
 export const Car = z.strictObject({ color: ColorKey, seats: z.int().min(1).max(SEAT_MAX) });
 
-/** 各列车队（机制字段的形状随出关合同在 C 段补；合法性以关卡读取器为准）。 */
+/** 各列车队（P1 生成不摆机制，车只有颜色与座位；合法性以关卡读取器为准）。 */
 export const Columns = z.array(z.array(Car).min(1)).min(LEVEL_LIMITS.columns.min).max(LEVEL_LIMITS.columns.max);
 
 // ---- 主题（B2-0004） ----------------------------------------------------------------------------------------------
@@ -67,10 +64,235 @@ const sizeParam = ArtSizeKey.meta({
   description: "决定提示词模板（17×18 单主体留空，其余铺满场景）、提示词颜色数与颜色区间",
 });
 
-export const ArtGenerateParams = z.strictObject({ theme: themeParam, size: sizeParam });
+/** 生图张数（R36）：1–4，默认 2；为 1 时不挑，准入不过即失败。 */
+export const ART_CANDIDATES = { min: 1, max: 4, default: 2 } as const;
+
+export const ArtGenerateParams = z.strictObject({
+  theme: themeParam,
+  size: sizeParam,
+  candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
+    title: "生图张数",
+    description: "买几张候选图（1–4，默认 2）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
+  }),
+});
 
 export const ArtSelectParams = z.strictObject({
   theme: themeParam,
-  evidence: z.array(evidenceRef()).min(1).max(2).meta({ title: "候选图证据", description: "已买的 1–2 张候选图" }),
+  evidence: z
+    .array(evidenceRef())
+    .min(1)
+    .max(ART_CANDIDATES.max)
+    .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
   size: sizeParam,
+});
+
+// ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------
+
+/** 候选数（R32、R35）：每个候选一个 `level_build` 子 Job。 */
+export const CANDIDATES = { min: 1, max: 64, default: 8 } as const;
+/** 每关产出数。 */
+export const LEVEL_COUNT = { min: 1, max: 3, default: 1 } as const;
+/** 每批条数。 */
+export const BATCH_ENTRIES_MAX = 8;
+
+const artworkParam = itemRef("artwork").meta({ title: "画作" });
+const specParam = SpecArg.meta({
+  title: "规格",
+  description: "规格预设名（如 easy、dock3），或内联规格对象（B2-0008 §3）；P1 只支持机制数量为 0 的规格",
+});
+const candidatesParam = z
+  .int()
+  .min(CANDIDATES.min)
+  .max(CANDIDATES.max)
+  .default(CANDIDATES.default)
+  .meta({ title: "候选数", description: "每个候选一个构造子任务，全部朝同一目标点爬（1–64，默认 8）" });
+const countParam = z
+  .int()
+  .min(LEVEL_COUNT.min)
+  .max(LEVEL_COUNT.max)
+  .default(LEVEL_COUNT.default)
+  .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
+const onUnreachableParam = UnreachablePolicy.optional().meta({
+  title: "不可达策略",
+  description: "画作车位压力估计低于目标点时怎么办；不填取规格里的值",
+});
+const countWithin = (p: { count: number; candidates: number }) => p.count <= p.candidates;
+const COUNT_WITHIN = { message: "产出数不能多于候选数", path: ["count"] };
+
+export const LevelMakeParams = z
+  .strictObject({
+    artwork: artworkParam,
+    spec: specParam,
+    seed: Seed32.optional().meta({
+      title: "种子",
+      description: "不填取任务自带的种子；实际用的种子写进属性与报告，凭它与参数可复现",
+    }),
+    candidates: candidatesParam,
+    count: countParam,
+    on_unreachable: onUnreachableParam,
+  })
+  .refine(countWithin, COUNT_WITHIN);
+
+export const LevelsMakeParams = z
+  .strictObject({
+    entries: z
+      .array(
+        z.strictObject({
+          artwork: artworkParam,
+          spec: specParam,
+          seed: Seed32.optional().meta({ title: "种子", description: "不填由批量种子推出" }),
+        }),
+      )
+      .min(1)
+      .max(BATCH_ENTRIES_MAX)
+      .meta({ title: "各关", description: `每批最多 ${BATCH_ENTRIES_MAX} 条，可以混合不同画作与规格` }),
+    seed: Seed32.meta({ title: "批量种子", description: "没写种子的条目按它推出显式种子，重新提交得到同样的关卡" }),
+    candidates: candidatesParam,
+    count: countParam,
+    on_unreachable: onUnreachableParam,
+  })
+  .refine(countWithin, COUNT_WITHIN);
+
+/** 子 Job 的网格（合并到 N 后；只要行，调色板不参与计算）。 */
+export const PlainGrid = z.strictObject({
+  width: Side,
+  height: Side,
+  rows: z.array(z.string()).min(LEVEL_LIMITS.side.min).max(LEVEL_LIMITS.side.max),
+});
+
+const Index = z
+  .int()
+  .min(0)
+  .max(CANDIDATES.max - 1);
+const Metric = z.enum(["dock_pressure", "safe_share", "critical"]);
+
+/** 目标点（规格没写的指标不出现）。 */
+export const TargetsWire = z.strictObject({
+  dock_pressure: z.int().min(1).max(DOCKS).optional(),
+  safe_share: z.number().min(0).max(1).optional(),
+  critical: z.int().min(0).optional(),
+});
+
+/** 加难的超参数覆盖（B2-0008 §6「优化超参数」；不填用代码常量）。 */
+export const HardenLimitsWire = z.strictObject({
+  evaluations: z.int().min(1).optional(),
+  patience: z.int().min(1).optional(),
+  quickBudget: z.int().min(1).optional(),
+  verifyBudget: z.int().min(1).optional(),
+});
+
+/** 一个 `level_build` 子 Job：一个候选的构造 + 受控加难 + 快档读数（B2-0010 §2 ②）。 */
+export const LevelBuildParams = z.strictObject({
+  index: Index.meta({ title: "候选序号" }),
+  size: ArtSizeKey.meta({ title: "预设尺寸" }),
+  spec: SpecParams.meta({ title: "规格", description: "子 Job 按预设尺寸解析" }),
+  targets: TargetsWire.meta({ title: "目标点" }),
+  grid: PlainGrid.meta({ title: "合并后的网格" }),
+  fleet: z.array(Car).min(1).meta({ title: "车队" }),
+  candidate_seed: Uint64.meta({ title: "候选子流种子" }),
+  limits: HardenLimitsWire.optional().meta({ title: "加难上限", description: "不填用代码常量" }),
+});
+
+/** 结构读数（快档）。 */
+export const StructuralWire = z.strictObject({
+  dock_pressure: z.int().min(1).max(DOCKS).nullable(),
+  safe_share: z.number().min(0).max(1).nullable(),
+  critical: z.int().min(0).nullable(),
+  decisions: z.int().min(0).nullable(),
+});
+
+export const LossTermWire = z.strictObject({
+  metric: Metric,
+  value: z.number().nullable(),
+  target: z.number(),
+  distance: z.number().min(0),
+  direction: z.enum(["on", "easy", "hard", "unknown"]),
+});
+
+/** 加难轨迹里被接受的一步（`BASE` 是起点的基础关）。 */
+export const TraceStepWire = z.strictObject({
+  evaluation: z.int().min(1),
+  start: z.int().min(0),
+  op: z.enum(["BASE", "O1", "O2", "O3", "O4"]),
+  target: z.string().nullable(),
+  k: z.int().min(0),
+  loss: z.number().min(0),
+  solver_witness: z.boolean(),
+});
+
+const Evaluations = z.int().min(0);
+
+export const LevelBuildResult = z.discriminatedUnion("status", [
+  z.strictObject({
+    index: Index,
+    status: z.literal("BUILT"),
+    layout: z.string(),
+    start: z.int().min(0),
+    starts: z.int().min(1),
+    columns: Columns,
+    witness: z
+      .array(
+        z
+          .int()
+          .min(0)
+          .max(LEVEL_LIMITS.columns.max - 1),
+      )
+      .min(1),
+    readings: StructuralWire,
+    loss: z.number().min(0),
+    terms: z.array(LossTermWire),
+    reached: z.boolean(),
+    base_loss: z.number().min(0),
+    evaluations: Evaluations,
+    retractions: z.strictObject({
+      unsolvable: Evaluations,
+      budget_exhausted: Evaluations,
+      loss_up: Evaluations,
+      constraint: Evaluations,
+    }),
+    trace: z.array(TraceStepWire),
+    violations: z.array(z.string()),
+  }),
+  z.strictObject({
+    index: Index,
+    status: z.enum(["BASE_UNBUILDABLE", "READINGS_UNKNOWN"]),
+    detail: z.string(),
+    evaluations: Evaluations,
+  }),
+]);
+
+/** 一个 `level_measure` 子 Job：一个候选的精测（B2-0008 §4）。 */
+export const LevelMeasureParams = z.strictObject({
+  index: Index.meta({ title: "候选序号" }),
+  grid: PlainGrid.meta({ title: "合并后的网格" }),
+  columns: Columns.meta({ title: "各列车队" }),
+  witness: z
+    .array(
+      z
+        .int()
+        .min(0)
+        .max(LEVEL_LIMITS.columns.max - 1),
+    )
+    .min(1)
+    .meta({ title: "获胜见证" }),
+  seed: Uint64.meta({ title: "候选子流种子", description: "蒙特卡洛随机流由它派生" }),
+});
+
+/** 精测读数：结构 + 只记录的信息读数。 */
+export const PreciseWire = StructuralWire.extend({
+  blind_steps: z.int().min(0).nullable(),
+  traps: z.int().min(0).nullable(),
+  p_greedy: z.number().min(0).max(1).nullable(),
+  p_rand: z.number().min(0).max(1).nullable(),
+  p_rand_exact: z.boolean(),
+  states: z.int().min(1).nullable(),
+});
+
+export const LevelMeasureResult = z.strictObject({
+  index: Index,
+  /** 求解三态；不是 SOLVED 时没有读数（不给部分值）。 */
+  status: z.enum(["SOLVED", "UNSOLVABLE", "BUDGET_EXHAUSTED"]),
+  readings: PreciseWire.nullable(),
+  /** 读数是否全部精确（含随机胜率来自全枚举）。 */
+  exact: z.boolean(),
 });
