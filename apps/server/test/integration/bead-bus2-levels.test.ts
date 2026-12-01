@@ -199,7 +199,26 @@ describe("level making", () => {
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
     const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
     expect(blocks.map((b) => b.title)).toEqual(["规格验收", "生成方式", "其他实测", "出关诊断"]);
-    expect(blocks[0]?.blocks).toContainEqual(expect.objectContaining({ kind: "TABLE", title: "规格与精测对照" }));
+    expect(blocks[0]?.blocks[0]).toMatchObject({
+      kind: "TABLE",
+      title: expect.stringMatching(/^常规（主力） · regular · (命中|未命中 · 偏易|未命中 · 偏难|无法确认)$/),
+      columns: [
+        { key: "metric", label: "验收项" },
+        { key: "requirement", label: "规格要求" },
+        { key: "measured", label: "成品精测" },
+        { key: "verdict", label: "判定" },
+      ],
+    });
+    expect(blocks[0]?.blocks[0]?.title.endsWith(" · 命中")).toBe(item.attributes.spec_hit);
+    const diagnostics = blocks[3]?.blocks as Json[];
+    expect(diagnostics[0]?.rows).toContainEqual({ label: "根种子", value: "9" });
+    expect(blocks[1]?.blocks[0]).toMatchObject({
+      kind: "TABLE",
+      columns: [
+        { key: "label", label: "项目" },
+        { key: "value", label: "值" },
+      ],
+    });
     console.info(
       `bead-bus2 harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}`,
     );

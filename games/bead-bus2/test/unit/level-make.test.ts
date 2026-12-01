@@ -4,7 +4,7 @@
 // nearest 跑满候选）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
 // 子 Job 在本进程里用真实的执行体与任务函数跑，加难上限注入小值（默认值不改）。
 import { createHash } from "node:crypto";
-import { GameFailure } from "@erp4/sdk";
+import { GameFailure, type ReportBlock } from "@erp4/sdk";
 import type { FakeSubmittedChild } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { level as levelProduct } from "../../module.ts";
@@ -378,7 +378,7 @@ describe("orchestration", () => {
     ])
       expect(attributes).not.toHaveProperty(retired);
     const generation = sectionOf(run.output, "生成方式");
-    const point = generation.find((block) => block.label === "本次搜索目标点");
+    const point = generation[0]?.rows.find((row: { label: string }) => row.label === "本次搜索目标点");
     const expectedPoint = drawTargets(resolveSpec(easy, "s17x18"), 7n).l2_win_rate;
     expect(point?.value).toBe(`${Math.round(expectedPoint * 100)}%`);
     expect(attributes.steps).toBe(attributes.cars);
@@ -389,7 +389,7 @@ describe("orchestration", () => {
     expect(attributes).not.toHaveProperty("info_gap");
     expect(typeof attributes.spec_hit).toBe("boolean");
     const acceptance = sectionOf(run.output, "规格验收");
-    const comparison = acceptance.find((block) => block.title === "规格与精测对照");
+    const comparison = acceptance[0];
     expect(comparison?.columns.map((column: { key: string }) => column.key)).toEqual([
       "metric",
       "requirement",
@@ -457,13 +457,12 @@ describe("orchestration", () => {
     const losses = run.output.items.map((_, index) => {
       const diagnostic = sectionOf(run.output, "出关诊断", index);
       const selected = diagnostic.find((block) => block.title === "选中候选");
-      return Number(selected?.blocks.find((block: { label?: string }) => block.label === "搜索损失")?.value);
+      return Number(selected?.blocks[0]?.rows.find((row: { label: string }) => row.label === "搜索损失")?.value);
     });
     expect([...losses].sort((a, b) => a - b)).toEqual(losses);
     for (const item of run.output.items) expect(item.attributes.readings_exact).toBe(true);
     const selected = sectionOf(run.output, "出关诊断", 1).find((block) => block.title === "选中候选");
-    expect(selected?.blocks.find((block: { label?: string }) => block.label === "排序名次")).toEqual({
-      kind: "METRIC",
+    expect(selected?.blocks[0]?.rows.find((row: { label: string }) => row.label === "排序名次")).toEqual({
       label: "排序名次",
       value: 2,
     });
@@ -505,6 +504,38 @@ describe("orchestration", () => {
 });
 
 describe("hits come only from measurements", () => {
+  test("report facts use compact tables and keep root and candidate seeds as original text", async () => {
+    const seed = 1234567;
+    const run = await runMake({ spec: "easy", seed, candidates: 1 }, cat);
+    const flatten = (blocks: readonly ReportBlock[]): readonly ReportBlock[] =>
+      blocks.flatMap((block) => (block.kind === "SECTION" ? [block, ...flatten(block.blocks)] : [block]));
+    expect(flatten(reportOf(run.output).blocks).some((block) => block.kind === "METRIC")).toBe(false);
+    const diagnostic = sectionOf(run.output, "出关诊断");
+    const seedRow = diagnostic[0]?.rows.find((row: { label: string }) => row.label === "根种子");
+    expect(seedRow).toEqual({ label: "根种子", value: String(seed) });
+    const selected = diagnostic.find((block) => block.title === "选中候选");
+    const candidateSeed = selected?.blocks[0]?.rows.find((row: { label: string }) => row.label === "候选子流种子");
+    expect(candidateSeed).toEqual({ label: "候选子流种子", value: STREAMS.candidate(BigInt(seed), 0).toString() });
+    const artwork = diagnostic.find((block) => block.title === "画作与车队");
+    for (const table of [
+      sectionOf(run.output, "生成方式")[0],
+      diagnostic[0],
+      selected?.blocks[0],
+      artwork?.blocks[0],
+    ]) {
+      expect(table).toMatchObject({
+        kind: "TABLE",
+        columns: [
+          { key: "label", label: "项目" },
+          { key: "value", label: "值" },
+        ],
+      });
+      expect(table.rows.length).toBeGreaterThan(0);
+      for (const row of table.rows) expect(Object.keys(row)).toEqual(["label", "value"]);
+    }
+    expect(sectionOf(run.output, "其他实测")[0]).not.toHaveProperty("title");
+  });
+
   test("the report puts acceptance before generation and diagnostics", async () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(reportOf(run.output).blocks.map((block) => [block.kind, block.title])).toEqual([
@@ -525,15 +556,17 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { children: endpoint });
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, l2_win_rate: wins / 512 });
     const acceptance = sectionOf(run.output, "规格验收");
-    expect(acceptance.find((block) => block.label === "验收结论")?.value).toBe("命中");
-    expect(acceptance.find((block) => block.title === "规格与精测对照")?.rows[0]).toMatchObject({
+    expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 命中`);
+    expect(acceptance[0]?.rows[0]).toMatchObject({
       metric: "L2 模拟胜率",
       verdict: "命中区间",
     });
     expect(JSON.stringify(acceptance)).not.toContain("偏易");
     expect(JSON.stringify(acceptance)).not.toContain("偏难");
     const selected = sectionOf(run.output, "出关诊断").find((block) => block.title === "选中候选");
-    expect(selected?.blocks.find((block: { label?: string }) => block.label === "搜索损失")?.value).toBeGreaterThan(0);
+    expect(selected?.blocks[0]?.rows.find((row: { label: string }) => row.label === "搜索损失")?.value).toBeGreaterThan(
+      0,
+    );
   });
 
   test.each([
@@ -552,8 +585,8 @@ describe("hits come only from measurements", () => {
       l2_win_rate: Math.round((wins / 10000) * 1000) / 1000,
     });
     const acceptance = sectionOf(run.output, "规格验收");
-    expect(acceptance.find((block) => block.label === "验收结论")?.value).toBe(`未命中 · ${direction}`);
-    const l2 = acceptance.find((block) => block.title === "规格与精测对照")?.rows[0];
+    expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 未命中 · ${direction}`);
+    const l2 = acceptance[0]?.rows[0];
     expect(l2.verdict).toBe(direction);
     expect(l2.measured).toContain(`${wins} / 10000`);
     expect(l2.measured).toContain(`${wins / 100}%`);
@@ -569,8 +602,8 @@ describe("hits come only from measurements", () => {
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("l2_win_rate");
     const acceptance = sectionOf(run.output, "规格验收");
-    expect(acceptance.find((block) => block.label === "验收结论")?.value).toBe("无法确认");
-    const rows = acceptance.find((block) => block.title === "规格与精测对照")?.rows;
+    expect(acceptance[0]?.title).toBe("轻松 · easy · 无法确认");
+    const rows = acceptance[0]?.rows;
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row.verdict).toBe("无法确认");
     expect(JSON.stringify(acceptance.find((block) => block.title === "测量说明"))).toContain("预算");
@@ -588,7 +621,7 @@ describe("hits come only from measurements", () => {
         : result,
     );
     const run = await runMake({ spec: json(unconstrained), seed: 7, candidates: 1 }, cat, { children: unknown });
-    const rows = sectionOf(run.output, "规格验收").find((block) => block.title === "规格与精测对照")?.rows;
+    const rows = sectionOf(run.output, "规格验收")[0]?.rows;
     expect(rows[0]).toMatchObject({ metric: "L2 模拟胜率", verdict: "无法确认" });
     expect(rows.slice(1).map((row: { verdict: string }) => row.verdict)).toEqual(["不约束", "不约束"]);
   });
@@ -609,8 +642,8 @@ describe("hits come only from measurements", () => {
       l2_win_rate: 0,
     });
     const acceptance = sectionOf(run.output, "规格验收");
-    expect(acceptance.find((block) => block.label === "验收结论")?.value).toBe("未命中 · 偏难");
-    const l2 = acceptance.find((block) => block.title === "规格与精测对照")?.rows[0];
+    expect(acceptance[0]?.title).toBe("轻松 · easy · 未命中 · 偏难");
+    const l2 = acceptance[0]?.rows[0];
     expect(l2).toMatchObject({ metric: "L2 模拟胜率", verdict: "偏难" });
     expect(l2.measured).toContain("0%");
     expect(l2.measured).toContain("512");
@@ -635,7 +668,7 @@ describe("hits come only from measurements", () => {
       l2_games: 400,
     });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
-    expect(sectionOf(run.output, "规格验收").find((block) => block.label === "验收结论")?.value).toBe("命中");
+    expect(sectionOf(run.output, "规格验收")[0]?.title).toBe("轻松 · easy · 命中");
     expect(sectionOf(run.output, "出关诊断").find((block) => block.title === "停止原因")?.entries[0]).toMatch(
       /^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/,
     );

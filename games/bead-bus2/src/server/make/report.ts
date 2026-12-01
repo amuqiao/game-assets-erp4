@@ -29,10 +29,13 @@ const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** di
 const percent = (v: number) => `${round(v * 100, 3)}%`;
 const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 const rate = (c: { wins: number; games: number }) => `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
-const metric = (label: string, value: number | string | null): ReportBlock => ({
-  kind: "METRIC",
-  label,
-  value: value ?? "未知",
+const detailsTable = (rows: readonly { readonly label: string; readonly value: number | string }[]): ReportBlock => ({
+  kind: "TABLE",
+  columns: [
+    { key: "label", label: "项目" },
+    { key: "value", label: "值" },
+  ],
+  rows,
 });
 
 /** 搜索方向以本次目标点为准，规格验收另按区间判断。 */
@@ -66,11 +69,9 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
         ? "未命中"
         : `未命中 · ${direction}`;
   const blocks: ReportBlock[] = [
-    metric("出关规格", `${r.key}（${r.title}）`),
-    metric("验收结论", verdict),
     {
       kind: "TABLE",
-      title: "规格与精测对照",
+      title: `${r.title} · ${r.key} · ${verdict}`,
       columns: [
         { key: "metric", label: "验收项" },
         { key: "requirement", label: "规格要求" },
@@ -112,11 +113,13 @@ function generationSection(a: Admission, chosen: Ranked): ReportBlock {
     kind: "SECTION",
     title: "生成方式",
     blocks: [
-      metric("排布策略", layoutStrategy(chosen.build.layout).title),
-      metric("本次搜索目标点", percent(a.targets.l2_win_rate)),
+      detailsTable([
+        { label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
+        { label: "本次搜索目标点", value: percent(a.targets.l2_win_rate) },
+      ]),
       {
         kind: "LIST",
-        entries: ["先按排布策略构造基础关，再朝本次目标点受控加难。精测是否命中由规格区间判定。"],
+        entries: ["按排布策略构造基础关，再朝目标点加难。"],
       },
     ],
   };
@@ -126,22 +129,25 @@ function inputDiagnostics(a: Admission): ReportBlock {
   const r = a.resolved;
   const fleetSeats = a.fleet.map((c) => c.seats);
   const blocks: ReportBlock[] = [
-    metric("单车上限 Smax", r.seatCap),
-    metric("列数", r.columns),
-    metric("预设尺寸", a.size),
-    metric("原件颜色数", a.sourceColors),
-    metric("取 N 的区间", interval(a.nRange)),
-    metric("抽到的 N", a.n),
-    metric("车队", `${a.fleet.length} 辆，座位 ${Math.min(...fleetSeats)}–${Math.max(...fleetSeats)}`),
-    metric("静态剥层层数", a.features.layers),
-    metric(
-      "被遮挡的颜色（遮挡度、车数）",
-      a.features.occluded.length === 0
-        ? "无（每色都能自己剥完）"
-        : a.features.occluded.map((o) => `${o.color} ${percent(o.share)}·${o.cars} 辆`).join("、"),
-    ),
-    metric("依赖环数", a.features.dependencyCycles),
-    metric("车位压力估计（偏乐观）", a.features.ceilingDock),
+    detailsTable([
+      { label: "单车上限 Smax", value: r.seatCap },
+      { label: "列数", value: r.columns },
+      { label: "预设尺寸", value: a.size },
+      { label: "原件颜色数", value: a.sourceColors },
+      { label: "取 N 的区间", value: interval(a.nRange) },
+      { label: "抽到的 N", value: a.n },
+      { label: "车队", value: `${a.fleet.length} 辆，座位 ${Math.min(...fleetSeats)}–${Math.max(...fleetSeats)}` },
+      { label: "静态剥层层数", value: a.features.layers },
+      {
+        label: "被遮挡的颜色（遮挡度、车数）",
+        value:
+          a.features.occluded.length === 0
+            ? "无（每色都能自己剥完）"
+            : a.features.occluded.map((o) => `${o.color} ${percent(o.share)}·${o.cars} 辆`).join("、"),
+      },
+      { label: "依赖环数", value: a.features.dependencyCycles },
+      { label: "车位压力估计（偏乐观）", value: a.features.ceilingDock },
+    ]),
   ];
   if (a.merges.length > 0)
     blocks.push({
@@ -191,15 +197,17 @@ function chosenDiagnostics(
   const b = chosen.build;
   const m = chosen.measurement;
   const blocks: ReportBlock[] = [
-    metric("候选序号", b.index),
-    metric("排序名次", rank + 1),
-    metric("候选子流种子", candidateSeed),
-    metric("交出的起点", `第 ${b.start} 个（共 ${b.starts} 个起点）`),
-    metric("快档 L2 胜率（公共随机数）", rate(b.quick)),
-    metric("加测 L2 胜率（新局）", b.extra === null ? "没加测" : rate(b.extra)),
-    metric("沿见证的盲发", facts.base_blind),
-    metric("求解类读数全部已知", m?.exact === true ? "是" : "否"),
-    metric("搜索损失", round(chosen.loss, 4)),
+    detailsTable([
+      { label: "候选序号", value: b.index },
+      { label: "排序名次", value: rank + 1 },
+      { label: "候选子流种子", value: candidateSeed },
+      { label: "交出的起点", value: `第 ${b.start} 个（共 ${b.starts} 个起点）` },
+      { label: "快档 L2 胜率（公共随机数）", value: rate(b.quick) },
+      { label: "加测 L2 胜率（新局）", value: b.extra === null ? "没加测" : rate(b.extra) },
+      { label: "沿见证的盲发", value: facts.base_blind },
+      { label: "求解类读数全部已知", value: m?.exact === true ? "是" : "否" },
+      { label: "搜索损失", value: round(chosen.loss, 4) },
+    ]),
   ];
   if (chosen.precise !== null && m?.readings != null)
     blocks.push({
@@ -238,7 +246,6 @@ function readingsTable(m: Measurement | null, facts: LevelFacts): ReportBlock {
   const probability = (value: number | null | undefined) => (value == null ? "未知" : percent(value));
   return {
     kind: "TABLE",
-    title: "附加精测读数",
     columns: [
       { key: "group", label: "类" },
       { key: "reading", label: "读数" },
@@ -395,9 +402,11 @@ export function levelReport(
         kind: "SECTION",
         title: "出关诊断",
         blocks: [
-          metric("规格摘要", record.admission.specDigest),
-          metric("根种子", record.seed),
-          metric("搜索容差", percent(record.admission.resolved.tolerance)),
+          detailsTable([
+            { label: "规格摘要", value: record.admission.specDigest },
+            { label: "根种子", value: String(record.seed) },
+            { label: "搜索容差", value: percent(record.admission.resolved.tolerance) },
+          ]),
           chosenDiagnostics(chosen, rank, facts, candidateSeed, record.admission),
           inputDiagnostics(record.admission),
           traceTable(chosen),
