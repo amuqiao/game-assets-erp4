@@ -1,16 +1,14 @@
-// The Job parameter form (ADR-0033, white-listed in ADR-0032 §2): rjsf with its antd theme over the type's
-// `params_schema` (JSON Schema 2020-12, Ajv2020). This file is the only place the workbench walks a parameter schema
-// (`uiSchemaOf`, `evidenceParam`): `x-ref` fields get the page's reference widgets (件 → a picker, 档位 → the ladder's
-// grades, 证据 → the evidence picker), enums get
-// their Chinese titles where the contract has them (`oneOf` const options with titles natively, as the SDK's `choice()` publishes them; the platform's `preference` from the
-// type's declared preferences), and untitled reserved parameters their platform words. Ajv hints show while typing
-// (`liveValidate`), in Chinese; the server's check (`validate_only`) is the authority, its `errors[]` land on the fields
-// they point at, minus fields Ajv already flags (one message per field). ⌘/Ctrl+Enter submits.
+// Job 参数的 RJSF 容器（ADR-0033）。AJV 即时提示，生产前检查以后端返回的 JSON Pointer 为准。
 import Form from "@rjsf/antd";
-import type { ErrorSchema, RJSFSchema, RJSFValidationError, UiSchema, WidgetProps } from "@rjsf/utils";
+import type { ErrorSchema, RJSFSchema, RJSFValidationError, WidgetProps } from "@rjsf/utils";
 import { customizeValidator } from "@rjsf/validator-ajv8";
 import Ajv2020 from "ajv/dist/2020.js";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
+import { uiSchemaOf } from "./schema-ui.ts";
+import { TuningTemplate } from "./tuning-template.tsx";
+import { VariantField } from "./variant-field.tsx";
+
+export { evidenceParam, uiSchemaOf, withDeclaredDefaults } from "./schema-ui.ts";
 
 /** One `x-ref` kind's widget; `options.product` is the referenced product. */
 export type RefWidget = ComponentType<WidgetProps>;
@@ -35,57 +33,6 @@ export interface ParamsFormProps {
 
 const validator = customizeValidator({ AjvClass: Ajv2020 });
 
-const asSchema = (value: unknown): RJSFSchema | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as RJSFSchema) : undefined;
-
-const refOf = (schema: RJSFSchema): { kind: string; product?: string } | undefined =>
-  asSchema((schema as Record<string, unknown>)["x-ref"]) as { kind: string; product?: string } | undefined;
-
-/** The uiSchema of one schema node; `name` is its property name (titles and enum words are looked up by it). */
-function uiOf(schema: RJSFSchema, name: string | undefined, props: ParamsFormProps): UiSchema {
-  const ui: Record<string, unknown> = {};
-  const ref = refOf(schema);
-  if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
-    ui["ui:widget"] = ref.kind === "ITEM" ? "itemRef" : "gradeRef";
-    ui["ui:options"] = { product: ref.product };
-  } else if (ref?.kind === "EVIDENCE") ui["ui:widget"] = "evidenceRef";
-  if (name !== undefined && schema.title === undefined && props.paramTitles[name] !== undefined)
-    ui["ui:title"] = props.paramTitles[name];
-  const titles = name === undefined ? undefined : props.enumTitles[name];
-  if (titles !== undefined && Array.isArray(schema.enum))
-    ui["ui:enumNames"] = schema.enum.map((value) => titles[String(value)] ?? String(value));
-  const items = asSchema(schema.items);
-  if (items !== undefined) ui.items = uiOf(items, undefined, props);
-  const properties = asSchema(schema.properties);
-  if (properties !== undefined)
-    for (const [key, child] of Object.entries(properties)) {
-      const childSchema = asSchema(child);
-      if (childSchema !== undefined) ui[key] = uiOf(childSchema, key, props);
-    }
-  return ui;
-}
-
-/** The form's uiSchema: the one walk over the parameter schema (ADR-0033). */
-export function uiSchemaOf(props: ParamsFormProps): UiSchema {
-  const ui = uiOf(props.schema, undefined, props) as Record<string, Record<string, unknown>>;
-  return ui;
-}
-
-/**
- * The first top-level parameter referencing evidence (`x-ref.kind = EVIDENCE`, itself or as an array's items) and the
- * parameters that pick `evidenceId` again through it; null when the schema takes no evidence (用它重选).
- */
-export function evidenceParam(schema: RJSFSchema, evidenceId: string): Record<string, unknown> | null {
-  for (const [key, child] of Object.entries(asSchema(schema.properties) ?? {})) {
-    const node = asSchema(child);
-    if (node === undefined) continue;
-    if (refOf(node)?.kind === "EVIDENCE") return { [key]: evidenceId };
-    const items = asSchema(node.items);
-    if (items !== undefined && refOf(items)?.kind === "EVIDENCE") return { [key]: [evidenceId] };
-  }
-  return null;
-}
-
 const LIMIT_WORDS: Readonly<Record<string, (limit: unknown) => string>> = {
   minimum: (limit) => `不能小于 ${limit}`,
   maximum: (limit) => `不能大于 ${limit}`,
@@ -102,6 +49,7 @@ const PLAIN_WORDS: Readonly<Record<string, string>> = {
   enum: "不在可选值中",
   const: "不在可选值中",
   oneOf: "不在可选值中",
+  anyOf: "不在可选值中",
   pattern: "格式不对",
   format: "格式不对",
   uniqueItems: "不能有重复项",
@@ -177,7 +125,12 @@ export function ParamsForm(props: ParamsFormProps) {
         formData={props.formData}
         validator={validator}
         widgets={{ itemRef, gradeRef, evidenceRef }}
-        experimental_defaultFormStateBehavior={{ constAsDefaults: "skipOneOf" }}
+        fields={{ variant: VariantField }}
+        templates={{ ObjectFieldTemplate: TuningTemplate }}
+        experimental_defaultFormStateBehavior={{
+          constAsDefaults: "skipOneOf",
+          emptyObjectFields: "populateRequiredDefaults",
+        }}
         transformErrors={transformErrors}
         extraErrors={serverErrorSchema(props.serverErrors, local)}
         liveValidate="onChange"

@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | G1 | `GET /api/games` | 冻结注册表，按声明顺序 |
 | G2 | `GET /api/games/{game_id}/products` | 先列代码中声明的产品（`deactivated_at = null`），再列已离开代码的登记行（最后一次同步的声明快照 + 停用时间） |
-| G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码、参数与结果 schema 取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref` |
+| G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码、参数与结果 schema 取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref`，可用 `x-parameter-role: TUNING` 声明调参字段（[ADR-0033](../../docs/adr/0033-forms.md)） |
 | G4 | `GET /api/games/{game_id}/presets` | 游戏声明的预设，按声明顺序；`fill` 缺省为 `[]` |
 | G9 | `GET /api/games/{game_id}/error-codes` | 平台、模块与本游戏的错误码，按登记顺序；本游戏前缀的 `origin = GAME`，其余 `PLATFORM`；别的游戏的码不列 |
 

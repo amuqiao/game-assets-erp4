@@ -279,9 +279,54 @@ describe("jobs", () => {
     expect(parse({ count: 4, candidates: 8 }).success).toBe(false);
     expect(parse({ count: 3, candidates: 2 }).error?.issues[0]).toMatchObject({ path: ["count"] });
     expect(parse({ spec: "nope" }).success).toBe(false);
-    expect(parse({ on_unreachable: "reject" }).success).toBe(true);
+    expect(parse({ on_unreachable: "reject" }).success).toBe(false);
+    expect(parse({ spec: "teach-freeze" }).success).toBe(false);
+    expect(parse({ spec: { ...specPreset("regular"), on_unreachable: "downgrade" } }).success).toBe(false);
     expect(levelBuild).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
     expect(levelMeasure).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
+  });
+
+  test("public level schemas expose supported presets, titled strategies and editable fixed-length intervals", () => {
+    const schema = jsonSchemaOf(levelMake.params);
+    const properties = schema.properties as Record<string, Record<string, unknown>>;
+    const options = properties.spec?.oneOf as Record<string, unknown>[];
+    expect(options.map((option) => option.const ?? option.title)).toEqual(["easy", "regular", "hard", "自定义规格"]);
+    expect(options.slice(0, 3).map((option) => option.title)).toEqual(["轻松", "常规（主力）", "难（少量）"]);
+    const custom = options[3]?.properties as Record<string, Record<string, unknown>>;
+    const targets = custom.targets?.properties as Record<string, Record<string, unknown>>;
+    expect(targets.l2_win_rate).toMatchObject({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 });
+    expect(targets.l2_win_rate).not.toHaveProperty("prefixItems");
+    const player = properties.player;
+    expect(player).toMatchObject({ type: "object", title: "搜索模拟玩家", "x-parameter-role": "TUNING" });
+    const players = player?.oneOf as Record<string, unknown>[];
+    expect(players.map((option) => option.title)).toEqual(["前瞻模拟", "随机走车（实验对照）"]);
+    expect(players.every((option) => (option.required as string[]).includes("strategy"))).toBe(true);
+    const customSpec = { key: "mine", title: "自定义", targets: { l2_win_rate: [0.5, 0.75] } };
+    expect(levelMake.params.parse({ artwork: "a", spec: customSpec }).spec).toMatchObject({
+      ...customSpec,
+      structure: {
+        seat_cap: null,
+        colors: null,
+        layout: null,
+        blind_max: null,
+        dock_slack_min: null,
+        mechanism_use: "normal",
+        mechanisms: { freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] },
+      },
+      on_unreachable: "nearest",
+    });
+    expect(levelMake.params.safeParse({ artwork: "a", spec: { ...customSpec, targets: {} } }).success).toBe(false);
+    const parsed = levelMake.params.parse({ artwork: "a", spec: "easy" });
+    expect(parsed).not.toHaveProperty("player");
+    expect(levelMake.params.parse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).player).toEqual({
+      strategy: "lookahead",
+      depth: 2,
+      temperature: 0.5,
+      free_dock_weight: 1,
+    });
+    expect(
+      levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "uniform", depth: 2 } }).success,
+    ).toBe(false);
   });
 
   test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {

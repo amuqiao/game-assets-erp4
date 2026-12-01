@@ -26,6 +26,21 @@ body,
   min-width: 0;
 }
 
+.erp4-params-tuning {
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 6px;
+}
+
+.erp4-params-tuning > summary {
+  cursor: pointer;
+}
+
+.erp4-params-tuning[open] > summary {
+  margin-bottom: 12px;
+}
+
 /* 保存被拒的条件（错误指针所指）：用错误色描边（react-querybuilder 的类名）。 */
 .rule.queryBuilder-invalid {
   outline: 1px solid var(--ant-color-error, #ff4d4f);

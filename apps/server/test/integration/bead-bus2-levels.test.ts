@@ -245,12 +245,15 @@ describe("level making", () => {
     );
   });
 
-  test("a spec with mechanisms fails the root before any child, not retryable", { timeout: LONG }, async () => {
-    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "teach-freeze", seed: 9 });
-    expect(done.state).toBe("FAILED");
-    expect(done.failure).toMatchObject({ code: "BEAD_BUS2_SPEC_INVALID", title: "规格不合法", retryable: false });
-    expect(done.failure.detail).toContain("机制尚未实现");
-    expect(await query("SELECT id FROM jobs.jobs WHERE parent_job_id = $1", [done.id])).toEqual([]);
+  test("an unsupported named spec is rejected before any Job is created", async () => {
+    const before = await query("SELECT count(*)::int AS n FROM jobs.jobs");
+    const response = await call("POST", "/jobs", {
+      type: "bead_bus2.level_make",
+      params: { artwork: artworks[0], spec: "teach-freeze", seed: 9 },
+    });
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(await query("SELECT count(*)::int AS n FROM jobs.jobs")).toEqual(before);
   });
 
   test("resubmitting the batch makes the same levels (explicit seeds)", { timeout: LONG }, async () => {

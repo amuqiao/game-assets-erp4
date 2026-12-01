@@ -86,6 +86,7 @@ export const ArtGenerateParams = z.strictObject({
   prompt_strategy: choice(PROMPT_STRATEGY_TITLES).default(DEFAULT_PROMPT_STRATEGY).meta({
     title: "提示词策略",
     description: "大模型扩写：先由文本模型把主题扩写成分层场景计划再拼提示词；固定模板：按主题直接套模板（对照）",
+    "x-parameter-role": "TUNING",
   }),
 });
 
@@ -110,15 +111,13 @@ export const BATCH_ENTRIES_MAX = 8;
 
 const artworkParam = itemRef("artwork").meta({ title: "画作" });
 const specParam = SpecArg.meta({
-  title: "规格",
-  description: "规格预设名（如 easy、regular、hard），或内联规格对象（B2-0008 §3）；P1 只支持机制数量为 0 的规格",
+  title: "难度规格",
+  description: "选择轻松、常规、难或自定义规格；三档预设在 17×18 均按入门要求生产，正式 L2 胜率决定是否命中",
 });
-const candidatesParam = z
-  .int()
-  .min(CANDIDATES.min)
-  .max(CANDIDATES.max)
-  .default(CANDIDATES.default)
-  .meta({ title: "候选数", description: "每个候选一个构造子任务，全部朝同一目标点爬（1–64，默认 1）" });
+const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
+  title: "候选数",
+  description: "每关最多搜索几份候选排布（1–64，默认 1），从中挑出产出数要求的关卡；更多候选会增加计算量",
+});
 const countParam = z
   .int()
   .min(LEVEL_COUNT.min)
@@ -126,23 +125,37 @@ const countParam = z
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
 const onUnreachableParam = UnreachablePolicy.optional().meta({
-  title: "不可达策略",
-  description: "全部候选都没命中目标点时怎么办（精测后才知道）；不填取规格里的值",
+  title: "未命中时的处理",
+  description: "未命中仍产出最接近的候选，并在报告标明差距；不填沿用规格",
 });
 const countWithin = (p: { count: number; candidates: number }) => p.count <= p.candidates;
 const COUNT_WITHIN = { message: "产出数不能多于候选数", path: ["count"] };
 
-const PlayerParams = z.discriminatedUnion("strategy", [
-  z.strictObject({
-    strategy: z.literal("lookahead").meta({ title: "前瞻评分" }),
-    depth: z
-      .union([z.literal(1).meta({ title: "看一步" }), z.literal(2).meta({ title: "看两步" })])
-      .default(DEFAULT_PLAYER.depth),
-    temperature: z.number().min(0.05).max(5).default(DEFAULT_PLAYER.temperature),
-    free_dock_weight: z.number().min(0).max(10).default(DEFAULT_PLAYER.free_dock_weight),
-  }),
-  z.strictObject({ strategy: z.literal("uniform").meta({ title: "均匀随机" }) }),
-]);
+const PlayerParams = z
+  .discriminatedUnion("strategy", [
+    z
+      .strictObject({
+        strategy: z.literal("lookahead").meta({ title: "策略" }),
+        depth: z
+          .xor([z.literal(1).meta({ title: "看一步" }), z.literal(2).meta({ title: "看两步" })])
+          .default(DEFAULT_PLAYER.depth)
+          .meta({ title: "前瞻深度", type: "integer", description: "每次选车向前看几步，默认看两步" }),
+        temperature: z.number().min(0.05).max(5).default(DEFAULT_PLAYER.temperature).meta({
+          title: "选车随机程度",
+          description: "0.05–5，默认 0.5；越小越偏向评分高的选择，越大越分散",
+        }),
+        free_dock_weight: z.number().min(0).max(10).default(DEFAULT_PLAYER.free_dock_weight).meta({
+          title: "车位余量权重",
+          description: "0–10，默认 1；越大越偏向保留空车位",
+        }),
+      })
+      .meta({ title: "前瞻模拟", description: "比较后续局面评分后选车，用于搜索候选关卡" }),
+    z.strictObject({ strategy: z.literal("uniform").meta({ title: "策略" }) }).meta({
+      title: "随机走车（实验对照）",
+      description: "从当前可发车列中等概率选一列，无额外参数",
+    }),
+  ])
+  .meta({ type: "object" });
 
 const ExperimentGames = z.int().min(2).max(2048);
 
@@ -157,23 +170,60 @@ export const LevelMakeParams = z
     candidates: candidatesParam,
     count: countParam,
     on_unreachable: onUnreachableParam,
-    player: PlayerParams.optional().meta({ title: "实验机器人", description: "省略时使用正式 L2 的配置" }),
+    player: PlayerParams.optional().meta({
+      title: "搜索模拟玩家",
+      description: "不填使用正式 L2 的前瞻配置；用于搜索与实验评分，档位验收始终使用固定的正式 L2",
+      "x-parameter-role": "TUNING",
+    }),
     sampling: z
       .strictObject({
-        quick_games: z.int().min(2).max(256).optional(),
-        extra_games: z.int().min(2).max(512).optional(),
-        precise_games: ExperimentGames.optional(),
+        quick_games: z
+          .int()
+          .min(2)
+          .max(256)
+          .optional()
+          .meta({ title: "快测局数", description: "2–256，默认 64；38×52 的试改先测一半，必要时补足" }),
+        extra_games: z
+          .int()
+          .min(2)
+          .max(512)
+          .optional()
+          .meta({ title: "加测局数", description: "2–512，默认 192；快测接近目标时追加的局数" }),
+        precise_games: ExperimentGames.optional().meta({
+          title: "实验精测局数",
+          description: "2–2048，默认 512；正式 L2 固定使用 512 局",
+        }),
       })
       .optional()
-      .meta({ title: "实验对局预算", description: "快测、加测与实验精测局数；正式 L2 固定 512 局" }),
+      .meta({
+        title: "模拟对局预算",
+        description: "控制搜索与实验评分的计算量，留空使用默认预算",
+        "x-parameter-role": "TUNING",
+      }),
     search: z
       .strictObject({
-        strategy: choice(SEARCH_STRATEGIES).optional(),
-        evaluations: z.int().min(1).max(600).optional(),
-        patience: z.int().min(1).max(100).optional(),
+        strategy: choice(SEARCH_STRATEGIES)
+          .optional()
+          .meta({ title: "加难操作选择", description: "默认最高分优先；加权抽样用于策略对照" }),
+        evaluations: z
+          .int()
+          .min(1)
+          .max(600)
+          .optional()
+          .meta({ title: "每候选评估上限", description: "1–600，默认 300，38×52 默认 200" }),
+        patience: z
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .meta({ title: "换起点耐心", description: "1–100，默认 15；连续多少次评估未改善后更换起点" }),
       })
       .optional()
-      .meta({ title: "候选搜索配置", description: "加难操作选择、每候选评估上限与换起点耐心" }),
+      .meta({
+        title: "候选搜索配置",
+        description: "控制如何修改基础排布与何时换起点，留空使用默认配置",
+        "x-parameter-role": "TUNING",
+      }),
   })
   .refine(countWithin, COUNT_WITHIN);
 
@@ -181,15 +231,20 @@ export const LevelsMakeParams = z
   .strictObject({
     entries: z
       .array(
-        z.strictObject({
-          artwork: artworkParam,
-          spec: specParam,
-          seed: Seed32.optional().meta({ title: "种子", description: "不填由批量种子推出" }),
-        }),
+        z
+          .strictObject({
+            artwork: artworkParam,
+            spec: specParam,
+            seed: Seed32.optional().meta({ title: "种子", description: "不填由批量种子推出" }),
+          })
+          .meta({ title: "关卡要求" }),
       )
       .min(1)
       .max(BATCH_ENTRIES_MAX)
-      .meta({ title: "各关", description: `每批最多 ${BATCH_ENTRIES_MAX} 条，可以混合不同画作与规格` }),
+      .meta({
+        title: "各条生产要求",
+        description: `每批最多 ${BATCH_ENTRIES_MAX} 条，可混合画作与规格；候选数和产出数对每条分别生效`,
+      }),
     seed: Seed32.meta({ title: "批量种子", description: "没写种子的条目按它推出显式种子，重新提交得到同样的关卡" }),
     candidates: candidatesParam,
     count: countParam,

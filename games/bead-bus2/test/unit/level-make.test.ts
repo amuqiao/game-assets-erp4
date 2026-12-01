@@ -509,17 +509,21 @@ describe("orchestration", () => {
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
   });
 
-  test("an inline spec and an on_unreachable override reach admission; a spec error fails before any child", async () => {
+  test("an inline spec and a nearest override reach admission; unsupported mechanisms fail before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
-    const inline = await runMake({ spec, seed: 7, candidates: 1 }, cat);
+    const inline = await runMake({ spec, seed: 7, candidates: 1, on_unreachable: "nearest" }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
     let submitted: readonly FakeSubmittedChild[] = [];
+    const unsupported = {
+      ...spec,
+      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [0, 1] } },
+    };
     const failure = await failureOf(
-      runMake({ spec: "easy", seed: 7, on_unreachable: "reject" }, cat, { onSubmitted: (s) => (submitted = s) }),
+      runMake({ spec: unsupported, seed: 7 }, cat, { onSubmitted: (s) => (submitted = s) }),
     );
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_SPEC_INVALID",
-      "on_unreachable：不可达策略 reject 尚未实现（首版只有 nearest）",
+      "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
     ]);
     expect(submitted).toEqual([]);
   });

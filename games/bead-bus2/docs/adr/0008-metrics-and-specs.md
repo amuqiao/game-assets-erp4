@@ -123,8 +123,9 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
 - `structure.seat_cap`、`colors`、`layout`、`mechanisms`、`mechanism_use`、`on_unreachable`：`seat_cap` 为 `null` 取预设默认值（[B2-0005](0005-artwork-data.md) §2）；列数按预设尺寸固定（R22）；`colors` 为 `null` 时 N = 原件颜色数、不合并（R44），写了才由种子在「区间 ∩ [尺寸下限, 原件颜色数]」内取一次（R28、R30）；`layout` 缺省 `peel_round_robin`（R33）。
 - **按尺寸覆盖（S3）**：只走 `by_size`，可覆盖 `structure.colors`、`structure.seat_cap`、`structure.dock_slack_min`、`targets`、`tolerance`；按键整体替换。规格层只校验形状，规格与尺寸的交集在准入时查。
 - **规格校验（M3）**，不合法一律 `BEAD_BUS2_SPEC_INVALID`（一次报全）：必须写 `targets.l2_win_rate`（`SPEC_TARGET_MISSING`）；`0 ≤ lo ≤ hi ≤ 1`、两位小数（`SPEC_NOT_CENTS`）且（`hi − lo ≥ 2ε` 或 `lo = hi`，`SPEC_INTERVAL_NARROW`；`by_size` 改了区间或容差时按该尺寸的生效值再查一次）；`dock_slack_min` 为 0–4 的整数；`blind_max` 为非负整数；机制区间 `lo ≤ hi`；`mechanism_use: "teach"` 须恰一种机制且区间为 `[1, 1]`；`by_size` 的键须是预设名；`layout` 已登记；`tolerance` ∈ [0, 0.2]；目标或容差出现 `l2_win_rate` 以外的键。
-- `on_unreachable`（R19）：L2 胜率没有事前判据（画作能做到多难，只有加难之后才知道），不可达只能在精测后发现，一律按 `nearest` 落件并在报告写差多少、偏易还是偏难；`reject` / `downgrade` 首版保留、选中即 `BEAD_BUS2_SPEC_INVALID`。`ceiling_dock`（[B2-0006](0006-artwork-features.md) §4）只进报告。
+- `on_unreachable`（R19）：L2 胜率没有事前判据（画作能做到多难，只有加难之后才知道），不可达只能在精测后发现，一律按 `nearest` 落件并在报告写差多少、偏易还是偏难。生产参数合同只接受 `nearest`。`ceiling_dock`（[B2-0006](0006-artwork-features.md) §4）只进报告。
 - 规格以 Job 参数传入（内联对象），游戏提供规格预设（[B2-0010](0010-production-orchestration.md)）。规格摘要（规范 JSON 的 sha256 前 16 位）写进关卡属性 `spec_digest`。
+- 生产 Job 的预设选项从通过当前 `checkSpec` 的规格预设生成。现阶段为 `easy`、`regular`、`hard`，17×18 的入门要求依旧按预设的尺寸覆盖生效。未开放的预设在提交校验时返回 `VALIDATION_FAILED`，不创建 Job。内联规格需提供名称、标题和正式 L2 胜率区间，未填的结构约束采用尺寸默认值、不限或无机制，仍按同一规则验收。
 
 **规格预设**（**暂定**，R42）：区间取自原型分布的粗分档——testset-v3 的画按当时的预设加难，L2 胜率大致三团：基础关与轻加难 0.9–1.0、常规加难 0.55–0.80、重加难 0.08–0.45。正式值按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 在开发集上取分位数后改写。手感「看得见、要想、留余地」（R40）：常规至少留 1 个车位，难关可以不留。全部预设 `blind_max` 1、带 `by_size.s17x18`（L2 [0.9, 1]、余量 2），颜色区间都不写（R44）。
 

@@ -4,6 +4,7 @@
 import { choice, z } from "@erp4/sdk";
 import {
   checkSpec,
+  LAYOUTS,
   RECORD_ONLY_METRICS,
   SIZE_KEYS,
   SPEC_PRESETS,
@@ -12,58 +13,82 @@ import {
   specPreset,
 } from "../shared/index.ts";
 
-/** 不可达策略（R19），选项带中文说明；首版只实现 `nearest`，另两种选中即 `BEAD_BUS2_SPEC_INVALID`。 */
-export const UnreachablePolicy = choice({
-  nearest: "nearest：跑满候选，产出离目标点最近的关并标未命中",
+/** 研究规格保留未实现策略的明确诊断，生产参数只提供已实现策略。 */
+const ResearchUnreachablePolicy = choice({
+  nearest: "产出最近候选，并记录是否命中",
   reject: "reject：拒绝生产（尚未实现）",
   downgrade: "downgrade：降到画作达得到的规格（尚未实现）",
 });
+export const UnreachablePolicy = choice({ nearest: "产出最近候选，并记录是否命中" });
 
 // 目标与容差只有 L2 胜率（R37）：写了只记录的读数是未知键，`parseSpec` 把它报成「只记录」。
-const Interval = z.tuple([z.number(), z.number()]);
-const Targets = z.strictObject({ l2_win_rate: Interval.meta({ title: "L2 胜率区间", description: "0–1，两位小数" }) });
-const SizeTargets = z.strictObject({ l2_win_rate: Interval.optional() });
-const Tolerance = z.strictObject({ l2_win_rate: z.number().optional() });
+const Interval = z
+  .array(z.number())
+  .length(2)
+  .pipe(z.tuple([z.number(), z.number()]));
+const Targets = z.strictObject({
+  l2_win_rate: Interval.meta({
+    title: "L2 胜率区间",
+    description: "按下限、上限顺序填写两个 0–1 的数，保留两位小数，例如 0.50、0.75",
+  }),
+});
+const SizeTargets = z.strictObject({ l2_win_rate: Targets.shape.l2_win_rate.optional() });
+const Tolerance = z.strictObject({
+  l2_win_rate: z.number().optional().meta({ title: "L2 胜率容差", description: "0–0.2，不填为 0.05" }),
+});
 
 const SizeOverride = z.strictObject({
   structure: z
     .strictObject({
-      seat_cap: z.number().nullable().optional(),
-      colors: Interval.nullable().optional(),
-      dock_slack_min: z.number().nullable().optional(),
+      seat_cap: z.number().nullable().optional().meta({ title: "单车座位上限" }),
+      colors: Interval.nullable().optional().meta({ title: "颜色数量区间" }),
+      dock_slack_min: z.number().nullable().optional().meta({ title: "至少保留的车位余量" }),
     })
-    .optional(),
-  targets: SizeTargets.optional(),
-  tolerance: Tolerance.optional(),
+    .optional()
+    .meta({ title: "结构约束" }),
+  targets: SizeTargets.optional().meta({ title: "模拟玩家目标胜率" }),
+  tolerance: Tolerance.optional().meta({ title: "容差" }),
 });
 
 /** 规格对象（内联 Job 参数）。 */
 export const SpecParams = z.strictObject({
   key: z.string().min(1).max(40).meta({ title: "规格名" }),
   title: z.string().min(1).max(40).meta({ title: "规格标题" }),
-  structure: z.strictObject({
-    seat_cap: z.number().nullable().meta({ title: "单车上限 Smax", description: "不填取预设尺寸的默认值" }),
-    colors: Interval.nullable().meta({ title: "颜色区间", description: "不填时 N = 画作原件颜色数、不合并" }),
-    layout: z.string().nullable().meta({ title: "排布策略", description: "不填为 peel_round_robin" }),
-    blind_max: z.number().nullable().meta({ title: "盲发上限", description: "硬约束（R41）；不填不约束" }),
-    dock_slack_min: z
-      .number()
-      .nullable()
-      .meta({ title: "车位余量下限", description: "硬约束（R40）：车位压力 ≤ 5 − 余量，0–4；不填不约束" }),
-    mechanisms: z.strictObject({ freeze: Interval, pair: Interval, mystery: Interval, tunnel: Interval }),
-    mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }),
-  }),
-  on_unreachable: UnreachablePolicy,
-  targets: Targets,
+  structure: z
+    .strictObject({
+      seat_cap: z.number().nullable().meta({ title: "单车座位上限", description: "留空取预设尺寸的默认值" }),
+      colors: Interval.nullable().meta({
+        title: "颜色数量区间",
+        description: "依次填下限、上限；留空时保留画作原件颜色数",
+      }),
+      layout: z.string().nullable().meta({ title: "排布策略", description: "不填为 peel_round_robin" }),
+      blind_max: z.number().nullable().meta({ title: "盲发上限", description: "硬约束（R41）；不填不约束" }),
+      dock_slack_min: z
+        .number()
+        .nullable()
+        .meta({ title: "至少保留的车位余量", description: "0–4，要求用不超过 5 减此值个车位可解；留空不约束" }),
+      mechanisms: z
+        .strictObject({
+          freeze: Interval.meta({ title: "冰冻数量区间" }),
+          pair: Interval.meta({ title: "双车数量区间" }),
+          mystery: Interval.meta({ title: "神秘数量区间" }),
+          tunnel: Interval.meta({ title: "隧道数量区间" }),
+        })
+        .meta({ title: "机制数量", description: "当前仅支持无机制，四种区间均填 0、0" }),
+      mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }).meta({ title: "机制用途" }),
+    })
+    .meta({ title: "结构约束" }),
+  on_unreachable: ResearchUnreachablePolicy.meta({ title: "未命中时的处理" }),
+  targets: Targets.meta({ title: "模拟玩家目标胜率" }),
   tolerance: Tolerance.optional().meta({ title: "容差", description: "L2 胜率的容差 ε，0–0.2，不填 0.05" }),
   by_size: z
     .strictObject(
-      Object.fromEntries(SIZE_KEYS.map((k) => [k, SizeOverride.optional()])) as Record<
-        (typeof SIZE_KEYS)[number],
-        z.ZodOptional<typeof SizeOverride>
-      >,
+      Object.fromEntries(
+        SIZE_KEYS.map((k) => [k, SizeOverride.optional().meta({ title: k.slice(1).replace("x", "×") })]),
+      ) as Record<(typeof SIZE_KEYS)[number], z.ZodOptional<typeof SizeOverride>>,
     )
-    .optional(),
+    .optional()
+    .meta({ title: "按尺寸覆盖", description: "仅覆盖需要例外的尺寸，其余尺寸沿用上述规格" }),
 });
 
 export type SpecParamsOutput = z.output<typeof SpecParams>;
@@ -102,8 +127,42 @@ export function parseSpec(value: unknown): SpecRead {
 }
 
 /** 规格参数：预设名（B2-0008 §3 预设表）或内联规格对象（Q10-1）。 */
-export const SpecPresetKey = choice(Object.fromEntries(SPEC_PRESETS.map((s) => [s.key, `${s.key}：${s.title}`])));
-export const SpecArg = z.union([SpecPresetKey, SpecParams]);
+export const SpecPresetKey = choice(
+  Object.fromEntries(SPEC_PRESETS.filter((s) => checkSpec(s).length === 0).map((s) => [s.key, s.title])),
+);
+const ProductionSpecParams = SpecParams.extend({
+  structure: SpecParams.shape.structure
+    .extend({
+      seat_cap: SpecParams.shape.structure.shape.seat_cap.default(null),
+      colors: SpecParams.shape.structure.shape.colors.default(null),
+      blind_max: SpecParams.shape.structure.shape.blind_max.default(null),
+      dock_slack_min: SpecParams.shape.structure.shape.dock_slack_min.default(null),
+      mechanisms: z
+        .strictObject({
+          freeze: Interval.default([0, 0]).meta({ title: "冰冻数量区间" }),
+          pair: Interval.default([0, 0]).meta({ title: "双车数量区间" }),
+          mystery: Interval.default([0, 0]).meta({ title: "神秘数量区间" }),
+          tunnel: Interval.default([0, 0]).meta({ title: "隧道数量区间" }),
+        })
+        .default({ freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] })
+        .meta({
+          title: "机制数量",
+          description: "当前仅支持无机制，默认四种区间均为 0、0",
+        }),
+      mechanism_use: choice({ normal: "常规" }).default("normal").meta({ title: "机制用途" }),
+      layout: choice(Object.fromEntries(Object.values(LAYOUTS).map((layout) => [layout.key, layout.title])))
+        .nullable()
+        .default(null)
+        .meta({
+          title: "基础排布策略",
+          description: "留空按剥层轮流分列，构造可解起点后再搜索目标难度",
+        }),
+    })
+    .prefault({})
+    .meta({ title: "结构约束" }),
+  on_unreachable: UnreachablePolicy.default("nearest").meta({ title: "未命中时的处理" }),
+}).meta({ title: "自定义规格", description: "自行填写结构约束与正式 L2 胜率区间" });
+export const SpecArg = z.xor([...SpecPresetKey.options, ProductionSpecParams]);
 
 /** 规格参数 → 规格对象（预设名取预设表里的那一份）。 */
 export const specOf = (arg: z.output<typeof SpecArg>): SpecInput => (typeof arg === "string" ? specPreset(arg) : arg);

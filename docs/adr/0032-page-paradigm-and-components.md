@@ -49,7 +49,9 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `ItemPicker` | `components/forms/` | 选件器 | 250 | antd |
 | `EvidencePicker` | `components/forms/` | 证据选择器（参数里 `x-ref EVIDENCE` 的字段：按 Job 列出未过期证据的缩略图，选中回填证据 id；agent 裁决，M4） | 150 | antd |
 | `ConditionBuilder` | `components/forms/` | 条件构建器适配（react-querybuilder，ADR-0033） | 300 | react-querybuilder |
-| `ParamsForm` | `components/params-form/` | rjsf 外壳与按 `x-ref` 生成 uiSchema（唯一的 schema 遍历处，ADR-0033） | 200 | @rjsf/antd |
+| `ParamsForm` | `components/params-form/` | RJSF 外壳与引用控件、参数 schema 到 uiSchema 的唯一投影处（ADR-0033） | 200 | @rjsf/antd |
+| `VariantField` | `components/params-form/` | 用一个下拉框选择具名分支，其字段与校验由 RJSF 处理 | 80 | @rjsf/antd、antd |
+| `TuningTemplate` | `components/params-form/` | 根调参字段折叠区，保留 antd 对象模板 | 60 | @rjsf/antd |
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |
 | `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 

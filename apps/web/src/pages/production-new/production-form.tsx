@@ -20,7 +20,7 @@ import type { JobType, Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
 import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
 import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule } from "../../api/queries/schedules.ts";
-import { ParamsForm } from "../../components/params-form/params-form.tsx";
+import { ParamsForm, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
 import { browserTimezone } from "../../lib/cron.ts";
@@ -101,9 +101,10 @@ export function ProductionForm({
   readonly editing?: Schedule | undefined;
 }) {
   const { message } = App.useApp();
+  const schema = jobType.params_schema as RJSFSchema;
   const [start] = useState(() => startingParams(gameId, jobType.type, prefill));
   const [source, setSource] = useState(start.source);
-  const [params, setParams] = useState<Record<string, unknown>>(start.params);
+  const [params, setParams] = useState(() => withDeclaredDefaults(schema, start.params));
   // A filled form is checked at once, not only after the first edit.
   const [dirty, setDirty] = useState(start.source !== "blank");
   const [check, setCheck] = useState<Check>({ state: "idle" });
@@ -224,7 +225,7 @@ export function ProductionForm({
               discardDraft(gameId, jobType.type);
               // An answer to a check of the draft must not land on the fields any more.
               sequence.current += 1;
-              setParams(start.last ?? {});
+              setParams(withDeclaredDefaults(schema, start.last ?? {}));
               setSource(start.last === undefined ? "blank" : "last");
               setDirty(start.last !== undefined);
               setCheck({ state: "idle" });
@@ -244,7 +245,7 @@ export function ProductionForm({
         />
       )}
       <ParamsForm
-        schema={jobType.params_schema as RJSFSchema}
+        schema={schema}
         formData={params}
         onChange={(next, edited) => {
           setParams(next);
