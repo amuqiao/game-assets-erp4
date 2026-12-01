@@ -193,19 +193,15 @@ describe("level making", () => {
     const item = await itemOf(id);
     expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9 } });
     expect(item.attributes.title).toMatch(/·regular·#0$/);
+    expect(item.attributes).not.toHaveProperty("target_l2_win_rate");
+    expect(item.attributes).not.toHaveProperty("ceiling_dock");
     const report = await call("GET", `/items/${id}/report`);
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
     const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-    expect(blocks.map((b) => b.title)).toEqual([
-      "目标",
-      "结论",
-      "选中候选",
-      "加难轨迹（选中候选被接受的操作）",
-      "候选",
-      "停止原因",
-    ]);
+    expect(blocks.map((b) => b.title)).toEqual(["规格验收", "生成方式", "其他实测", "出关诊断"]);
+    expect(blocks[0]?.blocks).toContainEqual(expect.objectContaining({ kind: "TABLE", title: "规格与精测对照" }));
     console.info(
-      `bead-bus2 harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}, ${JSON.stringify(blocks[1]?.entries)}`,
+      `bead-bus2 harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}`,
     );
   });
 

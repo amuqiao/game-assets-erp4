@@ -129,7 +129,7 @@ describe("products", () => {
     });
   });
 
-  test("level (B2-0003 §4): the full attribute table; readings and targets optional (unknown = absent)", () => {
+  test("level (B2-0003 §4): the full attribute table; unknown readings are absent and diagnostics stay in reports", () => {
     expect(attributeNames(level)).toEqual([
       "title",
       "spec_key",
@@ -163,7 +163,6 @@ describe("products", () => {
       "l1_win_rate",
       "l3_win_rate",
       "info_gap",
-      "l2_step_error",
       "fatal_share",
       "trap_depth",
       "trap_depth_max",
@@ -171,16 +170,8 @@ describe("products", () => {
       "critical",
       "decisions",
       "blind_steps",
-      "p_greedy",
-      "p_rand",
       "readings_exact",
-      "p_rand_exact",
       "spec_hit",
-      "loss",
-      "unreachable_policy",
-      "spec_downgraded",
-      "target_l2_win_rate",
-      "ceiling_dock",
     ]);
     expect(keyAttributes(level)).toEqual(["size", "colors", "cars", "l2_win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
@@ -189,7 +180,6 @@ describe("products", () => {
       "l1_win_rate",
       "l3_win_rate",
       "info_gap",
-      "l2_step_error",
       "fatal_share",
       "trap_depth",
       "trap_depth_max",
@@ -197,11 +187,8 @@ describe("products", () => {
       "critical",
       "decisions",
       "blind_steps",
-      "p_greedy",
-      "p_rand",
-      "unreachable_policy",
     ]);
-    // The list's key columns (B2-0003 §4): size, cars, colours, L2 win rate, spec hit, spec name.
+    // 列表关键列（B2-0003 §4）：尺寸、车数、颜色数、L2 胜率、命中规格、规格名。
     expect(level.summary_attributes).toEqual(["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
@@ -218,8 +205,7 @@ describe("products", () => {
       "peel_seeded",
     ]);
     expect(attr("mechanisms")).toMatchObject({ type: "LIST", item_type: "ENUM", constraints: { max_items: 4 } });
-    expect(["teach_ok", "readings_exact", "spec_hit", "spec_downgraded"].map((n) => attr(n)?.type)).toEqual([
-      "BOOLEAN",
+    expect(["teach_ok", "readings_exact", "spec_hit"].map((n) => attr(n)?.type)).toEqual([
       "BOOLEAN",
       "BOOLEAN",
       "BOOLEAN",

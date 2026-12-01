@@ -280,11 +280,6 @@ const LAYOUT_VALUES = [
   { value: "peel_cluster", title: "同色集中" },
   { value: "peel_seeded", title: "剥层带种子扰动" },
 ];
-const UNREACHABLE_VALUES = [
-  { value: "nearest", title: "最近" },
-  { value: "reject", title: "拒绝" },
-  { value: "downgrade", title: "降级" },
-];
 const SIZE_VALUES = [
   ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height} 预设` })),
   { value: "custom", title: "非预设" },
@@ -389,7 +384,6 @@ export const level = defineProduct({
     ),
     optional(decimal("l3_win_rate", "L3 胜率", 0, 1, { description: `搜索玩家，只在深测写；${RECORD_ONLY}` })),
     optional(decimal("info_gap", "信息代价", -1, 1, { description: `L3ᶠ − L3，只在深测写；${RECORD_ONLY}` })),
-    optional(decimal("l2_step_error", "每步失误率", 0, 1, { description: "1 − L2^(1 ÷ 决策点数)，诊断" })),
     optional(decimal("fatal_share", "致命率", 0, 1, { description: `决策点上致命发车的平均占比；${RECORD_ONLY}` })),
     optional(
       integer("trap_depth", "陷阱深度", 0, LEVEL_CELLS_MAX, {
@@ -405,30 +399,11 @@ export const level = defineProduct({
     optional(
       integer("blind_steps", "盲发步数", 0, LEVEL_CELLS_MAX, { description: "首选获胜线上的盲发；盲发上限复核" }),
     ),
-    optional(decimal("p_greedy", "可见贪心胜率", 0, 1, { description: "诊断" })),
-    optional(decimal("p_rand", "随机胜率", 0, 1, { description: "诊断" })),
     boolean("readings_exact", "求解类读数精确", {
       description: "车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数都已知（模拟类读数按局数跑完，不看）",
     }),
-    boolean("p_rand_exact", "随机胜率精确", { description: "随机胜率来自全枚举；否则是蒙特卡洛估计" }),
     // 规格
     boolean("spec_hit", "命中规格", { key: true }),
-    decimal("loss", "到规格的损失", 0, undefined),
-    optional({
-      name: "unreachable_policy",
-      title: "不可达策略",
-      type: "ENUM",
-      enum_values: UNREACHABLE_VALUES,
-      required: true,
-      source: "GIVEN",
-    }),
-    boolean("spec_downgraded", "按降级规格生产"),
-    {
-      ...decimal("target_l2_win_rate", "目标 L2 胜率", 0, 1, { description: "本次准入由种子抽到的目标点（两位小数）" }),
-      source: "GIVEN",
-    },
-    // 画作
-    integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
   summary_attributes: ["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"],

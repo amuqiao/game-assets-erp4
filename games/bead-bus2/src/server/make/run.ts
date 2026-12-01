@@ -12,7 +12,6 @@ import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@e
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import {
   type Level,
-  l2StepError,
   levelFacts,
   levelJson,
   PALETTE,
@@ -61,7 +60,6 @@ interface Emitted {
 type EmitStep = { readonly ok: true; readonly items: Emitted[] } | { readonly ok: false; readonly detail: string };
 
 const encoder = new TextEncoder();
-const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
 export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Params): Promise<ProductionOutput> {
   const seed = params.seed ?? ctx.seed();
@@ -206,16 +204,10 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
             colorsSource: admission.sourceColors,
             seatCap: admission.resolved.seatCap,
             layout: chosen.build.layout,
-            targets: admission.targets,
-            ceilingDock: admission.features.ceilingDock,
           }),
           ...readingAttributes(chosen.measurement),
           readings_exact: chosen.measurement?.exact === true,
-          p_rand_exact: chosen.measurement?.readings?.p_rand_exact === true,
           spec_hit: chosen.hit,
-          loss: round4(chosen.loss),
-          ...(unreachable === null ? {} : { unreachable_policy: admission.resolved.onUnreachable }),
-          spec_downgraded: false,
         },
         content,
         report: JSON.stringify(levelReport(record, chosen, rank, facts, candidateSeed(index))),
@@ -236,8 +228,8 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
 }
 
 /**
- * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；`l2_step_error` 由 L2 与
- * 决策点数推出；L3 与信息代价只在深测写（出关不深测）。
+ * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写
+ * （出关不深测）。诊断读数由报告直接读取精测结果。
  */
 export function readingAttributes(measurement: Measurement | null): Record<string, number> {
   const out: Record<string, number> = {};
@@ -251,7 +243,6 @@ export function readingAttributes(measurement: Measurement | null): Record<strin
   put("l2_win_rate", l2, 3);
   put("l2_games", r.l2.games);
   put("l1_win_rate", r.l1.wins / r.l1.games, 3);
-  put("l2_step_error", l2StepError(l2, r.decisions), 4);
   put("fatal_share", r.fatal_share, 4);
   put("trap_depth", r.trap_depth);
   put("trap_depth_max", r.trap_depth_max);
@@ -259,8 +250,6 @@ export function readingAttributes(measurement: Measurement | null): Record<strin
   put("critical", r.critical);
   put("decisions", r.decisions);
   put("blind_steps", r.blind_steps);
-  put("p_greedy", r.p_greedy, 4);
-  put("p_rand", r.p_rand, 4);
   const deep = measurement?.deep ?? null;
   if (deep !== null) {
     const l3 = deep.l3.wins / deep.l3.games;

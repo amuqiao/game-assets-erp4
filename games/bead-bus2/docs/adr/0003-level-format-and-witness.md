@@ -1,11 +1,12 @@
 # B2-0003：关卡数据结构与获胜见证
 
 - 状态：草稿 v2
+- 属性与报告的首批调整：已采纳（2026-12-01，用户「开始实现」）
 - 日期：2026-12-01
 
 ## 结论
 
-关卡原件升为 `bead-bus2-level@2`：内嵌画作、各列车队（车可带一个机制字段）、`level_seed` 与获胜见证；**删除 `wait_capacity`**。读取器只有一个（`src/shared/level/format.ts`），严格读取、结构问题一次报全，结构无误后按 5 车位重放见证，不赢即拒收——可读即可解。原件里不放任何度量；规格、指标、尺寸、机制计数等都是关卡件的**属性**，供平台阶梯判档与分配挑选（§4）。
+关卡原件 `bead-bus2-level@2` 内嵌画作、各列车队（车可带一个机制字段）、`level_seed` 与获胜见证。读取器 `src/shared/level/format.ts` 严格读取，结构无误后按 5 车位重放见证，不赢即拒收。用于查找、判档、分配和校验的稳定事实登记为关卡属性（§4）。当次生效的规格、验收对照和搜索诊断随件保存在[出关报告](0010-production-orchestration.md#5-报告reportdocument)。
 
 ## 背景
 
@@ -92,26 +93,20 @@
 | | `l2_games` | INTEGER（可选，与 `l2_win_rate` 同在） | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
 | | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
 | | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |
-| | `l2_step_error` | DECIMAL（0–1，可选） | 每步失误率 `1 − l2_win_rate^(1 / decisions)`，诊断 |
 | 错误成本 | `fatal_share` | DECIMAL（0–1，可选） | 决策点上致命发车的平均占比（= 1 − 安全占比） |
 | | `trap_depth`、`trap_depth_max` | INTEGER（可选） | 致命一步之后到卡死的步数（下中位数、最大值）；没有致命发车不写 |
 | 结构 | `dock_pressure` | INTEGER（可选） | 车位压力 1–5；未知不写；`dock_slack_min` 约束的依据 |
 | | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
-| | `p_rand`、`p_greedy` | DECIMAL（0–1，可选） | 随机胜率、可见贪心胜率（诊断） |
 | | `readings_exact` | BOOLEAN | 求解类读数（车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数）是否全部已知；不看模拟类读数（按局数跑完、不会未知）与随机胜率 |
-| | `p_rand_exact` | BOOLEAN | 随机胜率来自全枚举（精确）还是蒙特卡洛 |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
-| | `loss` | DECIMAL | 到规格的损失（0 = 命中，[B2-0008](0008-metrics-and-specs.md) §5） |
-| | `unreachable_policy` | ENUM（`nearest`、`reject`、`downgrade`，可选） | 触发了不可达策略时写（[B2-0010](0010-production-orchestration.md) §2） |
-| | `spec_downgraded` | BOOLEAN | 是否按降级后的规格生产 |
 | 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
-| 规格 | `target_l2_win_rate` | DECIMAL | 本次准入由种子抽到的 L2 胜率目标点（R32、R37，两位小数）；原件无法自证，不标 ★ |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
-| 画作 | `ceiling_dock` | INTEGER | 车位压力估计（[B2-0006](0006-artwork-features.md) §4）：按合并到 N 后的网格与规格 Smax 算，不作 ★；仅进报告与不可达判定 |
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
 - **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`l2_win_rate`（L2 胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是规模，L2 胜率是难度，后两项回答「是不是按目标出的」；其余属性在详情里看。
+
+按平台 [ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md#产品属性与产品报告的演进)，本次目标点和搜索诊断在[出关报告](0010-production-orchestration.md#5-报告reportdocument)中查看。报告按当次生效的规格对照精测结果。关卡的车位余量由 5 减去 `dock_pressure` 推出，登记实际压力即可。
 
 ### 5. 见证的意义与边界
 
@@ -124,7 +119,7 @@
 - 读取即重放，「可解」是原件自己的性质；任何入口都绕不过去。
 - 删 `wait_capacity`：它在 v2 不是规则，见证只在 5 车位下有意义。
 - 双车用共享标签而不是另一辆的 id：id 不存（能推出的不存），标签同样唯一且手工改关时不必维护序号。
-- 指标放属性：阶梯与分配只能读属性；放原件既无法自证，又让同一关卡因口径修订而改字节。
+- 定档与分配读关卡属性。搜索诊断读报告，报告口径可以随新产件演进。
 
 ## 备选与放弃理由
 
@@ -137,7 +132,7 @@
 ## 后果与风险
 
 - 画作在画作件与关卡件里各存一份；38×52 约 2 KB，可接受。导出器核对二者逐格一致。
-- 属性较多（约 35 个），都是阶梯、分配与校准可能用到的事实；后续若某项从不被引用，再删。
+- 需要跨关使用的诊断指标按 ADR-0023 的晋升条件评估。
 
 ## 待讨论
 

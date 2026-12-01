@@ -312,17 +312,13 @@ describe("level attributes", () => {
         colorsSource: 7,
         seatCap: 24,
         layout: "peel_cluster",
-        targets: { l2_win_rate: 0.62 },
-        ceilingDock: 5,
       }),
     ).toEqual({
       colors_source: 7,
       seat_cap: 24,
       layout: "peel_cluster",
-      ceiling_dock: 5,
-      target_l2_win_rate: 0.62,
     });
-    // The per-step error rate is derived from L2 and the decision points; zero or unknown decisions write nothing.
+    // 报告的每步失误率由 L2 和决策点数计算；决策点数为零或未知时没有读数。
     expect(l2StepError(0.81, 2)).toBeCloseTo(0.1, 12);
     expect(l2StepError(0.5, 0)).toBeNull();
     expect(l2StepError(0.5, null)).toBeNull();

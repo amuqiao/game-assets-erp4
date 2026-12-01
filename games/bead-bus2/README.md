@@ -24,6 +24,8 @@
 | `artwork` 画作 | PNG（调色板像素，一像素一珠，透明为空格） | `theme` |
 | `level` 关卡 | JSON `bead-bus2-level@2`（含获胜见证） | `artwork` |
 
+关卡属性用于比较、定档、导出与原件校验。新关卡报告先列「规格要求、成品精测、判定」，随后展示生成方式、其他实测和诊断。目标点、搜索损失、压力估计和随机胜率在报告中查看。[关卡属性](docs/adr/0003-level-format-and-witness.md#4-关卡属性件上阶梯与分配只读这些) · [出关报告](docs/adr/0010-production-orchestration.md#5-报告reportdocument)
+
 | Job | 说明 |
 | --- | --- |
 | `bead_bus2.theme_record` | 登记主题（免费） |

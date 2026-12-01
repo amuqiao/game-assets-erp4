@@ -1,9 +1,8 @@
-// 关卡属性的纯函数派生（B2-0003 §4）。两部分：
+// 关卡属性与报告读数的纯函数派生（B2-0003 §4）：
 //   `levelFacts`            ★ 项：由原件推出，`validate_content` 拿它核对件属性（量、机制计数、teach_ok、base_blind）；
-//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout、target_l2_win_rate、
-//                           ceiling_dock）。
-//   `l2StepError`           由属性推出的每步失误率（B2-0008 §1.2）。
-// 指标与规格项（l2_win_rate、dock_pressure、loss、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
+//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout）；
+//   `l2StepError`           报告里由精测结果推出的每步失误率（B2-0008 §1.2）。
+// 指标与规格项（l2_win_rate、dock_pressure、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
 import { DOCKS } from "../limits.ts";
 import { Board, EMPTY } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";
@@ -96,10 +95,6 @@ export interface ProductionFacts {
   readonly seatCap: number;
   /** 构造基础关所用的排布策略（R33）。 */
   readonly layout: string;
-  /** 准入时由种子抽到的目标点（R32）。 */
-  readonly targets: { readonly l2_win_rate: number };
-  /** 车位压力估计（B2-0006 §4，按合并到 N 后的网格与规格 Smax 算）。 */
-  readonly ceilingDock: number;
 }
 
 /** 出关确定的属性（snake_case，与件属性同名）。 */
@@ -108,8 +103,6 @@ export function productionAttributes(facts: ProductionFacts): Record<string, num
     colors_source: facts.colorsSource,
     seat_cap: facts.seatCap,
     layout: facts.layout,
-    target_l2_win_rate: facts.targets.l2_win_rate,
-    ceiling_dock: facts.ceilingDock,
   };
 }
 
