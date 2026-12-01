@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { ItemThumb } from "../src/components/item/item-thumb.tsx";
 import { ListTable } from "../src/components/list-table.tsx";
+import { ReportView } from "../src/components/report/report-view.tsx";
 import { StatusTag } from "../src/components/status-tag.tsx";
 
 test("each tag class has its own look", () => {
@@ -20,6 +21,39 @@ test("each tag class has its own look", () => {
   expect(screen.getByText("推荐").className).toContain("ant-tag-outlined");
   expect(screen.getByText("明快").className).toContain("ant-tag-purple");
   expect(screen.getByText("未分级").className).not.toContain("ant-tag-blue");
+});
+
+test("report tables render matching tag values in declared order and keep other cells readable", () => {
+  render(
+    <ReportView
+      document={{
+        blocks: [
+          {
+            kind: "TABLE",
+            columns: [
+              { key: "category", label: "类别", format: "TAG", tags: ["任务参数", "策略", "内部超参数"] },
+              { key: "value", label: "值" },
+              { key: "legacy", label: "旧列", format: "TAG" } as never,
+            ],
+            rows: [
+              { category: "内部超参数", value: 512, legacy: "旧列文字" },
+              { category: "任务参数", value: "策略" },
+              { category: "策略", value: { a: 1 } },
+              { category: "实际用量", value: 4 },
+              { category: 42, value: null },
+            ],
+          },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText("任务参数").className).toContain("ant-tag-cyan");
+  expect(screen.getByText("内部超参数").className).toContain("ant-tag-magenta");
+  expect(screen.getAllByText("策略").filter((cell) => cell.className.includes("ant-tag-purple"))).toHaveLength(1);
+  for (const value of ["实际用量", "旧列文字", "42", '{"a":1}']) {
+    expect(screen.getByRole("cell", { name: value }).querySelector(".ant-tag")).toBeNull();
+  }
+  expect(screen.getAllByRole("cell", { name: "—" }).length).toBeGreaterThan(0);
 });
 
 interface Row {

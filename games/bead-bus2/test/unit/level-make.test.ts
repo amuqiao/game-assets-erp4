@@ -517,12 +517,7 @@ describe("hits come only from measurements", () => {
     const candidateSeed = selected?.blocks[0]?.rows.find((row: { label: string }) => row.label === "候选子流种子");
     expect(candidateSeed).toEqual({ label: "候选子流种子", value: STREAMS.candidate(BigInt(seed), 0).toString() });
     const artwork = diagnostic.find((block) => block.title === "画作与车队");
-    for (const table of [
-      sectionOf(run.output, "生成方式")[0],
-      diagnostic[0],
-      selected?.blocks[0],
-      artwork?.blocks[0],
-    ]) {
+    for (const table of [diagnostic[0], selected?.blocks[0], artwork?.blocks[0]]) {
       expect(table).toMatchObject({
         kind: "TABLE",
         columns: [
@@ -533,6 +528,20 @@ describe("hits come only from measurements", () => {
       expect(table.rows.length).toBeGreaterThan(0);
       for (const row of table.rows) expect(Object.keys(row)).toEqual(["label", "value"]);
     }
+    const generation = sectionOf(run.output, "生成方式");
+    for (const table of generation) {
+      expect(table).toMatchObject({
+        kind: "TABLE",
+        columns: [
+          { key: "category", label: "类别", format: "TAG", tags: ["任务参数", "策略", "内部超参数"] },
+          { key: "label", label: "项目" },
+          { key: "value", label: "值" },
+        ],
+      });
+    }
+    expect(generation[0]?.rows).toContainEqual({ category: "策略", label: "排布策略", value: "剥层轮流分列" });
+    expect(generation[0]?.rows).toContainEqual({ category: "任务参数", label: "候选上限", value: 1 });
+    expect(generation[1]?.rows).toContainEqual({ category: "内部超参数", label: "精测 L2 计划局数", value: 512 });
     expect(sectionOf(run.output, "其他实测")[0]).not.toHaveProperty("title");
   });
 
@@ -606,12 +615,12 @@ describe("hits come only from measurements", () => {
     expect(run.output.items[0]?.attributes).not.toHaveProperty("l2_win_rate");
     expect(sectionOf(run.output, "生成方式")[0]?.rows).toEqual(
       expect.arrayContaining([
-        { label: "候选上限", value: 2 },
-        { label: "已尝试候选数", value: 2 },
-        { label: "返回精测结果的候选数（含无读数）", value: 1 },
-        { label: "可用精测数（有读数且通过复核）", value: 0 },
-        { label: "目标产出数", value: 2 },
-        { label: "最终选中数", value: 1 },
+        { category: "任务参数", label: "候选上限", value: 2 },
+        { category: "实际用量", label: "已尝试候选数", value: 2 },
+        { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: 1 },
+        { category: "实际用量", label: "可用精测数（有读数且通过复核）", value: 0 },
+        { category: "任务参数", label: "目标产出数", value: 2 },
+        { category: "实际用量", label: "最终选中数", value: 1 },
       ]),
     );
     const acceptance = sectionOf(run.output, "规格验收");
@@ -687,12 +696,17 @@ describe("hits come only from measurements", () => {
     const generation = sectionOf(run.output, "生成方式");
     expect(generation[0]?.rows).toEqual(
       expect.arrayContaining([
-        { label: "候选上限", value: 16 },
-        { label: "已尝试候选数", value: 8 },
-        { label: "返回精测结果的候选数（含无读数）", value: keysOf(run.submitted, "bead_bus2.level_measure").length },
+        { category: "任务参数", label: "候选上限", value: 16 },
+        { category: "实际用量", label: "已尝试候选数", value: 8 },
+        {
+          category: "实际用量",
+          label: "返回精测结果的候选数（含无读数）",
+          value: keysOf(run.submitted, "bead_bus2.level_measure").length,
+        },
       ]),
     );
     expect(generation.find((block) => block.title === "搜索与测量口径")?.rows).toContainEqual({
+      category: "内部超参数",
       label: "精测 L2 计划局数",
       value: 512,
     });

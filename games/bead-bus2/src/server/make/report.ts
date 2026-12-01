@@ -41,9 +41,9 @@ const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** di
 const percent = (v: number) => `${round(v * 100, 3)}%`;
 const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 const rate = (c: { wins: number; games: number }) => `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
-const detailsTable = (
-  rows: readonly { readonly label: string; readonly value: number | string }[],
-): Extract<ReportBlock, { kind: "TABLE" }> => ({
+type DetailRow = { readonly label: string; readonly value: number | string };
+
+const detailsTable = (rows: readonly DetailRow[]): Extract<ReportBlock, { kind: "TABLE" }> => ({
   kind: "TABLE",
   columns: [
     { key: "label", label: "项目" },
@@ -51,6 +51,17 @@ const detailsTable = (
   ],
   rows,
 });
+
+const CATEGORY_TAGS = ["任务参数", "策略", "内部超参数"] as const;
+type Category = (typeof CATEGORY_TAGS)[number] | "本次派生" | "实际用量";
+
+function classifiedTable(rows: readonly (DetailRow & { readonly category: Category })[]) {
+  const table = detailsTable(rows);
+  return {
+    ...table,
+    columns: [{ key: "category", label: "类别", format: "TAG" as const, tags: CATEGORY_TAGS }, ...table.columns],
+  };
+}
 
 /** 搜索方向以本次目标点为准，规格验收另按区间判断。 */
 export function lossLine(loss: Loss, games: number, admission: Admission): string {
@@ -129,25 +140,34 @@ function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
     kind: "SECTION",
     title: "生成方式",
     blocks: [
-      detailsTable([
-        { label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
-        { label: "本次搜索目标点", value: percent(admission.targets.l2_win_rate) },
-        { label: "不可达策略", value: admission.resolved.onUnreachable },
-        { label: "候选上限", value: record.candidateLimit },
-        { label: "已尝试候选数", value: builds.length },
-        { label: "返回精测结果的候选数（含无读数）", value: measurements.size },
-        { label: "可用精测数（有读数且通过复核）", value: usableMeasurements(measurements, admission.resolved) },
-        { label: "目标产出数", value: record.requestedCount },
-        { label: "最终选中数", value: record.selectedCount },
+      classifiedTable([
+        { category: "策略", label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
+        { category: "本次派生", label: "本次搜索目标点", value: percent(admission.targets.l2_win_rate) },
+        { category: "策略", label: "不可达策略", value: admission.resolved.onUnreachable },
+        { category: "任务参数", label: "候选上限", value: record.candidateLimit },
+        { category: "实际用量", label: "已尝试候选数", value: builds.length },
+        { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: measurements.size },
+        {
+          category: "实际用量",
+          label: "可用精测数（有读数且通过复核）",
+          value: usableMeasurements(measurements, admission.resolved),
+        },
+        { category: "任务参数", label: "目标产出数", value: record.requestedCount },
+        { category: "实际用量", label: "最终选中数", value: record.selectedCount },
       ]),
       {
-        ...detailsTable([
-          { label: "每候选评估上限", value: evaluations },
-          { label: "换起点耐心（无显著改进的次数）", value: patience },
-          { label: "快档 L2 局数配置", value: sequential ? `序贯评估，上限 ${games} 局` : `${games} 局` },
-          { label: "加测 L2 计划局数", value: extraGames },
-          { label: "精测 L2 计划局数", value: MEASURE_GAMES },
+        ...classifiedTable([
+          { category: "内部超参数", label: "每候选评估上限", value: evaluations },
+          { category: "内部超参数", label: "换起点耐心（无显著改进的次数）", value: patience },
           {
+            category: "内部超参数",
+            label: "快档 L2 局数配置",
+            value: sequential ? `序贯评估，上限 ${games} 局` : `${games} 局`,
+          },
+          { category: "内部超参数", label: "加测 L2 计划局数", value: extraGames },
+          { category: "内部超参数", label: "精测 L2 计划局数", value: MEASURE_GAMES },
+          {
+            category: "内部超参数",
             label: "L2 玩家模型",
             value: `前瞻 ${L2_MODEL.depth} 步，选择温度 ${L2_MODEL.tau}，空车位权重 ${L2_MODEL.lambda}`,
           },

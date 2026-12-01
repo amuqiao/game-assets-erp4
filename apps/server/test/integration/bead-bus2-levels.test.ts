@@ -215,6 +215,7 @@ describe("level making", () => {
     expect(blocks[1]?.blocks[0]).toMatchObject({
       kind: "TABLE",
       columns: [
+        { key: "category", label: "类别", format: "TAG", tags: ["任务参数", "策略", "内部超参数"] },
         { key: "label", label: "项目" },
         { key: "value", label: "值" },
       ],

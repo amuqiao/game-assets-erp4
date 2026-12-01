@@ -124,10 +124,11 @@ const MetricBlock = z.strictObject({
   value: z.union([z.number(), z.string()]),
   unit: z.string().optional(),
 });
+const TableColumn = z.strictObject({ key: z.string(), label: z.string() });
 const TableBlock = z.strictObject({
   kind: z.literal("TABLE"),
   title: z.string().optional(),
-  columns: z.array(z.strictObject({ key: z.string(), label: z.string() })),
+  columns: z.array(z.union([TableColumn, TableColumn.extend({ format: z.literal("TAG"), tags: z.array(z.string()) })])),
   rows: z.array(z.record(z.string(), z.unknown())),
 });
 const ListBlock = z.strictObject({

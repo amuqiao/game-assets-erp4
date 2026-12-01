@@ -2092,10 +2092,16 @@ export interface components {
             /** @constant */
             kind: "TABLE";
             title?: string;
-            columns: {
+            columns: ({
                 key: string;
                 label: string;
-            }[];
+            } | {
+                key: string;
+                label: string;
+                /** @constant */
+                format: "TAG";
+                tags: string[];
+            })[];
             rows: {
                 [key: string]: unknown;
             }[];

@@ -4,6 +4,7 @@
 import type { components } from "@erp4/api-types";
 import { Flex, Statistic, Table, Typography, theme } from "antd";
 import type { ReactNode } from "react";
+import { StatusTag } from "../status-tag.tsx";
 
 type ReportBlock = components["schemas"]["ReportBlock"];
 type Metric = Extract<ReportBlock, { kind: "METRIC" }>;
@@ -12,6 +13,14 @@ type TableBlock = Extract<ReportBlock, { kind: "TABLE" }>;
 /** A table cell's value as text: scalars as they are, anything else as compact JSON. */
 const cellText = (value: unknown): string =>
   value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
+
+function tableCell(column: TableBlock["columns"][number], value: unknown): ReactNode {
+  if ("format" in column && column.format === "TAG" && typeof value === "string" && Array.isArray(column.tags)) {
+    const index = column.tags.indexOf(value);
+    if (index >= 0) return <StatusTag tone={{ kind: "enum", index }}>{value}</StatusTag>;
+  }
+  return cellText(value);
+}
 
 function MetricRow({ metrics }: { readonly metrics: readonly Metric[] }) {
   return (
@@ -41,7 +50,7 @@ function TableView({ block }: { readonly block: TableBlock }) {
         columns={block.columns.map((column) => ({
           key: column.key,
           title: column.label,
-          render: (_: unknown, row: Record<string, unknown>) => cellText(row[column.key]),
+          render: (_: unknown, row: Record<string, unknown>) => tableCell(column, row[column.key]),
         }))}
       />
     </Flex>

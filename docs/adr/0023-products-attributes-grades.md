@@ -55,6 +55,7 @@
 - `summary_attributes` 是列表默认显示的属性：有序的属性名列表，必须是本产品已声明的属性，不含标题属性，不重复，可以为空；未知属性、标题属性、重复项 → 装配失败。它是业务事实（哪些属性最该一眼看到），由游戏声明。工作台列表默认只显示标题列和这些列（按声明顺序），其余属性列由用户在「列」设置里勾出；没声明时默认显示全部属性。
 - 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
 - 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
+- `TABLE` 列可声明 `format: "TAG"` 和有序的 `tags: string[]`。与 `tags` 中某个文字完全匹配的字符串单元格渲染为分类标签，按声明顺序使用 [ADR-0035](0035-visual-tags-terms.md) §2 的分类配色。其余单元格沿用表格的文本显示。报告声明文字和顺序，`StatusTag` 负责配色与展示。
 - `appearance` 是产品的代表图标与色（用户在 ERP3 裁定要有），只能取平台封闭枚举：`icon` ∈ `AppearanceIcon`（内置图标名），`color` ∈ `AppearanceColor`（分类色槽位），见 ADR-0040 §1.6。
 - `validate_content(bytes, attributes)` 是纯函数，导入与产件入库前都执行，不合格拒绝；产件时在步骤内、结果事务之外执行，事务内只写入。
 - 启动时按代码同步：新增登记，消失则停用（数据保留，不能再建件、不能再往册里放新件）。停用产品在册里（ADR-0026 §2，agent 裁决，M3 审查）：已有的格保留；`:set-slots` 对它只允许保留或减少要求，新增或增大 → 422 `PRODUCT_DEACTIVATED`；`:set-cells` 往它的格里放件 → 冲突原因 `PRODUCT_DEACTIVATED`（`CellConflictReason`）；候选（A19）不为它出候选；自动分配把它的格设为非目标并给留空原因；复制不受影响。

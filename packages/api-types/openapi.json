@@ -4298,20 +4298,52 @@
               "columns": {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "label"
+                      ],
+                      "additionalProperties": false
                     },
-                    "label": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "format": {
+                          "type": "string",
+                          "const": "TAG"
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "label",
+                        "format",
+                        "tags"
+                      ],
+                      "additionalProperties": false
                     }
-                  },
-                  "required": [
-                    "key",
-                    "label"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               },
               "rows": {

@@ -68,7 +68,7 @@
 | `BatchResult<O>` | `results: [{ id, status: int32, problem?: Problem, output?: O }]` | 全部 207 |
 | `Condition` | `attribute`（属性名或来源角色路径，如 `lead.rarity`，≤4 层、不经多件角色）、`op: ConditionOp`、`value`（按 `op` 判别：`EQ` 标量、`IN`/`NOT_IN` 数组、`RANGE`/`LENGTH` `{ min?, max? }`、`CONTAINS` 标量、`EXISTS` 无） | `:search`、`:count`、档位阶梯（同一 zod schema） |
 | `AttributeValue` | 按 `AttributeType` 的值形状联合：string / safe integer（±(2^53−1)）/ 有限 double / boolean / 枚举字符串 / 标量数组 | 件属性 |
-| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns: [{ key, label }], rows: object[] }`、`LIST { title?, entries: string[] }`、`SECTION { title, blocks: ReportBlock[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
+| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns, rows: object[] }`、`LIST { title?, entries: string[] }`、`SECTION { title, blocks: ReportBlock[] }`。`TABLE` 列可用 `{ key, label }` 或 `{ key, label, format: "TAG", tags: string[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
 
 #### 1.4 平台错误码（无前缀）
 
