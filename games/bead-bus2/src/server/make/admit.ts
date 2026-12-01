@@ -1,70 +1,151 @@
-// 出关步骤①准入派生（B2-0006 §2 ①）：目标档位核对 → 读画作 PNG → 按关序的曲线行再准入 → 可行车数 T* → 每个 T 的车队：
-// 按份额分的一支，加上被遮挡颜色依次拆到最多辆的变体（出关改进，B2-0006 实现修订），内容相同的只留一支。
-// 纯函数：只做组合计算，不搜索；可解性在每个候选里精确判定（search 子 Job）。
-import { type CurveRowSpec, rowTier, rowTitle } from "../../shared/curve.ts";
-import { feasibleCars } from "../../shared/derive.ts";
-import { occludedColors } from "../../shared/exposure.ts";
-import { beadCounts, deriveFleet } from "../../shared/fleet.ts";
-import { type CarSpec, Geometry } from "../../shared/rules/board.ts";
-import { TIERS } from "../../shared/tiers.ts";
-import { admissionChecks, failedChecks, gridStats } from "../art/admission.ts";
+// 出关步骤 ① 准入（B2-0010 §2 ①，R28–R30、R32、R19）：纯函数，毫秒级，结果作根 Job 的检查点（可 JSON）。
+//   规格：形状 + 语义一次报全，不合法 → `BEAD_BUS2_SPEC_INVALID`。
+//   画作：读 PNG 原件 → 预设尺寸 → 原件颜色数在该预设区间内；不符 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（逐条）。
+//   解析规格到该尺寸 → 由根种子取 N（规格颜色区间 ∩ [尺寸下限, 原件颜色数]；交集为空 → NOT_ADMITTED，只能往下合并）
+//   → 按「色差 × 边界惩罚」现算合并到 N（明细进报告，R28）→ 特征（按合并后网格与规格 Smax）→ 车队（Smax 平均拆车）
+//   → 由根种子在 [lo + ε, hi − ε] 内抽 L2 胜率目标点。L2 胜率没有事前判据，准入不判不可达（B2-0010 §2）；
+//   `ceiling_dock` 只进报告。
+import { createHash } from "node:crypto";
+import {
+  artworkFeatures,
+  beadCounts,
+  type CarSpec,
+  deriveFleet,
+  drawN,
+  drawTargets,
+  type Interval,
+  OCCLUSION_SCALE,
+  type ResolvedSpec,
+  resolveSpec,
+  type SizeKey,
+  type SpecInput,
+  sizeOf,
+  type Targets,
+} from "../../shared/index.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
+import { type MergeStep, mergeToN } from "../art/merge.ts";
+import { parseSpec } from "../spec.ts";
 
-export type ArtworkGridValue = ReturnType<typeof artworkGridOf>;
+export const ARTWORK_NOT_ADMITTED = "BEAD_BUS2_ARTWORK_NOT_ADMITTED";
 
-/** 准入派生的结果：search 子 Job 的参数由它组成（网格约 1–2 KB，子 Job 不读来源件）。 */
+/** 关卡内嵌画作（合并到 N 后）。 */
+export type LevelArtworkGrid = ReturnType<typeof artworkGridOf>;
+
+/** 报告与属性用的特征摘要（B2-0006 §4，按合并到 N 后的网格与规格 Smax 算）。 */
+export interface AdmissionFeatures {
+  readonly layers: number;
+  readonly ceilingDock: number;
+  /** 被遮挡的颜色：键、遮挡度（0–1）与按 Smax 拆出的车数，遮挡度从高到低。 */
+  readonly occluded: readonly { readonly color: string; readonly share: number; readonly cars: number }[];
+  readonly occludedCars: number;
+  readonly dependencyCycles: number;
+  readonly dependencyDepth: number;
+}
+
 export interface Admission {
-  readonly artwork: ArtworkGridValue;
-  /** 可行车数区间 T* 内每个车数的车队（份额车队在前、再按遮挡变体），按车数升序，内容各不相同。 */
-  readonly fleets: CarSpec[][];
+  readonly size: SizeKey;
+  /** 生效的规格（已套用 `on_unreachable` 覆盖）；子 Job 按尺寸自行解析。 */
+  readonly spec: SpecInput;
+  /** 规格摘要：规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
+  readonly specDigest: string;
+  readonly resolved: ResolvedSpec;
+  /** 画作原件的颜色数（合并前）。 */
+  readonly sourceColors: number;
+  /** 取 N 的区间与取到的 N（R30）。 */
+  readonly nRange: Interval;
+  readonly n: number;
+  /** 合并明细（逐步保真分是逐格口径，B2-0005 §4.1）；原件颜色数已 = N 时为空。 */
+  readonly merges: readonly MergeStep[];
+  readonly artwork: LevelArtworkGrid;
+  readonly fleet: readonly CarSpec[];
+  /** 由种子抽到的目标点（R32）。 */
+  readonly targets: Targets;
+  readonly features: AdmissionFeatures;
 }
 
 export type AdmitOutcome =
   | { readonly ok: true; readonly admission: Admission }
-  | { readonly ok: false; readonly code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED"; readonly detail: string };
+  | { readonly ok: false; readonly code: string; readonly detail: string };
 
-const tierTitle = (id: string): string => TIERS.find((t) => t.id === id)?.title ?? id;
-
-/**
- * 目标档位与关序的曲线行不符时给出详情（给人看，中文），相符或没给时为 null。一批出关只出同一档（主 agent 裁决，
- * 3C）：批量的 `target_grade` 是整批参数，条目的行档位与它不符时在这里报错。
- */
-export function targetGradeMismatch(target: unknown, position: number, row: CurveRowSpec): string | null {
-  if (target === undefined || target === row.tier) return null;
-  return `目标档位为 ${tierTitle(String(target))}（${String(target)}），第 ${position} 关的曲线行是 ${rowTitle(row)}`;
+/** 规范 JSON：对象键按字母序、去掉 undefined，同一规格同一串。 */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object")
+    return `{${Object.keys(value)
+      .sort()
+      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(value);
 }
 
-/** 读画作、按行再准入并派生车队；画作对该行不合格或不可派生时给出逐条详情。 */
-export function admitArtwork(png: Uint8Array, row: CurveRowSpec): AdmitOutcome {
-  const read = readArtworkPng(png);
-  if ("problems" in read)
-    return { ok: false, code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED", detail: read.problems.join("；") };
-  const failed = failedChecks(admissionChecks(read.grid, row));
-  if (failed.length > 0)
+export const specDigestOf = (spec: SpecInput): string =>
+  createHash("sha256").update(canonicalJson(spec)).digest("hex").slice(0, 16);
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint): AdmitOutcome {
+  const parsed = parseSpec(specInput);
+  if (!parsed.ok)
     return {
       ok: false,
-      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: `对曲线行 ${rowTitle(row)}：${failed.join("；")}`,
+      code: "BEAD_BUS2_SPEC_INVALID",
+      detail: parsed.problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`)).join("\n"),
     };
-  const { seats } = rowTier(row);
-  const feasible = feasibleCars(
-    gridStats(read.grid).perColor.map((c) => c.beads),
-    seats,
-    row.cars,
-  );
-  // 准入的「可派生」一条已通过，可行车数区间必不为空；为空是两处判据不一致的缺陷。
-  if (feasible.cars === null) throw new Error(`admit: row ${row.key} admitted an artwork with no feasible car count`);
-  const counts = beadCounts(read.grid.rows);
-  const occluded = occludedColors(new Geometry(read.grid.width, read.grid.height, read.grid.rows));
-  const fleets: CarSpec[][] = [];
-  const seen = new Set<string>();
-  for (let cars = feasible.cars.min; cars <= feasible.cars.max; cars++)
-    for (let heavy = 0; heavy <= occluded.length; heavy++) {
-      const fleet = deriveFleet(counts, cars, seats, occluded.slice(0, heavy));
-      const key = fleet.map((c) => `${c.color}${c.seats}`).join(",");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      fleets.push(fleet);
-    }
-  return { ok: true, admission: { artwork: artworkGridOf(read.grid), fleets } };
+  const spec = parsed.spec;
+
+  const read = readArtworkPng(png);
+  if ("problems" in read) return { ok: false, code: ARTWORK_NOT_ADMITTED, detail: read.problems.join("；") };
+  const { grid } = read;
+  const preset = sizeOf(grid.width, grid.height);
+  if (preset === null)
+    return {
+      ok: false,
+      code: ARTWORK_NOT_ADMITTED,
+      detail: `画作 ${grid.width}×${grid.height} 不是预设尺寸（17×18、24×28、30×32、38×42、38×52）`,
+    };
+  const sourceColors = Object.keys(beadCounts(grid.rows)).length;
+  if (sourceColors < preset.colors.min || sourceColors > preset.colors.max)
+    return {
+      ok: false,
+      code: ARTWORK_NOT_ADMITTED,
+      detail: `画作 ${sourceColors} 色，不在预设 ${preset.key} 的颜色区间 ${preset.colors.min}–${preset.colors.max} 内`,
+    };
+
+  const resolved = resolveSpec(spec, preset.key);
+  const drawn = drawN(resolved, sourceColors, root);
+  if (!drawn.ok) return { ok: false, code: ARTWORK_NOT_ADMITTED, detail: drawn.detail };
+  const merged = mergeToN(grid, drawn.n);
+  const features = artworkFeatures(merged.grid, resolved.seatCap);
+  const fleet = deriveFleet(beadCounts(merged.grid.rows), resolved.seatCap);
+  const targets = drawTargets(resolved, root);
+
+  const occluded = features.colors
+    .filter((c) => c.occlusion > 0)
+    .sort((a, b) => b.occlusion - a.occlusion || (a.key < b.key ? -1 : 1))
+    .map((c) => ({ color: c.key, share: round3(c.occlusion / OCCLUSION_SCALE), cars: c.cars }));
+  return {
+    ok: true,
+    admission: {
+      size: preset.key,
+      spec,
+      specDigest: specDigestOf(spec),
+      resolved,
+      sourceColors,
+      nRange: drawn.range,
+      n: drawn.n,
+      merges: merged.steps,
+      artwork: artworkGridOf(merged.grid),
+      fleet,
+      targets,
+      features: {
+        layers: features.layers,
+        ceilingDock: features.ceilingDock,
+        occluded,
+        occludedCars: features.occludedCars,
+        dependencyCycles: features.dependencyCycles,
+        dependencyDepth: features.dependencyDepth,
+      },
+    },
+  };
 }

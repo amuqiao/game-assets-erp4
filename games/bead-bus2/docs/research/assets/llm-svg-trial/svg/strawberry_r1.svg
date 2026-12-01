@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 17 18">
+<g data-obj="berry"><polygon points="2,7 15,7 16,9 15,12 12,15 10,17 7,17 5,15 2,12 1,9" fill="#e0332e"/>
+<polygon points="12,9 15,9 14,12 11,15 9,17 9,15 11,13" fill="#8c1f2a"/></g>
+<g data-obj="calyx"><polygon points="3,7 6,4 8,5 10,5 11,4 14,7 11,8 9,7 8,7 6,8" fill="#3caa4a"/><rect x="8" y="1" width="2" height="4" fill="#3caa4a"/></g>
+</svg>

@@ -9,10 +9,10 @@
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/mod-images` | 模块 id、`IMAGES_ERRORS`、`IMAGES_GENERATE_JOB_TYPE`、`IMAGE_PROVIDER_TIMEOUT_MS`（180 s：SDK `timeout`、停机等待上限、PM2 worker `kill_timeout` 的下限）、资源 schema（`Evidence`、`ImageSettings`、`ImageProviderOption`、`ImageModel`）、枚举 `ImageProvider`；服务接口 `ImagesService`（`frozenProvider`、`lockEvidence`、`readEvidence`） | host、`production`（第 3 步） |
-| `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、类型 `ImagesModuleOptions`、`OpenAIAccount`、`Failpoint` | 只有 host 与本模块测试 |
+| `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、类型 `ImagesModuleOptions`、`Failpoint`（`OpenAIAccount` 在 `@erp4/platform/openai`） | 只有 host 与本模块测试 |
 | `@erp4/mod-images/tables` | `images` schema 的表 | 只有迁移 |
 
-依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器）。
+依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器；客户端构造与错误分类在 `@erp4/platform/openai`，与 `texts` 共用，ADR-0019 §8）。
 
 **进程选项**（主 agent 裁决）：模块不读环境变量。host 构建时注入 `ImagesModuleOptions`：`openai: { apiKey, baseUrl } | null`（来自平台配置 `ERP4_OPENAI_API_KEY` / `ERP4_OPENAI_BASE_URL`，`apps/server/host/process.ts` 的 `openaiAccount`），`configured` 只看它是否为 null；`sends` 是本进程的在途发送表（worker 停机时先 `sends.stop(IMAGE_PROVIDER_TIMEOUT_MS)` 再关引擎）。测试另可注入 `providers`（脚本化的假供应商）、`failpoint`（崩溃窗口暂停点）、`delay`、`now`（与引擎同一个测试时钟）。
 
@@ -46,7 +46,7 @@
 
 | 供应商 | 模型（首个为默认） | 说明 |
 | --- | --- | --- |
-| `OPENAI` | `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `infrastructure/openai-provider.ts`：显式 `apiKey` / `baseURL` / `logLevel: "off"`，`organization`、`project`、`webhookSecret`、`adminAPIKey` 为 `null`；`OPENAI_CUSTOM_HEADERS` 设着时构造即抛错；`fetch: (u, i) => globalThis.fetch(u, i)`；`maxRetries: 0`；`timeout` 180 s；响应 zod 解析（`data[0].b64_json`、`usage` 分开解析：收到响应即算已花钱，没有用量 → PENDING）；4xx（408 除外）为拒绝，408 / 5xx / 连接错误 / 超时 / 调用方中止 / 响应不是 JSON 为结果未知（超时与中止分开归类与记日志）。原始响应（去掉图片数据）另存为对象 |
+| `OPENAI` | `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `infrastructure/openai-provider.ts`，客户端由 `@erp4/platform/openai` 的 `createOpenAIClient` 构造：显式 `apiKey` / `baseURL` / `logLevel: "off"`，`organization`、`project`、`webhookSecret`、`adminAPIKey` 为 `null`；`OPENAI_CUSTOM_HEADERS` 设着时构造即抛错；`fetch: (u, i) => globalThis.fetch(u, i)`；`maxRetries: 0`；`timeout` 180 s；响应 zod 解析（`data[0].b64_json`、`usage` 分开解析：收到响应即算已花钱，没有用量 → PENDING）；4xx（408 除外）为拒绝，408 / 5xx / 连接错误 / 超时 / 调用方中止 / 响应不是 JSON 为结果未知（超时与中止分开归类与记日志）。原始响应（去掉图片数据）另存为对象 |
 | `FAKE` | `fake-flat` | 免费、确定性：请求尺寸的平涂「图标」PNG——白底，中间 80% 见方分三条横带，三种颜色的色相取提示词 sha256 的前 2 字节、彼此相差 120°（饱和度、明度固定，低于白底阈值），使要像素化准入的游戏（珠车要求至少 2 色）能用假供应商跑通整条链路（M4 第 4 步，原为纯色图，珠车准入必然拒绝）；免费调用台账记 `{ CONFIRMED, {} }`，不记到尝试（免费 Job 没有 `cost`） |
 | `FAKE` | `fake-multi` | 免费、确定性：纯白背景 + 居中椭圆主体，按扇形等分成 N 色（N 读提示词里的「N colors」，夹到 1–12，没写取哈希 3–8），主体占比取哈希（30%–60%），供多色画作的端到端测试用（ADR-0019 §2，agent 裁决，B2） |
 

@@ -1,16 +1,20 @@
-// 关卡格式 `bead-bus2-level@1` 的唯一读取器（B2-0003）：入库校验、出关落件自检、导出、试玩器都调它。
-// 严格读取、一次报全：结构问题全部收集；结构无误再查合法性（D2-01）；两步都无误才重放见证，不赢即拒收。
+// 关卡格式 `bead-bus2-level@2` 的唯一读取器（B2-0003）：入库校验、出关落件自检、导出、试玩器都调它。
+// 严格读取、一次报全：结构问题全部收集；结构无误再查合法性（D2-01 + 机制 H1）；两步都无误才重放见证，不赢即拒收——
+// 可读即可解。只认 `@2`（R34：不读 `@1`）。
 // D2-01 的其余几条由结构推出，不另查：车的颜色是调色板键且每个键都在画作里出现 ⇒ 车的颜色在画作中出现；底边开放且
-// 至少有一颗珠子 ⇒ 至少一颗珠子能走出画作（底行有珠子即可走；底行全空时与它连通的空格区域必与某颗珠子相邻）。
+// 至少有一颗珠子 ⇒ 至少一颗珠子能走出画作。
 //
-// 取舍（实现修订，2A）：B2-0003 §2 写的是 zod `strictObject`，但读取器在 `src/shared`（试玩器也用），按依赖规则
-// `shared-pure` 不能引用 zod（也不能引用 SDK），所以结构校验在这里按规则手写；Job 边界上的 zod 合同
-// （`src/server/job-schemas.ts`）只管形状，合法性与见证仍以本读取器为准。全游戏调色板由调用方传入（画作块维护）。
-import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../limits.ts";
+// 机制字段（冰冻、双车、神秘、隧道）的读取与静态合法性在这里做全（B2-0003 §2 第 2–3 步）；机制的结算规则属 P2，
+// 所以带机制字段的关卡在重放这一步报 `MECHANISM_NOT_IMPLEMENTED`「机制尚未实现」，不当普通车重放。
+//
+// 取舍（v1 实现修订沿用）：读取器在 `src/shared`（试玩器也用），按依赖规则 `shared-pure` 不能引用 zod，结构校验
+// 在这里按规则手写；Job 边界上的 zod 合同只管形状，合法性与见证仍以本读取器为准。全游戏调色板由调用方传入。
+import { DOCKS, LEVEL_LIMITS } from "../limits.ts";
 import { Board, type CarSpec, EMPTY, type Layout } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";
+import { MECHANISM_KINDS, mechanismCount, mechanismOf, pairCycle, pairsOf, tunnelRange } from "../rules/mechanisms.ts";
 
-export const LEVEL_FORMAT = "bead-bus2-level@1";
+export const LEVEL_FORMAT = "bead-bus2-level@2";
 
 const UINT64_MAX = (1n << 64n) - 1n;
 
@@ -28,8 +32,7 @@ export interface Level {
   readonly columns: readonly (readonly CarSpec[])[];
   /** uint64 十进制字符串（A4 重排的种子）。 */
   readonly levelSeed: string;
-  readonly waitCapacity: number;
-  /** 列号序列，长度 = 车数。 */
+  /** 发车组的列号序列（双车写任一辆所在的列），长度 = 车数 − 双车对数。 */
   readonly witness: readonly number[];
 }
 
@@ -38,6 +41,8 @@ export interface LevelProblem {
   readonly path: string;
   readonly code: string;
   readonly message: string;
+  /** 见证重放被拒时的原因（`WITNESS_NOT_DISPATCHABLE`）。 */
+  readonly detail?: string;
 }
 
 export type LevelRead =
@@ -86,41 +91,18 @@ export function levelJson(level: Level): string {
   return JSON.stringify({
     format: LEVEL_FORMAT,
     artwork: { width: level.artwork.width, height: level.artwork.height, palette, rows: level.artwork.rows },
-    columns: level.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats }))),
+    columns: level.columns.map((column) => column.map(carJson)),
     level_seed: level.levelSeed,
-    wait_capacity: level.waitCapacity,
     witness: level.witness,
   });
 }
 
-/** 关卡的量（B2-0003 §3、B2-0008 §4）：件属性必须与它一致。 */
-export interface LevelFacts {
-  readonly width: number;
-  readonly height: number;
-  readonly beads: number;
-  readonly colors: number;
-  readonly cars: number;
-  readonly columns: number;
-  readonly max_seats: number;
-  /** 平均座位 = 珠子数 ÷ 车数，四舍五入到 2 位小数。 */
-  readonly mean_seats: number;
-  readonly wait_capacity: number;
-}
-
-export function levelFacts(level: Level): LevelFacts {
-  const cars = level.columns.flat();
-  const beads = level.artwork.rows.join("").replaceAll(EMPTY, "").length;
-  return {
-    width: level.artwork.width,
-    height: level.artwork.height,
-    beads,
-    colors: Object.keys(level.artwork.palette).length,
-    cars: cars.length,
-    columns: level.columns.length,
-    max_seats: Math.max(...cars.map((c) => c.seats)),
-    mean_seats: Math.round((beads / cars.length) * 100) / 100,
-    wait_capacity: level.waitCapacity,
-  };
+/** 车的规范 JSON：`color`、`seats`，再接至多一个机制字段。 */
+function carJson(car: CarSpec): Record<string, unknown> {
+  const kind = mechanismOf(car);
+  return kind === null
+    ? { color: car.color, seats: car.seats }
+    : { color: car.color, seats: car.seats, [kind]: car[kind] };
 }
 
 // ---- 结构 ----------------------------------------------------------------------------------------------------------
@@ -157,7 +139,7 @@ function readStructure(value: unknown, globalPalette: ReadonlySet<string>, probl
     problems.push({ path: "", code: "TYPE_INVALID", message: `关卡应为对象，实际是 ${describe(value)}` });
     return null;
   }
-  keysOf(value, "", ["format", "artwork", "columns", "level_seed", "wait_capacity", "witness"], problems);
+  keysOf(value, "", ["format", "artwork", "columns", "level_seed", "witness"], problems);
   if ("format" in value && value.format !== LEVEL_FORMAT)
     problems.push({ path: "format", code: "FORMAT_UNKNOWN", message: `format 应为 ${LEVEL_FORMAT}` });
   const artwork = "artwork" in value ? readArtwork(value.artwork, globalPalette, problems) : null;
@@ -173,16 +155,6 @@ function readStructure(value: unknown, globalPalette: ReadonlySet<string>, probl
       problems.push({ path: "level_seed", code: "TYPE_INVALID", message: "level_seed 应为 uint64 十进制字符串" });
     else levelSeed = seed;
   }
-  const waitCapacity =
-    "wait_capacity" in value
-      ? intIn(
-          value.wait_capacity,
-          "wait_capacity",
-          LEVEL_LIMITS.waitCapacity.min,
-          LEVEL_LIMITS.waitCapacity.max,
-          problems,
-        )
-      : null;
   let witness: number[] | null = null;
   if ("witness" in value) {
     const raw = value.witness;
@@ -193,9 +165,8 @@ function readStructure(value: unknown, globalPalette: ReadonlySet<string>, probl
       if (read.every((v) => v !== null)) witness = read as number[];
     }
   }
-  if (artwork === null || columns === null || levelSeed === null || waitCapacity === null || witness === null)
-    return null;
-  return { artwork, columns, levelSeed, waitCapacity, witness };
+  if (artwork === null || columns === null || levelSeed === null || witness === null) return null;
+  return { artwork, columns, levelSeed, witness };
 }
 
 function readArtwork(
@@ -313,32 +284,84 @@ function readColumns(
       return [];
     }
     if (column.length === 0) problems.push({ path, code: "COLUMN_EMPTY", message: `第 ${k + 1} 列没有车` });
-    return column.flatMap((car, i): CarSpec[] => {
-      const at = `${path}[${i}]`;
-      if (!isRecord(car)) {
-        problems.push({ path: at, code: "TYPE_INVALID", message: `${at} 应为对象` });
-        return [];
-      }
-      keysOf(car, at, ["color", "seats"], problems);
-      const seats = "seats" in car ? intIn(car.seats, `${at}.seats`, 1, SEAT_MAX, problems) : null;
-      const color = car.color;
-      if ("color" in car) {
-        if (typeof color !== "string" || !/^[a-z]$/.test(color))
-          problems.push({ path: `${at}.color`, code: "TYPE_INVALID", message: `${at}.color 应为单个小写字母` });
-        else if (paletteKeys !== null && !paletteKeys.has(color))
-          problems.push({
-            path: `${at}.color`,
-            code: "COLOR_UNKNOWN",
-            message: `${at}.color = ${color} 不是调色板的键`,
-          });
-      }
-      return typeof color === "string" && seats !== null ? [{ color, seats }] : [];
-    });
+    return column.flatMap((car, i): CarSpec[] => readCar(car, `${path}[${i}]`, paletteKeys, problems));
   });
+  if (problems.length > before) return null;
+  pairLabels(columns, problems);
   return problems.length > before ? null : columns;
 }
 
-// ---- 合法性（D2-01） ------------------------------------------------------------------------------------------------
+const CAR_KEYS = ["color", "seats", ...MECHANISM_KINDS] as const;
+
+function readCar(
+  car: unknown,
+  at: string,
+  paletteKeys: ReadonlySet<string> | null,
+  problems: LevelProblem[],
+): CarSpec[] {
+  if (!isRecord(car)) {
+    problems.push({ path: at, code: "TYPE_INVALID", message: `${at} 应为对象` });
+    return [];
+  }
+  const before = problems.length;
+  for (const key of ["color", "seats"])
+    if (!(key in car)) problems.push({ path: `${at}.${key}`, code: "FIELD_MISSING", message: `缺少字段 ${at}.${key}` });
+  for (const key of Object.keys(car))
+    if (!(CAR_KEYS as readonly string[]).includes(key))
+      problems.push({ path: `${at}.${key}`, code: "FIELD_UNKNOWN", message: `未知字段 ${at}.${key}` });
+  const seats =
+    "seats" in car ? intIn(car.seats, `${at}.seats`, LEVEL_LIMITS.seats.min, LEVEL_LIMITS.seats.max, problems) : null;
+  const color = car.color;
+  if ("color" in car) {
+    if (typeof color !== "string" || !/^[a-z]$/.test(color))
+      problems.push({ path: `${at}.color`, code: "TYPE_INVALID", message: `${at}.color 应为单个小写字母` });
+    else if (paletteKeys !== null && !paletteKeys.has(color))
+      problems.push({ path: `${at}.color`, code: "COLOR_UNKNOWN", message: `${at}.color = ${color} 不是调色板的键` });
+  }
+  const present = MECHANISM_KINDS.filter((kind) => kind in car);
+  if (present.length > 1)
+    problems.push({
+      path: at,
+      code: "MECHANISM_MULTIPLE",
+      message: `${at} 有 ${present.length} 个机制字段（${present.join("、")}），一辆车至多一个`,
+    });
+  const spec: { color: string; seats: number; freeze?: number; pair?: string; mystery?: true; tunnel?: number } = {
+    color: typeof color === "string" ? color : "",
+    seats: seats ?? 0,
+  };
+  if ("freeze" in car) {
+    const f = intIn(car.freeze, `${at}.freeze`, 1, Number.MAX_SAFE_INTEGER, problems);
+    if (f !== null) spec.freeze = f;
+  }
+  if ("pair" in car) {
+    if (typeof car.pair !== "string" || !/^[a-z]$/.test(car.pair))
+      problems.push({ path: `${at}.pair`, code: "TYPE_INVALID", message: `${at}.pair 应为单个小写字母标签` });
+    else spec.pair = car.pair;
+  }
+  if ("mystery" in car) {
+    if (car.mystery !== true)
+      problems.push({ path: `${at}.mystery`, code: "TYPE_INVALID", message: `${at}.mystery 只能为 true` });
+    else spec.mystery = true;
+  }
+  if ("tunnel" in car) {
+    const t = intIn(car.tunnel, `${at}.tunnel`, 1, Number.MAX_SAFE_INTEGER, problems);
+    if (t !== null) spec.tunnel = t;
+  }
+  return problems.length > before ? [] : [spec];
+}
+
+/** 双车标签恰好两辆（B2-0003 §2 第 2 步）。 */
+function pairLabels(columns: readonly (readonly CarSpec[])[], problems: LevelProblem[]): void {
+  for (const pair of pairsOf(columns))
+    if (pair.cars.length !== 2)
+      problems.push({
+        path: `columns[${(pair.cars[0] as { col: number }).col}][${(pair.cars[0] as { index: number }).index}].pair`,
+        code: "PAIR_LABEL",
+        message: `双车标签 ${pair.label} 有 ${pair.cars.length} 辆车，应恰好 2 辆`,
+      });
+}
+
+// ---- 合法性（D2-01 + 机制 H1，B2-0003 §2 第 3 步） --------------------------------------------------------------
 
 function legality(level: Level, problems: LevelProblem[]): void {
   const beads = new Map<string, number>();
@@ -355,12 +378,45 @@ function legality(level: Level, problems: LevelProblem[]): void {
         message: `颜色 ${key}：珠子 ${b} 颗，座位合计 ${s}（差 ${s - b}）`,
       });
   }
+  const pairs = pairsOf(level.columns);
+  for (const pair of pairs) {
+    const [a, b] = pair.cars as [{ col: number; index: number }, { col: number; index: number }];
+    if (Math.abs(a.col - b.col) !== 1)
+      problems.push({
+        path: `columns[${b.col}][${b.index}].pair`,
+        code: "PAIR_NOT_ADJACENT",
+        message: `双车 ${pair.label} 在第 ${a.col + 1} 列与第 ${b.col + 1} 列，应在相邻两列`,
+      });
+  }
+  const cycle = pairCycle(level.columns);
+  if (cycle.length > 0)
+    problems.push({
+      path: "columns",
+      code: "PAIR_CYCLE",
+      message: `双车依赖成环（${cycle.join("、")}）：同列前后次序让它们互相等待，永远发不出`,
+    });
+  level.columns.forEach((column, col) => {
+    column.forEach((car, index) => {
+      if (car.tunnel === undefined) return;
+      const range = tunnelRange(index);
+      if (range === null || car.tunnel < range.min || car.tunnel > range.max)
+        problems.push({
+          path: `columns[${col}][${index}].tunnel`,
+          code: "TUNNEL_RANGE",
+          message:
+            range === null
+              ? `隧道车不能在第一排（第 ${col + 1} 列第 1 辆）`
+              : `隧道数字 ${car.tunnel} 应在 ${range.min}–${range.max} 之间（它前面有 ${index} 辆车）`,
+        });
+    });
+  });
   const cars = level.columns.reduce((sum, column) => sum + column.length, 0);
-  if (level.witness.length !== cars)
+  const groups = cars - pairs.length;
+  if (level.witness.length !== groups)
     problems.push({
       path: "witness",
       code: "WITNESS_LENGTH",
-      message: `见证有 ${level.witness.length} 步，应等于车数 ${cars}`,
+      message: `见证有 ${level.witness.length} 步，应等于发车组数 ${groups}（${cars} 辆车、${pairs.length} 对双车）`,
     });
   level.witness.forEach((col, i) => {
     if (col >= level.columns.length)
@@ -372,30 +428,40 @@ function legality(level: Level, problems: LevelProblem[]): void {
   });
 }
 
-// ---- 见证重放（5 个车位、等待上限、归还即时、不用道具） ----------------------------------------------------------
+// ---- 见证重放（5 个车位、归还即时、不用道具，B2-0003 §2 第 5 步） ---------------------------------------------
 
 function replay(level: Level, problems: LevelProblem[]): void {
-  const core = new RuleCore(Board.of(layoutOf(level)), { docks: DOCKS, waitCapacity: level.waitCapacity });
+  if (level.columns.some((column) => column.some((car) => mechanismCount(car) > 0))) {
+    problems.push({
+      path: "columns",
+      code: "MECHANISM_NOT_IMPLEMENTED",
+      message: "机制尚未实现：带冰冻、双车、神秘或隧道字段的关卡暂不能重放见证（P2）",
+    });
+    return;
+  }
+  const core = new RuleCore(Board.of(layoutOf(level)), { docks: DOCKS });
   let s = core.initial();
   for (let i = 0; i < level.witness.length; i++) {
     const col = level.witness[i] as number;
     const path = `witness[${i}]`;
-    if (core.remaining(s, 0, col) === 0) {
-      problems.push({ path, code: "WITNESS_COLUMN_EMPTY", message: `见证第 ${i + 1} 步：第 ${col + 1} 列已经没有车` });
-      return;
-    }
-    // 等待车每步后 ≤ 上限 ≤ 4 < 5 个车位，所以拒绝只可能是超上限。
-    const next = core.dispatch(s, col);
+    const refusal =
+      core.remaining(s, 0, col) === 0 ? "COLUMN_EMPTY" : core.waitingCount(s, 0) >= DOCKS ? "NO_DOCK" : null;
+    const next = refusal === null ? core.dispatch(s, col) : null;
     if (next === null) {
+      const reason = refusal ?? "NO_DOCK";
       problems.push({
         path,
-        code: "WITNESS_WAIT_CAPACITY",
-        message: `见证第 ${i + 1} 步：发车后等待车会超过上限 ${level.waitCapacity}`,
+        code: "WITNESS_NOT_DISPATCHABLE",
+        message:
+          reason === "COLUMN_EMPTY"
+            ? `见证第 ${i + 1} 步：第 ${col + 1} 列已经没有车`
+            : `见证第 ${i + 1} 步：${DOCKS} 个车位都停着未坐满的车，第 ${col + 1} 列发不出`,
+        detail: reason,
       });
       return;
     }
     s = next;
   }
-  // 守恒成立且全部车都被接受发出时必胜（总有一颗珠子够得着，且它的颜色还有空座的等待车）；不胜是结算核心的缺陷。
+  // 守恒成立且全部车都被接受发出时必胜；不胜是结算核心的缺陷。
   if (!core.isWin(s, 0)) throw new Error("witness replay: every car was dispatched but the level is not won");
 }

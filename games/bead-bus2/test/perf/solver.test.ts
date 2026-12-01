@@ -1,189 +1,137 @@
-// 求解器性能门槛（B2-0011 §5，暂定）：精确求解 p99 ≤ 50 ms、便宜档读数 p95 ≤ 150 ms、≤ 20 万状态的全枚举 ≤ 10 s；
-// 挑战档上限的大关（4 列 30 车、7 色、上限 2）记录状态数与耗时。关卡集固定：设计包 5 张真实画作按各曲线行缩成格网
-// （test/fixtures/artworks/samples.json），每张按行的车数派生车队、种子洗牌发列。超出门槛先查原因，不放宽数值。
-import { readFileSync } from "node:fs";
+// 求解与读数的性能门槛（B2-0014 §4，暂定；超出先查原因，不放宽数值）：按预设尺寸分组——
+//   单次评估（快档，含 L2）p95：17×18 / 24×28 ≤ 20 ms、30×32 ≤ 100 ms、38×42 ≤ 200 ms、38×52 ≤ 400 ms；
+//   精测（含 L1、L2 各 512 局）p95：≤ 2 s、≤ 10 s、≤ 30 s、≤ 30 s；精测未知比例：0、≤ 5%、≤ 20%、≤ 20%。
+// 关卡集：测试集 testset-v3（docs/research/assets/prompt-tuning/testset-v3/，13 张，B2-0014 §2），规格用主力预设
+// `regular`（R42；17×18 按 R39 是入门目标）。直接读 PNG、按预设 Smax 拆车队，不经出关准入。
+// 「每次评估」口径同 RS-03 §3.3：一个候选的受控加难总耗时 ÷ 评估次数（含修补复核、硬约束、L2 与加测），每张画 4 个
+// 候选、每候选至多 40 次评估；读数说不清立即交出的候选也算一次评估。精测：每张画前 2 个候选交出的关。
+// 设了环境变量 BEAD_BUS2_PERF_REPORT（文件路径）时，每组的统计与逐画样本追加写进该文件（JSON 行），供 RS-05 汇总。
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { readArtworkPng } from "../../src/server/index.ts";
 import {
-  analyze,
   Board,
   beadCounts,
-  type CarSpec,
-  curveRowByKey,
-  DOCKS,
   deriveFleet,
-  Geometry,
-  outcomeTable,
-  quickReadings,
-  RuleCore,
-  rowTier,
-  SplitMix64,
-  STATE_LIMIT,
-  solve,
+  drawTargets,
+  harden,
+  preciseReadings,
+  resolveSpec,
+  type SizeKey,
+  STREAMS,
+  specPreset,
 } from "../../src/shared/index.ts";
 
-interface Art {
+const GROUPS: readonly {
+  readonly sizes: readonly SizeKey[];
+  readonly quickMs: number;
+  readonly preciseMs: number;
+  readonly unknownShare: number;
+}[] = [
+  { sizes: ["s17x18", "s24x28"], quickMs: 20, preciseMs: 2_000, unknownShare: 0 },
+  { sizes: ["s30x32"], quickMs: 100, preciseMs: 10_000, unknownShare: 0.05 },
+  { sizes: ["s38x42"], quickMs: 200, preciseMs: 30_000, unknownShare: 0.2 },
+  { sizes: ["s38x52"], quickMs: 400, preciseMs: 30_000, unknownShare: 0.2 },
+];
+
+const CANDIDATES = 4;
+const EVALUATIONS = 40;
+const MEASURED = 2;
+const DIR = new URL("../../docs/research/assets/prompt-tuning/testset-v3/", import.meta.url);
+
+interface Sample {
   readonly name: string;
-  readonly row: string;
-  readonly width: number;
-  readonly height: number;
-  readonly rows: readonly string[];
-}
-const ARTS = JSON.parse(readFileSync(new URL("../fixtures/artworks/samples.json", import.meta.url), "utf8")) as Art[];
-
-/** 能派生的车数（行的区间 ∩ 每色可拆的区间）。 */
-function feasibleCars(art: Art): number[] {
-  const row = curveRowByKey(art.row);
-  const { seats } = rowTier(row);
-  const b = Object.values(beadCounts(art.rows));
-  if (b.some((x) => Math.ceil(x / seats.max) > Math.floor(x / seats.min))) return [];
-  const lo = Math.max(
-    row.cars.min,
-    b.reduce((s, x) => s + Math.ceil(x / seats.max), 0),
-  );
-  const hi = Math.min(
-    row.cars.max,
-    b.reduce((s, x) => s + Math.floor(x / seats.min), 0),
-  );
-  return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
+  readonly perEvaluation: number[];
+  readonly precise: { ms: number; exact: boolean }[];
+  unknownCandidates: number;
 }
 
-function arrange(fleet: readonly CarSpec[], columns: number, rng: SplitMix64): CarSpec[][] {
-  const order = [...fleet];
-  for (let i = order.length - 1; i >= 1; i--) {
-    const j = rng.below(i + 1);
-    [order[i], order[j]] = [order[j] as CarSpec, order[i] as CarSpec];
+function sample(file: string): Sample {
+  const size = file.split("_")[0] as SizeKey;
+  const read = readArtworkPng(new Uint8Array(readFileSync(new URL(file, DIR))));
+  if (!("grid" in read)) throw new Error(`${file}: ${read.problems.join("; ")}`);
+  const grid = read.grid;
+  const spec = resolveSpec(specPreset("regular"), size);
+  const fleet = deriveFleet(beadCounts(grid.rows), spec.seatCap);
+  const targets = drawTargets(spec, 1n);
+  const out: Sample = { name: file, perEvaluation: [], precise: [], unknownCandidates: 0 };
+  for (let i = 0; i < CANDIDATES; i++) {
+    const t0 = performance.now();
+    const candidate = STREAMS.candidate(1n, i);
+    const r = harden({ grid, fleet, spec, targets, candidate, limits: { evaluations: EVALUATIONS } });
+    out.perEvaluation.push((performance.now() - t0) / r.evaluations);
+    if (r.status !== "BUILT") {
+      out.unknownCandidates++;
+      continue;
+    }
+    if (i >= MEASURED) continue;
+    const board = Board.of({ ...grid, columns: r.columns });
+    const t1 = performance.now();
+    const p = preciseReadings(board, { witness: r.witness, seed: 1, candidate });
+    out.precise.push({ ms: performance.now() - t1, exact: p.status === "SOLVED" && p.exact });
   }
-  const out: CarSpec[][] = Array.from({ length: columns }, () => []);
-  order.forEach((car, i) => {
-    (out[i % columns] as CarSpec[]).push(car);
-  });
   return out;
-}
-
-/** 固定关卡集：每张可派生的画作 × 5 个排列（车数与列数由种子在行里取）。 */
-function levels(): { name: string; core: RuleCore }[] {
-  const rng = new SplitMix64(20261130n);
-  return ARTS.flatMap((art) => {
-    const cars = feasibleCars(art);
-    if (cars.length === 0) return [];
-    const row = curveRowByKey(art.row);
-    const tier = rowTier(row);
-    const geometry = new Geometry(art.width, art.height, art.rows);
-    return Array.from({ length: 5 }, (_, i) => {
-      const t = cars[rng.below(cars.length)] as number;
-      const shapes = tier.shapes.filter((s) => s.cars.min <= t && t <= s.cars.max);
-      const shape = shapes[rng.below(shapes.length)] as (typeof shapes)[number];
-      const k = shape.columns.min + rng.below(shape.columns.max - shape.columns.min + 1);
-      const board = new Board(geometry, arrange(deriveFleet(beadCounts(art.rows), t, tier.seats), k, rng));
-      return {
-        name: `${art.name}/${art.row}/${i}`,
-        core: new RuleCore(board, { docks: DOCKS, waitCapacity: tier.waitCapacity }),
-      };
-    });
-  });
 }
 
 const quantile = (xs: readonly number[], p: number): number => {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(p * s.length))] as number;
 };
-const timed = <T>(work: () => T): [T, number] => {
-  const t0 = performance.now();
-  const value = work();
-  return [value, performance.now() - t0];
-};
+const round = (v: number) => Math.round(v * 10) / 10;
 
-describe("solver performance gates (provisional)", () => {
-  const set = levels();
-
-  test("exact solve: p99 ≤ 50 ms on the fixed tier-range set", () => {
-    const ms: number[] = [];
-    const status = { SOLVED: 0, UNSOLVABLE: 0, BUDGET_EXHAUSTED: 0 };
-    for (const { core } of set) {
-      const [r, t] = timed(() => solve(core, { nodeBudget: 200_000 }));
-      ms.push(t);
-      status[r.status]++;
-    }
-    console.info("exact solve", {
-      levels: set.length,
-      status,
-      p50: quantile(ms, 0.5),
-      p99: quantile(ms, 0.99),
-      max: Math.max(...ms),
-    });
-    expect(set.length).toBeGreaterThanOrEqual(200);
-    expect(quantile(ms, 0.99)).toBeLessThanOrEqual(50);
-  });
-
-  test("cheap readings: p95 ≤ 150 ms (64 games while climbing; 1 024 for the final read recorded)", () => {
-    const climb: number[] = [];
-    const final: number[] = [];
-    for (const { core } of set) {
-      const table = outcomeTable(core);
-      if (solve(core, { nodeBudget: 200_000, table }).status !== "SOLVED") continue;
-      climb.push(timed(() => quickReadings(core, { nodeBudget: 200_000, rollouts: 64, seed: 1, table }))[1]);
-      final.push(timed(() => quickReadings(core, { nodeBudget: 200_000, rollouts: 1024, seed: 1 }))[1]);
-    }
-    console.info("cheap readings", {
-      levels: climb.length,
-      climb: { p50: quantile(climb, 0.5), p95: quantile(climb, 0.95), max: Math.max(...climb) },
-      final: { p50: quantile(final, 0.5), p95: quantile(final, 0.95), max: Math.max(...final) },
-    });
-    expect(quantile(climb, 0.95)).toBeLessThanOrEqual(150);
-  });
-
-  test("full enumeration: every run within 200 000 states finishes in ≤ 10 s", () => {
-    const ms: number[] = [];
-    const states: number[] = [];
-    let overLimit = 0;
-    for (const { core } of set) {
-      const [r, t] = timed(() => analyze(core, { stateLimit: STATE_LIMIT }));
-      if (r.status === "STATE_LIMIT") {
-        overLimit++;
-        continue;
-      }
-      ms.push(t);
-      states.push(r.states);
-      expect(t).toBeLessThanOrEqual(10_000);
-    }
-    console.info("full enumeration", {
-      complete: ms.length,
-      overLimit,
-      ms: { p50: quantile(ms, 0.5), p95: quantile(ms, 0.95), max: Math.max(...ms) },
-      states: { p50: quantile(states, 0.5), p95: quantile(states, 0.95), max: Math.max(...states) },
-    });
-  });
-
-  test("challenge-tier ceiling (4 columns, 30 cars, 7 colours, cap 2): states, enumeration and cheap readings recorded", () => {
-    const rng = new SplitMix64(7n);
-    const runs: {
-      name: string;
-      status: string;
-      states: number;
-      analyzeMs: number;
-      climbMs: number;
-      finalMs: number;
-    }[] = [];
-    for (const art of ARTS.filter((a) => a.row === "c3" && feasibleCars(a).includes(30))) {
-      const geometry = new Geometry(art.width, art.height, art.rows);
-      if (geometry.colorKeys.length !== 7) continue;
-      for (let i = 0; i < 4; i++) {
-        const fleet = deriveFleet(beadCounts(art.rows), 30, rowTier(curveRowByKey("c3")).seats);
-        const core = new RuleCore(new Board(geometry, arrange(fleet, 4, rng)), { docks: DOCKS, waitCapacity: 2 });
-        const [a, analyzeMs] = timed(() => analyze(core, { stateLimit: STATE_LIMIT }));
-        const [, climbMs] = timed(() => quickReadings(core, { nodeBudget: 200_000, rollouts: 64, seed: 3 }));
-        const [, finalMs] = timed(() => quickReadings(core, { nodeBudget: 200_000, rollouts: 1024, seed: 3 }));
-        runs.push({ name: `${art.name}/${i}`, status: a.status, states: a.states, analyzeMs, climbMs, finalMs });
-        expect(analyzeMs).toBeLessThanOrEqual(10_000);
-      }
-    }
-    console.info("challenge ceiling", runs);
-    expect(runs.length).toBeGreaterThan(0);
-    expect(
-      quantile(
-        runs.map((r) => r.climbMs),
-        0.95,
-      ),
-    ).toBeLessThanOrEqual(150);
-  });
+describe("readings performance gates by preset size (provisional, B2-0014 §4)", () => {
+  test.each(GROUPS)(
+    "per-evaluation p95, precise p95 and precise unknown share within the gates: $sizes",
+    ({ sizes, quickMs, preciseMs, unknownShare }) => {
+      const files = readdirSync(DIR).filter((f) => sizes.some((s) => f.startsWith(`${s}_`)) && f.endsWith(".png"));
+      expect(files.length).toBeGreaterThan(0);
+      const samples = files.sort().map(sample);
+      const evaluations = samples.flatMap((s) => s.perEvaluation);
+      const precise = samples.flatMap((s) => s.precise);
+      const unknown = precise.filter((p) => !p.exact).length / Math.max(1, precise.length);
+      const report = JSON.stringify({
+        sizes,
+        samples: samples.map((s) => ({ ...s, perEvaluation: s.perEvaluation.map(round) })),
+      });
+      const path = process.env.BEAD_BUS2_PERF_REPORT;
+      if (path !== undefined) appendFileSync(path, `${report}\n`);
+      console.info(
+        JSON.stringify({
+          sizes,
+          perEvaluation: {
+            candidates: evaluations.length,
+            p50: round(quantile(evaluations, 0.5)),
+            p95: round(quantile(evaluations, 0.95)),
+            max: round(Math.max(...evaluations)),
+          },
+          precise: {
+            levels: precise.length,
+            p50: round(
+              quantile(
+                precise.map((p) => p.ms),
+                0.5,
+              ),
+            ),
+            p95: round(
+              quantile(
+                precise.map((p) => p.ms),
+                0.95,
+              ),
+            ),
+            unknownShare: unknown,
+          },
+          readingsUnknownCandidates: samples.map((s) => [s.name, s.unknownCandidates]).filter(([, n]) => n !== 0),
+        }),
+      );
+      expect(quantile(evaluations, 0.95)).toBeLessThanOrEqual(quickMs);
+      expect(
+        quantile(
+          precise.map((p) => p.ms),
+          0.95,
+        ),
+      ).toBeLessThanOrEqual(preciseMs);
+      expect(unknown).toBeLessThanOrEqual(unknownShare);
+    },
+    900_000,
+  );
 });

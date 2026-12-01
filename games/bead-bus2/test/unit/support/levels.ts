@@ -22,17 +22,11 @@ export interface TestLevel extends SessionLevel {
   readonly artwork: { readonly width: number; readonly height: number; readonly rows: readonly string[] };
 }
 
-export function level(
-  rows: readonly string[],
-  columns: readonly (readonly string[])[],
-  waitCapacity = 4,
-  levelSeed = "1",
-): TestLevel {
+export function level(rows: readonly string[], columns: readonly (readonly string[])[], levelSeed = "1"): TestLevel {
   return {
     artwork: { width: (rows[0] as string).length, height: rows.length, rows },
     columns: columns.map(cars),
     levelSeed,
-    waitCapacity,
   };
 }
 
@@ -43,9 +37,8 @@ export const layout = (lv: TestLevel): Layout => ({
   columns: lv.columns,
 });
 
-/** 见证口径的核心：5 个车位、关卡自己的等待上限。 */
-export const coreOf = (lv: TestLevel, waitCapacity = lv.waitCapacity, docks = 5): RuleCore =>
-  new RuleCore(Board.of(layout(lv)), { docks, waitCapacity });
+/** 见证口径的核心：默认 5 个车位；车位压力按 D 个车位。 */
+export const coreOf = (lv: TestLevel, docks = 5): RuleCore => new RuleCore(Board.of(layout(lv)), { docks });
 
 /** 开局会话，全部归还即时。 */
 export function start(lv: TestLevel, inventory = { pick: 1, shuffle: 1 }): Session {
@@ -73,7 +66,7 @@ export const TEST_PALETTE: readonly string[] = Array.from(
 export function levelValue(lv: TestLevel, witness: readonly number[]): Record<string, unknown> {
   const keys = [...new Set(lv.artwork.rows.join("").replaceAll(".", ""))].sort();
   return {
-    format: "bead-bus2-level@1",
+    format: "bead-bus2-level@2",
     artwork: {
       width: lv.artwork.width,
       height: lv.artwork.height,
@@ -82,7 +75,6 @@ export function levelValue(lv: TestLevel, witness: readonly number[]): Record<st
     },
     columns: lv.columns.map((column) => column.map((c) => ({ color: c.color, seats: c.seats }))),
     level_seed: lv.levelSeed,
-    wait_capacity: lv.waitCapacity,
     witness,
   };
 }
@@ -100,7 +92,6 @@ export const asLevel = (lv: TestLevel, witness: readonly number[]): Level => ({
   },
   columns: lv.columns,
   levelSeed: lv.levelSeed,
-  waitCapacity: lv.waitCapacity,
   witness,
 });
 
@@ -117,7 +108,6 @@ export function randomLevel(
     columns: [number, number];
     maxSeats: number;
     maxCars?: number;
-    waitCapacity?: number;
     /** 空格的百分比（默认 15）。 */
     empty?: number;
     /** 每一带最多几行（默认 2）；1 行一带层层交错，更容易出现无解与陷阱。 */
@@ -175,7 +165,6 @@ export function randomLevel(
       artwork: { width: w, height: h, rows },
       columns,
       levelSeed: String(seed),
-      waitCapacity: o.waitCapacity ?? 1 + rng.below(4),
     };
   }
 }

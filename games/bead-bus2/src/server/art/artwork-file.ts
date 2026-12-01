@@ -1,11 +1,14 @@
-// 画作件的原件（B2-0005 §5）：PNG，一像素一珠；空格完全透明，其余像素是调色板颜色、完全不透明。写出、读回与
-// `validate_content`（拒绝半透明像素与非调色板颜色，核对属性，并按属性里的目标行再准入一次）。
+// 画作件的原件（B2-0005 §6）：PNG，一像素一珠；空格完全透明，其余像素是调色板颜色、完全不透明。写出、读回与
+// `validate_content`：只核对规范 PNG（调色板色、预设尺寸、透明规则）与属性一致，不再按目标准入（画作只存一份原件，
+// 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
-import { CURVE_ROWS, type CurveRowSpec, rowTier } from "../../shared/curve.ts";
+import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
-import { admissionChecks, failedChecks, gridStats } from "./admission.ts";
+import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
+import type { PromptStrategyName } from "./prompt/types.ts";
+import { ART_SIZES, type ArtSize } from "./sizes.ts";
 
 export const PNG_MEDIA_TYPE = "image/png";
 
@@ -58,41 +61,76 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
   return { grid: { width: image.width, height: image.height, rows } };
 }
 
-/** 画作件的属性（B2-0005 §5）：量由网格测得。 */
-export function artworkAttributes(title: string, row: CurveRowSpec, grid: Grid): AttributeValues {
-  const stats = gridStats(grid);
+/** 画作来源（B2-0005 §3，R23）：通用生图或外部导入。 */
+export type SourceKind = "generated" | "imported";
+
+/** 画作件的属性（B2-0005 §6）：量由网格测得；`fidelity` 是规整后的像素一致率（只进属性与报告）。 */
+export function artworkAttributes(
+  given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
+  grid: Grid,
+  fidelity: number,
+): AttributeValues {
   return {
-    title,
-    row_key: row.key,
-    tier: row.tier,
-    width: stats.width,
-    height: stats.height,
-    beads: stats.beads,
-    colors: stats.colors,
-    min_color_beads: stats.minColorBeads,
+    source_kind: given.source_kind,
+    title: given.title,
+    size: given.size.key,
+    ...measuredAttributes(grid, given.size),
+    fidelity,
   };
 }
 
-/** `artwork.validate_content`：原件是调色板 PNG、量与属性一致、对属性里的目标行准入。 */
-export function validateArtworkContent(content: Uint8Array, attributes: AttributeValues): readonly string[] {
-  const read = readArtworkPng(content);
-  if ("problems" in read) return read.problems;
-  const row = CURVE_ROWS.find((r) => r.key === attributes.row_key);
-  if (row === undefined) return [`属性 row_key 为 ${String(attributes.row_key)}，不是曲线行`];
-  const problems: string[] = [];
-  if (attributes.tier !== rowTier(row).id)
-    problems.push(`属性 tier 为 ${String(attributes.tier)}，曲线行 ${row.key} 的档位是 ${rowTier(row).id}`);
-  const stats = gridStats(read.grid);
-  const measured: Record<string, number> = {
+/** 画作的提示词来源（B2-0005 §3.8）：策略名，`none` 为没有提示词的画作（凭证据重选、导入）。 */
+export type PromptSource = PromptStrategyName | "none";
+
+/** 属性 `prompt_strategy` 与 `prompt_version`（策略的版本；`none` 时不写，即为空）。 */
+export function promptAttributes(prompt: {
+  readonly strategy: PromptSource;
+  readonly version: number | null;
+}): AttributeValues {
+  return {
+    prompt_strategy: prompt.strategy,
+    ...(prompt.version === null ? {} : { prompt_version: prompt.version }),
+  };
+}
+
+/**
+ * 由原件测得的属性：量与画作特征（B2-0006 §5）。特征按原件与该预设的默认 Smax 算（S4）；出关时另按合并到 N 后的
+ * 网格与规格 Smax 重算 `ceiling_dock`（关卡属性）。
+ */
+function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
+  const stats = gridStats(grid);
+  const features = artworkFeatures(grid, size.smax);
+  return {
     width: stats.width,
     height: stats.height,
     beads: stats.beads,
     colors: stats.colors,
+    accent_colors: accentColors(grid, size).length,
     min_color_beads: stats.minColorBeads,
+    layers: features.layers,
+    occluded_colors: features.occludedColors,
+    occluded_cars: features.occludedCars,
+    max_occlusion: Math.round((features.maxOcclusion / OCCLUSION_SCALE) * 1000) / 1000,
+    dependency_cycles: features.dependencyCycles,
+    ceiling_dock: features.ceilingDock,
   };
-  for (const [name, value] of Object.entries(measured))
+}
+
+/** `artwork.validate_content`：原件是调色板 PNG、尺寸等于属性里的预设、空格合乎构图、测得的量与属性一致。 */
+export function validateArtworkContent(content: Uint8Array, attributes: AttributeValues): readonly string[] {
+  const read = readArtworkPng(content);
+  if ("problems" in read) return read.problems;
+  const size = ART_SIZES.find((s) => s.key === attributes.size);
+  if (size === undefined) return [`属性 size 为 ${String(attributes.size)}，不是预设尺寸`];
+  const { grid } = read;
+  if (grid.width !== size.width || grid.height !== size.height)
+    return [`原件 ${grid.width}×${grid.height}，预设 ${size.key} 是 ${size.width}×${size.height}`];
+  const problems: string[] = [];
+  const empty = grid.rows.join("").split(EMPTY_CELL).length - 1;
+  if (size.composition === "SCENE" && empty > 0) problems.push(`铺满构图不允许空格（透明像素），原件有 ${empty} 格`);
+  if (empty === grid.width * grid.height) return [...problems, "原件没有珠子"];
+  for (const [name, value] of Object.entries(measuredAttributes(grid, size)))
     if (attributes[name] !== value) problems.push(`属性 ${name} 为 ${String(attributes[name])}，画作实际为 ${value}`);
-  problems.push(...failedChecks(admissionChecks(read.grid, row)));
   return problems;
 }
 

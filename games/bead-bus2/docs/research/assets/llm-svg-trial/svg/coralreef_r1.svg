@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 42">
+<g data-obj="bg"><rect width="38" height="42" fill="#69c3f0"/></g>
+<g data-obj="water-mid"><rect x="0" y="10" width="38" height="12" fill="#2f6fd6"/></g>
+<g data-obj="water-deep"><rect x="0" y="22" width="38" height="10" fill="#22327a"/></g>
+<g data-obj="sand"><rect x="0" y="32" width="38" height="10" fill="#f3dfae"/></g>
+<g data-obj="rock"><polygon points="0,34 4,30 9,31 11,34 11,36 0,36" fill="#be8c58"/></g>
+<g data-obj="bubbles"><circle cx="12" cy="6" r="1" fill="#f5f4ee"/><circle cx="14" cy="3" r="1" fill="#f5f4ee"/><circle cx="29" cy="8" r="1" fill="#f5f4ee"/></g>
+<g data-obj="fish-orange"><polygon points="6,14 10,11 15,11 18,14 15,17 10,17" fill="#f58a1f"/><polygon points="18,14 22,10 22,18" fill="#f58a1f"/></g>
+<g data-obj="fish-yellow"><polygon points="24,22 27,20 31,20 33,22 31,24 27,24" fill="#f9d22b"/><polygon points="33,22 36,19 36,25" fill="#f9d22b"/></g>
+<g data-obj="coral-pink"><rect x="6" y="26" width="3" height="8" fill="#f27ba6"/><rect x="3" y="24" width="2" height="6" fill="#f27ba6"/><rect x="10" y="23" width="2" height="7" fill="#f27ba6"/><rect x="3" y="28" width="9" height="2" fill="#f27ba6"/></g>
+<g data-obj="coral-purple"><circle cx="30" cy="32" r="5" fill="#8a4cc4"/></g>
+<g data-obj="weed1"><polygon points="17,34 16,26 18,20 20,26 19,34" fill="#3caa4a"/></g>
+<g data-obj="weed2"><polygon points="22,34 23,24 25,28 24,34" fill="#3caa4a"/></g>
+</svg>

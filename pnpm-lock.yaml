@@ -242,6 +242,9 @@ importers:
       '@erp4/mod-schedules':
         specifier: workspace:*
         version: link:../../modules/schedules
+      '@erp4/mod-texts':
+        specifier: workspace:*
+        version: link:../../modules/texts
       '@erp4/mod-trash':
         specifier: workspace:*
         version: link:../../modules/trash
@@ -719,6 +722,40 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  modules/texts:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      openai:
+        specifier: 7.57.0
+        version: 7.57.0(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(undici@8.13.1)(ws@8.21.0)(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      msw:
+        specifier: 3.0.7
+        version: 3.0.7(@types/node@26.6.11)(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
   modules/trash:
     dependencies:
       '@erp4/platform':
@@ -803,6 +840,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      openai:
+        specifier: 7.57.0
+        version: 7.57.0(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(undici@8.13.1)(ws@8.21.0)(zod@4.6.7)
       pg:
         specifier: 8.23.1
         version: 8.23.1

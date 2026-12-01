@@ -1,37 +1,36 @@
-// 曲线与档位阶梯的平台声明（B2-0008 §4–§5）：由共用的档位表与曲线行生成，生成器与阶梯读同一张表，不会漂移。
-import type { Condition, CurveDeclaration, CurveRow, GradeDeclaration } from "@erp4/sdk";
-import { type CurveRowSpec, CYCLE_ROWS, INITIAL_ROWS, rowColumns, TIERS, type Tier } from "../shared/index.ts";
+// 曲线与档位阶梯的平台声明（B2-0011）：由共用的阶梯表与曲线行生成。曲线只给分配算子与导出器（不进生产）；阶梯是关卡
+// 产品的 `default_grades`，建件即判、可在工作台运行时改。
+//   曲线行的过渡写法（B2-0011 §3，N3 补齐前）：SDK `CurveRow.match` 只能二选一，所以 `match` 只取档位，尺寸与机制
+//   数量写进 `ranges`（尺寸 → `width` / `height` 区间，机制 → `mech_<种类>` 区间）；这些约束是软的，由导出器第 4 项兜底。
+import type { CurveDeclaration, CurveRange, CurveRow, GradeDeclaration } from "@erp4/sdk";
+import { type CurveRowSpec, CYCLE_ROWS, INITIAL_ROWS, MECHANISM_KINDS, sizePreset, TIERS } from "../shared/index.ts";
 
-const rowOf = (row: CurveRowSpec): CurveRow => ({
-  key: row.key,
-  match: { grade: row.tier },
-  ranges: { cars: row.cars, colors: row.colors, columns: rowColumns(row) },
-});
+const spanOf = (values: readonly number[]): CurveRange => ({ min: Math.min(...values), max: Math.max(...values) });
+
+/** 一行的平台形态：档位硬匹配，尺寸与机制数量进 `ranges`。 */
+export function curveRowOf(spec: CurveRowSpec): CurveRow {
+  const presets = spec.sizes.map(sizePreset);
+  const ranges: Record<string, CurveRange> = {
+    width: spanOf(presets.map((p) => p.width)),
+    height: spanOf(presets.map((p) => p.height)),
+  };
+  for (const kind of MECHANISM_KINDS) {
+    const range = spec.mechanisms[kind];
+    if (range !== undefined) ranges[`mech_${kind}`] = { min: range[0], max: range[1] };
+  }
+  return { key: spec.key, match: { grade: spec.tier }, ranges };
+}
 
 /** 册里第 k 个关卡取曲线第 k 行；分配算子 `level_curve` 与导出器共用（ADR-0026 §4）。 */
 export const levelCurve: CurveDeclaration = {
   product: "level",
-  initial: INITIAL_ROWS.map(rowOf),
-  cycle: CYCLE_ROWS.map(rowOf),
+  initial: INITIAL_ROWS.map(curveRowOf),
+  cycle: CYCLE_ROWS.map(curveRowOf),
 };
 
-/** 一档的条件：每种列数一组（组间 OR），组内是量与三个判档指标（AND）。 */
-function gradeOf(tier: Tier): GradeDeclaration {
-  return {
-    id: tier.id,
-    title: tier.title,
-    groups: tier.shapes.map((shape): Condition[] => [
-      { attribute: "colors", op: "RANGE", value: tier.colors },
-      { attribute: "cars", op: "RANGE", value: shape.cars },
-      { attribute: "columns", op: "RANGE", value: shape.columns },
-      { attribute: "max_seats", op: "RANGE", value: tier.seats },
-      { attribute: "wait_capacity", op: "EQ", value: tier.waitCapacity },
-      { attribute: "p_greedy", op: "RANGE", value: tier.pGreedy },
-      { attribute: "p_rand", op: "RANGE", value: tier.pRand },
-      { attribute: "critical", op: "RANGE", value: tier.critical },
-    ]),
-  };
-}
-
-/** 关卡产品的默认阶梯：挑战、休闲、入门（件取第一个满足的档）。 */
-export const LEVEL_GRADES: readonly GradeDeclaration[] = [...TIERS].reverse().map(gradeOf);
+/** 关卡产品的默认阶梯（教学、挑战、休闲、入门；件取第一个满足的档）。 */
+export const LEVEL_GRADES: readonly GradeDeclaration[] = TIERS.map((tier) => ({
+  id: tier.id,
+  title: tier.title,
+  groups: tier.groups,
+}));

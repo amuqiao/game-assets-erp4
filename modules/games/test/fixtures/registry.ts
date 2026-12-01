@@ -19,6 +19,7 @@ export const sticker = defineProduct({
     },
   ],
   title_attribute: "name",
+  summary_attributes: ["size"],
   media: { content: ["image/png"] },
   appearance: { icon: "STAR" },
 });

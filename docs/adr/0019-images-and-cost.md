@@ -1,9 +1,13 @@
-# ADR-0019：生图网关与费用
+# ADR-0019：生成服务：图像与文本
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（图像 2026-11-29，用户「按建议」；文本 2026-11-30，用户裁定默认模型 `gpt-6-luna`、首版不做计费；2026-12-01 实现）
 - 日期：2026-11-28
 
 ## 背景
+
+平台的生成服务分两个模块：图像（`images`，生图网关与费用，§1–§7）与文本（`texts`，结构化文本生成，§8–§14）。文本模块的理由与备选见「理由」「备选方案」两节的文本行。
+
+- 文本：画作生图前要有「提示词调优步骤」，用文本大模型把主题扩写成详细提示词（用户裁定「直接做 b」「设置默认扩写模型为 GPT-6-Luna」「计费先不做」）。游戏只依赖 `@erp4/sdk`（ADR-0003、ADR-0027），不能自己调 `openai`；文本调用必须是平台 Job，才能在 Job 树里可见、可重试、受截止与取消约束。
 
 用户裁定：候选 = 证据，不入库；生图是子 Job；模型参数化，「暂时不维护复杂的模型网关……比如字典」，默认 flare；结果未知「永久不可重试」；熔断只针对生图；「费用只记录，不拦截」，格式要有 key（`status`）、支持多币种（「如果有 DeepSeek 这种中文计费的呢」）；每次尝试记自己新花的；未选供应商报错，不悄悄用假供应商。Kiln 的 AI 网关用「调用位置记录」保证崩溃后同键不重发。用户裁定生图供应商是每个游戏唯一的运行时设置（需求 §9）。
 
@@ -109,11 +113,164 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - 停止购买（需求 C-images-03，agent 裁决，M4）：production 包装给游戏的编排上下文记下每个子的类型；等待返回某个付费子（`images.generate` 或本游戏声明 `paid` 的类型）以 `COST_UNKNOWN` 或 `IMAGE_PURCHASE_HALTED` 失败后，本次编排再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束，不提交。状态由同样的提交与检查点里的等待结果重建，重放一致；不改 SDK 公开面。明确拒绝（`IMAGE_PROVIDER_REJECTED`）、坏图（`IMAGE_CORRUPT`）的花费已知，不触发停止。批量一次提交全部条目，后续条目的发送由 §4 的同根熔断拦下（三层树的根是批量）。
 - 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `art.draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
 
+### 8. 文本模块：`texts`（归属与首版不计费）
+
+- 新建业务模块 **`texts`**（schema `texts`），不把 `images` 扩成通用 AI 模块。它提供平台 Job 类型 `texts.generate`（内部可见、exec / LEAF）：**一次执行发一次请求**，支持结构化输出（JSON Schema）。
+- **首版不做计费**：没有价格表、不记费、没有「只买一次」台账与熔断，不标 `paid`。Job 结果照样记录 `usage`（输入、缓存、输出、推理 token），供以后补计费，但不换算金额。
+- 依赖：`texts` → `jobs`、`platform`；其他模块不依赖 `texts`（游戏按类型名提交子 Job）。依赖方向不变。
+
+| 维度 | A. 新建 `texts`（采纳） | B. 扩展 `images` 为通用 `ai` 模块 |
+| --- | --- | --- |
+| 限界上下文 | 「生成一段文本」与「买一张图 + 证据（PNG 校验、对象存储、7 天过期、凭证据重选）」是两件事；文本没有证据对象 | 一个模块混两种产物，证据、清理、熔断按产物再分支 |
+| 依赖方向 | `texts` → `jobs`、`platform`；无模块依赖它 | 不变，但 `images` 的职责与表名要改 |
+| 费用与台账 | 首版不计费、无台账；补计费时按 §3 的模式建本模块的台账 | 要么共用台账（两种状态机），要么文本也走生图那套重型台账 |
+| 改动面 | 新模块，`images` 不动 | 改已实现、经崩溃测试的 `images`，回归面大 |
+| 设置 | 生图与扩写可选不同供应商与模型 | 一份设置里放两套字段 |
+
+- ADR-0012 §1 表有第 12 行：`texts` | 文本生成子 Job、供应商与每游戏设置 | `texts.settings`。
+- 两个模块都要构造 OpenAI 客户端。客户端构造（压掉 `OPENAI_*`、拒绝 `OPENAI_CUSTOM_HEADERS`、`maxRetries: 0`、请求时取 `fetch`、错误分类）放在 `@erp4/platform/openai` 子路径共用，两模块各自传入超时（见 §15）。
+
+### 9. Job `texts.generate`
+
+| 项 | 值 |
+| --- | --- |
+| 可见性 / 形态 | `INTERNAL` · exec（LEAF）；只能由 run 作为子 Job 提交 |
+| 付费标记 | 不标 `paid`，不进 production 的付费子类型与「停止购买」 |
+| 队列 | `texts.generate`，`globalConcurrency: 4`、每分钟 50 次（ADR-0015 §3） |
+| 超时 | `timeout_ms` 5 分钟；供应商请求超时 `TEXT_PROVIDER_TIMEOUT_MS` = 120 s |
+| 重试 | `retriesAllowed = false`（ADR-0015 §5）；不声明自动重试。崩溃恢复与人工重试会整段重跑、**重新请求**（§10） |
+
+参数（zod 严格，未知键拒绝）：
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `messages` | `[{ role: "system" \| "user", content: string }]`，1–8 条，合计 ≤ 32 000 字符 | 不支持 assistant 回合与工具调用 |
+| `output` | `{ kind: "TEXT" }` 或 `{ kind: "JSON", name, schema }` | `name` 形如 `^[a-z0-9_]{1,64}$`；`schema` 是 JSON Schema 对象（≤ 16 KB），调用方负责满足 OpenAI strict 要求（全部字段 `required`、`additionalProperties: false`；支持 `enum`、`anyOf`、`minItems`/`maxItems`、`pattern`；**不支持 `maxLength`、`uniqueItems`**，长度、去重等由调用方事后校验） |
+| `max_output_tokens` | 整数 256–16 000，默认 4 000 | 含推理 token；到顶即 `incomplete`（§10） |
+| `reasoning_effort` | `none` / `low` / `medium` / `high` / `xhigh` / `max`，可选 | 只取模型字典里该模型支持的值；不传用模型默认 |
+| `temperature`、`top_p` | 可选；`temperature` 0–2、`top_p` 0–1 | 按模型字典的条件能力判定（§11）：不允许时受理即 422 `TEXT_PARAM_UNSUPPORTED`，不静默丢弃 |
+| `model` | 可选 | 根冻结的 `text_provider.model` 优先（同生图） |
+
+结果：`{ text, output, model, finish, usage }`。`text` 是模型输出原文；`output` 在 `kind = JSON` 时为 `JSON.parse(text)`（`TEXT` 时 `null`）；`finish` 恒为 `COMPLETED`（其他情形是失败，§10）；`usage = { input_tokens, cached_input_tokens, output_tokens, reasoning_tokens }`，没有用量时为 `null`。结果几 KB，直接放 Job 结果，不另建证据对象；调用方把需要的内容写进自己的报告。
+
+受理：`rootAdmit` 沿调用闭包，根的任一后代是 `texts.generate` → 受理时（含 `validate_only`）读本游戏 `/text-settings`：未设置 → 422 `TEXT_PROVIDER_NOT_SET`；`OPENAI` 无账号 → 422 `TEXT_PROVIDER_NOT_CONFIGURED`；通过则把 `text_provider: { provider, model }` 冻结进根的 `basis`，子继承。子 Job 的 `admit` 钩子按父的冻结模型核对 `reasoning_effort`、`temperature`、`top_p`（引擎的类型受理钩子看不到根受理钩子刚冻结的值）。`texts.generate` 作根提交（只在测试、开发）时自己读设置。配置检查器：游戏某类型能到达 `texts.generate` 而未设置时报 `TEXT_PROVIDER_NOT_SET`。
+
+### 10. 执行与结果分类
+
+执行：
+
+1. `ctx.guard(tx)` 确认本尝试存活；剩余截止 < 120 s + 5 s → `JOB_TIMEOUT`（可重试）。
+2. 调用供应商：一次请求，接 `cancelSignal` 与截止信号（不计费，中止在途请求只损失一次便宜调用）。
+3. 分类结果（下表），成功则写 Job 结果。
+
+不建调用台账、不判同根熔断。worker 停机时在途请求随 DBOS 停机被中止，恢复后整段重跑。
+
+| 情形 | 码 | 可重试 |
+| --- | --- | --- |
+| 受理时未设置供应商 | `TEXT_PROVIDER_NOT_SET`（422） | — |
+| 设置或冻结的模型不在字典 | `TEXT_MODEL_UNKNOWN`（422） | — |
+| `OPENAI` 无账号 | `TEXT_PROVIDER_NOT_CONFIGURED`（422，兼作执行失败码） | — |
+| 参数与模型能力不符（`reasoning_effort` 不支持；非 `none` 时传 `temperature` / `top_p`） | `TEXT_PARAM_UNSUPPORTED`（422） | — |
+| 4xx（408 除外）：明确拒绝 | `TEXT_PROVIDER_REJECTED` | 是 |
+| 408、5xx、网络错误、超时 | `TEXT_PROVIDER_UNAVAILABLE` | 是 |
+| 收到响应但不可用：`status` 既非 `completed` 也非 `incomplete`；`status = incomplete`（到 `max_output_tokens`）；`refusal`；`kind = JSON` 时 `text` 不能 `JSON.parse`；响应体不是 JSON 或外壳不合 zod | `TEXT_OUTPUT_INVALID`（`detail` 只写原因 `INCOMPLETE` / `REFUSED` / `NOT_JSON` / `MALFORMED`，不写模型原文） | 是（重试即重新请求，结果可能不同） |
+| 取消、截止 | 引擎的取消与 `JOB_TIMEOUT` | 按引擎 |
+
+- 平台只保证「是合法 JSON」，不按 schema 再校验语义：strict 模式已按 schema 约束生成，schema 之外的规则只有调用方知道。调用方用自己的 zod schema 校验（游戏侧用 `z.toJSONSchema` 从同一个 zod schema 生成 `output.schema`，一份定义两处用）。
+
+### 11. 供应商与模型
+
+- 供应商：`FAKE`（免费、确定性，按请求的 JSON Schema 造实例）与 `OPENAI`（官方 SDK `openai` 7.57.0 的 **Responses API**，`text.format = json_schema, strict: true`）。`openai` 已是 `modules/images` 的依赖，`texts` 只是同一库同一版本加到另一个包。
+- 适配器（`texts/infrastructure/openai-provider.ts`）：`client.responses.create({ model, input: messages, text: { format }, max_output_tokens, reasoning?, temperature?, top_p?, store: false })`，非流式；响应用 zod 解析 `status`、`incomplete_details`、`output[].content[]`（`output_text` / `refusal`）、`usage`（`input_tokens`、`input_tokens_details.cached_tokens`、`output_tokens`、`output_tokens_details.reasoning_tokens`）。`store: false`：不在 OpenAI 侧留存会话。
+- 接口取舍：采用 Responses API。`gpt-6-luna` 模型页标明 Responses 与 Chat Completions 都支持，但 Chat Completions「只在 `reasoning_effort = none` 时支持函数调用」；Responses 是推理模型的主接口，`text.format` 承载 json_schema，refusal 与 `incomplete` 都在结构里；SDK 7.57.0 已含 `responses` 资源。Chat Completions 同样支持 `response_format: json_schema`，不选：多一套响应形状，推理 token 与 refusal 的结构较旧。
+- 默认模型 **`gpt-6-luna`**（用户裁定）。`temperature` / `top_p` 只在 `reasoning_effort = none` 时允许（实测，见「依据」）。
+
+模型字典（`texts/domain/models.ts`，首个为默认；不含价格）：
+
+| 供应商 | 模型 id | `reasoning_effort` | `temperature` / `top_p` | 用途 |
+| --- | --- | --- | --- | --- |
+| `OPENAI` | **`gpt-6-luna`（默认）** | `none` / `low` / `medium`（默认）/ `high` / `xhigh` / `max` | **仅 `effort = none` 时允许** | 扩写这类短结构化输出 |
+| `OPENAI` | `gpt-5.4-mini`（可选） | `none`（默认）/ `low` / `medium` / `high` / `xhigh` | 未实测 → 一律不允许 | 若 luna 质量不够，第一个替换候选 |
+| `OPENAI` | `gpt-6.1-terra`（可选） | 未核实 → 只允许不传 | 未实测 → 一律不允许 | 质量上限对照 |
+| `FAKE` | `fake-schema` | 全部接受、忽略 | 接受、忽略 | 测试与开发 |
+
+- 条件能力只实测了 `gpt-6-luna` 的 `none` 与 `low`；`medium` 及以上同样按「不允许」处理，未逐一实测。字典把它写成「允许 `temperature` / `top_p` 的 effort 集合」，`gpt-6-luna` 为 `{ none }`，其余模型为空集，实测后再补。
+- `fake-schema`（免费、确定性）：`kind = TEXT` 返回 `fake:<sha256(messages) 前 16 位>`；`kind = JSON` 按 schema 造一个合法实例——对象取全部属性；数组取 `minItems` 个元素；`enum` 取第 `(h + k) mod |enum|` 个值（`h` 由请求摘要派生，`k` 为元素在所在数组里的序号，同一数组内对象元素的同名 enum 字段因此尽量互不相同）；字符串取 `<属性名>-<8 位>`，8 位取自「请求摘要 + 该值的 JSON 指针」的 sha256（有 `pattern` → `TEXT_PARAM_UNSUPPORTED`）；数字取 `minimum` 或 0；`anyOf` 取第一支。同请求同字节；`usage` 按字符数 ÷ 4 造数。
+- 进程配置：`ERP4_OPENAI_API_KEY`、可选 `ERP4_OPENAI_BASE_URL`，与生图共用（`apps/server/host/process.ts` 的 `openaiAccount` 注入两个模块）。
+
+### 12. 设置与接口（ADR-0040 §2.4a texts，2 个）
+
+| # | 方法 | 路径 | 用途 | 请求 | 响应 | 错误 | 页面 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| X1 | GET | `/text-settings` | 算子页「扩写」一节 | — | `TextSettings` + `ETag`；未设置时 `provider`、`default_model` 为 `null`、`revision` 0 | — | 设置 · 算子 |
+| X2 | PUT | `/text-settings` | 设置供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `TextSettings` + 新 `ETag` | `PRECONDITION_*`、`TEXT_MODEL_UNKNOWN` 422、`TEXT_PROVIDER_NOT_CONFIGURED` 422 | 同上 |
+
+- `TextSettings` 与 `ImageSettings` 同形；`ETag = etagOf("text-settings", game_id, revision)`；写入先取每游戏事务级咨询锁再 `FOR UPDATE`；审计 `TEXT_SETTINGS_UPDATE`（对象种类 `TEXT_SETTINGS`）。
+- 设置是两个端点、两块资源：扩写设置与生图设置分别管理，页面同一节放两块，排版归前端。
+- ADR-0040 同步：§1.1 `If-Match` / `ETag` 列表、§2.12 端点数（texts 2，合计 81）、§3「算子」页行、§5.5 单例路径加 `/text-settings`；§1.6 平台枚举加 `TextProvider`（`OPENAI`、`FAKE`）；错误注册表加 §10 的码。
+- 表 `texts.settings`：`game_id` PK、`provider`（`CHECK IN ('OPENAI','FAKE')`）、`default_model`、`revision`、`updated_at`。迁移 `migrations/sql/00NN_texts.sql`。这是本模块唯一的表。
+- 里程碑与需求：X1、X2 记在 M5 名下（ADR-0040，合同里程碑不前移），需求基线能力 `C-texts-01`。
+
+### 13. 密钥、日志与费用
+
+- 密钥只来自 `ERP4_OPENAI_API_KEY`，显式传入 SDK；不读 `OPENAI_API_KEY`（ADR-0039 §2）。
+- 日志只记 `job_id`、模型、状态码、原因分类、`usage` 与耗时；**不记 `messages`、`schema`、模型输出与供应商错误消息**（可能回显请求）。提示词与输出只进 Job 结果（数据库），由调用方决定写进哪份报告。
+- 测试、CI、`verify:full` 一律 `FAKE` 与 msw；真实调用只在用户当次授权并给出上限时执行（ADR-0039 §3）。真实调用的花费按 `usage` 与下表的参考价手算，写进交付说明。
+- 价格参考（只作参考，不进代码；2026-11-30 核实，USD / 百万 token，Standard、≤ 272K 上下文）：
+
+  | 模型 | 输入 | 缓存输入 | 输出 | 来源 |
+  | --- | --- | --- | --- | --- |
+  | `gpt-6-luna` | 0.10 | 0.01 | 0.50 | 定价页、模型页 |
+  | `gpt-5.4-mini` | 0.75 | 0.075 | 4.50 | 定价页、模型页（默认快照 `gpt-5.4-mini-2026-03-17`） |
+  | `gpt-6.1-terra` | 1.00 | 0.05 | 5.00 | 仅定价页 |
+
+  一次扩写（输入 1.5–2k token、输出含推理约 1–2.5k）按 `gpt-6-luna` 约 0.0007–0.0015 USD。
+
+- 后果（文本）：
+  - 重试与恢复会重新请求：worker 崩溃、截止、人工重试都整段重跑 `texts.generate`，多花一次扩写，输出也可能不同。扩写便宜、结果不要求逐字可复现，可以接受；调用方要把「成功的扩写」作为子 Job 结果复用（run 重放时已成功的子 Job 不重跑），不要在同一 exec 里串两次调用。
+  - 不受「停止购买」约束：`texts.generate` 不标 `paid`，同一根里生图出现花费不明、触发停止购买后，后续扩写仍会发出；扩写失败也不触发停止购买。
+  - 花费不进 Job 的 `cost`：生产记录的费用合计不含扩写，界面上看到的是「只有生图」的费用。
+  - `gpt-6-luna` 是推理模型：推理 token 计入输出、数量未实测；`max_output_tokens` 太小会频繁 `incomplete`。首轮实测 `usage` 后再定默认值。
+  - strict 不支持 `maxLength`、`uniqueItems`，长度与去重只能事后校验，不合格就要再请求一次。
+
+### 14. 测试（文本）
+
+| 层 | 测什么 |
+| --- | --- |
+| unit | 参数 schema（未知键、`reasoning_effort` 取值、`temperature` / `top_p` 的条件能力）；`fake-schema` 实例生成（确定性、数组内 enum 尽量互异、`minItems`、`pattern` 报错）；OpenAI 适配器经 msw：请求体形状（`text.format`、`store: false`、`effort ≠ none` 时不带 `temperature`）、不读 `OPENAI_*`、拒绝 `OPENAI_CUSTOM_HEADERS`、只发一次、4xx / 408 / 5xx / 超时分类、`incomplete` / `refusal` / 非 JSON → `TEXT_OUTPUT_INVALID`、`usage` 解析（含缓存与推理 token）、日志里没有提示词原文（捕获 pino 输出断言） |
+| http | X1、X2 的校验、`428` / `412`、`ETag`、审计 |
+| integration | 真实引擎 + 假供应商：受理预检与冻结（含 `validate_only`）、受理时的参数能力校验、成功结果与 `usage`、拒绝后人工重试重新请求、截止门、取消中止在途请求 |
+| e2e | 由 bead-bus2 的主链路承担（[bead-bus2 ADR-0005](../../games/bead-bus2/docs/adr/0005-artwork-data.md) §3「采集」）：游戏 run → `texts.generate`（`FAKE`）→ `images.generate`（`FAKE`）→ 落件 |
+
+### 15. 文本实现约定
+
+| # | 约定 | 理由 |
+| --- | --- | --- |
+| 1 | `fake-schema` 字符串的 8 位取自「请求摘要 + JSON 指针」的哈希 | 只用属性名与请求摘要会让同名字符串全相同（如每个物体的 `name`），调用方「名字不重复」一类校验永远不过；仍确定 |
+| 2 | 客户端构造 `createOpenAIClient` 带参数 `{ timeoutMs }`（生图 180 s、文本 120 s），错误分类为 `classifyOpenAIError`；`@erp4/platform` 声明 `openai` 7.57.0（同库同版本） | 两模块超时不同；平台子路径需要声明依赖 |
+| 3 | `TEXT_OUTPUT_INVALID` / `MALFORMED` 还包括「响应体不是 JSON」（SDK 抛错）与 `status` 既非 `completed` 也非 `incomplete` | 都是收到了响应但不可用；连接、超时、中止、408 / 5xx 归 `TEXT_PROVIDER_UNAVAILABLE` |
+| 4 | `temperature` 取值 0–2、`top_p` 取值 0–1 | 与供应商取值一致，超出即 400 校验失败 |
+
+## 理由
+
+- 文本与图像按限界上下文拆：产物、证据生命周期、失败形态都不同；共用的只是 OpenAI 客户端构造，放到平台子路径即可。
+- 文本首版不计费就不需要「只买一次」：一次扩写约 0.001 USD，崩溃或重试时重发的损失远小于台账、在途表、熔断与崩溃测试的成本；exec 整段可重跑，语义最简单。
+- 结构化输出用 strict json_schema：形状由供应商在生成时约束，游戏少写一层自由文本解析；schema 外的规则留给拥有它的调用方。
+- `temperature` 的条件能力在受理时报错而不是静默丢弃：调用方以为在控制随机性、实际没生效，是最难查的一类问题。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |
 | --- | --- |
 | 通用模型网关（多供应商路由、降级） | 用户裁定不做复杂网关 |
+| 文本：扩展 `images` 为通用 `ai` 模块 | 两种产物混在一起、改已实现并经崩溃测试的模块（§8） |
+| 文本：首版就照本 ADR §3 做台账与计费 | 用户裁定「计费先不做」；扩写便宜，台账的收益不抵成本 |
+| 文本：游戏直接调用 `openai` SDK | 违反「游戏只依赖 `@erp4/sdk`」；调用不在 Job 树里，无截止、取消与重试语义 |
+| 文本：SDK 暴露「同步调一次 LLM」的函数 | 编排重放会重复调用，且不可见、不可单独重试 |
+| 文本：本地模型（Ollama 等） | 新增运行时与进程，无需求；以后要接只需加一个供应商适配器 |
+| 文本：Chat Completions | 见 §11 |
+| 文本：平台按 schema 全量校验输出（引入 ajv） | 新依赖；strict 已保证形状，语义规则只有调用方知道 |
+| 文本：对不支持的参数静默丢弃 | 调用方以为生效、实际没有；违反「失败显式」 |
 | 未配置时默认假供应商 | 会悄悄交付纯色图 |
 | 预算拦截 | 用户裁定只记录 |
 | 台账以尝试为键 `(job_id, attempt, seq)` | 人工重试会把已收到的图再买一次 |
@@ -129,9 +286,18 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - 真实付费调用只在用户授权并设预算上限时发生（ADR-0039）。
 - 发送期间取消不生效，最长等一次供应商超时；停机同样最长等一次供应商超时。
 - worker 进程重启后，旧进程未收完的发送一律判花费不明，同根后续发送被熔断；将来扩到多个 worker 时在途表仍按进程，`boot_id` 的语义不变。
-- 文本类 AI 调用当前无需求，出现时按同一「调用位置」模式扩展，先改本 ADR。
+- 文本生成首版不计费、不建调用台账，花费只按 `usage` 手算（§13）；补计费的时机见「待议」。
+
+## 待议
+
+| 问题 | 触发条件 |
+| --- | --- |
+| 文本生成何时补计费：开 ADR 修订，按 §3 加本模块台账、价格表与 `recordCost`，并标 `paid` | 真实调用量上来（如每月扩写 > 1 000 次），或接入第二个付费文本用途时 |
 
 ## 依据
 
 - 需求基线 §2.10、§4.1 #7–#10、§9；Kiln ADR-KILN-0004；ERP3 ADR-0010、0015、0016、image README。
-- openai 7.57.0 源码与实验（ADR-0004「M4 依赖」openai 行）。
+- openai 7.57.0 源码与实验（ADR-0004「M4 依赖」openai 行）；`responses` 资源与 `ResponseFormatTextJSONSchemaConfig` 类型（7.57.0 `resources/responses/responses.d.ts`）。
+- 用户裁定 2026-11-30（「直接做 b」「设置默认扩写模型为 GPT-6-Luna」「计费先不做」）；ADR-0002 §3、ADR-0003、ADR-0012、ADR-0013、ADR-0014 §4、ADR-0015 §3 §5、ADR-0039、ADR-0040 §2.4。
+- OpenAI 官方页（2026-11-30 核实）：定价 <https://developers.openai.com/api/docs/pricing>；模型 <https://developers.openai.com/api/docs/models/gpt-6-luna>、<https://developers.openai.com/api/docs/models/gpt-5.4-mini>；结构化输出 <https://developers.openai.com/api/docs/guides/structured-outputs>。
+- 实测（2026-11-30，对 Responses API 直接请求）：`gpt-6-luna`，`effort = none` + `temperature = 0.2` → 200；`effort = low` + `temperature` 或 `top_p` → 400。

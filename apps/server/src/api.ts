@@ -35,6 +35,7 @@ const host = assembleHost({
   engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
   play: { apiUrl: platform.ERP4_API_URL.replace(/\/+$/, ""), lanUrl: lan?.publicUrl ?? null },
   images: { openai: openaiAccount(platform), sends: createImageSends() },
+  texts: { openai: openaiAccount(platform) },
 });
 const players = playerBuilds(host.assembled.registry.games);
 const { engine } = host;

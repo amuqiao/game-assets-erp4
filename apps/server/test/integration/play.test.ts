@@ -55,6 +55,7 @@ beforeAll(async () => {
     games: [toyGame()],
     play: { apiUrl: API_URL, lanUrl: LAN_URL },
     images: { openai: null, sends: createImageSends() },
+    texts: { openai: null },
   });
   const parts = { database, logger } as Parameters<typeof syncProducts>[1];
   await syncProducts(host, parts);

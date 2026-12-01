@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 52">
+<g data-obj="bg"><rect width="38" height="52" fill="#22327a"/></g>
+<g data-obj="dusk"><rect x="0" y="14" width="38" height="16" fill="#8a4cc4"/></g>
+<g data-obj="moon"><circle cx="30" cy="6" r="3.5" fill="#f5f4ee"/></g>
+<g data-obj="stars"><rect x="4" y="4" width="2" height="2" fill="#c4a7e6"/><rect x="12" y="2" width="2" height="2" fill="#c4a7e6"/><rect x="20" y="7" width="2" height="2" fill="#c4a7e6"/><rect x="34" y="15" width="2" height="2" fill="#c4a7e6"/></g>
+<g data-obj="bldg-a"><rect x="0" y="16" width="7" height="22" fill="#4a4a55"/></g>
+<g data-obj="bldg-b"><rect x="14" y="12" width="6" height="26" fill="#4a4a55"/></g>
+<g data-obj="bldg-c"><rect x="27" y="18" width="11" height="20" fill="#4a4a55"/></g>
+<g data-obj="antenna"><rect x="16" y="9" width="2" height="3" fill="#e0332e"/></g>
+<g data-obj="bldg-black"><rect x="5" y="22" width="9" height="16" fill="#1c1c22"/></g>
+<g data-obj="bldg-maroon"><rect x="11" y="28" width="6" height="10" fill="#8c1f2a"/></g>
+<g data-obj="bldg-blue"><rect x="19" y="20" width="8" height="18" fill="#2f6fd6"/></g>
+<g data-obj="bldg-teal"><rect x="32" y="24" width="6" height="14" fill="#2bb3a8"/></g>
+<g data-obj="win-cream"><rect x="2" y="20" width="2" height="2" fill="#f3dfae"/><rect x="2" y="26" width="2" height="2" fill="#f3dfae"/><rect x="2" y="32" width="2" height="2" fill="#f3dfae"/><rect x="16" y="15" width="2" height="2" fill="#f3dfae"/><rect x="16" y="21" width="2" height="2" fill="#f3dfae"/><rect x="29" y="22" width="2" height="2" fill="#f3dfae"/><rect x="34" y="20" width="2" height="2" fill="#f3dfae"/></g>
+<g data-obj="win-yellow"><rect x="7" y="25" width="2" height="2" fill="#f9d22b"/><rect x="7" y="30" width="2" height="2" fill="#f9d22b"/><rect x="7" y="34" width="2" height="2" fill="#f9d22b"/><rect x="13" y="31" width="2" height="2" fill="#f9d22b"/></g>
+<g data-obj="win-orange"><rect x="21" y="23" width="2" height="2" fill="#f58a1f"/><rect x="24" y="23" width="2" height="2" fill="#f58a1f"/><rect x="21" y="28" width="2" height="2" fill="#f58a1f"/><rect x="24" y="28" width="2" height="2" fill="#f58a1f"/><rect x="21" y="33" width="2" height="2" fill="#f58a1f"/><rect x="24" y="33" width="2" height="2" fill="#f58a1f"/></g>
+<g data-obj="neon"><rect x="33" y="27" width="4" height="2" fill="#f27ba6"/></g>
+<g data-obj="quay"><rect x="0" y="38" width="38" height="3" fill="#9a9aa3"/></g>
+<g data-obj="trees"><circle cx="3" cy="38" r="2" fill="#1f6b3a"/><circle cx="12" cy="38" r="2" fill="#1f6b3a"/></g>
+<g data-obj="river"><rect x="0" y="41" width="38" height="11" fill="#2f6fd6"/></g>
+<g data-obj="reflections"><rect x="6" y="44" width="4" height="2" fill="#f9d22b"/><rect x="20" y="46" width="5" height="2" fill="#f9d22b"/><rect x="30" y="43" width="3" height="2" fill="#f9d22b"/></g>
+</svg>

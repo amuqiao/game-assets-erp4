@@ -3,7 +3,6 @@
 import { fileURLToPath } from "node:url";
 import type { JobsSettings } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
-import type { OpenAIAccount } from "@erp4/mod-images/module";
 import type { ItemsService } from "@erp4/mod-items";
 import type { SystemSyncReport } from "@erp4/mod-schedules";
 import {
@@ -22,6 +21,7 @@ import {
   runInContext,
   type S3Storage,
 } from "@erp4/platform";
+import type { OpenAIAccount } from "@erp4/platform/openai";
 import type { z } from "zod";
 import { type Host, MODULES } from "./index.ts";
 import { requireSchedules } from "./system-schedules.ts";

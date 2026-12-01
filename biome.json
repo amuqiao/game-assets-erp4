@@ -10,6 +10,7 @@
     "includes": [
       "**",
       "!**/*.md",
+      "!**/docs/research/assets",
       "!**/*.grit",
       "!pnpm-lock.yaml",
       "!packages/api-types/openapi.json",

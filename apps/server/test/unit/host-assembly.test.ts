@@ -25,6 +25,7 @@ const platform = {
 } as unknown as PlatformServices;
 const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
 const images = { openai: null, sends: createImageSends() };
+const texts = { openai: null };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and both games; the engine types are the games' adapted Jobs", () => {
@@ -33,6 +34,7 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      texts,
     });
     expect([...host.assembled.services.keys()]).toEqual([
       "jobs",
@@ -72,6 +74,8 @@ describe("assembleHost", () => {
       "module images GET /api/games/:game_id/image-evidence/:evidence_id/content",
       "module images GET /api/games/:game_id/image-settings",
       "module images PUT /api/games/:game_id/image-settings",
+      "module texts GET /api/games/:game_id/text-settings",
+      "module texts PUT /api/games/:game_id/text-settings",
       "module items POST /api/games/:game_id/items::search",
       "module items POST /api/games/:game_id/items::count",
       "module items POST /api/games/:game_id/items::import",
@@ -130,13 +134,14 @@ describe("assembleHost", () => {
       "play-gateway",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
-      // Module types first (the INTERNAL maintenance types on the default queue, images.generate on its limited
-      // queue, the item export one at a time, the albums object actions on their partitioned queues), then the games'
+      // Module types first (the INTERNAL maintenance types on the default queue, images.generate and texts.generate on their
+      // limited queues, the item export one at a time, the albums object actions on their partitioned queues), then the games'
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
       ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["images.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
+      ["texts.generate", "PLAIN", "LEAF", "texts.generate"],
       ["items.export", "PLAIN", "LEAF", "items.export"],
       ["items.reclaim_blobs", "PLAIN", "LEAF", "jobs.default"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
@@ -163,8 +168,8 @@ describe("assembleHost", () => {
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0006 §6).
-      ["bead_bus2.level_search", "PLAIN", "LEAF", "jobs.compute"],
+      // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
+      ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
     ]);
@@ -179,6 +184,7 @@ describe("assembleHost", () => {
     ]);
     expect(host.assembled.configCheckers.map((c) => `${c.owner} ${c.value.code}`)).toEqual([
       "module images IMAGE_PROVIDER_NOT_SET",
+      "module texts TEXT_PROVIDER_NOT_SET",
       "module items GRADE_LADDER_INVALID",
       "module schedules SCHEDULE_DEFINITION_INVALID",
     ]);
@@ -187,6 +193,7 @@ describe("assembleHost", () => {
       "jobs.default",
       "jobs.compute",
       "images.generate",
+      "texts.generate",
       "items.export",
       "albums.allocate",
       "albums.export",
@@ -208,6 +215,7 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 } },
       engine: { ...engine, computeThreads: 3 },
       images,
+      texts,
     });
     expect(host.queues.find((q) => q.name === "jobs.compute")).toEqual({ name: "jobs.compute", workerConcurrency: 3 });
     const names = new Set(host.queues.map((q) => q.name));
@@ -220,6 +228,7 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      texts,
     });
     const service = host.assembled.services.get("jobs") as JobsService;
     expect(Object.keys(service).sort()).toEqual(
@@ -257,6 +266,7 @@ describe("game Job types", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      texts,
       games: [validGame()],
     });
     expect(host.types.map((t) => t.type)).toEqual([
@@ -264,6 +274,7 @@ describe("game Job types", () => {
       "audit.purge_expired",
       "images.generate",
       "images.purge_evidence",
+      "texts.generate",
       "items.export",
       "items.reclaim_blobs",
       "albums.allocate",
@@ -293,7 +304,7 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
 
   test("a module that calls them while building fails assembly: they are frozen only after phase 2", () => {
     const calling = probe((platform) => void platform.trash.all());
-    expect(() => assembleHost({ platform, settings, engine, images, modules: [...MODULES, calling] })).toThrow(
+    expect(() => assembleHost({ platform, settings, engine, images, texts, modules: [...MODULES, calling] })).toThrow(
       /not frozen/,
     );
   });
@@ -305,6 +316,7 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
       settings,
       engine,
       images,
+      texts,
       modules: [
         ...MODULES,
         probe((p) => {
@@ -323,14 +335,16 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
       ...game,
       schedules: [{ ...(game.schedules?.[0] as NonNullable<typeof game.schedules>[number]), cron: "0 0 30 2 *" }],
     };
-    expect(() => assembleHost({ platform, settings, engine, images, games: [never] })).toThrow(
+    expect(() => assembleHost({ platform, settings, engine, images, texts, games: [never] })).toThrow(
       /game card-lab: schedule nightly: cron "0 0 30 2 \*" never fires/,
     );
     const zone = {
       ...game,
       schedules: [{ ...(game.schedules?.[0] as NonNullable<typeof game.schedules>[number]), timezone: "Mars/Base" }],
     };
-    expect(() => assembleHost({ platform, settings, engine, images, games: [zone] })).toThrow(/time zone "Mars\/Base"/);
+    expect(() => assembleHost({ platform, settings, engine, images, texts, games: [zone] })).toThrow(
+      /time zone "Mars\/Base"/,
+    );
   });
 });
 
@@ -344,6 +358,7 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      texts,
       games: [example, game],
     });
     const row = (gameId: string | null, owner: string, key: string) =>

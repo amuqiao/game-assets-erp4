@@ -15,7 +15,7 @@
    | `player/` | 试玩器（浏览器） | 只引用 `src/shared`、`@erp4/sdk/play`、`@erp4/api-types`（只许 `import type`） |
 
 3. **先写游戏内 ADR**（规则、难度与档位、算法、编排这类要讲理由的决定）：放 `games/<游戏>/docs/adr/`，编号游戏内独立、标题带游戏简称前缀（如 `B2-0007`），`docs/README.md` 做索引（ADR-0002 §1）。平台能力不够时只在游戏内 ADR 列缺口与补法，平台改动另走平台 ADR 与改动门槛（bead-bus2 的做法见 B2-0012）。实现中与设计不符的地方，写回对应篇的「实现修订」。
-4. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
+4. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、列表默认显示的 `summary_attributes`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
 5. **队列与线程池**：调用 `ctx.compute` 的 CPU 叶子声明 `queue: "jobs.compute"`（`queue` 只能取 SDK 的 `GAME_QUEUES`），它的并发等于线程数，等线程的时间不计入截止；编排根与普通叶子不写 `queue`，按执行形态取默认队列（ADR-0015 §3、ADR-0027 §2）。编排里把波次、候选这类动态步骤表达成子 Job（子类型设 `visibility: INTERNAL`，列进根的 `child_types`），根只用固定步骤键，时间线才有中文标题（B2-0012 G6）。
 6. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名）。
 7. **合同**：`pnpm contract:export`；注册数据经 G1–G3 等接口自动出现在工作台「游戏接入」，前端不改代码。

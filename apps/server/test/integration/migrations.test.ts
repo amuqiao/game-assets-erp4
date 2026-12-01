@@ -24,7 +24,7 @@ afterAll(async () => {
 test("creates every module schema and table", async () => {
   const { rows } = await client.query<{ name: string }>(
     `SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'play', 'schedules') ORDER BY 1`,
+     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'texts', 'play', 'schedules') ORDER BY 1`,
   );
   expect(rows.map((r) => r.name)).toEqual([
     "albums.albums",
@@ -50,6 +50,7 @@ test("creates every module schema and table", async () => {
     "play.shares",
     "schedules.runs",
     "schedules.schedules",
+    "texts.settings",
   ]);
 });
 

@@ -1,7 +1,7 @@
-// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程；B2-0011 §4 harness）：主题 → 画作
-// （假供应商 fake-multi）→ 批量出关（入门三关，一批同档；混进一条休闲关序的条目在出关第一步失败）与单关出关（休闲）
-// → 曲线分配 → 发布 → 导出两次字节相同。search / measure 子 Job 走真实 worker 与 `jobs.compute` 队列；批量按显式
-// 种子重新提交得到同样的关卡。编排细节（分波、只有精测能命中、失败语义）在游戏的 unit 测。
+// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：主题 → 17×18 画作（假供应商
+// fake-multi）→ 按规格预设批量出关（显式种子，`select: ALL`）与单关出关（`candidates = 1`；规格不合法时根失败、不派子
+// Job）→ 曲线分配 → 发布 → 导出两次字节相同。`level_build` / `level_measure` 子 Job 走真实 worker 与 `jobs.compute`
+// 队列；批量按显式种子重新提交得到同样的关卡。编排细节（分波、只有精测能命中、失败语义）在游戏的 unit 测。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import type { HttpServer } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
@@ -81,14 +81,18 @@ const shaOf = async (ids: readonly string[]): Promise<Record<string, string>> =>
     ).map((row) => [row.id, row.sha]),
   );
 
-const ROWS = ["p1", "p2", "p3", "p4"] as const;
-const ART_ROWS = [...ROWS, "c3"] as const;
-const artworks: Record<string, string> = {};
+const THEMES = [
+  ["小房子", "a small house with a red roof, yellow walls and a brown door"],
+  ["红苹果", "a red apple with one green leaf"],
+] as const;
+const artworks: string[] = [];
 const levels: string[] = [];
 let batchParams: Json;
 let batchSelected: string[] = [];
 
-test("the FAKE provider with fake-multi, a theme and one artwork per row p1–p4 and c3", { timeout: LONG }, async () => {
+test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 artwork each", {
+  timeout: LONG,
+}, async () => {
   const current = await call("GET", "/image-settings");
   const saved = await call(
     "PUT",
@@ -97,32 +101,32 @@ test("the FAKE provider with fake-multi, a theme and one artwork per row p1–p4
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  const recorded = await run("bead_bus2.theme_record", {
-    title: "小房子",
-    subject_en: "a small house with a red roof, yellow walls and a brown door",
-  });
-  expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");
-  const theme = recorded.result.items[0].item_id as string;
-  for (const row of ART_ROWS) {
-    const done = await run("bead_bus2.art_generate", { theme, row_key: row });
-    expect(done.state, `${row}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
-    artworks[row] = done.result.items[0].item_id;
+  // art_generate expands its prompt first (B2-0005 §3.2): the free fake-schema text model.
+  const text = await call("GET", "/text-settings");
+  const savedText = await call(
+    "PUT",
+    "/text-settings",
+    { provider: "FAKE", default_model: "fake-schema" },
+    { "if-match": text.headers.etag as string },
+  );
+  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
+  for (const [title, subject] of THEMES) {
+    const recorded = await run("bead_bus2.theme_record", { title, subject_en: subject });
+    expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");
+    const done = await run("bead_bus2.art_generate", { theme: recorded.result.items[0].item_id, size: "s17x18" });
+    expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
+    artworks.push(done.result.items[0].item_id);
   }
 });
 
 describe("level making", () => {
-  test("a batch of one grade: three intro levels, explicit seeds and the batch's grade frozen into every entry", {
+  test("a batch by spec preset: one level_make per entry, explicit seeds, build and measure children on jobs.compute", {
     timeout: LONG,
   }, async () => {
     batchParams = {
-      entries: [
-        { artwork: artworks.p1, position: 1 },
-        { artwork: artworks.p2, position: 2 },
-        { artwork: artworks.p3, position: 3 },
-      ],
+      entries: artworks.map((artwork) => ({ artwork, spec: "easy" })),
       seed: 5,
-      seed_budget: 8,
-      target_grade: "intro",
+      candidates: 4,
     };
     const started = Date.now();
     const batch = await run("bead_bus2.levels_make", batchParams);
@@ -135,97 +139,82 @@ describe("level making", () => {
     expect(entries.map((e) => [e.call_key, e.state])).toEqual([
       ["entry:0", "SUCCEEDED"],
       ["entry:1", "SUCCEEDED"],
-      ["entry:2", "SUCCEEDED"],
     ]);
-    for (const e of entries) expect(e.params).toMatchObject({ target_grade: "intro", seed: expect.any(Number) });
+    for (const e of entries)
+      expect(e.params).toMatchObject({ spec: "easy", seed: expect.any(Number), candidates: 4, count: 1 });
     batchSelected = batch.result.selected;
-    expect(batchSelected).toHaveLength(3);
+    expect(batchSelected).toHaveLength(2);
     for (const [i, id] of batchSelected.entries()) {
       const item = await itemOf(id);
       expect(item).toMatchObject({
         product_id: "level",
-        grade: "intro",
-        attributes: { curve_key: ROWS[i], tier_hit: true, wait_capacity: 4 },
+        attributes: {
+          spec_key: "easy",
+          size: "s17x18",
+          seed: entries[i]?.params.seed,
+          layout: "peel_round_robin",
+          mech_total: 0,
+          readings_exact: true,
+        },
       });
+      expect(typeof item.attributes.spec_hit).toBe("boolean");
       levels[i] = id;
     }
-    // Every entry ran its search and measure children on the CPU queue through the real worker and thread pool.
+    // Every entry ran one build child per candidate and its measure children on the CPU queue.
     const children = await query<{ type: string; n: number }>(
       "SELECT c.type, count(*)::int AS n FROM jobs.jobs c JOIN jobs.jobs e ON c.parent_job_id = e.id WHERE e.parent_job_id = $1 GROUP BY c.type ORDER BY c.type",
       [batch.id],
     );
-    expect(children.map((c) => c.type)).toEqual(["bead_bus2.level_measure", "bead_bus2.level_search"]);
-    expect(children.find((c) => c.type === "bead_bus2.level_search")?.n).toBe(12);
+    expect(children.map((c) => c.type)).toEqual(["bead_bus2.level_build", "bead_bus2.level_measure"]);
+    expect(children.find((c) => c.type === "bead_bus2.level_build")?.n).toBe(8);
     const queues = await query<{ queue_name: string }>(
       `SELECT DISTINCT w.queue_name FROM dbos.workflow_status w
        JOIN jobs.attempts a ON a.id::text = w.workflow_uuid JOIN jobs.jobs c ON c.id = a.job_id
-       WHERE c.type IN ('bead_bus2.level_search', 'bead_bus2.level_measure')`,
+       WHERE c.type IN ('bead_bus2.level_build', 'bead_bus2.level_measure')`,
     );
     expect(queues.map((q) => q.queue_name)).toEqual(["jobs.compute"]);
-    console.info(`bead-bus2 harness: intro batch of 3 levels in ${elapsed} ms`);
+    console.info(`bead-bus2 harness: batch of 2 levels × 4 candidates in ${elapsed} ms`);
   });
 
-  test("an entry whose position is of another grade fails its first step, and the batch with it", {
-    timeout: LONG,
-  }, async () => {
-    const batch = await run("bead_bus2.levels_make", {
-      entries: [
-        { artwork: artworks.p1, position: 1 },
-        { artwork: artworks.p4, position: 4 },
-      ],
-      seed: 5,
-      seed_budget: 8,
-      target_grade: "intro",
-    });
-    expect(batch.state).toBe("FAILED");
-    expect(batch.failure).toMatchObject({ code: "BEAD_BUS2_TARGET_GRADE_MISMATCH", retryable: false });
-    expect(batch.failure.detail).toContain("entry:1");
-    const [entry] = await query<{ id: string }>(
-      "SELECT id FROM jobs.jobs WHERE parent_job_id = $1 AND call_key = 'entry:1'",
-      [batch.id],
-    );
-    const failed = await settled(entry?.id as string);
-    expect(failed.failure.detail).toMatch(/^目标档位为 入门（intro），第 4 关的曲线行是 p4：休闲/);
-    expect(await query("SELECT id FROM jobs.jobs WHERE parent_job_id = $1", [entry?.id])).toEqual([]);
-  });
-
-  test("a casual level made on its own carries its report", { timeout: LONG }, async () => {
+  test("one candidate: a single build child; the level carries its report", { timeout: LONG }, async () => {
     const started = Date.now();
-    const done = await run("bead_bus2.level_make", { artwork: artworks.p4, position: 4, seed: 9 });
+    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "regular", seed: 9, candidates: 1 });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+    const children = await query<{ type: string; call_key: string }>(
+      "SELECT type, call_key FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
+      [done.id],
+    );
+    expect(children).toEqual([
+      { type: "bead_bus2.level_build", call_key: "build:0" },
+      { type: "bead_bus2.level_measure", call_key: "measure:0" },
+    ]);
     const id = done.result.items[0].item_id as string;
     const item = await itemOf(id);
-    expect(item).toMatchObject({ product_id: "level", attributes: { curve_key: "p4", wait_capacity: 3, seed: 9 } });
+    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9 } });
+    expect(item.attributes.title).toMatch(/·regular·#0$/);
     const report = await call("GET", `/items/${id}/report`);
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
     const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-    expect(blocks.map((b) => b.title)).toEqual(["目标", "结论", "选中候选", "候选", "停止原因", "选中理由"]);
-    const [, conclusion, , , stop] = blocks as [Json, Json, Json, Json, Json];
+    expect(blocks.map((b) => b.title)).toEqual([
+      "目标",
+      "结论",
+      "选中候选",
+      "加难轨迹（选中候选被接受的操作）",
+      "候选",
+      "停止原因",
+    ]);
     console.info(
-      `bead-bus2 harness: casual level in ${elapsed} ms, tier_hit ${item.attributes.tier_hit}, ${JSON.stringify(conclusion.entries)} ${JSON.stringify(stop.entries)}`,
+      `bead-bus2 harness: regular level, 1 candidate in ${elapsed} ms, spec_hit ${item.attributes.spec_hit}, grade ${item.grade}, ${JSON.stringify(blocks[1]?.entries)}`,
     );
-    expect(item.attributes.tier_hit, JSON.stringify(conclusion.entries)).toBe(true);
-    expect(item.grade).toBe("casual");
-    levels[3] = id;
   });
 
-  test("a challenge level (c3, up to 4 columns, wait capacity 2) on the default seed budget", {
-    timeout: LONG,
-  }, async () => {
-    const started = Date.now();
-    const done = await run("bead_bus2.level_make", { artwork: artworks.c3, position: 11, seed: 9 });
-    const elapsed = Date.now() - started;
-    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
-    const id = done.result.items[0].item_id as string;
-    const item = await itemOf(id);
-    expect(item).toMatchObject({ product_id: "level", attributes: { curve_key: "c3", wait_capacity: 2 } });
-    expect(item.grade === "challenge").toBe(item.attributes.tier_hit);
-    const blocks = JSON.parse((await call("GET", `/items/${id}/report`)).raw.toString("utf8")).blocks as Json[];
-    const [, conclusion, , , stop] = blocks as [Json, Json, Json, Json, Json];
-    console.info(
-      `bead-bus2 harness: challenge level in ${elapsed} ms, ${item.attributes.columns} columns ${item.attributes.cars} cars, exact ${item.attributes.readings_exact} states ${item.attributes.states}, ${JSON.stringify(conclusion.entries)} ${JSON.stringify(stop.entries)}`,
-    );
+  test("a spec with mechanisms fails the root before any child, not retryable", { timeout: LONG }, async () => {
+    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "teach-freeze", seed: 9 });
+    expect(done.state).toBe("FAILED");
+    expect(done.failure).toMatchObject({ code: "BEAD_BUS2_SPEC_INVALID", title: "规格不合法", retryable: false });
+    expect(done.failure.detail).toContain("机制尚未实现");
+    expect(await query("SELECT id FROM jobs.jobs WHERE parent_job_id = $1", [done.id])).toEqual([]);
   });
 
   test("resubmitting the batch makes the same levels (explicit seeds)", { timeout: LONG }, async () => {
@@ -241,10 +230,14 @@ describe("curve allocation and export", () => {
   let albumId: string;
   const etag = async () => (await call("GET", `/albums/${albumId}`)).headers.etag as string;
 
-  test("the level curve fills four cells in curve order; the album is published", { timeout: LONG }, async () => {
+  test("the level curve fills its first row (intro, 17×18) with an intro level; the album is published", {
+    timeout: LONG,
+  }, async () => {
+    const grades = await Promise.all(levels.map(async (id) => (await itemOf(id)).grade));
+    expect(grades).toContain("intro");
     const created = await call("POST", "/albums", {
       name: "小房子",
-      slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 4 }] }],
+      slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     albumId = created.body.id;
@@ -266,13 +259,13 @@ describe("curve allocation and export", () => {
     );
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
     const cells = (await call("GET", `/albums/${albumId}/cells`)).body.cells as Json[];
-    const placed = await Promise.all(cells.map(async (c) => (await itemOf(c.item.id)).attributes.curve_key));
-    expect(placed).toEqual(["p1", "p2", "p3", "p4"]);
+    const placed = await itemOf(cells[0]?.item.id);
+    expect([placed.grade, placed.attributes.size]).toEqual(["intro", "s17x18"]);
     const published = await call("POST", `/albums/${albumId}:publish`, undefined, { "if-match": await etag() });
     expect(published.status, JSON.stringify(published.body)).toBe(200);
   });
 
-  test("the delivery package: manifest, published levels and rule vectors; two exports are byte-identical", {
+  test("the delivery package: manifest, published level and rule vector; two exports are byte-identical", {
     timeout: LONG,
   }, async () => {
     const exportOnce = async () => {
@@ -294,27 +287,12 @@ describe("curve allocation and export", () => {
     const second = await exportOnce();
     expect(Buffer.compare(first, second)).toBe(0);
     const entries = readZip(new Uint8Array(first));
-    expect(Object.keys(entries).sort()).toEqual([
-      "level-0001.json",
-      "level-0002.json",
-      "level-0003.json",
-      "level-0004.json",
-      "manifest.json",
-      "rules-0001.json",
-      "rules-0002.json",
-      "rules-0003.json",
-      "rules-0004.json",
-    ]);
+    expect(Object.keys(entries).sort()).toEqual(["level-0001.json", "manifest.json", "rules-0001.json"]);
     const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"]));
-    expect(manifest.levels.map((l: Json) => [l.curve_key, l.tier, l.wait_capacity])).toEqual([
-      ["p1", "intro", 4],
-      ["p2", "intro", 4],
-      ["p3", "intro", 4],
-      ["p4", "casual", 3],
-    ]);
-    const published = JSON.parse(new TextDecoder().decode(entries["level-0004.json"]));
+    expect(manifest.levels.map((l: Json) => [l.size, l.tier])).toEqual([["s17x18", "intro"]]);
+    const published = JSON.parse(new TextDecoder().decode(entries["level-0001.json"]));
     expect(published).not.toHaveProperty("witness");
-    const vector = JSON.parse(new TextDecoder().decode(entries["rules-0004.json"]));
+    const vector = JSON.parse(new TextDecoder().decode(entries["rules-0001.json"]));
     expect(vector.steps.at(-1).win).toBe(true);
   });
 });

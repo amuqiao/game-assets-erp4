@@ -41,6 +41,7 @@ export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", 
     settings: defaultSettings(),
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
     images: { openai: null, sends: createImageSends() },
+    texts: { openai: null },
   });
   return {
     logger,

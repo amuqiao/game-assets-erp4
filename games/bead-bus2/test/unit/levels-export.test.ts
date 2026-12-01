@@ -1,24 +1,79 @@
-// 导出器 `bead-bus2.levels`（B2-0010、B2-0011 §4）：通过时输出清单、逐关发布文件（不带见证、带等待上限）与规则核对
-// 向量（沿见证回放，tap 序列即见证），文件名合约定，两次导出字节相同；不通过时七类问题一次列全并定位到格。
+// 导出器 `bead-bus2.levels`（B2-0013、B2-0011 §3）：通过时输出清单、逐关发布文件（不带见证）与规则核对向量（沿见证
+// 回放，tap 序列即见证），文件名合约定，两次导出字节相同；不通过时各类问题一次列全并定位到格。关卡件用共享核心直接造：
+// 预设尺寸夹具按 Smax 拆车、`peel_round_robin` 构造基础关（见证必赢），属性取原件推出的 ★ 项。导出 `@2`（十项校验）属
+// P3；本文件验证 P1 的最小适配：★ 属性核对、内嵌画作 = 来源画作现算合并到 N（R28）、曲线按档位 + 尺寸 / 机制区间。
 import { createHash } from "node:crypto";
-import type { ExportFile, ExportSnapshot, ExportSnapshotItem, ProducedItem } from "@erp4/sdk";
+import type { ExportFile, ExportSnapshot, ExportSnapshotItem } from "@erp4/sdk";
 import { exportFileProblems } from "@erp4/sdk";
 import { beforeAll, describe, expect, test } from "vitest";
 import { levelsExporter } from "../../module.ts";
-import { Session } from "../../src/shared/index.ts";
-import { type Art, artOf, artworkInput, runMake } from "./support/make.ts";
+import {
+  artSizeByKey,
+  artworkAttributes,
+  artworkGridOf,
+  artworkPng,
+  LEVEL_FACT_NAMES,
+  levelFile,
+  mergeToN,
+  PNG_MEDIA_TYPE,
+} from "../../src/server/index.ts";
+import {
+  beadCounts,
+  buildBase,
+  deriveFleet,
+  type Level,
+  levelFacts,
+  PALETTE,
+  readLevel,
+  Session,
+  type SizeKey,
+  STREAMS,
+  sizePreset,
+} from "../../src/shared/index.ts";
+import { presetGrid } from "./support/presets.ts";
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const decoder = new TextDecoder();
 const json = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes));
-const TIER = { p1: "intro", p2: "intro", p3: "intro", p4: "casual" } as const;
-type Row = keyof typeof TIER;
+
+/** 预设尺寸夹具的一关（`n` 给出时先合并到 n 色）：按 Smax 拆车，`peel_round_robin` 构造基础关。 */
+function makeLevel(size: SizeKey, n?: number): Level {
+  const source = presetGrid(size);
+  const full = { width: source.width, height: source.height, rows: [...source.rows] };
+  const grid = n === undefined ? full : mergeToN(full, n).grid;
+  const preset = sizePreset(size);
+  const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
+  for (let i = 0; i < 16; i++) {
+    const built = buildBase({
+      layout: "peel_round_robin",
+      grid,
+      fleet,
+      columns: preset.columns,
+      candidate: STREAMS.candidate(3n, i),
+      start: 0,
+    });
+    if (!built.ok) continue;
+    const read = readLevel(
+      {
+        format: "bead-bus2-level@2",
+        artwork: artworkGridOf(grid),
+        columns: built.columns,
+        level_seed: "3",
+        witness: built.witness,
+      },
+      PALETTE.map((p) => p.hex),
+    );
+    if (!read.ok) throw new Error(JSON.stringify(read.problems));
+    return read.level;
+  }
+  throw new Error(`no base level for ${size}`);
+}
 
 function snapshotItem(
   id: string,
   product: string,
   title: string,
-  produced: Pick<ProducedItem, "attributes"> & { content: { bytes: Uint8Array; media_type: string } },
+  produced: { attributes: ExportSnapshotItem["attributes"]; content: { bytes: Uint8Array; media_type: string } },
   grade: string,
   artwork?: string,
 ): ExportSnapshotItem {
@@ -36,26 +91,46 @@ function snapshotItem(
   };
 }
 
-const arts = new Map<Row, Art>((Object.keys(TIER) as Row[]).map((row) => [row, artOf("barn-tractor", row)]));
-const artworkItems = new Map<Row, ExportSnapshotItem>();
-const levels = new Map<Row, ExportSnapshotItem>();
+const artworkItems = new Map<SizeKey, ExportSnapshotItem>();
+let l17: ExportSnapshotItem;
+let l24: ExportSnapshotItem;
+/** 24×28 夹具（7 色）合并到 5 色后出的关：内嵌画作 ≠ 原件，导出按 N 现算合并后比对。 */
+let l24merged: ExportSnapshotItem;
 
-beforeAll(async () => {
-  for (const [i, row] of (Object.keys(TIER) as Row[]).entries()) {
-    const input = artworkInput(arts.get(row) as Art, "谷仓");
-    const art = snapshotItem(
-      `art-${row}`,
-      "artwork",
-      "谷仓",
-      { attributes: input.attributes, content: { bytes: input.content, media_type: input.media_type } },
-      "",
+function levelItem(id: string, title: string, lv: Level, size: SizeKey, grade: string): ExportSnapshotItem {
+  const facts = levelFacts(lv);
+  const attributes = {
+    title,
+    ...Object.fromEntries(LEVEL_FACT_NAMES.map((name) => [name, facts[name]])),
+    mechanisms: [...facts.mechanisms],
+  } as ExportSnapshotItem["attributes"];
+  return snapshotItem(id, "level", title, { attributes, content: levelFile(lv) }, grade, `art-${size}`);
+}
+
+beforeAll(() => {
+  for (const [size, title] of [
+    ["s17x18", "猫"],
+    ["s24x28", "谷仓"],
+  ] as const) {
+    const source = presetGrid(size);
+    const grid = { width: source.width, height: source.height, rows: [...source.rows] };
+    artworkItems.set(
+      size,
+      snapshotItem(
+        `art-${size}`,
+        "artwork",
+        title,
+        {
+          attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+          content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
+        },
+        "",
+      ),
     );
-    artworkItems.set(row, art);
-    const run = await runMake({ position: i + 1, seed: 3, seed_budget: 8 }, input);
-    const item = run.output.items[0] as ProducedItem;
-    expect(item.attributes.tier_hit).toBe(true);
-    levels.set(row, snapshotItem(`level-${row}`, "level", String(item.attributes.title), item, TIER[row], art.item_id));
   }
+  l17 = levelItem("level-17", "猫·easy·#0", makeLevel("s17x18"), "s17x18", "intro");
+  l24 = levelItem("level-24", "谷仓·easy·#0", makeLevel("s24x28"), "s24x28", "intro");
+  l24merged = levelItem("level-24m", "谷仓·easy·#1", makeLevel("s24x28", 5), "s24x28", "intro");
 });
 
 function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
@@ -72,7 +147,6 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
   };
 }
 
-const level = (row: Row) => levels.get(row) as ExportSnapshotItem;
 const filesOf = (snapshot: ExportSnapshot): readonly ExportFile[] => {
   const out = levelsExporter.export(snapshot);
   if (!("files" in out)) throw new Error(`refused: ${JSON.stringify(out.problems)}`);
@@ -81,7 +155,10 @@ const filesOf = (snapshot: ExportSnapshot): readonly ExportFile[] => {
 
 describe("a valid album", () => {
   test("manifest, published files without the witness and rule vectors along it; names follow the convention", () => {
-    const snapshot = album((["p1", "p2", "p3", "p4"] as const).map(level));
+    // 曲线第 1、2 行：入门 17×18、入门 24×28，都不带机制。第 2 关的内嵌画作是原件合并到 5 色的结果。
+    expect(l24merged.attributes.colors).toBe(5);
+    expect(artworkItems.get("s24x28")?.attributes.colors).toBe(7);
+    const snapshot = album([l17, l24merged]);
     const files = filesOf(snapshot);
     expect(files.map((f) => f.name)).toEqual([
       "manifest.json",
@@ -89,10 +166,6 @@ describe("a valid album", () => {
       "rules-0001.json",
       "level-0002.json",
       "rules-0002.json",
-      "level-0003.json",
-      "rules-0003.json",
-      "level-0004.json",
-      "rules-0004.json",
     ]);
     expect(exportFileProblems(files)).toEqual([]);
     const byName = Object.fromEntries(files.map((f) => [f.name, f.bytes]));
@@ -104,33 +177,32 @@ describe("a valid album", () => {
       revision: 2,
       published_at: "2026-11-30T00:00:00Z",
     });
-    expect(manifest.levels[3]).toEqual({
-      index: 4,
-      file: "level-0004.json",
-      rules: "rules-0004.json",
-      item: `level:${level("p4").sha256.slice(0, 16)}`,
-      artwork: `artwork:${artworkItems.get("p4")?.sha256.slice(0, 16)}`,
-      tier: "casual",
-      curve_key: "p4",
-      wait_capacity: 3,
-      fingerprint: sha(byName["level-0004.json"] as Uint8Array).slice(0, 16),
+    expect(manifest.levels[1]).toEqual({
+      index: 2,
+      file: "level-0002.json",
+      rules: "rules-0002.json",
+      item: `level:${l24merged.sha256.slice(0, 16)}`,
+      artwork: `artwork:${artworkItems.get("s24x28")?.sha256.slice(0, 16)}`,
+      tier: "intro",
+      size: "s24x28",
+      fingerprint: sha(byName["level-0002.json"] as Uint8Array).slice(0, 16),
     });
+    expect(manifest.levels[0]).toMatchObject({ index: 1, size: "s17x18", tier: "intro" });
 
-    const original = json(level("p4").content);
-    const published = json(byName["level-0004.json"] as Uint8Array);
-    expect(Object.keys(published)).toEqual(["format", "id", "artwork", "columns", "level_seed", "wait_capacity"]);
+    const original = json(l24merged.content);
+    const published = json(byName["level-0002.json"] as Uint8Array);
+    expect(Object.keys(published)).toEqual(["format", "id", "artwork", "columns", "level_seed"]);
     expect(published).toEqual({
       format: "bead-bus2-published-level@1",
-      id: 4,
+      id: 2,
       artwork: original.artwork,
       columns: original.columns,
       level_seed: original.level_seed,
-      wait_capacity: 3,
     });
 
-    const vector = json(byName["rules-0004.json"] as Uint8Array);
-    expect(vector).toMatchObject({ format: "bead-bus2-rule-vector@1", id: 4, witness: original.witness });
-    expect(vector.rules).toEqual({ docks: 5, wait_capacity: 3, release: "IMMEDIATE" });
+    const vector = json(byName["rules-0002.json"] as Uint8Array);
+    expect(vector).toMatchObject({ format: "bead-bus2-rule-vector@1", id: 2, witness: original.witness });
+    expect(vector.rules).toEqual({ docks: 5, release: "IMMEDIATE" });
     expect(vector.steps.map((s: { tap: number }) => s.tap)).toEqual(original.witness);
     expect(vector.steps.at(-1).win).toBe(true);
     expect(vector.steps.slice(0, -1).every((s: { win: boolean }) => !s.win)).toBe(true);
@@ -139,7 +211,6 @@ describe("a valid album", () => {
       artwork: original.artwork,
       columns: original.columns,
       levelSeed: original.level_seed,
-      waitCapacity: original.wait_capacity,
     });
     session.settleAll();
     for (const step of vector.steps) {
@@ -155,7 +226,7 @@ describe("a valid album", () => {
   });
 
   test("the same snapshot exports the same bytes", () => {
-    const snapshot = album((["p1", "p2", "p3", "p4"] as const).map(level));
+    const snapshot = album([l17, l24merged]);
     const a = filesOf(snapshot);
     const b = filesOf(structuredClone(snapshot));
     expect(b.map((f) => [f.name, Buffer.from(f.bytes).toString("hex")])).toEqual(
@@ -166,17 +237,18 @@ describe("a valid album", () => {
 
 describe("a refused album lists every problem located to its cell", () => {
   test("not a level, invalid content, attributes, curve, artwork, duplicate and rhythm, all at once", () => {
-    const broken = json(level("p2").content);
+    const broken = json(l24.content);
     broken.witness = broken.witness.slice(1);
     const brokenBytes = new TextEncoder().encode(JSON.stringify(broken));
+    const beads = Number(l17.attributes.beads);
     const items: ExportSnapshotItem[] = [
-      artworkItems.get("p1") as ExportSnapshotItem, // cell 0: not a level
-      { ...level("p1"), attributes: { ...level("p1").attributes, beads: Number(level("p1").attributes.beads) + 1 } }, // 1
-      { ...level("p2"), content: brokenBytes, sha256: sha(brokenBytes) }, // 2
-      { ...level("p3"), sources: [{ role: "artwork", position: null, item_id: "art-p1" }] }, // 3
-      level("p1"), // 4: level 4 = row p4 (casual) holding an intro level; same level as cell 1
-      { ...level("p4"), grade: "challenge" }, // 5: level 5, first challenge too early
-      { ...level("p4"), grade: "challenge", item_id: "level-p4-again" }, // 6: right after a challenge, same as 5
+      artworkItems.get("s17x18") as ExportSnapshotItem, // cell 0: not a level
+      { ...l17, attributes: { ...l17.attributes, beads: beads + 1 } }, // 1: level 1 (r1)
+      { ...l24, content: brokenBytes, sha256: sha(brokenBytes) }, // 2: level 2 (r2)
+      { ...l24, sources: [{ role: "artwork", position: null, item_id: "art-s17x18" }] }, // 3: level 3 (r3 teach)
+      l17, // 4: level 4 (r4 casual 30×32) holding an intro 17×18; same level as level 1
+      { ...l24, grade: "challenge" }, // 5: level 5 (r5), first challenge too early; same as level 3
+      { ...l24, grade: "challenge", item_id: "level-24-again" }, // 6: level 6 (r6 teach pair), after a challenge
     ];
     const out = levelsExporter.export(album(items));
     if (!("problems" in out)) throw new Error("expected problems");
@@ -184,29 +256,41 @@ describe("a refused album lists every problem located to its cell", () => {
       ["cell-0", "BEAD_BUS2_EXPORT_NOT_LEVEL"],
       ["cell-1", "BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH"],
       ["cell-2", "BEAD_BUS2_EXPORT_LEVEL_INVALID"],
+      ["cell-3", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
       ["cell-3", "BEAD_BUS2_EXPORT_ARTWORK_MISMATCH"],
       ["cell-4", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
       ["cell-4", "BEAD_BUS2_EXPORT_DUPLICATE"],
       ["cell-5", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
+      ["cell-5", "BEAD_BUS2_EXPORT_DUPLICATE"],
       ["cell-5", "BEAD_BUS2_EXPORT_RHYTHM"],
       ["cell-6", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
       ["cell-6", "BEAD_BUS2_EXPORT_DUPLICATE"],
       ["cell-6", "BEAD_BUS2_EXPORT_RHYTHM"],
     ]);
-    expect(out.problems.every((p, i) => p.slot_index === Number(p.cell_id?.slice(5)) && i >= 0)).toBe(true);
-    const messages = out.problems.map((p) => p.message);
-    expect(messages).toEqual([
-      "「谷仓」是 artwork，不是关卡",
-      `第 1 关「谷仓·第 1 关」：属性 beads 为 ${Number(level("p1").attributes.beads) + 1}，原件实际为 ${level("p1").attributes.beads}`,
-      `第 2 关「谷仓·第 2 关」：witness：见证有 ${broken.witness.length} 步，应等于车数 ${broken.witness.length + 1}`,
-      "第 3 关「谷仓·第 3 关」：内嵌画作与来源画作「谷仓」不一致",
-      `第 4 关「谷仓·第 1 关」：不符合曲线第 4 行（p4）：档位为 intro，要 casual；cars 为 ${level("p1").attributes.cars}，要 14–18；colors 为 3，要 4–4；columns 为 2，要 3–3`,
-      "第 4 关「谷仓·第 1 关」与第 1 关是同一关卡",
-      `第 5 关「谷仓·第 4 关」：不符合曲线第 5 行（p5）：档位为 challenge，要 casual${Number(level("p4").attributes.cars) < 16 ? `；cars 为 ${level("p4").attributes.cars}，要 16–20` : ""}`,
+    expect(out.problems.every((p) => p.slot_index === Number(p.cell_id?.slice(5)))).toBe(true);
+    const off24 = "width 为 24，要 30–30；height 为 28，要 32–32";
+    expect(out.problems.map((p) => p.message)).toEqual([
+      "「猫」是 artwork，不是关卡",
+      `第 1 关「猫·easy·#0」：属性 beads 为 ${beads + 1}，原件实际为 ${beads}`,
+      `第 2 关「谷仓·easy·#0」：witness：见证有 ${broken.witness.length} 步，应等于发车组数 ${broken.witness.length + 1}（${broken.witness.length + 1} 辆车、0 对双车）`,
+      "第 3 关「谷仓·easy·#0」：不符合曲线第 3 行（r3）：档位为 intro，要 teach；mech_freeze 为 0，要 1–1",
+      "第 3 关「谷仓·easy·#0」：内嵌画作与来源画作「猫」不一致",
+      "第 4 关「猫·easy·#0」：不符合曲线第 4 行（r4）：档位为 intro，要 casual；width 为 17，要 30–30；height 为 18，要 32–32",
+      "第 4 关「猫·easy·#0」与第 1 关是同一关卡",
+      `第 5 关「谷仓·easy·#0」：不符合曲线第 5 行（r5）：档位为 challenge，要 casual；${off24}`,
+      "第 5 关「谷仓·easy·#0」与第 3 关是同一关卡",
       "第 5 关是首个挑战关，挑战关不能早于第 9 关",
-      `第 6 关「谷仓·第 4 关」：不符合曲线第 6 行（p6）：档位为 challenge，要 intro${Number(level("p4").attributes.cars) > 16 ? `；cars 为 ${level("p4").attributes.cars}，要 12–16` : ""}；columns 为 3，要 2–2`,
-      "第 6 关「谷仓·第 4 关」与第 5 关是同一关卡",
+      `第 6 关「谷仓·easy·#0」：不符合曲线第 6 行（r6）：档位为 challenge，要 teach；${off24}；mech_pair 为 0，要 1–1`,
+      "第 6 关「谷仓·easy·#0」与第 3 关是同一关卡",
       "第 6 关紧跟在挑战关后面，也是挑战关",
+    ]);
+  });
+
+  test("the mechanism list is a starred fact too", () => {
+    const out = levelsExporter.export(album([{ ...l17, attributes: { ...l17.attributes, mechanisms: ["freeze"] } }]));
+    if (!("problems" in out)) throw new Error("expected problems");
+    expect(out.problems.map((p) => p.message)).toEqual([
+      '第 1 关「猫·easy·#0」：属性 mechanisms 为 ["freeze"]，原件实际为 []',
     ]);
   });
 });

@@ -3,10 +3,10 @@ import type { Feedback, GameTool } from "../../src/shared/index.ts";
 
 export const TOOL_TITLES: Record<GameTool, string> = { pick: "任选", shuffle: "重排", sixth: "第六车位" };
 
-/** 「本关可用车位 N」（B2-0002 §5）。 */
+/** 「本关可用车位 N」（开局 5，开第六车位后 6）。 */
 export const usableDocksText = (n: number): string => `本关可用车位 ${n}`;
 
-export function feedbackText(feedback: Feedback, usableDocks: number): string {
+export function feedbackText(feedback: Feedback): string {
   if (feedback.kind === "rejected")
     switch (feedback.reason) {
       case "notFront":
@@ -17,8 +17,6 @@ export function feedbackText(feedback: Feedback, usableDocks: number): string {
         return "车还没停稳";
       case "noDock":
         return "没有空车位";
-      case "waitCap":
-        return `发出后等待的车会超过上限（${usableDocksText(usableDocks)}）`;
     }
   if (feedback.kind === "used") return `${TOOL_TITLES[feedback.tool]}次数用完了`;
   return `${TOOL_TITLES[feedback.tool]}现在用不上`;

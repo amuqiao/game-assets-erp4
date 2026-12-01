@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 28">
+<g data-obj="bg"><rect width="24" height="28" fill="#22327a"/></g>
+<g data-obj="moon"><rect x="19" y="2" width="3" height="4" fill="#f9d22b"/><rect x="18" y="3" width="5" height="2" fill="#f9d22b"/></g>
+<g data-obj="flakes"><rect x="2" y="3" width="2" height="2" fill="#f5f4ee"/><rect x="5" y="9" width="2" height="2" fill="#f5f4ee"/><rect x="19" y="11" width="2" height="2" fill="#f5f4ee"/><rect x="21" y="8" width="2" height="2" fill="#f5f4ee"/></g>
+<g data-obj="tree-l"><polygon points="0,18 3,10 6,18" fill="#1c1c22"/></g>
+<g data-obj="tree-r"><polygon points="18,18 21,9 24,18" fill="#1c1c22"/></g>
+<g data-obj="ground"><polygon points="0,18 8,16 16,17 24,15 24,28 0,28" fill="#c4a7e6"/></g>
+<g data-obj="snowman"><rect x="8" y="16" width="8" height="10" fill="#f5f4ee"/><rect x="7" y="17" width="10" height="8" fill="#f5f4ee"/><rect x="9" y="9" width="6" height="8" fill="#f5f4ee"/><rect x="8" y="10" width="8" height="6" fill="#f5f4ee"/><rect x="10" y="4" width="4" height="6" fill="#f5f4ee"/><rect x="9" y="5" width="6" height="4" fill="#f5f4ee"/></g>
+<g data-obj="buttons"><rect x="11" y="13" width="2" height="2" fill="#1c1c22"/><rect x="11" y="19" width="2" height="2" fill="#1c1c22"/></g>
+<g data-obj="scarf"><rect x="9" y="9" width="6" height="2" fill="#e0332e"/><rect x="13" y="11" width="2" height="3" fill="#e0332e"/></g>
+<g data-obj="hat"><rect x="8" y="3" width="8" height="2" fill="#1c1c22"/><rect x="10" y="0" width="4" height="3" fill="#1c1c22"/></g>
+</svg>

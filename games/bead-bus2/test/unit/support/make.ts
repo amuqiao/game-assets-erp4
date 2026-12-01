@@ -1,44 +1,34 @@
-// 测试辅助：出关编排在 SDK 的编排夹具里跑（B2-0006）。画作夹具 → 画作件输入；子 Job 由 `playChild` 在本进程里执行
-// （search / measure 的 Job 执行体 + 真实的任务函数），可以按调用键改写结果或让它失败，模拟精测不命中、子 Job 失败。
-import { readFileSync } from "node:fs";
+// 测试辅助：出关编排在 SDK 的编排夹具里跑（B2-0010）。预设尺寸夹具 → 画作件输入；子 Job 由 `playChild` 在本进程里执行
+// （`level_build` / `level_measure` 的 Job 执行体 + 真实的任务函数），可以注入加难上限（小上限让测试快，默认值不改）、
+// 按调用键改写结果或让它失败，模拟精测不命中、构造失败、违反硬约束与子 Job 失败。
 import type { ChildOutcome, ComputeTask, InputItem, ProductionOutput, z } from "@erp4/sdk";
 import { createFakeContext, createFakeOrchestrationContext, type FakeSubmittedChild } from "@erp4/sdk/testing";
-import { levelMake, levelMeasure, levelSearch } from "../../../module.ts";
-import { artworkAttributes, artworkPng, LevelMakeParams, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
-import { measureLevel, searchSeeds } from "../../../src/server/search/tasks.ts";
-import { curveRowByKey } from "../../../src/shared/index.ts";
+import { levelBuild, levelMake, levelMeasure } from "../../../module.ts";
+import {
+  artSizeByKey,
+  artworkAttributes,
+  artworkPng,
+  type LevelMakeParams,
+  PNG_MEDIA_TYPE,
+} from "../../../src/server/index.ts";
+import { buildCandidate, measureCandidate } from "../../../src/server/search/tasks.ts";
+import type { SizeKey } from "../../../src/shared/index.ts";
+import { presetGrid } from "./presets.ts";
 
-export interface Art {
-  readonly name: string;
-  readonly row: string;
-  readonly width: number;
-  readonly height: number;
-  readonly rows: readonly string[];
-}
-
-export const ARTS = JSON.parse(
-  readFileSync(new URL("../../fixtures/artworks/samples.json", import.meta.url), "utf8"),
-) as Art[];
-
-export const artOf = (name: string, row: string): Art => {
-  const art = ARTS.find((a) => a.name === name && a.row === row);
-  if (art === undefined) throw new Error(`no sample artwork ${name}/${row}`);
-  return art;
-};
-
-/** 夹具画作做成画作件（PNG 原件 + 属性，与画作 Job 落件同形）。 */
-export function artworkInput(art: Art, title = art.name): InputItem {
-  const grid = { width: art.width, height: art.height, rows: [...art.rows] };
+/** 预设尺寸夹具做成画作件（PNG 原件 + 属性，与画作 Job 落件同形）。 */
+export function artworkInput(size: SizeKey, title = presetGrid(size).name): InputItem {
+  const source = presetGrid(size);
+  const grid = { width: source.width, height: source.height, rows: [...source.rows] };
   return {
-    item_id: `artwork-${art.name}-${art.row}`,
+    item_id: `artwork-${size}`,
     product: "artwork",
-    attributes: artworkAttributes(title, curveRowByKey(art.row), grid),
+    attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
     content: artworkPng(grid),
     media_type: PNG_MEDIA_TYPE,
   };
 }
 
-const TASKS: Record<string, (input: never) => unknown> = { searchSeeds, measureLevel };
+const TASKS: Record<string, (input: never) => unknown> = { buildCandidate, measureCandidate };
 
 /** 在本进程里按任务的 `export` 调真实的任务函数。 */
 export async function computeInProcess(task: ComputeTask<unknown, unknown>, input: unknown): Promise<unknown> {
@@ -47,24 +37,40 @@ export async function computeInProcess(task: ComputeTask<unknown, unknown>, inpu
   return run(input as never);
 }
 
-/** 执行一个子 Job（真实的叶子执行体），返回成功结局。 */
-export async function playChild(child: FakeSubmittedChild): Promise<ChildOutcome> {
-  const job =
-    child.type === "bead_bus2.level_search"
-      ? levelSearch
-      : child.type === "bead_bus2.level_measure"
-        ? levelMeasure
-        : null;
-  if (job === null || job.kind !== "PLAIN" || job.execution !== "LEAF")
-    throw new Error(`unexpected child ${child.type}`);
-  const params = job.params.parse(child.params);
-  const ctx = createFakeContext({ params, compute: computeInProcess });
-  const result = await job.execute(ctx as never, params as never);
-  return { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result: job.result.parse(result) };
+/** 小上限：每个候选 40 次评估（测试用；代码默认 300）。 */
+export const SMALL_LIMITS = { evaluations: 40 } as const;
+
+/** 执行一个子 Job（真实的叶子执行体）；`limits` 注入到 `level_build` 的参数里。 */
+export function childPlayer(limits: object | undefined = SMALL_LIMITS) {
+  return async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
+    const job =
+      child.type === "bead_bus2.level_build"
+        ? levelBuild
+        : child.type === "bead_bus2.level_measure"
+          ? levelMeasure
+          : null;
+    if (job === null || job.kind !== "PLAIN" || job.execution !== "LEAF")
+      throw new Error(`unexpected child ${child.type}`);
+    const raw =
+      child.type === "bead_bus2.level_build" && limits !== undefined ? { ...child.params, limits } : child.params;
+    const params = job.params.parse(raw);
+    const ctx = createFakeContext({ params, compute: computeInProcess });
+    const result = await job.execute(ctx as never, params as never);
+    return { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result: job.result.parse(result) };
+  };
 }
 
-/** 平台加给产件 Job 的保留参数 `target_grade`（游戏参数不声明）。 */
-type MakeParams = z.input<typeof LevelMakeParams> & { readonly target_grade?: string };
+/** 子 Job 照常执行后改写结果。 */
+export const rewrite =
+  (
+    edit: (child: FakeSubmittedChild, result: Record<string, unknown>) => Record<string, unknown>,
+    play = childPlayer(),
+  ) =>
+  async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
+    const outcome = await play(child);
+    if (outcome.state !== "SUCCEEDED") return outcome;
+    return { ...outcome, result: edit(child, structuredClone(outcome.result) as Record<string, unknown>) };
+  };
 
 export interface MakeRun {
   readonly output: ProductionOutput;
@@ -74,11 +80,11 @@ export interface MakeRun {
 }
 
 /**
- * 在编排夹具里跑出关；`children` 默认真实执行，可以包一层改写结果。失败时抛出的 `GameFailure` 原样冒出。
- * 步骤结果像检查点一样经过 JSON；`submitted` 在失败时从 `onSubmitted` 拿。
+ * 在编排夹具里跑出关；`children` 默认真实执行（小上限）。失败时抛出的 `GameFailure` 原样冒出；步骤结果像检查点一样
+ * 经过 JSON；`submitted` 在失败时从 `onSubmitted` 拿。
  */
 export async function runMake(
-  raw: Omit<MakeParams, "artwork">,
+  raw: Omit<z.input<typeof LevelMakeParams>, "artwork">,
   art: InputItem,
   options: {
     readonly children?: (child: FakeSubmittedChild) => ChildOutcome | Promise<ChildOutcome>;
@@ -87,14 +93,12 @@ export async function runMake(
   } = {},
 ): Promise<MakeRun> {
   if (levelMake.kind !== "PRODUCTION" || levelMake.execution !== "ORCHESTRATED") throw new Error("level_make");
-  const { target_grade, ...own } = raw;
-  const parsed = LevelMakeParams.parse({ ...own, artwork: art.item_id });
-  const params = { ...parsed, ...(target_grade === undefined ? {} : { target_grade }) };
+  const params = levelMake.params.parse({ ...raw, artwork: art.item_id });
   const ctx = createFakeOrchestrationContext({
     params,
     inputs: { artwork: [art] },
     ...(options.seed === undefined ? {} : { seed: options.seed }),
-    children: options.children ?? playChild,
+    children: options.children ?? childPlayer(),
   });
   const step = ctx.step.bind(ctx);
   ctx.step = async (name, work) => step(name, async () => JSON.parse(JSON.stringify(await work())));

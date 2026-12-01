@@ -1,5 +1,5 @@
 // tick 循环与呈现时间线（B2-0009 §2、§3，B2-0011 §1「试玩器」）：同一被接受发车序列在会话、试玩器（任意帧长）与
-// 求解器的推进里锁定与结局相同；拒绝超上限发车后局面不变；锁定车位；卡住与反应时间；第六车位口径；收尾加速；
+// 求解器的推进里锁定与结局相同；车位停满时拒绝发车且局面不变；5 个开放车位；卡住与反应时间；第六车位开 5 号；收尾加速；
 // 逐 tick 的五态守恒与画面可点（D2-80、D2-84、D2-85、D2-87）。
 import { describe, expect, test } from "vitest";
 import { advance, newClock } from "../../../player/src/clock.ts";
@@ -13,7 +13,6 @@ import {
   RuleCore,
   Session,
   SplitMix64,
-  sixthDock,
   TIMING,
 } from "../../../src/shared/index.ts";
 import { layout, level, locksOf, type TestLevel } from "../support/levels.ts";
@@ -23,7 +22,6 @@ const asTest = (lv: Level): TestLevel => ({
   artwork: { width: lv.artwork.width, height: lv.artwork.height, rows: lv.artwork.rows },
   columns: lv.columns,
   levelSeed: lv.levelSeed,
-  waitCapacity: lv.waitCapacity,
 });
 
 /** 跑到画面静止（含收尾的几 tick）。 */
@@ -102,14 +100,14 @@ describe("the same accepted dispatch order gives the same locks and outcome", ()
   test("random legal play: the session in the player matches the session and the solver's core step by step", () => {
     for (const [i, lv] of levels.entries()) {
       const game = new Game(asTest(lv));
-      const core = new RuleCore(Board.of(layout(asTest(lv))), { docks: 5, waitCapacity: lv.waitCapacity });
+      const core = new RuleCore(Board.of(layout(asTest(lv))), { docks: 5 });
       let state = core.initial();
       const clock = newClock();
       const choose = randomLegal(i + 1);
       const order: number[] = [];
       while (game.state === "playing" || game.state === "reaction") {
         if (game.presenter.playbackStopped() && game.pendingInputs === 0) {
-          // 静止时，玩家能发的列 = 求解器在同一局面的合法动作（含等待上限）。
+          // 静止时，玩家能发的列 = 求解器在同一局面的合法动作（5 个车位）。
           const legal = Array.from({ length: lv.columns.length }, (_, c) => c).filter((c) =>
             core.canDispatch(state, 0, c),
           );
@@ -171,17 +169,30 @@ describe("the same accepted dispatch order gives the same locks and outcome", ()
   });
 });
 
-describe("wait capacity in the player", () => {
-  /** 一个能走到「有列会超上限」的局面：上限 1，红车先发后蓝车挡在红珠下面。 */
-  const capped = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]], 1);
+describe("docks in the player", () => {
+  /**
+   * 一列 7 辆单座车，从上到下 a b c d e g f：前 5 辆（a–e）的珠子都被下面的 g、f 挡着，发出后停满 5 个车位，
+   * 第 6 辆 f 没有空车位可去，卡住；队里还剩 f、g 两种车，重排与第六车位都有用。
+   */
+  const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
 
-  test("a refused dispatch over the cap changes nothing and reports waitCap", () => {
-    const game = new Game(capped);
-    game.drainEvents();
-    game.send({ k: "tapCar", id: "0-0" });
-    game.step();
+  /** 依次点车（每辆等它停稳再点），最后跑到画面静止。 */
+  function tapAll(game: Game, ids: readonly string[]): void {
+    for (const id of ids) {
+      for (let i = 0; i < 20_000 && game.tapRefusal(id) !== null; i++) game.step();
+      game.send({ k: "tapCar", id });
+      game.step();
+    }
     settle(game);
-    expect(game.tapRefusal("1-0")).toBe("waitCap");
+  }
+  const FIVE = ["0-0", "0-1", "0-2", "0-3", "0-4"];
+
+  test("with every dock held a dispatch is refused (noDock) and changes nothing", () => {
+    const game = new Game(FULL);
+    game.drainEvents();
+    tapAll(game, FIVE);
+    expect(game.session.waitingCars()).toEqual(FIVE);
+    expect(game.tapRefusal("0-5")).toBe("noDock");
     const before = JSON.stringify([
       locksOf(game.session),
       game.session.dispatched,
@@ -189,43 +200,34 @@ describe("wait capacity in the player", () => {
       game.session.waitingCars(),
     ]);
     game.drainEvents();
-    game.send({ k: "tapCar", id: "1-0" });
+    game.send({ k: "tapCar", id: "0-5" });
     game.step();
-    expect(game.feedback).toMatchObject({ kind: "rejected", reason: "waitCap", carId: "1-0" });
+    expect(game.feedback).toMatchObject({ kind: "rejected", reason: "noDock", carId: "0-5" });
     expect(game.drainEvents().filter((e) => e.name === "car_dispatched")).toEqual([]);
     expect(
       JSON.stringify([locksOf(game.session), game.session.dispatched, game.session.docks, game.session.waitingCars()]),
     ).toBe(before);
-    expect(game.session.car("1-0").phase).toBe("column");
+    expect(game.session.car("0-5").phase).toBe("column");
   });
 
-  test("locked docks: N = cap + 1 nearest the centre stay usable, A2 only picks among them", () => {
-    for (const [cap, open] of [
-      [1, [false, true, true, false, false, false]],
-      [2, [false, true, true, true, false, false]],
-      [3, [true, true, true, true, false, false]],
-      [4, [true, true, true, true, true, false]],
-    ] as const) {
-      const game = new Game(level(["ab"], [["a1"], ["b1"]], cap));
-      expect(game.session.open).toEqual(open);
-      expect(game.usableDocks()).toBe(cap + 1);
-    }
-    for (const lv of solvableLevels(6, { waitCapacity: 2 })) {
-      const game = new Game(asTest(lv));
-      playByFrames(game, 16, following(lv.witness));
-      for (const id of game.session.carIds()) expect([1, 2, 3]).toContain(game.session.car(id).dock);
+  test("docks 0–4 are open, dock 5 only after the sixth-dock item; A2 picks among the open ones", () => {
+    const game = new Game(level(["ab"], [["a1"], ["b1"]]));
+    expect(game.session.open).toEqual([true, true, true, true, true, false]);
+    expect(game.usableDocks()).toBe(5);
+    for (const lv of solvableLevels(6)) {
+      const played = new Game(asTest(lv));
+      playByFrames(played, 16, following(lv.witness));
+      for (const id of played.session.carIds()) expect([0, 1, 2, 3, 4]).toContain(played.session.car(id).dock);
     }
   });
 
-  test("being stuck counts waitCap as not dispatchable: reaction time, then revive or fail", () => {
-    // 一列 r1 r1 r1 b1、上限 1：发出 0-0 后 0-1 会超上限，卡住；重排与第六车位有用，所以先进反应时间。
-    const game = new Game(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1));
-    game.send({ k: "tapCar", id: "0-0" });
-    game.step();
+  test("being stuck with every dock held: reaction time, then revive or fail", () => {
+    const game = new Game(FULL);
+    tapAll(game, FIVE);
     while (game.state === "playing") game.step();
     expect(game.state).toBe("reaction");
     expect(game.session.isStuck()).toBe(true);
-    expect(game.tapRefusal("0-1")).toBe("waitCap");
+    expect(game.tapRefusal("0-5")).toBe("noDock");
     const entered = game.tick;
     while (game.state === "reaction") game.step();
     // 进入当刻的那一 tick 也计时（D2 onTick：第 3 步进入、第 4 步推进时钟）。
@@ -238,10 +240,10 @@ describe("wait capacity in the player", () => {
   });
 
   test("the reaction clock stops while an item animation plays (shuffle)", () => {
-    const game = new Game(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1));
-    game.send({ k: "tapCar", id: "0-0" });
-    game.step();
+    const game = new Game(FULL);
+    tapAll(game, FIVE);
     while (game.state === "playing") game.step();
+    expect(game.state).toBe("reaction");
     for (let i = 0; i < 10; i++) game.step();
     const left = game.reactionLeft;
     game.send({ k: "tool", tool: "shuffle" });
@@ -254,8 +256,8 @@ describe("wait capacity in the player", () => {
   });
 
   test("giving up at the revive prompt fails the attempt and reports it once", () => {
-    const game = new Game(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1));
-    game.send({ k: "tapCar", id: "0-0" });
+    const game = new Game(FULL);
+    tapAll(game, FIVE);
     while (game.state !== "revive") game.step();
     game.drainEvents();
     game.send({ k: "giveUp" });
@@ -263,34 +265,28 @@ describe("wait capacity in the player", () => {
     game.step();
     expect(game.state).toBe("failed");
     expect(game.drainEvents()).toEqual([
-      { name: "level_failed", data: { dispatched: 1, ticks: game.tick, revives: 0 } },
+      { name: "level_failed", data: { dispatched: 5, ticks: game.tick, revives: 0 } },
     ]);
   });
 
-  test("the sixth dock opens after its show: N and the cap +1, the nearest locked dock (or dock 5)", () => {
-    for (const cap of [1, 2, 3, 4]) {
-      const game = new Game(level(["ab"], [["a1"], ["b1"]], cap));
-      const expectedDock = sixthDock(game.session.open);
-      game.send({ k: "tool", tool: "sixth" });
-      game.step();
-      expect(game.toolsLeft("sixth")).toBe(0);
-      expect(game.usableDocks()).toBe(cap + 1);
-      for (let i = 0; i < TIMING.sixthTicks; i++) game.step();
-      expect(game.usableDocks()).toBe(cap + 2);
-      expect(game.session.waitCapacity).toBe(cap + 1);
-      expect(game.session.open[expectedDock]).toBe(true);
-      game.send({ k: "tool", tool: "sixth" });
-      game.step();
-      expect(game.feedback).toMatchObject({ kind: "used", tool: "sixth" });
-    }
-    expect(sixthDock([false, true, true, true, false, false])).toBe(0);
-    expect(sixthDock([true, true, true, true, true, false])).toBe(5);
+  test("the sixth dock opens dock 5 after its show: 5 usable docks become 6", () => {
+    const game = new Game(level(["ab"], [["a1"], ["b1"]]));
+    game.send({ k: "tool", tool: "sixth" });
+    game.step();
+    expect(game.toolsLeft("sixth")).toBe(0);
+    expect(game.usableDocks()).toBe(5);
+    for (let i = 0; i < TIMING.sixthTicks; i++) game.step();
+    expect(game.usableDocks()).toBe(6);
+    expect(game.session.open).toEqual([true, true, true, true, true, true]);
+    game.send({ k: "tool", tool: "sixth" });
+    game.step();
+    expect(game.feedback).toMatchObject({ kind: "used", tool: "sixth" });
   });
 
   test("in the reaction time the sixth dock is only granted when it helps (D2 input table)", () => {
     // 领不领由会话的 sixthHelps 判定；有用时开放，没用时给「用不上」反馈。
-    const game = new Game(level(["r", "r", "r", "b"], [["r1", "r1", "r1", "b1"]], 1));
-    game.send({ k: "tapCar", id: "0-0" });
+    const game = new Game(FULL);
+    tapAll(game, FIVE);
     while (game.state === "playing") game.step();
     expect(game.state).toBe("reaction");
     const helps = game.session.sixthHelps();

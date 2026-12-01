@@ -4,22 +4,32 @@
 // 车位编号、车 id、已离场的车、动画阶段都不进状态（D2-47）：结算只取决于被接受的发车顺序。
 //
 // dispatch(col)：列 col 的队首车追加到等待车末尾 → A3 循环（每锁一颗都从最先发出的车重找）→ 坐满的车离开。
-// 合法 = 列非空、发车前等待车 < docks，且结算后等待车 ≤ waitCapacity（B2-0002 §5 的 canDispatch 的结算部分）。
+// 合法 = 列非空、发车前等待车 < docks（空车位数 ≥ 发车组大小，B2-0002 §2 的 canDispatch 的结算部分）。v2 没有等待
+// 上限（B2-0002 结论）：车位压力是指标，求解器改车位数 D 度量（B2-0009 §1）。
+// 机制门槛（冰冻、双车发车组、隧道）属 P2：带机制字段的车队在构造核心时即抛错，不静默当普通车结算。
 // A1 的步数用增量距离场：空格到出口的 BFS 距离，锁定让格子变空时只减不增，局部松弛（B2-0007 §1）。
+//
+// A3 增量锁定（P1.5）：每色一个最小堆，放「走得出去的未锁定珠子」，键 = (步数, −行, 列) 编成一个整数，与逐色全扫的
+// 取法逐值相同。一次结算内距离只减不增，珠子步数也只减不增：格子变空或距离下降时只更新它四邻的珠子并压入新键，旧键
+// 留在堆里，取堆顶时按「已锁定或步数已变」丢弃（惰性删除）。结算开头的「占用 → 距离场 → 各色堆」只取决于占用位集，
+// 按占用位集缓存一份：求解器展开同一局面的各列、会话先判可发再发车时，都直接从缓存恢复，不重算全图 BFS。
+// 参照实现（每锁一颗全色扫描）留在测试目录，对拍测试要求逐步一致。
 //
 // 热路径零分配：调用方给出源与目标缓冲区及偏移（求解器用按深度划分的大缓冲区）。
 
 import { exitDock } from "./algorithms.ts";
 import type { Board } from "./board.ts";
 
+/** 玩家看得见的排数（B2-0002 §2：每列位置 0、1）。 */
+export const VISIBLE_ROWS = 2;
+/** 可见键里各列剩余车数截到几（两步前瞻只需知道 0、1、2、≥ 3，B2-0009 §3.1）。 */
+export const VISIBLE_REMAINING = 3;
+
 export interface CoreOptions {
-  /** 发车前要求等待车 < docks（求解与见证用 5；会话用本关可用车位数）。 */
+  /** 车位数 D：发车前要求等待车 < D（见证与难度口径用 5；车位压力逐个 D 求解；会话用本次尝试开放的车位数）。 */
   readonly docks: number;
-  /** 结算后等待车（停靠中未坐满）的上限。 */
-  readonly waitCapacity: number;
   /**
-   * 等待车槽位数，默认 min(docks, waitCapacity)（合法动作之后等待车不会更多，状态最短）。会话固定给 6，
-   * 开第六车位换核心时状态布局不变。
+   * 等待车槽位数，默认 docks（合法动作之后等待车不会更多，状态最短）。会话固定给 6，开第六车位换核心时状态布局不变。
    */
   readonly slots?: number;
 }
@@ -42,8 +52,7 @@ export interface Route {
 export class RuleCore {
   readonly board: Board;
   readonly docks: number;
-  readonly waitCapacity: number;
-  /** 等待车槽位数 = min(docks, waitCapacity)：合法动作之后等待车不会更多。 */
+  /** 等待车槽位数（默认 = docks）：合法动作之后等待车不会更多。 */
   readonly slots: number;
   /** 状态字节数。 */
   readonly width: number;
@@ -54,27 +63,50 @@ export class RuleCore {
   private readonly offOcc: number;
   private readonly occBytes: number;
   private readonly lengths: Int32Array;
+  // 结算读的车队数组（默认就是 board 的；L3 确定化用 `useFleet` 换成同列长的另一份，B2-0009 §3.2）
+  private carColor: readonly Uint8Array[];
+  private carSeats: readonly Uint8Array[];
   // 结算用的临时区（一个核心同一时刻只做一次结算）
-  private readonly occ: Uint8Array;
-  private readonly dist: Int32Array;
+  private occ: Uint8Array;
+  private dist: Int32Array;
   private readonly queue: Int32Array;
   private readonly wc: Uint8Array;
   private readonly wf: Uint8Array;
   private readonly probe: Uint8Array;
+  // A3 增量锁定：珠子格的当前步数（未锁定且走得出去时有效，否则 -1）、各色堆（一个池里按色分段）、本次结算锁定的格
+  private readonly cellBead: Int32Array;
+  private readonly rankOf: Int32Array;
+  private readonly cellOfRank: Int32Array;
+  private steps: Int32Array;
+  private heap: Int32Array;
+  private readonly heapBase: Int32Array;
+  private readonly heapCap: Int32Array;
+  private heapSize: Int32Array;
+  private readonly locked: Int32Array;
+  private lockedCount = 0;
+  // 按占用位集缓存的结算起点（占用、距离场、步数、各色堆）
+  private readonly cacheKey: Uint8Array;
+  private cacheValid = false;
+  private cacheOcc: Uint8Array;
+  private cacheDist: Int32Array;
+  private cacheSteps: Int32Array;
+  private cacheHeap: Int32Array;
+  private cacheHeapSize: Int32Array;
 
   constructor(board: Board, options: CoreOptions) {
-    const { docks, waitCapacity } = options;
-    if (!Number.isSafeInteger(docks) || docks < 1) throw new RangeError(`docks must be ≥ 1, got ${docks}`);
-    if (!Number.isSafeInteger(waitCapacity) || waitCapacity < 1)
-      throw new RangeError(`waitCapacity must be ≥ 1, got ${waitCapacity}`);
+    const { docks } = options;
+    if (!Number.isSafeInteger(docks) || docks < 1 || docks > 255)
+      throw new RangeError(`docks must be 1–255, got ${docks}`);
+    if (board.mechanisms) throw new Error("mechanisms are not implemented yet (P2): the core settles plain cars only");
     this.board = board;
     this.docks = docks;
-    this.waitCapacity = waitCapacity;
-    this.slots = options.slots ?? Math.min(docks, waitCapacity);
-    if (!Number.isSafeInteger(this.slots) || this.slots < Math.min(docks, waitCapacity))
-      throw new RangeError(`slots ${this.slots} is fewer than min(docks, waitCapacity)`);
+    this.slots = options.slots ?? docks;
+    if (!Number.isSafeInteger(this.slots) || this.slots < docks || this.slots > 255)
+      throw new RangeError(`slots ${this.slots} must be docks–255`);
     this.columns = board.columns.length;
     this.lengths = Int32Array.from(board.columns, (column) => column.length);
+    this.carColor = board.carColor;
+    this.carSeats = board.carSeats;
     const longest = Math.max(...this.lengths);
     if (longest > 0xffff) throw new RangeError("a column longer than 65535 cars");
     this.ptrBytes = longest > 0xff ? 2 : 1;
@@ -90,6 +122,38 @@ export class RuleCore {
     this.wc = new Uint8Array(Math.max(docks, this.slots) + 1);
     this.wf = new Uint8Array(Math.max(docks, this.slots) + 1);
     this.probe = new Uint8Array(this.width);
+    const g = board.geometry;
+    this.cellBead = new Int32Array(cells).fill(-1);
+    for (let j = 0; j < g.beads; j++) this.cellBead[g.beadCell[j] as number] = j;
+    // 键的后半段：(−行, 列) 的序号，(H−1−r)·W + c，越小越优先。
+    this.rankOf = new Int32Array(cells);
+    this.cellOfRank = new Int32Array(cells);
+    for (let cell = 0; cell < cells; cell++) {
+      const rank = (g.height - 1 - (g.cellRow[cell] as number)) * g.width + (g.cellCol[cell] as number);
+      this.rankOf[cell] = rank;
+      this.cellOfRank[rank] = cell;
+    }
+    this.steps = new Int32Array(cells).fill(-1);
+    const colors = g.colorKeys.length;
+    this.heapBase = new Int32Array(colors);
+    this.heapCap = new Int32Array(colors);
+    this.heapSize = new Int32Array(colors);
+    let total = 0;
+    for (let c = 0; c < colors; c++) {
+      this.heapBase[c] = total;
+      // 初始至多该色珠子数个键；同一结算内的降步再压入，满了就按当前步数重建（重建后 ≤ 珠子数）。
+      const cap = 2 * (g.beadsByColor[c] as Int32Array).length + 4;
+      this.heapCap[c] = cap;
+      total += cap;
+    }
+    this.heap = new Int32Array(total);
+    this.locked = new Int32Array(Math.max(1, g.beads));
+    this.cacheKey = new Uint8Array(this.occBytes);
+    this.cacheOcc = new Uint8Array(cells);
+    this.cacheDist = new Int32Array(cells);
+    this.cacheSteps = new Int32Array(cells);
+    this.cacheHeap = new Int32Array(total);
+    this.cacheHeapSize = new Int32Array(colors);
   }
 
   /** 开局状态：全部豆子未锁定，没有车发出。 */
@@ -106,6 +170,70 @@ export class RuleCore {
   pointer(s: Uint8Array, so: number, k: number): number {
     if (this.ptrBytes === 1) return s[so + k] as number;
     return (s[so + 2 * k] as number) | ((s[so + 2 * k + 1] as number) << 8);
+  }
+
+  /**
+   * 与车队长度无关的键（跨评估复用胜负表用）：状态原样复制到 `dst`，只把各列指针换成剩余车数（字节宽度不变）。两关
+   * 各列「剩余的那段车」相同时，同一个键表示同一个局面、胜负相同（结算只取决于占用、等待车与各列剩余的车）。
+   */
+  suffixKey(s: Uint8Array, so: number, dst: Uint8Array): void {
+    for (let i = 0; i < this.width; i++) dst[i] = s[so + i] as number;
+    for (let k = 0; k < this.columns; k++) this.bumpPointer(dst, 0, k, this.remaining(s, so, k));
+  }
+
+  /** 键 `key`（`suffixKey` 写出的）里列 k 剩余的车数。 */
+  keyRemaining(key: Uint8Array, k: number): number {
+    return this.pointer(key, 0, k);
+  }
+
+  /**
+   * 换结算读的车队数组（L3 确定化，B2-0009 §3.2）：各列车数必须不变，状态编码因此不变；只改「列 k 第 i 辆是什么颜色、
+   * 几个座位」。调用方拥有这两份数组，之后改它们的内容即改结算（不复制）。
+   */
+  useFleet(colors: readonly Uint8Array[], seats: readonly Uint8Array[]): void {
+    if (colors.length !== this.columns || seats.length !== this.columns)
+      throw new RangeError("useFleet: the column count changed");
+    for (let k = 0; k < this.columns; k++)
+      if ((colors[k] as Uint8Array).length !== this.lengths[k] || (seats[k] as Uint8Array).length !== this.lengths[k])
+        throw new RangeError(`useFleet: column ${k} changed its length`);
+    this.carColor = colors;
+    this.carSeats = seats;
+  }
+
+  /** 列 k 第 `index` 辆车（开局序号）的颜色编号与座位。 */
+  carAt(k: number, index: number): { readonly color: number; readonly seats: number } {
+    return {
+      color: (this.carColor[k] as Uint8Array)[index] as number,
+      seats: (this.carSeats[k] as Uint8Array)[index] as number,
+    };
+  }
+
+  /** 可见键的字节数（`visibleKey`）。 */
+  get visibleWidth(): number {
+    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 2 * VISIBLE_ROWS);
+  }
+
+  /**
+   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、各列位置
+   * 0、1 的车（颜色、座位；没有车写 0xff）。位置 ≥ 2 的车不进键（只知道有车，剩余车数已截到 3）。P2 的机制可见字段
+   * （神秘、被遮的车颜色未知、冰冻数字……）随机制结算一起加进这里。
+   */
+  visibleKey(s: Uint8Array, so: number, dst: Uint8Array, d0: number): void {
+    let at = d0;
+    for (let b = 0; b < this.occBytes; b++) dst[at++] = s[so + this.offOcc + b] as number;
+    const waiting = s[so + this.offCount] as number;
+    dst[at++] = waiting;
+    for (let i = 0; i < 2 * this.slots; i++) dst[at++] = i < 2 * waiting ? (s[so + this.offWait + i] as number) : 0;
+    for (let k = 0; k < this.columns; k++) {
+      const ptr = this.pointer(s, so, k);
+      const left = (this.lengths[k] as number) - ptr;
+      dst[at++] = Math.min(left, VISIBLE_REMAINING);
+      for (let p = 0; p < VISIBLE_ROWS; p++) {
+        const has = p < left;
+        dst[at++] = has ? ((this.carColor[k] as Uint8Array)[ptr + p] as number) : 0xff;
+        dst[at++] = has ? ((this.carSeats[k] as Uint8Array)[ptr + p] as number) : 0xff;
+      }
+    }
   }
 
   /** 列 k 剩余的车数。 */
@@ -167,19 +295,18 @@ export class RuleCore {
       wc[i] = src[so + this.offWait + 2 * i] as number;
       wf[i] = src[so + this.offWait + 2 * i + 1] as number;
     }
-    wc[waiting] = (this.board.carColor[col] as Uint8Array)[ptr] as number;
-    wf[waiting] = (this.board.carSeats[col] as Uint8Array)[ptr] as number;
-    this.unpack(src, so);
-    this.spread();
+    wc[waiting] = (this.carColor[col] as Uint8Array)[ptr] as number;
+    wf[waiting] = (this.carSeats[col] as Uint8Array)[ptr] as number;
+    this.prepare(src, so);
+    this.lockedCount = 0;
     const locks = this.lockNormal(waiting + 1, sink);
     const left = this.compact(waiting + 1);
-    if (left > this.waitCapacity) return -1;
     this.write(src, so, dst, d0, left);
     this.bumpPointer(dst, d0, col, ptr + 1);
     return locks;
   }
 
-  /** 列 col 此刻能否发车（结算部分：非空、等待车 < docks、结算后不超上限）。 */
+  /** 列 col 此刻能否发车（结算部分：非空、等待车 < docks）。 */
   canDispatch(s: Uint8Array, so: number, col: number): boolean {
     return this.dispatchInto(s, so, col, this.probe, 0) >= 0;
   }
@@ -192,7 +319,7 @@ export class RuleCore {
 
   /**
    * 复活（D2-11、D2:206-210）：等待车中按发车先后取前 `cars` 辆，不受阻挡锁满（同色未锁定豆子按 (H−1−r, −r, c)
-   * 取最小，即最靠下、再靠左）；再对全部等待车正常锁一遍；坐满的离开。不受等待上限约束（B2-0002 §5）。
+   * 取最小，即最靠下、再靠左）；再对全部等待车正常锁一遍；坐满的离开。
    */
   revive(s: Uint8Array, cars: number, sink?: LockSink): { state: Uint8Array; locks: number } {
     const waiting = s[this.offCount] as number;
@@ -202,8 +329,9 @@ export class RuleCore {
       wf[i] = s[this.offWait + 2 * i + 1] as number;
     }
     this.unpack(s, 0);
+    this.lockedCount = 0;
     let locks = this.lockUnblocked(Math.min(cars, waiting), sink);
-    this.spread();
+    this.spreadFrontier();
     locks += this.lockNormal(waiting, sink);
     const left = this.compact(waiting);
     const t = new Uint8Array(this.width);
@@ -217,6 +345,50 @@ export class RuleCore {
   load(s: Uint8Array, so: number): void {
     this.unpack(s, so);
     this.spread();
+  }
+
+  /**
+   * 状态 s 里每色此刻走得出去（A1 可达）的未锁定珠子数（按颜色编号）。盲发、可见贪心与剥层特征用它判「有客可接」。
+   */
+  reachableByColor(s: Uint8Array, so: number): Int32Array {
+    this.unpack(s, so);
+    this.spread();
+    const g = this.board.geometry;
+    const out = new Int32Array(g.colorKeys.length);
+    for (let color = 0; color < out.length; color++) {
+      const list = g.beadsByColor[color] as Int32Array;
+      let n = 0;
+      for (let j = 0; j < list.length; j++) {
+        const cell = list[j] as number;
+        if (this.occ[cell] !== 0 && this.beadSteps(cell) >= 0) n++;
+      }
+      out[color] = n;
+    }
+    return out;
+  }
+
+  /** 状态 s 里此刻走得出去的未锁定珠子格：`out[cell] = 1`，其余 0（`out` 长度 = 格数）。 */
+  reachableCells(s: Uint8Array, so: number, out: Uint8Array): void {
+    this.unpack(s, so);
+    this.spread();
+    out.fill(0);
+    const { beadCell } = this.board.geometry;
+    for (let j = 0; j < beadCell.length; j++) {
+      const cell = beadCell[j] as number;
+      if (this.occ[cell] !== 0 && this.beadSteps(cell) >= 0) out[cell] = 1;
+    }
+  }
+
+  /** 列 k 队首车的颜色编号；列已发完为 -1。 */
+  frontColor(s: Uint8Array, so: number, k: number): number {
+    const ptr = this.pointer(s, so, k);
+    return ptr < (this.lengths[k] as number) ? ((this.carColor[k] as Uint8Array)[ptr] as number) : -1;
+  }
+
+  /** 列 k 第 `offset` 辆还在列里的车（0 = 队首）的颜色编号；没有为 -1。 */
+  queuedColor(s: Uint8Array, so: number, k: number, offset: number): number {
+    const at = this.pointer(s, so, k) + offset;
+    return at < (this.lengths[k] as number) ? ((this.carColor[k] as Uint8Array)[at] as number) : -1;
   }
 
   /** 格子此刻在规则上是否为空（空格或已锁定）。 */
@@ -286,12 +458,200 @@ export class RuleCore {
 
   // ---- 内部 ----------------------------------------------------------------------------------------------------
 
+  /** 结算起点：占用 → 距离场 → 各色堆；占用位集与缓存相同则直接恢复。 */
+  private prepare(s: Uint8Array, so: number): void {
+    const base = so + this.offOcc;
+    const key = this.cacheKey;
+    if (this.cacheValid) {
+      // 与缓存相同 → 直接恢复；是缓存的子集（只多锁了几颗珠子，深度优先往下走时的常态）→ 在缓存上逐颗打开这些
+      // 珠子推进缓存（距离只减不增，逐颗松弛与重做 BFS 结果相同），再恢复；否则重算。
+      let subset = true;
+      let removed = 0;
+      for (let b = 0; b < this.occBytes; b++) {
+        const c = key[b] as number;
+        const n = s[base + b] as number;
+        if ((n & ~c) !== 0) {
+          subset = false;
+          break;
+        }
+        let d = c & ~n;
+        while (d !== 0) {
+          d &= d - 1;
+          removed++;
+        }
+      }
+      if (subset && removed <= RuleCore.ADVANCE_LIMIT) {
+        if (removed > 0) this.advanceCache(s, base);
+        this.restore();
+        return;
+      }
+    }
+    this.unpack(s, so);
+    this.spreadFrontier();
+    for (let b = 0; b < this.occBytes; b++) key[b] = s[base + b] as number;
+    this.cacheOcc.set(this.occ);
+    this.cacheDist.set(this.dist);
+    this.cacheSteps.set(this.steps);
+    const colors = this.heapSize.length;
+    for (let c = 0; c < colors; c++) {
+      const start = this.heapBase[c] as number;
+      const n = this.heapSize[c] as number;
+      this.cacheHeap.set(this.heap.subarray(start, start + n), start);
+    }
+    this.cacheHeapSize.set(this.heapSize);
+    this.cacheValid = true;
+  }
+
+  /** 缓存推进时最多逐颗打开的珠子数；更多就重算全图 BFS。 */
+  private static readonly ADVANCE_LIMIT = 256;
+
+  /** 工作区 ← 缓存（结算起点）。 */
+  private restore(): void {
+    this.occ.set(this.cacheOcc);
+    this.dist.set(this.cacheDist);
+    this.steps.set(this.cacheSteps);
+    const colors = this.heapSize.length;
+    for (let c = 0; c < colors; c++) {
+      const start = this.heapBase[c] as number;
+      const n = this.cacheHeapSize[c] as number;
+      this.heap.set(this.cacheHeap.subarray(start, start + n), start);
+    }
+    this.heapSize.set(this.cacheHeapSize);
+  }
+
+  /** 工作区与缓存互换（缓存推进时让松弛直接作用在缓存上，省一次复制）。 */
+  private swapCache(): void {
+    [this.occ, this.cacheOcc] = [this.cacheOcc, this.occ];
+    [this.dist, this.cacheDist] = [this.cacheDist, this.dist];
+    [this.steps, this.cacheSteps] = [this.cacheSteps, this.steps];
+    [this.heap, this.cacheHeap] = [this.cacheHeap, this.heap];
+    [this.heapSize, this.cacheHeapSize] = [this.cacheHeapSize, this.heapSize];
+  }
+
+  /** 缓存的占用去掉 `s` 里已锁定的珠子：逐颗打开并松弛，缓存键换成 `s` 的占用位集。 */
+  private advanceCache(s: Uint8Array, base: number): void {
+    const key = this.cacheKey;
+    const { beadCell } = this.board.geometry;
+    this.swapCache();
+    for (let b = 0; b < this.occBytes; b++) {
+      const n = s[base + b] as number;
+      let d = (key[b] as number) & ~n;
+      while (d !== 0) {
+        const bit = 31 - Math.clz32(d & -d);
+        d &= d - 1;
+        const cell = beadCell[b * 8 + bit] as number;
+        this.occ[cell] = 0;
+        this.opened(cell);
+      }
+      key[b] = n;
+    }
+    this.swapCache();
+  }
+
+  /**
+   * 结算起点的全图 BFS 连同各色堆：底行未锁定珠子步数 0；BFS 按距离从小到大出队，空格出队时给四邻珠子
+   * 定步数（第一次碰到即最小值，即 `beadSteps`），于是每颗走得出去的珠子恰好压堆一次，不再逐珠重算。
+   */
+  private spreadFrontier(): void {
+    const g = this.board.geometry;
+    const { occ, dist, queue, steps } = this;
+    dist.fill(-1);
+    steps.fill(-1);
+    this.heapSize.fill(0);
+    let tail = 0;
+    const base = (g.height - 1) * g.width;
+    for (let c = 0; c < g.width; c++) {
+      const cell = base + c;
+      if (occ[cell] === 0) {
+        dist[cell] = 0;
+        queue[tail++] = cell;
+      } else {
+        steps[cell] = 0;
+        this.push(g.cellColor[cell] as number, this.rankOf[cell] as number);
+      }
+    }
+    const nb = g.neighbors;
+    for (let head = 0; head < tail; head++) {
+      const at = queue[head] as number;
+      const d = (dist[at] as number) + 1;
+      for (let k = 0; k < 4; k++) {
+        const n = nb[at * 4 + k] as number;
+        if (n < 0) continue;
+        if (occ[n] !== 0) this.reach(n, d);
+        else if (dist[n] === -1) {
+          dist[n] = d;
+          queue[tail++] = n;
+        }
+      }
+    }
+  }
+
+  private push(color: number, key: number): void {
+    const base = this.heapBase[color] as number;
+    let i = this.heapSize[color] as number;
+    if (i === (this.heapCap[color] as number)) {
+      this.rebuild(color);
+      i = this.heapSize[color] as number;
+    }
+    const h = this.heap;
+    this.heapSize[color] = i + 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      const pk = h[base + parent] as number;
+      if (pk <= key) break;
+      h[base + i] = pk;
+      i = parent;
+    }
+    h[base + i] = key;
+  }
+
+  private pop(color: number): void {
+    const base = this.heapBase[color] as number;
+    const n = (this.heapSize[color] as number) - 1;
+    this.heapSize[color] = n;
+    if (n === 0) return;
+    const h = this.heap;
+    const key = h[base + n] as number;
+    let i = 0;
+    for (;;) {
+      let child = 2 * i + 1;
+      if (child >= n) break;
+      if (child + 1 < n && (h[base + child + 1] as number) < (h[base + child] as number)) child++;
+      const ck = h[base + child] as number;
+      if (ck >= key) break;
+      h[base + i] = ck;
+      i = child;
+    }
+    h[base + i] = key;
+  }
+
+  /** 堆满：只按当前步数重建（丢掉全部过期键）。 */
+  private rebuild(color: number): void {
+    const g = this.board.geometry;
+    const list = g.beadsByColor[color] as Int32Array;
+    this.heapSize[color] = 0;
+    for (let j = 0; j < list.length; j++) {
+      const cell = list[j] as number;
+      if (this.occ[cell] === 0) continue;
+      const st = this.steps[cell] as number;
+      if (st >= 0) this.push(color, st * g.cells + (this.rankOf[cell] as number));
+    }
+  }
+
   private unpack(s: Uint8Array, so: number): void {
     const { beadCell } = this.board.geometry;
     const occ = this.occ;
     const base = so + this.offOcc;
     for (let j = 0; j < beadCell.length; j++)
       occ[beadCell[j] as number] = ((s[base + (j >> 3)] as number) >> (j & 7)) & 1;
+  }
+
+  /** 未锁定珠子 b 有一个距离为 d − 1 的空邻格：步数更小就更新并压入新键。 */
+  private reach(b: number, d: number): void {
+    const st = this.steps[b] as number;
+    if (st >= 0 && st <= d) return;
+    this.steps[b] = d;
+    this.push(this.board.geometry.cellColor[b] as number, d * this.board.geometry.cells + (this.rankOf[b] as number));
   }
 
   /** 全图 BFS：空格到出口（底行空格为 0）的距离，-1 为不可达。 */
@@ -319,7 +679,7 @@ export class RuleCore {
     }
   }
 
-  /** 豆子格 `at` 刚变空：给它定距离并向外松弛（距离只减不增）。 */
+  /** 豆子格 `at` 刚变空：给它定距离并向外松弛（距离只减不增）；距离定下或下降的格子出队时更新四邻珠子的步数。 */
   private opened(at: number): void {
     const g = this.board.geometry;
     const { occ, dist, queue } = this;
@@ -335,7 +695,11 @@ export class RuleCore {
       const d = (dist[x] as number) + 1;
       for (let k = 0; k < 4; k++) {
         const n = nb[x * 4 + k] as number;
-        if (n < 0 || occ[n] !== 0) continue;
+        if (n < 0) continue;
+        if (occ[n] !== 0) {
+          this.reach(n, d);
+          continue;
+        }
         if (dist[n] !== -1 && (dist[n] as number) <= d) continue;
         dist[n] = d;
         queue[tail++] = n;
@@ -343,30 +707,21 @@ export class RuleCore {
     }
   }
 
-  /** A3 候选：颜色 `color` 的未锁定、走得出去的豆子中 (步数, −行, 列) 最小者，没有为 -1。 */
+  /**
+   * A3 候选：颜色 `color` 的未锁定、走得出去的豆子中 (步数, −行, 列) 最小者，没有为 -1。取本色堆顶，已锁定或步数
+   * 已变（过期）的键弹掉。
+   */
   private best(color: number): number {
-    const g = this.board.geometry;
-    const list = g.beadsByColor[color] as Int32Array;
-    const occ = this.occ;
-    let bi = -1;
-    let bs = 0;
-    let br = 0;
-    let bc = 0;
-    for (let j = 0; j < list.length; j++) {
-      const cell = list[j] as number;
-      if (occ[cell] === 0) continue;
-      const st = this.beadSteps(cell);
-      if (st < 0) continue;
-      const r = g.cellRow[cell] as number;
-      const c = g.cellCol[cell] as number;
-      if (bi < 0 || st < bs || (st === bs && (r > br || (r === br && c < bc)))) {
-        bi = cell;
-        bs = st;
-        br = r;
-        bc = c;
-      }
+    const cells = this.board.geometry.cells;
+    const base = this.heapBase[color] as number;
+    while ((this.heapSize[color] as number) > 0) {
+      const key = this.heap[base] as number;
+      const st = Math.floor(key / cells);
+      const cell = this.cellOfRank[key - st * cells] as number;
+      if (this.occ[cell] !== 0 && this.steps[cell] === st) return cell;
+      this.pop(color);
     }
-    return bi;
+    return -1;
   }
 
   /** A3 锁定循环：每锁一颗都从最先发出的车重找；返回锁定数。 */
@@ -380,6 +735,7 @@ export class RuleCore {
         const cell = this.best(wc[i] as number);
         if (cell < 0) continue;
         occ[cell] = 0;
+        this.locked[this.lockedCount++] = cell;
         wf[i] = (wf[i] as number) - 1;
         locks++;
         sink?.lock(i, cell, false);
@@ -415,6 +771,7 @@ export class RuleCore {
         }
         if (bi < 0) continue;
         occ[bi] = 0;
+        this.locked[this.lockedCount++] = bi;
         wf[i] = (wf[i] as number) - 1;
         locks++;
         sink?.lock(i, bi, true);
@@ -438,7 +795,7 @@ export class RuleCore {
     return m;
   }
 
-  /** 写出新状态：指针照抄、等待车与占用来自临时区。 */
+  /** 写出新状态：指针照抄、等待车来自临时区，占用 = 源占用去掉本次锁定的珠子。 */
   private write(src: Uint8Array, so: number, dst: Uint8Array, d0: number, waiting: number): void {
     for (let i = 0; i < this.offCount; i++) dst[d0 + i] = src[so + i] as number;
     dst[d0 + this.offCount] = waiting;
@@ -447,11 +804,12 @@ export class RuleCore {
       dst[d0 + this.offWait + 2 * i + 1] = i < waiting ? (this.wf[i] as number) : 0;
     }
     const base = d0 + this.offOcc;
-    for (let b = 0; b < this.occBytes; b++) dst[base + b] = 0;
-    const { beadCell } = this.board.geometry;
-    const occ = this.occ;
-    for (let j = 0; j < beadCell.length; j++)
-      if (occ[beadCell[j] as number] !== 0) dst[base + (j >> 3)] = (dst[base + (j >> 3)] as number) | (1 << (j & 7));
+    const from = so + this.offOcc;
+    for (let b = 0; b < this.occBytes; b++) dst[base + b] = src[from + b] as number;
+    for (let i = 0; i < this.lockedCount; i++) {
+      const j = this.cellBead[this.locked[i] as number] as number;
+      dst[base + (j >> 3)] = (dst[base + (j >> 3)] as number) & ~(1 << (j & 7));
+    }
   }
 
   private bumpPointer(dst: Uint8Array, d0: number, col: number, value: number): void {

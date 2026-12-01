@@ -1,0 +1,58 @@
+// 画作阶段看的预设尺寸（B2-0005 §2）：格数、颜色区间与 Smax 都取自共用的 `SIZE_PRESETS`（唯一来源，出关也读它），
+// 这里只补画作独有的两项：构图（17×18 单主体留空，其余铺满场景，由预设的 `fill` 推出）与生图画布。颜色区间的上限进
+// 提示词（P = 上限）并作画作阶段的合并停止值；下限是「颜色不足」的拒收线，也是出关取 N 的尺寸下限（R31）。Smax 在
+// 画作阶段只用于属性 `accent_colors` 与特征（按预设默认 Smax，S4）。
+import { SIZE_PRESETS, type SizeKey, type SizePreset } from "../../shared/sizes.ts";
+
+/** 构图：`SUBJECT` 单主体留空（去背景、裁主体），`SCENE` 铺满场景（不去背景、取中心）。 */
+export type Composition = "SUBJECT" | "SCENE";
+
+export interface ArtSize {
+  /** 预设键，如 `s17x18`。 */
+  readonly key: SizeKey;
+  /** 中文名，如「17×18」。 */
+  readonly title: string;
+  readonly width: number;
+  readonly height: number;
+  readonly composition: Composition;
+  /** 生图画布（`images.generate` 的 `size`）。 */
+  readonly canvas: "1024x1024" | "1024x1536";
+  /** 颜色区间：上限进提示词并作画作阶段的合并停止值；低于下限拒收「颜色不足」。 */
+  readonly colors: { readonly min: number; readonly max: number };
+  /** 单车座位上限的预设默认值（R1、R26）。 */
+  readonly smax: number;
+}
+
+/** 生图画布按预设的宽高比：只有 38×52 用竖版。 */
+const CANVAS: Readonly<Record<SizeKey, ArtSize["canvas"]>> = {
+  s17x18: "1024x1024",
+  s24x28: "1024x1024",
+  s30x32: "1024x1024",
+  s38x42: "1024x1024",
+  s38x52: "1024x1536",
+};
+
+const artSizeOf = (preset: SizePreset): ArtSize => ({
+  key: preset.key,
+  title: `${preset.width}×${preset.height}`,
+  width: preset.width,
+  height: preset.height,
+  composition: preset.fill === "sparse" ? "SUBJECT" : "SCENE",
+  canvas: CANVAS[preset.key],
+  colors: preset.colors,
+  smax: preset.seatCap,
+});
+
+/** 五个预设，从小到大。 */
+export const ART_SIZES: readonly ArtSize[] = SIZE_PRESETS.map(artSizeOf);
+
+/** 预设键 → 预设；未知键是调用方的错误（参数已按枚举校验）。 */
+export function artSizeByKey(key: string): ArtSize {
+  const found = ART_SIZES.find((s) => s.key === key);
+  if (found === undefined) throw new Error(`unknown artwork size ${key}`);
+  return found;
+}
+
+/** 预设的中文说明（参数选项与报告用）。 */
+export const artSizeTitle = (s: ArtSize): string =>
+  `${s.title}，${s.composition === "SUBJECT" ? "单主体留空" : "铺满场景"}，${s.colors.min}–${s.colors.max} 色`;

@@ -54,6 +54,7 @@ export const CARD = {
     attribute("power", "攻击", { type: "INTEGER", constraints: { min: 0, max: 20 }, source: "MEASURED", key: true }),
   ],
   title_attribute: "title",
+  summary_attributes: null,
   media: { content: ["text/plain"], report: null },
   sources: [],
   appearance: { icon: "STAR", color: "PURPLE" },
@@ -69,6 +70,7 @@ export const COMBO = {
     attribute("synergy", "协同", { type: "INTEGER", constraints: { min: 0, max: 60 }, source: "MEASURED", key: true }),
   ],
   title_attribute: "title",
+  summary_attributes: null,
   media: { content: ["text/plain"], report: [REPORT_TYPE] },
   sources: [
     { role: "lead", title: "主卡", product_id: "card", required: true, many: null },
@@ -94,6 +96,7 @@ export const DECK = {
     }),
   ],
   title_attribute: "title",
+  summary_attributes: null,
   media: { content: ["text/plain"], report: null },
   sources: [
     { role: "core", title: "核心组合", product_id: "combo", required: true, many: null },

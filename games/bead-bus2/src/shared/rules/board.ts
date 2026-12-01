@@ -1,12 +1,10 @@
 // 关卡的编译形态（B2-0007 §6）：画作格网与车队预先摊平成类型化数组，结算核心与求解器的热路径只读它们。
 // 颜色按键的字母序编号；豆子按行优先编号，状态的占用位集只给有珠格编号（空格永远可通行，不占位）。
 // 输入必须已经过读取器或 Job 合同校验；这里遇到不一致直接抛错（是调用方的缺陷）。
+import type { CarSpec } from "./car.ts";
+import { mechanismOf } from "./mechanisms.ts";
 
-/** 一辆车：颜色是画作调色板的单字母键，座位 1–12。车 id 由「列号-序号」推出，不存（B2-0003 §1）。 */
-export interface CarSpec {
-  readonly color: string;
-  readonly seats: number;
-}
+export type { CarSpec } from "./car.ts";
 
 /** 规则要用的关卡部分：格网与各列车队（从队首往后）。 */
 export interface Layout {
@@ -104,6 +102,8 @@ export class Board {
   readonly carColor: readonly Uint8Array[];
   readonly carSeats: readonly Uint8Array[];
   readonly cars: number;
+  /** 是否有车带机制字段（P1 的结算核心不接受，B2-0002 §3）。 */
+  readonly mechanisms: boolean;
 
   constructor(geometry: Geometry, columns: readonly (readonly CarSpec[])[]) {
     if (columns.length < 1) throw new RangeError("a level has at least one column");
@@ -118,6 +118,7 @@ export class Board {
       }),
     );
     this.cars = columns.reduce((sum, column) => sum + column.length, 0);
+    this.mechanisms = columns.some((column) => column.some((car) => mechanismOf(car) !== null));
   }
 
   static of(layout: Layout): Board {

@@ -1,6 +1,7 @@
-// 导出器 `bead-bus2.levels`（B2-0010）：已发布册的快照 → 逐格校验并收集全部问题；全部通过才输出清单、每关的发布
+// 导出器 `bead-bus2.levels`（B2-0013）：已发布册的快照 → 逐格校验并收集全部问题；全部通过才输出清单、每关的发布
 // 文件（不带见证）与规则核对向量（带见证，只给引擎移植方）。纯函数、确定：同一快照两次导出字节相同（键顺序、
-// 数字格式、文件顺序都固定）。
+// 数字格式、文件顺序都固定）。P1 只做到 `@2` 原件的最小适配（★ 属性核对、内嵌画作 = 来源画作现算合并到 N）；
+// 清单 `@2`、机制字段与先教后用等十项校验属 P3。
 import { createHash } from "node:crypto";
 import {
   type CurveDeclaration,
@@ -13,11 +14,13 @@ import {
   matchesRow,
   rangeMisses,
 } from "@erp4/sdk";
-import { type Level, type LevelFacts, levelFacts, readLevelText } from "../../shared/level/format.ts";
+import { type LevelFacts, levelFacts } from "../../shared/level/attributes.ts";
+import { type Level, readLevelText } from "../../shared/level/format.ts";
 import { PALETTE } from "../../shared/palette.ts";
 import { Session } from "../../shared/play/session.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
-import { LEVEL_FACT_NAMES } from "../level-content.ts";
+import { mergeToN } from "../art/merge.ts";
+import { factMismatches } from "../level-content.ts";
 
 export const MANIFEST_FORMAT = "bead-bus2-manifest@1";
 export const PUBLISHED_LEVEL_FORMAT = "bead-bus2-published-level@1";
@@ -52,7 +55,7 @@ interface Checked extends Entry {
   readonly fingerprint: string;
 }
 
-/** 发布文件：画作、各列车队、`level_seed` 与等待上限；不含见证（实现修订 3C：等待上限进发布文件）。 */
+/** 发布文件：画作、各列车队与 `level_seed`；不含见证（P1 不摆机制，机制字段随 P3 导出 `@2`）。 */
 function publishedLevel(level: Level, id: number): Uint8Array {
   return encoder.encode(
     JSON.stringify({
@@ -70,13 +73,12 @@ function publishedLevel(level: Level, id: number): Uint8Array {
       },
       columns: level.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats }))),
       level_seed: level.levelSeed,
-      wait_capacity: level.waitCapacity,
     }),
   );
 }
 
 /**
- * 规则核对向量：按关卡的等待上限沿见证逐步回放（归还即时），记录每步可点的列、各列位置 0、1 的可见车、点的列、
+ * 规则核对向量：按 5 个车位沿见证逐步回放（归还即时），记录每步可点的列、各列位置 0、1 的可见车、点的列、
  * 本步的锁定（`车id@行,列`）、累计发车数、等待车与是否获胜（ERP3 `rule-vector.ts` 的字段，去掉车位号）。
  */
 export function ruleVector(level: Level, id: number): Record<string, unknown> {
@@ -111,7 +113,7 @@ export function ruleVector(level: Level, id: number): Record<string, unknown> {
   return {
     format: RULE_VECTOR_FORMAT,
     id,
-    rules: { docks: 5, wait_capacity: level.waitCapacity, release: "IMMEDIATE" },
+    rules: { docks: 5, release: "IMMEDIATE" },
     witness: level.witness,
     steps,
   };
@@ -147,13 +149,8 @@ function checkEntry(
   }
   // 3. 件属性与原件一致。
   const facts: LevelFacts = levelFacts(read.level);
-  for (const name of LEVEL_FACT_NAMES)
-    if (entry.item.attributes[name] !== facts[name])
-      problems.push({
-        ...at,
-        code: "BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH",
-        message: `${label}：属性 ${name} 为 ${String(entry.item.attributes[name] ?? "空")}，原件实际为 ${facts[name]}`,
-      });
+  for (const mismatch of factMismatches(entry.item.attributes, facts))
+    problems.push({ ...at, code: "BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH", message: `${label}：${mismatch}` });
   // 4. 第 k 个关卡属于曲线第 k 行（档位匹配、量在行区间内）；不符的各条合成一条问题。
   const row = curveRowAt(curve, entry.number - 1);
   if (row === null)
@@ -178,7 +175,7 @@ function checkEntry(
         message: `${label}：不符合曲线第 ${entry.number} 行（${row.key}）：${misses.join("；")}`,
       });
   }
-  // 5. 内嵌画作与来源画作件逐格一致。
+  // 5. 内嵌画作与来源画作件按关卡颜色数 N 现算合并后逐格一致（R28：出关只合并、不存派生画作）。
   const source = entry.item.sources.find((s) => s.role === "artwork");
   const artwork = source === undefined ? undefined : snapshot.sources[source.item_id];
   if (artwork === undefined)
@@ -193,7 +190,7 @@ function checkEntry(
         message: `${label}：来源画作「${artwork.title}」读不出：${grid.problems.join("；")}`,
       });
     else {
-      const expected = artworkGridOf(grid.grid);
+      const expected = artworkGridOf(mergeToN(grid.grid, facts.colors).grid);
       const same =
         expected.width === embedded.width &&
         expected.height === embedded.height &&
@@ -303,8 +300,8 @@ export function exportLevels(snapshot: ExportSnapshot, curve: CurveDeclaration):
       item: `level:${short(c.item.sha256)}`,
       artwork: `artwork:${short((c.artwork as ExportSnapshotItem).sha256)}`,
       tier: c.item.grade,
-      curve_key: c.item.attributes.curve_key,
-      wait_capacity: c.level.waitCapacity,
+      size: c.item.attributes.size,
+      spec_key: c.item.attributes.spec_key,
       fingerprint: c.fingerprint,
     })),
   };

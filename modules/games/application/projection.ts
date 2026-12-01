@@ -41,6 +41,7 @@ export function productDeclarationView(product: ProductDeclaration): Omit<Produc
     description: product.description ?? null,
     attributes: product.attributes.map(attributeView),
     title_attribute: product.title_attribute,
+    summary_attributes: product.summary_attributes ? [...product.summary_attributes] : null,
     media: { content: [...product.media.content], report: product.media.report ? [...product.media.report] : null },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 32">
+<g data-obj="bg"><rect width="30" height="32" fill="#22327a"/></g>
+<g data-obj="moon"><circle cx="24" cy="5" r="2.5" fill="#f9d22b"/></g>
+<g data-obj="stars"><rect x="4" y="3" width="2" height="2" fill="#f9d22b"/><rect x="13" y="6" width="2" height="2" fill="#f9d22b"/><rect x="18" y="2" width="2" height="2" fill="#f9d22b"/></g>
+<g data-obj="mountains"><polygon points="0,18 7,9 13,15 19,8 30,18 30,21 0,21" fill="#8a4cc4"/></g>
+<g data-obj="ground"><rect x="0" y="21" width="30" height="11" fill="#4e2e1c"/></g>
+<g data-obj="tree-l"><polygon points="1,22 4,12 7,22" fill="#1f6b3a"/></g>
+<g data-obj="tree-r"><polygon points="24,22 27,11 30,22" fill="#1f6b3a"/></g>
+<g data-obj="tent"><polygon points="8,28 14,16 20,28" fill="#f58a1f"/></g>
+<g data-obj="tentdoor"><polygon points="12,28 14,23 16,28" fill="#22327a"/></g>
+<g data-obj="logs"><rect x="21" y="28" width="6" height="2" fill="#8a5530"/></g>
+<g data-obj="flame"><polygon points="21,28 22,24 24,21 26,24 27,28" fill="#e0332e"/></g>
+<g data-obj="flamecore"><polygon points="23,28 24,24 25,28" fill="#f9d22b"/></g>
+</svg>

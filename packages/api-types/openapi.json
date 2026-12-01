@@ -52,6 +52,7 @@
           "PLAY_SHARE",
           "GRADE_LADDER",
           "IMAGE_SETTINGS",
+          "TEXT_SETTINGS",
           "AUDIT_SETTINGS",
           "PRODUCT",
           "JOB_TYPE",
@@ -192,6 +193,7 @@
           "GRADE_LADDER_SAVE",
           "GRADE_LADDER_RESET",
           "IMAGE_SETTINGS_UPDATE",
+          "TEXT_SETTINGS_UPDATE",
           "ALBUM_CREATE",
           "ALBUM_RENAME",
           "ALBUM_SET_SLOTS",
@@ -261,6 +263,30 @@
         "additionalProperties": false
       },
       "ImageProvider": {
+        "type": "string",
+        "enum": [
+          "OPENAI",
+          "FAKE"
+        ]
+      },
+      "TextSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/TextProvider"
+          },
+          "default_model": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "provider",
+          "default_model"
+        ],
+        "additionalProperties": false
+      },
+      "TextProvider": {
         "type": "string",
         "enum": [
           "OPENAI",
@@ -2652,6 +2678,19 @@
           "title_attribute": {
             "type": "string"
           },
+          "summary_attributes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "media": {
             "type": "object",
             "properties": {
@@ -2793,6 +2832,7 @@
           "description",
           "attributes",
           "title_attribute",
+          "summary_attributes",
           "media",
           "sources",
           "appearance",
@@ -3573,6 +3613,88 @@
         "additionalProperties": false
       },
       "ImageModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "TextSettings": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextProviderOption"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "default_model",
+          "revision",
+          "providers"
+        ],
+        "additionalProperties": false
+      },
+      "TextProviderOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TextProvider"
+          },
+          "title": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextModel"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "configured",
+          "models"
+        ],
+        "additionalProperties": false
+      },
+      "TextModel": {
         "type": "object",
         "properties": {
           "id": {
@@ -8619,6 +8741,185 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImageSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match 不符",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "缺少 If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/text-settings": {
+      "get": {
+        "operationId": "getTextSettings",
+        "summary": "本游戏的文本模型供应商设置与可选项（带 ETag）；未设置时 provider 为 null",
+        "tags": [
+          "texts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putTextSettings",
+        "summary": "设置文本模型供应商与默认模型（需 If-Match；修订号 +1，写操作记录）",
+        "tags": [
+          "texts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextSettingsUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextSettings"
                 }
               }
             }

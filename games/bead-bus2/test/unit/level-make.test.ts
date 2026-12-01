@@ -1,31 +1,52 @@
-// 出关编排根 `bead_bus2.level_make`（B2-0006 §2–§5，B2-0011 §4）在 SDK 编排夹具里：分波与波边界判停、子 Job 调用键与
-// 参数稳定（人工重试按调用键复用）、只有精测候选能命中、未命中照样产出 tier_hit = false 并写明差在哪条、种子用完时
-// 按便宜档距离补测、必需子失败记 JOB_CHILD_FAILED 且详情是调用键、目标档位与行不符、画作对行不合格、无可解候选；
-// 批量 plan 写显式种子，同一条目重跑得到同样的关卡。子 Job 在本进程里用真实的执行体与任务函数跑。
-import type { ChildOutcome, ProductionOutput } from "@erp4/sdk";
+// 出关编排 `bead_bus2.level_make`（B2-0010，R19、R28–R32、R35、R37）：准入（规格校验、画作准入、取 N 与合并、L2 胜率
+// 目标点；不判不可达）、挑选（只有精测能命中；排序键；精测复核盲发与车位余量）、每波精测与补测、一候选一个
+// `level_build` 子 Job（调用键与参数稳定）、落件（属性全表、读回自检、报告）、不可达（全部候选没命中才按策略处理，
+// nearest 跑满候选）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
+// 子 Job 在本进程里用真实的执行体与任务函数跑，加难上限注入小值（默认值不改）。
+import { createHash } from "node:crypto";
 import { GameFailure } from "@erp4/sdk";
 import type { FakeSubmittedChild } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
-import { level as levelProduct, levelsMake } from "../../module.ts";
-import { LevelsMakeParams, validateLevelContent } from "../../src/server/index.ts";
-import { high32, PALETTE, splitMix64 } from "../../src/shared/index.ts";
+import { level as levelProduct } from "../../module.ts";
+import {
+  admitLevel,
+  artworkPng,
+  type BuildRecord,
+  canonicalJson,
+  decideUnreachable,
+  type Measurement,
+  preciseViolations,
+  rankCandidates,
+  readingAttributes,
+  specDigestOf,
+  topUpMeasures,
+  usableMeasurements,
+  validateLevelContent,
+  WAVE_SIZE,
+  waveMeasures,
+} from "../../src/server/index.ts";
+import {
+  drawN,
+  drawTargets,
+  PALETTE,
+  resolveSpec,
+  type SpecInput,
+  STREAMS,
+  specPreset,
+} from "../../src/shared/index.ts";
 import { attributeProblems } from "./support/attributes.ts";
-import { artOf, artworkInput, contentOf, playChild, reportOf, runMake } from "./support/make.ts";
+import { artworkInput, childPlayer, contentOf, reportOf, rewrite, runMake } from "./support/make.ts";
 
-const p1 = artworkInput(artOf("barn-tractor", "p1"), "谷仓");
-const p4 = artworkInput(artOf("barn-tractor", "p4"), "谷仓");
-const keysOf = (submitted: readonly FakeSubmittedChild[]) => submitted.map((c) => c.callKey);
-const bytesOf = (output: ProductionOutput) =>
+const cat = artworkInput("s17x18", "猫");
+const easy = specPreset("easy");
+/** A target no 17×18 level reaches (L2 win rate pinned at 0, no intro override): every candidate misses. */
+const never: SpecInput = { ...specPreset("hard"), key: "never", targets: { l2_win_rate: [0, 0] }, by_size: {} };
+/** A spec as Job params (JSON, mutable tuples). */
+const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
+const keysOf = (submitted: readonly FakeSubmittedChild[], type?: string) =>
+  submitted.filter((c) => type === undefined || c.type === type).map((c) => c.callKey);
+const bytesOf = (output: { items: readonly { content: { bytes: Uint8Array }; report?: { bytes: Uint8Array } }[] }) =>
   output.items.map((i) => [Buffer.from(i.content.bytes).toString(), Buffer.from(i.report?.bytes ?? []).toString()]);
-
-/** 子 Job 照常执行后改写结果。 */
-const rewrite =
-  (edit: (child: FakeSubmittedChild, result: Record<string, unknown>) => Record<string, unknown>) =>
-  async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
-    const outcome = await playChild(child);
-    if (outcome.state !== "SUCCEEDED") return outcome;
-    return { ...outcome, result: edit(child, structuredClone(outcome.result) as Record<string, unknown>) };
-  };
 
 async function failureOf(promise: Promise<unknown>): Promise<GameFailure> {
   const error = await promise.then(
@@ -36,222 +57,513 @@ async function failureOf(promise: Promise<unknown>): Promise<GameFailure> {
   return error;
 }
 
-describe("waves and stopping", () => {
-  test("a wave is 4 search children × 2 seeds from the seed stream; cheap hits are measured; it stops at the wave boundary", async () => {
-    const run = await runMake({ position: 1, seed: 7, seed_budget: 16 }, p1);
-    const searches = run.submitted.filter((c) => c.type === "bead_bus2.level_search");
-    expect(keysOf(searches)).toEqual(["search:0", "search:1", "search:2", "search:3"]);
-    const stream = splitMix64(7n, 16).map(String);
-    searches.forEach((c, b) => {
-      expect(c.required).toBe(true);
-      expect(c.params.row_key).toBe("p1");
-      expect(c.params.seeds).toEqual([
-        { index: 2 * b, seed: stream[2 * b] },
-        { index: 2 * b + 1, seed: stream[2 * b + 1] },
-      ]);
-    });
-    // Every cheap hit of the wave is measured (on intro all eight are), then the measured hits reach count = 1.
-    const measures = run.submitted.filter((c) => c.type === "bead_bus2.level_measure");
-    expect(keysOf(measures)).toEqual(Array.from({ length: 8 }, (_, i) => `measure:${i}`));
-    expect(run.steps).toEqual(["admit", "pick"]);
-    expect(run.progress).toEqual([{ done: 8, total: 16 }]);
+const withColors = (spec: SpecInput, colors: readonly [number, number]): SpecInput => ({
+  ...spec,
+  structure: { ...spec.structure, colors },
+});
 
-    const [item] = run.output.items;
-    expect(run.output.items).toHaveLength(1);
-    expect(attributeProblems(levelProduct, item?.attributes ?? {})).toEqual([]);
-    expect(item?.attributes).toMatchObject({
-      title: "谷仓·第 1 关",
-      curve_key: "p1",
-      wait_capacity: 4,
-      tier_hit: true,
-      readings_exact: true,
-      seed: 7,
+describe("admission (step ①)", () => {
+  test("a spec with mechanisms is refused in P1, every problem at once", () => {
+    const outcome = admitLevel(cat.content, specPreset("teach-freeze"), 7n);
+    expect(outcome).toEqual({
+      ok: false,
+      code: "BEAD_BUS2_SPEC_INVALID",
+      detail: "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
     });
-    // The stored content passes the product's own content check (reader + attributes agree).
+    const bad = admitLevel(cat.content, { ...easy, targets: { l2_win_rate: [0.8, 0.7] } }, 7n);
+    expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
+    expect(!bad.ok && bad.detail).toMatch(/targets\.l2_win_rate：targets\.l2_win_rate 下限 0\.8 大于上限 0\.7/);
+  });
+
+  test("the reserved unreachable policies are refused, not silently replaced (R19)", () => {
+    for (const policy of ["reject", "downgrade"] as const)
+      expect(admitLevel(cat.content, { ...easy, on_unreachable: policy }, 7n)).toEqual({
+        ok: false,
+        code: "BEAD_BUS2_SPEC_INVALID",
+        detail: `on_unreachable：不可达策略 ${policy} 尚未实现（首版只有 nearest）`,
+      });
+  });
+
+  test("an artwork that is not a preset size, or whose colors the spec cannot reach, is not admitted", () => {
+    const odd = artworkPng({ width: 10, height: 10, rows: Array(10).fill("a".repeat(10)) });
+    expect(admitLevel(odd, easy, 7n)).toEqual({
+      ok: false,
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: "画作 10×10 不是预设尺寸（17×18、24×28、30×32、38×42、38×52）",
+    });
+    expect(admitLevel(cat.content, withColors(easy, [4, 4]), 7n)).toEqual({
+      ok: false,
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: "画作 3 色，规格要求至少 4 色（只能往下合并、不能补色）",
+    });
+    expect(admitLevel(Uint8Array.of(1), easy, 7n)).toMatchObject({
+      ok: false,
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: expect.stringMatching(/^PNG 无法读取/),
+    });
+  });
+
+  test("N is drawn once from the root seed, the artwork merged to N, the fleet split by Smax, targets drawn", () => {
+    const outcome = admitLevel(cat.content, withColors(easy, [2, 2]), 7n);
+    if (!outcome.ok) throw new Error(outcome.detail);
+    const a = outcome.admission;
+    expect([a.size, a.sourceColors, a.nRange, a.n]).toEqual(["s17x18", 3, [2, 2], 2]);
+    expect(a.merges).toHaveLength(1);
+    expect(a.merges[0]).toMatchObject({ colors: 2 });
+    expect(Object.keys(a.artwork.palette)).toHaveLength(2);
+    expect(a.fleet.every((car) => car.seats <= 15)).toBe(true);
+    expect(a.fleet.reduce((sum, car) => sum + car.seats, 0)).toBe(Number(cat.attributes.beads));
+    const resolved = resolveSpec(withColors(easy, [2, 2]), "s17x18");
+    expect(a.targets).toEqual(drawTargets(resolved, 7n));
+    expect(a.resolved).toEqual(resolved);
+    // The L2 target has no prior criterion: admission never judges unreachability (ceiling_dock is for the report).
+    expect(a).not.toHaveProperty("unreachable");
+    expect(a.features.ceilingDock).toBeGreaterThanOrEqual(1);
+    // Without a color range N is the artwork's own color count: no merge (R44); the same seed gives the same result.
+    const free = admitLevel(cat.content, easy, 7n);
+    if (!free.ok) throw new Error(free.detail);
+    expect([free.admission.nRange, free.admission.n, free.admission.merges]).toEqual([[3, 3], 3, []]);
+    expect(drawN(resolveSpec(easy, "s17x18"), 3, 7n)).toEqual({ ok: true, n: 3, range: [3, 3] });
+    expect(admitLevel(cat.content, easy, 7n)).toEqual(free);
+  });
+
+  test("the spec digest is the first 16 hex of sha256 over canonical JSON (key order does not matter)", () => {
+    const { targets, ...rest } = easy;
+    const reordered = JSON.parse(JSON.stringify({ targets, ...rest })) as SpecInput;
+    expect(Object.keys(reordered)[0]).toBe("targets");
+    expect(specDigestOf(reordered)).toBe(specDigestOf(easy));
+    expect(specDigestOf(easy)).toBe(createHash("sha256").update(canonicalJson(easy)).digest("hex").slice(0, 16));
+    expect(specDigestOf(easy)).not.toBe(specDigestOf(specPreset("regular")));
+    expect(canonicalJson({ b: 1, a: [2, { d: undefined, c: 3 }] })).toBe('{"a":[2,{"c":3}],"b":1}');
+  });
+});
+
+describe("unreachable strategies (R19)", () => {
+  test("nearest emits and says how far the nearest candidate is; reject and downgrade are registered, not implemented", () => {
+    const input = { target: 0.6, tolerance: 0.05, interval: [0.5, 0.75] as const, nearest: 0.8125 };
+    expect(decideUnreachable("nearest", input)).toEqual({
+      action: "emit",
+      note: "全部候选都没命中：L2 胜率目标点 0.6（区间 [0.5, 0.75]，容差 0.05），最近候选精测 0.813，偏易；按 nearest 落件",
+    });
+    expect(decideUnreachable("nearest", { ...input, nearest: 0.3 })).toMatchObject({
+      note: expect.stringMatching(/最近候选精测 0\.3，偏难/),
+    });
+    expect(decideUnreachable("nearest", { ...input, nearest: null })).toMatchObject({
+      note: expect.stringMatching(/最近候选没有精测读数/),
+    });
+    for (const policy of ["reject", "downgrade"] as const)
+      expect(decideUnreachable(policy, input)).toEqual({
+        action: "fail",
+        code: "BEAD_BUS2_SPEC_INVALID",
+        detail: `不可达策略 ${policy} 尚未实现（首版只有 nearest）`,
+      });
+  });
+});
+
+describe("ranking and measuring (pure)", () => {
+  const spec = resolveSpec(easy, "s17x18");
+  const targets = { l2_win_rate: 0.95 };
+  const built = (index: number, loss: number, extra: Partial<Extract<BuildRecord, { status: "BUILT" }>> = {}) =>
+    ({
+      index,
+      status: "BUILT",
+      layout: "peel_round_robin",
+      start: 0,
+      starts: 1,
+      columns: [[{ color: "a", seats: 3 }]],
+      witness: [0],
+      quick: { wins: 64, games: 64 },
+      extra: null,
+      loss,
+      direction: loss === 0 ? "on" : "easy",
+      reached: loss === 0,
+      base_loss: loss,
+      evaluations: 1,
+      retractions: { unsolvable: 0, budget_exhausted: 0, constraint: 0, loss_up: 0, crossed: 0 },
+      extra_tests: 0,
+      hard_ends: 0,
+      cache: { visits: 10, misses: 5 },
+      dock_checks: { replayed: 1, solved: 0, infeasible: 0, budget: 0 },
+      trace: [],
+      violations: [],
+      ...extra,
+    }) as BuildRecord;
+  const measured = (
+    index: number,
+    l2: number,
+    info: { blind_steps?: number | null; dock_pressure?: number | null } = {},
+  ): Measurement => ({
+    index,
+    status: "SOLVED",
+    readings: {
+      dock_pressure: info.dock_pressure === undefined ? 1 : info.dock_pressure,
+      critical: 0,
+      decisions: 1,
+      fatal_share: 0,
+      trap_depth: null,
+      trap_depth_max: null,
+      blind_steps: info.blind_steps === undefined ? 0 : info.blind_steps,
+      l1: { wins: l2, games: 100 },
+      l2: { wins: l2, games: 100 },
+      p_greedy: 1,
+      p_rand: 1,
+      p_rand_exact: true,
+      states: 10,
+    },
+    exact: info.dock_pressure !== null,
+    deep: null,
+  });
+
+  test("a hit is a precise L2 inside the spec interval, even off the target point; outside the interval is a miss", () => {
+    const wide = { ...spec, target: [0.5, 0.75] as const };
+    const point = { l2_win_rate: 0.7 };
+    // 0.52 is inside the interval but farther than ε from the target point: a hit only by the interval rule.
+    expect(Math.abs(0.52 - point.l2_win_rate)).toBeGreaterThan(wide.tolerance);
+    const ranked = rankCandidates(
+      [built(0, 0), built(1, 0)],
+      new Map<number, Measurement>([
+        [0, measured(0, 48)],
+        [1, measured(1, 52)],
+      ]),
+      point,
+      wide,
+    );
+    expect(ranked.map((r) => [r.build.index, r.hit])).toEqual([
+      [1, true],
+      [0, false],
+    ]);
+  });
+
+  test("hit first, then having precise readings, then loss, then index; violators and failures are left out", () => {
+    const builds: BuildRecord[] = [
+      built(0, 0),
+      built(1, 0.5),
+      built(2, 0.1, { violations: ["盲发 3 > blind_max 0"] }),
+      { index: 3, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 },
+      built(4, 0.2),
+      built(5, 0.05),
+    ];
+    const measurements = new Map<number, Measurement>([
+      [0, measured(0, 70)], // precise miss: |0.7 − 0.95| − 0.05 = 0.2 → loss 2
+      [1, measured(1, 93)], // precise hit
+      [4, measured(4, 80)], // precise miss: loss 1
+    ]);
+    const ranked = rankCandidates(builds, measurements, targets, spec);
+    expect(ranked.map((r) => [r.build.index, r.hit, r.precise !== null, r.loss])).toEqual([
+      [1, true, true, 0],
+      [4, false, true, ranked[1]?.loss],
+      [0, false, true, ranked[2]?.loss],
+      [5, false, false, 0.05],
+    ]);
+    expect(ranked[1]?.loss).toBeCloseTo((0.95 - 0.8 - spec.tolerance) / spec.scale, 9);
+    expect(ranked[2]?.loss).toBeCloseTo((0.95 - 0.7 - spec.tolerance) / spec.scale, 9);
+  });
+
+  test("a wave measures its reached candidates, else its best one while measured readings are short", () => {
+    const wave = [built(0, 0.3), built(1, 0), built(2, 0.1), built(3, 0, { violations: ["x"] })];
+    expect(waveMeasures(wave, 0, 1)).toEqual([1]);
+    const none = [built(0, 0.3), built(1, 0.2), built(2, 0.2)];
+    expect(waveMeasures(none, 0, 1)).toEqual([1]);
+    expect(waveMeasures(none, 1, 1)).toEqual([]);
+    expect(waveMeasures([{ index: 0, status: "READINGS_UNKNOWN", detail: "", evaluations: 3 }], 0, 1)).toEqual([]);
+  });
+
+  test("top-up measures by quick loss until enough candidates have precise readings", () => {
+    const builds = [built(0, 0.3), built(1, 0.2), built(2, 0.1), built(3, 0.05, { violations: ["x"] })];
+    const some = new Map([[2, measured(2, 90)]]);
+    expect(topUpMeasures(builds, some, 3, spec)).toEqual([1, 0]);
+    expect(topUpMeasures(builds, some, 1, spec)).toEqual([]);
+  });
+
+  test("reading attributes: rates to three decimals, unknown readings absent, L3 and info gap only from a deep measure", () => {
+    const m = measured(0, 61, { dock_pressure: null });
+    const attrs = readingAttributes(m);
+    expect(attrs).toMatchObject({ l2_win_rate: 0.61, l2_games: 100, l1_win_rate: 0.61, decisions: 1, fatal_share: 0 });
+    expect(attrs.l2_step_error).toBeCloseTo(0.39, 4);
+    expect(attrs).not.toHaveProperty("dock_pressure");
+    expect(attrs).not.toHaveProperty("trap_depth");
+    expect(attrs).not.toHaveProperty("l3_win_rate");
+    const deep = readingAttributes({ ...m, deep: { l3: { wins: 20, games: 32 }, l3_full: { wins: 30, games: 32 } } });
+    expect(deep).toMatchObject({ l3_win_rate: 0.625, info_gap: 0.313 });
+    expect(readingAttributes(null)).toEqual({});
+  });
+
+  test("precise re-check of the hard constraints (R41): blind steps and dock slack; unknown counts as broken", () => {
+    const blindMax = spec.blindMax as number;
+    const most = 5 - (spec.dockSlackMin as number);
+    const builds = [built(0, 0.3), built(1, 0.2)];
+    const tight = measured(1, 90, { dock_pressure: most + 1 });
+    const blind = measured(0, 90, { blind_steps: blindMax + 1 });
+    expect(preciseViolations(tight, spec)).toEqual([
+      `车位压力 ${most + 1} > ${most}（dock_slack_min ${spec.dockSlackMin}）`,
+    ]);
+    expect(preciseViolations(blind, spec)).toEqual([`盲发步数 ${blindMax + 1} > blind_max ${blindMax}`]);
+    expect(preciseViolations(measured(0, 90, { dock_pressure: null, blind_steps: null }), spec)).toEqual([
+      `盲发步数未知，无法确认 ≤ blind_max ${blindMax}`,
+      `车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）`,
+    ]);
+    expect(preciseViolations(measured(0, 90, { dock_pressure: most }), spec)).toEqual([]);
+    const measurements = new Map([[1, tight]]);
+    expect(usableMeasurements(measurements, spec)).toBe(0);
+    expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
+    expect(rankCandidates(builds, measurements, targets, spec).map((r) => r.build.index)).toEqual([0]);
+  });
+});
+
+describe("orchestration", () => {
+  test("one level_build child per candidate in one wave of 8; params from the seed; the level and its report", async () => {
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 8 }, cat);
+    const builds = run.submitted.filter((c) => c.type === "bead_bus2.level_build");
+    expect(keysOf(builds)).toEqual(Array.from({ length: 8 }, (_, i) => `build:${i}`));
+    builds.forEach((c, i) => {
+      expect(c.required).toBe(true);
+      expect(c.params).toMatchObject({
+        index: i,
+        size: "s17x18",
+        spec: easy,
+        candidate_seed: STREAMS.candidate(7n, i).toString(),
+      });
+      expect(c.params).not.toHaveProperty("limits");
+    });
+    const measures = run.submitted.filter((c) => c.type === "bead_bus2.level_measure");
+    expect(measures.length).toBeGreaterThan(0);
+    for (const m of measures) expect(m.required).toBe(true);
+    expect(run.steps).toEqual(["admit", "pick", "emit"]);
+    expect(run.progress).toEqual([{ done: 8, total: 8 }]);
+
+    expect(run.output.items).toHaveLength(1);
+    const [item] = run.output.items;
+    const attributes = item?.attributes ?? {};
+    expect(attributeProblems(levelProduct, attributes)).toEqual([]);
     expect(
       validateLevelContent(
         item?.content.bytes as Uint8Array,
-        item?.attributes ?? {},
+        attributes,
         PALETTE.map((p) => p.hex),
       ),
     ).toEqual([]);
-    expect(contentOf(run.output).format).toBe("bead-bus2-level@1");
-  });
-
-  test("the report states the target, the conclusion, every candidate, why it stopped and why this one was chosen", async () => {
-    const run = await runMake({ position: 4, seed: 7 }, p4);
-    const { blocks } = reportOf(run.output);
-    expect(blocks.map((b) => b.title)).toEqual(["目标", "结论", "选中候选", "候选", "停止原因", "选中理由"]);
-    expect(blocks[1].entries).toEqual(["命中休闲档"]);
-    // The downsampled barn fills its whole grid: every colour sits behind others (occlusion listed, highest first).
-    expect(blocks[0].blocks[3]).toEqual({
-      kind: "METRIC",
-      label: "被遮挡的颜色（够不到出口的珠子占比）",
-      value: expect.stringMatching(/^([a-z] \d+%、){3}[a-z] \d+%$/),
+    expect(contentOf(run.output).format).toBe("bead-bus2-level@2");
+    expect(attributes).toMatchObject({
+      title: expect.stringMatching(/^猫·easy·#\d$/),
+      spec_key: "easy",
+      spec_digest: specDigestOf(easy),
+      seed: 7,
+      layout: "peel_round_robin",
+      size: "s17x18",
+      colors_source: 3,
+      seat_cap: 15,
+      columns: 3,
+      mech_total: 0,
+      mechanisms: [],
+      spec_downgraded: false,
+      base_blind: 0,
     });
-    expect(blocks[3].rows).toHaveLength(8);
-    expect(blocks[3].rows.filter((r: { chosen: string }) => r.chosen === "是")).toHaveLength(1);
-    expect(blocks[4].entries).toEqual(["精测命中 8 个，达到产出数（评估 8 个种子）"]);
-    expect(blocks[5].entries[0]).toMatch(/^选中第 \d+ 号候选：精测命中；命中的 8 个候选按离区间中心的归一距离排/);
+    expect(attributes).not.toHaveProperty("unreachable_policy");
+    expect(attributes.target_l2_win_rate).toBe(drawTargets(resolveSpec(easy, "s17x18"), 7n).l2_win_rate);
+    expect(attributes.steps).toBe(attributes.cars);
+    expect(typeof attributes.l2_win_rate).toBe("number");
+    expect(typeof attributes.l1_win_rate).toBe("number");
+    expect(attributes.l2_games).toBeGreaterThan(0);
+    expect(attributes).not.toHaveProperty("l3_win_rate");
+    expect(attributes).not.toHaveProperty("info_gap");
+    expect(typeof attributes.spec_hit).toBe("boolean");
+    expect(attributes.spec_hit).toBe(attributes.loss === 0);
+    const { blocks } = reportOf(run.output);
+    expect(blocks.map((b) => b.title)).toEqual([
+      "目标",
+      "结论",
+      "选中候选",
+      "加难轨迹（选中候选被接受的操作）",
+      "候选",
+      "停止原因",
+    ]);
+    expect(blocks[4].rows).toHaveLength(8);
+    expect(blocks[4].rows.filter((r: { chosen: string }) => r.chosen === "是")).toHaveLength(1);
+    expect(blocks[3].rows[0]).toMatchObject({ op: "基础关" });
+    const target = blocks[0].blocks as { label?: string; title?: string; entries?: string[] }[];
+    expect(target.find((b) => b.title === "保真分口径")?.entries?.[1]).toBe(
+      "画作属性 fidelity 是规整时的像素口径（像素一致率），与上面不是同一个数",
+    );
   });
 
-  test("count 3 gives three different measured levels, best first", async () => {
-    const run = await runMake({ position: 1, seed: 7, count: 3 }, p1);
+  test("candidates = 1: a single build child, no picking among many", async () => {
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
+    expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0"]);
+    expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0"]);
+    expect(run.output.items[0]?.attributes.title).toBe("猫·easy·#0");
+    expect(reportOf(run.output).blocks[4].rows).toHaveLength(1);
+  });
+
+  test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
+    const run = await runMake({ spec: json(never), seed: 7, candidates: 10 }, cat);
+    expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
+    expect(WAVE_SIZE).toBe(8);
+    expect(run.progress).toEqual([
+      { done: 8, total: 10 },
+      { done: 10, total: 10 },
+    ]);
+    // The first build of the second wave comes after the first wave's measure.
+    const order = keysOf(run.submitted);
+    expect(order.indexOf("build:8")).toBeGreaterThan(order.findIndex((k) => k.startsWith("measure:")));
+    expect(run.output.items[0]?.attributes.spec_hit).toBe(false);
+    expect(reportOf(run.output).blocks.at(-1).entries[0]).toMatch(/^候选用完（构造了 10 个），补测 \d+ 个$/);
+  });
+
+  test("count 3 of 4 candidates gives three different measured levels, best first", async () => {
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 4, count: 3 }, cat);
     expect(run.output.items).toHaveLength(3);
     expect(new Set(run.output.items.map((i) => Buffer.from(i.content.bytes).toString())).size).toBe(3);
-    expect(reportOf(run.output, 1).blocks[5].entries[0]).toMatch(/（按排序第 2 名）/);
+    const losses = run.output.items.map((i) => Number(i.attributes.loss));
+    expect([...losses].sort((a, b) => a - b)).toEqual(losses);
+    for (const item of run.output.items) expect(item.attributes.readings_exact).toBe(true);
+    expect(reportOf(run.output, 1).blocks[2].blocks[1]).toEqual({ kind: "METRIC", label: "排序名次", value: 2 });
   });
 
-  test("without a seed parameter the Job's own seed is used and written into the attributes", async () => {
-    const run = await runMake({ position: 1, seed_budget: 8 }, p1, { seed: 1234 });
-    expect(run.output.items[0]?.attributes.seed).toBe(1234);
-    expect(run.submitted[0]?.params.seeds).toEqual([
-      { index: 0, seed: splitMix64(1234n, 1)[0]?.toString() },
-      { index: 1, seed: splitMix64(1234n, 2)[1]?.toString() },
+  test("the same parameters make the same bytes; without a seed the Job's own seed is used", async () => {
+    const a = await runMake({ spec: "easy", seed: 11, candidates: 2 }, cat);
+    const b = await runMake({ spec: "easy", seed: 11, candidates: 2 }, cat);
+    expect(bytesOf(b.output)).toEqual(bytesOf(a.output));
+    const own = await runMake({ spec: "easy", candidates: 1 }, cat, { seed: 1234 });
+    expect(own.output.items[0]?.attributes.seed).toBe(1234);
+    expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
+  });
+
+  test("an inline spec and an on_unreachable override reach admission; a spec error fails before any child", async () => {
+    const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
+    const inline = await runMake({ spec, seed: 7, candidates: 1 }, cat);
+    expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
+    let submitted: readonly FakeSubmittedChild[] = [];
+    const failure = await failureOf(
+      runMake({ spec: "easy", seed: 7, on_unreachable: "reject" }, cat, { onSubmitted: (s) => (submitted = s) }),
+    );
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_SPEC_INVALID",
+      "on_unreachable：不可达策略 reject 尚未实现（首版只有 nearest）",
     ]);
+    expect(submitted).toEqual([]);
+  });
+
+  test("nearest when no candidate hits: all candidates run, the level is marked unreachable and missed", async () => {
+    const run = await runMake({ spec: json(never), seed: 7, candidates: 3 }, cat);
+    expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
+    expect(run.output.items[0]?.attributes).toMatchObject({ unreachable_policy: "nearest", spec_hit: false });
+    const target = reportOf(run.output).blocks[0].blocks as { label: string; value: unknown }[];
+    expect(target.find((b) => b.label === "不可达（nearest）")?.value).toMatch(
+      /^全部候选都没命中：L2 胜率目标点 0（区间 \[0, 0\]，容差 [\d.]+），最近候选精测 [\d.]+，偏易；按 nearest 落件$/,
+    );
   });
 });
 
 describe("hits come only from measurements", () => {
-  /** 精测读数改成入门档不可能命中的随机胜率。 */
-  const missMeasure = rewrite((child, result) =>
-    child.type === "bead_bus2.level_measure"
-      ? { ...result, readings: { ...(result.readings as object), p_rand: 0.2 } }
-      : result,
-  );
-
-  test("cheap hits the measure misses never hit: every wave runs, the nearest is still produced with tier_hit = false and what missed", async () => {
-    const run = await runMake({ position: 1, seed: 7, seed_budget: 16 }, p1, { children: missMeasure });
-    expect(keysOf(run.submitted.filter((c) => c.type === "bead_bus2.level_search"))).toHaveLength(8);
-    expect(run.progress).toEqual([
-      { done: 8, total: 16 },
-      { done: 16, total: 16 },
-    ]);
-    const [item] = run.output.items;
-    expect(item?.attributes).toMatchObject({ tier_hit: false, p_rand: 0.2 });
+  test("a quick hit measured off the target is not a hit; the conclusion says the L2 win rate and which way", async () => {
+    const off = rewrite((child, result) =>
+      child.type === "bead_bus2.level_measure"
+        ? { ...result, readings: { ...(result.readings as object), l2: { wins: 0, games: 512 } } }
+        : child.type === "bead_bus2.level_build" && result.status === "BUILT"
+          ? { ...result, loss: 0, direction: "on", reached: true }
+          : result,
+    );
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: off });
+    // Every reached candidate of the wave was measured; none hit, so no top-up is needed (count 1).
+    expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0", "measure:1"]);
+    expect(run.output.items[0]?.attributes).toMatchObject({
+      spec_hit: false,
+      l2_win_rate: 0,
+      unreachable_policy: "nearest",
+    });
     const { blocks } = reportOf(run.output);
-    expect(blocks[1].entries).toEqual(["未命中入门档", "随机玩家胜率 = 0.200，区间 ≥ 0.7，偏难"]);
-    // Every intro candidate was a cheap hit, so all were measured and nothing is left to measure afterwards.
-    expect(blocks[4].entries).toEqual(["种子用完（评估 16 个），补测 0 个"]);
-    expect(blocks[5].entries[0]).toMatch(/没有精测命中的候选，取有精测读数的候选里离档位区间最近的/);
+    expect(blocks[1].entries[0]).toMatch(/^未命中规格 easy（损失 [\d.]+）$/);
+    expect(blocks[1].entries[1]).toMatch(
+      /^L2 胜率 = 0（512 局），目标点 [\d.]+（区间 \[0\.9, 1\]，容差 [\d.]+），偏难$/,
+    );
   });
 
-  test("with no cheap hit, once the seeds are used up the nearest candidates by cheap distance are measured up to count", async () => {
-    // Cheap distances 1 + (7·i mod 16) / 100: the two nearest are seeds 0 and 7.
-    const noCheapHit = rewrite((child, result) =>
-      child.type === "bead_bus2.level_search"
-        ? {
-            candidates: (result.candidates as { index: number; distance: number | null }[]).map((c) => ({
-              ...c,
-              distance: c.distance === null ? null : 1 + ((7 * c.index) % 16) / 100,
-            })),
-          }
-        : result,
-    );
-    const run = await runMake({ position: 1, seed: 7, seed_budget: 16, count: 2 }, p1, { children: noCheapHit });
-    expect(keysOf(run.submitted.filter((c) => c.type === "bead_bus2.level_measure"))).toEqual([
-      "measure:0",
-      "measure:7",
-    ]);
-    expect(run.output.items).toHaveLength(2);
-    // The measure itself hits, so the produced levels hit although the cheap readings were "far".
-    expect(run.output.items.map((i) => i.attributes.tier_hit)).toEqual([true, true]);
-    expect(reportOf(run.output).blocks[4].entries).toEqual(["种子用完（评估 16 个），补测 2 个"]);
+  test("a measurement on the target is a hit: the run stops at the wave boundary with HITS", async () => {
+    let target = 0;
+    const onTarget = rewrite((child, result) => {
+      if (child.type === "bead_bus2.level_build")
+        target = (child.params.targets as { l2_win_rate: number }).l2_win_rate;
+      if (child.type !== "bead_bus2.level_measure") return result;
+      return {
+        ...result,
+        readings: { ...(result.readings as object), l2: { wins: Math.round(target * 400), games: 400 } },
+      };
+    });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 16 }, cat, { children: onTarget });
+    expect(keysOf(run.submitted, "bead_bus2.level_build")).toHaveLength(8);
+    expect(run.output.items[0]?.attributes).toMatchObject({
+      spec_hit: true,
+      loss: 0,
+      l2_win_rate: target,
+      l2_games: 400,
+    });
+    expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
+    expect(reportOf(run.output).blocks[1].entries[0]).toBe("命中规格 easy（损失 0）");
+    expect(reportOf(run.output).blocks.at(-1).entries[0]).toMatch(/^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/);
   });
 });
 
 describe("failures", () => {
-  test("a required child that fails ends the root with JOB_CHILD_FAILED naming its call key; a retry reuses the same keys and params", async () => {
-    let first: readonly FakeSubmittedChild[] = [];
-    const failing = async (child: FakeSubmittedChild): Promise<ChildOutcome> =>
-      child.callKey === "measure:3" ? { state: "FAILED", job_id: "job-m3", code: "JOB_TIMEOUT" } : playChild(child);
-    const failure = await failureOf(
-      runMake({ position: 1, seed: 7 }, p1, {
-        children: failing,
-        onSubmitted: (s) => {
-          first = [...s];
-        },
-      }),
-    );
-    expect(failure.code).toBe("JOB_CHILD_FAILED");
-    expect(failure.detail).toMatch(/^measure:3/);
-    // The manual retry submits the same children under the same keys with the same parameters (the engine reuses the
-    // succeeded ones after checking the parameter hash), and ends as a clean run does.
-    const retry = await runMake({ position: 1, seed: 7 }, p1);
-    expect(retry.submitted.slice(0, first.length)).toEqual(first);
-    const clean = await runMake({ position: 1, seed: 7 }, p1);
-    expect(bytesOf(retry.output)).toEqual(bytesOf(clean.output));
+  test("a failed build child fails the root with JOB_CHILD_FAILED naming its call key", async () => {
+    const play = childPlayer();
+    const failing = async (child: FakeSubmittedChild) =>
+      child.callKey === "build:3" ? ({ state: "FAILED", job_id: "j", code: "JOB_TIMEOUT" } as const) : play(child);
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 8 }, cat, { children: failing }));
+    expect([failure.code, failure.detail]).toEqual(["JOB_CHILD_FAILED", "build:3: JOB_TIMEOUT"]);
   });
 
-  test("a target grade other than the row's fails the first step, before any child", async () => {
+  test("every candidate unbuildable: BEAD_BUS2_BASE_UNBUILDABLE with each candidate's reason", async () => {
+    const unbuildable = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? { index: result.index, status: "BASE_UNBUILDABLE", detail: "第 3 步等待 6 辆", evaluations: 1 }
+        : result,
+    );
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unbuildable }));
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_BASE_UNBUILDABLE",
+      "2 个候选都构造失败\n候选 0：第 3 步等待 6 辆\n候选 1：第 3 步等待 6 辆",
+    ]);
+  });
+
+  test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
+    const reason = "第 0 个起点的基础关快档读数说不清：车位余量：D* = 3 的求解用完 20000 节点预算仍未判出可解与否";
+    const unknown = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+        : result,
+    );
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unknown }));
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_READINGS_UNKNOWN",
+      `2 个候选的基础关快档读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
+    ]);
+    // Mixed with an unbuildable candidate it stays BASE_UNBUILDABLE.
+    const mixed = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build"
+        ? result.index === 0
+          ? { index: 0, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
+          : { index: result.index, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 }
+        : result,
+    );
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    expect(other.code).toBe("BEAD_BUS2_BASE_UNBUILDABLE");
+  });
+
+  test("every built candidate breaks a hard constraint: BEAD_BUS2_CONSTRAINT_UNMET naming it", async () => {
+    const violating = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build" ? { ...result, violations: ["盲发 3 > blind_max 0"] } : result,
+    );
     let submitted: readonly FakeSubmittedChild[] = [];
     const failure = await failureOf(
-      runMake({ position: 1, seed: 7, target_grade: "casual" }, p1, {
-        onSubmitted: (s) => {
-          submitted = s;
-        },
+      runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, {
+        children: violating,
+        onSubmitted: (s) => (submitted = s),
       }),
     );
-    expect(failure.code).toBe("BEAD_BUS2_TARGET_GRADE_MISMATCH");
-    expect(failure.detail).toBe("目标档位为 休闲（casual），第 1 关的曲线行是 p1：入门，10–12 车，3 色");
-    expect(submitted).toEqual([]);
-    const matching = await runMake({ position: 1, seed: 7, seed_budget: 8, target_grade: "intro" }, p1);
-    expect(matching.output.items[0]?.attributes.tier_hit).toBe(true);
-  });
-
-  test("an artwork that does not fit the position's row fails, saying which condition failed", async () => {
-    const failure = await failureOf(runMake({ position: 11, seed: 7 }, p1));
-    expect(failure.code).toBe("BEAD_BUS2_ARTWORK_NOT_ADMITTED");
-    expect(failure.detail).toMatch(
-      /^对曲线行 c3：挑战，22–30 车，5–7 色：珠子数：要求 \d+–\d+，实际 63；颜色数：要求 5–7/,
-    );
-  });
-
-  test("no solvable candidate fails with BEAD_BUS2_NO_SOLVABLE_LEVEL and the counts", async () => {
-    const unsolvable = rewrite((_child, result) => ({
-      candidates: (result.candidates as object[]).map((c) => ({
-        ...c,
-        status: "UNSOLVABLE",
-        level: null,
-        readings: null,
-        distance: null,
-      })),
-    }));
-    const failure = await failureOf(runMake({ position: 1, seed: 7, seed_budget: 8 }, p1, { children: unsolvable }));
-    expect(failure.code).toBe("BEAD_BUS2_NO_SOLVABLE_LEVEL");
-    expect(failure.detail).toBe("评估 8 个种子：可解 0、无解 8、预算用完 0");
-  });
-});
-
-describe("batch (one grade per batch)", () => {
-  test("the plan writes explicit seeds and no platform keys; an entry runs to the same level again; an entry of another grade fails", async () => {
-    const plan = levelsMake.kind === "BATCH" ? levelsMake.plan : null;
-    if (plan === null) throw new Error("levels_make is a batch");
-    const params = LevelsMakeParams.parse({
-      entries: [
-        { artwork: p1.item_id, position: 1 },
-        { artwork: p4.item_id, position: 4 },
-      ],
-      seed: 11,
-      seed_budget: 8,
-    });
-    const entries = plan(params);
-    expect(entries).toEqual(plan(params));
-    expect(entries.map((e) => e.seed)).toEqual(splitMix64(11n, 2).map(high32));
-    for (const e of entries) expect(Object.keys(e)).not.toContain("target_grade");
-    // The platform hands the batch's target grade to every entry.
-    const [intro, casual] = entries.map((e) => ({ ...(e as object), target_grade: "intro" })) as {
-      position: number;
-      seed: number;
-      seed_budget: number;
-      count: number;
-      target_grade: string;
-    }[];
-    const once = await runMake(intro as NonNullable<typeof intro>, p1);
-    const again = await runMake(intro as NonNullable<typeof intro>, p1);
-    expect(bytesOf(again.output)).toEqual(bytesOf(once.output));
-    expect(once.output.items[0]?.attributes.seed).toBe(entries[0]?.seed);
-    const mismatch = await failureOf(runMake(casual as NonNullable<typeof casual>, p4));
-    expect(mismatch.code).toBe("BEAD_BUS2_TARGET_GRADE_MISMATCH");
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_CONSTRAINT_UNMET",
+      "2 个构造成功的候选都违反硬约束\n候选 0：盲发 3 > blind_max 0\n候选 1：盲发 3 > blind_max 0",
+    ]);
+    expect(keysOf(submitted, "bead_bus2.level_measure")).toEqual([]);
   });
 });

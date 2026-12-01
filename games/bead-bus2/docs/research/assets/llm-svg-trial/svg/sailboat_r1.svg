@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 32">
+<g data-obj="bg"><rect width="30" height="32" fill="#69c3f0"/></g>
+<g data-obj="sun"><circle cx="24" cy="5" r="3.5" fill="#f9d22b"/></g>
+<g data-obj="cloud1"><rect x="3" y="2" width="4" height="2" fill="#f5f4ee"/><rect x="2" y="4" width="8" height="2" fill="#f5f4ee"/></g>
+<g data-obj="cloud2"><rect x="3" y="8" width="4" height="2" fill="#f5f4ee"/><rect x="2" y="10" width="6" height="2" fill="#f5f4ee"/></g>
+<g data-obj="sea"><rect x="0" y="14" width="30" height="10" fill="#2f6fd6"/></g>
+<g data-obj="waves"><rect x="2" y="18" width="5" height="2" fill="#22327a"/><rect x="20" y="16" width="6" height="2" fill="#22327a"/><rect x="9" y="21" width="6" height="2" fill="#22327a"/></g>
+<g data-obj="sail-main"><polygon points="14,2 14,12 20,12" fill="#f5f4ee"/></g>
+<g data-obj="sail-jib"><polygon points="13,4 13,12 9,12" fill="#f5f4ee"/></g>
+<g data-obj="hull"><polygon points="8,13 20,13 18,15 10,15" fill="#e0332e"/></g>
+<g data-obj="sand"><polygon points="0,24 12,23 30,25 30,32 0,32" fill="#f3dfae"/></g>
+<g data-obj="umbrella"><polygon points="18,21 23,18 28,21" fill="#f58a1f"/></g>
+<g data-obj="pole"><rect x="22" y="21" width="2" height="6" fill="#f5f4ee"/></g>
+</svg>

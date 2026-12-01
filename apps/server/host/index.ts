@@ -28,6 +28,7 @@ import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
 import type { SystemScheduleRow } from "@erp4/mod-schedules";
 import { schedulesModule } from "@erp4/mod-schedules/module";
+import { type TextsModuleOptions, textsModule, textsModuleWith } from "@erp4/mod-texts/module";
 import { trashModule } from "@erp4/mod-trash/module";
 import {
   type ConfigIssues,
@@ -52,6 +53,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(gamesModule, "@erp4/mod-games/module"),
   hostModule(itemsModule, "@erp4/mod-items/module"),
   hostModule(imagesModule, "@erp4/mod-images/module"),
+  hostModule(textsModule, "@erp4/mod-texts/module"),
   hostModule(productionModule, "@erp4/mod-production/module"),
   hostModule(albumsModule, "@erp4/mod-albums/module"),
   hostModule(playModule, "@erp4/mod-play/module"),
@@ -93,6 +95,8 @@ export interface HostOptions {
   readonly engine: HostEngineOptions;
   /** The images module's process options: the OpenAI account (null when not configured) and the in-flight sends. */
   readonly images: ImagesModuleOptions;
+  /** The texts module's process options: the same OpenAI account (null when not configured). */
+  readonly texts: TextsModuleOptions;
   readonly modules?: readonly HostModule[];
   readonly games?: readonly GameDeclaration[];
   /** The player addresses play shares carry (ADR-0029 §3); only processes that serve play URLs bind them. */
@@ -143,6 +147,11 @@ function withImages(module: HostModule, images: ImagesModuleOptions): HostModule
   return module.module.name === "images" ? { ...module, module: imagesModuleWith(images) } : module;
 }
 
+/** The texts module bound to the process's options (ADR-0019 §11: the module reads no environment variable). */
+function withTexts(module: HostModule, texts: TextsModuleOptions): HostModule {
+  return module.module.name === "texts" ? { ...module, module: textsModuleWith(texts) } : module;
+}
+
 /** Module builds return engine Job types; the registry only types them by the fields assembly checks. */
 function engineType(type: ModuleJobType): AnyJobType {
   if (!("execution" in type)) throw new Error(`Module Job type ${type.type} is not an engine Job type (defineJob)`);
@@ -168,7 +177,7 @@ export function assembleHost(options: HostOptions): Host {
     ...(options.engine.minuteSchedule === undefined ? {} : { minuteSchedule: options.engine.minuteSchedule }),
   });
   const modules = (options.modules ?? MODULES).map((m) =>
-    withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images),
+    withTexts(withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images), options.texts),
   );
   const assembled = assemble({ modules, games: options.games ?? GAMES }, { platform, settings: options.settings });
   const scheduleProblems = systemScheduleProblems(assembled);

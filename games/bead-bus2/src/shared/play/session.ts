@@ -2,16 +2,15 @@
 //
 // - 车的阶段：column（停稳）→ moving（前移中）→ column；column →（发车）driving →（到达）docked →（满载、门合上）
 //   departed。到达、离开、前移停稳、第六车位开放都是显式的归还调用；`settleAll()` 让全部归还立即生效（归还即时）。
-// - 等待上限（B2-0002 §5）：本关可用车位 N = 上限 + 1，在 0–4 号里保留离中心最近的 N 个（|2d − 4| 升序、同距取号小），
-//   其余画成锁定；A2 只在可用车位里选。可发 = 队首、停稳、有可用的空车位，且结算核心立即结算后等待车 ≤ 上限
-//   （会超上限的拒绝原因 `waitCap`）。
-// - 第六车位（道具，不计难度）：本次尝试 N 与上限各 +1；开的是被锁定的车位里离中心最近的一个，没有时开 5 号。
-// - 任选、重排（A4）、复活按 D2；任选与重排后的可发同样含上限；复活只锁定、不发车，不受上限影响。
-// - 卡住：画面静止、没有任何列可发（会超上限的也算不可发）且未胜。出路：任选有用、重排有用（D2 判定）、第六车位有用
-//   （以上限 + 1、N + 1 重算后能动）；复活按 D2。反应时间（180 tick）与呈现时间线在试玩器块。
+// - 车位（B2-0002 §1，v2 无等待上限、不锁车位）：0–4 号开局开放；A2 在开放的空车位里选。可发 = 队首、停稳、
+//   有开放的空车位。
+// - 第六车位（道具，不计难度）：本次尝试开放 5 号车位。
+// - 任选、重排（A4）、复活按 D2；复活只锁定、不发车。
+// - 卡住：画面静止、没有任何列可发且未胜。出路：任选有用、重排有用（D2 判定）、第六车位有用（多开一个车位后能动）；
+//   复活按 D2。反应时间（180 tick）与呈现时间线在试玩器块。
 //
 // 结算核心的状态只认「各列已发几辆」，任选与重排改变了队列，所以会话按「已发的车 + 当前队列」重建核心的车队
-// （状态字节不变）；开第六车位时以新上限重建核心。会话的核心固定 6 个等待车槽位，重建前后状态布局相同。
+// （状态字节不变）；开第六车位时以新的车位数重建核心。会话的核心固定 6 个等待车槽位，重建前后状态布局相同。
 import { DOCKS } from "../limits.ts";
 import { chooseDock, DOCK_SLOTS, fisherYates, shuffleSeed } from "../rules/algorithms.ts";
 import { Board, type CarSpec, carId, Geometry } from "../rules/board.ts";
@@ -64,8 +63,8 @@ export interface SessionConfig {
 export const SESSION_DEFAULTS: SessionConfig = { revealK: 4, reviveLimit: 2, reviveCars: 3 };
 
 export type TapResult = "dispatched" | RejectReason;
-/** 拒绝原因：不是队首（或不可选的后排车）、还没停稳、没有可用的空车位、发车后会超过等待上限。 */
-export type RejectReason = "notFront" | "notSettled" | "noDock" | "waitCap";
+/** 拒绝原因：不是队首（或不可选的后排车）、还没停稳、没有开放的空车位。 */
+export type RejectReason = "notFront" | "notSettled" | "noDock";
 
 export type ItemResult = "done" | "noTarget" | "needRefill" | "locked";
 
@@ -74,26 +73,7 @@ export interface SessionLevel {
   readonly artwork: { readonly width: number; readonly height: number; readonly rows: readonly string[] };
   readonly columns: readonly (readonly CarSpec[])[];
   readonly levelSeed: string;
-  readonly waitCapacity: number;
 }
-
-/** 本关可用车位：0–4 号里离中心最近的 `count` 个（|2d − 4| 升序、同距取号小），按号排序。 */
-export function usableDocks(count: number): number[] {
-  if (!Number.isSafeInteger(count) || count < 1 || count > DOCKS)
-    throw new RangeError(`usable docks must be 1–${DOCKS}, got ${count}`);
-  return byCentre([0, 1, 2, 3, 4])
-    .slice(0, count)
-    .sort((a, b) => a - b);
-}
-
-/** 第六车位道具开哪个车位：被锁定的 0–4 号里离中心最近的，没有时开 5 号。 */
-export function sixthDock(open: readonly boolean[]): number {
-  const locked = [0, 1, 2, 3, 4].filter((d) => !open[d]);
-  return locked.length === 0 ? DOCK_SLOTS - 1 : (byCentre(locked)[0] as number);
-}
-
-const byCentre = (docks: readonly number[]): number[] =>
-  [...docks].sort((a, b) => Math.abs(2 * a - 4) - Math.abs(2 * b - 4) || a - b);
 
 export class Session {
   readonly config: SessionConfig;
@@ -107,8 +87,6 @@ export class Session {
   private sent: string[][];
   docks: (string | null)[] = Array<string | null>(DOCK_SLOTS).fill(null);
   open: boolean[];
-  /** 本次尝试当前的等待上限（开第六车位后 +1）。 */
-  waitCapacity: number;
   sixthOpened = false;
   private sixthApplied = false;
   locks: LockRecord[] = [];
@@ -146,9 +124,7 @@ export class Session {
     });
     this.columns = level.columns.map((column, col) => column.map((_, index) => carId(col, index)));
     this.sent = level.columns.map(() => []);
-    this.waitCapacity = level.waitCapacity;
-    const usable = usableDocks(level.waitCapacity + 1);
-    this.open = Array.from({ length: DOCK_SLOTS }, (_, d) => usable.includes(d));
+    this.open = Array.from({ length: DOCK_SLOTS }, (_, d) => d < DOCKS);
     this.core = this.buildCore();
     this.state = this.core.initial();
   }
@@ -220,7 +196,7 @@ export class Session {
     if (id === null) return "notFront";
     if (this.car(id).phase !== "column") return "notSettled";
     if (this.freeDocks().length === 0) return "noDock";
-    return this.core.canDispatch(this.state, 0, col) ? null : "waitCap";
+    return this.core.canDispatch(this.state, 0, col) ? null : "noDock";
   }
 
   canDispatch(col: number): boolean {
@@ -242,15 +218,15 @@ export class Session {
     return p !== null && p >= 1 && p < this.config.revealK && this.car(id).phase === "column";
   }
 
-  /** 后排车 `id` 被任选发出时的拒绝原因（含等待上限），能发为 null。 */
+  /** 后排车 `id` 被任选发出时的拒绝原因，能发为 null。 */
   pickRefusal(id: string): RejectReason | null {
     if (!this.isSelectableBack(id)) return "notFront";
     if (this.freeDocks().length === 0) return "noDock";
     const col = this.car(id).col;
-    return this.coreWithFront(col, id).canDispatch(this.state, 0, col) ? null : "waitCap";
+    return this.coreWithFront(col, id).canDispatch(this.state, 0, col) ? null : "noDock";
   }
 
-  /** 任选有用：存在可选的后排车满足含上限的可发（B2-0002 §5）。 */
+  /** 任选有用：存在可选的后排车此刻可发（B2-0002 §2）。 */
   pickUseful(): boolean {
     return this.columns.some((column) => column.some((id) => this.pickRefusal(id) === null));
   }
@@ -291,7 +267,7 @@ export class Session {
     return this.inventory.locked.includes(tool);
   }
 
-  /** 第六车位有用：没开过，且以上限 + 1、可用车位 N + 1 重算后能动。 */
+  /** 第六车位有用：没开过，且多开一个车位后能动。 */
   sixthHelps(): boolean {
     if (this.sixthOpened) return false;
     const sim = this.clone();
@@ -419,11 +395,10 @@ export class Session {
     c.phase = "departed";
   }
 
-  /** 第六车位的开放演出播完：可用车位与上限各 +1。 */
+  /** 第六车位的开放演出播完：5 号车位开放。 */
   completeSixth(): void {
     if (!this.sixthOpened || this.sixthApplied) return;
-    this.open[sixthDock(this.open)] = true;
-    this.waitCapacity += 1;
+    this.open[DOCK_SLOTS - 1] = true;
     this.sixthApplied = true;
     this.core = this.buildCore();
   }
@@ -459,11 +434,7 @@ export class Session {
         return { color: c.color, seats: c.seats };
       }),
     );
-    return new RuleCore(new Board(this.geometry, specs), {
-      docks: this.usableCount(),
-      waitCapacity: this.waitCapacity,
-      slots: DOCK_SLOTS,
-    });
+    return new RuleCore(new Board(this.geometry, specs), { docks: this.usableCount(), slots: DOCK_SLOTS });
   }
 
   /** 把后排车 `id` 挪到列首的核心（任选用）。 */

@@ -379,6 +379,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/text-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本游戏的文本模型供应商设置与可选项（带 ETag）；未设置时 provider 为 null */
+        get: operations["getTextSettings"];
+        /** 设置文本模型供应商与默认模型（需 If-Match；修订号 +1，写操作记录） */
+        put: operations["putTextSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/items:search": {
         parameters: {
             query?: never;
@@ -1133,7 +1151,7 @@ export interface components {
         /** @enum {string} */
         RequestSource: "WORKBENCH" | "CLI" | "SCHEDULE" | "JOB" | "STARTUP" | "DEV";
         /** @enum {string} */
-        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
+        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
         /** @enum {string} */
         RefKind: "ITEM" | "GRADE" | "EVIDENCE";
         JobSubmission: {
@@ -1169,7 +1187,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1181,6 +1199,12 @@ export interface components {
         };
         /** @enum {string} */
         ImageProvider: "OPENAI" | "FAKE";
+        TextSettingsUpdate: {
+            provider: components["schemas"]["TextProvider"];
+            default_model: string;
+        };
+        /** @enum {string} */
+        TextProvider: "OPENAI" | "FAKE";
         ItemQuery: {
             id?: string[];
             product_id?: string;
@@ -1729,6 +1753,7 @@ export interface components {
             description: string | null;
             attributes: components["schemas"]["AttributeDeclaration"][];
             title_attribute: string;
+            summary_attributes: string[] | null;
             media: {
                 content: string[];
                 report: string[] | null;
@@ -1923,6 +1948,23 @@ export interface components {
             models: components["schemas"]["ImageModel"][];
         };
         ImageModel: {
+            id: string;
+            title: string;
+        };
+        TextSettings: {
+            provider: components["schemas"]["TextProvider"] | null;
+            default_model: string | null;
+            /** Format: int64 */
+            revision: number;
+            providers: components["schemas"]["TextProviderOption"][];
+        };
+        TextProviderOption: {
+            id: components["schemas"]["TextProvider"];
+            title: string;
+            configured: boolean;
+            models: components["schemas"]["TextModel"][];
+        };
+        TextModel: {
             id: string;
             title: string;
         };
@@ -3962,6 +4004,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageSettings"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match 不符 */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getTextSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextSettings"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putTextSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "if-match"?: string;
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextSettings"];
                 };
             };
             /** @description 请求不合法（INVALID_REQUEST） */
