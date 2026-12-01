@@ -172,7 +172,18 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   }
 
   // ④ 落件。
-  const record: MakeRecord = { admission, seed, builds, measurements, ranked, stop, unreachable };
+  const record: MakeRecord = {
+    admission,
+    seed,
+    candidateLimit: params.candidates,
+    requestedCount: params.count,
+    selectedCount: picked.length,
+    builds,
+    measurements,
+    ranked,
+    stop,
+    unreachable,
+  };
   const emitted = await ctx.step("emit", async (): Promise<EmitStep> => {
     const items: Emitted[] = [];
     for (const [rank, index] of picked.entries()) {

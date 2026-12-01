@@ -592,15 +592,28 @@ describe("hits come only from measurements", () => {
     expect(l2.measured).toContain(`${wins / 100}%`);
   });
 
-  test("the acceptance report explains a missing precise measure without using the quick win rate", async () => {
-    const unknown = rewrite((child, result) =>
-      child.type === "bead_bus2.level_measure"
-        ? { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false }
-        : result,
-    );
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat, { children: unknown });
+  test("the report distinguishes a missing reading and partial production from their planned counts", async () => {
+    const unknown = rewrite((child, result) => {
+      if (child.callKey === "build:1")
+        return { index: 1, status: "READINGS_UNKNOWN", detail: "车位余量未知", evaluations: 1 };
+      if (child.type === "bead_bus2.level_measure")
+        return { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false };
+      return result;
+    });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { children: unknown });
+    expect(run.output.items).toHaveLength(1);
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("l2_win_rate");
+    expect(sectionOf(run.output, "生成方式")[0]?.rows).toEqual(
+      expect.arrayContaining([
+        { label: "候选上限", value: 2 },
+        { label: "已尝试候选数", value: 2 },
+        { label: "返回精测结果的候选数（含无读数）", value: 1 },
+        { label: "可用精测数（有读数且通过复核）", value: 0 },
+        { label: "目标产出数", value: 2 },
+        { label: "最终选中数", value: 1 },
+      ]),
+    );
     const acceptance = sectionOf(run.output, "规格验收");
     expect(acceptance[0]?.title).toBe("轻松 · easy · 无法确认");
     const rows = acceptance[0]?.rows;
@@ -668,8 +681,26 @@ describe("hits come only from measurements", () => {
       l2_games: 400,
     });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
-    expect(sectionOf(run.output, "规格验收")[0]?.title).toBe("轻松 · easy · 命中");
-    expect(sectionOf(run.output, "出关诊断").find((block) => block.title === "停止原因")?.entries[0]).toMatch(
+    const acceptance = sectionOf(run.output, "规格验收")[0];
+    expect(acceptance?.title).toBe("轻松 · easy · 命中");
+    expect(acceptance?.rows[0].measured).toContain("/ 400 局");
+    const generation = sectionOf(run.output, "生成方式");
+    expect(generation[0]?.rows).toEqual(
+      expect.arrayContaining([
+        { label: "候选上限", value: 16 },
+        { label: "已尝试候选数", value: 8 },
+        { label: "返回精测结果的候选数（含无读数）", value: keysOf(run.submitted, "bead_bus2.level_measure").length },
+      ]),
+    );
+    expect(generation.find((block) => block.title === "搜索与测量口径")?.rows).toContainEqual({
+      label: "精测 L2 计划局数",
+      value: 512,
+    });
+    const diagnostics = sectionOf(run.output, "出关诊断");
+    expect(diagnostics.find((block) => block.title === "候选")?.rows).toContainEqual(
+      expect.objectContaining({ chosen: "是", measured: "是（求解类读数齐全）" }),
+    );
+    expect(diagnostics.find((block) => block.title === "停止原因")?.entries[0]).toMatch(
       /^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/,
     );
   });

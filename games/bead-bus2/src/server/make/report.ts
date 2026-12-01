@@ -1,9 +1,18 @@
 // 出关报告（B2-0010 §5）：规格验收先对照要求与精测，再给生成方式、附加实测和出关诊断。
 // 规格命中按精测区间判断，搜索损失只解释候选挑选。报告保留生成时的要求与口径。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
-import { DOCKS, type LevelFacts, type Loss, l2StepError, layoutStrategy } from "../../shared/index.ts";
+import {
+  DOCKS,
+  hardenLimits,
+  L2_MODEL,
+  type LevelFacts,
+  type Loss,
+  l2StepError,
+  layoutStrategy,
+  MEASURE_GAMES,
+} from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
-import { type BuildRecord, type Measurement, preciseViolations, type Ranked } from "./pick.ts";
+import { type BuildRecord, type Measurement, preciseViolations, type Ranked, usableMeasurements } from "./pick.ts";
 
 /** 出关停在哪里。 */
 export type StopReason =
@@ -14,6 +23,9 @@ export interface MakeRecord {
   readonly admission: Admission;
   /** 根种子（实际用的）。 */
   readonly seed: number;
+  readonly candidateLimit: number;
+  readonly requestedCount: number;
+  readonly selectedCount: number;
   readonly builds: readonly BuildRecord[];
   readonly measurements: ReadonlyMap<number, Measurement>;
   readonly ranked: readonly Ranked[];
@@ -29,7 +41,9 @@ const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** di
 const percent = (v: number) => `${round(v * 100, 3)}%`;
 const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 const rate = (c: { wins: number; games: number }) => `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
-const detailsTable = (rows: readonly { readonly label: string; readonly value: number | string }[]): ReportBlock => ({
+const detailsTable = (
+  rows: readonly { readonly label: string; readonly value: number | string }[],
+): Extract<ReportBlock, { kind: "TABLE" }> => ({
   kind: "TABLE",
   columns: [
     { key: "label", label: "项目" },
@@ -108,18 +122,37 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   return { kind: "SECTION", title: "规格验收", blocks };
 }
 
-function generationSection(a: Admission, chosen: Ranked): ReportBlock {
+function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
+  const { admission, builds, measurements } = record;
+  const { evaluations, patience, games, extraGames, sequential } = hardenLimits(admission.size);
   return {
     kind: "SECTION",
     title: "生成方式",
     blocks: [
       detailsTable([
         { label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
-        { label: "本次搜索目标点", value: percent(a.targets.l2_win_rate) },
+        { label: "本次搜索目标点", value: percent(admission.targets.l2_win_rate) },
+        { label: "不可达策略", value: admission.resolved.onUnreachable },
+        { label: "候选上限", value: record.candidateLimit },
+        { label: "已尝试候选数", value: builds.length },
+        { label: "返回精测结果的候选数（含无读数）", value: measurements.size },
+        { label: "可用精测数（有读数且通过复核）", value: usableMeasurements(measurements, admission.resolved) },
+        { label: "目标产出数", value: record.requestedCount },
+        { label: "最终选中数", value: record.selectedCount },
       ]),
       {
-        kind: "LIST",
-        entries: ["按排布策略构造基础关，再朝目标点加难。"],
+        ...detailsTable([
+          { label: "每候选评估上限", value: evaluations },
+          { label: "换起点耐心（无显著改进的次数）", value: patience },
+          { label: "快档 L2 局数配置", value: sequential ? `序贯评估，上限 ${games} 局` : `${games} 局` },
+          { label: "加测 L2 计划局数", value: extraGames },
+          { label: "精测 L2 计划局数", value: MEASURE_GAMES },
+          {
+            label: "L2 玩家模型",
+            value: `前瞻 ${L2_MODEL.depth} 步，选择温度 ${L2_MODEL.tau}，空车位权重 ${L2_MODEL.lambda}`,
+          },
+        ]),
+        title: "搜索与测量口径",
       },
     ],
   };
@@ -364,8 +397,8 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
             ? "否"
             : m.status === "SOLVED"
               ? m.exact
-                ? "是（精确）"
-                : "是"
+                ? "是（求解类读数齐全）"
+                : "是（部分求解类读数未知）"
               : m.status === "BUDGET_EXHAUSTED"
                 ? "预算用完"
                 : "未找到获胜解",
@@ -396,7 +429,7 @@ export function levelReport(
   return {
     blocks: [
       acceptanceSection(chosen, record.admission),
-      generationSection(record.admission, chosen),
+      generationSection(record, chosen),
       { kind: "SECTION", title: "其他实测", blocks: [readingsTable(chosen.measurement, facts)] },
       {
         kind: "SECTION",
