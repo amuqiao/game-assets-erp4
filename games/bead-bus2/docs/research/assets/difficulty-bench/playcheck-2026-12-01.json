@@ -1,0 +1,261 @@
+{
+  "date": "2026-12-01",
+  "game_id": "bead-bus2",
+  "job_type": "bead_bus2.level_make",
+  "params": {
+    "seed": 1,
+    "candidates": 4,
+    "count": 1
+  },
+  "l2_win_rate_intervals": {
+    "easy": [
+      0.8,
+      0.95
+    ],
+    "regular": [
+      0.5,
+      0.75
+    ],
+    "hard": [
+      0.25,
+      0.45
+    ]
+  },
+  "levels": [
+    {
+      "number": 1,
+      "spec": "regular",
+      "l2_win_rate": 0.527,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 35,
+      "colors": 14,
+      "artwork_title": "海上帆船",
+      "artwork_id": "01a22d49-23ca-70c9-a943-511cc72e0388",
+      "job_id": "01a22f1a-edc5-7c1f-8c9d-dc5a898c8ba0",
+      "item_id": "01a22f1e-7f94-744e-8fc5-bbc42535699c"
+    },
+    {
+      "number": 2,
+      "spec": "hard",
+      "l2_win_rate": 0.313,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 36,
+      "colors": 15,
+      "artwork_title": "游乐场摩天轮",
+      "artwork_id": "01a22d8e-013d-73bc-b6dd-712f4b9e1c46",
+      "job_id": "01a22f1a-ed89-7480-8da6-8310078b132d",
+      "item_id": "01a22f1f-8b70-740e-b5a6-1865085177c9"
+    },
+    {
+      "number": 3,
+      "spec": "easy",
+      "l2_win_rate": 0.9,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 35,
+      "colors": 14,
+      "artwork_title": "海上帆船",
+      "artwork_id": "01a22d49-23ca-70c9-a943-511cc72e0388",
+      "job_id": "01a22f1a-edc0-7fa6-bb2a-3fbb7aa13be8",
+      "item_id": "01a22f1e-c5de-7657-8c72-7ea664fd1324"
+    },
+    {
+      "number": 4,
+      "spec": "hard",
+      "l2_win_rate": 0.332,
+      "spec_hit": true,
+      "size": "s38x52",
+      "cars": 55,
+      "colors": 17,
+      "artwork_title": "城市夜景",
+      "artwork_id": "01a22d49-6ada-748c-9dab-021644bca6f8",
+      "job_id": "01a22f1a-edb8-770a-88bb-83f28df8c399",
+      "item_id": "01a22f20-27a6-7ee7-b1ad-a80e1d33f288"
+    },
+    {
+      "number": 5,
+      "spec": "regular",
+      "l2_win_rate": 0.555,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 36,
+      "colors": 15,
+      "artwork_title": "游乐场摩天轮",
+      "artwork_id": "01a22d8e-013d-73bc-b6dd-712f4b9e1c46",
+      "job_id": "01a22f1a-ed5b-7079-8147-d62cb10680e9",
+      "item_id": "01a22f1f-ed11-7ca7-828e-9c1dde301a12"
+    },
+    {
+      "number": 6,
+      "spec": "regular",
+      "l2_win_rate": 0.537,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 37,
+      "colors": 15,
+      "artwork_title": "向日葵花田",
+      "artwork_id": "01a22d8d-ef0f-724d-b8cb-9502a233e93e",
+      "job_id": "01a22f1a-ed3a-7cb4-b4fd-aad30d86a7eb",
+      "item_id": "01a22f1f-033d-7957-8a7e-3f748d99680e"
+    },
+    {
+      "number": 7,
+      "spec": "easy",
+      "l2_win_rate": 0.84,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 36,
+      "colors": 15,
+      "artwork_title": "游乐场摩天轮",
+      "artwork_id": "01a22d8e-013d-73bc-b6dd-712f4b9e1c46",
+      "job_id": "01a22f1a-ed3b-767f-9aa7-12d2c01d5241",
+      "item_id": "01a22f1e-9ff9-7476-a64e-b4887984677d"
+    },
+    {
+      "number": 8,
+      "spec": "hard",
+      "l2_win_rate": 0.348,
+      "spec_hit": true,
+      "size": "s38x42",
+      "cars": 48,
+      "colors": 17,
+      "artwork_title": "山间瀑布",
+      "artwork_id": "01a22d8d-f87a-7fb6-bc74-d425584052e1",
+      "job_id": "01a22f1a-edc4-792d-9791-a16c856bd799",
+      "item_id": "01a22f20-4e0c-7a0f-9ca7-667acb3247c6"
+    },
+    {
+      "number": 9,
+      "spec": "easy",
+      "l2_win_rate": 0.855,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 35,
+      "colors": 13,
+      "artwork_title": "热气球",
+      "artwork_id": "01a22d49-d9f3-71e2-9a4b-e7fb8987020d",
+      "job_id": "01a22f1a-ed6c-734b-8f86-e6350ba0e646",
+      "item_id": "01a22f1f-a4a7-7a74-bb0c-ae3c0895ad07"
+    },
+    {
+      "number": 10,
+      "spec": "hard",
+      "l2_win_rate": 0.334,
+      "spec_hit": true,
+      "size": "s30x32",
+      "cars": 35,
+      "colors": 14,
+      "artwork_title": "海上帆船",
+      "artwork_id": "01a22d49-23ca-70c9-a943-511cc72e0388",
+      "job_id": "01a22f1a-eddc-7c41-9190-df3d4b256b5b",
+      "item_id": "01a22f1f-c565-75f7-bf9f-03ac0e83c72b"
+    },
+    {
+      "number": 11,
+      "spec": "regular",
+      "l2_win_rate": 0.584,
+      "spec_hit": true,
+      "size": "s38x42",
+      "cars": 48,
+      "colors": 17,
+      "artwork_title": "山间瀑布",
+      "artwork_id": "01a22d8d-f87a-7fb6-bc74-d425584052e1",
+      "job_id": "01a22f1a-edcb-73ce-bae8-5ed9adc7c3ee",
+      "item_id": "01a22f20-8e0d-75f2-80ad-f885799b89b4"
+    },
+    {
+      "number": 12,
+      "spec": "regular",
+      "l2_win_rate": 0.529,
+      "spec_hit": true,
+      "size": "s38x52",
+      "cars": 55,
+      "colors": 17,
+      "artwork_title": "城市夜景",
+      "artwork_id": "01a22d49-6ada-748c-9dab-021644bca6f8",
+      "job_id": "01a22f1a-eddb-7b51-801e-058cf3c90269",
+      "item_id": "01a22f1f-8438-7ee2-a550-cdaeae145aaa"
+    },
+    {
+      "number": 13,
+      "spec": "hard",
+      "l2_win_rate": 0.305,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 37,
+      "colors": 15,
+      "artwork_title": "向日葵花田",
+      "artwork_id": "01a22d8d-ef0f-724d-b8cb-9502a233e93e",
+      "job_id": "01a22f1a-ed38-7fc7-bfdd-7fed2acfa6a5",
+      "item_id": "01a22f1e-a17c-7ac4-81dd-023c869af777"
+    },
+    {
+      "number": 14,
+      "spec": "easy",
+      "l2_win_rate": 0.893,
+      "spec_hit": true,
+      "size": "s38x52",
+      "cars": 55,
+      "colors": 17,
+      "artwork_title": "城市夜景",
+      "artwork_id": "01a22d49-6ada-748c-9dab-021644bca6f8",
+      "job_id": "01a22f1a-edc6-7990-9083-36da86949549",
+      "item_id": "01a22f20-e910-7a7b-9a10-2f062978f8fc"
+    },
+    {
+      "number": 15,
+      "spec": "easy",
+      "l2_win_rate": 0.885,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 37,
+      "colors": 15,
+      "artwork_title": "向日葵花田",
+      "artwork_id": "01a22d8d-ef0f-724d-b8cb-9502a233e93e",
+      "job_id": "01a22f1a-ed65-7931-a60f-e1a60641be51",
+      "item_id": "01a22f1f-9fa0-7d36-a1ab-00836f408283"
+    },
+    {
+      "number": 16,
+      "spec": "hard",
+      "l2_win_rate": 0.313,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 35,
+      "colors": 13,
+      "artwork_title": "热气球",
+      "artwork_id": "01a22d49-d9f3-71e2-9a4b-e7fb8987020d",
+      "job_id": "01a22f1a-ed8f-7628-97e4-12f6c435b7e3",
+      "item_id": "01a22f1e-4aec-75c4-a1f3-c779febe7cdd"
+    },
+    {
+      "number": 17,
+      "spec": "easy",
+      "l2_win_rate": 0.922,
+      "spec_hit": true,
+      "size": "s38x42",
+      "cars": 48,
+      "colors": 17,
+      "artwork_title": "山间瀑布",
+      "artwork_id": "01a22d8d-f87a-7fb6-bc74-d425584052e1",
+      "job_id": "01a22f1a-edc3-7a8e-bb00-ffb5439bcffd",
+      "item_id": "01a22f1f-4fb6-75ca-92cd-2379f2a29057"
+    },
+    {
+      "number": 18,
+      "spec": "regular",
+      "l2_win_rate": 0.555,
+      "spec_hit": true,
+      "size": "s24x28",
+      "cars": 35,
+      "colors": 13,
+      "artwork_title": "热气球",
+      "artwork_id": "01a22d49-d9f3-71e2-9a4b-e7fb8987020d",
+      "job_id": "01a22f1a-ed3a-72c0-96fc-723ac99c61cc",
+      "item_id": "01a22f1e-b055-7716-a1c3-2145e947a5cb"
+    }
+  ],
+  "failed_jobs": []
+}
