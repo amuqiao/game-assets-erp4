@@ -11,6 +11,7 @@
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import {
+  DOCKS,
   isOfficialPlayer,
   type Level,
   levelFacts,
@@ -85,6 +86,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   });
   if (!admitted.ok) return ctx.fail(admitted.code, admitted.detail);
   const { admission, config } = admitted;
+  const slack = admission.resolved.dockSlackMin;
   const alternatePlayer = !isOfficialPlayer(config.player.config);
   const experiment = experimentOf(config);
   const candidateSeed = (i: number) => STREAMS.candidate(root, i).toString();
@@ -109,6 +111,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           columns: build.columns,
           witness: build.witness,
           seed: candidateSeed(index),
+          ...(slack === null ? {} : { dock_limit: DOCKS - slack }),
           official: { player: config.officialPlayer, games: config.officialGames },
           ...(experiment === undefined ? {} : { experiment }),
         },

@@ -40,10 +40,14 @@ import {
   OPERATION_KEYS,
   type OpContext,
   type OperationKey,
+  type ScoredOperation,
+  type SearchStrategy,
+  selectOperation,
 } from "./operations.ts";
 
 /** 加难与快档估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
 export interface HardenLimits {
+  readonly strategy: SearchStrategy;
   /** 评估上限（每个候选）。 */
   readonly evaluations: number;
   /** 耐心：相对锚点连续这么多次评估没有显著改进就换起点。 */
@@ -65,6 +69,7 @@ export interface HardenLimits {
 }
 
 export const HARDEN_LIMITS: HardenLimits = {
+  strategy: "priority",
   evaluations: 300,
   patience: 15,
   quickBudget: NODE_BUDGET.quick,
@@ -539,7 +544,7 @@ export function harden(input: HardenInput): HardenResult {
     rng: SplitMix64,
   ): { move: Move; k: number } | null {
     const loss = reliable(cur);
-    const scored: { op: OperationKey; score: number; k: number; moves: Move[] }[] = [];
+    const scored: ScoredOperation[] = [];
     for (const op of OPERATION_KEYS) {
       const k = op === "O4" ? 1 : stepSize(g, kMax[op]);
       const moves = candidates(op, cur.arr, ctx, k).filter((m) => !taboo.has(m.key));
@@ -547,11 +552,8 @@ export function harden(input: HardenInput): HardenResult {
       const score = EFFECTS[op].l2_win_rate * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
-    if (scored.length === 0) return null;
-    const top = Math.max(...scored.map((s) => s.score));
-    const tied = scored.filter((s) => s.score === top);
-    const pick =
-      tied.length === 1 ? (tied[0] as (typeof tied)[number]) : (tied[rng.below(tied.length)] as (typeof tied)[number]);
+    const pick = selectOperation(scored, limits.strategy, rng);
+    if (pick === null) return null;
     const pool = pick.moves.slice(0, 3);
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
   }

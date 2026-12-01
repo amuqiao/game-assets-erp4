@@ -8,6 +8,8 @@ import {
   coreFor,
   createPlayerPolicy,
   DEEP_DEFAULTS,
+  type DockFeasible,
+  dockFeasible,
   type Games,
   type Grid,
   gameSeeds,
@@ -18,6 +20,7 @@ import {
   L2_MODEL,
   MEASURE_GAMES,
   meanSeatsOf,
+  NODE_BUDGET,
   PLAYER_STRATEGY_VERSIONS,
   Player,
   type PlayerConfig,
@@ -69,6 +72,7 @@ export interface MeasureInput {
   readonly seed: string;
   /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
   readonly deep?: boolean;
+  readonly dock_limit?: number;
   readonly official?: { readonly player: PlayerRun; readonly games: number };
   readonly experiment?: { readonly player: PlayerRun; readonly games: number };
 }
@@ -77,6 +81,7 @@ export interface MeasureOutput {
   readonly precise: ReadingsResult<PreciseReadings>;
   readonly deep: { readonly l3: Games; readonly l3Full: Games } | null;
   readonly experiment: WinRate | null;
+  readonly dockProof: { readonly docks: number; readonly result: DockFeasible } | null;
 }
 
 /** 一个候选的精测（B2-0008 §4）；见证重放不赢是上游缺陷，抛错。 */
@@ -99,6 +104,14 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
   const requested = input.experiment;
   const player = requested === undefined ? null : checkedPlayer(requested.player);
   const precise = preciseReadings(board, { witness: input.witness, seed, candidate });
+  // 最小值未知时，在规格上限独立复核能否获胜。
+  const dockProof =
+    precise.status === "SOLVED" && precise.readings.dockPressure === null && input.dock_limit !== undefined
+      ? {
+          docks: input.dock_limit,
+          result: dockFeasible(board, input.dock_limit, input.witness, NODE_BUDGET.precise),
+        }
+      : null;
   let experiment: WinRate | null = null;
   if (precise.status === "SOLVED" && requested !== undefined && player !== null) {
     const seeds = gameSeeds(candidate, "measure", requested.games);
@@ -106,7 +119,7 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
     const { wins } = new Player(core, policy).play(seeds, 0, requested.games);
     experiment = { wins, games: requested.games };
   }
-  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null, experiment };
+  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null, experiment, dockProof };
 }
 
 function checkedPlayer(run: PlayerRun): PlayerConfig {

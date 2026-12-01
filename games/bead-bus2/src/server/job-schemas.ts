@@ -2,7 +2,7 @@
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import { DEFAULT_PLAYER, DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
+import { DEFAULT_PLAYER, DOCKS, LEVEL_LIMITS, SEARCH_STRATEGIES, SEAT_MAX } from "../shared/index.ts";
 import type { PromptStrategyName } from "./art/prompt/types.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
@@ -168,11 +168,12 @@ export const LevelMakeParams = z
       .meta({ title: "实验对局预算", description: "快测、加测与实验精测局数；正式 L2 固定 512 局" }),
     search: z
       .strictObject({
+        strategy: choice(SEARCH_STRATEGIES).optional(),
         evaluations: z.int().min(1).max(600).optional(),
         patience: z.int().min(1).max(100).optional(),
       })
       .optional()
-      .meta({ title: "候选搜索预算", description: "每候选评估上限与连续无显著改进时换起点的次数" }),
+      .meta({ title: "候选搜索配置", description: "加难操作选择、每候选评估上限与换起点耐心" }),
   })
   .refine(countWithin, COUNT_WITHIN);
 
@@ -213,6 +214,7 @@ export const TargetsWire = z.strictObject({ l2_win_rate: z.number().min(0).max(1
 
 /** 加难与快档估计的超参数覆盖（B2-0008 §6「优化 / 评估超参数」；不填用按尺寸的代码常量）。 */
 export const HardenLimitsWire = z.strictObject({
+  strategy: choice(SEARCH_STRATEGIES).optional(),
   evaluations: z.int().min(1).optional(),
   patience: z.int().min(1).optional(),
   quickBudget: z.int().min(0).optional(),
@@ -325,6 +327,7 @@ export const LevelMeasureParams = z.strictObject({
     .min(1)
     .meta({ title: "获胜见证" }),
   seed: Uint64.meta({ title: "候选子流种子", description: "精测对局子流 measure:<g> 与随机胜率的种子由它派生" }),
+  dock_limit: z.int().min(1).max(DOCKS).optional().meta({ title: "规格允许的最多车位数" }),
   official: z.strictObject({ player: PlayerRunWire, games: z.int().positive() }).meta({ title: "正式评估配置" }),
   experiment: z
     .strictObject({ player: PlayerRunWire, games: ExperimentGames })
@@ -366,4 +369,12 @@ export const LevelMeasureResult = z.strictObject({
   deep: DeepWire.nullable(),
   /** 独立实验胜率。正式 L2 始终在 readings.l2。 */
   experiment: WinCountWire.optional(),
+  dock_proof: z
+    .strictObject({
+      docks: z.int().min(1).max(DOCKS),
+      status: z.enum(["FEASIBLE", "INFEASIBLE", "BUDGET_EXHAUSTED"]),
+      nodes: Count,
+      replayed: z.boolean().optional(),
+    })
+    .optional(),
 });

@@ -1,10 +1,24 @@
 // 出关报告（B2-0010 §5）：规格验收先对照要求与精测，再给生成方式、附加实测和出关诊断。
 // 规格命中按精测区间判断，搜索损失只解释候选挑选。报告保留生成时的要求与口径。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
-import { DOCKS, type LevelFacts, type Loss, l2StepError, layoutStrategy } from "../../shared/index.ts";
+import {
+  DOCKS,
+  type LevelFacts,
+  type Loss,
+  l2StepError,
+  layoutStrategy,
+  SEARCH_STRATEGIES,
+} from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
 import { experimentOf, type MakeConfig, type PlayerRun } from "./config.ts";
-import { type BuildRecord, type Measurement, preciseViolations, type Ranked, usableMeasurements } from "./pick.ts";
+import {
+  type BuildRecord,
+  hasDockProof,
+  type Measurement,
+  preciseViolations,
+  type Ranked,
+  usableMeasurements,
+} from "./pick.ts";
 
 /** 出关停在哪里。 */
 export type StopReason =
@@ -83,6 +97,8 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   const [lo, hi] = r.target;
   const direction = l2 === null ? "无法确认" : l2 < lo ? "偏难" : l2 > hi ? "偏易" : "命中区间";
   const dock = readings?.dock_pressure ?? null;
+  const dockLimit = r.dockSlackMin === null ? null : DOCKS - r.dockSlackMin;
+  const dockBoundProved = dockLimit !== null && hasDockProof(chosen.measurement, dockLimit);
   const blind = readings?.blind_steps ?? null;
   const unknown = missingReading(chosen.measurement);
   const constraintVerdict = (limit: number | null, value: number | null, meets: boolean) =>
@@ -114,8 +130,16 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
         {
           metric: "车位余量",
           requirement: r.dockSlackMin === null ? "不约束" : `至少 ${r.dockSlackMin} 位`,
-          measured: dock === null ? "未知" : `余 ${DOCKS - dock} 位（最少需 ${dock} 位，共 ${DOCKS} 位）`,
-          verdict: constraintVerdict(r.dockSlackMin, dock, dock !== null && DOCKS - dock >= (r.dockSlackMin ?? 0)),
+          measured:
+            dock !== null
+              ? `余 ${DOCKS - dock} 位（最少需 ${dock} 位，共 ${DOCKS} 位）`
+              : dockBoundProved
+                ? `已证明至少余 ${r.dockSlackMin} 位，最少所需车位数未知`
+                : "未知",
+          verdict:
+            dock === null && dockBoundProved
+              ? "满足"
+              : constraintVerdict(r.dockSlackMin, dock, dock !== null && DOCKS - dock >= (r.dockSlackMin ?? 0)),
         },
         {
           metric: "盲发步数",
@@ -128,7 +152,7 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   ];
   const unknowns: string[] = [];
   if (l2 === null) unknowns.push(`L2 模拟胜率无法确认：${unknown}`);
-  if (r.dockSlackMin !== null && dock === null) unknowns.push(`车位余量无法确认：${unknown}`);
+  if (r.dockSlackMin !== null && dock === null && !dockBoundProved) unknowns.push(`车位余量无法确认：${unknown}`);
   if (r.blindMax !== null && blind === null) unknowns.push(`盲发步数无法确认：${unknown}`);
   if (unknowns.length > 0) blocks.push({ kind: "LIST", title: "测量说明", entries: unknowns });
   return { kind: "SECTION", title: "规格验收", blocks };
@@ -136,7 +160,7 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
 
 function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
   const { admission, builds, config, measurements } = record;
-  const { evaluations, patience, games, extraGames, sequential } = config.limits;
+  const { evaluations, patience, games, extraGames, sequential, strategy } = config.limits;
   const experiment = experimentOf(config);
   return {
     kind: "SECTION",
@@ -160,6 +184,7 @@ function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
       {
         ...classifiedTable([
           { category: "内部超参数", label: "每候选评估上限", value: evaluations },
+          { category: "策略", label: "加难操作选择", value: `${strategy} · ${SEARCH_STRATEGIES[strategy]}` },
           { category: "内部超参数", label: "换起点耐心（无显著改进的次数）", value: patience },
           {
             category: "内部超参数",

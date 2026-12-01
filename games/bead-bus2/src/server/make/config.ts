@@ -43,6 +43,7 @@ export function resolveMakeConfig(
     officialGames: MEASURE_GAMES,
     limits: {
       ...limits,
+      strategy: params.search?.strategy ?? limits.strategy,
       evaluations: params.search?.evaluations ?? limits.evaluations,
       patience: params.search?.patience ?? limits.patience,
       games: params.sampling?.quick_games ?? limits.games,

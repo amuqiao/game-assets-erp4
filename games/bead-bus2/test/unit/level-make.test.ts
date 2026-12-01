@@ -316,9 +316,28 @@ describe("ranking and measuring (pure)", () => {
     expect(preciseViolations(blind, spec)).toEqual([`盲发步数 ${blindMax + 1} > blind_max ${blindMax}`]);
     expect(preciseViolations(measured(0, 90, { dock_pressure: null, blind_steps: null }), spec)).toEqual([
       `盲发步数未知，无法确认 ≤ blind_max ${blindMax}`,
-      `车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）`,
+      `车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）：缺少对应规格的单点证明`,
     ]);
     expect(preciseViolations(measured(0, 90, { dock_pressure: most }), spec)).toEqual([]);
+    const unknownDock = measured(0, 90, { dock_pressure: null });
+    const proof = { docks: most, status: "FEASIBLE", nodes: 0, replayed: true } as const;
+    expect(preciseViolations({ ...unknownDock, dock_proof: proof }, spec)).toEqual([]);
+    expect(preciseViolations({ ...tight, dock_proof: proof }, spec)[0]).toContain("车位压力");
+    expect(preciseViolations({ ...unknownDock, dock_proof: { ...proof, docks: most + 1 } }, spec)[0]).toContain(
+      "缺少对应规格的单点证明",
+    );
+    expect(
+      preciseViolations(
+        { ...unknownDock, dock_proof: { docks: most, status: "BUDGET_EXHAUSTED", nodes: 200_000 } },
+        spec,
+      )[0],
+    ).toContain("单点复核用完");
+    expect(
+      preciseViolations({ ...unknownDock, dock_proof: { docks: most, status: "INFEASIBLE", nodes: 10 } }, spec)[0],
+    ).toContain("已证不可解");
+    expect(
+      preciseViolations({ ...measured(0, 90, { dock_pressure: null, blind_steps: null }), dock_proof: proof }, spec),
+    ).toEqual([`盲发步数未知，无法确认 ≤ blind_max ${blindMax}`]);
     const measurements = new Map([[1, tight]]);
     expect(usableMeasurements(measurements, spec)).toBe(0);
     expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
@@ -533,6 +552,7 @@ describe("configurable player and sampling", () => {
       { sampling: { quick_games: 257 } },
       { sampling: { precise_games: 2049 } },
       { search: { evaluations: 601 } },
+      { search: { strategy: "unknown" } },
     ]) {
       expect(levelMake.params.safeParse({ ...params, ...config }).success).toBe(false);
     }
@@ -543,7 +563,7 @@ describe("configurable player and sampling", () => {
       spec: "easy",
       seed: 7,
       player,
-      search: { evaluations: 1, patience: 3 },
+      search: { strategy: "weighted", evaluations: 1, patience: 3 },
       sampling: { quick_games: 12, extra_games: 16, precise_games: 22 },
     } as const;
     const actualChild = childPlayer({});
@@ -558,7 +578,7 @@ describe("configurable player and sampling", () => {
     const [build, measure] = run.submitted;
     expect(build?.params).toMatchObject({
       player: { config: player, version: expect.any(String) },
-      limits: { evaluations: 1, patience: 3, games: 12, extraGames: 16 },
+      limits: { strategy: "weighted", evaluations: 1, patience: 3, games: 12, extraGames: 16 },
     });
     expect(measure?.params).toMatchObject({
       experiment: { player: { config: player, version: expect.any(String) }, games: 22 },
@@ -591,6 +611,7 @@ describe("configurable player and sampling", () => {
     const report = JSON.stringify(reportOf(run.output));
     expect(report).toContain("uniform@");
     expect(report).toContain("实验精测胜率");
+    expect(report).toContain("weighted ·");
     expect(report).toContain(" / 22 局");
     const next = await runMake(input, cat, { children: actualChild });
     expect(bytesOf(next.output)).toEqual(bytesOf(run.output));
@@ -629,6 +650,32 @@ describe("configurable player and sampling", () => {
 });
 
 describe("hits come only from measurements", () => {
+  test("a measured proof of required dock slack admits the level without fabricating its minimum", async () => {
+    const children = rewrite((child, result) =>
+      child.type === "bead_bus2.level_measure"
+        ? {
+            ...result,
+            exact: false,
+            readings: { ...(result.readings as object), dock_pressure: null, l2: { wins: 500, games: 512 } },
+            dock_proof: { docks: child.params.dock_limit, status: "FEASIBLE", nodes: 0, replayed: true },
+          }
+        : result,
+    );
+    const run = await runMake({ spec: "easy", seed: 7 }, cat, { children });
+    expect(run.submitted.find((c) => c.type === "bead_bus2.level_measure")?.params.dock_limit).toBe(3);
+    const attributes = run.output.items[0]?.attributes;
+    expect(attributes).toMatchObject({ spec_hit: true, l2_games: 512, readings_exact: false });
+    expect(attributes).not.toHaveProperty("dock_pressure");
+    const rows = sectionOf(run.output, "规格验收")[0]?.rows;
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        metric: "车位余量",
+        measured: "已证明至少余 2 位，最少所需车位数未知",
+        verdict: "满足",
+      }),
+    );
+  });
+
   test("report facts use compact tables and keep root and candidate seeds as original text", async () => {
     const seed = 1234567;
     const run = await runMake({ spec: "easy", seed, candidates: 1 }, cat);

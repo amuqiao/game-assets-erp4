@@ -185,7 +185,7 @@ describe("level making", () => {
       candidates: 1,
       player: { strategy: "lookahead", depth: 1 },
       sampling: { quick_games: 12, extra_games: 16, precise_games: 22 },
-      search: { evaluations: 1 },
+      search: { strategy: "weighted", evaluations: 1 },
     });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
@@ -197,12 +197,15 @@ describe("level making", () => {
       {
         type: "bead_bus2.level_build",
         call_key: "build:0",
-        params: { player: { config: { strategy: "lookahead", depth: 1 } }, limits: { games: 12 } },
+        params: {
+          player: { config: { strategy: "lookahead", depth: 1 } },
+          limits: { strategy: "weighted", games: 12 },
+        },
       },
       {
         type: "bead_bus2.level_measure",
         call_key: "measure:0",
-        params: { official: { games: 512 }, experiment: { games: 22 } },
+        params: { official: { games: 512 }, experiment: { games: 22 }, dock_limit: 3 },
       },
     ]);
     const id = done.result.items[0].item_id as string;

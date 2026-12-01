@@ -27,13 +27,17 @@ import {
   Mulberry32,
   meanSeatsOf,
   type OpContext,
+  type OperationKey,
   Player,
   PolicyCache,
   paired,
   replay,
   resolveSpec,
+  type ScoredOperation,
   type SpecInput,
+  SplitMix64,
   STREAMS,
+  selectOperation,
   significantlyHard,
   solve,
   specPreset,
@@ -42,6 +46,30 @@ import { presetGrid } from "./support/presets.ts";
 
 const isSubsequence = (column: readonly number[], order: readonly number[]) =>
   column.every((car, i) => i === 0 || order.indexOf(column[i - 1] as number) < order.indexOf(car));
+
+test("weighted search samples only available positive operations and preserves priority random consumption", () => {
+  const option = (op: OperationKey, score: number): ScoredOperation => ({
+    op,
+    score,
+    k: 1,
+    moves: [{ op, key: op, target: op, apply: (arr) => arr }],
+  });
+  const all = [option("O1", 3), option("O2", 2), option("O3", 2), option("O4", 0)];
+  const rng = new SplitMix64(7n);
+  expect(selectOperation(all, "priority", rng)?.op).toBe("O1");
+  expect(rng.next()).toBe(new SplitMix64(7n).next());
+
+  const actual = new SplitMix64(7n);
+  const reference = new SplitMix64(7n);
+  for (let i = 0; i < 32; i++) {
+    const ticket = reference.below(7);
+    const expected = ticket < 3 ? "O1" : ticket < 5 ? "O2" : "O3";
+    expect(selectOperation(all, "weighted", actual)?.op).toBe(expected);
+  }
+  expect(selectOperation([option("O2", 2), option("O4", 0)], "weighted", rng)?.op).toBe("O2");
+  expect(selectOperation([option("O1", -3), option("O4", 0)], "weighted", rng)?.op).toBe("O4");
+  expect(selectOperation([], "weighted", rng)).toBeNull();
+});
 
 describe("operations keep every column a subsequence of S", () => {
   const cars: CarSpec[] = "aabbccdd".split("").map((color, i) => ({ color, seats: 1 + (i % 2) }));

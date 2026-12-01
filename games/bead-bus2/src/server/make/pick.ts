@@ -18,6 +18,13 @@ export const isBuilt = (b: BuildRecord): b is BuiltRecord => b.status === "BUILT
 /** 可参加挑选：构造成功且不违反硬约束。 */
 export const eligible = (b: BuildRecord): b is BuiltRecord => isBuilt(b) && b.violations.length === 0;
 
+/** 单点正证只认可对应当次规格阈值的证明。 */
+export const hasDockProof = (measurement: Measurement | null, docks: number): boolean =>
+  measurement?.status === "SOLVED" &&
+  measurement.readings !== null &&
+  measurement.dock_proof?.status === "FEASIBLE" &&
+  measurement.dock_proof.docks === docks;
+
 /** 精测复核硬约束（R41）：违反的条目（中文），没有精测读数时为空。 */
 export function preciseViolations(measurement: Measurement, spec: ResolvedSpec): string[] {
   if (measurement.status !== "SOLVED" || measurement.readings === null) return [];
@@ -29,8 +36,18 @@ export function preciseViolations(measurement: Measurement, spec: ResolvedSpec):
   }
   if (spec.dockSlackMin !== null) {
     const most = DOCKS - spec.dockSlackMin;
-    if (r.dock_pressure === null) out.push(`车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）`);
-    else if (r.dock_pressure > most)
+    if (r.dock_pressure === null) {
+      if (!hasDockProof(measurement, most)) {
+        const proof = measurement.dock_proof;
+        const reason =
+          proof?.docks === most && proof.status === "INFEASIBLE"
+            ? `${most} 个车位已证不可解`
+            : proof?.docks === most && proof.status === "BUDGET_EXHAUSTED"
+              ? `单点复核用完 ${proof.nodes} 节点`
+              : "缺少对应规格的单点证明";
+        out.push(`车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）：${reason}`);
+      }
+    } else if (r.dock_pressure > most)
       out.push(`车位压力 ${r.dock_pressure} > ${most}（dock_slack_min ${spec.dockSlackMin}）`);
   }
   return out;
