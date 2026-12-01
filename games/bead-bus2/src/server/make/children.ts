@@ -91,6 +91,7 @@ export function measureResultOf(index: number, output: MeasureOutput): z.output<
     },
     exact: result.exact,
     deep,
+    ...(output.experiment === null ? {} : { experiment: output.experiment }),
   };
 }
 
@@ -105,6 +106,7 @@ export async function executeLevelBuild(
     targets: params.targets,
     candidate_seed: params.candidate_seed,
     ...(params.limits === undefined ? {} : { limits: definedOnly(params.limits) }),
+    player: params.player,
   });
   return buildResultOf(params.index, result);
 }
@@ -119,6 +121,8 @@ export async function executeLevelMeasure(
     witness: params.witness,
     seed: params.seed,
     deep: params.deep,
+    official: params.official,
+    ...(params.experiment === undefined ? {} : { experiment: params.experiment }),
   });
   return measureResultOf(params.index, result);
 }

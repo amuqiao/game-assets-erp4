@@ -101,8 +101,8 @@ export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_READINGS_UNKNOWN",
     status: null,
-    title: "全部候选的基础关读数都说不清",
-    hint: "看失败详情是哪条约束判不清（车位余量在 D* 下的求解用完多少节点预算）；换排布策略、换画作或调大单车上限（车少的关好判）；同参数重试结果相同",
+    title: "候选缺少可用于出关的读数",
+    hint: "看失败详情中缺少的基础关或正式精测读数；可换排布策略、换画作或调大单车上限；同参数重试结果相同",
     retryable: false,
   },
   {
@@ -501,7 +501,7 @@ export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
   description:
-    "按规格与种子出关：由种子取颜色数 N 与 L2 胜率目标点，每个候选一个构造子任务朝目标点受控加难，精测后按到目标点的损失挑选；没命中规格照样产出最近的可解关并在报告写明偏易还是偏难",
+    "按规格与种子出关。可指定实验机器人、对局局数和搜索预算；用固定 L2 精测挑选与判档。报告记录生效配置、实验结果与规格验收",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "level",

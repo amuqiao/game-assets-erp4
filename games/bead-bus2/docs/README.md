@@ -23,6 +23,7 @@
 | B2-0013 | [导出与交接](adr/0013-export-and-handoff.md) | 清单与发布文件 `@2`；十项校验（含先教后用、机制有效、节奏） |
 | B2-0014 | [测试集、基准与校准](adr/0014-testsets-benchmark-calibration.md) | 正确性测试、冻结基准（预设 × 代表画作）、性能门槛、校准闭环 |
 | B2-0015 | [平台基建缺口](adr/0015-platform-gaps.md) | v1 缺口现状；新增 N1（分配候选按属性排序）、N2（铺满假图）、N3（曲线行档位 + 属性同时硬匹配） |
+| B2-0016 | [出关链路配置与策略](adr/0016-level-make-configuration.md) | 机器人策略、搜索与对局预算、生效配置、实验测量与正式判档 |
 
 调研与试验的证据在 [research/](research/README.md)：画作来源调研（RS-01）、大模型写网格 SVG 试验（RS-02）。调研不是决定，采纳的结论进上表各篇或「裁定记录」。
 
@@ -33,7 +34,7 @@
 | 先了解全貌（推荐讨论顺序） | 0001 → 0004 → 0008 → 0007 → 0011 |
 | 规则与试玩器 | 0002 → 0003 → 0012 |
 | 画作 | 0005 → 0006 |
-| 出关链路 | [0010 Job 树与报告](adr/0010-production-orchestration.md) → [0008 规格与超参数](adr/0008-metrics-and-specs.md) → [0007 排布和加难](adr/0007-generation.md) / [0009 求解器](adr/0009-solver.md) → [0014 基准与校准](adr/0014-testsets-benchmark-calibration.md) |
+| 出关链路 | [0010 Job 树与报告](adr/0010-production-orchestration.md) → [0016 可配置策略](adr/0016-level-make-configuration.md) → [0008 规格与超参数](adr/0008-metrics-and-specs.md) → [0007 排布和加难](adr/0007-generation.md) / [0009 求解器](adr/0009-solver.md) → [0014 基准与校准](adr/0014-testsets-benchmark-calibration.md) |
 | 册与发布 | 0011 → 0013 |
 | 验收与校准 | 0014 → 0015 |
 
@@ -168,6 +169,7 @@
 | R44 | 2026-11-30 | N 机制保留，但默认不降不合：规格 `colors` 为 null 时 N = 画作原件颜色数（不合并）；只有规格显式写了颜色区间才在「区间 ∩ [尺寸下限, 原件颜色数]」内由种子取 N 并合并 | 「保留 N 机制，默认不降，默认不合」 | 0005、0008 §3、§6、0010 §2 |
 | R45 | 2026-11-30 | 采纳平台 ADR-0019（文本部分）与 B2-0005 §3：平台新建 `texts` 模块（`texts.generate`，首版不计费，只记 `usage`）；默认扩写模型 `gpt-6-luna`（扩写用 `reasoning_effort: low`、不传 `temperature`）；`art_generate` 生图前先扩写成分层场景计划，V1–V6 校验、不合格修正一次，由代码拼最终提示词；`prompt_strategy` 默认 `llm_expand`、`template` 作对照；画作属性加 `prompt_strategy`、`prompt_version` | 「直接做 b」「设置默认扩写模型为 GPT-6-Luna」「计费先不做」 | 0005 §3；平台 ADR-0019 §8–§15；`src/server/art/prompt/` |
 | R46 | 2026-11-30 | 候选数默认值为 1：`art_generate` 的 `candidates`（生图张数，可设 1–4）与 `level_make` 的 `candidates`（出关候选，可设 1–64）默认都为 1（R32、R36 的默认值）。测试不断言默认值，按需显式传参 | 「候选一张就够了，生图默认候选一张」「出关候选 1 个就行」「测试断言过度设计了，本来就是可调参数」 | 0005 §3、0010 §1 |
+| R47 | 2026-12-02 | `level_make` 可选实验机器人及其策略参数、对局和搜索预算。生效配置写入报告，正式规格按固定 L2 验收 | 「同意,开始实现,然后派子agent 审核 出关链路配置与策略」 | 0016、0010 §4、0008 §6 |
 
 ## 待讨论汇总
 

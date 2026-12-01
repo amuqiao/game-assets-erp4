@@ -6,16 +6,20 @@ import {
   Board,
   type CarSpec,
   coreFor,
+  createPlayerPolicy,
   DEEP_DEFAULTS,
+  DEFAULT_PLAYER,
   detExp,
   determinize,
   detLn,
   gameSeeds,
+  isOfficialPlayer,
   L1_MODEL,
   L2_MODEL,
   Mulberry32,
   meanSeatsOf,
   Player,
+  type PlayerConfig,
   PolicyCache,
   playDeep,
   type RuleCore,
@@ -29,6 +33,53 @@ const boardOf = (lv: TestLevel): Board => Board.of(layout(lv));
 
 const medium = (seed: number): TestLevel =>
   randomLevel(seed, { w: [3, 6], h: [4, 8], colors: [3, 5], columns: [2, 4], maxSeats: 4, maxCars: 24 });
+
+describe("configurable player strategies", () => {
+  test("the default adapter has the same per-game outcomes as the existing L2 player", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const core = coreFor(boardOf(medium(seed)));
+      const seeds = gameSeeds(BigInt(seed), "play", 32);
+      const configured = new Player(core, createPlayerPolicy(DEFAULT_PLAYER, meanSeatsOf(core)));
+      const official = new Player(core, new PolicyCache(L2_MODEL, meanSeatsOf(core)));
+      expect(configured.play(seeds, 0, seeds.length)).toEqual(official.play(seeds, 0, seeds.length));
+    }
+    expect(isOfficialPlayer(DEFAULT_PLAYER)).toBe(true);
+    expect(isOfficialPlayer({ ...DEFAULT_PLAYER, depth: 1 })).toBe(false);
+    expect(isOfficialPlayer({ ...DEFAULT_PLAYER, temperature: 1 })).toBe(false);
+    expect(isOfficialPlayer({ ...DEFAULT_PLAYER, free_dock_weight: 0 })).toBe(false);
+    expect(isOfficialPlayer({ strategy: "uniform" })).toBe(false);
+  });
+
+  test("uniform uses legal columns and independent lookahead configurations retain their own decisions", () => {
+    const core = coreFor(boardOf(level(["b", "a"], [["b1"], ["a1"]])));
+    const look = new TrueLookahead(core);
+    const s = core.initial();
+    const uniform = createPlayerPolicy({ strategy: "uniform" }, meanSeatsOf(core));
+    const oneStep = createPlayerPolicy({ ...DEFAULT_PLAYER, depth: 1 }, meanSeatsOf(core));
+    const twoStep = createPlayerPolicy(DEFAULT_PLAYER, meanSeatsOf(core));
+    expect(uniform.select(core, look, s, 0, 0)).toBe(0);
+    expect(uniform.select(core, look, s, 0, 0.5)).toBe(1);
+    expect(oneStep.select(core, look, s, 0, 0.1)).toBe(1);
+    expect(twoStep.select(core, look, s, 0, 0.1)).toBe(0);
+    expect(oneStep.select(core, look, s, 0, 0.1)).toBe(1);
+    const after = core.dispatch(s, 1) as Uint8Array;
+    expect(uniform.select(core, look, after, 0, 0.99)).toBe(0);
+    expect(uniform.visits).toBe(0);
+    expect(uniform.misses).toBe(0);
+  });
+
+  test("invalid direct model configurations fail before a simulation begins", () => {
+    const invalid = [
+      { ...DEFAULT_PLAYER, depth: 3 },
+      { ...DEFAULT_PLAYER, temperature: 0 },
+      { ...DEFAULT_PLAYER, temperature: Number.POSITIVE_INFINITY },
+      { ...DEFAULT_PLAYER, free_dock_weight: -1 },
+      { ...DEFAULT_PLAYER, free_dock_weight: Number.NaN },
+      { strategy: "missing" },
+    ];
+    for (const config of invalid) expect(() => createPlayerPolicy(config as PlayerConfig, 1)).toThrow(RangeError);
+  });
+});
 
 /** 局面 s 的 π（各列概率，列号升序）。 */
 function piAt(core: RuleCore, cache: PolicyCache, s: Uint8Array): number[] {
@@ -146,6 +197,18 @@ describe("the L1 / L2 policy", () => {
           expect(piAt(other, new PolicyCache(model, meanSeatsOf(other)), s)).toEqual(
             piAt(core, new PolicyCache(model, meanSeatsOf(core)), s),
           );
+        for (const config of [
+          { ...DEFAULT_PLAYER, depth: 1, temperature: 1, free_dock_weight: 0 },
+          { ...DEFAULT_PLAYER, temperature: 2, free_dock_weight: 3 },
+          { strategy: "uniform" },
+        ] satisfies PlayerConfig[]) {
+          const left = createPlayerPolicy(config, meanSeatsOf(core));
+          const right = createPlayerPolicy(config, meanSeatsOf(other));
+          for (const u of [0.01, 0.25, 0.75, 0.99])
+            expect(right.select(other, new TrueLookahead(other), s, 0, u)).toBe(
+              left.select(core, new TrueLookahead(core), s, 0, u),
+            );
+        }
         checked++;
         const moves = Array.from({ length: core.columns }, (_, k) => core.dispatch(s, k)).filter(
           (t): t is Uint8Array => t !== null,
@@ -189,6 +252,18 @@ describe("the L1 / L2 policy", () => {
     ).toBe(true);
     expect(path).toEqual([0, 0, 0, 0]);
     expect(rng.calls).toBe(4);
+    const uniformRng = new Counting(5);
+    const uniformPath: number[] = [];
+    expect(
+      new Player(core, createPlayerPolicy({ strategy: "uniform" }, meanSeatsOf(core))).playFrom(
+        core.initial(),
+        uniformRng,
+        undefined,
+        uniformPath,
+      ),
+    ).toBe(true);
+    expect(uniformPath).toEqual(path);
+    expect(uniformRng.calls).toBe(path.length);
     // Several columns: still one number per dispatch.
     for (let seed = 1; seed <= 10; seed++) {
       const c = coreFor(boardOf(medium(seed)));

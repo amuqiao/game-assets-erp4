@@ -267,6 +267,9 @@ describe("jobs", () => {
       "candidates",
       "count",
       "on_unreachable",
+      "player",
+      "sampling",
+      "search",
     ]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
     expect(parse({ candidates: 1, count: 1 }).success).toBe(true);

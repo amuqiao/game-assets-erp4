@@ -66,6 +66,13 @@ export interface Lookahead {
   waiting(buf: Uint8Array, off: number): number;
 }
 
+/** 对局执行器使用的选车策略。每步接收同一个均匀随机数，缓存由策略实例独立持有。 */
+export interface PlayerPolicy {
+  readonly visits: number;
+  readonly misses: number;
+  select(core: RuleCore, look: Lookahead, s: Uint8Array, so: number, u: number): number;
+}
+
 /** P1 的前瞻：真实结算核心（k ≤ 2 不读隐藏车，B2-0008 §1.1）。 */
 export class TrueLookahead implements Lookahead {
   readonly core: RuleCore;
@@ -126,7 +133,7 @@ export function hasLegal(core: RuleCore, s: Uint8Array, so: number): boolean {
  * 策略缓存（按可见键，B2-0009 §3.1）。`meanSeats`（珠子数 ÷ 车数）是价值函数的单位，同一候选的各关相同；`visits` 是
  * 查询次数，`misses` 是新算的局面数（基准的「新局面占访问比例」= misses ÷ visits）。
  */
-export class PolicyCache {
+export class PolicyCache implements PlayerPolicy {
   readonly model: PlayerModel;
   readonly meanSeats: number;
   readonly limit: number;
@@ -155,6 +162,10 @@ export class PolicyCache {
   /** 第 `at` 条策略选列 `col` 的概率。 */
   prob(at: number, col: number): number {
     return this.probs[at * this.columns + col] as number;
+  }
+
+  select(core: RuleCore, look: Lookahead, s: Uint8Array, so: number, u: number): number {
+    return this.choose(this.policy(core, look, s, so), u);
   }
 
   /**
@@ -257,11 +268,11 @@ export interface Games {
 export class Player {
   readonly core: RuleCore;
   readonly look: Lookahead;
-  readonly cache: PolicyCache;
+  readonly cache: PlayerPolicy;
   private a: Uint8Array;
   private b: Uint8Array;
 
-  constructor(core: RuleCore, cache: PolicyCache, look: Lookahead = new TrueLookahead(core)) {
+  constructor(core: RuleCore, cache: PlayerPolicy, look: Lookahead = new TrueLookahead(core)) {
     this.core = core;
     this.look = look;
     this.cache = cache;
@@ -281,8 +292,7 @@ export class Player {
       if (core.isWin(s, 0)) return true;
       if (dead?.(s) === true) return false;
       if (!hasLegal(core, s, 0)) return false;
-      const at = cache.policy(core, look, s, 0);
-      const col = cache.choose(at, rng.next() / TWO_POW_32);
+      const col = cache.select(core, look, s, 0, rng.next() / TWO_POW_32);
       if (core.dispatchInto(s, 0, col, this.b, 0) < 0) throw new Error(`play: the chosen column ${col} is refused`);
       path?.push(col);
       [this.a, this.b] = [this.b, this.a];

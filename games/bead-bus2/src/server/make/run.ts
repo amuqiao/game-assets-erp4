@@ -2,7 +2,7 @@
 //   step `admit`：准入（读画作、规格、取 N、合并、特征、车队、目标点、不可达判定），完成后设检查点。
 //   子 Job：每个候选一个 `level_build`（调用键 `build:<i>`），按波提交，每波至多 8 个，波边界判停。
 //   子 Job：要精测的候选各一个 `level_measure`（`measure:<i>`）：本波快档到达目标点的候选，本波都没到时补本波快档
-//           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快档损失补测。
+//           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快档损失补测。改用实验玩家时，本波构造合格的候选都精测。
 //   step `pick`：排序挑前 count 名（只排构造成功且不违反硬约束的候选）。没有可挑的：全部候选都是「读数说不清」报
 //           `BEAD_BUS2_READINGS_UNKNOWN`，否则全部构造失败报 `BEAD_BUS2_BASE_UNBUILDABLE`，有构造成功的报
 //           `BEAD_BUS2_CONSTRAINT_UNMET`。
@@ -11,6 +11,7 @@
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import {
+  isOfficialPlayer,
   type Level,
   levelFacts,
   levelJson,
@@ -22,8 +23,10 @@ import {
 import { LevelBuildResult, type LevelMakeParams, LevelMeasureResult } from "../job-schemas.ts";
 import { specOf } from "../spec.ts";
 import { type Admission, admitLevel } from "./admit.ts";
+import { experimentOf, type MakeConfig, resolveMakeConfig } from "./config.ts";
 import {
   type BuildRecord,
+  eligible,
   isBuilt,
   type Measurement,
   preciseViolations,
@@ -48,7 +51,7 @@ type Params = z.output<typeof LevelMakeParams>;
 const PALETTE_HEX = PALETTE.map((p) => p.hex);
 
 type AdmitStep =
-  | { readonly ok: true; readonly admission: Admission; readonly artworkTitle: string }
+  | { readonly ok: true; readonly admission: Admission; readonly artworkTitle: string; readonly config: MakeConfig }
   | { readonly ok: false; readonly code: string; readonly detail: string };
 
 interface Emitted {
@@ -73,17 +76,24 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     const artwork = await ctx.readInput("artwork");
     const outcome = admitLevel(artwork.content, effective, root);
     if (!outcome.ok) return outcome;
-    return { ok: true, admission: outcome.admission, artworkTitle: String(artwork.attributes.title) };
+    return {
+      ok: true,
+      admission: outcome.admission,
+      artworkTitle: String(artwork.attributes.title),
+      config: resolveMakeConfig(outcome.admission.size, params),
+    };
   });
   if (!admitted.ok) return ctx.fail(admitted.code, admitted.detail);
-  const { admission } = admitted;
+  const { admission, config } = admitted;
+  const alternatePlayer = !isOfficialPlayer(config.player.config);
+  const experiment = experimentOf(config);
   const candidateSeed = (i: number) => STREAMS.candidate(root, i).toString();
   const grid = { width: admission.artwork.width, height: admission.artwork.height, rows: admission.artwork.rows };
 
   const builds: BuildRecord[] = [];
   const measurements = new Map<number, Measurement>();
-  const hits = () =>
-    rankCandidates(builds, measurements, admission.targets, admission.resolved).filter((r) => r.hit).length;
+  const rank = () => rankCandidates(builds, measurements, admission.targets, admission.resolved, alternatePlayer);
+  const hits = () => rank().filter((r) => r.hit).length;
 
   const measure = async (indexes: readonly number[]): Promise<void> => {
     if (indexes.length === 0) return;
@@ -93,7 +103,15 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       await ctx.submitChild(
         measureKey(index),
         LEVEL_MEASURE,
-        { index, grid, columns: build.columns, witness: build.witness, seed: candidateSeed(index) },
+        {
+          index,
+          grid,
+          columns: build.columns,
+          witness: build.witness,
+          seed: candidateSeed(index),
+          official: { player: config.officialPlayer, games: config.officialGames },
+          ...(experiment === undefined ? {} : { experiment }),
+        },
         { required: true },
       );
     }
@@ -121,6 +139,8 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           grid,
           fleet: admission.fleet,
           candidate_seed: candidateSeed(index),
+          player: config.player,
+          limits: config.limits,
         },
         { required: true },
       );
@@ -128,7 +148,11 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     const { children } = await ctx.awaitChildren(keys);
     const wave = keys.map((key) => LevelBuildResult.parse(succeededResult(children, key)));
     builds.push(...wave);
-    await measure(waveMeasures(wave, usableMeasurements(measurements, admission.resolved), params.count));
+    await measure(
+      alternatePlayer
+        ? wave.filter(eligible).map((b) => b.index)
+        : waveMeasures(wave, usableMeasurements(measurements, admission.resolved), params.count),
+    );
     await ctx.progress(builds.length, params.candidates);
     if (hits() >= params.count) {
       stop = { kind: "HITS", hits: hits(), built: builds.length };
@@ -146,7 +170,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   }
 
   // ③ 挑选。
-  const ranked = rankCandidates(builds, measurements, admission.targets, admission.resolved);
+  const ranked = rank();
   const picked = await ctx.step("pick", async () => ranked.slice(0, params.count).map((r) => r.build.index));
   if (picked.length === 0) {
     const built = builds.filter(isBuilt);
@@ -154,6 +178,14 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       return builds.every((b) => b.status === "READINGS_UNKNOWN")
         ? ctx.fail("BEAD_BUS2_READINGS_UNKNOWN", unknownDetail(builds))
         : ctx.fail("BEAD_BUS2_BASE_UNBUILDABLE", unbuildableDetail(builds));
+    if (alternatePlayer) {
+      const unavailable = built
+        .filter(eligible)
+        .filter((b) => measurements.get(b.index)?.readings == null)
+        .map((b) => `候选 ${b.index}：${measurements.get(b.index)?.status ?? "未精测"}`);
+      if (unavailable.length > 0)
+        return ctx.fail("BEAD_BUS2_READINGS_UNKNOWN", `没有可用于正式挑选的 L2 读数\n${unavailable.join("\n")}`);
+    }
     return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
@@ -174,6 +206,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   // ④ 落件。
   const record: MakeRecord = {
     admission,
+    config,
     seed,
     candidateLimit: params.candidates,
     requestedCount: params.count,

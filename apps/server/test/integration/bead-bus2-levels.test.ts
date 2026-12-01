@@ -176,22 +176,38 @@ describe("level making", () => {
     console.info(`bead-bus2 harness: batch of 2 levels × 4 candidates in ${elapsed} ms`);
   });
 
-  test("one candidate: a single build child; the level carries its report", { timeout: LONG }, async () => {
+  test("the worker runs the configured robot and preserves the formal L2 reading", { timeout: LONG }, async () => {
     const started = Date.now();
-    const done = await run("bead_bus2.level_make", { artwork: artworks[0], spec: "regular", seed: 9, candidates: 1 });
+    const done = await run("bead_bus2.level_make", {
+      artwork: artworks[0],
+      spec: "regular",
+      seed: 9,
+      candidates: 1,
+      player: { strategy: "lookahead", depth: 1 },
+      sampling: { quick_games: 12, extra_games: 16, precise_games: 22 },
+      search: { evaluations: 1 },
+    });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
-    const children = await query<{ type: string; call_key: string }>(
-      "SELECT type, call_key FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
+    const children = await query<{ type: string; call_key: string; params: Json }>(
+      "SELECT type, call_key, params FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
       [done.id],
     );
-    expect(children).toEqual([
-      { type: "bead_bus2.level_build", call_key: "build:0" },
-      { type: "bead_bus2.level_measure", call_key: "measure:0" },
+    expect(children).toMatchObject([
+      {
+        type: "bead_bus2.level_build",
+        call_key: "build:0",
+        params: { player: { config: { strategy: "lookahead", depth: 1 } }, limits: { games: 12 } },
+      },
+      {
+        type: "bead_bus2.level_measure",
+        call_key: "measure:0",
+        params: { official: { games: 512 }, experiment: { games: 22 } },
+      },
     ]);
     const id = done.result.items[0].item_id as string;
     const item = await itemOf(id);
-    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9 } });
+    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9, l2_games: 512 } });
     expect(item.attributes.title).toMatch(/·regular·#0$/);
     expect(item.attributes).not.toHaveProperty("target_l2_win_rate");
     expect(item.attributes).not.toHaveProperty("ceiling_dock");
@@ -212,6 +228,7 @@ describe("level making", () => {
     expect(blocks[0]?.blocks[0]?.title.endsWith(" · 命中")).toBe(item.attributes.spec_hit);
     const diagnostics = blocks[3]?.blocks as Json[];
     expect(diagnostics[0]?.rows).toContainEqual({ label: "根种子", value: "9" });
+    expect(JSON.stringify(diagnostics)).toContain(" / 22 局");
     expect(blocks[1]?.blocks[0]).toMatchObject({
       kind: "TABLE",
       columns: [

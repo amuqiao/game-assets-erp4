@@ -23,7 +23,8 @@ import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
 import type { SizeKey } from "../sizes.ts";
-import { L2_MODEL, Player, PolicyCache } from "../solver/players.ts";
+import { createPlayerPolicy, DEFAULT_PLAYER, type PlayerConfig } from "../solver/player-strategies.ts";
+import { Player } from "../solver/players.ts";
 import { blindAlong, dockFeasible, ReadingsMemo } from "../solver/readings.ts";
 import { coreFor, DEAD, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
@@ -98,6 +99,8 @@ export interface HardenInput {
   readonly targets: Targets;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
   readonly candidate: bigint;
+  /** 指导搜索的模拟玩家，省略时沿用正式 L2。 */
+  readonly player?: PlayerConfig;
   /** 覆盖按尺寸的默认值。 */
   readonly limits?: Partial<HardenLimits>;
   /** 每接受一个状态（含各起点的基础关）回调一次；只给基准与测试用，不影响结果。 */
@@ -250,7 +253,7 @@ export function harden(input: HardenInput): HardenResult {
   const startEnds: StartEnd[] = [];
   const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
   const seeds = gameSeeds(input.candidate, "play", limits.games + limits.extraGames);
-  const cache = new PolicyCache(L2_MODEL, beads / cars);
+  const cache = createPlayerPolicy(input.player ?? DEFAULT_PLAYER, beads / cars);
   // 同一候选的各次评估共用 D* 的胜负表（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
   const slackDocks = spec.dockSlackMin === null ? null : DOCKS - spec.dockSlackMin;

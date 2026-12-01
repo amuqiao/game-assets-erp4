@@ -52,7 +52,9 @@ export function childPlayer(limits: object | undefined = SMALL_LIMITS) {
     if (job === null || job.kind !== "PLAIN" || job.execution !== "LEAF")
       throw new Error(`unexpected child ${child.type}`);
     const raw =
-      child.type === "bead_bus2.level_build" && limits !== undefined ? { ...child.params, limits } : child.params;
+      child.type === "bead_bus2.level_build" && limits !== undefined
+        ? { ...child.params, limits: { ...(child.params.limits as object), ...limits } }
+        : child.params;
     const params = job.params.parse(raw);
     const ctx = createFakeContext({ params, compute: computeInProcess });
     const result = await job.execute(ctx as never, params as never);

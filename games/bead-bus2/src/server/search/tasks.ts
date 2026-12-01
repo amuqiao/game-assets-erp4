@@ -6,6 +6,7 @@ import {
   Board,
   type CarSpec,
   coreFor,
+  createPlayerPolicy,
   DEEP_DEFAULTS,
   type Games,
   type Grid,
@@ -13,8 +14,13 @@ import {
   type HardenLimits,
   type HardenResult,
   harden,
+  isOfficialPlayer,
   L2_MODEL,
+  MEASURE_GAMES,
   meanSeatsOf,
+  PLAYER_STRATEGY_VERSIONS,
+  Player,
+  type PlayerConfig,
   PolicyCache,
   type PreciseReadings,
   playDeep,
@@ -24,7 +30,9 @@ import {
   replay,
   SplitMix64,
   type Targets,
+  type WinRate,
 } from "../../shared/index.ts";
+import type { PlayerRun } from "../make/config.ts";
 
 export interface BuildInput {
   /** 已合并到 N 的网格。 */
@@ -35,6 +43,7 @@ export interface BuildInput {
   /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
   readonly candidate_seed: string;
   readonly limits?: Partial<HardenLimits>;
+  readonly player?: PlayerRun;
 }
 
 export type BuildOutput = HardenResult;
@@ -48,6 +57,7 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     targets: input.targets,
     candidate: BigInt(input.candidate_seed),
     ...(input.limits === undefined ? {} : { limits: input.limits }),
+    ...(input.player === undefined ? {} : { player: checkedPlayer(input.player) }),
   });
 }
 
@@ -59,11 +69,14 @@ export interface MeasureInput {
   readonly seed: string;
   /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
   readonly deep?: boolean;
+  readonly official?: { readonly player: PlayerRun; readonly games: number };
+  readonly experiment?: { readonly player: PlayerRun; readonly games: number };
 }
 
 export interface MeasureOutput {
   readonly precise: ReadingsResult<PreciseReadings>;
   readonly deep: { readonly l3: Games; readonly l3Full: Games } | null;
+  readonly experiment: WinRate | null;
 }
 
 /** 一个候选的精测（B2-0008 §4）；见证重放不赢是上游缺陷，抛错。 */
@@ -74,11 +87,32 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
     rows: input.grid.rows,
     columns: input.columns,
   });
-  if (!replay(coreFor(board), input.witness).won) throw new Error("measure: the candidate's witness does not win");
+  const core = coreFor(board);
+  if (!replay(core, input.witness).won) throw new Error("measure: the candidate's witness does not win");
   const candidate = BigInt(input.seed);
   const seed = new SplitMix64(candidate).nextUint32();
+  if (
+    input.official !== undefined &&
+    (!isOfficialPlayer(checkedPlayer(input.official.player)) || input.official.games !== MEASURE_GAMES)
+  )
+    throw new Error("measure: official player or game count has changed");
+  const requested = input.experiment;
+  const player = requested === undefined ? null : checkedPlayer(requested.player);
   const precise = preciseReadings(board, { witness: input.witness, seed, candidate });
-  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null };
+  let experiment: WinRate | null = null;
+  if (precise.status === "SOLVED" && requested !== undefined && player !== null) {
+    const seeds = gameSeeds(candidate, "measure", requested.games);
+    const policy = createPlayerPolicy(player, meanSeatsOf(core));
+    const { wins } = new Player(core, policy).play(seeds, 0, requested.games);
+    experiment = { wins, games: requested.games };
+  }
+  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null, experiment };
+}
+
+function checkedPlayer(run: PlayerRun): PlayerConfig {
+  if (run.version !== PLAYER_STRATEGY_VERSIONS[run.config.strategy])
+    throw new Error(`Unsupported player version: ${run.config.strategy} @ ${run.version}`);
+  return run.config;
 }
 
 /** 深测（B2-0008 §4）：L3 与 L3ᶠ 各 32 局，同一子流 `deep:<g>`（成对），共用一个 L2 策略缓存。 */
