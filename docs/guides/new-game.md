@@ -27,6 +27,10 @@
    - **harness 与 e2e**：完整产件、批量、册与导出写 integration harness（`apps/server/test/integration/<游戏>-*.test.ts`，有产件、册、导出时必须），主链路 e2e 写 `apps/server/test/e2e/<游戏>.test.ts`（可选，[测试规范](testing.md)）。要多色画作时用假供应商的 `fake-multi` 模型（颜色数读提示词里的「N colors」），`fake-flat` 只有三色（ADR-0019 §2）。
 10. **种子**（可选）：在 `apps/cli/src/seed.ts` 加本游戏的种子函数，经 CLI 提交免费 Job 或 `items:import` 生成开发数据，防重键固定、重跑只重放（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。开发中要用真实付费生图须用户授权并设预算上限，用完把开发库的生图设置切回假供应商（ADR-0039）。
 
+## 接入演练
+
+改脚手架（`erp4 dev new-game`）、SDK 公开面、host 装配或 `games/example` 模板后，以及里程碑收口时，跑 `pnpm drill:game`（[命令索引](commands.md)）：它在临时 git worktree 里用脚手架建 `drill-demo`，按脚手架打印的接入步骤（`apps/cli/src/new-game.ts` 的 `integrationSteps`，打印与演练同一份数据）接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 接入测试）与合同测试，无论成败清理 worktree 与分支，日志在 `var/drill-<时间>.log`（ADR-0027 §6）。失败说明「复制模板就能接入」被破坏：先修模板或脚手架，不改演练。
+
 ## 检查
 
 平台代码不得出现游戏特例（AGENTS §3 #13）；`pnpm verify` 拦下 `src/shared` 越界、`player/` 引用 `src/server`、游戏引用 `@erp4/sdk` 以外的包。

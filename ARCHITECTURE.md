@@ -45,7 +45,7 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 ## 3. 仓库结构与依赖
 
-pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps/cli`（只经 HTTP）、`apps/web`、`packages/platform`、`packages/jobs`、`packages/sdk`、`packages/api-types`（由 `openapi.json` 生成，web 与 cli 共用）、`packages/testkit`、`modules/<模块>`、`games/<游戏>`、`migrations/`、`tooling/`。包边界由 `exports` 与 dependency-cruiser 强制，依赖规则表见 [ADR-0003](docs/adr/0003-repo-structure-and-dependencies.md)；游戏 `src/shared` 的全局限制见 [ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
+pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps/cli`（只经 HTTP；`dev new-game` 是唯一改仓库文件的命令）、`apps/web`、`packages/platform`、`packages/jobs`、`packages/sdk`、`packages/api-types`（由 `openapi.json` 生成，web 与 cli 共用）、`packages/testkit`、`modules/<模块>`、`games/<游戏>`、`migrations/`、`tooling/`。`tooling/` 放质量与生成脚本（合同导出、试玩器构建、验收会话、`pnpm drill:game`）。包边界由 `exports` 与 dependency-cruiser 强制，依赖规则表见 [ADR-0003](docs/adr/0003-repo-structure-and-dependencies.md)；游戏 `src/shared` 的全局限制见 [ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
 
 ## 4. 模块与注册
 
@@ -85,6 +85,7 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
 
 - 产品、属性、档位：[ADR-0023](docs/adr/0023-products-attributes-grades.md)；件与来源：[ADR-0024](docs/adr/0024-items-lineage-thumbnails.md)；产件、批量、偏好：[ADR-0025](docs/adr/0025-production-batch-preference.md)；册、自动分配、导出：[ADR-0026](docs/adr/0026-albums-allocation-export.md)；删除与回收站：[ADR-0020](docs/adr/0020-delete-and-trash.md)；生图、文本生成与费用：[ADR-0019](docs/adr/0019-images-and-cost.md)；操作记录：[ADR-0021](docs/adr/0021-audit-log.md)。
 - 游戏是只依赖 `@erp4/sdk` 的 TS 包，静态注册；曲线是分配算子与导出器的参数，不单独登记。见 [ADR-0027](docs/adr/0027-game-sdk.md)、[ADR-0028](docs/adr/0028-shared-rules-determinism.md)。
+- 游戏接入合同（M6-3）：装配校验游戏 Job 的参数与结果 schema 里每个对象都是 strict；`@erp4/sdk/testing` 提供与引擎同形的 `runJob` 夹具与 Job 接入测试 `describeJobContract`；交付清单分必备、有则必须、可选。`pnpm drill:game` 用脚手架建临时游戏并接入验证，证明这条路一直通（M6-4）。见 [ADR-0027](docs/adr/0027-game-sdk.md) §6、§7，步骤见[新增游戏指南](docs/guides/new-game.md)。
 - 试玩器是独立 Vite 根，工作台用 sandbox iframe 嵌入；网关路由始终挂在本机监听，局域网监听可选。见 [ADR-0029](docs/adr/0029-players-and-play-gateway.md)。
 - 已接入的游戏（host `GAMES`，首批见 [ADR-0030](docs/adr/0030-first-games.md)）：
 
@@ -107,4 +108,10 @@ React 19 + antd 6，按 Ant Design Pro 范式用原生组件写：目录与数�
 
 ## 10. 质量与运行
 
-配置、日志与系统状态见 [ADR-0022](docs/adr/0022-config-logging-observability.md)；测试六层见 [ADR-0037](docs/adr/0037-testing.md)；`./run.sh`、CLI 与种子见 [ADR-0038](docs/adr/0038-local-run-cli-seeds.md)，全部命令见[命令索引](docs/guides/commands.md)；安全与费用见 [ADR-0039](docs/adr/0039-security-and-cost.md)。技术栈清单与准入见 [ADR-0004](docs/adr/0004-tech-stack.md)，版本以 `package.json` 与 `pnpm-lock.yaml` 为准。
+配置、日志与系统状态见 [ADR-0022](docs/adr/0022-config-logging-observability.md)；安全与费用见 [ADR-0039](docs/adr/0039-security-and-cost.md)。
+
+- **入口三层**：`./run.sh` 管本机环境的生命周期，`pnpm` 管质量与生成，`erp4` CLI 管业务与诊断（只经 HTTP）；退出码 0 / 1 / 2。全部命令只在[命令索引](docs/guides/commands.md)一处列出，`tooling/test/unit/commands-index.test.ts` 比对索引与实际来源。见 [ADR-0038](docs/adr/0038-local-run-cli-seeds.md)。
+- **测试六层与验收证明**：unit、contract、http、web 为快层（`pnpm verify`），integration、e2e 需 Docker（`pnpm verify:full`），perf 单列为 `pnpm perf`；`verify:full` 与 `pnpm perf` 在暂存树上执行并写证明 `var/verify/<种类>-<树哈希>-<时间>.json`（各层数字、最慢用例、耗时预算超出）。规范与强制手段见 [ADR-0037](docs/adr/0037-testing.md)、[测试规范](docs/guides/testing.md)。
+- **游戏接入演练**：`pnpm drill:game`，见 §7。
+
+技术栈清单与准入见 [ADR-0004](docs/adr/0004-tech-stack.md)，版本以 `package.json` 与 `pnpm-lock.yaml` 为准。
