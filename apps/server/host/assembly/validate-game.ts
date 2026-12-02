@@ -1,11 +1,11 @@
 // One game's declarations (ADR-0027 §3): identity and error prefix, registry sizes, unique names, internal references,
 // reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas.
 
-import { batchParams, productionParams } from "@erp4/mod-production";
 import { errorDefinitionProblems } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
   BATCH_SELECTS,
+  batchParams,
   type CurveDeclaration,
   GAME_JOB_KINDS,
   GAME_QUEUES,
@@ -14,11 +14,13 @@ import {
   JOB_VISIBILITIES,
   jsonSchemaOf,
   PLAYER_USES,
+  productionParams,
   RESERVED_PARAM_KEYS,
   X_REF,
   z,
 } from "@erp4/sdk";
 import { CRON_5_FIELDS, isNonEmptyText, isPositiveInteger, JOB_TYPE, KEBAB, type Problems, SNAKE } from "./problems.ts";
+import { nonStrictObjectPaths } from "./strict-schema.ts";
 import { checkProducts } from "./validate-products.ts";
 
 const REGISTRY_MAX = 200;
@@ -67,6 +69,19 @@ function checkSchema(
     );
     return undefined;
   }
+  // 严格性按 input 模式查：output 模式下 zod 的普通 object 也带 additionalProperties:false，看不出区别。
+  let strictness: Record<string, unknown>;
+  try {
+    strictness = io === "input" ? json : jsonSchemaOf(schema, "input");
+  } catch (error) {
+    problems.add(
+      at,
+      `${what} cannot be expressed as input JSON Schema (${error instanceof Error ? error.message : String(error)})`,
+    );
+    return json;
+  }
+  for (const path of nonStrictObjectPaths(strictness))
+    problems.add(at, `${what} object at ${path} is not strict: write it with z.strictObject (ADR-0027 §7)`);
   for (const ref of refsIn(json)) {
     if (ref.kind !== "EVIDENCE" && !game.products.some((p) => p.id === ref.product))
       problems.add(at, `${what} references unknown product "${String(ref.product)}"`);
