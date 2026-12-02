@@ -44,4 +44,4 @@ export function registry<T extends Component>(kind: string, entries: readonly T[
 }
 
 /** 出关骨架的版本（B2-0010 §3）：操作集、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。 */
-export const SKELETON_VERSION = 2;
+export const SKELETON_VERSION = 3;

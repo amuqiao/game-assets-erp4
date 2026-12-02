@@ -15,6 +15,10 @@ export function feedbackText(feedback: Feedback): string {
         return "这辆车还看不见";
       case "notSettled":
         return "车还没停稳";
+      case "frozen":
+        return "还冻着，再发几辆车才解冻";
+      case "partnerNotFront":
+        return "双车要两辆都到队首才能一起发";
       case "noDock":
         return "没有空车位";
     }

@@ -3,10 +3,12 @@
 // 状态是一段定长字节：[各列已发车数 ptr] [等待车数] [(颜色, 空座) × slots，按发车先后] [未锁定豆子位集]。
 // 车位编号、车 id、已离场的车、动画阶段都不进状态（D2-47）：结算只取决于被接受的发车顺序。
 //
-// dispatch(col)：列 col 的队首车追加到等待车末尾 → A3 循环（每锁一颗都从最先发出的车重找）→ 坐满的车离开。
-// 合法 = 列非空、发车前等待车 < docks（空车位数 ≥ 发车组大小，B2-0002 §2 的 canDispatch 的结算部分）。v2 没有等待
-// 上限（B2-0002 结论）：车位压力是指标，求解器改车位数 D 度量（B2-0009 §1）。
-// 机制门槛（冰冻、双车发车组、隧道）属 P2：带机制字段的车队在构造核心时即抛错，不静默当普通车结算。
+// dispatch(col)：列 col 的发车组追加到等待车末尾 → A3 循环（每锁一颗都从最先发出的车重找）→ 坐满的车离开。
+// 合法 = 列非空、机制门槛满足、空车位数 ≥ 发车组大小（B2-0002 §2 的 canDispatch 的结算部分）。v2 没有等待上限
+// （B2-0002 结论）：车位压力是指标，求解器改车位数 D 度量（B2-0009 §1）。
+// 机制门槛（B2-0002 §3，P2-1）：冰冻要求 `freeze ≤ dispatched`（= Σ ptr，双车计 2）；双车要求同伴在其列队首、空车位
+// ≥ 2，两辆按列号升序追加、两列指针各 + 1，从两列任一列发结果相同；枚举动作只认组首列（`isGroupLead`）。神秘只影响
+// 显示、隧道只遮位置 1，都不进结算。机制不加状态：门槛全部由各列指针推出。
 // A1 的步数用增量距离场：空格到出口的 BFS 距离，锁定让格子变空时只减不增，局部松弛（B2-0007 §1）。
 //
 // A3 增量锁定（P1.5）：每色一个最小堆，放「走得出去的未锁定珠子」，键 = (步数, −行, 列) 编成一个整数，与逐色全扫的
@@ -19,6 +21,7 @@
 
 import { exitDock } from "./algorithms.ts";
 import type { Board } from "./board.ts";
+import { tunnelCovers } from "./mechanisms.ts";
 
 /** 玩家看得见的排数（B2-0002 §2：每列位置 0、1）。 */
 export const VISIBLE_ROWS = 2;
@@ -63,16 +66,21 @@ export class RuleCore {
   private readonly offOcc: number;
   private readonly occBytes: number;
   private readonly lengths: Int32Array;
-  // 结算读的车队数组（默认就是 board 的；L3 确定化用 `useFleet` 换成同列长的另一份，B2-0009 §3.2）
+  // 结算读的车队数组（默认就是 board 的；L3 确定化与信念局面用 `useFleet` 换成同列长的另一份，B2-0009 §3.2）
   private carColor: readonly Uint8Array[];
   private carSeats: readonly Uint8Array[];
+  // 机制门槛（留在车位上，不随 `useFleet` 换，P2-10）
+  private readonly carFreeze: readonly Uint16Array[];
+  private readonly pairCol: readonly Int8Array[];
+  private readonly pairIndex: readonly Int32Array[];
+  /** 画里的颜色数：编号 ≥ 它的是信念局面的幻影色（没有珠子，锁定恒为 0，P2-6）。 */
+  readonly colorCount: number;
   // 结算用的临时区（一个核心同一时刻只做一次结算）
   private occ: Uint8Array;
   private dist: Int32Array;
   private readonly queue: Int32Array;
   private readonly wc: Uint8Array;
   private readonly wf: Uint8Array;
-  private readonly probe: Uint8Array;
   // A3 增量锁定：珠子格的当前步数（未锁定且走得出去时有效，否则 -1）、各色堆（一个池里按色分段）、本次结算锁定的格
   private readonly cellBead: Int32Array;
   private readonly rankOf: Int32Array;
@@ -97,7 +105,6 @@ export class RuleCore {
     const { docks } = options;
     if (!Number.isSafeInteger(docks) || docks < 1 || docks > 255)
       throw new RangeError(`docks must be 1–255, got ${docks}`);
-    if (board.mechanisms) throw new Error("mechanisms are not implemented yet (P2): the core settles plain cars only");
     this.board = board;
     this.docks = docks;
     this.slots = options.slots ?? docks;
@@ -107,6 +114,10 @@ export class RuleCore {
     this.lengths = Int32Array.from(board.columns, (column) => column.length);
     this.carColor = board.carColor;
     this.carSeats = board.carSeats;
+    this.carFreeze = board.carFreeze;
+    this.pairCol = board.pairCol;
+    this.pairIndex = board.pairIndex;
+    this.colorCount = board.geometry.colorKeys.length;
     const longest = Math.max(...this.lengths);
     if (longest > 0xffff) throw new RangeError("a column longer than 65535 cars");
     this.ptrBytes = longest > 0xff ? 2 : 1;
@@ -119,9 +130,8 @@ export class RuleCore {
     this.occ = new Uint8Array(cells);
     this.dist = new Int32Array(cells);
     this.queue = new Int32Array(cells);
-    this.wc = new Uint8Array(Math.max(docks, this.slots) + 1);
-    this.wf = new Uint8Array(Math.max(docks, this.slots) + 1);
-    this.probe = new Uint8Array(this.width);
+    this.wc = new Uint8Array(Math.max(docks, this.slots) + 2);
+    this.wf = new Uint8Array(Math.max(docks, this.slots) + 2);
     const g = board.geometry;
     this.cellBead = new Int32Array(cells).fill(-1);
     for (let j = 0; j < g.beads; j++) this.cellBead[g.beadCell[j] as number] = j;
@@ -200,6 +210,16 @@ export class RuleCore {
     this.carSeats = seats;
   }
 
+  /** 结算读的车队里列 k 第 `index` 辆车（开局序号）的颜色编号（`useFleet` 换过即为换后的）。 */
+  fleetColor(k: number, index: number): number {
+    return (this.carColor[k] as Uint8Array)[index] as number;
+  }
+
+  /** 结算读的车队里列 k 第 `index` 辆车的座位。 */
+  fleetSeats(k: number, index: number): number {
+    return (this.carSeats[k] as Uint8Array)[index] as number;
+  }
+
   /** 列 k 第 `index` 辆车（开局序号）的颜色编号与座位。 */
   carAt(k: number, index: number): { readonly color: number; readonly seats: number } {
     return {
@@ -210,13 +230,14 @@ export class RuleCore {
 
   /** 可见键的字节数（`visibleKey`）。 */
   get visibleWidth(): number {
-    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 2 * VISIBLE_ROWS);
+    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 4 * VISIBLE_ROWS);
   }
 
   /**
-   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、各列位置
-   * 0、1 的车（颜色、座位；没有车写 0xff）。位置 ≥ 2 的车不进键（只知道有车，剩余车数已截到 3）。P2 的机制可见字段
-   * （神秘、被遮的车颜色未知、冰冻数字……）随机制结算一起加进这里。
+   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1、P2-7）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、
+   * 各列位置 0、1 的车各 4 字节——颜色、座位、冰冻剩余数（截到 254）、双车码（0 不是双车；否则 1 + 同伴在右 × 3 +
+   * min(同伴离其队首的位置, 2)）；隐藏的车（神秘、被遮）写 (0xfe, 0, 0, 0)，没有车写 (0xff, 0xff, 0, 0)。位置 ≥ 2 的车
+   * 不进键。布局与有无机制无关（同一候选加难途中机制数会变）。
    */
   visibleKey(s: Uint8Array, so: number, dst: Uint8Array, d0: number): void {
     let at = d0;
@@ -224,16 +245,86 @@ export class RuleCore {
     const waiting = s[so + this.offCount] as number;
     dst[at++] = waiting;
     for (let i = 0; i < 2 * this.slots; i++) dst[at++] = i < 2 * waiting ? (s[so + this.offWait + i] as number) : 0;
+    const dispatched = this.dispatched(s, so);
     for (let k = 0; k < this.columns; k++) {
       const ptr = this.pointer(s, so, k);
       const left = (this.lengths[k] as number) - ptr;
       dst[at++] = Math.min(left, VISIBLE_REMAINING);
       for (let p = 0; p < VISIBLE_ROWS; p++) {
-        const has = p < left;
-        dst[at++] = has ? ((this.carColor[k] as Uint8Array)[ptr + p] as number) : 0xff;
-        dst[at++] = has ? ((this.carSeats[k] as Uint8Array)[ptr + p] as number) : 0xff;
+        if (p >= left) {
+          dst[at++] = 0xff;
+          dst[at++] = 0xff;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          continue;
+        }
+        if (this.isHidden(s, so, k, p)) {
+          dst[at++] = 0xfe;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          continue;
+        }
+        const index = ptr + p;
+        dst[at++] = (this.carColor[k] as Uint8Array)[index] as number;
+        dst[at++] = (this.carSeats[k] as Uint8Array)[index] as number;
+        const freeze = (this.carFreeze[k] as Uint16Array)[index] as number;
+        dst[at++] = Math.min(Math.max(freeze - dispatched, 0), 254);
+        const partner = (this.pairCol[k] as Int8Array)[index] as number;
+        dst[at++] =
+          partner < 0
+            ? 0
+            : 1 +
+              (partner > k ? 3 : 0) +
+              Math.min(((this.pairIndex[k] as Int32Array)[index] as number) - this.pointer(s, so, partner), 2);
       }
     }
+  }
+
+  /** 全场已发车数（双车计 2）：冰冻读它。 */
+  dispatched(s: Uint8Array, so: number): number {
+    let n = 0;
+    for (let k = 0; k < this.columns; k++) n += this.pointer(s, so, k);
+    return n;
+  }
+
+  /** 列 k 第 `index` 辆车（开局序号）的冰冻数字初值，0 为不冰冻。 */
+  freezeAt(k: number, index: number): number {
+    return (this.carFreeze[k] as Uint16Array)[index] as number;
+  }
+
+  /** 列 k 第 `index` 辆车的双车同伴列号，-1 为不是双车。 */
+  pairColAt(k: number, index: number): number {
+    return (this.pairCol[k] as Int8Array)[index] as number;
+  }
+
+  /** 列 k 第 `index` 辆车的双车同伴开局序号，-1 为不是双车。 */
+  pairIndexAt(k: number, index: number): number {
+    return (this.pairIndex[k] as Int32Array)[index] as number;
+  }
+
+  /**
+   * 列 col 是不是它的发车组的组首列（P2-1）：队首是双车且同伴列号更小时为否（同一组由同伴那列代表）。枚举动作（求解器
+   * 展开、模拟玩家、随机胜率、首选获胜线）只认组首列；列已发完时为真（由 `dispatchInto` 判不合法）。
+   */
+  isGroupLead(s: Uint8Array, so: number, col: number): boolean {
+    const ptr = this.pointer(s, so, col);
+    if (ptr >= (this.lengths[col] as number)) return true;
+    const partner = (this.pairCol[col] as Int8Array)[ptr] as number;
+    return partner < 0 || partner > col;
+  }
+
+  /**
+   * 列 k 第 `offset` 辆还在列里的车（0 = 队首）此刻对玩家是否隐藏颜色与座位（B2-0002 §3、P2-3）：神秘车在列中都隐藏；
+   * 隧道遮罩只盖位置 1。没有这辆车为假。
+   */
+  isHidden(s: Uint8Array, so: number, k: number, offset: number): boolean {
+    const ptr = this.pointer(s, so, k);
+    const index = ptr + offset;
+    if (index >= (this.lengths[k] as number)) return false;
+    if (((this.board.carMystery[k] as Uint8Array)[index] as number) === 1) return true;
+    const tunnel = this.board.tunnels[k];
+    return offset === 1 && tunnel !== null && tunnel !== undefined && tunnelCovers(tunnel.p, tunnel.t, ptr);
   }
 
   /** 列 k 剩余的车数。 */
@@ -286,29 +377,50 @@ export class RuleCore {
    * 带 `sink` 时，不合法的结算也可能已经发出过事件：会话先用 `canDispatch` 判定再带 `sink` 推进。
    */
   dispatchInto(src: Uint8Array, so: number, col: number, dst: Uint8Array, d0: number, sink?: LockSink): number {
+    if (!this.canDispatch(src, so, col)) return -1;
     const ptr = this.pointer(src, so, col);
-    if (ptr >= (this.lengths[col] as number)) return -1;
     const waiting = src[so + this.offCount] as number;
-    if (waiting >= this.docks) return -1;
+    const partner = (this.pairCol[col] as Int8Array)[ptr] as number;
+    const first = partner < 0 ? col : Math.min(col, partner);
+    const second = partner < 0 ? -1 : Math.max(col, partner);
     const { wc, wf } = this;
     for (let i = 0; i < waiting; i++) {
       wc[i] = src[so + this.offWait + 2 * i] as number;
       wf[i] = src[so + this.offWait + 2 * i + 1] as number;
     }
-    wc[waiting] = (this.carColor[col] as Uint8Array)[ptr] as number;
-    wf[waiting] = (this.carSeats[col] as Uint8Array)[ptr] as number;
+    const firstAt = this.pointer(src, so, first);
+    wc[waiting] = (this.carColor[first] as Uint8Array)[firstAt] as number;
+    wf[waiting] = (this.carSeats[first] as Uint8Array)[firstAt] as number;
+    let n = waiting + 1;
+    if (second >= 0) {
+      const secondAt = this.pointer(src, so, second);
+      wc[n] = (this.carColor[second] as Uint8Array)[secondAt] as number;
+      wf[n] = (this.carSeats[second] as Uint8Array)[secondAt] as number;
+      n++;
+    }
     this.prepare(src, so);
     this.lockedCount = 0;
-    const locks = this.lockNormal(waiting + 1, sink);
-    const left = this.compact(waiting + 1);
+    const locks = this.lockNormal(n, sink);
+    const left = this.compact(n);
     this.write(src, so, dst, d0, left);
-    this.bumpPointer(dst, d0, col, ptr + 1);
+    this.bumpPointer(dst, d0, first, firstAt + 1);
+    if (second >= 0) this.bumpPointer(dst, d0, second, this.pointer(src, so, second) + 1);
     return locks;
   }
 
-  /** 列 col 此刻能否发车（结算部分：非空、等待车 < docks）。 */
+  /**
+   * 列 col 此刻能否发车（结算部分，B2-0002 §2）：非空；冰冻 `freeze ≤ dispatched`；双车的同伴在其列队首；空车位数
+   * ≥ 发车组大小。只读指针与等待车数，不结算。
+   */
   canDispatch(s: Uint8Array, so: number, col: number): boolean {
-    return this.dispatchInto(s, so, col, this.probe, 0) >= 0;
+    const ptr = this.pointer(s, so, col);
+    if (ptr >= (this.lengths[col] as number)) return false;
+    const free = this.docks - (s[so + this.offCount] as number);
+    const freeze = (this.carFreeze[col] as Uint16Array)[ptr] as number;
+    if (freeze > 0 && freeze > this.dispatched(s, so)) return false;
+    const partner = (this.pairCol[col] as Int8Array)[ptr] as number;
+    if (partner < 0) return free >= 1;
+    return free >= 2 && this.pointer(s, so, partner) === ((this.pairIndex[col] as Int32Array)[ptr] as number);
   }
 
   /** 新分配一段状态并发车；不合法返回 null。 */
@@ -712,6 +824,7 @@ export class RuleCore {
    * 已变（过期）的键弹掉。
    */
   private best(color: number): number {
+    if (color >= this.colorCount) return -1;
     const cells = this.board.geometry.cells;
     const base = this.heapBase[color] as number;
     while ((this.heapSize[color] as number) > 0) {
@@ -756,7 +869,8 @@ export class RuleCore {
       let locked = false;
       for (let i = 0; i < n; i++) {
         if (wf[i] === 0) continue;
-        const list = g.beadsByColor[wc[i] as number] as Int32Array;
+        const list = g.beadsByColor[wc[i] as number];
+        if (list === undefined) continue;
         let bi = -1;
         for (let j = 0; j < list.length; j++) {
           const cell = list[j] as number;

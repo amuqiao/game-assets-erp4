@@ -1,5 +1,5 @@
 // 规格的 Job 边界合同（B2-0008 §3）：zod 只管形状（字段、类型、未知字段、`by_size` 的键），语义校验（难度模型已登记、
-// 档位在模型里、值域、P1 不支持机制……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
+// 档位在模型里、值域、机制区间……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
 // `BEAD_BUS2_SPEC_INVALID`。规格只写「要什么关」；排布、加难选择、不可达策略等「怎么做」在出关配置（B2-0010 §4）。
 import { choice, z } from "@erp4/sdk";
 import {
@@ -63,8 +63,12 @@ export const SpecParams = z.strictObject({
           mystery: Interval.meta({ title: "神秘数量区间" }),
           tunnel: Interval.meta({ title: "隧道数量区间" }),
         })
-        .meta({ title: "机制数量", description: "当前仅支持无机制，四种区间均填 0、0" }),
+        .meta({ title: "机制数量", description: "各机制在区间内按种子抽取个数；双车按对计" }),
       mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }).meta({ title: "机制用途" }),
+      tunnel_length: Interval.nullable()
+        .optional()
+        .meta({ title: "隧道数字区间", description: "依次填下限、上限；留空取默认 3–5" }),
+      mechanism_max: z.number().nullable().optional().meta({ title: "每关机制总数上限", description: "留空不限" }),
     })
     .meta({ title: "结构约束" }),
   by_size: z
@@ -128,9 +132,13 @@ const ProductionSpecParams = SpecParams.extend({
         .default({ freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] })
         .meta({
           title: "机制数量",
-          description: "当前仅支持无机制，默认四种区间均为 0、0",
+          description: "各机制在区间内按种子抽取个数，双车按对计；默认四种区间均为 0、0（无机制）",
         }),
-      mechanism_use: choice({ normal: "常规" }).default("normal").meta({ title: "机制用途" }),
+      mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" })
+        .default("normal")
+        .meta({ title: "机制用途" }),
+      tunnel_length: SpecParams.shape.structure.shape.tunnel_length.unwrap().default(null),
+      mechanism_max: SpecParams.shape.structure.shape.mechanism_max.unwrap().default(null),
     })
     .prefault({})
     .meta({ title: "结构约束" }),

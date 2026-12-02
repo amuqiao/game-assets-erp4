@@ -10,6 +10,7 @@ import { MECHANISM_KINDS, type MechanismKind, mechanismOf, pairsOf } from "../ru
 import { sizeOf } from "../sizes.ts";
 import { blindAlong } from "../solver/readings.ts";
 import { type Level, layoutOf } from "./format.ts";
+import { judgeMechanisms } from "./mechanism-rules.ts";
 
 /** 由原件推出的属性（★，B2-0003 §4）。 */
 export interface LevelFacts {
@@ -37,13 +38,13 @@ export interface LevelFacts {
   readonly mech_total: number;
   /** 出现的机制（按 freeze、pair、mystery、tunnel 的顺序）。 */
   readonly mechanisms: readonly MechanismKind[];
-  /** 教学构成：只一种机制、只一个；冰冻教学摆在它那种颜色唯一的车上（神秘教学的可推断判定随 P2）。 */
+  /** 教学构成（`judgeMechanisms`，B2-0002 §5）。 */
   readonly teach_ok: boolean;
   /** 沿见证的盲发计数（B2-0008 §1）；按 S 生成时恒为 0。 */
   readonly base_blind: number;
 }
 
-/** 原件推出的属性。`level` 须已经读取器读过（P1 的读取器拒收带机制的关卡，所以这里的见证必能按普通车重放）。 */
+/** 原件推出的属性。`level` 须已经读取器读过（见证已重放确认获胜）。 */
 export function levelFacts(level: Level): LevelFacts {
   const cars = level.columns.flat();
   const beads = level.artwork.rows.join("").replaceAll(EMPTY, "").length;
@@ -57,12 +58,9 @@ export function levelFacts(level: Level): LevelFacts {
   };
   const mechanisms = MECHANISM_KINDS.filter((k) => perKind[k] > 0);
   const total = MECHANISM_KINDS.reduce((sum, k) => sum + perKind[k], 0);
-  let teachOk = mechanisms.length === 1 && total === 1;
-  if (teachOk && mechanisms[0] === "freeze") {
-    const frozen = cars.find((c) => c.freeze !== undefined);
-    teachOk = frozen !== undefined && cars.filter((c) => c.color === frozen.color).length === 1;
-  }
-  const core = new RuleCore(Board.of(layoutOf(level)), { docks: DOCKS });
+  const board = Board.of(layoutOf(level));
+  const core = new RuleCore(board, { docks: DOCKS });
+  const teachOk = total > 0 && judgeMechanisms(board, level.witness).teachOk;
   return {
     size: sizeOf(level.artwork.width, level.artwork.height)?.key ?? "custom",
     width: level.artwork.width,

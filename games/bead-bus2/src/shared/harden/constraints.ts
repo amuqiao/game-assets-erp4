@@ -5,6 +5,8 @@
 //   精测（根 Job）：用精测读数复核，只有 PASS 能参与挑选；精测不是 SOLVED（没有读数）时复核不适用（Q10-5，沿用现行）。
 // 跨评估复用的胜负表 `ReadingsMemo` 与余量判定计数 `dockChecks` 由骨架按候选创建、放进快测上下文；`dock_slack_min`
 // 读写同一张表，快测对局的提前判负也读这张表。它们只省时间与计数，不改任何判定结论。
+
+import { judgeMechanisms, type MechanismJudgement } from "../level/mechanism-rules.ts";
 import { DOCKS } from "../limits.ts";
 import type { Board } from "../rules/board.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
@@ -139,17 +141,36 @@ export const dockSlackMin: Constraint = {
   },
 };
 
-/** 机制数量、有效与出场（P2 生效）：P1 的规格校验已拒收机制数量非 0 的规格，启用即上游缺陷。 */
+/**
+ * 机制（B2-0002 §5，P2-11、P2-15）：数量在规格区间内、总数不超上限、每个机制有效且出场、教学用途满足教学构成。判定用
+ * `judgeMechanisms`（与属性、导出共用）。它只看关卡与见证、不看读数，精测用的正是构造时判过的同一关与见证，所以精测
+ * 复核直接通过（构造时违反的候选已不可挑）。
+ */
 export const mechanisms: Constraint = {
   key: "mechanisms",
   enabled: (spec) => MECHANISM_KINDS.some((k) => spec.mechanisms[k][1] > 0),
-  quick() {
-    throw new Error("mechanisms constraint: mechanisms are not implemented yet (P2)");
-  },
-  precise() {
-    throw new Error("mechanisms constraint: mechanisms are not implemented yet (P2)");
-  },
+  quick: (spec, ctx) => judgeMechanismSpec(spec, judgeMechanisms(ctx.board, ctx.witness)),
+  precise: () => ({ key: "mechanisms", verdict: "PASS", note: null }),
 };
+
+function judgeMechanismSpec(spec: ResolvedSpec, j: MechanismJudgement): Judged {
+  const notes: string[] = [];
+  for (const k of MECHANISM_KINDS) {
+    const [lo, hi] = spec.mechanisms[k];
+    const n = j.counts[k];
+    if (n < lo || n > hi) notes.push(`${MECHANISM_TITLES[k]} ${n} 个，不在 [${lo}, ${hi}]`);
+  }
+  const total = MECHANISM_KINDS.reduce((n, k) => n + j.counts[k], 0);
+  if (spec.mechanismMax !== null && total > spec.mechanismMax)
+    notes.push(`机制共 ${total} 个，超过上限 ${spec.mechanismMax}`);
+  notes.push(...j.issues);
+  if (spec.mechanismUse === "teach" && !j.teachOk) notes.push("教学构成不满足");
+  return notes.length === 0
+    ? { key: "mechanisms", verdict: "PASS", note: null }
+    : { key: "mechanisms", verdict: "FAIL", note: `机制：${notes.join("；")}` };
+}
+
+const MECHANISM_TITLES = { freeze: "冰冻", pair: "双车", mystery: "神秘", tunnel: "隧道" } as const;
 
 /** 固定顺序（属骨架版本）。 */
 export const CONSTRAINT_ORDER: readonly Constraint[] = [blindMax, dockSlackMin, mechanisms];

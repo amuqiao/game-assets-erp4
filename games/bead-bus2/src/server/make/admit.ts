@@ -93,6 +93,9 @@ export function effectiveSpecOf(spec: ResolvedSpec) {
       dock_slack_min: spec.dockSlackMin,
       mechanisms: spec.mechanisms,
       mechanism_use: spec.mechanismUse,
+      // 缺省（null）时省略，没写这两项的规格摘要不变。
+      tunnel_length: spec.tunnelLength ?? undefined,
+      mechanism_max: spec.mechanismMax ?? undefined,
     },
   };
 }

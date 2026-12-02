@@ -1,7 +1,10 @@
-// 一个候选的构造 + 受控加难（B2-0007 §2–§6，只有结构操作 O1–O4；机制 M1–M4 属 P2）：朝难度模型胜率的目标点 t 爬。
+// 一个候选的构造 + 受控加难（B2-0007 §2–§6，结构操作 O1–O4；机制按 P2-11 在加难前摆好）：朝难度模型胜率的目标点 t 爬。
 // 难度模型（B2-0008 §7）给玩家、ε 与 s、按尺寸的局数与评估上限；排布与加难选择按名从登记表取。
 //
-//   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 评估 → 损失 L_base。
+//   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 规格要机制时摆机制（`mechanisms.ts`，子流
+//         `start:<j>:mech`；摆不足下限即结束本起点 `MECHANISM_SHORT`，不跑对局）→ 评估 → 损失 L_base。
+//   机制（P2-11）：O1–O4 不移动机制车、不改隧道遮挡区间的成员；每步修补后按新 S 重算冰冻数字（`Arrangement.columns`），
+//         隧道超出范围即撤回（CONSTRAINT）；双车在 S 中不再相邻时见证照常成组，重放不赢交求解器。
 //   评估一关：① 见证（修补的见证重放不赢交求解器，无解或预算用完撤回）；② 硬约束先于快测（R41，`constraints.ts`：全部
 //         求值、UNKNOWN 优先于 FAIL，不是 PASS 即撤回、不跑快测）；③ 难度模型快测前 quick 局（`l2`：64 局，公共随机数
 //         `play:<g>`，同一候选的全部评估、全部起点共用；38×52 序贯 32 / 64 局）。
@@ -26,6 +29,7 @@ import { buildBase } from "../layouts/build.ts";
 import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
+import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import type { SizeKey } from "../sizes.ts";
 import { Player } from "../solver/players.ts";
 import { ReadingsMemo } from "../solver/readings.ts";
@@ -35,6 +39,7 @@ import { gameSeeds, STREAMS } from "../spec/streams.ts";
 import type { ResolvedSpec } from "../spec/types.ts";
 import { Arrangement } from "./arrangement.ts";
 import { type DockChecks, judgeQuick, notesOf, slackDocksOf } from "./constraints.ts";
+import { placeMechanisms } from "./mechanisms.ts";
 import { NOISE_Z, paired, rateOf, significantlyHard } from "./noise.ts";
 import {
   candidates,
@@ -135,7 +140,15 @@ export const RETRACT_REASONS: readonly RetractReason[] = [
 ];
 
 /** 起点为什么结束。 */
-export type StartEnd = "REACHED" | "HARD" | "PATIENCE" | "EVALUATIONS" | "NO_MOVE" | "BASE_VIOLATION" | "UNBUILT";
+export type StartEnd =
+  | "REACHED"
+  | "HARD"
+  | "PATIENCE"
+  | "EVALUATIONS"
+  | "NO_MOVE"
+  | "BASE_VIOLATION"
+  | "UNBUILT"
+  | "MECHANISM_SHORT";
 
 /** 加难轨迹的一步。 */
 export interface TraceStep {
@@ -280,6 +293,20 @@ export function harden(input: HardenInput): HardenResult {
   let fallback: Evaluated | null = null;
   let reachedLevel: Evaluated | null = null;
   let unknownBase: string | null = null;
+  let shortDetail: string | null = null;
+  const wantsMechanisms = MECHANISM_KINDS.some((k) => spec.mechanisms[k][1] > 0);
+  if (spec.mechanismUse === "teach" && spec.mechanisms.freeze[0] > 0) {
+    // 冰冻教学车须是它那种颜色唯一的车（B2-0002 §5）；车队颜色与起点无关，没有就不必试。
+    const perColor = new Map<string, number>();
+    for (const car of input.fleet) perColor.set(car.color, (perColor.get(car.color) ?? 0) + 1);
+    if (![...perColor.values()].includes(1))
+      return {
+        status: "BASE_UNBUILDABLE",
+        code: "TEACH_INFEASIBLE",
+        detail: "冰冻教学要摆在颜色唯一的车上，这幅画作的车队没有只有一辆车的颜色",
+        evaluations: 0,
+      };
+  }
   let starts = 0;
   /** 各起点基础关的可靠损失（L_base）。 */
   const baseLosses: number[] = [];
@@ -339,7 +366,7 @@ export function harden(input: HardenInput): HardenResult {
     input.onAccept?.({
       evaluation: ev.evaluation,
       start: ev.start,
-      columns: ev.arr.columns(),
+      columns: columnsOf(ev.arr),
       witness: ev.arr.witness(),
       wins: ev.quick.wins,
       games: ev.quick.perGame.length,
@@ -382,10 +409,24 @@ export function harden(input: HardenInput): HardenResult {
       startEnds.push("UNBUILT");
       continue;
     }
-    const arr = Arrangement.of(base.columns, base.witness);
-    const board = new Board(geometry, arr.columns());
+    let arr = Arrangement.of(base.columns, base.witness);
+    if (wantsMechanisms) {
+      const placed = placeMechanisms(arr, geometry, spec, STREAMS.mech(input.candidate, start));
+      if (!placed.ok) {
+        shortDetail = `第 ${start} 个起点：${placed.detail}`;
+        trace.push(step(evaluations, start, "BASE", null, 0, false, "CONSTRAINT", null, null, null, null, false));
+        startEnds.push("MECHANISM_SHORT");
+        continue;
+      }
+      arr = placed.arr;
+    }
+    const board = new Board(geometry, columnsOf(arr));
+    const witness = arr.witness();
+    // 摆机制保持见证获胜（P2-12 的条件），重放不赢是摆放的缺陷。
+    if (wantsMechanisms && !replay(coreFor(board), witness).won)
+      throw new Error(`harden: the base witness no longer wins after placing mechanisms (start ${start})`);
     memo.advance(board);
-    const c = constraints(board, base.witness);
+    const c = constraints(board, witness);
     if (c.kind === "UNKNOWN") {
       trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, null, null, null, false));
       unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${c.detail}`;
@@ -450,18 +491,24 @@ export function harden(input: HardenInput): HardenResult {
       let next = move.apply(cur.arr, k);
       let solverWitness = false;
       let reason: RetractReason | null = null;
-      let board = new Board(geometry, next.columns());
-      if (!replay(coreFor(board), next.witness()).won) {
+      const patched = next.columns();
+      let board = new Board(geometry, patched ?? columnsOf(cur.arr));
+      if (patched === null) reason = "CONSTRAINT";
+      else if (!replay(coreFor(board), next.witness()).won) {
         const v = verify(board, next.witness(), limits.verifyBudget);
         if (v.status === "SOLVED") {
           next = next.withWitness(v.witness);
           solverWitness = true;
+          // 新 S 重算冰冻数字后关卡会变（P2-11），须再判一次：重算不出来或新见证在重算后的关上不赢，即撤回。
+          const recomputed = next.columns();
+          if (recomputed === null || !replay(coreFor(new Board(geometry, recomputed)), next.witness()).won)
+            reason = "CONSTRAINT";
         } else reason = v.status;
       }
       let ev: Evaluated | null = null;
       let ran: Estimate | null = null;
       if (reason === null) {
-        board = new Board(geometry, next.columns());
+        board = new Board(geometry, columnsOf(next));
         memo.advance(board);
         const c = constraints(board, next.witness());
         if (c.kind === "UNKNOWN") reason = "BUDGET_EXHAUSTED";
@@ -543,18 +590,24 @@ export function harden(input: HardenInput): HardenResult {
     const scored: ScoredOperation[] = [];
     for (const op of OPERATION_KEYS) {
       const k = op === "O4" ? 1 : stepSize(g, kMax[op]);
-      const moves = candidates(op, cur.arr, ctx, k).filter((m) => !taboo.has(m.key));
+      const moves = allowed(
+        candidates(op, cur.arr, ctx, k).filter((m) => !taboo.has(m.key)),
+        cur.arr,
+        k,
+      );
       if (moves.length === 0) continue;
       const score = EFFECTS[op] * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
     const pick = SEARCH_STRATEGIES.get(limits.strategy).select(scored, OP_MIX, rng);
     if (pick === null) return null;
-    const pool = pick.moves.slice(0, 3);
+    const pool = pick.moves;
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
   }
 
   const found = (reachedLevel as Evaluated | null) ?? (best as Evaluated | null) ?? fallback;
+  if (found === null && shortDetail !== null && startEnds.every((e) => e === "MECHANISM_SHORT" || e === "UNBUILT"))
+    return { status: "BASE_UNBUILDABLE", code: "MECHANISM_SHORT", detail: shortDetail, evaluations };
   if (found === null)
     return {
       status: "READINGS_UNKNOWN",
@@ -566,7 +619,7 @@ export function harden(input: HardenInput): HardenResult {
     status: "BUILT",
     layout: input.layout,
     start: ev.start,
-    columns: ev.arr.columns(),
+    columns: columnsOf(ev.arr),
     witness: ev.arr.witness(),
     quick: { wins: ev.quick.wins, games: ev.quick.perGame.length },
     extra: ev.extra === null ? null : { wins: ev.extra.wins, games: ev.extra.perGame.length },
@@ -583,6 +636,27 @@ export function harden(input: HardenInput): HardenResult {
     cache: { visits: cache.visits, misses: cache.misses },
     dockChecks,
   };
+}
+
+/** 已评估过的排布的各列（必合法：评估前已判过）。 */
+function columnsOf(arr: Arrangement): CarSpec[][] {
+  const columns = arr.columns();
+  if (columns === null) throw new Error("harden: an evaluated arrangement has an out-of-range tunnel");
+  return columns;
+}
+
+/**
+ * 去掉改变隧道遮挡区间成员的对象（P2-11），按原顺序最多留 3 个（调用方从中由种子挑）。没有隧道时就是前 3 个，
+ * 与无机制时的挑法逐字节相同。
+ */
+function allowed(moves: readonly Move[], arr: Arrangement, k: number): Move[] {
+  const out: Move[] = [];
+  const members = arr.tunnelMembers();
+  for (const move of moves) {
+    if (out.length === 3) break;
+    if (members === "" || move.apply(arr, k).tunnelMembers() === members) out.push(move);
+  }
+  return out;
 }
 
 /** 新关 `next` 与当前关 `cur` 在共同的前 n 局上成对比较（B2-0007 §6「撤回」）：变差且显著、或损失相等但 p̂ 显著变化即撤回。 */

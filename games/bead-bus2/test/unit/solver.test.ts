@@ -2,7 +2,7 @@
 // 从中途局面接着求解、可解性对 D 单调、见证复核（先重放再搜索）、确定性。
 import { describe, expect, test } from "vitest";
 import { Board, outcomeTable, type RuleCore, replay, solve, verify } from "../../src/shared/index.ts";
-import { coreOf, layout, level, randomLevel, type TestLevel } from "./support/levels.ts";
+import { coreOf, layout, level, randomLevel, sprinkleMechanisms, type TestLevel } from "./support/levels.ts";
 
 /** 三层交错：至少两辆车同时等（ERP2 measure.test.ts:42、:153）。 */
 const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);
@@ -73,6 +73,49 @@ describe("solve", () => {
     }
     expect(counts.SOLVED).toBeGreaterThan(1000);
     expect(counts.UNSOLVABLE).toBeGreaterThan(80);
+  });
+
+  test("with freezes, pairs, mysteries and tunnels: solvability agrees with exhaustive search over every column", () => {
+    const counts = { SOLVED: 0, UNSOLVABLE: 0, pairs: 0, freezes: 0 };
+    for (let seed = 1; seed <= 1500; seed++) {
+      const lv = sprinkleMechanisms(small(seed), seed);
+      const core = coreOf(lv, 2 + (seed % 2));
+      const r = solve(core, { nodeBudget: 1_000_000 });
+      expect(r.status).not.toBe("BUDGET_EXHAUSTED");
+      // The exhaustive search taps every column, the pair's second column too: the solver's lead-only moves lose nothing.
+      expect(r.status === "SOLVED", `seed ${seed}`).toBe(naiveSolvable(core, core.initial()));
+      if (r.status === "SOLVED") {
+        const groups = lv.columns.flat().length - lv.columns.flat().filter((c) => c.pair !== undefined).length / 2;
+        expect(r.witness.length, `seed ${seed}`).toBe(groups);
+        expect(replay(core, r.witness).won, `seed ${seed}`).toBe(true);
+      }
+      counts[r.status as "SOLVED" | "UNSOLVABLE"]++;
+      if (lv.columns.flat().some((c) => c.pair !== undefined)) counts.pairs++;
+      if (lv.columns.flat().some((c) => c.freeze !== undefined)) counts.freezes++;
+    }
+    expect(counts.SOLVED).toBeGreaterThan(300);
+    expect(counts.UNSOLVABLE).toBeGreaterThan(300);
+    expect(counts.pairs).toBeGreaterThan(500);
+    expect(counts.freezes).toBeGreaterThan(500);
+  });
+
+  test("a pair dispatched from either of its columns settles the same, cars in column order", () => {
+    const lv = level(
+      ["ab", "ba"],
+      [
+        ["a1px", "b1"],
+        ["b1px", "a1"],
+      ],
+    );
+    const core = coreOf(lv);
+    const s = core.initial();
+    expect(core.isGroupLead(s, 0, 0)).toBe(true);
+    expect(core.isGroupLead(s, 0, 1)).toBe(false);
+    const from0 = core.dispatch(s, 0) as Uint8Array;
+    expect(core.dispatch(s, 1)).toEqual(from0);
+    expect([core.pointer(from0, 0, 0), core.pointer(from0, 0, 1), core.dispatched(from0, 0)]).toEqual([1, 1, 2]);
+    // One free dock is not enough for a pair.
+    expect(coreOf(lv, 1).canDispatch(s, 0, 0)).toBe(false);
   });
 
   test("a shared transposition table never changes a conclusion", () => {

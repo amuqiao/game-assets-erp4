@@ -7,6 +7,7 @@
 //
 // 首版不做库存、广告、暂停浮窗、速度升级与 ×2（B2-0009 §3）：每次尝试固定给任选 2、重排 2、第六车位 1、复活 2；
 // 切后台由试玩器停掉时钟（不推进 tick）。结局只由被接受的发车顺序决定（D2-47），与帧率无关。
+import { mechanismOf } from "../rules/mechanisms.ts";
 import { Presenter } from "./presenter.ts";
 import { type RejectReason, Session, type SessionLevel } from "./session.ts";
 
@@ -39,9 +40,10 @@ export type Feedback =
 export type GameEvent =
   | {
       readonly name: "level_started";
-      readonly data: { cars: number; columns: number; width: number; height: number };
+      readonly data: { cars: number; columns: number; width: number; height: number; mechanisms: number };
     }
-  | { readonly name: "car_dispatched"; readonly data: { car_id: string; dispatched: number; cars: number } }
+  /** 一次发车：双车一次发两辆，`car_ids` 按列号升序。 */
+  | { readonly name: "car_dispatched"; readonly data: { car_ids: readonly string[]; dispatched: number; cars: number } }
   | {
       readonly name: "level_won" | "level_failed";
       readonly data: { dispatched: number; ticks: number; revives: number };
@@ -56,12 +58,18 @@ export class Game {
   reactionLeft = 0;
   feedback: Feedback | null = null;
   readonly cars: number;
+  /** 带机制的车数（一辆车至多一个机制）。 */
+  readonly mechanisms: number;
   private queue: GameInput[] = [];
   private events: GameEvent[] = [];
 
   constructor(level: SessionLevel) {
     this.level = level;
     this.cars = level.columns.reduce((sum, column) => sum + column.length, 0);
+    this.mechanisms = level.columns.reduce(
+      (sum, column) => sum + column.filter((c) => mechanismOf(c) !== null).length,
+      0,
+    );
     this.begin();
   }
 
@@ -122,7 +130,7 @@ export class Game {
   /** 点车此刻会不会被拒（命中区与置灰用；与 `tapCar` 同一判定）。 */
   tapRefusal(id: string): TapRefusal | null {
     const s = this.session;
-    if (s.view(id) === null) return "hidden";
+    if (s.display(id).kind === "silhouette") return "hidden";
     if (s.pickMode && s.isSelectableBack(id)) return s.pickRefusal(id);
     const col = s.car(id).col;
     if (s.frontCar(col) !== id) return "notFront";
@@ -151,7 +159,7 @@ export class Game {
     const { width, height } = this.level.artwork;
     this.events.push({
       name: "level_started",
-      data: { cars: this.cars, columns: this.level.columns.length, width, height },
+      data: { cars: this.cars, columns: this.level.columns.length, width, height, mechanisms: this.mechanisms },
     });
   }
 
@@ -204,7 +212,7 @@ export class Game {
     this.state = "playing";
     this.events.push({
       name: "car_dispatched",
-      data: { car_id: id, dispatched: this.session.dispatched, cars: this.cars },
+      data: { car_ids: this.session.lastDispatched, dispatched: this.session.dispatched, cars: this.cars },
     });
   }
 

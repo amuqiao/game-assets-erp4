@@ -25,7 +25,7 @@ import {
   STREAMS,
   sizePreset,
   TIER_IDS,
-  TrueLookahead,
+  VisibleLookahead,
 } from "../../src/shared/index.ts";
 import { layout, randomLevel, type TestLevel } from "./support/levels.ts";
 import { artworkInput, childPlayer, runMake } from "./support/make.ts";
@@ -66,8 +66,8 @@ describe.each(DIFFICULTY_MODELS.entries)("DifficultyModel $key", (model) => {
       for (const create of [model.createPolicy, model.createSibling]) {
         const [pa, pb] = [create(meanSeats(a)), create(meanSeats(b))];
         for (const u of [0.01, 0.3, 0.6, 0.99])
-          expect(pb.select(coreB, new TrueLookahead(coreB), coreB.initial(), 0, u)).toBe(
-            pa.select(coreA, new TrueLookahead(coreA), coreA.initial(), 0, u),
+          expect(pb.select(coreB, new VisibleLookahead(coreB), coreB.initial(), 0, u)).toBe(
+            pa.select(coreA, new VisibleLookahead(coreA), coreA.initial(), 0, u),
           );
       }
     }

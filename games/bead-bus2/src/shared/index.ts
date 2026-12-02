@@ -9,6 +9,7 @@ export * from "./harden/index.ts";
 export * from "./layouts/index.ts";
 export * from "./level/attributes.ts";
 export * from "./level/format.ts";
+export * from "./level/mechanism-rules.ts";
 export * from "./limits.ts";
 export * from "./palette.ts";
 export * from "./play/game.ts";

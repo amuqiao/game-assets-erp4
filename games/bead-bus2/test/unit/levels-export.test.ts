@@ -293,4 +293,21 @@ describe("a refused album lists every problem located to its cell", () => {
       '第 1 关「猫·easy·#0」：属性 mechanisms 为 ["freeze"]，原件实际为 []',
     ]);
   });
+
+  test("a level with mechanisms is refused until the published file @2 (P3), instead of dropping them", () => {
+    const plain = makeLevel("s17x18");
+    // A mystery car changes nothing in settlement, so the witness still wins.
+    const columns = plain.columns.map((column, k) =>
+      column.map((car, i) => (k === 0 && i === 2 ? { ...car, mystery: true as const } : car)),
+    );
+    const item = levelItem("level-m", "猫·mixed·#0", { ...plain, columns }, "s17x18", "intro");
+    const out = levelsExporter.export(album([item]));
+    if (!("problems" in out)) throw new Error("expected problems");
+    expect(out.problems.map((p) => [p.code, p.message])).toEqual([
+      [
+        "BEAD_BUS2_EXPORT_LEVEL_INVALID",
+        "第 1 关「猫·mixed·#0」：带 1 个机制，发布文件 @1 不含机制字段，带机制的关要等导出 @2（P3）",
+      ],
+    ]);
+  });
 });

@@ -18,7 +18,7 @@ import {
   rollouts,
   SplitMix64,
 } from "../../src/shared/index.ts";
-import { coreOf, layout, level, randomLevel, type TestLevel } from "./support/levels.ts";
+import { coreOf, layout, level, randomLevel, sprinkleMechanisms, type TestLevel } from "./support/levels.ts";
 
 const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);
 const EASY = level(["rrbb"], [["r2"], ["b2"]]);
@@ -375,6 +375,52 @@ describe("readings", () => {
     }
     expect(compared).toBeGreaterThan(2500);
     console.info("readings memo: tight-budget checks settled only by reuse", moreKnown);
+  });
+
+  test("with freeze and pairs the memo agrees with fresh checks (the common suffix compares the gates, P2-9)", () => {
+    // Steps either move a plain car or change one car's freeze number without touching colours: a memo that compared
+    // colours and seats only would reuse outcomes whose gates changed.
+    let compared = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const lv = sprinkleMechanisms(small(seed), seed);
+      const rng = new SplitMix64(BigInt(seed) * 104729n);
+      let columns: CarSpec[][] = lv.columns.map((c) =>
+        c.map((car) => ({
+          color: car.color,
+          seats: car.seats,
+          ...(car.freeze === undefined ? {} : { freeze: car.freeze }),
+          ...(car.pair === undefined ? {} : { pair: car.pair }),
+        })),
+      );
+      const total = columns.reduce((n, c) => n + c.length, 0);
+      const memo = new ReadingsMemo();
+      for (let step = 0; step < 20; step++) {
+        const board = Board.of({ ...layout(lv), columns });
+        memo.advance(board);
+        for (let d = 1; d <= 5; d++) {
+          const fresh = dockFeasible(board, d, [], 1_000_000);
+          expect(dockFeasible(board, d, [], 1_000_000, memo).status, `seed ${seed} step ${step} D ${d}`).toBe(
+            fresh.status,
+          );
+          compared++;
+        }
+        columns = columns.map((c) => [...c]);
+        const k = rng.below(columns.length);
+        const column = columns[k] as CarSpec[];
+        const i = rng.below(column.length);
+        const car = column[i] as CarSpec;
+        if (car.pair !== undefined) continue;
+        if (rng.below(2) === 0) {
+          const { freeze: _, ...rest } = car;
+          column[i] = rng.below(2) === 0 ? rest : { ...rest, freeze: 1 + rng.below(total) };
+        } else if (column.length > 1) {
+          column.splice(i, 1);
+          const target = columns[rng.below(columns.length)] as CarSpec[];
+          target.splice(rng.below(target.length + 1), 0, car);
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(2000);
   });
 
   test("the same input gives the same readings", () => {

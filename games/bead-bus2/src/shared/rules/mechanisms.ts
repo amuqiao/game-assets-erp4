@@ -1,6 +1,8 @@
-// 机制字段（B2-0002 §3、B2-0003 §1–§2，R10–R15）：一辆车至多一个，冰冻 / 双车 / 神秘 / 隧道。本文件只有字段的
-// 识别与「读取时查」的静态合法性（双车相邻且依赖无环、隧道数字范围）；机制的结算门槛、出题约束与生成放置属 P2。
-// 隧道的数字语义见 B2-0002 §3（R13：遮罩，不挡发车），范围判定集中在 `tunnelRange`。
+// 机制字段（B2-0002 §3、B2-0003 §1–§2，R10–R15）：一辆车至多一个，冰冻 / 双车 / 神秘 / 隧道。本文件是字段的识别、
+// 「读取时查」的静态合法性（双车相邻且依赖无环、隧道数字范围与遮挡区间）与隧道遮罩的位置语义；结算门槛在
+// `core.ts`，出题约束的判定在 `level/mechanism-rules.ts`，生成时的摆放在 `harden/mechanisms.ts`。
+// 隧道（R13，P2-2）：开局第 p 辆车上的 `tunnel: T` 表示本列开局序号 [p, p + T) 这 T 个车位依次被遮；遮罩停在第二排，
+// 位置 1 的车被遮 ⇔ p − 1 ≤ ptr ≤ p + T − 2（ptr = 本列已发车数）；数字 = max(T − max(ptr − p + 1, 0), 0)。
 import type { CarSpec } from "./car.ts";
 
 export type MechanismKind = "freeze" | "pair" | "mystery" | "tunnel";
@@ -17,12 +19,18 @@ export function mechanismOf(car: CarSpec): MechanismKind | null {
 export const mechanismCount = (car: CarSpec): number => MECHANISM_KINDS.filter((k) => car[k] !== undefined).length;
 
 /**
- * 隧道数字的合法范围（B2-0002 §3）：开局序号 `position`（= 它前面的车数 p）时 `1 ≤ T ≤ p`；p = 0（第一排）没有
- * 合法值。隧道的合法范围改写（B2-0002 §3）时只改这里。
+ * 隧道数字的合法范围（B2-0002 §3）：开局序号 `position`（= 它前面的车数 p）、本列 `length` 辆车时
+ * `1 ≤ T ≤ length − p`（遮罩有车可遮）；p = 0（第一排）没有合法值。
  */
-export function tunnelRange(position: number): { readonly min: number; readonly max: number } | null {
-  return position >= 1 ? { min: 1, max: position } : null;
+export function tunnelRange(position: number, length: number): { readonly min: number; readonly max: number } | null {
+  return position >= 1 && position < length ? { min: 1, max: length - position } : null;
 }
+
+/** 隧道遮罩此刻的数字（本列已发 `ptr` 辆）：0 即遮罩已消失。 */
+export const tunnelNumber = (p: number, t: number, ptr: number): number => Math.max(t - Math.max(ptr - p + 1, 0), 0);
+
+/** 隧道遮罩此刻是否盖住位置 1 的车（本列已发 `ptr` 辆，且位置 1 有车由调用方保证）。 */
+export const tunnelCovers = (p: number, t: number, ptr: number): boolean => ptr >= p - 1 && ptr <= p + t - 2;
 
 /** 一对双车的两辆：列号与开局序号。 */
 export interface PairCars {

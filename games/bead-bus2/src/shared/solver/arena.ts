@@ -39,7 +39,10 @@ export class Arena {
     const base = level * this.k;
     let n = 0;
     for (let col = 0; col < this.k; col++) {
-      const l = this.core.dispatchInto(src, so, col, this.buf, (base + col) * this.w);
+      // 双车只认组首列（P2-1）：同伴那列代表同一个发车组。
+      const l = this.core.isGroupLead(src, so, col)
+        ? this.core.dispatchInto(src, so, col, this.buf, (base + col) * this.w)
+        : -1;
       this.locks[base + col] = l;
       if (l < 0) continue;
       // 插入排序（列数 ≤ 6）：锁定数降序，同数保持列号升序。

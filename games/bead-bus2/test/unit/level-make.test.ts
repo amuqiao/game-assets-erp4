@@ -83,12 +83,16 @@ const withColors = (spec: SpecInput, colors: readonly [number, number]): SpecInp
 });
 
 describe("admission (step ①)", () => {
-  test("a spec with mechanisms is refused in P1, every problem at once", () => {
-    const outcome = admitLevel(cat.content, specPreset("teach-freeze"), 7n);
-    expect(outcome).toEqual({
+  test("a spec with mechanisms is admitted (P2-14); an invalid one is refused with every problem", () => {
+    expect(admitLevel(cat.content, specPreset("teach-freeze"), 7n)).toMatchObject({ ok: true });
+    const capped = {
+      ...easy,
+      structure: { ...easy.structure, mechanisms: { ...easy.structure.mechanisms, freeze: [2, 2] }, mechanism_max: 1 },
+    } as SpecInput;
+    expect(admitLevel(cat.content, capped, 7n)).toEqual({
       ok: false,
       code: "BEAD_BUS2_SPEC_INVALID",
-      detail: "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
+      detail: "structure.mechanism_max：structure.mechanism_max 为 1，小于各机制下限之和 2",
     });
     const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "intro" } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
@@ -485,6 +489,23 @@ describe("orchestration", () => {
     expect(sectionOf(run.output, "出关诊断").find((block) => block.title === "候选")?.rows).toHaveLength(1);
   });
 
+  test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {
+    // 回归：`level_build` 结果的线上形态曾只留颜色与座位，双车丢失后精测重放不赢，冰冻、神秘、隧道丢失后照样落件。
+    // 冰冻教学要单车颜色，猫的车队没有（见 mechanism-generation 测试）；冰冻与其他机制走同一线上形态。
+    for (const spec of ["teach-pair", "teach-mystery", "teach-tunnel"] as const) {
+      const run = await runMake({ spec, seed: 7, candidates: 1 }, cat);
+      const kind = spec.slice("teach-".length) as "pair" | "mystery" | "tunnel";
+      const measure = run.submitted.find((c) => c.type === "bead_bus2.level_measure");
+      if (measure === undefined) throw new Error(`${spec}: no measure child`);
+      const cars = (measure.params.columns as Record<string, unknown>[][]).flat();
+      expect(cars.filter((car) => kind in car).length, spec).toBe(kind === "pair" ? 2 : 1);
+      const content = contentOf(run.output) as { columns: Record<string, unknown>[][] };
+      expect(content.columns.flat().filter((car) => kind in car).length, spec).toBe(kind === "pair" ? 2 : 1);
+      expect(run.output.items[0]?.attributes[`mech_${kind}`], spec).toBe(1);
+      expect(run.output.items[0]?.attributes.teach_ok, spec).toBe(true);
+    }
+  });
+
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
     const run = await runMake({ spec: json(never), seed: 7, candidates: 10, config: ONE_EVALUATION }, cat, {
       children: childPlayer({}),
@@ -531,21 +552,21 @@ describe("orchestration", () => {
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
   });
 
-  test("an inline spec and a nearest override reach admission; unsupported mechanisms fail before any child", async () => {
+  test("an inline spec and a nearest override reach admission; an invalid mechanism cap fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
     let submitted: readonly FakeSubmittedChild[] = [];
     const unsupported = {
       ...spec,
-      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [0, 1] } },
+      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [1, 1] }, mechanism_max: 0 },
     };
     const failure = await failureOf(
       runMake({ spec: unsupported, seed: 7 }, cat, { onSubmitted: (s) => (submitted = s) }),
     );
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_SPEC_INVALID",
-      "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
+      "structure.mechanism_max：structure.mechanism_max 为 0，小于各机制下限之和 1",
     ]);
     expect(submitted).toEqual([]);
   });

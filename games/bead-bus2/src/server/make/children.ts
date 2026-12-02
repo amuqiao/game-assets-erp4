@@ -22,7 +22,8 @@ export function buildResultOf(index: number, result: HardenResult): z.output<typ
     layout: result.layout,
     start: result.start,
     starts: result.starts,
-    columns: result.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats }))),
+    // 机制字段原样带出（P2）：精测重放与落件都要它们。
+    columns: result.columns.map((column) => column.map((car) => ({ ...car }))),
     witness: [...result.witness],
     quick: { ...result.quick },
     extra: result.extra === null ? null : { ...result.extra },

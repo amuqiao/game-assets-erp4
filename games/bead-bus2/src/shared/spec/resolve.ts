@@ -34,5 +34,7 @@ export function resolveSpec(spec: SpecInput, size: SizeKey): ResolvedSpec {
     dockSlackMin: pick(override?.structure?.dock_slack_min, spec.structure.dock_slack_min),
     mechanisms: spec.structure.mechanisms,
     mechanismUse: spec.structure.mechanism_use,
+    tunnelLength: spec.structure.tunnel_length ?? null,
+    mechanismMax: spec.structure.mechanism_max ?? null,
   };
 }
