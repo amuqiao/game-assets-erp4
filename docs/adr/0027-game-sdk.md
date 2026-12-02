@@ -93,6 +93,8 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | 游戏专属工具 | 游戏 `package.json` 脚本，`pnpm --filter @erp4/game-<游戏> <脚本>` | 可选（ADR-0038 §1） | 否 |
 | 种子 | `apps/cli` 的种子函数 | 可选（ADR-0038 §4） | 否 |
 
+**接入演练**（M6-4）：`pnpm drill:game` 证明「复制模板就能接入」这件事一直成立：在临时 git worktree 里用脚手架建一个演练游戏 → 按脚手架打印的步骤接入 host（`apps/server/package.json` 依赖、`host/index.ts` 的 `GAMES`）→ `pnpm install` → 合同导出 → 类型检查、依赖规则、新游戏的单元测试（含 Job 接入测试）与合同测试 → 清理 worktree 与分支（无论成败）。接入步骤只在脚手架的 `nextSteps` 一处定义，演练按它执行（演练与打印的步骤由同一份数据生成，不各写一份）。不进 `verify:full`（要装依赖、约一两分钟）；改脚手架、SDK 公开面、host 装配、example 模板时跑，里程碑收口时跑。
+
 ### 7. Job schema 严格性、引擎同形的 Job 夹具与 Job 接入测试
 
 **严格性（装配校验）**：游戏 Job 的参数与结果 schema 里每个对象都必须是 strict（未知字段拒绝，ADR-0008）。装配时在已生成的 JSON Schema（input 模式）上递归检查：每个 `type: object` 节点带 `additionalProperties: false`（`z.record` 除外），否则装配失败并指出类型与路径。现状全部游戏 schema 已是 `strictObject`，这条把约定变成校验。结果不合 schema 时引擎如何失败（不可重试、带路径）属于引擎规则，在 M7 改写 ADR-0014 时定。

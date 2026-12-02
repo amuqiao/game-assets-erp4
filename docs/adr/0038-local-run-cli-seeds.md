@@ -92,6 +92,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 
 - `docs/guides/commands.md` 是全部入口命令的唯一完整清单：三层入口的分工、每条命令一行说明、退出码约定；新增、改名或删除命令在同一提交里改它。
 - 一致性测试（`tooling/test/unit/`，unit 层）比对索引与实际行为的来源，不比对两份文档：索引列出的 `pnpm` 脚本与根 `package.json` 的 `scripts` 相同（只豁免 `prepare`）；`run.sh` 的动作与脚本里的 `ACTIONS` 数组及 `case` 分支相同（帮助由 `ACTIONS` 生成）；CLI 命令与 `apps/cli` 导出的命令表相同。只比对名字，不比对说明文字。
+- `pnpm drill:game`：游戏接入演练（ADR-0027 §6），质量类，归 `pnpm`。
 - 单层或单文件测试不设专门脚本：索引写 `pnpm exec vitest run --project <层> [文件]...`（ADR-0037 §4）。
 - 其他文档（ARCHITECTURE、testing 指南、CLAUDE.md）只引用索引或写当时需要的那一两条命令，不再各列一份全表。
 
