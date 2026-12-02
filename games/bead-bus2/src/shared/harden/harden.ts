@@ -40,13 +40,13 @@ import {
   type OpContext,
   type OperationKey,
   type ScoredOperation,
-  type SearchStrategy,
-  selectOperation,
 } from "./operations.ts";
+import { DEFAULT_SEARCH, SEARCH_STRATEGIES } from "./search.ts";
 
 /** 加难与快档估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
 export interface HardenLimits {
-  readonly strategy: SearchStrategy;
+  /** 加难选择（`SEARCH_STRATEGIES` 的登记名）。 */
+  readonly strategy: string;
   /** 评估上限（每个候选）。 */
   readonly evaluations: number;
   /** 耐心：相对锚点连续这么多次评估没有显著改进就换起点。 */
@@ -68,7 +68,7 @@ export interface HardenLimits {
 }
 
 export const HARDEN_LIMITS: HardenLimits = {
-  strategy: "priority",
+  strategy: DEFAULT_SEARCH,
   evaluations: 300,
   patience: 15,
   quickBudget: NODE_BUDGET.quick,
@@ -549,7 +549,7 @@ export function harden(input: HardenInput): HardenResult {
       const score = EFFECTS[op].l2_win_rate * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
-    const pick = selectOperation(scored, limits.strategy, rng);
+    const pick = SEARCH_STRATEGIES.get(limits.strategy).select(scored, OP_MIX, rng);
     if (pick === null) return null;
     const pool = pick.moves.slice(0, 3);
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };

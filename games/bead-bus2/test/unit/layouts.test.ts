@@ -11,10 +11,7 @@ import {
   coreFor,
   DEFAULT_LAYOUT,
   deriveFleet,
-  isLayoutKey,
-  LAYOUT_KEYS,
   LAYOUTS,
-  layoutStrategy,
   readLevel,
   replay,
   STREAMS,
@@ -28,12 +25,12 @@ const sorted = (cars: readonly CarSpec[]) => cars.map(key).sort();
 
 describe("layout registry", () => {
   test("three strategies are registered under their names; the default is peel_round_robin", () => {
-    expect(LAYOUT_KEYS).toEqual(["peel_round_robin", "peel_cluster", "peel_seeded"]);
-    for (const k of LAYOUT_KEYS) expect(LAYOUTS[k]?.key).toBe(k);
+    expect(LAYOUTS.keys).toEqual(["peel_round_robin", "peel_cluster", "peel_seeded"]);
+    for (const k of LAYOUTS.keys) expect(LAYOUTS.get(k).key).toBe(k);
     expect(DEFAULT_LAYOUT).toBe("peel_round_robin");
-    expect(isLayoutKey("peel_cluster")).toBe(true);
-    expect(isLayoutKey("toString")).toBe(false);
-    expect(() => layoutStrategy("zigzag")).toThrow(RangeError);
+    expect(LAYOUTS.has("peel_cluster")).toBe(true);
+    expect(LAYOUTS.has("toString")).toBe(false);
+    expect(() => LAYOUTS.get("zigzag")).toThrow(RangeError);
   });
 });
 
@@ -41,7 +38,7 @@ describe("starts", () => {
   test("starts after the first perturb the peel order: not just a rotation or relabelling of the columns", () => {
     // Column contents as a multiset of sequences: equal for two bases that only differ by which column is which.
     const shape = (columns: readonly (readonly CarSpec[])[]) => columns.map((c) => c.map(key).join(",")).sort();
-    for (const layout of LAYOUT_KEYS)
+    for (const layout of LAYOUTS.keys)
       for (const size of PRESET_SIZES.filter((s) => s !== "s17x18")) {
         const grid = presetGrid(size);
         const preset = sizePreset(size);
@@ -60,7 +57,7 @@ describe("starts", () => {
   });
 });
 
-describe.each(LAYOUT_KEYS)("%s", (layout) => {
+describe.each(LAYOUTS.keys)("%s", (layout) => {
   test.each(PRESET_SIZES)(
     "%s: columns non-empty, the witness wins with 5 docks, base_blind = 0, deterministic",
     (size) => {

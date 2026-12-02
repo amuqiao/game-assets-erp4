@@ -144,7 +144,7 @@ const ProductionSpecParams = SpecParams.extend({
           description: "当前仅支持无机制，默认四种区间均为 0、0",
         }),
       mechanism_use: choice({ normal: "常规" }).default("normal").meta({ title: "机制用途" }),
-      layout: choice(Object.fromEntries(Object.values(LAYOUTS).map((layout) => [layout.key, layout.title])))
+      layout: choice(Object.fromEntries(LAYOUTS.entries.map((layout) => [layout.key, layout.title])))
         .nullable()
         .default(null)
         .meta({

@@ -15,6 +15,7 @@ export * from "./play/presenter.ts";
 export * from "./play/session.ts";
 export * from "./play/stage.ts";
 export * from "./random.ts";
+export * from "./registry.ts";
 export * from "./rules/algorithms.ts";
 export * from "./rules/board.ts";
 export * from "./rules/core.ts";

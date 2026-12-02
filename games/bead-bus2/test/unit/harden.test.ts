@@ -26,6 +26,7 @@ import {
   lossOf,
   Mulberry32,
   meanSeatsOf,
+  OP_MIX,
   type OpContext,
   type OperationKey,
   Player,
@@ -34,10 +35,10 @@ import {
   replay,
   resolveSpec,
   type ScoredOperation,
+  SEARCH_STRATEGIES,
   type SpecInput,
   SplitMix64,
   STREAMS,
-  selectOperation,
   significantlyHard,
   solve,
   specPreset,
@@ -56,7 +57,7 @@ test("weighted search samples only available positive operations and preserves p
   });
   const all = [option("O1", 3), option("O2", 2), option("O3", 2), option("O4", 0)];
   const rng = new SplitMix64(7n);
-  expect(selectOperation(all, "priority", rng)?.op).toBe("O1");
+  expect(SEARCH_STRATEGIES.get("priority").select(all, OP_MIX, rng)?.op).toBe("O1");
   expect(rng.next()).toBe(new SplitMix64(7n).next());
 
   const actual = new SplitMix64(7n);
@@ -64,11 +65,11 @@ test("weighted search samples only available positive operations and preserves p
   for (let i = 0; i < 32; i++) {
     const ticket = reference.below(7);
     const expected = ticket < 3 ? "O1" : ticket < 5 ? "O2" : "O3";
-    expect(selectOperation(all, "weighted", actual)?.op).toBe(expected);
+    expect(SEARCH_STRATEGIES.get("weighted").select(all, OP_MIX, actual)?.op).toBe(expected);
   }
-  expect(selectOperation([option("O2", 2), option("O4", 0)], "weighted", rng)?.op).toBe("O2");
-  expect(selectOperation([option("O1", -3), option("O4", 0)], "weighted", rng)?.op).toBe("O4");
-  expect(selectOperation([], "weighted", rng)).toBeNull();
+  expect(SEARCH_STRATEGIES.get("weighted").select([option("O2", 2), option("O4", 0)], OP_MIX, rng)?.op).toBe("O2");
+  expect(SEARCH_STRATEGIES.get("weighted").select([option("O1", -3), option("O4", 0)], OP_MIX, rng)?.op).toBe("O4");
+  expect(SEARCH_STRATEGIES.get("weighted").select([], OP_MIX, rng)).toBeNull();
 });
 
 describe("operations keep every column a subsequence of S", () => {

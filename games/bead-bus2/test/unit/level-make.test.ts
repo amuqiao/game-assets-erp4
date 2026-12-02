@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { GameFailure, type ReportBlock } from "@erp4/sdk";
 import type { FakeSubmittedChild } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
-import { levelMake, level as levelProduct } from "../../module.ts";
+import { level as levelProduct } from "../../module.ts";
 import {
   admitLevel,
   artworkPng,
@@ -26,15 +26,9 @@ import {
   waveMeasures,
 } from "../../src/server/index.ts";
 import {
-  Board,
-  coreFor,
   drawN,
   drawTargets,
-  gameSeeds,
-  meanSeatsOf,
   PALETTE,
-  Player,
-  readLevel,
   resolveSpec,
   type SpecInput,
   STREAMS,

@@ -3,3 +3,4 @@ export * from "./arrangement.ts";
 export * from "./harden.ts";
 export * from "./noise.ts";
 export * from "./operations.ts";
+export * from "./search.ts";

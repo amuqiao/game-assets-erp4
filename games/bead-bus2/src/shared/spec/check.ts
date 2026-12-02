@@ -7,7 +7,7 @@
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制区间为 ≥ 0 的整数且 lo ≤ hi；
 //   `teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；`by_size` 的键是预设名；`layout` 已登记。
 //   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」。
-import { isLayoutKey, LAYOUT_KEYS } from "../layouts/registry.ts";
+import { LAYOUTS } from "../layouts/registry.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { isSizeKey } from "../sizes.ts";
@@ -101,11 +101,11 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
   const { structure } = spec;
   seatCap("structure.seat_cap", structure.seat_cap);
   colors("structure.colors", structure.colors);
-  if (structure.layout !== null && !isLayoutKey(structure.layout))
+  if (structure.layout !== null && !LAYOUTS.has(structure.layout))
     push(
       "structure.layout",
       "SPEC_LAYOUT_UNKNOWN",
-      `排布策略 ${structure.layout} 未登记（已登记：${LAYOUT_KEYS.join("、")}）`,
+      `排布策略 ${structure.layout} 未登记（已登记：${LAYOUTS.keys.join("、")}）`,
     );
   if (structure.blind_max !== null && !(Number.isSafeInteger(structure.blind_max) && structure.blind_max >= 0))
     push(

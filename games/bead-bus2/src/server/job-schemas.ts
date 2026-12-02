@@ -7,6 +7,9 @@ import type { PromptStrategyName } from "./art/prompt/types.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
 
+/** 已登记的加难选择（选项与中文名来自登记表）。 */
+const SearchName = choice(Object.fromEntries(SEARCH_STRATEGIES.entries.map((s) => [s.key, s.title])));
+
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
 
@@ -165,9 +168,10 @@ export const LevelMakeParams = z
       }),
     search: z
       .strictObject({
-        strategy: choice(SEARCH_STRATEGIES)
-          .optional()
-          .meta({ title: "加难操作选择", description: "默认最高分优先；加权抽样用于策略对照" }),
+        strategy: SearchName.optional().meta({
+          title: "加难操作选择",
+          description: "默认最高分优先；加权抽样用于策略对照",
+        }),
         evaluations: z
           .int()
           .min(1)
@@ -232,7 +236,7 @@ export const TargetsWire = z.strictObject({ l2_win_rate: z.number().min(0).max(1
 
 /** 加难与快档估计的超参数覆盖（B2-0008 §6「优化 / 评估超参数」；不填用按尺寸的代码常量）。 */
 export const HardenLimitsWire = z.strictObject({
-  strategy: choice(SEARCH_STRATEGIES).optional(),
+  strategy: SearchName.optional(),
   evaluations: z.int().min(1).optional(),
   patience: z.int().min(1).optional(),
   quickBudget: z.int().min(0).optional(),

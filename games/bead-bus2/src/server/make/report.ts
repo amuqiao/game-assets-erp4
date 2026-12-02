@@ -4,10 +4,10 @@ import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import {
   DOCKS,
   L2_MODEL,
+  LAYOUTS,
   type LevelFacts,
   type Loss,
   l2StepError,
-  layoutStrategy,
   MEASURE_GAMES,
   SEARCH_STRATEGIES,
 } from "../../shared/index.ts";
@@ -163,7 +163,7 @@ function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
     title: "生成方式",
     blocks: [
       classifiedTable([
-        { category: "策略", label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
+        { category: "策略", label: "排布策略", value: LAYOUTS.get(chosen.build.layout).title },
         { category: "本次派生", label: "本次搜索目标点", value: percent(admission.targets.l2_win_rate) },
         { category: "策略", label: "不可达策略", value: admission.resolved.onUnreachable },
         { category: "任务参数", label: "候选上限", value: record.candidateLimit },
@@ -180,7 +180,7 @@ function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
       {
         ...classifiedTable([
           { category: "内部超参数", label: "每候选评估上限", value: evaluations },
-          { category: "策略", label: "加难操作选择", value: `${strategy} · ${SEARCH_STRATEGIES[strategy]}` },
+          { category: "策略", label: "加难操作选择", value: `${strategy} · ${SEARCH_STRATEGIES.get(strategy).title}` },
           { category: "内部超参数", label: "换起点耐心（无显著改进的次数）", value: patience },
           {
             category: "内部超参数",
