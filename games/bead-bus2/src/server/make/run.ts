@@ -239,6 +239,8 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           seed,
           ...facts,
           mechanisms: [...facts.mechanisms],
+          difficulty_model: model.name,
+          difficulty_model_version: model.version,
           ...productionAttributes({
             colorsSource: admission.sourceColors,
             seatCap: admission.resolved.seatCap,
@@ -279,8 +281,8 @@ export function readingAttributes(measurement: Measurement | null): Record<strin
       out[name] = digits === undefined ? value : Math.round(value * 10 ** digits) / 10 ** digits;
   };
   const l2 = r.l2.wins / r.l2.games;
-  put("l2_win_rate", l2, 3);
-  put("l2_games", r.l2.games);
+  put("win_rate", l2, 3);
+  put("win_games", r.l2.games);
   put("l1_win_rate", r.l1.wins / r.l1.games, 3);
   put("fatal_share", r.fatal_share, 4);
   put("trap_depth", r.trap_depth);

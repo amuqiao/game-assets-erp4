@@ -300,7 +300,7 @@ describe("ranking and measuring (pure)", () => {
   test("reading attributes: rates to three decimals, unknown readings absent, L3 and info gap only from a deep measure", () => {
     const m = measured(0, 61, { dock_pressure: null });
     const attrs = readingAttributes(m);
-    expect(attrs).toMatchObject({ l2_win_rate: 0.61, l2_games: 100, l1_win_rate: 0.61, decisions: 1, fatal_share: 0 });
+    expect(attrs).toMatchObject({ win_rate: 0.61, win_games: 100, l1_win_rate: 0.61, decisions: 1, fatal_share: 0 });
     expect(attrs).not.toHaveProperty("l2_step_error");
     expect(attrs).not.toHaveProperty("p_greedy");
     expect(attrs).not.toHaveProperty("p_rand");
@@ -402,6 +402,8 @@ describe("orchestration", () => {
       title: expect.stringMatching(/^猫·easy·#\d$/),
       spec_key: "easy",
       spec_digest: specDigestOf(resolveSpec(easy, "s17x18")),
+      difficulty_model: l2.key,
+      difficulty_model_version: l2.version,
       seed: 7,
       layout: "peel_round_robin",
       size: "s17x18",
@@ -429,9 +431,9 @@ describe("orchestration", () => {
     const expectedPoint = drawTarget(resolveSpec(easy, "s17x18").difficulty, 7n);
     expect(point?.value).toBe(`${Math.round(expectedPoint * 100)}%`);
     expect(attributes.steps).toBe(attributes.cars);
-    expect(typeof attributes.l2_win_rate).toBe("number");
+    expect(typeof attributes.win_rate).toBe("number");
     expect(typeof attributes.l1_win_rate).toBe("number");
-    expect(attributes.l2_games).toBeGreaterThan(0);
+    expect(attributes.win_games).toBeGreaterThan(0);
     expect(attributes).not.toHaveProperty("l3_win_rate");
     expect(attributes).not.toHaveProperty("info_gap");
     expect(typeof attributes.spec_hit).toBe("boolean");
@@ -449,7 +451,7 @@ describe("orchestration", () => {
       "盲发步数",
     ]);
     expect(comparison?.rows[0].requirement).toBe("starter 档 90%–100%（含端点）");
-    expect(comparison?.rows[0].measured).toContain(`/ ${attributes.l2_games} 局`);
+    expect(comparison?.rows[0].measured).toContain(`/ ${attributes.win_games} 局`);
     expect(comparison?.rows[1]).toMatchObject({
       requirement: "至少 2 位",
       measured: `余 ${5 - Number(attributes.dock_pressure)} 位（最少需 ${attributes.dock_pressure} 位，共 5 位）`,
@@ -654,7 +656,7 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: "easy", seed: 7 }, cat, { children });
     expect(run.submitted.find((c) => c.type === "bead_bus2.level_measure")?.params.dock_limit).toBe(3);
     const attributes = run.output.items[0]?.attributes;
-    expect(attributes).toMatchObject({ spec_hit: true, l2_games: 512, readings_exact: false });
+    expect(attributes).toMatchObject({ spec_hit: true, win_games: 512, readings_exact: false });
     expect(attributes).not.toHaveProperty("dock_pressure");
     const rows = sectionOf(run.output, "规格验收")[0]?.rows;
     expect(rows).toContainEqual(
@@ -731,7 +733,7 @@ describe("hits come only from measurements", () => {
         : result,
     );
     const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { children: endpoint });
-    expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, l2_win_rate: wins / 512 });
+    expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, win_rate: wins / 512 });
     const acceptance = sectionOf(run.output, "规格验收");
     expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 命中`);
     expect(acceptance[0]?.rows[0]).toMatchObject({
@@ -759,7 +761,7 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { children: outside });
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: false,
-      l2_win_rate: Math.round((wins / 10000) * 1000) / 1000,
+      win_rate: Math.round((wins / 10000) * 1000) / 1000,
     });
     const acceptance = sectionOf(run.output, "规格验收");
     expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 未命中 · ${direction}`);
@@ -780,7 +782,7 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { children: unknown });
     expect(run.output.items).toHaveLength(1);
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
-    expect(run.output.items[0]?.attributes).not.toHaveProperty("l2_win_rate");
+    expect(run.output.items[0]?.attributes).not.toHaveProperty("win_rate");
     expect(sectionOf(run.output, "生成方式")[1]?.rows).toEqual(
       expect.arrayContaining([
         { category: "任务参数", label: "候选上限", value: 2 },
@@ -829,7 +831,7 @@ describe("hits come only from measurements", () => {
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0", "measure:1"]);
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: false,
-      l2_win_rate: 0,
+      win_rate: 0,
     });
     const acceptance = sectionOf(run.output, "规格验收");
     expect(acceptance[0]?.title).toBe("轻松 · easy · 未命中 · 偏难");
@@ -853,8 +855,8 @@ describe("hits come only from measurements", () => {
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toHaveLength(8);
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: true,
-      l2_win_rate: target,
-      l2_games: 400,
+      win_rate: target,
+      win_games: 400,
     });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
     const acceptance = sectionOf(run.output, "规格验收")[0];

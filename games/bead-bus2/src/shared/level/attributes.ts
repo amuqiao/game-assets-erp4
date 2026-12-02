@@ -2,7 +2,7 @@
 //   `levelFacts`            ★ 项：由原件推出，`validate_content` 拿它核对件属性（量、机制计数、teach_ok、base_blind）；
 //   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout）；
 //   `l2StepError`           报告里由精测结果推出的每步失误率（B2-0008 §1.2）。
-// 指标与规格项（l2_win_rate、dock_pressure、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
+// 指标与规格项（win_rate、difficulty_model、dock_pressure、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
 import { DOCKS } from "../limits.ts";
 import { Board, EMPTY } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";

@@ -208,7 +208,7 @@ describe("level making", () => {
     ]);
     const id = done.result.items[0].item_id as string;
     const item = await itemOf(id);
-    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9, l2_games: 512 } });
+    expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9, win_games: 512 } });
     expect(item.attributes.title).toMatch(/·regular·#0$/);
     expect(item.attributes).not.toHaveProperty("target_l2_win_rate");
     expect(item.attributes).not.toHaveProperty("ceiling_dock");
