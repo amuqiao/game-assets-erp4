@@ -519,6 +519,7 @@ export const levelMake = defineJob({
   steps: [
     { key: "admit", title: "准入" },
     { key: "pick", title: "挑选" },
+    { key: "fallback", title: "兜底" },
     { key: "emit", title: "落件" },
   ],
   timeout_ms: 60 * MINUTE,
@@ -576,7 +577,6 @@ export const levelsMake = defineJob({
       seed: entry.seed ?? high32(derived[index] as bigint),
       candidates: params.candidates,
       count: params.count,
-      ...(params.on_unreachable === undefined ? {} : { on_unreachable: params.on_unreachable }),
     }));
   },
 });

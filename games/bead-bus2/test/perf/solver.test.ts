@@ -12,9 +12,11 @@ import { readArtworkPng } from "../../src/server/index.ts";
 import {
   Board,
   beadCounts,
+  DEFAULT_LAYOUT,
   deriveFleet,
-  drawTargets,
+  drawTarget,
   harden,
+  l2,
   preciseReadings,
   resolveSpec,
   type SizeKey,
@@ -53,12 +55,21 @@ function sample(file: string): Sample {
   const grid = read.grid;
   const spec = resolveSpec(specPreset("regular"), size);
   const fleet = deriveFleet(beadCounts(grid.rows), spec.seatCap);
-  const targets = drawTargets(spec, 1n);
+  const target = drawTarget(spec.difficulty, 1n);
   const out: Sample = { name: file, perEvaluation: [], precise: [], unknownCandidates: 0 };
   for (let i = 0; i < CANDIDATES; i++) {
     const t0 = performance.now();
     const candidate = STREAMS.candidate(1n, i);
-    const r = harden({ grid, fleet, spec, targets, candidate, limits: { evaluations: EVALUATIONS } });
+    const r = harden({
+      grid,
+      fleet,
+      spec,
+      model: l2,
+      target,
+      layout: DEFAULT_LAYOUT,
+      candidate,
+      limits: { evaluations: EVALUATIONS },
+    });
     out.perEvaluation.push((performance.now() - t0) / r.evaluations);
     if (r.status !== "BUILT") {
       out.unknownCandidates++;
@@ -67,7 +78,7 @@ function sample(file: string): Sample {
     if (i >= MEASURED) continue;
     const board = Board.of({ ...grid, columns: r.columns });
     const t1 = performance.now();
-    const p = preciseReadings(board, { witness: r.witness, seed: 1, candidate });
+    const p = preciseReadings(board, { model: l2, witness: r.witness, seed: 1, candidate });
     out.precise.push({ ms: performance.now() - t1, exact: p.status === "SOLVED" && p.exact });
   }
   return out;

@@ -1,4 +1,5 @@
-// 一个候选的构造 + 受控加难（B2-0007 §2–§6，只有结构操作 O1–O4；机制 M1–M4 属 P2）：朝 L2 胜率目标点 t 爬。
+// 一个候选的构造 + 受控加难（B2-0007 §2–§6，只有结构操作 O1–O4；机制 M1–M4 属 P2）：朝难度模型胜率的目标点 t 爬。
+// 难度模型（B2-0008 §7）给玩家、ε 与 s、按尺寸的局数与评估上限；排布与加难选择按名从登记表取。
 //
 //   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 评估 → 损失 L_base。
 //   评估一关：① 见证（修补的见证重放不赢交求解器，无解或预算用完撤回）；② 硬约束先于 L2（R41，违反即撤回、不跑 L2）：
@@ -15,6 +16,8 @@
 //   换起点与交出：耐心用尽或偏难 → 换下一个起点；评估总数达上限 → 交出全部起点里最好者；某个起点的基础关约束判定说不清
 //         （D* 求解预算用完）→ 立即交出（已有起点的最好者，没有就 `READINGS_UNKNOWN`）。
 // 一切随机取自候选子流，同输入逐字节同输出。
+
+import type { DifficultyModel } from "../difficulty/types.ts";
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
@@ -23,12 +26,12 @@ import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
 import type { SizeKey } from "../sizes.ts";
-import { L2_MODEL, Player, PolicyCache } from "../solver/players.ts";
+import { Player } from "../solver/players.ts";
 import { blindAlong, dockFeasible, ReadingsMemo } from "../solver/readings.ts";
 import { coreFor, DEAD, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
 import { gameSeeds, STREAMS } from "../spec/streams.ts";
-import type { ResolvedSpec, Targets } from "../spec/types.ts";
+import type { ResolvedSpec } from "../spec/types.ts";
 import { Arrangement } from "./arrangement.ts";
 import { NOISE_Z, paired, rateOf, significantlyHard } from "./noise.ts";
 import {
@@ -67,22 +70,29 @@ export interface HardenLimits {
   readonly earlyLoss: boolean;
 }
 
-export const HARDEN_LIMITS: HardenLimits = {
-  strategy: DEFAULT_SEARCH,
-  evaluations: 300,
-  patience: 15,
+/** 换起点耐心的默认值（出关配置 `stop.patience` 可覆盖）。 */
+export const DEFAULT_PATIENCE = 15;
+
+/** 骨架内部超参数（不进配置合同，写进生效配置与报告；单元测试在 shared 层可注入覆盖）。 */
+export const SKELETON_LIMITS = {
   quickBudget: NODE_BUDGET.quick,
   verifyBudget: NODE_BUDGET.verify,
-  games: 64,
-  extraGames: 192,
-  sequential: false,
   z: NOISE_Z,
   earlyLoss: true,
-};
+} as const;
 
-/** 按尺寸的默认值：38×52 单独设（评估上限 200、序贯 32 / 64 局，B2-0008 §4.1；实测缓存命中率后再定）。 */
-export function hardenLimits(size: SizeKey): HardenLimits {
-  return size === "s38x52" ? { ...HARDEN_LIMITS, evaluations: 200, sequential: true } : HARDEN_LIMITS;
+/** 默认值：局数、序贯与评估上限取难度模型的 `quickPlan(size)`（38×52 序贯、评估上限 200），其余为骨架默认。 */
+export function hardenLimits(model: DifficultyModel, size: SizeKey): HardenLimits {
+  const plan = model.quickPlan(size);
+  return {
+    strategy: DEFAULT_SEARCH,
+    evaluations: plan.evaluations,
+    patience: DEFAULT_PATIENCE,
+    games: plan.quick,
+    extraGames: plan.extra,
+    sequential: plan.sequential,
+    ...SKELETON_LIMITS,
+  };
 }
 
 /** 被接受的一个状态（基准脚本按轨迹采样精测用）。 */
@@ -95,12 +105,16 @@ export interface AcceptedState {
   readonly games: number;
 }
 
-/** 一个候选的输入（B2-0010 §2 ②）：合并后网格 + 车队 + 规格解析结果 + 目标点 + 候选子流。 */
+/** 一个候选的输入（B2-0010 §2 ②）：合并后网格 + 车队 + 规格解析结果 + 难度模型 + 目标点 + 排布 + 候选子流。 */
 export interface HardenInput {
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly spec: ResolvedSpec;
-  readonly targets: Targets;
+  readonly model: DifficultyModel;
+  /** 难度模型胜率的目标点。 */
+  readonly target: number;
+  /** 排布（`LAYOUTS` 的登记名）。 */
+  readonly layout: string;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
   readonly candidate: bigint;
   /** 覆盖按尺寸的默认值。 */
@@ -229,9 +243,8 @@ type Constraints =
   | { readonly kind: "UNKNOWN"; readonly detail: string };
 
 export function harden(input: HardenInput): HardenResult {
-  const { spec, targets } = input;
-  const limits: HardenLimits = { ...hardenLimits(spec.size), ...input.limits };
-  const target = targets.l2_win_rate;
+  const { spec, model, target } = input;
+  const limits: HardenLimits = { ...hardenLimits(model, spec.size), ...input.limits };
   const geometry = new Geometry(input.grid.width, input.grid.height, input.grid.rows);
   const occ = occlusion(geometry);
   const peel = staticPeel(geometry);
@@ -255,7 +268,7 @@ export function harden(input: HardenInput): HardenResult {
   const startEnds: StartEnd[] = [];
   const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
   const seeds = gameSeeds(input.candidate, "play", limits.games + limits.extraGames);
-  const cache = new PolicyCache(L2_MODEL, beads / cars);
+  const cache = model.createPolicy(beads / cars);
   // 同一候选的各次评估共用 D* 的胜负表（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
   const slackDocks = spec.dockSlackMin === null ? null : DOCKS - spec.dockSlackMin;
@@ -269,7 +282,7 @@ export function harden(input: HardenInput): HardenResult {
   /** 各起点基础关的可靠损失（L_base）。 */
   const baseLosses: number[] = [];
 
-  const lossFor = (wins: number, games: number) => lossOf(wins / games, target, spec);
+  const lossFor = (wins: number, games: number) => lossOf(wins / games, target, model);
 
   const constraints = (board: Board, witness: readonly number[]): Constraints => {
     const violations: string[] = [];
@@ -351,7 +364,7 @@ export function harden(input: HardenInput): HardenResult {
   const settle = (cur: Evaluated, board: Board): StartEnd | null => {
     const q = cur.quick;
     const n = q.perGame.length;
-    if (significantlyHard(q.wins / n, n, target, spec.tolerance, limits.z)) return "HARD";
+    if (significantlyHard(q.wins / n, n, target, model.tolerance, limits.z)) return "HARD";
     if (cur.quickLoss.loss !== 0 || cur.extra !== null) return null;
     extraTests++;
     const extra = play(board, limits.games, limits.extraGames);
@@ -362,7 +375,7 @@ export function harden(input: HardenInput): HardenResult {
       reachedLevel = cur;
       return "REACHED";
     }
-    if (significantlyHard(extra.wins / limits.extraGames, limits.extraGames, target, spec.tolerance, limits.z))
+    if (significantlyHard(extra.wins / limits.extraGames, limits.extraGames, target, model.tolerance, limits.z))
       return "HARD";
     return null;
   };
@@ -370,7 +383,7 @@ export function harden(input: HardenInput): HardenResult {
   for (let start = 0; evaluations < limits.evaluations; start++) {
     starts = start + 1;
     const base = buildBase({
-      layout: spec.layout,
+      layout: input.layout,
       grid: input.grid,
       fleet: input.fleet,
       columns: spec.columns,
@@ -476,7 +489,7 @@ export function harden(input: HardenInput): HardenResult {
               est = extend(board, est, limits.games);
           }
           ran = est;
-          const verdict = judgeMove(cur.quick.perGame, est.perGame, target, spec, limits.z);
+          const verdict = judgeMove(cur.quick.perGame, est.perGame, target, model, limits.z);
           if (verdict === "ACCEPT") ev = evaluated(next, est, [], evaluations, start);
           else reason = verdict;
         }
@@ -506,7 +519,7 @@ export function harden(input: HardenInput): HardenResult {
         continue;
       }
       // 接受：与锚点比，显著改进才清零耐心（平台期横移耗耐心，Q7-5）。
-      if (improvesOn(anchor.quick.perGame, ev.quick.perGame, target, spec, limits.z)) {
+      if (improvesOn(anchor.quick.perGame, ev.quick.perGame, target, model, limits.z)) {
         patience = 0;
         anchor = ev;
       } else patience++;
@@ -546,7 +559,7 @@ export function harden(input: HardenInput): HardenResult {
       const k = op === "O4" ? 1 : stepSize(g, kMax[op]);
       const moves = candidates(op, cur.arr, ctx, k).filter((m) => !taboo.has(m.key));
       if (moves.length === 0) continue;
-      const score = EFFECTS[op].l2_win_rate * pushOf(loss.direction) * loss.loss * OP_MIX[op];
+      const score = EFFECTS[op] * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
     const pick = SEARCH_STRATEGIES.get(limits.strategy).select(scored, OP_MIX, rng);
@@ -565,7 +578,7 @@ export function harden(input: HardenInput): HardenResult {
   const ev: Evaluated = found;
   return {
     status: "BUILT",
-    layout: spec.layout,
+    layout: input.layout,
     start: ev.start,
     columns: ev.arr.columns(),
     witness: ev.arr.witness(),
@@ -591,7 +604,7 @@ export function judgeMove(
   cur: Uint8Array,
   next: Uint8Array,
   target: number,
-  spec: Pick<ResolvedSpec, "tolerance" | "scale">,
+  spec: Pick<DifficultyModel, "tolerance" | "scale">,
   z: number,
 ): "ACCEPT" | "LOSS_UP" | "CROSSED" {
   const n = Math.min(cur.length, next.length);
@@ -609,7 +622,7 @@ export function improvesOn(
   anchor: Uint8Array,
   next: Uint8Array,
   target: number,
-  spec: Pick<ResolvedSpec, "tolerance" | "scale">,
+  spec: Pick<DifficultyModel, "tolerance" | "scale">,
   z: number,
 ): boolean {
   const n = Math.min(anchor.length, next.length);

@@ -6,7 +6,8 @@
 //   RANGE 两端都闭（ADR-0023 §3），所以 [lo, hi) 写成 { min: lo, max: hi − 0.001 }——在三位小数的值上二者等价。
 //   `l2_win_rate` 缺失（未精测）的关条件不成立，自然落 UNGRADED。条件与平台 `Condition` 同形（这里不依赖 SDK，服务端
 //   原样交给阶梯声明）。
-import { specPreset } from "./spec/presets.ts";
+import { l2 } from "./difficulty/l2.ts";
+import type { Interval } from "./spec/types.ts";
 
 export type TierId = "teach" | "challenge" | "casual" | "intro";
 
@@ -34,8 +35,8 @@ const midpoint = (lowerHi: number, upperLo: number) => round3((lowerHi + upperLo
 
 /** 阶梯阈值：挑战 / 休闲之间（`hard` 上端与 `regular` 下端的中点）、休闲 / 入门之间（`regular` 与 `easy`）。 */
 export const TIER_THRESHOLDS = {
-  challenge: midpoint(specPreset("hard").targets.l2_win_rate[1], specPreset("regular").targets.l2_win_rate[0]),
-  casual: midpoint(specPreset("regular").targets.l2_win_rate[1], specPreset("easy").targets.l2_win_rate[0]),
+  challenge: midpoint((l2.tiers.hard as Interval)[1], (l2.tiers.regular as Interval)[0]),
+  casual: midpoint((l2.tiers.regular as Interval)[1], (l2.tiers.easy as Interval)[0]),
 } as const;
 
 const eq = (attribute: string, value: number | boolean): TierCondition => ({ attribute, op: "EQ", value });

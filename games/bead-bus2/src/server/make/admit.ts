@@ -3,8 +3,8 @@
 //   画作：读 PNG 原件 → 预设尺寸 → 原件颜色数在该预设区间内；不符 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（逐条）。
 //   解析规格到该尺寸 → 由根种子取 N（规格颜色区间 ∩ [尺寸下限, 原件颜色数]；交集为空 → NOT_ADMITTED，只能往下合并）
 //   → 按「色差 × 边界惩罚」现算合并到 N（明细进报告，R28）→ 特征（按合并后网格与规格 Smax）→ 车队（Smax 平均拆车）
-//   → 由根种子在 [lo + ε, hi − ε] 内抽 L2 胜率目标点。L2 胜率没有事前判据，准入不判不可达（B2-0010 §2）；
-//   `ceiling_dock` 只进报告。
+//   → 由根种子在难度模型给该档位的区间 [lo + ε, hi − ε] 内抽目标点。胜率没有事前判据，准入不判不可达（B2-0010 §2）；
+//   `ceiling_dock` 只进报告。规格摘要对生效规格求（按尺寸解析后 + 模型名、版本、档位区间与 ε，B2-0008 §3）。
 import { createHash } from "node:crypto";
 import {
   artworkFeatures,
@@ -12,7 +12,7 @@ import {
   type CarSpec,
   deriveFleet,
   drawN,
-  drawTargets,
+  drawTarget,
   type Interval,
   OCCLUSION_SCALE,
   type ResolvedSpec,
@@ -20,7 +20,6 @@ import {
   type SizeKey,
   type SpecInput,
   sizeOf,
-  type Targets,
 } from "../../shared/index.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
 import { type MergeStep, mergeToN } from "../art/merge.ts";
@@ -44,9 +43,9 @@ export interface AdmissionFeatures {
 
 export interface Admission {
   readonly size: SizeKey;
-  /** 生效的规格（已套用 `on_unreachable` 覆盖）；子 Job 按尺寸自行解析。 */
+  /** 规格（子 Job 按尺寸自行解析）。 */
   readonly spec: SpecInput;
-  /** 规格摘要：规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
+  /** 规格摘要：生效规格规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
   readonly specDigest: string;
   readonly resolved: ResolvedSpec;
   /** 画作原件的颜色数（合并前）。 */
@@ -58,8 +57,8 @@ export interface Admission {
   readonly merges: readonly MergeStep[];
   readonly artwork: LevelArtworkGrid;
   readonly fleet: readonly CarSpec[];
-  /** 由种子抽到的目标点（R32）。 */
-  readonly targets: Targets;
+  /** 由种子抽到的难度模型胜率目标点（R32）。 */
+  readonly target: number;
   readonly features: AdmissionFeatures;
 }
 
@@ -79,8 +78,30 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export const specDigestOf = (spec: SpecInput): string =>
-  createHash("sha256").update(canonicalJson(spec)).digest("hex").slice(0, 16);
+/** 生效规格：按尺寸解析后的规格，加难度模型名、版本、档位区间与 ε（B2-0008 §3）。配置不进摘要。 */
+export function effectiveSpecOf(spec: ResolvedSpec) {
+  const d = spec.difficulty;
+  return {
+    key: spec.key,
+    title: spec.title,
+    size: spec.size,
+    difficulty: { model: d.model, version: d.version, tier: d.tier, interval: d.interval, tolerance: d.tolerance },
+    structure: {
+      seat_cap: spec.seatCap,
+      colors: spec.colors,
+      blind_max: spec.blindMax,
+      dock_slack_min: spec.dockSlackMin,
+      mechanisms: spec.mechanisms,
+      mechanism_use: spec.mechanismUse,
+    },
+  };
+}
+
+export const specDigestOf = (spec: ResolvedSpec): string =>
+  createHash("sha256")
+    .update(canonicalJson(effectiveSpecOf(spec)))
+    .digest("hex")
+    .slice(0, 16);
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -118,7 +139,7 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
   const merged = mergeToN(grid, drawn.n);
   const features = artworkFeatures(merged.grid, resolved.seatCap);
   const fleet = deriveFleet(beadCounts(merged.grid.rows), resolved.seatCap);
-  const targets = drawTargets(resolved, root);
+  const target = drawTarget(resolved.difficulty, root);
 
   const occluded = features.colors
     .filter((c) => c.occlusion > 0)
@@ -129,7 +150,7 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
     admission: {
       size: preset.key,
       spec,
-      specDigest: specDigestOf(spec),
+      specDigest: specDigestOf(resolved),
       resolved,
       sourceColors,
       nRange: drawn.range,
@@ -137,7 +158,7 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
       merges: merged.steps,
       artwork: artworkGridOf(merged.grid),
       fleet,
-      targets,
+      target,
       features: {
         layers: features.layers,
         ceilingDock: features.ceilingDock,

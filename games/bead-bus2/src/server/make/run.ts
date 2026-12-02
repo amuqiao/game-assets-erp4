@@ -1,11 +1,13 @@
-// 出关编排根 `bead_bus2.level_make`（B2-0010 §1–§3，R35）的执行体：
-//   step `admit`：准入（读画作、规格、取 N、合并、特征、车队、目标点、不可达判定），完成后设检查点。
+// 出关编排根 `bead_bus2.level_make`（B2-0010 §1–§3，R35）的执行体：固定的流程骨架，组件按生效配置从登记表取。
+//   step `admit`【冻结点】：准入（读画作、规格、取 N、合并、特征、车队、目标点）并冻结生效配置（组件名与版本、骨架
+//           版本、难度模型与全部参数），完成后设检查点；之后的子 Job、挑选、兜底与报告只读这份值。
 //   子 Job：每个候选一个 `level_build`（调用键 `build:<i>`），按波提交，每波至多 8 个，波边界判停。
 //   子 Job：要精测的候选各一个 `level_measure`（`measure:<i>`）：本波快档到达目标点的候选，本波都没到时补本波快档
 //           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快档损失补测。
 //   step `pick`：排序挑前 count 名（只排构造成功且不违反硬约束的候选）。没有可挑的：全部候选都是「读数说不清」报
 //           `BEAD_BUS2_READINGS_UNKNOWN`，否则全部构造失败报 `BEAD_BUS2_BASE_UNBUILDABLE`，有构造成功的报
 //           `BEAD_BUS2_CONSTRAINT_UNMET`。
+//   step `fallback`：全部候选都没命中时按不可达策略决定落件或失败（首版只有 nearest）。
 //   step `emit`：落件——关卡原件（读回自检）+ 属性 + 报告。
 // 子 Job 的调用键与参数只由参数和种子决定：人工重试只重跑失败的那个子 Job，已成功的按调用键复用，结果与一次跑完相同。
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
@@ -23,7 +25,7 @@ import {
 import { LevelBuildResult, type LevelMakeParams, LevelMeasureResult } from "../job-schemas.ts";
 import { specOf } from "../spec.ts";
 import { type Admission, admitLevel } from "./admit.ts";
-import { type MakeConfig, resolveMakeConfig } from "./config.ts";
+import { type EffectiveConfig, resolveMakeConfig } from "./config.ts";
 import {
   type BuildRecord,
   isBuilt,
@@ -50,7 +52,12 @@ type Params = z.output<typeof LevelMakeParams>;
 const PALETTE_HEX = PALETTE.map((p) => p.hex);
 
 type AdmitStep =
-  | { readonly ok: true; readonly admission: Admission; readonly artworkTitle: string; readonly config: MakeConfig }
+  | {
+      readonly ok: true;
+      readonly admission: Admission;
+      readonly artworkTitle: string;
+      readonly config: EffectiveConfig;
+    }
   | { readonly ok: false; readonly code: string; readonly detail: string };
 
 interface Emitted {
@@ -67,19 +74,17 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   const seed = params.seed ?? ctx.seed();
   const root = BigInt(seed);
   const specInput = specOf(params.spec);
-  const effective =
-    params.on_unreachable === undefined ? specInput : { ...specInput, on_unreachable: params.on_unreachable };
 
   // ① 准入。
   const admitted = await ctx.step("admit", async (): Promise<AdmitStep> => {
     const artwork = await ctx.readInput("artwork");
-    const outcome = admitLevel(artwork.content, effective, root);
+    const outcome = admitLevel(artwork.content, specInput, root);
     if (!outcome.ok) return outcome;
     return {
       ok: true,
       admission: outcome.admission,
       artworkTitle: String(artwork.attributes.title),
-      config: resolveMakeConfig(outcome.admission.size, params),
+      config: resolveMakeConfig(outcome.admission.resolved, params.config),
     };
   });
   if (!admitted.ok) return ctx.fail(admitted.code, admitted.detail);
@@ -90,7 +95,8 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
 
   const builds: BuildRecord[] = [];
   const measurements = new Map<number, Measurement>();
-  const rank = () => rankCandidates(builds, measurements, admission.targets, admission.resolved);
+  const model = config.difficulty_model;
+  const rank = () => rankCandidates(builds, measurements, admission.target, admission.resolved);
   const hits = () => rank().filter((r) => r.hit).length;
 
   const measure = async (indexes: readonly number[]): Promise<void> => {
@@ -107,6 +113,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           columns: build.columns,
           witness: build.witness,
           seed: candidateSeed(index),
+          model: { name: model.name, version: model.version },
           ...(slack === null ? {} : { dock_limit: DOCKS - slack }),
         },
         { required: true },
@@ -132,11 +139,12 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           index,
           size: admission.size,
           spec: admission.spec,
-          targets: admission.targets,
+          target: admission.target,
           grid,
           fleet: admission.fleet,
           candidate_seed: candidateSeed(index),
-          limits: config.limits,
+          model: { name: model.name, version: model.version, quick: model.games.quick, extra: model.games.extra },
+          config: { layout: config.layout, search: config.search, stop: config.stop },
         },
         { required: true },
       );
@@ -173,21 +181,24 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
-  // 不可达（B2-0010 §2）：精测后全部候选都没命中，按 `on_unreachable` 处理。
+  // ④ 兜底（B2-0010 §3.2）：精测后全部候选都没命中，才按不可达策略处理。
   let unreachable: string | null = null;
   if (hits() === 0) {
     const nearest = ranked[0]?.measurement?.readings?.l2 ?? null;
-    const decision = decideUnreachable(admission.resolved.onUnreachable, {
-      target: admission.targets.l2_win_rate,
-      tolerance: admission.resolved.tolerance,
-      interval: admission.resolved.target,
-      nearest: nearest === null ? null : nearest.wins / nearest.games,
-    });
+    const decision = await ctx.step("fallback", async () =>
+      decideUnreachable(config.unreachable.name, {
+        model: { name: model.name, title: model.title },
+        target: admission.target,
+        tolerance: model.tolerance,
+        interval: model.interval,
+        nearest: nearest === null ? null : nearest.wins / nearest.games,
+      }),
+    );
     if (decision.action === "fail") return ctx.fail(decision.code, decision.detail);
     unreachable = decision.note;
   }
 
-  // ④ 落件。
+  // ⑤ 落件。
   const record: MakeRecord = {
     admission,
     config,

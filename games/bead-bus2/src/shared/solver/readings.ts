@@ -12,8 +12,8 @@
 //                  没有致命发车不写（已知、为空）。
 //   blind_steps    首选线上「前两排没有颜色已知且此刻有可走出的同色珠子的车」的步数（玩家可见）。
 //   base_blind     同一判据沿给定发车顺序（基础关的 S、或当前见证）计数（`blindAlong`）。
-//   l1 / l2        模拟玩家（`players.ts`）各 G 局，精测子流 `measure:<g>`（L1、L2 成对共用），提前判负只读本次精测的
-//                  D = 5 胜负表。
+//   l1 / l2        难度模型的同族玩家与模型玩家（`l2`：L1 与 L2）各 G 局（模型的精测局数），精测子流 `measure:<g>`
+//                  （两者成对共用），提前判负只读本次精测的 D = 5 胜负表。
 //   p_greedy       每步在锁定最多的发车里均匀随机的玩家的精确胜率（贪心可达子图，诊断）。
 //   p_rand         每步在合法发车里均匀随机：全枚举（状态 ≤ 上限）给精确值，否则蒙特卡洛。
 // P1 没有机制，「颜色已知」对全部车成立；机制的可见口径（神秘、被盖隧道算未知）随 P2 进 `isBlind` 与可见键。
@@ -26,18 +26,17 @@
 // 之后每换一关，按列求新旧两关的公共后缀长度，一条记录仍然有效当且仅当它每列的剩余车数都不超过「它写入以来各关
 // 公共后缀的最小值」。复用的只是已证完的结论（赢或死局），预算用完从不写表，所以复用不会得出错误结论，只会让一些
 // 原来预算内证不完的子求解证完。车位余量单点判定的 D* 表与快档提前判负（D* = 5 时）都读它。
+
+import type { DifficultyModel } from "../difficulty/types.ts";
 import { DOCKS, NODE_BUDGET, ROLLOUTS, STATE_LIMIT } from "../limits.ts";
 import { Mulberry32 } from "../random.ts";
 import type { Board } from "../rules/board.ts";
 import { type RuleCore, VISIBLE_ROWS } from "../rules/core.ts";
 import { gameSeeds } from "../spec/streams.ts";
 import { Arena } from "./arena.ts";
-import { L1_MODEL, L2_MODEL, meanSeatsOf, Player, PolicyCache } from "./players.ts";
+import { meanSeatsOf, Player } from "./players.ts";
 import { coreFor, DEAD, outcomeTable, replay } from "./solve.ts";
 import { StateTable } from "./table.ts";
-
-/** 精测的模拟局数（暂定，B2-0008 §4：L1、L2 各 512 局）。 */
-export const MEASURE_GAMES = 512;
 
 /** 一组蒙特卡洛对局的胜率估计。 */
 export interface WinRate {
@@ -55,7 +54,9 @@ export interface PreciseReadings {
   readonly trapDepth: number | null;
   readonly trapDepthMax: number | null;
   readonly blindSteps: number | null;
+  /** 难度模型的同族玩家（`l2`：L1），只记录。 */
   readonly l1: WinRate;
+  /** 难度模型的玩家（裁判）。 */
   readonly l2: WinRate;
   readonly pGreedy: number | null;
   readonly pRand: number;
@@ -82,6 +83,8 @@ export type ReadingsResult<R> =
   | { readonly status: "BUDGET_EXHAUSTED"; readonly nodes: number };
 
 export interface PreciseOptions {
+  /** 难度模型（裁判）：玩家、同族玩家与精测局数。 */
+  readonly model: DifficultyModel;
   /** 每次子求解的节点预算（默认 20 万）。 */
   readonly nodeBudget?: number;
   /** 已知的获胜见证（5 车位）：判可解与各 D 的重放都先用它。 */
@@ -94,7 +97,7 @@ export interface PreciseOptions {
   readonly seed: number;
   /** 候选子流种子：L1、L2 的对局子流 `measure:<g>` 由它派生。 */
   readonly candidate: bigint;
-  /** L1、L2 各几局（默认 512）。 */
+  /** 覆盖模型的精测局数（只给 shared 层的测试用）。 */
   readonly games?: number;
   /** 是否用 D = 5 胜负表提前判负（默认是；测试用它比对开 / 关结果相同）。 */
   readonly earlyLoss?: boolean;
@@ -106,7 +109,7 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
   const line = structural(board, budget, options.witness);
   if (line.status !== "SOLVED") return line;
   const core = line.core;
-  const games = options.games ?? MEASURE_GAMES;
+  const games = options.games ?? options.model.games.precise;
   const seeds = gameSeeds(options.candidate, "measure", games);
   const table = line.table;
   const dead =
@@ -117,8 +120,8 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
           return id >= 0 && table.int(id) === DEAD;
         };
   const meanSeats = meanSeatsOf(core);
-  const l1 = new Player(core, new PolicyCache(L1_MODEL, meanSeats)).play(seeds, 0, games, dead);
-  const l2 = new Player(core, new PolicyCache(L2_MODEL, meanSeats)).play(seeds, 0, games, dead);
+  const l1 = new Player(core, options.model.createSibling(meanSeats)).play(seeds, 0, games, dead);
+  const l2 = new Player(core, options.model.createPolicy(meanSeats)).play(seeds, 0, games, dead);
   const greedy = greedyWin(core, budget);
   const full = analyze(core, { stateLimit: options.stateLimit ?? STATE_LIMIT });
   let pRand: number;

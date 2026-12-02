@@ -7,6 +7,7 @@ import {
   type CarSpec,
   coreFor,
   DEEP_DEFAULTS,
+  DIFFICULTY_MODELS,
   type DockFeasible,
   dockFeasible,
   type Games,
@@ -26,7 +27,6 @@ import {
   type ResolvedSpec,
   replay,
   SplitMix64,
-  type Targets,
 } from "../../shared/index.ts";
 
 export interface BuildInput {
@@ -34,10 +34,15 @@ export interface BuildInput {
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly spec: ResolvedSpec;
-  readonly targets: Targets;
+  /** 难度模型的登记名（任务按名从登记表取）。 */
+  readonly model: string;
+  /** 难度模型胜率的目标点。 */
+  readonly target: number;
+  /** 排布的登记名。 */
+  readonly layout: string;
   /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
   readonly candidate_seed: string;
-  readonly limits?: Partial<HardenLimits>;
+  readonly limits: HardenLimits;
 }
 
 export type BuildOutput = HardenResult;
@@ -48,9 +53,11 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     grid: input.grid,
     fleet: input.fleet,
     spec: input.spec,
-    targets: input.targets,
+    model: DIFFICULTY_MODELS.get(input.model),
+    target: input.target,
+    layout: input.layout,
     candidate: BigInt(input.candidate_seed),
-    ...(input.limits === undefined ? {} : { limits: input.limits }),
+    limits: input.limits,
   });
 }
 
@@ -60,6 +67,8 @@ export interface MeasureInput {
   readonly witness: readonly number[];
   /** 候选子流种子（uint64 十进制）：精测对局子流 `measure:<g>`、深测 `deep:<g>` 与随机胜率的种子由它派生。 */
   readonly seed: string;
+  /** 难度模型的登记名（裁判：玩家、同族玩家与精测局数）。 */
+  readonly model: string;
   /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
   readonly deep?: boolean;
   readonly dock_limit?: number;
@@ -83,7 +92,12 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
   if (!replay(core, input.witness).won) throw new Error("measure: the candidate's witness does not win");
   const candidate = BigInt(input.seed);
   const seed = new SplitMix64(candidate).nextUint32();
-  const precise = preciseReadings(board, { witness: input.witness, seed, candidate });
+  const precise = preciseReadings(board, {
+    model: DIFFICULTY_MODELS.get(input.model),
+    witness: input.witness,
+    seed,
+    candidate,
+  });
   // 最小值未知时，在规格上限独立复核能否获胜。
   const dockProof =
     precise.status === "SOLVED" && precise.readings.dockPressure === null && input.dock_limit !== undefined

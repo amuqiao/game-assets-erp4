@@ -183,8 +183,7 @@ describe("level making", () => {
       spec: "regular",
       seed: 9,
       candidates: 1,
-      sampling: { quick_games: 12, extra_games: 16 },
-      search: { strategy: "weighted", evaluations: 1 },
+      config: { search: { name: "weighted" }, stop: { evaluations: 1 }, games: { quick: 12, extra: 16 } },
     });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
@@ -196,12 +195,15 @@ describe("level making", () => {
       {
         type: "bead_bus2.level_build",
         call_key: "build:0",
-        params: { limits: { strategy: "weighted", games: 12 } },
+        params: {
+          model: { name: "l2", quick: 12, extra: 16 },
+          config: { search: { name: "weighted" }, stop: { evaluations: 1 } },
+        },
       },
       {
         type: "bead_bus2.level_measure",
         call_key: "measure:0",
-        params: { dock_limit: 3 },
+        params: { model: { name: "l2" }, dock_limit: 3 },
       },
     ]);
     const id = done.result.items[0].item_id as string;
@@ -231,7 +233,7 @@ describe("level making", () => {
     expect(blocks[1]?.blocks[0]).toMatchObject({
       kind: "TABLE",
       columns: [
-        { key: "category", label: "类别", format: "TAG", tags: ["任务参数", "策略", "内部超参数"] },
+        { key: "category", label: "类别", format: "TAG", tags: ["组件", "配置参数", "任务参数", "内部超参数"] },
         { key: "label", label: "项目" },
         { key: "value", label: "值" },
       ],

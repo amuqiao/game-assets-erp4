@@ -2,13 +2,19 @@
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import { DOCKS, LEVEL_LIMITS, SEARCH_STRATEGIES, SEAT_MAX } from "../shared/index.ts";
+import {
+  type Component,
+  DOCKS,
+  LAYOUTS,
+  LEVEL_LIMITS,
+  type Registry,
+  SEARCH_STRATEGIES,
+  SEAT_MAX,
+} from "../shared/index.ts";
 import type { PromptStrategyName } from "./art/prompt/types.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
-import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
-
-/** 已登记的加难选择（选项与中文名来自登记表）。 */
-const SearchName = choice(Object.fromEntries(SEARCH_STRATEGIES.entries.map((s) => [s.key, s.title])));
+import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
+import { SpecArg, SpecParams } from "./spec.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -127,10 +133,55 @@ const countParam = z
   .max(LEVEL_COUNT.max)
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
-const onUnreachableParam = UnreachablePolicy.optional().meta({
-  title: "未命中时的处理",
-  description: "未命中仍产出最接近的候选，并在报告标明差距；不填沿用规格",
+/** 组件槽（B2-0010 §4）：写出即 `name` 必填，可选名与中文名来自登记表；首版各组件无参数。 */
+const slot = (components: Registry<Component>, title: string, description: string) =>
+  z
+    .strictObject({
+      name: choice(Object.fromEntries(components.entries.map((c) => [c.key, c.title]))).meta({ title }),
+    })
+    .meta({ title, description });
+
+/** 出关配置（B2-0010 §4）：组件槽与参数组，省略即默认；多写、写错字段或未登记的名在受理时拒收。 */
+export const MakeConfigParams = z.strictObject({
+  layout: slot(LAYOUTS, "排布", "构造最易基础关的排布策略；默认剥层轮流分列").optional(),
+  search: slot(SEARCH_STRATEGIES, "加难选择", "加难时从打过分的操作里挑哪一个；默认最高分优先").optional(),
+  unreachable: slot(UNREACHABLE_POLICIES, "不可达策略", "全部候选都没命中时怎么办；默认产出最近候选").optional(),
+  stop: z
+    .strictObject({
+      evaluations: z
+        .int()
+        .min(1)
+        .max(600)
+        .optional()
+        .meta({ title: "每候选评估上限", description: "1–600；默认取难度模型（l2：300，38×52 为 200）" }),
+      patience: z
+        .int()
+        .min(1)
+        .max(100)
+        .optional()
+        .meta({ title: "换起点耐心", description: "1–100，默认 15；连续多少次评估未显著改进后更换起点" }),
+    })
+    .optional()
+    .meta({ title: "停止规则" }),
+  games: z
+    .strictObject({
+      quick: z
+        .int()
+        .min(2)
+        .max(256)
+        .optional()
+        .meta({ title: "快测局数", description: "2–256；默认取难度模型（l2：64，38×52 先测一半）" }),
+      extra: z
+        .int()
+        .min(2)
+        .max(512)
+        .optional()
+        .meta({ title: "加测局数", description: "2–512；默认取难度模型（l2：192），快测到达目标点时追加" }),
+    })
+    .optional()
+    .meta({ title: "快测局数", description: "精测局数属难度模型定义，不可覆盖" }),
 });
+
 const countWithin = (p: { count: number; candidates: number }) => p.count <= p.candidates;
 const COUNT_WITHIN = { message: "产出数不能多于候选数", path: ["count"] };
 
@@ -144,53 +195,11 @@ export const LevelMakeParams = z
     }),
     candidates: candidatesParam,
     count: countParam,
-    on_unreachable: onUnreachableParam,
-    sampling: z
-      .strictObject({
-        quick_games: z
-          .int()
-          .min(2)
-          .max(256)
-          .optional()
-          .meta({ title: "快测局数", description: "2–256，默认 64；38×52 的试改先测一半，必要时补足" }),
-        extra_games: z
-          .int()
-          .min(2)
-          .max(512)
-          .optional()
-          .meta({ title: "加测局数", description: "2–512，默认 192；快测接近目标时追加的局数" }),
-      })
-      .optional()
-      .meta({
-        title: "模拟对局预算",
-        description: "控制搜索的对局计算量，留空使用默认预算；精测固定 512 局",
-        "x-parameter-role": "TUNING",
-      }),
-    search: z
-      .strictObject({
-        strategy: SearchName.optional().meta({
-          title: "加难操作选择",
-          description: "默认最高分优先；加权抽样用于策略对照",
-        }),
-        evaluations: z
-          .int()
-          .min(1)
-          .max(600)
-          .optional()
-          .meta({ title: "每候选评估上限", description: "1–600，默认 300，38×52 默认 200" }),
-        patience: z
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .meta({ title: "换起点耐心", description: "1–100，默认 15；连续多少次评估未改善后更换起点" }),
-      })
-      .optional()
-      .meta({
-        title: "候选搜索配置",
-        description: "控制如何修改基础排布与何时换起点，留空使用默认配置",
-        "x-parameter-role": "TUNING",
-      }),
+    config: MakeConfigParams.optional().meta({
+      title: "出关配置",
+      description: "怎么做：排布、加难选择、不可达策略、停止规则与快测局数；留空全部取默认",
+      "x-parameter-role": "TUNING",
+    }),
   })
   .refine(countWithin, COUNT_WITHIN);
 
@@ -215,7 +224,6 @@ export const LevelsMakeParams = z
     seed: Seed32.meta({ title: "批量种子", description: "没写种子的条目按它推出显式种子，重新提交得到同样的关卡" }),
     candidates: candidatesParam,
     count: countParam,
-    on_unreachable: onUnreachableParam,
   })
   .refine(countWithin, COUNT_WITHIN);
 
@@ -231,33 +239,29 @@ const Index = z
   .min(0)
   .max(CANDIDATES.max - 1);
 
-/** 目标点（R32）：只有 L2 胜率（两位小数，R37）。 */
-export const TargetsWire = z.strictObject({ l2_win_rate: z.number().min(0).max(1) });
+/** 登记组件的名与版本（子 Job 按名从登记表取，入口不核对版本，B2-0010 §2）。 */
+const ComponentRef = z.strictObject({ name: z.string().min(1), version: z.int().min(1) });
 
-/** 加难与快档估计的超参数覆盖（B2-0008 §6「优化 / 评估超参数」；不填用按尺寸的代码常量）。 */
-export const HardenLimitsWire = z.strictObject({
-  strategy: SearchName.optional(),
-  evaluations: z.int().min(1).optional(),
-  patience: z.int().min(1).optional(),
-  quickBudget: z.int().min(0).optional(),
-  verifyBudget: z.int().min(0).optional(),
-  games: z.int().min(2).optional(),
-  extraGames: z.int().min(2).optional(),
-  sequential: z.boolean().optional(),
-  z: z.number().min(0).optional(),
-  earlyLoss: z.boolean().optional(),
-});
-
-/** 一个 `level_build` 子 Job：一个候选的构造 + 受控加难 + 快档读数（B2-0010 §2 ②）。 */
+/** 一个 `level_build` 子 Job：一个候选的构造 + 受控加难 + 快测（B2-0010 §2 ②）。 */
 export const LevelBuildParams = z.strictObject({
   index: Index.meta({ title: "候选序号" }),
   size: ArtSizeKey.meta({ title: "预设尺寸" }),
   spec: SpecParams.meta({ title: "规格", description: "子 Job 按预设尺寸解析" }),
-  targets: TargetsWire.meta({ title: "目标点" }),
+  target: z.number().min(0).max(1).meta({ title: "目标点", description: "难度模型胜率的目标点" }),
   grid: PlainGrid.meta({ title: "合并后的网格" }),
   fleet: z.array(Car).min(1).meta({ title: "车队" }),
   candidate_seed: Uint64.meta({ title: "候选子流种子" }),
-  limits: HardenLimitsWire.optional().meta({ title: "加难上限", description: "不填用代码常量" }),
+  model: ComponentRef.extend({ quick: z.int().min(2), extra: z.int().min(2) }).meta({
+    title: "难度模型与快测预算",
+    description: "玩家、ε 与 s、是否序贯由子 Job 按名从登记表取",
+  }),
+  config: z
+    .strictObject({
+      layout: ComponentRef,
+      search: ComponentRef,
+      stop: z.strictObject({ evaluations: z.int().min(1), patience: z.int().min(1) }),
+    })
+    .meta({ title: "生效配置（构造与加难部分）" }),
 });
 
 const Count = z.int().min(0);
@@ -346,6 +350,7 @@ export const LevelMeasureParams = z.strictObject({
     .min(1)
     .meta({ title: "获胜见证" }),
   seed: Uint64.meta({ title: "候选子流种子", description: "精测对局子流 measure:<g> 与随机胜率的种子由它派生" }),
+  model: ComponentRef.meta({ title: "难度模型", description: "精测局数与玩家由子 Job 按名从登记表取" }),
   dock_limit: z.int().min(1).max(DOCKS).optional().meta({ title: "规格允许的最多车位数" }),
   deep: z
     .boolean()

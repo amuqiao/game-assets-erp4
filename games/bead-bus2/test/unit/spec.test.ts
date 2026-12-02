@@ -1,19 +1,18 @@
-// 规格（B2-0008 §3、§5，R19、R30、R32、R37、R41）：形状 + 语义一次报全；目标只有 L2 胜率（两位小数、宽度 ≥ 2ε 或
-// lo = hi），只记录的读数写进规格报错；P1 机制数量非 0 与 reject / downgrade 报未实现；预设对 17×18 统一入门覆盖
-// （R39）；by_size 按叶子键整体替换；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空不可准入；目标点从
-// [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
+// 规格（B2-0008 §3、§5，R19、R30、R32、R41、R47）：规格 = 难度模型 + 档位 + 结构约束；形状 + 语义一次报全（模型已
+// 登记、档位在模型里，含 by_size）；P1 机制数量非 0 报未实现；预设对 17×18 统一入门覆盖（R39，starter 档）；by_size 按
+// 叶子键整体替换、只能换档位；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
+// 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
 import { parseSpec } from "../../src/server/spec.ts";
 import {
   BLIND_MAX_DEFAULT,
   checkSpec,
-  DEFAULT_TOLERANCE,
   drawN,
-  drawTargets,
+  drawTarget,
   gameSeeds,
   gapOf,
   INTRO_17X18,
-  LOSS_SCALE,
+  l2,
   lossOf,
   resolveSpec,
   SPEC_PRESETS,
@@ -58,31 +57,30 @@ describe("spec validation", () => {
         ...REGULAR.structure,
         seat_cap: 65,
         colors: [5, 3],
-        layout: "zigzag",
         blind_max: -1,
         dock_slack_min: 5,
         mechanisms: { freeze: [0, 2], pair: [1, 0], mystery: [0, 0], tunnel: [0, 0] },
       },
-      targets: { l2_win_rate: [0.555, 1.2] },
-      tolerance: { l2_win_rate: 0.3 },
+      difficulty: { model: "l2", tier: "intro" },
       by_size: {
-        s38x52: { structure: { seat_cap: 0, dock_slack_min: -1 }, targets: { l2_win_rate: [0.8, 0.7] } },
+        s38x52: { structure: { seat_cap: 0, dock_slack_min: -1 }, difficulty: { tier: "casual" } },
       },
     };
     expect(codes(bad)).toEqual([
+      ["difficulty.tier", "SPEC_TIER_UNKNOWN"],
       ["structure.seat_cap", "SPEC_OUT_OF_RANGE"],
       ["structure.colors", "SPEC_INTERVAL_ORDER"],
-      ["structure.layout", "SPEC_LAYOUT_UNKNOWN"],
       ["structure.blind_max", "SPEC_OUT_OF_RANGE"],
       ["structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
       ["structure.mechanisms.pair", "SPEC_INTERVAL_ORDER"],
       ["structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED"],
-      ["targets.l2_win_rate[0]", "SPEC_NOT_CENTS"],
-      ["targets.l2_win_rate[1]", "SPEC_OUT_OF_RANGE"],
-      ["tolerance.l2_win_rate", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.seat_cap", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
-      ["by_size.s38x52.targets.l2_win_rate", "SPEC_INTERVAL_ORDER"],
+      ["by_size.s38x52.difficulty.tier", "SPEC_TIER_UNKNOWN"],
+    ]);
+    // An unregistered model: its tiers cannot be checked.
+    expect(codes({ ...REGULAR, difficulty: { model: "l9", tier: "regular" } })).toEqual([
+      ["difficulty.model", "SPEC_MODEL_UNKNOWN"],
     ]);
     const teach: SpecInput = {
       ...REGULAR,
@@ -98,111 +96,69 @@ describe("spec validation", () => {
     ]);
   });
 
-  test("the interval must hold the tolerance: hi − lo ≥ 2ε or lo = hi, also with by_size values", () => {
-    const at = (l2: readonly [number, number], tolerance?: number): SpecInput => ({
-      ...REGULAR,
-      targets: { l2_win_rate: l2 },
-      ...(tolerance === undefined ? {} : { tolerance: { l2_win_rate: tolerance } }),
-      by_size: {},
-    });
-    expect(codes(at([0.5, 0.59]))).toEqual([["targets.l2_win_rate", "SPEC_INTERVAL_NARROW"]]);
-    expect(codes(at([0.5, 0.6]))).toEqual([]);
-    expect(codes(at([0.5, 0.5]))).toEqual([]);
-    expect(codes(at([0.5, 0.53], 0.01))).toEqual([]);
-    expect(codes(at([0, 1], 0.2))).toEqual([]);
-    // A size override is checked with its own interval and tolerance (falling back to the top level's).
-    const sized: SpecInput = {
-      ...REGULAR,
-      by_size: {
-        s24x28: { targets: { l2_win_rate: [0.6, 0.65] } },
-        s30x32: { tolerance: { l2_win_rate: 0.15 } },
-        s38x42: { targets: { l2_win_rate: [0.6, 0.65] }, tolerance: { l2_win_rate: 0.02 } },
-      },
-    };
-    expect(codes(sized)).toEqual([
-      ["by_size.s24x28.targets.l2_win_rate", "SPEC_INTERVAL_NARROW"],
-      ["by_size.s30x32.targets.l2_win_rate", "SPEC_INTERVAL_NARROW"],
-    ]);
+  test("the old target, tolerance, layout and policy fields are unknown keys now (R47)", () => {
+    for (const extra of [
+      { targets: { l2_win_rate: [0.5, 0.75] } },
+      { tolerance: { l2_win_rate: 0.05 } },
+      { on_unreachable: "nearest" },
+      { structure: { ...REGULAR.structure, layout: "peel_cluster" } },
+      { structure: { ...REGULAR.structure, p_greedy_min: 0.1 } },
+      { by_size: { s30x32: { targets: { l2_win_rate: [0.5, 0.6] } } } },
+      { difficulty: { model: "l2", tier: "regular", interval: [0.5, 0.75] } },
+    ])
+      expect(parseSpec({ ...REGULAR, ...extra }), JSON.stringify(extra)).toMatchObject({
+        ok: false,
+        problems: [{ code: "SPEC_SHAPE" }],
+      });
   });
 
-  test("only the L2 win rate is a target (R37): record-only readings in targets or tolerance are BEAD_BUS2_SPEC_INVALID", () => {
-    const withOthers = {
-      ...REGULAR,
-      targets: { ...REGULAR.targets, dock_pressure: [3, 4] },
-      tolerance: { critical: 1 },
-      by_size: { s30x32: { targets: { fatal_share: [0.1, 0.2] } } },
-    };
-    const r = parseSpec(withOthers);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.problems.map((p) => [p.path, p.code])).toEqual(
-      expect.arrayContaining([
-        ["targets.dock_pressure", "SPEC_METRIC_RECORD_ONLY"],
-        ["tolerance.critical", "SPEC_METRIC_RECORD_ONLY"],
-        ["by_size.s30x32.targets.fatal_share", "SPEC_METRIC_RECORD_ONLY"],
-      ]),
-    );
-    expect(r.problems).toHaveLength(3);
-    // The shared check says the same for callers that skip the zod contract; unknown names are SPEC_METRIC_UNKNOWN.
-    expect(
-      codes({ ...withOthers, targets: { ...withOthers.targets, safe_share: [0, 1] } } as unknown as SpecInput),
-    ).toEqual([
-      ["targets.dock_pressure", "SPEC_METRIC_RECORD_ONLY"],
-      ["targets.safe_share", "SPEC_METRIC_UNKNOWN"],
-      ["tolerance.critical", "SPEC_METRIC_RECORD_ONLY"],
-      ["by_size.s30x32.targets.fatal_share", "SPEC_METRIC_RECORD_ONLY"],
-    ]);
-    // The old structure field p_greedy_min is gone: it is an unknown key now.
-    const old = parseSpec({ ...REGULAR, structure: { ...REGULAR.structure, p_greedy_min: 0.1 } });
-    expect(old).toMatchObject({ ok: false, problems: [{ path: "structure", code: "SPEC_SHAPE" }] });
-  });
-
-  test("every preset targets only the L2 win rate and treats 17×18 as the intro level (R37, R39, R42)", () => {
+  test("every preset uses the l2 model and treats 17×18 as the intro level (R39, R42)", () => {
     for (const spec of SPEC_PRESETS) {
-      expect(Object.keys(spec.targets), spec.key).toEqual(["l2_win_rate"]);
+      expect(spec.difficulty.model, spec.key).toBe(l2.key);
+      expect(Object.hasOwn(l2.tiers, spec.difficulty.tier), spec.key).toBe(true);
       expect(spec.structure.blind_max, spec.key).toBe(BLIND_MAX_DEFAULT);
       expect(spec.structure.colors, spec.key).toBeNull();
       expect(resolveSpec(spec, "s17x18"), spec.key).toMatchObject({
-        target: INTRO_17X18.targets?.l2_win_rate,
+        difficulty: { tier: INTRO_17X18.difficulty?.tier, interval: l2.tiers[INTRO_17X18.difficulty?.tier ?? ""] },
         dockSlackMin: INTRO_17X18.structure?.dock_slack_min,
       });
     }
-    // All other sizes share one interval per spec (no per-size tiers).
+    // All other sizes share one tier per spec (no per-size tiers).
     for (const size of ["s24x28", "s30x32", "s38x42", "s38x52"] as const)
-      expect(resolveSpec(REGULAR, size).target).toEqual(REGULAR.targets.l2_win_rate);
+      expect(resolveSpec(REGULAR, size).difficulty.interval).toEqual(l2.tiers[REGULAR.difficulty.tier]);
   });
 
   test("the zod shape rejects unknown fields, wrong types and unknown sizes before the semantic check", () => {
-    const r = parseSpec({ ...REGULAR, extra: 1, targets: { l2_win_rate: [0.5] }, by_size: { s99x99: {} } });
+    const r = parseSpec({ ...REGULAR, extra: 1, difficulty: { model: "l2" }, by_size: { s99x99: {} } });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.problems.every((p) => p.code === "SPEC_SHAPE")).toBe(true);
-    expect(r.problems.map((p) => p.path)).toEqual(expect.arrayContaining(["targets.l2_win_rate", "by_size", ""]));
-    expect(parseSpec({ ...REGULAR, on_unreachable: "downgrade" })).toMatchObject({
-      ok: false,
-      problems: [{ path: "on_unreachable", code: "SPEC_SHAPE" }],
-    });
+    expect(r.problems.map((p) => p.path)).toEqual(expect.arrayContaining(["difficulty.tier", "by_size", ""]));
   });
 });
 
 describe("spec resolution", () => {
-  test("defaults fill in: Smax and columns from the size, layout peel_round_robin, default tolerance and scale", () => {
+  test("defaults fill in: Smax and columns from the size; interval, tolerance and scale from the model", () => {
     expect(resolveSpec(REGULAR, "s30x32")).toEqual({
       key: "regular",
       title: REGULAR.title,
       size: "s30x32",
+      difficulty: {
+        model: l2.key,
+        version: l2.version,
+        title: l2.title,
+        tier: REGULAR.difficulty.tier,
+        interval: l2.tiers[REGULAR.difficulty.tier],
+        tolerance: l2.tolerance,
+        scale: l2.scale,
+      },
       seatCap: sizePreset("s30x32").seatCap,
       columns: sizePreset("s30x32").columns,
       colors: null,
-      layout: "peel_round_robin",
       blindMax: REGULAR.structure.blind_max,
       dockSlackMin: REGULAR.structure.dock_slack_min,
       mechanisms: REGULAR.structure.mechanisms,
       mechanismUse: "normal",
-      onUnreachable: "nearest",
-      target: REGULAR.targets.l2_win_rate,
-      tolerance: DEFAULT_TOLERANCE,
-      scale: LOSS_SCALE,
     });
   });
 
@@ -210,13 +166,8 @@ describe("spec resolution", () => {
     const spec: SpecInput = {
       ...REGULAR,
       structure: { ...REGULAR.structure, colors: [8, 12], dock_slack_min: 1 },
-      tolerance: { l2_win_rate: 0.04 },
       by_size: {
-        s38x52: {
-          structure: { seat_cap: 40, colors: [14, 16], dock_slack_min: 0 },
-          targets: { l2_win_rate: [0.3, 0.6] },
-          tolerance: { l2_win_rate: 0.1 },
-        },
+        s38x52: { structure: { seat_cap: 40, colors: [14, 16], dock_slack_min: 0 }, difficulty: { tier: "hard" } },
       },
     };
     expect(resolveSpec(spec, "s38x52")).toMatchObject({
@@ -224,15 +175,13 @@ describe("spec resolution", () => {
       columns: 5,
       colors: [14, 16],
       dockSlackMin: 0,
-      target: [0.3, 0.6],
-      tolerance: 0.1,
+      difficulty: { model: "l2", tier: "hard", interval: l2.tiers.hard },
     });
     expect(resolveSpec(spec, "s38x42")).toMatchObject({
-      seatCap: 40,
+      seatCap: sizePreset("s38x42").seatCap,
       colors: [8, 12],
       dockSlackMin: 1,
-      target: REGULAR.targets.l2_win_rate,
-      tolerance: 0.04,
+      difficulty: { tier: "regular", interval: l2.tiers.regular },
     });
   });
 });
@@ -268,23 +217,25 @@ describe("draws", () => {
   });
 
   test("the target point is a multiple of 0.01 in [lo + ε, hi − ε]; lo = hi pins it", () => {
-    const at = (l2: readonly [number, number], tolerance = 0.05) =>
-      resolveSpec({ ...REGULAR, targets: { l2_win_rate: l2 }, tolerance: { l2_win_rate: tolerance } }, "s24x28");
+    const at = (interval: readonly [number, number], tolerance = 0.05) => ({ interval, tolerance });
     const spec = at([0.5, 0.75]);
     const seen = new Set<number>();
     for (let seed = 0n; seed < 300n; seed++) {
-      const t = drawTargets(spec, seed).l2_win_rate;
+      const t = drawTarget(spec, seed);
       expect(Math.round(t * 100) / 100).toBe(t);
       expect(t).toBeGreaterThanOrEqual(0.55);
       expect(t).toBeLessThanOrEqual(0.7);
       seen.add(t);
     }
     expect(seen.size).toBe(16);
-    expect(drawTargets(spec, 42n)).toEqual(drawTargets(spec, 42n));
-    expect(drawTargets(at([0.6, 0.6]), 1n)).toEqual({ l2_win_rate: 0.6 });
+    expect(drawTarget(spec, 42n)).toBe(drawTarget(spec, 42n));
+    expect(drawTarget(at([0.6, 0.6]), 1n)).toBe(0.6);
     // Exactly 2ε wide: the only point is the middle.
-    expect(drawTargets(at([0.5, 0.6]), 5n)).toEqual({ l2_win_rate: 0.55 });
-    expect(drawTargets(at([0.9, 1], 0.05), 3n)).toEqual({ l2_win_rate: 0.95 });
+    expect(drawTarget(at([0.5, 0.6]), 5n)).toBe(0.55);
+    expect(drawTarget(at([0.9, 1], 0.05), 3n)).toBe(0.95);
+    // The stream name stays `target:l2_win_rate` whatever the model (B2-0008 §5).
+    const t = drawTarget(spec, 9n);
+    expect(t).toBe((55 + stream(9n, "target:l2_win_rate").below(16)) / 100);
   });
 
   test("sub-streams are named per B2-0007 §7 and derived deterministically", () => {
@@ -297,7 +248,7 @@ describe("draws", () => {
     expect(STREAMS.mech(cand, 2).next()).toBe(stream(cand, "start:2:mech").next());
     expect(STREAMS.layout(cand, 2, 1).next()).toBe(stream(cand, "start:2:layout#1").next());
     expect(STREAMS.n(7n).next()).toBe(stream(7n, "n").next());
-    expect(STREAMS.target(7n, "l2_win_rate").next()).toBe(stream(7n, "target:l2_win_rate").next());
+    expect(STREAMS.target(7n).next()).toBe(stream(7n, "target:l2_win_rate").next());
     // Game streams: the 32-bit seed of game g is the high half of `<kind>:<g>`'s first output.
     const play = gameSeeds(cand, "play", 3, 64);
     expect(play[1]).toBe(stream(cand, "play:65").nextUint32());

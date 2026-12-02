@@ -12,10 +12,11 @@ import {
   Board,
   beadCounts,
   deriveFleet,
-  drawTargets,
+  drawTarget,
   type HardenLimits,
   type HardenResult,
   harden,
+  l2,
   preciseReadings,
   resolveSpec,
   type SpecInput,
@@ -57,13 +58,15 @@ const VARIANTS: Readonly<Record<string, Variant>> = {
 /** 一个矩阵格的加难输入（随重构的接口改写，摘要不变）。 */
 function hardenCase(layout: string, search: string, variant: Variant, seed: bigint) {
   const preset = specPreset(variant.tier);
-  const spec: SpecInput = { ...preset, by_size: {}, structure: { ...preset.structure, layout, ...variant.structure } };
+  const spec: SpecInput = { ...preset, by_size: {}, structure: { ...preset.structure, ...variant.structure } };
   const resolved = resolveSpec(spec, "s17x18");
   return {
     grid: GRID,
     fleet: deriveFleet(beadCounts(GRID.rows), resolved.seatCap),
     spec: resolved,
-    targets: drawTargets(resolved, seed),
+    model: l2,
+    target: drawTarget(resolved.difficulty, seed),
+    layout,
     candidate: STREAMS.candidate(seed, 0),
     limits: { ...BASE_LIMITS, strategy: search, ...variant.limits } as Partial<HardenLimits>,
   };
@@ -221,6 +224,7 @@ describe("preciseReadings() characterization", () => {
       if (r.status !== "BUILT") throw new Error(r.detail);
       const board = Board.of({ width: GRID.width, height: GRID.height, rows: GRID.rows, columns: r.columns });
       const precise = preciseReadings(board, {
+        model: l2,
         witness: r.witness,
         seed: new SplitMix64(input.candidate).nextUint32(),
         candidate: input.candidate,
@@ -321,7 +325,7 @@ describe("admitLevel() characterization: N and the target point", () => {
     const projection = {
       n: a.n,
       range: a.nRange,
-      target: a.targets.l2_win_rate,
+      target: a.target,
       rows: a.artwork.rows,
       fleet: a.fleet.map((car) => `${car.color}${car.seats}`),
     };
@@ -375,7 +379,7 @@ describe("level_make characterization (offline)", () => {
     const measurements: unknown[] = [];
     const play = childPlayer({});
     const run = await runMake(
-      { spec: "hard", seed: 4242, candidates: 9, count: 2, search: { evaluations: 10 } },
+      { spec: "hard", seed: 4242, candidates: 9, count: 2, config: { stop: { evaluations: 10 } } },
       testsetArtwork(ARTWORKS.s24x28),
       {
         onSubmitted: (value) => {
