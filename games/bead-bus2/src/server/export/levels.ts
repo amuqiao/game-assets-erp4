@@ -1,7 +1,8 @@
 // 导出器 `bead-bus2.levels`（B2-0013）：已发布册的快照 → 逐格校验并收集全部问题；全部通过才输出清单、每关的发布
 // 文件（不带见证）与规则核对向量（带见证，只给引擎移植方）。纯函数、确定：同一快照两次导出字节相同（键顺序、
 // 数字格式、文件顺序都固定）。P1 只做到 `@2` 原件的最小适配（★ 属性核对、内嵌画作 = 来源画作现算合并到 N）；
-// 清单 `@2`、机制字段与先教后用等十项校验属 P3。
+// 清单 `@2`、机制字段与先教后用等十项校验属 P3。在那之前，带机制的关一律报 `BEAD_BUS2_EXPORT_LEVEL_INVALID`：发布文件
+// `@1` 没有机制字段，照常导出会悄悄丢掉机制。
 import { createHash } from "node:crypto";
 import {
   type CurveDeclaration,
@@ -55,7 +56,7 @@ interface Checked extends Entry {
   readonly fingerprint: string;
 }
 
-/** 发布文件：画作、各列车队与 `level_seed`；不含见证（P1 不摆机制，机制字段随 P3 导出 `@2`）。 */
+/** 发布文件：画作、各列车队与 `level_seed`；不含见证（带机制的关已在检查里拒收，机制字段随 P3 导出 `@2`）。 */
 function publishedLevel(level: Level, id: number): Uint8Array {
   return encoder.encode(
     JSON.stringify({
@@ -147,8 +148,17 @@ function checkEntry(
       });
     return null;
   }
-  // 3. 件属性与原件一致。
+  // 2'. 带机制的关要等发布文件 `@2`（P3）。
   const facts: LevelFacts = levelFacts(read.level);
+  if (facts.mech_total > 0) {
+    problems.push({
+      ...at,
+      code: "BEAD_BUS2_EXPORT_LEVEL_INVALID",
+      message: `${label}：带 ${facts.mech_total} 个机制，发布文件 @1 不含机制字段，带机制的关要等导出 @2（P3）`,
+    });
+    return null;
+  }
+  // 3. 件属性与原件一致。
   for (const mismatch of factMismatches(entry.item.attributes, facts))
     problems.push({ ...at, code: "BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH", message: `${label}：${mismatch}` });
   // 4. 第 k 个关卡属于曲线第 k 行（档位匹配、量在行区间内）；不符的各条合成一条问题。

@@ -25,6 +25,7 @@ import {
   placeMechanisms,
   replay,
   resolveSpec,
+  Session,
   type SpecInput,
   SplitMix64,
   STREAMS,
@@ -293,6 +294,15 @@ describe("hardening with mechanisms (P2-11)", () => {
       const j = judgeMechanisms(board, r.witness);
       expect(j.issues, key).toEqual([]);
       if (key === "teach-tunnel") expect(j.counts.tunnel).toBe(1);
+      // 会话层按见证逐步点车（双车一步发两辆），同样获胜。
+      const session = new Session({ artwork: grid, columns: r.columns, levelSeed: "1" });
+      session.settleAll();
+      for (const [step, col] of r.witness.entries()) {
+        const front = session.frontCar(col);
+        expect(front === null ? "empty" : session.tapCar(front), `${key} step ${step}`).toBe("dispatched");
+        session.settleAll();
+      }
+      expect(session.isWin(), key).toBe(true);
       expect(harden(input)).toEqual(r);
     }
   });
