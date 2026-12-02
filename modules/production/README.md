@@ -6,7 +6,7 @@
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-production` | `ProductionService`（`gameJobTypes()`）、`PRODUCTION_ERRORS`；平台参数与结果外壳 `productionParams` / `batchParams` / `PRODUCTION_RESULT` / `BATCH_RESULT`（host 的装配校验用它们校验预设） | host、其他模块 |
+| `@erp4/mod-production` | `ProductionService`（`gameJobTypes()`）、`PRODUCTION_ERRORS`；结果外壳 `PRODUCTION_RESULT` / `BATCH_RESULT`（平台参数 `productionParams` / `batchParams` 在 `@erp4/sdk`，引擎、host 的装配校验与 Job 夹具共用） | host、其他模块 |
 | `@erp4/mod-production/module` | `productionModule`（`depends: ["jobs", "items", "images"]`；登记批量的编排队列 `production.batch`） | 只有 host |
 
 ## 游戏类型怎么登记

@@ -4,7 +4,7 @@
 
 ## 步骤
 
-1. **建包**：`pnpm erp4 dev new-game <游戏>` 复制 `games/example` 并改名（包名、id、错误前缀，Job 类型改到游戏 id 的命名空间，如 `space_cats.notes_write`，ADR-0038 §2），再按打印的步骤接入 host（`pnpm install`、`apps/server/package.json` 加 `"@erp4/game-<游戏>": "workspace:*"`、`host/index.ts` 加入 `GAMES`）。Job 类型名全 host 唯一，自己新加的类型也写在 `<游戏 id 的 snake>.*` 下（如 `bead_bus2.level_make`）。骨架带着 example 的便签、合集、画作及其测试，写真实声明时整体删掉；手建时 `games/<游戏>/`，包名 `@erp4/game-<游戏>`，只依赖 `@erp4/sdk`，`exports` 只开 `./module`（参照 `games/example/package.json`）。
+1. **建包**：`pnpm erp4 dev new-game <游戏>` 复制 `games/example` 并改名（包名、id、错误前缀，Job 类型改到游戏 id 的命名空间，如 `space_cats.notes_write`，ADR-0038 §3），再按打印的步骤接入 host（`pnpm install`、`apps/server/package.json` 加 `"@erp4/game-<游戏>": "workspace:*"`、`host/index.ts` 加入 `GAMES`）。Job 类型名全 host 唯一，自己新加的类型也写在 `<游戏 id 的 snake>.*` 下（如 `bead_bus2.level_make`）。骨架带着 example 的便签、合集、画作及其测试，写真实声明时整体删掉；手建时 `games/<游戏>/`，包名 `@erp4/game-<游戏>`，只依赖 `@erp4/sdk`，`exports` 只开 `./module`（参照 `games/example/package.json`）。
 2. **目录**：
 
    | 位置 | 内容 | 限制 |
@@ -17,10 +17,14 @@
 3. **先写游戏内 ADR**（规则、难度与档位、算法、编排这类要讲理由的决定）：放 `games/<游戏>/docs/adr/`，编号游戏内独立、标题带游戏简称前缀（如 `B2-0007`），`docs/README.md` 做索引（ADR-0002 §1）。平台能力不够时只在游戏内 ADR 列缺口与补法，平台改动另走平台 ADR 与改动门槛（bead-bus2 的做法见 B2-0012）。实现中与设计不符的地方，写回对应篇的「实现修订」。
 4. **声明**：产品（属性 `type`、约束、`key`、`title_attribute`、列表默认显示的 `summary_attributes`、`appearance` 只取平台枚举）、Job（`params` / `result` 用 zod，件、档位、证据引用用 SDK 的 `itemRef` / `gradeRef` / `evidenceRef`，schema 里带 `x-ref`）、错误码（统一前缀）。游戏的中文词写在声明里（ADR-0011 §1），平台枚举的中文不在游戏里。参数都要有中文标题（`.meta({ title: "…" })`），枚举用 `choice({ CALM: "平静", BRIGHT: "明快" })` 而不是 `z.enum`，装配校验拦下缺标题的参数与没有中文的枚举值。
 5. **队列与线程池**：调用 `ctx.compute` 的 CPU 叶子声明 `queue: "jobs.compute"`（`queue` 只能取 SDK 的 `GAME_QUEUES`），它的并发等于线程数，等线程的时间不计入截止；编排根与普通叶子不写 `queue`，按执行形态取默认队列（ADR-0015 §3、ADR-0027 §2）。编排里把波次、候选这类动态步骤表达成子 Job（子类型设 `visibility: INTERNAL`，列进根的 `child_types`），根只用固定步骤键，时间线才有中文标题（B2-0012 G6）。
-6. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名）。
+6. **装配**：在 `apps/server/host/index.ts` 的 `GAMES` 里加入；启动时装配校验一次列出全部问题（重名、缺类型、错误码无前缀、保留参数撞名、Job 参数与结果里的对象不是 strict——每个对象写 `z.strictObject`，未知字段拒绝，`z.record` 除外，ADR-0027 §7）。
 7. **合同**：`pnpm contract:export`；注册数据经 G1–G3 等接口自动出现在工作台「游戏接入」，前端不改代码。
 8. **试玩器**（有的话）：`player/vite.config.ts` 存在即被 `pnpm players:build` 自动发现，构建到 `games/<游戏>/dist/player/`（ADR-0029）。游戏 `package.json` 的 `typecheck` 脚本要列出**全部** tsconfig（游戏根、`src/shared`、`player`，以及试玩器测试若有单独的 DOM tsconfig，如 bead-bus2 的 `test/unit/player/tsconfig.json`）：根 `pnpm typecheck` 只跑各包的这个脚本，漏列的 tsconfig 不会被检查。
-9. **测试**：算法与 Job 步骤写 unit（`games/<游戏>/test/unit`）；性能门槛写 perf 层（`games/<游戏>/test/perf`，需 Docker、只在 `verify:full` 跑）；完整产件、批量、册与导出写 integration harness（`apps/server/test/integration/<游戏>-*.test.ts`），主链路 e2e 写 `apps/server/test/e2e/<游戏>.test.ts`（[测试规范](testing.md)）。要多色画作时用假供应商的 `fake-multi` 模型（颜色数读提示词里的「N colors」），`fake-flat` 只有三色（ADR-0019 §2）。
+9. **测试**（交付清单见 ADR-0027 §6）：
+   - **单元测试**：算法与 Job 步骤写 unit（`games/<游戏>/test/unit`），Job 经 `@erp4/sdk/testing` 的 `runJob(game, type, params, options)` 跑，不自写子 Job 夹具、任务函数映射与属性检查。夹具与引擎同形：参数解析两次并经 jsonb 重排键序，编排步骤与 `compute` 的结果须是纯 JSON，`compute` 按 `task.file` 动态导入、按 `transfer` 让缓冲失效，子类型须在 `child_types` 里，同游戏的 PLAIN / COMPOSITE 子 Job 递归真实执行，必需子 Job 失败抛 `JOB_CHILD_FAILED`。平台类型（`images.generate`、`texts.generate`）与 PRODUCTION 子 Job 由用例按类型给替身（`options.stubs`，结果与证据字节），缺替身即失败；要模拟子 Job 的不命中或失败，用 `options.overrides` 按调用键改写它的结果或让它失败。没有改写子 Job 参数的口子，要控制耗时就用 Job 自己的公开参数（如 bead-bus2 `level_make` 的 `config.stop`）。夹具不模拟截止时间、关树与取消、叶子自动重试、`JOB_CHILD_MISMATCH`、批量选交、建件与排序，这些由引擎与平台模块自己的测试和 harness 覆盖；对照表见 ADR-0027 §7，夹具与真实引擎的一致性由 `apps/server/test/integration/example-game.test.ts` 的对照用例守住。
+   - **Job 接入测试**（必备）：`test/unit/job-contract.test.ts` 调 `describeJobContract(game, cases)`，用例给参数、输入件、种子与平台子类型替身（照抄 `games/example/test/unit/job-contract.test.ts`，脚手架已带）。SDK 生成的断言：每个 PLAIN / COMPOSITE / PRODUCTION 用例经 `runJob` 跑通且产出件的属性合产品声明（与 items 入库用同一个 `checkAttributes`）；同参数、同输入、同种子再跑一次，产出（件属性、原件与报告字节、结果）逐字节相同；BATCH 类型只跑纯 `plan(params)`，每条参数经条目类型的生产参数解析通过并抽第 1 条经 `runJob` 跑；游戏声明的每个 Job 类型（含内部子类型）都被某个用例执行到（平台类型不计）。用例用小参数（最小尺寸、最少候选），守 unit 单例 5 秒上限（ADR-0037 §1，不放宽超时）。
+   - **性能门槛**（有耗时目标时必须）：写 perf 层（`games/<游戏>/test/perf`），门槛数值写在游戏 ADR；perf 单列，不进 `verify:full`，用 `pnpm perf` 运行（需 Docker、串行，ADR-0037 §3）。
+   - **harness 与 e2e**：完整产件、批量、册与导出写 integration harness（`apps/server/test/integration/<游戏>-*.test.ts`，有产件、册、导出时必须），主链路 e2e 写 `apps/server/test/e2e/<游戏>.test.ts`（可选，[测试规范](testing.md)）。要多色画作时用假供应商的 `fake-multi` 模型（颜色数读提示词里的「N colors」），`fake-flat` 只有三色（ADR-0019 §2）。
 10. **种子**（可选）：在 `apps/cli/src/seed.ts` 加本游戏的种子函数，经 CLI 提交免费 Job 或 `items:import` 生成开发数据，防重键固定、重跑只重放（[ADR-0038](../adr/0038-local-run-cli-seeds.md) §3）。开发中要用真实付费生图须用户授权并设预算上限，用完把开发库的生图设置切回假供应商（ADR-0039）。
 
 ## 检查

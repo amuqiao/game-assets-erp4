@@ -18,6 +18,7 @@
 
 - 测行为不测实现；业务规则放 unit，不为它起数据库；仓储只在真实 PostgreSQL 上测。
 - Job 引擎用 `packages/testkit` 的夹具 Job 类型，不依赖真实游戏。
+- 游戏的 Job 在 unit 层经 `@erp4/sdk/testing` 的 `runJob` 跑（与引擎同形的进程内夹具），并写 `job-contract.test.ts` 接入测试（`describeJobContract`）；做法见 [新增游戏](new-game.md) 第 9 步。
 - 时间用可注入时钟，等待用事件驱动断言，不按真实时间睡眠；不加 `skip`，不放宽断言或吞错。
 - 外部 HTTP 一律 msw（工作台与 CLI 都是）。
 
