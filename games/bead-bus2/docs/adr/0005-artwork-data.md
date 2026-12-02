@@ -379,6 +379,8 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 
 #### 4.1 合并判据：色差 × 边界惩罚（R7，公式与系数暂定）
 
+合并到 N 是出关准入里的固定数据预处理，不是可替换组件（[B2-0010](0010-production-orchestration.md) §3）：画作阶段与出关共用同一个 `mergeToN`，出关配置不能换掉它；改判据或系数等于改数据预处理，按改默认值的流程走（对照、RS 报告、用户确认）。
+
 ```text
 对每对颜色 (a, b)：
   ΔE(a, b)   = 两色的 CIEDE2000 色差（调色板两两 ≥ 12）

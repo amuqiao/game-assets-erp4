@@ -1,4 +1,4 @@
-// 游戏内模拟玩家策略（B2-0016）。每个配置创建独立策略实例，共用 Player 的结算、种子和逐局计数。
+// 游戏内模拟玩家策略（B2-0008 §7：由难度模型提供）。每个配置创建独立策略实例，共用 Player 的结算、种子和逐局计数。
 import type { RuleCore } from "../rules/core.ts";
 import { L2_MODEL, type Lookahead, type PlayerPolicy, PolicyCache } from "./players.ts";
 

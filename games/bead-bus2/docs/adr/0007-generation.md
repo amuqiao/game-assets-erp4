@@ -1,11 +1,13 @@
 # B2-0007：生成算法——剥洋葱构造与受控加难
 
-- 状态：草稿 v2（车队拆分、机制摆放、操作清单、停止规则、阶段顺序按 R17、R18、R20；加难朝 L2 胜率目标爬、噪声下的接受与撤回按 R37、R41，P1.6 已实现结构操作部分，机制摆放属 P2）
-- 日期：2026-12-01
+- 状态：草稿 v2（车队拆分、机制摆放、操作清单、停止规则、阶段顺序按 R17、R18、R20；加难朝难度模型目标爬、噪声下的接受与撤回按 R37、R41，P1.6 已实现结构操作部分，机制摆放属 P2；排布、加难选择、操作集、停止规则的组件化按 R47，待实现）
+- 日期：2026-12-02
 
 ## 结论
 
-一关的生成分两段：**构造最易基础关**（初始化）与**受控加难**（优化）。构造：按单车上限 Smax 把每色珠子平均拆成车，用结算核心按「动态剥层」排出一条每步都立刻有客可接的发车顺序，再把这条顺序轮流分进各列——这条顺序本身就是获胜见证，所以基础关必然有解、没有盲发。加难：朝规格的 L2 胜率目标点爬（[B2-0008](0008-metrics-and-specs.md) §5）——按效应表挑压低 L2 胜率的操作（前移被挡颜色的车、同色跨列、诱饵车、四种机制、同列微调），按步长改关卡，每步先修补见证重放、不行再求解器搜索；无解、违反约束（盲发上限、车位余量）或损失显著上升就撤回。L2 胜率是 64 局的蒙特卡洛估计，同一候选的每次评估用同一批随机数（公共随机数），接受与撤回按成对差异与标准误判；到达目标点要用 192 局新局确认后才停，越过目标（偏难）即结束该起点，每个起点交出它的最好状态。全程只由画作、规格与种子决定。
+一关的生成分两段：**构造最易基础关**（初始化）与**受控加难**（优化）。构造：按单车上限 Smax 把每色珠子平均拆成车，用结算核心按「动态剥层」排出一条每步都立刻有客可接的发车顺序，再把这条顺序轮流分进各列——这条顺序本身就是获胜见证，所以基础关必然有解、没有盲发。加难：朝规格的 L2 胜率目标点爬（[B2-0008](0008-metrics-and-specs.md) §5）——按效应表挑压低 L2 胜率的操作（前移被挡颜色的车、同色跨列、诱饵车、四种机制、同列微调），按步长改关卡，每步先修补见证重放、不行再求解器搜索；无解、违反约束（盲发上限、车位余量）或损失显著上升就撤回。L2 胜率是 64 局的蒙特卡洛估计，同一候选的每次评估用同一批随机数（公共随机数），接受与撤回按成对差异与标准误判；到达目标点要用 192 局新局确认后才停，越过目标（偏难）即结束该起点，每个起点交出它的最好状态。全程只由画作、规格、生效配置与种子决定。
+
+本篇的四类节点是出关链路的可替换组件（[B2-0010](0010-production-orchestration.md) §3）：**排布 LayoutStrategy**（§2）、**加难选择 SearchStrategy** 与**操作集 OperatorSet**（§3–§4）、**停止规则 StopRule**（§6），由出关配置按名选用。下文「L2 胜率」指规格所选难度模型的胜率（[B2-0008](0008-metrics-and-specs.md) §7）；首版只有 `l2-v1`，其玩家就是 L2。
 
 ## 背景
 
@@ -28,22 +30,26 @@
 ```ts
 interface LayoutStrategy {
   readonly key: string;                       // 'peel_round_robin' | 'peel_cluster' | 'peel_seeded'
+  readonly version: number;
+  readonly title: string;
   build(input: {
     grid: Grid;                               // 已合并到 N 的网格
     fleet: readonly Car[];                    // §1 车队
     columns: number;                          // 预设尺寸固定列数（R22）
     docks: 5;
     rng: SplitMix64;                          // 子流 cand:<i>:start:<j>:layout（S5）
+    perturb: boolean;                         // 第 j ≥ 1 个起点
   }): { columns: Car[][]; witness: number[] } | { fail: string };
 }
+const LAYOUTS = registry<LayoutStrategy>([peelRoundRobin, peelCluster, peelSeeded]);
 ```
 
 - 纯函数、确定：只依赖输入与种子；返回的见证必须能在规则核心重放获胜（构造后立即重放，不赢即视为策略缺陷抛错）。
 - **起点**（P1.5）：第 0 个起点用该策略的标准剥层顺序 S；第 j ≥ 1 个起点的 S 带种子扰动（与 `peel_seeded` 同一扰动：每步在能接客的前 2 名里由子流 `start:<j>:layout` 挑），三个策略都是。原先 `peel_round_robin` 换起点只换列偏移、`peel_cluster` 只换同长列的挑法，读数与列轮换等价，换起点白跑（RS-03 §3.4）。二选一里没选「等价时直接停」：停了会把剩下的评估预算闲置，且同一策略的全部候选起点也只是列轮换；扰动让每个起点真正不同，仍保住「S 是见证、base_blind = 0」。
 - **统一后置条件**（三策略都须满足）：各列非空；S 重放获胜；等待车数 ≤ 5。不满足则换子流重试 3 次，仍失败 → `BEAD_BUS2_BASE_UNBUILDABLE`（候选级，`detail` 写步数与等待车数）。
-- 策略按名登记在游戏内 `LAYOUTS` 表；规格 `structure.layout` 选用，缺省 `peel_round_robin`；关卡属性 `layout` 与报告记录所用策略。
+- 策略按名登记在游戏内 `LAYOUTS` 表；出关配置 `layout.name` 选用，缺省 `peel_round_robin`；关卡属性 `layout` 与报告记录所用策略（名与版本）。首版各策略没有参数。
 - 加难（§3–§6）与机制放置所有策略共用：策略只负责「最易起点」。
-- 新增策略 = 新增一个文件 + 登记 + `layout` ENUM 值（[B2-0003](0003-level-format-and-witness.md) §4）+ 单元测试（见证可赢、确定性、base_blind = 0 统计），不改出关流程。
+- 新增策略 = 新增一个文件 + 登记 + `layout` ENUM 值（[B2-0003](0003-level-format-and-witness.md) §4）+ 通过排布的合格测试（见证可赢、各列非空、确定性、base_blind = 0，[B2-0014](0014-testsets-benchmark-calibration.md) §1.1），不改出关流程。
 
 首版三个策略都以「动态剥层排序」得到发车顺序 S，区别在排序时是否加扰动与如何分列：
 
@@ -75,7 +81,7 @@ interface LayoutStrategy {
 
 ### 3. 加难操作与效应表
 
-四种结构操作 O1–O4 都用（R17），机制操作 M1–M4 按规格的机制数量摆放。
+四种结构操作 O1–O4 都用（R17），合起来登记为操作集 `structural`（§4）；机制操作 M1–M4 按规格的机制数量摆放（阶段 B，§5），不进操作集。
 
 | 操作 | 做法 | 主要效应 | 副作用 | 见证 |
 | --- | --- | --- | --- | --- |
@@ -103,7 +109,35 @@ interface LayoutStrategy {
 
 ### 4. 选操作、配比与步长
 
-`priority` 按得分最高者选操作，因此偏易时同时可用的 O1 往往优先于 O2、O3。`weighted` 用同一起点的随机子流，从有对象且得分为正的操作中按 `OP_MIX` 抽样，正分集合为空时走最高分规则。对象选择、步长、见证和停止规则共用。[B2-0016](0016-level-make-configuration.md) 记录 Job 配置入口。
+选操作拆成两个组件：**操作集 OperatorSet** 给出「有哪些操作、各自的候选对象、效应与配比先验」，**加难选择 SearchStrategy** 决定「从打过分的操作里挑哪一个」。打分、对象选择、步长与见证修补是固定的加难循环，不属于任何组件。
+
+```ts
+interface Operator {
+  readonly key: string;                                   // 'O1' … 'O4'
+  candidates(arr: Arrangement, ctx: OpContext, k: number): Move[];   // 按启发式排序
+}
+interface OperatorSet {
+  readonly key: string;                                   // 'structural'
+  readonly version: number;
+  readonly ops: readonly Operator[];
+  readonly effects: Readonly<Record<string, number>>;     // 对难度模型胜率的预期方向（−1 / 0）
+  readonly mix: Readonly<Record<string, number>>;         // 配比先验 op_mix
+}
+interface SearchStrategy {
+  readonly key: string;                                   // 'priority' | 'weighted'
+  readonly version: number;
+  /** 输入只含有可用对象的操作；随机数取自子流 cand:<i>:start:<j>:ops。 */
+  select(scored: readonly ScoredOperation[], mix: OperatorSet["mix"], rng: SplitMix64): ScoredOperation | null;
+}
+const OPERATOR_SETS = registry<OperatorSet>([structural]);
+const SEARCH_STRATEGIES = registry<SearchStrategy>([priority, weighted]);
+```
+
+- `priority`（默认）按得分最高者选操作，同分按种子，因此偏易时同时可用的 O1 往往优先于 O2、O3。
+- `weighted` 用同一子流，从有对象且得分为正的操作中按配比先验抽样，正分操作不足两个时走最高分规则。
+- 两者由出关配置 `search.name`、`operators.name` 选用（[B2-0010](0010-production-orchestration.md) §4），首版都没有可配参数；配比先验是操作集的内部超参数，写进生效配置。
+- 新增实现须通过合格测试：只产生合法操作（修补后各列仍是见证的子序列、车队不变）、同输入同种子同结果（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
+
 
 - **缺口**：`g_l2` = `d`（L2 胜率到本次目标点的归一距离，带方向：偏易 / 偏难，[B2-0008](0008-metrics-and-specs.md) §5）。总缺口 `g = min(1, L ÷ L_base)`，`L` 为当前候选的损失、`L_base` 为该起点基础关的损失；`L_base = 0` 即基础关已命中，不加难。
 - **选操作**：操作得分 = 效应(操作, L2) × 方向 × g_l2 × 配比先验 `op_mix[操作]`（偏易时方向为 −1，使「压低 L2」的操作得正分；显著偏难按 §6 结束该起点；偏难但不显著时压低 L2 的操作得负分，只剩效应 0 的 O4 横移，计耐心）；取得分最高者，同分按种子；操作对象在该操作的候选里按启发式排序取前 3，用种子挑一个。效应表取值见 §3。
@@ -127,7 +161,7 @@ L2 胜率是带噪声的估计（快档 64 局，p = 0.5 时 SE ≈ 0.0625），
 
 1. **公共随机数（CRN）**：同一候选的所有评估都用同一批对局子流 `cand:<i>:play:<g>`；第 g 局第 t 个决策用该子流第 t 个均匀数（强制步也消耗）。改动前后的两关在改动生效之前走同样的路，成对差异的方差远小于两次独立估计之差。
 2. **成对比较**：两关 X、Y 在同一批局 g ∈ 𝒢 上比较：Δ̂ = mean_g(w_Y,g − w_X,g)，SE_Δ = sd_g(w_Y,g − w_X,g) ÷ √|𝒢|（样本标准差，分母 |𝒢| − 1）；「显著」⇔ |Δ̂| > z · SE_Δ（SE_Δ = 0 时即 Δ̂ ≠ 0），z = 2。两关局数不同时（序贯）在共同的前若干局上比较，两边的 L 也只用这些局算。
-3. **两批种子分工**。默认前 64 局（g = 0..63）判接受与方向，加测用随后 192 局新局（g = 64..255）确认是否到达（S2）。局数可按 [B2-0016](0016-level-make-configuration.md) 覆盖。
+3. **两批种子分工**。前 `quick` 局（`l2-v1` 为 64，g = 0..63）判接受与方向，加测用随后 `extra` 局新局（`l2-v1` 为 192，g = 64..255）确认是否到达（S2）。局数取自难度模型，出关配置 `games` 可覆盖（[B2-0010](0010-production-orchestration.md) §4）；下文按默认局数书写。
 
 **每个起点的状态**：当前关 c（它在 g = 0..63 上的逐局胜负、p̂₆₄、L₆₄）；锚点 a（上次耐心清零时的当前关，保留它在 0..63 上的逐局胜负）；最好状态 b；耐心计数。
 
@@ -151,6 +185,28 @@ L2 胜率是带噪声的估计（快档 64 局，p = 0.5 时 SE ≈ 0.0625），
 - 到达即停（R32）：目标是准入时由种子在 `[lo + ε, hi − ε]` 内抽的点（[B2-0008](0008-metrics-and-specs.md) §5），候选朝它爬；没到达照样作为候选参与挑选，报告标 `spec_hit = false` 并写差多少、偏易还是偏难。
 - 区间不是命中线，不会「一进区间就停、偏向易端」；同规格的多样性来自不同种子抽到不同目标点。
 
+#### 6.1 停止规则（StopRule 组件）
+
+上表中「偏难」「到达」「换起点与交出」三行与耐心、评估上限合起来是停止规则；接受、撤回、成对比较与最好状态是固定的加难循环。
+
+```ts
+type StopDecision =
+  | { kind: "continue" }                 // 继续加难
+  | { kind: "confirm" }                  // 快测 L = 0，去加测
+  | { kind: "end_start"; reason: "HARD" | "PATIENCE" | "NO_MOVE" | "BASE_VIOLATION" }   // 结束本起点，换下一个
+  | { kind: "hand_in"; reason: "REACHED" | "EVALUATIONS" | "UNKNOWN_BASE" };  // 交出本候选
+interface StopRule {
+  readonly key: string;                  // 'reach_target'
+  readonly version: number;
+  /** 每次接受、撤回或加测之后调用；只读状态，不改状态。 */
+  judge(state: StartState, params: { evaluations: number; patience: number; z: number }): StopDecision;
+}
+const STOP_RULES = registry<StopRule>([reachTarget]);
+```
+
+- `reach_target`（首版、默认）就是上表的规则；参数 `evaluations`（默认 300，38×52 为 200）与 `patience`（默认 15）由出关配置 `stop` 覆盖（[B2-0010](0010-production-orchestration.md) §4），z 是内部超参数。
+- 新增实现须通过合格测试：同状态同决定；评估数到上限必交出；到达只由加测局判（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
+
 ### 7. 确定性
 
 - 一切随机取自种子流（SplitMix64）。子流表如下（S5，0010、0008 引用同表）：
@@ -158,17 +214,17 @@ L2 胜率是带噪声的估计（快档 64 局，p = 0.5 时 SE ≈ 0.0625），
 | 子流 | 用途 |
 | --- | --- |
 | `n` | 取 N（规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]，[B2-0010](0010-production-orchestration.md) §2） |
-| `target:<m>` | 指标 m 的目标点；只有 `l2_win_rate`，抽 0.01 的整数倍（R37，[B2-0008](0008-metrics-and-specs.md) §5） |
+| `target:l2_win_rate` | 目标点，抽 0.01 的整数倍（[B2-0008](0008-metrics-and-specs.md) §5）；名字是固定字符串，不随难度模型变 |
 | `cand:<i>` | 第 i 个候选的根子流 |
 | `cand:<i>:start:<j>:layout` | 候选 i 的第 j 个起点的排布（分列偏移、peel_seeded 扰动、同分次序） |
 | `cand:<i>:start:<j>:ops` | 该起点加难时选操作与对象（同分挑选） |
 | `cand:<i>:start:<j>:mech` | 该起点机制摆放的选择 |
-| `cand:<i>:play:<g>` | 快档 L2 第 g 局的选择（公共随机数：同一候选的全部评估、全部起点共用；g = 0..63 判接受与方向，64..255 只判到达） |
-| `cand:<i>:measure:<g>` | 精测第 g 局（g = 0..511，与快档独立；L1、L2 成对共用） |
+| `cand:<i>:play:<g>` | 快档难度模型第 g 局的选择（公共随机数：同一候选的全部评估、全部起点共用；g = 0..63 判接受与方向，64..255 只判到达） |
+| `cand:<i>:measure:<g>` | 精测第 g 局（`l2-v1` 为 g = 0..511，与快档独立；L1 与难度模型玩家成对共用） |
 | `cand:<i>:deep:<g>` | 深测 L3 / L3ᶠ 第 g 局（二者成对共用，含确定化抽样） |
 
 - 候选按 (列, 位置) 枚举。无 `Math.random`、无时间依赖（ADR-0028）。
-- 同一画作、规格、种子 → 逐字节相同的关卡与报告；线程数与调度不影响结果。
+- 同一画作、规格、生效配置、种子与代码 → 逐字节相同的关卡与报告；线程数与调度不影响结果。
 
 ### 8. 复杂度
 

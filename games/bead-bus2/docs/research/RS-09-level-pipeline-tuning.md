@@ -1,6 +1,6 @@
 # RS-09：出关链路配置与策略实测
 
-2026-12-02。以 `bead_bus2.level_make` 的正式规格命中和计算成本为主，比较基础排布、加难操作选择和模拟对局预算。配置合同见 [B2-0016](../adr/0016-level-make-configuration.md)。
+2026-12-02。以 `bead_bus2.level_make` 的正式规格命中和计算成本为主，比较基础排布、加难操作选择和模拟对局预算。出关配置与组件见 [B2-0010](../adr/0010-production-orchestration.md) §3–§4。
 
 ## 结论
 
