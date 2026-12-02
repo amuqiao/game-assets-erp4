@@ -243,11 +243,12 @@ describe("level making", () => {
     );
   });
 
-  test("an unsupported named spec is rejected before any Job is created", async () => {
+  test("an unknown named spec is rejected before any Job is created", async () => {
+    // 带机制的预设自 P2 起开放（`teach-freeze` 能出关），这里用已删除的旧预设名。
     const before = await query("SELECT count(*)::int AS n FROM jobs.jobs");
     const response = await call("POST", "/jobs", {
       type: "bead_bus2.level_make",
-      params: { artwork: artworks[0], spec: "teach-freeze", seed: 9 },
+      params: { artwork: artworks[0], spec: "dock3", seed: 9 },
     });
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({ code: "VALIDATION_FAILED" });

@@ -41,8 +41,16 @@ export const ArtworkGrid = z.strictObject({
 
 export const Car = z.strictObject({ color: ColorKey, seats: z.int().min(1).max(SEAT_MAX) });
 
-/** 各列车队（P1 生成不摆机制，车只有颜色与座位；合法性以关卡读取器为准）。 */
-export const Columns = z.array(z.array(Car).min(1)).min(LEVEL_LIMITS.columns.min).max(LEVEL_LIMITS.columns.max);
+/** 关卡里的车：颜色、座位与可选的机制字段（B2-0003 §2；取值的合法性以关卡读取器为准）。 */
+export const LevelCar = Car.extend({
+  freeze: z.int().min(1).exactOptional(),
+  pair: ColorKey.exactOptional(),
+  mystery: z.literal(true).exactOptional(),
+  tunnel: z.int().min(1).exactOptional(),
+});
+
+/** 各列车队（带机制字段；合法性以关卡读取器为准）。 */
+export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.columns.min).max(LEVEL_LIMITS.columns.max);
 
 // ---- 主题（B2-0004） ----------------------------------------------------------------------------------------------
 

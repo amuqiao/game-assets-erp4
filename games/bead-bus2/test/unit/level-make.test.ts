@@ -489,6 +489,23 @@ describe("orchestration", () => {
     expect(sectionOf(run.output, "出关诊断").find((block) => block.title === "候选")?.rows).toHaveLength(1);
   });
 
+  test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {
+    // 回归：`level_build` 结果的线上形态曾只留颜色与座位，双车丢失后精测重放不赢，冰冻、神秘、隧道丢失后照样落件。
+    // 冰冻教学要单车颜色，猫的车队没有（见 mechanism-generation 测试）；冰冻与其他机制走同一线上形态。
+    for (const spec of ["teach-pair", "teach-mystery", "teach-tunnel"] as const) {
+      const run = await runMake({ spec, seed: 7, candidates: 1 }, cat);
+      const kind = spec.slice("teach-".length) as "pair" | "mystery" | "tunnel";
+      const measure = run.submitted.find((c) => c.type === "bead_bus2.level_measure");
+      if (measure === undefined) throw new Error(`${spec}: no measure child`);
+      const cars = (measure.params.columns as Record<string, unknown>[][]).flat();
+      expect(cars.filter((car) => kind in car).length, spec).toBe(kind === "pair" ? 2 : 1);
+      const content = contentOf(run.output) as { columns: Record<string, unknown>[][] };
+      expect(content.columns.flat().filter((car) => kind in car).length, spec).toBe(kind === "pair" ? 2 : 1);
+      expect(run.output.items[0]?.attributes[`mech_${kind}`], spec).toBe(1);
+      expect(run.output.items[0]?.attributes.teach_ok, spec).toBe(true);
+    }
+  });
+
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
     const run = await runMake({ spec: json(never), seed: 7, candidates: 10, config: ONE_EVALUATION }, cat, {
       children: childPlayer({}),

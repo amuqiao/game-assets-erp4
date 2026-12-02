@@ -236,9 +236,11 @@ describe("hardening with mechanisms (P2-11)", () => {
     const arr = new Arrangement(cars, cols, order, mech);
     // Arrives when c (index 4 in S) is out: 5 dispatched; leaves as index 7: room 2 → f = 7.
     expect((arr.columns() as CarSpec[][])[0]?.[3]).toEqual({ color: "d", seats: 1, freeze: 7 });
-    // Dispatch d right after it arrives: room 1, so the window shrinks to 1.
-    const early = new Arrangement(cars, cols, [0, 5, 1, 6, 2, 3, 7, 8, 9, 4], mech);
-    expect((early.columns() as CarSpec[][])[0]?.[3]).toEqual({ color: "d", seats: 1, freeze: 6 });
+    // Dispatch d one car after it arrives: room 1, so the window shrinks to 1.
+    const late = new Arrangement(cars, cols, [0, 5, 1, 6, 2, 7, 3, 8, 9, 4], mech);
+    expect((late.columns() as CarSpec[][])[0]?.[3]).toEqual({ color: "d", seats: 1, freeze: 6 });
+    // Dispatch d the moment it arrives: no freeze f satisfies `f ≤ dispatched` and still blocks it, so infeasible.
+    expect(new Arrangement(cars, cols, [0, 5, 1, 6, 2, 3, 7, 8, 9, 4], mech).columns()).toBeNull();
     // A tunnel of 3 on column 1's c (two cars behind it) fits; one car fewer behind it does not.
     const tunnel = new Map<number, Intent>([[7, { kind: "tunnel", t: 3 }]]);
     expect((new Arrangement(cars, cols, order, tunnel).columns() as CarSpec[][])[1]?.[2]).toMatchObject({ tunnel: 3 });
@@ -304,6 +306,31 @@ describe("hardening with mechanisms (P2-11)", () => {
       }
       expect(session.isWin(), key).toBe(true);
       expect(harden(input)).toEqual(r);
+    }
+  });
+
+  test("every hardened level replays its own witness, including after adopting a solver witness", () => {
+    // 回归：24×28 上 mixed-hard 种子 2、5 曾在 8 次评估内交出见证被冰冻门槛拒绝的关（冰冻一到队首就发时重算出
+    // f = 到达 + 1；采用求解器见证后按新 S 重算冰冻未再验）。
+    const grid = presetGrid("s24x28");
+    const resolved = resolveSpec(specPreset("mixed-hard"), "s24x28");
+    for (const root of [2n, 5n]) {
+      const key = `mixed-hard ${root}`;
+      const r = harden({
+        grid,
+        fleet: deriveFleet(beadCounts(grid.rows), resolved.seatCap),
+        spec: resolved,
+        model: l2,
+        target: drawTarget(resolved.difficulty, root),
+        layout: DEFAULT_LAYOUT,
+        candidate: STREAMS.candidate(root, 0),
+        limits: { evaluations: 8 },
+      });
+      expect(r.status, key).toBe("BUILT");
+      if (r.status !== "BUILT") continue;
+      const board = Board.of({ width: grid.width, height: grid.height, rows: grid.rows, columns: r.columns });
+      expect(replay(coreFor(board), r.witness).won, key).toBe(true);
+      expect(judgeMechanisms(board, r.witness).issues, key).toEqual([]);
     }
   });
 

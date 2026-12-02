@@ -109,12 +109,13 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "audit.purge_expired",
     "images.generate",
     "images.purge_evidence",
+    "texts.generate",
     "items.export",
     "items.reclaim_blobs",
     "albums.allocate",
     "albums.export",
   ]);
-  expect(types.total).toBe(17);
+  expect(types.total).toBe(18);
   expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
     origin: "PLATFORM",
     kind: "OBJECT_ACTION",
@@ -155,7 +156,7 @@ test("Y1 reports database with the migration version, object storage and the wor
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0012_grade_ladders_runtime" },
+    database: { status: "UP", migration_version: "0013_texts" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

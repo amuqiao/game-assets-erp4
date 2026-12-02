@@ -499,6 +499,10 @@ export function harden(input: HardenInput): HardenResult {
         if (v.status === "SOLVED") {
           next = next.withWitness(v.witness);
           solverWitness = true;
+          // 新 S 重算冰冻数字后关卡会变（P2-11），须再判一次：重算不出来或新见证在重算后的关上不赢，即撤回。
+          const recomputed = next.columns();
+          if (recomputed === null || !replay(coreFor(new Board(geometry, recomputed)), next.witness()).won)
+            reason = "CONSTRAINT";
         } else reason = v.status;
       }
       let ev: Evaluated | null = null;

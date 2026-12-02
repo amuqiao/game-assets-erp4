@@ -3,7 +3,7 @@
 // 双车（P2-11）：一对是一个发车组，在 S 里相邻（列号小的在前）、占见证的一步；修补后不相邻时见证在先出现的那辆处
 // 成组发车，重放不赢交求解器，求解器的见证再展开回 S。
 // 机制按「意图」存（P2-11）：冰冻存封锁窗口 w，`columns()` 按当前 S 重算 f = 到达队首时已发数 + min(w, 发出前已发数 −
-// 到达时已发数)；双车存同伴与标签；隧道存 T（位置由载车当前的开局序号推出）；神秘无参数。O1–O4 不移动机制车。
+// 到达时已发数)，差为 0（一到队首就发）时没有合法的 f，这一步不可行；双车存同伴与标签；隧道存 T（位置由载车当前的开局序号推出）；神秘无参数。O1–O4 不移动机制车。
 import type { CarSpec } from "../rules/board.ts";
 import { tunnelRange } from "../rules/mechanisms.ts";
 
@@ -86,8 +86,8 @@ export class Arrangement {
   }
 
   /**
-   * 带机制字段的各列（按当前 S 重算冰冻数字）。隧道超出合法范围（它后面的车被挪走）时返回 null：这一步不可行，
-   * 由调用方撤回。
+   * 带机制字段的各列（按当前 S 重算冰冻数字）。冰冻车在 S 中一到队首就发（封锁窗口为 0，门槛 `freeze ≤ 已发数` 无解）
+   * 或隧道超出合法范围（它后面的车被挪走）时返回 null：这一步不可行，由调用方撤回。
    */
   columns(): CarSpec[][] | null {
     const index = new Map<number, number>();
@@ -112,7 +112,8 @@ export class Arrangement {
         else if (intent.kind === "freeze") {
           const arrival = p === 0 ? 0 : after(column[p - 1] as number);
           const room = (index.get(id) as number) - arrival;
-          cars.push({ ...car, freeze: arrival + Math.max(1, Math.min(intent.w, room)) });
+          if (room < 1) return null;
+          cars.push({ ...car, freeze: arrival + Math.min(intent.w, room) });
         } else if (intent.kind === "pair") cars.push({ ...car, pair: intent.label });
         else if (intent.kind === "mystery") cars.push({ ...car, mystery: true });
         else {
