@@ -1,0 +1,631 @@
+{
+  "blocks": [
+    {
+      "kind": "SECTION",
+      "title": "规格验收",
+      "blocks": [
+        {
+          "kind": "TABLE",
+          "title": "轻松 · easy · 命中",
+          "columns": [
+            {
+              "key": "metric",
+              "label": "验收项"
+            },
+            {
+              "key": "requirement",
+              "label": "规格要求"
+            },
+            {
+              "key": "measured",
+              "label": "成品精测"
+            },
+            {
+              "key": "verdict",
+              "label": "判定"
+            }
+          ],
+          "rows": [
+            {
+              "metric": "L2 普通玩家胜率（l2 v1）",
+              "requirement": "starter 档 90%–100%（含端点）",
+              "measured": "100%（胜 512 / 512 局）",
+              "verdict": "命中区间"
+            },
+            {
+              "metric": "车位余量",
+              "requirement": "至少 2 位",
+              "measured": "余 4 位（最少需 1 位，共 5 位）",
+              "verdict": "满足"
+            },
+            {
+              "metric": "盲发步数",
+              "requirement": "最多 1 步",
+              "measured": "0 步",
+              "verdict": "满足"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "SECTION",
+      "title": "生成方式",
+      "blocks": [
+        {
+          "kind": "TABLE",
+          "columns": [
+            {
+              "key": "category",
+              "label": "类别",
+              "format": "TAG",
+              "tags": [
+                "组件",
+                "配置参数",
+                "任务参数",
+                "内部超参数"
+              ]
+            },
+            {
+              "key": "label",
+              "label": "项目"
+            },
+            {
+              "key": "value",
+              "label": "值"
+            }
+          ],
+          "rows": [
+            {
+              "category": "组件",
+              "label": "难度模型",
+              "value": "l2 v1 · L2 普通玩家（前瞻 2 步，选择温度 0.5，空车位权重 1）"
+            },
+            {
+              "category": "组件",
+              "label": "难度档位",
+              "value": "starter [0.9, 1]，容差 0.05，损失尺度 0.1"
+            },
+            {
+              "category": "组件",
+              "label": "排布",
+              "value": "peel_round_robin v1 · 剥层轮流分列（默认）"
+            },
+            {
+              "category": "组件",
+              "label": "加难选择",
+              "value": "weighted v1 · 正分操作加权抽样（本次指定）"
+            },
+            {
+              "category": "组件",
+              "label": "不可达策略",
+              "value": "nearest v1 · 产出最近候选（默认）"
+            },
+            {
+              "category": "配置参数",
+              "label": "每候选评估上限",
+              "value": "20（本次指定）"
+            },
+            {
+              "category": "配置参数",
+              "label": "换起点耐心（无显著改进的次数）",
+              "value": "5（本次指定）"
+            },
+            {
+              "category": "配置参数",
+              "label": "快测局数",
+              "value": "64 局（默认）"
+            },
+            {
+              "category": "配置参数",
+              "label": "加测局数",
+              "value": "192（默认）"
+            },
+            {
+              "category": "内部超参数",
+              "label": "精测局数（难度模型）",
+              "value": 512
+            },
+            {
+              "category": "内部超参数",
+              "label": "骨架版本",
+              "value": 1
+            },
+            {
+              "category": "内部超参数",
+              "label": "操作配比",
+              "value": "O1 3 : O2 2 : O3 2 : O4 1"
+            },
+            {
+              "category": "内部超参数",
+              "label": "噪声带 z",
+              "value": 2
+            },
+            {
+              "category": "内部超参数",
+              "label": "节点预算（快测 / 复核）",
+              "value": "20000 / 200000"
+            },
+            {
+              "category": "本次派生",
+              "label": "本次搜索目标点",
+              "value": "95%"
+            }
+          ],
+          "title": "生效配置"
+        },
+        {
+          "kind": "TABLE",
+          "columns": [
+            {
+              "key": "category",
+              "label": "类别",
+              "format": "TAG",
+              "tags": [
+                "组件",
+                "配置参数",
+                "任务参数",
+                "内部超参数"
+              ]
+            },
+            {
+              "key": "label",
+              "label": "项目"
+            },
+            {
+              "key": "value",
+              "label": "值"
+            }
+          ],
+          "rows": [
+            {
+              "category": "任务参数",
+              "label": "候选上限",
+              "value": 2
+            },
+            {
+              "category": "实际用量",
+              "label": "已尝试候选数",
+              "value": 2
+            },
+            {
+              "category": "实际用量",
+              "label": "返回精测结果的候选数（含无读数）",
+              "value": 2
+            },
+            {
+              "category": "实际用量",
+              "label": "可用精测数（有读数且通过复核）",
+              "value": 2
+            },
+            {
+              "category": "任务参数",
+              "label": "目标产出数",
+              "value": 1
+            },
+            {
+              "category": "实际用量",
+              "label": "最终选中数",
+              "value": 1
+            }
+          ],
+          "title": "候选与产出"
+        }
+      ]
+    },
+    {
+      "kind": "SECTION",
+      "title": "其他实测",
+      "blocks": [
+        {
+          "kind": "TABLE",
+          "columns": [
+            {
+              "key": "group",
+              "label": "类"
+            },
+            {
+              "key": "reading",
+              "label": "读数"
+            },
+            {
+              "key": "value",
+              "label": "值"
+            }
+          ],
+          "rows": [
+            {
+              "group": "模拟",
+              "reading": "L1 胜率",
+              "value": "100%（胜 512 / 512 局）"
+            },
+            {
+              "group": "模拟",
+              "reading": "L3 胜率",
+              "value": "未深测"
+            },
+            {
+              "group": "模拟",
+              "reading": "信息代价",
+              "value": "未深测"
+            },
+            {
+              "group": "错误成本",
+              "reading": "致命率",
+              "value": "0%"
+            },
+            {
+              "group": "错误成本",
+              "reading": "陷阱深度（中位 / 最大）",
+              "value": "没有致命发车"
+            },
+            {
+              "group": "结构",
+              "reading": "关键步数",
+              "value": 0
+            },
+            {
+              "group": "结构",
+              "reading": "决策点数",
+              "value": 11
+            },
+            {
+              "group": "规模",
+              "reading": "车数 / 步数",
+              "value": "17 / 17"
+            },
+            {
+              "group": "规模",
+              "reading": "颜色数",
+              "value": 3
+            },
+            {
+              "group": "规模",
+              "reading": "座位上下限",
+              "value": "12–14"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "SECTION",
+      "title": "出关诊断",
+      "blocks": [
+        {
+          "kind": "TABLE",
+          "columns": [
+            {
+              "key": "label",
+              "label": "项目"
+            },
+            {
+              "key": "value",
+              "label": "值"
+            }
+          ],
+          "rows": [
+            {
+              "label": "规格摘要",
+              "value": "806d17e287d702d6"
+            },
+            {
+              "label": "根种子",
+              "value": "7"
+            },
+            {
+              "label": "搜索容差",
+              "value": "5%"
+            }
+          ]
+        },
+        {
+          "kind": "SECTION",
+          "title": "选中候选",
+          "blocks": [
+            {
+              "kind": "TABLE",
+              "columns": [
+                {
+                  "key": "label",
+                  "label": "项目"
+                },
+                {
+                  "key": "value",
+                  "label": "值"
+                }
+              ],
+              "rows": [
+                {
+                  "label": "候选序号",
+                  "value": 0
+                },
+                {
+                  "label": "排序名次",
+                  "value": 1
+                },
+                {
+                  "label": "候选子流种子",
+                  "value": "957245399983434152"
+                },
+                {
+                  "label": "交出的起点",
+                  "value": "第 0 个（共 1 个起点）"
+                },
+                {
+                  "label": "快档胜率（公共随机数）",
+                  "value": "100%（胜 64 / 64 局）"
+                },
+                {
+                  "label": "加测胜率（新局）",
+                  "value": "100%（胜 192 / 192 局）"
+                },
+                {
+                  "label": "沿见证的盲发",
+                  "value": 0
+                },
+                {
+                  "label": "求解类读数全部已知",
+                  "value": "是"
+                },
+                {
+                  "label": "排序损失",
+                  "value": 0
+                }
+              ]
+            },
+            {
+              "kind": "LIST",
+              "title": "精测排序依据",
+              "entries": [
+                "精测 100%（512 局），搜索目标点 95%，容差 5%，到达目标点容差"
+              ]
+            },
+            {
+              "kind": "TABLE",
+              "title": "模拟诊断",
+              "columns": [
+                {
+                  "key": "reading",
+                  "label": "读数"
+                },
+                {
+                  "key": "value",
+                  "label": "值"
+                }
+              ],
+              "rows": [
+                {
+                  "reading": "每步失误率",
+                  "value": "0%"
+                },
+                {
+                  "reading": "可见贪心胜率",
+                  "value": "100%"
+                },
+                {
+                  "reading": "随机胜率",
+                  "value": "100%（全枚举）"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "SECTION",
+          "title": "画作与车队",
+          "blocks": [
+            {
+              "kind": "TABLE",
+              "columns": [
+                {
+                  "key": "label",
+                  "label": "项目"
+                },
+                {
+                  "key": "value",
+                  "label": "值"
+                }
+              ],
+              "rows": [
+                {
+                  "label": "单车上限 Smax",
+                  "value": 15
+                },
+                {
+                  "label": "列数",
+                  "value": 3
+                },
+                {
+                  "label": "预设尺寸",
+                  "value": "s17x18"
+                },
+                {
+                  "label": "原件颜色数",
+                  "value": 3
+                },
+                {
+                  "label": "取 N 的区间",
+                  "value": "[3]"
+                },
+                {
+                  "label": "抽到的 N",
+                  "value": 3
+                },
+                {
+                  "label": "车队",
+                  "value": "17 辆，座位 12–14"
+                },
+                {
+                  "label": "静态剥层层数",
+                  "value": 12
+                },
+                {
+                  "label": "被遮挡的颜色（遮挡度、车数）",
+                  "value": "y 100%·2 辆、e 85.2%·4 辆、n 2%·11 辆"
+                },
+                {
+                  "label": "依赖环数",
+                  "value": 2
+                },
+                {
+                  "label": "车位压力估计（偏乐观）",
+                  "value": 5
+                }
+              ]
+            },
+            {
+              "kind": "LIST",
+              "title": "保真分口径",
+              "entries": [
+                "原件颜色数已是 N（3），出关不合并",
+                "画作属性 fidelity 是规整时的像素口径（像素一致率），与上面不是同一个数"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "TABLE",
+          "title": "加难轨迹（选中候选被接受的操作）",
+          "columns": [
+            {
+              "key": "evaluation",
+              "label": "评估序号"
+            },
+            {
+              "key": "op",
+              "label": "操作"
+            },
+            {
+              "key": "target",
+              "label": "对象"
+            },
+            {
+              "key": "k",
+              "label": "步长"
+            },
+            {
+              "key": "quick",
+              "label": "快档胜率"
+            },
+            {
+              "key": "loss",
+              "label": "之后损失"
+            },
+            {
+              "key": "extra",
+              "label": "加测胜率"
+            },
+            {
+              "key": "witness",
+              "label": "见证"
+            }
+          ],
+          "rows": [
+            {
+              "evaluation": 1,
+              "op": "基础关",
+              "target": "—",
+              "k": "—",
+              "quick": "100%（胜 64 / 64 局）",
+              "loss": 0,
+              "extra": "100%",
+              "witness": "修补重放"
+            }
+          ]
+        },
+        {
+          "kind": "TABLE",
+          "title": "候选",
+          "columns": [
+            {
+              "key": "index",
+              "label": "序号"
+            },
+            {
+              "key": "status",
+              "label": "构造"
+            },
+            {
+              "key": "starts",
+              "label": "起点数（偏难结束）"
+            },
+            {
+              "key": "evaluations",
+              "label": "评估次数"
+            },
+            {
+              "key": "retracted",
+              "label": "撤回（无解 / 预算用完 / 约束 / 变差 / 越过目标）"
+            },
+            {
+              "key": "quick",
+              "label": "快档胜率"
+            },
+            {
+              "key": "extra",
+              "label": "加测（次数，交出关的胜率）"
+            },
+            {
+              "key": "loss",
+              "label": "快档损失"
+            },
+            {
+              "key": "violations",
+              "label": "违反硬约束"
+            },
+            {
+              "key": "measured",
+              "label": "精测"
+            },
+            {
+              "key": "precise",
+              "label": "精测 L2 / 损失"
+            },
+            {
+              "key": "chosen",
+              "label": "选中"
+            }
+          ],
+          "rows": [
+            {
+              "index": 0,
+              "status": "构造成功",
+              "starts": "1（0）",
+              "evaluations": 1,
+              "retracted": "0 / 0 / 0 / 0 / 0",
+              "quick": "100%（胜 64 / 64 局）",
+              "extra": "1，100%（胜 192 / 192 局）",
+              "loss": 0,
+              "violations": "否",
+              "measured": "是（求解类读数齐全）",
+              "precise": "100%（胜 512 / 512 局） / 0",
+              "chosen": "是"
+            },
+            {
+              "index": 1,
+              "status": "构造成功",
+              "starts": "1（0）",
+              "evaluations": 1,
+              "retracted": "0 / 0 / 0 / 0 / 0",
+              "quick": "100%（胜 64 / 64 局）",
+              "extra": "1，100%（胜 192 / 192 局）",
+              "loss": 0,
+              "violations": "否",
+              "measured": "是（求解类读数齐全）",
+              "precise": "100%（胜 512 / 512 局） / 0",
+              "chosen": ""
+            }
+          ]
+        },
+        {
+          "kind": "LIST",
+          "title": "停止原因",
+          "entries": [
+            "精测命中 2 个，达到产出数（构造了 2 个候选）"
+          ]
+        }
+      ]
+    }
+  ]
+}
