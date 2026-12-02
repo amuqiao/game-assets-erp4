@@ -1,0 +1,45 @@
+{
+  "artwork": "s17x18_红苹果.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 0,
+    "starts": 1,
+    "evaluations": 1,
+    "extra_tests": 1,
+    "hard_ends": 0,
+    "reached": true,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 153,
+      "visits": 1248
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 0,
+      "replayed": 1,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "b5a6363a169ef275ffeaf646c14a3fdb268727cb7f46137e0f2668c8e9315a42"
+}

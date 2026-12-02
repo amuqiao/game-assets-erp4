@@ -1,0 +1,22 @@
+{
+ "file": "batch-a.json",
+ "roots": 1,
+ "states": {
+  "bead_bus2.level_measure:SUCCEEDED": 64,
+  "bead_bus2.level_build:SUCCEEDED": 64,
+  "bead_bus2.level_make:SUCCEEDED": 8,
+  "bead_bus2.levels_make:SUCCEEDED": 1
+ },
+ "root_e2e_ms": {
+  "p50": 215965,
+  "p95": 215965,
+  "min": 215965
+ },
+ "root_run_ms_p95": 215889,
+ "child_queue_ms": {
+  "p50": 11745,
+  "p95": 165930
+ },
+ "fails": [],
+ "internal_retryable_nodetail": 0
+}

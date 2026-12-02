@@ -1,0 +1,45 @@
+{
+  "artwork": "s38x42_雪山小屋.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 0,
+    "starts": 1,
+    "evaluations": 8,
+    "extra_tests": 1,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 10715,
+      "visits": 13824
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 0,
+      "replayed": 8,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "35456d227684a3892186e82684e25772bf1a2fdd6b7be8d3f5ffeab80e578706"
+}

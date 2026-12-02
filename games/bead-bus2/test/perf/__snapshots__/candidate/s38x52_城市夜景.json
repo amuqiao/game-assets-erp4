@@ -1,0 +1,45 @@
+{
+  "artwork": "s38x52_城市夜景.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 1,
+    "starts": 2,
+    "evaluations": 8,
+    "extra_tests": 0,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 9384,
+      "visits": 12929
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 3,
+      "replayed": 5,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "c39db4c77acc0b230c95849b0594b6786a462ffed4b732819a920ab0b856eeb0"
+}

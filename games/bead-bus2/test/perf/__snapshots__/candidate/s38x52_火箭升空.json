@@ -1,0 +1,45 @@
+{
+  "artwork": "s38x52_火箭升空.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 1,
+    "starts": 2,
+    "evaluations": 8,
+    "extra_tests": 0,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 9370,
+      "visits": 12268
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 2,
+      "replayed": 6,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "e7a87327605c9df8a59a95e622424b48b8159cf1a4e180399c4cf9a1512f7bba"
+}

@@ -1,0 +1,21 @@
+{
+ "file": "mixed-a.json",
+ "roots": 40,
+ "states": {
+  "bead_bus2.level_measure:SUCCEEDED": 239,
+  "bead_bus2.level_build:SUCCEEDED": 240,
+  "bead_bus2.level_make:SUCCEEDED": 40
+ },
+ "root_e2e_ms": {
+  "p50": 650996,
+  "p95": 1477712,
+  "min": 24444
+ },
+ "root_run_ms_p95": 733159,
+ "child_queue_ms": {
+  "p50": 33282,
+  "p95": 599378
+ },
+ "fails": [],
+ "internal_retryable_nodetail": 0
+}

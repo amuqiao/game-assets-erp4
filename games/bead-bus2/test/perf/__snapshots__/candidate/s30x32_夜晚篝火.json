@@ -1,0 +1,45 @@
+{
+  "artwork": "s30x32_夜晚篝火.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 0,
+    "starts": 1,
+    "evaluations": 4,
+    "extra_tests": 1,
+    "hard_ends": 0,
+    "reached": true,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 3505,
+      "visits": 6278
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 0,
+      "replayed": 4,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "b91c13d38568c4b240f68ba5458a90ab1bc2f41a5b73429b26596cff567c55e4"
+}

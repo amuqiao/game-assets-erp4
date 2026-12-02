@@ -1,0 +1,48 @@
+{
+  "spec": "regular",
+  "seed": 1,
+  "machine": "Apple M5（4 性能核 + 6 能效核）",
+  "calibrated": "2026-12-03",
+  "samples": [
+    {
+      "artwork": "s17x18_红苹果.png",
+      "gate_cpu_s": 1
+    },
+    {
+      "artwork": "s17x18_蓝色马克杯.png",
+      "gate_cpu_s": 1
+    },
+    {
+      "artwork": "s24x28_沙漠仙人掌.png",
+      "gate_cpu_s": 3
+    },
+    {
+      "artwork": "s24x28_热气球.png",
+      "gate_cpu_s": 2
+    },
+    {
+      "artwork": "s30x32_乡间风车.png",
+      "gate_cpu_s": 9
+    },
+    {
+      "artwork": "s30x32_夜晚篝火.png",
+      "gate_cpu_s": 5
+    },
+    {
+      "artwork": "s38x42_铁路桥.png",
+      "gate_cpu_s": 15
+    },
+    {
+      "artwork": "s38x42_雪山小屋.png",
+      "gate_cpu_s": 14
+    },
+    {
+      "artwork": "s38x52_城市夜景.png",
+      "gate_cpu_s": 41
+    },
+    {
+      "artwork": "s38x52_火箭升空.png",
+      "gate_cpu_s": 15
+    }
+  ]
+}

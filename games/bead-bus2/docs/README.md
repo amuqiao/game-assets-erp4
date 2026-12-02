@@ -75,7 +75,7 @@
 | `player/src/layout.ts` | 改 | 大尺寸版面（38×52、5 列，[B2-0012](adr/0012-player.md) Q12-1） | P2 / P3 |
 | `player/src/` 其余适配层 | 复用 | 协议、网关、时钟、加载 | P1 已完成 |
 | `test/fixtures/d2/`、`golden/` | 复用 / 补 | 补机制例 2、3、4、12、17；黄金向量不变 | 已完成（P1 复用；P2 补机制例） |
-| `test/perf/solver.test.ts`、按曲线行写的单元测试 | 重写 | 改为按预设尺寸与基准集 | P1 已改写；快档每次评估 p95 在五个尺寸上都未达标（2026-12-03 实测 main e237a1e 与 P2 同值：17×18 / 24×28 约 35 ms 对门槛 20 ms，30×32 182–246 对 100，38×42 547–613 对 200，38×52 653–720 对 400），`pnpm perf`（perf 层已移出 `verify:full`，ADR-0037 §3）因此失败，待 P3 基准修订门槛或优化 |
+| `test/perf/`、按曲线行写的单元测试 | 重写 | 改为按预设尺寸与基准集 | M8 改写：每次评估 p95 与单关耗时不对应（[RS-11](research/RS-11-level-pipeline-cost.md)），门槛改为 testset-v3 每尺寸 2 张画的单候选 build + measure CPU 秒（`candidate-cpu.test.ts`），辅以固定小上限的确定性快照（`candidate-snapshot.test.ts`）；门槛值见 [B2-0014](adr/0014-testsets-benchmark-calibration.md) §4 |
 | `test/fixtures/artworks/` | 补 | 17×18 品红底单主体夹具，以及 24×28、38×52 铺满场景夹具（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） | P1 已完成 |
 | `test/unit/support/` | 补 | 规格、关卡、画作的测试支持函数（随新合同改写） | P1 已完成 |
 | `src/server/art/`、`src/server/make/` 等新增环节的测试 | 新增 | N 抽取与出关合并、目标点与损失、挑选、nearest、三策略确定性与 base_blind（[B2-0014](adr/0014-testsets-benchmark-calibration.md) §1） | P1 已完成（三策略、N 抽取与合并、目标点与损失、挑选、nearest、出关编排夹具） |

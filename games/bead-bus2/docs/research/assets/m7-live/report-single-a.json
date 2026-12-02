@@ -1,0 +1,21 @@
+{
+ "file": "single-a.json",
+ "roots": 10,
+ "states": {
+  "bead_bus2.level_measure:SUCCEEDED": 10,
+  "bead_bus2.level_build:SUCCEEDED": 10,
+  "bead_bus2.level_make:SUCCEEDED": 10
+ },
+ "root_e2e_ms": {
+  "p50": 8341,
+  "p95": 12546,
+  "min": 3663
+ },
+ "root_run_ms_p95": 12420,
+ "child_queue_ms": {
+  "p50": 119,
+  "p95": 204
+ },
+ "fails": [],
+ "internal_retryable_nodetail": 0
+}
