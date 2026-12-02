@@ -5,8 +5,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { createFakeContext } from "@erp4/sdk/testing";
+import { levelBuild, levelMeasure } from "../../../module.ts";
 import { specPreset } from "../../../src/shared/index.ts";
-import { childPlayer, runMake } from "../../unit/support/make.ts";
+import { computeInProcess, runMake } from "../../unit/support/make.ts";
 
 const gameRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const assets = resolve(gameRoot, "docs/research/assets/prompt-tuning");
@@ -28,6 +30,25 @@ function sourceHash() {
     digest.update(hash(readFileSync(resolve(gameRoot, path))));
   }
   return digest.digest("hex");
+}
+
+/**
+ * Runs a child Job with its real executor and task function, like the unit-test child player, and keeps the build's
+ * start ends (why each start stopped), which the Job result does not carry.
+ */
+function childRunner() {
+  return async (child) => {
+    const job = child.type === "bead_bus2.level_build" ? levelBuild : levelMeasure;
+    const params = job.params.parse(child.params);
+    let startEnds = null;
+    const compute = async (task, input) => {
+      const output = await computeInProcess(task, input);
+      if (child.type === "bead_bus2.level_build") startEnds = output.startEnds ?? null;
+      return output;
+    };
+    const result = job.result.parse(await job.execute(createFakeContext({ params, compute }), params));
+    return { outcome: { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result }, startEnds };
+  };
 }
 
 function object(value, label) {
@@ -174,7 +195,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
     media_type: "image/png",
   };
   const children = [];
-  const play = childPlayer({});
+  const play = childRunner();
   const started = performance.now();
   const cpuStarted = process.cpuUsage();
   let submitted = [];
@@ -189,7 +210,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
         const childStarted = performance.now();
         const childCpuStarted = process.cpuUsage();
         try {
-          const result = await play(child);
+          const { outcome: result, startEnds } = await play(child);
           const childCpu = process.cpuUsage(childCpuStarted);
           const record = {
             call_key: child.callKey,
@@ -214,6 +235,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
                   return counts;
                 }, {}),
                 retractions: value.retractions ?? null,
+                start_ends: startEnds,
                 violations: value.violations ?? [],
                 cache: value.cache ?? null,
                 limits: child.params.limits,
@@ -223,6 +245,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
               Object.assign(record, {
                 status: value.status,
                 formal_l2: value.readings?.l2 ?? null,
+                l1: value.readings?.l1 ?? null,
                 experiment: value.experiment ?? null,
                 exact: value.exact,
                 dock_pressure: value.readings?.dock_pressure ?? null,
@@ -249,6 +272,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
       },
     });
     output = run.output.items.map((item) => ({
+      picked: Number(String(item.attributes.title).split("#").at(-1)),
       attributes: item.attributes,
       content_sha256: hash(item.content.bytes),
       report_sha256: item.report === undefined ? null : hash(item.report.bytes),
