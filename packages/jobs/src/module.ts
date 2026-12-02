@@ -1,6 +1,6 @@
-// The platform module `jobs` (ADR-0012 §1, ADR-0013 §2): registers the engine's error codes, its settings and the three
-// platform queues (orchestration, default leaf, CPU) through the same assembly as business modules. The engine itself is created by the host before
-// assembly (`createJobEngine`, the `jobs` service modules receive) and frozen with the assembled Job types and queues,
+// The platform module `jobs` (ADR-0012 §1, ADR-0013 §2): registers the engine's error codes, its settings and the four
+// platform queues (orchestration, default leaf, CPU, CPU orchestration) through the same assembly as business modules.
+// The engine itself is created by the host before assembly (`createJobEngine`, the `jobs` service modules receive) and frozen with the assembled Job types and queues,
 // because module Job types only exist after phase 2. The temporary-file cleanup (`jobs.purge_files`, ADR-0018 §4,
 // ADR-0017 §3) is declared here as the module's hourly platform system schedule; its type wraps the engine's use case,
 // so the host adds it where it binds the module to the engine (`purgeFilesJob`).
@@ -12,15 +12,29 @@ import {
   type ReferenceChecker,
 } from "@erp4/platform";
 import { z } from "zod";
-import { COMPUTE_QUEUE_NAME, defineJob, defineQueue } from "./contract/define.ts";
+import { COMPUTE_ORCHESTRATION_QUEUE_NAME, COMPUTE_QUEUE_NAME, defineJob, defineQueue } from "./contract/define.ts";
 import type { RefKind } from "./contract/enums.ts";
 import { JOBS_ERRORS } from "./contract/errors.ts";
 import type { JobEngine } from "./engine.ts";
 
+/**
+ * DBOS 队列轮询的下限（ADR-0014 §8，M7）：热点队列 200 ms（DBOS 默认 1000 ms，一次三跳的出关要多等约 1.5 s），其余
+ * 队列保持 DBOS 默认。引擎启动参数，不是用户设置。
+ */
+export const HOT_QUEUE_POLLING_MS = 200;
+
 /** Orchestration waits hold their slot, so this queue has no global or partition limit (ADR-0015 §3). */
-export const ORCHESTRATION_QUEUE = defineQueue({ name: "jobs.orchestration", workerConcurrency: 64 });
+export const ORCHESTRATION_QUEUE = defineQueue({
+  name: "jobs.orchestration",
+  workerConcurrency: 64,
+  minPollingIntervalMs: HOT_QUEUE_POLLING_MS,
+});
 /** Leaf work without its own resource limits. */
-export const DEFAULT_QUEUE = defineQueue({ name: "jobs.default", workerConcurrency: 8 });
+export const DEFAULT_QUEUE = defineQueue({
+  name: "jobs.default",
+  workerConcurrency: 8,
+  minPollingIntervalMs: HOT_QUEUE_POLLING_MS,
+});
 
 /**
  * CPU 队列（ADR-0015 §3、§8，agent 裁决，B2）：`workerConcurrency` 取线程池线程数 `compute_threads`——与 api、worker
@@ -28,7 +42,24 @@ export const DEFAULT_QUEUE = defineQueue({ name: "jobs.default", workerConcurren
  * 和其他叶子队列一样参与死锁检查。
  */
 export function computeQueue(threads: number) {
-  return defineQueue({ name: COMPUTE_QUEUE_NAME, workerConcurrency: threads });
+  return defineQueue({
+    name: COMPUTE_QUEUE_NAME,
+    workerConcurrency: threads,
+    minPollingIntervalMs: HOT_QUEUE_POLLING_MS,
+  });
+}
+
+/**
+ * 重计算编排的队列（ADR-0015 §3，M7）：只收编排，并发 `compute_threads × 2`。编排一开跑就占名额并计时，若几十个
+ * 编排同时开跑而子 Job 在 CPU 队列排长队，编排会在运行中超时；超出的编排改在根排队阶段等（排队不计时）。
+ * 死锁检查照常：它的后代在 `jobs.compute`，不是同一个队列。
+ */
+export function computeOrchestrationQueue(threads: number) {
+  return defineQueue({
+    name: COMPUTE_ORCHESTRATION_QUEUE_NAME,
+    workerConcurrency: threads * 2,
+    minPollingIntervalMs: HOT_QUEUE_POLLING_MS,
+  });
 }
 
 export const JobsSettings = z.strictObject({
@@ -53,7 +84,12 @@ export const jobsModule = defineModule({
   settings: JobsSettings,
   errors: JOBS_ERRORS,
   build: (ctx) => ({
-    queues: [ORCHESTRATION_QUEUE, DEFAULT_QUEUE, computeQueue(ctx.settings.compute_threads)],
+    queues: [
+      ORCHESTRATION_QUEUE,
+      DEFAULT_QUEUE,
+      computeQueue(ctx.settings.compute_threads),
+      computeOrchestrationQueue(ctx.settings.compute_threads),
+    ],
     schedules: [PURGE_FILES_SCHEDULE],
   }),
 });

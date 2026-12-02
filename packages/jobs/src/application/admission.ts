@@ -14,7 +14,7 @@ import {
 import type { AnyJobType, CallerPrecheck, InputRef } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { paramsHash } from "../domain/canonical.ts";
-import { deadlineOf } from "../domain/deadline.ts";
+import { dbosPriority } from "../domain/priority.ts";
 import * as store from "../infrastructure/store.ts";
 import { type EngineCore, enqueueAttempt } from "./core.ts";
 
@@ -259,12 +259,19 @@ async function admitIn(core: EngineCore, tx: Tx, request: SubmitRequest, enqueue
     job_id: jobId,
     attempt: 1,
     parent_attempt: null,
-    deadline: deadlineOf(now, prepared.type.timeout_ms, null),
+    deadline_cap: null,
     created_at: now,
   });
   await store.insertInputs(tx, jobId, uniqueInputs([...(request.inputs ?? []), ...(decision.inputs ?? [])]));
   if (enqueue)
-    await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
+    await enqueueAttempt(
+      core,
+      tx,
+      { id: attemptId, jobId, number: 1 },
+      prepared.type,
+      prepared.partitionKey,
+      dbosPriority(job.priority, null),
+    );
   if (request.source !== "JOB")
     await core.audit.record(tx, {
       object: { kind: "JOB", id: jobId, name: prepared.type.title },

@@ -13,6 +13,7 @@ export {
   type CallerPrecheck,
   type ChildOutcome,
   type ChildrenOutcome,
+  COMPUTE_ORCHESTRATION_QUEUE_NAME,
   COMPUTE_QUEUE_NAME,
   type Cost,
   defineJob,
@@ -63,6 +64,7 @@ export {
   type JobRegistration,
   migrateEngine,
 } from "./engine.ts";
+export { type ClockTimer, createClockTimer, type EngineClock, systemClock } from "./infrastructure/clock.ts";
 export type { JobFilter, JobSort, JobSortKey } from "./infrastructure/store.ts";
 export { type JobRouteDeps, jobBody, jobRoutes } from "./interface/routes.ts";
 export {
@@ -74,6 +76,7 @@ export {
   JobSummary,
 } from "./interface/schemas.ts";
 export {
+  computeOrchestrationQueue,
   computeQueue,
   DEFAULT_QUEUE,
   JobsSettings,

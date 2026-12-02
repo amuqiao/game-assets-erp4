@@ -38,7 +38,8 @@ interface JobBase<P extends z.ZodObject> {
   readonly errors?: readonly string[];
   /**
    * 平台给游戏的队列之一（`GAME_QUEUES`）；不声明时叶子进默认叶子队列、编排进编排队列、批量进批量队列。CPU 叶子
-   * （调用 `ctx.compute`）声明 `jobs.compute`，只能是 LEAF（ADR-0015 §3）。
+   * （调用 `ctx.compute`）声明 `jobs.compute`，只能是 LEAF；子 Job 主要是 CPU 叶子的编排声明
+   * `jobs.compute_orchestration`，只能是 ORCHESTRATED（ADR-0015 §3）。
    */
   readonly queue?: GameQueue;
   readonly timeout_ms?: number;

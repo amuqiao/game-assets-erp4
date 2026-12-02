@@ -1,7 +1,13 @@
 // Engine assembly checks (ADR-0013 §4, ADR-0015 §3): every problem of the type and queue registry, reported at once.
 import { z } from "zod";
 import type { AnyJobType, QueueDeclaration } from "../contract/define.ts";
-import { COMPUTE_QUEUE_NAME, isLimitedQueue, isPartitionedQueue, writesFiles } from "../contract/define.ts";
+import {
+  COMPUTE_ORCHESTRATION_QUEUE_NAME,
+  COMPUTE_QUEUE_NAME,
+  isLimitedQueue,
+  isPartitionedQueue,
+  writesFiles,
+} from "../contract/define.ts";
 
 export const JOB_TYPE_NAME = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
@@ -64,6 +70,9 @@ export function registryProblems(
     if (writesFiles(type) && !(type.result instanceof z.ZodObject && !("files" in type.result.shape)))
       problems.push(`${at}: a file-writing type's result must be an object schema without a files key`);
     if (type.execution === "LEAF") {
+      // 重计算编排的队列只收编排：叶子在这里会占掉编排的名额，让编排排队（ADR-0015 §3，M7）。
+      if (type.queue === COMPUTE_ORCHESTRATION_QUEUE_NAME)
+        problems.push(`${at}: queue ${COMPUTE_ORCHESTRATION_QUEUE_NAME} is for orchestrated types only`);
       const retry = type.retry;
       if (retry !== undefined) {
         if (!positiveInteger(retry.max)) problems.push(`${at}: retry.max must be a positive integer`);

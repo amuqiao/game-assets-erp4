@@ -1,11 +1,23 @@
 import { createErrorRegistry, createLogger, type Database, type ObjectStorage, PLATFORM_ERRORS } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { type AnyJobType, COMPUTE_QUEUE_NAME, defineJob, defineQueue } from "../../src/contract/define.ts";
+import {
+  type AnyJobType,
+  COMPUTE_ORCHESTRATION_QUEUE_NAME,
+  COMPUTE_QUEUE_NAME,
+  defineJob,
+  defineQueue,
+} from "../../src/contract/define.ts";
 import { JOBS_ERRORS } from "../../src/contract/errors.ts";
 import { JobRegistryError, registryProblems } from "../../src/domain/registry-check.ts";
 import { createJobEngine } from "../../src/engine.ts";
-import { computeQueue } from "../../src/module.ts";
+import {
+  computeOrchestrationQueue,
+  computeQueue,
+  DEFAULT_QUEUE,
+  HOT_QUEUE_POLLING_MS,
+  ORCHESTRATION_QUEUE,
+} from "../../src/module.ts";
 
 const leaf = (type: string, queue: string, extra: Partial<AnyJobType> = {}) =>
   defineJob({
@@ -72,6 +84,26 @@ describe("engine assembly checks", () => {
     expect(registryProblems(wrong, [orchestration, cpu], known)).toEqual([
       "job type t.root: queue jobs.compute is for leaf types only; orchestration waits would hold its slots",
     ]);
+  });
+
+  test("the compute-orchestration queue takes orchestrations over CPU leaves, and no leaf (ADR-0015 §3)", () => {
+    const cpu = computeQueue(2);
+    const heavy = computeOrchestrationQueue(2);
+    expect(heavy).toMatchObject({ name: COMPUTE_ORCHESTRATION_QUEUE_NAME, workerConcurrency: 4 });
+    const fine = [
+      orchestrated("t.root", COMPUTE_ORCHESTRATION_QUEUE_NAME, ["t.search"]),
+      leaf("t.search", COMPUTE_QUEUE_NAME),
+    ];
+    expect(registryProblems(fine, [heavy, cpu], known)).toEqual([]);
+    expect(registryProblems([leaf("t.leaf", COMPUTE_ORCHESTRATION_QUEUE_NAME)], [heavy, cpu], known)).toEqual([
+      "job type t.leaf: queue jobs.compute_orchestration is for orchestrated types only",
+    ]);
+  });
+
+  test("the hot queues poll at 200 ms; the other platform queues keep DBOS's default (ADR-0014 §8)", () => {
+    expect(HOT_QUEUE_POLLING_MS).toBe(200);
+    for (const queue of [ORCHESTRATION_QUEUE, DEFAULT_QUEUE, computeQueue(2), computeOrchestrationQueue(2)])
+      expect(queue.minPollingIntervalMs).toBe(200);
   });
 
   test("an unlimited queue shared with descendants is fine", () => {

@@ -22,6 +22,7 @@ import {
 } from "../contract/define.ts";
 import { seedOf } from "../domain/canonical.ts";
 import { asInfrastructure, isInfrastructureError, issuesDetail } from "../domain/classify.ts";
+import { deadlineOf } from "../domain/deadline.ts";
 import { COST_UNKNOWN, failureOf, resultInvalid, type StoredError, storedErrorOf } from "../domain/failure.ts";
 import { autoRetry } from "../domain/retry.ts";
 import type { ComputePool } from "../infrastructure/compute.ts";
@@ -56,6 +57,8 @@ type Started =
       readonly request_id: string;
       readonly created_at_ms: number;
       readonly deadline_ms: number | null;
+      /** The orchestration attempt's start order (null for leaves), the sort key of its children's queue priority. */
+      readonly run_seq: number | null;
     };
 
 type Running = Extract<Started, { kind: "run" }>;
@@ -129,7 +132,10 @@ const TRANSIENT_RETRY = {
   shouldRetry: isInfrastructureError,
 };
 
-const TIMEOUT: StoredError = { code: "JOB_TIMEOUT" };
+/** The deadline passed while the attempt ran (or was waiting for children). */
+const TIMEOUT: StoredError = { code: "JOB_TIMEOUT", detail: "运行中超过截止时间" };
+/** The attempt's start found the parent's deadline (its cap) already passed: it never ran (ADR-0015 §6). */
+const TIMEOUT_QUEUED: StoredError = { code: "JOB_TIMEOUT", detail: "排队中，父 Job 的截止时间已到" };
 
 class DeadlineExceeded extends Error {
   constructor() {
@@ -138,16 +144,12 @@ class DeadlineExceeded extends Error {
   }
 }
 
-/** An abort signal firing at `deadline_ms` (never when null), with a timer that does not keep the process alive. */
+/** An abort signal firing when the engine's clock reaches `deadline_ms` (never when null; ADR-0015 §9). */
 function deadlineSignal(core: EngineCore, deadlineMs: number | null): { signal: AbortSignal; dispose(): void } {
   const controller = new AbortController();
   if (deadlineMs === null) return { signal: controller.signal, dispose: () => undefined };
-  const timer = setTimeout(
-    () => controller.abort(new DeadlineExceeded()),
-    Math.max(0, deadlineMs - core.now().getTime()),
-  );
-  timer.unref();
-  return { signal: controller.signal, dispose: () => clearTimeout(timer) };
+  const timer = core.clock.timer(deadlineMs, () => controller.abort(new DeadlineExceeded()));
+  return { signal: controller.signal, dispose: () => timer.cancel() };
 }
 
 function rejectOnAbort(signal: AbortSignal): Promise<never> {
@@ -205,13 +207,25 @@ export function createRuntime(deps: RuntimeDeps) {
         await store.finishAttempt(tx, jobId, attempt, { state: "CANCELED", now });
         return { kind: "stop" };
       }
-      await store.markRunning(tx, jobId, attempt, now);
       const type = core.types.get(self.type);
+      // The deadline counts from the first start and is decided once (ADR-0015 §6): a replay of this step keeps it.
+      const deadline =
+        row.deadline ??
+        (type === undefined ? null : deadlineOf(row.started_at ?? now, type.timeout_ms, row.deadline_cap));
+      const started = await store.markRunning(tx, jobId, attempt, now, {
+        deadline,
+        takeRunSeq: type?.execution === "ORCHESTRATED",
+      });
+      if (started === null) return { kind: "stop" };
       if (type === undefined)
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED", detail: `type ${self.type} is gone` } };
       if (core.fingerprints.get(type.type) !== self.basis.fingerprint)
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED" } };
-      if (row.deadline !== null && now.getTime() >= row.deadline.getTime()) return { kind: "fail", error: TIMEOUT };
+      if (started.deadline !== null && now.getTime() >= started.deadline.getTime())
+        return {
+          kind: "fail",
+          error: row.deadline_cap !== null && now.getTime() >= row.deadline_cap.getTime() ? TIMEOUT_QUEUED : TIMEOUT,
+        };
       return {
         kind: "run",
         attempt_id: row.id,
@@ -222,7 +236,8 @@ export function createRuntime(deps: RuntimeDeps) {
         game_id: self.game_id,
         request_id: self.request_id,
         created_at_ms: self.created_at.getTime(),
-        deadline_ms: row.deadline === null ? null : row.deadline.getTime(),
+        deadline_ms: started.deadline === null ? null : started.deadline.getTime(),
+        run_seq: started.run_seq,
       };
     });
   }
@@ -446,7 +461,13 @@ export function createRuntime(deps: RuntimeDeps) {
     params: Params,
   ): { readonly ctx: OrchestrationContext<Params>; ended(): Outcome | undefined } {
     const allowed = allowedCodes(type);
-    const parent: ParentAttempt = { job_id: jobId, attempt, type: type.type, deadline_ms: run.deadline_ms };
+    const parent: ParentAttempt = {
+      job_id: jobId,
+      attempt,
+      type: type.type,
+      deadline_ms: run.deadline_ms,
+      run_seq: run.run_seq,
+    };
     let ended: Outcome | undefined;
 
     const end = (outcome: Outcome): never => {

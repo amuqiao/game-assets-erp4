@@ -112,7 +112,7 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 2,
-    now: clock.now,
+    clock,
     ...options.engine,
   });
   engine.register({

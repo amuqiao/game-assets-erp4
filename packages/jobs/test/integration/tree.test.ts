@@ -204,6 +204,9 @@ test("the parent's deadline fails it with JOB_TIMEOUT and ends the children (the
     [{ key: "slow", type: "fixture.gate", params: { gate: "never-4" }, required: true }],
     "fixture.deadline_parent",
   );
+  const slowId = await child(id, "slow");
+  await waitUntil(async () => (await parts.probe.count(slowId, "gate-start")) === 1, 30_000, "the child is running");
+  parts.clock.advance(31_000);
   expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
   // The child inherited the same deadline: it either timed out itself or was closed by its parent, whichever came first.
   const slow = await job(await child(id, "slow"));

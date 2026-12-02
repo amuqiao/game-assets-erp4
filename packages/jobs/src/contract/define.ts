@@ -30,6 +30,11 @@ export interface QueueDeclaration {
   readonly workerConcurrency?: number;
   readonly partitionConcurrency?: number;
   readonly rateLimit?: { readonly limitPerPeriod: number; readonly periodSec: number };
+  /**
+   * How often DBOS looks for work on this queue, at least (DBOS `minPollingIntervalMs`; its default is 1000). Hot queues
+   * set 200 ms so a child starts soon after its submission (ADR-0014 §8, M7).
+   */
+  readonly minPollingIntervalMs?: number;
 }
 
 /**
@@ -46,6 +51,12 @@ export interface MaintenanceScanner {
  * 不计入截止；编排类型不得放在这里（等待子 Job 时会占住一个线程名额）。游戏经 SDK 的 `GAME_QUEUES` 声明同一个名字。
  */
 export const COMPUTE_QUEUE_NAME = "jobs.compute";
+
+/**
+ * 重计算编排的队列（ADR-0015 §3，M7）：只收编排，并发是线程数的 2 倍。编排一开跑就占名额、计时，若几十个编排同时
+ * 开跑而它们的 CPU 子 Job 在 `jobs.compute` 排长队，编排自己会在运行中超时；超出的编排改在根排队阶段等（排队不计时）。
+ */
+export const COMPUTE_ORCHESTRATION_QUEUE_NAME = "jobs.compute_orchestration";
 
 export function defineQueue<const Q extends QueueDeclaration>(queue: Q): Q {
   return queue;

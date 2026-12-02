@@ -133,12 +133,19 @@ test("a cancel during the backoff shows CANCELED at once and no further executio
 
 test("a deadline fails the attempt with JOB_TIMEOUT (retryable), unlike a cancel", async () => {
   const id = await run("fixture.gate_timeout", { gate: "never-timeout" });
-  expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
+  await waitUntil(async () => (await parts.probe.count(id, "gate-start")) === 1, 30_000, "the leaf is running");
+  // The deadline counts from the start of the run: the clock jumps past `timeout_ms` instead of the test waiting.
+  parts.clock.advance(31_000);
+  expect(await wait(id, "FAILED")).toMatchObject({
+    failure: { code: "JOB_TIMEOUT", retryable: true, detail: "运行中超过截止时间" },
+  });
   expect(await parts.probe.count(id, "gate-end")).toBe(0);
 });
 
 test("a leaf whose backoff outlives the deadline does not start again; JOB_TIMEOUT is never retried automatically", async () => {
   const id = await run("fixture.flaky_deadline", { failures: 10 });
+  await waitUntil(async () => (await parts.probe.count(id, "flaky")) === 1, 30_000, "the first execution ran");
+  parts.clock.advance(31_000);
   expect(await wait(id, "FAILED")).toMatchObject({ failure: { code: "JOB_TIMEOUT", retryable: true } });
   // One execution, one backoff past the deadline, then the timeout without executing (and without retrying it).
   expect(await parts.probe.count(id, "flaky")).toBe(1);

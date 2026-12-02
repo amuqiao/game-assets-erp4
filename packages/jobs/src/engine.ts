@@ -34,6 +34,7 @@ import { createRuntime } from "./application/runtime.ts";
 import type { AnyJobType, MaintenanceScanner, QueueDeclaration } from "./contract/define.ts";
 import { fingerprintOf } from "./domain/fingerprint.ts";
 import { descendantTypes, JobRegistryError, registryProblems } from "./domain/registry-check.ts";
+import { type EngineClock, systemClock } from "./infrastructure/clock.ts";
 import { createComputePool } from "./infrastructure/compute.ts";
 import {
   ATTEMPT_WORKFLOW,
@@ -64,11 +65,12 @@ export interface JobEngineOptions {
   readonly computeThreads?: number;
   /** The coarse re-check of a waiting orchestration (ADR-0015 §2: 30 s). */
   readonly recheckMs?: number;
-  /** DBOS queue polling floor; tests lower it. */
+  /** DBOS queue polling floor of every queue, overriding the queues' own; tests lower it (hot queues poll at 200 ms). */
   readonly queuePollingMs?: number;
   /** false leaves out the DBOS minute schedule (tests that call `runMaintenance` and read its report); default true. */
   readonly minuteSchedule?: boolean;
-  readonly now?: () => Date;
+  /** The engine's time and deadline timers; tests move it forward (ADR-0015 §9). Default: the system clock. */
+  readonly clock?: EngineClock;
 }
 
 /**
@@ -200,6 +202,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     queues: [],
     scanners: [],
   };
+  const clock = options.clock ?? systemClock;
   let core: EngineCore | undefined;
   let client: DBOSClient | undefined;
   let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
@@ -244,7 +247,8 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         logger: options.logger,
         audit: options.audit,
         storage: options.storage,
-        now: options.now ?? (() => new Date()),
+        clock,
+        now: () => clock.now(),
         stopping: () => stopping,
         client: () => {
           if (client === undefined)
@@ -325,7 +329,10 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
             ...(queue.workerConcurrency === undefined ? {} : { workerConcurrency: queue.workerConcurrency }),
             ...(queue.partitionConcurrency === undefined ? {} : { partitionConcurrency: queue.partitionConcurrency }),
             ...(queue.rateLimit === undefined ? {} : { rateLimit: queue.rateLimit }),
-            ...(options.queuePollingMs === undefined ? {} : { minPollingIntervalMs: options.queuePollingMs }),
+            // The engine option (tests) overrides every queue; otherwise the queue's own polling floor (hot queues, M7).
+            ...(options.queuePollingMs === undefined && queue.minPollingIntervalMs === undefined
+              ? {}
+              : { minPollingIntervalMs: options.queuePollingMs ?? queue.minPollingIntervalMs }),
             onConflict: "always_update",
           });
         // The only DBOS schedule; no backfill of missed minutes (ADR-0014 §7).

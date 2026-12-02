@@ -477,7 +477,7 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
     [
       "a game job's queue is one the platform offers games",
       (g) => jobs(g, "card.stats", () => ({ queue: "images.generate" })),
-      ['game card-lab job "card.stats": queue must be one of jobs.compute'],
+      ['game card-lab job "card.stats": queue must be one of jobs.compute, jobs.compute_orchestration'],
     ],
     [
       "a composite job is orchestrated",

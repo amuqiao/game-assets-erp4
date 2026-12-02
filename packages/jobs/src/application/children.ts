@@ -4,9 +4,9 @@ import { AppError, newId, savepoint, type Tx } from "@erp4/platform";
 import type { AdmitDecision, AnyJobType, ChildOutcome, InputRef } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
 import { childOutcome } from "../domain/child-outcome.ts";
-import { deadlineOf } from "../domain/deadline.ts";
 import type { StoredError } from "../domain/failure.ts";
 import { fingerprintOf } from "../domain/fingerprint.ts";
+import { dbosPriority } from "../domain/priority.ts";
 import type { JobSignals } from "../infrastructure/signals.ts";
 import * as store from "../infrastructure/store.ts";
 import { prepare, uniqueInputs } from "./admission.ts";
@@ -18,6 +18,8 @@ export interface ParentAttempt {
   readonly attempt: number;
   readonly type: string;
   readonly deadline_ms: number | null;
+  /** The parent attempt's start order: it orders its children in the queues (ADR-0015 §3). */
+  readonly run_seq: number | null;
 }
 
 export type SubmitResult =
@@ -125,15 +127,13 @@ async function submitIn(
     )
       return { kind: "closed" };
     const now = core.now();
-    const deadline = deadlineOf(
-      now,
-      childType.timeout_ms,
-      parent.deadline_ms === null ? null : new Date(parent.deadline_ms),
-    );
+    // The parent's deadline bounds the child's, which only starts counting when the child starts running (ADR-0015 §6).
+    const cap = parent.deadline_ms === null ? null : new Date(parent.deadline_ms);
+    const priority = dbosPriority(self.priority, parent.run_seq);
     const existing = await store.findChild(tx, parent.job_id, request.callKey);
     if (existing === undefined) {
       const decision = await runHook(tx, childType, self, prepared.params, request.callKey);
-      await createChild(core, tx, self, request, prepared, decision, deadline, now);
+      await createChild(core, tx, self, request, prepared, decision, cap, priority, now);
       return { kind: "submitted" };
     }
     // Reuse needs the same submission: an orchestration whose parameters drift is not deterministic.
@@ -153,7 +153,7 @@ async function submitIn(
       job_id: existing.id,
       attempt: existing.current_attempt + 1,
       parent_attempt: parent.attempt,
-      deadline,
+      deadline_cap: cap,
       created_at: now,
     };
     if (
@@ -171,6 +171,7 @@ async function submitIn(
       { id: next.id, jobId: existing.id, number: next.attempt },
       childType,
       prepared.partitionKey,
+      priority,
     );
     return { kind: "submitted" };
   });
@@ -183,7 +184,8 @@ async function createChild(
   request: ChildRequest,
   prepared: ReturnType<typeof prepare>,
   decision: AdmitDecision,
-  deadline: Date | null,
+  cap: Date | null,
+  priority: number,
   now: Date,
 ): Promise<void> {
   const jobId = newId();
@@ -223,11 +225,11 @@ async function createChild(
     job_id: jobId,
     attempt: 1,
     parent_attempt: parent.current_attempt,
-    deadline,
+    deadline_cap: cap,
     created_at: now,
   });
   await store.insertInputs(tx, jobId, uniqueInputs([...request.inputs, ...(decision.inputs ?? [])]));
-  await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey);
+  await enqueueAttempt(core, tx, { id: attemptId, jobId, number: 1 }, prepared.type, prepared.partitionKey, priority);
 }
 
 /**
@@ -300,16 +302,27 @@ export async function awaitChildren(
     return { children: found, pathIds: (await store.readPath(tx, parent.job_id)).map((n) => n.id) };
   });
   const watch = signals.watch([...children.values(), ...pathIds]);
+  // The wait races the parent's deadline on the engine's clock (ADR-0015 §9): the timer ends the wait the moment the
+  // clock reaches it, whether that is real time passing or a test moving the clock forward.
+  const deadline = new AbortController();
+  const timer = parent.deadline_ms === null ? undefined : core.clock.timer(parent.deadline_ms, () => deadline.abort());
+  const wake = AbortSignal.any([signal, deadline.signal]);
   try {
     for (;;) {
       const seen = watch.generation();
       const now = core.now();
       const result = await core.database.transaction((tx) => check(tx, parent, children, now));
       if (result !== null) return result;
-      const untilDeadline = parent.deadline_ms === null ? recheckMs : parent.deadline_ms - core.now().getTime();
-      await watch.changed(seen, Math.max(0, Math.min(recheckMs, untilDeadline)), signal);
+      try {
+        await watch.changed(seen, recheckMs, wake);
+      } catch (error) {
+        // The deadline timer fired (not a cancel): the wait ends as a timeout, as `check` would judge it.
+        if (deadline.signal.aborted && !signal.aborted) return { kind: "timeout" };
+        throw error;
+      }
     }
   } finally {
+    timer?.cancel();
     watch.dispose();
   }
 }
