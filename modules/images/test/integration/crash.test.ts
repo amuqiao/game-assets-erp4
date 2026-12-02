@@ -118,6 +118,7 @@ async function crashAt(
   }
 }
 
+// 放宽超时的理由（ADR-0037 §1）：杀 worker 进程后等第二个 worker 启动并接管（含 30 秒级等待窗口），超出 integration 默认的 60 秒。
 test("step 2: the sender died during the provider call → UNKNOWN, cost PENDING, the root's breaker trips", {
   timeout: 180_000,
 }, async () => {
@@ -134,6 +135,7 @@ test("step 2: the sender died during the provider call → UNKNOWN, cost PENDING
   expect(await providerCalls("paid:after-w2")).toBe(0);
 });
 
+// 放宽超时的理由（ADR-0037 §1）：杀 worker 进程后等第二个 worker 启动并接管（含 30 秒级等待窗口），超出 integration 默认的 60 秒。
 test("step 3: receipt recorded, objects never written → IMAGE_LOST, charged once, no breaker", {
   timeout: 180_000,
 }, async () => {
@@ -151,6 +153,7 @@ test("step 3: receipt recorded, objects never written → IMAGE_LOST, charged on
   expect(await providerCalls("paid:after-w3")).toBe(1);
 });
 
+// 放宽超时的理由（ADR-0037 §1）：杀 worker 进程后等第二个 worker 启动并接管（含 30 秒级等待窗口），超出 integration 默认的 60 秒。
 test("step 4: objects written, not yet RECEIVED → taken over, bought and charged once", {
   timeout: 180_000,
 }, async () => {
@@ -166,6 +169,7 @@ test("step 4: objects written, not yet RECEIVED → taken over, bought and charg
   expect(await providerCalls("paid:w4")).toBe(1);
 });
 
+// 放宽超时的理由（ADR-0037 §1）：杀 worker 进程后等第二个 worker 启动并接管（含 30 秒级等待窗口），超出 integration 默认的 60 秒。
 test("step 5: RECEIVED, success not written → delivered from the ledger, bought and charged once", {
   timeout: 180_000,
 }, async () => {

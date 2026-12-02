@@ -11,6 +11,7 @@ import { readZip } from "./albums-harness.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
 
 const GAME = "bead-bus2";
+// 放宽用例超时的理由（ADR-0037 §1）：出关在真实 worker 里搜索并精测，一个用例要跑几分钟，超出 integration 默认的 60 秒。
 const LONG = 300_000;
 let harness: HostHarness;
 let app: HttpServer;

@@ -1,8 +1,8 @@
 import { defineConfig } from "vitest/config";
 import { testWorkers } from "./tooling/test-workers.ts";
 
-// Node test layers (ADR-0037): each package keeps its tests in test/<layer>/. `pnpm verify` runs contract, unit, http
-// and web; integration, perf and e2e need Docker and run only in `pnpm verify:full`.
+// Node 测试分层（ADR-0037）：各包的测试放在 test/<层>/。`pnpm verify` 跑 contract、unit、http、web；integration 与
+// e2e 需要 Docker，由 `pnpm verify:full` 跑；perf 也需要 Docker，只由 `pnpm perf` 跑。层清单在 tooling/test-layers.ts。
 const layer = (name: string, extra: Record<string, unknown> = {}) => ({
   extends: true as const,
   test: {
@@ -32,11 +32,12 @@ export default defineConfig({
         hookTimeout: 180_000,
         globalSetup: ["packages/testkit/src/global-setup.ts"],
       }),
-      // Performance gates: their own layer, one file at a time, run after integration (never beside it).
+      // 性能门槛（`pnpm perf`）：单独一层，逐个文件串行，独占机器。超时只防挂死（求解器 perf 一组是同步 CPU，要几分钟）；
+      // 耗时目标由用例里的门槛断言表达（ADR-0037 §1、§3）。
       layer("perf", {
         pool: "forks",
         fileParallelism: false,
-        testTimeout: 120_000,
+        testTimeout: 600_000,
         hookTimeout: 180_000,
         globalSetup: ["packages/testkit/src/global-setup.ts"],
       }),

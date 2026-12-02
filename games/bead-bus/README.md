@@ -11,7 +11,7 @@
 | `player/` | 三个试玩器（独立 Vite 根，多入口），只依赖 `@erp4/sdk/play`、本游戏 `src/shared`、`phaser`（类型引用 `@erp4/api-types`） |
 | `src/server/` | PNG 编解码（`@erp4/sdk/png`）、画作候选评估与内容校验、关卡内容与校验、线程池任务与搜索、偏好、曲线、导出器 |
 | `test/unit/` | 单元测试，只靠 SDK 的 `testing` 伪造上下文；compute 在进程内加载真实任务文件执行 |
-| `test/unit/player/` | 试玩器测试：jsdom（适配层、协议、取数）、`Phaser.HEADLESS`（场景）、体积上限；自带 tsconfig（`player/` 不许引用 Node 与测试库） |
+| `test/unit/player/` | 试玩器测试：jsdom（适配层、协议、取数）、`Phaser.HEADLESS`（场景）；体积上限在 `test/integration/player-size.test.ts`（要跑 vite build，归 integration 层）；自带 tsconfig（`player/` 不许引用 Node 与测试库） |
 
 ## 产品
 
@@ -59,7 +59,7 @@
 
 ### 体积
 
-单个入口 = html + 入口脚本 + 它预加载的块（Phaser 单独成块 `phaser-*.js`，两个画布入口共用）。上限写在 `test/unit/player/size.test.ts`，测试用同一份 Vite 配置在临时目录里现构建：
+单个入口 = html + 入口脚本 + 它预加载的块（Phaser 单独成块 `phaser-*.js`，两个画布入口共用）。上限写在 `test/integration/player-size.test.ts`，测试用同一份 Vite 配置在临时目录里现构建：
 
 | 入口 | 实测（raw / gzip） | 上限（raw / gzip） |
 | --- | --- | --- |

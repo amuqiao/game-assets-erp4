@@ -1,0 +1,17 @@
+// 快层（unit、http、contract、web）的测试不许按用例或钩子放宽超时（ADR-0037 §1）：要更长说明放错了层或输入太大。
+// 拦截两种写法：选项对象里的 `timeout`（`test("x", { timeout: 60_000 }, fn)`）与数字型末位参数（`test("x", fn, 60_000)`、
+// `beforeAll(fn, 120_000)`）。`waitFor(..., { timeout })` 之类的断言轮询选项不是用例超时，不在此列。
+language js
+
+or {
+  `$fn($_, $options, $_)` as $call where { $options <: or { `{ $..., timeout: $_, $... }`, `{ $..., hookTimeout: $_, $... }` }, $fn <: or { `test`, `it`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, `test.each($_)`, `it.each($_)`, `test.concurrent`, `test.sequential` } },
+  `$fn($_, $options)` as $call where { $options <: or { `{ $..., timeout: $_, $... }`, `{ $..., hookTimeout: $_, $... }` }, $fn <: or { `test`, `it`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, `test.each($_)`, `it.each($_)`, `test.concurrent`, `test.sequential` } },
+  `$fn($_, $_, $n)` as $call where { $n <: r"[0-9][0-9_.]*", $fn <: or { `test`, `it`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, `test.each($_)`, `it.each($_)`, `test.concurrent`, `test.sequential` } },
+  `$fn($_, $n)` as $call where { $n <: r"[0-9][0-9_.]*", $fn <: or { `test`, `it`, `describe`, `beforeAll`, `beforeEach`, `afterAll`, `afterEach`, `test.each($_)`, `it.each($_)`, `test.concurrent`, `test.sequential` } }
+} where {
+  register_diagnostic(
+    span = $call,
+    message = "Per-test timeouts are not allowed in fast layers (ADR-0037 §1): move the test to integration or inject smaller inputs.",
+    severity = "error"
+  )
+}
