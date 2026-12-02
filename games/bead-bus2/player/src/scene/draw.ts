@@ -4,6 +4,7 @@ import type Phaser from "phaser";
 import {
   ART,
   CAR_HALF,
+  type CarView,
   cellCentre,
   cellSize,
   DOCK_RECTS,
@@ -23,6 +24,12 @@ const INK = 0x1f2937;
 const FAINT = 0xe5e7eb;
 const SLOT = 0x9ca3af;
 const SILHOUETTE = 0xcbd5e1;
+// 机制的占位图形（Q12-2，美术定稿另议）：浅蓝冰壳、粗链、灰色神秘车、深色拱形遮罩。
+const ICE = 0xbfdbfe;
+const ICE_EDGE = 0x60a5fa;
+const CHAIN = 0x4b5563;
+const MYSTERY = 0x6b7280;
+const MASK = 0x374151;
 const PRIMARY = 0x1677ff;
 const DANGER = "#cf1322";
 
@@ -64,8 +71,8 @@ export class Labels {
 
 /**
  * 三层，从下到上：棋盘（顶栏、画作、车位、车）与它的文字；界面（在途豆子、道具栏、任选描边）与它的文字；浮窗与它的
- * 文字。一帧最多用到的文字：棋盘层顶栏 3、车位 5、车 ≤ 6 列 × 4 排 + 停靠与驶入 12（每车至多 2 行）；界面层道具 6、
- * 反馈 1；浮窗 4。
+ * 文字。一帧最多用到的文字：棋盘层顶栏 3、车位 5、车 ≤ 6 列 × 4 排 × 2（座位或问号，加冰冻数字）+ 停靠与驶入 12
+ * （每车至多 2 行）；界面层道具 6、反馈 1；浮窗 4。
  */
 const LAYERS = { board: { depth: 0, labels: 80 }, ui: { depth: 10, labels: 8 }, popup: { depth: 20, labels: 6 } };
 type Layer = keyof typeof LAYERS;
@@ -199,14 +206,62 @@ export class Painter {
       const left = c.seats - (p.boarded.get(id) ?? 0);
       if (left > 0) this.text(box.x + box.w / 2, box.y + box.h / 2, String(left), 18);
     }
-    // 列中的车：照常画；任选模式里可选的后排车描蓝边。
-    for (const box of queueCars(game)) {
-      const view = s.view(box.id);
-      const refusal = game.tapRefusal(box.id);
-      this.rect(this.g, box, view === null ? SILHOUETTE : this.color(view.color), 1, 8);
-      if (game.state === "pick" && s.isSelectableBack(box.id) && refusal === null)
+    // 列中的车：按呈现（剪影、问号、遮罩、冰冻、双车）画；任选模式里可选的后排车描蓝边。
+    const boxes = queueCars(game);
+    for (const box of boxes) {
+      const view = s.display(box.id);
+      this.queueCar(box, view);
+      if (game.state === "pick" && s.isSelectableBack(box.id) && game.tapRefusal(box.id) === null)
         this.outline(this.overlay, box, PRIMARY, 3, 8);
-      if (view !== null) this.text(box.x + box.w / 2, box.y + box.h / 2, String(view.seats), 18);
+    }
+    // 双车的链子画在两辆车之上：两辆都露出时由左边那辆画一条连到另一辆；另一辆看不见时只朝它的一侧露一小截。
+    const k = this.k;
+    for (const box of boxes) {
+      const view = s.display(box.id);
+      if (view.kind !== "car" || view.pair === null) continue;
+      const mate = boxes.find((other) => other.id === view.pair?.partner);
+      const centre = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+      this.g.lineStyle(6 * k, CHAIN, 1);
+      if (mate !== undefined) {
+        if (view.pair.side === "right")
+          this.g.lineBetween((box.x + box.w) * k, centre.y * k, mate.x * k, (mate.y + mate.h / 2) * k);
+      } else {
+        const edge = centre.x + (view.pair.side === "left" ? -1 : 1) * (box.w / 2);
+        this.g.lineBetween(edge * k, centre.y * k, (edge + (view.pair.side === "left" ? -10 : 10)) * k, centre.y * k);
+      }
+    }
+  }
+
+  /** 列中一辆车：剪影；灰车 +「?」；拱形遮罩 + 本列数字；冰壳 + 剩余数；普通车。 */
+  private queueCar(box: Rect, view: CarView): void {
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const k = this.k;
+    switch (view.kind) {
+      case "silhouette":
+        this.rect(this.g, box, SILHOUETTE, 1, 8);
+        return;
+      case "mystery":
+        this.rect(this.g, box, MYSTERY, 1, 8);
+        this.text(cx, cy, "?", 22);
+        return;
+      case "tunnel":
+        this.g.fillStyle(MASK, 1).fillRoundedRect(box.x * k, box.y * k, box.w * k, box.h * k, {
+          tl: (box.w / 2) * k,
+          tr: (box.w / 2) * k,
+          bl: 4 * k,
+          br: 4 * k,
+        });
+        this.text(cx, cy + 6, String(view.number), 18);
+        return;
+      case "car":
+        this.rect(this.g, box, this.color(view.color), 1, 8);
+        this.text(cx, cy, String(view.seats), 18);
+        if (view.freeze > 0) {
+          this.rect(this.g, box, ICE, 0.6, 8);
+          this.outline(this.g, box, ICE_EDGE, 2.5, 8);
+          this.text(box.x + 10, box.y + 9, String(view.freeze), 13, "#1e3a8a");
+        }
     }
   }
 

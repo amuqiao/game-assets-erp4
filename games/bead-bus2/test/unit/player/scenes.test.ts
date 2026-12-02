@@ -10,7 +10,8 @@ import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
 import { queueCars } from "../../../player/src/targets.ts";
 import { type GameEvent, type Level, PALETTE, TOOL_RECTS } from "../../../src/shared/index.ts";
-import { showcase } from "./support/levels.ts";
+import { level as testLevel } from "../support/levels.ts";
+import { levelText, mechanismLevel, showcase } from "./support/levels.ts";
 
 const { level } = showcase();
 let game: Phaser.Game | null = null;
@@ -85,7 +86,9 @@ describe("level play", () => {
 
   test("reports level_started and shows the five open docks, none locked", async () => {
     const { scene, events } = await play();
-    expect(events).toEqual([{ name: "level_started", data: { cars: 11, columns: 3, width: 7, height: 10 } }]);
+    expect(events).toEqual([
+      { name: "level_started", data: { cars: 11, columns: 3, width: 7, height: 10, mechanisms: 0 } },
+    ]);
     expect(texts(scene)).toContain("本关可用车位 5");
     expect(texts(scene).filter((t) => t === "锁")).toHaveLength(0);
     expect(scene.play.session.open).toEqual([true, true, true, true, true, false]);
@@ -98,7 +101,7 @@ describe("level play", () => {
     expect(scene.play.session.dispatched).toBe(0);
     run(scene, 0, 50);
     expect(scene.play.session.dispatched).toBe(1);
-    expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_id: id, dispatched: 1, cars: 11 } });
+    expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_ids: [id], dispatched: 1, cars: 11 } });
   });
 
   test("with all five docks held by waiting cars a tap says there is no free dock", async () => {
@@ -158,6 +161,55 @@ describe("level play", () => {
     run(scene, time, 50);
     expect(scene.play.state).toBe("playing");
     expect(scene.play.session.dispatched).toBe(0);
+  });
+});
+
+describe("mechanisms in the player", () => {
+  test("the board shows the question mark, the freeze number and the tunnel mask; a pair goes out together on one tap", async () => {
+    const events: GameEvent[] = [];
+    const { level: lv } = mechanismLevel();
+    const scene = await boot(PlayScene, "level-play", { level: lv, onEvent: (e: GameEvent) => events.push(e) });
+    expect(events[0]).toMatchObject({ name: "level_started", data: { cars: 8, mechanisms: 5 } });
+    const shown = texts(scene);
+    expect(shown).toContain("?");
+    expect(shown).toContain("2");
+    const box = queueCars(scene.play).find((b) => b.id === "2-0");
+    if (box === undefined) throw new Error("the pair car is not drawn");
+    scene.tapAt((box.x + box.w / 2) * RENDER_SCALE, (box.y + box.h / 2) * RENDER_SCALE);
+    run(scene, 0, 50);
+    expect(scene.play.session.dispatched).toBe(2);
+    expect(events.at(-1)).toEqual({
+      name: "car_dispatched",
+      data: { car_ids: ["2-0", "3-0"], dispatched: 2, cars: 8 },
+    });
+  });
+
+  test("a tap on a frozen front car shows why it cannot go, and it goes once the count is reached", async () => {
+    const read = levelText(testLevel(["abc"], [["a1", "c1"], ["b1f2"]]));
+    if (read === null) throw new Error("fixture is not solvable");
+    const scene = await boot(PlayScene, "level-play", { level: read.level, onEvent: () => undefined });
+    const box = queueCars(scene.play).find((b) => b.id === "1-0");
+    if (box === undefined) throw new Error("the frozen car is not drawn");
+    scene.tapAt((box.x + box.w / 2) * RENDER_SCALE, (box.y + box.h / 2) * RENDER_SCALE);
+    let time = run(scene, 0, 50);
+    expect(scene.play.feedback).toMatchObject({ kind: "rejected", reason: "frozen", carId: "1-0" });
+    expect(texts(scene)).toContain("还冻着，再发几辆车才解冻");
+    for (const id of ["0-0", "0-1"]) {
+      for (let i = 0; i < 100 && scene.play.tapRefusal(id) !== null; i++) time = run(scene, time, 100);
+      scene.play.send({ k: "tapCar", id });
+      time = run(scene, time, 50);
+    }
+    expect(scene.play.tapRefusal("1-0")).toBeNull();
+  });
+
+  test("the preview demonstrates a witness that dispatches a pair in one step", async () => {
+    const { level: lv } = mechanismLevel();
+    const scene = await boot(PreviewScene, "level-preview", { level: lv, onDrawn: () => undefined });
+    let time = 0;
+    for (let i = 0; i < 400 && scene.play.state !== "won"; i++) time = run(scene, time, 1000);
+    expect(scene.play.state).toBe("won");
+    expect(scene.play.session.dispatched).toBe(8);
+    expect(scene.play.session.dispatchSteps).toBe(lv.witness.length);
   });
 });
 
