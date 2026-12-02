@@ -26,6 +26,8 @@ export interface Probe {
   events(jobId?: string): Promise<FixtureEvent[]>;
   count(jobId: string, kind: string): Promise<number>;
   openGate(name: string): Promise<void>;
+  /** Whether the gate is open now (no waiting). */
+  isGateOpen(name: string): Promise<boolean>;
   /** Resolves once the gate is open; rejects when `signal` aborts. */
   waitGate(name: string, signal: AbortSignal): Promise<void>;
   close(): Promise<void>;
@@ -59,6 +61,10 @@ export function createProbe(databaseUrl: string): Probe {
     },
     async openGate(name) {
       await pool.query("INSERT INTO fixture.gates (name) VALUES ($1) ON CONFLICT DO NOTHING", [name]);
+    },
+    async isGateOpen(name) {
+      const { rows } = await pool.query("SELECT 1 FROM fixture.gates WHERE name = $1", [name]);
+      return rows.length > 0;
     },
     async waitGate(name, signal) {
       for (;;) {

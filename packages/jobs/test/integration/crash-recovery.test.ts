@@ -37,11 +37,10 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-const SLOW_MS = 8_000;
-const compute = (key: string, ms: number, value: number) => ({
+const compute = (key: string, ms: number, value: number, hold?: string) => ({
   key,
   type: "fixture.compute",
-  params: { ms, value },
+  params: hold === undefined ? { ms, value } : { ms, value, hold },
   required: true,
 });
 const submitParent = async (children: readonly unknown[]) =>
@@ -90,8 +89,15 @@ async function expectRecovered(rootId: string, expected: ReturnType<typeof outco
 
 /** Starts the tree on worker one, waits until the slow leaf computes, ends worker one with `how`, recovers on two. */
 async function interruptedCompute(how: "crash" | "stop"): Promise<void> {
-  const children = [compute("a", 100, 1), compute("b", 100, 2), compute("slow", SLOW_MS, 3)];
-  const expected = await control(children);
+  // slow 在 hold 门打开前一直算，只有打断才会结束；对照运行用已打开的门，结果相同。
+  const hold = `recovery-slow-${how}`;
+  await parts.probe.openGate(`${hold}-control`);
+  const expected = await control([
+    compute("a", 100, 1),
+    compute("b", 100, 2),
+    compute("slow", 100, 3, `${hold}-control`),
+  ]);
+  const children = [compute("a", 100, 1), compute("b", 100, 2), compute("slow", 100, 3, hold)];
 
   const first = await startWorkerProcess(testDb.url, { storage: parts.storageOptions });
   const rootId = await submitParent(children);
@@ -111,6 +117,7 @@ async function interruptedCompute(how: "crash" | "stop"): Promise<void> {
     "the quick leaves succeeded",
   );
   await (how === "crash" ? first.crash() : first.stop());
+  await parts.probe.openGate(hold);
 
   const second = await startWorkerProcess(testDb.url, { storage: parts.storageOptions });
   try {

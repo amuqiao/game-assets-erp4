@@ -206,18 +206,24 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     timeout_ms: 30_000,
   });
 
+  /** `fixture.compute` 在 hold 门关闭时的计算时长：远长于任何测试等待，只会被打断。 */
+  const HELD_COMPUTE_MS = 10 * 60_000;
+
   const compute = defineJob({
     ...leaf,
     ...version,
     type: "fixture.compute",
     title: "夹具：线程池计算",
-    description: "Runs a slow task on the thread pool.",
-    params: z.strictObject({ ms: z.int().min(0), value: z.int() }),
+    description:
+      "Runs a slow task on the thread pool; with `hold`, computes until stopped while that gate is closed (same result).",
+    params: z.strictObject({ ms: z.int().min(0), value: z.int(), hold: z.string().optional() }),
     result: Value,
     errors: [],
     async execute(ctx, params) {
       await probe.record(ctx.job_id, ctx.attempt, "compute-start");
-      const out = await ctx.compute(SLOW_DOUBLE, params);
+      // 门未开时这次计算长到足以被测试打断（不靠真实时间赛跑）；门开后按 `ms` 算，结果不变。
+      const held = params.hold !== undefined && !(await probe.isGateOpen(params.hold));
+      const out = await ctx.compute(SLOW_DOUBLE, { ms: held ? HELD_COMPUTE_MS : params.ms, value: params.value });
       await probe.record(ctx.job_id, ctx.attempt, "compute-end");
       return out;
     },
