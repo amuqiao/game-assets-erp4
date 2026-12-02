@@ -240,7 +240,7 @@ describe("jobs", () => {
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, false, 60 * MINUTE],
-      ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
+      ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 10 * MINUTE],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.levels_make", "BATCH", null, "PUBLIC", null, false, null],
     ]);
