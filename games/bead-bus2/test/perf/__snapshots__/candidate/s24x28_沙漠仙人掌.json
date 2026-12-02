@@ -1,0 +1,45 @@
+{
+  "artwork": "s24x28_沙漠仙人掌.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 0,
+    "starts": 2,
+    "evaluations": 8,
+    "extra_tests": 0,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 3481,
+      "visits": 8960
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 0,
+      "replayed": 8,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "f014a620030dad9b60dfb019e2edf2b181ad4e8475b35a961f235e41e7fdf3f1"
+}

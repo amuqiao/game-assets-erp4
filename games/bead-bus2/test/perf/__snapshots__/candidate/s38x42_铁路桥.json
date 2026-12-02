@@ -1,0 +1,45 @@
+{
+  "artwork": "s38x42_铁路桥.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 0,
+    "starts": 2,
+    "evaluations": 8,
+    "extra_tests": 0,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 0,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 9086,
+      "visits": 12470
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 0,
+      "replayed": 8,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "4c0df917666341c98b33b0a77fd64fe5a1552ab413e2a6c4175d8323dea7247b"
+}

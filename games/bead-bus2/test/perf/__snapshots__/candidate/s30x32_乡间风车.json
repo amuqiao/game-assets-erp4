@@ -1,0 +1,45 @@
+{
+  "artwork": "s30x32_乡间风车.png",
+  "config": {
+    "stop": {
+      "evaluations": 8,
+      "patience": 4
+    },
+    "games": {
+      "quick": 32,
+      "extra": 64
+    }
+  },
+  "build": {
+    "status": "BUILT",
+    "start": 1,
+    "starts": 2,
+    "evaluations": 8,
+    "extra_tests": 0,
+    "hard_ends": 0,
+    "reached": false,
+    "retractions": {
+      "crossed": 0,
+      "loss_up": 1,
+      "constraint": 0,
+      "unsolvable": 0,
+      "budget_exhausted": 0
+    },
+    "cache": {
+      "misses": 6012,
+      "visits": 8586
+    },
+    "dock_checks": {
+      "budget": 0,
+      "solved": 2,
+      "replayed": 6,
+      "infeasible": 0
+    }
+  },
+  "measure": {
+    "status": "SOLVED",
+    "exact": true
+  },
+  "unknown": 0,
+  "content_sha256": "9787a591068751610207d594596891718dd66b78f6a9d08a5dc019941138c4ea"
+}
