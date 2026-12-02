@@ -1,6 +1,6 @@
 # B2-0010：生产编排
 
-- 状态：草稿 v2（P1 已实现 Job 树、波、精测、挑选与报告；出关链路组件化（§2–§4，R47）待实现，见文档首页「实现计划」）
+- 状态：草稿 v2（P1 已实现 Job 树、波、精测、挑选与报告；出关链路组件化（§2–§4，R47）已实现，行为对照见 [RS-10](../research/RS-10-level-pipeline-refactor.md)）
 - 日期：2026-12-02
 
 ## 结论
@@ -324,7 +324,7 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 
 ## 实施记录
 
-代码：`src/server/make/`（`admit.ts` 准入、`config.ts` 生效配置、`unreachable.ts` 不可达策略、`children.ts` 两种子 Job 的执行体、`pick.ts` 精测选择与挑选、`report.ts` 报告、`run.ts` 编排根），Job 合同在 `src/server/job-schemas.ts`，声明在 `module.ts`。组件化重构后各登记表的位置见文档首页「实现计划」。
+代码：`src/server/make/`（`admit.ts` 准入、`config.ts` 生效配置、`unreachable.ts` 不可达策略、`children.ts` 两种子 Job 的执行体、`pick.ts` 精测选择与挑选、`report.ts` 报告、`run.ts` 编排根），Job 合同在 `src/server/job-schemas.ts`，声明在 `module.ts`。登记表：`src/shared/registry.ts`（统一形态与 `SKELETON_VERSION`）、`src/shared/difficulty/`（`DIFFICULTY_MODELS`）、`src/shared/layouts/registry.ts`（`LAYOUTS`）、`src/shared/harden/search.ts`（`SEARCH_STRATEGIES`）、`src/server/make/unreachable.ts`（`UNREACHABLE_POLICIES`）；骨架的硬约束在 `src/shared/harden/constraints.ts`。
 
 - **Job 树**：`level_make`（run）→ step `admit` → 子 Job `build:<i>`（`level_build`，exec，INTERNAL，`jobs.compute`，必需）× 候选数，按波提交 → 子 Job `measure:<i>`（`level_measure`，同上）→ step `pick` → step `fallback` → step `emit`（落件：读回自检、属性、报告；step 结果可 JSON，字节在 step 外转换）。`levels_make`（BATCH）每条一个 `level_make`。
 - **每波并发**：每波至多 8 个 `level_build`（`WAVE_SIZE = 8`；最后一波按剩余候选数），一波全部提交后一起等；同一波的子 Job 在 `jobs.compute` 上按线程池并行，每个子 Job 只跑一个 `ctx.compute` 任务。波边界判停，结果与线程数无关。

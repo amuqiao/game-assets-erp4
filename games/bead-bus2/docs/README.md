@@ -110,6 +110,8 @@
 
 **出关链路组件化重构（R47，插在 P2 之前）**：把出关链路改成「固定骨架 + 四个登记组件（难度模型、排布、加难选择、不可达策略）+ 准入冻结配置」（[B2-0010](adr/0010-production-orchestration.md) §2–§4），难度模型组件化（[B2-0008](adr/0008-metrics-and-specs.md) §7），规格与配置分开。**默认行为不变**：`l2` 与全部默认组件、骨架的数值、随机数消耗与子流名都与现行实现相同。先在 c0c3b14 上跑重构基线并归档，再按 [B2-0014](adr/0014-testsets-benchmark-calibration.md) §1.1 的十步实现；验收：基线「必须一致」各字段逐例相同、受影响测试与合格测试通过、`pnpm test:affected` 通过。
 
+**进度：已完成**（分支 `level-make-components`）。基线与重构后 31 例必须一致字段逐例相同，见 [RS-10](research/RS-10-level-pipeline-refactor.md)。下表各项都已按清单改完；与清单写法不同处：目标点函数名为 `drawTarget`（返回单个目标点）；`level_make` 新增 `fallback` 步（只在全部未命中时执行）；属性 `layout` 的 ENUM 值也改由 `LAYOUTS` 生成；精测结果线上形态仍用 `readings.l1` / `readings.l2` 两个字段名（分别是同族玩家与模型玩家），未改名。
+
 代码影响清单（`games/bead-bus2/` 与平台测试里按引用计的文件数，实现时逐个改，不留兼容；开发库的 bead-bus2 关卡属性改名后清库重建，清库须用户同意）：
 
 | 改动 | 涉及 |
@@ -122,7 +124,7 @@
 | Job 参数 `player` / `sampling` / `search` / `on_unreachable` 合并为 `config`（组件槽 `layout`、`search`、`unreachable` 写出即 `name` 必填；参数组 `stop`、`games`）；`levels_make` 去掉 `on_unreachable`；`resolveMakeConfig` 改为产出生效配置（含骨架版本、规格的难度模型与约束） | `job-schemas.ts`、`make/` 4–5 个文件、集成测试 |
 | 子 Job 参数：难度模型只带 `{ name, version, quick, extra }`（measure 只带名与版本），定义从登记表取；入口不核对版本；命中改由根 Job 按 `model.tiers` 判 | `children.ts`、`job-schemas.ts`、`pick.ts` |
 | 规格键改名：`targets.l2_win_rate` → `difficulty: { model, tier }`；删 `structure.layout`（移到配置 `layout`）、`on_unreachable`（移到配置 `unreachable`）、`tolerance`（归难度模型）；`by_size` 只能改 `difficulty.tier`；`checkSpec` 新增 `SPEC_MODEL_UNKNOWN`、`SPEC_TIER_UNKNOWN`，删区间与容差相关问题码；预设改为引用 `l2` 的档位；`spec_digest` 改为对生效规格（模型名、版本、档位区间、ε）求摘要 | `spec/` 全部、`server/spec.ts`、预设与测试，约 14 个文件 |
-| 子流名 `target:l2_win_rate` 保持原字符串（不随规格键改名），`drawTargets` 的返回值改为单个目标点 | `spec/draw.ts`、`spec/streams.ts` 及测试 |
+| 子流名 `target:l2_win_rate` 保持原字符串（不随规格键改名），`drawTargets` 改为 `drawTarget`，返回单个目标点 | `spec/draw.ts`、`spec/streams.ts` 及测试 |
 | 属性改名与新增：`l2_win_rate` → `win_rate`、`l2_games` → `win_games`，新增 ENUM `difficulty_model`（值由登记表生成）与 INTEGER `difficulty_model_version`；`summary_attributes`、导出与种子同步 | 约 21 个文件 |
 | 阶梯按难度模型分组：`tiers.ts` 每组条件加 `difficulty_model = l2`，阈值从模型档位推出；`TierCondition` 的 EQ 值扩到字符串 | `tiers.ts`、`module.ts` 与测试 |
 | 不可达策略只登记 `nearest`：删 `reject` / `downgrade` 的未实现条目、`SPEC_POLICY_NOT_IMPLEMENTED` 与对应测试；说明文案用模型中文名 | 约 6 个文件 |

@@ -1,6 +1,6 @@
 # B2-0003：关卡数据结构与获胜见证
 
-- 状态：草稿 v2（难度属性 `win_rate`、`difficulty_model` 按 R47，待实现）
+- 状态：草稿 v2（难度属性 `win_rate`、`difficulty_model` 按 R47，已实现）
 - 日期：2026-12-02
 
 ## 结论

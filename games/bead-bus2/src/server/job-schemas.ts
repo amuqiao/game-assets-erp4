@@ -121,7 +121,7 @@ export const BATCH_ENTRIES_MAX = 8;
 const artworkParam = itemRef("artwork").meta({ title: "画作" });
 const specParam = SpecArg.meta({
   title: "难度规格",
-  description: "选择轻松、常规、难或自定义规格；三档预设在 17×18 均按入门要求生产，正式 L2 胜率决定是否命中",
+  description: "选择轻松、常规、难或自定义规格；三档预设在 17×18 均按入门要求生产，难度模型的精测胜率决定是否命中",
 });
 const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
   title: "候选数",
@@ -304,7 +304,7 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
           .max(LEVEL_LIMITS.columns.max - 1),
       )
       .min(1),
-    /** 快档 L2（g = 0..n−1）与加测（g = 64..255，到达时才有）。 */
+    /** 快测（g = 0..n−1）与加测（随后 extra 局，到达时才有）。 */
     quick: WinCountWire,
     extra: WinCountWire.nullable(),
     /** 可靠损失（加测过用加测，否则快档）与方向。 */

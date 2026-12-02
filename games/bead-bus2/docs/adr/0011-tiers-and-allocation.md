@@ -1,6 +1,6 @@
 # B2-0011：产品档位与册位分配
 
-- 状态：草稿 v2（已实现：默认阶梯 `src/shared/tiers.ts`（按 R37 用难度模型胜率；按模型分组的阶梯按 R47，待实现）、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`）
+- 状态：草稿 v2（已实现：默认阶梯 `src/shared/tiers.ts`（按 R37 用难度模型胜率；按模型分组的阶梯按 R47，已实现）、曲线 `src/shared/curve.ts` 与平台声明 `src/server/curve.ts`）
 - 日期：2026-12-01
 
 ## 结论

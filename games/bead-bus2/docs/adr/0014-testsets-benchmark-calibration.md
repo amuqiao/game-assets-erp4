@@ -1,6 +1,6 @@
 # B2-0014：测试集、基准与校准
 
-- 状态：草稿 v2（测试集换为 testset-v3；按难度模型目标出关的验收、目标区间的取法与 6 关排除式检查按 R37、R38、R42；组件合格测试按 R47，待实现）
+- 状态：草稿 v2（测试集换为 testset-v3；按难度模型目标出关的验收、目标区间的取法与 6 关排除式检查按 R37、R38、R42；组件合格测试按 R47，已实现：`test/unit/conformance.test.ts`、`pipeline-golden.test.ts`、`skeleton.test.ts`、`constraints.test.ts`、`level-report.test.ts`）
 - 日期：2026-12-02
 
 ## 结论
