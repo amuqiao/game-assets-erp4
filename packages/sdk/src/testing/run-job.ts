@@ -78,6 +78,12 @@ export interface RunJobOptions {
   readonly observe?: {
     readonly submitted?: (call: ChildCall) => void;
     readonly computed?: (info: ComputeInfo) => void;
+    /** 子 Job 开始结算（真实执行或替身）与结束（结局，或抛出的非 `GameFailure` 错误），按执行顺序；用来计时。 */
+    readonly childStarted?: (call: ChildCall) => void;
+    readonly childEnded?: (
+      call: ChildCall,
+      end: { readonly outcome: ChildOutcome } | { readonly error: unknown },
+    ) => void;
   };
 }
 
@@ -294,6 +300,18 @@ async function execute(
 }
 
 async function settleChild(state: RunState, call: ChildCall): Promise<ChildOutcome> {
+  state.options.observe?.childStarted?.(call);
+  try {
+    const outcome = await settleChildOutcome(state, call);
+    state.options.observe?.childEnded?.(call, { outcome });
+    return outcome;
+  } catch (error) {
+    state.options.observe?.childEnded?.(call, { error });
+    throw error;
+  }
+}
+
+async function settleChildOutcome(state: RunState, call: ChildCall): Promise<ChildOutcome> {
   const job_id = `child:${call.path}`;
   const table = state.options.overrides;
   const override = typeof table === "function" ? table(call) : table?.[call.path];

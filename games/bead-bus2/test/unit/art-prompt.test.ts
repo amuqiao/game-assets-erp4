@@ -356,10 +356,15 @@ describe("art_generate with llm_expand", () => {
     expect(section).toMatchObject({
       blocks: expect.arrayContaining([
         { kind: "METRIC", label: "策略", value: `llm_expand v${LLM_EXPAND_VERSION}` },
-        { kind: "LIST", title: "expand_1 扩写 JSON", entries: [JSON.stringify(S17_PLAN)] },
+        { kind: "LIST", title: "expand_1 扩写 JSON", entries: [expect.any(String)] },
         { kind: "LIST", title: "最终提示词", entries: [prompt] },
       ]),
     });
+    // 子结果存过 jsonb，键序是 jsonb 的（先短后长）：报告里的扩写 JSON 内容相同，键序不比。
+    const expanded = (section as unknown as { blocks: { title?: string; entries?: string[] }[] }).blocks.find(
+      (b) => b.title === "expand_1 扩写 JSON",
+    );
+    expect(JSON.parse(expanded?.entries?.[0] ?? "null")).toEqual(S17_PLAN);
   });
 
   test("expand_1 not valid → expand_2 with the reasons → success; unusable output counts as not valid", async () => {
