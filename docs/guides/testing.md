@@ -52,7 +52,7 @@
 
 - 单层或单文件：`pnpm exec vitest run --project <层> [文件]...`。
 - 几个测试运行同时占用本机（并行 worktree）时，用 `TEST_WORKERS` 降低每次 vitest 的 worker 数（整数，或核数百分比如 `25%`；默认 `50%`），例如 `TEST_WORKERS=2 pnpm test:affected`；类型检查是增量的（`*.tsbuildinfo`，不入库），包间最多 6 个并发。
-- 不要同时跑多个重型运行：`verify:full`、`pnpm perf`、并行 worktree 的 integration 互相抢 CPU 与 Docker，数值失真、偶发超时。perf 尤其要独占机器：`pnpm perf` 起容器前等 1 分钟负载降到 1.5 以下（最多 300 秒，超时退出 1），按 CPU 秒判门槛的用例开跑前同样等待（B2-0014 §4）。
+- 不要同时跑多个重型运行：`verify:full`、`pnpm perf`、并行 worktree 的 integration 互相抢 CPU 与 Docker，数值失真、偶发超时。perf 尤其要独占机器：`pnpm perf` 起容器前等 1 分钟负载降到 3 以下（最多 300 秒，超时退出 1），按 CPU 秒判门槛的用例开跑前同样等待（B2-0014 §4）。
 
 ## 验收证明
 

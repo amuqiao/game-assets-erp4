@@ -114,7 +114,7 @@ export async function runCandidate(artwork: string, config?: Record<string, unkn
 }
 
 /** 负载守卫的上限（1 分钟平均负载）与最长等待（B2-0014 §4）。 */
-export const IDLE_LOAD = 1.5;
+export const IDLE_LOAD = 3;
 export const IDLE_WAIT_MS = 300_000;
 
 /**
