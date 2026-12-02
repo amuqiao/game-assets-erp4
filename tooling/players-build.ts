@@ -1,9 +1,11 @@
 // `pnpm players:build [--watch]` (ADR-0029 §1, ADR-0038 §1): builds every game's player (a game with
 // `player/vite.config.ts`) into `games/<game>/dist/player/` with the game's own Vite, refuses symbolic links in the
 // output (static hosting would follow them), and writes the digests of the sources it was built from next to the
-// output, so the api can refuse a stale build. `--watch` (PM2 in development) rebuilds on change and rewrites the
-// digests after every build. Without any player it reports so and exits 0.
-import { existsSync, lstatSync, readdirSync, writeFileSync } from "node:fs";
+// output, so the api can refuse a stale build. `--watch` (PM2 in development) does not build at start (`./run.sh up`
+// already did, and a first build empties the output while the api checks it at startup, ADR-0038 §2); it rebuilds when
+// a file the digests cover changes and rewrites the digests after every build. Without any player it reports so and
+// exits 0.
+import { existsSync, lstatSync, readdirSync, watch, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,9 +45,6 @@ export function finishBuild(game: PlayerGame): void {
   writeFileSync(join(outDir, PLAYER_BUILD.manifest), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-interface ViteWatcher {
-  on(event: "event", listener: (event: { code: string; error?: unknown }) => void): void;
-}
 interface Vite {
   build(config: Record<string, unknown>): Promise<unknown>;
 }
@@ -62,31 +61,76 @@ async function viteOf(game: PlayerGame): Promise<Vite> {
   return (await import(pathToFileURL(entry).href)) as Vite;
 }
 
-async function buildPlayer(game: PlayerGame, watch: boolean): Promise<void> {
+async function buildPlayer(game: PlayerGame): Promise<void> {
   const vite = await viteOf(game);
-  const result = await vite.build({
+  await vite.build({
     configFile: join(game.dir, PLAYER_BUILD.config),
     root: join(game.dir, "player"),
     base: "./",
     logLevel: "warn",
-    build: { outDir: join(game.dir, PLAYER_BUILD.outDir), emptyOutDir: true, watch: watch ? {} : null },
+    build: { outDir: join(game.dir, PLAYER_BUILD.outDir), emptyOutDir: true },
   });
-  if (!watch) {
-    finishBuild(game);
-    return;
+  finishBuild(game);
+}
+
+/**
+ * Runs `build` for a trigger, one at a time: a trigger during a build is remembered and answered by one more build
+ * after it (several changes while building cost one rebuild, none is lost).
+ */
+export function serialized(build: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  let again = false;
+  const trigger = async (): Promise<void> => {
+    if (running !== undefined) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false;
+          await build();
+        } while (again);
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
+  };
+  return trigger;
+}
+
+/** Rebuilds a game's player when a file under the digested sources changes; a failed build is reported and waits for the next change. */
+function watchPlayer(game: PlayerGame): void {
+  const rebuild = serialized(async () => {
+    try {
+      await buildPlayer(game);
+      process.stdout.write(`players:build: ${game.name} rebuilt\n`);
+    } catch (error) {
+      process.stderr.write(`${game.name}: player build failed: ${String(error)}\n`);
+    }
+  });
+  let timer: NodeJS.Timeout | undefined;
+  for (const source of PLAYER_BUILD.sources) {
+    const dir = join(game.dir, source);
+    if (!existsSync(dir)) continue;
+    watch(dir, { recursive: true }, () => {
+      // An editor saves in bursts; one build per quiet 200 ms.
+      clearTimeout(timer);
+      timer = setTimeout(() => void rebuild(), 200);
+    });
   }
-  (result as ViteWatcher).on("event", (event) => {
-    if (event.code === "END") finishBuild(game);
-    if (event.code === "ERROR") process.stderr.write(`${game.name}: player build failed: ${String(event.error)}\n`);
-  });
 }
 
 if (import.meta.main) {
-  const watch = process.argv.includes("--watch");
+  const watching = process.argv.includes("--watch");
   const games = playerGames(new URL("../games/", import.meta.url).pathname);
   if (games.length === 0) process.stdout.write("players:build: no game has a player to build\n");
   for (const game of games) {
-    await buildPlayer(game, watch);
-    process.stdout.write(`players:build: ${game.name} → ${PLAYER_BUILD.outDir}${watch ? " (watching)" : ""}\n`);
+    if (watching) watchPlayer(game);
+    else await buildPlayer(game);
+    process.stdout.write(
+      `players:build: ${game.name} → ${PLAYER_BUILD.outDir}${watching ? " (watching, no build at start)" : ""}\n`,
+    );
   }
 }
