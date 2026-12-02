@@ -16,6 +16,7 @@
     "test:affected": "vitest run --changed --project unit --project http --project contract --project web",
     "verify": "pnpm lint && pnpm typecheck && pnpm deps && vitest run --project contract --project unit --project http --project web",
     "verify:full": "node tooling/verify-full.ts",
+    "perf": "node tooling/perf.ts",
     "db:generate": "pnpm --filter @erp4/migrations generate",
     "db:check": "pnpm --filter @erp4/migrations check",
     "contract:export": "node tooling/export-openapi.ts",
