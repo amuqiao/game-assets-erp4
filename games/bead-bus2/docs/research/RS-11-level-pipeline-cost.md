@@ -159,6 +159,8 @@ testset-v3 每个尺寸按文件名排序的前 2 张画，`regular`、种子 1�
 
 9 关全部成功。链路开销（端到端减子 Job 运行）约 0.5 s（[RS-12](RS-12-job-chain-live.md)），其余都是候选 CPU；所以单关耗时由 B2-0014 §4 的单候选 CPU 门槛约束，候选数为 N 时并行跑满核前约等于最慢候选。
 
+**多候选**（同一张最慢的 38×42 画，easy，1 分钟负载约 4.7，`m8multi.json`）：生产默认候选数为 1（`CANDIDATES.default`，RS-05 的「8 候选」是早期默认）；显式要多候选时，4 候选端到端 24.2 s（子 Job CPU 合计 75 s），8 候选 74.4 s（合计 243 s，最慢子 Job 38.6 s：本机只有 4 个性能核，部分候选落在能效核上）。多候选单关 ≈ 子 Job CPU 合计 ÷ 实际并行度（本机约 3–3.5），9 / 9 + 2 / 2 成功。
+
 ## 6.2 单关耗时尾部（RS-09 冻结样本重跑，main 8dca083）
 
 同 [RS-09](RS-09-level-pipeline-tuning.md)「冻结样本」：testset-v3 种子 2、默认配置、1 关 1 候选，12 对（24×28 至 38×52 各三档），`run-level-config.mjs` 进程内串行，开发环境已停、1 分钟负载 3–5。脚本与原始数据：`assets/level-pipeline-cost/frozen-tail.sh`、`frozen-tail.jsonl`。

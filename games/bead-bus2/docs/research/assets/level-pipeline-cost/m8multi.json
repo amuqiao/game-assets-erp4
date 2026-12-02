@@ -1,0 +1,18 @@
+[
+ {
+  "candidates": 4,
+  "state": "SUCCEEDED",
+  "e2e_s": 24.214,
+  "children": 8,
+  "child_run_max_s": 12.04,
+  "child_run_sum_s": 75.371
+ },
+ {
+  "candidates": 8,
+  "state": "SUCCEEDED",
+  "e2e_s": 74.401,
+  "children": 16,
+  "child_run_max_s": 38.554,
+  "child_run_sum_s": 242.808
+ }
+]
