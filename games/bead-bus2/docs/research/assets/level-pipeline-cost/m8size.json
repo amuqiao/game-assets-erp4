@@ -1,0 +1,74 @@
+[
+ {
+  "size": "s17x18",
+  "title": "红苹果",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 0.5
+ },
+ {
+  "size": "s17x18",
+  "title": "蓝色马克杯",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 0.667
+ },
+ {
+  "size": "s24x28",
+  "title": "秋日树林",
+  "spec": "mixed-hard",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 2.999
+ },
+ {
+  "size": "s30x32",
+  "title": "乡间风车",
+  "spec": "regular",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 14.097
+ },
+ {
+  "size": "s30x32",
+  "title": "夜晚篝火",
+  "spec": "hard",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 4.513
+ },
+ {
+  "size": "s38x42",
+  "title": "花园温室",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 19.281
+ },
+ {
+  "size": "s38x42",
+  "title": "雪山小屋",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 11.769
+ },
+ {
+  "size": "s38x52",
+  "title": "海底珊瑚礁",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 12.404
+ },
+ {
+  "size": "s38x52",
+  "title": "火箭升空",
+  "spec": "easy",
+  "state": "SUCCEEDED",
+  "failure": null,
+  "e2e_s": 17.037
+ }
+]
