@@ -864,7 +864,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | M6-3 游戏接入合同 ✅ `2e39680` | Job schema 严格性装配校验；`@erp4/sdk/testing` 提供引擎同形的 `runJob` 夹具（对照表 + 对照测试）与 Job 接入测试（可跑、同种子字节相同、类型全覆盖）；游戏交付清单（必备 / 有则必须 / 可选）。先只对 bead-bus2 强制 | ADR-0027 | bead-bus2 通过 Job 接入测试；new-game 指南更新 |
 | M6-4 整体收口 ✅（合入 main，2026-12-03） | `pnpm drill:game`（临时 worktree 用脚手架建游戏 → 按结构化接入步骤接入 → 验证 → 清理；接入步骤由 `integrationSteps` 一份数据生成打印文本与演练动作）；ARCHITECTURE、指南与路线图同步 | ADR-0038、0027 | `pnpm drill:game` 通过；`verify:full` 全绿 |
 | M7 Job 链路夯实（进行中） | 引擎、编排、重试、取消、超时、恢复的稳定性；已知输入：结果不合 schema 时现为可重试的 `INTERNAL_ERROR` 且不带路径（M6-3 审查） | ADR-0014、0015 | ① 开发库连续 50 个 `level_make`（含 4 / 8 候选与一批 8 条 `levels_make`，假供应商）链路层失败 0，算法失败以登记码或 `JOB_EXECUTION_ERROR`（不可重试、带 detail）出现；② `INTERNAL_ERROR` 且可重试且无 detail 的失败为 0，`JOB_RESULT_INVALID` 三处路径各有测试；③ 空闲机器单关 1 候选端到端 P95 ≤ 5 s，子 Job 提交到开跑 P95 ≤ 0.3 s；④ 批量 8×8：基线与改后对比 P95 与最早完成时间，queued / running 可分辨；⑤ 负载 ≥ 2×核数下 jobs、images integration 连跑 5 次全绿；⑥ crash 测试三种全绿；⑦ 截止语义测试 |
-| M8 出关链路夯实 | 稳定出关、耗时可控（含 perf 门槛校准与优化）；已知输入：bead-bus2 perf 4 条门槛实测 p95 为 40 / 205 / 462 / 551 ms，门槛为 20 / 100 / 200 / 400 ms；unit 软预算超出 9 例，在 bead-bus2；P2 时 `mixed-hard` 偶发求解器断言失败已修 | B2-0010、0014 | 待 M7 完成后写 |
+| M8 出关链路夯实 | 稳定出关、耗时可控（含 perf 门槛校准与优化）；已知输入：bead-bus2 旧 perf 门槛（每次评估 p95 20 / 100 / 200 / 400 ms）实测 40 / 205 / 462 / 551 ms 全部未达标，但每次评估与单关耗时不对应，B2-0014 §4 已改为单候选 CPU 秒（RS-11）；unit 软预算超出 9 例，在 bead-bus2；P2 时 `mixed-hard` 偶发求解器断言失败已修 | B2-0010、0014 | 待 M7 完成后写 |
 
 ### B2 珠车 2 接入（2026-11-30 完成）
 
