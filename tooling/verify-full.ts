@@ -1,61 +1,32 @@
-// `pnpm verify:full` (AGENTS §11, ADR-0037 §3): verify + the player builds (before e2e and Playwright need them,
-// ADR-0029 §1) + integration + e2e + perf (alone, after them) + the workbench's Playwright layout checks, on a fully
-// staged tree. Output is copied to var/verify-full-<time>.log; the tree must not change while it runs.
-import { execFileSync, spawn } from "node:child_process";
-import { createWriteStream, mkdirSync } from "node:fs";
+// `pnpm verify:full`（ADR-0037 §4、§5）：已全部暂存的树上的验收——lint、类型、依赖规则、快层与重层测试、试玩器构建、
+// 布局检查。逐步执行（不再套一层 `pnpm verify`），这样每步耗时可得、reporter 参数可传；不跑 perf（`pnpm perf`）。
+// 输出写 var/verify-full-<时间>.log，结束时写验收证明 var/verify/full-<树哈希>-<时间>.json；运行期间树不能变。
+import { FAST_LAYERS, HEAVY_LAYERS, projectArgs } from "./test-layers.ts";
+import { runSession } from "./verify/session.ts";
 
-const git = (args: readonly string[]): string => execFileSync("git", args, { encoding: "utf8" }).trim();
-
-if (git(["diff", "--name-only"]) !== "" || git(["ls-files", "--others", "--exclude-standard"]) !== "") {
-  process.stderr.write("verify:full checks the staged tree: stage every change (git add) first\n");
-  process.exit(1);
-}
-
-mkdirSync("var", { recursive: true });
-const logPath = `var/verify-full-${new Date().toISOString().replaceAll(":", "-")}.log`;
-const log = createWriteStream(logPath);
-const tree = git(["write-tree"]);
-log.write(`tree ${tree}\n`);
-
-const run = (command: string, args: readonly string[]): Promise<number> =>
-  new Promise((resolve, reject) => {
-    log.write(`\n$ ${command} ${args.join(" ")}\n`);
-    const child = spawn(command, args, {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
-    });
-    child.stdout.on("data", (chunk: Buffer) => {
-      process.stdout.write(chunk);
-      log.write(chunk);
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      process.stderr.write(chunk);
-      log.write(chunk);
-    });
-    child.on("error", reject);
-    child.on("close", (code) => resolve(code ?? 1));
-  });
-
-const steps: [string, string[]][] = [
-  ["pnpm", ["verify"]],
-  ["pnpm", ["players:build"]],
-  ["pnpm", ["exec", "vitest", "run", "--project", "integration", "--project", "e2e"]],
-  ["pnpm", ["exec", "vitest", "run", "--project", "perf"]],
-  ["pnpm", ["--filter", "@erp4/web", "test:layout"]],
-];
-let failed = false;
-for (const [command, args] of steps) {
-  if ((await run(command, args)) !== 0) {
-    failed = true;
-    break;
-  }
-}
-const changed = git(["write-tree"]) !== tree || git(["diff", "--name-only"]) !== "";
-const verdict = failed
-  ? "FAILED"
-  : changed
-    ? "FAILED: the tree changed while verifying; rerun"
-    : `passed for tree ${tree}`;
-log.end(`\nverify:full ${verdict}\n`);
-process.stderr.write(`verify:full ${verdict} (log: ${logPath})\n`);
-process.exit(failed || changed ? 1 : 0);
+process.exit(
+  await runSession({
+    kind: "full",
+    layers: [...FAST_LAYERS, ...HEAVY_LAYERS],
+    expectLayout: true,
+    steps: [
+      { name: "lint", command: "pnpm", args: ["lint"] },
+      { name: "typecheck", command: "pnpm", args: ["typecheck"] },
+      { name: "deps", command: "pnpm", args: ["deps"] },
+      {
+        name: "vitest-fast",
+        command: "pnpm",
+        args: ["exec", "vitest", "run", ...projectArgs(FAST_LAYERS)],
+        report: "vitest",
+      },
+      { name: "players", command: "pnpm", args: ["players:build"] },
+      {
+        name: "vitest-heavy",
+        command: "pnpm",
+        args: ["exec", "vitest", "run", ...projectArgs(HEAVY_LAYERS)],
+        report: "vitest",
+      },
+      { name: "layout", command: "pnpm", args: ["--filter", "@erp4/web", "test:layout"], report: "playwright" },
+    ],
+  }),
+);

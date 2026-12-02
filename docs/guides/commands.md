@@ -23,7 +23,8 @@
 | `pnpm test` | 开发期 watch：unit、http、contract、web |
 | `pnpm test:affected` | 只跑受改动影响的测试（unit、http、contract、web），一个改动完成时用 |
 | `pnpm verify` | lint + typecheck + deps + contract、unit、http、web 测试 |
-| `pnpm verify:full` | 里程碑收口：暂存树上的全量验收（含 integration、perf、e2e，需 Docker）；先暂存再跑，运行期间不改工作树 |
+| `pnpm verify:full` | 里程碑收口：暂存树上的全量验收（lint、类型、依赖规则、contract、unit、http、web、试玩器构建、integration、e2e、布局检查，需 Docker），不含 perf；先暂存再跑，运行期间不改工作树；写验收证明 `var/verify/full-<树哈希>-<时间>.json` |
+| `pnpm perf` | 性能门槛（perf 层，串行、独占机器，需 Docker）；改动求解器、出关链路、重判时交付前跑；同样写证明 `var/verify/perf-<树哈希>-<时间>.json` |
 | `pnpm db:generate` | 由表定义生成迁移 |
 | `pnpm db:check` | 检查迁移与表定义一致 |
 | `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types` |
@@ -36,7 +37,7 @@
 pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | http | web | integration | perf | e2e
 ```
 
-`integration`、`perf`、`e2e` 需要 Docker（Testcontainers），其余不需要（ADR-0037 §4）。
+`integration`、`perf`、`e2e` 需要 Docker（Testcontainers），其余不需要；`perf` 层应当用 `pnpm perf` 跑（带证明，ADR-0037 §3、§4）。
 
 ## 3. `./run.sh`（本机环境）
 

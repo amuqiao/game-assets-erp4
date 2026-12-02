@@ -16,7 +16,7 @@ const BUDGET = {
   artwork: { raw: 20_000, gzip: 8_000 },
 } as const;
 
-const playerDir = join(import.meta.dirname, "../../../player");
+const playerDir = join(import.meta.dirname, "../../player");
 let out: string;
 
 beforeAll(async () => {
@@ -28,7 +28,7 @@ beforeAll(async () => {
     logLevel: "silent",
     build: { outDir: out, emptyOutDir: true },
   });
-}, 120_000);
+});
 
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 

@@ -24,6 +24,7 @@ afterAll(async () => {
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
+// 放宽超时的理由（ADR-0037 §1）：整条链路含真实 worker 出关搜索与精测，要几分钟，超出 e2e 默认的 120 秒。
 test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
   timeout: 300_000,
 }, async () => {

@@ -21,7 +21,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快
 | integration | 仓储 SQL、约束、条件更新、事务、并发竞态、DBOS 入队与恢复、等待机制；游戏 harness（完整产件、批量、册、导出） | Testcontainers PostgreSQL + MinIO + 进程内 DBOS（harness 另带 worker） | 60 秒 |
 | e2e | 主链路接通：API + worker 真实进程，经 HTTP 驱动（与 CLI 同一合同） | 同上 | 120 秒 |
 | web | 组件与页面行为（Vitest + Testing Library，msw 模拟 API：handler 按 `paths` 定类型，夹具手写并用 `satisfies` 约束，不引入 openapi-msw，ADR-0041 §6） | jsdom | 5 秒 |
-| 布局 | 少量 Playwright 检查（当前 11 条：表头吸顶、无多余横向滚动、列宽），只测 jsdom 测不了的布局 | 真实浏览器 | Playwright 默认 |
+| 布局 | 少量 Playwright 检查（当前 35 条：表头吸顶、无多余横向滚动、列宽），只测 jsdom 测不了的布局 | 真实浏览器 | Playwright 默认 |
 | perf | 性能门槛（重判「十万件 ≤ 5 秒」ADR-0023、游戏求解耗时 B2-0014）：逐个文件串行，独占机器测量 | 同 integration | 600 秒（只防挂死；耗时目标由门槛断言表达） |
 
 - 硬上限写在 `vitest.config.ts` 的各层配置里，超时即失败。
@@ -78,7 +78,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快
 
 - 硬上限见 §1，超时即失败。
 - 软预算：unit、http、web 单例 1 秒，contract 10 秒，integration 20 秒，e2e 60 秒。超出不失败，由证明按层计算并列出（Vitest 的 `slowTestThreshold` 只能全局设一个值，不用它）。
-- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。M6-2 时的现状：unit 超 1 秒的 10 例都在 bead-bus2（`harden`、`level-make`、试玩器 `game`），登记到 M8（出关链路耗时）一并处理。
+- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。M6-2 时的现状：超 1 秒的 10 例，9 例在 bead-bus2 unit（`harden`、`level-make`、`pipeline-golden`、试玩器 `game`）、1 例在 web（`schedules`），登记到 M8（出关链路耗时）一并处理。
 - 不为总耗时设门禁：总耗时随用例增长是正常的，证明里有各层耗时，变化一目了然。
 
 ### 7. 规则与强制手段

@@ -1005,6 +1005,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | images 配置检查器只沿游戏的 `child_types` | `IMAGE_PROVIDER_NOT_SET` 只从游戏自己声明的 Job 类型出发找 `images.generate`；平台模块类型目前都不提交生图（M5 2D） | 有平台模块的 Job 类型会提交 `images.generate` 时，检查器改为沿全部已登记类型的调用闭包 |
 | ConditionBuilder 接近白名单行数上限 | `apps/web` 的 ConditionBuilder 294 行，ADR-0032 自写部件白名单上限 300 行；`ladder-editor.tsx` 381 行（M5 F3） | 下次给条件编辑器加功能时先拆分（行编辑与组编辑分文件），不放宽上限 |
 | 操作记录节三份重复 | 件、Job、定时详情的「操作记录」节各写一份（M5 F2） | 下次改其中任一份时：先在 ADR-0032 白名单登记 `components/audit` 的 `AuditList`，再合并三处 |
+| bead-bus2 unit 用例超 1 秒软预算 | 证明列出超出 ADR-0037 §6 软预算（unit 1 秒）的用例，主要在 bead-bus2（`harden`、`level-make`、`pipeline-golden` 小画作用例约 1.4 s、试玩器 `game` 等），另有 web `schedules` 一例略超（约 1.0 s）；M6-2 不处理 | M8 出关链路夯实时一并处理（拆分、注入小参数或换层），或证明里的超出条数明显增多 |
 | L3 保存阶梯在高负载下余量不大 | 十万件 L3 本机 1.9–4.2 s，机器负载 29 时 6.7 s，门槛 5 s；perf 只由主 agent 在空闲机器上单独跑（M5 2C） | 正常负载下实测超过 5 s，或件数接近十万：改为只更新档位有变化的行，或收紧阶梯上限 |
 
 ## 6. 用户裁定记录

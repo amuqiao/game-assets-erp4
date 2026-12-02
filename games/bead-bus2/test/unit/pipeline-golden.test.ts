@@ -1,9 +1,9 @@
 // 出关链路的黄金输出（B2-0014 §1.1、B2-0010 §3 版本规则）：只覆盖组件与骨架的计算输出，期望摘要按「组件名 → 版本」
 // （含骨架版本）为键存：改了输出而对应版本没加，摘要不符即失败；加了版本而没重录期望，键不存在也失败。
 // 覆盖：`harden()` 的分支矩阵（3 种排布 × 2 种加难选择 × 7 种变体 × 2 个种子，小夹具，在 shared 层注入加难上限）、
-// `preciseReadings`、`admitLevel` 的 N 与目标点、一次离线 `level_make`（9 个候选跨两波、产出 2 件）。
+// `preciseReadings`、`admitLevel` 的 N 与目标点、一次离线 `level_make`（17×18 小画作，取消入门覆盖按难档出关：9 个候选跨两波、命中不足走兜底、产出 3 件）。
 // 摘要 = 规范 JSON 的 sha256 前 16 位；投影只取计算输出，与报告措辞和合同字段名无关（报告另有快照）。
-// 期望值录自组件化重构前的代码（c0c3b14），重构全程不变。
+// 期望值录自组件化重构前的代码（c0c3b14），重构全程不变；`level_make` 一条在 M6-2 改用小画作后按当前代码重录（原用 24×28 要 11 秒，超 unit 的 5 秒上限）。
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { InputItem } from "@erp4/sdk";
@@ -384,21 +384,29 @@ const measureProjection = (m: Loose) => [m.index, m.status, m.readings, m.exact,
 
 const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
   "skeleton@3 l2@1 peel_round_robin@1 priority@1 nearest@1": {
-    builds: "5c609037d30d2401",
-    measurements: "2b4a42b261ab8cf9",
-    picked: [8, 7],
-    contents: ["aaf81c7735533794", "9cc8a58e72592ba9"],
+    builds: "3a093d7cf53427db",
+    measurements: "fa9144a8e3133104",
+    picked: [0, 1, 8],
+    contents: ["47f0165d551397ce", "358099f29fe2f1bd", "6ec9dbdaa19edd6f"],
   },
 };
 
+/** 「难」预设去掉 17×18 的入门覆盖：小画作也按难档出关，第一波命中不足、要跑第二波与兜底。 */
+const NO_INTRO_HARD = {
+  key: "hard-no-intro",
+  title: "难（无入门覆盖）",
+  difficulty: { model: "l2", tier: "hard" },
+  structure: { dock_slack_min: 0 },
+};
+
 describe("level_make golden output (offline)", () => {
-  test("9 candidates over two waves, count 2", { timeout: 60_000 }, async () => {
+  test("9 candidates over two waves, count 3", async () => {
     let submitted: readonly ChildCall[] = [];
     const builds: unknown[] = [];
     const measurements: unknown[] = [];
     const run = await runMake(
-      { spec: "hard", seed: 4242, candidates: 9, count: 2, config: { stop: { evaluations: 10 } } },
-      testsetArtwork(ARTWORKS.s24x28),
+      { spec: NO_INTRO_HARD, seed: 4242, candidates: 9, count: 3, config: { stop: { evaluations: 10 } } },
+      testsetArtwork(ARTWORKS.s17x18),
       {
         onSubmitted: (value) => {
           submitted = value;

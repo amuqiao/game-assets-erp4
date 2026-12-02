@@ -41,6 +41,16 @@
     {
       "path": "./tooling/biome/deterministic-shared.grit",
       "includes": ["games/*/src/shared/**"]
+    },
+    {
+      "path": "./tooling/biome/fast-layer-timeouts.grit",
+      "includes": [
+        "**/test/unit/**",
+        "**/test/http/**",
+        "**/test/contract/**",
+        "apps/web/test/**",
+        "!apps/web/test/layout/**"
+      ]
     }
   ],
   "linter": {
