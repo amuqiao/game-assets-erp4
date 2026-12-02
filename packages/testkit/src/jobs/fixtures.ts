@@ -29,6 +29,31 @@ export const SLOW_DOUBLE = defineComputeTask<{ ms: number; value: number }, { va
   export: "slowDouble",
 });
 
+export const THROW_PLAIN = defineComputeTask<Record<string, never>, never>({
+  id: "fixture.throw_plain",
+  file: new URL("./compute-task.ts", import.meta.url).href,
+  export: "throwPlain",
+});
+
+export const CRASH_THREAD = defineComputeTask<Record<string, never>, never>({
+  id: "fixture.crash_thread",
+  file: new URL("./compute-task.ts", import.meta.url).href,
+  export: "crashThread",
+});
+
+/** How `fixture.fault` and `fixture.fault_run` go wrong (ADR-0014 §5, the failure classification). */
+export const FAULT_KINDS = [
+  "pg_disconnect",
+  "fetch_failed",
+  "s3_timeout",
+  "piscina_crash",
+  "plain",
+  "zod",
+  "type_error",
+  "task_error",
+  "bad_result",
+] as const;
+
 const Value = z.strictObject({ value: z.int() });
 const leaf = { visibility: "PUBLIC", kind: "PLAIN", execution: "LEAF", queue: FIXTURE_QUEUES.leaves.name } as const;
 
@@ -178,7 +203,7 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...gate,
     type: "fixture.gate_timeout",
     title: "夹具：等闸门（限时）",
-    timeout_ms: 400,
+    timeout_ms: 30_000,
   });
 
   const compute = defineJob({
@@ -203,26 +228,28 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...version,
     type: "fixture.partitioned",
     title: "夹具：分区队列",
-    description: "Runs on a partitioned queue keyed by `key`.",
+    description: "Runs on a partitioned queue keyed by `key` (one at a time per key); `gate` holds it until opened.",
     queue: FIXTURE_QUEUES.partitioned.name,
-    params: z.strictObject({ key: z.string(), value: z.int() }),
+    params: z.strictObject({ key: z.string(), value: z.int(), gate: z.string().optional() }),
     result: Value,
     errors: [],
     partitionKey: (params) => params.key,
     async execute(ctx, params) {
-      await probe.record(ctx.job_id, ctx.attempt, `partition:${params.key}`);
+      await probe.record(ctx.job_id, ctx.attempt, `partition:${params.key}:${params.value}`);
+      if (params.gate !== undefined) await probe.waitGate(params.gate, ctx.signal);
       return { value: params.value };
     },
   });
 
-  // Automatic retry whose backoff outlives the deadline; JOB_TIMEOUT listed on purpose (it must still never retry).
+  // Automatic retry whose backoff outlives the deadline (the test moves the clock during the backoff; the backoff
+  // itself is a real, short DBOS sleep); JOB_TIMEOUT listed on purpose (it must still never retry).
   const flakyDeadline = defineJob({
     ...flaky,
     type: "fixture.flaky_deadline",
     title: "夹具：退避越过截止",
-    timeout_ms: 300,
+    timeout_ms: 30_000,
     errors: [...flaky.errors, "JOB_TIMEOUT"],
-    retry: { max: 3, backoff_ms: 600, on: ["FIXTURE_FLAKY", "JOB_TIMEOUT"] },
+    retry: { max: 3, backoff_ms: 300, on: ["FIXTURE_FLAKY", "JOB_TIMEOUT"] },
   });
 
   const commitRejects = defineJob({
@@ -362,8 +389,84 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     },
   });
 
+  // Goes wrong the way `kind` says: infrastructure faults come as the libraries raise them (plain Error, TypeError with
+  // a cause, TimeoutError, a dead thread), programming errors as plain code raises them.
+  const fault = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.fault",
+    title: "夹具：各种故障",
+    description: "Fails with the error `kind` names.",
+    params: z.strictObject({ kind: z.enum(FAULT_KINDS) }),
+    result: Value,
+    errors: ["INTERNAL_ERROR"],
+    retry: { max: 1, backoff_ms: 100, on: ["INTERNAL_ERROR"] },
+    async execute(ctx, params) {
+      await probe.record(ctx.job_id, ctx.attempt, `fault:${params.kind}`);
+      switch (params.kind) {
+        case "pg_disconnect":
+          throw new Error("Connection terminated unexpectedly");
+        case "fetch_failed":
+          throw new TypeError("fetch failed", {
+            cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+          });
+        case "s3_timeout":
+          throw Object.assign(new Error("Request timed out"), { name: "TimeoutError" });
+        case "piscina_crash":
+          return ctx.compute(CRASH_THREAD, {});
+        case "plain":
+          throw new Error("solver diverged");
+        case "zod":
+          return Value.parse({ value: "x" });
+        case "type_error":
+          return (null as unknown as { value: number }).value as never;
+        case "task_error":
+          return ctx.compute(THROW_PLAIN, {});
+        case "bad_result":
+          return { value: "x" } as unknown as { value: number };
+      }
+    },
+  });
+
+  // The other three result boundaries: a success hook returning a wrong result, a file-writing leaf's value, and an
+  // orchestration's result; `fixture.fault_run` also throws from its body or from a step.
+  const faultCommit = defineJob({
+    ...leaf,
+    ...version,
+    type: "fixture.fault_commit",
+    title: "夹具：成功钩子返回错结果",
+    description: "Its commit returns a result that does not match the schema.",
+    params: z.strictObject({}),
+    result: Value,
+    errors: [],
+    async execute() {
+      return { value: 1 };
+    },
+    async commit() {
+      return { result: { value: "x" } as unknown as { value: number } };
+    },
+  });
+
+  const faultFiles = defineJob({
+    ...leaf,
+    ...version,
+    files: true,
+    type: "fixture.fault_files",
+    title: "夹具：写文件类型返回错值",
+    description: "Returns a value that does not match the schema next to its files.",
+    params: z.strictObject({}),
+    result: Count,
+    errors: [],
+    async execute() {
+      return { value: { count: "x" } as unknown as { count: number }, files: [] };
+    },
+  });
+
   const leafTypes = [
     ok,
+    fault,
+    faultCommit,
+    faultFiles,
     flaky,
     backoff,
     gate,
@@ -424,6 +527,57 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
       const failed = Object.entries(outcomes).filter(([, state]) => state !== "SUCCEEDED");
       if (failed.length > 0) throw new AppError("JOB_CHILD_FAILED", { detail: failed.map(([key]) => key).join(",") });
       return { outcomes };
+    },
+  });
+
+  // Submits `first`, waits for `gate`, submits `second` (all on one partition), then waits for both: the queue order of
+  // children of orchestrations that started at different times (ADR-0015 §3).
+  const staged = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.staged",
+    title: "夹具：分两次提交子任务",
+    description: "Submits child `first`, waits for the gate, submits child `second`, waits for both.",
+    kind: "COMPOSITE",
+    params: z.strictObject({ key: z.string(), first: z.int(), second: z.int(), gate: z.string() }),
+    result: z.strictObject({ outcomes: z.record(z.string(), z.string()) }),
+    errors: [],
+    async run(ctx, params) {
+      const child = (name: string, value: number) =>
+        ctx.submitChild(name, "fixture.partitioned", { key: params.key, value }, { required: true });
+      await child("first", params.first);
+      await ctx.step("hold", (signal) => probe.waitGate(params.gate, signal));
+      await child("second", params.second);
+      const { children } = await ctx.awaitChildren(["first", "second"]);
+      return { outcomes: Object.fromEntries(Object.entries(children).map(([key, o]) => [key, o.state])) };
+    },
+  });
+
+  const faultRun = defineJob({
+    ...orchestration,
+    ...version,
+    type: "fixture.fault_run",
+    title: "夹具：编排故障",
+    description: "Its body throws, a step throws, or it returns a result that does not match the schema.",
+    kind: "PLAIN",
+    params: z.strictObject({ at: z.enum(["body", "step", "result", "infra"]) }),
+    result: Value,
+    errors: [],
+    async run(ctx, params) {
+      switch (params.at) {
+        case "body":
+          throw new Error("solver diverged");
+        case "step":
+          return ctx.step("explode", async () => {
+            throw new Error("solver diverged");
+          });
+        case "infra":
+          return ctx.step("explode", async () => {
+            throw new Error("Connection terminated unexpectedly");
+          });
+        case "result":
+          return { value: "x" } as unknown as { value: number };
+      }
     },
   });
 
@@ -492,7 +646,7 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...parent,
     type: "fixture.deadline_parent",
     title: "夹具：限时父任务",
-    timeout_ms: 600,
+    timeout_ms: 30_000,
   });
 
   // Swallows whatever ends its attempt (a required child's failure) and returns normally.
@@ -526,13 +680,13 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     title: "夹具：步骤越过截止",
     description: "Step slow sleeps past the deadline without observing its signal; step after records.",
     kind: "PLAIN",
-    timeout_ms: 300,
+    timeout_ms: 30_000,
     params: z.strictObject({}),
     result: z.strictObject({ done: z.literal(true) }),
     errors: [],
     async run(ctx) {
-      // The step "takes" 900 ms of a 300 ms budget: the clock jumps instead of the test sleeping.
-      await ctx.step("slow", async () => clock.advance(900));
+      // The step "takes" 31 s of a 30 s budget: the clock jumps instead of the test sleeping.
+      await ctx.step("slow", async () => clock.advance(31_000));
       await ctx.step("after", () => probe.record(ctx.job_id, ctx.attempt, "after-deadline"));
       return { done: true as const };
     },
@@ -599,6 +753,8 @@ export function fixtureTypes(options: FixtureOptions): AnyJobType[] {
     ...leafTypes,
     parent,
     nest,
+    faultRun,
+    staged,
     rejectedStep,
     batch,
     steps,

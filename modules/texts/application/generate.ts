@@ -14,6 +14,7 @@ import { TEXT_PROVIDERS } from "../contract/schemas.ts";
 import { type ReasoningEffort, type TextProviderId, textModel } from "../domain/models.ts";
 import { knobProblems } from "../domain/params.ts";
 import type { TextMessage, TextOutputFormat, TextProviderAdapter, TextUsage } from "./ports.ts";
+import type { TextSends } from "./sends.ts";
 
 /** The provider and model frozen into the root's basis at admission, inherited by the child. */
 export const FROZEN_BASIS_KEY = "text_provider";
@@ -58,6 +59,11 @@ export interface GenerateDeps {
   /** The engine's clock (the remaining deadline is measured against it). */
   readonly now: () => Date;
   readonly logger: Logger;
+  /**
+   * The worker's in-flight requests (ADR-0015 §8): stopping refuses new requests and waits for these. Only the worker
+   * executes Jobs, so only it binds one; processes that never execute `texts.generate` have none.
+   */
+  readonly sends?: TextSends;
 }
 
 /** The part of the platform leaf context the execution uses (ADR-0014 §4). */
@@ -91,19 +97,24 @@ export async function generateText(
   if (left !== null && left < TEXT_PROVIDER_TIMEOUT_MS + DEADLINE_MARGIN_MS)
     throw new AppError("JOB_TIMEOUT", { detail: `剩余 ${Math.max(left, 0)} ms，不够一次完整请求` });
   const adapter = deps.provider(frozen.provider);
+  // A stopping worker starts no new paid request (retryable: the Job can run again once the worker is back).
+  if (deps.sends?.stopping === true)
+    throw new AppError("TEXT_PROVIDER_UNAVAILABLE", { detail: "worker 停机中，不再发出新请求" });
   const started = performance.now();
-  const outcome = await adapter.generate(
-    {
-      model: frozen.model,
-      messages: params.messages,
-      output: params.output,
-      max_output_tokens: params.max_output_tokens,
-      reasoning_effort: params.reasoning_effort,
-      temperature: params.temperature,
-      top_p: params.top_p,
-    },
-    ctx.signal,
-  );
+  const send = () =>
+    adapter.generate(
+      {
+        model: frozen.model,
+        messages: params.messages,
+        output: params.output,
+        max_output_tokens: params.max_output_tokens,
+        reasoning_effort: params.reasoning_effort,
+        temperature: params.temperature,
+        top_p: params.top_p,
+      },
+      ctx.signal,
+    );
+  const outcome = await (deps.sends === undefined ? send() : deps.sends.run(send));
   const log = {
     event: "texts.generated",
     job_id: ctx.job_id,

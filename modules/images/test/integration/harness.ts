@@ -136,7 +136,7 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 1,
-    now: clock.now,
+    clock,
     ...(options.executorId === undefined ? {} : { executorId: options.executorId }),
   });
   const parts = imagesParts({

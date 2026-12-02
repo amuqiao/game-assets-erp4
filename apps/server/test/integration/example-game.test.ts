@@ -175,7 +175,7 @@ test("Y1 reports database with the migration version, object storage and the wor
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0013_texts" },
+    database: { status: "UP", migration_version: "0014_job_run_order" },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

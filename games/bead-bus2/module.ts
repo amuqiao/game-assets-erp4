@@ -518,6 +518,8 @@ export const levelMake = defineJob({
     "按规格与种子出关。规格写难度模型与档位；出关配置可调排布、加难选择、停止规则与快测局数，精测与判档由难度模型给出。报告记录生效配置与规格验收",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
+  // 子 Job 主要是 `jobs.compute` 上的 CPU 叶子：限制同时开跑的编排个数，超出的在根排队阶段等（ADR-0015 §3，M7）。
+  queue: "jobs.compute_orchestration",
   product: "level",
   inputs: ["artwork"],
   max_items: LEVEL_COUNT.max,

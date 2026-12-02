@@ -13,6 +13,7 @@ export {
   type CallerPrecheck,
   type ChildOutcome,
   type ChildrenOutcome,
+  COMPUTE_ORCHESTRATION_QUEUE_NAME,
   COMPUTE_QUEUE_NAME,
   type Cost,
   defineJob,
@@ -46,8 +47,15 @@ export * from "./contract/enums.ts";
 export { JOBS_ERRORS, type JobsErrorCode } from "./contract/errors.ts";
 export * from "./contract/schemas.ts";
 export { type ActionVerdict, type JobActions, jobActions } from "./domain/actions.ts";
+export { infrastructureCall } from "./domain/classify.ts";
 export { attemptSummaries, jobCost, sumCosts } from "./domain/cost.ts";
-export type { FailureExtensions, FailureRecord, StoredError } from "./domain/failure.ts";
+export {
+  AppFailure,
+  ENGINE_ONLY_CODES,
+  type FailureExtensions,
+  type FailureRecord,
+  type StoredError,
+} from "./domain/failure.ts";
 export { JobRegistryError, registryProblems } from "./domain/registry-check.ts";
 export {
   createJobEngine,
@@ -56,6 +64,7 @@ export {
   type JobRegistration,
   migrateEngine,
 } from "./engine.ts";
+export { type ClockTimer, createClockTimer, type EngineClock, systemClock } from "./infrastructure/clock.ts";
 export type { JobFilter, JobSort, JobSortKey } from "./infrastructure/store.ts";
 export { type JobRouteDeps, jobBody, jobRoutes } from "./interface/routes.ts";
 export {
@@ -67,6 +76,7 @@ export {
   JobSummary,
 } from "./interface/schemas.ts";
 export {
+  computeOrchestrationQueue,
   computeQueue,
   DEFAULT_QUEUE,
   JobsSettings,

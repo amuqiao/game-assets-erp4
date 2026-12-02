@@ -167,7 +167,7 @@ describe("assembleHost", () => {
       ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
@@ -192,6 +192,7 @@ describe("assembleHost", () => {
       "jobs.orchestration",
       "jobs.default",
       "jobs.compute",
+      "jobs.compute_orchestration",
       "images.generate",
       "texts.generate",
       "items.export",
@@ -217,7 +218,9 @@ describe("assembleHost", () => {
       images,
       texts,
     });
-    expect(host.queues.find((q) => q.name === "jobs.compute")).toEqual({ name: "jobs.compute", workerConcurrency: 3 });
+    // The CPU queue is as wide as the pool; the compute-orchestration queue twice that (ADR-0015 §3, M7).
+    expect(host.queues.find((q) => q.name === "jobs.compute")).toMatchObject({ workerConcurrency: 3 });
+    expect(host.queues.find((q) => q.name === "jobs.compute_orchestration")).toMatchObject({ workerConcurrency: 6 });
     const names = new Set(host.queues.map((q) => q.name));
     expect(GAME_QUEUES.filter((name) => !names.has(name))).toEqual([]);
   });

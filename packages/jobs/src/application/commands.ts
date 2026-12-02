@@ -4,8 +4,8 @@
 // caller's transaction, each Job in its own savepoint.
 import { AppError, eachInSavepoint, type ItemOutcome, newId, type Tx } from "@erp4/platform";
 import { type ActionNode, cancelRefusal, failedChain, handleRefusal, retryRefusal } from "../domain/actions.ts";
-import { deadlineOf } from "../domain/deadline.ts";
 import { isJobId } from "../domain/ids.ts";
+import { dbosPriority } from "../domain/priority.ts";
 import * as store from "../infrastructure/store.ts";
 import { partitionKeyOf } from "./admission.ts";
 import { cancelWorkflows, type EngineCore, enqueueAttempt, typeOf } from "./core.ts";
@@ -108,7 +108,7 @@ export async function retryIn(core: EngineCore, tx: Tx, jobId: string, nodeJobId
     job_id: root.id,
     attempt: root.current_attempt + 1,
     parent_attempt: null,
-    deadline: deadlineOf(now, type.timeout_ms, null),
+    deadline_cap: null,
     created_at: now,
   };
   if (!(await store.reopen(tx, root.id, { attempt: root.current_attempt, states: ["FAILED"] }, next)))
@@ -119,6 +119,7 @@ export async function retryIn(core: EngineCore, tx: Tx, jobId: string, nodeJobId
     { id: next.id, jobId: root.id, number: next.attempt },
     type,
     partitionKeyOf(core, type, root.params),
+    dbosPriority(root.priority, null),
   );
   await core.audit.record(tx, {
     object: jobRef(core, root),

@@ -59,6 +59,8 @@ export interface AttemptRow {
   readonly state: JobState;
   readonly parent_attempt: number | null;
   readonly deadline: Date | null;
+  readonly deadline_cap: Date | null;
+  readonly run_seq: number | null;
   readonly auto_retries: number;
   readonly cost: Cost | null;
   readonly failure: FailureRecord | null;
@@ -79,7 +81,8 @@ export interface NewAttempt {
   readonly job_id: string;
   readonly attempt: number;
   readonly parent_attempt: number | null;
-  readonly deadline: Date | null;
+  /** The parent's deadline, an upper bound for this attempt's own (children only, ADR-0015 §6). */
+  readonly deadline_cap: Date | null;
   readonly created_at: Date;
 }
 
@@ -258,19 +261,44 @@ export async function lockTree(tx: Tx, rootId: string): Promise<JobRow[]> {
   return sortTree([...locked.values()]);
 }
 
-/** QUEUED → RUNNING for `attempt` (a replay finds RUNNING and keeps it); resets `handled` (ADR-0014 §5). */
-export async function markRunning(tx: Tx, jobId: string, attempt: number, now: Date): Promise<boolean> {
+/** What starting an attempt fixes once (a replay of the start step keeps it): its deadline and start order. */
+export interface Started {
+  readonly deadline: Date | null;
+  readonly run_seq: number | null;
+}
+
+/**
+ * QUEUED → RUNNING for `attempt`; resets `handled` (ADR-0014 §5). The deadline (`deadline`, computed by the caller from
+ * the first start) and, for an orchestration (`takeRunSeq`), the start order from the sequence are written once: a
+ * replay finds them set and keeps them. Null when the attempt is no longer active.
+ */
+export async function markRunning(
+  tx: Tx,
+  jobId: string,
+  attempt: number,
+  now: Date,
+  start: { readonly deadline: Date | null; readonly takeRunSeq: boolean },
+): Promise<Started | null> {
   const updated = await db(tx)
     .update(attempts)
-    .set({ state: "RUNNING", started_at: sql`coalesce(${attempts.started_at}, ${now})` })
+    .set({
+      state: "RUNNING",
+      started_at: sql`coalesce(${attempts.started_at}, ${now})`,
+      deadline: sql`coalesce(${attempts.deadline}, ${start.deadline})`,
+      // coalesce evaluates its second argument only when the first is null: the sequence advances once per attempt.
+      ...(start.takeRunSeq
+        ? { run_seq: sql`coalesce(${attempts.run_seq}, nextval('jobs.orchestration_run_seq'))` }
+        : {}),
+    })
     .where(and(eq(attempts.job_id, jobId), eq(attempts.attempt, attempt), inArray(attempts.state, ACTIVE)))
-    .returning({ id: attempts.id });
-  if (updated.length === 0) return false;
+    .returning({ deadline: attempts.deadline, run_seq: attempts.run_seq });
+  const row = updated[0];
+  if (row === undefined) return null;
   await db(tx)
     .update(jobs)
     .set({ state: "RUNNING", handled: false, started_at: sql`coalesce(${jobs.started_at}, ${now})` })
     .where(and(eq(jobs.id, jobId), eq(jobs.current_attempt, attempt)));
-  return true;
+  return { deadline: row.deadline, run_seq: row.run_seq };
 }
 
 export interface Finish {

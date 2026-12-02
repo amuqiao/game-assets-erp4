@@ -12,16 +12,20 @@ describe("child outcomes", () => {
     });
   });
 
-  test("a failed child carries its failure code; a canceled one carries JOB_CANCELED", () => {
-    expect(childOutcome({ id: "c", state: "FAILED", result: null, failure: { code: "FIXTURE_BROKEN" } })).toEqual({
+  test("a failed child carries its failure code and the failure's own retryability; a canceled one carries JOB_CANCELED", () => {
+    expect(
+      childOutcome({ id: "c", state: "FAILED", result: null, failure: { code: "FIXTURE_BROKEN", retryable: false } }),
+    ).toEqual({
       state: "FAILED",
       job_id: "c",
       code: "FIXTURE_BROKEN",
+      retryable: false,
     });
     expect(childOutcome({ id: "c", state: "CANCELED", result: null, failure: null })).toEqual({
       state: "CANCELED",
       job_id: "c",
       code: "JOB_CANCELED",
+      retryable: true,
     });
     expect(JOBS_ERRORS.find((e) => e.code === CHILD_CANCELED)).toMatchObject({ status: null });
   });

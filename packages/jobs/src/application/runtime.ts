@@ -3,7 +3,7 @@
 // takes the same path; nothing a step returns depends on classes (`instanceof` does not survive a checkpoint). The
 // engine, not orchestration code, has the last word on how an attempt ends: an end decided by the engine (a child's
 // failure, the deadline, a closed tree) is kept in the attempt's closure and wins over whatever the code returns.
-import { AppError, type RequestContext, runInContext, type Tx } from "@erp4/platform";
+import { AppError, isAppError, type RequestContext, runInContext, type Tx } from "@erp4/platform";
 import type { ComputeTask } from "@erp4/sdk";
 import {
   type AnyJobType,
@@ -21,13 +21,14 @@ import {
   writesFiles,
 } from "../contract/define.ts";
 import { seedOf } from "../domain/canonical.ts";
-import { COST_UNKNOWN, failureOf, type StoredError, storedErrorOf } from "../domain/failure.ts";
+import { asInfrastructure, isInfrastructureError, issuesDetail } from "../domain/classify.ts";
+import { deadlineOf } from "../domain/deadline.ts";
+import { COST_UNKNOWN, failureOf, resultInvalid, type StoredError, storedErrorOf } from "../domain/failure.ts";
 import { autoRetry } from "../domain/retry.ts";
 import type { ComputePool } from "../infrastructure/compute.ts";
 import { DBOS, isWorkflowCancelled } from "../infrastructure/dbos.ts";
 import type { JobSignals } from "../infrastructure/signals.ts";
 import * as store from "../infrastructure/store.ts";
-import { isTransientDatabaseError } from "../infrastructure/transient.ts";
 import { awaitChildren, type ParentAttempt, submitChild, type WaitResult } from "./children.ts";
 import { allowedCodes, cancelWorkflows, type EngineCore } from "./core.ts";
 import { fileWriter, registerFiles } from "./files.ts";
@@ -56,6 +57,8 @@ type Started =
       readonly request_id: string;
       readonly created_at_ms: number;
       readonly deadline_ms: number | null;
+      /** The orchestration attempt's start order (null for leaves), the sort key of its children's queue priority. */
+      readonly run_seq: number | null;
     };
 
 type Running = Extract<Started, { kind: "run" }>;
@@ -83,11 +86,32 @@ class EndAttempt extends Error {
 /** A `commit` that refused the success; carries its error out of the rolled-back transaction. */
 class CommitRefused extends Error {
   readonly reason: unknown;
-  constructor(reason: unknown) {
+  /** The failure when the engine already knows it (a result that does not match its schema). */
+  readonly stored: StoredError | undefined;
+  constructor(reason: unknown, stored?: StoredError) {
     super("commit refused the success");
     this.reason = reason;
+    this.stored = stored;
   }
 }
+
+/**
+ * Never returns: the engine is stopping (ADR-0015 §8), so an error caused by the abort or by the terminated thread is
+ * not a failure of the Job. Nothing is written; DBOS recovers the workflow when the worker starts again.
+ */
+function park(): Promise<never> {
+  return new Promise<never>(() => undefined);
+}
+
+/** Errors a ctx capability lets through unmarked: business errors, a closed attempt, cancellation, aborts. */
+const passesThrough = (error: unknown): boolean =>
+  isAppError(error) ||
+  error instanceof AttemptClosedError ||
+  isWorkflowCancelled(error) ||
+  (error instanceof Error && error.name === "AbortError");
+
+/** A ctx capability: what it throws besides business errors is an infrastructure error (ADR-0014 §5). */
+const infra = <T>(work: () => Promise<T>): Promise<T> => asInfrastructure(work, passesThrough);
 
 /** One leaf execution, as its step records it. */
 type Execution =
@@ -105,10 +129,13 @@ const TRANSIENT_RETRY = {
   retriesAllowed: true,
   maxAttempts: 5,
   intervalSeconds: 0.5,
-  shouldRetry: isTransientDatabaseError,
+  shouldRetry: isInfrastructureError,
 };
 
-const TIMEOUT: StoredError = { code: "JOB_TIMEOUT" };
+/** The deadline passed while the attempt ran (or was waiting for children). */
+const TIMEOUT: StoredError = { code: "JOB_TIMEOUT", detail: "运行中超过截止时间" };
+/** The attempt's start found the parent's deadline (its cap) already passed: it never ran (ADR-0015 §6). */
+const TIMEOUT_QUEUED: StoredError = { code: "JOB_TIMEOUT", detail: "排队中，父 Job 的截止时间已到" };
 
 class DeadlineExceeded extends Error {
   constructor() {
@@ -117,16 +144,12 @@ class DeadlineExceeded extends Error {
   }
 }
 
-/** An abort signal firing at `deadline_ms` (never when null), with a timer that does not keep the process alive. */
+/** An abort signal firing when the engine's clock reaches `deadline_ms` (never when null; ADR-0015 §9). */
 function deadlineSignal(core: EngineCore, deadlineMs: number | null): { signal: AbortSignal; dispose(): void } {
   const controller = new AbortController();
   if (deadlineMs === null) return { signal: controller.signal, dispose: () => undefined };
-  const timer = setTimeout(
-    () => controller.abort(new DeadlineExceeded()),
-    Math.max(0, deadlineMs - core.now().getTime()),
-  );
-  timer.unref();
-  return { signal: controller.signal, dispose: () => clearTimeout(timer) };
+  const timer = core.clock.timer(deadlineMs, () => controller.abort(new DeadlineExceeded()));
+  return { signal: controller.signal, dispose: () => timer.cancel() };
 }
 
 function rejectOnAbort(signal: AbortSignal): Promise<never> {
@@ -162,6 +185,15 @@ export function createRuntime(deps: RuntimeDeps) {
   const { core } = deps;
   const inFlight = new Set<string>();
 
+  /** The failure of an execution in the log (ADR-0014 §5): the diagnostic stays here for the codes that hide it. */
+  function reportFailure(jobId: string, attempt: number, stored: StoredError, error: unknown): void {
+    const named = error instanceof Error ? { error_name: error.name, error_message: error.message } : {};
+    core.logger.warn(
+      { event: "jobs.execution_failed", job_id: jobId, attempt, code: stored.code, ...named, err: error },
+      "job execution failed",
+    );
+  }
+
   async function start(jobId: string, attempt: number): Promise<Started> {
     return core.database.transaction(async (tx): Promise<Started> => {
       const path = await store.lockPath(tx, jobId);
@@ -175,13 +207,25 @@ export function createRuntime(deps: RuntimeDeps) {
         await store.finishAttempt(tx, jobId, attempt, { state: "CANCELED", now });
         return { kind: "stop" };
       }
-      await store.markRunning(tx, jobId, attempt, now);
       const type = core.types.get(self.type);
+      // The deadline counts from the first start and is decided once (ADR-0015 §6): a replay of this step keeps it.
+      const deadline =
+        row.deadline ??
+        (type === undefined ? null : deadlineOf(row.started_at ?? now, type.timeout_ms, row.deadline_cap));
+      const started = await store.markRunning(tx, jobId, attempt, now, {
+        deadline,
+        takeRunSeq: type?.execution === "ORCHESTRATED",
+      });
+      if (started === null) return { kind: "stop" };
       if (type === undefined)
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED", detail: `type ${self.type} is gone` } };
       if (core.fingerprints.get(type.type) !== self.basis.fingerprint)
         return { kind: "fail", error: { code: "JOB_BASIS_CHANGED" } };
-      if (row.deadline !== null && now.getTime() >= row.deadline.getTime()) return { kind: "fail", error: TIMEOUT };
+      if (started.deadline !== null && now.getTime() >= started.deadline.getTime())
+        return {
+          kind: "fail",
+          error: row.deadline_cap !== null && now.getTime() >= row.deadline_cap.getTime() ? TIMEOUT_QUEUED : TIMEOUT,
+        };
       return {
         kind: "run",
         attempt_id: row.id,
@@ -192,7 +236,8 @@ export function createRuntime(deps: RuntimeDeps) {
         game_id: self.game_id,
         request_id: self.request_id,
         created_at_ms: self.created_at.getTime(),
-        deadline_ms: row.deadline === null ? null : row.deadline.getTime(),
+        deadline_ms: started.deadline === null ? null : started.deadline.getTime(),
+        run_seq: started.run_seq,
       };
     });
   }
@@ -228,23 +273,21 @@ export function createRuntime(deps: RuntimeDeps) {
               result,
             });
           } catch (error) {
-            if (isTransientDatabaseError(error)) throw error;
+            if (isInfrastructureError(error)) throw error;
             throw new CommitRefused(error);
           }
           // The final result is the type's contract (ADR-0014 §4, §6): checked before it is stored.
           const parsed = type.result.safeParse(output.result);
-          if (!parsed.success)
-            throw new CommitRefused(
-              new AppError("INTERNAL_ERROR", { detail: "commit result does not match its schema" }),
-            );
+          if (!parsed.success) throw new CommitRefused(parsed.error, resultInvalid(parsed.error));
           output = { ...output, result: parsed.data };
         }
         // The type's result is checked; the engine adds the shell's files[] next to its fields (ADR-0014 §6).
         if (files !== undefined) {
           if (typeof output.result !== "object" || output.result === null || Array.isArray(output.result))
-            throw new CommitRefused(
-              new AppError("INTERNAL_ERROR", { detail: "a file-writing type's result is not an object" }),
-            );
+            throw new CommitRefused(new Error("a file-writing type's result is not an object"), {
+              code: "JOB_RESULT_INVALID",
+              detail: "(root): a file-writing type's result must be an object",
+            });
           output = { ...output, result: { ...output.result, files: await registerFiles(tx, jobId, files, now) } };
         }
         await store.insertOutputs(tx, jobId, output.outputs ?? []);
@@ -255,7 +298,9 @@ export function createRuntime(deps: RuntimeDeps) {
     } catch (error) {
       if (!(error instanceof CommitRefused)) throw error;
       core.logger.warn({ event: "jobs.commit_failed", err: error.reason }, "success transaction refused");
-      return { ok: false, error: storedErrorOf(error.reason, allowedCodes(type)) };
+      const stored = error.stored ?? storedErrorOf(error.reason, allowedCodes(type), "engine");
+      reportFailure(jobId, attempt, stored, error.reason);
+      return { ok: false, error: stored };
     }
     if (verdict.kind === "timeout") return { ok: false, error: TIMEOUT };
     await cancelWorkflows(core, verdict.workflows);
@@ -313,23 +358,33 @@ export function createRuntime(deps: RuntimeDeps) {
     const ctx: LeafContext<Params> = {
       ...baseContext(jobId, attempt, run, params),
       progress: (done, total) =>
-        core.database.transaction((tx) => store.setProgress(tx, jobId, attempt, { done, failed: 0, total })),
+        infra(() =>
+          core.database.transaction((tx) => store.setProgress(tx, jobId, attempt, { done, failed: 0, total })),
+        ),
       signal,
       addCost: (micros) => {
         costs += 1;
         const key = `${executed}:${costs}`;
-        return core.database.transaction(async (tx) => {
-          await store.addAttemptCost(tx, run.attempt_id, key, micros);
-        });
+        return infra(() =>
+          core.database.transaction(async (tx) => {
+            await store.addAttemptCost(tx, run.attempt_id, key, micros);
+          }),
+        );
       },
       compute: <I, O>(task: ComputeTask<I, O>, input: I) => deps.compute.run(task, input, signal),
       deadline_ms: run.deadline_ms,
-      guard: async (tx) => {
-        if ((await guardAttempt(tx, jobId, attempt, core.now())) === "closed")
-          throw new AttemptClosedError(jobId, attempt);
-      },
-      recordCost: (tx, charge) => recordCost(tx, charge),
-      ...(files === undefined ? {} : { writeFile: files.writeFile }),
+      guard: (tx) =>
+        infra(async () => {
+          if ((await guardAttempt(tx, jobId, attempt, core.now())) === "closed")
+            throw new AttemptClosedError(jobId, attempt);
+        }),
+      recordCost: (tx, charge) => infra(() => recordCost(tx, charge)),
+      ...(files === undefined
+        ? {}
+        : {
+            writeFile: (name: string, mediaType: string, bytes: Uint8Array) =>
+              infra(() => files.writeFile(name, mediaType, bytes)),
+          }),
     };
     try {
       // A file-writing type gets `writeFile` in its context (FilesLeafContext) and returns `{ value, files }`.
@@ -337,8 +392,17 @@ export function createRuntime(deps: RuntimeDeps) {
       const returned = await Promise.race([execute(ctx, params), rejectOnAbort(deadline.signal)]);
       const value = files === undefined ? returned : (returned as { value?: unknown } | null)?.value;
       const written = files?.filesOf((returned as { files?: unknown } | null)?.files);
-      // With a commit the execution returns references for it; without one, its value is the result.
-      const result = type.commit === undefined ? type.result.parse(value) : value;
+      // With a commit the execution returns references for it; without one, its value is the result, checked here.
+      let result = value;
+      if (type.commit === undefined) {
+        const parsed = type.result.safeParse(value);
+        if (!parsed.success) {
+          const stored = resultInvalid(parsed.error);
+          reportFailure(jobId, attempt, stored, parsed.error);
+          return { kind: "err", error: stored, retryable: false };
+        }
+        result = parsed.data;
+      }
       return written === undefined ? { kind: "ok", result } : { kind: "ok", result, files: written };
     } catch (error) {
       if (deadline.signal.aborted && !cancel.aborted) return { kind: "err", error: TIMEOUT, retryable: true };
@@ -346,8 +410,9 @@ export function createRuntime(deps: RuntimeDeps) {
       // `guard` found the attempt closed: the engine ends it as closed, whatever the code did after.
       if (error instanceof AttemptClosedError && error.job_id === jobId && error.attempt === attempt)
         return { kind: "closed" };
-      core.logger.warn({ event: "jobs.execution_failed", err: error }, "leaf execution failed");
-      const stored = storedErrorOf(error, allowedCodes(type));
+      if (core.stopping()) return park();
+      const stored = storedErrorOf(error, allowedCodes(type), "code");
+      reportFailure(jobId, attempt, stored, error);
       return { kind: "err", error: stored, retryable: failureOf(core.errors, stored).retryable };
     } finally {
       deadline.dispose();
@@ -396,7 +461,13 @@ export function createRuntime(deps: RuntimeDeps) {
     params: Params,
   ): { readonly ctx: OrchestrationContext<Params>; ended(): Outcome | undefined } {
     const allowed = allowedCodes(type);
-    const parent: ParentAttempt = { job_id: jobId, attempt, type: type.type, deadline_ms: run.deadline_ms };
+    const parent: ParentAttempt = {
+      job_id: jobId,
+      attempt,
+      type: type.type,
+      deadline_ms: run.deadline_ms,
+      run_seq: run.run_seq,
+    };
     let ended: Outcome | undefined;
 
     const end = (outcome: Outcome): never => {
@@ -413,8 +484,9 @@ export function createRuntime(deps: RuntimeDeps) {
         return value;
       } catch (error) {
         if (error instanceof EndAttempt || error instanceof AppError || isWorkflowCancelled(error)) throw error;
+        if (core.stopping()) return park();
         core.logger.warn({ event: "jobs.engine_step_failed", err: error }, "engine step failed");
-        return end({ kind: "failed", error: storedErrorOf(error, allowed) });
+        return end({ kind: "failed", error: storedErrorOf(error, allowed, "engine") });
       }
     }
 
@@ -435,7 +507,10 @@ export function createRuntime(deps: RuntimeDeps) {
             } catch (error) {
               if (deadline.signal.aborted && !cancel.aborted) return { kind: "timeout" };
               if (cancel.aborted) throw error;
-              return { kind: "error", error: storedErrorOf(error, allowed) };
+              if (core.stopping()) return park();
+              const stored = storedErrorOf(error, allowed, "code");
+              reportFailure(jobId, attempt, stored, error);
+              return { kind: "error", error: stored };
             } finally {
               deadline.dispose();
             }
@@ -532,8 +607,11 @@ export function createRuntime(deps: RuntimeDeps) {
     if (end !== undefined) return end;
     if (type.commit !== undefined) return { kind: "succeeded", result: value };
     const parsed = type.result.safeParse(value);
-    if (!parsed.success)
-      return { kind: "failed", error: { code: "INTERNAL_ERROR", detail: "result does not match its schema" } };
+    if (!parsed.success) {
+      const stored = resultInvalid(parsed.error);
+      reportFailure(jobId, attempt, stored, parsed.error);
+      return { kind: "failed", error: stored };
+    }
     return { kind: "succeeded", result: parsed.data };
   }
 
@@ -558,7 +636,17 @@ export function createRuntime(deps: RuntimeDeps) {
         await fail(jobId, attempt, started.attempt_id, { code: "JOB_BASIS_CHANGED" });
         return;
       }
-      const params = type.params.parse(started.params) as Params;
+      const parsedParams = type.params.safeParse(started.params);
+      if (!parsedParams.success) {
+        // The frozen parameters no longer fit the code's schema: the basis changed, not the Job's fault (ADR-0014 §5).
+        core.logger.warn({ event: "jobs.basis_changed_on_recovery", job_id: jobId, attempt }, "params schema changed");
+        await fail(jobId, attempt, started.attempt_id, {
+          code: "JOB_BASIS_CHANGED",
+          detail: issuesDetail(parsedParams.error),
+        });
+        return;
+      }
+      const params = parsedParams.data as Params;
       const context: RequestContext = {
         request_id: started.request_id,
         source: "JOB",
@@ -577,8 +665,15 @@ export function createRuntime(deps: RuntimeDeps) {
               : await runOrchestrated(type, jobId, attempt, started, params);
         } catch (error) {
           if (isWorkflowCancelled(error)) throw error;
-          core.logger.warn({ event: "jobs.attempt_failed", err: error }, "orchestration failed");
-          outcome = { kind: "failed", error: storedErrorOf(error, allowedCodes(type)) };
+          if (core.stopping()) return park();
+          // Only orchestration code is Job code here; a leaf's own errors were classified inside its step.
+          const stored = storedErrorOf(
+            error,
+            allowedCodes(type),
+            type.execution === "ORCHESTRATED" ? "code" : "engine",
+          );
+          reportFailure(jobId, attempt, stored, error);
+          outcome = { kind: "failed", error: stored };
         }
         if (outcome.kind === "succeeded") {
           const { result, files } = outcome;

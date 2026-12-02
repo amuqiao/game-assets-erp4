@@ -54,7 +54,7 @@ export function createTextsHarness(databaseUrl: string): TextsHarness {
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 1,
-    now: clock.now,
+    clock,
   });
   const script = async (request: TextRequest, made: () => TextOutcome, signal: AbortSignal): Promise<TextOutcome> => {
     const user = request.messages.find((m) => m.role === "user")?.content ?? "";

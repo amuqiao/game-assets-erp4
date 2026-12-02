@@ -12,6 +12,21 @@ export const JOBS_ERRORS = defineErrors([
   },
   { code: "JOB_LOST", status: null, title: "执行中断", hint: "可以重试", retryable: true },
   { code: "JOB_TIMEOUT", status: null, title: "执行超时", hint: "可以重试", retryable: true },
+  // 结果不合类型的 schema 或 Job 代码的程序错误：确定性代码同样输入必然同样失败，不可重试（ADR-0014 §5）。
+  {
+    code: "JOB_RESULT_INVALID",
+    status: null,
+    title: "结果不合约定",
+    hint: "返回的结果与类型声明的格式不符，需要修改代码后以此参数再生产",
+    retryable: false,
+  },
+  {
+    code: "JOB_EXECUTION_ERROR",
+    status: null,
+    title: "执行出错",
+    hint: "修改代码后以此参数再生产",
+    retryable: false,
+  },
   { code: "JOB_CHILD_FAILED", status: null, title: "子任务失败", retryable: true },
   // The code a canceled child carries in its parent's wait outcome (`ChildOutcome`); never an attempt's failure.
   { code: "JOB_CANCELED", status: null, title: "子任务已取消", retryable: true },

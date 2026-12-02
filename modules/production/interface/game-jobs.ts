@@ -9,9 +9,12 @@ import {
   type AdmitDecision,
   type AdmitRequest,
   type AnyJobType,
+  AppFailure,
   DEFAULT_QUEUE,
   defineJob,
   defineQueue,
+  ENGINE_ONLY_CODES,
+  infrastructureCall,
   type JobContext,
   type LeafContext,
   ORCHESTRATION_QUEUE,
@@ -79,15 +82,15 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidenc
     job_id: ctx.job_id,
     params: ctx.params,
     readInput: async (role, index) => {
-      const item = await read(role, index);
+      const item = await infrastructureCall(() => read(role, index));
       if (item === null) throw new Error(`readInput(${role}${index === undefined ? "" : `, ${index}`}): not bound`);
       return item;
     },
-    readOptionalInput: (role, index) => read(role, index),
+    readOptionalInput: (role, index) => infrastructureCall(() => read(role, index)),
     // Missing evidence (cleaned up after 7 days, ADR-0018 §2, §4) ends the Job with EVIDENCE_EXPIRED, not retried.
     readEvidence: async (id) => {
       if (gameId === null) throw new Error(`readEvidence(${id}): a game Job runs without a game`);
-      const evidence = await readEvidence(gameId, id);
+      const evidence = await infrastructureCall(() => readEvidence(gameId, id));
       return { id: evidence.id, media_type: evidence.media_type, content: evidence.content };
     },
     compute: (task, input) => ctx.compute(task, input),
@@ -95,7 +98,7 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidenc
     now: () => ctx.now(),
     seed: () => ctx.seed(),
     fail: (code, detail) => {
-      throw new AppError(code, detail === undefined ? {} : { detail });
+      throw gameFailure(code, detail);
     },
     log: {
       info: (event, fields) => ctx.log.info({ event, ...fields }, event),
@@ -148,13 +151,24 @@ function orchestrationContext<P>(
   };
 }
 
+/**
+ * The error that ends a Job with a code game code chose (`ctx.fail`, a thrown `GameFailure`). The engine's own codes
+ * (timeout, lost, result invalid, ...) are the engine's to write: using one is a programming error of the game, which
+ * ends as JOB_EXECUTION_ERROR (ADR-0014 §5).
+ */
+function gameFailure(code: string, detail: string | undefined): Error {
+  if (ENGINE_ONLY_CODES.has(code))
+    return new Error(`code ${code} is reserved for the engine and cannot be used by a game`);
+  return new AppError(code, detail === undefined ? {} : { detail });
+}
+
 /** A `GameFailure` thrown by game code ends the Job with its declared code, like `ctx.fail`. */
 async function asGameRun<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (!isGameFailure(error)) throw error;
-    throw new AppError(error.code, error.detail === undefined ? {} : { detail: error.detail });
+    throw gameFailure(error.code, error.detail);
   }
 }
 
@@ -290,12 +304,13 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
 }
 
 /** The failure of a batch with failed entries: one entry's own code when it cannot be retried, else the batch code. */
-function batchFailure(deps: ProductionDeps, failed: readonly { key: string; code: string }[]): AppError {
-  const final = failed.find((f) => deps.registry.errors.get(f.code)?.retryable === false);
+function batchFailure(failed: readonly { key: string; code: string; retryable: boolean }[]): AppError {
+  // 可重试性取自条目的失败记录，不读错误码的注册默认值（ADR-0015 §4）：不可重试的条目失败不能经批量变回可重试。
+  const final = failed.find((f) => !f.retryable);
   const detail = failed.map((f) => `${f.key} ${f.code}`).join("；");
   return final === undefined
-    ? new AppError("JOB_BATCH_ENTRY_FAILED", { detail })
-    : new AppError(final.code, { detail: `${final.key}；${detail}` });
+    ? new AppFailure("JOB_BATCH_ENTRY_FAILED", true, { detail })
+    : new AppFailure(final.code, false, { detail: `${final.key}；${detail}` });
 }
 
 function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: BatchJobDeclaration) {
@@ -351,9 +366,11 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
       const { children } = await ctx.awaitChildren(keys);
       const failed = keys.flatMap((key) => {
         const outcome = children[key];
-        return outcome === undefined || outcome.state === "SUCCEEDED" ? [] : [{ key, code: outcome.code }];
+        return outcome === undefined || outcome.state === "SUCCEEDED"
+          ? []
+          : [{ key, code: outcome.code, retryable: outcome.retryable }];
       });
-      if (failed.length > 0) throw batchFailure(deps, failed);
+      if (failed.length > 0) throw batchFailure(failed);
       const entries = keys.map((key, index) => {
         const outcome = children[key];
         if (outcome?.state !== "SUCCEEDED") throw new Error(`Entry ${key} did not succeed`);

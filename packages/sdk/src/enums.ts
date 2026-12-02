@@ -52,9 +52,11 @@ export type GameJobKind = (typeof GAME_JOB_KINDS)[number];
 
 /**
  * 游戏 Job 类型可以声明的平台队列（ADR-0015 §3、ADR-0027 §2，agent 裁决，B2）。不声明时叶子用默认叶子队列、编排用
- * 编排队列、批量用批量队列；`jobs.compute` 是 CPU 队列，给调用 `ctx.compute` 的叶子用，并发等于线程池线程数。
+ * 编排队列、批量用批量队列；`jobs.compute` 是 CPU 队列，给调用 `ctx.compute` 的叶子用，并发等于线程池线程数；
+ * `jobs.compute_orchestration` 给子 Job 主要是 CPU 叶子的编排用（如出关），只收编排，并发是线程数的 2 倍，超出的编排在
+ * 根排队阶段等（排队不计时，ADR-0015 §3，M7）。
  */
-export const GAME_QUEUES = ["jobs.compute"] as const;
+export const GAME_QUEUES = ["jobs.compute", "jobs.compute_orchestration"] as const;
 export type GameQueue = (typeof GAME_QUEUES)[number];
 
 export const BATCH_SELECTS = ["ALL", "MATCHED"] as const;

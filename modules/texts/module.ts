@@ -6,6 +6,7 @@
 import { AppError, type Audit, type Database, defineModule, type FrozenRegistry, type Logger } from "@erp4/platform";
 import type { OpenAIAccount } from "@erp4/platform/openai";
 import type { GenerateDeps } from "./application/generate.ts";
+import type { TextSends } from "./application/sends.ts";
 import { readSettings, type SettingsDeps, updateSettings } from "./application/settings.ts";
 import { TEXTS_ERRORS } from "./contract/errors.ts";
 import { TEXTS_MODULE_ID } from "./contract/index.ts";
@@ -17,6 +18,7 @@ import { textsJobTypes } from "./interface/jobs.ts";
 import { type TextsUseCases, textsRoutes } from "./interface/routes.ts";
 
 export type { TextOutcome, TextRequest } from "./application/ports.ts";
+export { createTextSends, type TextSends } from "./application/sends.ts";
 export { createFakeTextProvider, type FakeTextOptions, fakeOutcome } from "./infrastructure/fake-provider.ts";
 
 /** What the host binds the module to (one value per process). */
@@ -27,6 +29,8 @@ export interface TextsModuleOptions {
   readonly now?: () => Date;
   /** Tests only: the fake provider's script (refusals, unavailability, unusable output, waits). */
   readonly fake?: FakeTextOptions;
+  /** The worker's in-flight requests, drained when it stops (ADR-0015 §8); only the worker executes Jobs. */
+  readonly sends?: TextSends;
 }
 
 export interface TextsPartsOptions extends TextsModuleOptions {
@@ -56,6 +60,7 @@ export function textsParts(options: TextsPartsOptions) {
     },
     now,
     logger: options.logger,
+    ...(options.sends === undefined ? {} : { sends: options.sends }),
   };
   const useCases: TextsUseCases = {
     requireGame: (gameId) => {

@@ -16,7 +16,7 @@ export const succeeded = (key: string): ChildOutcome => ({
   result: { evidence_id: `ev-${key}` },
 });
 
-export const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code });
+export const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });
 
 export function themeInput(fields: AttributeValues = { title: "雪人", subject_en: "a snowman" }): InputItem {
   return {
@@ -47,7 +47,9 @@ const platformStub =
   async (call: ChildCall): Promise<StubOutcome> => {
     const outcome = typeof children === "function" ? await children(call) : children[call.callKey];
     if (outcome === undefined) throw new Error(`no outcome given for child ${call.callKey}`);
-    return outcome.state === "SUCCEEDED" ? { result: outcome.result } : { failed: outcome.code };
+    return outcome.state === "SUCCEEDED"
+      ? { result: outcome.result }
+      : { failed: outcome.code, retryable: outcome.retryable };
   };
 
 export async function runOrchestrated(

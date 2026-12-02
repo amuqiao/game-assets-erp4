@@ -5,6 +5,7 @@ import { connOf } from "@erp4/platform/connection";
 import type { AnyJobType, MaintenanceScanner, QueueDeclaration } from "../contract/define.ts";
 import { isPartitionedQueue } from "../contract/define.ts";
 import { JOBS_ERRORS } from "../contract/errors.ts";
+import type { EngineClock } from "../infrastructure/clock.ts";
 import { APPLICATION_VERSION, ATTEMPT_WORKFLOW, type DBOSClient } from "../infrastructure/dbos.ts";
 
 export interface EngineCore {
@@ -25,7 +26,14 @@ export interface EngineCore {
   readonly audit: Audit;
   /** Where leaf executions write a Job's temporary files (`exports/<job_id>/<name>`, ADR-0018 §1). */
   readonly storage: ObjectStorage;
+  /** The engine's time: `now` and the timers of deadlines (ADR-0015 §9). */
+  readonly clock: EngineClock;
   readonly now: () => Date;
+  /**
+   * True once the worker began shutting down (ADR-0015 §8): errors caused by the abort or the terminated threads are
+   * neither classified nor recorded as failures; DBOS recovers the workflows on the next start.
+   */
+  stopping(): boolean;
   /** The DBOS client; throws before `connect` / `launchWorker`. */
   client(): DBOSClient;
 }
@@ -50,6 +58,8 @@ export async function enqueueAttempt(
   attempt: { readonly id: string; readonly jobId: string; readonly number: number },
   type: AnyJobType,
   partitionKey: string | null,
+  /** The DBOS priority (`dbosPriority`, ADR-0015 §3). */
+  priority: number,
 ): Promise<void> {
   const queue = core.queues.get(type.queue);
   if (queue === undefined) throw new Error(`Queue ${type.queue} of ${type.type} is not declared`);
@@ -63,6 +73,7 @@ export async function enqueueAttempt(
       workflowName: ATTEMPT_WORKFLOW,
       workflowID: attempt.id,
       appVersion: APPLICATION_VERSION,
+      priority,
       ...(partitionKey === null ? {} : { queuePartitionKey: partitionKey }),
     },
     attempt.jobId,

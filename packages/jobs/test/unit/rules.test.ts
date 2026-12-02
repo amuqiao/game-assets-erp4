@@ -62,9 +62,12 @@ describe("failures", () => {
     { code: "G_X", status: null, title: "x", retryable: true },
   ]);
   test("declared codes keep their code; others become INTERNAL_ERROR", () => {
-    expect(storedErrorOf(new AppError("G_X", { detail: "d" }), new Set(["G_X"]))).toEqual({ code: "G_X", detail: "d" });
-    expect(storedErrorOf(new AppError("G_X"), new Set())).toMatchObject({ code: "INTERNAL_ERROR" });
-    expect(storedErrorOf(new TypeError("boom"), new Set(["G_X"]))).toEqual({ code: "INTERNAL_ERROR" });
+    expect(storedErrorOf(new AppError("G_X", { detail: "d" }), new Set(["G_X"]), "code")).toEqual({
+      code: "G_X",
+      detail: "d",
+    });
+    expect(storedErrorOf(new AppError("G_X"), new Set(), "code")).toMatchObject({ code: "INTERNAL_ERROR" });
+    expect(storedErrorOf(new TypeError("boom"), new Set(["G_X"]), "engine")).toEqual({ code: "INTERNAL_ERROR" });
   });
   test("the record takes title and hint from the registry; retryable may be overridden", () => {
     expect(failureOf(registry, { code: "JOB_TIMEOUT" })).toEqual({

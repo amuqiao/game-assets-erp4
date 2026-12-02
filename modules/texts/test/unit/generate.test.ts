@@ -6,6 +6,7 @@ import { AppError, createLogger, type Tx } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
 import { type GenerateDeps, generateText } from "../../application/generate.ts";
 import type { TextOutcome, TextRequest } from "../../application/ports.ts";
+import { createTextSends } from "../../application/sends.ts";
 import { TEXT_PROVIDER_TIMEOUT_MS } from "../../contract/index.ts";
 
 const NOW = new Date("2026-11-30T00:00:00Z");
@@ -127,4 +128,33 @@ test("the log names the Job, model, outcome and usage, never the messages, schem
     expect(log).toContain('"model":"fake-schema"');
     expect(log).not.toContain("SECRET");
   }
+});
+
+test("a stopping worker sends nothing new: TEXT_PROVIDER_UNAVAILABLE (retryable), no request leaves (ADR-0015 §8)", async () => {
+  const { deps, ctx, sent } = setup({ kind: "UNAVAILABLE", cause: "TIMEOUT", status: null });
+  const sends = createTextSends();
+  await sends.stop(1);
+  const refused = await failure(generateText({ ...deps, sends }, ctx(), params));
+  expect(refused.code).toBe("TEXT_PROVIDER_UNAVAILABLE");
+  expect(refused.detail).toMatch(/停机/);
+  expect(sent).toEqual([]);
+});
+
+test("the request runs as an in-flight send, so a stop waits for it", async () => {
+  const { deps, ctx } = setup({ kind: "COMPLETED", text: OUTPUT, usage });
+  const sends = createTextSends();
+  const seen: number[] = [];
+  const watching: GenerateDeps = {
+    ...deps,
+    provider: () => ({
+      async generate() {
+        seen.push(sends.inFlight);
+        return { kind: "COMPLETED" as const, text: OUTPUT, usage };
+      },
+    }),
+    sends,
+  };
+  await generateText(watching, ctx(), params);
+  expect(seen).toEqual([1]);
+  expect(sends.inFlight).toBe(0);
 });

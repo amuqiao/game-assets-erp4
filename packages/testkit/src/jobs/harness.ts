@@ -23,6 +23,7 @@ import {
   createS3Storage,
   type Database,
   type ErrorRegistry,
+  type Logger,
   PLATFORM_ERRORS,
   runInContext,
   type S3Storage,
@@ -85,6 +86,10 @@ export interface EnginePartsOptions {
   readonly queues?: readonly QueueDeclaration[];
   /** Defaults to a fresh bucket on the shared MinIO (`testStorageOptions`). */
   readonly storage?: S3StorageOptions;
+  /** Connections of the business pool (and, until the engine has a pool of its own, DBOS's); default 20. */
+  readonly poolMax?: number;
+  /** The engine's logger; default: errors only. */
+  readonly logger?: Logger;
   readonly engine?: Partial<Pick<JobEngineOptions, "recheckMs" | "executorId" | "computeThreads" | "minuteSchedule">>;
   /** The minute task's scanners, registered with the types (ADR-0014 §7). */
   readonly scanners?: readonly MaintenanceScanner[];
@@ -92,7 +97,11 @@ export interface EnginePartsOptions {
 
 /** The engine over the fixture types, frozen (not connected, not launched). */
 export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
-  const database = createDatabase({ url: options.databaseUrl, poolMax: 20, logger: createLogger({ level: "fatal" }) });
+  const database = createDatabase({
+    url: options.databaseUrl,
+    poolMax: options.poolMax ?? 20,
+    logger: createLogger({ level: "fatal" }),
+  });
   const probe = createProbe(options.databaseUrl);
   const audit = recordingAudit();
   const clock = createTestClock();
@@ -106,13 +115,13 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const engine = createJobEngine({
     database,
     databaseUrl: options.databaseUrl,
-    logger: createLogger({ level: "error" }),
+    logger: options.logger ?? createLogger({ level: "error" }),
     audit,
     storage,
     applicationName: "erp4-test",
     queuePollingMs: 50,
     computeThreads: 2,
-    now: clock.now,
+    clock,
     ...options.engine,
   });
   engine.register({
@@ -147,13 +156,38 @@ export async function readJob(engine: JobEngine, database: Database, jobId: stri
   return view;
 }
 
+/**
+ * Slow CI machines made 20 s too short; a timeout that is still reached is then a real hang, and `treeDiagnostics`
+ * says where (ADR-0015 §8).
+ */
+export const WAIT_TIMEOUT_MS = 90_000;
+
+/** Every node of the tree: its Job state and the DBOS status of its attempts' workflows (one per line). */
+async function treeDiagnostics(database: Database, rootId: string): Promise<string> {
+  try {
+    const { rows } = await database.pool.query<Record<string, unknown>>(
+      `SELECT j.id, j.type, j.call_key, j.state AS job_state, a.attempt, a.state AS attempt_state,
+              w.status AS dbos_status, w.queue_name, w.priority AS dbos_priority
+         FROM jobs.jobs j
+         LEFT JOIN jobs.attempts a ON a.job_id = j.id
+         LEFT JOIN dbos.workflow_status w ON w.workflow_uuid = a.id::text
+        WHERE j.id = $1 OR j.root_job_id = $1
+        ORDER BY j.created_at, a.attempt`,
+      [rootId],
+    );
+    return rows.map((row) => JSON.stringify(row)).join("\n");
+  } catch (error) {
+    return `(diagnostics unavailable: ${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
 /** Polls until the Job satisfies `until` (a state or a predicate); fails with the last view after `timeoutMs`. */
 export async function waitForJob(
   engine: JobEngine,
   database: Database,
   jobId: string,
   until: JobState | readonly JobState[] | ((job: JobView) => boolean),
-  timeoutMs = 20_000,
+  timeoutMs = WAIT_TIMEOUT_MS,
 ): Promise<JobView> {
   const matches =
     typeof until === "function"
@@ -164,7 +198,10 @@ export async function waitForJob(
     const job = await readJob(engine, database, jobId);
     if (matches(job)) return job;
     if (Date.now() - started > timeoutMs)
-      throw new Error(`Job ${jobId} did not reach the expected state in ${timeoutMs} ms: ${JSON.stringify(job)}`);
+      throw new Error(
+        `Job ${jobId} did not reach the expected state in ${timeoutMs} ms: ${JSON.stringify(job)}\n` +
+          `tree (slow or stuck? a QUEUED/PENDING node nobody dequeues is stuck):\n${await treeDiagnostics(database, jobId)}`,
+      );
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }

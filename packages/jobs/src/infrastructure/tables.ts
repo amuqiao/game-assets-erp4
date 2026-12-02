@@ -19,6 +19,12 @@ import {
 
 export const jobsSchema = pgSchema("jobs");
 
+/**
+ * The start order of orchestration attempts (ADR-0015 §3): taken once when an orchestration attempt starts running, it
+ * orders that orchestration's children in the queues (the earlier-started orchestration's children first).
+ */
+export const orchestrationRunSeq = jobsSchema.sequence("orchestration_run_seq");
+
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
 export const jobs = jobsSchema.table(
@@ -85,7 +91,12 @@ export const attempts = jobsSchema.table(
     state: text("state").notNull(),
     /** The parent's attempt that opened this one (children only, ADR-0015 §4). */
     parent_attempt: integer("parent_attempt"),
+    /** Set once when the attempt starts running: `min(deadline_cap, started_at + timeout_ms)` (ADR-0015 §6). */
     deadline: at("deadline"),
+    /** The parent's deadline when the child was submitted: an absolute upper bound of this attempt's deadline. */
+    deadline_cap: at("deadline_cap"),
+    /** An orchestration attempt's start order, from `orchestration_run_seq`; null for leaves (ADR-0015 §3). */
+    run_seq: bigint("run_seq", { mode: "number" }),
     /** Engine-level automatic retries made within this attempt (ADR-0015 §5). */
     auto_retries: integer("auto_retries").notNull().default(0),
     /** This attempt's own spending (ADR-0019 §5). */

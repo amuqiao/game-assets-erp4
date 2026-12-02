@@ -12,7 +12,7 @@ const succeeded = (key: string): ChildOutcome => ({
   job_id: `job-${key}`,
   result: { evidence_id: `ev-${key}` },
 });
-const failed: ChildOutcome = { state: "FAILED", job_id: "job-x", code: "IMAGE_REJECTED" };
+const failed: ChildOutcome = { state: "FAILED", job_id: "job-x", code: "IMAGE_REJECTED", retryable: true };
 
 const options = (outcomes: Record<string, ChildOutcome>, evidences: ReturnType<typeof evidence>[]) => ({
   inputs: { theme: [themeInput("小猫", "a cat")] },
