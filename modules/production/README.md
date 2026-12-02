@@ -29,7 +29,7 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 
 - 证据（ADR-0019 §5）：每个游戏类型（产件、批量、组合、普通）的受理钩子把参数里的 `x-ref EVIDENCE` 交 `ImagesService.lockEvidence` 加 `FOR SHARE`（与清理互斥；先锁件再锁证据），不存在或已过期 → 422 `VALIDATION_FAILED`（`REF_NOT_FOUND`），登记为 `job_inputs(ref_kind = EVIDENCE)`；`ctx.readEvidence` 经 `ImagesService.readEvidence`，证据已清理 → `EVIDENCE_EXPIRED`（不可重试，每个游戏类型都允许）。
 - 停止购买（ADR-0019 实施说明）：编排上下文记下每个子的类型；等待返回付费子（`images.generate` 或本游戏 `paid` 的类型）以 `COST_UNKNOWN` / `IMAGE_PURCHASE_HALTED` 失败后，再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束（编排类型都允许这个码）。
-- 队列：游戏可声明 `queue: "jobs.compute"`（CPU 叶子，ADR-0015 §3）；不声明时叶子默认 `jobs.default`，编排产件、组合默认 `jobs.orchestration`，批量默认 `production.batch`（条目可能自己编排，批量不能与条目共用一个编排队列，ADR-0015 §3 / M4 实施偏差）。
+- 队列：游戏可声明 `queue: "jobs.compute"`（CPU 叶子）或 `"jobs.compute_orchestration"`（编排大量计算子 Job 的编排，如 bead-bus2 的 `level_make`；ADR-0015 §3）。游戏返回的失败码不得是引擎专用码（`ENGINE_ONLY_CODES`），批量失败经 `AppFailure` 带 `retryable`；不声明时叶子默认 `jobs.default`，编排产件、组合默认 `jobs.orchestration`，批量默认 `production.batch`（条目可能自己编排，批量不能与条目共用一个编排队列，ADR-0015 §3 / M4 实施偏差）。
 - 人工重试批量：成功条目由引擎复用，失败条目开新尝试（子的受理钩子重新检查并锁原料）。
 - `readInput` / `readOptionalInput`：按角色取参数里的件 id，短读事务读件的属性与原件引用，事务外读字节并按摘要校验；件已不存在、原件已不在或摘要不符 → `JOB_INPUT_MISSING`（不可重试）。
 

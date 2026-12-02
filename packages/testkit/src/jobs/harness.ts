@@ -156,13 +156,38 @@ export async function readJob(engine: JobEngine, database: Database, jobId: stri
   return view;
 }
 
+/**
+ * Slow CI machines made 20 s too short; a timeout that is still reached is then a real hang, and `treeDiagnostics`
+ * says where (ADR-0015 §8).
+ */
+export const WAIT_TIMEOUT_MS = 90_000;
+
+/** Every node of the tree: its Job state and the DBOS status of its attempts' workflows (one per line). */
+async function treeDiagnostics(database: Database, rootId: string): Promise<string> {
+  try {
+    const { rows } = await database.pool.query<Record<string, unknown>>(
+      `SELECT j.id, j.type, j.call_key, j.state AS job_state, a.attempt, a.state AS attempt_state,
+              w.status AS dbos_status, w.queue_name, w.priority AS dbos_priority
+         FROM jobs.jobs j
+         LEFT JOIN jobs.attempts a ON a.job_id = j.id
+         LEFT JOIN dbos.workflow_status w ON w.workflow_uuid = a.id::text
+        WHERE j.id = $1 OR j.root_job_id = $1
+        ORDER BY j.created_at, a.attempt`,
+      [rootId],
+    );
+    return rows.map((row) => JSON.stringify(row)).join("\n");
+  } catch (error) {
+    return `(diagnostics unavailable: ${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
 /** Polls until the Job satisfies `until` (a state or a predicate); fails with the last view after `timeoutMs`. */
 export async function waitForJob(
   engine: JobEngine,
   database: Database,
   jobId: string,
   until: JobState | readonly JobState[] | ((job: JobView) => boolean),
-  timeoutMs = 20_000,
+  timeoutMs = WAIT_TIMEOUT_MS,
 ): Promise<JobView> {
   const matches =
     typeof until === "function"
@@ -173,7 +198,10 @@ export async function waitForJob(
     const job = await readJob(engine, database, jobId);
     if (matches(job)) return job;
     if (Date.now() - started > timeoutMs)
-      throw new Error(`Job ${jobId} did not reach the expected state in ${timeoutMs} ms: ${JSON.stringify(job)}`);
+      throw new Error(
+        `Job ${jobId} did not reach the expected state in ${timeoutMs} ms: ${JSON.stringify(job)}\n` +
+          `tree (slow or stuck? a QUEUED/PENDING node nobody dequeues is stuck):\n${await treeDiagnostics(database, jobId)}`,
+      );
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }

@@ -79,7 +79,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 
 ## 6. Job 引擎
 
-DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。平台队列有编排用的 `jobs.orchestration`、叶子默认的 `jobs.default` 与 CPU 队列 `jobs.compute`：后者并发等于线程池线程数 `compute_threads`，只收调用 `ctx.compute` 的叶子（装配拒绝编排类型），这样等线程的时间不计入截止；游戏 Job 的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），不写时按执行形态取默认队列（ADR-0015 §3、ADR-0027）。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。用户定时不用 DBOS 动态定时，自有表 + croner + 这一个 tick（理由见 ADR-0017 备选方案）。系统定时（原件回收、证据过期、Job 临时文件、操作记录保留期）由模块与游戏静态声明，api 启动时同步进 `schedules` 表，到期同样经这个 tick 提交 `INTERNAL` 维护 Job。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
+DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻结执行依据、状态副本、超时、取消与重试、对账。平台队列有编排用的 `jobs.orchestration`、叶子默认的 `jobs.default`、CPU 队列 `jobs.compute` 与 `jobs.compute_orchestration`：前者并发等于线程池线程数 `compute_threads`，只收调用 `ctx.compute` 的叶子（装配拒绝编排类型），后者给编排大量计算子 Job 的编排；截止从开跑起算，排队不计；游戏 Job 的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（`jobs.compute`、`jobs.compute_orchestration`），不写时按执行形态取默认队列（ADR-0015 §3、ADR-0027）。`packages/jobs` 内只有一个 DBOS 定时，每分钟做对账、worker 心跳并调用 host 注入的 `schedules.scan`。用户定时不用 DBOS 动态定时，自有表 + croner + 这一个 tick（理由见 ADR-0017 备选方案）。系统定时（原件回收、证据过期、Job 临时文件、操作记录保留期）由模块与游戏静态声明，api 启动时同步进 `schedules` 表，到期同样经这个 tick 提交 `INTERNAL` 维护 Job。见 [ADR-0014](docs/adr/0014-job-engine-core.md)（受理、状态、定时）、[ADR-0015](docs/adr/0015-job-tree-retry-cancel.md)（父子、批量、重试、取消）、[ADR-0017](docs/adr/0017-schedules.md)（定时生产）。
 
 ## 7. 业务与游戏
 
