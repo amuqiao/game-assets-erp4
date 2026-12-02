@@ -1,11 +1,13 @@
 # ADR-0014：Job 引擎：受理、状态与对账
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M7「Job 链路夯实」改写（失败分类、DBOS 队列轮询）
 - 日期：2026-11-28
 
 ## 背景
 
 Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」「下单就是提交生产 Job」）。ERP3 与 Kiln 都把 Job 做成 DBOS 的薄封装，状态表是查询副本、对账单向收尾，这些已被验证。需求要求：防重、执行依据在受理时冻结（「发布 job 的时候就是确定的……算法被改了,应该直接 job 异常」）、五种状态、崩溃恢复已完成步骤不重做、提交前检查。父子、批量、重试、取消见 ADR-0015。
+
+M7 调查（2026-12-03，开发库 bead-bus2 1089 个 Job）：链路层失败为 0（无超时、丢失、依据变更、取消），全部失败在算法或业务层；但 8 个算法缺陷（求解器抛出的普通 `Error`）都落成 `INTERNAL_ERROR`、`retryable: true`、没有 detail，父 Job 的 `JOB_CHILD_FAILED` 跟着可重试——界面给出重试按钮，重试必然得到同样的失败，现场只能翻 worker 日志。结果不合 schema 时同样如此（编排结果那条路径连日志都没有）。子 Job 提交到开跑 p50 约 0.5 s、最大 1.1 s，是 DBOS 默认 1 秒队列轮询（生产没配）。
 
 ## 决定
 
@@ -57,6 +59,16 @@ Job 是系统核心（「整个 erp3 就是围绕 job 和注册机制来的」�
 - `QUEUED → RUNNING → SUCCEEDED | FAILED | CANCELED`，没有「部分成功」。
 - 状态表是查询副本：只在开始、结束、取消时按「尝试号 + 当前状态」条件更新，防迟到写入。
 - 对账：每分钟（§7）比对 DBOS workflow 状态，DBOS 已结束而副本仍在进行 → 收尾为 FAILED（`JOB_LOST`）。唯一的反向动作是取消兜底：副本已终态而 DBOS 仍在排队或运行 → `cancelWorkflow`（ADR-0015 §6）；其余不做反向同步。
+- 失败分类（M7）：执行中的失败按**来源**归类，不按异常类型猜：
+  - **结果边界**：叶子结果、编排结果、成功写入钩子返回的结果、写文件类型的 `value`，一律 `safeParse`，不合 schema → `JOB_RESULT_INVALID`（不可重试，`detail` 为 zod issues 的「路径: 消息」，截断到 500 字符）。
+  - **基础设施**：`ctx` 的能力（数据库事务、对象存储、`readInput`、`readEvidence`、`progress`、`addCost`）与线程池本身（中止、线程崩溃、终止）抛出的错误，在引擎边界打上「基础设施」标记，一律 `INTERNAL_ERROR`（可重试）。另有一个兜底判别函数，沿 `cause` 与 `AggregateError` 递归，凡带 5 位 SQLSTATE、Node 系统错误码（`errno` / `syscall` / `ECONNRESET` 等）或已知断连消息的都算基础设施（移植 DBOS `retriablePostgresException` 的判据）；它同时取代现在只看顶层 `code` 的瞬时数据库错误判断。依据：pg 断连、Node 系统错误都是普通 `Error`，undici 的网络失败是 `TypeError('fetch failed')`，按类型判会把它们误当成程序错误。
+  - **任务代码**：CPU 任务一律经 `compute-runner` 在线程里执行，线程内捕获任务抛出的异常并序列化为 `{ name, message, code?, detail? }` 返回，主线程重建为「任务代码错误」（顺带修好线程里抛的 `AppError` 经结构化克隆丢失错误码的问题）。
+  - **程序错误**：既未打基础设施标记、又未命中兜底判别，且来自 Job 代码（游戏或平台的执行体、编排体、任务代码）的 `ZodError`、`TypeError`（无 `cause`）、`RangeError`、`ReferenceError`、`SyntaxError`、构造器恰为 `Error` 的普通错误 → `JOB_EXECUTION_ERROR`（不可重试；确定性代码同样输入必然同样失败），hint「修改代码后以此参数再生产」（代码修改后指纹变化，`actions.retry` 本就是 `JOB_RETRY_BASIS_CHANGED`）。
+  - 其余 → `INTERNAL_ERROR`（可重试）。
+  - 失败记录的 `detail` 对 `JOB_RESULT_INVALID` 与 `JOB_EXECUTION_ERROR` 写诊断（「名称: 消息」或 issues）；`INTERNAL_ERROR` 不暴露内部信息（ADR-0040），诊断只进日志。三类都以 warn 记日志（事件 `jobs.execution_failed`，带 job_id、尝试号、code、名称与消息），覆盖编排结果校验那条原本无日志的路径。
+  - 停机中（引擎已进入 `stopping`）因中止或线程终止产生的错误不分类、不记 FAILED，交给 DBOS 恢复重跑（ADR-0015 §8）。
+  - 开跑时参数解析失败（代码改了参数 schema 而指纹相同不可能，但防御）记 `JOB_BASIS_CHANGED`，不再变成 workflow 错误被对账记 `JOB_LOST`。
+  - 两个新码登记在 `packages/jobs` 的错误清单与 ADR-0040 的 Job 失败码表。引擎专用码（`JOB_TIMEOUT`、`JOB_LOST`、`JOB_BASIS_CHANGED`、`JOB_RESULT_INVALID`、`JOB_EXECUTION_ERROR` 等）不能经 `ctx.fail` 由业务代码使用。
 - 失败记录：`{ code, title, hint?, retryable, detail? }`，另可带按 code 登记的扩展成员（如 `ALBUM_EXPORT_REJECTED` 的 `problems[]`，ADR-0008）；`retryable` 以每次失败记录为准，类型上的只是默认提示。扩展成员只能挂在已登记该扩展的错误码下，失败以纯数据（`{ code, detail?, 扩展成员 }`）经 DBOS 检查点序列化传回，引擎不依赖 `instanceof` 识别错误类（agent 裁决，M3）。
 - 来源：`source` 取 `RequestSource`（与审计共用）；子 Job 为 `JOB`，定时提交为 `SCHEDULE`（`source_ref` 指向定时）；父子由 `parent_job_id`、对象动作由 `target` 表达，不另设来源值。
 - 已处理：`handled: boolean` 只能对 FAILED 的根标记或取消（`PATCH /jobs/{id}`，批量由前端逐个调用；审计 `JOB_SET_HANDLED`）；新尝试开始时重置为 `false`，新尝试成功自动置 `true`。
@@ -83,6 +95,9 @@ Job 临时文件（agent 裁决，M3；通道与校验 M3 审查补全）：
 ### 8. DBOS 边界
 
 业务代码只能用 `ctx` 暴露的能力；直接 import `@dbos-inc/dbos-sdk` 仅限 `packages/jobs`（lint 禁止其他位置）；禁止后台游离 workflow。
+
+- 队列轮询：DBOS 按队列各自轮询（默认最小 1000 ms，一次三跳的出关要多等约 1.5 s）。只给热点队列（`jobs.compute`、`jobs.orchestration`、`jobs.compute_orchestration`、`jobs.default`）设 200 ms，其余保持默认；测试用 50 ms。是引擎启动参数，不是用户设置；在下一条的连接池问题解决后再验证。
+- 连接池（M7）：DBOS 的后台锁事务设了 5 秒空闲超时，开发库 worker 日志里它被「idle-in-transaction timeout」终止 52 次，说明借连接等待或事件循环卡顿超过 5 秒（DBOS 与业务共用一个 10 连接的池，并发 workflow 远多于此）。先测量：worker 心跳记录连接池等待数（`waitingCount`）与事件循环延迟（`monitorEventLoopDelay` 的 p99 与最大值）；按根因二选一——给 DBOS 独立的系统库连接池，或按并发上调池大小。验收：批量出关期间这条日志为 0。
 
 ## 备选方案
 

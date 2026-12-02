@@ -1,6 +1,6 @@
 # ADR-0015：Job 引擎：父子、批量、重试与取消
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M7「Job 链路夯实」改写（截止改为从开跑算、出队优先级、重计算编排准入、批量可重试性、停机与恢复、测试不按真实时间）
 - 日期：2026-11-28
 
 ## 背景
@@ -8,6 +8,8 @@
 用户：「确实需要父子 job」；「重试针对的是自动重试,人工可以重试」，子 Job 粒度续跑、自动重试只在叶子类型，批量「有条目失败就失败……已成功条目的件入库；重试批量时，成功的条目不重跑」（ERP3 ADR-0023）。珠车出关是 CPU 密集（38×42 约 66–71 秒）。
 
 ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 workflow 层调用，并发等待时循环重收让步骤位置随时序变化、破坏重放；`getResult` 每秒轮询且每次重试是新 workflow；「提交后再 `send`」有崩溃窗口。最终方案「等待步骤内由 LISTEN/NOTIFY 唤醒 + 粗粒度复查」可行。专项审查另指出五个缺口：队列名额死锁、取消崩溃窗口、超时语义、提交子 Job 竞态、付费步骤被 DBOS 步骤重试重发。
+
+M7 调查（2026-12-03，开发库 bead-bus2 118 次成功出关）：出关耗时的大头是 CPU 队列排队（墙钟中只有 43% 在计算；`level_build` 开跑前等待 p50 38 s、p95 188 s），编排自身开销是毫秒级；批量时 39 个出关同时在跑，各自的子 Job 在同一 FIFO 里交错，新出关的子 Job 排在老出关之前，所有出关一起变慢（端到端 p50 168 s、p95 342 s，计算量中位数只有 36 s）。截止从受理（或子 Job 提交）算起，排队时间计入超时，与本篇 §3「避免排队时间计入超时」的意图不符，批量放大后会触发。引擎的截止类集成测试用 300–600 ms 的真实时间预算，机器负载高时叶子在截止前一次都没执行到而失败。优雅停机不等在途的 CPU 叶子，恢复路径（计算中被杀、等待子 Job 时被杀、停机时在途计算）没有测试。
 
 ## 决定
 
@@ -38,15 +40,18 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
   - 装配校验：对每个编排类型，沿调用闭包，其队列不得等于任何后代类型的队列，除非该队列没有任何并发或分区限额，违反则启动失败。
 - 「同一本册同时只算一份方案」：分配是叶子类型，放在按册分区的叶子队列（`queuePartitionKey = album_id`，`partitionConcurrency = 1`）。
 - 字段名对齐 DBOS：`globalConcurrency`、`workerConcurrency`、`rateLimit`、`partitionQueue` + `partitionConcurrency`；分区键由平台在受理时算出。
-- 队列的 `workerConcurrency` 不大于线程池线程数（CPU 队列），避免排队时间计入超时。
+- 队列的 `workerConcurrency` 不大于线程池线程数（CPU 队列），任务不在线程池内部再排队。
+- **出队优先级**（M7）：入队时把优先级传给 DBOS（DBOS 5.7 每个队列都按 `priority` 升序、再按入队时间出队，取值 0 到 2³¹−1，0 最先）。Job 的 `priority`（1–9，默认 5）**数值越小越先**（与 DBOS、BullMQ 同向，agent 裁决，M7）。同一优先级内，**先开跑的编排的子 Job 先出队**：编排尝试开跑（`markRunning`）时从 PostgreSQL 序列取一个开跑序号，子 Job 入队时 `dbos_priority = (priority − 1) × 2²⁷ + (父编排开跑序号 mod 2²⁷)`；根与人工重试的入队用 `(priority − 1) × 2²⁷`（同级内按入队时间）。排序键取直接父编排而不是根，独立出关与批量条目（同一个批量根下的多个 `level_make`）都适用。四处入队（受理、子提交、子重开、人工重试）都传，实现自行校验范围。严格优先级会让先开跑的大批量挡住后来的交互 Job，插队靠提交时的 `priority`。
+- **重计算编排的准入**（M7）：编排开跑即占名额、计时开始，若几十个 `level_make` 同时开跑、子 Job 在 CPU 队列里排长队，编排自身会在运行中超时。因此 SDK 的 `GAME_QUEUES` 增加 `jobs.compute_orchestration`：只收编排，`workerConcurrency = compute_threads × 2`，给「子 Job 主要是 CPU 叶子」的编排（如 `level_make`）用；超出的编排在根排队阶段等（排队不计时，§6），而不是开跑后等。死锁检查照常（它的后代在 `jobs.compute`，不同队列）。
 - CPU 队列 `jobs.compute`（agent 裁决，B2：接入 bead-bus2 时补，出关的搜索、测量是 CPU 叶子，放在 `jobs.default`（并发 8）上会让 8 个子 Job 抢 2 个线程，等线程的时间计入截止）：
   - 由 `jobs` 模块登记，`workerConcurrency` 取 `ERP4_JOBS_COMPUTE_THREADS`（`compute_threads`，默认 2）——api 与 worker 建线程池读的是同一个设置项，并发与线程数由同一个值推出，不另设配置；
   - 只收叶子：编排类型放在这里会在等待子 Job 时占住线程名额，装配校验拒绝（引擎 `freeze`）；只设 `workerConcurrency`，照常参与上面的死锁检查（编排根在 `jobs.orchestration`，CPU 子在 `jobs.compute`，不同队列，不成环）；
   - 游戏经 SDK 声明：Job 类型的 `queue` 只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 `jobs.compute`），不写时按执行形态取默认队列（叶子 `jobs.default`、编排 `jobs.orchestration`、批量 `production.batch`）；host 装配第一段校验游戏写的队列在枚举里，单测比对枚举里的队列都已由平台登记；
-  - 平台模块自己的 CPU 工作（册导出、件导出的 ZIP 打包）仍在各自的叶子队列上（分区或单并发），不改。
+  - 平台模块自己的 CPU 工作（册导出、件导出的 ZIP 打包）仍在各自的叶子队列上（件导出单并发防内存、册导出按册分区），共用线程池；它们大部分时间在 I/O，截止从开跑算（§6）后让 CPU 叶子多等的几秒无关紧要（M7 审查，不改）。
 
 ### 4. 复用与人工重试
 
+- 可重试性随失败记录传递（M7）：SDK 的 `ChildOutcome` 失败分支带 `retryable`（取自子的失败记录），父的 `JOB_CHILD_FAILED` 与批量的 `JOB_BATCH_ENTRY_FAILED` 都按它判，不读错误码的注册默认值——否则不可重试的叶子失败经条目到批量会变回「可重试」，重试时条目不重开、批量原样失败。
 - 人工重试父 Job：子已 SUCCEEDED → 复用结果与件；FAILED / CANCELED → 给该子开新尝试（尝试号 +1），不新建 Job。子的每次尝试记 `parent_attempt`（开启它的父尝试号），费用汇总按它归属（ADR-0019 §5）。复用前核对参数哈希一致，不一致 → 不可重试失败 `JOB_CHILD_MISMATCH`（防编排里有不确定的参数）。
 - 人工重试可指定失败链上任意节点，实际落到失败的根；链上含不可重试节点即拒绝并说明原因（`actions.retry.reason`）。可选子失败而父已成功时拒绝重试该子（「父已完成，重跑不会改变父的结果」）。
 - 用条件更新 `(job_id, current_attempt, state = FAILED)` 防双击；新尝试开始时 `handled` 重置为 `false`，成功后自动置 `true`（ADR-0014 §5）。
@@ -60,7 +65,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 | 步骤级（DBOS） | 只用于平台自己的幂等数据库步骤（`shouldRetry` = 瞬时数据库错误）；叶子 `execute` 一律 `retriesAllowed = false` |
 | 自动重试（引擎） | 只能声明在叶子类型上：`{ max, backoff, on: [错误码] }`。包装 workflow 中每次执行是一个独立步骤，返回 `{ ok }` 或 `{ err: { code, retryable, cost_known, cost } }`；循环次数只由已检查点的返回值决定（重放安全）；退避用持久化的 `DBOS.sleep`；`cost_known = false` 立即停止；不增加尝试号，次数记在尝试上；每次花费累加到当前尝试 |
 | 人工重试 | 见 §4；新尝试号 |
-| 永不自动重试 | 不可重试失败、花费不明（`COST_UNKNOWN`）、被取消、超时以外的平台失败 |
+| 永不自动重试 | 不可重试失败（含 `JOB_RESULT_INVALID`、`JOB_EXECUTION_ERROR`，ADR-0014 §5）、花费不明（`COST_UNKNOWN`）、被取消、超时以外的平台失败 |
 
 退避期间能否被取消立即打断，以集成测试确定（最坏为醒来后的下一个步骤失败）。
 
@@ -69,7 +74,7 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 - **取消**：只能取消根（子 Job 的 `actions.cancel` 为 `JOB_NOT_CANCELABLE`）；一个事务内按树序锁路径，把根与全部未完成后代的副本条件更新为 CANCELED；提交后逐个调用 `DBOSClient.cancelWorkflow`。
 - **崩溃窗口兜底**：对账增加唯一的反向动作——副本已终态、DBOS 仍为 ENQUEUED / PENDING → `cancelWorkflow`。
 - **迟到写入保护**：叶子开始前、`awaitChildren` 每轮、成功写入事务里，按树序锁路径并检查「本尝试号 + 状态 + 祖先未结束」；祖先已结束则不入库件、不写结果。
-- **超时由引擎实现**：受理时冻结 `deadline = min(自身声明, 父的 deadline)`；叶子执行步骤与 `awaitChildren` 按 deadline 竞争；超时后由引擎在步骤里写 FAILED（`JOB_TIMEOUT`，可重试）并关闭子树。不用 DBOS 的 `workflowTimeoutMS` 与步骤 `timeoutMS`（DBOS 超时会把工作流标成取消且无法再写失败原因）。
+- **超时由引擎实现**：类型声明的 `timeout_ms` 是**从开跑算起**的运行上限（start-to-close）。尝试开跑（`markRunning`）时冻结 `deadline = min(cap, coalesce(started_at, now) + timeout_ms)`，与 `started_at` 同样只定一次（`start` 步骤重跑不会把截止往后推）；`cap` 是父的截止，在子 Job 提交时写进子的尝试行（开跑时不再读父的行，锁序不变），根与人工重试的 `cap` 为空。父的截止是绝对的：排队中的子孙到点同样结束（父关闭子树）。排队时间不计入自身的 `timeout_ms`；根排队没有上限（队列可见、可取消；队列已不再登记的残留由对账标出）。编排自身的 `timeout_ms` 包含它等子 Job 的时间，重计算编排的准入见 §3。叶子执行步骤与 `awaitChildren` 按截止竞争；超时后由引擎在步骤里写 FAILED（`JOB_TIMEOUT`，可重试）并关闭子树，`detail` 写明排队中（父截止已到）还是运行中。崩溃恢复沿用检查点里的截止，停机时长也计入（夜里停机、早上恢复的在途 Job 会直接 `JOB_TIMEOUT`，可人工重试）。不用 DBOS 的 `workflowTimeoutMS` 与步骤 `timeoutMS`（DBOS 超时会把工作流标成取消且无法再写失败原因）。参考 Temporal 的 ScheduleToStart / StartToClose / ScheduleToClose 三分：这里取 StartToClose（自身）与 ScheduleToClose（父链）。
 - `packages/jobs` 禁止调用 DBOS 的 `resumeWorkflow` 与 `forkWorkflow`（取消后的工作流不得被恢复）。
 - 批量重试与取消（J8 / J9，M5 审查）：按 ADR-0009 §4 同一请求一个事务、每项一个保存点；引擎补接收调用方 `tx` 的 `retry` / `cancel`。批量开始时先按 id 顺序锁本批 Job 所在树的根（去重后排序），再逐项按单个调用的做法锁各自的树（已持有的行不再等待）：所有写入方都先锁树根，锁 Job 行会与「根 → 后代」的树序成环（M5 实施修正，原写法「本批 Job 行按 id 排序一次加锁」作废）；`cancelWorkflow` 不在事务里调，事务提交后只对成功项执行（与上文「提交后逐个调用」同一做法，崩溃窗口由对账兜底）。
 
@@ -82,8 +87,15 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 ### 8. CPU 计算
 
 - `ctx.compute(task, input)` 交给 piscina 线程池（线程数 `compute_threads`；主要调用它的游戏叶子放 CPU 队列 `jobs.compute`，§3），`signal = AbortSignal.any([cancelSignal, deadlineSignal])`；中止会终止线程，由 piscina 重建。
-- 中途崩溃或步骤重跑时整段重新计算（结果确定，代价最多约 70 秒）。
-- 结果写回前检查本尝试仍为 RUNNING；大结果先写库或对象存储，步骤只返回引用。
+- 中途崩溃或步骤重跑时整段重新计算（结果确定，代价最多一个叶子的计算时长，开发库观察最长 143 秒）；重算只发生在被打断的叶子，已结束的子 Job 与编排已检查点的步骤不重做。
+- **优雅停机**（M7）：DBOS 5.7 没有单独的「停止出队」接口，`shutdown` 先停队列再等本进程全部 workflow（等子 Job 的编排永远等不到）。所以停机只排空**付费发送**（生图 `sends.stop`，文本生成同样补上排空），等待上限 180 s（供应商超时，ADR-0019 §3），与 PM2 `kill_timeout` 只算这一份；CPU 叶子不等（确定性计算，等它算完与恢复后重算代价相同）。引擎进入 `stopping` 后，中止或线程终止引起的错误不分类、不记 FAILED（ADR-0014 §5），交给 DBOS 恢复。
+- **恢复的测试**（M7）：集成测试用独立的 worker 子进程（DBOS 每进程单例，进程内 shutdown 再启动会留下残余执行，不能当证据），覆盖计算中 SIGKILL、`awaitChildren` 中 SIGKILL、计算中 SIGTERM：重启后全部 SUCCEEDED，结果与未中断时相同，无 `JOB_LOST`，被重算的只有被打断的叶子。
+
+### 9. 测试不按真实时间（M7）
+
+- 截止的定时器由引擎时钟驱动：`EngineCore` 提供按时钟到点触发的定时器（截止信号、`awaitChildren` 的截止竞争都用它），测试时钟 `advance` 时触发到点的定时器，截止类用例不再依赖真实毫秒数。`DBOS.sleep` 的退避无法注入，退避类用例用短退避加大截止。
+- testkit 夹具的 `timeout_ms` 一律不低于 30 s，截止由 `advance` 推到；不另设规则测试。
+- 测试等待 Job（`waitForJob` / `waitUntil`）的默认上限 90 s（只防挂死），超时报错时附带这棵树各节点的 Job 状态与 DBOS 工作流状态，能区分「慢」与「卡」。
 
 ### M1 验证结论（DBOS 5.7.0，2026-11-29）
 
@@ -96,10 +108,10 @@ ERP3 在子 Job 等待上踩过三次坑：200ms 轮询；DBOS `recv` 只能在 
 ### M1 实施偏差（2026-11-29）
 
 - 防重唯一约束实现为 `(coalesce(game_id, ''), idempotency_key) WHERE idempotency_key IS NOT NULL`（无键 Job 不互相冲突，语义同 §3）。
-- 截止时间存在每次尝试上（人工重试获得新的截止）；子 Job 继承父的截止，父超时时子可能记为 `JOB_TIMEOUT` 而非 CANCELED。
+- 截止时间存在每次尝试上（人工重试获得新的截止）；子 Job 受父的截止约束，父超时时子可能记为 `JOB_TIMEOUT` 而非 CANCELED。截止从开跑算起见 §6（M7 改写）。
 - `awaitChildren` 只返回「全部结束」的结果 `{ kind: "DONE", children }`；必需子失败、树已关闭、超时由引擎直接结束父尝试（效果同 §1、§2），之后的编排代码不再执行，所以不设对应的返回分支。引擎与 SDK 共用同一组 `ChildrenOutcome` / `ChildOutcome` 类型：可选子失败时 `children` 里带它的失败码，被取消时带 `JOB_CANCELED`（引擎登记的码，只出现在等待结果里，不作为尝试的失败码）（M2 对齐）。
 - cancel、retry、设置「已处理」自己开事务（提交后要调 DBOS），属于入口。
-- 只设 `workerConcurrency` 的队列也参与死锁检查（偏保守）；`priority` 只入库，暂未传给 DBOS。
+- 只设 `workerConcurrency` 的队列也参与死锁检查（偏保守）；`priority` 传给 DBOS 见 §3（M7）。
 - 迁移在 M1 第 5 步生成（触发器为手写迁移 `0001_jobs_notify`）；手写建表 SQL 已删除。
 - 审查修正（2026-11-29）：
   - 锁序：所有写入先按树序锁路径或整棵树，再写尝试行；`COST_UNKNOWN` 标 PENDING 放在关闭子树之后，不与取消死锁。

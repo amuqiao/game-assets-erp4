@@ -45,7 +45,7 @@ export default defineGame({
 
 声明全是值；Job 类型的执行形态字段是 `execution: LEAF | ORCHESTRATED`（ADR-0014）；产品的 `appearance` 只取平台封闭枚举、报告内容用 `ReportDocument`（ADR-0023）；参数与结果用 zod 写，平台转成 JSON Schema 2020-12 对外（`params_schema`），件引用用 SDK 的 `itemRef(product)`、档位引用用 `gradeRef(product)`，生成 `x-ref`；证据引用同样生成 `x-ref`（`kind` 取 `ITEM | GRADE | EVIDENCE`）。工作台显示游戏的词而不是键（ADR-0011、ADR-0033）：每个顶层参数带中文 `title`，枚举参数用 SDK 的 `choice({ 键: "中文" })` 写（JSON Schema 为 `{ type: "string", oneOf: [{ const, title }] }`），普通 `z.enum` 与缺标题的字面量联合在装配时报错。
 
-队列（agent 裁决，B2）：Job 类型声明可带 `queue`，只能取 SDK 封闭枚举 `GAME_QUEUES`（目前只有 CPU 队列 `jobs.compute`，给调用 `compute` 的叶子用）；不写时按执行形态取平台默认队列（ADR-0015 §3）。
+队列（agent 裁决，B2）：Job 类型声明可带 `queue`，只能取 SDK 封闭枚举 `GAME_QUEUES`（CPU 队列 `jobs.compute` 给调用 `compute` 的叶子用；`jobs.compute_orchestration` 给子 Job 主要是 CPU 叶子的编排用，限制同时开跑的个数，ADR-0015 §3，M7）；不写时按执行形态取平台默认队列（ADR-0015 §3）。
 
 步骤标题（agent 裁决，M5）：Job 类型声明可带 `steps?: [{ key, title }]`，`key` 与执行时 `ctx.step` 的步骤名一致，`title` 是给人看的中文；经 G3 `JobType.steps` 对外，工作台在尝试时间线（J11 `steps[].name`）里按 `key` 显示标题，不在前端另写一份步骤词（ADR-0011）。装配校验 `key` 在类型内唯一、`title` 非空。
 
