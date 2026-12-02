@@ -1,4 +1,4 @@
-// 改前 / 改后同配置出关的逐例对照（RS-11 §7）：两组 run-level-config.mjs 的 JSON 行（可 gzip），按 (画作, 规格, 种子,
+// 改前 / 改后同配置出关的逐例对照（RS-11 §6）：两组 run-level-config.mjs 的 JSON 行（可 gzip），按 (画作, 规格, 种子,
 // 参数) 配对，比较产件的 content_sha256 与报告哈希，汇总 CPU。任何一例不一致即退出码 1。
 //   node compare-runs.mjs --before a.jsonl[.gz] [b.jsonl…] --after c.jsonl[.gz] [d.jsonl…]
 import { readFileSync } from "node:fs";
