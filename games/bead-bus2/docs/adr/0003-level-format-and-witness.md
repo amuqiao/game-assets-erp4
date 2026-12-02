@@ -76,7 +76,7 @@
 | 组 | 属性 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」 |
-| | `spec_key`、`spec_digest` | STRING | 规格名与规格内容摘要（规格可内联，[B2-0010](0010-production-orchestration.md)） |
+| | `spec_key`、`spec_digest` | STRING | 规格名与生效规格的摘要（含难度模型名、版本、档位区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3）；规格可内联 |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33，出关配置选用）；版本见报告 |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
@@ -88,8 +88,9 @@
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
-| 难度 | `difficulty_model` | ENUM（已登记的难度模型名，首版 `l2-v1`） | 量 `win_rate` 的尺子；名字含尺子版本（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较；实现修订号见报告 |
-| | `win_rate` | DECIMAL（0–1，三位小数，可选） | 难度模型的精测胜率（`l2-v1`：L2 普通玩家 512 局，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §7） |
+| 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_MODELS` 生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
+| | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判 |
+| | `win_rate` | DECIMAL（0–1，三位小数，可选） | 难度模型的精测胜率（`l2`：L2 普通玩家 512 局，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §7） |
 | | `win_games` | INTEGER（可选，与 `win_rate` 同在） | `win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
 | | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
 | | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |

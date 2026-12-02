@@ -33,24 +33,43 @@
 | 导出 | 十项校验全部能触发并定位到格 | unit |
 | 试玩器 | 输入经会话重放结局一致；机制呈现与原因码；体积上限 | unit（jsdom、`Phaser.HEADLESS`） |
 
-#### 1.1 出关组件的合格测试
+#### 1.1 出关组件的合格测试、骨架测试与重构基线
 
-出关链路每类组件（[B2-0010](0010-production-orchestration.md) §3）有一组统一的合格测试（conformance）：测试对登记表里的**每一个**实现循环执行，新实现登记后自动被测，全部通过才能合入。另有两条横跨各类的测试。
+出关链路的四类组件（[B2-0010](0010-production-orchestration.md) §3）各有一组统一的合格测试（conformance）：测试对登记表里的**每一个**实现循环执行，新实现登记后自动被测，全部通过才能合入。骨架代码（硬约束、操作集、停止规则、挑选规则）不登记，按普通单元测试覆盖。
 
-| 组件 | 合格测试 | 层 |
+| 对象 | 测试 | 层 |
 | --- | --- | --- |
-| DifficultyModel | 同种子同结果（同关同子流两次对局逐局胜负相同）；只用可见信息（改位置 ≥ 2 的车、P2 改神秘车与被遮车的真实颜色，策略 π 不变）；指南针与裁判同一玩家（同一份冻结值分别经 build 与 measure 的入口取策略，在同一批子流上逐局结果相同）；`createPolicy` 每次新建实例（共用、新建缓存逐局结果相同）；档位区间两位小数、`0 ≤ lo ≤ hi ≤ 1`、宽度 ≥ 2ε 或 `lo = hi`；精测局数下 p = 0.5 的 2 SE ≤ ε | unit |
-| Constraint | 同输入同判定；`enabled` 与规格字段一一对应（`null` 不启用）；快测判 `FAIL` 的关精测不判 `PASS`（在手写关上）；`UNKNOWN` 从不被挑选当成通过 | unit |
+| DifficultyModel | 同种子同结果（同关同子流两次对局逐局胜负相同）；只用可见信息（改位置 ≥ 2 的车、P2 改神秘车与被遮车的真实颜色，策略 π 不变）；指南针与裁判同一玩家（build 与 measure 按同一模型名取到的策略，在同一批子流上逐局结果相同）；`createPolicy` / `createSibling` 每次新建实例（共用、新建缓存逐局结果相同）；档位区间两位小数、`0 ≤ lo ≤ hi ≤ 1`、宽度 ≥ 2ε 或 `lo = hi`；精测局数下 p = 0.5 的 2 SE ≤ ε；档位名不与产品档位 id 重名；`quickPlan` 对五个预设尺寸都有值 | unit |
 | LayoutStrategy | 见证在规则核心重放获胜；各列非空；等待车数 ≤ 5；base_blind = 0；同输入同种子同输出；车队多重集不变 | unit |
 | SearchStrategy | 只从输入的操作里选；输入为空返回 `null`；同输入同种子同结果 | unit |
-| OperatorSet | 每个操作只产生合法改动（修补后各列仍是见证的子序列、车队多重集不变）；`effects`、`mix` 覆盖全部操作；同输入同种子同候选列表 | unit |
-| StopRule | 同状态同决定；评估数到上限必交出；「到达」只由加测局判；偏难判据与 [B2-0007](0007-generation.md) §6 一致 | unit |
-| Selector | 排序键全序、与输入顺序无关；只排通过硬约束的候选；早停与补测不超过候选数 | unit |
-| UnreachablePolicy | 只在全部未命中时被调用；同输入同决定；`emit` 的说明写明方向或读数缺失 | unit |
-| 登记表（横跨） | 每个登记名唯一、`version` 为正整数；按未登记名取出明确报错；Job 合同里的可选名与登记表一致 | unit |
-| 黄金输出（横跨） | 默认配置在固定的 2 张小尺寸夹具 × 2 个种子上出关，关卡与报告摘要固定在测试里；任何默认组件的输出变了而它的 `version` 没加即失败（改了版本同时更新摘要） | unit |
+| UnreachablePolicy | 只在全部未命中时被调用；同输入同决定；`emit` 的说明用模型中文名并写明方向或读数缺失 | unit |
+| 硬约束（骨架） | 三个约束各自的快测、精测判定（含 `dock_slack_min` 的「measure 端读数 → 根端判定」各分支）；组合按固定顺序全部求值不短路、`UNKNOWN` 优先于 `FAIL`；`ReadingsMemo` 按候选新建，开 / 关提前判负逐局结果相同 | unit |
+| 操作集与停止规则（骨架） | 每个操作只产生合法改动（修补后各列仍是见证的子序列、车队多重集不变）；检查顺序按 [B2-0007](0007-generation.md) §6.1（settle 先偏难再 L = 0 加测；选操作前先评估上限再耐心）；覆盖 `quick` 后序贯首段为 `max(2, ⌊quick ÷ 2⌋)` | unit |
+| 挑选规则（骨架） | 排序键全序、与输入顺序无关；命中按模型档位闭区间；早停与补测不超过候选数；精测非 `SOLVED` 与未精测候选的现行处理（Q10-5） | unit |
+| 登记表（横跨） | 每个登记名唯一、`version` 为正整数；按未登记名取出明确报错；Job 合同里的可选名、`difficulty_model` 的 ENUM 值与登记表一致；组件槽写出时 `name` 必填 | unit |
+| 黄金输出（横跨） | 只覆盖组件与骨架的计算输出：关卡 content、见证、快测与加测胜局、加难轨迹、撤回计数、`startEnds`、`dockChecks`。期望摘要按「组件名 → 版本」（含骨架版本）为键存，改了输出而对应版本没加即失败。在 shared 层直接注入加难上限覆盖，跑分支矩阵：3 种排布 × 2 种加难选择 × {默认、快测 32、强制序贯、余量 0 / 1 / 2、`blind_max` 为 null} × 2 个种子，小尺寸夹具 | unit |
+| 报告快照 | 报告另做快照，与黄金输出分开（报告措辞改动不该触发版本规则） | unit |
+| 车位单调（性质 M） | 见上表「求解器」行 | unit |
 
-- 组件化重构本身的验收：默认配置（`l2-v1`、全部默认组件）在 RS-09 的冻结样本（testset-v3、种子 2）上复跑，每例的关卡、精测胜局数与命中结论应与 RS-09 一致；不一致即说明重构改变了行为，先查原因。
+**重构基线（先于任何代码改动）**：在 c0c3b14 上，用 [基准脚本](../../test/perf/support/run-level-config.mjs) 跑 RS-09 的冻结样本（testset-v3 种子 2 的 12 例 + 17×18 的 3 例）与 RS-09 的开发集样本，逐例写 JSONL，归档到 `docs/research/assets/level-pipeline/`。每行字段：关卡 content 的 sha256、选中候选 `picked`、精测 L1 与 L2 胜局、`hit`、快测与加测胜局、撤回计数 `retractions`、`startEnds`、`dock_proof`。重构后用默认配置重跑同一批：
+
+| 类别 | 内容 | 判定 |
+| --- | --- | --- |
+| 必须一致 | 上面每个字段（content sha256、picked、精测 L1 / L2 胜局、hit、快测与加测胜局、retractions、startEnds、dock_proof） | 任何一例不同即重构改变了行为，先查原因，不改期望 |
+| 预期会变 | `spec_digest`（改为对生效规格求摘要）、属性名（`win_rate`、`win_games`、`difficulty_model`、`difficulty_model_version`）、报告结构与措辞 | 逐项核对变化符合本设计 |
+
+**实现顺序**（每步完成即跑受影响测试；第 1 步先于一切代码改动）：
+
+1. 在 c0c3b14 上跑重构基线，JSONL 归档并提交。
+2. 补车位单调性质测试与现行行为的黄金输出（先按现行代码定期望摘要）。
+3. 新增统一登记表 `registry.ts`，把 `LAYOUTS`、`SEARCH_STRATEGIES`、`UNREACHABLE_POLICIES` 迁过去并加 `version`、`title`；不可达策略只留 `nearest`。
+4. 新增难度模型 `l2`（`quickPlan`、`createPolicy`、`createSibling`），`harden` 与 `preciseReadings` 改为接收模型；删除搜索玩家可替换与实验精测。
+5. 硬约束抽成骨架内部接口，按固定顺序全部求值；`ReadingsMemo`、`dockChecks` 由骨架按候选创建放进上下文。
+6. 规格改为 `difficulty: { model, tier }`，删排布、不可达策略、容差字段；`spec_digest` 改为对生效规格求摘要；子流名不变。
+7. Job 参数合并为 `config`（组件槽 `name` 必填、参数组 `stop` / `games`）；admit 产出生效配置（含骨架版本）；子 Job 只带模型 `{ name, version, quick, extra }`，命中由根 Job 判。
+8. 属性改名与新增（`win_rate`、`win_games`、`difficulty_model`、`difficulty_model_version`），阶梯按模型分组，`TierCondition` 的 EQ 支持字符串。
+9. 报告「生成方式」改列生效配置；补各类合格测试、登记表测试与报告快照。
+10. 用默认配置重跑基线并逐例比对「必须一致」各字段，跑 `pnpm test:affected`；结果写进交付说明。
 
 ### 2. 数据集划分
 
