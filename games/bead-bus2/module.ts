@@ -515,7 +515,7 @@ export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
   description:
-    "按规格与种子出关。可指定实验机器人、对局局数和搜索预算；用固定 L2 精测挑选与判档。报告记录生效配置、实验结果与规格验收",
+    "按规格与种子出关。规格写难度模型与档位；出关配置可调排布、加难选择、停止规则与快测局数，精测与判档由难度模型给出。报告记录生效配置与规格验收",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "level",
