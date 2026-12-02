@@ -10,11 +10,9 @@
 // 不存后继（列指针随关而变）。超过上限整表清空（按条目数判，确定）。缓存只省时间，不改结果：开 / 关缓存逐局相同。
 // 提前判负（`dead`）只读已证完的 D = 5 胜负表（只省步数，结果不变）。
 //
-// P1 下 k ≤ 2 不读隐藏车（发出列 k 的队首后，原来的位置 1 成为新队首；两步前瞻能发的车都在当前的位置 0、1），所以前瞻
-// 直接用真实结算核心（`TrueLookahead`）。P2 换成只含可见信息的信念局面（神秘车、被遮的车锁定估 0、占一个车位，未知的
-// 冰冻、双车按「可发」）：实现同一个 `Lookahead` 接口即可，π 的计算与缓存不变。
+// 前瞻只用根局面的可见信息（`VisibleLookahead`，P2-6）：π 只取决于可见键，缓存因此跨关、跨确定化世界有效。
 import { Mulberry32 } from "../random.ts";
-import type { RuleCore } from "../rules/core.ts";
+import { RuleCore } from "../rules/core.ts";
 import { Arena } from "./arena.ts";
 import { detExp } from "./detmath.ts";
 import { StateTable } from "./table.ts";
@@ -73,20 +71,47 @@ export interface PlayerPolicy {
   select(core: RuleCore, look: Lookahead, s: Uint8Array, so: number, u: number): number;
 }
 
-/** P1 的前瞻：真实结算核心（k ≤ 2 不读隐藏车，B2-0008 §1.1）。 */
-export class TrueLookahead implements Lookahead {
+/**
+ * 前瞻（B2-0008 §1.1、P2-6）：只用玩家在根局面 s 能看到的信息。
+ *
+ * - 两步前瞻发出的车都在 s 的位置 0、1（每步每列至多前进一辆，双车两列各一辆），所以结算只读这些车；其中对玩家隐藏的
+ *   （神秘、被遮）换成幻影色（`colorCount`，不锁任何珠子）、1 座，经私有核心的 `useFleet` 写进副本。
+ * - 合法性：展开用结算核心的 `canDispatch`——位置 0、1 的车的冰冻数与双车同伴是否在队首，玩家都能推出（同伴不在可见
+ *   范围就一定不在队首）。叶子上新露到队首的车（s 的位置 ≥ 2）门槛未知，按「可发」（空车位 ≥ 1）；可见车的同伴在 s
+ *   时不可见、而同伴列已前进 ≥ 2 辆时，同伴可能已到队首，也按「可发」（空车位 ≥ 2）。
+ * - 没有隐藏车的关不建副本，直接用传入的核心；没有机制的关上述合法性与结算核心逐字节相同。
+ */
+export class VisibleLookahead implements Lookahead {
   readonly core: RuleCore;
   readonly columns: number;
   readonly docks: number;
+  /** 传入的核心（读它的车队：真实车队或 L3 的确定化车队）。 */
+  private readonly source: RuleCore;
   private readonly arena: Arena;
   private readonly total: number;
+  private readonly colors: Uint8Array[] | null;
+  private readonly seats: Uint8Array[] | null;
+  /** 根局面 s 的各列指针（叶子判门槛是否可见）。 */
+  private readonly root: Int32Array;
 
-  constructor(core: RuleCore) {
-    this.core = core;
-    this.columns = core.columns;
-    this.docks = core.docks;
-    this.arena = new Arena(core, 2);
-    this.total = core.board.geometry.beads;
+  constructor(source: RuleCore) {
+    this.source = source;
+    this.columns = source.columns;
+    this.docks = source.docks;
+    const board = source.board;
+    if (board.hidden) {
+      this.core = new RuleCore(board, { docks: source.docks, slots: source.slots });
+      this.colors = board.carColor.map((a) => new Uint8Array(a.length));
+      this.seats = board.carSeats.map((a) => new Uint8Array(a.length));
+      this.core.useFleet(this.colors, this.seats);
+    } else {
+      this.core = source;
+      this.colors = null;
+      this.seats = null;
+    }
+    this.arena = new Arena(this.core, 2);
+    this.total = board.geometry.beads;
+    this.root = new Int32Array(this.columns);
   }
 
   get buf(): Uint8Array {
@@ -94,7 +119,25 @@ export class TrueLookahead implements Lookahead {
   }
 
   expand(src: Uint8Array, so: number, level: number): number {
+    if (level === 0) this.observe(src, so);
     return this.arena.expand(src, so, level, false);
+  }
+
+  /** 记下根局面：各列指针；有隐藏车时把位置 0、1 的车按玩家所见写进副本。 */
+  private observe(src: Uint8Array, so: number): void {
+    const { source, colors, seats } = this;
+    for (let k = 0; k < this.columns; k++) {
+      const ptr = source.pointer(src, so, k);
+      this.root[k] = ptr;
+      if (colors === null || seats === null) continue;
+      const c = colors[k] as Uint8Array;
+      const f = seats[k] as Uint8Array;
+      for (let p = 0; p < 2 && ptr + p < c.length; p++) {
+        const hidden = source.isHidden(src, so, k, p);
+        c[ptr + p] = hidden ? source.colorCount : source.fleetColor(k, ptr + p);
+        f[ptr + p] = hidden ? 1 : source.fleetSeats(k, ptr + p);
+      }
+    }
   }
 
   column(level: number, i: number): number {
@@ -110,7 +153,26 @@ export class TrueLookahead implements Lookahead {
   }
 
   hasLegal(buf: Uint8Array, off: number): boolean {
-    return hasLegal(this.core, buf, off);
+    for (let k = 0; k < this.columns; k++) if (this.mayDispatch(buf, off, k)) return true;
+    return false;
+  }
+
+  /** 按根局面的可见信息，列 k 在 (buf, off) 能否发车（门槛未知的按「可发」）。 */
+  mayDispatch(buf: Uint8Array, off: number, k: number): boolean {
+    const core = this.core;
+    const free = this.docks - core.waitingCount(buf, off);
+    if (free <= 0 || core.remaining(buf, off, k) <= 0) return false;
+    const ptr = core.pointer(buf, off, k);
+    if (ptr - (this.root[k] as number) >= 2) return true;
+    const freeze = core.freezeAt(k, ptr);
+    if (freeze > 0 && freeze > core.dispatched(buf, off)) return false;
+    const partner = core.pairColAt(k, ptr);
+    if (partner < 0) return true;
+    if (free < 2) return false;
+    const mate = core.pairIndexAt(k, ptr);
+    const moved = core.pointer(buf, off, partner) - (this.root[partner] as number);
+    // 同伴在 s 时可见：确知它此刻是否在队首；不可见：同伴列已前进 ≥ 2 辆时可能在队首。
+    return mate - (this.root[partner] as number) < 2 ? core.pointer(buf, off, partner) === mate : moved >= 2;
   }
 
   locked(buf: Uint8Array, off: number): number {
@@ -272,7 +334,7 @@ export class Player {
   private a: Uint8Array;
   private b: Uint8Array;
 
-  constructor(core: RuleCore, cache: PlayerPolicy, look: Lookahead = new TrueLookahead(core)) {
+  constructor(core: RuleCore, cache: PlayerPolicy, look: Lookahead = new VisibleLookahead(core)) {
     this.core = core;
     this.look = look;
     this.cache = cache;

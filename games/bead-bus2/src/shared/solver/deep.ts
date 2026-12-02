@@ -1,8 +1,9 @@
 // 深测：L3 搜索玩家与信息代价（B2-0008 §1.1–§1.2、B2-0009 §3.2）。只在基准与校准时跑，不进生产。
 //
 //   每个决策点（合法发车 ≥ 2；只有一个时直接走）：对合法发车跑 B 次模拟，按 UCB1（常数 c）分配；每次模拟先确定化——
-//   把当前局面位置 ≥ 2 的车（看不见的那部分）随机重排回各列位置 ≥ 2（Fisher–Yates，保持各列车数与车队多重集）——再在这个
-//   世界里用 L2 策略从该发车之后走到终局计胜负；选平均胜率最高的发车（同分列号小）。
+//   把当前局面看不见的车（各列位置 ≥ 2，加上位置 0、1 上隐藏的神秘车、被遮的车）的颜色与座位随机重排回这些车位
+//   （Fisher–Yates，保持各列车数与车队多重集；冰冻、双车等机制字段留在车位上，P2-10）——再在这个世界里发出该车、用 L2
+//   策略走到终局计胜负；选平均胜率最高的发车（同分列号小）。
 //   L3ᶠ（`full`）：同一函数、同一子流，跳过重排（直接用真实车队）；信息代价 = L3ᶠ − L3。
 //
 // 确定化不改状态编码：结算核心发车时才读车队数组，所以拿一份可写的车队副本交给第二个核心（`RuleCore.useFleet`），每次
@@ -52,6 +53,7 @@ export function playDeep(
   const visits = new Float64Array(K);
   const wins = new Float64Array(K);
   const hidden: number[] = [];
+  const child = new Uint8Array(W);
   const perGame = new Uint8Array(count);
   let won = 0;
   for (let i = 0; i < count; i++) {
@@ -70,12 +72,7 @@ export function playDeep(
         s = arena.buf.slice(arena.offset(0, col), arena.offset(0, col) + W);
         continue;
       }
-      // 看不见的车：各列位置 ≥ 2（开局序号 ≥ 指针 + 2）。
-      hidden.length = 0;
-      for (let k = 0; k < K; k++) {
-        const ptr = truth.pointer(s, 0, k);
-        for (let at = ptr + 2; at < (board.carColor[k] as Uint8Array).length; at++) hidden.push(k, at);
-      }
+      collectHidden(truth, s, hidden);
       visits.fill(0);
       wins.fill(0);
       for (let b = 0; b < options.budget; b++) {
@@ -86,7 +83,9 @@ export function playDeep(
         }
         if (!full) shuffleHidden(colors, seats, hidden, rng);
         const col = arena.order[a] as number;
-        const child = arena.buf.subarray(arena.offset(0, col), arena.offset(0, col) + W);
+        // 在确定化世界里发车：被发出的车若是隐藏的，结算用的是抽到的颜色而不是真实颜色。
+        if (sim.dispatchInto(s, 0, col, child, 0) < 0)
+          throw new Error(`deep: column ${col} is refused in the sampled world`);
         visits[a] = (visits[a] as number) + 1;
         if (rollout.playFrom(child, rng)) wins[a] = (wins[a] as number) + 1;
       }
@@ -139,18 +138,27 @@ function shuffleHidden(colors: Uint8Array[], seats: Uint8Array[], hidden: readon
   }
 }
 
-/** 测试用：一次确定化（拷真实车队并重排第 `ptrs` 指针下位置 ≥ 2 的车），返回新的车队数组。 */
+/** 局面 s 对玩家看不见的车，按 [列, 开局序号] 成对写进 `out`：位置 0、1 上隐藏的车（神秘、被遮）与各列位置 ≥ 2 的车。 */
+function collectHidden(core: RuleCore, s: Uint8Array, out: number[]): void {
+  out.length = 0;
+  for (let k = 0; k < core.columns; k++) {
+    const ptr = core.pointer(s, 0, k);
+    const length = ptr + core.remaining(s, 0, k);
+    for (let p = 0; p < 2 && ptr + p < length; p++) if (core.isHidden(s, 0, k, p)) out.push(k, ptr + p);
+    for (let at = ptr + 2; at < length; at++) out.push(k, at);
+  }
+}
+
+/** 测试用：在局面 s 上做一次确定化（拷真实车队并重排看不见的车），返回新的车队数组。 */
 export function determinize(
-  board: Board,
-  ptrs: readonly number[],
+  core: RuleCore,
+  s: Uint8Array,
   rng: Mulberry32,
 ): { colors: Uint8Array[]; seats: Uint8Array[] } {
-  const colors = board.carColor.map((a) => Uint8Array.from(a));
-  const seats = board.carSeats.map((a) => Uint8Array.from(a));
+  const colors = core.board.carColor.map((a) => Uint8Array.from(a));
+  const seats = core.board.carSeats.map((a) => Uint8Array.from(a));
   const hidden: number[] = [];
-  ptrs.forEach((ptr, k) => {
-    for (let at = ptr + 2; at < (colors[k] as Uint8Array).length; at++) hidden.push(k, at);
-  });
+  collectHidden(core, s, hidden);
   shuffleHidden(colors, seats, hidden, rng);
   return { colors, seats };
 }

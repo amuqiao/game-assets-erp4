@@ -31,6 +31,7 @@ import type { DifficultyModel } from "../difficulty/types.ts";
 import { DOCKS, NODE_BUDGET, ROLLOUTS, STATE_LIMIT } from "../limits.ts";
 import { Mulberry32 } from "../random.ts";
 import type { Board } from "../rules/board.ts";
+import type { CarSpec } from "../rules/car.ts";
 import { type RuleCore, VISIBLE_ROWS } from "../rules/core.ts";
 import { gameSeeds } from "../spec/streams.ts";
 import { Arena } from "./arena.ts";
@@ -266,8 +267,8 @@ export class ReadingsMemo {
   generation = -1;
   /** 上一次评估的车位压力（已知时），下一次从它附近判（`dockPressure` 给了 memo 时）。 */
   dockHint: number | null = null;
-  /** 上一关各列的车（颜色、座位）的副本：调用方之后改了自己的数组也不影响判有效。 */
-  private columns: { readonly color: string; readonly seats: number }[][] | null = null;
+  /** 上一关各列的车的副本：调用方之后改了自己的数组也不影响判有效。 */
+  private columns: CarSpec[][] | null = null;
   /** 每代：写入以来各关各列公共后缀长度的最小值。 */
   private since: Int32Array[] = [];
   private readonly tables = new Map<number, SuffixOutcomes>();
@@ -282,7 +283,7 @@ export class ReadingsMemo {
       for (const row of this.since)
         for (let k = 0; k < columns; k++) row[k] = Math.min(row[k] as number, common[k] as number);
     }
-    this.columns = board.columns.map((column) => column.map((car) => ({ color: car.color, seats: car.seats })));
+    this.columns = board.columns.map((column) => column.map((car) => ({ ...car })));
     this.generation++;
     this.since.push(new Int32Array(columns).fill(0x7fffffff));
   }
@@ -319,12 +320,17 @@ export class ReadingsMemo {
   }
 }
 
-function commonSuffix(a: readonly { color: string; seats: number }[], b: readonly { color: string; seats: number }[]) {
+/**
+ * 两列从队尾起相同的车数。比较结算读的全部字段（P2-9）：颜色、座位、冰冻数、双车标签。神秘与隧道只管玩家看不看得见，
+ * 不改胜负，不比。冰冻读全场已发车数 = 总车数 − 剩余车数，同一候选总车数不变；双车的同伴也在剩余部分里，因而也在
+ * 公共后缀里。
+ */
+function commonSuffix(a: readonly CarSpec[], b: readonly CarSpec[]): number {
   let n = 0;
   while (n < a.length && n < b.length) {
-    const x = a[a.length - 1 - n] as { color: string; seats: number };
-    const y = b[b.length - 1 - n] as { color: string; seats: number };
-    if (x.color !== y.color || x.seats !== y.seats) break;
+    const x = a[a.length - 1 - n] as CarSpec;
+    const y = b[b.length - 1 - n] as CarSpec;
+    if (x.color !== y.color || x.seats !== y.seats || x.freeze !== y.freeze || x.pair !== y.pair) break;
     n++;
   }
   return n;

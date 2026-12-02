@@ -210,6 +210,16 @@ export class RuleCore {
     this.carSeats = seats;
   }
 
+  /** 结算读的车队里列 k 第 `index` 辆车（开局序号）的颜色编号（`useFleet` 换过即为换后的）。 */
+  fleetColor(k: number, index: number): number {
+    return (this.carColor[k] as Uint8Array)[index] as number;
+  }
+
+  /** 结算读的车队里列 k 第 `index` 辆车的座位。 */
+  fleetSeats(k: number, index: number): number {
+    return (this.carSeats[k] as Uint8Array)[index] as number;
+  }
+
   /** 列 k 第 `index` 辆车（开局序号）的颜色编号与座位。 */
   carAt(k: number, index: number): { readonly color: number; readonly seats: number } {
     return {
@@ -220,13 +230,14 @@ export class RuleCore {
 
   /** 可见键的字节数（`visibleKey`）。 */
   get visibleWidth(): number {
-    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 2 * VISIBLE_ROWS);
+    return this.occBytes + 1 + 2 * this.slots + this.columns * (1 + 4 * VISIBLE_ROWS);
   }
 
   /**
-   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、各列位置
-   * 0、1 的车（颜色、座位；没有车写 0xff）。位置 ≥ 2 的车不进键（只知道有车，剩余车数已截到 3）。P2 的机制可见字段
-   * （神秘、被遮的车颜色未知、冰冻数字……）随机制结算一起加进这里。
+   * 玩家可见集 V(s) 的键（B2-0008 §1、B2-0009 §3.1、P2-7）：占用位集、等待车（颜色、空座）、各列 min(剩余车数, 3)、
+   * 各列位置 0、1 的车各 4 字节——颜色、座位、冰冻剩余数（截到 254）、双车码（0 不是双车；否则 1 + 同伴在右 × 3 +
+   * min(同伴离其队首的位置, 2)）；隐藏的车（神秘、被遮）写 (0xfe, 0, 0, 0)，没有车写 (0xff, 0xff, 0, 0)。位置 ≥ 2 的车
+   * 不进键。布局与有无机制无关（同一候选加难途中机制数会变）。
    */
   visibleKey(s: Uint8Array, so: number, dst: Uint8Array, d0: number): void {
     let at = d0;
@@ -234,14 +245,38 @@ export class RuleCore {
     const waiting = s[so + this.offCount] as number;
     dst[at++] = waiting;
     for (let i = 0; i < 2 * this.slots; i++) dst[at++] = i < 2 * waiting ? (s[so + this.offWait + i] as number) : 0;
+    const dispatched = this.dispatched(s, so);
     for (let k = 0; k < this.columns; k++) {
       const ptr = this.pointer(s, so, k);
       const left = (this.lengths[k] as number) - ptr;
       dst[at++] = Math.min(left, VISIBLE_REMAINING);
       for (let p = 0; p < VISIBLE_ROWS; p++) {
-        const has = p < left;
-        dst[at++] = has ? ((this.carColor[k] as Uint8Array)[ptr + p] as number) : 0xff;
-        dst[at++] = has ? ((this.carSeats[k] as Uint8Array)[ptr + p] as number) : 0xff;
+        if (p >= left) {
+          dst[at++] = 0xff;
+          dst[at++] = 0xff;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          continue;
+        }
+        if (this.isHidden(s, so, k, p)) {
+          dst[at++] = 0xfe;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          dst[at++] = 0;
+          continue;
+        }
+        const index = ptr + p;
+        dst[at++] = (this.carColor[k] as Uint8Array)[index] as number;
+        dst[at++] = (this.carSeats[k] as Uint8Array)[index] as number;
+        const freeze = (this.carFreeze[k] as Uint16Array)[index] as number;
+        dst[at++] = Math.min(Math.max(freeze - dispatched, 0), 254);
+        const partner = (this.pairCol[k] as Int8Array)[index] as number;
+        dst[at++] =
+          partner < 0
+            ? 0
+            : 1 +
+              (partner > k ? 3 : 0) +
+              Math.min(((this.pairIndex[k] as Int32Array)[index] as number) - this.pointer(s, so, partner), 2);
       }
     }
   }

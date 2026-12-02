@@ -11,19 +11,21 @@ import {
   determinize,
   detLn,
   gameSeeds,
+  hasLegal,
   L1_MODEL,
   L2_MODEL,
   Mulberry32,
   meanSeatsOf,
   Player,
   PolicyCache,
+  pairCycle,
   playDeep,
   type RuleCore,
   SplitMix64,
-  TrueLookahead,
+  VisibleLookahead,
   WIN_VALUE,
 } from "../../src/shared/index.ts";
-import { layout, level, randomLevel, type TestLevel } from "./support/levels.ts";
+import { layout, level, randomLevel, sprinkleMechanisms, type TestLevel } from "./support/levels.ts";
 
 const boardOf = (lv: TestLevel): Board => Board.of(layout(lv));
 
@@ -32,7 +34,7 @@ const medium = (seed: number): TestLevel =>
 
 /** 局面 s 的 π（各列概率，列号升序）。 */
 function piAt(core: RuleCore, cache: PolicyCache, s: Uint8Array): number[] {
-  const at = cache.policy(core, new TrueLookahead(core), s, 0);
+  const at = cache.policy(core, new VisibleLookahead(core), s, 0);
   return Array.from({ length: core.columns }, (_, k) => cache.prob(at, k));
 }
 
@@ -242,19 +244,147 @@ describe("the L1 / L2 policy", () => {
   });
 });
 
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** 两步前瞻的全部叶子（后继与后继的后继）：(列, 列, 胜, 已锁定, 等待车, 各列能否发车)。 */
+function leaves(look: VisibleLookahead, s: Uint8Array): number[][] {
+  const out: number[][] = [];
+  const describe = (a: number, b: number, off: number) =>
+    out.push([
+      a,
+      b,
+      +look.isWin(look.buf, off),
+      look.locked(look.buf, off),
+      look.waiting(look.buf, off),
+      ...Array.from({ length: look.columns }, (_, k) => +look.mayDispatch(look.buf, off, k)),
+    ]);
+  const n = look.expand(s, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const a = look.column(0, i);
+    const off = look.offset(0, a);
+    describe(a, -1, off);
+    const m = look.expand(look.buf, off, 1);
+    for (let j = 0; j < m; j++) {
+      const b = look.column(1, j);
+      describe(a, b, look.offset(1, b));
+    }
+  }
+  return out;
+}
+
+/** 从开局按子流随机走 `steps` 个合法发车（组首列），返回局面。 */
+function walk(core: RuleCore, seed: number, steps: number): Uint8Array {
+  const rng = new SplitMix64(BigInt(seed) ^ 0x51n);
+  let s = core.initial();
+  for (let t = 0; t < steps && !core.isWin(s, 0); t++) {
+    const legal = Array.from({ length: core.columns }, (_, k) => k).filter(
+      (k) => core.isGroupLead(s, 0, k) && core.canDispatch(s, 0, k),
+    );
+    if (legal.length === 0) break;
+    s = core.dispatch(s, legal[rng.below(legal.length)] as number) as Uint8Array;
+  }
+  return s;
+}
+
+describe("no peeking with mechanisms (P2-6, P2-7)", () => {
+  test("π and the visible key ignore hidden colours and the gates of cars the player cannot see", () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 120; seed++) {
+      const lv = sprinkleMechanisms(medium(seed), seed);
+      const core = coreFor(boardOf(lv));
+      const s = walk(core, seed, seed % 7);
+      if (core.isWin(s, 0) || !hasLegal(core, s, 0)) continue;
+      // 看不见的车位：位置 0、1 上隐藏的车与位置 ≥ 2 的车；双车两辆不动（同伴位置是可见信息的一部分）。
+      const slots: [number, number][] = [];
+      lv.columns.forEach((c, k) => {
+        const ptr = core.pointer(s, 0, k);
+        for (let i = ptr; i < c.length; i++)
+          if ((i >= ptr + 2 || core.isHidden(s, 0, k, i - ptr)) && (c[i] as CarSpec).pair === undefined)
+            slots.push([k, i]);
+      });
+      const rng = new SplitMix64(BigInt(seed) ^ 0x77n);
+      const columns: Mutable<CarSpec>[][] = lv.columns.map((c) => c.map((car) => ({ ...car })));
+      for (let i = slots.length - 1; i > 0; i--) {
+        const j = rng.below(i + 1);
+        const [k1, i1] = slots[i] as [number, number];
+        const [k2, i2] = slots[j] as [number, number];
+        const a = (columns[k1] as Mutable<CarSpec>[])[i1] as Mutable<CarSpec>;
+        const b = (columns[k2] as Mutable<CarSpec>[])[i2] as Mutable<CarSpec>;
+        [a.color, b.color] = [b.color, a.color];
+        [a.seats, b.seats] = [b.seats, a.seats];
+      }
+      // 各列位置 ≥ 2、遮挡区间外的车整辆（连同机制）在本列内重排：双车同伴的位置变了，但仍不可见。成环的重排不用。
+      columns.forEach((c, k) => {
+        const ptr = core.pointer(s, 0, k);
+        const fixed = new Set<number>();
+        c.forEach((car, i) => {
+          for (let d = 0; d < (car.tunnel ?? 0); d++) fixed.add(i + d);
+        });
+        const free = Array.from({ length: c.length }, (_, i) => i).filter((i) => i >= ptr + 2 && !fixed.has(i));
+        const before = c.slice();
+        const order = free.slice();
+        for (let i = order.length - 1; i > 0; i--) {
+          const j = rng.below(i + 1);
+          [order[i], order[j]] = [order[j] as number, order[i] as number];
+        }
+        free.forEach((at, i) => {
+          c[at] = before[order[i] as number] as Mutable<CarSpec>;
+        });
+        if (pairCycle(columns).length > 0) c.splice(0, c.length, ...before);
+      });
+      // 位置 ≥ 2 的冰冻：去掉，或改成永不解冻；遮挡区间外的普通车随机加上永不解冻的冰冻。
+      const total = columns.reduce((n, c) => n + c.length, 0);
+      columns.forEach((c, k) => {
+        const ptr = core.pointer(s, 0, k);
+        const covered = new Set<number>();
+        c.forEach((car, i) => {
+          for (let d = 0; d < (car.tunnel ?? 0); d++) covered.add(i + d);
+        });
+        for (let i = ptr + 2; i < c.length; i++) {
+          const car = c[i] as Mutable<CarSpec>;
+          if (car.freeze !== undefined) {
+            if (rng.below(2) === 0) delete car.freeze;
+            else car.freeze = total;
+          } else if (!covered.has(i) && car.pair === undefined && car.mystery === undefined && car.tunnel === undefined)
+            if (rng.below(3) === 0) car.freeze = total;
+        }
+      });
+      const other = coreFor(boardOf({ ...lv, columns }));
+      const key = (c: RuleCore) => {
+        const out = new Uint8Array(c.visibleWidth);
+        c.visibleKey(s, 0, out, 0);
+        return Array.from(out);
+      };
+      expect(key(other), `seed ${seed}`).toEqual(key(core));
+      expect(leaves(new VisibleLookahead(other), s), `seed ${seed}`).toEqual(leaves(new VisibleLookahead(core), s));
+      for (const model of [L1_MODEL, L2_MODEL]) {
+        const mean = meanSeatsOf(core);
+        expect(piAt(other, new PolicyCache(model, mean), s), `seed ${seed}`).toEqual(
+          piAt(core, new PolicyCache(model, mean), s),
+        );
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(60);
+  });
+});
+
 describe("L3 determinization", () => {
-  test("a determinization keeps the fleet multiset and every column length, and only moves hidden cars", () => {
-    for (let seed = 1; seed <= 20; seed++) {
-      const lv = medium(seed);
+  test("a determinization keeps the fleet multiset and every column length, and only moves cars the player cannot see", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const lv = seed % 2 === 0 ? sprinkleMechanisms(medium(seed), seed) : medium(seed);
       const board = boardOf(lv);
-      const ptrs = lv.columns.map((c, k) => Math.min(c.length, k));
-      const { colors, seats } = determinize(board, ptrs, new Mulberry32(seed));
+      const core = coreFor(board);
+      const s = walk(core, seed, seed % 5);
+      const { colors, seats } = determinize(core, s, new Mulberry32(seed));
       const cars = (cs: readonly Uint8Array[], ss: readonly Uint8Array[]) =>
         cs.flatMap((c, k) => Array.from(c, (x, i) => `${x}:${(ss[k] as Uint8Array)[i]}`)).sort();
       expect(cars(colors, seats)).toEqual(cars(board.carColor, board.carSeats));
       colors.forEach((c, k) => {
         expect(c.length).toBe((board.carColor[k] as Uint8Array).length);
-        for (let i = 0; i < Math.min(c.length, (ptrs[k] as number) + 2); i++) {
+        const ptr = core.pointer(s, 0, k);
+        for (let i = 0; i < Math.min(c.length, ptr + 2); i++) {
+          if (i >= ptr && core.isHidden(s, 0, k, i - ptr)) continue;
           expect(c[i]).toBe((board.carColor[k] as Uint8Array)[i]);
           expect((seats[k] as Uint8Array)[i]).toBe((board.carSeats[k] as Uint8Array)[i]);
         }
