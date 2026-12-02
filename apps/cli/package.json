@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./commands": "./src/main.ts"
+    "./commands": "./src/main.ts",
+    "./new-game": "./src/new-game.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

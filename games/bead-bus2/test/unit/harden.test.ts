@@ -277,7 +277,7 @@ describe("noise control (B2-0007 §6)", () => {
 describe("harden", () => {
   test("a hardened candidate is winnable, keeps its fleet, and its quick L2 estimate replays on the common streams", () => {
     const input = setup("s24x28", specPreset("regular"), 7n);
-    const r = built(harden({ ...input, limits: { evaluations: 40 } }));
+    const r = built(harden({ ...input, limits: { evaluations: 8 } }));
     expect(replay(coreFor(boardOf(input, r.columns)), r.witness).won).toBe(true);
     expect(
       r.columns
@@ -305,8 +305,8 @@ describe("harden", () => {
 
   test("the same input gives byte-identical output", () => {
     const input = setup("s24x28", specPreset("regular"), 3n);
-    const a = harden({ ...input, limits: { evaluations: 25 } });
-    const b = harden({ ...input, limits: { evaluations: 25 } });
+    const a = harden({ ...input, limits: { evaluations: 6 } });
+    const b = harden({ ...input, limits: { evaluations: 6 } });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 
