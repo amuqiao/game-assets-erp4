@@ -25,7 +25,7 @@ export class WitnessDemo {
       return;
     }
     if (game.state !== "playing") throw new Error(`demo: the witness left the game in state ${game.state}`);
-    const col = this.witness[game.session.dispatched];
+    const col = this.witness[game.session.dispatchSteps];
     if (col === undefined) return;
     const id = game.session.frontCar(col);
     if (id === null) throw new Error(`demo: witness column ${col} is empty`);

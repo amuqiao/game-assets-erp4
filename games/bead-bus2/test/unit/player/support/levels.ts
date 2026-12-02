@@ -14,7 +14,7 @@ import {
   solve,
 } from "../../../../src/shared/index.ts";
 import samples from "../../../fixtures/artworks/samples.json" with { type: "json" };
-import { layout, randomLevel, type TestLevel } from "../../support/levels.ts";
+import { layout, level, randomLevel, type TestLevel } from "../../support/levels.ts";
 
 /** 测试关卡的颜色键 a、b、c… 依次换成这些全游戏调色板键（红、蓝、黄、绿、紫、橙、粉、青、棕、灰）。 */
 const KEYS = ["j", "u", "o", "q", "w", "n", "l", "s", "h", "c"];
@@ -41,7 +41,7 @@ export function levelText(lv: TestLevel): { text: string; level: Level } | null 
       palette: Object.fromEntries(used.map((k) => [k, hexOf(k)])),
       rows,
     },
-    columns: lv.columns.map((column) => column.map((car) => ({ color: map(car.color), seats: car.seats }))),
+    columns: lv.columns.map((column) => column.map((car) => ({ ...car, color: map(car.color) }))),
     levelSeed: lv.levelSeed,
     witness: solved.witness,
   });
@@ -99,4 +99,11 @@ export function showcase(): { text: string; level: Level } {
     if (read !== null) return read;
   }
   throw new Error("no solvable showcase arrangement");
+}
+
+/** 四种机制各一的小关（一行画作，没有阻挡）：隧道在列 0、神秘在列 1、双车在列 2 与 3、冰冻在列 3。 */
+export function mechanismLevel(): { text: string; level: Level } {
+  const read = levelText(level(["abcdefgh"], [["a1", "b1t1", "c1"], ["d1", "e1?"], ["f1px"], ["g1px", "h1f2"]]));
+  if (read === null) throw new Error("the mechanism fixture level is not solvable");
+  return read;
 }

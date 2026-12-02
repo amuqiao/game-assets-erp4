@@ -6,6 +6,7 @@ import {
   carId,
   chooseDock,
   exitDock,
+  Game,
   RuleCore,
   Session,
   SplitMix64,
@@ -67,6 +68,9 @@ function runOnCore(example: D2Example): void {
   }
 }
 
+const useTool = (a: Session, tool: "pick" | "shuffle" | "sixth"): string =>
+  tool === "pick" ? a.enterPickAny() : tool === "shuffle" ? a.shuffle() : a.claimSixth();
+
 function runOnSession(example: D2Example): void {
   const lv = example.level as NonNullable<D2Example["level"]>;
   const a = new Session(lv, { pick: 1, shuffle: 1, locked: example.lockedTools ?? [] });
@@ -75,13 +79,19 @@ function runOnSession(example: D2Example): void {
   for (const [i, step] of (example.steps ?? []).entries()) {
     if ("tap" in step.action)
       expect(tap(a, step.action.tap), `${example.id} step ${i}`).toBe(step.action.result ?? "dispatched");
-    else {
+    else if ("tool" in step.action) {
+      const result = useTool(a, step.action.tool);
+      a.settleAll();
+      expect(result, `${example.id} step ${i} tool`).toBe(step.action.result ?? "done");
+    } else {
       expect(a.revive(), `${example.id} step ${i} revive`).toBe(true);
       a.settleAll();
     }
     const e = step.expect ?? {};
     if (e.locks) expect(locksOf(a), `${example.id} step ${i} locks`).toEqual(e.locks);
     if (e.waiting) expect(a.waitingCars(), `${example.id} step ${i} waiting`).toEqual(e.waiting);
+    for (const [id, dock] of Object.entries(e.docks ?? {}))
+      expect(a.car(id).dock, `${example.id} step ${i} dock of ${id}`).toBe(dock);
     if (e.dispatched !== undefined) expect(a.dispatched).toBe(e.dispatched);
     if (e.state) expect(a.isWin() ? "won" : a.isStuck() ? "stuck" : "playing", `${example.id} step ${i}`).toBe(e.state);
     if (e.wayOut !== undefined) expect(a.hasWayOut(), `${example.id} step ${i} way out`).toBe(e.wayOut);
@@ -173,6 +183,81 @@ describe("D2 examples of single algorithms", () => {
       ["1-0", "1-1"],
     ]);
     expect([a.car("0-1").phase, a.car("0-0").phase, a.car("1-0").phase]).toEqual(["moving", "moving", "column"]);
+  });
+
+  test("example 7 (R50): a frozen car does not take part in the shuffle; the A4 fallback swaps one pair of the others", () => {
+    // Movable cars are r4, y2, g4 (b3 is frozen and stays); seed 1 returns the identity on three cars, so A4 swaps
+    // the first visible car with the first one of a different kind: D2's expected result.
+    const a = start(
+      level(
+        ["rrrrbbbyygggg"],
+        [
+          ["r4", "b3f2"],
+          ["y2", "g4"],
+        ],
+        "1",
+      ),
+    );
+    expect(a.shuffle()).toBe("done");
+    expect(a.columns).toEqual([
+      ["1-0", "0-1"],
+      ["0-0", "1-1"],
+    ]);
+    expect(a.car("0-1").phase).toBe("column");
+  });
+
+  test("example 9: starting again puts the frozen car's remaining number back to its opening value", () => {
+    const game = new Game(level(["yy", "rr"], [["r1", "r1"], ["y2f2"]]));
+    const remaining = () => game.session.display("1-0");
+    expect(remaining()).toMatchObject({ kind: "car", freeze: 2 });
+    game.send({ k: "tapCar", id: "0-0" });
+    for (let i = 0; i < 200; i++) game.step();
+    expect(game.session.dispatched).toBe(1);
+    expect(remaining()).toMatchObject({ freeze: 1 });
+    game.send({ k: "restart" });
+    game.step();
+    expect(game.session.dispatched).toBe(0);
+    expect(game.session.sixthOpened).toBe(false);
+    expect(game.session.columns).toEqual([["0-0", "0-1"], ["1-0"]]);
+    expect(remaining()).toMatchObject({ freeze: 2 });
+  });
+
+  test("example 12: the tunnel covers position 1, counts its own column's dispatches, and its covered cars are not pickable", () => {
+    // Column 0: A, T (tunnel 2: covers T and C, P2-2), C; column 1: B, D, E.
+    const a = start(
+      level(
+        ["rrggyybbbbrr"],
+        [
+          ["r2", "g2t2", "y2"],
+          ["b2", "b2", "r2"],
+        ],
+        "1",
+      ),
+      { pick: 2, shuffle: 0 },
+    );
+    const car = (color: string, seats: number) => ({ kind: "car", color, seats, freeze: 0, pair: null });
+    // Opening: position 1 shows the mask with the number; position 2 is a silhouette.
+    expect(a.display("0-1")).toEqual({ kind: "tunnel", number: 2 });
+    expect(a.display("0-2")).toEqual({ kind: "silhouette" });
+    expect(a.view("0-1")).toBeNull();
+    expect(tap(a, "0-0")).toBe("dispatched");
+    // The mask does not block the column (D2's H8 is gone): T is at the front and revealed; C is covered with 1 left.
+    expect(a.frontCar(0)).toBe("0-1");
+    expect(a.display("0-1")).toEqual(car("g", 2));
+    expect(a.display("0-2")).toEqual({ kind: "tunnel", number: 1 });
+    // Dispatches of other columns do not count.
+    expect(tap(a, "1-0")).toBe("dispatched");
+    expect(a.display("0-2")).toEqual({ kind: "tunnel", number: 1 });
+    // Pick-any: C is covered, so it is refused (R50); D is at position 0 now and E at position 1 is pickable.
+    expect(a.enterPickAny()).toBe("done");
+    expect(a.isSelectableBack("0-2")).toBe(false);
+    expect(a.tapCar("0-2")).toBe("notFront");
+    expect(a.isSelectableBack("1-2")).toBe(true);
+    expect(a.tapCar("1-2")).toBe("dispatched");
+    a.settleAll();
+    // T goes: the column's count reaches the tunnel's length, the mask is gone and C is revealed at the front.
+    expect(tap(a, "0-1")).toBe("dispatched");
+    expect(a.display("0-2")).toEqual(car("y", 2));
   });
 
   test("example 16: starting again is the opening position", () => {
