@@ -27,12 +27,13 @@ import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
 import type { SizeKey } from "../sizes.ts";
 import { Player } from "../solver/players.ts";
-import { blindAlong, dockFeasible, ReadingsMemo } from "../solver/readings.ts";
+import { ReadingsMemo } from "../solver/readings.ts";
 import { coreFor, DEAD, replay, verify } from "../solver/solve.ts";
 import { gapOf, type Loss, lossOf, pushOf, stepSize } from "../spec/loss.ts";
 import { gameSeeds, STREAMS } from "../spec/streams.ts";
 import type { ResolvedSpec } from "../spec/types.ts";
 import { Arrangement } from "./arrangement.ts";
+import { type DockChecks, judgeQuick, notesOf, slackDocksOf } from "./constraints.ts";
 import { NOISE_Z, paired, rateOf, significantlyHard } from "./noise.ts";
 import {
   candidates,
@@ -263,7 +264,7 @@ export function harden(input: HardenInput): HardenResult {
     LOSS_UP: 0,
     CROSSED: 0,
   };
-  const dockChecks = { replayed: 0, solved: 0, infeasible: 0, budget: 0 };
+  const dockChecks: DockChecks = { replayed: 0, solved: 0, infeasible: 0, budget: 0 };
   const trace: TraceStep[] = [];
   const startEnds: StartEnd[] = [];
   const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
@@ -271,7 +272,7 @@ export function harden(input: HardenInput): HardenResult {
   const cache = model.createPolicy(beads / cars);
   // 同一候选的各次评估共用 D* 的胜负表（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
-  const slackDocks = spec.dockSlackMin === null ? null : DOCKS - spec.dockSlackMin;
+  const slackDocks = slackDocksOf(spec);
   let evaluations = 0;
   let extraTests = 0;
   let best: Evaluated | null = null;
@@ -284,28 +285,12 @@ export function harden(input: HardenInput): HardenResult {
 
   const lossFor = (wins: number, games: number) => lossOf(wins / games, target, model);
 
+  /** 硬约束（骨架内部接口，B2-0008 §3.1）：全部求值不短路，UNKNOWN 优先于 FAIL。 */
   const constraints = (board: Board, witness: readonly number[]): Constraints => {
-    const violations: string[] = [];
-    if (spec.blindMax !== null) {
-      const blind = blindAlong(coreFor(board), witness);
-      if (blind > spec.blindMax) violations.push(`盲发 ${blind} > blind_max ${spec.blindMax}`);
-    }
-    if (slackDocks !== null) {
-      const r = dockFeasible(board, slackDocks, witness, limits.quickBudget, memo);
-      if (r.status === "BUDGET_EXHAUSTED") {
-        dockChecks.budget++;
-        return {
-          kind: "UNKNOWN",
-          detail: `车位余量：D* = ${slackDocks} 的求解用完 ${limits.quickBudget} 节点预算仍未判出可解与否`,
-        };
-      }
-      if (r.status === "INFEASIBLE") {
-        dockChecks.infeasible++;
-        violations.push(`车位压力 > ${slackDocks}（dock_slack_min ${spec.dockSlackMin}）`);
-      } else if (r.replayed) dockChecks.replayed++;
-      else dockChecks.solved++;
-    }
-    return { kind: "OK", violations };
+    const c = judgeQuick(spec, { board, witness, memo, dockChecks, budget: limits.quickBudget });
+    return c.verdict === "UNKNOWN"
+      ? { kind: "UNKNOWN", detail: notesOf(c, "UNKNOWN").join("；") }
+      : { kind: "OK", violations: notesOf(c, "FAIL") };
   };
 
   /** 跑第 from..to−1 局 L2。D* = 5 时用 D = 5 的复用胜负表提前判负；D* < 5 的死局在 5 个车位下未必是死局，不用。 */

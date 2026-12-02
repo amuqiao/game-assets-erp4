@@ -1,13 +1,13 @@
 // 精测的选择与挑选（B2-0010 §2 ②–③，R32）：纯函数。
 //   命中由骨架按难度模型的档位区间判：精测胜率（未舍入）落在闭区间内。到目标点的损失用于搜索与排序。
-//   硬约束精测复核（R41）：规格设了 `blind_max` 时盲发步数（首选获胜线）超上限，设了 `dock_slack_min` 时车位压力全值
-//   超过 5 − 余量（未知也算违反，无从证明满足），记为违反硬约束，该候选不参与挑选、不算「有精测读数」。
+//   硬约束精测复核（R41，骨架 Constraint）：只有 PASS 能参与挑选；FAIL 与 UNKNOWN（未知无从证明满足）都记为违反硬
+//   约束，该候选不参与挑选、不算「有精测读数」。
 //   排序键：(命中, 有精测读数, 到目标点的损失, 候选序号)；损失有精测读数时用精测，否则用快档交出的可靠损失（加测过用
 //   加测）。只排构造成功（BUILT）且不违反硬约束（构造时与精测复核）的候选。
 //   每波精测：本波快档到达目标点（加测确认 L₁₉₂ = 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够
 //   产出数时，再精测本波快档损失最小的一个。候选用完仍不够：按快档损失从小到大补测到够数。
 import type { z } from "@erp4/sdk";
-import { DOCKS, type Loss, lossOf, type ResolvedSpec } from "../../shared/index.ts";
+import { judgePrecise, type Loss, lossOf, notesOf, type ResolvedSpec } from "../../shared/index.ts";
 import type { LevelBuildResult, LevelMeasureResult } from "../job-schemas.ts";
 
 export type BuildRecord = z.output<typeof LevelBuildResult>;
@@ -25,32 +25,20 @@ export const hasDockProof = (measurement: Measurement | null, docks: number): bo
   measurement.dock_proof?.status === "FEASIBLE" &&
   measurement.dock_proof.docks === docks;
 
-/** 精测复核硬约束（R41）：违反的条目（中文），没有精测读数时为空。 */
+/**
+ * 精测复核硬约束（骨架 Constraint，B2-0008 §3.1）：已启用的约束按固定顺序全部求值，不是 PASS（FAIL 或 UNKNOWN）的
+ * 原因（中文）；没有精测读数时复核不适用，为空（Q10-5，沿用现行）。
+ */
 export function preciseViolations(measurement: Measurement, spec: ResolvedSpec): string[] {
   if (measurement.status !== "SOLVED" || measurement.readings === null) return [];
-  const r = measurement.readings;
-  const out: string[] = [];
-  if (spec.blindMax !== null) {
-    if (r.blind_steps === null) out.push(`盲发步数未知，无法确认 ≤ blind_max ${spec.blindMax}`);
-    else if (r.blind_steps > spec.blindMax) out.push(`盲发步数 ${r.blind_steps} > blind_max ${spec.blindMax}`);
-  }
-  if (spec.dockSlackMin !== null) {
-    const most = DOCKS - spec.dockSlackMin;
-    if (r.dock_pressure === null) {
-      if (!hasDockProof(measurement, most)) {
-        const proof = measurement.dock_proof;
-        const reason =
-          proof?.docks === most && proof.status === "INFEASIBLE"
-            ? `${most} 个车位已证不可解`
-            : proof?.docks === most && proof.status === "BUDGET_EXHAUSTED"
-              ? `单点复核用完 ${proof.nodes} 节点`
-              : "缺少对应规格的单点证明";
-        out.push(`车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）：${reason}`);
-      }
-    } else if (r.dock_pressure > most)
-      out.push(`车位压力 ${r.dock_pressure} > ${most}（dock_slack_min ${spec.dockSlackMin}）`);
-  }
-  return out;
+  const proof = measurement.dock_proof;
+  return notesOf(
+    judgePrecise(spec, {
+      blindSteps: measurement.readings.blind_steps,
+      dockPressure: measurement.readings.dock_pressure,
+      dockProof: proof === undefined ? null : { docks: proof.docks, status: proof.status, nodes: proof.nodes },
+    }),
+  );
 }
 
 /** 有精测读数且精测复核不违反硬约束的候选数。 */
