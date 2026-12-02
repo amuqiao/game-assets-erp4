@@ -38,8 +38,9 @@ const app = (name, script, extra = {}) => ({
 module.exports = {
   apps: [
     app("erp4-api", "apps/server/src/api.ts"),
-    // Stopping, the worker refuses new image sends and waits for in-flight ones up to the provider timeout (180 s,
-    // IMAGE_PROVIDER_TIMEOUT_MS in @erp4/mod-images); PM2 must not kill it before (ADR-0019 §3, ADR-0038 §1).
+    // Stopping, the worker refuses new image and text sends and waits for in-flight ones, both at once, up to the
+    // provider timeout (180 s, IMAGE_PROVIDER_TIMEOUT_MS in @erp4/mod-images): one budget, plus 20 s for the engine and
+    // the connections to close. PM2 must not kill it before (ADR-0019 §3, ADR-0015 §8, ADR-0038 §1).
     app("erp4-worker", "apps/server/src/worker.ts", { kill_timeout: 200_000 }),
     app("erp4-web", "node_modules/vite/bin/vite.js", { cwd: "apps/web" }),
     // The players only build; they need no configuration from .env. Started as `node tooling/players-build.ts` (not

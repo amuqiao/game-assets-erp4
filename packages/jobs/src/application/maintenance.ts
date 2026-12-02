@@ -4,6 +4,7 @@ import type { MaintenanceScanner } from "../contract/define.ts";
 import { isTerminal } from "../contract/enums.ts";
 import { failureOf } from "../domain/failure.ts";
 import { ACTIVE_WORKFLOW_STATUSES, ATTEMPT_WORKFLOW } from "../infrastructure/dbos.ts";
+import type { HealthSampler } from "../infrastructure/health.ts";
 import * as store from "../infrastructure/store.ts";
 import { cancelWorkflows, type EngineCore } from "./core.ts";
 import { closeSubtree } from "./tree.ts";
@@ -54,8 +55,11 @@ export async function reconcile(core: EngineCore): Promise<ReconcileReport> {
   return { lost, canceled };
 }
 
-export async function heartbeat(core: EngineCore, executorId: string): Promise<void> {
+/** The minute heartbeat: the worker row, and the health window's readings in the log (ADR-0014 §8, M7). */
+export async function heartbeat(core: EngineCore, executorId: string, health?: HealthSampler): Promise<void> {
   await core.database.transaction((tx) => store.heartbeat(tx, executorId, core.now()));
+  if (health !== undefined)
+    core.logger.info({ event: "jobs.worker_health", executor_id: executorId, ...health.take() }, "worker health");
 }
 
 /** Runs each scanner in its own transaction; one failing does not stop the others, and the failures are thrown together. */

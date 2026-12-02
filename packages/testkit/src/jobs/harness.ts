@@ -23,6 +23,7 @@ import {
   createS3Storage,
   type Database,
   type ErrorRegistry,
+  type Logger,
   PLATFORM_ERRORS,
   runInContext,
   type S3Storage,
@@ -85,6 +86,10 @@ export interface EnginePartsOptions {
   readonly queues?: readonly QueueDeclaration[];
   /** Defaults to a fresh bucket on the shared MinIO (`testStorageOptions`). */
   readonly storage?: S3StorageOptions;
+  /** Connections of the business pool (and, until the engine has a pool of its own, DBOS's); default 20. */
+  readonly poolMax?: number;
+  /** The engine's logger; default: errors only. */
+  readonly logger?: Logger;
   readonly engine?: Partial<Pick<JobEngineOptions, "recheckMs" | "executorId" | "computeThreads" | "minuteSchedule">>;
   /** The minute task's scanners, registered with the types (ADR-0014 §7). */
   readonly scanners?: readonly MaintenanceScanner[];
@@ -92,7 +97,11 @@ export interface EnginePartsOptions {
 
 /** The engine over the fixture types, frozen (not connected, not launched). */
 export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
-  const database = createDatabase({ url: options.databaseUrl, poolMax: 20, logger: createLogger({ level: "fatal" }) });
+  const database = createDatabase({
+    url: options.databaseUrl,
+    poolMax: options.poolMax ?? 20,
+    logger: createLogger({ level: "fatal" }),
+  });
   const probe = createProbe(options.databaseUrl);
   const audit = recordingAudit();
   const clock = createTestClock();
@@ -106,7 +115,7 @@ export function createFixtureEngine(options: EnginePartsOptions): EngineParts {
   const engine = createJobEngine({
     database,
     databaseUrl: options.databaseUrl,
-    logger: createLogger({ level: "error" }),
+    logger: options.logger ?? createLogger({ level: "error" }),
     audit,
     storage,
     applicationName: "erp4-test",

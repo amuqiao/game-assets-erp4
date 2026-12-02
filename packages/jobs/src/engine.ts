@@ -4,6 +4,7 @@
 // cancel and retry); the worker process `launchWorker`s (DBOS with the single wrapper workflow, the minute schedule,
 // the LISTEN connection and the thread pool). DBOS is a per-process singleton: one launched engine per process.
 import type { Audit, Database, ErrorRegistry, ItemOutcome, Logger, ObjectStorage, Tx } from "@erp4/platform";
+import type pg from "pg";
 import {
   type Admitted,
   admit,
@@ -40,12 +41,15 @@ import {
   ATTEMPT_WORKFLOW,
   configureDbos,
   createDbosClient,
+  createSystemPool,
   DBOS,
   DBOS_SCHEMA,
   type DBOSClient,
+  SYSTEM_POOL_MAX,
   TICK_SCHEDULE,
   TICK_WORKFLOW,
 } from "./infrastructure/dbos.ts";
+import { type HealthSampler, startHealthSampler } from "./infrastructure/health.ts";
 import { startJobSignals } from "./infrastructure/signals.ts";
 import type { JobFilter, JobSort } from "./infrastructure/store.ts";
 
@@ -71,6 +75,11 @@ export interface JobEngineOptions {
   readonly minuteSchedule?: boolean;
   /** The engine's time and deadline timers; tests move it forward (ADR-0015 §9). Default: the system clock. */
   readonly clock?: EngineClock;
+  /**
+   * Size of the pool DBOS owns (ADR-0014 §8). DBOS gets its own pool, not the business one: its queue polls, workflow
+   * writes and the background-job lock (killed after 5 s idle-in-transaction) must not wait behind business bursts.
+   */
+  readonly systemPoolMax?: number;
 }
 
 /**
@@ -206,6 +215,8 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
   let core: EngineCore | undefined;
   let client: DBOSClient | undefined;
   let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
+  let health: HealthSampler | undefined;
+  let systemPool: pg.Pool | undefined;
   let stopping = false;
 
   const frozen = (): EngineCore => {
@@ -213,13 +224,15 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       throw new Error("The Job engine is not frozen: register its types and queues, then call freeze()");
     return core;
   };
-  const dbosOptions = () => ({
-    applicationName,
-    databaseUrl: options.databaseUrl,
-    pool: options.database.pool,
-    logger: options.logger,
-  });
-
+  const dbosOptions = () => {
+    systemPool ??= createSystemPool(options.databaseUrl, options.systemPoolMax ?? SYSTEM_POOL_MAX, options.logger);
+    return {
+      applicationName,
+      databaseUrl: options.databaseUrl,
+      pool: systemPool,
+      logger: options.logger,
+    };
+  };
   return {
     register(registration) {
       if (core !== undefined) throw new Error("The Job engine is frozen: types and queues register before freeze()");
@@ -300,6 +313,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       const engine = frozen();
       if (worker !== undefined) throw new Error("The worker is already launched");
       stopping = false;
+      health = startHealthSampler(options.database.pool);
       const signals = await startJobSignals({ databaseUrl: options.databaseUrl, logger: options.logger });
       const compute = createComputePool(options.computeThreads ?? 2);
       const runtime = createRuntime({ core: engine, signals, compute, recheckMs: options.recheckMs ?? 30_000 });
@@ -314,7 +328,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
               async (_scheduled: Date, _context: unknown) => {
                 // Each part is its own step; a failing scanner is reported after the others ran (ADR-0014 §7 order).
                 await DBOS.runStep(() => reconcile(engine), { name: "reconcile" });
-                await DBOS.runStep(() => heartbeat(engine, executorId), { name: "heartbeat" });
+                await DBOS.runStep(() => heartbeat(engine, executorId, health), { name: "heartbeat" });
                 await DBOS.runStep(() => runScanners(engine, engine.scanners), { name: "scanners" });
               },
               { name: TICK_WORKFLOW },
@@ -338,8 +352,10 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         // The only DBOS schedule; no backfill of missed minutes (ADR-0014 §7).
         if (tick !== undefined)
           await DBOS.applySchedules([{ scheduleName: TICK_SCHEDULE, workflowFn: tick, schedule: "* * * * *" }]);
-        await heartbeat(engine, executorId);
+        await heartbeat(engine, executorId, health);
       } catch (error) {
+        health?.stop();
+        health = undefined;
         await DBOS.shutdown({ deregister: true });
         await signals.close();
         await compute.close();
@@ -349,6 +365,8 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         inFlight: runtime.inFlight,
         async stop() {
           stopping = true;
+          health?.stop();
+          health = undefined;
           await DBOS.shutdown({ deregister: true });
           await signals.close();
           await compute.close();
@@ -371,6 +389,9 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       worker = undefined;
       await client?.destroy();
       client = undefined;
+      // DBOS does not end a pool it was given.
+      await systemPool?.end();
+      systemPool = undefined;
     },
   };
 }

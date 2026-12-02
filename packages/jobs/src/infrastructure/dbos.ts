@@ -6,7 +6,7 @@
 // run again; the unit test `dbos-bans.test.ts` keeps them out of this package.
 import { DBOS, DBOSClient, Error as DBOSErrors, type DLogger } from "@dbos-inc/dbos-sdk";
 import type { Logger } from "@erp4/platform";
-import type pg from "pg";
+import pg from "pg";
 
 export const DBOS_SCHEMA = "dbos";
 export const APPLICATION_VERSION = "erp4-1";
@@ -70,3 +70,13 @@ export function isWorkflowCancelled(error: unknown): boolean {
 
 /** DBOS statuses of a workflow that will still run (or is running). */
 export const ACTIVE_WORKFLOW_STATUSES = ["PENDING", "ENQUEUED", "DELAYED"] as const;
+
+export const SYSTEM_POOL_MAX = 10;
+
+/** DBOS's own pool; a pool error (a dropped idle connection) is logged, not thrown into the process. */
+export function createSystemPool(databaseUrl: string, max: number, logger: Logger): pg.Pool {
+  const pool = new pg.Pool({ connectionString: databaseUrl, max, application_name: "erp4_dbos" });
+  const log = logger.child({ component: "dbos_pool" });
+  pool.on("error", (err) => log.error({ err }, "dbos system pool connection error"));
+  return pool;
+}

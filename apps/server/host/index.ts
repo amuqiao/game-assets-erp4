@@ -47,6 +47,8 @@ import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from 
 
 /** The in-flight image sends each process binds the images module to. */
 export { createImageSends } from "@erp4/mod-images/module";
+/** The in-flight text requests the worker binds the texts module to (drained when it stops, ADR-0015 §8). */
+export { createTextSends } from "@erp4/mod-texts/module";
 
 export const MODULES: readonly HostModule[] = [
   hostModule(jobsModule, "@erp4/jobs"),
