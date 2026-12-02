@@ -3,8 +3,8 @@
 //   难度模型已登记（`SPEC_MODEL_UNKNOWN`）；顶层与 `by_size` 里的档位都在该模型里（`SPEC_TIER_UNKNOWN`）。档位区间本身
 //   的合法性是难度模型的合格测试，不在每份规格上重查。
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制区间为 ≥ 0 的整数且 lo ≤ hi；
-//   `teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；`by_size` 的键是预设名。
-//   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」。
+//   `teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；隧道数字区间为 ≥ 1 的整数；机制总数上限为 ≥ 0 的整数且不小于
+//   各机制下限之和；`by_size` 的键是预设名。
 import { DIFFICULTY_MODELS } from "../difficulty/index.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
@@ -82,8 +82,20 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
     if (!exact || !others)
       push("structure.mechanisms", "SPEC_TEACH_SHAPE", "教学用途须恰一种机制且区间为 [1, 1]，其余机制为 [0, 0]");
   }
-  if (MECHANISM_KINDS.some((k) => structure.mechanisms[k][1] > 0))
-    push("structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED", "机制尚未实现：P1 的规格机制数量只能为 [0, 0]");
+  if (structure.tunnel_length !== null && structure.tunnel_length !== undefined)
+    integerInterval("structure.tunnel_length", structure.tunnel_length, 1, Number.MAX_SAFE_INTEGER);
+  const max = structure.mechanism_max;
+  if (max !== null && max !== undefined) {
+    const floor = MECHANISM_KINDS.reduce((n, k) => n + structure.mechanisms[k][0], 0);
+    if (!Number.isSafeInteger(max) || max < 0)
+      push("structure.mechanism_max", "SPEC_OUT_OF_RANGE", `structure.mechanism_max 应为 ≥ 0 的整数，实际是 ${max}`);
+    else if (max < floor)
+      push(
+        "structure.mechanism_max",
+        "SPEC_MECHANISM_MAX",
+        `structure.mechanism_max 为 ${max}，小于各机制下限之和 ${floor}`,
+      );
+  }
 
   for (const [size, override] of Object.entries(spec.by_size ?? {})) {
     const path = `by_size.${size}`;

@@ -29,13 +29,8 @@ const REGULAR = specPreset("regular");
 const codes = (spec: SpecInput) => checkSpec(spec).map((p) => [p.path, p.code]);
 
 describe("spec validation", () => {
-  test("the non-mechanism presets are valid; mechanism presets are refused in P1 (mechanisms not implemented)", () => {
-    for (const spec of SPEC_PRESETS) {
-      const problems = checkSpec(spec).map((p) => p.code);
-      if (spec.key.startsWith("teach-") || spec.key.startsWith("mixed"))
-        expect(problems, spec.key).toEqual(["SPEC_MECHANISM_NOT_IMPLEMENTED"]);
-      else expect(problems, spec.key).toEqual([]);
-    }
+  test("every preset is valid, the mechanism presets included (P2-14)", () => {
+    for (const spec of SPEC_PRESETS) expect(checkSpec(spec), spec.key).toEqual([]);
     expect(SPEC_PRESETS.map((s) => s.key)).toEqual([
       "easy",
       "regular",
@@ -60,6 +55,8 @@ describe("spec validation", () => {
         blind_max: -1,
         dock_slack_min: 5,
         mechanisms: { freeze: [0, 2], pair: [1, 0], mystery: [0, 0], tunnel: [0, 0] },
+        tunnel_length: [0, 4],
+        mechanism_max: 1.5,
       },
       difficulty: { model: "l2", tier: "intro" },
       by_size: {
@@ -73,7 +70,8 @@ describe("spec validation", () => {
       ["structure.blind_max", "SPEC_OUT_OF_RANGE"],
       ["structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
       ["structure.mechanisms.pair", "SPEC_INTERVAL_ORDER"],
-      ["structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED"],
+      ["structure.tunnel_length[0]", "SPEC_OUT_OF_RANGE"],
+      ["structure.mechanism_max", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.seat_cap", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.difficulty.tier", "SPEC_TIER_UNKNOWN"],
@@ -90,10 +88,17 @@ describe("spec validation", () => {
         mechanisms: { freeze: [1, 2], pair: [1, 1], mystery: [0, 0], tunnel: [0, 0] },
       },
     };
-    expect(codes(teach)).toEqual([
-      ["structure.mechanisms", "SPEC_TEACH_SHAPE"],
-      ["structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED"],
-    ]);
+    expect(codes(teach)).toEqual([["structure.mechanisms", "SPEC_TEACH_SHAPE"]]);
+    // The total cap cannot be below the sum of the lower bounds.
+    const capped: SpecInput = {
+      ...REGULAR,
+      structure: {
+        ...REGULAR.structure,
+        mechanisms: { freeze: [1, 2], pair: [1, 1], mystery: [0, 1], tunnel: [0, 0] },
+        mechanism_max: 1,
+      },
+    };
+    expect(codes(capped)).toEqual([["structure.mechanism_max", "SPEC_MECHANISM_MAX"]]);
   });
 
   test("the old target, tolerance, layout and policy fields are unknown keys now (R47)", () => {
@@ -159,6 +164,8 @@ describe("spec resolution", () => {
       dockSlackMin: REGULAR.structure.dock_slack_min,
       mechanisms: REGULAR.structure.mechanisms,
       mechanismUse: "normal",
+      tunnelLength: null,
+      mechanismMax: null,
     });
   });
 

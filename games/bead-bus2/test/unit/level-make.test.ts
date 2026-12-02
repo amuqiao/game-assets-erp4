@@ -83,12 +83,16 @@ const withColors = (spec: SpecInput, colors: readonly [number, number]): SpecInp
 });
 
 describe("admission (step ①)", () => {
-  test("a spec with mechanisms is refused in P1, every problem at once", () => {
-    const outcome = admitLevel(cat.content, specPreset("teach-freeze"), 7n);
-    expect(outcome).toEqual({
+  test("a spec with mechanisms is admitted (P2-14); an invalid one is refused with every problem", () => {
+    expect(admitLevel(cat.content, specPreset("teach-freeze"), 7n)).toMatchObject({ ok: true });
+    const capped = {
+      ...easy,
+      structure: { ...easy.structure, mechanisms: { ...easy.structure.mechanisms, freeze: [2, 2] }, mechanism_max: 1 },
+    } as SpecInput;
+    expect(admitLevel(cat.content, capped, 7n)).toEqual({
       ok: false,
       code: "BEAD_BUS2_SPEC_INVALID",
-      detail: "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
+      detail: "structure.mechanism_max：structure.mechanism_max 为 1，小于各机制下限之和 2",
     });
     const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "intro" } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
@@ -531,21 +535,21 @@ describe("orchestration", () => {
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
   });
 
-  test("an inline spec and a nearest override reach admission; unsupported mechanisms fail before any child", async () => {
+  test("an inline spec and a nearest override reach admission; an invalid mechanism cap fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
     let submitted: readonly FakeSubmittedChild[] = [];
     const unsupported = {
       ...spec,
-      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [0, 1] } },
+      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [1, 1] }, mechanism_max: 0 },
     };
     const failure = await failureOf(
       runMake({ spec: unsupported, seed: 7 }, cat, { onSubmitted: (s) => (submitted = s) }),
     );
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_SPEC_INVALID",
-      "structure.mechanisms：机制尚未实现：P1 的规格机制数量只能为 [0, 0]",
+      "structure.mechanism_max：structure.mechanism_max 为 0，小于各机制下限之和 1",
     ]);
     expect(submitted).toEqual([]);
   });

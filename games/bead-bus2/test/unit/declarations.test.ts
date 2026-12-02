@@ -23,6 +23,7 @@ import {
   high32,
   INITIAL_ROWS,
   LAYOUTS,
+  SPEC_PRESETS,
   specPreset,
   splitMix64,
   TIERS,
@@ -275,7 +276,7 @@ describe("jobs", () => {
     expect(parse({ count: 3, candidates: 2 }).error?.issues[0]).toMatchObject({ path: ["count"] });
     expect(parse({ spec: "nope" }).success).toBe(false);
     expect(parse({ on_unreachable: "nearest" }).success).toBe(false);
-    expect(parse({ spec: "teach-freeze" }).success).toBe(false);
+    expect(parse({ spec: "teach-freeze" }).success).toBe(true);
     expect(parse({ spec: { ...specPreset("regular"), on_unreachable: "nearest" } }).success).toBe(false);
     expect(levelBuild).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
     expect(levelMeasure).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
@@ -285,9 +286,12 @@ describe("jobs", () => {
     const schema = jsonSchemaOf(levelMake.params);
     const properties = schema.properties as Record<string, Record<string, unknown>>;
     const options = properties.spec?.oneOf as Record<string, unknown>[];
-    expect(options.map((option) => option.const ?? option.title)).toEqual(["easy", "regular", "hard", "自定义规格"]);
+    expect(options.map((option) => option.const ?? option.title)).toEqual([
+      ...SPEC_PRESETS.map((s) => s.key),
+      "自定义规格",
+    ]);
     expect(options.slice(0, 3).map((option) => option.title)).toEqual(["轻松", "常规（主力）", "难（少量）"]);
-    const custom = options[3]?.properties as Record<string, Record<string, unknown>>;
+    const custom = options[SPEC_PRESETS.length]?.properties as Record<string, Record<string, unknown>>;
     const structure = custom.structure?.properties as Record<string, Record<string, unknown>>;
     expect(structure.colors?.anyOf).toContainEqual(
       expect.objectContaining({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }),

@@ -27,6 +27,10 @@ export interface SpecStructure {
   /** 各机制数量区间（双车按对计）。 */
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanism_use: MechanismUse;
+  /** 隧道数字 T 的区间（P2-12）；缺省或 null 取骨架默认 [3, 5]。 */
+  readonly tunnel_length?: Interval | null | undefined;
+  /** 每关机制总数上限（P2-15，双车按对计）；缺省或 null 不限。 */
+  readonly mechanism_max?: number | null | undefined;
 }
 
 /** `by_size` 的一项：按叶子键整体替换；只能换档位，不能换模型。 */
@@ -75,6 +79,9 @@ export interface ResolvedSpec {
   readonly dockSlackMin: number | null;
   readonly mechanisms: { readonly [K in MechanismKind]: Interval };
   readonly mechanismUse: MechanismUse;
+  /** 规格写的隧道数字区间；null 取骨架默认（`TUNNEL_LENGTH_DEFAULT`）。 */
+  readonly tunnelLength: Interval | null;
+  readonly mechanismMax: number | null;
 }
 
 /** 一条规格问题：`path` 指到字段，`code` 英文，`message` 中文。调用方一律报 `BEAD_BUS2_SPEC_INVALID`。 */

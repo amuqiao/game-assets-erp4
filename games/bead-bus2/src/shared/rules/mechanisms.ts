@@ -1,6 +1,6 @@
 // 机制字段（B2-0002 §3、B2-0003 §1–§2，R10–R15）：一辆车至多一个，冰冻 / 双车 / 神秘 / 隧道。本文件是字段的识别、
 // 「读取时查」的静态合法性（双车相邻且依赖无环、隧道数字范围与遮挡区间）与隧道遮罩的位置语义；结算门槛在
-// `core.ts`，出题约束在 `harden/mechanisms.ts`。
+// `core.ts`，出题约束的判定在 `level/mechanism-rules.ts`，生成时的摆放在 `harden/mechanisms.ts`。
 // 隧道（R13，P2-2）：开局第 p 辆车上的 `tunnel: T` 表示本列开局序号 [p, p + T) 这 T 个车位依次被遮；遮罩停在第二排，
 // 位置 1 的车被遮 ⇔ p − 1 ≤ ptr ≤ p + T − 2（ptr = 本列已发车数）；数字 = max(T − max(ptr − p + 1, 0), 0)。
 import type { CarSpec } from "./car.ts";

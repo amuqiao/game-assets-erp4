@@ -121,7 +121,8 @@ export const BATCH_ENTRIES_MAX = 8;
 const artworkParam = itemRef("artwork").meta({ title: "画作" });
 const specParam = SpecArg.meta({
   title: "难度规格",
-  description: "选择轻松、常规、难或自定义规格；三档预设在 17×18 均按入门要求生产，难度模型的精测胜率决定是否命中",
+  description:
+    "选择预设（轻松、常规、难、四种机制教学、带机制常规与难）或自定义规格；预设在 17×18 均按入门要求生产，难度模型的精测胜率决定是否命中",
 });
 const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
   title: "候选数",

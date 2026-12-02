@@ -5,7 +5,8 @@
 //   O3 诱饵车      选被挡颜色的车，挪到别的列、早于它在 S 中的时刻 k·K 步的露出窗口；S 中挪到新列里前一辆车之后
 //                  （没有前一辆则挪到 S 开头）。
 //   O4 同列微调    交换同列相邻两车，S 中交换二者次序。
-// 修补后各列仍是 S 的子序列；修补的见证能否赢由调用方重放，失败交求解器复核。
+// 修补后各列仍是 S 的子序列；修补的见证能否赢由调用方重放，失败交求解器复核。机制车不做操作对象（P2-11，O4 两辆都不能
+// 是机制车）；改变隧道遮挡区间成员的对象由调用方按修补结果去掉。
 // 效应表（B2-0007 §3 `EFFECTS`，先验）：只列难度模型胜率的预期方向（−1 压低、0 不变）；结构操作没有往易调的，
 // 偏难不靠反向操作回调（B2-0007 §6 结束该起点）。致命率、陷阱深度的副作用只在报告里解释，不参与选操作：
 //          L2 胜率
@@ -69,7 +70,7 @@ function frontMoves(arr: Arrangement, ctx: OpContext): Move[] {
   const out: { move: Move; o: number; d: number; col: number; p: number }[] = [];
   arr.cols.forEach((column, col) => {
     column.forEach((car, p) => {
-      if (p === 0) return;
+      if (p === 0 || arr.mech.has(car)) return;
       out.push({
         move: {
           op: "O1",
@@ -116,6 +117,7 @@ function splitMoves(arr: Arrangement, ctx: OpContext, k: number): Move[] {
       for (let b = a + 1; b < column.length; b++) {
         const x = column[a] as number;
         const y = column[b] as number;
+        if (arr.mech.has(y)) continue;
         if ((arr.cars[x] as { color: string }).color !== (arr.cars[y] as { color: string }).color) continue;
         const dist = arr.order.indexOf(y) - arr.order.indexOf(x);
         if (dist > k * ctx.columns) continue;
@@ -153,7 +155,7 @@ function decoyMoves(arr: Arrangement, ctx: OpContext): Move[] {
     if (column.length < 2) return;
     column.forEach((z, p) => {
       const o = occ(ctx, arr, z);
-      if (o === 0 || arr.order.indexOf(z) === 0) return;
+      if (o === 0 || arr.order.indexOf(z) === 0 || arr.mech.has(z)) return;
       for (let to = 0; to < arr.cols.length; to++) {
         if (to === col) continue;
         out.push({
@@ -194,6 +196,7 @@ function swapMoves(arr: Arrangement, ctx: OpContext): Move[] {
     for (let p = 0; p + 1 < column.length; p++) {
       const a = column[p] as number;
       const b = column[p + 1] as number;
+      if (arr.mech.has(a) || arr.mech.has(b)) continue;
       if ((arr.cars[a] as { color: string }).color === (arr.cars[b] as { color: string }).color) continue;
       out.push({
         move: {

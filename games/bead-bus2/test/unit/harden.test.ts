@@ -148,7 +148,7 @@ describe("operations keep every column a subsequence of S", () => {
   });
 
   test("an arrangement is rebuilt from columns and a witness, and back", () => {
-    const columns = arr.columns();
+    const columns = arr.columns() as CarSpec[][];
     const again = Arrangement.of(columns, arr.witness());
     expect(again.columns()).toEqual(columns);
     expect(again.witness()).toEqual(arr.witness());
