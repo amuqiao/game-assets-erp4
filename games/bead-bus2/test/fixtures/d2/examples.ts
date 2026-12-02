@@ -5,7 +5,7 @@
 // 标注：
 //   core+session  数据表，结算核心与会话各跑一遍
 //   session       数据表或专门用例，只在会话层（道具、复活、重新开始）
-//   core          专门用例，单个算法（A1、A2、A4）
+//   core          专门用例，单个算法（A1、A2、A4）；带 `steps` 的只在结算核心跑数据表
 //   adapted       实现修订：原例拆开测（机制部分随机制上线，其余部分单独成用例）
 //   mechanic      依赖机制（冰冻、双车、神秘、隧道），随机制上线
 //   player        呈现时间线与 tick 循环（速度、反应时间与浮窗），在试玩器块（3D）
@@ -73,10 +73,32 @@ export const D2_EXAMPLES: readonly D2Example[] = [
     id: 2,
     d2: "D2-20、D2-47",
     title: "冰冻计数；车位不影响锁定",
-    mark: ["mechanic"],
+    mark: ["core", "mechanic"],
     note: "D2-47 另由随机属性测试覆盖",
+    level: level(["yy", "rr"], [["r1", "r1"], ["y2f2"]]),
+    steps: [
+      { action: { tap: "1-0", result: "frozen" }, expect: { locks: [], dispatched: 0 } },
+      { action: { tap: "0-0" }, expect: { locks: ["0-0@1,0"], dispatched: 1, state: "playing" } },
+      { action: { tap: "0-1" }, expect: { locks: ["0-0@1,0", "0-1@1,1"], dispatched: 2 } },
+      {
+        action: { tap: "1-0" },
+        expect: { locks: ["0-0@1,0", "0-1@1,1", "1-0@0,0", "1-0@0,1"], dispatched: 3, state: "won" },
+      },
+    ],
   },
-  { id: 3, d2: "D2-21", title: "双车同发计 2、A2 并列取小、冰冻被拒", mark: ["mechanic"] },
+  {
+    id: 3,
+    d2: "D2-21",
+    title: "双车同发计 2、A2 并列取小、冰冻被拒",
+    mark: ["core", "mechanic"],
+    note: "车位号（A2）在会话层测",
+    level: level(["rbg"], [["r1px"], ["b1px"], ["g1f2"]]),
+    steps: [
+      { action: { tap: "2-0", result: "frozen" }, expect: { dispatched: 0 } },
+      { action: { tap: "1-0" }, expect: { locks: ["0-0@0,0", "1-0@0,1"], dispatched: 2, waiting: [] } },
+      { action: { tap: "2-0" }, expect: { locks: ["0-0@0,0", "1-0@0,1", "2-0@0,2"], dispatched: 3, state: "won" } },
+    ],
+  },
   { id: 4, d2: "D2-22", title: "神秘车按真实颜色锁定、驶入未揭晓时豆子不起身", mark: ["mechanic", "player"] },
   {
     id: 5,

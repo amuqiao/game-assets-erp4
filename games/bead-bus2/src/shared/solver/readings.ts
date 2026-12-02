@@ -16,7 +16,7 @@
 //                  （两者成对共用），提前判负只读本次精测的 D = 5 胜负表。
 //   p_greedy       每步在锁定最多的发车里均匀随机的玩家的精确胜率（贪心可达子图，诊断）。
 //   p_rand         每步在合法发车里均匀随机：全枚举（状态 ≤ 上限）给精确值，否则蒙特卡洛。
-// P1 没有机制，「颜色已知」对全部车成立；机制的可见口径（神秘、被盖隧道算未知）随 P2 进 `isBlind` 与可见键。
+// 机制的可见口径：神秘车与被隧道遮住的车颜色未知（`isBlind`、可见键与信念局面前瞻，P2-6 至 P2-8）。
 //
 // 两档（B2-0008 §4）：快档只有见证复核、盲发计数、车位余量单点判定（`dockFeasible`）与 L2（在 `harden.ts`）；精测 =
 // 本文件的 `preciseReadings`（每次子求解 20 万节点）。每次子求解单独计预算（「每次求解 N 万」）。
@@ -576,8 +576,8 @@ function structural(board: Board, budget: number, witness: readonly number[] | u
 // ---- 可见口径 ---------------------------------------------------------------------------------------------------
 
 /**
- * 局面是否「盲发」：前两排没有任何颜色已知、且此刻有走得出的同色未锁定珠子的车（B2-0008 §1）。P1 没有机制，
- * 前两排的颜色都已知。
+ * 局面是否「盲发」：前两排有车、但没有任何颜色已知且此刻有走得出的同色未锁定珠子的车（B2-0008 §1）。神秘车与被
+ * 遮的车颜色未知（R13「算位置不算信息」，P2-8）。
  */
 export function isBlind(core: RuleCore, s: Uint8Array): boolean {
   let any = false;
@@ -588,7 +588,7 @@ export function isBlind(core: RuleCore, s: Uint8Array): boolean {
   for (let k = 0; k < core.columns; k++)
     for (let p = 0; p < VISIBLE_ROWS; p++) {
       const color = core.queuedColor(s, 0, k, p);
-      if (color >= 0 && (reach[color] as number) > 0) return false;
+      if (color >= 0 && !core.isHidden(s, 0, k, p) && (reach[color] as number) > 0) return false;
     }
   return true;
 }

@@ -1,9 +1,11 @@
-// 测试用的关卡写法与小工具：行字符串（`.` 为空格）+ 每列的车 `<颜色><座位>`（如 "r2"），车 id 为「列号-序号」。
+// 测试用的关卡写法与小工具：行字符串（`.` 为空格）+ 每列的车 `<颜色><座位>[机制]`（如 "r2"），车 id 为「列号-序号」。
+// 机制后缀：`f<n>` 冰冻、`p<标签>` 双车、`?` 神秘、`t<n>` 隧道（如 "y2f2"、"r1px"、"r2?"、"g2t3"）。
 import {
   Board,
   type CarSpec,
   type Layout,
   type Level,
+  pairCycle,
   RuleCore,
   Session,
   type SessionLevel,
@@ -12,9 +14,14 @@ import {
 
 export function cars(tokens: readonly string[]): CarSpec[] {
   return tokens.map((t) => {
-    const m = /^([a-z])(\d+)$/.exec(t);
+    const m = /^([a-z])(\d+)(?:f(\d+)|p([a-z])|(\?)|t(\d+))?$/.exec(t);
     if (m === null) throw new Error(`bad car token ${t}`);
-    return { color: m[1] as string, seats: Number(m[2]) };
+    const car = { color: m[1] as string, seats: Number(m[2]) };
+    if (m[3] !== undefined) return { ...car, freeze: Number(m[3]) };
+    if (m[4] !== undefined) return { ...car, pair: m[4] };
+    if (m[5] !== undefined) return { ...car, mystery: true as const };
+    if (m[6] !== undefined) return { ...car, tunnel: Number(m[6]) };
+    return car;
   });
 }
 
@@ -73,7 +80,7 @@ export function levelValue(lv: TestLevel, witness: readonly number[]): Record<st
       palette: Object.fromEntries(keys.map((k) => [k, TEST_PALETTE[k.charCodeAt(0) - 97]])),
       rows: lv.artwork.rows,
     },
-    columns: lv.columns.map((column) => column.map((c) => ({ color: c.color, seats: c.seats }))),
+    columns: lv.columns.map((column) => column.map((c) => ({ ...c }))),
     level_seed: lv.levelSeed,
     witness,
   };
@@ -167,4 +174,48 @@ export function randomLevel(
       levelSeed: String(seed),
     };
   }
+}
+
+/**
+ * 给关卡随机撒上机制（每车至多一个）：冰冻（数字 1..车数）、至多两对双车（相邻列、依赖无环）、神秘、每列至多一个隧道
+ * （遮挡区间内的车不带机制）。结算只看冰冻与双车；神秘与隧道用来检验它们不改结算。
+ */
+export function sprinkleMechanisms(lv: TestLevel, seed: number): TestLevel {
+  const rng = new SplitMix64(BigInt(seed) ^ 0x9e3779b9n);
+  const columns: CarSpec[][] = lv.columns.map((column) =>
+    column.map((car) => ({ color: car.color, seats: car.seats })),
+  );
+  const total = columns.reduce((n, c) => n + c.length, 0);
+  const plain = (car: CarSpec) =>
+    car.freeze === undefined && car.pair === undefined && car.mystery === undefined && car.tunnel === undefined;
+  for (const label of ["x", "y"]) {
+    if (columns.length < 2 || rng.below(3) === 0) continue;
+    const a = rng.below(columns.length - 1);
+    const ca = columns[a] as CarSpec[];
+    const cb = columns[a + 1] as CarSpec[];
+    const ia = rng.below(ca.length);
+    const ib = rng.below(cb.length);
+    if (!plain(ca[ia] as CarSpec) || !plain(cb[ib] as CarSpec)) continue;
+    ca[ia] = { ...(ca[ia] as CarSpec), pair: label };
+    cb[ib] = { ...(cb[ib] as CarSpec), pair: label };
+    if (pairCycle(columns).length > 0) {
+      ca[ia] = { color: (ca[ia] as CarSpec).color, seats: (ca[ia] as CarSpec).seats };
+      cb[ib] = { color: (cb[ib] as CarSpec).color, seats: (cb[ib] as CarSpec).seats };
+    }
+  }
+  for (const column of columns)
+    for (let i = 0; i < column.length; i++) {
+      const car = column[i] as CarSpec;
+      if (!plain(car)) continue;
+      const roll = rng.below(10);
+      if (roll < 2) column[i] = { ...car, freeze: 1 + rng.below(total) };
+      else if (roll < 3) column[i] = { ...car, mystery: true };
+    }
+  for (const column of columns) {
+    if (column.length < 2 || rng.below(2) === 0) continue;
+    const p = 1 + rng.below(column.length - 1);
+    const t = 1 + rng.below(column.length - p);
+    if (column.slice(p, p + t).every(plain)) column[p] = { ...(column[p] as CarSpec), tunnel: t };
+  }
+  return { ...lv, columns };
 }

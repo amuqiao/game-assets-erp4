@@ -12,7 +12,7 @@
 import { DOCKS, LEVEL_LIMITS } from "../limits.ts";
 import { Board, type CarSpec, EMPTY, type Layout } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";
-import { MECHANISM_KINDS, mechanismCount, mechanismOf, pairCycle, pairsOf, tunnelRange } from "../rules/mechanisms.ts";
+import { MECHANISM_KINDS, mechanismOf, pairCycle, pairsOf, tunnelRange } from "../rules/mechanisms.ts";
 
 export const LEVEL_FORMAT = "bead-bus2-level@2";
 
@@ -398,16 +398,30 @@ function legality(level: Level, problems: LevelProblem[]): void {
   level.columns.forEach((column, col) => {
     column.forEach((car, index) => {
       if (car.tunnel === undefined) return;
-      const range = tunnelRange(index);
-      if (range === null || car.tunnel < range.min || car.tunnel > range.max)
+      const range = tunnelRange(index, column.length);
+      if (range === null || car.tunnel < range.min || car.tunnel > range.max) {
         problems.push({
           path: `columns[${col}][${index}].tunnel`,
           code: "TUNNEL_RANGE",
           message:
             range === null
-              ? `隧道车不能在第一排（第 ${col + 1} 列第 1 辆）`
-              : `隧道数字 ${car.tunnel} 应在 ${range.min}–${range.max} 之间（它前面有 ${index} 辆车）`,
+              ? index === 0
+                ? `隧道车不能在第一排（第 ${col + 1} 列第 1 辆）`
+                : `隧道车后面没有车可遮（第 ${col + 1} 列第 ${index + 1} 辆是最后一辆）`
+              : `隧道数字 ${car.tunnel} 应在 ${range.min}–${range.max} 之间（它前面有 ${index} 辆车、本列共 ${column.length} 辆）`,
         });
+        return;
+      }
+      // 遮挡区间内（它之后的 T − 1 辆）的车不带机制（P2-2）：被遮的车没有门槛，同列隧道也就不重叠。
+      for (let i = index + 1; i < index + car.tunnel; i++) {
+        const kind = mechanismOf(column[i] as CarSpec);
+        if (kind !== null)
+          problems.push({
+            path: `columns[${col}][${i}].${kind}`,
+            code: "TUNNEL_COVERS_MECHANISM",
+            message: `第 ${col + 1} 列第 ${i + 1} 辆车在隧道遮挡范围内（第 ${index + 1}–${index + car.tunnel} 辆），不能带机制`,
+          });
+      }
     });
   });
   const cars = level.columns.reduce((sum, column) => sum + column.length, 0);
@@ -428,34 +442,37 @@ function legality(level: Level, problems: LevelProblem[]): void {
   });
 }
 
+/** 见证某步发不出的原因（按「列空 → 冰冻 → 双车 → 车位」的次序取第一条）。 */
+function refusalOf(core: RuleCore, s: Uint8Array, col: number): { reason: string; why: string } {
+  const ptr = core.pointer(s, 0, col);
+  if (core.remaining(s, 0, col) === 0) return { reason: "COLUMN_EMPTY", why: "已经没有车" };
+  const freeze = core.freezeAt(col, ptr);
+  const dispatched = core.dispatched(s, 0);
+  if (freeze > dispatched)
+    return { reason: "FROZEN", why: `队首冰冻车还要发 ${freeze - dispatched} 辆才解冻（已发 ${dispatched} 辆）` };
+  const partner = core.pairColAt(col, ptr);
+  if (partner >= 0 && core.pointer(s, 0, partner) !== core.pairIndexAt(col, ptr))
+    return { reason: "PAIR_NOT_READY", why: `队首双车的另一辆不在第 ${partner + 1} 列队首` };
+  return {
+    reason: "NO_DOCK",
+    why: `空车位不够（${DOCKS} 个车位停着 ${core.waitingCount(s, 0)} 辆未坐满的车，${partner >= 0 ? "双车要 2 个" : "要 1 个"}）`,
+  };
+}
+
 // ---- 见证重放（5 个车位、归还即时、不用道具，B2-0003 §2 第 5 步） ---------------------------------------------
 
 function replay(level: Level, problems: LevelProblem[]): void {
-  if (level.columns.some((column) => column.some((car) => mechanismCount(car) > 0))) {
-    problems.push({
-      path: "columns",
-      code: "MECHANISM_NOT_IMPLEMENTED",
-      message: "机制尚未实现：带冰冻、双车、神秘或隧道字段的关卡暂不能重放见证（P2）",
-    });
-    return;
-  }
   const core = new RuleCore(Board.of(layoutOf(level)), { docks: DOCKS });
   let s = core.initial();
   for (let i = 0; i < level.witness.length; i++) {
     const col = level.witness[i] as number;
-    const path = `witness[${i}]`;
-    const refusal =
-      core.remaining(s, 0, col) === 0 ? "COLUMN_EMPTY" : core.waitingCount(s, 0) >= DOCKS ? "NO_DOCK" : null;
-    const next = refusal === null ? core.dispatch(s, col) : null;
+    const next = core.dispatch(s, col);
     if (next === null) {
-      const reason = refusal ?? "NO_DOCK";
+      const { reason, why } = refusalOf(core, s, col);
       problems.push({
-        path,
+        path: `witness[${i}]`,
         code: "WITNESS_NOT_DISPATCHABLE",
-        message:
-          reason === "COLUMN_EMPTY"
-            ? `见证第 ${i + 1} 步：第 ${col + 1} 列已经没有车`
-            : `见证第 ${i + 1} 步：${DOCKS} 个车位都停着未坐满的车，第 ${col + 1} 列发不出`,
+        message: `见证第 ${i + 1} 步：第 ${col + 1} 列${why}`,
         detail: reason,
       });
       return;

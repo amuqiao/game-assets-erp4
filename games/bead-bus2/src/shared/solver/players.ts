@@ -122,10 +122,10 @@ export class TrueLookahead implements Lookahead {
   }
 }
 
-/** P1 的合法发车是否存在：有空车位且有列没发完（机制门槛随 P2 加在这里与结算核心）。 */
+/** 有没有合法发车（含机制门槛，`RuleCore.canDispatch`）。 */
 export function hasLegal(core: RuleCore, s: Uint8Array, so: number): boolean {
   if (core.waitingCount(s, so) >= core.docks) return false;
-  for (let k = 0; k < core.columns; k++) if (core.remaining(s, so, k) > 0) return true;
+  for (let k = 0; k < core.columns; k++) if (core.canDispatch(s, so, k)) return true;
   return false;
 }
 

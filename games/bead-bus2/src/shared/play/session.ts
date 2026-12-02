@@ -64,7 +64,7 @@ export const SESSION_DEFAULTS: SessionConfig = { revealK: 4, reviveLimit: 2, rev
 
 export type TapResult = "dispatched" | RejectReason;
 /** 拒绝原因：不是队首（或不可选的后排车）、还没停稳、没有开放的空车位。 */
-export type RejectReason = "notFront" | "notSettled" | "noDock";
+export type RejectReason = "notFront" | "notSettled" | "frozen" | "partnerNotFront" | "noDock";
 
 export type ItemResult = "done" | "noTarget" | "needRefill" | "locked";
 

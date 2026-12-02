@@ -2,7 +2,7 @@
 // 颜色按键的字母序编号；豆子按行优先编号，状态的占用位集只给有珠格编号（空格永远可通行，不占位）。
 // 输入必须已经过读取器或 Job 合同校验；这里遇到不一致直接抛错（是调用方的缺陷）。
 import type { CarSpec } from "./car.ts";
-import { mechanismOf } from "./mechanisms.ts";
+import { mechanismOf, pairsOf } from "./mechanisms.ts";
 
 export type { CarSpec } from "./car.ts";
 
@@ -102,8 +102,19 @@ export class Board {
   readonly carColor: readonly Uint8Array[];
   readonly carSeats: readonly Uint8Array[];
   readonly cars: number;
-  /** 是否有车带机制字段（P1 的结算核心不接受，B2-0002 §3）。 */
+  /** 是否有车带机制字段。 */
   readonly mechanisms: boolean;
+  /** 每列每辆车的冰冻数字初值，0 为不冰冻（B2-0002 §3：`dispatched ≥ freeze` 才能发）。 */
+  readonly carFreeze: readonly Uint16Array[];
+  /** 每列每辆车的双车同伴列号，-1 为不是双车；同伴的开局序号在 `pairIndex`。 */
+  readonly pairCol: readonly Int8Array[];
+  readonly pairIndex: readonly Int32Array[];
+  /** 每列的隧道（开局序号 p 与数字初值 T），没有为 null；一列至多一个（遮挡区间内的车不带机制，P2-2）。 */
+  readonly tunnels: readonly ({ readonly p: number; readonly t: number } | null)[];
+  /** 每列每辆车是不是神秘车（1 是）。 */
+  readonly carMystery: readonly Uint8Array[];
+  /** 有没有会隐藏信息的机制（神秘或隧道）：没有时玩家的前瞻就是真实结算（B2-0008 §1.1）。 */
+  readonly hidden: boolean;
 
   constructor(geometry: Geometry, columns: readonly (readonly CarSpec[])[]) {
     if (columns.length < 1) throw new RangeError("a level has at least one column");
@@ -119,6 +130,38 @@ export class Board {
     );
     this.cars = columns.reduce((sum, column) => sum + column.length, 0);
     this.mechanisms = columns.some((column) => column.some((car) => mechanismOf(car) !== null));
+    this.carFreeze = columns.map((column) =>
+      Uint16Array.from(column, (car) => {
+        if (car.freeze === undefined) return 0;
+        if (!Number.isSafeInteger(car.freeze) || car.freeze < 1 || car.freeze > 0xffff)
+          throw new RangeError(`freeze ${car.freeze} out of range`);
+        return car.freeze;
+      }),
+    );
+    this.pairCol = columns.map((column) => new Int8Array(column.length).fill(-1));
+    this.pairIndex = columns.map((column) => new Int32Array(column.length).fill(-1));
+    for (const pair of pairsOf(columns)) {
+      const [a, b] = pair.cars;
+      if (pair.cars.length !== 2 || a === undefined || b === undefined || Math.abs(a.col - b.col) !== 1)
+        throw new RangeError(`pair ${pair.label} is not two cars in adjacent columns`);
+      (this.pairCol[a.col] as Int8Array)[a.index] = b.col;
+      (this.pairIndex[a.col] as Int32Array)[a.index] = b.index;
+      (this.pairCol[b.col] as Int8Array)[b.index] = a.col;
+      (this.pairIndex[b.col] as Int32Array)[b.index] = a.index;
+    }
+    this.tunnels = columns.map((column, col) => {
+      let found: { p: number; t: number } | null = null;
+      column.forEach((car, p) => {
+        if (car.tunnel === undefined) return;
+        if (found !== null) throw new RangeError(`column ${col} has two tunnels`);
+        if (!Number.isSafeInteger(car.tunnel) || p < 1 || car.tunnel < 1 || car.tunnel > column.length - p)
+          throw new RangeError(`tunnel ${car.tunnel} at column ${col} car ${p} out of range`);
+        found = { p, t: car.tunnel };
+      });
+      return found;
+    });
+    this.carMystery = columns.map((column) => Uint8Array.from(column, (car) => (car.mystery === true ? 1 : 0)));
+    this.hidden = columns.some((column) => column.some((car) => car.mystery === true || car.tunnel !== undefined));
   }
 
   static of(layout: Layout): Board {

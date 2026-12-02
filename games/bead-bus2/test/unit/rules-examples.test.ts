@@ -13,7 +13,7 @@ import {
 import { D2_EXAMPLES, type D2Example, type Expectation } from "../fixtures/d2/examples.ts";
 import { coreOf, layout, level, locksOf, start, tap } from "./support/levels.ts";
 
-const tabled = (mark: "core+session" | "session") =>
+const tabled = (mark: "core+session" | "session" | "core") =>
   D2_EXAMPLES.filter((e) => e.steps !== undefined && e.mark.includes(mark));
 
 /** 结算核心跑一个例子：只认点车；记下锁定与等待车 id（核心只给等待车序号）。 */
@@ -36,8 +36,17 @@ function runOnCore(example: D2Example): void {
       (step.action.result ?? "dispatched") === "dispatched" ? "dispatched" : "refused",
     );
     if (legal) {
-      waiting.push(id);
-      free.set(id, ((lv.columns[col] as readonly CarSpec[])[index] as CarSpec).seats);
+      // 双车：两辆按列号升序同发（P2-1）。
+      const partner = core.pairColAt(col, index);
+      const own: [number, number] = [col, index];
+      const mate: [number, number] = [partner, core.pairIndexAt(col, index)];
+      const group = partner < 0 ? [own] : partner < col ? [mate, own] : [own, mate];
+      for (const [k, i] of group) {
+        const who = carId(k, i);
+        waiting.push(who);
+        free.set(who, ((lv.columns[k] as readonly CarSpec[])[i] as CarSpec).seats);
+      }
+      dispatched += group.length;
       s = core.dispatch(s, col, {
         lock: (slot, cell) => {
           const who = waiting[slot] as string;
@@ -46,7 +55,6 @@ function runOnCore(example: D2Example): void {
         },
       }) as Uint8Array;
       waiting = waiting.filter((w) => (free.get(w) as number) > 0);
-      dispatched++;
     }
     const e: Expectation = step.expect ?? {};
     if (e.locks) expect(locks, `${example.id} step ${i} locks`).toEqual(e.locks);
@@ -91,8 +99,9 @@ describe("D2 examples table", () => {
     }
   });
 
-  test.each(tabled("core+session").map((e) => [e.id, e] as const))("example %i on the settlement core", (_, e) =>
-    runOnCore(e),
+  test.each([...tabled("core+session"), ...tabled("core")].map((e) => [e.id, e] as const))(
+    "example %i on the settlement core",
+    (_, e) => runOnCore(e),
   );
   test.each([...tabled("core+session"), ...tabled("session")].map((e) => [e.id, e] as const))(
     "example %i on the session",

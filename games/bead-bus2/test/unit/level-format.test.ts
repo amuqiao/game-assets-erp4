@@ -156,7 +156,7 @@ describe("readLevel", () => {
     ]);
   });
 
-  test("mechanism legality: pairs in adjacent columns and without a dependency cycle, tunnels within 1 ≤ T ≤ p", () => {
+  test("mechanism legality: pairs adjacent and acyclic; tunnels within 1 ≤ T ≤ n_col − p and covering no mechanism", () => {
     const apart = withColumns(
       ["aab"],
       [[{ color: "a", seats: 1, pair: "p" }], [{ color: "b", seats: 1 }], [{ color: "a", seats: 1, pair: "p" }]],
@@ -208,13 +208,62 @@ describe("readLevel", () => {
       {
         path: "columns[1][1].tunnel",
         code: "TUNNEL_RANGE",
-        message: "隧道数字 2 应在 1–1 之间（它前面有 1 辆车）",
+        message: "隧道数字 2 应在 1–1 之间（它前面有 1 辆车、本列共 2 辆）",
+      },
+    ]);
+    // A mask over cars 2–3 of column 0 may not cover a mechanism (P2-2); car 4 is past the mask.
+    const covered = withColumns(
+      ["aaaa"],
+      [
+        [
+          { color: "a", seats: 1 },
+          { color: "a", seats: 1, tunnel: 2 },
+          { color: "a", seats: 1, mystery: true },
+          { color: "a", seats: 1, freeze: 1 },
+        ],
+      ],
+      [0, 0, 0, 0],
+    );
+    expect(problemsOf(covered)).toEqual([
+      {
+        path: "columns[0][2].mystery",
+        code: "TUNNEL_COVERS_MECHANISM",
+        message: "第 1 列第 3 辆车在隧道遮挡范围内（第 2–3 辆），不能带机制",
       },
     ]);
   });
 
-  test("a legal level with mechanism fields is refused at replay: mechanisms are not implemented yet (P1)", () => {
-    const paired = withColumns(
+  test("a pair is one witness step from either of its columns; frozen and unready pairs are refused with their reason", () => {
+    const pairCars = (freeze?: number) => [
+      [
+        { color: "a", seats: 1, pair: "x" },
+        freeze === undefined ? { color: "b", seats: 1 } : { color: "b", seats: 1, freeze },
+      ],
+      [
+        { color: "a", seats: 1, pair: "x" },
+        { color: "b", seats: 1 },
+      ],
+    ];
+    const paired = withColumns(["aabb"], pairCars(), [0, 0, 1]);
+    expect(read(paired).ok).toBe(true);
+    expect(read({ ...paired, witness: [1, 0, 1] }).ok).toBe(true);
+    // The witness counts one group per pair: 4 cars, 1 pair → 3 steps.
+    expect(problemsOf({ ...paired, witness: [0, 0, 1, 1] })).toEqual([
+      { path: "witness", code: "WITNESS_LENGTH", message: "见证有 4 步，应等于发车组数 3（4 辆车、1 对双车）" },
+    ]);
+    // A freeze of 3 behind the pair: the pair counts 2, so column 0's second car is still frozen at step 2.
+    const frozen = withColumns(["aabb"], pairCars(3), [0, 0, 1]);
+    expect(problemsOf(frozen)).toEqual([
+      {
+        path: "witness[1]",
+        code: "WITNESS_NOT_DISPATCHABLE",
+        message: "见证第 2 步：第 1 列队首冰冻车还要发 1 辆才解冻（已发 2 辆）",
+        detail: "FROZEN",
+      },
+    ]);
+    expect(read({ ...frozen, witness: [0, 1, 0] }).ok).toBe(true);
+    // The pair's other car is behind a plain car: not at its front yet.
+    const late = withColumns(
       ["aabb"],
       [
         [
@@ -222,16 +271,19 @@ describe("readLevel", () => {
           { color: "b", seats: 1 },
         ],
         [
-          { color: "a", seats: 1, pair: "x" },
           { color: "b", seats: 1 },
+          { color: "a", seats: 1, pair: "x" },
         ],
       ],
-      [0, 0, 1],
+      [0, 1, 0],
     );
-    expect(codes(problemsOf(paired))).toEqual([["columns", "MECHANISM_NOT_IMPLEMENTED"]]);
-    // The witness counts one group per pair: 4 cars, 1 pair → 3 steps.
-    expect(problemsOf({ ...paired, witness: [0, 0, 1, 1] })).toEqual([
-      { path: "witness", code: "WITNESS_LENGTH", message: "见证有 4 步，应等于发车组数 3（4 辆车、1 对双车）" },
+    expect(problemsOf(late)).toEqual([
+      {
+        path: "witness[0]",
+        code: "WITNESS_NOT_DISPATCHABLE",
+        message: "见证第 1 步：第 1 列队首双车的另一辆不在第 2 列队首",
+        detail: "PAIR_NOT_READY",
+      },
     ]);
   });
 
@@ -262,7 +314,7 @@ describe("readLevel", () => {
       {
         path: "witness[5]",
         code: "WITNESS_NOT_DISPATCHABLE",
-        message: "见证第 6 步：5 个车位都停着未坐满的车，第 6 列发不出",
+        message: "见证第 6 步：第 6 列空车位不够（5 个车位停着 5 辆未坐满的车，要 1 个）",
         detail: "NO_DOCK",
       },
     ]);
