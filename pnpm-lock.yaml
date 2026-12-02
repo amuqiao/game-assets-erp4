@@ -914,6 +914,9 @@ importers:
       '@erp4/api-types':
         specifier: workspace:*
         version: link:../packages/api-types
+      '@erp4/cli':
+        specifier: workspace:*
+        version: link:../apps/cli
       '@erp4/mod-play':
         specifier: workspace:*
         version: link:../modules/play

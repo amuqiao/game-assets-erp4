@@ -21,8 +21,9 @@ test("the worker's kill_timeout outlasts the provider timeout", () => {
 
 test("players are rebuilt on change by players:build --watch, not restarted when it exits", () => {
   expect(named("erp4-players")).toMatchObject({
-    script: "tooling/players-build.ts",
-    args: ["--watch"],
+    // 以 node 直接启动：PM2 用 import() 加载 ESM 脚本时 import.meta.main 为 false，watch 不会运行（ADR-0038 §2.2）。
+    script: "node",
+    args: ["tooling/players-build.ts", "--watch"],
     autorestart: false,
   });
 });

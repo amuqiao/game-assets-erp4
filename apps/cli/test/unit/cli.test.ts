@@ -6,10 +6,10 @@ import spec from "@erp4/api-types/openapi.json" with { type: "json" };
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
-import { humanize, type Io, run } from "../../src/main.ts";
+import { humanize, run } from "../../src/main.ts";
 import { nextSteps, renamed, renamedJobTypes, templateJobTypes } from "../../src/new-game.ts";
+import { API, io as makeIo } from "./io.ts";
 
-const API = "http://127.0.0.1:5999";
 const seen: Request[] = [];
 
 const server = setupServer(
@@ -59,15 +59,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 function io(env: Record<string, string> = { ERP4_API_URL: API }, repoRoot?: string) {
-  const out: string[] = [];
-  const err: string[] = [];
-  const value: Io = {
-    env,
-    out: (text) => out.push(text),
-    err: (text) => err.push(text),
-    ...(repoRoot === undefined ? {} : { repoRoot }),
-  };
-  return { value, out, err };
+  return makeIo({ env, ...(repoRoot === undefined ? {} : { repoRoot }) });
 }
 
 test("openapi prints the contract the api serves", async () => {

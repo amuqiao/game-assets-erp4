@@ -55,8 +55,9 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 #### 2.2 环境变量
 
 - `.env` 是 api、worker、web 配置的唯一来源：`.env` 里的键以文件为准，不被调用者 shell 里导出的同名变量盖掉。`up` 与 `restart` 一律让进程读到当前 `.env`（不再需要手敲 `pm2 restart … --update-env`）。
-- 实现须先在本机复现「改 `.env` 后重启读不到新值」的根因（PM2 保存的环境快照、`node --env-file` 不覆盖已存在的变量），按根因选择机制，并用一次「改值 → `./run.sh restart` → 读到新值」的手工验证写进交付说明。
-- `players`（试玩器 watch）不做首次全量构建：`up` 已构建；watch 首次构建会清空产物目录，与 api 启动时的产物校验竞态。
+- 根因（M6-1 实测，PM2 7.1.2）：PM2 把执行 `pm2 start` 的 shell 环境存为进程快照，`restart`（含按 ecosystem 重启）沿用并合并它；`node --env-file` 不覆盖已存在的变量。所以 shell 导出的或旧 `.env` 留在快照里的值盖过文件。
+- 机制：`ecosystem.config.cjs` 每次加载时用 Node 官方 `util.parseEnv` 读 `.env`（与 `--env-file` 同一解析器），作为 api、worker、web 的 PM2 app `env`（叠在快照之上，文件为准），`.env` 缺失即加载失败；`run.sh` 的 `up` 与 `restart` 对每个进程先 `pm2 delete` 再 `pm2 start --only`，`.env` 里删掉的键也随之消失。CLI（`pnpm erp4`）仍用 `node --env-file=.env`，shell 导出的 `ERP4_API_URL` 可覆盖它（指向别的 api 是合理用法）。
+- `players`（试玩器 watch）不做首次全量构建：`up` 已构建；watch 首次构建会清空产物目录，与 api 启动时的产物校验竞态。watch 用 `fs.watch` 只盯摘要覆盖的源码目录，去抖后串行重建。PM2 以 `node tooling/players-build.ts --watch` 启动它（PM2 用 `import()` 加载 ESM 脚本时 `import.meta.main` 为 false，M6-1 前 watch 从未真正运行）。
 
 ### 3. CLI（`apps/cli`）
 

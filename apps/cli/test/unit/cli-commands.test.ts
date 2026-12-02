@@ -1,0 +1,373 @@
+// CLI 的「全部能力可用」与新命令（ADR-0038 §3）：api 带请求体与请求头、job wait、status、用法错误；msw 模拟 api。
+import spec from "@erp4/api-types/openapi.json" with { type: "json" };
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import { COMMANDS, run } from "../../src/main.ts";
+import { API, io } from "./io.ts";
+
+interface Seen {
+  readonly method: string;
+  readonly url: URL;
+  readonly headers: Headers;
+  readonly body: unknown;
+}
+const seen: Seen[] = [];
+
+async function record(request: Request): Promise<void> {
+  const text = await request.clone().text();
+  seen.push({
+    method: request.method,
+    url: new URL(request.url),
+    headers: request.headers,
+    body: text === "" ? undefined : JSON.parse(text),
+  });
+}
+
+const problem = (status: number, code: string, title: string) =>
+  HttpResponse.json(
+    { type: "about:blank", title, status, code, request_id: "r1" },
+    { status, headers: { "Content-Type": "application/problem+json" } },
+  );
+
+function job(state: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: "j1",
+    type: "notes.write",
+    state,
+    outputs: { count: 0, first: null },
+    failure: null,
+    created_at: "2026-12-03T10:00:00Z",
+    started_at: "2026-12-03T10:00:02Z",
+    finished_at: null,
+    ...extra,
+  };
+}
+
+const server = setupServer(http.get(`${API}/api/openapi.json`, () => HttpResponse.json(spec)));
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  seen.length = 0;
+});
+afterAll(() => server.close());
+
+describe("erp4 api 带请求体", () => {
+  test("提交 J3：Idempotency-Key 头与 JSON 请求体，写请求带 X-Client", async () => {
+    server.use(
+      http.post(`${API}/api/games/:game/jobs`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json(job("QUEUED"), { status: 202 });
+      }),
+    );
+    const cli = io();
+    const body = JSON.stringify({ type: "notes.write", params: { text: "你好" } });
+    expect(
+      await run(
+        [
+          "api",
+          "submitJob",
+          "--param",
+          "game_id=example",
+          "--param",
+          "Idempotency-Key=seed-v1:example:a",
+          "--body",
+          body,
+          "--json",
+        ],
+        cli.value,
+      ),
+    ).toBe(0);
+    const [request] = seen;
+    expect(request?.method).toBe("POST");
+    expect(request?.url.pathname).toBe("/api/games/example/jobs");
+    expect(request?.headers.get("idempotency-key")).toBe("seed-v1:example:a");
+    expect(request?.headers.get("x-client")).toBe("CLI");
+    expect(request?.headers.get("content-type")).toBe("application/json");
+    expect(request?.body).toEqual({ type: "notes.write", params: { text: "你好" } });
+    expect(JSON.parse(cli.out.join(""))).toMatchObject({ id: "j1", state: "QUEUED" });
+  });
+
+  test("带 If-Match 的写操作：头参数名大小写不敏感，请求体读自 @文件", async () => {
+    server.use(
+      http.put(`${API}/api/games/:game/image-settings`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const cli = io({ files: { "settings.json": '{"provider":"FAKE"}' } });
+    expect(
+      await run(
+        [
+          "api",
+          "putImageSettings",
+          "--param",
+          "game_id=example",
+          "--param",
+          'If-Match=W/"3"',
+          "--body",
+          "@settings.json",
+        ],
+        cli.value,
+      ),
+    ).toBe(0);
+    const [request] = seen;
+    expect(request?.headers.get("if-match")).toBe('W/"3"');
+    expect(request?.body).toEqual({ provider: "FAKE" });
+  });
+
+  test("merge-patch+json 请求体：Content-Type 取合同声明的媒体类型，- 读标准输入", async () => {
+    server.use(
+      http.patch(`${API}/api/games/:game/albums/:album`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const cli = io({ stdin: '{"name":"新名字"}' });
+    expect(
+      await run(
+        [
+          "api",
+          "renameAlbum",
+          "--param",
+          "game_id=example",
+          "--param",
+          "album_id=a1",
+          "--param",
+          "if-match=1",
+          "--body",
+          "-",
+        ],
+        cli.value,
+      ),
+    ).toBe(0);
+    const [request] = seen;
+    expect(request?.method).toBe("PATCH");
+    expect(request?.headers.get("content-type")).toBe("application/merge-patch+json");
+    expect(request?.body).toEqual({ name: "新名字" });
+  });
+
+  test.each([
+    ["必填体缺失", ["api", "submitJob", "--param", "game_id=g"], "该接口必须带请求体"],
+    ["没声明请求体却给了", ["api", "listGames", "--body", "{}"], "该接口没有声明请求体"],
+    ["不是合法 JSON", ["api", "submitJob", "--param", "game_id=g", "--body", "{oops"], "--body 不是合法 JSON"],
+    [
+      "文件读不到",
+      ["api", "submitJob", "--param", "game_id=g", "--body", "@nope.json"],
+      "读不到请求体文件「nope.json」",
+    ],
+  ])("用法错误退出 2：%s", async (_name, argv, message) => {
+    const cli = io();
+    expect(await run(argv, cli.value)).toBe(2);
+    expect(cli.err.join("\n")).toContain(message);
+    expect(seen).toEqual([]);
+  });
+
+  test("标准输入是终端时 --body - 在发任何请求前退出 2", async () => {
+    const cli = io({ stdinIsTerminal: true });
+    expect(await run(["api", "submitJob", "--param", "game_id=g", "--body", "-"], cli.value)).toBe(2);
+    expect(cli.err.join("")).toContain("标准输入是终端");
+  });
+
+  test("合同声明了多个请求体媒体类型时退出 2", async () => {
+    const multi = structuredClone(spec) as unknown as Record<string, unknown>;
+    const post = (
+      multi.paths as unknown as Record<string, Record<string, { requestBody: { content: Record<string, unknown> } }>>
+    )["/api/games/{game_id}/jobs"]?.post;
+    if (post === undefined) throw new Error("submitJob is not in the contract");
+    post.requestBody.content["application/x-extra+json"] = {};
+    server.use(http.get(`${API}/api/openapi.json`, () => HttpResponse.json(multi)));
+    const cli = io();
+    expect(await run(["api", "submitJob", "--param", "game_id=g", "--body", "{}"], cli.value)).toBe(2);
+    expect(cli.err.join("")).toContain("2 种请求体媒体类型");
+  });
+});
+
+describe("erp4 job wait", () => {
+  function sequence(...states: Record<string, unknown>[]) {
+    let at = 0;
+    server.use(
+      http.get(`${API}/api/games/:game/jobs/:id`, ({ request }) => {
+        seen.push({ method: "GET", url: new URL(request.url), headers: request.headers, body: undefined });
+        return HttpResponse.json(states[Math.min(at++, states.length - 1)]);
+      }),
+    );
+  }
+
+  test("成功：轮询到 SUCCEEDED，退出 0，人读输出写状态、耗时、产出", async () => {
+    sequence(
+      job("QUEUED"),
+      job("RUNNING"),
+      job("SUCCEEDED", {
+        finished_at: "2026-12-03T10:00:12Z",
+        outputs: { count: 2, first: { ref_kind: "ITEM", ref_id: "i1" } },
+      }),
+    );
+    const cli = io();
+    expect(await run(["job", "wait", "example", "j1"], cli.value)).toBe(0);
+    expect(seen).toHaveLength(3);
+    expect(seen[0]?.url.pathname).toBe("/api/games/example/jobs/j1");
+    expect(cli.clock.now).toBe(2000);
+    expect(cli.out.join("\n")).toBe("Job j1（notes.write）：SUCCEEDED\n耗时 10.0 秒\n产出 2 个（首个 ITEM i1）");
+  });
+
+  test("失败：退出 1，失败原因写标准错误，--json 时写 Job", async () => {
+    const failed = job("FAILED", {
+      finished_at: "2026-12-03T10:00:05Z",
+      failure: { code: "NOTES_BAD", title: "笔记不合法", hint: "改参数后重试", retryable: true },
+    });
+    sequence(failed);
+    const cli = io();
+    expect(await run(["job", "wait", "example", "j1"], cli.value)).toBe(1);
+    expect(cli.out).toEqual([]);
+    expect(cli.err.join("\n")).toContain("失败原因：NOTES_BAD 笔记不合法");
+    expect(cli.err.join("\n")).toContain("提示：改参数后重试");
+    const machine = io();
+    expect(await run(["job", "wait", "example", "j1", "--json"], machine.value)).toBe(1);
+    expect(JSON.parse(machine.err.join(""))).toMatchObject({ state: "FAILED" });
+  });
+
+  test("取消同样退出 1", async () => {
+    sequence(job("CANCELED", { finished_at: "2026-12-03T10:00:05Z" }));
+    expect(await run(["job", "wait", "example", "j1"], io().value)).toBe(1);
+  });
+
+  test("超时：用伪造时钟推进，退出 1", async () => {
+    sequence(job("RUNNING"));
+    const cli = io();
+    expect(await run(["job", "wait", "example", "j1", "--timeout", "5"], cli.value)).toBe(1);
+    expect(cli.clock.now).toBe(5000);
+    expect(cli.err).toEqual(["等待超时（5 秒）：Job j1 仍是 RUNNING"]);
+  });
+
+  test("Job 不存在是 problem，退出 1；--timeout 非正数退出 2；缺参数退出 2", async () => {
+    server.use(http.get(`${API}/api/games/:game/jobs/:id`, () => problem(404, "JOB_NOT_FOUND", "Job 不存在")));
+    const missing = io();
+    expect(await run(["job", "wait", "example", "nope"], missing.value)).toBe(1);
+    expect(missing.err).toEqual(["错误 404 JOB_NOT_FOUND：Job 不存在"]);
+    expect(await run(["job", "wait", "example", "j1", "--timeout", "0"], io().value)).toBe(2);
+    expect(await run(["job", "wait", "example"], io().value)).toBe(2);
+  });
+});
+
+describe("erp4 status", () => {
+  const up = (beat: string | null) => ({
+    database: { status: "UP", migration_version: "0001_init" },
+    object_storage: { status: "UP" },
+    worker: { status: "UP", last_heartbeat_at: beat },
+    play_gateway: { status: "DISABLED", address: null },
+  });
+  const serve = (body: Record<string, unknown>) =>
+    server.use(http.get(`${API}/api/system-status`, () => HttpResponse.json(body)));
+
+  test("全部 UP（局域网试玩网关可为 DISABLED）退出 0", async () => {
+    serve(up("2026-12-03T10:00:00Z"));
+    const cli = io();
+    expect(await run(["status"], cli.value)).toBe(0);
+    expect(cli.out.join("\n")).toContain("就绪：是");
+    const machine = io();
+    expect(await run(["status", "--json"], machine.value)).toBe(0);
+    expect(JSON.parse(machine.out.join(""))).toMatchObject({ ready: true, problems: [] });
+  });
+
+  test("有一项不是 UP：未就绪退出 1，指出该项与对应进程", async () => {
+    serve({ ...up("2026-12-03T10:00:00Z"), worker: { status: "DOWN", last_heartbeat_at: null } });
+    const cli = io();
+    expect(await run(["status", "--json"], cli.value)).toBe(1);
+    expect(JSON.parse(cli.out.join(""))).toMatchObject({
+      ready: false,
+      problems: [{ item: "worker", process: "worker" }],
+    });
+  });
+
+  test("api 未响应（连接被拒、非 200、非 JSON）退出 1，不打印堆栈", async () => {
+    server.use(http.get(`${API}/api/system-status`, () => HttpResponse.error()));
+    const refused = io();
+    expect(await run(["status"], refused.value)).toBe(1);
+    expect(refused.out.join("\n")).toContain("api 未响应：无法连接 api");
+    expect(refused.out.join("\n")).not.toContain("    at ");
+
+    server.use(http.get(`${API}/api/system-status`, () => HttpResponse.text("bad gateway", { status: 502 })));
+    const bad = io();
+    expect(await run(["status", "--json"], bad.value)).toBe(1);
+    expect(JSON.parse(bad.out.join(""))).toMatchObject({ ready: false, status: null });
+
+    server.use(
+      http.get(
+        `${API}/api/system-status`,
+        () => new HttpResponse("<html>", { headers: { "Content-Type": "application/json" } }),
+      ),
+    );
+    const notJson = io();
+    expect(await run(["status"], notJson.value)).toBe(1);
+    expect(notJson.out.join("\n")).toContain("api 未响应");
+  });
+
+  test("--since：心跳早于本次启动算未就绪，不早于则就绪", async () => {
+    serve(up("2026-12-03T10:00:00Z"));
+    const stale = io();
+    expect(await run(["status", "--since", "2026-12-03T10:00:30Z"], stale.value)).toBe(1);
+    expect(stale.out.join("\n")).toContain("早于本次启动");
+    expect(await run(["status", "--since", "2026-12-03T09:59:00Z"], io().value)).toBe(0);
+    serve(up(null));
+    expect(await run(["status", "--since", "2026-12-03T09:59:00Z"], io().value)).toBe(1);
+  });
+
+  test("--since 不是时间退出 2", async () => {
+    const cli = io();
+    expect(await run(["status", "--since", "昨天"], cli.value)).toBe(2);
+    expect(cli.err).toEqual(["--since 须是 ISO 时间，收到「昨天」"]);
+  });
+});
+
+describe("用法与帮助", () => {
+  test("-h / --help 在任意位置退出 0，显示该命令的用法", async () => {
+    for (const argv of [
+      ["job", "wait", "--help"],
+      ["job", "wait", "g", "j", "-h"],
+      ["-h"],
+      ["help"],
+      ["api", "x", "--json", "--help"],
+    ]) {
+      const cli = io();
+      expect(await run(argv, cli.value)).toBe(0);
+      expect(cli.out.length).toBeGreaterThan(0);
+    }
+    const wait = io();
+    await run(["job", "wait", "-h"], wait.value);
+    expect(wait.out.join("\n")).toContain("用法：erp4 job wait <游戏> <job_id>");
+  });
+
+  test("通用帮助逐条列出命令表", async () => {
+    const cli = io();
+    await run(["help"], cli.value);
+    for (const command of COMMANDS) expect(cli.out.join("\n")).toContain(command.usage);
+  });
+
+  test.each([
+    [[], "用法：erp4 <命令>"],
+    [["job"], "job 需要子命令：wait"],
+    [["job", "frob"], "未知子命令「job frob」（可选：wait）"],
+    [["dev"], "dev 需要子命令：seed、clear-items、new-game"],
+    [["status", "--bogus"], "未知选项 --bogus"],
+    [["job", "wait", "g", "j", "--timeout"], "--timeout 需要一个值"],
+    [["--json"], "缺少命令（erp4 help 查看全部）"],
+  ])("用法错误退出 2：%j", async (argv, message) => {
+    const cli = io();
+    expect(await run(argv, cli.value)).toBe(2);
+    expect(cli.err.join("\n")).toContain(message);
+  });
+
+  test("每个子命令只接受自己的选项", async () => {
+    expect(await run(["status", "--timeout", "3"], io().value)).toBe(2);
+    expect(await run(["job", "wait", "g", "j", "--since", "x"], io().value)).toBe(2);
+  });
+
+  test("api 不可达：一行中文提示，退出 1，不打印堆栈", async () => {
+    server.use(http.get(`${API}/api/openapi.json`, () => HttpResponse.error()));
+    const cli = io();
+    expect(await run(["openapi"], cli.value)).toBe(1);
+    expect(cli.err).toHaveLength(1);
+    expect(cli.err[0]).toContain("无法连接 api（http://127.0.0.1:5999）");
+  });
+});

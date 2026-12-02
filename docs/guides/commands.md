@@ -1,0 +1,80 @@
+# 命令索引
+
+本文是全部入口命令的**唯一**完整清单（ADR-0038 §5）。新增、改名或删除命令，在同一提交里改本文；`tooling/test/unit/commands-index.test.ts` 逐名比对本文与 `package.json` 的 `scripts`、`run.sh` 的动作、CLI 的命令表（只比名字，不比说明）。其他文档只引用本文，不再各列一份全表。
+
+## 1. 三层分工
+
+| 入口 | 管什么 | 不管什么 |
+| --- | --- | --- |
+| `./run.sh <动作>` | 本机环境的生命周期：容器、迁移、进程、日志、种子、清库 | 检查与测试（归 `pnpm`）、业务操作（归 CLI） |
+| `pnpm <脚本>` | 质量与生成：lint、格式、类型、依赖规则、各层测试、验收、合同导出、试玩器构建、迁移生成 | 起停进程 |
+| `pnpm erp4 <命令>`（CLI） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令 | 起停进程、跑测试 |
+
+新增命令先判归哪层（调用方 × 运行时），再登记在下面对应的表里。游戏专属工具（性能对比、调研脚本）写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用，不登记在这里。
+
+## 2. `pnpm` 脚本（仓库根 `package.json`）
+
+| 脚本 | 做什么 |
+| --- | --- |
+| `pnpm lint` | Biome 检查 |
+| `pnpm format` | Biome 检查并自动修复 |
+| `pnpm typecheck` | 根与全部包的类型检查 |
+| `pnpm deps` | dependency-cruiser 依赖规则 |
+| `pnpm test` | 开发期 watch：unit、http、contract、web |
+| `pnpm test:affected` | 只跑受改动影响的测试（unit、http、contract、web），一个改动完成时用 |
+| `pnpm verify` | lint + typecheck + deps + contract、unit、http、web 测试 |
+| `pnpm verify:full` | 里程碑收口：暂存树上的全量验收（含 integration、perf、e2e，需 Docker）；先暂存再跑，运行期间不改工作树 |
+| `pnpm db:generate` | 由表定义生成迁移 |
+| `pnpm db:check` | 检查迁移与表定义一致 |
+| `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types` |
+| `pnpm players:build` | 构建全部游戏的试玩器（`--watch` 由 PM2 的 `players` 进程使用） |
+| `pnpm erp4` | CLI 入口，读 `.env`（见 §4） |
+
+单层或单文件测试没有专门脚本：
+
+```sh
+pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | http | web | integration | perf | e2e
+```
+
+`integration`、`perf`、`e2e` 需要 Docker（Testcontainers），其余不需要（ADR-0037 §4）。
+
+## 3. `./run.sh`（本机环境）
+
+| 动作 | 做什么 |
+| --- | --- |
+| `./run.sh up` | 校验 `.env` → 起容器并等健康 → 迁移 → 构建试玩器 → 重启全部进程 → 等就绪（最长 90 秒，超时退出 1 并打印未就绪项的进程日志）→ 打印 status |
+| `./run.sh down` | 停止全部进程与容器（数据卷保留） |
+| `./run.sh status` | 容器、进程（PM2 状态、本次运行时长、最近退出码）、端口、就绪、访问地址；只查看，总是退出 0 |
+| `./run.sh restart` | 重启进程（`api`、`worker`、`web`、`players`，不传则全部）；一律读当前 `.env` |
+| `./run.sh logs` | 最近 100 行日志（进程同上，不传则全部） |
+| `./run.sh migrate` | 执行数据库迁移 |
+| `./run.sh seed` | 写入种子数据（转发到 `pnpm erp4 dev seed`，是「一个动作一个入口」的允许例外） |
+| `./run.sh reset` | 清空开发库与对象存储并重建，需输入 `yes` 确认 |
+| `./run.sh help` | 帮助（也可 `-h`、`--help`）；无参数时打印帮助并退出 2 |
+
+## 4. CLI（`pnpm erp4 <命令>`，`apps/cli`）
+
+只经 HTTP 调 api；api 地址取 `ERP4_API_URL`。默认人读输出，`--json` 机读（成功时只把结果 JSON 写到标准输出，失败写标准错误）。`-h` / `--help` 在任何位置都显示该命令的帮助。
+
+| 命令 | 做什么 |
+| --- | --- |
+| `erp4 openapi` | 打印 api 的 OpenAPI 合同 |
+| `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--json]`：按合同调任意接口，参数与请求体按合同校验 |
+| `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
+| `erp4 status` | `status [--since <ISO 时间>] [--json]`：就绪口径的唯一实现，全部就绪退出 0，否则（含 api 未响应）退出 1 |
+| `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |
+| `erp4 dev clear-items` | `dev clear-items --game 游戏 --product 产品 --confirm 产品`：清空某产品的全部件（有持有者整体拒绝） |
+| `erp4 dev new-game` | `dev new-game <id>`：复制 `games/example` 为新游戏并改名，打印接入步骤 |
+| `erp4 help` | 帮助（也可 `-h`、`--help`） |
+
+不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。
+
+## 5. 退出码（三层一致）
+
+| 码 | 含义 |
+| --- | --- |
+| `0` | 完成 |
+| `1` | 步骤或检查失败（含 Job 以失败或取消结束、等待超时、api 不可达、`up` 等不到就绪） |
+| `2` | 用法错误或被拒绝（未知命令或参数、缺必填项、请求体与合同不符、二次确认不符） |
+
+`./run.sh status` 与 `erp4 status` 的区别：前者是查看，恒退出 0；后者是检查，未就绪退出 1。

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PLAYER_BUILD } from "@erp4/mod-play";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { finishBuild, playerGames } from "../../players-build.ts";
+import { finishBuild, playerGames, serialized } from "../../players-build.ts";
 
 let base: string;
 beforeEach(() => {
@@ -52,5 +52,43 @@ describe("players:build", () => {
     expect(() => finishBuild({ name: "a", dir: join(base, "games/a") })).toThrow(
       "a: the player build contains symbolic links: assets/x.txt",
     );
+  });
+});
+
+describe("players:build --watch 的重建调度", () => {
+  const deferred = () => {
+    let done: () => void = () => {};
+    const promise = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    return { promise, done };
+  };
+
+  test("构建期间的多次触发合并成一次后续构建，不丢变更", async () => {
+    const gates = [deferred(), deferred(), deferred()];
+    let started = 0;
+    const trigger = serialized(() => (gates[started++] as ReturnType<typeof deferred>).promise);
+    const first = trigger();
+    expect(started).toBe(1);
+    void trigger();
+    void trigger();
+    expect(started).toBe(1);
+    gates[0]?.done();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(started).toBe(2);
+    gates[1]?.done();
+    await first;
+    expect(started).toBe(2);
+  });
+
+  test("构建结束后的下一次触发重新构建", async () => {
+    let started = 0;
+    const trigger = serialized(async () => {
+      started++;
+    });
+    await trigger();
+    await trigger();
+    expect(started).toBe(2);
   });
 });

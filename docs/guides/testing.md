@@ -31,6 +31,6 @@
 
 ## 命令
 
-`pnpm test`（watch）→ `pnpm test:affected`（一个改动完成时）→ `pnpm verify`（lint、类型、依赖规则、contract、unit、http、web）→ `pnpm verify:full`（再加 integration、e2e、布局检查；先暂存全部改动，输出写入 `var/verify-full-*.log`）。单层：`./run.sh test <层> [文件...]`。
+`pnpm test`（watch）→ `pnpm test:affected`（一个改动完成时）→ `pnpm verify`（lint、类型、依赖规则、contract、unit、http、web）→ `pnpm verify:full`（再加 integration、e2e、布局检查；先暂存全部改动，输出写入 `var/verify-full-*.log`）。单层：`pnpm exec vitest run --project <层> [文件...]`（全部命令见[命令索引](commands.md)）。
 
 几个测试运行同时占用本机时（并行 worktree），用 `TEST_WORKERS` 降低每次 vitest 的 worker 数（整数，或核数百分比如 `25%`；默认 `50%`），例如 `TEST_WORKERS=2 pnpm test:affected`。类型检查是增量的（`*.tsbuildinfo`，不入库），包间最多 6 个并发。

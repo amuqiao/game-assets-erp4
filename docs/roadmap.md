@@ -900,7 +900,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **验证**：收口暂存树上 `TEST_WORKERS=4 pnpm verify:full` 通过（unit/http/contract/web 1427、integration 393、e2e 9、layout 35），perf 层单独 9/9；以下为各块提交「验证：」段：
 - 合同先行：`pnpm verify` 通过（141 个测试文件 1264 条）。
 - 长边修复：`pnpm test:affected` 159 文件 1415 用例通过；出关改进：本游戏 unit 20 文件 181 用例、`bead-bus2-levels` integration 8 用例通过。
-- 接通：`./run.sh test e2e` 5 文件 6 用例通过；测试库种子首跑 78 s 全部命中目标档，重跑 0.1 s 数据不变。
+- 接通：`pnpm exec vitest run --project e2e` 5 文件 6 用例通过；测试库种子首跑 78 s 全部命中目标档，重跑 0.1 s 数据不变。
 - 试玩器：`pnpm players:build` 成功，体积试玩 1.42 MB / gzip 370 kB、画作查看 4.7 kB。
 
 **关键数据**（Apple M5、单线程；引自各篇「实现修订」）：
