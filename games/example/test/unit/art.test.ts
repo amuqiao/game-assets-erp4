@@ -20,7 +20,7 @@ const evidence: Evidence[] = [
   { id: "e-light", media_type: "image/png", content: light },
 ];
 const bought = (id: string): ChildOutcome => ({ state: "SUCCEEDED", job_id: `job-${id}`, result: { evidence_id: id } });
-const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code });
+const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });
 
 function draw(children: Record<string, ChildOutcome>) {
   if (artDraw.kind !== "PRODUCTION" || artDraw.execution !== "ORCHESTRATED") throw new Error("orchestrated expected");

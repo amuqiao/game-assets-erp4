@@ -29,6 +29,7 @@ test("an AppError's registered members are stored as plain data and survive a JS
   const stored = storedErrorOf(
     new AppError("ALBUM_EXPORT_REJECTED", { detail: "2 处", extensions: { problems } }),
     allowed,
+    "code",
   );
   expect(stored).toEqual({ code: "ALBUM_EXPORT_REJECTED", detail: "2 处", extensions: { problems } });
   // What a DBOS checkpoint does to it: no class, no prototype, only JSON.
@@ -44,9 +45,9 @@ test("an AppError's registered members are stored as plain data and survive a JS
 });
 
 test("a member its code does not register records INTERNAL_ERROR; a record never shows an unregistered member", () => {
-  expect(storedErrorOf(new AppError("FIXTURE_BROKEN", { extensions: { problems } }), allowed)).toMatchObject({
+  expect(storedErrorOf(new AppError("FIXTURE_BROKEN", { extensions: { problems } }), allowed, "code")).toMatchObject({
     code: "INTERNAL_ERROR",
   });
-  expect(storedErrorOf(new AppError("FIXTURE_BROKEN"), allowed)).toEqual({ code: "FIXTURE_BROKEN" });
+  expect(storedErrorOf(new AppError("FIXTURE_BROKEN"), allowed, "code")).toEqual({ code: "FIXTURE_BROKEN" });
   expect(() => failureOf(registry, { code: "FIXTURE_BROKEN", extensions: { problems } })).toThrow(ProblemMappingError);
 });

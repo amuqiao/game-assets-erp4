@@ -111,7 +111,7 @@ test("waiting hands optional children's ends back to the orchestration code, fai
       kind: "DONE",
       children: {
         a: { state: "SUCCEEDED", job_id: a, result: { value: 4 } },
-        b: { state: "FAILED", job_id: b, code: "FIXTURE_BROKEN" },
+        b: { state: "FAILED", job_id: b, code: "FIXTURE_BROKEN", retryable: false },
       },
     },
   });

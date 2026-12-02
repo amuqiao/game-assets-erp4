@@ -4,7 +4,16 @@
 // unknown or the breaker refused it.
 import type { AnyJobType, OrchestrationContext } from "@erp4/jobs";
 import { createErrorRegistry, PLATFORM_ERRORS } from "@erp4/platform";
-import { defineGame, defineJob, defineProduct, type GameDeclaration, itemRef, productionParams, z } from "@erp4/sdk";
+import {
+  defineGame,
+  defineJob,
+  defineProduct,
+  type GameDeclaration,
+  GameFailure,
+  itemRef,
+  productionParams,
+  z,
+} from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { planEntries } from "../../application/plan.ts";
 import type { ProductionDeps } from "../../application/ports.ts";
@@ -93,12 +102,28 @@ const rounds = defineJob({
   },
 });
 
+/** Game code that uses a code the engine alone writes (ADR-0014 §5), through `ctx.fail` or a thrown GameFailure. */
+const reserved = defineJob({
+  type: "card.reserved",
+  title: "用引擎码",
+  description: "用引擎专用码失败",
+  kind: "PLAIN",
+  execution: "ORCHESTRATED",
+  child_types: [],
+  params: z.strictObject({ how: z.enum(["fail", "throw"]) }),
+  result: z.unknown(),
+  async run(ctx, params) {
+    if (params.how === "throw") throw new GameFailure("JOB_LOST");
+    return ctx.fail("JOB_TIMEOUT");
+  },
+});
+
 const game: GameDeclaration = defineGame({
   id: "lab",
   title: "实验",
   errorPrefix: "LAB",
   products: [card],
-  jobs: [draw, drawMany, combo, rounds],
+  jobs: [draw, drawMany, combo, rounds, reserved],
 });
 
 const evidenceReads: string[] = [];
@@ -139,6 +164,7 @@ describe("game Job types", () => {
       ["card.draw_many", "BATCH", "ORCHESTRATED", "production.batch", ["card.draw"], "function", "function"],
       ["card.combo", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "function", "undefined"],
       ["card.rounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["images.generate"], "function", "undefined"],
+      ["card.reserved", "PLAIN", "ORCHESTRATED", "jobs.orchestration", [], "function", "undefined"],
     ]);
   });
 
@@ -198,7 +224,12 @@ describe("game Job types", () => {
     const outcome = (state: "SUCCEEDED" | "FAILED") =>
       ({
         kind: "DONE",
-        children: { a: state === "SUCCEEDED" ? { state, job_id: "c", result: 1 } : { state, job_id: "c", code: "X" } },
+        children: {
+          a:
+            state === "SUCCEEDED"
+              ? { state, job_id: "c", result: 1 }
+              : { state, job_id: "c", code: "X", retryable: true },
+        },
       }) as const;
     const engineContext = (state: "SUCCEEDED" | "FAILED") =>
       ({
@@ -224,8 +255,62 @@ describe("game Job types", () => {
   });
 });
 
+describe("failures a game may not write", () => {
+  const run = (how: "fail" | "throw") => {
+    const type = types().get("card.reserved");
+    if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
+    return type.run({ job_id: "j", game_id: "lab", params: { how } } as unknown as OrchestrationContext<unknown>, {
+      how,
+    });
+  };
+
+  test.each(["fail", "throw"] as const)(
+    "an engine-only code via %s is a programming error, not the code itself",
+    async (how) => {
+      await expect(run(how)).rejects.toThrow(/reserved for the engine/);
+      await expect(run(how)).rejects.not.toMatchObject({ name: "AppError" });
+    },
+  );
+});
+
+describe("a batch's failure takes its entries' retryability, not their codes' defaults (ADR-0015 §4)", () => {
+  type Failed = { state: "FAILED"; job_id: string; code: string; retryable: boolean };
+  const runBatch = (outcomes: readonly Failed[]) => {
+    const type = types().get("card.draw_many");
+    if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
+    const plan = outcomes.map(() => ({ count: 1 }));
+    const ctx = {
+      job_id: "j",
+      game_id: "lab",
+      params: {},
+      basis: { batch_plan: plan },
+      submitChild: async () => undefined,
+      awaitChildren: async (keys: readonly string[]) => ({
+        kind: "DONE",
+        children: Object.fromEntries(keys.map((key, i) => [key, outcomes[i]])),
+      }),
+    } as unknown as OrchestrationContext<unknown>;
+    return type.run(ctx, {});
+  };
+
+  test("all entries retryable: JOB_BATCH_ENTRY_FAILED, retryable", async () => {
+    const error = await runBatch([
+      { state: "FAILED", job_id: "a", code: "IMAGE_PROVIDER_REJECTED", retryable: true },
+    ]).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "JOB_BATCH_ENTRY_FAILED", retryable: true });
+  });
+
+  test("one entry that cannot be retried: the batch takes its code and is not retryable, whatever the code's default", async () => {
+    const error = await runBatch([
+      { state: "FAILED", job_id: "a", code: "IMAGE_PROVIDER_REJECTED", retryable: true },
+      { state: "FAILED", job_id: "b", code: "JOB_CHILD_FAILED", retryable: false },
+    ]).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "JOB_CHILD_FAILED", retryable: false });
+  });
+});
+
 describe("buying in an orchestration", () => {
-  type Outcome = { state: "SUCCEEDED"; result: unknown } | { state: "FAILED"; code: string };
+  type Outcome = { state: "SUCCEEDED"; result: unknown } | { state: "FAILED"; code: string; retryable: boolean };
   /** An engine context answering each wait from `outcomes` in order; records what was submitted. */
   function engineContext(outcomes: readonly Outcome[]) {
     const submitted: string[] = [];
@@ -262,7 +347,7 @@ describe("buying in an orchestration", () => {
   test.each(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"])(
     "after a paid child failed with %s, the next paid child is not submitted: IMAGE_PURCHASE_HALTED",
     async (code) => {
-      const { ctx, submitted } = engineContext([{ state: "FAILED", code }]);
+      const { ctx, submitted } = engineContext([{ state: "FAILED", code, retryable: true }]);
       await expect(run(ctx, { rounds: 3 })).rejects.toMatchObject({ code: "IMAGE_PURCHASE_HALTED" });
       expect(submitted).toEqual(["img0"]);
     },
@@ -270,8 +355,8 @@ describe("buying in an orchestration", () => {
 
   test("a refusal or a bad image costs nothing unknown: the next round still buys", async () => {
     const { ctx, submitted } = engineContext([
-      { state: "FAILED", code: "IMAGE_PROVIDER_REJECTED" },
-      { state: "FAILED", code: "IMAGE_CORRUPT" },
+      { state: "FAILED", code: "IMAGE_PROVIDER_REJECTED", retryable: true },
+      { state: "FAILED", code: "IMAGE_CORRUPT", retryable: false },
       { state: "SUCCEEDED", result: { evidence_id: "e3" } },
     ]);
     await expect(run(ctx, { rounds: 3 })).resolves.toEqual({ round: 2, bytes: 3 });

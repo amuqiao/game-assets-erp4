@@ -86,8 +86,8 @@ test("notes.make submits two required children and gathers their items", async (
   const failing = createFakeOrchestrationContext({
     params,
     children: {
-      calm: { state: "FAILED", job_id: "j", code: "X" },
-      bright: { state: "FAILED", job_id: "k", code: "X" },
+      calm: { state: "FAILED", job_id: "j", code: "X", retryable: true },
+      bright: { state: "FAILED", job_id: "k", code: "X", retryable: true },
     },
   });
   await expect(notesMake.run(failing, params)).rejects.toMatchObject({ code: "JOB_CHILD_FAILED" });

@@ -9,7 +9,7 @@ export interface EndedChild {
   readonly id: string;
   readonly state: TerminalState;
   readonly result: unknown;
-  readonly failure: { readonly code: string } | null;
+  readonly failure: { readonly code: string; readonly retryable: boolean } | null;
 }
 
 export function childOutcome(child: EndedChild): ChildOutcome {
@@ -18,8 +18,8 @@ export function childOutcome(child: EndedChild): ChildOutcome {
       return { state: "SUCCEEDED", job_id: child.id, result: child.result };
     case "FAILED":
       if (child.failure === null) throw new Error(`Failed child ${child.id} has no failure record`);
-      return { state: "FAILED", job_id: child.id, code: child.failure.code };
+      return { state: "FAILED", job_id: child.id, code: child.failure.code, retryable: child.failure.retryable };
     case "CANCELED":
-      return { state: "CANCELED", job_id: child.id, code: CHILD_CANCELED };
+      return { state: "CANCELED", job_id: child.id, code: CHILD_CANCELED, retryable: true };
   }
 }

@@ -77,12 +77,19 @@ export interface GameContext<P> {
 }
 
 /**
- * How a child Job ended, as the parent sees it (serialisable, replay-safe). A failed child carries its failure code; a
- * canceled one carries `JOB_CANCELED`.
+ * How a child Job ended, as the parent sees it (serialisable, replay-safe). A failed child carries its failure code and
+ * whether that failure can be retried (taken from its failure record, not from the code's default: a parent that
+ * fails because of it must not look retryable when the child's failure is not, ADR-0015 §4); a canceled one carries
+ * `JOB_CANCELED` and can run again.
  */
 export type ChildOutcome =
   | { readonly state: "SUCCEEDED"; readonly job_id: string; readonly result: unknown }
-  | { readonly state: "FAILED" | "CANCELED"; readonly job_id: string; readonly code: string };
+  | {
+      readonly state: "FAILED" | "CANCELED";
+      readonly job_id: string;
+      readonly code: string;
+      readonly retryable: boolean;
+    };
 
 /**
  * What waiting for children returned once every listed child ended (ADR-0015 §2). Only optional children can end

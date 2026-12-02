@@ -26,6 +26,11 @@ export interface EngineCore {
   /** Where leaf executions write a Job's temporary files (`exports/<job_id>/<name>`, ADR-0018 §1). */
   readonly storage: ObjectStorage;
   readonly now: () => Date;
+  /**
+   * True once the worker began shutting down (ADR-0015 §8): errors caused by the abort or the terminated threads are
+   * neither classified nor recorded as failures; DBOS recovers the workflows on the next start.
+   */
+  stopping(): boolean;
   /** The DBOS client; throws before `connect` / `launchWorker`. */
   client(): DBOSClient;
 }

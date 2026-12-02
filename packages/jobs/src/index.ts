@@ -46,8 +46,15 @@ export * from "./contract/enums.ts";
 export { JOBS_ERRORS, type JobsErrorCode } from "./contract/errors.ts";
 export * from "./contract/schemas.ts";
 export { type ActionVerdict, type JobActions, jobActions } from "./domain/actions.ts";
+export { infrastructureCall } from "./domain/classify.ts";
 export { attemptSummaries, jobCost, sumCosts } from "./domain/cost.ts";
-export type { FailureExtensions, FailureRecord, StoredError } from "./domain/failure.ts";
+export {
+  AppFailure,
+  ENGINE_ONLY_CODES,
+  type FailureExtensions,
+  type FailureRecord,
+  type StoredError,
+} from "./domain/failure.ts";
 export { JobRegistryError, registryProblems } from "./domain/registry-check.ts";
 export {
   createJobEngine,

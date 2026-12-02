@@ -37,7 +37,7 @@ export interface ChildCall {
 /** 替身怎样结束：给出结果（及这个结果引用的证据字节），或以某个错误码失败。 */
 export type StubOutcome =
   | { readonly result: unknown; readonly evidence?: readonly Evidence[] }
-  | { readonly failed: string };
+  | { readonly failed: string; readonly retryable?: boolean };
 
 /** 平台类型或 PRODUCTION 类型的子 Job 的替身；按类型给。 */
 export type ChildStub = (call: ChildCall) => StubOutcome | Promise<StubOutcome>;
@@ -47,7 +47,7 @@ export type ChildStub = (call: ChildCall) => StubOutcome | Promise<StubOutcome>;
  * 参数的口子（与引擎不同形）。
  */
 export type ChildOverride =
-  | { readonly fail: string }
+  | { readonly fail: string; readonly retryable?: boolean }
   | { readonly rewrite: (result: unknown, call: ChildCall) => unknown };
 
 /** 改写表：按调用键（path）给，或给一个按调用决定的函数（返回 undefined 表示不改）。 */
@@ -311,17 +311,27 @@ async function settleChild(state: RunState, call: ChildCall): Promise<ChildOutco
   }
 }
 
+/**
+ * 子 Job 失败时父看到的 `retryable`：测试明说的优先；否则取游戏自己声明的该错误码的 `retryable`；两者都没有（平台错误码，
+ * 本包不认识注册表）按可重试，与大多数平台失败码一致。
+ */
+function failedOutcome(state: RunState, job_id: string, code: string, retryable: boolean | undefined): ChildOutcome {
+  const declared = state.game.errors?.find((e) => e.code === code)?.retryable;
+  return { state: "FAILED", job_id, code, retryable: retryable ?? declared ?? true };
+}
+
 async function settleChildOutcome(state: RunState, call: ChildCall): Promise<ChildOutcome> {
   const job_id = `child:${call.path}`;
   const table = state.options.overrides;
   const override = typeof table === "function" ? table(call) : table?.[call.path];
-  if (override !== undefined && "fail" in override) return { state: "FAILED", job_id, code: override.fail };
+  if (override !== undefined && "fail" in override)
+    return failedOutcome(state, job_id, override.fail, override.retryable);
   let result: unknown;
   const stub = state.options.stubs?.[call.type];
   try {
     if (stub !== undefined) {
       const outcome = await stub(call);
-      if ("failed" in outcome) return { state: "FAILED", job_id, code: outcome.failed };
+      if ("failed" in outcome) return failedOutcome(state, job_id, outcome.failed, outcome.retryable);
       state.evidence.push(...(outcome.evidence ?? []));
       result = throughJsonb(outcome.result);
     } else {
@@ -331,7 +341,7 @@ async function settleChildOutcome(state: RunState, call: ChildCall): Promise<Chi
     }
   } catch (error) {
     if (!isGameFailure(error)) throw error;
-    return { state: "FAILED", job_id, code: error.code };
+    return failedOutcome(state, job_id, error.code, undefined);
   }
   if (override !== undefined && "rewrite" in override)
     result = throughJsonb(override.rewrite(structuredClone(result), call));

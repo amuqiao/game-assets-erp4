@@ -203,6 +203,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
   let core: EngineCore | undefined;
   let client: DBOSClient | undefined;
   let worker: { stop(): Promise<void>; inFlight(): readonly string[] } | undefined;
+  let stopping = false;
 
   const frozen = (): EngineCore => {
     if (core === undefined)
@@ -244,6 +245,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
         audit: options.audit,
         storage: options.storage,
         now: options.now ?? (() => new Date()),
+        stopping: () => stopping,
         client: () => {
           if (client === undefined)
             throw new Error("The Job engine is not connected: call connect() or launchWorker()");
@@ -293,6 +295,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
     async launchWorker() {
       const engine = frozen();
       if (worker !== undefined) throw new Error("The worker is already launched");
+      stopping = false;
       const signals = await startJobSignals({ databaseUrl: options.databaseUrl, logger: options.logger });
       const compute = createComputePool(options.computeThreads ?? 2);
       const runtime = createRuntime({ core: engine, signals, compute, recheckMs: options.recheckMs ?? 30_000 });
@@ -338,6 +341,7 @@ export function createJobEngine(options: JobEngineOptions): JobEngine {
       worker = {
         inFlight: runtime.inFlight,
         async stop() {
+          stopping = true;
           await DBOS.shutdown({ deregister: true });
           await signals.close();
           await compute.close();
