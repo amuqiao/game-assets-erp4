@@ -6,7 +6,7 @@ import type { AnyJobType } from "@erp4/jobs";
 export const PRODUCTION_MODULE_ID = "production";
 
 export { PRODUCTION_ERRORS } from "./errors.ts";
-export { BATCH_RESULT, batchParams, PRODUCTION_RESULT, ProducedItemResult, productionParams } from "./shapes.ts";
+export { BATCH_RESULT, PRODUCTION_RESULT, ProducedItemResult } from "./shapes.ts";
 
 export interface ProductionService {
   /**

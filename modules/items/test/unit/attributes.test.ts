@@ -1,6 +1,7 @@
 // Attribute values against the declaration (ADR-0023 §1): types, constraints, required, unknown names, no JSON null.
+
+import { checkAttributes, textLength } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { checkAttributes, textLength } from "../../domain/attributes.ts";
 import { card } from "../fixtures/specs.ts";
 
 const codes = (input: Record<string, unknown>) =>

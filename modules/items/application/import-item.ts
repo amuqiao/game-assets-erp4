@@ -2,8 +2,9 @@
 // order: `prepareImport` (checks and ledger registration, own transaction, committed) → writing the objects → `commitImport`
 // (the import key, then creation under the same lock order as production). The import key is a business key: the same
 // key with the same content returns the existing item, with other content 409.
+
 import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
-import { checkAttributes } from "../domain/attributes.ts";
+import { checkAttributes } from "@erp4/sdk";
 import { canonicalJson } from "../domain/digest.ts";
 import { under } from "../domain/issues.ts";
 import { activeProduct, type CreateDeps, checkMedia, createItemsIn } from "./create-items.ts";
