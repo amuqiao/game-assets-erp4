@@ -1,0 +1,38 @@
+--- a/games/bead-bus2/src/shared/rules/core.ts
++++ b/games/bead-bus2/src/shared/rules/core.ts
+@@ -593,6 +593,11 @@
+         }
+       }
+       if (subset && removed <= RuleCore.ADVANCE_LIMIT) {
++        if (process.env.EXP_MODE === "copy" && removed <= Number(process.env.EXP_R ?? 64)) {
++          this.restore();
++          if (removed > 0) this.advanceWork(s, base);
++          return;
++        }
+         if (removed > 0) this.advanceCache(s, base);
+         this.restore();
+         return;
+@@ -638,6 +643,23 @@
+     [this.steps, this.cacheSteps] = [this.cacheSteps, this.steps];
+     [this.heap, this.cacheHeap] = [this.cacheHeap, this.heap];
+     [this.heapSize, this.cacheHeapSize] = [this.cacheHeapSize, this.heapSize];
++  }
++
++  /** EXP: 在工作区（已恢复为缓存）上打开 s 已锁定的珠子，缓存不动。 */
++  private advanceWork(s: Uint8Array, base: number): void {
++    const key = this.cacheKey;
++    const { beadCell } = this.board.geometry;
++    for (let b = 0; b < this.occBytes; b++) {
++      const n = s[base + b] as number;
++      let d = (key[b] as number) & ~n;
++      while (d !== 0) {
++        const bit = 31 - Math.clz32(d & -d);
++        d &= d - 1;
++        const cell = beadCell[b * 8 + bit] as number;
++        this.occ[cell] = 0;
++        this.opened(cell);
++      }
++    }
+   }
+ 
+   /** 缓存的占用去掉 `s` 里已锁定的珠子：逐颗打开并松弛，缓存键换成 `s` 的占用位集。 */
