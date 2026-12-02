@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@erp4/api-types": "workspace:*",
+    "@erp4/cli": "workspace:*",
     "@erp4/mod-play": "workspace:*",
     "@erp4/platform": "workspace:*",
     "@erp4/server": "workspace:*",

@@ -859,7 +859,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 | 节点 | 主题 | ADR | 验收要点 |
 | --- | --- | --- | --- |
-| M6-1 入口与运行 | `./run.sh` 只管环境（`up` 等就绪、`status` 报就绪与崩溃循环、`restart` 带 `--update-env`、`logs` 含 players，删 `verify` / `test`）；`pnpm` 管质量与生成；`erp4` CLI 补请求体与 `job wait`、`status`；退出码 0 / 1 / 2；唯一命令索引 + 一致性测试 | ADR-0038 | 命令索引测试通过；`up` 返回即就绪 |
+| M6-1 入口与运行 | `./run.sh` 只管环境（`up` 等就绪、`status` 报就绪与崩溃循环、`restart` 读当前 `.env`、`logs` 含 players，删 `verify` / `test`）；`pnpm` 管质量与生成；`erp4` CLI 补请求体与 `job wait`、`status`；退出码 0 / 1 / 2；唯一命令索引 + 一致性测试 | ADR-0038 | 命令索引测试通过；`up` 返回即就绪 |
 | M6-2 测试规范与验收证明 | perf 移出 `verify:full`、单列 `pnpm perf`；`verify:full` 写证明（暂存树哈希、各层数字、最慢用例）；耗时预算；`testing.md` 扩为完整规范，规则与强制手段成表 | ADR-0037 | `verify:full` 稳定全绿并有证明 |
 | M6-3 游戏接入合同 | `@erp4/sdk/testing` 提供接入合格测试（Job 参数与结果往返不丢字段、编排在进程内用真实子 Job 跑通并读回、同种子字节相同）；SDK 公开面写清；游戏模块规范（目录、文档、测试、perf、脚本）。先只对 bead-bus2 强制 | ADR-0027 | bead-bus2 通过合格测试；new-game 指南更新 |
 | M6-4 整体收口 | 链路体检与 game-drill（临时 worktree 用脚手架建游戏 → 接入 → 验证 → 清理）；ARCHITECTURE、指南与路线图同步 | ADR-0038、0027 | drill 通过；`verify:full` 全绿 |
@@ -900,7 +900,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **验证**：收口暂存树上 `TEST_WORKERS=4 pnpm verify:full` 通过（unit/http/contract/web 1427、integration 393、e2e 9、layout 35），perf 层单独 9/9；以下为各块提交「验证：」段：
 - 合同先行：`pnpm verify` 通过（141 个测试文件 1264 条）。
 - 长边修复：`pnpm test:affected` 159 文件 1415 用例通过；出关改进：本游戏 unit 20 文件 181 用例、`bead-bus2-levels` integration 8 用例通过。
-- 接通：`./run.sh test e2e` 5 文件 6 用例通过；测试库种子首跑 78 s 全部命中目标档，重跑 0.1 s 数据不变。
+- 接通：`pnpm exec vitest run --project e2e` 5 文件 6 用例通过；测试库种子首跑 78 s 全部命中目标档，重跑 0.1 s 数据不变。
 - 试玩器：`pnpm players:build` 成功，体积试玩 1.42 MB / gzip 370 kB、画作查看 4.7 kB。
 
 **关键数据**（Apple M5、单线程；引自各篇「实现修订」）：

@@ -107,4 +107,4 @@ React 19 + antd 6，按 Ant Design Pro 范式用原生组件写：目录与数�
 
 ## 10. 质量与运行
 
-配置、日志与系统状态见 [ADR-0022](docs/adr/0022-config-logging-observability.md)；测试六层见 [ADR-0037](docs/adr/0037-testing.md)；`./run.sh`、CLI 与种子见 [ADR-0038](docs/adr/0038-local-run-cli-seeds.md)；安全与费用见 [ADR-0039](docs/adr/0039-security-and-cost.md)。技术栈清单与准入见 [ADR-0004](docs/adr/0004-tech-stack.md)，版本以 `package.json` 与 `pnpm-lock.yaml` 为准。
+配置、日志与系统状态见 [ADR-0022](docs/adr/0022-config-logging-observability.md)；测试六层见 [ADR-0037](docs/adr/0037-testing.md)；`./run.sh`、CLI 与种子见 [ADR-0038](docs/adr/0038-local-run-cli-seeds.md)，全部命令见[命令索引](docs/guides/commands.md)；安全与费用见 [ADR-0039](docs/adr/0039-security-and-cost.md)。技术栈清单与准入见 [ADR-0004](docs/adr/0004-tech-stack.md)，版本以 `package.json` 与 `pnpm-lock.yaml` 为准。

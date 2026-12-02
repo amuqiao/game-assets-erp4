@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {},
+  "exports": {
+    "./commands": "./src/main.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
