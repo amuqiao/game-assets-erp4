@@ -859,11 +859,11 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 | 节点 | 主题 | ADR | 验收要点 |
 | --- | --- | --- | --- |
-| M6-1 入口与运行 | `./run.sh` 只管环境（`up` 等就绪、`status` 报就绪与崩溃循环、`restart` 带 `--update-env`、`logs` 含 players，删 `verify` / `test`）；`pnpm` 管质量与生成；`erp4` CLI 补请求体与 `job wait`、`status`；退出码 0 / 1 / 2；唯一命令索引 + 一致性测试 | ADR-0038 | 命令索引测试通过；`up` 返回即就绪 |
+| M6-1 入口与运行 | `./run.sh` 只管环境（`up` 等就绪、`status` 报就绪与崩溃循环、`.env` 为进程配置唯一来源、`logs` 含 players，删 `verify` / `test`）；`pnpm` 管质量与生成；`erp4` CLI 补请求体与 `job wait`、`status`；退出码 0 / 1 / 2；唯一命令索引 + 一致性测试 | ADR-0038 | 命令索引测试通过；`up` 返回即就绪 |
 | M6-2 测试规范与验收证明 | perf 移出 `verify:full`、单列 `pnpm perf`；`verify:full` 写证明（暂存树哈希、各层数字、最慢用例）；耗时预算；`testing.md` 扩为完整规范，规则与强制手段成表 | ADR-0037 | `verify:full` 稳定全绿并有证明 |
-| M6-3 游戏接入合同 | `@erp4/sdk/testing` 提供接入合格测试（Job 参数与结果往返不丢字段、编排在进程内用真实子 Job 跑通并读回、同种子字节相同）；SDK 公开面写清；游戏模块规范（目录、文档、测试、perf、脚本）。先只对 bead-bus2 强制 | ADR-0027 | bead-bus2 通过合格测试；new-game 指南更新 |
+| M6-3 游戏接入合同 | Job schema 严格性装配校验；`@erp4/sdk/testing` 提供引擎同形的 `runJob` 夹具（对照表 + 对照测试）与 Job 接入测试（可跑、同种子字节相同、类型全覆盖）；游戏交付清单（必备 / 有则必须 / 可选）。先只对 bead-bus2 强制 | ADR-0027 | bead-bus2 通过 Job 接入测试；new-game 指南更新 |
 | M6-4 整体收口 | 链路体检与 game-drill（临时 worktree 用脚手架建游戏 → 接入 → 验证 → 清理）；ARCHITECTURE、指南与路线图同步 | ADR-0038、0027 | drill 通过；`verify:full` 全绿 |
-| M7 Job 链路夯实 | 引擎、编排、重试、取消、超时、恢复的稳定性 | ADR-0014、0015 | 待 M6 完成后写 |
+| M7 Job 链路夯实 | 引擎、编排、重试、取消、超时、恢复的稳定性；已知输入：结果不合 schema 时现为可重试的 `INTERNAL_ERROR` 且不带路径（M6-3 审查） | ADR-0014、0015 | 待 M6 完成后写 |
 | M8 出关链路夯实 | 稳定出关、耗时可控（含 perf 门槛校准与优化） | B2-0010、0014 | 待 M7 完成后写 |
 
 ### B2 珠车 2 接入（2026-11-30 完成）
