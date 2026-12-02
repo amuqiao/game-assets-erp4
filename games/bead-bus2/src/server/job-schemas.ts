@@ -2,7 +2,7 @@
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import { DEFAULT_PLAYER, DOCKS, LEVEL_LIMITS, SEARCH_STRATEGIES, SEAT_MAX } from "../shared/index.ts";
+import { DOCKS, LEVEL_LIMITS, SEARCH_STRATEGIES, SEAT_MAX } from "../shared/index.ts";
 import type { PromptStrategyName } from "./art/prompt/types.ts";
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams, UnreachablePolicy } from "./spec.ts";
@@ -131,34 +131,6 @@ const onUnreachableParam = UnreachablePolicy.optional().meta({
 const countWithin = (p: { count: number; candidates: number }) => p.count <= p.candidates;
 const COUNT_WITHIN = { message: "产出数不能多于候选数", path: ["count"] };
 
-const PlayerParams = z
-  .discriminatedUnion("strategy", [
-    z
-      .strictObject({
-        strategy: z.literal("lookahead").meta({ title: "策略" }),
-        depth: z
-          .xor([z.literal(1).meta({ title: "看一步" }), z.literal(2).meta({ title: "看两步" })])
-          .default(DEFAULT_PLAYER.depth)
-          .meta({ title: "前瞻深度", type: "integer", description: "每次选车向前看几步，默认看两步" }),
-        temperature: z.number().min(0.05).max(5).default(DEFAULT_PLAYER.temperature).meta({
-          title: "选车随机程度",
-          description: "0.05–5，默认 0.5；越小越偏向评分高的选择，越大越分散",
-        }),
-        free_dock_weight: z.number().min(0).max(10).default(DEFAULT_PLAYER.free_dock_weight).meta({
-          title: "车位余量权重",
-          description: "0–10，默认 1；越大越偏向保留空车位",
-        }),
-      })
-      .meta({ title: "前瞻模拟", description: "比较后续局面评分后选车，用于搜索候选关卡" }),
-    z.strictObject({ strategy: z.literal("uniform").meta({ title: "策略" }) }).meta({
-      title: "随机走车（实验对照）",
-      description: "从当前可发车列中等概率选一列，无额外参数",
-    }),
-  ])
-  .meta({ type: "object" });
-
-const ExperimentGames = z.int().min(2).max(2048);
-
 export const LevelMakeParams = z
   .strictObject({
     artwork: artworkParam,
@@ -170,11 +142,6 @@ export const LevelMakeParams = z
     candidates: candidatesParam,
     count: countParam,
     on_unreachable: onUnreachableParam,
-    player: PlayerParams.optional().meta({
-      title: "搜索模拟玩家",
-      description: "不填使用正式 L2 的前瞻配置；用于搜索与实验评分，档位验收始终使用固定的正式 L2",
-      "x-parameter-role": "TUNING",
-    }),
     sampling: z
       .strictObject({
         quick_games: z
@@ -189,15 +156,11 @@ export const LevelMakeParams = z
           .max(512)
           .optional()
           .meta({ title: "加测局数", description: "2–512，默认 192；快测接近目标时追加的局数" }),
-        precise_games: ExperimentGames.optional().meta({
-          title: "实验精测局数",
-          description: "2–2048，默认 512；正式 L2 固定使用 512 局",
-        }),
       })
       .optional()
       .meta({
         title: "模拟对局预算",
-        description: "控制搜索与实验评分的计算量，留空使用默认预算",
+        description: "控制搜索的对局计算量，留空使用默认预算；精测固定 512 局",
         "x-parameter-role": "TUNING",
       }),
     search: z
@@ -281,8 +244,6 @@ export const HardenLimitsWire = z.strictObject({
   earlyLoss: z.boolean().optional(),
 });
 
-const PlayerRunWire = z.strictObject({ config: PlayerParams, version: z.string().min(1) });
-
 /** 一个 `level_build` 子 Job：一个候选的构造 + 受控加难 + 快档读数（B2-0010 §2 ②）。 */
 export const LevelBuildParams = z.strictObject({
   index: Index.meta({ title: "候选序号" }),
@@ -293,7 +254,6 @@ export const LevelBuildParams = z.strictObject({
   fleet: z.array(Car).min(1).meta({ title: "车队" }),
   candidate_seed: Uint64.meta({ title: "候选子流种子" }),
   limits: HardenLimitsWire.optional().meta({ title: "加难上限", description: "不填用代码常量" }),
-  player: PlayerRunWire.meta({ title: "搜索玩家配置" }),
 });
 
 const Count = z.int().min(0);
@@ -383,11 +343,6 @@ export const LevelMeasureParams = z.strictObject({
     .meta({ title: "获胜见证" }),
   seed: Uint64.meta({ title: "候选子流种子", description: "精测对局子流 measure:<g> 与随机胜率的种子由它派生" }),
   dock_limit: z.int().min(1).max(DOCKS).optional().meta({ title: "规格允许的最多车位数" }),
-  official: z.strictObject({ player: PlayerRunWire, games: z.int().positive() }).meta({ title: "正式评估配置" }),
-  experiment: z
-    .strictObject({ player: PlayerRunWire, games: ExperimentGames })
-    .optional()
-    .meta({ title: "实验评估配置" }),
   deep: z
     .boolean()
     .default(false)
@@ -422,8 +377,6 @@ export const LevelMeasureResult = z.strictObject({
   /** 求解类读数（车位压力、关键步数、决策点数、致命率、陷阱深度、盲发步数）是否全部已知。 */
   exact: z.boolean(),
   deep: DeepWire.nullable(),
-  /** 独立实验胜率。正式 L2 始终在 readings.l2。 */
-  experiment: WinCountWire.optional(),
   dock_proof: z
     .strictObject({
       docks: z.int().min(1).max(DOCKS),

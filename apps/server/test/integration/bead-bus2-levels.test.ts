@@ -176,15 +176,14 @@ describe("level making", () => {
     console.info(`bead-bus2 harness: batch of 2 levels × 4 candidates in ${elapsed} ms`);
   });
 
-  test("the worker runs the configured robot and preserves the formal L2 reading", { timeout: LONG }, async () => {
+  test("the worker runs the configured search and keeps the precise L2 reading", { timeout: LONG }, async () => {
     const started = Date.now();
     const done = await run("bead_bus2.level_make", {
       artwork: artworks[0],
       spec: "regular",
       seed: 9,
       candidates: 1,
-      player: { strategy: "lookahead", depth: 1 },
-      sampling: { quick_games: 12, extra_games: 16, precise_games: 22 },
+      sampling: { quick_games: 12, extra_games: 16 },
       search: { strategy: "weighted", evaluations: 1 },
     });
     const elapsed = Date.now() - started;
@@ -197,15 +196,12 @@ describe("level making", () => {
       {
         type: "bead_bus2.level_build",
         call_key: "build:0",
-        params: {
-          player: { config: { strategy: "lookahead", depth: 1 } },
-          limits: { strategy: "weighted", games: 12 },
-        },
+        params: { limits: { strategy: "weighted", games: 12 } },
       },
       {
         type: "bead_bus2.level_measure",
         call_key: "measure:0",
-        params: { official: { games: 512 }, experiment: { games: 22 }, dock_limit: 3 },
+        params: { dock_limit: 3 },
       },
     ]);
     const id = done.result.items[0].item_id as string;
@@ -231,7 +227,7 @@ describe("level making", () => {
     expect(blocks[0]?.blocks[0]?.title.endsWith(" · 命中")).toBe(item.attributes.spec_hit);
     const diagnostics = blocks[3]?.blocks as Json[];
     expect(diagnostics[0]?.rows).toContainEqual({ label: "根种子", value: "9" });
-    expect(JSON.stringify(diagnostics)).toContain(" / 22 局");
+    expect(JSON.stringify(diagnostics)).toContain(" / 12 局");
     expect(blocks[1]?.blocks[0]).toMatchObject({
       kind: "TABLE",
       columns: [

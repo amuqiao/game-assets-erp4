@@ -31,8 +31,7 @@ export const RECORD_ONLY_METRICS: readonly string[] = [
   "p_rand",
 ];
 
-export type UnreachablePolicy = "nearest" | "reject" | "downgrade";
-export const UNREACHABLE_POLICIES: readonly UnreachablePolicy[] = ["nearest", "reject", "downgrade"];
+export type UnreachablePolicy = "nearest";
 
 export type MechanismUse = "normal" | "teach";
 

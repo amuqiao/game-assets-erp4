@@ -149,7 +149,7 @@ Failed cases are recorded and the remaining cases continue.`);
       throw new Error("profile names must be nonempty and unique");
     names.add(profile.name);
     object(profile.params, "profile.params");
-    keys(profile.params, ["candidates", "count", "player", "sampling", "search", "on_unreachable"], "profile.params");
+    keys(profile.params, ["candidates", "count", "sampling", "search", "on_unreachable"], "profile.params");
     if (profile.layout !== undefined && typeof profile.layout !== "string")
       throw new Error("profile.layout must be a string");
   }
@@ -239,19 +239,16 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
                 violations: value.violations ?? [],
                 cache: value.cache ?? null,
                 limits: child.params.limits,
-                player: child.params.player,
               });
             else
               Object.assign(record, {
                 status: value.status,
                 formal_l2: value.readings?.l2 ?? null,
                 l1: value.readings?.l1 ?? null,
-                experiment: value.experiment ?? null,
                 exact: value.exact,
                 dock_pressure: value.readings?.dock_pressure ?? null,
                 dock_proof: value.dock_proof ?? null,
                 blind_steps: value.readings?.blind_steps ?? null,
-                config: { official: child.params.official, experiment: child.params.experiment ?? null },
               });
           }
           children.push(record);

@@ -6,8 +6,7 @@
 //   ∈ [0, 0.2]；`by_size` 按生效值（该尺寸的区间与容差）再查一次宽度。
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制区间为 ≥ 0 的整数且 lo ≤ hi；
 //   `teach` 须恰一种机制且区间为 [1, 1]、其余 [0, 0]；`by_size` 的键是预设名；`layout` 已登记。
-//   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」；`on_unreachable` 选 `reject` / `downgrade` 报「未实现」
-//   （R19：首版只实现 `nearest`，选中另两种即明确报错，不静默回退）。
+//   P1：机制数量非 0（任一机制上限 > 0）报「机制尚未实现」。
 import { isLayoutKey, LAYOUT_KEYS } from "../layouts/registry.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
@@ -129,12 +128,6 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
   }
   if (MECHANISM_KINDS.some((k) => structure.mechanisms[k][1] > 0))
     push("structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED", "机制尚未实现：P1 的规格机制数量只能为 [0, 0]");
-  if (spec.on_unreachable !== "nearest")
-    push(
-      "on_unreachable",
-      "SPEC_POLICY_NOT_IMPLEMENTED",
-      `不可达策略 ${spec.on_unreachable} 尚未实现（首版只有 nearest）`,
-    );
 
   metricKeys("targets", spec.targets);
   const target = spec.targets.l2_win_rate as Interval | undefined;

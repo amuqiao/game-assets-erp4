@@ -3,14 +3,16 @@
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import {
   DOCKS,
+  L2_MODEL,
   type LevelFacts,
   type Loss,
   l2StepError,
   layoutStrategy,
+  MEASURE_GAMES,
   SEARCH_STRATEGIES,
 } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
-import { experimentOf, type MakeConfig, type PlayerRun } from "./config.ts";
+import type { MakeConfig } from "./config.ts";
 import {
   type BuildRecord,
   hasDockProof,
@@ -49,12 +51,7 @@ const percent = (v: number) => `${round(v * 100, 3)}%`;
 const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 const rate = (c: { wins: number; games: number }) => `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
 
-function playerDescription({ config, version }: PlayerRun): string {
-  const id = `${config.strategy}@${version}`;
-  return config.strategy === "uniform"
-    ? `${id}，在可发车的列中均匀随机`
-    : `${id}，前瞻 ${config.depth} 步，选择温度 ${config.temperature}，空车位权重 ${config.free_dock_weight}`;
-}
+const L2_DESCRIPTION = `前瞻 ${L2_MODEL.depth} 步，选择温度 ${L2_MODEL.tau}，空车位权重 ${L2_MODEL.lambda}`;
 
 type DetailRow = { readonly label: string; readonly value: number | string };
 
@@ -161,7 +158,6 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
 function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
   const { admission, builds, config, measurements } = record;
   const { evaluations, patience, games, extraGames, sequential, strategy } = config.limits;
-  const experiment = experimentOf(config);
   return {
     kind: "SECTION",
     title: "生成方式",
@@ -192,12 +188,8 @@ function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
             value: sequential ? `序贯评估，上限 ${games} 局` : `${games} 局`,
           },
           { category: "内部超参数", label: "加测计划局数", value: extraGames },
-          { category: "内部超参数", label: "精测 L2 计划局数", value: config.officialGames },
-          { category: "策略", label: "正式 L2 玩家模型", value: playerDescription(config.officialPlayer) },
-          { category: "策略", label: "搜索玩家模型", value: playerDescription(config.player) },
-          ...(experiment === undefined
-            ? []
-            : [{ category: "内部超参数" as const, label: "实验精测计划局数", value: experiment.games }]),
+          { category: "内部超参数", label: "精测 L2 计划局数", value: MEASURE_GAMES },
+          { category: "策略", label: "L2 玩家模型", value: L2_DESCRIPTION },
         ]),
         title: "搜索与测量口径",
       },
@@ -284,7 +276,6 @@ function chosenDiagnostics(
       { label: "交出的起点", value: `第 ${b.start} 个（共 ${b.starts} 个起点）` },
       { label: "快档胜率（公共随机数）", value: rate(b.quick) },
       { label: "加测胜率（新局）", value: b.extra === null ? "没加测" : rate(b.extra) },
-      ...(m?.experiment === undefined ? [] : [{ label: "实验精测胜率", value: rate(m.experiment) }]),
       { label: "沿见证的盲发", value: facts.base_blind },
       { label: "求解类读数全部已知", value: m?.exact === true ? "是" : "否" },
       { label: "排序损失", value: round(chosen.loss, 4) },
@@ -293,7 +284,7 @@ function chosenDiagnostics(
   if (chosen.precise !== null && m?.readings != null)
     blocks.push({
       kind: "LIST",
-      title: "正式排序依据",
+      title: "精测排序依据",
       entries: [lossLine(chosen.precise, m.readings.l2.games, a)],
     });
   const readings = m?.readings ?? null;
@@ -393,7 +384,6 @@ function traceTable(chosen: Ranked): ReportBlock {
 
 function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
   const ranked = new Map(record.ranked.map((r) => [r.build.index, r]));
-  const experiment = experimentOf(record.config);
   return {
     kind: "TABLE",
     title: "候选",
@@ -408,8 +398,7 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
       { key: "loss", label: "快档损失" },
       { key: "violations", label: "违反硬约束" },
       { key: "measured", label: "精测" },
-      { key: "precise", label: "正式 L2 / 损失" },
-      ...(experiment === undefined ? [] : [{ key: "experiment", label: "实验精测胜率" }]),
+      { key: "precise", label: "精测 L2 / 损失" },
       { key: "chosen", label: "选中" },
     ],
     rows: record.builds.map((b) => {
@@ -428,7 +417,6 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
           violations: "—",
           measured: "否",
           precise: "—",
-          ...(experiment === undefined ? {} : { experiment: "—" }),
           chosen: "",
         };
       const t = b.retractions;
@@ -457,7 +445,6 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
           m?.readings == null
             ? "—"
             : `${rate(m.readings.l2)} / ${rank?.precise == null ? "未参加排序" : round(rank.precise.loss, 4)}`,
-        ...(experiment === undefined ? {} : { experiment: m?.experiment === undefined ? "—" : rate(m.experiment) }),
         chosen: b.index === chosenIndex ? "是" : "",
       };
     }),

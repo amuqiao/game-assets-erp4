@@ -84,7 +84,6 @@ export function rankCandidates(
   measurements: ReadonlyMap<number, Measurement>,
   targets: Targets,
   spec: ResolvedSpec,
-  requirePrecise = false,
 ): Ranked[] {
   return builds
     .filter(eligible)
@@ -103,7 +102,6 @@ export function rankCandidates(
         hit: precise?.hit === true,
       };
     })
-    .filter((candidate) => !requirePrecise || candidate.precise !== null)
     .sort(
       (a, b) =>
         Number(b.hit) - Number(a.hit) ||

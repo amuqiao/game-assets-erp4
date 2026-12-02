@@ -13,12 +13,6 @@ import {
   specPreset,
 } from "../shared/index.ts";
 
-/** 研究规格保留未实现策略的明确诊断，生产参数只提供已实现策略。 */
-const ResearchUnreachablePolicy = choice({
-  nearest: "产出最近候选，并记录是否命中",
-  reject: "reject：拒绝生产（尚未实现）",
-  downgrade: "downgrade：降到画作达得到的规格（尚未实现）",
-});
 export const UnreachablePolicy = choice({ nearest: "产出最近候选，并记录是否命中" });
 
 // 目标与容差只有 L2 胜率（R37）：写了只记录的读数是未知键，`parseSpec` 把它报成「只记录」。
@@ -78,7 +72,7 @@ export const SpecParams = z.strictObject({
       mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }).meta({ title: "机制用途" }),
     })
     .meta({ title: "结构约束" }),
-  on_unreachable: ResearchUnreachablePolicy.meta({ title: "未命中时的处理" }),
+  on_unreachable: UnreachablePolicy.meta({ title: "未命中时的处理" }),
   targets: Targets.meta({ title: "模拟玩家目标胜率" }),
   tolerance: Tolerance.optional().meta({ title: "容差", description: "L2 胜率的容差 ε，0–0.2，不填 0.05" }),
   by_size: z

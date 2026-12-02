@@ -22,7 +22,6 @@ export * from "./rules/mechanisms.ts";
 export * from "./sizes.ts";
 export * from "./solver/deep.ts";
 export * from "./solver/detmath.ts";
-export * from "./solver/player-strategies.ts";
 export * from "./solver/players.ts";
 export * from "./solver/readings.ts";
 export * from "./solver/solve.ts";

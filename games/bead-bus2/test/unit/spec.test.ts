@@ -63,7 +63,6 @@ describe("spec validation", () => {
         dock_slack_min: 5,
         mechanisms: { freeze: [0, 2], pair: [1, 0], mystery: [0, 0], tunnel: [0, 0] },
       },
-      on_unreachable: "reject",
       targets: { l2_win_rate: [0.555, 1.2] },
       tolerance: { l2_win_rate: 0.3 },
       by_size: {
@@ -78,7 +77,6 @@ describe("spec validation", () => {
       ["structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
       ["structure.mechanisms.pair", "SPEC_INTERVAL_ORDER"],
       ["structure.mechanisms", "SPEC_MECHANISM_NOT_IMPLEMENTED"],
-      ["on_unreachable", "SPEC_POLICY_NOT_IMPLEMENTED"],
       ["targets.l2_win_rate[0]", "SPEC_NOT_CENTS"],
       ["targets.l2_win_rate[1]", "SPEC_OUT_OF_RANGE"],
       ["tolerance.l2_win_rate", "SPEC_OUT_OF_RANGE"],
@@ -182,7 +180,7 @@ describe("spec validation", () => {
     expect(r.problems.map((p) => p.path)).toEqual(expect.arrayContaining(["targets.l2_win_rate", "by_size", ""]));
     expect(parseSpec({ ...REGULAR, on_unreachable: "downgrade" })).toMatchObject({
       ok: false,
-      problems: [{ path: "on_unreachable", code: "SPEC_POLICY_NOT_IMPLEMENTED" }],
+      problems: [{ path: "on_unreachable", code: "SPEC_SHAPE" }],
     });
   });
 });

@@ -267,7 +267,6 @@ describe("jobs", () => {
       "candidates",
       "count",
       "on_unreachable",
-      "player",
       "sampling",
       "search",
     ]);
@@ -296,11 +295,6 @@ describe("jobs", () => {
     const targets = custom.targets?.properties as Record<string, Record<string, unknown>>;
     expect(targets.l2_win_rate).toMatchObject({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 });
     expect(targets.l2_win_rate).not.toHaveProperty("prefixItems");
-    const player = properties.player;
-    expect(player).toMatchObject({ type: "object", title: "搜索模拟玩家", "x-parameter-role": "TUNING" });
-    const players = player?.oneOf as Record<string, unknown>[];
-    expect(players.map((option) => option.title)).toEqual(["前瞻模拟", "随机走车（实验对照）"]);
-    expect(players.every((option) => (option.required as string[]).includes("strategy"))).toBe(true);
     const customSpec = { key: "mine", title: "自定义", targets: { l2_win_rate: [0.5, 0.75] } };
     expect(levelMake.params.parse({ artwork: "a", spec: customSpec }).spec).toMatchObject({
       ...customSpec,
@@ -316,17 +310,9 @@ describe("jobs", () => {
       on_unreachable: "nearest",
     });
     expect(levelMake.params.safeParse({ artwork: "a", spec: { ...customSpec, targets: {} } }).success).toBe(false);
-    const parsed = levelMake.params.parse({ artwork: "a", spec: "easy" });
-    expect(parsed).not.toHaveProperty("player");
-    expect(levelMake.params.parse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).player).toEqual({
-      strategy: "lookahead",
-      depth: 2,
-      temperature: 0.5,
-      free_dock_weight: 1,
-    });
-    expect(
-      levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "uniform", depth: 2 } }).success,
-    ).toBe(false);
+    expect(levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).success).toBe(
+      false,
+    );
   });
 
   test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {
