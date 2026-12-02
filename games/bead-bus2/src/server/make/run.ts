@@ -4,9 +4,10 @@
 //   子 Job：每个候选一个 `level_build`（调用键 `build:<i>`），按波提交，每波至多 8 个，波边界判停。
 //   子 Job：要精测的候选各一个 `level_measure`（`measure:<i>`）：本波快档到达目标点的候选，本波都没到时补本波快档
 //           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快档损失补测。
-//   step `pick`：排序挑前 count 名（只排构造成功且不违反硬约束的候选）。没有可挑的：全部候选都是「读数说不清」报
-//           `BEAD_BUS2_READINGS_UNKNOWN`，否则全部构造失败报 `BEAD_BUS2_BASE_UNBUILDABLE`，有构造成功的报
-//           `BEAD_BUS2_CONSTRAINT_UNMET`。
+//   step `pick`：排序挑前 count 名（只排可挑的候选：构造成功、不违反硬约束、精测有读数且复核通过，Q10-5）。没有
+//           可挑的：没有构造成功的候选时，全部是「基础关读数说不清」报 `BEAD_BUS2_READINGS_UNKNOWN`，否则报
+//           `BEAD_BUS2_BASE_UNBUILDABLE`；有构造成功的，只因精测没有读数才不可挑时报 `BEAD_BUS2_READINGS_UNKNOWN`，
+//           有违反硬约束的报 `BEAD_BUS2_CONSTRAINT_UNMET`。
 //   step `fallback`：全部候选都没命中时按不可达策略决定落件或失败（首版只有 nearest）。
 //   step `emit`：落件——关卡原件（读回自检）+ 属性 + 报告。
 // 子 Job 的调用键与参数只由参数和种子决定：人工重试只重跑失败的那个子 Job，已成功的按调用键复用，结果与一次跑完相同。
@@ -29,7 +30,9 @@ import { type EffectiveConfig, resolveMakeConfig } from "./config.ts";
 import {
   type BuildRecord,
   isBuilt,
+  type MeasuredRecord,
   type Measurement,
+  missingReadings,
   preciseViolations,
   rankCandidates,
   topUpMeasures,
@@ -178,20 +181,25 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       return builds.every((b) => b.status === "READINGS_UNKNOWN")
         ? ctx.fail("BEAD_BUS2_READINGS_UNKNOWN", unknownDetail(builds))
         : ctx.fail("BEAD_BUS2_BASE_UNBUILDABLE", unbuildableDetail(builds));
-    return ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
+    const unread = missingReadings(builds, measurements);
+    return unread.length === built.length
+      ? ctx.fail("BEAD_BUS2_READINGS_UNKNOWN", unreadDetail(unread, measurements))
+      : ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
   // ④ 兜底（B2-0010 §3.2）：精测后全部候选都没命中，才按不可达策略处理。
   let unreachable: string | null = null;
   if (hits() === 0) {
-    const nearest = ranked[0]?.measurement?.readings?.l2 ?? null;
+    const first = ranked[0];
+    if (first === undefined) throw new Error("level_make: picked candidates are not ranked");
+    const nearest = first.measurement.readings.l2;
     const decision = await ctx.step("fallback", async () =>
       decideUnreachable(config.unreachable.name, {
         model: { name: model.name, title: model.title },
         target: admission.target,
         tolerance: model.tolerance,
         interval: model.interval,
-        nearest: nearest === null ? null : nearest.wins / nearest.games,
+        nearest: nearest.wins / nearest.games,
       }),
     );
     if (decision.action === "fail") return ctx.fail(decision.code, decision.detail);
@@ -247,7 +255,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
             layout: chosen.build.layout,
           }),
           ...readingAttributes(chosen.measurement),
-          readings_exact: chosen.measurement?.exact === true,
+          readings_exact: chosen.measurement.exact,
           spec_hit: chosen.hit,
         },
         content,
@@ -272,10 +280,9 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
  * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写
  * （出关不深测）。诊断读数由报告直接读取精测结果。
  */
-export function readingAttributes(measurement: Measurement | null): Record<string, number> {
+export function readingAttributes(measurement: MeasuredRecord): Record<string, number> {
   const out: Record<string, number> = {};
-  const r = measurement?.readings ?? null;
-  if (r === null) return out;
+  const r = measurement.readings;
   const put = (name: string, value: number | null | undefined, digits?: number) => {
     if (value !== null && value !== undefined)
       out[name] = digits === undefined ? value : Math.round(value * 10 ** digits) / 10 ** digits;
@@ -291,7 +298,7 @@ export function readingAttributes(measurement: Measurement | null): Record<strin
   put("critical", r.critical);
   put("decisions", r.decisions);
   put("blind_steps", r.blind_steps);
-  const deep = measurement?.deep ?? null;
+  const deep = measurement.deep;
   if (deep !== null) {
     const l3 = deep.l3.wins / deep.l3.games;
     put("l3_win_rate", l3, 3);
@@ -318,15 +325,42 @@ function unknownDetail(builds: readonly BuildRecord[]): string {
   return `${builds.length} 个候选的基础关快档读数都说不清\n${lines.filter(Boolean).join("\n")}`;
 }
 
+const NO_READINGS = {
+  UNSOLVABLE: "精测未找到获胜解，没有读数",
+  BUDGET_EXHAUSTED: "精测求解预算用完，没有读数",
+} as const;
+
+function noReadingNote(m: Measurement): string {
+  if (m.status === "SOLVED") throw new Error(`level_make: candidate ${m.index} has readings`);
+  return `${NO_READINGS[m.status]}（不可挑，Q10-5）`;
+}
+
+function unreadDetail(unread: readonly BuildRecord[], measurements: ReadonlyMap<number, Measurement>): string {
+  const lines = unread.map((b) => {
+    const m = measurements.get(b.index);
+    if (m === undefined) throw new Error(`level_make: candidate ${b.index} was never measured`);
+    return `候选 ${b.index}：${noReadingNote(m)}`;
+  });
+  return `${unread.length} 个构造成功的候选精测都没有读数\n${lines.join("\n")}`;
+}
+
+/** 有构造成功的候选、却没有可挑的：逐个写原因（违反哪条硬约束，或精测没有读数）。 */
 function constraintDetail(
   builds: readonly BuildRecord[],
   measurements: ReadonlyMap<number, Measurement>,
   spec: Admission["resolved"],
 ): string {
+  let unread = 0;
   const lines = builds.filter(isBuilt).map((b) => {
     const m = measurements.get(b.index);
     const all = [...b.violations, ...(m === undefined ? [] : preciseViolations(m, spec).map((v) => `精测：${v}`))];
+    if (all.length === 0) {
+      if (m === undefined) throw new Error(`level_make: eligible candidate ${b.index} was never measured`);
+      all.push(noReadingNote(m));
+      unread += 1;
+    }
     return `候选 ${b.index}：${all.join("；")}`;
   });
-  return `${lines.length} 个构造成功的候选都违反硬约束\n${lines.join("\n")}`;
+  const what = unread === 0 ? "都违反硬约束" : "都不可挑（违反硬约束或精测没有读数）";
+  return `${lines.length} 个构造成功的候选${what}\n${lines.join("\n")}`;
 }

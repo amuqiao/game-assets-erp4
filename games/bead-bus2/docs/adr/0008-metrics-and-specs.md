@@ -168,7 +168,7 @@ const CONSTRAINT_ORDER = [blindMax, dockSlackMin, mechanisms] as const;   // 固
 
 - 车队的量不变（座位、车数）是加难操作的不变量，不是约束。
 - `dock_slack_min` 的单点判定依赖「车位越多越不难」的单调性（[B2-0009](0009-solver.md) §2 性质 M）。
-- 精测不是 `SOLVED`（没有读数）时，复核不适用，沿用现行挑选行为（[B2-0010](0010-production-orchestration.md) §3.1、Q10-5）。
+- 精测不是 `SOLVED`（没有读数）时无从复核，该候选不可挑（[B2-0010](0010-production-orchestration.md) §3.1、Q10-5）。
 - 测试见 [B2-0014](0014-testsets-benchmark-calibration.md) §1.1。
 
 ### 4. 快档、精测与深测

@@ -82,18 +82,11 @@ describe("picking (Q10-5, current behaviour kept)", () => {
     deep: null,
   });
 
-  test("a candidate measured without readings or not measured at all can still be picked, after measured ones", () => {
+  test("a candidate measured without readings or not measured at all is never picked (Q10-5)", () => {
     const builds = [built(0, 0.1), built(1, 0.2), built(2, 0.3)];
     const measurements = new Map<number, Measurement>([[1, noReadings(1)]]);
-    const ranked = rankCandidates(builds, measurements, 0.9, spec);
-    // No precise readings anywhere: the order is by quick loss, and both kinds of reading-less candidates take part.
-    expect(ranked.map((r) => [r.build.index, r.precise])).toEqual([
-      [0, null],
-      [1, null],
-      [2, null],
-    ]);
-    // In any input order.
-    expect(rankCandidates([...builds].reverse(), measurements, 0.9, spec).map((r) => r.build.index)).toEqual([0, 1, 2]);
+    expect(rankCandidates(builds, measurements, 0.9, spec)).toEqual([]);
+    expect(rankCandidates([...builds].reverse(), measurements, 0.9, spec)).toEqual([]);
   });
 });
 

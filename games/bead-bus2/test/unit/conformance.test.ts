@@ -182,7 +182,7 @@ describe.each(SEARCH_STRATEGIES.entries)("SearchStrategy $key", (strategy) => {
 
 describe.each(UNREACHABLE_POLICIES.entries)("UnreachablePolicy $key", (policy) => {
   const model = DIFFICULTY_MODELS.get("l2");
-  const input = (nearest: number | null) => ({
+  const input = (nearest: number) => ({
     model: { name: model.key, title: model.title },
     target: 0.6,
     tolerance: model.tolerance,
@@ -190,13 +190,13 @@ describe.each(UNREACHABLE_POLICIES.entries)("UnreachablePolicy $key", (policy) =
     nearest,
   });
 
-  test("same input, same decision; an emit note names the model and says which way or that the reading is missing", () => {
-    for (const nearest of [0.9, 0.2, null]) {
+  test("same input, same decision; an emit note names the model and says which way", () => {
+    for (const nearest of [0.9, 0.2]) {
       const decision = policy.decide(input(nearest));
       expect(policy.decide(input(nearest))).toEqual(decision);
       if (decision.action !== "emit") continue;
       expect(decision.note).toContain(model.title);
-      expect(decision.note).toMatch(nearest === null ? /没有精测读数/ : nearest > 0.6 ? /偏易/ : /偏难/);
+      expect(decision.note).toMatch(nearest > 0.6 ? /偏易/ : /偏难/);
     }
   });
 

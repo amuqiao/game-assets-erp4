@@ -2,7 +2,7 @@
 // 准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，这时 fallback 步按出关配置 `unreachable.name` 调用策略。
 // `ceiling_dock` 只进报告。
 //   nearest  （首版、默认）跑满全部候选，按挑选规则的排序落件；spec_hit = false，说明文案用难度模型的中文名称呼胜率，
-//            写目标点、最近候选的精测值与偏易 / 偏难，或说明读数缺失。
+//            写目标点、最近候选的精测值与偏易 / 偏难（只有精测有读数的候选可挑，Q10-5）。
 // 新增策略 = 写一个实现 + 登记一行 + 通过合格测试，不改编排步骤。
 import { type Component, registry } from "../../shared/index.ts";
 
@@ -13,8 +13,8 @@ export interface UnreachableInput {
   readonly target: number;
   readonly tolerance: number;
   readonly interval: readonly [number, number];
-  /** 排第一的候选的精测胜率（没有精测读数为 null）。 */
-  readonly nearest: number | null;
+  /** 排第一的候选的精测胜率。 */
+  readonly nearest: number;
 }
 
 export type UnreachableDecision =
@@ -39,10 +39,7 @@ export const nearest: UnreachablePolicy = {
     const goal = `${model.title}胜率目标点 ${target}（区间 [${interval[0]}, ${interval[1]}]，容差 ${tolerance}）`;
     return {
       action: "emit",
-      note:
-        nearest === null
-          ? `全部候选都没命中：${goal}，最近候选没有精测读数；按 nearest 落件`
-          : `全部候选都没命中：${goal}，最近候选精测 ${round3(nearest)}，${nearest > target ? "偏易" : "偏难"}；按 nearest 落件`,
+      note: `全部候选都没命中：${goal}，最近候选精测 ${round3(nearest)}，${nearest > target ? "偏易" : "偏难"}；按 nearest 落件`,
     };
   },
 };

@@ -7,6 +7,7 @@ import type { EffectiveConfig } from "./config.ts";
 import {
   type BuildRecord,
   hasDockProof,
+  type MeasuredRecord,
   type Measurement,
   preciseViolations,
   type Ranked,
@@ -70,34 +71,21 @@ export function lossLine(loss: Loss, games: number, admission: Admission): strin
   return `精测 ${percent(loss.value)}（${games} 局），搜索目标点 ${percent(loss.target)}，容差 ${percent(admission.resolved.difficulty.tolerance)}，${DIRECTION_TITLE[loss.direction]}`;
 }
 
-function missingReading(m: Measurement | null): string {
-  if (m === null) return "未精测";
-  if (m.status === "BUDGET_EXHAUSTED") return "精测求解预算用完，没有读数";
-  if (m.status === "UNSOLVABLE") return "精测未找到获胜解，没有读数";
-  return "求解预算用完，该项读数未知";
-}
-
 function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   const r = a.resolved;
-  const readings = chosen.measurement?.readings ?? null;
-  const l2 = readings === null ? null : readings.l2.wins / readings.l2.games;
+  const readings = chosen.measurement.readings;
+  const l2 = readings.l2.wins / readings.l2.games;
   const d = r.difficulty;
   const [lo, hi] = d.interval;
-  const direction = l2 === null ? "无法确认" : l2 < lo ? "偏难" : l2 > hi ? "偏易" : "命中区间";
-  const dock = readings?.dock_pressure ?? null;
+  const direction = l2 < lo ? "偏难" : l2 > hi ? "偏易" : "命中区间";
+  const dock = readings.dock_pressure;
   const dockLimit = r.dockSlackMin === null ? null : DOCKS - r.dockSlackMin;
   const dockBoundProved = dockLimit !== null && hasDockProof(chosen.measurement, dockLimit);
-  const blind = readings?.blind_steps ?? null;
-  const unknown = missingReading(chosen.measurement);
-  const constraintVerdict = (limit: number | null, value: number | null, meets: boolean) =>
-    limit === null ? "不约束" : value === null ? "无法确认" : meets ? "满足" : "不满足";
-  const verdict = chosen.hit
-    ? "命中"
-    : l2 === null
-      ? "无法确认"
-      : direction === "命中区间"
-        ? "未命中"
-        : `未命中 · ${direction}`;
+  const blind = readings.blind_steps;
+  // 可挑的候选已通过精测复核（Q10-5）：启用的约束要么满足、要么由单点证明满足；读数未知只出现在不约束的项上。
+  const constraintVerdict = (limit: number | null, meets: boolean) =>
+    limit === null ? "不约束" : meets ? "满足" : "不满足";
+  const verdict = chosen.hit ? "命中" : direction === "命中区间" ? "未命中" : `未命中 · ${direction}`;
   const blocks: ReportBlock[] = [
     {
       kind: "TABLE",
@@ -112,7 +100,7 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
         {
           metric: `${d.title}胜率（${d.model} v${d.version}）`,
           requirement: `${d.tier} 档 ${percent(lo)}–${percent(hi)}（含端点）`,
-          measured: readings === null ? "未知" : rate(readings.l2),
+          measured: rate(readings.l2),
           verdict: direction,
         },
         {
@@ -127,22 +115,17 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
           verdict:
             dock === null && dockBoundProved
               ? "满足"
-              : constraintVerdict(r.dockSlackMin, dock, dock !== null && DOCKS - dock >= (r.dockSlackMin ?? 0)),
+              : constraintVerdict(r.dockSlackMin, dock !== null && DOCKS - dock >= (r.dockSlackMin ?? 0)),
         },
         {
           metric: "盲发步数",
           requirement: r.blindMax === null ? "不约束" : `最多 ${r.blindMax} 步`,
           measured: blind === null ? "未知" : `${blind} 步`,
-          verdict: constraintVerdict(r.blindMax, blind, blind !== null && blind <= (r.blindMax ?? 0)),
+          verdict: constraintVerdict(r.blindMax, blind !== null && blind <= (r.blindMax ?? 0)),
         },
       ],
     },
   ];
-  const unknowns: string[] = [];
-  if (l2 === null) unknowns.push(`${d.title}胜率无法确认：${unknown}`);
-  if (r.dockSlackMin !== null && dock === null && !dockBoundProved) unknowns.push(`车位余量无法确认：${unknown}`);
-  if (r.blindMax !== null && blind === null) unknowns.push(`盲发步数无法确认：${unknown}`);
-  if (unknowns.length > 0) blocks.push({ kind: "LIST", title: "测量说明", entries: unknowns });
   return { kind: "SECTION", title: "规格验收", blocks };
 }
 
@@ -311,18 +294,13 @@ function chosenDiagnostics(
       { label: "快档胜率（公共随机数）", value: rate(b.quick) },
       { label: "加测胜率（新局）", value: b.extra === null ? "没加测" : rate(b.extra) },
       { label: "沿见证的盲发", value: facts.base_blind },
-      { label: "求解类读数全部已知", value: m?.exact === true ? "是" : "否" },
-      { label: "排序损失", value: round(chosen.loss, 4) },
+      { label: "求解类读数全部已知", value: m.exact ? "是" : "否" },
+      { label: "排序损失", value: round(chosen.precise.loss, 4) },
     ]),
+    { kind: "LIST", title: "精测排序依据", entries: [lossLine(chosen.precise, m.readings.l2.games, a)] },
   ];
-  if (chosen.precise !== null && m?.readings != null)
-    blocks.push({
-      kind: "LIST",
-      title: "精测排序依据",
-      entries: [lossLine(chosen.precise, m.readings.l2.games, a)],
-    });
-  const readings = m?.readings ?? null;
-  const stepError = readings === null ? null : l2StepError(readings.l2.wins / readings.l2.games, readings.decisions);
+  const readings = m.readings;
+  const stepError = l2StepError(readings.l2.wins / readings.l2.games, readings.decisions);
   blocks.push({
     kind: "TABLE",
     title: "模拟诊断",
@@ -332,21 +310,18 @@ function chosenDiagnostics(
     ],
     rows: [
       { reading: "每步失误率", value: stepError === null ? "未知" : percent(stepError) },
-      { reading: "可见贪心胜率", value: readings?.p_greedy == null ? "未知" : percent(readings.p_greedy) },
+      { reading: "可见贪心胜率", value: readings.p_greedy === null ? "未知" : percent(readings.p_greedy) },
       {
         reading: "随机胜率",
-        value:
-          readings === null
-            ? "未知"
-            : `${percent(readings.p_rand)}（${readings.p_rand_exact ? "全枚举" : "蒙特卡洛估计"}）`,
+        value: `${percent(readings.p_rand)}（${readings.p_rand_exact ? "全枚举" : "蒙特卡洛估计"}）`,
       },
     ],
   });
   return { kind: "SECTION", title: "选中候选", blocks };
 }
 
-function readingsTable(m: Measurement | null, facts: LevelFacts): ReportBlock {
-  const r = m?.readings ?? null;
+function readingsTable(m: MeasuredRecord, facts: LevelFacts): ReportBlock {
+  const r = m.readings;
   const v = (value: number | null | undefined, digits?: number) =>
     value === null || value === undefined ? "未知" : digits === undefined ? value : round(value, digits);
   const probability = (value: number | null | undefined) => (value == null ? "未知" : percent(value));
@@ -358,29 +333,29 @@ function readingsTable(m: Measurement | null, facts: LevelFacts): ReportBlock {
       { key: "value", label: "值" },
     ],
     rows: [
-      { group: "模拟", reading: "L1 胜率", value: r === null ? "未知" : rate(r.l1) },
-      { group: "模拟", reading: "L3 胜率", value: m?.deep == null ? "未深测" : rate(m.deep.l3) },
+      { group: "模拟", reading: "L1 胜率", value: rate(r.l1) },
+      { group: "模拟", reading: "L3 胜率", value: m.deep === null ? "未深测" : rate(m.deep.l3) },
       {
         group: "模拟",
         reading: "信息代价",
         value:
-          m?.deep == null
+          m.deep === null
             ? "未深测"
             : `${round((m.deep.l3_full.wins / m.deep.l3_full.games - m.deep.l3.wins / m.deep.l3.games) * 100)} 个百分点`,
       },
-      { group: "错误成本", reading: "致命率", value: probability(r?.fatal_share) },
+      { group: "错误成本", reading: "致命率", value: probability(r.fatal_share) },
       {
         group: "错误成本",
         reading: "陷阱深度（中位 / 最大）",
         value:
-          r?.trap_depth != null
+          r.trap_depth !== null
             ? `${r.trap_depth} / ${r.trap_depth_max}`
-            : r !== null && r.fatal_share === 0
+            : r.fatal_share === 0
               ? "没有致命发车"
               : "未知",
       },
-      { group: "结构", reading: "关键步数", value: v(r?.critical) },
-      { group: "结构", reading: "决策点数", value: v(r?.decisions) },
+      { group: "结构", reading: "关键步数", value: v(r.critical) },
+      { group: "结构", reading: "决策点数", value: v(r.decisions) },
       { group: "规模", reading: "车数 / 步数", value: `${facts.cars} / ${facts.steps}` },
       { group: "规模", reading: "颜色数", value: facts.colors },
       { group: "规模", reading: "座位上下限", value: `${facts.min_seats}–${facts.max_seats}` },
@@ -478,7 +453,7 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
         precise:
           m?.readings == null
             ? "—"
-            : `${rate(m.readings.l2)} / ${rank?.precise == null ? "未参加排序" : round(rank.precise.loss, 4)}`,
+            : `${rate(m.readings.l2)} / ${rank === undefined ? "未参加排序" : round(rank.precise.loss, 4)}`,
         chosen: b.index === chosenIndex ? "是" : "",
       };
     }),

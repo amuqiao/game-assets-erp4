@@ -15,7 +15,9 @@ import {
   canonicalJson,
   decideUnreachable,
   effectiveSpecOf,
+  type MeasuredRecord,
   type Measurement,
+  missingReadings,
   preciseViolations,
   rankCandidates,
   readingAttributes,
@@ -175,9 +177,6 @@ describe("unreachable strategies (R19)", () => {
     expect(decideUnreachable("nearest", { ...input, nearest: 0.3 })).toMatchObject({
       note: expect.stringMatching(/最近候选精测 0\.3，偏难/),
     });
-    expect(decideUnreachable("nearest", { ...input, nearest: null })).toMatchObject({
-      note: expect.stringMatching(/最近候选没有精测读数/),
-    });
   });
 });
 
@@ -213,7 +212,7 @@ describe("ranking and measuring (pure)", () => {
     index: number,
     l2: number,
     info: { blind_steps?: number | null; dock_pressure?: number | null } = {},
-  ): Measurement => ({
+  ): MeasuredRecord => ({
     index,
     status: "SOLVED",
     readings: {
@@ -255,7 +254,7 @@ describe("ranking and measuring (pure)", () => {
     ]);
   });
 
-  test("hit first, then having precise readings, then loss, then index; violators and failures are left out", () => {
+  test("hit first, then precise loss, then index; violators, failures and candidates without precise readings are left out (Q10-5)", () => {
     const builds: BuildRecord[] = [
       built(0, 0),
       built(1, 0.5),
@@ -263,22 +262,26 @@ describe("ranking and measuring (pure)", () => {
       { index: 3, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 },
       built(4, 0.2),
       built(5, 0.05),
+      built(6, 0.01),
     ];
     const measurements = new Map<number, Measurement>([
       [0, measured(0, 70)], // precise miss: |0.7 − 0.95| − 0.05 = 0.2 → loss 2
       [1, measured(1, 93)], // precise hit
       [4, measured(4, 80)], // precise miss: loss 1
+      [6, { index: 6, status: "BUDGET_EXHAUSTED", readings: null, exact: false, deep: null }],
     ]);
+    // 5 was never measured and 6 has no precise readings: neither can be picked, however small its quick loss.
     const ranked = rankCandidates(builds, measurements, target, spec);
-    expect(ranked.map((r) => [r.build.index, r.hit, r.precise !== null, r.loss])).toEqual([
-      [1, true, true, 0],
-      [4, false, true, ranked[1]?.loss],
-      [0, false, true, ranked[2]?.loss],
-      [5, false, false, 0.05],
+    expect(ranked.map((r) => [r.build.index, r.hit])).toEqual([
+      [1, true],
+      [4, false],
+      [0, false],
     ]);
     const { tolerance, scale } = spec.difficulty;
-    expect(ranked[1]?.loss).toBeCloseTo((0.95 - 0.8 - tolerance) / scale, 9);
-    expect(ranked[2]?.loss).toBeCloseTo((0.95 - 0.7 - tolerance) / scale, 9);
+    expect(ranked[0]?.precise.loss).toBe(0);
+    expect(ranked[1]?.precise.loss).toBeCloseTo((0.95 - 0.8 - tolerance) / scale, 9);
+    expect(ranked[2]?.precise.loss).toBeCloseTo((0.95 - 0.7 - tolerance) / scale, 9);
+    expect(missingReadings(builds, measurements).map((b) => b.index)).toEqual([6]);
   });
 
   test("a wave measures its reached candidates, else its best one while measured readings are short", () => {
@@ -309,7 +312,6 @@ describe("ranking and measuring (pure)", () => {
     expect(attrs).not.toHaveProperty("l3_win_rate");
     const deep = readingAttributes({ ...m, deep: { l3: { wins: 20, games: 32 }, l3_full: { wins: 30, games: 32 } } });
     expect(deep).toMatchObject({ l3_win_rate: 0.625, info_gap: 0.313 });
-    expect(readingAttributes(null)).toEqual({});
   });
 
   test("precise re-check of the hard constraints (R41): blind steps and dock slack; unknown counts as broken", () => {
@@ -349,7 +351,8 @@ describe("ranking and measuring (pure)", () => {
     const measurements = new Map([[1, tight]]);
     expect(usableMeasurements(measurements, spec)).toBe(0);
     expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
-    expect(rankCandidates(builds, measurements, target, spec).map((r) => r.build.index)).toEqual([0]);
+    // The violator is out and the unmeasured one cannot be picked yet.
+    expect(rankCandidates(builds, measurements, target, spec)).toEqual([]);
   });
 });
 
@@ -771,50 +774,58 @@ describe("hits come only from measurements", () => {
     expect(l2.measured).toContain(`${wins / 100}%`);
   });
 
-  test("the report distinguishes a missing reading and partial production from their planned counts", async () => {
-    const unknown = rewrite((child, result) => {
-      if (child.callKey === "build:1")
-        return { index: 1, status: "READINGS_UNKNOWN", detail: "车位余量未知", evaluations: 1 };
-      if (child.type === "bead_bus2.level_measure")
-        return { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false };
-      return result;
-    });
+  test("partial production: fewer pickable candidates than requested emits what there is", async () => {
+    const unknown = rewrite((child, result) =>
+      child.callKey === "build:1"
+        ? { index: 1, status: "READINGS_UNKNOWN", detail: "车位余量未知", evaluations: 1 }
+        : result,
+    );
     const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { children: unknown });
     expect(run.output.items).toHaveLength(1);
-    expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
-    expect(run.output.items[0]?.attributes).not.toHaveProperty("win_rate");
     expect(sectionOf(run.output, "生成方式")[1]?.rows).toEqual(
       expect.arrayContaining([
         { category: "任务参数", label: "候选上限", value: 2 },
         { category: "实际用量", label: "已尝试候选数", value: 2 },
-        { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: 1 },
-        { category: "实际用量", label: "可用精测数（有读数且通过复核）", value: 0 },
         { category: "任务参数", label: "目标产出数", value: 2 },
         { category: "实际用量", label: "最终选中数", value: 1 },
       ]),
     );
-    const acceptance = sectionOf(run.output, "规格验收");
-    expect(acceptance[0]?.title).toBe("轻松 · easy · 无法确认");
-    const rows = acceptance[0]?.rows;
-    expect(rows).toHaveLength(3);
-    for (const row of rows) expect(row.verdict).toBe("无法确认");
-    expect(JSON.stringify(acceptance.find((block) => block.title === "测量说明"))).toContain("预算");
   });
 
-  test("disabled hard constraints are distinguished from missing measurements", async () => {
+  test("a candidate without precise readings is never picked (Q10-5); if none is left the root fails naming why", async () => {
+    const unread = rewrite((child, result) =>
+      child.type === "bead_bus2.level_measure"
+        ? { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false }
+        : result,
+    );
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unread }));
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_READINGS_UNKNOWN",
+      "2 个构造成功的候选精测都没有读数\n候选 0：精测求解预算用完，没有读数（不可挑，Q10-5）\n候选 1：精测求解预算用完，没有读数（不可挑，Q10-5）",
+    ]);
+    // Mixed with a constraint violator it is CONSTRAINT_UNMET, and each candidate says why.
+    const mixed = rewrite((child, result) =>
+      child.type === "bead_bus2.level_build" && result.index === 1
+        ? { ...result, violations: ["盲发 3 > blind_max 0"] }
+        : child.type === "bead_bus2.level_measure"
+          ? { ...result, status: "UNSOLVABLE", readings: null, exact: false }
+          : result,
+    );
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    expect([other.code, other.detail]).toEqual([
+      "BEAD_BUS2_CONSTRAINT_UNMET",
+      "2 个构造成功的候选都不可挑（违反硬约束或精测没有读数）\n候选 0：精测未找到获胜解，没有读数（不可挑，Q10-5）\n候选 1：盲发 3 > blind_max 0",
+    ]);
+  });
+
+  test("disabled hard constraints say so in the acceptance table", async () => {
     const unconstrained: SpecInput = {
       ...easy,
       structure: { ...easy.structure, blind_max: null, dock_slack_min: null },
       by_size: {},
     };
-    const unknown = rewrite((child, result) =>
-      child.type === "bead_bus2.level_measure"
-        ? { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false }
-        : result,
-    );
-    const run = await runMake({ spec: json(unconstrained), seed: 7, candidates: 1 }, cat, { children: unknown });
+    const run = await runMake({ spec: json(unconstrained), seed: 7, candidates: 1 }, cat);
     const rows = sectionOf(run.output, "规格验收")[0]?.rows;
-    expect(rows[0]).toMatchObject({ metric: "L2 普通玩家胜率（l2 v1）", verdict: "无法确认" });
     expect(rows.slice(1).map((row: { verdict: string }) => row.verdict)).toEqual(["不约束", "不约束"]);
   });
 
