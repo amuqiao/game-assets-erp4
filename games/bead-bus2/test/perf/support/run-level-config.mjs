@@ -5,9 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { createFakeContext } from "@erp4/sdk/testing";
-import { levelBuild, levelMeasure } from "../../../module.ts";
-import { computeInProcess, runMake } from "../../unit/support/make.ts";
+import { runMake } from "../../unit/support/make.ts";
 
 const gameRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const assets = resolve(gameRoot, "docs/research/assets/prompt-tuning");
@@ -29,25 +27,6 @@ function sourceHash() {
     digest.update(hash(readFileSync(resolve(gameRoot, path))));
   }
   return digest.digest("hex");
-}
-
-/**
- * Runs a child Job with its real executor and task function, like the unit-test child player, and keeps the build's
- * start ends (why each start stopped), which the Job result does not carry.
- */
-function childRunner() {
-  return async (child) => {
-    const job = child.type === "bead_bus2.level_build" ? levelBuild : levelMeasure;
-    const params = job.params.parse(child.params);
-    let startEnds = null;
-    const compute = async (task, input) => {
-      const output = await computeInProcess(task, input);
-      if (child.type === "bead_bus2.level_build") startEnds = output.startEnds ?? null;
-      return output;
-    };
-    const result = job.result.parse(await job.execute(createFakeContext({ params, compute }), params));
-    return { outcome: { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result }, startEnds };
-  };
 }
 
 function object(value, label) {
@@ -176,30 +155,50 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
     media_type: "image/png",
   };
   const children = [];
-  const play = childRunner();
   const started = performance.now();
   const cpuStarted = process.cpuUsage();
   let submitted = [];
   let output;
   let failure;
   try {
+    // 子 Job 由 runJob 按声明真实执行（串行），这里只经观察口计时、读 compute 的原始输出（startEnds）；根参数原样，不加小上限。
+    let childStarted = 0;
+    let childCpuStarted = process.cpuUsage();
+    let startEnds = null;
     const run = await runMake(params, input, {
+      smallStop: false,
       onSubmitted: (value) => {
         submitted = value;
       },
-      children: async (child) => {
-        const childStarted = performance.now();
-        const childCpuStarted = process.cpuUsage();
-        try {
-          const { outcome: result, startEnds } = await play(child);
+      observe: {
+        computed: (info) => {
+          if (info.jobType === "bead_bus2.level_build") startEnds = info.output.startEnds ?? null;
+        },
+        childStarted: () => {
+          childStarted = performance.now();
+          childCpuStarted = process.cpuUsage();
+          startEnds = null;
+        },
+        childEnded: (child, end) => {
           const childCpu = process.cpuUsage(childCpuStarted);
-          const record = {
+          const timing = {
             call_key: child.callKey,
             type: child.type,
             elapsed_ms: round(performance.now() - childStarted),
             cpu_ms: round((childCpu.user + childCpu.system) / 1000),
-            state: result.state,
           };
+          if ("error" in end) {
+            const error = end.error;
+            children.push({
+              ...timing,
+              state: "THREW",
+              code: error.code ?? error.name,
+              detail: error.detail ?? error.message,
+            });
+            return;
+          }
+          const result = end.outcome;
+          const record = { ...timing, state: result.state };
           if (result.state === "SUCCEEDED") {
             const value = result.result;
             if (child.type === "bead_bus2.level_build")
@@ -234,20 +233,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
               });
           }
           children.push(record);
-          return result;
-        } catch (error) {
-          const childCpu = process.cpuUsage(childCpuStarted);
-          children.push({
-            call_key: child.callKey,
-            type: child.type,
-            elapsed_ms: round(performance.now() - childStarted),
-            cpu_ms: round((childCpu.user + childCpu.system) / 1000),
-            state: "THREW",
-            code: error.code ?? error.name,
-            detail: error.detail ?? error.message,
-          });
-          throw error;
-        }
+        },
       },
     });
     output = run.output.items.map((item) => ({

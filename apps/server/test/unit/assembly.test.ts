@@ -12,6 +12,7 @@ import { describe, expect, test } from "vitest";
 import { type AssemblyInput, assemble, build, collect, type HostModule } from "../../host/assembly/assemble.ts";
 import { hostModule } from "../../host/assembly/host-module.ts";
 import { AssemblyError } from "../../host/assembly/problems.ts";
+import { nonStrictObjectPaths } from "../../host/assembly/strict-schema.ts";
 import { cardDraw, itemsModule, jobsModule, platform, productsOf, validGame } from "./fixtures.ts";
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -624,6 +625,53 @@ describe("parameters show game words, not keys (ADR-0011, ADR-0033)", () => {
       usual: mode.default("FAST").meta({ title: "默认模式" }),
       modes: z.array(mode).meta({ title: "多个模式" }),
     });
+    expect(() => collect(input([game]))).not.toThrow();
+  });
+});
+
+describe("Job schemas are strict (ADR-0027 §7)", () => {
+  const withJob = (type: string, patch: (job: AnyJobDeclaration) => Record<string, unknown>): GameDeclaration => {
+    const game = validGame();
+    return {
+      ...game,
+      jobs: game.jobs.map((job) => (job.type === type ? ({ ...job, ...patch(job) } as AnyJobDeclaration) : job)),
+    };
+  };
+  const titled = (schema: z.ZodType) => schema.meta({ title: "字段" });
+
+  test("a loose object in the parameters, nested or in an array, is reported with type and path", () => {
+    const game = withJob("card.draw", (job) => ({
+      params: job.params.extend({
+        loose: titled(z.object({ a: z.string() })).optional(),
+        list: titled(z.array(z.looseObject({ b: z.string() }))).optional(),
+      }),
+    }));
+    expect(problemsOf(() => collect(input([game])))).toEqual([
+      'game card-lab job "card.draw": params object at /properties/loose is not strict: write it with z.strictObject (ADR-0027 §7)',
+      'game card-lab job "card.draw": params object at /properties/list/items is not strict: write it with z.strictObject (ADR-0027 §7)',
+    ]);
+  });
+
+  test("a loose object in a result is reported; a record is fine", () => {
+    const game = withJob("card.stats", () => ({
+      result: z.strictObject({ ok: z.object({ n: z.int() }), counts: z.record(z.string(), z.int()) }),
+    }));
+    expect(problemsOf(() => collect(input([game])))).toEqual([
+      'game card-lab job "card.stats": result object at /properties/ok is not strict: write it with z.strictObject (ADR-0027 §7)',
+    ]);
+  });
+
+  test("a loose root object is reported as (root)", () => {
+    expect(nonStrictObjectPaths({ type: "object", properties: {} })).toEqual(["(root)"]);
+  });
+
+  test("strict objects and records pass", () => {
+    const game = withJob("card.draw", (job) => ({
+      params: job.params.extend({
+        nested: titled(z.strictObject({ a: z.strictObject({ b: z.string() }) })).optional(),
+        bag: titled(z.record(z.string(), z.int())).optional(),
+      }),
+    }));
     expect(() => collect(input([game]))).not.toThrow();
   });
 });

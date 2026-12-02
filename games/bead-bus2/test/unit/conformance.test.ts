@@ -28,7 +28,7 @@ import {
   VisibleLookahead,
 } from "../../src/shared/index.ts";
 import { layout, randomLevel, type TestLevel } from "./support/levels.ts";
-import { artworkInput, childPlayer, runMake } from "./support/make.ts";
+import { artworkInput, runMake } from "./support/make.ts";
 import { PRESET_SIZES, presetGrid } from "./support/presets.ts";
 
 const boardOf = (lv: TestLevel): Board => Board.of(layout(lv));
@@ -215,7 +215,7 @@ describe.each(UNREACHABLE_POLICIES.entries)("UnreachablePolicy $key", (policy) =
         config: { ...config, stop: { evaluations: 1 } },
       },
       cat,
-      { children: childPlayer({}) },
+      { smallStop: false },
     );
     expect(miss.steps).toContain("fallback");
   });

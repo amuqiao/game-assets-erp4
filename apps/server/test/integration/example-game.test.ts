@@ -1,6 +1,8 @@
 // The example game on the assembled host (PostgreSQL + MinIO): the engine launched in this process, the start-up product
 // sync, G2/G3 and Y1 over real data, and the example's plain Job submitted through the jobs service modules receive.
+import { exampleGame } from "@erp4/game-example/module";
 import { type Database, type HttpServer, runInContext } from "@erp4/platform";
+import { runJob } from "@erp4/sdk/testing";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { JobsService } from "../../host/jobs/jobs-service.ts";
@@ -56,6 +58,23 @@ test("ctx.fail ends the Job with the game's declared code", async () => {
   const done = await finished(job.id);
   expect(done.state).toBe("FAILED");
   expect(done.failure).toMatchObject({ code: "EXAMPLE_SCORES_TOO_HIGH", title: "分数合计超过上限", retryable: false });
+});
+
+// 夹具的回归测试（ADR-0027 §7）：同一个 Job、同样的参数，`runJob` 与真实引擎的结果一致——成功时是同一份结果，
+// 失败时是同一个错误码。夹具与引擎有差异时，先在这里发现。
+test("runJob and the real engine agree on the same Job and parameters", async () => {
+  const ok = { scores: [1, 2, 3] };
+  const engine = await finished((await submit(ok)).job.id);
+  expect(engine.state).toBe("SUCCEEDED");
+  const fixture = await runJob(exampleGame, "notes.tally", ok);
+  expect(fixture.result).toEqual(engine.result);
+
+  const tooHigh = { scores: Array.from({ length: 11 }, () => 1000) };
+  const failed = await finished((await submit(tooHigh)).job.id);
+  expect(failed.state).toBe("FAILED");
+  await expect(runJob(exampleGame, "notes.tally", tooHigh)).rejects.toMatchObject({
+    code: failed.failure?.code,
+  });
 });
 
 test("validation is the engine's: bad parameters are VALIDATION_FAILED with pointers under /params", async () => {

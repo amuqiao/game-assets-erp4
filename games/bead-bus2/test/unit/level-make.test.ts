@@ -2,10 +2,10 @@
 // 目标点；不判不可达）、挑选（只有精测能命中；排序键；精测复核盲发与车位余量）、每波精测与补测、一候选一个
 // `level_build` 子 Job（调用键与参数稳定）、落件（属性全表、读回自检、报告）、不可达（全部候选没命中才按策略处理，
 // nearest 跑满候选）、失败语义（规格不合法、画作不合格、全部构造失败、全部违反硬约束、子 Job 失败）。
-// 子 Job 在本进程里用真实的执行体与任务函数跑，加难上限注入小值（默认值不改）。
+// 子 Job 由 SDK 的 runJob 夹具按声明递归真实执行（真实的执行体与任务函数）；耗时只靠根参数 config.stop 的小上限控制。
 import { createHash } from "node:crypto";
 import { GameFailure, type ReportBlock } from "@erp4/sdk";
-import type { FakeSubmittedChild } from "@erp4/sdk/testing";
+import { attributeIssuesOf, type ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { levelMake, level as levelProduct } from "../../module.ts";
 import {
@@ -44,8 +44,7 @@ import {
   STREAMS,
   specPreset,
 } from "../../src/shared/index.ts";
-import { attributeProblems } from "./support/attributes.ts";
-import { artworkInput, childPlayer, contentOf, reportOf, rewrite, runMake } from "./support/make.ts";
+import { artworkInput, contentOf, reportOf, rewriting, runMake, SMALL_EVALUATIONS } from "./support/make.ts";
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
@@ -57,11 +56,8 @@ const never: SpecInput = { ...easy, key: "never", by_size: {} };
 const ONE_EVALUATION = { stop: { evaluations: 1 } } as const;
 /** A spec as Job params (JSON, mutable tuples). */
 const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
-const keysOf = (submitted: readonly FakeSubmittedChild[], type?: string) =>
+const keysOf = (submitted: readonly ChildCall[], type?: string) =>
   submitted.filter((c) => type === undefined || c.type === type).map((c) => c.callKey);
-const bytesOf = (output: { items: readonly { content: { bytes: Uint8Array }; report?: { bytes: Uint8Array } }[] }) =>
-  output.items.map((i) => [Buffer.from(i.content.bytes).toString(), Buffer.from(i.report?.bytes ?? []).toString()]);
-
 const sectionOf = (output: Parameters<typeof reportOf>[0], title: string, index = 0) => {
   const section = reportOf(output, index).blocks.find((block) => block.title === title);
   if (section?.kind !== "SECTION") throw new Error(`report section missing: ${title}`);
@@ -380,7 +376,8 @@ describe("orchestration", () => {
         config: {
           layout: { name: DEFAULT_LAYOUT, version: 1 },
           search: { name: DEFAULT_SEARCH, version: 1 },
-          stop: { evaluations: plan.evaluations, patience: DEFAULT_PATIENCE },
+          // 根参数的小上限冻结后原样交给子 Job（默认值由下面 resolveMakeConfig 的用例断言）。
+          stop: { evaluations: SMALL_EVALUATIONS, patience: DEFAULT_PATIENCE },
         },
       });
     });
@@ -396,7 +393,7 @@ describe("orchestration", () => {
     expect(run.output.items).toHaveLength(1);
     const [item] = run.output.items;
     const attributes = item?.attributes ?? {};
-    expect(attributeProblems(levelProduct, attributes)).toEqual([]);
+    expect(attributeIssuesOf(levelProduct, attributes)).toEqual([]);
     expect(
       validateLevelContent(
         item?.content.bytes as Uint8Array,
@@ -508,7 +505,7 @@ describe("orchestration", () => {
 
   test("waves of 8: ten candidates that never hit run as 8 + 2, then stop as used up", async () => {
     const run = await runMake({ spec: json(never), seed: 7, candidates: 10, config: ONE_EVALUATION }, cat, {
-      children: childPlayer({}),
+      smallStop: false,
     });
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(Array.from({ length: 10 }, (_, i) => `build:${i}`));
     expect(WAVE_SIZE).toBe(8);
@@ -543,10 +540,8 @@ describe("orchestration", () => {
     });
   });
 
-  test("the same parameters make the same bytes; without a seed the Job's own seed is used", async () => {
-    const a = await runMake({ spec: "easy", seed: 11, candidates: 2 }, cat);
-    const b = await runMake({ spec: "easy", seed: 11, candidates: 2 }, cat);
-    expect(bytesOf(b.output)).toEqual(bytesOf(a.output));
+  // 同参数同种子逐字节相同由 job-contract.test.ts 的接入测试断言；这里只测没写种子时用 Job 自己的种子。
+  test("without a seed the Job's own seed is used", async () => {
     const own = await runMake({ spec: "easy", candidates: 1 }, cat, { seed: 1234 });
     expect(own.output.items[0]?.attributes.seed).toBe(1234);
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
@@ -556,7 +551,7 @@ describe("orchestration", () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
-    let submitted: readonly FakeSubmittedChild[] = [];
+    let submitted: readonly ChildCall[] = [];
     const unsupported = {
       ...spec,
       structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [1, 1] }, mechanism_max: 0 },
@@ -573,7 +568,7 @@ describe("orchestration", () => {
 
   test("nearest when no candidate hits: all candidates run, the level is marked unreachable and missed", async () => {
     const run = await runMake({ spec: json(never), seed: 7, candidates: 3, config: ONE_EVALUATION }, cat, {
-      children: childPlayer({}),
+      smallStop: false,
     });
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
@@ -667,7 +662,7 @@ describe("make config (B2-0010 §4)", () => {
 
 describe("hits come only from measurements", () => {
   test("a measured proof of required dock slack admits the level without fabricating its minimum", async () => {
-    const children = rewrite((child, result) =>
+    const children = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? {
             ...result,
@@ -677,7 +672,7 @@ describe("hits come only from measurements", () => {
           }
         : result,
     );
-    const run = await runMake({ spec: "easy", seed: 7 }, cat, { children });
+    const run = await runMake({ spec: "easy", seed: 7 }, cat, { overrides: children });
     expect(run.submitted.find((c) => c.type === "bead_bus2.level_measure")?.params.dock_limit).toBe(3);
     const attributes = run.output.items[0]?.attributes;
     expect(attributes).toMatchObject({ spec_hit: true, win_games: 512, readings_exact: false });
@@ -751,12 +746,12 @@ describe("hits come only from measurements", () => {
   test.each([256, 384])("an interval endpoint of %i wins is accepted even with positive search loss", async (wins) => {
     // Seed 7 draws the target point 0.56: both interval endpoints are farther than ε from it.
     const regular: SpecInput = { ...specPreset("regular"), by_size: {} };
-    const endpoint = rewrite((child, result) =>
+    const endpoint = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? { ...result, readings: { ...(result.readings as object), l2: { wins, games: 512 } } }
         : result,
     );
-    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { children: endpoint });
+    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { overrides: endpoint });
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, win_rate: wins / 512 });
     const acceptance = sectionOf(run.output, "规格验收");
     expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 命中`);
@@ -777,12 +772,12 @@ describe("hits come only from measurements", () => {
     [7501, "偏易"],
   ] as const)("acceptance uses %i / 10000 before rounding the product attribute", async (wins, direction) => {
     const regular: SpecInput = { ...specPreset("regular"), by_size: {} };
-    const outside = rewrite((child, result) =>
+    const outside = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? { ...result, readings: { ...(result.readings as object), l2: { wins, games: 10000 } } }
         : result,
     );
-    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { children: outside });
+    const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { overrides: outside });
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: false,
       win_rate: Math.round((wins / 10000) * 1000) / 1000,
@@ -796,12 +791,12 @@ describe("hits come only from measurements", () => {
   });
 
   test("partial production: fewer pickable candidates than requested emits what there is", async () => {
-    const unknown = rewrite((child, result) =>
+    const unknown = rewriting((child, result) =>
       child.callKey === "build:1"
         ? { index: 1, status: "READINGS_UNKNOWN", detail: "车位余量未知", evaluations: 1 }
         : result,
     );
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { children: unknown });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { overrides: unknown });
     expect(run.output.items).toHaveLength(1);
     expect(sectionOf(run.output, "生成方式")[1]?.rows).toEqual(
       expect.arrayContaining([
@@ -814,25 +809,25 @@ describe("hits come only from measurements", () => {
   });
 
   test("a candidate without precise readings is never picked (Q10-5); if none is left the root fails naming why", async () => {
-    const unread = rewrite((child, result) =>
+    const unread = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? { ...result, status: "BUDGET_EXHAUSTED", readings: null, exact: false }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unread }));
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: unread }));
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_READINGS_UNKNOWN",
       "2 个构造成功的候选精测都没有读数\n候选 0：精测求解预算用完，没有读数（不可挑，Q10-5）\n候选 1：精测求解预算用完，没有读数（不可挑，Q10-5）",
     ]);
     // Mixed with a constraint violator it is CONSTRAINT_UNMET, and each candidate says why.
-    const mixed = rewrite((child, result) =>
+    const mixed = rewriting((child, result) =>
       child.type === "bead_bus2.level_build" && result.index === 1
         ? { ...result, violations: ["盲发 3 > blind_max 0"] }
         : child.type === "bead_bus2.level_measure"
           ? { ...result, status: "UNSOLVABLE", readings: null, exact: false }
           : result,
     );
-    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: mixed }));
     expect([other.code, other.detail]).toEqual([
       "BEAD_BUS2_CONSTRAINT_UNMET",
       "2 个构造成功的候选都不可挑（违反硬约束或精测没有读数）\n候选 0：精测未找到获胜解，没有读数（不可挑，Q10-5）\n候选 1：盲发 3 > blind_max 0",
@@ -851,14 +846,14 @@ describe("hits come only from measurements", () => {
   });
 
   test("a quick hit measured off the target is not a hit; the conclusion says the L2 win rate and which way", async () => {
-    const off = rewrite((child, result) =>
+    const off = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? { ...result, readings: { ...(result.readings as object), l2: { wins: 0, games: 512 } } }
         : child.type === "bead_bus2.level_build" && result.status === "BUILT"
           ? { ...result, loss: 0, direction: "on", reached: true }
           : result,
     );
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: off });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: off });
     // Every reached candidate of the wave was measured; none hit, so no top-up is needed (count 1).
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0", "measure:1"]);
     expect(run.output.items[0]?.attributes).toMatchObject({
@@ -875,7 +870,7 @@ describe("hits come only from measurements", () => {
 
   test("a measurement on the target is a hit: the run stops at the wave boundary with HITS", async () => {
     let target = 0;
-    const onTarget = rewrite((child, result) => {
+    const onTarget = rewriting((child, result) => {
       if (child.type === "bead_bus2.level_build") target = child.params.target as number;
       if (child.type !== "bead_bus2.level_measure") return result;
       return {
@@ -883,7 +878,7 @@ describe("hits come only from measurements", () => {
         readings: { ...(result.readings as object), l2: { wins: Math.round(target * 400), games: 400 } },
       };
     });
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 16 }, cat, { children: onTarget });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 16 }, cat, { overrides: onTarget });
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toHaveLength(8);
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: true,
@@ -923,31 +918,30 @@ describe("hits come only from measurements", () => {
 
 describe("failures", () => {
   test("a precise hard constraint violation still refuses the candidate before making a product report", async () => {
-    const violating = rewrite((child, result) =>
+    const violating = rewriting((child, result) =>
       child.type === "bead_bus2.level_measure"
         ? { ...result, readings: { ...(result.readings as object), dock_pressure: 4 } }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 1 }, cat, { children: violating }));
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 1 }, cat, { overrides: violating }));
     expect(failure.code).toBe("BEAD_BUS2_CONSTRAINT_UNMET");
     expect(failure.detail).toContain("车位压力 4 > 3（dock_slack_min 2）");
   });
 
   test("a failed build child fails the root with JOB_CHILD_FAILED naming its call key", async () => {
-    const play = childPlayer();
-    const failing = async (child: FakeSubmittedChild) =>
-      child.callKey === "build:3" ? ({ state: "FAILED", job_id: "j", code: "JOB_TIMEOUT" } as const) : play(child);
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 8 }, cat, { children: failing }));
-    expect([failure.code, failure.detail]).toEqual(["JOB_CHILD_FAILED", "build:3: JOB_TIMEOUT"]);
+    const failing = (call: ChildCall) => (call.callKey === "build:3" ? { fail: "JOB_TIMEOUT" } : undefined);
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 8 }, cat, { overrides: failing }));
+    // 与引擎一致：必需子 Job 失败，错误详情只写调用键（失败码在子 Job 自己的记录里）。
+    expect([failure.code, failure.detail]).toEqual(["JOB_CHILD_FAILED", "build:3"]);
   });
 
   test("every candidate unbuildable: BEAD_BUS2_BASE_UNBUILDABLE with each candidate's reason", async () => {
-    const unbuildable = rewrite((child, result) =>
+    const unbuildable = rewriting((child, result) =>
       child.type === "bead_bus2.level_build"
         ? { index: result.index, status: "BASE_UNBUILDABLE", detail: "第 3 步等待 6 辆", evaluations: 1 }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unbuildable }));
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: unbuildable }));
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_BASE_UNBUILDABLE",
       "2 个候选都构造失败\n候选 0：第 3 步等待 6 辆\n候选 1：第 3 步等待 6 辆",
@@ -956,36 +950,36 @@ describe("failures", () => {
 
   test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
     const reason = "第 0 个起点的基础关快档读数说不清：车位余量：D* = 3 的求解用完 20000 节点预算仍未判出可解与否";
-    const unknown = rewrite((child, result) =>
+    const unknown = rewriting((child, result) =>
       child.type === "bead_bus2.level_build"
         ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
         : result,
     );
-    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: unknown }));
+    const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: unknown }));
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_READINGS_UNKNOWN",
       `2 个候选的基础关快档读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
     ]);
     // Mixed with an unbuildable candidate it stays BASE_UNBUILDABLE.
-    const mixed = rewrite((child, result) =>
+    const mixed = rewriting((child, result) =>
       child.type === "bead_bus2.level_build"
         ? result.index === 0
           ? { index: 0, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
           : { index: result.index, status: "BASE_UNBUILDABLE", detail: "x", evaluations: 1 }
         : result,
     );
-    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { children: mixed }));
+    const other = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: mixed }));
     expect(other.code).toBe("BEAD_BUS2_BASE_UNBUILDABLE");
   });
 
   test("every built candidate breaks a hard constraint: BEAD_BUS2_CONSTRAINT_UNMET naming it", async () => {
-    const violating = rewrite((child, result) =>
+    const violating = rewriting((child, result) =>
       child.type === "bead_bus2.level_build" ? { ...result, violations: ["盲发 3 > blind_max 0"] } : result,
     );
-    let submitted: readonly FakeSubmittedChild[] = [];
+    let submitted: readonly ChildCall[] = [];
     const failure = await failureOf(
       runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, {
-        children: violating,
+        overrides: violating,
         onSubmitted: (s) => (submitted = s),
       }),
     );

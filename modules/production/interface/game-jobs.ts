@@ -23,6 +23,7 @@ import { AppError, type Tx } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
   type BatchJobDeclaration,
+  batchParams,
   type GameContext,
   type GameDeclaration,
   type OrchestrationContext as GameOrchestrationContext,
@@ -32,6 +33,7 @@ import {
   type ProductDeclaration,
   type ProductionJobDeclaration,
   type ProductionOutput,
+  productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
 import { type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
@@ -39,7 +41,7 @@ import { planEntries } from "../application/plan.ts";
 import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
 import { readInputItem } from "../application/read-input.ts";
 import { type StoredOutput, storeOutput } from "../application/store-output.ts";
-import { BATCH_RESULT, batchParams, PRODUCTION_RESULT, productionParams } from "../contract/shapes.ts";
+import { BATCH_RESULT, PRODUCTION_RESULT } from "../contract/shapes.ts";
 import { bindings, boundId, type RoleBinding } from "../domain/inputs.ts";
 import { refsIn } from "../domain/refs.ts";
 import { select } from "../domain/selection.ts";

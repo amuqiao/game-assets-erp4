@@ -1,20 +1,75 @@
-// Attribute values against the product's declaration (ADR-0023 §1): every value has its attribute's type and fits its
-// constraints; required attributes are present; an optional attribute without a value has no key (JSON null is a type
-// error, never "absent"); unknown names are refused. String lengths count code points, as SQL `char_length` does, so
-// the declared limits and the LENGTH condition measure the same thing.
-import { type Issue, issue } from "./issues.ts";
-import { type AttributeSpec, type ProductSpec, scalarTypeOf } from "./products.ts";
+// 属性值对产品声明的检查（ADR-0023 §1，ADR-0027 §7）：每个值是其属性的类型且合约束；必填属性在；没有值的可选属性没有键
+// （JSON null 是类型错误，不是「缺省」）；未知名字拒绝。字符串长度按码点计，与 SQL `char_length` 一致，声明的上限与
+// LENGTH 条件量的是同一个东西。纯函数：items 入库校验与 `@erp4/sdk/testing` 的 Job 夹具共用这一份，不各写一份。
+import type { AttributeItemType, AttributeType } from "./enums.ts";
+
+/** 检查需要的属性形状；items 的 `AttributeSpec` 与由产品声明转出的形状都满足它。 */
+export interface AttributeCheckSpec {
+  readonly name: string;
+  readonly type: AttributeType;
+  /** 仅 LIST。 */
+  readonly item_type: AttributeItemType | null;
+  readonly constraints: {
+    readonly min?: number | undefined;
+    readonly max?: number | undefined;
+    readonly min_length?: number | undefined;
+    readonly max_length?: number | undefined;
+    readonly min_items?: number | undefined;
+    readonly max_items?: number | undefined;
+  };
+  /** ENUM（或 LIST of ENUM）的取值。 */
+  readonly enum_values: readonly string[] | null;
+  readonly required: boolean;
+}
+
+export type AttributeIssueCode =
+  | "REQUIRED"
+  | "TYPE_MISMATCH"
+  | "OUT_OF_RANGE"
+  | "TOO_LONG"
+  | "TOO_SHORT"
+  | "UNKNOWN_ATTRIBUTE"
+  | "NOT_ALLOWED";
+
+export interface AttributeIssue {
+  readonly path: readonly (string | number)[];
+  readonly code: AttributeIssueCode;
+  readonly message: string;
+}
 
 export type StoredValue = string | number | boolean | readonly (string | number)[];
 
-/** Code points, not UTF-16 units. */
+export interface CheckedAttributes {
+  readonly values: Readonly<Record<string, StoredValue>>;
+  readonly issues: readonly AttributeIssue[];
+}
+
+const issue = (path: readonly (string | number)[], code: AttributeIssueCode, message: string): AttributeIssue => ({
+  path,
+  code,
+  message,
+});
+
+/** 码点数，不是 UTF-16 单元。 */
 export function textLength(value: string): number {
   let count = 0;
   for (const _ of value) count += 1;
   return count;
 }
 
-function checkScalar(attribute: AttributeSpec, value: unknown, path: readonly (string | number)[]): Issue[] {
+function scalarTypeOf(attribute: AttributeCheckSpec): AttributeItemType | "BOOLEAN" {
+  if (attribute.type === "LIST") {
+    if (attribute.item_type === null) throw new Error(`LIST attribute ${attribute.name} has no item_type`);
+    return attribute.item_type;
+  }
+  return attribute.type;
+}
+
+function checkScalar(
+  attribute: AttributeCheckSpec,
+  value: unknown,
+  path: readonly (string | number)[],
+): AttributeIssue[] {
   const type = scalarTypeOf(attribute);
   const { min, max, min_length, max_length } = attribute.constraints;
   switch (type) {
@@ -46,7 +101,7 @@ function checkScalar(attribute: AttributeSpec, value: unknown, path: readonly (s
   }
 }
 
-function checkValue(attribute: AttributeSpec, value: unknown): Issue[] {
+function checkValue(attribute: AttributeCheckSpec, value: unknown): AttributeIssue[] {
   const path = [attribute.name];
   if (attribute.type !== "LIST") return checkScalar(attribute, value, path);
   if (!Array.isArray(value)) return [issue(path, "TYPE_MISMATCH", "应为数组")];
@@ -56,14 +111,12 @@ function checkValue(attribute: AttributeSpec, value: unknown): Issue[] {
   return value.flatMap((element, index) => checkScalar(attribute, element, [attribute.name, index]));
 }
 
-export interface CheckedAttributes {
-  readonly values: Readonly<Record<string, StoredValue>>;
-  readonly issues: readonly Issue[];
-}
-
-/** Checks `input` against the product; `values` holds exactly the declared attributes that were given. */
-export function checkAttributes(product: ProductSpec, input: Readonly<Record<string, unknown>>): CheckedAttributes {
-  const issues: Issue[] = [];
+/** 按产品的属性检查 `input`；`values` 恰好是给了值的已声明属性。 */
+export function checkAttributes(
+  product: { readonly attributes: readonly AttributeCheckSpec[] },
+  input: Readonly<Record<string, unknown>>,
+): CheckedAttributes {
+  const issues: AttributeIssue[] = [];
   const values: Record<string, StoredValue> = {};
   const declared = new Map(product.attributes.map((a) => [a.name, a]));
   for (const name of Object.keys(input).sort()) {

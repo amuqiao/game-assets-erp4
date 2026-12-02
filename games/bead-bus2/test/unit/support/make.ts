@@ -1,18 +1,10 @@
-// 测试辅助：出关编排在 SDK 的编排夹具里跑（B2-0010）。预设尺寸夹具 → 画作件输入；子 Job 由 `playChild` 在本进程里执行
-// （`level_build` / `level_measure` 的 Job 执行体 + 真实的任务函数），可以改写子 Job 参数里的停止规则（小评估上限让测试
-// 快，根 Job 的参数与默认值不改）、
-// 按调用键改写结果或让它失败，模拟精测不命中、构造失败、违反硬约束与子 Job 失败。
-import type { ChildOutcome, ComputeTask, InputItem, ProductionOutput, z } from "@erp4/sdk";
-import { createFakeContext, createFakeOrchestrationContext, type FakeSubmittedChild } from "@erp4/sdk/testing";
-import { levelBuild, levelMake, levelMeasure } from "../../../module.ts";
-import {
-  artSizeByKey,
-  artworkAttributes,
-  artworkPng,
-  type LevelMakeParams,
-  PNG_MEDIA_TYPE,
-} from "../../../src/server/index.ts";
-import { buildCandidate, measureCandidate } from "../../../src/server/search/tasks.ts";
+// 测试辅助：出关编排在 `runJob` 里跑（B2-0010；ADR-0027 §7）。预设尺寸夹具 → 画作件输入；`level_build` /
+// `level_measure` 子 Job 由夹具按声明递归真实执行（真实的任务函数、检查点纯 JSON、子结果经 jsonb），这里不再自带一份。
+// 要控制耗时只用根 Job 的公开参数 `config.stop`（夹具不提供改写子 Job 参数的口子）。
+import type { InputItem, ProductionOutput, z } from "@erp4/sdk";
+import { type ChildCall, type ChildOverrides, type RunJobOptions, runProduction } from "@erp4/sdk/testing";
+import { beadBus2Game, type levelMake } from "../../../module.ts";
+import { artSizeByKey, artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
 import type { SizeKey } from "../../../src/shared/index.ts";
 import { presetGrid } from "./presets.ts";
 
@@ -29,88 +21,57 @@ export function artworkInput(size: SizeKey, title = presetGrid(size).name): Inpu
   };
 }
 
-const TASKS: Record<string, (input: never) => unknown> = { buildCandidate, measureCandidate };
+/** 小上限：每个候选 40 次评估，写进根参数 `config.stop.evaluations`（默认取难度模型，测试里太慢）。 */
+export const SMALL_EVALUATIONS = 40;
 
-/** 在本进程里按任务的 `export` 调真实的任务函数。 */
-export async function computeInProcess(task: ComputeTask<unknown, unknown>, input: unknown): Promise<unknown> {
-  const run = TASKS[task.export];
-  if (run === undefined) throw new Error(`no task function ${task.export}`);
-  return run(input as never);
-}
-
-/** 小上限：每个候选 40 次评估（测试用；默认取难度模型）。 */
-export const SMALL_STOP = { evaluations: 40 } as const;
-
-/** 执行一个子 Job（真实的叶子执行体）；`stop` 改写 `level_build` 参数里生效配置的停止规则。 */
-export function childPlayer(stop: { readonly evaluations?: number; readonly patience?: number } = SMALL_STOP) {
-  return async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
-    const job =
-      child.type === "bead_bus2.level_build"
-        ? levelBuild
-        : child.type === "bead_bus2.level_measure"
-          ? levelMeasure
-          : null;
-    if (job === null || job.kind !== "PLAIN" || job.execution !== "LEAF")
-      throw new Error(`unexpected child ${child.type}`);
-    const config = child.params.config as { stop: object } | undefined;
-    const raw =
-      child.type === "bead_bus2.level_build" && config !== undefined
-        ? { ...child.params, config: { ...config, stop: { ...config.stop, ...stop } } }
-        : child.params;
-    const params = job.params.parse(raw);
-    const ctx = createFakeContext({ params, compute: computeInProcess });
-    const result = await job.execute(ctx as never, params as never);
-    return { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result: job.result.parse(result) };
-  };
-}
-
-/** 子 Job 照常执行后改写结果。 */
-export const rewrite =
-  (
-    edit: (child: FakeSubmittedChild, result: Record<string, unknown>) => Record<string, unknown>,
-    play = childPlayer(),
-  ) =>
-  async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
-    const outcome = await play(child);
-    if (outcome.state !== "SUCCEEDED") return outcome;
-    return { ...outcome, result: edit(child, structuredClone(outcome.result) as Record<string, unknown>) };
-  };
+/** 子 Job 照常执行后改写结果；`edit` 读得到子 Job 的调用（类型、参数、调用键），改不了它的参数。 */
+export const rewriting =
+  (edit: (call: ChildCall, result: Record<string, unknown>) => Record<string, unknown>): ChildOverrides =>
+  () => ({ rewrite: (result, call) => edit(call, result as Record<string, unknown>) });
 
 export interface MakeRun {
   readonly output: ProductionOutput;
   readonly steps: readonly string[];
-  readonly submitted: readonly FakeSubmittedChild[];
+  readonly submitted: readonly ChildCall[];
   readonly progress: readonly { done: number; total: number }[];
 }
 
+type MakeParams = Omit<z.input<(typeof levelMake)["params"]>, "artwork">;
+
 /**
- * 在编排夹具里跑出关；`children` 默认真实执行（小上限）。失败时抛出的 `GameFailure` 原样冒出；步骤结果像检查点一样
- * 经过 JSON；`submitted` 在失败时从 `onSubmitted` 拿。
+ * 在 `runJob` 里跑出关。默认把 `config.stop.evaluations` 设为小上限（`smallStop: false` 用根参数原样）；失败时抛出的
+ * `GameFailure` 原样冒出；`onSubmitted` 在失败时也能拿到已提交的子 Job。
  */
 export async function runMake(
-  raw: Omit<z.input<typeof LevelMakeParams>, "artwork">,
+  raw: MakeParams,
   art: InputItem,
   options: {
-    readonly children?: (child: FakeSubmittedChild) => ChildOutcome | Promise<ChildOutcome>;
+    readonly overrides?: ChildOverrides;
     readonly seed?: number;
-    readonly onSubmitted?: (submitted: readonly FakeSubmittedChild[]) => void;
+    readonly smallStop?: boolean;
+    readonly onSubmitted?: (submitted: readonly ChildCall[]) => void;
+    /** 观察口（计时、读 compute 的原始输出）；只观察。 */
+    readonly observe?: Omit<NonNullable<RunJobOptions["observe"]>, "submitted">;
   } = {},
 ): Promise<MakeRun> {
-  if (levelMake.kind !== "PRODUCTION" || levelMake.execution !== "ORCHESTRATED") throw new Error("level_make");
-  const params = levelMake.params.parse({ ...raw, artwork: art.item_id });
-  const ctx = createFakeOrchestrationContext({
-    params,
-    inputs: { artwork: [art] },
-    ...(options.seed === undefined ? {} : { seed: options.seed }),
-    children: options.children ?? childPlayer(),
-  });
-  const step = ctx.step.bind(ctx);
-  ctx.step = async (name, work) => step(name, async () => JSON.parse(JSON.stringify(await work())));
+  const config = raw.config as { stop?: { evaluations?: number } } | undefined;
+  const small = options.smallStop !== false && config?.stop?.evaluations === undefined;
+  const params = {
+    ...raw,
+    artwork: art.item_id,
+    ...(small ? { config: { ...config, stop: { ...config?.stop, evaluations: SMALL_EVALUATIONS } } } : {}),
+  };
+  const submitted: ChildCall[] = [];
   try {
-    const output = await levelMake.run(ctx, params as never);
-    return { output, steps: ctx.steps, submitted: ctx.submitted, progress: ctx.progressCalls };
+    const run = await runProduction(beadBus2Game, "bead_bus2.level_make", params, {
+      inputs: { artwork: [art] },
+      ...(options.seed === undefined ? {} : { seed: options.seed }),
+      ...(options.overrides === undefined ? {} : { overrides: options.overrides }),
+      observe: { ...options.observe, submitted: (call) => submitted.push(call) },
+    });
+    return { output: run.output, steps: run.steps, submitted: run.submitted, progress: run.progress };
   } finally {
-    options.onSubmitted?.(ctx.submitted);
+    options.onSubmitted?.(submitted);
   }
 }
 

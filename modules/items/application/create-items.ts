@@ -2,9 +2,10 @@
 // service, or an import. Lock order is fixed — the ladder row FOR SHARE, then the item and source rows, then the
 // ledger rows — so a creation never commits with the grade of rules being replaced, and a reclaim of a file either
 // finishes before (the creation fails with ITEM_CONTENT_MISSING) or never sees the file unreferenced.
+
 import { AppError, type Audit, newId, type Tx } from "@erp4/platform";
+import { checkAttributes } from "@erp4/sdk";
 import type { CreateItemsInput, NewItem } from "../contract/index.ts";
-import { checkAttributes } from "../domain/attributes.ts";
 import { type Issue, issue, under } from "../domain/issues.ts";
 import type { Catalog, ProductSpec } from "../domain/products.ts";
 import { checkSources, type StoredLink } from "../domain/sources.ts";

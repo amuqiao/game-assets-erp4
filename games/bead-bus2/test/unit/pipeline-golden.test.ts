@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { InputItem } from "@erp4/sdk";
-import type { FakeSubmittedChild } from "@erp4/sdk/testing";
+import type { ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { admitLevel, canonicalJson, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
 import {
@@ -29,7 +29,7 @@ import {
   STREAMS,
   specPreset,
 } from "../../src/shared/index.ts";
-import { childPlayer, contentOf, runMake } from "./support/make.ts";
+import { contentOf, runMake } from "./support/make.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 16);
@@ -393,10 +393,9 @@ const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
 
 describe("level_make golden output (offline)", () => {
   test("9 candidates over two waves, count 2", { timeout: 60_000 }, async () => {
-    let submitted: readonly FakeSubmittedChild[] = [];
+    let submitted: readonly ChildCall[] = [];
     const builds: unknown[] = [];
     const measurements: unknown[] = [];
-    const play = childPlayer({});
     const run = await runMake(
       { spec: "hard", seed: 4242, candidates: 9, count: 2, config: { stop: { evaluations: 10 } } },
       testsetArtwork(ARTWORKS.s24x28),
@@ -404,11 +403,12 @@ describe("level_make golden output (offline)", () => {
         onSubmitted: (value) => {
           submitted = value;
         },
-        children: async (child) => {
-          const outcome = await play(child);
-          if (outcome.state === "SUCCEEDED")
-            (child.type === "bead_bus2.level_build" ? builds : measurements).push(outcome.result);
-          return outcome;
+        smallStop: false,
+        observe: {
+          childEnded: (child, end) => {
+            if ("outcome" in end && end.outcome.state === "SUCCEEDED")
+              (child.type === "bead_bus2.level_build" ? builds : measurements).push(end.outcome.result);
+          },
         },
       },
     );

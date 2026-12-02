@@ -9,6 +9,15 @@ export type {
   AttributeValues,
   EnumValue,
 } from "./attributes.ts";
+export {
+  type AttributeCheckSpec,
+  type AttributeIssue,
+  type AttributeIssueCode,
+  type CheckedAttributes,
+  checkAttributes,
+  type StoredValue,
+  textLength,
+} from "./check-attributes.ts";
 export { choice } from "./choice.ts";
 export {
   type ChildOutcome,
@@ -81,6 +90,7 @@ export {
   type RankedCandidate,
   type ScheduleDeclaration,
 } from "./operators.ts";
+export { batchParams, productionParams } from "./platform-params.ts";
 export {
   type Condition,
   type ContentValidator,

@@ -4,11 +4,10 @@
 // unknown or the breaker refused it.
 import type { AnyJobType, OrchestrationContext } from "@erp4/jobs";
 import { createErrorRegistry, PLATFORM_ERRORS } from "@erp4/platform";
-import { defineGame, defineJob, defineProduct, type GameDeclaration, itemRef, z } from "@erp4/sdk";
+import { defineGame, defineJob, defineProduct, type GameDeclaration, itemRef, productionParams, z } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { planEntries } from "../../application/plan.ts";
 import type { ProductionDeps } from "../../application/ports.ts";
-import { productionParams } from "../../contract/shapes.ts";
 import { gameJobTypes } from "../../interface/game-jobs.ts";
 
 const card = defineProduct({

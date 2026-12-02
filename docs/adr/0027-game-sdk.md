@@ -112,7 +112,8 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | 平台类型的子 Job（`images.generate`、`texts.generate`）与 PRODUCTION 子 Job | 平台模块 | 测试按类型给出替身（结果与证据字节），缺替身即失败 |
 | 必需子 Job 失败结束本次尝试 | `children.ts` | 抛 `JOB_CHILD_FAILED` |
 
-- 不模拟：截止时间、关树与取消、叶子按 `retry.on` 自动重试、`JOB_CHILD_MISMATCH`、批量选交、建件与排序。这些由引擎与平台模块自己的测试和游戏 harness 覆盖。
+- 不模拟：截止时间、关树与取消、叶子按 `retry.on` 自动重试、`JOB_CHILD_MISMATCH`、批量选交、建件与排序。这些由引擎与平台模块自己的测试和游戏 harness 覆盖子 Job 在 `awaitChildren` 时才执行（引擎里提交即开跑），未被等待的子 Job 夹具不执行；jsonb 对整数样键（`"1"`、`"10"`）的排序不还原。
+- 只读观察口 `observe`（子 Job 提交、开始、结束，`compute` 的原始输出）：供计时与读取中间输出的测试使用，不改变执行。
 - 测试可按调用键改写子 Job 的结果或让它失败（模拟不命中、失败）；不提供改写子 Job 参数的口子（与引擎不同形）——要控制耗时用 Job 自己的公开参数（如 `level_make` 的 `config.stop`）。
 - 产出件的属性检查：items 的属性检查是只依赖产品声明的纯函数，下沉到 SDK，items 与夹具共用一份；bead-bus2 自写的同口径检查删除。
 - 对照测试：平台在 `apps/server/test/integration/example-game.test.ts` 加一例，用 example 的同一 Job 与参数，比较 `runJob` 与真实引擎的结果；这是夹具的回归测试。

@@ -240,6 +240,13 @@ test("dev new-game on the real template leaves no example Job type behind", asyn
     ]);
     expect(module).toContain('child_types: ["images.generate"]');
     expect(module).toContain('entry_type: "space_cats.art_draw"');
+    // 接入测试（ADR-0027 §7）随模板复制：游戏变量与 Job 类型（用例、替身键）跟着改名，平台类型不动。
+    const contract = await readFile(join(dir, "test", "unit", "job-contract.test.ts"), "utf8");
+    expect(contract).toContain('import { spaceCatsGame } from "../../module.ts";');
+    expect(contract).toContain("describeJobContract(spaceCatsGame, [");
+    expect(contract).toContain('type: "space_cats.notes_write"');
+    expect(contract).toContain('stubs: { "space_cats.notes_write": noteWritten }');
+    expect(contract).toContain('"images.generate": images');
     const old = /(?<![\w.])(notes\.(write|compose|collect|make|batch|tally)|arts?\.(draw|pick))(?!\w)/;
     const entries = await readdir(dir, { recursive: true, withFileTypes: true });
     for (const entry of entries.filter((e) => e.isFile())) {

@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
+import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artGenerate, artSelect, artwork, beadBus2Game, theme, themeRecord } from "../../module.ts";
 import {
@@ -17,7 +18,6 @@ import {
   validateArtworkContent,
   validateThemeContent,
 } from "../../src/server/index.ts";
-import { attributeProblems } from "./support/attributes.ts";
 import { donut, gradient, snowman, tiny } from "./support/images.ts";
 import { evidence, failed, runLeaf, runOrchestrated, succeeded, themeInput } from "./support/jobs.ts";
 
@@ -50,7 +50,7 @@ describe("theme", () => {
       bytes: bytesOf('{"title":"红苹果","subject_en":"a red apple","style_hint":"cute"}'),
       media_type: "application/json",
     });
-    expect(attributeProblems(theme, item?.attributes ?? {})).toEqual([]);
+    expect(attributeIssuesOf(theme, item?.attributes ?? {})).toEqual([]);
     expect(theme.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     const plain = (await runLeaf(themeRecord, { title: "小鸡", subject_en: "a chick" })).items[0];
     expect(plain?.attributes).toEqual({ title: "小鸡", subject_en: "a chick" });
@@ -144,7 +144,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(item?.attributes).toMatchObject({ prompt_strategy: "template", prompt_version: 1 });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
     expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
-    expect(attributeProblems(artwork, item?.attributes ?? {})).toEqual([]);
+    expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     expect(item?.content.media_type).toBe("image/png");
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(item?.report?.media_type).toBe(REPORT_MEDIA_TYPE);

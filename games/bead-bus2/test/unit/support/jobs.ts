@@ -1,12 +1,8 @@
-// 测试辅助：在 SDK 的假上下文里跑游戏的叶子与编排 Job（参数先按声明解析；编排步骤的结果像检查点一样经过 JSON）。
-import type { AttributeValues, ChildOutcome, Evidence, GameContext, InputItem, ProductionOutput, z } from "@erp4/sdk";
-import {
-  createFakeContext,
-  createFakeOrchestrationContext,
-  type FakeContextOptions,
-  type FakeOrchestrationOptions,
-} from "@erp4/sdk/testing";
-import type { beadBus2Game } from "../../../module.ts";
+// 测试辅助：经 `runJob` 跑游戏的叶子与编排 Job（与引擎同形：参数解析两次、检查点纯 JSON 等，ADR-0027 §7）。画作与主题
+// 的 Job 提交的是平台类型子 Job（`images.generate`、`texts.generate`）：按调用键给结果，由替身回答。
+import type { AttributeValues, ChildOutcome, Evidence, InputItem } from "@erp4/sdk";
+import { type ChildCall, type RunJobOptions, runProduction, type StubOutcome } from "@erp4/sdk/testing";
+import { beadBus2Game } from "../../../module.ts";
 
 type Job = (typeof beadBus2Game.jobs)[number];
 
@@ -32,31 +28,39 @@ export function themeInput(fields: AttributeValues = { title: "雪人", subject_
   };
 }
 
-function withRefs(rawParams: unknown, inputs: FakeContextOptions<unknown>["inputs"]): unknown {
+/** 参数里的件引用（角色名 = 参数名）由给定的输入件补上，调用方不用写两遍。 */
+function withRefs(rawParams: unknown, inputs: RunJobOptions["inputs"]): unknown {
   const refs = Object.fromEntries(Object.entries(inputs ?? {}).map(([role, items]) => [role, items[0]?.item_id]));
   return { ...refs, ...(rawParams as Record<string, unknown>) };
 }
 
-export async function runLeaf(
-  job: Job,
-  rawParams: unknown,
-  options: Omit<FakeContextOptions<unknown>, "params"> = {},
-): Promise<ProductionOutput> {
+export async function runLeaf(job: Job, rawParams: unknown, options: RunJobOptions = {}) {
   if (job.kind !== "PRODUCTION" || job.execution !== "LEAF") throw new Error(`${job.type} is not a leaf production`);
-  const params = job.params.parse(withRefs(rawParams, options.inputs)) as z.output<typeof job.params>;
-  return job.execute(createFakeContext({ ...options, params }) as GameContext<typeof params>, params);
+  return (await runProduction(beadBus2Game, job.type, withRefs(rawParams, options.inputs), options)).output;
 }
+
+/** 平台子 Job 的结局，按调用键给（或给函数按调用决定）：成功给 `result`，失败给错误码。 */
+type Children = Readonly<Record<string, ChildOutcome>> | ((call: ChildCall) => ChildOutcome | Promise<ChildOutcome>);
+
+const platformStub =
+  (children: Children) =>
+  async (call: ChildCall): Promise<StubOutcome> => {
+    const outcome = typeof children === "function" ? await children(call) : children[call.callKey];
+    if (outcome === undefined) throw new Error(`no outcome given for child ${call.callKey}`);
+    return outcome.state === "SUCCEEDED" ? { result: outcome.result } : { failed: outcome.code };
+  };
 
 export async function runOrchestrated(
   job: Job,
   rawParams: unknown,
-  options: Omit<FakeOrchestrationOptions<unknown>, "params"> = {},
+  options: Omit<RunJobOptions, "stubs"> & { readonly children?: Children } = {},
 ) {
   if (job.kind !== "PRODUCTION" || job.execution !== "ORCHESTRATED") throw new Error(`${job.type} is not orchestrated`);
-  const params = job.params.parse(withRefs(rawParams, options.inputs)) as z.output<typeof job.params>;
-  const ctx = createFakeOrchestrationContext({ ...options, params });
-  const step = ctx.step.bind(ctx);
-  ctx.step = async (name, work) => step(name, async () => JSON.parse(JSON.stringify(await work())));
-  const output = await job.run(ctx, params);
-  return { output, steps: ctx.steps, submitted: ctx.submitted };
+  const { children, ...rest } = options;
+  const stub = platformStub(children ?? {});
+  const run = await runProduction(beadBus2Game, job.type, withRefs(rawParams, options.inputs), {
+    ...rest,
+    stubs: { "images.generate": stub, "texts.generate": stub },
+  });
+  return { output: run.output, steps: run.steps, submitted: run.submitted };
 }
