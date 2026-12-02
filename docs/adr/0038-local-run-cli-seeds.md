@@ -1,50 +1,117 @@
-# ADR-0038：本机运行、CLI 与种子
+# ADR-0038：本机运行、入口命令、CLI 与种子
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-1「入口与运行」改写（三层入口与边界、`run.sh` 就绪与退出码、CLI 收口、唯一命令索引）
 - 日期：2026-11-28
 
 ## 背景
 
 ERP3：前后端本机运行（PM2），PostgreSQL 与对象存储用 Docker Compose，仓库根 `./run.sh` 统一管理；开发库可随时清空，需要数据写种子脚本；CLI 供用户与 AI 编码助手调用（「方便我跟 agent 沟通」）。
 
+M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回时 api 还没监听；`status` 只看端口，`重启 80 次` 分不清是正常重载还是崩溃循环；改 `.env` 后 `./run.sh restart` 读不到新值（要手敲 `pm2 restart … --update-env`）；`logs` 看不到试玩器构建进程；`verify`、`test` 在 `run.sh` 与 `pnpm` 各有一份；CLI 的 `erp4 api` 发不了请求体，提交 Job、批量清除回收站只能手写 curl 与请求头，等 Job 结束只能手写轮询；本 ADR 写的 `erp4 jobs …`、`items …`、`albums …` 命令从未实现。Kiln（fastapi-lite2）的可借鉴之处：入口按「谁调用、做什么」分层，唯一命令索引并由测试核对，退出码约定，`status` 报就绪。
+
 ## 决定
 
-### 1. 本机运行
+### 1. 三层入口（判据：调用方 × 运行时）
 
-- Docker Compose：PostgreSQL、MinIO。
-- 本机进程：api、worker、web（Vite dev server，只监听 localhost），由 PM2 管理（配置 `ecosystem.config.cjs`）；另有每个游戏试玩器的 `vite build --watch`，改试玩器代码后构建产物自动更新（ADR-0029 §1，agent 裁决，M4）。
-- 试玩器构建（agent 裁决，M4）：`pnpm players:build` 构建全部游戏的试玩器；`./run.sh up` 与 `pnpm verify:full` 都先执行它；声明了试玩器却缺构建产物、或构建产物落后于源码（源码哈希清单不一致，ADR-0029 §1）时 api 启动失败并提示该命令（后者 agent 裁决，M4 审查）。
-- worker 停机（agent 裁决，M4 审查）：worker 先拒绝新的生图发送，再等在途发送清空，等待上限 = 供应商请求超时（ADR-0019 §3）；`ecosystem.config.cjs` 里 worker 的 `kill_timeout` 大于这个上限，不让 PM2 在等待期间强杀；在途发送清空后才关引擎（不再传 `workflowCompletionTimeoutMS`）。
-- `./run.sh`：`up`（起容器、迁移、起进程）、`down`、`status`（进程、端口、就绪状态、地址）、`restart [进程]`、`logs [进程]`、`migrate`、`seed`、`reset`（清空开发库并重建，需确认）、`verify`、`test`；`-h` 看全部。
-- 端口：web 5400、api 5401（试玩网关路由也挂在这里）、局域网试玩监听 5402（可选，ADR-0029）；与 ERP3 错开，可同时运行。
+| 入口 | 管什么 | 不管什么 |
+| --- | --- | --- |
+| `./run.sh <动作>` | 本机环境的生命周期：容器、迁移、进程、日志、种子、清库 | 检查与测试（归 `pnpm`）、业务操作（归 CLI） |
+| `pnpm <脚本>` | 质量与生成：lint、格式、类型、依赖规则、各层测试、验收、合同导出、试玩器构建、迁移生成 | 起停进程 |
+| `pnpm erp4 <命令>`（CLI，`apps/cli`） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令 | 起停进程、跑测试 |
 
-### 2. CLI（`apps/cli`）
+- 一个动作只有一个入口；新增命令先判归哪层，再写进命令索引（§5）。
+- 游戏专属工具（性能对比、调研脚本）写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用；平台入口不登记游戏特例。
+- **退出码**（三层一致）：`0` 完成；`1` 步骤或检查失败（含 Job 以失败结束、等待超时）；`2` 用法错误或被拒绝（未知命令或参数、缺必填项、二次确认不符）。用户可见的提示用中文。
 
-- 只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）；写请求带 `X-Client: CLI`。
-- 命令：`erp4 api <operation_id> [--json]`（按 OpenAPI 调任意接口）、`erp4 jobs submit|get|wait|retry|cancel`、`erp4 items search|get|download`、`erp4 albums export`、`erp4 openapi`（打印合同，供 AI 助手发现接口）。
-- 开发命令 `erp4 dev …`：`seed`（种子数据）、`clear-items --game <游戏> --product <产品> --confirm <产品>`（原型期清空；`--confirm` 再输入一遍产品 id 作二次确认，缺了 CLI 直接报用法错误，不发请求）、`new-game <id>`（脚手架）。
-- `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空（agent 裁决，M5）。D1 在离线导出 OpenAPI 时一律包含（合同稳定、累计比对可查），运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
-- `new-game <id>` 在 M5 实现（agent 裁决，M5）：它改的是仓库文件（复制 `games/example` 并改名，见 ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。
-  - Job 类型改名（agent 裁决，B2）：Job 类型名全 host 唯一（引擎与装配都会拒绝重名），只替换 `example` 拼写时新游戏的骨架带着 `notes.write`、`art.draw` 等原名，原样登记会与 example 撞名、装配失败。因此脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`、`space_cats.arts_draw`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。命名空间取游戏 id 而不是保留模板的多个命名空间：一个游戏一个命名空间，`art.draw` 与 `arts.draw` 也不会合并撞名。打印的接入步骤写明新命名空间，提示按游戏自己的命名改写。
-- 输出默认人读，`--json` 机读。
+### 2. 本机运行（`./run.sh`）
 
-### 3. 种子
+- Docker Compose：PostgreSQL、MinIO。本机进程由 PM2 管理（`ecosystem.config.cjs`）：`api`、`worker`、`web`（Vite dev server，只监听 localhost）、`players`（各游戏试玩器的 `players:build --watch`，改试玩器代码后产物自动更新，ADR-0029 §1）。
+- 试玩器构建：`pnpm players:build` 构建全部游戏的试玩器；`./run.sh up` 与 `pnpm verify:full` 都先执行它；声明了试玩器却缺产物、或产物落后于源码（源码哈希清单不一致）时 api 启动失败并提示该命令。
+- worker 停机：worker 先拒绝新的生图发送，再等在途发送清空，等待上限 = 供应商请求超时（ADR-0019 §3）；`ecosystem.config.cjs` 里 worker 的 `kill_timeout` 大于这个上限；在途发送清空后才关引擎。
+- 动作：
+
+| 动作 | 做什么 |
+| --- | --- |
+| `up` | 校验 `.env` 存在 → 起容器并等健康 → 迁移 → 构建试玩器 → 启动或重载全部进程（带新环境变量，§2.2）→ **等就绪**（§2.1），超时以 `1` 退出并打印未就绪项对应进程的最近日志 → 打印 `status` |
+| `down` | 停止全部进程与容器（数据卷保留） |
+| `status` | 容器；进程（PM2 状态、本次运行时长、最近退出码）；端口；就绪（§2.1 的各项）；访问地址 |
+| `restart [进程]…` | 重启进程（不传则全部），一律带新环境变量（改 `.env` 后直接用它） |
+| `logs [进程]…` | 最近 100 行日志（不传则全部，含 `players`） |
+| `migrate` / `seed` | 执行迁移 / 写入种子（§4；`seed` 只转发到 `pnpm erp4 dev seed`，是「一个动作一个入口」的允许例外：环境准备者常用它） |
+| `reset` | 清空开发库与对象存储并重建，需输入 `yes` 确认（不符以 `2` 退出） |
+| `-h` / `--help` / `help` | 中文帮助；无参数时打印帮助并以 `2` 退出 |
+
+- 进程名取值 `api`、`worker`、`web`、`players`，其他值以 `2` 退出。
+- 端口：web 5400、api 5401（试玩网关路由也挂在这里）、局域网试玩 5402（可选，ADR-0029）；与 ERP3 错开，可同时运行。
+
+#### 2.1 就绪
+
+- 就绪 = `GET /api/system-status`（Y1）返回 200、`database.status = UP`、`object_storage.status = UP`、`worker.status = UP`。不新增接口。
+- 口径只实现一份：`erp4 status --json`（§3）。`run.sh up` 的轮询与 `run.sh status` 都调用它，不在 shell 里再解析一遍。连接被拒、非 200、响应不是 JSON 都算「api 未响应」（未就绪），不中止轮询。
+- `up` 每秒探测一次，上限 90 秒（首次启动要编译与迁移）；任一项不 `UP` 即视为未就绪；此外 worker 的 `last_heartbeat_at` 必须不早于本次 `up` 开始的时间（Y1 认 3 分钟内的心跳为 UP，重载后旧心跳会让启动失败的新 worker 被误判为就绪；worker 启动即写一次心跳）。`erp4 status` 为此接受 `--since <ISO 时间>`。超时时列出未就绪的项。
+- `status` 只探测一次，逐项列出（数据库含迁移版本、对象存储、worker 最近心跳、局域网试玩网关）。`run.sh status` 本身总以 `0` 退出（它是查看，不是检查）。
+- 崩溃循环：`ecosystem.config.cjs` 设 `min_uptime: 10s`、`max_restarts: 5`，运行不满 10 秒就退出的进程重启 5 次后转为 `errored` 并停下；`status` 显示 PM2 状态、本次运行时长、最近退出码。不显示 `restart_time`（累计值，含 `up` 的正常重载）与 `unstable_restarts`（PM2 7 在重载与转为 `errored` 时清零，看不出崩溃循环）。
+
+#### 2.2 环境变量
+
+- `.env` 是 api、worker、web 配置的唯一来源：`.env` 里的键以文件为准，不被调用者 shell 里导出的同名变量盖掉。`up` 与 `restart` 一律让进程读到当前 `.env`（不再需要手敲 `pm2 restart … --update-env`）。
+- 实现须先在本机复现「改 `.env` 后重启读不到新值」的根因（PM2 保存的环境快照、`node --env-file` 不覆盖已存在的变量），按根因选择机制，并用一次「改值 → `./run.sh restart` → 读到新值」的手工验证写进交付说明。
+- `players`（试玩器 watch）不做首次全量构建：`up` 已构建；watch 首次构建会清空产物目录，与 api 启动时的产物校验竞态。
+
+### 3. CLI（`apps/cli`）
+
+- 只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）；每个请求带 `X-Request-Id`，写请求带 `X-Client: CLI`；api 地址取环境变量 `ERP4_API_URL`。本机用 `pnpm erp4 …`（读 `.env`）。
+- 命令：
+
+| 命令 | 做什么 |
+| --- | --- |
+| `erp4 openapi` | 打印 api 的 OpenAPI 合同（AI 助手借此发现接口） |
+| `erp4 api <operationId> [--param 名=值]... [--body <JSON 文本 \| @文件 \| ->] [--json]` | 按合同调任意接口；参数按合同校验（路径、查询、头；头参数名大小写不敏感，`--param If-Match=…` 与合同的 `if-match` 等同）；`--body` 作请求体，先解析为 JSON（解析失败以 `2` 退出）；`-` 读标准输入，标准输入是终端时以 `2` 退出；`Content-Type` 取合同里该操作 `requestBody.content` 声明的媒体类型（如 `application/merge-patch+json`），声明了多个时以 `2` 退出；合同声明了必填请求体而没给、或没声明请求体却给了，都以 `2` 退出 |
+| `erp4 job wait <游戏> <job_id> [--timeout <秒>] [--json]` | 轮询 J4 的 `state` 直到终态（取合同的终态集合 `SUCCEEDED`、`FAILED`、`CANCELED`，代码里引用合同类型，不手写字符串）；`SUCCEEDED` 退出 `0`，其余与超时（默认 600 秒）退出 `1`；人读输出写状态、耗时、产出与失败原因 |
+| `erp4 status [--since <ISO 时间>] [--json]` | 读 Y1，逐项打印就绪（§2.1 的唯一实现）；全部 `UP`（局域网试玩网关可为 `DISABLED`）且满足 `--since` 的心跳条件时退出 `0`，否则 `1`；api 未响应也以 `1` 退出并写「api 未响应」，不打印堆栈 |
+| `erp4 dev seed [游戏]...` | 种子（§4） |
+| `erp4 dev clear-items --game <游戏> --product <产品> --confirm <产品>` | 原型期清空某产品的全部件（见下） |
+| `erp4 dev new-game <id>` | 游戏脚手架（见下） |
+| `erp4 help` / `-h` / `--help` | 中文帮助 |
+
+- 不另设 `jobs submit|get|retry|cancel`、`items …`、`albums …` 一类按资源的命令：这些都是 `erp4 api <operationId>` 的薄包装，合同一变就要跟着改；只为通用调用做不到的事加命令——等待（轮询到终态）、体检（就绪口径）、开发命令。
+- `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空。缺 `--confirm` 时 CLI 直接以 `2` 退出，不发请求。D1 在离线导出 OpenAPI 时一律包含，运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
+- `new-game <id>` 改仓库文件（复制 `games/example` 并改名，ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。Job 类型改名：脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。一个游戏一个命名空间。
+- 输出默认人读，`--json` 机读（成功时只把结果 JSON 写到标准输出；失败的 problem 写到标准错误）。
+- 选项按子命令各自声明（一张命令表同时用于分发、生成帮助与索引测试，§5）；`-h` / `--help` 在任何位置都打印帮助并以 `0` 退出。网络错误（api 不可达）以 `1` 退出并给中文提示，不打印堆栈。
+- 「全部能力可用」由单元测试守住（msw）：带 `idempotency-key` 头与请求体提交 J3、带 `if-match` 头的写操作、`merge-patch+json` 请求体各一例。
+
+### 4. 种子
 
 - 每个游戏可提供种子脚本（经 CLI 提交免费 Job 生成件、建册），用假供应商；`./run.sh seed` 依次执行。
-- 种子只经 HTTP（J3 提交、I2 读回），每次提交带固定的 `Idempotency-Key`：`seed-v<版本>:<游戏>:<步骤>`，重复运行不重复产件；改种子内容时升版本号（M2 实施：`erp4 dev seed [游戏]`）。
+- 种子只经 HTTP（J3 提交、I2 读回），每次提交带固定的 `Idempotency-Key`：`seed-v<版本>:<游戏>:<步骤>`，重复运行不重复产件；改种子内容时升版本号（`erp4 dev seed [游戏]`）。
 - 开发库数据不备份，可随时 `reset`。
+
+### 5. 唯一命令索引
+
+- `docs/guides/commands.md` 是全部入口命令的唯一完整清单：三层入口的分工、每条命令一行说明、退出码约定；新增、改名或删除命令在同一提交里改它。
+- 一致性测试（`tooling/test/unit/`，unit 层）比对索引与实际行为的来源，不比对两份文档：索引列出的 `pnpm` 脚本与根 `package.json` 的 `scripts` 相同（只豁免 `prepare`）；`run.sh` 的动作与脚本里的 `ACTIONS` 数组及 `case` 分支相同（帮助由 `ACTIONS` 生成）；CLI 命令与 `apps/cli` 导出的命令表相同。只比对名字，不比对说明文字。
+- 单层或单文件测试不设专门脚本：索引写 `pnpm exec vitest run --project <层> [文件]...`（ADR-0037 §4）。
+- 其他文档（ARCHITECTURE、testing 指南、CLAUDE.md）只引用索引或写当时需要的那一两条命令，不再各列一份全表。
 
 ## 备选方案
 
 | 方案 | 不选的理由 |
 | --- | --- |
-| 全部进程跑 Docker | 本机开发调试慢 |
+| 全部进程跑 Docker（Kiln 的 `docker` 模式） | 本机单人开发，调试慢，用不上第二种运行方式 |
 | CLI 直连数据库 | 绕过合同与校验 |
+| 引入任务运行器（poe、just、make）统一入口 | pnpm 脚本已够用，缺的只是索引；不为此加依赖 |
+| 按资源包一层 CLI（`jobs submit`、`items search`…） | 与 `erp4 api` 重复，合同变化时要跟改；ADR 写了但从未实现，说明没有真实需求 |
+| `run.sh` 保留 `verify`、`test` | 与 `pnpm` 重复，两处文档各说各的 |
+| 给 `run.sh` 写行为测试（Kiln `test_run_script.py`） | 目前没有因 `run.sh` 写错返工的记录（规则别过严）；出现后再加 |
 
 ## 后果
 
-- AI 编码助手通过 `erp4 openapi` 与 `erp4 api` 即可使用全部能力。
+- AI 编码助手通过 `erp4 openapi`、`erp4 api`（含请求体）与 `erp4 job wait` 即可使用并等待全部能力，不再手写 curl。
+- `./run.sh up` 返回即可用；`status` 能分辨崩溃循环。
+- 命令只在索引登记一次，漂移由测试拦住。
 
 ## 依据
 
-- ERP3 `run.sh`、ARCHITECTURE §1.1（CLI 与 AI 助手）、项目 CLAUDE.md §8。
+- ERP3 `run.sh`、ARCHITECTURE §1.1（CLI 与 AI 助手）、项目 CLAUDE.md §10。
+- Kiln：`docs/runbooks/commands.md`（唯一命令索引与索引测试）、ADR-FA-0008（入口分工与退出码）、`run.sh status`（就绪）。
