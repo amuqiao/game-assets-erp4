@@ -101,15 +101,55 @@ export async function newGame(root: string, id: string): Promise<{ readonly dir:
   return { dir, files: files.map((f) => relative(root, f)) };
 }
 
-/** What the developer does next (the host's registration is code they own, ADR-0013 §2). */
-export function nextSteps(id: string): string[] {
+/**
+ * 接入动作（结构化数据）：`nextSteps` 的打印文本与 `pnpm drill:game` 的演练动作都从同一份步骤生成（ADR-0027 §6）。
+ * `manual` 是开发者自己的活（演练不做）；其余由演练按数据执行。
+ */
+export type StepAction =
+  | { readonly kind: "server-dependency"; readonly name: string; readonly version: string }
+  | { readonly kind: "host-register"; readonly identifier: string; readonly specifier: string }
+  | { readonly kind: "run"; readonly command: string; readonly args: readonly string[] }
+  | { readonly kind: "manual" };
+
+export interface IntegrationStep {
+  readonly text: string;
+  readonly action: StepAction;
+}
+
+/** 接入步骤（host 的登记是开发者自己的代码，ADR-0013 §2）。 */
+export function integrationSteps(id: string): IntegrationStep[] {
   const camel = renamed("exampleGame", id);
+  const name = `@erp4/game-${id}`;
   return [
-    `1. pnpm install（链接新包 @erp4/game-${id}）`,
-    `2. 在 apps/server/package.json 的 dependencies 加 "@erp4/game-${id}": "workspace:*"`,
-    `3. 在 apps/server/host/index.ts 引入 ${camel}（@erp4/game-${id}/module）并加入 GAMES`,
-    `4. 改写 module.ts 的标题、产品与 Job（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}），然后 pnpm contract:export`,
-    "5. pnpm players:build（模板带试玩器，缺构建产物时 api 启动失败）",
-    "6. 接入清单见 docs/guides/new-game.md",
+    {
+      text: `在 apps/server/package.json 的 dependencies 加 "${name}": "workspace:*"`,
+      action: { kind: "server-dependency", name, version: "workspace:*" },
+    },
+    {
+      text: `在 apps/server/host/index.ts 引入 ${camel}（${name}/module）并加入 GAMES`,
+      action: { kind: "host-register", identifier: camel, specifier: `${name}/module` },
+    },
+    {
+      text: `pnpm install（链接新包 ${name}）`,
+      action: { kind: "run", command: "pnpm", args: ["install"] },
+    },
+    {
+      text: `改写 module.ts 的标题、产品与 Job（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}）`,
+      action: { kind: "manual" },
+    },
+    {
+      text: "pnpm contract:export（新游戏进入 OpenAPI，合同漂移测试才会过）",
+      action: { kind: "run", command: "pnpm", args: ["contract:export"] },
+    },
+    {
+      text: "pnpm players:build（模板带试玩器，缺构建产物时 api 启动失败）",
+      action: { kind: "run", command: "pnpm", args: ["players:build"] },
+    },
+    { text: "接入清单见 docs/guides/new-game.md；接入后可跑 pnpm drill:game 验证脚手架", action: { kind: "manual" } },
   ];
+}
+
+/** 打印给开发者的下一步。 */
+export function nextSteps(id: string): string[] {
+  return integrationSteps(id).map((step, index) => `${index + 1}. ${step.text}`);
 }
