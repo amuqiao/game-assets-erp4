@@ -1,8 +1,7 @@
 # B2-0003：关卡数据结构与获胜见证
 
-- 状态：草稿 v2
-- 属性与报告的首批调整：已采纳（2026-12-01，用户「开始实现」）
-- 日期：2026-12-01
+- 状态：草稿 v2（难度属性 `win_rate`、`difficulty_model` 按 R47，已实现）
+- 日期：2026-12-02
 
 ## 结论
 
@@ -77,9 +76,9 @@
 | 组 | 属性 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」 |
-| | `spec_key`、`spec_digest` | STRING | 规格名与规格内容摘要（规格可内联，[B2-0010](0010-production-orchestration.md)） |
+| | `spec_key`、`spec_digest` | STRING | 规格名与生效规格的摘要（含难度模型名、版本、档位区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3）；规格可内联 |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
-| | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33） |
+| | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33，出关配置选用）；版本见报告 |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
 | | `width`、`height`、`beads`、`colors`、`cars`、`columns` | INTEGER | `colors` 为出关合并后的 N；规模量只记录（[B2-0008](0008-metrics-and-specs.md) §1.3） |
 | | `steps` | INTEGER | 步数 = 车数 − 双车对数（见证长度） |
@@ -89,8 +88,10 @@
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
-| 难度 | `l2_win_rate` | DECIMAL（0–1，三位小数，可选） | L2 普通玩家胜率（精测 512 局的估计，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §1.1） |
-| | `l2_games` | INTEGER（可选，与 `l2_win_rate` 同在） | `l2_win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
+| 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_MODELS` 生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
+| | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判 |
+| | `win_rate` | DECIMAL（0–1，三位小数，可选） | 难度模型的精测胜率（`l2`：L2 普通玩家 512 局，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §7） |
+| | `win_games` | INTEGER（可选，与 `win_rate` 同在） | `win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
 | | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
 | | `l3_win_rate`、`info_gap` | DECIMAL（可选） | L3 搜索玩家胜率与信息代价（L3ᶠ − L3，可为负）；只在深测写，生产落件时缺省 |
 | 错误成本 | `fatal_share` | DECIMAL（0–1，可选） | 决策点上致命发车的平均占比（= 1 − 安全占比） |
@@ -104,7 +105,7 @@
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
-- **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`l2_win_rate`（L2 胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是规模，L2 胜率是难度，后两项回答「是不是按目标出的」；其余属性在详情里看。
+- **列表关键列**（`summary_attributes` 推荐，工作台列表与抽屉头部显示的属性，按顺序）：`size`（尺寸）、`cars`（车数）、`colors`（颜色）、`win_rate`（胜率）、`spec_hit`（命中规格）、`spec_key`（规格名）。前三项是规模，胜率是难度，后两项回答「是不是按目标出的」；`difficulty_model` 与其余属性在详情里看。
 
 按平台 [ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md#产品属性与产品报告的演进)，本次目标点和搜索诊断在[出关报告](0010-production-orchestration.md#5-报告reportdocument)中查看。报告按当次生效的规格对照精测结果。关卡的车位余量由 5 减去 `dock_pressure` 推出，登记实际压力即可。
 

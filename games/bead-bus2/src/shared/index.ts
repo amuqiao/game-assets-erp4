@@ -2,6 +2,7 @@
 // 尺寸预设与上限、随机流；结算核心 `rules/`、关卡读取器与属性派生 `level/`、会话 `play/`、求解器、模拟玩家与读数 `solver/`、
 // 车队、画作特征 `features/`、规格 `spec/`、排布策略 `layouts/`、受控加难 `harden/`。
 export * from "./curve.ts";
+export * from "./difficulty/index.ts";
 export * from "./features/index.ts";
 export * from "./fleet.ts";
 export * from "./harden/index.ts";
@@ -15,6 +16,7 @@ export * from "./play/presenter.ts";
 export * from "./play/session.ts";
 export * from "./play/stage.ts";
 export * from "./random.ts";
+export * from "./registry.ts";
 export * from "./rules/algorithms.ts";
 export * from "./rules/board.ts";
 export * from "./rules/core.ts";
@@ -22,7 +24,6 @@ export * from "./rules/mechanisms.ts";
 export * from "./sizes.ts";
 export * from "./solver/deep.ts";
 export * from "./solver/detmath.ts";
-export * from "./solver/player-strategies.ts";
 export * from "./solver/players.ts";
 export * from "./solver/readings.ts";
 export * from "./solver/solve.ts";

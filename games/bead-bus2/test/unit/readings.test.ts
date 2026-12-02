@@ -10,6 +10,7 @@ import {
   type CarSpec,
   dockFeasible,
   dockPressure,
+  l2,
   lowerMedian,
   preciseReadings,
   ReadingsMemo,
@@ -165,7 +166,7 @@ describe("readings", () => {
       const lv = small(seed);
       const want = naive(lv);
       const board = boardOf(lv);
-      const precise = preciseReadings(board, { seed: 1, candidate: 1n, games: 16 });
+      const precise = preciseReadings(board, { model: l2, seed: 1, candidate: 1n, games: 16 });
       if (want === null) {
         expect(precise.status, `seed ${seed}`).toBe("UNSOLVABLE");
         continue;
@@ -200,13 +201,13 @@ describe("readings", () => {
     );
     const want = naive(lv);
     if (want === null) throw new Error("unwinnable");
-    const r = preciseReadings(boardOf(lv), { seed: 1, candidate: 1n, games: 8 });
+    const r = preciseReadings(boardOf(lv), { model: l2, seed: 1, candidate: 1n, games: 8 });
     if (r.status !== "SOLVED") throw new Error(r.status);
     const expected = { decisions: 6, critical: 3, fatalShare: 0.25, trapDepth: 1, trapDepthMax: 2 };
     expect(want).toMatchObject(expected);
     expect(r.readings).toMatchObject(expected);
     // A level with no wrong move has fatal share 0 and no trap depth (known, not written).
-    const easy = preciseReadings(boardOf(EASY), { seed: 1, candidate: 1n, games: 8 });
+    const easy = preciseReadings(boardOf(EASY), { model: l2, seed: 1, candidate: 1n, games: 8 });
     expect(easy).toMatchObject({ status: "SOLVED", exact: true, readings: { fatalShare: 0, trapDepth: null } });
   });
 
@@ -234,8 +235,8 @@ describe("readings", () => {
   test("early loss reads only proven dead positions of the D = 5 table: on and off give the same games", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const board = boardOf(small(seed));
-      const on = preciseReadings(board, { seed: 1, candidate: BigInt(seed), games: 64 });
-      const off = preciseReadings(board, { seed: 1, candidate: BigInt(seed), games: 64, earlyLoss: false });
+      const on = preciseReadings(board, { model: l2, seed: 1, candidate: BigInt(seed), games: 64 });
+      const off = preciseReadings(board, { model: l2, seed: 1, candidate: BigInt(seed), games: 64, earlyLoss: false });
       expect(on, `seed ${seed}`).toEqual(off);
     }
   });
@@ -260,7 +261,7 @@ describe("readings", () => {
 
   test("an exhausted budget makes the readings unknown, never partial; an unwinnable level is UNSOLVABLE", () => {
     // Without a witness and with no budget, winnability itself is unknown.
-    expect(preciseReadings(boardOf(small(7)), { nodeBudget: 0, seed: 1, candidate: 1n, games: 2 })).toEqual({
+    expect(preciseReadings(boardOf(small(7)), { model: l2, nodeBudget: 0, seed: 1, candidate: 1n, games: 2 })).toEqual({
       status: "BUDGET_EXHAUSTED",
       nodes: 0,
     });
@@ -273,6 +274,7 @@ describe("readings", () => {
       ],
     );
     const known = preciseReadings(boardOf(stacked), {
+      model: l2,
       nodeBudget: 0,
       witness: [1, 1, 0, 0],
       seed: 1,
@@ -303,7 +305,7 @@ describe("readings", () => {
     // Seven stacked colours in one column, top colour first: six cars park before the bottom colour arrives.
     const dead = level(["a", "b", "c", "d", "e", "f", "g"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
     expect(dockFeasible(boardOf(dead), 5, [], 1_000_000).status).toBe("INFEASIBLE");
-    expect(preciseReadings(boardOf(dead), { seed: 1, candidate: 1n }).status).toBe("UNSOLVABLE");
+    expect(preciseReadings(boardOf(dead), { model: l2, seed: 1, candidate: 1n }).status).toBe("UNSOLVABLE");
   });
 
   test("base_blind along a sequence counts blind steps; full analysis gives exact p_rand, else Monte Carlo", () => {
@@ -312,6 +314,7 @@ describe("readings", () => {
     expect(analyze(coreOf(EASY), { stateLimit: 100 })).toMatchObject({ status: "COMPLETE", win: true, pRand: 1 });
     expect(analyze(coreOf(small(3)), { stateLimit: 1 })).toEqual({ status: "STATE_LIMIT", states: 1 });
     const limited = preciseReadings(boardOf(small(3)), {
+      model: l2,
       seed: 5,
       stateLimit: 1,
       rollouts: 64,
@@ -376,8 +379,8 @@ describe("readings", () => {
 
   test("the same input gives the same readings", () => {
     const board = boardOf(small(11));
-    expect(preciseReadings(board, { seed: 9, candidate: 3n, games: 32 })).toEqual(
-      preciseReadings(board, { seed: 9, candidate: 3n, games: 32 }),
+    expect(preciseReadings(board, { model: l2, seed: 9, candidate: 3n, games: 32 })).toEqual(
+      preciseReadings(board, { model: l2, seed: 9, candidate: 3n, games: 32 }),
     );
   });
 });

@@ -5,8 +5,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { specPreset } from "../../../src/shared/index.ts";
-import { childPlayer, runMake } from "../../unit/support/make.ts";
+import { createFakeContext } from "@erp4/sdk/testing";
+import { levelBuild, levelMeasure } from "../../../module.ts";
+import { computeInProcess, runMake } from "../../unit/support/make.ts";
 
 const gameRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const assets = resolve(gameRoot, "docs/research/assets/prompt-tuning");
@@ -28,6 +29,25 @@ function sourceHash() {
     digest.update(hash(readFileSync(resolve(gameRoot, path))));
   }
   return digest.digest("hex");
+}
+
+/**
+ * Runs a child Job with its real executor and task function, like the unit-test child player, and keeps the build's
+ * start ends (why each start stopped), which the Job result does not carry.
+ */
+function childRunner() {
+  return async (child) => {
+    const job = child.type === "bead_bus2.level_build" ? levelBuild : levelMeasure;
+    const params = job.params.parse(child.params);
+    let startEnds = null;
+    const compute = async (task, input) => {
+      const output = await computeInProcess(task, input);
+      if (child.type === "bead_bus2.level_build") startEnds = output.startEnds ?? null;
+      return output;
+    };
+    const result = job.result.parse(await job.execute(createFakeContext({ params, compute }), params));
+    return { outcome: { state: "SUCCEEDED", job_id: `job-${child.callKey}`, result }, startEnds };
+  };
 }
 
 function object(value, label) {
@@ -54,32 +74,23 @@ function parse(argv) {
       console.log(`Usage: node run-level-config.mjs --manifest experiment.json
    or: node run-level-config.mjs --dataset devset --seeds 1,2 --specs easy,regular,hard
        [--artwork 灯塔] [--profile baseline] [--params '{"candidates":4,"count":2}']
-       [--layout peel_cluster] [--limit 1]
+       [--limit 1]
 
 Manifest example:
 {"dataset":"devset","seeds":[1,2],"specs":["easy","regular","hard"],
  "artworks":["s24x28_"],"profiles":[{"name":"baseline","params":{}},
- {"name":"short-search","params":{"search":{"evaluations":60}}}]}
+ {"name":"short-search","params":{"config":{"stop":{"evaluations":60}}}},
+ {"name":"cluster","params":{"config":{"layout":{"name":"peel_cluster"}}}}]}
 
 Each manifest selects exactly one dataset. Artwork filters are filename substrings.
-Profiles may additionally set layout to an existing layout strategy.
+Profile params are level_make params besides artwork, spec and seed (candidates, count, config).
 stdout emits one JSONL row per case. stderr reports progress. Jobs run serially
 in process, so elapsed_ms measures algorithm time without production queue delay.
 Failed cases are recorded and the remaining cases continue.`);
       process.exit(0);
     }
     if (
-      ![
-        "--manifest",
-        "--dataset",
-        "--seeds",
-        "--specs",
-        "--artwork",
-        "--profile",
-        "--params",
-        "--layout",
-        "--limit",
-      ].includes(flag)
+      !["--manifest", "--dataset", "--seeds", "--specs", "--artwork", "--profile", "--params", "--limit"].includes(flag)
     )
       throw new Error(`Unknown option ${flag}`);
     if (args[flag] !== undefined) throw new Error(`Repeated option ${flag}`);
@@ -100,7 +111,6 @@ Failed cases are recorded and the remaining cases continue.`);
             {
               name: args["--profile"] ?? "baseline",
               params: JSON.parse(args["--params"] ?? "{}"),
-              ...(args["--layout"] === undefined ? {} : { layout: args["--layout"] }),
             },
           ],
         }
@@ -123,14 +133,12 @@ Failed cases are recorded and the remaining cases continue.`);
   const names = new Set();
   for (const profile of manifest.profiles) {
     object(profile, "profile");
-    keys(profile, ["name", "params", "layout"], "profile");
+    keys(profile, ["name", "params"], "profile");
     if (typeof profile.name !== "string" || profile.name === "" || names.has(profile.name))
       throw new Error("profile names must be nonempty and unique");
     names.add(profile.name);
     object(profile.params, "profile.params");
-    keys(profile.params, ["candidates", "count", "player", "sampling", "search", "on_unreachable"], "profile.params");
-    if (profile.layout !== undefined && typeof profile.layout !== "string")
-      throw new Error("profile.layout must be a string");
+    keys(profile.params, ["candidates", "count", "config"], "profile.params");
   }
   const limit = args["--limit"] === undefined ? Infinity : Number(args["--limit"]);
   if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1))
@@ -138,15 +146,9 @@ Failed cases are recorded and the remaining cases continue.`);
   return { manifest, limit };
 }
 
-function levelSpec(name, layout) {
-  if (layout === undefined) return name;
-  const preset = specPreset(name);
-  return { ...preset, structure: { ...preset.structure, layout } };
-}
-
 async function runCase(dataset, artwork, profile, specification, seed, sourceSha) {
   const match = /^(s\d+x\d+)_(.+)\.png$/.exec(artwork);
-  const params = { ...profile.params, spec: levelSpec(specification, profile.layout), seed };
+  const params = { ...profile.params, spec: specification, seed };
   const bytes = readFileSync(resolve(assets, dataset, artwork));
   const artworkSha = hash(bytes);
   const identity = {
@@ -174,7 +176,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
     media_type: "image/png",
   };
   const children = [];
-  const play = childPlayer({});
+  const play = childRunner();
   const started = performance.now();
   const cpuStarted = process.cpuUsage();
   let submitted = [];
@@ -189,7 +191,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
         const childStarted = performance.now();
         const childCpuStarted = process.cpuUsage();
         try {
-          const result = await play(child);
+          const { outcome: result, startEnds } = await play(child);
           const childCpu = process.cpuUsage(childCpuStarted);
           const record = {
             call_key: child.callKey,
@@ -214,21 +216,21 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
                   return counts;
                 }, {}),
                 retractions: value.retractions ?? null,
+                start_ends: startEnds,
                 violations: value.violations ?? [],
                 cache: value.cache ?? null,
-                limits: child.params.limits,
-                player: child.params.player,
+                model: child.params.model,
+                config: child.params.config,
               });
             else
               Object.assign(record, {
                 status: value.status,
                 formal_l2: value.readings?.l2 ?? null,
-                experiment: value.experiment ?? null,
+                l1: value.readings?.l1 ?? null,
                 exact: value.exact,
                 dock_pressure: value.readings?.dock_pressure ?? null,
                 dock_proof: value.dock_proof ?? null,
                 blind_steps: value.readings?.blind_steps ?? null,
-                config: { official: child.params.official, experiment: child.params.experiment ?? null },
               });
           }
           children.push(record);
@@ -249,6 +251,7 @@ async function runCase(dataset, artwork, profile, specification, seed, sourceSha
       },
     });
     output = run.output.items.map((item) => ({
+      picked: Number(String(item.attributes.title).split("#").at(-1)),
       attributes: item.attributes,
       content_sha256: hash(item.content.bytes),
       report_sha256: item.report === undefined ? null : hash(item.report.bytes),

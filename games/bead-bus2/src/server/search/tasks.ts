@@ -6,8 +6,8 @@ import {
   Board,
   type CarSpec,
   coreFor,
-  createPlayerPolicy,
   DEEP_DEFAULTS,
+  DIFFICULTY_MODELS,
   type DockFeasible,
   dockFeasible,
   type Games,
@@ -16,14 +16,9 @@ import {
   type HardenLimits,
   type HardenResult,
   harden,
-  isOfficialPlayer,
   L2_MODEL,
-  MEASURE_GAMES,
   meanSeatsOf,
   NODE_BUDGET,
-  PLAYER_STRATEGY_VERSIONS,
-  Player,
-  type PlayerConfig,
   PolicyCache,
   type PreciseReadings,
   playDeep,
@@ -32,21 +27,22 @@ import {
   type ResolvedSpec,
   replay,
   SplitMix64,
-  type Targets,
-  type WinRate,
 } from "../../shared/index.ts";
-import type { PlayerRun } from "../make/config.ts";
 
 export interface BuildInput {
   /** 已合并到 N 的网格。 */
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly spec: ResolvedSpec;
-  readonly targets: Targets;
+  /** 难度模型的登记名（任务按名从登记表取）。 */
+  readonly model: string;
+  /** 难度模型胜率的目标点。 */
+  readonly target: number;
+  /** 排布的登记名。 */
+  readonly layout: string;
   /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
   readonly candidate_seed: string;
-  readonly limits?: Partial<HardenLimits>;
-  readonly player?: PlayerRun;
+  readonly limits: HardenLimits;
 }
 
 export type BuildOutput = HardenResult;
@@ -57,10 +53,11 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     grid: input.grid,
     fleet: input.fleet,
     spec: input.spec,
-    targets: input.targets,
+    model: DIFFICULTY_MODELS.get(input.model),
+    target: input.target,
+    layout: input.layout,
     candidate: BigInt(input.candidate_seed),
-    ...(input.limits === undefined ? {} : { limits: input.limits }),
-    ...(input.player === undefined ? {} : { player: checkedPlayer(input.player) }),
+    limits: input.limits,
   });
 }
 
@@ -70,17 +67,16 @@ export interface MeasureInput {
   readonly witness: readonly number[];
   /** 候选子流种子（uint64 十进制）：精测对局子流 `measure:<g>`、深测 `deep:<g>` 与随机胜率的种子由它派生。 */
   readonly seed: string;
+  /** 难度模型的登记名（裁判：玩家、同族玩家与精测局数）。 */
+  readonly model: string;
   /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
   readonly deep?: boolean;
   readonly dock_limit?: number;
-  readonly official?: { readonly player: PlayerRun; readonly games: number };
-  readonly experiment?: { readonly player: PlayerRun; readonly games: number };
 }
 
 export interface MeasureOutput {
   readonly precise: ReadingsResult<PreciseReadings>;
   readonly deep: { readonly l3: Games; readonly l3Full: Games } | null;
-  readonly experiment: WinRate | null;
   readonly dockProof: { readonly docks: number; readonly result: DockFeasible } | null;
 }
 
@@ -96,14 +92,12 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
   if (!replay(core, input.witness).won) throw new Error("measure: the candidate's witness does not win");
   const candidate = BigInt(input.seed);
   const seed = new SplitMix64(candidate).nextUint32();
-  if (
-    input.official !== undefined &&
-    (!isOfficialPlayer(checkedPlayer(input.official.player)) || input.official.games !== MEASURE_GAMES)
-  )
-    throw new Error("measure: official player or game count has changed");
-  const requested = input.experiment;
-  const player = requested === undefined ? null : checkedPlayer(requested.player);
-  const precise = preciseReadings(board, { witness: input.witness, seed, candidate });
+  const precise = preciseReadings(board, {
+    model: DIFFICULTY_MODELS.get(input.model),
+    witness: input.witness,
+    seed,
+    candidate,
+  });
   // 最小值未知时，在规格上限独立复核能否获胜。
   const dockProof =
     precise.status === "SOLVED" && precise.readings.dockPressure === null && input.dock_limit !== undefined
@@ -112,20 +106,7 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
           result: dockFeasible(board, input.dock_limit, input.witness, NODE_BUDGET.precise),
         }
       : null;
-  let experiment: WinRate | null = null;
-  if (precise.status === "SOLVED" && requested !== undefined && player !== null) {
-    const seeds = gameSeeds(candidate, "measure", requested.games);
-    const policy = createPlayerPolicy(player, meanSeatsOf(core));
-    const { wins } = new Player(core, policy).play(seeds, 0, requested.games);
-    experiment = { wins, games: requested.games };
-  }
-  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null, experiment, dockProof };
-}
-
-function checkedPlayer(run: PlayerRun): PlayerConfig {
-  if (run.version !== PLAYER_STRATEGY_VERSIONS[run.config.strategy])
-    throw new Error(`Unsupported player version: ${run.config.strategy} @ ${run.version}`);
-  return run.config;
+  return { precise, deep: input.deep === true ? deepReadings(board, candidate) : null, dockProof };
 }
 
 /** 深测（B2-0008 §4）：L3 与 L3ᶠ 各 32 局，同一子流 `deep:<g>`（成对），共用一个 L2 策略缓存。 */

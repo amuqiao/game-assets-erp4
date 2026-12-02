@@ -13,6 +13,7 @@ import type { LayoutInput, LayoutResult, LayoutStrategy } from "./types.ts";
 
 export const peelRoundRobin: LayoutStrategy = {
   key: "peel_round_robin",
+  version: 1,
   title: "剥层轮流分列",
   build(input: LayoutInput): LayoutResult {
     const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
@@ -29,6 +30,7 @@ export const peelRoundRobin: LayoutStrategy = {
 
 export const peelCluster: LayoutStrategy = {
   key: "peel_cluster",
+  version: 1,
   title: "同色集中分列",
   build(input: LayoutInput): LayoutResult {
     const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
@@ -52,6 +54,7 @@ export const peelCluster: LayoutStrategy = {
 
 export const peelSeeded: LayoutStrategy = {
   key: "peel_seeded",
+  version: 1,
   title: "剥层带种子扰动",
   build(input: LayoutInput): LayoutResult {
     const peeled = peelOrder(input.grid, input.fleet, input.docks, input.rng);

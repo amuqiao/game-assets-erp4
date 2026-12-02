@@ -6,7 +6,7 @@ import { DOCKS } from "../limits.ts";
 import { Board, type CarSpec } from "../rules/board.ts";
 import { coreFor, replay } from "../solver/solve.ts";
 import { STREAMS } from "../spec/streams.ts";
-import { layoutStrategy } from "./registry.ts";
+import { LAYOUTS } from "./registry.ts";
 
 /** 后置条件不满足时的重试次数。 */
 export const LAYOUT_RETRIES = 3;
@@ -36,7 +36,7 @@ export interface BaseInput {
 }
 
 export function buildBase(input: BaseInput): BaseBuild {
-  const strategy = layoutStrategy(input.layout);
+  const strategy = LAYOUTS.get(input.layout);
   const failures: string[] = [];
   for (let attempt = 0; attempt <= LAYOUT_RETRIES; attempt++) {
     const rng = STREAMS.layout(input.candidate, input.start, attempt);

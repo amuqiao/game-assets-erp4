@@ -3,9 +3,10 @@
 // compute 任务，§6）。这里把共用核心的结果换成 Job 结果的线上形态（snake_case、可 JSON）：加难轨迹只留被接受的步
 // （报告「加难轨迹」只写选中候选被接受的操作），撤回只留按原因的计数（候选表用）。
 import type { GameContext, z } from "@erp4/sdk";
-import { type HardenResult, resolveSpec, type SizeKey } from "../../shared/index.ts";
+import { DIFFICULTY_MODELS, type HardenResult, resolveSpec, type SizeKey } from "../../shared/index.ts";
 import type { LevelBuildParams, LevelBuildResult, LevelMeasureParams, LevelMeasureResult } from "../job-schemas.ts";
 import { levelBuildTask, levelMeasureTask, type MeasureOutput } from "../search/index.ts";
+import { hardenLimitsOf } from "./config.ts";
 
 type BuildParams = z.output<typeof LevelBuildParams>;
 type MeasureParams = z.output<typeof LevelMeasureParams>;
@@ -91,7 +92,6 @@ export function measureResultOf(index: number, output: MeasureOutput): z.output<
     },
     exact: result.exact,
     deep,
-    ...(output.experiment === null ? {} : { experiment: output.experiment }),
     ...(output.dockProof === null ? {} : { dock_proof: { docks: output.dockProof.docks, ...output.dockProof.result } }),
   };
 }
@@ -100,14 +100,18 @@ export async function executeLevelBuild(
   ctx: Pick<GameContext<BuildParams>, "compute">,
   params: BuildParams,
 ): Promise<z.output<typeof LevelBuildResult>> {
+  const size = params.size as SizeKey;
+  // 是否序贯由难度模型按尺寸给；快测与加测局数来自生效配置（B2-0010 §4）。
+  const { sequential } = DIFFICULTY_MODELS.get(params.model.name).quickPlan(size);
   const result = await ctx.compute(levelBuildTask, {
     grid: params.grid,
     fleet: params.fleet,
-    spec: resolveSpec(params.spec, params.size as SizeKey),
-    targets: params.targets,
+    spec: resolveSpec(params.spec, size),
+    model: params.model.name,
+    target: params.target,
+    layout: params.config.layout.name,
     candidate_seed: params.candidate_seed,
-    ...(params.limits === undefined ? {} : { limits: definedOnly(params.limits) }),
-    player: params.player,
+    limits: hardenLimitsOf(params.config, { quick: params.model.quick, extra: params.model.extra, sequential }),
   });
   return buildResultOf(params.index, result);
 }
@@ -121,17 +125,9 @@ export async function executeLevelMeasure(
     columns: params.columns,
     witness: params.witness,
     seed: params.seed,
+    model: params.model.name,
     ...(params.dock_limit === undefined ? {} : { dock_limit: params.dock_limit }),
     deep: params.deep,
-    official: params.official,
-    ...(params.experiment === undefined ? {} : { experiment: params.experiment }),
   });
   return measureResultOf(params.index, result);
-}
-
-/** 去掉值为 undefined 的键（zod 的可选字段 → 精确可选的覆盖）。 */
-function definedOnly<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as {
-    [K in keyof T]?: Exclude<T[K], undefined>;
-  };
 }

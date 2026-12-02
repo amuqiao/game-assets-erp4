@@ -1,8 +1,8 @@
 // 损失、缺口与步长（B2-0008 §5、B2-0007 §4）。
-//   d = max(0, |p̂ − t| − ε) ÷ s；L = d（加难的到达与候选排序）；命中另由精测 p̂ 是否落在规格区间判（server/make/pick.ts，RS-08）。方向：p̂ > t 偏易，p̂ < t 偏难（胜率越高越易）。
+//   d = max(0, |p̂ − t| − ε) ÷ s（ε、s 取自难度模型）；L = d（加难的到达与候选排序）；命中另由精测 p̂ 是否落在规格区间判（server/make/pick.ts，RS-08）。方向：p̂ > t 偏易，p̂ < t 偏难（胜率越高越易）。
 //   模拟类读数按局数跑完，没有「未知」。
 //   缺口 g = min(1, L ÷ L_base)，L_base = 0 时为 0（基础关已到达，不加难）；步长 k = clamp(⌈g · k_max⌉, 1, k_max)。
-import type { ResolvedSpec } from "./types.ts";
+import type { ResolvedDifficulty } from "./types.ts";
 
 export type Direction = "on" | "easy" | "hard";
 
@@ -22,7 +22,7 @@ export interface Loss {
 const EPS = 1e-9;
 
 /** p̂ 到目标点 t 的损失。 */
-export function lossOf(value: number, target: number, spec: Pick<ResolvedSpec, "tolerance" | "scale">): Loss {
+export function lossOf(value: number, target: number, spec: Pick<ResolvedDifficulty, "tolerance" | "scale">): Loss {
   const over = Math.abs(value - target) - spec.tolerance;
   const distance = over > EPS ? over / spec.scale : 0;
   // 去掉浮点尾差（1e-9 以下），让「持平」与「到达」的比较稳定。

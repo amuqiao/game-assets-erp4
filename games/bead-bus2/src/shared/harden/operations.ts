@@ -6,32 +6,22 @@
 //                  （没有前一辆则挪到 S 开头）。
 //   O4 同列微调    交换同列相邻两车，S 中交换二者次序。
 // 修补后各列仍是 S 的子序列；修补的见证能否赢由调用方重放，失败交求解器复核。
-// 效应表（B2-0007 §3 `EFFECTS`，先验）：只列规格目标 L2 胜率的预期方向（−1 压低、0 不变）；结构操作没有往易调的，
+// 效应表（B2-0007 §3 `EFFECTS`，先验）：只列难度模型胜率的预期方向（−1 压低、0 不变）；结构操作没有往易调的，
 // 偏难不靠反向操作回调（B2-0007 §6 结束该起点）。致命率、陷阱深度的副作用只在报告里解释，不参与选操作：
 //          L2 胜率
 //   O1       −1
 //   O2       −1
 //   O3       −1
 //   O4        0
-import type { SplitMix64 } from "../random.ts";
-import type { Metric } from "../spec/types.ts";
 import type { Arrangement } from "./arrangement.ts";
 
 export type OperationKey = "O1" | "O2" | "O3" | "O4";
 export const OPERATION_KEYS: readonly OperationKey[] = ["O1", "O2", "O3", "O4"];
 
-export const EFFECTS: { readonly [O in OperationKey]: { readonly [M in Metric]: number } } = {
-  O1: { l2_win_rate: -1 },
-  O2: { l2_win_rate: -1 },
-  O3: { l2_win_rate: -1 },
-  O4: { l2_win_rate: 0 },
-};
+export const EFFECTS: { readonly [O in OperationKey]: number } = { O1: -1, O2: -1, O3: -1, O4: 0 };
 
 /** 配比先验 `op_mix`（暂定 3 : 2 : 2 : 1，Q7-2）。 */
 export const OP_MIX: { readonly [O in OperationKey]: number } = { O1: 3, O2: 2, O3: 2, O4: 1 };
-
-export const SEARCH_STRATEGIES = { priority: "最高分优先", weighted: "正分操作加权抽样" } as const;
-export type SearchStrategy = keyof typeof SEARCH_STRATEGIES;
 
 /** 操作的上下文：每色（按颜色键）的遮挡度与最深静态层，列数。 */
 export interface OpContext {
@@ -54,29 +44,6 @@ export interface ScoredOperation {
   readonly score: number;
   readonly k: number;
   readonly moves: readonly Move[];
-}
-
-/** 输入只包含有可用对象的操作，默认分支保留原有随机数消耗。 */
-export function selectOperation(
-  scored: readonly ScoredOperation[],
-  strategy: SearchStrategy,
-  rng: SplitMix64,
-): ScoredOperation | null {
-  if (scored.length === 0) return null;
-  if (strategy === "weighted") {
-    const positive = scored.filter((s) => s.score > 0);
-    if (positive.length > 1) {
-      let ticket = rng.below(positive.reduce((sum, s) => sum + OP_MIX[s.op], 0));
-      for (const s of positive) {
-        ticket -= OP_MIX[s.op];
-        if (ticket < 0) return s;
-      }
-      throw new Error("search strategy: operation weights did not select an operation");
-    }
-  }
-  const top = Math.max(...scored.map((s) => s.score));
-  const tied = scored.filter((s) => s.score === top);
-  return (tied.length === 1 ? tied[0] : tied[rng.below(tied.length)]) as ScoredOperation;
 }
 
 const occ = (ctx: OpContext, arr: Arrangement, car: number): number =>

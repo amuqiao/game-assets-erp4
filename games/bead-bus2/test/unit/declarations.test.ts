@@ -19,13 +19,15 @@ import {
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
 import {
   CYCLE_ROWS,
+  DIFFICULTY_MODELS,
   high32,
   INITIAL_ROWS,
-  L2_PRECISION,
+  LAYOUTS,
   specPreset,
   splitMix64,
-  TIER_THRESHOLDS,
   TIERS,
+  tierThresholds,
+  WIN_RATE_PRECISION,
 } from "../../src/shared/index.ts";
 
 const MINUTE = 60_000;
@@ -158,8 +160,10 @@ describe("products", () => {
       "mechanisms",
       "teach_ok",
       "base_blind",
-      "l2_win_rate",
-      "l2_games",
+      "difficulty_model",
+      "difficulty_model_version",
+      "win_rate",
+      "win_games",
       "l1_win_rate",
       "l3_win_rate",
       "info_gap",
@@ -173,10 +177,10 @@ describe("products", () => {
       "readings_exact",
       "spec_hit",
     ]);
-    expect(keyAttributes(level)).toEqual(["size", "colors", "cars", "l2_win_rate", "spec_hit"]);
+    expect(keyAttributes(level)).toEqual(["size", "colors", "cars", "win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
-      "l2_win_rate",
-      "l2_games",
+      "win_rate",
+      "win_games",
       "l1_win_rate",
       "l3_win_rate",
       "info_gap",
@@ -188,8 +192,8 @@ describe("products", () => {
       "decisions",
       "blind_steps",
     ]);
-    // 列表关键列（B2-0003 §4）：尺寸、车数、颜色数、L2 胜率、命中规格、规格名。
-    expect(level.summary_attributes).toEqual(["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"]);
+    // 列表关键列（B2-0003 §4）：尺寸、车数、颜色数、胜率、命中规格、规格名。
+    expect(level.summary_attributes).toEqual(["size", "cars", "colors", "win_rate", "spec_hit", "spec_key"]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
     expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
       "s17x18",
@@ -199,11 +203,11 @@ describe("products", () => {
       "s38x52",
       "custom",
     ]);
-    expect(attr("layout")?.enum_values?.map((v) => v.value)).toEqual([
-      "peel_round_robin",
-      "peel_cluster",
-      "peel_seeded",
-    ]);
+    // ENUM values come from the registries (B2-0003 §4).
+    expect(attr("layout")?.enum_values?.map((v) => v.value)).toEqual([...LAYOUTS.keys]);
+    expect(attr("difficulty_model")).toMatchObject({ type: "ENUM", required: true });
+    expect(attr("difficulty_model")?.enum_values?.map((v) => v.value)).toEqual([...DIFFICULTY_MODELS.keys]);
+    expect(attr("difficulty_model_version")).toMatchObject({ type: "INTEGER", required: true });
     expect(attr("mechanisms")).toMatchObject({ type: "LIST", item_type: "ENUM", constraints: { max_items: 4 } });
     expect(["teach_ok", "readings_exact", "spec_hit"].map((n) => attr(n)?.type)).toEqual([
       "BOOLEAN",
@@ -257,20 +261,11 @@ describe("jobs", () => {
       steps: [
         { key: "admit", title: "准入" },
         { key: "pick", title: "挑选" },
+        { key: "fallback", title: "兜底" },
         { key: "emit", title: "落件" },
       ],
     });
-    expect(Object.keys(levelMake.params.shape)).toEqual([
-      "artwork",
-      "spec",
-      "seed",
-      "candidates",
-      "count",
-      "on_unreachable",
-      "player",
-      "sampling",
-      "search",
-    ]);
+    expect(Object.keys(levelMake.params.shape)).toEqual(["artwork", "spec", "seed", "candidates", "count", "config"]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
     expect(parse({ candidates: 1, count: 1 }).success).toBe(true);
     expect(parse({ candidates: 64, count: 3 }).success).toBe(true);
@@ -279,9 +274,9 @@ describe("jobs", () => {
     expect(parse({ count: 4, candidates: 8 }).success).toBe(false);
     expect(parse({ count: 3, candidates: 2 }).error?.issues[0]).toMatchObject({ path: ["count"] });
     expect(parse({ spec: "nope" }).success).toBe(false);
-    expect(parse({ on_unreachable: "reject" }).success).toBe(false);
+    expect(parse({ on_unreachable: "nearest" }).success).toBe(false);
     expect(parse({ spec: "teach-freeze" }).success).toBe(false);
-    expect(parse({ spec: { ...specPreset("regular"), on_unreachable: "downgrade" } }).success).toBe(false);
+    expect(parse({ spec: { ...specPreset("regular"), on_unreachable: "nearest" } }).success).toBe(false);
     expect(levelBuild).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
     expect(levelMeasure).toMatchObject({ kind: "PLAIN", visibility: "INTERNAL", queue: "jobs.compute" });
   });
@@ -293,40 +288,30 @@ describe("jobs", () => {
     expect(options.map((option) => option.const ?? option.title)).toEqual(["easy", "regular", "hard", "自定义规格"]);
     expect(options.slice(0, 3).map((option) => option.title)).toEqual(["轻松", "常规（主力）", "难（少量）"]);
     const custom = options[3]?.properties as Record<string, Record<string, unknown>>;
-    const targets = custom.targets?.properties as Record<string, Record<string, unknown>>;
-    expect(targets.l2_win_rate).toMatchObject({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 });
-    expect(targets.l2_win_rate).not.toHaveProperty("prefixItems");
-    const player = properties.player;
-    expect(player).toMatchObject({ type: "object", title: "搜索模拟玩家", "x-parameter-role": "TUNING" });
-    const players = player?.oneOf as Record<string, unknown>[];
-    expect(players.map((option) => option.title)).toEqual(["前瞻模拟", "随机走车（实验对照）"]);
-    expect(players.every((option) => (option.required as string[]).includes("strategy"))).toBe(true);
-    const customSpec = { key: "mine", title: "自定义", targets: { l2_win_rate: [0.5, 0.75] } };
+    const structure = custom.structure?.properties as Record<string, Record<string, unknown>>;
+    expect(structure.colors?.anyOf).toContainEqual(
+      expect.objectContaining({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }),
+    );
+    const difficulty = custom.difficulty?.properties as Record<string, Record<string, unknown>>;
+    expect(difficulty.model?.oneOf).toEqual([
+      expect.objectContaining({ const: "l2", title: DIFFICULTY_MODELS.get("l2").title }),
+    ]);
+    const customSpec = { key: "mine", title: "自定义", difficulty: { model: "l2", tier: "regular" } };
     expect(levelMake.params.parse({ artwork: "a", spec: customSpec }).spec).toMatchObject({
       ...customSpec,
       structure: {
         seat_cap: null,
         colors: null,
-        layout: null,
         blind_max: null,
         dock_slack_min: null,
         mechanism_use: "normal",
         mechanisms: { freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] },
       },
-      on_unreachable: "nearest",
     });
-    expect(levelMake.params.safeParse({ artwork: "a", spec: { ...customSpec, targets: {} } }).success).toBe(false);
-    const parsed = levelMake.params.parse({ artwork: "a", spec: "easy" });
-    expect(parsed).not.toHaveProperty("player");
-    expect(levelMake.params.parse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).player).toEqual({
-      strategy: "lookahead",
-      depth: 2,
-      temperature: 0.5,
-      free_dock_weight: 1,
-    });
-    expect(
-      levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "uniform", depth: 2 } }).success,
-    ).toBe(false);
+    expect(levelMake.params.safeParse({ artwork: "a", spec: { ...customSpec, difficulty: {} } }).success).toBe(false);
+    expect(levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).success).toBe(
+      false,
+    );
   });
 
   test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {
@@ -429,32 +414,47 @@ describe("tiers, grades and curve (B2-0011)", () => {
       ["casual", "休闲"],
       ["intro", "入门"],
     ]);
-    const l2 = (min: number, max: number) => ({ attribute: "l2_win_rate", op: "RANGE", value: { min, max } });
-    const { challenge, casual } = TIER_THRESHOLDS;
-    const below = (x: number) => Math.round((x - L2_PRECISION) * 1000) / 1000;
-    expect(LEVEL_GRADES.map((g) => [g.id, g.groups])).toEqual([
-      [
-        "teach",
-        [
-          [
-            { attribute: "mech_total", op: "EQ", value: 1 },
-            { attribute: "mech_kinds", op: "EQ", value: 1 },
-            l2(casual, 1),
-            { attribute: "teach_ok", op: "EQ", value: true },
+    const rate = (min: number, max: number) => ({ attribute: "win_rate", op: "RANGE", value: { min, max } });
+    const below = (x: number) => Math.round((x - WIN_RATE_PRECISION) * 1000) / 1000;
+    // One group set per registered model, each group carrying `difficulty_model = m` (B2-0011 §1).
+    const expected = (id: string) =>
+      DIFFICULTY_MODELS.entries.flatMap((model): unknown[][] => {
+        const { challenge, casual } = tierThresholds(model);
+        const m = { attribute: "difficulty_model", op: "EQ", value: model.key };
+        const groups: Record<string, unknown[][]> = {
+          teach: [
+            [
+              m,
+              { attribute: "mech_total", op: "EQ", value: 1 },
+              { attribute: "mech_kinds", op: "EQ", value: 1 },
+              rate(casual, 1),
+              { attribute: "teach_ok", op: "EQ", value: true },
+            ],
           ],
-        ],
-      ],
-      ["challenge", [[l2(0, below(challenge))]]],
-      ["casual", [[l2(challenge, below(casual))], [{ attribute: "mech_total", op: "RANGE", value: { min: 2 } }]]],
-      ["intro", [[l2(casual, 1), { attribute: "mech_total", op: "EQ", value: 0 }]]],
-    ]);
-    // The thresholds sit in the gaps between the preset intervals: hard < challenge | regular | casual < easy.
-    expect(challenge).toBeGreaterThan(specPreset("hard").targets.l2_win_rate[1]);
-    expect(challenge).toBeLessThan(specPreset("regular").targets.l2_win_rate[0]);
-    expect(casual).toBeGreaterThan(specPreset("regular").targets.l2_win_rate[1]);
-    expect(casual).toBeLessThan(specPreset("easy").targets.l2_win_rate[0]);
+          challenge: [[m, rate(0, below(challenge))]],
+          casual: [
+            [m, rate(challenge, below(casual))],
+            [m, { attribute: "mech_total", op: "RANGE", value: { min: 2 } }],
+          ],
+          intro: [[m, rate(casual, 1), { attribute: "mech_total", op: "EQ", value: 0 }]],
+        };
+        return groups[id] ?? [];
+      });
+    expect(LEVEL_GRADES.map((g) => [g.id, g.groups])).toEqual(
+      ["teach", "challenge", "casual", "intro"].map((id) => [id, expected(id)]),
+    );
+    // Every group of every grade names its model; a level of an unladdered model falls to UNGRADED.
+    for (const grade of LEVEL_GRADES)
+      for (const group of grade.groups) expect(group.filter((c) => c.attribute === "difficulty_model")).toHaveLength(1);
+    // The l2 thresholds sit in the gaps between its tier intervals: hard < challenge | regular | casual < easy.
+    const l2 = DIFFICULTY_MODELS.get("l2");
+    const { challenge, casual } = tierThresholds(l2);
+    expect(challenge).toBeGreaterThan(l2.tiers.hard?.[1] ?? Number.NaN);
+    expect(challenge).toBeLessThan(l2.tiers.regular?.[0] ?? Number.NaN);
+    expect(casual).toBeGreaterThan(l2.tiers.regular?.[1] ?? Number.NaN);
+    expect(casual).toBeLessThan(l2.tiers.easy?.[0] ?? Number.NaN);
     // Left-closed, right-open on three-decimal values (the platform RANGE is closed): with no mechanism, every
-    // stored L2 win rate falls in exactly one of challenge, casual and intro.
+    // stored l2 win rate falls in exactly one of challenge, casual and intro.
     const inRange = (c: { value: unknown }, v: number) => {
       const b = c.value as { min?: number; max?: number };
       return (b.min === undefined || v >= b.min) && (b.max === undefined || v <= b.max);
@@ -464,15 +464,17 @@ describe("tiers, grades and curve (B2-0011)", () => {
       const matched = LEVEL_GRADES.filter((g) =>
         g.groups.some((group) =>
           group.every((c) =>
-            c.attribute === "l2_win_rate" && c.op === "RANGE"
+            c.attribute === "win_rate" && c.op === "RANGE"
               ? inRange(c, v)
-              : c.attribute === "mech_total" && c.op === "EQ" && c.value === 0,
+              : c.attribute === "difficulty_model"
+                ? c.op === "EQ" && c.value === "l2"
+                : c.attribute === "mech_total" && c.op === "EQ" && c.value === 0,
           ),
         ),
       ).map((g) => g.id);
       expect(matched, `l2 ${v}`).toHaveLength(1);
     }
-    // 阶梯只读 L2 胜率与机制计数（R4、R37），都是关卡产品声明过的属性。
+    // 阶梯只读难度模型、胜率与机制计数（R4、R37），都是关卡产品声明过的属性。
     const names = new Set(level.attributes.map((a) => a.name));
     for (const grade of LEVEL_GRADES)
       for (const group of grade.groups) for (const c of group) expect(names.has(c.attribute), c.attribute).toBe(true);

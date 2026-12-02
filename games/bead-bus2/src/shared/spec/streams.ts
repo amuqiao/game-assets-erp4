@@ -1,5 +1,5 @@
 // 种子子流（B2-0007 §7 子流表，S5）：一切随机取自 SplitMix64 子流，子流由「父种子 + 名字」确定地派生。名字严格按
-// 子流表：根种子下 `n`、`target:<m>`、`cand:<i>`；候选子流下 `start:<j>:layout`、`start:<j>:ops`、`start:<j>:mech`、
+// 子流表：根种子下 `n`、`target:l2_win_rate`、`cand:<i>`；候选子流下 `start:<j>:layout`、`start:<j>:ops`、`start:<j>:mech`、
 // `play:<g>`、`measure:<g>`、`deep:<g>`（全名即 `cand:<i>:start:<j>:layout`、`cand:<i>:play:<g>` 等）。排布策略不满足
 // 后置条件时换子流重试，第 r 次重试（r ≥ 1）用 `start:<j>:layout#<r>`（实现补充，子流表未写重试的命名）。
 //   派生：seed(parent, name) = SplitMix64(parent XOR FNV-1a-64(name)) 的第一个输出。
@@ -45,8 +45,8 @@ export function gameSeeds(candidate: bigint, kind: GameStream, count: number, fr
 export const STREAMS = {
   /** 取 N。 */
   n: (root: bigint): SplitMix64 => stream(root, "n"),
-  /** 指标 m 的目标点（只有 `l2_win_rate`）。 */
-  target: (root: bigint, metric: string): SplitMix64 => stream(root, `target:${metric}`),
+  /** 难度模型目标点（名字固定为 `target:l2_win_rate`，不随模型变，B2-0008 §5）。 */
+  target: (root: bigint): SplitMix64 => stream(root, "target:l2_win_rate"),
   /** 第 i 个候选的根子流种子（`cand:<i>`）。 */
   candidate: (root: bigint, i: number): bigint => streamSeed(root, `cand:${i}`),
   /** 候选的第 j 个起点的排布（第 r 次重试，r = 0 为首次）。 */

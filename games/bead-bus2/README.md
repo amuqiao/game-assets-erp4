@@ -12,7 +12,7 @@
 | `player/` | 三个试玩器（Vite 多入口，Phaser 单独成块）：关卡试玩、预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |
-| `docs/` | 游戏内 ADR（B2-0001–0016）与裁定记录 |
+| `docs/` | 游戏内 ADR（B2-0001–0015）与裁定记录 |
 
 集成与端到端测试在平台目录：`apps/server/test/integration/bead-bus2-{art,levels}.test.ts`、`apps/server/test/e2e/bead-bus2.test.ts`；种子在 `apps/cli/src/seed.ts`。
 
@@ -31,7 +31,7 @@
 | `bead_bus2.theme_record` | 登记主题（免费） |
 | `bead_bus2.art_generate` | 编排：先按 `prompt_strategy` 准备提示词（默认 `llm_expand`：`texts.generate` 子 Job `expand_1` 扩写成场景计划，V1–V6 不合格再 `expand_2` 修正一次，由代码拼提示词；`template` 不扩写），再每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 1，共用同一提示词），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑（B2-0005 §3） |
 | `bead_bus2.art_select` | 凭证据重选，不新增生图 |
-| `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。搜索玩家、对局预算和候选搜索配置见 [B2-0016](docs/adr/0016-level-make-configuration.md) |
+| `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 按名选用排布、加难选择、停止规则等组件并覆盖参数，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `bead_bus2.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
 

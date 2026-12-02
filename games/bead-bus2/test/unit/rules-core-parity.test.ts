@@ -10,7 +10,7 @@ import {
   beadCounts,
   buildBase,
   deriveFleet,
-  LAYOUT_KEYS,
+  LAYOUTS,
   type LockSink,
   RuleCore,
   type SizeKey,
@@ -132,7 +132,7 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
       const grid = read.grid;
       const preset = sizePreset(file.split("_")[0] as SizeKey);
       const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-      for (const key of LAYOUT_KEYS) {
+      for (const key of LAYOUTS.keys) {
         const base = buildBase({
           layout: key,
           grid,

@@ -1,5 +1,6 @@
 // 测试辅助：出关编排在 SDK 的编排夹具里跑（B2-0010）。预设尺寸夹具 → 画作件输入；子 Job 由 `playChild` 在本进程里执行
-// （`level_build` / `level_measure` 的 Job 执行体 + 真实的任务函数），可以注入加难上限（小上限让测试快，默认值不改）、
+// （`level_build` / `level_measure` 的 Job 执行体 + 真实的任务函数），可以改写子 Job 参数里的停止规则（小评估上限让测试
+// 快，根 Job 的参数与默认值不改）、
 // 按调用键改写结果或让它失败，模拟精测不命中、构造失败、违反硬约束与子 Job 失败。
 import type { ChildOutcome, ComputeTask, InputItem, ProductionOutput, z } from "@erp4/sdk";
 import { createFakeContext, createFakeOrchestrationContext, type FakeSubmittedChild } from "@erp4/sdk/testing";
@@ -37,11 +38,11 @@ export async function computeInProcess(task: ComputeTask<unknown, unknown>, inpu
   return run(input as never);
 }
 
-/** 小上限：每个候选 40 次评估（测试用；代码默认 300）。 */
-export const SMALL_LIMITS = { evaluations: 40 } as const;
+/** 小上限：每个候选 40 次评估（测试用；默认取难度模型）。 */
+export const SMALL_STOP = { evaluations: 40 } as const;
 
-/** 执行一个子 Job（真实的叶子执行体）；`limits` 注入到 `level_build` 的参数里。 */
-export function childPlayer(limits: object | undefined = SMALL_LIMITS) {
+/** 执行一个子 Job（真实的叶子执行体）；`stop` 改写 `level_build` 参数里生效配置的停止规则。 */
+export function childPlayer(stop: { readonly evaluations?: number; readonly patience?: number } = SMALL_STOP) {
   return async (child: FakeSubmittedChild): Promise<ChildOutcome> => {
     const job =
       child.type === "bead_bus2.level_build"
@@ -51,9 +52,10 @@ export function childPlayer(limits: object | undefined = SMALL_LIMITS) {
           : null;
     if (job === null || job.kind !== "PLAIN" || job.execution !== "LEAF")
       throw new Error(`unexpected child ${child.type}`);
+    const config = child.params.config as { stop: object } | undefined;
     const raw =
-      child.type === "bead_bus2.level_build" && limits !== undefined
-        ? { ...child.params, limits: { ...(child.params.limits as object), ...limits } }
+      child.type === "bead_bus2.level_build" && config !== undefined
+        ? { ...child.params, config: { ...config, stop: { ...config.stop, ...stop } } }
         : child.params;
     const params = job.params.parse(raw);
     const ctx = createFakeContext({ params, compute: computeInProcess });

@@ -1,16 +1,9 @@
 // 出关报告（B2-0010 §5）：规格验收先对照要求与精测，再给生成方式、附加实测和出关诊断。
 // 规格命中按精测区间判断，搜索损失只解释候选挑选。报告保留生成时的要求与口径。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
-import {
-  DOCKS,
-  type LevelFacts,
-  type Loss,
-  l2StepError,
-  layoutStrategy,
-  SEARCH_STRATEGIES,
-} from "../../shared/index.ts";
+import { DOCKS, LAYOUTS, type LevelFacts, type Loss, l2StepError, SEARCH_STRATEGIES } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
-import { experimentOf, type MakeConfig, type PlayerRun } from "./config.ts";
+import type { EffectiveConfig } from "./config.ts";
 import {
   type BuildRecord,
   hasDockProof,
@@ -19,6 +12,7 @@ import {
   type Ranked,
   usableMeasurements,
 } from "./pick.ts";
+import { UNREACHABLE_POLICIES } from "./unreachable.ts";
 
 /** 出关停在哪里。 */
 export type StopReason =
@@ -27,7 +21,7 @@ export type StopReason =
 
 export interface MakeRecord {
   readonly admission: Admission;
-  readonly config: MakeConfig;
+  readonly config: EffectiveConfig;
   /** 根种子（实际用的）。 */
   readonly seed: number;
   readonly candidateLimit: number;
@@ -49,13 +43,6 @@ const percent = (v: number) => `${round(v * 100, 3)}%`;
 const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 const rate = (c: { wins: number; games: number }) => `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
 
-function playerDescription({ config, version }: PlayerRun): string {
-  const id = `${config.strategy}@${version}`;
-  return config.strategy === "uniform"
-    ? `${id}，在可发车的列中均匀随机`
-    : `${id}，前瞻 ${config.depth} 步，选择温度 ${config.temperature}，空车位权重 ${config.free_dock_weight}`;
-}
-
 type DetailRow = { readonly label: string; readonly value: number | string };
 
 const detailsTable = (rows: readonly DetailRow[]): Extract<ReportBlock, { kind: "TABLE" }> => ({
@@ -67,7 +54,7 @@ const detailsTable = (rows: readonly DetailRow[]): Extract<ReportBlock, { kind: 
   rows,
 });
 
-const CATEGORY_TAGS = ["任务参数", "策略", "内部超参数"] as const;
+const CATEGORY_TAGS = ["组件", "配置参数", "任务参数", "内部超参数"] as const;
 type Category = (typeof CATEGORY_TAGS)[number] | "本次派生" | "实际用量";
 
 function classifiedTable(rows: readonly (DetailRow & { readonly category: Category })[]) {
@@ -80,7 +67,7 @@ function classifiedTable(rows: readonly (DetailRow & { readonly category: Catego
 
 /** 搜索方向以本次目标点为准，规格验收另按区间判断。 */
 export function lossLine(loss: Loss, games: number, admission: Admission): string {
-  return `精测 ${percent(loss.value)}（${games} 局），搜索目标点 ${percent(loss.target)}，容差 ${percent(admission.resolved.tolerance)}，${DIRECTION_TITLE[loss.direction]}`;
+  return `精测 ${percent(loss.value)}（${games} 局），搜索目标点 ${percent(loss.target)}，容差 ${percent(admission.resolved.difficulty.tolerance)}，${DIRECTION_TITLE[loss.direction]}`;
 }
 
 function missingReading(m: Measurement | null): string {
@@ -94,7 +81,8 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   const r = a.resolved;
   const readings = chosen.measurement?.readings ?? null;
   const l2 = readings === null ? null : readings.l2.wins / readings.l2.games;
-  const [lo, hi] = r.target;
+  const d = r.difficulty;
+  const [lo, hi] = d.interval;
   const direction = l2 === null ? "无法确认" : l2 < lo ? "偏难" : l2 > hi ? "偏易" : "命中区间";
   const dock = readings?.dock_pressure ?? null;
   const dockLimit = r.dockSlackMin === null ? null : DOCKS - r.dockSlackMin;
@@ -122,8 +110,8 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
       ],
       rows: [
         {
-          metric: "L2 模拟胜率",
-          requirement: `${percent(lo)}–${percent(hi)}（含端点）`,
+          metric: `${d.title}胜率（${d.model} v${d.version}）`,
+          requirement: `${d.tier} 档 ${percent(lo)}–${percent(hi)}（含端点）`,
           measured: readings === null ? "未知" : rate(readings.l2),
           verdict: direction,
         },
@@ -151,55 +139,93 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
     },
   ];
   const unknowns: string[] = [];
-  if (l2 === null) unknowns.push(`L2 模拟胜率无法确认：${unknown}`);
+  if (l2 === null) unknowns.push(`${d.title}胜率无法确认：${unknown}`);
   if (r.dockSlackMin !== null && dock === null && !dockBoundProved) unknowns.push(`车位余量无法确认：${unknown}`);
   if (r.blindMax !== null && blind === null) unknowns.push(`盲发步数无法确认：${unknown}`);
   if (unknowns.length > 0) blocks.push({ kind: "LIST", title: "测量说明", entries: unknowns });
   return { kind: "SECTION", title: "规格验收", blocks };
 }
 
-function generationSection(record: MakeRecord, chosen: Ranked): ReportBlock {
+function generationSection(record: MakeRecord): ReportBlock {
   const { admission, builds, config, measurements } = record;
-  const { evaluations, patience, games, extraGames, sequential, strategy } = config.limits;
-  const experiment = experimentOf(config);
+  const m = config.difficulty_model;
+  const given = new Set(config.given);
+  const origin = (path: string) => (given.has(path) ? "本次指定" : "默认");
+  const component = (slot: "layout" | "search" | "unreachable", title: string) =>
+    `${config[slot].name} v${config[slot].version} · ${title}（${origin(slot)}）`;
+  const mix = Object.entries(config.skeleton.mix)
+    .map(([op, weight]) => `${op} ${weight}`)
+    .join(" : ");
   return {
     kind: "SECTION",
     title: "生成方式",
     blocks: [
-      classifiedTable([
-        { category: "策略", label: "排布策略", value: layoutStrategy(chosen.build.layout).title },
-        { category: "本次派生", label: "本次搜索目标点", value: percent(admission.targets.l2_win_rate) },
-        { category: "策略", label: "不可达策略", value: admission.resolved.onUnreachable },
-        { category: "任务参数", label: "候选上限", value: record.candidateLimit },
-        { category: "实际用量", label: "已尝试候选数", value: builds.length },
-        { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: measurements.size },
-        {
-          category: "实际用量",
-          label: "可用精测数（有读数且通过复核）",
-          value: usableMeasurements(measurements, admission.resolved),
-        },
-        { category: "任务参数", label: "目标产出数", value: record.requestedCount },
-        { category: "实际用量", label: "最终选中数", value: record.selectedCount },
-      ]),
       {
         ...classifiedTable([
-          { category: "内部超参数", label: "每候选评估上限", value: evaluations },
-          { category: "策略", label: "加难操作选择", value: `${strategy} · ${SEARCH_STRATEGIES[strategy]}` },
-          { category: "内部超参数", label: "换起点耐心（无显著改进的次数）", value: patience },
+          {
+            category: "组件",
+            label: "难度模型",
+            value: `${m.name} v${m.version} · ${m.title}（前瞻 ${m.player.depth} 步，选择温度 ${m.player.temperature}，空车位权重 ${m.player.free_dock_weight}）`,
+          },
+          {
+            category: "组件",
+            label: "难度档位",
+            value: `${m.tier} ${interval(m.interval)}，容差 ${m.tolerance}，损失尺度 ${m.scale}`,
+          },
+          { category: "组件", label: "排布", value: component("layout", LAYOUTS.get(config.layout.name).title) },
+          {
+            category: "组件",
+            label: "加难选择",
+            value: component("search", SEARCH_STRATEGIES.get(config.search.name).title),
+          },
+          {
+            category: "组件",
+            label: "不可达策略",
+            value: component("unreachable", UNREACHABLE_POLICIES.get(config.unreachable.name).title),
+          },
+          {
+            category: "配置参数",
+            label: "每候选评估上限",
+            value: `${config.stop.evaluations}（${origin("stop.evaluations")}）`,
+          },
+          {
+            category: "配置参数",
+            label: "换起点耐心（无显著改进的次数）",
+            value: `${config.stop.patience}（${origin("stop.patience")}）`,
+          },
+          {
+            category: "配置参数",
+            label: "快测局数",
+            value: `${m.games.sequential ? `序贯，先 ${Math.max(2, Math.floor(m.games.quick / 2))} 局、至多 ${m.games.quick} 局` : `${m.games.quick} 局`}（${origin("games.quick")}）`,
+          },
+          { category: "配置参数", label: "加测局数", value: `${m.games.extra}（${origin("games.extra")}）` },
+          { category: "内部超参数", label: "精测局数（难度模型）", value: m.games.precise },
+          { category: "内部超参数", label: "骨架版本", value: config.skeleton.version },
+          { category: "内部超参数", label: "操作配比", value: mix },
+          { category: "内部超参数", label: "噪声带 z", value: config.skeleton.z },
           {
             category: "内部超参数",
-            label: "快档局数配置",
-            value: sequential ? `序贯评估，上限 ${games} 局` : `${games} 局`,
+            label: "节点预算（快测 / 复核）",
+            value: `${config.skeleton.budgets.quick_nodes} / ${config.skeleton.budgets.verify_nodes}`,
           },
-          { category: "内部超参数", label: "加测计划局数", value: extraGames },
-          { category: "内部超参数", label: "精测 L2 计划局数", value: config.officialGames },
-          { category: "策略", label: "正式 L2 玩家模型", value: playerDescription(config.officialPlayer) },
-          { category: "策略", label: "搜索玩家模型", value: playerDescription(config.player) },
-          ...(experiment === undefined
-            ? []
-            : [{ category: "内部超参数" as const, label: "实验精测计划局数", value: experiment.games }]),
+          { category: "本次派生", label: "本次搜索目标点", value: percent(admission.target) },
         ]),
-        title: "搜索与测量口径",
+        title: "生效配置",
+      },
+      {
+        ...classifiedTable([
+          { category: "任务参数", label: "候选上限", value: record.candidateLimit },
+          { category: "实际用量", label: "已尝试候选数", value: builds.length },
+          { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: measurements.size },
+          {
+            category: "实际用量",
+            label: "可用精测数（有读数且通过复核）",
+            value: usableMeasurements(measurements, admission.resolved),
+          },
+          { category: "任务参数", label: "目标产出数", value: record.requestedCount },
+          { category: "实际用量", label: "最终选中数", value: record.selectedCount },
+        ]),
+        title: "候选与产出",
       },
     ],
   };
@@ -284,7 +310,6 @@ function chosenDiagnostics(
       { label: "交出的起点", value: `第 ${b.start} 个（共 ${b.starts} 个起点）` },
       { label: "快档胜率（公共随机数）", value: rate(b.quick) },
       { label: "加测胜率（新局）", value: b.extra === null ? "没加测" : rate(b.extra) },
-      ...(m?.experiment === undefined ? [] : [{ label: "实验精测胜率", value: rate(m.experiment) }]),
       { label: "沿见证的盲发", value: facts.base_blind },
       { label: "求解类读数全部已知", value: m?.exact === true ? "是" : "否" },
       { label: "排序损失", value: round(chosen.loss, 4) },
@@ -293,7 +318,7 @@ function chosenDiagnostics(
   if (chosen.precise !== null && m?.readings != null)
     blocks.push({
       kind: "LIST",
-      title: "正式排序依据",
+      title: "精测排序依据",
       entries: [lossLine(chosen.precise, m.readings.l2.games, a)],
     });
   const readings = m?.readings ?? null;
@@ -393,7 +418,6 @@ function traceTable(chosen: Ranked): ReportBlock {
 
 function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
   const ranked = new Map(record.ranked.map((r) => [r.build.index, r]));
-  const experiment = experimentOf(record.config);
   return {
     kind: "TABLE",
     title: "候选",
@@ -408,8 +432,7 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
       { key: "loss", label: "快档损失" },
       { key: "violations", label: "违反硬约束" },
       { key: "measured", label: "精测" },
-      { key: "precise", label: "正式 L2 / 损失" },
-      ...(experiment === undefined ? [] : [{ key: "experiment", label: "实验精测胜率" }]),
+      { key: "precise", label: "精测 L2 / 损失" },
       { key: "chosen", label: "选中" },
     ],
     rows: record.builds.map((b) => {
@@ -428,7 +451,6 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
           violations: "—",
           measured: "否",
           precise: "—",
-          ...(experiment === undefined ? {} : { experiment: "—" }),
           chosen: "",
         };
       const t = b.retractions;
@@ -457,7 +479,6 @@ function candidateTable(record: MakeRecord, chosenIndex: number): ReportBlock {
           m?.readings == null
             ? "—"
             : `${rate(m.readings.l2)} / ${rank?.precise == null ? "未参加排序" : round(rank.precise.loss, 4)}`,
-        ...(experiment === undefined ? {} : { experiment: m?.experiment === undefined ? "—" : rate(m.experiment) }),
         chosen: b.index === chosenIndex ? "是" : "",
       };
     }),
@@ -481,7 +502,7 @@ export function levelReport(
   return {
     blocks: [
       acceptanceSection(chosen, record.admission),
-      generationSection(record, chosen),
+      generationSection(record),
       { kind: "SECTION", title: "其他实测", blocks: [readingsTable(chosen.measurement, facts)] },
       {
         kind: "SECTION",
@@ -490,7 +511,7 @@ export function levelReport(
           detailsTable([
             { label: "规格摘要", value: record.admission.specDigest },
             { label: "根种子", value: String(record.seed) },
-            { label: "搜索容差", value: percent(record.admission.resolved.tolerance) },
+            { label: "搜索容差", value: percent(record.config.difficulty_model.tolerance) },
           ]),
           chosenDiagnostics(chosen, rank, facts, candidateSeed, record.admission),
           inputDiagnostics(record.admission),
@@ -502,7 +523,7 @@ export function levelReport(
             : [
                 {
                   kind: "LIST" as const,
-                  title: `不可达（${record.admission.resolved.onUnreachable}）`,
+                  title: `不可达（${record.config.unreachable.name}）`,
                   entries: [record.unreachable],
                 },
               ]),

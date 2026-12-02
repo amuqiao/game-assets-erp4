@@ -2,11 +2,11 @@
 //   N：默认不降不合（R44）——规格没给颜色区间时 N = 画作原件颜色数（原件已在尺寸区间内，由画作准入保证）；规格写了
 //      区间才在「规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]」内均匀取整数（子流 `n`）并合并到 N。交集为空 → 不可准入
 //      （`BEAD_BUS2_ARTWORK_NOT_ADMITTED`，只能往下合并、不能补色，R28）。
-//   目标点：L2 胜率在 [lo + ε, hi − ε] 内均匀抽 0.01 的整数倍（子流 `target:l2_win_rate`，B2-0008 §5）；lo = hi 即
-//      t = lo。目标点离区间边界至少 ε，按容差判命中的关其估计一定落在区间内。
+//   目标点：难度模型给该档位的区间 [lo, hi] 内，在 [lo + ε, hi − ε] 均匀抽 0.01 的整数倍（子流 `target:l2_win_rate`，
+//      名字固定、不随模型变，B2-0008 §5）；lo = hi 即 t = lo。目标点离区间边界至少 ε。
 import { sizePreset } from "../sizes.ts";
 import { STREAMS } from "./streams.ts";
-import type { Interval, ResolvedSpec, Targets } from "./types.ts";
+import type { Interval, ResolvedDifficulty, ResolvedSpec } from "./types.ts";
 
 export type DrawN =
   | { readonly ok: true; readonly n: number; readonly range: Interval }
@@ -38,13 +38,13 @@ export function drawN(spec: ResolvedSpec, artworkColors: number, root: bigint): 
   return { ok: true, n: lo + rng.below(hi - lo + 1), range: [lo, hi] };
 }
 
-/** 由根种子在 [lo + ε, hi − ε] 内抽 L2 胜率目标点（0.01 的整数倍，子流 `target:l2_win_rate`）；lo = hi 即 t = lo。 */
-export function drawTargets(spec: ResolvedSpec, root: bigint): Targets {
-  const [lo, hi] = spec.target;
-  if (lo === hi) return { l2_win_rate: lo };
-  const from = Math.ceil(Math.round((lo + spec.tolerance) * 1e6) / 1e4);
-  const to = Math.floor(Math.round((hi - spec.tolerance) * 1e6) / 1e4);
-  if (from > to) throw new RangeError(`target interval [${lo}, ${hi}] is narrower than 2ε = ${2 * spec.tolerance}`);
-  const cents = from + STREAMS.target(root, "l2_win_rate").below(to - from + 1);
-  return { l2_win_rate: cents / 100 };
+/** 由根种子在档位区间 [lo + ε, hi − ε] 内抽目标点（0.01 的整数倍）；lo = hi 即 t = lo。 */
+export function drawTarget(difficulty: Pick<ResolvedDifficulty, "interval" | "tolerance">, root: bigint): number {
+  const [lo, hi] = difficulty.interval;
+  if (lo === hi) return lo;
+  const from = Math.ceil(Math.round((lo + difficulty.tolerance) * 1e6) / 1e4);
+  const to = Math.floor(Math.round((hi - difficulty.tolerance) * 1e6) / 1e4);
+  if (from > to)
+    throw new RangeError(`target interval [${lo}, ${hi}] is narrower than 2ε = ${2 * difficulty.tolerance}`);
+  return (from + STREAMS.target(root).below(to - from + 1)) / 100;
 }

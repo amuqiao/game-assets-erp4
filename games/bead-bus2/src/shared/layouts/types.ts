@@ -2,6 +2,7 @@
 // 「最易起点」；加难 O1–O4 与机制放置所有策略共用。
 import type { Grid } from "../features/index.ts";
 import type { SplitMix64 } from "../random.ts";
+import type { Component } from "../registry.ts";
 import type { CarSpec } from "../rules/board.ts";
 
 export interface LayoutInput {
@@ -25,9 +26,6 @@ export interface LayoutInput {
 
 export type LayoutResult = { readonly columns: CarSpec[][]; readonly witness: number[] } | { readonly fail: string };
 
-export interface LayoutStrategy {
-  readonly key: string;
-  /** 中文名（报告用）。 */
-  readonly title: string;
+export interface LayoutStrategy extends Component {
   build(input: LayoutInput): LayoutResult;
 }

@@ -13,19 +13,23 @@ import {
   candidates,
   coreFor,
   DEEP_DEFAULTS,
+  DEFAULT_LAYOUT,
   DOCKS,
   deriveFleet,
   dockPressure,
-  drawTargets,
+  drawTarget,
   gameSeeds,
   type HardenBuilt,
   harden,
+  hardenLimits,
   improvesOn,
   judgeMove,
   L2_MODEL,
+  l2,
   lossOf,
   Mulberry32,
   meanSeatsOf,
+  OP_MIX,
   type OpContext,
   type OperationKey,
   Player,
@@ -34,10 +38,10 @@ import {
   replay,
   resolveSpec,
   type ScoredOperation,
+  SEARCH_STRATEGIES,
   type SpecInput,
   SplitMix64,
   STREAMS,
-  selectOperation,
   significantlyHard,
   solve,
   specPreset,
@@ -56,7 +60,7 @@ test("weighted search samples only available positive operations and preserves p
   });
   const all = [option("O1", 3), option("O2", 2), option("O3", 2), option("O4", 0)];
   const rng = new SplitMix64(7n);
-  expect(selectOperation(all, "priority", rng)?.op).toBe("O1");
+  expect(SEARCH_STRATEGIES.get("priority").select(all, OP_MIX, rng)?.op).toBe("O1");
   expect(rng.next()).toBe(new SplitMix64(7n).next());
 
   const actual = new SplitMix64(7n);
@@ -64,11 +68,11 @@ test("weighted search samples only available positive operations and preserves p
   for (let i = 0; i < 32; i++) {
     const ticket = reference.below(7);
     const expected = ticket < 3 ? "O1" : ticket < 5 ? "O2" : "O3";
-    expect(selectOperation(all, "weighted", actual)?.op).toBe(expected);
+    expect(SEARCH_STRATEGIES.get("weighted").select(all, OP_MIX, actual)?.op).toBe(expected);
   }
-  expect(selectOperation([option("O2", 2), option("O4", 0)], "weighted", rng)?.op).toBe("O2");
-  expect(selectOperation([option("O1", -3), option("O4", 0)], "weighted", rng)?.op).toBe("O4");
-  expect(selectOperation([], "weighted", rng)).toBeNull();
+  expect(SEARCH_STRATEGIES.get("weighted").select([option("O2", 2), option("O4", 0)], OP_MIX, rng)?.op).toBe("O2");
+  expect(SEARCH_STRATEGIES.get("weighted").select([option("O1", -3), option("O4", 0)], OP_MIX, rng)?.op).toBe("O4");
+  expect(SEARCH_STRATEGIES.get("weighted").select([], OP_MIX, rng)).toBeNull();
 });
 
 describe("operations keep every column a subsequence of S", () => {
@@ -156,7 +160,15 @@ const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigi
   const resolved = resolveSpec(spec, size);
   const grid = presetGrid(size);
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
-  return { grid, fleet, spec: resolved, targets: drawTargets(resolved, root), candidate: STREAMS.candidate(root, 0) };
+  return {
+    grid,
+    fleet,
+    spec: resolved,
+    model: l2,
+    target: drawTarget(resolved.difficulty, root),
+    layout: DEFAULT_LAYOUT,
+    candidate: STREAMS.candidate(root, 0),
+  };
 };
 
 const built = (r: ReturnType<typeof harden>): HardenBuilt => {
@@ -276,7 +288,7 @@ describe("harden", () => {
     // The delivered level's quick estimate is games 0..63 of the common streams (no early loss: slack ≥ 1).
     const again = replayGames(input, r.columns, 0, r.quick.games);
     expect(again.wins).toBe(r.quick.wins);
-    const loss = lossOf((r.extra ?? r.quick).wins / (r.extra ?? r.quick).games, input.targets.l2_win_rate, input.spec);
+    const loss = lossOf((r.extra ?? r.quick).wins / (r.extra ?? r.quick).games, input.target, l2);
     expect(r.loss).toEqual(loss);
     expect(r.evaluations).toBeLessThanOrEqual(40);
     expect(r.trace).toHaveLength(r.evaluations);
@@ -315,7 +327,7 @@ describe("harden", () => {
   test("significantly too hard ends the start and the next start begins; the best state is handed over", () => {
     // Target 0.99 with no tolerance: the base wins every game (slightly too easy); a few hardening steps overshoot.
     const input = setup("s24x28", specPreset("regular"), 5n);
-    const strict = { ...input, spec: { ...input.spec, tolerance: 0 }, targets: { l2_win_rate: 0.99 } };
+    const strict = { ...input, model: { ...l2, tolerance: 0 }, target: 0.99 };
     const r = built(harden({ ...strict, limits: { evaluations: 40 } }));
     const first = r.startEnds.indexOf("HARD");
     expect(first).toBeGreaterThanOrEqual(0);
@@ -372,7 +384,9 @@ describe("harden", () => {
       grid: { width: 2, height: 1, rows: ["ab"] },
       fleet: deriveFleet({ a: 1, b: 1 }, 15),
       spec,
-      targets: { l2_win_rate: 0.95 },
+      model: l2,
+      target: 0.95,
+      layout: DEFAULT_LAYOUT,
       candidate: 1n,
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "BEAD_BUS2_BASE_UNBUILDABLE", evaluations: 1 });
@@ -386,18 +400,20 @@ describe("compute task shell", () => {
       grid: input.grid,
       fleet: input.fleet,
       spec: input.spec,
-      targets: input.targets,
+      model: l2.key,
+      target: input.target,
+      layout: input.layout,
       candidate_seed: input.candidate.toString(),
-      limits: { evaluations: 10 },
+      limits: { ...hardenLimits(l2, "s17x18"), evaluations: 10 },
     });
     expect(r).toEqual(harden({ ...input, limits: { evaluations: 10 } }));
     const b = built(r);
-    const m = measureCandidate({ grid: input.grid, columns: b.columns, witness: b.witness, seed: "5" });
+    const m = measureCandidate({ grid: input.grid, columns: b.columns, witness: b.witness, seed: "5", model: l2.key });
     expect(m.deep).toBeNull();
     expect(m.precise).toMatchObject({ status: "SOLVED", readings: { l2: { games: 512 }, l1: { games: 512 } } });
-    expect(() => measureCandidate({ grid: input.grid, columns: b.columns, witness: [], seed: "5" })).toThrow(
-      /does not win/,
-    );
+    expect(() =>
+      measureCandidate({ grid: input.grid, columns: b.columns, witness: [], seed: "5", model: l2.key }),
+    ).toThrow(/does not win/);
   });
 
   test("the optional deep measure adds L3 and L3ᶠ on the deep sub-streams (not used by level making)", () => {
@@ -417,9 +433,9 @@ describe("compute task shell", () => {
     const solved = solve(coreFor(Board.of({ ...grid, columns })), { nodeBudget: 10_000 });
     if (solved.status !== "SOLVED") throw new Error(solved.status);
     const witness = [...solved.witness];
-    const m = measureCandidate({ grid, columns, witness, seed: "5", deep: true });
+    const m = measureCandidate({ grid, columns, witness, seed: "5", model: l2.key, deep: true });
     expect(m.deep?.l3.perGame).toHaveLength(DEEP_DEFAULTS.games);
     expect(m.deep?.l3Full.perGame).toHaveLength(DEEP_DEFAULTS.games);
-    expect(measureCandidate({ grid, columns, witness, seed: "5", deep: true }).deep).toEqual(m.deep);
+    expect(measureCandidate({ grid, columns, witness, seed: "5", model: l2.key, deep: true }).deep).toEqual(m.deep);
   });
 });

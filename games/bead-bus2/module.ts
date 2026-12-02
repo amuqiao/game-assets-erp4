@@ -44,8 +44,10 @@ import {
   validateThemeContent,
 } from "./src/server/index.ts";
 import {
+  DIFFICULTY_MODELS,
   DOCKS,
   high32,
+  LAYOUTS,
   LEVEL_LIMITS,
   MECHANISM_KINDS,
   PALETTE,
@@ -275,11 +277,7 @@ const boolean = (name: string, title: string, extra: Extra = {}) =>
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
 /** 只记录的读数（R4、R38：不进规格、不定档）。 */
 const RECORD_ONLY = "只记录（不进规格、不定档）";
-const LAYOUT_VALUES = [
-  { value: "peel_round_robin", title: "剥层轮流分列" },
-  { value: "peel_cluster", title: "同色集中" },
-  { value: "peel_seeded", title: "剥层带种子扰动" },
-];
+const LAYOUT_VALUES = LAYOUTS.entries.map((layout) => ({ value: layout.key, title: layout.title }));
 const SIZE_VALUES = [
   ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height} 预设` })),
   { value: "custom", title: "非预设" },
@@ -369,18 +367,34 @@ export const level = defineProduct({
     },
     boolean("teach_ok", "教学构成满足"),
     integer("base_blind", "沿见证的盲发", 0, LEVEL_CELLS_MAX),
-    // 难度（精测；B2-0008 §1）：L2 胜率是规格目标与定档依据，其余只记录。模拟类读数按局数跑完；求解类读数未知不写。
+    // 难度（精测；B2-0008 §1、§7）：难度模型胜率是规格目标与定档依据，其余只记录。模拟类读数按局数跑完；求解类读数
+    // 未知不写。胜率只在同一难度模型内比较。
+    {
+      name: "difficulty_model",
+      title: "难度模型",
+      type: "ENUM",
+      enum_values: DIFFICULTY_MODELS.entries.map((model) => ({ value: model.key, title: model.title })),
+      required: true,
+      source: "GIVEN",
+      description: "量 win_rate 的尺子；模型名就是尺子身份",
+    },
+    {
+      ...integer("difficulty_model_version", "难度模型版本", 1, 1_000_000),
+      source: "GIVEN",
+      description: "产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判",
+    },
     optional(
-      decimal("l2_win_rate", "L2 胜率", 0, 1, {
+      decimal("win_rate", "胜率", 0, 1, {
         key: true,
-        description: "普通玩家（只看前两排、前瞻 2 步）的模拟胜率，精测 512 局，三位小数；规格目标与定档依据",
+        description:
+          "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），三位小数；规格目标与定档依据",
       }),
     ),
     optional(
-      integer("l2_games", "L2 局数", 1, 1_000_000, { description: "l2_win_rate 的局数（SE = √(p(1−p) ÷ 局数)）" }),
+      integer("win_games", "胜率局数", 1, 1_000_000, { description: "win_rate 的局数（SE = √(p(1−p) ÷ 局数)）" }),
     ),
     optional(
-      decimal("l1_win_rate", "L1 胜率", 0, 1, { description: `前瞻 1 步的同族玩家，精测 512 局；${RECORD_ONLY}` }),
+      decimal("l1_win_rate", "L1 胜率", 0, 1, { description: `难度模型的同族玩家（l2：前瞻 1 步）；${RECORD_ONLY}` }),
     ),
     optional(decimal("l3_win_rate", "L3 胜率", 0, 1, { description: `搜索玩家，只在深测写；${RECORD_ONLY}` })),
     optional(decimal("info_gap", "信息代价", -1, 1, { description: `L3ᶠ − L3，只在深测写；${RECORD_ONLY}` })),
@@ -406,7 +420,7 @@ export const level = defineProduct({
     boolean("spec_hit", "命中规格", { key: true }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "cars", "colors", "l2_win_rate", "spec_hit", "spec_key"],
+  summary_attributes: ["size", "cars", "colors", "win_rate", "spec_hit", "spec_key"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
   // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。
@@ -519,6 +533,7 @@ export const levelMake = defineJob({
   steps: [
     { key: "admit", title: "准入" },
     { key: "pick", title: "挑选" },
+    { key: "fallback", title: "兜底" },
     { key: "emit", title: "落件" },
   ],
   timeout_ms: 60 * MINUTE,
@@ -576,7 +591,6 @@ export const levelsMake = defineJob({
       seed: entry.seed ?? high32(derived[index] as bigint),
       candidates: params.candidates,
       count: params.count,
-      ...(params.on_unreachable === undefined ? {} : { on_unreachable: params.on_unreachable }),
     }));
   },
 });
