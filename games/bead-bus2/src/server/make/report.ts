@@ -1,6 +1,6 @@
 // 出关报告（B2-0010 §5，ADR-0023 §2）：结论常显；出关链路一节一步（① 准入 → ⑦ 出件）是顶层收起的节，标题后跟这一步
-// 的结果——件详情里排成步骤条（概览），报告详情里逐步展开；每步先输入与做法，再一张直接标注的图，再小表；查值用的
-// 大表在步里再收一层。一数一处：同一组数据只出现一次。没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
+// 的结果——件详情里每步一行、原地展开，报告整页全部展开；每步先输入与做法，再一张直接标注的图，再小表；查值用的
+// 大表在步里再收一层。同一组数据尽量不重复。没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
@@ -472,7 +472,7 @@ function preciseSection(chosen: Ranked, a: Admission): ReportBlock {
   const probability = (value: number | null | undefined) => (value == null ? "未知" : percent(value));
   const stepError = l2StepError(r.l2.wins / r.l2.games, r.decisions);
   const proof = m.dock_proof;
-  // 胜率见图与结论、车位余量见结论、规模见属性：这里只放别处没有的（一数一处）。
+  // 胜率见图与结论、车位余量见结论、规模见属性：这里只放别处没有的（不重复）。
   const rows: { group: string; reading: string; value: string | number }[] = [
     { group: "模拟", reading: "每步失误率", value: stepError === null ? "未知" : percent(stepError) },
     { group: "模拟", reading: "随机胜率的算法", value: r.p_rand_exact ? "全枚举" : "蒙特卡洛估计" },

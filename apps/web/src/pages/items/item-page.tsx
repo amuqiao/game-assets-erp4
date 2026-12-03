@@ -8,7 +8,6 @@ import { useProducts } from "../../api/queries/games.ts";
 import { useItem } from "../../api/queries/items.ts";
 import { splitRef } from "../../components/detail-drawer.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
-import { parseReportId } from "../../lib/open-ref.ts";
 import { ItemActions, ItemDetail } from "./item-detail.tsx";
 
 const route = getRouteApi("/games/$gameId/items/$itemId");
@@ -66,14 +65,6 @@ export function ItemPage() {
           products={products.data.items}
           open={(ref) => {
             const { kind, id } = splitRef(ref);
-            if (kind === "report") {
-              const { itemId: reportItem, step } = parseReportId(id);
-              return void navigate({
-                to: "/games/$gameId/items/$itemId/report",
-                params: { gameId, itemId: reportItem },
-                search: step === undefined ? {} : { step },
-              });
-            }
             void (kind === "job"
               ? navigate({ to: "/games/$gameId/jobs/$jobId", params: { gameId, jobId: id } })
               : navigate({ to: "/games/$gameId/items/$itemId", params: { gameId, itemId: id } }));

@@ -1,8 +1,8 @@
 // 平台固定格式的报告（ADR-0023 §2，ADR-0032 §2 白名单）：METRIC 是统计数（连续几个并成一行），TABLE 是小表，LIST 是
 // 列表，CHART 是懒加载的 ECharts 图，SECTION 是带标题的一组块（可递归；`collapsed` 的默认收起，`summary` 跟在标题后）。
 // 两层由顶层块推出，不另设字段：顶层不收起的块是「结论」，顶层收起的 SECTION 是「步骤」。
-// - `ReportOverview`（概览，件详情里，见 report-overview.tsx）：结论 + 步骤条 +「查看完整报告」。
-// - `ReportView`（详情）：结论 + 各步展开，顶部锚点跳步，可指定一开始定位的步；步里再收起的节仍收起。
+// - `ReportAccordion`（件详情里，见 report-accordion.tsx）：结论 + 各步一行，原地展开。
+// - `ReportView`（报告整页）：结论 + 各步展开，顶部锚点跳步，可指定一开始定位的步；步里再收起的节仍收起。
 // 只画游戏给的数据，不带布局。
 import type { components } from "@erp4/api-types";
 import { Alert, Anchor, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
@@ -80,7 +80,7 @@ function TableView({ block }: { readonly block: TableBlock }) {
 }
 
 /** 节标题：标题加粗，`summary` 以次要色跟在后面（收起时也看得到这一行结果）。 */
-function SectionHeading({ block }: { readonly block: SectionBlock }) {
+export function SectionHeading({ block }: { readonly block: SectionBlock }) {
   return (
     <Flex gap="small" wrap align="baseline">
       <Typography.Text strong>{block.title}</Typography.Text>

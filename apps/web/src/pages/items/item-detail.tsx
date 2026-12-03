@@ -1,6 +1,6 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
-// 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，画面限高 360）→ 报告概览（结论 +
-// 步骤条，点一步或「查看完整报告」推入报告详情）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
+// 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%）→ 报告（结论 + 各步
+// 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
@@ -43,14 +43,14 @@ import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { ItemAuditTrail } from "./audit-trail.tsx";
-import { ITEM_DRAWER_WIDTH, ItemReportOverview, KeyAttributes } from "./item-report.tsx";
+import { ITEM_DRAWER_WIDTH, ItemReport, KeyAttributes } from "./item-report.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
 type Product = components["schemas"]["Product"];
 
-/** 原件预览的画面高度上限：报告结论留在首屏（ADR-0034 §8）。 */
-const PREVIEW_MAX_HEIGHT = 360;
+/** 原件预览的高度上限：屏高的 70%（ADR-0034 §8），宽度撑满抽屉；试玩器画面只缩不放（放大会糊）。 */
+const previewMaxHeight = () => Math.round(window.innerHeight * 0.7);
 
 const isText = (mediaType: string) => ["文本", "JSON"].includes(mediaTypeWord(mediaType));
 
@@ -104,7 +104,15 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
   const url = itemContentUrl(gameId, item.id);
   let preview: ReactNode;
   if (word === "图片")
-    preview = <Image src={url} alt={item.title} style={{ maxWidth: "100%", maxHeight: PREVIEW_MAX_HEIGHT }} />;
+    // 撑满宽度、按像素放大（像素画不糊）；点图全屏预览，可再缩放。
+    preview = (
+      <Image
+        src={url}
+        alt={item.title}
+        width="100%"
+        style={{ maxHeight: "70vh", objectFit: "contain", imageRendering: "pixelated" }}
+      />
+    );
   else if (!isText(item.content.media_type))
     preview = <Typography.Text type="secondary">这种类型不能预览</Typography.Text>;
   else if (text.isPending) preview = <Skeleton active paragraph={{ rows: 2 }} />;
@@ -128,7 +136,7 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
                   gameId={gameId}
                   item={item}
                   playerId={previewPlayer.id}
-                  maxHeight={PREVIEW_MAX_HEIGHT}
+                  maxHeight={previewMaxHeight()}
                 />
               ),
             },
@@ -301,7 +309,7 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       </Section>
       {item.report === null ? null : (
         <Section title="报告">
-          <ItemReportOverview gameId={gameId} item={item} open={open} />
+          <ItemReport gameId={gameId} item={item} />
         </Section>
       )}
       <Collapse

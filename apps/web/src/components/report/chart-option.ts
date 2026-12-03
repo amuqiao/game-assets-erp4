@@ -73,8 +73,9 @@ function markers(chart: ChartBlock, colors: ChartColors) {
   const bands = (chart.bands ?? []).map((band) => {
     const extent = extentOf(chart, band.axis);
     const key = band.axis === "X" ? "xAxis" : "yAxis";
-    // 横向带（Y 轴上的区间）横跨整个绘图区，标签放右上角以少压数据；竖向带标签居中在顶部。
-    const label = { position: band.axis === "Y" ? "insideTopRight" : "insideTop" };
+    // 横向带（Y 轴上的区间）横跨整个绘图区，标签放左上角：数据向区间收敛的一端在右（最强玩家的柱顶值、折线末端标注），
+    // 放右上角会与它们重叠；竖向带标签居中在顶部。
+    const label = { position: band.axis === "Y" ? "insideTopLeft" : "insideTop" };
     return [{ name: band.name, label, [key]: band.from ?? extent.min }, { [key]: band.to ?? extent.max }];
   });
   // 横线（Y 轴上的标注线）的文字放在线的右端上方、绘图区以内，免得越出右边界被裁掉；竖线文字在线顶端。
@@ -121,7 +122,7 @@ function valueText(chart: ChartBlock, point: Series["points"][number]): string {
 
 /**
  * 直接标注（ADR-0023 §2）：BAR 每根柱标值；POINT 点数 ≤ LABELED_POINTS 且不是 MUTED 时，单序列标值、多序列标序列名，
- * HIGHLIGHT 总标；LINE 在末端标「序列名 末值」（单序列只标末值）。标注文字预先放进数据项，formatter 只读它。
+ * HIGHLIGHT 总标（图里有折线时点的标注在上方，否则在右侧）；LINE 在末端标「序列名 末值」（单序列只标末值）。标注文字预先放进数据项，formatter 只读它。
  */
 function labelOf(series: Series, chart: ChartBlock): { show: boolean; position?: string; formatter?: unknown } {
   const horizontal = valueSide(chart) === "X";
@@ -129,7 +130,9 @@ function labelOf(series: Series, chart: ChartBlock): { show: boolean; position?:
   if (series.mark === "LINE") return { show: false };
   const shown =
     series.emphasis === "HIGHLIGHT" || (series.emphasis !== "MUTED" && series.points.length <= LABELED_POINTS);
-  return shown ? { show: true, position: "right", formatter: labelFormatter } : { show: false };
+  // 有折线时右侧归折线末端标注：点的标注放上方，免得与末端标注挤在一起。
+  const position = chart.series.some((s) => s.mark === "LINE") ? "top" : "right";
+  return shown ? { show: true, position, formatter: labelFormatter } : { show: false };
 }
 
 const labelFormatter = (params: unknown): string => (params as { data: { text: string } }).data.text;

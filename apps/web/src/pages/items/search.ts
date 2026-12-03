@@ -2,7 +2,6 @@
 // `Condition`, one AND group — `ItemQuery.conditions`), name search, sort, page, view and the open item. Parsed strictly:
 // an unknown key or a malformed value is an error page with 「清除参数」, never a silent fallback (roadmap M2 技术自裁).
 import { z } from "zod";
-import { openRefPattern } from "../../lib/open-ref.ts";
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 const bounds = z
@@ -45,7 +44,10 @@ export const itemsSearch = z.strictObject({
   page: z.int().min(1).optional(),
   view: z.enum(["table", "card"]).optional(),
   // The open object: an item, or a Job reached from an item inside the drawer.
-  open: z.string().regex(openRefPattern("item", "job")).optional(),
+  open: z
+    .string()
+    .regex(/^(item|job):[0-9a-f-]{36}$/)
+    .optional(),
 });
 
 export type ItemsSearch = z.output<typeof itemsSearch>;

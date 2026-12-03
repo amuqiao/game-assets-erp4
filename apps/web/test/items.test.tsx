@@ -512,33 +512,36 @@ const STEPPED_REPORT = {
   ],
 };
 
-test("a step in the item's report overview pushes the report detail at that step; 返回 goes back to the item", async () => {
+const steppedReport = () =>
   server.use(
     http.get("/api/games/card-lab/items/:id/report", () =>
       HttpResponse.json(STEPPED_REPORT, { headers: { "Content-Type": "application/vnd.erp4.report+json" } }),
     ),
   );
+
+test("a step of the item's report opens in place without leaving the item; 整页 opens the report page", async () => {
+  steppedReport();
   const router = renderApp(`/games/card-lab/items?open=%22item%3A${itemId(10)}%22`);
   const detail = await drawer();
   const report = within(await detail.findByRole("region", { name: "报告" }));
   expect(await report.findByText("命中常规档")).toBeDefined();
+  expect(report.getByText("评估 113 次")).toBeDefined();
   expect(report.queryByText("加难做法")).toBeNull();
   fireEvent.click(report.getByText("② 加难"));
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: `report:${itemId(10)}@2` }));
-  const full = await drawer();
-  expect(await full.findByText("加难做法")).toBeDefined();
-  expect(full.getByText("准入做法")).toBeDefined();
-  fireEvent.click(full.getByRole("button", { name: /← 返回：烈焰潮汐/ }));
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: `item:${itemId(10)}` }));
+  expect(await report.findByText("加难做法")).toBeDefined();
+  expect(report.queryByText("准入做法")).toBeNull();
+  expect(router.state.location.search).toEqual({ open: `item:${itemId(10)}` });
+  fireEvent.click(report.getByRole("button", { name: "全部展开" }));
+  expect(await report.findByText("准入做法")).toBeDefined();
+  fireEvent.click(report.getByRole("button", { name: "全部收起" }));
+  await waitFor(() => expect(report.getByRole("button", { name: "全部展开" })).toBeDefined());
+  fireEvent.click(report.getByRole("button", { name: /整页/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/games/card-lab/items/${itemId(10)}/report`));
+  expect(await screen.findByText("加难做法")).toBeDefined();
 });
 
-test("a report link past its last step says so", async () => {
-  server.use(
-    http.get("/api/games/card-lab/items/:id/report", () =>
-      HttpResponse.json(STEPPED_REPORT, { headers: { "Content-Type": "application/vnd.erp4.report+json" } }),
-    ),
-  );
-  renderApp(`/games/card-lab/items?open=%22report%3A${itemId(10)}%409%22`);
-  const detail = await drawer();
-  expect(await detail.findByText("报告没有第 9 步（共 2 步）")).toBeDefined();
+test("a report page link past its last step says so", async () => {
+  steppedReport();
+  renderApp(`/games/card-lab/items/${itemId(10)}/report?step=9`);
+  expect(await screen.findByText("报告没有第 9 步（共 2 步）")).toBeDefined();
 });

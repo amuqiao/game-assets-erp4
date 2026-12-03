@@ -1,7 +1,7 @@
-// 报告的 CHART 块、概览与详情（ADR-0023 §2）：jsdom 下 SVG 渲染器给固定宽高，断言 aria-label 与图形存在；tooltip 等交互不在此测。
+// 报告的 CHART 块、件详情里的同屏报告与整页报告（ADR-0023 §2）：jsdom 下 SVG 渲染器给固定宽高，断言 aria-label 与图形存在；tooltip 等交互不在此测。
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { ReportOverview } from "../src/components/report/report-overview.tsx";
+import { afterEach, beforeAll, expect, test } from "vitest";
+import { ReportAccordion } from "../src/components/report/report-accordion.tsx";
 import { ReportView } from "../src/components/report/report-view.tsx";
 
 type Doc = Parameters<typeof ReportView>[0]["document"];
@@ -64,30 +64,25 @@ const steps = {
   ],
 } as unknown as Doc;
 
-test("the overview is the conclusion and the steps' titles and results; a step or 查看完整报告 calls back", () => {
-  const onStep = vi.fn();
-  const onAll = vi.fn();
-  render(<ReportOverview document={steps} onStep={onStep} onAll={onAll} />);
+test("in the item the conclusion shows and each step is one line that opens in place; 全部展开 opens them all", async () => {
+  render(<ReportAccordion document={steps} extra={<button type="button">整页</button>} />);
   expect(screen.getByText("命中")).toBeTruthy();
   expect(screen.getByText("① 准入")).toBeTruthy();
   expect(screen.getByText("评估 113 次")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "整页" })).toBeTruthy();
   expect(screen.queryByText("准入做法")).toBeNull();
   fireEvent.click(screen.getByText("② 加难"));
-  expect(onStep).toHaveBeenCalledWith(2);
-  fireEvent.click(screen.getByRole("button", { name: "查看完整报告" }));
-  expect(onAll).toHaveBeenCalledOnce();
+  expect(await screen.findByText("加难做法")).toBeTruthy();
+  expect(screen.queryByText("准入做法")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "全部展开" }));
+  expect(await screen.findByText("准入做法")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "全部收起" })).toBeTruthy();
 });
 
-test("a report without folded top-level sections is its own overview, with no 查看完整报告", () => {
-  render(
-    <ReportOverview
-      document={{ blocks: [{ kind: "LIST", entries: ["全文"] }] } as unknown as Doc}
-      onStep={vi.fn()}
-      onAll={vi.fn()}
-    />,
-  );
+test("a report without folded top-level sections is shown whole, with no step toolbar", () => {
+  render(<ReportAccordion document={{ blocks: [{ kind: "LIST", entries: ["全文"] }] } as unknown as Doc} />);
   expect(screen.getByText("全文")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "查看完整报告" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "全部展开" })).toBeNull();
 });
 
 test("the detail opens every step; a section folded inside a step stays closed until clicked", () => {

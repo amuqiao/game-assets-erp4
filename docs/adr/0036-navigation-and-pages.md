@@ -32,8 +32,8 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 | 定时生产 | 列表页 | 只管理不新增；默认不显示已完成的一次性定时；系统定时折叠在页末 | schedules |
 | 定时详情 | 详情抽屉 | 规则、Job 与参数、条件、状态与暂停原因、执行记录、操作记录；修改（与新建同一表单）、暂停、恢复、立即执行、删除 | schedules/{id}、runs、audit-records |
 | 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选、属性条件、属性列（可点表头按属性排序）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成） | items:search、items:count、items:batch-delete、items:export（原件 ZIP） |
-| 件详情 | 详情抽屉 | 头部与关键属性、原件（图 / 结构 / 原文）、报告概览（结论 + 步骤条）、全部属性（收起）、来源与去向、操作记录；试玩、下载、复制引用、用它生产（ADR-0034 §8） | items/{id}、lineage、content、report、items:search（派生件）、album-placements、jobs、play-shares、audit-records |
-| 报告详情 | 详情抽屉（从件详情推入）/ 整页 `items/$itemId/report` | 产出它的 Job 一行、结论、各步展开与跳步导航，可定位到某一步（ADR-0034 §8） | items/{id}、report、jobs/{id}、job-types |
+| 件详情 | 详情抽屉 | 头部与关键属性、原件（图 / 结构 / 原文）、报告（结论 + 各步原地展开）、全部属性（收起）、来源与去向、操作记录；试玩、下载、复制引用、用它生产（ADR-0034 §8） | items/{id}、lineage、content、report、items:search（派生件）、album-placements、jobs、play-shares、audit-records |
+| 报告整页 | 整页 `items/$itemId/report`（件详情报告右上「整页」） | 产出它的 Job 一行、结论、各步展开与跳步导航，可定位到某一步（ADR-0034 §8） | items/{id}、report、jobs/{id}、job-types |
 | 册 | 列表页（可切卡片） | 填充进度、册位数；新建（册位模板 × N）、复制、删除；点行直接进册编辑（ADR-0034 例外） | albums |
 | 册编辑 | 编辑器 | 册位地图（红黄绿）、册位列表 + 选中格面板（候选、放入、替换、移出、试玩）；自动分配 → 方案预览（前端组合 Job 结果、格与 `items:search`）→ 应用；发布 / 撤回；导出（问题定位到格）；设置册位 | albums/{id}、cells、candidates:search、:set-slots、:set-cells、:allocate、jobs/{id}（方案 = 分配 Job 结果）、items:search、:apply-plan、:export、jobs/{id}/files（检查类均用 `validate_only`） |
 | 产品与档位 | 列表页（可切卡片） | 产品属性声明、来源角色、档位阶梯编辑（条件构建器、试算、回到默认）、各档件数；详情在抽屉 | products、grade-ladders、items:count |

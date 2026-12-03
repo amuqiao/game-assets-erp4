@@ -140,7 +140,7 @@ function candidateSection({ name, evidence_id, assessment: a }: CandidateReport)
     title: "结论",
     entries: a.problems.length === 0 ? ["准入通过"] : a.problems.map((p) => `不准入：${p}`),
   });
-  // 顶层收起的节：件详情里排成目录（概览），报告详情里展开（ADR-0023 §2）；标题后一句写这张候选的结果。
+  // 顶层收起的节：件详情里每节一行、原地展开，报告整页全部展开（ADR-0023 §2）；标题后一句写这张候选的结果。
   const summary =
     a.chosen === null
       ? `没有切出网格：${a.problems.join("；") || "无可用切法"}`
@@ -211,7 +211,7 @@ export function artworkReport(
   if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
   const colors = new Set(picked.grid.rows.join("").replaceAll(".", "")).size;
   return {
-    // 结论在前（预设尺寸、选择），提示词与各候选是收起的节（ADR-0023 §2 概览 / 详情）。
+    // 结论在前（预设尺寸、选择），提示词与各候选是收起的节（ADR-0023 §2）。
     blocks: [
       { kind: "METRIC", label: "预设尺寸", value: artSizeTitle(size) },
       { kind: "METRIC", label: "提示词颜色数", value: size.colors.max },

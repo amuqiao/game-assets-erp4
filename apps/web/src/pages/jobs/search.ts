@@ -1,14 +1,13 @@
 // 生产记录的网址状态（ADR-0031 §2）：Job 类型、状态、来源、创建时间、按件反查的件、失败 Job 是否已处理（J7）、是否显示
 // 内部类型、短码搜索、页码、视图与打开的对象（Job，或在抽屉内从 Job 进入的件）。严格解析：未知键或值不合法即错误页。
 import { z } from "zod";
-import { openRefPattern } from "../../lib/open-ref.ts";
 
 export const JOB_STATES = ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELED"] as const;
 export const REQUEST_SOURCES = ["WORKBENCH", "CLI", "SCHEDULE", "JOB", "STARTUP", "DEV"] as const;
 export const PAGE_SIZE = 50;
 
 const uuid = /^[0-9a-f-]{36}$/;
-export const OPEN_REF = openRefPattern("job", "item");
+export const OPEN_REF = /^(job|item):[0-9a-f-]{36}$/;
 
 export const jobsSearch = z.strictObject({
   type: z.array(z.string().min(1)).min(1).optional(),

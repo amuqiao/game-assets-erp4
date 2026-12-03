@@ -85,7 +85,7 @@ test("bands become markArea and rules markLine on the first series; a missing ba
     markLine: { data: unknown[]; lineStyle: { type: string } };
   };
   expect(first.markArea.data).toEqual([
-    [{ name: "目标", label: { position: "insideTopRight" }, yAxis: 0.5 }, { yAxis: 1 }],
+    [{ name: "目标", label: { position: "insideTopLeft" }, yAxis: 0.5 }, { yAxis: 1 }],
     [{ name: "早期", label: { position: "insideTop" }, xAxis: 1 }, { xAxis: 2 }],
   ]);
   expect(first.markLine.data).toEqual([{ name: "换起点", label: { position: "end" }, xAxis: 2 }]);
@@ -132,6 +132,10 @@ test("values sit on the figure: bars show theirs, a line its last value, muted p
   expect(chosen?.label.show).toBe(true);
   // 多序列的点标序列名，单序列标值。
   expect(chosen?.data[0]?.text).toBe("选中");
+  // 有折线时右侧留给折线末端标注，点的标注在上方；没有折线的散点标在右侧。
+  expect(chosen?.label.position).toBe("top");
+  const scatter = chart({ series: [{ name: "冰冻", mark: "POINT", points: [{ x: 1, y: 2 }] }] });
+  expect(seriesOf(chartOption(scatter, colors))[0]?.label.position).toBe("right");
   const bars = chart({
     x: { title: "玩家", scale: "CATEGORY", categories: ["随机", "L2"] },
     series: [
