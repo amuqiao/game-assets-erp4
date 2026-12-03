@@ -8,7 +8,6 @@ import {
   ART_SIZES,
   type Assessment,
   admissionChecks,
-  artPrompt,
   artSizeByKey,
   assessImage,
   CUT_SHIFTS,
@@ -98,39 +97,6 @@ describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
       ["s38x52", 38, 52, "SCENE", "1024x1536", 16, 20, 45],
     ]);
     expect(() => artSizeByKey("s20x20")).toThrow("unknown artwork size s20x20");
-  });
-
-  test("17×18 uses the single-subject template on flat magenta, asking for the upper limit of colors", () => {
-    const prompt = artPrompt("a red apple", "cute, rounded", S17);
-    expect(prompt).toBe(
-      [
-        "a red apple, cute, rounded. Pixel-art style flat icon of a single simple subject for a 17x18 bead grid,",
-        "drawn in large blocks (about 9x9 blocks across the whole canvas), centered,",
-        "the subject filling about 70% of the canvas with an empty margin on all sides,",
-        "on a plain solid magenta (#FF00FF) background: one flat color, no gradient, no shadow, no ground, no frame.",
-        "Use exactly 4 distinct flat colors in bold, clearly separated color blocks, no gradients or soft shading,",
-        "a dark outline one block thick, no text, no tiny details, no faces or eyes, no dense dots, no holes.",
-      ].join("\n"),
-    );
-    expect(artPrompt("a fish", undefined, S17)).toMatch(/^a fish\. Pixel-art style flat icon/);
-  });
-
-  test("24×28 and up use the full-scene template: grid, half-resolution blocks and P = the upper limit", () => {
-    const prompt = artPrompt("a lighthouse by the sea", undefined, S38);
-    expect(prompt).toBe(
-      [
-        "a lighthouse by the sea. Pixel-art style flat scene for a 38x52 bead grid, filling the entire canvas edge to edge,",
-        "drawn in large blocks (about 19x26 blocks across the whole canvas): a few big objects overlapping",
-        "a layered background (far, middle and near bands such as sky, hills, ground or water), no empty space, no border.",
-        "Use exactly 20 distinct flat colors in total including the background, every one clearly different from the others:",
-        "give the sky, the ground and each main object two or three distinct tones each (light, mid and dark flat areas),",
-        "so the whole palette is used; bold, clearly separated color blocks, every color covering a visible area,",
-        "no gradients or soft shading, dark outlines one block thick, no text, no tiny details, no faces or eyes, no dense dots.",
-      ].join("\n"),
-    );
-    expect(artPrompt("a street", undefined, artSizeByKey("s30x32"))).toContain("Use exactly 16 distinct flat colors");
-    expect(artPrompt("a street", undefined, S24)).toContain("(about 12x14 blocks across the whole canvas)");
-    expect(artPrompt("a street", undefined, artSizeByKey("s38x42"))).not.toContain("magenta");
   });
 });
 

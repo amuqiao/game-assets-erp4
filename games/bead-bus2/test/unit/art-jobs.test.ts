@@ -3,7 +3,7 @@
 // 买不到与花费不明、都不准入时逐张写明、凭证据重选、原件校验（规范 PNG、尺寸、透明规则、属性与特征一致）与确定性。
 
 import { readFileSync } from "node:fs";
-import { REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
+import { type ChildOutcome, REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
@@ -12,6 +12,8 @@ import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
+  EXPAND_VERSION,
+  planInput,
   readArtworkPng,
   THEME_PRESETS,
   ThemeRecordParams,
@@ -21,6 +23,16 @@ import {
 } from "../../src/server/index.ts";
 import { donut, gradient, snowman, tiny } from "./support/images.ts";
 import { evidence, failed, runLeaf, runOrchestrated, succeeded, themeInput } from "./support/jobs.ts";
+import { textsResult, validPlan } from "./support/plans.ts";
+
+/** 扩写一轮即合格（主题为 `themeInput()` 的雪人）。 */
+const expanded = (size: string): Record<string, ChildOutcome> => ({
+  expand_1: {
+    state: "SUCCEEDED",
+    job_id: "x",
+    result: textsResult(validPlan(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey(size)))),
+  },
+});
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const reportOf = (bytes: Uint8Array | undefined) =>
@@ -99,8 +111,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, candidates, prompt_strategy: "template" },
-      { inputs: { theme: [themeInput()] }, evidence: evidences, children: outcomes },
+      { size, candidates, prompt_strategy: "llm_layered_contrast" },
+      { inputs: { theme: [themeInput()] }, evidence: evidences, children: { ...expanded(size), ...outcomes } },
     );
 
   test("two optional image children, one assess step; of the admitted, the one with more colors is kept", async () => {
@@ -109,15 +121,16 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       evidence("ev-2", snowman()),
     ]);
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["expand_1", "texts.generate", false],
       ["candidate_1", "images.generate", false],
       ["candidate_2", "images.generate", false],
     ]);
-    expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(/^a snowman\. Pixel-art style flat icon[\s\S]*Use exactly 4 distinct flat colors/),
+    expect(submitted[1]?.params).toEqual({
+      prompt: expect.stringMatching(/^Pixel-art style flat icon[\s\S]*Use exactly 4 distinct colors/),
       size: "1024x1024",
       quality: "low",
     });
-    expect(steps).toEqual(["plan_input", "assess"]);
+    expect(steps).toEqual(["plan_input", "prompt_1", "assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
     // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
@@ -144,7 +157,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       "prompt_strategy",
       "prompt_version",
     ]);
-    expect(item?.attributes).toMatchObject({ prompt_strategy: "template", prompt_version: 1 });
+    expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast", prompt_version: EXPAND_VERSION });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
     expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
@@ -178,10 +191,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       [evidence("ev-1", fixture("scene-island-38x52.png"))],
       "s38x52",
     );
-    expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(
-        /^a snowman\. Pixel-art style flat scene for a 38x52 bead grid[\s\S]*exactly 20 distinct/,
-      ),
+    expect(submitted[1]?.params).toEqual({
+      prompt: expect.stringMatching(/^Pixel-art style flat scene for a 38x52 bead grid[\s\S]*exactly 20 distinct/),
       size: "1024x1536",
       quality: "low",
     });
@@ -210,7 +221,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
 
   test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
     const one = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", strawberry())], "s17x18", 1);
-    expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
+    expect(one.submitted.map((c) => c.callKey)).toEqual(["expand_1", "candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
     expect(reportOf(one.output.items[0]?.report?.bytes).blocks.filter((b) => b.kind === "SECTION")).toHaveLength(2);
     await expect(
@@ -229,6 +240,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       3,
     );
     expect(three.submitted.map((c) => [c.callKey, c.required])).toEqual([
+      ["expand_1", false],
       ["candidate_1", false],
       ["candidate_2", false],
       ["candidate_3", false],
@@ -241,7 +253,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") }, []),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_NO_CANDIDATE",
-      detail: "candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED\n提示词：template v1",
+      detail: `candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED\n提示词：llm_layered_contrast v${EXPAND_VERSION}，扩写 1 轮`,
     });
     await expect(
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("COST_UNKNOWN") }, []),
@@ -280,10 +292,14 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 2, prompt_strategy: "template" },
+        { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast" },
         {
           inputs: { theme: [themeInput()] },
-          children: { candidate_1: { state: "SUCCEEDED", job_id: "j", result: {} }, candidate_2: failed("X") },
+          children: {
+            ...expanded("s17x18"),
+            candidate_1: { state: "SUCCEEDED", job_id: "j", result: {} },
+            candidate_2: failed("X"),
+          },
         },
       ),
     ).rejects.toThrow("returned no evidence_id");
@@ -311,11 +327,11 @@ describe("art_select: pick again from bought evidence", () => {
     );
     const generated = await runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 2, prompt_strategy: "template" },
+      { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast" },
       {
         inputs: { theme: [themeInput()] },
         evidence: evidences,
-        children: { candidate_1: succeeded("1"), candidate_2: succeeded("2") },
+        children: { ...expanded("s17x18"), candidate_1: succeeded("1"), candidate_2: succeeded("2") },
       },
     );
     expect(selected.items[0]?.content.bytes).toEqual(generated.output.items[0]?.content.bytes);

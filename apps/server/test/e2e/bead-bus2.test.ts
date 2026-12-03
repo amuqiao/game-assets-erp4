@@ -92,7 +92,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   ] as const) {
     const art = await produce(
       "bead_bus2.art_generate",
-      { theme, size: "s17x18", candidates, prompt_strategy: "llm_expand" },
+      { theme, size: "s17x18", candidates },
       `e2e-b2-art-${candidates}`,
     );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
@@ -104,13 +104,14 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
     expect(children.status, JSON.stringify(children.body)).toBe(200);
     expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual([
       ...keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
+      ["texts.generate", "brief", "SUCCEEDED"],
       ["texts.generate", "expand_1", "SUCCEEDED"],
     ]);
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({
       product_id: "artwork",
-      attributes: { size: "s17x18", width: 17, height: 18, prompt_strategy: "llm_expand" },
+      attributes: { size: "s17x18", width: 17, height: 18, prompt_strategy: "llm_art_director" },
     });
     const report = (await json("GET", `/items/${id}/report`)).body;
     expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "提示词")).toBe(true);

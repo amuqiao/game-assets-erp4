@@ -1,4 +1,5 @@
-// 测试辅助：按策略输入造一份合格的扩写计划（每层取下限个物体、按层轮流分配前 P 种调色板色、不用点缀色），以及
+// 测试辅助：按策略输入造一份合格的扩写计划（每层取下限个物体、按层轮流分配前 P 种调色板色、不用点缀色、每个物体一句
+// 画法、两条点缀），以及
 // `texts.generate` 子 Job 的成功结果。
 import { layersOf, OBJECT_COUNTS, type PromptInput, type ScenePlan } from "../../../src/server/index.ts";
 
@@ -26,11 +27,13 @@ export function validPlan(input: PromptInput): ScenePlan {
             size: "large",
             colors: (mine.length >= parts ? mine : colors).slice(0, parts),
             overlaps: [],
+            look: `${layer} pattern ${i + 1} in clumps of two blues`,
           })),
         ];
       }),
     ),
     color_plan: colorPlan,
+    accents: ["lit windows in the tower", "two red buoys"],
     scene_prompt: "A tall lighthouse stands in front of rolling hills under a wide evening sky.",
   };
   return plan;
@@ -44,21 +47,6 @@ export const textsResult = (output: unknown) => ({
   finish: "COMPLETED",
   usage: { input_tokens: 500, cached_input_tokens: 0, output_tokens: 300, reasoning_tokens: 100 },
 });
-
-/** 层叠计划（RS-15 层叠点缀类策略）：合格计划的每个物体加一句画法，顶层加两条点缀。 */
-export function layeredPlan(input: PromptInput): ScenePlan {
-  const plan = validPlan(input);
-  return {
-    ...plan,
-    layers: Object.fromEntries(
-      Object.entries(plan.layers).map(([layer, objects]) => [
-        layer,
-        (objects ?? []).map((o, i) => ({ ...o, look: `${layer} pattern ${i + 1} in clumps of two blues` })),
-      ]),
-    ),
-    accents: ["lit windows in the tower", "two red buoys"],
-  };
-}
 
 /** `texts.generate` 文字输出（构思）成功时的子 Job 结果。 */
 export const textsTextResult = (text: string) => ({

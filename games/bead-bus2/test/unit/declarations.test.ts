@@ -394,13 +394,16 @@ describe("jobs", () => {
     });
     expect(artGenerate.steps?.map((s) => s.key)).toEqual(["plan_input", "prompt_1", "prompt_2", "assess"]);
     expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates", "prompt_strategy"]);
-    for (const strategy of ["llm_expand", "llm_expand_t03", "template"])
+    for (const strategy of PROMPT_STRATEGY_NAMES)
       expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: strategy }).success).toBe(
         true,
       );
-    expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: "pixel_model" }).success).toBe(
-      false,
-    );
+    // 淘汰的策略直接删除（用户 2026-12-04）；默认美术指导两步。
+    for (const strategy of ["pixel_model", "llm_expand", "template"])
+      expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: strategy }).success).toBe(
+        false,
+      );
+    expect(artGenerate.params.parse({ theme: "t", size: "s17x18" }).prompt_strategy).toBe("llm_art_director");
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 1 }).success).toBe(true);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", candidates: 5 }).success).toBe(false);
     expect(artSelect).toMatchObject({

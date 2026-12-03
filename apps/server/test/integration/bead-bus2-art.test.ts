@@ -1,5 +1,5 @@
 // bead-bus2 主题 → 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：扩写用假供应商 `fake-schema`（按计划
-// schema 造的实例能过 V1–V6），生图用多色主体图 `fake-multi`（免费、确定）。登记主题 → 17×18 生成画作（扩写子 Job
+// schema 造的实例能过 V1–V7），生图用多色主体图 `fake-multi`（免费、确定）。登记主题 → 17×18 生成画作（扩写子 Job
 // `expand_1` → 每张候选一个可选生图子 Job，共用拼好的提示词；平台按 validate_content 建件、附报告，属性含画作特征与提示词
 // 策略）→ 凭证据重选（不再买图）→ 铺满尺寸收到白底单主体图时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。扩写编排（B2-0005 §3.2
 // §9）：第一轮不合格 → `expand_2` 带修正原因 → 成功；两轮都不合格 → BEAD_BUS2_PROMPT_INVALID 且没有提交生图；扩写不可用
@@ -30,12 +30,14 @@ const unavailableOnce = new Set<string>();
 function brokenPlan(made: Outcome): Outcome {
   if (made.kind !== "COMPLETED") return made;
   const plan = JSON.parse(made.text) as { scene_prompt: string };
-  plan.scene_prompt = "a sign";
+  plan.scene_prompt = "";
   return { ...made, text: JSON.stringify(plan) };
 }
 
 /** fake-schema, except for themes titled 「修一次」 (bad until repaired) and 「总不合格」 (always bad). */
 const script: Script = async (request, made) => {
+  // 构思（TEXT）照常给；只有扩写（JSON）计数并按主题造坏。
+  if (request.output.kind === "TEXT") return made();
   const user = JSON.parse(request.messages.find((m) => m.role === "user")?.content ?? "{}");
   const title = String(user.theme?.title);
   expansions.push({ title, repair: Array.isArray(user.repair) });
@@ -110,9 +112,9 @@ test("the FAKE providers: fake-multi draws; without a text provider art_generate
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  // Its call closure reaches texts.generate: even the template strategy needs the setting (B2-0005 §3.2).
+  // Its call closure reaches texts.generate: every strategy needs the setting (B2-0005 §3.2).
   const theme = await themeOf("未设置", "a red apple");
-  for (const prompt_strategy of ["llm_expand", "template"]) {
+  for (const prompt_strategy of ["llm_art_director", "llm_layered_contrast"]) {
     const refused = await call("POST", "/jobs", {
       type: "bead_bus2.art_generate",
       params: { theme, size: "s17x18", prompt_strategy },
@@ -147,14 +149,9 @@ describe("theme → artwork", () => {
     [2, ["candidate_1", "candidate_2"]],
     [1, ["candidate_1"]],
   ])(
-    "candidates %s: one expansion, then one image child per candidate, an admitted 17×18 palette artwork with its report",
+    "candidates %s: the default strategy briefs and expands once, then one image child per candidate, an admitted 17×18 artwork",
     async (candidates, keys) => {
-      const done = await run("bead_bus2.art_generate", {
-        theme,
-        size: "s17x18",
-        candidates,
-        prompt_strategy: "llm_expand",
-      });
+      const done = await run("bead_bus2.art_generate", { theme, size: "s17x18", candidates });
       expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
       if (candidates === 2) defaultRoot = done;
       const children = await query<{ type: string; call_key: string; state: string }>(
@@ -162,6 +159,7 @@ describe("theme → artwork", () => {
         [done.id],
       );
       expect(children).toEqual([
+        { type: "texts.generate", call_key: "brief", state: "SUCCEEDED" },
         ...keys.map((key) => ({ type: "images.generate", call_key: key, state: "SUCCEEDED" })),
         { type: "texts.generate", call_key: "expand_1", state: "SUCCEEDED" },
       ]);
@@ -182,8 +180,8 @@ describe("theme → artwork", () => {
           width: 17,
           height: 18,
           source_kind: "generated",
-          prompt_strategy: "llm_expand",
-          prompt_version: 2,
+          prompt_strategy: "llm_art_director",
+          prompt_version: 3,
         },
       });
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);
@@ -233,7 +231,7 @@ test("an image that does not fit the size fails the root, not retryable, saying 
     theme,
     size: "s24x28",
     candidates: 1,
-    prompt_strategy: "llm_expand",
+    prompt_strategy: "llm_layered_contrast",
   });
   expect(done.state).toBe("FAILED");
   expect(done.failure).toMatchObject({
@@ -251,32 +249,16 @@ describe("prompt expansion (B2-0005 §3.2, §3.7)", () => {
       [rootId],
     );
   const generate = (theme: string) =>
-    run("bead_bus2.art_generate", { theme, size: "s17x18", candidates: 1, prompt_strategy: "llm_expand" });
+    run("bead_bus2.art_generate", { theme, size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" });
 
-  test("the expansion asks with a reasoning effort other than none and no temperature or top_p", async () => {
+  test("the expansion asks with reasoning effort low and no temperature or top_p", async () => {
     const theme = await themeOf("看请求", "a yellow umbrella");
     const done = await generate(theme);
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
     const [expansion] = (await childrenOf(done.id)).filter((c) => c.type === "texts.generate");
-    expect(expansion?.params.reasoning_effort).toBeDefined();
-    expect(expansion?.params.reasoning_effort).not.toBe("none");
+    expect(expansion?.params.reasoning_effort).toBe("low");
     expect(expansion?.params).not.toHaveProperty("temperature");
     expect(expansion?.params).not.toHaveProperty("top_p");
-  });
-
-  test("llm_expand_t03 asks with no reasoning and temperature 0.3, which the platform accepts", async () => {
-    const theme = await themeOf("无推理", "a blue kite");
-    const done = await run("bead_bus2.art_generate", {
-      theme,
-      size: "s17x18",
-      candidates: 1,
-      prompt_strategy: "llm_expand_t03",
-    });
-    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
-    const [expansion] = (await childrenOf(done.id)).filter((c) => c.type === "texts.generate");
-    expect(expansion?.params).toMatchObject({ reasoning_effort: "none", temperature: 0.3 });
-    const item = (await call("GET", `/items/${done.result.items[0].item_id}`)).body;
-    expect(item.attributes).toMatchObject({ prompt_strategy: "llm_expand_t03", prompt_version: 2 });
   });
 
   test("a first plan that fails the checks is expanded again with the reasons, then bought", async () => {

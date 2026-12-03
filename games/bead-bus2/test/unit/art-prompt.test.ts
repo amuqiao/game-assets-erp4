@@ -1,8 +1,7 @@
-// 提示词策略（B2-0005 §3.3–§3.5、§3.11）：策略输入（P 按 R43、构图按尺寸、物体数表）；计划 schema（五尺寸，OpenAI strict 的
-// 要求）；V1–V6 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、负面约束句固定）；扩写请求（不带
-// temperature / top_p、修正轮带原因）；`template` 与搬迁前的输出逐字节一致；以及 `art_generate` 的扩写编排：扩写 →
-// 生图 → 落件、`expand_1` 不合格 → `expand_2`、两轮都不合格不买图、扩写失败不买图。
-import { readFileSync } from "node:fs";
+// 提示词策略（B2-0005 §3.3–§3.5、§3.11，RS-15）：策略输入（P 按 R43、构图按尺寸、物体数表）；计划 schema（五尺寸，
+// OpenAI strict 的要求）；V1–V7 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、画法与点缀、
+// 负面约束句固定）；扩写请求（两个策略只差 system prompt 与构思一步、修正轮带原因）；以及 `art_generate` 的扩写编排：
+// 构思 → 扩写 → 生图 → 落件、`expand_1` 不合格 → `expand_2`、两轮都不合格不买图、构思或扩写失败不买图。
 import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
@@ -11,11 +10,8 @@ import {
   accentLimit,
   artSizeByKey,
   assemble,
-  assembleLayered,
+  EXPAND_VERSION,
   FINAL_PROMPT_MAX,
-  LAYERED_PROMPT_MAX,
-  LLM_EXPAND_VERSION,
-  LLM_LAYERED_VERSION,
   LOOK_MAX,
   PALETTE_NAMES,
   PROMPT_PALETTE,
@@ -28,18 +24,17 @@ import {
 import { PALETTE } from "../../src/shared/palette.ts";
 import { snowman } from "./support/images.ts";
 import { evidence, failed, runOrchestrated, succeeded, themeInput } from "./support/jobs.ts";
-import { layeredPlan, textsResult, textsTextResult, validPlan } from "./support/plans.ts";
+import { textsResult, textsTextResult, validPlan } from "./support/plans.ts";
 
-const expand = PROMPT_STRATEGIES.llm_expand;
-const expandT03 = PROMPT_STRATEGIES.llm_expand_t03;
-const template = PROMPT_STRATEGIES.template;
+const contrast = PROMPT_STRATEGIES.llm_layered_contrast;
+const director = PROMPT_STRATEGIES.llm_art_director;
 const THEME = { title: "海边灯塔", subject_en: "a red and white lighthouse on rocks by the sea" };
 const inputOf = (key: string): PromptInput => planInput(THEME, artSizeByKey(key));
 const S17 = inputOf("s17x18");
 const S38 = inputOf("s38x52");
 
 const reasonsOf = (input: PromptInput, output: unknown) => {
-  const built = expand.build(input, output);
+  const built = contrast.build(input, output);
   return built.ok ? [] : built.reasons;
 };
 const withPlan = (input: PromptInput, change: (plan: ScenePlan) => ScenePlan) => change(validPlan(input));
@@ -56,7 +51,7 @@ const front = (plan: ScenePlan) => {
   return object;
 };
 /** The user message (JSON) of a texts.generate child's parameters. */
-const userOf = (params: Readonly<Record<string, unknown>> | undefined) =>
+const userOf = (params: { readonly messages?: unknown } | undefined) =>
   JSON.parse((params?.messages as { content: string }[] | undefined)?.[1]?.content ?? "null");
 
 describe("strategy input", () => {
@@ -118,7 +113,7 @@ describe("plan schema (strict structured output)", () => {
   });
 });
 
-describe("V1–V6", () => {
+describe("V1–V7", () => {
   test.each(ART_SIZES.map((s) => s.key))("%s: a valid plan passes", (key) => {
     expect(reasonsOf(inputOf(key), validPlan(inputOf(key)))).toEqual([]);
   });
@@ -188,14 +183,39 @@ describe("V1–V6", () => {
     }));
     expect(reasonsOf(S38, dangling)).toEqual([]);
     const prompt = assemble(S38, dangling);
-    expect(prompt).toContain("foreground object 1 (center, large, overlapping Background Object 1)");
+    expect(prompt).toContain(
+      `foreground object 1 (center, large, overlapping Background Object 1: ${front(dangling).look})`,
+    );
     expect(/^Layers, back to front: .*$/m.exec(prompt)?.[0]).not.toMatch(/\bsky\b|\bmoon\b/);
+  });
+});
+
+describe("V7", () => {
+  test("look and accents: non-empty, at most the cap, printable ASCII; no banned words (user 2026-12-04)", () => {
+    const plan = validPlan(S38);
+    const first = front(plan);
+    const changed: ScenePlan = {
+      ...plan,
+      layers: { ...plan.layers, foreground: [{ ...first, look: " " }] },
+      accents: ["x".repeat(LOOK_MAX + 1), "灯光", "a sign with text and faces"],
+    };
+    expect(reasonsOf(S38, changed)).toEqual([
+      `V7 物体「${first.name}」的 look 1 字符，要 1–${LOOK_MAX}`,
+      `V7 accents[0] ${LOOK_MAX + 1} 字符，要 1–${LOOK_MAX}`,
+      "V7 accents[1] 只能含可打印 ASCII 字符",
+    ]);
+  });
+
+  test("look and accents are required by the schema", () => {
+    const { accents: _a, ...noAccents } = validPlan(S38);
+    expect(reasonsOf(S38, noAccents)).toEqual([expect.stringMatching(/^结构不合：accents/)]);
+    expect(planJsonSchema(S38)).toMatchObject({ required: expect.arrayContaining(["accents"]) });
   });
 });
 
 describe("assembly", () => {
   test.each(ART_SIZES.map((s) => s.key))(
-    "%s: deterministic, within the limit, the first 'N colors' is P, hard rules present, banned words absent",
+    "%s: deterministic, within the limit, the first 'N colors' is P, looks and accents present, hard rules present",
     (key) => {
       const input = inputOf(key);
       const plan = validPlan(input);
@@ -204,15 +224,20 @@ describe("assembly", () => {
       expect(prompt.length).toBeLessThanOrEqual(FINAL_PROMPT_MAX);
       expect(/\b(\d{1,3})\s+(?:distinct\s+)?colou?rs?\b/i.exec(prompt)?.[1]).toBe(String(input.colors));
       expect(prompt).toContain(`${input.size.width}x${input.size.height} bead grid`);
-      expect(prompt).toContain("at least 3x3 blocks each");
+      expect(prompt).toContain(
+        input.composition === "SUBJECT"
+          ? "at least 3x3 blocks each"
+          : "clumps of 2-3 related flat colors, at least 2x2 blocks",
+      );
       expect(prompt).toContain(`Scene: ${plan.scene_prompt}`);
+      for (const o of Object.values(plan.layers).flatMap((objects) => objects ?? []))
+        expect(prompt).toContain(`${o.name} (${o.position}, ${o.size}: ${o.look})`);
+      expect(prompt).toContain("Accents, small clusters placed on purpose: lit windows in the tower; two red buoys.");
       for (const c of plan.color_plan)
         expect(prompt).toContain(`${c.color} ${PROMPT_PALETTE.find((p) => p.name === c.color)?.hex}`);
-      // Banned subjects appear only in the fixed negative clause.
-      expect(prompt.replace("no text, no faces or eyes", "")).not.toMatch(
-        /\b(faces?|eyes?|people|person|logos?|text)\b/i,
-      );
-      expect(expand.build(input, plan)).toEqual({ ok: true, prompt, plan });
+      expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading, no text, no faces or eyes\.$/);
+      expect(contrast.build(input, plan)).toEqual({ ok: true, prompt, plan });
+      expect(director.build(input, plan)).toEqual({ ok: true, prompt, plan });
     },
   );
 
@@ -222,7 +247,7 @@ describe("assembly", () => {
     expect(prompt).toContain("Use exactly 4 distinct colors for the subject");
   });
 
-  test("objects carry their position, size and what they overlap; the negative clause is the fixed one", () => {
+  test("objects carry their position, size, what they overlap and their look; no accents leaves that line out", () => {
     const plan = withPlan(S38, (p) => ({
       ...p,
       layers: {
@@ -231,8 +256,10 @@ describe("assembly", () => {
       },
     }));
     const prompt = assemble(S38, plan);
-    expect(prompt).toContain("foreground: foreground object 1 (center, large, overlapping background object 1)");
-    expect(prompt).toMatch(/no dense dots, no tiny details\.$/);
+    expect(prompt).toContain(
+      `foreground: foreground object 1 (center, large, overlapping background object 1: ${front(plan).look})`,
+    );
+    expect(assemble(S38, { ...plan, accents: [] })).not.toContain("Accents");
   });
 
   test("repeated planned colors are listed once, by first appearance, after the 'exactly P' sentence", () => {
@@ -254,22 +281,23 @@ describe("assembly", () => {
         ]),
       ),
     }));
-    expect(reasonsOf(S38, long)).toEqual([expect.stringMatching(/^拼成的提示词 \d+ 字符，超过 2400/)]);
+    expect(reasonsOf(S38, long)).toEqual([
+      expect.stringMatching(new RegExp(`^拼成的提示词 \\d+ 字符，超过 ${FINAL_PROMPT_MAX}`)),
+    ]);
   });
 });
 
 describe("expansion request", () => {
-  test("system + user JSON, the plan schema as JSON output, an effort other than none and no sampling knobs", () => {
-    const request = expand.expansion(S38, null, null);
-    if (request === null) throw new Error("llm_expand must expand");
-    expect(request.messages.map((m) => m.role)).toEqual(["system", "user"]);
-    expect(request.output).toEqual({ kind: "JSON", name: "bead_scene_plan", schema: planJsonSchema(S38) });
-    // gpt-6-luna refuses temperature / top_p unless effort is none (ADR-0019 §11): neither is sent.
-    expect(request).not.toHaveProperty("temperature");
-    expect(request).not.toHaveProperty("top_p");
-    expect(request.reasoning_effort).not.toBe("none");
-    const user = JSON.parse(request.messages[1]?.content as string);
-    expect(user).toEqual({
+  test("system + user JSON, the plan schema as JSON output, effort low and no sampling knobs", () => {
+    for (const strategy of [contrast, director]) {
+      const request = strategy.expansion(S38, null, null);
+      expect(request.messages.map((m) => m.role)).toEqual(["system", "user"]);
+      expect(request.output).toEqual({ kind: "JSON", name: "bead_scene_plan", schema: planJsonSchema(S38) });
+      expect(request.reasoning_effort).toBe("low");
+      expect(request).not.toHaveProperty("temperature");
+      expect(request).not.toHaveProperty("top_p");
+    }
+    expect(userOf(contrast.expansion(S38, null, null))).toEqual({
       theme: { ...THEME, style_hint: null },
       grid: { width: 38, height: 52, blocks: "19x26" },
       composition: "SCENE",
@@ -277,57 +305,34 @@ describe("expansion request", () => {
       objects: { background: [3, 4], midground: [2, 3], foreground: [1, 3] },
       palette: PROMPT_PALETTE,
     });
-    expect(JSON.parse(expand.expansion(S17, null, null)?.messages[1]?.content as string)).toMatchObject({
+    expect(userOf(contrast.expansion(S17, null, null))).toMatchObject({
       grid: { blocks: "9x9" },
       objects: { foreground: [1, 1] },
     });
   });
 
-  test("llm_expand_t03 asks the same with no reasoning and temperature 0.3", () => {
-    const request = expandT03.expansion(S38, ["V1 重复"], null);
-    if (request === null) throw new Error("llm_expand_t03 must expand");
-    expect(request.reasoning_effort).toBe("none");
-    expect(request.temperature).toBe(0.3);
-    const { reasoning_effort: _e, temperature: _t, ...same } = request;
-    const { reasoning_effort: _e2, ...base } = expand.expansion(S38, ["V1 重复"], null) ?? {};
-    expect(same).toEqual(base);
-    expect(expandT03.version).toBe(LLM_EXPAND_VERSION);
-    expect(expandT03.build(S38, validPlan(S38))).toEqual(expand.build(S38, validPlan(S38)));
+  test("the two strategies differ only in the system prompt and the brief step", () => {
+    const system = (s: typeof contrast) => s.expansion(S38, null, null).messages[0]?.content as string;
+    expect(system(contrast)).toContain("Good examples");
+    expect(system(contrast)).toContain("Bad examples");
+    expect(system(contrast)).toContain("Why it is wrong");
+    expect(system(director)).toContain("Good examples");
+    expect(system(director)).toContain('"art_direction"');
+    expect(contrast.brief).toBeUndefined();
+    expect(director.brief?.(S38)).toMatchObject({ output: { kind: "TEXT" }, reasoning_effort: "low" });
+    expect(userOf(director.expansion(S38, null, "Sky in bands."))).toMatchObject({ art_direction: "Sky in bands." });
+    expect([contrast.version, director.version]).toEqual([EXPAND_VERSION, EXPAND_VERSION]);
   });
 
   test("the repair round adds the reasons of the round before; the system prompt stays", () => {
-    const first = expand.expansion(S38, null, null);
-    const second = expand.expansion(S38, ["V1 重复"], null);
-    expect(second?.messages[0]).toEqual(first?.messages[0]);
-    expect(JSON.parse(second?.messages[1]?.content as string).repair).toEqual(["V1 重复"]);
+    const first = contrast.expansion(S38, null, null);
+    const second = contrast.expansion(S38, ["V1 重复"], null);
+    expect(second.messages[0]).toEqual(first.messages[0]);
+    expect(userOf(second).repair).toEqual(["V1 重复"]);
   });
 });
 
-describe("template", () => {
-  const golden = JSON.parse(
-    readFileSync(new URL("../fixtures/prompts/template-v1.json", import.meta.url), "utf8"),
-  ) as Record<string, string>;
-
-  test("does not expand, and builds byte for byte what the template built before it moved", () => {
-    expect(template.expansion(S38, null, null)).toBeNull();
-    expect(Object.keys(golden)).toHaveLength(10);
-    for (const size of ART_SIZES) {
-      const plain = planInput({ title: "苹果", subject_en: "a red apple with one green leaf" }, size);
-      const hinted = planInput(
-        {
-          title: "灯塔",
-          subject_en: "a lighthouse on rocks by the sea",
-          style_hint: "flat illustration, tall vertical composition",
-        },
-        size,
-      );
-      expect(template.build(plain, null)).toEqual({ ok: true, prompt: golden[`${size.key}|plain`], plan: null });
-      expect(template.build(hinted, null)).toEqual({ ok: true, prompt: golden[`${size.key}|hint`], plan: null });
-    }
-  });
-});
-
-describe("art_generate with llm_expand", () => {
+describe("art_generate (one step: llm_layered_contrast)", () => {
   const S17_PLAN = validPlan(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18")));
   const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
   const reportOf = (bytes: Uint8Array | undefined) =>
@@ -335,7 +340,7 @@ describe("art_generate with llm_expand", () => {
   const run = (children: Record<string, ChildOutcome>, evidences = [evidence("ev-1", snowman())]) =>
     runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 1, prompt_strategy: "llm_expand" },
+      { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children },
     );
 
@@ -351,11 +356,11 @@ describe("art_generate with llm_expand", () => {
       assemble(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18")), S17_PLAN),
     );
     const [item] = output.items;
-    expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_expand", prompt_version: LLM_EXPAND_VERSION });
+    expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast", prompt_version: EXPAND_VERSION });
     const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION" && b.title === "提示词");
     expect(section).toMatchObject({
       blocks: expect.arrayContaining([
-        { kind: "METRIC", label: "策略", value: `llm_expand v${LLM_EXPAND_VERSION}` },
+        { kind: "METRIC", label: "策略", value: `llm_layered_contrast v${EXPAND_VERSION}` },
         { kind: "LIST", title: "expand_1 扩写 JSON", entries: [expect.any(String)] },
         { kind: "LIST", title: "最终提示词", entries: [prompt] },
       ]),
@@ -381,7 +386,7 @@ describe("art_generate with llm_expand", () => {
       expect(repair).toEqual([
         expect.stringMatching(first.state === "SUCCEEDED" ? /^V5 scene_prompt 0 字符/ : /TEXT_OUTPUT_INVALID/),
       ]);
-      expect(output.items[0]?.attributes).toMatchObject({ prompt_strategy: "llm_expand" });
+      expect(output.items[0]?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast" });
     }
   });
 
@@ -391,7 +396,7 @@ describe("art_generate with llm_expand", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 1, prompt_strategy: "llm_expand" },
+        { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
         {
           inputs: { theme: [themeInput()] },
           children: async (child) => {
@@ -413,7 +418,7 @@ describe("art_generate with llm_expand", () => {
       await expect(
         runOrchestrated(
           artGenerate,
-          { size: "s17x18", candidates: 1, prompt_strategy: "llm_expand" },
+          { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
           {
             inputs: { theme: [themeInput()] },
             children: async (child) => {
@@ -433,7 +438,7 @@ describe("art_generate with llm_expand", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s38x52", candidates: 1, prompt_strategy: "llm_expand" },
+        { size: "s38x52", candidates: 1, prompt_strategy: "llm_layered_contrast" },
         {
           inputs: { theme: [themeInput()] },
           evidence: [evidence("ev-1", snowman())],
@@ -442,114 +447,27 @@ describe("art_generate with llm_expand", () => {
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(new RegExp(`\\n提示词：llm_expand v${LLM_EXPAND_VERSION}，扩写 1 轮$`)),
+      detail: expect.stringMatching(new RegExp(`\\n提示词：llm_layered_contrast v${EXPAND_VERSION}，扩写 1 轮$`)),
     });
   });
 });
 
-describe("layered strategies (RS-15)", () => {
-  const layered = PROMPT_STRATEGIES.llm_layered;
-  const contrast = PROMPT_STRATEGIES.llm_layered_contrast;
-  const director = PROMPT_STRATEGIES.llm_art_director;
-  const layeredReasons = (input: PromptInput, output: unknown) => {
-    const built = layered.build(input, output);
-    return built.ok ? [] : built.reasons;
-  };
-
-  test("every size builds a prompt with each object's look and the accents, within the layered length cap", () => {
-    for (const size of ART_SIZES) {
-      const input = planInput(THEME, size);
-      const plan = layeredPlan(input);
-      const built = layered.build(input, plan);
-      if (!built.ok) throw new Error(built.reasons.join("; "));
-      expect(built.prompt).toBe(assembleLayered(input, plan));
-      expect(built.prompt.length).toBeLessThanOrEqual(LAYERED_PROMPT_MAX);
-      expect(/\b(\d{1,3})\s+(?:distinct\s+)?colou?rs?\b/i.exec(built.prompt)?.[1]).toBe(String(input.colors));
-      for (const o of Object.values(plan.layers).flatMap((objects) => objects ?? []))
-        expect(built.prompt).toContain(`${o.name} (${o.position}, ${o.size}: ${o.look})`);
-      expect(built.prompt).toContain(
-        "Accents, small clusters placed on purpose: lit windows in the tower; two red buoys.",
-      );
-      expect(built.prompt).toContain(
-        input.composition === "SUBJECT"
-          ? "at least 3x3 blocks each"
-          : "clumps of 2-3 related flat colors, at least 2x2 blocks",
-      );
-      expect(built.prompt).toMatch(
-        /no single-block noise, no gradients, no soft shading, no text, no faces or eyes\.$/,
-      );
-    }
-  });
-
-  test("no accents leaves the accents line out", () => {
-    const built = layered.build(S38, { ...layeredPlan(S38), accents: [] });
-    expect(built.ok && built.prompt.includes("Accents")).toBe(false);
-  });
-
-  test("the layered plan needs look and accents; llm_expand still refuses them", () => {
-    expect(layeredReasons(S38, validPlan(S38))).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^结构不合：accents/),
-        expect.stringMatching(/^结构不合：layers\..*look/),
-      ]),
-    );
-    expect(reasonsOf(S38, layeredPlan(S38))).toEqual(expect.arrayContaining([expect.stringMatching(/^结构不合：/)]));
-    expect(planJsonSchema(S38, "layered")).toMatchObject({ required: expect.arrayContaining(["accents"]) });
-  });
-
-  test("V7 look and accents: non-empty, at most the cap, printable ASCII; V1–V5 still apply", () => {
-    const plan = layeredPlan(S38);
-    const first = front(plan);
-    const changed: ScenePlan = {
-      ...plan,
-      layers: { ...plan.layers, foreground: [{ ...first, look: " " }] },
-      accents: ["x".repeat(LOOK_MAX + 1), "灯光", "a sign with text and faces"],
-      scene_prompt: "",
-    };
-    expect(layeredReasons(S38, changed)).toEqual([
-      `V5 scene_prompt 0 字符，要 1–700`,
-      `V7 物体「${first.name}」的 look 1 字符，要 1–${LOOK_MAX}`,
-      `V7 accents[0] ${LOOK_MAX + 1} 字符，要 1–${LOOK_MAX}`,
-      "V7 accents[1] 只能含可打印 ASCII 字符",
-    ]);
-  });
-
-  test("the three strategies differ only in the system prompt and the brief step", () => {
-    const system = (s: typeof layered) => s.expansion(S38, null, null)?.messages[0]?.content as string;
-    expect(system(layered)).toContain("Good examples");
-    expect(system(layered)).not.toContain("Bad examples");
-    expect(system(contrast)).toContain("Bad examples");
-    expect(system(contrast)).toContain("Why it is wrong");
-    expect(system(director)).toContain('"art_direction"');
-    for (const s of [layered, contrast, director]) {
-      const request = s.expansion(S38, null, null);
-      expect(request).toMatchObject({ output: { kind: "JSON", schema: planJsonSchema(S38, "layered") } });
-      expect(request?.reasoning_effort).toBe("low");
-    }
-    expect(layered.brief).toBeUndefined();
-    expect(contrast.brief).toBeUndefined();
-    expect(director.brief?.(S38)).toMatchObject({ output: { kind: "TEXT" }, reasoning_effort: "low" });
-    expect(JSON.parse(director.expansion(S38, null, "Sky in bands.")?.messages[1]?.content as string)).toMatchObject({
-      art_direction: "Sky in bands.",
-    });
-  });
-});
-
-describe("art_generate with llm_art_director", () => {
+describe("art_generate (two steps: llm_art_director, the default)", () => {
   const input = planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18"));
   const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
-  const run = (children: Record<string, ChildOutcome>) =>
+  const briefOk = (text: string): ChildOutcome => ({ state: "SUCCEEDED", job_id: "b", result: textsTextResult(text) });
+  const run = (children: Record<string, ChildOutcome>, params: Record<string, unknown> = {}) =>
     runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 1, prompt_strategy: "llm_art_director" },
+      { size: "s17x18", candidates: 1, ...params },
       { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", snowman())], children },
     );
 
-  test("brief (text) → expand with the brief → buy; the brief is a report round, not counted as an expansion", async () => {
+  test("the default: brief (text) → expand with the brief → buy; the brief is a report round, not an expansion", async () => {
     const brief = "A round snowman in two whites with a red scarf accent.";
     const { output, submitted } = await run({
-      brief: { state: "SUCCEEDED", job_id: "b", result: textsTextResult(brief) },
-      expand_1: ok(layeredPlan(input)),
+      brief: briefOk(brief),
+      expand_1: ok(validPlan(input)),
       candidate_1: succeeded("1"),
     });
     expect(submitted.map((c) => [c.callKey, c.type])).toEqual([
@@ -558,15 +476,12 @@ describe("art_generate with llm_art_director", () => {
       ["candidate_1", "images.generate"],
     ]);
     expect(userOf(submitted[1]?.params)).toMatchObject({ art_direction: brief });
-    expect(submitted[2]?.params.prompt).toBe(assembleLayered(input, layeredPlan(input)));
+    expect(submitted[2]?.params.prompt).toBe(assemble(input, validPlan(input)));
     const [item] = output.items;
-    expect(item?.attributes).toMatchObject({
-      prompt_strategy: "llm_art_director",
-      prompt_version: LLM_LAYERED_VERSION,
-    });
+    expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_art_director", prompt_version: EXPAND_VERSION });
     const report = JSON.parse(new TextDecoder().decode(item?.report?.bytes)) as ReportDocument;
     expect(report.blocks.find((b) => b.kind === "SECTION" && b.title === "提示词")).toMatchObject({
-      summary: `llm_art_director v${LLM_LAYERED_VERSION}，构思 1 次，扩写 1 轮`,
+      summary: `llm_art_director v${EXPAND_VERSION}，构思 1 次，扩写 1 轮`,
       blocks: expect.arrayContaining([{ kind: "LIST", title: "brief 构思", entries: [brief] }]),
     });
   });
@@ -576,7 +491,7 @@ describe("art_generate with llm_art_director", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 1, prompt_strategy: "llm_art_director" },
+        { size: "s17x18", candidates: 1 },
         {
           inputs: { theme: [themeInput()] },
           children: async (child) => {
@@ -588,27 +503,10 @@ describe("art_generate with llm_art_director", () => {
     ).rejects.toMatchObject({ code: "BEAD_BUS2_PROMPT_EXPAND_FAILED", detail: "brief TEXT_PROVIDER_UNAVAILABLE" });
     expect(keys).toEqual(["brief"]);
   });
-});
 
-describe("art_generate with llm_art_director: invalid plans", () => {
   test("two invalid rounds → BEAD_BUS2_PROMPT_INVALID listing only the expansion rounds, not the brief", async () => {
-    const input = planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18"));
-    const bad = { ...layeredPlan(input), scene_prompt: "" };
-    const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
-    await expect(
-      runOrchestrated(
-        artGenerate,
-        { size: "s17x18", candidates: 1, prompt_strategy: "llm_art_director" },
-        {
-          inputs: { theme: [themeInput()] },
-          children: {
-            brief: { state: "SUCCEEDED", job_id: "b", result: textsTextResult("Plan.") },
-            expand_1: ok(bad),
-            expand_2: ok(bad),
-          },
-        },
-      ),
-    ).rejects.toMatchObject({
+    const bad = { ...validPlan(input), scene_prompt: "" };
+    await expect(run({ brief: briefOk("Plan."), expand_1: ok(bad), expand_2: ok(bad) })).rejects.toMatchObject({
       code: "BEAD_BUS2_PROMPT_INVALID",
       detail: expect.stringMatching(/^expand_1：V5[^\n]*\nexpand_2：V5[^\n]*$/),
     });

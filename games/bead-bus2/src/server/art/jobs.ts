@@ -1,8 +1,8 @@
 // 画作的两个 Job 的执行体（B2-0005 §3.2，R35、R36）。`art_generate`：
-//   step plan_input → [llm_expand] 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
+//   step plan_input → [两步策略] 子 Job brief → 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
 //   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
 //   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 → 挑选 → 落件（1 张时不挑、准入不过即失败）。
-// 两步策略（`llm_art_director`）在扩写前先有一个构思子 Job `brief`（TEXT）。`template` 策略不扩写，直接生图。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
+// 两步策略（`llm_art_director`，默认）在扩写前先有一个构思子 Job `brief`（TEXT）。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
@@ -110,7 +110,7 @@ async function produce(
 type Orchestration = OrchestrationContext<z.output<typeof ArtGenerateParams>>;
 
 /**
- * 提示词（B2-0005 §3.2、§3.7）：要扩写的策略最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
+ * 提示词（B2-0005 §3.2、§3.7）：最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
  * `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试：重试只重跑失败的扩写），输出不可用与校验不过进修正轮，两轮都不合格即
  * `BEAD_BUS2_PROMPT_INVALID`（不可重试：重试会复用两次已成功的扩写）。一次扩写供全部候选共用。
  */
@@ -120,11 +120,6 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
   let repair: readonly string[] | null = null;
   for (let round = 1; round <= EXPANSION_ROUNDS; round += 1) {
     const request = strategy.expansion(input, repair, brief);
-    if (request === null) {
-      const built = strategy.build(input, null);
-      if (!built.ok) throw new Error(`${strategy.name} built no prompt without expanding: ${built.reasons.join("; ")}`);
-      return { strategy: strategy.name, version: strategy.version, rounds, prompt: built.prompt };
-    }
     const key = expansionKey(round);
     await ctx.submitChild(key, TEXTS_GENERATE, { ...request }, { required: false });
     const child = (await ctx.awaitChildren([key])).children[key];

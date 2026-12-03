@@ -85,16 +85,12 @@ const sizeParam = ArtSizeKey.meta({
 /** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 提示词策略（B2-0005 §3.3）：默认大模型扩写，固定模板作对照，层叠点缀三种为 RS-15 对比实验。 */
+/** 提示词策略（B2-0005 §3.3，RS-15 §6 对比后保留两个）：默认美术指导两步。 */
 export const PROMPT_STRATEGY_TITLES = {
-  llm_expand: "大模型扩写（默认）",
-  llm_expand_t03: "大模型扩写（无推理 + 温度 0.3，调优对照）",
-  llm_layered: "层叠点缀扩写（正例）",
-  llm_layered_contrast: "层叠点缀扩写（正例 + 反例）",
-  llm_art_director: "美术指导两步扩写（先构思再出计划）",
-  template: "固定模板（对照基线）",
+  llm_art_director: "美术指导两步（默认）",
+  llm_layered_contrast: "正例 + 反例一步",
 } as const satisfies Readonly<Record<PromptStrategyName, string>>;
-export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_expand";
+export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_art_director";
 
 export const ArtGenerateParams = z.strictObject({
   theme: themeParam,
@@ -105,7 +101,8 @@ export const ArtGenerateParams = z.strictObject({
   }),
   prompt_strategy: choice(PROMPT_STRATEGY_TITLES).default(DEFAULT_PROMPT_STRATEGY).meta({
     title: "提示词策略",
-    description: "大模型扩写：先由文本模型把主题扩写成分层场景计划再拼提示词；固定模板：按主题直接套模板（对照）",
+    description:
+      "美术指导两步：文本模型先写层次、图案与点缀的构思，再扩写成分层场景计划；正例 + 反例一步：直接扩写成计划。都由代码拼最终提示词",
     "x-parameter-role": "TUNING",
   }),
 });

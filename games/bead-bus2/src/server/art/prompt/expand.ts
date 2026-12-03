@@ -1,19 +1,19 @@
-// 层叠点缀类策略（RS-15 实验）：与 `llm_expand` 同一条链路（扩写 → 校验 → 确定性拼装），区别是计划里每个物体多一句
-// 自由文字的画法 `look`、顶层多 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举），system prompt 用完整正例示范。
-//   llm_layered           正例；
+// 提示词策略（B2-0005 §3.3、§3.4，RS-15）：文本模型把主题扩写成分层场景计划——每层物体带自由文字的画法 `look`、顶层
+// 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举）；校验 V1–V5、V7，再由本游戏代码确定性地拼成最终生图提示词。
+// 硬约束（颜色数、块大小、禁画项）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，只差 system prompt 与构思：
 //   llm_layered_contrast  正例 + 反例（并说明反例错在哪）；
-//   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划（正例同 llm_layered）。
-// 硬约束（颜色数、块大小、禁画项）照旧由代码写进最终提示词。
-import { blocksOf, frame, shapeProblems, userMessage } from "./llm-expand.ts";
-import { layersOf, planJsonSchema, plannedColors, planSchema, type ScenePlan } from "./plan.ts";
+//   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划（正例）。默认。
+import { layersOf, OBJECT_COUNTS, planJsonSchema, plannedColors, planSchema, type ScenePlan } from "./plan.ts";
 import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./types.ts";
-import { layeredProblems, planProblems } from "./validate.ts";
+import { planProblems } from "./validate.ts";
 
-export const LLM_LAYERED_VERSION = 3;
+/** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
+export const EXPAND_VERSION = 3;
 
-/** 层叠计划拼成的提示词更长（每个物体多一句画法），上限比 `llm_expand` 高；`images.generate` 收 4 000。 */
-export const LAYERED_PROMPT_MAX = 3_800;
+/** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
+export const FINAL_PROMPT_MAX = 3_800;
 
+/** 扩写请求的固定参数。 */
 const EXPANSION = { name: "bead_scene_plan", max_output_tokens: 6_000 } as const;
 const BRIEF = { max_output_tokens: 3_000 } as const;
 
@@ -106,10 +106,51 @@ as plain English prose, 120-220 words, no lists of hex codes, no JSON:
 4. Colors: how the P colors split across the layers (palette names only).
 Never include faces, eyes, people, animals with faces, text, letters, numbers, logos or brands.`;
 
-export const LAYERED_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}`;
 export const CONTRAST_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
 export const DIRECTOR_SYSTEM_PROMPT = `${RULES}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}`;
 export const BRIEF_SYSTEM_PROMPT = BRIEF_SYSTEM;
+
+/** 画布上的块数（与模板同一口径）：单主体 9×9，铺满取格数的一半。 */
+const blocksOf = (input: PromptInput) =>
+  input.composition === "SUBJECT"
+    ? { width: 9, height: 9 }
+    : { width: Math.ceil(input.size.width / 2), height: Math.ceil(input.size.height / 2) };
+
+/** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、调色板；两步策略附构思原文，修正轮再附上一轮的原因。 */
+export function userMessage(input: PromptInput, repair: readonly string[] | null, brief: string | null = null): string {
+  const blocks = blocksOf(input);
+  return JSON.stringify({
+    theme: input.theme,
+    grid: { width: input.size.width, height: input.size.height, blocks: `${blocks.width}x${blocks.height}` },
+    composition: input.composition,
+    colors: input.colors,
+    objects: OBJECT_COUNTS[input.size.key],
+    palette: input.palette,
+    ...(brief === null ? {} : { art_direction: brief }),
+    ...(repair === null ? {} : { repair }),
+  });
+}
+
+/** 构图部分（B2-0005 §3 模板的格数、块数、铺满或留空、背景规则），不含主题与颜色句。 */
+function frame(input: PromptInput): string {
+  const { width, height } = input.size;
+  const blocks = blocksOf(input);
+  if (input.composition === "SUBJECT")
+    return [
+      `Pixel-art style flat icon of a single simple subject for a ${width}x${height} bead grid,`,
+      `drawn in large blocks (about ${blocks.width}x${blocks.height} blocks across the whole canvas), centered,`,
+      "the subject filling about 70% of the canvas with an empty margin on all sides,",
+      "on a plain solid magenta (#FF00FF) background: one flat color, no gradient, no shadow, no ground, no frame.",
+    ].join("\n");
+  return [
+    `Pixel-art style flat scene for a ${width}x${height} bead grid, filling the entire canvas edge to edge,`,
+    `drawn in large blocks (about ${blocks.width}x${blocks.height} blocks across the whole canvas), no empty space, no border.`,
+  ].join("\n");
+}
+
+/** zod 的解析问题，一条一句。 */
+export const shapeProblems = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>
+  issues.map((issue) => `结构不合：${issue.path.map(String).join(".") || "(根)"}：${issue.message}`);
 
 const LOW_EFFORT = { reasoning_effort: "low" } as const;
 
@@ -120,7 +161,7 @@ const expansionWith =
       { role: "system", content: system },
       { role: "user", content: userMessage(input, repair, brief) },
     ],
-    output: { kind: "JSON", name: EXPANSION.name, schema: planJsonSchema(input, "layered") },
+    output: { kind: "JSON", name: EXPANSION.name, schema: planJsonSchema(input) },
     max_output_tokens: EXPANSION.max_output_tokens,
     ...LOW_EFFORT,
   });
@@ -136,8 +177,11 @@ export const briefRequest = (input: PromptInput): TextsGenerateRequest => ({
   ...LOW_EFFORT,
 });
 
-/** 拼最终提示词（确定性）：同 `llm_expand` 的结构，物体后写画法，另起一行写点缀，硬约束句改为「成簇图案、不碎」。 */
-export function assembleLayered(input: PromptInput, plan: ScenePlan): string {
+/**
+ * 拼最终提示词（确定性）。颜色句是全文第一处「N … colors」，N = P（假供应商 `fake-multi` 按它画色数）；其后列出去重后
+ * 的计划色（可能少于 P）。物体后写画法，点缀另起一行；物体的 colors 不进提示词，指不到计划物体的 overlaps 丢掉。
+ */
+export function assemble(input: PromptInput, plan: ScenePlan): string {
   const hexOf = new Map(input.palette.map((c) => [c.name, c.hex]));
   const key = (name: string) => name.trim().toLowerCase();
   const known = new Set(
@@ -150,7 +194,7 @@ export function assembleLayered(input: PromptInput, plan: ScenePlan): string {
       const objects = (plan.layers[layer] ?? []).map((o) => {
         const overlaps = o.overlaps.filter((name) => known.has(key(name))).map((name) => name.trim());
         const overlapping = overlaps.length === 0 ? "" : `, overlapping ${overlaps.join(" and ")}`;
-        return `${o.name} (${o.position}, ${o.size}${overlapping}: ${(o.look ?? "").trim()})`;
+        return `${o.name} (${o.position}, ${o.size}${overlapping}: ${o.look.trim()})`;
       });
       return `${layer}: ${objects.join(", ")}`;
     })
@@ -158,7 +202,7 @@ export function assembleLayered(input: PromptInput, plan: ScenePlan): string {
   const colors = plannedColors(plan)
     .map((c) => `${c.color} ${hexOf.get(c.color)} for ${c.layer} ${c.role}`)
     .join(", ");
-  const accents = (plan.accents ?? []).map((a) => a.trim());
+  const accents = plan.accents.map((a) => a.trim());
   const subject = input.composition === "SUBJECT";
   const scope = subject ? "for the subject (the background stays plain magenta)" : "in total";
   const blocks = blocksOf(input);
@@ -175,39 +219,32 @@ export function assembleLayered(input: PromptInput, plan: ScenePlan): string {
   ].join("\n");
 }
 
-export function buildLayered(input: PromptInput, output: unknown): PromptBuild {
-  const parsed = planSchema(input, "layered").safeParse(output);
+export function buildPlan(input: PromptInput, output: unknown): PromptBuild {
+  const parsed = planSchema(input).safeParse(output);
   if (!parsed.success) return { ok: false, reasons: shapeProblems(parsed.error.issues) };
   const plan = parsed.data as ScenePlan;
-  const problems = [...planProblems(input, plan, layersOf(input)), ...layeredProblems(plan)];
+  const problems = planProblems(input, plan, layersOf(input));
   if (problems.length > 0) return { ok: false, reasons: problems };
-  const prompt = assembleLayered(input, plan);
-  if (prompt.length > LAYERED_PROMPT_MAX)
+  const prompt = assemble(input, plan);
+  if (prompt.length > FINAL_PROMPT_MAX)
     return {
       ok: false,
-      reasons: [`拼成的提示词 ${prompt.length} 字符，超过 ${LAYERED_PROMPT_MAX}（物体名、画法或场景描述太长）`],
+      reasons: [`拼成的提示词 ${prompt.length} 字符，超过 ${FINAL_PROMPT_MAX}（物体名、画法或场景描述太长）`],
     };
   return { ok: true, prompt, plan };
 }
 
-export const llmLayeredStrategy: PromptStrategy = {
-  name: "llm_layered",
-  version: LLM_LAYERED_VERSION,
-  expansion: expansionWith(LAYERED_SYSTEM_PROMPT),
-  build: buildLayered,
-};
-
 export const llmLayeredContrastStrategy: PromptStrategy = {
   name: "llm_layered_contrast",
-  version: LLM_LAYERED_VERSION,
+  version: EXPAND_VERSION,
   expansion: expansionWith(CONTRAST_SYSTEM_PROMPT),
-  build: buildLayered,
+  build: buildPlan,
 };
 
 export const llmArtDirectorStrategy: PromptStrategy = {
   name: "llm_art_director",
-  version: LLM_LAYERED_VERSION,
+  version: EXPAND_VERSION,
   brief: briefRequest,
   expansion: expansionWith(DIRECTOR_SYSTEM_PROMPT),
-  build: buildLayered,
+  build: buildPlan,
 };
