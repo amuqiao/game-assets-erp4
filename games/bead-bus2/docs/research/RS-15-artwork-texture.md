@@ -7,6 +7,7 @@
   - `art-metrics.json`：逐张结果。
   - `art-contrast.png`：大块平涂与层叠点缀的 8 张对比图。
   - §6 策略对比实验：`strategy-montage.png`（对比图）、`strategy-results.json`（逐张读数）、`strategy-jobs.txt`（Job 清单）、`rs15-status.py`（状态与手算扩写花费）、`rs15-montage.py`（拼图）。
+  - [`strategy-report.html`](assets/artwork-texture/strategy-report.html)：离线报告，图片全部内嵌。每个 Job 一张卡，含珠子画与生图原图、四项读数、扩写计划（画法与点缀）、美术指导构思、各轮 token 与校验、最终提示词、花费；可按模型与策略筛选。由 `rs15-report.py` 从开发库生成。
 - 触发：用户 2026-12-04 原话：「我认为画作也很重要，有时候画作会故意设计层叠、点缀，而不是大片同色渲染……是优化提示词，走现有链路还是怎样」。
 
 ## 结论
