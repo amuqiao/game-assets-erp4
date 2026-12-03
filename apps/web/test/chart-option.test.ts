@@ -83,8 +83,8 @@ test("bands become markArea and rules markLine on the first series; a missing ba
     markLine: { data: unknown[]; lineStyle: { type: string } };
   };
   expect(first.markArea.data).toEqual([
-    [{ name: "目标", yAxis: 0.5 }, { yAxis: 1 }],
-    [{ name: "早期", xAxis: 1 }, { xAxis: 2 }],
+    [{ name: "目标", label: { position: "insideTopRight" }, yAxis: 0.5 }, { yAxis: 1 }],
+    [{ name: "早期", label: { position: "insideTop" }, xAxis: 1 }, { xAxis: 2 }],
   ]);
   expect(first.markLine.data).toEqual([{ name: "换起点", xAxis: 2 }]);
   expect(first.markLine.lineStyle.type).toBe("dashed");

@@ -33,13 +33,15 @@ function rangeOf(axis: Axis): { min?: number; max?: number } {
   return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
 }
 
-function axisOption(axis: Axis) {
+/** X 轴名居中放在刻度下方；Y 轴名放在轴顶端横排，避免与长短不一的刻度文字重叠。 */
+function axisOption(axis: Axis, side: "X" | "Y") {
   const range = rangeOf(axis);
   return {
     type: axis.scale === "CATEGORY" ? "category" : "value",
     name: axis.title,
-    nameLocation: "middle",
-    nameGap: axis.scale === "CATEGORY" ? 40 : 30,
+    ...(side === "X"
+      ? { nameLocation: "middle", nameGap: 30 }
+      : { nameLocation: "end", nameGap: 12, nameTextStyle: { align: "left" } }),
     ...(axis.scale === "CATEGORY" ? { data: axis.categories ?? [] } : range),
     ...(axis.scale === "PERCENT" ? { axisLabel: { formatter: percent } } : {}),
   };
@@ -71,7 +73,9 @@ function markers(chart: ChartBlock, colors: ChartColors) {
   const bands = (chart.bands ?? []).map((band) => {
     const extent = extentOf(chart, band.axis);
     const key = band.axis === "X" ? "xAxis" : "yAxis";
-    return [{ name: band.name, [key]: band.from ?? extent.min }, { [key]: band.to ?? extent.max }];
+    // 横向带（Y 轴上的区间）横跨整个绘图区，标签放右上角以少压数据；竖向带标签居中在顶部。
+    const label = { position: band.axis === "Y" ? "insideTopRight" : "insideTop" };
+    return [{ name: band.name, label, [key]: band.from ?? extent.min }, { [key]: band.to ?? extent.max }];
   });
   const rules = (chart.rules ?? []).map((rule) => ({
     name: rule.name,
@@ -84,7 +88,7 @@ function markers(chart: ChartBlock, colors: ChartColors) {
           markArea: {
             silent: true,
             itemStyle: { color: colors.highlight, opacity: 0.12 },
-            label: { show: true, position: "insideTop", color: colors.highlight },
+            label: { show: true, color: colors.highlight },
             data: bands,
           },
         }),
@@ -137,8 +141,8 @@ export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCore
     grid: { containLabel: true, top: 56, left: 16, right: 24, bottom: chart.series.length > 1 ? 56 : 32 },
     legend: { show: chart.series.length > 1, bottom: 0 },
     tooltip: { trigger: "item", renderMode: "richText", formatter: tooltipFormatter },
-    xAxis: axisOption(chart.x),
-    yAxis: axisOption(chart.y),
+    xAxis: axisOption(chart.x, "X"),
+    yAxis: axisOption(chart.y, "Y"),
     series: chart.series.map((series, index) => seriesOption(series, index, chart, colors)),
   };
 }
