@@ -44,3 +44,27 @@ export const textsResult = (output: unknown) => ({
   finish: "COMPLETED",
   usage: { input_tokens: 500, cached_input_tokens: 0, output_tokens: 300, reasoning_tokens: 100 },
 });
+
+/** 层叠计划（RS-15 层叠点缀类策略）：合格计划的每个物体加一句画法，顶层加两条点缀。 */
+export function layeredPlan(input: PromptInput): ScenePlan {
+  const plan = validPlan(input);
+  return {
+    ...plan,
+    layers: Object.fromEntries(
+      Object.entries(plan.layers).map(([layer, objects]) => [
+        layer,
+        (objects ?? []).map((o, i) => ({ ...o, look: `${layer} pattern ${i + 1} in clumps of two blues` })),
+      ]),
+    ),
+    accents: ["lit windows in the tower", "two red buoys"],
+  };
+}
+
+/** `texts.generate` 文字输出（构思）成功时的子 Job 结果。 */
+export const textsTextResult = (text: string) => ({
+  text,
+  output: null,
+  model: "fake-schema",
+  finish: "COMPLETED",
+  usage: { input_tokens: 400, cached_input_tokens: 0, output_tokens: 200, reasoning_tokens: 50 },
+});

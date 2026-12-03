@@ -9,6 +9,7 @@ import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import type { PromptStrategyName } from "./prompt/types.ts";
 import { ART_SIZES, type ArtSize } from "./sizes.ts";
+import { textureOf } from "./texture.ts";
 
 export const PNG_MEDIA_TYPE = "image/png";
 
@@ -100,6 +101,7 @@ export function promptAttributes(prompt: {
 function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
   const stats = gridStats(grid);
   const features = artworkFeatures(grid, size.smax);
+  const texture = textureOf(grid);
   return {
     width: stats.width,
     height: stats.height,
@@ -113,6 +115,8 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     max_occlusion: Math.round((features.maxOcclusion / OCCLUSION_SCALE) * 1000) / 1000,
     dependency_cycles: features.dependencyCycles,
     ceiling_dock: features.ceilingDock,
+    edge_density: texture.edgeDensity,
+    mean_region: texture.meanRegion,
   };
 }
 

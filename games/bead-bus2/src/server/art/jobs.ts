@@ -2,14 +2,14 @@
 //   step plan_input → [llm_expand] 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
 //   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
 //   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 → 挑选 → 落件（1 张时不挑、准入不过即失败）。
-// `template` 策略不扩写，直接生图。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
+// 两步策略（`llm_art_director`）在扩写前先有一个构思子 Job `brief`（TEXT）。`template` 策略不扩写，直接生图。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, promptAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
 import { PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
-import type { PromptBuild, PromptInput, PromptStrategy } from "./prompt/types.ts";
+import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./prompt/types.ts";
 import {
   artworkReport,
   type CandidateReport,
@@ -30,6 +30,8 @@ export const EXPANSION_ROUNDS = 2;
 
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
 export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
+/** 两步策略的构思子 Job 的调用键。 */
+export const BRIEF_KEY = "brief";
 /** 扩写子 Job 的调用键：`expand_1`、`expand_2`。 */
 export const expansionKey = (round: number): string => `expand_${round}`;
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
@@ -114,9 +116,10 @@ type Orchestration = OrchestrationContext<z.output<typeof ArtGenerateParams>>;
  */
 async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input: PromptInput): Promise<PromptRecord> {
   const rounds: ExpansionRound[] = [];
+  const brief = strategy.brief === undefined ? null : await prepareBrief(ctx, strategy.brief(input), rounds);
   let repair: readonly string[] | null = null;
   for (let round = 1; round <= EXPANSION_ROUNDS; round += 1) {
-    const request = strategy.expansion(input, repair);
+    const request = strategy.expansion(input, repair, brief);
     if (request === null) {
       const built = strategy.build(input, null);
       if (!built.ok) throw new Error(`${strategy.name} built no prompt without expanding: ${built.reasons.join("; ")}`);
@@ -127,7 +130,7 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
     const child = (await ctx.awaitChildren([key])).children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state !== "SUCCEEDED" && child.code !== OUTPUT_INVALID) {
-      const earlier = rounds.map((r) => `${r.key}：${r.reasons.join("；")}`);
+      const earlier = expansions(rounds).map((r) => `${r.key}：${r.reasons.join("；")}`);
       ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", [...earlier, `${key} ${child.code}`].join("\n"));
     }
     const result = child.state === "SUCCEEDED" ? TextsResult.parse(child.result) : null;
@@ -147,7 +150,36 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
     if (built.ok) return { strategy: strategy.name, version: strategy.version, rounds, prompt: built.prompt };
     repair = built.reasons;
   }
-  return ctx.fail("BEAD_BUS2_PROMPT_INVALID", rounds.map((r) => `${r.key}：${r.reasons.join("；")}`).join("\n"));
+  return ctx.fail(
+    "BEAD_BUS2_PROMPT_INVALID",
+    expansions(rounds)
+      .map((r) => `${r.key}：${r.reasons.join("；")}`)
+      .join("\n"),
+  );
+}
+
+/** 扩写轮（不含构思）：失败详情只列扩写轮的不合格原因。 */
+const expansions = (rounds: readonly ExpansionRound[]) => rounds.filter((r) => r.key !== BRIEF_KEY);
+
+/**
+ * 两步策略的构思（RS-15 `llm_art_director`）：一个 `texts.generate` 子 Job（TEXT），原文交给扩写，并作为一轮记进报告。
+ * 被拒、不可用或超时即 `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试）。
+ */
+async function prepareBrief(ctx: Orchestration, request: TextsGenerateRequest, rounds: ExpansionRound[]) {
+  await ctx.submitChild(BRIEF_KEY, TEXTS_GENERATE, { ...request }, { required: false });
+  const child = (await ctx.awaitChildren([BRIEF_KEY])).children[BRIEF_KEY];
+  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${BRIEF_KEY}`);
+  if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", `${BRIEF_KEY} ${child.code}`);
+  const result = TextsResult.parse(child.result);
+  rounds.push({
+    key: BRIEF_KEY,
+    model: result.model,
+    reasoning_effort: request.reasoning_effort ?? null,
+    usage: result.usage,
+    output: result.text,
+    reasons: [],
+  });
+  return result.text;
 }
 
 export async function runArtGenerate(

@@ -85,10 +85,13 @@ const sizeParam = ArtSizeKey.meta({
 /** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 提示词策略（B2-0005 §3.3）：默认大模型扩写，固定模板作对照。 */
+/** 提示词策略（B2-0005 §3.3）：默认大模型扩写，固定模板作对照，层叠点缀三种为 RS-15 对比实验。 */
 export const PROMPT_STRATEGY_TITLES = {
   llm_expand: "大模型扩写（默认）",
   llm_expand_t03: "大模型扩写（无推理 + 温度 0.3，调优对照）",
+  llm_layered: "层叠点缀扩写（正例）",
+  llm_layered_contrast: "层叠点缀扩写（正例 + 反例）",
+  llm_art_director: "美术指导两步扩写（先构思再出计划）",
   template: "固定模板（对照基线）",
 } as const satisfies Readonly<Record<PromptStrategyName, string>>;
 export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_expand";

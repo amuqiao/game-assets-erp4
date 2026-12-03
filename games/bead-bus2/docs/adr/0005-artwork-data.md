@@ -74,6 +74,7 @@
 ```text
 bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 ├─ step  plan_input       由主题、预设、P、调色板算出策略输入（纯函数）
+├─ 子 Job brief            texts.generate TEXT（仅两步策略 `llm_art_director`：先写美术指导构思，原文交给扩写）
 ├─ 子 Job expand_1         texts.generate  (exec, 平台, 不计费, 可选子)
 ├─ step  prompt_1          校验扩写结果 → 合格则拼最终提示词
 ├─ 子 Job expand_2         texts.generate  (仅当 prompt_1 不合格；附上不合格原因再扩写一次)
@@ -87,7 +88,7 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 ```
 
 - 用语沿用 [B2-0010](0010-production-orchestration.md) §1：**run** = ORCHESTRATED 根；**exec** = LEAF 子 Job；**step** = run 内的检查点。
-- 参数：`theme`、`size`（预设，决定用哪套模板与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举 `llm_expand` / `template`，默认 `llm_expand`；Job 参数，调优时可在同一开发库并排跑两种策略）。`art_select` 的证据上限随 `candidates` 为 4 张。
+- 参数：`theme`、`size`（预设，决定用哪套模板与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举，见 §3.3 的表，默认 `llm_expand`；Job 参数，调优时可在同一开发库并排跑多种策略）。`art_select` 的证据上限随 `candidates` 为 4 张。
 - 一次扩写供全部候选共用：候选之间只比生图结果，提示词相同才可比；想要多样性就多提交几个 `art_generate`。
 - 「买 2 挑 1」是设置项：`candidates = 1` 时不挑，只看这一张是否达标，准入不过即失败（R36，用户原话「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」）。准入通过的候选按「颜色数多（可合并的余地大）→ 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
 - 重跑：已成功的子 Job 复用；`expand_*` 成功后不再扩写，`candidate_*` 成功后不重买（ADR-0015、ADR-0019）。`texts.generate` 没有「只买一次」台账（ADR-0019 §13）：扩写子 Job 自身崩溃恢复或被人工重试时会**重新请求**，结果可能与上次不同；一旦成功，其结果作为子 Job 结果被复用，后续步骤只读这份结果。
@@ -110,10 +111,12 @@ interface PromptInput {
 }
 
 interface PromptStrategy {
-  readonly name: "llm_expand" | "template";  // 预留："pixel_model" 等
-  readonly version: number;                  // 改 system prompt、schema、拼装任一处即 +1
-  /** 要扩写时返回 texts.generate 的参数；不需要时 null。repair 为上一轮不合格原因。 */
-  expansion(input: PromptInput, repair: readonly string[] | null): TextsGenerateParams | null;
+  readonly name: PromptStrategyName;         // 见下表；预留："pixel_model" 等
+  readonly version: number;                  // 改 system prompt、schema、拼装、校验任一处即 +1
+  /** 两步策略的第一步：要一段文字构思（output.kind = TEXT）；没有这一步的策略不写。 */
+  readonly brief?: (input: PromptInput) => TextsGenerateParams;
+  /** 要扩写时返回 texts.generate 的参数；不需要时 null。repair 为上一轮不合格原因，brief 为构思原文或 null。 */
+  expansion(input: PromptInput, repair: readonly string[] | null, brief: string | null): TextsGenerateParams | null;
   /** 校验扩写结果并拼最终提示词；纯函数。 */
   build(input: PromptInput, output: unknown | null): PromptBuild;
 }
@@ -126,6 +129,10 @@ type PromptBuild =
 | 策略 | 做法 | 状态 |
 | --- | --- | --- |
 | `llm_expand`（默认） | §3.4 扩写 → 校验 → §3.5 拼装 | 已实现 |
+| `llm_expand_t03` | 同 `llm_expand`，无推理 + 温度 0.3 | 调优对照（RS-06） |
+| `llm_layered` | 计划的每个物体多一句自由文字画法 `look`（≤ 100 字符）、顶层 0–4 条点缀 `accents`；system prompt 去掉「大平涂」措辞，附两个完整正例；拼装把画法写在物体后、点缀另起一行，硬约束句改为「大面是 2–3 个同族色成簇的图案，至少 2×2 块；不抖动、不要单块噪点」；提示词上限 3 800 字符；校验多 V7（画法与点缀非空、不超长、可打印 ASCII） | 对比实验（RS-15） |
+| `llm_layered_contrast` | 同 `llm_layered`，正例后再附两个反例（太平、太碎）并说明错在哪 | 对比实验（RS-15） |
+| `llm_art_director` | 两步：子 Job `brief` 先写 120–220 词的美术指导构思（层次、每块大面的图案、点缀、配色），扩写的 user 消息带 `art_direction`，按构思出 `llm_layered` 形状的计划；`brief` 失败即 `BEAD_BUS2_PROMPT_EXPAND_FAILED` | 对比实验（RS-15） |
 | `template` | §3.6 的两套模板，不扩写 | 已实现，作对照基线 |
 | 其他（像素画模型、参考图等） | 调研结论回来后再加 | 未登记；参数枚举里没有就不能选 |
 
@@ -243,7 +250,7 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 | V2 | 每个物体的 `colors` ⊆ `color_plan` 的颜色 |
 | V3 | SCENE：三层在 `color_plan` 里各至少 1 色 |
 | V4 | `accent` 角色 ≤ max(1, ⌊P/4⌋)（点缀色多了出关会冒出一堆单辆小车，§4） |
-| V5 | `scene_prompt` 1–700 字符、只含可打印 ASCII，不含禁词（整词匹配，含复数：face、eye、person、people、text、letter、word、number、logo、brand、sign）；`avoid` 每项 ≤ 60 字符 |
+| V5 | `scene_prompt` 1–700 字符、只含可打印 ASCII；不设禁词（用户 2026-12-04「不设禁词」：整词匹配把 rock face、sign of 一类误判为脸与标志，RS-15 用 gpt-6.2-sol 时 16 个扩写第一轮全被它拦下；不画脸与文字靠 system prompt 与拼装的负面约束句）；`avoid` 每项 ≤ 60 字符 |
 | V6 | 物体名不重复（忽略大小写与首尾空白）；`overlaps` 只能引用本计划里的物体名 |
 | — | 结构不合 zod：原因写「结构不合：<路径>：<消息>」，与 V1–V6 同列 |
 
@@ -324,7 +331,7 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 | `prompt_strategy` | ENUM，必填 | `llm_expand` / `template` / `none`（凭证据重选、导入的画作） |
 | `prompt_version` | INTEGER，可空，1–1000 | 策略的 `version`；`none` 时为空 |
 
-- 版本号是代码常量：改 system prompt、schema、物体数表、拼装、禁词任一处即 +1，同一提交里更新调优记录（§3.10）。
+- 版本号是代码常量：改 system prompt、schema、物体数表、拼装、校验任一处即 +1，同一提交里更新调优记录（§3.10）。
 - `art_select`（凭证据重选）不知道原提示词，两个属性记为 `none` 与空；重选不买新图，读回原 Job 要新增读合同，收益小。
 
 #### 3.9 费用
@@ -360,7 +367,7 @@ no gradients or soft shading, dark outlines one block thick, no text, no tiny de
 
 | 层 | 测什么 |
 | --- | --- |
-| unit | 策略输入（P 按 R43、构图按尺寸、物体数表）；schema 生成（SUBJECT / SCENE × 五尺寸，strict 要求：全部 `required`、`additionalProperties: false`、无 `maxLength`/`uniqueItems`）；V1–V6 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、禁词不出现）；`template` 与现行输出逐字节一致；`fake-schema` 按本 schema 造的实例能通过校验 |
+| unit | 策略输入（P 按 R43、构图按尺寸、物体数表）；schema 生成（SUBJECT / SCENE × 五尺寸，strict 要求：全部 `required`、`additionalProperties: false`、无 `maxLength`/`uniqueItems`）；V1–V6 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、负面约束句固定）；`template` 与现行输出逐字节一致；`fake-schema` 按本 schema 造的实例能通过校验 |
 | integration（游戏 harness） | 假供应商下 `art_generate`：扩写 → 生图 → 落件，属性与报告有扩写；`expand_1` 不合格 → `expand_2` → 成功；两轮都不合格 → `BEAD_BUS2_PROMPT_INVALID` 且没有提交生图；扩写 `TEXT_PROVIDER_UNAVAILABLE` → 根失败、不买图，人工重试后只重新扩写、只买一次图；扩写请求不带 `temperature` / `top_p`，`reasoning_effort` 不为 `none`（不变量：`gpt-6-luna` 不会 400；不断言具体取值，因为它是可调参数） |
 | e2e | 主链路一条：`theme_record` → `art_generate`（`FAKE` 扩写 + `fake-multi` 生图）→ 画作件，报告里有「提示词」一节；外部 HTTP 一律 msw，不发真实请求 |
 

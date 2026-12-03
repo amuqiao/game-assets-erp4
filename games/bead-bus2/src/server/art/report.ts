@@ -179,25 +179,39 @@ export function promptSection(prompt: PromptRecord): ReportBlock {
       })),
     });
     for (const r of prompt.rounds)
-      blocks.push({
-        kind: "LIST",
-        title: `${r.key} 扩写 JSON`,
-        entries: [r.output === null ? "（输出不可用）" : JSON.stringify(r.output)],
-      });
+      blocks.push(
+        typeof r.output === "string"
+          ? { kind: "LIST", title: `${r.key} 构思`, entries: [r.output] }
+          : {
+              kind: "LIST",
+              title: `${r.key} 扩写 JSON`,
+              entries: [r.output === null ? "（输出不可用）" : JSON.stringify(r.output)],
+            },
+      );
   }
   blocks.push({ kind: "LIST", title: "最终提示词", entries: [prompt.prompt] });
   return {
     kind: "SECTION",
     title: "提示词",
-    summary: `${prompt.strategy} v${prompt.version}${prompt.rounds.length === 0 ? "" : `，扩写 ${prompt.rounds.length} 轮`}`,
+    summary: promptLine(prompt),
     collapsed: true,
     blocks,
   };
 }
 
 /** 失败详情末尾的提示词摘要（不含全文；全文在扩写子 Job 的结果里）。 */
-export const promptSummary = (prompt: PromptRecord): string =>
-  `提示词：${prompt.strategy} v${prompt.version}${prompt.rounds.length === 0 ? "" : `，扩写 ${prompt.rounds.length} 轮`}`;
+export const promptSummary = (prompt: PromptRecord): string => `提示词：${promptLine(prompt)}`;
+
+/** 「策略 v版本，构思 1 次，扩写 N 轮」：构思（文字输出的一轮）不算扩写轮。 */
+function promptLine(prompt: PromptRecord): string {
+  const briefs = prompt.rounds.filter((r) => typeof r.output === "string").length;
+  const expansions = prompt.rounds.length - briefs;
+  return [
+    `${prompt.strategy} v${prompt.version}`,
+    ...(briefs === 0 ? [] : [`构思 ${briefs} 次`]),
+    ...(expansions === 0 ? [] : [`扩写 ${expansions} 轮`]),
+  ].join("，");
+}
 
 /** 整份报告；`chosen` 是选中候选的下标；`prompt` 为 null 时没有「提示词」一节（凭证据重选不知道原提示词）。 */
 export function artworkReport(

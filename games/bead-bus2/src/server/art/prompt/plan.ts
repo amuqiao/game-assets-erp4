@@ -44,18 +44,27 @@ const OVERLAPS_MAX = 4;
 export const layersOf = (input: PromptInput): Layer[] =>
   LAYERS.filter((layer) => OBJECT_COUNTS[input.size.key][layer] !== undefined);
 
+/**
+ * 计划的变体：`flat` 是 `llm_expand` 的原形；`layered` 给每个物体加自由文字的画法 `look`，顶层加点缀 `accents`
+ * （RS-15，层叠点缀类策略）。
+ */
+export type PlanShape = "flat" | "layered";
+/** `accents` 的条数。 */
+export const ACCENTS_COUNT: Range = [0, 4];
+
 /** 本预设的计划 schema。 */
-export function planSchema(input: PromptInput) {
+export function planSchema(input: PromptInput, variant: PlanShape = "flat") {
   const color = z.enum(input.palette.map((c) => c.name) as [string, ...string[]]);
   const subject = input.composition === "SUBJECT";
   const [colorsMin, colorsMax] = subject ? SUBJECT_PARTS : OBJECT_COLORS;
-  const object = z.strictObject({
+  const base = {
     name: z.string(),
     position: z.enum(POSITIONS),
     size: z.enum(OBJECT_SIZES),
     colors: z.array(color).min(colorsMin).max(colorsMax),
     overlaps: z.array(z.string()).min(0).max(OVERLAPS_MAX),
-  });
+  };
+  const object = z.strictObject(variant === "layered" ? { ...base, look: z.string() } : base);
   const layers = layersOf(input);
   const shape = Object.fromEntries(
     layers.map((layer) => {
@@ -76,6 +85,7 @@ export function planSchema(input: PromptInput) {
       .min(input.colors)
       .max(input.colors),
     scene_prompt: z.string(),
+    ...(variant === "layered" ? { accents: z.array(z.string()).min(ACCENTS_COUNT[0]).max(ACCENTS_COUNT[1]) } : {}),
   });
 }
 
@@ -85,6 +95,8 @@ export interface PlanObject {
   readonly size: string;
   readonly colors: readonly string[];
   readonly overlaps: readonly string[];
+  /** 画法（只在 `layered` 计划里）。 */
+  readonly look?: string;
 }
 
 /** 解析后的计划。 */
@@ -92,6 +104,8 @@ export interface ScenePlan {
   readonly layers: Partial<Record<Layer, readonly PlanObject[]>>;
   readonly color_plan: readonly { readonly color: string; readonly layer: Layer; readonly role: string }[];
   readonly scene_prompt: string;
+  /** 点缀（只在 `layered` 计划里）。 */
+  readonly accents?: readonly string[];
 }
 
 /** The plan's colors deduplicated by first appearance, each with the entry that first names it. */
@@ -105,7 +119,7 @@ export function plannedColors(plan: ScenePlan): ScenePlan["color_plan"] {
 }
 
 /** `texts.generate` 的 `output.schema`：zod 生成的 JSON Schema，去掉 `$schema`（只要 schema 本身）。 */
-export function planJsonSchema(input: PromptInput): Record<string, unknown> {
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(planSchema(input)) as Record<string, unknown>;
+export function planJsonSchema(input: PromptInput, variant: PlanShape = "flat"): Record<string, unknown> {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(planSchema(input, variant)) as Record<string, unknown>;
   return schema;
 }

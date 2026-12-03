@@ -3,7 +3,14 @@
 import type { ArtSize, Composition } from "../sizes.ts";
 
 /** 已登记的策略名（`prompt_strategy` 参数的枚举；预留的 `pixel_model` 等未登记就不能选）。 */
-export const PROMPT_STRATEGY_NAMES = ["llm_expand", "llm_expand_t03", "template"] as const;
+export const PROMPT_STRATEGY_NAMES = [
+  "llm_expand",
+  "llm_expand_t03",
+  "llm_layered",
+  "llm_layered_contrast",
+  "llm_art_director",
+  "template",
+] as const;
 export type PromptStrategyName = (typeof PROMPT_STRATEGY_NAMES)[number];
 
 /** 调色板的一色，英文名进提示词（与 `PALETTE` 键一一对应）。 */
@@ -26,7 +33,9 @@ export interface PromptInput {
 /** `texts.generate` 的参数（ADR-0019 §9）里本游戏用到的部分。 */
 export interface TextsGenerateRequest {
   readonly messages: readonly { readonly role: "system" | "user"; readonly content: string }[];
-  readonly output: { readonly kind: "JSON"; readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
+  readonly output:
+    | { readonly kind: "TEXT" }
+    | { readonly kind: "JSON"; readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
   readonly max_output_tokens: number;
   readonly reasoning_effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
   /** Accepted by gpt-6-luna only when `reasoning_effort` is none (ADR-0019 §11). */
@@ -40,10 +49,18 @@ export type PromptBuild =
 
 export interface PromptStrategy {
   readonly name: PromptStrategyName;
-  /** 改 system prompt、schema、物体数表、拼装、禁词任一处即 +1。 */
+  /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1。 */
   readonly version: number;
-  /** 要扩写时返回 `texts.generate` 的参数；不需要时 null。`repair` 为上一轮不合格的原因。 */
-  expansion(input: PromptInput, repair: readonly string[] | null): TextsGenerateRequest | null;
+  /**
+   * 两步策略的第一步（RS-15 `llm_art_director`）：先要一段文字构思（`output.kind` 为 TEXT），扩写时把构思原文交给
+   * `expansion`。没有这一步的策略不写。
+   */
+  readonly brief?: (input: PromptInput) => TextsGenerateRequest;
+  /**
+   * 要扩写时返回 `texts.generate` 的参数；不需要时 null。`repair` 为上一轮不合格的原因，`brief` 为构思原文（没有构思
+   * 一步时为 null）。
+   */
+  expansion(input: PromptInput, repair: readonly string[] | null, brief: string | null): TextsGenerateRequest | null;
   /** 校验扩写结果并拼最终提示词；纯函数。 */
   build(input: PromptInput, output: unknown): PromptBuild;
 }

@@ -44,7 +44,8 @@
 | --- | --- | --- | --- |
 | `OPENAI` | `gpt-6-luna`（默认） | `none`…`max`，模型默认 `medium` | 仅 `effort = none`（实测） |
 | `OPENAI` | `gpt-5.4-mini` | `none`…`xhigh`，模型默认 `none` | 不允许（未实测） |
-| `OPENAI` | `gpt-6.1-terra` | 只允许不传 | 不允许（未实测） |
+| `OPENAI` | `gpt-6.1-terra` | `none`…`max`，模型默认 `medium` | 不允许（未实测） |
+| `OPENAI` | `gpt-6.2-sol` | `low`…`max`（拒绝 `none`），默认未写明 | 不允许（未实测） |
 | `FAKE` | `fake-schema` | 全部接受、忽略 | 接受、忽略 |
 
 - `OPENAI`（`infrastructure/openai-provider.ts`）：`client.responses.create({ model, input, text: { format }, max_output_tokens, reasoning?, temperature?, top_p?, store: false, stream: false }, { signal })`；`format` 为 `json_schema`（`strict: true`）或 `text`；响应用 zod 解析 `status`、`output[].content[]`（`output_text` / `refusal`）与 `usage`（含 `cached_tokens`、`reasoning_tokens`）。`incomplete` → `INCOMPLETE`，有 `refusal` → `REFUSED`，形状不对、非 `completed` 或响应体不是 JSON → `MALFORMED`。

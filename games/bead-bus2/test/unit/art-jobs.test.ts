@@ -15,6 +15,7 @@ import {
   readArtworkPng,
   THEME_PRESETS,
   ThemeRecordParams,
+  textureOf,
   validateArtworkContent,
   validateThemeContent,
 } from "../../src/server/index.ts";
@@ -34,6 +35,8 @@ const FEATURE_NAMES = [
   "max_occlusion",
   "dependency_cycles",
   "ceiling_dock",
+  "edge_density",
+  "mean_region",
 ] as const;
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
@@ -422,5 +425,18 @@ describe("artwork content", () => {
         ...featuresOf(subject, "s17x18"),
       }),
     ).toEqual([]);
+  });
+});
+
+describe("texture (RS-15)", () => {
+  test("edge density counts differing neighbour pairs; mean region is beads per same-colour 4-connected region", () => {
+    // 全同色：没有边界，一整块。
+    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "aaa"] })).toEqual({ edgeDensity: 0, meanRegion: 6 });
+    // 棋盘：每对相邻都异色，每颗珠子自成一块。
+    expect(textureOf({ width: 3, height: 2, rows: ["aba", "bab"] })).toEqual({ edgeDensity: 1, meanRegion: 1 });
+    // 两条色带：7 对里 3 对异色（竖向），两块各 3 珠。
+    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "bbb"] })).toEqual({ edgeDensity: 0.429, meanRegion: 3 });
+    // 空格不算珠子也不算珠对；对角相接不连通。
+    expect(textureOf({ width: 2, height: 2, rows: ["a.", ".a"] })).toEqual({ edgeDensity: 0, meanRegion: 1 });
   });
 });

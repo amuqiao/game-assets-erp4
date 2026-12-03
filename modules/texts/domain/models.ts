@@ -47,7 +47,22 @@ export const TEXT_PROVIDER_ENTRIES: readonly TextProviderEntry[] = [
         defaultEffort: "none",
         sampling: [],
       },
-      { id: "gpt-6.1-terra", title: "GPT-6.1 Terra", efforts: [], defaultEffort: null, sampling: [] },
+      {
+        // 模型页（2026-12-04）：effort none…max，默认 medium；temperature / top_p 未写明。
+        id: "gpt-6.1-terra",
+        title: "GPT-6.1 Terra",
+        efforts: REASONING_EFFORTS,
+        defaultEffort: "medium",
+        sampling: [],
+      },
+      {
+        // 模型页：API 拒绝 effort = none；low…max 取自第三方说明，未实测；默认值未写明。
+        id: "gpt-6.2-sol",
+        title: "GPT-6.2 Sol",
+        efforts: ["low", "medium", "high", "xhigh", "max"],
+        defaultEffort: null,
+        sampling: [],
+      },
     ],
   },
   {

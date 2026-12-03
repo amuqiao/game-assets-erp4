@@ -68,8 +68,9 @@ describe("capabilities", () => {
   const luna = textModel("OPENAI", "gpt-6-luna");
   const mini = textModel("OPENAI", "gpt-5.4-mini");
   const terra = textModel("OPENAI", "gpt-6.1-terra");
+  const sol = textModel("OPENAI", "gpt-6.2-sol");
   const fake = textModel("FAKE", "fake-schema");
-  if (luna === undefined || mini === undefined || terra === undefined || fake === undefined)
+  if (luna === undefined || mini === undefined || terra === undefined || sol === undefined || fake === undefined)
     throw new Error("dictionary changed");
 
   test("gpt-6-luna takes temperature / top_p only with effort none", () => {
@@ -81,11 +82,13 @@ describe("capabilities", () => {
     expect(knobProblems(luna, { reasoning_effort: "low" })).toEqual([]);
   });
 
-  test("unmeasured models allow no sampling knob; gpt-6.1-terra takes no effort; the fake accepts all", () => {
+  test("unmeasured models allow no sampling knob; efforts follow each model page; the fake accepts all", () => {
     expect(knobProblems(mini, { reasoning_effort: "none", temperature: 0.2 })).toHaveLength(1);
     expect(knobProblems(mini, { reasoning_effort: "max" })).toHaveLength(1);
-    expect(knobProblems(terra, { reasoning_effort: "low" })).toHaveLength(1);
-    expect(knobProblems(terra, {})).toEqual([]);
+    expect(knobProblems(terra, { reasoning_effort: "low" })).toEqual([]);
+    expect(knobProblems(terra, { reasoning_effort: "none", temperature: 0.2 })).toHaveLength(1);
+    expect(knobProblems(sol, { reasoning_effort: "low" })).toEqual([]);
+    expect(knobProblems(sol, { reasoning_effort: "none" })).toHaveLength(1);
     expect(knobProblems(fake, { reasoning_effort: "max", temperature: 1, top_p: 0.1 })).toEqual([]);
   });
 

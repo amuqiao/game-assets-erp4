@@ -5,7 +5,7 @@ import { layersOf, OBJECT_COUNTS, planJsonSchema, plannedColors, planSchema, typ
 import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./types.ts";
 import { planProblems } from "./validate.ts";
 
-export const LLM_EXPAND_VERSION = 2;
+export const LLM_EXPAND_VERSION = 3;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000，本游戏留余量）。 */
 export const FINAL_PROMPT_MAX = 2_400;
@@ -44,13 +44,13 @@ Rules:
 - If a repair list is given, fix every listed problem and keep the rest of the plan.`;
 
 /** 画布上的块数（与模板同一口径）：单主体 9×9，铺满取格数的一半。 */
-const blocksOf = (input: PromptInput) =>
+export const blocksOf = (input: PromptInput) =>
   input.composition === "SUBJECT"
     ? { width: 9, height: 9 }
     : { width: Math.ceil(input.size.width / 2), height: Math.ceil(input.size.height / 2) };
 
-/** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、调色板；修正轮再附上一轮的原因。 */
-export function userMessage(input: PromptInput, repair: readonly string[] | null): string {
+/** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、调色板；两步策略附构思原文，修正轮再附上一轮的原因。 */
+export function userMessage(input: PromptInput, repair: readonly string[] | null, brief: string | null = null): string {
   const blocks = blocksOf(input);
   return JSON.stringify({
     theme: input.theme,
@@ -59,6 +59,7 @@ export function userMessage(input: PromptInput, repair: readonly string[] | null
     colors: input.colors,
     objects: OBJECT_COUNTS[input.size.key],
     palette: input.palette,
+    ...(brief === null ? {} : { art_direction: brief }),
     ...(repair === null ? {} : { repair }),
   });
 }
@@ -76,7 +77,7 @@ const expansionWith =
   });
 
 /** 构图部分（B2-0005 §3 模板的格数、块数、铺满或留空、背景规则），不含主题与颜色句。 */
-function frame(input: PromptInput): string {
+export function frame(input: PromptInput): string {
   const { width, height } = input.size;
   const blocks = blocksOf(input);
   if (input.composition === "SUBJECT")
@@ -129,7 +130,7 @@ export function assemble(input: PromptInput, plan: ScenePlan): string {
 }
 
 /** zod 的解析问题，一条一句。 */
-const shapeProblems = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>
+export const shapeProblems = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>
   issues.map((issue) => `结构不合：${issue.path.map(String).join(".") || "(根)"}：${issue.message}`);
 
 export function buildExpanded(input: PromptInput, output: unknown): PromptBuild {

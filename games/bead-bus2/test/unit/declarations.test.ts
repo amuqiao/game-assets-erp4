@@ -16,7 +16,7 @@ import {
   theme,
   themeRecord,
 } from "../../module.ts";
-import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
+import { LEVEL_GRADES, levelCurve, PROMPT_STRATEGY_NAMES } from "../../src/server/index.ts";
 import {
   CYCLE_ROWS,
   DIFFICULTY_MODELS,
@@ -114,6 +114,8 @@ describe("products", () => {
       "max_occlusion",
       "dependency_cycles",
       "ceiling_dock",
+      "edge_density",
+      "mean_region",
       "prompt_strategy",
       "prompt_version",
     ]);
@@ -125,7 +127,7 @@ describe("products", () => {
     expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
     // B2-0005 §3.8: where the prompt came from; reselected and imported artworks have none (and no version).
     const strategy = artwork.attributes.find((a) => a.name === "prompt_strategy");
-    expect(strategy?.enum_values?.map((v) => v.value)).toEqual(["llm_expand", "llm_expand_t03", "template", "none"]);
+    expect(strategy?.enum_values?.map((v) => v.value)).toEqual([...PROMPT_STRATEGY_NAMES, "none"]);
     expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
       type: "INTEGER",
       required: false,

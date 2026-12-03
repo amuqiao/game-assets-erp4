@@ -231,6 +231,28 @@ export const artwork = defineProduct({
     },
     integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
+    // 层叠度（RS-15）：大块平涂还是层叠点缀；只读数，不拦截。
+    {
+      name: "edge_density",
+      title: "边界密度",
+      type: "DECIMAL",
+      unit: "%",
+      constraints: { min: 0, max: 1 },
+      required: true,
+      source: "MEASURED",
+      key: true,
+      description: "相邻两珠颜色不同的比例；越高越层叠、点缀越多，过高则碎",
+    },
+    {
+      name: "mean_region",
+      title: "平均色块",
+      type: "DECIMAL",
+      unit: "珠",
+      constraints: { min: 1, max: ART_CELLS_MAX },
+      required: true,
+      source: "MEASURED",
+      description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂",
+    },
     // 提示词来源（B2-0005 §3.8）：凭证据重选与导入的画作为 none，版本为空。
     {
       name: "prompt_strategy",
@@ -239,6 +261,9 @@ export const artwork = defineProduct({
       enum_values: [
         { value: "llm_expand", title: "大模型扩写" },
         { value: "llm_expand_t03", title: "大模型扩写（无推理 + 温度 0.3）" },
+        { value: "llm_layered", title: "层叠点缀扩写（正例）" },
+        { value: "llm_layered_contrast", title: "层叠点缀扩写（正例 + 反例）" },
+        { value: "llm_art_director", title: "美术指导两步扩写" },
         { value: "template", title: "固定模板" },
         { value: "none", title: "无（重选或导入）" },
       ],
