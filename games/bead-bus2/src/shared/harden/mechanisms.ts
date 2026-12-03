@@ -60,15 +60,80 @@ export function drawCounts(
   return n;
 }
 
+/** 摆放计划：名额区间、抽到的名额、各机制分到与摆上的个数，摆不上的写原因（中文短句，按机制）。 */
+export interface MechanismPlan {
+  /** 名额区间 [a, b]；教学规格恰 1 个，写 [1, 1]。 */
+  readonly slots: Interval;
+  /** 抽到的名额数（Σ 各机制分到）。 */
+  readonly drawn: number;
+  readonly kinds: readonly {
+    readonly kind: MechanismKind;
+    readonly wanted: number;
+    readonly placed: number;
+    /** 摆上的比分到的少时的原因，否则 null。 */
+    readonly reason: string | null;
+  }[];
+}
+
+/** 一个摆上的机制（终态关卡里；双车一对一条，载车是列号小的那辆）。 */
+export interface MechanismItem {
+  readonly kind: MechanismKind;
+  /** 载车编号（`Arrangement` 的车编号，列优先）。 */
+  readonly car: number;
+  readonly col: number;
+  /** 开局位置（0 = 队首）。 */
+  readonly pos: number;
+  /** 冰冻封锁窗口 w。 */
+  readonly window: number | null;
+  /** 隧道长度 T。 */
+  readonly length: number | null;
+  /** 双车同伴。 */
+  readonly mate: { readonly car: number; readonly col: number; readonly pos: number } | null;
+}
+
 export type Placement =
-  | { readonly ok: true; readonly arr: Arrangement; readonly counts: MechanismCounts }
+  | { readonly ok: true; readonly arr: Arrangement; readonly counts: MechanismCounts; readonly plan: MechanismPlan }
   | { readonly ok: false; readonly detail: string };
+
+/** 某种机制摆不上时的原因（对应各自的摆放条件，见文件头）。 */
+const SHORT_REASON = (kind: MechanismKind, teach: boolean): string => {
+  switch (kind) {
+    case "pair":
+      return "没有满足条件的相邻发车对（相邻列、开局位置不同、热身车够、等待车不超限且不成依赖环）";
+    case "tunnel":
+      return "没有满足条件的载车（长度内无其他机制、热身车够、被遮末刻至少两种颜色未锁完）";
+    case "freeze":
+      return teach
+        ? "没有满足条件的车（颜色唯一、后面还有车、到队首后至少隔一步才发出）"
+        : "没有满足条件的车（后面还有车、到队首后至少隔一步才发出、热身车够）";
+    case "mystery":
+      return teach ? "没有玩家到队首时看不到别色的车" : "没有满足热身条件的车";
+  }
+};
+
+/** 终态排布里摆上的机制明细（按载车编号升序；双车一对一条）。 */
+export function mechanismItems(arr: Arrangement): MechanismItem[] {
+  const out: MechanismItem[] = [];
+  const at = (car: number) => ({ car, col: arr.columnOf(car), pos: arr.positionOf(car) });
+  for (const [car, intent] of [...arr.mech].sort((a, b) => a[0] - b[0])) {
+    if (intent.kind === "pair" && intent.mate < car) continue;
+    out.push({
+      kind: intent.kind,
+      ...at(car),
+      window: intent.kind === "freeze" ? intent.w : null,
+      length: intent.kind === "tunnel" ? intent.t : null,
+      mate: intent.kind === "pair" ? at(intent.mate) : null,
+    });
+  }
+  return out;
+}
 
 /** 在基础关（无机制）上摆机制；规格的机制要求须非 null。 */
 export function placeMechanisms(arr: Arrangement, geometry: Geometry, spec: ResolvedSpec, rng: SplitMix64): Placement {
   const request = spec.mechanisms;
   if (request === null) throw new Error("placeMechanisms: the spec asks for no mechanisms");
   const teach = "teach" in request;
+  const slots = teach ? ([1, 1] as const) : slotRange(request.density, arr.cars.length);
   const want: MechanismCounts = teach
     ? { freeze: 0, pair: 0, mystery: 0, tunnel: 0, [request.teach]: 1 }
     : drawCounts(request.density, request.weights, arr.cars.length, rng);
@@ -88,7 +153,17 @@ export function placeMechanisms(arr: Arrangement, geometry: Geometry, spec: Reso
         .map((k) => `${NAMES[k]} ${want[k]} 个`)
         .join("、")}，一个都没摆上`,
     };
-  return { ok: true, arr: arr.withMech(ctx.mech), counts: placed };
+  const plan: MechanismPlan = {
+    slots: [slots[0], slots[1]],
+    drawn: wanted,
+    kinds: MECHANISM_KINDS.map((kind) => ({
+      kind,
+      wanted: want[kind],
+      placed: placed[kind],
+      reason: placed[kind] < want[kind] ? SHORT_REASON(kind, teach) : null,
+    })),
+  };
+  return { ok: true, arr: arr.withMech(ctx.mech), counts: placed, plan };
 }
 
 const NAMES: { readonly [K in MechanismKind]: string } = {

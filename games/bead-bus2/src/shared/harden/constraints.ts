@@ -38,6 +38,8 @@ export interface QuickContext {
   readonly witness: readonly number[];
   readonly memo: ReadingsMemo;
   readonly dockChecks: DockChecks;
+  /** 车位余量判定用掉的求解节点累加处（骨架给；不给则不计）。 */
+  readonly nodeCount?: { nodes: number };
   /** 每次子求解的节点预算（快测）。 */
   readonly budget: number;
 }
@@ -86,6 +88,7 @@ export const dockSlackMin: Constraint = {
   quick(spec, ctx) {
     const docks = slackDocksOf(spec) as number;
     const r = dockFeasible(ctx.board, docks, ctx.witness, ctx.budget, ctx.memo);
+    if (ctx.nodeCount !== undefined) ctx.nodeCount.nodes += r.nodes;
     if (r.status === "BUDGET_EXHAUSTED") {
       ctx.dockChecks.budget++;
       return {

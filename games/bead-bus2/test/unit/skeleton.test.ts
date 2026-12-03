@@ -72,6 +72,10 @@ describe("picking (Q10-5, current behaviour kept)", () => {
       cache: { visits: 1, misses: 1 },
       dock_checks: { replayed: 1, solved: 0, infeasible: 0, budget: 0 },
       trace: [],
+      retracted: [],
+      start_details: [],
+      mechanisms: null,
+      solver_nodes: 0,
       violations: [],
     }) as BuildRecord;
   const noReadings = (index: number): Measurement => ({
