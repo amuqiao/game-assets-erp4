@@ -41,7 +41,7 @@
 | `artwork` | 画作件 |
 | `spec` | 规格（[B2-0008](0008-metrics-and-specs.md) §3）：预设名或内联对象，zod 严格校验；游戏用预设（[ADR-0025](../../../../docs/adr/0025-production-batch-preference.md) §4）提供标准规格，表单里选预设即填好 |
 | `seed` | 可选；不填取 `ctx.seed()`；实际种子写进属性与报告 |
-| `mechanisms` | 可选，`none`（缺省）/ `light` / `heavy`：在规格上叠加机制密度档（[B2-0008](0008-metrics-and-specs.md) §3）；规格本身已带机制时不能再选 |
+| `mechanisms` | 可选，`none`（缺省）/ `light` / `medium` / `heavy`：在规格上叠加机制密度档（[B2-0008](0008-metrics-and-specs.md) §3）；规格本身已带机制时不能再选 |
 | `candidates` | 候选上限，1–64，默认 1（R46）。每个候选一个 `level_build` 子 Job，共用目标点和生效配置，各用自己的种子 |
 | `count` | 目标产出数与波末早停的命中数门槛，1–3，默认 1，且 ≤ `candidates`。合格候选不足时可少产 |
 | `config` | 可选。出关配置（§4）：各组件名与参数，省略的槽位取默认 |

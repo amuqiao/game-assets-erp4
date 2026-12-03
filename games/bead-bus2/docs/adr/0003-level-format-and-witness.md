@@ -75,8 +75,8 @@
 
 | 组 | 属性 | 类型 | 说明 |
 | --- | --- | --- | --- |
-| 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」，有叠加机制时规格名后加「·轻机制 / ·重机制」 |
-| | `mech_level` | ENUM（`none`、`light`、`heavy`、`custom`、`teach`） | 本关生效的机制档（R51）：叠加参数选的档；按尺寸覆盖为无机制时记 `none`；内联写密度记 `custom`，教学规格记 `teach` |
+| 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」，有叠加机制时规格名后加「·轻机制 / ·中机制 / ·重机制」 |
+| | `mech_level` | ENUM（`none`、`light`、`medium`、`heavy`、`custom`、`teach`） | 本关生效的机制档（R51）：叠加参数选的档；按尺寸覆盖为无机制时记 `none`；内联写密度记 `custom`，教学规格记 `teach` |
 | | `spec_key`、`spec_digest` | STRING | 规格名（叠加机制不改规格名，档位见 `mech_level`）与生效规格的摘要（含难度模型名、版本、档位区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3）；规格可内联 |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33，出关配置选用）；版本见报告 |
