@@ -216,10 +216,19 @@ describe("level making", () => {
     const report = await call("GET", `/items/${id}/report`);
     expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
     const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-    expect(blocks.map((b) => b.title)).toEqual(["规格验收", "生成方式", "其他实测", "出关诊断"]);
+    expect(blocks.map((b) => b.title)).toEqual([
+      "结论",
+      "① 准入",
+      "② 底稿",
+      "③ 摆机制",
+      "④ 加难",
+      "⑤ 精测",
+      "⑥ 挑选",
+      "⑦ 出件",
+    ]);
     expect(blocks[0]?.blocks[0]).toMatchObject({
       kind: "TABLE",
-      title: expect.stringMatching(/^常规（主力） · regular · (命中|未命中 · 偏易|未命中 · 偏难|无法确认)$/),
+      title: expect.stringMatching(/^常规（主力） · regular · 无机制 · (命中|未命中 · 偏易|未命中 · 偏难|无法确认)$/),
       columns: [
         { key: "metric", label: "验收项" },
         { key: "requirement", label: "规格要求" },
@@ -228,10 +237,14 @@ describe("level making", () => {
       ],
     });
     expect(blocks[0]?.blocks[0]?.title.endsWith(" · 命中")).toBe(item.attributes.spec_hit);
-    const diagnostics = blocks[3]?.blocks as Json[];
-    expect(diagnostics[0]?.rows).toContainEqual({ label: "根种子", value: "9" });
-    expect(JSON.stringify(diagnostics)).toContain(" / 12 局");
-    expect(blocks[1]?.blocks[0]).toMatchObject({
+    const admission = blocks[1]?.blocks as Json[];
+    expect(admission.find((b) => b.kind === "TABLE")?.rows).toContainEqual({ label: "根种子", value: "9" });
+    expect(JSON.stringify(blocks)).toContain(" / 12 局");
+    const config = (blocks[7]?.blocks as Json[] | undefined)?.find(
+      (b) => b.kind === "SECTION" && b.title === "生效配置",
+    );
+    expect(config).toMatchObject({ collapsed: true });
+    expect(config?.blocks[0]).toMatchObject({
       kind: "TABLE",
       columns: [
         { key: "category", label: "类别", format: "TAG", tags: ["组件", "配置参数", "任务参数", "内部超参数"] },

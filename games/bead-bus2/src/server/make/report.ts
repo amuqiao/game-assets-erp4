@@ -71,7 +71,7 @@ function mechLevelLine(a: Admission): string {
     : title;
 }
 
-/** 搜索方向以本次目标点为准，规格验收另按区间判断。 */
+/** 搜索方向以本次目标点为准，结论另按区间判断。 */
 function lossLine(chosen: Ranked, a: Admission): string {
   const loss = chosen.precise;
   return `精测 ${percent(loss.value)}（${chosen.measurement.readings.l2.games} 局），搜索目标点 ${percent(loss.target)}，容差 ${percent(a.resolved.difficulty.tolerance)}，${DIRECTION_TITLE[loss.direction]}`;
