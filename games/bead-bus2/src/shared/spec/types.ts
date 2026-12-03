@@ -12,7 +12,7 @@ export type MechanismWeights = { readonly [K in MechanismKind]?: number | undefi
 
 /**
  * 规格的机制要求（R51，B2-0008 §3）三选一：`null` 无机制；`{ density, weights? }` 常规机制关（密度 = 机制车占本关
- * 车数的比例，双车算 2 辆）；`{ teach }` 教学关（只放这一种、恰 1 个）。
+ * 车数的比例，双车一对算一个）；`{ teach }` 教学关（只放这一种、恰 1 个）。
  */
 export type MechanismsSpec =
   | null

@@ -1,6 +1,6 @@
 // 阶段 B：在基础关上按规格摆机制（B2-0007 §3 M1–M4，P2-11、P2-12、P2-15）。只改 `Arrangement.mech`，不改各列与 S：
-//   个数    密度规格：名额区间 [round(lo·C), round(hi·C)]（C = 车队总车数）取 n，再逐个名额按权重分给各机制（双车占 2
-//           个名额，剩余不够的种类不可选，无可选则余额作废）；教学规格恰 1 个。某种摆不足直接少放，不改投、不换起点。
+//   个数    密度规格：名额区间 [round(lo·C), round(hi·C)]（C = 车队总车数）取 n，再逐个名额按权重分给各机制（一个名额
+//           一个机制，双车一对算一个，与 `mech_total` 同口径）；教学规格恰 1 个。某种摆不足直接少放，不改投、不换起点。
 //   顺序    双车 → 隧道 → 冰冻 → 神秘。对象在候选里按「发出时刻离 S 中点近」取前 3，由子流 `start:<j>:mech` 挑一个。
 //   全部    开局位置 ≥ 2；第一次进入位置 0、1 之前已发出 ≥ 2 辆非双车的车；遮挡区间内的车不带机制。
 //   双车    S 中相邻的 X、Y（列号小的在前），相邻列、开局位置不同、发 X 前等待车 ≤ 车位 − 2、加上后依赖图无环。
@@ -29,15 +29,14 @@ const POOL = 3;
 
 export type MechanismCounts = { readonly [K in MechanismKind]: number };
 
-/** 机制个数的换算：名额区间 [a, b] = [round(lo·C), round(hi·C)]，C 为车队总车数（双车算 2 辆）。 */
+/** 机制个数的换算：名额区间 [a, b] = [round(lo·C), round(hi·C)]，C 为车队总车数；一个名额一个机制（双车一对算一个）。 */
 export function slotRange(density: Interval, cars: number): Interval {
   return [Math.round(density[0] * cars), Math.round(density[1] * cars)];
 }
 
 /**
- * 密度规格的各机制个数（B2-0007 §3，R51），按子流顺序消耗：① 名额 n = a + below(b − a + 1)；② 逐个名额在「权重 > 0
- * 且剩余名额够用（双车占 2 个）」的种类里按 below(Σw) 沿 `MECHANISM_KINDS` 固定顺序累积选取，没有可选种类时余额作废。
- * 双车的个数按对计。
+ * 密度规格的各机制个数（B2-0007 §3，R51），按子流顺序消耗：① 名额 n = a + below(b − a + 1)；② 逐个名额在权重 > 0 的
+ * 种类里按 below(Σw) 沿 `MECHANISM_KINDS` 固定顺序累积选取。双车的个数按对计，一对占一个名额。
  */
 export function drawCounts(
   density: Interval,
@@ -46,24 +45,20 @@ export function drawCounts(
   rng: SplitMix64,
 ): MechanismCounts {
   const [a, b] = slotRange(density, cars);
-  let left = a + rng.below(b - a + 1);
+  const slots = a + rng.below(b - a + 1);
   const n: Record<MechanismKind, number> = { freeze: 0, pair: 0, mystery: 0, tunnel: 0 };
-  while (left > 0) {
-    const open = MECHANISM_KINDS.filter((k) => weights[k] > 0 && SLOTS[k] <= left);
-    if (open.length === 0) break;
-    let r = rng.below(open.reduce((sum, k) => sum + weights[k], 0));
+  const open = MECHANISM_KINDS.filter((k) => weights[k] > 0);
+  const total = open.reduce((sum, k) => sum + weights[k], 0);
+  for (let i = 0; i < slots; i++) {
+    let r = rng.below(total);
     const kind = open.find((k) => {
       r -= weights[k];
       return r < 0;
     }) as MechanismKind;
     n[kind]++;
-    left -= SLOTS[kind];
   }
   return n;
 }
-
-/** 每个机制占的名额数：双车 2 辆车，其余 1。 */
-const SLOTS: { readonly [K in MechanismKind]: number } = { freeze: 1, pair: 2, mystery: 1, tunnel: 1 };
 
 export type Placement =
   | { readonly ok: true; readonly arr: Arrangement; readonly counts: MechanismCounts }

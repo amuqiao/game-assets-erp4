@@ -1,5 +1,5 @@
 // 带机制关的生成（B2-0002 §5，P2-11 至 P2-15，R51）：出题约束判定（有效、出场、教学构成）在手写关上逐条成立；机制个数
-// 由密度换算名额、按权重分给各机制（双车占 2 个名额、余额作废）、同种子同结果，摆不足直接少放；摆机制后见证照样赢、全部出题约束满足；加难每步按新 S 重算冰冻数字、隧道越界
+// 由密度换算名额、按权重分给各机制（一个名额一个机制，双车一对算一个）、同种子同结果，摆不足直接少放；摆机制后见证照样赢、全部出题约束满足；加难每步按新 S 重算冰冻数字、隧道越界
 // 即不可行、O1–O4 不动机制车也不改遮挡区间成员；带机制规格能出关且交出的关满足约束；冰冻教学缺单车颜色时直接报错。
 import { describe, expect, test } from "vitest";
 import {
@@ -153,8 +153,8 @@ describe("mechanism rules on the witness (B2-0002 §5)", () => {
 });
 
 const ALL_ONE = { freeze: 1, pair: 1, mystery: 1, tunnel: 1 } as const;
-/** 名额：双车占 2 辆车，其余 1 辆。 */
-const slotsUsed = (n: MechanismCounts) => n.freeze + n.mystery + n.tunnel + 2 * n.pair;
+/** 名额：一个机制一个，双车一对算一个（与 `mech_total` 同口径）。 */
+const slotsUsed = (n: MechanismCounts) => n.freeze + n.mystery + n.tunnel + n.pair;
 
 describe("mechanism counts (R51)", () => {
   test("density converts to a slot range by rounding lo·C and hi·C (C = cars in the fleet)", () => {
@@ -189,25 +189,13 @@ describe("mechanism counts (R51)", () => {
     expect([...seen].sort()).toEqual([...MECHANISM_KINDS].sort());
   });
 
-  test("a pair takes two slots; a leftover single slot that only a pair could use is dropped", () => {
-    // 20 cars at 0.15 = 3 slots, pair only: one pair (2 slots), the third slot is void.
+  test("a pair takes one slot like any other kind: three slots of pairs only are three pairs", () => {
+    // 20 cars at 0.15 = 3 slots, pair only: three pairs.
     for (let seed = 1n; seed <= 50n; seed++)
       expect(drawCounts([0.15, 0.15], { freeze: 0, pair: 1, mystery: 0, tunnel: 0 }, 20, new SplitMix64(seed))).toEqual(
-        {
-          freeze: 0,
-          pair: 1,
-          mystery: 0,
-          tunnel: 0,
-        },
+        { freeze: 0, pair: 3, mystery: 0, tunnel: 0 },
       );
-    // One slot with only the pair allowed: nothing is drawn at all.
-    expect(drawCounts([0.05, 0.05], { freeze: 0, pair: 1, mystery: 0, tunnel: 0 }, 20, new SplitMix64(1n))).toEqual({
-      freeze: 0,
-      pair: 0,
-      mystery: 0,
-      tunnel: 0,
-    });
-    // With other kinds open, pairs never push the slots over the range.
+    // However heavily pairs are weighted, the drawn count equals the slots.
     for (let seed = 1n; seed <= 200n; seed++)
       expect(slotsUsed(drawCounts([0.1, 0.1], { ...ALL_ONE, pair: 6 }, 30, new SplitMix64(seed)))).toBe(3);
   });

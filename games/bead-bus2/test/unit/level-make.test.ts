@@ -650,9 +650,9 @@ describe("mechanism overlay (R51)", () => {
       ),
     ).toEqual([]);
     // The placed mechanism cars never exceed the top of the density range (a pair is two cars).
-    const mechCars = Number(attributes.mech_total) + Number(attributes.mech_pair);
-    expect(mechCars).toBeGreaterThan(0);
-    expect(mechCars).toBeLessThanOrEqual(Math.round(MECHANISM_DENSITY.heavy[1] * cars));
+    const mechCount = Number(attributes.mech_total);
+    expect(mechCount).toBeGreaterThan(0);
+    expect(mechCount).toBeLessThanOrEqual(Math.round(MECHANISM_DENSITY.heavy[1] * cars));
     expect(rowOf(run.output, "机制档")?.value).toBe("重机制");
     // The spec digest is over the effective spec: it differs from the plain one, the key stays.
     expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28")));
@@ -664,7 +664,7 @@ describe("mechanism overlay (R51)", () => {
     expect(bytesOf(again).equals(bytesOf(run))).toBe(true);
   });
 
-  test("each overlay tier names itself in the title and mech_level; the placed cars stay within its range", async () => {
+  test("each overlay tier names itself in the title and mech_level; the placed mechanisms stay within its range", async () => {
     for (const mechanisms of ["light", "medium", "heavy"] as const) {
       const admitted = admitLevel(big.content, regular, 7n, mechanisms);
       if (!admitted.ok) throw new Error(admitted.detail);
@@ -673,8 +673,8 @@ describe("mechanism overlay (R51)", () => {
       const suffix = { light: "轻机制", medium: "中机制", heavy: "重机制" }[mechanisms];
       expect(attributes.title, mechanisms).toBe(`城·regular·${suffix}·#0`);
       expect(attributes.mech_level, mechanisms).toBe(mechanisms);
-      const mechCars = Number(attributes.mech_total) + Number(attributes.mech_pair);
-      expect(mechCars, mechanisms).toBeLessThanOrEqual(
+      const mechCount = Number(attributes.mech_total);
+      expect(mechCount, mechanisms).toBeLessThanOrEqual(
         Math.round(MECHANISM_DENSITY[mechanisms][1] * admitted.admission.fleet.length),
       );
     }

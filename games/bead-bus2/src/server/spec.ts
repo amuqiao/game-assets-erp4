@@ -28,7 +28,7 @@ const Mechanisms = z
       .strictObject({
         density: Interval.meta({
           title: "机制密度区间",
-          description: "依次填下限、上限，机制车占本关车数的比例（双车算 2 辆），0–0.5；按尺寸自动缩放",
+          description: "依次填下限、上限，机制个数占本关车数的比例（双车一对算一个），0–0.5；按尺寸自动缩放",
         }),
         weights: z
           .strictObject({
