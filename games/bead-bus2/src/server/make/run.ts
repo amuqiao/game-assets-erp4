@@ -281,9 +281,9 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   };
 }
 
-/** 叠加了轻 / 重机制的关，标题在规格名后加档名（B2-0003 §4）；按生效档判，17×18 被去掉机制时不加。 */
+/** 叠加了轻 / 中 / 重机制的关，标题在规格名后加档名（B2-0003 §4）；按生效档判，17×18 被去掉机制时不加。 */
 const overlayTitle = (level: MechLevel): string =>
-  level === "light" || level === "heavy" ? `·${OVERLAY_TITLE[level]}` : "";
+  level === "light" || level === "medium" || level === "heavy" ? `·${OVERLAY_TITLE[level]}` : "";
 
 /**
  * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写

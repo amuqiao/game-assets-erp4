@@ -132,11 +132,13 @@ const specParam = SpecArg.meta({
   description:
     "选择预设（轻松、常规、难、四种机制教学）或自定义规格；预设在 17×18 均按入门要求生产，难度模型的精测胜率决定是否命中",
 });
-const mechanismsParam = choice({ none: "无机制", light: "轻机制", heavy: "重机制" }).default("none").meta({
-  title: "机制密度",
-  description:
-    "在难度规格上叠加机制：轻、重两档按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选；17×18 的入门要求不放机制",
-});
+const mechanismsParam = choice({ none: "无机制", light: "轻机制", medium: "中机制", heavy: "重机制" })
+  .default("none")
+  .meta({
+    title: "机制密度",
+    description:
+      "在难度规格上叠加机制：轻、中、重三档按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选；17×18 的入门要求不放机制",
+  });
 const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
   title: "候选数",
   description: "每关最多搜索几份候选排布（1–64，默认 1），从中挑出产出数要求的关卡；更多候选会增加计算量",

@@ -260,6 +260,7 @@ const TEACH_PRESETS = ["teach-freeze", "teach-mystery", "teach-tunnel", "teach-p
 const DENSITY_SPECS: readonly (readonly [string, SpecInput])[] = [
   ["hard+heavy", overlaid("hard", "heavy")],
   ["regular+light", overlaid("regular", "light")],
+  ["regular+medium", overlaid("regular", "medium")],
   ["easy+heavy", overlaid("easy", "heavy")],
   ["wide", densitySpec([0.2, 0.3])],
 ];

@@ -2,13 +2,14 @@
 // `structure.mechanisms`（权重取缺省），再由 `by_size` 按键整体替换。只能叠在机制完全为空的规格上。
 import type { Interval, ResolvedSpec, SpecInput, SpecProblem } from "./types.ts";
 
-/** 叠加参数：无 / 轻 / 重。 */
-export type MechanismOverlay = "none" | "light" | "heavy";
+/** 叠加参数：无 / 轻 / 中 / 重。 */
+export type MechanismOverlay = "none" | "light" | "medium" | "heavy";
 
 /** 密度档（骨架常量，暂定，按 RS-13 校准）：机制车占本关车数的比例区间。 */
 export const MECHANISM_DENSITY: { readonly [K in Exclude<MechanismOverlay, "none">]: Interval } = {
-  light: [0.05, 0.1],
-  heavy: [0.12, 0.18],
+  light: [0.05, 0.08],
+  medium: [0.09, 0.12],
+  heavy: [0.13, 0.18],
 };
 
 /** 本关实际的机制档（属性 `mech_level`，B2-0003 §4）。 */
@@ -17,6 +18,7 @@ export type MechLevel = MechanismOverlay | "custom" | "teach";
 /** 叠加档的标题后缀。 */
 export const OVERLAY_TITLE: { readonly [K in Exclude<MechanismOverlay, "none">]: string } = {
   light: "轻机制",
+  medium: "中机制",
   heavy: "重机制",
 };
 

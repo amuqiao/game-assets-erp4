@@ -612,7 +612,7 @@ describe("mechanism overlay (R51)", () => {
     const plain = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(plain.output.items[0]?.attributes).toMatchObject({ mech_level: "none" });
     expect(rowOf(plain.output, "机制档")?.value).toBe("无机制");
-    for (const mechanisms of ["light", "heavy"] as const) {
+    for (const mechanisms of ["light", "medium", "heavy"] as const) {
       const admitted = admitLevel(cat.content, easy, 7n, mechanisms);
       if (!admitted.ok) throw new Error(admitted.detail);
       expect(admitted.admission).toMatchObject({ mechLevel: "none", overlay: mechanisms });
@@ -664,6 +664,22 @@ describe("mechanism overlay (R51)", () => {
     expect(bytesOf(again).equals(bytesOf(run))).toBe(true);
   });
 
+  test("each overlay tier names itself in the title and mech_level; the placed cars stay within its range", async () => {
+    for (const mechanisms of ["light", "medium", "heavy"] as const) {
+      const admitted = admitLevel(big.content, regular, 7n, mechanisms);
+      if (!admitted.ok) throw new Error(admitted.detail);
+      const run = await runMake({ spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
+      const attributes = run.output.items[0]?.attributes ?? {};
+      const suffix = { light: "轻机制", medium: "中机制", heavy: "重机制" }[mechanisms];
+      expect(attributes.title, mechanisms).toBe(`城·regular·${suffix}·#0`);
+      expect(attributes.mech_level, mechanisms).toBe(mechanisms);
+      const mechCars = Number(attributes.mech_total) + Number(attributes.mech_pair);
+      expect(mechCars, mechanisms).toBeLessThanOrEqual(
+        Math.round(MECHANISM_DENSITY[mechanisms][1] * admitted.admission.fleet.length),
+      );
+    }
+  });
+
   test("an overlay on a spec that already asks for mechanisms fails as SPEC_INVALID before any child (top level, by_size)", async () => {
     let submitted: readonly ChildCall[] = [];
     const failure = await failureOf(
@@ -674,6 +690,11 @@ describe("mechanism overlay (R51)", () => {
       "structure.mechanisms：规格 teach-pair 已自带机制要求，不能再叠加重机制",
     ]);
     expect(submitted).toEqual([]);
+    expect(admitLevel(cat.content, specPreset("teach-pair"), 7n, "medium")).toMatchObject({
+      ok: false,
+      code: "BEAD_BUS2_SPEC_INVALID",
+      detail: "structure.mechanisms：规格 teach-pair 已自带机制要求，不能再叠加中机制",
+    });
     const inSize: SpecInput = { ...regular, by_size: { s24x28: { structure: { mechanisms: { teach: "pair" } } } } };
     expect(admitLevel(big.content, inSize, 7n, "light")).toEqual({
       ok: false,

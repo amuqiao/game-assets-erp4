@@ -285,6 +285,7 @@ const SIZE_VALUES = [
 const MECH_LEVEL_VALUES = [
   { value: "none", title: "无机制" },
   { value: "light", title: "轻机制" },
+  { value: "medium", title: "中机制" },
   { value: "heavy", title: "重机制" },
   { value: "custom", title: "自定义密度" },
   { value: "teach", title: "教学" },

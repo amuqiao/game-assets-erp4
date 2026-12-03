@@ -288,10 +288,11 @@ describe("jobs", () => {
     expect(parse({ candidates: 1, count: 1 }).success).toBe(true);
     expect(parse({ candidates: 64, count: 3 }).success).toBe(true);
     expect(parse({ candidates: 65 }).success).toBe(false);
-    // The overlay: none / light / heavy, none when omitted (R51); anything else is refused.
+    // The overlay: none / light / medium / heavy, none when omitted (R51); anything else is refused.
     expect(levelMake.params.parse({ artwork: "a", spec: "easy" }).mechanisms).toBe("none");
-    for (const mechanisms of ["none", "light", "heavy"]) expect(parse({ mechanisms }).success, mechanisms).toBe(true);
-    for (const mechanisms of ["mixed", "medium", 1, null])
+    for (const mechanisms of ["none", "light", "medium", "heavy"])
+      expect(parse({ mechanisms }).success, mechanisms).toBe(true);
+    for (const mechanisms of ["mixed", "extreme", 1, null])
       expect(parse({ mechanisms }).success, String(mechanisms)).toBe(false);
     expect(parse({ candidates: 0 }).success).toBe(false);
     expect(parse({ count: 4, candidates: 8 }).success).toBe(false);

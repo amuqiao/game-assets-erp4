@@ -158,7 +158,7 @@ describe("spec validation", () => {
 
   test("overlay writes the density tier into the top level; by_size then replaces it as a whole (R51)", () => {
     expect(overlaySpec(REGULAR, "none")).toEqual({ ok: true, spec: REGULAR });
-    for (const level of ["light", "heavy"] as const) {
+    for (const level of ["light", "medium", "heavy"] as const) {
       const r = overlaySpec(REGULAR, level);
       if (!r.ok) throw new Error("overlay refused");
       // Key and title stay; only the top-level mechanisms change; weights are left to the default.
@@ -176,7 +176,8 @@ describe("spec validation", () => {
       expect(mechLevelOf(resolveSpec(r.spec, "s30x32"), level)).toBe(level);
       expect(mechLevelOf(resolveSpec(r.spec, "s17x18"), level)).toBe("none");
     }
-    expect(MECHANISM_DENSITY.light[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.heavy[1]);
+    expect(MECHANISM_DENSITY.light[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.medium[1]);
+    expect(MECHANISM_DENSITY.medium[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.heavy[1]);
   });
 
   test("overlay on a spec that already asks for mechanisms is SPEC_MECHANISMS_TWICE (top level, teach, by_size)", () => {
@@ -196,7 +197,7 @@ describe("spec validation", () => {
     expect(overlaySpec(REGULAR, "light").ok).toBe(true);
   });
 
-  test("mech_level: none / light / heavy / custom / teach", () => {
+  test("mech_level: none / light / medium / heavy / custom / teach", () => {
     const at = (spec: SpecInput, size: "s30x32" | "s17x18" = "s30x32") => resolveSpec(spec, size);
     expect(mechLevelOf(at(REGULAR), "none")).toBe("none");
     expect(mechLevelOf(at(specPreset("teach-freeze")), "none")).toBe("teach");
