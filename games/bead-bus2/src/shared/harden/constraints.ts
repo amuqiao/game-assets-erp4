@@ -9,7 +9,6 @@
 import { judgeMechanisms, type MechanismJudgement } from "../level/mechanism-rules.ts";
 import { DOCKS } from "../limits.ts";
 import type { Board } from "../rules/board.ts";
-import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { blindAlong, dockFeasible, type ReadingsMemo } from "../solver/readings.ts";
 import { coreFor } from "../solver/solve.ts";
 import type { ResolvedSpec } from "../spec/types.ts";
@@ -142,35 +141,24 @@ export const dockSlackMin: Constraint = {
 };
 
 /**
- * 机制（B2-0002 §5，P2-11、P2-15）：数量在规格区间内、总数不超上限、每个机制有效且出场、教学用途满足教学构成。判定用
- * `judgeMechanisms`（与属性、导出共用）。它只看关卡与见证、不看读数，精测用的正是构造时判过的同一关与见证，所以精测
- * 复核直接通过（构造时违反的候选已不可挑）。
+ * 机制（B2-0002 §5，P2-11）：规格的机制要求非 null 时启用，只判每个机制有效且出场、教学规格满足教学构成。判定用
+ * `judgeMechanisms`（与属性、导出共用）。个数不在这里判：摆放时已定，O1–O4 不增删机制（B2-0007 §3）。它只看关卡与
+ * 见证、不看读数，精测用的正是构造时判过的同一关与见证，所以精测复核直接通过。
  */
 export const mechanisms: Constraint = {
   key: "mechanisms",
-  enabled: (spec) => MECHANISM_KINDS.some((k) => spec.mechanisms[k][1] > 0),
+  enabled: (spec) => spec.mechanisms !== null,
   quick: (spec, ctx) => judgeMechanismSpec(spec, judgeMechanisms(ctx.board, ctx.witness)),
   precise: () => ({ key: "mechanisms", verdict: "PASS", note: null }),
 };
 
 function judgeMechanismSpec(spec: ResolvedSpec, j: MechanismJudgement): Judged {
-  const notes: string[] = [];
-  for (const k of MECHANISM_KINDS) {
-    const [lo, hi] = spec.mechanisms[k];
-    const n = j.counts[k];
-    if (n < lo || n > hi) notes.push(`${MECHANISM_TITLES[k]} ${n} 个，不在 [${lo}, ${hi}]`);
-  }
-  const total = MECHANISM_KINDS.reduce((n, k) => n + j.counts[k], 0);
-  if (spec.mechanismMax !== null && total > spec.mechanismMax)
-    notes.push(`机制共 ${total} 个，超过上限 ${spec.mechanismMax}`);
-  notes.push(...j.issues);
-  if (spec.mechanismUse === "teach" && !j.teachOk) notes.push("教学构成不满足");
+  const notes: string[] = [...j.issues];
+  if (spec.mechanisms !== null && "teach" in spec.mechanisms && !j.teachOk) notes.push("教学构成不满足");
   return notes.length === 0
     ? { key: "mechanisms", verdict: "PASS", note: null }
     : { key: "mechanisms", verdict: "FAIL", note: `机制：${notes.join("；")}` };
 }
-
-const MECHANISM_TITLES = { freeze: "冰冻", pair: "双车", mystery: "神秘", tunnel: "隧道" } as const;
 
 /** 固定顺序（属骨架版本）。 */
 export const CONSTRAINT_ORDER: readonly Constraint[] = [blindMax, dockSlackMin, mechanisms];

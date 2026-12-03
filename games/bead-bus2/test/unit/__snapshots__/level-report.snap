@@ -129,7 +129,7 @@
             {
               "category": "内部超参数",
               "label": "骨架版本",
-              "value": 3
+              "value": 4
             },
             {
               "category": "内部超参数",
@@ -178,6 +178,11 @@
             }
           ],
           "rows": [
+            {
+              "category": "任务参数",
+              "label": "机制档",
+              "value": "无机制"
+            },
             {
               "category": "任务参数",
               "label": "候选上限",
@@ -307,7 +312,7 @@
           "rows": [
             {
               "label": "规格摘要",
-              "value": "806d17e287d702d6"
+              "value": "7d55d64f12daa90b"
             },
             {
               "label": "根种子",

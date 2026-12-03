@@ -9,8 +9,12 @@ import type { SizeKey } from "../../../src/shared/index.ts";
 import { presetGrid } from "./presets.ts";
 
 /** 预设尺寸夹具做成画作件（PNG 原件 + 属性，与画作 Job 落件同形）。 */
-export function artworkInput(size: SizeKey, title = presetGrid(size).name): InputItem {
-  const source = presetGrid(size);
+export function artworkInput(
+  size: SizeKey,
+  title = presetGrid(size).name,
+  /** 要换掉夹具网格时给（须是该预设尺寸）。 */
+  source: { readonly width: number; readonly height: number; readonly rows: readonly string[] } = presetGrid(size),
+): InputItem {
   const grid = { width: source.width, height: source.height, rows: [...source.rows] };
   return {
     item_id: `artwork-${size}`,

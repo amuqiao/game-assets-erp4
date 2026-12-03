@@ -7,7 +7,23 @@ import type { SizeKey } from "../sizes.ts";
 /** 闭区间 [lo, hi]。 */
 export type Interval = readonly [number, number];
 
-export type MechanismUse = "normal" | "teach";
+/** 机制权重：四种机制的非负整数；缺的种类取默认 1（B2-0008 §3）。 */
+export type MechanismWeights = { readonly [K in MechanismKind]?: number | undefined };
+
+/**
+ * 规格的机制要求（R51，B2-0008 §3）三选一：`null` 无机制；`{ density, weights? }` 常规机制关（密度 = 机制车占本关
+ * 车数的比例，双车算 2 辆）；`{ teach }` 教学关（只放这一种、恰 1 个）。
+ */
+export type MechanismsSpec =
+  | null
+  | { readonly density: Interval; readonly weights?: MechanismWeights | undefined }
+  | { readonly teach: MechanismKind };
+
+/** 解析后的机制要求：权重已补齐（缺省各 1）。 */
+export type ResolvedMechanisms =
+  | null
+  | { readonly density: Interval; readonly weights: { readonly [K in MechanismKind]: number } }
+  | { readonly teach: MechanismKind };
 
 /** 难度：已登记的难度模型名与该模型的档位名；区间、容差与尺度都取自模型。 */
 export interface SpecDifficulty {
@@ -24,13 +40,10 @@ export interface SpecStructure {
   readonly blind_max: number | null;
   /** 车位余量下限（硬约束，R40、R41）：车位压力 ≤ 5 − 余量；0–4 的整数，null 不约束。 */
   readonly dock_slack_min: number | null;
-  /** 各机制数量区间（双车按对计）。 */
-  readonly mechanisms: { readonly [K in MechanismKind]: Interval };
-  readonly mechanism_use: MechanismUse;
+  /** 机制要求（R51）：无机制 / 密度区间加权重 / 教学。 */
+  readonly mechanisms: MechanismsSpec;
   /** 隧道数字 T 的区间（P2-12）；缺省或 null 取骨架默认 [3, 5]。 */
   readonly tunnel_length?: Interval | null | undefined;
-  /** 每关机制总数上限（P2-15，双车按对计）；缺省或 null 不限。 */
-  readonly mechanism_max?: number | null | undefined;
 }
 
 /** `by_size` 的一项：按叶子键整体替换；只能换档位，不能换模型。 */
@@ -40,6 +53,8 @@ export interface SpecSizeOverride {
         readonly seat_cap?: number | null | undefined;
         readonly colors?: Interval | null | undefined;
         readonly dock_slack_min?: number | null | undefined;
+        /** 整体替换顶层机制要求；`null` = 本尺寸无机制。 */
+        readonly mechanisms?: MechanismsSpec | undefined;
       }
     | undefined;
   readonly difficulty?: { readonly tier?: string | undefined } | undefined;
@@ -77,11 +92,9 @@ export interface ResolvedSpec {
   readonly colors: Interval | null;
   readonly blindMax: number | null;
   readonly dockSlackMin: number | null;
-  readonly mechanisms: { readonly [K in MechanismKind]: Interval };
-  readonly mechanismUse: MechanismUse;
+  readonly mechanisms: ResolvedMechanisms;
   /** 规格写的隧道数字区间；null 取骨架默认（`TUNNEL_LENGTH_DEFAULT`）。 */
   readonly tunnelLength: Interval | null;
-  readonly mechanismMax: number | null;
 }
 
 /** 一条规格问题：`path` 指到字段，`code` 英文，`message` 中文。调用方一律报 `BEAD_BUS2_SPEC_INVALID`。 */

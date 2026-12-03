@@ -135,6 +135,7 @@ describe("products", () => {
   test("level (B2-0003 §4): the full attribute table; unknown readings are absent and diagnostics stay in reports", () => {
     expect(attributeNames(level)).toEqual([
       "title",
+      "mech_level",
       "spec_key",
       "spec_digest",
       "seed",
@@ -274,11 +275,25 @@ describe("jobs", () => {
         { key: "emit", title: "落件" },
       ],
     });
-    expect(Object.keys(levelMake.params.shape)).toEqual(["artwork", "spec", "seed", "candidates", "count", "config"]);
+    expect(Object.keys(levelMake.params.shape)).toEqual([
+      "artwork",
+      "spec",
+      "mechanisms",
+      "seed",
+      "candidates",
+      "count",
+      "config",
+    ]);
     const parse = (raw: object) => levelMake.params.safeParse({ artwork: "a", spec: "easy", ...raw });
     expect(parse({ candidates: 1, count: 1 }).success).toBe(true);
     expect(parse({ candidates: 64, count: 3 }).success).toBe(true);
     expect(parse({ candidates: 65 }).success).toBe(false);
+    // The overlay: none / light / medium / heavy, none when omitted (R51); anything else is refused.
+    expect(levelMake.params.parse({ artwork: "a", spec: "easy" }).mechanisms).toBe("none");
+    for (const mechanisms of ["none", "light", "medium", "heavy"])
+      expect(parse({ mechanisms }).success, mechanisms).toBe(true);
+    for (const mechanisms of ["mixed", "extreme", 1, null])
+      expect(parse({ mechanisms }).success, String(mechanisms)).toBe(false);
     expect(parse({ candidates: 0 }).success).toBe(false);
     expect(parse({ count: 4, candidates: 8 }).success).toBe(false);
     expect(parse({ count: 3, candidates: 2 }).error?.issues[0]).toMatchObject({ path: ["count"] });
@@ -316,8 +331,7 @@ describe("jobs", () => {
         colors: null,
         blind_max: null,
         dock_slack_min: null,
-        mechanism_use: "normal",
-        mechanisms: { freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] },
+        mechanisms: null,
       },
     });
     expect(levelMake.params.safeParse({ artwork: "a", spec: { ...customSpec, difficulty: {} } }).success).toBe(false);
@@ -332,8 +346,8 @@ describe("jobs", () => {
     const params = levelsMake.params.parse({
       entries: [
         { artwork: "a1", spec: "easy" },
-        { artwork: "a2", spec: "regular", seed: 7 },
-        { artwork: "a3", spec: "easy" },
+        { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7 },
+        { artwork: "a3", spec: "easy", mechanisms: "light" },
       ],
       seed: 2026,
       candidates: 4,
@@ -341,9 +355,9 @@ describe("jobs", () => {
     });
     const derived = splitMix64(2026n, 3).map(high32);
     expect(levelsMake.plan(params)).toEqual([
-      { artwork: "a1", spec: "easy", seed: derived[0], candidates: 4, count: 2 },
-      { artwork: "a2", spec: "regular", seed: 7, candidates: 4, count: 2 },
-      { artwork: "a3", spec: "easy", seed: derived[2], candidates: 4, count: 2 },
+      { artwork: "a1", spec: "easy", mechanisms: "none", seed: derived[0], candidates: 4, count: 2 },
+      { artwork: "a2", spec: "regular", mechanisms: "heavy", seed: 7, candidates: 4, count: 2 },
+      { artwork: "a3", spec: "easy", mechanisms: "light", seed: derived[2], candidates: 4, count: 2 },
     ]);
     for (const entry of levelsMake.plan(params)) expect(levelMake.params.safeParse(entry).success).toBe(true);
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);
@@ -444,11 +458,9 @@ describe("tiers, grades and curve (B2-0011)", () => {
             ],
           ],
           challenge: [[m, rate(0, below(challenge))]],
-          casual: [
-            [m, rate(challenge, below(casual))],
-            [m, { attribute: "mech_total", op: "RANGE", value: { min: 2 } }],
-          ],
-          intro: [[m, rate(casual, 1), { attribute: "mech_total", op: "EQ", value: 0 }]],
+          // Mechanisms are orthogonal to difficulty (R51): the casual and intro rows read only the win rate.
+          casual: [[m, rate(challenge, below(casual))]],
+          intro: [[m, rate(casual, 1)]],
         };
         return groups[id] ?? [];
       });
@@ -465,7 +477,7 @@ describe("tiers, grades and curve (B2-0011)", () => {
     expect(challenge).toBeLessThan(l2.tiers.regular?.[0] ?? Number.NaN);
     expect(casual).toBeGreaterThan(l2.tiers.regular?.[1] ?? Number.NaN);
     expect(casual).toBeLessThan(l2.tiers.easy?.[0] ?? Number.NaN);
-    // Left-closed, right-open on three-decimal values (the platform RANGE is closed): with no mechanism, every
+    // Left-closed, right-open on three-decimal values (the platform RANGE is closed): without a teaching level, every
     // stored l2 win rate falls in exactly one of challenge, casual and intro.
     const inRange = (c: { value: unknown }, v: number) => {
       const b = c.value as { min?: number; max?: number };

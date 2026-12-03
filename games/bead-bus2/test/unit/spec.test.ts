@@ -1,5 +1,5 @@
 // 规格（B2-0008 §3、§5，R19、R30、R32、R41、R47）：规格 = 难度模型 + 档位 + 结构约束；形状 + 语义一次报全（模型已
-// 登记、档位在模型里，含 by_size）；P1 机制数量非 0 报未实现；预设对 17×18 统一入门覆盖（R39，starter 档）；by_size 按
+// 登记、档位在模型里，含 by_size）；机制要求三选一（无 / 密度加权重 / 教学，R51）；预设对 17×18 统一入门覆盖（R39，starter 档）；by_size 按
 // 叶子键整体替换、只能换档位；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
@@ -14,6 +14,10 @@ import {
   INTRO_17X18,
   l2,
   lossOf,
+  MECHANISM_DENSITY,
+  mechLevelOf,
+  overlaySpec,
+  resolveMechanisms,
   resolveSpec,
   SPEC_PRESETS,
   type SpecInput,
@@ -39,9 +43,18 @@ describe("spec validation", () => {
       "teach-mystery",
       "teach-tunnel",
       "teach-pair",
-      "mixed",
-      "mixed-hard",
     ]);
+    // Difficulty presets carry no mechanisms and clear them at 17×18; teach presets keep theirs at every size.
+    for (const key of ["easy", "regular", "hard"]) {
+      expect(specPreset(key).structure.mechanisms, key).toBeNull();
+      expect(specPreset(key).by_size?.s17x18?.structure?.mechanisms, key).toBeNull();
+    }
+    for (const kind of ["freeze", "mystery", "tunnel", "pair"]) {
+      const teach = specPreset(`teach-${kind}`);
+      expect(teach.structure.mechanisms).toEqual({ teach: kind });
+      expect(teach.by_size?.s17x18?.structure?.mechanisms).toBeUndefined();
+      expect(resolveSpec(teach, "s17x18").mechanisms).toEqual({ teach: kind });
+    }
     expect(parseSpec(REGULAR)).toEqual({ ok: true, spec: REGULAR });
   });
 
@@ -54,9 +67,8 @@ describe("spec validation", () => {
         colors: [5, 3],
         blind_max: -1,
         dock_slack_min: 5,
-        mechanisms: { freeze: [0, 2], pair: [1, 0], mystery: [0, 0], tunnel: [0, 0] },
+        mechanisms: { density: [0.3, 0.6], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 0 } },
         tunnel_length: [0, 4],
-        mechanism_max: 1.5,
       },
       difficulty: { model: "l2", tier: "intro" },
       by_size: {
@@ -69,9 +81,9 @@ describe("spec validation", () => {
       ["structure.colors", "SPEC_INTERVAL_ORDER"],
       ["structure.blind_max", "SPEC_OUT_OF_RANGE"],
       ["structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
-      ["structure.mechanisms.pair", "SPEC_INTERVAL_ORDER"],
+      ["structure.mechanisms.density", "SPEC_MECHANISMS"],
+      ["structure.mechanisms.weights", "SPEC_MECHANISMS"],
       ["structure.tunnel_length[0]", "SPEC_OUT_OF_RANGE"],
-      ["structure.mechanism_max", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.seat_cap", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.structure.dock_slack_min", "SPEC_OUT_OF_RANGE"],
       ["by_size.s38x52.difficulty.tier", "SPEC_TIER_UNKNOWN"],
@@ -80,25 +92,130 @@ describe("spec validation", () => {
     expect(codes({ ...REGULAR, difficulty: { model: "l9", tier: "regular" } })).toEqual([
       ["difficulty.model", "SPEC_MODEL_UNKNOWN"],
     ]);
-    const teach: SpecInput = {
+  });
+
+  test("mechanism requests: density bounds, weights and the teach name are checked (SPEC_MECHANISMS), by_size included", () => {
+    const withMech = (mechanisms: SpecInput["structure"]["mechanisms"]): SpecInput => ({
       ...REGULAR,
-      structure: {
-        ...REGULAR.structure,
-        mechanism_use: "teach",
-        mechanisms: { freeze: [1, 2], pair: [1, 1], mystery: [0, 0], tunnel: [0, 0] },
-      },
-    };
-    expect(codes(teach)).toEqual([["structure.mechanisms", "SPEC_TEACH_SHAPE"]]);
-    // The total cap cannot be below the sum of the lower bounds.
-    const capped: SpecInput = {
+      structure: { ...REGULAR.structure, mechanisms },
+    });
+    const ok = [
+      null,
+      { density: [0, 0] },
+      { density: [0, 0.5] },
+      { density: [0.1, 0.1], weights: { pair: 3 } },
+      { density: [0.1, 0.2], weights: { freeze: 0, pair: 0, mystery: 2, tunnel: 0 } },
+      { teach: "tunnel" },
+    ] as const;
+    for (const m of ok) expect(codes(withMech(m)), JSON.stringify(m)).toEqual([]);
+    const bad = [
+      { density: [-0.01, 0.1] },
+      { density: [0.2, 0.1] },
+      { density: [0.1, 0.51] },
+      { density: [0.1, 0.2], weights: { freeze: -1 } },
+      { density: [0.1, 0.2], weights: { freeze: 1.5 } },
+      { density: [0.1, 0.2], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 0 } },
+      { teach: "ice" },
+    ] as unknown as SpecInput["structure"]["mechanisms"][];
+    for (const m of bad)
+      expect(
+        codes(withMech(m)).map((c) => c[1]),
+        JSON.stringify(m),
+      ).toEqual(["SPEC_MECHANISMS"]);
+    const sized: SpecInput = {
       ...REGULAR,
-      structure: {
-        ...REGULAR.structure,
-        mechanisms: { freeze: [1, 2], pair: [1, 1], mystery: [0, 1], tunnel: [0, 0] },
-        mechanism_max: 1,
-      },
+      by_size: { s30x32: { structure: { mechanisms: { density: [0.4, 0.9] } } } },
     };
-    expect(codes(capped)).toEqual([["structure.mechanism_max", "SPEC_MECHANISM_MAX"]]);
+    expect(codes(sized)).toEqual([["by_size.s30x32.structure.mechanisms.density", "SPEC_MECHANISMS"]]);
+  });
+
+  test("the zod shape takes the three mechanism forms and rejects the old per-kind intervals and use", () => {
+    for (const mechanisms of [
+      null,
+      { density: [0.05, 0.1] },
+      { density: [0.1, 0.2], weights: { tunnel: 0 } },
+      { teach: "pair" },
+    ])
+      expect(
+        parseSpec({ ...REGULAR, structure: { ...REGULAR.structure, mechanisms } }).ok,
+        JSON.stringify(mechanisms),
+      ).toBe(true);
+    for (const extra of [
+      { mechanisms: { freeze: [0, 1], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] } },
+      { mechanisms: { density: [0.1, 0.2], teach: "pair" } },
+      { mechanisms: { teach: "ice" } },
+      { mechanism_use: "teach" },
+      { mechanism_max: 3 },
+    ])
+      expect(
+        parseSpec({ ...REGULAR, structure: { ...REGULAR.structure, ...extra } }),
+        JSON.stringify(extra),
+      ).toMatchObject({
+        ok: false,
+        problems: [{ code: "SPEC_SHAPE" }],
+      });
+  });
+
+  test("overlay writes the density tier into the top level; by_size then replaces it as a whole (R51)", () => {
+    expect(overlaySpec(REGULAR, "none")).toEqual({ ok: true, spec: REGULAR });
+    for (const level of ["light", "medium", "heavy"] as const) {
+      const r = overlaySpec(REGULAR, level);
+      if (!r.ok) throw new Error("overlay refused");
+      // Key and title stay; only the top-level mechanisms change; weights are left to the default.
+      expect(r.spec).toEqual({
+        ...REGULAR,
+        structure: { ...REGULAR.structure, mechanisms: { density: MECHANISM_DENSITY[level] } },
+      });
+      expect(checkSpec(r.spec)).toEqual([]);
+      expect(resolveSpec(r.spec, "s30x32").mechanisms).toEqual({
+        density: MECHANISM_DENSITY[level],
+        weights: { freeze: 1, pair: 1, mystery: 1, tunnel: 1 },
+      });
+      // 17×18 clears it through by_size.
+      expect(resolveSpec(r.spec, "s17x18").mechanisms).toBeNull();
+      expect(mechLevelOf(resolveSpec(r.spec, "s30x32"), level)).toBe(level);
+      expect(mechLevelOf(resolveSpec(r.spec, "s17x18"), level)).toBe("none");
+    }
+    expect(MECHANISM_DENSITY.light[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.medium[1]);
+    expect(MECHANISM_DENSITY.medium[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.heavy[1]);
+  });
+
+  test("overlay on a spec that already asks for mechanisms is SPEC_MECHANISMS_TWICE (top level, teach, by_size)", () => {
+    const refuse = (spec: SpecInput) => {
+      const r = overlaySpec(spec, "heavy");
+      if (r.ok) throw new Error("overlay accepted");
+      return r.problems.map((p) => [p.path, p.code]);
+    };
+    expect(refuse(specPreset("teach-pair"))).toEqual([["structure.mechanisms", "SPEC_MECHANISMS_TWICE"]]);
+    expect(refuse({ ...REGULAR, structure: { ...REGULAR.structure, mechanisms: { density: [0.1, 0.2] } } })).toEqual([
+      ["structure.mechanisms", "SPEC_MECHANISMS_TWICE"],
+    ]);
+    expect(refuse({ ...REGULAR, by_size: { s30x32: { structure: { mechanisms: { teach: "freeze" } } } } })).toEqual([
+      ["by_size.s30x32.structure.mechanisms", "SPEC_MECHANISMS_TWICE"],
+    ]);
+    // A by_size null is not "asking for mechanisms".
+    expect(overlaySpec(REGULAR, "light").ok).toBe(true);
+  });
+
+  test("mech_level: none / light / medium / heavy / custom / teach", () => {
+    const at = (spec: SpecInput, size: "s30x32" | "s17x18" = "s30x32") => resolveSpec(spec, size);
+    expect(mechLevelOf(at(REGULAR), "none")).toBe("none");
+    expect(mechLevelOf(at(specPreset("teach-freeze")), "none")).toBe("teach");
+    expect(mechLevelOf(at(specPreset("teach-freeze"), "s17x18"), "none")).toBe("teach");
+    const inline: SpecInput = { ...REGULAR, structure: { ...REGULAR.structure, mechanisms: { density: [0.1, 0.2] } } };
+    expect(mechLevelOf(at(inline), "none")).toBe("custom");
+  });
+
+  test("weights default to 1 each, so omitting and spelling the default resolve identically", () => {
+    expect(resolveMechanisms({ density: [0.1, 0.2] })).toEqual(
+      resolveMechanisms({ density: [0.1, 0.2], weights: { freeze: 1, pair: 1, mystery: 1, tunnel: 1 } }),
+    );
+    expect(resolveMechanisms({ density: [0.1, 0.2], weights: { tunnel: 0 } })).toEqual({
+      density: [0.1, 0.2],
+      weights: { freeze: 1, pair: 1, mystery: 1, tunnel: 0 },
+    });
+    expect(resolveMechanisms(null)).toBeNull();
+    expect(resolveMechanisms({ teach: "pair" })).toEqual({ teach: "pair" });
   });
 
   test("the old target, tolerance, layout and policy fields are unknown keys now (R47)", () => {
@@ -162,10 +279,8 @@ describe("spec resolution", () => {
       colors: null,
       blindMax: REGULAR.structure.blind_max,
       dockSlackMin: REGULAR.structure.dock_slack_min,
-      mechanisms: REGULAR.structure.mechanisms,
-      mechanismUse: "normal",
+      mechanisms: null,
       tunnelLength: null,
-      mechanismMax: null,
     });
   });
 

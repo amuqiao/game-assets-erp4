@@ -11,8 +11,9 @@ export function levelFile(level: Level): { bytes: Uint8Array; media_type: string
   return { bytes: encoder.encode(levelJson(level)), media_type: LEVEL_MEDIA_TYPE };
 }
 
-/** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量（含步数）、机制计数、`teach_ok`、`base_blind`；`mechanisms` 另按列表核对。 */
-export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms">[] = [
+/** 件属性里必须与原件一致的 ★ 项（B2-0003 §4）：量（含步数）、机制计数、`base_blind`；`mechanisms` 另按列表核对，
+ * `teach_ok` 另按「教学构成满足且 `mech_level` 为 teach」核对（R51：叠加机制少放到 1 个的关不算教学关）。 */
+export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms" | "teach_ok">[] = [
   "size",
   "width",
   "height",
@@ -30,7 +31,6 @@ export const LEVEL_FACT_NAMES: readonly Exclude<keyof LevelFacts, "mechanisms">[
   "mech_tunnel",
   "mech_kinds",
   "mech_total",
-  "teach_ok",
   "base_blind",
 ];
 
@@ -39,6 +39,11 @@ export function factMismatches(attributes: AttributeValues, facts: LevelFacts): 
   const problems = LEVEL_FACT_NAMES.flatMap((name) =>
     attributes[name] === facts[name] ? [] : [`属性 ${name} 为 ${String(attributes[name])}，原件实际为 ${facts[name]}`],
   );
+  const teachOk = facts.teach_ok && attributes.mech_level === "teach";
+  if (attributes.teach_ok !== teachOk)
+    problems.push(
+      `属性 teach_ok 为 ${String(attributes.teach_ok)}，应为 ${teachOk}（教学构成满足且机制档为 teach 才为 true）`,
+    );
   const listed = attributes.mechanisms;
   const same =
     Array.isArray(listed) &&

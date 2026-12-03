@@ -19,12 +19,48 @@ const Interval = z
 
 const Tier = z.string().min(1).max(40);
 
+const MECHANISM_TITLES = { freeze: "冰冻", pair: "双车", mystery: "神秘", tunnel: "隧道" } as const;
+
+/** 机制要求（R51）：不填无机制；密度（机制车占本关车数的比例）加可选权重；或教学（只放一种、一个）。 */
+const Mechanisms = z
+  .xor([
+    z
+      .strictObject({
+        density: Interval.meta({
+          title: "机制密度区间",
+          description: "依次填下限、上限，机制车占本关车数的比例（双车算 2 辆），0–0.5；按尺寸自动缩放",
+        }),
+        weights: z
+          .strictObject({
+            freeze: z.number().optional().meta({ title: "冰冻权重" }),
+            pair: z.number().optional().meta({ title: "双车权重" }),
+            mystery: z.number().optional().meta({ title: "神秘权重" }),
+            tunnel: z.number().optional().meta({ title: "隧道权重" }),
+          })
+          .optional()
+          .meta({ title: "机制权重", description: "非负整数，缺省各 1；写 0 即排除该机制，至少一项大于 0" }),
+      })
+      .meta({ title: "常规机制关" }),
+    z
+      .strictObject({
+        teach: choice(MECHANISM_TITLES).meta({
+          title: "教学机制",
+        }),
+      })
+      .meta({ title: "教学关", description: "只放这一种机制、恰 1 个，并满足教学构成" }),
+  ])
+  .nullable();
+
 const SizeOverride = z.strictObject({
   structure: z
     .strictObject({
       seat_cap: z.number().nullable().optional().meta({ title: "单车座位上限" }),
       colors: Interval.nullable().optional().meta({ title: "颜色数量区间" }),
       dock_slack_min: z.number().nullable().optional().meta({ title: "至少保留的车位余量" }),
+      mechanisms: Mechanisms.optional().meta({
+        title: "机制要求",
+        description: "整体替换顶层机制要求；填空（null）表示本尺寸不放机制",
+      }),
     })
     .optional()
     .meta({ title: "结构约束" }),
@@ -56,19 +92,13 @@ export const SpecParams = z.strictObject({
         .number()
         .nullable()
         .meta({ title: "至少保留的车位余量", description: "0–4，要求用不超过 5 减此值个车位可解；留空不约束" }),
-      mechanisms: z
-        .strictObject({
-          freeze: Interval.meta({ title: "冰冻数量区间" }),
-          pair: Interval.meta({ title: "双车数量区间" }),
-          mystery: Interval.meta({ title: "神秘数量区间" }),
-          tunnel: Interval.meta({ title: "隧道数量区间" }),
-        })
-        .meta({ title: "机制数量", description: "各机制在区间内按种子抽取个数；双车按对计" }),
-      mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" }).meta({ title: "机制用途" }),
+      mechanisms: Mechanisms.meta({
+        title: "机制要求",
+        description: "留空无机制；填密度区间（可加权重）出常规机制关；或选教学机制出教学关",
+      }),
       tunnel_length: Interval.nullable()
         .optional()
         .meta({ title: "隧道数字区间", description: "依次填下限、上限；留空取默认 3–5" }),
-      mechanism_max: z.number().nullable().optional().meta({ title: "每关机制总数上限", description: "留空不限" }),
     })
     .meta({ title: "结构约束" }),
   by_size: z
@@ -122,23 +152,8 @@ const ProductionSpecParams = SpecParams.extend({
       colors: SpecParams.shape.structure.shape.colors.default(null),
       blind_max: SpecParams.shape.structure.shape.blind_max.default(null),
       dock_slack_min: SpecParams.shape.structure.shape.dock_slack_min.default(null),
-      mechanisms: z
-        .strictObject({
-          freeze: Interval.default([0, 0]).meta({ title: "冰冻数量区间" }),
-          pair: Interval.default([0, 0]).meta({ title: "双车数量区间" }),
-          mystery: Interval.default([0, 0]).meta({ title: "神秘数量区间" }),
-          tunnel: Interval.default([0, 0]).meta({ title: "隧道数量区间" }),
-        })
-        .default({ freeze: [0, 0], pair: [0, 0], mystery: [0, 0], tunnel: [0, 0] })
-        .meta({
-          title: "机制数量",
-          description: "各机制在区间内按种子抽取个数，双车按对计；默认四种区间均为 0、0（无机制）",
-        }),
-      mechanism_use: choice({ normal: "常规", teach: "教学（恰一种机制、一个）" })
-        .default("normal")
-        .meta({ title: "机制用途" }),
+      mechanisms: SpecParams.shape.structure.shape.mechanisms.default(null),
       tunnel_length: SpecParams.shape.structure.shape.tunnel_length.unwrap().default(null),
-      mechanism_max: SpecParams.shape.structure.shape.mechanism_max.unwrap().default(null),
     })
     .prefault({})
     .meta({ title: "结构约束" }),

@@ -1,5 +1,6 @@
 // 阶段 B：在基础关上按规格摆机制（B2-0007 §3 M1–M4，P2-11、P2-12、P2-15）。只改 `Arrangement.mech`，不改各列与 S：
-//   个数    各机制 n_k 在规格区间 [lo, hi] 内各自均匀抽取；总数超过 `mechanismMax` 时从 n_k > lo 的机制里逐个减 1。
+//   个数    密度规格：名额区间 [round(lo·C), round(hi·C)]（C = 车队总车数）取 n，再逐个名额按权重分给各机制（双车占 2
+//           个名额，剩余不够的种类不可选，无可选则余额作废）；教学规格恰 1 个。某种摆不足直接少放，不改投、不换起点。
 //   顺序    双车 → 隧道 → 冰冻 → 神秘。对象在候选里按「发出时刻离 S 中点近」取前 3，由子流 `start:<j>:mech` 挑一个。
 //   全部    开局位置 ≥ 2；第一次进入位置 0、1 之前已发出 ≥ 2 辆非双车的车；遮挡区间内的车不带机制。
 //   双车    S 中相邻的 X、Y（列号小的在前），相邻列、开局位置不同、发 X 前等待车 ≤ 车位 − 2、加上后依赖图无环。
@@ -8,7 +9,7 @@
 //           找不到 T 依次减到下限。一列至多一个。
 //   冰冻    它后面还有车、到达队首到发出之间至少隔一步；w 在 [1, min(3, 间隔)] 内抽取。教学用途只选颜色唯一的车。
 //   神秘    无额外条件；教学用途只选到队首时玩家没见过的车全是它的颜色的车。
-// 摆不足下限返回 `short`（起点结局 `MECHANISM_SHORT`，不跑对局）。
+// 分到名额（Σn_k ≥ 1）却一个都没摆上返回 `short`（起点结局 `MECHANISM_SHORT`，不跑对局）。
 import { DOCKS } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type Geometry } from "../rules/board.ts";
@@ -28,49 +29,69 @@ const POOL = 3;
 
 export type MechanismCounts = { readonly [K in MechanismKind]: number };
 
-/** P2-15：各机制个数。 */
+/** 机制个数的换算：名额区间 [a, b] = [round(lo·C), round(hi·C)]，C 为车队总车数（双车算 2 辆）。 */
+export function slotRange(density: Interval, cars: number): Interval {
+  return [Math.round(density[0] * cars), Math.round(density[1] * cars)];
+}
+
+/**
+ * 密度规格的各机制个数（B2-0007 §3，R51），按子流顺序消耗：① 名额 n = a + below(b − a + 1)；② 逐个名额在「权重 > 0
+ * 且剩余名额够用（双车占 2 个）」的种类里按 below(Σw) 沿 `MECHANISM_KINDS` 固定顺序累积选取，没有可选种类时余额作废。
+ * 双车的个数按对计。
+ */
 export function drawCounts(
-  intervals: { readonly [K in MechanismKind]: Interval },
-  max: number | null,
+  density: Interval,
+  weights: { readonly [K in MechanismKind]: number },
+  cars: number,
   rng: SplitMix64,
 ): MechanismCounts {
+  const [a, b] = slotRange(density, cars);
+  let left = a + rng.below(b - a + 1);
   const n: Record<MechanismKind, number> = { freeze: 0, pair: 0, mystery: 0, tunnel: 0 };
-  for (const k of MECHANISM_KINDS) {
-    const [lo, hi] = intervals[k];
-    n[k] = lo + rng.below(hi - lo + 1);
+  while (left > 0) {
+    const open = MECHANISM_KINDS.filter((k) => weights[k] > 0 && SLOTS[k] <= left);
+    if (open.length === 0) break;
+    let r = rng.below(open.reduce((sum, k) => sum + weights[k], 0));
+    const kind = open.find((k) => {
+      r -= weights[k];
+      return r < 0;
+    }) as MechanismKind;
+    n[kind]++;
+    left -= SLOTS[kind];
   }
-  if (max !== null)
-    for (;;) {
-      const total = MECHANISM_KINDS.reduce((s, k) => s + n[k], 0);
-      if (total <= max) break;
-      const reducible = MECHANISM_KINDS.filter((k) => n[k] > intervals[k][0]);
-      if (reducible.length === 0) break;
-      const k = reducible[rng.below(reducible.length)] as MechanismKind;
-      n[k]--;
-    }
   return n;
 }
+
+/** 每个机制占的名额数：双车 2 辆车，其余 1。 */
+const SLOTS: { readonly [K in MechanismKind]: number } = { freeze: 1, pair: 2, mystery: 1, tunnel: 1 };
 
 export type Placement =
   | { readonly ok: true; readonly arr: Arrangement; readonly counts: MechanismCounts }
   | { readonly ok: false; readonly detail: string };
 
-/** 在基础关（无机制）上摆机制。 */
+/** 在基础关（无机制）上摆机制；规格的机制要求须非 null。 */
 export function placeMechanisms(arr: Arrangement, geometry: Geometry, spec: ResolvedSpec, rng: SplitMix64): Placement {
-  const want = drawCounts(spec.mechanisms, spec.mechanismMax, rng);
+  const request = spec.mechanisms;
+  if (request === null) throw new Error("placeMechanisms: the spec asks for no mechanisms");
+  const teach = "teach" in request;
+  const want: MechanismCounts = teach
+    ? { freeze: 0, pair: 0, mystery: 0, tunnel: 0, [request.teach]: 1 }
+    : drawCounts(request.density, request.weights, arr.cars.length, rng);
   const ctx = new PlaceContext(arr, geometry);
-  const teach = spec.mechanismUse === "teach";
   const placed: Record<MechanismKind, number> = { freeze: 0, pair: 0, mystery: 0, tunnel: 0 };
   for (let i = 0; i < want.pair; i++) if (ctx.placePair(rng)) placed.pair++;
   for (let i = 0; i < want.tunnel; i++)
     if (ctx.placeTunnel(spec.tunnelLength ?? TUNNEL_LENGTH_DEFAULT, rng)) placed.tunnel++;
   for (let i = 0; i < want.freeze; i++) if (ctx.placeFreeze(teach, rng)) placed.freeze++;
   for (let i = 0; i < want.mystery; i++) if (ctx.placeMystery(teach, rng)) placed.mystery++;
-  const short = MECHANISM_KINDS.filter((k) => placed[k] < spec.mechanisms[k][0]);
-  if (short.length > 0)
+  const wanted = MECHANISM_KINDS.reduce((s, k) => s + want[k], 0);
+  const got = MECHANISM_KINDS.reduce((s, k) => s + placed[k], 0);
+  if (wanted > 0 && got === 0)
     return {
       ok: false,
-      detail: short.map((k) => `${NAMES[k]}只摆上 ${placed[k]} 个（下限 ${spec.mechanisms[k][0]}）`).join("；"),
+      detail: `分到 ${MECHANISM_KINDS.filter((k) => want[k] > 0)
+        .map((k) => `${NAMES[k]} ${want[k]} 个`)
+        .join("、")}，一个都没摆上`,
     };
   return { ok: true, arr: arr.withMech(ctx.mech), counts: placed };
 }
