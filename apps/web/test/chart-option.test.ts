@@ -86,7 +86,7 @@ test("bands become markArea and rules markLine on the first series; a missing ba
     [{ name: "目标", label: { position: "insideTopRight" }, yAxis: 0.5 }, { yAxis: 1 }],
     [{ name: "早期", label: { position: "insideTop" }, xAxis: 1 }, { xAxis: 2 }],
   ]);
-  expect(first.markLine.data).toEqual([{ name: "换起点", xAxis: 2 }]);
+  expect(first.markLine.data).toEqual([{ name: "换起点", label: { position: "end" }, xAxis: 2 }]);
   expect(first.markLine.lineStyle.type).toBe("dashed");
   expect(build(block).series[1]).not.toHaveProperty("markArea");
 });

@@ -77,8 +77,10 @@ function markers(chart: ChartBlock, colors: ChartColors) {
     const label = { position: band.axis === "Y" ? "insideTopRight" : "insideTop" };
     return [{ name: band.name, label, [key]: band.from ?? extent.min }, { [key]: band.to ?? extent.max }];
   });
+  // 横线（Y 轴上的标注线）的文字放在线的右端上方、绘图区以内，免得越出右边界被裁掉；竖线文字在线顶端。
   const rules = (chart.rules ?? []).map((rule) => ({
     name: rule.name,
+    label: { position: rule.axis === "Y" ? "insideEndTop" : "end" },
     [rule.axis === "X" ? "xAxis" : "yAxis"]: rule.at,
   }));
   return {

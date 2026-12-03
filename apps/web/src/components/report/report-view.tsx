@@ -59,14 +59,17 @@ function TableView({ block }: { readonly block: TableBlock }) {
   return (
     <Flex vertical gap={4}>
       {block.title === undefined ? null : <Typography.Text strong>{block.title}</Typography.Text>}
+      {/* 表头不折行、表宽不够时横向滚动（antd `scroll.x`），列多时不把表头挤成竖排；单元格仍可折行。 */}
       <Table<Record<string, unknown>>
         size="small"
         pagination={false}
+        scroll={{ x: true }}
         rowKey={(row) => String(block.rows.indexOf(row))}
         dataSource={block.rows}
         columns={block.columns.map((column) => ({
           key: column.key,
           title: column.label,
+          onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
           render: (_: unknown, row: Record<string, unknown>) => tableCell(column, row[column.key]),
         }))}
       />

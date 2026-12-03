@@ -6,12 +6,21 @@ export type TableBlock = Extract<ReportBlock, { kind: "TABLE" }>;
 export type ChartBlock = Extract<ReportBlock, { kind: "CHART" }>;
 
 export const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
-export const percent = (v: number) => `${round(v * 100, 3)}%`;
+/** 百分比保留一位小数；需要精确值的读者看后面括号里的胜局 / 局数。 */
+export const percent = (v: number) => `${round(v * 100, 1)}%`;
+/** 损失值保留两位小数。 */
+export const lossText = (v: number) => round(v, 2);
+/** 起点与候选在数据里从 0 编号，报告里一律从 1 数（「第 1 个起点」「候选 1」）。 */
+export const nth = (i: number) => i + 1;
 export const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 export const rate = (c: { wins: number; games: number }) =>
   `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
+/** 与档位端点比较的验收值保留三位小数：49.99% 判偏难时不能显示成 50%。 */
+export const exactPercent = (v: number) => `${round(v * 100, 3)}%`;
+export const exactRate = (c: { wins: number; games: number }) =>
+  `${exactPercent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
 /** 档位区间的文字，如「25–45%」。 */
-export const rangeText = (v: readonly [number, number]) => `${round(v[0] * 100, 3)}–${percent(v[1])}`;
+export const rangeText = (v: readonly [number, number]) => `${round(v[0] * 100, 1)}–${percent(v[1])}`;
 
 export type DetailRow = { readonly label: string; readonly value: number | string };
 

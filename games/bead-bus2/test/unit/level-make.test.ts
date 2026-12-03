@@ -495,7 +495,7 @@ describe("orchestration", () => {
       verdict: "满足",
     });
     const pick = sectionOf(run.output, "⑥ 挑选");
-    const candidates = pick.find((block) => block.title === "候选");
+    const candidates = pick.find((block) => block.title === "候选：精测与排序");
     expect(candidates?.rows).toHaveLength(8);
     expect(candidates?.rows.filter((row: { chosen: string }) => row.chosen === "是")).toHaveLength(1);
     expect(sectionOf(run.output, "逐步明细（含撤回的步与原因）")[0]?.rows[0]).toMatchObject({ op: "基础关" });
@@ -511,7 +511,7 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0"]);
     expect(run.output.items[0]?.attributes.title).toBe("猫·easy·#0");
-    expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "候选")?.rows).toHaveLength(1);
+    expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "候选：精测与排序")?.rows).toHaveLength(1);
   });
 
   test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {
@@ -556,9 +556,9 @@ describe("orchestration", () => {
     expect(new Set(run.output.items.map((i) => Buffer.from(i.content.bytes).toString())).size).toBe(3);
     const losses = run.output.items.map((_, index) => {
       const chosen = sectionOf(run.output, "⑥ 挑选", index)
-        .find((block) => block.title === "候选")
+        .find((block) => block.title === "候选：精测与排序")
         ?.rows.find((row: { chosen: string }) => row.chosen === "是");
-      return Number(chosen?.precise.split(" / ").pop());
+      return Number(chosen?.loss);
     });
     expect([...losses].sort((a, b) => a - b)).toEqual(losses);
     for (const item of run.output.items) expect(item.attributes.readings_exact).toBe(true);
@@ -942,7 +942,7 @@ describe("hits come only from measurements", () => {
     expect(JSON.stringify(blocks)).not.toMatch(/耗时|毫秒/);
   });
 
-  test("every chart passes the SDK report schema; the charts are the bullet, climb and pick charts", async () => {
+  test("every chart passes the SDK report schema; the charts are the bullet, climb, ladder and pick charts", async () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 3 }, cat);
     expect(ReportDocumentSchema.safeParse(reportOf(run.output)).success).toBe(true);
     expect(reportProblems(run.output.items[0]?.report?.bytes ?? new Uint8Array())).toEqual([]);
@@ -950,18 +950,20 @@ describe("hits come only from measurements", () => {
     expect(charts.map((chart) => chart.title)).toEqual([
       "精测胜率与档位区间",
       "加难过程的快测胜率",
+      "不同水平玩家的胜率",
       "各候选的精测胜率",
     ]);
     for (const chart of charts) {
       expect(chart.summary.length).toBeGreaterThan(0);
       expect(ReportBlockSchema.safeParse(chart).success, chart.title).toBe(true);
     }
-    const [bullet, climb, pick] = charts;
+    const [bullet, climb, ladder, pick] = charts;
     expect(bullet?.summary).toMatch(/^精测 [\d.]+%，(落在|低于|高于) \w+ 区间 [\d.]+–[\d.]+%/);
     expect(bullet?.x.scale).toBe("PERCENT");
     expect(bullet?.series).toHaveLength(1);
-    expect(climb?.series[0]).toMatchObject({ name: "接受的步", mark: "LINE" });
+    expect(climb?.series[0]).toMatchObject({ name: "接受的步（快测）", mark: "LINE" });
     expect(climb?.x.scale).toBe("NUMBER");
+    expect(ladder?.x.categories).toEqual(expect.arrayContaining(["随机", "L1（前瞻 1 步）", "L2（前瞻 2 步）"]));
     expect(pick?.y.scale).toBe("CATEGORY");
     expect(pick?.series.find((series: { emphasis?: string }) => series.emphasis === "HIGHLIGHT").points).toHaveLength(
       1,
@@ -981,16 +983,17 @@ describe("hits come only from measurements", () => {
   test("steps that did not happen say why: no mechanisms, a single candidate", async () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(JSON.stringify(sectionOf(run.output, "③ 摆机制"))).toContain("本规格不放机制");
-    expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("各机制分到与摆上的个数");
+    expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("机制在开局车队里的位置");
     expect(JSON.stringify(sectionOf(run.output, "⑥ 挑选"))).toContain("只有 1 个候选，不挑选，不出图");
     expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("各候选的精测胜率");
   });
 
-  test("a mechanism spec gets the grouped bar chart of wanted and placed mechanisms", async () => {
+  test("a mechanism spec gets the placement chart: both cars of a pair by column and depth", async () => {
     const run = await runMake({ spec: "teach-pair", seed: 7, candidates: 1 }, cat);
-    const chart = chartsOf(run.output).find((block) => block.title === "各机制分到与摆上的个数");
-    expect(chart?.series.map((series: { name: string }) => series.name)).toEqual(["分到", "摆上"]);
-    expect(chart?.x.categories).toEqual(["冰冻", "双车", "神秘", "隧道"]);
+    const chart = chartsOf(run.output).find((block) => block.title === "机制在开局车队里的位置");
+    expect(chart?.series.map((series: { name: string }) => series.name)).toEqual(["双车"]);
+    expect(chart?.series[0]?.points).toHaveLength(2);
+    expect(chart?.x.categories?.[0]).toBe("第 1 列");
     expect(ReportDocumentSchema.safeParse(reportOf(run.output)).success).toBe(true);
   });
 
@@ -1013,9 +1016,9 @@ describe("hits come only from measurements", () => {
     expect(JSON.stringify(acceptance)).not.toContain("偏易");
     expect(JSON.stringify(acceptance)).not.toContain("偏难");
     const chosen = sectionOf(run.output, "⑥ 挑选")
-      .find((block) => block.title === "候选")
+      .find((block) => block.title === "候选：精测与排序")
       ?.rows.find((row: { chosen: string }) => row.chosen === "是");
-    expect(Number(chosen?.precise.split(" / ").pop())).toBeGreaterThan(0);
+    expect(Number(chosen?.loss)).toBeGreaterThan(0);
   });
 
   test.each([
@@ -1156,8 +1159,8 @@ describe("hits come only from measurements", () => {
       value: 512,
     });
     const diagnostics = sectionOf(run.output, "⑥ 挑选");
-    expect(diagnostics.find((block) => block.title === "候选")?.rows).toContainEqual(
-      expect.objectContaining({ chosen: "是", measured: "是（求解类读数齐全）" }),
+    expect(diagnostics.find((block) => block.title === "候选：精测与排序")?.rows).toContainEqual(
+      expect.objectContaining({ chosen: "是", exact: "齐全" }),
     );
     expect(diagnostics.find((block) => block.title === "选中理由与停止原因")?.entries[1]).toMatch(
       /^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/,
