@@ -68,7 +68,7 @@
 | `BatchResult<O>` | `results: [{ id, status: int32, problem?: Problem, output?: O }]` | 全部 207 |
 | `Condition` | `attribute`（属性名或来源角色路径，如 `lead.rarity`，≤4 层、不经多件角色）、`op: ConditionOp`、`value`（按 `op` 判别：`EQ` 标量、`IN`/`NOT_IN` 数组、`RANGE`/`LENGTH` `{ min?, max? }`、`CONTAINS` 标量、`EXISTS` 无） | `:search`、`:count`、档位阶梯（同一 zod schema） |
 | `AttributeValue` | 按 `AttributeType` 的值形状联合：string / safe integer（±(2^53−1)）/ 有限 double / boolean / 枚举字符串 / 标量数组 | 件属性 |
-| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns, rows: object[] }`、`LIST { title?, entries: string[] }`、`SECTION { title, blocks: ReportBlock[] }`。`TABLE` 列可用 `{ key, label }` 或 `{ key, label, format: "TAG", tags: string[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
+| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns, rows: object[] }`、`LIST { title?, entries: string[] }`、`CHART { title, summary, x, y, series, bands?, rules? }`（字段、约束与上限见 ADR-0023 §2；zod schema 在 `@erp4/sdk`，入库前校验）、`SECTION { title, collapsed?, blocks: ReportBlock[] }`。`TABLE` 列可用 `{ key, label }` 或 `{ key, label, format: "TAG", tags: string[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
 
 #### 1.4 平台错误码（无前缀）
 
@@ -126,7 +126,11 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `GradeLadderSource` | `CODE`、`RUNTIME`、`NONE` |
 | `AppearanceColor` | `CYAN`、`PURPLE`、`MAGENTA`、`GEEKBLUE`、`LIME`、`ORANGE`（ADR-0035 分类色槽位） |
 | `AppearanceIcon` | `PICTURE`、`FILE_TEXT`、`APPSTORE`、`BUILD`、`TROPHY`、`STAR`、`CROWN`、`FIRE`、`THUNDERBOLT`、`EXPERIMENT`、`CAR`、`GIFT`（前端映射到 antd 图标） |
-| `ReportBlockKind` | `METRIC`、`TABLE`、`LIST`、`SECTION` |
+| `ReportBlockKind` | `METRIC`、`TABLE`、`LIST`、`CHART`、`SECTION` |
+| `ChartScale` | `NUMBER`、`PERCENT`、`CATEGORY` |
+| `ChartMark` | `LINE`、`POINT`、`BAR` |
+| `ChartEmphasis` | `NORMAL`、`MUTED`、`HIGHLIGHT` |
+| `ChartAxisKey` | `X`、`Y` |
 | `AlbumState` | `DRAFT`、`PUBLISHED` |
 | `AllocationMode` | `EMPTY_ONLY`、`ALL` |
 | `CellConflictReason` | `CELL_ITEM_CHANGED`、`CELL_NOT_FOUND`、`ITEM_NOT_ELIGIBLE`、`ITEM_ALREADY_IN_ALBUM`、`PRODUCT_MISMATCH`、`ITEM_DELETED`、`PRODUCT_DEACTIVATED`（格的产品已停用，agent 裁决，M3 审查） |
@@ -256,7 +260,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | I8 | DELETE | `/items/{item_id}` | 删除进回收站 | — | `204` | `ITEM_HAS_HOLDERS` 409（`holders[]`）、`ITEM_DELETED` 409 | 先 `FOR UPDATE` 锁件行再查持有者；删除代次 +1 | C-items-05 | JUDGE | M5 |
 | I9 | POST | `/items:batch-delete` | 批量删除 | `{ item_ids: string[1–200] }` | `207 BatchResult` | 每项同 I8 | 同批先产物后来源 | C-items-05 | JUDGE | M5 |
 | I10 | POST | `/items:export` | 所选件原件 ZIP | 头 `Idempotency-Key`；`{ item_ids: string[1–200] }` | `202` + `Job`（`result.files[]`，经 J12 下载） | `VALIDATION_FAILED` 422（`/item_ids/3` `REF_NOT_FOUND`） | Job 类型 `items.export` 为 `PLAIN` + `PUBLIC`（没有单一目标对象，不走对象动作端点，agent 裁决，M5 实施）；Job 失败码 `ITEM_EXPORT_TOO_LARGE`、`ITEM_CONTENT_MISSING`（受理后软删的件照常导出，已清除的件报此码）；同输入字节相同；属性表 CSV 由前端生成（ADR-0010） | C-items-06 | BYTES | M5 |
-| I11 | POST | `/items:import` | 导入件（仅 CLI、测试与种子） | `multipart/form-data`：`metadata`（`{ product_id, attributes, sources[], import_key }`）+ `content` + 可选 `report` | `201` + `Item`；同键同内容 `200` | `ITEM_CONTENT_INVALID` 422、`ITEM_ATTRIBUTE_INVALID` 422、`MEDIA_TYPE_NOT_ALLOWED` 422、`PRODUCT_DEACTIVATED` 422、`IMPORT_KEY_CONFLICT` 409、`PAYLOAD_TOO_LARGE` 413 | 业务唯一键 `(game_id, import_key)`，不用 `Idempotency-Key`（0009）；M2 起种子与测试要用 | C-items-07 | STATE | M2 |
+| I11 | POST | `/items:import` | 导入件（仅 CLI、测试与种子） | `multipart/form-data`：`metadata`（`{ product_id, attributes, sources[], import_key }`）+ `content` + 可选 `report` | `201` + `Item`；同键同内容 `200` | `ITEM_CONTENT_INVALID` 422、`ITEM_REPORT_INVALID` 422（报告不合 `ReportDocument`）、`ITEM_ATTRIBUTE_INVALID` 422、`MEDIA_TYPE_NOT_ALLOWED` 422、`PRODUCT_DEACTIVATED` 422、`IMPORT_KEY_CONFLICT` 409、`PAYLOAD_TOO_LARGE` 413 | 业务唯一键 `(game_id, import_key)`，不用 `Idempotency-Key`（0009）；M2 起种子与测试要用 | C-items-07 | STATE | M2 |
 | L1 | GET | `/grade-ladders` | 产品列表的档位来源列 | `product_id[]`、`source[]` | `Page<GradeLadder>` | — | 固定按 `product_id` 升序；逐产品读 L2 是 N+1 | C-products-04 | STATE | M5 |
 | L2 | GET | `/grade-ladders/{product_id}` | 阶梯编辑、档位选择 | — | `GradeLadder` + `ETag` | — | 无阶梯返回 `source = NONE`，非 404 | C-products-04 | STATE | M2 |
 | L3 | PUT | `/grade-ladders/{product_id}` | 保存（整体覆盖，同事务重判全部件含已删） | `If-Match`（取自 L2 的 `ETag`，无阶梯时同样有）；`{ grades: Grade[] }` | `200` + `GradeLadder` + 新 `ETag` | `PRECONDITION_*`、`GRADE_LADDER_INVALID` 422（`errors[]` 如 `/grades/2/groups/0/1/attribute`）、`GRADE_ID_TOMBSTONED` 422、`GRADE_ID_RESERVED` 422、`GRADE_LIMIT_EXCEEDED` 422、`GRADE_REFERENCED_BY_CURVE` 422（缺少曲线引用的档位）、`PRODUCT_DEACTIVATED` 422 | 0023 §4；重判为单条 SQL | C-products-04 | STATE、JUDGE | M5 |

@@ -110,6 +110,16 @@
 | dayjs | 1.11.23，MIT | `apps/web` 显式依赖（原为 antd 的传递依赖） | antd 6 的 `DatePicker` / `TimePicker` / `RangePicker` 以 dayjs 对象为值，官方文档指定的配套库；修改定时回显一次性时刻、操作记录的时间区间回显都要在页面里构造 dayjs 值，不能再依赖传递依赖（pnpm 严格隔离下直接 import 传递依赖会失败） | 采用（M5 实施补登）；版本与 antd 解析到的同一份，不另引日期库 |
 | fflate（服务端测试） | 0.8.3，MIT（已是 `@erp4/platform` 运行时依赖） | 加为 `@erp4/server` 的 devDependency | e2e 校验件导出（I10）的 ZIP：用 `unzipSync` 读条目名与字节，替换 e2e 里自写的 ZIP 读取工具（提交 8bc837a） | 采用（M5 实施补登）：一类能力一个库，与运行时写 ZIP 同一个库 |
 
+### 报告图表依赖（用户 2026-12-03「按建议」）
+
+报告新增 `CHART` 块（ADR-0023 §2）后，前端需要图表库。调研由子 agent 实测：npm registry 查版本，scratchpad 安装，esbuild 打包量体积，jsdom 实测渲染；实验代码未入库。
+
+| 依赖 | 版本 / 许可 / 发布日期 | 位置 | 实现与实验 | 结论 |
+| --- | --- | --- | --- | --- |
+| echarts（含 zrender） | 6.1.0，Apache-2.0（zrender 6.1.0，BSD-3-Clause），2026-05-19 | `apps/web`，只在 `ChartView` 里用 | ① **按需引入**：`echarts/core` + `use([LineChart, ScatterChart, BarChart, GridComponent, TooltipComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, AriaComponent, SVGRenderer])`；按需版 gzip 215 KB（全量 396 KB），所以 `ChartView` 用 `React.lazy` 懒加载，只在报告里有图时才下载。② **生命周期**：`init(el, theme, opts)` 绑定 DOM，卸载必须 `dispose()`；`setOption` 默认深合并，报告整份下发，所以用 `notMerge: true`。③ **尺寸**：库内没有 ResizeObserver，`width/height: 'auto'` 只在 init 时读一次，所以自己用 `ResizeObserver` 调 `resize()`。④ **渲染器**：点数 ≤ 2000，用 SVG（内存小、缩放清晰）；jsdom 下 Canvas 渲染器报错（`getContext` 为 null），SVG 渲染器给固定宽高即可渲染，`aria-label` 也能断言。⑤ **主题**：6.x 有实例方法 `setTheme`，暗色切换不必重建；主题对象由 antd `theme.useToken()` 生成（分类色板取 ADR-0035 §2、文字与轴线取 token、背景透明）。⑥ **无障碍**：`aria.enabled` 生成容器 `aria-label`，描述用块的 `summary` | 采用。不用 `echarts-for-react` 3.1.0（多 3 个传递依赖：`size-sensor`、`fast-deep-equal` 等；class 组件；发布间隔不规律），自写约 60 行 hook（init / dispose、`setOption`、`setTheme`、ResizeObserver），与官方示例写法一致。放弃 AntV G2 5.4.9 / `@ant-design/plots` 2.6.8（G2 自身 gzip 426 KB；默认 Canvas，jsdom 需另配 SVG 渲染器；plots 一年未发版）；Recharts 3.11.3 最轻（126 KB）且声明支持 React 19，但无子弹图、组件树式写法要把数据块译成 JSX，`ResponsiveContainer` 在 jsdom 量不到尺寸，列为备选 |
+
+- 测试：「数据块 → ECharts option」写成纯函数，单元测试断言 option（主测法）；少量组件测试在 jsdom 下用 SVG 渲染器断言 `aria-label` 与图形存在；布局交给 Playwright。tooltip 等交互不在 jsdom 测。
+
 - 时区：服务端以 `new Intl.DateTimeFormat("en", { timeZone })` 能否构造校验；Node 的 `Intl.supportedValuesOf("timeZone")` 不含 `UTC`、`Asia/Kolkata`，只用于前端下拉（另补 `UTC`，ADR-0017 §2）。
 - 自研登记（交付说明用）：定时扫描与判定表；差异整形（约 15 行）；回收站归并分页、同批排序与保存点；审计导出流；全平台锁序规则。
 

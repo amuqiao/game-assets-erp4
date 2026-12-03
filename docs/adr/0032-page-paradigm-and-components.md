@@ -37,7 +37,9 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `CardGrid` | `components/list/` | 卡片网格，共用选择与高亮 | 200 | antd |
 | `ColumnSetting` | `components/list/` | 列显隐 | 120 | antd |
 | `BatchBar` | `components/list/` | 底部批量栏 | 120 | antd |
-| `ReportView` | `components/report/` | 渲染 `ReportDocument`（`SECTION` 递归） | 200 | antd |
+| `ReportView` | `components/report/` | 渲染 `ReportDocument`（`SECTION` 递归，`collapsed` 的节默认收起） | 200 | antd |
+| `ChartView` | `components/report/` | 渲染报告的 `CHART` 块：hook 负责 init / dispose、`setTheme`、ResizeObserver；图下方可展开数据表；懒加载，加载失败显式显示错误与 `summary`；tooltip 用 `renderMode: "richText"`（不拼 HTML，`note` 与 `name` 不会被当作标记）（用户 2026-12-03「按建议」） | 200 | echarts（按需引入，ADR-0004）、antd |
+| `chartOption` | `components/report/chart-option.ts` | 纯函数：`CHART` 块 → ECharts option（同输入同输出，单元测试主测） | 250 | 无 |
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
 | `AuditDiff` | `components/audit/` | 操作记录前后差异 | 150 | antd |
