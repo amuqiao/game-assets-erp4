@@ -8,6 +8,7 @@ import {
   pageParams,
   type UploadedPart,
 } from "@erp4/platform";
+import { ReportBlockSchema, ReportDocumentSchema } from "@erp4/sdk";
 import { z } from "zod";
 import { AttributeValue, Condition, ItemRow, ItemSummary, itemFilters } from "../contract/schemas.ts";
 
@@ -118,49 +119,9 @@ export const ItemsCleared = z.strictObject({ deleted: z.int().min(0) }).meta({ i
 /** Bytes of a download response (ADR-0040 §5.4). */
 export const Binary = z.string().meta({ format: "binary" });
 
-const MetricBlock = z.strictObject({
-  kind: z.literal("METRIC"),
-  label: z.string(),
-  value: z.union([z.number(), z.string()]),
-  unit: z.string().optional(),
-});
-const TableColumn = z.strictObject({ key: z.string(), label: z.string() });
-const TableBlock = z.strictObject({
-  kind: z.literal("TABLE"),
-  title: z.string().optional(),
-  columns: z.array(z.union([TableColumn, TableColumn.extend({ format: z.literal("TAG"), tags: z.array(z.string()) })])),
-  rows: z.array(z.record(z.string(), z.unknown())),
-});
-const ListBlock = z.strictObject({
-  kind: z.literal("LIST"),
-  title: z.string().optional(),
-  entries: z.array(z.string()),
-});
-
-type ReportBlockValue =
-  | z.output<typeof MetricBlock>
-  | z.output<typeof TableBlock>
-  | z.output<typeof ListBlock>
-  | { kind: "SECTION"; title: string; blocks: ReportBlockValue[] };
-
-/** One block of a report (ADR-0023 §2); SECTION nests blocks. */
-export const ReportBlock: z.ZodType<ReportBlockValue> = z
-  .discriminatedUnion("kind", [
-    MetricBlock,
-    TableBlock,
-    ListBlock,
-    z.strictObject({
-      kind: z.literal("SECTION"),
-      title: z.string(),
-      get blocks() {
-        return z.array(ReportBlock);
-      },
-    }),
-  ])
-  .meta({ id: "ReportBlock" });
-
-/** The content of a report attachment whose media type is `application/vnd.erp4.report+json`. */
-export const ReportDocument = z.strictObject({ blocks: z.array(ReportBlock) }).meta({ id: "ReportDocument" });
+/** One block of a report and the whole document: the SDK's schemas are the only definition (ADR-0023 §2). */
+export const ReportBlock = ReportBlockSchema;
+export const ReportDocument = ReportDocumentSchema;
 
 /** `items:import` metadata: the multipart part `metadata` (JSON). */
 export const ItemImportMetadata = z
