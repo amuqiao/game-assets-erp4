@@ -58,13 +58,10 @@ type Point = { x: number; y: number | null; note?: string };
 /** ④ 加难：选中候选的快测胜率随评估变化；换起点处断开，撤回的步为灰点。 */
 export function climbChart(build: BuiltRecord, t: Tier): ChartBlock {
   const accepted: Point[] = [];
-  const rules: { axis: "X"; at: number; name: string }[] = [];
+  // 换起点处断开折线；竖线只标交出的起点从哪一步开始（起点数可远超标注线上限 50，逐个起点画线会让报告不合格）。
   let previous: number | null = null;
   for (const s of build.trace) {
-    if (previous !== null && s.start !== previous) {
-      accepted.push({ x: s.evaluation, y: null });
-      rules.push({ axis: "X", at: s.evaluation, name: `第 ${s.start} 个起点` });
-    }
+    if (previous !== null && s.start !== previous) accepted.push({ x: s.evaluation, y: null });
     previous = s.start;
     accepted.push({ x: s.evaluation, y: s.wins / s.games });
   }
@@ -79,6 +76,7 @@ export function climbChart(build: BuiltRecord, t: Tier): ChartBlock {
   }
   const mine = build.trace.filter((s) => s.start === build.start);
   const first = mine[0];
+  const rules = first ? [{ axis: "X" as const, at: first.evaluation, name: `交出的第 ${build.start} 个起点` }] : [];
   const last = mine[mine.length - 1];
   const retractedTotal = build.retracted.length;
   const path =
