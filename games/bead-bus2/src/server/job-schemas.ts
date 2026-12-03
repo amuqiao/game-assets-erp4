@@ -306,6 +306,43 @@ export const TraceStepWire = z.strictObject({
   solver_witness: z.boolean(),
 });
 
+/**
+ * 一条撤回记录（元组，控体积）：[评估序号, 起点, 操作, 原因序号, 快测胜局数, 快测局数]；原因序号对应
+ * `RETRACT_REASONS`（0 无解、1 预算用完、2 违反硬约束、3 损失上升、4 越过目标）；没跑快测时胜局数与局数为 null。
+ */
+export const RetractedWire = z.tuple([
+  z.int().min(1),
+  z.int().min(0),
+  z.enum(["BASE", "O1", "O2", "O3", "O4"]),
+  z.int().min(0).max(4),
+  Count.nullable(),
+  z.int().min(1).nullable(),
+]);
+
+const MechanismKindWire = z.enum(["freeze", "pair", "mystery", "tunnel"]);
+const CarAt = z.strictObject({ car: Count, col: Count, pos: Count });
+
+/** 交出起点的机制摆放明细（B2-0010 §5 ③）。 */
+export const MechanismDetailWire = z.strictObject({
+  /** 名额区间与抽到的名额。 */
+  slots: z.tuple([Count, Count]),
+  drawn: Count,
+  /** 四种机制按固定顺序：分到、摆上、摆不上的原因。 */
+  kinds: z.array(
+    z.strictObject({ kind: MechanismKindWire, wanted: Count, placed: Count, reason: z.string().nullable() }),
+  ),
+  /** 逐个机制（双车一对一条）：载车、开局位置与参数。 */
+  items: z.array(
+    z.strictObject({
+      kind: MechanismKindWire,
+      ...CarAt.shape,
+      window: Count.nullable(),
+      length: Count.nullable(),
+      mate: CarAt.nullable(),
+    }),
+  ),
+});
+
 export const LevelBuildResult = z.discriminatedUnion("status", [
   z.strictObject({
     index: Index,
@@ -343,6 +380,28 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
     cache: z.strictObject({ visits: Count, misses: Count }),
     dock_checks: z.strictObject({ replayed: Count, solved: Count, infeasible: Count, budget: Count }),
     trace: z.array(TraceStepWire),
+    /** 全部撤回的步（`trace` 只含被接受的步）。 */
+    retracted: z.array(RetractedWire),
+    /** 各起点按起点顺序：结局与底稿快测读数（没跑快测为 null）。 */
+    start_details: z.array(
+      z.strictObject({
+        end: z.enum([
+          "REACHED",
+          "HARD",
+          "PATIENCE",
+          "EVALUATIONS",
+          "NO_MOVE",
+          "BASE_VIOLATION",
+          "UNBUILT",
+          "MECHANISM_SHORT",
+        ]),
+        wins: Count.nullable(),
+        games: z.int().min(1).nullable(),
+      }),
+    ),
+    mechanisms: MechanismDetailWire.nullable(),
+    /** 求解节点合计：求解器复核与车位余量判定。 */
+    solver_nodes: Count,
     violations: z.array(z.string()),
   }),
   z.strictObject({

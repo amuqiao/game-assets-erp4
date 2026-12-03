@@ -38,7 +38,7 @@ import { gameSeeds, STREAMS } from "../spec/streams.ts";
 import type { ResolvedSpec } from "../spec/types.ts";
 import { Arrangement } from "./arrangement.ts";
 import { type DockChecks, judgeQuick, notesOf, slackDocksOf } from "./constraints.ts";
-import { placeMechanisms } from "./mechanisms.ts";
+import { type MechanismItem, type MechanismPlan, mechanismItems, placeMechanisms } from "./mechanisms.ts";
 import { NOISE_Z, paired, rateOf, significantlyHard } from "./noise.ts";
 import {
   candidates,
@@ -172,6 +172,28 @@ export interface TraceStep {
   readonly solverWitness: boolean;
 }
 
+/** 一条撤回记录（紧凑）：评估序号、起点、操作、原因，有快测读数时带胜局数与局数。 */
+export interface Retracted {
+  readonly evaluation: number;
+  readonly start: number;
+  readonly op: OperationKey | "BASE";
+  readonly reason: RetractReason;
+  readonly wins: number | null;
+  readonly games: number | null;
+}
+
+/** 一个起点的结局与底稿快测读数（没跑快测的起点为 null）。 */
+export interface StartDetail {
+  readonly end: StartEnd;
+  readonly wins: number | null;
+  readonly games: number | null;
+}
+
+/** 交出起点的机制摆放明细：计划（名额、分到、摆上、原因）与终态关卡里的逐个机制。 */
+export interface MechanismDetail extends MechanismPlan {
+  readonly items: readonly MechanismItem[];
+}
+
 export interface WinCount {
   readonly wins: number;
   readonly games: number;
@@ -200,6 +222,14 @@ export interface HardenBuilt {
   /** 加测次数。 */
   readonly extraTests: number;
   readonly trace: readonly TraceStep[];
+  /** 全部撤回的步（含起点的基础关撤回），按评估序号。 */
+  readonly retracted: readonly Retracted[];
+  /** 各起点按起点顺序：结局与底稿快测读数。 */
+  readonly startDetails: readonly StartDetail[];
+  /** 交出起点的机制摆放明细；规格不放机制为 null。 */
+  readonly mechanisms: MechanismDetail | null;
+  /** 求解节点合计：修补不赢后的求解器复核 + 车位余量判定。 */
+  readonly solverNodes: number;
   /** 硬约束状态（终态）：违反的写进 `violations`。 */
   readonly constraints: { readonly ok: boolean; readonly violations: readonly string[] };
   /** 策略缓存：查询数、新算的局面数（新局面占访问比例 = misses ÷ visits）。 */
@@ -278,6 +308,11 @@ export function harden(input: HardenInput): HardenResult {
     CROSSED: 0,
   };
   const dockChecks: DockChecks = { replayed: 0, solved: 0, infeasible: 0, budget: 0 };
+  /** 求解节点：修补不赢后的求解器复核（verify）与车位余量判定（dock）。 */
+  const nodeCount = { nodes: 0 };
+  /** 各起点底稿的快测读数与摆放计划（按起点序号）。 */
+  const baseQuick: (WinCount | undefined)[] = [];
+  const plans: (MechanismPlan | undefined)[] = [];
   const trace: TraceStep[] = [];
   const startEnds: StartEnd[] = [];
   const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
@@ -314,7 +349,7 @@ export function harden(input: HardenInput): HardenResult {
 
   /** 硬约束（骨架内部接口，B2-0008 §3.1）：全部求值不短路，UNKNOWN 优先于 FAIL。 */
   const constraints = (board: Board, witness: readonly number[]): Constraints => {
-    const c = judgeQuick(spec, { board, witness, memo, dockChecks, budget: limits.quickBudget });
+    const c = judgeQuick(spec, { board, witness, memo, dockChecks, nodeCount, budget: limits.quickBudget });
     return c.verdict === "UNKNOWN"
       ? { kind: "UNKNOWN", detail: notesOf(c, "UNKNOWN").join("；") }
       : { kind: "OK", violations: notesOf(c, "FAIL") };
@@ -418,6 +453,7 @@ export function harden(input: HardenInput): HardenResult {
         continue;
       }
       arr = placed.arr;
+      plans[start] = placed.plan;
     }
     const board = new Board(geometry, columnsOf(arr));
     const witness = arr.witness();
@@ -432,6 +468,7 @@ export function harden(input: HardenInput): HardenResult {
       break;
     }
     const quick = play(board, 0, limits.games);
+    baseQuick[start] = { wins: quick.wins, games: quick.perGame.length };
     const first = evaluated(arr, quick, c.violations, evaluations, start);
     if (c.violations.length > 0) {
       // 基础关就违反硬约束：留作兜底（没有别的起点可交时照样交出，标违反硬约束，不参与挑选），换下一个起点。
@@ -495,6 +532,7 @@ export function harden(input: HardenInput): HardenResult {
       if (patched === null) reason = "CONSTRAINT";
       else if (!replay(coreFor(board), next.witness()).won) {
         const v = verify(board, next.witness(), limits.verifyBudget);
+        nodeCount.nodes += v.nodes;
         if (v.status === "SOLVED") {
           next = next.withWitness(v.witness);
           solverWitness = true;
@@ -614,6 +652,7 @@ export function harden(input: HardenInput): HardenResult {
       evaluations,
     };
   const ev: Evaluated = found;
+  const plan = plans[ev.start];
   return {
     status: "BUILT",
     layout: input.layout,
@@ -631,6 +670,18 @@ export function harden(input: HardenInput): HardenResult {
     retractions,
     extraTests,
     trace,
+    retracted: trace.flatMap((t) =>
+      t.reason === null
+        ? []
+        : [{ evaluation: t.evaluation, start: t.start, op: t.op, reason: t.reason, wins: t.wins, games: t.games }],
+    ),
+    startDetails: startEnds.map((end, start) => ({
+      end,
+      wins: baseQuick[start]?.wins ?? null,
+      games: baseQuick[start]?.games ?? null,
+    })),
+    mechanisms: plan === undefined ? null : { ...plan, items: mechanismItems(ev.arr) },
+    solverNodes: nodeCount.nodes,
     constraints: { ok: ev.violations.length === 0, violations: [...ev.violations] },
     cache: { visits: cache.visits, misses: cache.misses },
     dockChecks,

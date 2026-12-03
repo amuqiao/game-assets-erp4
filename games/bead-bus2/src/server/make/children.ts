@@ -1,9 +1,15 @@
 // 出关的两种叶子子 Job 的执行体（B2-0010 §1–§2，R35）：`level_build`（一个候选：排布策略 → 受控加难 → 快档读数）与
 // `level_measure`（一个候选的精测，可选深测），各经 `ctx.compute` 在线程池跑一个任务（每个子 Job 同一时刻最多一个
 // compute 任务，§6）。这里把共用核心的结果换成 Job 结果的线上形态（snake_case、可 JSON）：加难轨迹只留被接受的步
-// （报告「加难轨迹」只写选中候选被接受的操作），撤回只留按原因的计数（候选表用）。
+// （报告「加难轨迹」只写选中候选被接受的操作），撤回另存紧凑元组 `retracted`，并带按原因的计数（候选表用）。
 import type { GameContext, z } from "@erp4/sdk";
-import { DIFFICULTY_MODELS, type HardenResult, resolveSpec, type SizeKey } from "../../shared/index.ts";
+import {
+  DIFFICULTY_MODELS,
+  type HardenResult,
+  RETRACT_REASONS,
+  resolveSpec,
+  type SizeKey,
+} from "../../shared/index.ts";
 import type { LevelBuildParams, LevelBuildResult, LevelMeasureParams, LevelMeasureResult } from "../job-schemas.ts";
 import { levelBuildTask, levelMeasureTask, type MeasureOutput } from "../search/index.ts";
 import { hardenLimitsOf } from "./config.ts";
@@ -42,7 +48,31 @@ export function buildResultOf(index: number, result: HardenResult): z.output<typ
     extra_tests: result.extraTests,
     hard_ends: result.startEnds.filter((e) => e === "HARD").length,
     cache: { ...result.cache },
-    dock_checks: { ...result.dockChecks },
+    dock_checks: {
+      replayed: result.dockChecks.replayed,
+      solved: result.dockChecks.solved,
+      infeasible: result.dockChecks.infeasible,
+      budget: result.dockChecks.budget,
+    },
+    retracted: result.retracted.map((t) => [
+      t.evaluation,
+      t.start,
+      t.op,
+      RETRACT_REASONS.indexOf(t.reason),
+      t.wins,
+      t.games,
+    ]),
+    start_details: result.startDetails.map((d) => ({ end: d.end, wins: d.wins, games: d.games })),
+    mechanisms:
+      result.mechanisms === null
+        ? null
+        : {
+            slots: [result.mechanisms.slots[0], result.mechanisms.slots[1]],
+            drawn: result.mechanisms.drawn,
+            kinds: result.mechanisms.kinds.map((k) => ({ ...k })),
+            items: result.mechanisms.items.map((i) => ({ ...i, mate: i.mate === null ? null : { ...i.mate } })),
+          },
+    solver_nodes: result.solverNodes,
     trace: result.trace
       .filter((step) => step.accepted)
       .map((step) => ({

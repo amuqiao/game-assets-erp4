@@ -213,6 +213,10 @@ describe("ranking and measuring (pure)", () => {
       cache: { visits: 10, misses: 5 },
       dock_checks: { replayed: 1, solved: 0, infeasible: 0, budget: 0 },
       trace: [],
+      retracted: [],
+      start_details: [],
+      mechanisms: null,
+      solver_nodes: 0,
       violations: [],
       ...extra,
     }) as BuildRecord;
