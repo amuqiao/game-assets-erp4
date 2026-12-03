@@ -1,7 +1,8 @@
 import { ReportBlockSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import type { BuiltRecord, MeasuredRecord, Ranked } from "../../src/server/make/pick.ts";
-import { climbChart, ladderChart, pickChart, placementChart } from "../../src/server/make/report-charts.ts";
+import type { BuiltRecord, MeasuredRecord } from "../../src/server/make/pick.ts";
+import { climbChart, ladderChart, placementChart, START_RULES } from "../../src/server/make/report-charts.ts";
+import { boundaryPercent } from "../../src/server/make/report-format.ts";
 
 const TIER = { tier: "hard", interval: [0.25, 0.45] as const };
 
@@ -35,12 +36,12 @@ function built(fields: Partial<BuiltRecord>): BuiltRecord {
 const valid = (chart: unknown) => expect(ReportBlockSchema.safeParse(chart).success).toBe(true);
 
 describe("climb chart", () => {
-  test("many starts break the line without exceeding the rule limit; one rule marks the handed-in start", () => {
+  test("many starts break the line without exceeding the rule limit; only the handed-in start gets a rule", () => {
     const trace = Array.from({ length: 120 }, (_, i) => step(i + 1, i, 60));
     const start_details = trace.map(() => ({ end: "PATIENCE" as const, wins: 60, games: 64 }));
     const chart = climbChart(built({ trace, start_details, start: 119 }), TIER, 192);
     valid(chart);
-    expect(chart.rules).toEqual([{ axis: "X", at: 120, name: "交出的第 120 个起点" }]);
+    expect(chart.rules).toEqual([{ axis: "X", at: 120, name: "交出：起点 120" }]);
     const line = chart.series[0]?.points ?? [];
     expect(line.filter((p) => p.y === null)).toHaveLength(119);
   });
@@ -65,6 +66,12 @@ describe("climb chart", () => {
       192,
     );
     valid(chart);
+    // 起点不多时每个起点的开始都有一条竖线。
+    expect(chart.rules).toEqual([
+      { axis: "X", at: 1, name: "起点 1" },
+      { axis: "X", at: 4, name: "交出：起点 2" },
+    ]);
+    expect(START_RULES).toBeGreaterThanOrEqual(2);
     const notes = (chart.series[0]?.points ?? []).filter((p) => p.note !== undefined).map((p) => p.note);
     expect(notes).toEqual(["第 1 个起点的结局：耐心用尽", "第 2 个起点的结局：到达目标点"]);
     expect(chart.series.map((s) => s.name)).toEqual([
@@ -124,28 +131,16 @@ describe("ladder chart", () => {
     } as unknown as MeasuredRecord;
     const chart = ladderChart(m, TIER);
     valid(chart);
-    expect(chart.x.categories).toEqual(["随机", "L1（前瞻 1 步）", "L2（前瞻 2 步）"]);
+    expect(chart.x.categories).toEqual(["随机", "L1（前瞻 1 步）", "L2（档位依据）"]);
     expect(chart.summary).toContain("可见贪心未知");
   });
 });
 
-describe("pick chart", () => {
-  test("shows each candidate's quick rate next to its precise rate and highlights the chosen one", () => {
-    const ranked = (index: number, quick: number, precise: number) =>
-      ({
-        build: built({ index, quick: { wins: quick, games: 64 } } as Partial<BuiltRecord>),
-        measurement: { readings: { l2: { wins: precise, games: 512 } } },
-        hit: true,
-      }) as unknown as Ranked;
-    const a = ranked(0, 32, 170);
-    const b = ranked(1, 40, 180);
-    const chart = pickChart([a, b], a, TIER);
-    valid(chart);
-    expect(chart.y.categories).toEqual(["候选 1", "候选 2"]);
-    expect(chart.series.map((s) => [s.name, s.points.length])).toEqual([
-      ["快档胜率", 2],
-      ["精测胜率（未选中）", 1],
-      ["精测胜率（选中）", 1],
-    ]);
+describe("boundary percent", () => {
+  test("one decimal unless rounding would land on an interval endpoint the value is not on", () => {
+    expect(boundaryPercent(0.58203, [0.5, 0.75])).toBe("58.2%");
+    // 49.96% 在 50% 下沿之外，一位小数会显示成 50%，与「偏难」的判定打架。
+    expect(boundaryPercent(0.4996, [0.5, 0.75])).toBe("49.96%");
+    expect(boundaryPercent(0.5, [0.5, 0.75])).toBe("50%");
   });
 });

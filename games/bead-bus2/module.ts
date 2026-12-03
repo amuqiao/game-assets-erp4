@@ -209,6 +209,7 @@ export const artwork = defineProduct({
       name: "fidelity",
       title: "保真分",
       type: "DECIMAL",
+      unit: "%",
       constraints: { min: 0, max: 1 },
       required: true,
       source: "MEASURED",
@@ -222,6 +223,7 @@ export const artwork = defineProduct({
       name: "max_occlusion",
       title: "最大遮挡度",
       type: "DECIMAL",
+      unit: "%",
       constraints: { min: 0, max: 1 },
       required: true,
       source: "MEASURED",
@@ -403,6 +405,7 @@ export const level = defineProduct({
     optional(
       decimal("win_rate", "胜率", 0, 1, {
         key: true,
+        unit: "%",
         description:
           "难度模型玩家的精测胜率（l2：普通玩家只看前两排、前瞻 2 步，512 局），三位小数；规格目标与定档依据",
       }),
@@ -411,11 +414,20 @@ export const level = defineProduct({
       integer("win_games", "胜率局数", 1, 1_000_000, { description: "win_rate 的局数（SE = √(p(1−p) ÷ 局数)）" }),
     ),
     optional(
-      decimal("l1_win_rate", "L1 胜率", 0, 1, { description: `难度模型的同族玩家（l2：前瞻 1 步）；${RECORD_ONLY}` }),
+      decimal("l1_win_rate", "L1 胜率", 0, 1, {
+        unit: "%",
+        description: `难度模型的同族玩家（l2：前瞻 1 步）；${RECORD_ONLY}`,
+      }),
     ),
-    optional(decimal("l3_win_rate", "L3 胜率", 0, 1, { description: `搜索玩家，只在深测写；${RECORD_ONLY}` })),
-    optional(decimal("info_gap", "信息代价", -1, 1, { description: `L3ᶠ − L3，只在深测写；${RECORD_ONLY}` })),
-    optional(decimal("fatal_share", "致命率", 0, 1, { description: `决策点上致命发车的平均占比；${RECORD_ONLY}` })),
+    optional(
+      decimal("l3_win_rate", "L3 胜率", 0, 1, { unit: "%", description: `搜索玩家，只在深测写；${RECORD_ONLY}` }),
+    ),
+    optional(
+      decimal("info_gap", "信息代价", -1, 1, { unit: "%", description: `L3ᶠ − L3，只在深测写；${RECORD_ONLY}` }),
+    ),
+    optional(
+      decimal("fatal_share", "致命率", 0, 1, { unit: "%", description: `决策点上致命发车的平均占比；${RECORD_ONLY}` }),
+    ),
     optional(
       integer("trap_depth", "陷阱深度", 0, LEVEL_CELLS_MAX, {
         description: `致命一步之后到卡死的步数（下中位数），没有致命发车不写；${RECORD_ONLY}`,

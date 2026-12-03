@@ -13,6 +13,7 @@ import { type GradeLadder, useItemCounts } from "../../api/queries/items.ts";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { ATTRIBUTE_SOURCE, ATTRIBUTE_TYPE, GRADE_LADDER_SOURCE, RESERVED_GRADES } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
+import { attributeRange } from "../../lib/attribute-number.ts";
 import { type ConditionField, conditionFields, describeCondition } from "../../lib/conditions.ts";
 import { formatNumber, formatRange } from "../../lib/format.ts";
 import { LadderEditor } from "./ladder-editor.tsx";
@@ -31,7 +32,7 @@ function Section({ title, children }: { readonly title: string; readonly childre
 const constraintsOf = (attribute: AttributeDeclaration): string | null => {
   const { min, max, min_length, max_length, min_items, max_items } = attribute.constraints;
   const parts = [
-    formatRange(min, max, attribute.unit ?? ""),
+    attributeRange(attribute, min, max),
     formatRange(min_length, max_length, "字"),
     formatRange(min_items, max_items, "项"),
   ].filter((part) => part !== null);

@@ -27,7 +27,7 @@
           ],
           "rows": [
             {
-              "metric": "L2 普通玩家胜率（l2 v1）",
+              "metric": "L2 普通玩家胜率",
               "requirement": "starter 档 90%–100%（含端点）",
               "measured": "100%（胜 512 / 512 局）",
               "verdict": "命中区间"
@@ -47,39 +47,9 @@
           ]
         },
         {
-          "kind": "CHART",
-          "title": "精测胜率与档位区间",
-          "summary": "精测 100%，落在 starter 区间 90–100% 内",
-          "x": {
-            "title": "精测胜率",
-            "scale": "PERCENT"
-          },
-          "y": {
-            "title": "档位",
-            "scale": "CATEGORY",
-            "categories": [
-              "starter"
-            ]
-          },
-          "series": [
-            {
-              "name": "精测胜率",
-              "mark": "POINT",
-              "points": [
-                {
-                  "x": 1,
-                  "y": "starter"
-                }
-              ]
-            }
-          ],
-          "bands": [
-            {
-              "axis": "X",
-              "from": 0.9,
-              "to": 1,
-              "name": "starter 区间 90–100%"
-            }
+          "kind": "LIST",
+          "entries": [
+            "读法：快测（64 局）在加难时估胜率、决定每步接不接受 → 加测（192 局）在到达目标点时确认 → 精测（512 局）判定档位。难度按「L2 普通玩家」（前瞻 2 步）的胜率定档"
           ]
         }
       ]
@@ -289,7 +259,7 @@
             },
             {
               "label": "排布",
-              "value": "peel_round_robin · 剥层轮流分列"
+              "value": "剥层轮流分列"
             },
             {
               "label": "交出的起点",
@@ -389,7 +359,7 @@
             {
               "axis": "X",
               "at": 1,
-              "name": "交出的第 1 个起点"
+              "name": "交出：起点 1"
             }
           ]
         },
@@ -441,10 +411,6 @@
                 }
               ],
               "rows": [
-                {
-                  "label": "搜索目标点",
-                  "value": "95%"
-                },
                 {
                   "label": "评估次数",
                   "value": 1
@@ -544,20 +510,20 @@
     {
       "kind": "SECTION",
       "title": "⑤ 精测",
-      "summary": "精测胜率 100%；求解类读数齐全",
+      "summary": "精测 512 局；求解类读数齐全",
       "collapsed": true,
       "blocks": [
         {
           "kind": "LIST",
           "entries": [
-            "输入：选中候选 1 的关卡与难度模型 l2 v1",
+            "输入：选中候选 1 的关卡，难度模型「L2 普通玩家」",
             "做法：换一批子流跑 512 局精测，另算车位余量、模拟与结构读数"
           ]
         },
         {
           "kind": "CHART",
           "title": "不同水平玩家的胜率",
-          "summary": "随机 100%，可见贪心 100%，L1（前瞻 1 步） 100%，L2（前瞻 2 步） 100%",
+          "summary": "随机 100%，可见贪心 100%，L1（前瞻 1 步） 100%，L2（档位依据） 100%",
           "x": {
             "title": "玩家模型（从弱到强）",
             "scale": "CATEGORY",
@@ -565,7 +531,7 @@
               "随机",
               "可见贪心",
               "L1（前瞻 1 步）",
-              "L2（前瞻 2 步）"
+              "L2（档位依据）"
             ]
           },
           "y": {
@@ -590,7 +556,7 @@
                   "y": 1
                 },
                 {
-                  "x": "L2（前瞻 2 步）",
+                  "x": "L2（档位依据）",
                   "y": 1
                 }
               ]
@@ -607,7 +573,7 @@
         },
         {
           "kind": "SECTION",
-          "title": "全部读数",
+          "title": "其他读数",
           "collapsed": true,
           "blocks": [
             {
@@ -628,49 +594,14 @@
               ],
               "rows": [
                 {
-                  "group": "精测",
-                  "reading": "L2 胜率",
-                  "value": "100%（胜 512 / 512 局）"
-                },
-                {
-                  "group": "精测",
-                  "reading": "车位余量",
-                  "value": "最少需 1 位，余 4 位（共 5 位）"
-                },
-                {
-                  "group": "精测",
-                  "reading": "求解类读数全部已知",
-                  "value": "是"
-                },
-                {
-                  "group": "模拟",
-                  "reading": "L1 胜率",
-                  "value": "100%（胜 512 / 512 局）"
-                },
-                {
-                  "group": "模拟",
-                  "reading": "L3 胜率",
-                  "value": "未深测"
-                },
-                {
-                  "group": "模拟",
-                  "reading": "信息代价",
-                  "value": "未深测"
-                },
-                {
                   "group": "模拟",
                   "reading": "每步失误率",
                   "value": "0%"
                 },
                 {
                   "group": "模拟",
-                  "reading": "可见贪心胜率",
-                  "value": "100%"
-                },
-                {
-                  "group": "模拟",
-                  "reading": "随机胜率",
-                  "value": "100%（全枚举）"
+                  "reading": "随机胜率的算法",
+                  "value": "全枚举"
                 },
                 {
                   "group": "错误成本",
@@ -693,19 +624,9 @@
                   "value": 11
                 },
                 {
-                  "group": "规模",
-                  "reading": "车数 / 步数",
-                  "value": "17 / 17"
-                },
-                {
-                  "group": "规模",
-                  "reading": "颜色数",
-                  "value": 3
-                },
-                {
-                  "group": "规模",
-                  "reading": "座位上下限",
-                  "value": "12–14"
+                  "group": "深测",
+                  "reading": "信息代价（L3ᶠ − L3）",
+                  "value": "未深测"
                 }
               ]
             }
@@ -727,69 +648,6 @@
           ]
         },
         {
-          "kind": "CHART",
-          "title": "各候选的精测胜率",
-          "summary": "2 个候选有精测读数，2 个命中区间；选中候选 1（精测 100%）",
-          "x": {
-            "title": "胜率",
-            "scale": "PERCENT"
-          },
-          "y": {
-            "title": "候选（按名次）",
-            "scale": "CATEGORY",
-            "categories": [
-              "候选 1",
-              "候选 2"
-            ]
-          },
-          "series": [
-            {
-              "name": "快档胜率",
-              "mark": "POINT",
-              "emphasis": "MUTED",
-              "points": [
-                {
-                  "x": 1,
-                  "y": "候选 1"
-                },
-                {
-                  "x": 1,
-                  "y": "候选 2"
-                }
-              ]
-            },
-            {
-              "name": "精测胜率（未选中）",
-              "mark": "POINT",
-              "points": [
-                {
-                  "x": 1,
-                  "y": "候选 2"
-                }
-              ]
-            },
-            {
-              "name": "精测胜率（选中）",
-              "mark": "POINT",
-              "emphasis": "HIGHLIGHT",
-              "points": [
-                {
-                  "x": 1,
-                  "y": "候选 1"
-                }
-              ]
-            }
-          ],
-          "bands": [
-            {
-              "axis": "X",
-              "from": 0.9,
-              "to": 1,
-              "name": "starter 区间 90–100%"
-            }
-          ]
-        },
-        {
           "kind": "TABLE",
           "title": "候选：精测与排序",
           "columns": [
@@ -798,12 +656,12 @@
               "label": "候选"
             },
             {
-              "key": "precise",
-              "label": "精测胜率"
+              "key": "quick",
+              "label": "快档胜率"
             },
             {
-              "key": "exact",
-              "label": "求解读数"
+              "key": "precise",
+              "label": "精测胜率"
             },
             {
               "key": "violations",
@@ -829,8 +687,8 @@
           "rows": [
             {
               "index": 1,
+              "quick": "100%（胜 64 / 64 局）",
               "precise": "100%（胜 512 / 512 局）",
-              "exact": "齐全",
               "violations": "否",
               "loss": 0,
               "hit": "是",
@@ -839,8 +697,8 @@
             },
             {
               "index": 2,
+              "quick": "100%（胜 64 / 64 局）",
               "precise": "100%（胜 512 / 512 局）",
-              "exact": "齐全",
               "violations": "否",
               "loss": 0,
               "hit": "是",
@@ -970,38 +828,6 @@
           "entries": [
             "输入：选中候选与全部候选的工作量",
             "做法：落成关卡件，附属性与本报告"
-          ]
-        },
-        {
-          "kind": "TABLE",
-          "title": "成品",
-          "columns": [
-            {
-              "key": "label",
-              "label": "项目"
-            },
-            {
-              "key": "value",
-              "label": "值"
-            }
-          ],
-          "rows": [
-            {
-              "label": "车数",
-              "value": 17
-            },
-            {
-              "label": "步数",
-              "value": 17
-            },
-            {
-              "label": "列数",
-              "value": 3
-            },
-            {
-              "label": "机制个数（双车按对计）",
-              "value": 0
-            }
           ]
         },
         {

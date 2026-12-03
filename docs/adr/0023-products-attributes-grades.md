@@ -22,7 +22,8 @@
 
 - 属性名 snake_case；游戏声明属性必须给 `type`；类型不在集合内、约束与类型不符、`ENUM` 缺值或缺中文 → 装配失败。
 - OpenAPI 中 `AttributeType` 是枚举，`AttributeValue` 是上述值形状的联合；每种类型的值形状写在 schema 描述里。
-- 属性声明：`{ name, title, type, item_type?, constraints, enum_values?, required, source: GIVEN | MEASURED, unit?, description?, key? }`（不含渲染、格式、列宽）；`key` 标记关键属性：最能代表该件的事实（1–8 个，游戏事实），怎么展示由前端决定。
+- 属性声明：`{ name, title, type, item_type?, constraints, enum_values?, required, source: GIVEN | MEASURED, unit?, description?, key? }`（不含渲染、格式、列宽）；`key` 标记关键属性：最能代表该件的事实（1–8 个，游戏事实），怎么展示由前端决定（件详情头部的关键属性条，ADR-0034 §8）。
+- 比例约定：`DECIMAL` 声明 `unit: "%"` 表示存 0–1 的比例，工作台在列表、详情和筛选输入里都按 ×100 显示与输入（如 0.512 显示为「51.2 %」）；存储、接口、CSV 导出与档位条件仍是 0–1（CSV 表头注「（0–1）」）。别的单位原样跟在数值后面。三套口径不同：属性的 `%` 是 0–1 比例；报告 METRIC 的 `unit` 只是显示文字，值是游戏已换算好的；CHART 的 `PERCENT` 轴是 0–1。（用户 2026-12-03「显示成百分比」）
 - 产品必须指定一个 `STRING` 类型、必填的**标题属性**（名称搜索与显示用）。
 - 件的属性产出后不再改变；大块诊断放报告附件。
 
@@ -56,15 +57,21 @@
 - 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
 - `CHART` 是与图表库无关的声明式数据图（用户 2026-12-03「按建议」）：`{ title, summary, x, y, series, bands?, rules? }`。
   - 轴 `x` / `y`：`{ title, scale: "NUMBER" | "PERCENT" | "CATEGORY", min?, max?, categories? }`。`PERCENT` 的值取 0–1、显示为百分比，未给 `min` / `max` 时范围为 [0, 1]；`CATEGORY` 必须给 `categories`（有序、不重复），该轴上的坐标必须是其中之一。
-  - 序列 `series`：`{ name, mark: "LINE" | "POINT" | "BAR", emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT", points: [{ x, y, note? }] }`。`emphasis` 写语义不写颜色：`NORMAL`（缺省）按声明顺序取 [ADR-0035](0035-visual-tags-terms.md) §2 的分类色，`MUTED` 为灰（如撤回的步），`HIGHLIGHT` 为强调色（如选中的候选）；同一个点不同时出现在普通序列与高亮序列里。`LINE` 的 `y` 可为 `null`，表示断开（如换起点），不连线。`note` 是悬停说明。
+  - 序列 `series`：`{ name, mark: "LINE" | "POINT" | "BAR", emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT", points: [{ x, y, note? }] }`。`emphasis` 写语义不写颜色：`NORMAL`（缺省）按声明顺序取 [ADR-0035](0035-visual-tags-terms.md) §2 的分类色，`MUTED` 为灰（如撤回的步），`HIGHLIGHT` 为强调色（如选中的候选）；同一个点不同时出现在普通序列与高亮序列里。`LINE` 的 `y` 可为 `null`，表示断开（如换起点），不连线。`note` 是悬停说明（只在悬停时看到，结论性的数不要只放在这里）。
   - `BAR`：图中恰有一条 `CATEGORY` 轴，柱子沿它分组（多条 `BAR` 序列即分组柱状）。
   - 区间带 `bands`：`{ axis: "X" | "Y", from?, to?, name }`（至少给一端，缺的一端到轴边界），画成浅色阴影（如目标胜率区间）；标注线 `rules`：`{ axis, at, name }`，`at` 是数或类别，画成虚线。
   - 子弹图不另设类型：`x` 为 `PERCENT`、`y` 为单个类别，一条区间带加一个点即可。
-  - `summary` 必填：一句话写出图的结论，作为读屏文字和图加载失败时的替代；图下方可展开数据表。
+  - `summary` 必填：一句话写出图的结论，作为读屏文字和图加载失败时的替代。
+  - **直接标注，不附数据表**（[RS-14](../../games/bead-bus2/docs/research/RS-14-report-paradigm.md)，用户 2026-12-04「按建议」）：数尽量直接画在图上——`BAR` 每根柱标值；`POINT` 序列点数 ≤ 12 且不是 `MUTED` 时，单序列的图标值、多序列的图标序列名，`HIGHLIGHT` 序列总标；`LINE` 在末端标序列名与末值；区间带与标注线标名。点更多时只靠这些关键标注与悬停；标签互相压住时隐藏后画的那个（不叠成一团）；读屏读 `summary`。图下不再附同数据的数据表：需要查值的明细由报告自己给 `TABLE`（收起），同一组数据不在图和表里各出一遍（图看趋势与对比，表查具体值，二选一）。
   - 上限：序列 ≤ 8，点合计 ≤ 2000，区间带 ≤ 4，标注线 ≤ 50；`title`、`name` ≤ 80 字，`summary`、`note` ≤ 200 字；数值为有限数。
   - 只画单件报告里的图；跨件统计图属于页面功能，不走报告。
 - `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)、[手风琴](https://design-system.service.gov.uk/components/accordion/)）。
-- `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。报告按「渐进展开」分三层（用户 2026-12-03：「感觉还是乱，能否支持层级和折叠，有层次感」；选三层手风琴）：第一层是常显的结论与各节标题 + summary，一屏看完提纲；第二层是展开一节后的关键图与小表；第三层是节里再收起的查值明细（逐步表、全部读数、生效配置、合并明细）。
+- `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。
+- **报告分概览与详情**（[RS-14](../../games/bead-bus2/docs/research/RS-14-report-paradigm.md)；用户 2026-12-04「我希望报告有概览和详情，报告支持抽屉页展示」「按建议」）。不加新字段，由顶层块推出：
+  - **概览** = 顶层里不收起的块（结论，保持原序）+ 顶层收起的 `SECTION`（「各节」，按原序排成圆点步骤条，每节只显示标题与 `summary`，点哪节就打开详情并定位到哪节）。概览出现在件详情里（ADR-0034 §8）。所以游戏要把结论放在不收起的顶层块里，把过程、候选、附录放成顶层收起的节。
+  - **详情** = 整份报告：结论在前，各步按顺序**展开**显示（顶部有跳到各步的导航），步里再收起的 `SECTION` 仍收起，是查值明细。详情是抽屉里推入的一层「报告」，也有整页。
+  - 没有顶层收起 `SECTION` 的报告，概览就是全文，不出现「查看完整报告」。
+  - 写报告的规则（游戏遵守，评审把关）：**一数一处**——同一组数据只在一层出现一次，概览说结论、详情给依据；每一步「一句结论（`summary`）→ 一张直接标注的图（有图时）→ 查值用的表（收起）」；术语第一次出现给读法；内部 id（组件登记名、模型版本号）不上屏，只在收起的生效配置里出现。
 - **报告只有一份定义、入库前校验**（2026-12-03 对抗审查）：`ReportDocument` 的 zod schema 放在 `@erp4/sdk`，是唯一定义——TS 类型由它推出，`items` 用它生成 OpenAPI，入库前用它校验（结构、上限与上面的约束）。媒体类型为 `application/vnd.erp4.report+json` 的报告：产件时不合格 → Job 失败 `PRODUCTION_OUTPUT_INVALID`；导入时不合格 → 422 `ITEM_REPORT_INVALID`。此前只核对媒体类型、不解析内容，一并补上。
 - `TABLE` 列可声明 `format: "TAG"` 和有序的 `tags: string[]`。与 `tags` 中某个文字完全匹配的字符串单元格渲染为分类标签，按声明顺序使用 [ADR-0035](0035-visual-tags-terms.md) §2 的分类配色。其余单元格沿用表格的文本显示。报告声明文字和顺序，`StatusTag` 负责配色与展示。
 - `appearance` 是产品的代表图标与色（用户在 ERP3 裁定要有），只能取平台封闭枚举：`icon` ∈ `AppearanceIcon`（内置图标名），`color` ∈ `AppearanceColor`（分类色槽位），见 ADR-0040 §1.6。

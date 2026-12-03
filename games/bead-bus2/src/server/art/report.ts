@@ -140,7 +140,12 @@ function candidateSection({ name, evidence_id, assessment: a }: CandidateReport)
     title: "结论",
     entries: a.problems.length === 0 ? ["准入通过"] : a.problems.map((p) => `不准入：${p}`),
   });
-  return { kind: "SECTION", title: name, blocks };
+  // 顶层收起的节：件详情里排成目录（概览），报告详情里展开（ADR-0023 §2）；标题后一句写这张候选的结果。
+  const summary =
+    a.chosen === null
+      ? `没有切出网格：${a.problems.join("；") || "无可用切法"}`
+      : `${a.chosen.quantized_colors} 色，保真分 ${percent(a.chosen.fidelity)}%；${a.problems.length === 0 ? "准入通过" : `未准入：${a.problems.join("；")}`}`;
+  return { kind: "SECTION", title: name, summary, collapsed: true, blocks };
 }
 
 const orDash = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v);
@@ -181,7 +186,13 @@ export function promptSection(prompt: PromptRecord): ReportBlock {
       });
   }
   blocks.push({ kind: "LIST", title: "最终提示词", entries: [prompt.prompt] });
-  return { kind: "SECTION", title: "提示词", blocks };
+  return {
+    kind: "SECTION",
+    title: "提示词",
+    summary: `${prompt.strategy} v${prompt.version}${prompt.rounds.length === 0 ? "" : `，扩写 ${prompt.rounds.length} 轮`}`,
+    collapsed: true,
+    blocks,
+  };
 }
 
 /** 失败详情末尾的提示词摘要（不含全文；全文在扩写子 Job 的结果里）。 */
@@ -200,11 +211,10 @@ export function artworkReport(
   if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
   const colors = new Set(picked.grid.rows.join("").replaceAll(".", "")).size;
   return {
+    // 结论在前（预设尺寸、选择），提示词与各候选是收起的节（ADR-0023 §2 概览 / 详情）。
     blocks: [
       { kind: "METRIC", label: "预设尺寸", value: artSizeTitle(size) },
       { kind: "METRIC", label: "提示词颜色数", value: size.colors.max },
-      ...(prompt === null ? [] : [promptSection(prompt)]),
-      ...candidates.map(candidateSection),
       {
         kind: "LIST",
         title: "选择",
@@ -212,6 +222,8 @@ export function artworkReport(
           `选中${pick.name}：准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一（${colors} 色，保真分 ${percent(picked.fidelity)}%）`,
         ],
       },
+      ...(prompt === null ? [] : [promptSection(prompt)]),
+      ...candidates.map(candidateSection),
     ],
   };
 }

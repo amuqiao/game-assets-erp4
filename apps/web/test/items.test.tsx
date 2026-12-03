@@ -235,7 +235,7 @@ test.each([
   expect(await screen.findByText("fire-21-1")).toBeDefined();
 });
 
-test("a row opens the item drawer: header, attributes, original, report", async () => {
+test("a row opens the item drawer: header, original, report, attributes folded", async () => {
   server.use(
     http.post(SEARCH, () => HttpResponse.json({ ...page([{ ...CARD_ROWS[0], ...COMBO_ITEM }]), page_size: 50 })),
   );
@@ -247,7 +247,11 @@ test("a row opens the item drawer: header, attributes, original, report", async 
   expect(detail.getByText("未分级")).toBeDefined();
   expect(detail.getByText(itemId(10).slice(-6))).toBeDefined();
   expect(detail.getByText("00abcd")).toBeDefined();
-  expect(within(detail.getByRole("region", { name: "属性" })).getByText("26")).toBeDefined();
+  // 关键属性在头部常显；全部属性默认收起，点开才看到。
+  expect(within(detail.getByRole("list", { name: "关键属性" })).getByText("26")).toBeDefined();
+  const shown = detail.getAllByText("26").length;
+  fireEvent.click(detail.getByText(/^全部属性（\d+）$/));
+  await waitFor(() => expect(detail.getAllByText("26")).toHaveLength(shown + 1));
   expect(detail.getByRole("link", { name: /下载原件/ }).getAttribute("href")).toBe(
     `/api/games/card-lab/items/${itemId(10)}/content`,
   );
@@ -486,4 +490,55 @@ test("a card offers 试玩 by the row's actions.play; playing opens the dialog, 
   expect((await screen.findByText("试玩：fire-21-1")).closest("[role=dialog]")).not.toBeNull();
   expect(shares).toEqual([{ item_id: itemId(1), player_id: "card_play", purpose: "PLAY", ttl_hours: 2 }]);
   expect(router.state.location.search).toEqual({ view: "card" });
+});
+
+const STEPPED_REPORT = {
+  blocks: [
+    { kind: "LIST", title: "结论", entries: ["命中常规档"] },
+    {
+      kind: "SECTION",
+      title: "① 准入",
+      summary: "合并到 13 色",
+      collapsed: true,
+      blocks: [{ kind: "LIST", entries: ["准入做法"] }],
+    },
+    {
+      kind: "SECTION",
+      title: "② 加难",
+      summary: "评估 113 次",
+      collapsed: true,
+      blocks: [{ kind: "LIST", entries: ["加难做法"] }],
+    },
+  ],
+};
+
+test("a step in the item's report overview pushes the report detail at that step; 返回 goes back to the item", async () => {
+  server.use(
+    http.get("/api/games/card-lab/items/:id/report", () =>
+      HttpResponse.json(STEPPED_REPORT, { headers: { "Content-Type": "application/vnd.erp4.report+json" } }),
+    ),
+  );
+  const router = renderApp(`/games/card-lab/items?open=%22item%3A${itemId(10)}%22`);
+  const detail = await drawer();
+  const report = within(await detail.findByRole("region", { name: "报告" }));
+  expect(await report.findByText("命中常规档")).toBeDefined();
+  expect(report.queryByText("加难做法")).toBeNull();
+  fireEvent.click(report.getByText("② 加难"));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: `report:${itemId(10)}@2` }));
+  const full = await drawer();
+  expect(await full.findByText("加难做法")).toBeDefined();
+  expect(full.getByText("准入做法")).toBeDefined();
+  fireEvent.click(full.getByRole("button", { name: /← 返回：烈焰潮汐/ }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: `item:${itemId(10)}` }));
+});
+
+test("a report link past its last step says so", async () => {
+  server.use(
+    http.get("/api/games/card-lab/items/:id/report", () =>
+      HttpResponse.json(STEPPED_REPORT, { headers: { "Content-Type": "application/vnd.erp4.report+json" } }),
+    ),
+  );
+  renderApp(`/games/card-lab/items?open=%22report%3A${itemId(10)}%409%22`);
+  const detail = await drawer();
+  expect(await detail.findByText("报告没有第 9 步（共 2 步）")).toBeDefined();
 });

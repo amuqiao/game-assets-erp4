@@ -26,8 +26,9 @@ import { GameIntegrationPage } from "../pages/game-integration/page.tsx";
 import { integrationSearch } from "../pages/game-integration/search.ts";
 import { HomePage } from "../pages/home/page.tsx";
 import { ItemPage } from "../pages/items/item-page.tsx";
+import { ItemReportPage } from "../pages/items/item-report.tsx";
 import { ItemsPage } from "../pages/items/page.tsx";
-import { itemPageSearch, itemsSearch } from "../pages/items/search.ts";
+import { itemPageSearch, itemReportSearch, itemsSearch } from "../pages/items/search.ts";
 import { JobPage } from "../pages/jobs/job-page.tsx";
 import { JobsPage } from "../pages/jobs/page.tsx";
 import { jobPageSearch, jobsSearch } from "../pages/jobs/search.ts";
@@ -184,6 +185,14 @@ const itemRoute = createRoute({
   component: ItemPage,
 });
 
+const itemReportRoute = createRoute({
+  getParentRoute: () => gameRoute,
+  path: "items/$itemId/report",
+  validateSearch: itemReportSearch,
+  errorComponent: PageError,
+  component: ItemReportPage,
+});
+
 const albumsRoute = createRoute({
   getParentRoute: () => gameRoute,
   path: "albums",
@@ -233,6 +242,7 @@ const routeTree = rootRoute.addChildren([
     jobRoute,
     itemsRoute,
     itemRoute,
+    itemReportRoute,
     albumsRoute,
     albumEditorRoute,
     productsRoute,

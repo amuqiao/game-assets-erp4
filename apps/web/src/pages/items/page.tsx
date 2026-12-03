@@ -29,6 +29,7 @@ import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
 import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
+import { parseReportId } from "../../lib/open-ref.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
 import { CardPlayButton } from "./play.tsx";
@@ -91,12 +92,17 @@ export function ItemsPage() {
 
   const set = (patch: Partial<ItemsSearch>, resetPage = true) =>
     void navigate({ search: (prev) => ({ ...prev, ...(resetPage ? { page: undefined } : {}), ...patch }) });
-  const openId = search.open?.startsWith("item:") ? search.open.slice("item:".length) : undefined;
+  // 高亮的行：打开的件，或打开的报告所属的件；抽屉开着（任何对象）时点另一行是替换而不是再推一层。
+  const openId = search.open?.startsWith("item:")
+    ? search.open.slice("item:".length)
+    : search.open?.startsWith("report:")
+      ? parseReportId(search.open.slice("report:".length)).itemId
+      : undefined;
   const selection = useSelection<ItemRow>(`${product?.id}`, items.data?.items ?? [], (row) => row.id);
   const listed = product === undefined ? { attributes: [], defaults: [] } : listAttributes(product);
   const [shown, setShown, resetShown] = useShownColumns(`${gameId}:items:${product?.id ?? ""}`, listed.defaults);
   const drawer = useDrawerHistory(
-    openId !== undefined,
+    search.open !== undefined,
     (next, options) =>
       void navigate({
         search: (prev) => ({ ...prev, open: next as ItemsSearch["open"] }),

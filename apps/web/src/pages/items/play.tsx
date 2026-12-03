@@ -24,13 +24,22 @@ export function PreviewPicture({
   gameId,
   item,
   playerId,
+  maxHeight,
 }: {
   readonly gameId: string;
   readonly item: Item;
   readonly playerId: string;
+  readonly maxHeight?: number;
 }) {
   const share = usePreviewShare(gameId, item.id, playerId);
   if (share.isPending) return <Skeleton active paragraph={{ rows: 4 }} />;
   if (share.isError) return <Alert type="error" showIcon title={errorTitle(share.error)} />;
-  return <PlayHost src={share.data.play_url} title={`预览：${item.title}`} until="PREVIEW_DONE" />;
+  return (
+    <PlayHost
+      src={share.data.play_url}
+      title={`预览：${item.title}`}
+      until="PREVIEW_DONE"
+      {...(maxHeight === undefined ? {} : { maxHeight })}
+    />
+  );
 }

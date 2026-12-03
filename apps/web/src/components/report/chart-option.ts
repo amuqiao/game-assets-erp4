@@ -108,13 +108,55 @@ function markers(chart: ChartBlock, colors: ChartColors) {
   };
 }
 
+/** 直接标注时单个点最多标几个；点更多时只靠区间带、标注线与悬停（ADR-0023 §2）。 */
+export const LABELED_POINTS = 12;
+
+/** 数值落在哪条轴：BAR 与 POINT 取非类别轴（两条都是数轴时取 Y）。 */
+const valueSide = (chart: ChartBlock): "X" | "Y" =>
+  chart.y.scale === "CATEGORY" && chart.x.scale !== "CATEGORY" ? "X" : "Y";
+
+function valueText(chart: ChartBlock, point: Series["points"][number]): string {
+  return valueSide(chart) === "X" ? formatCoordinate(chart.x, point.x) : formatCoordinate(chart.y, point.y);
+}
+
+/**
+ * 直接标注（ADR-0023 §2）：BAR 每根柱标值；POINT 点数 ≤ LABELED_POINTS 且不是 MUTED 时，单序列标值、多序列标序列名，
+ * HIGHLIGHT 总标；LINE 在末端标「序列名 末值」（单序列只标末值）。标注文字预先放进数据项，formatter 只读它。
+ */
+function labelOf(series: Series, chart: ChartBlock): { show: boolean; position?: string; formatter?: unknown } {
+  const horizontal = valueSide(chart) === "X";
+  if (series.mark === "BAR") return { show: true, position: horizontal ? "right" : "top", formatter: labelFormatter };
+  if (series.mark === "LINE") return { show: false };
+  const shown =
+    series.emphasis === "HIGHLIGHT" || (series.emphasis !== "MUTED" && series.points.length <= LABELED_POINTS);
+  return shown ? { show: true, position: "right", formatter: labelFormatter } : { show: false };
+}
+
+const labelFormatter = (params: unknown): string => (params as { data: { text: string } }).data.text;
+
+function endLabelOf(series: Series, chart: ChartBlock) {
+  const last = [...series.points].reverse().find((point) => point.y !== null);
+  if (series.mark !== "LINE" || last === undefined) return {};
+  const value = valueText(chart, last);
+  return { endLabel: { show: true, formatter: chart.series.length > 1 ? `${series.name} ${value}` : value } };
+}
+
 function seriesOption(series: Series, index: number, chart: ChartBlock, colors: ChartColors) {
   const color = seriesColor(series, index, colors);
   const highlighted = series.emphasis === "HIGHLIGHT";
+  const many = chart.series.length > 1 && series.mark === "POINT";
   return {
     name: series.name,
     type: MARK_TYPE[series.mark],
-    data: series.points.map((point) => ({ value: [point.x, point.y], tip: tipOf(chart, series, point) })),
+    data: series.points.map((point) => ({
+      value: [point.x, point.y],
+      tip: tipOf(chart, series, point),
+      text: many ? series.name : valueText(chart, point),
+    })),
+    label: labelOf(series, chart),
+    // 标签互相压住时隐藏后画的那个（ECharts LabelLayout），不让数字叠成一团。
+    labelLayout: { hideOverlap: true },
+    ...endLabelOf(series, chart),
     color,
     z: highlighted ? 4 : series.emphasis === "MUTED" ? 1 : 2,
     ...(series.mark === "LINE" ? { connectNulls: false, lineStyle: { width: highlighted ? 3 : 2 } } : {}),
@@ -146,7 +188,13 @@ export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCore
     animation: false,
     aria: { enabled: true, label: { description: chart.summary } },
     title: { text: chart.title, left: "center", textStyle: { fontSize: 14 } },
-    grid: { containLabel: true, top: 56, left: 16, right: 24, bottom: chart.series.length > 1 ? 56 : 32 },
+    grid: {
+      containLabel: true,
+      top: 56,
+      left: 16,
+      right: chart.series.some((s) => s.mark === "LINE") ? 96 : 40,
+      bottom: chart.series.length > 1 ? 56 : 32,
+    },
     legend: { show: chart.series.length > 1, bottom: 0 },
     tooltip: { trigger: "item", renderMode: "richText", formatter: tooltipFormatter },
     xAxis: axisOption(chart.x, "X"),

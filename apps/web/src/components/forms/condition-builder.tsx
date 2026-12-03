@@ -27,6 +27,7 @@ import {
   toRuleGroup,
 } from "../../lib/conditions.ts";
 import "react-querybuilder/dist/query-builder-layout.css";
+import { shownValue, storedValue } from "../../lib/attribute-number.ts";
 
 type Attribute = ConditionField["attribute"];
 
@@ -56,6 +57,9 @@ const TRANSLATIONS = {
 };
 
 const NUMERIC = new Set<Attribute["type"]>(["INTEGER", "DECIMAL"]);
+
+/** 输入框尾部的单位（比例属性是「%」，按 ×100 输入）。 */
+const unitSuffix = (attribute: Attribute) => (attribute.unit === null ? {} : { suffix: attribute.unit });
 
 /** The scalar type a value of this attribute has (a list's element type). */
 const scalarOf = (attribute: Attribute) =>
@@ -98,9 +102,10 @@ function ScalarInput({
     return (
       <InputNumber
         aria-label="取值"
-        value={typeof value === "number" ? value : null}
+        value={typeof value === "number" ? shownValue(attribute, value) : null}
         {...(type === "INTEGER" ? { precision: 0 } : {})}
-        onChange={(next) => onChange(next ?? undefined)}
+        {...unitSuffix(attribute)}
+        onChange={(next) => onChange(next === null ? undefined : storedValue(attribute, next))}
       />
     );
   return (
@@ -141,11 +146,18 @@ function ManyInput({
       aria-label="取值"
       mode={options ? "multiple" : "tags"}
       style={{ minWidth: 200 }}
-      value={values}
+      value={NUMERIC.has(type) ? values.map((v) => (typeof v === "number" ? shownValue(attribute, v) : v)) : values}
       options={options ?? []}
       {...(options ? {} : { tokenSeparators: [",", "，", " "] })}
       onChange={(next: unknown[]) =>
-        onChange(NUMERIC.has(type) ? next.map(Number).filter((n) => Number.isFinite(n)) : next)
+        onChange(
+          NUMERIC.has(type)
+            ? next
+                .map(Number)
+                .filter((n) => Number.isFinite(n))
+                .map((n) => storedValue(attribute, n))
+            : next,
+        )
       }
     />
   );
@@ -154,32 +166,39 @@ function ManyInput({
 function BoundsInput({
   value,
   integer,
+  attribute,
   onChange,
 }: {
   value: unknown;
   integer: boolean;
+  /** 按属性口径显示与输入（比例 ×100）；长度区间不传。 */
+  attribute?: Attribute;
   onChange: (v: unknown) => void;
 }) {
   const bounds = typeof value === "object" && value !== null ? (value as { min?: number; max?: number }) : {};
+  const shown = (n: number | undefined) => (n === undefined ? null : attribute ? shownValue(attribute, n) : n);
   const set = (key: "min" | "max", next: number | null) => {
     const { [key]: _, ...rest } = bounds;
-    onChange(next === null ? rest : { ...rest, [key]: next });
+    onChange(next === null ? rest : { ...rest, [key]: attribute ? storedValue(attribute, next) : next });
   };
+  const suffix = attribute ? unitSuffix(attribute) : {};
   return (
     <Flex align="center" gap={4}>
       <InputNumber
         aria-label="下限"
         placeholder="不限"
-        value={bounds.min ?? null}
+        value={shown(bounds.min)}
         {...(integer ? { precision: 0 } : {})}
+        {...suffix}
         onChange={(n) => set("min", n)}
       />
       <Typography.Text type="secondary">至</Typography.Text>
       <InputNumber
         aria-label="上限"
         placeholder="不限"
-        value={bounds.max ?? null}
+        value={shown(bounds.max)}
         {...(integer ? { precision: 0 } : {})}
+        {...suffix}
         onChange={(n) => set("max", n)}
       />
     </Flex>
@@ -193,7 +212,14 @@ function ValueEditor({ fieldData, operator, value, handleOnChange }: ValueEditor
   const op = operator as ConditionOp;
   if (op === "EXISTS") return null;
   if (op === "RANGE")
-    return <BoundsInput value={value} integer={attribute.type === "INTEGER"} onChange={handleOnChange} />;
+    return (
+      <BoundsInput
+        value={value}
+        integer={attribute.type === "INTEGER"}
+        attribute={attribute}
+        onChange={handleOnChange}
+      />
+    );
   if (op === "LENGTH") return <BoundsInput value={value} integer onChange={handleOnChange} />;
   if (op === "IN" || op === "NOT_IN")
     return <ManyInput attribute={attribute} value={value} onChange={handleOnChange} />;

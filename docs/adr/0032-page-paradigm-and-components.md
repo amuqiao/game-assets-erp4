@@ -37,8 +37,9 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `CardGrid` | `components/list/` | 卡片网格，共用选择与高亮 | 200 | antd |
 | `ColumnSetting` | `components/list/` | 列显隐 | 120 | antd |
 | `BatchBar` | `components/list/` | 底部批量栏 | 120 | antd |
-| `ReportView` | `components/report/` | 渲染 `ReportDocument`（`SECTION` 递归，`collapsed` 的节默认收起，`summary` 跟在节标题后；表头不折行、超宽横向滚动） | 200 | antd |
-| `ChartView` | `components/report/` | 渲染报告的 `CHART` 块：hook 负责 init / dispose、`setTheme`、ResizeObserver；图下方可展开数据表；懒加载，加载失败显式显示错误与 `summary`；tooltip 用 `renderMode: "richText"`（不拼 HTML，`note` 与 `name` 不会被当作标记）（用户 2026-12-03「按建议」） | 200 | echarts（按需引入，ADR-0004）、antd |
+| `ReportOverview` | `components/report/report-overview.tsx` | 报告概览（ADR-0023 §2）：结论块 + 圆点步骤条（antd `Steps` `progressDot`，每节标题与 `summary`，点一节回调）+「查看完整报告」 | 80 | antd |
+| `ReportView` | `components/report/` | 渲染 `ReportDocument`，并按顶层块分出结论与步骤（`reportParts`，概览与详情共用）；`ReportView` 画详情：结论 + 各步展开，顶部 antd `Anchor` 跳到各步（锚点条吸顶：横向 `Anchor` 会把高亮项滚回可见处，不吸顶时滚动被拉回；只滚动抽屉主体，不写浏览器历史，否则抽屉的返回与关闭会错位），可指定一开始定位的步（不存在的步显示错误）；`SECTION` 递归，步里 `collapsed` 的节默认收起，`summary` 跟在节标题后；表头不折行、超宽横向滚动 | 240 | antd |
+| `ChartView` | `components/report/` | 渲染报告的 `CHART` 块：hook 负责 init / dispose、`setTheme`、ResizeObserver；数直接标在图上（ADR-0023 §2 的标注规则），不附数据表；懒加载，加载失败显式显示错误与 `summary`；tooltip 用 `renderMode: "richText"`（不拼 HTML，`note` 与 `name` 不会被当作标记）（用户 2026-12-03「按建议」） | 200 | echarts（按需引入，ADR-0004）、antd |
 | `chartOption` | `components/report/chart-option.ts` | 纯函数：`CHART` 块 → ECharts option（同输入同输出，单元测试主测） | 250 | 无 |
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |
 | `JsonTree` | `components/content/` | 原件「结构」折叠树 | 200 | antd |
@@ -62,7 +63,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | 模板 | 结构 | 用于 |
 | --- | --- | --- |
 | 列表页 | `PageContainer`（标题 + 至多 1 主操作 + 可选页签，无面包屑）→ 主体：`Toolbar` → `FilterChips` → `ListTable` 或 `CardGrid` → `BatchBar` | 生产记录、定时生产、素材库、册、设置各页 |
-| 详情 | `DetailDrawer` 或整页路由（整页带面包屑）：头部（缩略图、名称、状态、短码、主操作）→ 平台信息紧凑表 → 分节 内容 / 关系 / 历史 | 件、Job、产品、定时任务、Job 类型 |
+| 详情 | `DetailDrawer` 或整页路由（整页带面包屑）：头部（缩略图、名称、状态、短码、主操作）→ 平台信息紧凑表 → 分节 内容 / 关系 / 历史；件详情的头部下是关键属性条，内容是原件、报告概览与收起的全部属性，报告详情从概览推入（ADR-0034 §8） | 件、Job、产品、定时任务、Job 类型 |
 | 编辑器 | `PageContainer` → 左主体 + 右选中项面板 | 册编辑（唯一） |
 | 卡片块页 | `PageContainer` → 各自独立加载的卡片块，空块折一行 | 首页、系统状态 |
 
@@ -72,7 +73,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 
 - 页头（含页签）固定在滚动区外；主体是唯一滚动区，工具栏与已选条件在主体里随内容滚动（Pro 范式，与 ERP3 最终裁定一致）。
 - 表头单元格 `position: sticky; top: 0`，不测量高度。
-- 禁止 antd `Table` 的 `scroll.x`、`scroll.y` 与 `sticky`：前者让 `.ant-table-content` 成为滚动盒，表头吸顶失效；后者把表头拆成第二张表、按测量对齐，会跳动错位。宽表由主体横向滚动。
+- 列表页（`ListTable`）禁止 antd `Table` 的 `scroll.x`、`scroll.y` 与 `sticky`（报告里的小表格不吸顶，可以用 `scroll.x` 让表头不折行，ADR-0023 §2）：前者让 `.ant-table-content` 成为滚动盒，表头吸顶失效；后者把表头拆成第二张表、按测量对齐，会跳动错位。宽表由主体横向滚动。
 
 ## 备选方案
 

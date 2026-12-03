@@ -155,7 +155,10 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       "候选 1",
       "候选 2",
     ]);
-    expect(report.blocks.at(-1)).toEqual({
+    for (const block of report.blocks.filter((b) => b.kind === "SECTION"))
+      expect(block).toMatchObject({ collapsed: true, summary: expect.any(String) });
+    // 结论在前：选择紧跟尺寸与颜色数；提示词与候选是收起的节，标题后一句结果。
+    expect(report.blocks[2]).toEqual({
       kind: "LIST",
       title: "选择",
       entries: [

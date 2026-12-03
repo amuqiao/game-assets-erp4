@@ -1,13 +1,14 @@
-// A report in the platform's fixed format (ADR-0023 §2, white-listed in ADR-0032 §2): `ReportDocument` blocks drawn
-// by fixed components — METRIC as a statistic (consecutive metrics share a row), TABLE as a small table, LIST as a
-// bulleted list, CHART as a lazily loaded ECharts figure, SECTION as a titled group of blocks (recursive; `collapsed`
-// ones start closed and open on a click of the title; `summary` follows the title even when closed, so a run of
-// closed sections reads as the report's outline). The game's data only; no layout comes with it.
+// 平台固定格式的报告（ADR-0023 §2，ADR-0032 §2 白名单）：METRIC 是统计数（连续几个并成一行），TABLE 是小表，LIST 是
+// 列表，CHART 是懒加载的 ECharts 图，SECTION 是带标题的一组块（可递归；`collapsed` 的默认收起，`summary` 跟在标题后）。
+// 两层由顶层块推出，不另设字段：顶层不收起的块是「结论」，顶层收起的 SECTION 是「步骤」。
+// - `ReportOverview`（概览，件详情里，见 report-overview.tsx）：结论 + 步骤条 +「查看完整报告」。
+// - `ReportView`（详情）：结论 + 各步展开，顶部锚点跳步，可指定一开始定位的步；步里再收起的节仍收起。
+// 只画游戏给的数据，不带布局。
 import type { components } from "@erp4/api-types";
-import { Alert, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
-import { lazy, type ReactNode, Suspense } from "react";
+import { Alert, Anchor, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
+import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { StatusTag } from "../status-tag.tsx";
-import type { ChartBlock } from "./chart-option.ts";
+import { type ChartBlock, chartHeight } from "./chart-option.ts";
 
 type ReportBlock = components["schemas"]["ReportBlock"];
 type Metric = Extract<ReportBlock, { kind: "METRIC" }>;
@@ -88,11 +89,14 @@ function SectionHeading({ block }: { readonly block: SectionBlock }) {
   );
 }
 
-/** A titled group; a `collapsed` one is a Collapse that starts closed and renders its blocks only once opened (GOV.UK「按需展示」). */
-function Section({ block }: { readonly block: SectionBlock }) {
+/**
+ * A titled group; a `collapsed` one is a Collapse that starts closed and renders its blocks only once opened (GOV.UK
+ * 「按需展示」). `open` draws a collapsed one open (a step in the detail).
+ */
+function Section({ block, open = false }: { readonly block: SectionBlock; readonly open?: boolean }) {
   const { token } = theme.useToken();
   const frame = { borderInlineStart: `2px solid ${token.colorBorderSecondary}`, paddingInlineStart: token.paddingSM };
-  if (block.collapsed === true)
+  if (block.collapsed === true && !open)
     return (
       <Collapse
         ghost
@@ -118,7 +122,7 @@ function Section({ block }: { readonly block: SectionBlock }) {
 }
 
 /** Blocks in order; runs of METRIC blocks are grouped into one row. */
-function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
+export function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
   const { token } = theme.useToken();
   const out: ReactNode[] = [];
   let metrics: Metric[] = [];
@@ -148,7 +152,8 @@ function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
       );
     else if (block.kind === "CHART")
       out.push(
-        <Suspense key={key} fallback={<Spin />}>
+        // 占位与图同高：图晚到时不把后面的内容（和已定位的步）往下推。
+        <Suspense key={key} fallback={<Spin style={{ display: "block", height: chartHeight(block) }} />}>
           <ChartView block={block} />
         </Suspense>,
       );
@@ -162,7 +167,74 @@ function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
   );
 }
 
-export function ReportView({ document }: { readonly document: components["schemas"]["ReportDocument"] }) {
-  if (document.blocks.length === 0) return <Typography.Text type="secondary">报告是空的</Typography.Text>;
-  return <Blocks blocks={document.blocks} />;
+type ReportDocument = components["schemas"]["ReportDocument"];
+
+const isStep = (block: ReportBlock): block is SectionBlock => block.kind === "SECTION" && block.collapsed === true;
+
+/** 顶层块分成结论（不收起的块，按原顺序）与步骤（收起的 SECTION，按原顺序，从 1 数）。 */
+export function reportParts(document: ReportDocument): {
+  readonly head: readonly ReportBlock[];
+  readonly steps: readonly SectionBlock[];
+} {
+  return { head: document.blocks.filter((block) => !isStep(block)), steps: document.blocks.filter(isStep) };
+}
+
+export const empty = <Typography.Text type="secondary">报告是空的</Typography.Text>;
+
+/** 吸顶锚点条的高度：定位到某一步时让出它，步骤标题不被盖住。 */
+const ANCHOR_BAR = 56;
+
+/** 第一个可滚动的祖先（抽屉主体），没有就是窗口：锚点导航跟着它滚。 */
+function scrollParent(element: HTMLElement | null): HTMLElement | Window {
+  for (let node = element?.parentElement ?? null; node !== null; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+  }
+  return window;
+}
+
+/** 详情：结论 + 各步展开；顶部锚点跳到各步；`focus`（从 1 数）给出时一打开就定位到那一步。 */
+export function ReportView({ document, focus }: { readonly document: ReportDocument; readonly focus?: number }) {
+  const { token } = theme.useToken();
+  const { head, steps } = reportParts(document);
+  const prefix = `report-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const box = useRef<HTMLDivElement>(null);
+  const [stick, setStick] = useState(0);
+  const idOf = (n: number) => `${prefix}-step-${n}`;
+  const link = (n: number, title: string) => ({ key: idOf(n), href: `#${idOf(n)}`, title });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 只在打开时定位一次
+  useEffect(() => {
+    // 滚动容器（抽屉主体）有上内边距时吸在可视区最上沿，不让内容从条上方露出。
+    const parent = scrollParent(box.current);
+    if (parent instanceof HTMLElement) setStick(-Number.parseFloat(getComputedStyle(parent).paddingTop));
+    if (focus !== undefined) window.document.getElementById(idOf(focus))?.scrollIntoView?.({ block: "start" });
+  }, []);
+  if (document.blocks.length === 0) return empty;
+  // 定位到不存在的步是坏链接：直接说明，不夹到边界（ADR-0034 §4）。
+  if (focus !== undefined && focus > steps.length)
+    return <Alert type="error" showIcon title={`报告没有第 ${focus} 步（共 ${steps.length} 步）`} />;
+  return (
+    <Flex ref={box} vertical gap="middle">
+      {steps.length < 2 ? null : (
+        // 锚点条吸顶：横向 Anchor 会把高亮项滚回可见处，不吸顶时每次滚动都被拉回锚点条。
+        <div style={{ position: "sticky", top: stick, zIndex: 1, background: token.colorBgContainer }}>
+          <Anchor
+            direction="horizontal"
+            affix={false}
+            targetOffset={ANCHOR_BAR}
+            getContainer={() => scrollParent(box.current)}
+            // 只滚动、不改网址的 hash（网址由路由管）。
+            onClick={(event) => event.preventDefault()}
+            items={steps.map((step, index) => link(index + 1, step.title))}
+          />
+        </div>
+      )}
+      {head.length === 0 ? null : <Blocks blocks={head} />}
+      {steps.map((step, index) => (
+        <div key={idOf(index + 1)} id={idOf(index + 1)} style={{ scrollMarginTop: ANCHOR_BAR }}>
+          <Section block={step} open />
+        </div>
+      ))}
+    </Flex>
+  );
 }

@@ -1,6 +1,6 @@
-// 出关报告（B2-0010 §5）分三层：结论常显；出关链路一节一步（① 准入 → ⑦ 出件）默认收起，标题后跟这一步的结果，
-// 收起时就是提纲；展开后是输入、做法、关键图与小表；查值用的大表再收一层。没发生的步写明原因、不省略节。
-// 报告不写耗时、只写工作量，同输入同字节。
+// 出关报告（B2-0010 §5，ADR-0023 §2）：结论常显；出关链路一节一步（① 准入 → ⑦ 出件）是顶层收起的节，标题后跟这一步
+// 的结果——件详情里排成步骤条（概览），报告详情里逐步展开；每步先输入与做法，再一张直接标注的图，再小表；查值用的
+// 大表在步里再收一层。一数一处：同一组数据只出现一次。没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
@@ -16,11 +16,11 @@ import {
   type Ranked,
   usableMeasurements,
 } from "./pick.ts";
-import { bulletChart, climbChart, ladderChart, pickChart, placementChart } from "./report-charts.ts";
+import { climbChart, ladderChart, placementChart } from "./report-charts.ts";
 import {
+  boundaryRate,
   classifiedTable,
   detailsTable,
-  exactRate,
   flow,
   interval,
   lossText,
@@ -99,7 +99,14 @@ export function stopLine(stop: StopReason): string {
 
 // ─── 结论 ───
 
-function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
+/** 读法：三种对局各多少局、各管什么，难度模型是什么样的玩家（第一次看报告的人先读这一行）。 */
+function readingGuide(config: EffectiveConfig): string {
+  const m = config.difficulty_model;
+  const quick = m.games.sequential ? `至多 ${m.games.quick} 局` : `${m.games.quick} 局`;
+  return `读法：快测（${quick}）在加难时估胜率、决定每步接不接受 → 加测（${m.games.extra} 局）在到达目标点时确认 → 精测（${m.games.precise} 局）判定档位。难度按「${m.title}」（前瞻 ${m.player.depth} 步）的胜率定档`;
+}
+
+function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts, config: EffectiveConfig): ReportBlock {
   const r = a.resolved;
   const readings = chosen.measurement.readings;
   const l2 = readings.l2.wins / readings.l2.games;
@@ -124,9 +131,9 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBloc
       ],
       rows: [
         {
-          metric: `${d.title}胜率（${d.model} v${d.version}）`,
+          metric: `${d.title}胜率`,
           requirement: `${d.tier} 档 ${percent(lo)}–${percent(hi)}（含端点）`,
-          measured: exactRate(readings.l2),
+          measured: boundaryRate(readings.l2, d.interval),
           verdict: direction,
         },
         {
@@ -152,7 +159,7 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBloc
         },
       ],
     },
-    bulletChart({ tier: d.tier, interval: d.interval }, l2),
+    { kind: "LIST", entries: [readingGuide(config)] },
   ]);
 }
 
@@ -287,7 +294,7 @@ function baseSection(chosen: Ranked, facts: LevelFacts, candidateSeed: string, r
       { label: "候选", value: `候选 ${nth(b.index)}` },
       { label: "排序名次", value: rank + 1 },
       { label: "候选子流种子", value: candidateSeed },
-      { label: "排布", value: `${b.layout} · ${LAYOUTS.get(b.layout).title}` },
+      { label: "排布", value: LAYOUTS.get(b.layout).title },
       { label: "交出的起点", value: `第 ${nth(b.start)} 个（共 ${b.starts} 个起点）` },
       { label: "交出起点的底稿快测胜率", value: baseRate },
       { label: "底稿性质", value: `必然有解（有获胜见证），沿见证盲发 ${facts.base_blind} 步` },
@@ -296,6 +303,14 @@ function baseSection(chosen: Ranked, facts: LevelFacts, candidateSeed: string, r
 }
 
 // ─── ③ 摆机制 ───
+
+/** 一个机制的参数：冰冻窗口、隧道长度或双车同伴。 */
+function mechanismParam(i: NonNullable<BuiltRecord["mechanisms"]>["items"][number]): string {
+  if (i.window !== null) return `冰冻窗口 ${i.window}`;
+  if (i.length !== null) return `隧道长度 ${i.length}`;
+  if (i.mate !== null) return `同伴车 ${i.mate.car}（第 ${nth(i.mate.col)} 列第 ${nth(i.mate.pos)} 辆）`;
+  return "—";
+}
 
 function mechanismSection(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
   const m = chosen.build.mechanisms;
@@ -312,53 +327,32 @@ function mechanismSection(chosen: Ranked, a: Admission, facts: LevelFacts): Repo
     ),
     {
       kind: "TABLE",
-      title: "各机制分到与摆上（双车按对计）",
+      title: "各机制（双车按对计）",
       columns: [
         { key: "kind", label: "机制" },
         { key: "wanted", label: "分到" },
         { key: "placed", label: "摆上" },
+        { key: "at", label: "开局位置（载车）" },
+        { key: "param", label: "参数" },
         { key: "reason", label: "摆不上的原因" },
       ],
-      rows: m.kinds.map((k) => ({
-        kind: MECH_TITLE[k.kind],
-        wanted: k.wanted,
-        placed: k.placed,
-        reason: k.reason ?? "—",
-      })),
+      rows: m.kinds.map((k) => {
+        const items = m.items.filter((i) => i.kind === k.kind);
+        return {
+          kind: MECH_TITLE[k.kind],
+          wanted: k.wanted,
+          placed: k.placed,
+          at:
+            items.length === 0
+              ? "—"
+              : items.map((i) => `第 ${nth(i.col)} 列第 ${nth(i.pos)} 辆（载车 ${i.car}）`).join("；"),
+          param: items.length === 0 ? "—" : items.map(mechanismParam).join("；"),
+          reason: k.reason ?? "—",
+        };
+      }),
     },
   ];
-  if (m.items.length > 0)
-    blocks.push(
-      placementChart(m, facts.columns),
-      section(
-        "逐个机制（载车、开局位置与参数）",
-        [
-          {
-            kind: "TABLE",
-            columns: [
-              { key: "kind", label: "机制" },
-              { key: "car", label: "载车" },
-              { key: "at", label: "开局位置" },
-              { key: "param", label: "参数" },
-            ],
-            rows: m.items.map((i) => ({
-              kind: MECH_TITLE[i.kind],
-              car: i.car,
-              at: `第 ${nth(i.col)} 列第 ${nth(i.pos)} 辆`,
-              param:
-                i.window !== null
-                  ? `冰冻窗口 ${i.window}`
-                  : i.length !== null
-                    ? `隧道长度 ${i.length}`
-                    : i.mate !== null
-                      ? `同伴车 ${i.mate.car}（第 ${nth(i.mate.col)} 列第 ${nth(i.mate.pos)} 辆）`
-                      : "—",
-            })),
-          },
-        ],
-        true,
-      ),
-    );
+  if (m.items.length > 0) blocks.splice(1, 0, placementChart(m, facts.columns));
   return step("③ 摆机制", `分到 ${m.kinds.reduce((n, k) => n + k.wanted, 0)} 个，摆上 ${placed} 个`, blocks);
 }
 
@@ -429,7 +423,6 @@ function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportB
         "评估统计",
         [
           detailsTable([
-            { label: "搜索目标点", value: percent(a.target) },
             { label: "评估次数", value: b.evaluations },
             { label: "接受的操作数（含各起点基础关以外）", value: steps.length },
             {
@@ -471,27 +464,47 @@ function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportB
 
 // ─── ⑤ 精测 ───
 
-function preciseSection(chosen: Ranked, facts: LevelFacts, a: Admission): ReportBlock {
+function preciseSection(chosen: Ranked, a: Admission): ReportBlock {
   const m: MeasuredRecord = chosen.measurement;
   const r = m.readings;
+  const d = a.resolved.difficulty;
   const v = (value: number | null | undefined) => (value === null || value === undefined ? "未知" : value);
   const probability = (value: number | null | undefined) => (value == null ? "未知" : percent(value));
   const stepError = l2StepError(r.l2.wins / r.l2.games, r.decisions);
   const proof = m.dock_proof;
-  const dock =
-    r.dock_pressure !== null
-      ? `最少需 ${r.dock_pressure} 位，余 ${DOCKS - r.dock_pressure} 位（共 ${DOCKS} 位）`
-      : proof?.status === "FEASIBLE"
-        ? `单点证明：${proof.docks} 位车位可解（求解 ${proof.nodes} 节点），最少所需车位数未知`
-        : "无法确认";
-  return step("⑤ 精测", `精测胜率 ${percent(r.l2.wins / r.l2.games)}；求解类读数${m.exact ? "齐全" : "有未知项"}`, [
+  // 胜率见图与结论、车位余量见结论、规模见属性：这里只放别处没有的（一数一处）。
+  const rows: { group: string; reading: string; value: string | number }[] = [
+    { group: "模拟", reading: "每步失误率", value: stepError === null ? "未知" : percent(stepError) },
+    { group: "模拟", reading: "随机胜率的算法", value: r.p_rand_exact ? "全枚举" : "蒙特卡洛估计" },
+    { group: "错误成本", reading: "致命率", value: probability(r.fatal_share) },
+    {
+      group: "错误成本",
+      reading: "陷阱深度（中位 / 最大）",
+      value:
+        r.trap_depth !== null ? `${r.trap_depth} / ${r.trap_depth_max}` : r.fatal_share === 0 ? "没有致命发车" : "未知",
+    },
+    { group: "结构", reading: "关键步数", value: v(r.critical) },
+    { group: "结构", reading: "决策点数", value: v(r.decisions) },
+    {
+      group: "深测",
+      reading: "信息代价（L3ᶠ − L3）",
+      value:
+        m.deep === null
+          ? "未深测"
+          : `${round((m.deep.l3_full.wins / m.deep.l3_full.games - m.deep.l3.wins / m.deep.l3.games) * 100)} 个百分点`,
+    },
+    ...(r.dock_pressure === null && proof?.status === "FEASIBLE"
+      ? [{ group: "车位", reading: "单点证明", value: `${proof.docks} 位车位可解（求解 ${proof.nodes} 节点）` }]
+      : []),
+  ];
+  return step("⑤ 精测", `精测 ${r.l2.games} 局；求解类读数${m.exact ? "齐全" : "有未知项"}`, [
     flow(
-      `选中候选 ${nth(chosen.build.index)} 的关卡与难度模型 ${a.resolved.difficulty.model} v${a.resolved.difficulty.version}`,
+      `选中候选 ${nth(chosen.build.index)} 的关卡，难度模型「${d.title}」`,
       `换一批子流跑 ${r.l2.games} 局精测，另算车位余量、模拟与结构读数`,
     ),
-    ladderChart(m, { tier: a.resolved.difficulty.tier, interval: a.resolved.difficulty.interval }),
+    ladderChart(m, { tier: d.tier, interval: d.interval }),
     section(
-      "全部读数",
+      "其他读数",
       [
         {
           kind: "TABLE",
@@ -500,44 +513,7 @@ function preciseSection(chosen: Ranked, facts: LevelFacts, a: Admission): Report
             { key: "reading", label: "读数" },
             { key: "value", label: "值" },
           ],
-          rows: [
-            { group: "精测", reading: "L2 胜率", value: rate(r.l2) },
-            { group: "精测", reading: "车位余量", value: dock },
-            { group: "精测", reading: "求解类读数全部已知", value: m.exact ? "是" : "否" },
-            { group: "模拟", reading: "L1 胜率", value: rate(r.l1) },
-            { group: "模拟", reading: "L3 胜率", value: m.deep === null ? "未深测" : rate(m.deep.l3) },
-            {
-              group: "模拟",
-              reading: "信息代价",
-              value:
-                m.deep === null
-                  ? "未深测"
-                  : `${round((m.deep.l3_full.wins / m.deep.l3_full.games - m.deep.l3.wins / m.deep.l3.games) * 100)} 个百分点`,
-            },
-            { group: "模拟", reading: "每步失误率", value: stepError === null ? "未知" : percent(stepError) },
-            { group: "模拟", reading: "可见贪心胜率", value: probability(r.p_greedy) },
-            {
-              group: "模拟",
-              reading: "随机胜率",
-              value: `${percent(r.p_rand)}（${r.p_rand_exact ? "全枚举" : "蒙特卡洛估计"}）`,
-            },
-            { group: "错误成本", reading: "致命率", value: probability(r.fatal_share) },
-            {
-              group: "错误成本",
-              reading: "陷阱深度（中位 / 最大）",
-              value:
-                r.trap_depth !== null
-                  ? `${r.trap_depth} / ${r.trap_depth_max}`
-                  : r.fatal_share === 0
-                    ? "没有致命发车"
-                    : "未知",
-            },
-            { group: "结构", reading: "关键步数", value: v(r.critical) },
-            { group: "结构", reading: "决策点数", value: v(r.decisions) },
-            { group: "规模", reading: "车数 / 步数", value: `${facts.cars} / ${facts.steps}` },
-            { group: "规模", reading: "颜色数", value: facts.colors },
-            { group: "规模", reading: "座位上下限", value: `${facts.min_seats}–${facts.max_seats}` },
-          ],
+          rows,
         },
       ],
       true,
@@ -598,8 +574,8 @@ function candidateTables(record: MakeRecord, chosen: Ranked): readonly [TableBlo
     title: "候选：精测与排序",
     columns: [
       { key: "index", label: "候选" },
+      { key: "quick", label: "快档胜率" },
       { key: "precise", label: "精测胜率" },
-      { key: "exact", label: "求解读数" },
       { key: "violations", label: "违反约束" },
       { key: "loss", label: "精测损失" },
       { key: "hit", label: "命中" },
@@ -619,6 +595,7 @@ function preciseRow(record: MakeRecord, b: BuildRecord, chosen: Ranked, rankOf: 
     : [];
   return {
     index: nth(b.index),
+    quick: isBuilt(b) ? rate(b.quick) : "—",
     precise:
       m === undefined
         ? "未精测"
@@ -627,7 +604,6 @@ function preciseRow(record: MakeRecord, b: BuildRecord, chosen: Ranked, rankOf: 
           : m.status === "BUDGET_EXHAUSTED"
             ? "预算用完"
             : "未找到获胜解",
-    exact: m?.readings == null ? "—" : m.exact ? "齐全" : "部分未知",
     violations: !isBuilt(b) ? "—" : violations.length === 0 ? "否" : violations.join("；"),
     loss: ranked === undefined ? "未参加排序" : lossText(ranked.r.precise.loss),
     hit: ranked === undefined ? "—" : ranked.r.hit ? "是" : "否",
@@ -638,7 +614,6 @@ function preciseRow(record: MakeRecord, b: BuildRecord, chosen: Ranked, rankOf: 
 
 function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBlock {
   const a = record.admission;
-  const d = a.resolved.difficulty;
   const usable = usableMeasurements(record.measurements, a.resolved);
   const [search, precise] = candidateTables(record, chosen);
   const blocks: ReportBlock[] = [
@@ -646,7 +621,6 @@ function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBl
       `${record.builds.length} 个已尝试候选的精测结果，目标产出数 ${record.requestedCount}`,
       "复核硬约束，按档位区间判命中，再按（命中优先、精测损失小优先、序号小优先）排序取前几名",
     ),
-    ...(record.ranked.length > 1 ? [pickChart(record.ranked, chosen, { tier: d.tier, interval: d.interval })] : []),
     precise,
     {
       kind: "LIST",
@@ -658,8 +632,8 @@ function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBl
           ? []
           : [
               record.builds.length === 1
-                ? "只有 1 个候选，不挑选，不出图"
-                : `已尝试 ${record.builds.length} 个候选，但只有 1 个有可用精测读数，不挑选，不出图`,
+                ? "只有 1 个候选，不挑选"
+                : `已尝试 ${record.builds.length} 个候选，但只有 1 个有可用精测读数，不挑选`,
             ]),
       ],
     },
@@ -775,15 +749,6 @@ function outputSection(record: MakeRecord, facts: LevelFacts): ReportBlock {
       flow("选中候选与全部候选的工作量", "落成关卡件，附属性与本报告"),
       detailsTable(
         [
-          { label: "车数", value: facts.cars },
-          { label: "步数", value: facts.steps },
-          { label: "列数", value: facts.columns },
-          { label: "机制个数（双车按对计）", value: facts.mech_total },
-        ],
-        "成品",
-      ),
-      detailsTable(
-        [
           { label: "评估次数", value: evaluations },
           { label: "快测局数", value: quickGames },
           { label: "加测次数", value: extraTests },
@@ -812,12 +777,12 @@ export function levelReport(
 ): ReportDocument {
   return {
     blocks: [
-      conclusion(chosen, record.admission, facts),
+      conclusion(chosen, record.admission, facts, record.config),
       admissionSection(record),
       baseSection(chosen, facts, candidateSeed, rank),
       mechanismSection(chosen, record.admission, facts),
       climbSection(chosen, record.admission, record.config.difficulty_model.games.extra),
-      preciseSection(chosen, facts, record.admission),
+      preciseSection(chosen, record.admission),
       pickSection(record, chosen, rank),
       outputSection(record, facts),
     ],

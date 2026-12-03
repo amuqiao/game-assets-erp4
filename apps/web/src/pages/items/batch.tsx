@@ -24,6 +24,7 @@ import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
 import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/batch-bar.tsx";
 import type { Selection } from "../../components/list/use-selection.ts";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
+import { isRatio } from "../../lib/attribute-number.ts";
 import { type CsvValue, downloadText, toCsv } from "../../lib/csv.ts";
 import { formatAbsolute } from "../../lib/format.ts";
 import { ExportDialog } from "./export-dialog.tsx";
@@ -118,7 +119,9 @@ export function attributeSheet(rows: readonly ItemRow[], product: Product, ladde
       "名称",
       "id",
       "档位",
-      ...attributes.map((a) => (a.unit === null ? a.title : `${a.title}（${a.unit}）`)),
+      ...attributes.map((a) =>
+        a.unit === null ? a.title : isRatio(a) ? `${a.title}（0–1）` : `${a.title}（${a.unit}）`,
+      ),
       "创建时间",
     ],
     ...rows.map((row) => [

@@ -1,6 +1,7 @@
-// CHART 块与折叠的 SECTION（ADR-0023 §2）：jsdom 下 SVG 渲染器给固定宽高，断言 aria-label 与图形存在；tooltip 等交互不在此测。
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+// 报告的 CHART 块、概览与详情（ADR-0023 §2）：jsdom 下 SVG 渲染器给固定宽高，断言 aria-label 与图形存在；tooltip 等交互不在此测。
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { ReportOverview } from "../src/components/report/report-overview.tsx";
 import { ReportView } from "../src/components/report/report-view.tsx";
 
 type Doc = Parameters<typeof ReportView>[0]["document"];
@@ -30,44 +31,85 @@ beforeAll(() => {
 });
 afterEach(() => document.body.replaceChildren());
 
-test("a CHART block renders an SVG figure described by its summary, with a data table to open", async () => {
+test("a CHART block renders an SVG figure described by its summary, with its values on the figure and no data table", async () => {
   render(<ReportView document={{ blocks: [chart] } as unknown as Doc} />);
   const figure = await screen.findByLabelText(/胜率随步数从两成升到九成/);
   expect(figure.querySelector("svg")).not.toBeNull();
   expect(figure.querySelectorAll("svg path").length).toBeGreaterThan(0);
-  expect(screen.queryByText("终点")).toBeNull();
-  fireEvent.click(screen.getByText("数据表"));
-  expect(await screen.findByText("终点")).toBeTruthy();
-  expect(screen.getByText("90%")).toBeTruthy();
+  // 折线末端直接标末值，不靠悬停；图下不再附数据表。
+  await waitFor(() => expect(figure.textContent).toContain("90%"));
+  expect(screen.queryByText("数据表")).toBeNull();
 });
 
-test("a collapsed SECTION starts closed and opens on a click of its title", () => {
-  const document_ = {
-    blocks: [
-      { kind: "SECTION", title: "逐步表", collapsed: true, blocks: [{ kind: "LIST", entries: ["第一步"] }] },
-      { kind: "SECTION", title: "结论", blocks: [{ kind: "LIST", entries: ["过关"] }] },
-    ],
-  } as unknown as Doc;
-  render(<ReportView document={document_} />);
-  expect(screen.getByText("过关")).toBeTruthy();
-  expect(screen.queryByText("第一步")).toBeNull();
-  fireEvent.click(screen.getByText("逐步表"));
-  expect(screen.getByText("第一步")).toBeTruthy();
+const steps = {
+  blocks: [
+    { kind: "TABLE", title: "结论", columns: [{ key: "a", label: "判定" }], rows: [{ a: "命中" }] },
+    {
+      kind: "SECTION",
+      title: "① 准入",
+      summary: "合并到 13 色",
+      collapsed: true,
+      blocks: [
+        { kind: "LIST", entries: ["准入做法"] },
+        { kind: "SECTION", title: "全部准入参数", collapsed: true, blocks: [{ kind: "LIST", entries: ["根种子 1"] }] },
+      ],
+    },
+    {
+      kind: "SECTION",
+      title: "② 加难",
+      summary: "评估 113 次",
+      collapsed: true,
+      blocks: [{ kind: "LIST", entries: ["加难做法"] }],
+    },
+  ],
+} as unknown as Doc;
+
+test("the overview is the conclusion and the steps' titles and results; a step or 查看完整报告 calls back", () => {
+  const onStep = vi.fn();
+  const onAll = vi.fn();
+  render(<ReportOverview document={steps} onStep={onStep} onAll={onAll} />);
+  expect(screen.getByText("命中")).toBeTruthy();
+  expect(screen.getByText("① 准入")).toBeTruthy();
+  expect(screen.getByText("评估 113 次")).toBeTruthy();
+  expect(screen.queryByText("准入做法")).toBeNull();
+  fireEvent.click(screen.getByText("② 加难"));
+  expect(onStep).toHaveBeenCalledWith(2);
+  fireEvent.click(screen.getByRole("button", { name: "查看完整报告" }));
+  expect(onAll).toHaveBeenCalledOnce();
 });
 
-test("a SECTION's summary shows next to its title while the section is still closed", () => {
-  const document_ = {
-    blocks: [
-      {
-        kind: "SECTION",
-        title: "④ 加难",
-        summary: "评估 113 次，接受 93 步",
-        collapsed: true,
-        blocks: [{ kind: "LIST", entries: ["明细"] }],
-      },
-    ],
-  } as unknown as Doc;
-  render(<ReportView document={document_} />);
-  expect(screen.getByText("评估 113 次，接受 93 步")).toBeTruthy();
-  expect(screen.queryByText("明细")).toBeNull();
+test("a report without folded top-level sections is its own overview, with no 查看完整报告", () => {
+  render(
+    <ReportOverview
+      document={{ blocks: [{ kind: "LIST", entries: ["全文"] }] } as unknown as Doc}
+      onStep={vi.fn()}
+      onAll={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("全文")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "查看完整报告" })).toBeNull();
+});
+
+test("the detail opens every step; a section folded inside a step stays closed until clicked", () => {
+  render(<ReportView document={steps} />);
+  expect(screen.getByText("准入做法")).toBeTruthy();
+  expect(screen.getByText("加难做法")).toBeTruthy();
+  expect(screen.getByText("评估 113 次")).toBeTruthy();
+  expect(screen.queryByText("根种子 1")).toBeNull();
+  fireEvent.click(screen.getByText("全部准入参数"));
+  expect(screen.getByText("根种子 1")).toBeTruthy();
+});
+
+test("the detail's step links scroll without writing the browser history", () => {
+  render(<ReportView document={steps} />);
+  const before = window.history.length;
+  const href = window.location.href;
+  fireEvent.click(screen.getAllByRole("link", { name: "② 加难" })[0] as HTMLElement);
+  expect(window.history.length).toBe(before);
+  expect(window.location.href).toBe(href);
+});
+
+test("a step past the report's end is an error, not the nearest step", () => {
+  render(<ReportView document={steps} focus={5} />);
+  expect(screen.getByText("报告没有第 5 步（共 2 步）")).toBeTruthy();
 });

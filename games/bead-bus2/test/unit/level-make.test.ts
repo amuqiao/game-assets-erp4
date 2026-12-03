@@ -478,7 +478,7 @@ describe("orchestration", () => {
       "verdict",
     ]);
     expect(comparison?.rows.map((row: { metric: string }) => row.metric)).toEqual([
-      "L2 普通玩家胜率（l2 v1）",
+      "L2 普通玩家胜率",
       "车位余量",
       "盲发步数（沿见证）",
     ]);
@@ -942,32 +942,23 @@ describe("hits come only from measurements", () => {
     expect(JSON.stringify(blocks)).not.toMatch(/耗时|毫秒/);
   });
 
-  test("every chart passes the SDK report schema; the charts are the bullet, climb, ladder and pick charts", async () => {
+  test("every chart passes the SDK report schema; only the climb and ladder charts remain (one number, one place)", async () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 3 }, cat);
     expect(ReportDocumentSchema.safeParse(reportOf(run.output)).success).toBe(true);
     expect(reportProblems(run.output.items[0]?.report?.bytes ?? new Uint8Array())).toEqual([]);
     const charts = chartsOf(run.output);
-    expect(charts.map((chart) => chart.title)).toEqual([
-      "精测胜率与档位区间",
-      "加难过程的快测胜率",
-      "不同水平玩家的胜率",
-      "各候选的精测胜率",
-    ]);
+    expect(charts.map((chart) => chart.title)).toEqual(["加难过程的快测胜率", "不同水平玩家的胜率"]);
     for (const chart of charts) {
       expect(chart.summary.length).toBeGreaterThan(0);
       expect(ReportBlockSchema.safeParse(chart).success, chart.title).toBe(true);
     }
-    const [bullet, climb, ladder, pick] = charts;
-    expect(bullet?.summary).toMatch(/^精测 [\d.]+%，(落在|低于|高于) \w+ 区间 [\d.]+–[\d.]+%/);
-    expect(bullet?.x.scale).toBe("PERCENT");
-    expect(bullet?.series).toHaveLength(1);
+    const [climb, ladder] = charts;
     expect(climb?.series[0]).toMatchObject({ name: "接受的步（快测）", mark: "LINE" });
     expect(climb?.x.scale).toBe("NUMBER");
-    expect(ladder?.x.categories).toEqual(expect.arrayContaining(["随机", "L1（前瞻 1 步）", "L2（前瞻 2 步）"]));
-    expect(pick?.y.scale).toBe("CATEGORY");
-    expect(pick?.series.find((series: { emphasis?: string }) => series.emphasis === "HIGHLIGHT").points).toHaveLength(
-      1,
-    );
+    expect(ladder?.x.categories).toEqual(expect.arrayContaining(["随机", "L1（前瞻 1 步）", "L2（档位依据）"]));
+    // 精测胜率只在结论里写一次：⑤ 的标题结果与 ⑥ 的停止原因之外，步骤标题不再重复它。
+    const outline = reportOf(run.output).blocks.map((block: { summary?: string }) => block.summary ?? "");
+    expect(outline.filter((summary: string) => /精测胜率/.test(summary))).toEqual([]);
   });
 
   test("the report bytes are identical for the same input", async () => {
@@ -984,8 +975,7 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(JSON.stringify(sectionOf(run.output, "③ 摆机制"))).toContain("本规格不放机制");
     expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("机制在开局车队里的位置");
-    expect(JSON.stringify(sectionOf(run.output, "⑥ 挑选"))).toContain("只有 1 个候选，不挑选，不出图");
-    expect(chartsOf(run.output).map((chart) => chart.title)).not.toContain("各候选的精测胜率");
+    expect(JSON.stringify(sectionOf(run.output, "⑥ 挑选"))).toContain("只有 1 个候选，不挑选");
   });
 
   test("a mechanism spec gets the placement chart: both cars of a pair by column and depth", async () => {
@@ -1010,7 +1000,7 @@ describe("hits come only from measurements", () => {
     const acceptance = sectionOf(run.output, "结论");
     expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 无机制 · 命中`);
     expect(acceptance[0]?.rows[0]).toMatchObject({
-      metric: "L2 普通玩家胜率（l2 v1）",
+      metric: "L2 普通玩家胜率",
       verdict: "命中区间",
     });
     expect(JSON.stringify(acceptance)).not.toContain("偏易");
@@ -1117,7 +1107,7 @@ describe("hits come only from measurements", () => {
     const acceptance = sectionOf(run.output, "结论");
     expect(acceptance[0]?.title).toBe("轻松 · easy · 无机制 · 未命中 · 偏难");
     const l2 = acceptance[0]?.rows[0];
-    expect(l2).toMatchObject({ metric: "L2 普通玩家胜率（l2 v1）", verdict: "偏难" });
+    expect(l2).toMatchObject({ metric: "L2 普通玩家胜率", verdict: "偏难" });
     expect(l2.measured).toContain("0%");
     expect(l2.measured).toContain("512");
   });
@@ -1160,7 +1150,7 @@ describe("hits come only from measurements", () => {
     });
     const diagnostics = sectionOf(run.output, "⑥ 挑选");
     expect(diagnostics.find((block) => block.title === "候选：精测与排序")?.rows).toContainEqual(
-      expect.objectContaining({ chosen: "是", exact: "齐全" }),
+      expect.objectContaining({ chosen: "是", quick: expect.stringMatching(/%（胜 \d+ \/ \d+ 局）$/) }),
     );
     expect(diagnostics.find((block) => block.title === "选中理由与停止原因")?.entries[1]).toMatch(
       /^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/,

@@ -6,6 +6,7 @@ import {
   chartHeight,
   chartOption,
   formatCoordinate,
+  LABELED_POINTS,
 } from "../src/components/report/chart-option.ts";
 
 const colors: ChartColors = { categories: ["#c0", "#c1", "#c2"], muted: "#grey", highlight: "#hi" };
@@ -118,4 +119,46 @@ test("a category y axis sizes the chart by its categories, never taller than a v
   expect(chartHeight(categories(1))).toBeLessThan(chartHeight(categories(4)));
   expect(chartHeight(categories(4))).toBeLessThanOrEqual(full);
   expect(chartHeight(categories(40))).toBe(full);
+});
+
+type LabeledSeries = { label: { show: boolean; position?: string }; data: { text: string }[]; endLabel?: unknown };
+const seriesOf = (option: object) => (option as { series: LabeledSeries[] }).series;
+
+test("values sit on the figure: bars show theirs, a line its last value, muted points none (ADR-0023 §2)", () => {
+  const option = chartOption(chart(), colors);
+  const [line, muted, chosen] = seriesOf(option);
+  expect(line?.endLabel).toMatchObject({ show: true, formatter: "候选 90%" });
+  expect(muted?.label.show).toBe(false);
+  expect(chosen?.label.show).toBe(true);
+  // 多序列的点标序列名，单序列标值。
+  expect(chosen?.data[0]?.text).toBe("选中");
+  const bars = chart({
+    x: { title: "玩家", scale: "CATEGORY", categories: ["随机", "L2"] },
+    series: [
+      {
+        name: "胜率",
+        mark: "BAR",
+        points: [
+          { x: "随机", y: 0.09 },
+          { x: "L2", y: 0.582 },
+        ],
+      },
+    ],
+  });
+  const [bar] = seriesOf(chartOption(bars, colors));
+  expect(bar?.label).toMatchObject({ show: true, position: "top" });
+  expect(bar?.data.map((d) => d.text)).toEqual(["9%", "58.2%"]);
+});
+
+test("points beyond the labeled limit are left to the bands, rules and hover", () => {
+  const many = chart({
+    series: [
+      {
+        name: "加测",
+        mark: "POINT",
+        points: Array.from({ length: LABELED_POINTS + 1 }, (_, i) => ({ x: i, y: 0.5 })),
+      },
+    ],
+  });
+  expect(seriesOf(chartOption(many, colors))[0]?.label.show).toBe(false);
 });

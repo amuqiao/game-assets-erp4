@@ -5,7 +5,7 @@
 // declaration order, booleans as 是 / 否, lists item by item.
 import type { components } from "@erp4/api-types";
 import { Flex, Typography } from "antd";
-import { formatNumber } from "../../lib/format.ts";
+import { attributeNumber } from "../../lib/attribute-number.ts";
 import type { ListColumn } from "../list-table.tsx";
 import { StatusTag } from "../status-tag.tsx";
 
@@ -30,10 +30,7 @@ function ScalarValue({
     return <StatusTag tone={{ kind: "enum", index: Math.max(index, 0) }}>{title}</StatusTag>;
   }
   if (typeof value === "boolean") return <>{value ? "是" : "否"}</>;
-  if (typeof value === "number" && NUMERIC.has(type)) {
-    const text = formatNumber(value, type === "DECIMAL");
-    return <>{attribute.unit === null ? text : `${text} ${attribute.unit}`}</>;
-  }
+  if (typeof value === "number" && NUMERIC.has(type)) return <>{attributeNumber(attribute, value)}</>;
   return <>{String(value)}</>;
 }
 

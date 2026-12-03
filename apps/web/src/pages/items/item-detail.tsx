@@ -1,9 +1,7 @@
-// An item's detail (ADR-0036 §2 件详情, ADR-0032 §3 详情模板), one body for the drawer and the item's own page: the header
-// (picture, grade, recommended, short code; product, creation time, the Job that made it), then 内容 (attributes in
-// declaration order with key attributes stressed, the original, the report when there is one), 关系 (the lineage
-// from the farthest upstream to this item, and 所在册位: the album slots holding it) and 操作记录 (its audit records).
-// The original shows 图 (the product's preview player) beside 结构 / 原文 when the product has one. Buttons follow the
-// item's `actions`; nothing is inferred from its state.
+// 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
+// 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，画面限高 360）→ 报告概览（结论 +
+// 步骤条，点一步或「查看完整报告」推入报告详情）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
+// 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
 import { DeleteOutlined, DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
@@ -12,6 +10,7 @@ import {
   Alert,
   App,
   Button,
+  Collapse,
   Descriptions,
   Flex,
   Image,
@@ -32,7 +31,6 @@ import {
   useGradeLadder,
   useItem,
   useItemLineage,
-  useItemReport,
   useItemText,
 } from "../../api/queries/items.ts";
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
@@ -40,16 +38,19 @@ import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-d
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
-import { ReportView } from "../../components/report/report-view.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { ItemAuditTrail } from "./audit-trail.tsx";
+import { ITEM_DRAWER_WIDTH, ItemReportOverview, KeyAttributes } from "./item-report.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
 type Product = components["schemas"]["Product"];
+
+/** 原件预览的画面高度上限：报告结论留在首屏（ADR-0034 §8）。 */
+const PREVIEW_MAX_HEIGHT = 360;
 
 const isText = (mediaType: string) => ["文本", "JSON"].includes(mediaTypeWord(mediaType));
 
@@ -102,7 +103,8 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
   const text = useItemText(gameId, item.id, isText(item.content.media_type));
   const url = itemContentUrl(gameId, item.id);
   let preview: ReactNode;
-  if (word === "图片") preview = <Image src={url} alt={item.title} style={{ maxWidth: "100%", maxHeight: 360 }} />;
+  if (word === "图片")
+    preview = <Image src={url} alt={item.title} style={{ maxWidth: "100%", maxHeight: PREVIEW_MAX_HEIGHT }} />;
   else if (!isText(item.content.media_type))
     preview = <Typography.Text type="secondary">这种类型不能预览</Typography.Text>;
   else if (text.isPending) preview = <Skeleton active paragraph={{ rows: 2 }} />;
@@ -121,7 +123,14 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
             {
               key: "picture",
               label: "图",
-              children: <PreviewPicture gameId={gameId} item={item} playerId={previewPlayer.id} />,
+              children: (
+                <PreviewPicture
+                  gameId={gameId}
+                  item={item}
+                  playerId={previewPlayer.id}
+                  maxHeight={PREVIEW_MAX_HEIGHT}
+                />
+              ),
             },
             { key: "raw", label: word === "JSON" ? "结构" : word === "图片" ? "原图" : "原文", children: preview },
           ]}
@@ -136,17 +145,6 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
         </Typography.Text>
       </Flex>
     </Flex>
-  );
-}
-
-function ReportSection({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
-  const report = useItemReport(gameId, item.id, item.report?.media_type ?? null);
-  if (report.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
-  if (report.isError) return <Alert type="error" showIcon title={errorTitle(report.error)} />;
-  return report.data.kind === "document" ? (
-    <ReportView document={report.data.document} />
-  ) : (
-    <TextPreview text={report.data.text} json={false} />
   );
 }
 
@@ -297,32 +295,36 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
           />
         </Flex>
       </Flex>
-      <Section title="属性">
-        <Descriptions
-          size="small"
-          bordered
-          column={2}
-          items={(product?.attributes ?? []).map((attribute) => ({
-            key: attribute.name,
-            label: attribute.key ? <Typography.Text strong>{attribute.title}</Typography.Text> : attribute.title,
-            children: attribute.key ? (
-              <Typography.Text strong>
-                <AttributeValueView attribute={attribute} value={item.attributes[attribute.name]} />
-              </Typography.Text>
-            ) : (
-              <AttributeValueView attribute={attribute} value={item.attributes[attribute.name]} />
-            ),
-          }))}
-        />
-      </Section>
+      <KeyAttributes item={item} product={product} />
       <Section title="原件">
         <ContentPreview gameId={gameId} item={item} />
       </Section>
       {item.report === null ? null : (
         <Section title="报告">
-          <ReportSection gameId={gameId} item={item} />
+          <ItemReportOverview gameId={gameId} item={item} open={open} />
         </Section>
       )}
+      <Collapse
+        size="small"
+        items={[
+          {
+            key: "attributes",
+            label: `全部属性（${product?.attributes.length ?? 0}）`,
+            children: (
+              <Descriptions
+                size="small"
+                bordered
+                column={2}
+                items={(product?.attributes ?? []).map((attribute) => ({
+                  key: attribute.name,
+                  label: attribute.title,
+                  children: <AttributeValueView attribute={attribute} value={item.attributes[attribute.name]} />,
+                }))}
+              />
+            ),
+          },
+        ]}
+      />
       <Section title="来源链">
         <Lineage gameId={gameId} item={item} products={products} open={open} />
       </Section>
@@ -376,4 +378,9 @@ function ItemExtra({ gameId, id }: DetailProps) {
 }
 
 /** The item as a kind of the detail drawer (registered by the app shell). */
-export const ITEM_DETAIL: DetailKind = { Title: ItemTitle, Extra: ItemExtra, Body: ItemDetailLoader };
+export const ITEM_DETAIL: DetailKind = {
+  Title: ItemTitle,
+  Extra: ItemExtra,
+  Body: ItemDetailLoader,
+  width: ITEM_DRAWER_WIDTH,
+};

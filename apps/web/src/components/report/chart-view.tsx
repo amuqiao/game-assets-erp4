@@ -1,9 +1,9 @@
 // 报告的 CHART 块（ADR-0023 §2、ADR-0032 §2）：自写的薄 hook 管 ECharts 实例的 init / dispose、`setTheme`（跟随 antd
-// 暗色）与 ResizeObserver（库内没有）；option 由纯函数 `chartOption` 生成，整份 `notMerge` 下发。图下方可展开数据表。
+// 暗色）与 ResizeObserver（库内没有）；option 由纯函数 `chartOption` 生成，整份 `notMerge` 下发。数直接标在图上（ADR-0023 §2），不附数据表。
 // 按需引入 echarts/core 与 SVG 渲染器；本文件由 ReportView 懒加载，所以只在报告里有图时才下载。
 
 import type { GlobalToken } from "antd";
-import { Alert, Collapse, Flex, Table, Typography, theme } from "antd";
+import { Alert, Flex, theme } from "antd";
 import { BarChart, LineChart, ScatterChart } from "echarts/charts";
 import {
   AriaComponent,
@@ -15,10 +15,11 @@ import {
   TooltipComponent,
 } from "echarts/components";
 import { type ECharts, type EChartsCoreOption, init, use } from "echarts/core";
+import { LabelLayout } from "echarts/features";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENUM_COLORS } from "../status-tag.tsx";
-import { type ChartBlock, type ChartColors, chartHeight, chartOption, formatCoordinate } from "./chart-option.ts";
+import { type ChartBlock, type ChartColors, chartHeight, chartOption } from "./chart-option.ts";
 
 use([
   LineChart,
@@ -31,6 +32,7 @@ use([
   MarkAreaComponent,
   MarkLineComponent,
   AriaComponent,
+  LabelLayout,
   SVGRenderer,
 ]);
 
@@ -102,31 +104,6 @@ function useChart(
   };
 }
 
-function DataTable({ block }: { readonly block: ChartBlock }) {
-  const rows = block.series.flatMap((series) =>
-    series.points.map((point) => ({
-      series: series.name,
-      x: formatCoordinate(block.x, point.x),
-      y: formatCoordinate(block.y, point.y),
-      note: point.note ?? "",
-    })),
-  );
-  return (
-    <Table
-      size="small"
-      pagination={rows.length > 50 ? { pageSize: 50, showSizeChanger: false } : false}
-      rowKey={(row) => `${rows.indexOf(row)}`}
-      dataSource={rows}
-      columns={[
-        { key: "series", dataIndex: "series", title: "序列" },
-        { key: "x", dataIndex: "x", title: block.x.title || "横轴" },
-        { key: "y", dataIndex: "y", title: block.y.title || "纵轴" },
-        { key: "note", dataIndex: "note", title: "说明" },
-      ]}
-    />
-  );
-}
-
 export default function ChartView({ block }: { readonly block: ChartBlock }) {
   const { token } = theme.useToken();
   const box = useRef<HTMLDivElement>(null);
@@ -150,17 +127,6 @@ export default function ChartView({ block }: { readonly block: ChartBlock }) {
       ) : (
         <Alert type="error" showIcon title={`图表渲染失败：${error.message}`} description={block.summary} />
       )}
-      <Collapse
-        ghost
-        size="small"
-        items={[
-          {
-            key: "data",
-            label: <Typography.Text type="secondary">数据表</Typography.Text>,
-            children: <DataTable block={block} />,
-          },
-        ]}
-      />
     </Flex>
   );
 }

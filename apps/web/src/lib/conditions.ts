@@ -5,6 +5,8 @@
 // group). Pure functions; the builder itself is `components/forms/condition-builder.tsx`.
 import type { components } from "@erp4/api-types";
 import type { RuleGroupType, RuleType } from "react-querybuilder";
+import { attributeNumber, attributeRange } from "./attribute-number.ts";
+import { formatRange } from "./format.ts";
 
 export type Condition = components["schemas"]["Condition"];
 type Product = components["schemas"]["Product"];
@@ -151,12 +153,11 @@ const enumTitle = (attribute: Attribute, value: Scalar) =>
 export function describeValue(attribute: Attribute, value: Scalar): string {
   if (typeof value === "boolean") return value ? "是" : "否";
   if (attribute.enum_values !== null) return enumTitle(attribute, value);
-  return attribute.unit === null || typeof value !== "number" ? String(value) : `${value} ${attribute.unit}`;
+  return typeof value === "number" && attribute.unit !== null ? attributeNumber(attribute, value) : String(value);
 }
 
 function describeBounds({ min, max }: Bounds, unit: string): string {
-  if (min !== undefined && max !== undefined) return `${min}–${max}${unit}`;
-  return min !== undefined ? `≥ ${min}${unit}` : `≤ ${max}${unit}`;
+  return formatRange(min, max, unit) ?? "";
 }
 
 /** One condition in a line, e.g. 「稀有度 属于 史诗、传说」「攻击 8–15」「主卡 · 元素 有值」. */
@@ -175,7 +176,7 @@ export function describeCondition(condition: Condition, fields: readonly Conditi
     case "NOT_IN":
       return `${label} ${OP_TITLES[condition.op]} ${condition.value.map(show).join("、")}`;
     case "RANGE":
-      return `${label} ${describeBounds(condition.value, attribute?.unit ? ` ${attribute.unit}` : "")}`;
+      return `${label} ${attribute ? (attributeRange(attribute, condition.value.min, condition.value.max) ?? "") : describeBounds(condition.value, "")}`;
     case "LENGTH":
       return `${label} 长度 ${describeBounds(condition.value, "")}`;
   }

@@ -33,6 +33,8 @@ export interface PlayHostProps {
   readonly lan?: PlayLan;
   readonly onReady?: () => void;
   readonly onPreviewDone?: () => void;
+  /** 画面高度上限（件详情预览 360，ADR-0034 §8）；不给时只受视口限制。 */
+  readonly maxHeight?: number;
 }
 
 interface FrameState {
@@ -83,8 +85,18 @@ export function PlayHost(props: PlayHostProps) {
 export const RESERVED_HEIGHT = 240;
 
 /** How much a `size` frame shrinks to fit `width` (0 while unmeasured) and the viewport's height: never enlarged. */
-export const fitScale = (size: { width: number; height: number }, width: number, viewport: number): number =>
-  Math.min(1, width > 0 ? width / size.width : 1, Math.max(viewport - RESERVED_HEIGHT, 1) / size.height);
+export const fitScale = (
+  size: { width: number; height: number },
+  width: number,
+  viewport: number,
+  maxHeight = Number.POSITIVE_INFINITY,
+): number =>
+  Math.min(
+    1,
+    width > 0 ? width / size.width : 1,
+    Math.max(viewport - RESERVED_HEIGHT, 1) / size.height,
+    maxHeight / size.height,
+  );
 
 /** The width of `box` and the window's height, followed on resize. */
 function useRoom(box: RefObject<HTMLDivElement | null>) {
@@ -103,7 +115,7 @@ function useRoom(box: RefObject<HTMLDivElement | null>) {
   return room;
 }
 
-function PlayFrame({ src, title, until, lan, onReady, onPreviewDone }: PlayHostProps) {
+function PlayFrame({ src, title, until, lan, onReady, onPreviewDone, maxHeight }: PlayHostProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const room = useRoom(column);
@@ -128,7 +140,7 @@ function PlayFrame({ src, title, until, lan, onReady, onPreviewDone }: PlayHostP
   const { size, error, done } = state;
   // The player draws at the size it reported; the frame keeps it and is scaled as a whole (width and height alike) to
   // fit the column and the window, so nothing scrolls inside the dialog whatever the player does with its canvas.
-  const scale = size === null ? 1 : fitScale(size, room.width, room.height);
+  const scale = size === null ? 1 : fitScale(size, room.width, room.height, maxHeight);
   const iframe = (
     <iframe
       ref={frame}

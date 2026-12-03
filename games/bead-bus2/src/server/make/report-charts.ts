@@ -1,10 +1,10 @@
-// 出关报告里的图（B2-0010 §5）：每张图一句结论，数据全部来自已有读数；schema 约束见 `@erp4/sdk` 的 ReportBlockSchema。
+// 出关报告里的图（B2-0010 §5）：每张图一句结论，数据全部来自已有读数；数由平台直接标在图上（ADR-0023 §2），
+// 同一组数据不再另出表。schema 约束见 `@erp4/sdk` 的 ReportBlockSchema。
 // 起点与候选在图里一律从 1 数（`nth`）。
 import { VISIBLE_ROWS } from "../../shared/index.ts";
-import type { BuiltRecord, MeasuredRecord, Ranked } from "./pick.ts";
+import type { BuiltRecord, MeasuredRecord } from "./pick.ts";
 import {
   type ChartBlock,
-  exactPercent,
   MECH_TITLE,
   nth,
   percent,
@@ -28,26 +28,6 @@ const tierBand = (t: Tier) => ({
 });
 
 const ratio = (c: { wins: number; games: number }) => c.wins / c.games;
-
-/** 结论：子弹图，档位区间带 + 精测胜率点。 */
-export function bulletChart(t: Tier, value: number): ChartBlock {
-  const [lo, hi] = t.interval;
-  const where =
-    value < lo
-      ? `低于 ${t.tier} 区间 ${rangeText(t.interval)}（偏难）`
-      : value > hi
-        ? `高于 ${t.tier} 区间 ${rangeText(t.interval)}（偏易）`
-        : `落在 ${t.tier} 区间 ${rangeText(t.interval)} 内`;
-  return {
-    kind: "CHART",
-    title: "精测胜率与档位区间",
-    summary: `精测 ${exactPercent(value)}，${where}`,
-    x: { title: "精测胜率", scale: "PERCENT" },
-    y: { title: "档位", scale: "CATEGORY", categories: [t.tier] },
-    series: [{ name: "精测胜率", mark: "POINT", points: [{ x: value, y: t.tier }] }],
-    bands: [{ axis: "X", ...tierBand(t) }],
-  };
-}
 
 type Mechanisms = NonNullable<BuiltRecord["mechanisms"]>;
 
@@ -79,8 +59,11 @@ export function placementChart(m: Mechanisms, columns: number): ChartBlock {
 
 /**
  * ④ 加难：选中候选的快测胜率随评估变化。换起点处断开，每段末点注明该起点的结局；加测结果单独成点（决定交不交出的
- * 是加测）；撤回的步按原因分序列。竖线只标交出的起点从哪一步开始（起点数可远超标注线上限 50）。
+ * 是加测）；撤回的步按原因分序列。起点不超过 `START_RULES` 个时每个起点的开始各一条竖线，更多时只标交出的起点
+ * （起点数可远超标注线上限 50，线太密也读不出）。
  */
+export const START_RULES = 8;
+
 export function climbChart(build: BuiltRecord, t: Tier, extraGames: number): ChartBlock {
   const accepted: Point[] = [];
   const trace = build.trace;
@@ -128,10 +111,19 @@ export function climbChart(build: BuiltRecord, t: Tier, extraGames: number): Cha
       ...retracted,
     ],
     bands: [{ axis: "Y", ...tierBand(t) }],
-    ...(first
-      ? { rules: [{ axis: "X" as const, at: first.evaluation, name: `交出的第 ${nth(build.start)} 个起点` }] }
-      : {}),
+    ...startRules(build),
   };
+}
+
+/** 起点分界：每个起点第一次评估处一条竖线；交出的起点标「交出」。 */
+function startRules(build: BuiltRecord): { rules?: NonNullable<ChartBlock["rules"]> } {
+  const firsts = new Map<number, number>();
+  for (const s of build.trace) if (!firsts.has(s.start)) firsts.set(s.start, s.evaluation);
+  const name = (start: number) => (start === build.start ? `交出：起点 ${nth(start)}` : `起点 ${nth(start)}`);
+  const shown = firsts.size <= START_RULES ? [...firsts] : [...firsts].filter(([start]) => start === build.start);
+  return shown.length === 0
+    ? {}
+    : { rules: shown.map(([start, at]) => ({ axis: "X" as const, at, name: name(start) })) };
 }
 
 /** ⑤ 精测：同一关给不同水平的玩家模型玩的胜率，从弱到强；未知的读数不画、在结论里写明。 */
@@ -141,7 +133,7 @@ export function ladderChart(m: MeasuredRecord, t: Tier): ChartBlock {
     { name: "随机", value: r.p_rand },
     { name: "可见贪心", value: r.p_greedy },
     { name: "L1（前瞻 1 步）", value: ratio(r.l1) },
-    { name: "L2（前瞻 2 步）", value: ratio(r.l2) },
+    { name: "L2（档位依据）", value: ratio(r.l2) },
     ...(m.deep === null ? [] : [{ name: "L3（深测）", value: ratio(m.deep.l3) }]),
   ];
   const known = rungs.filter((g): g is { name: string; value: number } => g.value !== null);
@@ -154,34 +146,5 @@ export function ladderChart(m: MeasuredRecord, t: Tier): ChartBlock {
     y: { title: "胜率", scale: "PERCENT" },
     series: [{ name: "胜率", mark: "BAR", points: known.map((g) => ({ x: g.name, y: g.value })) }],
     bands: [{ axis: "Y", ...tierBand(t), name: `L2 的 ${t.tier} 区间 ${rangeText(t.interval)}` }],
-  };
-}
-
-/** ⑥ 挑选：各候选的精测胜率（按名次），选中者高亮；快档胜率作浅色对照，看快测估得准不准。 */
-export function pickChart(ranked: readonly Ranked[], chosen: Ranked, t: Tier): ChartBlock {
-  const name = (r: Ranked) => `候选 ${nth(r.build.index)}`;
-  const precise = (r: Ranked) => ({ x: ratio(r.measurement.readings.l2), y: name(r) });
-  const hits = ranked.filter((r) => r.hit).length;
-  return {
-    kind: "CHART",
-    title: "各候选的精测胜率",
-    summary: `${ranked.length} 个候选有精测读数，${hits} 个命中区间；选中${name(chosen)}（精测 ${percent(precise(chosen).x)}）`,
-    x: { title: "胜率", scale: "PERCENT" },
-    y: { title: "候选（按名次）", scale: "CATEGORY", categories: ranked.map(name) },
-    series: [
-      {
-        name: "快档胜率",
-        mark: "POINT",
-        emphasis: "MUTED",
-        points: ranked.map((r) => ({ x: ratio(r.build.quick), y: name(r) })),
-      },
-      {
-        name: "精测胜率（未选中）",
-        mark: "POINT",
-        points: ranked.filter((r) => r.build.index !== chosen.build.index).map(precise),
-      },
-      { name: "精测胜率（选中）", mark: "POINT", emphasis: "HIGHLIGHT", points: [precise(chosen)] },
-    ],
-    bands: [{ axis: "X", ...tierBand(t) }],
   };
 }

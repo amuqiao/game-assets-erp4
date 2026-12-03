@@ -62,16 +62,18 @@ export interface DetailDrawerProps {
   readonly history: DrawerHistory;
   /** Right of the title: the object's main action. */
   readonly extra?: ReactNode;
+  /** 宽度，默认 `DRAWER_WIDTH`；件详情更宽（ADR-0034 §8）。 */
+  readonly width?: number | undefined;
   readonly children: ReactNode;
 }
 
 export const DRAWER_WIDTH = 720;
 
-export function DetailDrawer({ open, title, history, extra, children }: DetailDrawerProps) {
+export function DetailDrawer({ open, title, history, extra, width = DRAWER_WIDTH, children }: DetailDrawerProps) {
   return (
     <Drawer
       open={open}
-      size={DRAWER_WIDTH}
+      size={width}
       onClose={history.close}
       destroyOnHidden
       extra={extra}
@@ -107,6 +109,8 @@ export interface DetailKind {
   readonly Title: ComponentType<DetailProps>;
   readonly Extra?: ComponentType<DetailProps>;
   readonly Body: ComponentType<DetailProps>;
+  /** 抽屉宽度，默认 `DRAWER_WIDTH`。 */
+  readonly width?: number;
 }
 
 /**
@@ -149,6 +153,7 @@ export function ObjectDrawer({
     <DetailDrawer
       open
       history={history}
+      width={detail.width}
       title={<detail.Title key={openRef} {...props} />}
       extra={detail.Extra ? <detail.Extra key={openRef} {...props} /> : undefined}
     >

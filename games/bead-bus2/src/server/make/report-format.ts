@@ -16,9 +16,21 @@ export const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v
 export const rate = (c: { wins: number; games: number }) =>
   `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
 /** 与档位端点比较的验收值保留三位小数：49.99% 判偏难时不能显示成 50%。 */
-export const exactPercent = (v: number) => `${round(v * 100, 3)}%`;
-export const exactRate = (c: { wins: number; games: number }) =>
-  `${exactPercent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
+/**
+ * 与档位端点比较的百分比：默认一位小数；舍入后会与端点混淆时（如 49.96% 在 50% 下沿外却显示成 50%）多保留几位，
+ * 直到能分清（B2-0010 §5）。
+ */
+export function boundaryPercent(v: number, bounds: readonly [number, number]): string {
+  for (let digits = 1; digits < 6; digits++) {
+    const shown = round(v * 100, digits) / 100;
+    const confused = bounds.some((b) => shown === b && v !== b);
+    if (!confused) return `${round(v * 100, digits)}%`;
+  }
+  return `${round(v * 100, 6)}%`;
+}
+
+export const boundaryRate = (c: { wins: number; games: number }, bounds: readonly [number, number]) =>
+  `${boundaryPercent(c.wins / c.games, bounds)}（胜 ${c.wins} / ${c.games} 局）`;
 /** 档位区间的文字，如「25–45%」。 */
 export const rangeText = (v: readonly [number, number]) => `${round(v[0] * 100, 1)}–${percent(v[1])}`;
 
