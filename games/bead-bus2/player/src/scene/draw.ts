@@ -270,12 +270,16 @@ export class Painter {
     const k = this.k;
     // 在途豆子比格里的豆子小一些（大画作的格子很大，跑起来会挡住车位），但不小于格里豆子的一半。
     const radius = Math.min(cellSize(W, H) * 0.42, Math.max(10, cellSize(W, H) * 0.21));
+    const corner = radius * 0.4;
     for (const run of game.presenter.runs.values()) {
       if (run.done) continue;
       const at = game.presenter.beadPoint(run);
       const color = this.color(game.session.car(run.lock.carId).color);
-      this.overlay.fillStyle(color, 1).fillCircle((at.x / 10) * k, (at.y / 10) * k, radius * k);
-      this.overlay.lineStyle(1 * k, INK, 0.25).strokeCircle((at.x / 10) * k, (at.y / 10) * k, radius * k);
+      // 与格里的豆子同形状（方块），只缩小；圆角让小方块在飞行中不显得扎眼。
+      const x = (at.x / 10 - radius) * k;
+      const y = (at.y / 10 - radius) * k;
+      this.overlay.fillStyle(color, 1).fillRoundedRect(x, y, radius * 2 * k, radius * 2 * k, corner * k);
+      this.overlay.lineStyle(1 * k, INK, 0.25).strokeRoundedRect(x, y, radius * 2 * k, radius * 2 * k, corner * k);
     }
   }
 
