@@ -29,7 +29,7 @@ import {
   STREAMS,
   specPreset,
 } from "../../src/shared/index.ts";
-import { contentOf, runMake } from "../unit/support/make.ts";
+import { contentOf, reportOf, runMake } from "../unit/support/make.ts";
 import { presetGrid } from "../unit/support/presets.ts";
 
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 16);
@@ -420,7 +420,12 @@ describe("level_make golden output (offline)", () => {
         },
       },
     );
-    const picked = run.output.items.map((item) => Number(String(item.attributes.title).split("#")[1]));
+    // 选中的是第几号候选：关卡名不带序号（B2-0003 §4），读报告里的「选中候选 N」（从 1 数）。
+    const picked = run.output.items.map((_, i) => {
+      const found = /选中候选 (\d+)（名次/.exec(JSON.stringify(reportOf(run.output, i)));
+      if (found === null) throw new Error(`item ${i}: report names no chosen candidate`);
+      return Number(found[1]) - 1;
+    });
     const contents = run.output.items.map((_, i) => digest(contentOf(run.output, i)));
     expect(submitted.filter((c) => c.type === "bead_bus2.level_build")).toHaveLength(9);
     expect({

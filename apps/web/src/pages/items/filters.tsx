@@ -4,8 +4,8 @@
 // chips. All of it reads and writes the URL through the page.
 import { FilterOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
-import { Badge, Button, Card, Flex, Select, Typography } from "antd";
-import { useState } from "react";
+import { Badge, Button, Card, Flex, Select, Tag, Typography } from "antd";
+import { type MouseEvent, useState } from "react";
 import type { GradeLadder } from "../../api/queries/items.ts";
 import { ConditionBuilder } from "../../components/forms/condition-builder.tsx";
 import type { FilterChip } from "../../components/list/filter-chips.tsx";
@@ -40,15 +40,44 @@ export function GradeFilter({
       mode="multiple"
       allowClear
       placeholder="档位"
-      style={{ minWidth: 160 }}
-      maxTagCount="responsive"
+      // 选中的档位逐个以标签显示在框里，框随标签变宽，放不下再换行；不折叠成「+N」。
+      style={{ minWidth: 160, maxWidth: 560 }}
+      popupMatchSelectWidth={false}
       value={value === undefined ? [] : [...value]}
+      tagRender={({ value: grade, closable, onClose }) => (
+        <GradeChip grade={String(grade)} ladder={ladder} closable={closable} onClose={onClose} />
+      )}
       options={gradeChoices(ladder).map((grade) => ({
         value: grade.id,
         label: counts === undefined ? grade.title : `${grade.title}（${counts.get(grade.id) ?? 0}）`,
       }))}
       onChange={(next) => onChange(next.length === 0 ? undefined : next)}
     />
+  );
+}
+
+/** 档位筛选框里的一个已选档位：只写档位名（计数只在下拉里），可点叉移除；按下不抢焦点（antd tagRender 示例）。 */
+function GradeChip({
+  grade,
+  ladder,
+  closable,
+  onClose,
+}: {
+  readonly grade: string;
+  readonly ladder: GradeLadder | undefined;
+  readonly closable: boolean;
+  readonly onClose: () => void;
+}) {
+  const title = gradeChoices(ladder).find((g) => g.id === grade)?.title ?? grade;
+  return (
+    <Tag
+      closable={closable}
+      onClose={onClose}
+      onMouseDown={(event: MouseEvent) => event.preventDefault()}
+      style={{ marginInlineEnd: 4 }}
+    >
+      {title}
+    </Tag>
   );
 }
 
@@ -111,6 +140,8 @@ const FIXED_TITLES: Readonly<Record<FixedSort, string>> = {
   created_at: "最早创建",
   title: "名称升序",
   "-title": "名称降序",
+  "-grade": "档位从高到低",
+  grade: "档位从低到高",
 };
 
 export function SortSelect({

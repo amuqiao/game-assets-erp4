@@ -366,9 +366,11 @@
                 "created_at",
                 "recommended",
                 "title",
+                "grade",
                 "-created_at",
                 "-recommended",
-                "-title"
+                "-title",
+                "-grade"
               ]
             }
           },
@@ -1252,9 +1254,11 @@
                 "created_at",
                 "recommended",
                 "title",
+                "grade",
                 "-created_at",
                 "-recommended",
-                "-title"
+                "-title",
+                "-grade"
               ]
             }
           },

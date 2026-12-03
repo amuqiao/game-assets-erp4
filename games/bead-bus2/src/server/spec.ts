@@ -6,6 +6,7 @@ import {
   checkSpec,
   DIFFICULTY_MODELS,
   SIZE_KEYS,
+  SPEC_PRESET_HINTS,
   SPEC_PRESETS,
   type SpecInput,
   type SpecProblem,
@@ -136,7 +137,12 @@ export function parseSpec(value: unknown): SpecRead {
 
 /** 规格参数：预设名（B2-0008 §3 预设表）或内联规格对象（Q10-1）。 */
 export const SpecPresetKey = choice(
-  Object.fromEntries(SPEC_PRESETS.filter((s) => checkSpec(s).length === 0).map((s) => [s.key, s.title])),
+  Object.fromEntries(
+    SPEC_PRESETS.filter((s) => checkSpec(s).length === 0).map((s) => {
+      const hint = SPEC_PRESET_HINTS[s.key];
+      return [s.key, hint === undefined ? s.title : `${s.title}（${hint}）`];
+    }),
+  ),
 );
 const ProductionSpecParams = SpecParams.extend({
   difficulty: SpecParams.shape.difficulty
@@ -145,7 +151,7 @@ const ProductionSpecParams = SpecParams.extend({
         title: "难度模型",
       }),
     })
-    .meta({ title: "难度", description: "难度模型与它的档位；档位区间、容差都取自模型" }),
+    .meta({ title: "难度", description: "难度模型与它的难度区间；区间端点、容差都取自模型" }),
   structure: SpecParams.shape.structure
     .extend({
       seat_cap: SpecParams.shape.structure.shape.seat_cap.default(null),

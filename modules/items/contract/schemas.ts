@@ -88,7 +88,7 @@ export const ItemRow = z
 
 export const SortOrder = z.enum(["ASC", "DESC"]).meta({ id: "SortOrder" });
 
-const ITEM_SORT_FIELDS = ["created_at", "recommended", "title"] as const;
+const ITEM_SORT_FIELDS = ["created_at", "recommended", "title", "grade"] as const;
 const ITEM_SORTS = [...ITEM_SORT_FIELDS, ...ITEM_SORT_FIELDS.map((f) => `-${f}` as const)] as const;
 
 /** `sort` of a search body (ADR-0006 §1): enum values, earlier first, each field at most once. */
@@ -115,8 +115,8 @@ export const itemFilters = {
 };
 
 /**
- * Every list read of items (ADR-0040 §2.3 `ItemQuery`). `conditions`, `grade` and `sort_attribute` need exactly one
- * `product_id`; `sort_attribute` names a scalar attribute of it and sorts before `sort`.
+ * Every list read of items (ADR-0040 §2.3 `ItemQuery`). `conditions`, `grade`, `sort_attribute` and sorting by `title` or
+ * `grade` need exactly one `product_id`; `sort_attribute` names a scalar attribute of it and sorts before `sort`.
  */
 export const ItemQuery = z
   .strictObject({

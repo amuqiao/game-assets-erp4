@@ -25,10 +25,6 @@ export interface LevelFacts {
   /** 步数 = 车数 − 双车对数（见证长度）。 */
   readonly steps: number;
   readonly columns: number;
-  readonly max_seats: number;
-  readonly min_seats: number;
-  /** 平均座位 = 珠子数 ÷ 车数，四舍五入到 2 位小数。 */
-  readonly mean_seats: number;
   readonly mech_freeze: number;
   /** 双车按对计。 */
   readonly mech_pair: number;
@@ -48,7 +44,6 @@ export interface LevelFacts {
 export function levelFacts(level: Level): LevelFacts {
   const cars = level.columns.flat();
   const beads = level.artwork.rows.join("").replaceAll(EMPTY, "").length;
-  const seats = cars.map((c) => c.seats);
   const count = (kind: MechanismKind): number => cars.filter((c) => mechanismOf(c) === kind).length;
   const perKind: Record<MechanismKind, number> = {
     freeze: count("freeze"),
@@ -70,9 +65,6 @@ export function levelFacts(level: Level): LevelFacts {
     cars: cars.length,
     steps: cars.length - perKind.pair,
     columns: level.columns.length,
-    max_seats: Math.max(...seats),
-    min_seats: Math.min(...seats),
-    mean_seats: Math.round((beads / cars.length) * 100) / 100,
     mech_freeze: perKind.freeze,
     mech_pair: perKind.pair,
     mech_mystery: perKind.mystery,

@@ -45,6 +45,8 @@ export interface NewItemRow {
 export type OrderKey =
   | { readonly kind: "created_at" | "recommended"; readonly desc: boolean }
   | { readonly kind: "title"; readonly title_attribute: string; readonly desc: boolean }
+  /** 按档位在阶梯里的位置；`desc` 是高档在前，未分档与待分档总在最后。 */
+  | { readonly kind: "grade"; readonly desc: boolean }
   | { readonly kind: "attribute"; readonly attribute: AttributeSpec; readonly desc: boolean };
 
 /** The filters of an item list or count, validated and resolved. */

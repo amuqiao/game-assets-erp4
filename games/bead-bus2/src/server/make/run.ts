@@ -19,11 +19,11 @@ import {
   levelFacts,
   levelJson,
   type MechLevel,
-  OVERLAY_TITLE,
   PALETTE,
   productionAttributes,
   readLevel,
   STREAMS,
+  specKeyTitle,
 } from "../../shared/index.ts";
 import { LevelBuildResult, type LevelMakeParams, LevelMeasureResult } from "../job-schemas.ts";
 import { specOf } from "../spec.ts";
@@ -42,6 +42,7 @@ import {
   waveMeasures,
 } from "./pick.ts";
 import { levelReport, type MakeRecord, type StopReason } from "./report.ts";
+import { MECH_LEVEL_TITLE } from "./report-format.ts";
 import { decideUnreachable } from "./unreachable.ts";
 
 export const LEVEL_BUILD = "bead_bus2.level_build";
@@ -243,9 +244,9 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       const facts = levelFacts(read.level);
       items.push({
         attributes: {
-          title: `${admitted.artworkTitle}·${admission.resolved.key}${overlayTitle(admission.mechLevel)}·#${index}`,
+          title: levelTitle(admitted.artworkTitle, admission.specKey, admission.mechLevel),
           mech_level: admission.mechLevel,
-          spec_key: admission.resolved.key,
+          spec_key: admission.specKey,
           spec_digest: admission.specDigest,
           seed,
           ...facts,
@@ -281,9 +282,15 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   };
 }
 
-/** 叠加了轻 / 中 / 重机制的关，标题在规格名后加档名（B2-0003 §4）；按生效档判，17×18 被去掉机制时不加。 */
-const overlayTitle = (level: MechLevel): string =>
-  level === "light" || level === "medium" || level === "heavy" ? `·${OVERLAY_TITLE[level]}` : "";
+/**
+ * 关卡名称（B2-0003 §4，用户 2026-12-04「画作 · 规格 · 机制档」）：「热气球 · 常规 · 中机制」；没有机制不写机制档（17×18
+ * 被去掉机制时按生效档判）。不带序号，同名的关靠短码区分。
+ */
+export function levelTitle(artwork: string, specKey: string, level: MechLevel): string {
+  const parts = [artwork, specKeyTitle(specKey)];
+  if (level !== "none") parts.push(MECH_LEVEL_TITLE[level]);
+  return parts.join(" · ");
+}
 
 /**
  * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写

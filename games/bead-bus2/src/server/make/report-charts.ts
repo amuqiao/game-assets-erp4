@@ -11,6 +11,7 @@ import {
   RETRACT_TITLES,
   rangeText,
   START_END_TITLE,
+  tierTitle,
 } from "./report-format.ts";
 
 interface Tier {
@@ -24,7 +25,7 @@ type Point = { x: number | string; y: number | string | null; note?: string };
 const tierBand = (t: Tier) => ({
   from: t.interval[0],
   to: t.interval[1],
-  name: `${t.tier} 区间 ${rangeText(t.interval)}`,
+  name: `难度区间「${tierTitle(t.tier)}」${rangeText(t.interval)}`,
 });
 
 const ratio = (c: { wins: number; games: number }) => c.wins / c.games;
@@ -145,6 +146,6 @@ export function ladderChart(m: MeasuredRecord, t: Tier): ChartBlock {
     x: { title: "玩家模型（从弱到强）", scale: "CATEGORY", categories: known.map((g) => g.name) },
     y: { title: "胜率", scale: "PERCENT" },
     series: [{ name: "胜率", mark: "BAR", points: known.map((g) => ({ x: g.name, y: g.value })) }],
-    bands: [{ axis: "Y", ...tierBand(t), name: `L2 的 ${t.tier} 区间 ${rangeText(t.interval)}` }],
+    bands: [{ axis: "Y", ...tierBand(t), name: `L2 的难度区间「${tierTitle(t.tier)}」${rangeText(t.interval)}` }],
   };
 }

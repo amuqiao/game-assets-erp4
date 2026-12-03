@@ -58,11 +58,30 @@ describe("paging and sorting", () => {
     expect(await sorted("ASC", "rarity")).toEqual(["s-10", "s-2", "s-9", "s-missing", "s-text"]);
   });
 
-  test("title sort needs one product; conditions, grade and sort_attribute need product_id", async () => {
-    await expect(search({ sort: ["title"] })).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      errors: [{ pointer: "/sort/0", code: "NOT_ALLOWED" }],
-    });
+  test("by grade: ladder position (highest first for -grade), ungraded last in both directions, then sort", async () => {
+    await create(h, parts, "card", [
+      { attributes: { name: "g-rare", cost: 7 } },
+      { attributes: { name: "g-none" } },
+      { attributes: { name: "g-epic", rarity: "SR" } },
+      { attributes: { name: "g-rare2", foil: true } },
+    ]);
+    const sorted = (sort: ItemQuery["sort"]) => titles({ product_id: "card", q: "g-", sort });
+    expect(await sorted(["-grade", "title"])).toEqual(["g-epic", "g-rare", "g-rare2", "g-none"]);
+    expect(await sorted(["grade", "title"])).toEqual(["g-rare", "g-rare2", "g-epic", "g-none"]);
+    // 与档位筛选同时用：筛选定范围，排序定先后。
+    expect(await titles({ product_id: "card", q: "g-", grade: ["rare", "epic"], sort: ["grade", "-title"] })).toEqual([
+      "g-rare2",
+      "g-rare",
+      "g-epic",
+    ]);
+  });
+
+  test("title and grade sorts need one product; conditions, grade and sort_attribute need product_id", async () => {
+    for (const sort of [["title"], ["-grade"]] as const)
+      await expect(search({ sort: [...sort] })).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        errors: [{ pointer: "/sort/0", code: "NOT_ALLOWED" }],
+      });
     for (const query of [
       { grade: ["epic"] },
       { conditions: [{ attribute: "cost", op: "EXISTS" as const }] },

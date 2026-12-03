@@ -103,7 +103,7 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
 ```json
 {
   "key": "regular",
-  "title": "常规（主力）",
+  "title": "常规",
   "difficulty": { "model": "l2", "tier": "regular" },
   "structure": {
     "seat_cap": null, "colors": null,
@@ -142,11 +142,13 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
 | 键 | 中文名 | 难度档（`l2`） | 车位余量下限 | 机制 | 用途 |
 | --- | --- | --- | --- | --- | --- |
 | `easy` | 轻松 | `easy` | 2 | 无 | 入门、喘息 |
-| `regular` | 常规（主力） | `regular` | 1 | 无 | 常规关的主力 |
-| `hard` | 难（少量） | `hard` | 0 | 无 | 只作少量难关（R40） |
+| `regular` | 常规 | `regular` | 1 | 无 | 常规关的主力 |
+| `hard` | 难 | `hard` | 0 | 无 | 只作少量难关（R40） |
+
+- 中文名是关卡名称与属性 `spec_key` 的显示；参数选项里「常规」「难」另附用法提示「（主力）」「（少量）」。报告把难度档写作「难度区间「常规」」，与产品档位（阶梯）区分。
 | `teach-freeze` / `teach-mystery` / `teach-tunnel` / `teach-pair` | 引入机制 | `tutorial` | 3 | `{ teach: <该机制> }` | 教学（P2）；17×18 照样出教学关 |
 
-- **叠加机制**：`level_make` 与 `levels_make` 每条可选参数 `mechanisms`（`none` / `light` / `medium` / `heavy`，缺省 `none`，[B2-0010](0010-production-orchestration.md) §1）。先叠加、后按尺寸解析：所选档写进规格**顶层** `structure.mechanisms`（`{ density: 该档区间 }`，权重取缺省），再由 `by_size` 按键整体替换。只能叠在机制完全为空的规格上：顶层或任一 `by_size` 的 `mechanisms` 非 `null`（含 `teach-*` 与写了机制的内联规格）再选 `light` / `medium` / `heavy` 报 `BEAD_BUS2_SPEC_INVALID`（`SPEC_MECHANISMS_TWICE`），不做合并。叠加**不改**规格的 `key` 与 `title`（合同长度上限不变），本关实际的机制档记在属性 `mech_level` 与报告里（[B2-0003](0003-level-format-and-witness.md) §4），关卡标题在规格名后加「·轻机制 / ·中机制 / ·重机制」。三个难度预设的 `by_size.s17x18` 带 `mechanisms: null`（`teach-*` 的 17×18 覆盖不带），所以 17×18 叠加后仍是无机制的入门关（`mech_level = none`，报告写明「本尺寸按 by_size 不放机制」，R39、R51）。`easy` 也可叠加；它的区间高（[0.80, 0.95]），基础关加机制后可能已低于下限而走兜底，可达性由 RS-13 实测（§7 风险）。需要更细的密度或权重时写内联规格。
+- **叠加机制**：`level_make` 与 `levels_make` 每条可选参数 `mechanisms`（`none` / `light` / `medium` / `heavy`，缺省 `none`，[B2-0010](0010-production-orchestration.md) §1）。先叠加、后按尺寸解析：所选档写进规格**顶层** `structure.mechanisms`（`{ density: 该档区间 }`，权重取缺省），再由 `by_size` 按键整体替换。只能叠在机制完全为空的规格上：顶层或任一 `by_size` 的 `mechanisms` 非 `null`（含 `teach-*` 与写了机制的内联规格）再选 `light` / `medium` / `heavy` 报 `BEAD_BUS2_SPEC_INVALID`（`SPEC_MECHANISMS_TWICE`），不做合并。叠加**不改**规格的 `key` 与 `title`（合同长度上限不变），本关实际的机制档记在属性 `mech_level` 与报告里（[B2-0003](0003-level-format-and-witness.md) §4），关卡名称写成「画作 · 规格 · 机制档」（如「热气球 · 常规 · 中机制」，B2-0003 §4）。三个难度预设的 `by_size.s17x18` 带 `mechanisms: null`（`teach-*` 的 17×18 覆盖不带），所以 17×18 叠加后仍是无机制的入门关（`mech_level = none`，报告写明「本尺寸按 by_size 不放机制」，R39、R51）。`easy` 也可叠加；它的区间高（[0.80, 0.95]），基础关加机制后可能已低于下限而走兜底，可达性由 RS-13 实测（§7 风险）。需要更细的密度或权重时写内联规格。
 - **规格摘要**：`structure.mechanisms` 换形后所有规格的 `spec_digest` 都变（关卡内容不变）；摘要前把 `weights` 补成缺省（各 1）再序列化，省略与显式写缺省得到同一摘要。
 
 - `teach-pair`：有双车时车位压力必然 ≥ 2，余量 3 ⇔ 车位压力 ≤ 2，相容。

@@ -2,7 +2,7 @@
 // 的结果——件详情里每步一行、原地展开，报告整页全部展开；每步先输入与做法，再一张直接标注的图，再小表；查值用的
 // 大表在步里再收一层。同一组数据尽量不重复。没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
-import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES } from "../../shared/index.ts";
+import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES, specKeyTitle } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
 import type { EffectiveConfig } from "./config.ts";
 import {
@@ -33,7 +33,9 @@ import {
   rate,
   round,
   START_END_TITLE,
+  sizeTitle,
   type TableBlock,
+  tierTitle,
 } from "./report-format.ts";
 import { UNREACHABLE_POLICIES } from "./unreachable.ts";
 
@@ -122,7 +124,7 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts, config: Eff
   return section("结论", [
     {
       kind: "TABLE",
-      title: `${r.title} · ${r.key} · ${MECH_LEVEL_TITLE[a.mechLevel]} · ${verdict}`,
+      title: `规格「${specKeyTitle(a.specKey)}」 · ${MECH_LEVEL_TITLE[a.mechLevel]} · ${verdict}`,
       columns: [
         { key: "metric", label: "验收项" },
         { key: "requirement", label: "规格要求" },
@@ -132,7 +134,7 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts, config: Eff
       rows: [
         {
           metric: `${d.title}胜率`,
-          requirement: `${d.tier} 档 ${percent(lo)}–${percent(hi)}（含端点）`,
+          requirement: `难度区间「${tierTitle(d.tier)}」${percent(lo)}–${percent(hi)}（含端点）`,
           measured: boundaryRate(readings.l2, d.interval),
           verdict: direction,
         },
@@ -180,13 +182,13 @@ function admissionSection(record: MakeRecord): ReportBlock {
   const fleetSeats = a.fleet.map((c) => c.seats);
   const blocks: ReportBlock[] = [
     flow(
-      `画作原件（${a.size}，${a.sourceColors} 色）、规格 ${r.key}、根种子 ${record.seed}`,
-      "校验规格与画作，按种子取 N 并合并颜色，按单车上限拆车队，计算画作特征，在档位区间内抽搜索目标点",
+      `画作原件（${sizeTitle(a.size)}，${a.sourceColors} 色）、规格「${specKeyTitle(a.specKey)}」、根种子 ${record.seed}`,
+      "校验规格与画作，按种子取 N 并合并颜色，按单车上限拆车队，计算画作特征，在难度区间内抽搜索目标点",
     ),
     detailsTable([
-      { label: "规格", value: `${r.title} · ${r.key}` },
+      { label: "规格", value: specKeyTitle(a.specKey) },
       { label: "机制档", value: mechLevelLine(a) },
-      { label: "预设尺寸", value: a.size },
+      { label: "尺寸", value: sizeTitle(a.size) },
       { label: "颜色", value: `原件 ${a.sourceColors} 色 → ${a.n} 色` },
       {
         label: "车队",
@@ -414,7 +416,7 @@ function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportB
     `共评估 ${b.evaluations} 次，接受 ${steps.length} 步，撤回 ${b.retracted.length} 步，加测 ${b.extra_tests} 次`,
     [
       flow(
-        `交出起点的底稿，搜索目标点 ${percent(a.target)}（档位区间 ${rangeText(a.resolved.difficulty.interval)}）`,
+        `交出起点的底稿，搜索目标点 ${percent(a.target)}（难度区间 ${rangeText(a.resolved.difficulty.interval)}）`,
         "每次评估由加难选择挑一个操作，快测胜率变好就接受，否则撤回；到达目标点时加测确认",
       ),
       climbChart(b, { tier: a.resolved.difficulty.tier, interval: a.resolved.difficulty.interval }, extraGames),
@@ -619,7 +621,7 @@ function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBl
   const blocks: ReportBlock[] = [
     flow(
       `${record.builds.length} 个已尝试候选的精测结果，目标产出数 ${record.requestedCount}`,
-      "复核硬约束，按档位区间判命中，再按（命中优先、精测损失小优先、序号小优先）排序取前几名",
+      "复核硬约束，按难度区间判命中，再按（命中优先、精测损失小优先、序号小优先）排序取前几名",
     ),
     precise,
     {
@@ -685,8 +687,8 @@ function configTable(record: MakeRecord) {
       },
       {
         category: "组件",
-        label: "难度档位",
-        value: `${m.tier} ${interval(m.interval)}，容差 ${m.tolerance}，损失尺度 ${m.scale}`,
+        label: "难度区间",
+        value: `「${tierTitle(m.tier)}」${interval(m.interval)}，容差 ${m.tolerance}，损失尺度 ${m.scale}`,
       },
       { category: "组件", label: "排布", value: component("layout", LAYOUTS.get(config.layout.name).title) },
       {

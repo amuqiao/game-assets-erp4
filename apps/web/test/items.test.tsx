@@ -111,6 +111,23 @@ test("clicking an attribute header sorts by it on the server, a second click rev
   await waitFor(() => expect(lastSearch()).toMatchObject({ sort: ["title"] }));
 });
 
+test("the created_at header toggles between newest and oldest and never sticks; the grade header sorts by the ladder", async () => {
+  const router = renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  const created = () => screen.getByRole("columnheader", { name: /创建时间/ });
+  for (const expected of [{ sort: "created_at" }, {}, { sort: "created_at" }, {}]) {
+    fireEvent.click(created());
+    await waitFor(() => expect(router.state.location.search).toEqual(expected));
+  }
+  fireEvent.click(screen.getByRole("columnheader", { name: /档位/ }));
+  await waitFor(() => expect(lastSearch()).toMatchObject({ sort: ["grade"] }));
+  fireEvent.click(screen.getByRole("columnheader", { name: /档位/ }));
+  await waitFor(() => expect(lastSearch()).toMatchObject({ sort: ["-grade"] }));
+  // 档位排序时点创建时间：先给降序，即回到默认。
+  fireEvent.click(created());
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+});
+
 test("the view switch shows cards and back; the open object and filters stay", async () => {
   const router = renderApp("/games/card-lab/items?grade=%5B%22casual%22%5D");
   await screen.findByText("fire-21-1");
@@ -121,6 +138,10 @@ test("the view switch shows cards and back; the open object and filters stay", a
   expect(screen.queryByRole("columnheader", { name: /费用/ })).toBeNull();
   fireEvent.click(within(cards).getByText("water-31-2"));
   await waitFor(() => expect(router.state.location.search).toMatchObject({ open: `item:${itemId(2)}` }));
+  // 卡片：档位与关键枚举是标签，关键数值是名称下的一行。
+  const card = within(within(cards).getByText("water-31-2").closest(".ant-card") as HTMLElement);
+  for (const tag of ["休闲", "水", "稀有"]) expect(card.getByText(tag)).toBeDefined();
+  expect(card.getByText("费用 5 · 攻击 9")).toBeDefined();
   fireEvent.click(screen.getByText("表格"));
   await waitFor(() => expect(router.state.location.search).toEqual({ grade: ["casual"], open: `item:${itemId(2)}` }));
   expect(await screen.findByRole("columnheader", { name: /费用/ })).toBeDefined();
@@ -135,6 +156,14 @@ test("the grade filter offers the ladder's grades with counts and filters on the
   expect(screen.getByText("档位：休闲")).toBeDefined();
   // Grade counts apply every filter but the grade itself.
   expect(counts.at(-1)).toEqual({ group_by: "GRADE", product_id: "card" });
+});
+
+test("every selected grade shows as a tag inside the grade filter, by its title, never folded into +N", async () => {
+  renderApp("/games/card-lab/items?grade=%5B%22challenge%22%2C%22casual%22%2C%22starter%22%2C%22UNGRADED%22%5D");
+  await screen.findByText("fire-21-1");
+  const box = screen.getByRole("combobox", { name: "档位" }).closest(".ant-select") as HTMLElement;
+  for (const title of ["挑战", "休闲", "入门", "未分级"]) expect(within(box).getByText(title)).toBeDefined();
+  expect(within(box).queryByText(/^\+/)).toBeNull();
 });
 
 /** Opens a select and picks the option titled `title` in the dropdown that just opened. */

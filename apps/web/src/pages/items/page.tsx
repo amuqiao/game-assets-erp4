@@ -13,7 +13,12 @@ import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
-import { attributeColumn, attributeColumnKey, listAttributes } from "../../components/item/attribute-column.tsx";
+import {
+  attributeColumn,
+  attributeColumnKey,
+  cardKeyAttributes,
+  listAttributes,
+} from "../../components/item/attribute-column.tsx";
 import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
@@ -158,6 +163,7 @@ export function ItemsPage() {
       key: "grade",
       title: "档位",
       nowrap: true,
+      ...sorted("grade"),
       render: (_, row) => <GradeTag grade={row.grade} ladder={ladder.data} />,
     },
     ...listed.attributes
@@ -171,6 +177,9 @@ export function ItemsPage() {
       title: "创建时间",
       nowrap: true,
       ...sorted("created_at"),
+      // 默认排序就是「最新创建」：取消排序等于回到降序，所以这一列只在降序与升序间切换，不出现「未排序」
+      // （antd 官方的不可取消写法）；其他列取消排序即回到它。
+      sortDirections: ["descend", "ascend", "descend"],
       render: (_, row) => (
         <Tooltip title={formatAbsolute(row.created_at)}>
           <span>{formatRelative(row.created_at, now)}</span>
@@ -209,7 +218,13 @@ export function ItemsPage() {
           <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size="cover" />
         )}
         title={(row) => row.title}
-        status={(row) => <GradeTag grade={row.grade} ladder={ladder.data} />}
+        meta={(row) => cardKeyAttributes(product, row.attributes).line}
+        status={(row) => (
+          <>
+            <GradeTag grade={row.grade} ladder={ladder.data} />
+            {cardKeyAttributes(product, row.attributes).tags}
+          </>
+        )}
         action={(row) => <CardPlayButton gameId={gameId} row={row} />}
         onOpen={(row) => drawer.openFromList(`item:${row.id}`)}
         activeKey={cursor}

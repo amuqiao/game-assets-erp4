@@ -150,9 +150,6 @@ describe("products", () => {
       "steps",
       "columns",
       "seat_cap",
-      "max_seats",
-      "min_seats",
-      "mean_seats",
       "mech_freeze",
       "mech_pair",
       "mech_mystery",
@@ -179,7 +176,7 @@ describe("products", () => {
       "readings_exact",
       "spec_hit",
     ]);
-    expect(keyAttributes(level)).toEqual(["size", "colors", "cars", "win_rate", "spec_hit"]);
+    expect(keyAttributes(level)).toEqual(["mech_level", "size", "colors", "cars", "win_rate", "spec_hit"]);
     expect(optionalAttributes(level)).toEqual([
       "win_rate",
       "win_games",
@@ -194,9 +191,24 @@ describe("products", () => {
       "decisions",
       "blind_steps",
     ]);
-    // 列表关键列（B2-0003 §4）：尺寸、车数、颜色数、胜率、命中规格、规格名。
-    expect(level.summary_attributes).toEqual(["size", "cars", "colors", "win_rate", "spec_hit", "spec_key"]);
+    // 列表关键列（B2-0003 §4）：规格、机制档、胜率、命中规格、尺寸、颜色数、车数。
+    expect(level.summary_attributes).toEqual([
+      "spec_key",
+      "mech_level",
+      "win_rate",
+      "spec_hit",
+      "size",
+      "colors",
+      "cars",
+    ]);
     const attr = (name: string) => level.attributes.find((a) => a.name === name);
+    // 规格名是枚举：各预设加「自定义」，显示中文；尺寸只写「24×28」。
+    expect(attr("spec_key")?.enum_values).toEqual([
+      ...SPEC_PRESETS.map((s) => ({ value: s.key, title: s.title })),
+      { value: "custom", title: "自定义" },
+    ]);
+    expect(attr("size")?.title).toBe("尺寸");
+    expect(attr("size")?.enum_values?.[1]).toEqual({ value: "s24x28", title: "24×28" });
     expect(attr("size")?.enum_values?.map((v) => v.value)).toEqual([
       "s17x18",
       "s24x28",
@@ -216,8 +228,10 @@ describe("products", () => {
       "BOOLEAN",
       "BOOLEAN",
     ]);
-    expect(attr("max_seats")?.constraints).toEqual({ min: 1, max: 64 });
-    for (const a of level.attributes) for (const v of a.enum_values ?? []) expect(v.title, a.name).toMatch(/[一-鿿]/);
+    expect(attr("seat_cap")?.constraints).toEqual({ min: 1, max: 64 });
+    // 枚举值显示中文，尺寸直接写「24×28」；不出现英文键。
+    for (const a of level.attributes)
+      for (const v of a.enum_values ?? []) expect(v.title, a.name).toMatch(/[一-鿿]|^\d+×\d+$/);
     expect(level.sources).toEqual([{ role: "artwork", title: "画作", product: "artwork", required: true }]);
     expect(level.media).toEqual({ content: ["application/json"], report: ["application/vnd.erp4.report+json"] });
     expect(level.default_grades).toBe(LEVEL_GRADES);
@@ -314,6 +328,7 @@ describe("jobs", () => {
       "自定义规格",
     ]);
     expect(options.slice(0, 3).map((option) => option.title)).toEqual(["轻松", "常规（主力）", "难（少量）"]);
+    expect(SPEC_PRESETS.slice(0, 3).map((s) => s.title)).toEqual(["轻松", "常规", "难"]);
     const custom = options[SPEC_PRESETS.length]?.properties as Record<string, Record<string, unknown>>;
     const structure = custom.structure?.properties as Record<string, Record<string, unknown>>;
     expect(structure.colors?.anyOf).toContainEqual(

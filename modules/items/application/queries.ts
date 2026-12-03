@@ -123,6 +123,9 @@ function orderOf(catalog: Catalog, query: ItemQuery): OrderKey[] {
     if (field === "title") {
       if (product === undefined) issues.push(issue(["sort", index], "NOT_ALLOWED", "按标题排序须给一个产品"));
       else order.push({ kind: "title", title_attribute: product.title_attribute, desc });
+    } else if (field === "grade") {
+      if (product === undefined) issues.push(issue(["sort", index], "NOT_ALLOWED", "按档位排序须给一个产品"));
+      else order.push({ kind: "grade", desc });
     } else order.push({ kind: field as "created_at" | "recommended", desc });
   }
   if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues);

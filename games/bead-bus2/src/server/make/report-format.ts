@@ -1,6 +1,6 @@
 // 出关报告的公共格式：数字与区间的文字、两列明细表、带类别标签的配置表、各种中文名。
 import type { ReportBlock } from "@erp4/sdk";
-import type { MechanismKind } from "../../shared/index.ts";
+import { type MechanismKind, SIZE_PRESETS } from "../../shared/index.ts";
 
 export type TableBlock = Extract<ReportBlock, { kind: "TABLE" }>;
 export type ChartBlock = Extract<ReportBlock, { kind: "CHART" }>;
@@ -31,7 +31,7 @@ export function boundaryPercent(v: number, bounds: readonly [number, number]): s
 
 export const boundaryRate = (c: { wins: number; games: number }, bounds: readonly [number, number]) =>
   `${boundaryPercent(c.wins / c.games, bounds)}（胜 ${c.wins} / ${c.games} 局）`;
-/** 档位区间的文字，如「25–45%」。 */
+/** 难度区间的文字，如「25–45%」。 */
 export const rangeText = (v: readonly [number, number]) => `${round(v[0] * 100, 1)}–${percent(v[1])}`;
 
 export type DetailRow = { readonly label: string; readonly value: number | string };
@@ -75,6 +75,31 @@ export const MECH_TITLE: { readonly [K in MechanismKind]: string } = {
   mystery: "神秘",
   tunnel: "隧道",
 };
+
+/**
+ * 难度模型里胜率区间的中文名（B2-0008 §3）。它是规格要求的胜率区间，不是档位（档位是产品阶梯，B2-0007），报告里写
+ * 「难度区间「常规」」，不写「regular 档」。
+ */
+const DIFFICULTY_TIER_TITLE: { readonly [tier: string]: string } = {
+  starter: "入门",
+  easy: "轻松",
+  regular: "常规",
+  hard: "难",
+  tutorial: "教学",
+};
+
+export function tierTitle(tier: string): string {
+  const title = DIFFICULTY_TIER_TITLE[tier];
+  if (title === undefined) throw new RangeError(`unknown difficulty tier ${tier}`);
+  return title;
+}
+
+/** 尺寸键的显示（「24×28」）。 */
+export function sizeTitle(key: string): string {
+  const preset = SIZE_PRESETS.find((p) => p.key === key);
+  if (preset === undefined) throw new RangeError(`unknown size ${key}`);
+  return `${preset.width}×${preset.height}`;
+}
 
 export const MECH_LEVEL_TITLE = {
   none: "无机制",

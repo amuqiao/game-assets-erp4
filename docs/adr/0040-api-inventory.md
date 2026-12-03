@@ -242,7 +242,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | --- | --- |
 | `ItemRow`（列表行） | `ItemSummary` + `attributes: { <name>: AttributeValue }`、`media_type`、`producer_job_id \| null`、`created_at`、`actions: { delete, play }` |
 | `Item`（详情） | `ItemRow` 全部字段 + `content: { sha256, size_bytes: int64, media_type }`、`report: 同上 \| null`、`sources: [{ role, position: int32 \| null, item: ItemSummary \| null, missing: boolean }]`（直接来源）；删除代次只在回收站条目上（§2.8） |
-| `ItemQuery` | `id?: string[]`（≤200，按 id 批量读）、`product_id?`、`grade?: string[]`、`recommended?: boolean`、`producer_job_id?: string[]`、`source_item_id?`、`conditions?: Condition[]`、`q?`、`created_at_from?/to?`、`page`、`page_size`、`sort?: string[]`（元素 ∈ `created_at`、`recommended`、`title` 及其 `-` 形式）、`sort_attribute?: { attribute, order: SortOrder }` |
+| `ItemQuery` | `id?: string[]`（≤200，按 id 批量读）、`product_id?`、`grade?: string[]`、`recommended?: boolean`、`producer_job_id?: string[]`、`source_item_id?`、`conditions?: Condition[]`、`q?`、`created_at_from?/to?`、`page`、`page_size`、`sort?: string[]`（元素 ∈ `created_at`、`recommended`、`title`、`grade` 及其 `-` 形式；`title`、`grade` 须给 `product_id`；`-grade` 为阶梯高档在前，未分档与待分档总在最后）、`sort_attribute?: { attribute, order: SortOrder }` |
 | `GradeLadder` | `product_id`、`source: GradeLadderSource`、`revision: int64`、`grades: Grade[]`、`code_default: Grade[] \| null`、`tombstones: string[]`、`updated_at \| null`、`actions: { save, reset }`；`Grade = { id: string, title, groups: Condition[][] }` |
 
 `actions`：件 `delete` reason ∈ `ITEM_HAS_HOLDERS` / `ITEM_DELETED`，`play` reason ∈ `PRODUCT_HAS_NO_PLAYER` / `ITEM_DELETED`（试玩不依赖局域网监听，ADR-0029）；列表行与详情同一判定（引用检查器批量接口，每页每检查器 1 次查询，0010）。阶梯 `save` reason = `PRODUCT_DEACTIVATED`，`reset` reason = `GRADE_LADDER_NOT_OVERRIDDEN`。

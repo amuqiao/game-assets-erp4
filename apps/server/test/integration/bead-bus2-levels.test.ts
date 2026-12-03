@@ -210,7 +210,7 @@ describe("level making", () => {
     const id = done.result.items[0].item_id as string;
     const item = await itemOf(id);
     expect(item).toMatchObject({ product_id: "level", attributes: { spec_key: "regular", seed: 9, win_games: 512 } });
-    expect(item.attributes.title).toMatch(/·regular·#0$/);
+    expect(item.attributes.title).toMatch(/ · 常规$/);
     expect(item.attributes).not.toHaveProperty("target_l2_win_rate");
     expect(item.attributes).not.toHaveProperty("ceiling_dock");
     const report = await call("GET", `/items/${id}/report`);
@@ -228,7 +228,7 @@ describe("level making", () => {
     ]);
     expect(blocks[0]?.blocks[0]).toMatchObject({
       kind: "TABLE",
-      title: expect.stringMatching(/^常规（主力） · regular · 无机制 · (命中|未命中 · 偏易|未命中 · 偏难|无法确认)$/),
+      title: expect.stringMatching(/^规格「常规」 · 无机制 · (命中|未命中 · 偏易|未命中 · 偏难|无法确认)$/),
       columns: [
         { key: "metric", label: "验收项" },
         { key: "requirement", label: "规格要求" },

@@ -5,6 +5,7 @@
 // declaration order, booleans as 是 / 否, lists item by item.
 import type { components } from "@erp4/api-types";
 import { Flex, Typography } from "antd";
+import type { ReactNode } from "react";
 import { attributeNumber } from "../../lib/attribute-number.ts";
 import type { ListColumn } from "../list-table.tsx";
 import { StatusTag } from "../status-tag.tsx";
@@ -94,4 +95,26 @@ export function listAttributes(product: Product): { readonly attributes: Attribu
     return attr;
   });
   return { attributes: [...first, ...others.filter((attr) => !summary.includes(attr.name))], defaults: [...summary] };
+}
+
+/**
+ * 卡片上的关键属性（ADR-0034 §2）：产品声明里 `key` 的属性，按表格默认列的顺序（`listAttributes`）取，枚举成彩色标签，
+ * 数值与布尔拼成「名 值」用「 · 」隔开；缺值的不出，文本与列表不上卡片（名称已在卡上，列表放不下）。
+ */
+export function cardKeyAttributes(
+  product: Product,
+  attributes: Readonly<Record<string, AttributeValue>>,
+): { readonly tags: ReactNode[]; readonly line: string } {
+  const tags: ReactNode[] = [];
+  const parts: string[] = [];
+  for (const attribute of listAttributes(product).attributes) {
+    const value = attributes[attribute.name];
+    if (!attribute.key || value === undefined || Array.isArray(value)) continue;
+    if (attribute.type === "ENUM")
+      tags.push(<ScalarValue key={attribute.name} attribute={attribute} type="ENUM" value={value} />);
+    else if (typeof value === "boolean") parts.push(`${attribute.title} ${value ? "是" : "否"}`);
+    else if (typeof value === "number" && NUMERIC.has(attribute.type))
+      parts.push(`${attribute.title} ${attributeNumber(attribute, value)}`);
+  }
+  return { tags, line: parts.join(" · ") };
 }

@@ -25,6 +25,7 @@ import {
   type SpecInput,
   type SpecProblem,
   sizeOf,
+  specKeyOf,
 } from "../../shared/index.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
 import { type MergeStep, mergeToN } from "../art/merge.ts";
@@ -50,6 +51,8 @@ export interface Admission {
   readonly size: SizeKey;
   /** 规格（子 Job 按尺寸自行解析）。 */
   readonly spec: SpecInput;
+  /** 关卡属性 `spec_key`：预设名，内联规格为 `custom`。 */
+  readonly specKey: string;
   /** 规格摘要：生效规格规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
   readonly specDigest: string;
   readonly resolved: ResolvedSpec;
@@ -169,6 +172,7 @@ export function admitLevel(
     admission: {
       size: preset.key,
       spec,
+      specKey: specKeyOf(specInput),
       specDigest: specDigestOf(resolved),
       resolved,
       mechLevel: mechLevelOf(resolved, overlay),

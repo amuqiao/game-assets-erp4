@@ -1228,7 +1228,7 @@ export interface components {
              * @default 50
              */
             page_size?: number;
-            sort?: ("created_at" | "recommended" | "title" | "-created_at" | "-recommended" | "-title")[];
+            sort?: ("created_at" | "recommended" | "title" | "grade" | "-created_at" | "-recommended" | "-title" | "-grade")[];
             sort_attribute?: {
                 attribute: string;
                 order: components["schemas"]["SortOrder"];
@@ -1432,7 +1432,7 @@ export interface components {
              *       "-created_at"
              *     ]
              */
-            sort?: ("created_at" | "recommended" | "title" | "-created_at" | "-recommended" | "-title")[];
+            sort?: ("created_at" | "recommended" | "title" | "grade" | "-created_at" | "-recommended" | "-title" | "-grade")[];
             sort_attribute?: {
                 attribute: string;
                 order: components["schemas"]["SortOrder"];

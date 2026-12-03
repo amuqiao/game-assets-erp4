@@ -51,7 +51,7 @@ POST /api/games/{game_id}/items:search
 - 只有属性由游戏声明的资源提供 `:search`：件 `POST /items:search`（件的一切列表读取都走它，不设 `GET /items`）；册格候选 `POST /albums/{album_id}/candidates:search`（请求体同 `items:search` 的筛选与排序，由 `albums` 调 `items` 服务并排除本册已放的件，`items` 不认识册）。其余资源一律用 GET。
 - `conditions` 是**条件结构**：`op` 固定枚举 `EXISTS / EQ / IN / NOT_IN / RANGE / CONTAINS / LENGTH`，`value` 按 `op` 判别联合；组内为「且」。**与档位阶梯的约束是同一个 zod schema**（ADR-0023），前端同一个条件构建器。
 - 属性是所选产品的属性，或经来源角色的路径（如 `lead.rarity`，≤4 层，不经多件角色），与档位阶梯同一校验；有 `conditions`、`grade` 或 `sort_attribute` 时必须给且只给一个 `product_id`。服务端按产品声明校验属性名、类型与值，非法返回 422 `VALIDATION_FAILED` 与字段级错误。
-- 排序：`sort: string[]`，元素取固定枚举（`created_at`、`recommended`、`title` 及其 `-` 形式）；按属性排序用 `sort_attribute: { attribute, order: ASC | DESC }`（该产品的标量属性，非 `LIST`；缺值排最后），`sort` 作次序（用户裁定支持按属性排序，需求 §9）。
+- 排序：`sort: string[]`，元素取固定枚举（`created_at`、`recommended`、`title`、`grade` 及其 `-` 形式；`title`、`grade` 须给一个 `product_id`；`grade` 按该产品阶梯里的位置排，`-grade` 高档在前，未分档与待分档总在最后，用户裁定 2026-12-04）；按属性排序用 `sort_attribute: { attribute, order: ASC | DESC }`（该产品的标量属性，非 `LIST`；缺值排最后），`sort` 作次序（用户裁定支持按属性排序，需求 §9）。
 - 不接受字符串表达式、不接受任意 JSON。
 
 ### 3. 计数

@@ -431,7 +431,7 @@ describe("orchestration", () => {
     ).toEqual([]);
     expect(contentOf(run.output).format).toBe("bead-bus2-level@2");
     expect(attributes).toMatchObject({
-      title: expect.stringMatching(/^猫·easy·#\d$/),
+      title: "猫 · 轻松",
       spec_key: "easy",
       spec_digest: specDigestOf(resolveSpec(easy, "s17x18")),
       difficulty_model: l2.key,
@@ -482,7 +482,7 @@ describe("orchestration", () => {
       "车位余量",
       "盲发步数（沿见证）",
     ]);
-    expect(comparison?.rows[0].requirement).toBe("starter 档 90%–100%（含端点）");
+    expect(comparison?.rows[0].requirement).toBe("难度区间「入门」90%–100%（含端点）");
     expect(comparison?.rows[0].measured).toContain(`/ ${attributes.win_games} 局`);
     expect(comparison?.rows[1]).toMatchObject({
       requirement: "至少 2 位",
@@ -510,7 +510,7 @@ describe("orchestration", () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0"]);
-    expect(run.output.items[0]?.attributes.title).toBe("猫·easy·#0");
+    expect(run.output.items[0]?.attributes.title).toBe("猫 · 轻松");
     expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "候选：精测与排序")?.rows).toHaveLength(1);
   });
 
@@ -580,7 +580,7 @@ describe("orchestration", () => {
   test("an inline spec and a nearest override reach admission; an invalid mechanism density fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
-    expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
+    expect(inline.output.items[0]?.attributes).toMatchObject({ title: "猫 · 自定义", spec_key: "custom", colors: 2 });
     let submitted: readonly ChildCall[] = [];
     const unsupported = { ...spec, structure: { ...spec.structure, mechanisms: { density: [0.6, 0.7] } } };
     const failure = await failureOf(
@@ -662,7 +662,7 @@ describe("mechanism overlay (R51)", () => {
     const [item] = run.output.items;
     const attributes = item?.attributes ?? {};
     expect(attributes).toMatchObject({ mech_level: "heavy", spec_key: "regular", size: "s24x28", teach_ok: false });
-    expect(attributes.title).toBe("城·regular·重机制·#0");
+    expect(attributes.title).toBe("城 · 常规 · 重机制");
     expect(attributeIssuesOf(levelProduct, attributes)).toEqual([]);
     expect(
       validateLevelContent(
@@ -693,7 +693,7 @@ describe("mechanism overlay (R51)", () => {
       const run = await runMake({ spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
       const attributes = run.output.items[0]?.attributes ?? {};
       const suffix = { light: "轻机制", medium: "中机制", heavy: "重机制" }[mechanisms];
-      expect(attributes.title, mechanisms).toBe(`城·regular·${suffix}·#0`);
+      expect(attributes.title, mechanisms).toBe(`城 · 常规 · ${suffix}`);
       expect(attributes.mech_level, mechanisms).toBe(mechanisms);
       const mechCount = Number(attributes.mech_total);
       expect(mechCount, mechanisms).toBeLessThanOrEqual(
@@ -998,7 +998,7 @@ describe("hits come only from measurements", () => {
     const run = await runMake({ spec: json(regular), seed: 7, candidates: 1 }, cat, { overrides: endpoint });
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: true, win_rate: wins / 512 });
     const acceptance = sectionOf(run.output, "结论");
-    expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 无机制 · 命中`);
+    expect(acceptance[0]?.title).toBe("规格「自定义」 · 无机制 · 命中");
     expect(acceptance[0]?.rows[0]).toMatchObject({
       metric: "L2 普通玩家胜率",
       verdict: "命中区间",
@@ -1027,7 +1027,7 @@ describe("hits come only from measurements", () => {
       win_rate: Math.round((wins / 10000) * 1000) / 1000,
     });
     const acceptance = sectionOf(run.output, "结论");
-    expect(acceptance[0]?.title).toBe(`${regular.title} · regular · 无机制 · 未命中 · ${direction}`);
+    expect(acceptance[0]?.title).toBe(`规格「自定义」 · 无机制 · 未命中 · ${direction}`);
     const l2 = acceptance[0]?.rows[0];
     expect(l2.verdict).toBe(direction);
     expect(l2.measured).toContain(`${wins} / 10000`);
@@ -1105,7 +1105,7 @@ describe("hits come only from measurements", () => {
       win_rate: 0,
     });
     const acceptance = sectionOf(run.output, "结论");
-    expect(acceptance[0]?.title).toBe("轻松 · easy · 无机制 · 未命中 · 偏难");
+    expect(acceptance[0]?.title).toBe("规格「轻松」 · 无机制 · 未命中 · 偏难");
     const l2 = acceptance[0]?.rows[0];
     expect(l2).toMatchObject({ metric: "L2 普通玩家胜率", verdict: "偏难" });
     expect(l2.measured).toContain("0%");
@@ -1131,7 +1131,7 @@ describe("hits come only from measurements", () => {
     });
     expect(run.output.items[0]?.attributes).not.toHaveProperty("unreachable_policy");
     const acceptance = sectionOf(run.output, "结论")[0];
-    expect(acceptance?.title).toBe("轻松 · easy · 无机制 · 命中");
+    expect(acceptance?.title).toBe("规格「轻松」 · 无机制 · 命中");
     expect(acceptance?.rows[0].measured).toContain("/ 400 局");
     expect(sectionOf(run.output, "候选计数与搜索过程")[0]?.rows).toEqual(
       expect.arrayContaining([

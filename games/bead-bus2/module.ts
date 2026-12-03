@@ -16,7 +16,6 @@ import {
   ART_SIZES,
   ArtGenerateParams,
   ArtSelectParams,
-  artSizeTitle,
   executeArtSelect,
   executeLevelBuild,
   executeLevelMeasure,
@@ -54,6 +53,7 @@ import {
   PALETTE_SIZE,
   SEAT_MAX,
   SIZE_PRESETS,
+  SPEC_KEY_VALUES,
   splitMix64,
 } from "./src/shared/index.ts";
 
@@ -161,7 +161,7 @@ export const theme = defineProduct({
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
 });
 
-const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: artSizeTitle(size) }));
+const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
 const ART_SIDE_MAX = Math.max(...ART_SIZES.flatMap((size) => [size.width, size.height]));
 const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
 
@@ -192,7 +192,7 @@ export const artwork = defineProduct({
     },
     {
       name: "size",
-      title: "预设尺寸",
+      title: "尺寸",
       type: "ENUM",
       enum_values: ART_SIZE_VALUES,
       required: true,
@@ -281,8 +281,8 @@ const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ .
 const RECORD_ONLY = "只记录（不进规格、不定档）";
 const LAYOUT_VALUES = LAYOUTS.entries.map((layout) => ({ value: layout.key, title: layout.title }));
 const SIZE_VALUES = [
-  ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height} 预设` })),
-  { value: "custom", title: "非预设" },
+  ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height}` })),
+  { value: "custom", title: "其他尺寸" },
 ];
 const MECH_LEVEL_VALUES = [
   { value: "none", title: "无机制" },
@@ -320,15 +320,17 @@ export const level = defineProduct({
       enum_values: MECH_LEVEL_VALUES,
       required: true,
       source: "GIVEN",
+      key: true,
       description: "本关生效的机制档：叠加的轻 / 重、内联规格自带密度（自定义）、教学规格，或没有机制",
     },
     {
       name: "spec_key",
-      title: "规格名",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: 40 },
+      title: "规格",
+      type: "ENUM",
+      enum_values: SPEC_KEY_VALUES,
       required: true,
       source: "GIVEN",
+      description: "生产时用的规格预设；内联规格为「自定义」",
     },
     {
       name: "spec_digest",
@@ -351,7 +353,7 @@ export const level = defineProduct({
     // 量 ★
     {
       name: "size",
-      title: "预设尺寸",
+      title: "尺寸",
       type: "ENUM",
       enum_values: SIZE_VALUES,
       required: true,
@@ -367,9 +369,6 @@ export const level = defineProduct({
     integer("steps", "步数", 1, LEVEL_CELLS_MAX, { description: "车数 − 双车对数（见证长度）" }),
     integer("columns", "列数", LEVEL_LIMITS.columns.min, LEVEL_LIMITS.columns.max),
     integer("seat_cap", "单车上限", 1, SEAT_MAX),
-    integer("max_seats", "最大座位", 1, SEAT_MAX),
-    integer("min_seats", "最小座位", 1, SEAT_MAX),
-    decimal("mean_seats", "平均座位", 1, SEAT_MAX),
     // 机制 ★
     ...MECHANISM_KINDS.map((kind) => integer(`mech_${kind}`, `${MECHANISM_TITLES[kind]}数`, 0, LEVEL_CELLS_MAX)),
     integer("mech_kinds", "机制种类数", 0, MECHANISM_KINDS.length),
@@ -449,7 +448,7 @@ export const level = defineProduct({
     boolean("spec_hit", "命中规格", { key: true }),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "cars", "colors", "win_rate", "spec_hit", "spec_key"],
+  summary_attributes: ["spec_key", "mech_level", "win_rate", "spec_hit", "size", "colors", "cars"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "artwork", title: "画作", product: "artwork", required: true }],
   // 严格读取关卡、重放见证并核对 ★ 属性；调色板用全游戏的 25 色（与画作同一张表）。

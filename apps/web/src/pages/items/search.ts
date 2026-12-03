@@ -26,7 +26,7 @@ export const conditionSchema = z.discriminatedUnion("op", [
   z.strictObject({ attribute, op: z.literal("LENGTH"), value: bounds }),
 ]);
 
-export const FIXED_SORTS = ["created_at", "-created_at", "title", "-title"] as const;
+export const FIXED_SORTS = ["created_at", "-created_at", "title", "-title", "grade", "-grade"] as const;
 export type FixedSort = (typeof FIXED_SORTS)[number];
 
 /** The first page of the library, newest first; the server's own default sort. */
