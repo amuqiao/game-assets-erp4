@@ -1,4 +1,4 @@
-// ReportDocument schema (ADR-0023 §2): the CHART constraints and limits, SECTION.collapsed, and the path-bearing
+// ReportDocument schema (ADR-0023 §2): the CHART constraints and limits, SECTION.collapsed and summary, and the path-bearing
 // problems `reportProblems` gives for report bytes.
 import { describe, expect, test } from "vitest";
 import { CHART_LIMITS, ReportDocumentSchema, reportProblems } from "../../src/index.ts";
@@ -173,6 +173,13 @@ describe("limits", () => {
     expect(ok(percentChart({ rules: rules(CHART_LIMITS.rules + 1) }))).toBe(false);
     expect(ok(percentChart({ title: "t".repeat(CHART_LIMITS.name + 1) }))).toBe(false);
     expect(ok(percentChart({ summary: "s".repeat(CHART_LIMITS.text + 1) }))).toBe(false);
+  });
+
+  test("a SECTION summary is one non-empty line of at most the text limit", () => {
+    const section = (summary: string) => ({ kind: "SECTION", title: "④ 加难", summary, blocks: [] });
+    expect(ok(section("评估 113 次"))).toBe(true);
+    expect(ok(section(""))).toBe(false);
+    expect(ok(section("s".repeat(CHART_LIMITS.text + 1)))).toBe(false);
   });
 });
 

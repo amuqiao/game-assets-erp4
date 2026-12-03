@@ -880,8 +880,8 @@ describe("hits come only from measurements", () => {
     const flatten = (blocks: readonly ReportBlock[]): readonly ReportBlock[] =>
       blocks.flatMap((block) => (block.kind === "SECTION" ? [block, ...flatten(block.blocks)] : [block]));
     expect(flatten(reportOf(run.output).blocks).some((block) => block.kind === "METRIC")).toBe(false);
-    const admission = sectionOf(run.output, "① 准入");
-    expect(admission[1]?.rows.find((row: { label: string }) => row.label === "根种子")).toEqual({
+    const admission = sectionOf(run.output, "全部准入参数与画作特征");
+    expect(admission[0]?.rows.find((row: { label: string }) => row.label === "根种子")).toEqual({
       label: "根种子",
       value: String(seed),
     });
@@ -890,7 +890,7 @@ describe("hits come only from measurements", () => {
       label: "候选子流种子",
       value: STREAMS.candidate(BigInt(seed), 0).toString(),
     });
-    for (const table of [admission[1], base[1]]) {
+    for (const table of [admission[0], base[1]]) {
       expect(table).toMatchObject({
         kind: "TABLE",
         columns: [
@@ -1052,7 +1052,7 @@ describe("hits come only from measurements", () => {
     );
     const run = await runMake({ spec: "easy", seed: 7, candidates: 2, count: 2 }, cat, { overrides: unknown });
     expect(run.output.items).toHaveLength(1);
-    expect(sectionOf(run.output, "⑥ 挑选")[1]?.rows).toEqual(
+    expect(sectionOf(run.output, "候选计数与搜索过程")[0]?.rows).toEqual(
       expect.arrayContaining([
         { label: "候选上限", value: 2 },
         { label: "已尝试候选数（含构造失败）", value: 2 },
@@ -1143,7 +1143,7 @@ describe("hits come only from measurements", () => {
     const acceptance = sectionOf(run.output, "结论")[0];
     expect(acceptance?.title).toBe("轻松 · easy · 无机制 · 命中");
     expect(acceptance?.rows[0].measured).toContain("/ 400 局");
-    expect(sectionOf(run.output, "⑥ 挑选")[1]?.rows).toEqual(
+    expect(sectionOf(run.output, "候选计数与搜索过程")[0]?.rows).toEqual(
       expect.arrayContaining([
         { label: "候选上限", value: 16 },
         { label: "已尝试候选数（含构造失败）", value: 8 },

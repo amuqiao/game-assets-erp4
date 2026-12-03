@@ -51,10 +51,10 @@ export function classifiedTable(
   };
 }
 
-/** 每节开头的「输入 / 做法 / 结果」。 */
-export const flow = (input: string, method: string, result: string): ReportBlock => ({
+/** 每步展开后的开头「输入 / 做法」；这一步的结果写在节标题后的 summary（收起时也看得到）。 */
+export const flow = (input: string, method: string): ReportBlock => ({
   kind: "LIST",
-  entries: [`输入：${input}`, `做法：${method}`, `结果：${result}`],
+  entries: [`输入：${input}`, `做法：${method}`],
 });
 
 export const MECH_TITLE: { readonly [K in MechanismKind]: string } = {

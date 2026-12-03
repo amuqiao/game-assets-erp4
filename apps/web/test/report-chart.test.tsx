@@ -54,3 +54,20 @@ test("a collapsed SECTION starts closed and opens on a click of its title", () =
   fireEvent.click(screen.getByText("逐步表"));
   expect(screen.getByText("第一步")).toBeTruthy();
 });
+
+test("a SECTION's summary shows next to its title while the section is still closed", () => {
+  const document_ = {
+    blocks: [
+      {
+        kind: "SECTION",
+        title: "④ 加难",
+        summary: "评估 113 次，接受 93 步",
+        collapsed: true,
+        blocks: [{ kind: "LIST", entries: ["明细"] }],
+      },
+    ],
+  } as unknown as Doc;
+  render(<ReportView document={document_} />);
+  expect(screen.getByText("评估 113 次，接受 93 步")).toBeTruthy();
+  expect(screen.queryByText("明细")).toBeNull();
+});

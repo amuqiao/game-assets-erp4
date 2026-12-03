@@ -63,7 +63,8 @@
   - `summary` 必填：一句话写出图的结论，作为读屏文字和图加载失败时的替代；图下方可展开数据表。
   - 上限：序列 ≤ 8，点合计 ≤ 2000，区间带 ≤ 4，标注线 ≤ 50；`title`、`name` ≤ 80 字，`summary`、`note` ≤ 200 字；数值为有限数。
   - 只画单件报告里的图；跨件统计图属于页面功能，不走报告。
-- `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)），用于查值用的明细（逐步表、生效配置、合并明细）。
+- `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)、[手风琴](https://design-system.service.gov.uk/components/accordion/)）。
+- `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。报告按「渐进展开」分三层（用户 2026-12-03：「感觉还是乱，能否支持层级和折叠，有层次感」；选三层手风琴）：第一层是常显的结论与各节标题 + summary，一屏看完提纲；第二层是展开一节后的关键图与小表；第三层是节里再收起的查值明细（逐步表、全部读数、生效配置、合并明细）。
 - **报告只有一份定义、入库前校验**（2026-12-03 对抗审查）：`ReportDocument` 的 zod schema 放在 `@erp4/sdk`，是唯一定义——TS 类型由它推出，`items` 用它生成 OpenAPI，入库前用它校验（结构、上限与上面的约束）。媒体类型为 `application/vnd.erp4.report+json` 的报告：产件时不合格 → Job 失败 `PRODUCTION_OUTPUT_INVALID`；导入时不合格 → 422 `ITEM_REPORT_INVALID`。此前只核对媒体类型、不解析内容，一并补上。
 - `TABLE` 列可声明 `format: "TAG"` 和有序的 `tags: string[]`。与 `tags` 中某个文字完全匹配的字符串单元格渲染为分类标签，按声明顺序使用 [ADR-0035](0035-visual-tags-terms.md) §2 的分类配色。其余单元格沿用表格的文本显示。报告声明文字和顺序，`StatusTag` 负责配色与展示。
 - `appearance` 是产品的代表图标与色（用户在 ERP3 裁定要有），只能取平台封闭枚举：`icon` ∈ `AppearanceIcon`（内置图标名），`color` ∈ `AppearanceColor`（分类色槽位），见 ADR-0040 §1.6。

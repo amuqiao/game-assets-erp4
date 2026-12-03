@@ -18,7 +18,7 @@ import { type ECharts, type EChartsCoreOption, init, use } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENUM_COLORS } from "../status-tag.tsx";
-import { type ChartBlock, type ChartColors, chartOption, formatCoordinate } from "./chart-option.ts";
+import { type ChartBlock, type ChartColors, chartHeight, chartOption, formatCoordinate } from "./chart-option.ts";
 
 use([
   LineChart,
@@ -33,8 +33,6 @@ use([
   AriaComponent,
   SVGRenderer,
 ]);
-
-const HEIGHT = 320;
 
 /** 语义色取自 antd token：分类色为 ADR-0035 §2 的 `ENUM_COLORS`，强调色为主色，灰取四级文字色。 */
 function colorsOf(token: GlobalToken): ChartColors {
@@ -67,7 +65,12 @@ function themeOf(token: GlobalToken): object {
 }
 
 /** 实例的生命周期：挂载时 init、卸载时 dispose；容器尺寸变化时 resize。 */
-function useChart(box: React.RefObject<HTMLDivElement | null>, chartTheme: object, onError: (error: Error) => void) {
+function useChart(
+  box: React.RefObject<HTMLDivElement | null>,
+  chartTheme: object,
+  height: number,
+  onError: (error: Error) => void,
+) {
   const chart = useRef<ECharts | null>(null);
   const appliedTheme = useRef<object>(chartTheme);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 实例只建一次；主题变化走下面的 setTheme
@@ -75,7 +78,7 @@ function useChart(box: React.RefObject<HTMLDivElement | null>, chartTheme: objec
     const element = box.current;
     if (element === null) return;
     try {
-      chart.current = init(element, chartTheme, { renderer: "svg", height: HEIGHT });
+      chart.current = init(element, chartTheme, { renderer: "svg", height });
     } catch (error) {
       onError(error instanceof Error ? error : new Error(String(error)));
       return;
@@ -130,7 +133,8 @@ export default function ChartView({ block }: { readonly block: ChartBlock }) {
   const [error, setError] = useState<Error | null>(null);
   const chartTheme = useMemo(() => themeOf(token), [token]);
   const option = useMemo(() => chartOption(block, colorsOf(token)), [block, token]);
-  const apply = useChart(box, chartTheme, setError);
+  const height = chartHeight(block);
+  const apply = useChart(box, chartTheme, height, setError);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `apply` 每次渲染都是新函数，数据与主题才是依赖
   useEffect(() => {
     try {
@@ -142,7 +146,7 @@ export default function ChartView({ block }: { readonly block: ChartBlock }) {
   return (
     <Flex vertical gap={4}>
       {error === null ? (
-        <div ref={box} style={{ width: "100%", height: HEIGHT }} />
+        <div ref={box} style={{ width: "100%", height }} />
       ) : (
         <Alert type="error" showIcon title={`图表渲染失败：${error.message}`} description={block.summary} />
       )}

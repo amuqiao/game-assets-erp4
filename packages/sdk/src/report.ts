@@ -169,7 +169,13 @@ type ReportBlockValue =
   | z.output<typeof TableBlock>
   | z.output<typeof ListBlock>
   | z.output<typeof ChartBlock>
-  | { kind: "SECTION"; title: string; collapsed?: boolean | undefined; blocks: ReportBlockValue[] };
+  | {
+      kind: "SECTION";
+      title: string;
+      summary?: string | undefined;
+      collapsed?: boolean | undefined;
+      blocks: ReportBlockValue[];
+    };
 
 /** A block as games write it (read-only: a built report is not edited afterwards). */
 export type ReportBlock = DeepReadonly<ReportBlockValue>;
@@ -184,6 +190,8 @@ export const ReportBlockSchema: z.ZodType<ReportBlockValue> = z
     z.strictObject({
       kind: z.literal("SECTION"),
       title: z.string(),
+      /** 一行结果：收起时也跟在标题后显示，几节收起排在一起就是整份报告的提纲。 */
+      summary: z.string().min(1).max(CHART_LIMITS.text).optional(),
       collapsed: z.boolean().optional(),
       get blocks(): z.ZodArray<z.ZodType<ReportBlockValue>> {
         return z.array(ReportBlockSchema);

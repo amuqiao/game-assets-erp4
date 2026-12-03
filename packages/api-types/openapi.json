@@ -4653,6 +4653,11 @@
               "title": {
                 "type": "string"
               },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "collapsed": {
                 "type": "boolean"
               },

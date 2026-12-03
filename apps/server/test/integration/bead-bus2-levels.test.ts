@@ -237,8 +237,12 @@ describe("level making", () => {
       ],
     });
     expect(blocks[0]?.blocks[0]?.title.endsWith(" · 命中")).toBe(item.attributes.spec_hit);
+    // 链路各步默认收起、标题后带一行结果（第一层提纲）；根种子在 ① 里再收起的「全部准入参数」中。
+    for (const step of blocks.slice(1)) expect(step).toMatchObject({ collapsed: true, summary: expect.any(String) });
     const admission = blocks[1]?.blocks as Json[];
-    expect(admission.find((b) => b.kind === "TABLE")?.rows).toContainEqual({ label: "根种子", value: "9" });
+    const allParams = admission.find((b) => b.kind === "SECTION" && b.title === "全部准入参数与画作特征");
+    expect(allParams).toMatchObject({ collapsed: true });
+    expect(allParams?.blocks[0]?.rows).toContainEqual({ label: "根种子", value: "9" });
     expect(JSON.stringify(blocks)).toContain(" / 12 局");
     const config = (blocks[7]?.blocks as Json[] | undefined)?.find(
       (b) => b.kind === "SECTION" && b.title === "生效配置",

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   type ChartBlock,
   type ChartColors,
+  chartHeight,
   chartOption,
   formatCoordinate,
 } from "../src/components/report/chart-option.ts";
@@ -106,4 +107,15 @@ test("formatCoordinate shows percentages, dashes for null and text as is", () =>
   expect(formatCoordinate(percent, 0.5)).toBe("50%");
   expect(formatCoordinate(percent, null)).toBe("—");
   expect(formatCoordinate({ title: "c", scale: "CATEGORY" }, "甲")).toBe("甲");
+});
+
+test("a category y axis sizes the chart by its categories, never taller than a value chart", () => {
+  const categories = (n: number) =>
+    chart({
+      y: { title: "候选", scale: "CATEGORY", categories: Array.from({ length: n }, (_, i) => `候选 ${i + 1}`) },
+    });
+  const full = chartHeight(chart());
+  expect(chartHeight(categories(1))).toBeLessThan(chartHeight(categories(4)));
+  expect(chartHeight(categories(4))).toBeLessThanOrEqual(full);
+  expect(chartHeight(categories(40))).toBe(full);
 });

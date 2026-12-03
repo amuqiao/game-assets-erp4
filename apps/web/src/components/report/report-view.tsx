@@ -1,7 +1,8 @@
 // A report in the platform's fixed format (ADR-0023 §2, white-listed in ADR-0032 §2): `ReportDocument` blocks drawn
 // by fixed components — METRIC as a statistic (consecutive metrics share a row), TABLE as a small table, LIST as a
 // bulleted list, CHART as a lazily loaded ECharts figure, SECTION as a titled group of blocks (recursive; `collapsed`
-// ones start closed and open on a click of the title). The game's data only; no layout comes with it.
+// ones start closed and open on a click of the title; `summary` follows the title even when closed, so a run of
+// closed sections reads as the report's outline). The game's data only; no layout comes with it.
 import type { components } from "@erp4/api-types";
 import { Alert, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
 import { lazy, type ReactNode, Suspense } from "react";
@@ -77,6 +78,16 @@ function TableView({ block }: { readonly block: TableBlock }) {
   );
 }
 
+/** 节标题：标题加粗，`summary` 以次要色跟在后面（收起时也看得到这一行结果）。 */
+function SectionHeading({ block }: { readonly block: SectionBlock }) {
+  return (
+    <Flex gap="small" wrap align="baseline">
+      <Typography.Text strong>{block.title}</Typography.Text>
+      {block.summary === undefined ? null : <Typography.Text type="secondary">{block.summary}</Typography.Text>}
+    </Flex>
+  );
+}
+
 /** A titled group; a `collapsed` one is a Collapse that starts closed and renders its blocks only once opened (GOV.UK「按需展示」). */
 function Section({ block }: { readonly block: SectionBlock }) {
   const { token } = theme.useToken();
@@ -90,7 +101,7 @@ function Section({ block }: { readonly block: SectionBlock }) {
         items={[
           {
             key: "section",
-            label: <Typography.Text strong>{block.title}</Typography.Text>,
+            label: <SectionHeading block={block} />,
             children: <Blocks blocks={block.blocks} />,
           },
         ]}
@@ -98,9 +109,9 @@ function Section({ block }: { readonly block: SectionBlock }) {
     );
   return (
     <section aria-label={block.title} style={frame}>
-      <Typography.Text strong style={{ display: "block", marginBottom: token.marginXS }}>
-        {block.title}
-      </Typography.Text>
+      <div style={{ marginBottom: token.marginXS }}>
+        <SectionHeading block={block} />
+      </div>
       <Blocks blocks={block.blocks} />
     </section>
   );

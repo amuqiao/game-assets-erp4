@@ -135,6 +135,12 @@ function tipOf(chart: ChartBlock, series: Series, point: Series["points"][number
   ].join("\n");
 }
 
+/** 图高：纵轴是类别时按类别数定（每类 48px，加标题、横轴与图例的 120px），最高 320；其他图固定 320。 */
+export function chartHeight(chart: ChartBlock): number {
+  if (chart.y.scale !== "CATEGORY") return 320;
+  return Math.min(320, 120 + 48 * (chart.y.categories?.length ?? 1) + (chart.series.length > 1 ? 24 : 0));
+}
+
 export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCoreOption {
   return {
     animation: false,

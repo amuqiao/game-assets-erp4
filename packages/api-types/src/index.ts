@@ -2166,6 +2166,7 @@ export interface components {
             /** @constant */
             kind: "SECTION";
             title: string;
+            summary?: string;
             collapsed?: boolean;
             blocks: components["schemas"]["ReportBlock"][];
         };
