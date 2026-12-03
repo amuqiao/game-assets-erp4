@@ -75,8 +75,9 @@
 
 | 组 | 属性 | 类型 | 说明 |
 | --- | --- | --- | --- |
-| 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」 |
-| | `spec_key`、`spec_digest` | STRING | 规格名与生效规格的摘要（含难度模型名、版本、档位区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3）；规格可内联 |
+| 标识 | `title` | STRING（标题属性） | 「<画作标题>·<规格名>·#<序号>」，有叠加机制时规格名后加「·轻机制 / ·重机制」 |
+| | `mech_level` | ENUM（`none`、`light`、`heavy`、`custom`、`teach`） | 本关生效的机制档（R51）：叠加参数选的档；按尺寸覆盖为无机制时记 `none`；内联写密度记 `custom`，教学规格记 `teach` |
+| | `spec_key`、`spec_digest` | STRING | 规格名（叠加机制不改规格名，档位见 `mech_level`）与生效规格的摘要（含难度模型名、版本、档位区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3）；规格可内联 |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33，出关配置选用）；版本见报告 |
 | 量 ★ | `size` | ENUM（`s17x18`、`s24x28`、`s30x32`、`s38x42`、`s38x52`、`custom`） | 预设尺寸 |
@@ -86,7 +87,7 @@
 | | `seat_cap`、`max_seats`、`min_seats` | INTEGER | 规格的单车上限 Smax 与实际最大最小座位 |
 | | `mean_seats` | DECIMAL | 珠子数 ÷ 车数，两位小数 |
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
-| | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数 |
+| | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数（双车按对计；密度口径里双车算 2 辆，二者不同） |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
 | 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_MODELS` 生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
 | | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判 |
@@ -100,7 +101,7 @@
 | | `critical`、`blind_steps`、`decisions` | INTEGER（可选） | 关键步数、盲发步数、决策点数（只记录） |
 | | `readings_exact` | BOOLEAN | 求解类读数（车位压力、关键步数、致命率、陷阱深度、决策点数、盲发步数）是否全部已知；不看模拟类读数（按局数跑完、不会未知）与随机胜率 |
 | 规格 | `spec_hit` | BOOLEAN | 是否命中生产时的规格 |
-| 机制 ★ | `teach_ok` | BOOLEAN | 教学构成全部满足（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
+| 机制 ★ | `teach_ok` | BOOLEAN | 规格是教学（`structure.mechanisms = { teach }`）且教学构成全部满足；非教学规格一律 false（R51：叠加机制少放到 1 个的关不算教学关）（只一种机制、一个；冰冻教学摆在它那种颜色唯一的车上，[B2-0011](0011-tiers-and-allocation.md) §1、[B2-0013](0013-export-and-handoff.md) 第 8 项） |
 | | `base_blind` | INTEGER ★ | 沿见证的盲发计数（[B2-0008](0008-metrics-and-specs.md) §1 定义）；按 S 生成时恒为 0，validate 可由见证复算 |
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。

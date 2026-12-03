@@ -1,6 +1,6 @@
 # B2-0008：指标与规格
 
-- 状态：草稿 v2（难度 = 模拟玩家通关率，按 R37、R38、R40–R42；规格 = 难度模型 + 档位 + 约束、难度模型组件化按 R47；P2 机制的可见前瞻、确定化与规格字段按 R49–R51，已实现；区间与模型参数待按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 校准）
+- 状态：草稿 v2（难度 = 模拟玩家通关率，按 R37、R38、R40–R42；规格 = 难度模型 + 档位 + 约束、难度模型组件化按 R47；P2 机制的可见前瞻、确定化按 R49–R50，已实现；机制规格按 R51（2026-12-03 改为密度叠加，骨架版本 3 → 4）待实现；区间与模型参数待按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 校准）
 - 日期：2026-12-02
 
 ## 结论
@@ -108,38 +108,46 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
   "structure": {
     "seat_cap": null, "colors": null,
     "blind_max": 1, "dock_slack_min": 1,
-    "mechanisms": { "freeze": [0, 0], "pair": [0, 0], "mystery": [0, 0], "tunnel": [0, 0] },
-    "mechanism_use": "normal"
+    "mechanisms": null
   },
   "by_size": {
-    "s17x18": { "structure": { "dock_slack_min": 2 }, "difficulty": { "tier": "starter" } }
+    "s17x18": { "structure": { "dock_slack_min": 2, "mechanisms": null }, "difficulty": { "tier": "starter" } }
   }
 }
 ```
+
+`structure.mechanisms` 三选一（R51）：`null`（无机制）、`{ "density": [lo, hi], "weights"?: {...} }`（常规机制关）、`{ "teach": "<机制>" }`（教学关）。
 
 - `difficulty.model`：已登记的难度模型名（§7）；`difficulty.tier`：该模型登记过的档位名。目标区间、容差 ε 与尺度 s 都取自模型，规格不写数值区间。整份规格只用一个模型；`by_size` 只能换档位，不能换模型。
 - **所有尺寸共用一组档位**：同一规格在各尺寸用同一个档位区间，不按尺寸分档；只有 17×18（无难度的入门关，R39）用 `by_size` 改成 `starter` 档。尺寸带来的长度差异已经反映在胜率里（长关出错机会多），不另作调整。
 - `structure.dock_slack_min`（车位余量下限，0–4 的整数，R40）：要求 `5 − dock_pressure ≥ dock_slack_min`，即车位压力 ≤ 5 − 余量；为 `null` 不约束。它是**容错约束**，只挡「全部拉满、一个车位都不留」的关，不往上推。
 - `structure.blind_max`（盲发上限）：加难每步沿当前见证计数，精测按首选线的盲发步数复核（未知也算违反）；为 `null` 不约束。
 - 规格不设可见贪心胜率下限：这类约束挡的是「看不见、靠蒙」的关（R41），档位区间下限直接量这件事；RS-05 里它在 30×32 上造成每候选 42–98 次约束撤回，且可见贪心与 L2 不单调（火箭升空 0 对 ≈ 1），作门槛会误杀普通玩家能赢的关。
-- `structure.mechanisms`、`mechanism_use`、`tunnel_length`、`mechanism_max`（R51）：各机制个数由种子在区间内各自均匀抽取，总数超过 `mechanism_max`（缺省 `null` 不限，双车按对计）时逐个减到不超，允许 0 个（[B2-0007](0007-generation.md) §3）；`tunnel_length` 是隧道数字 T 的区间（缺省 `null` 取骨架默认 [3, 5]）。这两项为 `null` 时规格摘要里省略，所以没写它们的规格摘要不变。预设：`mixed` 冰冻 [0, 2]、双车 / 神秘 / 隧道 [0, 1]、总数 ≤ 3；`mixed-hard` 冰冻 [1, 3]、双车 / 神秘 / 隧道 [0, 2]、总数 ≤ 5；`teach-*` 一种机制 [1, 1]、`mechanism_use: "teach"`、`tutorial` 档。
-- `structure.seat_cap`、`colors`、`mechanisms`、`mechanism_use`：`seat_cap` 为 `null` 取预设默认值（[B2-0005](0005-artwork-data.md) §2）；列数按预设尺寸固定（R22）；`colors` 为 `null` 时 N = 原件颜色数、不合并（R44），写了才由种子在「区间 ∩ [尺寸下限, 原件颜色数]」内取一次（R28、R30）。
-- **按尺寸覆盖（S3）**：只走 `by_size`，可覆盖 `structure.colors`、`structure.seat_cap`、`structure.dock_slack_min`、`difficulty.tier`；按键整体替换。规格层只校验形状，规格与尺寸的交集在准入时查。
-- **规格校验（M3）**，不合法一律 `BEAD_BUS2_SPEC_INVALID`（一次报全）：`difficulty.model` 已登记（`SPEC_MODEL_UNKNOWN`）；`difficulty.tier` 与 `by_size` 里的档位都在该模型里（`SPEC_TIER_UNKNOWN`）；`dock_slack_min` 为 0–4 的整数；`blind_max` 为非负整数；机制区间 `lo ≤ hi`；`mechanism_use: "teach"` 须恰一种机制且区间为 `[1, 1]`；`tunnel_length` 为 ≥ 1 的整数区间；`mechanism_max` 为 ≥ 0 的整数且不小于各机制下限之和（`SPEC_MECHANISM_MAX`）；`by_size` 的键须是预设名。多写字段（含排布、不可达策略、容差、数值区间）经 Job 合同时报形状问题。档位区间本身的合法性（两位小数、宽度 ≥ 2ε）是难度模型的合格测试（§7.2），不在每份规格上重查。
+- **机制与难度正交（R51）**：难度只由 `difficulty.tier` 与难度模型胜率决定；机制只决定「玩什么、放多少」。带机制的关照样走同一条加难与精测，机制本身压低的胜率由加难循环少做的那部分抵掉，最终仍按档位区间判命中。所以规格预设只按难度给（`easy` / `regular` / `hard`），机制作为可选项叠加，不为「难度 × 机制」的组合各设预设。
+- `structure.mechanisms`（R51）：
+  - `null`：无机制。
+  - `{ density, weights? }`：常规机制关。`density = [lo, hi]` 是**机制车占本关车数的比例**（双车算 2 辆），0 ≤ lo ≤ hi ≤ 0.5，按尺寸自动缩放；每个起点由种子在换算后的名额区间里取个数，再按 `weights`（四种机制的非负整数权重，缺省各 1，至少一项 > 0；写 0 即排除该机制）随机分给各机制（[B2-0007](0007-generation.md) §3）。不设保底：名额换算为 0 即无机制，由种子决定。
+  - `{ teach }`：教学关，只放 `teach` 指定的那一种、恰 1 个，并满足教学构成（[B2-0002](0002-rules.md) §5）。
+  - **密度档**（骨架常量，**暂定**，按 RS-13 校准）：`light` 轻 [0.05, 0.10]、`heavy` 重 [0.12, 0.18]。按实测车数，24×28 / 30×32（约 36 辆）轻约 2–4、重约 4–6 个名额；38×52（约 52 辆）轻约 3–5、重约 6–9 个。
+  - `structure.tunnel_length`：隧道数字 T 的区间（缺省 `null` 取骨架默认 [3, 5]），与密度无关；为 `null` 时规格摘要里省略。
+- `structure.seat_cap`、`colors`：`seat_cap` 为 `null` 取预设默认值（[B2-0005](0005-artwork-data.md) §2）；列数按预设尺寸固定（R22）；`colors` 为 `null` 时 N = 原件颜色数、不合并（R44），写了才由种子在「区间 ∩ [尺寸下限, 原件颜色数]」内取一次（R28、R30）。
+- **按尺寸覆盖（S3）**：只走 `by_size`，可覆盖 `structure.colors`、`structure.seat_cap`、`structure.dock_slack_min`、`structure.mechanisms`、`difficulty.tier`；按键整体替换。规格层只校验形状，规格与尺寸的交集在准入时查。
+- **规格校验（M3）**，不合法一律 `BEAD_BUS2_SPEC_INVALID`（一次报全）：`difficulty.model` 已登记（`SPEC_MODEL_UNKNOWN`）；`difficulty.tier` 与 `by_size` 里的档位都在该模型里（`SPEC_TIER_UNKNOWN`）；`dock_slack_min` 为 0–4 的整数；`blind_max` 为非负整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；`tunnel_length` 为 ≥ 1 的整数区间；`by_size` 的键须是预设名。多写字段（含排布、不可达策略、容差、数值区间）经 Job 合同时报形状问题。档位区间本身的合法性（两位小数、宽度 ≥ 2ε）是难度模型的合格测试（§7.2），不在每份规格上重查。
 - 不可达（R19）：难度模型胜率没有事前判据（画作能做到多难，只有加难之后才知道），不可达只能在精测后发现，由配置里的不可达策略处理（[B2-0010](0010-production-orchestration.md) §3.2）。`ceiling_dock`（[B2-0006](0006-artwork-features.md) §4）只进报告。
 - 规格以 Job 参数传入（内联对象），游戏提供规格预设（[B2-0010](0010-production-orchestration.md)）。规格摘要 `spec_digest` 对**生效规格**求：按尺寸解析后的规格，加上难度模型名、版本、该档位的区间与 ε（规范 JSON 的 sha256 前 16 位）；同一份规格在模型改写区间后摘要随之不同。配置不进摘要。
-- 生产 Job 的预设选项从通过当前 `checkSpec` 的规格预设生成。现阶段为 `easy`、`regular`、`hard`，17×18 的入门要求按预设的尺寸覆盖生效。未开放的预设在提交校验时返回 `VALIDATION_FAILED`，不创建 Job。内联规格需提供名称、标题、难度模型与档位，未填的结构约束采用尺寸默认值、不限或无机制，仍按同一规则验收。
+- 生产 Job 的预设选项从通过当前 `checkSpec` 的规格预设生成。现为 `easy`、`regular`、`hard` 与四个 `teach-*`，17×18 的入门要求按预设的尺寸覆盖生效；机制密度另由参数 `mechanisms` 选。未开放的预设在提交校验时返回 `VALIDATION_FAILED`，不创建 Job。内联规格需提供名称、标题、难度模型与档位，未填的结构约束采用尺寸默认值、不限或无机制，仍按同一规则验收。
 
-**规格预设**（**暂定**，R42）：都用 `l2`，档位区间见 §7.1。手感「看得见、要想、留余地」（R40）：常规至少留 1 个车位，难关可以不留。全部预设 `blind_max` 1、带 `by_size.s17x18`（`starter` 档、余量 2），颜色区间都不写（R44）。
+**规格预设**（**暂定**，R42）：都用 `l2`，档位区间见 §7.1。手感「看得见、要想、留余地」（R40）：常规至少留 1 个车位，难关可以不留。全部预设 `blind_max` 1、带 `by_size.s17x18`（`starter` 档、余量 2；难度预设另带 `mechanisms: null`），颜色区间都不写（R44）。预设只按难度给，机制用参数叠加（见下）。
 
 | 键 | 中文名 | 难度档（`l2`） | 车位余量下限 | 机制 | 用途 |
 | --- | --- | --- | --- | --- | --- |
 | `easy` | 轻松 | `easy` | 2 | 无 | 入门、喘息 |
 | `regular` | 常规（主力） | `regular` | 1 | 无 | 常规关的主力 |
 | `hard` | 难（少量） | `hard` | 0 | 无 | 只作少量难关（R40） |
-| `teach-freeze` / `teach-mystery` / `teach-tunnel` / `teach-pair` | 引入机制 | `tutorial` | 3 | 该机制恰 [1, 1]，其余 [0, 0] | 教学（P2） |
-| `mixed` | 带机制、常规 | `regular` | 1 | 冰冻 [0, 2]、双车 [0, 1]、神秘 [0, 1]、隧道 [0, 1] | P2 |
-| `mixed-hard` | 带机制、难 | `hard` | 0 | 冰冻 [1, 3]、双车 [0, 2]、神秘 [0, 2]、隧道 [0, 2] | P2 |
+| `teach-freeze` / `teach-mystery` / `teach-tunnel` / `teach-pair` | 引入机制 | `tutorial` | 3 | `{ teach: <该机制> }` | 教学（P2）；17×18 照样出教学关 |
+
+- **叠加机制**：`level_make` 与 `levels_make` 每条可选参数 `mechanisms`（`none` / `light` / `heavy`，缺省 `none`，[B2-0010](0010-production-orchestration.md) §1）。先叠加、后按尺寸解析：所选档写进规格**顶层** `structure.mechanisms`（`{ density: 该档区间 }`，权重取缺省），再由 `by_size` 按键整体替换。只能叠在机制完全为空的规格上：顶层或任一 `by_size` 的 `mechanisms` 非 `null`（含 `teach-*` 与写了机制的内联规格）再选 `light` / `heavy` 报 `BEAD_BUS2_SPEC_INVALID`（`SPEC_MECHANISMS_TWICE`），不做合并。叠加**不改**规格的 `key` 与 `title`（合同长度上限不变），本关实际的机制档记在属性 `mech_level` 与报告里（[B2-0003](0003-level-format-and-witness.md) §4），关卡标题在规格名后加「·轻机制 / ·重机制」。三个难度预设的 `by_size.s17x18` 带 `mechanisms: null`（`teach-*` 的 17×18 覆盖不带），所以 17×18 叠加后仍是无机制的入门关（`mech_level = none`，报告写明「本尺寸按 by_size 不放机制」，R39、R51）。`easy` 也可叠加；它的区间高（[0.80, 0.95]），基础关加机制后可能已低于下限而走兜底，可达性由 RS-13 实测（§7 风险）。需要更细的密度或权重时写内联规格。
+- **规格摘要**：`structure.mechanisms` 换形后所有规格的 `spec_digest` 都变（关卡内容不变）；摘要前把 `weights` 补成缺省（各 1）再序列化，省略与显式写缺省得到同一摘要。
 
 - `teach-pair`：有双车时车位压力必然 ≥ 2，余量 3 ⇔ 车位压力 ≤ 2，相容。
 - 规格键 `hard` 与产品档位 id（`challenge`）不同名：规格里的档位是难度模型的生成目标，产品档位是阶梯按 `win_rate` 判的分级（[B2-0011](0011-tiers-and-allocation.md)），二者独立。
@@ -167,7 +175,7 @@ const CONSTRAINT_ORDER = [blindMax, dockSlackMin, mechanisms] as const;   // 固
 | --- | --- | --- | --- |
 | `blind_max` | 沿当前见证计 base_blind 式盲发 | 首选线盲发步数 `blind_steps`（求解类读数，可能未知） | `blind_steps` ≤ 上限为 `PASS`，超出为 `FAIL`，未知为 `UNKNOWN` |
 | `dock_slack_min` | D* = 5 − 余量下重放当前见证，不赢再求解（快测预算）；不可解为 `FAIL`，预算用完为 `UNKNOWN` | 车位压力全值 `dock_pressure`；全值未知时在同一最终排布上对规格给的 D* 做单点判定，交回 `dock_proof { docks, status, nodes }` | 全值已知：≤ D* 为 `PASS`，否则 `FAIL`。全值未知：`dock_proof` 的 `docks` 等于 D* 且 `FEASIBLE` 为 `PASS`；`INFEASIBLE` 为 `FAIL`；预算用完或没有对应 D* 的证明为 `UNKNOWN` |
-| `mechanisms` | 各机制数量在区间内、总数不超上限、有效与出场、教学构成（[B2-0002](0002-rules.md) §5 的 `judgeMechanisms`，沿当前见证） | 不另算：判定只看关卡与见证，构造时已判 | 直接 `PASS` |
+| `mechanisms`（规格 `mechanisms` 非 `null` 时启用） | 各机制有效与出场、教学规格的教学构成（[B2-0002](0002-rules.md) §5 的 `judgeMechanisms`，沿当前见证）；个数不在这里判：摆放时已定，O1–O4 不增删机制（[B2-0007](0007-generation.md) §3） | 不另算：判定只看关卡与见证，构造时已判 | 直接 `PASS` |
 
 - 车队的量不变（座位、车数）是加难操作的不变量，不是约束。
 - `dock_slack_min` 的单点判定依赖「车位越多越不难」的单调性（[B2-0009](0009-solver.md) §2 性质 M）。

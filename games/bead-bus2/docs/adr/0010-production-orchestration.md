@@ -5,7 +5,7 @@
 
 ## 结论
 
-出关 = ORCHESTRATED 产件根 Job `bead_bus2.level_make(artwork, spec, seed?, candidates, count, config?)`：**按规格 + 种子生产**，参数里没有关序、曲线行或目标档位。出关借鉴深度学习训练的组织方式：**流程骨架固定**（准入 → 按波构造 → 精测 → 挑选 → 兜底 → 落件），**难度模型、排布、加难选择、不可达策略四个节点是按名登记的可替换组件**（接口 + 工厂函数或不可变对象 + 登记表，不用类继承），其余节点是骨架代码，**准入时冻结完整的生效配置、各组件版本与骨架版本**，子 Job 与报告只用这份冻结值。参数分两份：**规格**写「要什么关」（难度模型 + 档位 + 约束，[B2-0008](0008-metrics-and-specs.md) §3），**配置**写「怎么做」（组件名与参数，§4，可省略，省略即默认）。CPU 重活放在两种叶子子 Job：`bead_bus2.level_build`（一个候选的构造 + 受控加难 + 快测）与 `bead_bus2.level_measure`（一个候选的精测），都在 `jobs.compute` 队列。**一候选一子 Job**（R35），重跑粒度即候选。按波推进、波边界判停；结果只由参数、种子与代码决定。命中不了规格时按不可达策略处理，首版 `nearest` 照样产出最近的可解关，`spec_hit = false`。档位不在这里出现。
+出关 = ORCHESTRATED 产件根 Job `bead_bus2.level_make(artwork, spec, mechanisms?, seed?, candidates, count, config?)`：**按规格 + 种子生产**，参数里没有关序、曲线行或目标档位。出关借鉴深度学习训练的组织方式：**流程骨架固定**（准入 → 按波构造 → 精测 → 挑选 → 兜底 → 落件），**难度模型、排布、加难选择、不可达策略四个节点是按名登记的可替换组件**（接口 + 工厂函数或不可变对象 + 登记表，不用类继承），其余节点是骨架代码，**准入时冻结完整的生效配置、各组件版本与骨架版本**，子 Job 与报告只用这份冻结值。参数分两份：**规格**写「要什么关」（难度模型 + 档位 + 约束，[B2-0008](0008-metrics-and-specs.md) §3），**配置**写「怎么做」（组件名与参数，§4，可省略，省略即默认）。CPU 重活放在两种叶子子 Job：`bead_bus2.level_build`（一个候选的构造 + 受控加难 + 快测）与 `bead_bus2.level_measure`（一个候选的精测），都在 `jobs.compute` 队列。**一候选一子 Job**（R35），重跑粒度即候选。按波推进、波边界判停；结果只由参数、种子与代码决定。命中不了规格时按不可达策略处理，首版 `nearest` 照样产出最近的可解关，`spec_hit = false`。档位不在这里出现。
 
 ## 背景
 
@@ -41,11 +41,12 @@
 | `artwork` | 画作件 |
 | `spec` | 规格（[B2-0008](0008-metrics-and-specs.md) §3）：预设名或内联对象，zod 严格校验；游戏用预设（[ADR-0025](../../../../docs/adr/0025-production-batch-preference.md) §4）提供标准规格，表单里选预设即填好 |
 | `seed` | 可选；不填取 `ctx.seed()`；实际种子写进属性与报告 |
+| `mechanisms` | 可选，`none`（缺省）/ `light` / `heavy`：在规格上叠加机制密度档（[B2-0008](0008-metrics-and-specs.md) §3）；规格本身已带机制时不能再选 |
 | `candidates` | 候选上限，1–64，默认 1（R46）。每个候选一个 `level_build` 子 Job，共用目标点和生效配置，各用自己的种子 |
 | `count` | 目标产出数与波末早停的命中数门槛，1–3，默认 1，且 ≤ `candidates`。合格候选不足时可少产 |
 | `config` | 可选。出关配置（§4）：各组件名与参数，省略的槽位取默认 |
 
-`levels_make` 参数：`entries: [{ artwork, spec, seed? }]`（1–8 条）、`seed`（必填）、`candidates`、`count`；每条用默认配置。`plan` 为每条写显式种子（条目自带优先，否则批量种子流第 i 个输出），重新提交得到同样关卡。一批可以混合不同画作与规格。
+`levels_make` 参数：`entries: [{ artwork, spec, mechanisms?, seed? }]`（1–8 条）、`seed`（必填）、`candidates`、`count`；每条用默认配置。`plan` 为每条写显式种子（条目自带优先，否则批量种子流第 i 个输出），重新提交得到同样关卡。一批可以混合不同画作与规格。
 
 ### 2. 流程骨架
 
@@ -336,5 +337,5 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 - **候选失败与重试**：构造失败（`BASE_UNBUILDABLE`、`READINGS_UNKNOWN`）是候选级结果，子 Job 照常成功、进候选表；子 Job 抛错或超时 → 引擎以 `JOB_CHILD_FAILED` 结束本次尝试（`detail` 为调用键）。人工重试时根 Job 从 `admit` 检查点重放，按调用键 `build:<i>` / `measure:<i>` 复用已成功的子 Job（参数只由画作、规格、配置与根种子决定，哈希一致），只重跑失败的那个；不声明自动重试（计算确定）。
 - **子 Job 参数**：`level_build` 带候选序号、预设尺寸、生效规格、生效配置（难度模型只有 `{ name, version, quick, extra }`）、目标点、合并后网格、车队、候选子流种子（`STREAMS.candidate(root, i)`，十进制字符串）；`level_measure` 带网格、各列、见证、候选子流种子、规格要求的余量阈值、难度模型 `{ name, version }`，以及可选的 `deep`（默认关；开时另算 L3 与 L3ᶠ，出关不用）。`level_build` 的结果只留被接受的加难步（每步带快测胜局数、局数、之后的可靠损失与加测胜率）与按原因的撤回计数。
 - **种子**：根种子 = 参数 `seed` 或 `ctx.seed()`（32 位），写进属性 `seed` 与报告；关卡原件的 `level_seed` 取该候选的子流种子。
-- **失败码**：规格不合法（含难度模型未登记、档位不在模型里、机制总数上限小于下限之和）→ `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `BEAD_BUS2_BASE_UNBUILDABLE`（`detail` 逐个候选写原因；候选结果码含机制摆不足的 `MECHANISM_SHORT` 与冰冻教学遇到车队没有单车颜色的 `TEACH_INFEASIBLE`，不另设错误码）；全部候选都是「基础关约束判定说不清」（`READINGS_UNKNOWN`）→ `BEAD_BUS2_READINGS_UNKNOWN`（`detail` 逐个候选写哪条约束、在哪个车位数 D*、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `BEAD_BUS2_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。
+- **失败码**：规格不合法（含难度模型未登记、档位不在模型里、机制密度或权重越界、规格已带机制又叠加 `mechanisms`）→ `BEAD_BUS2_SPEC_INVALID`；画作不是预设尺寸、原件颜色数不在预设区间、或取 N 的交集为空 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`；全部候选构造失败 → `BEAD_BUS2_BASE_UNBUILDABLE`（`detail` 逐个候选写原因；候选结果码含机制摆不足的 `MECHANISM_SHORT` 与冰冻教学遇到车队没有单车颜色的 `TEACH_INFEASIBLE`，不另设错误码）；全部候选都是「基础关约束判定说不清」（`READINGS_UNKNOWN`）→ `BEAD_BUS2_READINGS_UNKNOWN`（`detail` 逐个候选写哪条约束、在哪个车位数 D*、用完多少节点预算；同参数重试结果相同，故不可重试）；两种混在一起仍报 `BEAD_BUS2_BASE_UNBUILDABLE`；构造成功的候选全部违反硬约束 → `BEAD_BUS2_CONSTRAINT_UNMET`；读回自检不过 → `PRODUCTION_OUTPUT_INVALID`。都不可重试。
 - **落件约定**：精测读数可选，未知时缺省。模拟类属性只在精测 `SOLVED` 时写。关卡标题长度上限为 80。`spec` 接受预设名或内联对象，形状错误在受理时拒绝，语义错误在 `admit` 报 `BEAD_BUS2_SPEC_INVALID`。关卡报告的 `ceiling_dock` 按合并到 N 后的网格和规格 Smax 估计，画作属性的 `ceiling_dock` 按画作原件和预设默认 Smax 估计。
