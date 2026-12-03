@@ -36,6 +36,7 @@ import {
   drawN,
   drawTarget,
   l2,
+  MECHANISM_DENSITY,
   OP_MIX,
   PALETTE,
   resolveSpec,
@@ -45,6 +46,7 @@ import {
   specPreset,
 } from "../../src/shared/index.ts";
 import { artworkInput, contentOf, reportOf, rewriting, runMake, SMALL_EVALUATIONS } from "./support/make.ts";
+import { presetGrid } from "./support/presets.ts";
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
@@ -81,14 +83,20 @@ const withColors = (spec: SpecInput, colors: readonly [number, number]): SpecInp
 describe("admission (step ①)", () => {
   test("a spec with mechanisms is admitted (P2-14); an invalid one is refused with every problem", () => {
     expect(admitLevel(cat.content, specPreset("teach-freeze"), 7n)).toMatchObject({ ok: true });
-    const capped = {
+    const badDensity: SpecInput = {
       ...easy,
-      structure: { ...easy.structure, mechanisms: { ...easy.structure.mechanisms, freeze: [2, 2] }, mechanism_max: 1 },
-    } as SpecInput;
-    expect(admitLevel(cat.content, capped, 7n)).toEqual({
+      structure: {
+        ...easy.structure,
+        mechanisms: { density: [0.4, 0.6], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 0 } },
+      },
+    };
+    expect(admitLevel(cat.content, badDensity, 7n)).toEqual({
       ok: false,
       code: "BEAD_BUS2_SPEC_INVALID",
-      detail: "structure.mechanism_max：structure.mechanism_max 为 1，小于各机制下限之和 2",
+      detail: [
+        "structure.mechanisms.density：structure.mechanisms.density 应满足 0 ≤ 下限 ≤ 上限 ≤ 0.5，实际是 [0.4, 0.6]",
+        "structure.mechanisms.weights：structure.mechanisms.weights 至少一项应大于 0",
+      ].join("\n"),
     });
     const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "intro" } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
@@ -547,21 +555,18 @@ describe("orchestration", () => {
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
   });
 
-  test("an inline spec and a nearest override reach admission; an invalid mechanism cap fails before any child", async () => {
+  test("an inline spec and a nearest override reach admission; an invalid mechanism density fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({ spec_key: "mine", colors: 2 });
     let submitted: readonly ChildCall[] = [];
-    const unsupported = {
-      ...spec,
-      structure: { ...spec.structure, mechanisms: { ...spec.structure.mechanisms, freeze: [1, 1] }, mechanism_max: 0 },
-    };
+    const unsupported = { ...spec, structure: { ...spec.structure, mechanisms: { density: [0.6, 0.7] } } };
     const failure = await failureOf(
       runMake({ spec: unsupported, seed: 7 }, cat, { onSubmitted: (s) => (submitted = s) }),
     );
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_SPEC_INVALID",
-      "structure.mechanism_max：structure.mechanism_max 为 0，小于各机制下限之和 1",
+      "structure.mechanisms.density：structure.mechanisms.density 应满足 0 ≤ 下限 ≤ 上限 ≤ 0.5，实际是 [0.6, 0.7]",
     ]);
     expect(submitted).toEqual([]);
   });
@@ -576,6 +581,145 @@ describe("orchestration", () => {
     expect(target.find((block) => block.title === "不可达（nearest）")?.entries[0]).toMatch(
       /^全部候选都没命中：L2 普通玩家胜率目标点 0\.\d+（区间 \[0\.8, 0\.95\]，容差 0\.05），最近候选精测 [\d.]+，偏易；按 nearest 落件$/,
     );
+  });
+});
+
+/** 24×28 夹具只有 7 色，不够该尺寸的区间（12–16）：右半边每色换成新键，翻倍到 14 色。 */
+function twelveColors() {
+  const { width, height, rows } = presetGrid("s24x28");
+  const keys = [...new Set(rows.join("").replaceAll(".", ""))].sort();
+  return {
+    width,
+    height,
+    rows: rows.map((row) =>
+      [...row]
+        .map((ch, c) => (ch === "." || c < width / 2 ? ch : String.fromCharCode(97 + keys.length + keys.indexOf(ch))))
+        .join(""),
+    ),
+  };
+}
+
+describe("mechanism overlay (R51)", () => {
+  const big = artworkInput("s24x28", "城", twelveColors());
+  const regular = specPreset("regular");
+  const bytesOf = (run: Awaited<ReturnType<typeof runMake>>) => Buffer.from(run.output.items[0]?.content.bytes ?? []);
+  const rowOf = (output: Parameters<typeof reportOf>[0], label: string) =>
+    sectionOf(output, "生成方式")
+      .flatMap((block) => block.rows ?? [])
+      .find((row: { label: string }) => row.label === label);
+
+  test("17×18 drops the overlay through by_size: no mechanisms, mech_level none, the very same level as without it", async () => {
+    const plain = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
+    expect(plain.output.items[0]?.attributes).toMatchObject({ mech_level: "none" });
+    expect(rowOf(plain.output, "机制档")?.value).toBe("无机制");
+    for (const mechanisms of ["light", "heavy"] as const) {
+      const admitted = admitLevel(cat.content, easy, 7n, mechanisms);
+      if (!admitted.ok) throw new Error(admitted.detail);
+      expect(admitted.admission).toMatchObject({ mechLevel: "none", overlay: mechanisms });
+      expect(admitted.admission.resolved.mechanisms).toBeNull();
+      const run = await runMake({ spec: "easy", mechanisms, seed: 7, candidates: 1 }, cat);
+      const attributes = run.output.items[0]?.attributes;
+      expect(attributes).toMatchObject({ mech_level: "none", mech_total: 0, teach_ok: false });
+      // The level, the title (no overlay suffix) and the digest are those of the plain run.
+      expect(bytesOf(run).equals(bytesOf(plain))).toBe(true);
+      expect(attributes?.title).toBe(plain.output.items[0]?.attributes.title);
+      expect(attributes?.spec_digest).toBe(plain.output.items[0]?.attributes.spec_digest);
+      expect(rowOf(run.output, "机制档")?.value).toContain("本尺寸按 by_size 不放机制");
+    }
+  });
+
+  test("an overlay is written into the top level before by_size: 24×28 takes it, the title and mech_level say so", async () => {
+    const admitted = admitLevel(big.content, regular, 7n, "heavy");
+    if (!admitted.ok) throw new Error(admitted.detail);
+    expect(admitted.admission).toMatchObject({ mechLevel: "heavy" });
+    const cars = admitted.admission.fleet.length;
+    const run = await runMake(
+      { spec: "regular", mechanisms: "heavy", seed: 7, candidates: 1, config: ONE_EVALUATION },
+      big,
+    );
+    const [item] = run.output.items;
+    const attributes = item?.attributes ?? {};
+    expect(attributes).toMatchObject({ mech_level: "heavy", spec_key: "regular", size: "s24x28", teach_ok: false });
+    expect(attributes.title).toBe("城·regular·重机制·#0");
+    expect(attributeIssuesOf(levelProduct, attributes)).toEqual([]);
+    expect(
+      validateLevelContent(
+        item?.content.bytes as Uint8Array,
+        attributes,
+        PALETTE.map((p) => p.hex),
+      ),
+    ).toEqual([]);
+    // The placed mechanism cars never exceed the top of the density range (a pair is two cars).
+    const mechCars = Number(attributes.mech_total) + Number(attributes.mech_pair);
+    expect(mechCars).toBeGreaterThan(0);
+    expect(mechCars).toBeLessThanOrEqual(Math.round(MECHANISM_DENSITY.heavy[1] * cars));
+    expect(rowOf(run.output, "机制档")?.value).toBe("重机制");
+    // The spec digest is over the effective spec: it differs from the plain one, the key stays.
+    expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28")));
+    // Same seed, same level.
+    const again = await runMake(
+      { spec: "regular", mechanisms: "heavy", seed: 7, candidates: 1, config: ONE_EVALUATION },
+      big,
+    );
+    expect(bytesOf(again).equals(bytesOf(run))).toBe(true);
+  });
+
+  test("an overlay on a spec that already asks for mechanisms fails as SPEC_INVALID before any child (top level, by_size)", async () => {
+    let submitted: readonly ChildCall[] = [];
+    const failure = await failureOf(
+      runMake({ spec: "teach-pair", mechanisms: "heavy", seed: 7 }, cat, { onSubmitted: (s) => (submitted = s) }),
+    );
+    expect([failure.code, failure.detail]).toEqual([
+      "BEAD_BUS2_SPEC_INVALID",
+      "structure.mechanisms：规格 teach-pair 已自带机制要求，不能再叠加重机制",
+    ]);
+    expect(submitted).toEqual([]);
+    const inSize: SpecInput = { ...regular, by_size: { s24x28: { structure: { mechanisms: { teach: "pair" } } } } };
+    expect(admitLevel(big.content, inSize, 7n, "light")).toEqual({
+      ok: false,
+      code: "BEAD_BUS2_SPEC_INVALID",
+      detail: "by_size.s24x28.structure.mechanisms：规格 regular 已自带机制要求，不能再叠加轻机制",
+    });
+    // Without an overlay the same spec is fine.
+    expect(admitLevel(big.content, inSize, 7n)).toMatchObject({ ok: true, admission: { mechLevel: "teach" } });
+  });
+
+  test("a level with a single mechanism is not a teaching level unless the spec is a teaching spec (teach_ok)", async () => {
+    // One slot, tunnel only: the structural teaching shape holds, but an inline density spec is no teaching spec.
+    const probe = admitLevel(big.content, regular, 7n);
+    if (!probe.ok) throw new Error(probe.detail);
+    const slot = 1 / probe.admission.fleet.length;
+    const spec = {
+      ...json(regular),
+      key: "one-tunnel",
+      structure: {
+        ...json(regular).structure,
+        mechanisms: { density: [slot, slot], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 1 } },
+      },
+    };
+    const run = await runMake({ spec, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
+    const [item] = run.output.items;
+    const attributes = item?.attributes ?? {};
+    expect(attributes).toMatchObject({
+      mech_level: "custom",
+      mech_total: 1,
+      mech_kinds: 1,
+      mech_tunnel: 1,
+      teach_ok: false,
+    });
+    const palette = PALETTE.map((p) => p.hex);
+    expect(validateLevelContent(item?.content.bytes as Uint8Array, attributes, palette)).toEqual([]);
+    // Claiming the teaching shape for it is refused; the same level under a teaching spec would be teach_ok.
+    expect(validateLevelContent(item?.content.bytes as Uint8Array, { ...attributes, teach_ok: true }, palette)).toEqual(
+      ["属性 teach_ok 为 true，应为 false（教学构成满足且机制档为 teach 才为 true）"],
+    );
+    expect(
+      validateLevelContent(
+        item?.content.bytes as Uint8Array,
+        { ...attributes, mech_level: "teach", teach_ok: true },
+        palette,
+      ),
+    ).toEqual([]);
   });
 });
 

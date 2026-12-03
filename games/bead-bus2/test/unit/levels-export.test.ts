@@ -103,6 +103,9 @@ function levelItem(id: string, title: string, lv: Level, size: SizeKey, grade: s
     title,
     ...Object.fromEntries(LEVEL_FACT_NAMES.map((name) => [name, facts[name]])),
     mechanisms: [...facts.mechanisms],
+    // 出关的机制档与 teach_ok（R51）：这里的关都不是教学规格出的。
+    mech_level: facts.mech_total === 0 ? "none" : "custom",
+    teach_ok: false,
   } as ExportSnapshotItem["attributes"];
   return snapshotItem(id, "level", title, { attributes, content: levelFile(lv) }, grade, `art-${size}`);
 }
@@ -300,13 +303,13 @@ describe("a refused album lists every problem located to its cell", () => {
     const columns = plain.columns.map((column, k) =>
       column.map((car, i) => (k === 0 && i === 2 ? { ...car, mystery: true as const } : car)),
     );
-    const item = levelItem("level-m", "猫·mixed·#0", { ...plain, columns }, "s17x18", "intro");
+    const item = levelItem("level-m", "猫·regular·#0", { ...plain, columns }, "s17x18", "intro");
     const out = levelsExporter.export(album([item]));
     if (!("problems" in out)) throw new Error("expected problems");
     expect(out.problems.map((p) => [p.code, p.message])).toEqual([
       [
         "BEAD_BUS2_EXPORT_LEVEL_INVALID",
-        "第 1 关「猫·mixed·#0」：带 1 个机制，发布文件 @1 不含机制字段，带机制的关要等导出 @2（P3）",
+        "第 1 关「猫·regular·#0」：带 1 个机制，发布文件 @1 不含机制字段，带机制的关要等导出 @2（P3）",
       ],
     ]);
   });

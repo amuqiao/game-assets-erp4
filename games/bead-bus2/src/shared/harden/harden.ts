@@ -29,7 +29,6 @@ import { buildBase } from "../layouts/build.ts";
 import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
-import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import type { SizeKey } from "../sizes.ts";
 import { Player } from "../solver/players.ts";
 import { ReadingsMemo } from "../solver/readings.ts";
@@ -294,8 +293,8 @@ export function harden(input: HardenInput): HardenResult {
   let reachedLevel: Evaluated | null = null;
   let unknownBase: string | null = null;
   let shortDetail: string | null = null;
-  const wantsMechanisms = MECHANISM_KINDS.some((k) => spec.mechanisms[k][1] > 0);
-  if (spec.mechanismUse === "teach" && spec.mechanisms.freeze[0] > 0) {
+  const wantsMechanisms = spec.mechanisms !== null;
+  if (spec.mechanisms !== null && "teach" in spec.mechanisms && spec.mechanisms.teach === "freeze") {
     // 冰冻教学车须是它那种颜色唯一的车（B2-0002 §5）；车队颜色与起点无关，没有就不必试。
     const perColor = new Map<string, number>();
     for (const car of input.fleet) perColor.set(car.color, (perColor.get(car.color) ?? 0) + 1);

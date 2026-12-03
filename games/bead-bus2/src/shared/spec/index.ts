@@ -2,6 +2,7 @@
 export * from "./check.ts";
 export * from "./draw.ts";
 export * from "./loss.ts";
+export * from "./overlay.ts";
 export * from "./presets.ts";
 export * from "./resolve.ts";
 export * from "./streams.ts";

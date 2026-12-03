@@ -282,6 +282,13 @@ const SIZE_VALUES = [
   ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height} 预设` })),
   { value: "custom", title: "非预设" },
 ];
+const MECH_LEVEL_VALUES = [
+  { value: "none", title: "无机制" },
+  { value: "light", title: "轻机制" },
+  { value: "heavy", title: "重机制" },
+  { value: "custom", title: "自定义密度" },
+  { value: "teach", title: "教学" },
+];
 const MECHANISM_TITLES = { freeze: "冰冻", pair: "双车", mystery: "神秘", tunnel: "隧道" } as const;
 
 /**
@@ -302,6 +309,15 @@ export const level = defineProduct({
       constraints: { min_length: 1, max_length: 80 },
       required: true,
       source: "GIVEN",
+    },
+    {
+      name: "mech_level",
+      title: "机制档",
+      type: "ENUM",
+      enum_values: MECH_LEVEL_VALUES,
+      required: true,
+      source: "GIVEN",
+      description: "本关生效的机制档：叠加的轻 / 重、内联规格自带密度（自定义）、教学规格，或没有机制",
     },
     {
       name: "spec_key",
@@ -591,6 +607,7 @@ export const levelsMake = defineJob({
     return params.entries.map((entry, index) => ({
       artwork: entry.artwork,
       spec: entry.spec,
+      mechanisms: entry.mechanisms,
       seed: entry.seed ?? high32(derived[index] as bigint),
       candidates: params.candidates,
       count: params.count,

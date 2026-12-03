@@ -1,8 +1,9 @@
 // 产品档位的默认阶梯（B2-0011 §1，暂定）：档位是关卡件的分级，由平台阶梯在建件时按属性判定（ADR-0023 §4），可在工作台
 // 运行时修改并试算；这里只是代码默认（`default_grades`）。从上到下取第一个满足的档；组间或、组内且。定档只用难度模型
-// 胜率 `win_rate`（规格的唯一目标）与机制计数，所有尺寸共用一组阈值；错误成本、信息代价、结构读数与规模量只记录（R4）。
+// 胜率 `win_rate`（规格的唯一目标）；机制与难度正交（R51），机制多少不进阶梯，只有教学档另看 `teach_ok`（只在教学
+// 规格时可能为真）。所有尺寸共用一组阈值；错误成本、信息代价、结构读数与规模量只记录（R4）。
 //   胜率只在同一难度模型内可比（B2-0008 §7.3）：阶梯按模型分组，每个已登记模型 m 在每档各有自己的组，每一组都带
-//   `difficulty_model = m`（含只看机制数的组）；没进阶梯的模型的关落 UNGRADED，不会被别的模型的阈值误判。
+//   `difficulty_model = m`；没进阶梯的模型的关落 UNGRADED，不会被别的模型的阈值误判。
 //   阈值取在模型档位区间之间空档的中点（`hard` 与 `regular` 之间、`regular` 与 `easy` 之间），区间改写后阈值跟着改。
 //   区间开闭：`win_rate` 存三位小数（B2-0003 §4），阶梯一律左闭右开 [lo, hi)，最上一档右端取 1 且闭合。平台的
 //   RANGE 两端都闭（ADR-0023 §3），所以 [lo, hi) 写成 { min: lo, max: hi − 0.001 }——在三位小数的值上二者等价。
@@ -50,7 +51,6 @@ export function tierThresholds(model: DifficultyModel): { readonly challenge: nu
 }
 
 const eq = (attribute: string, value: number | boolean | string): TierCondition => ({ attribute, op: "EQ", value });
-const atLeast = (attribute: string, min: number): TierCondition => ({ attribute, op: "RANGE", value: { min } });
 /** 左闭右开 [lo, hi)（三位小数，见文件头）；`hi = 1` 时右端闭合。 */
 const rateIn = (lo: number, hi: number): TierCondition => ({
   attribute: "win_rate",
@@ -65,11 +65,8 @@ function modelGroups(model: DifficultyModel): Readonly<Record<TierId, readonly (
   return {
     teach: [[m, eq("mech_total", 1), eq("mech_kinds", 1), rateIn(casual, 1), eq("teach_ok", true)]],
     challenge: [[m, rateIn(0, challenge)]],
-    casual: [
-      [m, rateIn(challenge, casual)],
-      [m, atLeast("mech_total", 2)],
-    ],
-    intro: [[m, rateIn(casual, 1), eq("mech_total", 0)]],
+    casual: [[m, rateIn(challenge, casual)]],
+    intro: [[m, rateIn(casual, 1)]],
   };
 }
 

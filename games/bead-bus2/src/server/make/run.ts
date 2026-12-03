@@ -18,6 +18,8 @@ import {
   type Level,
   levelFacts,
   levelJson,
+  type MechLevel,
+  OVERLAY_TITLE,
   PALETTE,
   productionAttributes,
   readLevel,
@@ -81,7 +83,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
   // ① 准入。
   const admitted = await ctx.step("admit", async (): Promise<AdmitStep> => {
     const artwork = await ctx.readInput("artwork");
-    const outcome = admitLevel(artwork.content, specInput, root);
+    const outcome = admitLevel(artwork.content, specInput, root, params.mechanisms);
     if (!outcome.ok) return outcome;
     return {
       ok: true,
@@ -241,12 +243,15 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       const facts = levelFacts(read.level);
       items.push({
         attributes: {
-          title: `${admitted.artworkTitle}·${admission.resolved.key}·#${index}`,
+          title: `${admitted.artworkTitle}·${admission.resolved.key}${overlayTitle(admission.mechLevel)}·#${index}`,
+          mech_level: admission.mechLevel,
           spec_key: admission.resolved.key,
           spec_digest: admission.specDigest,
           seed,
           ...facts,
           mechanisms: [...facts.mechanisms],
+          // 只有教学规格的关才可能是教学构成（R51）；叠加机制少放到 1 个的关不算。
+          teach_ok: facts.teach_ok && admission.mechLevel === "teach",
           difficulty_model: model.name,
           difficulty_model_version: model.version,
           ...productionAttributes({
@@ -275,6 +280,10 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
     ),
   };
 }
+
+/** 叠加了轻 / 重机制的关，标题在规格名后加档名（B2-0003 §4）；按生效档判，17×18 被去掉机制时不加。 */
+const overlayTitle = (level: MechLevel): string =>
+  level === "light" || level === "heavy" ? `·${OVERLAY_TITLE[level]}` : "";
 
 /**
  * 精测读数 → 关卡属性（B2-0003 §4）：胜率存三位小数、比例存四位小数；未知（null）的不写；L3 与信息代价只在深测写

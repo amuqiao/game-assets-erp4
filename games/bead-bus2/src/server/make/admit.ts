@@ -14,11 +14,16 @@ import {
   drawN,
   drawTarget,
   type Interval,
+  type MechanismOverlay,
+  type MechLevel,
+  mechLevelOf,
   OCCLUSION_SCALE,
+  overlaySpec,
   type ResolvedSpec,
   resolveSpec,
   type SizeKey,
   type SpecInput,
+  type SpecProblem,
   sizeOf,
 } from "../../shared/index.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
@@ -48,6 +53,9 @@ export interface Admission {
   /** 规格摘要：生效规格规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
   readonly specDigest: string;
   readonly resolved: ResolvedSpec;
+  /** 本关生效的机制档（属性 `mech_level`）与叠加参数。 */
+  readonly mechLevel: MechLevel;
+  readonly overlay: MechanismOverlay;
   /** 画作原件的颜色数（合并前）。 */
   readonly sourceColors: number;
   /** 取 N 的区间与取到的 N（R30）。 */
@@ -91,11 +99,10 @@ export function effectiveSpecOf(spec: ResolvedSpec) {
       colors: spec.colors,
       blind_max: spec.blindMax,
       dock_slack_min: spec.dockSlackMin,
+      // 权重已补成缺省各 1（省略与显式写缺省得到同一摘要）。
       mechanisms: spec.mechanisms,
-      mechanism_use: spec.mechanismUse,
-      // 缺省（null）时省略，没写这两项的规格摘要不变。
+      // 缺省（null）时省略，没写这一项的规格摘要不变。
       tunnel_length: spec.tunnelLength ?? undefined,
-      mechanism_max: spec.mechanismMax ?? undefined,
     },
   };
 }
@@ -108,15 +115,24 @@ export const specDigestOf = (spec: ResolvedSpec): string =>
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
-export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint): AdmitOutcome {
+const specInvalid = (problems: readonly SpecProblem[]): AdmitOutcome => ({
+  ok: false,
+  code: "BEAD_BUS2_SPEC_INVALID",
+  detail: problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`)).join("\n"),
+});
+
+/** `overlay`：叠加的机制档（B2-0008 §3）；先叠加到顶层规格，再按尺寸解析。 */
+export function admitLevel(
+  png: Uint8Array,
+  specInput: SpecInput,
+  root: bigint,
+  overlay: MechanismOverlay = "none",
+): AdmitOutcome {
   const parsed = parseSpec(specInput);
-  if (!parsed.ok)
-    return {
-      ok: false,
-      code: "BEAD_BUS2_SPEC_INVALID",
-      detail: parsed.problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`)).join("\n"),
-    };
-  const spec = parsed.spec;
+  if (!parsed.ok) return specInvalid(parsed.problems);
+  const overlaid = overlaySpec(parsed.spec, overlay);
+  if (!overlaid.ok) return specInvalid(overlaid.problems);
+  const spec = overlaid.spec;
 
   const read = readArtworkPng(png);
   if ("problems" in read) return { ok: false, code: ARTWORK_NOT_ADMITTED, detail: read.problems.join("；") };
@@ -155,6 +171,8 @@ export function admitLevel(png: Uint8Array, specInput: SpecInput, root: bigint):
       spec,
       specDigest: specDigestOf(resolved),
       resolved,
+      mechLevel: mechLevelOf(resolved, overlay),
+      overlay,
       sourceColors,
       nRange: drawn.range,
       n: drawn.n,

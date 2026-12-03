@@ -10,10 +10,9 @@ import {
   type HardenLimits,
   type Interval,
   LAYOUTS,
-  MECHANISM_KINDS,
-  type MechanismKind,
   OP_MIX,
   type OperationKey,
+  type ResolvedMechanisms,
   type ResolvedSpec,
   SEARCH_STRATEGIES,
   SKELETON_LIMITS,
@@ -54,7 +53,7 @@ export interface EffectiveConfig {
     readonly blind_max: number | null;
     readonly dock_slack_min: number | null;
     /** 机制数量区间；规格不要求任何机制时为 null。 */
-    readonly mechanisms: { readonly [K in MechanismKind]: Interval } | null;
+    readonly mechanisms: ResolvedMechanisms;
   };
   readonly layout: ComponentChoice;
   readonly search: ComponentChoice;
@@ -100,7 +99,6 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
     precise: model.games.precise,
     sequential: plan.sequential,
   };
-  const mechanisms = MECHANISM_KINDS.some((k) => spec.mechanisms[k][1] > 0) ? spec.mechanisms : null;
   return {
     skeleton: {
       version: SKELETON_VERSION,
@@ -119,7 +117,7 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
       scale: model.scale,
       games,
     },
-    constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms },
+    constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms: spec.mechanisms },
     layout,
     search,
     unreachable,

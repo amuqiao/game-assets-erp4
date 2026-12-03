@@ -1,9 +1,20 @@
 // 规格解析到某个预设尺寸（B2-0008 §3）：`by_size` 按叶子键整体替换（`structure.seat_cap`、`structure.colors`、
-// `structure.dock_slack_min`、`difficulty.tier`；同一键内的子项不合并），再补默认值：Smax 取预设默认、列数按尺寸固定；
+// `structure.dock_slack_min`、`structure.mechanisms`、`difficulty.tier`；同一键内的子项不合并），再补默认值：Smax 取预设默认、列数按尺寸固定；
 // 档位区间、容差 ε 与尺度 s 取自难度模型。调用前须先过 `checkSpec`。
 import { DIFFICULTY_MODELS } from "../difficulty/index.ts";
+import { MECHANISM_KINDS, type MechanismKind } from "../rules/mechanisms.ts";
 import { type SizeKey, sizePreset } from "../sizes.ts";
-import type { ResolvedSpec, SpecInput } from "./types.ts";
+import type { MechanismsSpec, ResolvedMechanisms, ResolvedSpec, SpecInput } from "./types.ts";
+
+/** 权重补成各 1 的缺省（规格摘要与摆放共用）。 */
+export function resolveMechanisms(m: MechanismsSpec): ResolvedMechanisms {
+  if (m === null || "teach" in m) return m;
+  const weights = Object.fromEntries(MECHANISM_KINDS.map((k) => [k, m.weights?.[k] ?? 1])) as Record<
+    MechanismKind,
+    number
+  >;
+  return { density: m.density, weights };
+}
 
 export function resolveSpec(spec: SpecInput, size: SizeKey): ResolvedSpec {
   const preset = sizePreset(size);
@@ -32,9 +43,7 @@ export function resolveSpec(spec: SpecInput, size: SizeKey): ResolvedSpec {
     colors: pick(override?.structure?.colors, spec.structure.colors) ?? null,
     blindMax: spec.structure.blind_max,
     dockSlackMin: pick(override?.structure?.dock_slack_min, spec.structure.dock_slack_min),
-    mechanisms: spec.structure.mechanisms,
-    mechanismUse: spec.structure.mechanism_use,
+    mechanisms: resolveMechanisms(pick(override?.structure?.mechanisms, spec.structure.mechanisms)),
     tunnelLength: spec.structure.tunnel_length ?? null,
-    mechanismMax: spec.structure.mechanism_max ?? null,
   };
 }

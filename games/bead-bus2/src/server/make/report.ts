@@ -129,6 +129,22 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   return { kind: "SECTION", title: "规格验收", blocks };
 }
 
+const MECH_LEVEL_TITLE = {
+  none: "无机制",
+  light: "轻机制",
+  heavy: "重机制",
+  custom: "自定义密度",
+  teach: "教学",
+} as const;
+
+/** 生效的机制档；叠加了轻 / 重却被 `by_size` 去掉机制（17×18）时写明原因。 */
+function mechLevelLine(a: Admission): string {
+  const title = MECH_LEVEL_TITLE[a.mechLevel];
+  return a.overlay !== "none" && a.mechLevel === "none"
+    ? `${title}（本尺寸按 by_size 不放机制；叠加参数为${MECH_LEVEL_TITLE[a.overlay]}）`
+    : title;
+}
+
 function generationSection(record: MakeRecord): ReportBlock {
   const { admission, builds, config, measurements } = record;
   const m = config.difficulty_model;
@@ -197,6 +213,7 @@ function generationSection(record: MakeRecord): ReportBlock {
       },
       {
         ...classifiedTable([
+          { category: "任务参数", label: "机制档", value: mechLevelLine(admission) },
           { category: "任务参数", label: "候选上限", value: record.candidateLimit },
           { category: "实际用量", label: "已尝试候选数", value: builds.length },
           { category: "实际用量", label: "返回精测结果的候选数（含无读数）", value: measurements.size },
