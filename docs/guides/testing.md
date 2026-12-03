@@ -26,7 +26,7 @@
 - 游戏的 Job 在 unit 层经 `@erp4/sdk/testing` 的 `runJob` 跑（与引擎同形的进程内夹具），并写 `job-contract.test.ts` 接入测试（`describeJobContract`）；做法见[新增游戏](new-game.md)第 9 步。
 - 时间用可注入时钟，等待用事件驱动断言，不按真实时间睡眠；不加 `skip` / `only`，不放宽断言或吞错。
 - 外部 HTTP 一律 msw（工作台、CLI、供应商测试都是；`onUnhandledFrame: "error"`，未处理的请求直接失败）。
-- 测行为与不变量，不断言可调的默认值（超参数、预算、区间、局数）；需要固定参数的测试自己注入。例：`pipeline-golden` 的出关用例用小画作与小上限，把 5 秒内跑完，期望摘要按组件版本为键。
+- 测行为与不变量，不断言可调的默认值（超参数、预算、区间、局数）；需要固定参数的测试自己注入。例：`pipeline-golden`（bead-bus2 integration 层）的出关用例用小画作与小上限，单例 5 秒内跑完，期望摘要按组件版本为键。
 - 竞态用 integration 用例锁住，不靠散文（受理与删件、册放置与删件、建件与保存阶梯、原件回收与建件）。
 - 不配置失败重试（`retry`）：偶发失败是缺陷，先单跑确认再找根因；负载导致的超时说明用例太重或放错层。
 - 超时放宽的唯一例外：integration、e2e 可以按用例放宽（游戏 harness 真实出关要几分钟），必须在紧邻处写中文注释说明理由，评审把关。unit、http、contract、web 不许放宽（见下表）。
@@ -52,7 +52,8 @@
 
 - 单层或单文件：`pnpm exec vitest run --project <层> [文件]...`。
 - 几个测试运行同时占用本机（并行 worktree）时，用 `TEST_WORKERS` 降低每次 vitest 的 worker 数（整数，或核数百分比如 `25%`；默认 `50%`），例如 `TEST_WORKERS=2 pnpm test:affected`；类型检查是增量的（`*.tsbuildinfo`，不入库），包间最多 6 个并发。
-- 不要同时跑多个重型运行：`verify:full`、`pnpm perf`、并行 worktree 的 integration 互相抢 CPU 与 Docker，数值失真、偶发超时。perf 尤其要独占机器：`pnpm perf` 起容器前等 1 分钟负载降到 3 以下（最多 300 秒，超时退出 1），按 CPU 秒判门槛的用例开跑前同样等待（B2-0014 §4）。
+- 不要同时跑多个重型运行：`verify:full`、`pnpm perf`、并行 worktree 的 integration 互相抢 CPU 与 Docker，数值失真、偶发超时。perf 尤其要独占机器：`pnpm perf` 起容器前等 1 分钟负载降到 3 以下（最多 300 秒，超时退出 1），按 CPU 秒判门槛的用例开跑前同样等待（B2-0014 §4）；`verify:full` 开跑前等负载降到 4 以下（最多 10 分钟，ADR-0037 §4）。
+- 普通改动不跑 `verify:full`：`pnpm test:affected`，加上改动所涉 integration / e2e 文件单跑；`verify:full` 留给里程碑收口与合入 main。
 
 ## 验收证明
 

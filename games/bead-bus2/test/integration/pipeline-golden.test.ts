@@ -29,8 +29,8 @@ import {
   STREAMS,
   specPreset,
 } from "../../src/shared/index.ts";
-import { contentOf, runMake } from "./support/make.ts";
-import { presetGrid } from "./support/presets.ts";
+import { contentOf, runMake } from "../unit/support/make.ts";
+import { presetGrid } from "../unit/support/presets.ts";
 
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 16);
 

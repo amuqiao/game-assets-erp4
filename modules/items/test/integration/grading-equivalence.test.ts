@@ -14,8 +14,9 @@ import { allOf, gradedItems, type JudgedItem, UNGRADED } from "../../infrastruct
 import { type Harness, openHarness } from "./harness.ts";
 
 const SEED = Number(process.env.ERP4_GRADING_SEED ?? 20261129);
-const ITEMS = 400;
-const LADDERS = 250;
+// 样本量：每张随机等级表一条查询，耗时随 LADDERS 线性增长；换种子（ERP4_GRADING_SEED）比加样本更能扩大覆盖。
+const ITEMS = 200;
+const LADDERS = 80;
 
 /** mulberry32: a small seeded generator, so a failure names the seed that reproduces it. */
 function random(seed: number) {

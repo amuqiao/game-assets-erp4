@@ -1,20 +1,24 @@
 // bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 预设主题 → 17×18 画作（先扩写
 // 子 Job `expand_1`，B2-0005 §3.2；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
-// 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。只证明链路
-// 接通；规则、编排与导出校验在游戏的 unit 与 integration harness 测。
+// 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。本机有私网
+// 地址时 api 还在那里开局域网监听（ADR-0029 §4），测试经它读网关，并确认那里只有网关与试玩器；没有时监听关闭（系统状态
+// DISABLED），路由白名单由 `test/http/lan.test.ts` 保证。只证明链路接通；规则、编排与导出校验在游戏的 unit 与 integration
+// harness 测。
 import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { level as levelProduct } from "@erp4/game-bead-bus2/module";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type GameClient, gameClient, type Json } from "./client.ts";
-import { type BackendProcesses, startBackend } from "./processes.ts";
+import { type BackendProcesses, privateIpv4, startBackend } from "./processes.ts";
 
 const GAME = "bead-bus2";
 let backend: BackendProcesses;
 let api: GameClient;
+const lanHost = privateIpv4();
 
 beforeAll(async () => {
-  backend = await startBackend({ readyTimeoutMs: 90_000 });
+  backend = await startBackend({ readyTimeoutMs: 90_000, ...(lanHost === null ? {} : { lanHost }) });
   api = gameClient(backend, GAME);
 });
 
@@ -23,6 +27,29 @@ afterAll(async () => {
 });
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+/** 带指定 `Host` 头的 GET（fetch 总是发网址里的 Host）。 */
+function getWithHost(
+  base: string,
+  path: string,
+  host: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; body: Buffer }> {
+  const url = new URL(path, base);
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      { hostname: url.hostname, port: url.port, path: url.pathname + url.search, headers: { ...headers, host } },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+        res.on("error", reject);
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
 
 // 放宽超时的理由（ADR-0037 §1）：整条链路含真实 worker 出关搜索与精测，要几分钟，超出 e2e 默认的 120 秒。
 test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
@@ -159,6 +186,28 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   const page = await fetch(playUrl.href.replace(playUrl.hash, ""));
   expect(page.status).toBe(200);
   expect(page.headers.get("content-security-policy")).toBe("sandbox allow-scripts");
+
+  // 本机监听只认自己的 Host；局域网监听（开着时）同样只认自己的 Host，且只有网关与试玩器。
+  const localHost = new URL(backend.apiUrl).host;
+  const foreign = await getWithHost(backend.apiUrl, "/api/play/share", "evil.example:5401", bearer);
+  expect(foreign.status).toBe(400);
+  expect(JSON.parse(foreign.body.toString())).toMatchObject({ errors: [{ pointer: "/headers/host" }] });
+  const status = await fetch(`${backend.apiUrl}/api/system-status`).then((r) => r.json() as Promise<Json>);
+  if (backend.lan === null) {
+    expect(status.play_gateway).toEqual({ status: "DISABLED", address: null });
+    expect(share.body.lan_url).toBeNull();
+  } else {
+    const lanBase = `http://${backend.lan.publicHost}`;
+    const lan = backend.lan.publicHost;
+    expect(status.play_gateway).toEqual({ status: "UP", address: lanBase });
+    expect(share.body.lan_url).toBe(`${lanBase}/players/${GAME}/level.html#token=${share.body.token}`);
+    for (const route of ["/api/play/share", "/api/play/content", "/api/play/sources/artwork"])
+      expect((await getWithHost(lanBase, route, lan, bearer)).status, route).toBe(200);
+    expect((await getWithHost(lanBase, `/players/${GAME}/level.html`, lan)).status).toBe(200);
+    expect((await getWithHost(lanBase, "/api/play/share", localHost, bearer)).status).toBe(400);
+    for (const path of ["/api/games", "/api/system-status", "/api/openapi.json", `/api/games/${GAME}/play-shares`])
+      expect((await getWithHost(lanBase, path, lan)).status, path).toBe(404);
+  }
 
   const revoked = await json("POST", `/play-shares/${share.body.id}:revoke`);
   expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
