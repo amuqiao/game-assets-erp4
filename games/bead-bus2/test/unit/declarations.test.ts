@@ -248,7 +248,7 @@ describe("jobs", () => {
         false,
         60 * MINUTE,
       ],
-      ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 10 * MINUTE],
+      ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.levels_make", "BATCH", null, "PUBLIC", null, false, null],
     ]);

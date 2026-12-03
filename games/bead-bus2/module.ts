@@ -553,8 +553,8 @@ export const levelBuild = defineJob({
   queue: "jobs.compute",
   params: LevelBuildParams,
   result: LevelBuildResult,
-  // 只防挂死：单候选最坏 CPU 162 s（RS-09）× 余量 3.5 ≈ 9.5 分钟（B2-0010 §7）。
-  timeout_ms: 10 * MINUTE,
+  // 只防挂死：现阶段不设耗时上限，单关超 30 分钟才考虑调优（R52），超时不先于这条界线截断（B2-0010 §7）。
+  timeout_ms: 30 * MINUTE,
   execute: executeLevelBuild,
 });
 
