@@ -1,14 +1,31 @@
 // A report in the platform's fixed format (ADR-0023 §2, white-listed in ADR-0032 §2): `ReportDocument` blocks drawn
 // by fixed components — METRIC as a statistic (consecutive metrics share a row), TABLE as a small table, LIST as a
-// bulleted list, SECTION as a titled group of blocks (recursive). The game's data only; no layout comes with it.
+// bulleted list, CHART as a lazily loaded ECharts figure, SECTION as a titled group of blocks (recursive; `collapsed`
+// ones start closed and open on a click of the title). The game's data only; no layout comes with it.
 import type { components } from "@erp4/api-types";
-import { Flex, Statistic, Table, Typography, theme } from "antd";
-import type { ReactNode } from "react";
+import { Alert, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
+import { lazy, type ReactNode, Suspense } from "react";
 import { StatusTag } from "../status-tag.tsx";
+import type { ChartBlock } from "./chart-option.ts";
 
 type ReportBlock = components["schemas"]["ReportBlock"];
 type Metric = Extract<ReportBlock, { kind: "METRIC" }>;
 type TableBlock = Extract<ReportBlock, { kind: "TABLE" }>;
+type SectionBlock = Extract<ReportBlock, { kind: "SECTION" }>;
+
+/** 图表库只在报告里有图时才下载；下载失败显式显示错误与 `summary`（不留空白）。 */
+const ChartView = lazy(() =>
+  import("./chart-view.tsx").catch((error: unknown) => ({
+    default: ({ block }: { readonly block: ChartBlock }) => (
+      <Alert
+        type="error"
+        showIcon
+        title={`图表加载失败：${error instanceof Error ? error.message : String(error)}`}
+        description={block.summary}
+      />
+    ),
+  })),
+);
 
 /** A table cell's value as text: scalars as they are, anything else as compact JSON. */
 const cellText = (value: unknown): string =>
@@ -57,6 +74,35 @@ function TableView({ block }: { readonly block: TableBlock }) {
   );
 }
 
+/** A titled group; a `collapsed` one is a Collapse that starts closed and renders its blocks only once opened (GOV.UK「按需展示」). */
+function Section({ block }: { readonly block: SectionBlock }) {
+  const { token } = theme.useToken();
+  const frame = { borderInlineStart: `2px solid ${token.colorBorderSecondary}`, paddingInlineStart: token.paddingSM };
+  if (block.collapsed === true)
+    return (
+      <Collapse
+        ghost
+        size="small"
+        style={frame}
+        items={[
+          {
+            key: "section",
+            label: <Typography.Text strong>{block.title}</Typography.Text>,
+            children: <Blocks blocks={block.blocks} />,
+          },
+        ]}
+      />
+    );
+  return (
+    <section aria-label={block.title} style={frame}>
+      <Typography.Text strong style={{ display: "block", marginBottom: token.marginXS }}>
+        {block.title}
+      </Typography.Text>
+      <Blocks blocks={block.blocks} />
+    </section>
+  );
+}
+
 /** Blocks in order; runs of METRIC blocks are grouped into one row. */
 function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
   const { token } = theme.useToken();
@@ -86,19 +132,13 @@ function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) {
           </ul>
         </Flex>,
       );
-    else
+    else if (block.kind === "CHART")
       out.push(
-        <section
-          key={key}
-          aria-label={block.title}
-          style={{ borderInlineStart: `2px solid ${token.colorBorderSecondary}`, paddingInlineStart: token.paddingSM }}
-        >
-          <Typography.Text strong style={{ display: "block", marginBottom: token.marginXS }}>
-            {block.title}
-          </Typography.Text>
-          <Blocks blocks={block.blocks} />
-        </section>,
+        <Suspense key={key} fallback={<Spin />}>
+          <ChartView block={block} />
+        </Suspense>,
       );
+    else out.push(<Section key={key} block={block} />);
   }
   flush();
   return (

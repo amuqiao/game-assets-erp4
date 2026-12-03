@@ -269,6 +269,21 @@ describe("I11 import", () => {
     expect(response.json()).toEqual(JSON.parse(report));
   });
 
+  test("I11: a report that is not a ReportDocument is 422 ITEM_REPORT_INVALID with the field path", async () => {
+    const bad = JSON.stringify({ blocks: [{ kind: "LIST", entries: [1] }] });
+    const response = await importItem([
+      {
+        name: "metadata",
+        value: JSON.stringify({ product_id: "deck", attributes: { name: "卡组" }, sources: [], import_key: "r2" }),
+      },
+      { name: "content", value: bytes("{}"), type: "application/json" },
+      { name: "report", value: bytes(bad), type: REPORT_MEDIA_TYPE },
+    ]);
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ code: "ITEM_REPORT_INVALID" });
+    expect(response.json().detail).toContain("blocks.0.entries.0");
+  });
+
   test("a missing object is 404 ITEM_CONTENT_MISSING; an unknown item is 404 NOT_FOUND", async () => {
     const item = (await app.inject({ method: "GET", url: `/api/games/${GAME}/items/${id}`, headers: HOST })).json();
     await h.storage.delete(blobKey(item.content.sha256));

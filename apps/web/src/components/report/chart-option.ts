@@ -1,0 +1,144 @@
+// 纯函数：报告的 CHART 块 → ECharts option（ADR-0023 §2、ADR-0032 §2）。同输入同输出，不碰 DOM 与主题：
+// 颜色由调用方给（来自 antd token），文字与轴线样式走 ChartView 的主题。整份 option 配 `notMerge: true` 下发。
+import type { components } from "@erp4/api-types";
+import type { EChartsCoreOption } from "echarts/core";
+
+export type ChartBlock = Extract<components["schemas"]["ReportBlock"], { kind: "CHART" }>;
+type Axis = ChartBlock["x"];
+type Series = ChartBlock["series"][number];
+type Coordinate = number | string | null;
+
+/** 语义色：NORMAL 按序列声明顺序取 `categories`（ADR-0035 §2 的分类色），MUTED 为灰，HIGHLIGHT 为强调色。 */
+export interface ChartColors {
+  readonly categories: readonly string[];
+  readonly muted: string;
+  readonly highlight: string;
+}
+
+const MARK_TYPE = { LINE: "line", POINT: "scatter", BAR: "bar" } as const;
+const percent = (value: number) => `${Number((value * 100).toFixed(1))}%`;
+
+/** 坐标值的显示文字：PERCENT 轴显示为百分比，null（断线）显示为破折号。 */
+export function formatCoordinate(axis: Axis, value: Coordinate): string {
+  if (value === null) return "—";
+  return axis.scale === "PERCENT" && typeof value === "number" ? percent(value) : String(value);
+}
+
+/** 轴的显示范围：PERCENT 缺省 [0, 1]，NUMBER 只在给了时固定，CATEGORY 无范围。 */
+function rangeOf(axis: Axis): { min?: number; max?: number } {
+  if (axis.scale === "CATEGORY") return {};
+  const base = axis.scale === "PERCENT" ? { min: 0, max: 1 } : {};
+  const min = axis.min ?? base.min;
+  const max = axis.max ?? base.max;
+  return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
+}
+
+function axisOption(axis: Axis) {
+  const range = rangeOf(axis);
+  return {
+    type: axis.scale === "CATEGORY" ? "category" : "value",
+    name: axis.title,
+    nameLocation: "middle",
+    nameGap: axis.scale === "CATEGORY" ? 40 : 30,
+    ...(axis.scale === "CATEGORY" ? { data: axis.categories ?? [] } : range),
+    ...(axis.scale === "PERCENT" ? { axisLabel: { formatter: percent } } : {}),
+  };
+}
+
+function seriesColor(series: Series, index: number, colors: ChartColors): string {
+  if (series.emphasis === "MUTED") return colors.muted;
+  if (series.emphasis === "HIGHLIGHT") return colors.highlight;
+  return colors.categories[index % colors.categories.length] ?? colors.highlight;
+}
+
+/** 区间带缺的一端取该轴的范围；轴没有固定范围时取该轴上所有数值坐标的极值（图随数据自动撑开）。 */
+function extentOf(chart: ChartBlock, side: "X" | "Y"): { min: number; max: number } {
+  const axis = side === "X" ? chart.x : chart.y;
+  const range = rangeOf(axis);
+  const values: number[] = [];
+  for (const series of chart.series)
+    for (const point of series.points) {
+      const value = side === "X" ? point.x : point.y;
+      if (typeof value === "number") values.push(value);
+    }
+  for (const band of chart.bands ?? [])
+    if (band.axis === side) values.push(...[band.from, band.to].filter((v) => v !== undefined));
+  for (const rule of chart.rules ?? []) if (rule.axis === side && typeof rule.at === "number") values.push(rule.at);
+  return { min: range.min ?? Math.min(...values), max: range.max ?? Math.max(...values) };
+}
+
+function markers(chart: ChartBlock, colors: ChartColors) {
+  const bands = (chart.bands ?? []).map((band) => {
+    const extent = extentOf(chart, band.axis);
+    const key = band.axis === "X" ? "xAxis" : "yAxis";
+    return [{ name: band.name, [key]: band.from ?? extent.min }, { [key]: band.to ?? extent.max }];
+  });
+  const rules = (chart.rules ?? []).map((rule) => ({
+    name: rule.name,
+    [rule.axis === "X" ? "xAxis" : "yAxis"]: rule.at,
+  }));
+  return {
+    ...(bands.length === 0
+      ? {}
+      : {
+          markArea: {
+            silent: true,
+            itemStyle: { color: colors.highlight, opacity: 0.12 },
+            label: { show: true, position: "insideTop", color: colors.highlight },
+            data: bands,
+          },
+        }),
+    ...(rules.length === 0
+      ? {}
+      : {
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { type: "dashed", color: colors.muted },
+            label: { formatter: "{b}" },
+            data: rules,
+          },
+        }),
+  };
+}
+
+function seriesOption(series: Series, index: number, chart: ChartBlock, colors: ChartColors) {
+  const color = seriesColor(series, index, colors);
+  const highlighted = series.emphasis === "HIGHLIGHT";
+  return {
+    name: series.name,
+    type: MARK_TYPE[series.mark],
+    data: series.points.map((point) => ({ value: [point.x, point.y], tip: tipOf(chart, series, point) })),
+    color,
+    z: highlighted ? 4 : series.emphasis === "MUTED" ? 1 : 2,
+    ...(series.mark === "LINE" ? { connectNulls: false, lineStyle: { width: highlighted ? 3 : 2 } } : {}),
+    ...(series.mark === "POINT" ? { symbolSize: highlighted ? 12 : 8 } : {}),
+    ...(index === 0 ? markers(chart, colors) : {}),
+  };
+}
+
+/** richText 的 tooltip 读数据项里预先拼好的文字：序列名、坐标，有说明再加一行；纯文字，`name` 与 `note` 不会被当作标记。 */
+const tooltipFormatter = (params: unknown): string => (params as { data: { tip: string } }).data.tip;
+
+function tipOf(chart: ChartBlock, series: Series, point: Series["points"][number]): string {
+  return [
+    series.name,
+    `${chart.x.title}：${formatCoordinate(chart.x, point.x)}`,
+    `${chart.y.title}：${formatCoordinate(chart.y, point.y)}`,
+    ...(point.note === undefined ? [] : [point.note]),
+  ].join("\n");
+}
+
+export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCoreOption {
+  return {
+    animation: false,
+    aria: { enabled: true, label: { description: chart.summary } },
+    title: { text: chart.title, left: "center", textStyle: { fontSize: 14 } },
+    grid: { containLabel: true, top: 56, left: 16, right: 24, bottom: chart.series.length > 1 ? 56 : 32 },
+    legend: { show: chart.series.length > 1, bottom: 0 },
+    tooltip: { trigger: "item", renderMode: "richText", formatter: tooltipFormatter },
+    xAxis: axisOption(chart.x),
+    yAxis: axisOption(chart.y),
+    series: chart.series.map((series, index) => seriesOption(series, index, chart, colors)),
+  };
+}

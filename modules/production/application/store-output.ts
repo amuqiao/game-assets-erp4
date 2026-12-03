@@ -4,7 +4,13 @@
 // writes the same or other files again, all of them in the ledger, so nothing is orphaned.
 import type { BlobRef } from "@erp4/platform";
 import { AppError, sha256Hex } from "@erp4/platform";
-import type { ProducedFile, ProductDeclaration, ProductionOutput } from "@erp4/sdk";
+import {
+  type ProducedFile,
+  type ProductDeclaration,
+  type ProductionOutput,
+  REPORT_MEDIA_TYPE,
+  reportProblems,
+} from "@erp4/sdk";
 import type { ProductionDeps } from "./ports.ts";
 
 /** One produced item as the success transaction receives it: attributes and file references. */
@@ -27,6 +33,8 @@ function problemsOf(product: ProductDeclaration, output: ProductionOutput, maxIt
       problems.push(`第 ${index + 1} 件原件的媒体类型 ${item.content.media_type} 不在产品允许的列表中`);
     if (item.report !== undefined && !(product.media.report ?? []).includes(item.report.media_type))
       problems.push(`第 ${index + 1} 件报告的媒体类型 ${item.report.media_type} 不在产品允许的列表中`);
+    if (item.report?.media_type === REPORT_MEDIA_TYPE)
+      for (const problem of reportProblems(item.report.bytes)) problems.push(`第 ${index + 1} 件报告：${problem}`);
     for (const problem of product.validate_content?.(item.content.bytes, item.attributes) ?? [])
       problems.push(`第 ${index + 1} 件：${problem}`);
   });

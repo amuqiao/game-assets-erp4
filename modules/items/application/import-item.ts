@@ -4,7 +4,7 @@
 // key with the same content returns the existing item, with other content 409.
 
 import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
-import { checkAttributes } from "@erp4/sdk";
+import { checkAttributes, REPORT_MEDIA_TYPE, reportProblems } from "@erp4/sdk";
 import { canonicalJson } from "../domain/digest.ts";
 import { under } from "../domain/issues.ts";
 import { activeProduct, type CreateDeps, checkMedia, createItemsIn } from "./create-items.ts";
@@ -56,6 +56,10 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   const validate = game.products.find((p) => p.id === product.id)?.validate_content;
   const problems = validate === undefined ? [] : validate(request.content.bytes, attributes.values);
   if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
+  if (request.report !== null && request.report.media_type === REPORT_MEDIA_TYPE) {
+    const invalid = reportProblems(request.report.bytes);
+    if (invalid.length > 0) throw new AppError("ITEM_REPORT_INVALID", { detail: invalid.join("；") });
+  }
   for (const file of [prepared.content, ...(prepared.report === null ? [] : [prepared.report])])
     await deps.ledger.register(tx, file.sha256, file.size_bytes);
   return prepared;

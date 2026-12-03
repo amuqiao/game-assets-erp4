@@ -2112,8 +2112,61 @@ export interface components {
             entries: string[];
         } | {
             /** @constant */
+            kind: "CHART";
+            title: string;
+            summary: string;
+            x: {
+                title: string;
+                /** @enum {string} */
+                scale: "NUMBER" | "PERCENT" | "CATEGORY";
+                /** Format: double */
+                min?: number;
+                /** Format: double */
+                max?: number;
+                categories?: string[];
+            };
+            y: {
+                title: string;
+                /** @enum {string} */
+                scale: "NUMBER" | "PERCENT" | "CATEGORY";
+                /** Format: double */
+                min?: number;
+                /** Format: double */
+                max?: number;
+                categories?: string[];
+            };
+            series: {
+                name: string;
+                /** @enum {string} */
+                mark: "LINE" | "POINT" | "BAR";
+                /** @enum {string} */
+                emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT";
+                points: {
+                    x: number | string;
+                    y: (number | string) | null;
+                    note?: string;
+                }[];
+            }[];
+            bands?: {
+                /** @enum {string} */
+                axis: "X" | "Y";
+                /** Format: double */
+                from?: number;
+                /** Format: double */
+                to?: number;
+                name: string;
+            }[];
+            rules?: {
+                /** @enum {string} */
+                axis: "X" | "Y";
+                at: number | string;
+                name: string;
+            }[];
+        } | {
+            /** @constant */
             kind: "SECTION";
             title: string;
+            collapsed?: boolean;
             blocks: components["schemas"]["ReportBlock"][];
         };
         GradeLadder: {

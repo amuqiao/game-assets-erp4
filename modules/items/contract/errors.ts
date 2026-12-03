@@ -13,6 +13,7 @@ export const ITEMS_ERRORS = defineErrors([
   },
   { code: "ITEM_ATTRIBUTE_INVALID", status: 422, title: "属性不合产品声明", retryable: false },
   { code: "ITEM_CONTENT_INVALID", status: 422, title: "原件内容不合格", retryable: false },
+  { code: "ITEM_REPORT_INVALID", status: 422, title: "报告不合 ReportDocument", retryable: false },
   { code: "MEDIA_TYPE_NOT_ALLOWED", status: 422, title: "媒体类型不在产品允许的列表中", retryable: false },
   {
     code: "IMPORT_KEY_CONFLICT",

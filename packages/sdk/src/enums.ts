@@ -62,8 +62,17 @@ export type GameQueue = (typeof GAME_QUEUES)[number];
 export const BATCH_SELECTS = ["ALL", "MATCHED"] as const;
 export type BatchSelect = (typeof BATCH_SELECTS)[number];
 
-export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "SECTION"] as const;
+export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "CHART", "SECTION"] as const;
 export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
+
+export const CHART_AXIS_SCALES = ["NUMBER", "PERCENT", "CATEGORY"] as const;
+export type ChartAxisScale = (typeof CHART_AXIS_SCALES)[number];
+
+export const CHART_MARKS = ["LINE", "POINT", "BAR"] as const;
+export type ChartMark = (typeof CHART_MARKS)[number];
+
+export const CHART_EMPHASES = ["NORMAL", "MUTED", "HIGHLIGHT"] as const;
+export type ChartEmphasis = (typeof CHART_EMPHASES)[number];
 
 /** Media type of a `ReportDocument` attachment (ADR-0023 §2). */
 export const REPORT_MEDIA_TYPE = "application/vnd.erp4.report+json";

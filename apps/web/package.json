@@ -25,6 +25,7 @@
     "antd": "6.7.2",
     "croner": "11.0.1",
     "dayjs": "1.11.23",
+    "echarts": "6.1.0",
     "openapi-fetch": "0.17.0",
     "papaparse": "5.7.1",
     "react": "19.3.1",

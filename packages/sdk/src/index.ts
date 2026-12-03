@@ -100,5 +100,12 @@ export {
   type SourceDeclaration,
 } from "./products.ts";
 export { evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";
-export type { ReportBlock, ReportDocument } from "./report.ts";
+export {
+  CHART_LIMITS,
+  type ReportBlock,
+  ReportBlockSchema,
+  type ReportDocument,
+  ReportDocumentSchema,
+  reportProblems,
+} from "./report.ts";
 export { type JsonSchema, jsonSchemaOf } from "./schema.ts";
