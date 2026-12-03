@@ -322,7 +322,7 @@ describe("ranking and measuring (pure)", () => {
     expect(deep).toMatchObject({ l3_win_rate: 0.625, info_gap: 0.313 });
   });
 
-  test("precise re-check of the hard constraints (R41): blind steps and dock slack; unknown counts as broken", () => {
+  test("precise re-check of the hard constraints (R41): dock slack only, unknown counts as broken; blind steps on the preferred line are a record", () => {
     const blindMax = spec.blindMax as number;
     const most = 5 - (spec.dockSlackMin as number);
     const builds = [built(0, 0.3), built(1, 0.2)];
@@ -331,9 +331,8 @@ describe("ranking and measuring (pure)", () => {
     expect(preciseViolations(tight, spec)).toEqual([
       `车位压力 ${most + 1} > ${most}（dock_slack_min ${spec.dockSlackMin}）`,
     ]);
-    expect(preciseViolations(blind, spec)).toEqual([`盲发步数 ${blindMax + 1} > blind_max ${blindMax}`]);
+    expect(preciseViolations(blind, spec)).toEqual([]);
     expect(preciseViolations(measured(0, 90, { dock_pressure: null, blind_steps: null }), spec)).toEqual([
-      `盲发步数未知，无法确认 ≤ blind_max ${blindMax}`,
       `车位压力未知，无法确认 ≤ ${most}（dock_slack_min ${spec.dockSlackMin}）：缺少对应规格的单点证明`,
     ]);
     expect(preciseViolations(measured(0, 90, { dock_pressure: most }), spec)).toEqual([]);
@@ -355,7 +354,7 @@ describe("ranking and measuring (pure)", () => {
     ).toContain("已证不可解");
     expect(
       preciseViolations({ ...measured(0, 90, { dock_pressure: null, blind_steps: null }), dock_proof: proof }, spec),
-    ).toEqual([`盲发步数未知，无法确认 ≤ blind_max ${blindMax}`]);
+    ).toEqual([]);
     const measurements = new Map([[1, tight]]);
     expect(usableMeasurements(measurements, spec)).toBe(0);
     expect(topUpMeasures(builds, measurements, 1, spec)).toEqual([0]);
@@ -460,7 +459,7 @@ describe("orchestration", () => {
     expect(comparison?.rows.map((row: { metric: string }) => row.metric)).toEqual([
       "L2 普通玩家胜率（l2 v1）",
       "车位余量",
-      "盲发步数",
+      "盲发步数（沿见证）",
     ]);
     expect(comparison?.rows[0].requirement).toBe("starter 档 90%–100%（含端点）");
     expect(comparison?.rows[0].measured).toContain(`/ ${attributes.win_games} 局`);
@@ -471,7 +470,7 @@ describe("orchestration", () => {
     });
     expect(comparison?.rows[2]).toMatchObject({
       requirement: "最多 1 步",
-      measured: `${attributes.blind_steps} 步`,
+      measured: `${attributes.base_blind} 步`,
       verdict: "满足",
     });
     const diagnostic = sectionOf(run.output, "出关诊断");

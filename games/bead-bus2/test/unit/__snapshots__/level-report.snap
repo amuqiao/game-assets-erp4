@@ -39,7 +39,7 @@
               "verdict": "满足"
             },
             {
-              "metric": "盲发步数",
+              "metric": "盲发步数（沿见证）",
               "requirement": "最多 1 步",
               "measured": "0 步",
               "verdict": "满足"
@@ -129,7 +129,7 @@
             {
               "category": "内部超参数",
               "label": "骨架版本",
-              "value": 4
+              "value": 5
             },
             {
               "category": "内部超参数",

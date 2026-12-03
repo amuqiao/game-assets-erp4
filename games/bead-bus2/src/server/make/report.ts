@@ -71,7 +71,7 @@ export function lossLine(loss: Loss, games: number, admission: Admission): strin
   return `精测 ${percent(loss.value)}（${games} 局），搜索目标点 ${percent(loss.target)}，容差 ${percent(admission.resolved.difficulty.tolerance)}，${DIRECTION_TITLE[loss.direction]}`;
 }
 
-function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
+function acceptanceSection(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
   const r = a.resolved;
   const readings = chosen.measurement.readings;
   const l2 = readings.l2.wins / readings.l2.games;
@@ -81,7 +81,8 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
   const dock = readings.dock_pressure;
   const dockLimit = r.dockSlackMin === null ? null : DOCKS - r.dockSlackMin;
   const dockBoundProved = dockLimit !== null && hasDockProof(chosen.measurement, dockLimit);
-  const blind = readings.blind_steps;
+  // 盲发约束沿见证计数（R41）；首选线的 blind_steps 只作记录、不判。
+  const blind = facts.base_blind;
   // 可挑的候选已通过精测复核（Q10-5）：启用的约束要么满足、要么由单点证明满足；读数未知只出现在不约束的项上。
   const constraintVerdict = (limit: number | null, meets: boolean) =>
     limit === null ? "不约束" : meets ? "满足" : "不满足";
@@ -118,10 +119,10 @@ function acceptanceSection(chosen: Ranked, a: Admission): ReportBlock {
               : constraintVerdict(r.dockSlackMin, dock !== null && DOCKS - dock >= (r.dockSlackMin ?? 0)),
         },
         {
-          metric: "盲发步数",
+          metric: "盲发步数（沿见证）",
           requirement: r.blindMax === null ? "不约束" : `最多 ${r.blindMax} 步`,
-          measured: blind === null ? "未知" : `${blind} 步`,
-          verdict: constraintVerdict(r.blindMax, blind !== null && blind <= (r.blindMax ?? 0)),
+          measured: `${blind} 步`,
+          verdict: constraintVerdict(r.blindMax, blind <= (r.blindMax ?? 0)),
         },
       ],
     },
@@ -494,7 +495,7 @@ export function levelReport(
 ): ReportDocument {
   return {
     blocks: [
-      acceptanceSection(chosen, record.admission),
+      acceptanceSection(chosen, record.admission, facts),
       generationSection(record),
       { kind: "SECTION", title: "其他实测", blocks: [readingsTable(chosen.measurement, facts)] },
       {

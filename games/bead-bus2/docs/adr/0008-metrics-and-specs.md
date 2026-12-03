@@ -76,7 +76,7 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
 | 关键步数 | `critical` | 决策点中恰好 1 个合法发车组仍可赢的个数 | 全知 | 只记录 |
 | 决策点数 | `decisions` | 见上 | 全知 | 只记录；致命率与每步失误率的分母 |
 | 基础盲发 | `base_blind` | 沿基础关发车顺序 S，每步前两排没有可接客车的步数（构造保证为 0）；规格设了 `blind_max` 时沿当前见证同法计数作约束 | 玩家可见 | 约束（便宜） |
-| 盲发步数 | `blind_steps` | 首选获胜线上，前两排没有任何「颜色已知且此刻有可走出的同色珠子」的车的步数 | 玩家可见 | 精测复核 `blind_max` |
+| 盲发步数 | `blind_steps` | 首选获胜线上，前两排没有任何「颜色已知且此刻有可走出的同色珠子」的车的步数 | 玩家可见 | 记录（`blind_max` 沿见证判，不看它） |
 | 随机胜率 | `p_rand` | 每步在合法发车组中均匀随机：全枚举（≤ 20 万状态）或蒙特卡洛 1 024 局 | 不偷看 | 报告与精确性标记一起展示 |
 | 可见贪心胜率 | `p_greedy` | §1.1 | 玩家可见 | 报告诊断 |
 | 规模量 | `size`、`width`、`height`、`cars`、`steps`、`colors`、`beads` | 尺寸、车数（R1）、步数 = 车数 − 双车对数（见证长度）、出关颜色数 N、珠子数 | 原件推出 | 只记录；不设维度、不设目标、不进加难 |
@@ -173,13 +173,14 @@ const CONSTRAINT_ORDER = [blindMax, dockSlackMin, mechanisms] as const;   // 固
 
 | 约束 | 快测（build） | 精测：measure 端算什么 | 精测：根端怎么判 |
 | --- | --- | --- | --- |
-| `blind_max` | 沿当前见证计 base_blind 式盲发 | 首选线盲发步数 `blind_steps`（求解类读数，可能未知） | `blind_steps` ≤ 上限为 `PASS`，超出为 `FAIL`，未知为 `UNKNOWN` |
+| `blind_max` | 沿当前见证计 base_blind 式盲发 | 不另算：沿见证计数只看关卡与见证，构造时已判（成品的 `base_blind`）；首选线的 `blind_steps` 只记录 | 直接 `PASS` |
 | `dock_slack_min` | D* = 5 − 余量下重放当前见证，不赢再求解（快测预算）；不可解为 `FAIL`，预算用完为 `UNKNOWN` | 车位压力全值 `dock_pressure`；全值未知时在同一最终排布上对规格给的 D* 做单点判定，交回 `dock_proof { docks, status, nodes }` | 全值已知：≤ D* 为 `PASS`，否则 `FAIL`。全值未知：`dock_proof` 的 `docks` 等于 D* 且 `FEASIBLE` 为 `PASS`；`INFEASIBLE` 为 `FAIL`；预算用完或没有对应 D* 的证明为 `UNKNOWN` |
 | `mechanisms`（规格 `mechanisms` 非 `null` 时启用） | 各机制有效与出场、教学规格的教学构成（[B2-0002](0002-rules.md) §5 的 `judgeMechanisms`，沿当前见证）；个数不在这里判：摆放时已定，O1–O4 不增删机制（[B2-0007](0007-generation.md) §3） | 不另算：判定只看关卡与见证，构造时已判 | 直接 `PASS` |
 
 - 车队的量不变（座位、车数）是加难操作的不变量，不是约束。
 - `dock_slack_min` 的单点判定依赖「车位越多越不难」的单调性（[B2-0009](0009-solver.md) §2 性质 M）。
 - 精测不是 `SOLVED`（没有读数）时无从复核，该候选不可挑（[B2-0010](0010-production-orchestration.md) §3.1、Q10-5）。
+- `blind_max` 只沿见证判（R41）：首选获胜线与见证是两条不同的发车顺序，神秘车与隧道遮住前两排时两者的盲发步数差得最多；曾经快测沿见证、精测沿首选线，快测放行的关被精测否决，带机制的关 8/90 因此出不了关（[RS-13](../research/RS-13-mechanism-density.md)）。改为只沿见证判属骨架版本 5；构造的输出不变（黄金哈希相同），变的只是哪些候选可挑。
 - 测试见 [B2-0014](0014-testsets-benchmark-calibration.md) §1.1。
 
 ### 4. 快档、精测与深测

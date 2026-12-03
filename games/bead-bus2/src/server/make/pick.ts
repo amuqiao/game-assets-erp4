@@ -39,7 +39,6 @@ export function preciseViolations(measurement: Measurement, spec: ResolvedSpec):
   const proof = measurement.dock_proof;
   return notesOf(
     judgePrecise(spec, {
-      blindSteps: measurement.readings.blind_steps,
       dockPressure: measurement.readings.dock_pressure,
       dockProof: proof === undefined ? null : { docks: proof.docks, status: proof.status, nodes: proof.nodes },
     }),

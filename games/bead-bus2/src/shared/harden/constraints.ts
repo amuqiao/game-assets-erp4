@@ -2,7 +2,7 @@
 // `structure`。组合语义（属骨架版本）：按 `CONSTRAINT_ORDER` 对已启用的约束全部求值、不短路（诊断列出每一条的结论），
 // 合成结论 UNKNOWN 优先于 FAIL：有任一 UNKNOWN 即 UNKNOWN，否则有任一 FAIL 即 FAIL，否则 PASS。
 //   快测（build）：加难每次评估、先于难度模型判；FAIL 与 UNKNOWN 都撤回这一步，基础关 UNKNOWN 即交出（READINGS_UNKNOWN）。
-//   精测（根 Job）：用精测读数复核，只有 PASS 能参与挑选；精测不是 SOLVED（没有读数）时复核不适用（Q10-5，沿用现行）。
+//   精测（根 Job）：用精测读数复核（盲发与机制沿见证判、构造时已定，精测直接 PASS），只有 PASS 能参与挑选；精测不是 SOLVED（没有读数）时复核不适用（Q10-5，沿用现行）。
 // 跨评估复用的胜负表 `ReadingsMemo` 与余量判定计数 `dockChecks` 由骨架按候选创建、放进快测上下文；`dock_slack_min`
 // 读写同一张表，快测对局的提前判负也读这张表。它们只省时间与计数，不改任何判定结论。
 
@@ -42,9 +42,8 @@ export interface QuickContext {
   readonly budget: number;
 }
 
-/** 精测上下文（读数已在 measure 端算好）：首选线盲发步数、车位压力全值与单点证明。 */
+/** 精测上下文（读数已在 measure 端算好）：车位压力全值与单点证明。 */
 export interface PreciseContext {
-  readonly blindSteps: number | null;
   readonly dockPressure: number | null;
   readonly dockProof: {
     readonly docks: number;
@@ -73,14 +72,8 @@ export const blindMax: Constraint = {
       ? { key: "blind_max", verdict: "FAIL", note: `盲发 ${blind} > blind_max ${limit}` }
       : pass("blind_max");
   },
-  precise(spec, ctx) {
-    const limit = spec.blindMax as number;
-    if (ctx.blindSteps === null)
-      return { key: "blind_max", verdict: "UNKNOWN", note: `盲发步数未知，无法确认 ≤ blind_max ${limit}` };
-    if (ctx.blindSteps > limit)
-      return { key: "blind_max", verdict: "FAIL", note: `盲发步数 ${ctx.blindSteps} > blind_max ${limit}` };
-    return pass("blind_max");
-  },
+  // 盲发沿见证计数（R41）：构造时对终态见证已判过且结论确定，精测不再复核；首选线的 blind_steps 只作记录。
+  precise: () => pass("blind_max"),
 };
 
 /** 规格允许的最多车位数 D* = 5 − 余量。 */

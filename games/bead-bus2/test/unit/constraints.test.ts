@@ -56,12 +56,10 @@ describe("combination", () => {
 
 describe("precise re-check at the root", () => {
   const s = spec({ blind_max: 1, dock_slack_min: 2 });
-  const base: PreciseContext = { blindSteps: 0, dockPressure: 3, dockProof: null };
+  const base: PreciseContext = { dockPressure: 3, dockProof: null };
 
-  test("blind_max: within PASS, over FAIL, unknown UNKNOWN", () => {
-    expect(judgePrecise(s, base).verdict).toBe("PASS");
-    expect(judgePrecise(s, { ...base, blindSteps: 2 }).judged[0]).toMatchObject({ verdict: "FAIL" });
-    expect(judgePrecise(s, { ...base, blindSteps: null }).judged[0]).toMatchObject({ verdict: "UNKNOWN" });
+  test("blind_max is judged along the witness at build time; the precise re-check always passes (R41)", () => {
+    expect(judgePrecise(s, base).judged[0]).toMatchObject({ key: "blind_max", verdict: "PASS" });
   });
 
   test("dock_slack_min: the full value decides; without it only a proof for D* passes", () => {
