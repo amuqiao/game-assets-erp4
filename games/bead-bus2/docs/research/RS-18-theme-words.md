@@ -1,6 +1,6 @@
-# RS-18：主题灵感词表
+# RS-18：主题灵感词表与角色卡池
 
-- 日期：2026-12-04
+- 日期：2026-12-04（第一部分：灵感词表；第二部分：角色卡池调研，同日）
 - 执行：claude（桌面整理，无付费调用）
 - 附件：[assets/theme-words/](assets/theme-words/)
 
@@ -75,3 +75,75 @@
 - 分类由 claude 一人完成，未经第二人复核；`words.csv` 可供用户逐词查看。
 - 没有做「抽到的词写出来的主题是否好画」的实测；首批真实生成后再看。
 - 署名：用 Quick, Draw! 与 Open Images 的词须在对外发布物中注明出处（CC BY 4.0）。
+
+---
+
+# 第二部分：角色卡池（2026-12-04）
+
+## 问题
+
+用户调整方向：主题要「动物、幻想动物、童话动物与各种组合」，减少枯燥的地点与物件；不做系列；「本来就是抽卡，然后给模型抽卡，补全故事或者一段话」。要回答：
+
+1. 「抽卡 → 模型补全」有没有成熟范式可借鉴；
+2. 角色从哪里来，现有词表能不能复用；
+3. 词表与提示词怎么维护。
+
+不自研词表：只用公开、可署名或公有领域的来源。
+
+## 方法
+
+桌面检索（论文、数据集卡片、维基与官方许可页），无付费调用。本机直连 Wikidata 查询服务（`query.wikidata.org`）超时，数据未取，导入时另想办法。
+
+## 发现
+
+### 1. 「抽词 → 模型写故事」是成熟范式
+
+| 来源 | 做法 | 可借鉴 |
+| --- | --- | --- |
+| [TinyStories](https://arxiv.org/pdf/2305.07759)（Eldan & Li 2023，[数据集](https://huggingface.co/datasets/roneneldan/TinyStories) CDLA-Sharing-1.0） | 每篇随机抽一个动词、一个名词、一个形容词，再随机抽几个「故事特点」（对话、反转、坏结局、寓意），要求模型写一篇用上它们的短故事 | 正是「抽卡 → 模型补全」；抽到的词是硬约束，写法交给模型 |
+| [Regional Tiny Stories](https://arxiv.org/pdf/2504.07989) | 记录用过的组合，重复的提示跳过 | 抽卡去重 |
+| [SimpleStories](https://arxiv.org/html/2504.09184v1) | 指出 TinyStories 59% 的故事以「Once upon a time」开头；改为约束开头的词性与首字母 | 防套路：提示词里要有变化来源，不只靠模型自己 |
+
+TinyStories 没有公开词表（只能从故事里统计），我们不用它的词，只借它的做法。
+
+### 2. 角色来源
+
+| 卡池 | 来源 | 许可 | 规模 | 用法 |
+| --- | --- | --- | --- | --- |
+| 普通动物 | Quick, Draw! 与 Open Images 的动物类（第一部分已整理） | CC BY 4.0（须署名） | 约 57（陆地 28、鸟 8、昆虫 10、海洋 11） | 直接复用 |
+| 幻想生物 | [Wikidata「神话生物」Q2239243](https://www.wikidata.org/wiki/Q2239243) 的实例，按站点链接数（被多少种语言的维基收录，近似知名度）排序取前若干 | [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing)，无须署名 | 待取 | 导入脚本取英文名、中文名、链接数；人工过目 |
+| 幻想生物（参考） | [维基百科 按类型的神话生物列表](https://Www.Wikipedia.org/wiki/List_of_legendary_creatures_by_type)（只收神话、民间、童话，不收现代奇幻与跑团） | CC BY-SA（只取名字，名字本身不受版权保护） | 数百 | 核对 Wikidata 漏项 |
+| 幻想生物（不用） | [D&D SRD 5.1](https://DnD.wizards.com/resources/systems-reference-document)（CC BY 4.0） | 须署名 | 约 300 怪物 | 偏打怪风格，且 Wikidata 已覆盖经典神话生物 |
+| 童话动物 | 伊索寓言：[Perry 索引](https://en.wikipedia.org/wiki/Perry_Index)（700 多篇）、[维基伊索寓言列表](https://www.wikipedia.org/wiki/List_of_Aesop%27s_Fables) | 公有领域（故事）；列表 CC BY-SA | 有维基条目的约百篇 | 挑主角是动物、广为人知的 |
+| 童话动物 | 民间故事分类 ATU 的「动物故事」1–299 号（[目录](https://libraryguides.missouri.edu/c.php?g=1083510)；[计量研究](https://arxiv.org/pdf/1907.03969)：五个子类 382 型） | 分类号与类型名是事实 | 382 型 | 查漏：格林、佩罗、安徒生里的动物故事（三只小猪、穿靴子的猫、不来梅的音乐家、丑小鸭、青蛙王子） |
+| 搭配：道具与地点 | 第一部分的 Quick, Draw! 物件与 Places365 场景 | CC BY 4.0 / MIT | 物件 363、场景 361（可用） | 原样复用：「狐狸 + 消防车」「小龙 + 面包店」 |
+| 身份或职业（不用） | [ESCO 职业表](https://esco.ec.europa.eu/en/use-esco) | 没查到确切许可条款 | 3000 余 | 搭配词已隐含职业（消防车 → 消防员），不另加一层 |
+
+现有词表按意思重新归纳（不看原 13 题材）：物件 29 组、场景 16 组，分组与各组词数见 [assets/theme-words/regroup.md](assets/theme-words/regroup.md)。动物、鸟、昆虫、海洋生物四组即「普通动物」卡池；其余组都可作搭配。
+
+### 3. 版权边界
+
+- 公有领域的童话与寓言可用；只用故事里的角色与情节，不照搬某部影视作品的造型（如梦工厂的靴猫、迪士尼的三只小猪）。
+- 商标角色不用：「超人狐狸」写成「超级英雄狐狸」，不画 S 标与那套服装。
+
+### 4. 提示词怎么维护（业界做法）
+
+检索到的做法一致（[Hamel：提示词版本管理](https://hamel.dev/blog/posts/evals-faq/how-should-i-version-and-manage-prompts.html)、[PromptLayer](https://blog.promptlayer.com/how-to-version-prompts-in-llm-apps/)、[MLflow](https://mlflow.org/articles/tags/prompt-versioning/)）：
+
+- 提示词放进版本库的文件，不散在代码字符串里；模板带变量；
+- 每版有不可变的编号，产出记下用的是哪一版；
+- 改提示词先跑评估再上线。
+
+提示词管理平台（Langfuse、PromptLayer 一类）适合多人或非工程人员改提示词；本项目一人维护，用文件 + 版本号即可。
+
+## 结论
+
+- 「抽卡 → 模型补全故事」照搬 TinyStories 范式：卡是硬约束，写法交给模型；记录用过的组合以去重。
+- 普通动物与搭配词原样复用第一部分的词表；幻想生物从 Wikidata（CC0）按知名度取，童话动物从伊索、ATU 动物故事与格林 / 佩罗 / 安徒生里挑，都要导出清单经用户过目。
+- 词表与提示词都按数据文件维护：词表沿用第一部分的 JSON + 状态；提示词改为模板文件，与词表一起算版本记到主题上。
+
+## 局限
+
+- Wikidata 与维基列表的数据还没取到，规模是估计。
+- 「卡面小故事」的写法没试过，第一批真实生成后再看。
+- 拟人动物在小尺寸（17×18）上能不能认出没测；可读性评审的干扰项多是动物（猫、狗、鸟、鱼），全是动物主题时评审区分度可能下降。
