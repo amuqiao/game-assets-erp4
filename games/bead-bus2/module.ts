@@ -278,6 +278,7 @@ export const artwork = defineProduct({
       enum_values: [...READABLE_VALUES],
       required: false,
       source: "MEASURED",
+      key: true,
       description:
         "评审读数（默认评审，没测成或重选画作时为空）：本机图文匹配模型在通用干扰题材里把真题材排第 1 为认得出，否则存疑；只记录，不参与准入与挑选",
     },
@@ -311,6 +312,7 @@ export const artwork = defineProduct({
     "fidelity",
     "edge_density",
     "mean_region",
+    "readable",
   ],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "theme", title: "主题", product: "theme", required: true }],

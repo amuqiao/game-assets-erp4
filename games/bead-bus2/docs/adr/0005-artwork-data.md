@@ -454,11 +454,11 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | 组 | 属性 |
 | --- | --- |
 | 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`text_model`、`image_model`（§3.8） |
-| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable`（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
+| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
-- ◆ 为关键属性（`key`）：卡片标签行是档位与尺寸、策略两个彩色标签，次行是「颜色数 · 保真分 · 边界密度」；件详情的关键属性条同这五项（平台 ADR-0034 §2）。
-- 列表默认列（`summary_attributes`，按顺序）：尺寸、提示词策略、扩写模型、生图模型、颜色数、保真分、边界密度、平均色块。珠子数在铺满尺寸里恒为宽×高，不进默认列。
+- ◆ 为关键属性（`key`）：卡片标签行是尺寸、策略、可读性三个彩色标签（可读性没测时不显示；画作没有档位阶梯，不显示档位），次行是「颜色数 · 保真分 · 边界密度」；件详情的关键属性条同这六项（平台 ADR-0034 §2）。用户 2026-12-04「按建议」。
+- 列表默认列（`summary_attributes`，按顺序）：尺寸、提示词策略、扩写模型、生图模型、颜色数、保真分、边界密度、平均色块、可读性。珠子数在铺满尺寸里恒为宽×高，不进默认列。
 - 宽、高不存：尺寸是预设，宽高由它推出，`validate_content` 按预设核对原件尺寸（能推出的不存）。
 
 ## 理由

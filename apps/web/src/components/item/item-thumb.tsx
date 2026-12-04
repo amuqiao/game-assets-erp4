@@ -70,6 +70,13 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
   );
 }
 
+/**
+ * 产品有没有档位阶梯：阶梯来源为 NONE（代码没给默认、运行时也没配）的产品不分级，件详情、列表与卡片都不显示档位，
+ * 免得满屏「未分级」（ADR-0034 §2、§8）。阶梯还没读到时也先不显示。
+ */
+export const hasGradeLadder = (ladder: GradeLadder | undefined): ladder is GradeLadder =>
+  ladder !== undefined && ladder.source !== "NONE";
+
 /** A grade by its ladder title; `UNGRADED` and `PENDING` are grey, the game's grades in the primary tint. */
 export function GradeTag({ grade, ladder }: { readonly grade: string; readonly ladder: GradeLadder | undefined }) {
   const reserved = RESERVED_GRADES[grade];

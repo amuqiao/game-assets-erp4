@@ -146,10 +146,13 @@ const FIXED_TITLES: Readonly<Record<FixedSort, string>> = {
 
 export function SortSelect({
   product,
+  graded,
   search,
   onChange,
 }: {
   readonly product: Product;
+  /** 产品有档位阶梯时才给「按档位」排序。 */
+  readonly graded: boolean;
   readonly search: ItemsSearch;
   readonly onChange: (patch: Pick<ItemsSearch, "sort" | "sort_attribute">) => void;
 }) {
@@ -163,7 +166,10 @@ export function SortSelect({
       style={{ minWidth: 140 }}
       value={value}
       options={[
-        ...FIXED_SORTS.map((sort) => ({ value: sort, label: FIXED_TITLES[sort] })),
+        ...FIXED_SORTS.filter((sort) => graded || !sort.endsWith("grade")).map((sort) => ({
+          value: sort,
+          label: FIXED_TITLES[sort],
+        })),
         ...scalar.flatMap((a) => [
           { value: attributeSortValue(a.name, "ASC"), label: `${a.title}升序` },
           { value: attributeSortValue(a.name, "DESC"), label: `${a.title}降序` },

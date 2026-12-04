@@ -36,7 +36,7 @@ import {
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
-import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
@@ -261,7 +261,7 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
         <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={96} preview />
         <Flex vertical gap="small" style={{ flex: 1, minWidth: 0 }}>
           <Flex gap={4} align="center" wrap>
-            <GradeTag grade={item.grade} ladder={ladder.data} />
+            {hasGradeLadder(ladder.data) ? <GradeTag grade={item.grade} ladder={ladder.data} /> : null}
             {item.recommended ? (
               <StatusTag tone={ITEM_MARKS.recommended.tone}>{ITEM_MARKS.recommended.title}</StatusTag>
             ) : null}

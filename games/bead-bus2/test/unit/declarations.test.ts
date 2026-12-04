@@ -120,14 +120,17 @@ describe("products", () => {
       "dependency_cycles",
       "ceiling_dock",
     ]);
-    // 卡片与关键属性条（ADR-0034）：尺寸、策略两个标签，颜色数、保真分、边界密度三个读数；宽高由尺寸推出，不存。
+    // 卡片与关键属性条（ADR-0034）：尺寸、策略与可读性三个标签（可读性没测时不显示），颜色数、保真分、边界密度三个
+    // 读数；宽高由尺寸推出，不存。
     expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
       "size",
       "prompt_strategy",
       "colors",
       "fidelity",
       "edge_density",
+      "readable",
     ]);
+    expect(artwork.summary_attributes?.at(-1)).toBe("readable");
     for (const name of ["text_model", "image_model"])
       expect(artwork.attributes.find((a) => a.name === name)).toMatchObject({ type: "STRING", required: false });
     expect(artwork.sources).toEqual([{ role: "theme", title: "主题", product: "theme", required: true }]);

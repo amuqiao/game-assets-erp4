@@ -158,6 +158,20 @@ test("the grade filter offers the ladder's grades with counts and filters on the
   expect(counts.at(-1)).toEqual({ group_by: "GRADE", product_id: "card" });
 });
 
+test("a product without a grade ladder shows no grade column, filter or grade sort", async () => {
+  server.use(
+    http.post(SEARCH, () => HttpResponse.json({ ...page([{ ...CARD_ROWS[0], ...COMBO_ITEM }]), page_size: 50 })),
+  );
+  renderApp("/games/card-lab/items?product=%22combo%22");
+  await screen.findByText("烈焰潮汐");
+  await waitFor(() => expect(screen.queryByRole("columnheader", { name: /档位/ })).toBeNull());
+  expect(screen.queryByRole("combobox", { name: "档位" })).toBeNull();
+  expect(screen.queryByText("未分级")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "排序" }));
+  expect((await screen.findAllByTitle("最新创建")).length).toBeGreaterThan(0);
+  expect(screen.queryByTitle("档位从高到低")).toBeNull();
+});
+
 test("every selected grade shows as a tag inside the grade filter, by its title, never folded into +N", async () => {
   renderApp("/games/card-lab/items?grade=%5B%22challenge%22%2C%22casual%22%2C%22starter%22%2C%22UNGRADED%22%5D");
   await screen.findByText("fire-21-1");
@@ -273,7 +287,8 @@ test("a row opens the item drawer: header, original, report, attributes folded",
   await waitFor(() => expect(router.state.location.search).toEqual({ product: "combo", open: `item:${itemId(10)}` }));
   const detail = await drawer();
   expect(await detail.findByText("烈焰潮汐 synergy=26")).toBeDefined();
-  expect(detail.getByText("未分级")).toBeDefined();
+  // 组合没有档位阶梯（来源 NONE）：头部不显示档位。
+  expect(detail.queryByText("未分级")).toBeNull();
   expect(detail.getByText(itemId(10).slice(-6))).toBeDefined();
   expect(detail.getByText("00abcd")).toBeDefined();
   // 关键属性在头部常显；全部属性默认收起，点开才看到。

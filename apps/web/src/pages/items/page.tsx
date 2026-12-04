@@ -19,7 +19,7 @@ import {
   cardKeyAttributes,
   listAttributes,
 } from "../../components/item/attribute-column.tsx";
-import { GradeTag, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
 import { BatchBar } from "../../components/list/batch-bar.tsx";
 import { CardGrid } from "../../components/list/card-grid.tsx";
 import { ColumnSetting, useShownColumns } from "../../components/list/column-setting.tsx";
@@ -72,6 +72,7 @@ export function ItemsPage() {
   const active = products.data?.items.filter((p) => p.deactivated_at === null) ?? [];
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
   const ladder = useGradeLadder(gameId, product?.id);
+  const graded = hasGradeLadder(ladder.data);
   const filters = {
     ...(search.grade ? { grade: search.grade } : {}),
     ...(search.conditions ? { conditions: search.conditions } : {}),
@@ -159,13 +160,17 @@ export function ItemsPage() {
         </Flex>
       ),
     },
-    {
-      key: "grade",
-      title: "档位",
-      nowrap: true,
-      ...sorted("grade"),
-      render: (_, row) => <GradeTag grade={row.grade} ladder={ladder.data} />,
-    },
+    ...(graded
+      ? [
+          {
+            key: "grade",
+            title: "档位",
+            nowrap: true,
+            ...sorted("grade"),
+            render: (_: unknown, row: ItemRow) => <GradeTag grade={row.grade} ladder={ladder.data} />,
+          },
+        ]
+      : []),
     ...listed.attributes
       .filter((attr) => shown.includes(attr.name))
       .map((attr) => ({
@@ -221,7 +226,7 @@ export function ItemsPage() {
         meta={(row) => cardKeyAttributes(product, row.attributes).line}
         status={(row) => (
           <>
-            <GradeTag grade={row.grade} ladder={ladder.data} />
+            {graded ? <GradeTag grade={row.grade} ladder={ladder.data} /> : null}
             {cardKeyAttributes(product, row.attributes).tags}
           </>
         )}
@@ -275,12 +280,14 @@ export function ItemsPage() {
           }}
           filters={
             <>
-              <GradeFilter
-                ladder={ladder.data}
-                counts={gradeCounts.data ? new Map(gradeCounts.data.groups.map((g) => [g.key, g.count])) : undefined}
-                value={search.grade}
-                onChange={(grade) => set({ grade })}
-              />
+              {graded ? (
+                <GradeFilter
+                  ladder={ladder.data}
+                  counts={gradeCounts.data ? new Map(gradeCounts.data.groups.map((g) => [g.key, g.count])) : undefined}
+                  value={search.grade}
+                  onChange={(grade) => set({ grade })}
+                />
+              ) : null}
               <ConditionToggle
                 count={search.conditions?.length ?? 0}
                 open={panelOpen}
@@ -288,7 +295,7 @@ export function ItemsPage() {
               />
             </>
           }
-          sort={<SortSelect product={product} search={search} onChange={(patch) => set(patch)} />}
+          sort={<SortSelect product={product} graded={graded} search={search} onChange={(patch) => set(patch)} />}
           view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }, false) }}
           columns={
             <ColumnSetting
