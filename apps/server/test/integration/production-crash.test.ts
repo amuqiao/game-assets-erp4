@@ -2,6 +2,7 @@
 // files, while the success transaction is still waiting (the test holds the product's ladder row). The next worker
 // recovers the Job: the step is not redone, the success transaction runs once, and every written file is in the
 // ledger (nothing orphaned), now referenced by the one item created.
+
 import { spawn } from "node:child_process";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { assembleHost, createImageSends, type Host } from "../../host/index.ts";
+import { assembleHost, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 
 const ENTRY = fileURLToPath(new URL("./host-worker-process.ts", import.meta.url));
@@ -46,7 +47,7 @@ beforeAll(async () => {
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
-    images: { openai: null, sends: createImageSends() },
+    images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
     texts: { openai: null },
   });
   await host.engine.connect();

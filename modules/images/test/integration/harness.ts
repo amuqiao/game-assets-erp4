@@ -27,10 +27,12 @@ import pg from "pg";
 import { z } from "zod";
 import { IMAGES_ERRORS } from "../../contract/errors.ts";
 import {
+  createFakeMatcher,
   createFakeProvider,
   createImageSends,
   type Failpoint,
   type FakeAction,
+  type ImageMatcher,
   type ImageSends,
   imagesParts,
 } from "../../module.ts";
@@ -102,6 +104,8 @@ export interface ImagesHarnessOptions {
   readonly storage: S3StorageOptions;
   readonly bootId?: string;
   readonly executorId?: string;
+  /** The `images.match` matcher; a fake one by default. */
+  readonly matcher?: ImageMatcher;
 }
 
 export interface ImagesHarness {
@@ -142,6 +146,7 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
   const parts = imagesParts({
     openai: null,
     sends,
+    matcher: options.matcher ?? createFakeMatcher(),
     now: clock.now,
     providers: { FAKE: createFakeProvider({ script: script(probe, gates) }) },
     failpoint: failpoints(probe, gates, bootId),

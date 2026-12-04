@@ -25,6 +25,7 @@ import {
   readEvidence,
 } from "./application/evidence.ts";
 import type { GenerateDeps } from "./application/generate.ts";
+import type { ImageMatcher } from "./application/match.ts";
 import type { ImageProvider, ImagesJobs } from "./application/ports.ts";
 import type { ImageSends } from "./application/sends.ts";
 import { frozenProvider, readSettings, type SettingsDeps, updateSettings } from "./application/settings.ts";
@@ -41,7 +42,16 @@ import { type ImagesUseCases, imagesRoutes } from "./interface/routes.ts";
 
 export { type CleanupReport, purgeExpiredImages } from "./application/cleanup.ts";
 export type { Failpoint } from "./application/generate.ts";
+export type { ImageMatcher, RgbImage } from "./application/match.ts";
 export { createImageSends, type ImageSends, type ImageSendsOptions } from "./application/sends.ts";
+export {
+  CLIP_MODEL,
+  CLIP_MODEL_NAME,
+  type ClipMatcherOptions,
+  clipModelDir,
+  createClipMatcher,
+} from "./infrastructure/clip-matcher.ts";
+export { createFakeMatcher, FAKE_MATCHER_MODEL, type FakeMatcherOptions } from "./infrastructure/fake-matcher.ts";
 export { createFakeProvider, type FakeAction, type FakeProviderOptions } from "./infrastructure/fake-provider.ts";
 
 /** What the host binds the module to (one value per process). */
@@ -50,6 +60,11 @@ export interface ImagesModuleOptions {
   readonly openai: OpenAIAccount | null;
   /** This process's in-flight sends; the worker stops them before the engine (`stop`). */
   readonly sends: ImageSends;
+  /**
+   * The image–text matcher of `images.match` (ADR-0019 §16): the processes pass the local CLIP matcher (loaded on first
+   * use), tests a fake one. Required: no default, so a test never loads the real model by accident.
+   */
+  readonly matcher: ImageMatcher;
   /** The engine's clock (tests pass the same test clock to both). */
   readonly now?: () => Date;
   /** Tests only: adapters replacing the built-in ones (scripted fake failures, a paid stand-in). */
@@ -131,7 +146,7 @@ export function imagesParts(options: ImagesPartsOptions) {
   };
   const routes = imagesRoutes({ database: options.database, storage: options.storage, useCases });
   const purge = (gameId: string) => purgeExpiredImages(cleanupDeps, gameId);
-  const jobs = imagesJobTypes({ generate: generateDeps, settings: settingsDeps, purge });
+  const jobs = imagesJobTypes({ generate: generateDeps, matcher: options.matcher, settings: settingsDeps, purge });
   const configChecker = imageProviderChecker({ registry: options.registry, settings: settingsDeps.settings });
   return { routes, service, jobs, useCases, configChecker, purge };
 }

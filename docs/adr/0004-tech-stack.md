@@ -123,6 +123,14 @@
 - 时区：服务端以 `new Intl.DateTimeFormat("en", { timeZone })` 能否构造校验；Node 的 `Intl.supportedValuesOf("timeZone")` 不含 `UTC`、`Asia/Kolkata`，只用于前端下拉（另补 `UTC`，ADR-0017 §2）。
 - 自研登记（交付说明用）：定时扫描与判定表；差异整形（约 15 行）；回收站归并分页、同批排序与保存点；审计导出流；全平台锁序规则。
 
+### 可读性依赖（用户 2026-12-04 采纳 RS-16 方案 B）
+
+| 依赖 | 版本 / 许可 / 发布日期 | 位置 | 实现与实验 | 结论 |
+| --- | --- | --- | --- | --- |
+| @huggingface/transformers | 4.3.2，Apache-2.0，2026-10-27 | `modules/images`（只在 `infrastructure/clip-matcher.ts` 与下载脚本里用） | RS-16：3.7.6 跑完 558 张图的零样本打分；§7 用 4.3.2 的 `pipeline("zero-shot-image-classification")` 加合并模型重跑。本机缓存上加载约 0.3 s，单张推理约 20 ms。实现要点（对抗审查读 4.3.2 源码并实测）：① 修订号不是 `main` 时，缓存键是 `<repo>/<revision>/<file>`（`src/utils/hub.js`），所以运行时按绝对目录加载，不依赖缓存布局；② 本地缺文件抛 `ModelFileNotFoundError`；③ `FileCache.put` 先写临时文件再改名；④ `env` 是进程全局单例 | 采用，锁精确版本 |
+| 传递依赖 | onnxruntime-node 1.30.0（MIT，约 292 MB；内含 darwin-arm64、linux-x64/arm64、win32-x64/arm64 的 CPU 二进制，没有 darwin-x64）；onnxruntime-web 1.31.0-dev（MIT，预发布，约 143 MB，Node 下不用）；sharp ^0.35（Apache-2.0，预编译包经可选依赖安装）；@huggingface/tokenizers、@huggingface/jinja（MIT） | 同上 | onnxruntime-node 的安装脚本只为 CUDA 下载额外文件，CPU 不需要；在 `pnpm-workspace.yaml` 的 `allowBuilds` 里写 `onnxruntime-node: false`、`sharp: false` | 接受；磁盘约 480 MB，写进交付说明 |
+| 模型 `Xenova/clip-vit-base-patch32` | 修订号 6b7c523（2026-10-28），模型卡 `license: mit`；上游 openai/CLIP 仓库 MIT；OpenAI 模型卡把任何部署用途列为超出范围（RS-16 [R6]–[R8]） | `var/models/`，由 `./run.sh models` 下载 | 合并模型 q8 约 154 MB | 只用作开发期内部的参考读数（ADR-0019 §16）。放弃 MobileCLIP：`LICENSE_MODELS` 仅限研究用途（RS-16 [R10]）。放弃直接调用 onnxruntime-node：要自写 CLIP 的分词与归一化，而 Transformers.js 是官方实现 |
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

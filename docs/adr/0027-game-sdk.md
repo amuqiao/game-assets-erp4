@@ -111,7 +111,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | `compute` 在线程池执行 | `compute-runner.ts`（`import(task.file)` 取 `task.export`） | 同样按 `task.file` 动态导入执行；按 `transfer` 让调用方的缓冲失效 |
 | 子类型须在 `child_types` 里 | 编排提交 | 同样拒绝 |
 | 同游戏的子 Job | 真实执行 | 按其声明递归执行（以上全部规则） |
-| 平台类型的子 Job（`images.generate`、`texts.generate`）与 PRODUCTION 子 Job | 平台模块 | 测试按类型给出替身（结果与证据字节），缺替身即失败 |
+| 平台类型的子 Job（`images.generate`、`images.match`、`texts.generate`）与 PRODUCTION 子 Job | 平台模块 | 测试按类型给出替身（结果与证据字节），缺替身即失败 |
 | 必需子 Job 失败结束本次尝试 | `children.ts` | 抛 `JOB_CHILD_FAILED` |
 
 - 不模拟：截止时间、关树与取消、叶子按 `retry.on` 自动重试、`JOB_CHILD_MISMATCH`、批量选交、建件与排序。这些由引擎与平台模块自己的测试和游戏 harness 覆盖子 Job 在 `awaitChildren` 时才执行（引擎里提交即开跑），未被等待的子 Job 夹具不执行；jsonb 对整数样键（`"1"`、`"10"`）的排序不还原。

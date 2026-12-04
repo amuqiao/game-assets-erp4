@@ -1,6 +1,7 @@
 // The host as the processes run it, on PostgreSQL + MinIO, in this test process: migrations, assembly (the example game
 // and any test games), the engine launched here (so test games can be steered from the test), the start-up syncs and
 // the api listener with every assembled route.
+
 import { Writable } from "node:stream";
 import { type JobEngine, migrateEngine } from "@erp4/jobs";
 import {
@@ -17,7 +18,14 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import pg from "pg";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createImageSends, GAMES, type Host, type HostOptions } from "../../host/index.ts";
+import {
+  assembleHost,
+  createFakeMatcher,
+  createImageSends,
+  GAMES,
+  type Host,
+  type HostOptions,
+} from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -64,7 +72,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
       queuePollingMs: 50,
       ...(options.minuteSchedule === undefined ? {} : { minuteSchedule: options.minuteSchedule }),
     },
-    images: { openai: null, sends: createImageSends(), ...options.images },
+    images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher(), ...options.images },
     texts: { openai: null, ...options.texts },
     games: options.games ?? GAMES,
   });

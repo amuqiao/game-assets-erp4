@@ -1,4 +1,5 @@
 // The composition root with the real modules and the example game; how modules get Job submission.
+
 import { createJobEngine } from "@erp4/jobs";
 import {
   createLogger,
@@ -13,7 +14,7 @@ import { GAME_QUEUES } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import type { HostModule } from "../../host/assembly/assemble.ts";
 import { servedRoutes } from "../../host/http/api-app.ts";
-import { assembleHost, createImageSends, GAMES, MODULES } from "../../host/index.ts";
+import { assembleHost, createFakeMatcher, createImageSends, GAMES, MODULES } from "../../host/index.ts";
 import { type JobsService, jobsServiceOf } from "../../host/jobs/jobs-service.ts";
 import { validGame } from "./fixtures.ts";
 
@@ -24,7 +25,7 @@ const platform = {
   logger: createLogger({ level: "fatal" }),
 } as unknown as PlatformServices;
 const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
-const images = { openai: null, sends: createImageSends() };
+const images = { openai: null, sends: createImageSends(), matcher: createFakeMatcher() };
 const texts = { openai: null };
 
 describe("assembleHost", () => {
@@ -134,12 +135,13 @@ describe("assembleHost", () => {
       "play-gateway",
     ]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
-      // Module types first (the INTERNAL maintenance types on the default queue, images.generate and texts.generate on their
+      // Module types first (the INTERNAL maintenance types on the default queue, images.generate, images.match and texts.generate on their
       // limited queues, the item export one at a time, the albums object actions on their partitioned queues), then the games'
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
       ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
+      ["images.match", "PLAIN", "LEAF", "images.match"],
       ["images.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
       ["texts.generate", "PLAIN", "LEAF", "texts.generate"],
       ["items.export", "PLAIN", "LEAF", "items.export"],
@@ -194,6 +196,7 @@ describe("assembleHost", () => {
       "jobs.compute",
       "jobs.compute_orchestration",
       "images.generate",
+      "images.match",
       "texts.generate",
       "items.export",
       "albums.allocate",
@@ -276,6 +279,7 @@ describe("game Job types", () => {
       "jobs.purge_files",
       "audit.purge_expired",
       "images.generate",
+      "images.match",
       "images.purge_evidence",
       "texts.generate",
       "items.export",

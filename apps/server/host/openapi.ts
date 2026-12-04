@@ -6,7 +6,7 @@ import { createLogger, type Logger, type PlatformBase } from "@erp4/platform";
 import { configIssueSource } from "./config-issues.ts";
 import { createApiApp } from "./http/api-app.ts";
 import type { PlayerBuild } from "./http/players.ts";
-import { assembleHost, createImageSends, MODULES } from "./index.ts";
+import { assembleHost, clipMatcher, createImageSends, MODULES } from "./index.ts";
 import type { SystemStatus } from "./system-status.ts";
 
 function untouchable<T>(part: string): T {
@@ -40,7 +40,7 @@ export function offlineAssembly(logger: Logger = createLogger({ level: "fatal", 
     platform,
     settings: defaultSettings(),
     engine: { databaseUrl: "postgres://offline.invalid/erp4", computeThreads: 1 },
-    images: { openai: null, sends: createImageSends() },
+    images: { openai: null, sends: createImageSends(), matcher: clipMatcher() },
     texts: { openai: null },
   });
   return {

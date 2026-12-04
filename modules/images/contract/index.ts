@@ -9,6 +9,9 @@ export const IMAGES_MODULE_ID = "images";
 /** The platform Job type that buys one image (ADR-0019 §1). */
 export const IMAGES_GENERATE_JOB_TYPE = "images.generate";
 
+/** The platform Job type that scores one small image against text labels with a local model (ADR-0019 §16). */
+export const IMAGES_MATCH_JOB_TYPE = "images.match";
+
 /**
  * The provider request timeout (ADR-0019 §3): the SDK's `timeout`, the bound a worker waits for in-flight sends when it
  * stops, and the floor of PM2's `kill_timeout` for the worker (ecosystem.config.cjs, checked by a test).

@@ -112,7 +112,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: ["/dist/", "/node_modules/"] },
+    // 调研附带的一次性脚本（与 biome 同样排除）：依赖装在临时目录，不属于仓库代码。
+    exclude: { path: ["/dist/", "/node_modules/", "/docs/research/assets/"] },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
       exportsFields: ["exports"],

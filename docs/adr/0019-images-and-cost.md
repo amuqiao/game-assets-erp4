@@ -253,6 +253,29 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | 3 | `TEXT_OUTPUT_INVALID` / `MALFORMED` 还包括「响应体不是 JSON」（SDK 抛错）与 `status` 既非 `completed` 也非 `incomplete` | 都是收到了响应但不可用；连接、超时、中止、408 / 5xx 归 `TEXT_PROVIDER_UNAVAILABLE` |
 | 4 | `temperature` 取值 0–2、`top_p` 取值 0–1 | 与供应商取值一致，超出即 400 校验失败 |
 
+### 16. 图文匹配：`images.match`（用户 2026-12-04 采纳 RS-16 方案 B，放 `images`；开工前对抗审查修订）
+
+用途：判断一张小图更像哪段文字，供游戏给画作打可读性参考分（[bead-bus2 RS-16](../../games/bead-bus2/docs/research/RS-16-artwork-readability.md)）。本机模型，免费，不留证据，不计费。用户已知情：OpenAI 模型卡把「任何部署用途」列为超出范围（RS-16 [R8]）。所以它只用作开发期内部的参考读数，类别集合固定，只记录、不拦截；用户 2026-12-04 确认在此范围内「继续做 B」。
+
+| 项 | 值 |
+| --- | --- |
+| 类型 | `images.match`，内部可见、叶子；队列 `images.match`（`globalConcurrency: 1`，`minPollingIntervalMs: 200`）；`timeout_ms` 2 分钟 |
+| 参数 | `{ image, labels }`。`image` 是 PNG 的 base64，解码后 ≤ 64 KB、宽高 1–512。`labels` 2–64 条，每条 1–200 个可打印 ASCII 字符，互不相同。条数、长度与重复在提交时由参数 schema 拒绝 |
+| 结果 | `{ model, probabilities }`。`probabilities` 与 `labels` 同序、和为 1，取自 Transformers.js 官方零样本分类 pipeline（合并模型的 `logits_per_image` 已乘训练所得的 logit 系数，再做 softmax；`hypothesis_template: "{}"`，标签原样进模型）。`model` 形如 `Xenova/clip-vit-base-patch32@6b7c523/q8` |
+| 预处理 | 用 `@erp4/sdk/png` 解码成 RGBA。透明处按灰底 `#808080` 合成，再最近邻整数倍放大到最长边不超过 448，然后用灰底补成正方形，最后交给 pipeline（模型处理器缩到 224）。目的是不平滑像素画，也不让中心裁剪切掉上下（RS-16 §3、§7）。这一步是纯函数，在单元测试里测 |
+| 模型 | `Xenova/clip-vit-base-patch32` 的合并模型 `onnx/model_quantized.onnx`（q8，约 154 MB），固定修订号 `6b7c523703ae26e39be4b03774966f8571c7f523`；在 worker 进程内运行，`session_options.intraOpNumThreads = 1`，不和计算线程池抢核（ADR-0004「可读性依赖」） |
+| 模型文件 | 位置：`var/models/Xenova/clip-vit-base-patch32/<修订号>/`（不入库）。下载：单独命令 `./run.sh models`，由 Transformers.js 自己按 `cacheDir` 与 `revision` 下载（原子写入），镜像地址可用参数传入；`./run.sh up` 不下载。运行时：host 把这个目录的绝对路径作为模块选项传入；pipeline 直接按绝对路径加载，`allowRemoteModels = false`、`useFSCache = false`，不联网，也不读其他缓存。`env` 是进程级全局单例，只在 `infrastructure/clip-matcher.ts` 里设置 |
+| 加载 | 每个进程第一次执行时加载一次，之后复用；加载失败不缓存，下次执行再试。常驻内存约 300–450 MB |
+| 进程 | 匹配器是必填的模块选项：worker 与 api 都传 CLIP 匹配器（api 不执行 Job，不会触发加载）；测试传假匹配器。模块里没有默认值，避免测试误加载真模型 |
+| 确定性 | 同一模型、同一输入在同一台机器上结果相同（单线程推理）；不承诺跨机器逐位相同 |
+| 费用 | 免费：不建台账，不记 `cost`，不冻结供应商，不经根受理钩子 |
+| 失败码 | `IMAGE_MATCH_INPUT_INVALID`：PNG 不合法或超限，或某条标签超过 CLIP 的 77 token（按分词器实数；不静默截断）；不可重试。`IMAGE_MATCHER_UNAVAILABLE`：模型文件缺失或加载失败；可重试，`detail` 写「运行 ./run.sh models 下载模型」 |
+| 测试 | 单元与集成测试用假匹配器：按「图的 sha256 + 标签」哈希出确定的分数，再归一化。真实模型只在独立命令里跑（`pnpm --filter @erp4/mod-images clip:check`），不进 vitest，不进 `verify` |
+
+- 归属：放 `images`，不新建模块。理由：它和生图同属「图像」上下文，复用 PNG 校验。它不碰台账、证据、熔断与设置；代码在 `application/match.ts`、`infrastructure/clip-matcher.ts`，与生图互不引用。
+- 不做通用的「视觉模型网关」：只有一个模型、一种用法。换模型时改常量与修订号，结果里的 `model` 随之改变，调用方按 `model` 区分读数。
+- 自研登记：预处理（合成、放大、补方，约 40 行）。考察过的方案：Transformers.js 的 `RawImage.resize` 与处理器只做平滑缩放和中心裁剪，会糊掉像素画、切掉竖图的上下，所以只用它做最后的 224 缩放。
+
 ## 理由
 
 - 文本与图像按限界上下文拆：产物、证据生命周期、失败形态都不同；共用的只是 OpenAI 客户端构造，放到平台子路径即可。
@@ -269,6 +292,8 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | 文本：首版就照本 ADR §3 做台账与计费 | 用户裁定「计费先不做」；扩写便宜，台账的收益不抵成本 |
 | 文本：游戏直接调用 `openai` SDK | 违反「游戏只依赖 `@erp4/sdk`」；调用不在 Job 树里，无截止、取消与重试语义 |
 | 文本：SDK 暴露「同步调一次 LLM」的函数 | 编排重放会重复调用，且不可见、不可单独重试 |
+| 图文匹配：游戏经 `@erp4/sdk` 同步调用模型 | 违反「游戏只依赖 SDK」的原意（SDK 会带上原生依赖与模型）；不在 Job 树里，不可见、不可单独重试（用户 2026-12-04 选子 Job） |
+| 图文匹配：MobileCLIP | `LICENSE_MODELS` 仅限研究用途、不得用于商业产品，`LICENSE_DATA` 为 CC BY-NC-ND 4.0（RS-16 [R10]） |
 | 文本：本地模型（Ollama 等） | 新增运行时与进程，无需求；以后要接只需加一个供应商适配器 |
 | 文本：Chat Completions | 见 §11 |
 | 文本：平台按 schema 全量校验输出（引入 ajv） | 新依赖；strict 已保证形状，语义规则只有调用方知道 |

@@ -73,6 +73,21 @@ export const IMAGES_ERRORS = defineErrors([
     hint: "核对供应商账单后再决定是否重做",
     retryable: false,
   },
+  // Failure codes of images.match (ADR-0019 §16).
+  {
+    code: "IMAGE_MATCH_INPUT_INVALID",
+    status: null,
+    title: "图文匹配的输入不合法",
+    hint: "看详情：图不是合法 PNG、超过大小，或某条标签超过模型的 token 上限",
+    retryable: false,
+  },
+  {
+    code: "IMAGE_MATCHER_UNAVAILABLE",
+    status: null,
+    title: "图文匹配模型不可用",
+    hint: "运行 ./run.sh models 下载模型后重试",
+    retryable: true,
+  },
 ]);
 
 export type ImagesErrorCode = (typeof IMAGES_ERRORS)[number]["code"];

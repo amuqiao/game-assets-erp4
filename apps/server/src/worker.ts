@@ -2,7 +2,7 @@
 // heartbeat, scanners) and the thread pool.
 
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "@erp4/mod-images";
-import { assembleHost, createImageSends, createTextSends } from "../host/index.ts";
+import { assembleHost, clipMatcher, createImageSends, createTextSends } from "../host/index.ts";
 import {
   jobsSettings,
   onShutdown,
@@ -22,7 +22,7 @@ const host = assembleHost({
     databaseUrl: parts.config.platform.ERP4_DATABASE_URL,
     computeThreads: jobsSettings(parts.config).compute_threads,
   },
-  images: { openai: openaiAccount(parts.config.platform), sends },
+  images: { openai: openaiAccount(parts.config.platform), sends, matcher: clipMatcher() },
   texts: { openai: openaiAccount(parts.config.platform), sends: textSends },
 });
 const { engine } = host;

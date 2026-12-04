@@ -4,12 +4,13 @@
 // runs the schedules scan → the maintenance Job → health; and the first minute task after a restart submits nothing
 // twice. The DBOS minute schedule is left out: the test runs the minute task itself (`runMaintenance`, the same three
 // parts as the tick), so no tick depends on the wall clock. "Due" is arranged by moving `next_run_at` into the past.
+
 import { Writable } from "node:stream";
 import type { SystemScheduleRow } from "@erp4/mod-schedules";
 import { createAudit, createLogger } from "@erp4/platform";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { assembleHost, createImageSends, GAMES, type Host } from "../../host/index.ts";
+import { assembleHost, createFakeMatcher, createImageSends, GAMES, type Host } from "../../host/index.ts";
 import { syncSystemSchedules } from "../../host/process.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
 
@@ -220,7 +221,7 @@ describe("the minute task runs the schedules scan", () => {
         queuePollingMs: 50,
         minuteSchedule: false,
       },
-      images: { openai: null, sends: createImageSends() },
+      images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
       texts: { openai: null },
     });
     await restarted.engine.launchWorker();

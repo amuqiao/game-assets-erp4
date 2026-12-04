@@ -2,6 +2,7 @@
 // assembled as the api process assembles it (play addresses bound): P1 creates a share whose token is shown once and
 // stored as its SHA-256; W1–W3 read the shared item, its content and its sources by the token alone; revoked, expired
 // and every kind of bad token answer the same 404; a deleted item answers 410; P2 lists with the state computed on read.
+
 import { createHash, randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { migrateEngine } from "@erp4/jobs";
@@ -22,7 +23,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createImageSends } from "../../host/index.ts";
+import { assembleHost, createFakeMatcher, createImageSends } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 import { TOY, toyGame } from "../fixtures/player-build.ts";
@@ -54,7 +55,7 @@ beforeAll(async () => {
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test" },
     games: [toyGame()],
     play: { apiUrl: API_URL, lanUrl: LAN_URL },
-    images: { openai: null, sends: createImageSends() },
+    images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
     texts: { openai: null },
   });
   const parts = { database, logger } as Parameters<typeof syncProducts>[1];

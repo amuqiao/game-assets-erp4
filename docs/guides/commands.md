@@ -51,6 +51,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `./run.sh logs` | 最近 100 行日志（进程同上，不传则全部） |
 | `./run.sh migrate` | 执行数据库迁移 |
 | `./run.sh seed` | 写入种子数据（转发到 `pnpm erp4 dev seed`，是「一个动作一个入口」的允许例外） |
+| `./run.sh models` | 下载图文匹配模型（`images.match`，约 160 MB）到 `var/models/`；已齐全则跳过，失败可重跑；可传一个 Hugging Face 镜像地址；`up` 不下载（ADR-0019 §16） |
 | `./run.sh reset` | 清空开发库与对象存储并重建，需输入 `yes` 确认 |
 | `./run.sh help` | 帮助（也可 `-h`、`--help`）；无参数时打印帮助并退出 2 |
 

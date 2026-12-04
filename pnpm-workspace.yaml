@@ -15,3 +15,7 @@ allowBuilds:
   ssh2: false
   # drizzle-kit's bundler; its platform binary arrives as an optional dependency, no install script needed.
   esbuild: false
+  # @huggingface/transformers (images.match, ADR-0004): onnxruntime-node's script only fetches CUDA files; its CPU
+  # binaries ship in the package, and sharp's prebuilt binary arrives as an optional dependency.
+  onnxruntime-node: false
+  sharp: false

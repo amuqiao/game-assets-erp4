@@ -18,6 +18,7 @@ ACTIONS=(
   "logs@logs [api|worker|web|players]...@最近 100 行日志（不传则全部）"
   "migrate@migrate@执行数据库迁移"
   "seed@seed [游戏]...@写入种子数据（转发到 pnpm erp4 dev seed）"
+  "models@models [镜像地址]@下载图文匹配模型（images.match，约 160 MB）到 var/models/；已齐全则跳过，失败可重跑，国内网络可传 Hugging Face 镜像地址"
   "reset@reset@清空开发库与对象存储并重建，需输入 yes 确认（不符以 2 退出）"
   "help@-h, --help, help@显示本帮助（无参数时打印帮助并以 2 退出）"
 )
@@ -199,6 +200,10 @@ case "$command" in
     ;;
   migrate) no_args "$@"; migrate ;;
   seed) pnpm --silent erp4 dev seed "$@" ;;
+  models)
+    [ $# -le 1 ] || die_usage "models 最多一个参数（镜像地址）：$*"
+    node modules/images/scripts/fetch-clip.ts "$PWD/var/models" "$@"
+    ;;
   reset)
     no_args "$@"
     answer=""

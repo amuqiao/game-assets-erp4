@@ -14,7 +14,7 @@ import type { GameDeclaration } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase } from "@erp4/testkit";
 import pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createImageSends, imagesParts } from "../../module.ts";
+import { createFakeMatcher, createImageSends, imagesParts } from "../../module.ts";
 
 /** Only `id` and `jobs[].type` / `child_types` are read by the checker. */
 const painter = {
@@ -40,6 +40,7 @@ beforeAll(async () => {
   const { configChecker } = imagesParts({
     openai: null,
     sends: createImageSends(),
+    matcher: createFakeMatcher(),
     registry: { game: (id) => games.find((g) => g.id === id) },
     database,
     storage: {} as ObjectStorage,

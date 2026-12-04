@@ -2,17 +2,45 @@
 // limit of 4 (the worst loss under one root when outcomes turn unknown, §4). Its root admission hook freezes the
 // game's provider and model into the basis of every root whose call closure reaches it (`validate_only` included);
 // children inherit it, and the frozen model wins over the `model?` parameter. Also the daily per-game cleanup of
-// expired evidence and ledger rows (`images.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule.
+// expired evidence and ledger rows (`images.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule; and the
+// free image–text matcher `images.match` (ADR-0019 §16) on its own one-at-a-time queue.
 import { DEFAULT_QUEUE, defineJob, defineQueue } from "@erp4/jobs";
 import type { ModuleSchedule } from "@erp4/platform";
 import { z } from "zod";
 import type { CleanupReport } from "../application/cleanup.ts";
 import { commitGenerated, FROZEN_BASIS_KEY, type GenerateDeps, generateImage } from "../application/generate.ts";
+import { type ImageMatcher, MATCH_IMAGE_BYTES_MAX, matchImage } from "../application/match.ts";
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
-import { IMAGES_GENERATE_JOB_TYPE } from "../contract/index.ts";
+import { IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
 import { IMAGE_QUALITIES, IMAGE_SIZES } from "../domain/models.ts";
 
 export const IMAGES_QUEUE = defineQueue({ name: "images.generate", globalConcurrency: 4 });
+/** CPU inference, one at a time per deployment (ADR-0019 §16); polled like the hot queues. */
+export const MATCH_QUEUE = defineQueue({ name: "images.match", globalConcurrency: 1, minPollingIntervalMs: 200 });
+export const MATCH_TIMEOUT_MS = 2 * 60 * 1000;
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
+
+export const MatchParams = z.strictObject({
+  image: z
+    .string()
+    .min(1)
+    .max(Math.ceil(MATCH_IMAGE_BYTES_MAX / 3) * 4)
+    .regex(BASE64)
+    .meta({ title: "图（PNG 的 base64，解码后不超过 64 KB、宽高不超过 512）" }),
+  labels: z
+    .array(z.string().min(1).max(200).regex(PRINTABLE_ASCII))
+    .min(2)
+    .max(64)
+    .refine((labels) => new Set(labels).size === labels.length, { message: "标签不能重复" })
+    .meta({ title: "文字标签（可打印 ASCII，互不相同）" }),
+});
+
+export const MatchResult = z.strictObject({
+  model: z.string(),
+  probabilities: z.array(z.number().min(0).max(1)),
+});
 
 /**
  * The attempt window: one whole send (provider timeout + object writes) must fit, with room for the queue wait; the
@@ -59,6 +87,7 @@ export const PURGE_EVIDENCE_SCHEDULE: ModuleSchedule = {
 
 export function imagesJobTypes(deps: {
   readonly generate: GenerateDeps;
+  readonly matcher: ImageMatcher;
   readonly settings: SettingsDeps;
   /** The game's evidence and ledger cleanup. */
   readonly purge: (gameId: string) => Promise<CleanupReport>;
@@ -109,5 +138,19 @@ export function imagesJobTypes(deps: {
     queue: DEFAULT_QUEUE.name,
     execute: async (ctx) => ({ ...(await deps.purge(gameOf(ctx.game_id))) }),
   });
-  return { types: [generate, purge], queues: [IMAGES_QUEUE] };
+  const match = defineJob({
+    type: IMAGES_MATCH_JOB_TYPE,
+    title: "图文匹配",
+    description: "用本机模型判断一张小图更像哪条文字标签，返回与标签同序的概率（免费）",
+    visibility: "INTERNAL",
+    kind: "PLAIN",
+    execution: "LEAF",
+    params: MatchParams,
+    result: MatchResult,
+    errors: ["IMAGE_MATCH_INPUT_INVALID", "IMAGE_MATCHER_UNAVAILABLE"],
+    queue: MATCH_QUEUE.name,
+    timeout_ms: MATCH_TIMEOUT_MS,
+    execute: async (_ctx, params) => ({ ...(await matchImage(deps.matcher, params)) }),
+  });
+  return { types: [generate, match, purge], queues: [IMAGES_QUEUE, MATCH_QUEUE] };
 }

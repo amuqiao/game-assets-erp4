@@ -8,13 +8,13 @@
 
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
-| `@erp4/mod-images` | 模块 id、`IMAGES_ERRORS`、`IMAGES_GENERATE_JOB_TYPE`、`IMAGE_PROVIDER_TIMEOUT_MS`（180 s：SDK `timeout`、停机等待上限、PM2 worker `kill_timeout` 的下限）、资源 schema（`Evidence`、`ImageSettings`、`ImageProviderOption`、`ImageModel`）、枚举 `ImageProvider`；服务接口 `ImagesService`（`frozenProvider`、`lockEvidence`、`readEvidence`） | host、`production`（第 3 步） |
-| `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、类型 `ImagesModuleOptions`、`Failpoint`（`OpenAIAccount` 在 `@erp4/platform/openai`） | 只有 host 与本模块测试 |
+| `@erp4/mod-images` | 模块 id、`IMAGES_ERRORS`、`IMAGES_GENERATE_JOB_TYPE`、`IMAGES_MATCH_JOB_TYPE`、`IMAGE_PROVIDER_TIMEOUT_MS`（180 s：SDK `timeout`、停机等待上限、PM2 worker `kill_timeout` 的下限）、资源 schema（`Evidence`、`ImageSettings`、`ImageProviderOption`、`ImageModel`）、枚举 `ImageProvider`；服务接口 `ImagesService`（`frozenProvider`、`lockEvidence`、`readEvidence`） | host、`production`（第 3 步） |
+| `@erp4/mod-images/module` | `imagesModule`（静态声明：名字、依赖、错误码；未绑定就构建会抛错）、`imagesModuleWith(options)`（绑定进程选项后的模块）、`imagesParts`（装配好的 Job 类型、路由、服务、清理用例 `purge`，测试同用）、`createImageSends`（进程的在途发送表）、`createFakeProvider`、`createClipMatcher`（本机 CLIP 匹配器）与 `CLIP_MODEL`、`clipModelDir`、`createFakeMatcher`（假匹配器）、类型 `ImagesModuleOptions`、`ImageMatcher`、`Failpoint`（`OpenAIAccount` 在 `@erp4/platform/openai`） | 只有 host 与本模块测试 |
 | `@erp4/mod-images/tables` | `images` schema 的表 | 只有迁移 |
 
-依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器；客户端构造与错误分类在 `@erp4/platform/openai`，与 `texts` 共用，ADR-0019 §8）。
+依赖：`jobs`（`images.generate` 在引擎上运行，用平台叶子合同 `ctx.guard(tx)`、`ctx.recordCost(tx, …)`、`ctx.deadline_ms` 与根受理钩子 `rootAdmit`；清理用 jobs 服务的 `inputHolders`、`readJob`）。运行时依赖 `openai` 7.57.0（OpenAI 适配器；客户端构造与错误分类在 `@erp4/platform/openai`，与 `texts` 共用，ADR-0019 §8）、`@huggingface/transformers` 4.3.2（本机 CLIP，`images.match`，ADR-0004「可读性依赖」）。
 
-**进程选项**（主 agent 裁决）：模块不读环境变量。host 构建时注入 `ImagesModuleOptions`：`openai: { apiKey, baseUrl } | null`（来自平台配置 `ERP4_OPENAI_API_KEY` / `ERP4_OPENAI_BASE_URL`，`apps/server/host/process.ts` 的 `openaiAccount`），`configured` 只看它是否为 null；`sends` 是本进程的在途发送表（worker 停机时先 `sends.stop(IMAGE_PROVIDER_TIMEOUT_MS)` 再关引擎）。测试另可注入 `providers`（脚本化的假供应商）、`failpoint`（崩溃窗口暂停点）、`delay`、`now`（与引擎同一个测试时钟）。
+**进程选项**（主 agent 裁决）：模块不读环境变量。host 构建时注入 `ImagesModuleOptions`：`openai: { apiKey, baseUrl } | null`（来自平台配置 `ERP4_OPENAI_API_KEY` / `ERP4_OPENAI_BASE_URL`，`apps/server/host/process.ts` 的 `openaiAccount`），`configured` 只看它是否为 null；`sends` 是本进程的在途发送表（worker 停机时先 `sends.stop(IMAGE_PROVIDER_TIMEOUT_MS)` 再关引擎）。`matcher` 必填：api、worker 与合同导出注入 `createClipMatcher({ root: <仓库>/var/models })`（只在第一次匹配时加载模型），测试注入 `createFakeMatcher()`。测试另可注入 `providers`（脚本化的假供应商）、`failpoint`（崩溃窗口暂停点）、`delay`、`now`（与引擎同一个测试时钟）。
 
 ## 接口（ADR-0040 §2.4）
 
@@ -29,7 +29,7 @@
 
 ## 错误码
 
-端点与受理：`IMAGE_PROVIDER_NOT_SET` 422、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422（也作受理与执行时的失败码：冻结的供应商在本进程没有账号）、`EVIDENCE_EXPIRED` 410（兼作 Job 失败码）。`images.generate` 的失败码（`status` 为空）：`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，未花钱，可重试；第 2A 步补，ADR-0019 §7 未列，待主 agent 补 ADR）、`IMAGE_IN_FLIGHT`（可重试）、`IMAGE_LOST`、`IMAGE_SEND_DEFERRED`（可重试）、`IMAGE_CORRUPT`、`IMAGE_PURCHASE_HALTED`。`COST_UNKNOWN`、`JOB_TIMEOUT` 是引擎的。
+端点与受理：`IMAGE_PROVIDER_NOT_SET` 422、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422（也作受理与执行时的失败码：冻结的供应商在本进程没有账号）、`EVIDENCE_EXPIRED` 410（兼作 Job 失败码）。`images.generate` 的失败码（`status` 为空）：`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，未花钱，可重试；第 2A 步补，ADR-0019 §7 未列，待主 agent 补 ADR）、`IMAGE_IN_FLIGHT`（可重试）、`IMAGE_LOST`、`IMAGE_SEND_DEFERRED`（可重试）、`IMAGE_CORRUPT`、`IMAGE_PURCHASE_HALTED`。`COST_UNKNOWN`、`JOB_TIMEOUT` 是引擎的。`images.match` 的失败码：`IMAGE_MATCH_INPUT_INVALID`（图或标签不合法，不可重试）、`IMAGE_MATCHER_UNAVAILABLE`（本机没有模型或加载失败，可重试，提示运行 `./run.sh models`）。
 
 ## `images.generate`
 
@@ -110,10 +110,19 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 | `revision` | `bigint` | 每次保存 +1，即 `ETag`；`CHECK >= 1` |
 | `updated_at` | `timestamptz` | |
 
+## `images.match`（ADR-0019 §16）
+
+内部可见、叶子、队列 `images.match`（`globalConcurrency: 1`），`timeout_ms` 2 分钟；免费、本机推理，不碰台账、证据、熔断与设置。参数 `{ image, labels }`：`image` 是 PNG 的 base64（不超过 64 KB、宽高不超过 512），`labels` 2–64 条、可打印 ASCII、不重复；结果 `{ model, probabilities }`，概率与 `labels` 同序、和为 1。
+
+- 预处理（`application/match.ts`，纯函数）：透明处按 `#808080` 合成 → 最近邻整数倍放大到最长边不超过 448 → 灰底补成正方形，再交给匹配器（模型处理器缩到 224）。
+- 本机 CLIP（`infrastructure/clip-matcher.ts`）：Transformers.js 官方零样本图像分类 pipeline + `Xenova/clip-vit-base-patch32` 固定修订号的合并模型（q8），按绝对目录加载、不联网、单线程；标签超过 77 个 token 判不合法，不截断。模型由 `./run.sh models`（`scripts/fetch-clip.ts`）下载到 `var/models/`，`up` 不下载；`pnpm --filter @erp4/mod-images clip:check` 用真模型做冒烟检查。
+- 用途与边界：开发期的内部参考读数（如 bead-bus2 画作可读性，默认关闭、只记录）；模型卡把部署用途列为范围外，不用于拦截或对外结论（RS-16）。
+
 ## 测试
 
 - `test/unit`：台账决定矩阵（每个状态 × 在途 / 不在途 × 本进程 / 他进程，含哈希已记与否）与熔断谓词、价格、假供应商与 PNG 检查、在途表与停机、OpenAI 适配器（不读 `OPENAI_*`、`OPENAI_CUSTOM_HEADERS` 拒绝、一次请求不重试、拒绝与结果未知的分类、响应解析）。适配器测试用 msw 应答，且每个用例都先构造适配器、再启动 msw：`fetch` 若在构造时取走，请求会绕过拦截（msw 对未处理的请求报错），由此证明 `fetch` 是请求时取的。
 - `test/http`：M1–M4 的校验、状态码与头。
+- `test/unit/match.test.ts`：预处理（合成、放大倍数、补方位置）与输入校验（超限、坏 PNG、匹配器输出形状）。`test/integration/match.test.ts`：经引擎跑 `images.match`（假匹配器）、参数校验与两种失败码。
 - `test/integration`（`harness.ts`：真实引擎 + 脚本化假供应商 + 按 boot id 武装的暂停点）：`generate.test.ts`（受理预检与冻结、免费与付费、拒绝后重试、三种坏图、结果未知、截止门、同根并发熔断上限、他进程的 `SENDING` 触发熔断、成功写入超时后人工重试不重买不重记、清理与持有、清理与受理互斥、停机）；`crash.test.ts`（子进程 worker 在第 2、3、4、5 步各窗口被 SIGKILL，新 boot id 的 worker 恢复：`UNKNOWN` 进熔断、`IMAGE_LOST` 不进熔断、接管、交付，各只买一次、只记一次）。
 
 ## 配置检查器（M5 2D）

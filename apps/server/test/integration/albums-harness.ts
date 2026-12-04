@@ -3,6 +3,7 @@
 // small test game; with `worker: true` the Job engine runs in this process (allocation and export are Jobs). Items are
 // created through the items service (their bytes stored, so exports can read them); albums are driven through HTTP
 // (`app.inject`), so routes, use cases and SQL run together.
+
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { inflateRawSync } from "node:zlib";
@@ -32,7 +33,7 @@ import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createImageSends, type Host } from "../../host/index.ts";
+import { assembleHost, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -129,7 +130,7 @@ export async function openAlbumsHarness(
     platform: { database, storage, audit: createAudit(), logger },
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
-    images: { openai: null, sends: createImageSends() },
+    images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
     texts: { openai: null },
     games: options.games ?? [shelfGame()],
   });

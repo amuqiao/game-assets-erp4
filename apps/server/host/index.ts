@@ -4,6 +4,7 @@
 // engine gets every module Job type, every game Job type (adapted by the production module), every queue and the
 // scanners, and is frozen in the same place as the registries. Processes (api, worker, migrate) and the offline
 // OpenAPI export start here.
+import { fileURLToPath } from "node:url";
 import { beadBusGame } from "@erp4/game-bead-bus/module";
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import { cardLabGame } from "@erp4/game-card-lab/module";
@@ -21,7 +22,7 @@ import {
 import { albumsModule } from "@erp4/mod-albums/module";
 import { auditModule } from "@erp4/mod-audit/module";
 import { gamesModule } from "@erp4/mod-games/module";
-import { type ImagesModuleOptions, imagesModule, imagesModuleWith } from "@erp4/mod-images/module";
+import { createClipMatcher, type ImagesModuleOptions, imagesModule, imagesModuleWith } from "@erp4/mod-images/module";
 import { itemsModule } from "@erp4/mod-items/module";
 import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
@@ -46,7 +47,14 @@ import { jobsServiceOf } from "./jobs/jobs-service.ts";
 import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from "./system-schedules.ts";
 
 /** The in-flight image sends each process binds the images module to. */
-export { createImageSends } from "@erp4/mod-images/module";
+export { createFakeMatcher, createImageSends } from "@erp4/mod-images/module";
+
+/**
+ * The repository's `var/models/`: the local model files `./run.sh models` downloads (ADR-0019 §16). The processes bind
+ * the images module to the CLIP matcher reading from here (loaded on the first `images.match`); tests bind a fake one.
+ */
+export const MODELS_DIR = fileURLToPath(new URL("../../../var/models/", import.meta.url));
+export const clipMatcher = () => createClipMatcher({ root: MODELS_DIR });
 /** The in-flight text requests the worker binds the texts module to (drained when it stops, ADR-0015 §8). */
 export { createTextSends } from "@erp4/mod-texts/module";
 
