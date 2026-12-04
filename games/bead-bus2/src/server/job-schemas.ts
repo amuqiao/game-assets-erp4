@@ -88,7 +88,7 @@ export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 /** 提示词策略（B2-0005 §3.3，RS-15 §6 对比后保留两个）：默认美术指导两步。 */
 export const PROMPT_STRATEGY_TITLES = {
   llm_art_director: "美术指导两步（默认）",
-  llm_layered_contrast: "正例 + 反例一步",
+  llm_layered_contrast: "一步扩写",
 } as const satisfies Readonly<Record<PromptStrategyName, string>>;
 export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_art_director";
 
@@ -102,7 +102,7 @@ export const ArtGenerateParams = z.strictObject({
   prompt_strategy: choice(PROMPT_STRATEGY_TITLES).default(DEFAULT_PROMPT_STRATEGY).meta({
     title: "提示词策略",
     description:
-      "美术指导两步：文本模型先写层次、图案与点缀的构思，再扩写成分层场景计划；正例 + 反例一步：直接扩写成计划。都由代码拼最终提示词",
+      "美术指导两步：文本模型先写层次、图案与点缀的构思，再扩写成分层场景计划；一步扩写：不构思，直接扩写成计划。都由代码拼最终提示词",
     "x-parameter-role": "TUNING",
   }),
 });

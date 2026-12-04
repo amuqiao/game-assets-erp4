@@ -8,7 +8,7 @@
 | --- | --- |
 | `module.ts` | `defineGame`：产品、Job（`bead_bus2.*`）、错误码、预设、档位阶梯、曲线分配算子、导出器、试玩器声明 |
 | `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、会话层 `play/`（道具、tick 循环与呈现时间线）、关卡格式与属性 `level/`（`bead-bus2-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快档与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、默认阶梯与曲线 `tiers.ts` / `curve.ts`、预设尺寸 `sizes.ts`、调色板 |
-| `src/server/` | 画作管线 `art/`（提示词策略 `art/prompt/`：默认美术指导两步 `llm_art_director` 与正例 + 反例一步 `llm_layered_contrast`、多切法切格、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达策略、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、主题预设、Job 合同 |
+| `src/server/` | 画作管线 `art/`（提示词策略 `art/prompt/`：默认美术指导两步 `llm_art_director` 与一步扩写 `llm_layered_contrast`、多切法切格、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达策略、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、主题预设、Job 合同 |
 | `player/` | 三个试玩器（Vite 多入口，Phaser 单独成块）：关卡试玩、预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |

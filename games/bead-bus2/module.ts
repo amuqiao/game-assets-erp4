@@ -260,7 +260,7 @@ export const artwork = defineProduct({
       type: "ENUM",
       enum_values: [
         { value: "llm_art_director", title: "美术指导两步" },
-        { value: "llm_layered_contrast", title: "正例 + 反例一步" },
+        { value: "llm_layered_contrast", title: "一步扩写" },
         { value: "none", title: "无（重选或导入）" },
       ],
       required: true,
