@@ -14,7 +14,6 @@ import {
   EXPAND_VERSION,
   FINAL_PROMPT_MAX,
   LAYERS,
-  LOOK_MAX,
   NO_SETTING,
   OBJECT_COUNTS,
   PALETTE_NAMES,
@@ -201,17 +200,16 @@ describe("V1–V7", () => {
 });
 
 describe("V7", () => {
-  test("look and accents: non-empty, at most the cap, printable ASCII; no banned words (user 2026-12-04)", () => {
+  test("look and accents: non-empty and printable ASCII, any length; no banned words (user 2026-12-04, 12-05)", () => {
     const plan = validPlan(S38);
     const first = front(plan);
     const changed: ScenePlan = {
       ...plan,
       layers: { ...plan.layers, foreground: [{ ...first, look: " " }] },
-      accents: ["x".repeat(LOOK_MAX + 1), "灯光", "a sign with text and faces"],
+      accents: ["x".repeat(300), "灯光", "a sign with text and faces"],
     };
     expect(reasonsOf(S38, changed)).toEqual([
-      `V7 物体「${first.name}」的 look 1 字符，要 1–${LOOK_MAX}`,
-      `V7 accents[0] ${LOOK_MAX + 1} 字符，要 1–${LOOK_MAX}`,
+      `V7 物体「${first.name}」的 look 是空的`,
       "V7 accents[1] 只能含可打印 ASCII 字符",
     ]);
   });

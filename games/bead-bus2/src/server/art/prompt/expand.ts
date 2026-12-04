@@ -19,7 +19,7 @@ import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 9;
+export const EXPAND_VERSION = 10;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -44,7 +44,8 @@ Rules:
 - Readability first: a viewer must recognize the theme at this grid size. The theme's main subject is one
   large or huge object with a bold, distinctive silhouette; everything else stays simple and supports it.
   The fewer beads the grid has, the fewer and bigger the shapes.
-- Keep it short: object names at most 4 words; "look" at most 90 characters; each accent at most 60.
+- Keep it short: object names at most 4 words; "look" about 90 characters (the main character may use more to
+  describe its pose and action); each accent about 60. Use plain ASCII only: straight quotes, plain hyphens.
 - "look" (every object): in your own words, how this object's surface is drawn in beads, specific to it.
   Large areas carry a pattern made of 2-3 related colors in clumps of at least 2x2 beads (rows, stripes,
   tiles, bricks, waves, leaf clusters, cloud puffs, whatever fits the object). Small or distant objects may

@@ -5,8 +5,6 @@ import type { PromptInput } from "./input.ts";
 import { type Layer, plannedColors, type ScenePlan } from "./plan.ts";
 
 export const SCENE_PROMPT_MAX = 700;
-/** 画法与点缀每条的长度上限。 */
-export const LOOK_MAX = 100;
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 /** 点缀色上限 max(1, ⌊P/4⌋)（点缀色多了出关会冒出一堆单辆小车，B2-0005 §4）。 */
@@ -35,7 +33,8 @@ export function planProblems(input: PromptInput, plan: ScenePlan, layers: readon
   if (scene.length < 1 || scene.length > SCENE_PROMPT_MAX)
     problems.push(`V5 scene_prompt ${scene.length} 字符，要 1–${SCENE_PROMPT_MAX}`);
   if (scene.length > 0 && !PRINTABLE_ASCII.test(scene)) problems.push("V5 scene_prompt 只能含可打印 ASCII 字符");
-  // V7 each object's look and each accent: non-empty, at most LOOK_MAX, printable ASCII.
+  // V7 each object's look and each accent: non-empty, printable ASCII. 不卡单条长度（主角要写姿势与动作，用户
+  // 2026-12-05「去掉长度上限」）；总长由拼装后的 FINAL_PROMPT_MAX 兜住。
   const texts = [
     ...Object.values(plan.layers)
       .flatMap((objects) => objects ?? [])
@@ -43,8 +42,7 @@ export function planProblems(input: PromptInput, plan: ScenePlan, layers: readon
     ...plan.accents.map((text, i) => ({ label: `accents[${i}]`, text })),
   ];
   for (const { label, text } of texts) {
-    if (text.trim().length < 1 || text.length > LOOK_MAX)
-      problems.push(`V7 ${label} ${text.length} 字符，要 1–${LOOK_MAX}`);
+    if (text.trim().length < 1) problems.push(`V7 ${label} 是空的`);
     else if (!PRINTABLE_ASCII.test(text)) problems.push(`V7 ${label} 只能含可打印 ASCII 字符`);
   }
   return problems;
