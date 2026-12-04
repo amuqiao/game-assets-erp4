@@ -5,8 +5,10 @@ import { type OrchestrationContext, type ProductionOutput, z } from "@erp4/sdk";
 import { SplitMix64 } from "../shared/index.ts";
 import { TEXT_OUTPUT_INVALID, TEXTS_GENERATE, TextsResult } from "./art/jobs.ts";
 import type { TextsGenerateRequest } from "./art/prompt/types.ts";
+import { reportFile } from "./art/report.ts";
 import { THEME_TEXT_MAX, THEME_TITLE_MAX, THEME_ZH_MAX, type ThemesGenerateParams } from "./job-schemas.ts";
 import { themeItem } from "./theme.ts";
+import { type ThemeRound, themeReport } from "./theme-report.ts";
 import { THEME_CATEGORIES, THEME_KINDS, type ThemeCategory, type ThemeKind } from "./vocab.ts";
 import { type ThemeWord, VOCAB } from "./vocab-data.ts";
 
@@ -101,10 +103,11 @@ export function themesRequest(
     ],
     output: { kind: "JSON", name: "bead_themes", schema },
     max_output_tokens: 3_000,
-    reasoning_effort: "low",
+    reasoning_effort: THEME_REASONING,
   };
 }
 
+const THEME_REASONING = "low";
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 /** 校验模型写的主题：结构、条数、长度、英文只用可打印 ASCII、同批名称与英文描述不重复。不合格时逐条中文原因。 */
@@ -151,7 +154,7 @@ type Params = z.output<typeof ThemesGenerateParams>;
 export async function runThemesGenerate(ctx: OrchestrationContext<Params>, params: Params): Promise<ProductionOutput> {
   const seed = params.seed ?? ctx.seed();
   // 抽词与当时的禁令、版本一起进检查点：恢复重跑时不因数据文件改过而变。
-  const { draws, bans, version } = await ctx.step("draw", async () => ({
+  const { draws, bans, version, pool } = await ctx.step("draw", async () => ({
     draws: drawThemes(
       VOCAB.available,
       {
@@ -163,6 +166,11 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
     ),
     bans: VOCAB.bans,
     version: VOCAB.version,
+    pool: VOCAB.available.filter(
+      (w) =>
+        (params.categories === undefined || params.categories.includes(w.category)) &&
+        (params.kind === undefined || params.kind === w.kind),
+    ).length,
   }));
   if (draws === null)
     return ctx.fail(
@@ -171,6 +179,7 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
     );
   let repair: readonly string[] | null = null;
   const failures: string[] = [];
+  const rounds: ThemeRound[] = [];
   for (let round = 1; round <= THEME_WRITE_ROUNDS; round += 1) {
     const key = writeKey(round);
     await ctx.submitChild(key, TEXTS_GENERATE, { ...themesRequest(draws, repair, bans) }, { required: false });
@@ -184,11 +193,28 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
         ? { ok: false as const, reasons: [`输出不可用（${TEXT_OUTPUT_INVALID}：截断、拒答或不是 JSON）`] }
         : checkThemes(draws, result.output),
     );
-    if (checked.ok && result !== null)
+    rounds.push({
+      key,
+      model: result?.model ?? null,
+      reasoning_effort: THEME_REASONING,
+      usage: result?.usage ?? null,
+      reasons: checked.ok ? [] : checked.reasons,
+    });
+    if (checked.ok && result !== null) {
+      const batch = {
+        seed,
+        categories: params.categories ?? null,
+        kind: params.kind ?? null,
+        pool,
+        draws,
+        bans,
+        version,
+        rounds,
+      };
       return {
         items: checked.themes.map((t, i) => {
           const draw = draws[i] as ThemeDraw;
-          return themeItem({
+          const item = themeItem({
             title: t.title,
             subject_zh: t.subject_zh,
             subject_en: t.subject_en,
@@ -198,8 +224,10 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
             text_model: result.model,
             vocab_version: version,
           });
+          return { ...item, report: reportFile(themeReport(batch, i, t)) };
         }),
       };
+    }
     if (!checked.ok) {
       failures.push(`${key}：${checked.reasons.join("；")}`);
       repair = checked.reasons;

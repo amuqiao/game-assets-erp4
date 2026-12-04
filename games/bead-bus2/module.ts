@@ -216,6 +216,7 @@ export const theme = defineProduct({
       constraints: { min_length: 1, max_length: THEME_ZH_MAX },
       required: true,
       source: "GIVEN",
+      key: true,
     },
     {
       name: "subject_en",
@@ -259,7 +260,7 @@ export const theme = defineProduct({
   ],
   title_attribute: "title",
   summary_attributes: ["kind", "category", "subject_zh", "inspiration"],
-  media: { content: ["application/json"] },
+  media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateThemeContent,
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
 });

@@ -1,6 +1,7 @@
 // 生成主题（B2-0005 §1.3）：按种子抽词（确定、不重复、守题材与类型、词不够即报错）、写主题的请求与校验、
 // Job 全程（一轮合格、修正一轮、两轮不合格、子 Job 失败）与产出的主题件合乎产品声明。
 import type { ChildOutcome } from "@erp4/sdk";
+import { reportProblems } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
@@ -162,6 +163,38 @@ describe("themes_generate", () => {
     });
   });
 
+  test("each generated theme carries a report: its checks, what was drawn from how many words, and how it was written", async () => {
+    const { output } = await runOrchestrated(
+      themesGenerate,
+      { categories: ["toy"], kind: "object", count: 3, seed: 5 },
+      { children: written },
+    );
+    const draws = drawThemes(VOCAB.available, { categories: ["toy"], kind: "object", count: 3 }, 5) ?? [];
+    const pool = VOCAB.available.filter((w) => w.category === "toy" && w.kind === "object").length;
+    output.items.forEach((item, i) => {
+      const bytes = item.report?.bytes;
+      if (bytes === undefined) throw new Error("no report");
+      expect(reportProblems(bytes)).toEqual([]);
+      expect(theme.media.report).toContain(item.report?.media_type);
+      const report = JSON.parse(new TextDecoder().decode(bytes));
+      const [conclusion, draw, write] = report.blocks;
+      expect(conclusion.title).toBe("结论");
+      expect(conclusion.blocks[0].title).toBe(`灵感词「${draws[i]?.word}」（玩具 · 单物件） · 第 1 轮合格`);
+      expect(conclusion.blocks[0].rows.map((r: { verdict: string }) => r.verdict)).toEqual([
+        "通过",
+        "通过",
+        "通过",
+        "通过",
+      ]);
+      expect(draw.summary).toBe(`第 ${i + 1} / 3 条：玩具 → 单物件 → ${draws[i]?.word}（种子 5）`);
+      expect(draw.blocks[0].entries).toContain(`范围内可抽 ${pool} 个词（禁用规则下的词已排除）`);
+      expect(draw.blocks[1].rows.map((r: { self: string }) => r.self)).toEqual(
+        [0, 1, 2].map((j) => (j === i ? "本条" : "")),
+      );
+      expect(write.summary).toBe("fake-schema，推理 low，整批一次调用，第 1 轮合格");
+    });
+  });
+
   test("an invalid first round is repaired once with its reasons", async () => {
     const children = (call: ChildCall): ChildOutcome =>
       call.callKey === "write_1"
@@ -174,6 +207,13 @@ describe("themes_generate", () => {
     const user = JSON.parse((second.params as { messages: { content: string }[] }).messages[1]?.content ?? "");
     expect(user.repair).toEqual([expect.stringContaining("结构不合")]);
     expect(output.items).toHaveLength(2);
+    const report = JSON.parse(new TextDecoder().decode(output.items[0]?.report?.bytes));
+    expect(report.blocks[0].blocks[0].title).toMatch(/修正后第 2 轮合格$/);
+    expect(report.blocks[2].summary).toMatch(/1 轮不合格后修正$/);
+    expect(report.blocks[2].blocks.at(-1)).toMatchObject({
+      title: "不合格的轮（整批）",
+      entries: [expect.stringMatching(/^第 1 轮：结构不合/)],
+    });
   });
 
   test("an unusable output counts as an invalid round; two invalid rounds fail with both rounds' reasons", async () => {

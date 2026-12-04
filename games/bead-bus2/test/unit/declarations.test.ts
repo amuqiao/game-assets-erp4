@@ -1,5 +1,5 @@
 // 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
-import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
+import { curveRowAt, jsonSchemaOf, type ProductDeclaration, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
   artGenerate,
@@ -106,9 +106,10 @@ describe("products", () => {
       "vocab_version",
     ]);
     expect(optionalAttributes(theme)).toEqual(["inspiration", "text_model", "vocab_version"]);
-    expect(keyAttributes(theme)).toEqual(["title", "kind", "category"]);
+    expect(keyAttributes(theme)).toEqual(["title", "subject_zh", "kind", "category"]);
     expect(theme.attributes.find((a) => a.name === "title")?.constraints).toEqual({ min_length: 1, max_length: 20 });
-    expect(theme.media.content).toEqual(["application/json"]);
+    // 生成的主题带报告（B2-0005 §1.3）。
+    expect(theme.media).toEqual({ content: ["application/json"], report: [REPORT_MEDIA_TYPE] });
     expect(theme.sources).toBeUndefined();
   });
 
