@@ -6,7 +6,7 @@
 //             后继预算用完则立即返回（不把未证完的局面写成死局）；全部证完记 DEAD。
 //
 // 表里的值：DEAD = 0，WIN = 1 + 列号（获胜线的下一步）。状态图是 DAG、深度恒为车数，结论永久有效，所以同一关、
-// 同一核心配置的多次求解与便宜档读数可以共用一张表；碰到表里的 WIN 时沿表里记的列号接出见证。
+// 同一核心配置的多次求解与便宜读数可以共用一张表；碰到表里的 WIN 时沿表里记的列号接出见证。
 import { DOCKS } from "../limits.ts";
 import type { Board } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";

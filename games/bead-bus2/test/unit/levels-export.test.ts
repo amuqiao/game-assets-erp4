@@ -103,7 +103,7 @@ function levelItem(id: string, title: string, lv: Level, size: SizeKey, grade: s
     title,
     ...Object.fromEntries(LEVEL_FACT_NAMES.map((name) => [name, facts[name]])),
     mechanisms: [...facts.mechanisms],
-    // 出关的机制档与 teach_ok（R51）：这里的关都不是教学规格出的。
+    // 出关的机制密度与 teach_ok（R51）：这里的关都不是教学规格出的。
     mech_level: facts.mech_total === 0 ? "none" : "custom",
     teach_ok: false,
   } as ExportSnapshotItem["attributes"];

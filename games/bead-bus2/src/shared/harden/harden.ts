@@ -16,7 +16,7 @@
 //   偏难：当前关 p̂ + z·SE < t − ε → 结束本起点。到达：当前关 L = 0 → 加测随后 extra 局（`l2`：g = 64..255），只用这些局
 //         判：L₁₉₂ = 0 → 到达，
 //         停止全部起点；显著偏难 → 结束本起点；否则这一关的方向与缺口改用 p̂₁₉₂ 继续加难。
-//   最好状态：按「可用的最可靠 L」（加测过的用 L₁₉₂，否则快档 L）升序，同 L 局数多者优先，再同先到者。
+//   最好状态：按「可用的最可靠 L」（加测过的用 L₁₉₂，否则快测 L）升序，同 L 局数多者优先，再同先到者。
 //   换起点与交出：耐心用尽或偏难 → 换下一个起点；评估总数达上限 → 交出全部起点里最好者；某个起点的基础关约束判定说不清
 //         （D* 求解预算用完）→ 立即交出（已有起点的最好者，没有就 `READINGS_UNKNOWN`）。
 // 一切随机取自候选子流，同输入逐字节同输出。
@@ -52,7 +52,7 @@ import {
 } from "./operations.ts";
 import { DEFAULT_SEARCH, SEARCH_STRATEGIES } from "./search.ts";
 
-/** 加难与快档估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
+/** 加难与快测估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
 export interface HardenLimits {
   /** 加难选择（`SEARCH_STRATEGIES` 的登记名）。 */
   readonly strategy: string;
@@ -60,7 +60,7 @@ export interface HardenLimits {
   readonly evaluations: number;
   /** 耐心：相对锚点连续这么多次评估没有显著改进就换起点。 */
   readonly patience: number;
-  /** 快档每次子求解的节点预算（车位余量单点判定）。 */
+  /** 快测每次子求解的节点预算（车位余量单点判定）。 */
   readonly quickBudget: number;
   /** 修补失败后求解器复核的节点预算。 */
   readonly verifyBudget: number;
@@ -161,7 +161,7 @@ export interface TraceStep {
   readonly k: number;
   readonly accepted: boolean;
   readonly reason: RetractReason | null;
-  /** 这一关的快档胜局数与局数（没跑 L2 的撤回为 null）。 */
+  /** 这一关的快测胜局数与局数（没跑 L2 的撤回为 null）。 */
   readonly wins: number | null;
   readonly games: number | null;
   /** 这一步之后当前关的可靠损失（撤回时为未变的损失；基础关撤回为 null）。 */
@@ -206,11 +206,11 @@ export interface HardenBuilt {
   readonly start: number;
   readonly columns: CarSpec[][];
   readonly witness: number[];
-  /** 快档估计（g = 0..n−1）。 */
+  /** 快测估计（g = 0..n−1）。 */
   readonly quick: WinCount;
   /** 加测估计（g = 64..255，到达时才有）。 */
   readonly extra: WinCount | null;
-  /** 可靠损失（加测过用加测，否则快档）。只有精测能判命中。 */
+  /** 可靠损失（加测过用加测，否则快测）。只有精测能判命中。 */
   readonly loss: Loss;
   /** 加测确认到达目标点（L₁₉₂ = 0）。 */
   readonly reached: boolean;
@@ -253,7 +253,7 @@ export type HardenResult =
     }
   | { readonly status: "READINGS_UNKNOWN"; readonly detail: string; readonly evaluations: number };
 
-/** 一关的快档估计。 */
+/** 一关的快测估计。 */
 interface Estimate {
   readonly perGame: Uint8Array;
   readonly wins: number;
@@ -407,7 +407,7 @@ export function harden(input: HardenInput): HardenResult {
     });
   };
 
-  /** 当前关已到快档目标（L = 0）或刚换成新关：判偏难与到达。返回本起点是否结束（及原因）。 */
+  /** 当前关已到快测目标（L = 0）或刚换成新关：判偏难与到达。返回本起点是否结束（及原因）。 */
   const settle = (cur: Evaluated, board: Board): StartEnd | null => {
     const q = cur.quick;
     const n = q.perGame.length;
@@ -464,7 +464,7 @@ export function harden(input: HardenInput): HardenResult {
     const c = constraints(board, witness);
     if (c.kind === "UNKNOWN") {
       trace.push(step(evaluations, start, "BASE", null, 0, false, "BUDGET_EXHAUSTED", null, null, null, null, false));
-      unknownBase = `第 ${start} 个起点的基础关快档读数说不清：${c.detail}`;
+      unknownBase = `第 ${start} 个起点的基础关快测读数说不清：${c.detail}`;
       break;
     }
     const quick = play(board, 0, limits.games);

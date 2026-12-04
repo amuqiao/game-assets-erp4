@@ -204,7 +204,7 @@ describe("products", () => {
       "decisions",
       "blind_steps",
     ]);
-    // 列表关键列（B2-0003 §4）：规格、机制档、胜率、命中规格、尺寸、颜色数、车数。
+    // 列表关键列（B2-0003 §4）：规格、机制密度、胜率、命中规格、尺寸、颜色数、车数。
     expect(level.summary_attributes).toEqual([
       "spec_key",
       "mech_level",

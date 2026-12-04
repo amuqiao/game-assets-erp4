@@ -79,7 +79,7 @@ const step = (title: string, result: string, blocks: readonly ReportBlock[]): Re
   blocks,
 });
 
-/** 生效的机制档；叠加了轻 / 中 / 重却被 `by_size` 去掉机制（17×18）时写明原因。 */
+/** 生效的机制密度；叠加了轻 / 中 / 重却被 `by_size` 去掉机制（17×18）时写明原因。 */
 function mechLevelLine(a: Admission): string {
   const title = MECH_LEVEL_TITLE[a.mechLevel];
   return a.overlay !== "none" && a.mechLevel === "none"
@@ -187,7 +187,7 @@ function admissionSection(record: MakeRecord): ReportBlock {
     ),
     detailsTable([
       { label: "规格", value: specKeyTitle(a.specKey) },
-      { label: "机制档", value: mechLevelLine(a) },
+      { label: "机制密度", value: mechLevelLine(a) },
       { label: "尺寸", value: sizeTitle(a.size) },
       { label: "颜色", value: `原件 ${a.sourceColors} 色 → ${a.n} 色` },
       {
@@ -318,14 +318,14 @@ function mechanismSection(chosen: Ranked, a: Admission, facts: LevelFacts): Repo
   const m = chosen.build.mechanisms;
   if (m === null)
     return step("③ 摆机制", "本规格不放机制", [
-      flow(`机制档：${mechLevelLine(a)}`, "不摆机制"),
+      flow(`机制密度：${mechLevelLine(a)}`, "不摆机制"),
       { kind: "LIST", entries: ["本规格不放机制，没有机制名额，不出图"] },
     ]);
   const placed = m.kinds.reduce((n, k) => n + k.placed, 0);
   const blocks: ReportBlock[] = [
     flow(
-      `机制档：${mechLevelLine(a)}，交出起点的底稿`,
-      `按档位得到名额区间 ${interval(m.slots)}，抽到 ${m.drawn} 个，分给四种机制后逐个摆到车上`,
+      `机制密度：${mechLevelLine(a)}，交出起点的底稿`,
+      `按机制密度得到名额区间 ${interval(m.slots)}，抽到 ${m.drawn} 个，分给四种机制后逐个摆到车上`,
     ),
     {
       kind: "TABLE",
@@ -450,7 +450,7 @@ function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportB
               { key: "target", label: "对象" },
               { key: "k", label: "步长" },
               { key: "outcome", label: "结果" },
-              { key: "quick", label: "快档胜率" },
+              { key: "quick", label: "快测胜率" },
               { key: "loss", label: "之后损失" },
               { key: "extra", label: "加测胜率" },
               { key: "witness", label: "见证" },
@@ -543,9 +543,9 @@ function candidateTables(record: MakeRecord, chosen: Ranked): readonly [TableBlo
       { key: "starts", label: "起点数" },
       { key: "evaluations", label: "评估" },
       { key: "retracted", label: "撤回" },
-      { key: "quick", label: "快档胜率" },
+      { key: "quick", label: "快测胜率" },
       { key: "extra", label: "加测" },
-      { key: "loss", label: "快档损失" },
+      { key: "loss", label: "快测损失" },
     ],
     rows: record.builds.map((b) => {
       const status = isBuilt(b) ? STATUS_TITLE.BUILT : `${STATUS_TITLE[b.status]}：${b.detail}`;
@@ -576,7 +576,7 @@ function candidateTables(record: MakeRecord, chosen: Ranked): readonly [TableBlo
     title: "候选：精测与排序",
     columns: [
       { key: "index", label: "候选" },
-      { key: "quick", label: "快档胜率" },
+      { key: "quick", label: "快测胜率" },
       { key: "precise", label: "精测胜率" },
       { key: "violations", label: "违反约束" },
       { key: "loss", label: "精测损失" },
@@ -717,7 +717,7 @@ function configTable(record: MakeRecord) {
         value: `${m.games.sequential ? `序贯，先 ${Math.max(2, Math.floor(m.games.quick / 2))} 局、至多 ${m.games.quick} 局` : `${m.games.quick} 局`}（${origin("games.quick")}）`,
       },
       { category: "配置参数", label: "加测局数", value: `${m.games.extra}（${origin("games.extra")}）` },
-      { category: "任务参数", label: "机制档", value: mechLevelLine(admission) },
+      { category: "任务参数", label: "机制密度", value: mechLevelLine(admission) },
       { category: "任务参数", label: "候选上限", value: record.candidateLimit },
       { category: "任务参数", label: "目标产出数", value: record.requestedCount },
       { category: "内部超参数", label: "精测局数（难度模型）", value: m.games.precise },

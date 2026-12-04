@@ -75,9 +75,9 @@
 
 | 组 | 属性 | 类型 | 说明 |
 | --- | --- | --- | --- |
-| 标识 | `title` | STRING（标题属性） | 「画作 · 规格 · 机制档」，如「热气球 · 常规 · 中机制」；尺寸是属性，不进名称（用户 2026-12-04「关卡名不要尺寸」）；规格写中文名（内联规格写「自定义」），没有机制（`none`）不写机制档；不带序号，同名的关靠短码区分（用户 2026-12-04） |
-| | `mech_level` | ENUM（`none`、`light`、`medium`、`heavy`、`custom`、`teach`） | 本关生效的机制档（R51）：叠加参数选的档；按尺寸覆盖为无机制时记 `none`；内联写密度记 `custom`，教学规格记 `teach` |
-| | `spec_key` | ENUM（各规格预设，加 `custom`） | 生产时用的规格预设，显示中文名（轻松、常规、难、引入冰冻…）；内联规格记 `custom`（自定义）；叠加机制不改它，机制档见 `mech_level` |
+| 标识 | `title` | STRING（标题属性） | 「画作 · 规格 · 机制密度」，如「热气球 · 常规 · 中机制」；尺寸是属性，不进名称（用户 2026-12-04「关卡名不要尺寸」）；规格写中文名（内联规格写「自定义」），没有机制（`none`）不写机制密度；不带序号，同名的关靠短码区分（用户 2026-12-04） |
+| | `mech_level` | ENUM（`none`、`light`、`medium`、`heavy`、`custom`、`teach`） | 本关生效的机制密度（R51）：叠加参数选的档；按尺寸覆盖为无机制时记 `none`；内联写密度记 `custom`，教学规格记 `teach` |
+| | `spec_key` | ENUM（各规格预设，加 `custom`） | 生产时用的规格预设，显示中文名（轻松、常规、难、引入冰冻…）；内联规格记 `custom`（自定义）；叠加机制不改它，机制密度见 `mech_level` |
 | | `spec_digest` | STRING | 生效规格的摘要（含难度模型名、版本、难度区间与 ε，[B2-0008](0008-metrics-and-specs.md) §3） |
 | | `seed` | INTEGER | 生成种子，凭它与参数复现 |
 | | `layout` | ENUM（`peel_round_robin`、`peel_cluster`、`peel_seeded`） | 构造基础关所用的排布策略（R33，出关配置选用）；版本见报告 |
@@ -90,7 +90,7 @@
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数（双车按对计；机制密度的名额与它同口径） |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
 | 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_MODELS` 生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
-| | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判 |
+| | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（难度区间或实现修订）；改写区间后旧件不重判 |
 | | `win_rate` | DECIMAL（0–1，三位小数，可选） | 难度模型的精测胜率（`l2`：L2 普通玩家 512 局，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §7） |
 | | `win_games` | INTEGER（可选，与 `win_rate` 同在） | `win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |
 | | `l1_win_rate` | DECIMAL（0–1，三位小数，可选） | L1（同一族、前瞻 1 步）胜率，精测 512 局 |
@@ -106,8 +106,8 @@
 
 - ★ 项由原件推出，`validate_content` 核对；指标与规格项来自出关的精测与准入抽取，原件无法自证，按「件的参数在产出时确定」（ADR-0023）保存。
 - 指标定义与口径见 [B2-0008](0008-metrics-and-specs.md)；档位阶梯只用这些属性（[B2-0011](0011-tiers-and-allocation.md)）。
-- **列表关键列**（`summary_attributes`，素材库表格的默认列，按顺序）：`spec_key`（规格）、`mech_level`（机制档）、`win_rate`（胜率）、`spec_hit`（命中规格）、`size`（尺寸）、`colors`（颜色数）、`cars`（车数）。先回答「按什么出的、出得准不准」，再是规模；`difficulty_model` 与其余属性在详情里看（用户 2026-12-04）。
-- **关键属性**（`key`）：`mech_level`、`size`、`colors`、`cars`、`win_rate`、`spec_hit`。件详情的关键属性条与卡片都读它：卡片上档位与枚举（机制档、尺寸）是彩色标签，数值与布尔拼成一行（平台 ADR-0034 §2）。
+- **列表关键列**（`summary_attributes`，素材库表格的默认列，按顺序）：`spec_key`（规格）、`mech_level`（机制密度）、`win_rate`（胜率）、`spec_hit`（命中规格）、`size`（尺寸）、`colors`（颜色数）、`cars`（车数）。先回答「按什么出的、出得准不准」，再是规模；`difficulty_model` 与其余属性在详情里看（用户 2026-12-04）。
+- **关键属性**（`key`）：`mech_level`、`size`、`colors`、`cars`、`win_rate`、`spec_hit`。件详情的关键属性条与卡片都读它：卡片上档位与枚举（机制密度、尺寸）是彩色标签，数值与布尔拼成一行（平台 ADR-0034 §2）。
 
 按平台 [ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md#产品属性与产品报告的演进)，本次目标点和搜索诊断在[出关报告](0010-production-orchestration.md#5-报告reportdocument)中查看。报告按当次生效的规格对照精测结果。关卡的车位余量由 5 减去 `dock_pressure` 推出，登记实际压力即可。
 

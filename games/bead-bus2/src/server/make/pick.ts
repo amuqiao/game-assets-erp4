@@ -1,12 +1,12 @@
 // 精测的选择与挑选（B2-0010 §2 ②–③，R32）：纯函数。
-//   命中由骨架按难度模型的档位区间判：精测胜率（未舍入）落在闭区间内。到目标点的损失用于搜索与排序。
+//   命中由骨架按难度模型的难度区间判：精测胜率（未舍入）落在闭区间内。到目标点的损失用于搜索与排序。
 //   硬约束精测复核（R41，骨架 Constraint）：只有 PASS 能参与挑选；FAIL 与 UNKNOWN（未知无从证明满足）都记为违反硬
 //   约束，该候选不参与挑选、不算「有精测读数」。
 //   可挑（Q10-5）：构造成功、构造时不违反硬约束、精测 SOLVED（有读数）且精测复核通过。没精测或精测没有读数的候选
 //   既判不了命中、也复核不了约束，一律不可挑。
 //   排序键：(命中, 到目标点的精测损失, 候选序号)。
-//   每波精测：本波快档到达目标点（加测确认 L₁₉₂ = 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够
-//   产出数时，再精测本波快档损失最小的一个。候选用完仍不够：按快档损失从小到大补测到够数。
+//   每波精测：本波快测到达目标点（加测确认 L₁₉₂ = 0）的候选全部精测；本波一个都没到、且累计有精测读数的候选还不够
+//   产出数时，再精测本波快测损失最小的一个。候选用完仍不够：按快测损失从小到大补测到够数。
 import type { z } from "@erp4/sdk";
 import { judgePrecise, type Loss, lossOf, notesOf, type ResolvedSpec } from "../../shared/index.ts";
 import type { LevelBuildResult, LevelMeasureResult } from "../job-schemas.ts";
@@ -54,8 +54,8 @@ export const usableMeasurements = (measurements: ReadonlyMap<number, Measurement
   [...measurements.values()].filter((m) => usableMeasurement(m, spec)).length;
 
 /**
- * 精测胜率到目标点的损失。命中 = 精测胜率落在难度模型档位区间 [lo, hi] 内（RS-08 §3：目标点 ± ε 要求快档与精测的
- * 估计误差都小于 ε，太严；目标点只负责同档内的多样性与排序）。
+ * 精测胜率到目标点的损失。命中 = 精测胜率落在难度模型的难度区间 [lo, hi] 内（RS-08 §3：目标点 ± ε 要求快测与精测的
+ * 估计误差都小于 ε，太严；目标点只负责同一难度区间内的多样性与排序）。
  */
 export function preciseLoss(measurement: MeasuredRecord, target: number, spec: ResolvedSpec): Loss {
   const { wins, games } = measurement.readings.l2;
@@ -109,7 +109,7 @@ export function waveMeasures(wave: readonly BuildRecord[], usable: number, count
   return best === undefined ? [] : [best.index];
 }
 
-/** 候选用完后的补测：按快档损失从小到大，补到有精测读数的候选够 `count` 个。 */
+/** 候选用完后的补测：按快测损失从小到大，补到有精测读数的候选够 `count` 个。 */
 export function topUpMeasures(
   builds: readonly BuildRecord[],
   measurements: ReadonlyMap<number, Measurement>,

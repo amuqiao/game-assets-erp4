@@ -1,6 +1,6 @@
 // 规格的完整校验（B2-0008 §3 M3）：形状由 Job 边界的 zod 合同保证，这里查语义，一次报全。不合法一律
 // `BEAD_BUS2_SPEC_INVALID`（错误码由出关编排给）。
-//   难度模型已登记（`SPEC_MODEL_UNKNOWN`）；顶层与 `by_size` 里的档位都在该模型里（`SPEC_TIER_UNKNOWN`）。档位区间本身
+//   难度模型已登记（`SPEC_MODEL_UNKNOWN`）；顶层与 `by_size` 里的难度区间都在该模型里（`SPEC_TIER_UNKNOWN`）。难度区间本身
 //   的合法性是难度模型的合格测试，不在每份规格上重查。
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、
 //   权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；隧道数字区间为 ≥ 1 的整数；
@@ -76,7 +76,7 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
     push(
       path,
       "SPEC_TIER_UNKNOWN",
-      `难度模型 ${model.key} 没有档位 ${value}（有：${Object.keys(model.tiers).join("、")}）`,
+      `难度模型 ${model.key} 没有难度区间 ${value}（有：${Object.keys(model.tiers).join("、")}）`,
     );
   };
   tier("difficulty.tier", difficulty.tier);

@@ -1,5 +1,5 @@
 // 规格的 Job 边界合同（B2-0008 §3）：zod 只管形状（字段、类型、未知字段、`by_size` 的键），语义校验（难度模型已登记、
-// 档位在模型里、值域、机制区间……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
+// 难度区间在模型里、值域、机制区间……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
 // `BEAD_BUS2_SPEC_INVALID`。规格只写「要什么关」；排布、加难选择、不可达策略等「怎么做」在出关配置（B2-0010 §4）。
 import { choice, z } from "@erp4/sdk";
 import {
@@ -66,9 +66,9 @@ const SizeOverride = z.strictObject({
     .optional()
     .meta({ title: "结构约束" }),
   difficulty: z
-    .strictObject({ tier: Tier.optional().meta({ title: "难度档位" }) })
+    .strictObject({ tier: Tier.optional().meta({ title: "难度区间" }) })
     .optional()
-    .meta({ title: "难度", description: "只能换档位，不能换难度模型" }),
+    .meta({ title: "难度", description: "只能换难度区间，不能换难度模型" }),
 });
 
 /** 规格对象（内联 Job 参数）。 */
@@ -78,7 +78,7 @@ export const SpecParams = z.strictObject({
   difficulty: z
     .strictObject({
       model: z.string().min(1).max(40).meta({ title: "难度模型" }),
-      tier: Tier.meta({ title: "难度档位", description: "该难度模型登记过的档位名，区间取自模型" }),
+      tier: Tier.meta({ title: "难度区间", description: "该难度模型登记过的难度区间名，区间取自模型" }),
     })
     .meta({ title: "难度" }),
   structure: z
@@ -163,7 +163,7 @@ const ProductionSpecParams = SpecParams.extend({
     })
     .prefault({})
     .meta({ title: "结构约束" }),
-}).meta({ title: "自定义规格", description: "自行填写难度模型、档位与结构约束" });
+}).meta({ title: "自定义规格", description: "自行填写难度模型、难度区间与结构约束" });
 export const SpecArg = z.xor([...SpecPresetKey.options, ProductionSpecParams]);
 
 /** 规格参数 → 规格对象（预设名取预设表里的那一份）。 */

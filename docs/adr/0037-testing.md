@@ -7,7 +7,7 @@
 
 ERP3 测试规模大（单元 + http + tooling + board 1300 余例，integration + e2e 500 余例），工具链（Vitest、Testcontainers、msw、testkit）有效；但前端页面层大测试随界面改版反复重写。Kiln：分层清楚、只在边界用替身、引擎只用夹具 Job 类型测；`verify-full` 留下证明（树哈希、各层数字、最慢用例），性能与压测不进 `verify-full`。项目规则：测行为不测实现；外部 HTTP 一律 msw；不按真实时间等待；不加 skip；不放宽断言。
 
-M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快档五个尺寸都超门槛，main 与分支同值，`verify:full` 因此每次必失败，「全部通过才提交」形同虚设；`verify:full` 只留一份原始日志，交付说明里的「unit 179 文件 1851 用例」要人工从日志里抄；没有人知道哪些用例在变慢（负载高时 unit 偶发超过 5 秒才暴露）；testing 指南引用了不存在的 `./run.sh test`。用户裁定（2026-12-03）：perf 移出 `verify:full`。
+M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快测五个尺寸都超门槛，main 与分支同值，`verify:full` 因此每次必失败，「全部通过才提交」形同虚设；`verify:full` 只留一份原始日志，交付说明里的「unit 179 文件 1851 用例」要人工从日志里抄；没有人知道哪些用例在变慢（负载高时 unit 偶发超过 5 秒才暴露）；testing 指南引用了不存在的 `./run.sh test`。用户裁定（2026-12-03）：perf 移出 `verify:full`。
 
 ## 决定
 

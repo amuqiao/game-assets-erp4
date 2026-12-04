@@ -1,21 +1,21 @@
-// 机制叠加（R51，B2-0008 §3）：难度预设只按难度给，机制作为可选参数叠加。先叠加、后按尺寸解析：所选档写进规格顶层
+// 机制叠加（R51，B2-0008 §3）：难度预设只按难度给，机制作为可选参数叠加。先叠加、后按尺寸解析：所选机制密度写进规格顶层
 // `structure.mechanisms`（权重取缺省），再由 `by_size` 按键整体替换。只能叠在机制完全为空的规格上。
 import type { Interval, ResolvedSpec, SpecInput, SpecProblem } from "./types.ts";
 
 /** 叠加参数：无 / 轻 / 中 / 重。 */
 export type MechanismOverlay = "none" | "light" | "medium" | "heavy";
 
-/** 密度档（骨架常量，暂定，按 RS-13 校准）：机制车占本关车数的比例区间。 */
+/** 机制密度（骨架常量，暂定，按 RS-13 校准）：机制车占本关车数的比例区间。 */
 export const MECHANISM_DENSITY: { readonly [K in Exclude<MechanismOverlay, "none">]: Interval } = {
   light: [0.05, 0.08],
   medium: [0.09, 0.12],
   heavy: [0.13, 0.18],
 };
 
-/** 本关实际的机制档（属性 `mech_level`，B2-0003 §4）。 */
+/** 本关实际的机制密度（属性 `mech_level`，B2-0003 §4）。 */
 export type MechLevel = MechanismOverlay | "custom" | "teach";
 
-/** 叠加档的标题后缀。 */
+/** 叠加机制密度的标题后缀。 */
 export const OVERLAY_TITLE: { readonly [K in Exclude<MechanismOverlay, "none">]: string } = {
   light: "轻机制",
   medium: "中机制",
@@ -26,7 +26,7 @@ export type Overlaid =
   | { readonly ok: true; readonly spec: SpecInput }
   | { readonly ok: false; readonly problems: SpecProblem[] };
 
-/** 把叠加档写进顶层机制要求；规格顶层或任一 `by_size` 的机制要求非 null 时拒绝（`SPEC_MECHANISMS_TWICE`）。 */
+/** 把叠加的机制密度写进顶层机制要求；规格顶层或任一 `by_size` 的机制要求非 null 时拒绝（`SPEC_MECHANISMS_TWICE`）。 */
 export function overlaySpec(spec: SpecInput, overlay: MechanismOverlay): Overlaid {
   if (overlay === "none") return { ok: true, spec };
   const problems: SpecProblem[] = [];
@@ -46,7 +46,7 @@ export function overlaySpec(spec: SpecInput, overlay: MechanismOverlay): Overlai
   };
 }
 
-/** 解析后的机制档：无机制记 none；教学记 teach；叠加档记所选档；内联写密度记 custom。 */
+/** 解析后的机制密度：无机制记 none；教学记 teach；叠加记所选密度；内联写密度记 custom。 */
 export function mechLevelOf(resolved: ResolvedSpec, overlay: MechanismOverlay): MechLevel {
   const m = resolved.mechanisms;
   if (m === null) return "none";

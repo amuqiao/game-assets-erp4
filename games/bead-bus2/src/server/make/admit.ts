@@ -3,8 +3,8 @@
 //   画作：读 PNG 原件 → 预设尺寸 → 原件颜色数在该预设区间内；不符 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`（逐条）。
 //   解析规格到该尺寸 → 由根种子取 N（规格颜色区间 ∩ [尺寸下限, 原件颜色数]；交集为空 → NOT_ADMITTED，只能往下合并）
 //   → 按「色差 × 边界惩罚」现算合并到 N（明细进报告，R28）→ 特征（按合并后网格与规格 Smax）→ 车队（Smax 平均拆车）
-//   → 由根种子在难度模型给该档位的区间 [lo + ε, hi − ε] 内抽目标点。胜率没有事前判据，准入不判不可达（B2-0010 §2）；
-//   `ceiling_dock` 只进报告。规格摘要对生效规格求（按尺寸解析后 + 模型名、版本、档位区间与 ε，B2-0008 §3）。
+//   → 由根种子在所选难度区间（取自难度模型） [lo + ε, hi − ε] 内抽目标点。胜率没有事前判据，准入不判不可达（B2-0010 §2）；
+//   `ceiling_dock` 只进报告。规格摘要对生效规格求（按尺寸解析后 + 模型名、版本、难度区间与 ε，B2-0008 §3）。
 import { createHash } from "node:crypto";
 import {
   artworkFeatures,
@@ -56,7 +56,7 @@ export interface Admission {
   /** 规格摘要：生效规格规范 JSON 的 sha256 前 16 位（B2-0008 §3）。 */
   readonly specDigest: string;
   readonly resolved: ResolvedSpec;
-  /** 本关生效的机制档（属性 `mech_level`）与叠加参数。 */
+  /** 本关生效的机制密度（属性 `mech_level`）与叠加参数。 */
   readonly mechLevel: MechLevel;
   readonly overlay: MechanismOverlay;
   /** 画作原件的颜色数（合并前）。 */
@@ -89,7 +89,7 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** 生效规格：按尺寸解析后的规格，加难度模型名、版本、档位区间与 ε（B2-0008 §3）。配置不进摘要。 */
+/** 生效规格：按尺寸解析后的规格，加难度模型名、版本、难度区间与 ε（B2-0008 §3）。配置不进摘要。 */
 export function effectiveSpecOf(spec: ResolvedSpec) {
   const d = spec.difficulty;
   return {
@@ -124,7 +124,7 @@ const specInvalid = (problems: readonly SpecProblem[]): AdmitOutcome => ({
   detail: problems.map((p) => (p.path === "" ? p.message : `${p.path}：${p.message}`)).join("\n"),
 });
 
-/** `overlay`：叠加的机制档（B2-0008 §3）；先叠加到顶层规格，再按尺寸解析。 */
+/** `overlay`：叠加的机制密度（B2-0008 §3）；先叠加到顶层规格，再按尺寸解析。 */
 export function admitLevel(
   png: Uint8Array,
   specInput: SpecInput,

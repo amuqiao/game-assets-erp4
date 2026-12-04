@@ -1,6 +1,6 @@
 // 难度模型 `l2`（版本 1，B2-0008 §7.1）：L2 普通玩家（k = 2、τ = 0.5、λ = 1），同族玩家 L1；快测 64、加测 192、精测
 // 512 局；38×52 序贯（先 32 局，不显著再补到 64）、评估上限 200，其余尺寸固定局数、评估上限 300；ε = 0.05、s = 0.1。
-// 档位区间暂定（R42），取自原型分布的粗分档；改写区间即版本 +1。档位名避开产品档位 id（intro、casual、challenge、teach）。
+// 难度区间暂定（R42），取自原型分布的粗分段；改写区间即版本 +1。难度区间名避开产品档位 id（intro、casual、challenge、teach）。
 import type { SizeKey } from "../sizes.ts";
 import { L1_MODEL, L2_MODEL, PolicyCache } from "../solver/players.ts";
 import type { DifficultyModel, QuickPlan } from "./types.ts";

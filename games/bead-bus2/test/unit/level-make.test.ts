@@ -117,7 +117,7 @@ describe("admission (step ①)", () => {
     });
     const bad = admitLevel(cat.content, { ...easy, difficulty: { model: "l2", tier: "intro" } }, 7n);
     expect(bad).toMatchObject({ ok: false, code: "BEAD_BUS2_SPEC_INVALID" });
-    expect(!bad.ok && bad.detail).toMatch(/^difficulty\.tier：难度模型 l2 没有档位 intro/);
+    expect(!bad.ok && bad.detail).toMatch(/^difficulty\.tier：难度模型 l2 没有难度区间 intro/);
   });
 
   test("an artwork that is not a preset size, or whose colors the spec cannot reach, is not admitted", () => {
@@ -637,7 +637,7 @@ describe("mechanism overlay (R51)", () => {
   test("17×18 drops the overlay through by_size: no mechanisms, mech_level none, the very same level as without it", async () => {
     const plain = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(plain.output.items[0]?.attributes).toMatchObject({ mech_level: "none" });
-    expect(rowOf(plain.output, "机制档")?.value).toBe("无机制");
+    expect(rowOf(plain.output, "机制密度")?.value).toBe("无机制");
     for (const mechanisms of ["light", "medium", "heavy"] as const) {
       const admitted = admitLevel(cat.content, easy, 7n, mechanisms);
       if (!admitted.ok) throw new Error(admitted.detail);
@@ -650,7 +650,7 @@ describe("mechanism overlay (R51)", () => {
       expect(bytesOf(run).equals(bytesOf(plain))).toBe(true);
       expect(attributes?.title).toBe(plain.output.items[0]?.attributes.title);
       expect(attributes?.spec_digest).toBe(plain.output.items[0]?.attributes.spec_digest);
-      expect(rowOf(run.output, "机制档")?.value).toContain("本尺寸按 by_size 不放机制");
+      expect(rowOf(run.output, "机制密度")?.value).toContain("本尺寸按 by_size 不放机制");
     }
   });
 
@@ -679,7 +679,7 @@ describe("mechanism overlay (R51)", () => {
     const mechCount = Number(attributes.mech_total);
     expect(mechCount).toBeGreaterThan(0);
     expect(mechCount).toBeLessThanOrEqual(Math.round(MECHANISM_DENSITY.heavy[1] * cars));
-    expect(rowOf(run.output, "机制档")?.value).toBe("重机制");
+    expect(rowOf(run.output, "机制密度")?.value).toBe("重机制");
     // The spec digest is over the effective spec: it differs from the plain one, the key stays.
     expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28")));
     // Same seed, same level.
@@ -758,7 +758,7 @@ describe("mechanism overlay (R51)", () => {
     expect(validateLevelContent(item?.content.bytes as Uint8Array, attributes, palette)).toEqual([]);
     // Claiming the teaching shape for it is refused; the same level under a teaching spec would be teach_ok.
     expect(validateLevelContent(item?.content.bytes as Uint8Array, { ...attributes, teach_ok: true }, palette)).toEqual(
-      ["属性 teach_ok 为 true，应为 false（教学构成满足且机制档为 teach 才为 true）"],
+      ["属性 teach_ok 为 true，应为 false（教学构成满足且机制密度为 teach 才为 true）"],
     );
     expect(
       validateLevelContent(
@@ -1195,7 +1195,7 @@ describe("failures", () => {
   });
 
   test("every candidate's base readings unknown: BEAD_BUS2_READINGS_UNKNOWN naming the reading and budget", async () => {
-    const reason = "第 0 个起点的基础关快档读数说不清：车位余量：D* = 3 的求解用完 20000 节点预算仍未判出可解与否";
+    const reason = "第 0 个起点的基础关快测读数说不清：车位余量：D* = 3 的求解用完 20000 节点预算仍未判出可解与否";
     const unknown = rewriting((child, result) =>
       child.type === "bead_bus2.level_build"
         ? { index: result.index, status: "READINGS_UNKNOWN", detail: reason, evaluations: 1 }
@@ -1204,7 +1204,7 @@ describe("failures", () => {
     const failure = await failureOf(runMake({ spec: "easy", seed: 7, candidates: 2 }, cat, { overrides: unknown }));
     expect([failure.code, failure.detail]).toEqual([
       "BEAD_BUS2_READINGS_UNKNOWN",
-      `2 个候选的基础关快档读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
+      `2 个候选的基础关快测读数都说不清\n候选 0：${reason}\n候选 1：${reason}`,
     ]);
     // Mixed with an unbuildable candidate it stays BASE_UNBUILDABLE.
     const mixed = rewriting((child, result) =>

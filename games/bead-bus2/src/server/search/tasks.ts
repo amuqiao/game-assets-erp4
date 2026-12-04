@@ -1,6 +1,6 @@
 // 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心。
 // 每个任务是输入的纯函数（一个候选一次）；Job 合同、子 Job 编排与参数哈希属出关编排（C 段），这里只是调用新核心的
-// 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快档读数；`measureCandidate` = 精测（可选深测）。种子以十进制字符串传
+// 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快测读数；`measureCandidate` = 精测（可选深测）。种子以十进制字符串传
 // （uint64，Job 参数里不放 bigint）。
 import {
   Board,
@@ -47,7 +47,7 @@ export interface BuildInput {
 
 export type BuildOutput = HardenResult;
 
-/** 一个候选：构造 + 加难 + 快档读数（B2-0010 §2 ②）。 */
+/** 一个候选：构造 + 加难 + 快测读数（B2-0010 §2 ②）。 */
 export function buildCandidate(input: BuildInput): BuildOutput {
   return harden({
     grid: input.grid,

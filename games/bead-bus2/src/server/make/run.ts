@@ -2,8 +2,8 @@
 //   step `admit`【冻结点】：准入（读画作、规格、取 N、合并、特征、车队、目标点）并冻结生效配置（组件名与版本、骨架
 //           版本、难度模型与全部参数），完成后设检查点；之后的子 Job、挑选、兜底与报告只读这份值。
 //   子 Job：每个候选一个 `level_build`（调用键 `build:<i>`），按波提交，每波至多 8 个，波边界判停。
-//   子 Job：要精测的候选各一个 `level_measure`（`measure:<i>`）：本波快档到达目标点的候选，本波都没到时补本波快档
-//           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快档损失补测。
+//   子 Job：要精测的候选各一个 `level_measure`（`measure:<i>`）：本波快测到达目标点的候选，本波都没到时补本波快测
+//           最好的一个（还不够产出数时）；候选用完仍不够产出数时按快测损失补测。
 //   step `pick`：排序挑前 count 名（只排可挑的候选：构造成功、不违反硬约束、精测有读数且复核通过，Q10-5）。没有
 //           可挑的：没有构造成功的候选时，全部是「基础关读数说不清」报 `BEAD_BUS2_READINGS_UNKNOWN`，否则报
 //           `BEAD_BUS2_BASE_UNBUILDABLE`；有构造成功的，只因精测没有读数才不可挑时报 `BEAD_BUS2_READINGS_UNKNOWN`，
@@ -283,8 +283,8 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
 }
 
 /**
- * 关卡名称（B2-0003 §4，用户 2026-12-04「画作 · 规格 · 机制档」）：「热气球 · 常规 · 中机制」；画作名是主题名，尺寸是属性，
- * 不进名称。没有机制不写机制档（17×18 被去掉机制时按生效档判）。不带序号，同名的关靠短码区分。
+ * 关卡名称（B2-0003 §4，用户 2026-12-04「画作 · 规格 · 机制密度」）：「热气球 · 常规 · 中机制」；画作名是主题名，尺寸是属性，
+ * 不进名称。没有机制不写机制密度（17×18 被去掉机制时按生效的机制密度判）。不带序号，同名的关靠短码区分。
  */
 export function levelTitle(artwork: string, specKey: string, level: MechLevel): string {
   const parts = [artwork, specKeyTitle(specKey)];
@@ -338,7 +338,7 @@ function unbuildableDetail(builds: readonly BuildRecord[]): string {
 
 function unknownDetail(builds: readonly BuildRecord[]): string {
   const lines = builds.map((b) => (b.status === "READINGS_UNKNOWN" ? `候选 ${b.index}：${b.detail}` : ""));
-  return `${builds.length} 个候选的基础关快档读数都说不清\n${lines.filter(Boolean).join("\n")}`;
+  return `${builds.length} 个候选的基础关快测读数都说不清\n${lines.filter(Boolean).join("\n")}`;
 }
 
 const NO_READINGS = {

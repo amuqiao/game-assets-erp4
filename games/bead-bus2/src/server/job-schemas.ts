@@ -142,7 +142,7 @@ const mechanismsParam = choice({ none: "无机制", light: "轻机制", medium: 
   .meta({
     title: "机制密度",
     description:
-      "在难度规格上叠加机制：轻、中、重三档按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选；17×18 的入门要求不放机制",
+      "在难度规格上叠加机制：轻、中、重三种机制密度按本关车数换算名额，由种子分给四种机制；规格本身已带机制（含教学规格）时不能再选；17×18 的入门要求不放机制",
   });
 const candidatesParam = z.int().min(CANDIDATES.min).max(CANDIDATES.max).default(CANDIDATES.default).meta({
   title: "候选数",
@@ -301,7 +301,7 @@ export const TraceStepWire = z.strictObject({
   op: z.enum(["BASE", "O1", "O2", "O3", "O4"]),
   target: z.string().nullable(),
   k: z.int().min(0),
-  /** 这一关的快档胜局数与局数。 */
+  /** 这一关的快测胜局数与局数。 */
   wins: Count,
   games: z.int().min(1),
   /** 之后当前关的可靠损失。 */
@@ -367,7 +367,7 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
     /** 快测（g = 0..n−1）与加测（随后 extra 局，到达时才有）。 */
     quick: WinCountWire,
     extra: WinCountWire.nullable(),
-    /** 可靠损失（加测过用加测，否则快档）与方向。 */
+    /** 可靠损失（加测过用加测，否则快测）与方向。 */
     loss: z.number().min(0),
     direction: Direction,
     reached: z.boolean(),

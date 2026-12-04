@@ -9,7 +9,7 @@ import { type Component, registry } from "../../shared/index.ts";
 export interface UnreachableInput {
   /** 难度模型的名与中文名（说明文案用）。 */
   readonly model: { readonly name: string; readonly title: string };
-  /** 目标点 t、容差 ε 与档位区间。 */
+  /** 目标点 t、容差 ε 与难度区间。 */
   readonly target: number;
   readonly tolerance: number;
   readonly interval: readonly [number, number];

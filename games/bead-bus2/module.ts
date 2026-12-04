@@ -371,13 +371,13 @@ export const level = defineProduct({
     },
     {
       name: "mech_level",
-      title: "机制档",
+      title: "机制密度",
       type: "ENUM",
       enum_values: MECH_LEVEL_VALUES,
       required: true,
       source: "GIVEN",
       key: true,
-      description: "本关生效的机制档：叠加的轻 / 重、内联规格自带密度（自定义）、教学规格，或没有机制",
+      description: "本关生效的机制密度：叠加的轻 / 重、内联规格自带密度（自定义）、教学规格，或没有机制",
     },
     {
       name: "spec_key",
@@ -455,7 +455,7 @@ export const level = defineProduct({
     {
       ...integer("difficulty_model_version", "难度模型版本", 1, 1_000_000),
       source: "GIVEN",
-      description: "产出时该模型的版本号（档位区间或实现修订）；改写区间后旧件不重判",
+      description: "产出时该模型的版本号（难度区间或实现修订）；改写区间后旧件不重判",
     },
     optional(
       decimal("win_rate", "胜率", 0, 1, {
@@ -599,7 +599,7 @@ export const levelMake = defineJob({
   type: "bead_bus2.level_make",
   title: "出关",
   description:
-    "按规格与种子出关。规格写难度模型与档位；出关配置可调排布、加难选择、停止规则与快测局数，精测与判档由难度模型给出。报告按出关链路记录每一步与结论",
+    "按规格与种子出关。规格写难度模型与难度区间；出关配置可调排布、加难选择、停止规则与快测局数，精测与判档由难度模型给出。报告按出关链路记录每一步与结论",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   // 子 Job 主要是 `jobs.compute` 上的 CPU 叶子：限制同时开跑的编排个数，超出的在根排队阶段等（ADR-0015 §3，M7）。
@@ -630,7 +630,7 @@ export const levelMake = defineJob({
 export const levelBuild = defineJob({
   type: LEVEL_BUILD,
   title: "构造候选",
-  description: "一个候选：按排布策略构造基础关，再朝 L2 胜率目标点受控加难，给出关卡、见证、快档 L2 胜率与加难轨迹",
+  description: "一个候选：按排布策略构造基础关，再朝 L2 胜率目标点受控加难，给出关卡、见证、快测 L2 胜率与加难轨迹",
   kind: "PLAIN",
   execution: "LEAF",
   visibility: "INTERNAL",

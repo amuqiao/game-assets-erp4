@@ -39,7 +39,7 @@ export function factMismatches(attributes: AttributeValues, facts: LevelFacts): 
   const teachOk = facts.teach_ok && attributes.mech_level === "teach";
   if (attributes.teach_ok !== teachOk)
     problems.push(
-      `属性 teach_ok 为 ${String(attributes.teach_ok)}，应为 ${teachOk}（教学构成满足且机制档为 teach 才为 true）`,
+      `属性 teach_ok 为 ${String(attributes.teach_ok)}，应为 ${teachOk}（教学构成满足且机制密度为 teach 才为 true）`,
     );
   const listed = attributes.mechanisms;
   const same =

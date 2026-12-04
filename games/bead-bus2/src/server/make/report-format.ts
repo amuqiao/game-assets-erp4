@@ -15,9 +15,9 @@ export const nth = (i: number) => i + 1;
 export const interval = (v: readonly [number, number]) => (v[0] === v[1] ? `[${v[0]}]` : `[${v[0]}, ${v[1]}]`);
 export const rate = (c: { wins: number; games: number }) =>
   `${percent(c.wins / c.games)}（胜 ${c.wins} / ${c.games} 局）`;
-/** 与档位端点比较的验收值保留三位小数：49.99% 判偏难时不能显示成 50%。 */
+/** 与难度区间端点比较的验收值保留三位小数：49.99% 判偏难时不能显示成 50%。 */
 /**
- * 与档位端点比较的百分比：默认一位小数；舍入后会与端点混淆时（如 49.96% 在 50% 下沿外却显示成 50%）多保留几位，
+ * 与难度区间端点比较的百分比：默认一位小数；舍入后会与端点混淆时（如 49.96% 在 50% 下沿外却显示成 50%）多保留几位，
  * 直到能分清（B2-0010 §5）。
  */
 export function boundaryPercent(v: number, bounds: readonly [number, number]): string {

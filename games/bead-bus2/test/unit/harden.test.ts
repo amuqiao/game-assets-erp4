@@ -1,4 +1,4 @@
-// 受控加难 O1–O4（B2-0007 §3–§6）：操作的修补保持「各列是 S 的子序列」；加难结果可解、车队不变、快档 L2 胜率可复算
+// 受控加难 O1–O4（B2-0007 §3–§6）：操作的修补保持「各列是 S 的子序列」；加难结果可解、车队不变、快测 L2 胜率可复算
 // （公共随机数）；加测只用 g = 64..255；到达即停、偏难结束本起点；接受 / 撤回 / 锚点 / 最好状态的规则；盲发上限与车位
 // 余量是硬约束；构造失败按候选报 BASE_UNBUILDABLE；提前判负开 / 关结果相同；同输入逐字节同输出。
 import { describe, expect, test } from "vitest";
@@ -373,7 +373,7 @@ describe("harden", () => {
     const r = harden({ ...input, limits: { evaluations: 30, quickBudget: 0 } });
     expect(r).toEqual({
       status: "READINGS_UNKNOWN",
-      detail: "第 0 个起点的基础关快档读数说不清：车位余量：D* = 1 的求解用完 0 节点预算仍未判出可解与否",
+      detail: "第 0 个起点的基础关快测读数说不清：车位余量：D* = 1 的求解用完 0 节点预算仍未判出可解与否",
       evaluations: 1,
     });
   });

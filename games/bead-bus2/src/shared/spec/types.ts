@@ -1,4 +1,4 @@
-// 规格（B2-0008 §3，R19、R30、R33、R37、R41、R47）：「要什么关」= 难度模型 + 档位 + 结构约束，是生产的输入，不是档位。
+// 规格（B2-0008 §3，R19、R30、R33、R37、R41、R47）：「要什么关」= 难度模型 + 难度区间 + 结构约束，是生产的输入，不是产品档位。
 // 「怎么做」（排布、加难选择、不可达策略、停止规则、局数）不在规格里，写在出关配置（B2-0010 §4）。这里是形状的 TS 类型
 // （与服务端 zod 合同同形，snake_case 与 Job 参数一致）与解析后的形态；校验在 `check.ts`，解析在 `resolve.ts`。
 import type { MechanismKind } from "../rules/mechanisms.ts";
@@ -25,7 +25,7 @@ export type ResolvedMechanisms =
   | { readonly density: Interval; readonly weights: { readonly [K in MechanismKind]: number } }
   | { readonly teach: MechanismKind };
 
-/** 难度：已登记的难度模型名与该模型的档位名；区间、容差与尺度都取自模型。 */
+/** 难度：已登记的难度模型名与该模型的难度区间名；区间、容差与尺度都取自模型。 */
 export interface SpecDifficulty {
   readonly model: string;
   readonly tier: string;
@@ -46,7 +46,7 @@ export interface SpecStructure {
   readonly tunnel_length?: Interval | null | undefined;
 }
 
-/** `by_size` 的一项：按叶子键整体替换；只能换档位，不能换模型。 */
+/** `by_size` 的一项：按叶子键整体替换；只能换难度区间，不能换模型。 */
 export interface SpecSizeOverride {
   readonly structure?:
     | {
@@ -69,7 +69,7 @@ export interface SpecInput {
   readonly by_size?: { readonly [K in SizeKey]?: SpecSizeOverride | undefined } | undefined;
 }
 
-/** 解析后的难度：模型名、版本、中文名、档位与其区间，容差 ε 与尺度 s（都取自模型）。 */
+/** 解析后的难度：模型名、版本、中文名、难度区间名与其胜率范围，容差 ε 与尺度 s（都取自模型）。 */
 export interface ResolvedDifficulty {
   readonly model: string;
   readonly version: number;

@@ -31,7 +31,7 @@ export function streamSeed(parent: bigint, name: string): bigint {
 /** 子流随机器。 */
 export const stream = (parent: bigint, name: string): SplitMix64 => new SplitMix64(streamSeed(parent, name));
 
-/** 模拟对局的子流种类：快档（公共随机数）、精测（独立）、深测。 */
+/** 模拟对局的子流种类：快测（公共随机数）、精测（独立）、深测。 */
 export type GameStream = "play" | "measure" | "deep";
 
 /** 第 from..from+count−1 局的 32 位对局种子（候选子流下 `<kind>:<g>`）。 */
