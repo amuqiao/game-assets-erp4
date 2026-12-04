@@ -87,8 +87,8 @@ export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_THEME_INVALID",
     status: null,
-    title: "写的主题两轮都不合格",
-    hint: "看详情逐条原因（条数、长度、英文字符、同批重名）；重新提交即重新抽词与写主题",
+    title: "写的主题没有一条合格",
+    hint: "看详情：整批格式不对，或逐条原因（长度、中文里夹英文、英文描述用了非英文字符、同批重名）；重新提交即重新抽词与写主题",
     retryable: false,
   },
   {
@@ -647,10 +647,9 @@ export const themesGenerate = defineJob({
   params: ThemesGenerateParams,
   steps: [
     { key: "draw", title: "抽题材、类型与灵感词" },
-    { key: "check_1", title: "校验第 1 轮" },
-    { key: "check_2", title: "校验第 2 轮" },
+    { key: "check", title: "逐条校验，过滤不合格的" },
   ],
-  // 至多两次文本调用（各 120 s 的供应商超时）。
+  // 一次文本调用（120 s 的供应商超时）。
   timeout_ms: 300_000,
   run: runThemesGenerate,
 });

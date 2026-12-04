@@ -64,7 +64,7 @@ export function writtenThemesFor(params: { readonly messages?: unknown }) {
   return {
     themes: entries.map((e, i) => ({
       title: `主题${i + 1}`,
-      subject_zh: `${e.word}的画`,
+      subject_zh: `第${i + 1}幅画`,
       subject_en: `a picture of ${e.word}`,
     })),
   };

@@ -75,18 +75,17 @@
 ```text
 bead_bus2.themes_generate  (run)
 ├─ step  draw         按种子抽 count 条「题材 → 类型 → 灵感词」，同一批词不重复；词不够 → BEAD_BUS2_THEME_WORDS_EXHAUSTED
-├─ 子 Job write_1     texts.generate JSON（name bead_themes；schema 固定条数），一批一次调用
-├─ step  check_1      校验；合格即落件
-├─ 子 Job write_2     仅当 check_1 不合格：附上不合格原因再写一次
-└─ step  check_2      仍不合格 → BEAD_BUS2_THEME_INVALID
+├─ 子 Job write       texts.generate JSON（name bead_themes；schema 固定条数），一批一次调用，不修正
+└─ step  check        逐条校验：合格的落件，不合格的丢掉、原因进报告；整批格式不对或一条都不合格 → BEAD_BUS2_THEME_INVALID
 ```
 
 - 参数：`categories`（可选，题材多选、不重复；不填 = 全部）、`kind`（可选；不填两种都抽）、`count`（1–10，默认 5）、`seed`（可选；不填取任务自带种子；同参数同种子抽到同样的词）。
 - 抽签：每条先在仍有词的题材里均匀抽题材，再在该题材仍有词的类型里抽类型，最后在「题材 × 类型」的剩余词里抽一个（`SplitMix64`）。均匀抽题材而不按词数加权，建筑场景词多不会让建筑更常出现。
 - 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。用户裁定为禁用的画面禁令另加一句（§1.2）。
-- 程序校验：结构与条数（schema）、去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字、`subject_en` 1–120 个可打印 ASCII（原 80，真实模型写场景多在 70–95 个字符，两轮都超，2026-12-04 放宽）、同一批 `title` 与 `subject_en` 不重复（忽略大小写）；不合格原因写明实际长度。模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）算一轮不合格；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
-- 落件：每条一个主题件，`inspiration` = 灵感词，`text_model` = 合格那轮的模型，`vocab_version` = 抽词时的版本。
-- 报告（每条一份，`ReportDocument`；手填登记的没有）：结论常显——这一条的校验项「要求 / 实际 / 判定」与「写文案的模型；词表版本」一行；① 抽词（第 i / n 条：题材 → 类型 → 词与种子；抽签范围、范围内可抽词数、生效的画面禁令；同批各条）；② 写文案（模型、推理强度、轮数；各轮 token 用量图；不合格的轮逐条原因）。文案本身在关键属性与原件里，报告不重复。
+- 逐条校验（不合格只丢那一条，不重写；主题便宜，少几条重新提交即可）：去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字，二者都不夹英文字母；`subject_en` 1–120 个可打印 ASCII（原 80，真实模型写场景多在 70–95 个字符，2026-12-04 放宽）；`title` 或 `subject_en` 与同批前面留下的重复（忽略大小写）→ 丢后一条。原因写明实际长度。
+- 整批失败只两种：结构或条数不合 schema、模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）、一条都不合格 → `BEAD_BUS2_THEME_INVALID`；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
+- 落件：合格的每条一个主题件，`inspiration` = 灵感词，`text_model` = 写文案的模型，`vocab_version` = 抽词时的版本。
+- 报告（每条一份，`ReportDocument`；手填登记的没有）：结论常显——这一条的校验项「要求 / 实际 / 判定」与「写文案的模型；词表版本」一行；① 抽词（第 i / n 条：题材 → 类型 → 词与种子；抽签范围、范围内可抽词数、生效的画面禁令；同批各条，标出本条与已过滤的）；② 写文案（模型、推理强度、token 用量、n 条留 k 条；过滤掉的逐条原因）。文案本身在关键属性与原件里，报告不重复。
 - 13 条预设（每个题材一条，`THEME_PRESETS`）供种子脚本与测试用。
 
 ### 2. 预设尺寸与挂钩的超参数（暂定）

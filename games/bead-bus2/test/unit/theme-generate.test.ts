@@ -1,5 +1,5 @@
 // 生成主题（B2-0005 §1.3）：按种子抽词（确定、不重复、守题材与类型、词不够即报错）、写主题的请求与校验、
-// Job 全程（一轮合格、修正一轮、两轮不合格、子 Job 失败）与产出的主题件合乎产品声明。
+// Job 全程（全部合格、过滤不合格的条、一条不剩、子 Job 失败）与产出的主题件合乎产品声明。
 import type { ChildOutcome } from "@erp4/sdk";
 import { reportProblems } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
@@ -76,8 +76,8 @@ const good = {
 };
 
 describe("request and check", () => {
-  test("one request per batch: the entries in order, a schema fixing the count, the repair list on the second round", () => {
-    const request = themesRequest(DRAWS, null, []);
+  test("one request per batch: the entries in order and a schema fixing the count", () => {
+    const request = themesRequest(DRAWS, []);
     expect(request.messages.map((m) => m.role)).toEqual(["system", "user"]);
     expect(JSON.parse(request.messages[1]?.content ?? "")).toEqual({
       entries: [
@@ -90,42 +90,45 @@ describe("request and check", () => {
       name: "bead_themes",
       schema: { properties: { themes: { minItems: 2, maxItems: 2 } } },
     });
-    expect(JSON.parse(themesRequest(DRAWS, ["第 1 条 title 须 1–20 字"], []).messages[1]?.content ?? "")).toMatchObject(
-      {
-        repair: ["第 1 条 title 须 1–20 字"],
-      },
-    );
   });
 
   test("banned prompt phrases become one Never line in the system prompt; none, no line", () => {
     expect(themeSystemPrompt([])).not.toContain("Never");
-    const system = themesRequest(DRAWS, null, ["people", "text, letters or numbers"]).messages[0]?.content ?? "";
+    const system = themesRequest(DRAWS, ["people", "text, letters or numbers"]).messages[0]?.content ?? "";
     expect(system).toContain("- Never write about people; text, letters or numbers.");
   });
 
-  test("a well-formed batch passes, trimmed", () => {
+  test("a well-formed batch keeps every entry, trimmed", () => {
     const padded = { themes: good.themes.map((t) => ({ ...t, title: ` ${t.title} ` })) };
-    expect(checkThemes(DRAWS, padded)).toEqual({ ok: true, themes: good.themes });
+    expect(checkThemes(DRAWS, padded)).toEqual({
+      ok: true,
+      kept: good.themes.map((theme, index) => ({ index, theme })),
+      dropped: [],
+    });
   });
 
-  test("wrong count, long names, non-ASCII English and duplicates are each reported", () => {
-    expect(checkThemes(DRAWS, { themes: good.themes.slice(0, 1) })).toMatchObject({ ok: false });
-    const bad = {
-      themes: [
-        { title: "一".repeat(21), subject_zh: "风筝", subject_en: "风筝" },
-        { title: "一".repeat(21), subject_zh: "风筝", subject_en: "a kite" },
-      ],
-    };
-    const result = checkThemes(DRAWS, bad);
-    expect(result.ok).toBe(false);
-    const reasons = result.ok ? [] : result.reasons;
-    expect(reasons).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining("第 1 条（kite） title 现 21 字，须 1–20 字"),
-        expect.stringContaining("第 1 条（kite） subject_en 只能用可打印 ASCII"),
-        "第 2 条 title 与前面的重复",
-      ]),
-    );
+  test("a bad entry is dropped with its reasons and the rest kept; a duplicate keeps the earlier one", () => {
+    const [kite, dice] = good.themes as [(typeof good.themes)[0], (typeof good.themes)[0]];
+    const latin = checkThemes(DRAWS, { themes: [{ ...kite, title: "游乐 arcade" }, dice] });
+    expect(latin).toEqual({
+      ok: true,
+      kept: [{ index: 1, theme: dice }],
+      dropped: [{ index: 0, title: "游乐 arcade", reasons: ["中文名或中文描述里夹了英文字母"] }],
+    });
+    const long = checkThemes(DRAWS, { themes: [kite, { ...dice, title: "一".repeat(21), subject_en: "骰子" }] });
+    expect(long.ok && long.dropped).toEqual([
+      { index: 1, title: "一".repeat(21), reasons: ["名称 21 字，须 1–20 字", "英文描述只能用英文字符"] },
+    ]);
+    const twice = checkThemes(DRAWS, { themes: [kite, { ...dice, title: kite.title }] });
+    expect(twice.ok && twice.kept.map((k) => k.index)).toEqual([0]);
+    expect(twice.ok && twice.dropped[0]?.reasons).toEqual(["名称与同批前面的重复"]);
+  });
+
+  test("a batch of the wrong shape is unusable as a whole", () => {
+    expect(checkThemes(DRAWS, { themes: good.themes.slice(0, 1) })).toMatchObject({
+      ok: false,
+      reasons: [expect.stringMatching(/^结构不合/)],
+    });
   });
 });
 
@@ -135,21 +138,35 @@ const written = (call: ChildCall): ChildOutcome => ({
   result: textsResult(writtenThemesFor(call.params)),
 });
 
+/** 同 written，但第 `bad` 条（从 0 数）的中文名夹英文。 */
+const withLatin =
+  (bad: number) =>
+  (call: ChildCall): ChildOutcome => {
+    const out = writtenThemesFor(call.params);
+    return {
+      state: "SUCCEEDED",
+      job_id: "job-t",
+      result: textsResult({ themes: out.themes.map((t, i) => (i === bad ? { ...t, title: `${t.title} arcade` } : t)) }),
+    };
+  };
+
+const DRAW_PARAMS = { categories: ["toy" as const], kind: "object" as const, count: 3 };
+
 describe("themes_generate", () => {
-  test("one round: N theme items with the drawn kind, category and word, the text model, valid against the product", async () => {
+  test("one call: N theme items with the drawn kind, category and word, the text model, valid against the product", async () => {
     const { output, submitted, steps } = await runOrchestrated(
       themesGenerate,
-      { categories: ["toy"], kind: "object", count: 3, seed: 5 },
+      { ...DRAW_PARAMS, seed: 5 },
       { children: written },
     );
-    expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([["write_1", "texts.generate", false]]);
-    expect(steps).toEqual(["draw", "check_1"]);
+    expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([["write", "texts.generate", false]]);
+    expect(steps).toEqual(["draw", "check"]);
     expect(output.items).toHaveLength(3);
-    const draws = drawThemes(VOCAB.available, { categories: ["toy"], kind: "object", count: 3 }, 5) ?? [];
+    const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
     output.items.forEach((item, i) => {
       expect(item.attributes).toEqual({
         title: `主题${i + 1}`,
-        subject_zh: `${draws[i]?.word}的画`,
+        subject_zh: `第${i + 1}幅画`,
         subject_en: `a picture of ${draws[i]?.word}`,
         kind: "object",
         category: "toy",
@@ -164,70 +181,63 @@ describe("themes_generate", () => {
   });
 
   test("each generated theme carries a report: its checks, what was drawn from how many words, and how it was written", async () => {
-    const { output } = await runOrchestrated(
-      themesGenerate,
-      { categories: ["toy"], kind: "object", count: 3, seed: 5 },
-      { children: written },
-    );
-    const draws = drawThemes(VOCAB.available, { categories: ["toy"], kind: "object", count: 3 }, 5) ?? [];
+    const { output } = await runOrchestrated(themesGenerate, { ...DRAW_PARAMS, seed: 5 }, { children: written });
+    const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
     const pool = VOCAB.available.filter((w) => w.category === "toy" && w.kind === "object").length;
     output.items.forEach((item, i) => {
       const bytes = item.report?.bytes;
       if (bytes === undefined) throw new Error("no report");
       expect(reportProblems(bytes)).toEqual([]);
       expect(theme.media.report).toContain(item.report?.media_type);
-      const report = JSON.parse(new TextDecoder().decode(bytes));
-      const [conclusion, draw, write] = report.blocks;
+      const [conclusion, draw, write] = JSON.parse(new TextDecoder().decode(bytes)).blocks;
       expect(conclusion.title).toBe("结论");
-      expect(conclusion.blocks[0].title).toBe(`灵感词「${draws[i]?.word}」（玩具 · 单物件） · 第 1 轮合格`);
-      expect(conclusion.blocks[0].rows.map((r: { verdict: string }) => r.verdict)).toEqual([
-        "通过",
-        "通过",
-        "通过",
-        "通过",
-      ]);
+      expect(conclusion.blocks[0].title).toBe(`灵感词「${draws[i]?.word}」（玩具 · 单物件） · 合格`);
+      expect(conclusion.blocks[0].rows.map((r: { verdict: string }) => r.verdict)).toEqual(Array(4).fill("通过"));
       expect(draw.summary).toBe(`第 ${i + 1} / 3 条：玩具 → 单物件 → ${draws[i]?.word}（种子 5）`);
       expect(draw.blocks[0].entries).toContain(`范围内可抽 ${pool} 个词（禁用规则下的词已排除）`);
-      expect(draw.blocks[1].rows.map((r: { self: string }) => r.self)).toEqual(
+      expect(draw.blocks[1].rows.map((r: { note: string }) => r.note)).toEqual(
         [0, 1, 2].map((j) => (j === i ? "本条" : "")),
       );
-      expect(write.summary).toBe("fake-schema，推理 low，整批一次调用，第 1 轮合格");
+      expect(write.summary).toMatch(/^fake-schema，推理 low，整批一次调用，.*；3 条留 3 条$/);
+      expect(write.blocks).toEqual([]);
     });
   });
 
-  test("an invalid first round is repaired once with its reasons", async () => {
-    const children = (call: ChildCall): ChildOutcome =>
-      call.callKey === "write_1"
-        ? { state: "SUCCEEDED", job_id: "job-1", result: textsResult({ themes: [] }) }
-        : written(call);
-    const { output, submitted } = await runOrchestrated(themesGenerate, { count: 2, seed: 9 }, { children });
-    expect(submitted.map((c) => c.callKey)).toEqual(["write_1", "write_2"]);
-    const second = submitted[1];
-    if (second === undefined) throw new Error("no second round");
-    const user = JSON.parse((second.params as { messages: { content: string }[] }).messages[1]?.content ?? "");
-    expect(user.repair).toEqual([expect.stringContaining("结构不合")]);
-    expect(output.items).toHaveLength(2);
-    const report = JSON.parse(new TextDecoder().decode(output.items[0]?.report?.bytes));
-    expect(report.blocks[0].blocks[0].title).toMatch(/修正后第 2 轮合格$/);
-    expect(report.blocks[2].summary).toMatch(/1 轮不合格后修正$/);
-    expect(report.blocks[2].blocks.at(-1)).toMatchObject({
-      title: "不合格的轮（整批）",
-      entries: [expect.stringMatching(/^第 1 轮：结构不合/)],
+  test("an entry that fails the check is dropped, not rewritten; the others become items and the reports say why", async () => {
+    const { output, submitted } = await runOrchestrated(
+      themesGenerate,
+      { ...DRAW_PARAMS, seed: 5 },
+      { children: withLatin(1) },
+    );
+    const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
+    expect(submitted).toHaveLength(1);
+    expect(output.items.map((item) => item.attributes.inspiration)).toEqual([draws[0]?.word, draws[2]?.word]);
+    const [, draw, write] = JSON.parse(new TextDecoder().decode(output.items[0]?.report?.bytes)).blocks;
+    expect(draw.blocks[1].rows.map((r: { note: string }) => r.note)).toEqual(["本条", "已过滤", ""]);
+    expect(write.summary).toMatch(/3 条留 2 条$/);
+    expect(write.blocks[0]).toEqual({
+      kind: "LIST",
+      title: "过滤掉的条",
+      entries: [`第 2 条（${draws[1]?.word}）「主题2 arcade」：中文名或中文描述里夹了英文字母`],
     });
   });
 
-  test("an unusable output counts as an invalid round; two invalid rounds fail with both rounds' reasons", async () => {
-    const children = (): ChildOutcome => failed("TEXT_OUTPUT_INVALID");
-    await expect(runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children })).rejects.toMatchObject({
+  test("no entry passing, or an unusable output, fails as THEME_INVALID with the reasons", async () => {
+    await expect(
+      runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: withLatin(0) }),
+    ).rejects.toMatchObject({
       code: "BEAD_BUS2_THEME_INVALID",
-      detail: expect.stringMatching(/write_1：.*\nwrite_2：/),
+      detail: expect.stringMatching(/^第 1 条（.+）：中文名或中文描述里夹了英文字母$/),
     });
+    await expect(
+      runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: () => failed("TEXT_OUTPUT_INVALID") }),
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_THEME_INVALID" });
   });
 
   test("a failed text child fails the Job as retryable THEME_WRITE_FAILED; too few words fail before any call", async () => {
     await expect(
       runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: () => failed("TEXT_PROVIDER_REJECTED") }),
-    ).rejects.toMatchObject({ code: "BEAD_BUS2_THEME_WRITE_FAILED", detail: "write_1 TEXT_PROVIDER_REJECTED" });
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_THEME_WRITE_FAILED", detail: "write TEXT_PROVIDER_REJECTED" });
     // 取词表里一个词少于 10 个的「题材 × 类型」，要比它多一条。
     const pools = new Map<string, number>();
     for (const w of VOCAB.available)

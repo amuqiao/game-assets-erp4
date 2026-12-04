@@ -29,7 +29,7 @@
 | Job | 说明 |
 | --- | --- |
 | `bead_bus2.theme_record` | 手填登记一个主题（免费） |
-| `bead_bus2.themes_generate` | 编排：按种子在题材、类型、灵感词表里抽 1–10 条，`texts.generate` 子 Job 写中文名与中英文描述，程序校验，不合格修正一次（B2-0005 §1.3） |
+| `bead_bus2.themes_generate` | 编排：按种子在题材、类型、灵感词表里抽 1–10 条，`texts.generate` 子 Job 写中文名与中英文描述，程序逐条校验，不合格的丢掉（B2-0005 §1.3） |
 | `bead_bus2.art_generate` | 编排：先按 `prompt_strategy` 准备提示词（默认 `llm_art_director`：`texts.generate` 子 Job `brief` 写美术指导构思，`expand_1` 按构思扩写成带画法与点缀的场景计划，V1–V7 不合格再 `expand_2` 修正一次，由代码拼提示词；`llm_layered_contrast` 不构思、system prompt 附正反例），再每张候选图一个 `images.generate` 子 Job（`candidates` 1–4，默认 1，共用同一提示词），按预设尺寸规整与准入，按「颜色数 → 保真分 → 序号」挑一张；1 张时不挑（B2-0005 §3） |
 | `bead_bus2.art_select` | 凭证据重选，不新增生图 |
 | `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 按名选用排布、加难选择、停止规则等组件并覆盖参数，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
