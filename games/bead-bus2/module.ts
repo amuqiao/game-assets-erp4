@@ -79,7 +79,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_PROMPT_INVALID",
     status: null,
     title: "扩写两轮都不合格",
-    hint: "看详情逐条原因（颜色计划、层、点缀色、禁词、物体名）；没有买图；重新提交即重新扩写，或改用固定模板策略",
+    hint: "看详情逐条原因（颜色计划、层、点缀色、禁词、物体名）；没有买图；重新提交即重新扩写，或换另一个提示词策略",
     retryable: false,
   },
   {
@@ -544,7 +544,7 @@ export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "先把主题扩写成分层场景计划并拼成提示词（默认大模型扩写，不合格修正一次；可选固定模板），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败",
+    "先把主题扩写成分层场景计划并拼成提示词（默认美术指导两步，也可选一步扩写；不合格修正一次），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
