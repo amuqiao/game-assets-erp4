@@ -5,7 +5,7 @@ import { z } from "@erp4/sdk";
 import type { SizeKey } from "../../../shared/sizes.ts";
 import type { PromptInput } from "./input.ts";
 
-export const LAYERS = ["background", "midground", "foreground"] as const;
+export const LAYERS = ["background", "foreground"] as const;
 export type Layer = (typeof LAYERS)[number];
 
 export const ROLES = ["main", "shade", "outline", "highlight", "accent"] as const;
@@ -26,15 +26,15 @@ export const OBJECT_SIZES = ["huge", "large", "medium"] as const;
 type Range = readonly [number, number];
 
 /**
- * 每层物体数（细节预算，B2-0005 §3.4.1）：铺满按「物体少而大」，随尺寸略增；17×18 只有一个前景主体。RS-16 实测小格先糊掉
- * 的是靠许多小物件拼出来的画面，所以 24×28、30×32 收紧到「一个主体 + 简单背景」。
+ * 每层物体数（细节预算，B2-0005 §3.4.1）：照竞品「一个大角色」——背景只是底色或一种简单大图案（可加一条地面），前景是角色
+ * 本身外加至多一个道具；17×18 只画角色。第 11 版前大尺寸按 RS-04 分远中近三层堆物体，实测画面太满、小格糊掉。
  */
 export const OBJECT_COUNTS: Readonly<Record<SizeKey, Partial<Record<Layer, Range>>>> = {
   s17x18: { foreground: [1, 1] },
-  s24x28: { background: [1, 2], midground: [1, 1], foreground: [1, 1] },
-  s30x32: { background: [1, 2], midground: [1, 2], foreground: [1, 2] },
-  s38x42: { background: [2, 4], midground: [2, 3], foreground: [1, 3] },
-  s38x52: { background: [3, 4], midground: [2, 3], foreground: [1, 3] },
+  s24x28: { background: [1, 1], foreground: [1, 2] },
+  s30x32: { background: [1, 1], foreground: [1, 2] },
+  s38x42: { background: [1, 2], foreground: [1, 2] },
+  s38x52: { background: [1, 2], foreground: [1, 2] },
 };
 
 /** 单主体的部件数（写进主体的 `colors` 与 `name`）。 */
@@ -52,8 +52,8 @@ export const ACCENT_COUNTS: Readonly<Record<SizeKey, Range>> = {
   s17x18: [0, 1],
   s24x28: [0, 1],
   s30x32: [0, 2],
-  s38x42: [0, 3],
-  s38x52: [0, 4],
+  s38x42: [0, 2],
+  s38x52: [0, 2],
 };
 
 /** 本预设的计划 schema。 */

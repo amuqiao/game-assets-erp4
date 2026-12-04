@@ -5,7 +5,7 @@
 
 ## 结论
 
-画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（主题 → 大模型扩写成分层场景计划 → 校验 → 由代码拼装最终提示词 → 真实生图，张数 `candidates` 可设 1–4、默认 1，R36、R46）、**清洗**（17×18 去背景并裁剪主体；24×28 及以上铺满、整图入画）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数多于该尺寸上限时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到不超上限；少于下限即拒收「颜色不足」）。画作库只存这一份原件；出关时默认不降不合（R44：规格没写颜色区间时 N = 原件颜色数）；规格显式写了颜色区间才按种子取 N、用同一判据合并（现算、不存，R28）。**点缀色不因珠子少而合并**，在出关时成为座位 = 珠子数的单辆车。生成只产五个预设尺寸；颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值（§2）。画作不绑定曲线行或档位。
+画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（主题 → 大模型扩写成「背景 + 角色（+ 至多一个道具）」的计划 → 校验 → 由代码拼装最终提示词 → 真实生图，张数 `candidates` 可设 1–4、默认 1，R36、R46）、**清洗**（17×18 去背景并裁剪主体；24×28 及以上铺满、整图入画）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数多于该尺寸上限时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到不超上限；少于下限即拒收「颜色不足」）。画作库只存这一份原件；出关时默认不降不合（R44：规格没写颜色区间时 N = 原件颜色数）；规格显式写了颜色区间才按种子取 N、用同一判据合并（现算、不存，R28）。**点缀色不因珠子少而合并**，在出关时成为座位 = 珠子数的单辆车。生成只产五个预设尺寸；颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值（§2）。画作不绑定曲线行或档位。
 
 ## 背景
 
@@ -209,8 +209,8 @@ type PromptBuild =
   "grid": { "width": 38, "height": 52, "blocks": "19x26" },
   "composition": "SCENE",
   "colors": 20,
-  "objects": { "background": [3, 4], "midground": [2, 3], "foreground": [1, 3] },
-  "accents": [0, 4],
+  "objects": { "background": [1, 2], "foreground": [1, 2] },
+  "accents": [0, 2],
   "palette": [{ "name": "black", "hex": "#1c1c22" }, { "name": "charcoal", "hex": "#4a4a55" }, "…共 25 色"]
 }
 ```
@@ -219,15 +219,15 @@ type PromptBuild =
 
 调色板英文名（与 `PALETTE` 键一一对应）：black、charcoal、gray、white、cream、peach、tan、brown、dark brown、red、maroon、pink、light pink、orange、yellow、yellow green、green、dark green、teal、sky blue、blue、navy、purple、lavender、rust。
 
-每层物体数与点缀条数（细节预算，铺满按「物体少而大」，随尺寸略增；待讨论 Q5-4）。RS-16 实测小格先糊掉的是靠许多小物件拼出来的画面、点缀在小格里先成噪点，所以 24×28、30×32 收紧到「一个主体 + 简单背景」（用户 2026-12-04 采纳 RS-16 方案 D）：
+每层物体数与点缀条数（细节预算）：照竞品「一个大角色」（第 11 版，2026-12-05，用户看竞品截图后裁定「改，17×18 只画角色」）——背景只是底色或一种简单大图案（可加一条地面），前景是角色本身外加至多一个道具；不再有中景。此前（第 5–10 版）大尺寸按 RS-04 分远、中、近三层堆 6–10 个物体来撑颜色数，实测画面太满、17×18 糊掉。颜色区间暂不动（用户「先不动，改完构图再看」）。
 
-| 预设 | P | 背景 | 中景 | 前景 | 合计 | 点缀 `accents` |
-| --- | --- | --- | --- | --- | --- | --- |
-| 17×18（SUBJECT） | 4 | 0 | 0 | 1 个主体（2–4 个部件） | 1 | 0–1 |
-| 24×28 | 16 | 1–2 | 1 | 1 | 3–4 | 0–1 |
-| 30×32 | 16 | 1–2 | 1–2 | 1–2 | 3–6 | 0–2 |
-| 38×42 | 18 | 2–4 | 2–3 | 1–3 | 5–10 | 0–3 |
-| 38×52 | 20 | 3–4 | 2–3 | 1–3 | 6–10 | 0–4 |
+| 预设 | P | 背景 | 前景（角色 + 道具） | 合计 | 点缀 `accents` |
+| --- | --- | --- | --- | --- | --- |
+| 17×18（SUBJECT） | 4 | 0 | 1：只画角色本身（2–4 个部件），不画道具、地点与动作 | 1 | 0–1 |
+| 24×28 | 16 | 1 | 1–2 | 2–3 | 0–1 |
+| 30×32 | 16 | 1 | 1–2 | 2–3 | 0–2 |
+| 38×42 | 18 | 1–2 | 1–2 | 2–4 | 0–2 |
+| 38×52 | 20 | 1–2 | 1–2 | 2–4 | 0–2 |
 
 扩写请求（`texts.generate` 参数）：`messages` = system（§3.4.2）+ user（上面的 JSON；`llm_art_director` 再附 `art_direction` 构思原文，修正轮再附 `repair` 原因列表）；`output = { kind: "JSON", name: "bead_scene_plan", schema }`（§3.4.3）；`reasoning_effort: low`；不传 `temperature` / `top_p`；`max_output_tokens` 6 000（RS-15 实测一次输出含推理约 0.8–1.6k token）。扩写模型取游戏的扩写设置（ADR-0019 §11），提交时冻结在根上。
 
@@ -237,9 +237,9 @@ type PromptBuild =
 
 | 段 | 内容 | `llm_layered_contrast` | `llm_art_director` |
 | --- | --- | --- | --- |
-| 规则 | 恰好 P 色、只用调色板名；少而大的物体互相遮挡，近处形状切进后面的色带；每个物体写 `look`（自己的话描述表面怎么用珠子画：大面是 2–3 个同族色成簇的图案，至少 2×2 珠；小或远的物体可平涂加同色系深色描边）；可读优先（题材的主体是一个大而轮廓鲜明的物体，格子越少形状越少越大，RS-16）；`accents` 按 user 消息的条数区间写刻意放的小簇点缀；不要单珠、抖动、渐变、软阴影、反光、单珠细线；长度（物体名 ≤ 4 词、`look` ≤ 90 字符、点缀 ≤ 60）；不画脸、眼、人、文字、数字、标志；`scene_prompt` ≤ 700 字符、不写 hex 与颜色数；修正轮只改被指出的问题 | 有 | 有，另加一条「按 `art_direction` 的层次、图案与点缀出计划」 |
-| 正例 | 两个 38×52 场景（风车花田、雪山小屋，避开常用主题免得照抄）的 `layers`、`accents`、`scene_prompt` | 有 | 有 |
-| 反例 | 同一题材「太平」（每块一个纯色、无遮挡、无点缀）与「太碎」（散点、单珠细线），各附错在哪 | 有 | 有（用户 2026-12-04：「美术指导也加上反例」） |
+| 规则 | 风格：一个可爱大角色的拼豆 / 十字绣图案，粗深色描边、大块平涂、简单的脸，背景纯色或一种简单大图案，「简单清楚胜过热闹」；恰好 P 色、只用调色板名，多数颜色给角色与道具，背景 1–2 色；前景先写角色（`huge`，占画布约 70–80%，可半身或特写，一个能看出动作的清楚姿势），再至多一个道具，不画别的物体、角色与景物；背景只是底色或一种简单大图案（宽条纹、大格子、大圆点、几朵大云或浪），可加一条地面；`look` 写大块平涂加粗深色描边，图案只放在该有的地方且成 2×2 以上的簇；`accents` 是角色或道具上的小簇点缀；不要单珠、抖动、渐变、软阴影、反光、单珠细线；长度（物体名 ≤ 4 词、`look` 约 90 字符、点缀约 60）；SUBJECT 只画角色本身；`kind` 为 `scene` 时不画地点本身，用背景或一个小道具暗示；`scene_prompt` ≤ 700 字符、不写 hex 与颜色数；修正轮只改被指出的问题 | 有 | 有，另加一条「按 `art_direction` 的角色、姿势、道具、背景与点缀出计划」 |
+| 正例 | 两个 38×52 角色画（弹尤克里里的熊、溜冰的企鹅，避开常用主题免得照抄）的 `layers`、`accents`、`scene_prompt` | 有 | 有 |
+| 反例 | 同一题材「太满」（天空、山、树林、小屋、篝火、小伙伴把熊挤小）与「太碎」（散点、单珠细线），各附错在哪 | 有 | 有（用户 2026-12-04：「美术指导也加上反例」） |
 
 ##### 3.4.3 输出 JSON Schema（SCENE，P = 20；由 zod 定义经 `z.toJSONSchema` 生成）
 
@@ -250,11 +250,10 @@ type PromptBuild =
   "properties": {
     "layers": {
       "type": "object", "additionalProperties": false,
-      "required": ["background", "midground", "foreground"],
+      "required": ["background", "foreground"],
       "properties": {
-        "background": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "$ref": "#/$defs/object" } },
-        "midground":  { "type": "array", "minItems": 2, "maxItems": 3, "items": { "$ref": "#/$defs/object" } },
-        "foreground": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/object" } }
+        "background": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/object" } },
+        "foreground": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/object" } }
       }
     },
     "color_plan": {
@@ -264,13 +263,13 @@ type PromptBuild =
         "required": ["color", "layer", "role"],
         "properties": {
           "color": { "$ref": "#/$defs/color" },
-          "layer": { "type": "string", "enum": ["background", "midground", "foreground"] },
+          "layer": { "type": "string", "enum": ["background", "foreground"] },
           "role":  { "type": "string", "enum": ["main", "shade", "outline", "highlight", "accent"] }
         }
       }
     },
     "scene_prompt": { "type": "string" },
-    "accents": { "type": "array", "minItems": 0, "maxItems": 4, "items": { "type": "string" } }
+    "accents": { "type": "array", "minItems": 0, "maxItems": 2, "items": { "type": "string" } }
   },
   "$defs": {
     "color": { "type": "string", "enum": ["black", "charcoal", "gray", "…25 个英文名"] },
@@ -311,20 +310,21 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 
 ```text
 {frame}                  ← 构图：格数、块数（铺满取格数一半；单主体 9×9、品红纯色背景、四周留边）、铺满无边框
-The main subject is one large shape with a bold, distinctive silhouette that reads at a glance at {W}x{H} beads.   ← 只有铺满场景写（RS-16）
-Theme, which must stay the recognizable main subject: {subject_en}.   ← 第 6 版起，主题原文由代码写入
+The character is huge, filling about 70-80% of the canvas, with a bold, distinctive silhouette that reads at a glance at {W}x{H} beads;
+the backdrop behind it is one plain color or one simple large pattern; no other scenery, no extra characters.   ← 这两句只有铺满写（第 11 版）
+Theme, which must stay the recognizable main subject: {subject_en}.   ← 第 6 版起，主题原文由代码写入；单主体改写「Draw only the character of this theme, alone, as a simple icon without its prop, place or action: {subject_en}.」
 Setting: {time_of_day}, {season}, {mood} mood.   ← 第 7 版起，选了出图参数才写，只写选了的项
 Scene: {scene_prompt}
-Layers, back to front: background: {name} ({position}, {size}, overlapping {overlaps}: {look}), …; midground: …; foreground: ….
+Layers, back to front: background: {name} ({position}, {size}, overlapping {overlaps}: {look}), …; foreground: ….
 Accents, small clusters placed on purpose: {accent}; ….          ← 没有点缀时整行不写
 Use exactly {P} distinct colors in total, all flat, built from these planned colors: {name} {hex} for {layer} {role}, …
-Large areas carry their described patterns as clumps of 2-3 related flat colors, at least 2x2 blocks each (the canvas is only {W/2}x{H/2} blocks); nearer shapes cut into the layers behind; darker same-hue outlines one block thick,
+Big flat color blocks; patterns only where described, as clumps of 2-3 related flat colors at least 2x2 blocks each (the canvas is only {W/2}x{H/2} blocks); a thick dark outline around the character and its prop,
 no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>}.   ← 第 8 版起，只追加 banned 的画面禁令
 ```
 
 - 单主体（17×18）的硬约束句仍是「Bold, clearly separated flat color blocks, at least 3x3 blocks each, …」，颜色句写 `… distinct colors for the subject (the background stays plain magenta), …`。
 - 颜色句在全文里**第一次**出现「N colors」且 N = P：假供应商 `fake-multi` 按它画 N 色（ADR-0019 §2）。
-- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」。第 8 版（同日）：「不画人、文字、数字、标志、品牌、签名」不再写死，改由 §1.2 的画面禁令按状态拼入，现全部待定、不写。第 9 版（2026-12-04，随角色卡）：system prompt 里 `kind` 的说明改为「主题是一个角色加一个搭配：`object` 在铺满构图里补一个简单环境、角色仍是最大的主体；`scene` 在单主体构图里只画角色与地点的主体」，去掉「names one object」。 第 10 版（2026-12-05）：`look` 与点缀不再卡单条长度，提示词改为「约 90 字符，主角可多写姿势与动作」，并要求只用直引号与普通连字符（带动作的主角扩写 5/6 因 look 超 100 失败）。
+- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」。第 8 版（同日）：「不画人、文字、数字、标志、品牌、签名」不再写死，改由 §1.2 的画面禁令按状态拼入，现全部待定、不写。第 9 版（2026-12-04，随角色卡）：system prompt 里 `kind` 的说明改为「主题是一个角色加一个搭配：`object` 在铺满构图里补一个简单环境、角色仍是最大的主体；`scene` 在单主体构图里只画角色与地点的主体」，去掉「names one object」。 第 10 版（2026-12-05）：`look` 与点缀不再卡单条长度，提示词改为「约 90 字符，主角可多写姿势与动作」，并要求只用直引号与普通连字符（带动作的主角扩写 5/6 因 look 超 100 失败）。第 11 版（2026-12-05）：照竞品改成「一个大角色」——去掉中景，每层物体数与点缀条数见 §3.4.1，规则、正反例、构思与拼装句同步改写；17×18 只画角色本身（RS-17 实测 3 张 17×18 都「存疑」且糊）。
 - 主题原文由代码原样写进最终提示词（第 6 版，2026-12-04）。此前由 `scene_prompt` 转述、不写原文（为免与计划重复或矛盾），但转述跑题时生图模型就看不到主题，校验也查不出来（只查结构、颜色数与物体数）；主题是画作的「标准答案」，所以改由代码直接写入，不依赖扩写。与计划重复的代价小于丢主题。效果待付费实测（Q5-4）。
 - 拼装与扩写分开：硬约束（颜色数、块大小、用户裁定的画面禁令）总由游戏代码写进提示词，不依赖模型是否照抄。
 - 超过 3 800 字符（`images.generate` 收 4 000）时作为不合格原因进修正轮，不截断（截断会丢硬约束句）。

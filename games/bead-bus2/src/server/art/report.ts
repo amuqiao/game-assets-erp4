@@ -172,7 +172,7 @@ function rejectedRounds(rounds: readonly ExpansionRound[]): ReportBlock[] {
     : [{ kind: "LIST", title: "不合格的轮", entries: bad.map((r) => `${roundTitle(r)}：${r.reasons.join("；")}`) }];
 }
 
-const LAYER_TITLE: Readonly<Record<Layer, string>> = { background: "远景", midground: "中景", foreground: "近景" };
+const LAYER_TITLE: Readonly<Record<Layer, string>> = { background: "背景", foreground: "前景" };
 
 /** 合格的计划：一层一组物体（位置、大小、压住谁、画法、颜色），点缀与场景描述另列。 */
 function planBlocks(plan: ScenePlan): ReportBlock[] {

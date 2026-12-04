@@ -248,7 +248,9 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       "s38x52",
     );
     expect(submitted[1]?.params).toEqual({
-      prompt: expect.stringMatching(/^Pixel-art style flat scene for a 38x52 bead grid[\s\S]*exactly 20 distinct/),
+      prompt: expect.stringMatching(
+        /^Pixel-art style flat picture of one cute character for a 38x52 bead grid[\s\S]*exactly 20 distinct/,
+      ),
       size: "1024x1536",
       quality: "low",
     });

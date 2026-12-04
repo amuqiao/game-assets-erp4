@@ -106,11 +106,10 @@ describe("plan schema (strict structured output)", () => {
     },
   );
 
-  test("a scene has three layers and exactly P planned colors; a subject only the foreground with one subject", () => {
+  test("a scene has a backdrop and a foreground and exactly P planned colors; a subject only the foreground with one subject", () => {
     const scene = planJsonSchema(S38) as { properties: Record<string, Record<string, unknown>> };
     expect(Object.keys((scene.properties.layers as { properties: object }).properties)).toEqual([
       "background",
-      "midground",
       "foreground",
     ]);
     expect(scene.properties.color_plan).toMatchObject({ minItems: 20, maxItems: 20 });
@@ -154,11 +153,11 @@ describe("V1–V7", () => {
   });
 
   test("V3 a scene gives every layer a color", () => {
-    const noMid = withPlan(S38, (p) => ({
+    const noBackground = withPlan(S38, (p) => ({
       ...p,
-      color_plan: p.color_plan.map((c) => (c.layer === "midground" ? { ...c, layer: "background" as const } : c)),
+      color_plan: p.color_plan.map((c) => (c.layer === "background" ? { ...c, layer: "foreground" as const } : c)),
     }));
-    expect(reasonsOf(S38, noMid)).toEqual(expect.arrayContaining(["V3 配色计划里 midground 层没有颜色"]));
+    expect(reasonsOf(S38, noBackground)).toEqual(expect.arrayContaining(["V3 配色计划里 background 层没有颜色"]));
   });
 
   test("V4 at most max(1, ⌊P/4⌋) accent colors", () => {
@@ -206,7 +205,7 @@ describe("V7", () => {
     const changed: ScenePlan = {
       ...plan,
       layers: { ...plan.layers, foreground: [{ ...first, look: " " }] },
-      accents: ["x".repeat(300), "灯光", "a sign with text and faces"],
+      accents: ["x".repeat(300), "灯光"],
     };
     expect(reasonsOf(S38, changed)).toEqual([
       `V7 物体「${first.name}」的 look 是空的`,
@@ -278,7 +277,7 @@ describe("assembly", () => {
       expect(prompt).toContain(
         input.composition === "SUBJECT"
           ? "at least 3x3 blocks each"
-          : "clumps of 2-3 related flat colors, at least 2x2 blocks",
+          : "clumps of 2-3 related flat colors at least 2x2 blocks",
       );
       expect(prompt).toContain(`Scene: ${plan.scene_prompt}`);
       for (const o of Object.values(plan.layers).flatMap((objects) => objects ?? []))
@@ -297,7 +296,10 @@ describe("assembly", () => {
       const input = inputOf(size.key);
       const plan = { ...validPlan(input), scene_prompt: "a quiet winter village at dusk" };
       const lines = assemble(input, plan).split("\n");
-      const theme = `Theme, which must stay the recognizable main subject: ${THEME.subject_en}.`;
+      const theme =
+        input.composition === "SUBJECT"
+          ? `Draw only the character of this theme, alone, as a simple icon without its prop, place or action: ${THEME.subject_en}.`
+          : `Theme, which must stay the recognizable main subject: ${THEME.subject_en}.`;
       expect(lines).toContain(theme);
       expect(lines.indexOf(theme)).toBeLessThan(lines.findIndex((l) => l.startsWith("Scene: ")));
     }
@@ -354,7 +356,7 @@ describe("assembly", () => {
       layers: Object.fromEntries(
         Object.entries(p.layers).map(([layer, objs]) => [
           layer,
-          (objs ?? []).map((o, i) => ({ ...o, name: `${layer}-${i}-${"n".repeat(200)}` })),
+          (objs ?? []).map((o, i) => ({ ...o, name: `${layer}-${i}`, look: "l".repeat(1_500) })),
         ]),
       ),
     }));
