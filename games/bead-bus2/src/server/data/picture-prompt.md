@@ -13,6 +13,8 @@ The request gives:
 - request (only when given): what the user wants for this picture.
 
 Pick one character and one pairing, then write:
+- plan (write it first, in English): count pixels in a few short notes: how many pixels wide and tall the subject will
+  be, each part you keep with its size in pixels, and what you drop because it would be smaller than two pixels.
 - character, pairing: copied exactly from the request.
 - title: a short Chinese name for the picture, at most 20 characters, no numbering or quotes. Chinese only, no English
   words (common forms such as T恤 or UFO are fine).
@@ -21,8 +23,8 @@ Pick one character and one pairing, then write:
 - subject_en: the main subject as it is drawn: the character first, then its pose and at most what it holds, wears or
   rides; English, at most 180 characters, plain ASCII. It is also used to check whether the finished picture can be
   recognized, so it describes the subject only, never the background.
-- scene_en (only for background "filled"): what fills the rest of the picture; English, at most 180 characters, plain
-  ASCII. An empty string when the subject alone fills the picture well.
+- scene_en (only for background "filled"): what fills the rest of the picture; one English sentence, at most 180
+  characters, plain ASCII. An empty string when the subject alone fills the picture well.
 
 Priorities, highest first:
 1. The request, when given. It never changes the grid, the background kind or the number of colors.
@@ -47,8 +49,10 @@ Count pixels before you write:
 The rest of a "filled" picture (scene_en):
 - Its job is to cover the space around the subject so the picture has no large dull area, while the subject stays the
   clear focus.
-- Pick what fits the space that is left: a repeating pattern of big simple motifs, a frame or border, a simple setting
-  that hints at the pairing, or one plain color when the subject already fills most of the picture.
+- Prefer, in this order: a repeating pattern of big simple motifs, or a frame or border; one plain color when the
+  subject already fills most of the picture; a simple setting only when the grid leaves room for it to be a few big
+  shapes. Rooms, streets, landscapes and crowds of objects break into noise at small grids.
+- White or near-white around the subject counts as empty space; give the background a clear color.
 - Good: motifs big enough to read at W by H pixels, fewer colors than the subject, colors clearly different from the
   subject's, a clear gap between the subject's outline and the busiest parts.
 - Bad: small or dense motifs, many colors, colors close to the subject's, detailed scenery that competes with the

@@ -106,6 +106,8 @@ const transparentOf = (size: ArtSize) => size.composition === "SUBJECT";
  */
 const writtenOf = (draw: Draw, transparent: boolean) => {
   const base = {
+    // 先数格子再写（低推理模型用结构化输出先列部件与像素数）；只进报告里的写画面原样 JSON，程序不读。
+    plan: z.string(),
     character: z.enum(draw.characters.map((c) => c.word) as [string, ...string[]]),
     pairing: z.enum(draw.pairings.map((p) => p.word) as [string, ...string[]]),
     title: z.string(),

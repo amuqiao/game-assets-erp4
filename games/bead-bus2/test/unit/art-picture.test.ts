@@ -47,6 +47,7 @@ const DRAW: Draw = {
   ],
 };
 const WRITTEN = {
+  plan: "subject 30x40; head 14x12; tray 10x4",
   character: "phoenix",
   pairing: "bakery",
   title: "凤凰烤面包",

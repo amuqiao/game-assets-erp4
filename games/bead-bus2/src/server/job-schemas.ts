@@ -63,8 +63,11 @@ export const STORY_MAX = 100;
  * `images.match` 的 200 字符。
  */
 export const SUBJECT_MAX = 180;
-/** 铺满时主体以外部分的英文描述长度上限：只防写成一大段。 */
-export const SCENE_MAX = 180;
+/**
+ * 铺满时主体以外部分的英文描述长度上限：只防写成一大段。模板要求一句话、至多 180 字符；模型数不准字符（RS-20 第 1 轮
+ * 3/15 超到 193–202），这里留余量，不因多几个字符就让整张画失败。
+ */
+export const SCENE_MAX = 300;
 /** 补充要求的长度上限（字符）：只防写成一大段。 */
 export const BRIEF_MAX = 200;
 /** 角色与搭配原文的长度上限。 */

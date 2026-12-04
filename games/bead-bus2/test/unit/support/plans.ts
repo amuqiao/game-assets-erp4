@@ -25,6 +25,7 @@ export function writtenPictureFor(params: { readonly messages?: unknown }) {
   const character = message.characters[0]?.character ?? "";
   const pairing = message.pairings[0]?.pairing ?? "";
   return {
+    plan: "subject 12x14; head 6x5; eyes 1x1",
     character,
     pairing,
     title: "茶壶小船",
