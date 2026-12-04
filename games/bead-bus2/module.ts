@@ -76,13 +76,6 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     retryable: true,
   },
   {
-    code: "BEAD_BUS2_READABILITY_FAILED",
-    status: null,
-    title: "可读性没测成",
-    hint: "看详情里图文匹配子任务的失败码；模型不可用时先运行 ./run.sh models，再重试（不会重新买图）",
-    retryable: true,
-  },
-  {
     code: "BEAD_BUS2_PROMPT_INVALID",
     status: null,
     title: "扩写两轮都不合格",
@@ -286,7 +279,7 @@ export const artwork = defineProduct({
       required: false,
       source: "MEASURED",
       description:
-        "生成时开了「测可读性」才有：本机图文匹配模型在通用干扰题材里把真题材排第 1 为认得出，否则存疑（只记录）",
+        "评审读数（默认评审，没测成或重选画作时为空）：本机图文匹配模型在通用干扰题材里把真题材排第 1 为认得出，否则存疑；只记录，不参与准入与挑选",
     },
     integer("beads", "珠子数", 1, ART_CELLS_MAX),
     integer("accent_colors", "点缀色数", 0, PALETTE_SIZE),
@@ -564,7 +557,6 @@ export const artGenerate = defineJob({
     "BEAD_BUS2_PROMPT_INVALID",
     "BEAD_BUS2_NO_CANDIDATE",
     "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-    "BEAD_BUS2_READABILITY_FAILED",
   ],
   params: ArtGenerateParams,
   steps: [

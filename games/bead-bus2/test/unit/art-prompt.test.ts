@@ -244,6 +244,17 @@ describe("assembly", () => {
     },
   );
 
+  test("the theme goes verbatim into the final prompt (v6), even when the expansion's scene never names it", () => {
+    for (const size of ART_SIZES) {
+      const input = inputOf(size.key);
+      const plan = { ...validPlan(input), scene_prompt: "a quiet winter village at dusk" };
+      const lines = assemble(input, plan).split("\n");
+      const theme = `Theme, which must stay the recognizable main subject: ${THEME.subject_en}.`;
+      expect(lines).toContain(theme);
+      expect(lines.indexOf(theme)).toBeLessThan(lines.findIndex((l) => l.startsWith("Scene: ")));
+    }
+  });
+
   test("detail budget (RS-16): the accents cap follows the size, never above the largest size's; scenes ask for one main subject readable at the grid size", () => {
     for (const size of ART_SIZES) {
       const input = inputOf(size.key);
@@ -362,7 +373,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
   const run = (children: Record<string, ChildOutcome>, evidences = [evidence("ev-1", snowman())]) =>
     runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
+      { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast", readability: false },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children },
     );
 
@@ -430,7 +441,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
+        { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast", readability: false },
         {
           inputs: { theme: [themeInput()] },
           children: async (child) => {
@@ -452,7 +463,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
       await expect(
         runOrchestrated(
           artGenerate,
-          { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" },
+          { size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast", readability: false },
           {
             inputs: { theme: [themeInput()] },
             children: async (child) => {
@@ -472,7 +483,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s38x52", candidates: 1, prompt_strategy: "llm_layered_contrast" },
+        { size: "s38x52", candidates: 1, prompt_strategy: "llm_layered_contrast", readability: false },
         {
           inputs: { theme: [themeInput()] },
           evidence: [evidence("ev-1", snowman())],
@@ -493,7 +504,7 @@ describe("art_generate (two steps: llm_art_director, the default)", () => {
   const run = (children: Record<string, ChildOutcome>, params: Record<string, unknown> = {}) =>
     runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 1, ...params },
+      { size: "s17x18", candidates: 1, ...params, readability: false },
       { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", snowman())], children },
     );
 
@@ -529,7 +540,7 @@ describe("art_generate (two steps: llm_art_director, the default)", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 1 },
+        { size: "s17x18", candidates: 1, readability: false },
         {
           inputs: { theme: [themeInput()] },
           children: async (child) => {

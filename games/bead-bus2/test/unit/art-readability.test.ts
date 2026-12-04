@@ -1,5 +1,5 @@
-// 画作可读性（B2-0005 §3.12，RS-16）：标签（真题材在前、干扰项不撞主题）、名次、挑选时认得出优先、属性与报告的
-// 「可读性（只记录）」行；存疑不拦截；匹配失败按可否重试分开（可重试 → BEAD_BUS2_READABILITY_FAILED，不可重试 → 抛错）。
+// 评审 · 可读性（B2-0005 §3.12，RS-16）：标签（真题材在前、干扰项不撞主题）、名次、属性与报告的「可读性（评审，只记录）」
+// 行；评审与生图解耦：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性都一样；没测成记为「未测」。
 
 import { readFileSync } from "node:fs";
 import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
@@ -8,8 +8,6 @@ import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
 import {
   artSizeByKey,
-  assessImage,
-  chooseCandidate,
   DISTRACTORS,
   LABEL_PREFIX,
   planInput,
@@ -79,6 +77,7 @@ describe("labels and readings", () => {
 
   test("rank = 1 + labels scored above the truth (ties do not count); a wrong length is a platform breach", () => {
     expect(readingOf({ model: "m", probabilities: [0.4, 0.4, 0.2] }, 3)).toEqual({
+      status: "MEASURED",
       rank: 1,
       probability: 0.4,
       labels: 3,
@@ -87,64 +86,87 @@ describe("labels and readings", () => {
     expect(readingOf({ model: "m", probabilities: [0.2, 0.5, 0.3] }, 3).rank).toBe(3);
     expect(() => readingOf({ model: "m", probabilities: [1] }, 3)).toThrow(/1 probabilities for 3 labels/);
   });
-
-  test("picking prefers a readable candidate over more colors; without readings the old order holds", () => {
-    const a = [assessImage(strawberry(), artSizeByKey(SIZE)), assessImage(snowman(), artSizeByKey(SIZE))];
-    expect(chooseCandidate(a)).toBe(1);
-    expect(chooseCandidate(a, [true, false])).toBe(0);
-    expect(chooseCandidate(a, [true, true])).toBe(1);
-  });
 });
 
-describe("art_generate with readability", () => {
-  test("one optional images.match per admitted candidate with its grid PNG; the readable one is kept and recorded", async () => {
+const failed = (code: string, retryable: boolean): ChildOutcome => ({ state: "FAILED", job_id: "m", code, retryable });
+
+describe("art_generate reviews readability", () => {
+  test("one optional images.match per admitted candidate with its grid PNG, labels from the theme; readings recorded", async () => {
     const { output, submitted } = await run({ readability_1: matched(1), readability_2: matched(3) }, 2);
     const matches = submitted.filter((c) => c.type === "images.match");
     expect(matches.map((c) => [c.callKey, c.required])).toEqual([
       ["readability_1", false],
       ["readability_2", false],
     ]);
-    const first = matches[0]?.params as { labels: string[]; image: string } | undefined;
-    expect(first?.labels).toEqual(readabilityLabels("a snowman"));
+    const second = matches[1]?.params as { labels: string[]; image: string } | undefined;
+    expect(second?.labels).toEqual(readabilityLabels("a snowman"));
     const [item] = output.items;
-    // 草莓 3 色、雪人 4 色：不测可读性时选雪人；草莓认得出、雪人存疑，所以选草莓，原件就是送去匹配的那张网格 PNG。
-    expect(item?.attributes).toMatchObject({ colors: 3, readable: "READABLE" });
-    expect(Buffer.from(item?.content?.bytes ?? []).toString("base64")).toBe(first?.image);
+    // 草莓 3 色、雪人 4 色：按颜色数选雪人；雪人存疑也照选（评审不参与挑选），原件就是送去匹配的那张网格 PNG。
+    expect(item?.attributes).toMatchObject({ colors: 4, readable: "DOUBTFUL" });
+    expect(Buffer.from(item?.content?.bytes ?? []).toString("base64")).toBe(second?.image);
     const report = reportOf(item?.report?.bytes);
     const conclusion = report.blocks[0] as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
     expect(conclusion.blocks[0]).toMatchObject({
       kind: "TABLE",
       rows: expect.arrayContaining([
         expect.objectContaining({
-          metric: "可读性（只记录）",
-          verdict: "认得出",
-          actual: expect.stringMatching(/^第 1 \/ 24 名，概率 30%/),
+          metric: "可读性（评审，只记录）",
+          verdict: "存疑",
+          actual: expect.stringMatching(/^第 3 \/ 24 名，概率 30%/),
         }),
       ]),
     });
-    expect(JSON.stringify(report.blocks.at(-1))).toContain("存疑（第 3 / 24 名");
+    const pick = JSON.stringify(report.blocks.at(-1));
+    expect(pick).toContain("认得出（第 1 / 24 名");
+    expect(pick).toContain("不参与挑选");
   });
 
-  test("a doubtful single candidate is kept and marked, not failed", async () => {
-    const { output } = await run({ readability_1: matched(2) }, 1);
-    expect(output.items[0]?.attributes).toMatchObject({ readable: "DOUBTFUL" });
+  test("decoupled: off, any readings, or failed matches leave the chosen artwork and its other attributes unchanged", async () => {
+    const outcomes = [
+      await run({}, 2, false),
+      await run({ readability_1: matched(1), readability_2: matched(3) }, 2),
+      await run({ readability_1: matched(3), readability_2: matched(1) }, 2),
+      await run(
+        {
+          readability_1: failed("IMAGE_MATCHER_UNAVAILABLE", true),
+          readability_2: failed("IMAGE_MATCH_INPUT_INVALID", false),
+        },
+        2,
+      ),
+    ];
+    const artworkOf = ({ output }: (typeof outcomes)[number]) => {
+      const item = output.items[0];
+      const { readable: _readable, ...attributes } = item?.attributes ?? {};
+      return { bytes: Buffer.from(item?.content?.bytes ?? []).toString("base64"), attributes };
+    };
+    const [off, ...on] = outcomes.map(artworkOf);
+    for (const other of on) expect(other).toEqual(off);
+    expect(outcomes.map(({ output }) => output.items[0]?.attributes.readable)).toEqual([
+      undefined,
+      "DOUBTFUL",
+      "READABLE",
+      undefined,
+    ]);
   });
 
-  test("off by default: no match children and no readable attribute", async () => {
+  test("a failed match is recorded as unmeasured with its reason; the artwork is still produced", async () => {
+    const { output } = await run({ readability_1: failed("IMAGE_MATCHER_UNAVAILABLE", true) }, 1);
+    const [item] = output.items;
+    expect(item?.attributes).not.toHaveProperty("readable");
+    const conclusion = reportOf(item?.report?.bytes).blocks[0] as Extract<
+      ReportDocument["blocks"][number],
+      { kind: "SECTION" }
+    >;
+    expect(conclusion.blocks[0]).toMatchObject({
+      rows: expect.arrayContaining([
+        expect.objectContaining({ verdict: "未测", actual: expect.stringContaining("./run.sh models") }),
+      ]),
+    });
+  });
+
+  test("switched off it submits no match and records nothing", async () => {
     const { output, submitted } = await run({}, 1, false);
     expect(submitted.some((c) => c.type === "images.match")).toBe(false);
     expect(output.items[0]?.attributes).not.toHaveProperty("readable");
-  });
-
-  test("a retryable match failure → BEAD_BUS2_READABILITY_FAILED; a non-retryable one is the game's bug", async () => {
-    await expect(
-      run({ readability_1: { state: "FAILED", job_id: "m", code: "IMAGE_MATCHER_UNAVAILABLE", retryable: true } }, 1),
-    ).rejects.toMatchObject({
-      code: "BEAD_BUS2_READABILITY_FAILED",
-      detail: "readability_1 IMAGE_MATCHER_UNAVAILABLE",
-    });
-    await expect(
-      run({ readability_1: { state: "FAILED", job_id: "m", code: "IMAGE_MATCH_INPUT_INVALID", retryable: false } }, 1),
-    ).rejects.toThrow(/not retryable: the game built a bad input/);
   });
 });

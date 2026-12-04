@@ -123,7 +123,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, candidates, prompt_strategy: "llm_layered_contrast" },
+      { size, candidates, prompt_strategy: "llm_layered_contrast", readability: false },
       { inputs: { theme: [themeInput()] }, evidence: evidences, children: { ...expanded(size), ...outcomes } },
     );
 
@@ -322,7 +322,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     await expect(
       runOrchestrated(
         artGenerate,
-        { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast" },
+        { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast", readability: false },
         {
           inputs: { theme: [themeInput()] },
           children: {
@@ -357,7 +357,7 @@ describe("art_select: pick again from bought evidence", () => {
     );
     const generated = await runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast" },
+      { size: "s17x18", candidates: 2, prompt_strategy: "llm_layered_contrast", readability: false },
       {
         inputs: { theme: [themeInput()] },
         evidence: evidences,

@@ -203,28 +203,17 @@ export function assessPixels(image: RgbaImage, size: ArtSize): Assessment {
 const colorsOf = (grid: Grid) => new Set(grid.rows.join("").replaceAll(".", "")).size;
 
 /**
- * 挑选（B2-0005 §3、§3.12）：准入通过的候选里「（开了可读性时）认得出 → 颜色数多（可合并的余地大）→ 保真分高 → 序号小」
- * 的一张；都不通过时为 null。`preferred` 与候选同序，没测可读性时全为 false（不影响原规则）。
+ * 挑选（B2-0005 §3）：准入通过的候选里「颜色数多（可合并的余地大）→ 保真分高 → 序号小」的一张；都不通过时为 null。
+ * 评审读数（如可读性）不参与挑选（§3.12）。
  */
-export function chooseCandidate(assessments: readonly Assessment[], preferred: readonly boolean[] = []): number | null {
-  let best: { index: number; preferred: boolean; colors: number; fidelity: number } | null = null;
+export function chooseCandidate(assessments: readonly Assessment[]): number | null {
+  let best: { index: number; colors: number; fidelity: number } | null = null;
   assessments.forEach((a, index) => {
     if (a.problems.length > 0 || a.chosen === null) return;
-    const mine = {
-      index,
-      preferred: preferred[index] === true,
-      colors: colorsOf(a.chosen.grid),
-      fidelity: a.chosen.fidelity,
-    };
-    const b = best as typeof mine | null;
-    const better =
-      b === null ||
-      (mine.preferred !== b.preferred
-        ? mine.preferred
-        : mine.colors !== b.colors
-          ? mine.colors > b.colors
-          : mine.fidelity > b.fidelity);
-    if (better) best = mine;
+    const colors = colorsOf(a.chosen.grid);
+    const fidelity = a.chosen.fidelity;
+    if (best === null || colors > best.colors || (colors === best.colors && fidelity > best.fidelity))
+      best = { index, colors, fidelity };
   });
   return best === null ? null : (best as { index: number }).index;
 }

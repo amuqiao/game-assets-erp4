@@ -19,7 +19,7 @@ import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 5;
+export const EXPAND_VERSION = 6;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -167,6 +167,12 @@ function frame(input: PromptInput): string {
   ].join("\n");
 }
 
+/**
+ * 主题原样进最终提示词（第 6 版）：扩写只转述主题，跑题时生图模型就看不到主题；这里由代码直接写入，不依赖扩写。
+ */
+export const themeLine = (input: PromptInput): string =>
+  `Theme, which must stay the recognizable main subject: ${input.theme.subject_en.trim()}.`;
+
 /** zod 的解析问题，一条一句。 */
 export const shapeProblems = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) =>
   issues.map((issue) => `结构不合：${issue.path.map(String).join(".") || "(根)"}：${issue.message}`);
@@ -227,6 +233,7 @@ export function assemble(input: PromptInput, plan: ScenePlan): string {
   const blocks = blocksOf(input);
   return [
     frame(input),
+    themeLine(input),
     `Scene: ${plan.scene_prompt}`,
     `Layers, back to front: ${layers}.`,
     ...(accents.length === 0 ? [] : [`Accents, small clusters placed on purpose: ${accents.join("; ")}.`]),

@@ -1,8 +1,9 @@
 // 画作的两个 Job 的执行体（B2-0005 §3.2，R35、R36）。`art_generate`：
 //   step plan_input → [两步策略] 子 Job brief → 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
 //   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
-//   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 →（开了可读性时）每张准入候选一个 `images.match` 子 Job →
-//   挑选 → 落件（1 张时不挑、准入不过即失败）。
+//   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 →（开了可读性时）评审：每张准入候选一个可选的
+//   `images.match` 子 Job，读数只进报告与属性 → 挑选 → 落件（1 张时不挑、准入不过即失败）。评审不参与准入与挑选，
+//   失败记为「未测」：开关开或关、评审成败，选中的候选与原件都一样。
 // 两步策略（`llm_art_director`，默认）在扩写前先有一个构思子 Job `brief`（TEXT）。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
@@ -13,15 +14,6 @@ import { PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
 import type { PromptInput } from "./prompt/input.ts";
 import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./prompt/types.ts";
 import {
-  IMAGES_MATCH,
-  isReadable,
-  MatchResult,
-  readabilityKey,
-  readabilityLabels,
-  readableValue,
-  readingOf,
-} from "./readability.ts";
-import {
   artworkReport,
   type CandidateReport,
   type ExpansionRound,
@@ -30,6 +22,15 @@ import {
   rejectionDetail,
   reportFile,
 } from "./report.ts";
+import {
+  IMAGES_MATCH,
+  MatchResult,
+  type ReadabilityReading,
+  readabilityKey,
+  readabilityLabels,
+  readableValue,
+  readingOf,
+} from "./review/index.ts";
 import { type ArtSize, artSizeByKey } from "./sizes.ts";
 
 /** 平台的文本生成子 Job 类型（ADR-0019 §8–§15）。 */
@@ -99,6 +100,10 @@ async function assessEvidence(
 const withPrompt = (detail: string, prompt: PromptRecord | null) =>
   prompt === null ? detail : `${detail}\n${promptSummary(prompt)}`;
 
+/** 属性 `readable`：测得才写，没测或没测成不写。 */
+const readableAttribute = (reading: ReadabilityReading | null) =>
+  reading?.status === "MEASURED" ? { readable: readableValue(reading) } : {};
+
 /** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
 async function produce(
   ctx: Ctx,
@@ -106,10 +111,7 @@ async function produce(
   candidates: readonly CandidateReport[],
   prompt: PromptRecord | null,
 ): Promise<ProductionOutput> {
-  const chosen = chooseCandidate(
-    candidates.map((c) => c.assessment),
-    candidates.map((c) => c.readability !== null && isReadable(c.readability)),
-  );
+  const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
   if (chosen === null || picked === null)
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
@@ -128,7 +130,7 @@ async function produce(
         text_model: prompt === null ? null : textModelOf(prompt),
         image_model: candidates[chosen]?.model ?? null,
       }),
-      ...(candidates[chosen]?.readability == null ? {} : { readable: readableValue(candidates[chosen].readability) }),
+      ...readableAttribute(candidates[chosen]?.readability ?? null),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
     report: reportFile(artworkReport(size, candidates, chosen, prompt)),
@@ -250,9 +252,8 @@ export async function runArtGenerate(
 }
 
 /**
- * 可读性（B2-0005 §3.12）：准入的候选各提交一个可选的 `images.match` 子 Job（切好的网格 PNG + 标签）。全部可重试的失败
- * → `BEAD_BUS2_READABILITY_FAILED`（可重试，已买的图与成功的匹配都复用）；有不可重试的失败（本游戏构造的输入不合法）
- * 是本游戏的缺陷，直接抛错。
+ * 评审 · 可读性（B2-0005 §3.12）：准入的候选各提交一个可选的 `images.match` 子 Job（切好的网格 PNG + 标签）。子 Job
+ * 失败（如本机没有模型）记为「未测」并写明失败码，不让生图失败：评审只产出读数。
  */
 async function measureReadability(
   ctx: Orchestration,
@@ -270,17 +271,17 @@ async function measureReadability(
     await ctx.submitChild(key, IMAGES_MATCH, { image, labels }, { required: false });
   }
   const { children } = await ctx.awaitChildren(admitted.map(({ key }) => key));
-  const failures: string[] = [];
-  const readings = new Map<string, CandidateReport["readability"]>();
+  const readings = new Map<string, ReadabilityReading>();
   for (const { key } of admitted) {
     const child = children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
-    if (child.state === "SUCCEEDED") readings.set(key, readingOf(MatchResult.parse(child.result), labels.length));
-    else if (!child.retryable)
-      throw new Error(`${key} failed with ${child.code}, not retryable: the game built a bad input`);
-    else failures.push(`${key} ${child.code}`);
+    readings.set(
+      key,
+      child.state === "SUCCEEDED"
+        ? readingOf(MatchResult.parse(child.result), labels.length)
+        : { status: "UNMEASURED", reason: child.code },
+    );
   }
-  if (failures.length > 0) ctx.fail("BEAD_BUS2_READABILITY_FAILED", failures.join("；"));
   return measured.map(({ c, key }) => ({ ...c, readability: readings.get(key) ?? null }));
 }
 

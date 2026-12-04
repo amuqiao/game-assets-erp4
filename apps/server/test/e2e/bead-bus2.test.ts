@@ -84,7 +84,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   const recorded = await produce(preset.job_type, preset.params, "e2e-b2-theme");
   const theme = recorded.result.items[0].item_id as string;
 
-  // 17×18 画作：默认买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
+  // 17×18 画作：买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
   const artworks: string[] = [];
   for (const [candidates, keys] of [
     [2, ["candidate_1", "candidate_2"]],
@@ -102,11 +102,24 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
       `/jobs?parent_job_id=${art.id}&visibility=PUBLIC&visibility=INTERNAL&page_size=50`,
     );
     expect(children.status, JSON.stringify(children.body)).toBe(200);
-    expect((children.body.items as Json[]).map((c) => [c.type, c.call_key, c.state]).sort()).toEqual([
+    // 可读性评审（默认开）每张准入候选一个 images.match；成败取决于本机是否有模型，不影响出图（B2-0005 §3.12）。
+    const kids = children.body.items as Json[];
+    expect(
+      kids
+        .filter((c) => c.type !== "images.match")
+        .map((c) => [c.type, c.call_key, c.state])
+        .sort(),
+    ).toEqual([
       ...keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
       ["texts.generate", "brief", "SUCCEEDED"],
       ["texts.generate", "expand_1", "SUCCEEDED"],
     ]);
+    expect(
+      kids
+        .filter((c) => c.type === "images.match")
+        .map((c) => c.call_key)
+        .sort(),
+    ).toEqual(keys.map((_, i) => `readability_${i + 1}`));
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({

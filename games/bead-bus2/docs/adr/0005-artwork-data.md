@@ -83,13 +83,13 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 ├─ …
 ├─ 子 Job candidate_<n>    images.generate      （n = candidates，1–4，并发购买）
 ├─ step  assess            每张走 §4 管线
-├─ 子 Job readability_<i>  images.match（仅 `readability = true`：每张准入的候选一个，免费，§3.12）
-├─ step  pick              按「（开了可读性时）认得出 → 颜色数多 → 保真分高 → 序号小」挑一张（n = 1 时只判达标）
+├─ 子 Job readability_<i>  评审：images.match（`readability = true` 时每张准入的候选一个，可选子，免费；读数只进报告与属性，§3.12）
+├─ step  pick              按「颜色数多 → 保真分高 → 序号小」挑一张（n = 1 时只判达标；不看评审读数）
 └─ 落件                    画作件：原件 + 属性（含 prompt_strategy / prompt_version）+ 报告（含扩写与最终提示词）
 ```
 
 - 用语沿用 [B2-0010](0010-production-orchestration.md) §1：**run** = ORCHESTRATED 根；**exec** = LEAF 子 Job；**step** = run 内的检查点。
-- 参数：`theme`、`size`（预设，决定构图、物体数表与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举，见 §3.3 的表，默认 `llm_art_director`；Job 参数，调优时可在同一开发库并排跑多种策略）、`readability`（是否测可读性，默认关，§3.12）。`art_select` 的证据上限随 `candidates` 为 4 张。
+- 参数：`theme`、`size`（预设，决定构图、物体数表与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举，见 §3.3 的表，默认 `llm_art_director`；Job 参数，调优时可在同一开发库并排跑多种策略）、`readability`（是否评审可读性，默认开，§3.12）。`art_select` 的证据上限随 `candidates` 为 4 张。
 - 一次扩写供全部候选共用：候选之间只比生图结果，提示词相同才可比；想要多样性就多提交几个 `art_generate`。
 - 「买 2 挑 1」是设置项：`candidates = 1` 时不挑，只看这一张是否达标，准入不过即失败（R36，用户原话「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」）。准入通过的候选按「颜色数多（可合并的余地大）→ 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
 - 重跑：已成功的子 Job 复用；`expand_*` 成功后不再扩写，`candidate_*` 成功后不重买（ADR-0015、ADR-0019）。`texts.generate` 没有「只买一次」台账（ADR-0019 §13）：扩写子 Job 自身崩溃恢复或被人工重试时会**重新请求**，结果可能与上次不同；一旦成功，其结果作为子 Job 结果被复用，后续步骤只读这份结果。
@@ -247,6 +247,7 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 ```text
 {frame}                  ← 构图：格数、块数（铺满取格数一半；单主体 9×9、品红纯色背景、四周留边）、铺满无边框
 The main subject is one large shape with a bold, distinctive silhouette that reads at a glance at {W}x{H} beads.   ← 只有铺满场景写（RS-16）
+Theme, which must stay the recognizable main subject: {subject_en}.   ← 第 6 版起，主题原文由代码写入
 Scene: {scene_prompt}
 Layers, back to front: background: {name} ({position}, {size}, overlapping {overlaps}: {look}), …; midground: …; foreground: ….
 Accents, small clusters placed on purpose: {accent}; ….          ← 没有点缀时整行不写
@@ -257,7 +258,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 - 单主体（17×18）的硬约束句仍是「Bold, clearly separated flat color blocks, at least 3x3 blocks each, …」，颜色句写 `… distinct colors for the subject (the background stays plain magenta), …`。
 - 颜色句在全文里**第一次**出现「N colors」且 N = P：假供应商 `fake-multi` 按它画 N 色（ADR-0019 §2）。
-- 主题原文不进最终提示词（由 `scene_prompt` 承担），避免与计划的层与物体重复或矛盾。
+- 主题原文由代码原样写进最终提示词（第 6 版，2026-12-04）。此前由 `scene_prompt` 转述、不写原文（为免与计划重复或矛盾），但转述跑题时生图模型就看不到主题，校验也查不出来（只查结构、颜色数与物体数）；主题是画作的「标准答案」，所以改由代码直接写入，不依赖扩写。与计划重复的代价小于丢主题。效果待付费实测（Q5-4）。
 - 拼装与扩写分开：硬约束（颜色数、块大小、禁画项）总由游戏代码写进提示词，不依赖模型是否照抄。
 - 超过 3 800 字符（`images.generate` 收 4 000）时作为不合格原因进修正轮，不截断（截断会丢硬约束句）。
 
@@ -340,21 +341,24 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 - 重跑复用已成功的扩写与生图是引擎的行为（引擎测试覆盖）；本游戏只测扩写失败后人工重试只重新扩写、只买一次图。
 
-#### 3.12 可读性（按需，RS-16）
+#### 3.12 评审 · 可读性（RS-16）
 
-用户 2026-12-04 采纳 RS-16 的方案 B、C：「D+B 都做」，低分「只记录并标黄」，模型放平台子 Job `images.match`（ADR-0019 §16）。用户已知 CLIP 模型卡的使用范围建议，确认「继续做 B」。
+用户 2026-12-04 采纳 RS-16 的方案 B：「D+B 都做」，低分「只记录并标黄」，模型放平台子 Job `images.match`（ADR-0019 §16），并确认「继续做 B」（已知 CLIP 模型卡的使用范围建议）。同日用户要求可读性「作为调优和优化，或者评审模块……而不是成为准入卡点」，据此定位为**评审**：只产出读数供调优汇总，不参与准入与挑选，评审有无与成败都不改变出图。
 
 | 项 | 做法 |
 | --- | --- |
-| 开关 | `art_generate` 的参数 `readability`，默认 `false`。理由：要先运行 `./run.sh models` 下载约 154 MB 模型；用户抽查校准之前，它只是参考读数 |
-| 测什么 | 准入通过的每张候选，取切好的网格 PNG（一格一像素，与原件同字节），各提交一个 `images.match`，`required: false`。标签：「`pixel art of ` + 主题 `subject_en`」，加 `src/server/art/readability.ts` 的 23 条通用干扰题材（同样的前缀）。与主题描述共有 4 个字母以上实词的干扰项先去掉，保证标签不重复、干扰项不撞主题 |
+| 分层 | 平台 `images.match` 只给「图与各条文字的匹配概率」（通用、不含判定）；评什么、怎么判归本游戏 `src/server/art/review/`；生图管线（`image.ts`、`merge.ts`、`admission.ts`、`pipeline.ts`、`prompt/`）不引用 `review/`，只有编排 `jobs.ts` 与报告 `report.ts` 引用 |
+| 开关 | `art_generate` 的参数 `readability`，默认开：评审不改变出图、免费，默认开才能自然积累调优数据；本机没有模型时记为「未测」 |
+| 测什么 | 准入通过的每张候选，取切好的网格 PNG（一格一像素，与原件同字节），各提交一个 `images.match`，`required: false` |
+| 标签 | 「`pixel art of ` + 主题 `subject_en`」，加 `review/readability.ts` 的 23 条通用干扰题材（同样的前缀）；与主题描述共有 4 个字母以上实词的干扰项先去掉，保证标签不重复、干扰项不撞主题。标签只取自主题，不取自最终提示词或扩写：主题是标准答案，尺子不随被测的提示词策略变化；由扩写给标签会在扩写跑题时跟着跑题（自己出题考自己），提示词又超过 CLIP 的 77 token 上限 |
 | 读数 | 名次 = 1 + 概率高于真题材标签的标签数。名次 1 为「认得出」，否则为「存疑」 |
-| 挑选 | 开关打开时，准入的候选先比「认得出」，再按原规则（颜色数多 → 保真分高 → 序号小）；只有 1 张时不挑 |
-| 不拦截 | 「存疑」不让 Job 失败，也不改变准入结果。结论表加一行「可读性（只记录）」，判定写「认得出」或「存疑」，这就是「标黄」 |
-| 属性 | `readable`：枚举 `READABLE` / `DOUBTFUL`（认得出 / 存疑），只在开关打开时有。概率与名次只写进报告，不做成属性，因为 CLIP 的绝对分数在不同主题之间不可比（RS-16 §2、§7） |
-| 失败 | 有 `images.match` 失败且全部可重试（如 `IMAGE_MATCHER_UNAVAILABLE`）时，以 `BEAD_BUS2_READABILITY_FAILED` 结束（可重试；已买的图与已成功的匹配都复用）。有不可重试的失败（`IMAGE_MATCH_INPUT_INVALID`：本游戏构造的输入不合法）时，视为本游戏的缺陷，直接抛错，不包装成业务失败码。开关打开就必须有读数，不静默跳过 |
-| 凭证据重选 | `art_select` 是 LEAF，不能提交子 Job，所以不测可读性，重选出的画作没有 `readable` 属性 |
-| 依据与局限 | RS-16 §7：固定干扰清单下 top-1 比例为 24×28 0.58、30×32 0.74、38×52 0.87，17×18 单主体 12 张 0.92。与 27 主题封闭集相比，24×28、38×52 偏严 0.08–0.11。所以只记录、不拦截；约 50 张后经用户抽查再定是否用作门槛 |
+| 不参与挑选与准入 | 挑选只按「颜色数多 → 保真分高 → 序号小」（§3.2）；「存疑」不让 Job 失败。测试固定：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性逐字节相同 |
+| 记录 | 结论表加一行「可读性（评审，只记录）」，判定为「认得出」「存疑」（标黄）或「未测」；⑦ 挑选表加可读性列 |
+| 属性 | `readable`：枚举 `READABLE` / `DOUBTFUL`（认得出 / 存疑），测得才写。概率与名次只写进报告，不做成属性，因为 CLIP 的绝对分数在不同主题之间不可比（RS-16 §2、§7） |
+| 失败 | `images.match` 失败（如本机没有模型 `IMAGE_MATCHER_UNAVAILABLE`，或输入不合法 `IMAGE_MATCH_INPUT_INVALID`）记为「未测」，报告写明失败码与说明，画作照常落件。这是有意的、写明原因的降级：评审只产出读数，不能因它让生图失败 |
+| 凭证据重选 | `art_select` 是 LEAF，不能提交子 Job，所以不评审，重选出的画作没有 `readable` 属性 |
+| 依据与局限 | RS-16 §7：固定干扰清单下 top-1 比例为 24×28 0.58、30×32 0.74、38×52 0.87，17×18 单主体 12 张 0.92。与 27 主题封闭集相比，24×28、38×52 偏严 0.08–0.11；测不出近似混淆（如雪人画得像幽灵）。读数只作开发期参考 |
+| 调优汇总 | 未做：积累约 50 张画作后，按尺寸、主题、提示词版本汇总「认得出」比例与最难认的画作，用于调提示词与尺寸规则；第二个游戏也要评审时再考虑抽成平台能力 |
 | 改动影响 | 改了干扰清单或前缀后，人工重试旧 Job 时，如果对应的匹配子 Job 已成功，引擎按 `JOB_CHILD_MISMATCH` 拒绝，与扩写子 Job 的行为一致 |
 
 ### 4. 清洗与规范化管线（纯函数，`src/server/art/`）
@@ -416,14 +420,14 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 | 节 | 结果行（`summary`） | 内容 |
 | --- | --- | --- |
-| 结论（常显） | — | 表「尺寸「38×52」（铺满场景） · 准入通过 · 选用候选 N」：§5 准入四项的「验收项 / 要求 / 实际 / 判定」，开了可读性时加一行「可读性（只记录）/ 真题材排第 1 / 第 k 名，概率 p / 认得出或存疑」；一行画面读数（保真分、边界密度、平均色块，只读数不拦截）；一行来源（策略与版本、扩写模型、生图模型） |
+| 结论（常显） | — | 表「尺寸「38×52」（铺满场景） · 准入通过 · 选用候选 N」：§5 准入四项的「验收项 / 要求 / 实际 / 判定」，评审了可读性时加一行「可读性（评审，只记录）/ 真题材排第 1 / 第 k 名，概率 p（或未测的原因）/ 认得出、存疑或未测」；一行画面读数（保真分、边界密度、平均色块，只读数不拦截）；一行来源（策略与版本、扩写模型、生图模型） |
 | ① 构思 | 模型、推理强度、用量；一步扩写写「不构思」 | 美术指导构思原文 |
 | ② 扩写 | 几轮合格、物体数与点缀数、模型 | 各轮表（模型、推理强度、四项 token、校验）；场景计划表（层、物体、位置与大小、压住、画法、颜色）；点缀；场景描述；收起一层：扩写 JSON 原样 |
 | ③ 拼提示词 | 策略与版本、字符数 | 最终提示词全文 |
 | ④ 生图与取景 | 几张、生图模型、取景规则 | 每张候选一行：生图模型、四边主导色、边缘同色比例、（单主体）主体占比与不参与映射的近背景色、取景框、证据 id |
 | ⑤ 切格 | 选用切法与一致率、九种切法的一致率区间、量化后颜色数 | 每张候选一行；收起一层：各切法明细 |
 | ⑥ 合并与点缀 | 合并情况、点缀色种数、保真分 | 每张候选一行合并结论（没超上限写「无需合并」，不出空表）与一行点缀色；有合并时附合并表 |
-| ⑦ 挑选 | 1 张时「只有 1 张候选，不挑」；否则准入几张、选用哪张 | 挑选规则一行与候选表（颜色数、保真分、开了可读性时的名次与概率、结论） |
+| ⑦ 挑选 | 1 张时「只有 1 张候选，不挑」；否则准入几张、选用哪张 | 挑选规则一行（评审了可读性时注明它不参与挑选）与候选表（颜色数、保真分、评审了可读性时的读数、结论） |
 
 - 画作特征（[B2-0006](0006-artwork-features.md) §5）在属性里看，出关报告的「① 准入」再按合并到 N 后的网格解释，画作报告不重复。
 
@@ -448,7 +452,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | 组 | 属性 |
 | --- | --- |
 | 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`text_model`、`image_model`（§3.8） |
-| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable`（可读性：认得出 / 存疑，只在开了可读性时有，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
+| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable`（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
 - ◆ 为关键属性（`key`）：卡片标签行是档位与尺寸、策略两个彩色标签，次行是「颜色数 · 保真分 · 边界密度」；件详情的关键属性条同这五项（平台 ADR-0034 §2）。
@@ -502,6 +506,6 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | # | 问题 | 推荐 | 依据 |
 | --- | --- | --- | --- |
 | Q5-3 | 铺满尺寸「模型画成单主体留白」的判据（四边主导色占边缘 ≥ 90% 且为品红或近白） | 采用（暂定） | 区分场景背景与抠像背景 |
-| Q5-4 | 每层物体数与点缀条数表（§3.4.1）与 V4 点缀上限 | 按暂定值先跑第一轮，用 RS-05 读数再调；第 5 版按 RS-16 收紧小格 | 第 5 版尚未实测（下次付费生图时与第 4 版对照 24×28、30×32 的可读性） |
+| Q5-4 | 每层物体数与点缀条数表（§3.4.1）与 V4 点缀上限 | 按暂定值先跑第一轮，用 RS-05 读数再调；第 5 版按 RS-16 收紧小格 | 第 5、6 版尚未实测（下次付费生图时与第 4 版对照 24×28、30×32 的可读性；第 6 版另看主题是否不再丢失） |
 | Q5-5 | 调优预算 | 一次授权前 3 轮合计 ≤ 0.6 USD，每轮报告实花（生图取 `cost`，扩写按 `usage` × 参考价手算） | 一轮约 0.15 USD |
 | Q5-6 | §2 估算车数列按现颜色区间重估 | 用现行默认策略的画作重估 | 车数列按旧估算 |

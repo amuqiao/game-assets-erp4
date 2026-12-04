@@ -13,6 +13,13 @@ const theme = themeInput();
 const art = artworkInput("s17x18", "猫");
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
+// 平台子 Job `images.match` 的替身（可读性评审）：真题材（第一条标签）概率最高。
+const match = async (call: ChildCall) => {
+  const labels = (call.params as { labels: string[] }).labels;
+  return {
+    result: { model: "fake-match", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.5 / (labels.length - 1))) },
+  };
+};
 // 平台子 Job `texts.generate` 的替身：构思（TEXT）给一段文字，扩写（JSON）给一份合格计划。
 const texts = async (call: ChildCall) =>
   (call.params.output as { kind: string }).kind === "TEXT"
@@ -27,7 +34,7 @@ describeJobContract(beadBus2Game, [
     params: { theme: theme.item_id, size: "s17x18", candidates: 1 },
     inputs: { theme: [theme] },
     evidence: [evidence("ev-1", snowman())],
-    stubs: { "images.generate": images, "texts.generate": texts },
+    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
     name: "art_select",

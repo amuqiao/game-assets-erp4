@@ -151,7 +151,7 @@ describe("theme → artwork", () => {
   ])(
     "candidates %s: the default strategy briefs and expands once, then one image child per candidate, an admitted 17×18 artwork",
     async (candidates, keys) => {
-      const done = await run("bead_bus2.art_generate", { theme, size: "s17x18", candidates });
+      const done = await run("bead_bus2.art_generate", { theme, size: "s17x18", candidates, readability: false });
       expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
       if (candidates === 2) defaultRoot = done;
       const children = await query<{ type: string; call_key: string; state: string }>(
@@ -273,7 +273,13 @@ describe("prompt expansion (B2-0005 §3.2, §3.7)", () => {
       [rootId],
     );
   const generate = (theme: string) =>
-    run("bead_bus2.art_generate", { theme, size: "s17x18", candidates: 1, prompt_strategy: "llm_layered_contrast" });
+    run("bead_bus2.art_generate", {
+      theme,
+      size: "s17x18",
+      candidates: 1,
+      prompt_strategy: "llm_layered_contrast",
+      readability: false,
+    });
 
   test("the expansion asks with reasoning effort low and no temperature or top_p", async () => {
     const theme = await themeOf("看请求", "a yellow umbrella");

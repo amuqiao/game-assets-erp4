@@ -1,5 +1,7 @@
-// 画作可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 主题
-// `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。只记录、不拦截；概率只进报告。
+// 评审 · 可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 主题
+// `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。评审只产出读数（进报告与属性，供调优
+// 汇总），不参与准入与挑选；子 Job 失败记为「未测」，不让生图失败。标签只取自主题，不取自提示词或扩写：尺子不随被测的
+// 提示词策略变化。
 import { z } from "@erp4/sdk";
 
 /** 平台的图文匹配子 Job 类型（ADR-0019 §16）。 */
@@ -59,11 +61,20 @@ export const MatchResult = z.strictObject({ model: z.string(), probabilities: z.
 
 /** 一张候选的可读性读数：真题材的名次与概率、标签条数、模型。 */
 export interface Readability {
+  readonly status: "MEASURED";
   readonly rank: number;
   readonly probability: number;
   readonly labels: number;
   readonly model: string;
 }
+
+/** 没测成：子 Job 的失败码与说明（如本机没有模型），只进报告。 */
+export interface ReadabilityUnmeasured {
+  readonly status: "UNMEASURED";
+  readonly reason: string;
+}
+
+export type ReadabilityReading = Readability | ReadabilityUnmeasured;
 
 /** 名次 = 1 + 概率高于真题材（第一条）的标签数；名次 1 即「认得出」。 */
 export function readingOf(result: z.output<typeof MatchResult>, labels: number): Readability {
@@ -71,6 +82,7 @@ export function readingOf(result: z.output<typeof MatchResult>, labels: number):
     throw new Error(`images.match returned ${result.probabilities.length} probabilities for ${labels} labels`);
   const truth = result.probabilities[0] as number;
   return {
+    status: "MEASURED",
     rank: 1 + result.probabilities.filter((p) => p > truth).length,
     probability: truth,
     labels,

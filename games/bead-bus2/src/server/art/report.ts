@@ -9,7 +9,7 @@ import { percent, type TableBlock } from "../make/report-format.ts";
 import type { Assessment } from "./pipeline.ts";
 import { LAYERS, type Layer, type ScenePlan } from "./prompt/plan.ts";
 import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./prompt/types.ts";
-import { isReadable, type Readability } from "./readability.ts";
+import { isReadable, type Readability, type ReadabilityReading } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
 
@@ -46,7 +46,8 @@ export interface CandidateReport {
   readonly model: string | null;
   readonly assessment: Assessment;
   /** 可读性读数（B2-0005 §3.12）；没开开关、未准入或凭证据重选时为 null。 */
-  readonly readability: Readability | null;
+  /** 评审读数；没开可读性或未准入为 null。 */
+  readonly readability: ReadabilityReading | null;
 }
 
 type Chosen = NonNullable<Assessment["chosen"]>;
@@ -373,12 +374,19 @@ function mergeStep(size: ArtSize, candidates: readonly CandidateReport[], chosen
 /** 可读性的读数文字：「第 k / n 名，概率 p」。 */
 const readabilityText = (r: Readability) => `第 ${r.rank} / ${r.labels} 名，概率 ${percent(r.probability)}`;
 
-/** 结论表的可读性行：只记录，「存疑」即标黄，不影响准入。 */
-const readabilityRow = (r: Readability) => ({
-  metric: "可读性（只记录）",
+/** 没测成的原因：常见失败码给出中文说明，其余原样写失败码。 */
+const unmeasuredText = (code: string) =>
+  code === "IMAGE_MATCHER_UNAVAILABLE" ? "本机没有图文匹配模型（运行 ./run.sh models）" : `子 Job 失败 ${code}`;
+
+const readabilityVerdict = (r: ReadabilityReading) =>
+  r.status === "UNMEASURED" ? "未测" : isReadable(r) ? "认得出" : "存疑";
+
+/** 结论表的可读性行：评审读数，只记录，「存疑」即标黄；不参与准入与挑选。 */
+const readabilityRow = (r: ReadabilityReading) => ({
+  metric: "可读性（评审，只记录）",
   requirement: "真题材在通用干扰题材里排第 1",
-  actual: `${readabilityText(r)}（${r.model}）`,
-  verdict: isReadable(r) ? "认得出" : "存疑",
+  actual: r.status === "UNMEASURED" ? unmeasuredText(r.reason) : `${readabilityText(r)}（${r.model}）`,
+  verdict: readabilityVerdict(r),
 });
 
 // ─── ⑦ 挑选 ───
@@ -398,7 +406,7 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number): Repor
       kind: "LIST",
       entries: [
         measured
-          ? "准入通过的候选里按「认得出 → 颜色数多 → 保真分高 → 序号小」排第一"
+          ? "准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一；可读性是评审读数，不参与挑选"
           : "准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一",
       ],
     },
@@ -426,7 +434,9 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number): Repor
                 readability:
                   c.readability === null
                     ? "—"
-                    : `${isReadable(c.readability) ? "认得出" : "存疑"}（${readabilityText(c.readability)}）`,
+                    : c.readability.status === "UNMEASURED"
+                      ? `未测（${unmeasuredText(c.readability.reason)}）`
+                      : `${readabilityVerdict(c.readability)}（${readabilityText(c.readability)}）`,
               }
             : {}),
           colors: x === null ? "—" : colorsOf(x),
