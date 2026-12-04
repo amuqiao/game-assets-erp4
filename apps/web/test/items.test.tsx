@@ -316,16 +316,13 @@ test("an item without a report has no report section", async () => {
   expect(await detail.findByText("没有来源：这件不是由其他件做成的")).toBeDefined();
 });
 
-test("buttons follow the item's actions: a refused action is disabled with its reason", async () => {
+test("buttons follow the item's actions: a product without a player shows no 试玩; allowed actions are enabled", async () => {
   renderApp(`/games/card-lab/items?open=%22item%3A${itemId(10)}%22`);
   const detail = await drawer();
-  const play = await detail.findByRole("button", { name: /试玩/ });
-  expect(play.hasAttribute("disabled")).toBe(true);
-  // A disabled button gets no pointer events; its wrapper carries the tooltip.
-  fireEvent.mouseEnter(play.parentElement as HTMLElement);
-  expect(await screen.findByText("产品没有试玩器")).toBeDefined();
   // Allowed by `actions.delete`: enabled.
-  expect(detail.getByRole("button", { name: /删除/ }).hasAttribute("disabled")).toBe(false);
+  expect((await detail.findByRole("button", { name: /删除/ })).hasAttribute("disabled")).toBe(false);
+  // `actions.play` refused with PRODUCT_HAS_NO_PLAYER: the button is not there at all.
+  expect(detail.queryByRole("button", { name: /试玩/ })).toBeNull();
 });
 
 test("the lineage runs upstream to the item; a source opens in the same drawer with a way back", async () => {
@@ -510,7 +507,19 @@ test("a card offers 试玩 by the row's actions.play; playing opens the dialog, 
     http.post(/\/api\/games\/card-lab\/items:search$/, () =>
       HttpResponse.json({
         ...page(
-          CARD_ROWS.map((row, n) => (n === 0 ? { ...row, actions: { ...row.actions, play: { allowed: true } } } : row)),
+          CARD_ROWS.map((row, n) =>
+            n === 0
+              ? { ...row, actions: { ...row.actions, play: { allowed: true } } }
+              : n === 1
+                ? {
+                    ...row,
+                    actions: {
+                      ...row.actions,
+                      play: { allowed: false, reason_code: "ITEM_DELETED", reason: "件已删除" },
+                    },
+                  }
+                : row,
+          ),
         ),
         page_size: 50,
       }),
@@ -523,9 +532,11 @@ test("a card offers 试玩 by the row's actions.play; playing opens the dialog, 
   const router = renderApp('/games/card-lab/items?view="card"');
   const cards = await screen.findByRole("region", { name: "卡片视图" });
   const buttons = await within(cards).findAllByRole("button", { name: /试玩/ });
-  expect(buttons).toHaveLength(3);
-  // 第二张卡的件不能试玩：按钮不可用。
+  // 第三张卡的产品没有试玩器：不显示按钮；第二张因其他原因不能试玩：按钮置灰，悬停看原因。
+  expect(buttons).toHaveLength(2);
   expect(buttons[1]?.hasAttribute("disabled")).toBe(true);
+  fireEvent.mouseEnter(buttons[1]?.parentElement as HTMLElement);
+  expect(await screen.findByText("件已删除")).toBeDefined();
   await waitFor(() => {
     expect(buttons[0]?.hasAttribute("disabled")).toBe(false);
     expect(buttons[0]?.className).not.toContain("loading");

@@ -146,8 +146,8 @@ test("a production Job's outputs follow the result's rank, marking the recommend
   expect(outputs.getByText("推荐")).toBeDefined();
   expect(outputs.getAllByText("达标")).toHaveLength(2);
   expect(outputs.getByText("未达标")).toBeDefined();
-  // Every output has its 试玩 (these items cannot be played: off, the reason on hover).
-  expect(outputs.getAllByRole("button", { name: /试玩/ })).toHaveLength(3);
+  // These outputs' product has no player: no 试玩 buttons.
+  expect(outputs.queryAllByRole("button", { name: /试玩/ })).toHaveLength(0);
   // 引擎步骤显示中文，游戏步骤显示 Job 类型声明的标题（G3 `steps`）；没声明的步骤显示步骤键。
   const process = within(panel.getByRole("region", { name: "过程" }));
   expect(await process.findByText("开始")).toBeDefined();

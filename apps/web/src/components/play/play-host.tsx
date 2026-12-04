@@ -210,6 +210,8 @@ export interface PlayButtonProps {
 export function PlayButton({ item, action, session, size }: PlayButtonProps) {
   const { message } = App.useApp();
   const { player, share } = session;
+  // 产品根本没有试玩器时不显示按钮（永久不可用的动作不占位）；其余不能试玩的原因照常置灰并提示（ADR-0034 §2）。
+  if (!action.allowed && action.reason_code === "PRODUCT_HAS_NO_PLAYER") return null;
   let reason: string | null = null;
   if (!action.allowed) reason = action.reason ?? "当前不能试玩";
   else if (session.playersError !== null) reason = session.playersError;
