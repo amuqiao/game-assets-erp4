@@ -3,7 +3,7 @@
 另算两项只看格子的读数写进 metrics.json：
 - noise：孤点率，非空格里四邻都不同色（或空）的格子占比，越低越干净；
 - top_region：最大同色连通块占非空格的比例（铺满时过大即「大片单调」）。
-用法：python3 sheet.py <轮次目录>（读 <目录>/results.json 与 img/，写 sheet.png 与 metrics.json）。
+用法：python3 sheet.py <轮次目录>（读 <目录>/results.json 与 img/，写 sheet.jpg 与 metrics.json）。
 """
 import json
 import sys
@@ -86,6 +86,6 @@ tw, th = tiles[0].size
 sheet = Image.new("RGB", (cols * (tw + 8), rows * (th + 8)), (235, 235, 235))
 for i, t in enumerate(tiles):
     sheet.paste(t, ((i % cols) * (tw + 8), (i // cols) * (th + 8)))
-sheet.save(ROOT / "sheet.png")
+sheet.save(ROOT / "sheet.jpg", quality=82)
 (ROOT / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print(f"{len(tiles)} tiles → {ROOT / 'sheet.png'}")
+print(f"{len(tiles)} tiles → {ROOT / 'sheet.jpg'}")
