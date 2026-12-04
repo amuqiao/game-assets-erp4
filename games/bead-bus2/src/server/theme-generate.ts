@@ -9,7 +9,7 @@ import type { TextsGenerateRequest } from "./art/prompt/types.ts";
 import { reportFile } from "./art/report.ts";
 import { THEME_TEXT_MAX, THEME_TITLE_MAX, THEME_ZH_MAX, type ThemesGenerateParams } from "./job-schemas.ts";
 import { themeItem } from "./theme.ts";
-import { type DroppedTheme, themeReport } from "./theme-report.ts";
+import { themeReport } from "./theme-report.ts";
 import { THEME_CATEGORIES, THEME_KINDS, type ThemeCategory, type ThemeKind } from "./vocab.ts";
 import { type ThemeWord, VOCAB } from "./vocab-data.ts";
 
@@ -101,6 +101,13 @@ export function themesRequest(draws: readonly ThemeDraw[], bans: readonly string
 const THEME_REASONING = "low";
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 const LATIN = /[A-Za-z]/;
+
+/** 同批被过滤掉的一条：序号（从 0 数）、模型写的名称与原因。 */
+export interface DroppedTheme {
+  readonly index: number;
+  readonly title: string;
+  readonly reasons: readonly string[];
+}
 
 /** 一条留下的主题：它在同批里的序号（从 0 数）与去首尾空白后的文案。 */
 export interface KeptTheme {
@@ -205,13 +212,10 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
     categories: params.categories ?? null,
     kind: params.kind ?? null,
     pool,
-    draws,
     bans,
     version,
     model: result.model,
     reasoning_effort: THEME_REASONING,
-    usage: result.usage,
-    dropped: checked.dropped,
   };
   return {
     items: checked.kept.map(({ index, theme }) => {
@@ -224,7 +228,7 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
         text_model: result.model,
         vocab_version: version,
       });
-      return { ...item, report: reportFile(themeReport(batch, index, theme)) };
+      return { ...item, report: reportFile(themeReport(batch, draw, theme)) };
     }),
   };
 }

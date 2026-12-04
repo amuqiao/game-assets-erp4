@@ -180,7 +180,7 @@ describe("themes_generate", () => {
     });
   });
 
-  test("each generated theme carries a report: its checks, what was drawn from how many words, and how it was written", async () => {
+  test("each generated theme carries a report about itself only: its checks, its draw and scope, the model", async () => {
     const { output } = await runOrchestrated(themesGenerate, { ...DRAW_PARAMS, seed: 5 }, { children: written });
     const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
     const pool = VOCAB.available.filter((w) => w.category === "toy" && w.kind === "object").length;
@@ -192,18 +192,18 @@ describe("themes_generate", () => {
       const [conclusion, draw, write] = JSON.parse(new TextDecoder().decode(bytes)).blocks;
       expect(conclusion.title).toBe("结论");
       expect(conclusion.blocks[0].title).toBe(`灵感词「${draws[i]?.word}」（玩具 · 单物件） · 合格`);
-      expect(conclusion.blocks[0].rows.map((r: { verdict: string }) => r.verdict)).toEqual(Array(4).fill("通过"));
-      expect(draw.summary).toBe(`第 ${i + 1} / 3 条：玩具 → 单物件 → ${draws[i]?.word}（种子 5）`);
+      expect(conclusion.blocks[0].rows.map((r: { verdict: string }) => r.verdict)).toEqual(Array(3).fill("通过"));
+      expect(draw.summary).toBe(`玩具 → 单物件 → ${draws[i]?.word}（种子 5）`);
+      expect(draw.blocks).toHaveLength(1);
       expect(draw.blocks[0].entries).toContain(`范围内可抽 ${pool} 个词（禁用规则下的词已排除）`);
-      expect(draw.blocks[1].rows.map((r: { note: string }) => r.note)).toEqual(
-        [0, 1, 2].map((j) => (j === i ? "本条" : "")),
-      );
-      expect(write.summary).toMatch(/^fake-schema，推理 low，整批一次调用，.*；3 条留 3 条$/);
-      expect(write.blocks).toEqual([]);
+      expect(write.summary).toBe("fake-schema，推理 low，与同批一起一次写成");
+      // 只讲这一件：同批其他件的词不出现在它的报告里。
+      const text = new TextDecoder().decode(bytes);
+      for (const [j, d] of draws.entries()) if (j !== i) expect(text).not.toContain(`「${d.word}」`);
     });
   });
 
-  test("an entry that fails the check is dropped, not rewritten; the others become items and the reports say why", async () => {
+  test("an entry that fails the check is dropped, not rewritten; the others become items", async () => {
     const { output, submitted } = await runOrchestrated(
       themesGenerate,
       { ...DRAW_PARAMS, seed: 5 },
@@ -212,14 +212,6 @@ describe("themes_generate", () => {
     const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
     expect(submitted).toHaveLength(1);
     expect(output.items.map((item) => item.attributes.inspiration)).toEqual([draws[0]?.word, draws[2]?.word]);
-    const [, draw, write] = JSON.parse(new TextDecoder().decode(output.items[0]?.report?.bytes)).blocks;
-    expect(draw.blocks[1].rows.map((r: { note: string }) => r.note)).toEqual(["本条", "已过滤", ""]);
-    expect(write.summary).toMatch(/3 条留 2 条$/);
-    expect(write.blocks[0]).toEqual({
-      kind: "LIST",
-      title: "过滤掉的条",
-      entries: [`第 2 条（${draws[1]?.word}）「主题2 arcade」：中文名或中文描述里夹了英文字母`],
-    });
   });
 
   test("no entry passing, or an unusable output, fails as THEME_INVALID with the reasons", async () => {
