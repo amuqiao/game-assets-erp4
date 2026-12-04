@@ -31,15 +31,24 @@ import {
   LevelMeasureResult,
   LevelsMakeParams,
   levelCurve,
+  MOODS,
   PROMPT_STRATEGY_NAMES,
   PROMPT_STRATEGY_TITLES,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
+  runThemesGenerate,
+  SEASONS,
+  THEME_CATEGORIES,
+  THEME_KINDS,
   THEME_PRESETS,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
+  THEME_ZH_MAX,
+  THEMES_COUNT,
   ThemeRecordParams,
+  ThemesGenerateParams,
+  TIMES_OF_DAY,
   themeItem,
   validateArtworkContent,
   validateLevelContent,
@@ -61,6 +70,27 @@ import {
 } from "./src/shared/index.ts";
 
 export const BEAD_BUS2_ERRORS = defineErrors([
+  {
+    code: "BEAD_BUS2_THEME_WORDS_EXHAUSTED",
+    status: null,
+    title: "灵感词不够",
+    hint: "所选题材与类型下可抽的词少于条数（同一批不重复）；少要几条、多选题材或不限类型",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_THEME_WRITE_FAILED",
+    status: null,
+    title: "写主题失败",
+    hint: "看详情里文本子任务的失败码（被拒、不可用或超时）；可以重试",
+    retryable: true,
+  },
+  {
+    code: "BEAD_BUS2_THEME_INVALID",
+    status: null,
+    title: "写的主题两轮都不合格",
+    hint: "看详情逐条原因（条数、长度、英文字符、同批重名）；重新提交即重新抽词与写主题",
+    retryable: false,
+  },
   {
     code: "BEAD_BUS2_NO_CANDIDATE",
     status: null,
@@ -125,11 +155,39 @@ type Extra = { key?: true; unit?: string; description?: string };
 const integer = (name: string, title: string, min: number, max: number, extra: Extra = {}) =>
   ({ name, title, type: "INTEGER", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
 
-/** 主题（B2-0004）：人填或预设，不调用 LLM；只承载画什么，不承载难度。 */
+/** 枚举属性的值与中文名，取自参数的同一份表。 */
+const enumValues = (titles: Readonly<Record<string, string>>) =>
+  Object.entries(titles).map(([value, title]) => ({ value, title }));
+
+/** 画面设定（出图参数，B2-0005 §3.3）：选了才写。 */
+const settingAttribute = (name: string, title: string, titles: Readonly<Record<string, string>>) =>
+  ({
+    name,
+    title,
+    type: "ENUM",
+    enum_values: enumValues(titles),
+    required: false,
+    source: "GIVEN",
+    description: "出图时选的画面设定；没选（由扩写自定）、重选或导入的画作为空",
+  }) as const;
+
+/** 记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
+const model = (name: string, title: string, description: string) =>
+  ({
+    name,
+    title,
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 100 },
+    required: false,
+    source: "GIVEN",
+    description,
+  }) as const;
+
+/** 主题（B2-0005 §1）：手填或生成；只管画什么，不管怎么画这一张、也不管难度。 */
 export const theme = defineProduct({
   id: "theme",
   title: "主题",
-  description: "画什么：中文主题、英文主体描述与可选风格提示",
+  description: "画什么：中文名、中英文描述、类型与题材；生成的另记灵感词与写主题的模型",
   attributes: [
     {
       name: "title",
@@ -141,24 +199,54 @@ export const theme = defineProduct({
       key: true,
     },
     {
-      name: "subject_en",
-      title: "英文主体描述",
+      name: "subject_zh",
+      title: "中文描述",
       type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TEXT_MAX },
+      constraints: { min_length: 1, max_length: THEME_ZH_MAX },
       required: true,
       source: "GIVEN",
     },
     {
-      name: "style_hint",
-      title: "风格提示",
+      name: "subject_en",
+      title: "英文描述",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: THEME_TEXT_MAX },
+      required: true,
+      source: "GIVEN",
+      description: "进生图提示词，也是可读性评审的标准答案",
+    },
+    {
+      name: "kind",
+      title: "类型",
+      type: "ENUM",
+      enum_values: enumValues(THEME_KINDS),
+      required: true,
+      source: "GIVEN",
+      key: true,
+      description: "单物件或场景：扩写据此决定要不要背景、分几层；不限定尺寸",
+    },
+    {
+      name: "category",
+      title: "题材",
+      type: "ENUM",
+      enum_values: enumValues(THEME_CATEGORIES),
+      required: true,
+      source: "GIVEN",
+      key: true,
+    },
+    {
+      name: "inspiration",
+      title: "灵感词",
       type: "STRING",
       constraints: { min_length: 1, max_length: THEME_TEXT_MAX },
       required: false,
       source: "GIVEN",
+      description: "生成时按种子抽到的词（来自开放词表）；手填登记的为空",
     },
+    model("text_model", "写主题的模型", "生成时写名称与描述的文本模型；手填登记的为空"),
   ],
   title_attribute: "title",
-  summary_attributes: ["subject_en"],
+  summary_attributes: ["kind", "category", "subject_zh", "inspiration"],
   media: { content: ["application/json"] },
   validate_content: validateThemeContent,
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
@@ -166,18 +254,6 @@ export const theme = defineProduct({
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
 const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
-
-/** 画作记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
-const model = (name: string, title: string, description: string) =>
-  ({
-    name,
-    title,
-    type: "STRING",
-    constraints: { min_length: 1, max_length: 100 },
-    required: false,
-    source: "GIVEN",
-    description,
-  }) as const;
 
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
@@ -235,6 +311,9 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
     },
+    settingAttribute("time_of_day", "时间", TIMES_OF_DAY),
+    settingAttribute("season", "季节天气", SEASONS),
+    settingAttribute("mood", "氛围", MOODS),
     model("text_model", "扩写模型", "扩写场景计划的文本模型（最后一轮扩写实际用的）"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
     // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
@@ -522,11 +601,11 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-/** 登记主题（B2-0004 §2）：免费，参数即三个属性。 */
+/** 登记主题（B2-0005 §1）：手填，免费，参数即五个必填属性。 */
 export const themeRecord = defineJob({
   type: "bead_bus2.theme_record",
   title: "登记主题",
-  description: "登记一个画作主题（免费，不调用 AI）",
+  description: "手填登记一个画作主题：中文名、中英文描述、类型与题材（免费，不调用 AI）",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "theme",
@@ -538,6 +617,30 @@ export const themeRecord = defineJob({
   },
 });
 
+/** 生成主题（B2-0005 §1.3）：种子抽「题材 + 类型 + 灵感词」，文本模型写名称与中英文描述，程序校验。 */
+export const themesGenerate = defineJob({
+  type: "bead_bus2.themes_generate",
+  title: "生成主题",
+  description:
+    "按种子从开放词表里抽「题材 + 类型 + 灵感词」（可指定题材与类型，同一批不重复），文本模型为每条写中文名、中文描述与英文描述，程序校验条数、长度与同批重名，不合格修正一次",
+  kind: "PRODUCTION",
+  execution: "ORCHESTRATED",
+  product: "theme",
+  max_items: THEMES_COUNT.max,
+  child_types: ["texts.generate"],
+  paid: true,
+  errors: ["BEAD_BUS2_THEME_WORDS_EXHAUSTED", "BEAD_BUS2_THEME_WRITE_FAILED", "BEAD_BUS2_THEME_INVALID"],
+  params: ThemesGenerateParams,
+  steps: [
+    { key: "draw", title: "抽题材、类型与灵感词" },
+    { key: "check_1", title: "校验第 1 轮" },
+    { key: "check_2", title: "校验第 2 轮" },
+  ],
+  // 至多两次文本调用（各 120 s 的供应商超时）。
+  timeout_ms: 300_000,
+  run: runThemesGenerate,
+});
+
 /**
  * 生成画作（B2-0005 §3.2，R36）：先按提示词策略准备提示词（默认大模型扩写：`texts.generate` 子 Job，不合格
  * 再修正一次），再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。
@@ -546,7 +649,7 @@ export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "先把主题扩写成分层场景计划并拼成提示词（默认美术指导两步，也可选一步扩写；不合格修正一次），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
+    "先把主题扩写成分层场景计划并拼成提示词（默认美术指导两步，也可选一步扩写；可选时间、季节天气与氛围，不选由扩写定；不合格修正一次），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
@@ -734,7 +837,7 @@ export const beadBus2Game = defineGame({
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
   products: [theme, artwork, level],
-  jobs: [themeRecord, artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
+  jobs: [themeRecord, themesGenerate, artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],

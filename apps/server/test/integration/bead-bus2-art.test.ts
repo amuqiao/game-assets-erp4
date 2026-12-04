@@ -98,7 +98,13 @@ const query = async <T extends Json>(text: string, values: unknown[] = []) =>
   (await harness.sql.query(text, values)).rows as T[];
 
 async function themeOf(title: string, subjectEn: string): Promise<string> {
-  const recorded = await run("bead_bus2.theme_record", { title, subject_en: subjectEn });
+  const recorded = await run("bead_bus2.theme_record", {
+    title,
+    subject_zh: title,
+    subject_en: subjectEn,
+    kind: "object",
+    category: "item",
+  });
   expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");
   return recorded.result.items[0].item_id as string;
 }
@@ -133,6 +139,25 @@ test("the FAKE text provider: fake-schema expands", async () => {
     { "if-match": text.headers.etag as string },
   );
   expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
+});
+
+test("themes_generate: fake-schema writes one theme per drawn word, in one text child", async () => {
+  const done = await run("bead_bus2.themes_generate", { categories: ["toy"], count: 3, seed: 3 });
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  const ids = (done.result.items as Json[]).map((i) => i.item_id as string);
+  expect(ids).toHaveLength(3);
+  const items = (await call("POST", "/items:search", { id: ids, page_size: 10 })).body.items as Json[];
+  for (const item of items)
+    expect(item).toMatchObject({
+      product_id: "theme",
+      attributes: { category: "toy", text_model: "fake-schema", inspiration: expect.any(String) },
+    });
+  expect(new Set(items.map((i) => (i.attributes as Json).inspiration)).size).toBe(3);
+  const children = await query<{ type: string; call_key: string }>(
+    "SELECT type, call_key FROM jobs.jobs WHERE parent_job_id = $1 ORDER BY call_key",
+    [done.id],
+  );
+  expect(children).toEqual([{ type: "texts.generate", call_key: "write_1" }]);
 });
 
 describe("theme → artwork", () => {

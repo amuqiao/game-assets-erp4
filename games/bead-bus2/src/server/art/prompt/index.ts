@@ -3,7 +3,7 @@
 import type { ThemeFields } from "../../theme.ts";
 import type { ArtSize } from "../sizes.ts";
 import { llmArtDirectorStrategy, llmLayeredContrastStrategy } from "./expand.ts";
-import type { PromptInput } from "./input.ts";
+import type { PromptInput, PromptSetting } from "./input.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 import type { PromptStrategy, PromptStrategyName } from "./types.ts";
 
@@ -19,10 +19,17 @@ export const PROMPT_STRATEGIES: Readonly<Record<PromptStrategyName, PromptStrate
   llm_art_director: llmArtDirectorStrategy,
 };
 
-/** 策略输入：主题、预设、构图、P（颜色区间上限，R43）与 25 色调色板。 */
-export function planInput(theme: ThemeFields, size: ArtSize): PromptInput {
+export const NO_SETTING: PromptSetting = { time_of_day: null, season: null, mood: null };
+
+/** 策略输入：主题、画面设定、预设、构图、P（颜色区间上限，R43）与 25 色调色板。题材不进扩写（只用于分类）。 */
+export function planInput(
+  theme: Pick<ThemeFields, "title" | "subject_en" | "kind">,
+  size: ArtSize,
+  setting: PromptSetting = NO_SETTING,
+): PromptInput {
   return {
-    theme: { title: theme.title, subject_en: theme.subject_en, style_hint: theme.style_hint ?? null },
+    theme: { title: theme.title, subject_en: theme.subject_en, kind: theme.kind },
+    setting,
     size,
     composition: size.composition,
     colors: size.colors.max,

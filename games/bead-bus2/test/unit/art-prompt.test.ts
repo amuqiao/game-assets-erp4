@@ -31,7 +31,11 @@ import { textsResult, textsTextResult, validPlan } from "./support/plans.ts";
 
 const contrast = PROMPT_STRATEGIES.llm_layered_contrast;
 const director = PROMPT_STRATEGIES.llm_art_director;
-const THEME = { title: "海边灯塔", subject_en: "a red and white lighthouse on rocks by the sea" };
+const THEME = {
+  title: "海边灯塔",
+  subject_en: "a red and white lighthouse on rocks by the sea",
+  kind: "scene",
+} as const;
 const inputOf = (key: string): PromptInput => planInput(THEME, artSizeByKey(key));
 const S17 = inputOf("s17x18");
 const S38 = inputOf("s38x52");
@@ -66,7 +70,8 @@ describe("strategy input", () => {
       ["s38x42", 18, "SCENE"],
       ["s38x52", 20, "SCENE"],
     ]);
-    expect(S17.theme).toEqual({ ...THEME, style_hint: null });
+    expect(S17.theme).toEqual(THEME);
+    expect(S17.setting).toEqual({ time_of_day: null, season: null, mood: null });
   });
 
   test("the palette goes out by English name, one per palette key, in palette order", () => {
@@ -216,6 +221,33 @@ describe("V7", () => {
   });
 });
 
+describe("theme kind and setting", () => {
+  const dusk = planInput(THEME, artSizeByKey("s24x28"), { time_of_day: "dusk", season: null, mood: "cozy" });
+  test("the user message carries the theme kind and only the chosen setting, in English", () => {
+    expect(userOf(contrast.expansion(dusk, null, null))).toMatchObject({
+      theme: { kind: "scene" },
+      setting: { time_of_day: "at dusk", mood: "cozy mood" },
+    });
+    expect(userOf(contrast.expansion(dusk, null, null)).setting).not.toHaveProperty("season");
+    expect(userOf(contrast.expansion(inputOf("s24x28"), null, null))).not.toHaveProperty("setting");
+  });
+
+  test("the final prompt states the setting right after the theme line, only when one is chosen", () => {
+    const prompt = assemble(dusk, validPlan(dusk)).split("\n");
+    expect(prompt[prompt.findIndex((l) => l.startsWith("Theme, which")) + 1]).toBe("Setting: at dusk, cozy mood.");
+    const plain = inputOf("s24x28");
+    expect(assemble(plain, validPlan(plain))).not.toContain("Setting:");
+  });
+
+  test("the system prompts allow animal faces and keep people and text out", () => {
+    for (const request of [contrast.expansion(dusk, null, null), director.brief?.(dusk)]) {
+      const system = request?.messages[0]?.content ?? "";
+      expect(system).toContain("Animals may have simple eyes");
+      expect(system).not.toContain("animals with faces");
+    }
+  });
+});
+
 describe("assembly", () => {
   test.each(ART_SIZES.map((s) => s.key))(
     "%s: deterministic, within the limit, the first 'N colors' is P, looks and accents present, hard rules present",
@@ -238,7 +270,7 @@ describe("assembly", () => {
       expect(prompt).toContain(`Accents, small clusters placed on purpose: ${plan.accents.join("; ")}.`);
       for (const c of plan.color_plan)
         expect(prompt).toContain(`${c.color} ${PROMPT_PALETTE.find((p) => p.name === c.color)?.hex}`);
-      expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading, no text, no faces or eyes\.$/);
+      expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading, no text, no people\.$/);
       expect(contrast.build(input, plan)).toEqual({ ok: true, prompt, plan });
       expect(director.build(input, plan)).toEqual({ ok: true, prompt, plan });
     },
@@ -327,7 +359,7 @@ describe("expansion request", () => {
       expect(request).not.toHaveProperty("top_p");
     }
     expect(userOf(contrast.expansion(S38, null, null))).toEqual({
-      theme: { ...THEME, style_hint: null },
+      theme: THEME,
       grid: { width: 38, height: 52, blocks: "19x26" },
       composition: "SCENE",
       colors: 20,
@@ -365,7 +397,9 @@ describe("expansion request", () => {
 });
 
 describe("art_generate (one step: llm_layered_contrast)", () => {
-  const S17_PLAN = validPlan(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18")));
+  const S17_PLAN = validPlan(
+    planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey("s17x18")),
+  );
   const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
   const reportOf = (bytes: Uint8Array | undefined) =>
     JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())) as ReportDocument;
@@ -386,7 +420,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
     expect(steps).toEqual(["plan_input", "prompt_1", "assess"]);
     const prompt = submitted[1]?.params.prompt as string;
     expect(prompt).toBe(
-      assemble(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18")), S17_PLAN),
+      assemble(planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey("s17x18")), S17_PLAN),
     );
     const [item] = output.items;
     expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast", prompt_version: EXPAND_VERSION });
@@ -478,7 +512,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
   });
 
   test("a scene size expands with the scene schema; later failures carry a one-line prompt summary", async () => {
-    const input = planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s38x52"));
+    const input = planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey("s38x52"));
     // The snowman is a cut-out subject, which a scene refuses: the summary follows the candidates' reasons.
     await expect(
       runOrchestrated(
@@ -498,7 +532,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
 });
 
 describe("art_generate (two steps: llm_art_director, the default)", () => {
-  const input = planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey("s17x18"));
+  const input = planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey("s17x18"));
   const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
   const briefOk = (text: string): ChildOutcome => ({ state: "SUCCEEDED", job_id: "b", result: textsTextResult(text) });
   const run = (children: Record<string, ChildOutcome>, params: Record<string, unknown> = {}) =>

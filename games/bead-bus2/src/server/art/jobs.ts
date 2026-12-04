@@ -10,8 +10,8 @@ import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
-import { PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
-import type { PromptInput } from "./prompt/input.ts";
+import { NO_SETTING, PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
+import type { PromptInput, PromptSetting } from "./prompt/input.ts";
 import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./prompt/types.ts";
 import {
   artworkReport,
@@ -51,10 +51,10 @@ export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "l
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 /** 扩写收到但不可用（截断、拒答、非 JSON）：按不合格处理，进修正轮（B2-0005 §3.7）。 */
-const OUTPUT_INVALID = "TEXT_OUTPUT_INVALID";
+export const TEXT_OUTPUT_INVALID = "TEXT_OUTPUT_INVALID";
 
 /** `texts.generate` 的结果（ADR-0019 §9）：本游戏严格读取，形状不对是平台违约，不是悄悄跳过。 */
-const TextsResult = z.strictObject({
+export const TextsResult = z.strictObject({
   text: z.string(),
   output: z.unknown(),
   model: z.string(),
@@ -110,6 +110,7 @@ async function produce(
   size: ArtSize,
   candidates: readonly CandidateReport[],
   prompt: PromptRecord | null,
+  setting: PromptSetting,
 ): Promise<ProductionOutput> {
   const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
@@ -131,6 +132,7 @@ async function produce(
         image_model: candidates[chosen]?.model ?? null,
       }),
       ...readableAttribute(candidates[chosen]?.readability ?? null),
+      ...Object.fromEntries(Object.entries(setting).filter(([, value]) => value !== null)),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
     report: reportFile(artworkReport(size, candidates, chosen, prompt)),
@@ -155,14 +157,14 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
     await ctx.submitChild(key, TEXTS_GENERATE, { ...request }, { required: false });
     const child = (await ctx.awaitChildren([key])).children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
-    if (child.state !== "SUCCEEDED" && child.code !== OUTPUT_INVALID) {
+    if (child.state !== "SUCCEEDED" && child.code !== TEXT_OUTPUT_INVALID) {
       const earlier = expansions(rounds).map((r) => `${r.key}：${r.reasons.join("；")}`);
       ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", [...earlier, `${key} ${child.code}`].join("\n"));
     }
     const result = child.state === "SUCCEEDED" ? TextsResult.parse(child.result) : null;
     const built: PromptBuild = await ctx.step(`prompt_${round}`, async () =>
       result === null
-        ? { ok: false, reasons: [`扩写输出不可用（${OUTPUT_INVALID}：截断、拒答或不是 JSON）`] }
+        ? { ok: false, reasons: [`扩写输出不可用（${TEXT_OUTPUT_INVALID}：截断、拒答或不是 JSON）`] }
         : strategy.build(input, result.output),
     );
     rounds.push({
@@ -223,7 +225,12 @@ export async function runArtGenerate(
   const size = artSizeByKey(params.size);
   const theme = themeFieldsOf((await ctx.readInput("theme")).content);
   const strategy = PROMPT_STRATEGIES[params.prompt_strategy];
-  const input = await ctx.step("plan_input", async () => planInput(theme, size));
+  const setting = {
+    time_of_day: params.time_of_day ?? null,
+    season: params.season ?? null,
+    mood: params.mood ?? null,
+  };
+  const input = await ctx.step("plan_input", async () => planInput(theme, size, setting));
   const prompt = await preparePrompt(ctx, strategy, input);
   const keys = candidateKeys(params.candidates);
   for (const key of keys)
@@ -248,7 +255,7 @@ export async function runArtGenerate(
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size));
   const measured = params.readability ? await measureReadability(ctx, theme.subject_en, candidates) : candidates;
-  return produce(ctx, size, measured, prompt);
+  return produce(ctx, size, measured, prompt, setting);
 }
 
 /**
@@ -291,5 +298,5 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
-  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null);
+  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null, NO_SETTING);
 }

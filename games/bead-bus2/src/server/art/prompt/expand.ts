@@ -5,7 +5,7 @@
 //   llm_layered_contrast  一步：直接出计划；
 //   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划。默认。
 
-import type { PromptInput } from "./input.ts";
+import type { PromptInput, PromptSetting } from "./input.ts";
 import {
   ACCENT_COUNTS,
   layersOf,
@@ -19,7 +19,7 @@ import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 6;
+export const EXPAND_VERSION = 7;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -54,7 +54,13 @@ Rules:
 - Avoid single isolated beads, dithering, gradients, soft shading, reflections and thin one-bead lines.
 - SCENE: fill the whole canvas edge to edge, no empty margin, no border, no frame.
   SUBJECT: one centered subject with 2-4 parts on an empty background; the background is not part of the plan.
-- Never include faces, eyes, people, animals with faces, text, letters, numbers, logos, brands or signatures.
+- theme.kind "object" names one object: in a SCENE composition invent a simple setting where it belongs and keep
+  the object the huge main subject. theme.kind "scene" describes a scene: in a SUBJECT composition draw only its
+  main subject.
+- "setting" (time of day, season or weather, mood), when given, must show in the colors, sky and accents; when it
+  is absent choose what suits the theme.
+- Animals may have simple eyes and faces drawn in a few beads.
+- Never include people, text, letters, numbers, logos, brands or signatures.
 - scene_prompt: one English paragraph (at most 700 characters) describing what is where, front to back.
   Do not mention colors by hex, counts of colors, grid sizes or style words; those are added later.
 - If a repair list is given, fix every listed problem and keep the rest of the plan.`;
@@ -121,7 +127,9 @@ as plain English prose, 120-220 words, no lists of hex codes, no JSON:
 4. Colors: how the P colors split across the layers (palette names only).
 5. Readability: the theme's main subject as one large shape with a bold silhouette that reads at this grid
    size; the smaller the grid, the fewer and bigger the shapes.
-Never include faces, eyes, people, animals with faces, text, letters, numbers, logos or brands.`;
+Follow theme.kind ("object" in a SCENE composition gets a simple setting where it belongs; "scene" in a SUBJECT
+composition keeps only its main subject) and the "setting" when given (time of day, season or weather, mood).
+Animals may have simple eyes and faces. Never include people, text, letters, numbers, logos or brands.`;
 
 export const CONTRAST_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
 export const DIRECTOR_SYSTEM_PROMPT = `${RULES}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
@@ -133,11 +141,40 @@ const blocksOf = (input: PromptInput) =>
     ? { width: 9, height: 9 }
     : { width: Math.ceil(input.size.width / 2), height: Math.ceil(input.size.height / 2) };
 
+/** 选了的画面设定（英文，进 user 消息与最终提示词）；都没选为 null。 */
+const SETTING_WORDS = {
+  time_of_day: { day: "in bright daylight", dusk: "at dusk", night: "at night" },
+  season: {
+    spring: "in spring",
+    summer: "in summer",
+    autumn: "in autumn",
+    winter: "in winter",
+    snow: "in falling snow",
+    rain: "in the rain",
+  },
+  mood: { cozy: "cozy", lively: "lively", calm: "calm", mysterious: "mysterious", cheerful: "cheerful" },
+} as const;
+
+export function settingOf(setting: PromptSetting): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  if (setting.time_of_day !== null) out.time_of_day = SETTING_WORDS.time_of_day[setting.time_of_day];
+  if (setting.season !== null) out.season = SETTING_WORDS.season[setting.season];
+  if (setting.mood !== null) out.mood = `${SETTING_WORDS.mood[setting.mood]} mood`;
+  return Object.keys(out).length === 0 ? null : out;
+}
+
+/** 画面设定句（第 7 版）：选了才写，由代码写入，不依赖扩写。 */
+export const settingLine = (input: PromptInput): string | null => {
+  const setting = settingOf(input.setting);
+  return setting === null ? null : `Setting: ${Object.values(setting).join(", ")}.`;
+};
+
 /** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、点缀条数、调色板；两步策略附构思原文，修正轮再附上一轮的原因。 */
 export function userMessage(input: PromptInput, repair: readonly string[] | null, brief: string | null = null): string {
   const blocks = blocksOf(input);
   return JSON.stringify({
     theme: input.theme,
+    ...(settingOf(input.setting) === null ? {} : { setting: settingOf(input.setting) }),
     grid: { width: input.size.width, height: input.size.height, blocks: `${blocks.width}x${blocks.height}` },
     composition: input.composition,
     colors: input.colors,
@@ -234,6 +271,7 @@ export function assemble(input: PromptInput, plan: ScenePlan): string {
   return [
     frame(input),
     themeLine(input),
+    ...(settingLine(input) === null ? [] : [settingLine(input) as string]),
     `Scene: ${plan.scene_prompt}`,
     `Layers, back to front: ${layers}.`,
     ...(accents.length === 0 ? [] : [`Accents, small clusters placed on purpose: ${accents.join("; ")}.`]),
@@ -241,7 +279,7 @@ export function assemble(input: PromptInput, plan: ScenePlan): string {
     subject
       ? "Bold, clearly separated flat color blocks, at least 3x3 blocks each, darker same-hue outlines one block thick,"
       : `Large areas carry their described patterns as clumps of 2-3 related flat colors, at least 2x2 blocks each (the canvas is only ${blocks.width}x${blocks.height} blocks); nearer shapes cut into the layers behind; darker same-hue outlines one block thick,`,
-    "no dithering, no single-block noise, no gradients, no soft shading, no text, no faces or eyes.",
+    "no dithering, no single-block noise, no gradients, no soft shading, no text, no people.",
   ].join("\n");
 }
 

@@ -38,11 +38,12 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares three products, seven jobs, one allocator, one exporter and three players", () => {
+  test("珠车 2 declares three products, eight jobs, one allocator, one exporter and three players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["theme", "artwork", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       "bead_bus2.theme_record",
+      "bead_bus2.themes_generate",
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
       "bead_bus2.level_make",
@@ -69,6 +70,9 @@ describe("game", () => {
   test("error codes carry the prefix and Chinese titles; jobs list only declared codes", () => {
     const codes = (beadBus2Game.errors ?? []).map((e) => e.code);
     expect(codes).toEqual([
+      "BEAD_BUS2_THEME_WORDS_EXHAUSTED",
+      "BEAD_BUS2_THEME_WRITE_FAILED",
+      "BEAD_BUS2_THEME_INVALID",
       "BEAD_BUS2_NO_CANDIDATE",
       "BEAD_BUS2_PROMPT_EXPAND_FAILED",
       "BEAD_BUS2_PROMPT_INVALID",
@@ -80,7 +84,9 @@ describe("game", () => {
     ]);
     for (const error of beadBus2Game.errors ?? [])
       expect(error.retryable, error.code).toBe(
-        ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_EXPAND_FAILED"].includes(error.code),
+        ["BEAD_BUS2_THEME_WRITE_FAILED", "BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_EXPAND_FAILED"].includes(
+          error.code,
+        ),
       );
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
@@ -88,9 +94,18 @@ describe("game", () => {
 });
 
 describe("products", () => {
-  test("theme (B2-0004 §1): title, English subject and an optional style hint, JSON content, no source", () => {
-    expect(attributeNames(theme)).toEqual(["title", "subject_en", "style_hint"]);
-    expect(optionalAttributes(theme)).toEqual(["style_hint"]);
+  test("theme (B2-0005 §1): name, Chinese and English subject, kind and category; generation fields optional", () => {
+    expect(attributeNames(theme)).toEqual([
+      "title",
+      "subject_zh",
+      "subject_en",
+      "kind",
+      "category",
+      "inspiration",
+      "text_model",
+    ]);
+    expect(optionalAttributes(theme)).toEqual(["inspiration", "text_model"]);
+    expect(keyAttributes(theme)).toEqual(["title", "kind", "category"]);
     expect(theme.attributes.find((a) => a.name === "title")?.constraints).toEqual({ min_length: 1, max_length: 20 });
     expect(theme.media.content).toEqual(["application/json"]);
     expect(theme.sources).toBeUndefined();
@@ -103,6 +118,9 @@ describe("products", () => {
       "size",
       "prompt_strategy",
       "prompt_version",
+      "time_of_day",
+      "season",
+      "mood",
       "text_model",
       "image_model",
       "colors",
@@ -268,6 +286,7 @@ describe("jobs", () => {
       ]),
     ).toEqual([
       ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "PUBLIC", null, false, MINUTE],
+      ["bead_bus2.themes_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 5 * MINUTE],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       [
@@ -410,6 +429,9 @@ describe("jobs", () => {
     expect(Object.keys(artGenerate.params.shape)).toEqual([
       "theme",
       "size",
+      "time_of_day",
+      "season",
+      "mood",
       "candidates",
       "prompt_strategy",
       "readability",
@@ -435,10 +457,24 @@ describe("jobs", () => {
     expect(artSelect.params.safeParse({ theme: "t", evidence: evidence(4), size: "s17x18" }).success).toBe(true);
     expect(artSelect.params.safeParse({ theme: "t", evidence: evidence(5), size: "s17x18" }).success).toBe(false);
     expect(artGenerate.params.safeParse({ theme: "t", size: "s20x20" }).success).toBe(false);
-    expect(themeRecord.params.parse({ title: "红苹果", subject_en: "a red apple" })).toEqual({
+    const apple = {
       title: "红苹果",
+      subject_zh: "红苹果",
       subject_en: "a red apple",
+      kind: "object",
+      category: "food",
+    };
+    expect(themeRecord.params.parse(apple)).toEqual(apple);
+    expect(themeRecord.params.safeParse({ ...apple, style_hint: "cute" }).success).toBe(false);
+    // 画面设定是可选的出图参数，取值来自固定的表。
+    expect(
+      artGenerate.params.parse({ theme: "t", size: "s17x18", time_of_day: "dusk", season: "snow", mood: "calm" }),
+    ).toMatchObject({
+      time_of_day: "dusk",
+      season: "snow",
+      mood: "calm",
     });
+    expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", time_of_day: "noon" }).success).toBe(false);
   });
 
   test("every parameter has a Chinese title, item and evidence references are tagged, preset sizes are titled", () => {

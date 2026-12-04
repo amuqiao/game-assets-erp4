@@ -15,6 +15,7 @@ import {
   EXPAND_VERSION,
   planInput,
   readArtworkPng,
+  THEME_CATEGORIES,
   THEME_PRESETS,
   ThemeRecordParams,
   textureOf,
@@ -30,7 +31,9 @@ const expanded = (size: string): Record<string, ChildOutcome> => ({
   expand_1: {
     state: "SUCCEEDED",
     job_id: "x",
-    result: textsResult(validPlan(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey(size)))),
+    result: textsResult(
+      validPlan(planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey(size))),
+    ),
   },
 });
 
@@ -75,42 +78,50 @@ const featuresOf = (grid: { width: number; height: number; rows: string[] }, siz
   return Object.fromEntries([...FEATURE_NAMES, "edge_density", "mean_region"].map((name) => [name, all[name]]));
 };
 
+const APPLE = {
+  title: "红苹果",
+  subject_zh: "一个红苹果",
+  subject_en: "a red apple",
+  kind: "object",
+  category: "food",
+} as const;
+const APPLE_JSON =
+  '{"title":"红苹果","subject_zh":"一个红苹果","subject_en":"a red apple","kind":"object","category":"food"}';
+
 describe("theme", () => {
-  test("theme_record writes the theme: attributes and JSON content agree, style hint optional", async () => {
-    const output = await runLeaf(themeRecord, { title: "红苹果", subject_en: "a red apple", style_hint: "cute" });
+  test("theme_record writes the theme: attributes and JSON content agree, no generation fields", async () => {
+    const output = await runLeaf(themeRecord, APPLE);
     const [item] = output.items;
-    expect(item?.attributes).toEqual({ title: "红苹果", subject_en: "a red apple", style_hint: "cute" });
-    expect(item?.content).toEqual({
-      bytes: bytesOf('{"title":"红苹果","subject_en":"a red apple","style_hint":"cute"}'),
-      media_type: "application/json",
-    });
+    expect(item?.attributes).toEqual(APPLE);
+    expect(item?.content).toEqual({ bytes: bytesOf(APPLE_JSON), media_type: "application/json" });
     expect(attributeIssuesOf(theme, item?.attributes ?? {})).toEqual([]);
     expect(theme.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
-    const plain = (await runLeaf(themeRecord, { title: "小鸡", subject_en: "a chick" })).items[0];
-    expect(plain?.attributes).toEqual({ title: "小鸡", subject_en: "a chick" });
-    expect(validateThemeContent(plain?.content.bytes ?? new Uint8Array(), plain?.attributes ?? {})).toEqual([]);
+  });
+
+  test("theme_record refuses a non-ASCII English subject and an unknown category", () => {
+    expect(ThemeRecordParams.safeParse({ ...APPLE, subject_en: "一个苹果" }).success).toBe(false);
+    expect(ThemeRecordParams.safeParse({ ...APPLE, category: "music" }).success).toBe(false);
   });
 
   test("theme content is read strictly: bad JSON, unknown or missing fields and disagreement are all refused", () => {
-    const attrs = { title: "小鸡", subject_en: "a chick" };
-    expect(validateThemeContent(bytesOf("{"), attrs)).toEqual(["内容不是 UTF-8 编码的有效 JSON"]);
-    expect(validateThemeContent(Uint8Array.of(0xff, 0xfe), attrs)).toEqual(["内容不是 UTF-8 编码的有效 JSON"]);
-    expect(validateThemeContent(bytesOf('{"title":"小鸡","subject_en":"a chick","x":1}'), attrs)).toEqual([
+    expect(validateThemeContent(bytesOf("{"), APPLE)).toEqual(["内容不是 UTF-8 编码的有效 JSON"]);
+    expect(validateThemeContent(Uint8Array.of(0xff, 0xfe), APPLE)).toEqual(["内容不是 UTF-8 编码的有效 JSON"]);
+    expect(validateThemeContent(bytesOf(`${APPLE_JSON.slice(0, -1)},"x":1}`), APPLE)).toEqual([
       expect.stringContaining("x"),
     ]);
-    expect(validateThemeContent(bytesOf('{"title":"小鸡"}'), attrs)).toEqual([expect.stringMatching(/^subject_en：/)]);
-    expect(validateThemeContent(bytesOf('{"title":"小猫","subject_en":"a chick"}'), attrs)).toEqual([
+    expect(validateThemeContent(bytesOf('{"title":"红苹果"}'), APPLE)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^subject_en：/)]),
+    );
+    expect(validateThemeContent(bytesOf(APPLE_JSON.replace("红苹果", "青苹果")), APPLE)).toEqual([
       "title 与属性不一致",
     ]);
-    expect(validateThemeContent(bytesOf('{"title":"小鸡","subject_en":"a chick","style_hint":"cute"}'), attrs)).toEqual(
-      ["style_hint 与属性不一致"],
-    );
+    expect(validateThemeContent(bytesOf(`${APPLE_JSON.slice(0, -1)},"inspiration":"apple"}`), APPLE)).toEqual([
+      "inspiration 与属性不一致",
+    ]);
   });
 
-  test("the game declares 10–20 complete theme presets of theme_record (single subjects and scenes), distinct and valid", () => {
+  test("the presets are complete theme_record parameters, distinct, and cover every category", () => {
     expect(beadBus2Game.presets).toBe(THEME_PRESETS);
-    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(10);
-    expect(THEME_PRESETS.length).toBeLessThanOrEqual(20);
     expect(new Set(THEME_PRESETS.map((p) => p.key)).size).toBe(THEME_PRESETS.length);
     expect(new Set(THEME_PRESETS.map((p) => p.params.title)).size).toBe(THEME_PRESETS.length);
     for (const preset of THEME_PRESETS) {
@@ -118,6 +129,7 @@ describe("theme", () => {
       expect(preset.fill).toBeUndefined();
       expect(ThemeRecordParams.safeParse(preset.params).success, preset.key).toBe(true);
     }
+    expect(new Set(THEME_PRESETS.map((p) => p.params.category))).toEqual(new Set(Object.keys(THEME_CATEGORIES)));
   });
 });
 
@@ -301,6 +313,37 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ["candidate_3", false],
     ]);
     expect(three.output.items[0]?.attributes).toMatchObject({ colors: 4 });
+  });
+
+  test("the chosen setting goes into the prompt and onto the artwork; without one neither carries it", async () => {
+    const withSetting = await runOrchestrated(
+      artGenerate,
+      {
+        size: "s17x18",
+        candidates: 1,
+        prompt_strategy: "llm_layered_contrast",
+        readability: false,
+        time_of_day: "dusk",
+        season: "snow",
+        mood: "calm",
+      },
+      {
+        inputs: { theme: [themeInput()] },
+        evidence: [evidence("ev-1", snowman())],
+        children: { ...expanded("s17x18"), candidate_1: succeeded("1") },
+      },
+    );
+    const promptOf = (run: { submitted: readonly { params: unknown }[] }) =>
+      (run.submitted.at(-1)?.params as { prompt?: string } | undefined)?.prompt ?? "";
+    expect(promptOf(withSetting)).toContain("Setting: at dusk, in falling snow, calm mood.");
+    expect(withSetting.output.items[0]?.attributes).toMatchObject({
+      time_of_day: "dusk",
+      season: "snow",
+      mood: "calm",
+    });
+    const plain = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", snowman())], "s17x18", 1);
+    expect(promptOf(plain)).not.toContain("Setting:");
+    expect(plain.output.items[0]?.attributes).not.toHaveProperty("time_of_day");
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {

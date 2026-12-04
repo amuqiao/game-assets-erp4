@@ -15,6 +15,7 @@ import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./art/prompt/ty
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
+import { MOODS, SEASONS, THEME_CATEGORIES, THEME_KINDS, TIMES_OF_DAY } from "./vocab.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -57,19 +58,72 @@ export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.column
 export const THEME_TITLE_MAX = 20;
 export const THEME_TEXT_MAX = 80;
 
+/** 中文描述的长度上限（字）。 */
+export const THEME_ZH_MAX = 60;
+
+const themeTitle = z
+  .string()
+  .min(1)
+  .max(THEME_TITLE_MAX)
+  .meta({ title: "主题", description: "中文名词短语，如「红苹果」；不带尺寸与序号" });
+const subjectZh = z
+  .string()
+  .min(1)
+  .max(THEME_ZH_MAX)
+  .meta({ title: "中文描述", description: "给人看：与英文描述同一个意思" });
+const subjectEn = z
+  .string()
+  .min(1)
+  .max(THEME_TEXT_MAX)
+  .regex(/^[\x20-\x7e]+$/)
+  .meta({
+    title: "英文描述",
+    description:
+      "进生图提示词，也是可读性评审的标准答案：单物件写颜色、物体与 1–2 个辨识特征，不写背景；场景写主体与 2–3 个大块元素；不写时间、季节与氛围（出图时另选）",
+  });
+const themeKind = choice(THEME_KINDS).meta({
+  title: "类型",
+  description: "单物件或场景：扩写据此决定要不要背景、分几层；不限定尺寸",
+});
+const themeCategory = choice(THEME_CATEGORIES).meta({ title: "题材" });
+
+/** 手填登记的参数，也是主题原件的核心字段。 */
 export const ThemeRecordParams = z.strictObject({
-  title: z.string().min(1).max(THEME_TITLE_MAX).meta({ title: "主题", description: "中文主题，如「红苹果」" }),
-  subject_en: z
-    .string()
+  title: themeTitle,
+  subject_zh: subjectZh,
+  subject_en: subjectEn,
+  kind: themeKind,
+  category: themeCategory,
+});
+
+/** 主题原件（B2-0005 §1）：登记的字段，生成的另记灵感词与写主题的文本模型。 */
+export const ThemeContent = ThemeRecordParams.extend({
+  inspiration: z.string().min(1).max(THEME_TEXT_MAX).optional(),
+  text_model: z.string().min(1).max(100).optional(),
+});
+
+/** 一次生成的主题条数。 */
+export const THEMES_COUNT = { min: 1, max: 10, default: 5 } as const;
+
+/** 生成主题（B2-0005 §1.3）：种子抽「题材 + 类型 + 灵感词」，文本模型写名称与中英文描述。 */
+export const ThemesGenerateParams = z.strictObject({
+  categories: z
+    .array(themeCategory)
     .min(1)
-    .max(THEME_TEXT_MAX)
-    .meta({ title: "英文主体描述", description: "进生图提示词，如 a red apple with one green leaf" }),
-  style_hint: z
-    .string()
-    .min(1)
-    .max(THEME_TEXT_MAX)
+    .refine((list) => new Set(list).size === list.length, { message: "题材不能重复" })
     .optional()
-    .meta({ title: "风格提示", description: "可选，英文，如 cute, rounded" }),
+    .meta({ title: "题材", description: "可多选；不选由种子在全部题材里抽" }),
+  kind: themeKind.optional().meta({ title: "类型", description: "不选由种子在该题材有词的类型里抽" }),
+  count: z
+    .int()
+    .min(THEMES_COUNT.min)
+    .max(THEMES_COUNT.max)
+    .default(THEMES_COUNT.default)
+    .meta({ title: "条数", description: "生成几条主题（1–10），同一批的灵感词不重复" }),
+  seed: Seed32.optional().meta({
+    title: "种子",
+    description: "决定每条抽到的题材、类型与灵感词；同参数同种子抽到同样的词；不填取任务自带的种子",
+  }),
 });
 
 // ---- 画作（B2-0005） ----------------------------------------------------------------------------------------------
@@ -95,6 +149,9 @@ export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_art_director";
 export const ArtGenerateParams = z.strictObject({
   theme: themeParam,
   size: sizeParam,
+  time_of_day: choice(TIMES_OF_DAY).optional().meta({ title: "时间", description: "不选由扩写按主题定" }),
+  season: choice(SEASONS).optional().meta({ title: "季节天气", description: "不选由扩写按主题定" }),
+  mood: choice(MOODS).optional().meta({ title: "氛围", description: "不选由扩写按主题定" }),
   candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
     title: "生图张数",
     description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",

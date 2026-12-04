@@ -24,7 +24,9 @@ const SIZE = "s17x18";
 const EXPANDED: ChildOutcome = {
   state: "SUCCEEDED",
   job_id: "x",
-  result: textsResult(validPlan(planInput({ title: "雪人", subject_en: "a snowman" }, artSizeByKey(SIZE)))),
+  result: textsResult(
+    validPlan(planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey(SIZE))),
+  ),
 };
 
 /** `images.match` 的结局：按候选给真题材（第一条标签）的名次——1 为认得出；其余标签平分剩下的概率。 */

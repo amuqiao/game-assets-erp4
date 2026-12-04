@@ -1,6 +1,6 @@
 # B2-0005：画作数据——采集、清洗与规范化
 
-- 状态：草稿 v2（采集中的提示词扩写已实现，2026-12-01；待讨论见文末）
+- 状态：草稿 v3（主题生成 Job 与出图参数已实现，2026-12-04；待讨论见文末）
 - 日期：2026-11-30
 
 ## 结论
@@ -30,14 +30,52 @@
 
 ### 1. 主题（采集的输入）
 
+主题是「画什么」：与尺寸、档位无关，同一主题可出多种尺寸。时段、季节天气、氛围不属于主题，是画作的出图参数（§3.2），同一主题可画白天也可画雪夜（用户 2026-12-04：「放画作，作出图参数」）。
+
+#### 1.1 属性（产品 `theme`）
+
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
-| `title` | STRING（标题属性，≤ 20 字） | 中文主题，如「红苹果」「海边灯塔」 |
-| `subject_en` | STRING（≤ 80） | 英文主体或场景描述，进提示词 |
-| `style_hint` | STRING（可选，≤ 80） | 英文风格补充 |
+| `title` | STRING（标题，≤ 20 字） | 中文名，如「风筝」「山间湖泊」 |
+| `subject_zh` | STRING（≤ 60 字） | 中文描述，给人看 |
+| `subject_en` | STRING（≤ 80，可打印 ASCII） | 英文描述，与中文同义，进提示词 |
+| `kind` ◆ | ENUM | 类型：`object` 单物件 / `scene` 场景；不限制尺寸（「没必要严格限制…方便扩写」），由扩写按构图处理（§3.4.2） |
+| `category` ◆ | ENUM | 题材，13 个：风景 `landscape`、海洋 `ocean`、植物 `plant`、动物 `animal`、食物 `food`、建筑 `building`、交通 `vehicle`、物品 `item`、玩具 `toy`、节日 `festival`、太空 `space`、童话 `fairy_tale`、运动 `sport`；以后可扩充（「现在就加,而且以后还可以扩充」） |
+| `inspiration` | STRING（可选，≤ 80） | 生成时抽到的灵感词原文（英文）；手填的主题没有 |
+| `text_model` | STRING（可选） | 生成时写文案的模型 id；手填的主题没有 |
 
-- Job `bead_bus2.theme_record`（免费，人填或预设）；不用 LLM。主题与尺寸、档位无关。
-- 预设 10–20 条，分两类：**单物体**（苹果、气球、爱心等轮廓简单者，供 17×18）与**场景**（街景里的交通工具、建筑与天空、风景、图案，供 24×28 及以上）；避开成堆小物件、细密质感、人物与动物的脸。
+- ◆ 为关键属性；列表默认列：类型、题材、中文描述、灵感词。原 `style_hint` 删除（风格由策略与出图参数决定）。
+- 题材清单由用户维护（`src/server/vocab.ts`）；加题材 = 加枚举值 + 在词表里给它分词。
+
+#### 1.2 灵感词表与禁用规则
+
+- 词表由 agent 维护，来源与分类见 [RS-18](../research/RS-18-theme-words.md)：单物件词取 Quick, Draw! 345 类，场景词取 Places365 365 类，词少的题材从 Open Images 补 18 个物件词；每个词归一个题材。分类脚本 `docs/research/assets/theme-words/classify.py` 生成 `src/server/theme-words.ts`（只含可用词）与 `words.csv`（全部词与规则）。
+- **禁用由用户裁定**：禁用规则单独成表（编号、名称、状态 禁用 / 可用 / 待定、用户原话、词），只有状态为「禁用」的规则排除词，「待定」即可用；agent 不自行禁用或剔除（用户 2026-12-04：「哪些是禁用,哪些是可用,你给我维护清楚,不要给我随意删除,选择权在我」「先全部保持可用」）。现禁用：宗教建筑 4 词（「只留宝塔」）；带脸的动物可用。
+
+#### 1.3 Job
+
+| Job | 形态 | 做法 |
+| --- | --- | --- |
+| `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 手填一条：中文名、中英文描述、类型、题材 |
+| `bead_bus2.themes_generate` | PRODUCTION · ORCHESTRATED，付费（文本） | 程序按种子抽词，模型写文案，程序校验；一次 1–10 条 |
+
+`themes_generate`：
+
+```text
+bead_bus2.themes_generate  (run)
+├─ step  draw         按种子抽 count 条「题材 → 类型 → 灵感词」，同一批词不重复；词不够 → BEAD_BUS2_THEME_WORDS_EXHAUSTED
+├─ 子 Job write_1     texts.generate JSON（name bead_themes；schema 固定条数），一批一次调用
+├─ step  check_1      校验；合格即落件
+├─ 子 Job write_2     仅当 check_1 不合格：附上不合格原因再写一次
+└─ step  check_2      仍不合格 → BEAD_BUS2_THEME_INVALID
+```
+
+- 参数：`categories`（可选，题材多选、不重复；不填 = 全部）、`kind`（可选；不填两种都抽）、`count`（1–10，默认 5）、`seed`（可选；不填取任务自带种子；同参数同种子抽到同样的词）。
+- 抽签：每条先在仍有词的题材里均匀抽题材，再在该题材仍有词的类型里抽类型，最后在「题材 × 类型」的剩余词里抽一个（`SplitMix64`）。均匀抽题材而不按词数加权，建筑场景词多不会让建筑更常出现。
+- 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。不设禁词。
+- 程序校验：结构与条数（schema）、去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字、`subject_en` 1–80 个可打印 ASCII、同一批 `title` 与 `subject_en` 不重复（忽略大小写）。模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）算一轮不合格；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
+- 落件：每条一个主题件，`inspiration` = 灵感词，`text_model` = 合格那轮的模型。
+- 13 条预设（每个题材一条，`THEME_PRESETS`）供种子脚本与测试用。
 
 ### 2. 预设尺寸与挂钩的超参数（暂定）
 
@@ -89,7 +127,7 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 ```
 
 - 用语沿用 [B2-0010](0010-production-orchestration.md) §1：**run** = ORCHESTRATED 根；**exec** = LEAF 子 Job；**step** = run 内的检查点。
-- 参数：`theme`、`size`（预设，决定构图、物体数表与提示词颜色数 P）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举，见 §3.3 的表，默认 `llm_art_director`；Job 参数，调优时可在同一开发库并排跑多种策略）、`readability`（是否评审可读性，默认开，§3.12）。`art_select` 的证据上限随 `candidates` 为 4 张。
+- 参数：`theme`、`size`（预设，决定构图、物体数表与提示词颜色数 P）、出图参数 `time_of_day`（白天 / 黄昏 / 夜晚）、`season`（春 / 夏 / 秋 / 冬 / 雪 / 雨）、`mood`（温馨 / 热闹 / 宁静 / 神秘 / 欢快）（均可选，不选由扩写按主题定；选了的记为画作属性，第 7 版起）、`candidates`（生图张数 1–4，默认 1，R46）、`prompt_strategy`（封闭枚举，见 §3.3 的表，默认 `llm_art_director`；Job 参数，调优时可在同一开发库并排跑多种策略）、`readability`（是否评审可读性，默认开，§3.12）。`art_select` 的证据上限随 `candidates` 为 4 张。
 - 一次扩写供全部候选共用：候选之间只比生图结果，提示词相同才可比；想要多样性就多提交几个 `art_generate`。
 - 「买 2 挑 1」是设置项：`candidates = 1` 时不挑，只看这一张是否达标，准入不过即失败（R36，用户原话「买 2 挑 1 是设置项，这里设置出一张，所以你不需要对比，只需要看是否达标」）。准入通过的候选按「颜色数多（可合并的余地大）→ 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
 - 重跑：已成功的子 Job 复用；`expand_*` 成功后不再扩写，`candidate_*` 成功后不重买（ADR-0015、ADR-0019）。`texts.generate` 没有「只买一次」台账（ADR-0019 §13）：扩写子 Job 自身崩溃恢复或被人工重试时会**重新请求**，结果可能与上次不同；一旦成功，其结果作为子 Job 结果被复用，后续步骤只读这份结果。
@@ -104,7 +142,8 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 
 ```ts
 interface PromptInput {
-  readonly theme: { title: string; subject_en: string; style_hint: string | null };
+  readonly theme: { title: string; subject_en: string; kind: "object" | "scene" };
+  readonly setting: { time_of_day: TimeOfDay | null; season: Season | null; mood: Mood | null }; // 出图参数，第 7 版
   readonly size: ArtSize;                 // 预设：格数、构图、画布
   readonly composition: "SUBJECT" | "SCENE"; // 17×18 单主体留空，其余铺满
   readonly colors: number;                // P（颜色区间上限）
@@ -142,7 +181,8 @@ type PromptBuild =
 
 ```json
 {
-  "theme": { "title": "海边灯塔", "subject_en": "a red and white lighthouse on rocks by the sea, sunset sky", "style_hint": "flat illustration, tall vertical composition" },
+  "theme": { "title": "海边灯塔", "subject_en": "a red and white lighthouse on rocks by the sea", "kind": "scene" },
+  "setting": { "time_of_day": "at dusk", "mood": "calm mood" },
   "grid": { "width": 38, "height": 52, "blocks": "19x26" },
   "composition": "SCENE",
   "colors": 20,
@@ -151,6 +191,8 @@ type PromptBuild =
   "palette": [{ "name": "black", "hex": "#1c1c22" }, { "name": "charcoal", "hex": "#4a4a55" }, "…共 25 色"]
 }
 ```
+
+`setting` 只在选了出图参数时出现，只含选了的项。
 
 调色板英文名（与 `PALETTE` 键一一对应）：black、charcoal、gray、white、cream、peach、tan、brown、dark brown、red、maroon、pink、light pink、orange、yellow、yellow green、green、dark green、teal、sky blue、blue、navy、purple、lavender、rust。
 
@@ -248,16 +290,18 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 {frame}                  ← 构图：格数、块数（铺满取格数一半；单主体 9×9、品红纯色背景、四周留边）、铺满无边框
 The main subject is one large shape with a bold, distinctive silhouette that reads at a glance at {W}x{H} beads.   ← 只有铺满场景写（RS-16）
 Theme, which must stay the recognizable main subject: {subject_en}.   ← 第 6 版起，主题原文由代码写入
+Setting: {time_of_day}, {season}, {mood} mood.   ← 第 7 版起，选了出图参数才写，只写选了的项
 Scene: {scene_prompt}
 Layers, back to front: background: {name} ({position}, {size}, overlapping {overlaps}: {look}), …; midground: …; foreground: ….
 Accents, small clusters placed on purpose: {accent}; ….          ← 没有点缀时整行不写
 Use exactly {P} distinct colors in total, all flat, built from these planned colors: {name} {hex} for {layer} {role}, …
 Large areas carry their described patterns as clumps of 2-3 related flat colors, at least 2x2 blocks each (the canvas is only {W/2}x{H/2} blocks); nearer shapes cut into the layers behind; darker same-hue outlines one block thick,
-no dithering, no single-block noise, no gradients, no soft shading, no text, no faces or eyes.
+no dithering, no single-block noise, no gradients, no soft shading, no text, no people.
 ```
 
 - 单主体（17×18）的硬约束句仍是「Bold, clearly separated flat color blocks, at least 3x3 blocks each, …」，颜色句写 `… distinct colors for the subject (the background stays plain magenta), …`。
 - 颜色句在全文里**第一次**出现「N colors」且 N = P：假供应商 `fake-multi` 按它画 N 色（ADR-0019 §2）。
+- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」；「不画人、文字、数字、标志、品牌」是 agent 早先自加的，待用户裁定（与词表里待定的人物词冲突）。
 - 主题原文由代码原样写进最终提示词（第 6 版，2026-12-04）。此前由 `scene_prompt` 转述、不写原文（为免与计划重复或矛盾），但转述跑题时生图模型就看不到主题，校验也查不出来（只查结构、颜色数与物体数）；主题是画作的「标准答案」，所以改由代码直接写入，不依赖扩写。与计划重复的代价小于丢主题。效果待付费实测（Q5-4）。
 - 拼装与扩写分开：硬约束（颜色数、块大小、禁画项）总由游戏代码写进提示词，不依赖模型是否照抄。
 - 超过 3 800 字符（`images.generate` 收 4 000）时作为不合格原因进修正轮，不截断（截断会丢硬约束句）。
@@ -293,6 +337,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | --- | --- | --- |
 | `prompt_strategy` | ENUM，必填，关键属性 | `llm_art_director`（美术指导两步）/ `llm_layered_contrast`（一步扩写）/ `none`（凭证据重选、导入的画作） |
 | `prompt_version` | INTEGER，可空，1–1000 | 策略的 `version`；`none` 时为空 |
+| `time_of_day` / `season` / `mood` | ENUM，可空 | 出图参数（§3.2），选了才有；不选的由扩写自定、不记 |
 | `text_model` | STRING，可空 | 最后一轮（合格那轮）扩写实际用的模型，取 `texts.generate` 结果的 `model`；`none` 时为空 |
 | `image_model` | STRING，可空 | 选中候选的生图子 Job 实际用的模型，取 `images.generate` 结果的 `model`（平台 ADR-0019）；凭证据重选与导入时为空 |
 
@@ -453,7 +498,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`text_model`、`image_model`（§3.8） |
+| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 

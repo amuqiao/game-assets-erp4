@@ -56,3 +56,16 @@ export const textsTextResult = (text: string) => ({
   finish: "COMPLETED",
   usage: { input_tokens: 400, cached_input_tokens: 0, output_tokens: 200, reasoning_tokens: 50 },
 });
+
+/** 生成主题的 `texts.generate` 替身输出：按 user 消息里的条目逐条写一个合格主题。 */
+export function writtenThemesFor(params: { readonly messages?: unknown }) {
+  const user = (params.messages as { content: string }[] | undefined)?.[1]?.content ?? "null";
+  const entries = (JSON.parse(user) as { entries: { word: string }[] }).entries;
+  return {
+    themes: entries.map((e, i) => ({
+      title: `主题${i + 1}`,
+      subject_zh: `${e.word}的画`,
+      subject_en: `a picture of ${e.word}`,
+    })),
+  };
+}
