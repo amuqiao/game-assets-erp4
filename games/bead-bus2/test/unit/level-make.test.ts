@@ -58,8 +58,9 @@ const never: SpecInput = { ...easy, key: "never", by_size: {} };
 const ONE_EVALUATION = { stop: { evaluations: 1 } } as const;
 /** A spec as Job params (JSON, mutable tuples). */
 const json = (spec: SpecInput) => JSON.parse(JSON.stringify(spec));
-const chartsOf = (output: Parameters<typeof reportOf>[0], index = 0) => {
-  const collect = (blocks: ReturnType<typeof reportOf>["blocks"]): ReturnType<typeof reportOf>["blocks"] =>
+type Chart = Extract<ReportBlock, { kind: "CHART" }>;
+const chartsOf = (output: Parameters<typeof reportOf>[0], index = 0): Chart[] => {
+  const collect = (blocks: readonly ReportBlock[]): Chart[] =>
     blocks.flatMap((block) =>
       block.kind === "SECTION" ? collect(block.blocks) : block.kind === "CHART" ? [block] : [],
     );
@@ -68,6 +69,13 @@ const chartsOf = (output: Parameters<typeof reportOf>[0], index = 0) => {
 const keysOf = (submitted: readonly ChildCall[], type?: string) =>
   submitted.filter((c) => type === undefined || c.type === type).map((c) => c.callKey);
 /** 按标题在整份报告里找一节（含嵌套的收起节），返回它的块。 */
+/** ⑥ 挑选的候选图里「本件」那一点的悬停说明（快测、精测损失、名次与命中）；少于 2 个可画候选时没有图。 */
+const chosenNote = (output: Parameters<typeof reportOf>[0], index = 0) =>
+  chartsOf(output, index)
+    .find((chart) => chart.title === "候选的精测胜率")
+    ?.series.find((series) => series.name === "本件")?.points[0]?.note;
+const noteLoss = (note: string | undefined) => Number(/精测损失 ([\d.]+)/.exec(note ?? "")?.[1]);
+
 const sectionOf = (output: Parameters<typeof reportOf>[0], title: string, index = 0) => {
   const search = (blocks: ReturnType<typeof reportOf>["blocks"]): ReturnType<typeof reportOf>["blocks"] | undefined => {
     for (const block of blocks) {
@@ -494,10 +502,10 @@ describe("orchestration", () => {
       measured: `${attributes.base_blind} 步`,
       verdict: "满足",
     });
-    const pick = sectionOf(run.output, "⑥ 挑选");
-    const candidates = pick.find((block) => block.title === "候选：精测与排序");
-    expect(candidates?.rows).toHaveLength(8);
-    expect(candidates?.rows.filter((row: { chosen: string }) => row.chosen === "是")).toHaveLength(1);
+    // 挑选只给图：有精测读数的候选各一根柱，本件高亮且只有一个。
+    const candidates = chartsOf(run.output).find((chart) => chart.title === "候选的精测胜率");
+    expect(candidates?.x.categories?.length).toBeGreaterThan(1);
+    expect(candidates?.series.find((series) => series.name === "本件")?.points).toHaveLength(1);
     expect(sectionOf(run.output, "逐步明细（含撤回的步与原因）")[0]?.rows[0]).toMatchObject({ op: "基础关" });
     expect(JSON.stringify(sectionOf(run.output, "① 准入"))).toContain(
       "画作属性 fidelity 是规整时的像素口径（像素一致率）",
@@ -511,7 +519,10 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0"]);
     expect(run.output.items[0]?.attributes.title).toBe("猫 · 轻松");
-    expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "候选：精测与排序")?.rows).toHaveLength(1);
+    expect(chosenNote(run.output)).toBeUndefined();
+    expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "选中理由与停止原因")?.entries).toContain(
+      "只有 1 个候选，不挑选",
+    );
   });
 
   test("mechanisms survive the child results: the measured and emitted level keeps them (P2)", async () => {
@@ -554,20 +565,11 @@ describe("orchestration", () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 4, count: 3 }, cat);
     expect(run.output.items).toHaveLength(3);
     expect(new Set(run.output.items.map((i) => Buffer.from(i.content.bytes).toString())).size).toBe(3);
-    const losses = run.output.items.map((_, index) => {
-      const chosen = sectionOf(run.output, "⑥ 挑选", index)
-        .find((block) => block.title === "候选：精测与排序")
-        ?.rows.find((row: { chosen: string }) => row.chosen === "是");
-      return Number(chosen?.loss);
-    });
+    const losses = run.output.items.map((_, index) => noteLoss(chosenNote(run.output, index)));
+    for (const loss of losses) expect(Number.isFinite(loss)).toBe(true);
     expect([...losses].sort((a, b) => a - b)).toEqual(losses);
     for (const item of run.output.items) expect(item.attributes.readings_exact).toBe(true);
-    expect(
-      sectionOf(run.output, "② 底稿", 1)[1]?.rows.find((row: { label: string }) => row.label === "排序名次"),
-    ).toEqual({
-      label: "排序名次",
-      value: 2,
-    });
+    expect(sectionOf(run.output, "底稿参数", 1)[0]?.rows[0]?.value).toMatch(/（排序名次 2）$/);
   });
 
   // 同参数同种子逐字节相同由 job-contract.test.ts 的接入测试断言；这里只测没写种子时用 Job 自己的种子。
@@ -889,12 +891,12 @@ describe("hits come only from measurements", () => {
       label: "根种子",
       value: String(seed),
     });
-    const base = sectionOf(run.output, "② 底稿");
-    expect(base[1]?.rows.find((row: { label: string }) => row.label === "候选子流种子")).toEqual({
+    const base = sectionOf(run.output, "底稿参数");
+    expect(base[0]?.rows.find((row: { label: string }) => row.label === "候选子流种子")).toEqual({
       label: "候选子流种子",
       value: STREAMS.candidate(BigInt(seed), 0).toString(),
     });
-    for (const table of [admission[0], base[1]]) {
+    for (const table of [admission[0], base[0]]) {
       expect(table).toMatchObject({
         kind: "TABLE",
         columns: [
@@ -946,17 +948,20 @@ describe("hits come only from measurements", () => {
     expect(JSON.stringify(blocks)).not.toMatch(/耗时|毫秒/);
   });
 
-  test("every chart passes the SDK report schema; only the climb and ladder charts remain (one number, one place)", async () => {
+  test("every chart passes the SDK report schema; the steps that a chart explains carry the chart", async () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 3 }, cat);
     expect(ReportDocumentSchema.safeParse(reportOf(run.output)).success).toBe(true);
     expect(reportProblems(run.output.items[0]?.report?.bytes ?? new Uint8Array())).toEqual([]);
     const charts = chartsOf(run.output);
-    expect(charts.map((chart) => chart.title)).toEqual(["加难过程的快测胜率", "不同水平玩家的胜率"]);
+    expect(charts.map((chart) => chart.title)).toEqual(
+      expect.arrayContaining(["加难过程的快测胜率", "不同水平玩家的胜率", "候选的精测胜率", "对局数（全部候选合计）"]),
+    );
     for (const chart of charts) {
       expect(chart.summary.length).toBeGreaterThan(0);
       expect(ReportBlockSchema.safeParse(chart).success, chart.title).toBe(true);
     }
-    const [climb, ladder] = charts;
+    const climb = charts.find((chart) => chart.title === "加难过程的快测胜率");
+    const ladder = charts.find((chart) => chart.title === "不同水平玩家的胜率");
     expect(climb?.series[0]).toMatchObject({ name: "接受的步（快测）", mark: "LINE" });
     expect(climb?.x.scale).toBe("NUMBER");
     expect(ladder?.x.categories).toEqual(expect.arrayContaining(["随机", "L1（前瞻 1 步）", "L2（档位依据）"]));
@@ -1009,10 +1014,10 @@ describe("hits come only from measurements", () => {
     });
     expect(JSON.stringify(acceptance)).not.toContain("偏易");
     expect(JSON.stringify(acceptance)).not.toContain("偏难");
-    const chosen = sectionOf(run.output, "⑥ 挑选")
-      .find((block) => block.title === "候选：精测与排序")
-      ?.rows.find((row: { chosen: string }) => row.chosen === "是");
-    expect(Number(chosen?.loss)).toBeGreaterThan(0);
+    // 搜索损失为正：选中理由写的是偏离目标点的方向，不是「到达目标点容差」。
+    expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "选中理由与停止原因")?.entries[0]).toMatch(
+      /[高低]于目标点$/,
+    );
   });
 
   test.each([
@@ -1153,9 +1158,7 @@ describe("hits come only from measurements", () => {
       value: 512,
     });
     const diagnostics = sectionOf(run.output, "⑥ 挑选");
-    expect(diagnostics.find((block) => block.title === "候选：精测与排序")?.rows).toContainEqual(
-      expect.objectContaining({ chosen: "是", quick: expect.stringMatching(/%（胜 \d+ \/ \d+ 局）$/) }),
-    );
+    expect(chosenNote(run.output)).toMatch(/^快测 [\d.]+%\n精测损失 [\d.]+，名次 1，命中/);
     expect(diagnostics.find((block) => block.title === "选中理由与停止原因")?.entries[1]).toMatch(
       /^精测命中 \d+ 个，达到产出数（构造了 8 个候选）$/,
     );

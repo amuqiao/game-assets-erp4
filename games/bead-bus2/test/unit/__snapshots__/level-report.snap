@@ -45,12 +45,6 @@
               "verdict": "满足"
             }
           ]
-        },
-        {
-          "kind": "LIST",
-          "entries": [
-            "读法：快测（64 局）在加难时估胜率、决定每步接不接受 → 加测（192 局）在到达目标点时确认 → 精测（512 局）判定档位。难度按「L2 普通玩家」（前瞻 2 步）的胜率定档"
-          ]
         }
       ]
     },
@@ -68,41 +62,50 @@
           ]
         },
         {
-          "kind": "TABLE",
-          "columns": [
+          "kind": "CHART",
+          "title": "被遮挡的颜色",
+          "summary": "3 色被遮挡（遮挡度 = 够不到出口的珠子占比；其中 1 色完全被遮挡），共 17 辆车；其余颜色都能自己剥完",
+          "x": {
+            "title": "颜色",
+            "scale": "CATEGORY",
+            "categories": [
+              "锈（y）",
+              "奶油（e）",
+              "橙（n）"
+            ]
+          },
+          "y": {
+            "title": "遮挡度",
+            "scale": "PERCENT"
+          },
+          "series": [
             {
-              "key": "label",
-              "label": "项目"
+              "name": "部分被遮挡",
+              "mark": "BAR",
+              "points": [
+                {
+                  "x": "奶油（e）",
+                  "y": 0.852,
+                  "note": "4 辆车"
+                },
+                {
+                  "x": "橙（n）",
+                  "y": 0.02,
+                  "note": "11 辆车"
+                }
+              ]
             },
             {
-              "key": "value",
-              "label": "值"
-            }
-          ],
-          "rows": [
-            {
-              "label": "规格",
-              "value": "轻松"
-            },
-            {
-              "label": "机制密度",
-              "value": "无机制"
-            },
-            {
-              "label": "尺寸",
-              "value": "17×18"
-            },
-            {
-              "label": "颜色",
-              "value": "原件 3 色 → 3 色"
-            },
-            {
-              "label": "车队",
-              "value": "17 辆，3 列，座位 12–14"
-            },
-            {
-              "label": "搜索目标点",
-              "value": "95%"
+              "name": "完全被遮挡",
+              "mark": "BAR",
+              "emphasis": "HIGHLIGHT",
+              "points": [
+                {
+                  "x": "锈（y）",
+                  "y": 1,
+                  "note": "2 辆车"
+                }
+              ]
             }
           ]
         },
@@ -149,12 +152,12 @@
                   "value": 15
                 },
                 {
-                  "label": "静态剥层层数",
-                  "value": 12
+                  "label": "车队",
+                  "value": "17 辆，3 列，座位 12–14"
                 },
                 {
-                  "label": "被遮挡的颜色",
-                  "value": "3 色被遮挡（其中 1 色完全被遮挡），共 17 辆车"
+                  "label": "静态剥层层数",
+                  "value": 12
                 },
                 {
                   "label": "依赖环数",
@@ -175,47 +178,6 @@
               ]
             }
           ]
-        },
-        {
-          "kind": "SECTION",
-          "title": "被遮挡的颜色（逐色）",
-          "collapsed": true,
-          "blocks": [
-            {
-              "kind": "TABLE",
-              "columns": [
-                {
-                  "key": "color",
-                  "label": "颜色"
-                },
-                {
-                  "key": "share",
-                  "label": "遮挡度"
-                },
-                {
-                  "key": "cars",
-                  "label": "车数"
-                }
-              ],
-              "rows": [
-                {
-                  "color": "y",
-                  "share": "100%",
-                  "cars": 2
-                },
-                {
-                  "color": "e",
-                  "share": "85.2%",
-                  "cars": 4
-                },
-                {
-                  "color": "n",
-                  "share": "2%",
-                  "cars": 11
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -233,45 +195,42 @@
           ]
         },
         {
-          "kind": "TABLE",
-          "columns": [
+          "kind": "LIST",
+          "entries": [
+            "底稿必然有解（有获胜见证），沿见证盲发 0 步；各起点的胜率与结局见 ④"
+          ]
+        },
+        {
+          "kind": "SECTION",
+          "title": "底稿参数",
+          "collapsed": true,
+          "blocks": [
             {
-              "key": "label",
-              "label": "项目"
-            },
-            {
-              "key": "value",
-              "label": "值"
-            }
-          ],
-          "rows": [
-            {
-              "label": "候选",
-              "value": "候选 1"
-            },
-            {
-              "label": "排序名次",
-              "value": 1
-            },
-            {
-              "label": "候选子流种子",
-              "value": "957245399983434152"
-            },
-            {
-              "label": "排布",
-              "value": "剥层轮流分列"
-            },
-            {
-              "label": "交出的起点",
-              "value": "第 1 个（共 1 个起点）"
-            },
-            {
-              "label": "交出起点的底稿快测胜率",
-              "value": "100%（胜 64 / 64 局）"
-            },
-            {
-              "label": "底稿性质",
-              "value": "必然有解（有获胜见证），沿见证盲发 0 步"
+              "kind": "TABLE",
+              "columns": [
+                {
+                  "key": "label",
+                  "label": "项目"
+                },
+                {
+                  "key": "value",
+                  "label": "值"
+                }
+              ],
+              "rows": [
+                {
+                  "label": "候选",
+                  "value": "候选 1（排序名次 1）"
+                },
+                {
+                  "label": "候选子流种子",
+                  "value": "957245399983434152"
+                },
+                {
+                  "label": "排布",
+                  "value": "剥层轮流分列"
+                }
+              ]
             }
           ]
         }
@@ -309,6 +268,12 @@
           "entries": [
             "输入：交出起点的底稿，搜索目标点 95%（难度区间 90–100%）",
             "做法：每次评估由加难选择挑一个操作，快测胜率变好就接受，否则撤回；到达目标点时加测确认"
+          ]
+        },
+        {
+          "kind": "LIST",
+          "entries": [
+            "读法：快测（64 局）在加难时估胜率、决定每步接不接受 → 加测（192 局）在到达目标点时确认 → 精测（512 局）判定档位。难度按「L2 普通玩家」（前瞻 2 步）的胜率定档"
           ]
         },
         {
@@ -364,79 +329,9 @@
           ]
         },
         {
-          "kind": "TABLE",
-          "title": "各起点结局",
-          "columns": [
-            {
-              "key": "start",
-              "label": "起点"
-            },
-            {
-              "key": "end",
-              "label": "结局"
-            },
-            {
-              "key": "base",
-              "label": "底稿快测胜率"
-            },
-            {
-              "key": "delivered",
-              "label": "交出"
-            }
-          ],
-          "rows": [
-            {
-              "start": 1,
-              "end": "到达目标点",
-              "base": "100%（胜 64 / 64 局）",
-              "delivered": "是"
-            }
-          ]
-        },
-        {
-          "kind": "SECTION",
-          "title": "评估统计",
-          "collapsed": true,
-          "blocks": [
-            {
-              "kind": "TABLE",
-              "columns": [
-                {
-                  "key": "label",
-                  "label": "项目"
-                },
-                {
-                  "key": "value",
-                  "label": "值"
-                }
-              ],
-              "rows": [
-                {
-                  "label": "评估次数",
-                  "value": 1
-                },
-                {
-                  "label": "接受的操作数（含各起点基础关以外）",
-                  "value": 0
-                },
-                {
-                  "label": "撤回数（无解 / 预算用完 / 违反硬约束 / 损失上升 / 越过目标）",
-                  "value": "0（0 / 0 / 0 / 0 / 0）"
-                },
-                {
-                  "label": "见证来源",
-                  "value": "修补重放 0 步，求解器给出 0 步"
-                },
-                {
-                  "label": "加测次数",
-                  "value": 1
-                },
-                {
-                  "label": "交出起点的结局",
-                  "value": "到达目标点"
-                }
-              ]
-            }
+          "kind": "LIST",
+          "entries": [
+            "见证来源：修补重放 0 步，求解器给出 0 步"
           ]
         },
         {
@@ -648,62 +543,52 @@
           ]
         },
         {
-          "kind": "TABLE",
-          "title": "候选：精测与排序",
-          "columns": [
+          "kind": "CHART",
+          "title": "候选的精测胜率",
+          "summary": "2 个候选有精测读数，2 个命中难度区间；本件是候选 1",
+          "x": {
+            "title": "候选",
+            "scale": "CATEGORY",
+            "categories": [
+              "候选 1",
+              "候选 2"
+            ]
+          },
+          "y": {
+            "title": "精测胜率",
+            "scale": "PERCENT"
+          },
+          "series": [
             {
-              "key": "index",
-              "label": "候选"
+              "name": "本件",
+              "mark": "BAR",
+              "emphasis": "HIGHLIGHT",
+              "points": [
+                {
+                  "x": "候选 1",
+                  "y": 1,
+                  "note": "快测 100%\n精测损失 0，名次 1，命中"
+                }
+              ]
             },
             {
-              "key": "quick",
-              "label": "快测胜率"
-            },
-            {
-              "key": "precise",
-              "label": "精测胜率"
-            },
-            {
-              "key": "violations",
-              "label": "违反约束"
-            },
-            {
-              "key": "loss",
-              "label": "精测损失"
-            },
-            {
-              "key": "hit",
-              "label": "命中"
-            },
-            {
-              "key": "rank",
-              "label": "名次"
-            },
-            {
-              "key": "chosen",
-              "label": "选中"
+              "name": "其他候选",
+              "mark": "BAR",
+              "points": [
+                {
+                  "x": "候选 2",
+                  "y": 1,
+                  "note": "快测 100%\n精测损失 0，名次 2，命中"
+                }
+              ]
             }
           ],
-          "rows": [
+          "bands": [
             {
-              "index": 1,
-              "quick": "100%（胜 64 / 64 局）",
-              "precise": "100%（胜 512 / 512 局）",
-              "violations": "否",
-              "loss": 0,
-              "hit": "是",
-              "rank": 1,
-              "chosen": "是"
-            },
-            {
-              "index": 2,
-              "quick": "100%（胜 64 / 64 局）",
-              "precise": "100%（胜 512 / 512 局）",
-              "violations": "否",
-              "loss": 0,
-              "hit": "是",
-              "rank": 2,
-              "chosen": ""
+              "axis": "Y",
+              "from": 0.9,
+              "to": 1,
+              "name": "难度区间「入门」90–100%"
             }
           ]
         },
@@ -831,46 +716,79 @@
           ]
         },
         {
-          "kind": "TABLE",
-          "title": "工作量（全部候选合计）",
-          "columns": [
+          "kind": "CHART",
+          "title": "对局数（全部候选合计）",
+          "summary": "共 1536 局，精测最多（1024 局）",
+          "x": {
+            "title": "对局",
+            "scale": "CATEGORY",
+            "categories": [
+              "快测",
+              "加测",
+              "精测"
+            ]
+          },
+          "y": {
+            "title": "局数",
+            "scale": "NUMBER",
+            "min": 0
+          },
+          "series": [
             {
-              "key": "label",
-              "label": "项目"
-            },
-            {
-              "key": "value",
-              "label": "值"
+              "name": "局数",
+              "mark": "BAR",
+              "points": [
+                {
+                  "x": "快测",
+                  "y": 128
+                },
+                {
+                  "x": "加测",
+                  "y": 384
+                },
+                {
+                  "x": "精测",
+                  "y": 1024
+                }
+              ]
             }
-          ],
-          "rows": [
+          ]
+        },
+        {
+          "kind": "SECTION",
+          "title": "其他工作量（全部候选合计）",
+          "collapsed": true,
+          "blocks": [
             {
-              "label": "评估次数",
-              "value": 2
-            },
-            {
-              "label": "快测局数",
-              "value": 128
-            },
-            {
-              "label": "加测次数",
-              "value": 2
-            },
-            {
-              "label": "加测局数（次数 × 每次局数）",
-              "value": 384
-            },
-            {
-              "label": "精测局数",
-              "value": 1024
-            },
-            {
-              "label": "求解节点",
-              "value": 0
-            },
-            {
-              "label": "车位余量判定（重放 / 求解 / 不可行 / 预算用完）",
-              "value": "2 / 0 / 0 / 0"
+              "kind": "TABLE",
+              "columns": [
+                {
+                  "key": "label",
+                  "label": "项目"
+                },
+                {
+                  "key": "value",
+                  "label": "值"
+                }
+              ],
+              "rows": [
+                {
+                  "label": "评估次数",
+                  "value": 2
+                },
+                {
+                  "label": "加测次数",
+                  "value": 2
+                },
+                {
+                  "label": "求解节点",
+                  "value": 0
+                },
+                {
+                  "label": "车位余量判定（重放 / 求解 / 不可行 / 预算用完）",
+                  "value": "2 / 0 / 0 / 0"
+                }
+              ]
             }
           ]
         },

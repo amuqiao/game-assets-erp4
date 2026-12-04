@@ -1,7 +1,18 @@
 import { ReportBlockSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
+import type { Admission } from "../../src/server/make/admit.ts";
 import type { BuiltRecord, MeasuredRecord } from "../../src/server/make/pick.ts";
-import { climbChart, ladderChart, placementChart, START_RULES } from "../../src/server/make/report-charts.ts";
+import {
+  climbChart,
+  ladderChart,
+  mergeChart,
+  occlusionChart,
+  placementChart,
+  retractChart,
+  START_RULES,
+  startsChart,
+  workloadChart,
+} from "../../src/server/make/report-charts.ts";
 import { boundaryPercent } from "../../src/server/make/report-format.ts";
 
 const TIER = { tier: "hard", interval: [0.25, 0.45] as const };
@@ -133,6 +144,91 @@ describe("ladder chart", () => {
     valid(chart);
     expect(chart.x.categories).toEqual(["随机", "L1（前瞻 1 步）", "L2（档位依据）"]);
     expect(chart.summary).toContain("可见贪心未知");
+  });
+});
+
+describe("admission charts", () => {
+  const admission = (fields: Partial<Admission>) =>
+    ({ features: { occluded: [] }, merges: [], ...fields }) as Admission;
+
+  test("occlusion: fully occluded colours are highlighted, partial ones plain; nothing occluded draws nothing", () => {
+    const chart = occlusionChart(
+      admission({
+        features: {
+          occluded: [
+            { color: "a", share: 1, cars: 3 },
+            { color: "j", share: 0.5, cars: 2 },
+          ],
+        } as unknown as Admission["features"],
+      }),
+    );
+    valid(chart);
+    expect(chart?.series.map((s) => [s.name, s.emphasis, s.points.map((p) => p.x)])).toEqual([
+      ["部分被遮挡", undefined, ["红（j）"]],
+      ["完全被遮挡", "HIGHLIGHT", ["黑（a）"]],
+    ]);
+    expect(occlusionChart(admission({}))).toBeNull();
+  });
+
+  test("merge: fidelity starts at 100% and falls one point per merged colour; no merge draws nothing", () => {
+    const merges = [
+      { from: "b", into: "a", deltaE: 12.3, r: 0, cost: 12.3, changedCells: 4, colors: 3, fidelity: 0.98 },
+      { from: "c", into: "a", deltaE: 14, r: 0, cost: 14, changedCells: 6, colors: 2, fidelity: 0.95 },
+    ] as unknown as Admission["merges"];
+    const chart = mergeChart(admission({ merges, sourceColors: 4 }));
+    valid(chart);
+    expect(chart?.series[0]?.points.map((p) => [p.x, p.y])).toEqual([
+      [0, 1],
+      [1, 0.98],
+      [2, 0.95],
+    ]);
+    expect(mergeChart(admission({}))).toBeNull();
+  });
+});
+
+describe("hardening charts", () => {
+  test("starts: one bar per start coloured by its ending, the handed-in start highlighted; a single start draws nothing", () => {
+    const b = built({
+      start: 1,
+      start_details: [
+        { end: "HARD", wins: 64, games: 64 },
+        { end: "REACHED", wins: 60, games: 64 },
+        { end: "UNBUILT", wins: null, games: null },
+      ] as BuiltRecord["start_details"],
+    });
+    const chart = startsChart(b, TIER);
+    valid(chart);
+    expect(chart?.x.categories).toEqual(["起点 1", "起点 2", "起点 3"]);
+    expect(chart?.series.map((s) => [s.name, s.emphasis, s.points.map((p) => p.x)])).toEqual([
+      ["偏难", undefined, ["起点 1"]],
+      ["交出（到达目标点）", "HIGHLIGHT", ["起点 2"]],
+    ]);
+    expect(chart?.summary).toContain("1 个起点没跑快测");
+    expect(
+      startsChart(
+        built({ start_details: [{ end: "REACHED", wins: 1, games: 2 }] as BuiltRecord["start_details"] }),
+        TIER,
+      ),
+    ).toBeNull();
+  });
+
+  test("retractions: counted by reason; none draws nothing", () => {
+    const retractions = { unsolvable: 1, budget_exhausted: 0, constraint: 0, loss_up: 3, crossed: 0 };
+    const chart = retractChart(built({ retractions } as Partial<BuiltRecord>));
+    valid(chart);
+    expect(chart?.series[0]?.points.map((p) => p.y)).toEqual([1, 0, 0, 3, 0]);
+    expect(chart?.summary).toContain("损失上升");
+    const none = { unsolvable: 0, budget_exhausted: 0, constraint: 0, loss_up: 0, crossed: 0 };
+    expect(retractChart(built({ retractions: none } as Partial<BuiltRecord>))).toBeNull();
+  });
+});
+
+describe("workload chart", () => {
+  test("quick, extra and precise games side by side, the largest named in the summary", () => {
+    const chart = workloadChart({ quick: 100, extra: 300, precise: 200 });
+    valid(chart);
+    expect(chart.series[0]?.points.map((p) => p.y)).toEqual([100, 300, 200]);
+    expect(chart.summary).toContain("加测最多");
   });
 });
 

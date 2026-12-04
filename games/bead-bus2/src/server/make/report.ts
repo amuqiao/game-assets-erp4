@@ -1,6 +1,7 @@
 // 出关报告（B2-0010 §5，ADR-0023 §2）：结论常显；出关链路一节一步（① 准入 → ⑦ 出件）是顶层收起的节，标题后跟这一步
-// 的结果——件详情里每步一行、原地展开，报告整页全部展开；每步先输入与做法，再一张直接标注的图，再小表；查值用的
-// 大表在步里再收一层。同一组数据尽量不重复。没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
+// 的结果——件详情里每步一行、原地展开，报告整页全部展开；每步先输入与做法，再直接标注的图。能用图讲清楚的只给图、
+// 不再附同数据的表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）；查值用的明细在步里再收一层。
+// 没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES, specKeyTitle } from "../../shared/index.ts";
 import type { Admission } from "./admit.ts";
@@ -16,7 +17,18 @@ import {
   type Ranked,
   usableMeasurements,
 } from "./pick.ts";
-import { climbChart, ladderChart, placementChart } from "./report-charts.ts";
+import {
+  candidatesChart,
+  climbChart,
+  ladderChart,
+  mechanismCountChart,
+  mergeChart,
+  occlusionChart,
+  placementChart,
+  retractChart,
+  startsChart,
+  workloadChart,
+} from "./report-charts.ts";
 import {
   boundaryRate,
   classifiedTable,
@@ -32,7 +44,6 @@ import {
   rangeText,
   rate,
   round,
-  START_END_TITLE,
   sizeTitle,
   type TableBlock,
   tierTitle,
@@ -108,7 +119,7 @@ function readingGuide(config: EffectiveConfig): string {
   return `读法：快测（${quick}）在加难时估胜率、决定每步接不接受 → 加测（${m.games.extra} 局）在到达目标点时确认 → 精测（${m.games.precise} 局）判定档位。难度按「${m.title}」（前瞻 ${m.player.depth} 步）的胜率定档`;
 }
 
-function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts, config: EffectiveConfig): ReportBlock {
+function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
   const r = a.resolved;
   const readings = chosen.measurement.readings;
   const l2 = readings.l2.wins / readings.l2.games;
@@ -161,41 +172,24 @@ function conclusion(chosen: Ranked, a: Admission, facts: LevelFacts, config: Eff
         },
       ],
     },
-    { kind: "LIST", entries: [readingGuide(config)] },
   ]);
 }
 
 // ─── ① 准入 ───
 
-/** 被遮挡的颜色一句话汇总，逐色明细放收起的节。 */
-function occludedLine(a: Admission): string {
-  const o = a.features.occluded;
-  if (o.length === 0) return "无（每色都能自己剥完）";
-  const full = o.filter((c) => c.share >= 1).length;
-  const cars = o.reduce((n, c) => n + c.cars, 0);
-  return `${o.length} 色被遮挡（其中 ${full} 色完全被遮挡），共 ${cars} 辆车`;
-}
-
 function admissionSection(record: MakeRecord): ReportBlock {
   const a = record.admission;
   const r = a.resolved;
   const fleetSeats = a.fleet.map((c) => c.seats);
-  const blocks: ReportBlock[] = [
+  const occlusion = occlusionChart(a);
+  const merge = mergeChart(a);
+  return step("① 准入", `合并到 ${a.n} 色，拆成 ${a.fleet.length} 辆车，目标点 ${percent(a.target)}`, [
     flow(
       `画作原件（${sizeTitle(a.size)}，${a.sourceColors} 色）、规格「${specKeyTitle(a.specKey)}」、根种子 ${record.seed}`,
       "校验规格与画作，按种子取 N 并合并颜色，按单车上限拆车队，计算画作特征，在难度区间内抽搜索目标点",
     ),
-    detailsTable([
-      { label: "规格", value: specKeyTitle(a.specKey) },
-      { label: "机制密度", value: mechLevelLine(a) },
-      { label: "尺寸", value: sizeTitle(a.size) },
-      { label: "颜色", value: `原件 ${a.sourceColors} 色 → ${a.n} 色` },
-      {
-        label: "车队",
-        value: `${a.fleet.length} 辆，${r.columns} 列，座位 ${Math.min(...fleetSeats)}–${Math.max(...fleetSeats)}`,
-      },
-      { label: "搜索目标点", value: percent(a.target) },
-    ]),
+    ...(occlusion === null ? [] : [occlusion]),
+    ...(merge === null ? [] : [merge]),
     section(
       "全部准入参数与画作特征",
       [
@@ -206,8 +200,11 @@ function admissionSection(record: MakeRecord): ReportBlock {
           { label: "目标产出数", value: record.requestedCount },
           { label: "取 N 的区间", value: interval(a.nRange) },
           { label: "单车上限 Smax", value: r.seatCap },
+          {
+            label: "车队",
+            value: `${a.fleet.length} 辆，${r.columns} 列，座位 ${Math.min(...fleetSeats)}–${Math.max(...fleetSeats)}`,
+          },
           { label: "静态剥层层数", value: a.features.layers },
-          { label: "被遮挡的颜色", value: occludedLine(a) },
           { label: "依赖环数", value: a.features.dependencyCycles },
           { label: "车位压力估计（偏乐观）", value: a.features.ceilingDock },
         ]),
@@ -224,58 +221,7 @@ function admissionSection(record: MakeRecord): ReportBlock {
       ],
       true,
     ),
-  ];
-  if (a.features.occluded.length > 0)
-    blocks.push(
-      section(
-        "被遮挡的颜色（逐色）",
-        [
-          {
-            kind: "TABLE",
-            columns: [
-              { key: "color", label: "颜色" },
-              { key: "share", label: "遮挡度" },
-              { key: "cars", label: "车数" },
-            ],
-            rows: a.features.occluded.map((o) => ({ color: o.color, share: percent(o.share), cars: o.cars })),
-          },
-        ],
-        true,
-      ),
-    );
-  if (a.merges.length > 0)
-    blocks.push(
-      section(
-        "合并明细（色差 × 边界惩罚，逐步保真分）",
-        [
-          {
-            kind: "TABLE",
-            columns: [
-              { key: "step", label: "步" },
-              { key: "merge", label: "合并" },
-              { key: "delta", label: "ΔE" },
-              { key: "contact", label: "接触率" },
-              { key: "cost", label: "代价" },
-              { key: "changed", label: "改色格数" },
-              { key: "colors", label: "之后颜色数" },
-              { key: "fidelity", label: "保真分（逐格）" },
-            ],
-            rows: a.merges.map((m, i) => ({
-              step: i + 1,
-              merge: `${m.from} → ${m.into}`,
-              delta: round(m.deltaE, 2),
-              contact: round(m.r),
-              cost: round(m.cost, 2),
-              changed: m.changedCells,
-              colors: m.colors,
-              fidelity: percent(m.fidelity),
-            })),
-          },
-        ],
-        true,
-      ),
-    );
-  return step("① 准入", `合并到 ${a.n} 色，拆成 ${a.fleet.length} 辆车，目标点 ${percent(a.target)}`, blocks);
+  ]);
 }
 
 // ─── ② 底稿 ───
@@ -292,27 +238,25 @@ function baseSection(chosen: Ranked, facts: LevelFacts, candidateSeed: string, r
       `选中候选 ${nth(b.index)} 的子流种子 ${candidateSeed}`,
       `按排布 ${LAYOUTS.get(b.layout).title} 构造最易基础关与获胜见证，逐个起点加难，交出其中一个`,
     ),
-    detailsTable([
-      { label: "候选", value: `候选 ${nth(b.index)}` },
-      { label: "排序名次", value: rank + 1 },
-      { label: "候选子流种子", value: candidateSeed },
-      { label: "排布", value: LAYOUTS.get(b.layout).title },
-      { label: "交出的起点", value: `第 ${nth(b.start)} 个（共 ${b.starts} 个起点）` },
-      { label: "交出起点的底稿快测胜率", value: baseRate },
-      { label: "底稿性质", value: `必然有解（有获胜见证），沿见证盲发 ${facts.base_blind} 步` },
-    ]),
+    {
+      kind: "LIST",
+      entries: [`底稿必然有解（有获胜见证），沿见证盲发 ${facts.base_blind} 步；各起点的胜率与结局见 ④`],
+    },
+    section(
+      "底稿参数",
+      [
+        detailsTable([
+          { label: "候选", value: `候选 ${nth(b.index)}（排序名次 ${rank + 1}）` },
+          { label: "候选子流种子", value: candidateSeed },
+          { label: "排布", value: LAYOUTS.get(b.layout).title },
+        ]),
+      ],
+      true,
+    ),
   ]);
 }
 
 // ─── ③ 摆机制 ───
-
-/** 一个机制的参数：冰冻窗口、隧道长度或双车同伴。 */
-function mechanismParam(i: NonNullable<BuiltRecord["mechanisms"]>["items"][number]): string {
-  if (i.window !== null) return `冰冻窗口 ${i.window}`;
-  if (i.length !== null) return `隧道长度 ${i.length}`;
-  if (i.mate !== null) return `同伴车 ${i.mate.car}（第 ${nth(i.mate.col)} 列第 ${nth(i.mate.pos)} 辆）`;
-  return "—";
-}
 
 function mechanismSection(chosen: Ranked, a: Admission, facts: LevelFacts): ReportBlock {
   const m = chosen.build.mechanisms;
@@ -322,67 +266,34 @@ function mechanismSection(chosen: Ranked, a: Admission, facts: LevelFacts): Repo
       { kind: "LIST", entries: ["本规格不放机制，没有机制名额，不出图"] },
     ]);
   const placed = m.kinds.reduce((n, k) => n + k.placed, 0);
-  const blocks: ReportBlock[] = [
+  const short = m.kinds.filter((k) => k.reason !== null);
+  return step("③ 摆机制", `分到 ${m.kinds.reduce((n, k) => n + k.wanted, 0)} 个，摆上 ${placed} 个`, [
     flow(
       `机制密度：${mechLevelLine(a)}，交出起点的底稿`,
       `按机制密度得到名额区间 ${interval(m.slots)}，抽到 ${m.drawn} 个，分给四种机制后逐个摆到车上`,
     ),
-    {
-      kind: "TABLE",
-      title: "各机制（双车按对计）",
-      columns: [
-        { key: "kind", label: "机制" },
-        { key: "wanted", label: "分到" },
-        { key: "placed", label: "摆上" },
-        { key: "at", label: "开局位置（载车）" },
-        { key: "param", label: "参数" },
-        { key: "reason", label: "摆不上的原因" },
-      ],
-      rows: m.kinds.map((k) => {
-        const items = m.items.filter((i) => i.kind === k.kind);
-        return {
-          kind: MECH_TITLE[k.kind],
-          wanted: k.wanted,
-          placed: k.placed,
-          at:
-            items.length === 0
-              ? "—"
-              : items.map((i) => `第 ${nth(i.col)} 列第 ${nth(i.pos)} 辆（载车 ${i.car}）`).join("；"),
-          param: items.length === 0 ? "—" : items.map(mechanismParam).join("；"),
-          reason: k.reason ?? "—",
-        };
-      }),
-    },
-  ];
-  if (m.items.length > 0) blocks.splice(1, 0, placementChart(m, facts.columns));
-  return step("③ 摆机制", `分到 ${m.kinds.reduce((n, k) => n + k.wanted, 0)} 个，摆上 ${placed} 个`, blocks);
+    mechanismCountChart(m),
+    ...(m.items.length === 0 ? [] : [placementChart(m, facts.columns)]),
+    ...(short.length === 0
+      ? []
+      : [
+          {
+            kind: "LIST" as const,
+            title: "摆不上的原因",
+            entries: short.map((k) => `${MECH_TITLE[k.kind]}：${k.reason}`),
+          },
+        ]),
+  ]);
 }
 
 // ─── ④ 加难 ───
 
-/** 各起点的结局与底稿快测胜率（起点从 1 数）。 */
-function startsTable(b: BuiltRecord): TableBlock {
-  return {
-    kind: "TABLE",
-    title: "各起点结局",
-    columns: [
-      { key: "start", label: "起点" },
-      { key: "end", label: "结局" },
-      { key: "base", label: "底稿快测胜率" },
-      { key: "delivered", label: "交出" },
-    ],
-    rows: b.start_details.map((d, i) => ({
-      start: nth(i),
-      end: START_END_TITLE[d.end],
-      base: d.wins !== null && d.games !== null ? rate({ wins: d.wins, games: d.games }) : "—",
-      delivered: i === b.start ? "是" : "",
-    })),
-  };
-}
-
-function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportBlock {
+function climbSection(chosen: Ranked, a: Admission, config: EffectiveConfig): ReportBlock {
+  const extraGames = config.difficulty_model.games.extra;
+  const tier = { tier: a.resolved.difficulty.tier, interval: a.resolved.difficulty.interval };
+  const retract = retractChart(chosen.build);
+  const starts = startsChart(chosen.build, tier);
   const b = chosen.build;
-  const t = b.retractions;
   const steps = b.trace.filter((s) => s.op !== "BASE");
   const solverSteps = steps.filter((s) => s.solver_witness).length;
   const rows = [
@@ -419,25 +330,14 @@ function climbSection(chosen: Ranked, a: Admission, extraGames: number): ReportB
         `交出起点的底稿，搜索目标点 ${percent(a.target)}（难度区间 ${rangeText(a.resolved.difficulty.interval)}）`,
         "每次评估由加难选择挑一个操作，快测胜率变好就接受，否则撤回；到达目标点时加测确认",
       ),
-      climbChart(b, { tier: a.resolved.difficulty.tier, interval: a.resolved.difficulty.interval }, extraGames),
-      startsTable(b),
-      section(
-        "评估统计",
-        [
-          detailsTable([
-            { label: "评估次数", value: b.evaluations },
-            { label: "接受的操作数（含各起点基础关以外）", value: steps.length },
-            {
-              label: "撤回数（无解 / 预算用完 / 违反硬约束 / 损失上升 / 越过目标）",
-              value: `${b.retracted.length}（${t.unsolvable} / ${t.budget_exhausted} / ${t.constraint} / ${t.loss_up} / ${t.crossed}）`,
-            },
-            { label: "见证来源", value: `修补重放 ${steps.length - solverSteps} 步，求解器给出 ${solverSteps} 步` },
-            { label: "加测次数", value: b.extra_tests },
-            { label: "交出起点的结局", value: START_END_TITLE[b.start_details[b.start]?.end ?? "UNBUILT"] },
-          ]),
-        ],
-        true,
-      ),
+      { kind: "LIST", entries: [readingGuide(config)] },
+      climbChart(b, tier, extraGames),
+      ...(starts === null ? [] : [starts]),
+      ...(retract === null ? [] : [retract]),
+      {
+        kind: "LIST",
+        entries: [`见证来源：修补重放 ${steps.length - solverSteps} 步，求解器给出 ${solverSteps} 步`],
+      },
       section(
         "逐步明细（含撤回的步与原因）",
         [
@@ -525,16 +425,10 @@ function preciseSection(chosen: Ranked, a: Admission): ReportBlock {
 
 // ─── ⑥ 挑选 ───
 
-type RankOf = ReadonlyMap<number, { readonly r: Ranked; readonly name: number }>;
-
-/**
- * 候选拆成两张窄表（每张不超过 8 列、表头不超过 5 个字）：搜索过程一张、精测与排序一张，候选多时只增行不增列。
- * 「构造」列只在有候选构造失败时出现；撤回只写合计（分原因见 ④）。
- */
-function candidateTables(record: MakeRecord, chosen: Ranked): readonly [TableBlock, TableBlock] {
-  const rankOf: RankOf = new Map(record.ranked.map((r, i) => [r.build.index, { r, name: i + 1 }]));
+/** 候选的搜索过程（收起的查值表）：「构造」列只在有候选构造失败时出现；撤回只写合计（分原因见 ④）。 */
+function searchTable(record: MakeRecord): TableBlock {
   const anyFailed = record.builds.some((b) => !isBuilt(b));
-  const search: TableBlock = {
+  return {
     kind: "TABLE",
     title: "候选：搜索过程",
     columns: [
@@ -571,59 +465,35 @@ function candidateTables(record: MakeRecord, chosen: Ranked): readonly [TableBlo
       return anyFailed ? { status, ...row } : row;
     }),
   };
-  const precise: TableBlock = {
-    kind: "TABLE",
-    title: "候选：精测与排序",
-    columns: [
-      { key: "index", label: "候选" },
-      { key: "quick", label: "快测胜率" },
-      { key: "precise", label: "精测胜率" },
-      { key: "violations", label: "违反约束" },
-      { key: "loss", label: "精测损失" },
-      { key: "hit", label: "命中" },
-      { key: "rank", label: "名次" },
-      { key: "chosen", label: "选中" },
-    ],
-    rows: record.builds.map((b) => preciseRow(record, b, chosen, rankOf)),
-  };
-  return [search, precise];
-}
-
-function preciseRow(record: MakeRecord, b: BuildRecord, chosen: Ranked, rankOf: RankOf) {
-  const m = record.measurements.get(b.index);
-  const ranked = rankOf.get(b.index);
-  const violations = isBuilt(b)
-    ? [...b.violations, ...(m === undefined ? [] : preciseViolations(m, record.admission.resolved))]
-    : [];
-  return {
-    index: nth(b.index),
-    quick: isBuilt(b) ? rate(b.quick) : "—",
-    precise:
-      m === undefined
-        ? "未精测"
-        : m.readings !== null
-          ? rate(m.readings.l2)
-          : m.status === "BUDGET_EXHAUSTED"
-            ? "预算用完"
-            : "未找到获胜解",
-    violations: !isBuilt(b) ? "—" : violations.length === 0 ? "否" : violations.join("；"),
-    loss: ranked === undefined ? "未参加排序" : lossText(ranked.r.precise.loss),
-    hit: ranked === undefined ? "—" : ranked.r.hit ? "是" : "否",
-    rank: ranked === undefined ? "—" : ranked.name,
-    chosen: b.index === chosen.build.index ? "是" : "",
-  };
 }
 
 function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBlock {
   const a = record.admission;
   const usable = usableMeasurements(record.measurements, a.resolved);
-  const [search, precise] = candidateTables(record, chosen);
+  const search = searchTable(record);
+  const chart = candidatesChart(
+    record.builds,
+    record.measurements,
+    record.ranked,
+    chosen,
+    (b, m) => [...b.violations, ...preciseViolations(m, a.resolved)],
+    { tier: a.resolved.difficulty.tier, interval: a.resolved.difficulty.interval },
+  );
+  const unmeasured = record.builds.flatMap((b) => {
+    const m = record.measurements.get(b.index);
+    if (!isBuilt(b)) return [`候选 ${nth(b.index)}：${STATUS_TITLE[b.status]}，${b.detail}`];
+    if (m === undefined) return [`候选 ${nth(b.index)}：未精测`];
+    if (m.readings === null)
+      return [`候选 ${nth(b.index)}：${m.status === "BUDGET_EXHAUSTED" ? "精测预算用完" : "精测未找到获胜解"}`];
+    return [];
+  });
   const blocks: ReportBlock[] = [
     flow(
       `${record.builds.length} 个已尝试候选的精测结果，目标产出数 ${record.requestedCount}`,
       "复核硬约束，按难度区间判命中，再按（命中优先、精测损失小优先、序号小优先）排序取前几名",
     ),
-    precise,
+    ...(chart === null ? [] : [chart]),
+    ...(unmeasured.length === 0 ? [] : [{ kind: "LIST" as const, title: "没有精测读数的候选", entries: unmeasured }]),
     {
       kind: "LIST",
       title: "选中理由与停止原因",
@@ -749,20 +619,21 @@ function outputSection(record: MakeRecord, facts: LevelFacts): ReportBlock {
     `${facts.cars} 辆车、${facts.steps} 步、${facts.columns} 列，机制 ${facts.mech_total} 个；全部候选共评估 ${evaluations} 次`,
     [
       flow("选中候选与全部候选的工作量", "落成关卡件，附属性与本报告"),
-      detailsTable(
+      workloadChart({ quick: quickGames, extra: extraTests * extraGames, precise: preciseGames }),
+      section(
+        "其他工作量（全部候选合计）",
         [
-          { label: "评估次数", value: evaluations },
-          { label: "快测局数", value: quickGames },
-          { label: "加测次数", value: extraTests },
-          { label: "加测局数（次数 × 每次局数）", value: extraTests * extraGames },
-          { label: "精测局数", value: preciseGames },
-          { label: "求解节点", value: nodes },
-          {
-            label: "车位余量判定（重放 / 求解 / 不可行 / 预算用完）",
-            value: `${dock("replayed")} / ${dock("solved")} / ${dock("infeasible")} / ${dock("budget")}`,
-          },
+          detailsTable([
+            { label: "评估次数", value: evaluations },
+            { label: "加测次数", value: extraTests },
+            { label: "求解节点", value: nodes },
+            {
+              label: "车位余量判定（重放 / 求解 / 不可行 / 预算用完）",
+              value: `${dock("replayed")} / ${dock("solved")} / ${dock("infeasible")} / ${dock("budget")}`,
+            },
+          ]),
         ],
-        "工作量（全部候选合计）",
+        true,
       ),
       section("生效配置", [configTable(record)], true),
     ],
@@ -779,11 +650,11 @@ export function levelReport(
 ): ReportDocument {
   return {
     blocks: [
-      conclusion(chosen, record.admission, facts, record.config),
+      conclusion(chosen, record.admission, facts),
       admissionSection(record),
       baseSection(chosen, facts, candidateSeed, rank),
       mechanismSection(chosen, record.admission, facts),
-      climbSection(chosen, record.admission, record.config.difficulty_model.games.extra),
+      climbSection(chosen, record.admission, record.config),
       preciseSection(chosen, record.admission),
       pickSection(record, chosen, rank),
       outputSection(record, facts),
