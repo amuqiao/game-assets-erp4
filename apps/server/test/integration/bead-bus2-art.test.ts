@@ -181,7 +181,7 @@ describe("theme → artwork", () => {
           height: 18,
           source_kind: "generated",
           prompt_strategy: "llm_art_director",
-          prompt_version: 3,
+          prompt_version: 4,
         },
       });
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);

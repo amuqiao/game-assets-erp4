@@ -317,7 +317,9 @@ describe("expansion request", () => {
     expect(system(contrast)).toContain("Bad examples");
     expect(system(contrast)).toContain("Why it is wrong");
     expect(system(director)).toContain("Good examples");
+    expect(system(director)).toContain("Bad examples");
     expect(system(director)).toContain('"art_direction"');
+    expect(system(contrast)).not.toContain('"art_direction"');
     expect(contrast.brief).toBeUndefined();
     expect(director.brief?.(S38)).toMatchObject({ output: { kind: "TEXT" }, reasoning_effort: "low" });
     expect(userOf(director.expansion(S38, null, "Sky in bands."))).toMatchObject({ art_direction: "Sky in bands." });

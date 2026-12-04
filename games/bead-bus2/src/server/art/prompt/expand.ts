@@ -1,14 +1,15 @@
 // 提示词策略（B2-0005 §3.3、§3.4，RS-15）：文本模型把主题扩写成分层场景计划——每层物体带自由文字的画法 `look`、顶层
 // 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举）；校验 V1–V5、V7，再由本游戏代码确定性地拼成最终生图提示词。
-// 硬约束（颜色数、块大小、禁画项）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，只差 system prompt 与构思：
-//   llm_layered_contrast  正例 + 反例（并说明反例错在哪）；
-//   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划（正例）。默认。
+// 硬约束（颜色数、块大小、禁画项）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，system prompt 都附正例 + 反例
+// （并说明反例错在哪），只差构思：
+//   llm_layered_contrast  一步：直接出计划；
+//   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划。默认。
 import { layersOf, OBJECT_COUNTS, planJsonSchema, plannedColors, planSchema, type ScenePlan } from "./plan.ts";
 import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./types.ts";
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 3;
+export const EXPAND_VERSION = 4;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -107,7 +108,7 @@ as plain English prose, 120-220 words, no lists of hex codes, no JSON:
 Never include faces, eyes, people, animals with faces, text, letters, numbers, logos or brands.`;
 
 export const CONTRAST_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
-export const DIRECTOR_SYSTEM_PROMPT = `${RULES}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}`;
+export const DIRECTOR_SYSTEM_PROMPT = `${RULES}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
 export const BRIEF_SYSTEM_PROMPT = BRIEF_SYSTEM;
 
 /** 画布上的块数（与模板同一口径）：单主体 9×9，铺满取格数的一半。 */
