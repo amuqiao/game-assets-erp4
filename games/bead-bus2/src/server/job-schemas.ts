@@ -56,7 +56,8 @@ export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.column
 // ---- 主题（B2-0004） ----------------------------------------------------------------------------------------------
 
 export const THEME_TITLE_MAX = 20;
-export const THEME_TEXT_MAX = 80;
+/** 英文描述与灵感词的长度上限：场景要写主体加两三个大元素，真实模型多写 70–95 个字符（2026-12-04 实测）。 */
+export const THEME_TEXT_MAX = 120;
 
 /** 中文描述的长度上限（字）。 */
 export const THEME_ZH_MAX = 60;

@@ -38,10 +38,10 @@
 | --- | --- | --- |
 | `title` | STRING（标题，≤ 20 字） | 中文名，如「风筝」「山间湖泊」 |
 | `subject_zh` ◆ | STRING（≤ 60 字） | 中文描述，给人看 |
-| `subject_en` | STRING（≤ 80，可打印 ASCII） | 英文描述，与中文同义，进提示词 |
+| `subject_en` | STRING（≤ 120，可打印 ASCII） | 英文描述，与中文同义，进提示词 |
 | `kind` ◆ | ENUM | 类型：`object` 单物件 / `scene` 场景；不限制尺寸（「没必要严格限制…方便扩写」），由扩写按构图处理（§3.4.2） |
 | `category` ◆ | ENUM | 题材，13 个：风景 `landscape`、海洋 `ocean`、植物 `plant`、动物 `animal`、食物 `food`、建筑 `building`、交通 `vehicle`、物品 `item`、玩具 `toy`、节日 `festival`、太空 `space`、童话 `fairy_tale`、运动 `sport`；以后可扩充（「现在就加,而且以后还可以扩充」） |
-| `inspiration` | STRING（可选，≤ 80） | 生成时抽到的灵感词原文（英文）；手填的主题没有 |
+| `inspiration` | STRING（可选，≤ 120） | 生成时抽到的灵感词原文（英文）；手填的主题没有 |
 | `text_model` | STRING（可选） | 生成时写文案的模型 id；手填的主题没有 |
 | `vocab_version` | STRING（可选，12 位） | 生成时用的词表与禁令版本（§1.2）；手填的主题没有 |
 
@@ -84,7 +84,7 @@ bead_bus2.themes_generate  (run)
 - 参数：`categories`（可选，题材多选、不重复；不填 = 全部）、`kind`（可选；不填两种都抽）、`count`（1–10，默认 5）、`seed`（可选；不填取任务自带种子；同参数同种子抽到同样的词）。
 - 抽签：每条先在仍有词的题材里均匀抽题材，再在该题材仍有词的类型里抽类型，最后在「题材 × 类型」的剩余词里抽一个（`SplitMix64`）。均匀抽题材而不按词数加权，建筑场景词多不会让建筑更常出现。
 - 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。用户裁定为禁用的画面禁令另加一句（§1.2）。
-- 程序校验：结构与条数（schema）、去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字、`subject_en` 1–80 个可打印 ASCII、同一批 `title` 与 `subject_en` 不重复（忽略大小写）。模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）算一轮不合格；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
+- 程序校验：结构与条数（schema）、去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字、`subject_en` 1–120 个可打印 ASCII（原 80，真实模型写场景多在 70–95 个字符，两轮都超，2026-12-04 放宽）、同一批 `title` 与 `subject_en` 不重复（忽略大小写）；不合格原因写明实际长度。模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）算一轮不合格；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
 - 落件：每条一个主题件，`inspiration` = 灵感词，`text_model` = 合格那轮的模型，`vocab_version` = 抽词时的版本。
 - 报告（每条一份，`ReportDocument`；手填登记的没有）：结论常显——这一条的校验项「要求 / 实际 / 判定」与「写文案的模型；词表版本」一行；① 抽词（第 i / n 条：题材 → 类型 → 词与种子；抽签范围、范围内可抽词数、生效的画面禁令；同批各条）；② 写文案（模型、推理强度、轮数；各轮 token 用量图；不合格的轮逐条原因）。文案本身在关键属性与原件里，报告不重复。
 - 13 条预设（每个题材一条，`THEME_PRESETS`）供种子脚本与测试用。

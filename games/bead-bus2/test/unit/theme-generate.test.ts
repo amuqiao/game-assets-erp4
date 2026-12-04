@@ -121,7 +121,7 @@ describe("request and check", () => {
     const reasons = result.ok ? [] : result.reasons;
     expect(reasons).toEqual(
       expect.arrayContaining([
-        expect.stringContaining("第 1 条（kite） title 须 1–20 字"),
+        expect.stringContaining("第 1 条（kite） title 现 21 字，须 1–20 字"),
         expect.stringContaining("第 1 条（kite） subject_en 只能用可打印 ASCII"),
         "第 2 条 title 与前面的重复",
       ]),

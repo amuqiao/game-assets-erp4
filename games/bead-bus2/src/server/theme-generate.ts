@@ -131,11 +131,13 @@ export function checkThemes(
   }));
   themes.forEach((t, i) => {
     const at = `第 ${i + 1} 条（${draws[i]?.word}）`;
-    if (t.title.length < 1 || t.title.length > THEME_TITLE_MAX) reasons.push(`${at} title 须 1–${THEME_TITLE_MAX} 字`);
+    // 写明实际长度，修正轮的模型才知道要删多少。
+    if (t.title.length < 1 || t.title.length > THEME_TITLE_MAX)
+      reasons.push(`${at} title 现 ${t.title.length} 字，须 1–${THEME_TITLE_MAX} 字`);
     if (t.subject_zh.length < 1 || t.subject_zh.length > THEME_ZH_MAX)
-      reasons.push(`${at} subject_zh 须 1–${THEME_ZH_MAX} 字`);
+      reasons.push(`${at} subject_zh 现 ${t.subject_zh.length} 字，须 1–${THEME_ZH_MAX} 字`);
     if (t.subject_en.length < 1 || t.subject_en.length > THEME_TEXT_MAX)
-      reasons.push(`${at} subject_en 须 1–${THEME_TEXT_MAX} 字符`);
+      reasons.push(`${at} subject_en 现 ${t.subject_en.length} 字符，须 1–${THEME_TEXT_MAX} 字符`);
     if (!PRINTABLE_ASCII.test(t.subject_en)) reasons.push(`${at} subject_en 只能用可打印 ASCII`);
   });
   for (const field of ["title", "subject_en"] as const) {
