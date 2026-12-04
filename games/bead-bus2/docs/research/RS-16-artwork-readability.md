@@ -2,7 +2,7 @@
 
 - 日期：2026-12-04
 - 执行：主 agent。工作分两部分：
-  - 桌面调研：由一个只读子 agent 检索文献与开源模型，主 agent 核对。
+  - 桌面调研：初稿由只读子 agent 检索；用户 2026-12-04 指出「漏掉了引用的文献或者项目链接」后，主 agent 逐条打开原始页面核对，结论与出处见 §2 与文末「参考」，核对不了的明确标出。
   - 离线实验：用开发库里 90 张真实生图原件，全程本机计算，没有付费调用。
 - 附件：[assets/artwork-readability/](assets/artwork-readability/)
   - `fetch.mjs`：拉取真实生图原件与对应主题。
@@ -62,10 +62,11 @@
 
    CLIP 的 ✓ / ✗ 与主 agent 肉眼判断一致。这只是抽查，没有做人工标注集。
 6. **小模型可以在本机跑，但要新增运行时依赖。**
-   - 模型：`Xenova/clip-vit-base-patch32`，MIT 许可。视觉塔 q8 约 89 MB，文本塔约 64 MB。
+   - 模型：`Xenova/clip-vit-base-patch32`（OpenAI CLIP ViT-B/32 的 ONNX 转换版）。模型卡元数据写 `license: mit`[R6]，上游代码仓库是 MIT[R7]。合并模型 q8 约 154 MB；视觉塔约 89 MB，文本塔约 65 MB。
+   - **使用范围的风险**：OpenAI 的模型卡写明「Any deployed use case of the model - whether commercial or not - is currently out of scope」；在受限环境、固定类别集合下使用，也要求先做充分的领域内测试[R8]。LAION 复训的 ViT-B/32 模型卡照抄了同一段[R9]。这是模型卡上的使用建议，不是许可条款。本用途是内部工具给画作打参考分，类别集合固定，也只记录不拦截；但需要用户知情，见 §5。
    - 运行：经 `@huggingface/transformers`（onnxruntime-node）在本机 CPU 上跑，约 64 ms 一张，首次下载约 9 分钟。
    - 依赖门槛：接入产品要过 ADR-0004（新增运行时依赖）。
-   - 更小的替代：MobileCLIP-S0 的视觉塔 int8 约 12 MB，但权重条款是 Apple 的，训练数据是 CC-BY-NC-ND，有商用风险，不选。
+   - 更小的替代 MobileCLIP 不选：仓库里代码是 MIT，但 `LICENSE_MODELS` 限定「exclusively for Research Purposes」，并写明不含「use in any commercial product or service」；`LICENSE_DATA` 是 CC BY-NC-ND 4.0[R10]。视觉塔 int8 约 12 MB 这个体积数取自子 agent 的检索，本次未核对。
 
 ## 1. 问题
 
@@ -79,13 +80,17 @@
 
 用户要的是：生成一张画作之后，自动知道它在当前格数下认不认得出，而且最好能挑出认得出的那张候选，不让人去试看打分。
 
-## 2. 业界与文献（桌面调研，均为引用）
+## 2. 业界与文献（引用；每条标出处与核对程度）
 
-- **像素画没有标准的可读性指标。** 最接近的是低分辨率识别研究。Torralba 等的 tiny images 实验发现，32×32 彩色图上人对场景的识别率超过 80%。这说明 30 格左右是场景可读的门槛，与本次 30×32 的拐点相符。
-- **复杂度指标预测的是「看起来复杂」，不是「认得出」。** 边缘密度、压缩率与主观复杂度相关，但不衡量语义。
-- **用 CLIP 给生成画打分是通行做法。** CLIP score 被广泛用于衡量文生图的对题程度；像素精灵生成的研究（如 Five-Dollar Model）也用 CLIP 判断产物是否对题。
-- **CLIP 的已知偏差：** 它受画风（像素风、留白）影响，绝对分数不可比。通行做法是二选一：在一组候选标签里做多选比 top-1 或名次，或者只在同一题材的候选之间比相对分数。本实验用前者。
-- **没有现成的「像素画可读性」工具**，各家的做法都是 CLIP 加阈值、人工抽样校准。
+| 说法 | 出处 | 核对程度 |
+| --- | --- | --- |
+| 低分辨率识别：彩色图约 32×32 时，人对场景的识别率超过 80%（灰度要 64×64 左右，实验用 15 类场景） | Torralba, Fergus, Freeman，「80 million tiny images」，IEEE TPAMI 30(11):1958–1970，2008[R1] | **未逐字核对**：PDF 能下载，但本机抽不出文字。数字来自检索摘要，Wikipedia 条目[R2]只核实了论文与数据集信息。在核对原文前，只作方向参考，不当依据 |
+| 边缘密度与压缩误差是主观「复杂度」评分最强的预测指标（800 张图，每张 30 人评分，单指标相关最高 r = .771）。它们衡量的是「看起来复杂」，不是「认得出」 | Machado 等，「Computerized measures of visual complexity」，Acta Psychologica 160:43–57，2015[R3] | 核对了检索摘要与论文页；「不衡量语义」是本文的推论，与 §结论 4 的实测一致 |
+| CLIP 可以不用参考答案、直接给「图—文」对打分，且与人工判断的相关性高于 CIDEr、SPICE（CLIPScore） | Hessel 等，EMNLP 2021，arXiv:2104.08718[R4] | 核对了摘要。原文针对图像描述，用到画作可读性上是本文的类推 |
+| 生成低分辨率游戏精灵与地图的研究，用 CLIP ViT-B/32 的图文余弦相似度评估产物 | Merino 等，「The Five-Dollar Model」，AIIDE 2023，arXiv:2308.04052[R5] | 核对了摘要与检索摘要 |
+| 本次检索没有找到专门的「像素画可读性」指标或工具 | — | 只是没检索到，不等于不存在 |
+
+初稿还写过「CLIP 受画风、留白影响，绝对分数不可比」，但没有找到出处，已删掉。本文只保留自己的实测：同一网格换提示前缀（「a picture of」与「pixel art of」），top-1 比例就会变（§结论 2），所以只比名次、不设概率阈值。
 
 ## 3. 方法
 
@@ -140,3 +145,17 @@
 - 用户 2026-12-04 选「D+B 都做」，低分处理选「只记录并标黄」。
 - D 已落地为提示词第 5 版（B2-0005 §3.4.1 细节预算表、§3.4.2 可读优先规则、§3.5 主体可读句）；效果未经付费实测，下次付费生图时与第 4 版对照 24×28、30×32。
 - B、C 需要把 CLIP 放到平台（游戏服务端只能依赖 `@erp4/sdk`），属于运行时依赖与平台能力的门槛，先出 ADR 草案经用户确认。
+
+## 参考
+
+- [R1] Torralba, Fergus, Freeman. 80 million tiny images. IEEE TPAMI, 2008. <https://people.csail.mit.edu/billf/publications/80_Million_Tiny.pdf>，DOI 10.1109/TPAMI.2008.128
+- [R2] Wikipedia：80 Million Tiny Images. <https://en.wikipedia.org/wiki/80_Million_Tiny_Images>
+- [R3] Machado et al. Computerized measures of visual complexity. Acta Psychologica 160 (2015) 43–57. <https://cdv.dei.uc.pt/wp-content/uploads/2017/11/mrnscc2015.pdf>，PubMed <https://www.pubmed.gov/26164647/>
+- [R4] Hessel et al. CLIPScore: A Reference-free Evaluation Metric for Image Captioning. EMNLP 2021. <https://arxiv.org/abs/2104.08718>，<https://aclanthology.org/2021.emnlp-main.595>
+- [R5] Merino et al. The Five-Dollar Model: Generating Game Maps and Sprites from Sentence Embeddings. AIIDE 2023. <https://arxiv.org/abs/2308.04052>，<https://ojs.aaai.org/index.php/AIIDE/article/view/27506>
+- [R6] Xenova/clip-vit-base-patch32 模型卡（`license: mit`、`base_model: openai/clip-vit-base-patch32`）. <https://huggingface.co/Xenova/clip-vit-base-patch32>
+- [R7] openai/CLIP 仓库 LICENSE（MIT）. <https://github.com/openai/CLIP/blob/main/LICENSE>
+- [R8] openai/clip-vit-base-patch32 模型卡「Out-of-Scope Use Cases」. <https://huggingface.co/openai/clip-vit-base-patch32>
+- [R9] laion/CLIP-ViT-B-32-laion2B-s34B-b79K 模型卡（`license: mit`，同样的 Out-of-Scope 段）. <https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K>
+- [R10] apple/ml-mobileclip：`LICENSE`（MIT）、`LICENSE_MODELS`（仅限研究用途）、`LICENSE_DATA`（CC BY-NC-ND 4.0）. <https://github.com/apple/ml-mobileclip>
+- [R11] Transformers.js（Apache-2.0）. <https://github.com/huggingface/transformers.js>，npm <https://www.npmjs.com/package/@huggingface/transformers>
