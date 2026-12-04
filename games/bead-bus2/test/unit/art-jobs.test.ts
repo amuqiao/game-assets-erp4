@@ -76,7 +76,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       { evidence: evidences, children: { ...outcomes } },
     );
 
-  test("two optional image children, one assess step; of the admitted, the one with more colors is kept", async () => {
+  test("two optional image children, one assess step; of the admitted, the cleaner one (higher fidelity) is kept", async () => {
     const { output, submitted, steps } = await run({ candidate_1: succeeded("1"), candidate_2: succeeded("2") }, [
       evidence("ev-1", strawberry()),
       evidence("ev-2", snowman()),
@@ -86,7 +86,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ["candidate_2", "images.generate", false],
     ]);
     expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(/^Pixel-art style flat icon[\s\S]*Use exactly 6 distinct colors[\s\S]*a snowman/),
+      prompt: expect.stringMatching(/^17x18 pixel art[\s\S]*Use exactly 6 distinct colors[\s\S]*Subject: a snowman/),
       size: "1024x1024",
       quality: "low",
       background: "transparent",
@@ -94,7 +94,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(steps).toEqual(["prompt", "assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
-    // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
+    // The snowman (candidate 2) cuts cleaner than the strawberry and is kept.
     // 名称是手写的、尺寸是属性（B2-0005 §6）；手写不调文本模型，没有小故事与来源；生图模型是选中候选的子 Job 实际用的。
     expect(item?.attributes).toMatchObject({
       source_kind: "generated",
@@ -170,9 +170,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       "s38x52",
     );
     expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(
-        /^Pixel-art style flat picture of one cute character for a 38x52 bead grid[\s\S]*exactly 16 distinct/,
-      ),
+      prompt: expect.stringMatching(/^38x52 pixel art[\s\S]*fills the whole canvas[\s\S]*exactly 16 distinct/),
       size: "1024x1536",
       quality: "low",
       background: "opaque",
@@ -243,36 +241,6 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ["candidate_3", false],
     ]);
     expect(three.output.items[0]?.attributes).toMatchObject({ colors: 4 });
-  });
-
-  test("the chosen setting goes into the prompt and onto the artwork; without one neither carries it", async () => {
-    const withSetting = await runOrchestrated(
-      artGenerate,
-      {
-        size: "s17x18",
-        candidates: 1,
-        ...SNOWMAN,
-        readability: false,
-        time_of_day: "dusk",
-        season: "snow",
-        mood: "calm",
-      },
-      {
-        evidence: [evidence("ev-1", snowman())],
-        children: { candidate_1: succeeded("1") },
-      },
-    );
-    const promptOf = (run: { submitted: readonly { params: unknown }[] }) =>
-      (run.submitted.at(-1)?.params as { prompt?: string } | undefined)?.prompt ?? "";
-    expect(promptOf(withSetting)).toContain("Setting: at dusk, in falling snow, calm mood.");
-    expect(withSetting.output.items[0]?.attributes).toMatchObject({
-      time_of_day: "dusk",
-      season: "snow",
-      mood: "calm",
-    });
-    const plain = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", snowman())], "s17x18", 1);
-    expect(promptOf(plain)).not.toContain("Setting:");
-    expect(plain.output.items[0]?.attributes).not.toHaveProperty("time_of_day");
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {

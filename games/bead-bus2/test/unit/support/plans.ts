@@ -10,6 +10,7 @@ export const textsResult = (output: unknown) => ({
 });
 
 interface WriteMessage {
+  readonly background: "transparent" | "filled";
   readonly characters: readonly { readonly character: string }[];
   readonly pairings: readonly { readonly pairing: string }[];
 }
@@ -18,7 +19,7 @@ interface WriteMessage {
 export const writeMessageOf = (params: { readonly messages?: unknown }): WriteMessage =>
   JSON.parse((params.messages as { content: string }[] | undefined)?.[1]?.content ?? "null") as WriteMessage;
 
-/** 写画面的替身输出：挑第一个角色与第一个搭配。 */
+/** 写画面的替身输出：挑第一个角色与第一个搭配；铺满时其余部分写一句花纹。 */
 export function writtenPictureFor(params: { readonly messages?: unknown }) {
   const message = writeMessageOf(params);
   const character = message.characters[0]?.character ?? "";
@@ -29,5 +30,6 @@ export function writtenPictureFor(params: { readonly messages?: unknown }) {
     title: "茶壶小船",
     story_zh: "小狐狸把茶壶当船划。",
     subject_en: `a ${character} with a ${pairing}`,
+    ...(message.background === "filled" ? { scene_en: "big yellow stars on dark blue" } : {}),
   };
 }

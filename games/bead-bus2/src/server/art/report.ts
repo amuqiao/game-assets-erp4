@@ -34,6 +34,8 @@ export interface PromptRecord {
   readonly seed: number;
   /** 提示词颜色数 P（R43）。 */
   readonly colors: number;
+  /** 用户的补充要求（交给写画面模型）；没给或手写时为 null。 */
+  readonly brief: string | null;
   readonly draw: Draw | null;
   readonly write: WriteRecord | null;
   readonly picture: Picture;
@@ -157,9 +159,11 @@ function writeStep(prompt: PromptRecord | null): ReportBlock {
   if (prompt === null) return step("② 写画面", "凭证据重选，不知道原画面", []);
   const { picture } = prompt;
   const entries = [
+    ...(prompt.brief === null ? [] : [`补充要求：${prompt.brief}`]),
     `名称：${picture.title}`,
     ...(picture.story_zh === null ? [] : [`小故事：${picture.story_zh}`]),
-    `英文描述：${picture.subject_en}`,
+    `英文主体：${picture.subject_en}`,
+    ...(picture.scene_en === null ? [] : [`英文其余部分：${picture.scene_en}`]),
   ];
   if (prompt.write === null) return step("② 写画面", "手写，没有调用文本模型", [{ kind: "LIST", entries }]);
   return step("② 写画面", usageLine(prompt.write), [

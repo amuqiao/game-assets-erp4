@@ -94,15 +94,14 @@ describe("products", () => {
       "transparent",
       "story_zh",
       "subject_en",
+      "scene_en",
+      "brief",
       "character_pool",
       "character",
       "pairing",
       "pairing_kind",
       "prompt_version",
       "vocab_version",
-      "time_of_day",
-      "season",
-      "mood",
       "text_model",
       "image_model",
       "colors",
@@ -425,10 +424,9 @@ describe("jobs", () => {
       "colors",
       "title",
       "subject_en",
+      "scene_en",
+      "brief",
       "transparent",
-      "time_of_day",
-      "season",
-      "mood",
       "candidates",
       "readability",
     ]);
@@ -442,15 +440,9 @@ describe("jobs", () => {
     expect(artSelect.params.safeParse({ title: "t", evidence: evidence(5), size: "s17x18" }).success).toBe(false);
     expect(artSelect.params.safeParse({ evidence: evidence(1), size: "s17x18" }).success).toBe(false);
     expect(artGenerate.params.safeParse({ size: "s20x20" }).success).toBe(false);
-    // 画面设定是可选的出图参数，取值来自固定的表。
-    expect(
-      artGenerate.params.parse({ size: "s17x18", time_of_day: "dusk", season: "snow", mood: "calm" }),
-    ).toMatchObject({
-      time_of_day: "dusk",
-      season: "snow",
-      mood: "calm",
-    });
-    expect(artGenerate.params.safeParse({ size: "s17x18", time_of_day: "noon" }).success).toBe(false);
+    // 时段、季节、氛围不再是参数（R61）：由模型判断，用户要求写进补充要求。
+    expect(artGenerate.params.safeParse({ size: "s17x18", time_of_day: "dusk" }).success).toBe(false);
+    expect(artGenerate.params.parse({ size: "s17x18", brief: "夜晚" })).toMatchObject({ brief: "夜晚" });
   });
 
   test("every parameter has a Chinese title, item and evidence references are tagged, preset sizes are titled", () => {

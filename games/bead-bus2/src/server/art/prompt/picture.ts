@@ -1,9 +1,10 @@
-// 抽签与写画面（B2-0005 §1，R59）：程序按种子从数据文件的池里抽 CHOICES 个角色与 CHOICES 个搭配，一个低推理的
-// `texts.generate` 子 Job 按格数挑一个角色、一个搭配，写名称、小故事与一句英文画面描述；程序校验，不合格即失败、不重写。
-// 种子决定给模型的候选（同种子同候选），模型的挑选是链路里唯一的不确定，候选与挑选都记进属性和报告。
+// 抽签与写画面（B2-0005 §1、§3，R59、R61）：程序按种子从数据文件的池里抽 CHOICES 个角色与 CHOICES 个搭配，连同格子、
+// 透明或铺满、色数与用户的补充要求这些事实交给一个低推理的 `texts.generate` 子 Job；画什么、多复杂、背景怎么填都由
+// 模型按模板里的判断标准决定，写出名称、小故事、主体与（铺满时）其余部分的英文描述；程序只校验结构与长度，不合格即
+// 失败、不重写。种子决定候选（同种子同候选），候选与挑选都记进属性和报告。
 import { z } from "@erp4/sdk";
 import { SplitMix64 } from "../../../shared/index.ts";
-import { ART_TITLE_MAX, STORY_MAX, SUBJECT_MAX } from "../../job-schemas.ts";
+import { ART_TITLE_MAX, SCENE_MAX, STORY_MAX, SUBJECT_MAX } from "../../job-schemas.ts";
 import type { PairingKind } from "../../vocab.ts";
 import { BANS_PLACEHOLDER, type PairingPool, type Pool } from "../../vocab-data.ts";
 import type { ArtSize } from "../sizes.ts";
@@ -39,11 +40,13 @@ export interface Draw {
   readonly pairings: readonly DrawnPairing[];
 }
 
-/** 一张画作画什么：名称、小故事、英文画面描述与它来自的角色、搭配（手写的没有小故事与来源）。 */
+/** 一张画作画什么：名称、小故事、主体与其余部分的英文描述、它来自的角色与搭配（手写的没有小故事与来源）。 */
 export interface Picture {
   readonly title: string;
   readonly story_zh: string | null;
   readonly subject_en: string;
+  /** 铺满时主体以外画什么；透明留空、或模型/手写认为不需要时为 null。 */
+  readonly scene_en: string | null;
   readonly character_pool: string | null;
   readonly character: string | null;
   readonly pairing: string | null;
@@ -95,24 +98,36 @@ export function drawChoices(
 export const pictureSystemPrompt = (template: string, bans: readonly string[]): string =>
   template.replace(BANS_PLACEHOLDER, bans.length === 0 ? "" : `- Never write about ${bans.join("; ")}.\n`);
 
-/** 写画面的输出：挑的角色与搭配是候选的枚举（strict 结构化输出与假供应商都只能从候选里挑），其余是字符串。 */
-const writtenOf = (draw: Draw) =>
-  z.strictObject({
+const transparentOf = (size: ArtSize) => size.composition === "SUBJECT";
+
+/**
+ * 写画面的输出：挑的角色与搭配是候选的枚举（strict 结构化输出与假供应商都只能从候选里挑），其余是字符串；铺满时多一项
+ * `scene_en`（可为空串），透明留空时没有这一项（没有可填的地方）。
+ */
+const writtenOf = (draw: Draw, transparent: boolean) => {
+  const base = {
     character: z.enum(draw.characters.map((c) => c.word) as [string, ...string[]]),
     pairing: z.enum(draw.pairings.map((p) => p.word) as [string, ...string[]]),
     title: z.string(),
     story_zh: z.string(),
     subject_en: z.string(),
-  });
+  };
+  return transparent ? z.strictObject(base) : z.strictObject({ ...base, scene_en: z.string() });
+};
 
-/** `texts.generate` 的参数：格数、构图与抽到的候选；要 JSON。 */
+/** `texts.generate` 的参数：程序给的事实（格子、透明或铺满、色数、候选、补充要求）；要 JSON。 */
 export function writeRequest(
   draw: Draw,
   size: ArtSize,
+  colors: number,
+  brief: string | null,
   template: string,
   bans: readonly string[],
 ): TextsGenerateRequest {
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(writtenOf(draw)) as Record<string, unknown>;
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(writtenOf(draw, transparentOf(size))) as Record<
+    string,
+    unknown
+  >;
   return {
     messages: [
       { role: "system", content: pictureSystemPrompt(template, bans) },
@@ -120,9 +135,11 @@ export function writeRequest(
         role: "user",
         content: JSON.stringify({
           grid: `${size.width}x${size.height}`,
-          composition: size.composition,
+          background: transparentOf(size) ? "transparent" : "filled",
+          colors,
           characters: draw.characters.map((c) => ({ pool: c.pool, character: c.word })),
           pairings: draw.pairings.map((p) => ({ pairing: p.word, kind: p.kind })),
+          ...(brief === null ? {} : { request: brief }),
         }),
       },
     ],
@@ -132,18 +149,19 @@ export function writeRequest(
   };
 }
 
-/** 英文描述只用可打印 ASCII：进生图提示词，也是可读性评审（本机英文 CLIP）的标签。 */
+/** 英文描述只用可打印 ASCII：进生图提示词；主体描述也是可读性评审（本机英文 CLIP）的标签。 */
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 /**
  * 校验模型写的画面：结构（挑的角色与搭配必须是给的候选，原样）、长度、英文描述只用英文字符。合格时返回画面，否则逐条
- * 中文原因。写法（一个主角、按尺寸取舍、中文名只用中文）只写进提示词，不在这里卡。
+ * 中文原因。写法（一个主角、复杂度与背景的取舍、中文名只用中文）只写进提示词，不在这里卡。
  */
 export function checkPicture(
   draw: Draw,
+  size: ArtSize,
   output: unknown,
 ): { readonly ok: true; readonly picture: Picture } | { readonly ok: false; readonly reasons: string[] } {
-  const parsed = writtenOf(draw).safeParse(output);
+  const parsed = writtenOf(draw, transparentOf(size)).safeParse(output);
   if (!parsed.success)
     return {
       ok: false,
@@ -153,6 +171,7 @@ export function checkPicture(
     title: parsed.data.title.trim(),
     story_zh: parsed.data.story_zh.trim(),
     subject_en: parsed.data.subject_en.trim(),
+    scene_en: "scene_en" in parsed.data ? String(parsed.data.scene_en).trim() : "",
   };
   const reasons: string[] = [];
   const character = draw.characters.find((c) => c.word === parsed.data.character);
@@ -165,6 +184,8 @@ export function checkPicture(
     reasons.push(`英文描述 ${t.subject_en.length} 个字符，须 1–${SUBJECT_MAX} 个`);
   if (t.subject_en.length > 0 && !PRINTABLE_ASCII.test(t.subject_en))
     reasons.push("英文描述只能用英文字符（可读性评审只认英文）");
+  if (t.scene_en.length > SCENE_MAX) reasons.push(`英文其余部分 ${t.scene_en.length} 个字符，须 ≤ ${SCENE_MAX} 个`);
+  if (t.scene_en.length > 0 && !PRINTABLE_ASCII.test(t.scene_en)) reasons.push("英文其余部分只能用英文字符");
   if (reasons.length > 0 || character === undefined || pairing === undefined) return { ok: false, reasons };
   return {
     ok: true,
@@ -172,6 +193,7 @@ export function checkPicture(
       title: t.title,
       story_zh: t.story_zh,
       subject_en: t.subject_en,
+      scene_en: t.scene_en === "" ? null : t.scene_en,
       character_pool: character.pool,
       character: character.word,
       pairing: pairing.word,

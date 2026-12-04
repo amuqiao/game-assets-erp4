@@ -69,11 +69,14 @@
 
 #### 1.3 写画面
 
-- 一个 `texts.generate` 子 Job（`write`）：`output = { kind: "JSON", name: "bead_picture", schema }`，`reasoning_effort: low`，不传 `temperature` / `top_p`，`max_output_tokens` 2 000。user 消息：`{ grid: "WxH", composition, characters: [{ pool, character }], pairings: [{ pairing, kind }] }`。
-- 输出：`character`、`pairing`（schema 里是候选的枚举，strict 结构化输出与假供应商都只能从候选里挑）、`title`（≤ 20 字中文）、`story_zh`（≤ 100 字）、`subject_en`（≤ 180 个可打印 ASCII）。
-- 模板要点：挑轮廓鲜明、在小格子上认得出的角色，挑能用一个动作把角色和搭配连起来的搭配，不要「拿着、站旁边、看着」这种平淡的；格子越小越靠角色本身。`SUBJECT`（17×18）的英文描述只写角色本身与一两处特征，不写道具、动作、地点（名称与小故事仍可用搭配）；`SCENE` 写角色、一个姿势与至多一个道具，不写背景与别的角色；只画一个角色（童话由模型从故事里挑主角）；拟人与奇幻都可以；不照搬影视造型与商标角色；不写时段、季节天气、氛围；附两条示例。
+**分工（R61）**：程序只给确定事实——格子 W×H、透明留空或铺满、色数 P、色卡、禁令（参数与数据），以及种子抽到的候选角色与搭配；其余一切（选哪一对、画什么、多复杂、要不要搭配与动作、背景用花纹边框场景还是不加、时段季节天气氛围用不用）写进模板，由模型判断。程序不按尺寸分档、不写内容判断。用户 2026-12-05：「我认为尺寸给到模型,模型自己判断画面复杂度,而不是我们来控制」「不用给模型灌输珠子概念……38*52 , 17*18 就是格子数,就是像素画,无论模型生多少分辨率的图,还是数格子,所以 prompt 需要解释清楚」「时段、季节天气、氛围 这些都由 prompt 写,模型自己判断……还可以开放一个补充 prompt,方便用户自定义的时候加需求」。
+
+- 一个 `texts.generate` 子 Job（`write`）：`output = { kind: "JSON", name: "bead_picture", schema }`，`reasoning_effort: low`，不传 `temperature` / `top_p`，`max_output_tokens` 2 000。user 消息是事实：`{ grid: "WxH", background: "transparent" | "filled", colors: P, characters: [{ pool, character }], pairings: [{ pairing, kind }], request? }`，`request` 是参数 `brief`（补充要求，给了才有）。
+- 输出：`character`、`pairing`（schema 里是候选的枚举，strict 结构化输出与假供应商都只能从候选里挑）、`title`（≤ 20 字中文）、`story_zh`（≤ 100 字）、`subject_en`（主体：角色、姿势与至多所持所穿所骑之物，≤ 180 个可打印 ASCII，也是可读性评审的标准答案，所以不写背景）；铺满时多一项 `scene_en`（主体以外画什么，≤ 180，可为空串 = 不需要），透明留空时 schema 里没有这一项。
+- 模板（`data/picture-prompt.md`）的结构：① 任务——成品恰好是 W×H 像素格，生图模型画在大画布上再按格切回，只有在 W×H 下留得住的才算，按数像素判断；② 事实字段的含义；③ 输出字段；④ 优先级——补充要求（不改格子、透明与色数）> 一眼认得出 > 按格干净 > 铺满时没有大片单调区域 > 有趣；⑤ 数像素的判断标准，用抽象的正反对比、不绑定具体角色（防照抄，用户「不要绑定实例,用 prompt 描述,模型自己决定」）：部件先算够不够格、格子越少部件越少、放不下时先删地点再删动作道具再删次要特征、色少时用在大形状上、描边的取舍；⑥ 铺满时其余部分的目的（填掉大片单调区域、主体仍是焦点）、可选做法（大花纹、边框、简单场景、纯色）与正反对比，时段季节天气氛围能用大色块表达才用；⑦ 内容规则——一个角色、拟人与奇幻、不照搬影视造型与商标角色、描述里不写尺寸色数色码；{{bans}}。
+- 参数 `brief`（≤ 200 字符，可选）：用户给写画面模型的补充要求，由模型融进画面；手写模式不调文本模型，同给即拒收。
 - 校验只卡用不了的（R56）：结构合 schema；三段文字去首尾空白后长度在上限内；英文描述只用可打印 ASCII（可读性评审是英文 CLIP）。不修正重写：不合格即失败（§3.7）。
-- 手写画面：给 `title` 与 `subject_en`（同给或同不给）即不抽签、不调文本模型，不能再给池；`seed` 仍可给，只决定色数。
+- 手写画面：给 `title` 与 `subject_en`（同给或同不给）即不抽签、不调文本模型，不能再给池与 `brief`；铺满时可另给 `scene_en`；`seed` 仍可给，只决定色数。
 
 ### 2. 预设尺寸与挂钩的超参数（暂定）
 
@@ -117,14 +120,14 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 ├─ 子 Job candidate_<n>    images.generate      （n = candidates，1–4，并发购买，共用同一提示词）
 ├─ step  assess            每张走 §4 管线
 ├─ 子 Job readability_<i>  评审：images.match（`readability = true` 时每张准入的候选一个，可选子，免费；读数只进报告与属性，§3.12）
-├─ step  pick              按「颜色数多 → 保真分高 → 序号小」挑一张（n = 1 时只判达标；不看评审读数）
+├─ step  pick              按「保真分高 → 序号小」挑一张（n = 1 时只判达标；不看评审读数）
 └─ 落件                    画作件：原件 + 属性（含抽签、挑选与画面文案、提示词版本、两个模型）+ 报告
 ```
 
 - 用语沿用 [B2-0010](0010-production-orchestration.md) §1：**run** = ORCHESTRATED 根；**exec** = LEAF 子 Job；**step** = run 内的检查点。
-- 参数：`size`（预设，决定构图与准入颜色区间）、抽签参数 `character_pools` / `pairing_pools` / `seed`（§1.2）、`colors`（提示词色数 P，须在该尺寸的颜色区间内，不填由种子抽，§2）、手写画面 `title` + `subject_en`（§1.3）、出图参数 `time_of_day`（白天 / 黄昏 / 夜晚）、`season`（春 / 夏 / 秋 / 冬 / 雪 / 雨）、`mood`（温馨 / 热闹 / 宁静 / 神秘 / 欢快）（均可选，选了的记为画作属性）、`candidates`（生图张数 1–4，默认 1，R46）、`readability`（是否评审可读性，默认开，§3.12）。
+- 参数：`size`（预设，决定构图与准入颜色区间）、抽签参数 `character_pools` / `pairing_pools` / `seed`（§1.2）、`colors`（提示词色数 P，须在该尺寸的颜色区间内，不填由种子抽，§2）、补充要求 `brief`（§1.3）、手写画面 `title` + `subject_en`（+ 铺满时可选 `scene_en`，§1.3）、`transparent`（透明留空开关，R60）、`candidates`（生图张数 1–4，默认 1，R46）、`readability`（是否评审可读性，默认开，§3.12）。
 - 一张画只调一次文本模型（R59）：写画面供全部候选共用；候选之间只比生图结果，提示词相同才可比；想要多样性就换种子多提交几个 `art_generate`。
-- 「买 2 挑 1」是设置项：`candidates = 1` 时不挑，只看这一张是否达标，准入不过即失败（R36）。准入通过的候选按「颜色数多 → 保真分高 → 序号小」挑一张；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
+- 「买 2 挑 1」是设置项：`candidates = 1` 时不挑，只看这一张是否达标，准入不过即失败（R36）。准入通过的候选按「保真分高（按格最干净）→ 序号小」挑一张（R61：清晰是硬指标，颜色多不再优先）；都不通过 → `BEAD_BUS2_ARTWORK_NOT_ADMITTED`，`detail` 逐张写差在哪条。
 - 重跑：已成功的子 Job 复用；`write` 成功后不再写，`candidate_*` 成功后不重买（ADR-0015、ADR-0019）。`texts.generate` 没有「只买一次」台账（ADR-0019 §13）：写画面子 Job 自身崩溃恢复或被人工重试时会**重新请求**，结果可能与上次不同；一旦成功，其结果作为子 Job 结果被复用。
 - `art_generate` 的调用闭包含 `texts.generate`，受理时平台检查本游戏已设置文本供应商（`TEXT_PROVIDER_NOT_SET`，ADR-0019 §9）；手写画面也一样。开发库与种子脚本需一并设置 `/text-settings`（首选 `FAKE`）。
 - `bead_bus2.art_select`（LEAF，免费）：参数 `title`、`evidence`、`size`，凭已买证据重跑管线，不新增生图。
@@ -141,28 +144,26 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 
 见 §1.3。校验原因的写法：结构不合 zod 写「结构不合：<路径>：<消息>」，长度写「名称 N 字，须 1–20 字」一类，英文描述非 ASCII 写「英文描述只能用英文字符（可读性评审只认英文）」；多条用换行连进 `detail`。
 
-#### 3.5 最终生图提示词（确定性拼装，英文，≤ 3 800 字符，第 12 版）
+#### 3.5 最终生图提示词（确定性拼装，英文，≤ 3 800 字符，第 14 版）
+
+程序只写事实与硬约束，内容全部来自写画面的输出（R61）：
 
 ```text
-{frame}        ← 构图，都是约 ⌈W/2⌉×⌈H/2⌉ 块。透明留空：单主体、透明背景（生图请求同时带 `background: transparent`）、四周留边；铺满：无边框（请求带 `background: opaque`），再加两句——
-               「The character is huge, filling about 70-80% of the canvas, with a bold, distinctive silhouette …;
-                 the background behind it is a bold repeating pattern of big simple motifs (flowers, stars, hearts,
-                 polka dots, checks or stripes) in {hues} hues that differ from the character's, each motif at least
-                 4x4 blocks; no other scenery, no extra characters.」
-Use exactly {P} distinct colors {for the subject (the background stays transparent) | in total}, all flat, chosen from this palette: {25 色英文名与 hex}.
-Subject, drawn alone without any prop, place or action: {subject_en}.     ← 单主体
-Picture: {subject_en}.                                                       ← 铺满
-Setting: {time_of_day}, {season}, {mood} mood.                               ← 选了出图参数才写，只写选了的项
-{硬约束句}     ← 单主体「Bold, clearly separated flat color blocks, at least 3x3 blocks each, a thick dark outline, a simple face,」
-               铺满「Big flat color blocks, at least 2x2 blocks each, a thick dark outline around the character and its prop so it stands out from the pattern, a simple face,」
-no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>}.
+{W}x{H} pixel art: the whole picture is a grid of exactly {W} columns by {H} rows of square pixels, each pixel one flat color.
+True low-resolution pixel art with big chunky pixels, not a detailed illustration in a pixel style.
+{透明留空：One subject alone, centered, on a fully transparent background with an empty margin around it: no background color, no shadow, no ground, no frame.
+ 铺满：The picture fills the whole canvas edge to edge: no empty, white or transparent area around it.}
+Use exactly {P} distinct colors {for the subject | in total}, all flat, chosen from this palette: {25 色英文名与 hex}.
+Subject: {subject_en}.
+Around the subject: {scene_en}.        ← 只在铺满且 scene_en 非空时
+no dithering, no single-pixel noise, no gradients, no soft shading{, no <禁令>}.
 ```
 
-- `{hues}` 随 P 缩放：P ≤ 6 写 one or two、P ≤ 10 写 two or three、其余 three to five（色数少时花纹也少，免得角色分不到颜色）。全用英文词，不写数字。
+- 生图请求同时带 `background`：透明留空 `transparent`、铺满 `opaque`（R60、平台 ADR-0019 §1）。
 - 颜色句在描述之前，是全文**第一次**出现「N colors」且 N = P：描述由模型写、可能含「3 colors」一类，不能抢先；假供应商 `fake-multi` 按第一处画 N 色（ADR-0019 §2）。
-- 花纹背景照竞品（用户 2026-12-05「竞品也出现过 简单角色,加花纹背景……也是不错的想法」）：角色简单、颜色主要来自背景花纹；花纹块至少 4×4，切格后仍是成片的色块。
-- 超过 3 800 字符（`images.generate` 收 4 000）时报错，不截断；描述上限 180 已保证不会超。
-- 版本号 `PROMPT_VERSION`（`src/server/art/prompt/assemble.ts`）：改模板或拼装任一处即 +1，接着扩写的第 11 版往下数。
+- 第 12–13 版由程序写的构图与内容判断（约 W/2×H/2 块、角色占 70–80%、单主体不画道具、花纹种类与按 P 定的花纹色数、描边与色块大小）全部删去：实测生图模型不照块数画（RS-19 复跑：要约 9×9 块，实际约 37–50 格），内容判断移进写画面模板。
+- 超过 3 800 字符（`images.generate` 收 4 000）时报错，不截断；描述上限各 180 已保证不会超。
+- 版本号 `PROMPT_VERSION`（`src/server/art/prompt/assemble.ts`）：改写画面模板或拼装任一处即 +1，接着扩写的第 11 版往下数。
 
 #### 3.6 色数 P
 
@@ -189,12 +190,13 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 | --- | --- | --- |
 | `transparent` | BOOLEAN | 透明留空开关（R60）：开 = 单主体、透明背景、允许空格；关 = 铺满。校验原件时按它判空格 |
 | `story_zh` ◆ | STRING，可空 | 模型写的小故事；手写、重选、导入时为空 |
-| `subject_en` | STRING，可空 | 英文描述（模型写的或手写的）；也是可读性评审的标准答案；重选、导入时为空 |
+| `subject_en` | STRING，可空 | 英文主体（模型写的或手写的）；也是可读性评审的标准答案；重选、导入时为空 |
+| `scene_en` | STRING，可空 | 铺满时主体以外画什么（模型写的或手写的）；透明留空、不需要、重选、导入时为空 |
+| `brief` | STRING，可空 | 用户的补充要求原文；没给时为空 |
 | `character_pool` / `character` / `pairing` | STRING，可空 | 模型从候选里挑的角色池、角色、搭配；手写、重选、导入时为空 |
 | `pairing_kind` | ENUM，可空 | `object`（道具）/ `scene`（场景） |
 | `prompt_version` | INTEGER，可空，1–1000 | 提示词版本；重选、导入时为空 |
 | `vocab_version` | STRING，可空 | 出图时的数据文件版本（§1.1）；重选、导入时为空 |
-| `time_of_day` / `season` / `mood` | ENUM，可空 | 出图参数（§3.2），选了才有 |
 | `text_model` | STRING，可空 | 写画面实际用的模型，取 `texts.generate` 结果的 `model`；手写、重选、导入时为空 |
 | `image_model` | STRING，可空 | 选中候选的生图子 Job 实际用的模型，取 `images.generate` 结果的 `model`；重选、导入时为空 |
 
@@ -223,7 +225,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 | 层 | 测什么 |
 | --- | --- |
-| unit | 抽签（同种子同候选、池筛选、抽空返回 null）；写画面请求（低推理、无采样参数、候选进 user 消息、输出 schema 是候选枚举）；校验（结构、长度、ASCII）；拼装（确定性、长度上限、第一处「N colors」= P、花纹色数随 P、设定与禁令）；P（给了就用、不给由种子在区间里抽、同种子同值）；编排（抽签 → 写画面 → 生图；手写不调文本；写画面失败与不合格的码与可重试性） |
+| unit | 抽签（同种子同候选、池筛选、抽空返回 null）；写画面请求（低推理、无采样参数、事实与补充要求进 user 消息、输出 schema 是候选枚举、铺满才有其余部分）；校验（结构、长度、ASCII）；拼装（确定性、长度上限、第一处「N colors」= P、只写事实不写内容判断、禁令）；挑选（保真分优先，颜色多不优先）；P（给了就用、不给由种子在区间里抽、同种子同值）；编排（抽签 → 写画面 → 生图；手写不调文本；写画面失败与不合格的码与可重试性） |
 | integration（游戏 harness） | 假供应商下 `art_generate`：抽签 → `write` → 生图 → 落件，属性与报告有抽签与写画面；手写画面不调文本；`write` 不可用 → `BEAD_BUS2_WRITE_FAILED`、不买图，人工重试只重写、只买一次图；输出不合格 → `BEAD_BUS2_WRITE_INVALID`、不买图；写画面请求不带 `temperature` / `top_p`；凭证据重选不买图 |
 | e2e | 主链路一条：`art_generate`（`FAKE` 写画面 + `fake-multi` 生图）→ 画作件，报告里有「③ 拼提示词」一步；外部 HTTP 一律 msw，不发真实请求 |
 
@@ -238,7 +240,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 | 测什么 | 准入通过的每张候选，取切好的网格 PNG（一格一像素，与原件同字节），各提交一个 `images.match`，`required: false` |
 | 标签 | 「`pixel art of ` + 画面 `subject_en`」，加 `review/readability.ts` 的通用干扰题材（同样的前缀）；与主题描述共有 3 个字母以上的词（`cat`、`dog` 也算，角色卡的主角多是动物）的干扰项先去掉，保证标签不重复、干扰项不撞主题。标签只取自英文描述，不取自最终提示词：描述是标准答案，最终提示词超过 CLIP 的 77 token 上限 |
 | 读数 | 名次 = 1 + 概率高于真题材标签的标签数。名次 1 为「认得出」，否则为「存疑」 |
-| 不参与挑选与准入 | 挑选只按「颜色数多 → 保真分高 → 序号小」（§3.2）；「存疑」不让 Job 失败。测试固定：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性逐字节相同 |
+| 不参与挑选与准入 | 挑选只按「保真分高 → 序号小」（§3.2）；「存疑」不让 Job 失败。测试固定：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性逐字节相同 |
 | 记录 | 结论表加一行「可读性（评审，只记录）」，判定为「认得出」「存疑」（标黄）或「未测」；⑦ 挑选表加可读性列 |
 | 属性 | `readable`：枚举 `READABLE` / `DOUBTFUL`（认得出 / 存疑），测得才写。概率与名次只写进报告，不做成属性，因为 CLIP 的绝对分数在不同主题之间不可比（RS-16 §2、§7） |
 | 失败 | `images.match` 失败（如本机没有模型 `IMAGE_MATCHER_UNAVAILABLE`，或输入不合法 `IMAGE_MATCH_INPUT_INVALID`）记为「未测」，报告写明失败码与说明，画作照常落件。这是有意的、写明原因的降级：评审只产出读数，不能因它让生图失败 |
@@ -339,7 +341,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
+| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`scene_en`、`brief`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`text_model`、`image_model`（§3.8） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 

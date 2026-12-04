@@ -93,6 +93,7 @@ export function artworkAttributes(
  */
 export function sourceAttributes(source: {
   readonly picture: Picture | null;
+  readonly brief: string | null;
   readonly prompt_version: number | null;
   readonly text_model: string | null;
   readonly image_model: string | null;
@@ -101,6 +102,8 @@ export function sourceAttributes(source: {
   const given = {
     story_zh: picture?.story_zh ?? null,
     subject_en: picture?.subject_en ?? null,
+    scene_en: picture?.scene_en ?? null,
+    brief: source.brief,
     character_pool: picture?.character_pool ?? null,
     character: picture?.character ?? null,
     pairing: picture?.pairing ?? null,

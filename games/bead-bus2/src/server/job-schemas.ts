@@ -11,10 +11,9 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
+import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
-import { MOODS, SEASONS, TIMES_OF_DAY } from "./vocab.ts";
 import { VOCAB } from "./vocab-data.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
@@ -64,6 +63,10 @@ export const STORY_MAX = 100;
  * `images.match` 的 200 字符。
  */
 export const SUBJECT_MAX = 180;
+/** 铺满时主体以外部分的英文描述长度上限：只防写成一大段。 */
+export const SCENE_MAX = 180;
+/** 补充要求的长度上限（字符）：只防写成一大段。 */
+export const BRIEF_MAX = 200;
 /** 角色与搭配原文的长度上限。 */
 export const WORD_MAX = 60;
 
@@ -126,15 +129,28 @@ export const ArtGenerateParams = z
       .optional()
       .meta({
         title: "手写英文描述",
-        description: "与手写名称同给；进生图提示词，也是可读性评审的标准答案；只写一个角色（17×18 只写角色本身）",
+        description:
+          "与手写名称同给：画面主体（一个角色，可带姿势与所持之物），不写背景；进生图提示词，也是可读性评审的标准答案",
       }),
+    scene_en: z
+      .string()
+      .min(1)
+      .max(SCENE_MAX)
+      .regex(/^[\x20-\x7e]+$/)
+      .optional()
+      .meta({
+        title: "手写英文其余部分",
+        description: "手写且铺满时可给：主体以外画什么（花纹、边框、简单场景等）；不给由生图模型自定",
+      }),
+    brief: z.string().trim().min(1).max(BRIEF_MAX).optional().meta({
+      title: "补充要求",
+      description:
+        "交给写画面的模型，由它融进画面，如「冬天下雪」「夜晚，安静一点」「不要背景花纹」；不改格子、透明与色数；手写时不可用",
+    }),
     transparent: transparentParam,
-    time_of_day: choice(TIMES_OF_DAY).optional().meta({ title: "时间", description: "不选不写" }),
-    season: choice(SEASONS).optional().meta({ title: "季节天气", description: "不选不写" }),
-    mood: choice(MOODS).optional().meta({ title: "氛围", description: "不选不写" }),
     candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
       title: "生图张数",
-      description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
+      description: "买几张候选图（1–4，默认 1）：多张时留下保真分高（按格子最干净）的一张；1 张时不挑，准入不过即失败",
     }),
     readability: z.boolean().default(true).meta({
       title: "评审可读性",
@@ -150,6 +166,18 @@ export const ArtGenerateParams = z
     message: "手写时不抽签，不要给角色池与搭配池",
     path: ["title"],
   })
+  .refine((p) => p.title === undefined || p.brief === undefined, {
+    message: "手写时不调文本模型，补充要求没有地方生效；把要求直接写进英文描述",
+    path: ["brief"],
+  })
+  .refine((p) => p.scene_en === undefined || p.title !== undefined, {
+    message: "英文其余部分只在手写时给",
+    path: ["scene_en"],
+  })
+  .refine(
+    (p) => p.scene_en === undefined || withTransparent(artSizeByKey(p.size), p.transparent).composition === "SCENE",
+    { message: "透明留空没有背景，不要给英文其余部分", path: ["scene_en"] },
+  )
   .refine(
     (p) => {
       if (p.colors === undefined) return true;

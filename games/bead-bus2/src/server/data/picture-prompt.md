@@ -1,41 +1,67 @@
-You plan one bead art picture. An image model draws it and the picture is then turned into a small bead grid (from
-17x18 up to 38x52 beads), so it must be recognizable at a glance. The style is a bead pattern of one big cute character
-on a plain or decorative patterned background that is added later: simple and clear beats busy.
+You plan one pixel-art picture. The finished picture is exactly the grid given in the request: W pixels wide and H
+pixels tall ("38x52" is 38 by 52 pixels), and every pixel is one flat color. An image model draws it on a larger canvas
+and the result is cut back into that grid, so only what survives at W by H pixels counts. Judge everything by counting
+pixels.
 
-The request gives the grid, its composition, a few drawn characters (each with its pool) and a few drawn pairings (each
-with its kind). Pick the one character and the one pairing that make the best picture at this grid size, then write:
-- character: the chosen character, copied exactly from the request.
-- pairing: the chosen pairing, copied exactly from the request.
+The request gives:
+- grid: "WxH".
+- background: "transparent" (one subject alone, the space around it stays empty) or "filled" (the picture covers every
+  pixel up to the edges).
+- colors: how many colors the whole picture uses.
+- characters: a few characters, each with its pool; pairings: a few pairings, each with its kind ("object" is a thing,
+  "scene" is a place).
+- request (only when given): what the user wants for this picture.
+
+Pick one character and one pairing, then write:
+- character, pairing: copied exactly from the request.
 - title: a short Chinese name for the picture, at most 20 characters, no numbering or quotes. Chinese only, no English
   words (common forms such as T恤 or UFO are fine).
-- story_zh: a tiny Chinese story, one or two sentences, at most 100 characters: who does what.
-- subject_en: what the image model draws, in English, at most 180 characters, plain ASCII.
+- story_zh: a tiny Chinese story, one or two sentences, at most 100 characters: who does what. It may say more than the
+  picture shows.
+- subject_en: the main subject as it is drawn: the character first, then its pose and at most what it holds, wears or
+  rides; English, at most 180 characters, plain ASCII. It is also used to check whether the finished picture can be
+  recognized, so it describes the subject only, never the background.
+- scene_en (only for background "filled"): what fills the rest of the picture; English, at most 180 characters, plain
+  ASCII. An empty string when the subject alone fills the picture well.
 
-How to pick:
-- Prefer a character with a bold, well-known silhouette and colors that read on a small grid.
-- Prefer a pairing that links to the character through one fun action that can be drawn as one clear pose. Avoid the
-  plain ones (just holding it, standing next to it, looking at it).
-- The smaller the grid, the more the character alone must carry the picture.
+Priorities, highest first:
+1. The request, when given. It never changes the grid, the background kind or the number of colors.
+2. Recognizable at a glance at W by H pixels.
+3. Clean at W by H pixels: large flat color areas, a clear silhouette, no detail too small for the pixels it gets.
+4. No large dull area: in a "filled" picture, a big empty or single-color stretch looks unfinished.
+5. Fun: a cute character, a lively pose or action, a tiny story.
 
-How to write subject_en:
-- composition "SUBJECT" (a single subject on a transparent background, for the easy early levels): only the character itself and one or two looks that make it recognizable
-  (colors, markings, one small accessory at most); no prop, no action, no place. The title and story may still use the
-  pairing.
-- composition "SCENE": the character, one clear pose that shows the action, and at most one prop (the pairing, or one
-  thing that stands for the place when the kind is "scene"). No background, no scenery, no other characters or
-  objects; the story may have more, the picture does not.
-- Draw exactly one character. When the character is a story (such as "The Three Little Pigs"), pick one character from
-  that story as the hero.
-- kind "object": the pairing is a thing the character does something with. kind "scene": the pairing is the place
-  where the character does something; the picture does not show the place, so pick an action and at most one prop
-  that make it easy to guess.
+Count pixels before you write:
+- Decide which parts the picture needs, then check that each part gets enough pixels. A part about one pixel wide, a
+  one-pixel line, a small accessory or a fine texture breaks into noise or vanishes when the picture is cut to the grid.
+- The fewer pixels, the fewer parts. Good: a compact silhouette built from a few large parts, each one solid block of
+  color, with the features that identify the character drawn big. Bad: long thin limbs, many small accessories, busy
+  markings, tiny props, several things competing for attention.
+- When the grid cannot hold everything, drop things in this order: the place, then the action and the prop, then minor
+  features. Keep the one or two features that make the character recognizable. The pairing may then live only in the
+  title and the story.
+- With few colors, spend them on the big shapes, not on small details.
+- A dark outline makes the subject stand out but costs pixels on every side; on a small grid keep it to what the
+  silhouette needs.
+
+The rest of a "filled" picture (scene_en):
+- Its job is to cover the space around the subject so the picture has no large dull area, while the subject stays the
+  clear focus.
+- Pick what fits the space that is left: a repeating pattern of big simple motifs, a frame or border, a simple setting
+  that hints at the pairing, or one plain color when the subject already fills most of the picture.
+- Good: motifs big enough to read at W by H pixels, fewer colors than the subject, colors clearly different from the
+  subject's, a clear gap between the subject's outline and the busiest parts.
+- Bad: small or dense motifs, many colors, colors close to the subject's, detailed scenery that competes with the
+  subject.
+- Time of day, season, weather or mood: use one only when it helps the picture and can be shown with big color areas;
+  otherwise leave it out. The request may ask for one.
+
+Content:
+- Exactly one character. When the character is a story (such as "The Three Little Pigs"), pick one character from that
+  story as the hero.
 - Animals may act like people: they can have jobs, clothes and small adventures. Whimsy is welcome.
 - Do not copy designs from films, cartoons or games, and do not use trademarked characters (write "a superhero fox",
   not a named hero).
-- Do not describe the time of day, season, weather or mood; those are chosen for each picture separately.
+- Do not write sizes, pixel counts, numbers of colors or color codes in subject_en or scene_en; the image model gets
+  those separately.
 {{bans}}
-Examples:
-{"grid":"38x52","composition":"SCENE","characters":[{"pool":"animal","character":"fox"},{"pool":"animal","character":"crab"}],"pairings":[{"pairing":"teapot","kind":"object"},{"pairing":"parking lot","kind":"scene"}]} ->
-{"character":"fox","pairing":"teapot","title":"茶壶小船","story_zh":"小狐狸把大茶壶翻过来当小船，划着勺子去对岸找朋友。","subject_en":"a fox sitting in a big upturned teapot, paddling with a spoon"}
-{"grid":"17x18","composition":"SUBJECT","characters":[{"pool":"animal","character":"ladybug"},{"pool":"fantasy","character":"kraken"}],"pairings":[{"pairing":"umbrella","kind":"object"},{"pairing":"library","kind":"scene"}]} ->
-{"character":"ladybug","pairing":"umbrella","title":"小瓢虫","story_zh":"下雨了，小瓢虫撑起一片叶子当伞，慢慢爬回家。","subject_en":"a round red ladybug with black spots and a black head"}

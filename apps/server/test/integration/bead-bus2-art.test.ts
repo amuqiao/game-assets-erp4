@@ -171,7 +171,7 @@ describe("drawn picture → artwork", () => {
         [done.id],
       );
       expect(prompts).toHaveLength(1);
-      expect(prompts[0]?.prompt).toMatch(/^Pixel-art style flat icon[\s\S]*Use exactly 4 distinct colors/);
+      expect(prompts[0]?.prompt).toMatch(/^17x18 pixel art[\s\S]*Use exactly 4 distinct colors/);
       expect(prompts[0]?.background).toBe("transparent");
       const id = done.result.items[0].item_id as string;
       const item = (await call("GET", `/items/${id}`)).body;

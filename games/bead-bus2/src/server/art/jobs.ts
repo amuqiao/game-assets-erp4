@@ -13,9 +13,7 @@ import {
   assemblePrompt,
   checkPicture,
   drawChoices,
-  NO_SETTING,
   PROMPT_VERSION,
-  type PromptSetting,
   promptColors,
   WRITE_KEY,
   WRITE_REASONING,
@@ -116,7 +114,6 @@ async function produce(
   title: string,
   candidates: readonly CandidateReport[],
   prompt: PromptRecord | null,
-  setting: PromptSetting,
 ): Promise<ProductionOutput> {
   const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
@@ -127,13 +124,13 @@ async function produce(
       ...artworkAttributes({ title, size, source_kind: "generated" }, picked.grid, picked.fidelity),
       ...sourceAttributes({
         picture: prompt?.picture ?? null,
+        brief: prompt?.brief ?? null,
         prompt_version: prompt?.version ?? null,
         text_model: prompt?.write?.model ?? null,
         image_model: candidates[chosen]?.model ?? null,
       }),
       ...readableAttribute(candidates[chosen]?.readability ?? null),
       ...(prompt === null ? {} : { vocab_version: prompt.vocab_version }),
-      ...Object.fromEntries(Object.entries(setting).filter(([, value]) => value !== null)),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
     report: reportFile(artworkReport(size, candidates, chosen, prompt)),
@@ -149,14 +146,7 @@ type Orchestration = OrchestrationContext<Params>;
  * 写画面子 Job 失败（被拒、超时、输出不可用）即 `BEAD_BUS2_WRITE_FAILED`（可重试，只重跑写画面）；子 Job 成功但
  * 校验不过即 `BEAD_BUS2_WRITE_INVALID`（不可重试：重试会复用已成功的写画面；重新提交即重新抽签）。
  */
-async function drawnPrompt(
-  ctx: Orchestration,
-  params: Params,
-  size: ArtSize,
-  colors: number,
-  seed: number,
-  setting: PromptSetting,
-) {
+async function drawnPrompt(ctx: Orchestration, params: Params, size: ArtSize, colors: number, seed: number) {
   const pick = <T extends { id: string }>(pools: readonly T[], ids: readonly string[] | undefined) =>
     ids === undefined ? pools : pools.filter((p) => ids.includes(p.id));
   const { draw, bans, template, version } = await ctx.step("draw", async () => ({
@@ -170,7 +160,8 @@ async function drawnPrompt(
     version: VOCAB.version,
   }));
   if (draw === null) return ctx.fail("BEAD_BUS2_NO_WORDS", "所选角色池或搭配池里没有可抽的词（都被禁用了）");
-  const request = writeRequest(draw, size, template, bans);
+  const brief = params.brief ?? null;
+  const request = writeRequest(draw, size, colors, brief, template, bans);
   await ctx.submitChild(WRITE_KEY, TEXTS_GENERATE, { ...request }, { required: false });
   const child = (await ctx.awaitChildren([WRITE_KEY])).children[WRITE_KEY];
   if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${WRITE_KEY}`);
@@ -178,12 +169,12 @@ async function drawnPrompt(
   if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_WRITE_FAILED", `${WRITE_KEY} ${child.code}`);
   const result = TextsResult.parse(child.result);
   const built = await ctx.step("prompt", async () => {
-    const checked = checkPicture(draw, result.output);
+    const checked = checkPicture(draw, size, result.output);
     return checked.ok
       ? {
           ok: true as const,
           picture: checked.picture,
-          prompt: assemblePrompt(size, colors, checked.picture.subject_en, setting, bans),
+          prompt: assemblePrompt(size, colors, checked.picture.subject_en, checked.picture.scene_en, bans),
         }
       : checked;
   });
@@ -193,6 +184,7 @@ async function drawnPrompt(
     vocab_version: version,
     seed,
     colors,
+    brief,
     draw,
     write: { model: result.model, reasoning_effort: WRITE_REASONING, usage: result.usage, output: result.output },
     picture: built.picture,
@@ -207,13 +199,14 @@ async function writtenPrompt(
   size: ArtSize,
   colors: number,
   seed: number,
-  setting: PromptSetting,
   title: string,
   subjectEn: string,
+  sceneEn: string | null,
 ) {
   const subject = subjectEn.trim();
+  const scene = sceneEn?.trim() ?? null;
   const { prompt, version } = await ctx.step("prompt", async () => ({
-    prompt: assemblePrompt(size, colors, subject, setting, VOCAB.bans),
+    prompt: assemblePrompt(size, colors, subject, scene, VOCAB.bans),
     version: VOCAB.version,
   }));
   const record: PromptRecord = {
@@ -221,12 +214,14 @@ async function writtenPrompt(
     vocab_version: version,
     seed,
     colors,
+    brief: null,
     draw: null,
     write: null,
     picture: {
       title: title.trim(),
       story_zh: null,
       subject_en: subject,
+      scene_en: scene,
       character_pool: null,
       character: null,
       pairing: null,
@@ -239,17 +234,12 @@ async function writtenPrompt(
 
 export async function runArtGenerate(ctx: Orchestration, params: Params): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
-  const setting = {
-    time_of_day: params.time_of_day ?? null,
-    season: params.season ?? null,
-    mood: params.mood ?? null,
-  };
   const seed = params.seed ?? ctx.seed();
   const colors = promptColors(size, params.colors, seed);
   const prompt =
     params.title !== undefined && params.subject_en !== undefined
-      ? await writtenPrompt(ctx, size, colors, seed, setting, params.title, params.subject_en)
-      : await drawnPrompt(ctx, params, size, colors, seed, setting);
+      ? await writtenPrompt(ctx, size, colors, seed, params.title, params.subject_en, params.scene_en ?? null)
+      : await drawnPrompt(ctx, params, size, colors, seed);
   const keys = candidateKeys(params.candidates);
   for (const key of keys)
     await ctx.submitChild(key, IMAGES_GENERATE, { prompt: prompt.prompt, ...imageRequest(size) }, { required: false });
@@ -275,7 +265,7 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
   const measured = params.readability
     ? await measureReadability(ctx, prompt.picture.subject_en, candidates)
     : candidates;
-  return produce(ctx, size, prompt.picture.title, measured, prompt, setting);
+  return produce(ctx, size, prompt.picture.title, measured, prompt);
 }
 
 /**
@@ -318,5 +308,5 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
-  return produce(ctx, size, params.title, await assessEvidence(ctx, evidence, size), null, NO_SETTING);
+  return produce(ctx, size, params.title, await assessEvidence(ctx, evidence, size), null);
 }

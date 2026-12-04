@@ -1,6 +1,8 @@
-// 抽签、写画面与提示词（B2-0005 §1、§3.5、§3.7，R59）：按种子抽候选（确定、不重复、只抽可用词、按池筛选）；写画面请求
-// （禁令、user 消息、低推理、schema 不用 pattern）；校验（挑的必须是候选、长度、ASCII）；拼装（确定、第一处「N colors」= P
-// 且在模型写的描述之前、单主体与铺满、设定、禁令、长度上限）；以及 `art_generate` 抽签模式的编排与失败码。
+// 抽签、写画面与提示词（B2-0005 §1、§3.5、§3.7，R59、R61）：按种子抽候选（确定、不重复、只抽可用词、按池筛选）；写画面
+// 请求（禁令、user 消息里的事实与补充要求、低推理、schema 不用 pattern、铺满才有其余部分）；校验（挑的必须是候选、长度、
+// ASCII）；拼装（确定、第一处「N colors」= P 且在模型写的描述之前、透明与铺满只差事实句、禁令、长度上限）；以及
+// `art_generate` 抽签模式的编排与失败码。
+import { readFileSync } from "node:fs";
 import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
@@ -14,12 +16,12 @@ import {
   type Draw,
   drawChoices,
   FINAL_PROMPT_MAX,
-  NO_SETTING,
   PALETTE_NAMES,
   PROMPT_PALETTE,
   PROMPT_VERSION,
   parseVocabData,
   promptColors,
+  SCENE_MAX,
   SUBJECT_MAX,
   VOCAB,
   writeRequest,
@@ -88,13 +90,14 @@ describe("draw", () => {
 });
 
 describe("write request and check", () => {
-  test("system prompt with the bans filled in, the grid, composition and candidates in the user message, effort low", () => {
-    const request = writeRequest(DRAW, S17, "rules\n{{bans}}end", ["people"]);
+  test("system prompt with the bans filled in; the facts and candidates in the user message; effort low", () => {
+    const request = writeRequest(DRAW, S17, 4, null, "rules\n{{bans}}end", ["people"]);
     expect(request.messages[0]?.content).toBe("rules\n- Never write about people.\nend");
-    expect(writeRequest(DRAW, S17, "rules\n{{bans}}end", []).messages[0]?.content).toBe("rules\nend");
+    expect(writeRequest(DRAW, S17, 4, null, "rules\n{{bans}}end", []).messages[0]?.content).toBe("rules\nend");
     expect(writeMessageOf(request)).toEqual({
       grid: "17x18",
-      composition: "SUBJECT",
+      background: "transparent",
+      colors: 4,
       characters: [
         { pool: "animal", character: "fox" },
         { pool: "fantasy", character: "phoenix" },
@@ -110,41 +113,73 @@ describe("write request and check", () => {
       schema: { properties: { character: { enum: ["fox", "phoenix"] }, pairing: { enum: ["teapot", "bakery"] } } },
     });
     expect(JSON.stringify(request.output)).not.toContain("pattern");
-    expect(VOCAB.template).toContain('"SUBJECT"');
+    // 透明留空没有其余部分可写，schema 里就没有这一项；铺满才有。补充要求原样进 user 消息。
+    expect(request.output).not.toHaveProperty("schema.properties.scene_en");
+    const filled = writeRequest(DRAW, S38, 9, "冬天下雪", "{{bans}}", []);
+    expect(filled.output).toHaveProperty("schema.properties.scene_en");
+    expect(writeMessageOf(filled)).toMatchObject({
+      grid: "38x52",
+      background: "filled",
+      colors: 9,
+      request: "冬天下雪",
+    });
   });
 
   test("a valid picture takes the pool and kind of the chosen candidates; text is trimmed", () => {
-    expect(checkPicture(DRAW, { ...WRITTEN, title: " 凤凰烤面包 " })).toEqual({
+    expect(checkPicture(DRAW, S17, { ...WRITTEN, title: " 凤凰烤面包 " })).toEqual({
       ok: true,
       picture: {
         title: "凤凰烤面包",
         story_zh: WRITTEN.story_zh,
         subject_en: WRITTEN.subject_en,
+        scene_en: null,
         character_pool: "fantasy",
         character: "phoenix",
         pairing: "bakery",
         kind: "scene",
       },
     });
+    // 铺满：其余部分去掉首尾空白；空串即不需要（null）。
+    const filled = (scene: string) => {
+      const checked = checkPicture(DRAW, S38, { ...WRITTEN, scene_en: scene });
+      return checked.ok ? checked.picture.scene_en : checked.reasons;
+    };
+    expect(filled(" big stars ")).toBe("big stars");
+    expect(filled("")).toBeNull();
   });
 
   test("a pick outside the candidates, bad lengths, non-ASCII English and a bad shape are reasons", () => {
     const reasons = (output: unknown) => {
-      const checked = checkPicture(DRAW, output);
+      const checked = checkPicture(DRAW, S38, output);
       return checked.ok ? [] : checked.reasons;
     };
-    expect(reasons({ ...WRITTEN, character: "dragon", pairing: "Teapot" })).toEqual([
+    const FILLED = { ...WRITTEN, scene_en: "" };
+    expect(reasons({ ...FILLED, character: "dragon", pairing: "Teapot" })).toEqual([
       expect.stringMatching(/^结构不合：character：/),
       expect.stringMatching(/^结构不合：pairing：/),
     ]);
     expect(
-      reasons({ ...WRITTEN, title: "", story_zh: "长".repeat(101), subject_en: "x".repeat(SUBJECT_MAX + 1) }),
+      reasons({
+        ...FILLED,
+        title: "",
+        story_zh: "长".repeat(101),
+        subject_en: "x".repeat(SUBJECT_MAX + 1),
+        scene_en: "y".repeat(SCENE_MAX + 1),
+      }),
     ).toEqual([
       "名称 0 字，须 1–20 字",
       "小故事 101 字，须 1–100 字",
       `英文描述 ${SUBJECT_MAX + 1} 个字符，须 1–${SUBJECT_MAX} 个`,
+      `英文其余部分 ${SCENE_MAX + 1} 个字符，须 ≤ ${SCENE_MAX} 个`,
     ]);
-    expect(reasons({ ...WRITTEN, subject_en: "一只凤凰" })).toEqual(["英文描述只能用英文字符（可读性评审只认英文）"]);
+    expect(reasons({ ...FILLED, subject_en: "一只凤凰", scene_en: "星星" })).toEqual([
+      "英文描述只能用英文字符（可读性评审只认英文）",
+      "英文其余部分只能用英文字符",
+    ]);
+    // 铺满时缺其余部分是结构不合（模型必须表态，空串表示不需要）；透明留空时多写一项也是。
+    expect(reasons(WRITTEN)).toEqual([expect.stringMatching(/^结构不合：/)]);
+    const transparent = checkPicture(DRAW, S17, FILLED);
+    expect(transparent.ok ? [] : transparent.reasons).toEqual([expect.stringMatching(/^结构不合：/)]);
     expect(reasons({ title: "x" })).toEqual(expect.arrayContaining([expect.stringMatching(/^结构不合：character/)]));
   });
 });
@@ -160,57 +195,55 @@ describe("final prompt", () => {
     "%s: deterministic; the first 'N colors' is P even when the subject names a count",
     (key) => {
       const size = artSizeByKey(key);
-      const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", NO_SETTING, []);
-      expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", NO_SETTING, [])).toBe(prompt);
+      const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", []);
+      expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [])).toBe(prompt);
       expect(firstColors(prompt)).toBe(size.colors.min);
       for (const c of PROMPT_PALETTE) expect(prompt).toContain(`${c.name} ${c.hex}`);
-      expect(prompt).toMatch(/no dithering, no single-block noise, no gradients, no soft shading\.$/);
+      expect(prompt).toMatch(/no dithering, no single-pixel noise, no gradients, no soft shading\.$/);
     },
   );
 
-  test("a single subject is the character alone on a transparent background; a scene is one huge character on a simple background", () => {
-    const subject = assemblePrompt(S17, 4, "a red ladybug", NO_SETTING, []);
+  test("the program writes only facts: the W×H grid, transparent or filled, colors; the model's text goes in as written", () => {
+    const subject = assemblePrompt(S17, 4, "a red ladybug.", null, []);
+    expect(subject).toMatch(/^17x18 pixel art: the whole picture is a grid of exactly 17 columns by 18 rows/);
     expect(subject).toContain("on a fully transparent background");
-    expect(subject).toContain("about 9x9 blocks");
-    expect(subject).toContain("Subject, drawn alone without any prop, place or action: a red ladybug.");
-    expect(subject).toContain("distinct colors for the subject (the background stays transparent)");
-    const scene = assemblePrompt(S38, 12, "a fox paddling a teapot boat", NO_SETTING, []);
-    expect(scene).toContain("The character is huge, filling about 70-80% of the canvas");
-    expect(scene).toContain("about 19x26 blocks");
-    expect(scene).toContain("Picture: a fox paddling a teapot boat.");
+    expect(subject).toContain("Use exactly 4 distinct colors for the subject");
+    expect(subject).toContain("Subject: a red ladybug.\n");
+    // 透明留空没有其余部分，即使传了也不写。
+    expect(assemblePrompt(S17, 4, "a red ladybug", "stars", [])).toBe(subject);
+    const scene = assemblePrompt(S38, 12, "a frog singing into a microphone", "big stars and hearts on navy", []);
+    expect(scene).toMatch(/^38x52 pixel art: .* exactly 38 columns by 52 rows/);
+    expect(scene).toContain("fills the whole canvas edge to edge");
+    expect(scene).toContain("Use exactly 12 distinct colors in total");
+    expect(scene).toContain(
+      "Subject: a frog singing into a microphone.\nAround the subject: big stars and hearts on navy.\n",
+    );
+    expect(assemblePrompt(S38, 12, "a frog", null, [])).not.toContain("Around the subject");
+    // 不再由程序写构图与内容判断（R61）。
+    for (const p of [subject, scene]) expect(p).not.toMatch(/blocks across|70-80%|without any prop|hues/);
   });
 
-  test("the setting is written only when chosen; banned phrases end the prompt in order", () => {
-    expect(assemblePrompt(S38, 12, "a fox", NO_SETTING, [])).not.toContain("Setting:");
-    expect(assemblePrompt(S38, 12, "a fox", { time_of_day: "dusk", season: "snow", mood: "calm" }, [])).toContain(
-      "Setting: at dusk, in falling snow, calm mood.",
-    );
-    expect(assemblePrompt(S38, 12, "a fox", NO_SETTING, ["people", "text, letters or numbers"])).toMatch(
+  test("banned phrases end the prompt in order", () => {
+    expect(assemblePrompt(S38, 12, "a fox", null, ["people", "text, letters or numbers"])).toMatch(
       /no soft shading, no people, no text, letters or numbers\.$/,
     );
   });
 
-  test("the longest subject with every setting and ban stays within the limit", () => {
-    const setting = { time_of_day: "dusk", season: "autumn", mood: "mysterious" } as const;
+  test("the longest subject and rest with every ban stays within the limit", () => {
     for (const size of ART_SIZES)
       expect(
         assemblePrompt(
           size,
           size.colors.max,
           "x".repeat(SUBJECT_MAX),
-          setting,
+          "y".repeat(SCENE_MAX),
           VOCAB.promptBans.map((b) => b.en),
         ).length,
       ).toBeLessThanOrEqual(FINAL_PROMPT_MAX);
   });
-
-  test("the pattern background asks for fewer hues when the picture has fewer colors", () => {
-    expect(assemblePrompt(S38, 6, "a fox", NO_SETTING, [])).toContain("in one or two hues");
-    expect(assemblePrompt(S38, 16, "a fox", NO_SETTING, [])).toContain("in three to five hues");
-  });
 });
 
-describe("prompt colors P (R60)", () => {
+describe("prompt colors P (R43)", () => {
   test("a given count is used; otherwise the seed draws one inside the size's range, the same for the same seed", () => {
     expect(promptColors(S38, 7, 1)).toBe(7);
     const drawn = new Set<number>();
@@ -247,6 +280,19 @@ describe("art_generate params", () => {
     );
     expect(ArtGenerateParams.parse({ size: "s17x18" })).toMatchObject({ candidates: 1, readability: true });
   });
+
+  test("brief is for the drawn mode; a hand-written rest only for a hand-written filled picture", () => {
+    const hand = { title: "雪人", subject_en: "a snowman" };
+    expect(ArtGenerateParams.parse({ size: "s38x52", brief: " 冬天下雪 " })).toMatchObject({ brief: "冬天下雪" });
+    expect(ArtGenerateParams.safeParse({ size: "s38x52", ...hand, brief: "冬天" }).success).toBe(false);
+    expect(ArtGenerateParams.safeParse({ size: "s38x52", ...hand, scene_en: "big stars" }).success).toBe(true);
+    expect(ArtGenerateParams.safeParse({ size: "s38x52", scene_en: "big stars" }).success).toBe(false);
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", ...hand, scene_en: "big stars" }).success).toBe(false);
+    expect(
+      ArtGenerateParams.safeParse({ size: "s17x18", ...hand, transparent: false, scene_en: "big stars" }).success,
+    ).toBe(true);
+    expect(ArtGenerateParams.safeParse({ size: "s38x52", time_of_day: "dusk" }).success).toBe(false);
+  });
 });
 
 describe("art_generate: draw → write → prompt → buy", () => {
@@ -279,7 +325,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
     const pairing = draw?.pairings[0];
     const subject = `a ${character?.word} with a ${pairing?.word}`;
     expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toBe(
-      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, NO_SETTING, VOCAB.bans),
+      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, null, VOCAB.bans),
     );
     expect(output.items[0]?.attributes).toMatchObject({
       title: "茶壶小船",
@@ -302,6 +348,36 @@ describe("art_generate: draw → write → prompt → buy", () => {
     expect(titles.find((s) => s.title === "② 写画面")?.summary).toMatch(
       /^fake-schema，推理 low，输入 500 \/ 输出 300 token$/,
     );
+  });
+
+  test("a filled picture: the facts and the brief go to the model; its rest goes into the prompt and onto the artwork", async () => {
+    const { output, submitted } = await runOrchestrated(
+      artGenerate,
+      { size: "s38x52", seed: 5, candidates: 1, readability: false, brief: "冬天下雪" },
+      {
+        evidence: [
+          evidence(
+            "ev-1",
+            new Uint8Array(readFileSync(new URL("../fixtures/artworks/scene-island-38x52.png", import.meta.url))),
+          ),
+        ],
+        children: (call) =>
+          call.callKey === "write" ? writeOk(call.params as { messages?: unknown }) : succeeded("1"),
+      },
+    );
+    expect(writeMessageOf(submitted[0]?.params as { messages?: unknown })).toMatchObject({
+      grid: "38x52",
+      background: "filled",
+      colors: promptColors(S38, undefined, 5),
+      request: "冬天下雪",
+    });
+    expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toContain(
+      "Around the subject: big yellow stars on dark blue.",
+    );
+    expect(output.items[0]?.attributes).toMatchObject({
+      brief: "冬天下雪",
+      scene_en: "big yellow stars on dark blue",
+    });
   });
 
   test("a write child that fails (refused, timed out or unusable) is BEAD_BUS2_WRITE_FAILED, nothing bought", async () => {

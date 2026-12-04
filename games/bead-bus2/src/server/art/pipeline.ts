@@ -199,21 +199,16 @@ export function assessPixels(image: RgbaImage, size: ArtSize): Assessment {
   };
 }
 
-/** 网格的颜色数。 */
-const colorsOf = (grid: Grid) => new Set(grid.rows.join("").replaceAll(".", "")).size;
-
 /**
- * 挑选（B2-0005 §3）：准入通过的候选里「颜色数多（可合并的余地大）→ 保真分高 → 序号小」的一张；都不通过时为 null。
+ * 挑选（B2-0005 §3，R61）：准入通过的候选里「保真分高（按格子最干净）→ 序号小」的一张；都不通过时为 null。
  * 评审读数（如可读性）不参与挑选（§3.12）。
  */
 export function chooseCandidate(assessments: readonly Assessment[]): number | null {
-  let best: { index: number; colors: number; fidelity: number } | null = null;
+  let best: { index: number; fidelity: number } | null = null;
   assessments.forEach((a, index) => {
     if (a.problems.length > 0 || a.chosen === null) return;
-    const colors = colorsOf(a.chosen.grid);
     const fidelity = a.chosen.fidelity;
-    if (best === null || colors > best.colors || (colors === best.colors && fidelity > best.fidelity))
-      best = { index, colors, fidelity };
+    if (best === null || fidelity > best.fidelity) best = { index, fidelity };
   });
   return best === null ? null : (best as { index: number }).index;
 }

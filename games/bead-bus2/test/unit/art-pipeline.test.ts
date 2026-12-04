@@ -343,7 +343,7 @@ describe("rejections, pick and determinism", () => {
     expect(assessImage(donut(), S17)).toEqual(assessImage(donut(), S17));
   });
 
-  test("the pick: admitted only; more colors first, then higher fidelity, then the earlier one", () => {
+  test("the pick: admitted only; higher fidelity first (cleanest at the grid), then the earlier one; colors do not count", () => {
     const [snow, berry, bad] = [
       assessImage(snowman(), S17),
       assessImage(fixture("subject-strawberry-17x18.png"), S17),
@@ -351,13 +351,14 @@ describe("rejections, pick and determinism", () => {
     ];
     expect(colorSet(snow.chosen?.grid as Grid).size).toBe(4);
     expect(colorSet(berry.chosen?.grid as Grid).size).toBe(3);
-    expect(chooseCandidate([berry, snow])).toBe(1);
     expect(chooseCandidate([bad, berry])).toBe(1);
     expect(chooseCandidate([bad])).toBeNull();
     const withFidelity = (a: Assessment, fidelity: number): Assessment => ({
       ...a,
       chosen: { ...(a.chosen as NonNullable<Assessment["chosen"]>), fidelity },
     });
+    // 颜色多不再优先（R61）：3 色但更干净的草莓胜过 4 色的雪人。
+    expect(chooseCandidate([withFidelity(snow, 0.8), withFidelity(berry, 0.9)])).toBe(1);
     expect(chooseCandidate([withFidelity(snow, 0.8), withFidelity(snow, 0.9)])).toBe(1);
     expect(chooseCandidate([withFidelity(snow, 0.9), withFidelity(snow, 0.9)])).toBe(0);
   });

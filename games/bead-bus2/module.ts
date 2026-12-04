@@ -17,6 +17,7 @@ import {
   ART_TITLE_MAX,
   ArtGenerateParams,
   ArtSelectParams,
+  BRIEF_MAX,
   executeArtSelect,
   executeLevelBuild,
   executeLevelMeasure,
@@ -32,15 +33,13 @@ import {
   LevelMeasureResult,
   LevelsMakeParams,
   levelCurve,
-  MOODS,
   PAIRING_KINDS,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
-  SEASONS,
+  SCENE_MAX,
   STORY_MAX,
   SUBJECT_MAX,
-  TIMES_OF_DAY,
   validateArtworkContent,
   validateLevelContent,
   WORD_MAX,
@@ -136,18 +135,6 @@ const integer = (name: string, title: string, min: number, max: number, extra: E
 const enumValues = (titles: Readonly<Record<string, string>>) =>
   Object.entries(titles).map(([value, title]) => ({ value, title }));
 
-/** 画面设定（出图参数，B2-0005 §3.3）：选了才写。 */
-const settingAttribute = (name: string, title: string, titles: Readonly<Record<string, string>>) =>
-  ({
-    name,
-    title,
-    type: "ENUM",
-    enum_values: enumValues(titles),
-    required: false,
-    source: "GIVEN",
-    description: "出图时选的画面设定；没选、重选或导入的画作为空",
-  }) as const;
-
 /** 记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
 const vocabVersion = (description: string) =>
   ({
@@ -242,12 +229,30 @@ export const artwork = defineProduct({
     },
     {
       name: "subject_en",
-      title: "英文描述",
+      title: "英文主体",
       type: "STRING",
       constraints: { min_length: 1, max_length: SUBJECT_MAX },
       required: false,
       source: "GIVEN",
-      description: "生图提示词里的画面描述原文，也是可读性评审的标准答案；重选与导入的为空",
+      description: "生图提示词里的画面主体原文，也是可读性评审的标准答案；重选与导入的为空",
+    },
+    {
+      name: "scene_en",
+      title: "英文其余部分",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: SCENE_MAX },
+      required: false,
+      source: "GIVEN",
+      description: "铺满时主体以外画什么（模型写的或手写的）；透明留空、模型认为不需要、重选与导入的为空",
+    },
+    {
+      name: "brief",
+      title: "补充要求",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: BRIEF_MAX },
+      required: false,
+      source: "GIVEN",
+      description: "出图时用户给写画面模型的补充要求原文；没给的为空",
     },
     {
       name: "character_pool",
@@ -278,9 +283,6 @@ export const artwork = defineProduct({
       source: "GIVEN",
     },
     vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
-    settingAttribute("time_of_day", "时间", TIMES_OF_DAY),
-    settingAttribute("season", "季节天气", SEASONS),
-    settingAttribute("mood", "氛围", MOODS),
     model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
     // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
