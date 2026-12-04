@@ -1,4 +1,4 @@
-// 评审 · 可读性（B2-0005 §3.12，RS-16）：标签（真题材在前、干扰项不撞主题）、名次、属性与报告的「可读性（评审，只记录）」
+// 评审 · 可读性（B2-0005 §3.12，RS-16）：标签（真题材在前、干扰项不撞画面）、名次、属性与报告的「可读性（评审，只记录）」
 // 行；评审与生图解耦：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性都一样；没测成记为「未测」。
 
 import { readFileSync } from "node:fs";
@@ -6,28 +6,13 @@ import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
-import {
-  artSizeByKey,
-  DISTRACTORS,
-  LABEL_PREFIX,
-  planInput,
-  readabilityLabels,
-  readingOf,
-} from "../../src/server/index.ts";
+import { DISTRACTORS, LABEL_PREFIX, readabilityLabels, readingOf } from "../../src/server/index.ts";
 import { snowman } from "./support/images.ts";
-import { evidence, runOrchestrated, succeeded, themeInput } from "./support/jobs.ts";
-import { textsResult, validPlan } from "./support/plans.ts";
+import { evidence, runOrchestrated, succeeded } from "./support/jobs.ts";
 
 const strawberry = () =>
   new Uint8Array(readFileSync(new URL("../fixtures/artworks/subject-strawberry-17x18.png", import.meta.url)));
 const SIZE = "s17x18";
-const EXPANDED: ChildOutcome = {
-  state: "SUCCEEDED",
-  job_id: "x",
-  result: textsResult(
-    validPlan(planInput({ title: "雪人", subject_en: "a snowman", kind: "object" }, artSizeByKey(SIZE))),
-  ),
-};
 
 /** `images.match` 的结局：按候选给真题材（第一条标签）的名次——1 为认得出；其余标签平分剩下的概率。 */
 const matched =
@@ -44,15 +29,13 @@ const run = (
   readability = true,
 ) => {
   const outcomes: Record<string, ChildOutcome> = {
-    expand_1: EXPANDED,
     candidate_1: succeeded("1"),
     candidate_2: succeeded("2"),
   };
   return runOrchestrated(
     artGenerate,
-    { size: SIZE, candidates, prompt_strategy: "llm_layered_contrast", readability },
+    { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability },
     {
-      inputs: { theme: [themeInput()] },
       evidence: [evidence("ev-1", strawberry()), evidence("ev-2", snowman())],
       children: (call) => {
         const given = match[call.callKey] ?? outcomes[call.callKey];
@@ -107,7 +90,7 @@ describe("labels and readings", () => {
 const failed = (code: string, retryable: boolean): ChildOutcome => ({ state: "FAILED", job_id: "m", code, retryable });
 
 describe("art_generate reviews readability", () => {
-  test("one optional images.match per admitted candidate with its grid PNG, labels from the theme; readings recorded", async () => {
+  test("one optional images.match per admitted candidate with its grid PNG, labels from the English subject; readings recorded", async () => {
     const { output, submitted } = await run({ readability_1: matched(1), readability_2: matched(3) }, 2);
     const matches = submitted.filter((c) => c.type === "images.match");
     expect(matches.map((c) => [c.callKey, c.required])).toEqual([

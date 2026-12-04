@@ -1,8 +1,8 @@
-// 角色卡的数据文件（B2-0005 §1.2，RS-18）：都在 `data/`，是唯一来源，直接改，运行时按状态现算，不经生成脚本。
+// 抽签与写画面的数据文件（B2-0005 §1，RS-18）：都在 `data/`，是唯一来源，直接改，运行时按状态现算，不经生成脚本。
 //   characters.json     角色池：池 id → 中文名与词
 //   pairings.json       搭配池：池 id → 中文名、kind（object / scene）与词
 //   content-rules.json  词表规则（banned 的规则下的词抽不到，按词在所有池里匹配，一个词可属几条规则）与画面禁令
-//   theme-prompt.md     写主题的 system prompt 模板，`{{bans}}` 处填生效的画面禁令
+//   picture-prompt.md   写画面的 system prompt 模板，`{{bans}}` 处填生效的画面禁令
 // 池由数据定义，代码不出现具体池名。状态只有 banned / allowed / pending，由用户裁定；pending 即可用，agent 不自加禁用。
 // 加载时严格校验，不合即启动失败。
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import { z } from "@erp4/sdk";
 import charactersJson from "./data/characters.json" with { type: "json" };
 import rulesJson from "./data/content-rules.json" with { type: "json" };
 import pairingsJson from "./data/pairings.json" with { type: "json" };
-import { THEME_KINDS, type ThemeKind } from "./vocab.ts";
+import { PAIRING_KINDS, type PairingKind } from "./vocab.ts";
 
 export const RULE_STATUSES = { banned: "禁用", allowed: "可用", pending: "待定" } as const;
 export type RuleStatus = keyof typeof RULE_STATUSES;
@@ -22,7 +22,7 @@ const PRINTABLE = z
   .refine((s) => s.trim() === s && s.length > 0, "must be trimmed and non-empty");
 const ID = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const status = z.enum(Object.keys(RULE_STATUSES) as [RuleStatus, ...RuleStatus[]]);
-const kind = z.enum(Object.keys(THEME_KINDS) as [ThemeKind, ...ThemeKind[]]);
+const kind = z.enum(Object.keys(PAIRING_KINDS) as [PairingKind, ...PairingKind[]]);
 
 const CharacterPoolEntry = z.strictObject({ name: z.string().min(1), words: z.array(PRINTABLE).min(1) });
 const PairingPoolEntry = CharacterPoolEntry.extend({ kind });
@@ -59,7 +59,7 @@ export interface Pool {
   readonly available: readonly string[];
 }
 export interface PairingPool extends Pool {
-  readonly kind: ThemeKind;
+  readonly kind: PairingKind;
 }
 
 export interface VocabData {
@@ -69,9 +69,9 @@ export interface VocabData {
   readonly promptBans: readonly PromptBan[];
   /** 生效的画面禁令（banned）的英文短语，按文件顺序。 */
   readonly bans: readonly string[];
-  /** 写主题的 system prompt 模板（含 `{{bans}}` 占位符）。 */
+  /** 写画面的 system prompt 模板（含 `{{bans}}` 占位符）。 */
   readonly template: string;
-  /** 四个文件内容的短哈希，记进主题与画作的属性 `vocab_version`。 */
+  /** 四个文件内容的短哈希，记进画作的属性 `vocab_version`。 */
   readonly version: string;
 }
 
@@ -125,7 +125,7 @@ export function parseVocabData(
 
   const placeholders = template.match(/\{\{[^}]*\}\}/g) ?? [];
   if (placeholders.length !== 1 || placeholders[0] !== BANS_PLACEHOLDER)
-    problems.push(`theme-prompt.md must contain ${BANS_PLACEHOLDER} exactly once and no other placeholder`);
+    problems.push(`picture-prompt.md must contain ${BANS_PLACEHOLDER} exactly once and no other placeholder`);
   if (problems.length > 0) throw new Error(`invalid bead-bus2 vocab data:\n${problems.join("\n")}`);
 
   const banned = new Set(
@@ -156,5 +156,5 @@ export const VOCAB: VocabData = parseVocabData(
   charactersJson,
   pairingsJson,
   rulesJson,
-  readFileSync(new URL("./data/theme-prompt.md", import.meta.url), "utf8"),
+  readFileSync(new URL("./data/picture-prompt.md", import.meta.url), "utf8"),
 );

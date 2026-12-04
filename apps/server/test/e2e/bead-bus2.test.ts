@@ -1,5 +1,5 @@
-// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 预设主题 → 17×18 画作（先扩写
-// 子 Job `expand_1`，B2-0005 §3.2；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 17×18 画作（按种子抽签，
+// 写画面子 Job `write` 挑一对并写画面，B2-0005 §3；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「拼提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
 // 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。本机有私网
 // 地址时 api 还在那里开局域网监听（ADR-0029 §4），测试经它读网关，并确认那里只有网关与试玩器；没有时监听关闭（系统状态
@@ -52,7 +52,7 @@ function getWithHost(
 }
 
 // 放宽超时的理由（ADR-0037 §1）：整条链路含真实 worker 出关搜索与精测，要几分钟，超出 e2e 默认的 120 秒。
-test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
+test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
   timeout: 300_000,
 }, async () => {
   const { json, produce } = api;
@@ -67,7 +67,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   expect(saved.body).toMatchObject({ provider: "FAKE", default_model: "fake-multi" });
-  // 扩写的文本模型设为免费的 FAKE（ADR-0019 §12，If-Match）。
+  // 写画面的文本模型设为免费的 FAKE（ADR-0019 §12，If-Match）。
   const text = await json("GET", "/text-settings");
   const savedText = await json(
     "PUT",
@@ -77,13 +77,6 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   );
   expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
 
-  // 主题取自游戏的预设（G4），按预设的 Job 类型与参数登记。
-  const presets = (await json("GET", "/presets?page_size=200")).body.items as Json[];
-  const preset = presets.find((p) => p.key === "theme_fox_firetruck") as Json;
-  expect(preset).toMatchObject({ job_type: "bead_bus2.theme_record", params: { title: "消防员狐狸" } });
-  const recorded = await produce(preset.job_type, preset.params, "e2e-b2-theme");
-  const theme = recorded.result.items[0].item_id as string;
-
   // 17×18 画作：买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
   const artworks: string[] = [];
   for (const [candidates, keys] of [
@@ -92,7 +85,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
   ] as const) {
     const art = await produce(
       "bead_bus2.art_generate",
-      { theme, size: "s17x18", candidates },
+      { size: "s17x18", character_pools: ["animal"], seed: 7, candidates },
       `e2e-b2-art-${candidates}`,
     );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
@@ -109,11 +102,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
         .filter((c) => c.type !== "images.match")
         .map((c) => [c.type, c.call_key, c.state])
         .sort(),
-    ).toEqual([
-      ...keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
-      ["texts.generate", "brief", "SUCCEEDED"],
-      ["texts.generate", "expand_1", "SUCCEEDED"],
-    ]);
+    ).toEqual([...keys.map((key) => ["images.generate", key, "SUCCEEDED"]), ["texts.generate", "write", "SUCCEEDED"]]);
     expect(
       kids
         .filter((c) => c.type === "images.match")
@@ -124,7 +113,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({
       product_id: "artwork",
-      attributes: { size: "s17x18", title: "消防员狐狸", prompt_strategy: "llm_art_director" },
+      attributes: { size: "s17x18", character_pool: "animal", text_model: "fake-schema", image_model: "fake-multi" },
     });
     const report = (await json("GET", `/items/${id}/report`)).body;
     expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "③ 拼提示词")).toBe(true);

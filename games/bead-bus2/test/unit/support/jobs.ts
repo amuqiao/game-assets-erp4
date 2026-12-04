@@ -1,6 +1,6 @@
-// 测试辅助：经 `runJob` 跑游戏的叶子与编排 Job（与引擎同形：参数解析两次、检查点纯 JSON 等，ADR-0027 §7）。画作与主题
-// 的 Job 提交的是平台类型子 Job（`images.generate`、`images.match`、`texts.generate`）：按调用键给结果，由替身回答。
-import type { AttributeValues, ChildOutcome, Evidence, InputItem } from "@erp4/sdk";
+// 测试辅助：经 `runJob` 跑游戏的叶子与编排 Job（与引擎同形：参数解析两次、检查点纯 JSON 等，ADR-0027 §7）。画作的 Job
+// 提交的是平台类型子 Job（`images.generate`、`images.match`、`texts.generate`）：按调用键给结果，由替身回答。
+import type { ChildOutcome, Evidence } from "@erp4/sdk";
 import { type ChildCall, type RunJobOptions, runProduction, type StubOutcome } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../../module.ts";
 
@@ -17,24 +17,6 @@ export const succeeded = (key: string): ChildOutcome => ({
 });
 
 export const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });
-
-/** 测试用主题：手填登记的四个必填字段。 */
-export const SNOWMAN_THEME = {
-  title: "雪人",
-  story_zh: "一个雪人",
-  subject_en: "a snowman",
-  kind: "object",
-} as const;
-
-export function themeInput(fields: AttributeValues = SNOWMAN_THEME): InputItem {
-  return {
-    item_id: "theme-item",
-    product: "theme",
-    attributes: fields,
-    content: new TextEncoder().encode(JSON.stringify(fields)),
-    media_type: "application/json",
-  };
-}
 
 /** 参数里的件引用（角色名 = 参数名）由给定的输入件补上，调用方不用写两遍。 */
 function withRefs(rawParams: unknown, inputs: RunJobOptions["inputs"]): unknown {

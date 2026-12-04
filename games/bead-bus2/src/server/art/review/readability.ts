@@ -1,7 +1,7 @@
-// 评审 · 可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 主题
-// `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。评审只产出读数（进报告与属性，供调优
-// 汇总），不参与准入与挑选；子 Job 失败记为「未测」，不让生图失败。标签只取自主题，不取自提示词或扩写：尺子不随被测的
-// 提示词策略变化。
+// 评审 · 可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 画面的
+// 英文描述 `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。评审只产出读数（进报告与属性，供调优
+// 汇总），不参与准入与挑选；子 Job 失败记为「未测」，不让生图失败。标签只取自英文描述，不取自拼好的提示词：
+// 尺子不随提示词模板变化。
 import { z } from "@erp4/sdk";
 
 /** 平台的图文匹配子 Job 类型（ADR-0019 §16）。 */
@@ -40,17 +40,17 @@ export const DISTRACTORS = [
   "a teddy bear",
 ] as const;
 
-/** 3 个字母以上的词（小写、去掉词尾 s），用来判断干扰项是否撞上主题；cat、dog 这类短词也要认出来（角色卡的主角多是动物）。 */
+/** 3 个字母以上的词（小写、去掉词尾 s），用来判断干扰项是否撞上画面；cat、dog 这类短词也要认出来（角色卡的主角多是动物）。 */
 const contentWords = (text: string): Set<string> =>
   new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.replace(/s$/, "")));
 
 /**
- * 标签：第一条是真题材，其后是与主题描述没有共同实词的干扰项（保证不重复、不撞主题）。主题描述只能是可打印 ASCII，
- * 由主题校验保证；这里再查一次，不合法是本游戏的缺陷。
+ * 标签：第一条是真题材，其后是与英文描述没有共同实词的干扰项（保证不重复、不撞画面）。英文描述只能是可打印 ASCII，
+ * 由写画面的校验与参数校验保证；这里再查一次，不合法是本游戏的缺陷。
  */
 export function readabilityLabels(subjectEn: string): string[] {
   const subject = subjectEn.trim();
-  if (!/^[\x20-\x7e]+$/.test(subject)) throw new Error(`theme subject_en is not printable ASCII: ${subjectEn}`);
+  if (!/^[\x20-\x7e]+$/.test(subject)) throw new Error(`subject_en is not printable ASCII: ${subjectEn}`);
   const words = contentWords(subject);
   const distractors = DISTRACTORS.filter((d) => ![...contentWords(d)].some((w) => words.has(w)));
   return [`${LABEL_PREFIX}${subject}`, ...distractors.map((d) => `${LABEL_PREFIX}${d}`)];

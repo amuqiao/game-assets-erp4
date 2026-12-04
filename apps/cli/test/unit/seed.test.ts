@@ -283,7 +283,7 @@ test("bead-bus2's seed asks for the FAKE providers: fake-multi and fake-schema",
   const state = settingsApi({ provider: "FAKE", default_model: "fake-flat" });
   const text = textSettingsApi({ provider: null, default_model: null });
   server.use(
-    http.get(`${API}/api/games/bead-bus2/presets`, () =>
+    http.post(`${API}/api/games/bead-bus2/jobs`, () =>
       HttpResponse.json(
         { type: "about:blank", title: "停", status: 422, code: "STOP", request_id: "r" },
         { status: 422 },
@@ -594,18 +594,10 @@ test("a one-off schedule runs seven days later on a whole minute", () => {
   expect(onceAt(new Date("2026-02-25T23:59:59.999Z"))).toBe("2026-03-04T23:59:00.000Z");
 });
 
-/** bead-bus2 看到的 api：预设、批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
+/** bead-bus2 看到的 api：批量的选中结果、一册（新建、按曲线分配、应用、发布），其余交给默认处理器。 */
 function beadBus2Api() {
   const state = { created: [] as unknown[], allocate: [] as unknown[], published: false, revision: 0 };
   const base = "/api/games/bead-bus2";
-  const preset = (key: string, title: string) => ({
-    key: `theme_${key}`,
-    title: `主题：${title}`,
-    description: key,
-    job_type: "bead_bus2.theme_record",
-    params: { title, subject_en: `a ${key}` },
-    fill: [],
-  });
   const head = () =>
     HttpResponse.json(
       {
@@ -621,14 +613,6 @@ function beadBus2Api() {
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.slice(base.length)}`;
       switch (route) {
-        case "GET /presets": {
-          const items = [
-            preset("fox_firetruck", "消防员狐狸"),
-            preset("unicorn_umbrella", "撑伞的独角兽"),
-            preset("pig_submarine", "开潜水艇的小猪"),
-          ];
-          return HttpResponse.json({ items, total: items.length, page: 1, page_size: 200 });
-        }
         case "GET /albums": {
           const items = state.created.length > 0 ? [{ id: "album-2", name: BEAD_BUS2_ALBUM }] : [];
           return HttpResponse.json({ items, total: items.length, page: 1, page_size: 50 });
@@ -674,32 +658,32 @@ function beadBus2Api() {
   return state;
 }
 
-test("bead-bus2: preset themes → one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
+test("bead-bus2: hand-written pictures → one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
   const state = beadBus2Api();
   const log: string[] = [];
   await seedBeadBus2(client(log));
   expect(submissions.map((s) => [s.key, s.type])).toEqual([
-    ["seed-v1:bead-bus2:theme-fox", "bead_bus2.theme_record"],
     ["seed-v1:bead-bus2:art-fox-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:theme-unicorn", "bead_bus2.theme_record"],
     ["seed-v1:bead-bus2:art-unicorn-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:theme-pig", "bead_bus2.theme_record"],
     ["seed-v1:bead-bus2:art-pig-s17x18", "bead_bus2.art_generate"],
     ["seed-v1:bead-bus2:levels-easy", "bead_bus2.levels_make"],
     ["seed-v1:bead-bus2:level-unicorn-regular", "bead_bus2.level_make"],
   ]);
-  // 主题的参数取自预设；画作取主题的产出；出关取画作的产出，规格用预设名。
-  expect(submissions[0]?.params).toEqual({ title: "消防员狐狸", subject_en: "a fox_firetruck" });
-  expect(submissions[1]?.params).toEqual({ theme: "job-1-a", size: "s17x18" });
-  expect(submissions[6]?.params).toEqual({
+  // 画作是手写画面（不抽签，假供应商下也确定）；出关取画作的产出，规格用预设名。
+  expect(submissions[0]?.params).toEqual({
+    size: "s17x18",
+    title: "小狐狸",
+    subject_en: "a little orange fox with a white-tipped tail",
+  });
+  expect(submissions[3]?.params).toEqual({
     entries: [
+      { artwork: "job-1-a", spec: "easy" },
       { artwork: "job-2-a", spec: "easy" },
-      { artwork: "job-4-a", spec: "easy" },
-      { artwork: "job-6-a", spec: "easy" },
+      { artwork: "job-3-a", spec: "easy" },
     ],
     seed: 2026,
   });
-  expect(submissions[7]?.params).toEqual({ artwork: "job-4-a", spec: "regular", seed: 9 });
+  expect(submissions[4]?.params).toEqual({ artwork: "job-2-a", spec: "regular", seed: 9 });
   expect(state.created).toEqual([
     { name: BEAD_BUS2_ALBUM, slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }] },
   ]);

@@ -21,7 +21,6 @@ type Schedule = components["schemas"]["Schedule"];
 type ScheduleInput = components["schemas"]["ScheduleInput"];
 type SchedulePage = components["schemas"]["SchedulePage"];
 type TrashEntryPage = components["schemas"]["TrashEntryPage"];
-type PresetPage = components["schemas"]["PresetPage"];
 type BatchResult = components["schemas"]["BatchResult"];
 type Slot = { readonly name: string; readonly requirements: { product_id: string; count: number }[] };
 
@@ -506,36 +505,29 @@ export async function seedExample(client: SeedClient): Promise<void> {
 
 export const BEAD_BUS2_ALBUM = "种子册·珠车 2";
 
-/** bead-bus2 的主题：三条预设，各出一张 17×18 画作（fake-multi 画的是白底单主体，只有留空构图的 17×18 能准入）。 */
-const BEAD_BUS2_THEMES = [
-  { key: "fox", preset: "theme_fox_firetruck" },
-  { key: "unicorn", preset: "theme_unicorn_umbrella" },
-  { key: "pig", preset: "theme_pig_submarine" },
+/** bead-bus2 的画作：三张手写画面的 17×18（fake-multi 画的是白底单主体，只有留空构图的 17×18 能准入）。 */
+const BEAD_BUS2_PICTURES = [
+  { key: "fox", title: "小狐狸", subject_en: "a little orange fox with a white-tipped tail" },
+  { key: "unicorn", title: "小独角兽", subject_en: "a white unicorn with a golden horn and a pink mane" },
+  { key: "pig", title: "小猪", subject_en: "a round pink pig with a curly tail" },
 ] as const;
 const BEAD_BUS2_SIZE = "s17x18";
 
 /**
- * bead-bus2：三条预设主题 → 每条一张 17×18 画作（假供应商 fake-multi）→ 三张画作按规格预设 `easy` 一次批量出关（显式
+ * bead-bus2：三张手写画面 → 每张一张 17×18 画作（假供应商 fake-multi）→ 三张画作按规格预设 `easy` 一次批量出关（显式
  * 批量种子）、独角兽再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 +
  * 种子生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
 export async function seedBeadBus2(client: SeedClient): Promise<void> {
   const game = "bead-bus2";
-  const presets = ((await client.request(game, "GET", "/presets?page_size=200")).body as PresetPage).items;
   const artworks = new Map<string, string>();
-  for (const t of BEAD_BUS2_THEMES) {
-    const preset = presets.find((p) => p.key === t.preset);
-    if (preset === undefined) throw new Error(`${game} 没有预设 ${t.preset}`);
-    const theme = at(
-      await client.outputs(game, await client.run(game, `theme-${t.key}`, preset.job_type, preset.params)),
-      0,
-      preset.title,
-    );
-    const art = await client.run(game, `art-${t.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_generate", {
-      theme,
+  for (const p of BEAD_BUS2_PICTURES) {
+    const art = await client.run(game, `art-${p.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_generate", {
       size: BEAD_BUS2_SIZE,
+      title: p.title,
+      subject_en: p.subject_en,
     });
-    artworks.set(t.key, at(await client.outputs(game, art), 0, `${preset.title}的画作`));
+    artworks.set(p.key, at(await client.outputs(game, art), 0, `${p.title}的画作`));
   }
   const artworkOf = (key: string) => {
     const id = artworks.get(key);
@@ -544,7 +536,7 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
   };
 
   const batch = await client.run(game, "levels-easy", "bead_bus2.levels_make", {
-    entries: BEAD_BUS2_THEMES.map((t) => ({ artwork: artworkOf(t.key), spec: "easy" })),
+    entries: BEAD_BUS2_PICTURES.map((p) => ({ artwork: artworkOf(p.key), spec: "easy" })),
     seed: 2026,
   });
   const selected = (batch.result as { selected: string[] }).selected;

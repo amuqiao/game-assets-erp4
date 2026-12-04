@@ -1,4 +1,4 @@
-// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：主题 → 17×18 画作（假供应商
+// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：手写画面 → 17×18 画作（假供应商
 // fake-multi）→ 按规格预设批量出关（显式种子，`select: ALL`）与单关出关（`candidates = 1`；规格不合法时根失败、不派子
 // Job）→ 曲线分配 → 发布 → 导出两次字节相同。`level_build` / `level_measure` 子 Job 走真实 worker 与 `jobs.compute`
 // 队列；批量按显式种子重新提交得到同样的关卡。编排细节（分波、只有精测能命中、失败语义）在游戏的 unit 测。
@@ -82,7 +82,7 @@ const shaOf = async (ids: readonly string[]): Promise<Record<string, string>> =>
     ).map((row) => [row.id, row.sha]),
   );
 
-const THEMES = [
+const PICTURES = [
   ["小房子", "a small house with a red roof, yellow walls and a brown door"],
   ["红苹果", "a red apple with one green leaf"],
 ] as const;
@@ -91,7 +91,7 @@ const levels: string[] = [];
 let batchParams: Json;
 let batchSelected: string[] = [];
 
-test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 artwork each", {
+test("the FAKE providers (fake-multi, fake-schema), two hand-written pictures and one 17×18 artwork each", {
   timeout: LONG,
 }, async () => {
   const current = await call("GET", "/image-settings");
@@ -102,7 +102,7 @@ test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 ar
     { "if-match": current.headers.etag as string },
   );
   expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  // art_generate expands its prompt first (B2-0005 §3.2): the free fake-schema text model.
+  // art_generate declares texts.generate as a child type, so the text setting must exist even for hand-written pictures.
   const text = await call("GET", "/text-settings");
   const savedText = await call(
     "PUT",
@@ -111,15 +111,8 @@ test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 ar
     { "if-match": text.headers.etag as string },
   );
   expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
-  for (const [title, subject] of THEMES) {
-    const recorded = await run("bead_bus2.theme_record", {
-      title,
-      story_zh: title,
-      subject_en: subject,
-      kind: "object",
-    });
-    expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");
-    const done = await run("bead_bus2.art_generate", { theme: recorded.result.items[0].item_id, size: "s17x18" });
+  for (const [title, subject_en] of PICTURES) {
+    const done = await run("bead_bus2.art_generate", { size: "s17x18", title, subject_en });
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
     artworks.push(done.result.items[0].item_id);
   }

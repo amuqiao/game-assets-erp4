@@ -7,7 +7,7 @@ import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
-import type { PromptStrategyName } from "./prompt/types.ts";
+import type { Picture } from "./prompt/picture.ts";
 import { ART_SIZES, type ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
 
@@ -69,7 +69,7 @@ export type SourceKind = "generated" | "imported";
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
- * 画作件的属性（B2-0005 §6）：名称是主题名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是规整后的像素一致率
+ * 画作件的属性（B2-0005 §6）：名称是写画面时起的中文名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是规整后的像素一致率
  * （只进属性与报告）。
  */
 export function artworkAttributes(
@@ -86,25 +86,29 @@ export function artworkAttributes(
   };
 }
 
-/** 画作的提示词来源（B2-0005 §3.8）：策略名，`none` 为没有提示词的画作（凭证据重选、导入）。 */
-export type PromptSource = PromptStrategyName | "none";
-
 /**
- * 属性 `prompt_strategy`、`prompt_version`、`text_model`、`image_model`：版本与模型不知道时不写（即为空）——凭证据重选
- * 没有提示词与扩写，导入的画作也没有生图。
+ * 画作怎么来的（B2-0005 §3.8）：画面（名称之外的小故事、英文描述、角色池、角色、搭配、类型）、提示词版本与两个模型。
+ * 不知道的不写（即为空）：手写的没有小故事与来源，凭证据重选没有画面与提示词，导入的也没有生图模型。
  */
 export function sourceAttributes(source: {
-  readonly strategy: PromptSource;
-  readonly version: number | null;
+  readonly picture: Picture | null;
+  readonly prompt_version: number | null;
   readonly text_model: string | null;
   readonly image_model: string | null;
 }): AttributeValues {
-  return {
-    prompt_strategy: source.strategy,
-    ...(source.version === null ? {} : { prompt_version: source.version }),
-    ...(source.text_model === null ? {} : { text_model: source.text_model }),
-    ...(source.image_model === null ? {} : { image_model: source.image_model }),
+  const picture = source.picture;
+  const given = {
+    story_zh: picture?.story_zh ?? null,
+    subject_en: picture?.subject_en ?? null,
+    character_pool: picture?.character_pool ?? null,
+    character: picture?.character ?? null,
+    pairing: picture?.pairing ?? null,
+    pairing_kind: picture?.kind ?? null,
+    prompt_version: source.prompt_version,
+    text_model: source.text_model,
+    image_model: source.image_model,
   };
+  return Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null)) as AttributeValues;
 }
 
 /**

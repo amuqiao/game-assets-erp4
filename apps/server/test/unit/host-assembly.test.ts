@@ -166,8 +166,6 @@ describe("assembleHost", () => {
       ["art.select", "PRODUCTION", "LEAF", "jobs.default"],
       ["level.make", "PRODUCTION", "LEAF", "jobs.default"],
       ["levels.make", "BATCH", "ORCHESTRATED", "production.batch"],
-      ["bead_bus2.theme_record", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.themes_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],

@@ -1,23 +1,22 @@
 // 画作报告（B2-0005 §4，ADR-0023 §2，`ReportDocument`）：结论常显——准入的「验收项 / 要求 / 实际 / 判定」表与来源一行；
-// 其后按出图链路一步一节（① 构思 → ② 扩写 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 挑选 →
+// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 挑选 →
 // ⑧ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
-// 挑选与可读性是图；查值用的明细（合并、扩写原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
-// （策略写中文名，模型名是供应商的原文）。
+// 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
+// （模型名、抽到的词与英文描述是原文）。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
+import { PAIRING_KINDS } from "../vocab.ts";
 import type { Assessment } from "./pipeline.ts";
-import { LAYERS, type Layer, type ScenePlan } from "./prompt/plan.ts";
-import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./prompt/types.ts";
+import type { Draw, Picture } from "./prompt/picture.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 
-/** 一轮文本生成（构思 `brief` 或扩写 `expand_<n>`）：模型、推理强度、用量、输出原样（不可用时为 null）与校验原因。 */
-export interface ExpansionRound {
-  readonly key: string;
-  readonly model: string | null;
-  readonly reasoning_effort: string | null;
+/** 写画面子 Job：模型、推理强度、用量与输出原样。 */
+export interface WriteRecord {
+  readonly model: string;
+  readonly reasoning_effort: string;
   readonly usage: {
     readonly input_tokens: number;
     readonly cached_input_tokens: number;
@@ -25,15 +24,19 @@ export interface ExpansionRound {
     readonly reasoning_tokens: number;
   } | null;
   readonly output: unknown;
-  readonly reasons: readonly string[];
 }
 
-/** 一张画作的提示词：策略与版本、各轮（构思的输出是文字）、合格的计划与最终提示词。 */
+/** 一张画作的提示词：版本、数据版本、抽签（手写为 null）、写画面（手写为 null）、画面与最终提示词。 */
 export interface PromptRecord {
-  readonly strategy: PromptStrategyName;
   readonly version: number;
-  readonly rounds: readonly ExpansionRound[];
-  readonly plan: ScenePlan;
+  readonly vocab_version: string;
+  /** 种子：决定抽签与（不填色数时的）色数。 */
+  readonly seed: number;
+  /** 提示词颜色数 P（R60）。 */
+  readonly colors: number;
+  readonly draw: Draw | null;
+  readonly write: WriteRecord | null;
+  readonly picture: Picture;
   readonly prompt: string;
 }
 
@@ -58,8 +61,6 @@ const shiftText = ([dx, dy]: readonly [number, number]) =>
   dx === 0 && dy === 0 ? "不平移" : `横 ${dx > 0 ? "+" : ""}${dx}/3 格、纵 ${dy > 0 ? "+" : ""}${dy}/3 格`;
 const colorsOf = (c: Chosen) => new Set(c.grid.rows.join("").replaceAll(".", "")).size;
 const orDash = (v: number | string | null | undefined) => (v === null || v === undefined ? "—" : v);
-const strategyTitle = (p: PromptRecord) => `${PROMPT_STRATEGY_TITLES[p.strategy]} · 第 ${p.version} 版`;
-const isBrief = (r: ExpansionRound) => typeof r.output === "string";
 
 /** 链路的一步：默认收起，标题后跟一行结果（ADR-0023 §2）。 */
 const step = (title: string, summary: string, blocks: readonly ReportBlock[]): ReportBlock => ({
@@ -88,8 +89,8 @@ function conclusion(
 ): ReportBlock {
   const pick = candidates[chosen] as CandidateReport;
   const source = [
-    prompt === null ? "提示词：无（凭证据重选）" : `提示词：${strategyTitle(prompt)}`,
-    `扩写模型：${prompt === null ? "—" : orDash(lastExpansion(prompt)?.model)}`,
+    prompt === null ? "提示词：无（凭证据重选）" : `提示词：第 ${prompt.version} 版`,
+    `写画面模型：${orDash(prompt?.write?.model)}`,
     `生图模型：${orDash(pick.model)}`,
   ];
   return {
@@ -120,117 +121,61 @@ function conclusion(
   };
 }
 
-// ─── ① 构思 · ② 扩写 · ③ 拼提示词 ───
+// ─── ① 抽签 · ② 写画面 · ③ 拼提示词 ───
 
-const expansionRounds = (p: PromptRecord) => p.rounds.filter((r) => !isBrief(r));
-const lastExpansion = (p: PromptRecord) => expansionRounds(p).at(-1);
+const kindTitle = (kind: keyof typeof PAIRING_KINDS) => PAIRING_KINDS[kind];
 
-const usageLine = (r: ExpansionRound) =>
-  r.usage === null
-    ? `${orDash(r.model)}，推理 ${orDash(r.reasoning_effort)}`
-    : `${orDash(r.model)}，推理 ${orDash(r.reasoning_effort)}，输入 ${r.usage.input_tokens} / 输出 ${r.usage.output_tokens} token`;
-
-function briefStep(prompt: PromptRecord | null): ReportBlock {
-  const brief = prompt?.rounds.find(isBrief);
-  if (prompt === null) return step("① 构思", "凭证据重选，不知道原提示词", []);
-  if (brief === undefined) return step("① 构思", `${PROMPT_STRATEGY_TITLES[prompt.strategy]}不构思`, []);
-  return step("① 构思", usageLine(brief), [{ kind: "LIST", title: "美术指导构思", entries: [String(brief.output)] }]);
-}
-
-const roundTitle = (r: ExpansionRound) => (isBrief(r) ? "构思" : `扩写第 ${r.key.split("_")[1]} 轮`);
-
-/** 各轮的 token 用量（分组柱，首版不计费，供手算）；模型与推理强度在步的结果行。没有用量的轮不画。 */
-function usageChart(rounds: readonly ExpansionRound[]): ChartBlock | null {
-  const used = rounds.filter((r) => r.usage !== null);
-  if (used.length === 0) return null;
-  const kinds = [
-    ["输入", "input_tokens"],
-    ["其中缓存", "cached_input_tokens"],
-    ["输出", "output_tokens"],
-    ["推理", "reasoning_tokens"],
-  ] as const;
-  const total = used.reduce((n, r) => n + (r.usage?.input_tokens ?? 0) + (r.usage?.output_tokens ?? 0), 0);
-  return {
-    kind: "CHART",
-    title: "各轮 token 用量（首版不计费，供手算）",
-    summary: `${used.length} 次调用，输入加输出合计 ${total} token`,
-    x: { title: "轮次", scale: "CATEGORY", categories: used.map(roundTitle) },
-    y: { title: "token", scale: "NUMBER", min: 0 },
-    series: kinds.map(([name, key]) => ({
-      name,
-      mark: "BAR",
-      points: used.map((r) => ({ x: roundTitle(r), y: r.usage?.[key] ?? 0 })),
-    })),
-  };
-}
-
-/** 不合格的扩写轮逐条写原因（图里画不出文字）。 */
-function rejectedRounds(rounds: readonly ExpansionRound[]): ReportBlock[] {
-  const bad = rounds.filter((r) => !isBrief(r) && r.reasons.length > 0);
-  return bad.length === 0
-    ? []
-    : [{ kind: "LIST", title: "不合格的轮", entries: bad.map((r) => `${roundTitle(r)}：${r.reasons.join("；")}`) }];
-}
-
-const LAYER_TITLE: Readonly<Record<Layer, string>> = { background: "背景", foreground: "前景" };
-
-/** 合格的计划：一层一组物体（位置、大小、压住谁、画法、颜色），点缀与场景描述另列。 */
-function planBlocks(plan: ScenePlan): ReportBlock[] {
-  const rows = LAYERS.flatMap((layer) =>
-    (plan.layers[layer] ?? []).map((o) => ({
-      layer: LAYER_TITLE[layer],
-      name: o.name,
-      place: `${o.position}，${o.size}`,
-      overlaps: o.overlaps.length === 0 ? "—" : o.overlaps.join("、"),
-      look: o.look,
-      colors: o.colors.join("、"),
-    })),
-  );
-  return [
-    {
-      kind: "TABLE",
-      title: "场景计划",
-      columns: [
-        { key: "layer", label: "层" },
-        { key: "name", label: "物体" },
-        { key: "place", label: "位置与大小" },
-        { key: "overlaps", label: "压住" },
-        { key: "look", label: "画法" },
-        { key: "colors", label: "颜色" },
-      ],
-      rows,
-    },
-    { kind: "LIST", title: "点缀", entries: plan.accents.length === 0 ? ["无"] : [...plan.accents] },
-    { kind: "LIST", title: "场景描述", entries: [plan.scene_prompt] },
-  ];
-}
-
-function expansionStep(prompt: PromptRecord | null): ReportBlock {
-  if (prompt === null) return step("② 扩写", "凭证据重选，没有扩写", []);
-  const rounds = expansionRounds(prompt);
-  const last = rounds.at(-1) as ExpansionRound;
-  const objects = LAYERS.reduce((n, layer) => n + (prompt.plan.layers[layer]?.length ?? 0), 0);
-  const summary = `${rounds.length === 1 ? "1 轮合格" : `${rounds.length} 轮（第 ${rounds.length} 轮合格）`}；${objects} 个物体、${prompt.plan.accents.length} 处点缀；${orDash(last.model)}`;
-  const usage = usageChart(prompt.rounds);
-  return step("② 扩写", summary, [
-    ...(usage === null ? [] : [usage]),
-    ...rejectedRounds(prompt.rounds),
-    ...planBlocks(prompt.plan),
-    fold(
-      "扩写 JSON 原样",
-      rounds.map((r) => ({
+function drawStep(prompt: PromptRecord | null): ReportBlock {
+  if (prompt === null) return step("① 抽签", "凭证据重选，不知道原画面", []);
+  if (prompt.draw === null) return step("① 抽签", "手写画面，不抽签", []);
+  const { picture, draw } = prompt;
+  const mark = (word: string, chosen: string | null) => (word === chosen ? "（选中）" : "");
+  return step(
+    "① 抽签",
+    `种子 ${prompt.seed}；选中 ${picture.character} + ${picture.pairing}（${kindTitle(picture.kind ?? "object")}）`,
+    [
+      {
         kind: "LIST",
-        title: roundTitle(r),
-        entries: [r.output === null ? "（输出不可用）" : JSON.stringify(r.output)],
-      })),
-    ),
+        title: "抽到的角色（池 → 角色）",
+        entries: draw.characters.map((c) => `${c.pool} → ${c.word}${mark(c.word, picture.character)}`),
+      },
+      {
+        kind: "LIST",
+        title: "抽到的搭配（类型 → 搭配）",
+        entries: draw.pairings.map((p) => `${kindTitle(p.kind)} → ${p.word}${mark(p.word, picture.pairing)}`),
+      },
+    ],
+  );
+}
+
+const usageLine = (w: WriteRecord) =>
+  w.usage === null
+    ? `${w.model}，推理 ${w.reasoning_effort}`
+    : `${w.model}，推理 ${w.reasoning_effort}，输入 ${w.usage.input_tokens} / 输出 ${w.usage.output_tokens} token`;
+
+function writeStep(prompt: PromptRecord | null): ReportBlock {
+  if (prompt === null) return step("② 写画面", "凭证据重选，不知道原画面", []);
+  const { picture } = prompt;
+  const entries = [
+    `名称：${picture.title}`,
+    ...(picture.story_zh === null ? [] : [`小故事：${picture.story_zh}`]),
+    `英文描述：${picture.subject_en}`,
+  ];
+  if (prompt.write === null) return step("② 写画面", "手写，没有调用文本模型", [{ kind: "LIST", entries }]);
+  return step("② 写画面", usageLine(prompt.write), [
+    { kind: "LIST", entries },
+    fold("写画面 JSON 原样", [{ kind: "LIST", entries: [JSON.stringify(prompt.write.output)] }]),
   ]);
 }
 
 function promptStep(prompt: PromptRecord | null): ReportBlock {
   if (prompt === null) return step("③ 拼提示词", "凭证据重选，不知道原提示词", []);
-  return step("③ 拼提示词", `${strategyTitle(prompt)}，${prompt.prompt.length} 字符`, [
-    { kind: "LIST", title: "最终提示词（代码按计划拼成，颜色数、块大小与禁画项由代码写入）", entries: [prompt.prompt] },
+  return step("③ 拼提示词", `第 ${prompt.version} 版，${prompt.colors} 色，${prompt.prompt.length} 字符`, [
+    {
+      kind: "LIST",
+      title: "最终提示词（代码拼成：构图、颜色数与色卡、英文描述原文、设定与禁画项）",
+      entries: [prompt.prompt],
+    },
   ]);
 }
 
@@ -464,7 +409,7 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number): Repor
 
 // ─── ⑧ 评审 · 可读性 ───
 
-/** 图里类别名的长度上限（CHART 的名字 ≤ 80 字）；主题描述过长时截断。 */
+/** 图里类别名的长度上限（CHART 的名字 ≤ 80 字）；英文描述过长时截断。 */
 const LABEL_MAX = 60;
 const shortLabel = (s: ScoredLabel) => (s.label.length <= LABEL_MAX ? s.label : `${s.label.slice(0, LABEL_MAX - 1)}…`);
 
@@ -500,7 +445,7 @@ function reviewStep(candidates: readonly CandidateReport[], chosen: number): Rep
   ]);
 }
 
-/** 整份报告；`chosen` 是选中候选的下标；`prompt` 为 null 时前三步写明「凭证据重选」（不知道原提示词）。 */
+/** 整份报告；`chosen` 是选中候选的下标；`prompt` 为 null 时前三步写明「凭证据重选」（不知道原画面与提示词）。 */
 export function artworkReport(
   size: ArtSize,
   candidates: readonly CandidateReport[],
@@ -512,8 +457,8 @@ export function artworkReport(
   return {
     blocks: [
       conclusion(size, candidates, chosen, prompt),
-      briefStep(prompt),
-      expansionStep(prompt),
+      drawStep(prompt),
+      writeStep(prompt),
       promptStep(prompt),
       imageStep(size, candidates),
       cutStep(candidates, chosen),
@@ -524,15 +469,11 @@ export function artworkReport(
   };
 }
 
-/** 失败详情末尾的提示词摘要（不含全文；全文在扩写子 Job 的结果里）：「提示词：美术指导两步 · 第 4 版，构思 1 次，扩写 2 轮」。 */
-export function promptSummary(prompt: Pick<PromptRecord, "strategy" | "version" | "rounds">): string {
-  const briefs = prompt.rounds.filter(isBrief).length;
-  const expansions = prompt.rounds.length - briefs;
-  return `提示词：${[
-    `${PROMPT_STRATEGY_TITLES[prompt.strategy]} · 第 ${prompt.version} 版`,
-    ...(briefs === 0 ? [] : [`构思 ${briefs} 次`]),
-    ...(expansions === 0 ? [] : [`扩写 ${expansions} 轮`]),
-  ].join("，")}`;
+/** 失败详情末尾的提示词摘要（不含全文）：「画面：茶壶小船（fox + teapot）；提示词第 12 版」。 */
+export function promptSummary(prompt: Pick<PromptRecord, "version" | "picture">): string {
+  const { picture } = prompt;
+  const source = picture.character === null ? "手写" : `${picture.character} + ${picture.pairing}`;
+  return `画面：${picture.title}（${source}）；提示词第 ${prompt.version} 版`;
 }
 
 export const reportFile = (report: ReportDocument): ProducedFile => ({

@@ -151,6 +151,6 @@ describe("strict checks", () => {
 
   test("the template needs exactly one {{bans}} and no other placeholder", () => {
     for (const t of ["no placeholder", "{{bans}} {{bans}}", "{{bans}} {{pools}}"])
-      expect(problemsOf(() => parse(undefined, undefined, undefined, t))).toContain("theme-prompt.md must contain");
+      expect(problemsOf(() => parse(undefined, undefined, undefined, t))).toContain("picture-prompt.md must contain");
   });
 });

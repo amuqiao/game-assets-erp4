@@ -11,11 +11,10 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./art/prompt/types.ts";
-import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
+import { ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
-import { MOODS, SEASONS, THEME_KINDS, TIMES_OF_DAY } from "./vocab.ts";
+import { MOODS, SEASONS, TIMES_OF_DAY } from "./vocab.ts";
 import { VOCAB } from "./vocab-data.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
@@ -54,77 +53,22 @@ export const LevelCar = Car.extend({
 /** 各列车队（带机制字段；合法性以关卡读取器为准）。 */
 export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.columns.min).max(LEVEL_LIMITS.columns.max);
 
-// ---- 主题（B2-0004） ----------------------------------------------------------------------------------------------
+// ---- 画作（B2-0005） ----------------------------------------------------------------------------------------------
 
-export const THEME_TITLE_MAX = 20;
+/** 画作名称（中文）的长度上限。 */
+export const ART_TITLE_MAX = 20;
+/** 小故事的长度上限（字）：只防写成一大段。 */
+export const STORY_MAX = 100;
 /**
- * 英文描述的长度上限：只防写成一大段，不卡正常写法（真实模型写场景多在 70–95 个字符，2026-12-04 实测）。取 180：
- * 英文描述加上可读性标签的前缀（`pixel art of `，13 个字符）不超过平台 `images.match` 的 200 字符。
+ * 英文画面描述的长度上限：只防写成一大段。取 180：加上可读性标签的前缀（`pixel art of `，13 个字符）不超过平台
+ * `images.match` 的 200 字符。
  */
-export const THEME_TEXT_MAX = 180;
-
-/** 卡面小故事的长度上限（字）：只防写成一大段。 */
-export const THEME_STORY_MAX = 100;
-
+export const SUBJECT_MAX = 180;
 /** 角色与搭配原文的长度上限。 */
-export const THEME_WORD_MAX = 60;
+export const WORD_MAX = 60;
 
-const themeTitle = z
-  .string()
-  .min(1)
-  .max(THEME_TITLE_MAX)
-  .meta({ title: "主题", description: "卡的中文名，如「消防员狐狸」；不带序号" });
-const storyZh = z
-  .string()
-  .min(1)
-  .max(THEME_STORY_MAX)
-  .meta({ title: "小故事", description: "卡面小故事，一两句，给玩家看" });
-const subjectEn = z
-  .string()
-  .min(1)
-  .max(THEME_TEXT_MAX)
-  .regex(/^[\x20-\x7e]+$/)
-  .meta({
-    title: "英文描述",
-    description:
-      "进生图提示词，也是可读性评审的标准答案：角色长什么样、搭配怎么入画；只画一个主角；不写时间、季节与氛围（出图时另选）",
-  });
-const themeKind = choice(THEME_KINDS).meta({
-  title: "类型",
-  description: "道具：角色带着或用着一件东西；场景：角色在一个地方。扩写据此补环境；不限定尺寸",
-});
-const themeWord = z
-  .string()
-  .min(1)
-  .max(THEME_WORD_MAX)
-  .regex(/^[\x20-\x7e]+$/);
-
-/** 手填登记的参数，也是主题原件的核心字段（B2-0005 §1.1）：角色池、角色与搭配可空。 */
-export const ThemeRecordParams = z.strictObject({
-  title: themeTitle,
-  story_zh: storyZh,
-  subject_en: subjectEn,
-  kind: themeKind,
-  character_pool: z
-    .string()
-    .regex(/^[a-z][a-z0-9_]*$/)
-    .optional()
-    .meta({ title: "角色池", description: "角色池 id，如 fantasy；可空" }),
-  character: themeWord.optional().meta({ title: "角色", description: "英文原名，如 fox；可空" }),
-  pairing: themeWord.optional().meta({ title: "搭配", description: "英文原文，如 firetruck；可空" }),
-});
-
-/** 数据文件的版本（四个文件内容的短哈希，B2-0005 §1.2）。 */
+/** 数据文件的版本（四个文件内容的短哈希，B2-0005 §1）。 */
 export const VocabVersion = z.string().regex(/^[0-9a-f]{12}$/);
-
-/** 主题原件（B2-0005 §1）：登记的字段，生成的另记写文案的文本模型与数据版本。 */
-export const ThemeContent = ThemeRecordParams.extend({
-  text_model: z.string().min(1).max(100).optional(),
-  vocab_version: VocabVersion.optional(),
-});
-
-/** 一次生成的主题条数。 */
-export const THEMES_COUNT = { min: 1, max: 10, default: 5 } as const;
 
 const poolChoice = (pools: readonly { id: string; name: string }[], title: string) =>
   z
@@ -134,67 +78,83 @@ const poolChoice = (pools: readonly { id: string; name: string }[], title: strin
     .optional()
     .meta({ title, description: `可多选；不选在全部${title}里均匀抽` });
 
-/** 生成主题（B2-0005 §1.3）：种子抽「角色池 → 角色 → 搭配池 → 搭配」，文本模型写名称、小故事与英文描述。 */
-export const ThemesGenerateParams = z.strictObject({
-  character_pools: poolChoice(VOCAB.characterPools, "角色池"),
-  pairing_pools: poolChoice(VOCAB.pairingPools, "搭配池"),
-  count: z
-    .int()
-    .min(THEMES_COUNT.min)
-    .max(THEMES_COUNT.max)
-    .default(THEMES_COUNT.default)
-    .meta({ title: "张数", description: "生成几张卡（1–10），同一批的角色、搭配都不重复" }),
-  seed: Seed32.optional().meta({
-    title: "种子",
-    description: "决定每张抽到的角色与搭配；同参数同种子抽到同样的卡；不填取任务自带的种子",
-  }),
-});
-
-// ---- 画作（B2-0005） ----------------------------------------------------------------------------------------------
-
-const themeParam = itemRef("theme").meta({ title: "主题" });
 /** 预设尺寸，选项带中文说明（B2-0005 §2）。 */
 export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key, artSizeTitle(s)])));
 const sizeParam = ArtSizeKey.meta({
   title: "预设尺寸",
-  description: "决定提示词模板（17×18 单主体留空，其余铺满场景）、提示词颜色数与颜色区间",
+  description: "决定写画面的取舍（17×18 只画角色本身，其余角色加姿势与至多一个道具）、构图、提示词颜色数与颜色区间",
 });
+const artTitle = z
+  .string()
+  .min(1)
+  .max(ART_TITLE_MAX)
+  .meta({ title: "名称", description: "画作的中文名，如「茶壶小船」；不带序号与尺寸" });
 
 /** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 提示词策略（B2-0005 §3.3，RS-15 §6 对比后保留两个）：默认美术指导两步。 */
-const PROMPT_STRATEGY_CHOICES = {
-  llm_art_director: `${PROMPT_STRATEGY_TITLES.llm_art_director}（默认）`,
-  llm_layered_contrast: PROMPT_STRATEGY_TITLES.llm_layered_contrast,
-} as const satisfies Readonly<Record<PromptStrategyName, string>>;
-export const DEFAULT_PROMPT_STRATEGY: PromptStrategyName = "llm_art_director";
-
-export const ArtGenerateParams = z.strictObject({
-  theme: themeParam,
-  size: sizeParam,
-  time_of_day: choice(TIMES_OF_DAY).optional().meta({ title: "时间", description: "不选由扩写按主题定" }),
-  season: choice(SEASONS).optional().meta({ title: "季节天气", description: "不选由扩写按主题定" }),
-  mood: choice(MOODS).optional().meta({ title: "氛围", description: "不选由扩写按主题定" }),
-  candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
-    title: "生图张数",
-    description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
-  }),
-  prompt_strategy: choice(PROMPT_STRATEGY_CHOICES).default(DEFAULT_PROMPT_STRATEGY).meta({
-    title: "提示词策略",
-    description:
-      "美术指导两步：文本模型先写层次、图案与点缀的构思，再扩写成分层场景计划；一步扩写：不构思，直接扩写成计划。都由代码拼最终提示词",
-    "x-parameter-role": "TUNING",
-  }),
-  readability: z.boolean().default(true).meta({
-    title: "评审可读性",
-    description:
-      "用本机图文匹配模型评审每张准入候选在该格数下认不认得出，读数进报告与属性、供调优汇总；不参与准入与挑选，免费。本机没有模型时记为未测（运行 ./run.sh models 下载）",
-  }),
-});
+/**
+ * 生成画作（B2-0005 §3，R59）：默认按种子抽角色与搭配、文本模型挑一对写画面；手写时给名称与英文描述（两项同给），不抽签、
+ * 不调文本模型。
+ */
+export const ArtGenerateParams = z
+  .strictObject({
+    size: sizeParam,
+    character_pools: poolChoice(VOCAB.characterPools, "角色池"),
+    pairing_pools: poolChoice(VOCAB.pairingPools, "搭配池"),
+    seed: Seed32.optional().meta({
+      title: "种子",
+      description:
+        "决定抽到哪几个角色与搭配给模型挑，以及不填色数时的色数；同参数同种子抽到同样的候选与色数；不填取任务自带的种子",
+    }),
+    colors: z.int().min(1).max(64).optional().meta({
+      title: "色数",
+      description:
+        "提示词要求的颜色数，须在该尺寸的颜色区间内；画作色数是它能出的关卡色数上限（出关只合并、不加色），画作库要有多有少，不填由种子在区间里抽",
+    }),
+    title: artTitle.optional().meta({ title: "手写名称", description: "与手写英文描述同给：不抽签、不调文本模型" }),
+    subject_en: z
+      .string()
+      .min(1)
+      .max(SUBJECT_MAX)
+      .regex(/^[\x20-\x7e]+$/)
+      .optional()
+      .meta({
+        title: "手写英文描述",
+        description: "与手写名称同给；进生图提示词，也是可读性评审的标准答案；只写一个角色（17×18 只写角色本身）",
+      }),
+    time_of_day: choice(TIMES_OF_DAY).optional().meta({ title: "时间", description: "不选不写" }),
+    season: choice(SEASONS).optional().meta({ title: "季节天气", description: "不选不写" }),
+    mood: choice(MOODS).optional().meta({ title: "氛围", description: "不选不写" }),
+    candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
+      title: "生图张数",
+      description: "买几张候选图（1–4，默认 1）：多张时留下颜色数多、保真分高的一张；1 张时不挑，准入不过即失败",
+    }),
+    readability: z.boolean().default(true).meta({
+      title: "评审可读性",
+      description:
+        "用本机图文匹配模型评审每张准入候选在该格数下认不认得出，读数进报告与属性、供调优汇总；不参与准入与挑选，免费。本机没有模型时记为未测（运行 ./run.sh models 下载）",
+    }),
+  })
+  .refine((p) => (p.title === undefined) === (p.subject_en === undefined), {
+    message: "手写名称与手写英文描述要同给或同不给",
+    path: ["subject_en"],
+  })
+  .refine((p) => p.title === undefined || (p.character_pools === undefined && p.pairing_pools === undefined), {
+    message: "手写时不抽签，不要给角色池与搭配池",
+    path: ["title"],
+  })
+  .refine(
+    (p) => {
+      if (p.colors === undefined) return true;
+      const { min, max } = artSizeByKey(p.size).colors;
+      return p.colors >= min && p.colors <= max;
+    },
+    { message: "色数须在该尺寸的颜色区间内", path: ["colors"] },
+  );
 
 export const ArtSelectParams = z.strictObject({
-  theme: themeParam,
+  title: artTitle,
   evidence: z
     .array(evidenceRef())
     .min(1)

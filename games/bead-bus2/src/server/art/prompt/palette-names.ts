@@ -1,6 +1,11 @@
-// 调色板英文名（B2-0005 §3.4.1）：扩写请求与最终提示词里的颜色名，与 `PALETTE` 的单字母键一一对应。
+// 调色板英文名（B2-0005 §3）：最终提示词里的色卡，与 `PALETTE` 的单字母键一一对应。
 import { PALETTE } from "../../../shared/palette.ts";
-import type { PromptColor } from "./input.ts";
+
+/** 调色板的一色，英文名与 hex 进提示词。 */
+export interface PromptColor {
+  readonly name: string;
+  readonly hex: string;
+}
 
 export const PALETTE_NAMES: Readonly<Record<string, string>> = {
   a: "black",

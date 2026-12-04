@@ -46,7 +46,6 @@ import {
   specPreset,
 } from "../../src/shared/index.ts";
 import { artworkInput, contentOf, reportOf, rewriting, runMake, SMALL_EVALUATIONS } from "./support/make.ts";
-import { presetGrid } from "./support/presets.ts";
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
@@ -612,23 +611,9 @@ describe("orchestration", () => {
   });
 });
 
-/** 24×28 夹具只有 7 色，不够该尺寸的区间（12–16）：右半边每色换成新键，翻倍到 14 色。 */
-function twelveColors() {
-  const { width, height, rows } = presetGrid("s24x28");
-  const keys = [...new Set(rows.join("").replaceAll(".", ""))].sort();
-  return {
-    width,
-    height,
-    rows: rows.map((row) =>
-      [...row]
-        .map((ch, c) => (ch === "." || c < width / 2 ? ch : String.fromCharCode(97 + keys.length + keys.indexOf(ch))))
-        .join(""),
-    ),
-  };
-}
-
 describe("mechanism overlay (R51)", () => {
-  const big = artworkInput("s24x28", "城", twelveColors());
+  // 24×28 夹具 7 色，在该尺寸的颜色区间（R60）里。
+  const big = artworkInput("s24x28", "城");
   const regular = specPreset("regular");
   const bytesOf = (run: Awaited<ReturnType<typeof runMake>>) => Buffer.from(run.output.items[0]?.content.bytes ?? []);
   const rowOf = (output: Parameters<typeof reportOf>[0], label: string) =>
@@ -692,21 +677,25 @@ describe("mechanism overlay (R51)", () => {
     expect(bytesOf(again).equals(bytesOf(run))).toBe(true);
   });
 
-  test("each overlay tier names itself in the title and mech_level; the placed mechanisms stay within its range", async () => {
-    for (const mechanisms of ["light", "medium", "heavy"] as const) {
+  // 每档一个用例：三档串行出关在全量负载下会超过单用例时限。
+  test.each([
+    ["light", "轻机制"],
+    ["medium", "中机制"],
+    ["heavy", "重机制"],
+  ] as const)(
+    "overlay %s names itself in the title and mech_level; the placed mechanisms stay within its range",
+    async (mechanisms, suffix) => {
       const admitted = admitLevel(big.content, regular, 7n, mechanisms);
       if (!admitted.ok) throw new Error(admitted.detail);
       const run = await runMake({ spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
       const attributes = run.output.items[0]?.attributes ?? {};
-      const suffix = { light: "轻机制", medium: "中机制", heavy: "重机制" }[mechanisms];
-      expect(attributes.title, mechanisms).toBe(`城 · 常规 · ${suffix}`);
-      expect(attributes.mech_level, mechanisms).toBe(mechanisms);
-      const mechCount = Number(attributes.mech_total);
-      expect(mechCount, mechanisms).toBeLessThanOrEqual(
+      expect(attributes.title).toBe(`城 · 常规 · ${suffix}`);
+      expect(attributes.mech_level).toBe(mechanisms);
+      expect(Number(attributes.mech_total)).toBeLessThanOrEqual(
         Math.round(MECHANISM_DENSITY[mechanisms][1] * admitted.admission.fleet.length),
       );
-    }
-  });
+    },
+  );
 
   test("an overlay on a spec that already asks for mechanisms fails as SPEC_INVALID before any child (top level, by_size)", async () => {
     let submitted: readonly ChildCall[] = [];

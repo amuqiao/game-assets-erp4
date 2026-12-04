@@ -3,6 +3,7 @@
 // 叶子键整体替换、只能换档位；区间、ε、s 取自难度模型；N 在「规格区间 ∩ [尺寸下限, 画作颜色数]」内由种子取，交集为空
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
+import { artSizeByKey } from "../../src/server/art/sizes.ts";
 import { parseSpec } from "../../src/server/spec.ts";
 import {
   BLIND_MAX_DEFAULT,
@@ -310,32 +311,33 @@ describe("spec resolution", () => {
 
 describe("draws", () => {
   test("N: no merge by default (R44); a spec color range draws N once in spec ∩ [size floor, artwork colours]", () => {
-    const spec = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [12, 15] } }, "s30x32");
+    const spec = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [7, 9] } }, "s30x32");
     const seen = new Set<number>();
     for (let seed = 0n; seed < 64n; seed++) {
-      const r = drawN(spec, 14, seed);
+      const r = drawN(spec, 10, seed);
       if (!r.ok) throw new Error(r.detail);
-      expect(r.range).toEqual([12, 14]);
+      expect(r.range).toEqual([7, 9]);
       seen.add(r.n);
     }
-    expect([...seen].sort()).toEqual([12, 13, 14]);
-    expect(drawN(spec, 11, 1n)).toEqual({
+    expect([...seen].sort()).toEqual([7, 8, 9]);
+    expect(drawN(spec, 6, 1n)).toEqual({
       ok: false,
-      range: [12, 11],
-      detail: "画作 11 色，规格要求至少 12 色（只能往下合并、不能补色）",
+      range: [7, 6],
+      detail: "画作 6 色，规格要求至少 7 色（只能往下合并、不能补色）",
     });
     // No spec interval: N is the artwork's own count, whatever the seed (R44).
     const open = resolveSpec(REGULAR, "s30x32");
-    for (const seed of [1n, 9n, 77n]) expect(drawN(open, 14, seed)).toEqual({ ok: true, n: 14, range: [14, 14] });
+    for (const seed of [1n, 9n, 77n]) expect(drawN(open, 9, seed)).toEqual({ ok: true, n: 9, range: [9, 9] });
     expect(drawN(resolveSpec(REGULAR, "s17x18"), 3, 9n)).toEqual({ ok: true, n: 3, range: [3, 3] });
-    expect(drawN(open, 11, 1n)).toEqual({
+    const floor = artSizeByKey("s30x32").colors.min;
+    expect(drawN(open, floor - 1, 1n)).toEqual({
       ok: false,
-      range: [12, 11],
-      detail: "画作 11 色，低于该尺寸的颜色下限 12（只能往下合并、不能补色）",
+      range: [floor, floor - 1],
+      detail: `画作 ${floor - 1} 色，低于该尺寸的颜色下限 ${floor}（只能往下合并、不能补色）`,
     });
     // lo = hi pins N.
-    const pinned = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [13, 13] } }, "s30x32");
-    expect(drawN(pinned, 16, 3n)).toMatchObject({ ok: true, n: 13 });
+    const pinned = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [8, 8] } }, "s30x32");
+    expect(drawN(pinned, 10, 3n)).toMatchObject({ ok: true, n: 8 });
   });
 
   test("the target point is a multiple of 0.01 in [lo + ε, hi − ε]; lo = hi pins it", () => {

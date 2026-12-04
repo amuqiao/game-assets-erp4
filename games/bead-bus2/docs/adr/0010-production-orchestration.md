@@ -22,10 +22,8 @@
 
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
-| `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 默认 | 一次写入（[B2-0005](0005-artwork-data.md) §1） |
-| `bead_bus2.themes_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 步骤 `draw` 按种子抽角色卡「角色池 → 角色 → 搭配池 → 搭配」；子 Job `write`（`texts.generate`，一批一次），步骤 `check` 逐条校验、丢掉不合格的；落合格的主题（至多 10 件）（[B2-0005](0005-artwork-data.md) §1.3） |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `theme`、`size`、`candidates`（生图张数 1–4，默认 1（R46），R36）；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑、准入不过即失败；画作只存原件（R28） |
-| `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 凭证据重选，不新增生图 |
+| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `size`、抽签（池与 `seed`）或手写画面（`title` + `subject_en`）、`colors`（P，不填由种子抽）、`candidates`（生图张数 1–4，默认 1（R46），R36）；步骤 `draw` 按种子抽 4 + 4 个候选；子 Job `write`（`texts.generate`，挑一对写画面，一张画一次，R59）；步骤 `prompt` 校验并拼提示词；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑（[B2-0005](0005-artwork-data.md) §1、§3） |
+| `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 参数 `title`、`evidence`、`size`：凭证据重选，不新增生图 |
 | `bead_bus2.art_import`（P3 新增） | PRODUCTION · LEAF，免费 | 默认 | 原图 → 同一管线 → 画作件（[B2-0005](0005-artwork-data.md) §3） |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；流程骨架见 §2；产出 1–3 件关卡 |
 | `bead_bus2.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 一个候选：排布 → 加难 → 快测；纯计算，崩溃整段重跑结果一致 |

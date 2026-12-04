@@ -283,7 +283,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
 }
 
 /**
- * 关卡名称（B2-0003 §4，用户 2026-12-04「画作 · 规格 · 机制密度」）：「热气球 · 常规 · 中机制」；画作名是主题名，尺寸是属性，
+ * 关卡名称（B2-0003 §4，用户 2026-12-04「画作 · 规格 · 机制密度」）：「热气球 · 常规 · 中机制」；画作名是写画面时起的中文名，尺寸是属性，
  * 不进名称。没有机制不写机制密度（17×18 被去掉机制时按生效的机制密度判）。不带序号，同名的关靠短码区分。
  */
 export function levelTitle(artwork: string, specKey: string, level: MechLevel): string {

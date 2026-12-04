@@ -1,23 +1,29 @@
-// 画作的两个 Job 的执行体（B2-0005 §3.2，R35、R36）。`art_generate`：
-//   step plan_input → [两步策略] 子 Job brief → 子 Job expand_1（texts.generate）→ step prompt_1 校验与拼装 → 不合格时子 Job
-//   expand_2（带修正原因）→ step prompt_2 → 仍不合格 BEAD_BUS2_PROMPT_INVALID（不买图）→ `candidates` 个可选的生图
-//   子 Job（共用同一提示词）→ 读证据 → step assess 跑管线 →（开了可读性时）评审：每张准入候选一个可选的
-//   `images.match` 子 Job，读数只进报告与属性 → 挑选 → 落件（1 张时不挑、准入不过即失败）。评审不参与准入与挑选，
-//   失败记为「未测」：开关开或关、评审成败，选中的候选与原件都一样。
-// 两步策略（`llm_art_director`，默认）在扩写前先有一个构思子 Job `brief`（TEXT）。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。声明在 `module.ts`。
+// 画作的两个 Job 的执行体（B2-0005 §3，R35、R36、R59）。`art_generate`：
+//   step draw 按种子抽角色与搭配 → 子 Job write（texts.generate，低推理）挑一对、写名称、小故事与英文画面描述 →
+//   step prompt 校验并由代码拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates` 个可选的生图子 Job
+//   （共用同一提示词）→ 读证据 → step assess 跑管线 →（开了可读性时）评审：每张准入候选一个可选的 `images.match`
+//   子 Job，读数只进报告与属性 → 挑选 → 落件（1 张时不挑、准入不过即失败）。评审不参与准入与挑选，失败记为「未测」。
+// 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
-import { themeFieldsOf } from "../theme.ts";
 import { VOCAB } from "../vocab-data.ts";
-import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, sourceAttributes } from "./artwork-file.ts";
+import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
-import { NO_SETTING, PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
-import type { PromptInput, PromptSetting } from "./prompt/input.ts";
-import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./prompt/types.ts";
+import {
+  assemblePrompt,
+  checkPicture,
+  drawChoices,
+  NO_SETTING,
+  PROMPT_VERSION,
+  type PromptSetting,
+  promptColors,
+  WRITE_KEY,
+  WRITE_REASONING,
+  writeRequest,
+} from "./prompt/index.ts";
 import {
   artworkReport,
   type CandidateReport,
-  type ExpansionRound,
   type PromptRecord,
   promptSummary,
   rejectionDetail,
@@ -38,21 +44,13 @@ import { type ArtSize, artSizeByKey } from "./sizes.ts";
 export const TEXTS_GENERATE = "texts.generate";
 /** 平台的生图子 Job 类型（ADR-0019）。 */
 export const IMAGES_GENERATE = "images.generate";
-/** 扩写轮数上限（B2-0005 §3.2：修正 1 次）。 */
-export const EXPANSION_ROUNDS = 2;
 
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
 export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
-/** 两步策略的构思子 Job 的调用键。 */
-export const BRIEF_KEY = "brief";
-/** 扩写子 Job 的调用键：`expand_1`、`expand_2`。 */
-export const expansionKey = (round: number): string => `expand_${round}`;
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
 export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "low" }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
-/** 扩写收到但不可用（截断、拒答、非 JSON）：按不合格处理，进修正轮（B2-0005 §3.7）。 */
-export const TEXT_OUTPUT_INVALID = "TEXT_OUTPUT_INVALID";
 
 /** `texts.generate` 的结果（ADR-0019 §9）：本游戏严格读取，形状不对是平台违约，不是悄悄跳过。 */
 export const TextsResult = z.strictObject({
@@ -73,7 +71,7 @@ export const TextsResult = z.strictObject({
 /** `images.generate` 的结果（ADR-0019）：证据与实际调用的模型；形状不对是平台违约。 */
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
-type Ctx = Pick<GameContext<unknown>, "readEvidence" | "readInput" | "fail">;
+type Ctx = Pick<GameContext<unknown>, "readEvidence" | "fail">;
 
 /** 一张已买的图：候选名、证据与生图模型（凭证据重选时不知道模型，为 null）。 */
 interface Bought {
@@ -105,36 +103,30 @@ const withPrompt = (detail: string, prompt: PromptRecord | null) =>
 const readableAttribute = (reading: ReadabilityReading | null) =>
   reading?.status === "MEASURED" ? { readable: readableValue(reading) } : {};
 
-/** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
+/** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。`prompt` 为 null 即凭证据重选。 */
 async function produce(
   ctx: Ctx,
   size: ArtSize,
+  title: string,
   candidates: readonly CandidateReport[],
   prompt: PromptRecord | null,
   setting: PromptSetting,
-  vocabVersion: string | null,
 ): Promise<ProductionOutput> {
   const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
   if (chosen === null || picked === null)
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
-  const theme = await ctx.readInput("theme");
-  const strategy: PromptSource = prompt === null ? "none" : prompt.strategy;
   const item: ProducedItem = {
     attributes: {
-      ...artworkAttributes(
-        { title: String(theme.attributes.title), size, source_kind: "generated" },
-        picked.grid,
-        picked.fidelity,
-      ),
+      ...artworkAttributes({ title, size, source_kind: "generated" }, picked.grid, picked.fidelity),
       ...sourceAttributes({
-        strategy,
-        version: prompt?.version ?? null,
-        text_model: prompt === null ? null : textModelOf(prompt),
+        picture: prompt?.picture ?? null,
+        prompt_version: prompt?.version ?? null,
+        text_model: prompt?.write?.model ?? null,
         image_model: candidates[chosen]?.model ?? null,
       }),
       ...readableAttribute(candidates[chosen]?.readability ?? null),
-      ...(vocabVersion === null ? {} : { vocab_version: vocabVersion }),
+      ...(prompt === null ? {} : { vocab_version: prompt.vocab_version }),
       ...Object.fromEntries(Object.entries(setting).filter(([, value]) => value !== null)),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
@@ -143,102 +135,115 @@ async function produce(
   return { items: [item] };
 }
 
-type Orchestration = OrchestrationContext<z.output<typeof ArtGenerateParams>>;
+type Params = z.output<typeof ArtGenerateParams>;
+type Orchestration = OrchestrationContext<Params>;
 
 /**
- * 提示词（B2-0005 §3.2、§3.7）：最多扩写两轮（第二轮带上一轮的不合格原因）；扩写子 Job 被拒、不可用或超时即
- * `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试：重试只重跑失败的扩写），输出不可用与校验不过进修正轮，两轮都不合格即
- * `BEAD_BUS2_PROMPT_INVALID`（不可重试：重试会复用两次已成功的扩写）。一次扩写供全部候选共用。
+ * 抽签与写画面（B2-0005 §1、§3.7）：抽签与当时的禁令、模板、数据版本一起进检查点（恢复重跑时不因数据文件改过而变）；
+ * 写画面子 Job 失败（被拒、超时、输出不可用）即 `BEAD_BUS2_WRITE_FAILED`（可重试，只重跑写画面）；子 Job 成功但
+ * 校验不过即 `BEAD_BUS2_WRITE_INVALID`（不可重试：重试会复用已成功的写画面；重新提交即重新抽签）。
  */
-async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input: PromptInput): Promise<PromptRecord> {
-  const rounds: ExpansionRound[] = [];
-  const brief = strategy.brief === undefined ? null : await prepareBrief(ctx, strategy.brief(input), rounds);
-  let repair: readonly string[] | null = null;
-  for (let round = 1; round <= EXPANSION_ROUNDS; round += 1) {
-    const request = strategy.expansion(input, repair, brief);
-    const key = expansionKey(round);
-    await ctx.submitChild(key, TEXTS_GENERATE, { ...request }, { required: false });
-    const child = (await ctx.awaitChildren([key])).children[key];
-    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
-    if (child.state !== "SUCCEEDED" && child.code !== TEXT_OUTPUT_INVALID) {
-      const earlier = expansions(rounds).map((r) => `${r.key}：${r.reasons.join("；")}`);
-      ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", [...earlier, `${key} ${child.code}`].join("\n"));
-    }
-    const result = child.state === "SUCCEEDED" ? TextsResult.parse(child.result) : null;
-    const built: PromptBuild = await ctx.step(`prompt_${round}`, async () =>
-      result === null
-        ? { ok: false, reasons: [`扩写输出不可用（${TEXT_OUTPUT_INVALID}：截断、拒答或不是 JSON）`] }
-        : strategy.build(input, result.output),
-    );
-    rounds.push({
-      key,
-      model: result?.model ?? null,
-      reasoning_effort: request.reasoning_effort ?? null,
-      usage: result?.usage ?? null,
-      output: result?.output ?? null,
-      reasons: built.ok ? [] : built.reasons,
-    });
-    if (built.ok)
-      return { strategy: strategy.name, version: strategy.version, rounds, plan: built.plan, prompt: built.prompt };
-    repair = built.reasons;
-  }
-  return ctx.fail(
-    "BEAD_BUS2_PROMPT_INVALID",
-    expansions(rounds)
-      .map((r) => `${r.key}：${r.reasons.join("；")}`)
-      .join("\n"),
-  );
-}
-
-/** 扩写模型：最后一轮（合格的那轮）扩写实际用的模型。 */
-function textModelOf(prompt: PromptRecord): string {
-  const model = expansions(prompt.rounds).at(-1)?.model;
-  if (model === undefined || model === null) throw new Error("a valid prompt has no expansion model");
-  return model;
-}
-
-/** 扩写轮（不含构思）：失败详情只列扩写轮的不合格原因。 */
-const expansions = (rounds: readonly ExpansionRound[]) => rounds.filter((r) => r.key !== BRIEF_KEY);
-
-/**
- * 两步策略的构思（RS-15 `llm_art_director`）：一个 `texts.generate` 子 Job（TEXT），原文交给扩写，并作为一轮记进报告。
- * 被拒、不可用或超时即 `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试）。
- */
-async function prepareBrief(ctx: Orchestration, request: TextsGenerateRequest, rounds: ExpansionRound[]) {
-  await ctx.submitChild(BRIEF_KEY, TEXTS_GENERATE, { ...request }, { required: false });
-  const child = (await ctx.awaitChildren([BRIEF_KEY])).children[BRIEF_KEY];
-  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${BRIEF_KEY}`);
-  if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_PROMPT_EXPAND_FAILED", `${BRIEF_KEY} ${child.code}`);
-  const result = TextsResult.parse(child.result);
-  rounds.push({
-    key: BRIEF_KEY,
-    model: result.model,
-    reasoning_effort: request.reasoning_effort ?? null,
-    usage: result.usage,
-    output: result.text,
-    reasons: [],
-  });
-  return result.text;
-}
-
-export async function runArtGenerate(
+async function drawnPrompt(
   ctx: Orchestration,
-  params: z.output<typeof ArtGenerateParams>,
-): Promise<ProductionOutput> {
+  params: Params,
+  size: ArtSize,
+  colors: number,
+  seed: number,
+  setting: PromptSetting,
+) {
+  const pick = <T extends { id: string }>(pools: readonly T[], ids: readonly string[] | undefined) =>
+    ids === undefined ? pools : pools.filter((p) => ids.includes(p.id));
+  const { draw, bans, template, version } = await ctx.step("draw", async () => ({
+    draw: drawChoices(
+      pick(VOCAB.characterPools, params.character_pools),
+      pick(VOCAB.pairingPools, params.pairing_pools),
+      seed,
+    ),
+    bans: VOCAB.bans,
+    template: VOCAB.template,
+    version: VOCAB.version,
+  }));
+  if (draw === null) return ctx.fail("BEAD_BUS2_NO_WORDS", "所选角色池或搭配池里没有可抽的词（都被禁用了）");
+  const request = writeRequest(draw, size, template, bans);
+  await ctx.submitChild(WRITE_KEY, TEXTS_GENERATE, { ...request }, { required: false });
+  const child = (await ctx.awaitChildren([WRITE_KEY])).children[WRITE_KEY];
+  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${WRITE_KEY}`);
+  // 子 Job 失败（被拒、超时、输出不可用）：重试会重跑它，所以可重试。
+  if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_WRITE_FAILED", `${WRITE_KEY} ${child.code}`);
+  const result = TextsResult.parse(child.result);
+  const built = await ctx.step("prompt", async () => {
+    const checked = checkPicture(draw, result.output);
+    return checked.ok
+      ? {
+          ok: true as const,
+          picture: checked.picture,
+          prompt: assemblePrompt(size, colors, checked.picture.subject_en, setting, bans),
+        }
+      : checked;
+  });
+  if (!built.ok) return ctx.fail("BEAD_BUS2_WRITE_INVALID", built.reasons.join("\n"));
+  const record: PromptRecord = {
+    version: PROMPT_VERSION,
+    vocab_version: version,
+    seed,
+    colors,
+    draw,
+    write: { model: result.model, reasoning_effort: WRITE_REASONING, usage: result.usage, output: result.output },
+    picture: built.picture,
+    prompt: built.prompt,
+  };
+  return record;
+}
+
+/** 手写的画面：不抽签、不调文本模型，只拼提示词（禁令与数据版本同样进检查点）。 */
+async function writtenPrompt(
+  ctx: Orchestration,
+  size: ArtSize,
+  colors: number,
+  seed: number,
+  setting: PromptSetting,
+  title: string,
+  subjectEn: string,
+) {
+  const subject = subjectEn.trim();
+  const { prompt, version } = await ctx.step("prompt", async () => ({
+    prompt: assemblePrompt(size, colors, subject, setting, VOCAB.bans),
+    version: VOCAB.version,
+  }));
+  const record: PromptRecord = {
+    version: PROMPT_VERSION,
+    vocab_version: version,
+    seed,
+    colors,
+    draw: null,
+    write: null,
+    picture: {
+      title: title.trim(),
+      story_zh: null,
+      subject_en: subject,
+      character_pool: null,
+      character: null,
+      pairing: null,
+      kind: null,
+    },
+    prompt,
+  };
+  return record;
+}
+
+export async function runArtGenerate(ctx: Orchestration, params: Params): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
-  const theme = themeFieldsOf((await ctx.readInput("theme")).content);
-  const strategy = PROMPT_STRATEGIES[params.prompt_strategy];
   const setting = {
     time_of_day: params.time_of_day ?? null,
     season: params.season ?? null,
     mood: params.mood ?? null,
   };
-  // 禁令与词表版本随策略输入进检查点：恢复重跑时不因数据文件改过而变。
-  const { input, vocab_version } = await ctx.step("plan_input", async () => ({
-    input: planInput(theme, size, setting),
-    vocab_version: VOCAB.version,
-  }));
-  const prompt = await preparePrompt(ctx, strategy, input);
+  const seed = params.seed ?? ctx.seed();
+  const colors = promptColors(size, params.colors, seed);
+  const prompt =
+    params.title !== undefined && params.subject_en !== undefined
+      ? await writtenPrompt(ctx, size, colors, seed, setting, params.title, params.subject_en)
+      : await drawnPrompt(ctx, params, size, colors, seed, setting);
   const keys = candidateKeys(params.candidates);
   for (const key of keys)
     await ctx.submitChild(key, IMAGES_GENERATE, { prompt: prompt.prompt, ...imageRequest(size) }, { required: false });
@@ -261,8 +266,10 @@ export async function runArtGenerate(
     ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size));
-  const measured = params.readability ? await measureReadability(ctx, theme.subject_en, candidates) : candidates;
-  return produce(ctx, size, measured, prompt, setting, vocab_version);
+  const measured = params.readability
+    ? await measureReadability(ctx, prompt.picture.subject_en, candidates)
+    : candidates;
+  return produce(ctx, size, prompt.picture.title, measured, prompt, setting);
 }
 
 /**
@@ -305,5 +312,5 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
-  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null, NO_SETTING, null);
+  return produce(ctx, size, params.title, await assessEvidence(ctx, evidence, size), null, NO_SETTING);
 }

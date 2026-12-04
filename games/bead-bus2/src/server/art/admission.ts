@@ -103,7 +103,7 @@ export function admissionChecks(grid: Grid, size: ArtSize): Check[] {
       ok: stats.colors >= min && stats.colors <= max,
       ...(stats.colors < min
         ? {
-            problem: `颜色不足：${stats.colors} 色，${size.title} 至少 ${min} 色；请换主题（更多色块的题材）或换更小的尺寸`,
+            problem: `颜色不足：${stats.colors} 色，${size.title} 至少 ${min} 色；请重新出图（换种子或换题材）或换更小的尺寸`,
           }
         : {}),
     },

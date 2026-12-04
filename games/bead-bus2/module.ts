@@ -1,5 +1,5 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
-// 是游戏的全部声明：主题 → 画作（真实生图，默认买 2 挑 1，R36）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
+// 是游戏的全部声明：画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
 // → 导出，以及三个试玩器入口。设计见 `docs/`。
 import {
   type AttributeDeclaration,
@@ -14,6 +14,7 @@ import {
 } from "@erp4/sdk";
 import {
   ART_SIZES,
+  ART_TITLE_MAX,
   ArtGenerateParams,
   ArtSelectParams,
   executeArtSelect,
@@ -32,27 +33,17 @@ import {
   LevelsMakeParams,
   levelCurve,
   MOODS,
-  PROMPT_STRATEGY_NAMES,
-  PROMPT_STRATEGY_TITLES,
+  PAIRING_KINDS,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
-  runThemesGenerate,
   SEASONS,
-  THEME_KINDS,
-  THEME_PRESETS,
-  THEME_STORY_MAX,
-  THEME_TEXT_MAX,
-  THEME_TITLE_MAX,
-  THEME_WORD_MAX,
-  THEMES_COUNT,
-  ThemeRecordParams,
-  ThemesGenerateParams,
+  STORY_MAX,
+  SUBJECT_MAX,
   TIMES_OF_DAY,
-  themeItem,
   validateArtworkContent,
   validateLevelContent,
-  validateThemeContent,
+  WORD_MAX,
 } from "./src/server/index.ts";
 import {
   DIFFICULTY_MODELS,
@@ -71,24 +62,24 @@ import {
 
 export const BEAD_BUS2_ERRORS = defineErrors([
   {
-    code: "BEAD_BUS2_THEME_WORDS_EXHAUSTED",
+    code: "BEAD_BUS2_NO_WORDS",
     status: null,
-    title: "可抽的角色或搭配不够",
-    hint: "所选角色池或搭配池的可用词少于张数（同一批不重复）；少要几张或多选几个池",
+    title: "没有可抽的角色或搭配",
+    hint: "所选角色池或搭配池里的词都被禁用了；多选几个池，或在 content-rules.json 里调整禁用",
     retryable: false,
   },
   {
-    code: "BEAD_BUS2_THEME_WRITE_FAILED",
+    code: "BEAD_BUS2_WRITE_FAILED",
     status: null,
-    title: "写主题失败",
-    hint: "看详情里文本子任务的失败码（被拒、不可用或超时）；可以重试",
+    title: "写画面失败",
+    hint: "看详情里文本子任务的失败码（被拒、超时或输出不可用）；没有买图，可以重试",
     retryable: true,
   },
   {
-    code: "BEAD_BUS2_THEME_INVALID",
+    code: "BEAD_BUS2_WRITE_INVALID",
     status: null,
-    title: "写的主题没有一条合格",
-    hint: "看详情：整批格式不对，或逐条原因（长度、英文描述有非英文字符、同批重名）；重新提交即重新抽卡与写主题",
+    title: "写的画面不合格",
+    hint: "看详情逐条原因（挑的角色或搭配不在候选里、长度、英文描述有非英文字符）；没有买图；重新提交即重新抽签",
     retryable: false,
   },
   {
@@ -99,24 +90,10 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     retryable: true,
   },
   {
-    code: "BEAD_BUS2_PROMPT_EXPAND_FAILED",
-    status: null,
-    title: "提示词扩写失败",
-    hint: "看详情里扩写子任务的失败码（被拒、不可用或超时）；没有买图，可以重试（只重新扩写）",
-    retryable: true,
-  },
-  {
-    code: "BEAD_BUS2_PROMPT_INVALID",
-    status: null,
-    title: "扩写两轮都不合格",
-    hint: "看详情逐条原因（颜色计划、层、点缀色、禁词、物体名）；没有买图；重新提交即重新扩写，或换另一个提示词策略",
-    retryable: false,
-  },
-  {
     code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
     status: null,
     title: "画作不合格",
-    hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；换主题、换尺寸、换画作或换规格",
+    hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；重新出图、换尺寸、换画作或换规格",
     retryable: false,
   },
   {
@@ -168,7 +145,7 @@ const settingAttribute = (name: string, title: string, titles: Readonly<Record<s
     enum_values: enumValues(titles),
     required: false,
     source: "GIVEN",
-    description: "出图时选的画面设定；没选（由扩写自定）、重选或导入的画作为空",
+    description: "出图时选的画面设定；没选、重选或导入的画作为空",
   }) as const;
 
 /** 记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
@@ -199,75 +176,11 @@ const word = (name: string, title: string, description: string) =>
     name,
     title,
     type: "STRING",
-    constraints: { min_length: 1, max_length: THEME_WORD_MAX },
+    constraints: { min_length: 1, max_length: WORD_MAX },
     required: false,
     source: "GIVEN",
     description,
   }) as const;
-
-/** 主题（B2-0005 §1）：一张角色卡，手填或生成；只管画什么，不管怎么画这一张、也不管难度。 */
-export const theme = defineProduct({
-  id: "theme",
-  title: "主题",
-  description: "一张角色卡：名称、小故事、英文描述与类型；生成的另记抽到的角色池、角色、搭配与写文案的模型",
-  attributes: [
-    {
-      name: "title",
-      title: "主题",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TITLE_MAX },
-      required: true,
-      source: "GIVEN",
-      key: true,
-    },
-    {
-      name: "story_zh",
-      title: "小故事",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_STORY_MAX },
-      required: true,
-      source: "GIVEN",
-      key: true,
-    },
-    {
-      name: "subject_en",
-      title: "英文描述",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TEXT_MAX },
-      required: true,
-      source: "GIVEN",
-      description: "进生图提示词，也是可读性评审的标准答案",
-    },
-    {
-      name: "kind",
-      title: "类型",
-      type: "ENUM",
-      enum_values: enumValues(THEME_KINDS),
-      required: true,
-      source: "GIVEN",
-      key: true,
-      description: "道具：角色带着或用着一件东西；场景：角色在一个地方。扩写据此补环境；不限定尺寸",
-    },
-    {
-      name: "character_pool",
-      title: "角色池",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_WORD_MAX },
-      required: false,
-      source: "GIVEN",
-      description: "抽到角色的池 id（数据文件 characters.json）；手填可空",
-    },
-    word("character", "角色", "抽到的角色（英文原名）；手填可空"),
-    word("pairing", "搭配", "抽到的搭配（英文原文）；手填可空"),
-    model("text_model", "写主题的模型", "生成时写名称、小故事与英文描述的文本模型；手填登记的为空"),
-    vocabVersion("生成时用的数据文件版本（角色池、搭配池、规则与提示词模板）；手填登记的为空"),
-  ],
-  title_attribute: "title",
-  summary_attributes: ["character_pool", "character", "pairing", "story_zh"],
-  media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
-  validate_content: validateThemeContent,
-  appearance: { icon: "FILE_TEXT", color: "CYAN" },
-});
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
 const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
@@ -278,7 +191,8 @@ export const artwork = defineProduct({
   title: "画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
-    // 身份：名称、尺寸与怎么来的（B2-0005 §3.8）。凭证据重选与导入的画作没有提示词与扩写模型；导入的没有生图模型。
+    // 身份：名称、尺寸与怎么来的（B2-0005 §3.8）。手写的没有小故事与来源；凭证据重选与导入的没有画面、提示词与写画面
+    // 模型；导入的没有生图模型。
     {
       name: "source_kind",
       title: "来源",
@@ -294,10 +208,10 @@ export const artwork = defineProduct({
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TITLE_MAX },
+      constraints: { min_length: 1, max_length: ART_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "主题名；尺寸是属性，不进名称",
+      description: "写画面时起的中文名（手写或重选时由人给）；尺寸是属性，不进名称",
     },
     {
       name: "size",
@@ -309,16 +223,43 @@ export const artwork = defineProduct({
       key: true,
     },
     {
-      name: "prompt_strategy",
-      title: "提示词策略",
-      type: "ENUM",
-      enum_values: [
-        ...PROMPT_STRATEGY_NAMES.map((value) => ({ value, title: PROMPT_STRATEGY_TITLES[value] })),
-        { value: "none", title: "无（重选或导入）" },
-      ],
-      required: true,
+      name: "story_zh",
+      title: "小故事",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: STORY_MAX },
+      required: false,
       source: "GIVEN",
       key: true,
+      description: "写画面时写的一两句中文小故事；手写、重选与导入的为空",
+    },
+    {
+      name: "subject_en",
+      title: "英文描述",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: SUBJECT_MAX },
+      required: false,
+      source: "GIVEN",
+      description: "生图提示词里的画面描述原文，也是可读性评审的标准答案；重选与导入的为空",
+    },
+    {
+      name: "character_pool",
+      title: "角色池",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: WORD_MAX },
+      required: false,
+      source: "GIVEN",
+      description: "选中角色所在的池 id（数据文件 characters.json）",
+    },
+    word("character", "角色", "模型从抽到的候选里选中的角色（英文原文）"),
+    word("pairing", "搭配", "模型从抽到的候选里选中的搭配（英文原文）"),
+    {
+      name: "pairing_kind",
+      title: "搭配类型",
+      type: "ENUM",
+      enum_values: enumValues(PAIRING_KINDS),
+      required: false,
+      source: "GIVEN",
+      description: "道具：角色带着或用着一件东西；场景：角色在一个地方（画面不画地方，用动作或道具暗示）",
     },
     {
       name: "prompt_version",
@@ -328,11 +269,11 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
     },
-    vocabVersion("出图时用的禁令版本（词表与禁令两个数据文件的短哈希）；重选、导入的为空"),
+    vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
     settingAttribute("time_of_day", "时间", TIMES_OF_DAY),
     settingAttribute("season", "季节天气", SEASONS),
     settingAttribute("mood", "氛围", MOODS),
-    model("text_model", "扩写模型", "扩写场景计划的文本模型（最后一轮扩写实际用的）"),
+    model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
     // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
@@ -402,8 +343,9 @@ export const artwork = defineProduct({
   title_attribute: "title",
   summary_attributes: [
     "size",
-    "prompt_strategy",
-    "text_model",
+    "character",
+    "pairing",
+    "story_zh",
     "image_model",
     "colors",
     "fidelity",
@@ -412,7 +354,6 @@ export const artwork = defineProduct({
     "readable",
   ],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  sources: [{ role: "theme", title: "主题", product: "theme", required: true }],
   validate_content: validateArtworkContent,
   appearance: { icon: "PICTURE", color: "MAGENTA" },
 });
@@ -619,76 +560,36 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-/** 登记主题（B2-0005 §1）：手填一张卡，免费。 */
-export const themeRecord = defineJob({
-  type: "bead_bus2.theme_record",
-  title: "登记主题",
-  description: "手填登记一张角色卡：名称、小故事、英文描述与类型必填，角色池、角色与搭配可空（免费，不调用 AI）",
-  kind: "PRODUCTION",
-  execution: "LEAF",
-  product: "theme",
-  max_items: 1,
-  params: ThemeRecordParams,
-  timeout_ms: 60_000,
-  async execute(_ctx, params) {
-    return { items: [themeItem(params)] };
-  },
-});
-
-/** 生成主题（B2-0005 §1.3）：种子抽角色卡，文本模型写名称、小故事与英文描述，程序逐条校验。 */
-export const themesGenerate = defineJob({
-  type: "bead_bus2.themes_generate",
-  title: "生成主题",
-  description:
-    "按种子抽角色卡「角色池 → 角色 → 搭配池 → 搭配」（可指定池，同一批角色、搭配都不重复），文本模型为每张写名称、小故事与英文描述，程序逐条校验长度与同批重名，不合格的丢掉",
-  kind: "PRODUCTION",
-  execution: "ORCHESTRATED",
-  product: "theme",
-  max_items: THEMES_COUNT.max,
-  child_types: ["texts.generate"],
-  paid: true,
-  errors: ["BEAD_BUS2_THEME_WORDS_EXHAUSTED", "BEAD_BUS2_THEME_WRITE_FAILED", "BEAD_BUS2_THEME_INVALID"],
-  params: ThemesGenerateParams,
-  steps: [
-    { key: "draw", title: "抽角色与搭配" },
-    { key: "check", title: "逐条校验，过滤不合格的" },
-  ],
-  // 一次文本调用（120 s 的供应商超时）。
-  timeout_ms: 300_000,
-  run: runThemesGenerate,
-});
-
 /**
- * 生成画作（B2-0005 §3.2，R36）：先按提示词策略准备提示词（默认大模型扩写：`texts.generate` 子 Job，不合格
- * 再修正一次），再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。
+ * 生成画作（B2-0005 §3，R36、R59）：按种子抽几个角色与搭配，一个低推理的 `texts.generate` 子 Job 挑一对并写画面，代码拼
+ * 提示词；再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。手写画面时不抽签、不写。
  */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "先把主题扩写成分层场景计划并拼成提示词（默认美术指导两步，也可选一步扩写；可选时间、季节天气与氛围，不选由扩写定；不合格修正一次），再按预设尺寸买候选图（默认 1 张，可设 1–4；每张一个可选的生图子任务），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
+    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（构图、颜色数与色卡、可选的时间、季节天气与氛围），再按预设尺寸买候选图（默认 1 张，可设 1–4），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
-  inputs: ["theme"],
   max_items: 1,
   child_types: ["texts.generate", "images.generate", "images.match"],
   paid: true,
   errors: [
-    "BEAD_BUS2_PROMPT_EXPAND_FAILED",
-    "BEAD_BUS2_PROMPT_INVALID",
+    "BEAD_BUS2_NO_WORDS",
+    "BEAD_BUS2_WRITE_FAILED",
+    "BEAD_BUS2_WRITE_INVALID",
     "BEAD_BUS2_NO_CANDIDATE",
     "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
   ],
   params: ArtGenerateParams,
   steps: [
-    { key: "plan_input", title: "算提示词输入" },
-    { key: "prompt_1", title: "校验第 1 轮扩写并拼提示词" },
-    { key: "prompt_2", title: "校验第 2 轮扩写并拼提示词" },
+    { key: "draw", title: "抽角色与搭配" },
+    { key: "prompt", title: "校验画面并拼提示词" },
     { key: "assess", title: "评估候选图" },
   ],
-  // 最多两次扩写（各 120 s 的供应商超时）加并发生图子 Job（一次完整的供应商请求 180 s 加对象写入），都在这个截止之内。
-  timeout_ms: 900_000,
+  // 一次写画面（120 s 的供应商超时）加并发生图子 Job（一次完整的供应商请求 180 s 加对象写入），都在这个截止之内。
+  timeout_ms: 600_000,
   run: runArtGenerate,
 });
 
@@ -696,11 +597,11 @@ export const artGenerate = defineJob({
 export const artSelect = defineJob({
   type: "bead_bus2.art_select",
   title: "重选画作",
-  description: "凭已买的候选图证据按预设尺寸重新像素化、规整、准入并入库（免费，不再买图）",
+  description:
+    "凭已买的候选图证据按预设尺寸重新像素化、规整、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",
-  inputs: ["theme"],
   max_items: 1,
   errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
   params: ArtSelectParams,
@@ -853,11 +754,10 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [theme, artwork, level],
-  jobs: [themeRecord, themesGenerate, artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
+  products: [artwork, level],
+  jobs: [artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
-  presets: THEME_PRESETS,
   errors: BEAD_BUS2_ERRORS,
 });

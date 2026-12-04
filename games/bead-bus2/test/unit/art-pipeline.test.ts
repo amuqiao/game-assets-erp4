@@ -85,16 +85,19 @@ describe("color distance", () => {
   });
 });
 
+/** More colors than the 17×18 upper limit, far from the magenta background. */
+const TOO_MANY: Rgb[] = ["j", "u", "o", "q", "w", "l", "v", "a"].map((k) => hex(k));
+
 describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
-  test("five presets: colors 2–4, 12–16, 12–16, 14–18, 16–20 (R43); only 17×18 leaves space", () => {
+  test("five presets: colors 2–6, 4–12, 5–14, 6–16, 6–16 (R60); only 17×18 leaves space", () => {
     expect(
       ART_SIZES.map((s) => [s.key, s.width, s.height, s.composition, s.canvas, s.colors.min, s.colors.max, s.smax]),
     ).toEqual([
-      ["s17x18", 17, 18, "SUBJECT", "1024x1024", 2, 4, 15],
-      ["s24x28", 24, 28, "SCENE", "1024x1024", 12, 16, 24],
-      ["s30x32", 30, 32, "SCENE", "1024x1024", 12, 16, 32],
-      ["s38x42", 38, 42, "SCENE", "1024x1024", 14, 18, 40],
-      ["s38x52", 38, 52, "SCENE", "1024x1536", 16, 20, 45],
+      ["s17x18", 17, 18, "SUBJECT", "1024x1024", 2, 6, 15],
+      ["s24x28", 24, 28, "SCENE", "1024x1024", 4, 12, 24],
+      ["s30x32", 30, 32, "SCENE", "1024x1024", 5, 14, 32],
+      ["s38x42", 38, 42, "SCENE", "1024x1024", 6, 16, 40],
+      ["s38x52", 38, 52, "SCENE", "1024x1536", 6, 16, 45],
     ]);
     expect(() => artSizeByKey("s20x20")).toThrow("unknown artwork size s20x20");
   });
@@ -177,12 +180,13 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 
   test("more colors than the upper limit merge down to it with the boundary-weighted criterion", () => {
-    const six: Rgb[] = [hex("j"), hex("u"), hex("o"), hex("q"), hex("w"), hex("l")];
-    const a = assessImage(sectors(six), S17);
+    const a = assessImage(sectors(TOO_MANY), S17);
     expect(a.problems).toEqual([]);
-    expect(a.chosen?.quantized_colors).toBe(6);
-    expect(colorSet(a.chosen?.grid as Grid).size).toBe(4);
-    expect(a.chosen?.merges.map((m) => m.colors)).toEqual([5, 4]);
+    expect(a.chosen?.quantized_colors).toBe(TOO_MANY.length);
+    expect(colorSet(a.chosen?.grid as Grid).size).toBe(S17.colors.max);
+    expect(a.chosen?.merges.map((m) => m.colors)).toEqual(
+      Array.from({ length: TOO_MANY.length - S17.colors.max }, (_, i) => TOO_MANY.length - 1 - i),
+    );
     const steps = a.chosen?.merges ?? [];
     expect(steps.every((s) => s.fidelity > 0 && s.fidelity < 1)).toBe(true);
     // The artwork fidelity is the pixel agreement after merging (merged colors are compared after recoloring).
@@ -192,11 +196,8 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
 
 describe("full scene (24×28 and up): no background removed, centered crop", () => {
   test("the rasterized trial snow night (24×28): every cell a bead, the scene's six colors, no merge", () => {
-    // Six colors are below the 24×28 floor of 12 (R43): refused for real, pipeline checked with the floor lowered.
-    expect(assessImage(fixture("scene-snowman-24x28.png"), S24).problems).toEqual([
-      "颜色不足：6 色，24×28 至少 12 色；请换主题（更多色块的题材）或换更小的尺寸",
-    ]);
-    const a = assessImage(fixture("scene-snowman-24x28.png"), S24_LOOSE);
+    // Six colors: the 24×28 floor (R59).
+    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
     expect(a.problems).toEqual([]);
     expect(a.excluded).toEqual([]);
     expect(a.subject_share).toBeNull();
@@ -211,7 +212,7 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
     expect(a.chosen?.fidelity).toBeGreaterThan(0.95);
   });
 
-  test("the rasterized trial island (38×52 on a 2:3 canvas): the centered crop drops the bands above and below", () => {
+  test("the rasterized trial island (38×52 on a 2:3 canvas): the centered crop drops the bands above and below; 16 colors, within range, kept", () => {
     const a = assessImage(fixture("scene-island-38x52.png"), S38);
     expect(a.problems).toEqual([]);
     expect(a.frame?.w).toBeCloseTo(512, 6);
@@ -219,7 +220,7 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
     const g = a.chosen?.grid as Grid;
     expect([g.width, g.height, beadsOf(g)]).toEqual([38, 52, 38 * 52]);
     expect(colorSet(g).size).toBe(16);
-    expect(a.chosen?.merges).toEqual([]);
+    expect(a.chosen?.merges).toHaveLength(0);
     // Accent colors (fewer beads than Smax 45) are kept, not merged.
     expect(a.chosen?.accents.map((c) => c.key)).toEqual([...colorSet(g)].sort().filter((k) => count(g, k) < 45));
     expect(a.chosen?.accents.length).toBeGreaterThan(0);
@@ -239,11 +240,13 @@ describe("full scene (24×28 and up): no background removed, centered crop", () 
 
   test("fewer colors than the lower limit: refused as 「颜色不足」, naming the preset and its minimum", () => {
     const a = assessImage(stripes(S38, ["j", "u", "o"], 10), S38);
-    expect(a.problems).toEqual(["颜色不足：3 色，38×52 至少 16 色；请换主题（更多色块的题材）或换更小的尺寸"]);
+    expect(a.problems).toEqual([
+      `颜色不足：3 色，38×52 至少 ${S38.colors.min} 色；请重新出图（换种子或换题材）或换更小的尺寸`,
+    ]);
     expect(a.checks.find((c) => c.id === "COLORS")).toMatchObject({
       ok: false,
       actual: "3（颜色不足）",
-      expected: "16–20",
+      expected: `${S38.colors.min}–${S38.colors.max}`,
     });
   });
 
@@ -291,10 +294,15 @@ describe("admission for the preset (B2-0005 §5)", () => {
       admissionChecks(grid(["jjjj", "j..j", "...."]), { ...subject, height: 3 }).find((c) => c.id === "EXIT")?.ok,
     ).toBe(true);
     expect(admissionChecks(grid(["....", "...."]), subject).find((c) => c.id === "EXIT")?.ok).toBe(false);
-    const many = grid(["abcde"]);
-    expect(admissionChecks(many, { ...subject, width: 5, height: 1 }).find((c) => c.id === "COLORS")).toMatchObject({
+    const over = S17.colors.max + 1;
+    const many = grid([
+      PALETTE.slice(0, over)
+        .map((c) => c.key)
+        .join(""),
+    ]);
+    expect(admissionChecks(many, { ...subject, width: over, height: 1 }).find((c) => c.id === "COLORS")).toMatchObject({
       ok: false,
-      actual: "5（颜色太多）",
+      actual: `${over}（颜色太多）`,
     });
   });
 });
@@ -355,10 +363,10 @@ describe("rejections, pick and determinism", () => {
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {
-    const a = assessImage(sectors([hex("j"), hex("u"), hex("o"), hex("q"), hex("w"), hex("l")]), S17);
+    const a = assessImage(sectors(TOO_MANY), S17);
     const steps = a.chosen?.merges ?? [];
     // Re-merging the result to the same limit is a no-op, and merging further continues from it.
-    expect(mergeToN(a.chosen?.grid as Grid, 4).steps).toEqual([]);
+    expect(mergeToN(a.chosen?.grid as Grid, S17.colors.max).steps).toEqual([]);
     expect(steps.map((s) => s.deltaE)).toEqual(
       steps.map((s) =>
         paletteDistance(

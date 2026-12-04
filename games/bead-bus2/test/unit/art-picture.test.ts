@@ -1,0 +1,325 @@
+// 抽签、写画面与提示词（B2-0005 §1、§3.5、§3.7，R59）：按种子抽候选（确定、不重复、只抽可用词、按池筛选）；写画面请求
+// （禁令、user 消息、低推理、schema 不用 pattern）；校验（挑的必须是候选、长度、ASCII）；拼装（确定、第一处「N colors」= P
+// 且在模型写的描述之前、单主体与铺满、设定、禁令、长度上限）；以及 `art_generate` 抽签模式的编排与失败码。
+import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
+import { describe, expect, test } from "vitest";
+import { artGenerate } from "../../module.ts";
+import {
+  ART_SIZES,
+  ArtGenerateParams,
+  artSizeByKey,
+  assemblePrompt,
+  CHOICES,
+  checkPicture,
+  type Draw,
+  drawChoices,
+  FINAL_PROMPT_MAX,
+  NO_SETTING,
+  PALETTE_NAMES,
+  PROMPT_PALETTE,
+  PROMPT_VERSION,
+  parseVocabData,
+  promptColors,
+  SUBJECT_MAX,
+  VOCAB,
+  writeRequest,
+} from "../../src/server/index.ts";
+import { PALETTE } from "../../src/shared/palette.ts";
+import { snowman } from "./support/images.ts";
+import { evidence, failed, runOrchestrated, succeeded } from "./support/jobs.ts";
+import { textsResult, writeMessageOf, writtenPictureFor } from "./support/plans.ts";
+
+const S17 = artSizeByKey("s17x18");
+const S38 = artSizeByKey("s38x52");
+/** 假供应商 `fake-multi` 读颜色数的写法（modules/images 的 fake-provider）：取第一处。 */
+const firstColors = (prompt: string) => Number(/(\d+)\s+(?:distinct\s+)?colou?rs?/i.exec(prompt)?.[1]);
+
+const DRAW: Draw = {
+  characters: [
+    { pool: "animal", word: "fox" },
+    { pool: "fantasy", word: "phoenix" },
+  ],
+  pairings: [
+    { pool: "prop", word: "teapot", kind: "object" },
+    { pool: "place", word: "bakery", kind: "scene" },
+  ],
+};
+const WRITTEN = {
+  character: "phoenix",
+  pairing: "bakery",
+  title: "凤凰烤面包",
+  story_zh: "炉子坏了，凤凰用尾巴烤好了一炉面包。",
+  subject_en: "a phoenix holding up a tray of fresh bread",
+};
+
+describe("draw", () => {
+  test("the seed decides the candidates: CHOICES distinct characters and pairings, only available words", () => {
+    const a = drawChoices(VOCAB.characterPools, VOCAB.pairingPools, 7);
+    expect(a).toEqual(drawChoices(VOCAB.characterPools, VOCAB.pairingPools, 7));
+    expect(a).not.toEqual(drawChoices(VOCAB.characterPools, VOCAB.pairingPools, 8));
+    expect(a?.characters).toHaveLength(CHOICES);
+    expect(a?.pairings).toHaveLength(CHOICES);
+    expect(new Set(a?.characters.map((c) => c.word)).size).toBe(CHOICES);
+    for (const c of a?.characters ?? [])
+      expect(VOCAB.characterPools.find((p) => p.id === c.pool)?.available).toContain(c.word);
+    for (const p of a?.pairings ?? []) {
+      const pool = VOCAB.pairingPools.find((q) => q.id === p.pool);
+      expect(pool?.available).toContain(p.word);
+      expect(p.kind).toBe(pool?.kind);
+    }
+  });
+
+  test("only the given pools take part; fewer words than CHOICES gives what there is; none gives null", () => {
+    const fantasy = VOCAB.characterPools.filter((p) => p.id === "fantasy");
+    const draw = drawChoices(fantasy, VOCAB.pairingPools, 3);
+    expect(new Set(draw?.characters.map((c) => c.pool))).toEqual(new Set(["fantasy"]));
+    const data = parseVocabData(
+      { a: { name: "甲", words: ["fox", "cat"] } },
+      { b: { name: "乙", kind: "object", words: ["kite"] } },
+      { word_rules: [{ id: "no_cat", title: "猫", status: "banned", note: "", words: ["cat"] }], prompt_bans: [] },
+      "{{bans}}",
+    );
+    expect(drawChoices(data.characterPools, data.pairingPools, 1)).toEqual({
+      characters: [{ pool: "a", word: "fox" }],
+      pairings: [{ pool: "b", word: "kite", kind: "object" }],
+    });
+    expect(drawChoices([], data.pairingPools, 1)).toBeNull();
+  });
+});
+
+describe("write request and check", () => {
+  test("system prompt with the bans filled in, the grid, composition and candidates in the user message, effort low", () => {
+    const request = writeRequest(DRAW, S17, "rules\n{{bans}}end", ["people"]);
+    expect(request.messages[0]?.content).toBe("rules\n- Never write about people.\nend");
+    expect(writeRequest(DRAW, S17, "rules\n{{bans}}end", []).messages[0]?.content).toBe("rules\nend");
+    expect(writeMessageOf(request)).toEqual({
+      grid: "17x18",
+      composition: "SUBJECT",
+      characters: [
+        { pool: "animal", character: "fox" },
+        { pool: "fantasy", character: "phoenix" },
+      ],
+      pairings: [
+        { pairing: "teapot", kind: "object" },
+        { pairing: "bakery", kind: "scene" },
+      ],
+    });
+    expect(request).toMatchObject({ output: { kind: "JSON", name: "bead_picture" }, reasoning_effort: "low" });
+    // 挑选是候选的枚举；假供应商 fake-schema 不认 pattern：长度与 ASCII 由代码校验。
+    expect(request.output).toMatchObject({
+      schema: { properties: { character: { enum: ["fox", "phoenix"] }, pairing: { enum: ["teapot", "bakery"] } } },
+    });
+    expect(JSON.stringify(request.output)).not.toContain("pattern");
+    expect(VOCAB.template).toContain('"SUBJECT"');
+  });
+
+  test("a valid picture takes the pool and kind of the chosen candidates; text is trimmed", () => {
+    expect(checkPicture(DRAW, { ...WRITTEN, title: " 凤凰烤面包 " })).toEqual({
+      ok: true,
+      picture: {
+        title: "凤凰烤面包",
+        story_zh: WRITTEN.story_zh,
+        subject_en: WRITTEN.subject_en,
+        character_pool: "fantasy",
+        character: "phoenix",
+        pairing: "bakery",
+        kind: "scene",
+      },
+    });
+  });
+
+  test("a pick outside the candidates, bad lengths, non-ASCII English and a bad shape are reasons", () => {
+    const reasons = (output: unknown) => {
+      const checked = checkPicture(DRAW, output);
+      return checked.ok ? [] : checked.reasons;
+    };
+    expect(reasons({ ...WRITTEN, character: "dragon", pairing: "Teapot" })).toEqual([
+      expect.stringMatching(/^结构不合：character：/),
+      expect.stringMatching(/^结构不合：pairing：/),
+    ]);
+    expect(
+      reasons({ ...WRITTEN, title: "", story_zh: "长".repeat(101), subject_en: "x".repeat(SUBJECT_MAX + 1) }),
+    ).toEqual([
+      "名称 0 字，须 1–20 字",
+      "小故事 101 字，须 1–100 字",
+      `英文描述 ${SUBJECT_MAX + 1} 个字符，须 1–${SUBJECT_MAX} 个`,
+    ]);
+    expect(reasons({ ...WRITTEN, subject_en: "一只凤凰" })).toEqual(["英文描述只能用英文字符（可读性评审只认英文）"]);
+    expect(reasons({ title: "x" })).toEqual(expect.arrayContaining([expect.stringMatching(/^结构不合：character/)]));
+  });
+});
+
+describe("final prompt", () => {
+  test("the palette goes out by English name, one per palette key, in palette order", () => {
+    expect(Object.keys(PALETTE_NAMES)).toEqual(PALETTE.map((c) => c.key));
+    expect(new Set(PROMPT_PALETTE.map((c) => c.name)).size).toBe(25);
+    expect(PROMPT_PALETTE[0]).toEqual({ name: "black", hex: "#1c1c22" });
+  });
+
+  test.each(ART_SIZES.map((s) => s.key))(
+    "%s: deterministic; the first 'N colors' is P even when the subject names a count",
+    (key) => {
+      const size = artSizeByKey(key);
+      const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", NO_SETTING, []);
+      expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", NO_SETTING, [])).toBe(prompt);
+      expect(firstColors(prompt)).toBe(size.colors.min);
+      for (const c of PROMPT_PALETTE) expect(prompt).toContain(`${c.name} ${c.hex}`);
+      expect(prompt).toMatch(/no dithering, no single-block noise, no gradients, no soft shading\.$/);
+    },
+  );
+
+  test("a single subject is the character alone on magenta; a scene is one huge character on a simple background", () => {
+    const subject = assemblePrompt(S17, 4, "a red ladybug", NO_SETTING, []);
+    expect(subject).toContain("plain solid magenta (#FF00FF) background");
+    expect(subject).toContain("Subject, drawn alone without any prop, place or action: a red ladybug.");
+    expect(subject).toContain("distinct colors for the subject (the background stays plain magenta)");
+    const scene = assemblePrompt(S38, 12, "a fox paddling a teapot boat", NO_SETTING, []);
+    expect(scene).toContain("The character is huge, filling about 70-80% of the canvas");
+    expect(scene).toContain("about 19x26 blocks");
+    expect(scene).toContain("Picture: a fox paddling a teapot boat.");
+  });
+
+  test("the setting is written only when chosen; banned phrases end the prompt in order", () => {
+    expect(assemblePrompt(S38, 12, "a fox", NO_SETTING, [])).not.toContain("Setting:");
+    expect(assemblePrompt(S38, 12, "a fox", { time_of_day: "dusk", season: "snow", mood: "calm" }, [])).toContain(
+      "Setting: at dusk, in falling snow, calm mood.",
+    );
+    expect(assemblePrompt(S38, 12, "a fox", NO_SETTING, ["people", "text, letters or numbers"])).toMatch(
+      /no soft shading, no people, no text, letters or numbers\.$/,
+    );
+  });
+
+  test("the longest subject with every setting and ban stays within the limit", () => {
+    const setting = { time_of_day: "dusk", season: "autumn", mood: "mysterious" } as const;
+    for (const size of ART_SIZES)
+      expect(
+        assemblePrompt(
+          size,
+          size.colors.max,
+          "x".repeat(SUBJECT_MAX),
+          setting,
+          VOCAB.promptBans.map((b) => b.en),
+        ).length,
+      ).toBeLessThanOrEqual(FINAL_PROMPT_MAX);
+  });
+
+  test("the pattern background asks for fewer hues when the picture has fewer colors", () => {
+    expect(assemblePrompt(S38, 6, "a fox", NO_SETTING, [])).toContain("in one or two hues");
+    expect(assemblePrompt(S38, 16, "a fox", NO_SETTING, [])).toContain("in three to five hues");
+  });
+});
+
+describe("prompt colors P (R60)", () => {
+  test("a given count is used; otherwise the seed draws one inside the size's range, the same for the same seed", () => {
+    expect(promptColors(S38, 7, 1)).toBe(7);
+    const drawn = new Set<number>();
+    for (let seed = 0; seed < 200; seed += 1) {
+      const p = promptColors(S38, undefined, seed);
+      expect(p).toBe(promptColors(S38, undefined, seed));
+      expect(p).toBeGreaterThanOrEqual(S38.colors.min);
+      expect(p).toBeLessThanOrEqual(S38.colors.max);
+      drawn.add(p);
+    }
+    expect(drawn.size).toBe(S38.colors.max - S38.colors.min + 1);
+  });
+});
+
+describe("art_generate params", () => {
+  test("a hand-written picture gives title and subject together, and then no pools; colors stay in the size's range", () => {
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", title: "雪人" }).success).toBe(false);
+    expect(
+      ArtGenerateParams.safeParse({
+        size: "s17x18",
+        title: "雪人",
+        subject_en: "a snowman",
+        character_pools: ["animal"],
+      }).success,
+    ).toBe(false);
+    expect(
+      ArtGenerateParams.safeParse({ size: "s17x18", title: "雪人", subject_en: "a snowman", seed: 1 }).success,
+    ).toBe(true);
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", colors: S17.colors.max }).success).toBe(true);
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", colors: S17.colors.max + 1 }).success).toBe(false);
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", subject_en: "一个雪人", title: "雪人" }).success).toBe(false);
+    expect(ArtGenerateParams.safeParse({ size: "s17x18", character_pools: ["fantasy", "fantasy"] }).success).toBe(
+      false,
+    );
+    expect(ArtGenerateParams.parse({ size: "s17x18" })).toMatchObject({ candidates: 1, readability: true });
+  });
+});
+
+describe("art_generate: draw → write → prompt → buy", () => {
+  const writeOk = (params: { readonly messages?: unknown }): ChildOutcome => ({
+    state: "SUCCEEDED",
+    job_id: "w",
+    result: textsResult(writtenPictureFor(params)),
+  });
+  const run = (write: (params: { readonly messages?: unknown }) => ChildOutcome, seed = 5) =>
+    runOrchestrated(
+      artGenerate,
+      { size: "s17x18", seed, candidates: 1, readability: false },
+      {
+        evidence: [evidence("ev-1", snowman())],
+        children: (call) => (call.callKey === "write" ? write(call.params as { messages?: unknown }) : succeeded("1")),
+      },
+    );
+
+  test("one low-effort text child, then the images with the assembled prompt; the artwork records the pick", async () => {
+    const { output, submitted, steps } = await run(writeOk);
+    expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([
+      ["write", "texts.generate", false],
+      ["candidate_1", "images.generate", false],
+    ]);
+    expect(steps).toEqual(["draw", "prompt", "assess"]);
+    const message = writeMessageOf(submitted[0]?.params as { messages?: unknown });
+    const draw = drawChoices(VOCAB.characterPools, VOCAB.pairingPools, 5);
+    expect(message.characters.map((c) => c.character)).toEqual(draw?.characters.map((c) => c.word));
+    const character = draw?.characters[0];
+    const pairing = draw?.pairings[0];
+    const subject = `a ${character?.word} with a ${pairing?.word}`;
+    expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toBe(
+      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, NO_SETTING, VOCAB.bans),
+    );
+    expect(output.items[0]?.attributes).toMatchObject({
+      title: "茶壶小船",
+      story_zh: "小狐狸把茶壶当船划。",
+      subject_en: subject,
+      character_pool: character?.pool,
+      character: character?.word,
+      pairing: pairing?.word,
+      pairing_kind: pairing?.kind,
+      prompt_version: PROMPT_VERSION,
+      vocab_version: VOCAB.version,
+      text_model: "fake-schema",
+      image_model: "fake-flat",
+    });
+    const report = JSON.parse(new TextDecoder().decode(output.items[0]?.report?.bytes)) as ReportDocument;
+    const titles = report.blocks.flatMap((b) => (b.kind === "SECTION" ? [b] : []));
+    expect(titles.find((s) => s.title === "① 抽签")?.summary).toBe(
+      `种子 5；选中 ${character?.word} + ${pairing?.word}（${pairing?.kind === "scene" ? "场景" : "道具"}）`,
+    );
+    expect(titles.find((s) => s.title === "② 写画面")?.summary).toMatch(
+      /^fake-schema，推理 low，输入 500 \/ 输出 300 token$/,
+    );
+  });
+
+  test("a write child that fails (refused, timed out or unusable) is BEAD_BUS2_WRITE_FAILED, nothing bought", async () => {
+    for (const code of ["TEXT_PROVIDER_REJECTED", "TEXT_OUTPUT_INVALID"])
+      await expect(run(() => failed(code))).rejects.toMatchObject({
+        code: "BEAD_BUS2_WRITE_FAILED",
+        detail: `write ${code}`,
+      });
+  });
+
+  test("a written picture that does not check is BEAD_BUS2_WRITE_INVALID with the reasons, nothing bought", async () => {
+    const bad = (params: { readonly messages?: unknown }): ChildOutcome => ({
+      state: "SUCCEEDED",
+      job_id: "w",
+      result: textsResult({ ...writtenPictureFor(params), character: "dragon-not-drawn" }),
+    });
+    await expect(run(bad)).rejects.toMatchObject({
+      code: "BEAD_BUS2_WRITE_INVALID",
+      detail: expect.stringMatching(/^结构不合：character：/),
+    });
+  });
+});
