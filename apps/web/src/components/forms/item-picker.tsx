@@ -24,7 +24,8 @@ export interface ItemPickerProps {
   readonly loading: boolean;
   readonly query: PickerQuery;
   readonly onQuery: (query: PickerQuery) => void;
-  readonly grades: readonly { readonly value: string; readonly label: string }[];
+  /** 产品的档位；不分级的产品为 null，弹窗不显示档位筛选与档位标签（ADR-0034 §2）。 */
+  readonly grades: readonly { readonly value: string; readonly label: string }[] | null;
   readonly renderThumb: (row: ItemRow) => ReactNode;
   readonly renderGrade: (row: ItemRow) => ReactNode;
   readonly onOpenChange: (open: boolean) => void;
@@ -82,15 +83,17 @@ export function ItemPicker(props: ItemPickerProps) {
               onPressEnter={() => onQuery({ ...query, q: draft.trim(), page: 1 })}
               onClear={() => onQuery({ ...query, q: "", page: 1 })}
             />
-            <Select<string>
-              aria-label="按档位筛选"
-              allowClear
-              placeholder="档位"
-              style={{ minWidth: 140 }}
-              value={query.grade ?? null}
-              options={[...props.grades]}
-              onChange={(grade) => onQuery({ ...query, grade: grade ?? undefined, page: 1 })}
-            />
+            {props.grades === null ? null : (
+              <Select<string>
+                aria-label="按档位筛选"
+                allowClear
+                placeholder="档位"
+                style={{ minWidth: 140 }}
+                value={query.grade ?? null}
+                options={[...props.grades]}
+                onChange={(grade) => onQuery({ ...query, grade: grade ?? undefined, page: 1 })}
+              />
+            )}
           </Flex>
           {props.rows === undefined ? (
             <Skeleton active paragraph={{ rows: 4 }} />
@@ -129,7 +132,7 @@ export function ItemPicker(props: ItemPickerProps) {
                     <Typography.Text strong ellipsis={{ tooltip: row.title }}>
                       {row.title}
                     </Typography.Text>
-                    <div>{props.renderGrade(row)}</div>
+                    {props.grades === null ? null : <div>{props.renderGrade(row)}</div>}
                   </Flex>
                 </Card>
               ))}

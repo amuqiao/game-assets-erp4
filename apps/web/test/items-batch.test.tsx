@@ -102,6 +102,34 @@ test("导出 CSV writes the selected items' attribute sheet in the browser, form
   expect(byId).toHaveLength(1);
 });
 
+test("a product without a grade ladder shows no 档位 in 对比 or the CSV sheet", async () => {
+  server.use(
+    http.get("/api/games/card-lab/grade-ladders/:productId", ({ params }) =>
+      HttpResponse.json(EMPTY_LADDER(String(params.productId))),
+    ),
+  );
+  let blob: Blob | undefined;
+  vi.spyOn(URL, "createObjectURL").mockImplementation((value) => {
+    blob = value as Blob;
+    return "blob:test";
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderApp("/games/card-lab/items");
+  await screen.findByText("fire-21-1");
+  fireEvent.click(rowCheckbox("fire-21-1"));
+  fireEvent.click(rowCheckbox("water-31-2"));
+  const bar = within(await screen.findByRole("region", { name: "批量操作" }));
+  fireEvent.click(bar.getByRole("button", { name: /对比/ }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("史诗")).toBeDefined();
+  expect(dialog.queryByText("档位")).toBeNull();
+  fireEvent.click(bar.getByRole("button", { name: /导出 CSV/ }));
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  const header = (await (blob as Blob).text()).replace("\ufeff", "").split("\r\n")[0];
+  expect(header).toBe("名称,id,元素,稀有度,费用,攻击,创建时间");
+});
+
 /** The attribute columns the table shows, left to right. */
 const orderedHeaders = () =>
   screen

@@ -20,7 +20,7 @@ import {
   useItemsByIds,
 } from "../../api/queries/items.ts";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
-import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
 import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/batch-bar.tsx";
 import type { Selection } from "../../components/list/use-selection.ts";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
@@ -58,7 +58,9 @@ function CompareModal({
   const items = useItemsByIds(gameId, ids);
   const ordered = items.data ? ids.flatMap((id) => items.data.get(id) ?? []) : [];
   const rows: CompareRow[] = [
-    { key: "grade", label: "档位", render: (item) => <GradeTag grade={item.grade} ladder={ladder} /> },
+    ...(hasGradeLadder(ladder)
+      ? [{ key: "grade", label: "档位", render: (item: ItemRow) => <GradeTag grade={item.grade} ladder={ladder} /> }]
+      : []),
     ...product.attributes
       .filter((attribute) => attribute.name !== product.title_attribute)
       .map((attribute) => ({
@@ -110,15 +112,16 @@ function cellOf(attribute: Attribute, value: AttributeValue | undefined): CsvVal
   return attribute.type === "ENUM" || attribute.item_type === "ENUM" ? word(value) : value;
 }
 
-/** The attribute sheet of `rows`: name, short code, grade, then every attribute in declaration order. */
+/** 选中件的属性表：名称、短码、档位（产品分级时）、全部属性（声明顺序）、创建时间。 */
 export function attributeSheet(rows: readonly ItemRow[], product: Product, ladder: GradeLadder | undefined): string {
   const grade = (id: string) => RESERVED_GRADES[id]?.title ?? ladder?.grades.find((g) => g.id === id)?.title ?? id;
   const attributes = product.attributes.filter((attribute) => attribute.name !== product.title_attribute);
+  const graded = hasGradeLadder(ladder);
   return toCsv([
     [
       "名称",
       "id",
-      "档位",
+      ...(graded ? ["档位"] : []),
       ...attributes.map((a) =>
         a.unit === null ? a.title : isRatio(a) ? `${a.title}（0–1）` : `${a.title}（${a.unit}）`,
       ),
@@ -127,7 +130,7 @@ export function attributeSheet(rows: readonly ItemRow[], product: Product, ladde
     ...rows.map((row) => [
       row.title,
       row.id,
-      grade(row.grade),
+      ...(graded ? [grade(row.grade)] : []),
       ...attributes.map((attribute) => cellOf(attribute, row.attributes[attribute.name])),
       row.created_at,
     ]),

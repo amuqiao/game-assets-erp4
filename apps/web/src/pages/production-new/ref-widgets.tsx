@@ -16,7 +16,7 @@ import {
   type EvidencePickerQuery,
 } from "../../components/forms/evidence-picker.tsx";
 import { ItemPicker, PICKER_PAGE_SIZE, type PickerQuery } from "../../components/forms/item-picker.tsx";
-import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
 import { evidenceContentUrl } from "../../lib/urls.ts";
 
 const route = getRouteApi("/games/$gameId/production/new");
@@ -63,7 +63,11 @@ export function ItemRefWidget(props: WidgetProps) {
       loading={rows.isFetching}
       query={query}
       onQuery={setQuery}
-      grades={(ladder.data?.grades ?? []).map((grade) => ({ value: grade.id, label: grade.title }))}
+      grades={
+        hasGradeLadder(ladder.data)
+          ? ladder.data.grades.map((grade) => ({ value: grade.id, label: grade.title }))
+          : null
+      }
       renderThumb={(row) => thumb(row, "cover")}
       renderGrade={(row) => <GradeTag grade={row.grade} ladder={ladder.data} />}
       onOpenChange={setOpen}
