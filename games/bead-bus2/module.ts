@@ -14,6 +14,7 @@ import {
 } from "@erp4/sdk";
 import {
   ART_SIZES,
+  ARTWORK_TITLE_MAX,
   ArtGenerateParams,
   ArtSelectParams,
   executeArtSelect,
@@ -31,6 +32,8 @@ import {
   LevelMeasureResult,
   LevelsMakeParams,
   levelCurve,
+  PROMPT_STRATEGY_NAMES,
+  PROMPT_STRATEGY_TITLES,
   runArtGenerate,
   runLevelMake,
   THEME_PRESETS,
@@ -162,8 +165,19 @@ export const theme = defineProduct({
 });
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
-const ART_SIDE_MAX = Math.max(...ART_SIZES.flatMap((size) => [size.width, size.height]));
 const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
+
+/** 画作记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
+const model = (name: string, title: string, description: string) =>
+  ({
+    name,
+    title,
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 100 },
+    required: false,
+    source: "GIVEN",
+    description,
+  }) as const;
 
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
@@ -171,6 +185,7 @@ export const artwork = defineProduct({
   title: "画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
+    // 身份：名称、尺寸与怎么来的（B2-0005 §3.8）。凭证据重选与导入的画作没有提示词与扩写模型；导入的没有生图模型。
     {
       name: "source_kind",
       title: "来源",
@@ -186,9 +201,10 @@ export const artwork = defineProduct({
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TITLE_MAX },
+      constraints: { min_length: 1, max_length: ARTWORK_TITLE_MAX },
       required: true,
       source: "GIVEN",
+      description: "「主题 · 尺寸」",
     },
     {
       name: "size",
@@ -199,12 +215,30 @@ export const artwork = defineProduct({
       source: "GIVEN",
       key: true,
     },
-    integer("width", "宽", 1, ART_SIDE_MAX, { unit: "格" }),
-    integer("height", "高", 1, ART_SIDE_MAX, { unit: "格" }),
-    integer("beads", "珠子数", 1, ART_CELLS_MAX, { key: true }),
+    {
+      name: "prompt_strategy",
+      title: "提示词策略",
+      type: "ENUM",
+      enum_values: [
+        ...PROMPT_STRATEGY_NAMES.map((value) => ({ value, title: PROMPT_STRATEGY_TITLES[value] })),
+        { value: "none", title: "无（重选或导入）" },
+      ],
+      required: true,
+      source: "GIVEN",
+      key: true,
+    },
+    {
+      name: "prompt_version",
+      title: "提示词版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: false,
+      source: "GIVEN",
+    },
+    model("text_model", "扩写模型", "扩写场景计划的文本模型（最后一轮扩写实际用的）"),
+    model("image_model", "生图模型", "生成选中候选图的模型"),
+    // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
-    integer("accent_colors", "点缀色数", 0, PALETTE_SIZE),
-    integer("min_color_beads", "最少一色珠子数", 1, ART_CELLS_MAX),
     {
       name: "fidelity",
       title: "保真分",
@@ -213,25 +247,9 @@ export const artwork = defineProduct({
       constraints: { min: 0, max: 1 },
       required: true,
       source: "MEASURED",
+      key: true,
       description: "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数",
     },
-    // 画作特征（B2-0006 §5）：按原件与该预设的默认 Smax 算（S4）。
-    integer("layers", "剥层层数", 1, ART_CELLS_MAX),
-    integer("occluded_colors", "被遮挡颜色数", 0, PALETTE_SIZE),
-    integer("occluded_cars", "被遮挡车数", 0, ART_CELLS_MAX),
-    {
-      name: "max_occlusion",
-      title: "最大遮挡度",
-      type: "DECIMAL",
-      unit: "%",
-      constraints: { min: 0, max: 1 },
-      required: true,
-      source: "MEASURED",
-      description: "某色够不到出口的珠子占比的最大值（0 = 每色都能自己剥完）",
-    },
-    integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
-    integer("ceiling_dock", "车位压力估计", 1, DOCKS),
-    // 层叠度（RS-15）：大块平涂还是层叠点缀；只读数，不拦截。
     {
       name: "edge_density",
       title: "边界密度",
@@ -253,30 +271,37 @@ export const artwork = defineProduct({
       source: "MEASURED",
       description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂",
     },
-    // 提示词来源（B2-0005 §3.8）：凭证据重选与导入的画作为 none，版本为空。
+    integer("beads", "珠子数", 1, ART_CELLS_MAX),
+    integer("accent_colors", "点缀色数", 0, PALETTE_SIZE),
+    integer("min_color_beads", "最少的颜色珠子数", 1, ART_CELLS_MAX),
+    // 画作特征（B2-0006 §5）：按原件与该预设的默认 Smax 算（S4）。
+    integer("layers", "剥层层数", 1, ART_CELLS_MAX),
+    integer("occluded_colors", "被遮挡颜色数", 0, PALETTE_SIZE),
+    integer("occluded_cars", "被遮挡车数", 0, ART_CELLS_MAX),
     {
-      name: "prompt_strategy",
-      title: "提示词策略",
-      type: "ENUM",
-      enum_values: [
-        { value: "llm_art_director", title: "美术指导两步" },
-        { value: "llm_layered_contrast", title: "一步扩写" },
-        { value: "none", title: "无（重选或导入）" },
-      ],
+      name: "max_occlusion",
+      title: "最大遮挡度",
+      type: "DECIMAL",
+      unit: "%",
+      constraints: { min: 0, max: 1 },
       required: true,
-      source: "GIVEN",
+      source: "MEASURED",
+      description: "某色够不到出口的珠子占比的最大值（0 = 每色都能自己剥完）",
     },
-    {
-      name: "prompt_version",
-      title: "提示词版本",
-      type: "INTEGER",
-      constraints: { min: 1, max: 1_000 },
-      required: false,
-      source: "GIVEN",
-    },
+    integer("dependency_cycles", "依赖环数", 0, ART_CELLS_MAX),
+    integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "colors", "beads", "fidelity", "prompt_version"],
+  summary_attributes: [
+    "size",
+    "prompt_strategy",
+    "text_model",
+    "image_model",
+    "colors",
+    "fidelity",
+    "edge_density",
+    "mean_region",
+  ],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   sources: [{ role: "theme", title: "主题", product: "theme", required: true }],
   validate_content: validateArtworkContent,

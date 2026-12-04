@@ -124,7 +124,7 @@ beforeAll(() => {
         "artwork",
         title,
         {
-          attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+          attributes: artworkAttributes({ theme: title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
           content: { bytes: artworkPng(grid), media_type: PNG_MEDIA_TYPE },
         },
         "",

@@ -26,9 +26,7 @@ export function ReportAccordion({
       {head.length === 0 ? null : <Blocks blocks={head} />}
       {steps.length === 0 && extra === undefined ? null : (
         <Flex justify="space-between" align="center" gap="small">
-          <Typography.Text type="secondary">
-            {steps.length === 0 ? null : `出关链路 ${steps.length} 步`}
-          </Typography.Text>
+          <Typography.Text type="secondary">{steps.length === 0 ? null : `链路 ${steps.length} 步`}</Typography.Text>
           <Flex gap="small">
             {steps.length === 0 ? null : (
               <Button size="small" onClick={() => setOpen(all ? [] : keys)}>

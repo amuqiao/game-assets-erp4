@@ -262,7 +262,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 - 子 Job `brief`：`texts.generate`，`output = { kind: "TEXT" }`，`reasoning_effort: low`，`max_output_tokens` 3 000；user 消息同 §3.4.1（无修正、无构思）。
 - system prompt：以美术指导身份写 120–220 词的英文散文，不写 hex、不写 JSON，四点——层次（3–4 条从后到前的带与切进去的近处形状）、每块大面的图案（2–3 个同族色、至少 2×2 珠成簇，不平涂、不散点、不抖动）、2–4 处点缀及为什么醒目、P 色在各层的分配；不画脸、人、文字、标志。
-- 原文交给扩写（`art_direction`），并作为一轮记进报告「提示词」一节（「brief 构思」），不算扩写轮；失败详情只列扩写轮。
+- 原文交给扩写（`art_direction`），并记进报告「① 构思」一步（§3.8），不算扩写轮；失败详情只列扩写轮。
 - 构思子 Job 被拒、不可用或超时即 `BEAD_BUS2_PROMPT_EXPAND_FAILED`（可重试，§3.7）。
 
 #### 3.7 失败语义
@@ -277,21 +277,25 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | 生图及之后 | 同 §3.2、§4 | — | — |
 
 - 失败语义只有两类：重新请求能好的（被拒、不可用、超时），和输出本身不合格的（进修正轮）。
-- `BEAD_BUS2_PROMPT_INVALID` 失败时 `detail` 逐轮写原因；生图之后的失败（`NO_CANDIDATE`、`ARTWORK_NOT_ADMITTED`、`IMAGE_PURCHASE_HALTED`）在原 `detail` 末尾附一行「提示词：<策略> v<版本>，扩写 N 轮」。
+- `BEAD_BUS2_PROMPT_INVALID` 失败时 `detail` 逐轮写原因；生图之后的失败（`NO_CANDIDATE`、`ARTWORK_NOT_ADMITTED`、`IMAGE_PURCHASE_HALTED`）在原 `detail` 末尾附一行「提示词：<策略中文名> · 第 <版本> 版，扩写 N 轮」。
 - 新错误码 `BEAD_BUS2_PROMPT_EXPAND_FAILED`、`BEAD_BUS2_PROMPT_INVALID` 写在游戏声明上（ADR-0027）。
 
 #### 3.8 证据、版本与报告
 
-- 画作报告「提示词」一节（放在「提示词颜色数」之后、各候选之前）：策略与版本、扩写表（轮次、模型、推理强度、四项 token、校验结果）、每轮扩写 JSON 原样、最终提示词全文。全文在 Job 结果的子 Job 里可查，`detail` 只写摘要。
-- 画作属性（产品 `artwork`，§6）新增：
+- 提示词在画作报告里是链路的前三步（§4.1）：「① 构思」原文、「② 扩写」（各轮表、场景计划表、点缀、场景描述，扩写 JSON 原样收在下一层）、「③ 拼提示词」全文。全文在 Job 结果的子 Job 里也可查，`detail` 只写摘要。
+- 画作属性（产品 `artwork`，§6）里的来源：
 
 | 属性 | 类型 | 值 |
 | --- | --- | --- |
-| `prompt_strategy` | ENUM，必填 | `llm_art_director` / `llm_layered_contrast` / `none`（凭证据重选、导入的画作） |
+| `prompt_strategy` | ENUM，必填，关键属性 | `llm_art_director`（美术指导两步）/ `llm_layered_contrast`（一步扩写）/ `none`（凭证据重选、导入的画作） |
 | `prompt_version` | INTEGER，可空，1–1000 | 策略的 `version`；`none` 时为空 |
+| `text_model` | STRING，可空 | 最后一轮（合格那轮）扩写实际用的模型，取 `texts.generate` 结果的 `model`；`none` 时为空 |
+| `image_model` | STRING，可空 | 选中候选的生图子 Job 实际用的模型，取 `images.generate` 结果的 `model`（平台 ADR-0019）；凭证据重选与导入时为空 |
+
+- 两个模型存供应商的模型 id 原文、不做枚举：模型会陆续新增，加模型不改声明（用户 2026-12-04：「生图模型也要加,后续会新增的」）。
 
 - 版本号是代码常量：改 system prompt、schema、物体数表、拼装、校验任一处即 +1，同一提交里更新调优记录（§3.10）。
-- `art_select`（凭证据重选）不知道原提示词，两个属性记为 `none` 与空；重选不买新图，读回原 Job 要新增读合同，收益小。
+- `art_select`（凭证据重选）不知道原提示词与模型，策略记 `none`、版本与两个模型为空；重选不买新图，读回原 Job 要新增读合同，收益小。
 
 #### 3.9 费用
 
@@ -329,7 +333,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | --- | --- |
 | unit | 策略输入（P 按 R43、构图按尺寸、物体数表）；schema 生成（SUBJECT / SCENE × 五尺寸，strict 要求：全部 `required`、`additionalProperties: false`、无 `maxLength`/`uniqueItems`）；V1–V7 每条的合格与不合格样例；拼装（确定性、长度上限、第一处「N colors」= P、画法与点缀、负面约束句固定）；两个策略只差 system prompt 与构思一步；构思 → 扩写 → 生图的编排与失败；`fake-schema` 按本 schema 造的实例能通过校验 |
 | integration（游戏 harness） | 假供应商下 `art_generate`：扩写 → 生图 → 落件，属性与报告有扩写；`expand_1` 不合格 → `expand_2` → 成功；两轮都不合格 → `BEAD_BUS2_PROMPT_INVALID` 且没有提交生图；扩写 `TEXT_PROVIDER_UNAVAILABLE` → 根失败、不买图，人工重试后只重新扩写、只买一次图；默认策略先构思再扩写；扩写请求不带 `temperature` / `top_p` |
-| e2e | 主链路一条：`theme_record` → `art_generate`（`FAKE` 扩写 + `fake-multi` 生图）→ 画作件，报告里有「提示词」一节；外部 HTTP 一律 msw，不发真实请求 |
+| e2e | 主链路一条：`theme_record` → `art_generate`（`FAKE` 扩写 + `fake-multi` 生图）→ 画作件，报告里有「③ 拼提示词」一步；外部 HTTP 一律 msw，不发真实请求 |
 
 - 重跑复用已成功的扩写与生图是引擎的行为（引擎测试覆盖）；本游戏只测扩写失败后人工重试只重新扩写、只买一次图。
 
@@ -384,7 +388,24 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 - 25 色调色板（两两 CIEDE2000 ≥ 12）是固定词表，移植自 ERP3，不扩不缩（R24）；颜色键在画作内按出现顺序取小写字母。
 - 点缀色（珠子少的颜色，如眼睛、高光、窗户）原样保留；出关时按 [B2-0007](0007-generation.md) §1 成为一辆座位 = 珠子数的单辆车（不另设小车规则，F2）。
-- 每一步读数进画作报告（背景或取景、所选切法与一致率、合并明细、点缀色清单、准入逐条）。
+- 每一步读数进画作报告（§4.1）。
+
+#### 4.1 画作报告（`ReportDocument`，平台 ADR-0023 §2）
+
+照出关报告的写法（[B2-0010](0010-production-orchestration.md) §5）：结论常显，其后按出图链路一步一节，每节默认收起、标题后跟这一步的结果；件详情里每步一行、原地展开，报告整页全部展开。每步先小表，查值的大表与原样输出在步里再收一层。没发生的步写明原因、不省略节（如凭证据重选：「凭证据重选，没有扩写」）。报告里不出现英文键：策略写中文名与版本（「美术指导两步 · 第 4 版」），模型名是供应商原文。
+
+| 节 | 结果行（`summary`） | 内容 |
+| --- | --- | --- |
+| 结论（常显） | — | 表「尺寸「38×52」（铺满场景） · 准入通过 · 选用候选 N」：§5 准入四项的「验收项 / 要求 / 实际 / 判定」；一行画面读数（保真分、边界密度、平均色块，只读数不拦截）；一行来源（策略与版本、扩写模型、生图模型） |
+| ① 构思 | 模型、推理强度、用量；一步扩写写「不构思」 | 美术指导构思原文 |
+| ② 扩写 | 几轮合格、物体数与点缀数、模型 | 各轮表（模型、推理强度、四项 token、校验）；场景计划表（层、物体、位置与大小、压住、画法、颜色）；点缀；场景描述；收起一层：扩写 JSON 原样 |
+| ③ 拼提示词 | 策略与版本、字符数 | 最终提示词全文 |
+| ④ 生图与取景 | 几张、生图模型、取景规则 | 每张候选一行：生图模型、四边主导色、边缘同色比例、（单主体）主体占比与不参与映射的近背景色、取景框、证据 id |
+| ⑤ 切格 | 选用切法与一致率、九种切法的一致率区间、量化后颜色数 | 每张候选一行；收起一层：各切法明细 |
+| ⑥ 合并与点缀 | 合并情况、点缀色种数、保真分 | 每张候选一行合并结论（没超上限写「无需合并」，不出空表）与一行点缀色；有合并时附合并表 |
+| ⑦ 挑选 | 1 张时「只有 1 张候选，不挑」；否则准入几张、选用哪张 | 挑选规则一行与候选表（颜色数、保真分、结论） |
+
+- 画作特征（[B2-0006](0006-artwork-features.md) §5）在属性里看，出关报告的「① 准入」再按合并到 N 后的网格解释，画作报告不重复。
 
 ### 5. 准入
 
@@ -400,7 +421,19 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 ### 6. 产品 `artwork`
 
 - 原件：PNG，一像素一珠；空格完全透明，其余像素为调色板颜色、完全不透明。`validate_content` 拒绝半透明与非调色板颜色，核对属性并再准入一次。
-- 来源：`theme`（通用生图）；导入的画作没有主题来源。属性：`source_kind`（`generated` / `imported`）、`title`、`size`、`width`、`height`、`beads`、`colors`（原件实际颜色数）、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`、`fidelity`、`prompt_strategy`、`prompt_version`（§3.8），以及特征属性（[B2-0006](0006-artwork-features.md) §5）。
+- 来源：`theme`（通用生图）；导入的画作没有主题来源。
+- 名称 `title`：「主题 · 尺寸」，如「城市夜景 · 38×52」；不带序号，同名的靠短码区分（用户 2026-12-04「主题 · 尺寸」）。关卡名以画作名开头（B2-0003 §4）。
+- 属性按「身份 → 画面 → 出关特征」排列（件详情的关键属性条与「全部属性」按声明顺序）：
+
+| 组 | 属性 |
+| --- | --- |
+| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`text_model`、`image_model`（§3.8） |
+| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
+| 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
+
+- ◆ 为关键属性（`key`）：卡片标签行是档位与尺寸、策略两个彩色标签，次行是「颜色数 · 保真分 · 边界密度」；件详情的关键属性条同这五项（平台 ADR-0034 §2）。
+- 列表默认列（`summary_attributes`，按顺序）：尺寸、提示词策略、扩写模型、生图模型、颜色数、保真分、边界密度、平均色块。珠子数在铺满尺寸里恒为宽×高，不进默认列。
+- 宽、高不存：尺寸是预设，宽高由它推出，`validate_content` 按预设核对原件尺寸（能推出的不存）。
 
 ## 理由
 

@@ -13,7 +13,7 @@ export function evidence(id: string, content: Uint8Array): Evidence {
 export const succeeded = (key: string): ChildOutcome => ({
   state: "SUCCEEDED",
   job_id: `job-${key}`,
-  result: { evidence_id: `ev-${key}` },
+  result: { evidence_id: `ev-${key}`, model: "fake-flat" },
 });
 
 export const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });

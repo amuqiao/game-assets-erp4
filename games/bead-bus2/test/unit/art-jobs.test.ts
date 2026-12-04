@@ -37,6 +37,20 @@ const expanded = (size: string): Record<string, ChildOutcome> => ({
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const reportOf = (bytes: Uint8Array | undefined) =>
   JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())) as ReportDocument;
+type Block = ReportDocument["blocks"][number];
+type Section = Extract<Block, { kind: "SECTION" }>;
+const sections = (report: ReportDocument) => report.blocks.filter((b): b is Section => b.kind === "SECTION");
+/** 报告里标题以 `prefix` 开头的节（链路的步如「⑤ 切格」）。 */
+const sectionOf = (report: ReportDocument, prefix: string): Section => {
+  const found = sections(report).find((s) => s.title.startsWith(prefix));
+  if (found === undefined) throw new Error(`no section ${prefix}`);
+  return found;
+};
+/** 一节（含收起的下一层）里所有块的标题。 */
+const titlesIn = (blocks: readonly Block[]): (string | undefined)[] =>
+  blocks.flatMap((b) => ["title" in b ? b.title : undefined, ...(b.kind === "SECTION" ? titlesIn(b.blocks) : [])]);
+/** 链路的七步（B2-0005 §4）。 */
+const STEPS = ["结论", "① 构思", "② 扩写", "③ 拼提示词", "④ 生图与取景", "⑤ 切格", "⑥ 合并与点缀", "⑦ 挑选"];
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 const strawberry = () => fixture("subject-strawberry-17x18.png");
@@ -47,13 +61,11 @@ const FEATURE_NAMES = [
   "max_occlusion",
   "dependency_cycles",
   "ceiling_dock",
-  "edge_density",
-  "mean_region",
 ] as const;
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
-  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
-  return Object.fromEntries(FEATURE_NAMES.map((name) => [name, all[name]]));
+  const all = artworkAttributes({ theme: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
+  return Object.fromEntries([...FEATURE_NAMES, "edge_density", "mean_region"].map((name) => [name, all[name]]));
 };
 
 describe("theme", () => {
@@ -134,55 +146,66 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
     // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
+    // 名称「主题 · 尺寸」（B2-0005 §6）；模型是扩写与选中候选的子 Job 实际用的。
     expect(item?.attributes).toMatchObject({
       source_kind: "generated",
-      title: "雪人",
+      title: "雪人 · 17×18",
       size: "s17x18",
-      width: 17,
-      height: 18,
       colors: 4,
+      prompt_strategy: "llm_layered_contrast",
+      prompt_version: EXPAND_VERSION,
+      text_model: "fake-schema",
+      image_model: "fake-flat",
     });
-    expect(Object.keys(item?.attributes ?? {})).toEqual([
-      "source_kind",
-      "title",
-      "size",
-      "width",
-      "height",
-      "beads",
-      "colors",
-      "accent_colors",
-      "min_color_beads",
-      ...FEATURE_NAMES,
-      "fidelity",
-      "prompt_strategy",
-      "prompt_version",
-    ]);
-    expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast", prompt_version: EXPAND_VERSION });
+    expect(Object.keys(item?.attributes ?? {}).sort()).toEqual(
+      [
+        "source_kind",
+        "title",
+        "size",
+        "beads",
+        "colors",
+        "accent_colors",
+        "min_color_beads",
+        ...FEATURE_NAMES,
+        "edge_density",
+        "mean_region",
+        "fidelity",
+        "prompt_strategy",
+        "prompt_version",
+        "text_model",
+        "image_model",
+      ].sort(),
+    );
     expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
+    // 保真分存到 0.1%。
+    expect(Math.round((item?.attributes.fidelity as number) * 1000)).toBe((item?.attributes.fidelity as number) * 1000);
     expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     expect(item?.content.media_type).toBe("image/png");
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(item?.report?.media_type).toBe(REPORT_MEDIA_TYPE);
     const report = reportOf(item?.report?.bytes);
-    expect(report.blocks[0]).toEqual({ kind: "METRIC", label: "预设尺寸", value: "17×18，单主体留空，2–4 色" });
-    expect(report.blocks.filter((b) => b.kind === "SECTION").map((b) => b.kind === "SECTION" && b.title)).toEqual([
-      "提示词",
-      "候选 1",
-      "候选 2",
-    ]);
-    for (const block of report.blocks.filter((b) => b.kind === "SECTION"))
-      expect(block).toMatchObject({ collapsed: true, summary: expect.any(String) });
-    // 结论在前：选择紧跟尺寸与颜色数；提示词与候选是收起的节，标题后一句结果。
-    expect(report.blocks[2]).toEqual({
+    // 结论常显：准入的验收表与画面、来源一行；链路七步收起，标题后一句结果（ADR-0023 §2）。
+    expect(sections(report).map((s) => s.title)).toEqual(STEPS);
+    const [conclusion, ...chain] = sections(report);
+    expect(conclusion?.collapsed).toBeUndefined();
+    expect(conclusion?.blocks[0]).toMatchObject({
+      kind: "TABLE",
+      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用候选 2",
+      rows: expect.arrayContaining([expect.objectContaining({ metric: "颜色数", verdict: "通过" })]),
+    });
+    expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
-      title: "选择",
       entries: [
-        expect.stringMatching(
-          /^选中候选 2：准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一（4 色，保真分 [\d.]+%）$/,
-        ),
+        expect.stringMatching(/^画面：保真分 [\d.]+%，边界密度 [\d.]+%，平均色块 [\d.]+ 珠/),
+        "提示词：一步扩写 · 第 4 版；扩写模型：fake-schema；生图模型：fake-flat",
       ],
     });
+    for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
+    expect(sectionOf(report, "① 构思").summary).toBe("一步扩写不构思");
+    expect(sectionOf(report, "⑦ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 2（4 色，保真分 [\d.]+%）$/);
+    // 报告里不出现策略的英文键。
+    expect(JSON.stringify(report)).not.toContain("llm_layered_contrast");
   });
 
   test("a scene preset uses the scene prompt and its canvas; accent colors and merges are reported", async () => {
@@ -197,17 +220,23 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       quality: "low",
     });
     const [item] = output.items;
-    expect(item?.attributes).toMatchObject({ size: "s38x52", width: 38, height: 52, beads: 38 * 52, colors: 16 });
+    expect(item?.attributes).toMatchObject({ size: "s38x52", title: "雪人 · 38×52", beads: 38 * 52, colors: 16 });
     expect(item?.attributes.accent_colors).toBeGreaterThan(0);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
-    const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION" && b.title === "候选 1");
-    const titles =
-      section?.kind === "SECTION"
-        ? section.blocks.map((b) => (b.kind === "METRIC" ? b.label : "title" in b ? b.title : undefined))
-        : [];
-    expect(titles).toEqual(
-      expect.arrayContaining(["切法", "选用切法", "颜色合并（色差 × 边界惩罚）", "点缀色（珠子数少于 Smax）", "准入"]),
+    const report = reportOf(item?.report?.bytes);
+    // 切格：一行结果，九种切法收在下一层。
+    expect(sectionOf(report, "⑤ 切格").summary).toMatch(
+      /^选用切法「.+」，像素一致率 [\d.]+%（9 种切法 [\d.]+%–[\d.]+%），量化后 \d+ 色$/,
     );
+    expect(titlesIn(sectionOf(report, "⑤ 切格").blocks)).toContain("各切法明细（3 × 3 种亚格平移）");
+    // 合并与点缀：点缀色压成一行；没超上限时写明无需合并，不出空表。
+    const merge = sectionOf(report, "⑥ 合并与点缀");
+    expect(merge.summary).toMatch(/点缀色 \d+ 种；保真分 [\d.]+%$/);
+    expect(merge.blocks[0]).toMatchObject({
+      kind: "LIST",
+      entries: [expect.any(String), expect.stringMatching(/^点缀色（珠子数少于 \d+）\d+ 种：/)],
+    });
+    expect(sectionOf(report, "④ 生图与取景").summary).toBe("1 张，fake-flat；取景：中心最大裁切框");
   });
 
   test("an optional child failing does not stop the Job: the other candidate is used", async () => {
@@ -216,14 +245,15 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(report.blocks.filter((b) => b.kind === "SECTION")).toHaveLength(2);
+    expect(sectionOf(report, "⑦ 挑选").summary).toBe("只有 1 张候选，不挑");
   });
 
   test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
     const one = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", strawberry())], "s17x18", 1);
     expect(one.submitted.map((c) => c.callKey)).toEqual(["expand_1", "candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
-    expect(reportOf(one.output.items[0]?.report?.bytes).blocks.filter((b) => b.kind === "SECTION")).toHaveLength(2);
+    const report = reportOf(one.output.items[0]?.report?.bytes);
+    expect(sectionOf(report, "⑦ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({
@@ -253,7 +283,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") }, []),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_NO_CANDIDATE",
-      detail: `candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED\n提示词：llm_layered_contrast v${EXPAND_VERSION}，扩写 1 轮`,
+      detail: `candidate_1 IMAGE_PROVIDER_REJECTED；candidate_2 IMAGE_PROVIDER_REJECTED\n提示词：一步扩写 · 第 ${EXPAND_VERSION} 版，扩写 1 轮`,
     });
     await expect(
       run({ candidate_1: failed("IMAGE_PROVIDER_REJECTED"), candidate_2: failed("COST_UNKNOWN") }, []),
@@ -288,7 +318,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     });
   });
 
-  test("a child that succeeded without an evidence id is a platform breach, not a quiet skip", async () => {
+  test("a child that succeeded without an evidence id or model is a platform breach, not a quiet skip", async () => {
     await expect(
       runOrchestrated(
         artGenerate,
@@ -297,12 +327,12 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
           inputs: { theme: [themeInput()] },
           children: {
             ...expanded("s17x18"),
-            candidate_1: { state: "SUCCEEDED", job_id: "j", result: {} },
+            candidate_1: { state: "SUCCEEDED", job_id: "j", result: { evidence_id: "ev-1" } },
             candidate_2: failed("X"),
           },
         },
       ),
-    ).rejects.toThrow("returned no evidence_id");
+    ).rejects.toThrow(/"model"/);
   });
 
   test("deterministic: the same evidence gives the same artwork and report bytes", async () => {
@@ -335,12 +365,19 @@ describe("art_select: pick again from bought evidence", () => {
       },
     );
     expect(selected.items[0]?.content.bytes).toEqual(generated.output.items[0]?.content.bytes);
-    // The same measured artwork; reselecting does not know the prompt (B2-0005 §3.8: strategy none, no version).
-    const { prompt_strategy: _s, prompt_version: _v, ...measured } = generated.output.items[0]?.attributes ?? {};
+    // The same measured artwork; reselecting does not know the prompt nor the models (B2-0005 §3.8: strategy none).
+    const {
+      prompt_strategy: _s,
+      prompt_version: _v,
+      text_model: _t,
+      image_model: _i,
+      ...measured
+    } = generated.output.items[0]?.attributes ?? {};
     expect(selected.items[0]?.attributes).toEqual({ ...measured, prompt_strategy: "none" });
-    expect(
-      reportOf(selected.items[0]?.report?.bytes).blocks.some((b) => b.kind === "SECTION" && b.title === "提示词"),
-    ).toBe(false);
+    const report = reportOf(selected.items[0]?.report?.bytes);
+    // 没发生的步写明原因、不省略节。
+    expect(sections(report).map((s) => s.title)).toEqual(STEPS);
+    expect(sectionOf(report, "② 扩写").summary).toBe("凭证据重选，没有扩写");
     expect(artSelect.paid).toBeUndefined();
   });
 
@@ -351,7 +388,7 @@ describe("art_select: pick again from bought evidence", () => {
       { evidence: ["ev-1"], size: "s38x52" },
       { inputs: { theme: [themeInput()] }, evidence: [evidence("ev-1", fixture("scene-island-38x52.png"))] },
     );
-    expect(one.items[0]?.attributes).toMatchObject({ size: "s38x52", width: 38, height: 52, beads: 1976, colors: 16 });
+    expect(one.items[0]?.attributes).toMatchObject({ size: "s38x52", beads: 1976, colors: 16 });
     await expect(
       runLeaf(artSelect, { evidence: ["ev-9"], size: "s24x28" }, { inputs: { theme: [themeInput()] } }),
     ).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });
@@ -384,8 +421,6 @@ describe("artwork content", () => {
       source_kind: "generated",
       title: "x",
       size: "s24x28",
-      width: 24,
-      height: 28,
       beads: 672,
       colors: 2,
       accent_colors: 0,

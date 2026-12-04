@@ -6,7 +6,7 @@
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
-import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, promptAttributes } from "./artwork-file.ts";
+import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
 import { PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
 import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./prompt/types.ts";
@@ -57,19 +57,29 @@ const TextsResult = z.strictObject({
     .nullable(),
 });
 
+/** `images.generate` 的结果（ADR-0019）：证据与实际调用的模型；形状不对是平台违约。 */
+const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
+
 type Ctx = Pick<GameContext<unknown>, "readEvidence" | "readInput" | "fail">;
+
+/** 一张已买的图：候选名、证据与生图模型（凭证据重选时不知道模型，为 null）。 */
+interface Bought {
+  readonly name: string;
+  readonly id: string;
+  readonly model: string | null;
+}
 
 /** 读证据、逐张评估。 */
 async function assessEvidence(
   ctx: Pick<GameContext<unknown>, "readEvidence">,
-  evidence: readonly { name: string; id: string }[],
+  evidence: readonly Bought[],
   size: ArtSize,
 ): Promise<CandidateReport[]> {
   const candidates: CandidateReport[] = [];
-  for (const { name, id } of evidence) {
+  for (const { name, id, model } of evidence) {
     const read = await ctx.readEvidence(id);
     const assessment: Assessment = assessImage(read.content, size);
-    candidates.push({ name, evidence_id: id, assessment });
+    candidates.push({ name, evidence_id: id, model, assessment });
   }
   return candidates;
 }
@@ -90,16 +100,20 @@ async function produce(
   if (chosen === null || picked === null)
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
   const theme = await ctx.readInput("theme");
-  const source: { strategy: PromptSource; version: number | null } =
-    prompt === null ? { strategy: "none", version: null } : { strategy: prompt.strategy, version: prompt.version };
+  const strategy: PromptSource = prompt === null ? "none" : prompt.strategy;
   const item: ProducedItem = {
     attributes: {
       ...artworkAttributes(
-        { title: String(theme.attributes.title), size, source_kind: "generated" },
+        { theme: String(theme.attributes.title), size, source_kind: "generated" },
         picked.grid,
         picked.fidelity,
       ),
-      ...promptAttributes(source),
+      ...sourceAttributes({
+        strategy,
+        version: prompt?.version ?? null,
+        text_model: prompt === null ? null : textModelOf(prompt),
+        image_model: candidates[chosen]?.model ?? null,
+      }),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
     report: reportFile(artworkReport(size, candidates, chosen, prompt)),
@@ -142,7 +156,8 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
       output: result?.output ?? null,
       reasons: built.ok ? [] : built.reasons,
     });
-    if (built.ok) return { strategy: strategy.name, version: strategy.version, rounds, prompt: built.prompt };
+    if (built.ok)
+      return { strategy: strategy.name, version: strategy.version, rounds, plan: built.plan, prompt: built.prompt };
     repair = built.reasons;
   }
   return ctx.fail(
@@ -151,6 +166,13 @@ async function preparePrompt(ctx: Orchestration, strategy: PromptStrategy, input
       .map((r) => `${r.key}：${r.reasons.join("；")}`)
       .join("\n"),
   );
+}
+
+/** 扩写模型：最后一轮（合格的那轮）扩写实际用的模型。 */
+function textModelOf(prompt: PromptRecord): string {
+  const model = expansions(prompt.rounds).at(-1)?.model;
+  if (model === undefined || model === null) throw new Error("a valid prompt has no expansion model");
+  return model;
 }
 
 /** 扩写轮（不含构思）：失败详情只列扩写轮的不合格原因。 */
@@ -190,15 +212,14 @@ export async function runArtGenerate(
   for (const key of keys)
     await ctx.submitChild(key, IMAGES_GENERATE, { prompt: prompt.prompt, ...imageRequest(size) }, { required: false });
   const { children } = await ctx.awaitChildren(keys);
-  const bought: { name: string; id: string }[] = [];
+  const bought: Bought[] = [];
   const failures: string[] = [];
   keys.forEach((key, index) => {
     const child = children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {
-      const id = (child.result as { evidence_id?: unknown }).evidence_id;
-      if (typeof id !== "string") throw new Error(`images.generate child ${key} returned no evidence_id`);
-      bought.push({ name: `候选 ${index + 1}`, id });
+      const { evidence_id, model } = ImagesResult.parse(child.result);
+      bought.push({ name: `候选 ${index + 1}`, id: evidence_id, model });
     } else failures.push(`${key} ${child.code}`);
   });
   if (bought.length === 0) {
@@ -217,6 +238,6 @@ export async function executeArtSelect(
   params: z.output<typeof ArtSelectParams>,
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
-  const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id }));
+  const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
   return produce(ctx, size, await assessEvidence(ctx, evidence, size), null);
 }

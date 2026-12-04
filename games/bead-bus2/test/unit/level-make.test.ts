@@ -431,7 +431,7 @@ describe("orchestration", () => {
     ).toEqual([]);
     expect(contentOf(run.output).format).toBe("bead-bus2-level@2");
     expect(attributes).toMatchObject({
-      title: "猫 · 轻松",
+      title: "猫 · 17×18 · 轻松",
       spec_key: "easy",
       spec_digest: specDigestOf(resolveSpec(easy, "s17x18")),
       difficulty_model: l2.key,
@@ -510,7 +510,7 @@ describe("orchestration", () => {
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0"]);
     expect(keysOf(run.submitted, "bead_bus2.level_measure")).toEqual(["measure:0"]);
-    expect(run.output.items[0]?.attributes.title).toBe("猫 · 轻松");
+    expect(run.output.items[0]?.attributes.title).toBe("猫 · 17×18 · 轻松");
     expect(sectionOf(run.output, "⑥ 挑选").find((block) => block.title === "候选：精测与排序")?.rows).toHaveLength(1);
   });
 
@@ -580,7 +580,11 @@ describe("orchestration", () => {
   test("an inline spec and a nearest override reach admission; an invalid mechanism density fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
     const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
-    expect(inline.output.items[0]?.attributes).toMatchObject({ title: "猫 · 自定义", spec_key: "custom", colors: 2 });
+    expect(inline.output.items[0]?.attributes).toMatchObject({
+      title: "猫 · 17×18 · 自定义",
+      spec_key: "custom",
+      colors: 2,
+    });
     let submitted: readonly ChildCall[] = [];
     const unsupported = { ...spec, structure: { ...spec.structure, mechanisms: { density: [0.6, 0.7] } } };
     const failure = await failureOf(
@@ -662,7 +666,7 @@ describe("mechanism overlay (R51)", () => {
     const [item] = run.output.items;
     const attributes = item?.attributes ?? {};
     expect(attributes).toMatchObject({ mech_level: "heavy", spec_key: "regular", size: "s24x28", teach_ok: false });
-    expect(attributes.title).toBe("城 · 常规 · 重机制");
+    expect(attributes.title).toBe("城 · 24×28 · 常规 · 重机制");
     expect(attributeIssuesOf(levelProduct, attributes)).toEqual([]);
     expect(
       validateLevelContent(
@@ -693,7 +697,7 @@ describe("mechanism overlay (R51)", () => {
       const run = await runMake({ spec: "regular", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
       const attributes = run.output.items[0]?.attributes ?? {};
       const suffix = { light: "轻机制", medium: "中机制", heavy: "重机制" }[mechanisms];
-      expect(attributes.title, mechanisms).toBe(`城 · 常规 · ${suffix}`);
+      expect(attributes.title, mechanisms).toBe(`城 · 24×28 · 常规 · ${suffix}`);
       expect(attributes.mech_level, mechanisms).toBe(mechanisms);
       const mechCount = Number(attributes.mech_total);
       expect(mechCount, mechanisms).toBeLessThanOrEqual(

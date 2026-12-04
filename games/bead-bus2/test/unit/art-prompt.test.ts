@@ -12,6 +12,7 @@ import {
   assemble,
   EXPAND_VERSION,
   FINAL_PROMPT_MAX,
+  LAYERS,
   LOOK_MAX,
   PALETTE_NAMES,
   PROMPT_PALETTE,
@@ -339,6 +340,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
   const ok = (output: unknown): ChildOutcome => ({ state: "SUCCEEDED", job_id: "t", result: textsResult(output) });
   const reportOf = (bytes: Uint8Array | undefined) =>
     JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())) as ReportDocument;
+  type Section = Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
   const run = (children: Record<string, ChildOutcome>, evidences = [evidence("ev-1", snowman())]) =>
     runOrchestrated(
       artGenerate,
@@ -359,19 +361,29 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
     );
     const [item] = output.items;
     expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_layered_contrast", prompt_version: EXPAND_VERSION });
-    const section = reportOf(item?.report?.bytes).blocks.find((b) => b.kind === "SECTION" && b.title === "提示词");
-    expect(section).toMatchObject({
-      blocks: expect.arrayContaining([
-        { kind: "METRIC", label: "策略", value: `llm_layered_contrast v${EXPAND_VERSION}` },
-        { kind: "LIST", title: "expand_1 扩写 JSON", entries: [expect.any(String)] },
-        { kind: "LIST", title: "最终提示词", entries: [prompt] },
-      ]),
+    const report = reportOf(item?.report?.bytes);
+    const step = (title: string) => report.blocks.find((b) => b.kind === "SECTION" && b.title === title) as Section;
+    expect(step("③ 拼提示词")).toMatchObject({
+      summary: `一步扩写 · 第 ${EXPAND_VERSION} 版，${prompt.length} 字符`,
+      blocks: [{ kind: "LIST", entries: [prompt] }],
     });
-    // 子结果存过 jsonb，键序是 jsonb 的（先短后长）：报告里的扩写 JSON 内容相同，键序不比。
-    const expanded = (section as unknown as { blocks: { title?: string; entries?: string[] }[] }).blocks.find(
-      (b) => b.title === "expand_1 扩写 JSON",
+    // 扩写：计划拆成表（一个物体一行），原样 JSON 收在下一层。
+    const expansion = step("② 扩写");
+    expect(expansion.summary).toMatch(/^1 轮合格；\d+ 个物体、2 处点缀；fake-schema$/);
+    const objects = LAYERS.reduce((n, layer) => n + (S17_PLAN.layers[layer]?.length ?? 0), 0);
+    expect(expansion.blocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "TABLE", title: "场景计划", rows: expect.any(Array) }),
+        { kind: "LIST", title: "点缀", entries: [...S17_PLAN.accents] },
+      ]),
     );
-    expect(JSON.parse(expanded?.entries?.[0] ?? "null")).toEqual(S17_PLAN);
+    const plan = expansion.blocks.find((b) => b.kind === "TABLE" && b.title === "场景计划");
+    expect(plan?.kind === "TABLE" && plan.rows.length).toBe(objects);
+    const raw = expansion.blocks.find((b) => b.kind === "SECTION") as Section;
+    expect(raw).toMatchObject({ title: "扩写 JSON 原样", collapsed: true });
+    // 子结果存过 jsonb，键序是 jsonb 的（先短后长）：报告里的扩写 JSON 内容相同，键序不比。
+    const [json] = raw.blocks as unknown as { entries: string[] }[];
+    expect(JSON.parse(json?.entries[0] ?? "null")).toEqual(S17_PLAN);
   });
 
   test("expand_1 not valid → expand_2 with the reasons → success; unusable output counts as not valid", async () => {
@@ -449,7 +461,7 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(new RegExp(`\\n提示词：llm_layered_contrast v${EXPAND_VERSION}，扩写 1 轮$`)),
+      detail: expect.stringMatching(new RegExp(`\\n提示词：一步扩写 · 第 ${EXPAND_VERSION} 版，扩写 1 轮$`)),
     });
   });
 });
@@ -482,9 +494,13 @@ describe("art_generate (two steps: llm_art_director, the default)", () => {
     const [item] = output.items;
     expect(item?.attributes).toMatchObject({ prompt_strategy: "llm_art_director", prompt_version: EXPAND_VERSION });
     const report = JSON.parse(new TextDecoder().decode(item?.report?.bytes)) as ReportDocument;
-    expect(report.blocks.find((b) => b.kind === "SECTION" && b.title === "提示词")).toMatchObject({
-      summary: `llm_art_director v${EXPAND_VERSION}，构思 1 次，扩写 1 轮`,
-      blocks: expect.arrayContaining([{ kind: "LIST", title: "brief 构思", entries: [brief] }]),
+    // 构思是单独的一步，不算扩写轮。
+    expect(report.blocks.find((b) => b.kind === "SECTION" && b.title === "① 构思")).toMatchObject({
+      summary: expect.stringMatching(/^fake-schema，推理 low/),
+      blocks: [{ kind: "LIST", title: "美术指导构思", entries: [brief] }],
+    });
+    expect(report.blocks.find((b) => b.kind === "SECTION" && b.title === "② 扩写")).toMatchObject({
+      summary: expect.stringMatching(/^1 轮合格；/),
     });
   });
 

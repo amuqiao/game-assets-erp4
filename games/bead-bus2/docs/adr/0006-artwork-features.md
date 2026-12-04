@@ -57,7 +57,7 @@ while 还有珠子:
 ### 5. 产出
 
 - 画作属性：`layers`（K）、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`。
-- 画作报告「特征」一节：层号热力（文字表：每层每色珠子数）、每色遮挡度与跨度、依赖边表、上限估计及其算法说明。
+- 解释在出关报告「① 准入」（按合并到 N 后的网格与规格 Smax 重算，逐色明细收在下一层）；画作报告不另设「特征」一节，避免同一组数据按两种 Smax 各写一遍（2026-12-04 画作报告按链路重写时核对）。
 - 代码位置：`src/shared/features/`（纯整数、确定，出关的准入、生成与报告共用；v1 `exposure.ts` 并入）。
 
 ### 6. 生成器怎么用

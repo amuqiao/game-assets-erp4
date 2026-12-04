@@ -101,24 +101,34 @@ describe("products", () => {
       "source_kind",
       "title",
       "size",
-      "width",
-      "height",
-      "beads",
+      "prompt_strategy",
+      "prompt_version",
+      "text_model",
+      "image_model",
       "colors",
+      "fidelity",
+      "edge_density",
+      "mean_region",
+      "beads",
       "accent_colors",
       "min_color_beads",
-      "fidelity",
       "layers",
       "occluded_colors",
       "occluded_cars",
       "max_occlusion",
       "dependency_cycles",
       "ceiling_dock",
-      "edge_density",
-      "mean_region",
-      "prompt_strategy",
-      "prompt_version",
     ]);
+    // 卡片与关键属性条（ADR-0034）：尺寸、策略两个标签，颜色数、保真分、边界密度三个读数；宽高由尺寸推出，不存。
+    expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
+      "size",
+      "prompt_strategy",
+      "colors",
+      "fidelity",
+      "edge_density",
+    ]);
+    for (const name of ["text_model", "image_model"])
+      expect(artwork.attributes.find((a) => a.name === name)).toMatchObject({ type: "STRING", required: false });
     expect(artwork.sources).toEqual([{ role: "theme", title: "主题", product: "theme", required: true }]);
     expect(artwork.media).toEqual({ content: ["image/png"], report: ["application/vnd.erp4.report+json"] });
     const size = artwork.attributes.find((a) => a.name === "size");

@@ -175,13 +175,14 @@ describe("theme → artwork", () => {
       expect(item).toMatchObject({
         product_id: "artwork",
         attributes: {
-          title: "小房子",
+          title: "小房子 · 17×18",
           size: "s17x18",
-          width: 17,
-          height: 18,
           source_kind: "generated",
           prompt_strategy: "llm_art_director",
           prompt_version: 4,
+          // The models the platform children actually called (the game's text and image settings).
+          text_model: "fake-schema",
+          image_model: "fake-multi",
         },
       });
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);
@@ -201,9 +202,18 @@ describe("theme → artwork", () => {
       expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
       const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
       expect(blocks.filter((b) => b.kind === "SECTION").map((b) => b.title)).toEqual([
-        "提示词",
-        ...keys.map((_, i) => `候选 ${i + 1}`),
+        "结论",
+        "① 构思",
+        "② 扩写",
+        "③ 拼提示词",
+        "④ 生图与取景",
+        "⑤ 切格",
+        "⑥ 合并与点缀",
+        "⑦ 挑选",
       ]);
+      expect(blocks.find((b) => b.title === "④ 生图与取景")?.summary).toMatch(
+        new RegExp(`^${keys.length} 张，fake-multi；`),
+      );
     },
   );
 
@@ -221,6 +231,8 @@ describe("theme → artwork", () => {
     const item = (await call("GET", `/items/${picked.result.items[0].item_id}`)).body;
     expect(item.attributes).toMatchObject({ size: "s17x18", prompt_strategy: "none" });
     expect(item.attributes).not.toHaveProperty("prompt_version");
+    expect(item.attributes).not.toHaveProperty("text_model");
+    expect(item.attributes).not.toHaveProperty("image_model");
   });
 });
 
@@ -275,9 +287,10 @@ describe("prompt expansion (B2-0005 §3.2, §3.7)", () => {
       { title: "修一次", repair: true },
     ]);
     const report = await call("GET", `/items/${done.result.items[0].item_id}/report`);
-    const section = (JSON.parse(report.raw.toString("utf8")).blocks as Json[]).find((b) => b.title === "提示词");
+    const section = (JSON.parse(report.raw.toString("utf8")).blocks as Json[]).find((b) => b.title === "② 扩写");
+    expect(section?.summary).toMatch(/^2 轮（第 2 轮合格）；/);
     const rounds = section?.blocks.find((b: Json) => b.kind === "TABLE").rows as Json[];
-    expect(rounds.map((r) => r.key)).toEqual(["expand_1", "expand_2"]);
+    expect(rounds.map((r) => r.key)).toEqual(["扩写第 1 轮", "扩写第 2 轮"]);
     expect(rounds[0]?.check).toMatch(/^V5 /);
     expect(rounds[1]?.check).toBe("合格");
   });

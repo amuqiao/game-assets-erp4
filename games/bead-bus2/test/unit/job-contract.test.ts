@@ -12,7 +12,7 @@ import { textsResult, textsTextResult, validPlan } from "./support/plans.ts";
 const theme = themeInput();
 const art = artworkInput("s17x18", "猫");
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
-const images = async () => ({ result: { evidence_id: "ev-1" } });
+const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
 // 平台子 Job `texts.generate` 的替身：构思（TEXT）给一段文字，扩写（JSON）给一份合格计划。
 const texts = async (call: ChildCall) =>
   (call.params.output as { kind: string }).kind === "TEXT"
