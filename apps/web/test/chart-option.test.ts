@@ -210,7 +210,7 @@ test("bar series that split the categories between them share one slot per categ
   ]);
 });
 
-test("a category y axis leaves a row under the title for its axis name", () => {
+test("a category y axis or upright bars leave a row under the title, so the axis name clears titles and bar values", () => {
   const grid = (c: ChartBlock) => (chartOption(c, colors) as { grid: { top: number } }).grid.top;
   const horizontal = chart({
     x: { title: "概率", scale: "PERCENT" },
@@ -218,4 +218,11 @@ test("a category y axis leaves a row under the title for its axis name", () => {
     series: [{ name: "概率", mark: "BAR", points: [{ x: 0.4, y: "a cat" }] }],
   });
   expect(grid(horizontal)).toBeGreaterThan(grid(chart()));
+  const upright = chart({
+    x: { title: "颜色", scale: "CATEGORY", categories: ["黑"] },
+    series: [{ name: "遮挡度", mark: "BAR", points: [{ x: "黑", y: 1 }] }],
+  });
+  expect(grid(upright)).toBeGreaterThan(grid(chart()));
+  const yAxis = (c: ChartBlock) => (chartOption(c, colors) as { yAxis: { nameGap: number } }).yAxis.nameGap;
+  expect(yAxis(upright)).toBeGreaterThan(yAxis(chart()));
 });

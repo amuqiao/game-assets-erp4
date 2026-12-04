@@ -34,14 +34,14 @@ function rangeOf(axis: Axis): { min?: number; max?: number } {
 }
 
 /** X 轴名居中放在刻度下方；Y 轴名放在轴顶端横排，避免与长短不一的刻度文字重叠。 */
-function axisOption(axis: Axis, side: "X" | "Y") {
+function axisOption(axis: Axis, side: "X" | "Y", nameGap = 12) {
   const range = rangeOf(axis);
   return {
     type: axis.scale === "CATEGORY" ? "category" : "value",
     name: axis.title,
     ...(side === "X"
       ? { nameLocation: "middle", nameGap: 30 }
-      : { nameLocation: "end", nameGap: 12, nameTextStyle: { align: "left" } }),
+      : { nameLocation: "end", nameGap, nameTextStyle: { align: "left" } }),
     ...(axis.scale === "CATEGORY" ? { data: axis.categories ?? [] } : range),
     ...(axis.scale === "PERCENT" ? { axisLabel: { formatter: percent } } : {}),
   };
@@ -205,6 +205,10 @@ export function chartHeight(chart: ChartBlock): number {
   return Math.min(320, 120 + 48 * (chart.y.categories?.length ?? 1) + (chart.series.length > 1 ? 24 : 0));
 }
 
+/** 纵轴名要不要抬高一行：纵轴是类别，或有竖柱（柱顶标值可能顶到轴顶）。 */
+const raisedAxisName = (chart: ChartBlock) =>
+  chart.y.scale === "CATEGORY" || (valueSide(chart) === "Y" && chart.series.some((s) => s.mark === "BAR"));
+
 export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCoreOption {
   return {
     animation: false,
@@ -212,8 +216,9 @@ export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCore
     title: { text: chart.title, left: "center", textStyle: { fontSize: 14 } },
     grid: {
       containLabel: true,
-      // 纵轴是类别时类别文字长、绘图区靠右，轴名正好落在居中的标题下面：多留一行，不与标题相压。
-      top: chart.y.scale === "CATEGORY" ? 76 : 56,
+      // 纵轴是类别时类别文字长、绘图区靠右，轴名正好落在居中的标题下面；竖柱的柱顶数值顶到轴顶时会压住轴名：
+      // 这两种都多留一行，把轴名抬高。
+      top: raisedAxisName(chart) ? 76 : 56,
       left: 16,
       right: chart.series.some((s) => s.mark === "LINE") ? 96 : 40,
       bottom: chart.series.length > 1 ? 56 : 32,
@@ -221,7 +226,7 @@ export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCore
     legend: { show: chart.series.length > 1, bottom: 0 },
     tooltip: { trigger: "item", renderMode: "richText", formatter: tooltipFormatter },
     xAxis: axisOption(chart.x, "X"),
-    yAxis: axisOption(chart.y, "Y"),
+    yAxis: axisOption(chart.y, "Y", raisedAxisName(chart) && chart.y.scale !== "CATEGORY" ? 28 : 12),
     series: chart.series.map((series, index) => seriesOption(series, index, chart, colors)),
   };
 }
