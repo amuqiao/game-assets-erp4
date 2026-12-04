@@ -105,6 +105,11 @@ export const ArtGenerateParams = z.strictObject({
       "美术指导两步：文本模型先写层次、图案与点缀的构思，再扩写成分层场景计划；一步扩写：不构思，直接扩写成计划。都由代码拼最终提示词",
     "x-parameter-role": "TUNING",
   }),
+  readability: z.boolean().default(false).meta({
+    title: "测可读性",
+    description:
+      "用本机图文匹配模型判断每张准入候选在该格数下认不认得出（只记录、不拦截；多张时认得出的优先）。需先运行 ./run.sh models 下载模型",
+  }),
 });
 
 export const ArtSelectParams = z.strictObject({

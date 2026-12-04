@@ -3,7 +3,7 @@
 // `maxLength` / `uniqueItems`），游戏侧再用它解析扩写结果；strict 管不到的规则在 `validate.ts`（V1–V6）。
 import { z } from "@erp4/sdk";
 import type { SizeKey } from "../../../shared/sizes.ts";
-import type { PromptInput } from "./types.ts";
+import type { PromptInput } from "./input.ts";
 
 export const LAYERS = ["background", "midground", "foreground"] as const;
 export type Layer = (typeof LAYERS)[number];

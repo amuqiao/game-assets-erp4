@@ -71,6 +71,7 @@ describe("game", () => {
     expect(codes).toEqual([
       "BEAD_BUS2_NO_CANDIDATE",
       "BEAD_BUS2_PROMPT_EXPAND_FAILED",
+      "BEAD_BUS2_READABILITY_FAILED",
       "BEAD_BUS2_PROMPT_INVALID",
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_SPEC_INVALID",
@@ -80,7 +81,9 @@ describe("game", () => {
     ]);
     for (const error of beadBus2Game.errors ?? [])
       expect(error.retryable, error.code).toBe(
-        ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_EXPAND_FAILED"].includes(error.code),
+        ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_EXPAND_FAILED", "BEAD_BUS2_READABILITY_FAILED"].includes(
+          error.code,
+        ),
       );
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
@@ -109,6 +112,7 @@ describe("products", () => {
       "fidelity",
       "edge_density",
       "mean_region",
+      "readable",
       "beads",
       "accent_colors",
       "min_color_beads",
@@ -394,16 +398,23 @@ describe("jobs", () => {
     expect(artGenerate).toMatchObject({
       product: "artwork",
       inputs: ["theme"],
-      child_types: ["texts.generate", "images.generate"],
+      child_types: ["texts.generate", "images.generate", "images.match"],
       errors: [
         "BEAD_BUS2_PROMPT_EXPAND_FAILED",
         "BEAD_BUS2_PROMPT_INVALID",
         "BEAD_BUS2_NO_CANDIDATE",
         "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+        "BEAD_BUS2_READABILITY_FAILED",
       ],
     });
     expect(artGenerate.steps?.map((s) => s.key)).toEqual(["plan_input", "prompt_1", "prompt_2", "assess"]);
-    expect(Object.keys(artGenerate.params.shape)).toEqual(["theme", "size", "candidates", "prompt_strategy"]);
+    expect(Object.keys(artGenerate.params.shape)).toEqual([
+      "theme",
+      "size",
+      "candidates",
+      "prompt_strategy",
+      "readability",
+    ]);
     for (const strategy of PROMPT_STRATEGY_NAMES)
       expect(artGenerate.params.safeParse({ theme: "t", size: "s17x18", prompt_strategy: strategy }).success).toBe(
         true,

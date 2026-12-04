@@ -9,6 +9,7 @@ import { percent, type TableBlock } from "../make/report-format.ts";
 import type { Assessment } from "./pipeline.ts";
 import { LAYERS, type Layer, type ScenePlan } from "./prompt/plan.ts";
 import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./prompt/types.ts";
+import { isReadable, type Readability } from "./readability.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
 
@@ -44,6 +45,8 @@ export interface CandidateReport {
   /** 生图模型；凭证据重选时不知道，为 null。 */
   readonly model: string | null;
   readonly assessment: Assessment;
+  /** 可读性读数（B2-0005 §3.12）；没开开关、未准入或凭证据重选时为 null。 */
+  readonly readability: Readability | null;
 }
 
 type Chosen = NonNullable<Assessment["chosen"]>;
@@ -103,12 +106,15 @@ function conclusion(
           { key: "actual", label: "实际" },
           { key: "verdict", label: "判定" },
         ],
-        rows: pick.assessment.checks.map((c) => ({
-          metric: c.title,
-          requirement: c.expected,
-          actual: c.actual,
-          verdict: c.ok ? "通过" : "不通过",
-        })),
+        rows: [
+          ...pick.assessment.checks.map((c) => ({
+            metric: c.title,
+            requirement: c.expected,
+            actual: c.actual,
+            verdict: c.ok ? "通过" : "不通过",
+          })),
+          ...(pick.readability === null ? [] : [readabilityRow(pick.readability)]),
+        ],
       },
       {
         kind: "LIST",
@@ -362,6 +368,19 @@ function mergeStep(size: ArtSize, candidates: readonly CandidateReport[], chosen
   return step("⑥ 合并与点缀", summary, blocks);
 }
 
+// ─── 可读性（B2-0005 §3.12） ───
+
+/** 可读性的读数文字：「第 k / n 名，概率 p」。 */
+const readabilityText = (r: Readability) => `第 ${r.rank} / ${r.labels} 名，概率 ${percent(r.probability)}`;
+
+/** 结论表的可读性行：只记录，「存疑」即标黄，不影响准入。 */
+const readabilityRow = (r: Readability) => ({
+  metric: "可读性（只记录）",
+  requirement: "真题材在通用干扰题材里排第 1",
+  actual: `${readabilityText(r)}（${r.model}）`,
+  verdict: isReadable(r) ? "认得出" : "存疑",
+});
+
 // ─── ⑦ 挑选 ───
 
 function pickStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
@@ -373,12 +392,21 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number): Repor
       ? "只有 1 张候选，不挑"
       : `${admitted} / ${candidates.length} 张准入，选用${pick.name}（${colorsOf(pc)} 色，保真分 ${percent(pc.fidelity)}）`;
   if (candidates.length === 1) return step("⑦ 挑选", summary, []);
+  const measured = candidates.some((c) => c.readability !== null);
   return step("⑦ 挑选", summary, [
-    { kind: "LIST", entries: ["准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一"] },
+    {
+      kind: "LIST",
+      entries: [
+        measured
+          ? "准入通过的候选里按「认得出 → 颜色数多 → 保真分高 → 序号小」排第一"
+          : "准入通过的候选里按「颜色数多 → 保真分高 → 序号小」排第一",
+      ],
+    },
     {
       kind: "TABLE",
       columns: [
         { key: "name", label: "候选" },
+        ...(measured ? [{ key: "readability", label: "可读性" }] : []),
         { key: "colors", label: "颜色数" },
         { key: "fidelity", label: "保真分" },
         { key: "verdict", label: "结论" },
@@ -393,6 +421,14 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number): Repor
               : `不准入：${c.assessment.problems.join("；")}`;
         return {
           name: c.name,
+          ...(measured
+            ? {
+                readability:
+                  c.readability === null
+                    ? "—"
+                    : `${isReadable(c.readability) ? "认得出" : "存疑"}（${readabilityText(c.readability)}）`,
+              }
+            : {}),
           colors: x === null ? "—" : colorsOf(x),
           fidelity: x === null ? "—" : percent(x.fidelity),
           verdict,

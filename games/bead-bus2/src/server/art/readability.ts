@@ -1,0 +1,88 @@
+// 画作可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 主题
+// `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。只记录、不拦截；概率只进报告。
+import { z } from "@erp4/sdk";
+
+/** 平台的图文匹配子 Job 类型（ADR-0019 §16）。 */
+export const IMAGES_MATCH = "images.match";
+
+/** 可读性子 Job 的调用键：`readability_1` …（与候选同序号）。 */
+export const readabilityKey = (candidate: number): string => `readability_${candidate}`;
+
+/** 标签前缀（RS-16：像素画前缀比照片前缀认得准）。 */
+export const LABEL_PREFIX = "pixel art of ";
+
+/** 23 条通用干扰题材（RS-16 §7 实测用的同一份）：常见物件与场景，各套同一前缀。 */
+export const DISTRACTORS = [
+  "a red apple",
+  "a coffee mug",
+  "an umbrella",
+  "a bicycle",
+  "a car",
+  "a cat",
+  "a dog",
+  "a bird",
+  "a fish",
+  "a house",
+  "a castle",
+  "a mountain landscape",
+  "a beach",
+  "a city skyline",
+  "a forest",
+  "a flower",
+  "a sailboat",
+  "an airplane",
+  "a train",
+  "a bridge",
+  "a tree",
+  "a cake",
+  "a teddy bear",
+] as const;
+
+/** 4 个字母以上的实词（小写、去掉词尾 s），用来判断干扰项是否撞上主题。 */
+const contentWords = (text: string): Set<string> =>
+  new Set((text.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.replace(/s$/, "")));
+
+/**
+ * 标签：第一条是真题材，其后是与主题描述没有共同实词的干扰项（保证不重复、不撞主题）。主题描述只能是可打印 ASCII，
+ * 由主题校验保证；这里再查一次，不合法是本游戏的缺陷。
+ */
+export function readabilityLabels(subjectEn: string): string[] {
+  const subject = subjectEn.trim();
+  if (!/^[\x20-\x7e]+$/.test(subject)) throw new Error(`theme subject_en is not printable ASCII: ${subjectEn}`);
+  const words = contentWords(subject);
+  const distractors = DISTRACTORS.filter((d) => ![...contentWords(d)].some((w) => words.has(w)));
+  return [`${LABEL_PREFIX}${subject}`, ...distractors.map((d) => `${LABEL_PREFIX}${d}`)];
+}
+
+/** `images.match` 的结果（ADR-0019 §16）：本游戏严格读取，形状不对是平台违约。 */
+export const MatchResult = z.strictObject({ model: z.string(), probabilities: z.array(z.number()) });
+
+/** 一张候选的可读性读数：真题材的名次与概率、标签条数、模型。 */
+export interface Readability {
+  readonly rank: number;
+  readonly probability: number;
+  readonly labels: number;
+  readonly model: string;
+}
+
+/** 名次 = 1 + 概率高于真题材（第一条）的标签数；名次 1 即「认得出」。 */
+export function readingOf(result: z.output<typeof MatchResult>, labels: number): Readability {
+  if (result.probabilities.length !== labels)
+    throw new Error(`images.match returned ${result.probabilities.length} probabilities for ${labels} labels`);
+  const truth = result.probabilities[0] as number;
+  return {
+    rank: 1 + result.probabilities.filter((p) => p > truth).length,
+    probability: truth,
+    labels,
+    model: result.model,
+  };
+}
+
+export const isReadable = (r: Readability): boolean => r.rank === 1;
+
+/** 属性 `readable` 的取值。 */
+export const READABLE_VALUES = [
+  { value: "READABLE", title: "认得出" },
+  { value: "DOUBTFUL", title: "存疑" },
+] as const;
+export const readableValue = (r: Readability) => (isReadable(r) ? "READABLE" : "DOUBTFUL");

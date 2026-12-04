@@ -1,6 +1,6 @@
 // 提示词策略的合同（B2-0005 §3.3）：策略输入、扩写请求（平台 `texts.generate` 的参数，游戏只按类型名提交子 Job，所以
 // 这里自己写一份形状）、校验与拼装的结果。
-import type { ArtSize, Composition } from "../sizes.ts";
+import type { PromptInput } from "./input.ts";
 import type { ScenePlan } from "./plan.ts";
 
 /** 已登记的策略名（`prompt_strategy` 参数的枚举；预留的 `pixel_model` 等未登记就不能选）。 */
@@ -11,23 +11,6 @@ export const PROMPT_STRATEGY_TITLES = {
   llm_art_director: "美术指导两步",
   llm_layered_contrast: "一步扩写",
 } as const satisfies Readonly<Record<PromptStrategyName, string>>;
-
-/** 调色板的一色，英文名进提示词（与 `PALETTE` 键一一对应）。 */
-export interface PromptColor {
-  readonly name: string;
-  readonly hex: string;
-}
-
-/** 策略输入：由主题、预设、P 与调色板算出的纯数据（编排步骤 `plan_input` 的检查点）。 */
-export interface PromptInput {
-  readonly theme: { readonly title: string; readonly subject_en: string; readonly style_hint: string | null };
-  readonly size: ArtSize;
-  /** 17×18 单主体留空，其余铺满。 */
-  readonly composition: Composition;
-  /** P：该预设颜色区间的上限（R43）。 */
-  readonly colors: number;
-  readonly palette: readonly PromptColor[];
-}
 
 /** `texts.generate` 的参数（ADR-0019 §9）里本游戏用到的部分。 */
 export interface TextsGenerateRequest {

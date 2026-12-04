@@ -4,6 +4,8 @@
 // （并说明反例错在哪），只差构思：
 //   llm_layered_contrast  一步：直接出计划；
 //   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划。默认。
+
+import type { PromptInput } from "./input.ts";
 import {
   ACCENT_COUNTS,
   layersOf,
@@ -13,7 +15,7 @@ import {
   planSchema,
   type ScenePlan,
 } from "./plan.ts";
-import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./types.ts";
+import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.ts";
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */

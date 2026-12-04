@@ -1,5 +1,5 @@
 // 测试辅助：经 `runJob` 跑游戏的叶子与编排 Job（与引擎同形：参数解析两次、检查点纯 JSON 等，ADR-0027 §7）。画作与主题
-// 的 Job 提交的是平台类型子 Job（`images.generate`、`texts.generate`）：按调用键给结果，由替身回答。
+// 的 Job 提交的是平台类型子 Job（`images.generate`、`images.match`、`texts.generate`）：按调用键给结果，由替身回答。
 import type { AttributeValues, ChildOutcome, Evidence, InputItem } from "@erp4/sdk";
 import { type ChildCall, type RunJobOptions, runProduction, type StubOutcome } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../../module.ts";
@@ -62,7 +62,7 @@ export async function runOrchestrated(
   const stub = platformStub(children ?? {});
   const run = await runProduction(beadBus2Game, job.type, withRefs(rawParams, options.inputs), {
     ...rest,
-    stubs: { "images.generate": stub, "texts.generate": stub },
+    stubs: { "images.generate": stub, "images.match": stub, "texts.generate": stub },
   });
   return { output: run.output, steps: run.steps, submitted: run.submitted };
 }

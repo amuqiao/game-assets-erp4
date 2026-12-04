@@ -3,10 +3,12 @@
 import type { ThemeFields } from "../../theme.ts";
 import type { ArtSize } from "../sizes.ts";
 import { llmArtDirectorStrategy, llmLayeredContrastStrategy } from "./expand.ts";
+import type { PromptInput } from "./input.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
-import type { PromptInput, PromptStrategy, PromptStrategyName } from "./types.ts";
+import type { PromptStrategy, PromptStrategyName } from "./types.ts";
 
 export * from "./expand.ts";
+export * from "./input.ts";
 export * from "./palette-names.ts";
 export * from "./plan.ts";
 export * from "./types.ts";

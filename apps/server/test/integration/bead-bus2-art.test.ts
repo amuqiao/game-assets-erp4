@@ -234,6 +234,18 @@ describe("theme → artwork", () => {
     expect(item.attributes).not.toHaveProperty("text_model");
     expect(item.attributes).not.toHaveProperty("image_model");
   });
+
+  test("with readability on, each admitted candidate is matched by images.match and the artwork records it", async () => {
+    const done = await run("bead_bus2.art_generate", { theme, size: "s17x18", candidates: 1, readability: true });
+    expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+    const matches = await query<{ call_key: string; state: string; model: string }>(
+      "SELECT call_key, state, result->>'model' AS model FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.match'",
+      [done.id],
+    );
+    expect(matches).toEqual([{ call_key: "readability_1", state: "SUCCEEDED", model: "fake-match" }]);
+    const item = (await call("GET", `/items/${done.result.items[0].item_id}`)).body;
+    expect(["READABLE", "DOUBTFUL"]).toContain(item.attributes.readable);
+  });
 });
 
 test("an image that does not fit the size fails the root, not retryable, saying which condition failed", async () => {

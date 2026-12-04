@@ -1,0 +1,19 @@
+// 策略输入（B2-0005 §3.3）：由主题、预设、P 与调色板算出的纯数据；扩写计划的 schema 与策略合同都依赖它，单独成文件以免互相引用。
+import type { ArtSize, Composition } from "../sizes.ts";
+
+/** 调色板的一色，英文名进提示词（与 `PALETTE` 键一一对应）。 */
+export interface PromptColor {
+  readonly name: string;
+  readonly hex: string;
+}
+
+/** 策略输入：由主题、预设、P 与调色板算出的纯数据（编排步骤 `plan_input` 的检查点）。 */
+export interface PromptInput {
+  readonly theme: { readonly title: string; readonly subject_en: string; readonly style_hint: string | null };
+  readonly size: ArtSize;
+  /** 17×18 单主体留空，其余铺满。 */
+  readonly composition: Composition;
+  /** P：该预设颜色区间的上限（R43）。 */
+  readonly colors: number;
+  readonly palette: readonly PromptColor[];
+}

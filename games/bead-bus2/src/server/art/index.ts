@@ -8,6 +8,7 @@ export * from "./jobs.ts";
 export * from "./merge.ts";
 export * from "./pipeline.ts";
 export * from "./prompt/index.ts";
+export * from "./readability.ts";
 export * from "./report.ts";
 export * from "./sizes.ts";
 export * from "./texture.ts";
