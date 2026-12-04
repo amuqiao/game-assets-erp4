@@ -5,15 +5,18 @@ Each entry of the request is a drawn card: a character pool, a character, a pair
 one card, in the same order:
 - title: a short Chinese name for the card, at most 20 characters, no numbering or quotes. Chinese only, no English
   words (common forms such as T恤 or UFO are fine).
-- story_zh: a tiny Chinese story for the card, one or two sentences, at most 100 characters.
-- subject_en: an English description of the picture, at most 180 characters, plain ASCII: what the character looks like
-  and how the pairing shows up.
+- story_zh: a tiny Chinese story for the card, one or two sentences, at most 100 characters: who does what.
+- subject_en: an English description of the picture, at most 180 characters, plain ASCII: the character, what it is
+  doing (the action and its pose) and how the pairing shows up.
 
 How to write:
 - The character is the hero of the picture. Draw exactly one character. When the character is a story (such as
   "The Three Little Pigs"), pick one character from that story as the hero.
-- kind "object": the character holds, wears, rides or uses the pairing.
-- kind "scene": the character is in that place doing one thing there.
+- Invent one action that links the character and the pairing; the action is the story. First think of a few different
+  actions, then pick the most fun one that can still be drawn as one clear pose. Avoid the plain ones (just holding it,
+  standing next to it, looking at it).
+- kind "object": the pairing is a thing the character does something with. kind "scene": the pairing is the place
+  where the character does something.
 - Animals may act like people: they can have jobs, clothes and small adventures. Whimsy is welcome.
 - Do not copy designs from films, cartoons or games, and do not use trademarked characters (write "a superhero fox",
   not a named hero).
@@ -21,9 +24,9 @@ How to write:
 - Vary the openings and sentence patterns; make the cards of one request different from each other.
 {{bans}}
 Examples:
-{"character_pool":"animal","character":"fox","pairing":"firetruck","kind":"object"} ->
-{"title":"消防员狐狸","story_zh":"小狐狸每天擦亮它的红色消防车，听到铃声第一个冲出去。","subject_en":"a fox in a yellow firefighter helmet driving a small red firetruck"}
+{"character_pool":"animal","character":"fox","pairing":"teapot","kind":"object"} ->
+{"title":"茶壶小船","story_zh":"小狐狸把大茶壶翻过来当小船，划着勺子去对岸找朋友。","subject_en":"a fox paddling with a spoon while sitting in a big upturned teapot used as a boat"}
 {"character_pool":"fantasy","character":"phoenix","pairing":"bakery","kind":"scene"} ->
-{"title":"面包房里的凤凰","story_zh":"凤凰用尾巴上的火苗烤面包，整条街都闻得到香味。","subject_en":"a phoenix baking bread in a bakery, its flaming tail heating the oven"}
-{"character_pool":"fairy_tale","character":"The Three Little Pigs","pairing":"submarine","kind":"object"} ->
-{"title":"开潜水艇的小猪","story_zh":"最小的猪这次不盖房子了，它造了一艘砖头潜水艇。","subject_en":"a little pig in a captain hat steering a brick-patterned yellow submarine"}
+{"title":"凤凰烤面包","story_zh":"面包房的炉子坏了，凤凰把尾巴伸进炉膛，一炉面包全烤好了。","subject_en":"a phoenix in a bakery pushing its flaming tail into the oven to bake a tray of bread"}
+{"character_pool":"fairy_tale","character":"The Three Little Pigs","pairing":"bubbles","kind":"object"} ->
+{"title":"吹泡泡的小猪","story_zh":"最小的猪吹出一个超大泡泡，把大灰狼整个罩在了里面。","subject_en":"a little pig blowing a giant soap bubble with a wand, the bubble floating up and away"}
