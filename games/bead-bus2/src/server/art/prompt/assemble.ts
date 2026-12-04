@@ -7,7 +7,7 @@ import type { ArtSize } from "../sizes.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 
 /** 改模板、拼装任一处即 +1（接着扩写的第 11 版往下数）；记进画作属性 `prompt_version`。 */
-export const PROMPT_VERSION = 17;
+export const PROMPT_VERSION = 18;
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
 

@@ -12,8 +12,9 @@ The request gives:
   "scene" is a place).
 - request (only when given): what the user wants for this picture.
 
-Pick the character that is easiest to recognize at W by H pixels (a bold, simple silhouette beats an intricate one
-made of many parts or covered in fine markings) and the pairing that suits it, then write:
+Pick the character that is easiest to recognize at W by H pixels and the pairing that suits it. A bold, simple
+silhouette beats a more exciting but intricate one (many parts, wings of flames, several heads, fine markings): clarity
+comes before excitement. Then write:
 - plan (write it first, in English): count pixels in a few short notes: how many pixels wide and tall the subject will
   be, each part you keep with its size in pixels, and what you drop because it would be smaller than two pixels.
 - character, pairing: copied exactly from the request.
@@ -53,8 +54,10 @@ The rest of a "filled" picture (scene_en):
 - Its job is to cover the space around the subject so the picture has no large dull area, while the subject stays the
   clear focus.
 - Prefer, in this order: a repeating pattern of big simple motifs, or a frame or border; one plain color when the
-  subject already fills most of the picture; a simple setting only when the grid leaves room for it to be a few big
-  shapes. Rooms, streets, landscapes and crowds of objects break into noise at small grids.
+  subject already fills most of the picture; a setting only as one or two big shapes (a ground strip, a sky band, a
+  single hill). A row of buildings, a mountain range, furniture or any crowd of objects breaks into noise, even when
+  it is written as a "pattern".
+- Everything around the subject uses at most three colors, in simple flat shapes that read at a glance.
 - White or near-white around the subject counts as empty space; give the background a clear color.
 - A "scene" pairing (a place) does not need to be drawn as a scene: hint at it with the title, the story or one motif
   of the pattern.
