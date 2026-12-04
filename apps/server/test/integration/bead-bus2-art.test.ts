@@ -179,7 +179,7 @@ describe("theme → artwork", () => {
           size: "s17x18",
           source_kind: "generated",
           prompt_strategy: "llm_art_director",
-          prompt_version: 4,
+          prompt_version: expect.any(Number),
           // The models the platform children actually called (the game's text and image settings).
           text_model: "fake-schema",
           image_model: "fake-multi",

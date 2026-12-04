@@ -1,7 +1,7 @@
 // 测试辅助：按策略输入造一份合格的扩写计划（每层取下限个物体、按层轮流分配前 P 种调色板色、不用点缀色、每个物体一句
-// 画法、两条点缀），以及
+// 画法、至多两条点缀且不超过该尺寸的条数上限），以及
 // `texts.generate` 子 Job 的成功结果。
-import { layersOf, OBJECT_COUNTS, type PromptInput, type ScenePlan } from "../../../src/server/index.ts";
+import { ACCENT_COUNTS, layersOf, OBJECT_COUNTS, type PromptInput, type ScenePlan } from "../../../src/server/index.ts";
 
 const ROLES = ["main", "shade", "outline", "highlight"] as const;
 
@@ -33,7 +33,7 @@ export function validPlan(input: PromptInput): ScenePlan {
       }),
     ),
     color_plan: colorPlan,
-    accents: ["lit windows in the tower", "two red buoys"],
+    accents: ["lit windows in the tower", "two red buoys"].slice(0, ACCENT_COUNTS[input.size.key][1]),
     scene_prompt: "A tall lighthouse stands in front of rolling hills under a wide evening sky.",
   };
   return plan;

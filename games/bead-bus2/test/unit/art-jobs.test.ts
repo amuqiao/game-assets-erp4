@@ -198,7 +198,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       kind: "LIST",
       entries: [
         expect.stringMatching(/^画面：保真分 [\d.]+%，边界密度 [\d.]+%，平均色块 [\d.]+ 珠/),
-        "提示词：一步扩写 · 第 4 版；扩写模型：fake-schema；生图模型：fake-flat",
+        `提示词：一步扩写 · 第 ${EXPAND_VERSION} 版；扩写模型：fake-schema；生图模型：fake-flat`,
       ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });

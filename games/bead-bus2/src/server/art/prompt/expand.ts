@@ -1,15 +1,23 @@
 // 提示词策略（B2-0005 §3.3、§3.4，RS-15）：文本模型把主题扩写成分层场景计划——每层物体带自由文字的画法 `look`、顶层
-// 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举）；校验 V1–V5、V7，再由本游戏代码确定性地拼成最终生图提示词。
+// 按尺寸 0–1 到 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举）；校验 V1–V5、V7，再由本游戏代码确定性地拼成最终生图提示词。
 // 硬约束（颜色数、块大小、禁画项）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，system prompt 都附正例 + 反例
 // （并说明反例错在哪），只差构思：
 //   llm_layered_contrast  一步：直接出计划；
 //   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划。默认。
-import { layersOf, OBJECT_COUNTS, planJsonSchema, plannedColors, planSchema, type ScenePlan } from "./plan.ts";
+import {
+  ACCENT_COUNTS,
+  layersOf,
+  OBJECT_COUNTS,
+  planJsonSchema,
+  plannedColors,
+  planSchema,
+  type ScenePlan,
+} from "./plan.ts";
 import type { PromptBuild, PromptInput, PromptStrategy, TextsGenerateRequest } from "./types.ts";
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 4;
+export const EXPAND_VERSION = 5;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -31,12 +39,15 @@ Rules:
   Spread them across layers: SCENE pictures use every layer; give the background at least two colors.
 - Build depth: a few LARGE objects that overlap, so that nearer shapes cut into the bands and objects behind
   them. Respect the object count ranges.
+- Readability first: a viewer must recognize the theme at this grid size. The theme's main subject is one
+  large or huge object with a bold, distinctive silhouette; everything else stays simple and supports it.
+  The fewer beads the grid has, the fewer and bigger the shapes.
 - Keep it short: object names at most 4 words; "look" at most 90 characters; each accent at most 60.
 - "look" (every object): in your own words, how this object's surface is drawn in beads, specific to it.
   Large areas carry a pattern made of 2-3 related colors in clumps of at least 2x2 beads (rows, stripes,
   tiles, bricks, waves, leaf clusters, cloud puffs, whatever fits the object). Small or distant objects may
   be plain with a darker same-hue outline.
-- "accents": 0-4 short phrases for small details placed on purpose, each a cluster of a few beads in a color
+- "accents": short phrases (respect the accents count range) for small details placed on purpose, each a cluster of a few beads in a color
   that pops against what surrounds it (lit windows, a flag, buoys, stars, flowers, a lantern).
 - Avoid single isolated beads, dithering, gradients, soft shading, reflections and thin one-bead lines.
 - SCENE: fill the whole canvas edge to edge, no empty margin, no border, no frame.
@@ -100,11 +111,14 @@ const BRIEF_SYSTEM = `You are the art director for a picture that an image model
 art on a small grid (from 17x18 up to 38x52 beads, each bead one flat color from a fixed palette).
 Given a theme, a grid size, a composition, an exact color count P and the palette, write the art direction
 as plain English prose, 120-220 words, no lists of hex codes, no JSON:
-1. Depth: the 3-4 bands or layers from back to front, and which nearer shapes cut into the ones behind.
+1. Depth: the bands or layers from back to front (fewer on small grids), and which nearer shapes cut into the ones behind.
 2. Surfaces: for each large area, the pattern it carries, made of 2-3 related palette colors in clumps of at
    least 2x2 beads (never one big plain color, never single-bead speckles or dithering).
-3. Accents: 2-4 small clusters placed on purpose, where they sit and why they pop.
+3. Accents: at most the accents count from the request, small clusters placed on purpose, where they sit
+   and why they pop.
 4. Colors: how the P colors split across the layers (palette names only).
+5. Readability: the theme's main subject as one large shape with a bold silhouette that reads at this grid
+   size; the smaller the grid, the fewer and bigger the shapes.
 Never include faces, eyes, people, animals with faces, text, letters, numbers, logos or brands.`;
 
 export const CONTRAST_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
@@ -117,7 +131,7 @@ const blocksOf = (input: PromptInput) =>
     ? { width: 9, height: 9 }
     : { width: Math.ceil(input.size.width / 2), height: Math.ceil(input.size.height / 2) };
 
-/** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、调色板；两步策略附构思原文，修正轮再附上一轮的原因。 */
+/** user 消息（JSON）：主题、格数与块数、构图、P、每层物体数、点缀条数、调色板；两步策略附构思原文，修正轮再附上一轮的原因。 */
 export function userMessage(input: PromptInput, repair: readonly string[] | null, brief: string | null = null): string {
   const blocks = blocksOf(input);
   return JSON.stringify({
@@ -126,6 +140,7 @@ export function userMessage(input: PromptInput, repair: readonly string[] | null
     composition: input.composition,
     colors: input.colors,
     objects: OBJECT_COUNTS[input.size.key],
+    accents: ACCENT_COUNTS[input.size.key],
     palette: input.palette,
     ...(brief === null ? {} : { art_direction: brief }),
     ...(repair === null ? {} : { repair }),
@@ -146,6 +161,7 @@ function frame(input: PromptInput): string {
   return [
     `Pixel-art style flat scene for a ${width}x${height} bead grid, filling the entire canvas edge to edge,`,
     `drawn in large blocks (about ${blocks.width}x${blocks.height} blocks across the whole canvas), no empty space, no border.`,
+    `The main subject is one large shape with a bold, distinctive silhouette that reads at a glance at ${width}x${height} beads.`,
   ].join("\n");
 }
 

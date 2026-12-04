@@ -146,21 +146,22 @@ type PromptBuild =
   "composition": "SCENE",
   "colors": 20,
   "objects": { "background": [3, 4], "midground": [2, 3], "foreground": [1, 3] },
+  "accents": [0, 4],
   "palette": [{ "name": "black", "hex": "#1c1c22" }, { "name": "charcoal", "hex": "#4a4a55" }, "…共 25 色"]
 }
 ```
 
 调色板英文名（与 `PALETTE` 键一一对应）：black、charcoal、gray、white、cream、peach、tan、brown、dark brown、red、maroon、pink、light pink、orange、yellow、yellow green、green、dark green、teal、sky blue、blue、navy、purple、lavender、rust。
 
-每层物体数（暂定，铺满按「物体少而大」，随尺寸略增；待讨论 Q5-4）：
+每层物体数与点缀条数（细节预算，铺满按「物体少而大」，随尺寸略增；待讨论 Q5-4）。RS-16 实测小格先糊掉的是靠许多小物件拼出来的画面、点缀在小格里先成噪点，所以 24×28、30×32 收紧到「一个主体 + 简单背景」（用户 2026-12-04 采纳 RS-16 方案 D）：
 
-| 预设 | P | 背景 | 中景 | 前景 | 合计 |
-| --- | --- | --- | --- | --- | --- |
-| 17×18（SUBJECT） | 4 | 0 | 0 | 1 个主体（2–4 个部件） | 1 |
-| 24×28 | 16 | 2–3 | 1–2 | 1–2 | 4–7 |
-| 30×32 | 16 | 2–3 | 1–3 | 1–2 | 4–8 |
-| 38×42 | 18 | 2–4 | 2–3 | 1–3 | 5–10 |
-| 38×52 | 20 | 3–4 | 2–3 | 1–3 | 6–10 |
+| 预设 | P | 背景 | 中景 | 前景 | 合计 | 点缀 `accents` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 17×18（SUBJECT） | 4 | 0 | 0 | 1 个主体（2–4 个部件） | 1 | 0–1 |
+| 24×28 | 16 | 1–2 | 1 | 1 | 3–4 | 0–1 |
+| 30×32 | 16 | 1–2 | 1–2 | 1–2 | 3–6 | 0–2 |
+| 38×42 | 18 | 2–4 | 2–3 | 1–3 | 5–10 | 0–3 |
+| 38×52 | 20 | 3–4 | 2–3 | 1–3 | 6–10 | 0–4 |
 
 扩写请求（`texts.generate` 参数）：`messages` = system（§3.4.2）+ user（上面的 JSON；`llm_art_director` 再附 `art_direction` 构思原文，修正轮再附 `repair` 原因列表）；`output = { kind: "JSON", name: "bead_scene_plan", schema }`（§3.4.3）；`reasoning_effort: low`；不传 `temperature` / `top_p`；`max_output_tokens` 6 000（RS-15 实测一次输出含推理约 0.8–1.6k token）。扩写模型取游戏的扩写设置（ADR-0019 §11），提交时冻结在根上。
 
@@ -170,7 +171,7 @@ type PromptBuild =
 
 | 段 | 内容 | `llm_layered_contrast` | `llm_art_director` |
 | --- | --- | --- | --- |
-| 规则 | 恰好 P 色、只用调色板名；少而大的物体互相遮挡，近处形状切进后面的色带；每个物体写 `look`（自己的话描述表面怎么用珠子画：大面是 2–3 个同族色成簇的图案，至少 2×2 珠；小或远的物体可平涂加同色系深色描边）；`accents` 0–4 条刻意放的小簇点缀；不要单珠、抖动、渐变、软阴影、反光、单珠细线；长度（物体名 ≤ 4 词、`look` ≤ 90 字符、点缀 ≤ 60）；不画脸、眼、人、文字、数字、标志；`scene_prompt` ≤ 700 字符、不写 hex 与颜色数；修正轮只改被指出的问题 | 有 | 有，另加一条「按 `art_direction` 的层次、图案与点缀出计划」 |
+| 规则 | 恰好 P 色、只用调色板名；少而大的物体互相遮挡，近处形状切进后面的色带；每个物体写 `look`（自己的话描述表面怎么用珠子画：大面是 2–3 个同族色成簇的图案，至少 2×2 珠；小或远的物体可平涂加同色系深色描边）；可读优先（题材的主体是一个大而轮廓鲜明的物体，格子越少形状越少越大，RS-16）；`accents` 按 user 消息的条数区间写刻意放的小簇点缀；不要单珠、抖动、渐变、软阴影、反光、单珠细线；长度（物体名 ≤ 4 词、`look` ≤ 90 字符、点缀 ≤ 60）；不画脸、眼、人、文字、数字、标志；`scene_prompt` ≤ 700 字符、不写 hex 与颜色数；修正轮只改被指出的问题 | 有 | 有，另加一条「按 `art_direction` 的层次、图案与点缀出计划」 |
 | 正例 | 两个 38×52 场景（风车花田、雪山小屋，避开常用主题免得照抄）的 `layers`、`accents`、`scene_prompt` | 有 | 有 |
 | 反例 | 同一题材「太平」（每块一个纯色、无遮挡、无点缀）与「太碎」（散点、单珠细线），各附错在哪 | 有 | 有（用户 2026-12-04：「美术指导也加上反例」） |
 
@@ -244,6 +245,7 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 
 ```text
 {frame}                  ← 构图：格数、块数（铺满取格数一半；单主体 9×9、品红纯色背景、四周留边）、铺满无边框
+The main subject is one large shape with a bold, distinctive silhouette that reads at a glance at {W}x{H} beads.   ← 只有铺满场景写（RS-16）
 Scene: {scene_prompt}
 Layers, back to front: background: {name} ({position}, {size}, overlapping {overlaps}: {look}), …; midground: …; foreground: ….
 Accents, small clusters placed on purpose: {accent}; ….          ← 没有点缀时整行不写
@@ -482,6 +484,6 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | # | 问题 | 推荐 | 依据 |
 | --- | --- | --- | --- |
 | Q5-3 | 铺满尺寸「模型画成单主体留白」的判据（四边主导色占边缘 ≥ 90% 且为品红或近白） | 采用（暂定） | 区分场景背景与抠像背景 |
-| Q5-4 | 每层物体数表（§3.4.1）与 V4 点缀上限 | 按暂定值先跑第一轮，用 RS-05 读数再调 | 尚未实测 |
+| Q5-4 | 每层物体数与点缀条数表（§3.4.1）与 V4 点缀上限 | 按暂定值先跑第一轮，用 RS-05 读数再调；第 5 版按 RS-16 收紧小格 | 第 5 版尚未实测（下次付费生图时与第 4 版对照 24×28、30×32 的可读性） |
 | Q5-5 | 调优预算 | 一次授权前 3 轮合计 ≤ 0.6 USD，每轮报告实花（生图取 `cost`，扩写按 `usage` × 参考价手算） | 一轮约 0.15 USD |
 | Q5-6 | §2 估算车数列按现颜色区间重估 | 用现行默认策略的画作重估 | 车数列按旧估算 |

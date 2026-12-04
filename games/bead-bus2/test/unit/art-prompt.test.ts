@@ -6,6 +6,7 @@ import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
 import {
+  ACCENT_COUNTS,
   ART_SIZES,
   accentLimit,
   artSizeByKey,
@@ -14,6 +15,7 @@ import {
   FINAL_PROMPT_MAX,
   LAYERS,
   LOOK_MAX,
+  OBJECT_COUNTS,
   PALETTE_NAMES,
   PROMPT_PALETTE,
   PROMPT_STRATEGIES,
@@ -233,7 +235,7 @@ describe("assembly", () => {
       expect(prompt).toContain(`Scene: ${plan.scene_prompt}`);
       for (const o of Object.values(plan.layers).flatMap((objects) => objects ?? []))
         expect(prompt).toContain(`${o.name} (${o.position}, ${o.size}: ${o.look})`);
-      expect(prompt).toContain("Accents, small clusters placed on purpose: lit windows in the tower; two red buoys.");
+      expect(prompt).toContain(`Accents, small clusters placed on purpose: ${plan.accents.join("; ")}.`);
       for (const c of plan.color_plan)
         expect(prompt).toContain(`${c.color} ${PROMPT_PALETTE.find((p) => p.name === c.color)?.hex}`);
       expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading, no text, no faces or eyes\.$/);
@@ -241,6 +243,21 @@ describe("assembly", () => {
       expect(director.build(input, plan)).toEqual({ ok: true, prompt, plan });
     },
   );
+
+  test("detail budget (RS-16): the accents cap follows the size, never above the largest size's; scenes ask for one main subject readable at the grid size", () => {
+    for (const size of ART_SIZES) {
+      const input = inputOf(size.key);
+      const [, max] = ACCENT_COUNTS[size.key];
+      expect(max).toBeLessThanOrEqual(ACCENT_COUNTS.s38x52[1]);
+      const plan = validPlan(input);
+      const over = { ...plan, accents: Array.from({ length: max + 1 }, (_, i) => `accent ${i}`) };
+      expect(reasonsOf(input, over)).toEqual([expect.stringMatching(/^结构不合：accents/)]);
+      const prompt = assemble(input, plan);
+      if (size.composition === "SCENE")
+        expect(prompt).toContain(`reads at a glance at ${size.width}x${size.height} beads`);
+      else expect(prompt).not.toContain("reads at a glance");
+    }
+  });
 
   test("a single subject keeps the magenta background and says the colors are the subject's", () => {
     const prompt = assemble(S17, validPlan(S17));
@@ -303,7 +320,8 @@ describe("expansion request", () => {
       grid: { width: 38, height: 52, blocks: "19x26" },
       composition: "SCENE",
       colors: 20,
-      objects: { background: [3, 4], midground: [2, 3], foreground: [1, 3] },
+      objects: OBJECT_COUNTS.s38x52,
+      accents: ACCENT_COUNTS.s38x52,
       palette: PROMPT_PALETTE,
     });
     expect(userOf(contrast.expansion(S17, null, null))).toMatchObject({
@@ -369,7 +387,9 @@ describe("art_generate (one step: llm_layered_contrast)", () => {
     });
     // 扩写：计划拆成表（一个物体一行），原样 JSON 收在下一层。
     const expansion = step("② 扩写");
-    expect(expansion.summary).toMatch(/^1 轮合格；\d+ 个物体、2 处点缀；fake-schema$/);
+    expect(expansion.summary).toMatch(
+      new RegExp(`^1 轮合格；\\d+ 个物体、${S17_PLAN.accents.length} 处点缀；fake-schema$`),
+    );
     const objects = LAYERS.reduce((n, layer) => n + (S17_PLAN.layers[layer]?.length ?? 0), 0);
     expect(expansion.blocks).toEqual(
       expect.arrayContaining([

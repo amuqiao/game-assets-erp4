@@ -25,11 +25,14 @@ export const OBJECT_SIZES = ["huge", "large", "medium"] as const;
 
 type Range = readonly [number, number];
 
-/** 每层物体数（暂定，B2-0005 §3.4.1）：铺满按「物体少而大」，随尺寸略增；17×18 只有一个前景主体。 */
+/**
+ * 每层物体数（细节预算，B2-0005 §3.4.1）：铺满按「物体少而大」，随尺寸略增；17×18 只有一个前景主体。RS-16 实测小格先糊掉
+ * 的是靠许多小物件拼出来的画面，所以 24×28、30×32 收紧到「一个主体 + 简单背景」。
+ */
 export const OBJECT_COUNTS: Readonly<Record<SizeKey, Partial<Record<Layer, Range>>>> = {
   s17x18: { foreground: [1, 1] },
-  s24x28: { background: [2, 3], midground: [1, 2], foreground: [1, 2] },
-  s30x32: { background: [2, 3], midground: [1, 3], foreground: [1, 2] },
+  s24x28: { background: [1, 2], midground: [1, 1], foreground: [1, 1] },
+  s30x32: { background: [1, 2], midground: [1, 2], foreground: [1, 2] },
   s38x42: { background: [2, 4], midground: [2, 3], foreground: [1, 3] },
   s38x52: { background: [3, 4], midground: [2, 3], foreground: [1, 3] },
 };
@@ -44,8 +47,14 @@ const OVERLAPS_MAX = 4;
 export const layersOf = (input: PromptInput): Layer[] =>
   LAYERS.filter((layer) => OBJECT_COUNTS[input.size.key][layer] !== undefined);
 
-/** `accents`（点缀，RS-15）的条数。 */
-export const ACCENTS_COUNT: Range = [0, 4];
+/** `accents`（点缀，RS-15）的条数随尺寸：点缀在小格里最先糊成噪点（RS-16）。 */
+export const ACCENT_COUNTS: Readonly<Record<SizeKey, Range>> = {
+  s17x18: [0, 1],
+  s24x28: [0, 1],
+  s30x32: [0, 2],
+  s38x42: [0, 3],
+  s38x52: [0, 4],
+};
 
 /** 本预设的计划 schema。 */
 export function planSchema(input: PromptInput) {
@@ -80,7 +89,7 @@ export function planSchema(input: PromptInput) {
       .min(input.colors)
       .max(input.colors),
     scene_prompt: z.string(),
-    accents: z.array(z.string()).min(ACCENTS_COUNT[0]).max(ACCENTS_COUNT[1]),
+    accents: z.array(z.string()).min(ACCENT_COUNTS[input.size.key][0]).max(ACCENT_COUNTS[input.size.key][1]),
   });
 }
 
