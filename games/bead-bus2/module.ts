@@ -88,7 +88,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_THEME_INVALID",
     status: null,
     title: "写的主题没有一条合格",
-    hint: "看详情：整批格式不对，或逐条原因（长度、中文里夹英文、英文描述用了非英文字符、同批重名）；重新提交即重新抽词与写主题",
+    hint: "看详情：整批格式不对，或逐条原因（长度、英文描述有非英文字符、同批重名）；重新提交即重新抽词与写主题",
     retryable: false,
   },
   {

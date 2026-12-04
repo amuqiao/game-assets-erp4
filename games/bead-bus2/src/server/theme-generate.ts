@@ -57,6 +57,7 @@ a small bead grid (from 17x18 up to 38x52 beads), so a theme must be a picture p
 
 For each entry of the request (a category, a kind and an inspiration word) write one theme, in the same order:
 - title: a short Chinese noun phrase naming the picture, at most ${THEME_TITLE_MAX} characters, no size, numbering or quotes.
+- title and subject_zh are written in Chinese only, no English words (common forms such as T恤 or UFO are fine).
 - subject_zh: one Chinese sentence describing the picture, at most ${THEME_ZH_MAX} characters.
 - subject_en: the same description in English, at most ${THEME_TEXT_MAX} characters, plain ASCII, same meaning as subject_zh.
 - kind "object": one object with its colors and one or two distinctive features; no background or setting.
@@ -99,9 +100,8 @@ export function themesRequest(draws: readonly ThemeDraw[], bans: readonly string
 }
 
 const THEME_REASONING = "low";
+/** 英文描述只用可打印 ASCII：生图后的可读性评审（本机英文 CLIP，平台 `images.match`）只收英文标签。 */
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
-const LATIN = /[A-Za-z]/;
-
 /** 同批被过滤掉的一条：序号（从 0 数）、模型写的名称与原因。 */
 export interface DroppedTheme {
   readonly index: number;
@@ -115,7 +115,7 @@ export interface KeptTheme {
   readonly theme: WrittenTheme;
 }
 
-/** 这一条的问题（空即合格）：长度、中文里不夹英文字母、英文只用可打印 ASCII。 */
+/** 这一条的问题（空即合格）：长度；英文描述只用英文字符。 */
 function entryProblems(t: WrittenTheme): string[] {
   const problems: string[] = [];
   if (t.title.length < 1 || t.title.length > THEME_TITLE_MAX)
@@ -124,14 +124,14 @@ function entryProblems(t: WrittenTheme): string[] {
     problems.push(`中文描述 ${t.subject_zh.length} 字，须 1–${THEME_ZH_MAX} 字`);
   if (t.subject_en.length < 1 || t.subject_en.length > THEME_TEXT_MAX)
     problems.push(`英文描述 ${t.subject_en.length} 个字符，须 1–${THEME_TEXT_MAX} 个`);
-  if (LATIN.test(t.title) || LATIN.test(t.subject_zh)) problems.push("中文名或中文描述里夹了英文字母");
-  if (!PRINTABLE_ASCII.test(t.subject_en)) problems.push("英文描述只能用英文字符");
+  if (t.subject_en.length > 0 && !PRINTABLE_ASCII.test(t.subject_en))
+    problems.push("英文描述只能用英文字符（可读性评审只认英文）");
   return problems;
 }
 
 /**
- * 校验模型写的主题：整批结构与条数不对即不可用（返回 null 与原因）；否则逐条检查，不合格的与跟前面留下的同名或同英文描述
- * （忽略大小写）的过滤掉，留下其余。
+ * 校验模型写的主题：整批结构与条数不对即不可用；否则逐条检查，长度不合、英文描述有非英文字符、与同批前面留下的同名（忽略
+ * 大小写）的过滤掉，留下其余。写法（名词短语、中文名只用中文、不写季节天气）只写进提示词，不在这里卡。
  */
 export function checkThemes(
   draws: readonly ThemeDraw[],
@@ -148,18 +148,19 @@ export function checkThemes(
   const kept: KeptTheme[] = [];
   const dropped: DroppedTheme[] = [];
   const titles = new Set<string>();
-  const subjects = new Set<string>();
   parsed.data.themes.forEach((raw, index) => {
-    const theme = { title: raw.title.trim(), subject_zh: raw.subject_zh.trim(), subject_en: raw.subject_en.trim() };
+    const theme = {
+      title: raw.title.trim(),
+      subject_zh: raw.subject_zh.trim(),
+      subject_en: raw.subject_en.trim(),
+    };
     const problems = entryProblems(theme);
     if (titles.has(theme.title.toLowerCase())) problems.push("名称与同批前面的重复");
-    if (subjects.has(theme.subject_en.toLowerCase())) problems.push("英文描述与同批前面的重复");
     if (problems.length > 0) {
       dropped.push({ index, title: theme.title, reasons: problems });
       return;
     }
     titles.add(theme.title.toLowerCase());
-    subjects.add(theme.subject_en.toLowerCase());
     kept.push({ index, theme });
   });
   return { ok: true, kept, dropped };

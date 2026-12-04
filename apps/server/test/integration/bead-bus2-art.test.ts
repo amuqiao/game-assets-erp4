@@ -34,24 +34,11 @@ function brokenPlan(made: Outcome): Outcome {
   return { ...made, text: JSON.stringify(plan) };
 }
 
-/** 写主题的回答：每条一个中文名与中英文描述。 */
-function themesOf(made: Outcome, entries: { word: string }[]): Outcome {
-  if (made.kind !== "COMPLETED") return made;
-  const themes = entries.map((e, i) => ({
-    title: `主题${i + 1}`,
-    subject_zh: `第${i + 1}幅画`,
-    subject_en: `a picture of ${e.word}`,
-  }));
-  return { ...made, text: JSON.stringify({ themes }) };
-}
-
 /** fake-schema, except for themes titled 「修一次」 (bad until repaired) and 「总不合格」 (always bad). */
 const script: Script = async (request, made) => {
   // 构思（TEXT）照常给；只有扩写（JSON）计数并按主题造坏。
   if (request.output.kind === "TEXT") return made();
   const user = JSON.parse(request.messages.find((m) => m.role === "user")?.content ?? "{}");
-  // 写主题：fake-schema 造的 `title-<hex>` 夹英文字母、过不了中文名校验，这里按条造中文名。
-  if (request.output.name === "bead_themes") return themesOf(made(), user.entries);
   const title = String(user.theme?.title);
   expansions.push({ title, repair: Array.isArray(user.repair) });
   if (unavailableOnce.delete(title)) return { kind: "UNAVAILABLE", cause: "SERVER", status: 503 };
@@ -154,7 +141,7 @@ test("the FAKE text provider: fake-schema expands", async () => {
   expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
 });
 
-test("themes_generate: one theme per drawn word, in one text child", async () => {
+test("themes_generate: fake-schema writes one theme per drawn word, in one text child", async () => {
   const done = await run("bead_bus2.themes_generate", { categories: ["toy"], count: 3, seed: 3 });
   expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
   const ids = (done.result.items as Json[]).map((i) => i.item_id as string);

@@ -107,17 +107,25 @@ describe("request and check", () => {
     });
   });
 
-  test("a bad entry is dropped with its reasons and the rest kept; a duplicate keeps the earlier one", () => {
+  test("too long, non-English English, or a repeated name is dropped; the writing style is not checked", () => {
     const [kite, dice] = good.themes as [(typeof good.themes)[0], (typeof good.themes)[0]];
-    const latin = checkThemes(DRAWS, { themes: [{ ...kite, title: "游乐 arcade" }, dice] });
-    expect(latin).toEqual({
-      ok: true,
-      kept: [{ index: 1, theme: dice }],
-      dropped: [{ index: 0, title: "游乐 arcade", reasons: ["中文名或中文描述里夹了英文字母"] }],
+    // 写法只在提示词里要求：中文名夹英文、两条英文描述相同都照留。
+    const loose = checkThemes(DRAWS, {
+      themes: [
+        { ...kite, title: "UFO 风筝" },
+        { ...dice, subject_en: kite.subject_en },
+      ],
     });
-    const long = checkThemes(DRAWS, { themes: [kite, { ...dice, title: "一".repeat(21), subject_en: "骰子" }] });
-    expect(long.ok && long.dropped).toEqual([
-      { index: 1, title: "一".repeat(21), reasons: ["名称 21 字，须 1–20 字", "英文描述只能用英文字符"] },
+    expect(loose).toMatchObject({ ok: true, dropped: [] });
+    const bad = checkThemes(DRAWS, {
+      themes: [kite, { ...dice, title: "一".repeat(21), subject_en: "a caf\u00e9 die" }],
+    });
+    expect(bad.ok && bad.dropped).toEqual([
+      {
+        index: 1,
+        title: "一".repeat(21),
+        reasons: ["名称 21 字，须 1–20 字", "英文描述只能用英文字符（可读性评审只认英文）"],
+      },
     ]);
     const twice = checkThemes(DRAWS, { themes: [kite, { ...dice, title: kite.title }] });
     expect(twice.ok && twice.kept.map((k) => k.index)).toEqual([0]);
@@ -138,15 +146,15 @@ const written = (call: ChildCall): ChildOutcome => ({
   result: textsResult(writtenThemesFor(call.params)),
 });
 
-/** 同 written，但第 `bad` 条（从 0 数）的中文名夹英文。 */
-const withLatin =
+/** 同 written，但第 `bad` 条（从 0 数）的名称超长。 */
+const withLongTitle =
   (bad: number) =>
   (call: ChildCall): ChildOutcome => {
     const out = writtenThemesFor(call.params);
     return {
       state: "SUCCEEDED",
       job_id: "job-t",
-      result: textsResult({ themes: out.themes.map((t, i) => (i === bad ? { ...t, title: `${t.title} arcade` } : t)) }),
+      result: textsResult({ themes: out.themes.map((t, i) => (i === bad ? { ...t, title: "长".repeat(21) } : t)) }),
     };
   };
 
@@ -207,7 +215,7 @@ describe("themes_generate", () => {
     const { output, submitted } = await runOrchestrated(
       themesGenerate,
       { ...DRAW_PARAMS, seed: 5 },
-      { children: withLatin(1) },
+      { children: withLongTitle(1) },
     );
     const draws = drawThemes(VOCAB.available, DRAW_PARAMS, 5) ?? [];
     expect(submitted).toHaveLength(1);
@@ -216,10 +224,10 @@ describe("themes_generate", () => {
 
   test("no entry passing, or an unusable output, fails as THEME_INVALID with the reasons", async () => {
     await expect(
-      runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: withLatin(0) }),
+      runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: withLongTitle(0) }),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_THEME_INVALID",
-      detail: expect.stringMatching(/^第 1 条（.+）：中文名或中文描述里夹了英文字母$/),
+      detail: expect.stringMatching(/^第 1 条（.+）：名称 21 字，须 1–20 字$/),
     });
     await expect(
       runOrchestrated(themesGenerate, { count: 1, seed: 1 }, { children: () => failed("TEXT_OUTPUT_INVALID") }),

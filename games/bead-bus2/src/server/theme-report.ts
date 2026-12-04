@@ -54,8 +54,8 @@ function conclusion(batch: ThemeBatch, draw: ThemeWord, theme: WrittenFields): R
           { key: "verdict", label: "判定" },
         ],
         rows: [
-          check("名称", `1–${THEME_TITLE_MAX} 字，不夹英文字母`, `${theme.title.length} 字`),
-          check("中文描述", `1–${THEME_ZH_MAX} 字，不夹英文字母`, `${theme.subject_zh.length} 字`),
+          check("名称", `1–${THEME_TITLE_MAX} 字，同批不重名`, `${theme.title.length} 字`),
+          check("中文描述", `1–${THEME_ZH_MAX} 字`, `${theme.subject_zh.length} 字`),
           check("英文描述", `1–${THEME_TEXT_MAX} 个英文字符`, `${theme.subject_en.length} 个`),
         ],
       },
