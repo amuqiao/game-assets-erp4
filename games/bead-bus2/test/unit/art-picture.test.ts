@@ -200,7 +200,9 @@ describe("final prompt", () => {
       expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [])).toBe(prompt);
       expect(firstColors(prompt)).toBe(size.colors.min);
       for (const c of PROMPT_PALETTE) expect(prompt).toContain(`${c.name} ${c.hex}`);
-      expect(prompt).toMatch(/no dithering, no single-pixel noise, no gradients, no soft shading\.$/);
+      expect(prompt).toMatch(
+        /no dithering, no single-pixel noise, no texture inside shapes, no gradients, no soft shading\.$/,
+      );
     },
   );
 

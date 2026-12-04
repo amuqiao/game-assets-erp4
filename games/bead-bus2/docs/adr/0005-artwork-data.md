@@ -144,19 +144,19 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 
 见 §1.3。校验原因的写法：结构不合 zod 写「结构不合：<路径>：<消息>」，长度写「名称 N 字，须 1–20 字」一类，英文描述非 ASCII 写「英文描述只能用英文字符（可读性评审只认英文）」；多条用换行连进 `detail`。
 
-#### 3.5 最终生图提示词（确定性拼装，英文，≤ 3 800 字符，第 14 版）
+#### 3.5 最终生图提示词（确定性拼装，英文，≤ 3 800 字符，第 17 版）
 
 程序只写事实与硬约束，内容全部来自写画面的输出（R61）：
 
 ```text
 {W}x{H} pixel art: the whole picture is a grid of exactly {W} columns by {H} rows of square pixels, each pixel one flat color.
-True low-resolution pixel art with big chunky pixels, not a detailed illustration in a pixel style.
+Draw it as a tiny {W}x{H} game sprite enlarged so each pixel is a big square block: every part is one flat color with no texture, pattern or shading inside it; not a detailed illustration in a pixel style.
 {透明留空：One subject alone, centered, on a fully transparent background with an empty margin around it: no background color, no shadow, no ground, no frame.
  铺满：The picture fills the whole canvas edge to edge: no empty, white or transparent area around it.}
 Use exactly {P} distinct colors {for the subject | in total}, all flat, chosen from this palette: {25 色英文名与 hex}.
 Subject: {subject_en}.
 Around the subject: {scene_en}.        ← 只在铺满且 scene_en 非空时
-no dithering, no single-pixel noise, no gradients, no soft shading{, no <禁令>}.
+no dithering, no single-pixel noise, no texture inside shapes, no gradients, no soft shading{, no <禁令>}.
 ```
 
 - 生图请求同时带 `background`：透明留空 `transparent`、铺满 `opaque`（R60、平台 ADR-0019 §1）。

@@ -7,7 +7,7 @@ import type { ArtSize } from "../sizes.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 
 /** 改模板、拼装任一处即 +1（接着扩写的第 11 版往下数）；记进画作属性 `prompt_version`。 */
-export const PROMPT_VERSION = 16;
+export const PROMPT_VERSION = 17;
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
 
@@ -42,13 +42,13 @@ export function assemblePrompt(
   // 颜色句在画面描述之前：描述是模型写的，可能含「3 colors」之类，不能抢先成为第一处「N colors」。
   return [
     `${width}x${height} pixel art: the whole picture is a grid of exactly ${width} columns by ${height} rows of square pixels, each pixel one flat color.`,
-    "True low-resolution pixel art with big chunky pixels, not a detailed illustration in a pixel style.",
+    `Draw it as a tiny ${width}x${height} game sprite enlarged so each pixel is a big square block: every part is one flat color with no texture, pattern or shading inside it; not a detailed illustration in a pixel style.`,
     transparent
       ? "One subject alone, centered, on a fully transparent background with an empty margin around it: no background color, no shadow, no ground, no frame."
       : "The picture fills the whole canvas edge to edge: no empty, white or transparent area around it.",
     `Use exactly ${colors} distinct colors ${transparent ? "for the subject" : "in total"}, all flat, chosen from this palette: ${palette}.`,
     `Subject: ${sentence(subjectEn)}.`,
     ...(sceneEn === null || transparent ? [] : [`Around the subject: ${sentence(sceneEn)}.`]),
-    `${["no dithering, no single-pixel noise, no gradients, no soft shading", ...bans.map((b) => `no ${b}`)].join(", ")}.`,
+    `${["no dithering, no single-pixel noise, no texture inside shapes, no gradients, no soft shading", ...bans.map((b) => `no ${b}`)].join(", ")}.`,
   ].join("\n");
 }
