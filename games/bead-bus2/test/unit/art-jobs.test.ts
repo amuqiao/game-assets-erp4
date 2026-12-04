@@ -15,10 +15,10 @@ import {
   EXPAND_VERSION,
   planInput,
   readArtworkPng,
-  THEME_CATEGORIES,
   THEME_PRESETS,
   ThemeRecordParams,
   textureOf,
+  VOCAB,
   validateArtworkContent,
   validateThemeContent,
 } from "../../src/server/index.ts";
@@ -80,13 +80,11 @@ const featuresOf = (grid: { width: number; height: number; rows: string[] }, siz
 
 const APPLE = {
   title: "红苹果",
-  subject_zh: "一个红苹果",
+  story_zh: "一个红苹果",
   subject_en: "a red apple",
   kind: "object",
-  category: "food",
 } as const;
-const APPLE_JSON =
-  '{"title":"红苹果","subject_zh":"一个红苹果","subject_en":"a red apple","kind":"object","category":"food"}';
+const APPLE_JSON = '{"title":"红苹果","story_zh":"一个红苹果","subject_en":"a red apple","kind":"object"}';
 
 describe("theme", () => {
   test("theme_record writes the theme: attributes and JSON content agree, no generation fields", async () => {
@@ -98,9 +96,13 @@ describe("theme", () => {
     expect(theme.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
   });
 
-  test("theme_record refuses a non-ASCII English subject and an unknown category", () => {
+  test("theme_record takes the card fields as optional; refuses a non-ASCII English subject, character or pairing", () => {
+    const card = { ...APPLE, character_pool: "animal", character: "fox", pairing: "apple" };
+    expect(ThemeRecordParams.parse(card)).toEqual(card);
     expect(ThemeRecordParams.safeParse({ ...APPLE, subject_en: "一个苹果" }).success).toBe(false);
-    expect(ThemeRecordParams.safeParse({ ...APPLE, category: "music" }).success).toBe(false);
+    expect(ThemeRecordParams.safeParse({ ...APPLE, character: "狐狸" }).success).toBe(false);
+    expect(ThemeRecordParams.safeParse({ ...APPLE, pairing: "" }).success).toBe(false);
+    expect(ThemeRecordParams.safeParse({ ...APPLE, character_pool: "Big Cats" }).success).toBe(false);
   });
 
   test("theme content is read strictly: bad JSON, unknown or missing fields and disagreement are all refused", () => {
@@ -115,12 +117,12 @@ describe("theme", () => {
     expect(validateThemeContent(bytesOf(APPLE_JSON.replace("红苹果", "青苹果")), APPLE)).toEqual([
       "title 与属性不一致",
     ]);
-    expect(validateThemeContent(bytesOf(`${APPLE_JSON.slice(0, -1)},"inspiration":"apple"}`), APPLE)).toEqual([
-      "inspiration 与属性不一致",
+    expect(validateThemeContent(bytesOf(`${APPLE_JSON.slice(0, -1)},"character":"fox"}`), APPLE)).toEqual([
+      "character 与属性不一致",
     ]);
   });
 
-  test("the presets are complete theme_record parameters, distinct, and cover every category", () => {
+  test("the presets are complete theme_record parameters, distinct, and cover every character pool and both kinds", () => {
     expect(beadBus2Game.presets).toBe(THEME_PRESETS);
     expect(new Set(THEME_PRESETS.map((p) => p.key)).size).toBe(THEME_PRESETS.length);
     expect(new Set(THEME_PRESETS.map((p) => p.params.title)).size).toBe(THEME_PRESETS.length);
@@ -129,7 +131,10 @@ describe("theme", () => {
       expect(preset.fill).toBeUndefined();
       expect(ThemeRecordParams.safeParse(preset.params).success, preset.key).toBe(true);
     }
-    expect(new Set(THEME_PRESETS.map((p) => p.params.category))).toEqual(new Set(Object.keys(THEME_CATEGORIES)));
+    expect(new Set(THEME_PRESETS.map((p) => p.params.character_pool))).toEqual(
+      new Set(VOCAB.characterPools.map((p) => p.id)),
+    );
+    expect(new Set(THEME_PRESETS.map((p) => p.params.kind))).toEqual(new Set(["object", "scene"]));
   });
 });
 

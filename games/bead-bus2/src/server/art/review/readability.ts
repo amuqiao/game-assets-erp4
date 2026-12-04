@@ -40,9 +40,9 @@ export const DISTRACTORS = [
   "a teddy bear",
 ] as const;
 
-/** 4 个字母以上的实词（小写、去掉词尾 s），用来判断干扰项是否撞上主题。 */
+/** 3 个字母以上的词（小写、去掉词尾 s），用来判断干扰项是否撞上主题；cat、dog 这类短词也要认出来（角色卡的主角多是动物）。 */
 const contentWords = (text: string): Set<string> =>
-  new Set((text.toLowerCase().match(/[a-z]{4,}/g) ?? []).map((w) => w.replace(/s$/, "")));
+  new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.replace(/s$/, "")));
 
 /**
  * 标签：第一条是真题材，其后是与主题描述没有共同实词的干扰项（保证不重复、不撞主题）。主题描述只能是可打印 ASCII，

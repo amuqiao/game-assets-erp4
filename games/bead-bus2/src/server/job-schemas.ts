@@ -15,7 +15,8 @@ import { PROMPT_STRATEGY_TITLES, type PromptStrategyName } from "./art/prompt/ty
 import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
-import { MOODS, SEASONS, THEME_CATEGORIES, THEME_KINDS, TIMES_OF_DAY } from "./vocab.ts";
+import { MOODS, SEASONS, THEME_KINDS, TIMES_OF_DAY } from "./vocab.ts";
+import { VOCAB } from "./vocab-data.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -57,24 +58,27 @@ export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.column
 
 export const THEME_TITLE_MAX = 20;
 /**
- * 英文描述与灵感词的长度上限：只防写成一大段，不卡正常写法（真实模型写场景多在 70–95 个字符，2026-12-04 实测）。取 180：
+ * 英文描述的长度上限：只防写成一大段，不卡正常写法（真实模型写场景多在 70–95 个字符，2026-12-04 实测）。取 180：
  * 英文描述加上可读性标签的前缀（`pixel art of `，13 个字符）不超过平台 `images.match` 的 200 字符。
  */
 export const THEME_TEXT_MAX = 180;
 
-/** 中文描述的长度上限（字）：只防写成一大段。 */
-export const THEME_ZH_MAX = 100;
+/** 卡面小故事的长度上限（字）：只防写成一大段。 */
+export const THEME_STORY_MAX = 100;
+
+/** 角色与搭配原文的长度上限。 */
+export const THEME_WORD_MAX = 60;
 
 const themeTitle = z
   .string()
   .min(1)
   .max(THEME_TITLE_MAX)
-  .meta({ title: "主题", description: "中文名词短语，如「红苹果」；不带尺寸与序号" });
-const subjectZh = z
+  .meta({ title: "主题", description: "卡的中文名，如「消防员狐狸」；不带序号" });
+const storyZh = z
   .string()
   .min(1)
-  .max(THEME_ZH_MAX)
-  .meta({ title: "中文描述", description: "给人看：与英文描述同一个意思" });
+  .max(THEME_STORY_MAX)
+  .meta({ title: "小故事", description: "卡面小故事，一两句，给玩家看" });
 const subjectEn = z
   .string()
   .min(1)
@@ -83,29 +87,38 @@ const subjectEn = z
   .meta({
     title: "英文描述",
     description:
-      "进生图提示词，也是可读性评审的标准答案：单物件写颜色、物体与 1–2 个辨识特征，不写背景；场景写主体与 2–3 个大块元素；不写时间、季节与氛围（出图时另选）",
+      "进生图提示词，也是可读性评审的标准答案：角色长什么样、搭配怎么入画；只画一个主角；不写时间、季节与氛围（出图时另选）",
   });
 const themeKind = choice(THEME_KINDS).meta({
   title: "类型",
-  description: "单物件或场景：扩写据此决定要不要背景、分几层；不限定尺寸",
+  description: "道具：角色带着或用着一件东西；场景：角色在一个地方。扩写据此补环境；不限定尺寸",
 });
-const themeCategory = choice(THEME_CATEGORIES).meta({ title: "题材" });
+const themeWord = z
+  .string()
+  .min(1)
+  .max(THEME_WORD_MAX)
+  .regex(/^[\x20-\x7e]+$/);
 
-/** 手填登记的参数，也是主题原件的核心字段。 */
+/** 手填登记的参数，也是主题原件的核心字段（B2-0005 §1.1）：角色池、角色与搭配可空。 */
 export const ThemeRecordParams = z.strictObject({
   title: themeTitle,
-  subject_zh: subjectZh,
+  story_zh: storyZh,
   subject_en: subjectEn,
   kind: themeKind,
-  category: themeCategory,
+  character_pool: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]*$/)
+    .optional()
+    .meta({ title: "角色池", description: "角色池 id，如 fantasy；可空" }),
+  character: themeWord.optional().meta({ title: "角色", description: "英文原名，如 fox；可空" }),
+  pairing: themeWord.optional().meta({ title: "搭配", description: "英文原文，如 firetruck；可空" }),
 });
 
-/** 词表与禁令数据文件的版本（两个文件内容的短哈希，B2-0005 §1.2）。 */
+/** 数据文件的版本（四个文件内容的短哈希，B2-0005 §1.2）。 */
 export const VocabVersion = z.string().regex(/^[0-9a-f]{12}$/);
 
-/** 主题原件（B2-0005 §1）：登记的字段，生成的另记灵感词、写主题的文本模型与词表版本。 */
+/** 主题原件（B2-0005 §1）：登记的字段，生成的另记写文案的文本模型与数据版本。 */
 export const ThemeContent = ThemeRecordParams.extend({
-  inspiration: z.string().min(1).max(THEME_TEXT_MAX).optional(),
   text_model: z.string().min(1).max(100).optional(),
   vocab_version: VocabVersion.optional(),
 });
@@ -113,24 +126,27 @@ export const ThemeContent = ThemeRecordParams.extend({
 /** 一次生成的主题条数。 */
 export const THEMES_COUNT = { min: 1, max: 10, default: 5 } as const;
 
-/** 生成主题（B2-0005 §1.3）：种子抽「题材 + 类型 + 灵感词」，文本模型写名称与中英文描述。 */
-export const ThemesGenerateParams = z.strictObject({
-  categories: z
-    .array(themeCategory)
+const poolChoice = (pools: readonly { id: string; name: string }[], title: string) =>
+  z
+    .array(choice(Object.fromEntries(pools.map((p) => [p.id, p.name]))))
     .min(1)
-    .refine((list) => new Set(list).size === list.length, { message: "题材不能重复" })
+    .refine((list) => new Set(list).size === list.length, { message: `${title}不能重复` })
     .optional()
-    .meta({ title: "题材", description: "可多选；不选由种子在全部题材里抽" }),
-  kind: themeKind.optional().meta({ title: "类型", description: "不选由种子在该题材有词的类型里抽" }),
+    .meta({ title, description: `可多选；不选在全部${title}里均匀抽` });
+
+/** 生成主题（B2-0005 §1.3）：种子抽「角色池 → 角色 → 搭配池 → 搭配」，文本模型写名称、小故事与英文描述。 */
+export const ThemesGenerateParams = z.strictObject({
+  character_pools: poolChoice(VOCAB.characterPools, "角色池"),
+  pairing_pools: poolChoice(VOCAB.pairingPools, "搭配池"),
   count: z
     .int()
     .min(THEMES_COUNT.min)
     .max(THEMES_COUNT.max)
     .default(THEMES_COUNT.default)
-    .meta({ title: "条数", description: "生成几条主题（1–10），同一批的灵感词不重复" }),
+    .meta({ title: "张数", description: "生成几张卡（1–10），同一批的角色、搭配都不重复" }),
   seed: Seed32.optional().meta({
     title: "种子",
-    description: "决定每条抽到的题材、类型与灵感词；同参数同种子抽到同样的词；不填取任务自带的种子",
+    description: "决定每张抽到的角色与搭配；同参数同种子抽到同样的卡；不填取任务自带的种子",
   }),
 });
 

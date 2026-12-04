@@ -33,7 +33,7 @@ describeJobContract(beadBus2Game, [
   {
     name: "themes_generate",
     type: "bead_bus2.themes_generate",
-    params: { categories: ["toy", "space"], count: 3, seed: 7 },
+    params: { character_pools: ["animal", "fantasy"], count: 3, seed: 7 },
     stubs: { "texts.generate": texts },
   },
   {

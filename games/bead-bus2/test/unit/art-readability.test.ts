@@ -74,6 +74,8 @@ describe("labels and readings", () => {
     expect(labels).toHaveLength(DISTRACTORS.length - 1);
     expect(new Set(labels).size).toBe(labels.length);
     expect(readabilityLabels("a snowman")).toHaveLength(DISTRACTORS.length + 1);
+    // 三个字母的词也算：主角是猫时，干扰项「a cat」不能和真题材抢第一。
+    expect(readabilityLabels("a cat in boots bowing at a gate")).not.toContain(`${LABEL_PREFIX}a cat`);
     expect(() => readabilityLabels("灯塔")).toThrow(/printable ASCII/);
   });
 

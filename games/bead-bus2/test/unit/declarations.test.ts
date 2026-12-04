@@ -94,19 +94,26 @@ describe("game", () => {
 });
 
 describe("products", () => {
-  test("theme (B2-0005 §1): name, Chinese and English subject, kind and category; generation fields optional", () => {
+  test("theme (B2-0005 §1): a character card; the drawn card and generation fields are optional", () => {
     expect(attributeNames(theme)).toEqual([
       "title",
-      "subject_zh",
+      "story_zh",
       "subject_en",
       "kind",
-      "category",
-      "inspiration",
+      "character_pool",
+      "character",
+      "pairing",
       "text_model",
       "vocab_version",
     ]);
-    expect(optionalAttributes(theme)).toEqual(["inspiration", "text_model", "vocab_version"]);
-    expect(keyAttributes(theme)).toEqual(["title", "subject_zh", "kind", "category"]);
+    expect(optionalAttributes(theme)).toEqual([
+      "character_pool",
+      "character",
+      "pairing",
+      "text_model",
+      "vocab_version",
+    ]);
+    expect(keyAttributes(theme)).toEqual(["title", "story_zh", "kind"]);
     expect(theme.attributes.find((a) => a.name === "title")?.constraints).toEqual({ min_length: 1, max_length: 20 });
     // 生成的主题带报告（B2-0005 §1.3）。
     expect(theme.media).toEqual({ content: ["application/json"], report: [REPORT_MEDIA_TYPE] });
@@ -462,10 +469,9 @@ describe("jobs", () => {
     expect(artGenerate.params.safeParse({ theme: "t", size: "s20x20" }).success).toBe(false);
     const apple = {
       title: "红苹果",
-      subject_zh: "红苹果",
+      story_zh: "红苹果",
       subject_en: "a red apple",
       kind: "object",
-      category: "food",
     };
     expect(themeRecord.params.parse(apple)).toEqual(apple);
     expect(themeRecord.params.safeParse({ ...apple, style_hint: "cute" }).success).toBe(false);

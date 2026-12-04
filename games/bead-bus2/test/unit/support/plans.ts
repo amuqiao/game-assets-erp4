@@ -60,12 +60,12 @@ export const textsTextResult = (text: string) => ({
 /** 生成主题的 `texts.generate` 替身输出：按 user 消息里的条目逐条写一个合格主题。 */
 export function writtenThemesFor(params: { readonly messages?: unknown }) {
   const user = (params.messages as { content: string }[] | undefined)?.[1]?.content ?? "null";
-  const entries = (JSON.parse(user) as { entries: { word: string }[] }).entries;
+  const entries = (JSON.parse(user) as { entries: { character: string; pairing: string }[] }).entries;
   return {
     themes: entries.map((e, i) => ({
       title: `主题${i + 1}`,
-      subject_zh: `第${i + 1}幅画`,
-      subject_en: `a picture of ${e.word}`,
+      story_zh: `第${i + 1}张卡`,
+      subject_en: `a ${e.character} with a ${e.pairing}`,
     })),
   };
 }

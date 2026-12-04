@@ -18,13 +18,12 @@ export const succeeded = (key: string): ChildOutcome => ({
 
 export const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });
 
-/** 测试用主题：手填登记的五个字段。 */
+/** 测试用主题：手填登记的四个必填字段。 */
 export const SNOWMAN_THEME = {
   title: "雪人",
-  subject_zh: "一个雪人",
+  story_zh: "一个雪人",
   subject_en: "a snowman",
   kind: "object",
-  category: "festival",
 } as const;
 
 export function themeInput(fields: AttributeValues = SNOWMAN_THEME): InputItem {

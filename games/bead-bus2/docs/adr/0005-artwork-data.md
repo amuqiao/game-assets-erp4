@@ -1,6 +1,6 @@
 # B2-0005：画作数据——采集、清洗与规范化
 
-- 状态：草稿 v3（主题生成 Job 与出图参数已实现，2026-12-04；待讨论见文末）
+- 状态：草稿 v4（主题改为角色卡，已实现，2026-12-04；出图参数已实现；待讨论见文末）
 - 日期：2026-11-30
 
 ## 结论
@@ -30,63 +30,75 @@
 
 ### 1. 主题（采集的输入）
 
-主题是「画什么」：与尺寸、档位无关，同一主题可出多种尺寸。时段、季节天气、氛围不属于主题，是画作的出图参数（§3.2），同一主题可画白天也可画雪夜（用户 2026-12-04：「放画作，作出图参数」）。
+主题是一张**角色卡**：抽一个动物角色和一个搭配（道具或地点），交给模型补全成名称、卡面小故事与画面描述（用户 2026-12-04：「我要的就是动物,幻想动物,童话动物,跟各种组合,就会无限」「本来就是抽卡,然后给模型抽卡,补全故事或者一段话」「我希望减少枯燥的场景」）。做法借 TinyStories：抽到的卡是硬约束，写法交给模型（[RS-18](../research/RS-18-theme-words.md) 第二部分）。不做系列（「暂不考虑做系列」）。
+
+主题与尺寸无关，同一主题可出多种尺寸。时段、季节天气、氛围不属于主题，是画作的出图参数（§3.2）。
 
 #### 1.1 属性（产品 `theme`）
 
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
-| `title` | STRING（标题，≤ 20 字） | 中文名，如「风筝」「山间湖泊」 |
-| `subject_zh` ◆ | STRING（≤ 100 字） | 中文描述，给人看 |
-| `subject_en` | STRING（≤ 180，可打印 ASCII：可读性评审只认英文，标签连前缀不过 200） | 英文描述，与中文同义，进提示词 |
-| `kind` ◆ | ENUM | 类型：`object` 单物件 / `scene` 场景；不限制尺寸（「没必要严格限制…方便扩写」），由扩写按构图处理（§3.4.2） |
-| `category` ◆ | ENUM | 题材，13 个：风景 `landscape`、海洋 `ocean`、植物 `plant`、动物 `animal`、食物 `food`、建筑 `building`、交通 `vehicle`、物品 `item`、玩具 `toy`、节日 `festival`、太空 `space`、童话 `fairy_tale`、运动 `sport`；以后可扩充（「现在就加,而且以后还可以扩充」） |
-| `inspiration` | STRING（可选，≤ 120） | 生成时抽到的灵感词原文（英文）；手填的主题没有 |
+| `title` | STRING（标题，≤ 20 字） | 中文名，如「消防员狐狸」「开潜水艇的小猪」 |
+| `story_zh` ◆ | STRING（≤ 100 字） | 卡面小故事，一两句，给玩家看（取代原中文描述 `subject_zh`，用户「小故事替换中文描述」） |
+| `subject_en` | STRING（≤ 180，可打印 ASCII） | 英文画面描述：角色长什么样、搭配怎么入画；进扩写提示词，也是可读性评审的标准答案（评审用本机英文 CLIP，平台 `images.match` 只收 ASCII、连前缀 `pixel art of ` 不超过 200 字符的标签） |
+| `kind` ◆ | ENUM | `object` / `scene`，生成的取搭配池的 `kind`：`object` 是角色带着或用着一件东西，`scene` 是角色在一个地方。画不画背景仍由尺寸的构图决定（§2，§3.4.2） |
+| `character_pool` | STRING（可选） | 角色池 id，如 `fantasy`；手填可空 |
+| `character` | STRING（可选，≤ 60） | 抽到的角色，如 `fox`、`phoenix`、`Puss in Boots`；手填可空 |
+| `pairing` | STRING（可选，≤ 60） | 抽到的搭配，如 `firetruck`、`bakery`；手填可空 |
 | `text_model` | STRING（可选） | 生成时写文案的模型 id；手填的主题没有 |
-| `vocab_version` | STRING（可选，12 位） | 生成时用的词表与禁令版本（§1.2）；手填的主题没有 |
+| `vocab_version` | STRING（可选，12 位） | 生成时数据文件的版本（§1.2）；手填的主题没有 |
 
-- ◆ 为关键属性（`title` 也是）：件详情的关键属性条为名称、中文描述、类型、题材，卡片标签为类型与题材；列表默认列：类型、题材、中文描述、灵感词。原 `style_hint` 删除（风格由策略与出图参数决定）。
-- 题材清单由用户维护（`src/server/vocab.ts`）；加题材 = 加枚举值 + 在词表里给它分词。
+- ◆ 为关键属性（`title` 也是）；列表默认列：角色池、角色、搭配、小故事。
+- 删去 `category`（题材）、`subject_zh`、`inspiration`：题材由角色池取代，灵感词拆成角色与搭配。
+- 手填登记（`theme_record`）：名称、小故事、英文描述、类型必填，其余可空（用户 2026-12-04「都可空」）。
 
-#### 1.2 灵感词表与禁令（数据文件）
+#### 1.2 数据文件
 
-词表与禁令是两个数据文件，是唯一来源，直接改、运行时按状态现算，不经生成脚本，不入库（用户 2026-12-04：「需要方便迭代和维护,而不是写死」「按建议」）：
+都放 `src/server/data/`，是唯一来源，直接改、运行时现算，不入库。**池由数据定义**：增删池、增删词只改文件，代码不出现具体池名（用户「以后可能会新增角色池,道具和场景也是,不写死」「不要设计过于复杂……简单直接,可扩展迭代维护」）。
 
-| 文件（`src/server/data/`） | 内容 | 谁维护 |
+```jsonc
+// characters.json：池 id → 中文名与词
+{ "animal":     { "name": "普通动物", "words": ["fox", "cat", "elephant"] },
+  "fantasy":    { "name": "幻想生物", "words": ["phoenix", "unicorn", "centaur"] },
+  "fairy_tale": { "name": "童话",     "words": ["The Three Little Pigs", "Puss in Boots"] } }
+
+// pairings.json：同样结构，多一个 kind
+{ "prop":  { "name": "道具", "kind": "object", "words": ["firetruck", "umbrella"] },
+  "place": { "name": "场景", "kind": "scene",  "words": ["bakery", "lighthouse"] } }
+```
+
+| 文件 | 内容 | 来源（RS-18 第二部分） |
 | --- | --- | --- |
-| `theme-words.json` | 题材 → 类型（`object` / `scene`）→ 词，全部词，不带状态 | agent（增删词）；题材清单由用户定（`vocab.ts`） |
-| `content-rules.json` | `word_rules`：词表规则（编号、名称、类型、状态、用户原话、词）；`prompt_bans`：画面禁令（编号、名称、状态、用户原话、英文短语 `en`、意思相同的词表规则 `word_rules`） | 状态由用户裁定，agent 照改 |
+| `characters.json` | 角色池。首批：普通动物（原词表的动物词迁入，补 fox、wolf、deer、goat、chicken 共 60 个）、幻想生物（Wikidata「神话生物」子类与山海经等，收动物形与半人半兽）、童话（一个故事一条，写故事名，主角由模型从故事里选） | Wikidata（CC0）、伊索 / 格林 / 佩罗 / 安徒生 / 英国民间（公有领域）；清单经用户过目再入文件 |
+| `pairings.json` | 搭配池。首批：道具、场景，即原 `theme-words.json` 去掉题材一层，并把能当角色的词（动物、dragon、mermaid、angel 等）移进角色池 | Quick, Draw!（CC BY 4.0）、Places365（MIT）、Open Images（CC BY 4.0） |
+| `content-rules.json` | 词表规则与画面禁令，状态不变；词表规则不分池，规则里的词在所有池里按词匹配（忽略大小写），一个词可属几条规则，任一条 `banned` 即抽不到。画面禁令 `people` 只管人类，不约束半人半兽（用户「禁令对它们放开」） | 用户裁定 |
+| `theme-prompt.md` | 写主题的 system prompt 模板，`{{bans}}` 处填生效的画面禁令 | agent 维护，改动后跑一批真实生成评估 |
 
-- 状态只有 `banned`（禁用）/ `allowed`（可用）/ `pending`（待定）。**只有 `banned` 生效**：`banned` 词表规则下的词抽不到；`banned` 画面禁令的 `en` 写进扩写与构思的 system prompt（`Never include …`）、写主题文案的 system prompt（`Never write about …`）与最终生图提示词末句（`no …`）；一条都没有时这些句子整句不写。`pending` 即可用，agent 不自加禁用（「哪些是禁用,哪些是可用,你给我维护清楚,不要给我随意删除,选择权在我」）。
-- 现状：词表规则 17 条，宗教建筑（church、mosque、synagogue、temple）`banned`（「只留宝塔」），带脸的动物与角色 `allowed`（「为啥不要动物五官呀,我从来没说这个禁用呀」），其余 `pending`；画面禁令 3 条（人物、文字与数字、标志品牌与签名）全部 `pending`（原写死在提示词里的 agent 自加项，第 8 版起移出）。
-- 加载时严格校验（`vocab-data.ts`），不合即启动失败：题材与类型必须齐全且在枚举里，词为去首尾空白的可打印 ASCII，同一类型内不重复（忽略大小写）；规则编号不重复，规则里的词必须在词表里，一个词至多属于一条规则；画面禁令为 `banned` 时它关联的词表规则也必须是 `banned`（免得抽到画不出的词）。
-- 版本：两个文件内容的 sha256 前 12 位记为 `vocab_version`，进主题与画作的属性；生成主题的 `draw`、出图的 `plan_input` 检查点同时冻结当时的禁令与版本，恢复重跑不受文件改动影响。改禁令不改提示词版本号。
-- 来源与首次分类见 [RS-18](../research/RS-18-theme-words.md)：单物件词取 Quick, Draw! 345 类，场景词取 Places365 365 类，词少的题材从 Open Images 补 18 个物件词。查看页由 `docs/research/assets/theme-words/page.py` 从这两个文件生成。
+- 状态只有 `banned` / `allowed` / `pending`，只有 `banned` 生效，`pending` 即可用，agent 不自加禁用。身体部位、几何图形、医疗、武器四组作搭配保持可用（用户 2026-12-04）。
+- 加载时严格校验，不合即启动失败：池 id 小写蛇形且两个文件不重名；每池至少一个词；词为去首尾空白的可打印 ASCII，池内不重复（忽略大小写）；`kind` 只能是 `object` / `scene`；未知字段报错；规则里的词必须在某个池里、同一条规则内不重复；模板里只认一个 `{{bans}}` 占位符。
+- 版本：四个文件内容的 sha256 前 12 位记为 `vocab_version`。
+- 署名：Quick, Draw! 与 Open Images 的词在对外发布物中注明出处（CC BY 4.0）。
 
 #### 1.3 Job
 
 | Job | 形态 | 做法 |
 | --- | --- | --- |
-| `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 手填一条：中文名、中英文描述、类型、题材 |
-| `bead_bus2.themes_generate` | PRODUCTION · ORCHESTRATED，付费（文本） | 程序按种子抽词，模型写文案，程序校验；一次 1–10 条 |
-
-`themes_generate`：
+| `bead_bus2.theme_record` | PRODUCTION · LEAF，免费 | 手填一张卡（§1.1） |
+| `bead_bus2.themes_generate` | PRODUCTION · ORCHESTRATED，付费（文本） | 程序按种子抽卡，模型补全，程序校验；一次 1–10 张 |
 
 ```text
 bead_bus2.themes_generate  (run)
-├─ step  draw         按种子抽 count 条「题材 → 类型 → 灵感词」，同一批词不重复；词不够 → BEAD_BUS2_THEME_WORDS_EXHAUSTED
+├─ step  draw         按种子抽 count 张「角色池 → 角色 → 搭配池 → 搭配」；同批角色、搭配都不重复；可用的不够 → BEAD_BUS2_THEME_WORDS_EXHAUSTED
 ├─ 子 Job write       texts.generate JSON（name bead_themes；schema 固定条数），一批一次调用，不修正
 └─ step  check        逐条校验：合格的落件，不合格的丢掉；整批格式不对或一条都不合格 → BEAD_BUS2_THEME_INVALID
 ```
 
-- 参数：`categories`（可选，题材多选、不重复；不填 = 全部）、`kind`（可选；不填两种都抽）、`count`（1–10，默认 5）、`seed`（可选；不填取任务自带种子；同参数同种子抽到同样的词）。
-- 抽签：每条先在仍有词的题材里均匀抽题材，再在该题材仍有词的类型里抽类型，最后在「题材 × 类型」的剩余词里抽一个（`SplitMix64`）。均匀抽题材而不按词数加权，建筑场景词多不会让建筑更常出现。
-- 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。用户裁定为禁用的画面禁令另加一句（§1.2）。
-- 逐条校验只卡用不了的（不合格只丢那一条，不重写；主题便宜，少几条重新提交即可）：去首尾空白后 `title` 1–20 字、`subject_zh` 1–100 字、`subject_en` 1–180 个可打印 ASCII（生图后的可读性评审用本机英文 CLIP，平台 `images.match` 只收 ASCII、连前缀 `pixel art of ` 不超过 200 字符的标签）；`title` 与同批前面留下的重复（忽略大小写）→ 丢后一条。原因写明实际长度。写法（名词短语、中文名只用中文但 T恤 / UFO 这类通用写法可以、不写时段季节天气）只写进提示词，不在程序里卡。
-- 整批失败只两种：结构或条数不合 schema、模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）、一条都不合格 → `BEAD_BUS2_THEME_INVALID`；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
-- 落件：合格的每条一个主题件，`inspiration` = 灵感词，`text_model` = 写文案的模型，`vocab_version` = 抽词时的版本。
-- 报告（每件一份，`ReportDocument`；手填登记的没有）只讲这一件：同批的其他件、被过滤的条与整批用量属于 Job，不进件的报告（用户 2026-12-04：「抽屉里还能看到其他产品，感觉怪怪的」）；被过滤的条在 Job 详情的「写文案」子 Job 里看模型原文，一条都不合格时原因在失败详情。结论常显——这一条的校验项「要求 / 实际 / 判定」与「写文案的模型；词表版本」一行；① 抽词（题材 → 类型 → 词与种子；抽签范围、范围内可抽词数、生效的画面禁令）；② 写文案（模型、推理强度，与同批一起一次写成）。文案本身在关键属性与原件里，报告不重复。
-- 13 条预设（每个题材一条，`THEME_PRESETS`）供种子脚本与测试用。
+- 参数：`character_pools`、`pairing_pools`（可选，池 id 列表，不填 = 全部；不认识的 id 报错）、`count`（1–10，默认 5）、`seed`（可选）。
+- 抽卡：在所选的、还有可用词的池里均匀抽一个池，再在池里抽一个词；角色与搭配各抽一次（`SplitMix64`）。不同池的同种动物算不同的卡（用户「算不同卡」）。不跨批去重（用户「暂不做」）。
+- 写文案：user 消息逐张给 `{ character_pool, character, pairing, kind }`；模板要求每张写名称、小故事、英文画面描述，一张图只画一个主角（角色是故事时由模型从故事里选一个，用户「抽 1 个主角……抽哪个作为主角 模型决定」）；`object` 角色带着或用着它，`scene` 角色在那里做一件事；拟人与奇幻都可以；不写时段、季节天气、氛围；不照搬影视造型与商标角色；开头与句式别千篇一律；同批互不相同；附几条示例。
+- 逐条校验只卡用不了的：`title` 1–20 字、`story_zh` 1–100 字、`subject_en` 1–180 个可打印 ASCII；同批重名丢后一条。写法只写进模板，不在程序里卡。
+- 落件：每张合格的卡一个主题件，池、角色、搭配、`kind` 取抽到的卡，另记 `text_model`、`vocab_version`。
+- 报告（每件一份）：结论（校验项与模型、版本）；① 抽卡（池、词、种子、各池可用数、生效的禁令）；② 写文案（模型、推理强度，与同批一起写成）。
 
 ### 2. 预设尺寸与挂钩的超参数（暂定）
 
@@ -312,7 +324,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 - 单主体（17×18）的硬约束句仍是「Bold, clearly separated flat color blocks, at least 3x3 blocks each, …」，颜色句写 `… distinct colors for the subject (the background stays plain magenta), …`。
 - 颜色句在全文里**第一次**出现「N colors」且 N = P：假供应商 `fake-multi` 按它画 N 色（ADR-0019 §2）。
-- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」。第 8 版（同日）：「不画人、文字、数字、标志、品牌、签名」不再写死，改由 §1.2 的画面禁令按状态拼入，现全部待定、不写。
+- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」。第 8 版（同日）：「不画人、文字、数字、标志、品牌、签名」不再写死，改由 §1.2 的画面禁令按状态拼入，现全部待定、不写。第 9 版（待实现，随角色卡）：system prompt 里 `kind` 的说明改为「主题是一个角色加一个搭配：`object` 在铺满构图里补一个简单环境、角色仍是最大的主体；`scene` 在单主体构图里只画角色与地点的主体」，去掉「names one object」。
 - 主题原文由代码原样写进最终提示词（第 6 版，2026-12-04）。此前由 `scene_prompt` 转述、不写原文（为免与计划重复或矛盾），但转述跑题时生图模型就看不到主题，校验也查不出来（只查结构、颜色数与物体数）；主题是画作的「标准答案」，所以改由代码直接写入，不依赖扩写。与计划重复的代价小于丢主题。效果待付费实测（Q5-4）。
 - 拼装与扩写分开：硬约束（颜色数、块大小、用户裁定的画面禁令）总由游戏代码写进提示词，不依赖模型是否照抄。
 - 超过 3 800 字符（`images.generate` 收 4 000）时作为不合格原因进修正轮，不截断（截断会丢硬约束句）。
@@ -407,7 +419,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 | 分层 | 平台 `images.match` 只给「图与各条文字的匹配概率」（通用、不含判定）；评什么、怎么判归本游戏 `src/server/art/review/`；生图管线（`image.ts`、`merge.ts`、`admission.ts`、`pipeline.ts`、`prompt/`）不引用 `review/`，只有编排 `jobs.ts` 与报告 `report.ts` 引用 |
 | 开关 | `art_generate` 的参数 `readability`，默认开：评审不改变出图、免费，默认开才能自然积累调优数据；本机没有模型时记为「未测」 |
 | 测什么 | 准入通过的每张候选，取切好的网格 PNG（一格一像素，与原件同字节），各提交一个 `images.match`，`required: false` |
-| 标签 | 「`pixel art of ` + 主题 `subject_en`」，加 `review/readability.ts` 的 23 条通用干扰题材（同样的前缀）；与主题描述共有 4 个字母以上实词的干扰项先去掉，保证标签不重复、干扰项不撞主题。标签只取自主题，不取自最终提示词或扩写：主题是标准答案，尺子不随被测的提示词策略变化；由扩写给标签会在扩写跑题时跟着跑题（自己出题考自己），提示词又超过 CLIP 的 77 token 上限 |
+| 标签 | 「`pixel art of ` + 主题 `subject_en`」，加 `review/readability.ts` 的通用干扰题材（同样的前缀）；与主题描述共有 3 个字母以上的词（`cat`、`dog` 也算，角色卡的主角多是动物）的干扰项先去掉，保证标签不重复、干扰项不撞主题。标签只取自主题，不取自最终提示词或扩写：主题是标准答案，尺子不随被测的提示词策略变化；由扩写给标签会在扩写跑题时跟着跑题（自己出题考自己），提示词又超过 CLIP 的 77 token 上限 |
 | 读数 | 名次 = 1 + 概率高于真题材标签的标签数。名次 1 为「认得出」，否则为「存疑」 |
 | 不参与挑选与准入 | 挑选只按「颜色数多 → 保真分高 → 序号小」（§3.2）；「存疑」不让 Job 失败。测试固定：开关开或关、读数如何、子 Job 成败，选中的候选、原件与其余属性逐字节相同 |
 | 记录 | 结论表加一行「可读性（评审，只记录）」，判定为「认得出」「存疑」（标黄）或「未测」；⑦ 挑选表加可读性列 |

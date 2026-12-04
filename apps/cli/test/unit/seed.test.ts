@@ -622,7 +622,11 @@ function beadBus2Api() {
       const route = `${request.method} ${url.pathname.slice(base.length)}`;
       switch (route) {
         case "GET /presets": {
-          const items = [preset("apple", "红苹果"), preset("house", "小房子"), preset("rocket", "火箭")];
+          const items = [
+            preset("fox_firetruck", "消防员狐狸"),
+            preset("unicorn_umbrella", "撑伞的独角兽"),
+            preset("pig_submarine", "开潜水艇的小猪"),
+          ];
           return HttpResponse.json({ items, total: items.length, page: 1, page_size: 200 });
         }
         case "GET /albums": {
@@ -675,17 +679,17 @@ test("bead-bus2: preset themes → one 17×18 artwork each → a batch by spec p
   const log: string[] = [];
   await seedBeadBus2(client(log));
   expect(submissions.map((s) => [s.key, s.type])).toEqual([
-    ["seed-v1:bead-bus2:theme-apple", "bead_bus2.theme_record"],
-    ["seed-v1:bead-bus2:art-apple-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:theme-house", "bead_bus2.theme_record"],
-    ["seed-v1:bead-bus2:art-house-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:theme-rocket", "bead_bus2.theme_record"],
-    ["seed-v1:bead-bus2:art-rocket-s17x18", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:theme-fox", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-fox-s17x18", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:theme-unicorn", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-unicorn-s17x18", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:theme-pig", "bead_bus2.theme_record"],
+    ["seed-v1:bead-bus2:art-pig-s17x18", "bead_bus2.art_generate"],
     ["seed-v1:bead-bus2:levels-easy", "bead_bus2.levels_make"],
-    ["seed-v1:bead-bus2:level-house-regular", "bead_bus2.level_make"],
+    ["seed-v1:bead-bus2:level-unicorn-regular", "bead_bus2.level_make"],
   ]);
   // 主题的参数取自预设；画作取主题的产出；出关取画作的产出，规格用预设名。
-  expect(submissions[0]?.params).toEqual({ title: "红苹果", subject_en: "a apple" });
+  expect(submissions[0]?.params).toEqual({ title: "消防员狐狸", subject_en: "a fox_firetruck" });
   expect(submissions[1]?.params).toEqual({ theme: "job-1-a", size: "s17x18" });
   expect(submissions[6]?.params).toEqual({
     entries: [

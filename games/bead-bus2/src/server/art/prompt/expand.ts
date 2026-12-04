@@ -19,7 +19,7 @@ import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 8;
+export const EXPAND_VERSION = 9;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -54,9 +54,9 @@ Rules:
 - Avoid single isolated beads, dithering, gradients, soft shading, reflections and thin one-bead lines.
 - SCENE: fill the whole canvas edge to edge, no empty margin, no border, no frame.
   SUBJECT: one centered subject with 2-4 parts on an empty background; the background is not part of the plan.
-- theme.kind "object" names one object: in a SCENE composition invent a simple setting where it belongs and keep
-  the object the huge main subject. theme.kind "scene" describes a scene: in a SUBJECT composition draw only its
-  main subject.
+- The theme is one character with a pairing. theme.kind "object": the character holds or uses a thing; in a SCENE
+  composition invent a simple setting where it belongs and keep the character the huge main subject. theme.kind
+  "scene": the character is in a place; in a SUBJECT composition draw only the character and the place's main feature.
 - "setting" (time of day, season or weather, mood), when given, must show in the colors, sky and accents; when it
   is absent choose what suits the theme.
 - Animals may have simple eyes and faces drawn in a few beads.
@@ -126,8 +126,9 @@ as plain English prose, 120-220 words, no lists of hex codes, no JSON:
 4. Colors: how the P colors split across the layers (palette names only).
 5. Readability: the theme's main subject as one large shape with a bold silhouette that reads at this grid
    size; the smaller the grid, the fewer and bigger the shapes.
-Follow theme.kind ("object" in a SCENE composition gets a simple setting where it belongs; "scene" in a SUBJECT
-composition keeps only its main subject) and the "setting" when given (time of day, season or weather, mood).
+Follow theme.kind (the theme is one character with a pairing; "object" in a SCENE composition gets a simple setting
+where it belongs with the character as the main subject; "scene" in a SUBJECT composition keeps only the character and
+the place's main feature) and the "setting" when given (time of day, season or weather, mood).
 Animals may have simple eyes and faces.{{bans}}`;
 
 /** 画面禁令（第 8 版）：用户裁定为禁用的才写，一条都没有时整句不写。 */

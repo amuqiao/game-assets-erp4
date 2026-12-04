@@ -3,7 +3,6 @@
     {
       "id": "body",
       "title": "人体部位",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": [
@@ -30,15 +29,13 @@
     {
       "id": "people",
       "title": "人物与人形角色",
-      "kind": "object",
       "status": "pending",
       "note": "",
-      "words": ["angel", "mermaid", "Mona Lisa", "yoga"]
+      "words": ["angel", "Mona Lisa", "yoga"]
     },
     {
       "id": "animal_face",
       "title": "带脸的动物与角色",
-      "kind": "object",
       "status": "allowed",
       "note": "用户 2026-12-04：「为啥不要动物五官呀,我从来没说这个禁用呀」",
       "words": [
@@ -89,7 +86,6 @@
     {
       "id": "text",
       "title": "文字、数字与抽象图形",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": [
@@ -117,7 +113,6 @@
     {
       "id": "small",
       "title": "太小或难认",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": [
@@ -139,7 +134,6 @@
     {
       "id": "weapon",
       "title": "武器",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": ["cannon", "knife", "rifle", "sword"]
@@ -147,7 +141,6 @@
     {
       "id": "danger",
       "title": "危险品、医疗与危险动物",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": ["lighter", "matches", "scorpion", "skull", "spider", "syringe"]
@@ -155,7 +148,6 @@
     {
       "id": "indecent",
       "title": "不雅与酒类",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": ["toilet", "underwear", "wine bottle", "wine glass"]
@@ -163,7 +155,6 @@
     {
       "id": "disaster",
       "title": "灾害与监禁",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": ["hurricane", "jail", "tornado"]
@@ -171,7 +162,6 @@
     {
       "id": "synonym",
       "title": "与场景词同名或近义",
-      "kind": "object",
       "status": "pending",
       "note": "",
       "words": [
@@ -198,7 +188,6 @@
     {
       "id": "indoor",
       "title": "以人或屏幕为主的室内",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": [
@@ -335,7 +324,6 @@
     {
       "id": "religion",
       "title": "宗教建筑（宝塔除外）",
-      "kind": "scene",
       "status": "banned",
       "note": "用户 2026-12-04：「只留宝塔」",
       "words": ["asia temple", "church", "mosque", "synagogue"]
@@ -343,7 +331,6 @@
     {
       "id": "death",
       "title": "死亡、战争与暴力",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": ["army base", "bullring", "burial chamber", "catacomb", "cemetery", "jail cell", "mausoleum", "trench"]
@@ -351,7 +338,6 @@
     {
       "id": "bar",
       "title": "酒吧",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": ["bar", "beer garden", "beer hall", "indoor pub", "wet bar"]
@@ -359,7 +345,6 @@
     {
       "id": "dirty",
       "title": "脏乱与工业",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": [
@@ -382,7 +367,6 @@
     {
       "id": "plain",
       "title": "平淡或难认",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": [
@@ -405,7 +389,6 @@
     {
       "id": "ambiguous",
       "title": "歧义",
-      "kind": "scene",
       "status": "pending",
       "note": "",
       "words": ["arcade", "nursery"]

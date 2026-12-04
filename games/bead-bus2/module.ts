@@ -39,12 +39,12 @@ import {
   runLevelMake,
   runThemesGenerate,
   SEASONS,
-  THEME_CATEGORIES,
   THEME_KINDS,
   THEME_PRESETS,
+  THEME_STORY_MAX,
   THEME_TEXT_MAX,
   THEME_TITLE_MAX,
-  THEME_ZH_MAX,
+  THEME_WORD_MAX,
   THEMES_COUNT,
   ThemeRecordParams,
   ThemesGenerateParams,
@@ -73,8 +73,8 @@ export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_THEME_WORDS_EXHAUSTED",
     status: null,
-    title: "灵感词不够",
-    hint: "所选题材与类型下可抽的词少于条数（同一批不重复）；少要几条、多选题材或不限类型",
+    title: "可抽的角色或搭配不够",
+    hint: "所选角色池或搭配池的可用词少于张数（同一批不重复）；少要几张或多选几个池",
     retryable: false,
   },
   {
@@ -88,7 +88,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_THEME_INVALID",
     status: null,
     title: "写的主题没有一条合格",
-    hint: "看详情：整批格式不对，或逐条原因（长度、英文描述有非英文字符、同批重名）；重新提交即重新抽词与写主题",
+    hint: "看详情：整批格式不对，或逐条原因（长度、英文描述有非英文字符、同批重名）；重新提交即重新抽卡与写主题",
     retryable: false,
   },
   {
@@ -175,7 +175,7 @@ const settingAttribute = (name: string, title: string, titles: Readonly<Record<s
 const vocabVersion = (description: string) =>
   ({
     name: "vocab_version",
-    title: "词表版本",
+    title: "数据版本",
     type: "STRING",
     constraints: { min_length: 12, max_length: 12 },
     required: false,
@@ -194,11 +194,22 @@ const model = (name: string, title: string, description: string) =>
     description,
   }) as const;
 
-/** 主题（B2-0005 §1）：手填或生成；只管画什么，不管怎么画这一张、也不管难度。 */
+const word = (name: string, title: string, description: string) =>
+  ({
+    name,
+    title,
+    type: "STRING",
+    constraints: { min_length: 1, max_length: THEME_WORD_MAX },
+    required: false,
+    source: "GIVEN",
+    description,
+  }) as const;
+
+/** 主题（B2-0005 §1）：一张角色卡，手填或生成；只管画什么，不管怎么画这一张、也不管难度。 */
 export const theme = defineProduct({
   id: "theme",
   title: "主题",
-  description: "画什么：中文名、中英文描述、类型与题材；生成的另记灵感词与写主题的模型",
+  description: "一张角色卡：名称、小故事、英文描述与类型；生成的另记抽到的角色池、角色、搭配与写文案的模型",
   attributes: [
     {
       name: "title",
@@ -210,10 +221,10 @@ export const theme = defineProduct({
       key: true,
     },
     {
-      name: "subject_zh",
-      title: "中文描述",
+      name: "story_zh",
+      title: "小故事",
       type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_ZH_MAX },
+      constraints: { min_length: 1, max_length: THEME_STORY_MAX },
       required: true,
       source: "GIVEN",
       key: true,
@@ -235,31 +246,24 @@ export const theme = defineProduct({
       required: true,
       source: "GIVEN",
       key: true,
-      description: "单物件或场景：扩写据此决定要不要背景、分几层；不限定尺寸",
+      description: "道具：角色带着或用着一件东西；场景：角色在一个地方。扩写据此补环境；不限定尺寸",
     },
     {
-      name: "category",
-      title: "题材",
-      type: "ENUM",
-      enum_values: enumValues(THEME_CATEGORIES),
-      required: true,
-      source: "GIVEN",
-      key: true,
-    },
-    {
-      name: "inspiration",
-      title: "灵感词",
+      name: "character_pool",
+      title: "角色池",
       type: "STRING",
-      constraints: { min_length: 1, max_length: THEME_TEXT_MAX },
+      constraints: { min_length: 1, max_length: THEME_WORD_MAX },
       required: false,
       source: "GIVEN",
-      description: "生成时按种子抽到的词（来自开放词表）；手填登记的为空",
+      description: "抽到角色的池 id（数据文件 characters.json）；手填可空",
     },
-    model("text_model", "写主题的模型", "生成时写名称与描述的文本模型；手填登记的为空"),
-    vocabVersion("生成时用的词表与禁令版本；手填登记的为空"),
+    word("character", "角色", "抽到的角色（英文原名）；手填可空"),
+    word("pairing", "搭配", "抽到的搭配（英文原文）；手填可空"),
+    model("text_model", "写主题的模型", "生成时写名称、小故事与英文描述的文本模型；手填登记的为空"),
+    vocabVersion("生成时用的数据文件版本（角色池、搭配池、规则与提示词模板）；手填登记的为空"),
   ],
   title_attribute: "title",
-  summary_attributes: ["kind", "category", "subject_zh", "inspiration"],
+  summary_attributes: ["character_pool", "character", "pairing", "story_zh"],
   media: { content: ["application/json"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateThemeContent,
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
@@ -615,11 +619,11 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-/** 登记主题（B2-0005 §1）：手填，免费，参数即五个必填属性。 */
+/** 登记主题（B2-0005 §1）：手填一张卡，免费。 */
 export const themeRecord = defineJob({
   type: "bead_bus2.theme_record",
   title: "登记主题",
-  description: "手填登记一个画作主题：中文名、中英文描述、类型与题材（免费，不调用 AI）",
+  description: "手填登记一张角色卡：名称、小故事、英文描述与类型必填，角色池、角色与搭配可空（免费，不调用 AI）",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "theme",
@@ -631,12 +635,12 @@ export const themeRecord = defineJob({
   },
 });
 
-/** 生成主题（B2-0005 §1.3）：种子抽「题材 + 类型 + 灵感词」，文本模型写名称与中英文描述，程序校验。 */
+/** 生成主题（B2-0005 §1.3）：种子抽角色卡，文本模型写名称、小故事与英文描述，程序逐条校验。 */
 export const themesGenerate = defineJob({
   type: "bead_bus2.themes_generate",
   title: "生成主题",
   description:
-    "按种子从开放词表里抽「题材 + 类型 + 灵感词」（可指定题材与类型，同一批不重复），文本模型为每条写中文名、中文描述与英文描述，程序校验条数、长度与同批重名，不合格修正一次",
+    "按种子抽角色卡「角色池 → 角色 → 搭配池 → 搭配」（可指定池，同一批角色、搭配都不重复），文本模型为每张写名称、小故事与英文描述，程序逐条校验长度与同批重名，不合格的丢掉",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "theme",
@@ -646,7 +650,7 @@ export const themesGenerate = defineJob({
   errors: ["BEAD_BUS2_THEME_WORDS_EXHAUSTED", "BEAD_BUS2_THEME_WRITE_FAILED", "BEAD_BUS2_THEME_INVALID"],
   params: ThemesGenerateParams,
   steps: [
-    { key: "draw", title: "抽题材、类型与灵感词" },
+    { key: "draw", title: "抽角色与搭配" },
     { key: "check", title: "逐条校验，过滤不合格的" },
   ],
   // 一次文本调用（120 s 的供应商超时）。

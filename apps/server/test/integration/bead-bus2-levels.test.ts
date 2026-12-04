@@ -114,10 +114,9 @@ test("the FAKE providers (fake-multi, fake-schema), two themes and one 17×18 ar
   for (const [title, subject] of THEMES) {
     const recorded = await run("bead_bus2.theme_record", {
       title,
-      subject_zh: title,
+      story_zh: title,
       subject_en: subject,
       kind: "object",
-      category: "item",
     });
     expect(recorded.state, JSON.stringify(recorded.failure)).toBe("SUCCEEDED");
     const done = await run("bead_bus2.art_generate", { theme: recorded.result.items[0].item_id, size: "s17x18" });

@@ -79,8 +79,8 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
 
   // 主题取自游戏的预设（G4），按预设的 Job 类型与参数登记。
   const presets = (await json("GET", "/presets?page_size=200")).body.items as Json[];
-  const preset = presets.find((p) => p.key === "theme_house") as Json;
-  expect(preset).toMatchObject({ job_type: "bead_bus2.theme_record", params: { title: "小房子" } });
+  const preset = presets.find((p) => p.key === "theme_fox_firetruck") as Json;
+  expect(preset).toMatchObject({ job_type: "bead_bus2.theme_record", params: { title: "消防员狐狸" } });
   const recorded = await produce(preset.job_type, preset.params, "e2e-b2-theme");
   const theme = recorded.result.items[0].item_id as string;
 
@@ -124,7 +124,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({
       product_id: "artwork",
-      attributes: { size: "s17x18", title: "小房子", prompt_strategy: "llm_art_director" },
+      attributes: { size: "s17x18", title: "消防员狐狸", prompt_strategy: "llm_art_director" },
     });
     const report = (await json("GET", `/items/${id}/report`)).body;
     expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "③ 拼提示词")).toBe(true);
