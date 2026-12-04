@@ -58,7 +58,7 @@
 - `CHART` 是与图表库无关的声明式数据图（用户 2026-12-03「按建议」）：`{ title, summary, x, y, series, bands?, rules? }`。
   - 轴 `x` / `y`：`{ title, scale: "NUMBER" | "PERCENT" | "CATEGORY", min?, max?, categories? }`。`PERCENT` 的值取 0–1、显示为百分比，未给 `min` / `max` 时范围为 [0, 1]；`CATEGORY` 必须给 `categories`（有序、不重复），该轴上的坐标必须是其中之一。
   - 序列 `series`：`{ name, mark: "LINE" | "POINT" | "BAR", emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT", points: [{ x, y, note? }] }`。`emphasis` 写语义不写颜色：`NORMAL`（缺省）按声明顺序取 [ADR-0035](0035-visual-tags-terms.md) §2 的分类色，`MUTED` 为灰（如撤回的步），`HIGHLIGHT` 为强调色（如选中的候选）；同一个点不同时出现在普通序列与高亮序列里。`LINE` 的 `y` 可为 `null`，表示断开（如换起点），不连线。`note` 是悬停说明（只在悬停时看到，结论性的数不要只放在这里）。
-  - `BAR`：图中恰有一条 `CATEGORY` 轴，柱子沿它分组（多条 `BAR` 序列即分组柱状）。
+  - `BAR`：图中恰有一条 `CATEGORY` 轴，柱子沿它分组（多条 `BAR` 序列即分组柱状）。几条 `BAR` 序列在类别上互不重叠时（把同一组类别分成几类上色，如「选用 / 其他」「主色 / 点缀色」），柱子画在类别的同一位置，不空出别的序列的格。
   - 区间带 `bands`：`{ axis: "X" | "Y", from?, to?, name }`（至少给一端，缺的一端到轴边界），画成浅色阴影（如目标胜率区间）；标注线 `rules`：`{ axis, at, name }`，`at` 是数或类别，画成虚线。
   - 子弹图不另设类型：`x` 为 `PERCENT`、`y` 为单个类别，一条区间带加一个点即可。
   - `summary` 必填：一句话写出图的结论，作为读屏文字和图加载失败时的替代。

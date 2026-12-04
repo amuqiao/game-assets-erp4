@@ -1,6 +1,7 @@
 // 报告 CHART 块 → ECharts option 的纯函数（ADR-0032 §2）：语义色、区间带、标注线、断线、tooltip 与 aria。
 import { expect, test } from "vitest";
 import {
+  barsDisjoint,
   type ChartBlock,
   type ChartColors,
   chartHeight,
@@ -165,4 +166,56 @@ test("points beyond the labeled limit are left to the bands, rules and hover", (
     ],
   });
   expect(seriesOf(chartOption(many, colors))[0]?.label.show).toBe(false);
+});
+
+test("bar series that split the categories between them share one slot per category; grouped bars keep their own", () => {
+  const split = chart({
+    x: { title: "颜色", scale: "CATEGORY", categories: ["黑", "红", "灰"] },
+    y: { title: "珠子数", scale: "NUMBER" },
+    series: [
+      {
+        name: "主色",
+        mark: "BAR",
+        points: [
+          { x: "黑", y: 120 },
+          { x: "红", y: 60 },
+        ],
+      },
+      { name: "点缀色", mark: "BAR", emphasis: "HIGHLIGHT", points: [{ x: "灰", y: 20 }] },
+    ],
+  });
+  expect(barsDisjoint(split)).toBe(true);
+  expect(seriesOf(chartOption(split, colors)).map((s) => (s as { barGap?: string }).barGap)).toEqual([
+    "-100%",
+    "-100%",
+  ]);
+  const grouped = chart({
+    x: { title: "玩家", scale: "CATEGORY", categories: ["L1", "L2"] },
+    series: [
+      {
+        name: "快测",
+        mark: "BAR",
+        points: [
+          { x: "L1", y: 0.4 },
+          { x: "L2", y: 0.5 },
+        ],
+      },
+      { name: "精测", mark: "BAR", points: [{ x: "L1", y: 0.45 }] },
+    ],
+  });
+  expect(barsDisjoint(grouped)).toBe(false);
+  expect(seriesOf(chartOption(grouped, colors)).map((s) => (s as { barGap?: string }).barGap)).toEqual([
+    undefined,
+    undefined,
+  ]);
+});
+
+test("a category y axis leaves a row under the title for its axis name", () => {
+  const grid = (c: ChartBlock) => (chartOption(c, colors) as { grid: { top: number } }).grid.top;
+  const horizontal = chart({
+    x: { title: "概率", scale: "PERCENT" },
+    y: { title: "标签", scale: "CATEGORY", categories: ["a cat"] },
+    series: [{ name: "概率", mark: "BAR", points: [{ x: 0.4, y: "a cat" }] }],
+  });
+  expect(grid(horizontal)).toBeGreaterThan(grid(chart()));
 });

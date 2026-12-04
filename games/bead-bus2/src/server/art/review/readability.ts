@@ -66,7 +66,19 @@ export interface Readability {
   readonly probability: number;
   readonly labels: number;
   readonly model: string;
+  /** 概率最高的几条标签（去掉前缀，按概率降序；真题材不在其中时补在末尾），只进报告画图。 */
+  readonly top: readonly ScoredLabel[];
 }
+
+/** 一条标签与它的概率；`truth` 标出真题材。 */
+export interface ScoredLabel {
+  readonly label: string;
+  readonly probability: number;
+  readonly truth: boolean;
+}
+
+/** 报告图里画几条最高的标签。 */
+export const TOP_LABELS = 5;
 
 /** 没测成：子 Job 的失败码与说明（如本机没有模型），只进报告。 */
 export interface ReadabilityUnmeasured {
@@ -77,16 +89,28 @@ export interface ReadabilityUnmeasured {
 export type ReadabilityReading = Readability | ReadabilityUnmeasured;
 
 /** 名次 = 1 + 概率高于真题材（第一条）的标签数；名次 1 即「认得出」。 */
-export function readingOf(result: z.output<typeof MatchResult>, labels: number): Readability {
-  if (result.probabilities.length !== labels)
-    throw new Error(`images.match returned ${result.probabilities.length} probabilities for ${labels} labels`);
+export function readingOf(result: z.output<typeof MatchResult>, labels: readonly string[]): Readability {
+  if (result.probabilities.length !== labels.length)
+    throw new Error(`images.match returned ${result.probabilities.length} probabilities for ${labels.length} labels`);
   const truth = result.probabilities[0] as number;
+  const scored = labels.map((label, i) => ({
+    label: label.startsWith(LABEL_PREFIX) ? label.slice(LABEL_PREFIX.length) : label,
+    probability: result.probabilities[i] as number,
+    truth: i === 0,
+  }));
+  // 同分时真题材排前（与名次「只数概率更高的」一致），其余按标签原序。
+  const ranked = scored
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => b.s.probability - a.s.probability || a.i - b.i)
+    .map(({ s }) => s);
+  const top = ranked.slice(0, TOP_LABELS);
   return {
     status: "MEASURED",
     rank: 1 + result.probabilities.filter((p) => p > truth).length,
     probability: truth,
-    labels,
+    labels: labels.length,
     model: result.model,
+    top: top.some((s) => s.truth) ? top : [...top, scored[0] as ScoredLabel],
   };
 }
 

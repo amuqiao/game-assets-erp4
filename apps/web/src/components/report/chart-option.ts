@@ -144,6 +144,24 @@ function endLabelOf(series: Series, chart: ChartBlock) {
   return { endLabel: { show: true, formatter: chart.series.length > 1 ? `${series.name} ${value}` : value } };
 }
 
+/**
+ * 几条 BAR 序列在类别上互不重叠（如「主色 / 点缀色」「真题材 / 干扰题材」把同一组类别分成几类上色）时，柱子叠在
+ * 类别的同一位置，不按分组柱各占一格：否则每个类别都空出别的序列的位置，柱子偏到一边。
+ */
+export function barsDisjoint(chart: ChartBlock): boolean {
+  const bars = chart.series.filter((s) => s.mark === "BAR");
+  if (bars.length < 2) return false;
+  const side = valueSide(chart) === "X" ? "y" : "x";
+  const seen = new Set<string>();
+  for (const series of bars)
+    for (const point of series.points) {
+      const key = String(point[side]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+  return true;
+}
+
 function seriesOption(series: Series, index: number, chart: ChartBlock, colors: ChartColors) {
   const color = seriesColor(series, index, colors);
   const highlighted = series.emphasis === "HIGHLIGHT";
@@ -164,6 +182,7 @@ function seriesOption(series: Series, index: number, chart: ChartBlock, colors: 
     z: highlighted ? 4 : series.emphasis === "MUTED" ? 1 : 2,
     ...(series.mark === "LINE" ? { connectNulls: false, lineStyle: { width: highlighted ? 3 : 2 } } : {}),
     ...(series.mark === "POINT" ? { symbolSize: highlighted ? 12 : 8 } : {}),
+    ...(series.mark === "BAR" && barsDisjoint(chart) ? { barGap: "-100%" } : {}),
     ...(index === 0 ? markers(chart, colors) : {}),
   };
 }
@@ -193,7 +212,8 @@ export function chartOption(chart: ChartBlock, colors: ChartColors): EChartsCore
     title: { text: chart.title, left: "center", textStyle: { fontSize: 14 } },
     grid: {
       containLabel: true,
-      top: 56,
+      // 纵轴是类别时类别文字长、绘图区靠右，轴名正好落在居中的标题下面：多留一行，不与标题相压。
+      top: chart.y.scale === "CATEGORY" ? 76 : 56,
       left: 16,
       right: chart.series.some((s) => s.mark === "LINE") ? 96 : 40,
       bottom: chart.series.length > 1 ? 56 : 32,

@@ -278,7 +278,7 @@ async function measureReadability(
     readings.set(
       key,
       child.state === "SUCCEEDED"
-        ? readingOf(MatchResult.parse(child.result), labels.length)
+        ? readingOf(MatchResult.parse(child.result), labels)
         : { status: "UNMEASURED", reason: child.code },
     );
   }

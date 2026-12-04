@@ -50,7 +50,17 @@ const sectionOf = (report: ReportDocument, prefix: string): Section => {
 const titlesIn = (blocks: readonly Block[]): (string | undefined)[] =>
   blocks.flatMap((b) => ["title" in b ? b.title : undefined, ...(b.kind === "SECTION" ? titlesIn(b.blocks) : [])]);
 /** 链路的七步（B2-0005 §4）。 */
-const STEPS = ["结论", "① 构思", "② 扩写", "③ 拼提示词", "④ 生图与取景", "⑤ 切格", "⑥ 合并与点缀", "⑦ 挑选"];
+const STEPS = [
+  "结论",
+  "① 构思",
+  "② 扩写",
+  "③ 拼提示词",
+  "④ 生图与取景",
+  "⑤ 切格",
+  "⑥ 合并与点缀",
+  "⑦ 挑选",
+  "⑧ 评审 · 可读性",
+];
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 const strawberry = () => fixture("subject-strawberry-17x18.png");
@@ -196,14 +206,22 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     });
     expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
-      entries: [
-        expect.stringMatching(/^画面：保真分 [\d.]+%，边界密度 [\d.]+%，平均色块 [\d.]+ 珠/),
-        `提示词：一步扩写 · 第 ${EXPAND_VERSION} 版；扩写模型：fake-schema；生图模型：fake-flat`,
-      ],
+      entries: [`提示词：一步扩写 · 第 ${EXPAND_VERSION} 版；扩写模型：fake-schema；生图模型：fake-flat`],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
     expect(sectionOf(report, "① 构思").summary).toBe("一步扩写不构思");
     expect(sectionOf(report, "⑦ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 2（4 色，保真分 [\d.]+%）$/);
+    // 挑选只给图：候选按颜色数标在类别上，选用的高亮。
+    expect(sectionOf(report, "⑦ 挑选").blocks).toMatchObject([
+      {
+        kind: "CHART",
+        x: { categories: ["候选 1（3 色）", "候选 2（4 色）"] },
+        series: [
+          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "候选 2（4 色）" }] },
+          { name: "准入，未选", points: [{ x: "候选 1（3 色）" }] },
+        ],
+      },
+    ]);
     // 报告里不出现策略的英文键。
     expect(JSON.stringify(report)).not.toContain("llm_layered_contrast");
   });
@@ -224,18 +242,28 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(item?.attributes.accent_colors).toBeGreaterThan(0);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     const report = reportOf(item?.report?.bytes);
-    // 切格：一行结果，九种切法收在下一层。
+    // 切格：一行结果，九种切法画成一张图，选用的高亮；不再附表。
     expect(sectionOf(report, "⑤ 切格").summary).toMatch(
       /^选用切法「.+」，像素一致率 [\d.]+%（9 种切法 [\d.]+%–[\d.]+%），量化后 \d+ 色$/,
     );
-    expect(titlesIn(sectionOf(report, "⑤ 切格").blocks)).toContain("各切法明细（3 × 3 种亚格平移）");
-    // 合并与点缀：点缀色压成一行；没超上限时写明无需合并，不出空表。
+    const cut = sectionOf(report, "⑤ 切格").blocks;
+    expect(cut).toHaveLength(1);
+    expect(cut[0]).toMatchObject({ kind: "CHART", x: { categories: expect.any(Array) } });
+    const cutSeries = (cut[0] as Extract<(typeof cut)[number], { kind: "CHART" }>).series;
+    expect(cutSeries.map((x) => [x.name, x.points.length])).toEqual([
+      ["其他切法", 8],
+      ["选用", 1],
+    ]);
+    // 合并与点缀：颜色构成图，点缀色（少于 Smax）单列一个序列，Smax 画成标注线。
     const merge = sectionOf(report, "⑥ 合并与点缀");
     expect(merge.summary).toMatch(/点缀色 \d+ 种；保真分 [\d.]+%$/);
-    expect(merge.blocks[0]).toMatchObject({
-      kind: "LIST",
-      entries: [expect.any(String), expect.stringMatching(/^点缀色（珠子数少于 \d+）\d+ 种：/)],
-    });
+    const composition = merge.blocks[0] as Extract<(typeof merge.blocks)[number], { kind: "CHART" }>;
+    expect(composition).toMatchObject({ kind: "CHART", title: "颜色构成", rules: [{ axis: "Y" }] });
+    const beads = composition.series.flatMap((x) => x.points.map((pt) => pt.y as number));
+    expect(beads.reduce((a, b) => a + b, 0)).toBe(38 * 52);
+    expect(composition.series.find((x) => x.name === "点缀色")?.points).toHaveLength(
+      item?.attributes.accent_colors as number,
+    );
     expect(sectionOf(report, "④ 生图与取景").summary).toBe("1 张，fake-flat；取景：中心最大裁切框");
   });
 

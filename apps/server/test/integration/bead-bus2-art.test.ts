@@ -210,6 +210,7 @@ describe("theme → artwork", () => {
         "⑤ 切格",
         "⑥ 合并与点缀",
         "⑦ 挑选",
+        "⑧ 评审 · 可读性",
       ]);
       expect(blocks.find((b) => b.title === "④ 生图与取景")?.summary).toMatch(
         new RegExp(`^${keys.length} 张，fake-multi；`),
@@ -307,10 +308,11 @@ describe("prompt expansion (B2-0005 §3.2, §3.7)", () => {
     const report = await call("GET", `/items/${done.result.items[0].item_id}/report`);
     const section = (JSON.parse(report.raw.toString("utf8")).blocks as Json[]).find((b) => b.title === "② 扩写");
     expect(section?.summary).toMatch(/^2 轮（第 2 轮合格）；/);
-    const rounds = section?.blocks.find((b: Json) => b.kind === "TABLE").rows as Json[];
-    expect(rounds.map((r) => r.key)).toEqual(["扩写第 1 轮", "扩写第 2 轮"]);
-    expect(rounds[0]?.check).toMatch(/^V5 /);
-    expect(rounds[1]?.check).toBe("合格");
+    // 各轮用量画成图，只有不合格的轮写出原因。
+    const usage = section?.blocks.find((b: Json) => b.kind === "CHART");
+    expect(usage?.x.categories).toEqual(["扩写第 1 轮", "扩写第 2 轮"]);
+    const rejected = section?.blocks.find((b: Json) => b.kind === "LIST" && b.title === "不合格的轮");
+    expect(rejected?.entries).toEqual([expect.stringMatching(/^扩写第 1 轮：V5 /)]);
   });
 
   test("two plans failing the checks: BEAD_BUS2_PROMPT_INVALID, not retryable, and no image was asked for", async () => {

@@ -76,15 +76,27 @@ describe("labels and readings", () => {
   });
 
   test("rank = 1 + labels scored above the truth (ties do not count); a wrong length is a platform breach", () => {
-    expect(readingOf({ model: "m", probabilities: [0.4, 0.4, 0.2] }, 3)).toEqual({
+    expect(readingOf({ model: "m", probabilities: [0.4, 0.4, 0.2] }, ["t", "a", "b"])).toMatchObject({
       status: "MEASURED",
       rank: 1,
       probability: 0.4,
       labels: 3,
       model: "m",
     });
-    expect(readingOf({ model: "m", probabilities: [0.2, 0.5, 0.3] }, 3).rank).toBe(3);
-    expect(() => readingOf({ model: "m", probabilities: [1] }, 3)).toThrow(/1 probabilities for 3 labels/);
+    expect(readingOf({ model: "m", probabilities: [0.2, 0.5, 0.3] }, ["t", "a", "b"]).rank).toBe(3);
+    expect(() => readingOf({ model: "m", probabilities: [1] }, ["t", "a", "b"])).toThrow(
+      /1 probabilities for 3 labels/,
+    );
+  });
+
+  test("the report keeps the most likely labels without the prefix, and the truth even when it ranks below them", () => {
+    const labels = ["truth", "a", "b", "c", "d", "e", "f"].map((l) => `${LABEL_PREFIX}${l}`);
+    const top = readingOf({ model: "m", probabilities: [0.05, 0.3, 0.25, 0.2, 0.1, 0.06, 0.04] }, labels).top;
+    expect(top.map((s) => s.label)).toEqual(["a", "b", "c", "d", "e", "truth"]);
+    expect(top.filter((s) => s.truth).map((s) => s.label)).toEqual(["truth"]);
+    // 同分时真题材排在前面（名次只数概率更高的）。
+    const tied = readingOf({ model: "m", probabilities: [0.5, 0.5] }, [`${LABEL_PREFIX}truth`, `${LABEL_PREFIX}a`]);
+    expect(tied.top.map((s) => s.label)).toEqual(["truth", "a"]);
   });
 });
 
@@ -116,9 +128,14 @@ describe("art_generate reviews readability", () => {
         }),
       ]),
     });
-    const pick = JSON.stringify(report.blocks.at(-1));
-    expect(pick).toContain("认得出（第 1 / 24 名");
-    expect(pick).toContain("不参与挑选");
+    // 挑选图悬停里带各候选的可读性；⑧ 画出选中候选最像的几条标签，真题材高亮。
+    expect(JSON.stringify(report.blocks.at(-2))).toContain("可读性：认得出，第 1 / 24 名");
+    const review = report.blocks.at(-1) as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
+    expect(review).toMatchObject({ title: "⑧ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
+    expect(review.blocks[0]).toMatchObject({
+      kind: "CHART",
+      series: [{ name: "干扰题材" }, { name: "真题材", emphasis: "HIGHLIGHT", points: [{ y: "a snowman" }] }],
+    });
   });
 
   test("decoupled: off, any readings, or failed matches leave the chosen artwork and its other attributes unchanged", async () => {
