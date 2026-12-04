@@ -175,7 +175,7 @@ describe("theme → artwork", () => {
       expect(item).toMatchObject({
         product_id: "artwork",
         attributes: {
-          title: "小房子 · 17×18",
+          title: "小房子",
           size: "s17x18",
           source_kind: "generated",
           prompt_strategy: "llm_art_director",

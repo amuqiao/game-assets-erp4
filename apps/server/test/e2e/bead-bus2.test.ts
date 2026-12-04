@@ -111,7 +111,7 @@ test("FAKE fake-multi → preset theme → artworks (2 and 1 candidates) → lev
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({
       product_id: "artwork",
-      attributes: { size: "s17x18", title: "小房子 · 17×18", prompt_strategy: "llm_art_director" },
+      attributes: { size: "s17x18", title: "小房子", prompt_strategy: "llm_art_director" },
     });
     const report = (await json("GET", `/items/${id}/report`)).body;
     expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "③ 拼提示词")).toBe(true);

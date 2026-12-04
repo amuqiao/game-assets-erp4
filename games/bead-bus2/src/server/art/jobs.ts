@@ -104,7 +104,7 @@ async function produce(
   const item: ProducedItem = {
     attributes: {
       ...artworkAttributes(
-        { theme: String(theme.attributes.title), size, source_kind: "generated" },
+        { title: String(theme.attributes.title), size, source_kind: "generated" },
         picked.grid,
         picked.fidelity,
       ),

@@ -64,7 +64,7 @@ const FEATURE_NAMES = [
 ] as const;
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
-  const all = artworkAttributes({ theme: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
+  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
   return Object.fromEntries([...FEATURE_NAMES, "edge_density", "mean_region"].map((name) => [name, all[name]]));
 };
 
@@ -146,10 +146,10 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
     // The strawberry has 3 colors, the snowman 4: the snowman (candidate 2) is kept.
-    // 名称「主题 · 尺寸」（B2-0005 §6）；模型是扩写与选中候选的子 Job 实际用的。
+    // 名称是主题名、尺寸是属性（B2-0005 §6）；模型是扩写与选中候选的子 Job 实际用的。
     expect(item?.attributes).toMatchObject({
       source_kind: "generated",
-      title: "雪人 · 17×18",
+      title: "雪人",
       size: "s17x18",
       colors: 4,
       prompt_strategy: "llm_layered_contrast",
@@ -220,7 +220,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       quality: "low",
     });
     const [item] = output.items;
-    expect(item?.attributes).toMatchObject({ size: "s38x52", title: "雪人 · 38×52", beads: 38 * 52, colors: 16 });
+    expect(item?.attributes).toMatchObject({ size: "s38x52", title: "雪人", beads: 38 * 52, colors: 16 });
     expect(item?.attributes.accent_colors).toBeGreaterThan(0);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     const report = reportOf(item?.report?.bytes);

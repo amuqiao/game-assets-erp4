@@ -14,7 +14,6 @@ import {
 } from "@erp4/sdk";
 import {
   ART_SIZES,
-  ARTWORK_TITLE_MAX,
   ArtGenerateParams,
   ArtSelectParams,
   executeArtSelect,
@@ -201,10 +200,10 @@ export const artwork = defineProduct({
       name: "title",
       title: "名称",
       type: "STRING",
-      constraints: { min_length: 1, max_length: ARTWORK_TITLE_MAX },
+      constraints: { min_length: 1, max_length: THEME_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "「主题 · 尺寸」",
+      description: "主题名；尺寸是属性，不进名称",
     },
     {
       name: "size",

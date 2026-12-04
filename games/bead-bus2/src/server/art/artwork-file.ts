@@ -5,7 +5,6 @@ import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
-import { THEME_TITLE_MAX } from "../job-schemas.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import type { PromptStrategyName } from "./prompt/types.ts";
@@ -66,30 +65,21 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
 /** 画作来源（B2-0005 §3，R23）：通用生图或外部导入。 */
 export type SourceKind = "generated" | "imported";
 
-/** 画作名称里尺寸前的分隔。 */
-const TITLE_SEPARATOR = " · ";
-/** 画作名称的长度上限：主题名上限 + 分隔 + 最长的尺寸名。 */
-export const ARTWORK_TITLE_MAX =
-  THEME_TITLE_MAX + TITLE_SEPARATOR.length + Math.max(...ART_SIZES.map((s) => s.title.length));
-
-/** 画作名称（B2-0005 §6，用户 2026-12-04「主题 · 尺寸」）：「城市夜景 · 38×52」；不带序号，同名的靠短码区分。 */
-export const artworkTitle = (theme: string, size: ArtSize): string => `${theme}${TITLE_SEPARATOR}${size.title}`;
-
 /** 保真分存一位小数的百分比（0.001），与边界密度同一精度。 */
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
- * 画作件的属性（B2-0005 §6）：名称由主题名与尺寸拼成；量由网格测得；`fidelity` 是规整后的像素一致率（只进属性与
- * 报告）。
+ * 画作件的属性（B2-0005 §6）：名称是主题名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是规整后的像素一致率
+ * （只进属性与报告）。
  */
 export function artworkAttributes(
-  given: { readonly theme: string; readonly size: ArtSize; readonly source_kind: SourceKind },
+  given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
   grid: Grid,
   fidelity: number,
 ): AttributeValues {
   return {
     source_kind: given.source_kind,
-    title: artworkTitle(given.theme, given.size),
+    title: given.title,
     size: given.size.key,
     ...measuredAttributes(grid, given.size),
     fidelity: ratio3(fidelity),
