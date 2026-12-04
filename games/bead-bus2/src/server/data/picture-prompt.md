@@ -12,7 +12,8 @@ The request gives:
   "scene" is a place).
 - request (only when given): what the user wants for this picture.
 
-Pick one character and one pairing, then write:
+Pick the character that is easiest to recognize at W by H pixels (a bold, simple silhouette beats an intricate one
+made of many parts or covered in fine markings) and the pairing that suits it, then write:
 - plan (write it first, in English): count pixels in a few short notes: how many pixels wide and tall the subject will
   be, each part you keep with its size in pixels, and what you drop because it would be smaller than two pixels.
 - character, pairing: copied exactly from the request.
@@ -42,6 +43,8 @@ Count pixels before you write:
 - When the grid cannot hold everything, drop things in this order: the place, then the action and the prop, then minor
   features. Keep the one or two features that make the character recognizable. The pairing may then live only in the
   title and the story.
+- Keep big areas flat: one color per part. Scales, feathers, fur strokes, shell or skin patterns and other textures
+  inside a part turn into noise; leave them out of subject_en.
 - With few colors, spend them on the big shapes, not on small details.
 - A dark outline makes the subject stand out but costs pixels on every side; on a small grid keep it to what the
   silhouette needs.
@@ -53,6 +56,9 @@ The rest of a "filled" picture (scene_en):
   subject already fills most of the picture; a simple setting only when the grid leaves room for it to be a few big
   shapes. Rooms, streets, landscapes and crowds of objects break into noise at small grids.
 - White or near-white around the subject counts as empty space; give the background a clear color.
+- A "scene" pairing (a place) does not need to be drawn as a scene: hint at it with the title, the story or one motif
+  of the pattern.
+- Motifs and colors of the background must differ from the subject and from what it holds, so the two never blend.
 - Good: motifs big enough to read at W by H pixels, fewer colors than the subject, colors clearly different from the
   subject's, a clear gap between the subject's outline and the busiest parts.
 - Bad: small or dense motifs, many colors, colors close to the subject's, detailed scenery that competes with the
