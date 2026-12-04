@@ -46,10 +46,7 @@ const sectionOf = (report: ReportDocument, prefix: string): Section => {
   if (found === undefined) throw new Error(`no section ${prefix}`);
   return found;
 };
-/** 一节（含收起的下一层）里所有块的标题。 */
-const titlesIn = (blocks: readonly Block[]): (string | undefined)[] =>
-  blocks.flatMap((b) => ["title" in b ? b.title : undefined, ...(b.kind === "SECTION" ? titlesIn(b.blocks) : [])]);
-/** 链路的七步（B2-0005 §4）。 */
+/** 结论与链路的八步（B2-0005 §4.1）。 */
 const STEPS = [
   "结论",
   "① 构思",
