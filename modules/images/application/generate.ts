@@ -17,7 +17,13 @@ import { z } from "zod";
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";
 import { IMAGE_PROVIDERS } from "../contract/schemas.ts";
 import { type CallFacts, decide } from "../domain/ledger.ts";
-import { dimensionsOf, type ImageQuality, type ImageSize, type ProviderId } from "../domain/models.ts";
+import {
+  dimensionsOf,
+  type ImageBackground,
+  type ImageQuality,
+  type ImageSize,
+  type ProviderId,
+} from "../domain/models.ts";
 import { isFree } from "../domain/pricing.ts";
 import type {
   CallKey,
@@ -90,6 +96,7 @@ export interface GenerateParams {
   readonly prompt: string;
   readonly size: ImageSize;
   readonly quality: ImageQuality;
+  readonly background?: ImageBackground | undefined;
   readonly model?: string | undefined;
 }
 
@@ -216,7 +223,13 @@ async function sendAndStore(
 ): Promise<Generated> {
   const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
   await deps.failpoint?.("sending", ctx.job_id);
-  const outcome = await provider.generate({ model, prompt: params.prompt, size: params.size, quality: params.quality });
+  const outcome = await provider.generate({
+    model,
+    prompt: params.prompt,
+    size: params.size,
+    quality: params.quality,
+    background: params.background ?? "auto",
+  });
   const log = { event: "images.send", job_id: ctx.job_id, attempt: ctx.attempt };
 
   if (outcome.kind === "REJECTED") {

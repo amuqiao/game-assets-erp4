@@ -47,6 +47,7 @@ export function createOpenAIProvider(
           n: 1,
           size: request.size,
           quality: request.quality,
+          background: request.background,
           output_format: "png",
         } as OpenAI.Images.ImageGenerateParamsNonStreaming);
       } catch (error) {

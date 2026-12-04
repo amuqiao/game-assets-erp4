@@ -32,7 +32,7 @@ export interface PromptRecord {
   readonly vocab_version: string;
   /** 种子：决定抽签与（不填色数时的）色数。 */
   readonly seed: number;
-  /** 提示词颜色数 P（R60）。 */
+  /** 提示词颜色数 P（R43）。 */
   readonly colors: number;
   readonly draw: Draw | null;
   readonly write: WriteRecord | null;

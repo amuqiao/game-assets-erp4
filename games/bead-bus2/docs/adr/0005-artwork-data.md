@@ -5,7 +5,7 @@
 
 ## 结论
 
-画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（按种子抽几个角色与搭配 → 一次低推理文本调用挑一对并写画面 → 由代码拼装最终提示词 → 真实生图，张数 `candidates` 可设 1–4、默认 1，R36、R46、R59）、**清洗**（17×18 去背景并裁剪主体；24×28 及以上铺满、整图入画）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数多于该尺寸上限时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到不超上限；少于下限即拒收「颜色不足」）。画作库只存这一份原件；出关时默认不降不合（R44：规格没写颜色区间时 N = 原件颜色数）；规格显式写了颜色区间才按种子取 N、用同一判据合并（现算、不存，R28）。**点缀色不因珠子少而合并**，在出关时成为座位 = 珠子数的单辆车。生成只产五个预设尺寸；准入颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值，每张画要几色（P）由参数或种子在区间里定（§2）。画作不绑定曲线行或档位：画作色数只是不带机制时关卡色数的上限，难度由关卡控制（R43）。
+画作是像素画（一格一珠），是出关的「数据集」。链路三段：**采集**（按种子抽几个角色与搭配 → 一次低推理文本调用挑一对并写画面 → 由代码拼装最终提示词 → 真实生图，张数 `candidates` 可设 1–4、默认 1，R36、R46、R59）、**清洗**（透明留空的去背景并裁剪主体；铺满的整图入画；按每张画的开关 `transparent`，不填时 17×18 留空、其余铺满，R60）、**规范化**（切成预设尺寸的格、量化到 25 色调色板；颜色数多于该尺寸上限时，优先合并「色差小且在画面里不接触」的一对，保留相邻色之间的边界，直到不超上限；少于下限即拒收「颜色不足」）。画作库只存这一份原件；出关时默认不降不合（R44：规格没写颜色区间时 N = 原件颜色数）；规格显式写了颜色区间才按种子取 N、用同一判据合并（现算、不存，R28）。**点缀色不因珠子少而合并**，在出关时成为座位 = 珠子数的单辆车。生成只产五个预设尺寸；准入颜色区间、列数与单车座位上限 Smax 按预设尺寸给暂定值，每张画要几色（P）由参数或种子在区间里定（§2）。画作不绑定曲线行或档位：画作色数只是不带机制时关卡色数的上限，难度由关卡控制（R43）。
 
 ## 背景
 
@@ -13,7 +13,7 @@
 - 用户裁定（2026-11-30，见 [README](../README.md)「裁定记录」）：
   - 只设单车上限 Smax，不设目标座位（「s 不好设置吧，毕竟图像这个不确定，有可能某个颜色小于 s」）；Smax 暂定 15 / 24 / 32 / 40 / 45（28 太低，竞品也有 35、40）。
   - 点缀色不合并（「是否合并绝不是按照颜色数量来的，某些颜色就是点缀色，只需要保证画作不同颜色在某个区间内就好」）。
-  - 17×18 允许留空（单主体提示词、去背景）；24×28 及以上铺满（场景画提示词，背景本身是画面的一种或几种颜色）。
+  - 每张画一个开关 `transparent`（透明留空，R60）：开 = 单主体提示词、生图要透明背景、去背景并裁剪主体、允许空格；关 = 铺满（场景画提示词、生图要不透明背景、背景本身是画面的一种或几种颜色、不允许空格）。不填按尺寸：17×18 开，其余关；前期上手关（如 17×18、24×28）可以开。用户：「有那么几关确实不用铺满都是前期方便玩家快速上手用到的,并非是特例,比如 17*18 , 24*28, 用透明参数控制就好了,其他不开透明参数就好了 ,不要设计那么复杂」。
   - 调色板固定 25 色（R24）。
   - 颜色区间（R43，2026-12-05 改写）：准入宽区间 17×18 2–6、24×28 4–12、30×32 5–14、38×42 6–16、38×52 6–16；P 每张画单独定。竞品同一档尺寸 5–16 色都有（第 2 关草莓约 24×28、5 色；第 8、354 关约 38×42、16 色），色数跟关卡进度走、不跟尺寸走。用户：「是否需要推翻之前给每个尺寸设定的色卡数」「难度不是关卡才有的么」「画作和 关卡可以解耦,不带机制的关卡可能有上限,但是带上机制后,关卡的难度其实就由关卡自己控制了」。
   - 合并判据（R7）：优先合并色差小且不接触的一对，保留相邻色的边界（「是否代表不同的东西不是靠颜色决定的，比如绿色的树叶、绿色的垃圾桶；但是你把相邻的合并了，反而让画更模糊了没有层次感了」）。
@@ -144,12 +144,12 @@ bead_bus2.art_generate  (run, PRODUCTION · ORCHESTRATED, paid)
 #### 3.5 最终生图提示词（确定性拼装，英文，≤ 3 800 字符，第 12 版）
 
 ```text
-{frame}        ← 构图。单主体：品红纯色背景、约 9×9 块、四周留边；铺满：约 W/2×H/2 块、无边框，再加两句——
+{frame}        ← 构图，都是约 ⌈W/2⌉×⌈H/2⌉ 块。透明留空：单主体、透明背景（生图请求同时带 `background: transparent`）、四周留边；铺满：无边框（请求带 `background: opaque`），再加两句——
                「The character is huge, filling about 70-80% of the canvas, with a bold, distinctive silhouette …;
                  the background behind it is a bold repeating pattern of big simple motifs (flowers, stars, hearts,
                  polka dots, checks or stripes) in {hues} hues that differ from the character's, each motif at least
                  4x4 blocks; no other scenery, no extra characters.」
-Use exactly {P} distinct colors {for the subject (the background stays plain magenta) | in total}, all flat, chosen from this palette: {25 色英文名与 hex}.
+Use exactly {P} distinct colors {for the subject (the background stays transparent) | in total}, all flat, chosen from this palette: {25 色英文名与 hex}.
 Subject, drawn alone without any prop, place or action: {subject_en}.     ← 单主体
 Picture: {subject_en}.                                                       ← 铺满
 Setting: {time_of_day}, {season}, {mood} mood.                               ← 选了出图参数才写，只写选了的项
@@ -187,6 +187,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 | 属性 | 类型 | 值 |
 | --- | --- | --- |
+| `transparent` | BOOLEAN | 透明留空开关（R60）：开 = 单主体、透明背景、允许空格；关 = 铺满。校验原件时按它判空格 |
 | `story_zh` ◆ | STRING，可空 | 模型写的小故事；手写、重选、导入时为空 |
 | `subject_en` | STRING，可空 | 英文描述（模型写的或手写的）；也是可读性评审的标准答案；重选、导入时为空 |
 | `character_pool` / `character` / `pairing` | STRING，可空 | 模型从候选里挑的角色池、角色、搭配；手写、重选、导入时为空 |
@@ -248,7 +249,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 ### 4. 清洗与规范化管线（纯函数，`src/server/art/`）
 
-| 步 | 17×18（留空） | 24×28 及以上（铺满） | 拒收条件 |
+| 步 | 透明留空（`transparent` 开） | 铺满（`transparent` 关） | 拒收条件 |
 | --- | --- | --- | --- |
 | 1 背景 | 四边主导色（ΔE ≤ 8 同色），全图与它 ΔE ≤ 12 的像素为背景 | 不去背景，背景是画面颜色 | 留空：边缘同色比例 < 70%（背景不纯）。铺满：四边主导色占边缘 ≥ 90% 且为品红或近白（模型画成了单主体留白图） |
 | 2 取景 | 主体包围盒，以中心扩到 17:18（不拉伸） | 取图中心按预设宽高比的最大裁切框 | 留空：主体像素 < 画面 4% |
@@ -324,7 +325,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 | --- | --- |
 | 尺寸 | 等于所选预设 |
 | 颜色数 | 在该预设区间内 |
-| 空格 | 17×18：允许；其余预设：不允许（铺满） |
+| 空格 | `transparent` 开：允许；关：不允许（铺满） |
 | 能出珠 | 至少一颗珠子能从底边走出（铺满时恒真） |
 
 保真分（像素一致率）只进报告、不拦截。
@@ -338,7 +339,7 @@ no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`story_zh` ◆、`subject_en`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
+| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 

@@ -84,6 +84,11 @@ const sizeParam = ArtSizeKey.meta({
   title: "预设尺寸",
   description: "决定写画面的取舍（17×18 只画角色本身，其余角色加姿势与至多一个道具）、构图、提示词颜色数与颜色区间",
 });
+const transparentParam = z.boolean().optional().meta({
+  title: "透明留空",
+  description:
+    "开：单主体、透明背景、边上留空（前期上手关，如 17×18、24×28）；关：铺满、不透明的花纹背景。不填按尺寸：17×18 开，其余关",
+});
 const artTitle = z
   .string()
   .min(1)
@@ -123,6 +128,7 @@ export const ArtGenerateParams = z
         title: "手写英文描述",
         description: "与手写名称同给；进生图提示词，也是可读性评审的标准答案；只写一个角色（17×18 只写角色本身）",
       }),
+    transparent: transparentParam,
     time_of_day: choice(TIMES_OF_DAY).optional().meta({ title: "时间", description: "不选不写" }),
     season: choice(SEASONS).optional().meta({ title: "季节天气", description: "不选不写" }),
     mood: choice(MOODS).optional().meta({ title: "氛围", description: "不选不写" }),
@@ -161,6 +167,7 @@ export const ArtSelectParams = z.strictObject({
     .max(ART_CANDIDATES.max)
     .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
   size: sizeParam,
+  transparent: transparentParam,
 });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------

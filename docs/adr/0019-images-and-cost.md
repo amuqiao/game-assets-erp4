@@ -17,13 +17,13 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 1. 生图子 Job
 
-- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 RS-19：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
 
 ### 2. 供应商
 
-- 供应商是平台内置的适配器：`openai`（gpt-image 系列，模型字典参数化，默认 flare）、`fake`（免费、确定性，测试与开发用；模型 `fake-flat`：白底中央三条横带，三色色相由提示词哈希决定、彼此相差 120°，同参数同字节——纯色图过不了珠车「至少 2 种颜色」的准入，链路会断，agent 裁决，M4 第 4 步）；模型 `fake-multi`：纯白背景 + 居中的椭圆主体，从正上方顺时针等分成 N 个同面积扇形、一扇一色，N 读提示词里第一处「N colors」（`at most 6 distinct colors`、`5 colours` 都认，夹到 1–12），没写取提示词哈希（3–8）；色相从哈希起步按 360°/N 等分、奇数序号用暗色拉开；主体占画面面积取哈希，30%–60%；同模型、同提示词、同尺寸同字节（agent 裁决，B2：bead-bus2 休闲、挑战档要 4–7 色的画作，三色横带只能过入门档；不加 `images.generate` 参数，颜色数从提示词推出，因为真实供应商同样只从提示词得知颜色要求）。`fake-flat` 的画法与测试不变。
+- 供应商是平台内置的适配器：`openai`（gpt-image 系列，模型字典参数化，默认 flare）、`fake`（免费、确定性，测试与开发用；模型 `fake-flat`：白底中央三条横带，三色色相由提示词哈希决定、彼此相差 120°，同参数同字节——纯色图过不了珠车「至少 2 种颜色」的准入，链路会断，agent 裁决，M4 第 4 步）；模型 `fake-multi`：纯白背景 + 居中的椭圆主体，从正上方顺时针等分成 N 个同面积扇形、一扇一色，N 读提示词里第一处「N colors」（`at most 6 distinct colors`、`5 colours` 都认，夹到 1–12），没写取提示词哈希（3–8）；色相从哈希起步按 360°/N 等分、奇数序号用暗色拉开；主体占画面面积取哈希，30%–60%；同模型、同提示词、同尺寸同字节（agent 裁决，B2：bead-bus2 休闲、挑战档要 4–7 色的画作，三色横带只能过入门档；不加 `images.generate` 参数，颜色数从提示词推出，因为真实供应商同样只从提示词得知颜色要求）。`fake-flat` 的画法与测试不变。两个假模型收到 `background: transparent` 时，同一张图的白色背景像素改成全透明（RGBA），主体不变；`opaque` 与 `auto` 同字节。
 - 每个游戏的供应商设置：`/image-settings`（`{ provider, default_model }`，带修订号与操作记录）；未设置 → `IMAGE_PROVIDER_NOT_SET`（§1）。
 - 根受理时冻结所选供应商与模型（§1）；台账行也冻结 `provider` / `model`。
 - OpenAI 配置（agent 裁决，M4；密钥键名是用户裁定，见需求 §9「付费调用与密钥名」与 ADR-0039 §2；构造写法为 M4 调研结论）：

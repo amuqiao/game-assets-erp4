@@ -8,7 +8,7 @@ import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import type { Picture } from "./prompt/picture.ts";
-import { ART_SIZES, type ArtSize } from "./sizes.ts";
+import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
 
 export const PNG_MEDIA_TYPE = "image/png";
@@ -81,6 +81,7 @@ export function artworkAttributes(
     source_kind: given.source_kind,
     title: given.title,
     size: given.size.key,
+    transparent: given.size.composition === "SUBJECT",
     ...measuredAttributes(grid, given.size),
     fidelity: ratio3(fidelity),
   };
@@ -139,8 +140,11 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
 export function validateArtworkContent(content: Uint8Array, attributes: AttributeValues): readonly string[] {
   const read = readArtworkPng(content);
   if ("problems" in read) return read.problems;
-  const size = ART_SIZES.find((s) => s.key === attributes.size);
-  if (size === undefined) return [`属性 size 为 ${String(attributes.size)}，不是预设尺寸`];
+  const preset = ART_SIZES.find((s) => s.key === attributes.size);
+  if (preset === undefined) return [`属性 size 为 ${String(attributes.size)}，不是预设尺寸`];
+  if (typeof attributes.transparent !== "boolean")
+    return [`属性 transparent 为 ${String(attributes.transparent)}，应为布尔`];
+  const size = withTransparent(preset, attributes.transparent);
   const { grid } = read;
   if (grid.width !== size.width || grid.height !== size.height)
     return [`原件 ${grid.width}×${grid.height}，预设 ${size.key} 是 ${size.width}×${size.height}`];

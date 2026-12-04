@@ -7,7 +7,7 @@ import type { ArtSize } from "../sizes.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 
 /** 改模板、拼装任一处即 +1（接着扩写的第 11 版往下数）；记进画作属性 `prompt_version`。 */
-export const PROMPT_VERSION = 12;
+export const PROMPT_VERSION = 13;
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
 
@@ -46,7 +46,7 @@ export function settingLine(setting: PromptSetting): string | null {
 const COLORS_SALT = 0x636f6c6f72n;
 
 /**
- * 提示词颜色数 P（R60）：不跟尺寸绑死——给了就用，没给由种子在该尺寸的颜色区间里均匀抽一个，让画作库的色数有多有少；
+ * 提示词颜色数 P（R43）：不跟尺寸绑死——给了就用，没给由种子在该尺寸的颜色区间里均匀抽一个，让画作库的色数有多有少；
  * 难度在出关时定（按规格合并到 N），画作色数只是上限，易关挑天生少色的画、合并少、画面干净。
  */
 export function promptColors(size: ArtSize, colors: number | undefined, seed: number): number {
@@ -59,7 +59,7 @@ export function promptColors(size: ArtSize, colors: number | undefined, seed: nu
 const patternHues = (colors: number): string =>
   colors <= 6 ? "one or two" : colors <= 10 ? "two or three" : "three to five";
 
-/** 拼最终提示词（确定性）。17×18 单主体留空（品红纯色背景，去背景用），其余铺满。 */
+/** 拼最终提示词（确定性）。透明留空：单主体、透明背景（生图请求同时要 `background: transparent`）；否则铺满。 */
 export function assemblePrompt(
   size: ArtSize,
   colors: number,
@@ -71,16 +71,17 @@ export function assemblePrompt(
   const subject = size.composition === "SUBJECT";
   const palette = PROMPT_PALETTE.map((c) => `${c.name} ${c.hex}`).join(", ");
   const setting_ = settingLine(setting);
+  const blocks = `about ${Math.ceil(width / 2)}x${Math.ceil(height / 2)} blocks across the whole canvas`;
   const frame = subject
     ? [
         `Pixel-art style flat icon of a single simple subject for a ${width}x${height} bead grid,`,
-        "drawn in large blocks (about 9x9 blocks across the whole canvas), centered,",
+        `drawn in large blocks (${blocks}), centered,`,
         "the subject filling about 70% of the canvas with an empty margin on all sides,",
-        "on a plain solid magenta (#FF00FF) background: one flat color, no gradient, no shadow, no ground, no frame.",
+        "on a fully transparent background: no background color, no shadow, no ground, no frame.",
       ]
     : [
         `Pixel-art style flat picture of one cute character for a ${width}x${height} bead grid, filling the entire canvas edge to edge,`,
-        `drawn in large blocks (about ${Math.ceil(width / 2)}x${Math.ceil(height / 2)} blocks across the whole canvas), no empty space, no border.`,
+        `drawn in large blocks (${blocks}), no empty space, no border.`,
         `The character is huge, filling about 70-80% of the canvas, with a bold, distinctive silhouette that reads at a glance at ${width}x${height} beads;`,
         "the background behind it is a bold repeating pattern of big simple motifs (flowers, stars, hearts, polka dots, checks or stripes)",
         `in ${patternHues(colors)} hues that differ from the character's, each motif at least 4x4 blocks; no other scenery, no extra characters.`,
@@ -88,7 +89,7 @@ export function assemblePrompt(
   // 颜色句在画面描述之前：描述是模型写的，可能含「3 colors」之类，不能抢先成为第一处「N colors」。
   return [
     ...frame,
-    `Use exactly ${colors} distinct colors ${subject ? "for the subject (the background stays plain magenta)" : "in total"}, all flat, chosen from this palette: ${palette}.`,
+    `Use exactly ${colors} distinct colors ${subject ? "for the subject (the background stays transparent)" : "in total"}, all flat, chosen from this palette: ${palette}.`,
     subject
       ? `Subject, drawn alone without any prop, place or action: ${subjectEn.trim()}.`
       : `Picture: ${subjectEn.trim()}.`,

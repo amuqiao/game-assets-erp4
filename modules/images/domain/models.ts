@@ -11,6 +11,10 @@ export type ImageSize = (typeof IMAGE_SIZES)[number];
 export const IMAGE_QUALITIES = ["low", "medium", "high"] as const;
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number];
 
+/** 背景（OpenAI Images API 的 `background`）：`auto` 由模型自定，`transparent` 出带透明通道的 PNG，`opaque` 不透明。 */
+export const IMAGE_BACKGROUNDS = ["auto", "opaque", "transparent"] as const;
+export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];
+
 export interface ModelEntry {
   readonly id: string;
   readonly title: string;

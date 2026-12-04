@@ -89,6 +89,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       prompt: expect.stringMatching(/^Pixel-art style flat icon[\s\S]*Use exactly 6 distinct colors[\s\S]*a snowman/),
       size: "1024x1024",
       quality: "low",
+      background: "transparent",
     });
     expect(steps).toEqual(["prompt", "assess"]);
     expect(output.items).toHaveLength(1);
@@ -108,6 +109,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "source_kind",
         "title",
         "size",
+        "transparent",
         "beads",
         "colors",
         "accent_colors",
@@ -173,6 +175,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ),
       size: "1024x1536",
       quality: "low",
+      background: "opaque",
     });
     const [item] = output.items;
     expect(item?.attributes).toMatchObject({ size: "s38x52", title: "雪人", beads: 38 * 52, colors: 16 });
@@ -410,6 +413,7 @@ describe("artwork content", () => {
       source_kind: "generated",
       title: "x",
       size: "s24x28",
+      transparent: false,
       beads: 672,
       colors: 2,
       accent_colors: 0,
@@ -436,6 +440,12 @@ describe("artwork content", () => {
       "属性 beads 为 672，画作实际为 671",
       "属性 min_color_beads 为 336，画作实际为 335",
     ]);
+    // 透明留空开着时同一尺寸允许空格（R60）；开关必须是布尔。
+    expect(
+      validateArtworkContent(artworkPng(holed), { ...attrs, ...featuresOf(holed, "s24x28"), transparent: true }),
+    ).toEqual(["属性 beads 为 672，画作实际为 671", "属性 min_color_beads 为 336，画作实际为 335"]);
+    const { transparent: _, ...untold } = attrs;
+    expect(validateArtworkContent(artworkPng(scene), untold)).toEqual(["属性 transparent 为 undefined，应为布尔"]);
     // A color with fewer beads than Smax 24 is an accent; the counts must agree with the picture.
     const accent = { ...scene, rows: [`j${"u".repeat(23)}`, ...scene.rows.slice(1)] };
     expect(
@@ -456,6 +466,7 @@ describe("artwork content", () => {
       validateArtworkContent(artworkPng(subject), {
         ...attrs,
         size: "s17x18",
+        transparent: true,
         width: 17,
         height: 18,
         beads: 153,

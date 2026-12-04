@@ -223,6 +223,14 @@ export const artwork = defineProduct({
       key: true,
     },
     {
+      name: "transparent",
+      title: "透明留空",
+      type: "BOOLEAN",
+      required: true,
+      source: "GIVEN",
+      description: "开：单主体、透明背景、允许空格；关：铺满、不透明背景、不允许空格（R60）",
+    },
+    {
       name: "story_zh",
       title: "小故事",
       type: "STRING",

@@ -133,6 +133,27 @@ describe("admission (ADR-0019 §1)", () => {
 });
 
 describe("buying", () => {
+  test("the background reaches the provider: transparent gives the fake picture with a transparent background", async () => {
+    const id = (
+      await submit(
+        h.engine,
+        h.database,
+        "images.generate",
+        { prompt: "plain:clear", ...PARAMS, background: "transparent" },
+        { source: "DEV" },
+      )
+    ).job.id;
+    const job = await wait(id, "SUCCEEDED");
+    const content = await h.parts.service.readEvidence("example", (job.result as { evidence_id: string }).evidence_id);
+    expect(
+      Buffer.from(content.content).equals(
+        Buffer.from(
+          fakeImage({ model: "fake-flat", prompt: "plain:clear", size: "1024x1024", background: "transparent" }),
+        ),
+      ),
+    ).toBe(true);
+  });
+
   test("a free image: evidence with the deterministic bytes, RECORDED, no cost on the Job", async () => {
     const id = await root("plain:cat");
     const job = await wait(id, "SUCCEEDED");

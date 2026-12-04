@@ -15,7 +15,13 @@ import {
 } from "../../infrastructure/fake-provider.ts";
 import { pngSize } from "../../infrastructure/png.ts";
 
-const request = { model: "fake-flat", prompt: "一只蓝色的猫", size: "1536x1024", quality: "low" } as const;
+const request = {
+  model: "fake-flat",
+  prompt: "一只蓝色的猫",
+  size: "1536x1024",
+  quality: "low",
+  background: "auto",
+} as const;
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 describe("pricing", () => {
@@ -67,6 +73,23 @@ describe("the fake provider", () => {
     for (const [r, g, b] of bands)
       expect(Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0)).toBeGreaterThan(100);
     for (const [r, g, b] of bands) expect(Math.max(r ?? 0, g ?? 0, b ?? 0)).toBeLessThan(235);
+  });
+
+  test("background transparent: the same picture with the background pixels fully transparent, the subject opaque", () => {
+    const prompt = "A fox, at most 4 distinct colors.";
+    for (const model of ["fake-flat", "fake-multi"] as const) {
+      const opaque = decodePng(fakeImage({ model, prompt, size: "1024x1024" }));
+      const clear = decodePng(fakeImage({ model, prompt, size: "1024x1024", background: "transparent" }));
+      const alpha = (image: typeof opaque, x: number, y: number) => image.data[(y * 1024 + x) * 4 + 3];
+      expect([alpha(opaque, 0, 0), alpha(clear, 0, 0)]).toEqual([255, 0]);
+      expect(alpha(clear, 512, 512)).toBe(255);
+      expect([...clear.data.subarray((512 * 1024 + 512) * 4, (512 * 1024 + 512) * 4 + 3)]).toEqual([
+        ...opaque.data.subarray((512 * 1024 + 512) * 4, (512 * 1024 + 512) * 4 + 3),
+      ]);
+      expect(fakeImage({ model, prompt, size: "1024x1024", background: "opaque" })).toEqual(
+        fakeImage({ model, prompt, size: "1024x1024" }),
+      );
+    }
   });
 
   test("fake-multi: a solid background and a centered subject of N equal color sectors, N read from the prompt", () => {

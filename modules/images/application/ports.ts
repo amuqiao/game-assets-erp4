@@ -3,7 +3,7 @@
 // advisory lock, then the call row, then evidence.
 import type { Tx } from "@erp4/platform";
 import type { CallFacts, CallState } from "../domain/ledger.ts";
-import type { ImageQuality, ImageSize, ProviderId } from "../domain/models.ts";
+import type { ImageBackground, ImageQuality, ImageSize, ProviderId } from "../domain/models.ts";
 import type { CallCost } from "../domain/pricing.ts";
 
 export interface CallKey {
@@ -121,6 +121,7 @@ export interface ImageRequest {
   readonly prompt: string;
   readonly size: ImageSize;
   readonly quality: ImageQuality;
+  readonly background: ImageBackground;
 }
 
 /** Why an outcome is unknown (each is logged on its own, ADR-0019 §2). */

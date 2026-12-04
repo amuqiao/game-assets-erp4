@@ -53,6 +53,15 @@ export function artSizeByKey(key: string): ArtSize {
   return found;
 }
 
-/** 预设的中文说明（参数选项与报告用）。 */
+/**
+ * 这张画的构图（R60）：`transparent` 开 = 单主体留空（透明背景），关 = 铺满（不透明背景）；不填按预设，17×18 开、
+ * 其余关。前期上手关的大格子也可以开。
+ */
+export function withTransparent(size: ArtSize, transparent: boolean | undefined): ArtSize {
+  const composition = transparent === undefined ? size.composition : transparent ? "SUBJECT" : "SCENE";
+  return composition === size.composition ? size : { ...size, composition };
+}
+
+/** 预设的中文说明（参数选项用）：构图是不填透明开关时的默认。 */
 export const artSizeTitle = (s: ArtSize): string =>
-  `${s.title}，${s.composition === "SUBJECT" ? "单主体留空" : "铺满场景"}，${s.colors.min}–${s.colors.max} 色`;
+  `${s.title}，默认${s.composition === "SUBJECT" ? "透明留空" : "铺满"}，${s.colors.min}–${s.colors.max} 色`;

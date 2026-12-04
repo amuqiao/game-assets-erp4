@@ -18,7 +18,7 @@ How to pick:
 - The smaller the grid, the more the character alone must carry the picture.
 
 How to write subject_en:
-- composition "SUBJECT" (the smallest grid): only the character itself and one or two looks that make it recognizable
+- composition "SUBJECT" (a single subject on a transparent background, for the easy early levels): only the character itself and one or two looks that make it recognizable
   (colors, markings, one small accessory at most); no prop, no action, no place. The title and story may still use the
   pairing.
 - composition "SCENE": the character, one clear pose that shows the action, and at most one prop (the pairing, or one

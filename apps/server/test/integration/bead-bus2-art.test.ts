@@ -165,18 +165,21 @@ describe("drawn picture → artwork", () => {
       expect(user?.grid).toBe("17x18");
       expect(user?.characters.length).toBeGreaterThan(1);
       // Every candidate was bought with the one assembled prompt.
-      const prompts = await query<{ prompt: string }>(
-        "SELECT DISTINCT params->>'prompt' AS prompt FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.generate'",
+      // 17×18 默认透明留空：每张候选都按透明背景买（R60）。
+      const prompts = await query<{ prompt: string; background: string }>(
+        "SELECT DISTINCT params->>'prompt' AS prompt, params->>'background' AS background FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.generate'",
         [done.id],
       );
       expect(prompts).toHaveLength(1);
       expect(prompts[0]?.prompt).toMatch(/^Pixel-art style flat icon[\s\S]*Use exactly 4 distinct colors/);
+      expect(prompts[0]?.background).toBe("transparent");
       const id = done.result.items[0].item_id as string;
       const item = (await call("GET", `/items/${id}`)).body;
       expect(item).toMatchObject({
         product_id: "artwork",
         attributes: {
           size: "s17x18",
+          transparent: true,
           source_kind: "generated",
           character_pool: "fantasy",
           character: expect.any(String),

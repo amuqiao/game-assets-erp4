@@ -38,7 +38,7 @@ import {
   readableValue,
   readingOf,
 } from "./review/index.ts";
-import { type ArtSize, artSizeByKey } from "./sizes.ts";
+import { type ArtSize, artSizeByKey, withTransparent } from "./sizes.ts";
 
 /** 平台的文本生成子 Job 类型（ADR-0019 §8–§15）。 */
 export const TEXTS_GENERATE = "texts.generate";
@@ -48,7 +48,13 @@ export const IMAGES_GENERATE = "images.generate";
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
 export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
-export const imageRequest = (size: ArtSize) => ({ size: size.canvas, quality: "low" }) as const;
+/** 生图请求：留空构图要透明背景（直接出透明 PNG，不再画品红底抠图），铺满构图要不透明背景（R60、RS-19）。 */
+export const imageRequest = (size: ArtSize) =>
+  ({
+    size: size.canvas,
+    quality: "low",
+    background: size.composition === "SUBJECT" ? "transparent" : "opaque",
+  }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 
@@ -232,7 +238,7 @@ async function writtenPrompt(
 }
 
 export async function runArtGenerate(ctx: Orchestration, params: Params): Promise<ProductionOutput> {
-  const size = artSizeByKey(params.size);
+  const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const setting = {
     time_of_day: params.time_of_day ?? null,
     season: params.season ?? null,
@@ -310,7 +316,7 @@ export async function executeArtSelect(
   ctx: GameContext<z.output<typeof ArtSelectParams>>,
   params: z.output<typeof ArtSelectParams>,
 ): Promise<ProductionOutput> {
-  const size = artSizeByKey(params.size);
+  const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
   return produce(ctx, size, params.title, await assessEvidence(ctx, evidence, size), null, NO_SETTING);
 }

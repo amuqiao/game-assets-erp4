@@ -91,6 +91,7 @@ describe("products", () => {
       "source_kind",
       "title",
       "size",
+      "transparent",
       "story_zh",
       "subject_en",
       "character_pool",
@@ -424,6 +425,7 @@ describe("jobs", () => {
       "colors",
       "title",
       "subject_en",
+      "transparent",
       "time_of_day",
       "season",
       "mood",
@@ -466,8 +468,8 @@ describe("jobs", () => {
     expect(select.properties.size).toMatchObject({
       type: "string",
       oneOf: expect.arrayContaining([
-        expect.objectContaining({ const: "s17x18", title: "17×18，单主体留空，2–6 色" }),
-        expect.objectContaining({ const: "s38x52", title: "38×52，铺满场景，6–16 色" }),
+        expect.objectContaining({ const: "s17x18", title: "17×18，默认透明留空，2–6 色" }),
+        expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–16 色" }),
       ]),
     });
   });

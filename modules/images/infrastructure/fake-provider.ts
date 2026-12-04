@@ -65,8 +65,34 @@ export function solidPng(width: number, height: number, rgb: Rgb): Uint8Array {
   return encodePng({ width, height, data, channels: 3 });
 }
 
+/**
+ * RGB8 像素编码成 PNG；`transparent` 时改为 RGBA8，等于背景色 `background` 的像素完全透明（`background: transparent`
+ * 的请求：假供应商照真实供应商的语义出带透明通道的图）。
+ */
+function encodeWithBackground(
+  width: number,
+  height: number,
+  rgb: Uint8Array,
+  background: Rgb,
+  transparent: boolean,
+): Uint8Array {
+  if (!transparent) return encodePng({ width, height, data: rgb, channels: 3 });
+  const data = new Uint8Array(width * height * 4);
+  for (let p = 0; p < width * height; p++) {
+    const [r, g, b] = [rgb[p * 3] as number, rgb[p * 3 + 1] as number, rgb[p * 3 + 2] as number];
+    const clear = r === background[0] && g === background[1] && b === background[2];
+    data.set([r, g, b, clear ? 0 : 255], p * 4);
+  }
+  return encodePng({ width, height, data, channels: 4 });
+}
+
 /** White, with the middle 80% of each side filled by three horizontal bands of `colors`. */
-export function flatIconPng(width: number, height: number, colors: readonly [Rgb, Rgb, Rgb]): Uint8Array {
+export function flatIconPng(
+  width: number,
+  height: number,
+  colors: readonly [Rgb, Rgb, Rgb],
+  transparent = false,
+): Uint8Array {
   const data = new Uint8Array(width * height * 3).fill(255);
   const [x0, x1] = [Math.floor(width / 10), width - Math.floor(width / 10)];
   const [y0, y1] = [Math.floor(height / 10), height - Math.floor(height / 10)];
@@ -74,7 +100,7 @@ export function flatIconPng(width: number, height: number, colors: readonly [Rgb
     const color = colors[Math.min(2, Math.floor(((y - y0) * 3) / (y1 - y0)))] as Rgb;
     for (let x = x0; x < x1; x++) data.set(color, (y * width + x) * 3);
   }
-  return encodePng({ width, height, data, channels: 3 });
+  return encodeWithBackground(width, height, data, [255, 255, 255], transparent);
 }
 
 /** 多色主体的颜色数上下限：提示词里写得更多或更少时取到边界。 */
@@ -113,7 +139,7 @@ export function multiPlan(prompt: string): MultiPlan {
  * 纯色背景 + 居中椭圆主体：椭圆与画面同比例、面积占 `coverage`，从正上方顺时针等分成 `colors.length` 个扇形，每个
  * 扇形一种颜色（各色面积相同）。
  */
-export function multiSubjectPng(width: number, height: number, plan: MultiPlan): Uint8Array {
+export function multiSubjectPng(width: number, height: number, plan: MultiPlan, transparent = false): Uint8Array {
   const data = new Uint8Array(width * height * 3);
   for (let at = 0; at < data.length; at += 3) data.set(plan.background, at);
   // 椭圆面积 = π·a·b，a = scale·w/2、b = scale·h/2，令它等于 coverage·w·h。
@@ -131,17 +157,20 @@ export function multiSubjectPng(width: number, height: number, plan: MultiPlan):
       data.set(plan.colors[Math.min(count - 1, Math.floor(turn * count))] as Rgb, (y * width + x) * 3);
     }
   }
-  return encodePng({ width, height, data, channels: 3 });
+  return encodeWithBackground(width, height, data, plan.background, transparent);
 }
 
 /** 一次 `IMAGE` 动作的图，按模型画；模型已在受理时核对过（`hasModel`），这里遇到别的模型是接线错误。 */
-export function fakeImage(request: Pick<ImageRequest, "model" | "prompt" | "size">): Uint8Array {
+export function fakeImage(
+  request: Pick<ImageRequest, "model" | "prompt" | "size"> & { readonly background?: ImageRequest["background"] },
+): Uint8Array {
   const { width, height } = dimensionsOf(request.size);
+  const transparent = request.background === "transparent";
   switch (request.model) {
     case "fake-flat":
-      return flatIconPng(width, height, fakeColors(request.prompt));
+      return flatIconPng(width, height, fakeColors(request.prompt), transparent);
     case "fake-multi":
-      return multiSubjectPng(width, height, multiPlan(request.prompt));
+      return multiSubjectPng(width, height, multiPlan(request.prompt), transparent);
     default:
       throw new Error(`The fake provider has no model ${request.model}`);
   }
@@ -158,6 +187,7 @@ export function createFakeProvider(options: FakeProviderOptions = {}): ImageProv
             model: request.model,
             size: request.size,
             quality: request.quality,
+            background: request.background,
             ...extra,
           }),
         );

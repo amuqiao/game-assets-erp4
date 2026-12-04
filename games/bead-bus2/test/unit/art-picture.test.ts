@@ -168,11 +168,12 @@ describe("final prompt", () => {
     },
   );
 
-  test("a single subject is the character alone on magenta; a scene is one huge character on a simple background", () => {
+  test("a single subject is the character alone on a transparent background; a scene is one huge character on a simple background", () => {
     const subject = assemblePrompt(S17, 4, "a red ladybug", NO_SETTING, []);
-    expect(subject).toContain("plain solid magenta (#FF00FF) background");
+    expect(subject).toContain("on a fully transparent background");
+    expect(subject).toContain("about 9x9 blocks");
     expect(subject).toContain("Subject, drawn alone without any prop, place or action: a red ladybug.");
-    expect(subject).toContain("distinct colors for the subject (the background stays plain magenta)");
+    expect(subject).toContain("distinct colors for the subject (the background stays transparent)");
     const scene = assemblePrompt(S38, 12, "a fox paddling a teapot boat", NO_SETTING, []);
     expect(scene).toContain("The character is huge, filling about 70-80% of the canvas");
     expect(scene).toContain("about 19x26 blocks");

@@ -12,7 +12,7 @@ import { commitGenerated, FROZEN_BASIS_KEY, type GenerateDeps, generateImage } f
 import { type ImageMatcher, MATCH_IMAGE_BYTES_MAX, matchImage } from "../application/match.ts";
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
 import { IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
-import { IMAGE_QUALITIES, IMAGE_SIZES } from "../domain/models.ts";
+import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, IMAGE_SIZES } from "../domain/models.ts";
 
 export const IMAGES_QUEUE = defineQueue({ name: "images.generate", globalConcurrency: 4 });
 /** CPU inference, one at a time per deployment (ADR-0019 §16); polled like the hot queues. */
@@ -52,6 +52,10 @@ export const GenerateParams = z.strictObject({
   prompt: z.string().min(1).max(4000).meta({ title: "提示词" }),
   size: z.enum(IMAGE_SIZES).meta({ title: "尺寸" }),
   quality: z.enum(IMAGE_QUALITIES).meta({ title: "质量" }),
+  background: z
+    .enum(IMAGE_BACKGROUNDS)
+    .optional()
+    .meta({ title: "背景", description: "auto 由模型自定（不填即此）；transparent 透明；opaque 不透明" }),
   model: z.string().min(1).optional().meta({ title: "模型（根受理时冻结的模型优先）" }),
 });
 

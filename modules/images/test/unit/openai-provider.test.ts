@@ -15,7 +15,13 @@ import { createOpenAIProvider } from "../../infrastructure/openai-provider.ts";
 import { pngSize } from "../../infrastructure/png.ts";
 
 const account = { apiKey: "sk-test-erp4", baseUrl: "https://images.test/v1" };
-const request = { model: "gpt-image-2.5-flare", prompt: "猫", size: "1024x1024", quality: "low" } as const;
+const request = {
+  model: "gpt-image-2.5-flare",
+  prompt: "猫",
+  size: "1024x1024",
+  quality: "low",
+  background: "auto",
+} as const;
 const image = solidPng(1024, 1024, [9, 9, 9]);
 const usage = {
   input_tokens: 20,
@@ -62,7 +68,13 @@ test("a response: the image, the usage priced, the raw response without the imag
   const outcome = await provider().generate(request);
   expect(seen).toHaveLength(1);
   expect(seen[0]?.url).toBe("https://images.test/v1/images/generations");
-  expect(await seen[0]?.json()).toMatchObject({ model: "gpt-image-2.5-flare", prompt: "猫", n: 1, size: "1024x1024" });
+  expect(await seen[0]?.json()).toMatchObject({
+    model: "gpt-image-2.5-flare",
+    prompt: "猫",
+    n: 1,
+    size: "1024x1024",
+    background: "auto",
+  });
   if (outcome.kind !== "RECEIVED" || outcome.image === null) throw new Error(`unexpected ${outcome.kind}`);
   expect(pngSize(outcome.image)).toEqual({ width: 1024, height: 1024 });
   expect(outcome.cost).toEqual({ status: "CONFIRMED", micros: { USD: 20 * 5 + 1_000 * 30 } });
