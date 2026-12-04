@@ -137,6 +137,7 @@ describe("buying", () => {
     const id = await root("plain:cat");
     const job = await wait(id, "SUCCEEDED");
     const evidenceId = (job.result as { evidence_id: string }).evidence_id;
+    expect(job.result).toEqual({ evidence_id: evidenceId, model: "fake-flat" });
     expect(await call(id)).toMatchObject({ state: "RECORDED", sent_by_attempt: 1 });
     expect(job.cost).toBeNull();
     const content = await h.parts.service.readEvidence("example", evidenceId);

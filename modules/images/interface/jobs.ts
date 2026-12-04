@@ -27,7 +27,7 @@ export const GenerateParams = z.strictObject({
   model: z.string().min(1).optional().meta({ title: "模型（根受理时冻结的模型优先）" }),
 });
 
-export const GenerateResult = z.strictObject({ evidence_id: z.string() });
+export const GenerateResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
 /** The codes it may fail with (COST_UNKNOWN and JOB_TIMEOUT are the engine's, always allowed). */
 const GENERATE_CODES = [

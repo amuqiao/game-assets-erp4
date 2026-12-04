@@ -17,7 +17,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 1. 生图子 Job
 
-- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, model? }`，结果 `{ evidence_id }`。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
 

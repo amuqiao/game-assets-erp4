@@ -93,8 +93,10 @@ export interface GenerateParams {
   readonly model?: string | undefined;
 }
 
+/** The job result: the evidence and the model the call was made with (the one frozen at admission). */
 export interface Generated {
   readonly evidence_id: string;
+  readonly model: string;
 }
 
 /** The objects of one piece of evidence (ADR-0018 §1): the image at `evidence/<game>/<id>`, the raw response beside. */
@@ -120,7 +122,7 @@ type Decided =
   | { readonly kind: "SEND"; readonly provider: ImageProvider }
   | { readonly kind: "AWAIT"; readonly done: Promise<unknown> }
   | { readonly kind: "ADOPT"; readonly call: CallRecord }
-  | { readonly kind: "DELIVER"; readonly evidence_id: string }
+  | { readonly kind: "DELIVER"; readonly generated: Generated }
   | { readonly kind: "COST_UNKNOWN" };
 
 export async function generateImage(
@@ -182,7 +184,7 @@ export async function generateImage(
       case "DELIVER": {
         const evidence = await deps.evidence.ofCall(tx, key);
         if (evidence === undefined) throw new Error(`Call ${key.job_id}/${key.seq} is ${call.state} without evidence`);
-        return { kind: "DELIVER", evidence_id: evidence.id };
+        return { kind: "DELIVER", generated: { evidence_id: evidence.id, model: call.model } };
       }
     }
   });
@@ -191,7 +193,7 @@ export async function generateImage(
     case "COST_UNKNOWN":
       throw new AppError("COST_UNKNOWN", { detail: "上一次发送的结果不明" });
     case "DELIVER":
-      return { evidence_id: decided.evidence_id };
+      return decided.generated;
     case "AWAIT":
       return (await decided.done) as Generated;
     case "ADOPT":
@@ -319,7 +321,7 @@ async function deliver(
   image: Uint8Array,
   digest: string,
 ): Promise<Generated> {
-  await deps.database.transaction(async (tx) => {
+  const model = await deps.database.transaction(async (tx) => {
     const call = await deps.calls.lock(tx, key);
     if (call?.state !== "SENDING") throw new Error(`Call ${key.job_id}/${key.seq} left SENDING before its evidence`);
     const now = deps.now();
@@ -337,9 +339,10 @@ async function deliver(
       created_at: now,
       expires_at: new Date(now.getTime() + EVIDENCE_TTL_MS),
     });
+    return call.model;
   });
   await deps.failpoint?.("evidence-created", ctx.job_id);
-  return { evidence_id: evidenceId };
+  return { evidence_id: evidenceId, model };
 }
 
 /** The call row this send set to SENDING: anything else is a broken invariant (only this send may move it). */
@@ -393,5 +396,5 @@ export async function commitGenerated(
   if (call === undefined || evidence?.id !== result.evidence_id || !["RECEIVED", "RECORDED"].includes(call.state))
     throw new Error(`Call ${jobId}/${CALL_SEQ} has no received image ${result.evidence_id}`);
   if (call.state === "RECEIVED") await deps.calls.setState(tx, key, "RECORDED", deps.now());
-  return { evidence_id: evidence.id };
+  return { evidence_id: evidence.id, model: call.model };
 }

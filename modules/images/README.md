@@ -33,7 +33,7 @@
 
 ## `images.generate`
 
-内部可见、叶子、队列 `images.generate`（`globalConcurrency: 4`），`timeout_ms` 10 分钟；参数 `{ prompt, size, quality, model? }`（尺寸 `1024x1024` / `1536x1024` / `1024x1536`，质量 `low` / `medium` / `high`），结果 `{ evidence_id }`。一个 Job 只买一张图（台账 `seq` 恒为 0）。
+内部可见、叶子、队列 `images.generate`（`globalConcurrency: 4`），`timeout_ms` 10 分钟；参数 `{ prompt, size, quality, model? }`（尺寸 `1024x1024` / `1536x1024` / `1024x1536`，质量 `low` / `medium` / `high`），结果 `{ evidence_id, model }`（`model` 为实际调用的模型）。一个 Job 只买一张图（台账 `seq` 恒为 0）。
 
 - **受理**：根受理钩子 `rootAdmit`：凡调用闭包（根类型自身及沿 `childTypes` 的全部后代）含本类型的根，受理时（含 `validate_only`）读本游戏设置，未设置 → `IMAGE_PROVIDER_NOT_SET`，OpenAI 没账号 → `IMAGE_PROVIDER_NOT_CONFIGURED`；通过则把 `image_provider: { provider, model }` 冻结进根的 `basis`，子 Job 继承，冻结值优先于参数 `model?`。
 - **执行**（`application/generate.ts`，ADR-0019 §3 的六步）：① 一个事务：`ctx.guard(tx)` → 同根 `pg_advisory_xact_lock(hashtext(root_job_id))` → `FOR UPDATE` 锁调用行（没有就建为 `OPENED`）→ `domain/ledger.ts` 的 `decide`；要发送时依次判剩余截止（`deadline_ms − now < 180 s + 30 s` → `JOB_TIMEOUT`）、是否停机（`IMAGE_SEND_DEFERRED`）、熔断（`IMAGE_PURCHASE_HALTED`），通过则 `SENDING` + `sent_by_attempt` + `sender_boot_id`，提交后登记进在途表；② 调供应商（不接取消信号）；③ 一个事务：先 `guard`（只为锁序；尝试已关闭也照记）→ 记 `usage`、`cost`、`sha256`、对象键（仍 `SENDING`）→ 非免费时 `recordCost` 记给 `sent_by_attempt`，键 `images:<job_id>:0`；④ 写供应商响应与原图对象（瞬时错误共试 3 次，仍失败 → `IMAGE_LOST`）；⑤ 一个事务：`RECEIVED` + 证据行；⑥ 成功写入钩子改 `RECORDED`。尝试在 ③ 时已关闭：仍走到 ⑤ 建证据（可凭证据重选），之后以「已关闭」结束。
