@@ -1,4 +1,4 @@
-// 生成主题（B2-0005 §1.3）：灵感词表的形状、按种子抽词（确定、不重复、守题材与类型、词不够即报错）、写主题的请求与校验、
+// 生成主题（B2-0005 §1.3）：按种子抽词（确定、不重复、守题材与类型、词不够即报错）、写主题的请求与校验、
 // Job 全程（一轮合格、修正一轮、两轮不合格、子 Job 失败）与产出的主题件合乎产品声明。
 import type { ChildOutcome } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
@@ -8,11 +8,11 @@ import { theme, themesGenerate } from "../../module.ts";
 import {
   checkThemes,
   drawThemes,
-  THEME_CATEGORIES,
-  THEME_WORDS,
   type ThemeWord,
   themeFieldsOf,
+  themeSystemPrompt,
   themesRequest,
+  VOCAB,
 } from "../../src/server/index.ts";
 import { failed, runOrchestrated } from "./support/jobs.ts";
 import { textsResult, writtenThemesFor } from "./support/plans.ts";
@@ -25,39 +25,22 @@ const WORDS: ThemeWord[] = [
   { word: "lake", kind: "scene", category: "landscape" },
 ];
 
-describe("word list", () => {
-  test("every word is printable ASCII with a known kind and category, unique within its kind; every category has words", () => {
-    for (const w of THEME_WORDS) {
-      expect(w.word, w.word).toMatch(/^[\x20-\x7e]+$/);
-      expect(["object", "scene"]).toContain(w.kind);
-      expect(Object.keys(THEME_CATEGORIES)).toContain(w.category);
-    }
-    const keys = THEME_WORDS.map((w) => `${w.kind}:${w.word}`);
-    expect(new Set(keys).size).toBe(keys.length);
-    for (const category of Object.keys(THEME_CATEGORIES))
-      expect(
-        THEME_WORDS.some((w) => w.category === category),
-        category,
-      ).toBe(true);
-  });
-});
-
 describe("draw", () => {
   test("the same seed gives the same draws; words are not repeated within a batch", () => {
-    const a = drawThemes(THEME_WORDS, { count: 10 }, 42);
-    expect(drawThemes(THEME_WORDS, { count: 10 }, 42)).toEqual(a);
+    const a = drawThemes(VOCAB.available, { count: 10 }, 42);
+    expect(drawThemes(VOCAB.available, { count: 10 }, 42)).toEqual(a);
     expect(new Set(a?.map((d) => `${d.kind}:${d.word}`)).size).toBe(10);
-    expect(drawThemes(THEME_WORDS, { count: 10 }, 43)).not.toEqual(a);
+    expect(drawThemes(VOCAB.available, { count: 10 }, 43)).not.toEqual(a);
   });
 
   test("draws stay inside the chosen categories and kind, and come from the word list", () => {
     for (let seed = 0; seed < 20; seed += 1) {
-      const draws = drawThemes(THEME_WORDS, { categories: ["toy", "space"], kind: "object", count: 3 }, seed) ?? [];
+      const draws = drawThemes(VOCAB.available, { categories: ["toy", "space"], kind: "object", count: 3 }, seed) ?? [];
       expect(draws).toHaveLength(3);
       for (const d of draws) {
         expect(["toy", "space"]).toContain(d.category);
         expect(d.kind).toBe("object");
-        expect(THEME_WORDS).toContainEqual(d);
+        expect(VOCAB.available).toContainEqual(d);
       }
     }
   });
@@ -93,7 +76,7 @@ const good = {
 
 describe("request and check", () => {
   test("one request per batch: the entries in order, a schema fixing the count, the repair list on the second round", () => {
-    const request = themesRequest(DRAWS, null);
+    const request = themesRequest(DRAWS, null, []);
     expect(request.messages.map((m) => m.role)).toEqual(["system", "user"]);
     expect(JSON.parse(request.messages[1]?.content ?? "")).toEqual({
       entries: [
@@ -106,9 +89,17 @@ describe("request and check", () => {
       name: "bead_themes",
       schema: { properties: { themes: { minItems: 2, maxItems: 2 } } },
     });
-    expect(JSON.parse(themesRequest(DRAWS, ["第 1 条 title 须 1–20 字"]).messages[1]?.content ?? "")).toMatchObject({
-      repair: ["第 1 条 title 须 1–20 字"],
-    });
+    expect(JSON.parse(themesRequest(DRAWS, ["第 1 条 title 须 1–20 字"], []).messages[1]?.content ?? "")).toMatchObject(
+      {
+        repair: ["第 1 条 title 须 1–20 字"],
+      },
+    );
+  });
+
+  test("banned prompt phrases become one Never line in the system prompt; none, no line", () => {
+    expect(themeSystemPrompt([])).not.toContain("Never");
+    const system = themesRequest(DRAWS, null, ["people", "text, letters or numbers"]).messages[0]?.content ?? "";
+    expect(system).toContain("- Never write about people; text, letters or numbers.");
   });
 
   test("a well-formed batch passes, trimmed", () => {
@@ -153,7 +144,7 @@ describe("themes_generate", () => {
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([["write_1", "texts.generate", false]]);
     expect(steps).toEqual(["draw", "check_1"]);
     expect(output.items).toHaveLength(3);
-    const draws = drawThemes(THEME_WORDS, { categories: ["toy"], kind: "object", count: 3 }, 5) ?? [];
+    const draws = drawThemes(VOCAB.available, { categories: ["toy"], kind: "object", count: 3 }, 5) ?? [];
     output.items.forEach((item, i) => {
       expect(item.attributes).toEqual({
         title: `主题${i + 1}`,
@@ -163,6 +154,7 @@ describe("themes_generate", () => {
         category: "toy",
         inspiration: draws[i]?.word,
         text_model: "fake-schema",
+        vocab_version: VOCAB.version,
       });
       expect(attributeIssuesOf(theme, item.attributes)).toEqual([]);
       expect(theme.validate_content?.(item.content.bytes, item.attributes)).toEqual([]);
@@ -198,7 +190,8 @@ describe("themes_generate", () => {
     ).rejects.toMatchObject({ code: "BEAD_BUS2_THEME_WRITE_FAILED", detail: "write_1 TEXT_PROVIDER_REJECTED" });
     // 取词表里一个词少于 10 个的「题材 × 类型」，要比它多一条。
     const pools = new Map<string, number>();
-    for (const w of THEME_WORDS) pools.set(`${w.category}:${w.kind}`, (pools.get(`${w.category}:${w.kind}`) ?? 0) + 1);
+    for (const w of VOCAB.available)
+      pools.set(`${w.category}:${w.kind}`, (pools.get(`${w.category}:${w.kind}`) ?? 0) + 1);
     const [pool, size] = [...pools].find(([, n]) => n < 10) ?? [];
     if (pool === undefined || size === undefined) throw new Error("no small pool in the word list");
     const [category, kind] = pool.split(":");

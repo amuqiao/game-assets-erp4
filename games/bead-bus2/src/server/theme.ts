@@ -8,7 +8,16 @@ export const JSON_MEDIA_TYPE = "application/json";
 
 export type ThemeFields = z.output<typeof ThemeContent>;
 
-const FIELDS = ["title", "subject_zh", "subject_en", "kind", "category", "inspiration", "text_model"] as const;
+const FIELDS = [
+  "title",
+  "subject_zh",
+  "subject_en",
+  "kind",
+  "category",
+  "inspiration",
+  "text_model",
+  "vocab_version",
+] as const;
 
 /** 主题的属性与原件：字段顺序固定，同参数同字节；没有的可选字段不写。 */
 export function themeItem(fields: ThemeFields): ProducedItem {

@@ -96,10 +96,14 @@ export const ThemeRecordParams = z.strictObject({
   category: themeCategory,
 });
 
-/** 主题原件（B2-0005 §1）：登记的字段，生成的另记灵感词与写主题的文本模型。 */
+/** 词表与禁令数据文件的版本（两个文件内容的短哈希，B2-0005 §1.2）。 */
+export const VocabVersion = z.string().regex(/^[0-9a-f]{12}$/);
+
+/** 主题原件（B2-0005 §1）：登记的字段，生成的另记灵感词、写主题的文本模型与词表版本。 */
 export const ThemeContent = ThemeRecordParams.extend({
   inspiration: z.string().min(1).max(THEME_TEXT_MAX).optional(),
   text_model: z.string().min(1).max(100).optional(),
+  vocab_version: VocabVersion.optional(),
 });
 
 /** 一次生成的主题条数。 */

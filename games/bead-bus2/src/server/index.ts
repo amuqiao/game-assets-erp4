@@ -10,5 +10,5 @@ export * from "./search/index.ts";
 export * from "./spec.ts";
 export * from "./theme.ts";
 export * from "./theme-generate.ts";
-export * from "./theme-words.ts";
 export * from "./vocab.ts";
+export * from "./vocab-data.ts";

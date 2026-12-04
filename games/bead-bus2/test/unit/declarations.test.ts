@@ -103,8 +103,9 @@ describe("products", () => {
       "category",
       "inspiration",
       "text_model",
+      "vocab_version",
     ]);
-    expect(optionalAttributes(theme)).toEqual(["inspiration", "text_model"]);
+    expect(optionalAttributes(theme)).toEqual(["inspiration", "text_model", "vocab_version"]);
     expect(keyAttributes(theme)).toEqual(["title", "kind", "category"]);
     expect(theme.attributes.find((a) => a.name === "title")?.constraints).toEqual({ min_length: 1, max_length: 20 });
     expect(theme.media.content).toEqual(["application/json"]);
@@ -118,6 +119,7 @@ describe("products", () => {
       "size",
       "prompt_strategy",
       "prompt_version",
+      "vocab_version",
       "time_of_day",
       "season",
       "mood",

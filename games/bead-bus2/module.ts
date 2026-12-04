@@ -172,6 +172,17 @@ const settingAttribute = (name: string, title: string, titles: Readonly<Record<s
   }) as const;
 
 /** 记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
+const vocabVersion = (description: string) =>
+  ({
+    name: "vocab_version",
+    title: "词表版本",
+    type: "STRING",
+    constraints: { min_length: 12, max_length: 12 },
+    required: false,
+    source: "GIVEN",
+    description,
+  }) as const;
+
 const model = (name: string, title: string, description: string) =>
   ({
     name,
@@ -244,6 +255,7 @@ export const theme = defineProduct({
       description: "生成时按种子抽到的词（来自开放词表）；手填登记的为空",
     },
     model("text_model", "写主题的模型", "生成时写名称与描述的文本模型；手填登记的为空"),
+    vocabVersion("生成时用的词表与禁令版本；手填登记的为空"),
   ],
   title_attribute: "title",
   summary_attributes: ["kind", "category", "subject_zh", "inspiration"],
@@ -311,6 +323,7 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
     },
+    vocabVersion("出图时用的禁令版本（词表与禁令两个数据文件的短哈希）；重选、导入的为空"),
     settingAttribute("time_of_day", "时间", TIMES_OF_DAY),
     settingAttribute("season", "季节天气", SEASONS),
     settingAttribute("mood", "氛围", MOODS),

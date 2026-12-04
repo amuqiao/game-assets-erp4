@@ -15,6 +15,7 @@ import {
   FINAL_PROMPT_MAX,
   LAYERS,
   LOOK_MAX,
+  NO_SETTING,
   OBJECT_COUNTS,
   PALETTE_NAMES,
   PROMPT_PALETTE,
@@ -36,7 +37,8 @@ const THEME = {
   subject_en: "a red and white lighthouse on rocks by the sea",
   kind: "scene",
 } as const;
-const inputOf = (key: string): PromptInput => planInput(THEME, artSizeByKey(key));
+// 默认不带禁令：禁令的状态由用户裁定、随时会改，涉及禁令的用例自己注入。
+const inputOf = (key: string): PromptInput => planInput(THEME, artSizeByKey(key), NO_SETTING, []);
 const S17 = inputOf("s17x18");
 const S38 = inputOf("s38x52");
 
@@ -222,7 +224,7 @@ describe("V7", () => {
 });
 
 describe("theme kind and setting", () => {
-  const dusk = planInput(THEME, artSizeByKey("s24x28"), { time_of_day: "dusk", season: null, mood: "cozy" });
+  const dusk = planInput(THEME, artSizeByKey("s24x28"), { time_of_day: "dusk", season: null, mood: "cozy" }, []);
   test("the user message carries the theme kind and only the chosen setting, in English", () => {
     expect(userOf(contrast.expansion(dusk, null, null))).toMatchObject({
       theme: { kind: "scene" },
@@ -239,12 +241,28 @@ describe("theme kind and setting", () => {
     expect(assemble(plain, validPlan(plain))).not.toContain("Setting:");
   });
 
-  test("the system prompts allow animal faces and keep people and text out", () => {
-    for (const request of [contrast.expansion(dusk, null, null), director.brief?.(dusk)]) {
+  test("the system prompts allow animal faces; with no banned prompt ban there is no Never line anywhere", () => {
+    for (const request of [
+      contrast.expansion(dusk, null, null),
+      director.expansion(dusk, null, "brief"),
+      director.brief?.(dusk),
+    ]) {
       const system = request?.messages[0]?.content ?? "";
       expect(system).toContain("Animals may have simple eyes");
-      expect(system).not.toContain("animals with faces");
+      expect(system).not.toContain("Never");
     }
+    expect(assemble(dusk, validPlan(dusk))).toMatch(/no gradients, no soft shading\.$/);
+  });
+
+  test("banned prompt phrases go into every system prompt and the end of the final prompt, in order", () => {
+    const banned = planInput(THEME, artSizeByKey("s24x28"), NO_SETTING, ["people", "text, letters or numbers"]);
+    for (const request of [
+      contrast.expansion(banned, null, null),
+      director.expansion(banned, null, "brief"),
+      director.brief?.(banned),
+    ])
+      expect(request?.messages[0]?.content).toContain("Never include people; text, letters or numbers.");
+    expect(assemble(banned, validPlan(banned))).toMatch(/no soft shading, no people, no text, letters or numbers\.$/);
   });
 });
 
@@ -270,7 +288,7 @@ describe("assembly", () => {
       expect(prompt).toContain(`Accents, small clusters placed on purpose: ${plan.accents.join("; ")}.`);
       for (const c of plan.color_plan)
         expect(prompt).toContain(`${c.color} ${PROMPT_PALETTE.find((p) => p.name === c.color)?.hex}`);
-      expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading, no text, no people\.$/);
+      expect(prompt).toMatch(/no single-block noise, no gradients, no soft shading\.$/);
       expect(contrast.build(input, plan)).toEqual({ ok: true, prompt, plan });
       expect(director.build(input, plan)).toEqual({ ok: true, prompt, plan });
     },

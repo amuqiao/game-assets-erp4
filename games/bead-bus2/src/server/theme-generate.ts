@@ -1,14 +1,14 @@
 // 生成主题（B2-0005 §1.3）：程序按种子抽「题材 + 类型 + 灵感词」（同一批灵感词不重复），一个 `texts.generate` 子 Job 为
-// 每个组合写中文名与中英文描述，程序校验结构、长度与同批不重名；不合格带原因修正一次，仍不合格即失败。词表见
-// `theme-words.ts`（只含没被用户禁用的词），文案规范写在 system prompt 里；不设禁词（与扩写同，B2-0005 §3.4.4）。
+// 每个组合写中文名与中英文描述，程序校验结构、长度与同批不重名；不合格带原因修正一次，仍不合格即失败。词与禁令来自
+// `vocab-data.ts` 的两个数据文件：只抽没被禁用的词，用户裁定为禁用的画面禁令也写进文案规范（B2-0005 §1.2）。
 import { type OrchestrationContext, type ProductionOutput, z } from "@erp4/sdk";
 import { SplitMix64 } from "../shared/index.ts";
 import { TEXT_OUTPUT_INVALID, TEXTS_GENERATE, TextsResult } from "./art/jobs.ts";
 import type { TextsGenerateRequest } from "./art/prompt/types.ts";
 import { THEME_TEXT_MAX, THEME_TITLE_MAX, THEME_ZH_MAX, type ThemesGenerateParams } from "./job-schemas.ts";
 import { themeItem } from "./theme.ts";
-import { THEME_WORDS, type ThemeWord } from "./theme-words.ts";
 import { THEME_CATEGORIES, THEME_KINDS, type ThemeCategory, type ThemeKind } from "./vocab.ts";
+import { type ThemeWord, VOCAB } from "./vocab-data.ts";
 
 /** 写主题的轮数上限：修正 1 次。 */
 export const THEME_WRITE_ROUNDS = 2;
@@ -51,7 +51,7 @@ export function drawThemes(
   return draws;
 }
 
-const SYSTEM_PROMPT = `You write themes for bead art pictures. Each picture is drawn by an image model and then turned into
+const SYSTEM_RULES = `You write themes for bead art pictures. Each picture is drawn by an image model and then turned into
 a small bead grid (from 17x18 up to 38x52 beads), so a theme must be a picture people recognize at a glance.
 
 For each entry of the request (a category, a kind and an inspiration word) write one theme, in the same order:
@@ -63,24 +63,34 @@ For each entry of the request (a category, a kind and an inspiration word) write
 - Build on the inspiration word: turn it into one concrete, specific picture that fits the category.
 - Do not describe the time of day, season, weather or mood; those are chosen for each picture later.
 - Make the themes of one request different from each other.
-- If a repair list is given, fix every listed problem and keep the rest.
+- If a repair list is given, fix every listed problem and keep the rest.`;
 
-Examples:
+const SYSTEM_EXAMPLES = `Examples:
 {"category":"landscape","kind":"scene","word":"lake"} ->
 {"title":"山间湖泊","subject_zh":"高山脚下的蓝色湖泊，草地湖岸上长着松树","subject_en":"a blue lake below tall mountains with pine trees on a grassy shore"}
 {"category":"toy","kind":"object","word":"kite"} ->
 {"title":"风筝","subject_zh":"红蓝相间的菱形风筝，拖着一串小蝴蝶结尾巴","subject_en":"a red and blue diamond kite with a long tail of small bows"}`;
+
+/** 写主题的 system prompt：有生效的画面禁令时多一条「Never write about」，没有就不写。 */
+export const themeSystemPrompt = (bans: readonly string[]): string =>
+  [SYSTEM_RULES, ...(bans.length === 0 ? [] : [`- Never write about ${bans.join("; ")}.`]), "", SYSTEM_EXAMPLES].join(
+    "\n",
+  );
 
 const writtenTheme = z.strictObject({ title: z.string(), subject_zh: z.string(), subject_en: z.string() });
 const writtenSchema = (count: number) => z.strictObject({ themes: z.array(writtenTheme).min(count).max(count) });
 export type WrittenTheme = z.output<typeof writtenTheme>;
 
 /** `texts.generate` 的参数：同一批一次调用；修正轮附上一轮的原因。 */
-export function themesRequest(draws: readonly ThemeDraw[], repair: readonly string[] | null): TextsGenerateRequest {
+export function themesRequest(
+  draws: readonly ThemeDraw[],
+  repair: readonly string[] | null,
+  bans: readonly string[],
+): TextsGenerateRequest {
   const { $schema: _dialect, ...schema } = z.toJSONSchema(writtenSchema(draws.length)) as Record<string, unknown>;
   return {
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: themeSystemPrompt(bans) },
       {
         role: "user",
         content: JSON.stringify({
@@ -140,9 +150,10 @@ type Params = z.output<typeof ThemesGenerateParams>;
 
 export async function runThemesGenerate(ctx: OrchestrationContext<Params>, params: Params): Promise<ProductionOutput> {
   const seed = params.seed ?? ctx.seed();
-  const draws = await ctx.step("draw", async () =>
-    drawThemes(
-      THEME_WORDS,
+  // 抽词与当时的禁令、版本一起进检查点：恢复重跑时不因数据文件改过而变。
+  const { draws, bans, version } = await ctx.step("draw", async () => ({
+    draws: drawThemes(
+      VOCAB.available,
       {
         ...(params.categories === undefined ? {} : { categories: params.categories }),
         ...(params.kind === undefined ? {} : { kind: params.kind }),
@@ -150,7 +161,9 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
       },
       seed,
     ),
-  );
+    bans: VOCAB.bans,
+    version: VOCAB.version,
+  }));
   if (draws === null)
     return ctx.fail(
       "BEAD_BUS2_THEME_WORDS_EXHAUSTED",
@@ -160,7 +173,7 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
   const failures: string[] = [];
   for (let round = 1; round <= THEME_WRITE_ROUNDS; round += 1) {
     const key = writeKey(round);
-    await ctx.submitChild(key, TEXTS_GENERATE, { ...themesRequest(draws, repair) }, { required: false });
+    await ctx.submitChild(key, TEXTS_GENERATE, { ...themesRequest(draws, repair, bans) }, { required: false });
     const child = (await ctx.awaitChildren([key])).children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state !== "SUCCEEDED" && child.code !== TEXT_OUTPUT_INVALID)
@@ -183,6 +196,7 @@ export async function runThemesGenerate(ctx: OrchestrationContext<Params>, param
             category: draw.category,
             inspiration: draw.word,
             text_model: result.model,
+            vocab_version: version,
           });
         }),
       };

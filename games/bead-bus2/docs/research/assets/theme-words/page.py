@@ -1,13 +1,29 @@
 # -*- coding: utf-8 -*-
+"""词表查看页（RS-18）：读游戏的两个数据文件、本目录的 words.csv（来源）与 gloss.txt（中文释义），写 <输出目录>/theme-words.html。
+python3 page.py <输出目录> <本目录>"""
 import csv, json, sys, html
 S, A = sys.argv[1], sys.argv[2]
 gloss = {}
-for line in open(f"{S}/gloss.txt", encoding="utf-8"):
+for line in open(f"{A}/gloss.txt", encoding="utf-8"):
     for pair in line.strip().split(";"):
         if pair:
             k, v = pair.split("=", 1); gloss[k] = v
 CATS = [("landscape","风景"),("ocean","海洋"),("plant","植物"),("animal","动物"),("food","食物"),("building","建筑"),("vehicle","交通"),("item","物品"),("toy","玩具"),("festival","节日"),("space","太空"),("fairy_tale","童话"),("sport","运动")]
-rows = list(csv.DictReader(open(f"{A}/words.csv", encoding="utf-8")))
+# 数据来自游戏读的两个文件（唯一来源）；来源列取自 words.csv。
+DATA_DIR = f"{A}/../../../../src/server/data"
+WORDS = json.load(open(f"{DATA_DIR}/theme-words.json", encoding="utf-8"))
+RULES = json.load(open(f"{DATA_DIR}/content-rules.json", encoding="utf-8"))
+STATUS = {"banned": "禁用", "allowed": "可用", "pending": "待定"}
+source = {(r["word"], r["kind"]): r["source"] for r in csv.DictReader(open(f"{A}/words.csv", encoding="utf-8"))}
+rule_of = {(w, r["kind"]): r for r in RULES["word_rules"] for w in r["words"]}
+rows = []
+for category, kinds in WORDS.items():
+    for kind, ws in kinds.items():
+        for w in ws:
+            r = rule_of.get((w, kind))
+            st = STATUS[r["status"]] if r else ""
+            rows.append({"word": w, "kind": kind, "category": category, "source": source.get((w, kind), "added"),
+                         "rule": r["title"] if r else "", "rule_status": st, "available": "no" if st == "禁用" else "yes"})
 EX = {
  "人体部位": "手、脚、眼睛、鼻子、牙齿、胡子",
  "人物与人形角色": "天使、美人鱼、瑜伽、蒙娜丽莎",
@@ -27,7 +43,7 @@ EX = {
  "平淡或难认": "停车场、车道、人行横道、汽车旅馆、电话亭、店面",
  "歧义": "arcade（拱廊或游戏厅）、nursery（苗圃或育婴室）",
 }
-ORDER = list(EX)
+ORDER = [r["title"] for r in RULES["word_rules"]]
 cats = []
 for key, title in CATS:
     pick = lambda kind: [{"w": r["word"], "zh": gloss.get(r["word"], ""), "s": r["source"], "p": r["rule_status"] == "待定"} for r in rows if r["available"]=="yes" and r["kind"]==kind and r["category"]==key]
@@ -36,7 +52,10 @@ for key, title in CATS:
 rules = []
 for title in ORDER:
     rs = [r for r in rows if r["rule"] == title]
-    rules.append({"t": title, "k": "物件" if rs[0]["kind"]=="object" else "场景", "st": rs[0]["rule_status"], "n": len(rs), "ex": EX[title], "ws": [r["word"] for r in rs]})
+    rules.append({"t": title, "k": "物件" if rs[0]["kind"]=="object" else "场景", "st": rs[0]["rule_status"], "n": len(rs), "ex": EX.get(title, ""), "ws": [r["word"] for r in rs]})
+for b in RULES["prompt_bans"]:
+    rules.append({"t": b["title"], "k": "画面禁令", "st": STATUS[b["status"]], "n": 0, "ex": b["en"], "ws": [b["en"]]})
+decided = sum(1 for r in rules if r["st"] != "待定")
 data = json.dumps({"cats": cats, "rules": rules}, ensure_ascii=False)
 kept = 0
 tpl = open(f"{S}/words-page.tpl.html", encoding="utf-8").read() if False else None
@@ -100,7 +119,7 @@ details p{margin:8px 0 0;font-size:14px;color:var(--mute)}
 </style>
 <section class="band"><div class="wrap">
 <h1>主题灵感词表</h1>
-<p class="lead">三份开放词表共 728 个词，<b>每个词都分好了题材</b>。哪些规则要禁用由你定：下面 17 条规则里，你已定 2 条，<b>其余 15 条待你定</b>；待定规则下的词照常可用，不会被删。</p>
+<p class="lead">共 __TOTAL__ 个词，<b>每个词都分好了题材</b>。哪些规则要禁用由你定：下面 __RULES__ 条规则（含画面禁令）里，你已定 __DECIDED__ 条，<b>其余待你定</b>；待定的照常可用，不会被删。数据文件：<code>src/server/data/theme-words.json</code>、<code>content-rules.json</code>。</p>
 <div class="panel"><div class="scroll"><table class="rules"><thead><tr><th>规则</th><th>词表</th><th>状态</th><th class="r">词数</th><th>例子</th></tr></thead><tbody id="rules"></tbody></table></div></div>
 <div class="panel" style="margin-top:18px"><h2>现在可用的词：<span id="avail"></span> 个</h2><div class="bars" id="bars"></div><div class="key"><span>物件</span><span class="c">场景</span><span>虚线框 = 落在待定规则下</span></div></div>
 </div></section>
@@ -131,6 +150,6 @@ document.getElementById("drops").innerHTML = D.rules.map(r => `<details><summary
 }
 </script>
 """
-page = page.replace("__KEPT__", str(kept)).replace("__DATA__", data)
+page = page.replace("__TOTAL__", str(len(rows))).replace("__RULES__", str(len(rules))).replace("__DECIDED__", str(decided)).replace("__KEPT__", str(kept)).replace("__DATA__", data)
 open(f"{S}/theme-words.html", "w", encoding="utf-8").write(page)
 print(kept, len(page))

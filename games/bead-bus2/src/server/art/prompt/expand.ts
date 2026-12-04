@@ -1,6 +1,6 @@
 // 提示词策略（B2-0005 §3.3、§3.4，RS-15）：文本模型把主题扩写成分层场景计划——每层物体带自由文字的画法 `look`、顶层
 // 按尺寸 0–1 到 0–4 条点缀 `accents`，由模型按题材自己写（不给枚举）；校验 V1–V5、V7，再由本游戏代码确定性地拼成最终生图提示词。
-// 硬约束（颜色数、块大小、禁画项）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，system prompt 都附正例 + 反例
+// 硬约束（颜色数、块大小、用户裁定的画面禁令）总由代码写进提示词，不依赖模型照抄。两个策略同一条链路，system prompt 都附正例 + 反例
 // （并说明反例错在哪），只差构思：
 //   llm_layered_contrast  一步：直接出计划；
 //   llm_art_director      两步：先要一段美术指导构思（TEXT），再按构思出计划。默认。
@@ -19,7 +19,7 @@ import type { PromptBuild, PromptStrategy, TextsGenerateRequest } from "./types.
 import { planProblems } from "./validate.ts";
 
 /** 改 system prompt、schema、物体数表、拼装、校验任一处即 +1（两个策略共用）。 */
-export const EXPAND_VERSION = 7;
+export const EXPAND_VERSION = 8;
 
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
@@ -60,8 +60,7 @@ Rules:
 - "setting" (time of day, season or weather, mood), when given, must show in the colors, sky and accents; when it
   is absent choose what suits the theme.
 - Animals may have simple eyes and faces drawn in a few beads.
-- Never include people, text, letters, numbers, logos, brands or signatures.
-- scene_prompt: one English paragraph (at most 700 characters) describing what is where, front to back.
+{{bans}}- scene_prompt: one English paragraph (at most 700 characters) describing what is where, front to back.
   Do not mention colors by hex, counts of colors, grid sizes or style words; those are added later.
 - If a repair list is given, fix every listed problem and keep the rest of the plan.`;
 
@@ -129,11 +128,19 @@ as plain English prose, 120-220 words, no lists of hex codes, no JSON:
    size; the smaller the grid, the fewer and bigger the shapes.
 Follow theme.kind ("object" in a SCENE composition gets a simple setting where it belongs; "scene" in a SUBJECT
 composition keeps only its main subject) and the "setting" when given (time of day, season or weather, mood).
-Animals may have simple eyes and faces. Never include people, text, letters, numbers, logos or brands.`;
+Animals may have simple eyes and faces.{{bans}}`;
 
-export const CONTRAST_SYSTEM_PROMPT = `${RULES}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
-export const DIRECTOR_SYSTEM_PROMPT = `${RULES}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
-export const BRIEF_SYSTEM_PROMPT = BRIEF_SYSTEM;
+/** 画面禁令（第 8 版）：用户裁定为禁用的才写，一条都没有时整句不写。 */
+const neverLine = (bans: readonly string[]) => `Never include ${bans.join("; ")}.`;
+const rulesFor = (bans: readonly string[]) =>
+  RULES.replace("{{bans}}", bans.length === 0 ? "" : `- ${neverLine(bans)}\n`);
+
+export const contrastSystemPrompt = (bans: readonly string[]) =>
+  `${rulesFor(bans)}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
+export const directorSystemPrompt = (bans: readonly string[]) =>
+  `${rulesFor(bans)}\n${DIRECTION_RULE}\n\n${POSITIVE_EXAMPLES}\n\n${NEGATIVE_EXAMPLES}`;
+export const briefSystemPrompt = (bans: readonly string[]) =>
+  BRIEF_SYSTEM.replace("{{bans}}", bans.length === 0 ? "" : ` ${neverLine(bans)}`);
 
 /** 画布上的块数（与模板同一口径）：单主体 9×9，铺满取格数的一半。 */
 const blocksOf = (input: PromptInput) =>
@@ -217,10 +224,10 @@ export const shapeProblems = (issues: readonly { path: readonly PropertyKey[]; m
 const LOW_EFFORT = { reasoning_effort: "low" } as const;
 
 const expansionWith =
-  (system: string) =>
+  (system: (bans: readonly string[]) => string) =>
   (input: PromptInput, repair: readonly string[] | null, brief: string | null): TextsGenerateRequest => ({
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: system(input.bans) },
       { role: "user", content: userMessage(input, repair, brief) },
     ],
     output: { kind: "JSON", name: EXPANSION.name, schema: planJsonSchema(input) },
@@ -231,7 +238,7 @@ const expansionWith =
 /** 构思请求：同一份 user 消息（无修正、无构思），要文字。 */
 export const briefRequest = (input: PromptInput): TextsGenerateRequest => ({
   messages: [
-    { role: "system", content: BRIEF_SYSTEM_PROMPT },
+    { role: "system", content: briefSystemPrompt(input.bans) },
     { role: "user", content: userMessage(input, null) },
   ],
   output: { kind: "TEXT" },
@@ -279,7 +286,7 @@ export function assemble(input: PromptInput, plan: ScenePlan): string {
     subject
       ? "Bold, clearly separated flat color blocks, at least 3x3 blocks each, darker same-hue outlines one block thick,"
       : `Large areas carry their described patterns as clumps of 2-3 related flat colors, at least 2x2 blocks each (the canvas is only ${blocks.width}x${blocks.height} blocks); nearer shapes cut into the layers behind; darker same-hue outlines one block thick,`,
-    "no dithering, no single-block noise, no gradients, no soft shading, no text, no people.",
+    `${["no dithering, no single-block noise, no gradients, no soft shading", ...input.bans.map((b) => `no ${b}`)].join(", ")}.`,
   ].join("\n");
 }
 
@@ -301,7 +308,7 @@ export function buildPlan(input: PromptInput, output: unknown): PromptBuild {
 export const llmLayeredContrastStrategy: PromptStrategy = {
   name: "llm_layered_contrast",
   version: EXPAND_VERSION,
-  expansion: expansionWith(CONTRAST_SYSTEM_PROMPT),
+  expansion: expansionWith(contrastSystemPrompt),
   build: buildPlan,
 };
 
@@ -309,6 +316,6 @@ export const llmArtDirectorStrategy: PromptStrategy = {
   name: "llm_art_director",
   version: EXPAND_VERSION,
   brief: briefRequest,
-  expansion: expansionWith(DIRECTOR_SYSTEM_PROMPT),
+  expansion: expansionWith(directorSystemPrompt),
   build: buildPlan,
 };

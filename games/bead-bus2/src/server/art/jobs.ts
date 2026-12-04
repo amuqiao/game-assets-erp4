@@ -8,6 +8,7 @@
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { themeFieldsOf } from "../theme.ts";
+import { VOCAB } from "../vocab-data.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type PromptSource, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
 import { NO_SETTING, PROMPT_STRATEGIES, planInput } from "./prompt/index.ts";
@@ -111,6 +112,7 @@ async function produce(
   candidates: readonly CandidateReport[],
   prompt: PromptRecord | null,
   setting: PromptSetting,
+  vocabVersion: string | null,
 ): Promise<ProductionOutput> {
   const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
@@ -132,6 +134,7 @@ async function produce(
         image_model: candidates[chosen]?.model ?? null,
       }),
       ...readableAttribute(candidates[chosen]?.readability ?? null),
+      ...(vocabVersion === null ? {} : { vocab_version: vocabVersion }),
       ...Object.fromEntries(Object.entries(setting).filter(([, value]) => value !== null)),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
@@ -230,7 +233,11 @@ export async function runArtGenerate(
     season: params.season ?? null,
     mood: params.mood ?? null,
   };
-  const input = await ctx.step("plan_input", async () => planInput(theme, size, setting));
+  // 禁令与词表版本随策略输入进检查点：恢复重跑时不因数据文件改过而变。
+  const { input, vocab_version } = await ctx.step("plan_input", async () => ({
+    input: planInput(theme, size, setting),
+    vocab_version: VOCAB.version,
+  }));
   const prompt = await preparePrompt(ctx, strategy, input);
   const keys = candidateKeys(params.candidates);
   for (const key of keys)
@@ -255,7 +262,7 @@ export async function runArtGenerate(
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size));
   const measured = params.readability ? await measureReadability(ctx, theme.subject_en, candidates) : candidates;
-  return produce(ctx, size, measured, prompt, setting);
+  return produce(ctx, size, measured, prompt, setting, vocab_version);
 }
 
 /**
@@ -298,5 +305,5 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
-  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null, NO_SETTING);
+  return produce(ctx, size, await assessEvidence(ctx, evidence, size), null, NO_SETTING, null);
 }

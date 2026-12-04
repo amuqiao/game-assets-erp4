@@ -1,19 +1,16 @@
 # -*- coding: utf-8 -*-
-"""主题灵感词表（RS-18）：每个词分到一个题材；禁用规则单独维护，状态由用户裁定。生成 words.csv（全部词、题材、规则与
-是否可用）与游戏用的 theme-words.ts（只含可用的词）。
+"""主题灵感词表（RS-18）的首次分类：每个词分到一个题材，并按规则归组。生成 words.csv（全部词的来源、原名、题材与规则）。
 
 物件词：Quick, Draw! 345 类（Google，CC BY 4.0）；场景词：Places365 365 类（MIT CSAIL，MIT 许可）；词少的题材（海洋、动物、
 玩具、节日、太空、童话）另从 Open Images 600 类（Google，CC BY 4.0）里补物件词，只取这几个题材需要的。
 
-禁用的选择权在用户（2026-12-04：「哪些是禁用,哪些是可用,你给我维护清楚,不要给我随意删除,选择权在我」）：规则的状态只有
-用户裁定的「禁用」才会把词排除；「待定」与「可用」的词都进词表。改题材、改分类或改规则状态时改本文件后重跑：
-python3 classify.py
+2026-12-04 起游戏读的唯一来源是 src/server/data/theme-words.json 与 content-rules.json（由 to-json.py 一次性迁移），
+增删词、改规则与状态直接改那两个文件；本脚本只留作来历，不再重跑。
 """
 import csv
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TS_OUT = os.path.join(HERE, "../../../../src/server/theme-words.ts")
 
 CATEGORIES = [
     "landscape", "ocean", "plant", "animal", "food", "building", "vehicle",
@@ -287,37 +284,6 @@ def main():
         w.writerows(rows)
 
     available = [r for r in rows if r[7] == "yes"]
-    pairs = [(r[2], r[3]) for r in available]
-    if len(set(pairs)) != len(pairs):
-        dup = sorted({p for p in pairs if pairs.count(p) > 1})
-        raise SystemExit(f"duplicate available word within a kind: {dup}")
-    lines = [
-        "// 主题灵感词表（B2-0005 §1，RS-18）：由 docs/research/assets/theme-words/classify.py 生成，不要手改。",
-        "// 物件词来自 Quick, Draw!（Google，CC BY 4.0），词少的题材另从 Open Images（Google，CC BY 4.0）补；场景词来自",
-        "// Places365（MIT CSAIL，MIT 许可）。只排除用户裁定为「禁用」的规则下的词（禁用清单见 B2-0005 §1）。",
-        'import type { ThemeCategory, ThemeKind } from "./vocab.ts";',
-        "",
-        "export interface ThemeWord {",
-        "  readonly word: string;",
-        "  readonly kind: ThemeKind;",
-        "  readonly category: ThemeCategory;",
-        "}",
-        "",
-        "const w = (kind: ThemeKind, category: ThemeCategory, words: readonly string[]): ThemeWord[] =>",
-        "  words.map((word) => ({ word, kind, category }));",
-        "",
-        "export const THEME_WORDS: readonly ThemeWord[] = [",
-    ]
-    for kind in ("object", "scene"):
-        for category in CATEGORIES:
-            group = [r[2] for r in available if r[3] == kind and r[4] == category]
-            if group:
-                quoted = ", ".join(f'"{g}"' for g in group)
-                lines.append(f'  ...w("{kind}", "{category}", [{quoted}]),')
-    lines.append("];")
-    with open(TS_OUT, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-
     print("题材\t物件\t场景（可用）")
     for category in CATEGORIES:
         o = sum(1 for r in available if r[3] == "object" and r[4] == category)

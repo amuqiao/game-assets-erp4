@@ -43,14 +43,25 @@
 | `category` ◆ | ENUM | 题材，13 个：风景 `landscape`、海洋 `ocean`、植物 `plant`、动物 `animal`、食物 `food`、建筑 `building`、交通 `vehicle`、物品 `item`、玩具 `toy`、节日 `festival`、太空 `space`、童话 `fairy_tale`、运动 `sport`；以后可扩充（「现在就加,而且以后还可以扩充」） |
 | `inspiration` | STRING（可选，≤ 80） | 生成时抽到的灵感词原文（英文）；手填的主题没有 |
 | `text_model` | STRING（可选） | 生成时写文案的模型 id；手填的主题没有 |
+| `vocab_version` | STRING（可选，12 位） | 生成时用的词表与禁令版本（§1.2）；手填的主题没有 |
 
 - ◆ 为关键属性；列表默认列：类型、题材、中文描述、灵感词。原 `style_hint` 删除（风格由策略与出图参数决定）。
 - 题材清单由用户维护（`src/server/vocab.ts`）；加题材 = 加枚举值 + 在词表里给它分词。
 
-#### 1.2 灵感词表与禁用规则
+#### 1.2 灵感词表与禁令（数据文件）
 
-- 词表由 agent 维护，来源与分类见 [RS-18](../research/RS-18-theme-words.md)：单物件词取 Quick, Draw! 345 类，场景词取 Places365 365 类，词少的题材从 Open Images 补 18 个物件词；每个词归一个题材。分类脚本 `docs/research/assets/theme-words/classify.py` 生成 `src/server/theme-words.ts`（只含可用词）与 `words.csv`（全部词与规则）。
-- **禁用由用户裁定**：禁用规则单独成表（编号、名称、状态 禁用 / 可用 / 待定、用户原话、词），只有状态为「禁用」的规则排除词，「待定」即可用；agent 不自行禁用或剔除（用户 2026-12-04：「哪些是禁用,哪些是可用,你给我维护清楚,不要给我随意删除,选择权在我」「先全部保持可用」）。现禁用：宗教建筑 4 词（「只留宝塔」）；带脸的动物可用。
+词表与禁令是两个数据文件，是唯一来源，直接改、运行时按状态现算，不经生成脚本，不入库（用户 2026-12-04：「需要方便迭代和维护,而不是写死」「按建议」）：
+
+| 文件（`src/server/data/`） | 内容 | 谁维护 |
+| --- | --- | --- |
+| `theme-words.json` | 题材 → 类型（`object` / `scene`）→ 词，全部词，不带状态 | agent（增删词）；题材清单由用户定（`vocab.ts`） |
+| `content-rules.json` | `word_rules`：词表规则（编号、名称、类型、状态、用户原话、词）；`prompt_bans`：画面禁令（编号、名称、状态、用户原话、英文短语 `en`、意思相同的词表规则 `word_rules`） | 状态由用户裁定，agent 照改 |
+
+- 状态只有 `banned`（禁用）/ `allowed`（可用）/ `pending`（待定）。**只有 `banned` 生效**：`banned` 词表规则下的词抽不到；`banned` 画面禁令的 `en` 写进扩写与构思的 system prompt（`Never include …`）、写主题文案的 system prompt（`Never write about …`）与最终生图提示词末句（`no …`）；一条都没有时这些句子整句不写。`pending` 即可用，agent 不自加禁用（「哪些是禁用,哪些是可用,你给我维护清楚,不要给我随意删除,选择权在我」）。
+- 现状：词表规则 17 条，宗教建筑（church、mosque、synagogue、temple）`banned`（「只留宝塔」），带脸的动物与角色 `allowed`（「为啥不要动物五官呀,我从来没说这个禁用呀」），其余 `pending`；画面禁令 3 条（人物、文字与数字、标志品牌与签名）全部 `pending`（原写死在提示词里的 agent 自加项，第 8 版起移出）。
+- 加载时严格校验（`vocab-data.ts`），不合即启动失败：题材与类型必须齐全且在枚举里，词为去首尾空白的可打印 ASCII，同一类型内不重复（忽略大小写）；规则编号不重复，规则里的词必须在词表里，一个词至多属于一条规则；画面禁令为 `banned` 时它关联的词表规则也必须是 `banned`（免得抽到画不出的词）。
+- 版本：两个文件内容的 sha256 前 12 位记为 `vocab_version`，进主题与画作的属性；生成主题的 `draw`、出图的 `plan_input` 检查点同时冻结当时的禁令与版本，恢复重跑不受文件改动影响。改禁令不改提示词版本号。
+- 来源与首次分类见 [RS-18](../research/RS-18-theme-words.md)：单物件词取 Quick, Draw! 345 类，场景词取 Places365 365 类，词少的题材从 Open Images 补 18 个物件词。查看页由 `docs/research/assets/theme-words/page.py` 从这两个文件生成。
 
 #### 1.3 Job
 
@@ -72,9 +83,9 @@ bead_bus2.themes_generate  (run)
 
 - 参数：`categories`（可选，题材多选、不重复；不填 = 全部）、`kind`（可选；不填两种都抽）、`count`（1–10，默认 5）、`seed`（可选；不填取任务自带种子；同参数同种子抽到同样的词）。
 - 抽签：每条先在仍有词的题材里均匀抽题材，再在该题材仍有词的类型里抽类型，最后在「题材 × 类型」的剩余词里抽一个（`SplitMix64`）。均匀抽题材而不按词数加权，建筑场景词多不会让建筑更常出现。
-- 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。不设禁词。
+- 文案规范（system prompt，原文在 `src/server/theme-generate.ts`）：中文名是短名词短语、不带尺寸编号引号；中文描述一句；英文与中文同义；单物件写颜色与一两个特征、不写背景；场景写一个主体加两三个大元素与地面或天空；不写时段、季节天气、氛围；同一批互不相同。附两条示例。用户裁定为禁用的画面禁令另加一句（§1.2）。
 - 程序校验：结构与条数（schema）、去首尾空白后 `title` 1–20 字、`subject_zh` 1–60 字、`subject_en` 1–80 个可打印 ASCII、同一批 `title` 与 `subject_en` 不重复（忽略大小写）。模型输出不可用（`TEXT_OUTPUT_INVALID`：截断、拒答、非 JSON）算一轮不合格；其他子 Job 失败 → `BEAD_BUS2_THEME_WRITE_FAILED`（可重试）。
-- 落件：每条一个主题件，`inspiration` = 灵感词，`text_model` = 合格那轮的模型。
+- 落件：每条一个主题件，`inspiration` = 灵感词，`text_model` = 合格那轮的模型，`vocab_version` = 抽词时的版本。
 - 13 条预设（每个题材一条，`THEME_PRESETS`）供种子脚本与测试用。
 
 ### 2. 预设尺寸与挂钩的超参数（暂定）
@@ -277,7 +288,7 @@ SUBJECT（17×18）：`layers` 只有 `foreground`（恰 1 个主体，部件 2�
 | V2 | 不查：物体的 `colors` 不进提示词 |
 | V3 | SCENE：三层在 `color_plan` 里各至少 1 色 |
 | V4 | `accent` 角色 ≤ max(1, ⌊P/4⌋)（点缀色多了出关会冒出一堆单辆小车，§4） |
-| V5 | `scene_prompt` 1–700 字符、只含可打印 ASCII；不设禁词（用户 2026-12-04「不设禁词」：整词匹配把 rock face、sign of 一类误判为脸与标志，RS-15 用 gpt-6.2-sol 时 16 个扩写第一轮全被它拦下；不画脸与文字靠 system prompt 与拼装的负面约束句） |
+| V5 | `scene_prompt` 1–700 字符、只含可打印 ASCII；不设禁词（用户 2026-12-04「不设禁词」：整词匹配把 rock face、sign of 一类误判为脸与标志，RS-15 用 gpt-6.2-sol 时 16 个扩写第一轮全被它拦下；画面禁令只按 §1.2 用户裁定的状态写进 system prompt 与拼装句，不做输出过滤） |
 | V6 | 不查：重名物体照写，`overlaps` 指不到计划物体的在拼装时丢掉 |
 | V7 | 每个物体的 `look` 与每条 `accents`：1–100 字符、只含可打印 ASCII |
 | — | 结构不合 zod：原因写「结构不合：<路径>：<消息>」，与 V1–V7 同列 |
@@ -296,14 +307,14 @@ Layers, back to front: background: {name} ({position}, {size}, overlapping {over
 Accents, small clusters placed on purpose: {accent}; ….          ← 没有点缀时整行不写
 Use exactly {P} distinct colors in total, all flat, built from these planned colors: {name} {hex} for {layer} {role}, …
 Large areas carry their described patterns as clumps of 2-3 related flat colors, at least 2x2 blocks each (the canvas is only {W/2}x{H/2} blocks); nearer shapes cut into the layers behind; darker same-hue outlines one block thick,
-no dithering, no single-block noise, no gradients, no soft shading, no text, no people.
+no dithering, no single-block noise, no gradients, no soft shading{, no <禁令>}.   ← 第 8 版起，只追加 banned 的画面禁令
 ```
 
 - 单主体（17×18）的硬约束句仍是「Bold, clearly separated flat color blocks, at least 3x3 blocks each, …」，颜色句写 `… distinct colors for the subject (the background stays plain magenta), …`。
 - 颜色句在全文里**第一次**出现「N colors」且 N = P：假供应商 `fake-multi` 按它画 N 色（ADR-0019 §2）。
-- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」；「不画人、文字、数字、标志、品牌」是 agent 早先自加的，待用户裁定（与词表里待定的人物词冲突）。
+- 第 7 版（2026-12-04）：扩写的 user 消息带 `theme.kind` 与 `setting`，system prompt 说明单物件在铺满构图里补一个简单环境、场景在单主体构图里只画主体，设定须体现在颜色、天空与点缀里；动物可以画简单的眼睛与脸（用户：「为啥不要动物五官呀,我从来没说这个禁用呀」），删去原「no faces or eyes」。第 8 版（同日）：「不画人、文字、数字、标志、品牌、签名」不再写死，改由 §1.2 的画面禁令按状态拼入，现全部待定、不写。
 - 主题原文由代码原样写进最终提示词（第 6 版，2026-12-04）。此前由 `scene_prompt` 转述、不写原文（为免与计划重复或矛盾），但转述跑题时生图模型就看不到主题，校验也查不出来（只查结构、颜色数与物体数）；主题是画作的「标准答案」，所以改由代码直接写入，不依赖扩写。与计划重复的代价小于丢主题。效果待付费实测（Q5-4）。
-- 拼装与扩写分开：硬约束（颜色数、块大小、禁画项）总由游戏代码写进提示词，不依赖模型是否照抄。
+- 拼装与扩写分开：硬约束（颜色数、块大小、用户裁定的画面禁令）总由游戏代码写进提示词，不依赖模型是否照抄。
 - 超过 3 800 字符（`images.generate` 收 4 000）时作为不合格原因进修正轮，不截断（截断会丢硬约束句）。
 
 #### 3.6 构思（`llm_art_director` 的第一步）
@@ -337,6 +348,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 | --- | --- | --- |
 | `prompt_strategy` | ENUM，必填，关键属性 | `llm_art_director`（美术指导两步）/ `llm_layered_contrast`（一步扩写）/ `none`（凭证据重选、导入的画作） |
 | `prompt_version` | INTEGER，可空，1–1000 | 策略的 `version`；`none` 时为空 |
+| `vocab_version` | STRING，可空 | 出图时的词表与禁令版本（§1.2）；重选、导入时为空 |
 | `time_of_day` / `season` / `mood` | ENUM，可空 | 出图参数（§3.2），选了才有；不选的由扩写自定、不记 |
 | `text_model` | STRING，可空 | 最后一轮（合格那轮）扩写实际用的模型，取 `texts.generate` 结果的 `model`；`none` 时为空 |
 | `image_model` | STRING，可空 | 选中候选的生图子 Job 实际用的模型，取 `images.generate` 结果的 `model`（平台 ADR-0019）；凭证据重选与导入时为空 |
@@ -498,7 +510,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
+| 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`prompt_strategy` ◆、`prompt_version`、`vocab_version`、`time_of_day`、`season`、`mood`、`text_model`、`image_model`（§3.8） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density` ◆（边界密度）、`mean_region`（平均色块）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
@@ -513,7 +525,7 @@ no dithering, no single-block noise, no gradients, no soft shading, no text, no 
 - 点缀色不合并：合并是美术判断，按珠子数合并会删掉画面的眼睛、高光等关键细节；规则只需要颜色数在区间内。
 - 合并按「色差 × 边界惩罚」：同色不代表同一样东西（绿色的树叶、绿色的垃圾桶），不接触的近色合并几乎不损失画面；相邻色的边界是层次，合并它会让画变糊。
 - 24×28 起铺满：格子多时单主体留白会让珠子分布稀、颜色从侧面露出，铺满的场景画既保住画面完整，又给出足够的遮挡与难度空间；17×18 格子少，单主体更易辨认。
-- 让文本模型先「设计画面」、再由游戏代码写死硬约束，分工清楚：模型负责多层、多物体、配色分配这些需要想象力的部分；颜色数、块大小、禁画项由代码保证一定出现在提示词里。
+- 让文本模型先「设计画面」、再由游戏代码写死硬约束，分工清楚：模型负责多层、多物体、配色分配这些需要想象力的部分；颜色数、块大小、用户裁定的画面禁令由代码保证一定出现在提示词里。
 - 配色计划只许用调色板色、恰好 P 色，并给出英文名：直接针对 RS-04「只用到一半颜色」的问题，生图模型拿到的是具体颜色清单而不是一个数字。
 - 结构化 JSON + 游戏侧校验：越界在生图花钱之前就拦下，修一次的成本约 0.0015 USD。
 - 策略模式：做法登记成策略，同一开发库并排出图比较，挑中的设为默认、比不过的直接删除（RS-15 §6 即如此淘汰了大块平涂的基线与固定模板）。

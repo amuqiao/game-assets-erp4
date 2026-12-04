@@ -19,6 +19,8 @@ export interface PromptInput {
   /** P：该预设颜色区间的上限（R43）。 */
   readonly colors: number;
   readonly palette: readonly PromptColor[];
+  /** 生效的画面禁令（英文短语，来自 `data/content-rules.json`）；为空时提示词里不写禁令句（B2-0005 §1.2）。 */
+  readonly bans: readonly string[];
 }
 
 /** 画面设定：时间、季节天气、氛围（B2-0005 §3.3）。 */

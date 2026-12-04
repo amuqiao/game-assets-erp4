@@ -191,6 +191,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "fidelity",
         "prompt_strategy",
         "prompt_version",
+        "vocab_version",
         "text_model",
         "image_model",
       ].sort(),
@@ -439,6 +440,7 @@ describe("art_select: pick again from bought evidence", () => {
       prompt_version: _v,
       text_model: _t,
       image_model: _i,
+      vocab_version: _w,
       ...measured
     } = generated.output.items[0]?.attributes ?? {};
     expect(selected.items[0]?.attributes).toEqual({ ...measured, prompt_strategy: "none" });
