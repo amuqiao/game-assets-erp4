@@ -1,7 +1,7 @@
 // The OpenAPI rule checks (ADR-0006 §3, ADR-0008 §4, ADR-0041 §5) as pure functions over the generated document:
 // each returns violations as `<rule>: <detail>`, so the contract test can run them on the real document (no violations)
 // and on broken samples (each rule must fire).
-import { ADMISSION_CODES, type Inventory, MILESTONES, milestoneIndex } from "./inventory.ts";
+import { ADMISSION_CODES, type Inventory, isMilestone, milestoneIndex } from "./inventory.ts";
 
 type Json = Record<string, unknown>;
 
@@ -303,19 +303,18 @@ function inventoryRules(ops: readonly Op[], ctx: RuleContext, out: string[]): vo
     for (const code of row.admission)
       if (!(ADMISSION_CODES as readonly string[]).includes(code))
         out.push(`inventory: ${row.id} admission ${code} is unknown`);
-    if (!(MILESTONES as readonly string[]).includes(row.milestone))
-      out.push(`inventory: ${row.id} milestone ${row.milestone}`);
+    if (!isMilestone(row.milestone)) out.push(`inventory: ${row.id} milestone ${row.milestone}`);
   }
   const rows = new Map(ctx.inventory.rows.map((r) => [`${r.method} ${r.path}`, r]));
   const present = new Set(ops.map((op) => op.key));
   for (const op of ops) {
     const row = rows.get(op.key);
     if (row === undefined) out.push(`inventory: ${op.key} is not in ADR-0040`);
-    else if ((MILESTONES as readonly string[]).includes(row.milestone) && milestoneIndex(row.milestone) > current)
+    else if (isMilestone(row.milestone) && milestoneIndex(row.milestone) > current)
       out.push(`inventory: ${op.key} (${row.id}) belongs to ${row.milestone}, after ${ctx.milestone}`);
   }
   for (const row of ctx.inventory.rows) {
-    const due = (MILESTONES as readonly string[]).includes(row.milestone) && milestoneIndex(row.milestone) <= current;
+    const due = isMilestone(row.milestone) && milestoneIndex(row.milestone) <= current;
     // dev endpoints are served only with ERP4_DEV_ENDPOINTS=true, but the exported document always lists them.
     if (due && !present.has(`${row.method} ${row.path}`))
       out.push(`inventory: ${row.id} ${row.method} ${row.path} (${row.milestone}) is missing from the document`);

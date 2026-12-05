@@ -31,6 +31,9 @@ ERP3 前后端对接的病根：
 - `build(ctx)` 产出路由时不连库、不启动外部服务，`tooling/export-openapi` 可离线生成 `openapi.json`。
 - `openapi.json` 与 `packages/api-types` 的生成文件提交进仓库；`pnpm verify` 重新生成并比对，有差异即失败（提醒同一提交更新前端）。
 - 接口变化在代码评审中以这两个文件的 diff 呈现。
+- **清单从合同推出，不手抄**（用户 2026-12-06，借鉴 Kiln 的生成基线）：HTTP 路由合同的事实只有两处——提交的 `openapi.json`（路由的唯一快照）与 ADR-0040 的登记行（接口准入记录，规则 2），二者由 `openapi-rules` 双向比对。测试与文档不再另列路径清单、端点数量、按里程碑的分组或枚举全集：测试断言推出的不变量（如模块路由一律不 `schema.hide`、开发端点数 = 0040 §2.11 的行数、`/api/openapi.json` 的响应等于应用生成的文档），文档写「见 0040 表 / openapi.json」。加一个端点只改 0040 行与代码，再跑 `pnpm contract:export`。
+- 离线导出的文档 = 提交的文档；运行中的 api 只少 dev tag 的操作（`ERP4_DEV_ENDPOINTS` 未开时，ADR-0040 §2.11）。
+- 范围只到 HTTP 路由：Job 参数与结果、错误码目录、游戏工具的入参出参是运行时注册数据（G3、G9、G10），不在 `openapi.json` 里，评审看不到它们的 diff；要不要像 Kiln 那样另存快照见 roadmap §5 待议。
 
 ### 3. 前后端角色协商
 

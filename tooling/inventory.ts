@@ -2,9 +2,12 @@
 // admission / milestone columns) and the whitelists of §5. The ADR stays the single place they are written.
 import { readFileSync } from "node:fs";
 
-// M6–M8 delivered no endpoints; M9 is the game tools (G10–G11, ADR-0027 §8).
-export const MILESTONES = ["M1", "M2", "M3", "M4", "M5", "M9"] as const;
-export type Milestone = (typeof MILESTONES)[number];
+/** 里程碑写作 `M<序号>`；按序号比先后，不维护清单（加里程碑不改这里）。 */
+const MILESTONE = /^M([1-9]\d*)$/;
+
+export function isMilestone(value: string): boolean {
+  return MILESTONE.test(value);
+}
 
 /** ADR-0041 §3 criteria codes, plus STATE for reading and writing the resource itself. */
 export const ADMISSION_CODES = ["AGG", "SAME", "BYTES", "JUDGE", "SERVER", "STATE"] as const;
@@ -131,7 +134,7 @@ export function readCapabilities(): ReadonlySet<string> {
 }
 
 export function milestoneIndex(milestone: string): number {
-  const index = (MILESTONES as readonly string[]).indexOf(milestone);
-  if (index < 0) throw new Error(`Unknown milestone ${milestone}`);
-  return index;
+  const match = MILESTONE.exec(milestone);
+  if (match === null) throw new Error(`Not a milestone: ${milestone}`);
+  return Number(match[1]);
 }

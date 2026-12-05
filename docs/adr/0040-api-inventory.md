@@ -164,7 +164,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
-#### 2.1 games（注册数据与游戏工具，全部只读，10 个）
+#### 2.1 games（注册数据与游戏工具，全部只读）
 
 表示：
 
@@ -200,7 +200,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | G10 | GET | `/tools` | CLI `erp4 api listTools`、`erp4 mcp` 发现工具 | — | `Page<Tool>` | — | 按声明顺序；工具的 schema 是列表里的数据，不进 OpenAPI，增删工具不改合同（ADR-0027 §8）；工作台不用 | C-games-05 | SERVER | M9 |
 | G11 | POST | `/tools/{tool_name}:call` | CLI `erp4 api callTool`、`erp4 mcp` 调用工具 | 头 `X-Client`；`ToolCall` | `200 ToolResult` | `TOOL_NOT_FOUND` 404、`VALIDATION_FAILED` 422（`errors[].pointer` 在 `/input` 下，同 J3 的 `/params`）、`TOOL_FAILED` 500、`TOOL_OUTPUT_INVALID` 500 | 只读 POST：同步计算，不写库、不审计、不要 `Idempotency-Key`；游戏的算法只在服务端（ADR-0027 §8） | C-games-05 | SERVER | M9 |
 
-#### 2.2 jobs（平台，10 个）
+#### 2.2 jobs（平台）
 
 `Job`：
 
@@ -242,7 +242,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | J11 | GET | `/jobs/{job_id}/attempts` | 尝试与步骤时间线 | — | `Page<{ attempt: int32, state, started_at, finished_at, failure, cost, steps: [{ name, state: StepState, started_at, finished_at, error: { code, detail? } \| null }] }>` | — | 固定按 `attempt` 升序；步骤读自 DBOS 步骤记录，内嵌不另设资源 | C-production-15 | SERVER | M2 |
 | J12 | GET | `/jobs/{job_id}/files/{name}` | 下载 Job 产出的临时文件（导出） | — | 字节流 + `Content-Disposition`（中文名用 RFC 5987 `filename*`） | `JOB_FILE_NOT_FOUND` 404、`JOB_FILE_EXPIRED` 410 | 按 `jobs.job_files.expires_at` 判过期（410）；24 小时后物理删除（M3 为用例，M5 登记为系统定时），不在下载时删（0014 §6、0018） | C-exports-01、C-items-06 | BYTES | M3 |
 
-#### 2.3 items（件与档位阶梯，15 个）
+#### 2.3 items（件与档位阶梯）
 
 | 类型 | 主要字段 |
 | --- | --- |
@@ -273,7 +273,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | L4 | DELETE | `/grade-ladders/{product_id}` | 回到代码默认 | `If-Match` | `200` + `GradeLadder` | `PRECONDITION_*`、`GRADE_LADDER_NOT_OVERRIDDEN` 409、`PRODUCT_DEACTIVATED` 422（产品已离开代码，没有默认可回；M5 实施补列） | 同事务重判；回到默认时丢掉的运行时档位进墓碑 | C-products-04 | STATE、JUDGE | M5 |
 | L5 | POST | `/grade-ladders/{product_id}:preview` | 试算 | `{ grades: Grade[], sample_limit?: int32(1–50，默认 10) }` | `{ grades: [{ id, before_count: int64, after_count: int64 }], ungraded: { before_count, after_count }, changed_samples: [{ item: ItemSummary, before, after }] }` | 同 L3 的 422 | 只算不落库 | C-products-05 | SAME、AGG | M5 |
 
-#### 2.4 images（4 个）
+#### 2.4 images
 
 | 类型 | 主要字段 |
 | --- | --- |
@@ -287,7 +287,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | M3 | GET | `/image-settings` | 算子页生图一节 | — | `ImageSettings` + `ETag` | — | 每游戏一份；`configured` 只有服务端知道 | C-images-01 | STATE、SERVER | M4 |
 | M4 | PUT | `/image-settings` | 设置供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `ImageSettings` + 新 `ETag` | `PRECONDITION_*`、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422 | 审计 before/after | C-images-01 | STATE | M4 |
 
-#### 2.4a texts（2 个，ADR-0019 §12）
+#### 2.4a texts（ADR-0019 §12）
 
 | 类型 | 主要字段 |
 | --- | --- |
@@ -300,7 +300,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里程碑不再前移）。
 
-#### 2.5 albums（册、格、候选、分配、导出、所在册位，16 个）
+#### 2.5 albums（册、格、候选、分配、导出、所在册位）
 
 | 类型 | 主要字段 |
 | --- | --- |
@@ -337,7 +337,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | A18 | GET | `/album-placements` | 件详情「所在册位」 | `item_id`（必填） | `Page<Placement>` | — | 固定按册 id；排除已删除的册（agent 裁决，M3）；归 albums（items 不能依赖 albums，0012）；册状态前端本地筛 | C-items-03 | AGG | M3 |
 | A19 | POST | `/albums/{album_id}/candidates:search` | 册格候选 | `ItemQuery`（`product_id` 必填；`sort` 缺省 `["-recommended", "-created_at"]`，业务挑选序） | `Page<ItemRow>` | 同 I2 | 只读 POST；albums 调 items 服务（带排除集的候选查询与计数）并排除本册已放的件，分页与 `total` 必须服务端算；停用产品不出候选，返回空页（agent 裁决，M3 审查） | C-albums-02 | AGG | M3 |
 
-#### 2.6 schedules（9 个）
+#### 2.6 schedules
 
 `Schedule`：`id`、`name`、`origin`、`rule`（`{ kind: ONCE, at }` \| `{ kind: RECURRING, cron, timezone }`）、`job: { type, params }`、`condition: { kind: ITEMS_STOCK_BELOW, product_id, grade?, threshold: int32 } \| null`、`state`、`pause_reason: { reason: SchedulePauseReason, detail? } \| null`、`next_run_at \| null`、`consecutive_failures: int32`、`last_run: { outcome, at, job: JobSummary \| null } \| null`（列表行摘要字段）、`health: { last_round_at, last_success_at, overdue: boolean } \| null`（仅 `SYSTEM`）、`created_at`、`updated_at`、`actions: { edit, pause, resume, trigger, delete }`。
 
@@ -359,7 +359,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | S10 | POST | `/schedules/{schedule_id}:trigger` | 立即执行一次 | 头 `Idempotency-Key`（可选） | `202` + `Job` | `SCHEDULE_DEFINITION_INVALID` 422、`SCHEDULE_FINISHED` 409、`IDEMPOTENCY_KEY_CONFLICT` 409 | 不检查条件、不查不叠加、不计连续失败；暂停中也允许；以 `source = SCHEDULE` 受理；记一条 `manual = true` 的响铃（ADR-0017 §4） | C-schedules-01 | JUDGE | M5 |
 | S11 | GET | `/schedules/{schedule_id}/runs` | 响铃记录 | `outcome[]`、`due_at_from/to`；sort ∈ `due_at` | `Page<ScheduleRun>` | — | | C-schedules-02 | STATE | M5 |
 
-#### 2.7 play（工作台 3 个 + 局域网网关 3 个）
+#### 2.7 play（工作台 + 局域网网关）
 
 `PlayShare`：`id`、`item: ItemSummary`、`player_id`、`purpose: PlayerUse`、`state: PlayShareState`、`created_at`、`expires_at`、`revoked_at \| null`、`actions: { revoke }`；创建响应另含 `token`（只此一次）、`play_url`（本机绝对地址 `${ERP4_API_URL}/players/<game_id>/<entry>#token=<令牌>`，后端拼好；ADR-0029 §3，agent 裁决，M4）与 `lan_url \| null`（局域网地址，未开启局域网监听时为空，二维码用它）。`play_url` / `lan_url` 含只有服务端知道的公开地址，按 ADR-0041 §4 第 3 条例外保留（审计曾建议删 `play_url`，主 agent 仲裁保留）。
 
@@ -376,7 +376,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 试玩器静态资源 `GET /players/{game_id}/**` 由本机监听与局域网监听托管，不进 OpenAPI。
 
-#### 2.8 trash（3 个）
+#### 2.8 trash
 
 `TrashEntry`：`kind: TrashKind`、`id`、`title`、`thumbnail: { item_id } \| null`、`deleted_at`、`deletion_generation: int32`、`actions: { restore, purge }`（reason ∈ `TRASH_SOURCE_MISSING` / `ITEM_HAS_HOLDERS`）。抽屉直接读 `GET /items/{id}` 或 `GET /albums/{id}`；删除代次只在本表示上出现。
 
@@ -386,7 +386,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | T2 | POST | `/trash-entries:batch-restore` | 批量恢复 | `{ entries: [{ kind, id, deletion_generation: int32 }] (1–100) }` | `207 BatchResult<RestoreOutput>` | 每项：`TRASH_GENERATION_MISMATCH` 409、`TRASH_SOURCE_MISSING` 409、`TRASH_NOT_DELETED` 409 | 先来源后产物、先件后册；已发布册恢复为草稿 | C-trash-01 | JUDGE | M5 |
 | T3 | POST | `/trash-entries:batch-purge` | 批量永久清除 | 同 T2 体 | `207 BatchResult` | 每项：`TRASH_GENERATION_MISMATCH` 409、`TRASH_NOT_DELETED` 409、`ITEM_HAS_HOLDERS` 409 | 顺序相反；确认文字只在前端 | C-trash-01 | JUDGE | M5 |
 
-#### 2.9 audit（4 个）
+#### 2.9 audit
 
 `AuditRecord`：`id`、`occurred_at`、`action: AuditAction`、`object: ObjectRef`、`source: RequestSource`、`request_id`、`job_id \| null`、`changes: [{ path（JSON Pointer）, before, after }]`（读时由快照算出）。`AuditSettings`：`retention_days: int32 \| null`（`null` = 永久；7–3650）。
 
@@ -397,7 +397,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | U3 | GET | `/audit-settings` | 保留期 | — | `AuditSettings` | — | 每游戏一份 | C-audit-01 | STATE | M5 |
 | U4 | PUT | `/audit-settings` | 修改保留期 | `AuditSettings` | `200` + `AuditSettings` | `INVALID_REQUEST` 400（`retention_days` 不在 7–3650，由平台统一的 schema 校验报出，带 `errors[]`；M5 实施对齐） | 末写覆盖，无 ETag | C-audit-01 | STATE | M5 |
 
-#### 2.10 system（3 个）
+#### 2.10 system
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -407,7 +407,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 系统定时健康读 `GET /schedules?origin=SYSTEM` 的 `health`，不进 Y1。
 
-#### 2.11 dev（1 个，tag `dev`）
+#### 2.11 dev（tag `dev`）
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -415,28 +415,9 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 种子（`erp4 dev seed`）经普通接口（`items:import`、`POST /jobs`、`POST /albums`）完成，不另设端点。
 
-#### 2.12 端点数
+#### 2.12 端点数与里程碑分组
 
-按模块：
-
-| 模块 | games | jobs | items（含档位 5） | images | texts | albums | schedules | play（含网关 3） | trash | audit | system | dev | 合计 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 数量 | 10 | 10 | 15 | 4 | 2 | 16 | 9 | 6 | 3 | 4 | 3 | 1 | 83 |
-
-按 OpenAPI tag 计数：G6、G7 计在 games，路由由 `albums` 模块提供（§2.1）。
-
-按里程碑（roadmap 据此排期）：
-
-| 里程碑 | 数量 | 端点 |
-| --- | --- | --- |
-| M1 骨架与合同 | 5 | Y1、Y3、G1、G2、G3 |
-| M2 生产与素材（card-lab） | 16 | G4、G9、J1、J2、J3、J5、J6、J11、I2、I3、I4、I5、I6、I7、I11、L2 |
-| M3 册与导出 | 19 | A1、A2、A3、A4、A6、A7、A8、A9、A10、A11、A12、A14、A16、A17、A18、A19、G6、G7、J12 |
-| M4 珠车（生图、试玩） | 11 | M1、M2、M3、M4、G8、P1、P2、P3、W1、W2、W3 |
-| M5 运营能力 | 30 | J7、J8、J9、I8、I9、I10、L1、L3、L4、L5、S1、S2、S3、S6、S7、S8、S9、S10、S11、T1、T2、T3、U1、U2、U3、U4、Y2、D1、X1、X2（X1、X2 为文本模型设置，ADR-0019 §12） |
-| M9 游戏工具 | 2 | G10、G11（ADR-0027 §8；M6–M8 未新增接口，编号接续 M8） |
-
-合计 5 + 16 + 19 + 11 + 30 = 81。
+不另列：每个端点的模块与里程碑就是上面各表的行，数量与分组从表里数（能推出的不存）。端点按里程碑累计进入 OpenAPI，由 `tooling/test/contract/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。G6、G7 计在 games tag，路由由 `albums` 模块提供（§2.1）。M6–M8 未新增接口，M9 的 G10、G11 编号接续。
 
 ### 3. 页面 → 接口
 
@@ -547,7 +528,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 ## 后果
 
 - 前后端按本清单并行实现；新增或改动接口先改本 ADR 再改代码，规则测试与 `openapi.json` diff 兜底。
-- 81 个端点（M1 5、M2 16、M3 19、M4 11、M5 30，含文本模型设置 X1、X2，ADR-0019 §12）中写操作集中在 jobs、albums、schedules；注册数据 8 个只读列表，不接受筛选与排序。
+- 写操作集中在 jobs、albums、schedules；注册数据是只读列表，不接受筛选与排序。
 - 每行的能力、准入、里程碑三列由 `tooling/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。
 - 前端承担的派生与组合（定时预览、方案预览、批量标记已处理、属性表 CSV、册位状态）集中登记在 ADR-0031 §4。
 - 需求 §9 要求另做一份可按模块、按页面切换的私有审阅网页，仓库以本 ADR 为准。

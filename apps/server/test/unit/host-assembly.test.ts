@@ -45,97 +45,14 @@ describe("assembleHost", () => {
       "production",
       "schedules",
     ]);
-    // Modules build dependencies first, ties by name: jobs and trash (no dependency), then audit, games and images
-    // (they depend on jobs only), items (depends on games), then albums, play, production and schedules; production
-    // builds no routes (the Job interface is the jobs module's); albums, play, trash and audit no service.
-    expect(host.assembled.routes.map((r) => `${r.owner} ${r.value.method} ${r.value.url}`)).toEqual([
-      "module jobs GET /api/games/:game_id/jobs",
-      "module jobs POST /api/games/:game_id/jobs",
-      "module jobs GET /api/games/:game_id/jobs/:job_id",
-      "module jobs POST /api/games/:game_id/jobs/:job_id([^:/]+)::retry",
-      "module jobs POST /api/games/:game_id/jobs/:job_id([^:/]+)::cancel",
-      "module jobs PATCH /api/games/:game_id/jobs/:job_id",
-      "module jobs POST /api/games/:game_id/jobs::batch-retry",
-      "module jobs POST /api/games/:game_id/jobs::batch-cancel",
-      "module jobs GET /api/games/:game_id/jobs/:job_id/attempts",
-      "module jobs GET /api/games/:game_id/jobs/:job_id/files/:name",
-      "module trash GET /api/games/:game_id/trash-entries",
-      "module trash POST /api/games/:game_id/trash-entries::batch-restore",
-      "module trash POST /api/games/:game_id/trash-entries::batch-purge",
-      "module audit GET /api/games/:game_id/audit-records",
-      "module audit GET /api/games/:game_id/audit-records/export",
-      "module audit GET /api/games/:game_id/audit-settings",
-      "module audit PUT /api/games/:game_id/audit-settings",
-      "module games GET /api/games",
-      "module games GET /api/games/:game_id/products",
-      "module games GET /api/games/:game_id/job-types",
-      "module games GET /api/games/:game_id/presets",
-      "module games GET /api/games/:game_id/error-codes",
-      "module games GET /api/games/:game_id/tools",
-      "module games POST /api/games/:game_id/tools/:tool_name([^:/]+)::call",
-      "module images GET /api/games/:game_id/image-evidence",
-      "module images GET /api/games/:game_id/image-evidence/:evidence_id/content",
-      "module images GET /api/games/:game_id/image-settings",
-      "module images PUT /api/games/:game_id/image-settings",
-      "module texts GET /api/games/:game_id/text-settings",
-      "module texts PUT /api/games/:game_id/text-settings",
-      "module items POST /api/games/:game_id/items::search",
-      "module items POST /api/games/:game_id/items::count",
-      "module items POST /api/games/:game_id/items::import",
-      "module items GET /api/games/:game_id/items/:item_id",
-      "module items GET /api/games/:game_id/items/:item_id/lineage",
-      "module items GET /api/games/:game_id/items/:item_id/content",
-      "module items GET /api/games/:game_id/items/:item_id/report",
-      "module items GET /api/games/:game_id/grade-ladders/:product_id",
-      "module items DELETE /api/games/:game_id/items/:item_id",
-      "module items POST /api/games/:game_id/items::batch-delete",
-      "module items POST /api/games/:game_id/items::export",
-      "module items POST /api/games/:game_id/items::clear",
-      "module items GET /api/games/:game_id/grade-ladders",
-      "module items PUT /api/games/:game_id/grade-ladders/:product_id",
-      "module items DELETE /api/games/:game_id/grade-ladders/:product_id",
-      "module items POST /api/games/:game_id/grade-ladders/:product_id([^:/]+)::preview",
-      "module albums GET /api/games/:game_id/albums",
-      "module albums POST /api/games/:game_id/albums",
-      "module albums GET /api/games/:game_id/albums/:album_id",
-      "module albums PATCH /api/games/:game_id/albums/:album_id",
-      "module albums DELETE /api/games/:game_id/albums/:album_id",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::set-slots",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::publish",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::withdraw",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::copy",
-      "module albums GET /api/games/:game_id/albums/:album_id/cells",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::set-cells",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::allocate",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::apply-plan",
-      "module albums POST /api/games/:game_id/albums/:album_id([^:/]+)::export",
-      "module albums GET /api/games/:game_id/album-placements",
-      "module albums POST /api/games/:game_id/albums/:album_id/candidates::search",
-      "module albums GET /api/games/:game_id/allocators",
-      "module albums GET /api/games/:game_id/exporters",
-      "module play GET /api/games/:game_id/players",
-      "module play POST /api/games/:game_id/play-shares",
-      "module play GET /api/games/:game_id/play-shares",
-      "module play POST /api/games/:game_id/play-shares/:share_id([^:/]+)::revoke",
-      "module play GET /api/play/share",
-      "module play GET /api/play/content",
-      "module play GET /api/play/sources/:role",
-      "module schedules GET /api/games/:game_id/schedules",
-      "module schedules POST /api/games/:game_id/schedules",
-      "module schedules GET /api/games/:game_id/schedules/:schedule_id",
-      "module schedules PUT /api/games/:game_id/schedules/:schedule_id",
-      "module schedules DELETE /api/games/:game_id/schedules/:schedule_id",
-      "module schedules POST /api/games/:game_id/schedules/:schedule_id([^:/]+)::pause",
-      "module schedules POST /api/games/:game_id/schedules/:schedule_id([^:/]+)::resume",
-      "module schedules POST /api/games/:game_id/schedules/:schedule_id([^:/]+)::trigger",
-      "module schedules GET /api/games/:game_id/schedules/:schedule_id/runs",
-    ]);
-    // The gateway's routes are its group's (ADR-0013 §3); every other route is on the root scope.
-    expect(host.assembled.routes.filter((r) => r.value.group !== undefined).map((r) => r.value.group)).toEqual([
-      "play-gateway",
-      "play-gateway",
-      "play-gateway",
-    ]);
+    // 路由集合不在这里列：它就是提交的 openapi.json 的 paths（漂移测试比对，0040 双向比对），分组由装配时的
+    // routeGroupProblems 强制。唯一能绕开文档与 0040 准入的是 `schema.hide`：模块路由一律不许隐藏（ADR-0005 §2）。
+    expect(host.assembled.routes.length).toBeGreaterThan(0);
+    expect(
+      host.assembled.routes
+        .filter((r) => (r.value.schema as { hide?: boolean } | undefined)?.hide === true)
+        .map((r) => `${r.owner} ${r.value.method} ${r.value.url}`),
+    ).toEqual([]);
     expect(host.types.map((t) => [t.type, t.kind, t.execution, t.queue])).toEqual([
       // Module types first (the INTERNAL maintenance types on the default queue, images.generate, images.match and texts.generate on their
       // limited queues, the item export one at a time, the albums object actions on their partitioned queues), then the games'
@@ -205,13 +122,14 @@ describe("assembleHost", () => {
       "albums.export",
       "production.batch",
     ]);
-    // The maintenance schedules (ADR-0017 §3): temporary files hourly, the rest daily.
-    expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope} ${s.value.cron}`)).toEqual([
-      "module jobs purge_files PLATFORM 0 * * * *",
-      "module audit purge_expired GAME 30 3 * * *",
-      "module images purge_evidence GAME 0 4 * * *",
-      "module items reclaim_blobs PLATFORM 30 3 * * *",
+    // 维护定时（ADR-0017 §3）：每个都在，cron 是 6 段以内的合法写法；具体时刻是可调默认值，不在这里锁。
+    expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope}`)).toEqual([
+      "module jobs purge_files PLATFORM",
+      "module audit purge_expired GAME",
+      "module images purge_evidence GAME",
+      "module items reclaim_blobs PLATFORM",
     ]);
+    for (const s of host.assembled.schedules) expect(s.value.cron.split(" ").length).toBeGreaterThanOrEqual(5);
     expect(host.assembled.registry.games).toEqual(GAMES);
   });
 

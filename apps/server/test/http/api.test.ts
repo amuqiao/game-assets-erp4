@@ -50,83 +50,14 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1–M5 and M9 paths", async () => {
+// Y3 不列路径：路径集合就是提交的 openapi.json（漂移测试比对），这里只守「响应如实给出应用生成的文档」，
+// 序列化不剥字段（ADR-0005 §2）。
+test("Y3 serves the app's own OpenAPI 3.1 document unchanged", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
   expect(document.openapi).toBe("3.1.0");
-  expect(Object.keys(document.paths).sort()).toEqual(
-    [
-      "/api/games",
-      "/api/games/{game_id}/album-placements",
-      "/api/games/{game_id}/albums",
-      "/api/games/{game_id}/albums/{album_id}",
-      "/api/games/{game_id}/albums/{album_id}/candidates:search",
-      "/api/games/{game_id}/albums/{album_id}/cells",
-      "/api/games/{game_id}/albums/{album_id}:allocate",
-      "/api/games/{game_id}/albums/{album_id}:apply-plan",
-      "/api/games/{game_id}/albums/{album_id}:copy",
-      "/api/games/{game_id}/albums/{album_id}:export",
-      "/api/games/{game_id}/albums/{album_id}:publish",
-      "/api/games/{game_id}/albums/{album_id}:set-cells",
-      "/api/games/{game_id}/albums/{album_id}:set-slots",
-      "/api/games/{game_id}/albums/{album_id}:withdraw",
-      "/api/games/{game_id}/allocators",
-      "/api/games/{game_id}/audit-records",
-      "/api/games/{game_id}/audit-records/export",
-      "/api/games/{game_id}/audit-settings",
-      "/api/games/{game_id}/config-issues",
-      "/api/games/{game_id}/error-codes",
-      "/api/games/{game_id}/exporters",
-      "/api/games/{game_id}/grade-ladders",
-      "/api/games/{game_id}/grade-ladders/{product_id}",
-      "/api/games/{game_id}/grade-ladders/{product_id}:preview",
-      "/api/games/{game_id}/image-evidence",
-      "/api/games/{game_id}/image-evidence/{evidence_id}/content",
-      "/api/games/{game_id}/image-settings",
-      "/api/games/{game_id}/items/{item_id}",
-      "/api/games/{game_id}/items/{item_id}/content",
-      "/api/games/{game_id}/items/{item_id}/lineage",
-      "/api/games/{game_id}/items/{item_id}/report",
-      "/api/games/{game_id}/items:batch-delete",
-      "/api/games/{game_id}/items:clear",
-      "/api/games/{game_id}/items:count",
-      "/api/games/{game_id}/items:export",
-      "/api/games/{game_id}/items:import",
-      "/api/games/{game_id}/items:search",
-      "/api/games/{game_id}/job-types",
-      "/api/games/{game_id}/jobs",
-      "/api/games/{game_id}/jobs/{job_id}",
-      "/api/games/{game_id}/jobs/{job_id}/attempts",
-      "/api/games/{game_id}/jobs/{job_id}/files/{name}",
-      "/api/games/{game_id}/jobs/{job_id}:cancel",
-      "/api/games/{game_id}/jobs/{job_id}:retry",
-      "/api/games/{game_id}/jobs:batch-cancel",
-      "/api/games/{game_id}/jobs:batch-retry",
-      "/api/games/{game_id}/play-shares",
-      "/api/games/{game_id}/play-shares/{share_id}:revoke",
-      "/api/games/{game_id}/players",
-      "/api/games/{game_id}/presets",
-      "/api/games/{game_id}/products",
-      "/api/games/{game_id}/schedules",
-      "/api/games/{game_id}/schedules/{schedule_id}",
-      "/api/games/{game_id}/schedules/{schedule_id}/runs",
-      "/api/games/{game_id}/schedules/{schedule_id}:pause",
-      "/api/games/{game_id}/schedules/{schedule_id}:resume",
-      "/api/games/{game_id}/schedules/{schedule_id}:trigger",
-      "/api/games/{game_id}/text-settings",
-      "/api/games/{game_id}/tools",
-      "/api/games/{game_id}/tools/{tool_name}:call",
-      "/api/games/{game_id}/trash-entries",
-      "/api/games/{game_id}/trash-entries:batch-purge",
-      "/api/games/{game_id}/trash-entries:batch-restore",
-      "/api/openapi.json",
-      "/api/play/content",
-      "/api/play/share",
-      "/api/play/sources/{role}",
-      "/api/system-status",
-    ].sort(),
-  );
+  expect(document).toEqual(JSON.parse(JSON.stringify(app.swagger())));
 });
 
 // G4 and G9 read the frozen registry only, so the offline app answers them.
