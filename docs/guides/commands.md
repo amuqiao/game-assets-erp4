@@ -10,7 +10,7 @@
 | `pnpm <脚本>` | 质量与生成：lint、格式、类型、依赖规则、各层测试、验收、合同导出、试玩器构建、迁移生成 | 起停进程 |
 | `pnpm erp4 <命令>`（CLI） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令 | 起停进程、跑测试 |
 
-新增命令先判归哪层（调用方 × 运行时），再登记在下面对应的表里。游戏专属工具（性能对比、调研脚本）写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用，不登记在这里。
+新增命令先判归哪层（调用方 × 运行时），再登记在下面对应的表里。游戏专属脚本（性能对比、批量实验）写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用，不登记在这里；同步、纯值、约 1 秒内、要给 CLI 或 agent 调用的算法做成游戏工具（ADR-0027 §8，经 `erp4 api callTool` 与 `erp4 mcp` 调用），一次性调研脚本只放本地 `docs/research`，不进项目。
 
 ## 2. `pnpm` 脚本（仓库根 `package.json`）
 
@@ -25,7 +25,7 @@
 | `pnpm verify` | lint + typecheck + deps + contract、unit、http、web 测试 |
 | `pnpm verify:full` | 里程碑收口：暂存树上的全量验收（lint、类型、依赖规则、contract、unit、http、web、试玩器构建、integration、e2e、布局检查，需 Docker），不含 perf；先暂存再跑，运行期间不改工作树；写验收证明 `var/verify/full-<树哈希>-<时间>.json` |
 | `pnpm perf` | 性能门槛（perf 层，串行、独占机器，需 Docker）；起容器前等 1 分钟负载 ≤ 3（最多 300 秒，超时退出 1）；改动求解器、出关链路、重判时交付前跑；同样写证明 `var/verify/perf-<树哈希>-<时间>.json` |
-| `pnpm drill:game` | 游戏接入演练：临时 worktree 里用脚手架建游戏、按接入步骤接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 接入测试）与合同测试，无论成败清理 worktree 与分支；约一两分钟，不进 `verify:full`；改脚手架、SDK 公开面、host 装配、example 模板时跑；日志 `var/drill-<时间>.log`；基于当前树，有未跟踪文件时先 `git add` |
+| `pnpm drill:game` | 游戏接入演练：临时 worktree 里用脚手架建游戏、按接入步骤接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、工具 G10/G11（http）与合同测试，无论成败清理 worktree 与分支；约一两分钟，不进 `verify:full`；改脚手架、SDK 公开面、host 装配、example 模板时跑；日志 `var/drill-<时间>.log`；基于当前树，有未跟踪文件时先 `git add` |
 | `pnpm db:generate` | 由表定义生成迁移 |
 | `pnpm db:check` | 检查迁移与表定义一致 |
 | `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types` |

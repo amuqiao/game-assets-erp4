@@ -1,6 +1,6 @@
 # ADR-0027：游戏 SDK 与声明
 
-- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）；2026-12-06 加 §8「工具」（用户「按建议」：游戏声明同步纯函数工具，HTTP、CLI、MCP 通用调用，一键插拔）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）；2026-12-06 加 §8「工具」（用户「按建议」：游戏声明同步纯函数工具，HTTP、CLI、MCP 通用调用，一键插拔）；同日交付清单加「工具」行（脚手架带示例工具与工具接入测试），「游戏专属工具」改称「游戏专属脚本」并写明与工具的划分
 - 日期：2026-11-28
 
 ## 背景
@@ -91,10 +91,13 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | 性能门槛 | `test/perf/`，门槛数值写在游戏 ADR | 有耗时目标时必须（ADR-0037 §3） | 否 |
 | harness | `apps/server/test/integration/<游戏>-*.test.ts` | 有产件、册、导出时必须（ADR-0037 §1） | 否（在 apps/server） |
 | 主链路 e2e | `apps/server/test/e2e/<游戏>.test.ts` | 可选（平台主链路已由 e2e 覆盖） | 否 |
-| 游戏专属工具 | 游戏 `package.json` 脚本，`pnpm --filter @erp4/game-<游戏> <脚本>` | 可选（ADR-0038 §1） | 否 |
+| 工具 | `src/server/tools/`、`test/unit/tool-contract.test.ts`（§8） | 可选 | 是（示例工具与工具接入测试） |
+| 游戏专属脚本 | 游戏 `package.json` 脚本，`pnpm --filter @erp4/game-<游戏> <脚本>` | 可选（ADR-0038 §1） | 否 |
 | 种子 | `apps/cli` 的种子函数 | 可选（ADR-0038 §4） | 否 |
 
-**接入演练**（M6-4）：`pnpm drill:game` 证明「复制模板就能接入」这件事一直成立：在临时 git worktree 里用脚手架建一个演练游戏 → 按脚手架打印的步骤接入 host（`apps/server/package.json` 依赖、`host/index.ts` 的 `GAMES`）→ `pnpm install` → 合同导出 → 类型检查、依赖规则、新游戏的单元测试（含 Job 接入测试）与合同测试 → 清理 worktree 与分支（无论成败）。接入步骤只在脚手架的 `nextSteps` 一处定义，演练按它执行（演练与打印的步骤由同一份数据生成，不各写一份）。不进 `verify:full`（要装依赖、约一两分钟）；改脚手架、SDK 公开面、host 装配、example 模板时跑，里程碑收口时跑。
+**工具与脚本的划分**：同步、纯值入参、上限内约 1 秒算完、要给 CLI 或 agent 调用的算法（尺子、读数、校验）做成工具（§8）；性能对比、批量实验这类耗时长或要读写文件的留作游戏专属脚本；一次性调研脚本只放本地 `docs/research`，不进项目。
+
+**接入演练**（M6-4）：`pnpm drill:game` 证明「复制模板就能接入」这件事一直成立：在临时 git worktree 里用脚手架建一个演练游戏 → 按脚手架打印的步骤接入 host（`apps/server/package.json` 依赖、`host/index.ts` 的 `GAMES`）→ `pnpm install` → 合同导出 → 类型检查、依赖规则、新游戏的单元测试（含 Job 接入测试与工具接入测试）、全部游戏的工具经 G10 / G11 调用（http 层，真实装配）与合同测试 → 清理 worktree 与分支（无论成败）。接入步骤只在脚手架的 `nextSteps` 一处定义，演练按它执行（演练与打印的步骤由同一份数据生成，不各写一份）。不进 `verify:full`（要装依赖、约一两分钟）；改脚手架、SDK 公开面、host 装配、example 模板时跑，里程碑收口时跑。
 
 ### 7. Job schema 严格性、引擎同形的 Job 夹具与 Job 接入测试
 

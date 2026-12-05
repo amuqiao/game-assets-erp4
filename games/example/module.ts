@@ -4,7 +4,7 @@
 // concurrent required children, a MATCHED batch, presets (complete and with `fill`), an exporter that refuses with
 // every problem located to its cell, and image generation (art): buy 2 pick 1 through two optional `images.generate`
 // children, picking again from bought evidence for free, and a batch of drawings (batch → production →
-// images.generate, the three-level tree). Schedules and the player grow with M4–M5.
+// images.generate, the three-level tree). 另有一个工具（`tally`，src/server/tools/，ADR-0027 §8）。
 import {
   choice,
   defineErrors,
@@ -22,6 +22,7 @@ import {
 import { brightest, brightnessOf, CANDIDATE_KEYS, candidatePrompt } from "./src/server/art.ts";
 import { exportPinnedNotes, PINNED_NOTES_FORMAT } from "./src/server/exporter.ts";
 import { collect, continueNote, outline, tally, writeNotes } from "./src/server/index.ts";
+import { TOOLS } from "./src/server/tools/index.ts";
 
 export const EXAMPLE_ERRORS = defineErrors([
   {
@@ -491,4 +492,5 @@ export const exampleGame = defineGame({
   errors: EXAMPLE_ERRORS,
   exporters: [pinnedNotesExporter],
   players: [notePlayer],
+  tools: TOOLS,
 });
