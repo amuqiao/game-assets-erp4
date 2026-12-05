@@ -95,7 +95,10 @@ def extract(path, ymax=None):
             # 珠子顶面：格内偏上中部
             xs = slice(int(x0+px*0.3), int(x0+px*0.7)); ys = slice(int(y0+py*0.2), int(y0+py*0.6))
             cells[r-r0, c-c0] = np.median(im[ys, xs].reshape(-1, 3), 0)
-    return dict(px=px, py=py, cells=cells, bbox=(fx+c0*px, fy+r0*py, fx+c1*px, fy+r1*py))
+    # 每格与珠子模板的相关（界面图标、浮层遮住的格相关低），供导出时补齐
+    Cb = np.array([[ (lambda P_: float((P_-P_.mean())@T/(np.linalg.norm(P_-P_.mean())*np.linalg.norm(T)+1e-9)))(prof(r, c)) if 0 <= r < ny and 0 <= c < nx else 1.0
+                    for c in range(c0, c1)] for r in range(r0, r1)])
+    return dict(px=px, py=py, cells=cells, bbox=(fx+c0*px, fy+r0*py, fx+c1*px, fy+r1*py), corr=Cb)
 
 def cluster(cells, tol=14.0):
     lab = srgb2lab(cells.reshape(-1, 3))
@@ -142,6 +145,6 @@ if __name__ == '__main__':
         labels = np.vectorize(remap.get)(labels); rgb = rgb[used]
         h, w = labels.shape
         Image.fromarray(rgb[labels].astype('uint8')).resize((w*8, h*8), Image.NEAREST).save(os.path.join(out, f.split('.')[0][:8] + '.png'))
-        res[f] = dict(w=w, h=h, px=round(r['px'],2), py=round(r['py'],2), bbox=[round(v) for v in r['bbox']], colors=len(used), grid=labels.tolist(), rgb=rgb.round().astype(int).tolist())
+        res[f] = dict(w=w, h=h, px=round(r['px'],2), py=round(r['py'],2), bbox=[round(v) for v in r['bbox']], colors=len(used), grid=labels.tolist(), rgb=rgb.round().astype(int).tolist(), corr=np.round(r['corr'], 2).tolist())
         print(f[:8], w, h, round(r['px'],1), round(r['py'],1), [round(v) for v in r['bbox']], len(used))
     json.dump(res, open(os.path.join(out, 'grids.json'), 'w'))
