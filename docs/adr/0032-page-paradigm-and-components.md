@@ -58,6 +58,8 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |
 | `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 
+行数上限按文件计：位置写到目录时，部件的文件名以部件名的 kebab-case 开头（`ConditionBuilder` → `condition-builder.tsx`，拆出的行编辑与组编辑为 `condition-builder-value.tsx`、`condition-builder-group.tsx`），每个文件各守上限；由 `tooling/test/unit/component-lines.test.ts` 按本表检查。
+
 ### 3. 四种页面模板（每页只用一种）
 
 | 模板 | 结构 | 用于 |
