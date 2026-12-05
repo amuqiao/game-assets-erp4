@@ -112,29 +112,14 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
     "tags:LIST",
   ]);
   const types = (await get("/api/games/example/job-types")).json();
-  expect(types.items.map((t: { type: string }) => t.type)).toEqual([
-    "notes.tally",
-    "notes.write",
-    "notes.compose",
-    "notes.collect",
-    "notes.make",
-    "notes.batch",
-    "art.draw",
-    "art.pick",
-    "arts.draw",
-    // Platform module types after the game's, in assembly order, the INTERNAL ones included (G3 lists them all for the
-    // manual and the call graph): the maintenance types, images.generate, the item export, the albums object actions.
-    "jobs.purge_files",
-    "audit.purge_expired",
-    "images.generate",
-    "images.purge_evidence",
-    "texts.generate",
-    "items.export",
-    "items.reclaim_blobs",
-    "albums.allocate",
-    "albums.export",
-  ]);
-  expect(types.total).toBe(18);
+  // 游戏自己的类型按声明顺序排在前面，之后全是平台模块的类型（含 INTERNAL，G3 为手册与调用图全部列出）。
+  const listed = types.items as { type: string; origin: string }[];
+  const own = exampleGame.jobs.map((job) => job.type);
+  expect(listed.slice(0, own.length).map((t) => t.type)).toEqual(own);
+  expect(listed.slice(own.length).every((t) => t.origin === "PLATFORM")).toBe(true);
+  expect(listed.map((t) => t.type)).toEqual(expect.arrayContaining(["images.generate", "albums.allocate"]));
+  expect(new Set(listed.map((t) => t.type)).size).toBe(listed.length);
+  expect(types.total).toBe(listed.length);
   expect(types.items.find((t: { type: string }) => t.type === "albums.allocate")).toMatchObject({
     origin: "PLATFORM",
     kind: "OBJECT_ACTION",

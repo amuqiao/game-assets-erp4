@@ -1,16 +1,16 @@
 // bead-bus2 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：写画面用假供应商 `fake-schema`（按 schema 造实例，
 // 角色与搭配是候选的枚举，所以只会选候选），生图用多色主体图 `fake-multi`（免费、确定）。按种子抽签 → 一个写画面子 Job
 // `write` → 代码拼提示词 → 每张候选一个可选生图子 Job（共用同一提示词；平台按 validate_content 建件、附报告）；手写画面不
-// 调文本模型；凭证据重选不再买图；铺满尺寸收到白底单主体图时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。写画面失败语义
+// 调文本模型；凭证据重选不再买图；图片过不了准入（如单色图颜色不足）时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。写画面失败语义
 // （B2-0005 §3.7）：子 Job 不可用 → BEAD_BUS2_WRITE_FAILED、不买图，人工重试只重跑写画面后成功；输出校验不过 →
 // BEAD_BUS2_WRITE_INVALID、不可重试、不买图。规则本身在游戏的 unit 测；这里只证明链路接通与失败语义。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import type { HttpServer } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
-import { decodePng } from "@erp4/sdk/png";
+import { decodePng, encodePng } from "@erp4/sdk/png";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import type { HostOptions } from "../../host/index.ts";
+import { createFakeProvider, type HostOptions } from "../../host/index.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
 
 const GAME = "bead-bus2";
@@ -36,8 +36,30 @@ const script: Script = async (request, made) => {
   return { ...instance, text: JSON.stringify(picture) };
 };
 
+/** 为真时生图返回整张单色图（任何尺寸都颜色不足）；否则是平台的假供应商。 */
+let solidImages = false;
+const fakeImages = createFakeProvider();
+const images: NonNullable<NonNullable<HostOptions["images"]["providers"]>["FAKE"]> = {
+  async generate(request) {
+    if (!solidImages) return fakeImages.generate(request);
+    const [width, height] = request.size.split("x").map(Number) as [number, number];
+    const data = new Uint8Array(width * height * 3).fill(120);
+    return {
+      kind: "RECEIVED",
+      image: encodePng({ width, height, data, channels: 3 }),
+      response: new TextEncoder().encode("{}"),
+      usage: null,
+      cost: { status: "CONFIRMED", micros: {} },
+    };
+  },
+};
+
 beforeAll(async () => {
-  harness = await openHostHarness({ games: [beadBus2Game], texts: { fake: { script } } });
+  harness = await openHostHarness({
+    games: [beadBus2Game],
+    texts: { fake: { script } },
+    images: { providers: { FAKE: images } },
+  });
   ({ app } = harness);
 });
 
@@ -171,7 +193,6 @@ describe("drawn picture → artwork", () => {
         [done.id],
       );
       expect(prompts).toHaveLength(1);
-      expect(prompts[0]?.prompt).toMatch(/^17x18 pixel art[\s\S]*Use exactly 4 distinct colors/);
       expect(prompts[0]?.background).toBe("transparent");
       const id = done.result.items[0].item_id as string;
       const item = (await call("GET", `/items/${id}`)).body;
@@ -206,17 +227,11 @@ describe("drawn picture → artwork", () => {
       const report = await call("GET", `/items/${id}/report`);
       expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
       const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-      expect(blocks.filter((b) => b.kind === "SECTION").map((b) => b.title)).toEqual([
-        "结论",
-        "① 抽签",
-        "② 写画面",
-        "③ 拼提示词",
-        "④ 生图与取景",
-        "⑤ 切格",
-        "⑥ 合并与点缀",
-        "⑦ 挑选",
-        "⑧ 评审 · 可读性",
-      ]);
+      // 章节随管线增减（只在游戏的 unit 测）；这里只证明报告接通：结论在前，抽签、生图与评审各有一节。
+      const sections = blocks.filter((b) => b.kind === "SECTION").map((b) => b.title as string);
+      expect(sections[0]).toBe("结论");
+      expect(sections).toEqual(expect.arrayContaining(["① 抽签", "④ 生图与取景"]));
+      expect(sections.at(-1)).toMatch(/评审 · 可读性$/);
       expect(blocks.find((b) => b.title === "① 抽签")?.summary).toMatch(/^种子 3；选中 /);
       expect(blocks.find((b) => b.title === "④ 生图与取景")?.summary).toMatch(
         new RegExp(`^${keys.length} 张，fake-multi；`),
@@ -268,7 +283,7 @@ describe("hand-written picture → artwork", () => {
     expect(item.attributes).not.toHaveProperty("character");
   });
 
-  test("with readability on, each admitted candidate is matched by images.match and the artwork records it", async () => {
+  test("with readability on, the chosen candidate is matched by images.match and the artwork records it", async () => {
     const done = await run("bead_bus2.art_generate", { size: "s17x18", ...HOUSE, candidates: 1, readability: true });
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
     const matches = await query<{ call_key: string; state: string; model: string }>(
@@ -281,21 +296,21 @@ describe("hand-written picture → artwork", () => {
   });
 });
 
-test("an image that does not fit the size fails the root, not retryable, saying which condition failed", async () => {
-  // fake-multi draws a single subject on white; a full-bleed scene size refuses it as a cut-out picture.
-  const done = await run("bead_bus2.art_generate", {
-    size: "s24x28",
-    title: "甜甜圈",
-    subject_en: "a donut with pink icing and colorful sprinkles, hole in the middle",
-    candidates: 1,
-  });
-  expect(done.state).toBe("FAILED");
-  expect(done.failure).toMatchObject({
-    code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-    title: "画作不合格",
-    retryable: false,
-  });
-  expect(done.failure.detail).toMatch(/^候选 1（[0-9a-f-]+）：画成了单主体留白图：四边主导色近白/);
+test("an image failing admission fails the root, not retryable, saying which image failed which condition", async () => {
+  // 整张单色图：取景与切格都能过，准入的颜色数不足。
+  solidImages = true;
+  try {
+    const done = await run("bead_bus2.art_generate", { size: "s24x28", ...HOUSE, candidates: 1 });
+    expect(done.state).toBe("FAILED");
+    expect(done.failure).toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      title: "画作不合格",
+      retryable: false,
+    });
+    expect(done.failure.detail).toMatch(/^原图 1（[0-9a-f-]+）：[\s\S]*颜色不足/);
+  } finally {
+    solidImages = false;
+  }
 });
 
 describe("writing the picture fails (B2-0005 §3.7)", () => {

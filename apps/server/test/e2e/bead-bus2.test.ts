@@ -95,7 +95,8 @@ test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → le
       `/jobs?parent_job_id=${art.id}&visibility=PUBLIC&visibility=INTERNAL&page_size=50`,
     );
     expect(children.status, JSON.stringify(children.body)).toBe(200);
-    // 可读性评审（默认开）每张准入候选一个 images.match；成败取决于本机是否有模型，不影响出图（B2-0005 §3.12）。
+    // 可读性评审（默认开）只给选中的候选一个 images.match，键按它所在的原图；成败取决于本机是否有模型，不影响出图
+    // （B2-0005 §3.12）。
     const kids = children.body.items as Json[];
     expect(
       kids
@@ -103,12 +104,9 @@ test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → le
         .map((c) => [c.type, c.call_key, c.state])
         .sort(),
     ).toEqual([...keys.map((key) => ["images.generate", key, "SUCCEEDED"]), ["texts.generate", "write", "SUCCEEDED"]]);
-    expect(
-      kids
-        .filter((c) => c.type === "images.match")
-        .map((c) => c.call_key)
-        .sort(),
-    ).toEqual(keys.map((_, i) => `readability_${i + 1}`));
+    const matches = kids.filter((c) => c.type === "images.match").map((c) => c.call_key);
+    expect(matches).toHaveLength(1);
+    expect(keys.map((_, i) => `readability_${i + 1}`)).toContain(matches[0]);
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({

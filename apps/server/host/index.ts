@@ -47,7 +47,7 @@ import { jobsServiceOf } from "./jobs/jobs-service.ts";
 import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from "./system-schedules.ts";
 
 /** The in-flight image sends each process binds the images module to. */
-export { createFakeMatcher, createImageSends } from "@erp4/mod-images/module";
+export { createFakeMatcher, createFakeProvider, createImageSends } from "@erp4/mod-images/module";
 
 /**
  * The repository's `var/models/`: the local model files `./run.sh models` downloads (ADR-0019 §16). The processes bind

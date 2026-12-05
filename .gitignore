@@ -13,3 +13,5 @@ blob-report/
 *.tsbuildinfo
 # 调研与实验（任何层级的 docs/research/）只留在本地，不提交（用户 2026-12-05、2026-12-06）
 **/docs/research/
+# Claude Code 的本机设置（每人不同，不提交；也让 Biome 不扫它）
+.claude/settings.local.json
