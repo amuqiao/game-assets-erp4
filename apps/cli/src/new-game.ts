@@ -1,8 +1,8 @@
 // `erp4 dev new-game <id>` (ADR-0038 §2, ADR-0027 §6; C-games-03): copies the template `games/example` to
 // `games/<id>` and renames it — the only CLI command that works on repository files instead of the api (no database).
 // Names follow the template's spelling: `EXAMPLE` → the error prefix (`BEAD_BUS`), `Example` → PascalCase, `example`
-// before an upper-case letter → camelCase (`exampleGame` → `beadBusGame`), any other `example` → the id (package name,
-// game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
+// before an upper-case letter → camelCase (`exampleGame` → `beadBusGame`), any other `example` (but not the SDK
+// field `examples`) → the id (package name, game id, exporter formats). Dependencies (`node_modules`) and build output (`dist`) are not copied. Registering the
 // game in the host is left to the developer: the command prints the next steps.
 // Job 类型名全 host 唯一，所以模板 `module.ts` 声明的每个 Job 类型（`notes.write`、`art.draw`、`arts.draw`……）在所有
 // 文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space_cats.notes_write`），骨架原样登记也不与 example
@@ -56,11 +56,14 @@ export function renamed(text: string, id: string): string {
   const upper = id.toUpperCase().replaceAll("-", "_");
   const pascal = words(id).map(capitalized).join("");
   const camel = pascal.charAt(0).toLowerCase() + pascal.slice(1);
-  return text
-    .replaceAll("EXAMPLE", upper)
-    .replaceAll("Example", pascal)
-    .replace(/example(?=[A-Z])/g, camel)
-    .replaceAll("example", id);
+  return (
+    text
+      .replaceAll("EXAMPLE", upper)
+      .replaceAll("Example", pascal)
+      .replace(/example(?=[A-Z])/g, camel)
+      // 复数 `examples` 是 SDK 的字段名（工具声明的示例入参），不是模板名。
+      .replace(/example(?!s\b)/g, id)
+  );
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -134,7 +137,7 @@ export function integrationSteps(id: string): IntegrationStep[] {
       action: { kind: "run", command: "pnpm", args: ["install"] },
     },
     {
-      text: `改写 module.ts 的标题、产品与 Job（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}）`,
+      text: `改写 module.ts 的标题、产品、Job 与工具（src/server/tools/），同步改写 README.md（模板内容来自 example；Job 类型已改名到命名空间 ${jobNamespace(id)}，如 ${renamedJobType("notes.write", id)}）`,
       action: { kind: "manual" },
     },
     {

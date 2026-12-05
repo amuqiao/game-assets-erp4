@@ -103,8 +103,13 @@ async function main(): Promise<number> {
     { name: "pnpm typecheck", command: ["pnpm", "typecheck"] },
     { name: "pnpm deps", command: ["pnpm", "deps"] },
     {
-      name: "新游戏 unit 测试（含 job-contract）",
+      name: "新游戏 unit 测试（含 job-contract、tool-contract）",
       command: ["pnpm", "exec", "vitest", "run", "--project", "unit", game],
+    },
+    // 真实装配后经 G10 列出、G11 调用全部游戏的工具示例（含新游戏，ADR-0027 §8）。
+    {
+      name: "工具 G10/G11（http）",
+      command: ["pnpm", "exec", "vitest", "run", "--project", "http", "apps/server/test/http/game-tools.test.ts"],
     },
     { name: "contract 层测试", command: ["pnpm", "exec", "vitest", "run", "--project", "contract"] },
   ];

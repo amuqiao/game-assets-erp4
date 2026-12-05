@@ -7,7 +7,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { humanize, run } from "../../src/main.ts";
-import { nextSteps, renamed, renamedJobTypes, templateJobTypes } from "../../src/new-game.ts";
+import { nextSteps, renamed, renamedJobType, renamedJobTypes, templateJobTypes } from "../../src/new-game.ts";
 import { API, io as makeIo } from "./io.ts";
 
 const seen: Request[] = [];
@@ -182,23 +182,21 @@ test("renamed keeps each spelling of the template", () => {
   expect(renamed("EXAMPLE_X Example exampleGame example.pinned @erp4/game-example", "bead-bus")).toBe(
     "BEAD_BUS_X BeadBus beadBusGame bead-bus.pinned @erp4/game-bead-bus",
   );
+  // 工具声明的字段 `examples` 不是模板名，原样保留。
+  expect(renamed("examples: [] example_tally", "bead-bus")).toBe("examples: [] bead-bus_tally");
 });
 
 const TEMPLATE_DIR = fileURLToPath(new URL("../../../../games/example", import.meta.url));
 
 test("the template's declared Job types are found; referenced platform types are not", async () => {
-  // The example game's types (games/example/module.ts); images.generate is only referenced there.
-  expect(templateJobTypes(await readFile(join(TEMPLATE_DIR, "module.ts"), "utf8"))).toEqual([
-    "notes.write",
-    "notes.compose",
-    "notes.collect",
-    "notes.make",
-    "notes.batch",
-    "notes.tally",
-    "art.draw",
-    "art.pick",
-    "arts.draw",
-  ]);
+  // 不锁模板有哪些 Job：每个 defineJob 声明都找到、互不重复，只被引用的平台类型不在其中。
+  const source = await readFile(join(TEMPLATE_DIR, "module.ts"), "utf8");
+  const types = templateJobTypes(source);
+  expect(types.length).toBeGreaterThan(0);
+  expect(types).toHaveLength(source.split("defineJob(").length - 1);
+  expect(new Set(types).size).toBe(types.length);
+  expect(source).toContain('"images.generate"');
+  expect(types).not.toContain("images.generate");
 });
 
 test("Job type names are renamed as whole words into the game's namespace", () => {
@@ -227,17 +225,9 @@ test("dev new-game on the real template leaves no example Job type behind", asyn
     expect(await run(["dev", "new-game", "space-cats"], cli.value)).toBe(0);
     const dir = join(root, "games", "space-cats");
     const module = await readFile(join(dir, "module.ts"), "utf8");
-    expect(templateJobTypes(module)).toEqual([
-      "space_cats.notes_write",
-      "space_cats.notes_compose",
-      "space_cats.notes_collect",
-      "space_cats.notes_make",
-      "space_cats.notes_batch",
-      "space_cats.notes_tally",
-      "space_cats.art_draw",
-      "space_cats.art_pick",
-      "space_cats.arts_draw",
-    ]);
+    // 模板的每个 Job 类型按序改到命名空间（不锁模板有哪些类型）。
+    const templateTypes = templateJobTypes(await readFile(join(TEMPLATE_DIR, "module.ts"), "utf8"));
+    expect(templateJobTypes(module)).toEqual(templateTypes.map((type) => renamedJobType(type, "space-cats")));
     expect(module).toContain('child_types: ["images.generate"]');
     expect(module).toContain('entry_type: "space_cats.art_draw"');
     // 接入测试（ADR-0027 §7）随模板复制：游戏变量与 Job 类型（用例、替身键）跟着改名，平台类型不动。
@@ -247,11 +237,19 @@ test("dev new-game on the real template leaves no example Job type behind", asyn
     expect(contract).toContain('type: "space_cats.notes_write"');
     expect(contract).toContain('stubs: { "space_cats.notes_write": noteWritten }');
     expect(contract).toContain('"images.generate": images');
+    // 说明、工具与工具接入测试（ADR-0027 §6、§8）随模板复制：游戏变量跟着改名，工具名不变。
+    expect(module).toContain("tools: TOOLS,");
+    expect(await readFile(join(dir, "src", "server", "tools", "index.ts"), "utf8")).toContain("export const TOOLS");
+    expect(await readFile(join(dir, "test", "unit", "tool-contract.test.ts"), "utf8")).toContain(
+      "describeToolContract(spaceCatsGame);",
+    );
+    expect(await readFile(join(dir, "README.md"), "utf8")).toMatch(/^# space-cats/);
     const old = /(?<![\w.])(notes\.(write|compose|collect|make|batch|tally)|arts?\.(draw|pick))(?!\w)/;
     const entries = await readdir(dir, { recursive: true, withFileTypes: true });
     for (const entry of entries.filter((e) => e.isFile())) {
       const text = await readFile(join(entry.parentPath, entry.name), "utf8");
       expect({ file: entry.name, match: old.exec(text)?.[0] ?? null }).toEqual({ file: entry.name, match: null });
+      expect({ file: entry.name, field: text.includes("space-catss") }).toEqual({ file: entry.name, field: false });
     }
   } finally {
     await rm(root, { recursive: true, force: true });
