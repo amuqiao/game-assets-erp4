@@ -80,7 +80,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：perf 层 bead-bus2 快
 
 - 硬上限见 §1，超时即失败。
 - 软预算：unit、http、web 单例 1 秒，contract 10 秒，integration 20 秒，e2e 60 秒。超出不失败，由证明按层计算并列出（Vitest 的 `slowTestThreshold` 只能全局设一个值，不用它）。
-- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。2026-12-04 的现状：全量墙钟约 240 秒（快层 69 s、重层 140 s、布局 21 s）；`pipeline-golden` 移出 unit、bead-bus 第一版 e2e 删除（与 bead-bus2 e2e 重复，局域网监听检查并入后者）、`grading-equivalence` 样本 400 件 × 250 表降到 200 × 80；仍超 1 秒的在 bead-bus2 unit（`harden`、`level-make`、试玩器 `game`）与 web（`schedules`），见 roadmap 待议。
+- 里程碑收口时看证明里的超出清单：要么处理（拆分、注入小参数、换层），要么登记进 roadmap 待议并写触发条件。2026-12-04 的现状：全量墙钟约 240 秒（快层 69 s、重层 140 s、布局 21 s）；`pipeline-golden` 移出 unit、bead-bus 第一版 e2e 删除（与 bead-bus2 e2e 重复，局域网监听检查并入后者）、`grading-equivalence` 样本 400 件 × 250 表降到 200 × 80；2026-12-06 又处理了 bead-bus2 unit 的 `harden`（评估上限降到 3–8）、`level-make`（默认小上限 8，单候选机制用例换小画作，去掉重复跑）、试玩器 `game`（逐拍不变量按关拆成 test.each）与 web `schedules`（修改表单拆两例，防抖用假时钟）；空闲机器上这四个文件的最慢用例都在 1 秒内（`level-make` 的最慢用例约 0.9 s，花在固定 512 局的精测上，要再降得改精测局数）。
 - 不为总耗时设门禁：总耗时随用例增长是正常的，证明里有各层耗时，变化一目了然。
 
 ### 7. 规则与强制手段

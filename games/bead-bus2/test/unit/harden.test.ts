@@ -277,7 +277,7 @@ describe("noise control (B2-0007 §6)", () => {
 describe("harden", () => {
   test("a hardened candidate is winnable, keeps its fleet, and its quick L2 estimate replays on the common streams", () => {
     const input = setup("s24x28", specPreset("regular"), 7n);
-    const r = built(harden({ ...input, limits: { evaluations: 8 } }));
+    const r = built(harden({ ...input, limits: { evaluations: 5 } }));
     expect(replay(coreFor(boardOf(input, r.columns)), r.witness).won).toBe(true);
     expect(
       r.columns
@@ -305,8 +305,8 @@ describe("harden", () => {
 
   test("the same input gives byte-identical output", () => {
     const input = setup("s24x28", specPreset("regular"), 3n);
-    const a = harden({ ...input, limits: { evaluations: 6 } });
-    const b = harden({ ...input, limits: { evaluations: 6 } });
+    const a = harden({ ...input, limits: { evaluations: 3 } });
+    const b = harden({ ...input, limits: { evaluations: 3 } });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 
@@ -328,7 +328,7 @@ describe("harden", () => {
     // Target 0.99 with no tolerance: the base wins every game (slightly too easy); a few hardening steps overshoot.
     const input = setup("s24x28", specPreset("regular"), 5n);
     const strict = { ...input, model: { ...l2, tolerance: 0 }, target: 0.99 };
-    const r = built(harden({ ...strict, limits: { evaluations: 40 } }));
+    const r = built(harden({ ...strict, limits: { evaluations: 8 } }));
     const first = r.startEnds.indexOf("HARD");
     expect(first).toBeGreaterThanOrEqual(0);
     expect(r.starts).toBeGreaterThan(first + 1);
@@ -344,7 +344,7 @@ describe("harden", () => {
       structure: { ...specPreset("hard").structure, blind_max: 0, dock_slack_min: 2 },
     };
     const input = setup("s24x28", strict, 7n);
-    const r = built(harden({ ...input, limits: { evaluations: 30 } }));
+    const r = built(harden({ ...input, limits: { evaluations: 4 } }));
     const board = boardOf(input, r.columns);
     if (r.constraints.ok) {
       expect(blindAlong(coreFor(board), r.witness)).toBe(0);
@@ -356,8 +356,8 @@ describe("harden", () => {
 
   test("early loss with dock slack 0 (D* = 5) leaves every game unchanged", () => {
     const input = setup("s24x28", specPreset("hard"), 11n);
-    const on = built(harden({ ...input, limits: { evaluations: 20 } }));
-    const off = built(harden({ ...input, limits: { evaluations: 20, earlyLoss: false } }));
+    const on = built(harden({ ...input, limits: { evaluations: 4 } }));
+    const off = built(harden({ ...input, limits: { evaluations: 4, earlyLoss: false } }));
     const { cache: _a, ...restOn } = on;
     const { cache: _b, ...restOff } = off;
     expect(JSON.stringify(restOn)).toBe(JSON.stringify(restOff));
