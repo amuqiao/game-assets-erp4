@@ -6,7 +6,7 @@ import { AppError } from "@erp4/platform";
 import { env, pipeline, RawImage } from "@huggingface/transformers";
 import type { ImageMatcher, RgbImage } from "../application/match.ts";
 
-/** 固定的模型与修订号（RS-16）；换模型改这里，结果里的 `model` 随之改变。 */
+/** 固定的模型与修订号（ADR-0004、ADR-0019 §16）；换模型改这里，结果里的 `model` 随之改变。 */
 export const CLIP_MODEL = {
   repo: "Xenova/clip-vit-base-patch32",
   revision: "6b7c523703ae26e39be4b03774966f8571c7f523",

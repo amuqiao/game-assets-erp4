@@ -7,7 +7,7 @@ import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 /** 解码前的 PNG 字节上限与宽高上限（ADR-0019 §16）。 */
 export const MATCH_IMAGE_BYTES_MAX = 64 * 1024;
 export const MATCH_IMAGE_SIDE_MAX = 512;
-/** 放大后的最长边上限：最近邻整数倍放大到不超过它，再交给模型处理器缩到 224（RS-16 §3）。 */
+/** 放大后的最长边上限：最近邻整数倍放大到不超过它，再交给模型处理器缩到 224（ADR-0019 §16）。 */
 export const MATCH_SIDE = 448;
 /** 透明处与补边用的灰（`#808080`）。 */
 export const MATCH_BACKGROUND = 128;

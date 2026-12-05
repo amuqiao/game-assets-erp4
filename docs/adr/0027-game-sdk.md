@@ -87,7 +87,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 | 声明与算法 | `module.ts`、`src/shared/`、`src/server/` | 必备（§1–§2） | 是（example 骨架） |
 | 说明 | `README.md` | 必备 | 是 |
 | 单元测试与 Job 接入测试 | `test/unit/`、`test/unit/job-contract.test.ts`（§7） | 必备 | 是 |
-| 游戏 ADR、调研 | `docs/adr/`、`docs/README.md`、`docs/research/` | 有要讲理由的规则、算法、编排时必须（ADR-0002 §1） | 否 |
+| 游戏 ADR | `docs/adr/`、`docs/README.md` | 有要讲理由的规则、算法、编排时必须（ADR-0002 §1）；调研与实验只留本地，不提交 | 否 |
 | 性能门槛 | `test/perf/`，门槛数值写在游戏 ADR | 有耗时目标时必须（ADR-0037 §3） | 否 |
 | harness | `apps/server/test/integration/<游戏>-*.test.ts` | 有产件、册、导出时必须（ADR-0037 §1） | 否（在 apps/server） |
 | 主链路 e2e | `apps/server/test/e2e/<游戏>.test.ts` | 可选（平台主链路已由 e2e 覆盖） | 否 |

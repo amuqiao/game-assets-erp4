@@ -17,7 +17,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 1. 生图子 Job
 
-- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 RS-19：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 实测：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
 - 平台 Job 类型 `images.custom`「自定义生图」（公开、编排，用户 2026-12-05「先做一个通用生图job,支持自定义提示词,作为基建功能」「先不用做页面,作为 cli 命令支持即可」）：参数 `{ prompt, size, quality（不填为 low）, background?, count（1–4，不填为 1）}`；按 `count` 提交 `image_1` … `image_<n>` 必需子 Job `images.generate`（同一份请求，每张单独买、单独计费），结果 `{ images: [{ evidence_id, model }] }`，按调用键顺序。不入库、不经游戏管线，原图就是证据（7 天，§5）。任一张失败，本 Job 以引擎的 `JOB_CHILD_FAILED` 失败，已买到的图仍可按根 Job 在证据列表（M1 `root_job_id`）里取到。用途是调研与试验（如按任意提示词对照出图），经 CLI `erp4 image generate` 提交、等待并下载原图（ADR-0038 §3）；工作台不另做页面（「新建生产」按参数 schema 通用渲染，自然可选）。不新增接口：提交走 J3，取图走 M1、M2。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
@@ -192,8 +192,8 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | --- | --- | --- | --- | --- |
 | `OPENAI` | **`gpt-6-luna`（默认）** | `none` / `low` / `medium`（默认）/ `high` / `xhigh` / `max` | **仅 `effort = none` 时允许** | 扩写这类短结构化输出 |
 | `OPENAI` | `gpt-5.4-mini`（可选） | `none`（默认）/ `low` / `medium` / `high` / `xhigh` | 未实测 → 一律不允许 | 若 luna 质量不够，第一个替换候选 |
-| `OPENAI` | `gpt-6.1-terra`（可选） | `none` / `low` / `medium`（默认）/ `high` / `xhigh` / `max`（模型页 2026-12-04） | 未实测 → 一律不允许 | 扩写质量对照（RS-15） |
-| `OPENAI` | `gpt-6.2-sol`（可选） | `low` / `medium` / `high` / `xhigh` / `max`（模型页：拒绝 `none`；档位取自第三方说明） | 未实测 → 一律不允许 | 扩写质量对照（RS-15，用户指定 2026-12-04） |
+| `OPENAI` | `gpt-6.1-terra`（可选） | `none` / `low` / `medium`（默认）/ `high` / `xhigh` / `max`（模型页 2026-12-04） | 未实测 → 一律不允许 | 扩写质量对照 |
+| `OPENAI` | `gpt-6.2-sol`（可选） | `low` / `medium` / `high` / `xhigh` / `max`（模型页：拒绝 `none`；档位取自第三方说明） | 未实测 → 一律不允许 | 扩写质量对照（用户指定 2026-12-04） |
 | `FAKE` | `fake-schema` | 全部接受、忽略 | 接受、忽略 | 测试与开发 |
 
 - 条件能力只实测了 `gpt-6-luna` 的 `none` 与 `low`；`medium` 及以上同样按「不允许」处理，未逐一实测。字典把它写成「允许 `temperature` / `top_p` 的 effort 集合」，`gpt-6-luna` 为 `{ none }`，其余模型为空集，实测后再补。
@@ -254,16 +254,16 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | 3 | `TEXT_OUTPUT_INVALID` / `MALFORMED` 还包括「响应体不是 JSON」（SDK 抛错）与 `status` 既非 `completed` 也非 `incomplete` | 都是收到了响应但不可用；连接、超时、中止、408 / 5xx 归 `TEXT_PROVIDER_UNAVAILABLE` |
 | 4 | `temperature` 取值 0–2、`top_p` 取值 0–1 | 与供应商取值一致，超出即 400 校验失败 |
 
-### 16. 图文匹配：`images.match`（用户 2026-12-04 采纳 RS-16 方案 B，放 `images`；开工前对抗审查修订）
+### 16. 图文匹配：`images.match`（用户 2026-12-04 采纳方案 B，放 `images`；开工前对抗审查修订）
 
-用途：判断一张小图更像哪段文字，供游戏给画作打可读性参考分（[bead-bus2 RS-16](../../games/bead-bus2/docs/research/RS-16-artwork-readability.md)）。本机模型，免费，不留证据，不计费。用户已知情：OpenAI 模型卡把「任何部署用途」列为超出范围（RS-16 [R8]）。所以它只用作开发期内部的参考读数，类别集合固定，只记录、不拦截；用户 2026-12-04 确认在此范围内「继续做 B」。
+用途：判断一张小图更像哪段文字，供游戏给画作打可读性参考分（bead-bus2 B2-0005 §3.12）。本机模型，免费，不留证据，不计费。用户已知情：OpenAI 模型卡把「任何部署用途」列为超出范围。所以它只用作开发期内部的参考读数，类别集合固定，只记录、不拦截；用户 2026-12-04 确认在此范围内「继续做 B」。
 
 | 项 | 值 |
 | --- | --- |
 | 类型 | `images.match`，内部可见、叶子；队列 `images.match`（`globalConcurrency: 1`，`minPollingIntervalMs: 200`）；`timeout_ms` 2 分钟 |
 | 参数 | `{ image, labels }`。`image` 是 PNG 的 base64，解码后 ≤ 64 KB、宽高 1–512。`labels` 2–64 条，每条 1–200 个可打印 ASCII 字符，互不相同。条数、长度与重复在提交时由参数 schema 拒绝 |
 | 结果 | `{ model, probabilities }`。`probabilities` 与 `labels` 同序、和为 1，取自 Transformers.js 官方零样本分类 pipeline（合并模型的 `logits_per_image` 已乘训练所得的 logit 系数，再做 softmax；`hypothesis_template: "{}"`，标签原样进模型）。`model` 形如 `Xenova/clip-vit-base-patch32@6b7c523/q8` |
-| 预处理 | 用 `@erp4/sdk/png` 解码成 RGBA。透明处按灰底 `#808080` 合成，再最近邻整数倍放大到最长边不超过 448，然后用灰底补成正方形，最后交给 pipeline（模型处理器缩到 224）。目的是不平滑像素画，也不让中心裁剪切掉上下（RS-16 §3、§7）。这一步是纯函数，在单元测试里测 |
+| 预处理 | 用 `@erp4/sdk/png` 解码成 RGBA。透明处按灰底 `#808080` 合成，再最近邻整数倍放大到最长边不超过 448，然后用灰底补成正方形，最后交给 pipeline（模型处理器缩到 224）。目的是不平滑像素画，也不让中心裁剪切掉上下（模型处理器默认先缩短边再中心裁剪，会切掉非正方形图的两端）。这一步是纯函数，在单元测试里测 |
 | 模型 | `Xenova/clip-vit-base-patch32` 的合并模型 `onnx/model_quantized.onnx`（q8，约 154 MB），固定修订号 `6b7c523703ae26e39be4b03774966f8571c7f523`；在 worker 进程内运行，`session_options.intraOpNumThreads = 1`，不和计算线程池抢核（ADR-0004「可读性依赖」） |
 | 模型文件 | 位置：`var/models/Xenova/clip-vit-base-patch32/<修订号>/`（不入库）。下载：单独命令 `./run.sh models`，由 Transformers.js 自己按 `cacheDir` 与 `revision` 下载（原子写入），镜像地址可用参数传入；`./run.sh up` 不下载。运行时：host 把这个目录的绝对路径作为模块选项传入；pipeline 直接按绝对路径加载，`allowRemoteModels = false`、`useFSCache = false`，不联网，也不读其他缓存。`env` 是进程级全局单例，只在 `infrastructure/clip-matcher.ts` 里设置 |
 | 加载 | 每个进程第一次执行时加载一次，之后复用；加载失败不缓存，下次执行再试。常驻内存约 300–450 MB |
@@ -294,7 +294,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 | 文本：游戏直接调用 `openai` SDK | 违反「游戏只依赖 `@erp4/sdk`」；调用不在 Job 树里，无截止、取消与重试语义 |
 | 文本：SDK 暴露「同步调一次 LLM」的函数 | 编排重放会重复调用，且不可见、不可单独重试 |
 | 图文匹配：游戏经 `@erp4/sdk` 同步调用模型 | 违反「游戏只依赖 SDK」的原意（SDK 会带上原生依赖与模型）；不在 Job 树里，不可见、不可单独重试（用户 2026-12-04 选子 Job） |
-| 图文匹配：MobileCLIP | `LICENSE_MODELS` 仅限研究用途、不得用于商业产品，`LICENSE_DATA` 为 CC BY-NC-ND 4.0（RS-16 [R10]） |
+| 图文匹配：MobileCLIP | `LICENSE_MODELS` 仅限研究用途、不得用于商业产品，`LICENSE_DATA` 为 CC BY-NC-ND 4.0 |
 | 文本：本地模型（Ollama 等） | 新增运行时与进程，无需求；以后要接只需加一个供应商适配器 |
 | 文本：Chat Completions | 见 §11 |
 | 文本：平台按 schema 全量校验输出（引入 ajv） | 新依赖；strict 已保证形状，语义规则只有调用方知道 |

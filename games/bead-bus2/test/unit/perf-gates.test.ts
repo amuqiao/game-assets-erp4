@@ -7,7 +7,7 @@ const gates = JSON.parse(readFileSync(new URL("../perf/candidate-cpu.json", impo
   samples: { artwork: string; gate_cpu_s: number | null }[];
 };
 const adr = readFileSync(new URL("../../docs/adr/0014-testsets-benchmark-calibration.md", import.meta.url), "utf8");
-const testset = readdirSync(new URL("../../docs/research/assets/prompt-tuning/testset-v3/", import.meta.url))
+const testset = readdirSync(new URL("../fixtures/testset-v3/", import.meta.url))
   .filter((f) => /^s\d+x\d+_.+\.png$/.test(f))
   .sort();
 

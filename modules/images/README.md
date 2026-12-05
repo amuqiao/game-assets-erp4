@@ -120,7 +120,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 
 - 预处理（`application/match.ts`，纯函数）：透明处按 `#808080` 合成 → 最近邻整数倍放大到最长边不超过 448 → 灰底补成正方形，再交给匹配器（模型处理器缩到 224）。
 - 本机 CLIP（`infrastructure/clip-matcher.ts`）：Transformers.js 官方零样本图像分类 pipeline + `Xenova/clip-vit-base-patch32` 固定修订号的合并模型（q8），按绝对目录加载、不联网、单线程；标签超过 77 个 token 判不合法，不截断。模型由 `./run.sh models`（`scripts/fetch-clip.ts`）下载到 `var/models/`，`up` 不下载；`pnpm --filter @erp4/mod-images clip:check` 用真模型做冒烟检查。
-- 用途与边界：开发期的内部参考读数（如 bead-bus2 的画作可读性评审：只记录，不参与准入与挑选）；模型卡把部署用途列为范围外，不用于拦截或对外结论（RS-16）。
+- 用途与边界：开发期的内部参考读数（如 bead-bus2 的画作可读性评审：只记录，不参与准入与挑选）；模型卡把部署用途列为范围外，不用于拦截或对外结论（ADR-0019 §16）。
 
 ## 测试
 

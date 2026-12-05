@@ -521,7 +521,7 @@ describe("artwork content", () => {
   });
 });
 
-describe("texture (RS-15)", () => {
+describe("texture (layering readings)", () => {
   test("edge density counts differing neighbour pairs; mean region is beads per same-colour 4-connected region", () => {
     // 全同色：没有边界，一整块。
     expect(textureOf({ width: 3, height: 2, rows: ["aaa", "aaa"] })).toEqual({ edgeDensity: 0, meanRegion: 6 });

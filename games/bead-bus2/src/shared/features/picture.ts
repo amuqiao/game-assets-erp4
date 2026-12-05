@@ -1,4 +1,4 @@
-// 画面读数（B2-0006 §8.1，RS-21）：画面给玩家多少选择、有没有大片色块、碎不碎。纯函数、确定；与出画种子无关。
+// 画面读数（B2-0006 §8.1）：画面给玩家多少选择、有没有大片色块、碎不碎。纯函数、确定；与出画种子无关。
 //   choice         画面层模拟：每步从「从底边经空格能到达的颜色」里等概率挑一色，取它离底边最近的 min(Smax, 剩余) 颗
 //                  （一次 BFS 穿过空格与本色格，近似 A3 的逐颗重找），记录每步可到达的颜色数，取全程均值；
 //   narrow         同一模拟里可到达颜色数 ≤ 2 的步数占比；
@@ -121,7 +121,7 @@ function simulate(geometry: Geometry, seatCap: number, game: number): number[] {
         queue[tail++] = next;
       }
     }
-    // 本色够得到的不足一车时只取够得到的（车没坐满，与 RS-21 原型同口径）。
+    // 本色够得到的不足一车时只取够得到的（车没坐满，与调研原型同口径）。
     for (const cell of taken) color[cell] = -1;
     left[pick] = (left[pick] as number) - taken.length;
     remaining -= taken.length;

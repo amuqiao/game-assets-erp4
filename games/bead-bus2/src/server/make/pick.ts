@@ -54,7 +54,7 @@ export const usableMeasurements = (measurements: ReadonlyMap<number, Measurement
   [...measurements.values()].filter((m) => usableMeasurement(m, spec)).length;
 
 /**
- * 精测胜率到目标点的损失。命中 = 精测胜率落在难度模型的难度区间 [lo, hi] 内（RS-08 §3：目标点 ± ε 要求快测与精测的
+ * 精测胜率到目标点的损失。命中 = 精测胜率落在难度模型的难度区间 [lo, hi] 内（B2-0008 §5：目标点 ± ε 要求快测与精测的
  * 估计误差都小于 ε，太严；目标点只负责同一难度区间内的多样性与排序）。
  */
 export function preciseLoss(measurement: MeasuredRecord, target: number, spec: ResolvedSpec): Loss {

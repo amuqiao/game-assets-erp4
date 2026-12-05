@@ -5,7 +5,7 @@ import type { Interval, ResolvedSpec, SpecInput, SpecProblem } from "./types.ts"
 /** 叠加参数：无 / 轻 / 中 / 重。 */
 export type MechanismOverlay = "none" | "light" | "medium" | "heavy";
 
-/** 机制密度（骨架常量，暂定，按 RS-13 校准）：机制车占本关车数的比例区间。 */
+/** 机制密度（骨架常量，暂定，B2-0008 §3）：机制车占本关车数的比例区间。 */
 export const MECHANISM_DENSITY: { readonly [K in Exclude<MechanismOverlay, "none">]: Interval } = {
   light: [0.05, 0.08],
   medium: [0.09, 0.12],

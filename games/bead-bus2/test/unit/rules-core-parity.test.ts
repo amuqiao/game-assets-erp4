@@ -1,7 +1,7 @@
 // 结算核心对拍（P1.5 增量锁定）：新核心（各色堆 + 按占用缓存结算起点）与参照实现（每锁一颗全色扫描，
 // support/reference-core.ts）逐步一致——每个局面对每一列发车，比较返回的锁定数、新状态的全部字节、锁定事件序列
 // （车序号、格子、是否不受阻挡）与事件回调里的规则占用；再沿随机合法发车走下去，偶尔复活。覆盖随机小关（各种
-// 车位数、槽位数）与 RS-04 测试集 15 张真实画作的基础关（三个排布策略）。
+// 车位数、槽位数）与 testset-v2（fixtures/testset-v2/）15 张真实画作的基础关（三个排布策略）。
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readArtworkPng } from "../../src/server/index.ts";
@@ -120,8 +120,8 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
     expect(settled).toBeGreaterThan(20_000);
   });
 
-  test("the 15 real artworks of RS-04: base levels of all three layouts settle like the reference", () => {
-    const dir = new URL("../../docs/research/assets/testset-v2/", import.meta.url);
+  test("the 15 real artworks of testset-v2: base levels of all three layouts settle like the reference", () => {
+    const dir = new URL("../fixtures/testset-v2/", import.meta.url);
     const files = readdirSync(dir).filter((f) => /^s\d+x\d+_.+\.png$/.test(f));
     expect(files).toHaveLength(15);
     let settled = 0;

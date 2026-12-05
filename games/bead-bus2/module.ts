@@ -315,7 +315,7 @@ export const artwork = defineProduct({
       required: false,
       description: "加工改动的格子占全部珠子的比例（对照切格合并后的网格）；导入的为空",
     }),
-    // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
+    // 画面：颜色、保真与层叠（B2-0005 §3.10，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     {
       name: "fidelity",

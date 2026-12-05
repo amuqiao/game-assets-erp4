@@ -304,9 +304,7 @@ const ADMIT_DIGESTS: Readonly<Record<string, string>> = {
 
 /** testset-v3 的冻结画作（PNG 原件）做成画作件输入。 */
 function testsetArtwork(file: string): InputItem {
-  const content = new Uint8Array(
-    readFileSync(new URL(`../../docs/research/assets/prompt-tuning/testset-v3/${file}`, import.meta.url)),
-  );
+  const content = new Uint8Array(readFileSync(new URL(`../fixtures/testset-v3/${file}`, import.meta.url)));
   return {
     item_id: `testset-${file}`,
     product: "artwork",

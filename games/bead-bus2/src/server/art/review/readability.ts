@@ -1,4 +1,4 @@
-// 评审 · 可读性（B2-0005 §3.12，RS-16 §7）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 画面的
+// 评审 · 可读性（B2-0005 §3.12）：准入的候选各提交一个平台子 Job `images.match`，标签是「pixel art of + 画面的
 // 英文描述 `subject_en`」加固定的通用干扰题材；真题材排第 1 即「认得出」，否则「存疑」。评审只产出读数（进报告与属性，供调优
 // 汇总），不参与准入与挑选；子 Job 失败记为「未测」，不让生图失败。标签只取自英文描述，不取自拼好的提示词：
 // 尺子不随提示词模板变化。
@@ -10,10 +10,10 @@ export const IMAGES_MATCH = "images.match";
 /** 可读性子 Job 的调用键：`readability_1` …（与候选同序号）。 */
 export const readabilityKey = (candidate: number): string => `readability_${candidate}`;
 
-/** 标签前缀（RS-16：像素画前缀比照片前缀认得准）。 */
+/** 标签前缀（像素画前缀比照片前缀认得准，B2-0005 §3.12）。 */
 export const LABEL_PREFIX = "pixel art of ";
 
-/** 23 条通用干扰题材（RS-16 §7 实测用的同一份）：常见物件与场景，各套同一前缀。 */
+/** 23 条通用干扰题材（B2-0005 §3.12 依据里实测用的同一份）：常见物件与场景，各套同一前缀。 */
 export const DISTRACTORS = [
   "a red apple",
   "a coffee mug",
