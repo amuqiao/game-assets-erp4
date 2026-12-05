@@ -2,7 +2,7 @@
 
 本文是 ERP4 的骨架摘要：每节几行，规则与理由以所链接的 ADR 为准，本文不复写规则表。需求见[需求基线](docs/requirements.md)，文档体系与改动门槛见 [ADR-0002](docs/adr/0002-docs-and-decision-flow.md)，全部决定见 [ADR 索引](docs/adr/README.md)。
 
-> 状态：已采纳（2026-11-29）；内容对齐 M5 完成与 bead-bus2 接入后的现状（2026-11-30）。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
+> 状态：已采纳（2026-11-29）；内容对齐 M9 游戏工具完成后的现状（2026-12-06），进度以 [roadmap](docs/roadmap.md) 为准。ERP4 是全新设计，不迁移 ERP3 代码；ERP3 与 Kiln 只作参考。
 
 ## 1. 定位与边界
 
@@ -55,7 +55,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | --- | --- | --- |
 | 平台 `jobs`（`packages/jobs`） | Job 引擎、`/jobs` 接口、唯一的 DBOS 定时 | — |
 | 平台操作记录（`packages/platform`） | `audit.records` 的写入端口 `audit.record`、表与查询函数 | — |
-| `games` | 游戏注册的只读投影、产品同步与停用 | `jobs` |
+| `games` | 游戏注册的只读投影、产品同步与停用、游戏工具的列出与调用（G10 / G11） | `jobs` |
 | `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、件导出 | `games`、`jobs` |
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
 | `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0019 §8–§15） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |

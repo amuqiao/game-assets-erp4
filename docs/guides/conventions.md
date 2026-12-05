@@ -5,7 +5,7 @@
 ## 通用
 
 - TypeScript strict（含 `exactOptionalPropertyTypes`、`noUncheckedIndexedAccess`）；Node 直接运行 `.ts`，导入带扩展名。格式与 lint 只看 Biome（`pnpm format`）。
-- 代码与注释英文，界面文案与文档中文（AGENTS §7）。注释写「为什么」，文件头一段说明职责与所依 ADR。
+- 语言（AGENTS §7）：代码标识符、错误码与日志事件名、测试名、开发者诊断信息（异常消息、日志 `msg`）用英文；代码注释、文档、界面文案与给用户看的错误文字（problem 的 `title`、`detail`）用中文。已有英文注释不批量改写，改到哪段顺手改成中文。注释写「为什么」，文件头一段说明职责与所依 ADR。
 - 失败显式：配置与输入严格读取，未知字段报错，不吞异常、不加没有需求的兜底（AGENTS §8）。
 - 依赖：新增运行时依赖先改 [ADR-0004](../adr/0004-tech-stack.md) 并经用户确认，锁精确版本。
 

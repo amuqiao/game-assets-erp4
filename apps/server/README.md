@@ -7,7 +7,8 @@
 | 文件 | 内容 |
 | --- | --- |
 | `assemble.ts` | 两段装配：`collect`（收集模块静态声明与全部 `defineGame`，校验后冻结注册表并按 `depends` 拓扑排序）→ `build`（按序 `build(ctx)`，`ctx.use` 只给 `depends` 里的服务，再校验登记结果） |
-| `validate-game.ts`、`validate-products.ts` | 游戏声明校验：id 与错误前缀、注册数据上限 200、重名、内部引用、属性类型与约束、档位条件、保留参数键 `preference` / `target_grade`、参数能转 JSON Schema 且 `x-ref` 指向本游戏产品、预设参数合 schema |
+| `validate-game.ts`、`validate-products.ts` | 游戏声明校验：id 与错误前缀、注册数据上限 200、重名、内部引用、属性类型与约束、档位条件、保留参数键 `preference` / `target_grade`、参数能转 JSON Schema 且 `x-ref` 指向本游戏产品、预设参数合 schema；游戏工具（ADR-0027 §8）：名字与字段名 snake_case、对外名长度上限、有标题与说明、入参与出参对象严格且不含 `x-ref` |
+| `strict-schema.ts` | Job schema 严格性（ADR-0027 §7）：在生成的 JSON Schema 上找出没有 `additionalProperties: false` 的对象节点（`z.record` 除外），供装配校验报出路径 |
 | `host-module.ts` | 从模块包的 `package.json` 读依赖，供 `depends` 一致性比对（`@erp4/platform` 作为底座不参与反向比对） |
 | `problems.ts` | `Problems` 收集器与 `AssemblyError`：每段一次报全；第二段只在第一段通过后运行 |
 
@@ -15,7 +16,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `index.ts` | `MODULES`（`jobs`、`games`、`items`、`images`、`production`、`albums`、`play`、`schedules`、`trash`、`audit`）与 `GAMES`（`example`、`card-lab`、`bead-bus`）清单；装配后校验路由分组（`routeGroupProblems`）；`assembleHost`（先建 Job 引擎与平台注册表 `createPlatformRegistries`（`references`、`trash`、配置检查器汇总，经 `ctx.platform` 交给模块，冻结前调用抛错）；`jobs` 模块绑定引擎：jobs 服务、`/jobs` 路由、静态的原料持有者检查器 → 两段装配 → 经 `schedules` 服务的 `cronProblem` 校验全部系统定时的 cron（一次报全）→ 向 `production` 服务取游戏类型 → 引擎登记类型、队列与扫描器（`schedules.scan`）并冻结，同处冻结平台注册表；`Host.systemSchedules` 是展开后的系统定时）；`play` 选项把试玩器地址绑定给 `play` 模块（`createPlayModule`，只有 api 进程传） |
+| `index.ts` | `MODULES`（全部平台模块）与 `GAMES`（全部游戏声明）清单，以此文件为准；装配后校验路由分组（`routeGroupProblems`）；`assembleHost`（先建 Job 引擎与平台注册表 `createPlatformRegistries`（`references`、`trash`、配置检查器汇总，经 `ctx.platform` 交给模块，冻结前调用抛错）；`jobs` 模块绑定引擎：jobs 服务、`/jobs` 路由、静态的原料持有者检查器 → 两段装配 → 经 `schedules` 服务的 `cronProblem` 校验全部系统定时的 cron（一次报全）→ 向 `production` 服务取游戏类型 → 引擎登记类型、队列与扫描器（`schedules.scan`）并冻结，同处冻结平台注册表；`Host.systemSchedules` 是展开后的系统定时）；`play` 选项把试玩器地址绑定给 `play` 模块（`createPlayModule`，只有 api 进程传） |
 | `system-schedules.ts` | 系统定时（ADR-0017 §1、§3）：`systemScheduleRows` 把模块与游戏的声明展开成同步行（`scope: GAME` 每个游戏一行，`PLATFORM` 一行 `game_id = null`；模块按模块名、游戏按游戏 id 作 `owner`；未声明时区填 `SYSTEM_TIMEZONE`（UTC））；`systemScheduleProblems` 装配时一次报全 cron 问题；`maintenanceScanners` 把 `schedules.scan` 交给引擎每分钟定时（ADR-0014 §7） |
 | `jobs/jobs-service.ts` | 模块拿 Job 提交能力的方式：`jobs` 模块的服务（`ctx.use("jobs")`，须在 `depends` 列出 `jobs`），是引擎的只读视图（不含登记、冻结、连接、启动）。引擎在第二段之前创建，全部 build 之后才冻结；冻结前任何调用都抛错 |
 | `http/api-app.ts`、`http/system-routes.ts`、`config-issues.ts` | api 监听：平台插件 + OpenAPI + Swagger UI（`@fastify/swagger-ui`，`/api/docs`，路由 `schema.hide`，不进合同）+ 模块路由 + Y1 / Y3 + Y2（`GET /config-issues`，由 host 汇总全部配置检查器，M5 2D）+ 试玩器静态资源；`servedRoutes`：`dev` 标签的路由（D1）只在 `ERP4_DEV_ENDPOINTS=true` 时由 api 进程注册，离线导出的合同始终包含 |
