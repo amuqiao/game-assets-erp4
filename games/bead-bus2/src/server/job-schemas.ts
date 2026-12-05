@@ -11,7 +11,7 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
+import { ART_SIZES, artSizeByKey, artSizeTitle, promptColorRange, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { VOCAB } from "./vocab-data.ts";
@@ -121,7 +121,7 @@ export const ArtGenerateParams = z
     colors: z.int().min(1).max(64).optional().meta({
       title: "色数",
       description:
-        "提示词要求的颜色数，须在该尺寸的颜色区间内；画作色数是它能出的关卡色数上限（出关只合并、不加色），画作库要有多有少，不填由种子在区间里抽",
+        "提示词要求的颜色数：留空时须在该尺寸的颜色区间内；铺满时只管前景，区间是颜色区间各减 2（纹路另占 2–3 色）。画作色数是它能出的关卡色数上限（出关只合并、不加色），画作库要有多有少，不填由种子在区间里抽",
     }),
     title: artTitle.optional().meta({ title: "手写名称", description: "与手写英文描述同给：不抽签、不调文本模型" }),
     subject_en: z
@@ -184,10 +184,10 @@ export const ArtGenerateParams = z
   .refine(
     (p) => {
       if (p.colors === undefined) return true;
-      const { min, max } = artSizeByKey(p.size).colors;
+      const { min, max } = promptColorRange(withTransparent(artSizeByKey(p.size), p.transparent));
       return p.colors >= min && p.colors <= max;
     },
-    { message: "色数须在该尺寸的颜色区间内", path: ["colors"] },
+    { message: "色数须在该尺寸的提示词色数区间内（铺满时是颜色区间各减 2，留给纹路）", path: ["colors"] },
   );
 
 export const ArtSelectParams = z.strictObject({

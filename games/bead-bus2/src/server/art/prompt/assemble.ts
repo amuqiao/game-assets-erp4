@@ -3,11 +3,12 @@
 // 填都在写画面时由模型决定，这里不加内容判断。颜色句是全文第一处「N … colors」且 N = P（假供应商 `fake-multi` 按它
 // 画色数，ADR-0019 §2）。
 import { SplitMix64 } from "../../../shared/index.ts";
-import type { ArtSize } from "../sizes.ts";
+import { type ArtSize, promptColorRange } from "../sizes.ts";
 import { PROMPT_PALETTE } from "./palette-names.ts";
 
-/** 改模板、拼装任一处即 +1（接着扩写的第 11 版往下数）；记进画作属性 `prompt_version`。 */
-export const PROMPT_VERSION = 18;
+/** 改模板、拼装任一处即 +1（接着扩写的第 11 版往下数；第 19–21 版是只在调优中试过、未采用的版本）；记进画作属性
+ * `prompt_version`。 */
+export const PROMPT_VERSION = 22;
 /** 最终生图提示词的长度上限（`images.generate` 收 4 000）。 */
 export const FINAL_PROMPT_MAX = 3_800;
 
@@ -20,13 +21,13 @@ const COLORS_SALT = 0x636f6c6f72n;
  */
 export function promptColors(size: ArtSize, colors: number | undefined, seed: number): number {
   if (colors !== undefined) return colors;
-  const { min, max } = size.colors;
+  const { min, max } = promptColorRange(size);
   return min + new SplitMix64(BigInt(seed) ^ COLORS_SALT).below(max - min + 1);
 }
 
 /**
- * 拼最终提示词（确定性）。透明留空时生图请求同时要 `background: transparent`，铺满时要 `opaque`（R60）；透明留空没有
- * 其余部分，`sceneEn` 只在铺满时写。
+ * 拼最终提示词（确定性）。生图请求一律要 `background: transparent`（R63）：留空只画主体；铺满画主体与贴着它的场景元素
+ * 成一组，其余空格由程序补纹路。`sceneEn` 只在铺满时写。
  */
 export function assemblePrompt(
   size: ArtSize,
@@ -45,8 +46,8 @@ export function assemblePrompt(
     `Draw it as a tiny ${width}x${height} game sprite enlarged so each pixel is a big square block: every part is one flat color with no texture, pattern or shading inside it; not a detailed illustration in a pixel style.`,
     transparent
       ? "One subject alone, centered, on a fully transparent background with an empty margin around it: no background color, no shadow, no ground, no frame."
-      : "The picture fills the whole canvas edge to edge: no empty, white or transparent area around it.",
-    `Use exactly ${colors} distinct colors ${transparent ? "for the subject" : "in total"}, all flat, chosen from this palette: ${palette}.`,
+      : "The subject and the few scene elements around it form one compact group, centered on a fully transparent background with an empty margin around it: no background color or pattern filling the canvas, no frame.",
+    `Use exactly ${colors} distinct colors for ${transparent ? "the subject" : "the group"}, all flat, chosen from this palette: ${palette}.`,
     `Subject: ${sentence(subjectEn)}.`,
     ...(sceneEn === null || transparent ? [] : [`Around the subject: ${sentence(sceneEn)}.`]),
     `${["no dithering, no single-pixel noise, no texture inside shapes, no gradients, no soft shading", ...bans.map((b) => `no ${b}`)].join(", ")}.`,

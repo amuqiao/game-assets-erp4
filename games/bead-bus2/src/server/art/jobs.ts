@@ -46,12 +46,12 @@ export const IMAGES_GENERATE = "images.generate";
 /** 候选子 Job 的调用键（B2-0005 §3）：`candidate_1` … `candidate_<n>`。 */
 export const candidateKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `candidate_${i + 1}`);
 /** 生图请求（B2-0005 §3）：画布按预设的宽高比，低质量。 */
-/** 生图请求：留空构图要透明背景（直接出透明 PNG，不再画品红底抠图），铺满构图要不透明背景（R60、RS-19）。 */
+/** 生图请求：一律要透明背景（R63）；铺满画的背景由程序补纹路。 */
 export const imageRequest = (size: ArtSize) =>
   ({
     size: size.canvas,
     quality: "low",
-    background: size.composition === "SUBJECT" ? "transparent" : "opaque",
+    background: "transparent",
   }) as const;
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
@@ -121,7 +121,7 @@ async function produce(
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
   const item: ProducedItem = {
     attributes: {
-      ...artworkAttributes({ title, size, source_kind: "generated" }, picked.grid, picked.fidelity),
+      ...artworkAttributes({ title, size, source_kind: "generated" }, picked.grid, picked.fidelity, picked.backdrop),
       ...sourceAttributes({
         picture: prompt?.picture ?? null,
         brief: prompt?.brief ?? null,

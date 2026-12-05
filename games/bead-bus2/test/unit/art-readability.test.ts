@@ -36,7 +36,7 @@ const run = (
     artGenerate,
     { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability },
     {
-      evidence: [evidence("ev-1", strawberry()), evidence("ev-2", snowman())],
+      evidence: [evidence("ev-1", snowman()), evidence("ev-2", strawberry())],
       children: (call) => {
         const given = match[call.callKey] ?? outcomes[call.callKey];
         if (given === undefined) throw new Error(`no outcome for ${call.callKey}`);
@@ -100,8 +100,8 @@ describe("art_generate reviews readability", () => {
     const second = matches[1]?.params as { labels: string[]; image: string } | undefined;
     expect(second?.labels).toEqual(readabilityLabels("a snowman"));
     const [item] = output.items;
-    // 草莓 3 色、雪人 4 色：按颜色数选雪人；雪人存疑也照选（评审不参与挑选），原件就是送去匹配的那张网格 PNG。
-    expect(item?.attributes).toMatchObject({ colors: 4, readable: "DOUBTFUL" });
+    // 候选 2（草莓）保真分更高被选中；它存疑也照选（评审不参与挑选），原件就是送去匹配的那张网格 PNG。
+    expect(item?.attributes).toMatchObject({ colors: 3, readable: "DOUBTFUL" });
     expect(Buffer.from(item?.content?.bytes ?? []).toString("base64")).toBe(second?.image);
     const report = reportOf(item?.report?.bytes);
     const conclusion = report.blocks[0] as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
@@ -115,10 +115,10 @@ describe("art_generate reviews readability", () => {
         }),
       ]),
     });
-    // 挑选图悬停里带各候选的可读性；⑨ 画出选中候选最像的几条标签，真题材高亮。
+    // 挑选图悬停里带各候选的可读性；⑩ 画出选中候选最像的几条标签，真题材高亮。
     expect(JSON.stringify(report.blocks.at(-2))).toContain("可读性：认得出，第 1 / 24 名");
     const review = report.blocks.at(-1) as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
-    expect(review).toMatchObject({ title: "⑨ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
+    expect(review).toMatchObject({ title: "⑩ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
     expect(review.blocks[0]).toMatchObject({
       kind: "CHART",
       series: [{ name: "干扰题材" }, { name: "真题材", emphasis: "HIGHLIGHT", points: [{ y: "a snowman" }] }],

@@ -1,13 +1,15 @@
 // 画作报告（B2-0005 §4，ADR-0023 §2，`ReportDocument`）：结论常显——准入的「验收项 / 要求 / 实际 / 判定」表与来源一行；
-// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 画面指标 →
-// ⑧ 挑选 → ⑨ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
+// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 补纹路 →
+// ⑧ 画面指标 → ⑨ 挑选 → ⑩ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
 // （模型名、抽到的词与英文描述是原文）。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
+import { pictureReadings } from "../../shared/features/index.ts";
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
+import { BACKDROP_CANDIDATES, BACKDROP_LAYOUT_TITLES, type Backdrop, backdropSummary } from "./backdrop.ts";
 import { assessPicture, PICTURE_KEYS, type PictureAssessment, type PictureKey } from "./picture/index.ts";
 import type { Assessment } from "./pipeline.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
@@ -104,7 +106,7 @@ function conclusion(
     blocks: [
       {
         kind: "TABLE",
-        title: `尺寸「${size.title}」（${size.composition === "SUBJECT" ? "单主体留空" : "铺满场景"}） · 准入通过 · 选用${pick.name}`,
+        title: `尺寸「${size.title}」（${size.composition === "SUBJECT" ? "单主体留空" : "铺满，程序补纹路"}） · 准入通过 · 选用${pick.name}`,
         columns: [
           { key: "metric", label: "验收项" },
           { key: "requirement", label: "要求" },
@@ -189,10 +191,9 @@ function promptStep(prompt: PromptRecord | null): ReportBlock {
 
 // ─── ④ 生图与取景 · ⑤ 切格 · ⑥ 合并与点缀 ───
 
-function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): ReportBlock {
-  const subject = size.composition === "SUBJECT";
+function imageStep(candidates: readonly CandidateReport[]): ReportBlock {
   const models = [...new Set(candidates.map((c) => c.model ?? "未知（凭证据重选）"))].join("、");
-  const frameRule = subject ? "主体包围盒扩到预设宽高比" : "中心最大裁切框";
+  const frameRule = "前景包围盒扩到预设宽高比";
   return step("④ 生图与取景", `${candidates.length} 张，${models}；取景：${frameRule}`, [
     {
       kind: "TABLE",
@@ -201,12 +202,8 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
         { key: "model", label: "生图模型" },
         { key: "background", label: "四边主导色" },
         { key: "purity", label: "边缘同色比例" },
-        ...(subject
-          ? [
-              { key: "share", label: "主体占比" },
-              { key: "excluded", label: "不参与映射的近背景色" },
-            ]
-          : []),
+        { key: "share", label: "前景占比" },
+        { key: "excluded", label: "不参与映射的近背景色" },
         { key: "frame", label: "取景（像素）" },
         { key: "evidence", label: "证据" },
       ],
@@ -215,12 +212,8 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
         model: orDash(model),
         background: a.background === null ? "—" : (a.background.hex ?? "透明"),
         purity: a.background === null ? "—" : percent(a.background.purity),
-        ...(subject
-          ? {
-              share: a.subject_share === null ? "—" : percent(a.subject_share),
-              excluded: a.excluded.length === 0 ? "无" : a.excluded.map(colorName).join("、"),
-            }
-          : {}),
+        share: a.subject_share === null ? "—" : percent(a.subject_share),
+        excluded: a.excluded.length === 0 ? "无" : a.excluded.map(colorName).join("、"),
         frame:
           a.frame === null
             ? "—"
@@ -368,7 +361,7 @@ const readabilityNote = (r: ReadabilityReading | null) =>
       ? `可读性：未测（${unmeasuredText(r.reason)}）`
       : `可读性：${readabilityVerdict(r)}，${readabilityText(r)}`;
 
-/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑨ 的图里悬停可见。 */
+/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑩ 的图里悬停可见。 */
 const readabilityRow = (r: ReadabilityReading) => ({
   metric: "可读性（评审，只记录）",
   requirement: "真题材在通用干扰题材里排第 1",
@@ -376,7 +369,65 @@ const readabilityRow = (r: ReadabilityReading) => ({
   verdict: readabilityVerdict(r),
 });
 
-// ─── ⑦ 画面指标 ───
+// ─── ⑦ 补纹路 ───
+
+/** ⑦ 补纹路：按观感分从好到差量过的纹路候选的画面损失，选用的高亮；悬停看纹路参数与观感分。 */
+function backdropChart(b: Backdrop): ChartBlock {
+  const point = (c: Backdrop["tried"][number], i: number) => ({
+    x: i + 1,
+    y: c.loss,
+    note: `候选 ${c.n + 1}：${backdropSummary(c.params)}，纹路色 ${c.params.colors.map(colorName).join("、")}；观感分 ${c.look}；${c.hit ? "命中" : "未命中"}`,
+  });
+  const points = b.tried.map(point);
+  const chosen = b.tried.findIndex((c) => c.n === b.chosen);
+  return {
+    kind: "CHART",
+    title: "量过的纹路候选",
+    summary: `按观感分从好到差逐个量，${b.picture.hit ? `第 ${chosen + 1} 个命中即停` : `${b.tried.length} 个都没命中，取损失最小的`}；颜色数合格的候选 ${b.valid} / ${BACKDROP_CANDIDATES} 个`,
+    x: { title: "量的先后", scale: "NUMBER", min: 1, max: Math.max(2, b.tried.length) },
+    y: { title: "画面损失", scale: "NUMBER", min: 0 },
+    series: [
+      { name: "其他", mark: "POINT", points: points.filter((_, i) => i !== chosen) },
+      { name: "选用", mark: "POINT", emphasis: "HIGHLIGHT", points: [points[chosen] as (typeof points)[number]] },
+    ].filter((x) => x.points.length > 0) as ChartBlock["series"],
+  };
+}
+
+/** 查值明细：选用纹路的参数，与前景自己的读数（纹路珠会稀释整张画的最大块占比与孤点率，前景单独看）。 */
+function backdropTable(b: Backdrop, c: Chosen, size: ArtSize): TableBlock {
+  const fg = pictureReadings(c.foreground, size.smax);
+  const p = b.params;
+  return {
+    kind: "TABLE",
+    title: `纹路第 ${b.version} 版`,
+    columns: [
+      { key: "item", label: "项" },
+      { key: "value", label: "值" },
+    ],
+    rows: [
+      { item: "排布", value: BACKDROP_LAYOUT_TITLES[p.layout] },
+      { item: "块边长", value: `${p.block} 格` },
+      { item: "纹路色", value: p.colors.map(colorName).join("、") },
+      { item: "行错位 · 偏移", value: `${p.shift} · (${p.offset[0]}, ${p.offset[1]})` },
+      { item: "描边", value: p.outline ? "开（前景最深色）" : "关" },
+      { item: "前景最大块占比", value: percent(fg.topRegion) },
+      { item: "前景孤点率", value: percent(fg.noise) },
+    ],
+  };
+}
+
+function backdropStep(size: ArtSize, c: Chosen): ReportBlock {
+  if (size.composition === "SUBJECT") return step("⑦ 补纹路", "透明留空，不补纹路", []);
+  const b = c.backdrop;
+  if (b === null) throw new Error("backdropStep: a filled artwork has no backdrop");
+  return step(
+    "⑦ 补纹路",
+    `${backdropSummary(b.params)}；${b.picture.hit ? "命中" : "未命中"}画面规格，量了 ${b.tried.length} 个候选`,
+    [backdropChart(b), fold("明细", [backdropTable(b, c, size)])],
+  );
+}
+
+// ─── ⑧ 画面指标 ───
 
 const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   narrow: "窄口率",
@@ -388,7 +439,7 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
   occluded_share: "被别色挡住、自己剥不到的珠子占比",
   noise: "四邻都不同色的珠子占比",
-  fidelity: "切格时的像素一致率",
+  fidelity: "切格时前景的像素一致率",
 };
 /** 进损失的四项都是比例。 */
 const pictureValue = (_key: PictureKey, v: number) => percent(v);
@@ -474,12 +525,12 @@ function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
 
 function pictureStep(p: PictureAssessment, c: Chosen): ReportBlock {
   const summary = `${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}；只记录，不参与挑选`;
-  return step("⑦ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, c)])]);
+  return step("⑧ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, c)])]);
 }
 
-// ─── ⑧ 挑选 ───
+// ─── ⑨ 挑选 ───
 
-/** ⑧ 挑选：各候选的保真分，类别名带颜色数；选用高亮，不准入的置灰；悬停看画面命中与损失。 */
+/** ⑨ 挑选：各候选的保真分，类别名带颜色数；选用高亮，不准入的置灰；悬停看画面命中与损失。 */
 function pickChart(candidates: readonly CandidateReport[], chosen: number, size: ArtSize): ChartBlock {
   const drawn = candidates.filter((c) => c.assessment.chosen !== null);
   const label = (c: CandidateReport) => `${c.name}（${colorsOf(c.assessment.chosen as Chosen)} 色）`;
@@ -518,12 +569,12 @@ function pickStep(candidates: readonly CandidateReport[], chosen: number, size: 
   const pick = candidates[chosen] as CandidateReport;
   const pc = pick.assessment.chosen as Chosen;
   const admitted = candidates.filter((c) => c.assessment.problems.length === 0).length;
-  if (candidates.length === 1) return step("⑧ 挑选", "只有 1 张候选，不挑", []);
+  if (candidates.length === 1) return step("⑨ 挑选", "只有 1 张候选，不挑", []);
   const summary = `${admitted} / ${candidates.length} 张准入，选用${pick.name}（${colorsOf(pc)} 色，保真分 ${percent(pc.fidelity)}）`;
-  return step("⑧ 挑选", summary, [pickChart(candidates, chosen, size), ...problemList(candidates)]);
+  return step("⑨ 挑选", summary, [pickChart(candidates, chosen, size), ...problemList(candidates)]);
 }
 
-// ─── ⑨ 评审 · 可读性 ───
+// ─── ⑩ 评审 · 可读性 ───
 
 /** 图里类别名的长度上限（CHART 的名字 ≤ 80 字）；英文描述过长时截断。 */
 const LABEL_MAX = 60;
@@ -553,7 +604,7 @@ function readabilityChart(r: Readability): ChartBlock {
 
 function reviewStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
   const r = (candidates[chosen] as CandidateReport).readability;
-  const title = "⑨ 评审 · 可读性";
+  const title = "⑩ 评审 · 可读性";
   if (r === null) return step(title, "没有评审（生成时关了「评审可读性」，或凭证据重选）", []);
   if (r.status === "UNMEASURED") return step(title, `未测：${unmeasuredText(r.reason)}`, []);
   return step(title, `${readabilityVerdict(r)}：${readabilityText(r)}；只记录，不参与准入与挑选`, [
@@ -578,9 +629,10 @@ export function artworkReport(
       drawStep(prompt),
       writeStep(prompt),
       promptStep(prompt),
-      imageStep(size, candidates),
+      imageStep(candidates),
       cutStep(candidates, chosen),
       mergeStep(size, candidates, chosen),
+      backdropStep(size, picked),
       pictureStep(picture, picked),
       pickStep(candidates, chosen, size),
       reviewStep(candidates, chosen),

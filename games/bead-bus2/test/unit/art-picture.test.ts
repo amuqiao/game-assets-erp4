@@ -2,7 +2,6 @@
 // 请求（禁令、user 消息里的事实与补充要求、低推理、schema 不用 pattern、铺满才有其余部分）；校验（挑的必须是候选、长度、
 // ASCII）；拼装（确定、第一处「N colors」= P 且在模型写的描述之前、透明与铺满只差事实句、禁令、长度上限）；以及
 // `art_generate` 抽签模式的编排与失败码。
-import { readFileSync } from "node:fs";
 import type { ChildOutcome, ReportDocument } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { artGenerate } from "../../module.ts";
@@ -20,6 +19,7 @@ import {
   PROMPT_PALETTE,
   PROMPT_VERSION,
   parseVocabData,
+  promptColorRange,
   promptColors,
   SCENE_MAX,
   SUBJECT_MAX,
@@ -27,9 +27,11 @@ import {
   writeRequest,
 } from "../../src/server/index.ts";
 import { PALETTE } from "../../src/shared/palette.ts";
-import { snowman } from "./support/images.ts";
+import { type Rgb, sectors, snowman } from "./support/images.ts";
 import { evidence, failed, runOrchestrated, succeeded } from "./support/jobs.ts";
 import { textsResult, writeMessageOf, writtenPictureFor } from "./support/plans.ts";
+
+const rgbOf = (key: string) => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
 const S17 = artSizeByKey("s17x18");
 const S38 = artSizeByKey("s38x52");
@@ -216,8 +218,9 @@ describe("final prompt", () => {
     expect(assemblePrompt(S17, 4, "a red ladybug", "stars", [])).toBe(subject);
     const scene = assemblePrompt(S38, 12, "a frog singing into a microphone", "big stars and hearts on navy", []);
     expect(scene).toMatch(/^38x52 pixel art: .* exactly 38 columns by 52 rows/);
-    expect(scene).toContain("fills the whole canvas edge to edge");
-    expect(scene).toContain("Use exactly 12 distinct colors in total");
+    // 铺满也只画前景（主体与贴着它的场景元素一组），透明背景，空格由程序补纹路（R63）。
+    expect(scene).toContain("form one compact group, centered on a fully transparent background");
+    expect(scene).toContain("Use exactly 12 distinct colors for the group");
     expect(scene).toContain(
       "Subject: a frog singing into a microphone.\nAround the subject: big stars and hearts on navy.\n",
     );
@@ -249,15 +252,24 @@ describe("final prompt", () => {
 describe("prompt colors P (R43)", () => {
   test("a given count is used; otherwise the seed draws one inside the size's range, the same for the same seed", () => {
     expect(promptColors(S38, 7, 1)).toBe(7);
-    const drawn = new Set<number>();
-    for (let seed = 0; seed < 200; seed += 1) {
-      const p = promptColors(S38, undefined, seed);
-      expect(p).toBe(promptColors(S38, undefined, seed));
-      expect(p).toBeGreaterThanOrEqual(S38.colors.min);
-      expect(p).toBeLessThanOrEqual(S38.colors.max);
-      drawn.add(p);
+    for (const size of [S17, S38]) {
+      // 留空即颜色区间；铺满时 P 只管前景，区间各减 2（纹路另占色，B2-0005 §3.6）。
+      const range = promptColorRange(size);
+      expect(range).toEqual(
+        size.composition === "SUBJECT"
+          ? size.colors
+          : { min: Math.max(2, size.colors.min - 2), max: size.colors.max - 2 },
+      );
+      const drawn = new Set<number>();
+      for (let seed = 0; seed < 200; seed += 1) {
+        const p = promptColors(size, undefined, seed);
+        expect(p).toBe(promptColors(size, undefined, seed));
+        expect(p).toBeGreaterThanOrEqual(range.min);
+        expect(p).toBeLessThanOrEqual(range.max);
+        drawn.add(p);
+      }
+      expect(drawn.size).toBe(range.max - range.min + 1);
     }
-    expect(drawn.size).toBe(S38.colors.max - S38.colors.min + 1);
   });
 });
 
@@ -358,12 +370,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
       artGenerate,
       { size: "s38x52", seed: 5, candidates: 1, readability: false, brief: "冬天下雪" },
       {
-        evidence: [
-          evidence(
-            "ev-1",
-            new Uint8Array(readFileSync(new URL("../fixtures/artworks/scene-island-38x52.png", import.meta.url))),
-          ),
-        ],
+        evidence: [evidence("ev-1", sectors(["j", "u", "o", "q"].map(rgbOf)))],
         children: (call) =>
           call.callKey === "write" ? writeOk(call.params as { messages?: unknown }) : succeeded("1"),
       },

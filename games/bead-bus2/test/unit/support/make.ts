@@ -19,7 +19,7 @@ export function artworkInput(
   return {
     item_id: `artwork-${size}`,
     product: "artwork",
-    attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1),
+    attributes: artworkAttributes({ title, size: artSizeByKey(size), source_kind: "generated" }, grid, 1, null),
     content: artworkPng(grid),
     media_type: PNG_MEDIA_TYPE,
   };

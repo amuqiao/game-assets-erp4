@@ -1,14 +1,13 @@
-// 画作管线（B2-0005 §4）：一张候选图 → 按预设的构图取景（单主体：去背景、主体包围盒扩到预设宽高比；铺满：不去背景、
-// 取中心最大裁切框）→ 多切法切格（3 × 3 种亚格平移，取像素一致率最高的一种）→ 颜色数超过上限时按「色差 × 边界
-// 惩罚」合并到上限（`mergeToN`）→ 准入（颜色数低于下限即「颜色不足」）。纯函数：同样的字节与预设得到同样的评估
-// （可 JSON 序列化，作编排步骤的检查点）。
+// 画作管线（B2-0005 §4）：一张候选图（生图一律透明背景，R63）→ 去背景、前景包围盒扩到预设宽高比 → 多切法切格
+// （3 × 3 种亚格平移，取像素一致率最高的一种）→ 颜色数超过停止值时按「色差 × 边界惩罚」合并（`mergeToN`；留空停在
+// 上限，铺满停在上限 − 2，给纹路留色）→ 铺满时空格补纹路（`fillBackdrop`）→ 准入。纯函数：同样的字节与预设得到同样的
+// 评估（可 JSON 序列化，作编排步骤的检查点）。
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { PALETTE } from "../../shared/palette.ts";
 import { accentColors, admissionChecks, type Check, failedChecks } from "./admission.ts";
-import { deltaE2000, rgbToLab } from "./color.ts";
+import { BACKDROP_COLORS, type Backdrop, fillBackdrop } from "./backdrop.ts";
 import {
   agreement,
-  BACKGROUND_DELTA,
   type Background,
   CUT_SHIFTS,
   detectBackground,
@@ -16,12 +15,8 @@ import {
   excludedColors,
   type Frame,
   type Grid,
-  type Labels,
   labelImage,
-  labOfHex,
-  SCENE_EDGE_PURITY_MAX,
   SUBJECT_SHARE_MIN,
-  sceneFrame,
   shiftFrame,
   subjectBox,
   subjectFrame,
@@ -45,11 +40,11 @@ export interface Assessment {
   /** 预设键。 */
   readonly size: string;
   readonly composition: Composition;
-  /** 四边主导色：单主体时是要去掉的背景，铺满时用来判「画成了单主体留白图」；图片无法读取时为 null。 */
+  /** 四边主导色（要去掉的背景）；图片无法读取时为 null。 */
   readonly background: Background | null;
-  /** 不参与映射的近背景调色板色（键；只有单主体有）。 */
+  /** 不参与映射的近背景调色板色（键）。 */
   readonly excluded: readonly string[];
-  /** 主体像素占画面的比例（只有单主体有）；没走到这一步时为 null。 */
+  /** 前景像素占画面的比例；没走到这一步时为 null。 */
   readonly subject_share: number | null;
   /** 取景框（不平移时）；没走到这一步时为 null。 */
   readonly frame: Frame | null;
@@ -58,13 +53,17 @@ export interface Assessment {
   /** 选用的切法与规整结果；没走到切格时为 null。 */
   readonly chosen: {
     readonly shift: readonly [number, number];
-    /** 合并后的网格。 */
+    /** 最终网格：留空时是合并后的网格，铺满时是补纹路后的网格。 */
     readonly grid: Grid;
+    /** 前景网格（合并后、补纹路前；空格为背景）。 */
+    readonly foreground: Grid;
+    /** 补纹路（只有铺满）；纹路补不上时为 null，原因在 `problems`。 */
+    readonly backdrop: Backdrop | null;
     /** 量化后（合并前）的颜色数。 */
     readonly quantized_colors: number;
     /** 合并明细（颜色数不超上限时为空）。 */
     readonly merges: readonly MergeStep[];
-    /** 保真分：合并后的像素一致率（v1 口径），只进报告与挑选、不拦截。 */
+    /** 保真分：前景的像素一致率（合并后、补纹路前，R63），只进报告与挑选、不拦截。 */
     readonly fidelity: number;
     /** 点缀色：珠子数 < 该预设 Smax 的颜色。 */
     readonly accents: readonly { readonly key: string; readonly beads: number }[];
@@ -78,8 +77,6 @@ export interface Assessment {
 const keyOf = (i: number) => (PALETTE[i] as (typeof PALETTE)[number]).key;
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 const IDENTITY = PALETTE.map((_, i) => i);
-const MAGENTA_LAB = rgbToLab(255, 0, 255);
-const WHITE_LAB = rgbToLab(255, 255, 255);
 
 /** 评估一张候选图（PNG 字节）对所选预设。 */
 export function assessImage(bytes: Uint8Array, size: ArtSize): Assessment {
@@ -109,54 +106,28 @@ function rejected(size: ArtSize, partial: Partial<Assessment>, problem: string):
   };
 }
 
-/** 铺满构图被画成了单主体留白图时的原因（四边主导色占边缘 ≥ 90% 且是品红、近白或透明），否则为 null。 */
-function cutoutProblem(background: Background): string | null {
-  if (background.purity < SCENE_EDGE_PURITY_MAX) return null;
-  let what: string | null = null;
-  if (background.kind === "TRANSPARENT") what = "透明";
-  else {
-    const lab = labOfHex(background.hex);
-    if (deltaE2000(lab, MAGENTA_LAB) <= BACKGROUND_DELTA) what = `品红（${background.hex}）`;
-    else if (deltaE2000(lab, WHITE_LAB) <= BACKGROUND_DELTA) what = `近白（${background.hex}）`;
-  }
-  return what === null
-    ? null
-    : `画成了单主体留白图：四边主导色${what}占边缘 ${percent(background.purity)}，铺满构图要求低于 ${percent(SCENE_EDGE_PURITY_MAX)}`;
-}
-
 /** 同 `assessImage`，输入已解码的像素。 */
 export function assessPixels(image: RgbaImage, size: ArtSize): Assessment {
-  // 1–2 背景与取景。
+  // 1–2 背景与取景：两种构图都是透明前景（R63）。
   const background = detectBackground(image);
-  let labels: Labels;
-  let frame: Frame;
-  let excluded: string[] = [];
-  let subjectShare: number | null = null;
-  if (size.composition === "SUBJECT") {
-    if (background.purity < EDGE_PURITY_MIN)
-      return rejected(
-        size,
-        { background },
-        `背景不是纯色：边缘与主导色同色的比例 ${percent(background.purity)}，至少 ${percent(EDGE_PURITY_MIN)}`,
-      );
-    const excludedIndexes = excludedColors(background);
-    excluded = excludedIndexes.map(keyOf);
-    labels = labelImage(image, background, excludedIndexes);
-    const subject = subjectBox(labels);
-    subjectShare = subject === null ? 0 : subject.pixels / (image.width * image.height);
-    if (subject === null || subjectShare < SUBJECT_SHARE_MIN)
-      return rejected(
-        size,
-        { background, excluded, subject_share: subjectShare },
-        `主体太小：占画面 ${percent(subjectShare)}，至少 ${percent(SUBJECT_SHARE_MIN)}`,
-      );
-    frame = subjectFrame(subject.box, size.width, size.height);
-  } else {
-    const cutout = cutoutProblem(background);
-    if (cutout !== null) return rejected(size, { background }, cutout);
-    labels = labelImage(image, null, []);
-    frame = sceneFrame(image.width, image.height, size.width, size.height);
-  }
+  if (background.purity < EDGE_PURITY_MIN)
+    return rejected(
+      size,
+      { background },
+      `背景不是纯色：边缘与主导色同色的比例 ${percent(background.purity)}，至少 ${percent(EDGE_PURITY_MIN)}`,
+    );
+  const excludedIndexes = excludedColors(background);
+  const excluded = excludedIndexes.map(keyOf);
+  const labels = labelImage(image, background, excludedIndexes);
+  const subject = subjectBox(labels);
+  const subjectShare = subject === null ? 0 : subject.pixels / (image.width * image.height);
+  if (subject === null || subjectShare < SUBJECT_SHARE_MIN)
+    return rejected(
+      size,
+      { background, excluded, subject_share: subjectShare },
+      `主体太小：占画面 ${percent(subjectShare)}，至少 ${percent(SUBJECT_SHARE_MIN)}`,
+    );
+  const frame: Frame = subjectFrame(subject.box, size.width, size.height);
 
   // 3 多切法切格：像素一致率最高的一种（同分取 `CUT_SHIFTS` 里靠前的，不平移的排第一）。
   const tried = CUT_SHIFTS.map((shift) => {
@@ -174,10 +145,20 @@ export function assessPixels(image: RgbaImage, size: ArtSize): Assessment {
   let pick = tried[0] as (typeof tried)[number];
   for (const t of tried) if (t.reading.agreement > pick.reading.agreement) pick = t;
 
-  // 4 收颜色数：超过上限才合并，合并到上限；不因珠子少而合并。
-  const merged = mergeToN(pick.grid, size.colors.max);
-  // 5 准入。
-  const checks = admissionChecks(merged.grid, size);
+  // 4 收颜色数：超过停止值才合并，合并到停止值；不因珠子少而合并。铺满给纹路留至少 2 色。
+  const filled = size.composition === "SCENE";
+  const merged = mergeToN(pick.grid, filled ? size.colors.max - BACKDROP_COLORS.min : size.colors.max);
+  const fidelity = agreement(labels, pick.shifted, merged.grid, merged.recolor);
+  // 5 补纹路（铺满）。
+  const painted = filled ? fillBackdrop(merged.grid, size, fidelity) : null;
+  const backdrop = painted !== null && "backdrop" in painted ? painted.backdrop : null;
+  const grid = backdrop?.grid ?? merged.grid;
+  // 6 准入。纹路补不上时不再判空格（必然不过），只报纹路的原因。
+  const checks = admissionChecks(grid, size);
+  const problems =
+    painted !== null && "problem" in painted
+      ? [painted.problem, ...failedChecks(checks.filter((c) => c.id !== "EMPTY" && c.id !== "COLORS"))]
+      : failedChecks(checks);
   return {
     size: size.key,
     composition: size.composition,
@@ -188,14 +169,16 @@ export function assessPixels(image: RgbaImage, size: ArtSize): Assessment {
     cuts: tried.map((t) => t.reading),
     chosen: {
       shift: pick.reading.shift,
-      grid: merged.grid,
+      grid,
+      foreground: merged.grid,
+      backdrop,
       quantized_colors: pick.reading.colors,
       merges: merged.steps,
-      fidelity: agreement(labels, pick.shifted, merged.grid, merged.recolor),
-      accents: accentColors(merged.grid, size),
+      fidelity,
+      accents: accentColors(grid, size),
     },
     checks,
-    problems: failedChecks(checks),
+    problems,
   };
 }
 

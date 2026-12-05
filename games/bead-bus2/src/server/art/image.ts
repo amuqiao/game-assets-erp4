@@ -1,5 +1,5 @@
-// 管线第 1–3 步（B2-0005 §4）：四边定背景主导色、全图按色差判背景、像素映射到调色板、取景（单主体按包围盒扩到预设
-// 宽高比，铺满取中心最大裁切框）、多切法切格投票与像素一致率。输入是 `@erp4/sdk/png` 解出的 RGBA8；同一张图得到同样
+// 管线第 1–3 步（B2-0005 §4）：四边定背景主导色、全图按色差判背景、像素映射到调色板、取景（前景包围盒扩到预设
+// 宽高比；两种构图都是透明前景，R63）、多切法切格投票与像素一致率。输入是 `@erp4/sdk/png` 解出的 RGBA8；同一张图得到同样
 // 的结果（只用确定的遍历顺序与固定的平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
@@ -15,8 +15,6 @@ export const EDGE_PURITY_MIN = 0.7;
 export const BACKGROUND_DELTA = 12;
 /** 与背景主导色色差低于它的调色板色不参与映射。 */
 export const EXCLUDE_DELTA = 20;
-/** 铺满构图：四边主导色占边缘达到它、且是品红或近白（或边缘透明）时，判「画成了单主体留白图」（Q5-3，暂定）。 */
-export const SCENE_EDGE_PURITY_MAX = 0.9;
 /** 主体（非背景像素）占画面的比例下限。 */
 export const SUBJECT_SHARE_MIN = 0.04;
 /** 投票时每格四边各内缩的比例。 */
@@ -148,7 +146,7 @@ export interface Frame {
   readonly h: number;
 }
 
-/** 第 2 步（留空）：非背景像素的包围盒与像素数；没有主体时为 null。 */
+/** 第 2 步：非背景像素的包围盒与像素数；没有主体时为 null。 */
 export function subjectBox(labels: Labels): { box: Rect; pixels: number } | null {
   const { width, height } = labels;
   let [x0, y0, x1, y1, pixels] = [width, height, -1, -1, 0];
@@ -164,21 +162,12 @@ export function subjectBox(labels: Labels): { box: Rect; pixels: number } | null
   return x1 < 0 ? null : { box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, pixels };
 }
 
-/** 第 2 步（留空）：主体包围盒以中心扩到 `width : height`（只扩不缩、不拉伸）。 */
+/** 第 2 步：前景包围盒以中心扩到 `width : height`（只扩不缩、不拉伸）。 */
 export function subjectFrame(box: Rect, width: number, height: number): Frame {
   const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
   const [w, h] =
     box.w * height >= box.h * width ? [box.w, (box.w * height) / width] : [(box.h * width) / height, box.h];
   return { x: cx - w / 2, y: cy - h / 2, w, h };
-}
-
-/** 第 2 步（铺满）：图中心按 `width : height` 的最大裁切框。 */
-export function sceneFrame(imageWidth: number, imageHeight: number, width: number, height: number): Frame {
-  const [w, h] =
-    imageWidth * height >= imageHeight * width
-      ? [(imageHeight * width) / height, imageHeight]
-      : [imageWidth, (imageWidth * height) / width];
-  return { x: (imageWidth - w) / 2, y: (imageHeight - h) / 2, w, h };
 }
 
 /** 网格：行字符串，`.` 为空格，其余字符是调色板键。 */
@@ -250,8 +239,9 @@ export function voteGrid(labels: Labels, frame: Frame, width: number, height: nu
 }
 
 /**
- * 像素一致率（保真分，v1 口径，B2-0005 §4）：取景框内的图内像素里，类（经 `recolor` 换成合并后的颜色）与其所在格
- * 一致的比例；背景像素落在空格算一致。`recolor` 是调色板序号映射（不合并时为恒等）。
+ * 像素一致率（保真分，B2-0005 §4，R63 改为只量前景）：取景框内「前景像素或落在珠格里的像素」中，类（经 `recolor` 换成
+ * 合并后的颜色）与其所在格一致的比例。背景像素落在空格不计（空格之后可能补纹路，背景多少不应抬高分数）；前景像素落在
+ * 空格、背景像素落在珠格都算不一致。`recolor` 是调色板序号映射（不合并时为恒等）。
  */
 export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[]): number {
   const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
@@ -265,11 +255,12 @@ export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: rea
       for (let y = ya; y < yb; y++)
         for (let x = xa; x < xb; x++) {
           const label = labels.labels[y * labels.width + x] as number;
+          if (label < 0 && want < 0) continue;
           total += 1;
           if ((label < 0 ? -1 : (recolor[label] as number)) === want) same += 1;
         }
     }
   }
-  if (total === 0) throw new Error("agreement: the frame covers no pixel of the image");
+  if (total === 0) throw new Error("agreement: the frame covers no foreground pixel and no bead");
   return same / total;
 }

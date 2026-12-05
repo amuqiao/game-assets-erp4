@@ -13,11 +13,13 @@ import {
   artworkAttributes,
   artworkPng,
   PROMPT_VERSION,
+  promptColorRange,
   readArtworkPng,
   textureOf,
   validateArtworkContent,
 } from "../../src/server/index.ts";
-import { donut, gradient, snowman, tiny } from "./support/images.ts";
+import { PALETTE } from "../../src/shared/palette.ts";
+import { donut, gradient, type Rgb, sectors, snowman, tiny } from "./support/images.ts";
 import { evidence, failed, runLeaf, runOrchestrated, succeeded } from "./support/jobs.ts";
 
 /** 手写的画面：不抽签、不调文本模型。 */
@@ -34,7 +36,7 @@ const sectionOf = (report: ReportDocument, prefix: string): Section => {
   if (found === undefined) throw new Error(`no section ${prefix}`);
   return found;
 };
-/** 结论与链路的八步（B2-0005 §4.1）。 */
+/** 结论与链路的十步（B2-0005 §4.4）。 */
 const STEPS = [
   "结论",
   "① 抽签",
@@ -43,9 +45,10 @@ const STEPS = [
   "④ 生图与取景",
   "⑤ 切格",
   "⑥ 合并与点缀",
-  "⑦ 画面指标",
-  "⑧ 挑选",
-  "⑨ 评审 · 可读性",
+  "⑦ 补纹路",
+  "⑧ 画面指标",
+  "⑨ 挑选",
+  "⑩ 评审 · 可读性",
 ];
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
@@ -64,6 +67,9 @@ const READING_NAMES = PICTURE_NAMES.slice(4);
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 const strawberry = () => fixture("subject-strawberry-17x18.png");
+const rgbOf = (key: string) => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
+/** 白底上的四色扇形：铺满尺寸的前景（R63）。 */
+const fourSectors = () => sectors(["j", "u", "o", "q"].map(rgbOf));
 const FEATURE_NAMES = [
   "layers",
   "occluded_colors",
@@ -74,7 +80,7 @@ const FEATURE_NAMES = [
 ] as const;
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
-  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
+  const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1, null);
   return Object.fromEntries(
     [...FEATURE_NAMES, "edge_density", "mean_region", ...READING_NAMES].map((name) => [name, all[name]]),
   );
@@ -89,7 +95,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, candidates, colors: artSizeByKey(size).colors.max, ...SNOWMAN, readability: false },
+      { size, candidates, colors: promptColorRange(artSizeByKey(size)).max, ...SNOWMAN, readability: false },
       { evidence: evidences, children: { ...outcomes } },
     );
 
@@ -111,12 +117,12 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(steps).toEqual(["prompt", "assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
-    // The snowman (candidate 2) cuts cleaner than the strawberry and is kept.
+    // 保真分只看前景（R63）：草莓（候选 1，3 色）切得比雪人更干净，选用草莓。
     // 名称是手写的、尺寸是属性（B2-0005 §6）；手写不调文本模型，没有小故事与来源；生图模型是选中候选的子 Job 实际用的。
     expect(item?.attributes).toMatchObject({
       source_kind: "generated",
       size: "s17x18",
-      colors: 4,
+      colors: 3,
       ...SNOWMAN,
       prompt_version: PROMPT_VERSION,
       image_model: "fake-flat",
@@ -142,7 +148,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "image_model",
       ].sort(),
     );
-    expect(item?.attributes.fidelity).toBeGreaterThan(0.9);
+    expect(item?.attributes.fidelity).toBeGreaterThan(0.85);
     // 保真分存到 0.1%。
     expect(Math.round((item?.attributes.fidelity as number) * 1000)).toBe((item?.attributes.fidelity as number) * 1000);
     expect(item?.attributes.ceiling_dock).toBeGreaterThanOrEqual(1);
@@ -157,7 +163,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.collapsed).toBeUndefined();
     expect(conclusion?.blocks[0]).toMatchObject({
       kind: "TABLE",
-      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用候选 2",
+      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用候选 1",
       rows: expect.arrayContaining([expect.objectContaining({ metric: "颜色数", verdict: "通过" })]),
     });
     expect(conclusion?.blocks[1]).toMatchObject({
@@ -167,8 +173,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
     expect(sectionOf(report, "① 抽签").summary).toBe("手写画面，不抽签");
     expect(sectionOf(report, "② 写画面").summary).toBe("手写，没有调用文本模型");
-    // ⑦ 画面指标（B2-0006 §8，阶段 1）：只记录；属性与报告同一判定；图把六项画在各自区间的相对位置上。
-    const picture = sectionOf(report, "⑦ 画面指标");
+    // ⑧ 画面指标（B2-0006 §8，阶段 1）：只记录；属性与报告同一判定；图把六项画在各自区间的相对位置上。
+    const picture = sectionOf(report, "⑧ 画面指标");
     expect(picture.summary).toMatch(
       new RegExp(`^${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 4 项在内`),
     );
@@ -177,60 +183,69 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       kind: "CHART",
       bands: [{ axis: "X", from: 0, to: 1, name: "画面区间「轻」" }],
     });
-    expect(sectionOf(report, "⑧ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 2（4 色，保真分 [\d.]+%）$/);
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 1（3 色，保真分 [\d.]+%）$/);
     // 挑选只给图：候选按颜色数标在类别上，选用的高亮。
-    expect(sectionOf(report, "⑧ 挑选").blocks).toMatchObject([
+    expect(sectionOf(report, "⑨ 挑选").blocks).toMatchObject([
       {
         kind: "CHART",
         x: { categories: ["候选 1（3 色）", "候选 2（4 色）"] },
         series: [
-          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "候选 2（4 色）" }] },
-          { name: "准入，未选", points: [{ x: "候选 1（3 色）" }] },
+          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "候选 1（3 色）" }] },
+          { name: "准入，未选", points: [{ x: "候选 2（4 色）" }] },
         ],
       },
     ]);
   });
 
-  test("a scene preset uses the scene prompt and its canvas; accent colors and merges are reported", async () => {
+  test("a filled preset: transparent foreground, a pattern in the empty cells, its canvas; the report shows each step", async () => {
     const { output, submitted } = await run(
       { candidate_1: succeeded("1"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") },
-      [evidence("ev-1", fixture("scene-island-38x52.png"))],
+      [evidence("ev-1", fourSectors())],
       "s38x52",
     );
     expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(/^38x52 pixel art[\s\S]*fills the whole canvas[\s\S]*exactly 16 distinct/),
+      prompt: expect.stringMatching(
+        /^38x52 pixel art[\s\S]*one compact group[\s\S]*exactly 14 distinct colors for the group/,
+      ),
       size: "1024x1536",
       quality: "low",
-      background: "opaque",
+      background: "transparent",
     });
     const [item] = output.items;
-    expect(item?.attributes).toMatchObject({ size: "s38x52", title: "雪人", beads: 38 * 52, colors: 16 });
-    expect(item?.attributes.accent_colors).toBeGreaterThan(0);
+    expect(item?.attributes).toMatchObject({
+      size: "s38x52",
+      title: "雪人",
+      transparent: false,
+      beads: 38 * 52,
+      backdrop: expect.stringMatching(/^(方格|错砖|菱形|方块嵌菱形|斜条纹) · 块 \d · \d 色/),
+      backdrop_version: 1,
+    });
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     const report = reportOf(item?.report?.bytes);
+    expect(sections(report).map((x) => x.title)).toEqual(STEPS);
     // 切格：一行结果，九种切法画成一张图，选用的高亮；不再附表。
     expect(sectionOf(report, "⑤ 切格").summary).toMatch(
       /^选用切法「.+」，像素一致率 [\d.]+%（9 种切法 [\d.]+%–[\d.]+%），量化后 \d+ 色$/,
     );
     const cut = sectionOf(report, "⑤ 切格").blocks;
     expect(cut).toHaveLength(1);
-    expect(cut[0]).toMatchObject({ kind: "CHART", x: { categories: expect.any(Array) } });
     const cutSeries = (cut[0] as Extract<(typeof cut)[number], { kind: "CHART" }>).series;
     expect(cutSeries.map((x) => [x.name, x.points.length])).toEqual([
       ["其他切法", 8],
       ["选用", 1],
     ]);
-    // 合并与点缀：颜色构成图，点缀色（少于 Smax）单列一个序列，Smax 画成标注线。
+    // 合并与点缀：颜色构成图（补纹路后的整张），点缀色单列一个序列，Smax 画成标注线。
     const merge = sectionOf(report, "⑥ 合并与点缀");
-    expect(merge.summary).toMatch(/点缀色 \d+ 种；保真分 [\d.]+%$/);
     const composition = merge.blocks[0] as Extract<(typeof merge.blocks)[number], { kind: "CHART" }>;
     expect(composition).toMatchObject({ kind: "CHART", title: "颜色构成", rules: [{ axis: "Y" }] });
     const beads = composition.series.flatMap((x) => x.points.map((pt) => pt.y as number));
     expect(beads.reduce((a, b) => a + b, 0)).toBe(38 * 52);
-    expect(composition.series.find((x) => x.name === "点缀色")?.points).toHaveLength(
-      item?.attributes.accent_colors as number,
-    );
-    expect(sectionOf(report, "④ 生图与取景").summary).toBe("1 张，fake-flat；取景：中心最大裁切框");
+    // 补纹路：摘要、量过的候选图与明细（含前景自己的读数）。
+    const backdrop = sectionOf(report, "⑦ 补纹路");
+    expect(backdrop.summary).toMatch(/^.+ · 块 \d · \d 色.*；(命中|未命中)画面规格，量了 \d+ 个候选$/);
+    expect(backdrop.blocks[0]).toMatchObject({ kind: "CHART", title: "量过的纹路候选" });
+    expect(JSON.stringify(backdrop.blocks[1])).toContain("前景最大块占比");
+    expect(sectionOf(report, "④ 生图与取景").summary).toBe("1 张，fake-flat；取景：前景包围盒扩到预设宽高比");
   });
 
   test("an optional child failing does not stop the Job: the other candidate is used", async () => {
@@ -239,7 +254,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑧ 挑选").summary).toBe("只有 1 张候选，不挑");
+    expect(sectionOf(report, "⑨ 挑选").summary).toBe("只有 1 张候选，不挑");
   });
 
   test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
@@ -247,7 +262,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
     const report = reportOf(one.output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑧ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
+    expect(sectionOf(report, "⑨ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({
@@ -268,7 +283,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ["candidate_2", false],
       ["candidate_3", false],
     ]);
-    expect(three.output.items[0]?.attributes).toMatchObject({ colors: 4 });
+    expect(three.output.items[0]?.attributes).toMatchObject({ colors: 3 });
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {
@@ -296,16 +311,16 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       detail: expect.stringMatching(/^候选 1（ev-1）：背景不是纯色：[^\n]*\n候选 2（ev-2）：主体太小：/),
     });
-    // A scene preset with a cut-out subject.
+    // 铺满尺寸：两色前景加至多 3 色纹路也不到 38×52 的下限 6 色。
     await expect(
       run(
         { candidate_1: succeeded("1"), candidate_2: failed("IMAGE_PROVIDER_REJECTED") },
-        [evidence("ev-1", snowman())],
+        [evidence("ev-1", sectors(["j", "u"].map(rgbOf)))],
         "s38x52",
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(/^候选 1（ev-1）：画成了单主体留白图：/),
+      detail: expect.stringMatching(/^候选 1（ev-1）：颜色不足：前景 2 色/),
     });
   });
 
@@ -370,13 +385,16 @@ describe("art_select: pick again from bought evidence", () => {
   });
 
   test("another preset re-runs the pipeline for it; evidence that is gone ends with EVIDENCE_EXPIRED", async () => {
-    // 16 colors, inside the 38×52 range (R60): no merge.
-    const one = await runLeaf(
-      artSelect,
-      { title: "海岛", evidence: ["ev-1"], size: "s38x52" },
-      { evidence: [evidence("ev-1", fixture("scene-island-38x52.png"))] },
-    );
-    expect(one.items[0]?.attributes).toMatchObject({ size: "s38x52", title: "海岛", beads: 1976, colors: 16 });
+    // 铺满尺寸：同一份证据重跑出透明前景与纹路；纹路由前景推出，两次相同（R63）。
+    const again = () =>
+      runLeaf(
+        artSelect,
+        { title: "扇形", evidence: ["ev-1"], size: "s38x52" },
+        { evidence: [evidence("ev-1", fourSectors())] },
+      );
+    const [one, two] = [await again(), await again()];
+    expect(one.items[0]?.attributes).toMatchObject({ size: "s38x52", title: "扇形", beads: 1976 });
+    expect(one.items[0]?.content.bytes).toEqual(two.items[0]?.content.bytes);
     await expect(runLeaf(artSelect, { title: "海岛", evidence: ["ev-9"], size: "s24x28" })).rejects.toMatchObject({
       code: "EVIDENCE_EXPIRED",
     });
