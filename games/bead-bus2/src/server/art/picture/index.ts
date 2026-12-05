@@ -62,7 +62,8 @@ export const p1: PictureModel = Object.freeze({
     },
     light: {
       title: "轻",
-      base: { narrow: [0, 0.8], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
+      // 窄口率不限：入门画常只有 2–3 色，按「≤ 2 色即没得选」量，2 色的画窄口率恒为 1。
+      base: { narrow: [0, 1], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
       by_size: NOISE_BY_SIZE,
     },
   }),
