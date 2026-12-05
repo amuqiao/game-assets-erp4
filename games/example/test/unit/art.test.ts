@@ -1,11 +1,11 @@
-// The example's image Jobs with the SDK's fake contexts (no platform, no provider): buy 2 pick 1 picks the brighter
-// candidate and still produces when one child failed; no candidate is EXAMPLE_ART_NOT_DRAWN, or IMAGE_PURCHASE_HALTED
-// when a child's spending is unknown or the breaker refused it; picking again reads the evidence only; the batch plan.
-import type { ChildOutcome, Evidence } from "@erp4/sdk";
+// 示例的生图 Job，经 SDK 的 `runJob` 夹具跑（与引擎同形：参数解析两次、检查点纯 JSON；ADR-0027 §7），平台类型
+// `images.generate` 的子 Job 由替身按调用键给结局：买 2 挑 1 挑亮的一张、一张失败照样产出；两张都没买到是
+// EXAMPLE_ART_NOT_DRAWN，花费不明或熔断时是 IMAGE_PURCHASE_HALTED；凭证据重选只读证据；批量的计划。
+import type { Evidence } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
-import { createFakeContext, createFakeOrchestrationContext } from "@erp4/sdk/testing";
+import { type ChildCall, runProduction, type StubOutcome } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
-import { artDraw, artPick, artsDraw } from "../../module.ts";
+import { artsDraw, exampleGame } from "../../module.ts";
 import { brightest, brightnessOf } from "../../src/server/art.ts";
 
 const solid = (rgb: readonly [number, number, number]) => {
@@ -19,14 +19,18 @@ const evidence: Evidence[] = [
   { id: "e-dark", media_type: "image/png", content: dark },
   { id: "e-light", media_type: "image/png", content: light },
 ];
-const bought = (id: string): ChildOutcome => ({ state: "SUCCEEDED", job_id: `job-${id}`, result: { evidence_id: id } });
-const failed = (code: string): ChildOutcome => ({ state: "FAILED", job_id: "job-x", code, retryable: true });
+const bought = (id: string): StubOutcome => ({ result: { evidence_id: id } });
+const failed = (code: string): StubOutcome => ({ failed: code });
 
-function draw(children: Record<string, ChildOutcome>) {
-  if (artDraw.kind !== "PRODUCTION" || artDraw.execution !== "ORCHESTRATED") throw new Error("orchestrated expected");
-  const params = artDraw.params.parse({ title: "海", prompt: "大海" });
-  const ctx = createFakeOrchestrationContext({ params, evidence, children });
-  return { run: artDraw.run(ctx, params), ctx };
+/** 跑 `art.draw`，两个候选子 Job（调用键 a、b）的结局按调用键给。 */
+function draw(children: Readonly<Record<"a" | "b", StubOutcome>>) {
+  const images = (call: ChildCall) => children[call.callKey as "a" | "b"];
+  return runProduction(
+    exampleGame,
+    "art.draw",
+    { title: "海", prompt: "大海" },
+    { evidence, stubs: { "images.generate": images } },
+  );
 }
 
 test("brightness is the mean R + G + B; the brightest wins, the earlier on a tie", () => {
@@ -43,42 +47,34 @@ test("brightness is the mean R + G + B; the brightest wins, the earlier on a tie
 
 describe("art.draw", () => {
   test("submits two optional image children with their own prompts and keeps the brighter image", async () => {
-    const { run, ctx } = draw({ a: bought("e-dark"), b: bought("e-light") });
-    const out = await run;
-    expect(ctx.submitted).toEqual([
-      {
-        callKey: "a",
-        type: "images.generate",
-        params: { prompt: "大海（候选 a）", size: "1024x1024", quality: "low" },
-        required: false,
-      },
-      {
-        callKey: "b",
-        type: "images.generate",
-        params: { prompt: "大海（候选 b）", size: "1024x1024", quality: "low" },
-        required: false,
-      },
+    const run = await draw({ a: bought("e-dark"), b: bought("e-light") });
+    // 只看行为：两个可选的生图子任务、各自的提示词；尺寸与质量是可调的请求参数，不在这里锁。
+    expect(
+      run.submitted.map(({ callKey, type, required, params }) => ({ callKey, type, required, prompt: params.prompt })),
+    ).toEqual([
+      { callKey: "a", type: "images.generate", required: false, prompt: "大海（候选 a）" },
+      { callKey: "b", type: "images.generate", required: false, prompt: "大海（候选 b）" },
     ]);
-    expect(ctx.steps).toEqual(["pick"]);
-    expect(out.items).toHaveLength(1);
-    expect(out.items[0]?.attributes).toEqual({ title: "海", brightness: 600 });
-    expect(out.items[0]?.content).toEqual({ bytes: light, media_type: "image/png" });
+    expect(run.steps).toEqual(["pick"]);
+    expect(run.output.items).toHaveLength(1);
+    expect(run.output.items[0]?.attributes).toEqual({ title: "海", brightness: 600 });
+    expect(run.output.items[0]?.content).toEqual({ bytes: light, media_type: "image/png" });
   });
 
   test("one candidate failed: the other one becomes the picture", async () => {
-    const out = await draw({ a: failed("IMAGE_PROVIDER_REJECTED"), b: bought("e-dark") }).run;
-    expect(out.items[0]?.attributes).toEqual({ title: "海", brightness: 60 });
+    const run = await draw({ a: failed("IMAGE_PROVIDER_REJECTED"), b: bought("e-dark") });
+    expect(run.output.items[0]?.attributes).toEqual({ title: "海", brightness: 60 });
   });
 
   test("no candidate: EXAMPLE_ART_NOT_DRAWN with both codes", async () => {
-    await expect(draw({ a: failed("IMAGE_PROVIDER_REJECTED"), b: failed("IMAGE_CORRUPT") }).run).rejects.toMatchObject({
+    await expect(draw({ a: failed("IMAGE_PROVIDER_REJECTED"), b: failed("IMAGE_CORRUPT") })).rejects.toMatchObject({
       code: "EXAMPLE_ART_NOT_DRAWN",
       detail: "a IMAGE_PROVIDER_REJECTED；b IMAGE_CORRUPT",
     });
   });
 
   test("no candidate after unknown spending or the breaker: IMAGE_PURCHASE_HALTED", async () => {
-    await expect(draw({ a: failed("COST_UNKNOWN"), b: failed("IMAGE_PURCHASE_HALTED") }).run).rejects.toMatchObject({
+    await expect(draw({ a: failed("COST_UNKNOWN"), b: failed("IMAGE_PURCHASE_HALTED") })).rejects.toMatchObject({
       code: "IMAGE_PURCHASE_HALTED",
       detail: "a COST_UNKNOWN；b IMAGE_PURCHASE_HALTED",
     });
@@ -86,22 +82,18 @@ describe("art.draw", () => {
 });
 
 describe("art.pick", () => {
-  test("makes the picture from the evidence alone", async () => {
-    if (artPick.kind !== "PRODUCTION" || artPick.execution !== "LEAF") throw new Error("leaf expected");
-    const params = artPick.params.parse({ title: "暗海", evidence: "e-dark" });
-    const out = await artPick.execute(createFakeContext({ params, evidence }), params);
-    expect(out.items[0]).toEqual({
-      attributes: { title: "暗海", brightness: 60 },
-      content: { bytes: dark, media_type: "image/png" },
-    });
+  test("makes the picture from the evidence alone, submitting nothing", async () => {
+    const run = await runProduction(exampleGame, "art.pick", { title: "暗海", evidence: "e-dark" }, { evidence });
+    expect(run.submitted).toEqual([]);
+    expect(run.output.items).toEqual([
+      { attributes: { title: "暗海", brightness: 60 }, content: { bytes: dark, media_type: "image/png" } },
+    ]);
   });
 
   test("evidence that is gone ends it with EVIDENCE_EXPIRED", async () => {
-    if (artPick.kind !== "PRODUCTION" || artPick.execution !== "LEAF") throw new Error("leaf expected");
-    const params = artPick.params.parse({ title: "无", evidence: "e-gone" });
-    await expect(artPick.execute(createFakeContext({ params, evidence }), params)).rejects.toMatchObject({
-      code: "EVIDENCE_EXPIRED",
-    });
+    await expect(
+      runProduction(exampleGame, "art.pick", { title: "无", evidence: "e-gone" }, { evidence }),
+    ).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });
   });
 });
 
