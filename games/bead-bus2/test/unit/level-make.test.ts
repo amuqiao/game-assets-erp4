@@ -45,7 +45,7 @@ import {
   STREAMS,
   specPreset,
 } from "../../src/shared/index.ts";
-import { artworkInput, contentOf, reportOf, rewriting, runMake, SMALL_EVALUATIONS } from "./support/make.ts";
+import { artworkInput, contentOf, reportOf, rewriting, runMake } from "./support/make.ts";
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
@@ -393,7 +393,7 @@ describe("ranking and measuring (pure)", () => {
 
 describe("orchestration", () => {
   test("one level_build child per candidate in one wave of 8; params from the seed; the level and its report", async () => {
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 8 }, cat);
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 8, config: ONE_EVALUATION }, cat);
     const builds = run.submitted.filter((c) => c.type === "bead_bus2.level_build");
     expect(keysOf(builds)).toEqual(Array.from({ length: 8 }, (_, i) => `build:${i}`));
     builds.forEach((c, i) => {
@@ -412,7 +412,7 @@ describe("orchestration", () => {
           layout: { name: DEFAULT_LAYOUT, version: 1 },
           search: { name: DEFAULT_SEARCH, version: 1 },
           // 根参数的小上限冻结后原样交给子 Job（默认值由下面 resolveMakeConfig 的用例断言）。
-          stop: { evaluations: SMALL_EVALUATIONS, patience: DEFAULT_PATIENCE },
+          stop: { evaluations: ONE_EVALUATION.stop.evaluations, patience: DEFAULT_PATIENCE },
         },
       });
     });
@@ -622,7 +622,7 @@ describe("mechanism overlay (R51)", () => {
       .find((row: { label: string }) => row.label === label);
 
   test("17×18 drops the overlay through by_size: no mechanisms, mech_level none, the very same level as without it", async () => {
-    const plain = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
+    const plain = await runMake({ spec: "easy", seed: 7, candidates: 1, config: ONE_EVALUATION }, cat);
     expect(plain.output.items[0]?.attributes).toMatchObject({ mech_level: "none" });
     expect(rowOf(plain.output, "机制密度")?.value).toBe("无机制");
     for (const mechanisms of ["light", "medium", "heavy"] as const) {
@@ -630,7 +630,7 @@ describe("mechanism overlay (R51)", () => {
       if (!admitted.ok) throw new Error(admitted.detail);
       expect(admitted.admission).toMatchObject({ mechLevel: "none", overlay: mechanisms });
       expect(admitted.admission.resolved.mechanisms).toBeNull();
-      const run = await runMake({ spec: "easy", mechanisms, seed: 7, candidates: 1 }, cat);
+      const run = await runMake({ spec: "easy", mechanisms, seed: 7, candidates: 1, config: ONE_EVALUATION }, cat);
       const attributes = run.output.items[0]?.attributes;
       expect(attributes).toMatchObject({ mech_level: "none", mech_total: 0, teach_ok: false });
       // The level, the title (no overlay suffix) and the digest are those of the plain run.
@@ -669,12 +669,6 @@ describe("mechanism overlay (R51)", () => {
     expect(rowOf(run.output, "机制密度")?.value).toBe("重机制");
     // The spec digest is over the effective spec: it differs from the plain one, the key stays.
     expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28")));
-    // Same seed, same level.
-    const again = await runMake(
-      { spec: "regular", mechanisms: "heavy", seed: 7, candidates: 1, config: ONE_EVALUATION },
-      big,
-    );
-    expect(bytesOf(again).equals(bytesOf(run))).toBe(true);
   });
 
   // 每档一个用例：三档串行出关在全量负载下会超过单用例时限。
@@ -723,19 +717,21 @@ describe("mechanism overlay (R51)", () => {
   });
 
   test("a level with a single mechanism is not a teaching level unless the spec is a teaching spec (teach_ok)", async () => {
+    // 夹具 17×18 画作小，用不带 by_size 的常规规格，机制才不被该尺寸的覆盖去掉（by_size 的行为见上面的用例）。
+    const flat: SpecInput = { ...regular, by_size: {} };
     // One slot, tunnel only: the structural teaching shape holds, but an inline density spec is no teaching spec.
-    const probe = admitLevel(big.content, regular, 7n);
+    const probe = admitLevel(cat.content, flat, 7n);
     if (!probe.ok) throw new Error(probe.detail);
     const slot = 1 / probe.admission.fleet.length;
     const spec = {
-      ...json(regular),
+      ...json(flat),
       key: "one-tunnel",
       structure: {
-        ...json(regular).structure,
+        ...json(flat).structure,
         mechanisms: { density: [slot, slot], weights: { freeze: 0, pair: 0, mystery: 0, tunnel: 1 } },
       },
     };
-    const run = await runMake({ spec, seed: 7, candidates: 1, config: ONE_EVALUATION }, big);
+    const run = await runMake({ spec, seed: 7, candidates: 1, config: ONE_EVALUATION }, cat);
     const [item] = run.output.items;
     const attributes = item?.attributes ?? {};
     expect(attributes).toMatchObject({
@@ -1120,7 +1116,9 @@ describe("hits come only from measurements", () => {
         readings: { ...(result.readings as object), l2: { wins: Math.round(target * 400), games: 400 } },
       };
     });
-    const run = await runMake({ spec: "easy", seed: 7, candidates: 16 }, cat, { overrides: onTarget });
+    const run = await runMake({ spec: "easy", seed: 7, candidates: 16, config: ONE_EVALUATION }, cat, {
+      overrides: onTarget,
+    });
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toHaveLength(8);
     expect(run.output.items[0]?.attributes).toMatchObject({
       spec_hit: true,

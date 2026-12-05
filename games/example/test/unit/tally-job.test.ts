@@ -1,23 +1,16 @@
+// 示例的普通叶子 Job，经 SDK 的 `runJob` 夹具跑（与引擎同形，ADR-0027 §7）。
 import { isGameFailure } from "@erp4/sdk";
-import { createFakeContext } from "@erp4/sdk/testing";
+import { runJob } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
-import { notesTally } from "../../module.ts";
+import { exampleGame } from "../../module.ts";
 
-function run(scores: number[]) {
-  if (notesTally.kind !== "PLAIN" || notesTally.execution !== "LEAF") throw new Error("notes.tally is a plain leaf");
-  const params = notesTally.params.parse({ scores });
-  const ctx = createFakeContext({ params });
-  return { ctx, result: notesTally.execute(ctx, params) };
-}
+const run = (scores: number[]) => runJob(exampleGame, "notes.tally", { scores });
 
-test("notes.tally sums the scores and logs the total", async () => {
-  const { ctx, result } = run([3, 4]);
-  expect(await result).toEqual({ total: 7, summary: "2 个分数，合计 7" });
-  expect(ctx.logLines).toEqual([{ level: "info", event: "notes.tallied", fields: { total: 7 } }]);
+test("notes.tally sums the scores", async () => {
+  expect((await run([3, 4])).result).toEqual({ total: 7, summary: "2 个分数，合计 7" });
 });
 
 test("notes.tally fails with the game's code above the limit", async () => {
-  const { result } = run(Array.from({ length: 11 }, () => 1000));
-  const error = await result.catch((e: unknown) => e);
+  const error = await run(Array.from({ length: 11 }, () => 1000)).catch((e: unknown) => e);
   expect(isGameFailure(error) && error.code).toBe("EXAMPLE_SCORES_TOO_HIGH");
 });

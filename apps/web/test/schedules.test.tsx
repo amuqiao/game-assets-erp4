@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { auditRecords } from "./audit-fixtures.ts";
 import { CARD_LAB_PRODUCTS, CARD_LADDER } from "./item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job, PRESETS } from "./job-fixtures.ts";
@@ -15,6 +15,10 @@ let calls: { id: string; action: string; client: string | null }[];
 let deleted: string[];
 let auditQueries: URLSearchParams[];
 let replaced: { validateOnly: boolean; body: Record<string, unknown> }[];
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   listQueries = [];
@@ -148,7 +152,7 @@ test("actions follow `actions`: pause, trigger once, delete confirmed returns to
   await waitFor(() => expect(router.state.location.search).toEqual({}));
 });
 
-test("修改 opens 新建生产's form with the schedule's rule and parameters; saving replaces it (S6) and reopens its drawer", async () => {
+test("修改 opens 新建生产's form with the schedule's rule and parameters as saved", async () => {
   const router = renderApp(`/games/card-lab/schedules?open=%22schedule%3A${DAILY.id}%22`);
   const detail = await drawer();
   fireEvent.click(await detail.findByRole("button", { name: /修改/ }));
@@ -162,8 +166,17 @@ test("修改 opens 新建生产's form with the schedule's rule and parameters; 
   expect((screen.getByLabelText("时间") as HTMLInputElement).value).toBe("09:00");
   expect(screen.getByLabelText("时区").closest(".ant-select")?.textContent).toContain("Asia/Shanghai");
   expect((screen.getByLabelText("库存阈值") as HTMLInputElement).value).toBe("20");
+});
+
+// 与上一例分开：直接从修改表单的地址进，避免一个用例里连渲染两个页面（单例 1 秒的软预算，ADR-0037 §6）。
+test("saving a 修改 replaces the schedule (S6) once and reopens its drawer", async () => {
+  // 表单的服务端检查有 400 毫秒的防抖：用假时钟越过它，不按真实时间等待。
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const router = renderApp(`/games/card-lab/production/new?schedule=%22${DAILY.id}%22`);
+  expect(await screen.findByRole("heading", { name: "修改定时生产" })).toBeDefined();
   // Checked with S6's validate_only, then saved once.
-  await waitFor(() => expect(replaced.filter((r) => r.validateOnly)).not.toHaveLength(0), { timeout: 2000 });
+  await act(() => vi.advanceTimersByTimeAsync(450));
+  await waitFor(() => expect(replaced.filter((r) => r.validateOnly)).not.toHaveLength(0));
   fireEvent.click(await screen.findByRole("button", { name: "保存修改" }));
   await waitFor(() => expect(replaced.filter((r) => !r.validateOnly)).toHaveLength(1));
   expect(replaced.at(-1)?.body).toEqual({

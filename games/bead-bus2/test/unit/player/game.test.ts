@@ -323,8 +323,10 @@ describe("presentation timeline", () => {
     expect(sawBoost).toBe(true);
   });
 
-  test("every tick: beads are conserved, seats never overfill, departed cars are full, what is tappable is canDispatch", () => {
-    for (const [i, lv] of solvableLevels(6).entries()) {
+  // 每个随机关一个用例：逐拍的不变量检查是长循环，六关放进一个用例会超过单例 1 秒的软预算（ADR-0037 §6）。
+  test.each(solvableLevels(6).map((lv, i) => [i, lv] as const))(
+    "every tick: beads are conserved, seats never overfill, departed cars are full, what is tappable is canDispatch (level %i)",
+    (i, lv) => {
       const game = new Game(asTest(lv));
       const total = lv.artwork.rows.join("").replaceAll(".", "").length;
       const choose = randomLegal(100 + i);
@@ -367,8 +369,8 @@ describe("presentation timeline", () => {
         }
         if (s.pickMode) expect(s.freeDocks().length).toBeGreaterThanOrEqual(1); // D2-87
       }
-    }
-  });
+    },
+  );
 
   test("a restart starts a fresh attempt with the fixed tools and reports level_restarted then level_started", () => {
     const lv = asTest(solvableLevels(1)[0] as Level);

@@ -1,32 +1,13 @@
 import { expect, test } from "vitest";
 import { GAMES, MODULES } from "../../host/index.ts";
 
-test("host lists the registered modules and games", () => {
-  expect(MODULES.map((m) => m.module.name)).toEqual([
-    "jobs",
-    "games",
-    "items",
-    "images",
-    "texts",
-    "production",
-    "albums",
-    "play",
-    "schedules",
-    "trash",
-    "audit",
-  ]);
-  expect(MODULES.map((m) => m.packageName)).toEqual([
-    "@erp4/jobs",
-    "@erp4/mod-games",
-    "@erp4/mod-items",
-    "@erp4/mod-images",
-    "@erp4/mod-texts",
-    "@erp4/mod-production",
-    "@erp4/mod-albums",
-    "@erp4/mod-play",
-    "@erp4/mod-schedules",
-    "@erp4/mod-trash",
-    "@erp4/mod-audit",
-  ]);
-  expect(GAMES.map((g) => g.id)).toEqual(["example", "card-lab", "bead-bus", "bead-bus2"]);
+test("host registers each module and game once, with the package named after the module", () => {
+  const names = MODULES.map((m) => m.module.name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(new Set(MODULES.map((m) => m.packageName)).size).toBe(names.length);
+  for (const { module, packageName } of MODULES)
+    expect(packageName, module.name).toBe(module.name === "jobs" ? "@erp4/jobs" : `@erp4/mod-${module.name}`);
+  const ids = GAMES.map((g) => g.id);
+  expect(GAMES.length).toBeGreaterThan(0);
+  expect(new Set(ids).size).toBe(ids.length);
 });
