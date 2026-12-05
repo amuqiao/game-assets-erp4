@@ -10,22 +10,9 @@ import type { ArtSize } from "../sizes.ts";
 import { closeLines } from "./close-lines.ts";
 import { recolorComponents } from "./recolor-components.ts";
 import { splitLarge } from "./split-large.ts";
+import type { ProcessStrategy } from "./strategy.ts";
 
-/** 一个策略对一张网格的结果：新网格、改了几格、一句说明（进报告）。 */
-export interface ProcessOutcome {
-  readonly grid: Grid;
-  readonly changed: number;
-  readonly note: string;
-}
-
-export interface ProcessStrategy {
-  readonly key: string;
-  readonly version: number;
-  readonly title: string;
-  /** 是否用随机数（用的话方案按种子出多个变体）。 */
-  readonly variable: boolean;
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64): ProcessOutcome;
-}
+export type { ProcessOutcome, ProcessStrategy } from "./strategy.ts";
 
 export const PROCESS_STRATEGIES = registry<ProcessStrategy>("process strategy", [
   closeLines,

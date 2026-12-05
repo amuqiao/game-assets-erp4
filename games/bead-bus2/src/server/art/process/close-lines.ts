@@ -8,8 +8,8 @@
 //   时只接两块加起来小的那条（线），不接背景——接了背景就把线切断了。
 // 都在原网格上判，一次完成；一格有两种颜色可补时取调色板序号小的。确定，没有变体。
 import type { Grid } from "../image.ts";
-import type { ProcessStrategy } from "./index.ts";
 import { labelRegions, paint, paletteIndex } from "./regions.ts";
+import type { ProcessStrategy } from "./strategy.ts";
 
 export const closeLines: ProcessStrategy = {
   key: "close_lines",

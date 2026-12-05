@@ -123,6 +123,12 @@
 - 时区：服务端以 `new Intl.DateTimeFormat("en", { timeZone })` 能否构造校验；Node 的 `Intl.supportedValuesOf("timeZone")` 不含 `UTC`、`Asia/Kolkata`，只用于前端下拉（另补 `UTC`，ADR-0017 §2）。
 - 自研登记（交付说明用）：定时扫描与判定表；差异整形（约 15 行）；回收站归并分页、同批排序与保存点；审计导出流；全平台锁序规则。
 
+### MCP 依赖（用户 2026-12-06「按建议」，ADR-0027 §8）
+
+| 依赖 | 版本 / 许可 / 发布日期 | 位置 | 实现与实验 | 结论 |
+| --- | --- | --- | --- | --- |
+| @modelcontextprotocol/sdk | 1.32.2，MIT，2026-10-23；Node ≥ 18；zod 为 `^3.25 \|\| ^4.0`（与仓库 zod 4.6.7 同一份） | 只在 `apps/cli`（`src/mcp.ts` 与 `main.ts` 的 stdio 接线） | 读 1.32.2 源码：① 低层 `Server.setRequestHandler` 只按 `CallToolResultSchema` 校验结果形状，`inputSchema` / `outputSchema` 可以原样透传 JSON Schema；高层 `McpServer.registerTool` 只收 zod，且把未知工具等一切失败转成 `isError`，与规范「未知工具是协议错误」不一致，所以用低层；② `StdioServerTransport` 不监听标准输入结束，命令自己在 `end` / `close` / SIGINT / SIGTERM 时关闭服务器；③ 测试用 SDK 自带的 `InMemoryTransport` 连 `Client` | 采用，锁精确版本。传递依赖 61 个（express、hono、ajv、jose 等，服务端传输与鉴权用，stdio 不加载），只装在 CLI，api 与 worker 不受影响。放弃自写 JSON-RPC（初始化协商、版本、取消、分页都要跟规范走）；main 分支 2.0.0-alpha 改为 Apache-2.0 且未发布正式版，不用 |
+
 ### 可读性依赖（用户 2026-12-04 采纳 RS-16 方案 B）
 
 | 依赖 | 版本 / 许可 / 发布日期 | 位置 | 实现与实验 | 结论 |

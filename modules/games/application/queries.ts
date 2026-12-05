@@ -22,7 +22,7 @@ import {
 } from "./projection.ts";
 import type { ErrorCodeView, PresetView } from "./views.ts";
 
-function pageOfAll<T>(all: readonly T[], query: PageQuery): Page<T> {
+export function pageOfAll<T>(all: readonly T[], query: PageQuery): Page<T> {
   const offset = pageOffset(query);
   return pageResult(all.slice(offset, offset + query.page_size), all.length, query);
 }

@@ -1,6 +1,6 @@
 # ADR-0040：接口清单与页面映射
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-06 加 G10、G11 游戏工具（用户「按建议」，ADR-0027 §8，里程碑 M9）
 - 日期：2026-11-28
 
 ## 背景
@@ -78,15 +78,17 @@
 | `BATCH_LIMIT_EXCEEDED` | 400 | 批量超上限 |
 | `NOT_FOUND` | 404 | 路径上的对象不存在 |
 | `GAME_NOT_FOUND` | 404 | 游戏不存在或已下线 |
+| `TOOL_NOT_FOUND` | 404 | 工具不存在或已移除（`games` 模块，G11） |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | 同键异参 |
 | `PRECONDITION_FAILED` | 412 | `If-Match` 不符 |
 | `PAYLOAD_TOO_LARGE` | 413 | 上传超上限 |
 | `VALIDATION_FAILED` | 422 | 参数合法但业务不成立；带 `errors[]` |
 | `PRECONDITION_REQUIRED` | 428 | 缺 `If-Match` |
 | `INTERNAL_ERROR` | 500 | 不暴露内部信息 |
+| `TOOL_FAILED`、`TOOL_OUTPUT_INVALID` | 500 | 工具对合法入参抛错、结果不合出参 schema（`games` 模块，G11）：是工具代码的程序错误，作为 `INTERNAL_ERROR` 的例外带 `detail`（错误名与消息、字段路径），先例是 Job 失败码 `JOB_EXECUTION_ERROR`；堆栈只进日志 |
 
 - 下文各接口的「错误码」列不再重复 `INVALID_REQUEST`、`NOT_FOUND`、`GAME_NOT_FOUND`、`INTERNAL_ERROR`。
-- 模块码带模块前缀（`JOB_`、`ITEM_`、`GRADE_`、`IMAGE_`、`TEXT_`、`ALBUM_`、`ALLOCATION_`、`SCHEDULE_`、`PLAY_`、`TRASH_`、`AUDIT_`、`DEV_`），游戏码带 `<游戏>_`；一个 code 只有一个 HTTP 状态。
+- 模块码带模块前缀（`TOOL_`（`games` 模块）、`JOB_`、`ITEM_`、`GRADE_`、`IMAGE_`、`TEXT_`、`ALBUM_`、`ALLOCATION_`、`SCHEDULE_`、`PLAY_`、`TRASH_`、`AUDIT_`、`DEV_`），游戏码带 `<游戏>_`；一个 code 只有一个 HTTP 状态。
 - 同一 code 同时用作 `actions.*.reason_code` 与执行失败时的 problem `code`（ADR-0010）。
 - Job 失败码（错误注册表 `status` 为空）：`JOB_BASIS_CHANGED`、`JOB_LOST`、`JOB_TIMEOUT`、`JOB_RESULT_INVALID`（结果不合类型的 schema，不可重试，`detail` 为字段路径，M7）、`JOB_EXECUTION_ERROR`（Job 代码的程序错误，不可重试，`detail` 为错误名与消息，M7）、`JOB_CHILD_FAILED`、`JOB_CHILD_MISMATCH`、`JOB_BATCH_ENTRY_FAILED`、`JOB_INPUT_MISSING`、`PRODUCTION_OUTPUT_INVALID`（产出件数、媒体类型或内容校验不过，不可重试）、`COST_UNKNOWN`、`ITEM_EXPORT_TOO_LARGE`、`ALBUM_EXPORT_REJECTED`、`ALBUM_CHANGED`（导出执行时册修订号已非受理时冻结的值；不可重试，重新导出）、`ALBUM_EXPORT_TOO_LARGE`（读字节前按 `size_bytes` 判 512 MB，含直接来源件；不可重试）、`ALLOCATION_RESULT_INVALID`（算子输出不合格：漏目标格、多出非目标格或不存在的格、件不在候选、格或件重复、按应用后整册状态重复；不可重试）、`ALLOCATION_TOO_LARGE`（「选择器数 × 每选择器限量 T」超过上限 5000，不静默截断；不可重试）等（后三者 agent 裁决，M3）；分配执行时册已不是草稿 `ALBUM_PUBLISHED`、已删除 `ALBUM_DELETED`（同一 code 兼作 Job 失败码，不可重试）；导出时原件缺失 `ITEM_CONTENT_MISSING`（不可重试）；Job 临时文件的文件名或 ZIP 条目路径不合格 `EXPORT_OUTPUT_INVALID`（不可重试，ADR-0014 §6）（以上 agent 裁决，M3 审查）；生图 `IMAGE_IN_FLIGHT`（上一次尝试的发送仍在途，可重试）、`IMAGE_CORRUPT`（收到的图不合格，不可重试）、`IMAGE_PURCHASE_HALTED`（同根已有花费不明，熔断，不可重试）（ADR-0019 §7）；续跑或 `readEvidence` 时所需证据已清理 `EVIDENCE_EXPIRED`（同一 code 兼作 Job 失败码，不可重试；证据缺失只用这一个码，ADR-0018 §2、§4）（以上 agent 裁决，M4）；生图 `IMAGE_LOST`（哈希已记、对象缺失，费用已确认，不可重试）、`IMAGE_SEND_DEFERRED`（worker 停机中拒绝新发送，可重试）（ADR-0019 §7，agent 裁决，M4 审查）；`IMAGE_PROVIDER_REJECTED`（供应商明确拒绝，无花费，可重试，agent 裁决，M4 2A）；文本生成 `TEXT_PROVIDER_REJECTED`、`TEXT_PROVIDER_UNAVAILABLE`、`TEXT_OUTPUT_INVALID`（均可重试，重试即重新请求；受理时 `TEXT_PROVIDER_NOT_SET`、`TEXT_MODEL_UNKNOWN`、`TEXT_PROVIDER_NOT_CONFIGURED`、`TEXT_PARAM_UNSUPPORTED` 为 422，ADR-0019 §10）；实际清单以各模块与游戏的 `errors` 声明为准，经 `GET /error-codes` 公布。
 
@@ -162,7 +164,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
-#### 2.1 games（注册数据，全部只读，8 个）
+#### 2.1 games（注册数据与游戏工具，全部只读，10 个）
 
 表示：
 
@@ -178,6 +180,8 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `Exporter` | `format`、`title`、`description`、`origin`（平台通用 ZIP 为 `origin = PLATFORM` 的一项） |
 | `Player` | `id`、`title`、`product_ids: string[]`、`uses: PlayerUse[]`、`entry`（相对试玩器构建根的 html 路径，入口地址 `/players/{game_id}/{entry}`，ADR-0029） |
 | `ErrorCode` | `code`、`status: int32 \| null`、`title`、`hint \| null`、`retryable: boolean`、`origin` |
+| `Tool` | `name`、`title`、`description`、`input_schema`、`output_schema`（JSON Schema 2020-12，顶层是对象、不含 `x-ref`；ADR-0027 §8） |
+| `ToolCall` / `ToolResult` | `{ input: object }` / `{ output: object }`：`input` 按工具的 `input_schema` 校验，`output` 合 `output_schema` |
 
 全部注册数据列表只接受 `page` / `page_size`，按声明顺序返回（§1.2）；停用过滤、按产品 / 用途 / 类型筛选、搜索都在前端本地做。
 
@@ -193,6 +197,8 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | G7 | GET | `/exporters` | 导出格式下拉 | — | `Page<Exporter>` | — | 归 `albums`；平台项（通用 ZIP）在前 | C-exports-02 | SERVER | M3 |
 | G8 | GET | `/players` | 试玩、预览 | — | `Page<Player>` | — | 归 `play`；前端按 `product_ids`、`uses` 本地筛 | C-play-01 | SERVER | M4 |
 | G9 | GET | `/error-codes` | 失败码说明（类型说明书、`erp4 explain`） | — | `Page<ErrorCode>` | — | 前端显示 problem 直接用 `title`；Job 详情用 `failure.hint`，不查本表 | C-games-01 | SERVER | M2 |
+| G10 | GET | `/tools` | CLI `erp4 api listTools`、`erp4 mcp` 发现工具 | — | `Page<Tool>` | — | 按声明顺序；工具的 schema 是列表里的数据，不进 OpenAPI，增删工具不改合同（ADR-0027 §8）；工作台不用 | C-games-05 | SERVER | M9 |
+| G11 | POST | `/tools/{tool_name}:call` | CLI `erp4 api callTool`、`erp4 mcp` 调用工具 | 头 `X-Client`；`ToolCall` | `200 ToolResult` | `TOOL_NOT_FOUND` 404、`VALIDATION_FAILED` 422（`errors[].pointer` 在 `/input` 下，同 J3 的 `/params`）、`TOOL_FAILED` 500、`TOOL_OUTPUT_INVALID` 500 | 只读 POST：同步计算，不写库、不审计、不要 `Idempotency-Key`；游戏的算法只在服务端（ADR-0027 §8） | C-games-05 | SERVER | M9 |
 
 #### 2.2 jobs（平台，10 个）
 
@@ -415,7 +421,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 | 模块 | games | jobs | items（含档位 5） | images | texts | albums | schedules | play（含网关 3） | trash | audit | system | dev | 合计 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 数量 | 8 | 10 | 15 | 4 | 2 | 16 | 9 | 6 | 3 | 4 | 3 | 1 | 81 |
+| 数量 | 10 | 10 | 15 | 4 | 2 | 16 | 9 | 6 | 3 | 4 | 3 | 1 | 83 |
 
 按 OpenAPI tag 计数：G6、G7 计在 games，路由由 `albums` 模块提供（§2.1）。
 
@@ -428,6 +434,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | M3 册与导出 | 19 | A1、A2、A3、A4、A6、A7、A8、A9、A10、A11、A12、A14、A16、A17、A18、A19、G6、G7、J12 |
 | M4 珠车（生图、试玩） | 11 | M1、M2、M3、M4、G8、P1、P2、P3、W1、W2、W3 |
 | M5 运营能力 | 30 | J7、J8、J9、I8、I9、I10、L1、L3、L4、L5、S1、S2、S3、S6、S7、S8、S9、S10、S11、T1、T2、T3、U1、U2、U3、U4、Y2、D1、X1、X2（X1、X2 为文本模型设置，ADR-0019 §12） |
+| M9 游戏工具 | 2 | G10、G11（ADR-0027 §8；M6–M8 未新增接口，编号接续 M8） |
 
 合计 5 + 16 + 19 + 11 + 30 = 81。
 
@@ -463,6 +470,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | 不设 | 用什么代替 |
 | --- | --- |
 | 注册数据单对象 GET（含 `/products/{id}`、`/job-types/{type}`、`/api/games/{id}`）与注册数据列表的筛选、搜索、排序参数 | 列表即全量（≤200），前端缓存并本地筛选、按 id 查找 |
+| 每个工具一个端点、工具单对象 GET（`/tools/{name}`）、`erp4 tool …` 命令 | G10 列表即全量；G11 一个调用端点；CLI 用 `erp4 api` 与 `erp4 mcp`（增删工具不改合同，ADR-0027 §8） |
 | `GET /preferences` | 内嵌在 `JobType.preferences.allowed`（`Preference[]`）；算子页「用于哪里」前端按 Job 类型反推 |
 | 游戏信息聚合（注册数量） | 各注册列表 `total` |
 | `/curves` | 曲线只服务自动分配，经分配结果体现（需求 §9） |
@@ -492,6 +500,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 | 模块 | 方法 |
 | --- | --- |
+| games | `tools/{tool_name}:call` |
 | jobs | `jobs/{id}:retry`、`jobs/{id}:cancel`、`jobs:batch-retry`、`jobs:batch-cancel` |
 | items | `items:search`、`items:count`、`items:batch-delete`、`items:export`、`items:import`、`items:clear`（dev）、`grade-ladders/{product_id}:preview` |
 | albums | `candidates:search`、`:set-slots`、`:publish`、`:withdraw`、`:copy`、`:set-cells`、`:allocate`、`:apply-plan`、`:export` |
@@ -499,7 +508,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | play | `play-shares/{id}:revoke` |
 | trash | `trash-entries:batch-restore`、`trash-entries:batch-purge` |
 
-只读 POST：`items:search`、`items:count`、`candidates:search`、`grade-ladders/{product_id}:preview`。
+只读 POST：`items:search`、`items:count`、`candidates:search`、`grade-ladders/{product_id}:preview`、`tools/{tool_name}:call`。
 
 接受 `validate_only` 查询参数的端点（穷举）：`POST /jobs`、`POST /schedules`、`PUT /schedules/{schedule_id}`、`POST /albums/{album_id}:set-slots`、`POST /albums/{album_id}:allocate`、`POST /albums/{album_id}:apply-plan`。
 

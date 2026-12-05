@@ -1,4 +1,4 @@
-// G1–G4 and G9 through Fastify with the platform plugins; the database and the catalog are fakes (ADR-0037 http layer).
+// G1–G4, G9, G10–G11 through Fastify with the platform plugins; the database and the catalog are fakes (ADR-0037 http layer).
 import { Writable } from "node:stream";
 import {
   createErrorRegistry,
@@ -38,6 +38,7 @@ beforeAll(async () => {
     database: { transaction: (work) => work({} as Tx) },
     registrations,
     catalog: { types: () => engineTypes },
+    logger,
   });
   for (const route of routes) app.route(route);
   await app.ready();
@@ -151,4 +152,72 @@ test("G9 lists platform codes and the game's own, never another game's", async (
   const served = await get("/api/games/stickers/error-codes");
   expect(served.statusCode).toBe(200);
   expect(served.json().items.map((c: { code: string }) => c.code)).toContain("INVALID_REQUEST");
+});
+
+const call = (game: string, tool: string, body: unknown) =>
+  app.inject({
+    method: "POST",
+    url: `/api/games/${game}/tools/${tool}:call`,
+    headers: { ...HOST, "x-client": "CLI" },
+    payload: body as Record<string, unknown>,
+  });
+
+test("G10 lists the tools in declaration order with their JSON Schemas", async () => {
+  const response = await get("/api/games/stickers/tools");
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  expect(body.items.map((t: { name: string }) => t.name)).toEqual(["sum", "broken", "liar"]);
+  expect(body.items[0]).toMatchObject({
+    title: "求和",
+    description: "把一组数加起来",
+    input_schema: { type: "object", additionalProperties: false, required: ["values"] },
+    output_schema: { type: "object", properties: { total: { type: "number" } } },
+  });
+  expect((await get("/api/games/other/tools")).json()).toMatchObject({ items: [], total: 0 });
+  expect((await get("/api/games/nope/tools")).json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("G11 runs the tool and returns its output", async () => {
+  const response = await call("stickers", "sum", { input: { values: [1, 2, 3.5] } });
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ output: { total: 6.5 } });
+});
+
+test("G11: an input that misses the tool's schema is VALIDATION_FAILED with pointers under /input", async () => {
+  const response = await call("stickers", "sum", { input: { values: [], extra: 1 } });
+  expect(response.statusCode).toBe(422);
+  const problem = response.json();
+  expect(problem.code).toBe("VALIDATION_FAILED");
+  expect(problem.errors.map((e: { pointer: string; code: string }) => [e.pointer, e.code])).toEqual(
+    expect.arrayContaining([
+      ["/input/values", "TOO_SHORT"],
+      ["/input/extra", "UNKNOWN_FIELD"],
+    ]),
+  );
+});
+
+test("G11: a removed or unknown tool is 404 TOOL_NOT_FOUND, an unknown game GAME_NOT_FOUND", async () => {
+  const response = await call("stickers", "gone", { input: {} });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toMatchObject({ code: "TOOL_NOT_FOUND", title: "工具不存在或已移除" });
+  expect((await call("nope", "sum", { input: {} })).json()).toMatchObject({ code: "GAME_NOT_FOUND" });
+});
+
+test("G11 is a write-method request: without X-Client it is refused", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/games/stickers/tools/sum:call",
+    headers: HOST,
+    payload: { input: { values: [1] } },
+  });
+  expect(response.statusCode).toBe(400);
+});
+
+test("G11: a tool that throws is TOOL_FAILED, a wrong output TOOL_OUTPUT_INVALID, both naming what went wrong", async () => {
+  const thrown = await call("stickers", "broken", { input: {} });
+  expect(thrown.statusCode).toBe(500);
+  expect(thrown.json()).toMatchObject({ code: "TOOL_FAILED", detail: "RangeError: no way" });
+  const wrong = await call("stickers", "liar", { input: {} });
+  expect(wrong.statusCode).toBe(500);
+  expect(wrong.json()).toMatchObject({ code: "TOOL_OUTPUT_INVALID", detail: "count" });
 });

@@ -2,7 +2,8 @@
 // admission / milestone columns) and the whitelists of §5. The ADR stays the single place they are written.
 import { readFileSync } from "node:fs";
 
-export const MILESTONES = ["M1", "M2", "M3", "M4", "M5"] as const;
+// M6–M8 delivered no endpoints; M9 is the game tools (G10–G11, ADR-0027 §8).
+export const MILESTONES = ["M1", "M2", "M3", "M4", "M5", "M9"] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
 /** ADR-0041 §3 criteria codes, plus STATE for reading and writing the resource itself. */

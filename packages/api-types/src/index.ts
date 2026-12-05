@@ -327,6 +327,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工具（游戏声明的纯计算，含入参与出参的 JSON Schema） */
+        get: operations["listTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/tools/{tool_name}:call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 调用工具（同步计算，不存任何东西） */
+        post: operations["callTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/image-evidence": {
         parameters: {
             query?: never;
@@ -1193,6 +1227,12 @@ export interface components {
         AuditSettings: {
             retention_days: number | null;
         };
+        /** @description input 按工具的 input_schema 校验 */
+        ToolCall: {
+            input: {
+                [key: string]: unknown;
+            };
+        };
         ImageSettingsUpdate: {
             provider: components["schemas"]["ImageProvider"];
             default_model: string;
@@ -1868,7 +1908,7 @@ export interface components {
         JobKind: "PRODUCTION" | "BATCH" | "COMPOSITE" | "OBJECT_ACTION" | "PLAIN";
         /** @enum {string} */
         JobExecution: "LEAF" | "ORCHESTRATED";
-        /** @description JSON Schema 2020-12；件、档位、证据引用带 x-ref { kind, product? } */
+        /** @description JSON Schema 2020-12；Job 参数与结果里的件、档位、证据引用带 x-ref { kind, product? }（工具的 schema 不含引用） */
         JsonSchema: {
             [key: string]: unknown;
         };
@@ -1912,6 +1952,28 @@ export interface components {
             hint: string | null;
             retryable: boolean;
             origin: components["schemas"]["Origin"];
+        };
+        ToolPage: {
+            items: components["schemas"]["Tool"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        Tool: {
+            name: string;
+            title: string;
+            description: string;
+            input_schema: components["schemas"]["JsonSchema"];
+            output_schema: components["schemas"]["JsonSchema"];
+        };
+        /** @description output 合工具的 output_schema */
+        ToolResult: {
+            output: {
+                [key: string]: unknown;
+            };
         };
         EvidencePage: {
             items: components["schemas"]["Evidence"][];
@@ -3858,6 +3920,124 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTools: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    callTool: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                tool_name: string;
+            };
+            cookie?: never;
+        };
+        /** @description input 按工具的 input_schema 校验 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolCall"];
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolResult"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

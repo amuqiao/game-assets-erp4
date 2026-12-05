@@ -1,5 +1,6 @@
 // 子命令的公共类型：Io 抽象、错误类型、命令描述（ADR-0038 §3）。
 import type { ParseArgsOptionsConfig } from "node:util";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
 export interface Io {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -17,6 +18,8 @@ export interface Io {
   readonly sleep: (ms: number) => Promise<void>;
   /** 当前时间（毫秒）。 */
   readonly now: () => number;
+  /** `erp4 mcp`：把 MCP 服务器接到标准输入输出，标准输入关闭后返回；测试注入内存传输。 */
+  readonly serveMcp: (server: Server) => Promise<void>;
 }
 
 /** 退出码 2：用法错误或被拒绝。 */

@@ -67,7 +67,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | `audit`（`modules/audit`） | 操作记录接口（U1–U4）、保留期设置 `audit.settings` 与清理 Job | `jobs`；读写记录只经平台端口与查询函数 |
 
 - **操作记录分两处**：所有模块的写用例都要调写入端口，所以 `audit.records` 的表、端口与查询留在底座 `packages/platform`；保留期清理是 Job 类型，而底座不能依赖 `@erp4/jobs`，所以接口、设置与清理 Job 放在 `modules/audit`（ADR-0012 §1）。
-- **注册**：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与两段装配、装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。
+- **注册**：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与两段装配、装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。游戏声明里可带**工具**（同步纯函数，对齐 MCP 工具规范）：`games` 模块经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`；增删工具只动游戏里一个文件和 `TOOLS` 一行，合同与 CLI 不变，见 [ADR-0027](docs/adr/0027-game-sdk.md) §8。
 - **平台注册表（装配前建、冻结后可调用）**：`references.holders`（汇总全部引用检查器）、回收站种类表（`trash` 读）、配置检查器汇总（Y2）、引擎扫描器四项，在 `assembleHost` 内先建、经 `ctx.platform` 交给模块，第二段装配结束后与 `engine.freeze` 同处冻结；冻结前调用直接抛错，所以 `build` 只能持有、不能调用。这是「模块之间禁止延迟取服务」的唯一例外（ADR-0013 §2）。
 - `schedules.scan` 由 host 经引擎 `register({ scanners })` 交给 `jobs` 的每分钟定时，不构成 `jobs` → `schedules` 的包依赖。
 

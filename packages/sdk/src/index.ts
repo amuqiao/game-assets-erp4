@@ -109,3 +109,12 @@ export {
   reportProblems,
 } from "./report.ts";
 export { type JsonSchema, jsonSchemaOf } from "./schema.ts";
+export {
+  type AnyToolDeclaration,
+  defineTool,
+  invokeTool,
+  TOOL_EXTERNAL_NAME_MAX,
+  type ToolDeclaration,
+  type ToolInvocation,
+  toolExternalName,
+} from "./tools.ts";

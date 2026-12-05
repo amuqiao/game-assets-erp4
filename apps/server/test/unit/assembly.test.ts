@@ -3,6 +3,7 @@ import {
   type AnyJobDeclaration,
   choice,
   curveAllocator,
+  defineTool,
   type GameDeclaration,
   itemRef,
   type PresetDeclaration,
@@ -673,6 +674,58 @@ describe("Job schemas are strict (ADR-0027 §7)", () => {
       }),
     }));
     expect(() => collect(input([game]))).not.toThrow();
+  });
+});
+
+describe("tools (ADR-0027 §8)", () => {
+  const tool = (patch: Record<string, unknown> = {}) => ({
+    ...defineTool({
+      name: "count_beads",
+      title: "数珠子",
+      description: "数一行里有几颗珠子",
+      input: z.strictObject({ row: z.string() }),
+      output: z.strictObject({ beads: z.int() }),
+      run: ({ row }) => ({ beads: row.length }),
+      examples: [{ row: "ab" }],
+    }),
+    ...patch,
+  });
+  const withTools = (...tools: ReturnType<typeof tool>[]): GameDeclaration =>
+    ({ ...validGame(), tools }) as GameDeclaration;
+
+  test("a well-formed tool passes", () => {
+    expect(() => collect(input([withTools(tool())]))).not.toThrow();
+  });
+
+  test("names, words, strictness, field names, references and the external name length are checked together", () => {
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withTools(
+              tool(),
+              tool(),
+              tool({ name: "Bad-Name", title: "", description: " " }),
+              tool({
+                name: "loose",
+                input: z.object({ row: z.string() }),
+                output: z.strictObject({ beadCount: z.int(), item: itemRef("card") }),
+              }),
+              tool({ name: `x${"_y".repeat(25)}` }),
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab: duplicate tool name "count_beads"',
+      'game card-lab tool "Bad-Name": name must be snake_case',
+      'game card-lab tool "Bad-Name": has no title',
+      'game card-lab tool "Bad-Name": has no description',
+      'game card-lab tool "loose": input object at (root) is not strict: write it with z.strictObject (ADR-0027 §7)',
+      'game card-lab tool "loose": output must not reference items, grades or evidence (x-ref)',
+      'game card-lab tool "loose": output field "beadCount" must be snake_case',
+      `game card-lab tool "x${"_y".repeat(25)}": external name "card-lab_x${"_y".repeat(25)}" is longer than 50 characters`,
+    ]);
   });
 });
 

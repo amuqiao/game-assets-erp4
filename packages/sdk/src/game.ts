@@ -12,6 +12,7 @@ import type {
   ScheduleDeclaration,
 } from "./operators.ts";
 import type { ProductDeclaration } from "./products.ts";
+import type { AnyToolDeclaration } from "./tools.ts";
 
 export type AnyJobDeclaration = JobDeclaration<z.ZodObject, z.ZodType>;
 
@@ -30,6 +31,8 @@ export interface GameDeclaration {
   readonly players?: readonly PlayerDeclaration[];
   readonly errors?: readonly GameErrorDeclaration[];
   readonly schedules?: readonly ScheduleDeclaration[];
+  /** 工具（ADR-0027 §8）：按声明顺序对外；一个工具一个文件，`src/server/tools/index.ts` 导出 `TOOLS`。 */
+  readonly tools?: readonly AnyToolDeclaration[];
 }
 
 export function defineGame(declaration: GameDeclaration): GameDeclaration {

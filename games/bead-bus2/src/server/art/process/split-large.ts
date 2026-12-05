@@ -9,8 +9,8 @@
 import type { SplitMix64 } from "../../../shared/random.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
-import type { ProcessStrategy } from "./index.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
+import type { ProcessStrategy } from "./strategy.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */

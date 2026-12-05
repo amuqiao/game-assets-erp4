@@ -7,8 +7,8 @@
 import type { SplitMix64 } from "../../../shared/random.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
-import type { ProcessStrategy } from "./index.ts";
 import { labelRegions, neighbours, paint, paletteIndex, pickColor, usedColors } from "./regions.ts";
+import type { ProcessStrategy } from "./strategy.ts";
 
 export const RECOLOR = {
   /** 碎块占全部珠子的下限。 */

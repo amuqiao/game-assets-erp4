@@ -1,6 +1,6 @@
 # @erp4/mod-games
 
-游戏注册数据的只读投影与启动时的产品同步（细节层）。规则与理由以 [ADR-0011](../../docs/adr/0011-words-and-registry-data.md)（注册数据是普通资源）、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md) §1–2 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.1 为准。
+游戏注册数据的只读投影、游戏工具的列出与调用、启动时的产品同步（细节层）。规则与理由以 [ADR-0011](../../docs/adr/0011-words-and-registry-data.md)（注册数据是普通资源）、[ADR-0012](../../docs/adr/0012-module-map.md)、[ADR-0023](../../docs/adr/0023-products-attributes-grades.md) §1–2 与 [ADR-0040](../../docs/adr/0040-api-inventory.md) §2.1 为准。
 
 ## 入口
 
@@ -19,6 +19,8 @@
 | G3 | `GET /api/games/{game_id}/job-types` | 本游戏的类型按声明顺序，再列平台模块的类型；队列、重试、超时、错误码、参数与结果 schema 取引擎实际运行的类型（host 装配后由 `jobs` 服务给出），产品、来源、偏好取游戏声明；参数 schema 是 zod 生成的 JSON Schema 2020-12，引用带 `x-ref`，可用 `x-parameter-role: TUNING` 声明调参字段（[ADR-0033](../../docs/adr/0033-forms.md)） |
 | G4 | `GET /api/games/{game_id}/presets` | 游戏声明的预设，按声明顺序；`fill` 缺省为 `[]` |
 | G9 | `GET /api/games/{game_id}/error-codes` | 平台、模块与本游戏的错误码，按登记顺序；本游戏前缀的 `origin = GAME`，其余 `PLATFORM`；别的游戏的码不列 |
+| G10 | `GET /api/games/{game_id}/tools` | 游戏声明的工具，按声明顺序；`input_schema` / `output_schema` 在装配后由 zod 生成一次（ADR-0027 §8） |
+| G11 | `POST /api/games/{game_id}/tools/{tool_name}:call` | 同步执行工具（SDK `invokeTool`：入参解析 → `run` → 出参解析），不开事务、不写库、不审计；入参不合 422 `VALIDATION_FAILED`（指针在 `/input` 下），未知工具 404 `TOOL_NOT_FOUND`，工具抛错 500 `TOOL_FAILED`、结果不合 500 `TOOL_OUTPUT_INVALID`（带 `detail`，错误进日志）；每次调用记 `games.tool_called`（耗时、结果，不记入参出参） |
 
 列表只接受 `page` / `page_size`，不接受筛选、搜索与排序（ADR-0040 §1.2）；未知游戏 404 `GAME_NOT_FOUND`。产件与批量类型的参数含平台保留参数 `preference` / `target_grade`，`result_schema` 是平台固定外壳（`items[]` / `entries[]`），都由 `production` 模块把游戏声明转成引擎类型时给出（`modules/production/contract/shapes.ts`），本模块原样投影。
 
@@ -39,5 +41,5 @@ api 与 worker 启动时各跑一次（`source = STARTUP`，独立事务）：�
 ## 测试
 
 - `test/unit`：同步计划、投影（JSON Schema 与 `x-ref`、平台 / 游戏类型的合并）。
-- `test/http`：G1–G3 的分页、顺序、停用产品、未知游戏、拒绝排序参数（伪造数据库与类型目录）。
+- `test/http`：G1–G3 的分页、顺序、停用产品、未知游戏、拒绝排序参数（伪造数据库与类型目录）；G10–G11 的列出、调用、三种失败与 `X-Client`。
 - `test/integration`：同步在 PostgreSQL 上的登记、刷新、停用、恢复、首次登记时间不变、并发串行。

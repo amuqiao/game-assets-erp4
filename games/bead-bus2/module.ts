@@ -46,6 +46,7 @@ import {
   validateLevelContent,
   WORD_MAX,
 } from "./src/server/index.ts";
+import { TOOLS } from "./src/server/tools/index.ts";
 import {
   DIFFICULTY_MODELS,
   DOCKS,
@@ -822,4 +823,5 @@ export const beadBus2Game = defineGame({
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
   errors: BEAD_BUS2_ERRORS,
+  tools: TOOLS,
 });

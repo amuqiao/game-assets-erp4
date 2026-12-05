@@ -1,6 +1,6 @@
 # ADR-0038：本机运行、入口命令、CLI 与种子
 
-- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-1「入口与运行」改写（三层入口与边界、`run.sh` 就绪与退出码、CLI 收口、唯一命令索引）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-1「入口与运行」改写（三层入口与边界、`run.sh` 就绪与退出码、CLI 收口、唯一命令索引）；2026-12-06 加 `erp4 mcp`、游戏算法优先写成工具（用户「按建议」，ADR-0027 §8）
 - 日期：2026-11-28
 
 ## 背景
@@ -20,7 +20,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | `pnpm erp4 <命令>`（CLI，`apps/cli`） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令 | 起停进程、跑测试 |
 
 - 一个动作只有一个入口；新增命令先判归哪层，再写进命令索引（§5）。
-- 游戏专属工具（性能对比、调研脚本）写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用；平台入口不登记游戏特例。
+- 游戏的「量一下、算一下」优先声明成**工具**（ADR-0027 §8）：经 `erp4 api callTool` 与 `erp4 mcp` 直接调用，不另写离线脚本。要读写文件、跑很久或组合多步的游戏专属脚本（性能对比、调研重放）仍写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用；平台入口不登记游戏特例。
 - **退出码**（三层一致）：`0` 完成；`1` 步骤或检查失败（含 Job 以失败结束、等待超时）；`2` 用法错误或被拒绝（未知命令或参数、缺必填项、二次确认不符）。用户可见的提示用中文。
 
 ### 2. 本机运行（`./run.sh`）
@@ -70,13 +70,14 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | `erp4 api <operationId> [--param 名=值]... [--body <JSON 文本 \| @文件 \| ->] [--json]` | 按合同调任意接口；参数按合同校验（路径、查询、头；头参数名大小写不敏感，`--param If-Match=…` 与合同的 `if-match` 等同）；`--body` 作请求体，先解析为 JSON（解析失败以 `2` 退出）；`-` 读标准输入，标准输入是终端时以 `2` 退出；`Content-Type` 取合同里该操作 `requestBody.content` 声明的媒体类型（如 `application/merge-patch+json`），声明了多个时以 `2` 退出；合同声明了必填请求体而没给、或没声明请求体却给了，都以 `2` 退出 |
 | `erp4 job wait <游戏> <job_id> [--timeout <秒>] [--json]` | 轮询 J4 的 `state` 直到终态（取合同的终态集合 `SUCCEEDED`、`FAILED`、`CANCELED`，代码里引用合同类型，不手写字符串）；`SUCCEEDED` 退出 `0`，其余与超时（默认 600 秒）退出 `1`；人读输出写状态、耗时、产出与失败原因 |
 | `erp4 image generate <游戏> --prompt <文本 \| @文件> --size <尺寸> --out <目录> [--quality …] [--background …] [--count 1–4] [--timeout <秒>] [--json]` | 提交平台的「自定义生图」`images.custom`（ADR-0019 §1），等到终态，按根 Job 列出证据并把每张原图下载到 `--out`（`<job_id>-<序号>.<扩展名>`，按购买先后编号）；失败时也下载已买到的图。是「提交 → 等待 → 取回」的组合流程，不是某个接口的薄包装：原图是二进制，`erp4 api` 按文本输出会写坏。成功退出 `0`，Job 失败、取消、超时退出 `1`；参数在服务端按合同校验。只做 CLI，工作台不另做页面（用户 2026-12-05） |
+| `erp4 mcp` | stdio MCP 服务器（官方 `@modelcontextprotocol/sdk` 低层 `Server`，ADR-0004）：把各游戏声明的工具交给 agent。只经 HTTP：每次 `tools/list` 现取 G1 + G10，`tools/call` 转发 G11，所以增删工具不改 CLI；工具名 `<游戏 id>_<工具名>`，映射与错误规则见 ADR-0027 §8。标准输出只写协议消息，日志写标准错误；标准输入关闭（或 SIGINT / SIGTERM）时退出 `0`；api 不可达时该次请求返回 MCP 错误 `-32603`，进程不退出。工具注册在 api 启动时冻结：增删工具后 `./run.sh up`，客户端重新连接（多数客户端只在连接时列出一次）。仓库根的 `.mcp.json` 登记 `pnpm --silent erp4 mcp` |
 | `erp4 status [--since <ISO 时间>] [--json]` | 读 Y1，逐项打印就绪（§2.1 的唯一实现）；全部 `UP`（局域网试玩网关可为 `DISABLED`）且满足 `--since` 的心跳条件时退出 `0`，否则 `1`；api 未响应也以 `1` 退出并写「api 未响应」，不打印堆栈 |
 | `erp4 dev seed [游戏]...` | 种子（§4） |
 | `erp4 dev clear-items --game <游戏> --product <产品> --confirm <产品>` | 原型期清空某产品的全部件（见下） |
 | `erp4 dev new-game <id>` | 游戏脚手架（见下） |
 | `erp4 help` / `-h` / `--help` | 中文帮助 |
 
-- 不另设 `jobs submit|get|retry|cancel`、`items …`、`albums …` 一类按资源的命令：这些都是 `erp4 api <operationId>` 的薄包装，合同一变就要跟着改；只为通用调用做不到的事加命令——等待（轮询到终态）、体检（就绪口径）、开发命令。
+- 不另设 `jobs submit|get|retry|cancel`、`items …`、`albums …`、`tool …` 一类按资源的命令：这些都是 `erp4 api <operationId>` 的薄包装，合同一变就要跟着改；只为通用调用做不到的事加命令——等待（轮询到终态）、体检（就绪口径）、开发命令。
 - `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空。缺 `--confirm` 时 CLI 直接以 `2` 退出，不发请求。D1 在离线导出 OpenAPI 时一律包含，运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
 - `new-game <id>` 改仓库文件（复制 `games/example` 并改名，ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。Job 类型改名：脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。一个游戏一个命名空间。
 - 输出默认人读，`--json` 机读（成功时只把结果 JSON 写到标准输出；失败的 problem 写到标准错误）。

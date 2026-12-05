@@ -4,22 +4,17 @@ import { beadCounts, deriveFleet, splitColor } from "../fleet.ts";
 import { Geometry } from "../rules/board.ts";
 import { ceilingDock } from "./ceiling.ts";
 import { colorDependencies, type DependencyEdge } from "./dependency.ts";
+import type { Grid } from "./grid.ts";
 import { occlusion } from "./occlusion.ts";
 import { type ColorLayers, staticPeel } from "./peel.ts";
 
 export * from "./ceiling.ts";
 export * from "./color-core.ts";
 export * from "./dependency.ts";
+export * from "./grid.ts";
 export * from "./occlusion.ts";
 export * from "./peel.ts";
 export * from "./picture.ts";
-
-/** 格网：行字符串，`.` 为空格。 */
-export interface Grid {
-  readonly width: number;
-  readonly height: number;
-  readonly rows: readonly string[];
-}
 
 export interface ColorFeature extends ColorLayers {
   readonly key: string;

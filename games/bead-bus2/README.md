@@ -33,6 +33,16 @@
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `bead_bus2.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
 
+## 工具
+
+平台工具机制见 ADR-0027 §8；一个工具一个文件，`src/server/tools/index.ts` 的 `TOOLS` 列出。
+
+| 工具 | 做什么 |
+| --- | --- |
+| `picture_readings` 画面读数 | 任意网格（行字符串，边长 ≤ 52）的画面读数：可选色、窄口率、遮挡、最大块、孤珠、每行颜色数（B2-0006 §8.1）；`seat_cap` 取尺寸的 smax |
+
+调用：`pnpm erp4 api callTool --param game_id=bead-bus2 --param tool_name=picture_readings --body '{"input":{"rows":[...],"seat_cap":45}}'`；agent 经 `erp4 mcp`，名为 `bead-bus2_picture_readings`。
+
 ## 状态
 
 v2 的 P1 主线已实现（共享核心、画作管线、出关编排与接通，见 `docs/README.md`「v2 改动清单」）；P2 机制、P3 导出与基准未做。规格区间、阶梯阈值与 Smax 待对比报告与试玩校准。

@@ -1,7 +1,17 @@
 // A small frozen registry and the engine types a host would build from it, for the module's tests.
 import { defineJob as defineEngineJob } from "@erp4/jobs";
 import { createErrorRegistry, type FrozenRegistry, PLATFORM_ERRORS } from "@erp4/platform";
-import { defineGame, defineJob, definePreference, defineProduct, type GameDeclaration, itemRef, z } from "@erp4/sdk";
+import {
+  defineGame,
+  defineJob,
+  definePreference,
+  defineProduct,
+  defineTool,
+  type GameDeclaration,
+  itemRef,
+  z,
+} from "@erp4/sdk";
+import { GAMES_ERRORS } from "../../contract/errors.ts";
 
 export const sticker = defineProduct({
   id: "sticker",
@@ -73,6 +83,37 @@ export const stickers: GameDeclaration = defineGame({
   preferences: [
     definePreference({ id: "neat", title: "整齐", description: "最整齐的", rank: (c) => c.map((x) => x.index) }),
   ],
+  tools: [
+    defineTool({
+      name: "sum",
+      title: "求和",
+      description: "把一组数加起来",
+      input: z.strictObject({ values: z.array(z.number()).min(1) }),
+      output: z.strictObject({ total: z.number() }),
+      run: ({ values }) => ({ total: values.reduce((a, b) => a + b, 0) }),
+      examples: [{ values: [1, 2] }],
+    }),
+    defineTool({
+      name: "broken",
+      title: "坏工具",
+      description: "对任何入参都抛错",
+      input: z.strictObject({}),
+      output: z.strictObject({ never: z.number() }),
+      run: () => {
+        throw new RangeError("no way");
+      },
+      examples: [{}],
+    }),
+    defineTool({
+      name: "liar",
+      title: "说谎的工具",
+      description: "返回不合出参 schema 的结果",
+      input: z.strictObject({}),
+      output: z.strictObject({ count: z.int() }),
+      run: () => ({ count: 1.5 }),
+      examples: [{}],
+    }),
+  ],
 });
 
 export const other: GameDeclaration = defineGame({
@@ -84,7 +125,11 @@ export const other: GameDeclaration = defineGame({
 });
 
 export function registryOf(games: readonly GameDeclaration[]): FrozenRegistry {
-  return { games, game: (id) => games.find((g) => g.id === id), errors: createErrorRegistry([...PLATFORM_ERRORS]) };
+  return {
+    games,
+    game: (id) => games.find((g) => g.id === id),
+    errors: createErrorRegistry([...PLATFORM_ERRORS, ...GAMES_ERRORS]),
+  };
 }
 
 /** What the engine runs for this registry: the two game types plus one platform module type. */

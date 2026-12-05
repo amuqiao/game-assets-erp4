@@ -1,6 +1,6 @@
 # ADR-0027：游戏 SDK 与声明
 
-- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）；2026-12-06 加 §8「工具」（用户「按建议」：游戏声明同步纯函数工具，HTTP、CLI、MCP 通用调用，一键插拔）
 - 日期：2026-11-28
 
 ## 背景
@@ -40,6 +40,7 @@ export default defineGame({
   allocators: [curveAllocator(levelCurve)],                 // ADR-0026：曲线是参数，不单独登记
   exporters: [levels(levelCurve)], players: [levelPlayer, levelPreview, artworkViewer],  // ADR-0029
   errors: [ARTWORK_SIZE_MISMATCH, …], schedules: [],
+  tools: TOOLS,                               // §8：同步纯函数工具
 });
 ```
 
@@ -132,11 +133,84 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 - bead-bus2 的单元测试改用 `runJob`，删除 `support/make.ts` 中与之重复的部分（子 Job 执行、任务函数映射）与 `support/attributes.ts`；已有的同种子一致性用例并入接入测试后删除重复。
 - 名字区别于 bead-bus2 已有的「出关组件合格测试」（`conformance.test.ts`，B2-0014 §1.1）。
 
+### 8. 工具
+
+**诉求**（用户 2026-12-06）：平台像 Job 一样给出通用合同，各游戏声明自己的工具（如珠车 2 的各把尺子），游戏代码、HTTP（CLI、工作台）、agent（MCP）都能调用；「每次需要的时候，就不用单独写离线工具，反而可以直接写工具，直接调用，不用的工具也可以随时移除，方便卸载」；要求一键插拔，删掉工具不能连带改 CLI 与 MCP。
+
+**工具是什么**：一个同步纯函数加一份说明，字段对齐 MCP 工具规范（name / title / description / inputSchema / outputSchema）：
+
+```ts
+export const pictureReadingsTool = defineTool({
+  name: "picture_readings",            // snake_case，游戏内唯一
+  title: "画面读数",                    // 给人看的中文名
+  description: "……",                   // 给人和 agent 看：算什么、入参含义、读数怎么解读
+  input: z.strictObject({ rows: Rows, seat_cap: z.int().min(8).max(64) }),   // 宽高由行推出
+  output: z.strictObject({ choice: z.number(), occluded_share: z.number(), /* … */ }),
+  run: ({ rows, seat_cap }) => toReadings(pictureReadings(gridOf(rows), seat_cap)),   // 驼峰 → snake_case 显式映射
+  examples: [{ rows: ["..jjoo", "jjjooo", "uuqquu"], seat_cap: 15 }],
+});
+```
+
+- **只收纯值、不解析引用**（用户「按建议」）：入参与出参都是纯 JSON 数据，工具不碰数据库、对象存储与网络，不认识件、证据等 id；`input` / `output` 里不得出现 `x-ref`。「引用 → 内容」由调用方做：游戏代码手里本来就有数据；CLI 与 agent 先用已有读接口取出内容再调工具。以后若「按 id 量」成为高频，再由平台在调用端点统一解析引用（入参 schema 标明引用，平台读出后交给工具，工具不变）——触发条件登记在 roadmap 待议，不预留。
+- **同步、不留记录**：`run(input) => output` 在 api 进程内即时执行，不入队、不写库、不审计；耗时长、要留记录、要读写平台数据的事仍用 Job，Job 里可以直接调用同一个算法函数。工具不得用 `Math.random`、`Date.now`，同入参同出参（同 ADR-0028）；需要随机的写成入参里的种子。
+- **工具只是一层声明**：算法写在游戏的 `src/shared` / `src/server`，工具文件只把它包成合同。游戏自己的代码调用算法函数，**不调用工具声明**。
+- **入参写全前置条件、设上限**：算法会抛错的输入（行不等宽、未知键、没有珠子……）都写进 `input` 的校验，调用方的错误得 422 而不是 500；工具在 api 进程里同步执行、没有超时，所以入参必须有尺寸上限，上限内最坏耗时实测在约 1 秒内并写在工具文件里（画面读数：边长 ≤ 52、座位数 ≥ 8，最坏约 1 s）。超过的写成 Job。
+- **示例写在声明里**：`examples` 至少一个入参，`describeToolContract(game)` 逐个执行；用例跟着工具走，删工具不改测试。
+
+**一键插拔**：
+
+| 位置 | 做法 | 删除一个工具时 |
+| --- | --- | --- |
+| 游戏 | 一个工具一个文件 `src/server/tools/<name>.ts`（含 `examples`）；`src/server/tools/index.ts` 导出有序数组 `TOOLS`；`module.ts` 写 `tools: TOOLS` | 删工具文件（与它的 `test/unit/tools/<工具>.test.ts`，有的话）、删 `TOOLS` 里一行；算法代码与 `tool-contract.test.ts` 不动 |
+| 依赖规则 | `src/server/tools/` 只能被本游戏的 `module.ts`、`tools/` 自身与 `test/` 引用（dependency-cruiser `game-tools-leaf`）；几个工具共用的入参 schema 放在 `tools/` 之外 | 规则保证删除不会让管线、Job、报告编译失败 |
+| HTTP | 只有两个通用端点：列出 G10 `GET /tools`、调用 G11 `POST /tools/{tool_name}:call`（ADR-0040 §2.1）；工具的 schema 是列表里的数据，不进 OpenAPI 的 paths 与 components | OpenAPI、`@erp4/api-types` 不变；调用已删工具得 404 `TOOL_NOT_FOUND` |
+| CLI | 不设逐工具命令：`erp4 api listTools` / `erp4 api callTool`（ADR-0038 §3） | 不变 |
+| MCP | `erp4 mcp`（stdio）每次 `tools/list` 都经 G1 + G10 现取清单，`tools/call` 转发 G11（ADR-0038 §3） | 不变。注册表在 api 启动时冻结：增删工具后 `./run.sh up` 重启 api；多数 MCP 客户端只在连接时列出一次，重新连接后可见（调用已删工具得 `-32602`） |
+| 工作台 | 不做工具页面（无需求） | — |
+
+**装配校验**（§3 之外追加，一次报全）：`name` snake_case、游戏内唯一；`title`、`description` 非空；`input`、`output` 的字段名（含嵌套）snake_case，顶层是对象，每个对象节点 strict（同 §7 严格性）、能转成 JSON Schema（`input` 按 input 模式、`output` 按 output 模式）、不含 `x-ref`；对外名 `<游戏 id>_<工具名>` 不超过 50 个字符（MCP 客户端常见的工具名上限 64 减去 `mcp__erp4__` 前缀；游戏 id 是 kebab-case、工具名是 snake_case，所以对外名在第一个 `_` 处能无歧义地拆开）；每游戏工具数 ≤ 200（注册数据上限）。
+
+**调用语义**（G11，`games` 模块执行；工具是游戏注册数据的一部分）：
+
+1. 游戏不存在 404 `GAME_NOT_FOUND`，工具不存在 404 `TOOL_NOT_FOUND`。
+2. 请求体 `{ input }`（写请求，要 `X-Client`）；`input` 按工具的 `input` schema 解析（含 refine），不合 → 422 `VALIDATION_FAILED`，`errors[].pointer` 相对请求体（`/input/rows/3`），与 J3 校验 Job 参数（`/params/...`）同口径。
+3. 执行 `run`；抛错 → 500 `TOOL_FAILED`（`detail` 为错误名与消息，同 `JOB_EXECUTION_ERROR`：工具对合法入参抛错是程序错误；堆栈进 error 日志）。
+4. 结果按 `output` schema 解析，不合 → 500 `TOOL_OUTPUT_INVALID`（`detail` 为字段路径）；通过 → 200 `{ output }`。两个 500 码是 `INTERNAL_ERROR`「不暴露内部信息」的登记例外（ADR-0040 §1.4）。
+5. 每次调用写一条日志 `games.tool_called`（游戏、工具、耗时、结果；不记入参与出参）。不设超时：同步代码无法中途打断，靠入参上限控制最坏耗时；单用户本机，阻塞的代价是 api 暂时不响应，日志里的耗时可查（触发条件见 roadmap 待议「工具超时与隔离执行」）。
+6. 入参、出参的 JSON Schema 在装配后生成一次（注册表已冻结），G10 不逐次重算。
+
+**测试**：调用语义（入参解析 → `run` → 出参解析）只在 SDK 的 `invokeTool` 一处实现，G11 与测试共用。`@erp4/sdk/testing` 提供 `describeToolContract(game)`：对每个工具的每个 `examples` 入参经 `invokeTool` 执行，跑通、结果合 `output`、同入参再跑一次结果相同。游戏在 `test/unit/tool-contract.test.ts` 调用它（增删工具不改这个文件）；工具专属的行为测试（如与算法函数口径一致、入参错误指到具体行）写在 `test/unit/tools/<工具>.test.ts`，拔工具时连同删除；平台不写「检查某个游戏有工具测试」的特例。
+
+**MCP 映射**（`erp4 mcp`，官方 `@modelcontextprotocol/sdk` 低层 `Server` + stdio，ADR-0004）：
+
+| MCP | 来自 |
+| --- | --- |
+| `name` | `<游戏 id>_<工具名>`（`bead-bus2_picture_readings`） |
+| `title` | `<游戏标题>·<工具标题>` |
+| `description` | G10 原样 |
+| `annotations` | 固定 `readOnlyHint: true`、`idempotentHint: true`、`openWorldHint: false`（工具只算不存、确定、不访问外部） |
+| `inputSchema`、`outputSchema` | G10 的 `input_schema`、`output_schema` 原样透传（JSON Schema 2020-12，MCP 默认方言） |
+| 成功 | `structuredContent` = `output`，同时给一个 text 块放 `output` 的 JSON（MCP 规范的向后兼容要求） |
+| 422 / 500 problem | `isError: true` 的结果，text 为 problem 的 `title`、`detail` 与 `errors[]`（指针去掉 `/input` 前缀：模型给的 arguments 本身就是 input）——执行错误交给模型自行改正（MCP 规范：输入校验错误也属执行错误） |
+| 名字拆不开、404（游戏或工具不存在） | JSON-RPC 错误 `-32602`（MCP 规范：未知工具是协议错误） |
+| api 不可达 | JSON-RPC 错误 `-32603` |
+
+- 不声明 `listChanged`：每次 `tools/list` 都现取；客户端何时重新列出由客户端决定（见上表「MCP」行）。
+- 对外名长度上限 50 假定 MCP 服务器名是 `erp4`（Claude Code 显示为 `mcp__erp4__<名>`，常见上限 64）；改服务器名要同步改上限。
+- stdout 只写协议消息，日志一律写 stderr；stdin 关闭即退出。
+- 只暴露工具，不把其他接口包成 MCP 工具（agent 要别的能力用 `erp4 api`）。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |
 | --- | --- |
 | 动态加载游戏 | 单人内部工具收益小，装配与测试变复杂 |
+| 工具自己解析 id（入参写件 id，工具读库） | 工具不再纯：要事务、权限、IO，单元测试与游戏内直接调用都变重；「读平台数据」已有读接口与 Job，再实现一份会不一致（用户「按建议」） |
+| 每个工具一个 HTTP 端点 / 一个 CLI 命令 / 静态生成 MCP 工具 | 删一个工具要连带改 OpenAPI、api-types、CLI 与 MCP，做不到一键插拔；FastMCP `from_openapi` 一类在启动时按 OpenAPI 静态生成，同样要跟着重建 |
+| 工具做成 Job 类型 | 要入队、写库、轮询，量一下读数也要等；Job 适合耗时与留记录，工具是即时计算 |
+| 工具在 compute 线程池执行 | 线程池在 worker 进程、任务按文件路径加载（ADR-0015 §8），工具要多写一个任务文件；即时计算在 api 进程内执行即可，耗时长的改写成 Job |
+| MCP 端点做在 api 里（Streamable HTTP） | api 只监听本机且校验 `Host`、写请求要 `X-Client`（ADR-0039），再开一种传输要多一套会话与安全规则；CLI 的 stdio 服务器只经 HTTP，与「CLI 只经 HTTP」一致 |
+| MCP 用高层 `McpServer.registerTool` | 只收 zod schema，透传不了 G10 的 JSON Schema；而且把未知工具也转成 `isError`，与规范的协议错误不一致 |
 | 游戏直接用平台服务 | 游戏会碰到数据库，平台无法保证确定性与冻结 |
 | 每个游戏自写子 Job 夹具 | 每个游戏各维护一份与引擎的差异（任务映射、属性检查已出现第二份实现）；SDK 一份夹具加对照表与对照测试 |
 | 接入测试走 integration（真实引擎 + 数据库） | 每个用例秒级起步、要 Docker；可跑与确定性在进程内就能发现，真实引擎由 harness 覆盖 |
@@ -147,8 +221,10 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 
 - 新游戏 = 复制模板、写声明与算法，不改平台。
 - Job schema 的严格性由装配校验保证，不靠约定。
+- 游戏的算法可以声明成工具，经 HTTP、CLI、MCP 直接调用，不再为调研另写离线脚本；增删工具只动游戏里的一个文件和一行。
 - 游戏单元测试经一份 SDK 夹具接近引擎行为，差异有表可查、有对照测试；接入测试保证每个 Job 类型可跑、确定。
 
 ## 依据
 
+- MCP 规范 2025-11-25「Tools」（名字字符、`structuredContent` 与 text 并给、协议错误与执行错误之分）；`@modelcontextprotocol/sdk` 1.32.2 `src/server/mcp.ts`（高层 `registerTool` 的 zod 限制与错误转换）。
 - 需求基线 §5；ERP3 `packages/sdk/index.ts`、`docs/guides/new-game.md`、ADR-0020。

@@ -71,6 +71,8 @@ describe("assembleHost", () => {
       "module games GET /api/games/:game_id/job-types",
       "module games GET /api/games/:game_id/presets",
       "module games GET /api/games/:game_id/error-codes",
+      "module games GET /api/games/:game_id/tools",
+      "module games POST /api/games/:game_id/tools/:tool_name([^:/]+)::call",
       "module images GET /api/games/:game_id/image-evidence",
       "module images GET /api/games/:game_id/image-evidence/:evidence_id/content",
       "module images GET /api/games/:game_id/image-settings",

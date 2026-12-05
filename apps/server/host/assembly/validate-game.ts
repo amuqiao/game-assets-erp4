@@ -16,6 +16,8 @@ import {
   PLAYER_USES,
   productionParams,
   RESERVED_PARAM_KEYS,
+  TOOL_EXTERNAL_NAME_MAX,
+  toolExternalName,
   X_REF,
   z,
 } from "@erp4/sdk";
@@ -404,6 +406,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
     exporters: game.exporters ?? [],
     players: game.players ?? [],
     errors: game.errors ?? [],
+    tools: game.tools ?? [],
   };
   for (const [name, list] of Object.entries(lists))
     if (list.length > REGISTRY_MAX) problems.add(where, `declares more than ${REGISTRY_MAX} ${name}`);
@@ -415,6 +418,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   problems.duplicates(where, "exporter format", lists.exporters, (e) => e.format);
   problems.duplicates(where, "player id", lists.players, (p) => p.id);
   problems.duplicates(where, "schedule key", game.schedules ?? [], (s) => s.key);
+  problems.duplicates(where, "tool name", lists.tools, (t) => t.name);
 
   for (const error of lists.errors) {
     for (const problem of errorDefinitionProblems(error)) problems.add(where, problem);
@@ -426,4 +430,44 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   for (const job of game.jobs) checkJob(problems, game, job, context);
   checkPresets(problems, game);
   checkOperators(problems, game);
+  checkTools(problems, game);
+}
+
+/**
+ * 工具（ADR-0027 §8）：名字 snake_case、对外名不超长；有标题与说明；入参与出参是 strict 对象、能转成 JSON Schema、
+ * 字段名 snake_case、不含引用（工具只收纯值，不解析 id）。
+ */
+function checkTools(problems: Problems, game: GameDeclaration): void {
+  for (const tool of game.tools ?? []) {
+    const at = `game ${game.id} tool "${tool.name}"`;
+    if (!SNAKE.test(tool.name)) problems.add(at, "name must be snake_case");
+    const external = toolExternalName(game.id, tool.name);
+    if (external.length > TOOL_EXTERNAL_NAME_MAX)
+      problems.add(at, `external name "${external}" is longer than ${TOOL_EXTERNAL_NAME_MAX} characters`);
+    if (!isNonEmptyText(tool.title)) problems.add(at, "has no title");
+    if (!isNonEmptyText(tool.description)) problems.add(at, "has no description");
+    for (const [what, schema, io] of [
+      ["input", tool.input, "input"],
+      ["output", tool.output, "output"],
+    ] as const) {
+      const json = checkSchema(problems, at, game, what, schema, io);
+      if (json === undefined) continue;
+      if (json.type !== "object") problems.add(at, `${what} must be an object`);
+      if (refsIn(json).length > 0) problems.add(at, `${what} must not reference items, grades or evidence (x-ref)`);
+      for (const name of propertyNames(json))
+        if (!SNAKE.test(name)) problems.add(at, `${what} field "${name}" must be snake_case`);
+    }
+  }
+}
+
+/** Every property name declared anywhere in a JSON Schema (`properties` keys, nested included). */
+function propertyNames(schema: unknown, found = new Set<string>()): Set<string> {
+  if (Array.isArray(schema)) for (const entry of schema) propertyNames(entry, found);
+  else if (typeof schema === "object" && schema !== null)
+    for (const [key, value] of Object.entries(schema)) {
+      if (key === "properties" && typeof value === "object" && value !== null)
+        for (const name of Object.keys(value)) found.add(name);
+      propertyNames(value, found);
+    }
+  return found;
 }

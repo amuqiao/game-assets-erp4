@@ -65,13 +65,14 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--json]`：按合同调任意接口，参数与请求体按合同校验 |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
 | `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
+| `erp4 mcp` | `mcp`：stdio MCP 服务器，把各游戏声明的工具（G10）交给 agent，调用转发 G11；配置 `claude mcp add erp4 -- pnpm --silent erp4 mcp`（仓库已带 `.mcp.json`）；标准输入关闭时退出 0 |
 | `erp4 status` | `status [--since <ISO 时间>] [--json]`：就绪口径的唯一实现，全部就绪退出 0，否则（含 api 未响应）退出 1 |
 | `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |
 | `erp4 dev clear-items` | `dev clear-items --game 游戏 --product 产品 --confirm 产品`：清空某产品的全部件（有持有者整体拒绝） |
 | `erp4 dev new-game` | `dev new-game <id>`：复制 `games/example` 为新游戏并改名，打印接入步骤 |
 | `erp4 help` | 帮助（也可 `-h`、`--help`） |
 
-不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。
+不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。游戏工具也不设逐工具命令：列出 `erp4 api listTools --param game_id=<游戏>`，调用 `erp4 api callTool --param game_id=<游戏> --param tool_name=<工具> --body @入参.json`（请求体 `{ "input": {...} }`，ADR-0027 §8）。
 
 ## 5. 退出码（三层一致）
 

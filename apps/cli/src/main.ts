@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // erp4 CLI（ADR-0038 §3）：只经 HTTP 调 api。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
-// 接口，`erp4 job wait` 等 Job 到终态，`erp4 image generate` 按自定义提示词生图并取回原图，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
+// 接口，`erp4 mcp` 是把游戏工具交给 agent 的 stdio MCP 服务器，`erp4 job wait` 等 Job 到终态，`erp4 image generate` 按自定义提示词生图并取回原图，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
 // `X-Client: CLI`（ADR-0039）。默认人读输出，`--json` 机读。
 // 命令表 COMMANDS 同时用于分发、生成帮助与命令索引的一致性测试（ADR-0038 §5）；每个子命令自己声明选项表，
 // 用 node:util 的 parseArgs 解析。退出码：0 完成，1 步骤失败，2 用法错误。
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { apiCommand, humanize, openapiCommand } from "./api-command.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
 import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
+import { mcpCommand } from "./mcp.ts";
 import { statusCommand } from "./status.ts";
 
 export type { Io } from "./cli-types.ts";
@@ -34,6 +36,7 @@ export const COMMANDS: readonly Command[] = [
   apiCommand,
   jobWaitCommand,
   imageGenerateCommand,
+  mcpCommand,
   statusCommand,
   devSeedCommand,
   devClearItemsCommand,
@@ -132,6 +135,24 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   }
 }
 
+/**
+ * stdio 传输自己不监听标准输入结束：结束或关闭时关掉服务器，命令随之返回（ADR-0038 §3）。SDK 按需加载，
+ * 其他命令不依赖它已安装。
+ */
+async function serveMcp(server: Server): Promise<void> {
+  const closed = new Promise<void>((done) => {
+    server.onclose = done;
+  });
+  const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+  await server.connect(new StdioServerTransport());
+  const stop = () => void server.close();
+  process.stdin.once("end", stop);
+  process.stdin.once("close", stop);
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  await closed;
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
@@ -152,5 +173,6 @@ if (import.meta.main) {
     },
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     now: () => Date.now(),
+    serveMcp,
   });
 }

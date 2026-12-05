@@ -71,6 +71,9 @@ test("api-types exposes exactly the delivered paths, typed from the contract", (
     | "/api/games/{game_id}/audit-records/export"
     | "/api/games/{game_id}/audit-settings"
     | "/api/games/{game_id}/config-issues"
+    // M9.
+    | "/api/games/{game_id}/tools"
+    | "/api/games/{game_id}/tools/{tool_name}:call"
   >();
   expectTypeOf<components["schemas"]["AttributeType"]>().toEqualTypeOf<
     "STRING" | "INTEGER" | "DECIMAL" | "BOOLEAN" | "ENUM" | "LIST"

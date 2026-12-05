@@ -50,7 +50,7 @@ test("Y1 reports components with 200 even when one is down", async () => {
   expect(response.json()).toEqual(STATUS);
 });
 
-test("Y3 serves the OpenAPI 3.1 document with the M1–M5 paths", async () => {
+test("Y3 serves the OpenAPI 3.1 document with the M1–M5 and M9 paths", async () => {
   const response = await app.inject({ method: "GET", url: "/api/openapi.json", headers: HOST });
   expect(response.statusCode).toBe(200);
   const document = response.json();
@@ -115,6 +115,8 @@ test("Y3 serves the OpenAPI 3.1 document with the M1–M5 paths", async () => {
       "/api/games/{game_id}/schedules/{schedule_id}:resume",
       "/api/games/{game_id}/schedules/{schedule_id}:trigger",
       "/api/games/{game_id}/text-settings",
+      "/api/games/{game_id}/tools",
+      "/api/games/{game_id}/tools/{tool_name}:call",
       "/api/games/{game_id}/trash-entries",
       "/api/games/{game_id}/trash-entries:batch-purge",
       "/api/games/{game_id}/trash-entries:batch-restore",

@@ -25,16 +25,10 @@ describe("the generated document", () => {
     expect(checkOpenApi(document, context)).toEqual({ violations: [], devOperations: 1 });
   });
 
-  test("M1–M5 deliver exactly their 5 + 16 + 19 + 11 + 30 endpoints", () => {
+  test("M1–M5 and M9 deliver exactly their 5 + 16 + 19 + 11 + 30 + 2 endpoints", () => {
     const delivered = inventory.rows.filter((r) => r.milestone === CONTRACT_MILESTONE).map((r) => r.id);
-    expect(CONTRACT_MILESTONE).toBe("M5");
-    expect(delivered.sort()).toEqual(
-      [
-        ...["J7", "J8", "J9", "I8", "I9", "I10", "L1", "L3", "L4", "L5"],
-        ...["S1", "S2", "S3", "S6", "S7", "S8", "S9", "S10", "S11"],
-        ...["T1", "T2", "T3", "U1", "U2", "U3", "U4", "Y2", "D1", "X1", "X2"],
-      ].sort(),
-    );
+    expect(CONTRACT_MILESTONE).toBe("M9");
+    expect(delivered.sort()).toEqual(["G10", "G11"]);
     const operations = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`),
     );
@@ -43,11 +37,11 @@ describe("the generated document", () => {
 });
 
 describe("ADR-0040 as data", () => {
-  test("has the 81 endpoints of §2.12 with their milestones", () => {
+  test("has the 83 endpoints of §2.12 with their milestones", () => {
     const count = (m: string) => inventory.rows.filter((r) => r.milestone === m).length;
-    expect(inventory.rows).toHaveLength(81);
-    expect(["M1", "M2", "M3", "M4", "M5"].map(count)).toEqual([5, 16, 19, 11, 30]);
-    expect(new Set(inventory.rows.map((r) => r.id)).size).toBe(81);
+    expect(inventory.rows).toHaveLength(83);
+    expect(["M1", "M2", "M3", "M4", "M5", "M9"].map(count)).toEqual([5, 16, 19, 11, 30, 2]);
+    expect(new Set(inventory.rows.map((r) => r.id)).size).toBe(83);
   });
 });
 
@@ -198,7 +192,7 @@ describe("each rule fires on a broken sample", () => {
   test("inventory rows need a known capability, admission code and milestone", () => {
     const { doc, ctx } = sample();
     const broken = parseInventory(
-      "#### 2.1 games\n| G1 | GET | `/api/games` | x | — | `Page<Game>` | — | | C-nope-99 | MAGIC | M9 |\n" +
+      "#### 2.1 games\n| G1 | GET | `/api/games` | x | — | `Page<Game>` | — | | C-nope-99 | MAGIC | M42 |\n" +
         "#### 5.1 x\n接受 `validate_only` 查询参数的端点：\n#### 5.5 x\n- 无游戏前缀：`/api/games`\n- 单例路径：`/x`",
     );
     const found = checkOpenApi(doc as OpenApiDocument, { ...ctx, inventory: broken }).violations;
@@ -206,7 +200,7 @@ describe("each rule fires on a broken sample", () => {
       expect.arrayContaining([
         "inventory: G1 capability C-nope-99 is not in requirements §3",
         "inventory: G1 admission MAGIC is unknown",
-        "inventory: G1 milestone M9",
+        "inventory: G1 milestone M42",
       ]),
     );
   });

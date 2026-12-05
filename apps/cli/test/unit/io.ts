@@ -45,6 +45,10 @@ export function io(options: IoOptions = {}): TestIo {
       clock.now += ms;
     },
     now: () => clock.now,
+    serveMcp: async (server) => {
+      // 测试直接用内存传输连 `mcpServer`（mcp.test.ts）；经 `run` 起服务时立即关闭，命令照常返回。
+      await server.close();
+    },
   };
   return { value, out, err, clock, written };
 }

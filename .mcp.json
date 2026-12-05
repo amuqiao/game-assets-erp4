@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "erp4": {
+      "command": "pnpm",
+      "args": ["--silent", "erp4", "mcp"]
+    }
+  }
+}

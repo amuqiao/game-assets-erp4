@@ -22,9 +22,11 @@ export const JobExecution = JobExecutionSchema;
 export const ObjectKind = ObjectKindSchema;
 
 /** A JSON Schema 2020-12 document; item, grade and evidence references carry `x-ref { kind, product? }`. */
-export const JsonSchema = z
-  .record(z.string(), z.unknown())
-  .meta({ id: "JsonSchema", description: "JSON Schema 2020-12；件、档位、证据引用带 x-ref { kind, product? }" });
+export const JsonSchema = z.record(z.string(), z.unknown()).meta({
+  id: "JsonSchema",
+  description:
+    "JSON Schema 2020-12；Job 参数与结果里的件、档位、证据引用带 x-ref { kind, product? }（工具的 schema 不含引用）",
+});
 
 export const Game = z
   .strictObject({ id: z.string(), title: z.string(), error_prefix: z.string() })
@@ -85,6 +87,27 @@ export const ErrorCode = z
   })
   .meta({ id: "ErrorCode" });
 
+/** A game tool (ADR-0027 §8): pure computation, input and output as JSON Schema 2020-12 (no x-ref). */
+export const Tool = z
+  .strictObject({
+    name: z.string(),
+    title: z.string(),
+    description: z.string(),
+    input_schema: JsonSchema,
+    output_schema: JsonSchema,
+  })
+  .meta({ id: "Tool" });
+
+/** G11 request body: the tool's input, checked against its `input_schema` by the tool itself. */
+export const ToolCall = z
+  .strictObject({ input: z.record(z.string(), z.unknown()) })
+  .meta({ id: "ToolCall", description: "input 按工具的 input_schema 校验" });
+
+/** G11 response: the tool's output, checked against its `output_schema`. */
+export const ToolResult = z
+  .strictObject({ output: z.record(z.string(), z.unknown()) })
+  .meta({ id: "ToolResult", description: "output 合工具的 output_schema" });
+
 export type GameView = z.output<typeof Game>;
 export type AttributeView = z.output<typeof AttributeDeclaration>;
 export type ProductView = z.output<typeof Product>;
@@ -92,3 +115,5 @@ export type JobTypeView = z.output<typeof JobType>;
 export type JsonSchemaValue = z.output<typeof JsonSchema>;
 export type PresetView = z.output<typeof Preset>;
 export type ErrorCodeView = z.output<typeof ErrorCode>;
+export type ToolView = z.output<typeof Tool>;
+export type ToolResultView = z.output<typeof ToolResult>;

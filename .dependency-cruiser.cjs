@@ -100,6 +100,12 @@ module.exports = {
     rule("game-server-only-sdk", GAME_SERVER, { path: WS, pathNot: [GAME_OWN, SDK] }),
     rule("game-server-no-npm", GAME_SERVER, { dependencyTypes: ["npm"], pathNot: SDK }),
     rule("shared-pure", "^games/([^/]+)/src/shared/", { pathNot: "^games/$1/src/shared/" }),
+    // Tools (ADR-0027 §8) are leaves: only module.ts and tests use them, so removing one never breaks the game's code.
+    rule(
+      "game-tools-leaf",
+      { path: "^games/([^/]+)/", pathNot: ["^games/[^/]+/(module\\.ts$|src/server/tools/|test/)"] },
+      "^games/$1/src/server/tools/",
+    ),
     rule(
       "player-browser-only",
       { path: "^games/([^/]+)/player/", pathNot: "/player/vite\\.config\\.ts$" },
