@@ -1,15 +1,15 @@
 // 出关链路的黄金输出（B2-0014 §1.1、B2-0010 §3 版本规则）：只覆盖组件与骨架的计算输出，期望摘要按「组件名 → 版本」
 // （含骨架版本）为键存：改了输出而对应版本没加，摘要不符即失败；加了版本而没重录期望，键不存在也失败。
 // 覆盖：`harden()` 的分支矩阵（3 种排布 × 2 种加难选择 × 7 种变体 × 2 个种子，小夹具，在 shared 层注入加难上限）、
-// `preciseReadings`、`admitLevel` 的 N 与目标点、一次离线 `level_make`（17×18 小画作，取消入门覆盖按难档出关：9 个候选跨两波、命中不足走兜底、产出 3 件）。
-// 摘要 = 规范 JSON 的 sha256 前 16 位；投影只取计算输出，与报告措辞和合同字段名无关（报告另有快照）。
+// `preciseReadings`、一次离线 `level_make`（17×18 小画作，取消入门覆盖按难档出关：9 个候选跨两波、命中不足走兜底、产出 3 件）。
+// 摘要 = 规范 JSON 的 sha256 前 16 位；投影只取计算输出，与报告措辞和合同字段名无关（报告另有快照）。规格一律写成
+// 字面量、不读预设（预设是可调超参数，调了不该让摘要失效）；准入只断言不变量，见 unit `testset-admission`。
 // 期望值录自组件化重构前的代码（c0c3b14），重构全程不变；`level_make` 一条在 M6-2 改用小画作后按当前代码重录（原用 24×28 要 11 秒，超 unit 的 5 秒上限）。
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import type { InputItem } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
-import { admitLevel, canonicalJson, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
+import { canonicalJson, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
 import {
   Board,
   beadCounts,
@@ -27,10 +27,10 @@ import {
   type SpecInput,
   SplitMix64,
   STREAMS,
-  specPreset,
 } from "../../src/shared/index.ts";
 import { contentOf, reportOf, runMake } from "../unit/support/make.ts";
 import { presetGrid } from "../unit/support/presets.ts";
+import { admissiblePng } from "../unit/support/testset.ts";
 
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 16);
 
@@ -56,6 +56,27 @@ const SEEDS = [1n, 2n] as const;
 /** 小上限让矩阵快（默认值不改）。 */
 const BASE_LIMITS = { evaluations: 24, patience: 6 } as const;
 
+/**
+ * 矩阵用的规格写成字面量，不读 `specPreset`：预设是可调超参数，调了不该让摘要失效。档位区间属难度模型，随模型版本
+ * （版本键里的 `l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
+ */
+const TIER_SPECS: Readonly<Record<"regular" | "hard", SpecInput>> = {
+  regular: {
+    key: "regular",
+    title: "常规",
+    difficulty: { model: "l2", tier: "regular" },
+    structure: { seat_cap: 15, colors: null, blind_max: 1, dock_slack_min: 1, mechanisms: null },
+    by_size: {},
+  },
+  hard: {
+    key: "hard",
+    title: "难",
+    difficulty: { model: "l2", tier: "hard" },
+    structure: { seat_cap: 15, colors: null, blind_max: 1, dock_slack_min: 0, mechanisms: null },
+    by_size: {},
+  },
+};
+
 interface Variant {
   readonly tier: "regular" | "hard";
   readonly structure?: Partial<SpecInput["structure"]>;
@@ -74,8 +95,10 @@ const VARIANTS: Readonly<Record<string, Variant>> = {
 
 /** 一个矩阵格的加难输入（随重构的接口改写，摘要不变）。 */
 function hardenCase(layout: string, search: string, variant: Variant, seed: bigint) {
-  const preset = specPreset(variant.tier);
-  const spec: SpecInput = { ...preset, by_size: {}, structure: { ...preset.structure, ...variant.structure } };
+  const spec: SpecInput = {
+    ...TIER_SPECS[variant.tier],
+    structure: { ...TIER_SPECS[variant.tier].structure, ...variant.structure },
+  };
   const resolved = resolveSpec(spec, "s17x18");
   return {
     grid: GRID,
@@ -251,60 +274,9 @@ describe("preciseReadings() golden output", () => {
   );
 });
 
-const ADMIT_DIGESTS: Readonly<Record<string, string>> = {
-  "l2@1 | s17x18:colors:1": "6ab4029e4da837b7",
-  "l2@1 | s17x18:colors:2": "6ab4029e4da837b7",
-  "l2@1 | s17x18:colors:77": "6ab4029e4da837b7",
-  "l2@1 | s17x18:easy:1": "0952d49004a4e918",
-  "l2@1 | s17x18:easy:2": "0952d49004a4e918",
-  "l2@1 | s17x18:easy:77": "0952d49004a4e918",
-  "l2@1 | s17x18:hard:1": "0952d49004a4e918",
-  "l2@1 | s17x18:hard:2": "0952d49004a4e918",
-  "l2@1 | s17x18:hard:77": "0952d49004a4e918",
-  "l2@1 | s17x18:regular:1": "0952d49004a4e918",
-  "l2@1 | s17x18:regular:2": "0952d49004a4e918",
-  "l2@1 | s17x18:regular:77": "0952d49004a4e918",
-  "l2@1 | s24x28:colors:1": "885cb177ed2d56a2",
-  "l2@1 | s24x28:colors:2": "7855e911d1ab2fd6",
-  "l2@1 | s24x28:colors:77": "96966b086b951c27",
-  "l2@1 | s24x28:easy:1": "a8d049ca51361d56",
-  "l2@1 | s24x28:easy:2": "12c5af6b0ad39f9e",
-  "l2@1 | s24x28:easy:77": "12c5af6b0ad39f9e",
-  "l2@1 | s24x28:hard:1": "7c95ad79646642ea",
-  "l2@1 | s24x28:hard:2": "beb50c002d3d75a1",
-  "l2@1 | s24x28:hard:77": "7c95ad79646642ea",
-  "l2@1 | s24x28:regular:1": "885cb177ed2d56a2",
-  "l2@1 | s24x28:regular:2": "7855e911d1ab2fd6",
-  "l2@1 | s24x28:regular:77": "96966b086b951c27",
-  "l2@1 | s30x32:colors:1": "c93b498087ea5520",
-  "l2@1 | s30x32:colors:2": "9caec4eb76273dec",
-  "l2@1 | s30x32:colors:77": "22dd7039d988b878",
-  "l2@1 | s30x32:easy:1": "74a7baa3101fab87",
-  "l2@1 | s30x32:easy:2": "14c71e76190038ad",
-  "l2@1 | s30x32:easy:77": "14c71e76190038ad",
-  "l2@1 | s30x32:hard:1": "7e992584a898cb11",
-  "l2@1 | s30x32:hard:2": "aba3ded44ac52722",
-  "l2@1 | s30x32:hard:77": "7e992584a898cb11",
-  "l2@1 | s30x32:regular:1": "84efbb0620b20147",
-  "l2@1 | s30x32:regular:2": "fc7f70abb4b2e881",
-  "l2@1 | s30x32:regular:77": "d7d96a3e10875a4e",
-  "l2@1 | s38x52:colors:1": "0234f6a40b4025bb",
-  "l2@1 | s38x52:colors:2": "d79422d7f067d6a6",
-  "l2@1 | s38x52:colors:77": "4a02422cfc68d985",
-  "l2@1 | s38x52:easy:1": "14dff32d7851ce0c",
-  "l2@1 | s38x52:easy:2": "60efda36036b08ef",
-  "l2@1 | s38x52:easy:77": "60efda36036b08ef",
-  "l2@1 | s38x52:hard:1": "b398252fb537046a",
-  "l2@1 | s38x52:hard:2": "52249fbde530f65a",
-  "l2@1 | s38x52:hard:77": "b398252fb537046a",
-  "l2@1 | s38x52:regular:1": "c25fe13bbc9e25df",
-  "l2@1 | s38x52:regular:2": "43ef7493900aa6cb",
-  "l2@1 | s38x52:regular:77": "f269c3f1f173458d",
-};
-
-/** testset-v3 的冻结画作（PNG 原件）做成画作件输入。 */
+/** testset-v3 的冻结画作做成画作件输入（色数按当前预设区间放进来，见 `admissiblePng`）。 */
 function testsetArtwork(file: string): InputItem {
-  const content = new Uint8Array(readFileSync(new URL(`../fixtures/testset-v3/${file}`, import.meta.url)));
+  const content = admissiblePng(file);
   return {
     item_id: `testset-${file}`,
     product: "artwork",
@@ -314,39 +286,7 @@ function testsetArtwork(file: string): InputItem {
   };
 }
 
-const ARTWORKS = {
-  s17x18: "s17x18_红苹果.png",
-  s24x28: "s24x28_热气球.png",
-  s30x32: "s30x32_海上帆船.png",
-  s38x52: "s38x52_灯塔海岸.png",
-} as const;
-
-describe("admitLevel() golden output: N and the target point", () => {
-  const specs: Readonly<Record<string, SpecInput>> = {
-    easy: specPreset("easy"),
-    regular: specPreset("regular"),
-    hard: specPreset("hard"),
-    colors: { ...specPreset("regular"), structure: { ...specPreset("regular").structure, colors: [3, 16] } },
-  };
-  test.each(
-    (Object.keys(ARTWORKS) as (keyof typeof ARTWORKS)[]).flatMap((size) =>
-      Object.keys(specs).flatMap((spec) => [1, 2, 77].map((seed) => ({ size, spec, seed }))),
-    ),
-  )("$size · $spec · seed $seed", ({ size, spec, seed }) => {
-    const art = testsetArtwork(ARTWORKS[size]);
-    const outcome = admitLevel(art.content, specs[spec] as SpecInput, BigInt(seed));
-    if (!outcome.ok) throw new Error(outcome.detail);
-    const a = outcome.admission;
-    const projection = {
-      n: a.n,
-      range: a.nRange,
-      target: a.target,
-      rows: a.artwork.rows,
-      fleet: a.fleet.map((car) => `${car.color}${car.seats}`),
-    };
-    expect(digest(projection)).toBe(ADMIT_DIGESTS[`${MODEL} | ${size}:${spec}:${seed}`]);
-  });
-});
+const ARTWORKS = { s17x18: "s17x18_红苹果.png" } as const;
 
 // biome-ignore lint/suspicious/noExplicitAny: child results are projected loosely; their shapes are the Job contracts.
 type Loose = any;
@@ -394,7 +334,7 @@ const NO_INTRO_HARD = {
   key: "hard-no-intro",
   title: "难（无入门覆盖）",
   difficulty: { model: "l2", tier: "hard" },
-  structure: { dock_slack_min: 0 },
+  structure: { seat_cap: 15, dock_slack_min: 0 },
 };
 
 describe("level_make golden output (offline)", () => {

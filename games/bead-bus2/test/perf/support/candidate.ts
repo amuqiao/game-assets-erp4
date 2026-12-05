@@ -7,8 +7,8 @@ import { loadavg } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { InputItem } from "@erp4/sdk";
 import { runMake } from "../../unit/support/make.ts";
+import { admissiblePng } from "../../unit/support/testset.ts";
 
-const TESTSET = new URL("../../fixtures/testset-v3/", import.meta.url);
 const GATES = new URL("../candidate-cpu.json", import.meta.url);
 
 /** 门槛数据（与 B2-0014 §4 表格一致，由单元测试比对）：样本清单、出关参数与每个样本的 CPU 秒门槛。 */
@@ -24,11 +24,11 @@ export const gateFile = (): GateFile => JSON.parse(readFileSync(GATES, "utf8")) 
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** testset-v3 的一张画做成画作件。 */
+/** testset-v3 的一张画做成画作件（色数按当前预设区间放进来，见 `admissiblePng`）。 */
 export function artworkOf(file: string): InputItem {
   const match = /^(s\d+x\d+)_(.+)\.png$/.exec(file);
   if (match === null) throw new Error(`not a testset artwork: ${file}`);
-  const bytes = new Uint8Array(readFileSync(new URL(file, TESTSET)));
+  const bytes = admissiblePng(file);
   return {
     item_id: `benchmark-${sha256(bytes).slice(0, 16)}`,
     product: "artwork",
