@@ -1,4 +1,4 @@
-# RS-21 画作评估指标：行业范式、竞品基准与验证计划
+# RS-21 画作评估指标：行业范式、竞品参考与验证计划
 
 - 日期：2026-12-05
 - 执行：主 agent，离线计算加文献检索，没有付费调用。
@@ -51,8 +51,8 @@
 
 2. **大部分指标有成熟范式可依，但没有一项有「行业标准阈值」。**
    - 范式给的是**测什么、怎么测**：分支因子、模拟玩家、表现力范围分析、视觉复杂度、confetti 等，见 §3。
-   - 区间只能来自**我们自己的基准**：现在是竞品 24 张，之后用出关数据校准。
-   - 所以本研究把指标分成四类（§4）：硬性门槛、目标区间、参考、可读性。目标区间先按竞品定，再用 §6 的验证修正。
+   - 区间只能来自**我们自己的目标与实验**：由第一性原理给方向，用出关验证定数值，经用户确认。竞品只提供思路与量级参考（用户 2026-12-05：「竞品是参考，不一定是目标……竞品提供的是思路」）。原因有三：竞品样本只有 24 张，且集中在两个关卡段；对方的规则与车队参数未必与我们相同；照抄竞品分布也做不出差异。
+   - 所以本研究把指标分成四类（§4）：硬性门槛、目标区间、参考、可读性。目标区间由 §6 的验证给出；竞品读数只用来检查指标会不会把公认好玩的画判成差的。
 
 3. **尺寸**：
    - 规则层指标几乎与尺寸无关：可选色、窄口率、遮挡占比、最大块占比。五个尺寸可以用同一组区间。
@@ -75,7 +75,7 @@
 | G3 | 模拟玩家评估难度 | King：Poromaa 2017（KTH 硕士论文，MCTS 预测 Candy Crush 人类过关率，[记录](https://openaccess.library.uitm.edu.my/Record/ndltd-UPSALLA1-oai-DiVA.org-kth-206595)）；Gudmundsson 等 2018《Human-Like Playtesting with Deep Learning》（IEEE CIG，[PDF](https://www.Gwern.net/doc/reinforcement-learning/imitation-learning/2018-gudmundsson.pdf)）；麻将接龙按蒙特卡洛求解器成功率筛题（JAIST，[摘要](https://dspace.jaist.ac.jp/dspace/bitstream/10119/12019/2/abstract.pdf)） | 用自动玩家的成功率预测人类难度，业界已用于量产关卡 | 出关已在用（L1–L4 模拟玩家，B2-0008）；画作层加一个廉价随机玩家作前置指标 | 强 |
 | G4 | 随机玩家胜率作难度的下限估计 | 麻将接龙策略文章：随机配对的胜率越低，越需要策略（[来源](https://mahjong-pro.com/mahjong-solitaire-strategy-guide/)）；Isaksen、Gopstein、Nealen 2015《Exploring Game Space Using Survival Analysis》（FDG，[记录](https://bibtex.github.io/FDG-2015-IsaksenGN.html)）用大量模拟玩家探索参数空间 | 不需要聪明的 AI，大量随机或简化玩家也能度量结构 | 「可选色」的模拟就是随机玩家，只记结构，不记胜负 | 中 |
 | G5 | 静态结构指标弱、搜索过程指标强 | Jarušek & Pelánek 2010（Sokoban 难度，[PDF](https://www.fi.muni.cz/~xpelanek/publications/stairs2010-final.pdf)）：状态空间大小这类静态全局量与人类难度无显著相关；模拟人在状态空间中游走的模型相关 r = 0.76 | 提醒：只看画面统计不够，要模拟规则下的过程 | 指标以规则层（模拟）为主、画面层为快筛；最终验证看出关 | 强 |
-| G6 | 表现力范围分析（ERA） | Smith & Whitehead 2010《Analyzing the Expressive Range of a Level Generator》（PCG Workshop，[PDF](https://www.pcgworkshop.com/archive/smith2010analyzing.pdf)） | 定义几个描述指标，大量采样生成器输出，画出分布，和目标对比，看覆盖与偏差 | 本研究就是一次 ERA：以竞品为目标分布，看每一批画落在哪里；以后每次改提示词都画同样的图 | 强（PCG 领域标准方法） |
+| G6 | 表现力范围分析（ERA） | Smith & Whitehead 2010《Analyzing the Expressive Range of a Level Generator》（PCG Workshop，[PDF](https://www.pcgworkshop.com/archive/smith2010analyzing.pdf)） | 定义几个描述指标，大量采样生成器输出，画出分布，和目标对比，看覆盖与偏差 | 本研究就是一次 ERA：把竞品作为参考分布画在同一张图上，看每一批画落在哪里；以后每次改提示词都画同样的图 | 强（PCG 领域标准方法） |
 | G7 | 遮挡 / 依赖结构 | 本游戏规则直接推出（B2-0006 §2 遮挡度，v1 出关改进的诊断：只有被别色挡住的颜色才能让车等待） | 被挡住的颜色才产生先后与等待 | 「遮挡占比」「每色块数」 | 强（规则推论，已有实证） |
 
 ### 3.2 视觉复杂度与美学
@@ -163,7 +163,7 @@
 
 ## 6. 验证计划：先证明指标有用，再用指标调画
 
-原则：指标本身也要被验证。区间先取竞品，再用出关结果修正。哪个指标与出关结果无关，就降为参考或删除。
+原则：指标本身也要被验证。区间由出关结果和用户目标决定，竞品只作参考点。哪个指标与出关结果无关，就降为参考或删除。
 
 ### A 程序验证（免费，先做）
 
