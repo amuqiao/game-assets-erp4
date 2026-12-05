@@ -11,3 +11,5 @@ test-results/
 blob-report/
 # tsc --incremental caches (typecheck reruns only what changed)
 *.tsbuildinfo
+# 调研与实验只留在本地，不提交（用户 2026-12-05）；已在版本库里的旧文件不受影响
+games/bead-bus2/docs/research/

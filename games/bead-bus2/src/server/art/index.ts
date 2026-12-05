@@ -6,6 +6,7 @@ export * from "./color.ts";
 export * from "./image.ts";
 export * from "./jobs.ts";
 export * from "./merge.ts";
+export * from "./picture/index.ts";
 export * from "./pipeline.ts";
 export * from "./prompt/index.ts";
 export * from "./report.ts";

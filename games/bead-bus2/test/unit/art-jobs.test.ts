@@ -43,9 +43,24 @@ const STEPS = [
   "④ 生图与取景",
   "⑤ 切格",
   "⑥ 合并与点缀",
-  "⑦ 挑选",
-  "⑧ 评审 · 可读性",
+  "⑦ 画面指标",
+  "⑧ 挑选",
+  "⑨ 评审 · 可读性",
 ];
+/** 画面规格的属性（B2-0006 §8.5）。 */
+const PICTURE_NAMES = [
+  "picture_model",
+  "picture_model_version",
+  "picture_hit",
+  "picture_loss",
+  "choice",
+  "narrow",
+  "occluded_share",
+  "top_region",
+  "noise",
+] as const;
+/** 画面读数（原件测得，`validate_content` 核对）。 */
+const READING_NAMES = PICTURE_NAMES.slice(4);
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 const strawberry = () => fixture("subject-strawberry-17x18.png");
@@ -60,7 +75,9 @@ const FEATURE_NAMES = [
 /** 网格自己的特征属性（按预设默认 Smax，S4）：让断言只盯着要测的那几项。 */
 const featuresOf = (grid: { width: number; height: number; rows: string[] }, size: string) => {
   const all = artworkAttributes({ title: "x", size: artSizeByKey(size), source_kind: "generated" }, grid, 1);
-  return Object.fromEntries([...FEATURE_NAMES, "edge_density", "mean_region"].map((name) => [name, all[name]]));
+  return Object.fromEntries(
+    [...FEATURE_NAMES, "edge_density", "mean_region", ...READING_NAMES].map((name) => [name, all[name]]),
+  );
 };
 
 describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
@@ -117,6 +134,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         ...FEATURE_NAMES,
         "edge_density",
         "mean_region",
+        ...PICTURE_NAMES,
         "fidelity",
         "subject_en",
         "prompt_version",
@@ -149,9 +167,19 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
     expect(sectionOf(report, "① 抽签").summary).toBe("手写画面，不抽签");
     expect(sectionOf(report, "② 写画面").summary).toBe("手写，没有调用文本模型");
-    expect(sectionOf(report, "⑦ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 2（4 色，保真分 [\d.]+%）$/);
+    // ⑦ 画面指标（B2-0006 §8，阶段 1）：只记录；属性与报告同一判定；图把六项画在各自区间的相对位置上。
+    const picture = sectionOf(report, "⑦ 画面指标");
+    expect(picture.summary).toMatch(
+      new RegExp(`^${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 6 项在内`),
+    );
+    expect(picture.summary).toContain(`损失 ${item?.attributes.picture_loss}；只记录，不参与挑选`);
+    expect(picture.blocks[0]).toMatchObject({
+      kind: "CHART",
+      bands: [{ axis: "X", from: 0, to: 1, name: "画面区间「轻」" }],
+    });
+    expect(sectionOf(report, "⑧ 挑选").summary).toMatch(/^2 \/ 2 张准入，选用候选 2（4 色，保真分 [\d.]+%）$/);
     // 挑选只给图：候选按颜色数标在类别上，选用的高亮。
-    expect(sectionOf(report, "⑦ 挑选").blocks).toMatchObject([
+    expect(sectionOf(report, "⑧ 挑选").blocks).toMatchObject([
       {
         kind: "CHART",
         x: { categories: ["候选 1（3 色）", "候选 2（4 色）"] },
@@ -211,7 +239,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑦ 挑选").summary).toBe("只有 1 张候选，不挑");
+    expect(sectionOf(report, "⑧ 挑选").summary).toBe("只有 1 张候选，不挑");
   });
 
   test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
@@ -219,7 +247,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
     const report = reportOf(one.output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑦ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
+    expect(sectionOf(report, "⑧ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({

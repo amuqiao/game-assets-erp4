@@ -34,6 +34,7 @@ import {
   LevelsMakeParams,
   levelCurve,
   PAIRING_KINDS,
+  PICTURE_MODELS,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
@@ -130,6 +131,18 @@ export const BEAD_BUS2_ERRORS = defineErrors([
 type Extra = { key?: true; unit?: string; description?: string };
 const integer = (name: string, title: string, min: number, max: number, extra: Extra = {}) =>
   ({ name, title, type: "INTEGER", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
+const decimal = (name: string, title: string, min: number, max: number | undefined, extra: Extra = {}) =>
+  ({
+    name,
+    title,
+    type: "DECIMAL",
+    constraints: max === undefined ? { min } : { min, max },
+    required: true,
+    source: "MEASURED",
+    ...extra,
+  }) as const;
+const boolean = (name: string, title: string, extra: Extra = {}) =>
+  ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
 
 /** 枚举属性的值与中文名，取自参数的同一份表。 */
 const enumValues = (titles: Readonly<Record<string, string>>) =>
@@ -306,7 +319,6 @@ export const artwork = defineProduct({
       constraints: { min: 0, max: 1 },
       required: true,
       source: "MEASURED",
-      key: true,
       description: "相邻两珠颜色不同的比例；越高越层叠、点缀越多，过高则碎",
     },
     {
@@ -319,6 +331,38 @@ export const artwork = defineProduct({
       source: "MEASURED",
       description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂",
     },
+    // 画面规格（B2-0006 §8，R62）：六项读数按画面模型的区间判命中；阶段 1 只记录，不参与挑选。
+    {
+      name: "picture_model",
+      title: "画面模型",
+      type: "ENUM",
+      enum_values: PICTURE_MODELS.entries.map((model) => ({ value: model.key, title: model.title })),
+      required: true,
+      source: "GIVEN",
+      description: "判画面命中用的指标口径；模型名就是口径身份",
+    },
+    {
+      ...integer("picture_model_version", "画面模型版本", 1, 1_000_000),
+      source: "GIVEN",
+      description: "产出时该模型的版本号（区间或实现修订）；改写区间后旧件不重判",
+    },
+    boolean("picture_hit", "画面命中", {
+      key: true,
+      description: "可选色、窄口率、遮挡占比、最大块占比、孤点率、保真分六项都在画面区间内；只记录，不参与挑选",
+    }),
+    decimal("picture_loss", "画面损失", 0, undefined, {
+      description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
+    }),
+    decimal("choice", "可选色", 0, PALETTE_SIZE, {
+      description: "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多",
+    }),
+    decimal("narrow", "窄口率", 0, 1, { unit: "%", description: "画面层模拟里可选颜色不超过 2 种的步数占比" }),
+    decimal("occluded_share", "遮挡占比", 0, 1, {
+      unit: "%",
+      description: "只走空格与本色格从底边够不到的珠子占全部珠子；只有被别色挡住的珠子能让车等",
+    }),
+    decimal("top_region", "最大块占比", 0, 1, { unit: "%", description: "最大同色连通块占全部珠子；越高越是大片色块" }),
+    decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
     {
       name: "readable",
       title: "可读性",
@@ -359,8 +403,9 @@ export const artwork = defineProduct({
     "image_model",
     "colors",
     "fidelity",
-    "edge_density",
-    "mean_region",
+    "picture_hit",
+    "choice",
+    "top_region",
     "readable",
   ],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
@@ -370,18 +415,6 @@ export const artwork = defineProduct({
 
 const LEVEL_SIDE_MAX = LEVEL_LIMITS.side.max;
 const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
-const decimal = (name: string, title: string, min: number, max: number | undefined, extra: Extra = {}) =>
-  ({
-    name,
-    title,
-    type: "DECIMAL",
-    constraints: max === undefined ? { min } : { min, max },
-    required: true,
-    source: "MEASURED",
-    ...extra,
-  }) as const;
-const boolean = (name: string, title: string, extra: Extra = {}) =>
-  ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
 /** 只记录的读数（R4、R38：不进规格、不定档）。 */
 const RECORD_ONLY = "只记录（不进规格、不定档）";

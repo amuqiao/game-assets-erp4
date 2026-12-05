@@ -108,6 +108,15 @@ describe("products", () => {
       "fidelity",
       "edge_density",
       "mean_region",
+      "picture_model",
+      "picture_model_version",
+      "picture_hit",
+      "picture_loss",
+      "choice",
+      "narrow",
+      "occluded_share",
+      "top_region",
+      "noise",
       "readable",
       "beads",
       "accent_colors",
@@ -119,14 +128,14 @@ describe("products", () => {
       "dependency_cycles",
       "ceiling_dock",
     ]);
-    // 卡片与关键属性条（ADR-0034）：尺寸、可读性两个标签（可读性没测时不显示）与小故事，颜色数、保真分、边界密度三个
-    // 读数；宽高由尺寸推出，不存。
+    // 卡片与关键属性条（ADR-0034）：尺寸、可读性两个标签（可读性没测时不显示）与小故事，颜色数、保真分、画面命中三个
+    // 读数（B2-0006 §8.5）；宽高由尺寸推出，不存。
     expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
       "size",
       "story_zh",
       "colors",
       "fidelity",
-      "edge_density",
+      "picture_hit",
       "readable",
     ]);
     expect(artwork.summary_attributes?.at(-1)).toBe("readable");

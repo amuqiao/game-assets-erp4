@@ -1,6 +1,6 @@
 // 画作报告（B2-0005 §4，ADR-0023 §2，`ReportDocument`）：结论常显——准入的「验收项 / 要求 / 实际 / 判定」表与来源一行；
-// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 挑选 →
-// ⑧ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
+// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 画面指标 →
+// ⑧ 挑选 → ⑨ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
 // （模型名、抽到的词与英文描述是原文）。
@@ -8,10 +8,12 @@ import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocu
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
+import { assessPicture, PICTURE_KEYS, type PictureAssessment, type PictureKey } from "./picture/index.ts";
 import type { Assessment } from "./pipeline.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
+import { textureOf } from "./texture.ts";
 
 /** 写画面子 Job：模型、推理强度、用量与输出原样。 */
 export interface WriteRecord {
@@ -88,6 +90,7 @@ function conclusion(
   candidates: readonly CandidateReport[],
   chosen: number,
   prompt: PromptRecord | null,
+  picture: PictureAssessment,
 ): ReportBlock {
   const pick = candidates[chosen] as CandidateReport;
   const source = [
@@ -115,6 +118,7 @@ function conclusion(
             actual: c.actual,
             verdict: c.ok ? "通过" : "不通过",
           })),
+          pictureRow(picture),
           ...(pick.readability === null ? [] : [readabilityRow(pick.readability)]),
         ],
       },
@@ -364,7 +368,7 @@ const readabilityNote = (r: ReadabilityReading | null) =>
       ? `可读性：未测（${unmeasuredText(r.reason)}）`
       : `可读性：${readabilityVerdict(r)}，${readabilityText(r)}`;
 
-/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑧ 的图里悬停可见。 */
+/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑨ 的图里悬停可见。 */
 const readabilityRow = (r: ReadabilityReading) => ({
   metric: "可读性（评审，只记录）",
   requirement: "真题材在通用干扰题材里排第 1",
@@ -372,10 +376,112 @@ const readabilityRow = (r: ReadabilityReading) => ({
   verdict: readabilityVerdict(r),
 });
 
-// ─── ⑦ 挑选 ───
+// ─── ⑦ 画面指标 ───
 
-/** ⑦ 挑选：各候选的保真分，类别名带颜色数（先比颜色数、再比保真分）；选用高亮，不准入的置灰。 */
-function pickChart(candidates: readonly CandidateReport[], chosen: number): ChartBlock {
+const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
+  choice: "可选色",
+  narrow: "窄口率",
+  occluded_share: "遮挡占比",
+  top_region: "最大块占比",
+  noise: "孤点率",
+  fidelity: "保真分",
+};
+const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
+  choice: "每步从底边够得到的颜色数的均值",
+  narrow: "可选颜色不超过 2 种的步数占比",
+  occluded_share: "被别色挡住、自己剥不到的珠子占比",
+  top_region: "最大同色连通块占全部珠子",
+  noise: "四邻都不同色的珠子占比",
+  fidelity: "切格时的像素一致率",
+};
+const pictureValue = (key: PictureKey, v: number) => (key === "choice" ? `${round2(v)} 色` : percent(v));
+const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
+  `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
+const pictureIn = (p: PictureAssessment) => PICTURE_KEYS.filter((k) => p.gaps[k] === 0).length;
+const profileTitle = (p: PictureAssessment) =>
+  p.resolved.model.profiles[p.resolved.profile]?.title ?? p.resolved.profile;
+
+/** 结论表的画面规格行：阶段 1 只记录，不参与挑选（B2-0006 §8）。 */
+const pictureRow = (p: PictureAssessment) => ({
+  metric: `画面规格「${p.resolved.spec.title}」（只记录）`,
+  requirement: `六项都在画面区间「${profileTitle(p)}」内`,
+  actual: `${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}`,
+  verdict: p.hit ? "命中" : "未命中",
+});
+
+/** 图上的横轴范围：区间画成 0–1，读数离得太远时贴边，悬停看实际值。 */
+const POSITION_MIN = -1;
+const POSITION_MAX = 2;
+
+/** 每项读数在本项区间里的相对位置：区间下沿 = 0、上沿 = 1；六项区间不同，换算后同画一张图。 */
+function pictureChart(p: PictureAssessment): ChartBlock {
+  const rows = [...PICTURE_KEYS].reverse();
+  const point = (key: PictureKey) => {
+    const [lo, hi] = p.resolved.intervals[key];
+    const position = (p.values[key] - lo) / (hi - lo);
+    return {
+      x: Math.min(POSITION_MAX, Math.max(POSITION_MIN, round2(position))),
+      y: PICTURE_TITLES[key],
+      note: `${PICTURE_MEANINGS[key]}：${pictureValue(key, p.values[key])}，区间 ${intervalText(key, [lo, hi])}${
+        p.gaps[key] === 0
+          ? ""
+          : `，越界 ${round2(p.gaps[key])} 个尺度（尺度 ${pictureValue(key, p.resolved.model.scale[key])}）`
+      }`,
+    };
+  };
+  const inside = rows.filter((k) => p.gaps[k] === 0);
+  const outside = rows.filter((k) => p.gaps[k] > 0);
+  return {
+    kind: "CHART",
+    title: "各项读数在画面区间里的位置",
+    summary: `${pictureIn(p)} / ${PICTURE_KEYS.length} 项在区间内${
+      outside.length === 0 ? "" : `；越界：${outside.map((k) => PICTURE_TITLES[k]).join("、")}`
+    }；色带是区间（下沿 0、上沿 1）`,
+    x: { title: "在区间里的位置", scale: "NUMBER", min: POSITION_MIN, max: POSITION_MAX },
+    y: { title: "指标", scale: "CATEGORY", categories: rows.map((k) => PICTURE_TITLES[k]) },
+    bands: [{ axis: "X", from: 0, to: 1, name: `画面区间「${profileTitle(p)}」` }],
+    series: [
+      { name: "在区间内", mark: "POINT", points: inside.map(point) },
+      { name: "越界", mark: "POINT", emphasis: "HIGHLIGHT", points: outside.map(point) },
+    ].filter((x) => x.points.length > 0) as ChartBlock["series"],
+  };
+}
+
+/** 查值明细（收起）：六项读数、区间与越界量，加只记录的读数。 */
+function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
+  const texture = textureOf(c.grid);
+  return {
+    kind: "TABLE",
+    title: `画面模型「${p.resolved.model.title}」第 ${p.resolved.model.version} 版`,
+    columns: [
+      { key: "metric", label: "指标" },
+      { key: "actual", label: "读数" },
+      { key: "interval", label: "区间" },
+      { key: "gap", label: "越界（尺度）" },
+    ],
+    rows: [
+      ...PICTURE_KEYS.map((k) => ({
+        metric: PICTURE_TITLES[k],
+        actual: pictureValue(k, p.values[k]),
+        interval: intervalText(k, p.resolved.intervals[k]),
+        gap: round2(p.gaps[k]),
+      })),
+      { metric: "每行颜色数（只记录）", actual: `${p.rowColors} 色`, interval: "—", gap: "—" },
+      { metric: "平均色块（只记录）", actual: `${texture.meanRegion} 珠`, interval: "—", gap: "—" },
+      { metric: "边界密度（只记录）", actual: percent(texture.edgeDensity), interval: "—", gap: "—" },
+    ],
+  };
+}
+
+function pictureStep(p: PictureAssessment, c: Chosen): ReportBlock {
+  const summary = `${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}；只记录，不参与挑选`;
+  return step("⑦ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, c)])]);
+}
+
+// ─── ⑧ 挑选 ───
+
+/** ⑧ 挑选：各候选的保真分，类别名带颜色数；选用高亮，不准入的置灰；悬停看画面命中与损失。 */
+function pickChart(candidates: readonly CandidateReport[], chosen: number, size: ArtSize): ChartBlock {
   const drawn = candidates.filter((c) => c.assessment.chosen !== null);
   const label = (c: CandidateReport) => `${c.name}（${colorsOf(c.assessment.chosen as Chosen)} 色）`;
   const point = (c: CandidateReport) => ({
@@ -383,6 +489,7 @@ function pickChart(candidates: readonly CandidateReport[], chosen: number): Char
     y: (c.assessment.chosen as Chosen).fidelity,
     note: [
       ...(c.assessment.problems.length === 0 ? [] : [`不准入：${c.assessment.problems.join("；")}`]),
+      pictureNote(size, c.assessment.chosen as Chosen),
       readabilityNote(c.readability),
     ].join("\n"),
   });
@@ -391,7 +498,7 @@ function pickChart(candidates: readonly CandidateReport[], chosen: number): Char
   return {
     kind: "CHART",
     title: "候选的颜色数与保真分",
-    summary: `准入的候选里按「颜色数多 → 保真分高 → 序号小」选用${pick.name}；可读性是评审读数，不参与挑选`,
+    summary: `准入的候选里按「保真分高 → 序号小」选用${pick.name}；画面命中与可读性只记录，不参与挑选`,
     x: { title: "候选（颜色数）", scale: "CATEGORY", categories: drawn.map(label) },
     y: { title: "保真分", scale: "PERCENT" },
     series: [
@@ -402,16 +509,22 @@ function pickChart(candidates: readonly CandidateReport[], chosen: number): Char
   };
 }
 
-function pickStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
+/** 候选的画面判定（悬停用）。 */
+function pictureNote(size: ArtSize, c: Chosen): string {
+  const p = assessPicture(c.grid, size, c.fidelity);
+  return `画面：${p.hit ? "命中" : "未命中"}，损失 ${p.loss}`;
+}
+
+function pickStep(candidates: readonly CandidateReport[], chosen: number, size: ArtSize): ReportBlock {
   const pick = candidates[chosen] as CandidateReport;
   const pc = pick.assessment.chosen as Chosen;
   const admitted = candidates.filter((c) => c.assessment.problems.length === 0).length;
-  if (candidates.length === 1) return step("⑦ 挑选", "只有 1 张候选，不挑", []);
+  if (candidates.length === 1) return step("⑧ 挑选", "只有 1 张候选，不挑", []);
   const summary = `${admitted} / ${candidates.length} 张准入，选用${pick.name}（${colorsOf(pc)} 色，保真分 ${percent(pc.fidelity)}）`;
-  return step("⑦ 挑选", summary, [pickChart(candidates, chosen), ...problemList(candidates)]);
+  return step("⑧ 挑选", summary, [pickChart(candidates, chosen, size), ...problemList(candidates)]);
 }
 
-// ─── ⑧ 评审 · 可读性 ───
+// ─── ⑨ 评审 · 可读性 ───
 
 /** 图里类别名的长度上限（CHART 的名字 ≤ 80 字）；英文描述过长时截断。 */
 const LABEL_MAX = 60;
@@ -441,7 +554,7 @@ function readabilityChart(r: Readability): ChartBlock {
 
 function reviewStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
   const r = (candidates[chosen] as CandidateReport).readability;
-  const title = "⑧ 评审 · 可读性";
+  const title = "⑨ 评审 · 可读性";
   if (r === null) return step(title, "没有评审（生成时关了「评审可读性」，或凭证据重选）", []);
   if (r.status === "UNMEASURED") return step(title, `未测：${unmeasuredText(r.reason)}`, []);
   return step(title, `${readabilityVerdict(r)}：${readabilityText(r)}；只记录，不参与准入与挑选`, [
@@ -457,17 +570,20 @@ export function artworkReport(
   prompt: PromptRecord | null,
 ): ReportDocument {
   const pick = candidates[chosen] as CandidateReport;
-  if (pick.assessment.chosen === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
+  const picked = pick.assessment.chosen;
+  if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
+  const picture = assessPicture(picked.grid, size, picked.fidelity);
   return {
     blocks: [
-      conclusion(size, candidates, chosen, prompt),
+      conclusion(size, candidates, chosen, prompt, picture),
       drawStep(prompt),
       writeStep(prompt),
       promptStep(prompt),
       imageStep(size, candidates),
       cutStep(candidates, chosen),
       mergeStep(size, candidates, chosen),
-      pickStep(candidates, chosen),
+      pictureStep(picture, picked),
+      pickStep(candidates, chosen, size),
       reviewStep(candidates, chosen),
     ],
   };

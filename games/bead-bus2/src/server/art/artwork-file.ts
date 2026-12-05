@@ -3,10 +3,11 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
-import { artworkFeatures, OCCLUSION_SCALE } from "../../shared/features/index.ts";
+import { artworkFeatures, OCCLUSION_SCALE, pictureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
+import { assessPicture } from "./picture/index.ts";
 import type { Picture } from "./prompt/picture.ts";
 import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -84,6 +85,18 @@ export function artworkAttributes(
     transparent: given.size.composition === "SUBJECT",
     ...measuredAttributes(grid, given.size),
     fidelity: ratio3(fidelity),
+    ...pictureAttributes(grid, given.size, fidelity),
+  };
+}
+
+/** 画面规格的判定（B2-0006 §8.5）：模型、版本、命中与损失；读数本身在 `measuredAttributes`。 */
+function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number): AttributeValues {
+  const picture = assessPicture(grid, size, fidelity);
+  return {
+    picture_model: picture.resolved.model.key,
+    picture_model_version: picture.resolved.model.version,
+    picture_hit: picture.hit,
+    picture_loss: picture.loss,
   };
 }
 
@@ -123,6 +136,7 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
   const stats = gridStats(grid);
   const features = artworkFeatures(grid, size.smax);
   const texture = textureOf(grid);
+  const picture = pictureReadings(grid, size.smax);
   return {
     beads: stats.beads,
     colors: stats.colors,
@@ -136,6 +150,11 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     ceiling_dock: features.ceilingDock,
     edge_density: texture.edgeDensity,
     mean_region: texture.meanRegion,
+    choice: picture.choice,
+    narrow: picture.narrow,
+    occluded_share: picture.occludedShare,
+    top_region: picture.topRegion,
+    noise: picture.noise,
   };
 }
 

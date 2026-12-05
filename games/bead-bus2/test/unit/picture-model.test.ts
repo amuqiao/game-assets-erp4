@@ -1,0 +1,160 @@
+// 画面读数与画面模型（B2-0006 §8）：手写网格上的读数、确定性、合格测试、区间解析、损失与命中。
+import { describe, expect, test } from "vitest";
+import {
+  artSizeByKey,
+  assessPicture,
+  PICTURE_KEYS,
+  PICTURE_MODELS,
+  PICTURE_SPECS,
+  type PictureModel,
+  p1,
+  pictureGap,
+  pictureModelProblems,
+  resolvePicture,
+  STANDARD_PICTURE,
+} from "../../src/server/index.ts";
+import { pictureReadings, SIZE_KEYS } from "../../src/shared/index.ts";
+import { presetGrid } from "./support/presets.ts";
+
+const grid = (rows: readonly string[]) => ({ width: (rows[0] as string).length, height: rows.length, rows });
+const fill = (w: number, h: number, cell: (x: number, y: number) => string) =>
+  grid(Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => cell(x, y)).join("")));
+
+describe("picture readings", () => {
+  test("one flat colour: one choice every step, nothing hidden, one block, no isolated bead", () => {
+    expect(
+      pictureReadings(
+        fill(6, 6, () => "a"),
+        10,
+      ),
+    ).toEqual({
+      choice: 1,
+      narrow: 1,
+      occludedShare: 0,
+      topRegion: 1,
+      noise: 0,
+      rowColors: 1,
+    });
+  });
+
+  test("vertical stripes reach the bottom edge: every colour is offered and none is hidden", () => {
+    const r = pictureReadings(
+      fill(6, 8, (x) => "abc"[Math.floor(x / 2)] as string),
+      4,
+    );
+    expect(r.occludedShare).toBe(0);
+    expect(r.choice).toBeGreaterThan(2);
+    expect(r.topRegion).toBeCloseTo(1 / 3, 3);
+    expect(r.noise).toBe(0);
+  });
+
+  test("horizontal bands: only the lowest band is open, every step is narrow, the upper bands are hidden", () => {
+    const r = pictureReadings(
+      fill(6, 6, (_, y) => "abc"[Math.floor(y / 2)] as string),
+      6,
+    );
+    expect(r.choice).toBe(1);
+    expect(r.narrow).toBe(1);
+    // 只有最下面一条（c）自己剥得到。
+    expect(r.occludedShare).toBeCloseTo(2 / 3, 3);
+  });
+
+  test("a checkerboard is all isolated beads", () => {
+    const r = pictureReadings(
+      fill(6, 6, (x, y) => ((x + y) % 2 === 0 ? "a" : "b")),
+      6,
+    );
+    expect(r.noise).toBe(1);
+    expect(r.topRegion).toBeCloseTo(1 / 36, 3);
+  });
+
+  test("empty cells count as different neighbours and open the picture from below", () => {
+    const r = pictureReadings(grid(["a.a", "...", "b.b"]), 3);
+    expect(r.noise).toBe(1);
+    expect(r.occludedShare).toBe(0);
+  });
+
+  test("the same grid gives the same readings; no bead throws", () => {
+    const g = presetGrid("s30x32");
+    expect(pictureReadings(g, 32)).toEqual(pictureReadings(g, 32));
+    expect(() => pictureReadings(grid(["..", ".."]), 3)).toThrow(RangeError);
+  });
+});
+
+describe("picture model (qualification, B2-0006 §8.4)", () => {
+  test("every registered model passes with the registered presets", () => {
+    for (const model of PICTURE_MODELS.entries) expect(pictureModelProblems(model, PICTURE_SPECS)).toEqual([]);
+  });
+
+  test("bad intervals, scales, sizes and profile names are reported", () => {
+    const bad: PictureModel = {
+      ...p1,
+      scale: { ...p1.scale, noise: 0 },
+      profiles: {
+        rich: {
+          title: "坏",
+          base: { ...(p1.profiles.rich?.base as PictureModel["profiles"][string]["base"]), narrow: [0.5, 0.2] },
+          by_size: { s99x99: { choice: [0, 30] } } as never,
+        },
+      },
+    };
+    const problems = pictureModelProblems(bad, [{ ...STANDARD_PICTURE, by_size: { s17x18: { profile: "light" } } }]);
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("scale of noise"),
+        expect.stringContaining("rich.s17x18.narrow"),
+        expect.stringContaining("unknown size s99x99"),
+        expect.stringContaining("unknown profile light"),
+      ]),
+    );
+  });
+
+  test("the standard preset resolves all six intervals on every size; 17×18 uses the light profile", () => {
+    for (const size of SIZE_KEYS) {
+      const r = resolvePicture(STANDARD_PICTURE, size);
+      expect(Object.keys(r.intervals).sort()).toEqual([...PICTURE_KEYS].sort());
+      expect(r.profile).toBe(size === "s17x18" ? "light" : "rich");
+    }
+    // 孤点率上沿随尺寸收紧。
+    const noiseHi = SIZE_KEYS.map((s) => resolvePicture(STANDARD_PICTURE, s).intervals.noise[1]);
+    expect(noiseHi).toEqual([...noiseHi].sort((a, b) => b - a));
+  });
+});
+
+describe("loss and hit", () => {
+  test("inside the interval is 0; outside it is the distance in scales, on either side", () => {
+    expect(pictureGap(0.5, [0.2, 0.8], 0.1)).toBe(0);
+    expect(pictureGap(0.2, [0.2, 0.8], 0.1)).toBe(0);
+    expect(pictureGap(0.0, [0.2, 0.8], 0.1)).toBeCloseTo(2, 9);
+    expect(pictureGap(1.0, [0.2, 0.8], 0.1)).toBeCloseTo(2, 9);
+  });
+
+  test("a flat picture misses the rich profile and its loss is the sum of the gaps", () => {
+    const size = artSizeByKey("s24x28");
+    const a = assessPicture(
+      fill(24, 28, () => "a"),
+      size,
+      0.95,
+    );
+    expect(a.hit).toBe(false);
+    expect(a.gaps.fidelity).toBe(0);
+    expect(a.gaps.choice).toBeGreaterThan(0);
+    expect(a.gaps.top_region).toBeGreaterThan(0);
+    const sum = PICTURE_KEYS.reduce((s, k) => s + a.gaps[k], 0);
+    expect(a.loss).toBe(Math.round(sum * 100) / 100);
+  });
+
+  test("a picture inside every interval hits with loss 0", () => {
+    // 宽松的区间名在 17×18 上：单色画只差孤点、遮挡之外的项也都在区间内（可选色 1 < 1.5 除外，所以换竖条）。
+    const size = artSizeByKey("s17x18");
+    const a = assessPicture(
+      fill(17, 18, (x) => "abcd"[Math.floor(x / 5) % 4] as string),
+      size,
+      0.9,
+    );
+    expect(a.resolved.profile).toBe("light");
+    expect(a.gaps).toEqual(Object.fromEntries(PICTURE_KEYS.map((k) => [k, 0])));
+    expect(a.hit).toBe(true);
+    expect(a.loss).toBe(0);
+  });
+});

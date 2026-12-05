@@ -12,6 +12,7 @@ export * from "./color-core.ts";
 export * from "./dependency.ts";
 export * from "./occlusion.ts";
 export * from "./peel.ts";
+export * from "./picture.ts";
 
 /** 格网：行字符串，`.` 为空格。 */
 export interface Grid {
