@@ -111,3 +111,35 @@ def load_png(p):
             if im[y, x, 3] < 128: continue
             k = tuple(im[y, x, :3]); g[y, x] = keys.setdefault(k, len(keys))
     return g
+
+def extra_metrics(g, rgb=None, S=30):
+    """补充指标：自剥遮挡、每色块数、小色、PNG 压缩比、色彩丰富度（Hasler–Süsstrunk M3）。"""
+    import io
+    H, W = g.shape; beads = int((g >= 0).sum()); cnt = np.bincount(g[g >= 0])
+    occ_beads = 0; occ_colors = 0; occ_max = 0.0
+    for c in range(len(cnt)):
+        if cnt[c] == 0: continue
+        seen = np.zeros((H, W), bool); q = deque()
+        for x in range(W):
+            if g[H-1, x] < 0 or g[H-1, x] == c: seen[H-1, x] = True; q.append((H-1, x))
+        while q:
+            a, b = q.popleft()
+            for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
+                u, v = a+dy, b+dx
+                if 0 <= u < H and 0 <= v < W and not seen[u, v] and (g[u, v] < 0 or g[u, v] == c):
+                    seen[u, v] = True; q.append((u, v))
+        hid = int(((g == c) & ~seen).sum()); occ_beads += hid
+        if hid: occ_colors += 1
+        occ_max = max(occ_max, hid / cnt[c])
+    ncomp = len(components(g)); used = int((cnt > 0).sum())
+    small = int(((cnt > 0) & (cnt < S)).sum())
+    # PNG 压缩：每格字节数（同一调色板下，越碎越难压）
+    pal = rgb if rgb is not None else np.random.RandomState(0).randint(0, 255, (len(cnt), 3))
+    img = np.zeros((H, W, 3), np.uint8); img[g >= 0] = np.array(pal)[g[g >= 0]]
+    buf = io.BytesIO(); Image.fromarray(img).save(buf, 'PNG', optimize=True)
+    R, G, B = [img[..., i][g >= 0].astype(float) for i in range(3)]
+    rg = R - G; yb = 0.5 * (R + G) - B
+    m3 = np.sqrt(rg.std()**2 + yb.std()**2) + 0.3 * np.sqrt(rg.mean()**2 + yb.mean()**2)
+    return dict(occluded_share=round(occ_beads / beads, 3), occluded_colors=occ_colors, max_occlusion=round(occ_max, 2),
+                comps_per_color=round(ncomp / used, 1), small_colors=small,
+                png_bpc=round(len(buf.getvalue()) / (H * W), 3), colorfulness=round(float(m3), 1))
