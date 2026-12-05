@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   artSizeByKey,
   assessPicture,
-  PICTURE_KEYS,
   PICTURE_MODELS,
   PICTURE_SPECS,
   type PictureModel,
@@ -98,7 +97,9 @@ describe("picture model (qualification, B2-0006 §8.4)", () => {
         },
       },
     };
-    const problems = pictureModelProblems(bad, [{ ...STANDARD_PICTURE, by_size: { s17x18: { profile: "light" } } }]);
+    const problems = pictureModelProblems(bad, [
+      { ...STANDARD_PICTURE, model: "p1", by_size: { s17x18: { profile: "light" } } },
+    ]);
     expect(problems).toEqual(
       expect.arrayContaining([
         expect.stringContaining("scale of noise"),
@@ -109,14 +110,15 @@ describe("picture model (qualification, B2-0006 §8.4)", () => {
     );
   });
 
-  test("the standard preset resolves every interval on every size; 17×18 uses the light profile", () => {
+  test("the standard preset resolves every loss key on every size; 17×18 and transparent use the light profile", () => {
     for (const size of SIZE_KEYS) {
       const r = resolvePicture(STANDARD_PICTURE, size);
-      expect(Object.keys(r.intervals).sort()).toEqual([...PICTURE_KEYS].sort());
+      for (const key of r.model.keys) expect(r.intervals[key]).toBeDefined();
       expect(r.profile).toBe(size === "s17x18" ? "light" : "rich");
+      expect(resolvePicture(STANDARD_PICTURE, size, "SUBJECT").profile).toBe("light");
     }
     // 孤点率上沿随尺寸收紧。
-    const noiseHi = SIZE_KEYS.map((s) => resolvePicture(STANDARD_PICTURE, s).intervals.noise[1]);
+    const noiseHi = SIZE_KEYS.map((s) => (resolvePicture(STANDARD_PICTURE, s).intervals.noise as [number, number])[1]);
     expect(noiseHi).toEqual([...noiseHi].sort((a, b) => b - a));
   });
 });
@@ -138,11 +140,13 @@ describe("loss and hit", () => {
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    // 单色：每步只有一色可选（窄口率 1），也没有被别色挡住的珠子（遮挡占比 0）；可选色与最大块只记录。
+    // 单色：每步只有一色可选（窄口率 1），没有被别色挡住的珠子（遮挡占比 0），最大块是整张、每行一色；可选色只记录。
     expect(a.gaps.narrow).toBeGreaterThan(0);
     expect(a.gaps.occluded_share).toBeGreaterThan(0);
-    expect(a.recorded).toMatchObject({ choice: 1, topRegion: 1 });
-    const sum = PICTURE_KEYS.reduce((s, k) => s + a.gaps[k], 0);
+    expect(a.gaps.top_region).toBeGreaterThan(0);
+    expect(a.gaps.row_colors).toBeGreaterThan(0);
+    expect(a.recorded).toEqual({ choice: 1 });
+    const sum = a.resolved.model.keys.reduce((s, k) => s + (a.gaps[k] as number), 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);
   });
 
@@ -155,7 +159,7 @@ describe("loss and hit", () => {
       0.9,
     );
     expect(a.resolved.profile).toBe("light");
-    expect(a.gaps).toEqual(Object.fromEntries(PICTURE_KEYS.map((k) => [k, 0])));
+    expect(a.gaps).toEqual(Object.fromEntries(a.resolved.model.keys.map((k) => [k, 0])));
     expect(a.hit).toBe(true);
     expect(a.loss).toBe(0);
   });

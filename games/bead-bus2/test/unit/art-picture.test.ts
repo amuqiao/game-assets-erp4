@@ -15,6 +15,7 @@ import {
   type Draw,
   drawChoices,
   FINAL_PROMPT_MAX,
+  PROMPT_STRATEGIES,
   PROMPT_VERSION,
   parseVocabData,
   promptColors,
@@ -27,6 +28,8 @@ import { PALETTE } from "../../src/shared/palette.ts";
 import { type Rgb, sectors, snowman } from "./support/images.ts";
 import { evidence, failed, runOrchestrated, succeeded } from "./support/jobs.ts";
 import { textsResult, writeMessageOf, writtenPictureFor } from "./support/plans.ts";
+
+const BOLD = PROMPT_STRATEGIES.get("bold");
 
 const rgbOf = (key: string) => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
@@ -189,8 +192,8 @@ describe("final prompt", () => {
     "%s: deterministic; the first 'N colors' is P even when the subject names a count",
     (key) => {
       const size = artSizeByKey(key);
-      const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", []);
-      expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [])).toBe(prompt);
+      const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [], BOLD);
+      expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [], BOLD)).toBe(prompt);
       expect(firstColors(prompt)).toBe(size.colors.min);
       expect(prompt).toMatch(
         /no pixels, no grid, no dots, no beads, no halftone, no texture, no tiny details, no text, no frame\.$/,
@@ -199,49 +202,67 @@ describe("final prompt", () => {
   );
 
   test("the minimum shape (about 2 cells) and the outline (about 1 cell) follow the grid width", () => {
-    expect(assemblePrompt(S17, 4, "a cat", null, [])).toContain("at least 11.8% of the picture width");
-    expect(assemblePrompt(S17, 4, "a cat", null, [])).toContain("outlines about 5.9% of the picture width");
-    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("at least 5.3% of the picture width");
-    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("outlines about 2.6% of the picture width");
-    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("a tiny 38 by 52 pixel thumbnail");
+    expect(assemblePrompt(S17, 4, "a cat", null, [], BOLD)).toContain("at least 11.8% of the picture width");
+    expect(assemblePrompt(S17, 4, "a cat", null, [], BOLD)).toContain("outlines about 5.9% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [], BOLD)).toContain("at least 5.3% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [], BOLD)).toContain("outlines about 2.6% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [], BOLD)).toContain("a tiny 38 by 52 pixel thumbnail");
   });
 
   test("the program writes only facts: transparent or filled, colors; the model's text goes in as written", () => {
-    const subject = assemblePrompt(S17, 4, "a red ladybug.", null, []);
+    const subject = assemblePrompt(S17, 4, "a red ladybug.", null, [], BOLD);
     expect(subject).toContain("on a fully transparent background");
     expect(subject).toContain("Use exactly 4 distinct colors for the subject, all flat");
     expect(subject).toContain("filling most of the picture: a red ladybug.\n");
     // 透明留空没有背景，即使传了也不写。
-    expect(assemblePrompt(S17, 4, "a red ladybug", "stars", [])).toBe(subject);
-    const scene = assemblePrompt(S38, 12, "a frog singing into a microphone", "big stars and hearts on navy", []);
+    expect(assemblePrompt(S17, 4, "a red ladybug", "stars", [], BOLD)).toBe(subject);
+    const scene = assemblePrompt(S38, 12, "a frog singing into a microphone", "big stars and hearts on navy", [], BOLD);
     // 铺满：不透明整张插画，颜色数含背景（R63）。
     expect(scene).toContain("the whole canvas filled edge to edge, with an opaque background");
     expect(scene).toContain("Use exactly 12 distinct colors in total, background included, all flat");
     expect(scene).toContain(
       "filling most of the picture: a frog singing into a microphone.\nBackground: big stars and hearts on navy, drawn as a few big simple shapes.\n",
     );
-    expect(assemblePrompt(S38, 12, "a frog", null, [])).toContain("Background: one plain flat color.");
+    expect(assemblePrompt(S38, 12, "a frog", null, [], BOLD)).toContain("Background: one plain flat color.");
     // 不由程序写内容判断（R61），也不给色卡（量化到 25 色是程序的事）。
     for (const p of [subject, scene]) expect(p).not.toMatch(/70-80%|without any prop|#[0-9a-f]{6}/);
   });
 
+  test("a prompt strategy swaps only the style sentence; scenic also the background, and only for a filled picture", () => {
+    const lines = (strategy: string, scene: string | null) =>
+      assemblePrompt(S38, 12, "a fox", scene, [], PROMPT_STRATEGIES.get(strategy)).split("\n");
+    const bold = lines("bold", "stars");
+    const shaded = lines("shaded", "stars");
+    const scenic = lines("scenic", "stars");
+    const differing = (a: string[], b: string[]) => a.flatMap((line, i) => (line === b[i] ? [] : [i]));
+    expect(shaded).toHaveLength(bold.length);
+    expect(differing(bold, shaded)).toHaveLength(1);
+    // 分块背景：画法句同粗线平涂，只改背景句，且保留模型写的背景原文；没有背景原文时也不写「一种纯色」。
+    expect(differing(bold, scenic)).toEqual([bold.findIndex((l) => l.startsWith("Background:"))]);
+    expect(scenic.find((l) => l.startsWith("Background:"))).toContain("stars");
+    expect(lines("scenic", null).join("\n")).not.toContain("one plain flat color");
+    expect(() => assemblePrompt(S17, 4, "a fox", null, [], PROMPT_STRATEGIES.get("scenic"))).toThrow(RangeError);
+  });
+
   test("banned phrases end the prompt in order", () => {
-    expect(assemblePrompt(S38, 12, "a fox", null, ["people", "text, letters or numbers"])).toMatch(
+    expect(assemblePrompt(S38, 12, "a fox", null, ["people", "text, letters or numbers"], BOLD)).toMatch(
       /no text, no frame, no people, no text, letters or numbers\.$/,
     );
   });
 
-  test("the longest subject and rest with every ban stays within the limit", () => {
+  test("the longest subject and rest with every ban stays within the limit, for every strategy", () => {
     for (const size of ART_SIZES)
-      expect(
-        assemblePrompt(
-          size,
-          size.colors.max,
-          "x".repeat(SUBJECT_MAX),
-          "y".repeat(SCENE_MAX),
-          VOCAB.promptBans.map((b) => b.en),
-        ).length,
-      ).toBeLessThanOrEqual(FINAL_PROMPT_MAX);
+      for (const strategy of PROMPT_STRATEGIES.entries.filter((s) => !s.sceneOnly || size.composition === "SCENE"))
+        expect(
+          assemblePrompt(
+            size,
+            size.colors.max,
+            "x".repeat(SUBJECT_MAX),
+            "y".repeat(SCENE_MAX),
+            VOCAB.promptBans.map((b) => b.en),
+            strategy,
+          ).length,
+        ).toBeLessThanOrEqual(FINAL_PROMPT_MAX);
   });
 });
 
@@ -299,6 +320,19 @@ describe("art_generate params", () => {
     ).toBe(true);
     expect(ArtGenerateParams.safeParse({ size: "s38x52", time_of_day: "dusk" }).success).toBe(false);
   });
+
+  test("each original image needs its own registered strategy; scenic only for a filled picture", () => {
+    const ok = (p: object) => ArtGenerateParams.safeParse({ size: "s38x52", ...p }).success;
+    expect(ok({ candidates: 3 })).toBe(true);
+    expect(ok({ candidates: 4 })).toBe(false);
+    expect(ok({ candidates: 2, prompt_strategies: ["shaded", "bold"] })).toBe(true);
+    expect(ok({ candidates: 2, prompt_strategies: ["bold", "bold"] })).toBe(false);
+    expect(ok({ candidates: 2, prompt_strategies: ["bold"] })).toBe(false);
+    expect(ok({ prompt_strategies: ["watercolor"] })).toBe(false);
+    expect(ok({ transparent: true, candidates: 2 })).toBe(true);
+    expect(ok({ transparent: true, candidates: 3 })).toBe(false);
+    expect(ok({ transparent: true, prompt_strategies: ["scenic"] })).toBe(false);
+  });
 });
 
 describe("art_generate: draw → write → prompt → buy", () => {
@@ -331,7 +365,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
     const pairing = draw?.pairings[0];
     const subject = `a ${character?.word} with a ${pairing?.word}`;
     expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toBe(
-      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, null, VOCAB.bans),
+      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, null, VOCAB.bans, BOLD),
     );
     expect(output.items[0]?.attributes).toMatchObject({
       title: "茶壶小船",
@@ -379,6 +413,35 @@ describe("art_generate: draw → write → prompt → buy", () => {
       brief: "冬天下雪",
       scene_en: "big yellow stars on dark blue",
     });
+  });
+
+  test("every original image is bought with its own strategy's prompt; the artwork records the picked image's strategy", async () => {
+    const { output, submitted } = await runOrchestrated(
+      artGenerate,
+      {
+        size: "s38x52",
+        seed: 5,
+        candidates: 2,
+        readability: false,
+        prompt_strategies: ["shaded", "scenic"],
+        process: { plans: ["base"], loop_steps: 0 },
+      },
+      {
+        evidence: ["1", "2"].map((k) => evidence(`ev-${k}`, sectors(["j", "u", "o", "q", "w", "l"].map(rgbOf)))),
+        children: (call) =>
+          call.callKey === "write"
+            ? writeOk(call.params as { messages?: unknown })
+            : succeeded(call.callKey.replace("candidate_", "")),
+      },
+    );
+    const prompts = submitted.slice(1).map((c) => (c.params as { prompt?: string }).prompt);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toBe(prompts[1]);
+    const attributes = output.items[0]?.attributes as Record<string, unknown>;
+    expect(["shaded", "scenic"]).toContain(attributes.prompt_strategy);
+    expect(attributes.prompt_strategy_version).toBe(
+      PROMPT_STRATEGIES.get(attributes.prompt_strategy as string).version,
+    );
   });
 
   test("a write child that fails (refused, timed out or unusable) is BEAD_BUS2_WRITE_FAILED, nothing bought", async () => {

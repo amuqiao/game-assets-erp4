@@ -5,6 +5,7 @@
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
 // （模型名、抽到的词与英文描述是原文）。
 import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
+import { PALETTE_SIZE } from "../../shared/limits.ts";
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
@@ -12,6 +13,7 @@ import { assessPicture, PICTURE_KEYS, type PictureAssessment, type PictureKey } 
 import { type Assessment, type Choice, type ProcessedCandidate, processedName } from "./pipeline.ts";
 import { PROCESS_PLANS } from "./process/index.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
+import { PROMPT_STRATEGIES } from "./prompt/strategy.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -42,7 +44,18 @@ export interface PromptRecord {
   readonly draw: Draw | null;
   readonly write: WriteRecord | null;
   readonly picture: Picture;
-  readonly prompt: string;
+  /** 每张原图一条：提示词策略（B2-0005 §3.5，R65）与全文，按原图顺序。 */
+  readonly prompts: readonly {
+    readonly strategy: string;
+    readonly strategy_version: number;
+    readonly prompt: string;
+  }[];
+}
+
+/** 一张原图用的提示词策略。 */
+export interface PromptStrategyRef {
+  readonly key: string;
+  readonly version: number;
 }
 
 export interface CandidateReport {
@@ -52,6 +65,8 @@ export interface CandidateReport {
   readonly evidence_id: string;
   /** 生图模型；凭证据重选时不知道，为 null。 */
   readonly model: string | null;
+  /** 提示词策略；凭证据重选时不知道，为 null。 */
+  readonly strategy: PromptStrategyRef | null;
   readonly assessment: Assessment;
   /** 可读性读数（B2-0005 §3.12），只评审选中的候选，记在它的原图上；没开开关、没选中或凭证据重选时为 null。 */
   readonly readability: ReadabilityReading | null;
@@ -98,6 +113,7 @@ function conclusion(
   const picked = pick.assessment.processed[chosen.candidate] as ProcessedCandidate;
   const source = [
     prompt === null ? "提示词：无（凭证据重选）" : `提示词：第 ${prompt.version} 版`,
+    `提示词策略：${strategyText(pick.strategy)}`,
     `写画面模型：${orDash(prompt?.write?.model)}`,
     `生图模型：${orDash(pick.model)}`,
   ];
@@ -181,16 +197,22 @@ function writeStep(prompt: PromptRecord | null): ReportBlock {
 
 function promptStep(prompt: PromptRecord | null): ReportBlock {
   if (prompt === null) return step("③ 拼提示词", "凭证据重选，不知道原提示词", []);
-  return step("③ 拼提示词", `第 ${prompt.version} 版，${prompt.colors} 色，${prompt.prompt.length} 字符`, [
-    {
-      kind: "LIST",
-      title: "最终提示词（代码拼成：构图、颜色数与色卡、英文描述原文、设定与禁画项）",
-      entries: [prompt.prompt],
-    },
-  ]);
+  const strategies = prompt.prompts.map((p) => `${PROMPT_STRATEGIES.get(p.strategy).title}（${p.strategy}）`);
+  return step(
+    "③ 拼提示词",
+    `第 ${prompt.version} 版，${prompt.colors} 色；${prompt.prompts.length} 张原图各用一种画法：${strategies.join("、")}`,
+    prompt.prompts.map((p, index) => ({
+      kind: "LIST" as const,
+      title: `原图 ${index + 1} · ${PROMPT_STRATEGIES.get(p.strategy).title} 第 ${p.strategy_version} 版（${p.prompt.length} 字符；代码拼成：构图、颜色数、英文描述原文、画法与禁画项）`,
+      entries: [p.prompt],
+    })),
+  );
 }
 
 // ─── ④ 生图与取景 · ⑤ 切格 · ⑥ 合并与点缀 ───
+
+const strategyText = (ref: PromptStrategyRef | null) =>
+  ref === null ? "—（凭证据重选）" : `${PROMPT_STRATEGIES.get(ref.key).title}（${ref.key} 第 ${ref.version} 版）`;
 
 function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): ReportBlock {
   const models = [...new Set(candidates.map((c) => c.model ?? "未知（凭证据重选）"))].join("、");
@@ -201,6 +223,7 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
       columns: [
         { key: "name", label: "候选" },
         { key: "model", label: "生图模型" },
+        { key: "strategy", label: "提示词策略" },
         { key: "background", label: "四边主导色" },
         { key: "purity", label: "边缘同色比例" },
         { key: "share", label: "前景占比" },
@@ -208,9 +231,10 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
         { key: "frame", label: "取景（像素）" },
         { key: "evidence", label: "证据" },
       ],
-      rows: candidates.map(({ name, model, evidence_id, assessment: a }) => ({
+      rows: candidates.map(({ name, model, strategy, evidence_id, assessment: a }) => ({
         name,
         model: orDash(model),
+        strategy: strategyText(strategy),
         background: a.background === null ? "—" : (a.background.hex ?? "透明"),
         purity: a.background === null ? "—" : percent(a.background.purity),
         share: a.subject_share === null ? "—" : percent(a.subject_share),
@@ -367,20 +391,35 @@ const readabilityRow = (r: ReadabilityReading) => ({
 /** 一个候选的格内颜色数。 */
 const gridColors = (c: ProcessedCandidate) => new Set(c.grid.rows.join("").replaceAll(".", "")).size;
 
-/** ⑦ 加工：全部原图 × 方案 × 变体的候选，一行一个：改动、颜色、画面读数、损失与准入；选中的标出。 */
+/** 回环停下的原因（中文）。 */
+const STOP_TEXT: Readonly<Record<ProcessedCandidate["stop"], string>> = {
+  HIT: "命中即停",
+  NO_GAIN: "再加工也不更好，停",
+  MAX_STEPS: "步数到上限",
+  OFF: "回环关闭",
+  NOT_ADMITTED: "方案结果不准入，不回环",
+};
+
+/** 一条链路的加工步骤：方案步与回环步分开写，回环步带步后损失，最后写停止原因。 */
+const chainSteps = (c: ProcessedCandidate) => {
+  const parts = c.steps.map((s) => `${s.source === "LOOP" ? `回环·${s.note}（损失 ${s.loss}）` : s.note}`);
+  return [...parts, STOP_TEXT[c.stop]].join("；");
+};
+
+/** ⑦ 加工：全部链路（原图 × 方案 × 变体）的最终候选，一行一个：步骤、改动、颜色、画面读数、损失与准入；选中的标出。 */
 function processStep(candidates: readonly CandidateReport[], chosen: Choice, seed: number): ReportBlock {
   const rows = candidates.flatMap((image, i) =>
     image.assessment.processed.map((c, k) => ({
       name: `${i === chosen.image && k === chosen.candidate ? "★ " : ""}${candidateName(image, c)}`,
-      steps: c.steps.length === 0 ? "—" : c.steps.map((s) => s.note).join("；"),
+      steps: chainSteps(c),
       changed: c.changed === 0 ? "0" : `${c.changed} 格（${percent(c.changed_share)}）`,
       colors: gridColors(c),
       fidelity: percent(c.fidelity),
       narrow: percent(c.values.narrow),
       occluded: percent(c.values.occluded_share),
       noise: percent(c.values.noise),
-      row_colors: c.recorded.rowColors,
-      top_region: percent(c.recorded.topRegion),
+      row_colors: c.values.row_colors,
+      top_region: percent(c.values.top_region),
       loss: c.loss,
       verdict:
         c.duplicate_of !== null
@@ -398,11 +437,16 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
     0,
   );
   const plans = [...new Set(candidates.flatMap((image) => image.assessment.processed.map((c) => c.plan)))];
-  const summary = `${candidates.length} 张原图 × ${plans.length} 条方案 → ${total} 个候选（去重后 ${distinct} 个）；种子 ${seed}`;
+  const looped = candidates.reduce(
+    (n, image) =>
+      n + image.assessment.processed.reduce((m, c) => m + c.steps.filter((s) => s.source === "LOOP").length, 0),
+    0,
+  );
+  const summary = `${candidates.length} 张原图 × ${plans.length} 条方案 → ${total} 条链路（去重后 ${distinct} 个最终候选）；回环共 ${looped} 步；种子 ${seed}`;
   return step("⑦ 加工", summary, [
     {
       kind: "LIST",
-      title: "方案（策略按顺序执行）",
+      title: "方案（链路开头的固定步骤，之后按画面读数回环）",
       entries: plans.map((key) => {
         const plan = PROCESS_PLANS.get(key);
         return `${plan.title}（第 ${plan.version} 版）`;
@@ -410,7 +454,7 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
     },
     {
       kind: "TABLE",
-      title: "候选（★ 为选中）",
+      title: "链路的最终候选（★ 为选中）",
       columns: [
         { key: "name", label: "候选" },
         { key: "steps", label: "加工" },
@@ -437,26 +481,36 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   occluded_share: "遮挡占比",
   noise: "孤点率",
   fidelity: "保真分",
+  top_region: "最大块占比",
+  row_colors: "每行颜色数",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
   occluded_share: "被别色挡住、自己剥不到的珠子占比",
   noise: "四邻都不同色的珠子占比",
   fidelity: "合并后网格与原图的像素一致率（留空只算前景）；加工后扣掉换色造成的失真（相近色不算）",
+  top_region: "最大同色连通块占全部珠子的比例；越高越是大片色块",
+  row_colors: "每行里至少 2 珠的颜色数，按行平均；越高每层颜色越多",
 };
-/** 进损失的四项都是比例。 */
-const pictureValue = (_key: PictureKey, v: number) => percent(v);
+/** 每行颜色数是颜色数，其余是比例。 */
+const pictureValue = (key: PictureKey, v: number) => (key === "row_colors" ? `${round2(v)} 色` : percent(v));
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
-  `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
-const pictureIn = (p: PictureAssessment) => PICTURE_KEYS.filter((k) => p.gaps[k] === 0).length;
+  key === "row_colors" && hi >= PALETTE_SIZE
+    ? `≥ ${round2(lo)} 色`
+    : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
+/** 进损失的项（按模型）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */
+const lossKeys = (p: PictureAssessment) => p.resolved.model.keys;
+const intervalOf = (p: PictureAssessment, k: PictureKey) => p.resolved.intervals[k] ?? ([0, 1] as const);
+const gapOf = (p: PictureAssessment, k: PictureKey) => p.gaps[k] ?? 0;
+const pictureIn = (p: PictureAssessment) => lossKeys(p).filter((k) => gapOf(p, k) === 0).length;
 const profileTitle = (p: PictureAssessment) =>
   p.resolved.model.profiles[p.resolved.profile]?.title ?? p.resolved.profile;
 
 /** 结论表的画面规格行：不拦截，按损失参与挑选（B2-0006 §8，R62 阶段 2）。 */
 const pictureRow = (p: PictureAssessment) => ({
   metric: `画面规格「${p.resolved.spec.title}」（按损失挑选）`,
-  requirement: `${PICTURE_KEYS.length} 项都在画面区间「${profileTitle(p)}」内`,
-  actual: `${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}`,
+  requirement: `${lossKeys(p).length} 项都在画面区间「${profileTitle(p)}」内`,
+  actual: `${pictureIn(p)} / ${lossKeys(p).length} 项在内，损失 ${p.loss}`,
   verdict: p.hit ? "命中" : "未命中",
 });
 
@@ -466,26 +520,28 @@ const POSITION_MAX = 2;
 
 /** 每项读数在本项区间里的相对位置：区间下沿 = 0、上沿 = 1；各项区间不同，换算后同画一张图。 */
 function pictureChart(p: PictureAssessment): ChartBlock {
-  const rows = [...PICTURE_KEYS].reverse();
+  const rows = [...lossKeys(p)].reverse();
   const point = (key: PictureKey) => {
-    const [lo, hi] = p.resolved.intervals[key];
+    const [lo, hiRaw] = intervalOf(p, key);
+    // 只有下沿的项（每行颜色数）：上沿画在下沿之上一个尺度处，越往右越好。
+    const hi = key === "row_colors" && hiRaw >= PALETTE_SIZE ? lo + (p.resolved.model.scale[key] ?? 1) : hiRaw;
     const position = (p.values[key] - lo) / (hi - lo);
     return {
       x: Math.min(POSITION_MAX, Math.max(POSITION_MIN, round2(position))),
       y: PICTURE_TITLES[key],
-      note: `${PICTURE_MEANINGS[key]}：${pictureValue(key, p.values[key])}，区间 ${intervalText(key, [lo, hi])}${
-        p.gaps[key] === 0
+      note: `${PICTURE_MEANINGS[key]}：${pictureValue(key, p.values[key])}，区间 ${intervalText(key, intervalOf(p, key))}${
+        gapOf(p, key) === 0
           ? ""
-          : `，越界 ${round2(p.gaps[key])} 个尺度（尺度 ${pictureValue(key, p.resolved.model.scale[key])}）`
+          : `，越界 ${round2(gapOf(p, key))} 个尺度（尺度 ${pictureValue(key, p.resolved.model.scale[key] ?? 0)}）`
       }`,
     };
   };
-  const inside = rows.filter((k) => p.gaps[k] === 0);
-  const outside = rows.filter((k) => p.gaps[k] > 0);
+  const inside = rows.filter((k) => gapOf(p, k) === 0);
+  const outside = rows.filter((k) => gapOf(p, k) > 0);
   return {
     kind: "CHART",
     title: "各项读数在画面区间里的位置",
-    summary: `${pictureIn(p)} / ${PICTURE_KEYS.length} 项在区间内${
+    summary: `${pictureIn(p)} / ${lossKeys(p).length} 项在区间内${
       outside.length === 0 ? "" : `；越界：${outside.map((k) => PICTURE_TITLES[k]).join("、")}`
     }；色带是区间（下沿 0、上沿 1）`,
     x: { title: "在区间里的位置", scale: "NUMBER", min: POSITION_MIN, max: POSITION_MAX },
@@ -511,15 +567,19 @@ function pictureTable(p: PictureAssessment, grid: Chosen["grid"]): TableBlock {
       { key: "gap", label: "越界（尺度）" },
     ],
     rows: [
-      ...PICTURE_KEYS.map((k) => ({
+      ...lossKeys(p).map((k) => ({
         metric: PICTURE_TITLES[k],
         actual: pictureValue(k, p.values[k]),
-        interval: intervalText(k, p.resolved.intervals[k]),
-        gap: round2(p.gaps[k]),
+        interval: intervalText(k, intervalOf(p, k)),
+        gap: round2(gapOf(p, k)),
+      })),
+      ...PICTURE_KEYS.filter((k) => !lossKeys(p).includes(k)).map((k) => ({
+        metric: `${PICTURE_TITLES[k]}（只记录）`,
+        actual: pictureValue(k, p.values[k]),
+        interval: "—",
+        gap: "—",
       })),
       { metric: "可选色（只记录）", actual: `${p.recorded.choice} 色`, interval: "—", gap: "—" },
-      { metric: "最大块占比（只记录）", actual: percent(p.recorded.topRegion), interval: "—", gap: "—" },
-      { metric: "每行颜色数（只记录）", actual: `${p.recorded.rowColors} 色`, interval: "—", gap: "—" },
       { metric: "平均色块（只记录）", actual: `${texture.meanRegion} 珠`, interval: "—", gap: "—" },
       { metric: "边界密度（只记录）", actual: percent(texture.edgeDensity), interval: "—", gap: "—" },
     ],
@@ -527,7 +587,7 @@ function pictureTable(p: PictureAssessment, grid: Chosen["grid"]): TableBlock {
 }
 
 function pictureStep(p: PictureAssessment, grid: Chosen["grid"]): ReportBlock {
-  const summary = `选中候选${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}；不拦截，按损失参与挑选`;
+  const summary = `选中候选${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${lossKeys(p).length} 项在内，损失 ${p.loss}；不拦截，按损失参与挑选`;
   return step("⑧ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, grid)])]);
 }
 

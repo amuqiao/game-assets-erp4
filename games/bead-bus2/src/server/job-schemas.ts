@@ -11,7 +11,8 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { PROCESS_PLANS, PROCESS_VARIANTS } from "./art/process/index.ts";
+import { DEFAULT_PROCESS_PLANS, LOOP_STEPS, PROCESS_PLANS, PROCESS_VARIANTS } from "./art/process/index.ts";
+import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
@@ -105,14 +106,17 @@ const artTitle = z
 /** 生图张数（R36、R46）：1–4，默认 1；每张按加工方案出若干候选（R64），都不准入即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 加工（B2-0005 §4.3，R64）：跑哪些方案、有随机性的方案各出几个变体；不填全部方案、各 4 个变体。 */
+/** 加工（B2-0005 §4.3，R64、R65）：跑哪些方案（链路的固定段）、有随机性的方案各出几个变体、回环至多几步。 */
 export const ProcessParams = z.strictObject({
   plans: z
     .array(choice(Object.fromEntries(PROCESS_PLANS.entries.map((p) => [p.key, p.title]))))
     .min(1)
-    .default([...PROCESS_PLANS.keys])
+    .default([...DEFAULT_PROCESS_PLANS])
     .refine((plans) => new Set(plans).size === plans.length, "方案不能重复")
-    .meta({ title: "方案", description: "每张原图按这些方案各加工一遍，加工结果都是候选；默认全部方案" }),
+    .meta({
+      title: "方案",
+      description: `每张原图按这些方案各起一条链路（方案是链路开头的固定步骤）；默认 ${DEFAULT_PROCESS_PLANS.map((k) => PROCESS_PLANS.get(k).title).join("、")}`,
+    }),
   variants: z
     .int()
     .min(PROCESS_VARIANTS.min)
@@ -122,11 +126,21 @@ export const ProcessParams = z.strictObject({
       title: "变体数",
       description: `有随机性的方案（拆块、分块换色）按种子各出几个变体（${PROCESS_VARIANTS.min}–${PROCESS_VARIANTS.max}，默认 ${PROCESS_VARIANTS.default}）；确定的方案只出 1 个`,
     }),
+  loop_steps: z
+    .int()
+    .min(LOOP_STEPS.min)
+    .max(LOOP_STEPS.max)
+    .default(LOOP_STEPS.default)
+    .meta({
+      title: "回环步数",
+      description: `每条链路在方案之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；变差即撤回并停，命中即停`,
+    }),
 });
 
 const processParam = ProcessParams.prefault({}).meta({
   title: "加工",
-  description: "切格合并后的加工方案与变体数；全部原图 × 方案 × 变体一起按画面规格挑；留空取默认",
+  description:
+    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环；全部链路的最终候选一起按画面规格挑；留空取默认",
   "x-parameter-role": "TUNING",
 });
 
@@ -147,7 +161,7 @@ export const ArtGenerateParams = z
     colors: z.int().min(1).max(64).optional().meta({
       title: "色数",
       description:
-        "提示词要求的颜色数：留空时须在该尺寸的颜色区间内；铺满时只管前景，区间是颜色区间各减 2（纹路另占 2–3 色）。画作色数是它能出的关卡色数上限（出关只合并、不加色），画作库要有多有少，不填由种子在区间里抽",
+        "提示词要求的颜色数，须在该尺寸的颜色区间内（留空时是主体的颜色数，铺满时含背景）。画作色数是它能出的关卡色数上限（出关只合并、不加色），画作库要有多有少，不填由种子在区间里抽",
     }),
     title: artTitle.optional().meta({ title: "手写名称", description: "与手写英文描述同给：不抽签、不调文本模型" }),
     subject_en: z
@@ -179,8 +193,19 @@ export const ArtGenerateParams = z
     transparent: transparentParam,
     candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
       title: "生图张数",
-      description: "买几张原图（1–4，默认 1）：每张按加工方案出若干候选，全部候选一起按画面规格挑；都不准入即失败",
+      description:
+        "买几张原图（1–4，默认 1）：第 i 张用第 i 个提示词策略；每张按加工方案出若干候选，全部候选一起按画面规格挑；都不准入即失败",
     }),
+    prompt_strategies: z
+      .array(choice(Object.fromEntries(PROMPT_STRATEGIES.entries.map((s) => [s.key, s.title]))))
+      .min(1)
+      .optional()
+      .meta({
+        title: "提示词策略",
+        description:
+          "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满取粗线平涂、两级明暗、分块背景，留空取前两个",
+        "x-parameter-role": "TUNING",
+      }),
     process: processParam,
     readability: z.boolean().default(true).meta({
       title: "评审可读性",
@@ -208,6 +233,11 @@ export const ArtGenerateParams = z
     (p) => p.scene_en === undefined || withTransparent(artSizeByKey(p.size), p.transparent).composition === "SCENE",
     { message: "透明留空没有背景，不要给英文其余部分", path: ["scene_en"] },
   )
+  .superRefine((p, ctx) => {
+    const { composition } = withTransparent(artSizeByKey(p.size), p.transparent);
+    const problem = promptStrategiesProblem(composition, p.candidates, p.prompt_strategies);
+    if (problem !== null) ctx.addIssue({ code: "custom", message: problem, path: ["prompt_strategies"] });
+  })
   .refine(
     (p) => {
       if (p.colors === undefined) return true;

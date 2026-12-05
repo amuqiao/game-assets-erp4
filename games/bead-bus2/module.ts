@@ -36,6 +36,7 @@ import {
   PAIRING_KINDS,
   PICTURE_MODELS,
   PROCESS_PLANS,
+  PROMPT_STRATEGIES,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
@@ -297,6 +298,24 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
     },
+    {
+      name: "prompt_strategy",
+      title: "提示词策略",
+      type: "ENUM",
+      enum_values: PROMPT_STRATEGIES.entries.map((s) => ({ value: s.key, title: s.title })),
+      required: false,
+      source: "GIVEN",
+      description: "选中候选所在原图的画法（R65）；重选、导入的为空",
+    },
+    {
+      name: "prompt_strategy_version",
+      title: "提示词策略版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: false,
+      source: "GIVEN",
+      description: "该画法的版本；重选、导入的为空",
+    },
     vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
     model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
@@ -310,6 +329,10 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "选中候选的加工方案（策略按顺序串起来）；导入的为空",
     },
+    integer("process_steps", "回环步数", 0, 1_000, {
+      required: false,
+      description: "选中候选的链路在方案之后按画面读数又加工了几步（R65）；导入的为空",
+    }),
     decimal("process_changed", "加工改动", 0, 1, {
       unit: "%",
       required: false,
@@ -348,7 +371,7 @@ export const artwork = defineProduct({
       source: "MEASURED",
       description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂",
     },
-    // 画面规格（B2-0006 §8，R62）：四项读数按画面模型的区间判命中，可选色与最大块占比只记录；阶段 1 不参与挑选。
+    // 画面规格（B2-0006 §8，R62、R65）：进损失的读数按画面模型的区间判命中，挑选按画面损失排；可选色只记录。
     {
       name: "picture_model",
       title: "画面模型",
@@ -365,7 +388,8 @@ export const artwork = defineProduct({
     },
     boolean("picture_hit", "画面命中", {
       key: true,
-      description: "窄口率、遮挡占比、孤点率、保真分四项都在画面区间内；挑选按画面损失排",
+      description:
+        "画面模型进损失的各项（p2：窄口率、遮挡占比、最大块占比、每行颜色数、孤点率、保真分）都在画面区间内；挑选按画面损失排",
     }),
     decimal("picture_loss", "画面损失", 0, undefined, {
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
@@ -380,7 +404,10 @@ export const artwork = defineProduct({
     }),
     decimal("top_region", "最大块占比", 0, 1, {
       unit: "%",
-      description: "最大同色连通块占全部珠子；越高越是大片色块（只记录，与窄口率重复，不进画面损失）",
+      description: "最大同色连通块占全部珠子；越高越是大片色块（p2 起进画面损失，只有上沿）",
+    }),
+    decimal("row_colors", "每行颜色数", 0, PALETTE_SIZE, {
+      description: "每行里至少 2 珠的颜色数，按行平均；越高每层颜色越多（p2 起进画面损失，只有下沿）",
     }),
     decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
     {

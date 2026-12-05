@@ -51,7 +51,7 @@ const STEPS = [
   "⑩ 评审 · 可读性",
 ];
 /** 只跑「不加工」：这些用例测 Job 的接线与报告，加工另测。 */
-const BASE_ONLY = { plans: ["base"] };
+const BASE_ONLY = { plans: ["base"], loop_steps: 0 };
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
   "picture_model",
@@ -62,6 +62,7 @@ const PICTURE_NAMES = [
   "narrow",
   "occluded_share",
   "top_region",
+  "row_colors",
   "noise",
 ] as const;
 /** 画面读数（原件测得，`validate_content` 核对）。 */
@@ -158,9 +159,12 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "fidelity",
         "subject_en",
         "prompt_version",
+        "prompt_strategy",
+        "prompt_strategy_version",
         "vocab_version",
         "image_model",
         "process_plan",
+        "process_steps",
         "process_changed",
       ].sort(),
     );
@@ -184,7 +188,9 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     });
     expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
-      entries: [`提示词：第 ${PROMPT_VERSION} 版；写画面模型：—；生图模型：fake-flat`],
+      entries: [
+        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：粗线平涂（bold 第 1 版）；写画面模型：—；生图模型：fake-flat`,
+      ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
     expect(sectionOf(report, "① 抽签").summary).toBe("手写画面，不抽签");
@@ -192,7 +198,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     // ⑧ 画面指标（B2-0006 §8，阶段 2）：按损失参与挑选；属性与报告同一判定；图把六项画在各自区间的相对位置上。
     const picture = sectionOf(report, "⑧ 画面指标");
     expect(picture.summary).toMatch(
-      new RegExp(`^选中候选${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 4 项在内`),
+      new RegExp(`^选中候选${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / \\d 项在内`),
     );
     expect(picture.summary).toContain(`损失 ${item?.attributes.picture_loss}；不拦截，按损失参与挑选`);
     expect(picture.blocks[0]).toMatchObject({
@@ -283,18 +289,30 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   });
 
   test("candidates = 3 buys three images, each an optional child; the best admitted is kept", async () => {
-    const three = await run(
-      { candidate_1: succeeded("1"), candidate_2: succeeded("2"), candidate_3: succeeded("3") },
-      [evidence("ev-1", strawberry()), evidence("ev-2", gradient()), evidence("ev-3", snowman())],
-      "s17x18",
-      3,
+    // 留空只登记了两种画法，三张要给第三种不同的画法——没有就受理时拒绝（同一画法买两张只是赌随机性，R65）。
+    await expect(run({}, [evidence("ev-1", strawberry())], "s17x18", 3)).rejects.toThrow(/提示词策略/);
+    const three = await runOrchestrated(
+      artGenerate,
+      {
+        size: "s38x52",
+        candidates: 3,
+        colors: 16,
+        ...SNOWMAN,
+        readability: false,
+        process: BASE_ONLY,
+      },
+      {
+        evidence: [evidence("ev-1", gradient()), evidence("ev-2", sixSectors()), evidence("ev-3", gradient())],
+        children: { candidate_1: succeeded("1"), candidate_2: succeeded("2"), candidate_3: succeeded("3") },
+      },
     );
     expect(three.submitted.map((c) => [c.callKey, c.required])).toEqual([
       ["candidate_1", false],
       ["candidate_2", false],
       ["candidate_3", false],
     ]);
-    expect(three.output.items[0]?.attributes).toMatchObject({ colors: 3 });
+    expect(new Set(three.submitted.map((c) => (c.params as { prompt: string }).prompt)).size).toBe(3);
+    expect(three.output.items[0]?.attributes).toMatchObject({ prompt_strategy: "shaded" });
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {
@@ -360,10 +378,13 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(PROCESS_PLANS.keys).toContain(item?.attributes.process_plan);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     const section = sectionOf(reportOf(item?.report?.bytes), "⑦ 加工");
-    // 确定的方案（不加工、补线）各 1 个，有随机性的三条各 4 个变体。
-    expect(section.summary).toMatch(/^1 张原图 × 5 条方案 → 14 个候选（去重后 \d+ 个）；种子 3$/);
+    // 链路数 = 确定的方案各 1 条 + 有随机性的方案各「变体数」条（默认方案与变体数可调，不写死）。
+    const match = /^1 张原图 × (\d+) 条方案 → (\d+) 条链路（去重后 \d+ 个最终候选）；回环共 \d+ 步；种子 3$/.exec(
+      section.summary ?? "",
+    );
+    expect(match).not.toBeNull();
     const table = section.blocks[1] as Extract<(typeof section.blocks)[number], { kind: "TABLE" }>;
-    expect(table.rows).toHaveLength(14);
+    expect(table.rows).toHaveLength(Number(match?.[2]));
     expect(table.rows.filter((r) => String(r.name).startsWith("★ "))).toHaveLength(1);
   });
 
@@ -402,6 +423,8 @@ describe("art_select: pick again from bought evidence", () => {
       prompt_version: _v,
       image_model: _i,
       vocab_version: _w,
+      prompt_strategy: _p,
+      prompt_strategy_version: _pv,
       ...measured
     } = generated.output.items[0]?.attributes ?? {};
     expect(selected.items[0]?.attributes).toEqual(measured);
@@ -417,7 +440,7 @@ describe("art_select: pick again from bought evidence", () => {
     const again = () =>
       runLeaf(
         artSelect,
-        { title: "扇形", evidence: ["ev-1"], size: "s38x52" },
+        { title: "扇形", evidence: ["ev-1"], size: "s38x52", process: BASE_ONLY },
         { evidence: [evidence("ev-1", sixSectors())] },
       );
     const [one, two] = [await again(), await again()];

@@ -13,6 +13,7 @@ import {
   planVariable,
   recolorComponents,
   runPlan,
+  shadeRegions,
   splitLarge,
   variantSeed,
 } from "../../src/server/index.ts";
@@ -115,7 +116,7 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
     expect(outcomes.size).toBeGreaterThan(1);
   });
 
-  test("no block over 15% touching two edges: nothing changes", () => {
+  test("no block over 10% touching an edge: nothing changes", () => {
     // 8×8 由 16 个 2×2 色块拼成，每块只占 6.25%。
     const g = grid(
       Array.from({ length: 8 }, (_, y) =>
@@ -134,6 +135,43 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
     const out = splitLarge.apply(g, capped, rng());
     expect(out.changed).toBe(0);
     expect(out.note).toBe("没有合适的相近色");
+    expect(colors(out.grid).size).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("shade_regions: big solid blocks get a darker back side, light from the top left", () => {
+  test("only big solid blocks change, into a darker near color, on the side away from the light", () => {
+    const g = scene();
+    const out = shadeRegions.apply(g, S24, rng());
+    expect(out.changed).toBeGreaterThan(0);
+    const changed = diff(g, out.grid);
+    // 背景 o 是唯一的大块（主体两半各占 3.6%，不到下限）。
+    for (const [x, y] of changed) expect(g.rows[y]?.[x]).toBe("o");
+    const added = [...colors(out.grid)].filter((c) => !colors(g).has(c));
+    expect(added).toHaveLength(1);
+    const dark = added[0] as string;
+    expect(keyDistance("o", dark)).toBeGreaterThanOrEqual(8);
+    expect(keyDistance("o", dark)).toBeLessThanOrEqual(25);
+    expect(lightness(dark)).toBeLessThan(lightness("o"));
+    // 背光面离左上更远：改动格的 x + y 平均值大于没改的背景格。
+    const mean = (cells: [number, number][]) => cells.reduce((sum, [x, y]) => sum + x + y, 0) / cells.length;
+    const kept: [number, number][] = [];
+    for (let y = 0; y < g.height; y++)
+      for (let x = 0; x < g.width; x++) if (out.grid.rows[y]?.[x] === "o") kept.push([x, y]);
+    expect(mean(changed)).toBeGreaterThan(mean(kept));
+  });
+
+  test("deterministic; thin lines and small blocks are left alone", () => {
+    const g = scene();
+    expect(shadeRegions.apply(g, S24, new SplitMix64(1n))).toEqual(shadeRegions.apply(g, S24, new SplitMix64(9n)));
+    // 每行一色的横条：每块都细（没有四邻同块的格占到 40%），不分明暗。
+    const stripes = grid(Array.from({ length: 12 }, (_, y) => "jo"[y % 2]?.repeat(12) as string));
+    expect(shadeRegions.apply(stripes, S24, rng()).changed).toBe(0);
+  });
+
+  test("the color cap holds: no new color at the upper limit", () => {
+    const capped = { ...S24, colors: { min: 2, max: 3 } };
+    const out = shadeRegions.apply(scene(), capped, rng());
     expect(colors(out.grid).size).toBeLessThanOrEqual(3);
   });
 });

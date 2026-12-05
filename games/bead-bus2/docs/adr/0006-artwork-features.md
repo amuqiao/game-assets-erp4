@@ -1,6 +1,6 @@
 # B2-0006：画作特征与画面规格——剥层、遮挡度、难度上限与画面指标
 
-- 状态：草稿 v4（§8 画面模型与画面规格，R62；阶段 2 按区间挑已上线，R63）
+- 状态：草稿 v5（§8.8 画面模型 `p2`：最大块占比、每行颜色数进损失，区间按竞品收紧，规格「标准」改用 `p2`，R65；v4 §8 画面模型与画面规格，R62；阶段 2 按区间挑已上线，R63）
 - 日期：2026-11-30
 
 ## 结论
@@ -105,11 +105,12 @@ interface PictureModel {
   readonly scale: PictureValues;        // 每项的损失尺度 s
   measure(grid: Grid, seatCap: number, fidelity: number): PictureValues;  // 纯函数、确定、与出画种子无关
 }
-type PictureKey = 'narrow' | 'occluded_share' | 'noise' | 'fidelity';   // 进损失的四项
+type PictureKey = 'narrow' | 'occluded_share' | 'noise' | 'fidelity' | 'top_region' | 'row_colors';
+// 每个模型声明自己进损失的项 keys：p1 前四项；p2 六项（§8.8）
 const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 ```
 
-画面读数（六项都量、都写进属性；进损失的是前四项）：
+画面读数（六项都量、都写进属性；下表「进损失」一列是 `p1` 的口径，`p2` 见 §8.8）：
 
 | 键 | 中文 | 定义 | 尺寸相关 | 范式 | 进损失 |
 | --- | --- | --- | --- | --- | --- |
@@ -144,7 +145,7 @@ const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 #### 8.2 画面规格
 
 ```json
-{ "key": "standard", "title": "标准", "model": "p1", "profile": "rich",
+{ "key": "standard", "title": "标准", "model": "p2", "profile": "rich",
   "by_size": { "s17x18": { "profile": "light" } } }
 ```
 
@@ -156,7 +157,7 @@ const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 
 ```text
 每项 m：d_m = max(0, lo_m − x_m, x_m − hi_m) ÷ s_m
-损失 L = Σ_m d_m（两位小数）        命中 ⇔ L = 0（四项都在区间内）
+损失 L = Σ_m d_m（m 取模型的 keys；两位小数）        命中 ⇔ L = 0（进损失的各项都在区间内）
 ```
 
 - 这就是约束优化里的约束违反度（Deb 2000；pymoo 的 `CV` 同样把正向越界量求和），公式简单，不引入库。不用 Derringer 合意度（几何平均，任一项为 0 整体为 0，等于拒收，与「不拒收」冲突），也不用 Pareto（≤ 4 张候选多半挑不出唯一解，还要再加规则）。
@@ -167,8 +168,8 @@ const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 
 #### 8.4 合格测试（登记时一次）
 
-- 每个区间 lo ≤ hi 且在该指标值域内（都是比例，[0, 1]）；每项尺度 > 0；`by_size` 的键是预设尺寸。
-- 每个预设在五个尺寸上都解析出完整的四项区间。
+- 模型的每个 `keys` 在每个区间名、每个尺寸上都有区间，lo ≤ hi 且在值域内（每行颜色数是 [0, 调色板色数]，其余是比例 [0, 1]）；每项尺度 > 0；`by_size` 的键是预设尺寸。
+- 每个预设在五个尺寸上都解析出模型 `keys` 的完整区间。
 - 同一网格读数相同；改出画种子不改读数。
 - `narrow` 的抽样误差（64 局一组的组间标准差，开发集 80 张）：中位 ≤ s ÷ 4、最大 ≤ s ÷ 2。最大值出在窄口率远在区间外的画上，不会让命中翻转。
 - 预设引用的模型、区间名都已登记（测试里查，运行时不另校验）。
@@ -178,9 +179,9 @@ const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
 | `picture_model` / `picture_model_version` | ENUM / INTEGER | 画面模型名与版本；ENUM 值由 `PICTURE_MODELS` 生成 |
-| `picture_hit` ◆ | BOOLEAN | 四项都在区间内 |
+| `picture_hit` ◆ | BOOLEAN | 进损失的各项都在区间内 |
 | `picture_loss` | NUMBER | L，两位小数 |
-| `choice`、`narrow`、`occluded_share`、`top_region`、`noise` | NUMBER | 读数（`choice` 两位、其余三位小数）；`fidelity` 已是属性 |
+| `choice`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise` | NUMBER | 读数（`choice`、`row_colors` 两位，其余三位小数）；`fidelity` 已是属性 |
 
 - 导入的画作也量（读数只依赖网格；导入没有保真分，`fidelity` 按缺项不进 L、命中只看其余五项，报告写明）。
 - 关键属性：`picture_hit` 取代 `edge_density` 进卡片次行与关键属性条（「颜色数 · 保真分 · 画面命中」）；列表默认列加「可选色」「最大块占比」「画面命中」，去掉「边界密度」「平均色块」（仍是属性，可加列）。
@@ -199,6 +200,36 @@ const PICTURE_MODELS = registry<PictureModel>('picture-model', [p1]);
 - `src/shared/features/picture.ts`：六项读数中除保真分外的五项与每行颜色数（纯函数、确定；子流见 §8.1）。
 - `src/server/art/picture/`：模型登记（`p1`）、预设、解析、损失与命中；`pipeline.ts` 的 `chooseCandidate` 按它挑。
 - 测试：unit 覆盖手写网格上的读数（全平涂、横条纹、竖条纹、孤点棋盘）、§8.4 合格测试、损失（区间内为 0、两侧按尺度）、挑选按 L → 保真分 → 序号；integration 只在游戏 harness 里断言 `art_generate` 写出属性与报告一节。
+
+#### 8.8 画面模型 `p2`（R65，`standard` 起用它）
+
+**为什么另起模型**：`p1` 把纯色背景的大色块画判为命中（2026-12-06 五张 38×52：小红母鸡最大块 34%、每行 3.5 色，损失 0），与用户目测「纯色边缘、大片色块」和竞品对不上。原因有二：最大块占比与每行颜色数只记录、不进损失（§8.1 按 |ρ| ≥ 0.75 只留窄口率）；区间比竞品宽得多（窄口 ≤ 0.20，竞品 P90 0.12）。`p1` 保留登记，不改。
+
+| 键 | 进损失 | 理由 |
+| --- | --- | --- |
+| `narrow`、`occluded_share`、`noise`、`fidelity` | 是（同 `p1`） | 同 §8.1 |
+| `top_region` 最大块占比 | **是，只有上沿** | 直接量「大片色块」；窄口率只在模拟里间接反映它，纯色底画的窄口率可以落在宽区间内而最大块远超竞品 |
+| `row_colors` 每行颜色数 | **是，只有下沿** | 直接量「每层有分布」（RS-21：与可选色秩相关 0.90，最好的画面快筛） |
+| `choice` 可选色 | 否 | 与窄口率重复（−0.88），且窄口率管开局没得选 |
+
+- 重复计分的取舍：`top_region`、`row_colors` 与窄口率相关，但它们各自管一种窄口率看不出的失败（纯色底大块、横向单调），用户明确指出了这两种失败；重复的代价由尺度控制（每项越界一个尺度大致等价），不再按相关系数剔除。
+- 读数定义不变（`src/shared/features/picture.ts`），`row_colors` 起写进属性。
+
+**`p2` 版本 1 区间**（初值：竞品 38×52 原图 18 张的 P10–P90 再放宽，比 `p1` 收紧；尺度 s = (P90 − P10) ÷ 2）：
+
+| 画面区间名 | `narrow` | `occluded_share` | `top_region` | `row_colors`（24×28 / 30×32 / 38×42、38×52） | `noise` | `fidelity` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `rich` | [0, 0.15] | [0.80, 1] | [0, 0.16] | ≥ 3.8 / ≥ 4.0 / ≥ 4.5 | 同 `p1` 按尺寸 | [0.80, 1] |
+| `light` | 不限 | 不限 | 不限 | 不限 | 同 `p1` 按尺寸 | [0.80, 1] |
+| 尺度 s | 0.033 | 0.036 | 0.042 | 0.72 | 0.019 | 0.05 |
+| 竞品 38×52 P10–P90 | 0.055–0.121 | 0.88–0.95 | 0.06–0.14 | 4.6–6.0 | 0.033–0.065 | — |
+
+- 值域：`row_colors` 是颜色数，值域 [0, 调色板色数]，不是比例；合格测试按各项值域查。
+- 每行颜色数的下沿按尺寸：38 宽取竞品 38×52 P10（4.6）略放宽；24×28、30×32 取竞品大图按众数缩到该尺寸后的读数（RS-21：4.5、4.7）再放宽，样本少，暂定。
+- **透明留空的画一律用「轻」**（规格的 `subject_profile`，与尺寸无关）：留空画上下有大片空行，每行颜色数、遮挡对它没有意义。
+- 竞品 38×52 在 `rich` 下 16/18 命中（象的大身子最大块 0.38、小狗每行 3.8 色未中）：竞品只作参考、不是目标。
+- 2026-12-06 五张 38×52 第 23 版画作在 `p2` 下只有狮鹫命中（它的背景有拱门和草地），四张纯色底未中，与目测一致。
+- 验证（§8.6 第 4 条）：分布见上；与出关的关系（区间两侧的画各一批出关，对比命中率与决策读数）与相关性检查在调优阶段完成，**是整条出画链路交用户评审前的必做项**，结论写回本节；在那之前区间是暂定值，调区间即版本 +1。
 
 ## 理由
 

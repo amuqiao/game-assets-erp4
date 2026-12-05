@@ -1,7 +1,7 @@
 // 画作的两个 Job 的执行体（B2-0005 §3，R35、R36、R59）。`art_generate`：
 //   step draw 按种子抽角色与搭配 → 子 Job write（texts.generate，低推理）挑一对、写名称、小故事与英文画面描述 →
-//   step prompt 校验并由代码拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates` 个可选的生图子 Job
-//   （共用同一提示词）→ 读证据 → step assess 跑管线（每张原图切格合并后按方案 × 变体加工成多个候选，R64）→ 挑选（全部
+//   step prompt 校验并由代码按每张原图的提示词策略拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates`
+//   个可选的生图子 Job（第 i 张用第 i 个策略，R65）→ 读证据 → step assess 跑管线（每张原图切格合并后按方案 × 变体加工成多个候选，R64）→ 挑选（全部
 //   原图的全部准入候选按画面规格：损失小 → 保真分高）→（开了可读性时）评审：选中候选一个可选的 `images.match` 子 Job，
 //   读数只进报告与属性 → 落件（都不准入即失败）。评审不参与准入与挑选，失败记为「未测」。
 // 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
@@ -15,7 +15,9 @@ import {
   checkPicture,
   drawChoices,
   PROMPT_VERSION,
+  type PromptStrategy,
   promptColors,
+  promptStrategiesFor,
   WRITE_KEY,
   WRITE_REASONING,
   writeRequest,
@@ -24,6 +26,7 @@ import {
   artworkReport,
   type CandidateReport,
   type PromptRecord,
+  type PromptStrategyRef,
   promptSummary,
   rejectionDetail,
   reportFile,
@@ -77,15 +80,16 @@ const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string()
 
 type Ctx = Pick<GameContext<unknown>, "readEvidence" | "fail">;
 
-/** 一张已买的图：候选名、证据与生图模型（凭证据重选时不知道模型，为 null）。 */
+/** 一张已买的图：候选名、证据、生图模型与提示词策略（凭证据重选时不知道，为 null）。 */
 interface Bought {
   readonly name: string;
   readonly id: string;
   readonly model: string | null;
+  readonly strategy: PromptStrategyRef | null;
 }
 
 /** 加工参数（R64）。 */
-type ProcessArgs = { readonly plans: readonly string[]; readonly variants: number };
+type ProcessArgs = { readonly plans: readonly string[]; readonly variants: number; readonly loop_steps: number };
 
 /** 读证据、逐张评估（每张按方案 × 变体加工成多个候选）。 */
 async function assessEvidence(
@@ -96,11 +100,17 @@ async function assessEvidence(
   seed: number,
 ): Promise<CandidateReport[]> {
   const candidates: CandidateReport[] = [];
-  for (const [image, { name, id, model }] of evidence.entries()) {
+  for (const [image, { name, id, model, strategy }] of evidence.entries()) {
     const read = await ctx.readEvidence(id);
-    const settings: ProcessSettings = { plans: process.plans, variants: process.variants, seed, image };
+    const settings: ProcessSettings = {
+      plans: process.plans,
+      variants: process.variants,
+      loop_steps: process.loop_steps,
+      seed,
+      image,
+    };
     const assessment: Assessment = assessImage(read.content, size, settings);
-    candidates.push({ name, evidence_id: id, model, assessment, readability: null });
+    candidates.push({ name, evidence_id: id, model, strategy, assessment, readability: null });
   }
   return candidates;
 }
@@ -149,7 +159,11 @@ function produce(
         text_model: prompt?.write?.model ?? null,
         image_model: image.model,
       }),
+      ...(image.strategy === null
+        ? {}
+        : { prompt_strategy: image.strategy.key, prompt_strategy_version: image.strategy.version }),
       process_plan: picked.plan,
+      process_steps: picked.steps.filter((s) => s.source === "LOOP").length,
       process_changed: Math.round(picked.changed_share * 1000) / 1000,
       ...readableAttribute(image.readability),
       ...(prompt === null ? {} : { vocab_version: prompt.vocab_version }),
@@ -168,7 +182,14 @@ type Orchestration = OrchestrationContext<Params>;
  * 写画面子 Job 失败（被拒、超时、输出不可用）即 `BEAD_BUS2_WRITE_FAILED`（可重试，只重跑写画面）；子 Job 成功但
  * 校验不过即 `BEAD_BUS2_WRITE_INVALID`（不可重试：重试会复用已成功的写画面；重新提交即重新抽签）。
  */
-async function drawnPrompt(ctx: Orchestration, params: Params, size: ArtSize, colors: number, seed: number) {
+async function drawnPrompt(
+  ctx: Orchestration,
+  params: Params,
+  size: ArtSize,
+  colors: number,
+  seed: number,
+  strategies: readonly PromptStrategy[],
+) {
   const pick = <T extends { id: string }>(pools: readonly T[], ids: readonly string[] | undefined) =>
     ids === undefined ? pools : pools.filter((p) => ids.includes(p.id));
   const { draw, bans, template, version } = await ctx.step("draw", async () => ({
@@ -196,7 +217,9 @@ async function drawnPrompt(ctx: Orchestration, params: Params, size: ArtSize, co
       ? {
           ok: true as const,
           picture: checked.picture,
-          prompt: assemblePrompt(size, colors, checked.picture.subject_en, checked.picture.scene_en, bans),
+          prompts: strategyPrompts(strategies, (s) =>
+            assemblePrompt(size, colors, checked.picture.subject_en, checked.picture.scene_en, bans, s),
+          ),
         }
       : checked;
   });
@@ -210,7 +233,7 @@ async function drawnPrompt(ctx: Orchestration, params: Params, size: ArtSize, co
     draw,
     write: { model: result.model, reasoning_effort: WRITE_REASONING, usage: result.usage, output: result.output },
     picture: built.picture,
-    prompt: built.prompt,
+    prompts: built.prompts,
   };
   return record;
 }
@@ -224,11 +247,12 @@ async function writtenPrompt(
   title: string,
   subjectEn: string,
   sceneEn: string | null,
+  strategies: readonly PromptStrategy[],
 ) {
   const subject = subjectEn.trim();
   const scene = sceneEn?.trim() ?? null;
-  const { prompt, version } = await ctx.step("prompt", async () => ({
-    prompt: assemblePrompt(size, colors, subject, scene, VOCAB.bans),
+  const { prompts, version } = await ctx.step("prompt", async () => ({
+    prompts: strategyPrompts(strategies, (s) => assemblePrompt(size, colors, subject, scene, VOCAB.bans, s)),
     version: VOCAB.version,
   }));
   const record: PromptRecord = {
@@ -249,22 +273,38 @@ async function writtenPrompt(
       pairing: null,
       kind: null,
     },
-    prompt,
+    prompts,
   };
   return record;
 }
+
+/** 每张原图一条提示词：策略名、版本与全文。 */
+const strategyPrompts = (strategies: readonly PromptStrategy[], assemble: (s: PromptStrategy) => string) =>
+  strategies.map((s) => ({ strategy: s.key, strategy_version: s.version, prompt: assemble(s) }));
 
 export async function runArtGenerate(ctx: Orchestration, params: Params): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const seed = params.seed ?? ctx.seed();
   const colors = promptColors(size, params.colors, seed);
+  const strategies = promptStrategiesFor(size.composition, params.candidates, params.prompt_strategies);
   const prompt =
     params.title !== undefined && params.subject_en !== undefined
-      ? await writtenPrompt(ctx, size, colors, seed, params.title, params.subject_en, params.scene_en ?? null)
-      : await drawnPrompt(ctx, params, size, colors, seed);
+      ? await writtenPrompt(
+          ctx,
+          size,
+          colors,
+          seed,
+          params.title,
+          params.subject_en,
+          params.scene_en ?? null,
+          strategies,
+        )
+      : await drawnPrompt(ctx, params, size, colors, seed, strategies);
   const keys = candidateKeys(params.candidates);
-  for (const key of keys)
-    await ctx.submitChild(key, IMAGES_GENERATE, { prompt: prompt.prompt, ...imageRequest(size) }, { required: false });
+  for (const [index, key] of keys.entries()) {
+    const text = (prompt.prompts[index] as PromptRecord["prompts"][number]).prompt;
+    await ctx.submitChild(key, IMAGES_GENERATE, { prompt: text, ...imageRequest(size) }, { required: false });
+  }
   const { children } = await ctx.awaitChildren(keys);
   const bought: Bought[] = [];
   const failures: string[] = [];
@@ -273,7 +313,13 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {
       const { evidence_id, model } = ImagesResult.parse(child.result);
-      bought.push({ name: `原图 ${index + 1}`, id: evidence_id, model });
+      const used = prompt.prompts[index] as PromptRecord["prompts"][number];
+      bought.push({
+        name: `原图 ${index + 1}`,
+        id: evidence_id,
+        model,
+        strategy: { key: used.strategy, version: used.strategy_version },
+      });
     } else failures.push(`${key} ${child.code}`);
   });
   if (bought.length === 0) {
@@ -320,7 +366,7 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const seed = params.seed ?? ctx.seed();
-  const evidence = params.evidence.map((id, index) => ({ name: `原图 ${index + 1}`, id, model: null }));
+  const evidence = params.evidence.map((id, index) => ({ name: `原图 ${index + 1}`, id, model: null, strategy: null }));
   const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
   return produce(size, params.title, candidates, choose(ctx, candidates, null), null, seed);
 }

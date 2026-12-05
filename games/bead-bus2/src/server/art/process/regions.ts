@@ -106,8 +106,9 @@ export function paint(grid: Grid, changes: ReadonlyMap<number, string>): Grid {
 }
 
 /**
- * 给一块挑替代色：与原色色差在 [lo, hi] 内、明度差不超过 `lightness`、与每个邻块颜色色差 ≥ `apart`，不等于 `avoid`
- * 里的颜色；颜色已用满上限时只能从已用色里挑。按「色差离目标最近 → 调色板序号小」取一个，没有可用的返回 null。
+ * 给一块挑替代色：与原色色差在 [lo, hi] 内、明度差不超过 `lightness`（给了 `darker` 时改为「比原色暗」且暗多少在
+ * `darker` 区间内）、与每个邻块颜色色差 ≥ `apart`，不等于 `avoid` 里的颜色；颜色已用满上限时只能从已用色里挑。按
+ * 「色差离目标最近 → 调色板序号小」取一个，没有可用的返回 null。
  */
 export function pickColor(options: {
   readonly from: string;
@@ -120,6 +121,8 @@ export function pickColor(options: {
   readonly apart: number;
   readonly lightness: number;
   readonly avoid?: ReadonlySet<string>;
+  /** 只要更暗的颜色：原色明度 − 候选明度在这个区间内（给了就不看 `lightness`）。 */
+  readonly darker?: readonly [number, number];
 }): string | null {
   const { from, neighbours: around, used, max, lo, hi, target, apart, avoid } = options;
   const fromL = lightness(from);
@@ -128,7 +131,10 @@ export function pickColor(options: {
     if (c.key === from || avoid?.has(c.key)) continue;
     if (!used.has(c.key) && used.size >= max) continue;
     const d = keyDistance(from, c.key);
-    if (d < lo || d > hi || Math.abs(lightness(c.key) - fromL) > options.lightness) continue;
+    if (d < lo || d > hi) continue;
+    const drop = fromL - lightness(c.key);
+    const darker = options.darker;
+    if (darker === undefined ? Math.abs(drop) > options.lightness : drop < darker[0] || drop > darker[1]) continue;
     if (around.some((n) => n === c.key || keyDistance(n, c.key) < apart)) continue;
     const score = Math.abs(d - target);
     if (best === null || score < best.score) best = { key: c.key, score };

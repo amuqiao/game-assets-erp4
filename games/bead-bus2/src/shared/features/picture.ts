@@ -5,7 +5,7 @@
 //   occludedShare  自剥（B2-0006 §2）够不到的珠子占全部珠子；
 //   topRegion      最大同色四连通块的珠数 ÷ 珠子数；
 //   noise          四邻都不同色（空格与画外算不同）的珠子占比；
-//   rowColors      每行颜色数（该行 ≥ 2 珠的颜色）的均值，只记录。
+//   rowColors      每行颜色数（该行 ≥ 2 珠的颜色）的均值；画面模型 p2 起进损失（下限）。
 // 模拟不建车队与车位，只是画面的读数；对局手感由难度模型量。随机数取 `stream(0n, "picture:choice:<g>")`。
 import { Geometry } from "../rules/board.ts";
 import { stream } from "../spec/streams.ts";
@@ -25,7 +25,7 @@ export interface PictureReadings {
   readonly occludedShare: number;
   readonly topRegion: number;
   readonly noise: number;
-  /** 两位小数，只记录。 */
+  /** 两位小数。 */
   readonly rowColors: number;
 }
 

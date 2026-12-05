@@ -154,6 +154,7 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     narrow: picture.narrow,
     occluded_share: picture.occludedShare,
     top_region: picture.topRegion,
+    row_colors: picture.rowColors,
     noise: picture.noise,
   };
 }

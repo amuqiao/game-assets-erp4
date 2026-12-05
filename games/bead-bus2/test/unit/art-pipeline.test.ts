@@ -14,6 +14,8 @@ import {
   chooseCandidate,
   deltaE2000,
   type Grid,
+  LOOP_MIN_DELTA,
+  LOOP_STEPS,
   mergeToN,
   PALETTE_LAB,
   type ProcessSettings,
@@ -46,7 +48,7 @@ const S38 = artSizeByKey("s38x52");
 /** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
 const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
 /** 只跑「不加工」：这里测切格与合并，加工在 art-process 里测。 */
-const BASE: ProcessSettings = { plans: ["base"], variants: 1, seed: 0, image: 0 };
+const BASE: ProcessSettings = { plans: ["base"], variants: 1, loop_steps: 0, seed: 0, image: 0 };
 const assess = (bytes: Uint8Array, size: Parameters<typeof assessImage>[1]) => assessImage(bytes, size, BASE);
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
@@ -344,6 +346,35 @@ describe("rejections, pick and determinism", () => {
         variants(snow, { loss: 0, problems: ["颜色不足"] }, { loss: 3 }, { loss: 1, duplicate_of: "补线" }),
       ]),
     ).toEqual({ image: 0, candidate: 1 });
+  });
+
+  test("the loop: each kept step lowers the loss by at least the minimum, then stops by a stated reason (R65)", () => {
+    const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
+    const settings = (loop_steps: number): ProcessSettings => ({
+      plans: ["base", "lines", "split"],
+      variants: 1,
+      loop_steps,
+      seed: 3,
+      image: 0,
+    });
+    const off = assessImage(bytes, S38, settings(0));
+    const on = assessImage(bytes, S38, settings(LOOP_STEPS.max));
+    expect(assessImage(bytes, S38, settings(LOOP_STEPS.max))).toEqual(on);
+    for (const c of off.processed) {
+      expect(c.stop).toBe("OFF");
+      expect(c.steps.every((s) => s.source === "PLAN")).toBe(true);
+    }
+    expect(on.processed.some((c) => c.steps.some((s) => s.source === "LOOP"))).toBe(true);
+    for (const [i, c] of on.processed.entries()) {
+      const loop = c.steps.filter((s) => s.source === "LOOP");
+      expect(loop.length).toBeLessThanOrEqual(LOOP_STEPS.max);
+      // 链路起点是同方案关回环时的结果；每保留一步，损失至少降 LOOP_MIN_DELTA（取整到两位，留半个最小单位的余量）。
+      const losses = [(off.processed[i] as (typeof off.processed)[number]).loss, ...loop.map((s) => s.loss as number)];
+      for (let k = 1; k < losses.length; k++)
+        expect(losses[k]).toBeLessThanOrEqual((losses[k - 1] as number) - LOOP_MIN_DELTA + 0.005);
+      expect(["HIT", "NO_GAIN", "MAX_STEPS", "NOT_ADMITTED"]).toContain(c.stop);
+      if (c.stop === "HIT") expect(c.loss).toBe(0);
+    }
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {

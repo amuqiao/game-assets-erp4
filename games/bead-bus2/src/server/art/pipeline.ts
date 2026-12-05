@@ -1,10 +1,11 @@
 // 画作管线（B2-0005 §4）：一张原图 → 取景（留空：透明背景，去背景、前景包围盒扩到预设宽高比；铺满：不透明整张插画，
 // 不去背景、整图居中裁成宽高比，带透明像素即拒收，R63）→ 多切法切格（3 × 3 种亚格平移，取像素一致率最高的一种）→
-// 颜色数超过上限时按「色差 × 边界惩罚」合并到上限（`mergeToN`）→ 加工（R64：每条方案 × 每个变体一个候选网格）→ 每个
-// 候选各自准入、量画面。纯函数：同样的字节、预设与加工设置得到同样的评估（可 JSON 序列化，作编排步骤的检查点）。挑选
-// （`chooseCandidate`）在全部原图的全部候选上按画面规格排（R62）。
+// 颜色数超过上限时按「色差 × 边界惩罚」合并到上限（`mergeToN`）→ 加工（R64、R65：每条链路 = 方案 × 变体，方案的固定段
+// 之后按画面读数回环，出一个最终候选）→ 每个最终候选各自准入、量画面。纯函数：同样的字节、预设与加工设置得到同样的
+// 评估（可 JSON 序列化，作编排步骤的检查点）。挑选（`chooseCandidate`）在全部原图的全部最终候选上按画面规格排（R62）。
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { PALETTE } from "../../shared/palette.ts";
+import { SplitMix64 } from "../../shared/random.ts";
 import { accentColors, admissionChecks, type Check, failedChecks } from "./admission.ts";
 import {
   agreement,
@@ -27,7 +28,17 @@ import {
 } from "./image.ts";
 import { type MergeStep, mergeToN } from "./merge.ts";
 import { assessPicture, type PictureAssessment, type PictureValues } from "./picture/index.ts";
-import { PROCESS_PLANS, type ProcessStep, planVariable, runPlan, variantSeed } from "./process/index.ts";
+import {
+  LOOP_MIN_DELTA,
+  LOOP_STRATEGIES,
+  LOOP_TRIES,
+  loopSeed,
+  PROCESS_PLANS,
+  type ProcessStep,
+  planVariable,
+  runPlan,
+  variantSeed,
+} from "./process/index.ts";
 import type { ArtSize, Composition } from "./sizes.ts";
 
 /** 一种切法的读数。 */
@@ -41,10 +52,11 @@ export interface CutReading {
   readonly colors: number;
 }
 
-/** 加工设置（R64）：跑哪些方案、有随机性的方案各出几个变体、种子与这是第几张原图（推变体种子用）。 */
+/** 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、种子与这是第几张原图（推种子用）。 */
 export interface ProcessSettings {
   readonly plans: readonly string[];
   readonly variants: number;
+  readonly loop_steps: number;
   readonly seed: number;
   readonly image: number;
 }
@@ -54,7 +66,10 @@ export const FIDELITY_TOLERANCE = 12;
 /** 加工改动格占全部珠子的上限（R64）：超过的候选不准入。 */
 export const CHANGED_SHARE_MAX = 0.35;
 
-/** 一个加工候选：方案、变体、每步记录、网格、改动比例、保真分、准入与画面损失。 */
+/** 回环为什么停（R65）：命中、无进步、步数到上限、回环关闭（`loop_steps` = 0）、固定段的结果不准入（不回环）。 */
+export type LoopStop = "HIT" | "NO_GAIN" | "MAX_STEPS" | "OFF" | "NOT_ADMITTED";
+
+/** 一条链路的最终候选：方案、变体、每步记录（方案步 + 回环步）、网格、改动比例、保真分、准入与画面损失。 */
 export interface ProcessedCandidate {
   readonly plan: string;
   readonly plan_version: number;
@@ -63,6 +78,8 @@ export interface ProcessedCandidate {
   /** 变体种子（十进制）；确定的方案为 null。 */
   readonly seed: string | null;
   readonly steps: readonly ProcessStep[];
+  /** 回环停下的原因。 */
+  readonly stop: LoopStop;
   readonly grid: Grid;
   /** 改动的格数与占全部珠子的比例（对照加工前的合并网格）。 */
   readonly changed: number;
@@ -128,7 +145,12 @@ const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 const IDENTITY = PALETTE.map((_, i) => i);
 
 /** 评估一张原图（PNG 字节）对所选预设。 */
-export function assessImage(bytes: Uint8Array, size: ArtSize, process: ProcessSettings): Assessment {
+export function assessImage(
+  bytes: Uint8Array,
+  size: ArtSize,
+  process: ProcessSettings,
+  trace?: ProcessTrace,
+): Assessment {
   let image: RgbaImage;
   try {
     image = decodePng(bytes);
@@ -136,7 +158,7 @@ export function assessImage(bytes: Uint8Array, size: ArtSize, process: ProcessSe
     if (error instanceof PngError) return rejected(size, {}, `图片无法读取（${error.code}）：${error.message}`);
     throw error;
   }
-  return assessPixels(image, size, process);
+  return assessPixels(image, size, process, trace);
 }
 
 function rejected(size: ArtSize, partial: Partial<Assessment>, problem: string): Assessment {
@@ -157,7 +179,12 @@ function rejected(size: ArtSize, partial: Partial<Assessment>, problem: string):
 }
 
 /** 同 `assessImage`，输入已解码的像素。 */
-export function assessPixels(image: RgbaImage, size: ArtSize, process: ProcessSettings): Assessment {
+export function assessPixels(
+  image: RgbaImage,
+  size: ArtSize,
+  process: ProcessSettings,
+  trace?: ProcessTrace,
+): Assessment {
   const framed = size.composition === "SUBJECT" ? subjectFraming(image, size) : filledFraming(image, size);
   if ("problem" in framed) return rejected(size, framed.partial, framed.problem);
   const { background, excluded, subject_share, labels, frame } = framed;
@@ -182,9 +209,9 @@ export function assessPixels(image: RgbaImage, size: ArtSize, process: ProcessSe
   const merged = mergeToN(pick.grid, size.colors.max);
   const fidelity = agreement(labels, pick.shifted, merged.grid, merged.recolor);
   const checks = admissionChecks(merged.grid, size);
-  // 5 加工：每条方案 × 每个变体一个候选，各自准入、量画面（R64）。
+  // 5 加工：每条链路（方案 × 变体）固定段 + 回环段，出一个最终候选，各自准入、量画面（R64、R65）。
   const tolerant = (grid: Grid) => agreement(labels, pick.shifted, grid, merged.recolor, FIDELITY_TOLERANCE);
-  const processed = processCandidates(merged.grid, size, process, fidelity, tolerant);
+  const processed = processCandidates(merged.grid, size, process, fidelity, tolerant, trace);
   return {
     size: size.key,
     composition: size.composition,
@@ -207,62 +234,147 @@ export function assessPixels(image: RgbaImage, size: ArtSize, process: ProcessSe
   };
 }
 
-/** 加工并评估全部候选；同一张图里网格相同的候选只量一次，后出现的记 `duplicate_of`。 */
+/** 一张网格的评估：保真分、准入、画面（回环每一步与最终候选都用它）。 */
+interface Judged {
+  readonly grid: Grid;
+  readonly changed: number;
+  readonly fidelity: number;
+  readonly checks: readonly Check[];
+  readonly problems: string[];
+  readonly picture: PictureAssessment;
+}
+
+/** 回环与审阅页的观察点（可选，不进检查点）：每条链路的每一步网格，凭它重画中间图。 */
+export type ProcessTrace = (event: {
+  readonly plan: string;
+  readonly variant: number;
+  readonly step: ProcessStep | null;
+  readonly grid: Grid;
+}) => void;
+
+/**
+ * 加工并评估全部链路（R65）：每条链路 = 方案的固定段 → 回环段（量画面 → 回环策略各试一遍 → 过护栏、取损失最小的一步 →
+ * 损失下降不到 `LOOP_MIN_DELTA` 即撤回并停；命中或步数到上限也停）。同一张图里最终网格相同的链路只量一次，后出现的记
+ * `duplicate_of`。
+ */
 function processCandidates(
   base: Grid,
   size: ArtSize,
   process: ProcessSettings,
   fidelity: number,
   tolerant: (grid: Grid) => number,
+  trace?: ProcessTrace,
 ): ProcessedCandidate[] {
   const beads = base.rows.join("").replaceAll(".", "").length;
   const baseTolerant = tolerant(base);
+  const changedOf = (grid: Grid) => {
+    let changed = 0;
+    for (let y = 0; y < base.height; y++)
+      for (let x = 0; x < base.width; x++)
+        if ((base.rows[y] as string)[x] !== (grid.rows[y] as string)[x]) changed += 1;
+    return changed;
+  };
+  const judge = (grid: Grid): Judged => {
+    const changed = changedOf(grid);
+    const f = changed === 0 ? fidelity : Math.min(1, Math.max(0, fidelity - (baseTolerant - tolerant(grid))));
+    const checks = admissionChecks(grid, size);
+    const problems = failedChecks(checks);
+    const share = beads === 0 ? 0 : changed / beads;
+    if (share > CHANGED_SHARE_MAX)
+      problems.push(`加工改动过多：改了 ${percent(share)} 的格子，上限 ${percent(CHANGED_SHARE_MAX)}`);
+    return { grid, changed, fidelity: f, checks, problems, picture: assessPicture(grid, size, f) };
+  };
+  /** 护栏（R65）：准入；保真分不降到下沿以下（已在下沿以下不再降）；孤点率不超上沿（已超不再升）。 */
+  const guarded = (from: Judged, to: Judged): boolean => {
+    if (to.problems.length > 0) return false;
+    const floor = from.picture.resolved.intervals.fidelity?.[0] ?? 0;
+    if (to.fidelity < Math.min(floor, from.fidelity)) return false;
+    const ceiling = from.picture.resolved.intervals.noise?.[1] ?? 1;
+    return to.picture.values.noise <= Math.max(ceiling, from.picture.values.noise);
+  };
+
   const seen = new Map<string, ProcessedCandidate>();
   const out: ProcessedCandidate[] = [];
   for (const plan of process.plans) {
     const variable = planVariable(plan);
     for (let variant = 1; variant <= (variable ? process.variants : 1); variant++) {
       const seed = variantSeed(process.seed, process.image, plan, variant);
-      const run = runPlan(plan, base, size, seed);
-      const key = run.grid.rows.join("/");
-      let changed = 0;
-      for (let y = 0; y < base.height; y++)
-        for (let x = 0; x < base.width; x++)
-          if ((base.rows[y] as string)[x] !== (run.grid.rows[y] as string)[x]) changed += 1;
+      trace?.({ plan, variant, step: null, grid: base });
+      const fixed = runPlan(plan, base, size, seed, (step, grid) => trace?.({ plan, variant, step, grid }));
+      const steps: ProcessStep[] = [...fixed.steps];
+      let current = judge(fixed.grid);
+      let stop: LoopStop =
+        process.loop_steps === 0 ? "OFF" : current.problems.length > 0 ? "NOT_ADMITTED" : "MAX_STEPS";
+      for (let n = 1; stop === "MAX_STEPS" && n <= process.loop_steps; n++) {
+        if (current.picture.hit) {
+          stop = "HIT";
+          break;
+        }
+        let best: { judged: Judged; step: ProcessStep } | null = null;
+        for (const strategy of LOOP_STRATEGIES) {
+          for (let attempt = 1; attempt <= (strategy.variable ? LOOP_TRIES : 1); attempt++) {
+            const stepSeed = loopSeed(seed, n, strategy.key, attempt);
+            const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed));
+            if (outcome.changed === 0) continue;
+            const judged = judge(outcome.grid);
+            if (!guarded(current, judged)) continue;
+            const better =
+              best === null ||
+              judged.picture.raw_loss < best.judged.picture.raw_loss ||
+              (judged.picture.raw_loss === best.judged.picture.raw_loss && outcome.changed < best.step.changed);
+            if (better)
+              best = {
+                judged,
+                step: {
+                  key: strategy.key,
+                  version: strategy.version,
+                  changed: outcome.changed,
+                  note: outcome.note,
+                  source: "LOOP",
+                  seed: strategy.variable ? stepSeed.toString() : null,
+                  loss: judged.picture.loss,
+                },
+              };
+          }
+        }
+        if (best === null || best.judged.picture.raw_loss > current.picture.raw_loss - LOOP_MIN_DELTA) {
+          stop = "NO_GAIN";
+          break;
+        }
+        steps.push(best.step);
+        current = best.judged;
+        trace?.({ plan, variant, step: best.step, grid: current.grid });
+      }
+      if (stop === "MAX_STEPS" && current.picture.hit) stop = "HIT";
+
       const identity = {
         plan,
         plan_version: PROCESS_PLANS.get(plan).version,
         variant,
         seed: variable ? seed.toString() : null,
-        steps: run.steps,
-        grid: run.grid,
-        changed,
-        changed_share: beads === 0 ? 0 : changed / beads,
+        steps,
+        stop,
+        grid: current.grid,
+        changed: current.changed,
+        changed_share: beads === 0 ? 0 : current.changed / beads,
       };
+      const key = current.grid.rows.join("/");
       const twin = seen.get(key);
       if (twin !== undefined) {
         out.push({ ...twin, ...identity, duplicate_of: processedName(twin) });
         continue;
       }
-      const f = changed === 0 ? fidelity : Math.min(1, Math.max(0, fidelity - (baseTolerant - tolerant(run.grid))));
-      const checks = admissionChecks(run.grid, size);
-      const problems = failedChecks(checks);
-      if (identity.changed_share > CHANGED_SHARE_MAX)
-        problems.push(
-          `加工改动过多：改了 ${percent(identity.changed_share)} 的格子，上限 ${percent(CHANGED_SHARE_MAX)}`,
-        );
-      const picture = assessPicture(run.grid, size, f);
       const candidate: ProcessedCandidate = {
         ...identity,
-        fidelity: f,
+        fidelity: current.fidelity,
         duplicate_of: null,
-        accents: accentColors(run.grid, size),
-        checks,
-        problems,
-        loss: picture.loss,
-        hit: picture.hit,
-        values: picture.values,
-        recorded: picture.recorded,
+        accents: accentColors(current.grid, size),
+        checks: current.checks,
+        problems: current.problems,
+        loss: current.picture.loss,
+        hit: current.picture.hit,
+        values: current.picture.values,
+        recorded: current.picture.recorded,
       };
       seen.set(key, candidate);
       out.push(candidate);

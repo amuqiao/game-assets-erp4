@@ -1,9 +1,9 @@
-// 策略「拆块」（R64）：铺满的画常有一整片单色背景，切格后是一个超大连通块，每行颜色少、可选色少。把它按种子切成
-// 2–3 份，除最大的一份外换成相近色（同一片背景的深浅变化），只动这一块：
-// - 只拆碰到至少两条画布边的最大块（基本就是背景，不切主体），且占全部珠子 > 15%；
+// 策略「拆块」（R64，R65 放宽）：铺满的画常有一整片单色背景，切格后是一个超大连通块，每行颜色少、可选色少。把它按
+// 种子切成 2–4 份，除最大的一份外换成相近色（同一片背景的深浅变化），只动这一块：
+// - 只拆碰到画布边的最大块（多半是背景），且占全部珠子 > 10%；
 // - 切法是种子点的 Voronoi 分区（同 scikit-image `segmentation.slic` 之前的种子划分思路，这里只要几份）：种子之间
 //   横向距离不小于纵向的一半，分界线就是竖向或斜向（横切几乎不增加每行颜色数）；分完按 4 邻域众数平滑一次，
-//   不造孤点；每份 ≥ 全部珠子的 4%，否则换一组种子（至多 24 次）；
+//   不造孤点；每份 ≥ 全部珠子的 3%，否则换一组种子（至多 24 次）；
 // - 新颜色与原色 CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块和其他新颜色色差 ≥ 15；颜色数不超尺寸上限。
 //   色差目标在 [10, 22] 里按种子取，所以变体之间配色也不同。找不到合适的颜色就把那一份并回原色。
 import type { SplitMix64 } from "../../../shared/random.ts";
@@ -14,11 +14,11 @@ import type { ProcessStrategy } from "./strategy.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */
-  edges: 2,
+  edges: 1,
   /** 被拆的块占全部珠子的下限（不含）。 */
-  share: 0.15,
+  share: 0.1,
   /** 每份占全部珠子的下限。 */
-  part: 0.04,
+  part: 0.03,
   /** 换种子的次数上限。 */
   tries: 24,
   /** 新颜色与原色的色差区间、明度差上限、与邻色的最小色差。 */
@@ -31,7 +31,7 @@ const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 export const splitLarge: ProcessStrategy = {
   key: "split_large",
-  version: 1,
+  version: 2,
   title: "拆块",
   variable: true,
   apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
@@ -46,7 +46,7 @@ export const splitLarge: ProcessStrategy = {
     if (block === undefined || block.size / beads <= SPLIT.share) return { grid, changed: 0, note: "没有可拆的大块" };
 
     const partMin = Math.ceil(SPLIT.part * beads);
-    const parts = Math.min(2 + rng.below(2), Math.floor(block.size / partMin));
+    const parts = Math.min(2 + rng.below(3), Math.floor(block.size / partMin));
     if (parts < 2) return { grid, changed: 0, note: "大块不够分" };
     const xy = (p: number) => [p % width, Math.floor(p / width)] as const;
     let assignment: Int8Array | null = null;

@@ -1,44 +1,48 @@
-// 画面模型与画面规格（B2-0006 §8，R62）：指标定义固定在代码（`shared/features/picture.ts`），指标区间是模型里带版本的
-// 数据；规格只选区间名。损失 = 各项越界量 ÷ 尺度之和（约束违反度），命中 = 四项都在区间内。可选色、最大块占比与
-// 每行颜色数只记录：与窄口率的秩相关 |ρ| ≥ 0.75，进损失会重复计分（B2-0006 §8.1）。阶段 1 只量与报告，不参与挑选
-// （挑选仍按保真分，R61）。
+// 画面模型与画面规格（B2-0006 §8，R62、R65）：指标定义固定在代码（`shared/features/picture.ts`），指标区间是模型里带版本
+// 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。每个模型声明
+// 自己进损失的项（`keys`）：`p1` 四项，`p2` 再加最大块占比与每行颜色数（§8.8）；不进损失的读数只记录。
 import { pictureReadings } from "../../../shared/features/index.ts";
+import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { registry } from "../../../shared/registry.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
+import type { ArtSize, Composition } from "../sizes.ts";
 
-/** 进损失的指标。 */
-export const PICTURE_KEYS = ["narrow", "occluded_share", "noise", "fidelity"] as const;
+/** 可以进损失的读数（全集）；哪些进由模型的 `keys` 定。 */
+export const PICTURE_KEYS = ["narrow", "occluded_share", "noise", "fidelity", "top_region", "row_colors"] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 export type PictureValues = Readonly<Record<PictureKey, number>>;
 export type PictureInterval = readonly [number, number];
-export type PictureIntervals = Readonly<Record<PictureKey, PictureInterval>>;
+export type PictureIntervals = Readonly<Partial<Record<PictureKey, PictureInterval>>>;
 
-/** 每项的值域（合格测试用）：都是比例。 */
-export const PICTURE_RANGE: PictureIntervals = {
+/** 每项的值域（合格测试用）：每行颜色数是颜色数，其余都是比例。 */
+export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   narrow: [0, 1],
   occluded_share: [0, 1],
   noise: [0, 1],
   fidelity: [0, 1],
+  top_region: [0, 1],
+  row_colors: [0, PALETTE_SIZE],
 };
 
 export interface PictureProfile {
   readonly title: string;
   readonly base: PictureIntervals;
-  readonly by_size: Readonly<Partial<Record<SizeKey, Partial<PictureIntervals>>>>;
+  readonly by_size: Readonly<Partial<Record<SizeKey, PictureIntervals>>>;
 }
 
 export interface PictureModel {
   readonly key: string;
   readonly version: number;
   readonly title: string;
+  /** 进损失的项（按报告的展示顺序）。 */
+  readonly keys: readonly PictureKey[];
   readonly profiles: Readonly<Record<string, PictureProfile>>;
-  readonly scale: PictureValues;
+  readonly scale: Readonly<Partial<Record<PictureKey, number>>>;
 }
 
-/** 孤点率上沿随尺寸变（格子越少，同一笔画越容易成孤点）；两个区间名共用。 */
-const NOISE_BY_SIZE: Readonly<Record<SizeKey, Partial<PictureIntervals>>> = {
+/** 孤点率上沿随尺寸变（格子越少，同一笔画越容易成孤点）；各区间名共用。 */
+const NOISE_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s17x18: { noise: [0, 0.3] },
   s24x28: { noise: [0, 0.2] },
   s30x32: { noise: [0, 0.15] },
@@ -47,13 +51,14 @@ const NOISE_BY_SIZE: Readonly<Record<SizeKey, Partial<PictureIntervals>>> = {
 };
 
 /**
- * `p1` 版本 1（暂定，待用户确认）：区间取竞品原图（本实现量）的 P10–P90 再放宽，并经出关手感实验验证（B2-0006 §8.1）；
- * 尺度 = 竞品原图的 (P90 − P10) ÷ 2，保真分没有竞品参考，暂取 0.05。改写区间或尺度即版本 +1。
+ * `p1` 版本 1（暂定）：区间取竞品原图（本实现量）的 P10–P90 再放宽，并经出关手感实验验证（B2-0006 §8.1）；
+ * 尺度 = 竞品原图的 (P90 − P10) ÷ 2，保真分没有竞品参考，暂取 0.05。改写区间或尺度即版本 +1。保留登记，不再默认使用。
  */
-export const p1: PictureModel = Object.freeze({
+export const p1: PictureModel = Object.freeze<PictureModel>({
   key: "p1",
   version: 1,
   title: "画面 p1",
+  keys: ["narrow", "occluded_share", "noise", "fidelity"],
   profiles: Object.freeze<Record<string, PictureProfile>>({
     rich: {
       title: "丰富",
@@ -70,7 +75,61 @@ export const p1: PictureModel = Object.freeze({
   scale: Object.freeze({ narrow: 0.036, occluded_share: 0.038, noise: 0.019, fidelity: 0.05 }),
 });
 
-export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1]);
+/** `p2` 的每行颜色数下沿随尺寸变（竞品缩到小尺寸后每行颜色数随格子变少，RS-21 §5）；孤点率同 `p1`。 */
+const P2_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
+  s17x18: { ...NOISE_BY_SIZE.s17x18, row_colors: [3, PALETTE_SIZE] },
+  s24x28: { ...NOISE_BY_SIZE.s24x28, row_colors: [3.8, PALETTE_SIZE] },
+  s30x32: { ...NOISE_BY_SIZE.s30x32, row_colors: [4, PALETTE_SIZE] },
+  s38x42: { ...NOISE_BY_SIZE.s38x42, row_colors: [4.5, PALETTE_SIZE] },
+  s38x52: { ...NOISE_BY_SIZE.s38x52, row_colors: [4.5, PALETTE_SIZE] },
+};
+
+/**
+ * `p2` 版本 1（B2-0006 §8.8，R65）：在 `p1` 四项上加最大块占比（上沿）与每行颜色数（下沿）；区间取竞品 38×52 原图
+ * 18 张的 P10–P90 再放宽，尺度 = (P90 − P10) ÷ 2。改写区间或尺度即版本 +1。
+ */
+export const p2: PictureModel = Object.freeze<PictureModel>({
+  key: "p2",
+  version: 1,
+  title: "画面 p2",
+  keys: ["narrow", "occluded_share", "top_region", "row_colors", "noise", "fidelity"],
+  profiles: Object.freeze<Record<string, PictureProfile>>({
+    rich: {
+      title: "丰富",
+      base: {
+        narrow: [0, 0.15],
+        occluded_share: [0.8, 1],
+        top_region: [0, 0.16],
+        noise: [0, 0.1],
+        fidelity: [0.8, 1],
+      },
+      by_size: P2_RICH_BY_SIZE,
+    },
+    light: {
+      title: "轻",
+      // 入门画只管「不碎、切得准」：窄口率、遮挡、大块与每行颜色数都不限（同 `p1` 的「轻」）。
+      base: {
+        narrow: [0, 1],
+        occluded_share: [0, 1],
+        top_region: [0, 1],
+        row_colors: [0, PALETTE_SIZE],
+        noise: [0, 0.1],
+        fidelity: [0.8, 1],
+      },
+      by_size: NOISE_BY_SIZE,
+    },
+  }),
+  scale: Object.freeze({
+    narrow: 0.033,
+    occluded_share: 0.036,
+    top_region: 0.042,
+    row_colors: 0.72,
+    noise: 0.019,
+    fidelity: 0.05,
+  }),
+});
+
+export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1, p2]);
 
 export interface PictureSpec {
   readonly key: string;
@@ -78,15 +137,18 @@ export interface PictureSpec {
   readonly model: string;
   readonly profile: string;
   readonly by_size: Readonly<Partial<Record<SizeKey, { readonly profile: string }>>>;
+  /** 透明留空的画用的区间名（与尺寸无关，B2-0006 §8.8）。 */
+  readonly subject_profile: string;
 }
 
 /** 预设（首版只有一个，`art_generate` 与 `art_select` 都用它）。 */
 export const STANDARD_PICTURE: PictureSpec = Object.freeze({
   key: "standard",
   title: "标准",
-  model: "p1",
+  model: "p2",
   profile: "rich",
   by_size: Object.freeze({ s17x18: { profile: "light" } }),
+  subject_profile: "light",
 });
 
 export const PICTURE_SPECS: readonly PictureSpec[] = [STANDARD_PICTURE];
@@ -95,13 +157,17 @@ export interface ResolvedPicture {
   readonly spec: PictureSpec;
   readonly model: PictureModel;
   readonly profile: string;
-  readonly intervals: PictureIntervals;
+  /** 模型每个 `keys` 的生效区间（解析时补全，缺一项即是缺陷）。 */
+  readonly intervals: Readonly<Partial<Record<PictureKey, PictureInterval>>>;
 }
 
-/** 规格在某尺寸上的生效区间。模型、区间名都须已登记（合格测试保证，这里取不到即是缺陷，抛错）。 */
-export function resolvePicture(spec: PictureSpec, size: SizeKey): ResolvedPicture {
+/**
+ * 规格在某尺寸、某构图上的生效区间：透明留空用 `subject_profile`，铺满按尺寸覆盖再回落到默认区间名。模型、区间名都须已
+ * 登记（合格测试保证，这里取不到即是缺陷，抛错）。
+ */
+export function resolvePicture(spec: PictureSpec, size: SizeKey, composition: Composition = "SCENE"): ResolvedPicture {
   const model = PICTURE_MODELS.get(spec.model);
-  const profile = spec.by_size[size]?.profile ?? spec.profile;
+  const profile = composition === "SUBJECT" ? spec.subject_profile : (spec.by_size[size]?.profile ?? spec.profile);
   const found = model.profiles[profile];
   if (found === undefined) throw new RangeError(`picture model ${model.key} has no profile ${profile}`);
   return { spec, model, profile, intervals: { ...found.base, ...found.by_size[size] } };
@@ -109,14 +175,17 @@ export function resolvePicture(spec: PictureSpec, size: SizeKey): ResolvedPictur
 
 export interface PictureAssessment {
   readonly resolved: ResolvedPicture;
+  /** 六项读数（都量；进不进损失看模型的 `keys`）。 */
   readonly values: PictureValues;
-  /** 每项越界量 ÷ 尺度（在区间内为 0）。 */
-  readonly gaps: PictureValues;
+  /** 进损失的每项：越界量 ÷ 尺度（在区间内为 0）。 */
+  readonly gaps: Readonly<Partial<Record<PictureKey, number>>>;
   /** 两位小数。 */
   readonly loss: number;
+  /** 未取整的损失（回环比较进步用，免得取整把小进步判成 0 或 0.01）。 */
+  readonly raw_loss: number;
   readonly hit: boolean;
-  /** 只记录、不进损失的读数：可选色（两位小数）、最大块占比、每行颜色数。 */
-  readonly recorded: { readonly choice: number; readonly topRegion: number; readonly rowColors: number };
+  /** 不进任何模型损失的读数：可选色（两位小数）。 */
+  readonly recorded: { readonly choice: number };
 }
 
 /** 越界量 ÷ 尺度。 */
@@ -124,43 +193,69 @@ export function pictureGap(value: number, [lo, hi]: PictureInterval, scale: numb
   return Math.max(0, lo - value, value - hi) / scale;
 }
 
+/** 区间与尺度：模型登记时的合格测试保证都在，取不到即是缺陷。 */
+function intervalOf(resolved: ResolvedPicture, key: PictureKey): PictureInterval {
+  const interval = resolved.intervals[key];
+  if (interval === undefined) throw new RangeError(`${resolved.model.key}: no interval for ${key}`);
+  return interval;
+}
+function scaleOf(model: PictureModel, key: PictureKey): number {
+  const scale = model.scale[key];
+  if (scale === undefined) throw new RangeError(`${model.key}: no scale for ${key}`);
+  return scale;
+}
+
+/** 由六项读数按规格算越界、损失与命中（回环每一步都用它）。 */
+export function judgePicture(
+  values: PictureValues,
+  choice: number,
+  size: ArtSize,
+  spec = STANDARD_PICTURE,
+): PictureAssessment {
+  const resolved = resolvePicture(spec, size.key, size.composition);
+  const keys = resolved.model.keys;
+  const gaps = Object.fromEntries(
+    keys.map((k) => [k, pictureGap(values[k], intervalOf(resolved, k), scaleOf(resolved.model, k))]),
+  ) as Partial<Record<PictureKey, number>>;
+  const raw = keys.reduce((sum, k) => sum + (gaps[k] as number), 0);
+  const loss = Math.round(raw * 100) / 100;
+  return { resolved, values, gaps, loss, raw_loss: raw, hit: keys.every((k) => gaps[k] === 0), recorded: { choice } };
+}
+
 /** 量一张画（原件网格 + 规整保真分）并按规格判命中、算损失。 */
 export function assessPicture(grid: Grid, size: ArtSize, fidelity: number, spec = STANDARD_PICTURE): PictureAssessment {
-  const resolved = resolvePicture(spec, size.key);
   const r = pictureReadings(grid, size.smax);
   const values: PictureValues = {
     narrow: r.narrow,
     occluded_share: r.occludedShare,
     noise: r.noise,
     fidelity: Math.round(fidelity * 1000) / 1000,
+    top_region: r.topRegion,
+    row_colors: r.rowColors,
   };
-  const gaps = Object.fromEntries(
-    PICTURE_KEYS.map((k) => [k, pictureGap(values[k], resolved.intervals[k], resolved.model.scale[k])]),
-  ) as Record<PictureKey, number>;
-  const loss = Math.round(PICTURE_KEYS.reduce((sum, k) => sum + gaps[k], 0) * 100) / 100;
-  return {
-    resolved,
-    values,
-    gaps,
-    loss,
-    hit: PICTURE_KEYS.every((k) => gaps[k] === 0),
-    recorded: { choice: r.choice, topRegion: r.topRegion, rowColors: r.rowColors },
-  };
+  return judgePicture(values, r.choice, size, spec);
 }
 
 /** 合格测试（B2-0006 §8.4）的结构部分：返回问题清单，空即合格。 */
 export function pictureModelProblems(model: PictureModel, specs: readonly PictureSpec[]): string[] {
   const problems: string[] = [];
-  for (const k of PICTURE_KEYS)
-    if (!(model.scale[k] > 0)) problems.push(`${model.key}: scale of ${k} must be > 0, got ${model.scale[k]}`);
+  for (const k of model.keys) {
+    const scale = model.scale[k];
+    if (scale === undefined || !(scale > 0)) problems.push(`${model.key}: scale of ${k} must be > 0, got ${scale}`);
+  }
   for (const [name, profile] of Object.entries(model.profiles)) {
     const sizes = Object.keys(profile.by_size);
     for (const s of sizes)
       if (!SIZE_KEYS.includes(s as SizeKey)) problems.push(`${model.key}.${name}: unknown size ${s}`);
     for (const size of SIZE_KEYS) {
       const intervals = { ...profile.base, ...profile.by_size[size] };
-      for (const k of PICTURE_KEYS) {
-        const [lo, hi] = intervals[k];
+      for (const k of model.keys) {
+        const interval = intervals[k];
+        if (interval === undefined) {
+          problems.push(`${model.key}.${name}.${size}.${k}: no interval`);
+          continue;
+        }
+        const [lo, hi] = interval;
         const [min, max] = PICTURE_RANGE[k];
         if (!(lo <= hi && lo >= min && hi <= max))
           problems.push(`${model.key}.${name}.${size}.${k}: interval [${lo}, ${hi}] is not inside [${min}, ${max}]`);
@@ -176,6 +271,8 @@ export function pictureModelProblems(model: PictureModel, specs: readonly Pictur
       if (model.profiles[profile] === undefined) problems.push(`spec ${spec.key}.${size}: unknown profile ${profile}`);
       if (profile === spec.key) problems.push(`spec ${spec.key}: profile name equals the preset key`);
     }
+    if (model.profiles[spec.subject_profile] === undefined)
+      problems.push(`spec ${spec.key}: unknown subject profile ${spec.subject_profile}`);
   }
   return problems;
 }
