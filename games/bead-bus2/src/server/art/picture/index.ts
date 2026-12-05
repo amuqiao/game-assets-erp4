@@ -1,24 +1,24 @@
 // 画面模型与画面规格（B2-0006 §8，R62）：指标定义固定在代码（`shared/features/picture.ts`），指标区间是模型里带版本的
-// 数据；规格只选区间名。损失 = 各项越界量 ÷ 尺度之和（约束违反度），命中 = 六项都在区间内。阶段 1 只量与报告，
-// 不参与挑选（挑选仍按保真分，R61）。
+// 数据；规格只选区间名。损失 = 各项越界量 ÷ 尺度之和（约束违反度），命中 = 四项都在区间内。可选色、最大块占比与
+// 每行颜色数只记录：与窄口率的秩相关 |ρ| ≥ 0.75，进损失会重复计分（B2-0006 §8.1）。阶段 1 只量与报告，不参与挑选
+// （挑选仍按保真分，R61）。
 import { pictureReadings } from "../../../shared/features/index.ts";
 import { registry } from "../../../shared/registry.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 
-export const PICTURE_KEYS = ["choice", "narrow", "occluded_share", "top_region", "noise", "fidelity"] as const;
+/** 进损失的指标。 */
+export const PICTURE_KEYS = ["narrow", "occluded_share", "noise", "fidelity"] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 export type PictureValues = Readonly<Record<PictureKey, number>>;
 export type PictureInterval = readonly [number, number];
 export type PictureIntervals = Readonly<Record<PictureKey, PictureInterval>>;
 
-/** 每项的值域（合格测试用）：`choice` 是颜色数，不超过调色板；其余是比例。 */
+/** 每项的值域（合格测试用）：都是比例。 */
 export const PICTURE_RANGE: PictureIntervals = {
-  choice: [0, 25],
   narrow: [0, 1],
   occluded_share: [0, 1],
-  top_region: [0, 1],
   noise: [0, 1],
   fidelity: [0, 1],
 };
@@ -47,8 +47,8 @@ const NOISE_BY_SIZE: Readonly<Record<SizeKey, Partial<PictureIntervals>>> = {
 };
 
 /**
- * `p1` 版本 1（暂定，RS-21 竞品 P10–P90 放宽；RS-22 用本实现在开发集上重算后改写，改写即版本 +1）。
- * 尺度取竞品参考分布的 (P90 − P10) ÷ 2；保真分没有竞品参考，暂取 0.05。
+ * `p1` 版本 1（暂定，待用户确认）：区间取竞品原图（本实现量）的 P10–P90 再放宽，并经出关手感实验验证（B2-0006 §8.1）；
+ * 尺度 = 竞品原图的 (P90 − P10) ÷ 2，保真分没有竞品参考，暂取 0.05。改写区间或尺度即版本 +1。
  */
 export const p1: PictureModel = Object.freeze({
   key: "p1",
@@ -57,37 +57,16 @@ export const p1: PictureModel = Object.freeze({
   profiles: Object.freeze<Record<string, PictureProfile>>({
     rich: {
       title: "丰富",
-      base: {
-        choice: [4, 9],
-        narrow: [0, 0.2],
-        occluded_share: [0.75, 1],
-        top_region: [0, 0.25],
-        noise: [0, 0.1],
-        fidelity: [0.8, 1],
-      },
+      base: { narrow: [0, 0.2], occluded_share: [0.75, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
       by_size: NOISE_BY_SIZE,
     },
     light: {
       title: "轻",
-      base: {
-        choice: [1.5, 9],
-        narrow: [0, 0.8],
-        occluded_share: [0, 1],
-        top_region: [0, 0.6],
-        noise: [0, 0.1],
-        fidelity: [0.8, 1],
-      },
+      base: { narrow: [0, 0.8], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
       by_size: NOISE_BY_SIZE,
     },
   }),
-  scale: Object.freeze({
-    choice: 1.35,
-    narrow: 0.06,
-    occluded_share: 0.04,
-    top_region: 0.06,
-    noise: 0.03,
-    fidelity: 0.05,
-  }),
+  scale: Object.freeze({ narrow: 0.036, occluded_share: 0.038, noise: 0.019, fidelity: 0.05 }),
 });
 
 export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1]);
@@ -135,8 +114,8 @@ export interface PictureAssessment {
   /** 两位小数。 */
   readonly loss: number;
   readonly hit: boolean;
-  /** 只记录、不进损失的读数。 */
-  readonly rowColors: number;
+  /** 只记录、不进损失的读数：可选色（两位小数）、最大块占比、每行颜色数。 */
+  readonly recorded: { readonly choice: number; readonly topRegion: number; readonly rowColors: number };
 }
 
 /** 越界量 ÷ 尺度。 */
@@ -149,10 +128,8 @@ export function assessPicture(grid: Grid, size: ArtSize, fidelity: number, spec 
   const resolved = resolvePicture(spec, size.key);
   const r = pictureReadings(grid, size.smax);
   const values: PictureValues = {
-    choice: r.choice,
     narrow: r.narrow,
     occluded_share: r.occludedShare,
-    top_region: r.topRegion,
     noise: r.noise,
     fidelity: Math.round(fidelity * 1000) / 1000,
   };
@@ -160,7 +137,14 @@ export function assessPicture(grid: Grid, size: ArtSize, fidelity: number, spec 
     PICTURE_KEYS.map((k) => [k, pictureGap(values[k], resolved.intervals[k], resolved.model.scale[k])]),
   ) as Record<PictureKey, number>;
   const loss = Math.round(PICTURE_KEYS.reduce((sum, k) => sum + gaps[k], 0) * 100) / 100;
-  return { resolved, values, gaps, loss, hit: PICTURE_KEYS.every((k) => gaps[k] === 0), rowColors: r.rowColors };
+  return {
+    resolved,
+    values,
+    gaps,
+    loss,
+    hit: PICTURE_KEYS.every((k) => gaps[k] === 0),
+    recorded: { choice: r.choice, topRegion: r.topRegion, rowColors: r.rowColors },
+  };
 }
 
 /** 合格测试（B2-0006 §8.4）的结构部分：返回问题清单，空即合格。 */

@@ -379,22 +379,19 @@ const readabilityRow = (r: ReadabilityReading) => ({
 // ─── ⑦ 画面指标 ───
 
 const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
-  choice: "可选色",
   narrow: "窄口率",
   occluded_share: "遮挡占比",
-  top_region: "最大块占比",
   noise: "孤点率",
   fidelity: "保真分",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
-  choice: "每步从底边够得到的颜色数的均值",
-  narrow: "可选颜色不超过 2 种的步数占比",
+  narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
   occluded_share: "被别色挡住、自己剥不到的珠子占比",
-  top_region: "最大同色连通块占全部珠子",
   noise: "四邻都不同色的珠子占比",
   fidelity: "切格时的像素一致率",
 };
-const pictureValue = (key: PictureKey, v: number) => (key === "choice" ? `${round2(v)} 色` : percent(v));
+/** 进损失的四项都是比例。 */
+const pictureValue = (_key: PictureKey, v: number) => percent(v);
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
   `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
 const pictureIn = (p: PictureAssessment) => PICTURE_KEYS.filter((k) => p.gaps[k] === 0).length;
@@ -404,7 +401,7 @@ const profileTitle = (p: PictureAssessment) =>
 /** 结论表的画面规格行：阶段 1 只记录，不参与挑选（B2-0006 §8）。 */
 const pictureRow = (p: PictureAssessment) => ({
   metric: `画面规格「${p.resolved.spec.title}」（只记录）`,
-  requirement: `六项都在画面区间「${profileTitle(p)}」内`,
+  requirement: `${PICTURE_KEYS.length} 项都在画面区间「${profileTitle(p)}」内`,
   actual: `${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}`,
   verdict: p.hit ? "命中" : "未命中",
 });
@@ -413,7 +410,7 @@ const pictureRow = (p: PictureAssessment) => ({
 const POSITION_MIN = -1;
 const POSITION_MAX = 2;
 
-/** 每项读数在本项区间里的相对位置：区间下沿 = 0、上沿 = 1；六项区间不同，换算后同画一张图。 */
+/** 每项读数在本项区间里的相对位置：区间下沿 = 0、上沿 = 1；各项区间不同，换算后同画一张图。 */
 function pictureChart(p: PictureAssessment): ChartBlock {
   const rows = [...PICTURE_KEYS].reverse();
   const point = (key: PictureKey) => {
@@ -447,7 +444,7 @@ function pictureChart(p: PictureAssessment): ChartBlock {
   };
 }
 
-/** 查值明细（收起）：六项读数、区间与越界量，加只记录的读数。 */
+/** 查值明细（收起）：进损失的读数、区间与越界量，加只记录的读数。 */
 function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
   const texture = textureOf(c.grid);
   return {
@@ -466,7 +463,9 @@ function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
         interval: intervalText(k, p.resolved.intervals[k]),
         gap: round2(p.gaps[k]),
       })),
-      { metric: "每行颜色数（只记录）", actual: `${p.rowColors} 色`, interval: "—", gap: "—" },
+      { metric: "可选色（只记录）", actual: `${p.recorded.choice} 色`, interval: "—", gap: "—" },
+      { metric: "最大块占比（只记录）", actual: percent(p.recorded.topRegion), interval: "—", gap: "—" },
+      { metric: "每行颜色数（只记录）", actual: `${p.recorded.rowColors} 色`, interval: "—", gap: "—" },
       { metric: "平均色块（只记录）", actual: `${texture.meanRegion} 珠`, interval: "—", gap: "—" },
       { metric: "边界密度（只记录）", actual: percent(texture.edgeDensity), interval: "—", gap: "—" },
     ],

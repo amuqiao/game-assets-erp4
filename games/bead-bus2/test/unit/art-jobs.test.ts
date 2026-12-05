@@ -170,7 +170,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     // ⑦ 画面指标（B2-0006 §8，阶段 1）：只记录；属性与报告同一判定；图把六项画在各自区间的相对位置上。
     const picture = sectionOf(report, "⑦ 画面指标");
     expect(picture.summary).toMatch(
-      new RegExp(`^${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 6 项在内`),
+      new RegExp(`^${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 4 项在内`),
     );
     expect(picture.summary).toContain(`损失 ${item?.attributes.picture_loss}；只记录，不参与挑选`);
     expect(picture.blocks[0]).toMatchObject({

@@ -13,7 +13,7 @@ import type { Grid } from "./index.ts";
 import { selfPeel } from "./occlusion.ts";
 
 /** 画面层模拟的局数。 */
-export const PICTURE_GAMES = 32;
+export const PICTURE_GAMES = 64;
 /** 「没得选」：可到达颜色数不超过它的步。 */
 export const NARROW_CHOICES = 2;
 

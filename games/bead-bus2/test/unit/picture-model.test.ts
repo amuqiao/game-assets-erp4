@@ -94,7 +94,7 @@ describe("picture model (qualification, B2-0006 §8.4)", () => {
         rich: {
           title: "坏",
           base: { ...(p1.profiles.rich?.base as PictureModel["profiles"][string]["base"]), narrow: [0.5, 0.2] },
-          by_size: { s99x99: { choice: [0, 30] } } as never,
+          by_size: { s99x99: { narrow: [0, 1] } } as never,
         },
       },
     };
@@ -109,7 +109,7 @@ describe("picture model (qualification, B2-0006 §8.4)", () => {
     );
   });
 
-  test("the standard preset resolves all six intervals on every size; 17×18 uses the light profile", () => {
+  test("the standard preset resolves every interval on every size; 17×18 uses the light profile", () => {
     for (const size of SIZE_KEYS) {
       const r = resolvePicture(STANDARD_PICTURE, size);
       expect(Object.keys(r.intervals).sort()).toEqual([...PICTURE_KEYS].sort());
@@ -138,14 +138,16 @@ describe("loss and hit", () => {
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    expect(a.gaps.choice).toBeGreaterThan(0);
-    expect(a.gaps.top_region).toBeGreaterThan(0);
+    // 单色：每步只有一色可选（窄口率 1），也没有被别色挡住的珠子（遮挡占比 0）；可选色与最大块只记录。
+    expect(a.gaps.narrow).toBeGreaterThan(0);
+    expect(a.gaps.occluded_share).toBeGreaterThan(0);
+    expect(a.recorded).toMatchObject({ choice: 1, topRegion: 1 });
     const sum = PICTURE_KEYS.reduce((s, k) => s + a.gaps[k], 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);
   });
 
   test("a picture inside every interval hits with loss 0", () => {
-    // 宽松的区间名在 17×18 上：单色画只差孤点、遮挡之外的项也都在区间内（可选色 1 < 1.5 除外，所以换竖条）。
+    // 区间名「轻」在 17×18 上：四色竖条每步都有几色可选，四项都在区间内。
     const size = artSizeByKey("s17x18");
     const a = assessPicture(
       fill(17, 18, (x) => "abcd"[Math.floor(x / 5) % 4] as string),
