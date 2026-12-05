@@ -15,7 +15,7 @@
     "start": 1,
     "starts": 2,
     "evaluations": 8,
-    "extra_tests": 0,
+    "extra_tests": 1,
     "hard_ends": 0,
     "reached": false,
     "retractions": {
@@ -26,8 +26,8 @@
       "budget_exhausted": 0
     },
     "cache": {
-      "misses": 6012,
-      "visits": 8586
+      "misses": 6308,
+      "visits": 9769
     },
     "dock_checks": {
       "budget": 0,
@@ -41,5 +41,5 @@
     "exact": true
   },
   "unknown": 0,
-  "content_sha256": "9787a591068751610207d594596891718dd66b78f6a9d08a5dc019941138c4ea"
+  "content_sha256": "cc6a7a4acade382e82e7ae043a0fe56bcda1b104223b76c9f2803eea1c692213"
 }

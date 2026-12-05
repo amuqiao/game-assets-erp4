@@ -14,25 +14,25 @@
     "status": "BUILT",
     "start": 0,
     "starts": 1,
-    "evaluations": 4,
-    "extra_tests": 1,
+    "evaluations": 8,
+    "extra_tests": 0,
     "hard_ends": 0,
-    "reached": true,
+    "reached": false,
     "retractions": {
       "crossed": 0,
-      "loss_up": 0,
+      "loss_up": 1,
       "constraint": 0,
       "unsolvable": 0,
       "budget_exhausted": 0
     },
     "cache": {
-      "misses": 3505,
-      "visits": 6278
+      "misses": 5300,
+      "visits": 8156
     },
     "dock_checks": {
       "budget": 0,
       "solved": 0,
-      "replayed": 4,
+      "replayed": 8,
       "infeasible": 0
     }
   },
@@ -41,5 +41,5 @@
     "exact": true
   },
   "unknown": 0,
-  "content_sha256": "b91c13d38568c4b240f68ba5458a90ab1bc2f41a5b73429b26596cff567c55e4"
+  "content_sha256": "613f3de4eb6b3c37dbf761f5882a7c91584235101634d713ba06724d7f463825"
 }

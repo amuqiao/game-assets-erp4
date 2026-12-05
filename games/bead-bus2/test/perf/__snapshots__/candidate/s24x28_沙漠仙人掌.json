@@ -26,8 +26,8 @@
       "budget_exhausted": 0
     },
     "cache": {
-      "misses": 3481,
-      "visits": 8960
+      "misses": 3418,
+      "visits": 8704
     },
     "dock_checks": {
       "budget": 0,
@@ -41,5 +41,5 @@
     "exact": true
   },
   "unknown": 0,
-  "content_sha256": "f014a620030dad9b60dfb019e2edf2b181ad4e8475b35a961f235e41e7fdf3f1"
+  "content_sha256": "65123bd2205bdfbd84d27be471f729d2f2fffd8efec55bddec7e4b2ba63abeee"
 }
