@@ -170,6 +170,20 @@ export function subjectFrame(box: Rect, width: number, height: number): Frame {
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
+/** 铺满的取景：整图居中裁成 `width : height`（只裁不拉伸、不去背景）。 */
+export function centerFrame(imageWidth: number, imageHeight: number, width: number, height: number): Frame {
+  const h = Math.min(imageHeight, (imageWidth * height) / width);
+  const w = (h * width) / height;
+  return { x: (imageWidth - w) / 2, y: (imageHeight - h) / 2, w, h };
+}
+
+/** 透明像素（alpha 低于阈值）的个数。 */
+export function transparentPixels(image: RgbaImage): number {
+  let n = 0;
+  for (let p = 3; p < image.data.length; p += 4) if ((image.data[p] as number) < ALPHA_THRESHOLD) n += 1;
+  return n;
+}
+
 /** 网格：行字符串，`.` 为空格，其余字符是调色板键。 */
 export interface Grid {
   readonly width: number;
@@ -240,7 +254,7 @@ export function voteGrid(labels: Labels, frame: Frame, width: number, height: nu
 
 /**
  * 像素一致率（保真分，B2-0005 §4，R63 改为只量前景）：取景框内「前景像素或落在珠格里的像素」中，类（经 `recolor` 换成
- * 合并后的颜色）与其所在格一致的比例。背景像素落在空格不计（空格之后可能补纹路，背景多少不应抬高分数）；前景像素落在
+ * 合并后的颜色）与其所在格一致的比例。背景像素落在空格不计（留空的空格不是画面，背景多少不应抬高分数）；前景像素落在
  * 空格、背景像素落在珠格都算不一致。`recolor` 是调色板序号映射（不合并时为恒等）。
  */
 export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[]): number {

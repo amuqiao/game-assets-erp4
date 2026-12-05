@@ -11,7 +11,7 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { ART_SIZES, artSizeByKey, artSizeTitle, promptColorRange, withTransparent } from "./art/sizes.ts";
+import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { VOCAB } from "./vocab-data.ts";
@@ -184,10 +184,10 @@ export const ArtGenerateParams = z
   .refine(
     (p) => {
       if (p.colors === undefined) return true;
-      const { min, max } = promptColorRange(withTransparent(artSizeByKey(p.size), p.transparent));
+      const { min, max } = artSizeByKey(p.size).colors;
       return p.colors >= min && p.colors <= max;
     },
-    { message: "色数须在该尺寸的提示词色数区间内（铺满时是颜色区间各减 2，留给纹路）", path: ["colors"] },
+    { message: "色数须在该尺寸的颜色区间内", path: ["colors"] },
   );
 
 export const ArtSelectParams = z.strictObject({

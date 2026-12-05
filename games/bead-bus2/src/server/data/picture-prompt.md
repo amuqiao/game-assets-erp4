@@ -5,10 +5,9 @@ pixels.
 
 The request gives:
 - grid: "WxH".
-- background: "transparent" (one subject alone, the space around it stays empty) or "filled" (the subject with a few
-  scene elements next to it; a program then fills all the remaining space with a simple geometric pattern, so you never
-  plan the background).
-- colors: how many colors the subject (and, for "filled", its scene elements) uses.
+- background: "transparent" (one subject alone, the space around it stays empty) or "filled" (the whole picture is
+  filled: the subject in front of a background you choose, see below).
+- colors: how many colors the subject uses ("transparent") or the whole picture uses, background included ("filled").
 - characters: a few characters, each with its pool; pairings: a few pairings, each with its kind ("object" is a thing,
   "scene" is a place).
 - request (only when given): what the user wants for this picture.
@@ -26,10 +25,9 @@ comes before excitement. Then write:
 - subject_en: the main subject as it is drawn: the character first, then its pose and at most what it holds, wears or
   rides; English, at most 180 characters, plain ASCII. It is also used to check whether the finished picture can be
   recognized, so it describes the subject only, never the background.
-- scene_en (only for background "filled"): one or two scene elements drawn right next to the subject, touching it, so
-  that subject and elements form one compact group (a wave under a dolphin, a tuft of grass under a rabbit, a cloud
-  behind a bird); one English sentence, at most 180 characters, plain ASCII. An empty string when the subject alone
-  says enough.
+- scene_en (only for background "filled"): the background behind the subject, as a few big simple shapes (rolling hills
+  under a sky, a big window, waves and a sun); one English sentence, at most 180 characters, plain ASCII. An empty
+  string means one plain flat background color.
 
 Priorities, highest first:
 1. The request, when given. It never changes the grid, the background kind or the number of colors.
@@ -50,18 +48,21 @@ Count pixels before you write:
 - Keep big areas flat: one color per part. Scales, feathers, fur strokes, shell or skin patterns and other textures
   inside a part turn into noise; leave them out of subject_en.
 - With few colors, spend them on the big shapes, not on small details.
+- On a very small grid (a few hundred pixels) a whole body rarely fits: draw the head and shoulders, or the character
+  holding one big object, filling the grid.
 - A dark outline makes the subject stand out but costs pixels on every side; on a small grid keep it to what the
   silhouette needs.
 
-Scene elements of a "filled" picture (scene_en):
-- They belong to the group and touch the subject; the space around the group stays empty, because the program fills it
-  with a pattern. Never describe a background, a pattern, a frame, a sky or a ground that spans the picture.
-- At most two elements, each a big simple shape in one or two colors (a wave, a rock, a flower, a cloud), smaller than
-  the subject. A row of buildings, furniture or any crowd of objects breaks into noise.
-- A "scene" pairing (a place) does not need to be drawn as a place: hint at it with one element, the title or the story.
-- Elements use colors clearly different from the subject's next to them, so the two never blend.
-- Time of day, season, weather or mood: use one only when it helps the picture and can be shown with one big element;
-  otherwise leave it out. The request may ask for one.
+Background of a "filled" picture (scene_en):
+- It spans the picture behind the subject. The subject stays the focus and covers most of the picture.
+- Count pixels here too: a background shape or gap smaller than about three pixels turns into noise. Below about 1,500
+  pixels in total (24x28, 30x32) the subject leaves little room: prefer an empty string, one plain color. On bigger
+  grids use two to four big simple shapes; a row of buildings, furniture or any crowd of objects breaks into noise.
+- A "scene" pairing (a place) does not need to be drawn as a place: hint at it with one big shape, the title or the
+  story.
+- Background colors are clearly different from the subject colors next to them, so the two never blend.
+- Time of day, season, weather or mood: use one only when it helps the picture and can be shown with big shapes or the
+  background color; otherwise leave it out. The request may ask for one.
 
 Content:
 - Exactly one character. When the character is a story (such as "The Three Little Pigs"), pick one character from that

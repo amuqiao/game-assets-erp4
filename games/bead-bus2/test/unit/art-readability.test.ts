@@ -115,10 +115,10 @@ describe("art_generate reviews readability", () => {
         }),
       ]),
     });
-    // 挑选图悬停里带各候选的可读性；⑩ 画出选中候选最像的几条标签，真题材高亮。
+    // 挑选图悬停里带各候选的可读性；⑨ 画出选中候选最像的几条标签，真题材高亮。
     expect(JSON.stringify(report.blocks.at(-2))).toContain("可读性：认得出，第 1 / 24 名");
     const review = report.blocks.at(-1) as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
-    expect(review).toMatchObject({ title: "⑩ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
+    expect(review).toMatchObject({ title: "⑨ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
     expect(review.blocks[0]).toMatchObject({
       kind: "CHART",
       series: [{ name: "干扰题材" }, { name: "真题材", emphasis: "HIGHLIGHT", points: [{ y: "a snowman" }] }],

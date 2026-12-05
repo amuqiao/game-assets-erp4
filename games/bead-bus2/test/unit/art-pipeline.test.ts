@@ -1,4 +1,4 @@
-// 画作管线（B2-0005 §2–§5）：预设尺寸与颜色区间、两套提示词、两套构图（都去背景取前景；留空保留空格，铺满补纹路，
+// 画作管线（B2-0005 §2–§5）：预设尺寸与颜色区间、两套提示词、两套构图（留空去背景取前景、保留空格；铺满不透明整图居中切格，
 // R63）、多切法切格、超上限合并、颜色不足拒收、准入逐条、挑选与确定性。夹具：三张设计图（品红底白色雪人、带镂空的甜甜圈、含近背景色的
 // 主体）与由试验画作栅格化的 17×18 品红底单主体、24×28 与 38×52 铺满场景（B2-0014 §1）。
 import { readFileSync } from "node:fs";
@@ -182,46 +182,51 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 });
 
-describe("filled (24×28 and up): the foreground is cut out like a subject, the empty cells get a pattern (R63)", () => {
-  test("the foreground is kept cell for cell; every empty cell gets a pattern colour; the total stays in range", () => {
-    const subject = assessImage(snowman(), withTransparent(S24, true));
-    const filled = assessImage(snowman(), S24);
-    expect(filled.problems).toEqual([]);
-    const fg = filled.chosen?.foreground as Grid;
-    const g = filled.chosen?.grid as Grid;
-    // 同一张图、同一取景：前景与留空时的网格一致（颜色少于停止值，都不合并）。
-    expect(fg).toEqual(subject.chosen?.grid);
+describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63)", () => {
+  test("the whole picture is cut without removing a background: every cell is a bead, colours within range", () => {
+    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
+    expect(a.problems).toEqual([]);
+    expect(a.background).toBeNull();
+    expect(a.subject_share).toBeNull();
+    const g = a.chosen?.grid as Grid;
     expect(beadsOf(g)).toBe(24 * 28);
-    const [before, after] = [fg.rows.join(""), g.rows.join("")];
-    for (let i = 0; i < before.length; i++) if (before[i] !== ".") expect(after[i]).toBe(before[i]);
-    expect(colorSet(g).size).toBeGreaterThanOrEqual(S24.colors.min);
     expect(colorSet(g).size).toBeLessThanOrEqual(S24.colors.max);
-    expect(filled.chosen?.backdrop?.grid).toEqual(g);
-    expect(filled.chosen?.fidelity).toBe(subject.chosen?.fidelity);
+    expect(a.chosen?.fidelity).toBeGreaterThan(0.8);
   });
 
-  test("a picture without a plain background (an opaque scene) is refused", () => {
-    expect(assessImage(fixture("scene-snowman-24x28.png"), S24).problems).toEqual([
-      expect.stringContaining("背景不是纯色"),
-    ]);
+  test("the frame is the centre of the image at the preset aspect ratio (crop only, no stretch)", () => {
+    const a = assessImage(fixture("scene-island-38x52.png"), S38);
+    const f = a.frame as NonNullable<Assessment["frame"]>;
+    expect(f.w / f.h).toBeCloseTo(38 / 52, 6);
+    const square = assessImage(snowman(), S24).frame as NonNullable<Assessment["frame"]>;
+    expect(square.h).toBe(512);
+    expect(square.x).toBeCloseTo((512 - square.w) / 2, 6);
+    expect(square.y).toBe(0);
+  });
+
+  test("a filled picture with transparent pixels is refused, not mapped to some colour", () => {
+    const [w, h] = [48, 56];
+    const data = new Uint8Array(w * h * 4).fill(255);
+    data[3] = 0;
+    const bytes = encodePng({ width: w, height: h, data, channels: 4 });
+    expect(assessImage(bytes, S24).problems).toEqual([expect.stringContaining("铺满的图有 1 个透明像素")]);
   });
 
   test("nine cuts are tried and the most agreeing one is used", () => {
-    const a = assessImage(snowman(), S24);
+    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
     expect(a.cuts.map((c) => c.shift)).toEqual(CUT_SHIFTS);
     const best = Math.max(...a.cuts.map((c) => c.agreement));
     expect(a.cuts.find((c) => c.shift === a.chosen?.shift)?.agreement).toBe(best);
   });
 
-  test("a foreground too poor in colours for the size even with a pattern is refused as 「颜色不足」", () => {
+  test("a picture too poor in colours for the size is refused as 「颜色不足」", () => {
     const a = assessImage(sectors([hex("j"), hex("u")]), S38);
-    expect(a.problems).toEqual([expect.stringContaining("颜色不足：前景 2 色")]);
-    expect(a.chosen?.backdrop).toBeNull();
+    expect(a.problems).toEqual([expect.stringContaining("颜色不足")]);
   });
 
-  test("a filled foreground is merged down to the upper limit minus 2, leaving room for the pattern", () => {
-    const a = assessImage(sectors(TOO_MANY), withTransparent(S24, false));
-    expect(colorSet(a.chosen?.foreground as Grid).size).toBeLessThanOrEqual(S24.colors.max - 2);
+  test("a filled picture is merged down to the upper limit, the background included", () => {
+    const a = assessImage(sectors(TOO_MANY), withTransparent(S17, false));
+    expect(colorSet(a.chosen?.grid as Grid).size).toBe(S17.colors.max);
   });
 });
 
@@ -302,7 +307,7 @@ describe("rejections, pick and determinism", () => {
     expect(assessImage(donut(), S17)).toEqual(assessImage(donut(), S17));
   });
 
-  test("the pick: admitted only; higher fidelity first (cleanest at the grid), then the earlier one; colors do not count", () => {
+  test("the pick: admitted only; smaller picture loss first, then higher fidelity, then the earlier one (R62)", () => {
     const [snow, berry, bad] = [
       assessImage(snowman(), S17),
       assessImage(fixture("subject-strawberry-17x18.png"), S17),
@@ -310,16 +315,17 @@ describe("rejections, pick and determinism", () => {
     ];
     expect(colorSet(snow.chosen?.grid as Grid).size).toBe(4);
     expect(colorSet(berry.chosen?.grid as Grid).size).toBe(3);
-    expect(chooseCandidate([bad, berry])).toBe(1);
-    expect(chooseCandidate([bad])).toBeNull();
+    expect(chooseCandidate([bad, berry], S17)).toBe(1);
+    expect(chooseCandidate([bad], S17)).toBeNull();
     const withFidelity = (a: Assessment, fidelity: number): Assessment => ({
       ...a,
       chosen: { ...(a.chosen as NonNullable<Assessment["chosen"]>), fidelity },
     });
-    // 颜色多不再优先（R61）：3 色但更干净的草莓胜过 4 色的雪人。
-    expect(chooseCandidate([withFidelity(snow, 0.8), withFidelity(berry, 0.9)])).toBe(1);
-    expect(chooseCandidate([withFidelity(snow, 0.8), withFidelity(snow, 0.9)])).toBe(1);
-    expect(chooseCandidate([withFidelity(snow, 0.9), withFidelity(snow, 0.9)])).toBe(0);
+    // 保真分低于区间下沿就进损失：同一张画，保真分 0.5 的输给 0.9 的。
+    expect(chooseCandidate([withFidelity(snow, 0.5), withFidelity(snow, 0.9)], S17)).toBe(1);
+    // 损失相同（都在保真区间内）时保真分高的胜，再相同取序号小的。
+    expect(chooseCandidate([withFidelity(snow, 0.85), withFidelity(snow, 0.95)], S17)).toBe(1);
+    expect(chooseCandidate([withFidelity(snow, 0.9), withFidelity(snow, 0.9)], S17)).toBe(0);
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {

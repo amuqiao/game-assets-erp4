@@ -6,7 +6,6 @@ import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { artworkFeatures, OCCLUSION_SCALE, pictureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
-import { type Backdrop, backdropSummary } from "./backdrop.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture } from "./picture/index.ts";
 import type { Picture } from "./prompt/picture.ts";
@@ -72,20 +71,18 @@ const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
  * 画作件的属性（B2-0005 §6）：名称是写画面时起的中文名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是前景的像素
- * 一致率（只进属性与报告）；铺满画另记纹路摘要与版本（§4.3）。
+ * 一致率（只进属性与报告）。
  */
 export function artworkAttributes(
   given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
   grid: Grid,
   fidelity: number,
-  backdrop: Backdrop | null,
 ): AttributeValues {
   return {
     source_kind: given.source_kind,
     title: given.title,
     size: given.size.key,
     transparent: given.size.composition === "SUBJECT",
-    ...(backdrop === null ? {} : { backdrop: backdropSummary(backdrop.params), backdrop_version: backdrop.version }),
     ...measuredAttributes(grid, given.size),
     fidelity: ratio3(fidelity),
     ...pictureAttributes(grid, given.size, fidelity),

@@ -54,26 +54,12 @@ export function artSizeByKey(key: string): ArtSize {
 }
 
 /**
- * 这张画的构图（R60、R63）：`transparent` 开 = 单主体留空，关 = 铺满（模型只画前景，空格由程序补纹路）；生图都要透明
- * 背景。不填按预设，17×18 开、其余关。前期上手关的大格子也可以开。
+ * 这张画的构图（R60、R63）：`transparent` 开 = 单主体留空（生图要透明背景，去背景、按主体取景）；关 = 铺满（生图要
+ * 不透明背景，模型画整张插画，整图取景）。不填按预设，17×18 开、其余关。前期上手关的大格子也可以开。
  */
 export function withTransparent(size: ArtSize, transparent: boolean | undefined): ArtSize {
   const composition = transparent === undefined ? size.composition : transparent ? "SUBJECT" : "SCENE";
   return composition === size.composition ? size : { ...size, composition };
-}
-
-/** 纹路占的色数下限（与 `BACKDROP_COLORS.min` 一致，B2-0005 §4.3）。 */
-const BACKDROP_RESERVE = 2;
-
-/**
- * 提示词色数 P 的区间（B2-0005 §3.6）：留空即该尺寸的颜色区间；铺满时 P 只管前景，纹路另占 2–3 色，所以是
- * [max(2, 下限 − 2), 上限 − 2]。
- */
-export function promptColorRange(size: ArtSize): { readonly min: number; readonly max: number } {
-  const { min, max } = size.colors;
-  return size.composition === "SUBJECT"
-    ? size.colors
-    : { min: Math.max(2, min - BACKDROP_RESERVE), max: max - BACKDROP_RESERVE };
 }
 
 /** 预设的中文说明（参数选项用）：构图是不填透明开关时的默认。 */

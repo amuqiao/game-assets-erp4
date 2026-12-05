@@ -2,7 +2,6 @@
 // 取到的 N 现算合并（R28）、`artworkGridOf` 转成关卡内嵌画作；预设尺寸与颜色区间在 `sizes.ts`。
 export * from "./admission.ts";
 export * from "./artwork-file.ts";
-export * from "./backdrop.ts";
 export * from "./color.ts";
 export * from "./image.ts";
 export * from "./jobs.ts";

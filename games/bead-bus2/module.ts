@@ -228,22 +228,7 @@ export const artwork = defineProduct({
       type: "BOOLEAN",
       required: true,
       source: "GIVEN",
-      description: "开：单主体留空、允许空格；关：铺满，模型只画前景、空格由程序补纹路，不允许空格（R60、R63）",
-    },
-    {
-      name: "backdrop",
-      title: "纹路",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: 60 },
-      required: false,
-      source: "GIVEN",
-      description: "铺满画补的纹路：排布 · 块边长 · 色数（· 描边）；留空的画没有（B2-0005 §4.3）",
-    },
-    {
-      ...integer("backdrop_version", "纹路版本", 1, 1_000_000),
-      required: false,
-      source: "GIVEN",
-      description: "补纹路的规则版本；改纹路库、取色、收边角或挑选即 +1",
+      description: "开：单主体留空、允许空格；关：铺满，模型画整张不透明插画，整图切格，不允许空格（R60、R63）",
     },
     {
       name: "story_zh",

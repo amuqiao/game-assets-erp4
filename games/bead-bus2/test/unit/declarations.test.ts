@@ -92,8 +92,6 @@ describe("products", () => {
       "title",
       "size",
       "transparent",
-      "backdrop",
-      "backdrop_version",
       "story_zh",
       "subject_en",
       "scene_en",

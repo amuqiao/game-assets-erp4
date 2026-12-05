@@ -15,11 +15,8 @@ import {
   type Draw,
   drawChoices,
   FINAL_PROMPT_MAX,
-  PALETTE_NAMES,
-  PROMPT_PALETTE,
   PROMPT_VERSION,
   parseVocabData,
-  promptColorRange,
   promptColors,
   SCENE_MAX,
   SUBJECT_MAX,
@@ -188,12 +185,6 @@ describe("write request and check", () => {
 });
 
 describe("final prompt", () => {
-  test("the palette goes out by English name, one per palette key, in palette order", () => {
-    expect(Object.keys(PALETTE_NAMES)).toEqual(PALETTE.map((c) => c.key));
-    expect(new Set(PROMPT_PALETTE.map((c) => c.name)).size).toBe(25);
-    expect(PROMPT_PALETTE[0]).toEqual({ name: "black", hex: "#1c1c22" });
-  });
-
   test.each(ART_SIZES.map((s) => s.key))(
     "%s: deterministic; the first 'N colors' is P even when the subject names a count",
     (key) => {
@@ -201,37 +192,42 @@ describe("final prompt", () => {
       const prompt = assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", []);
       expect(assemblePrompt(size, size.colors.min, "a cat in 3 colors", "dots", [])).toBe(prompt);
       expect(firstColors(prompt)).toBe(size.colors.min);
-      for (const c of PROMPT_PALETTE) expect(prompt).toContain(`${c.name} ${c.hex}`);
       expect(prompt).toMatch(
-        /no dithering, no single-pixel noise, no texture inside shapes, no gradients, no soft shading\.$/,
+        /no pixels, no grid, no dots, no beads, no halftone, no texture, no tiny details, no text, no frame\.$/,
       );
     },
   );
 
-  test("the program writes only facts: the W×H grid, transparent or filled, colors; the model's text goes in as written", () => {
+  test("the minimum shape (about 2 cells) and the outline (about 1 cell) follow the grid width", () => {
+    expect(assemblePrompt(S17, 4, "a cat", null, [])).toContain("at least 11.8% of the picture width");
+    expect(assemblePrompt(S17, 4, "a cat", null, [])).toContain("outlines about 5.9% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("at least 5.3% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("outlines about 2.6% of the picture width");
+    expect(assemblePrompt(S38, 12, "a cat", null, [])).toContain("a tiny 38 by 52 pixel thumbnail");
+  });
+
+  test("the program writes only facts: transparent or filled, colors; the model's text goes in as written", () => {
     const subject = assemblePrompt(S17, 4, "a red ladybug.", null, []);
-    expect(subject).toMatch(/^17x18 pixel art: the whole picture is a grid of exactly 17 columns by 18 rows/);
     expect(subject).toContain("on a fully transparent background");
-    expect(subject).toContain("Use exactly 4 distinct colors for the subject");
-    expect(subject).toContain("Subject: a red ladybug.\n");
-    // 透明留空没有其余部分，即使传了也不写。
+    expect(subject).toContain("Use exactly 4 distinct colors for the subject, all flat");
+    expect(subject).toContain("filling most of the picture: a red ladybug.\n");
+    // 透明留空没有背景，即使传了也不写。
     expect(assemblePrompt(S17, 4, "a red ladybug", "stars", [])).toBe(subject);
     const scene = assemblePrompt(S38, 12, "a frog singing into a microphone", "big stars and hearts on navy", []);
-    expect(scene).toMatch(/^38x52 pixel art: .* exactly 38 columns by 52 rows/);
-    // 铺满也只画前景（主体与贴着它的场景元素一组），透明背景，空格由程序补纹路（R63）。
-    expect(scene).toContain("form one compact group, centered on a fully transparent background");
-    expect(scene).toContain("Use exactly 12 distinct colors for the group");
+    // 铺满：不透明整张插画，颜色数含背景（R63）。
+    expect(scene).toContain("the whole canvas filled edge to edge, with an opaque background");
+    expect(scene).toContain("Use exactly 12 distinct colors in total, background included, all flat");
     expect(scene).toContain(
-      "Subject: a frog singing into a microphone.\nAround the subject: big stars and hearts on navy.\n",
+      "filling most of the picture: a frog singing into a microphone.\nBackground: big stars and hearts on navy, drawn as a few big simple shapes.\n",
     );
-    expect(assemblePrompt(S38, 12, "a frog", null, [])).not.toContain("Around the subject");
-    // 不再由程序写构图与内容判断（R61）。
-    for (const p of [subject, scene]) expect(p).not.toMatch(/blocks across|70-80%|without any prop|hues/);
+    expect(assemblePrompt(S38, 12, "a frog", null, [])).toContain("Background: one plain flat color.");
+    // 不由程序写内容判断（R61），也不给色卡（量化到 25 色是程序的事）。
+    for (const p of [subject, scene]) expect(p).not.toMatch(/70-80%|without any prop|#[0-9a-f]{6}/);
   });
 
   test("banned phrases end the prompt in order", () => {
     expect(assemblePrompt(S38, 12, "a fox", null, ["people", "text, letters or numbers"])).toMatch(
-      /no soft shading, no people, no text, letters or numbers\.$/,
+      /no text, no frame, no people, no text, letters or numbers\.$/,
     );
   });
 
@@ -253,13 +249,8 @@ describe("prompt colors P (R43)", () => {
   test("a given count is used; otherwise the seed draws one inside the size's range, the same for the same seed", () => {
     expect(promptColors(S38, 7, 1)).toBe(7);
     for (const size of [S17, S38]) {
-      // 留空即颜色区间；铺满时 P 只管前景，区间各减 2（纹路另占色，B2-0005 §3.6）。
-      const range = promptColorRange(size);
-      expect(range).toEqual(
-        size.composition === "SUBJECT"
-          ? size.colors
-          : { min: Math.max(2, size.colors.min - 2), max: size.colors.max - 2 },
-      );
+      // 留空与铺满都是该尺寸的颜色区间（铺满时 P 含背景，B2-0005 §3.6）。
+      const range = size.colors;
       const drawn = new Set<number>();
       for (let seed = 0; seed < 200; seed += 1) {
         const p = promptColors(size, undefined, seed);
@@ -370,7 +361,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
       artGenerate,
       { size: "s38x52", seed: 5, candidates: 1, readability: false, brief: "冬天下雪" },
       {
-        evidence: [evidence("ev-1", sectors(["j", "u", "o", "q"].map(rgbOf)))],
+        evidence: [evidence("ev-1", sectors(["j", "u", "o", "q", "w", "l"].map(rgbOf)))],
         children: (call) =>
           call.callKey === "write" ? writeOk(call.params as { messages?: unknown }) : succeeded("1"),
       },
@@ -382,7 +373,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
       request: "冬天下雪",
     });
     expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toContain(
-      "Around the subject: big yellow stars on dark blue.",
+      "Background: big yellow stars on dark blue, drawn as a few big simple shapes.",
     );
     expect(output.items[0]?.attributes).toMatchObject({
       brief: "冬天下雪",
