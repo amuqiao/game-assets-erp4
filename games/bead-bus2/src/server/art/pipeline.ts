@@ -61,8 +61,8 @@ export interface ProcessSettings {
   readonly image: number;
 }
 
-/** 容差保真分的色差容差（R64）：加工换成的相近色在它以内不算失真。 */
-export const FIDELITY_TOLERANCE = 12;
+/** 容差保真分的色差容差（R64、R65）：加工换成的相近色在它以内不算失真；取加工策略「相近色」色差的上沿。 */
+export const FIDELITY_TOLERANCE = 25;
 /** 加工改动格占全部珠子的上限（R64）：超过的候选不准入。 */
 export const CHANGED_SHARE_MAX = 0.35;
 

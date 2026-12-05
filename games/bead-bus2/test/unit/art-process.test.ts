@@ -6,6 +6,7 @@ import {
   CHANGED_SHARE_MAX,
   closeLines,
   type Grid,
+  groundBand,
   keyDistance,
   lightness,
   PROCESS_PLANS,
@@ -13,6 +14,7 @@ import {
   planVariable,
   recolorComponents,
   runPlan,
+  sameFamily,
   shadeRegions,
   splitLarge,
   variantSeed,
@@ -140,7 +142,29 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
 });
 
 describe("shade_regions: big solid blocks get a darker back side, light from the top left", () => {
-  test("only big solid blocks change, into a darker near color, on the side away from the light", () => {
+  test("a part of the subject gets a form shadow along its lower-right outline, in the same color family", () => {
+    // 20×20 黑底（黑色没有更暗的近色，不动），中间 10×10 红块。
+    const g = grid(
+      Array.from({ length: 20 }, (_, y) =>
+        Array.from({ length: 20 }, (_, x) => (x >= 5 && x < 15 && y >= 5 && y < 15 ? "j" : "a")).join(""),
+      ),
+    );
+    const out = shadeRegions.apply(g, { ...S24, colors: { min: 2, max: 8 } }, rng());
+    const changed = diff(g, out.grid);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.length).toBeLessThanOrEqual(50);
+    for (const [x, y] of changed) {
+      expect(g.rows[y]?.[x]).toBe("j");
+      // 背光面贴着右边或下边的轮廓（宽度不超过 5 格）。
+      expect(x >= 10 || y >= 10).toBe(true);
+    }
+    const dark = out.grid.rows[14]?.[14] as string;
+    expect(lightness(dark)).toBeLessThan(lightness("j"));
+    expect(sameFamily("j", dark, 35)).toBe(true);
+    expect(out.grid.rows[5]?.[5]).toBe("j");
+  });
+
+  test("the background gets the subject's cast shadow, on the side away from the light", () => {
     const g = scene();
     const out = shadeRegions.apply(g, S24, rng());
     expect(out.changed).toBeGreaterThan(0);
@@ -173,6 +197,38 @@ describe("shade_regions: big solid blocks get a darker back side, light from the
     const capped = { ...S24, colors: { min: 2, max: 3 } };
     const out = shadeRegions.apply(scene(), capped, rng());
     expect(colors(out.grid).size).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("same color family", () => {
+  test("neutrals pair with neutrals; colors pair within a hue angle", () => {
+    expect(sameFamily("d", "c", 35)).toBe(true);
+    expect(sameFamily("d", "f", 35)).toBe(false);
+    expect(sameFamily("j", "k", 35)).toBe(true);
+    expect(sameFamily("j", "u", 35)).toBe(false);
+  });
+});
+
+describe("ground_band: the background's bottom strip becomes a darker ground", () => {
+  test("only the bottom strip of the edge-touching background changes, and the rest no longer reaches the bottom", () => {
+    const g = scene();
+    const out = groundBand.apply(g, S24, rng());
+    expect(out.changed).toBeGreaterThan(0);
+    const changed = diff(g, out.grid);
+    const top = Math.min(...changed.map(([, y]) => y));
+    expect(top).toBeGreaterThanOrEqual(28 - Math.round(28 * 0.3));
+    for (const [x, y] of changed) expect(g.rows[y]?.[x]).toBe("o");
+    // 地面以下（含）不再有背景原色，背景其余部分够不到底边。
+    for (let y = top; y < 28; y++) expect(out.grid.rows[y]).not.toContain("o");
+    const ground = out.grid.rows[27]?.[0] as string;
+    expect(lightness(ground)).toBeLessThan(lightness("o"));
+    expect(sameFamily("o", ground, 40)).toBe(true);
+    expect(groundBand.apply(g, S24, new SplitMix64(99n))).toEqual(out);
+  });
+
+  test("no near darker color under the color cap: nothing changes", () => {
+    const out = groundBand.apply(scene(), { ...S24, colors: { min: 2, max: 3 } }, rng());
+    expect(out.changed).toBe(0);
   });
 });
 

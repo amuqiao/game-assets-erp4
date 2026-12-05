@@ -8,6 +8,7 @@ import { registry } from "../../../shared/registry.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { closeLines } from "./close-lines.ts";
+import { groundBand } from "./ground-band.ts";
 import { recolorComponents } from "./recolor-components.ts";
 import { shadeRegions } from "./shade-regions.ts";
 import { splitLarge } from "./split-large.ts";
@@ -19,11 +20,12 @@ export const PROCESS_STRATEGIES = registry<ProcessStrategy>("process strategy", 
   closeLines,
   splitLarge,
   shadeRegions,
+  groundBand,
   recolorComponents,
 ]);
 
 /** 回环策略表（R65）：回环每一步都把它们各试一遍；备用的分块换色不进。 */
-export const LOOP_STRATEGIES: readonly ProcessStrategy[] = [closeLines, splitLarge, shadeRegions];
+export const LOOP_STRATEGIES: readonly ProcessStrategy[] = [closeLines, splitLarge, shadeRegions, groundBand];
 
 /** 方案：策略按顺序串起来。 */
 export interface ProcessPlan {
@@ -128,7 +130,8 @@ export function runPlan(
 }
 
 export { closeLines } from "./close-lines.ts";
+export { GROUND, groundBand } from "./ground-band.ts";
 export { RECOLOR, recolorComponents } from "./recolor-components.ts";
-export { keyDistance, labelRegions, lightness } from "./regions.ts";
+export { keyDistance, labelRegions, lightness, sameFamily } from "./regions.ts";
 export { SHADE, shadeRegions } from "./shade-regions.ts";
 export { SPLIT, splitLarge } from "./split-large.ts";

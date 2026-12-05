@@ -1,10 +1,11 @@
 // 策略「拆块」（R64，R65 放宽）：铺满的画常有一整片单色背景，切格后是一个超大连通块，每行颜色少、可选色少。把它按
 // 种子切成 2–4 份，除最大的一份外换成相近色（同一片背景的深浅变化），只动这一块：
-// - 只拆碰到画布边的最大块（多半是背景），且占全部珠子 > 10%；
+// - 只拆碰到 2 条以上画布边的最大块（多半是背景；贴底的主体身体只碰 1 条），且占全部珠子 > 10%；
 // - 切法是种子点的 Voronoi 分区（同 scikit-image `segmentation.slic` 之前的种子划分思路，这里只要几份）：种子之间
 //   横向距离不小于纵向的一半，分界线就是竖向或斜向（横切几乎不增加每行颜色数）；分完按 4 邻域众数平滑一次，
 //   不造孤点；每份 ≥ 全部珠子的 3%，否则换一组种子（至多 24 次）；
-// - 新颜色与原色 CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块和其他新颜色色差 ≥ 15；颜色数不超尺寸上限。
+// - 新颜色与原色同色系（无彩色配无彩色，有彩色色相角差 ≤ 40°）、CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块和
+//   其他新颜色色差 ≥ 15；颜色数不超尺寸上限。
 //   色差目标在 [10, 22] 里按种子取，所以变体之间配色也不同。找不到合适的颜色就把那一份并回原色。
 import type { SplitMix64 } from "../../../shared/random.ts";
 import type { Grid } from "../image.ts";
@@ -14,7 +15,9 @@ import type { ProcessStrategy } from "./strategy.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */
-  edges: 1,
+  edges: 2,
+  /** 新颜色与原色的色相角差上限（度）。 */
+  family: 40,
   /** 被拆的块占全部珠子的下限（不含）。 */
   share: 0.1,
   /** 每份占全部珠子的下限。 */
@@ -31,7 +34,7 @@ const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 export const splitLarge: ProcessStrategy = {
   key: "split_large",
-  version: 2,
+  version: 3,
   title: "拆块",
   variable: true,
   apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
@@ -92,6 +95,7 @@ export const splitLarge: ProcessStrategy = {
         target: 10 + rng.below(13),
         apart: SPLIT.apart,
         lightness: SPLIT.lightness,
+        family: SPLIT.family,
       });
       if (color === null) continue;
       colors.push(color);
