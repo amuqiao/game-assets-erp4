@@ -203,7 +203,7 @@ export const ArtGenerateParams = z
       .meta({
         title: "提示词策略",
         description:
-          "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满取粗线平涂、两级明暗、分块背景，留空取前两个",
+          "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满依次取分块背景 + 两级明暗、分块背景、两级明暗，留空依次取两级明暗、粗线平涂",
         "x-parameter-role": "TUNING",
       }),
     process: processParam,

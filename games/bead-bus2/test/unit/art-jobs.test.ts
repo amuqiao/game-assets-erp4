@@ -12,7 +12,9 @@ import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
+  DEFAULT_PROMPT_STRATEGIES,
   PROCESS_PLANS,
+  PROMPT_STRATEGIES,
   PROMPT_VERSION,
   readArtworkPng,
   textureOf,
@@ -51,6 +53,8 @@ const STEPS = [
   "⑩ 评审 · 可读性",
 ];
 /** 只跑「不加工」：这些用例测 Job 的接线与报告，加工另测。 */
+/** 留空默认列表的第一种画法（不写死策略名：默认顺序按批次评估调整）。 */
+const SUBJECT_FIRST = PROMPT_STRATEGIES.get(DEFAULT_PROMPT_STRATEGIES.SUBJECT[0]);
 const BASE_ONLY = { plans: ["base"], loop_steps: 0 };
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
@@ -189,7 +193,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
       entries: [
-        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：粗线平涂（bold 第 1 版）；写画面模型：—；生图模型：fake-flat`,
+        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：${SUBJECT_FIRST.title}（${SUBJECT_FIRST.key} 第 ${SUBJECT_FIRST.version} 版）；写画面模型：—；生图模型：fake-flat`,
       ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
@@ -312,7 +316,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ["candidate_3", false],
     ]);
     expect(new Set(three.submitted.map((c) => (c.params as { prompt: string }).prompt)).size).toBe(3);
-    expect(three.output.items[0]?.attributes).toMatchObject({ prompt_strategy: "shaded" });
+    // 第 2 张原图（扇形，唯一准入的）用默认列表的第 2 种画法。
+    expect(three.output.items[0]?.attributes).toMatchObject({ prompt_strategy: DEFAULT_PROMPT_STRATEGIES.SCENE[1] });
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {

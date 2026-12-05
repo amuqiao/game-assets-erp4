@@ -28,14 +28,21 @@ const bold: PromptStrategy = {
   style: boldStyle,
 };
 
+const shadedStyle = (line: string) =>
+  `Bold dark outlines about ${line} of the picture width thick. Light comes from the top left: every big part uses two or three flat tones of its own hue, a lighter lit side and a darker shadow side, each tone a large clean block, no gradients; a few small clustered highlights are fine.`;
+
 const shaded: PromptStrategy = {
   key: "shaded",
   version: 1,
   title: "两级明暗",
   sceneOnly: false,
-  style: (line) =>
-    `Bold dark outlines about ${line} of the picture width thick. Light comes from the top left: every big part uses two or three flat tones of its own hue, a lighter lit side and a darker shadow side, each tone a large clean block, no gradients; a few small clustered highlights are fine.`,
+  style: shadedStyle,
 };
+
+const scenicBackground = (sceneEn: string | null) =>
+  sceneEn === null
+    ? "Background: several big simple shapes of clearly different colors filling the whole background, with no single large plain area."
+    : `Background: ${sentence(sceneEn)}, split into several big simple shapes of clearly different colors that fill the whole background, with no single large plain area.`;
 
 const scenic: PromptStrategy = {
   key: "scenic",
@@ -43,18 +50,28 @@ const scenic: PromptStrategy = {
   title: "分块背景",
   sceneOnly: true,
   style: boldStyle,
-  background: (sceneEn) =>
-    sceneEn === null
-      ? "Background: several big simple shapes of clearly different colors filling the whole background, with no single large plain area."
-      : `Background: ${sentence(sceneEn)}, split into several big simple shapes of clearly different colors that fill the whole background, with no single large plain area.`,
+  background: scenicBackground,
 };
 
-export const PROMPT_STRATEGIES = registry<PromptStrategy>("prompt strategy", [bold, shaded, scenic]);
+const scenicShaded: PromptStrategy = {
+  key: "scenic_shaded",
+  version: 1,
+  title: "分块背景 + 两级明暗",
+  sceneOnly: true,
+  style: shadedStyle,
+  background: scenicBackground,
+};
 
-/** 默认列表：`bold` 是第 23 版原句，排第一（`candidates = 1` 时不悄悄换画法）。 */
+export const PROMPT_STRATEGIES = registry<PromptStrategy>("prompt strategy", [bold, shaded, scenic, scenicShaded]);
+
+/**
+ * 默认列表（按批次评估排序，§3.10）：R65 第 1 批（38×52 五张 × 三种画法）加工后的最佳损失，分块背景 4/5 张最好、两级明暗
+ * 命中唯一一张、粗线平涂 5/5 张最差，差在主体大片单色与背景整片单色；于是铺满默认改为「分块背景 + 两级明暗」→ 分块
+ * 背景 → 两级明暗，留空为两级明暗 → 粗线平涂（粗线平涂仍可点名作对照）。
+ */
 export const DEFAULT_PROMPT_STRATEGIES = {
-  SCENE: ["bold", "shaded", "scenic"],
-  SUBJECT: ["bold", "shaded"],
+  SCENE: ["scenic_shaded", "scenic", "shaded"],
+  SUBJECT: ["shaded", "bold"],
 } as const satisfies Record<"SCENE" | "SUBJECT", readonly string[]>;
 
 /** 本次各张原图用的策略：给了列表就用列表前 `candidates` 个，否则用默认列表；合法性在受理时已校验。 */

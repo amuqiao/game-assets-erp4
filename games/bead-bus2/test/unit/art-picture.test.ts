@@ -12,6 +12,7 @@ import {
   assemblePrompt,
   CHOICES,
   checkPicture,
+  DEFAULT_PROMPT_STRATEGIES,
   type Draw,
   drawChoices,
   FINAL_PROMPT_MAX,
@@ -365,7 +366,14 @@ describe("art_generate: draw → write → prompt → buy", () => {
     const pairing = draw?.pairings[0];
     const subject = `a ${character?.word} with a ${pairing?.word}`;
     expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toBe(
-      assemblePrompt(S17, promptColors(S17, undefined, 5), subject, null, VOCAB.bans, BOLD),
+      assemblePrompt(
+        S17,
+        promptColors(S17, undefined, 5),
+        subject,
+        null,
+        VOCAB.bans,
+        PROMPT_STRATEGIES.get(DEFAULT_PROMPT_STRATEGIES.SUBJECT[0]),
+      ),
     );
     expect(output.items[0]?.attributes).toMatchObject({
       title: "茶壶小船",
@@ -407,7 +415,7 @@ describe("art_generate: draw → write → prompt → buy", () => {
       request: "冬天下雪",
     });
     expect((submitted[1]?.params as { prompt?: string } | undefined)?.prompt).toContain(
-      "Background: big yellow stars on dark blue, drawn as a few big simple shapes.",
+      "Background: big yellow stars on dark blue,",
     );
     expect(output.items[0]?.attributes).toMatchObject({
       brief: "冬天下雪",

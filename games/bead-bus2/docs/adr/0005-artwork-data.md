@@ -166,8 +166,9 @@ A smooth, clean illustration: no pixels, no grid, no dots, no beads, no halftone
 | `bold` 粗线平涂 | Bold dark outlines about {1/W} thick, bright saturated flat colors, each part one color with at most one darker shade（第 23 版原句，作对照） | 全部 |
 | `shaded` 两级明暗 | 粗描边同上；每个大部件用同一色相的亮、暗两到三级，分成大块的受光面与背光面，不渐变；可有少量成簇的高光 | 全部 |
 | `scenic` 分块背景 | 主体画法同 `bold`；背景改为「几块颜色各不相同的大形状铺满」（不留整片单色），`scene_en` 为空时也一样 | 只铺满 |
+| `scenic_shaded` 分块背景 + 两级明暗 | 主体画法同 `shaded`，背景同 `scenic` | 只铺满 |
 
-- 默认列表 `["bold", "shaded", "scenic"]`（铺满）、`["bold", "shaded"]`（留空）：`bold` 是第 23 版原句，排第一，`candidates = 1` 时不悄悄换默认画法；按批次评估出结果后再调顺序（§3.10）。
+- 默认列表 `["scenic_shaded", "scenic", "shaded"]`（铺满）、`["shaded", "bold"]`（留空），按批次评估排序（§3.10）。R65 第 1 批（38×52 五张，每张 `bold` / `shaded` / `scenic` 各一张，约 0.09 USD）加工后的最佳损失：`scenic` 4/5 张最好，`shaded` 命中唯一一张，`bold` 5/5 张最差（损失 1–14，差在背景整片单色与主体大片单色：最大块、窄口、每行颜色、遮挡）；误差归因到提示词，于是把两者合成 `scenic_shaded` 排第一，`bold` 退出铺满默认、仍可点名作对照。
 - 第 i 张原图用列表第 i 个；`candidates` 大于列表长度、列表有重名或未登记的名、留空时点名 `scenic`，受理时报 `VALIDATION_FAILED`——同一种画法买两张就是赌随机性（R65）。
 - `scenic` 只改背景句的写法：有 `scene_en`（模型写的或手写的）时照原文画、要求「分成几块颜色各不相同的大形状」；为空时写通用的几块大形状，不再写「一种纯色」。
 - 选中原图的策略名与版本记进画作属性 `prompt_strategy`、`prompt_strategy_version`；报告「③ 拼提示词」列出每张原图的策略与全文。
