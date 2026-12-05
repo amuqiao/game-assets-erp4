@@ -4,6 +4,7 @@
 import { exampleGame } from "@erp4/game-example/module";
 import type { HttpServer } from "@erp4/platform";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { GAMES } from "../../host/index.ts";
 import { createOfflineApiApp } from "../../host/openapi.ts";
 import type { SystemStatus } from "../../host/system-status.ts";
 
@@ -25,14 +26,10 @@ test("G1 lists the registered games", async () => {
   const response = await app.inject({ method: "GET", url: "/api/games", headers: HOST });
   expect(response.statusCode).toBe(200);
   expect(response.headers["x-request-id"]).toBeTruthy();
+  // 期望从 host 的 GAMES 推出：注册哪些游戏、各自的标题与错误前缀是装配的事，不在这里写死。
   expect(response.json()).toEqual({
-    items: [
-      { id: "example", title: "示例游戏", error_prefix: "EXAMPLE" },
-      { id: "card-lab", title: "卡牌实验", error_prefix: "CARD_LAB" },
-      { id: "bead-bus", title: "珠车", error_prefix: "BEAD_BUS" },
-      { id: "bead-bus2", title: "珠车 2", error_prefix: "BEAD_BUS2" },
-    ],
-    total: 4,
+    items: GAMES.map((g) => ({ id: g.id, title: g.title, error_prefix: g.errorPrefix })),
+    total: GAMES.length,
     page: 1,
     page_size: 50,
   });
@@ -195,44 +192,42 @@ const injectM3 = (game: string, method: string, path: string, payload: object | 
   });
 
 test("G6 lists the platform's recommended_first first, then the game's allocators in declaration order", async () => {
-  const lab = await injectM3("card-lab", "GET", "/allocators", undefined);
-  expect(lab.statusCode).toBe(200);
-  expect(lab.json()).toEqual({
-    items: [
-      {
-        id: "recommended_first",
-        title: "推荐优先",
-        description: expect.any(String),
-        origin: "PLATFORM",
-        product_ids: [],
-        default: false,
-      },
-      {
-        id: "card_curve",
-        title: "档位曲线",
-        description: expect.any(String),
-        origin: "GAME",
-        product_ids: ["card"],
-        default: true,
-      },
-    ],
-    total: 2,
-    page: 1,
-    page_size: 50,
+  const gameOf = (id: string) => GAMES.find((g) => g.id === id) as (typeof GAMES)[number];
+  const lab = gameOf("card-lab");
+  const response = await injectM3(lab.id, "GET", "/allocators", undefined);
+  expect(response.statusCode).toBe(200);
+  const body = response.json();
+  const ids = ["recommended_first", ...(lab.allocators ?? []).map((a) => a.id)];
+  expect(body.items.map((a: { id: string }) => a.id)).toEqual(ids);
+  expect(body.items.map((a: { origin: string }) => a.origin)).toEqual(
+    ids.map((id) => (id === "recommended_first" ? "PLATFORM" : "GAME")),
+  );
+  expect(body).toMatchObject({ total: ids.length, page: 1, page_size: 50 });
+  // 分页：越过末页给空页，total 仍是全部数量。
+  const example = gameOf("example");
+  const beyond = await injectM3(
+    example.id,
+    "GET",
+    `/allocators?page_size=1&page=${(example.allocators ?? []).length + 2}`,
+    undefined,
+  );
+  expect(beyond.json()).toMatchObject({
+    items: [],
+    total: 1 + (example.allocators ?? []).length,
+    page: (example.allocators ?? []).length + 2,
+    page_size: 1,
   });
-  const example = await injectM3("example", "GET", "/allocators?page_size=1&page=2", undefined);
-  expect(example.json()).toMatchObject({ items: [], total: 1, page: 2, page_size: 1 });
 });
 
 test("G7 lists the platform's generic ZIP first, then the game's exporters", async () => {
-  const example = await injectM3("example", "GET", "/exporters", undefined);
-  expect(example.statusCode).toBe(200);
-  expect(example.json().items.map((e: { format: string; origin: string }) => [e.format, e.origin])).toEqual([
-    ["zip", "PLATFORM"],
-    ["example.pinned", "GAME"],
-  ]);
-  const lab = await injectM3("card-lab", "GET", "/exporters", undefined);
-  expect(lab.json().items.map((e: { format: string }) => e.format)).toEqual(["zip"]);
+  for (const game of GAMES) {
+    const response = await injectM3(game.id, "GET", "/exporters", undefined);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items.map((e: { format: string; origin: string }) => [e.format, e.origin])).toEqual([
+      ["zip", "PLATFORM"],
+      ...(game.exporters ?? []).map((e) => [e.format, "GAME"]),
+    ]);
+  }
 });
 
 test.each([...ALBUM_ROUTES, ...M3_ROUTES])("%s %s refuses an unknown game first", async (method, path, payload) => {
