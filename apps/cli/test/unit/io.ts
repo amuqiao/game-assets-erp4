@@ -6,6 +6,8 @@ export const API = "http://127.0.0.1:5999";
 export interface TestIo {
   readonly value: Io;
   readonly out: string[];
+  /** `writeFile` 写下的文件。 */
+  readonly written: Map<string, Uint8Array>;
   readonly err: string[];
   /** 伪造时钟当前的毫秒数。 */
   readonly clock: { now: number };
@@ -23,6 +25,7 @@ export function io(options: IoOptions = {}): TestIo {
   const out: string[] = [];
   const err: string[] = [];
   const clock = { now: 0 };
+  const written = new Map<string, Uint8Array>();
   const value: Io = {
     env: options.env ?? { ERP4_API_URL: API },
     out: (text) => out.push(text),
@@ -35,10 +38,13 @@ export function io(options: IoOptions = {}): TestIo {
       if (content === undefined) throw new Error(`ENOENT: ${path}`);
       return content;
     },
+    writeFile: async (path, bytes) => {
+      written.set(path, bytes);
+    },
     sleep: async (ms) => {
       clock.now += ms;
     },
     now: () => clock.now,
   };
-  return { value, out, err, clock };
+  return { value, out, err, clock, written };
 }

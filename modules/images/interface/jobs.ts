@@ -3,7 +3,8 @@
 // game's provider and model into the basis of every root whose call closure reaches it (`validate_only` included);
 // children inherit it, and the frozen model wins over the `model?` parameter. Also the daily per-game cleanup of
 // expired evidence and ledger rows (`images.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule; and the
-// free image–text matcher `images.match` (ADR-0019 §16) on its own one-at-a-time queue.
+// free image–text matcher `images.match` (ADR-0019 §16) on its own one-at-a-time queue. 「自定义生图」`images.custom`
+// 是公开的编排：按 `count` 提交必需的 `images.generate` 子 Job（每个只买一张），结果列出各张证据。
 import { DEFAULT_QUEUE, defineJob, defineQueue } from "@erp4/jobs";
 import type { ModuleSchedule } from "@erp4/platform";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import type { CleanupReport } from "../application/cleanup.ts";
 import { commitGenerated, FROZEN_BASIS_KEY, type GenerateDeps, generateImage } from "../application/generate.ts";
 import { type ImageMatcher, MATCH_IMAGE_BYTES_MAX, matchImage } from "../application/match.ts";
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
-import { IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
+import { IMAGES_CUSTOM_JOB_TYPE, IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
 import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, IMAGE_SIZES } from "../domain/models.ts";
 
 export const IMAGES_QUEUE = defineQueue({ name: "images.generate", globalConcurrency: 4 });
@@ -60,6 +61,22 @@ export const GenerateParams = z.strictObject({
 });
 
 export const GenerateResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
+
+/** 一次自定义生图最多买几张（每张一个子 Job）。 */
+export const CUSTOM_COUNT_MAX = 4;
+
+export const CustomParams = z.strictObject({
+  prompt: GenerateParams.shape.prompt,
+  size: GenerateParams.shape.size,
+  quality: z.enum(IMAGE_QUALITIES).default("low").meta({ title: "质量", description: "不填为 low" }),
+  background: GenerateParams.shape.background,
+  count: z.int().min(1).max(CUSTOM_COUNT_MAX).default(1).meta({ title: "张数", description: "每张单独买、单独计费" }),
+});
+
+export const CustomResult = z.strictObject({ images: z.array(GenerateResult).min(1) });
+
+/** 子 Job 的调用键：`image_1` … `image_<count>`。 */
+export const customImageKeys = (count: number): string[] => Array.from({ length: count }, (_, i) => `image_${i + 1}`);
 
 /** The codes it may fail with (COST_UNKNOWN and JOB_TIMEOUT are the engine's, always allowed). */
 const GENERATE_CODES = [
@@ -156,5 +173,32 @@ export function imagesJobTypes(deps: {
     timeout_ms: MATCH_TIMEOUT_MS,
     execute: async (_ctx, params) => ({ ...(await matchImage(deps.matcher, params)) }),
   });
-  return { types: [generate, match, purge], queues: [IMAGES_QUEUE, MATCH_QUEUE] };
+  const custom = defineJob({
+    type: IMAGES_CUSTOM_JOB_TYPE,
+    title: "自定义生图",
+    description: "按给定的提示词向本游戏选定的供应商买 1–4 张图，存为证据（7 天），不入库",
+    visibility: "PUBLIC",
+    kind: "PLAIN",
+    execution: "ORCHESTRATED",
+    params: CustomParams,
+    result: CustomResult,
+    // 子 Job 是必需的：任一张失败，引擎以 JOB_CHILD_FAILED 结束本 Job；已买到的图仍是证据，可按根 Job 查到。
+    errors: GENERATE_CODES,
+    queue: DEFAULT_QUEUE.name,
+    childTypes: [IMAGES_GENERATE_JOB_TYPE],
+    run: async (ctx, params) => {
+      const keys = customImageKeys(params.count);
+      const { count: _count, ...request } = params;
+      for (const key of keys) await ctx.submitChild(key, IMAGES_GENERATE_JOB_TYPE, request, { required: true });
+      const { children } = await ctx.awaitChildren(keys);
+      return {
+        images: keys.map((key) => {
+          const child = children[key];
+          if (child?.state !== "SUCCEEDED") throw new Error(`required child ${key} did not succeed`);
+          return GenerateResult.parse(child.result);
+        }),
+      };
+    },
+  });
+  return { types: [generate, match, purge, custom], queues: [IMAGES_QUEUE, MATCH_QUEUE] };
 }

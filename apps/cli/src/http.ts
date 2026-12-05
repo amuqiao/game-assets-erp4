@@ -72,3 +72,17 @@ export async function request(io: Io, method: string, url: string, options: Requ
   io.err(describeProblem(answer.status, answer.body));
   return undefined;
 }
+
+/** 下载字节（证据原图等二进制）；失败的 problem 写到标准错误并返回 `undefined`，网络错误抛 Failure。 */
+export async function download(io: Io, url: string): Promise<Uint8Array | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { "X-Request-Id": crypto.randomUUID() } });
+  } catch (error) {
+    throw new Failure(`无法连接 api（${new URL(url).origin}）：${reasonOf(error)}`);
+  }
+  if (response.ok) return new Uint8Array(await response.arrayBuffer());
+  const type = response.headers.get("content-type") ?? "";
+  io.err(describeProblem(response.status, type.includes("json") ? await response.json() : await response.text()));
+  return undefined;
+}

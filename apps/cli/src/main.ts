@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // erp4 CLI（ADR-0038 §3）：只经 HTTP 调 api。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
-// 接口，`erp4 job wait` 等 Job 到终态，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
+// 接口，`erp4 job wait` 等 Job 到终态，`erp4 image generate` 按自定义提示词生图并取回原图，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
 // `X-Client: CLI`（ADR-0039）。默认人读输出，`--json` 机读。
 // 命令表 COMMANDS 同时用于分发、生成帮助与命令索引的一致性测试（ADR-0038 §5）；每个子命令自己声明选项表，
 // 用 node:util 的 parseArgs 解析。退出码：0 完成，1 步骤失败，2 用法错误。
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { apiCommand, humanize, openapiCommand } from "./api-command.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
+import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { statusCommand } from "./status.ts";
 
@@ -31,6 +33,7 @@ export const COMMANDS: readonly Command[] = [
   openapiCommand,
   apiCommand,
   jobWaitCommand,
+  imageGenerateCommand,
   statusCommand,
   devSeedCommand,
   devClearItemsCommand,
@@ -143,6 +146,10 @@ if (import.meta.main) {
     stdinIsTerminal: process.stdin.isTTY === true,
     readStdin,
     readFile: (path) => readFile(path, "utf8"),
+    writeFile: async (path, bytes) => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, bytes);
+    },
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     now: () => Date.now(),
   });

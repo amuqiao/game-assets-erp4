@@ -1,4 +1,5 @@
-// CLI 的「全部能力可用」与新命令（ADR-0038 §3）：api 带请求体与请求头、job wait、status、用法错误；msw 模拟 api。
+// CLI 的「全部能力可用」与新命令（ADR-0038 §3）：api 带请求体与请求头、job wait、image generate、status、用法错误；
+// msw 模拟 api。
 import spec from "@erp4/api-types/openapi.json" with { type: "json" };
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
@@ -247,6 +248,86 @@ describe("erp4 job wait", () => {
     expect(missing.err).toEqual(["错误 404 JOB_NOT_FOUND：Job 不存在"]);
     expect(await run(["job", "wait", "example", "j1", "--timeout", "0"], io().value)).toBe(2);
     expect(await run(["job", "wait", "example"], io().value)).toBe(2);
+  });
+});
+
+describe("erp4 image generate", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const evidence = (id: string) => ({
+    id,
+    job_id: `c-${id}`,
+    root_job_id: "j1",
+    media_type: "image/png",
+    size_bytes: PNG.length,
+    created_at: "2026-12-03T10:00:03Z",
+    expires_at: "2026-12-10T10:00:03Z",
+  });
+  /** 提交、等到终态、按根 Job 列证据（接口倒序）、逐张下载。 */
+  function serve(final: ReturnType<typeof job>, evidenceIds: string[]) {
+    let polls = 0;
+    server.use(
+      http.post(`${API}/api/games/:game/jobs`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json(job("QUEUED", { type: "images.custom" }), { status: 202 });
+      }),
+      http.get(`${API}/api/games/:game/jobs/:id`, () =>
+        HttpResponse.json(polls++ === 0 ? job("RUNNING", { type: "images.custom" }) : final),
+      ),
+      http.get(`${API}/api/games/:game/image-evidence`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({ items: [...evidenceIds].reverse().map(evidence), next_page_token: null });
+      }),
+      http.get(`${API}/api/games/:game/image-evidence/:id/content`, () =>
+        HttpResponse.arrayBuffer(PNG.buffer, { headers: { "Content-Type": "image/png" } }),
+      ),
+    );
+  }
+
+  test("提交 images.custom（提示词可读自 @文件，只发给了的参数），等到成功，按购买顺序把原图写进 --out", async () => {
+    serve(job("SUCCEEDED", { type: "images.custom", finished_at: "2026-12-03T10:00:09Z" }), ["e1", "e2"]);
+    const cli = io({ files: { "p.txt": "  a cozy cat  \n" } });
+    const argv = ["image", "generate", "example", "--prompt", "@p.txt", "--size", "1024x1536", "--count", "2"];
+    expect(await run([...argv, "--out", "out"], cli.value)).toBe(0);
+    const [submit, list] = seen;
+    expect(submit?.headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(submit?.body).toEqual({
+      type: "images.custom",
+      params: { prompt: "a cozy cat", size: "1024x1536", count: 2 },
+    });
+    expect(list?.url.searchParams.get("root_job_id")).toBe("j1");
+    expect([...cli.written.keys()]).toEqual(["out/j1-1.png", "out/j1-2.png"]);
+    expect(cli.written.get("out/j1-1.png")).toEqual(PNG);
+    expect(cli.out.join("\n")).toContain("原图：out/j1-2.png");
+  });
+
+  test("Job 失败时仍下载已买到的图，退出 1，摘要写标准错误", async () => {
+    const failed = job("FAILED", {
+      type: "images.custom",
+      finished_at: "2026-12-03T10:00:09Z",
+      failure: { code: "JOB_CHILD_FAILED", title: "子 Job 失败", retryable: true },
+    });
+    serve(failed, ["e1"]);
+    const cli = io();
+    expect(
+      await run(["image", "generate", "example", "--prompt", "x", "--size", "1024x1024", "--out", "o"], cli.value),
+    ).toBe(1);
+    expect([...cli.written.keys()]).toEqual(["o/j1-1.png"]);
+    expect(cli.err.join("\n")).toContain("失败原因：JOB_CHILD_FAILED");
+  });
+
+  test("服务端拒绝参数时不等待，退出 1；缺 --prompt、--size、--out 或 --count 非整数退出 2", async () => {
+    server.use(http.post(`${API}/api/games/:game/jobs`, () => problem(422, "VALIDATION_FAILED", "参数不合法")));
+    const refused = io();
+    expect(
+      await run(["image", "generate", "example", "--prompt", "x", "--size", "9x9", "--out", "o"], refused.value),
+    ).toBe(1);
+    expect(refused.err.join("\n")).toContain("VALIDATION_FAILED");
+    expect(refused.written.size).toBe(0);
+    expect(await run(["image", "generate", "example", "--size", "1024x1024", "--out", "o"], io().value)).toBe(2);
+    expect(await run(["image", "generate", "example", "--prompt", "x", "--out", "o"], io().value)).toBe(2);
+    expect(await run(["image", "generate", "example", "--prompt", "x", "--size", "1024x1024"], io().value)).toBe(2);
+    const argv = ["image", "generate", "example", "--prompt", "x", "--size", "1024x1024", "--out", "o"];
+    expect(await run([...argv, "--count", "1.5"], io().value)).toBe(2);
   });
 });
 

@@ -69,6 +69,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | `erp4 openapi` | 打印 api 的 OpenAPI 合同（AI 助手借此发现接口） |
 | `erp4 api <operationId> [--param 名=值]... [--body <JSON 文本 \| @文件 \| ->] [--json]` | 按合同调任意接口；参数按合同校验（路径、查询、头；头参数名大小写不敏感，`--param If-Match=…` 与合同的 `if-match` 等同）；`--body` 作请求体，先解析为 JSON（解析失败以 `2` 退出）；`-` 读标准输入，标准输入是终端时以 `2` 退出；`Content-Type` 取合同里该操作 `requestBody.content` 声明的媒体类型（如 `application/merge-patch+json`），声明了多个时以 `2` 退出；合同声明了必填请求体而没给、或没声明请求体却给了，都以 `2` 退出 |
 | `erp4 job wait <游戏> <job_id> [--timeout <秒>] [--json]` | 轮询 J4 的 `state` 直到终态（取合同的终态集合 `SUCCEEDED`、`FAILED`、`CANCELED`，代码里引用合同类型，不手写字符串）；`SUCCEEDED` 退出 `0`，其余与超时（默认 600 秒）退出 `1`；人读输出写状态、耗时、产出与失败原因 |
+| `erp4 image generate <游戏> --prompt <文本 \| @文件> --size <尺寸> --out <目录> [--quality …] [--background …] [--count 1–4] [--timeout <秒>] [--json]` | 提交平台的「自定义生图」`images.custom`（ADR-0019 §1），等到终态，按根 Job 列出证据并把每张原图下载到 `--out`（`<job_id>-<序号>.<扩展名>`，按购买先后编号）；失败时也下载已买到的图。是「提交 → 等待 → 取回」的组合流程，不是某个接口的薄包装：原图是二进制，`erp4 api` 按文本输出会写坏。成功退出 `0`，Job 失败、取消、超时退出 `1`；参数在服务端按合同校验。只做 CLI，工作台不另做页面（用户 2026-12-05） |
 | `erp4 status [--since <ISO 时间>] [--json]` | 读 Y1，逐项打印就绪（§2.1 的唯一实现）；全部 `UP`（局域网试玩网关可为 `DISABLED`）且满足 `--since` 的心跳条件时退出 `0`，否则 `1`；api 未响应也以 `1` 退出并写「api 未响应」，不打印堆栈 |
 | `erp4 dev seed [游戏]...` | 种子（§4） |
 | `erp4 dev clear-items --game <游戏> --product <产品> --confirm <产品>` | 原型期清空某产品的全部件（见下） |

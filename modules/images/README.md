@@ -110,6 +110,10 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 | `revision` | `bigint` | 每次保存 +1，即 `ETag`；`CHECK >= 1` |
 | `updated_at` | `timestamptz` | |
 
+## `images.custom`（ADR-0019 §1）
+
+公开、编排、默认队列；「自定义生图」：参数 `{ prompt, size, quality = low, background?, count = 1（1–4）}`，提交 `image_1` … `image_<count>` 必需子 Job `images.generate`（同一份请求），结果 `{ images: [{ evidence_id, model }] }`。任一张失败即 `JOB_CHILD_FAILED`，已买到的图仍是证据。调研与试验用，CLI `erp4 image generate` 提交并下载原图。测试：`test/integration/custom.test.ts`。
+
 ## `images.match`（ADR-0019 §16）
 
 内部可见、叶子、队列 `images.match`（`globalConcurrency: 1`），`timeout_ms` 2 分钟；免费、本机推理，不碰台账、证据、熔断与设置。参数 `{ image, labels }`：`image` 是 PNG 的 base64（不超过 64 KB、宽高不超过 512），`labels` 2–64 条、可打印 ASCII、不重复；结果 `{ model, probabilities }`，概率与 `labels` 同序、和为 1。

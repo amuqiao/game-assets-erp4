@@ -9,6 +9,12 @@ export const IMAGES_MODULE_ID = "images";
 /** The platform Job type that buys one image (ADR-0019 §1). */
 export const IMAGES_GENERATE_JOB_TYPE = "images.generate";
 
+/**
+ * 自定义生图（ADR-0019 §1）：公开的平台编排，按任意提示词买 1–4 张图、存为证据，不入库、不经游戏管线；调研与试验
+ * 用，经 CLI `erp4 image generate` 提交并取回原图。
+ */
+export const IMAGES_CUSTOM_JOB_TYPE = "images.custom";
+
 /** The platform Job type that scores one small image against text labels with a local model (ADR-0019 §16). */
 export const IMAGES_MATCH_JOB_TYPE = "images.match";
 

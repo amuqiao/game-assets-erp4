@@ -18,6 +18,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 ### 1. 生图子 Job
 
 - 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 RS-19：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.custom`「自定义生图」（公开、编排，用户 2026-12-05「先做一个通用生图job,支持自定义提示词,作为基建功能」「先不用做页面,作为 cli 命令支持即可」）：参数 `{ prompt, size, quality（不填为 low）, background?, count（1–4，不填为 1）}`；按 `count` 提交 `image_1` … `image_<n>` 必需子 Job `images.generate`（同一份请求，每张单独买、单独计费），结果 `{ images: [{ evidence_id, model }] }`，按调用键顺序。不入库、不经游戏管线，原图就是证据（7 天，§5）。任一张失败，本 Job 以引擎的 `JOB_CHILD_FAILED` 失败，已买到的图仍可按根 Job 在证据列表（M1 `root_job_id`）里取到。用途是调研与试验（如按任意提示词对照出图），经 CLI `erp4 image generate` 提交、等待并下载原图（ADR-0038 §3）；工作台不另做页面（「新建生产」按参数 schema 通用渲染，自然可选）。不新增接口：提交走 J3，取图走 M1、M2。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
 
