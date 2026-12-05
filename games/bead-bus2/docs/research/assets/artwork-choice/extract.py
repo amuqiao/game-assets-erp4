@@ -42,7 +42,7 @@ def srgb2lab(c):
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787*xyz + 16/116)
     return np.stack([116*f[...,1]-16, 500*(f[...,0]-f[...,1]), 200*(f[...,1]-f[...,2])], -1)
 
-OVR = {'8e7aaecb': dict(px=24.7, py=20.8), 'f55e7751': dict(strict=True)}
+OVR = {'98ffe21f': dict(bbox=(115, 346, 17, 18)), '8e7aaecb': dict(px=24.7, py=20.8, bbox=(114, 345, 38, 42)), 'f55e7751': dict(strict=True)}
 
 def extract(path, ymax=None):
     o = OVR.get(os.path.basename(path)[:8], {})
@@ -86,6 +86,8 @@ def extract(path, ymax=None):
             if i >= b and i - b <= 3: b = i + 1
         return a, b
     r0, r1 = span(bead.mean(1) > 0.25); c0, c1 = span(bead.mean(0) > 0.25)
+    if 'bbox' in o:
+        bx, by, bw, bh = o['bbox']; fx, fy = bx, by; c0, r0, c1, r1 = 0, 0, bw, bh
     cells = np.zeros((r1-r0, c1-c0, 3))
     for r in range(r0, r1):
         for c in range(c0, c1):
@@ -132,7 +134,7 @@ def cluster(cells, tol=14.0):
 if __name__ == '__main__':
     out = sys.argv[2]; os.makedirs(out, exist_ok=True)
     res = {}
-    for f in sorted(os.listdir(sys.argv[1])):
+    for f in sorted(x for x in os.listdir(sys.argv[1]) if x.lower().endswith(('.png', '.jpg', '.jpeg'))):
         r = extract(os.path.join(sys.argv[1], f))
         labels, rgb = cluster(r['cells'])
         # 重编号去掉空簇
