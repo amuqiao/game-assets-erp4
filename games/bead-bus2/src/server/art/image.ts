@@ -3,7 +3,7 @@
 // 的结果（只用确定的遍历顺序与固定的平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
-import { deltaE2000, hexOf, type Lab, PALETTE_LAB, rgbToLab } from "./color.ts";
+import { deltaE2000, hexOf, type Lab, PALETTE_LAB, paletteDistance, rgbToLab } from "./color.ts";
 
 /** alpha 低于它的像素直接是背景。 */
 export const ALPHA_THRESHOLD = 128;
@@ -255,10 +255,12 @@ export function voteGrid(labels: Labels, frame: Frame, width: number, height: nu
 /**
  * 像素一致率（保真分，B2-0005 §4，R63 改为只量前景）：取景框内「前景像素或落在珠格里的像素」中，类（经 `recolor` 换成
  * 合并后的颜色）与其所在格一致的比例。背景像素落在空格不计（留空的空格不是画面，背景多少不应抬高分数）；前景像素落在
- * 空格、背景像素落在珠格都算不一致。`recolor` 是调色板序号映射（不合并时为恒等）。
+ * 空格、背景像素落在珠格都算不一致。`recolor` 是调色板序号映射（不合并时为恒等）。`tolerance` > 0 时是容差一致率
+ * （R64，给加工后的网格用）：像素的颜色与所在格的颜色色差不超过它也算一致。
  */
-export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[]): number {
+export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[], tolerance = 0): number {
   const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
+  const close = tolerance > 0 ? PALETTE.map((_, i) => PALETTE.map((_, j) => paletteDistance(i, j) <= tolerance)) : null;
   let [same, total] = [0, 0];
   for (let cy = 0; cy < grid.height; cy++) {
     const [ya, yb] = cellPixels(frame.y, frame.h, cy, grid.height, labels.height, false);
@@ -271,7 +273,8 @@ export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: rea
           const label = labels.labels[y * labels.width + x] as number;
           if (label < 0 && want < 0) continue;
           total += 1;
-          if ((label < 0 ? -1 : (recolor[label] as number)) === want) same += 1;
+          const got = label < 0 ? -1 : (recolor[label] as number);
+          if (got === want || (close !== null && got >= 0 && want >= 0 && close[got]?.[want] === true)) same += 1;
         }
     }
   }

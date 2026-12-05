@@ -12,6 +12,7 @@ import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
+  PROCESS_PLANS,
   PROMPT_VERSION,
   readArtworkPng,
   textureOf,
@@ -44,10 +45,13 @@ const STEPS = [
   "④ 生图与取景",
   "⑤ 切格",
   "⑥ 合并与点缀",
-  "⑦ 画面指标",
-  "⑧ 挑选",
-  "⑨ 评审 · 可读性",
+  "⑦ 加工",
+  "⑧ 画面指标",
+  "⑨ 挑选",
+  "⑩ 评审 · 可读性",
 ];
+/** 只跑「不加工」：这些用例测 Job 的接线与报告，加工另测。 */
+const BASE_ONLY = { plans: ["base"] };
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
   "picture_model",
@@ -94,7 +98,14 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   ) =>
     runOrchestrated(
       artGenerate,
-      { size, candidates, colors: artSizeByKey(size).colors.max, ...SNOWMAN, readability: false },
+      {
+        size,
+        candidates,
+        colors: artSizeByKey(size).colors.max,
+        ...SNOWMAN,
+        readability: false,
+        process: BASE_ONLY,
+      },
       { evidence: evidences, children: { ...outcomes } },
     );
 
@@ -118,7 +129,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(steps).toEqual(["prompt", "assess"]);
     expect(output.items).toHaveLength(1);
     const [item] = output.items;
-    // 按画面规格挑（R62 阶段 2）：草莓（候选 1，3 色）的画面损失更小，选用草莓。
+    // 按画面规格挑（R62 阶段 2）：草莓（原图 1，3 色）的画面损失更小，选用草莓。
     // 名称是手写的、尺寸是属性（B2-0005 §6）；手写不调文本模型，没有小故事与来源；生图模型是选中候选的子 Job 实际用的。
     expect(item?.attributes).toMatchObject({
       source_kind: "generated",
@@ -127,6 +138,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ...SNOWMAN,
       prompt_version: PROMPT_VERSION,
       image_model: "fake-flat",
+      process_plan: "base",
+      process_changed: 0,
     });
     expect(Object.keys(item?.attributes ?? {}).sort()).toEqual(
       [
@@ -147,6 +160,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "prompt_version",
         "vocab_version",
         "image_model",
+        "process_plan",
+        "process_changed",
       ].sort(),
     );
     expect(item?.attributes.fidelity).toBeGreaterThan(0.85);
@@ -164,7 +179,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.collapsed).toBeUndefined();
     expect(conclusion?.blocks[0]).toMatchObject({
       kind: "TABLE",
-      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用候选 1",
+      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用原图 1 · 不加工",
       rows: expect.arrayContaining([expect.objectContaining({ metric: "颜色数", verdict: "通过" })]),
     });
     expect(conclusion?.blocks[1]).toMatchObject({
@@ -174,27 +189,27 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
     expect(sectionOf(report, "① 抽签").summary).toBe("手写画面，不抽签");
     expect(sectionOf(report, "② 写画面").summary).toBe("手写，没有调用文本模型");
-    // ⑦ 画面指标（B2-0006 §8，阶段 2）：按损失参与挑选；属性与报告同一判定；图把六项画在各自区间的相对位置上。
-    const picture = sectionOf(report, "⑦ 画面指标");
+    // ⑧ 画面指标（B2-0006 §8，阶段 2）：按损失参与挑选；属性与报告同一判定；图把六项画在各自区间的相对位置上。
+    const picture = sectionOf(report, "⑧ 画面指标");
     expect(picture.summary).toMatch(
-      new RegExp(`^${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 4 项在内`),
+      new RegExp(`^选中候选${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / 4 项在内`),
     );
     expect(picture.summary).toContain(`损失 ${item?.attributes.picture_loss}；不拦截，按损失参与挑选`);
     expect(picture.blocks[0]).toMatchObject({
       kind: "CHART",
       bands: [{ axis: "X", from: 0, to: 1, name: "画面区间「轻」" }],
     });
-    expect(sectionOf(report, "⑧ 挑选").summary).toMatch(
-      /^2 \/ 2 张准入，选用候选 1（3 色，画面损失 [\d.]+，保真分 [\d.]+%）$/,
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(
+      /^2 \/ 2 个候选准入，选用原图 1 · 不加工（3 色，画面损失 [\d.]+，保真分 [\d.]+%）$/,
     );
     // 挑选只给图：候选按颜色数标在类别上，选用的高亮。
-    expect(sectionOf(report, "⑧ 挑选").blocks).toMatchObject([
+    expect(sectionOf(report, "⑨ 挑选").blocks).toMatchObject([
       {
         kind: "CHART",
-        x: { categories: ["候选 1（3 色）", "候选 2（4 色）"] },
+        x: { categories: ["原图 1 · 不加工（3 色）", "原图 2 · 不加工（4 色）"] },
         series: [
-          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "候选 1（3 色）" }] },
-          { name: "准入，未选", points: [{ x: "候选 2（4 色）" }] },
+          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "原图 1 · 不加工（3 色）" }] },
+          { name: "准入，未选", points: [{ x: "原图 2 · 不加工（4 色）" }] },
         ],
       },
     ]);
@@ -250,20 +265,20 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑧ 挑选").summary).toBe("只有 1 张候选，不挑");
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 2 · 不加工/);
   });
 
-  test("candidates = 1 buys one image and does not pick: admitted is kept, not admitted fails (R36)", async () => {
+  test("candidates = 1 buys one image: its admitted candidate is kept, none admitted fails (R36)", async () => {
     const one = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", strawberry())], "s17x18", 1);
     expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
     const report = reportOf(one.output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑧ 挑选")).toMatchObject({ summary: "只有 1 张候选，不挑", blocks: [] });
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 1 · 不加工/);
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(/^候选 1（ev-1）：背景不是纯色：/),
+      detail: expect.stringMatching(/^原图 1（ev-1）：背景不是纯色：/),
     });
   });
 
@@ -305,7 +320,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ]),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(/^候选 1（ev-1）：背景不是纯色：[^\n]*\n候选 2（ev-2）：主体太小：/),
+      detail: expect.stringMatching(/^原图 1（ev-1）：背景不是纯色：[^\n]*\n原图 2（ev-2）：主体太小：/),
     });
     // 铺满尺寸：两色扇形加品红底共 3 色，不到 38×52 的下限 6 色。
     await expect(
@@ -316,7 +331,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ),
     ).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      detail: expect.stringMatching(/^候选 1（ev-1）：颜色不足：3 色/),
+      detail: expect.stringMatching(/^原图 1（ev-1）：颜色不足：3 色/),
     });
   });
 
@@ -333,6 +348,23 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         },
       ),
     ).rejects.toThrow(/"model"/);
+  });
+
+  test("all plans by default: every image × plan × variant is a candidate, all picked together (R64)", async () => {
+    const { output } = await runOrchestrated(
+      artGenerate,
+      { size: "s38x52", candidates: 1, colors: 16, ...SNOWMAN, readability: false, seed: 3 },
+      { evidence: [evidence("ev-1", sixSectors())], children: { candidate_1: succeeded("1") } },
+    );
+    const item = output.items[0];
+    expect(PROCESS_PLANS.keys).toContain(item?.attributes.process_plan);
+    expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
+    const section = sectionOf(reportOf(item?.report?.bytes), "⑦ 加工");
+    // 确定的方案（不加工、补线）各 1 个，有随机性的三条各 4 个变体。
+    expect(section.summary).toMatch(/^1 张原图 × 5 条方案 → 14 个候选（去重后 \d+ 个）；种子 3$/);
+    const table = section.blocks[1] as Extract<(typeof section.blocks)[number], { kind: "TABLE" }>;
+    expect(table.rows).toHaveLength(14);
+    expect(table.rows.filter((r) => String(r.name).startsWith("★ "))).toHaveLength(1);
   });
 
   test("deterministic: the same evidence gives the same artwork and report bytes", async () => {
@@ -352,12 +384,12 @@ describe("art_select: pick again from bought evidence", () => {
     const evidences = [evidence("ev-1", snowman()), evidence("ev-2", donut())];
     const selected = await runLeaf(
       artSelect,
-      { title: "雪人", evidence: ["ev-1", "ev-2"], size: "s17x18" },
+      { title: "雪人", evidence: ["ev-1", "ev-2"], size: "s17x18", seed: 7 },
       { evidence: evidences },
     );
     const generated = await runOrchestrated(
       artGenerate,
-      { size: "s17x18", candidates: 2, ...SNOWMAN, readability: false },
+      { size: "s17x18", candidates: 2, ...SNOWMAN, readability: false, seed: 7 },
       {
         evidence: evidences,
         children: { candidate_1: succeeded("1"), candidate_2: succeeded("2") },

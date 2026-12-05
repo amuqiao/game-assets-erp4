@@ -1,6 +1,6 @@
 // 画作报告（B2-0005 §4，ADR-0023 §2，`ReportDocument`）：结论常显——准入的「验收项 / 要求 / 实际 / 判定」表与来源一行；
-// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 画面指标 →
-// ⑧ 挑选 → ⑨ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
+// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 加工 →
+// ⑧ 画面指标 → ⑨ 挑选 → ⑩ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
 // （模型名、抽到的词与英文描述是原文）。
@@ -9,7 +9,8 @@ import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
 import { assessPicture, PICTURE_KEYS, type PictureAssessment, type PictureKey } from "./picture/index.ts";
-import type { Assessment } from "./pipeline.ts";
+import { type Assessment, type Choice, type ProcessedCandidate, processedName } from "./pipeline.ts";
+import { PROCESS_PLANS } from "./process/index.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
@@ -45,15 +46,14 @@ export interface PromptRecord {
 }
 
 export interface CandidateReport {
-  /** 候选名，如「候选 1」。 */
+  /** 原图名，如「原图 1」。 */
   readonly name: string;
   /** 证据 id。 */
   readonly evidence_id: string;
   /** 生图模型；凭证据重选时不知道，为 null。 */
   readonly model: string | null;
   readonly assessment: Assessment;
-  /** 可读性读数（B2-0005 §3.12）；没开开关、未准入或凭证据重选时为 null。 */
-  /** 评审读数；没开可读性或未准入为 null。 */
+  /** 可读性读数（B2-0005 §3.12），只评审选中的候选，记在它的原图上；没开开关、没选中或凭证据重选时为 null。 */
   readonly readability: ReadabilityReading | null;
 }
 
@@ -63,7 +63,6 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 const colorName = (key: string) => `${paletteColor(key).title}（${key}）`;
 const shiftText = ([dx, dy]: readonly [number, number]) =>
   dx === 0 && dy === 0 ? "不平移" : `横 ${dx > 0 ? "+" : ""}${dx}/3 格、纵 ${dy > 0 ? "+" : ""}${dy}/3 格`;
-const colorsOf = (c: Chosen) => new Set(c.grid.rows.join("").replaceAll(".", "")).size;
 const orDash = (v: number | string | null | undefined) => (v === null || v === undefined ? "—" : v);
 
 /** 链路的一步：默认收起，标题后跟一行结果（ADR-0023 §2）。 */
@@ -85,14 +84,18 @@ const fold = (title: string, blocks: readonly ReportBlock[]): ReportBlock => ({
 
 // ─── 结论 ───
 
+/** 「原图 1 · 补线 → 拆块 #2」。 */
+const candidateName = (image: CandidateReport, c: ProcessedCandidate) => `${image.name} · ${processedName(c)}`;
+
 function conclusion(
   size: ArtSize,
   candidates: readonly CandidateReport[],
-  chosen: number,
+  chosen: Choice,
   prompt: PromptRecord | null,
   picture: PictureAssessment,
 ): ReportBlock {
-  const pick = candidates[chosen] as CandidateReport;
+  const pick = candidates[chosen.image] as CandidateReport;
+  const picked = pick.assessment.processed[chosen.candidate] as ProcessedCandidate;
   const source = [
     prompt === null ? "提示词：无（凭证据重选）" : `提示词：第 ${prompt.version} 版`,
     `写画面模型：${orDash(prompt?.write?.model)}`,
@@ -104,7 +107,7 @@ function conclusion(
     blocks: [
       {
         kind: "TABLE",
-        title: `尺寸「${size.title}」（${size.composition === "SUBJECT" ? "单主体留空" : "铺满整张插画"}） · 准入通过 · 选用${pick.name}`,
+        title: `尺寸「${size.title}」（${size.composition === "SUBJECT" ? "单主体留空" : "铺满整张插画"}） · 准入通过 · 选用${candidateName(pick, picked)}`,
         columns: [
           { key: "metric", label: "验收项" },
           { key: "requirement", label: "要求" },
@@ -112,7 +115,7 @@ function conclusion(
           { key: "verdict", label: "判定" },
         ],
         rows: [
-          ...pick.assessment.checks.map((c) => ({
+          ...picked.checks.map((c) => ({
             metric: c.title,
             requirement: c.expected,
             actual: c.actual,
@@ -267,8 +270,8 @@ function cutChart(pick: CandidateReport): ChartBlock {
   };
 }
 
-function cutStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
-  const pick = candidates[chosen] as CandidateReport;
+function cutStep(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock {
+  const pick = candidates[chosen.image] as CandidateReport;
   const picked = pick.assessment;
   const pc = picked.chosen as Chosen;
   const agreements = picked.cuts.map((c) => c.agreement);
@@ -283,9 +286,9 @@ function mergeLine(size: ArtSize, c: Chosen): string {
 }
 
 /** ⑥ 颜色构成：选中网格每种颜色的珠子数，从多到少；少于 Smax 的是点缀色（单辆车），另色标出。 */
-function compositionChart(size: ArtSize, c: Chosen): ChartBlock {
+function compositionChart(size: ArtSize, grid: Chosen["grid"]): ChartBlock {
   const counts = new Map<string, number>();
-  for (const ch of c.grid.rows.join("")) if (ch !== ".") counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  for (const ch of grid.rows.join("")) if (ch !== ".") counts.set(ch, (counts.get(ch) ?? 0) + 1);
   const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const point = ([key, beads]: [string, number]) => ({ x: colorName(key), y: beads, note: paletteColor(key).hex });
   const accents = ranked.filter(([, beads]) => beads < size.smax);
@@ -330,11 +333,11 @@ function mergeTable(c: Chosen): TableBlock {
   };
 }
 
-function mergeStep(size: ArtSize, candidates: readonly CandidateReport[], chosen: number): ReportBlock {
-  const pc = (candidates[chosen] as CandidateReport).assessment.chosen as Chosen;
-  const summary = `${mergeLine(size, pc)}；点缀色 ${pc.accents.length} 种；保真分 ${percent(pc.fidelity)}`;
+function mergeStep(size: ArtSize, candidates: readonly CandidateReport[], chosen: Choice): ReportBlock {
+  const pc = (candidates[chosen.image] as CandidateReport).assessment.chosen as Chosen;
+  const summary = `选中原图：${mergeLine(size, pc)}；点缀色 ${pc.accents.length} 种；保真分 ${percent(pc.fidelity)}`;
   return step("⑥ 合并与点缀", summary, [
-    compositionChart(size, pc),
+    compositionChart(size, pc.grid),
     ...(pc.merges.length === 0 ? [] : [fold("颜色合并明细（色差 × 边界惩罚）", [mergeTable(pc)])]),
   ]);
 }
@@ -351,15 +354,7 @@ const unmeasuredText = (code: string) =>
 const readabilityVerdict = (r: ReadabilityReading) =>
   r.status === "UNMEASURED" ? "未测" : isReadable(r) ? "认得出" : "存疑";
 
-/** 一张候选的可读性一句话（挑选图的悬停说明）。 */
-const readabilityNote = (r: ReadabilityReading | null) =>
-  r === null
-    ? "可读性：没有评审"
-    : r.status === "UNMEASURED"
-      ? `可读性：未测（${unmeasuredText(r.reason)}）`
-      : `可读性：${readabilityVerdict(r)}，${readabilityText(r)}`;
-
-/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑨ 的图里悬停可见。 */
+/** 结论表的可读性行：评审读数，只记录；不参与准入与挑选。模型名在 ⑩ 的图里悬停可见。 */
 const readabilityRow = (r: ReadabilityReading) => ({
   metric: "可读性（评审，只记录）",
   requirement: "真题材在通用干扰题材里排第 1",
@@ -367,7 +362,75 @@ const readabilityRow = (r: ReadabilityReading) => ({
   verdict: readabilityVerdict(r),
 });
 
-// ─── ⑦ 画面指标 ───
+// ─── ⑦ 加工 ───
+
+/** 一个候选的格内颜色数。 */
+const gridColors = (c: ProcessedCandidate) => new Set(c.grid.rows.join("").replaceAll(".", "")).size;
+
+/** ⑦ 加工：全部原图 × 方案 × 变体的候选，一行一个：改动、颜色、画面读数、损失与准入；选中的标出。 */
+function processStep(candidates: readonly CandidateReport[], chosen: Choice, seed: number): ReportBlock {
+  const rows = candidates.flatMap((image, i) =>
+    image.assessment.processed.map((c, k) => ({
+      name: `${i === chosen.image && k === chosen.candidate ? "★ " : ""}${candidateName(image, c)}`,
+      steps: c.steps.length === 0 ? "—" : c.steps.map((s) => s.note).join("；"),
+      changed: c.changed === 0 ? "0" : `${c.changed} 格（${percent(c.changed_share)}）`,
+      colors: gridColors(c),
+      fidelity: percent(c.fidelity),
+      narrow: percent(c.values.narrow),
+      occluded: percent(c.values.occluded_share),
+      noise: percent(c.values.noise),
+      row_colors: c.recorded.rowColors,
+      top_region: percent(c.recorded.topRegion),
+      loss: c.loss,
+      verdict:
+        c.duplicate_of !== null
+          ? `同「${c.duplicate_of}」`
+          : c.problems.length > 0
+            ? `不准入：${c.problems.join("；")}`
+            : c.hit
+              ? "命中"
+              : "准入",
+    })),
+  );
+  const total = rows.length;
+  const distinct = candidates.reduce(
+    (n, image) => n + image.assessment.processed.filter((c) => c.duplicate_of === null).length,
+    0,
+  );
+  const plans = [...new Set(candidates.flatMap((image) => image.assessment.processed.map((c) => c.plan)))];
+  const summary = `${candidates.length} 张原图 × ${plans.length} 条方案 → ${total} 个候选（去重后 ${distinct} 个）；种子 ${seed}`;
+  return step("⑦ 加工", summary, [
+    {
+      kind: "LIST",
+      title: "方案（策略按顺序执行）",
+      entries: plans.map((key) => {
+        const plan = PROCESS_PLANS.get(key);
+        return `${plan.title}（第 ${plan.version} 版）`;
+      }),
+    },
+    {
+      kind: "TABLE",
+      title: "候选（★ 为选中）",
+      columns: [
+        { key: "name", label: "候选" },
+        { key: "steps", label: "加工" },
+        { key: "changed", label: "改动" },
+        { key: "colors", label: "颜色数" },
+        { key: "fidelity", label: "保真分" },
+        { key: "narrow", label: "窄口率" },
+        { key: "occluded", label: "遮挡占比" },
+        { key: "noise", label: "孤点率" },
+        { key: "row_colors", label: "每行颜色数" },
+        { key: "top_region", label: "最大块占比" },
+        { key: "loss", label: "画面损失" },
+        { key: "verdict", label: "判定" },
+      ],
+      rows,
+    },
+  ]);
+}
+
+// ─── ⑧ 画面指标 ───
 
 const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   narrow: "窄口率",
@@ -379,7 +442,7 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
   occluded_share: "被别色挡住、自己剥不到的珠子占比",
   noise: "四邻都不同色的珠子占比",
-  fidelity: "合并后网格与原图的像素一致率（留空只算前景）",
+  fidelity: "合并后网格与原图的像素一致率（留空只算前景）；加工后扣掉换色造成的失真（相近色不算）",
 };
 /** 进损失的四项都是比例。 */
 const pictureValue = (_key: PictureKey, v: number) => percent(v);
@@ -436,8 +499,8 @@ function pictureChart(p: PictureAssessment): ChartBlock {
 }
 
 /** 查值明细（收起）：进损失的读数、区间与越界量，加只记录的读数。 */
-function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
-  const texture = textureOf(c.grid);
+function pictureTable(p: PictureAssessment, grid: Chosen["grid"]): TableBlock {
+  const texture = textureOf(grid);
   return {
     kind: "TABLE",
     title: `画面模型「${p.resolved.model.title}」第 ${p.resolved.model.version} 版`,
@@ -463,59 +526,55 @@ function pictureTable(p: PictureAssessment, c: Chosen): TableBlock {
   };
 }
 
-function pictureStep(p: PictureAssessment, c: Chosen): ReportBlock {
-  const summary = `${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}；不拦截，按损失参与挑选`;
-  return step("⑦ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, c)])]);
+function pictureStep(p: PictureAssessment, grid: Chosen["grid"]): ReportBlock {
+  const summary = `选中候选${p.hit ? "命中" : "未命中"}画面规格「${p.resolved.spec.title}」：${pictureIn(p)} / ${PICTURE_KEYS.length} 项在内，损失 ${p.loss}；不拦截，按损失参与挑选`;
+  return step("⑧ 画面指标", summary, [pictureChart(p), fold("明细", [pictureTable(p, grid)])]);
 }
 
-// ─── ⑧ 挑选 ───
+// ─── ⑨ 挑选 ───
 
-/** ⑧ 挑选：各候选的画面损失，类别名带颜色数；选用高亮，不准入的置灰；悬停看保真分、画面命中与可读性。 */
-function pickChart(candidates: readonly CandidateReport[], chosen: number, size: ArtSize): ChartBlock {
-  const drawn = candidates.filter((c) => c.assessment.chosen !== null);
-  const label = (c: CandidateReport) => `${c.name}（${colorsOf(c.assessment.chosen as Chosen)} 色）`;
-  const point = (c: CandidateReport) => ({
-    x: label(c),
-    y: assessPicture((c.assessment.chosen as Chosen).grid, size, (c.assessment.chosen as Chosen).fidelity).loss,
+/** ⑨ 挑选：每个不重复候选的画面损失；选用高亮，不准入的置灰；悬停看加工、保真分与判定。 */
+function pickChart(candidates: readonly CandidateReport[], chosen: Choice): ChartBlock {
+  const all = candidates.flatMap((image, i) =>
+    image.assessment.processed.flatMap((c, k) =>
+      c.duplicate_of === null ? [{ image, c, chosen: i === chosen.image && k === chosen.candidate }] : [],
+    ),
+  );
+  const label = ({ image, c }: (typeof all)[number]) => `${candidateName(image, c)}（${gridColors(c)} 色）`;
+  const point = (x: (typeof all)[number]) => ({
+    x: label(x),
+    y: x.c.loss,
     note: [
-      ...(c.assessment.problems.length === 0 ? [] : [`不准入：${c.assessment.problems.join("；")}`]),
-      pictureNote(size, c.assessment.chosen as Chosen),
-      readabilityNote(c.readability),
+      ...(x.c.problems.length === 0 ? [] : [`不准入：${x.c.problems.join("；")}`]),
+      `画面：${x.c.hit ? "命中" : "未命中"}，损失 ${x.c.loss}；保真分 ${percent(x.c.fidelity)}；改动 ${percent(x.c.changed_share)}`,
     ].join("\n"),
   });
-  const pick = candidates[chosen] as CandidateReport;
-  const admitted = (c: CandidateReport) => c.assessment.problems.length === 0;
+  const admitted = (x: (typeof all)[number]) => x.c.problems.length === 0;
+  const pick = all.find((x) => x.chosen) as (typeof all)[number];
   return {
     kind: "CHART",
-    title: "候选的颜色数与画面损失",
-    summary: `准入的候选里按「画面损失小 → 保真分高 → 序号小」选用${pick.name}；可读性只记录，不参与挑选`,
-    x: { title: "候选（颜色数）", scale: "CATEGORY", categories: drawn.map(label) },
+    title: "候选的画面损失",
+    summary: `准入的候选里按「画面损失小 → 保真分高 → 原图序号小 → 候选序号小」选用${candidateName(pick.image, pick.c)}；网格相同的候选只画一次；可读性只记录，不参与挑选`,
+    x: { title: "候选（颜色数）", scale: "CATEGORY", categories: all.map(label) },
     y: { title: "画面损失", scale: "NUMBER", min: 0 },
     series: [
       { name: "选用", mark: "BAR", emphasis: "HIGHLIGHT", points: [point(pick)] },
-      { name: "准入，未选", mark: "BAR", points: drawn.filter((c) => c !== pick && admitted(c)).map(point) },
-      { name: "不准入", mark: "BAR", emphasis: "MUTED", points: drawn.filter((c) => !admitted(c)).map(point) },
+      { name: "准入，未选", mark: "BAR", points: all.filter((x) => !x.chosen && admitted(x)).map(point) },
+      { name: "不准入", mark: "BAR", emphasis: "MUTED", points: all.filter((x) => !admitted(x)).map(point) },
     ].filter((x) => x.points.length > 0) as ChartBlock["series"],
   };
 }
 
-/** 候选的画面判定（悬停用）。 */
-function pictureNote(size: ArtSize, c: Chosen): string {
-  const p = assessPicture(c.grid, size, c.fidelity);
-  return `画面：${p.hit ? "命中" : "未命中"}，损失 ${p.loss}；保真分 ${percent(c.fidelity)}`;
+function pickStep(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock {
+  const pick = candidates[chosen.image] as CandidateReport;
+  const picked = pick.assessment.processed[chosen.candidate] as ProcessedCandidate;
+  const distinct = candidates.flatMap((image) => image.assessment.processed.filter((c) => c.duplicate_of === null));
+  const admitted = distinct.filter((c) => c.problems.length === 0).length;
+  const summary = `${admitted} / ${distinct.length} 个候选准入，选用${candidateName(pick, picked)}（${gridColors(picked)} 色，画面损失 ${picked.loss}，保真分 ${percent(picked.fidelity)}）`;
+  return step("⑨ 挑选", summary, [pickChart(candidates, chosen), ...problemList(candidates)]);
 }
 
-function pickStep(candidates: readonly CandidateReport[], chosen: number, size: ArtSize): ReportBlock {
-  const pick = candidates[chosen] as CandidateReport;
-  const pc = pick.assessment.chosen as Chosen;
-  const admitted = candidates.filter((c) => c.assessment.problems.length === 0).length;
-  if (candidates.length === 1) return step("⑧ 挑选", "只有 1 张候选，不挑", []);
-  const loss = assessPicture(pc.grid, size, pc.fidelity).loss;
-  const summary = `${admitted} / ${candidates.length} 张准入，选用${pick.name}（${colorsOf(pc)} 色，画面损失 ${loss}，保真分 ${percent(pc.fidelity)}）`;
-  return step("⑧ 挑选", summary, [pickChart(candidates, chosen, size), ...problemList(candidates)]);
-}
-
-// ─── ⑨ 评审 · 可读性 ───
+// ─── ⑩ 评审 · 可读性 ───
 
 /** 图里类别名的长度上限（CHART 的名字 ≤ 80 字）；英文描述过长时截断。 */
 const LABEL_MAX = 60;
@@ -543,9 +602,9 @@ function readabilityChart(r: Readability): ChartBlock {
   };
 }
 
-function reviewStep(candidates: readonly CandidateReport[], chosen: number): ReportBlock {
-  const r = (candidates[chosen] as CandidateReport).readability;
-  const title = "⑨ 评审 · 可读性";
+function reviewStep(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock {
+  const r = (candidates[chosen.image] as CandidateReport).readability;
+  const title = "⑩ 评审 · 可读性";
   if (r === null) return step(title, "没有评审（生成时关了「评审可读性」，或凭证据重选）", []);
   if (r.status === "UNMEASURED") return step(title, `未测：${unmeasuredText(r.reason)}`, []);
   return step(title, `${readabilityVerdict(r)}：${readabilityText(r)}；只记录，不参与准入与挑选`, [
@@ -553,16 +612,20 @@ function reviewStep(candidates: readonly CandidateReport[], chosen: number): Rep
   ]);
 }
 
-/** 整份报告；`chosen` 是选中候选的下标；`prompt` 为 null 时前三步写明「凭证据重选」（不知道原画面与提示词）。 */
+/**
+ * 整份报告；`chosen` 是选中的原图与加工候选；`seed` 是加工变体用的种子；`prompt` 为 null 时前三步写明「凭证据重选」
+ * （不知道原画面与提示词）。
+ */
 export function artworkReport(
   size: ArtSize,
   candidates: readonly CandidateReport[],
-  chosen: number,
+  chosen: Choice,
   prompt: PromptRecord | null,
+  seed: number,
 ): ReportDocument {
-  const pick = candidates[chosen] as CandidateReport;
-  const picked = pick.assessment.chosen;
-  if (picked === null) throw new Error(`artworkReport: ${pick.name} has no grid`);
+  const pick = candidates[chosen.image] as CandidateReport;
+  const picked = pick.assessment.processed[chosen.candidate];
+  if (picked === undefined) throw new Error(`artworkReport: ${pick.name} has no candidate ${chosen.candidate}`);
   const picture = assessPicture(picked.grid, size, picked.fidelity);
   return {
     blocks: [
@@ -573,8 +636,9 @@ export function artworkReport(
       imageStep(size, candidates),
       cutStep(candidates, chosen),
       mergeStep(size, candidates, chosen),
-      pictureStep(picture, picked),
-      pickStep(candidates, chosen, size),
+      processStep(candidates, chosen, seed),
+      pictureStep(picture, picked.grid),
+      pickStep(candidates, chosen),
       reviewStep(candidates, chosen),
     ],
   };
@@ -592,6 +656,14 @@ export const reportFile = (report: ReportDocument): ProducedFile => ({
   media_type: REPORT_MEDIA_TYPE,
 });
 
-/** 都不准入时的失败详情：逐张写明差在哪条。 */
+/** 都不准入时的失败详情：逐张写明差在哪条（切出网格的，写各候选的问题，相同的问题只写一次）。 */
 export const rejectionDetail = (candidates: readonly CandidateReport[]): string =>
-  candidates.map((c) => `${c.name}（${c.evidence_id}）：${c.assessment.problems.join("；")}`).join("\n");
+  candidates
+    .map((c) => {
+      const problems =
+        c.assessment.problems.length > 0
+          ? c.assessment.problems
+          : [...new Set(c.assessment.processed.flatMap((x) => x.problems))];
+      return `${c.name}（${c.evidence_id}）：${problems.join("；")}`;
+    })
+    .join("\n");

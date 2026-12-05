@@ -104,6 +104,8 @@ describe("products", () => {
       "vocab_version",
       "text_model",
       "image_model",
+      "process_plan",
+      "process_changed",
       "colors",
       "fidelity",
       "edge_density",
@@ -437,6 +439,7 @@ describe("jobs", () => {
       "brief",
       "transparent",
       "candidates",
+      "process",
       "readability",
     ]);
     expect(artGenerate.params.safeParse({ size: "s17x18", candidates: 1 }).success).toBe(true);

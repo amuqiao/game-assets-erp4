@@ -11,6 +11,7 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
+import { PROCESS_PLANS, PROCESS_VARIANTS } from "./art/process/index.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
@@ -101,8 +102,33 @@ const artTitle = z
   .max(ART_TITLE_MAX)
   .meta({ title: "名称", description: "画作的中文名，如「茶壶小船」；不带序号与尺寸" });
 
-/** 生图张数（R36、R46）：1–4，默认 1；为 1 时不挑，准入不过即失败。 */
+/** 生图张数（R36、R46）：1–4，默认 1；每张按加工方案出若干候选（R64），都不准入即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
+
+/** 加工（B2-0005 §4.3，R64）：跑哪些方案、有随机性的方案各出几个变体；不填全部方案、各 4 个变体。 */
+export const ProcessParams = z.strictObject({
+  plans: z
+    .array(choice(Object.fromEntries(PROCESS_PLANS.entries.map((p) => [p.key, p.title]))))
+    .min(1)
+    .default([...PROCESS_PLANS.keys])
+    .refine((plans) => new Set(plans).size === plans.length, "方案不能重复")
+    .meta({ title: "方案", description: "每张原图按这些方案各加工一遍，加工结果都是候选；默认全部方案" }),
+  variants: z
+    .int()
+    .min(PROCESS_VARIANTS.min)
+    .max(PROCESS_VARIANTS.max)
+    .default(PROCESS_VARIANTS.default)
+    .meta({
+      title: "变体数",
+      description: `有随机性的方案（拆块、分块换色）按种子各出几个变体（${PROCESS_VARIANTS.min}–${PROCESS_VARIANTS.max}，默认 ${PROCESS_VARIANTS.default}）；确定的方案只出 1 个`,
+    }),
+});
+
+const processParam = ProcessParams.prefault({}).meta({
+  title: "加工",
+  description: "切格合并后的加工方案与变体数；全部原图 × 方案 × 变体一起按画面规格挑；留空取默认",
+  "x-parameter-role": "TUNING",
+});
 
 /**
  * 生成画作（B2-0005 §3，R59）：默认按种子抽角色与搭配、文本模型挑一对写画面；手写时给名称与英文描述（两项同给），不抽签、
@@ -153,8 +179,9 @@ export const ArtGenerateParams = z
     transparent: transparentParam,
     candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
       title: "生图张数",
-      description: "买几张候选图（1–4，默认 1）：多张时留下保真分高（按格子最干净）的一张；1 张时不挑，准入不过即失败",
+      description: "买几张原图（1–4，默认 1）：每张按加工方案出若干候选，全部候选一起按画面规格挑；都不准入即失败",
     }),
+    process: processParam,
     readability: z.boolean().default(true).meta({
       title: "评审可读性",
       description:
@@ -199,6 +226,11 @@ export const ArtSelectParams = z.strictObject({
     .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
   size: sizeParam,
   transparent: transparentParam,
+  seed: Seed32.optional().meta({
+    title: "种子",
+    description: "决定加工变体（拆块怎么切、换哪种近色）；不填取任务自带的种子，实际用的种子写进报告",
+  }),
+  process: processParam,
 });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------

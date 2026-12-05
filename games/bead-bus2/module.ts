@@ -35,6 +35,7 @@ import {
   levelCurve,
   PAIRING_KINDS,
   PICTURE_MODELS,
+  PROCESS_PLANS,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
@@ -128,7 +129,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
 
 // ---- 产品 --------------------------------------------------------------------------------------------------------
 
-type Extra = { key?: true; unit?: string; description?: string };
+type Extra = { key?: true; unit?: string; description?: string; required?: false };
 const integer = (name: string, title: string, min: number, max: number, extra: Extra = {}) =>
   ({ name, title, type: "INTEGER", constraints: { min, max }, required: true, source: "MEASURED", ...extra }) as const;
 const decimal = (name: string, title: string, min: number, max: number | undefined, extra: Extra = {}) =>
@@ -298,6 +299,21 @@ export const artwork = defineProduct({
     vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
     model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
+    // 加工（B2-0005 §4.3，R64）：选中候选来自哪条方案、改了多少格。
+    {
+      name: "process_plan",
+      title: "加工方案",
+      type: "ENUM",
+      enum_values: PROCESS_PLANS.entries.map((plan) => ({ value: plan.key, title: plan.title })),
+      required: false,
+      source: "GIVEN",
+      description: "选中候选的加工方案（策略按顺序串起来）；导入的为空",
+    },
+    decimal("process_changed", "加工改动", 0, 1, {
+      unit: "%",
+      required: false,
+      description: "加工改动的格子占全部珠子的比例（对照切格合并后的网格）；导入的为空",
+    }),
     // 画面：颜色、保真与层叠（RS-15，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     {
@@ -348,7 +364,7 @@ export const artwork = defineProduct({
     },
     boolean("picture_hit", "画面命中", {
       key: true,
-      description: "窄口率、遮挡占比、孤点率、保真分四项都在画面区间内；只记录，不参与挑选",
+      description: "窄口率、遮挡占比、孤点率、保真分四项都在画面区间内；挑选按画面损失排",
     }),
     decimal("picture_loss", "画面损失", 0, undefined, {
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
@@ -608,13 +624,13 @@ export const level = defineProduct({
 
 /**
  * 生成画作（B2-0005 §3，R36、R59）：按种子抽几个角色与搭配，一个低推理的 `texts.generate` 子 Job 挑一对并写画面，代码拼
- * 提示词；再并发买 `candidates` 张候选图（每张一个可选的生图子 Job），规整与准入，留下一张。手写画面时不抽签、不写。
+ * 提示词；再并发买 `candidates` 张原图（每张一个可选的生图子 Job），切格合并后按加工方案出若干候选，各自准入，挑一个。手写画面时不抽签、不写。
  */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（构图、颜色数与色卡、可选的时间、季节天气与氛围），再按预设尺寸买候选图（默认 1 张，可设 1–4），像素化、规整颜色数并准入，留下颜色数多、保真分高的一张；只买 1 张时不挑，准入不过即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
+    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（为网格设计的插画、构图、颜色数、英文描述与禁令），再按预设尺寸买原图（默认 1 张，可设 1–4），像素化、规整颜色数，按加工方案（补线、拆块、分块换色等）出若干候选并各自准入，全部候选按画面规格挑一个，都不准入即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
@@ -644,7 +660,7 @@ export const artSelect = defineJob({
   type: "bead_bus2.art_select",
   title: "重选画作",
   description:
-    "凭已买的候选图证据按预设尺寸重新像素化、规整、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）",
+    "凭已买的原图证据按预设尺寸重新像素化、规整、加工、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）；可换加工方案与种子比较",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

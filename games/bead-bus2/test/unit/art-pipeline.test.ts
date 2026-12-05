@@ -16,6 +16,7 @@ import {
   type Grid,
   mergeToN,
   PALETTE_LAB,
+  type ProcessSettings,
   paletteDistance,
   rgbToLab,
   withTransparent,
@@ -44,6 +45,9 @@ const S24 = artSizeByKey("s24x28");
 const S38 = artSizeByKey("s38x52");
 /** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
 const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
+/** 只跑「不加工」：这里测切格与合并，加工在 art-process 里测。 */
+const BASE: ProcessSettings = { plans: ["base"], variants: 1, seed: 0, image: 0 };
+const assess = (bytes: Uint8Array, size: Parameters<typeof assessImage>[1]) => assessImage(bytes, size, BASE);
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
 describe("color distance", () => {
@@ -93,7 +97,7 @@ describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
 
 describe("single subject (17×18): background removed, subject framed to 17:18", () => {
   test("① a white subject on magenta is kept: the background comes from the edges, not from brightness", () => {
-    const a = assessImage(snowman(), S17);
+    const a = assess(snowman(), S17);
     expect(a.background).toEqual({ kind: "COLOR", hex: "#ff00ff", purity: 1 });
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
@@ -105,7 +109,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 
   test("② the donut's hole is background although it does not touch the edge (no connectivity required)", () => {
-    const a = assessImage(donut(), S17);
+    const a = assess(donut(), S17);
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
     const [cx, cy] = [Math.floor(g.width / 2), Math.floor(g.height / 2)];
@@ -143,7 +147,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     expect(PALETTE[nearest]?.key).toBe("w");
     expect(deltaE2000(lab, rgbToLab(...MAGENTA))).toBeGreaterThan(12);
 
-    const a = assessImage(nearBackground(), S17);
+    const a = assess(nearBackground(), S17);
     expect(a.excluded).toEqual(["w"]);
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
@@ -153,7 +157,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 
   test("the rasterized trial strawberry (magenta, single subject): 17×18 with margins, three colors, high fidelity", () => {
-    const a = assessImage(fixture("subject-strawberry-17x18.png"), S17);
+    const a = assess(fixture("subject-strawberry-17x18.png"), S17);
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
     expect([g.width, g.height]).toEqual([17, 18]);
@@ -168,7 +172,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 
   test("more colors than the upper limit merge down to it with the boundary-weighted criterion", () => {
-    const a = assessImage(sectors(TOO_MANY), S17);
+    const a = assess(sectors(TOO_MANY), S17);
     expect(a.problems).toEqual([]);
     expect(a.chosen?.quantized_colors).toBe(TOO_MANY.length);
     expect(colorSet(a.chosen?.grid as Grid).size).toBe(S17.colors.max);
@@ -184,7 +188,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
 
 describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63)", () => {
   test("the whole picture is cut without removing a background: every cell is a bead, colours within range", () => {
-    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
+    const a = assess(fixture("scene-snowman-24x28.png"), S24);
     expect(a.problems).toEqual([]);
     expect(a.background).toBeNull();
     expect(a.subject_share).toBeNull();
@@ -195,10 +199,10 @@ describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63
   });
 
   test("the frame is the centre of the image at the preset aspect ratio (crop only, no stretch)", () => {
-    const a = assessImage(fixture("scene-island-38x52.png"), S38);
+    const a = assess(fixture("scene-island-38x52.png"), S38);
     const f = a.frame as NonNullable<Assessment["frame"]>;
     expect(f.w / f.h).toBeCloseTo(38 / 52, 6);
-    const square = assessImage(snowman(), S24).frame as NonNullable<Assessment["frame"]>;
+    const square = assess(snowman(), S24).frame as NonNullable<Assessment["frame"]>;
     expect(square.h).toBe(512);
     expect(square.x).toBeCloseTo((512 - square.w) / 2, 6);
     expect(square.y).toBe(0);
@@ -209,23 +213,24 @@ describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63
     const data = new Uint8Array(w * h * 4).fill(255);
     data[3] = 0;
     const bytes = encodePng({ width: w, height: h, data, channels: 4 });
-    expect(assessImage(bytes, S24).problems).toEqual([expect.stringContaining("铺满的图有 1 个透明像素")]);
+    expect(assess(bytes, S24).problems).toEqual([expect.stringContaining("铺满的图有 1 个透明像素")]);
   });
 
   test("nine cuts are tried and the most agreeing one is used", () => {
-    const a = assessImage(fixture("scene-snowman-24x28.png"), S24);
+    const a = assess(fixture("scene-snowman-24x28.png"), S24);
     expect(a.cuts.map((c) => c.shift)).toEqual(CUT_SHIFTS);
     const best = Math.max(...a.cuts.map((c) => c.agreement));
     expect(a.cuts.find((c) => c.shift === a.chosen?.shift)?.agreement).toBe(best);
   });
 
-  test("a picture too poor in colours for the size is refused as 「颜色不足」", () => {
-    const a = assessImage(sectors([hex("j"), hex("u")]), S38);
-    expect(a.problems).toEqual([expect.stringContaining("颜色不足")]);
+  test("a picture too poor in colours for the size is refused as 「颜色不足」 (admission is per candidate)", () => {
+    const a = assess(sectors([hex("j"), hex("u")]), S38);
+    expect(a.problems).toEqual([]);
+    expect(a.processed.map((c) => c.problems)).toEqual([[expect.stringContaining("颜色不足")]]);
   });
 
   test("a filled picture is merged down to the upper limit, the background included", () => {
-    const a = assessImage(sectors(TOO_MANY), withTransparent(S17, false));
+    const a = assess(sectors(TOO_MANY), withTransparent(S17, false));
     expect(colorSet(a.chosen?.grid as Grid).size).toBe(S17.colors.max);
   });
 });
@@ -273,18 +278,18 @@ describe("admission for the preset (B2-0005 §5)", () => {
 
 describe("rejections, pick and determinism", () => {
   test("a background that is not one flat color is refused at step 1", () => {
-    const a = assessImage(gradient(), S17);
+    const a = assess(gradient(), S17);
     expect(a.problems).toEqual([expect.stringMatching(/^背景不是纯色：边缘与主导色同色的比例 [\d.]+%，至少 70%$/)]);
     expect(a.cuts).toEqual([]);
   });
 
   test("a subject under 4% of the picture is refused at step 2", () => {
-    const a = assessImage(tiny(), S17);
+    const a = assess(tiny(), S17);
     expect(a.problems).toEqual([expect.stringMatching(/^主体太小：占画面 [\d.]+%，至少 4%$/)]);
   });
 
   test("an unreadable file is a reason, not a throw", () => {
-    expect(assessImage(Uint8Array.of(1, 2, 3), S17).problems).toEqual([
+    expect(assess(Uint8Array.of(1, 2, 3), S17).problems).toEqual([
       expect.stringMatching(/^图片无法读取（PNG_SIGNATURE）/),
     ]);
   });
@@ -295,7 +300,7 @@ describe("rejections, pick and determinism", () => {
     for (let y = 32; y < 96; y++)
       for (let x = 32; x < 96; x++) data.set(x < 64 ? [224, 51, 46, 255] : [47, 111, 214, 255], (y * size + x) * 4);
     for (let y = 80; y < 96; y++) for (let x = 32; x < 96; x++) data.set([249, 210, 43, 255], (y * size + x) * 4);
-    const a = assessImage(encodePng({ width: size, height: size, data }), S17);
+    const a = assess(encodePng({ width: size, height: size, data }), S17);
     expect(a.background).toEqual({ kind: "TRANSPARENT", hex: null, purity: 1 });
     expect(a.excluded).toEqual([]);
     expect(a.problems).toEqual([]);
@@ -303,33 +308,46 @@ describe("rejections, pick and determinism", () => {
 
   test("the same bytes and preset give the same assessment", () => {
     const bytes = fixture("scene-snowman-24x28.png");
-    expect(assessImage(bytes, S24)).toEqual(assessImage(Uint8Array.from(bytes), S24));
-    expect(assessImage(donut(), S17)).toEqual(assessImage(donut(), S17));
+    expect(assess(bytes, S24)).toEqual(assess(Uint8Array.from(bytes), S24));
+    expect(assess(donut(), S17)).toEqual(assess(donut(), S17));
   });
 
-  test("the pick: admitted only; smaller picture loss first, then higher fidelity, then the earlier one (R62)", () => {
+  test("the pick: admitted, distinct candidates; smaller loss, then higher fidelity, then earlier (R62, R64)", () => {
     const [snow, berry, bad] = [
-      assessImage(snowman(), S17),
-      assessImage(fixture("subject-strawberry-17x18.png"), S17),
-      assessImage(gradient(), S17),
+      assess(snowman(), S17),
+      assess(fixture("subject-strawberry-17x18.png"), S17),
+      assess(gradient(), S17),
     ];
     expect(colorSet(snow.chosen?.grid as Grid).size).toBe(4);
     expect(colorSet(berry.chosen?.grid as Grid).size).toBe(3);
-    expect(chooseCandidate([bad, berry], S17)).toBe(1);
-    expect(chooseCandidate([bad], S17)).toBeNull();
-    const withFidelity = (a: Assessment, fidelity: number): Assessment => ({
+    expect(bad.processed).toEqual([]);
+    expect(chooseCandidate([bad, berry])).toEqual({ image: 1, candidate: 0 });
+    expect(chooseCandidate([bad])).toBeNull();
+    type Candidate = Assessment["processed"][number];
+    const variants = (a: Assessment, ...over: Partial<Candidate>[]): Assessment => ({
       ...a,
-      chosen: { ...(a.chosen as NonNullable<Assessment["chosen"]>), fidelity },
+      processed: over.map((o) => ({ ...(a.processed[0] as Candidate), ...o })),
     });
-    // 保真分低于区间下沿就进损失：同一张画，保真分 0.5 的输给 0.9 的。
-    expect(chooseCandidate([withFidelity(snow, 0.5), withFidelity(snow, 0.9)], S17)).toBe(1);
-    // 损失相同（都在保真区间内）时保真分高的胜，再相同取序号小的。
-    expect(chooseCandidate([withFidelity(snow, 0.85), withFidelity(snow, 0.95)], S17)).toBe(1);
-    expect(chooseCandidate([withFidelity(snow, 0.9), withFidelity(snow, 0.9)], S17)).toBe(0);
+    // 损失小的胜；损失相同时保真分高的胜；再相同取靠前的。
+    expect(chooseCandidate([variants(snow, { loss: 2 }, { loss: 1 })])).toEqual({ image: 0, candidate: 1 });
+    expect(chooseCandidate([variants(snow, { loss: 0, fidelity: 0.85 }, { loss: 0, fidelity: 0.95 })])).toEqual({
+      image: 0,
+      candidate: 1,
+    });
+    expect(chooseCandidate([variants(snow, { loss: 0 }), variants(snow, { loss: 0 })])).toEqual({
+      image: 0,
+      candidate: 0,
+    });
+    // 不准入的与重复的不参与。
+    expect(
+      chooseCandidate([
+        variants(snow, { loss: 0, problems: ["颜色不足"] }, { loss: 3 }, { loss: 1, duplicate_of: "补线" }),
+      ]),
+    ).toEqual({ image: 0, candidate: 1 });
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {
-    const a = assessImage(sectors(TOO_MANY), S17);
+    const a = assess(sectors(TOO_MANY), S17);
     const steps = a.chosen?.merges ?? [];
     // Re-merging the result to the same limit is a no-op, and merging further continues from it.
     expect(mergeToN(a.chosen?.grid as Grid, S17.colors.max).steps).toEqual([]);

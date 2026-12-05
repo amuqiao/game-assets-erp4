@@ -1,14 +1,15 @@
 // 画作的两个 Job 的执行体（B2-0005 §3，R35、R36、R59）。`art_generate`：
 //   step draw 按种子抽角色与搭配 → 子 Job write（texts.generate，低推理）挑一对、写名称、小故事与英文画面描述 →
 //   step prompt 校验并由代码拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates` 个可选的生图子 Job
-//   （共用同一提示词）→ 读证据 → step assess 跑管线 →（开了可读性时）评审：每张准入候选一个可选的 `images.match`
-//   子 Job，读数只进报告与属性 → 挑选（准入的候选按画面规格：损失小 → 保真分高）→ 落件（1 张时不挑、准入不过即失败）。评审不参与准入与挑选，失败记为「未测」。
+//   （共用同一提示词）→ 读证据 → step assess 跑管线（每张原图切格合并后按方案 × 变体加工成多个候选，R64）→ 挑选（全部
+//   原图的全部准入候选按画面规格：损失小 → 保真分高）→（开了可读性时）评审：选中候选一个可选的 `images.match` 子 Job，
+//   读数只进报告与属性 → 落件（都不准入即失败）。评审不参与准入与挑选，失败记为「未测」。
 // 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
 import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
 import { VOCAB } from "../vocab-data.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, sourceAttributes } from "./artwork-file.ts";
-import { type Assessment, assessImage, chooseCandidate } from "./pipeline.ts";
+import { type Assessment, assessImage, type Choice, chooseCandidate, type ProcessSettings } from "./pipeline.ts";
 import {
   assemblePrompt,
   checkPicture,
@@ -83,16 +84,22 @@ interface Bought {
   readonly model: string | null;
 }
 
-/** 读证据、逐张评估。 */
+/** 加工参数（R64）。 */
+type ProcessArgs = { readonly plans: readonly string[]; readonly variants: number };
+
+/** 读证据、逐张评估（每张按方案 × 变体加工成多个候选）。 */
 async function assessEvidence(
   ctx: Pick<GameContext<unknown>, "readEvidence">,
   evidence: readonly Bought[],
   size: ArtSize,
+  process: ProcessArgs,
+  seed: number,
 ): Promise<CandidateReport[]> {
   const candidates: CandidateReport[] = [];
-  for (const { name, id, model } of evidence) {
+  for (const [image, { name, id, model }] of evidence.entries()) {
     const read = await ctx.readEvidence(id);
-    const assessment: Assessment = assessImage(read.content, size);
+    const settings: ProcessSettings = { plans: process.plans, variants: process.variants, seed, image };
+    const assessment: Assessment = assessImage(read.content, size, settings);
     candidates.push({ name, evidence_id: id, model, assessment, readability: null });
   }
   return candidates;
@@ -106,21 +113,32 @@ const withPrompt = (detail: string, prompt: PromptRecord | null) =>
 const readableAttribute = (reading: ReadabilityReading | null) =>
   reading?.status === "MEASURED" ? { readable: readableValue(reading) } : {};
 
-/** 挑选并落件；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。`prompt` 为 null 即凭证据重选。 */
-async function produce(
-  ctx: Ctx,
+/** 挑选；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
+function choose(ctx: Ctx, candidates: readonly CandidateReport[], prompt: PromptRecord | null): Choice {
+  const chosen = chooseCandidate(candidates.map((c) => c.assessment));
+  if (chosen === null)
+    return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
+  return chosen;
+}
+
+/** 选中的加工候选。 */
+export const pickedOf = (candidates: readonly CandidateReport[], chosen: Choice) => {
+  const picked = candidates[chosen.image]?.assessment.processed[chosen.candidate];
+  if (picked === undefined) throw new Error(`no candidate ${chosen.image}/${chosen.candidate}`);
+  return picked;
+};
+
+/** 落件。`prompt` 为 null 即凭证据重选。 */
+function produce(
   size: ArtSize,
   title: string,
   candidates: readonly CandidateReport[],
+  chosen: Choice,
   prompt: PromptRecord | null,
-): Promise<ProductionOutput> {
-  const chosen = chooseCandidate(
-    candidates.map((c) => c.assessment),
-    size,
-  );
-  const picked = chosen === null ? null : (candidates[chosen]?.assessment.chosen ?? null);
-  if (chosen === null || picked === null)
-    return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
+  seed: number,
+): ProductionOutput {
+  const picked = pickedOf(candidates, chosen);
+  const image = candidates[chosen.image] as CandidateReport;
   const item: ProducedItem = {
     attributes: {
       ...artworkAttributes({ title, size, source_kind: "generated" }, picked.grid, picked.fidelity),
@@ -129,13 +147,15 @@ async function produce(
         brief: prompt?.brief ?? null,
         prompt_version: prompt?.version ?? null,
         text_model: prompt?.write?.model ?? null,
-        image_model: candidates[chosen]?.model ?? null,
+        image_model: image.model,
       }),
-      ...readableAttribute(candidates[chosen]?.readability ?? null),
+      process_plan: picked.plan,
+      process_changed: Math.round(picked.changed_share * 1000) / 1000,
+      ...readableAttribute(image.readability),
       ...(prompt === null ? {} : { vocab_version: prompt.vocab_version }),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
-    report: reportFile(artworkReport(size, candidates, chosen, prompt)),
+    report: reportFile(artworkReport(size, candidates, chosen, prompt, seed)),
   };
   return { items: [item] };
 }
@@ -253,7 +273,7 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {
       const { evidence_id, model } = ImagesResult.parse(child.result);
-      bought.push({ name: `候选 ${index + 1}`, id: evidence_id, model });
+      bought.push({ name: `原图 ${index + 1}`, id: evidence_id, model });
     } else failures.push(`${key} ${child.code}`);
   });
   if (bought.length === 0) {
@@ -263,45 +283,35 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
       ctx.fail("IMAGE_PURCHASE_HALTED", detail);
     ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
-  const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size));
+  const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size, params.process, seed));
+  const chosen = choose(ctx, candidates, prompt);
   const measured = params.readability
-    ? await measureReadability(ctx, prompt.picture.subject_en, candidates)
+    ? await measureReadability(ctx, prompt.picture.subject_en, candidates, chosen)
     : candidates;
-  return produce(ctx, size, prompt.picture.title, measured, prompt);
+  return produce(size, prompt.picture.title, measured, chosen, prompt, seed);
 }
 
 /**
- * 评审 · 可读性（B2-0005 §3.12）：准入的候选各提交一个可选的 `images.match` 子 Job（切好的网格 PNG + 标签）。子 Job
- * 失败（如本机没有模型）记为「未测」并写明失败码，不让生图失败：评审只产出读数。
+ * 评审 · 可读性（B2-0005 §3.12）：选中的候选提交一个可选的 `images.match` 子 Job（网格 PNG + 标签），读数记在它所在的
+ * 原图上。子 Job 失败（如本机没有模型）记为「未测」并写明失败码，不让生图失败：评审只产出读数。
  */
 async function measureReadability(
   ctx: Orchestration,
   subjectEn: string,
   candidates: readonly CandidateReport[],
+  chosen: Choice,
 ): Promise<CandidateReport[]> {
   const labels = readabilityLabels(subjectEn);
-  const measured = candidates.map((c, index) => ({ c, key: readabilityKey(index + 1) }));
-  const admitted = measured.filter(({ c }) => c.assessment.problems.length === 0 && c.assessment.chosen !== null);
-  if (admitted.length === 0) return [...candidates];
-  for (const { c, key } of admitted) {
-    const image = Buffer.from(artworkPng((c.assessment.chosen as NonNullable<Assessment["chosen"]>).grid)).toString(
-      "base64",
-    );
-    await ctx.submitChild(key, IMAGES_MATCH, { image, labels }, { required: false });
-  }
-  const { children } = await ctx.awaitChildren(admitted.map(({ key }) => key));
-  const readings = new Map<string, ReadabilityReading>();
-  for (const { key } of admitted) {
-    const child = children[key];
-    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
-    readings.set(
-      key,
-      child.state === "SUCCEEDED"
-        ? readingOf(MatchResult.parse(child.result), labels)
-        : { status: "UNMEASURED", reason: child.code },
-    );
-  }
-  return measured.map(({ c, key }) => ({ ...c, readability: readings.get(key) ?? null }));
+  const key = readabilityKey(chosen.image + 1);
+  const image = Buffer.from(artworkPng(pickedOf(candidates, chosen).grid)).toString("base64");
+  await ctx.submitChild(key, IMAGES_MATCH, { image, labels }, { required: false });
+  const child = (await ctx.awaitChildren([key])).children[key];
+  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
+  const reading: ReadabilityReading =
+    child.state === "SUCCEEDED"
+      ? readingOf(MatchResult.parse(child.result), labels)
+      : { status: "UNMEASURED", reason: child.code };
+  return candidates.map((c, index) => (index === chosen.image ? { ...c, readability: reading } : c));
 }
 
 export async function executeArtSelect(
@@ -309,6 +319,8 @@ export async function executeArtSelect(
   params: z.output<typeof ArtSelectParams>,
 ): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
-  const evidence = params.evidence.map((id, index) => ({ name: `候选 ${index + 1}`, id, model: null }));
-  return produce(ctx, size, params.title, await assessEvidence(ctx, evidence, size), null);
+  const seed = params.seed ?? ctx.seed();
+  const evidence = params.evidence.map((id, index) => ({ name: `原图 ${index + 1}`, id, model: null }));
+  const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
+  return produce(size, params.title, candidates, choose(ctx, candidates, null), null, seed);
 }

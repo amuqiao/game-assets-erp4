@@ -34,7 +34,7 @@ const run = (
   };
   return runOrchestrated(
     artGenerate,
-    { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability },
+    { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability, process: { plans: ["base"] } },
     {
       evidence: [evidence("ev-1", snowman()), evidence("ev-2", strawberry())],
       children: (call) => {
@@ -90,17 +90,15 @@ describe("labels and readings", () => {
 const failed = (code: string, retryable: boolean): ChildOutcome => ({ state: "FAILED", job_id: "m", code, retryable });
 
 describe("art_generate reviews readability", () => {
-  test("one optional images.match per admitted candidate with its grid PNG, labels from the English subject; readings recorded", async () => {
+  test("one optional images.match for the chosen candidate with its grid PNG, labels from the English subject; reading recorded", async () => {
     const { output, submitted } = await run({ readability_1: matched(1), readability_2: matched(3) }, 2);
     const matches = submitted.filter((c) => c.type === "images.match");
-    expect(matches.map((c) => [c.callKey, c.required])).toEqual([
-      ["readability_1", false],
-      ["readability_2", false],
-    ]);
-    const second = matches[1]?.params as { labels: string[]; image: string } | undefined;
+    // 只评审选中的候选（原图 2 的不加工候选），调用键按原图编号。
+    expect(matches.map((c) => [c.callKey, c.required])).toEqual([["readability_2", false]]);
+    const second = matches[0]?.params as { labels: string[]; image: string } | undefined;
     expect(second?.labels).toEqual(readabilityLabels("a snowman"));
     const [item] = output.items;
-    // 候选 2（草莓）保真分更高被选中；它存疑也照选（评审不参与挑选），原件就是送去匹配的那张网格 PNG。
+    // 原图 2（草莓）画面损失更小被选中；它存疑也照选（评审不参与挑选），原件就是送去匹配的那张网格 PNG。
     expect(item?.attributes).toMatchObject({ colors: 3, readable: "DOUBTFUL" });
     expect(Buffer.from(item?.content?.bytes ?? []).toString("base64")).toBe(second?.image);
     const report = reportOf(item?.report?.bytes);
@@ -115,10 +113,9 @@ describe("art_generate reviews readability", () => {
         }),
       ]),
     });
-    // 挑选图悬停里带各候选的可读性；⑨ 画出选中候选最像的几条标签，真题材高亮。
-    expect(JSON.stringify(report.blocks.at(-2))).toContain("可读性：认得出，第 1 / 24 名");
+    // ⑩ 画出选中候选最像的几条标签，真题材高亮。
     const review = report.blocks.at(-1) as Extract<ReportDocument["blocks"][number], { kind: "SECTION" }>;
-    expect(review).toMatchObject({ title: "⑨ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
+    expect(review).toMatchObject({ title: "⑩ 评审 · 可读性", summary: expect.stringContaining("不参与准入与挑选") });
     expect(review.blocks[0]).toMatchObject({
       kind: "CHART",
       series: [{ name: "干扰题材" }, { name: "真题材", emphasis: "HIGHLIGHT", points: [{ y: "a snowman" }] }],
