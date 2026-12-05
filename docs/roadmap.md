@@ -2,14 +2,14 @@
 
 本文写 ERP4 的里程碑、每个里程碑的范围与验收、当前计划与待议事项。需求见[需求基线](requirements.md)，设计见 [ADR 索引](adr/README.md)，接口与里程碑归属以 [ADR-0040](adr/0040-api-inventory.md) 的「里程碑」列为准。
 
-> 状态：已确认（2026-11-29，用户「按建议」）。当前：平台 M1–M5 已完成（M5 于 2026-11-30 完成）；正式游戏 bead-bus2（珠车 2）已接入验证 ERP4（B2，2026-11-30），P2 机制已完成（2026-12-03）；M6 平台收口已完成（M6-1 至 M6-4，§3「M6–M8」）；进行中：M7 Job 链路夯实。
+> 状态：已确认（2026-11-29，用户「按建议」）。当前（2026-12-06）：平台 M1–M9 已完成（M6–M8 见 §3「M6–M8」，M9 游戏工具见 §3「M9」）；正式游戏 bead-bus2（珠车 2）已接入验证 ERP4（B2，2026-11-30），P2 机制、B2-M 机制密度与 R1 报告图表已完成；进行中：基建与文档收口。
 
 ## 1. 当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 需求基线、ARCHITECTURE、41 份 ADR、本路线图 | 已采纳（2026-11-29） |
-| 代码 | M1–M5 完成（M5 于 2026-11-30 完成；交付说明见 §3 各里程碑「交付说明」）；合同里程碑 `contract-milestone.ts = M5` |
+| 代码 | M1–M9 完成（M9 于 2026-12-06 完成；交付说明见 §3 各里程碑「交付说明」）；合同里程碑以 `tooling/contract-milestone.ts` 为准（当前 M9；M6–M8 没有新接口） |
 | 游戏接入验证 | B2 珠车 2 接入完成（2026-11-30，分支 `b2`）：正式游戏 `games/bead-bus2` 走通主题 → 画作（真实生图）→ 编排出关 → 曲线分配 → 发布 → 导出 → 试玩；不新增接口，合同里程碑不变；难度区间待用户试玩校准（§3「B2 珠车 2 接入」） |
 | 属性与报告 | [ADR-0023](adr/0023-products-attributes-grades.md#产品属性与产品报告的演进) 统一属性晋升与退役规则。珠车 2 的新关卡报告前置规格验收，首批 9 个诊断与预留字段退出关卡属性。 |
 | ERP3 | 冻结，只作参考（`/Users/admin/Code/Game/other/game-assets-erp3`） |
@@ -22,14 +22,14 @@
 | M2 生产与素材 ✅ | 卡牌实验产件与批量；生产记录、素材库、件详情 | 16 | card-lab、example | 素材库 + 件详情抽屉（列表与抽屉范式） |
 | M3 册与导出 ✅ | 册、格、候选、自动分配、发布、导出 | 19 | card-lab | 册编辑页 |
 | M4 珠车链路 ✅ | 生图（假供应商）、线程池出关（测试算法）、曲线分配、导出器、试玩器与局域网网关 | 11 | bead-bus（测试算法） | 试玩宿主与预览 |
-| M5 运营能力 ✅ | 定时生产、回收站、操作记录、档位编辑、批量操作、配置问题、开发命令 | 28 | 全部 | 新建生产的执行方式、操作记录 |
+| M5 运营能力 ✅ | 定时生产、回收站、操作记录、档位编辑、批量操作、配置问题、开发命令 | 30 | 全部 | 新建生产的执行方式、操作记录 |
 | B2 珠车 2 接入 ✅（2026-11-30） | 游戏接入验证，不是平台里程碑：正式游戏 bead-bus2 按真实规则与真实生图走通整条链路，缺的平台能力当场补（CPU 队列、多色假供应商、脚手架改类型名、游戏内 ADR） | 0 | bead-bus2 | 无新页面；关卡详情与试玩截图自查 |
 | M6 平台收口 ✅ | 入口与运行、测试规范与验收证明、游戏接入合同、整体收口（§3「M6–M8」） | 0 | bead-bus2、example | 无 |
 | M7 Job 链路夯实 ✅（2026-12-03） | 失败分类、结果边界、截止从开跑起算、出队优先级、编排计算队列、停机恢复与独立 worker 恢复测试 | 0 | 全部 | 无 |
 | M8 出关链路夯实 ✅ `bdc8a3b` | 单候选 CPU 秒门槛与确定性快照、结算核心常数优化（输出不变，约 14%）、子 Job 超时重算 | 0 | bead-bus2 | 无 |
 | B2-M 珠车 2 机制密度 ✅（2026-12-03，`670204d`） | 游戏内迭代，不是平台里程碑：按 R51 改写，规格预设只按难度给、机制按密度可选叠加（Job 参数 `mechanisms`）、档位阶梯与机制正交；实测命中率与「基础关 + 机制」胜率并校准轻 / 中 / 重密度；盲发上限只沿见证判（骨架 5） | 0 | bead-bus2 | 无新页面（Job 表单多一个参数） |
-| R1 报告图表与按链路的报告（进行中，2026-12-03） | 平台：`ReportDocument` 加 `CHART` 块与可收起的节，zod schema 归 `@erp4/sdk` 唯一定义并在入库前校验（`ITEM_REPORT_INVALID`），前端 `ChartView`（echarts 6.1.0）；珠车 2：报告按出关链路重排（结论 → 准入 → 底稿 → 摆机制 → 加难 → 精测 → 挑选 → 出件）、补传撤回步与机制明细、在途珠子改方块；完成后清空旧关卡并删除旧报告代码 | 0 | 全部（报告格式）、bead-bus2 | 无新页面（件详情报告出图） |
-| M9 游戏工具（2026-12-06） | 平台通用的「工具」合同：游戏声明同步纯函数工具（`defineTool`，对齐 MCP 工具规范），经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`（stdio MCP）；一键插拔（一个工具一个文件 + `TOOLS` 一行，依赖规则 `game-tools-leaf`，合同与 CLI 不随工具变）；珠车 2 首个工具「画面读数」 | 2 | bead-bus2 | 无（工作台不做工具页面） |
+| R1 报告图表与按链路的报告 ✅（2026-12-03，`1ee3b35`、`e254fd0`） | 平台：`ReportDocument` 加 `CHART` 块与可收起的节，zod schema 归 `@erp4/sdk` 唯一定义并在入库前校验（`ITEM_REPORT_INVALID`），前端 `ChartView`（echarts 6.1.0）；珠车 2：报告按出关链路重排（结论 → 准入 → 底稿 → 摆机制 → 加难 → 精测 → 挑选 → 出件）、补传撤回步与机制明细、在途珠子改方块；完成后清空旧关卡并删除旧报告代码 | 0 | 全部（报告格式）、bead-bus2 | 无新页面（件详情报告出图） |
+| M9 游戏工具 ✅（2026-12-06，`3a21f40`） | 平台通用的「工具」合同：游戏声明同步纯函数工具（`defineTool`，对齐 MCP 工具规范），经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`（stdio MCP）；一键插拔（一个工具一个文件 + `TOOLS` 一行，依赖规则 `game-tools-leaf`，合同与 CLI 不随工具变）；珠车 2 首个工具「画面读数」 | 2 | bead-bus2 | 无（工作台不做工具页面） |
 
 接口合计 83（ADR-0040 §2.12）；各里程碑的接口编号见 §3 各节与 ADR-0040。
 
@@ -964,6 +964,24 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - ADR-0015 §3 的 CPU 队列原则、SDK `queue` 收紧为 `GAME_QUEUES`、假供应商 `fake-multi`、new-game 改类型名：属技术方案，按用户授权「你自己裁决吧」由 agent 定，相关平台 ADR 注明「agent 裁决，B2」。
 - 没有新建平台 ADR，没有新增接口；没有新增第三方依赖（试玩器的 phaser、vite、jsdom 与 bead-bus 同版本）。
 
+### M9 游戏工具（2026-12-06 完成，`3a21f40`）
+
+**范围**：平台通用的「工具」合同（需求 C-games-05，用户 2026-12-06「按建议」裁定：同步即时返回、对齐 MCP 工具规范、工具只收纯值不解析 id）。设计见 [ADR-0027](adr/0027-game-sdk.md) §8，接口 G10、G11 见 [ADR-0040](adr/0040-api-inventory.md)，命令见 ADR-0038。
+
+**交付说明**：
+- SDK：`defineTool`（name、title、description、input、output、run、examples）；`invokeTool` 是调用语义（入参解析 → `run` → 出参解析）的唯一实现，G11 与测试共用；`toolExternalName` 与 `TOOL_EXTERNAL_NAME_MAX`；`GameDeclaration.tools`；`@erp4/sdk/testing` 的 `describeToolContract(game)` 逐个执行各工具的 `examples`。
+- 装配校验：工具名与字段名 snake_case、对象 strict、不含 `x-ref`、对外名长度上限、有标题与说明。
+- `games` 模块：G10 `GET /tools`、G11 `POST /tools/{tool_name}:call`；入参不合 422、未知工具 404 `TOOL_NOT_FOUND`、工具出错 500 `TOOL_FAILED`、结果不合出参 500 `TOOL_OUTPUT_INVALID`；每次调用写日志 `games.tool_called`。合同里程碑推进到 M9。
+- CLI：`erp4 mcp`（官方 MCP SDK 的低层 Server，stdio；每次列出工具都经 api 现取清单）；不设逐工具命令；仓库根 `.mcp.json`。
+- 一键插拔：一个工具一个文件 + `TOOLS` 一行；依赖规则 `game-tools-leaf`（游戏代码不得引用 `src/server/tools/`，ADR-0003 §3）。
+- bead-bus2：首个工具 `picture_readings`（画面读数），入参只收行字符串。
+
+**验证**（引用提交 `3a21f40` 正文）：`pnpm test:affected` 2044 例中 2041 例通过（2 例新增端点导致的路径断言已更新、单跑通过；1 例 `level-make` 满载下 5 s 超时、单跑通过）；contract 层、games http、CLI（含 MCP）、装配校验与 bead-bus2 工具测试通过；`pnpm deps`、Biome、各包 tsc、`pnpm drill:game` 通过；`./run.sh up` 后真实冒烟（stdio MCP 列出并调用 `bead-bus2_picture_readings`，38×52 一次 91 ms；入参错误返回 `isError`，未知工具 `-32602`）；拔工具演练（删工具文件、清空 `TOOLS` 后 tsc 与依赖规则仍通过，已复原）。
+
+**实施偏差**：
+- 为让 `pnpm deps` 恢复全绿，bead-bus2 拆出 `art/process/strategy.ts` 与 `features/grid.ts`，消除 4 个循环依赖（其中 3 个由 R64 引入），不属工具本身。
+- 工具超时与隔离执行、按引用读平台数据、平台级全局工具均未做，登记在 §5 待议。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：
@@ -1010,9 +1028,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | images 证据清理被大量绑定的过期证据卡住 | 清理按游戏分批，每批取 500 条最早过期的证据（`FOR UPDATE SKIP LOCKED`），删不掉的（仍被绑定）留下；某批一条也没删就结束本轮，所以最早的 500 条都被绑定时，后面可删的证据本轮不会处理（M4 起就有；M5 2E 改为按游戏执行后仍存在） | 单个游戏同时有 500 条以上被绑定的过期证据，或证据存储明显不回落时：查询排除已绑定的证据，或改为按游标翻页 |
 | 审计导出 hijack 后没有完成日志 | U2 接管响应后由处理函数自己写，Fastify 的请求完成日志不再记录这类请求（M5 2D） | 需要排查导出耗时或断开原因时：在导出流结束、出错与断开处各补一条结构化日志（含 `request_id`、条数、耗时） |
 | images 配置检查器只沿游戏的 `child_types` | `IMAGE_PROVIDER_NOT_SET` 只从游戏自己声明的 Job 类型出发找 `images.generate`；平台模块类型目前都不提交生图（M5 2D） | 有平台模块的 Job 类型会提交 `images.generate` 时，检查器改为沿全部已登记类型的调用闭包 |
-| ConditionBuilder 接近白名单行数上限 | `apps/web` 的 ConditionBuilder 294 行，ADR-0032 自写部件白名单上限 300 行；`ladder-editor.tsx` 381 行（M5 F3） | 下次给条件编辑器加功能时先拆分（行编辑与组编辑分文件），不放宽上限 |
 | 操作记录节三份重复 | 件、Job、定时详情的「操作记录」节各写一份（M5 F2） | 下次改其中任一份时：先在 ADR-0032 白名单登记 `components/audit` 的 `AuditList`，再合并三处 |
-| bead-bus2 unit 用例超 1 秒软预算 | 证明列出超出 ADR-0037 §6 软预算（unit 1 秒）的用例：`pipeline-golden` 已于 2026-12-04 移到 integration；仍超的在 bead-bus2（`harden` 约 1.3–2.4 s、`level-make` 约 1.5–1.8 s、试玩器 `game`）与 web `schedules`（约 1.2 s），都是业务规则，留在 unit | M8 出关链路夯实时一并处理（拆分、注入小参数或换层），或证明里的超出条数明显增多 |
+| bead-bus2 unit 用例超 1 秒软预算 | 超出 ADR-0037 §6 软预算（unit 1 秒）的用例都是业务规则，留在 unit；`pipeline-golden` 已于 2026-12-04 移到 integration。M8 未处理。2026-12-06 在负载约 20 的机器上跑 `pnpm exec vitest run --project unit games/bead-bus2`：482 例中 25 例超 1 秒，集中在 `level-make`、`harden`、`art-jobs`、`mechanism-generation`，其中 `level-make` 2 例 5 秒超时（单跑该文件通过）；单跑 `level-make.test.ts`（负载约 15）`teach_ok` 一例 3.8 s，最接近 5 秒上限。负载高，数字偏大，只作量级参考 | `teach_ok` 等用例在空闲机器上超过 2.5 秒（上限 5 秒的一半），或负载不超过核数时提交钩子仍因它们超时（满载下的超时已见于 `3a21f40`，单跑都过）：给这些用例注入更小的参数或拆分；超时一律不放宽 |
 | bead-bus2 降低评估上限（少命中换稳定耗时） | 默认评估上限 300（38×52 为 200），不改（M8 只做不改输出的优化） | 用户要求压大尺寸单关耗时时：先在冻结集上做配对对照（命中率、区间误差、CPU p50 / p95），由用户按取舍裁决 |
 | bead-bus2 到达后加测改序贯检验 | 快测到达后固定加测 192 局，不改 | 同上；序贯检验改变到达判定与命中，需配对对照后由用户裁决 |
 | bead-bus2 把省下的 CPU 投到求解节点预算 | 节点预算不变（读数说不清的比例与耗时都按现值） | 出现读数说不清导致的未命中或用户要求更高的精测覆盖时，配对对照「节点预算 × 耗时」后裁决 |

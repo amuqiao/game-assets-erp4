@@ -14,7 +14,7 @@ ERP4（界面名 GAERP）是可接入多款游戏的内容生产引擎 + 工作�
 | [docs/adr/](docs/adr/README.md) | 每个决定的理由；总纲 [ADR-0041](docs/adr/0041-fullstack-layers-and-contracts.md) |
 | [ADR-0040](docs/adr/0040-api-inventory.md) | 接口清单（资源与操作层的合同、里程碑归属） |
 | [ADR-0002](docs/adr/0002-docs-and-decision-flow.md) | 文档体系与改动门槛（唯一出处） |
-| `docs/guides/` | 新增模块、新增游戏、编码约定、测试规范（随 M1 编写） |
+| [docs/guides/](docs/guides/) | 命令索引（`commands.md`）、新增模块、新增游戏、编码约定、测试规范 |
 
 ## 2. 架构与代码放哪
 
@@ -69,7 +69,7 @@ ERP4（界面名 GAERP）是可接入多款游戏的内容生产引擎 + 工作�
 
 ## 6. 测试
 
-- 规范：ADR-0037（随 M1 写成 `docs/guides/testing.md`）。
+- 规范：ADR-0037，细则见 [docs/guides/testing.md](docs/guides/testing.md)。
 - 放对层：业务规则在 unit 测；integration 只测 SQL、约束、事务、并发竞态、DBOS 与游戏 harness；e2e 只证明主链路接通；前端测用户可见行为，布局只用少量 Playwright 检查。
 - **测试按改动大小来，不为小改动跑全量**：写代码时只跑改到的测试文件；一个改动完成时 `pnpm test:affected`（提交钩子另跑全量类型检查与相关测试）；`pnpm verify` 只在跨模块、改平台包或合入分支前跑；`pnpm verify:full` 只在里程碑收口或用户要求时跑。全量测试会占满 CPU、拖慢机器并让无关用例超时。
 - 新功能与测试同一提交；修 bug 先写能复现的失败测试；不按真实时间等待、不加 skip、不放宽断言或吞错来制造通过；外部 HTTP 一律 msw。
