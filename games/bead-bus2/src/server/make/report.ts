@@ -4,7 +4,7 @@
 // 没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, type LevelFacts, l2StepError, specKeyTitle } from "../../shared/index.ts";
-import { DIFFICULTY_MODELS } from "../registries.ts";
+import { DIFFICULTY_RULERS } from "../registries.ts";
 import type { Admission } from "./admit.ts";
 import type { EffectiveConfig } from "./config.ts";
 import {
@@ -549,7 +549,7 @@ function configTable(record: MakeRecord) {
       {
         category: "组件",
         label: "难度模型",
-        value: `${DIFFICULTY_MODELS.ref(m.name, m.version)} · ${m.title}（前瞻 ${m.player.depth} 步，选择温度 ${m.player.temperature}，空车位权重 ${m.player.free_dock_weight}）`,
+        value: `${DIFFICULTY_RULERS.ref(m.name, m.version)} · ${m.title}（前瞻 ${m.player.depth} 步，选择温度 ${m.player.temperature}，空车位权重 ${m.player.free_dock_weight}）`,
       },
       {
         category: "组件",

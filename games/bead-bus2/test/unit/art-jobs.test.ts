@@ -13,9 +13,9 @@ import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
-  DEFAULT_PROMPT_STRATEGIES,
-  PROCESS_PLANS,
-  PROMPT_STRATEGIES,
+  DEFAULT_PROMPT_CRAFTS,
+  PROCESS_CRAFTS,
+  PROMPT_CRAFTS,
   PROMPT_VERSION,
   readArtworkPng,
   textureOf,
@@ -55,8 +55,8 @@ const STEPS = [
 ];
 /** 只跑「无固定步骤」：这些用例测 Job 的接线与报告，加工另测。 */
 /** 留空默认列表的第一种画法（不写死策略名：默认顺序按批次评估调整）。 */
-const SUBJECT_FIRST = PROMPT_STRATEGIES.get(DEFAULT_PROMPT_STRATEGIES.SUBJECT[0]);
-const BASE_ONLY = { plans: ["base"], loop_steps: 0 };
+const SUBJECT_FIRST = PROMPT_CRAFTS.get(DEFAULT_PROMPT_CRAFTS.SUBJECT[0]);
+const BASE_ONLY = { crafts: ["base"], loop_steps: 0 };
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
   "picture_model",
@@ -150,7 +150,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ...SNOWMAN,
       prompt_version: PROMPT_VERSION,
       image_model: "fake-flat",
-      process_plan: "base",
+      process_craft: "base",
       process_changed: 0,
     });
     expect(Object.keys(item?.attributes ?? {}).sort()).toEqual(
@@ -170,11 +170,12 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         "fidelity",
         "subject_en",
         "prompt_version",
-        "prompt_strategy",
-        "prompt_strategy_version",
+        "prompt_craft",
+        "prompt_craft_version",
         "vocab_version",
         "image_model",
-        "process_plan",
+        "process_craft",
+        "process_craft_version",
         "process_steps",
         "process_changed",
       ].sort(),
@@ -200,7 +201,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
       entries: [
-        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：${SUBJECT_FIRST.title}（prompt_strategy/${SUBJECT_FIRST.key}@${SUBJECT_FIRST.version}）；写画面模型：—；生图模型：fake-flat`,
+        `提示词：第 ${PROMPT_VERSION} 版；画风工艺：${SUBJECT_FIRST.title}（prompt_craft/${SUBJECT_FIRST.key}@${SUBJECT_FIRST.version}）；写画面模型：—；生图模型：fake-flat`,
       ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
@@ -301,7 +302,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
 
   test("candidates = 3 buys three images, each an optional child; the best admitted is kept", async () => {
     // 留空只登记了两种画法，三张要给第三种不同的画法——没有就受理时拒绝（同一画法买两张只是赌随机性，R65）。
-    await expect(run({}, [evidence("ev-1", strawberry())], "s17x18", 3)).rejects.toThrow(/提示词策略/);
+    await expect(run({}, [evidence("ev-1", strawberry())], "s17x18", 3)).rejects.toThrow(/画风工艺/);
     const three = await runOrchestrated(
       artGenerate,
       {
@@ -325,7 +326,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(new Set(three.submitted.map((c) => (c.params as { prompt: string }).prompt)).size).toBe(3);
     // 第 2 张原图（扇形，唯一准入的）用默认列表的第 2 种画法。
-    expect(three.output.items[0]?.attributes).toMatchObject({ prompt_strategy: DEFAULT_PROMPT_STRATEGIES.SCENE[1] });
+    expect(three.output.items[0]?.attributes).toMatchObject({ prompt_craft: DEFAULT_PROMPT_CRAFTS.SCENE[1] });
   });
 
   test("no image bought: BEAD_BUS2_NO_CANDIDATE (retryable), or IMAGE_PURCHASE_HALTED when spending is unknown", async () => {
@@ -381,10 +382,10 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ).rejects.toThrow(/"model"/);
   });
 
-  test("all plans by default: every image × plan × variant is a candidate, all picked together (R64)", async () => {
+  test("all crafts by default: every image × craft × variant is a candidate, all picked together (R64)", async () => {
     const { output } = await runOrchestrated(
       artGenerate,
-      // 默认方案与变体数；回环关掉（回环另测，38×52 回环太慢）。
+      // 默认工艺与变体数；回环关掉（回环另测，38×52 回环太慢）。
       {
         size: "s38x52",
         candidates: 1,
@@ -397,12 +398,12 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       { evidence: [evidence("ev-1", sixSectors())], children: { candidate_1: succeeded("1") } },
     );
     const item = output.items[0];
-    expect(PROCESS_PLANS.keys).toContain(item?.attributes.process_plan);
+    expect(PROCESS_CRAFTS.keys).toContain(item?.attributes.process_craft);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     const section = sectionOf(reportOf(item?.report?.bytes), "⑦ 加工");
-    // 链路数 = 确定的方案各 1 条 + 有随机性的方案各「变体数」条；回环关闭时每条链路交出 1 个（默认值可调，不写死）。
+    // 链路数 = 确定的工艺各 1 条 + 有随机性的工艺各「变体数」条；回环关闭时每条链路交出 1 个（默认值可调，不写死）。
     const match =
-      /^1 张原图 × \d+ 条方案(?:（\d+ 条各 \d+ 个变体）)? → (\d+) 条链路；回环关闭；交出 (\d+) 个候选（去重后 \d+ 个），按「[^」]+」（final_pick\/\w+@\d+）挑；种子 3$/.exec(
+      /^1 张原图 × \d+ 个工艺(?:（\d+ 个各 \d+ 个变体）)? → (\d+) 条链路；回环关闭；交出 (\d+) 个候选（去重后 \d+ 个），按「[^」]+」（final_pick\/\w+@\d+）挑；种子 3$/.exec(
         section.summary ?? "",
       );
     expect(match?.[1]).toBe(match?.[2]);
@@ -444,7 +445,7 @@ describe("art_select: pick again from bought evidence", () => {
         evidence: ["ev-1"],
         size: "s24x28",
         seed: 7,
-        process: { plans: ["base", "lines"], loop_steps: 2, loop_keep: keep },
+        process: { crafts: ["base", "lines"], loop_steps: 2, loop_keep: keep },
       },
       { evidence: [evidence("ev-1", sixSectors())] },
     );
@@ -490,8 +491,8 @@ describe("art_select: pick again from bought evidence", () => {
       prompt_version: _v,
       image_model: _i,
       vocab_version: _w,
-      prompt_strategy: _p,
-      prompt_strategy_version: _pv,
+      prompt_craft: _p,
+      prompt_craft_version: _pv,
       ...measured
     } = generated.output.items[0]?.attributes ?? {};
     expect(selected.items[0]?.attributes).toEqual(measured);
@@ -517,7 +518,7 @@ describe("art_select: pick again from bought evidence", () => {
       code: "EVIDENCE_EXPIRED",
     });
   });
-  test("reusing bought images keeps their prompt strategies for attribution; one per evidence", async () => {
+  test("reusing bought images keeps their prompt crafts for attribution; one per evidence", async () => {
     const out = await runLeaf(
       artSelect,
       {
@@ -525,16 +526,16 @@ describe("art_select: pick again from bought evidence", () => {
         evidence: ["ev-1"],
         size: "s38x52",
         process: BASE_ONLY,
-        prompt_strategies: [DEFAULT_PROMPT_STRATEGIES.SCENE[0]],
+        prompt_crafts: [DEFAULT_PROMPT_CRAFTS.SCENE[0]],
       },
       { evidence: [evidence("ev-1", sixSectors())] },
     );
-    const key = DEFAULT_PROMPT_STRATEGIES.SCENE[0];
+    const key = DEFAULT_PROMPT_CRAFTS.SCENE[0];
     expect(out.items[0]?.attributes).toMatchObject({
-      prompt_strategy: key,
-      prompt_strategy_version: PROMPT_STRATEGIES.get(key).version,
+      prompt_craft: key,
+      prompt_craft_version: PROMPT_CRAFTS.get(key).version,
     });
-    const params = { title: "扇形", evidence: ["ev-1", "ev-2"], size: "s38x52", prompt_strategies: [key] };
+    const params = { title: "扇形", evidence: ["ev-1", "ev-2"], size: "s38x52", prompt_crafts: [key] };
     expect(ArtSelectParams.safeParse(params).success).toBe(false);
   });
 });

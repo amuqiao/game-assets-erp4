@@ -8,13 +8,14 @@ import {
   type Interval,
   OP_MIX,
   type OperationKey,
+  quickPlan,
   type ResolvedMechanisms,
   type ResolvedSpec,
   SKELETON_LIMITS,
   SKELETON_VERSION,
 } from "../../shared/index.ts";
 import type { MakeConfigParams } from "../job-schemas.ts";
-import { DIFFICULTY_MODELS } from "../registries.ts";
+import { DIFFICULTY_RULERS } from "../registries.ts";
 
 export interface EffectiveConfig {
   readonly skeleton: {
@@ -54,8 +55,8 @@ type ConfigParams = z.output<typeof MakeConfigParams>;
 
 /** 规格（已按尺寸解析）+ 出关配置 → 生效配置。 */
 export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | undefined): EffectiveConfig {
-  const model = DIFFICULTY_MODELS.get(spec.difficulty.model);
-  const plan = model.quickPlan(spec.size);
+  const model = DIFFICULTY_RULERS.get(spec.difficulty.model);
+  const plan = quickPlan(model.meta, spec.size);
   const given: string[] = [];
   const value = (path: string, own: number | undefined, fallback: number): number => {
     if (own !== undefined) given.push(path);
@@ -68,7 +69,7 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
   const games = {
     quick: value("games.quick", params?.games?.quick, plan.quick),
     extra: value("games.extra", params?.games?.extra, plan.extra),
-    precise: model.games.precise,
+    precise: model.meta.games.precise,
     sequential: plan.sequential,
   };
   return {
@@ -82,11 +83,11 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
       name: model.key,
       version: model.version,
       title: model.title,
-      player: model.player,
+      player: model.meta.player,
       tier: spec.difficulty.tier,
       interval: spec.difficulty.interval,
-      tolerance: model.tolerance,
-      scale: model.scale,
+      tolerance: model.meta.tolerance,
+      scale: model.meta.scale,
       games,
     },
     constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms: spec.mechanisms },

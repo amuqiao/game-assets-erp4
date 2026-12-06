@@ -1,5 +1,5 @@
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type Step, type StepInput } from "./step.ts";
 
 export const GROUND = {
   /** 被换成地面的块占全部珠子的下限（不含）。 */
@@ -15,13 +15,13 @@ export const GROUND = {
   target: 14,
 } as const;
 
-export const groundBand: ProcessStrategy = {
+export const groundBand: Step = {
   key: "ground_band",
   version: 2,
   title: "地面",
   variable: false,
   focusable: true,
-  apply({ grid, size, focus }: ProcessInput) {
+  apply({ grid, size, focus }: StepInput) {
     if (focus !== undefined && focus.band !== 0) return { grid, changed: 0, note: "落点不在贴底的一段" };
     const { width, height } = grid;
     const regions = labelRegions(grid);

@@ -1,4 +1,4 @@
-// 策略「明暗」（R65）：像素画的赛璐璐两级明暗——固定光向（左上来光），把大块背光的一圈换成同色系较暗的近色。整张
+// 工序「明暗」（R65）：像素画的赛璐璐两级明暗——固定光向（左上来光），把大块背光的一圈换成同色系较暗的近色。整张
 // 插画切格后，主体部件与背景常是大片平涂（最大块占比高、每行颜色少）；沿轮廓画出阴影，既打散大块、增加每行颜色，
 // 又像有意画的阴影，不像随机换色。做法同像素画教程的「偏移轮廓」：
 // - 只动大块：占全部珠子 > 6%，且「厚」（块内四邻都同块的格 ≥ 块的 40%）——细长的深色多半是描边，小块是眼睛、
@@ -13,7 +13,7 @@
 // - 回环给了落点（R65）时只处理落在落点里的块，背光面只取落点里的格。
 import type { Grid } from "../image.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type Step, type StepInput } from "./step.ts";
 
 export const SHADE = {
   /** 被分明暗的块占全部珠子的下限（不含）。 */
@@ -39,13 +39,13 @@ export const SHADE = {
 
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
-export const shadeRegions: ProcessStrategy = {
+export const shadeRegions: Step = {
   key: "shade_regions",
   version: 3,
   title: "明暗",
   variable: false,
   focusable: true,
-  apply({ grid, size, focus }: ProcessInput) {
+  apply({ grid, size, focus }: StepInput) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);

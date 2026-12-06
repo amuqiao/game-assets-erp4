@@ -14,6 +14,7 @@
 - 请求路径：路由（解析、开事务）→ 用例 → 仓储 / 合同（[ADR-0041](../adr/0041-fullstack-layers-and-contracts.md)）；事务只在入口开（[ADR-0016](../adr/0016-data-and-transactions.md)）。
 - 接口形状、命名、分页、`validate_only`、ETag 与偏差：[ADR-0006](../adr/0006-api-guidelines.md)、[ADR-0007](../adr/0007-list-query-count.md)、[ADR-0009](../adr/0009-concurrency-idempotency-batch.md)；错误码与 problem+json：[ADR-0008](../adr/0008-errors-and-validation.md)。
 - zod 约定（`z.preprocess` 而非 `z.coerce`、自定义方法路径写法）：ADR-0004「M1 验证结论」。
+- 游戏登记表：表名 `<名>_CRAFTS` / `<名>_RULERS`，`kind` 写在合同里、以 `_craft` / `_ruler` 结尾（造表时检查），项用合同的 `define` 定义、本身就是带校验的函数；工序写普通函数、不登记（[ADR-0027 §9](../adr/0027-game-sdk.md)）。
 - 日志：pino 结构化字段，不记令牌与完整请求体（[ADR-0022](../adr/0022-config-logging-observability.md)）。
 
 ## 工作台（`apps/web`）

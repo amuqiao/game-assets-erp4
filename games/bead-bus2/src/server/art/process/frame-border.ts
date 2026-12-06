@@ -1,5 +1,5 @@
 import { isBackground, keyDistance, labelRegions, lightness, neighbours, paint, usedColors } from "./regions.ts";
-import type { ProcessContext, ProcessInput, ProcessStrategy } from "./strategy.ts";
+import type { Step, StepContext, StepInput } from "./step.ts";
 
 export const FRAME = {
   /** 背景块至少几车（× Smax）的珠数。 */
@@ -10,13 +10,13 @@ export const FRAME = {
   apart: 15,
 } as const;
 
-export const frameBorder: ProcessStrategy = {
+export const frameBorder: Step = {
   key: "frame_border",
   version: 1,
   title: "边框",
   variable: true,
   focusable: false,
-  apply({ grid, size }: ProcessInput, { rng }: ProcessContext) {
+  apply({ grid, size }: StepInput, { rng }: StepContext) {
     const { width, height } = grid;
     const regions = labelRegions(grid);
     const backs = regions.blocks

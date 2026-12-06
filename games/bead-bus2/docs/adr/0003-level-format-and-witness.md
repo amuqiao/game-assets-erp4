@@ -88,7 +88,7 @@
 | 机制 ★ | `mech_freeze`、`mech_pair`、`mech_mystery`、`mech_tunnel` | INTEGER | 各机制数量（双车按对计） |
 | | `mech_kinds`、`mech_total` | INTEGER | 机制种类数与总数（双车按对计；机制密度的名额与它同口径） |
 | | `mechanisms` | ENUM 列表 | 出现的机制（教学档与分配用） |
-| 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_MODELS` 生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
+| 难度 | `difficulty_model` | ENUM（值由登记表 `DIFFICULTY_RULERS`（难度尺子）生成，首版 `l2`） | 量 `win_rate` 的尺子；模型名就是尺子身份（[B2-0008](0008-metrics-and-specs.md) §7.3），胜率只在同一模型内比较 |
 | | `difficulty_model_version` | INTEGER | 产出时该模型的版本号（难度区间或实现修订）；改写区间后旧件不重判 |
 | | `win_rate` | DECIMAL（0–1，三位小数，可选） | 难度模型的精测胜率（`l2`：L2 普通玩家 512 局，四舍五入到 0.001）；规格目标、定档的依据（[B2-0008](0008-metrics-and-specs.md) §7） |
 | | `win_games` | INTEGER（可选，与 `win_rate` 同在） | `win_rate` 的局数（精度：SE = √(p(1−p) ÷ 局数)） |

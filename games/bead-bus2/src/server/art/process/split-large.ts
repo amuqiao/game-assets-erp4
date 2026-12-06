@@ -1,5 +1,5 @@
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type Step, type StepContext, type StepInput } from "./step.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */
@@ -24,13 +24,13 @@ export const SPLIT = {
 
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
-export const splitLarge: ProcessStrategy = {
+export const splitLarge: Step = {
   key: "split_large",
   version: 4,
   title: "拆块",
   variable: true,
   focusable: true,
-  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
+  apply({ grid, size, focus }: StepInput, { rng }: StepContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);

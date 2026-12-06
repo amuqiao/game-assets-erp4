@@ -15,7 +15,7 @@ import {
   levelsMake,
 } from "../../module.ts";
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   CYCLE_ROWS,
   high32,
@@ -100,12 +100,13 @@ describe("products", () => {
       "pairing",
       "pairing_kind",
       "prompt_version",
-      "prompt_strategy",
-      "prompt_strategy_version",
+      "prompt_craft",
+      "prompt_craft_version",
       "vocab_version",
       "text_model",
       "image_model",
-      "process_plan",
+      "process_craft",
+      "process_craft_version",
       "process_steps",
       "process_changed",
       "colors",
@@ -263,7 +264,7 @@ describe("products", () => {
     ]);
     // ENUM values come from the registries (B2-0003 §4).
     expect(attr("difficulty_model")).toMatchObject({ type: "ENUM", required: true });
-    expect(attr("difficulty_model")?.enum_values?.map((v) => v.value)).toEqual([...DIFFICULTY_MODELS.keys]);
+    expect(attr("difficulty_model")?.enum_values?.map((v) => v.value)).toEqual([...DIFFICULTY_RULERS.keys]);
     expect(attr("difficulty_model_version")).toMatchObject({ type: "INTEGER", required: true });
     expect(attr("mechanisms")).toMatchObject({ type: "LIST", item_type: "ENUM", constraints: { max_items: 4 } });
     expect(["teach_ok", "readings_exact", "spec_hit"].map((n) => attr(n)?.type)).toEqual([
@@ -378,7 +379,7 @@ describe("jobs", () => {
     );
     const difficulty = custom.difficulty?.properties as Record<string, Record<string, unknown>>;
     expect(difficulty.model?.oneOf).toEqual([
-      expect.objectContaining({ const: "l2", title: DIFFICULTY_MODELS.get("l2").title }),
+      expect.objectContaining({ const: "l2", title: DIFFICULTY_RULERS.get("l2").title }),
     ]);
     const customSpec = { key: "mine", title: "自定义", difficulty: { model: "l2", tier: "regular" } };
     expect(levelMake.params.parse({ artwork: "a", spec: customSpec }).spec).toMatchObject({
@@ -446,13 +447,13 @@ describe("jobs", () => {
       "brief",
       "transparent",
       "candidates",
-      "prompt_strategies",
+      "prompt_crafts",
       "process",
       "readability",
     ]);
     expect(artGenerate.params.safeParse({ size: "s17x18", candidates: 1 }).success).toBe(true);
     expect(artGenerate.params.safeParse({ size: "s17x18", candidates: 5 }).success).toBe(false);
-    expect(artGenerate.params.safeParse({ size: "s17x18", prompt_strategy: "llm_art_director" }).success).toBe(false);
+    expect(artGenerate.params.safeParse({ size: "s17x18", prompt_craft: "llm_art_director" }).success).toBe(false);
     expect(artSelect).toMatchObject({ product: "artwork", errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"] });
     expect(artSelect).not.toHaveProperty("inputs");
     const evidence = (n: number) => Array.from({ length: n }, (_, i) => `e${i}`);
@@ -497,7 +498,7 @@ describe("random streams", () => {
 
 describe("tiers, grades and curve (B2-0011)", () => {
   test("the default ladder: teach, challenge, casual, intro, by attribute conditions (§1)", () => {
-    expect(tierLadder(DIFFICULTY_MODELS.entries).map((t) => [t.id, t.title])).toEqual([
+    expect(tierLadder(DIFFICULTY_RULERS.entries).map((t) => [t.id, t.title])).toEqual([
       ["teach", "教学"],
       ["challenge", "挑战"],
       ["casual", "休闲"],
@@ -507,7 +508,7 @@ describe("tiers, grades and curve (B2-0011)", () => {
     const below = (x: number) => Math.round((x - WIN_RATE_PRECISION) * 1000) / 1000;
     // One group set per registered model, each group carrying `difficulty_model = m` (B2-0011 §1).
     const expected = (id: string) =>
-      DIFFICULTY_MODELS.entries.flatMap((model): unknown[][] => {
+      DIFFICULTY_RULERS.entries.flatMap((model): unknown[][] => {
         const { challenge, casual } = tierThresholds(model);
         const m = { attribute: "difficulty_model", op: "EQ", value: model.key };
         const groups: Record<string, unknown[][]> = {
@@ -534,12 +535,12 @@ describe("tiers, grades and curve (B2-0011)", () => {
     for (const grade of LEVEL_GRADES)
       for (const group of grade.groups) expect(group.filter((c) => c.attribute === "difficulty_model")).toHaveLength(1);
     // The l2 thresholds sit in the gaps between its tier intervals: hard < challenge | regular | casual < easy.
-    const l2 = DIFFICULTY_MODELS.get("l2");
+    const l2 = DIFFICULTY_RULERS.get("l2");
     const { challenge, casual } = tierThresholds(l2);
-    expect(challenge).toBeGreaterThan(l2.tiers.hard?.[1] ?? Number.NaN);
-    expect(challenge).toBeLessThan(l2.tiers.regular?.[0] ?? Number.NaN);
-    expect(casual).toBeGreaterThan(l2.tiers.regular?.[1] ?? Number.NaN);
-    expect(casual).toBeLessThan(l2.tiers.easy?.[0] ?? Number.NaN);
+    expect(challenge).toBeGreaterThan(l2.meta.tiers.hard?.[1] ?? Number.NaN);
+    expect(challenge).toBeLessThan(l2.meta.tiers.regular?.[0] ?? Number.NaN);
+    expect(casual).toBeGreaterThan(l2.meta.tiers.regular?.[1] ?? Number.NaN);
+    expect(casual).toBeLessThan(l2.meta.tiers.easy?.[0] ?? Number.NaN);
     // Left-closed, right-open on three-decimal values (the platform RANGE is closed): without a teaching level, every
     // stored l2 win rate falls in exactly one of challenge, casual and intro.
     const inRange = (c: { value: unknown }, v: number) => {

@@ -12,7 +12,6 @@ import {
   assessImage,
   CUT_SHIFTS,
   chooseCandidate,
-  DEFAULT_LOOP_STRATEGIES,
   deltaE2000,
   type Grid,
   LOOP_MIN_DELTA,
@@ -48,8 +47,8 @@ const S38 = artSizeByKey("s38x52");
 /** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
 const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
 /** 只跑「无固定步骤」：这里测切格与合并，加工在 art-process 里测。 */
-const LOOP = { loop_strategies: DEFAULT_LOOP_STRATEGIES, loop_candidates: 4, loop_keep: 1 } as const;
-const BASE: ProcessSettings = { plans: ["base"], variants: 1, loop_steps: 0, ...LOOP, seed: 0, image: 0 };
+const LOOP = { loop_candidates: 4, loop_keep: 1 } as const;
+const BASE: ProcessSettings = { crafts: ["base"], variants: 1, loop_steps: 0, ...LOOP, seed: 0, image: 0 };
 const assess = (bytes: Uint8Array, size: Parameters<typeof assessImage>[1]) => assessImage(bytes, size, BASE);
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
@@ -352,7 +351,7 @@ describe("rejections, pick and determinism", () => {
   test("the loop is a beam: each chain hands over at most loop_keep candidates ranked by the chain pick; each kept step lowers the loss by at least the minimum (R65)", () => {
     const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
     const settings = (loop_steps: number, loop_keep: number): ProcessSettings => ({
-      plans: ["base", "lines", "split"],
+      crafts: ["base", "lines", "split"],
       variants: 1,
       loop_steps,
       ...LOOP,
@@ -373,7 +372,7 @@ describe("rejections, pick and determinism", () => {
     expect(on.chains).toHaveLength(off.chains.length);
     expect(on.processed.some((c) => c.steps.some((s) => s.source === "LOOP"))).toBe(true);
     for (const chain of on.chains) {
-      const handed = on.processed.filter((c) => c.plan === chain.plan && c.variant === chain.variant);
+      const handed = on.processed.filter((c) => c.craft === chain.craft && c.variant === chain.variant);
       expect(handed.length).toBeGreaterThanOrEqual(1);
       expect(handed.length).toBeLessThanOrEqual(keep);
       expect(handed.map((c) => c.rank)).toEqual(handed.map((_, r) => r + 1));
@@ -404,19 +403,9 @@ describe("rejections, pick and determinism", () => {
 
   test("the final pick only chooses among the handed-over candidates that are admitted", () => {
     const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
-    const a = assessImage(bytes, S24, { ...BASE, plans: ["base", "lines"], loop_steps: 1, loop_keep: 2 });
+    const a = assessImage(bytes, S24, { ...BASE, crafts: ["base", "lines"], loop_steps: 1, loop_keep: 2 });
     const chosen = chooseCandidate([a]);
     if (chosen !== null) expect(a.processed[chosen.candidate]?.problems).toEqual([]);
-  });
-
-  test("the loop only tries the strategies named in loop_strategies (B2-0005 §4.5)", () => {
-    const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
-    // 这张夹具上「明暗」与「加框」都能过护栏；只点一个时，回环只试它。
-    const named = ["frame_border"];
-    const a = assessImage(bytes, S38, { ...BASE, loop_strategies: named, loop_steps: 1, loop_keep: 2 });
-    const tried = a.chains.flatMap((chain) => chain.rounds.flatMap((round) => round.finalists.map((f) => f.key)));
-    expect(tried.length).toBeGreaterThan(0);
-    expect(new Set(tried)).toEqual(new Set(named));
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {

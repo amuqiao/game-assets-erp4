@@ -8,6 +8,7 @@ import {
   type GameDeclaration,
   itemRef,
   type PresetDeclaration,
+  registryContract,
   z,
 } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
@@ -731,55 +732,31 @@ describe("tools (ADR-0027 §8)", () => {
 });
 
 describe("registries (ADR-0027 §9)", () => {
-  const strategies = defineRegistry({
-    kind: "process_strategy",
-    title: "加工策略",
-    entries: [
-      { key: "a", version: 1, title: "甲" },
-      { key: "b", version: 1, title: "乙" },
-    ],
+  const contract = registryContract({ kind: "process_craft", input: z.int(), output: z.int(), examples: [1] });
+  const crafts = defineRegistry({
+    title: "加工工艺",
+    contract,
+    entries: [contract.define({ key: "a", version: 1, title: "甲" }, (n) => n)],
   });
-  const plans = (steps: readonly string[], refKind = "process_strategy") =>
-    defineRegistry({
-      kind: "process_plan",
-      title: "加工方案",
-      meta: z.object({ steps: z.array(z.string()) }),
-      refs: { steps: refKind },
-      entries: [{ key: "base", version: 1, title: "基础", steps }],
-    });
+  const rulerContract = registryContract({ kind: "size_ruler", input: z.int(), output: z.int(), examples: [1] });
+  const rulers = defineRegistry({
+    title: "尺寸尺子",
+    contract: rulerContract,
+    entries: [rulerContract.define({ key: "s", version: 1, title: "尺寸" }, (n) => n)],
+  });
   const withRegistries = (...registries: unknown[]): GameDeclaration =>
     ({ ...validGame(), registries }) as GameDeclaration;
 
-  test("factory-made tables whose references resolve pass", () => {
-    expect(() => collect(input([withRegistries(strategies, plans(["a", "b"]))]))).not.toThrow();
+  test("factory-made tables with unique kinds pass", () => {
+    expect(() => collect(input([withRegistries(crafts, rulers)]))).not.toThrow();
   });
 
-  test("a hand-made table, a repeated kind and unresolved references are reported together", () => {
+  test("a hand-made table and a repeated kind are reported together", () => {
     expect(
-      problemsOf(() =>
-        collect(
-          input([
-            withRegistries(
-              strategies,
-              strategies,
-              { kind: "fake", entries: [] },
-              plans(["a", "z"]),
-              defineRegistry({
-                kind: "other_plan",
-                title: "别的方案",
-                meta: z.object({ steps: z.array(z.string()) }),
-                refs: { steps: "missing" },
-                entries: [{ key: "x", version: 1, title: "某", steps: [] }],
-              }),
-            ),
-          ]),
-        ),
-      ),
+      problemsOf(() => collect(input([withRegistries(crafts, crafts, { kind: "fake_craft", entries: [] })]))),
     ).toEqual([
-      "game card-lab: registry #3 is not made by defineRegistry / defineStrategyRegistry",
-      'game card-lab: duplicate registry kind "process_strategy"',
-      "game card-lab registry process_plan: entry base steps: z is not registered in process_strategy",
-      "game card-lab registry other_plan: refs.steps points to unknown registry missing",
+      "game card-lab: registry #3 is not made by defineRegistry",
+      'game card-lab: duplicate registry kind "process_craft"',
     ]);
   });
 });

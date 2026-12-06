@@ -4,16 +4,14 @@
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
 import {
-  DEFAULT_LOOP_STRATEGIES,
-  DEFAULT_PROCESS_PLANS,
+  DEFAULT_PROCESS_CRAFTS,
   LOOP_CANDIDATES,
   LOOP_KEEP,
   LOOP_STEPS,
-  PROCESS_PLANS,
-  PROCESS_STRATEGIES,
+  PROCESS_CRAFTS,
   PROCESS_VARIANTS,
 } from "./art/process/index.ts";
-import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
+import { PROMPT_CRAFTS, promptCraftsProblem } from "./art/prompt/craft.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { VOCAB } from "./vocab-data.ts";
@@ -100,19 +98,19 @@ const artTitle = z
   .max(ART_TITLE_MAX)
   .meta({ title: "名称", description: "画作的中文名，如「茶壶小船」；不带序号与尺寸" });
 
-/** 生图张数（R36、R46）：1–4，默认 1；每张按加工方案出若干候选（R64），都不准入即失败。 */
+/** 生图张数（R36、R46）：1–4，默认 1；每张按加工工艺出若干候选（R64），都不准入即失败。 */
 export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 
-/** 加工（B2-0005 §4.3，R64、R65）：跑哪些方案（链路的固定段）、有随机性的方案各出几个变体、回环至多几步。 */
+/** 加工（B2-0005 §4.3，R64、R65）：跑哪些加工工艺、有随机工序的工艺各出几个变体、回环至多几步、每步入围与保留几个。 */
 export const ProcessParams = z.strictObject({
-  plans: z
-    .array(PROCESS_PLANS.choice())
+  crafts: z
+    .array(PROCESS_CRAFTS.choice())
     .min(1)
-    .default([...DEFAULT_PROCESS_PLANS])
-    .refine((plans) => new Set(plans).size === plans.length, "方案不能重复")
+    .default([...DEFAULT_PROCESS_CRAFTS])
+    .refine((crafts) => new Set(crafts).size === crafts.length, "加工工艺不能重复")
     .meta({
-      title: "方案",
-      description: `每张原图按这些方案各起一条链路（方案是链路开头的固定步骤）；默认 ${DEFAULT_PROCESS_PLANS.map((k) => PROCESS_PLANS.get(k).title).join("、")}`,
+      title: "加工工艺",
+      description: `每张原图按这些加工工艺各起一条链路；默认 ${DEFAULT_PROCESS_CRAFTS.map((k) => PROCESS_CRAFTS.get(k).title).join("、")}；新工艺先在这里点名对比，赢了再进默认`,
     }),
   variants: z
     .int()
@@ -121,7 +119,7 @@ export const ProcessParams = z.strictObject({
     .default(PROCESS_VARIANTS.default)
     .meta({
       title: "变体数",
-      description: `有随机性的方案（拆块、分块换色）按种子各出几个变体（${PROCESS_VARIANTS.min}–${PROCESS_VARIANTS.max}，默认 ${PROCESS_VARIANTS.default}）；确定的方案只出 1 个`,
+      description: `固定段里有随机工序的工艺（如补线 → 拆块）按种子各出几个变体（${PROCESS_VARIANTS.min}–${PROCESS_VARIANTS.max}，默认 ${PROCESS_VARIANTS.default}）；确定的工艺只出 1 个`,
     }),
   loop_steps: z
     .int()
@@ -130,16 +128,7 @@ export const ProcessParams = z.strictObject({
     .default(LOOP_STEPS.default)
     .meta({
       title: "回环步数",
-      description: `每条链路在方案之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；没有更好的即停，命中即停`,
-    }),
-  loop_strategies: z
-    .array(PROCESS_STRATEGIES.choice())
-    .min(1)
-    .default([...DEFAULT_LOOP_STRATEGIES])
-    .refine((keys) => new Set(keys).size === keys.length, "回环策略不能重复")
-    .meta({
-      title: "回环策略",
-      description: `回环每步试这些加工策略；默认 ${DEFAULT_LOOP_STRATEGIES.map((k) => PROCESS_STRATEGIES.get(k).title).join("、")}；新策略先在这里点名对比，赢了再进默认`,
+      description: `每条链路在固定段之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；没有更好的即停，命中即停`,
     }),
   loop_candidates: z
     .int()
@@ -164,7 +153,7 @@ export const ProcessParams = z.strictObject({
 const processParam = ProcessParams.prefault({}).meta({
   title: "加工",
   description:
-    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环（每步入围、保留若干个）；全部链路交出的候选一起挑一个；留空取默认",
+    "切格合并后的加工：每条链路 = 原图 × 加工工艺 × 变体，固定段之后按画面读数回环（每步入围、保留若干个）；全部链路交出的候选一起挑一个；留空取默认",
   "x-parameter-role": "TUNING",
 });
 
@@ -218,10 +207,10 @@ export const ArtGenerateParams = z
     candidates: z.int().min(ART_CANDIDATES.min).max(ART_CANDIDATES.max).default(ART_CANDIDATES.default).meta({
       title: "生图张数",
       description:
-        "买几张原图（1–4，默认 1）：第 i 张用第 i 个提示词策略；每张按加工方案出若干候选，全部候选一起按画面规格挑；都不准入即失败",
+        "买几张原图（1–4，默认 1）：第 i 张用第 i 个画风工艺；每张按加工工艺出若干候选，全部候选一起按画面规格挑；都不准入即失败",
     }),
-    prompt_strategies: z.array(PROMPT_STRATEGIES.choice()).min(1).optional().meta({
-      title: "提示词策略",
+    prompt_crafts: z.array(PROMPT_CRAFTS.choice()).min(1).optional().meta({
+      title: "画风工艺",
       description:
         "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满依次取分块背景 + 两级明暗、分块背景、两级明暗，留空依次取两级明暗、粗线平涂",
       "x-parameter-role": "TUNING",
@@ -255,8 +244,8 @@ export const ArtGenerateParams = z
   )
   .superRefine((p, ctx) => {
     const { composition } = withTransparent(artSizeByKey(p.size), p.transparent);
-    const problem = promptStrategiesProblem(composition, p.candidates, p.prompt_strategies);
-    if (problem !== null) ctx.addIssue({ code: "custom", message: problem, path: ["prompt_strategies"] });
+    const problem = promptCraftsProblem(composition, p.candidates, p.prompt_crafts);
+    if (problem !== null) ctx.addIssue({ code: "custom", message: problem, path: ["prompt_crafts"] });
   })
   .refine(
     (p) => {
@@ -275,10 +264,10 @@ export const ArtSelectParams = z
       .min(1)
       .max(ART_CANDIDATES.max)
       .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
-    prompt_strategies: z.array(PROMPT_STRATEGIES.choice()).optional().meta({
-      title: "提示词策略",
+    prompt_crafts: z.array(PROMPT_CRAFTS.choice()).optional().meta({
+      title: "画风工艺",
       description:
-        "复用已买原图时照抄当初每张原图的提示词策略（第 i 个对应第 i 张证据，个数与证据相同），画作属性与报告照样按策略归因、供提示词调优汇总；版本按当前登记的记。不填即不归因",
+        "复用已买原图时照抄当初每张原图的画风工艺（第 i 个对应第 i 张证据，个数与证据相同），画作属性与报告照样按工艺归因、供提示词调优汇总；版本按当前登记的记。不填即不归因",
     }),
     size: sizeParam,
     transparent: transparentParam,
@@ -288,9 +277,9 @@ export const ArtSelectParams = z
     }),
     process: processParam,
   })
-  .refine((p) => p.prompt_strategies === undefined || p.prompt_strategies.length === p.evidence.length, {
-    message: "提示词策略的个数须与候选图证据相同",
-    path: ["prompt_strategies"],
+  .refine((p) => p.prompt_crafts === undefined || p.prompt_crafts.length === p.evidence.length, {
+    message: "画风工艺的个数须与候选图证据相同",
+    path: ["prompt_crafts"],
   });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------

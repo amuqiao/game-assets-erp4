@@ -29,15 +29,15 @@ import {
   WAVE_SIZE,
   waveMeasures,
 } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   DEFAULT_PATIENCE,
   drawN,
   drawTarget,
-  l2,
   MECHANISM_DENSITY,
   OP_MIX,
   PALETTE,
+  quickPlan,
   resolveSpec,
   SKELETON_VERSION,
   type SpecInput,
@@ -45,6 +45,8 @@ import {
   specPreset,
 } from "../../src/shared/index.ts";
 import { artworkInput, contentOf, reportOf, rewriting, runMake } from "./support/make.ts";
+
+const l2 = DIFFICULTY_RULERS.get("l2");
 
 const cat = artworkInput("s17x18", "猫");
 const easy = specPreset("easy");
@@ -155,7 +157,7 @@ describe("admission (step ①)", () => {
     expect(Object.keys(a.artwork.palette)).toHaveLength(2);
     expect(a.fleet.every((car) => car.seats <= 15)).toBe(true);
     expect(a.fleet.reduce((sum, car) => sum + car.seats, 0)).toBe(Number(cat.attributes.beads));
-    const resolved = resolveSpec(withColors(easy, [2, 2]), "s17x18", DIFFICULTY_MODELS);
+    const resolved = resolveSpec(withColors(easy, [2, 2]), "s17x18", l2);
     expect(a.target).toBe(drawTarget(resolved.difficulty, 7n));
     expect(a.resolved).toEqual(resolved);
     // The L2 target has no prior criterion: admission never judges unreachability (ceiling_dock is for the report).
@@ -165,28 +167,26 @@ describe("admission (step ①)", () => {
     const free = admitLevel(cat.content, easy, 7n);
     if (!free.ok) throw new Error(free.detail);
     expect([free.admission.nRange, free.admission.n, free.admission.merges]).toEqual([[3, 3], 3, []]);
-    expect(drawN(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS), 3, 7n)).toEqual({ ok: true, n: 3, range: [3, 3] });
+    expect(drawN(resolveSpec(easy, "s17x18", l2), 3, 7n)).toEqual({ ok: true, n: 3, range: [3, 3] });
     expect(admitLevel(cat.content, easy, 7n)).toEqual(free);
   });
 
   test("the spec digest is over the effective spec: resolved per size, with the model's version, interval and ε", () => {
-    const resolved = resolveSpec(easy, "s24x28", DIFFICULTY_MODELS);
+    const resolved = resolveSpec(easy, "s24x28", l2);
     const effective = effectiveSpecOf(resolved);
     expect(effective.difficulty).toEqual({
       model: l2.key,
       version: l2.version,
       tier: "easy",
-      interval: l2.tiers.easy,
-      tolerance: l2.tolerance,
+      interval: l2.meta.tiers.easy,
+      tolerance: l2.meta.tolerance,
     });
     expect(specDigestOf(resolved)).toBe(
       createHash("sha256").update(canonicalJson(effective)).digest("hex").slice(0, 16),
     );
-    expect(specDigestOf(resolved)).not.toBe(
-      specDigestOf(resolveSpec(specPreset("regular"), "s24x28", DIFFICULTY_MODELS)),
-    );
+    expect(specDigestOf(resolved)).not.toBe(specDigestOf(resolveSpec(specPreset("regular"), "s24x28", l2)));
     // The 17×18 intro override changes the effective spec, and with it the digest.
-    expect(specDigestOf(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS))).not.toBe(specDigestOf(resolved));
+    expect(specDigestOf(resolveSpec(easy, "s17x18", l2))).not.toBe(specDigestOf(resolved));
     // A model revision with another interval changes the digest even though the spec text is the same.
     const revised = { ...resolved, difficulty: { ...resolved.difficulty, version: 2, interval: [0.8, 0.9] as const } };
     expect(specDigestOf(revised)).not.toBe(specDigestOf(resolved));
@@ -211,7 +211,7 @@ describe("unreachable (R19)", () => {
 });
 
 describe("ranking and measuring (pure)", () => {
-  const spec = resolveSpec(easy, "s17x18", DIFFICULTY_MODELS);
+  const spec = resolveSpec(easy, "s17x18", l2);
   const target = 0.95;
   const built = (index: number, loss: number, extra: Partial<Extract<BuildRecord, { status: "BUILT" }>> = {}) =>
     ({
@@ -401,9 +401,9 @@ describe("orchestration", () => {
         spec: easy,
         candidate_seed: STREAMS.candidate(7n, i).toString(),
       });
-      const plan = l2.quickPlan("s17x18");
+      const plan = quickPlan(l2.meta, "s17x18");
       expect(c.params).toMatchObject({
-        target: drawTarget(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS).difficulty, 7n),
+        target: drawTarget(resolveSpec(easy, "s17x18", l2).difficulty, 7n),
         model: { name: l2.key, version: l2.version, quick: plan.quick, extra: plan.extra },
         config: {
           // 根参数的小上限冻结后原样交给子 Job（默认值由下面 resolveMakeConfig 的用例断言）。
@@ -435,7 +435,7 @@ describe("orchestration", () => {
     expect(attributes).toMatchObject({
       title: "猫 · 轻松",
       spec_key: "easy",
-      spec_digest: specDigestOf(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS)),
+      spec_digest: specDigestOf(resolveSpec(easy, "s17x18", l2)),
       difficulty_model: l2.key,
       difficulty_model_version: l2.version,
       seed: 7,
@@ -462,7 +462,7 @@ describe("orchestration", () => {
       expect(attributes).not.toHaveProperty(retired);
     const generation = sectionOf(run.output, "生效配置");
     const point = generation[0]?.rows.find((row: { label: string }) => row.label === "本次搜索目标点");
-    const expectedPoint = drawTarget(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS).difficulty, 7n);
+    const expectedPoint = drawTarget(resolveSpec(easy, "s17x18", l2).difficulty, 7n);
     expect(point?.value).toBe(`${Math.round(expectedPoint * 100)}%`);
     expect(attributes.steps).toBe(attributes.cars);
     expect(typeof attributes.win_rate).toBe("number");
@@ -663,7 +663,7 @@ describe("mechanism overlay (R51)", () => {
     expect(mechCount).toBeLessThanOrEqual(Math.round(MECHANISM_DENSITY.heavy[1] * cars));
     expect(rowOf(run.output, "机制密度")?.value).toBe("重机制");
     // The spec digest is over the effective spec: it differs from the plain one, the key stays.
-    expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28", DIFFICULTY_MODELS)));
+    expect(attributes.spec_digest).not.toBe(specDigestOf(resolveSpec(regular, "s24x28", l2)));
   });
 
   // 每档一个用例：三档串行出关在全量负载下会超过单用例时限。
@@ -775,8 +775,8 @@ describe("make config (B2-0010 §4)", () => {
   });
 
   test("the effective config is frozen at admission: defaults from the model, overrides marked as given", () => {
-    const spec = resolveSpec(specPreset("regular"), "s38x52", DIFFICULTY_MODELS);
-    const plan = l2.quickPlan("s38x52");
+    const spec = resolveSpec(specPreset("regular"), "s38x52", l2);
+    const plan = quickPlan(l2.meta, "s38x52");
     const defaults = resolveMakeConfig(spec, undefined);
     expect(defaults).toMatchObject({
       skeleton: { version: SKELETON_VERSION, mix: OP_MIX },
@@ -784,10 +784,10 @@ describe("make config (B2-0010 §4)", () => {
         name: l2.key,
         version: l2.version,
         tier: "regular",
-        interval: l2.tiers.regular,
-        tolerance: l2.tolerance,
-        scale: l2.scale,
-        games: { quick: plan.quick, extra: plan.extra, precise: l2.games.precise, sequential: plan.sequential },
+        interval: l2.meta.tiers.regular,
+        tolerance: l2.meta.tolerance,
+        scale: l2.meta.scale,
+        games: { quick: plan.quick, extra: plan.extra, precise: l2.meta.games.precise, sequential: plan.sequential },
       },
       constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms: null },
       stop: { evaluations: plan.evaluations, patience: DEFAULT_PATIENCE },

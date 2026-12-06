@@ -1,5 +1,5 @@
 // 加工的特征测试（ADR-0027 §9.4、B2-0005 §4.3）：固定「原图 → 全部链路交出的候选与回环记录」的计算输出，供加工重构逐例比对。
-// 期望摘要按「画面模型与各条链路的 key@版本」为键存：改了输出而版本没加，摘要不符即失败；加了版本而没重录期望，键不存在也失败。
+// 期望摘要按「画面模型与各个工艺的 key@版本」为键存：改了输出而版本没加，摘要不符即失败；加了版本而没重录期望，键不存在也失败。
 // 摘要 = 规范 JSON 的 sha256 前 16 位；投影只取计算输出（网格、步骤、读数、判定、回环每步），与报告措辞和字段改名无关。
 // 加工设置写成字面量、不读默认值（默认是可调参数，调了不该让摘要失效）。38×52 一张要跑几秒，所以放 integration。
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import {
   assessImage,
   canonicalJson,
   PICTURE_MODEL,
-  PROCESS_PLANS,
+  PROCESS_CRAFTS,
   type ProcessSettings,
 } from "../../src/server/index.ts";
 
@@ -19,19 +19,10 @@ const digest = (value: unknown): string => createHash("sha256").update(canonical
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/artworks/${name}`, import.meta.url)));
 
-/** 四条链路：无固定步骤、补线、补线 → 拆块、补线 → 明暗；回环试全部七个工序。 */
+/** 四个工艺：无固定步骤、补线、补线 → 拆块、补线 → 明暗；回环试哪些工序写在各工艺里（现行都试全部七个）。 */
 const CHAINS = ["base", "lines", "split", "shade"] as const;
 const settings = (seed: number): ProcessSettings => ({
-  plans: CHAINS,
-  loop_strategies: [
-    "close_lines",
-    "split_large",
-    "shade_regions",
-    "ground_band",
-    "scatter_patches",
-    "frame_border",
-    "stripe_pattern",
-  ],
+  crafts: CHAINS,
   variants: 2,
   loop_steps: 2,
   loop_candidates: 3,
@@ -40,10 +31,10 @@ const settings = (seed: number): ProcessSettings => ({
   image: 0,
 });
 
-/** 版本键：画面模型与各条链路的 key@版本（不带表名，表改名不影响）。 */
+/** 版本键：画面模型与各个工艺的 key@版本（不带表名，表改名不影响）。 */
 const VERSIONS = [
   `${PICTURE_MODEL.key}@${PICTURE_MODEL.version}`,
-  ...CHAINS.map((k) => `${k}@${PROCESS_PLANS.get(k).version}`),
+  ...CHAINS.map((k) => `${k}@${PROCESS_CRAFTS.get(k).version}`),
 ].join(" ");
 
 const rows = (g: { rows: readonly string[] } | null) => (g === null ? null : g.rows.join("/"));
@@ -51,7 +42,7 @@ const rows = (g: { rows: readonly string[] } | null) => (g === null ? null : g.r
 function project(a: Assessment) {
   return {
     processed: a.processed.map((c) => ({
-      chain: c.plan,
+      chain: c.craft,
       variant: c.variant,
       rank: c.rank,
       seed: c.seed,
@@ -67,7 +58,7 @@ function project(a: Assessment) {
       values: c.values,
     })),
     chains: a.chains.map((c) => ({
-      chain: c.plan,
+      chain: c.craft,
       variant: c.variant,
       seed: c.seed,
       stop: c.stop,

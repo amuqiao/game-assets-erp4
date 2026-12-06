@@ -1,5 +1,5 @@
 import { isBackground, labelRegions, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type Step, type StepContext, type StepInput } from "./step.ts";
 
 export const STRIPE = {
   min: 40,
@@ -12,13 +12,13 @@ export const STRIPE = {
   wide: { hi: 40, lightness: 30 },
 } as const;
 
-export const stripePattern: ProcessStrategy = {
+export const stripePattern: Step = {
   key: "stripe_pattern",
   version: 1,
   title: "斜纹",
   variable: true,
   focusable: true,
-  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
+  apply({ grid, size, focus }: StepInput, { rng }: StepContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     let target = -1;

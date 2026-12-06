@@ -3,9 +3,9 @@
 // compute 任务，§6）。这里把共用核心的结果换成 Job 结果的线上形态（snake_case、可 JSON）：加难轨迹只留被接受的步
 // （报告「加难轨迹」只写选中候选被接受的操作），撤回另存紧凑元组 `retracted`，并带按原因的计数（候选表用）。
 import type { GameContext, z } from "@erp4/sdk";
-import { type HardenResult, RETRACT_REASONS, resolveSpec, type SizeKey } from "../../shared/index.ts";
+import { type HardenResult, quickPlan, RETRACT_REASONS, resolveSpec, type SizeKey } from "../../shared/index.ts";
 import type { LevelBuildParams, LevelBuildResult, LevelMeasureParams, LevelMeasureResult } from "../job-schemas.ts";
-import { DIFFICULTY_MODELS } from "../registries.ts";
+import { DIFFICULTY_RULERS } from "../registries.ts";
 import { levelBuildTask, levelMeasureTask, type MeasureOutput } from "../search/index.ts";
 import { hardenLimitsOf } from "./config.ts";
 
@@ -126,12 +126,13 @@ export async function executeLevelBuild(
   params: BuildParams,
 ): Promise<z.output<typeof LevelBuildResult>> {
   const size = params.size as SizeKey;
-  // 是否序贯由难度模型按尺寸给；快测与加测局数来自生效配置（B2-0010 §4）。
-  const { sequential } = DIFFICULTY_MODELS.get(params.model.name).quickPlan(size);
+  // 是否序贯由难度尺子的 meta 按尺寸给；快测与加测局数来自生效配置（B2-0010 §4）。
+  const ruler = DIFFICULTY_RULERS.get(params.model.name);
+  const { sequential } = quickPlan(ruler.meta, size);
   const result = await ctx.compute(levelBuildTask, {
     grid: params.grid,
     fleet: params.fleet,
-    spec: resolveSpec(params.spec, size, DIFFICULTY_MODELS),
+    spec: resolveSpec(params.spec, size, ruler),
     model: params.model.name,
     target: params.target,
     candidate_seed: params.candidate_seed,

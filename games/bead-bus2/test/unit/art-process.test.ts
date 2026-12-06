@@ -1,5 +1,5 @@
-// 加工（B2-0005 §4.3，R64）：策略的不变量——不改尺寸与空格、颜色数不超上限、补线只补孤立断口、拆块只动碰两条边的
-// 最大块、分块换色只动贴边碎块、同种子同结果；方案与变体：确定的方案只出 1 个、重复网格标出、改动过多不准入。
+// 加工（B2-0005 §4.3，R64）：工序的不变量——不改尺寸与空格、颜色数不超上限、补线只补孤立断口、拆块只动碰两条边的
+// 最大块、分块换色只动贴边碎块、同种子同结果；工艺与变体：确定的工艺换种子结果相同、重复网格标出、改动过多不准入。
 import { describe, expect, test } from "vitest";
 import {
   artSizeByKey,
@@ -14,11 +14,9 @@ import {
   labelRegions,
   lightness,
   loopFocus,
-  PROCESS_PLANS,
-  PROCESS_STRATEGIES,
+  makeJudge,
+  PROCESS_CRAFTS,
   type ProcessFocus,
-  planVariable,
-  runPlan,
   sameFamily,
   scatterPatches,
   shadeRegions,
@@ -362,22 +360,32 @@ describe("the loop's focus (R65): the band with the largest choice gap", () => {
   });
 });
 
-describe("plans, variants and the run", () => {
-  test("every plan step is a registered strategy; base runs nothing", () => {
-    for (const plan of PROCESS_PLANS.entries)
-      for (const step of plan.steps) expect(PROCESS_STRATEGIES.has(step)).toBe(true);
+describe("crafts, variants and the fixed steps", () => {
+  const NO_LOOP = { steps: 0, candidates: 1, keep: 1 };
+  const run = (key: string, g: Grid, seed: bigint) =>
+    PROCESS_CRAFTS.get(key)(
+      { grid: g, size: S24, seed: seed.toString(), loop: NO_LOOP },
+      { judge: makeJudge(g, S24, 1, () => 1) },
+    );
+
+  test("base runs no step and hands over the grid unchanged", () => {
     const g = scene();
-    expect(runPlan("base", g, S24, 1n)).toEqual({ grid: g, steps: [] });
+    const out = run("base", g, 1n);
+    expect(out.states).toHaveLength(1);
+    expect(out.states[0]?.grid).toEqual(g);
+    expect(out.states[0]?.steps).toEqual([]);
   });
 
-  test("only plans with a random strategy have variants", () => {
-    expect(planVariable("base")).toBe(false);
-    expect(planVariable("lines")).toBe(false);
-    expect(planVariable("split")).toBe(true);
-    expect(planVariable("shade")).toBe(false);
+  test("a craft without a random fixed step gives the same result for any seed; meta.variable says so", () => {
+    const g = scene();
+    for (const craft of PROCESS_CRAFTS.entries) {
+      if (craft.meta.variable) continue;
+      expect(run(craft.key, g, 1n), craft.key).toEqual(run(craft.key, g, 99n));
+    }
+    expect(PROCESS_CRAFTS.entries.some((c) => c.meta.variable)).toBe(true);
   });
 
-  test("variant seeds are stable and distinct across image, plan and variant", () => {
+  test("variant seeds are stable and distinct across image, craft and variant", () => {
     expect(variantSeed(5, 0, "split", 1)).toBe(variantSeed(5, 0, "split", 1));
     const seeds = new Set([
       variantSeed(5, 0, "split", 1),
@@ -389,10 +397,11 @@ describe("plans, variants and the run", () => {
     expect(seeds.size).toBe(5);
   });
 
-  test("a run records each step and keeps the grid size", () => {
-    const run = runPlan("split", scene(), S24, 3n);
-    expect(run.steps.map((s) => s.key)).toEqual(["close_lines", "split_large"]);
-    expect([run.grid.width, run.grid.height]).toEqual([24, 28]);
+  test("the fixed steps are recorded in order and keep the grid size", () => {
+    const out = run("split", scene(), 3n);
+    const state = out.states[0];
+    expect(state?.steps.map((s) => s.key)).toEqual(["close_lines", "split_large"]);
+    expect([state?.grid.width, state?.grid.height]).toEqual([24, 28]);
   });
 
   test("the changed-share cap is a share of beads", () => {

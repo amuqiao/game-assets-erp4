@@ -28,7 +28,7 @@
 
 - **定档只用难度模型胜率**（规格的唯一目标，R37）；机制与难度正交（R51），机制多少不进阶梯，只有教学档看「教学规格产出且教学构成满足」（`teach_ok` 只在教学规格时可能为真，[B2-0003](0003-level-format-and-witness.md) §4），所以叠加机制的关按胜率落入门 / 休闲 / 挑战，不会因为只摆上 1 个机制被判成教学；所有尺寸共用一组阈值；错误成本、信息代价、结构读数与规模量只记录，不进阶梯。阈值取在模型的难度区间之间空档的中点（`l2`：`hard` [0.25, 0.45] 与 `regular` [0.50, 0.75] 之间取 0.475，`regular` 与 `easy` [0.80, 0.95] 之间取 0.775）；区间按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 改写后阈值同步改。
 - **新增难度模型**：登记新模型时，在默认阶梯每个档位里加一组「`difficulty_model = 新模型` 且 按它的难度区间推出的阈值」（[B2-0008](0008-metrics-and-specs.md) §7.4 第 5 步）。没加的模型，它的关落 `UNGRADED`，不会被别的模型的阈值误判。
-- **实现要点**：游戏的 `TierCondition` 的 EQ 值扩到字符串（平台 `Condition` 已支持标量）；`difficulty_model` 的 ENUM 值由 `DIFFICULTY_MODELS` 生成。
+- **实现要点**：游戏的 `TierCondition` 的 EQ 值扩到字符串（平台 `Condition` 已支持标量）；`difficulty_model` 的 ENUM 值由难度尺子表 `DIFFICULTY_RULERS` 生成。
 - **模型数量上限**：平台每档至多 8 组条件（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md)），每个模型在一档里占 1 组，模型数不能超过 8；更多模型要先退役旧模型。
 - **区间开闭**：`win_rate` 存三位小数（[B2-0003](0003-level-format-and-witness.md) §4），阶梯的 RANGE 一律左闭右开 `[lo, hi)`，最上一档右端取 1 且闭合，相邻档首尾相接、不留缝也不重叠。平台 RANGE 两端都闭（[ADR-0023](../../../../docs/adr/0023-products-attributes-grades.md) §3），所以 `[lo, hi)` 写成 `{ min: lo, max: hi − 0.001 }`，在三位小数的值上二者等价（单元测试逐个 0.001 验证每个值恰落一档）。
 - **阈值由难度模型推出**：代码按每个模型 `hard`、`regular`、`easy` 难度区间的空档中点算阈值（`TIER_THRESHOLDS`），难度区间改写后阈值自动跟着改。

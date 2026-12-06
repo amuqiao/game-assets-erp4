@@ -4,7 +4,7 @@
 // 不可准入；目标点从 [lo + ε, hi − ε] 抽 0.01 的整数倍；损失带容差、尺度与方向；缺口与步长；子流按名字确定派生。
 import { describe, expect, test } from "vitest";
 import { artSizeByKey } from "../../src/server/art/sizes.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import { parseSpec } from "../../src/server/spec.ts";
 import {
   BLIND_MAX_DEFAULT,
@@ -14,7 +14,6 @@ import {
   gameSeeds,
   gapOf,
   INTRO_17X18,
-  l2,
   lossOf,
   MECHANISM_DENSITY,
   mechLevelOf,
@@ -32,11 +31,19 @@ import {
 } from "../../src/shared/index.ts";
 
 const REGULAR = specPreset("regular");
-const codes = (spec: SpecInput) => checkSpec(spec, DIFFICULTY_MODELS).map((p) => [p.path, p.code]);
+const l2 = DIFFICULTY_RULERS.get("l2");
+/** 骨架的做法：按名取尺子，取不到传 null。 */
+const check = (spec: SpecInput) =>
+  checkSpec(
+    spec,
+    DIFFICULTY_RULERS.has(spec.difficulty.model) ? DIFFICULTY_RULERS.get(spec.difficulty.model) : null,
+    DIFFICULTY_RULERS.keys,
+  );
+const codes = (spec: SpecInput) => check(spec).map((p) => [p.path, p.code]);
 
 describe("spec validation", () => {
   test("every preset is valid, the mechanism presets included (P2-14)", () => {
-    for (const spec of SPEC_PRESETS) expect(checkSpec(spec, DIFFICULTY_MODELS), spec.key).toEqual([]);
+    for (const spec of SPEC_PRESETS) expect(check(spec), spec.key).toEqual([]);
     expect(SPEC_PRESETS.map((s) => s.key)).toEqual([
       "easy",
       "regular",
@@ -55,7 +62,7 @@ describe("spec validation", () => {
       const teach = specPreset(`teach-${kind}`);
       expect(teach.structure.mechanisms).toEqual({ teach: kind });
       expect(teach.by_size?.s17x18?.structure?.mechanisms).toBeUndefined();
-      expect(resolveSpec(teach, "s17x18", DIFFICULTY_MODELS).mechanisms).toEqual({ teach: kind });
+      expect(resolveSpec(teach, "s17x18", l2).mechanisms).toEqual({ teach: kind });
     }
     expect(parseSpec(REGULAR)).toEqual({ ok: true, spec: REGULAR });
   });
@@ -168,15 +175,15 @@ describe("spec validation", () => {
         ...REGULAR,
         structure: { ...REGULAR.structure, mechanisms: { density: MECHANISM_DENSITY[level] } },
       });
-      expect(checkSpec(r.spec, DIFFICULTY_MODELS)).toEqual([]);
-      expect(resolveSpec(r.spec, "s30x32", DIFFICULTY_MODELS).mechanisms).toEqual({
+      expect(check(r.spec)).toEqual([]);
+      expect(resolveSpec(r.spec, "s30x32", l2).mechanisms).toEqual({
         density: MECHANISM_DENSITY[level],
         weights: { freeze: 1, pair: 1, mystery: 1, tunnel: 1 },
       });
       // 17×18 clears it through by_size.
-      expect(resolveSpec(r.spec, "s17x18", DIFFICULTY_MODELS).mechanisms).toBeNull();
-      expect(mechLevelOf(resolveSpec(r.spec, "s30x32", DIFFICULTY_MODELS), level)).toBe(level);
-      expect(mechLevelOf(resolveSpec(r.spec, "s17x18", DIFFICULTY_MODELS), level)).toBe("none");
+      expect(resolveSpec(r.spec, "s17x18", l2).mechanisms).toBeNull();
+      expect(mechLevelOf(resolveSpec(r.spec, "s30x32", l2), level)).toBe(level);
+      expect(mechLevelOf(resolveSpec(r.spec, "s17x18", l2), level)).toBe("none");
     }
     expect(MECHANISM_DENSITY.light[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.medium[1]);
     expect(MECHANISM_DENSITY.medium[1]).toBeLessThanOrEqual(MECHANISM_DENSITY.heavy[1]);
@@ -200,7 +207,7 @@ describe("spec validation", () => {
   });
 
   test("mech_level: none / light / medium / heavy / custom / teach", () => {
-    const at = (spec: SpecInput, size: "s30x32" | "s17x18" = "s30x32") => resolveSpec(spec, size, DIFFICULTY_MODELS);
+    const at = (spec: SpecInput, size: "s30x32" | "s17x18" = "s30x32") => resolveSpec(spec, size, l2);
     expect(mechLevelOf(at(REGULAR), "none")).toBe("none");
     expect(mechLevelOf(at(specPreset("teach-freeze")), "none")).toBe("teach");
     expect(mechLevelOf(at(specPreset("teach-freeze"), "s17x18"), "none")).toBe("teach");
@@ -239,19 +246,17 @@ describe("spec validation", () => {
   test("every preset uses the l2 model and treats 17×18 as the intro level (R39, R42)", () => {
     for (const spec of SPEC_PRESETS) {
       expect(spec.difficulty.model, spec.key).toBe(l2.key);
-      expect(Object.hasOwn(l2.tiers, spec.difficulty.tier), spec.key).toBe(true);
+      expect(Object.hasOwn(l2.meta.tiers, spec.difficulty.tier), spec.key).toBe(true);
       expect(spec.structure.blind_max, spec.key).toBe(BLIND_MAX_DEFAULT);
       expect(spec.structure.colors, spec.key).toBeNull();
-      expect(resolveSpec(spec, "s17x18", DIFFICULTY_MODELS), spec.key).toMatchObject({
-        difficulty: { tier: INTRO_17X18.difficulty?.tier, interval: l2.tiers[INTRO_17X18.difficulty?.tier ?? ""] },
+      expect(resolveSpec(spec, "s17x18", l2), spec.key).toMatchObject({
+        difficulty: { tier: INTRO_17X18.difficulty?.tier, interval: l2.meta.tiers[INTRO_17X18.difficulty?.tier ?? ""] },
         dockSlackMin: INTRO_17X18.structure?.dock_slack_min,
       });
     }
     // All other sizes share one tier per spec (no per-size tiers).
     for (const size of ["s24x28", "s30x32", "s38x42", "s38x52"] as const)
-      expect(resolveSpec(REGULAR, size, DIFFICULTY_MODELS).difficulty.interval).toEqual(
-        l2.tiers[REGULAR.difficulty.tier],
-      );
+      expect(resolveSpec(REGULAR, size, l2).difficulty.interval).toEqual(l2.meta.tiers[REGULAR.difficulty.tier]);
   });
 
   test("the zod shape rejects unknown fields, wrong types and unknown sizes before the semantic check", () => {
@@ -265,7 +270,7 @@ describe("spec validation", () => {
 
 describe("spec resolution", () => {
   test("defaults fill in: Smax and columns from the size; interval, tolerance and scale from the model", () => {
-    expect(resolveSpec(REGULAR, "s30x32", DIFFICULTY_MODELS)).toEqual({
+    expect(resolveSpec(REGULAR, "s30x32", l2)).toEqual({
       key: "regular",
       title: REGULAR.title,
       size: "s30x32",
@@ -274,9 +279,9 @@ describe("spec resolution", () => {
         version: l2.version,
         title: l2.title,
         tier: REGULAR.difficulty.tier,
-        interval: l2.tiers[REGULAR.difficulty.tier],
-        tolerance: l2.tolerance,
-        scale: l2.scale,
+        interval: l2.meta.tiers[REGULAR.difficulty.tier],
+        tolerance: l2.meta.tolerance,
+        scale: l2.meta.scale,
       },
       seatCap: sizePreset("s30x32").seatCap,
       columns: sizePreset("s30x32").columns,
@@ -296,29 +301,25 @@ describe("spec resolution", () => {
         s38x52: { structure: { seat_cap: 40, colors: [14, 16], dock_slack_min: 0 }, difficulty: { tier: "hard" } },
       },
     };
-    expect(resolveSpec(spec, "s38x52", DIFFICULTY_MODELS)).toMatchObject({
+    expect(resolveSpec(spec, "s38x52", l2)).toMatchObject({
       seatCap: 40,
       columns: 5,
       colors: [14, 16],
       dockSlackMin: 0,
-      difficulty: { model: "l2", tier: "hard", interval: l2.tiers.hard },
+      difficulty: { model: "l2", tier: "hard", interval: l2.meta.tiers.hard },
     });
-    expect(resolveSpec(spec, "s38x42", DIFFICULTY_MODELS)).toMatchObject({
+    expect(resolveSpec(spec, "s38x42", l2)).toMatchObject({
       seatCap: sizePreset("s38x42").seatCap,
       colors: [8, 12],
       dockSlackMin: 1,
-      difficulty: { tier: "regular", interval: l2.tiers.regular },
+      difficulty: { tier: "regular", interval: l2.meta.tiers.regular },
     });
   });
 });
 
 describe("draws", () => {
   test("N: no merge by default (R44); a spec color range draws N once in spec ∩ [size floor, artwork colours]", () => {
-    const spec = resolveSpec(
-      { ...REGULAR, structure: { ...REGULAR.structure, colors: [7, 9] } },
-      "s30x32",
-      DIFFICULTY_MODELS,
-    );
+    const spec = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [7, 9] } }, "s30x32", l2);
     const seen = new Set<number>();
     for (let seed = 0n; seed < 64n; seed++) {
       const r = drawN(spec, 10, seed);
@@ -333,9 +334,9 @@ describe("draws", () => {
       detail: "画作 6 色，规格要求至少 7 色（只能往下合并、不能补色）",
     });
     // No spec interval: N is the artwork's own count, whatever the seed (R44).
-    const open = resolveSpec(REGULAR, "s30x32", DIFFICULTY_MODELS);
+    const open = resolveSpec(REGULAR, "s30x32", l2);
     for (const seed of [1n, 9n, 77n]) expect(drawN(open, 9, seed)).toEqual({ ok: true, n: 9, range: [9, 9] });
-    expect(drawN(resolveSpec(REGULAR, "s17x18", DIFFICULTY_MODELS), 3, 9n)).toEqual({ ok: true, n: 3, range: [3, 3] });
+    expect(drawN(resolveSpec(REGULAR, "s17x18", l2), 3, 9n)).toEqual({ ok: true, n: 3, range: [3, 3] });
     const floor = artSizeByKey("s30x32").colors.min;
     expect(drawN(open, floor - 1, 1n)).toEqual({
       ok: false,
@@ -343,11 +344,7 @@ describe("draws", () => {
       detail: `画作 ${floor - 1} 色，低于该尺寸的颜色下限 ${floor}（只能往下合并、不能补色）`,
     });
     // lo = hi pins N.
-    const pinned = resolveSpec(
-      { ...REGULAR, structure: { ...REGULAR.structure, colors: [8, 8] } },
-      "s30x32",
-      DIFFICULTY_MODELS,
-    );
+    const pinned = resolveSpec({ ...REGULAR, structure: { ...REGULAR.structure, colors: [8, 8] } }, "s30x32", l2);
     expect(drawN(pinned, 10, 3n)).toMatchObject({ ok: true, n: 8 });
   });
 

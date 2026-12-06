@@ -1,4 +1,4 @@
-// 加工策略共用的网格工具：4 邻接连通块标记（同 scikit-image `measure.label(connectivity=1)` 的口径，按行优先扫描编号，
+// 加工工序共用的网格工具：4 邻接连通块标记（同 scikit-image `measure.label(connectivity=1)` 的口径，按行优先扫描编号，
 // 结果确定）、块之间的邻接、调色板色的明度与色差。
 import { EMPTY_CELL, PALETTE } from "../../../shared/palette.ts";
 import { PALETTE_LAB, paletteDistance } from "../color.ts";

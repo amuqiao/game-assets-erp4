@@ -1,7 +1,7 @@
 // 画作的两个 Job 的执行体（B2-0005 §3，R35、R36、R59）。`art_generate`：
 //   step draw 按种子抽角色与搭配 → 子 Job write（texts.generate，低推理）挑一对、写名称、小故事与英文画面描述 →
-//   step prompt 校验并由代码按每张原图的提示词策略拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates`
-//   个可选的生图子 Job（第 i 张用第 i 个策略，R65）→ 读证据 → step assess 跑管线（每张原图切格合并后按方案 × 变体加工成多个候选，R64）→ 挑选（全部
+//   step prompt 校验并由代码按每张原图的画风工艺拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates`
+//   个可选的生图子 Job（第 i 张用第 i 个画风工艺，R65）→ 读证据 → step assess 跑管线（每张原图切格合并后按加工工艺 × 变体加工成多个候选，R64）→ 挑选（全部
 //   原图的全部准入候选按画面规格：损失小 → 保真分高）→（开了可读性时）评审：选中候选一个可选的 `images.match` 子 Job，
 //   读数只进报告与属性 → 落件（都不准入即失败）。评审不参与准入与挑选，失败记为「未测」。
 // 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
@@ -14,11 +14,11 @@ import {
   assemblePrompt,
   checkPicture,
   drawChoices,
-  PROMPT_STRATEGIES,
+  PROMPT_CRAFTS,
   PROMPT_VERSION,
-  type PromptStrategy,
+  type PromptCraft,
   promptColors,
-  promptStrategiesFor,
+  promptCraftsFor,
   WRITE_KEY,
   WRITE_REASONING,
   writeRequest,
@@ -27,8 +27,8 @@ import {
   artworkReport,
   type CandidateReport,
   type ProcessRecord,
+  type PromptCraftRef,
   type PromptRecord,
-  type PromptStrategyRef,
   promptSummary,
   rejectionDetail,
   reportFile,
@@ -82,18 +82,18 @@ const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string()
 
 type Ctx = Pick<GameContext<unknown>, "readEvidence" | "fail">;
 
-/** 一张已买的图：候选名、证据、生图模型与提示词策略（凭证据重选时不知道，为 null）。 */
+/** 一张已买的图：候选名、证据、生图模型与画风工艺（凭证据重选时不知道，为 null）。 */
 interface Bought {
   readonly name: string;
   readonly id: string;
   readonly model: string | null;
-  readonly strategy: PromptStrategyRef | null;
+  readonly prompt_craft: PromptCraftRef | null;
 }
 
 /** 加工参数（R64、R65）。 */
 export type ProcessArgs = z.output<typeof ProcessParams>;
 
-/** 读证据、逐张评估（每张按方案 × 变体加工成多个候选）。 */
+/** 读证据、逐张评估（每张按加工工艺 × 变体加工成多个候选）。 */
 async function assessEvidence(
   ctx: Pick<GameContext<unknown>, "readEvidence">,
   evidence: readonly Bought[],
@@ -102,11 +102,10 @@ async function assessEvidence(
   seed: number,
 ): Promise<CandidateReport[]> {
   const candidates: CandidateReport[] = [];
-  for (const [image, { name, id, model, strategy }] of evidence.entries()) {
+  for (const [image, { name, id, model, prompt_craft }] of evidence.entries()) {
     const read = await ctx.readEvidence(id);
     const settings: ProcessSettings = {
-      plans: process.plans,
-      loop_strategies: process.loop_strategies,
+      crafts: process.crafts,
       variants: process.variants,
       loop_steps: process.loop_steps,
       loop_candidates: process.loop_candidates,
@@ -115,7 +114,7 @@ async function assessEvidence(
       image,
     };
     const assessment: Assessment = assessImage(read.content, size, settings);
-    candidates.push({ name, evidence_id: id, model, strategy, assessment, readability: null });
+    candidates.push({ name, evidence_id: id, model, prompt_craft, assessment, readability: null });
   }
   return candidates;
 }
@@ -164,10 +163,11 @@ function produce(
         text_model: prompt?.write?.model ?? null,
         image_model: image.model,
       }),
-      ...(image.strategy === null
+      ...(image.prompt_craft === null
         ? {}
-        : { prompt_strategy: image.strategy.key, prompt_strategy_version: image.strategy.version }),
-      process_plan: picked.plan,
+        : { prompt_craft: image.prompt_craft.key, prompt_craft_version: image.prompt_craft.version }),
+      process_craft: picked.craft,
+      process_craft_version: picked.craft_version,
       process_steps: picked.steps.filter((s) => s.source === "LOOP").length,
       process_changed: Math.round(picked.changed_share * 1000) / 1000,
       ...readableAttribute(image.readability),
@@ -193,7 +193,7 @@ async function drawnPrompt(
   size: ArtSize,
   colors: number,
   seed: number,
-  strategies: readonly PromptStrategy[],
+  crafts: readonly PromptCraft[],
 ) {
   const pick = <T extends { id: string }>(pools: readonly T[], ids: readonly string[] | undefined) =>
     ids === undefined ? pools : pools.filter((p) => ids.includes(p.id));
@@ -222,7 +222,7 @@ async function drawnPrompt(
       ? {
           ok: true as const,
           picture: checked.picture,
-          prompts: strategyPrompts(strategies, (s) =>
+          prompts: craftPrompts(crafts, (s) =>
             assemblePrompt(size, colors, checked.picture.subject_en, checked.picture.scene_en, bans, s),
           ),
         }
@@ -252,12 +252,12 @@ async function writtenPrompt(
   title: string,
   subjectEn: string,
   sceneEn: string | null,
-  strategies: readonly PromptStrategy[],
+  crafts: readonly PromptCraft[],
 ) {
   const subject = subjectEn.trim();
   const scene = sceneEn?.trim() ?? null;
   const { prompts, version } = await ctx.step("prompt", async () => ({
-    prompts: strategyPrompts(strategies, (s) => assemblePrompt(size, colors, subject, scene, VOCAB.bans, s)),
+    prompts: craftPrompts(crafts, (s) => assemblePrompt(size, colors, subject, scene, VOCAB.bans, s)),
     version: VOCAB.version,
   }));
   const record: PromptRecord = {
@@ -283,28 +283,19 @@ async function writtenPrompt(
   return record;
 }
 
-/** 每张原图一条提示词：策略名、版本与全文。 */
-const strategyPrompts = (strategies: readonly PromptStrategy[], assemble: (s: PromptStrategy) => string) =>
-  strategies.map((s) => ({ strategy: s.key, strategy_version: s.version, prompt: assemble(s) }));
+/** 每张原图一条提示词：画风工艺名、版本与全文。 */
+const craftPrompts = (crafts: readonly PromptCraft[], assemble: (s: PromptCraft) => string) =>
+  crafts.map((s) => ({ craft: s.key, craft_version: s.version, prompt: assemble(s) }));
 
 export async function runArtGenerate(ctx: Orchestration, params: Params): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const seed = params.seed ?? ctx.seed();
   const colors = promptColors(size, params.colors, seed);
-  const strategies = promptStrategiesFor(size.composition, params.candidates, params.prompt_strategies);
+  const crafts = promptCraftsFor(size.composition, params.candidates, params.prompt_crafts);
   const prompt =
     params.title !== undefined && params.subject_en !== undefined
-      ? await writtenPrompt(
-          ctx,
-          size,
-          colors,
-          seed,
-          params.title,
-          params.subject_en,
-          params.scene_en ?? null,
-          strategies,
-        )
-      : await drawnPrompt(ctx, params, size, colors, seed, strategies);
+      ? await writtenPrompt(ctx, size, colors, seed, params.title, params.subject_en, params.scene_en ?? null, crafts)
+      : await drawnPrompt(ctx, params, size, colors, seed, crafts);
   const keys = candidateKeys(params.candidates);
   for (const [index, key] of keys.entries()) {
     const text = (prompt.prompts[index] as PromptRecord["prompts"][number]).prompt;
@@ -323,7 +314,7 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
         name: `原图 ${index + 1}`,
         id: evidence_id,
         model,
-        strategy: { key: used.strategy, version: used.strategy_version },
+        prompt_craft: { key: used.craft, version: used.craft_version },
       });
     } else failures.push(`${key} ${child.code}`);
   });
@@ -372,9 +363,9 @@ export async function executeArtSelect(
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const seed = params.seed ?? ctx.seed();
   const evidence = params.evidence.map((id, index) => {
-    const key = params.prompt_strategies?.[index];
-    const strategy = key === undefined ? null : { key, version: PROMPT_STRATEGIES.get(key).version };
-    return { name: `原图 ${index + 1}`, id, model: null, strategy };
+    const key = params.prompt_crafts?.[index];
+    const prompt_craft = key === undefined ? null : { key, version: PROMPT_CRAFTS.get(key).version };
+    return { name: `原图 ${index + 1}`, id, model: null, prompt_craft };
   });
   const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
   return produce(size, params.title, candidates, choose(ctx, candidates, null), null, {

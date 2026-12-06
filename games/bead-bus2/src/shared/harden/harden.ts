@@ -21,7 +21,7 @@
 //         （D* 求解预算用完）→ 立即交出（已有起点的最好者，没有就 `READINGS_UNKNOWN`）。
 // 一切随机取自候选子流，同输入逐字节同输出。
 
-import type { DifficultyModel } from "../difficulty/types.ts";
+import { type DifficultyMeta, policyFor, quickPlan } from "../difficulty/types.ts";
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
@@ -88,9 +88,9 @@ export const SKELETON_LIMITS = {
   earlyLoss: true,
 } as const;
 
-/** 默认值：局数、序贯与评估上限取难度模型的 `quickPlan(size)`（38×52 序贯、评估上限 200），其余为骨架默认。 */
-export function hardenLimits(model: DifficultyModel, size: SizeKey): HardenLimits {
-  const plan = model.quickPlan(size);
+/** 默认值：局数、序贯与评估上限取难度尺子 meta 的 `quickPlan`（38×52 序贯、评估上限 200），其余为骨架默认。 */
+export function hardenLimits(difficulty: DifficultyMeta, size: SizeKey): HardenLimits {
+  const plan = quickPlan(difficulty, size);
   return {
     evaluations: plan.evaluations,
     patience: DEFAULT_PATIENCE,
@@ -116,7 +116,7 @@ export interface HardenInput {
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly spec: ResolvedSpec;
-  readonly model: DifficultyModel;
+  readonly difficulty: DifficultyMeta;
   /** 难度模型胜率的目标点。 */
   readonly target: number;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
@@ -284,8 +284,8 @@ type Constraints =
   | { readonly kind: "UNKNOWN"; readonly detail: string };
 
 export function harden(input: HardenInput): HardenResult {
-  const { spec, model, target } = input;
-  const limits: HardenLimits = { ...hardenLimits(model, spec.size), ...input.limits };
+  const { spec, difficulty, target } = input;
+  const limits: HardenLimits = { ...hardenLimits(difficulty, spec.size), ...input.limits };
   const geometry = new Geometry(input.grid.width, input.grid.height, input.grid.rows);
   const occ = occlusion(geometry);
   const peel = staticPeel(geometry);
@@ -314,7 +314,7 @@ export function harden(input: HardenInput): HardenResult {
   const startEnds: StartEnd[] = [];
   const firstChunk = limits.sequential ? Math.max(2, Math.floor(limits.games / 2)) : limits.games;
   const seeds = gameSeeds(input.candidate, "play", limits.games + limits.extraGames);
-  const cache = model.createPolicy(beads / cars);
+  const cache = policyFor(difficulty.player, beads / cars);
   // 同一候选的各次评估共用 D* 的胜负表（只复用已证完的结论，见 readings.ts 文件头）。
   const memo = new ReadingsMemo();
   const slackDocks = slackDocksOf(spec);
@@ -342,7 +342,7 @@ export function harden(input: HardenInput): HardenResult {
   /** 各起点基础关的可靠损失（L_base）。 */
   const baseLosses: number[] = [];
 
-  const lossFor = (wins: number, games: number) => lossOf(wins / games, target, model);
+  const lossFor = (wins: number, games: number) => lossOf(wins / games, target, difficulty);
 
   /** 硬约束（骨架内部接口，B2-0008 §3.1）：全部求值不短路，UNKNOWN 优先于 FAIL。 */
   const constraints = (board: Board, witness: readonly number[]): Constraints => {
@@ -408,7 +408,7 @@ export function harden(input: HardenInput): HardenResult {
   const settle = (cur: Evaluated, board: Board): StartEnd | null => {
     const q = cur.quick;
     const n = q.perGame.length;
-    if (significantlyHard(q.wins / n, n, target, model.tolerance, limits.z)) return "HARD";
+    if (significantlyHard(q.wins / n, n, target, difficulty.tolerance, limits.z)) return "HARD";
     if (cur.quickLoss.loss !== 0 || cur.extra !== null) return null;
     extraTests++;
     const extra = play(board, limits.games, limits.extraGames);
@@ -419,7 +419,7 @@ export function harden(input: HardenInput): HardenResult {
       reachedLevel = cur;
       return "REACHED";
     }
-    if (significantlyHard(extra.wins / limits.extraGames, limits.extraGames, target, model.tolerance, limits.z))
+    if (significantlyHard(extra.wins / limits.extraGames, limits.extraGames, target, difficulty.tolerance, limits.z))
       return "HARD";
     return null;
   };
@@ -555,7 +555,7 @@ export function harden(input: HardenInput): HardenResult {
               est = extend(board, est, limits.games);
           }
           ran = est;
-          const verdict = judgeMove(cur.quick.perGame, est.perGame, target, model, limits.z);
+          const verdict = judgeMove(cur.quick.perGame, est.perGame, target, difficulty, limits.z);
           if (verdict === "ACCEPT") ev = evaluated(next, est, [], evaluations, start);
           else reason = verdict;
         }
@@ -585,7 +585,7 @@ export function harden(input: HardenInput): HardenResult {
         continue;
       }
       // 接受：与锚点比，显著改进才清零耐心（平台期横移耗耐心，Q7-5）。
-      if (improvesOn(anchor.quick.perGame, ev.quick.perGame, target, model, limits.z)) {
+      if (improvesOn(anchor.quick.perGame, ev.quick.perGame, target, difficulty, limits.z)) {
         patience = 0;
         anchor = ev;
       } else patience++;
@@ -709,7 +709,7 @@ export function judgeMove(
   cur: Uint8Array,
   next: Uint8Array,
   target: number,
-  spec: Pick<DifficultyModel, "tolerance" | "scale">,
+  spec: Pick<DifficultyMeta, "tolerance" | "scale">,
   z: number,
 ): "ACCEPT" | "LOSS_UP" | "CROSSED" {
   const n = Math.min(cur.length, next.length);
@@ -727,7 +727,7 @@ export function improvesOn(
   anchor: Uint8Array,
   next: Uint8Array,
   target: number,
-  spec: Pick<DifficultyModel, "tolerance" | "scale">,
+  spec: Pick<DifficultyMeta, "tolerance" | "scale">,
   z: number,
 ): boolean {
   const n = Math.min(anchor.length, next.length);

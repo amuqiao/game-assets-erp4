@@ -11,7 +11,7 @@ import {
   sizePreset,
   tierLadder,
 } from "../shared/index.ts";
-import { DIFFICULTY_MODELS } from "./registries.ts";
+import { DIFFICULTY_RULERS } from "./registries.ts";
 
 const spanOf = (values: readonly number[]): CurveRange => ({ min: Math.min(...values), max: Math.max(...values) });
 
@@ -37,7 +37,7 @@ export const levelCurve: CurveDeclaration = {
 };
 
 /** 关卡产品的默认阶梯（教学、挑战、休闲、入门；件取第一个满足的档）。 */
-export const LEVEL_GRADES: readonly GradeDeclaration[] = tierLadder(DIFFICULTY_MODELS.entries).map((tier) => ({
+export const LEVEL_GRADES: readonly GradeDeclaration[] = tierLadder(DIFFICULTY_RULERS.entries).map((tier) => ({
   id: tier.id,
   title: tier.title,
   groups: tier.groups,

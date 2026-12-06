@@ -821,7 +821,7 @@
                 {
                   "category": "组件",
                   "label": "难度模型",
-                  "value": "difficulty_model/l2@1 · L2 普通玩家（前瞻 2 步，选择温度 0.5，空车位权重 1）"
+                  "value": "difficulty_ruler/l2@1 · L2 普通玩家（前瞻 2 步，选择温度 0.5，空车位权重 1）"
                 },
                 {
                   "category": "组件",

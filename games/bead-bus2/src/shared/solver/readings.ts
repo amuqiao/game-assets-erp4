@@ -27,7 +27,7 @@
 // 公共后缀的最小值」。复用的只是已证完的结论（赢或死局），预算用完从不写表，所以复用不会得出错误结论，只会让一些
 // 原来预算内证不完的子求解证完。车位余量单点判定的 D* 表与快测提前判负（D* = 5 时）都读它。
 
-import type { DifficultyModel } from "../difficulty/types.ts";
+import { type DifficultyMeta, policyFor, siblingFor } from "../difficulty/types.ts";
 import { DOCKS, NODE_BUDGET, ROLLOUTS, STATE_LIMIT } from "../limits.ts";
 import { Mulberry32 } from "../random.ts";
 import type { Board } from "../rules/board.ts";
@@ -84,8 +84,8 @@ export type ReadingsResult<R> =
   | { readonly status: "BUDGET_EXHAUSTED"; readonly nodes: number };
 
 export interface PreciseOptions {
-  /** 难度模型（裁判）：玩家、同族玩家与精测局数。 */
-  readonly model: DifficultyModel;
+  /** 难度尺子的 meta（裁判）：玩家参数（同族玩家由它推出）与精测局数。 */
+  readonly difficulty: DifficultyMeta;
   /** 每次子求解的节点预算（默认 20 万）。 */
   readonly nodeBudget?: number;
   /** 已知的获胜见证（5 车位）：判可解与各 D 的重放都先用它。 */
@@ -110,7 +110,7 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
   const line = structural(board, budget, options.witness);
   if (line.status !== "SOLVED") return line;
   const core = line.core;
-  const games = options.games ?? options.model.games.precise;
+  const games = options.games ?? options.difficulty.games.precise;
   const seeds = gameSeeds(options.candidate, "measure", games);
   const table = line.table;
   const dead =
@@ -121,8 +121,8 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
           return id >= 0 && table.int(id) === DEAD;
         };
   const meanSeats = meanSeatsOf(core);
-  const l1 = new Player(core, options.model.createSibling(meanSeats)).play(seeds, 0, games, dead);
-  const l2 = new Player(core, options.model.createPolicy(meanSeats)).play(seeds, 0, games, dead);
+  const l1 = new Player(core, siblingFor(options.difficulty.player, meanSeats)).play(seeds, 0, games, dead);
+  const l2 = new Player(core, policyFor(options.difficulty.player, meanSeats)).play(seeds, 0, games, dead);
   const greedy = greedyWin(core, budget);
   const full = analyze(core, { stateLimit: options.stateLimit ?? STATE_LIMIT });
   let pRand: number;

@@ -34,7 +34,7 @@ const run = (
   };
   return runOrchestrated(
     artGenerate,
-    { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability, process: { plans: ["base"] } },
+    { size: SIZE, candidates, title: "雪人", subject_en: "a snowman", readability, process: { crafts: ["base"] } },
     {
       evidence: [evidence("ev-1", snowman()), evidence("ev-2", strawberry())],
       children: (call) => {

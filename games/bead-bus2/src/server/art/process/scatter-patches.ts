@@ -9,7 +9,7 @@ import {
   sameFamily,
   usedColors,
 } from "./regions.ts";
-import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type Step, type StepContext, type StepInput } from "./step.ts";
 
 export const PATCH = {
   /** 目标块在落点里至少几格。 */
@@ -29,13 +29,13 @@ export const PATCH = {
   accent_family: 60,
 } as const;
 
-export const scatterPatches: ProcessStrategy = {
+export const scatterPatches: Step = {
   key: "scatter_patches",
   version: 1,
   title: "点缀",
   variable: true,
   focusable: true,
-  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
+  apply({ grid, size, focus }: StepInput, { rng }: StepContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     let target = -1;

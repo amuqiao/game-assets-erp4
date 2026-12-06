@@ -2,7 +2,7 @@
 // （公共随机数）；加测只用 g = 64..255；到达即停、偏难结束本起点；接受 / 撤回 / 锚点 / 最好状态的规则；盲发上限与车位
 // 余量是硬约束；构造失败按候选报 BASE_UNBUILDABLE；提前判负开 / 关结果相同；同输入逐字节同输出。
 import { describe, expect, test } from "vitest";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import { buildCandidate, measureCandidate } from "../../src/server/search/tasks.ts";
 import {
   Arrangement,
@@ -25,7 +25,6 @@ import {
   improvesOn,
   judgeMove,
   L2_MODEL,
-  l2,
   lossOf,
   Mulberry32,
   meanSeatsOf,
@@ -46,6 +45,8 @@ import {
   specPreset,
 } from "../../src/shared/index.ts";
 import { presetGrid } from "./support/presets.ts";
+
+const l2 = DIFFICULTY_RULERS.get("l2");
 
 const isSubsequence = (column: readonly number[], order: readonly number[]) =>
   column.every((car, i) => i === 0 || order.indexOf(column[i - 1] as number) < order.indexOf(car));
@@ -149,14 +150,14 @@ describe("operations keep every column a subsequence of S", () => {
 });
 
 const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigint) => {
-  const resolved = resolveSpec(spec, size, DIFFICULTY_MODELS);
+  const resolved = resolveSpec(spec, size, l2);
   const grid = presetGrid(size);
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
   return {
     grid,
     fleet,
     spec: resolved,
-    model: l2,
+    difficulty: l2.meta,
     target: drawTarget(resolved.difficulty, root),
     candidate: STREAMS.candidate(root, 0),
   };
@@ -279,7 +280,7 @@ describe("harden", () => {
     // The delivered level's quick estimate is games 0..63 of the common streams (no early loss: slack ≥ 1).
     const again = replayGames(input, r.columns, 0, r.quick.games);
     expect(again.wins).toBe(r.quick.wins);
-    const loss = lossOf((r.extra ?? r.quick).wins / (r.extra ?? r.quick).games, input.target, l2);
+    const loss = lossOf((r.extra ?? r.quick).wins / (r.extra ?? r.quick).games, input.target, l2.meta);
     expect(r.loss).toEqual(loss);
     expect(r.evaluations).toBeLessThanOrEqual(40);
     expect(r.trace).toHaveLength(r.evaluations);
@@ -318,7 +319,7 @@ describe("harden", () => {
   test("significantly too hard ends the start and the next start begins; the best state is handed over", () => {
     // Target 0.99 with no tolerance: the base wins every game (slightly too easy); a few hardening steps overshoot.
     const input = setup("s24x28", specPreset("regular"), 5n);
-    const strict = { ...input, model: { ...l2, tolerance: 0 }, target: 0.99 };
+    const strict = { ...input, difficulty: { ...l2.meta, tolerance: 0 }, target: 0.99 };
     const r = built(harden({ ...strict, limits: { evaluations: 8 } }));
     const first = r.startEnds.indexOf("HARD");
     expect(first).toBeGreaterThanOrEqual(0);
@@ -370,12 +371,12 @@ describe("harden", () => {
   });
 
   test("a candidate whose base cannot be built is BASE_UNBUILDABLE (candidate level)", () => {
-    const spec = resolveSpec(specPreset("regular"), "s17x18", DIFFICULTY_MODELS);
+    const spec = resolveSpec(specPreset("regular"), "s17x18", l2);
     const r = harden({
       grid: { width: 2, height: 1, rows: ["ab"] },
       fleet: deriveFleet({ a: 1, b: 1 }, 15),
       spec,
-      model: l2,
+      difficulty: l2.meta,
       target: 0.95,
       candidate: 1n,
     });
@@ -393,7 +394,7 @@ describe("compute task shell", () => {
       model: l2.key,
       target: input.target,
       candidate_seed: input.candidate.toString(),
-      limits: { ...hardenLimits(l2, "s17x18"), evaluations: 10 },
+      limits: { ...hardenLimits(l2.meta, "s17x18"), evaluations: 10 },
     });
     expect(r).toEqual(harden({ ...input, limits: { evaluations: 10 } }));
     const b = built(r);

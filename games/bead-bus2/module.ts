@@ -12,7 +12,6 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
-import { PROCESS_STRATEGIES } from "./src/server/art/process/index.ts";
 import {
   ART_SIZES,
   ART_TITLE_MAX,
@@ -36,8 +35,8 @@ import {
   levelCurve,
   PAIRING_KINDS,
   PICTURE_MODEL,
-  PROCESS_PLANS,
-  PROMPT_STRATEGIES,
+  PROCESS_CRAFTS,
+  PROMPT_CRAFTS,
   READABLE_VALUES,
   runArtGenerate,
   runLevelMake,
@@ -48,7 +47,7 @@ import {
   validateLevelContent,
   WORD_MAX,
 } from "./src/server/index.ts";
-import { DIFFICULTY_MODELS } from "./src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
   DOCKS,
@@ -302,17 +301,17 @@ export const artwork = defineProduct({
       source: "GIVEN",
     },
     {
-      name: "prompt_strategy",
-      title: "提示词策略",
+      name: "prompt_craft",
+      title: "画风工艺",
       type: "ENUM",
-      enum_values: PROMPT_STRATEGIES.enumValues(),
+      enum_values: PROMPT_CRAFTS.enumValues(),
       required: false,
       source: "GIVEN",
       description: "选中候选所在原图的画法（R65）；重选、导入的为空",
     },
     {
-      name: "prompt_strategy_version",
-      title: "提示词策略版本",
+      name: "prompt_craft_version",
+      title: "画风工艺版本",
       type: "INTEGER",
       constraints: { min: 1, max: 1_000 },
       required: false,
@@ -322,19 +321,28 @@ export const artwork = defineProduct({
     vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
     model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
-    // 加工（B2-0005 §4.3，R64）：选中候选来自哪条方案、改了多少格。
+    // 加工（B2-0005 §4.3，R64）：选中候选来自哪个加工工艺、改了多少格。
     {
-      name: "process_plan",
-      title: "加工方案",
+      name: "process_craft",
+      title: "加工工艺",
       type: "ENUM",
-      enum_values: PROCESS_PLANS.enumValues(),
+      enum_values: PROCESS_CRAFTS.enumValues(),
       required: false,
       source: "GIVEN",
-      description: "选中候选的加工方案（策略按顺序串起来）；导入的为空",
+      description: "选中候选的加工工艺；导入的为空",
+    },
+    {
+      name: "process_craft_version",
+      title: "加工工艺版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: false,
+      source: "GIVEN",
+      description: "该加工工艺的版本；导入的为空",
     },
     integer("process_steps", "回环步数", 0, 1_000, {
       required: false,
-      description: "选中候选的链路在方案之后按画面读数又加工了几步（R65）；导入的为空",
+      description: "选中候选的链路在固定段之后按画面读数又加工了几步（R65）；导入的为空",
     }),
     decimal("process_changed", "加工改动", 0, 1, {
       unit: "%",
@@ -581,7 +589,7 @@ export const level = defineProduct({
       name: "difficulty_model",
       title: "难度模型",
       type: "ENUM",
-      enum_values: DIFFICULTY_MODELS.enumValues(),
+      enum_values: DIFFICULTY_RULERS.enumValues(),
       required: true,
       source: "GIVEN",
       description: "量 win_rate 的尺子；模型名就是尺子身份",
@@ -656,13 +664,13 @@ export const level = defineProduct({
 
 /**
  * 生成画作（B2-0005 §3，R36、R59）：按种子抽几个角色与搭配，一个低推理的 `texts.generate` 子 Job 挑一对并写画面，代码拼
- * 提示词；再并发买 `candidates` 张原图（每张一个可选的生图子 Job），切格合并后按加工方案出若干候选，各自准入，挑一个。手写画面时不抽签、不写。
+ * 提示词；再并发买 `candidates` 张原图（每张一个可选的生图子 Job），切格合并后按加工工艺出若干候选，各自准入，挑一个。手写画面时不抽签、不写。
  */
 export const artGenerate = defineJob({
   type: "bead_bus2.art_generate",
   title: "生成画作",
   description:
-    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（为网格设计的插画、构图、颜色数、英文描述与禁令），再按预设尺寸买原图（默认 1 张，可设 1–4），像素化、规整颜色数，按加工方案（补线、拆块、分块换色等）出若干候选并各自准入，全部候选按画面规格挑一个，都不准入即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
+    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（为网格设计的插画、构图、颜色数、英文描述与禁令），再按预设尺寸买原图（默认 1 张，可设 1–4），像素化、规整颜色数，按加工工艺（补线、拆块、明暗等）出若干候选并各自准入，全部候选按画面规格挑一个，都不准入即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
@@ -692,7 +700,7 @@ export const artSelect = defineJob({
   type: "bead_bus2.art_select",
   title: "重选画作",
   description:
-    "凭已买的原图证据按预设尺寸重新像素化、规整、加工、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）；可换加工方案与种子比较",
+    "凭已买的原图证据按预设尺寸重新像素化、规整、加工、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）；可换加工工艺与种子比较",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",
@@ -856,5 +864,5 @@ export const beadBus2Game = defineGame({
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
-  registries: [PROMPT_STRATEGIES, PROCESS_STRATEGIES, PROCESS_PLANS, DIFFICULTY_MODELS],
+  registries: [PROMPT_CRAFTS, PROCESS_CRAFTS, DIFFICULTY_RULERS],
 });

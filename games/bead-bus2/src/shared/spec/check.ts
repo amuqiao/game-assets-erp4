@@ -1,17 +1,21 @@
 // 规格的完整校验（B2-0008 §3 M3）：形状由 Job 边界的 zod 合同保证，这里查语义，一次报全。不合法一律
 // `BEAD_BUS2_SPEC_INVALID`（错误码由出关编排给）。
-//   难度模型已登记（`SPEC_MODEL_UNKNOWN`）；顶层与 `by_size` 里的难度区间都在该模型里（`SPEC_TIER_UNKNOWN`）。难度区间本身
-//   的合法性是难度模型的合格测试，不在每份规格上重查。
+//   难度模型已登记（`SPEC_MODEL_UNKNOWN`，骨架按名取难度尺子，取不到传 null 与已登记的名字）；顶层与 `by_size` 里的难度
+//   区间都在该尺子里（`SPEC_TIER_UNKNOWN`）。难度区间本身的合法性是难度尺子的合同测试，不在每份规格上重查。
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、
 //   权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；隧道数字区间为 ≥ 1 的整数；
 //   `by_size` 的键是预设名，其 `mechanisms` 同样校验。
-import type { DifficultyModels } from "../difficulty/index.ts";
+import type { DifficultyRuler } from "../difficulty/index.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { isSizeKey } from "../sizes.ts";
 import type { Interval, MechanismsSpec, SpecInput, SpecProblem } from "./types.ts";
 
-export function checkSpec(spec: SpecInput, models: DifficultyModels): SpecProblem[] {
+export function checkSpec(
+  spec: SpecInput,
+  ruler: DifficultyRuler | null,
+  registered: readonly string[],
+): SpecProblem[] {
   const problems: SpecProblem[] = [];
   const push = (path: string, code: string, message: string) => problems.push({ path, code, message });
 
@@ -64,19 +68,20 @@ export function checkSpec(spec: SpecInput, models: DifficultyModels): SpecProble
   };
 
   const { difficulty } = spec;
-  const model = models.has(difficulty.model) ? models.get(difficulty.model) : null;
-  if (model === null)
+  if (ruler !== null && ruler.key !== difficulty.model)
+    throw new RangeError(`checkSpec got ruler ${ruler.key} for model ${difficulty.model}`);
+  if (ruler === null)
     push(
       "difficulty.model",
       "SPEC_MODEL_UNKNOWN",
-      `难度模型 ${difficulty.model} 未登记（已登记：${models.keys.join("、")}）`,
+      `难度模型 ${difficulty.model} 未登记（已登记：${registered.join("、")}）`,
     );
   const tier = (path: string, value: string | undefined): void => {
-    if (value === undefined || model === null || Object.hasOwn(model.tiers, value)) return;
+    if (value === undefined || ruler === null || Object.hasOwn(ruler.meta.tiers, value)) return;
     push(
       path,
       "SPEC_TIER_UNKNOWN",
-      `难度模型 ${model.key} 没有难度区间 ${value}（有：${Object.keys(model.tiers).join("、")}）`,
+      `难度模型 ${ruler.key} 没有难度区间 ${value}（有：${Object.keys(ruler.meta.tiers).join("、")}）`,
     );
   };
   tier("difficulty.tier", difficulty.tier);

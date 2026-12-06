@@ -186,7 +186,7 @@ describe("drawn picture → artwork", () => {
       const user = writes[asked];
       expect(user?.grid).toBe("17x18");
       expect(user?.characters.length).toBeGreaterThan(1);
-      // 每张原图用一种提示词策略，提示词各不相同（R65）；17×18 默认透明留空：每张都按透明背景买（R60）。
+      // 每张原图用一种画风工艺，提示词各不相同（R65）；17×18 默认透明留空：每张都按透明背景买（R60）。
       const prompts = await query<{ prompt: string; background: string }>(
         "SELECT DISTINCT params->>'prompt' AS prompt, params->>'background' AS background FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.generate'",
         [done.id],
@@ -211,7 +211,7 @@ describe("drawn picture → artwork", () => {
           image_model: "fake-multi",
         },
       });
-      expect(["bold", "shaded"]).toContain(item.attributes.prompt_strategy);
+      expect(["bold", "shaded"]).toContain(item.attributes.prompt_craft);
       expect(item.attributes.colors).toBeGreaterThanOrEqual(2);
       expect(item.attributes.colors).toBeLessThanOrEqual(4);
       // The stored content is the palette PNG the attributes describe (the platform ran validate_content on it).

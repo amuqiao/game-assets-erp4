@@ -9,7 +9,7 @@
 //   RANGE 两端都闭（ADR-0023 §3），所以 [lo, hi) 写成 { min: lo, max: hi − 0.001 }——在三位小数的值上二者等价。
 //   `win_rate` 缺失（未精测）的关条件不成立，自然落 UNGRADED。条件与平台 `Condition` 同形（这里不依赖 SDK，服务端
 //   原样交给阶梯声明）。
-import type { DifficultyModel } from "./difficulty/index.ts";
+import type { DifficultyRuler } from "./difficulty/index.ts";
 import type { Interval } from "./spec/types.ts";
 
 export type TierId = "teach" | "challenge" | "casual" | "intro";
@@ -36,14 +36,14 @@ export const WIN_RATE_PRECISION = 0.001;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const midpoint = (lowerHi: number, upperLo: number) => round3((lowerHi + upperLo) / 2);
 
-function tierOf(model: DifficultyModel, tier: string): Interval {
-  const interval = model.tiers[tier];
+function tierOf(model: DifficultyRuler, tier: string): Interval {
+  const interval = model.meta.tiers[tier];
   if (interval === undefined) throw new Error(`difficulty model ${model.key} has no ${tier} tier for the ladder`);
   return interval;
 }
 
 /** 一个模型的阶梯阈值：挑战 / 休闲之间（`hard` 上端与 `regular` 下端的中点）、休闲 / 入门之间（`regular` 与 `easy`）。 */
-export function tierThresholds(model: DifficultyModel): { readonly challenge: number; readonly casual: number } {
+export function tierThresholds(model: DifficultyRuler): { readonly challenge: number; readonly casual: number } {
   return {
     challenge: midpoint(tierOf(model, "hard")[1], tierOf(model, "regular")[0]),
     casual: midpoint(tierOf(model, "regular")[1], tierOf(model, "easy")[0]),
@@ -59,7 +59,7 @@ const rateIn = (lo: number, hi: number): TierCondition => ({
 });
 
 /** 一个模型在各档的条件组（每组都带 `difficulty_model = m`）。 */
-function modelGroups(model: DifficultyModel): Readonly<Record<TierId, readonly (readonly TierCondition[])[]>> {
+function modelGroups(model: DifficultyRuler): Readonly<Record<TierId, readonly (readonly TierCondition[])[]>> {
   const { challenge, casual } = tierThresholds(model);
   const m = eq("difficulty_model", model.key);
   return {
@@ -78,7 +78,7 @@ const TIER_TITLES: readonly (readonly [TierId, string])[] = [
 ];
 
 /** 默认阶梯，按判定顺序（教学 → 挑战 → 休闲 → 入门）；每档依次排各登记模型（按登记顺序传入）的组。 */
-export function tierLadder(models: readonly DifficultyModel[]): Tier[] {
+export function tierLadder(models: readonly DifficultyRuler[]): Tier[] {
   return TIER_TITLES.map(([id, title]) => ({
     id,
     title,

@@ -2,7 +2,7 @@
 // （B2-0009 §2 性质 M：D 下赢的序列在 D + 1 … 5 下照样赢；dockFeasible(D) 对 D 单调不减）。
 import { describe, expect, test } from "vitest";
 import { type BuildRecord, type Measurement, rankCandidates } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -12,7 +12,6 @@ import {
   dockFeasible,
   drawTarget,
   harden,
-  l2,
   replay,
   resolveSpec,
   STREAMS,
@@ -22,18 +21,20 @@ import {
 import { layout, randomLevel } from "./support/levels.ts";
 import { presetGrid } from "./support/presets.ts";
 
+const l2 = DIFFICULTY_RULERS.get("l2");
+
 describe("stop rules", () => {
   test.each([
     [12, 6],
     [3, 2],
   ])("sequential quick tests with %i games first play max(2, ⌊quick ÷ 2⌋) = %i", (games, first) => {
-    const spec = resolveSpec(specPreset("regular"), "s24x28", DIFFICULTY_MODELS);
+    const spec = resolveSpec(specPreset("regular"), "s24x28", l2);
     const grid = presetGrid("s24x28");
     const r = harden({
       grid,
       fleet: deriveFleet(beadCounts(grid.rows), spec.seatCap),
       spec,
-      model: l2,
+      difficulty: l2.meta,
       target: drawTarget(spec.difficulty, 3n),
       candidate: STREAMS.candidate(3n, 0),
       limits: { evaluations: 25, games, sequential: true },
@@ -48,7 +49,7 @@ describe("stop rules", () => {
 });
 
 describe("picking (Q10-5, current behaviour kept)", () => {
-  const spec = resolveSpec(specPreset("easy"), "s24x28", DIFFICULTY_MODELS);
+  const spec = resolveSpec(specPreset("easy"), "s24x28", l2);
   const built = (index: number, loss: number) =>
     ({
       index,

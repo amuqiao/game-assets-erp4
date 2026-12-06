@@ -41,7 +41,7 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 全栈 TypeScript、模块化单体（api 与 worker 两个进程共用代码，工作台独立）、合同先行于实现（合同即由 zod 生成的 OpenAPI，ADR-0041 §1）、按限界上下文切模块、模块内分层按需创建、值声明 + 工厂函数注册（Pure DI，两段装配）、组装优先。不采用微服务、事件溯源、DI 容器、运行时目录旁路、前端运行时页面引擎、自定义查询语言。见 [ADR-0001](docs/adr/0001-positioning-and-paradigm.md)、[ADR-0013](docs/adr/0013-layering-and-assembly.md)。
 
-**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验（含登记表的数据模板与策略模板，准入门槛见 [ADR-0027 §9–§10](docs/adr/0027-game-sdk.md)）、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）；图文匹配的像素画预处理（[ADR-0019 §16](docs/adr/0019-images-and-cost.md)）。游戏自己的算法（如 bead-bus2 的求解器与画作管线）不在此登记，自研说明写在该游戏的游戏内 ADR。
+**自研登记**（新增先写 ADR）：Job 引擎薄层（DBOS 之上）、游戏 SDK 声明与装配校验（含登记表：工艺与尺子的单一机制，准入门槛见 [ADR-0027 §9–§10](docs/adr/0027-game-sdk.md)）、试玩器宿主协议、OpenAPI 规则检查测试、工作台的四个薄封装与自写部件白名单（[ADR-0032 §2](docs/adr/0032-page-paradigm-and-components.md)）；M5 起另有定时扫描与判定表、操作记录差异整形、回收站归并分页与同批排序、操作记录导出流、全平台锁序（考察过的库与放弃理由见 [ADR-0004](docs/adr/0004-tech-stack.md)「M5 依赖」）；图文匹配的像素画预处理（[ADR-0019 §16](docs/adr/0019-images-and-cost.md)）。游戏自己的算法（如 bead-bus2 的求解器与画作管线）不在此登记，自研说明写在该游戏的游戏内 ADR。
 
 ## 3. 仓库结构与依赖
 
@@ -67,7 +67,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | `audit`（`modules/audit`） | 操作记录接口（U1–U4）、保留期设置 `audit.settings` 与清理 Job | `jobs`；读写记录只经平台端口与查询函数 |
 
 - **操作记录分两处**：所有模块的写用例都要调写入端口，所以 `audit.records` 的表、端口与查询留在底座 `packages/platform`；保留期清理是 Job 类型，而底座不能依赖 `@erp4/jobs`，所以接口、设置与清理 Job 放在 `modules/audit`（ADR-0012 §1）。
-- **注册**：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与两段装配、装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。游戏声明里可带**工具**（同步纯函数，对齐 MCP 工具规范）：`games` 模块经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`；增删工具只动游戏里一个文件和 `TOOLS` 一行，合同与 CLI 不变，见 [ADR-0027](docs/adr/0027-game-sdk.md) §8。游戏声明里还可带**登记表**（`registries`）：游戏的可替换实现按「表（`kind`）→ 项（`key`）」两层登记，身份 `kind/key@版本`，由 `defineRegistry`（数据）或 `defineStrategyRegistry`（策略，统一入口每次校验交付）造；平台只校验、列出，按名选用由游戏的 Job 骨架进行，何时登记、何时退回普通函数见 ADR-0027 §9、§10。
+- **注册**：平台模块（含 `jobs`、`audit`）用 `defineModule`，游戏用 `defineGame`，host 显式列出；登记项（路由、Job 类型与队列、系统定时、错误码、引用检查器、回收站种类、配置检查器）与两段装配、装配校验见 [ADR-0013](docs/adr/0013-layering-and-assembly.md)。游戏声明里可带**工具**（同步纯函数，对齐 MCP 工具规范）：`games` 模块经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`；增删工具只动游戏里一个文件和 `TOOLS` 一行，合同与 CLI 不变，见 [ADR-0027](docs/adr/0027-game-sdk.md) §8。游戏声明里还可带**登记表**（`registries`）：游戏的工艺（可按名选用的做法）与尺子（读数带身份的量法）按「表（`kind`）→ 项（`key`）」两层登记，身份 `kind/key@版本`，由 `defineRegistry` 造，项即可调用函数、每次调用校验交付；工序与其余公共方法是普通函数；平台只校验、列出，按名选用由游戏的 Job 骨架进行，何时登记、何时退回普通函数见 ADR-0027 §9、§10。
 - **平台注册表（装配前建、冻结后可调用）**：`references.holders`（汇总全部引用检查器）、回收站种类表（`trash` 读）、配置检查器汇总（Y2）、引擎扫描器四项，在 `assembleHost` 内先建、经 `ctx.platform` 交给模块，第二段装配结束后与 `engine.freeze` 同处冻结；冻结前调用直接抛错，所以 `build` 只能持有、不能调用。这是「模块之间禁止延迟取服务」的唯一例外（ADR-0013 §2）。
 - `schedules.scan` 由 host 经引擎 `register({ scanners })` 交给 `jobs` 的每分钟定时，不构成 `jobs` → `schedules` 的包依赖。
 

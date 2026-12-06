@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 import { LevelBuildResult } from "../../src/server/job-schemas.ts";
 import { buildResultOf } from "../../src/server/make/children.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -12,7 +12,6 @@ import {
   type HardenBuilt,
   harden,
   judgeMechanisms,
-  l2,
   MECHANISM_KINDS,
   overlaySpec,
   RETRACT_REASONS,
@@ -23,17 +22,19 @@ import {
 } from "../../src/shared/index.ts";
 import { presetGrid } from "./support/presets.ts";
 
+const l2 = DIFFICULTY_RULERS.get("l2");
+
 /** 重机制、24×28 的 60 次评估（有撤回、有机制，约 1 秒）。 */
 function run(evaluations: number) {
   const o = overlaySpec(specPreset("hard"), "heavy");
   if (!o.ok) throw new Error("overlay failed");
-  const spec = resolveSpec(o.spec, "s24x28", DIFFICULTY_MODELS);
+  const spec = resolveSpec(o.spec, "s24x28", l2);
   const grid = presetGrid("s24x28");
   const r = harden({
     grid,
     fleet: deriveFleet(beadCounts(grid.rows), spec.seatCap),
     spec,
-    model: l2,
+    difficulty: l2.meta,
     target: drawTarget(spec.difficulty, 5n),
     candidate: STREAMS.candidate(5n, 0),
     limits: { evaluations },
@@ -102,13 +103,13 @@ describe("level_build result data", () => {
   });
 
   test("a spec without mechanisms has no mechanism details", () => {
-    const spec = resolveSpec(specPreset("regular"), "s17x18", DIFFICULTY_MODELS);
+    const spec = resolveSpec(specPreset("regular"), "s17x18", l2);
     const g = presetGrid("s17x18");
     const plain = harden({
       grid: g,
       fleet: deriveFleet(beadCounts(g.rows), spec.seatCap),
       spec,
-      model: l2,
+      difficulty: l2.meta,
       target: drawTarget(spec.difficulty, 5n),
       candidate: STREAMS.candidate(5n, 0),
       limits: { evaluations: 4 },

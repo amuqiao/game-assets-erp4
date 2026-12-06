@@ -11,7 +11,7 @@ import {
   type SpecProblem,
   specPreset,
 } from "../shared/index.ts";
-import { DIFFICULTY_MODELS } from "./registries.ts";
+import { DIFFICULTY_RULERS } from "./registries.ts";
 
 const Interval = z
   .array(z.number())
@@ -129,23 +129,28 @@ export function parseSpec(value: unknown): SpecRead {
       })),
     };
   const spec: SpecInput = shape.data;
-  const problems = checkSpec(spec, DIFFICULTY_MODELS);
+  const problems = checkSpec(spec, rulerOf(spec.difficulty.model), DIFFICULTY_RULERS.keys);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, spec };
 }
+
+/** 骨架按名取难度尺子；没登记为 null（由 `checkSpec` 报 `SPEC_MODEL_UNKNOWN`）。 */
+const rulerOf = (key: string) => (DIFFICULTY_RULERS.has(key) ? DIFFICULTY_RULERS.get(key) : null);
 
 /** 规格参数：预设名（B2-0008 §3 预设表）或内联规格对象（Q10-1）。 */
 export const SpecPresetKey = choice(
   Object.fromEntries(
-    SPEC_PRESETS.filter((s) => checkSpec(s, DIFFICULTY_MODELS).length === 0).map((s) => {
-      const hint = SPEC_PRESET_HINTS[s.key];
-      return [s.key, hint === undefined ? s.title : `${s.title}（${hint}）`];
-    }),
+    SPEC_PRESETS.filter((s) => checkSpec(s, rulerOf(s.difficulty.model), DIFFICULTY_RULERS.keys).length === 0).map(
+      (s) => {
+        const hint = SPEC_PRESET_HINTS[s.key];
+        return [s.key, hint === undefined ? s.title : `${s.title}（${hint}）`];
+      },
+    ),
   ),
 );
 const ProductionSpecParams = SpecParams.extend({
   difficulty: SpecParams.shape.difficulty
     .extend({
-      model: DIFFICULTY_MODELS.choice().meta({ title: "难度模型" }),
+      model: DIFFICULTY_RULERS.choice().meta({ title: "难度模型" }),
     })
     .meta({ title: "难度", description: "难度模型与它的难度区间；区间端点、容差都取自模型" }),
   structure: SpecParams.shape.structure

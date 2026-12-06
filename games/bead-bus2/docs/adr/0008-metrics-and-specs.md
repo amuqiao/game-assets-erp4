@@ -250,34 +250,33 @@ d = max(0, |p̂ − t| − ε) ÷ s         （到目标点的距离用于搜索
 | `candidates`、`count`、`seed` | 候选预算、交付数量、复现输入 | 根 Job 参数 | 报告记录生效值与实际用量 |
 | 阶梯阈值 | 校准超参数（部署侧） | 平台阶梯，可运行时改；默认按难度模型的档位推出 | 阶梯 |
 
-### 7. 难度模型（DifficultyModel 组件）
+### 7. 难度模型（难度尺子）
 
-难度模型 = **模拟玩家 + 用该玩家切出的难度区间 + 局数（快测 / 加测 / 精测）**，加上由精测精度决定的容差 ε 与损失尺度 s。它是一个按名登记的不可变对象；build 的快测与加测（指南针）、measure 的精测（裁判）按同一个名字从登记表取到同一个定义。
+难度模型 = **模拟玩家 + 用该玩家切出的难度区间 + 局数（快测 / 加测 / 精测）**，加上由精测精度决定的容差 ε 与损失尺度 s。它登记为**难度尺子**（ADR-0027 §9，登记表 `DIFFICULTY_RULERS`，合同 `difficulty_ruler`，在 `src/server/registries.ts`）：项本身是精测读数（输入一关、获胜见证与候选子流种子，交付 §4 的精测读数）；玩家参数、难度区间、局数等指南针也要读的参数是项的 `meta`（纯数据，两端共用的定义在 `src/shared/difficulty/`）。build 的快测与加测（指南针）、measure 的精测（裁判）按同一个名字取到同一项。
 
 ```ts
-interface DifficultyModel {
-  readonly key: string;                                // 'l2'：尺子身份（§7.3）
-  readonly version: number;                            // 修订号
-  readonly title: string;                              // 'L2 普通玩家'：报告与说明文案用
+interface DifficultyMeta {                             // 难度尺子的 meta（纯数据）
   readonly player: { depth: 1 | 2; temperature: number; free_dock_weight: number };
   readonly tiers: Readonly<Record<string, readonly [number, number]>>;  // 用这个玩家切出的难度区间
   readonly tolerance: number;                          // ε
   readonly scale: number;                              // s
   readonly games: { quick: number; extra: number; precise: number };
-  /** 按尺寸的指南针计划：快测与加测局数、是否序贯、每候选评估上限的默认值。 */
-  quickPlan(size: SizeKey): { quick: number; extra: number; sequential: boolean; evaluations: number };
-  /** 指南针与裁判共用的玩家；每次调用新建实例（策略缓存按实例隔离）。 */
-  createPolicy(meanSeats: number): PlayerPolicy;
-  /** 同族、同 τ、前瞻少一步的玩家（l2：L1），只在精测里记录，不参与判定。 */
-  createSibling(meanSeats: number): PlayerPolicy;
+  /** 按尺寸的指南针计划：快测与加测局数、是否序贯、每候选评估上限的默认值；sizes 里没列的尺寸用 default。 */
+  readonly plans: { default: QuickPlan; sizes: Partial<Record<SizeKey, QuickPlan>> };
 }
-const DIFFICULTY_MODELS = registry<DifficultyModel>([l2]);
+// 普通函数（共用代码）：
+quickPlan(meta, size): QuickPlan
+policyFor(meta.player, meanSeats): PlayerPolicy        // 指南针与裁判共用的玩家；每次调用新建实例（策略缓存按实例隔离）
+siblingFor(meta.player, meanSeats): PlayerPolicy       // 同族、同 τ 与 λ、前瞻少一步的玩家（l2：L1），只在精测里记录
+// 登记项（服务端）：key 'l2' 是尺子身份（§7.3），version 是修订号，title 'L2 普通玩家' 给报告与说明文案用
+const l2 = DifficultyRulerContract.define({ key: "l2", version: 1, title: "L2 普通玩家", meta: L2_META }, measure);
 ```
 
-- **对局执行器固定**：逐局子流、强制步也消耗均匀数、公共随机数、提前判负都在 `Player` 里（[B2-0009](0009-solver.md) §3.1），模型只提供策略；策略只读可见键（不偷看）。
-- **指南针**：快测用子流 `cand:<i>:play:<g>` 的前 `quick` 局，到达时加测随后 `extra` 局；默认取 `quickPlan(size)`，配置 `games` 可覆盖这两个数（第 ① 级），序贯规则照旧（[B2-0010](0010-production-orchestration.md) §4）。
-- **裁判**：精测（`preciseReadings` 接收模型）用子流 `cand:<i>:measure:<g>` 跑 `precise` 局的模型玩家与同族玩家，局数不可覆盖。根 Job 的骨架按 `tiers[difficulty.tier]`（规格所选的难度区间） 判命中：精测胜率（未舍入）落在闭区间内。
-- **属性**：`win_rate` 存精测比例（三位小数），`win_games` 存局数，`difficulty_model` 存模型名，`difficulty_model_version` 存修订号；`l1_win_rate` 存同族玩家的精测胜率（只记录）。`difficulty_model` 的 ENUM 值由 `DIFFICULTY_MODELS` 生成。
+- **对局执行器固定**：逐局子流、强制步也消耗均匀数、公共随机数、提前判负都在 `Player` 里（[B2-0009](0009-solver.md) §3.1），尺子只给玩家参数；策略只读可见键（不偷看）。
+- **指南针**：快测用子流 `cand:<i>:play:<g>` 的前 `quick` 局，到达时加测随后 `extra` 局；默认取 `quickPlan(meta, size)`，配置 `games` 可覆盖这两个数（第 ① 级），序贯规则照旧（[B2-0010](0010-production-orchestration.md) §4）。`harden` 收尺子的 meta。
+- **裁判**：精测即调用尺子项（worker 线程按名在线程内取），用子流 `cand:<i>:measure:<g>` 跑 `precise` 局的模型玩家与同族玩家，局数不可覆盖。根 Job 的骨架按 `tiers[difficulty.tier]`（规格所选的难度区间） 判命中：精测胜率（未舍入）落在闭区间内。
+- **共用代码不按名查表**：规格检查与解析（`checkSpec`、`resolveSpec`）、档位阶梯收骨架取出的项（读身份与 meta），不收整张表。
+- **属性**：`win_rate` 存精测比例（三位小数），`win_games` 存局数，`difficulty_model` 存模型名（即尺子名），`difficulty_model_version` 存修订号；`l1_win_rate` 存同族玩家的精测胜率（只记录）。`difficulty_model` 的 ENUM 值由 `DIFFICULTY_RULERS` 生成。
 - 规格只选模型名与档位；模型的玩家、区间、局数、ε、s 都不由规格或配置改。
 
 #### 7.1 首版：`l2`（版本 1）
@@ -310,7 +309,7 @@ const DIFFICULTY_MODELS = registry<DifficultyModel>([l2]);
 
 以「换成能搜索的 L3 玩家」为例：
 
-1. **实现**：写一个 `DifficultyModel`（如 `l3`），带上它的玩家、同族玩家与局数；难度区间先空着，不登记。
+1. **实现**：写一个难度尺子项（如 `l3`，`DifficultyRulerContract.define`），meta 写它的玩家与局数（同族玩家由玩家参数推出）；难度区间先空着，不登记。
 2. **合格测试**：跑 §7.2 的全部用例。
 3. **开发集分布与切档**：用开发集按 [B2-0014](0014-testsets-benchmark-calibration.md) §5 第 ①、②、⑤ 步跑出这个玩家的胜率分布，切出它自己的 `easy`、`regular`、`hard` 等区间，写进模型。
 4. **RS 报告**：把分布、切档、在冻结测试集上的命中率与耗时，以及与现有模型的对照写成 RS 报告（附原始数据）。

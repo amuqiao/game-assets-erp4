@@ -10,7 +10,7 @@ import type { InputItem } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { canonicalJson } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -19,7 +19,6 @@ import {
   type HardenLimits,
   type HardenResult,
   harden,
-  l2,
   preciseReadings,
   resolveSpec,
   SKELETON_VERSION,
@@ -31,21 +30,23 @@ import { contentOf, reportOf, runMake } from "../unit/support/make.ts";
 import { presetGrid } from "../unit/support/presets.ts";
 import { admissiblePng } from "../unit/support/testset.ts";
 
+const l2 = DIFFICULTY_RULERS.get("l2");
+
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 16);
 
 /** 16×16 的小夹具：24×28 场景的中间一块（7 色，21 辆车），按 17×18 的列数与 Smax 加难。 */
 const SCENE = presetGrid("s24x28");
 const GRID = { width: 16, height: 16, rows: SCENE.rows.slice(6, 22).map((row) => row.slice(4, 20)) };
 
-/** 版本键：骨架 `skeleton@版本`（含排布、加难选择与不可达时的处理）与难度模型的身份 `difficulty_model/key@版本`。 */
-const VERSIONS = `skeleton@${SKELETON_VERSION} ${DIFFICULTY_MODELS.ref(l2.key)}`;
+/** 版本键：骨架 `skeleton@版本`（含排布、加难选择与不可达时的处理）与难度尺子的身份 `difficulty_ruler/key@版本`。 */
+const VERSIONS = `skeleton@${SKELETON_VERSION} ${DIFFICULTY_RULERS.ref(l2.key)}`;
 const SEEDS = [1n, 2n] as const;
 /** 小上限让矩阵快（默认值不改）。 */
 const BASE_LIMITS = { evaluations: 24, patience: 6 } as const;
 
 /**
  * 矩阵用的规格写成字面量，不读 `specPreset`：预设是可调超参数，调了不该让摘要失效。档位区间属难度模型，随模型版本
- * （版本键里的 `difficulty_model/l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
+ * （版本键里的 `difficulty_ruler/l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
  */
 const TIER_SPECS: Readonly<Record<"regular" | "hard", SpecInput>> = {
   regular: {
@@ -86,12 +87,12 @@ function hardenCase(variant: Variant, seed: bigint) {
     ...TIER_SPECS[variant.tier],
     structure: { ...TIER_SPECS[variant.tier].structure, ...variant.structure },
   };
-  const resolved = resolveSpec(spec, "s17x18", DIFFICULTY_MODELS);
+  const resolved = resolveSpec(spec, "s17x18", l2);
   return {
     grid: GRID,
     fleet: deriveFleet(beadCounts(GRID.rows), resolved.seatCap),
     spec: resolved,
-    model: l2,
+    difficulty: l2.meta,
     target: drawTarget(resolved.difficulty, seed),
     candidate: STREAMS.candidate(seed, 0),
     limits: { ...BASE_LIMITS, ...variant.limits } as Partial<HardenLimits>,
@@ -133,20 +134,20 @@ function hardenProjection(r: HardenResult) {
 
 /** 现行代码的摘要（第 1 步写死；重构中任何一格变化都要先查原因）。 */
 const HARDEN_DIGESTS: Readonly<Record<string, string>> = {
-  "skeleton@5 difficulty_model/l2@1 | blindNull:1": "766b4bb94eaa36c8",
-  "skeleton@5 difficulty_model/l2@1 | blindNull:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 difficulty_model/l2@1 | default:1": "766b4bb94eaa36c8",
-  "skeleton@5 difficulty_model/l2@1 | default:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 difficulty_model/l2@1 | quick32:1": "dc7d257ea8e6e485",
-  "skeleton@5 difficulty_model/l2@1 | quick32:2": "00db5075403d7f11",
-  "skeleton@5 difficulty_model/l2@1 | sequential:1": "7537ab91896d16d3",
-  "skeleton@5 difficulty_model/l2@1 | sequential:2": "754fca6b0004bada",
-  "skeleton@5 difficulty_model/l2@1 | slack0:1": "f2d245c8af3a535e",
-  "skeleton@5 difficulty_model/l2@1 | slack0:2": "71b64099ab149092",
-  "skeleton@5 difficulty_model/l2@1 | slack1:1": "f2d245c8af3a535e",
-  "skeleton@5 difficulty_model/l2@1 | slack1:2": "6377e6b7af5b0a65",
-  "skeleton@5 difficulty_model/l2@1 | slack2:1": "392b38c481a3f059",
-  "skeleton@5 difficulty_model/l2@1 | slack2:2": "a348467a2d8c2808",
+  "skeleton@5 difficulty_ruler/l2@1 | blindNull:1": "766b4bb94eaa36c8",
+  "skeleton@5 difficulty_ruler/l2@1 | blindNull:2": "5ba24c8f0d7e3b72",
+  "skeleton@5 difficulty_ruler/l2@1 | default:1": "766b4bb94eaa36c8",
+  "skeleton@5 difficulty_ruler/l2@1 | default:2": "5ba24c8f0d7e3b72",
+  "skeleton@5 difficulty_ruler/l2@1 | quick32:1": "dc7d257ea8e6e485",
+  "skeleton@5 difficulty_ruler/l2@1 | quick32:2": "00db5075403d7f11",
+  "skeleton@5 difficulty_ruler/l2@1 | sequential:1": "7537ab91896d16d3",
+  "skeleton@5 difficulty_ruler/l2@1 | sequential:2": "754fca6b0004bada",
+  "skeleton@5 difficulty_ruler/l2@1 | slack0:1": "f2d245c8af3a535e",
+  "skeleton@5 difficulty_ruler/l2@1 | slack0:2": "71b64099ab149092",
+  "skeleton@5 difficulty_ruler/l2@1 | slack1:1": "f2d245c8af3a535e",
+  "skeleton@5 difficulty_ruler/l2@1 | slack1:2": "6377e6b7af5b0a65",
+  "skeleton@5 difficulty_ruler/l2@1 | slack2:1": "392b38c481a3f059",
+  "skeleton@5 difficulty_ruler/l2@1 | slack2:2": "a348467a2d8c2808",
 };
 
 const MATRIX = Object.keys(VARIANTS).flatMap((variant) => SEEDS.map((seed) => ({ variant, seed })));
@@ -159,8 +160,8 @@ describe("harden() golden output", () => {
 });
 
 const PRECISE_DIGESTS: Readonly<Record<string, string>> = {
-  "skeleton@5 difficulty_model/l2@1 | 1": "33b4ac2fddde1a1a",
-  "skeleton@5 difficulty_model/l2@1 | 2": "3b44b83be4f202ed",
+  "skeleton@5 difficulty_ruler/l2@1 | 1": "33b4ac2fddde1a1a",
+  "skeleton@5 difficulty_ruler/l2@1 | 2": "3b44b83be4f202ed",
 };
 
 describe("preciseReadings() golden output", () => {
@@ -170,7 +171,7 @@ describe("preciseReadings() golden output", () => {
     if (r.status !== "BUILT") throw new Error(r.detail);
     const board = Board.of({ width: GRID.width, height: GRID.height, rows: GRID.rows, columns: r.columns });
     const precise = preciseReadings(board, {
-      model: l2,
+      difficulty: l2.meta,
       witness: r.witness,
       seed: new SplitMix64(input.candidate).nextUint32(),
       candidate: input.candidate,
@@ -226,7 +227,7 @@ const buildProjection = (b: Loose) =>
 const measureProjection = (m: Loose) => [m.index, m.status, m.readings, m.exact, m.dock_proof ?? null];
 
 const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
-  "skeleton@5 difficulty_model/l2@1": {
+  "skeleton@5 difficulty_ruler/l2@1": {
     builds: "3a093d7cf53427db",
     measurements: "fa9144a8e3133104",
     picked: [0, 1, 8],

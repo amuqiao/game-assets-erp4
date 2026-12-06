@@ -1,4 +1,5 @@
-// 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心与出关登记表。
+// 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心与出关登记表；难度尺子
+// 按名在线程内取。
 // 每个任务是输入的纯函数（一个候选一次）；Job 合同、子 Job 编排与参数哈希属出关编排（C 段），这里只是调用新核心的
 // 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快测读数；`measureCandidate` = 精测（可选深测）。种子以十进制字符串传
 // （uint64，Job 参数里不放 bigint）。
@@ -21,20 +22,18 @@ import {
   PolicyCache,
   type PreciseReadings,
   playDeep,
-  preciseReadings,
   type ReadingsResult,
   type ResolvedSpec,
   replay,
-  SplitMix64,
 } from "../../shared/index.ts";
-import { DIFFICULTY_MODELS } from "../registries.ts";
+import { DIFFICULTY_RULERS } from "../registries.ts";
 
 export interface BuildInput {
   /** 已合并到 N 的网格。 */
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly spec: ResolvedSpec;
-  /** 难度模型的登记名（任务按名从登记表取）。 */
+  /** 难度尺子的登记名（任务按名从登记表取，读它的 meta）。 */
   readonly model: string;
   /** 难度模型胜率的目标点。 */
   readonly target: number;
@@ -51,7 +50,7 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     grid: input.grid,
     fleet: input.fleet,
     spec: input.spec,
-    model: DIFFICULTY_MODELS.get(input.model),
+    difficulty: DIFFICULTY_RULERS.get(input.model).meta,
     target: input.target,
     candidate: BigInt(input.candidate_seed),
     limits: input.limits,
@@ -64,7 +63,7 @@ export interface MeasureInput {
   readonly witness: readonly number[];
   /** 候选子流种子（uint64 十进制）：精测对局子流 `measure:<g>`、深测 `deep:<g>` 与随机胜率的种子由它派生。 */
   readonly seed: string;
-  /** 难度模型的登记名（裁判：玩家、同族玩家与精测局数）。 */
+  /** 难度尺子的登记名（裁判：项即精测读数）。 */
   readonly model: string;
   /** 另算 L3 与 L3ᶠ（深测，B2-0008 §4）。 */
   readonly deep?: boolean;
@@ -88,12 +87,11 @@ export function measureCandidate(input: MeasureInput): MeasureOutput {
   const core = coreFor(board);
   if (!replay(core, input.witness).won) throw new Error("measure: the candidate's witness does not win");
   const candidate = BigInt(input.seed);
-  const seed = new SplitMix64(candidate).nextUint32();
-  const precise = preciseReadings(board, {
-    model: DIFFICULTY_MODELS.get(input.model),
+  const precise = DIFFICULTY_RULERS.get(input.model)({
+    grid: input.grid,
+    columns: input.columns,
     witness: input.witness,
-    seed,
-    candidate,
+    seed: input.seed,
   });
   // 最小值未知时，在规格上限独立复核能否获胜。
   const dockProof =

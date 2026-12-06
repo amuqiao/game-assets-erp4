@@ -1,13 +1,13 @@
 import { labelRegions, paint, paletteIndex } from "./regions.ts";
-import type { ProcessInput, ProcessStrategy } from "./strategy.ts";
+import type { Step, StepInput } from "./step.ts";
 
-export const closeLines: ProcessStrategy = {
+export const closeLines: Step = {
   key: "close_lines",
   version: 1,
   title: "补线",
   variable: false,
   focusable: false,
-  apply({ grid }: ProcessInput) {
+  apply({ grid }: StepInput) {
     const { width, height } = grid;
     const cells = grid.rows.join("");
     const regions = labelRegions(grid);

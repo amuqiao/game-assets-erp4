@@ -38,9 +38,9 @@ import {
   type ProcessedCandidate,
   processedName,
 } from "./pipeline.ts";
-import { PROCESS_PLANS, PROCESS_STRATEGIES, planVariable } from "./process/index.ts";
+import { PROCESS_CRAFTS } from "./process/index.ts";
+import { PROMPT_CRAFTS } from "./prompt/craft.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
-import { PROMPT_STRATEGIES } from "./prompt/strategy.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -74,16 +74,16 @@ export interface PromptRecord {
   readonly draw: Draw | null;
   readonly write: WriteRecord | null;
   readonly picture: Picture;
-  /** 每张原图一条：提示词策略（B2-0005 §3.5，R65）与全文，按原图顺序。 */
+  /** 每张原图一条：画风工艺（B2-0005 §3.5，R65）与全文，按原图顺序。 */
   readonly prompts: readonly {
-    readonly strategy: string;
-    readonly strategy_version: number;
+    readonly craft: string;
+    readonly craft_version: number;
     readonly prompt: string;
   }[];
 }
 
-/** 一张原图用的提示词策略。 */
-export interface PromptStrategyRef {
+/** 一张原图用的画风工艺。 */
+export interface PromptCraftRef {
   readonly key: string;
   readonly version: number;
 }
@@ -95,8 +95,8 @@ export interface CandidateReport {
   readonly evidence_id: string;
   /** 生图模型；凭证据重选时不知道，为 null。 */
   readonly model: string | null;
-  /** 提示词策略；凭证据重选时不知道，为 null。 */
-  readonly strategy: PromptStrategyRef | null;
+  /** 画风工艺；凭证据重选时不知道，为 null。 */
+  readonly prompt_craft: PromptCraftRef | null;
   readonly assessment: Assessment;
   /** 可读性读数（B2-0005 §3.12），只评审选中的候选，记在它的原图上；没开开关、没选中或凭证据重选时为 null。 */
   readonly readability: ReadabilityReading | null;
@@ -143,7 +143,7 @@ function conclusion(
   const picked = pick.assessment.processed[chosen.candidate] as ProcessedCandidate;
   const source = [
     prompt === null ? "提示词：无（凭证据重选）" : `提示词：第 ${prompt.version} 版`,
-    `提示词策略：${strategyText(pick.strategy)}`,
+    `画风工艺：${craftText(pick.prompt_craft)}`,
     `写画面模型：${orDash(prompt?.write?.model)}`,
     `生图模型：${orDash(pick.model)}`,
   ];
@@ -227,13 +227,13 @@ function writeStep(prompt: PromptRecord | null): ReportBlock {
 
 function promptStep(prompt: PromptRecord | null): ReportBlock {
   if (prompt === null) return step("③ 拼提示词", "凭证据重选，不知道原提示词", []);
-  const strategies = prompt.prompts.map((p) => `${PROMPT_STRATEGIES.get(p.strategy).title}（${p.strategy}）`);
+  const crafts = prompt.prompts.map((p) => `${PROMPT_CRAFTS.get(p.craft).title}（${p.craft}）`);
   return step(
     "③ 拼提示词",
-    `第 ${prompt.version} 版，${prompt.colors} 色；${prompt.prompts.length} 张原图各用一种画法：${strategies.join("、")}`,
+    `第 ${prompt.version} 版，${prompt.colors} 色；${prompt.prompts.length} 张原图各用一种画法：${crafts.join("、")}`,
     prompt.prompts.map((p, index) => ({
       kind: "LIST" as const,
-      title: `原图 ${index + 1} · ${PROMPT_STRATEGIES.get(p.strategy).title}（${PROMPT_STRATEGIES.ref(p.strategy, p.strategy_version)}，${p.prompt.length} 字符；代码拼成：构图、颜色数、英文描述原文、画法与禁画项）`,
+      title: `原图 ${index + 1} · ${PROMPT_CRAFTS.get(p.craft).title}（${PROMPT_CRAFTS.ref(p.craft, p.craft_version)}，${p.prompt.length} 字符；代码拼成：构图、颜色数、英文描述原文、画法与禁画项）`,
       entries: [p.prompt],
     })),
   );
@@ -241,10 +241,10 @@ function promptStep(prompt: PromptRecord | null): ReportBlock {
 
 // ─── ④ 生图与取景 · ⑤ 切格 · ⑥ 合并与点缀 ───
 
-const strategyText = (ref: PromptStrategyRef | null) =>
+const craftText = (ref: PromptCraftRef | null) =>
   ref === null
     ? "—（凭证据重选）"
-    : `${PROMPT_STRATEGIES.get(ref.key).title}（${PROMPT_STRATEGIES.ref(ref.key, ref.version)}）`;
+    : `${PROMPT_CRAFTS.get(ref.key).title}（${PROMPT_CRAFTS.ref(ref.key, ref.version)}）`;
 
 function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): ReportBlock {
   const models = [...new Set(candidates.map((c) => c.model ?? "未知（凭证据重选）"))].join("、");
@@ -255,7 +255,7 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
       columns: [
         { key: "name", label: "候选" },
         { key: "model", label: "生图模型" },
-        { key: "strategy", label: "提示词策略" },
+        { key: "craft", label: "画风工艺" },
         { key: "background", label: "四边主导色" },
         { key: "purity", label: "边缘同色比例" },
         { key: "share", label: "前景占比" },
@@ -263,10 +263,10 @@ function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): Repor
         { key: "frame", label: "取景（像素）" },
         { key: "evidence", label: "证据" },
       ],
-      rows: candidates.map(({ name, model, strategy, evidence_id, assessment: a }) => ({
+      rows: candidates.map(({ name, model, prompt_craft, evidence_id, assessment: a }) => ({
         name,
         model: orDash(model),
-        strategy: strategyText(strategy),
+        craft: craftText(prompt_craft),
         background: a.background === null ? "—" : (a.background.hex ?? "透明"),
         purity: a.background === null ? "—" : percent(a.background.purity),
         share: a.subject_share === null ? "—" : percent(a.subject_share),
@@ -430,10 +430,10 @@ const STOP_TEXT: Readonly<Record<ProcessedCandidate["stop"], string>> = {
   NO_GAIN: "保留的状态不再更好，停",
   MAX_STEPS: "步数到上限",
   OFF: "回环关闭",
-  NOT_ADMITTED: "方案结果不准入，不回环",
+  NOT_ADMITTED: "固定段结果不准入，不回环",
 };
 
-/** 一条链路的加工步骤：方案步与回环步分开写，回环步带步后损失，最后写停止原因。 */
+/** 一条链路的加工步骤：固定段步与回环步分开写，回环步带步后损失，最后写停止原因。 */
 const chainSteps = (c: ProcessedCandidate) => {
   const parts = c.steps.map((s) => `${s.source === "LOOP" ? `回环·${s.note}（损失 ${s.loss}）` : s.note}`);
   return [...parts, STOP_TEXT[c.stop]].join("；");
@@ -531,18 +531,18 @@ function roundsTable(candidates: readonly CandidateReport[]): TableBlock {
 
 /**
  * 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路交出的候选（选中的高亮）。由评估结果
- * 推出，固定记录点：增删策略只改登记表，这里不改。
+ * 推出，固定记录点：增删工艺只改登记表，这里不改。
  */
 function chainImages(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock[] {
   return candidates.map((image, i) => {
-    const strategy =
-      image.strategy === null
-        ? "提示词策略不明（凭证据重选）"
-        : `提示词策略「${PROMPT_STRATEGIES.get(image.strategy.key).title}」`;
+    const craft =
+      image.prompt_craft === null
+        ? "画风工艺不明（凭证据重选）"
+        : `画风工艺「${PROMPT_CRAFTS.get(image.prompt_craft.key).title}」`;
     const merged = image.assessment.chosen;
     return {
       kind: "IMAGES",
-      title: `${image.name} · ${strategy}`,
+      title: `${image.name} · ${craft}`,
       images: [
         {
           label: "原图",
@@ -569,7 +569,7 @@ function chainImages(candidates: readonly CandidateReport[], chosen: Choice): Re
   });
 }
 
-/** ⑦ 加工：全部链路（原图 × 方案 × 变体）的最终候选，一行一个：步骤、改动、颜色、画面读数、损失与准入；选中的标出。 */
+/** ⑦ 加工：全部链路（原图 × 加工工艺 × 变体）的最终候选，一行一个：步骤、改动、颜色、画面读数、损失与准入；选中的标出。 */
 function processStep(candidates: readonly CandidateReport[], chosen: Choice, process: ProcessRecord): ReportBlock {
   const rows = candidates.flatMap((image, i) =>
     image.assessment.processed.map((c, k) => ({
@@ -591,15 +591,17 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
     (n, image) => n + image.assessment.processed.filter((c) => c.duplicate_of === null).length,
     0,
   );
-  const plans = process.plans;
+  const crafts = process.crafts;
   const chains = candidates.reduce((n, image) => n + image.assessment.chains.length, 0);
   const looped = candidates.reduce(
     (n, image) => n + image.assessment.chains.reduce((m, c) => m + c.rounds.length, 0),
     0,
   );
-  const variable = plans.filter(planVariable).length;
+  const variable = crafts.filter((key) => PROCESS_CRAFTS.get(key).meta.variable).length;
   const branches =
-    variable === 0 ? `${plans.length} 条方案` : `${plans.length} 条方案（${variable} 条各 ${process.variants} 个变体）`;
+    variable === 0
+      ? `${crafts.length} 个工艺`
+      : `${crafts.length} 个工艺（${variable} 个各 ${process.variants} 个变体）`;
   const loop =
     process.loop_steps === 0
       ? "回环关闭"
@@ -607,27 +609,12 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
   const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICK.title}」（${pickRef("final_pick", FINAL_PICK)}）挑；种子 ${process.seed}`;
   return step("⑦ 加工", summary, [
     ...chainImages(candidates, chosen),
-    fold("方案与链路明细", [
+    fold("工艺与链路明细", [
       {
         kind: "LIST",
-        title: "方案（链路开头的固定步骤，之后按画面读数回环）",
-        entries: plans.map((key) => {
-          const plan = PROCESS_PLANS.get(key);
-          return `${plan.title}（${PROCESS_PLANS.ref(key)}）`;
-        }),
+        title: "加工工艺（各自写固定段与回环试哪些工序，回环按画面读数走）",
+        entries: crafts.map((key) => `${PROCESS_CRAFTS.get(key).title}（${PROCESS_CRAFTS.ref(key)}）`),
       },
-      ...(process.loop_steps === 0
-        ? []
-        : [
-            {
-              kind: "LIST" as const,
-              title: "回环策略（每步各试一遍）",
-              entries: process.loop_strategies.map((key) => {
-                const strategy = PROCESS_STRATEGIES.get(key);
-                return `${strategy.title}（${PROCESS_STRATEGIES.ref(key)}）`;
-              }),
-            },
-          ]),
       {
         kind: "TABLE",
         title: "链路交出的候选（★ 为选中）",
