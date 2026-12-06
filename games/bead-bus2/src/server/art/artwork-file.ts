@@ -6,10 +6,10 @@ import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { artworkFeatures, OCCLUSION_SCALE, pictureReadings, structureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
-import { referenceDistances } from "./evaluate.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture } from "./picture/index.ts";
 import type { Picture } from "./prompt/picture.ts";
+import { referenceDistances } from "./reference.ts";
 import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
 

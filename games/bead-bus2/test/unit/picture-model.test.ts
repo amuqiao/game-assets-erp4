@@ -175,8 +175,11 @@ describe("loss and hit", () => {
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    // 单色 38×52：每步只有一色可选、没有被别色挡住的珠子、整张一块、没有孤点；除保真分外，进损失的每项都越界。
-    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity")) expect(a.gaps[k], k).toBeGreaterThan(0);
+    // 单色 38×52：每步只有一色可选、没有被别色挡住的珠子、整张一块、没有孤点；除保真分与平坦区孤点占比（没有孤点即为
+    // 0，只有上沿）外，进损失的每项都越界。
+    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity" && k !== "flat_noise"))
+      expect(a.gaps[k], k).toBeGreaterThan(0);
+    expect(a.gaps.flat_noise).toBe(0);
     expect(a.recorded).toEqual({ choice: 1 });
     const sum = a.resolved.model.keys.reduce((s, k) => s + (a.gaps[k] as number), 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);

@@ -657,6 +657,9 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   locked: "门控占比",
   leak: "缺口敏感度",
   mean_region: "平均区域面积",
+  pattern_kl: "局部模式 KL 散度",
+  area_w1: "区域面积分布距离",
+  flat_noise: "平坦区孤点占比",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -675,11 +678,24 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   locked: "被一种颜色单独围住、够不到底边的珠子占比（底行占四分之一以上的背景色、地面色不算锁）；越高画面里的锁越多",
   leak: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比（取各色最大）；越高越是轮廓画了却没封口",
   mean_region: "珠子数 ÷ 同色连通块数；越小区域越碎、越多",
+  pattern_kl: "2×2 窗同色关系的分布与竞品合并分布的双向 KL 散度；越小局部纹理越像竞品",
+  area_w1: "按珠数加权的区域面积直方图（对数分桶）与竞品的一维 Wasserstein 距离；越小区域大小分布越像竞品",
+  flat_noise: "孤立珠里四邻同为一种颜色的比例；越高越像往平坦色块里撒点",
 };
 /** 每行颜色数与分段可选色是颜色数，其余是比例。 */
 const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);
+/** 没有单位的距离（照原值显示）。 */
+const isDistance = (key: PictureKey) => key === "pattern_kl" || key === "area_w1";
 const pictureValue = (key: PictureKey, v: number | null) =>
-  v === null ? "缺项" : key === "mean_region" ? `${round2(v)} 珠` : isCount(key) ? `${round2(v)} 色` : percent(v);
+  v === null
+    ? "缺项"
+    : key === "mean_region"
+      ? `${round2(v)} 珠`
+      : isCount(key)
+        ? `${round2(v)} 色`
+        : isDistance(key)
+          ? String(Math.round(v * 1000) / 1000)
+          : percent(v);
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
   isCount(key) && hi >= PALETTE_SIZE ? `≥ ${round2(lo)} 色` : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
 /** 进损失的项（按模型，缺项除外）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */

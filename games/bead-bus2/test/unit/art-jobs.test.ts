@@ -647,12 +647,37 @@ describe("artwork content", () => {
 describe("texture (layering readings)", () => {
   test("edge density counts differing neighbour pairs; mean region is beads per same-colour 4-connected region", () => {
     // 全同色：没有边界，一整块。
-    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "aaa"] })).toEqual({ edgeDensity: 0, meanRegion: 6 });
+    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "aaa"] })).toEqual({
+      flatNoise: 0,
+      edgeDensity: 0,
+      meanRegion: 6,
+    });
     // 棋盘：每对相邻都异色，每颗珠子自成一块。
-    expect(textureOf({ width: 3, height: 2, rows: ["aba", "bab"] })).toEqual({ edgeDensity: 1, meanRegion: 1 });
+    expect(textureOf({ width: 3, height: 2, rows: ["aba", "bab"] })).toEqual({
+      flatNoise: 0,
+      edgeDensity: 1,
+      meanRegion: 1,
+    });
     // 两条色带：7 对里 3 对异色（竖向），两块各 3 珠。
-    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "bbb"] })).toEqual({ edgeDensity: 0.429, meanRegion: 3 });
+    expect(textureOf({ width: 3, height: 2, rows: ["aaa", "bbb"] })).toEqual({
+      flatNoise: 0,
+      edgeDensity: 0.429,
+      meanRegion: 3,
+    });
     // 空格不算珠子也不算珠对；对角相接不连通。
-    expect(textureOf({ width: 2, height: 2, rows: ["a.", ".a"] })).toEqual({ edgeDensity: 0, meanRegion: 1 });
+    expect(textureOf({ width: 2, height: 2, rows: ["a.", ".a"] })).toEqual({
+      flatNoise: 0,
+      edgeDensity: 0,
+      meanRegion: 1,
+    });
+  });
+
+  test("flat noise is the share of isolated beads whose four neighbours are one colour", () => {
+    // 平坦色块里的一个点：唯一的孤立珠，四邻同色。
+    expect(textureOf({ width: 3, height: 3, rows: ["aaa", "aba", "aaa"] }).flatNoise).toBe(1);
+    // 交界处的点：四邻两种颜色，孤立但不在平坦区。
+    expect(textureOf({ width: 3, height: 3, rows: ["aaa", "aba", "ccc"] }).flatNoise).toBe(0);
+    // 贴画边的孤立珠：画外算不同，不算平坦区。
+    expect(textureOf({ width: 3, height: 2, rows: ["aba", "aaa"] }).flatNoise).toBe(0);
   });
 });

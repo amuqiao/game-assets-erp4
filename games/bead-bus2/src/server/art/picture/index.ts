@@ -2,10 +2,11 @@
 // 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。模型声明自己
 // 进损失的项（`keys`），不进损失的读数只记录。现行模型只有一个（`PICTURE_MODEL`，普通常量，不登记：ADR-0027 §10），
 // 身份 `picture_model/key@版本` 写进画作属性与报告；换口径即换名（读数不再与旧件可比）。
-import { CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
+import { AREA_BINS, CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
 import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
+import { referenceDistances } from "../reference.ts";
 import type { ArtSize, Composition } from "../sizes.ts";
 import { ART_CELLS_MAX } from "../sizes.ts";
 import { textureOf } from "../texture.ts";
@@ -27,6 +28,9 @@ export const PICTURE_KEYS = [
   "locked",
   "leak",
   "mean_region",
+  "pattern_kl",
+  "area_w1",
+  "flat_noise",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 /** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
@@ -39,6 +43,9 @@ export const CHOICE_KEYS = ["choice_1", "choice_2", "choice_3", "choice_4", "cho
 if (CHOICE_KEYS.length !== CHOICE_BANDS) throw new Error("CHOICE_KEYS must match CHOICE_BANDS");
 export type ChoiceKey = (typeof CHOICE_KEYS)[number];
 export const isChoiceKey = (key: PictureKey): key is ChoiceKey => (CHOICE_KEYS as readonly string[]).includes(key);
+
+/** 局部模式 KL 散度的值域上限：平滑后最大约 ln(窗数)，38×52 约 7.6，取整到 20 留余量。 */
+const PATTERN_KL_MAX = 20;
 
 /** 每项的值域（合格测试用）：每行颜色数与分段可选色是颜色数，平均区域面积是珠数，其余都是比例。 */
 export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
@@ -57,6 +64,9 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   locked: [0, 1],
   leak: [0, 1],
   mean_region: [0, ART_CELLS_MAX],
+  pattern_kl: [0, PATTERN_KL_MAX],
+  area_w1: [0, AREA_BINS],
+  flat_noise: [0, 1],
 };
 
 export interface PictureProfile {
@@ -85,17 +95,30 @@ const NOISE_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
 };
 
 /** `p3` 的分段可选色下沿：38 宽两档按下表，小尺寸按格子少乘系数（小尺寸格子少，可选色随之变少）。 */
-const P3_CHOICE_FLOOR = [3.8, 5.2, 5.5, 5.2, 3.5] as const;
+const P3_CHOICE_FLOOR = [2.9, 4.5, 4.8, 4.7, 3.0] as const;
 const choiceFloors = (factor: number): PictureIntervals =>
   Object.fromEntries(
     CHOICE_KEYS.map((k, b) => [k, [Math.round((P3_CHOICE_FLOOR[b] as number) * factor * 10) / 10, PALETTE_SIZE]]),
   );
 /**
- * 38 宽两档按竞品 38×52 原图 19 张的分布（B2-0006 §9.1，P10–P90，竞品只作参考、是可调的目标）：平均区域面积
- * 6–11 珠；孤立像素率加下沿 0.03（竞品有 3–7% 的单珠点缀，我方插画与程序生图中位约 1.5%，太干净）。小尺寸没有
- * 竞品样本，平均区域面积不限、孤立像素率只有上沿。
+ * 38 宽两档按竞品 38 宽原图 21 张标定（B2-0006 §9.1，竞品只作参考、是可调的目标）：每项区间取到只让少数离群图出界，
+ * 整体让竞品 18 / 21 张命中（参考分布距离按留一法量）。平均区域面积 5.5–11.5 珠；孤立像素率加下沿 0.02（竞品有 2–7%
+ * 的单珠点缀，我方插画中位约 1.5%，太干净）；与竞品的局部模式 KL 散度、区域面积分布距离与平坦区孤点占比只设上沿，
+ * 当守卫：随机色块加撒点能把其余各项凑进区间，这三项会显著变大。小尺寸没有竞品样本，这几项不限、孤立像素率只有上沿。
  */
-const RIVAL_38: PictureIntervals = { mean_region: [6, 11], noise: [0.03, 0.1] };
+const RIVAL_38: PictureIntervals = {
+  mean_region: [5.5, 11.5],
+  noise: [0.02, 0.1],
+  pattern_kl: [0, 0.09],
+  area_w1: [0, 1.5],
+  flat_noise: [0, 0.32],
+};
+/** 没有竞品样本的尺寸与入门画：参考分布距离与平坦区孤点占比不限。 */
+const NO_REFERENCE: PictureIntervals = {
+  pattern_kl: [0, PATTERN_KL_MAX],
+  area_w1: [0, AREA_BINS],
+  flat_noise: [0, 1],
+};
 const P3_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s17x18: { ...NOISE_BY_SIZE.s17x18, ...choiceFloors(0.67) },
   s24x28: { ...NOISE_BY_SIZE.s24x28, ...choiceFloors(0.84) },
@@ -112,20 +135,33 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 版本 2：加只记录的画面锁读数 `locked`、`leak`（§8.10，R67），区间与损失不变。
  * 版本 3：锁读数改为开局区口径（深锁），区间与损失不变。
  * 版本 4：平均区域面积进损失；38 宽两档的平均区域面积与孤立像素率（加下沿）按竞品基准定区间（§9.1）。
+ * 版本 5：局部模式 KL 散度（改双向）、区域面积分布距离、平坦区孤点占比进损失（38 宽两档作上限守卫）；38 宽各区间按
+ * 竞品命中 18 / 21 重标（分段可选色下沿、大区域占比上沿放宽）；评估器的画面层模拟改 256 局（`EVALUATE_GAMES`）。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 4,
+  version: 5,
   title: "画面 p3",
-  keys: [...CHOICE_KEYS, "big_share", "mean_region", "occluded_share", "noise", "fidelity"],
+  keys: [
+    ...CHOICE_KEYS,
+    "big_share",
+    "mean_region",
+    "occluded_share",
+    "noise",
+    "pattern_kl",
+    "area_w1",
+    "flat_noise",
+    "fidelity",
+  ],
   profiles: Object.freeze<Record<string, PictureProfile>>({
     rich: {
       title: "丰富",
       base: {
-        big_share: [0, 0.35],
+        big_share: [0, 0.45],
         mean_region: [0, ART_CELLS_MAX],
         occluded_share: [0.8, 1],
         noise: [0, 0.1],
+        ...NO_REFERENCE,
         fidelity: [0.8, 1],
       },
       by_size: P3_RICH_BY_SIZE,
@@ -139,6 +175,7 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
         mean_region: [0, ART_CELLS_MAX],
         occluded_share: [0, 1],
         noise: [0, 0.1],
+        ...NO_REFERENCE,
         fidelity: [0.8, 1],
       },
       by_size: NOISE_BY_SIZE,
@@ -154,6 +191,9 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     mean_region: 2.5,
     occluded_share: 0.036,
     noise: 0.019,
+    pattern_kl: 0.02,
+    area_w1: 0.25,
+    flat_noise: 0.05,
     fidelity: 0.05,
   }),
 });
@@ -261,6 +301,8 @@ export function assessPicture(
   games?: number,
 ): PictureAssessment {
   const r = pictureReadings(grid, size.smax, games);
+  const texture = textureOf(grid);
+  const reference = referenceDistances(grid);
   const values: PictureValues = {
     narrow: r.narrow,
     occluded_share: r.occludedShare,
@@ -272,7 +314,10 @@ export function assessPicture(
     big_share: r.bigShare,
     locked: r.locked,
     leak: r.leak,
-    mean_region: textureOf(grid).meanRegion,
+    mean_region: texture.meanRegion,
+    pattern_kl: reference.patternKl,
+    area_w1: reference.areaW1,
+    flat_noise: texture.flatNoise,
   };
   return judgePicture(values, r.choice, size, spec);
 }

@@ -2,7 +2,7 @@
 // 拔掉这个工具时连同本文件一起删。
 import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { referenceDistances } from "../../../src/server/art/evaluate.ts";
+import { referenceDistances } from "../../../src/server/art/reference.ts";
 import { textureOf } from "../../../src/server/art/texture.ts";
 import { pictureReadingsTool } from "../../../src/server/tools/picture-readings.ts";
 import { pictureReadings } from "../../../src/shared/features/picture.ts";

@@ -6,7 +6,7 @@ import { defineTool, z } from "@erp4/sdk";
 import { pictureReadings } from "../../shared/features/picture.ts";
 import { structureReadings } from "../../shared/features/structure.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
-import { referenceDistances } from "../art/evaluate.ts";
+import { referenceDistances } from "../art/reference.ts";
 import { textureOf } from "../art/texture.ts";
 
 const KEYS = PALETTE.map((c) => c.key).join("");

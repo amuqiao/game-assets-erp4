@@ -1,8 +1,10 @@
 // 参考分布距离（B2-0006 §9.1）：把一张画的局部纹理与区域面积分布，和一组参考画作（竞品 38×52 原图）的合并分布比，
 // 用一个数回答「像不像参考」。参考分布是数据，由服务端传入；这里只放定义，纯函数、确定。
 //   局部模式 KL 散度  每个 2×2 窗按同色关系编号（颜色无关：首次出现的颜色记 0、再一种记 1……，空格记 `_`），全集
-//                     52 种；本图的模式频率加 0.5 平滑后，算 KL(参考 ‖ 本图)。出处：Lucas & Volz 2019，Tile Pattern
-//                     KL-Divergence（GECCO）。
+//                     52 种；含空格的窗不计（只比画面本身）。两边都按本图的窗数加 0.5 平滑，取双向 KL 的平均
+//                     ½·KL(参考 ‖ 本图) + ½·KL(本图 ‖ 参考)：单向只罚「参考常见、本图缺」，本图多出参考没有的
+//                     模式（如撒随机点）也要罚。出处：Lucas & Volz 2019，Tile Pattern KL-Divergence（GECCO），
+//                     其中的权重 w 取 0.5。
 //   区域面积分布距离  同色四连通区域按 log₂(珠数 + 1) 分 12 桶，每桶按珠数加权（即「一颗珠子落在多大的区域里」的分布），
 //                     与参考直方图的一维 Wasserstein 距离（累计差的绝对值之和，单位：面积的倍增级）。出处：Rubner、
 //                     Tomasi、Guibas 2000，Earth Mover's Distance。
@@ -82,18 +84,26 @@ export function areaHistogram(grid: Grid): number[] {
   return hist;
 }
 
-/** KL(参考 ‖ 本图)，本图频率加平滑；参考里为 0 的模式不计。 */
+/** 不含空格的模式（颜色无关分割，15 种）。 */
+const FILLED_KEYS = PATTERN_KEYS.filter((k) => !k.includes("_"));
+
+/** ½·KL(参考 ‖ 本图) + ½·KL(本图 ‖ 参考)，只计不含空格的窗；本图没有这样的窗时为 0。 */
 export function patternKl(reference: ReferenceDistribution, grid: Grid): number {
   const counts = patternCounts(grid);
-  const windows = [...counts.values()].reduce((a, b) => a + b, 0);
-  const denominator = windows + PATTERN_EPSILON * PATTERN_KEYS.length;
-  let sum = 0;
-  for (const [key, q] of Object.entries(reference.patterns)) {
-    if (q <= 0) continue;
+  const windows = FILLED_KEYS.reduce((a, k) => a + (counts.get(k) ?? 0), 0);
+  if (windows === 0) return 0;
+  const refTotal = FILLED_KEYS.reduce((a, k) => a + (reference.patterns[k] ?? 0), 0);
+  if (!(refTotal > 0)) throw new RangeError("reference has no filled 2x2 pattern");
+  const denominator = windows + PATTERN_EPSILON * FILLED_KEYS.length;
+  let forward = 0;
+  let backward = 0;
+  for (const key of FILLED_KEYS) {
     const p = ((counts.get(key) ?? 0) + PATTERN_EPSILON) / denominator;
-    sum += q * Math.log(q / p);
+    const q = (((reference.patterns[key] ?? 0) / refTotal) * windows + PATTERN_EPSILON) / denominator;
+    forward += q * Math.log(q / p);
+    backward += p * Math.log(p / q);
   }
-  return sum;
+  return (forward + backward) / 2;
 }
 
 /** 一维 Wasserstein 距离：两条直方图累计差的绝对值之和（桶宽 1）。 */

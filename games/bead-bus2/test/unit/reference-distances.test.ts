@@ -1,4 +1,4 @@
-// 参考分布距离与色彩度（B2-0006 §9.1）：模式全集、与自身合并分布的距离、越不像参考距离越大；色彩度单色为常数项、多色更高。
+// 参考分布距离与色彩度（B2-0006 §9.1）：模式全集、与自身合并分布的距离、越不像参考距离越大、双向 KL 罚多出的模式；色彩度单色为常数项、多色更高。
 import { describe, expect, test } from "vitest";
 import {
   AREA_BINS,
@@ -36,6 +36,17 @@ describe("reference distances", () => {
     expect(areaW1(reference, CHECKS)).toBeCloseTo(0, 9);
     expect(areaW1(reference, FLAT)).toBeGreaterThan(0);
     expect(patternKl(reference, CHECKS)).toBeLessThan(patternKl(reference, FLAT));
+  });
+
+  test("pattern KL also penalises patterns the reference lacks, and ignores windows with empty cells", () => {
+    // 参考是大片单色：本图撒了孤点（参考没有的模式），双向 KL 比原图大。
+    const reference = poolReference([FLAT]);
+    const dotted = grid(FLAT.rows.map((r, y) => (y === 3 ? "jjjojjjj" : r)));
+    expect(patternKl(reference, FLAT)).toBeCloseTo(0, 9);
+    expect(patternKl(reference, dotted)).toBeGreaterThan(0);
+    // 含空格的窗不计：只在边上挖空，剩下的都是单色窗，距离仍为 0。
+    const holed = grid(FLAT.rows.map((r, y) => (y === 0 ? "........" : r)));
+    expect(patternKl(reference, holed)).toBeCloseTo(0, 9);
   });
 
   test("the pooled reference weighs every picture equally", () => {
