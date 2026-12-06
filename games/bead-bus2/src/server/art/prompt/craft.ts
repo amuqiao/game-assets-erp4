@@ -40,6 +40,10 @@ const boldStyle = (line: string) =>
 const shadedStyle = (line: string) =>
   `Bold dark outlines about ${line} of the picture width thick. Light comes from the top left: every big part uses two or three flat tones of its own hue, a lighter lit side and a darker shadow side, each tone a large clean block, no gradients; a few small clustered highlights are fine.`;
 
+/** 闭合线稿（R67）：一种深色、连续不断的线把每个部件各自围住——切格后部件成闭合的格，画面锁（B2-0006 §8.10）。 */
+const outlinedStyle = (line: string) =>
+  `Thick continuous dark outlines about ${line} of the picture width, all in the same one dark color, like a coloring-book page filled with flat colors: every part of the subject (head, body, each limb, each eye, each pattern patch) is fully enclosed by its own closed outline with no gaps or breaks, and neighbouring parts are separated by that outline too. Light comes from the top left: every big part uses two flat tones of its own hue, a lighter lit side and a darker shadow side, no gradients.`;
+
 const scenicBackground = (sceneEn: string | null) =>
   sceneEn === null
     ? "Background: several big simple shapes of clearly different colors filling the whole background, with no single large plain area."
@@ -68,10 +72,15 @@ const scenicShaded = PromptCraftContract.define(
   ({ line, scene_en }) => ({ style: shadedStyle(line), background: scenicBackground(scene_en) }),
 );
 
+const scenicOutlined = PromptCraftContract.define(
+  { key: "scenic_outlined", version: 1, title: "分块背景 + 闭合线稿", meta: FILLED },
+  ({ line, scene_en }) => ({ style: outlinedStyle(line), background: scenicBackground(scene_en) }),
+);
+
 export const PROMPT_CRAFTS = defineRegistry({
   title: "画风工艺",
   contract: PromptCraftContract,
-  entries: [bold, shaded, scenic, scenicShaded],
+  entries: [bold, shaded, scenic, scenicShaded, scenicOutlined],
 });
 
 /**
