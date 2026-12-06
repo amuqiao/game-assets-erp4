@@ -36,6 +36,7 @@ describe("data registries", () => {
     expect(picks.keys).toEqual(["loss", "fidelity"]);
     expect(picks.get("fidelity").weight).toBe(2);
     expect(picks.ref("loss")).toBe("final_pick/loss@2");
+    expect(picks.ref("loss", 1)).toBe("final_pick/loss@1");
     expect(picks.has("missing")).toBe(false);
     expect(isRegistry(picks)).toBe(true);
     expect(isRegistry({ ...picks, kind: "copy" })).toBe(true);

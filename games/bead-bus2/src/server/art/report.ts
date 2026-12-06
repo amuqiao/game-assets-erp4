@@ -26,6 +26,7 @@ import {
   type ChoiceKey,
   isChoiceKey,
   PICTURE_KEYS,
+  PICTURE_MODELS,
   type PictureAssessment,
   type PictureKey,
 } from "./picture/index.ts";
@@ -232,7 +233,7 @@ function promptStep(prompt: PromptRecord | null): ReportBlock {
     `第 ${prompt.version} 版，${prompt.colors} 色；${prompt.prompts.length} 张原图各用一种画法：${strategies.join("、")}`,
     prompt.prompts.map((p, index) => ({
       kind: "LIST" as const,
-      title: `原图 ${index + 1} · ${PROMPT_STRATEGIES.get(p.strategy).title} 第 ${p.strategy_version} 版（${p.prompt.length} 字符；代码拼成：构图、颜色数、英文描述原文、画法与禁画项）`,
+      title: `原图 ${index + 1} · ${PROMPT_STRATEGIES.get(p.strategy).title}（${PROMPT_STRATEGIES.ref(p.strategy, p.strategy_version)}，${p.prompt.length} 字符；代码拼成：构图、颜色数、英文描述原文、画法与禁画项）`,
       entries: [p.prompt],
     })),
   );
@@ -241,7 +242,9 @@ function promptStep(prompt: PromptRecord | null): ReportBlock {
 // ─── ④ 生图与取景 · ⑤ 切格 · ⑥ 合并与点缀 ───
 
 const strategyText = (ref: PromptStrategyRef | null) =>
-  ref === null ? "—（凭证据重选）" : `${PROMPT_STRATEGIES.get(ref.key).title}（${ref.key} 第 ${ref.version} 版）`;
+  ref === null
+    ? "—（凭证据重选）"
+    : `${PROMPT_STRATEGIES.get(ref.key).title}（${PROMPT_STRATEGIES.ref(ref.key, ref.version)}）`;
 
 function imageStep(size: ArtSize, candidates: readonly CandidateReport[]): ReportBlock {
   const models = [...new Set(candidates.map((c) => c.model ?? "未知（凭证据重选）"))].join("、");
@@ -600,8 +603,8 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
   const loop =
     process.loop_steps === 0
       ? "回环关闭"
-      : `回环至多 ${process.loop_steps} 步、每步入围 ${process.loop_candidates} 个、保留 ${process.loop_keep} 个（链路内挑选「${CHAIN_PICKS.get(process.chain_pick).title}」），共走 ${looped} 步`;
-  const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICKS.get(process.final_pick).title}」挑；种子 ${process.seed}`;
+      : `回环至多 ${process.loop_steps} 步、每步入围 ${process.loop_candidates} 个、保留 ${process.loop_keep} 个（链路内挑选「${CHAIN_PICKS.get(process.chain_pick).title}」，${CHAIN_PICKS.ref(process.chain_pick)}），共走 ${looped} 步`;
+  const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICKS.get(process.final_pick).title}」（${FINAL_PICKS.ref(process.final_pick)}）挑；种子 ${process.seed}`;
   return step("⑦ 加工", summary, [
     ...chainImages(candidates, chosen),
     fold("方案与链路明细", [
@@ -610,7 +613,7 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
         title: "方案（链路开头的固定步骤，之后按画面读数回环）",
         entries: plans.map((key) => {
           const plan = PROCESS_PLANS.get(key);
-          return `${plan.title}（第 ${plan.version} 版）`;
+          return `${plan.title}（${PROCESS_PLANS.ref(key)}）`;
         }),
       },
       {
@@ -734,7 +737,7 @@ function pictureTable(p: PictureAssessment, grid: Chosen["grid"]): TableBlock {
   const texture = textureOf(grid);
   return {
     kind: "TABLE",
-    title: `画面模型「${p.resolved.model.title}」第 ${p.resolved.model.version} 版`,
+    title: `画面模型「${p.resolved.model.title}」（${PICTURE_MODELS.ref(p.resolved.model.key, p.resolved.model.version)}）`,
     columns: [
       { key: "metric", label: "指标" },
       { key: "actual", label: "读数" },

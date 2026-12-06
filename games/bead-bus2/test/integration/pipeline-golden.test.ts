@@ -37,17 +37,11 @@ const digest = (value: unknown): string => createHash("sha256").update(canonical
 const SCENE = presetGrid("s24x28");
 const GRID = { width: 16, height: 16, rows: SCENE.rows.slice(6, 22).map((row) => row.slice(4, 20)) };
 
-/** 版本键：组件名 @ 版本（骨架、难度模型、排布、加难选择、不可达策略）。 */
-const at = (name: string, version: number) => `${name}@${version}`;
-const SKELETON = at("skeleton", SKELETON_VERSION);
-const MODEL = at(l2.key, l2.version);
+/** 版本键：骨架 `skeleton@版本`，登记表的项用身份 `kind/key@版本`（难度模型、排布、加难选择）。 */
+const SKELETON = `skeleton@${SKELETON_VERSION}`;
+const MODEL = DIFFICULTY_MODELS.ref(l2.key);
 const versions = (layout: string, search: string) =>
-  [
-    SKELETON,
-    MODEL,
-    at(layout, LAYOUT_REGISTRY.get(layout).version),
-    at(search, SEARCH_STRATEGIES.get(search).version),
-  ].join(" ");
+  [SKELETON, MODEL, LAYOUT_REGISTRY.ref(layout), SEARCH_STRATEGIES.ref(search)].join(" ");
 
 const LAYOUTS = ["peel_round_robin", "peel_cluster", "peel_seeded"] as const;
 const SEARCHES = ["priority", "weighted"] as const;
@@ -57,7 +51,7 @@ const BASE_LIMITS = { evaluations: 24, patience: 6 } as const;
 
 /**
  * 矩阵用的规格写成字面量，不读 `specPreset`：预设是可调超参数，调了不该让摘要失效。档位区间属难度模型，随模型版本
- * （版本键里的 `l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
+ * （版本键里的 `difficulty_model/l2@n`）变。车位上限固定 15（矩阵按 17×18 解析）。
  */
 const TIER_SPECS: Readonly<Record<"regular" | "hard", SpecInput>> = {
   regular: {
@@ -147,90 +141,122 @@ function hardenProjection(r: HardenResult) {
 
 /** 现行代码的摘要（第 1 步写死；重构中任何一格变化都要先查原因）。 */
 const HARDEN_DIGESTS: Readonly<Record<string, string>> = {
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | blindNull:1": "50f41fc8297c7617",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | blindNull:2": "c5228e5796c822c1",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | default:1": "50f41fc8297c7617",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | default:2": "c5228e5796c822c1",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | quick32:1": "12435c5569f5118d",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | quick32:2": "c5a36f3474ca7c4b",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | sequential:1": "8a2be54706bed5bc",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | sequential:2": "0fdd322033302516",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack0:1": "5a6d59f387380bbe",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack0:2": "8e733df0815ba261",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack1:1": "5a6d59f387380bbe",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack1:2": "87656b8764f9b7cd",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack2:1": "2ddff75337ac261e",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | slack2:2": "1afc76d1423dc02c",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | blindNull:1": "54f127760425b0ac",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | blindNull:2": "7144f558ad92912b",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | default:1": "54f127760425b0ac",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | default:2": "7144f558ad92912b",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | quick32:1": "b6b8d41f1f694c1c",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | quick32:2": "3e3e132eeeebe25b",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | sequential:1": "54f127760425b0ac",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | sequential:2": "7144f558ad92912b",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack0:1": "040d92352be80025",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack0:2": "1092dfb3c3a50db1",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack1:1": "040d92352be80025",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack1:2": "1092dfb3c3a50db1",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack2:1": "c70ef4938d76161f",
-  "skeleton@5 l2@1 peel_cluster@1 weighted@1 | slack2:2": "2586a5b3a5525dfb",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | blindNull:1": "766b4bb94eaa36c8",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | blindNull:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | default:1": "766b4bb94eaa36c8",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | default:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | quick32:1": "dc7d257ea8e6e485",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | quick32:2": "00db5075403d7f11",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | sequential:1": "7537ab91896d16d3",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | sequential:2": "754fca6b0004bada",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack0:1": "f2d245c8af3a535e",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack0:2": "71b64099ab149092",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack1:1": "f2d245c8af3a535e",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack1:2": "6377e6b7af5b0a65",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack2:1": "392b38c481a3f059",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | slack2:2": "a348467a2d8c2808",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | blindNull:1": "c1b4b1d7c8824c62",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | blindNull:2": "0abb70ccbc1820cb",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | default:1": "c1b4b1d7c8824c62",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | default:2": "0abb70ccbc1820cb",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | quick32:1": "2596fbb8f63ca9db",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | quick32:2": "16b30577522e2efb",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | sequential:1": "b9d13e5e5b61e9e2",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | sequential:2": "0abb70ccbc1820cb",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack0:1": "999aed9ed1eb9385",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack0:2": "d0e99c15173e6072",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack1:1": "1b857b2e327930c8",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack1:2": "06bdfa7b4508d11c",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack2:1": "0d4f777537cb4704",
-  "skeleton@5 l2@1 peel_round_robin@1 weighted@1 | slack2:2": "55f823c1d0a10d77",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | blindNull:1": "068af85be5b44e3f",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | blindNull:2": "e5142467a51d0f46",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | default:1": "068af85be5b44e3f",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | default:2": "e5142467a51d0f46",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | quick32:1": "abfdb2f8c2656c0d",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | quick32:2": "6bb7681c8aab198e",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | sequential:1": "ff2af7b8dc764df1",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | sequential:2": "e8669e93a30d100b",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack0:1": "0ce88e9ca2bb60c1",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack0:2": "5998b25029694e66",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack1:1": "69b5f9d0aca6266a",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack1:2": "5998b25029694e66",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack2:1": "f5fa8cd159f52353",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | slack2:2": "82be7d6d3966c510",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | blindNull:1": "144ae73995e7a58d",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | blindNull:2": "9acc40e362671422",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | default:1": "144ae73995e7a58d",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | default:2": "9acc40e362671422",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | quick32:1": "afdd0720ce0b150b",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | quick32:2": "3ff66fc0356b06ea",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | sequential:1": "3b6c1edc10fa8291",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | sequential:2": "b3003dc7039e2807",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack0:1": "2088e76cb995a821",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack0:2": "ce34efe0251b2b41",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack1:1": "7276f91e5e543bd0",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack1:2": "ce34efe0251b2b41",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack2:1": "01f99190d3b2e148",
-  "skeleton@5 l2@1 peel_seeded@1 weighted@1 | slack2:2": "4c287b8c4c1b8bae",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | blindNull:1": "50f41fc8297c7617",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | blindNull:2": "c5228e5796c822c1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | default:1": "50f41fc8297c7617",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | default:2": "c5228e5796c822c1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | quick32:1": "12435c5569f5118d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | quick32:2": "c5a36f3474ca7c4b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | sequential:1":
+    "8a2be54706bed5bc",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | sequential:2":
+    "0fdd322033302516",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack0:1": "5a6d59f387380bbe",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack0:2": "8e733df0815ba261",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack1:1": "5a6d59f387380bbe",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack1:2": "87656b8764f9b7cd",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack2:1": "2ddff75337ac261e",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | slack2:2": "1afc76d1423dc02c",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | blindNull:1": "54f127760425b0ac",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | blindNull:2": "7144f558ad92912b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | default:1": "54f127760425b0ac",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | default:2": "7144f558ad92912b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | quick32:1": "b6b8d41f1f694c1c",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | quick32:2": "3e3e132eeeebe25b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | sequential:1":
+    "54f127760425b0ac",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | sequential:2":
+    "7144f558ad92912b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack0:1": "040d92352be80025",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack0:2": "1092dfb3c3a50db1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack1:1": "040d92352be80025",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack1:2": "1092dfb3c3a50db1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack2:1": "c70ef4938d76161f",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/weighted@1 | slack2:2": "2586a5b3a5525dfb",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | blindNull:1":
+    "766b4bb94eaa36c8",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | blindNull:2":
+    "5ba24c8f0d7e3b72",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | default:1":
+    "766b4bb94eaa36c8",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | default:2":
+    "5ba24c8f0d7e3b72",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | quick32:1":
+    "dc7d257ea8e6e485",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | quick32:2":
+    "00db5075403d7f11",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | sequential:1":
+    "7537ab91896d16d3",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | sequential:2":
+    "754fca6b0004bada",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack0:1":
+    "f2d245c8af3a535e",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack0:2":
+    "71b64099ab149092",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack1:1":
+    "f2d245c8af3a535e",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack1:2":
+    "6377e6b7af5b0a65",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack2:1":
+    "392b38c481a3f059",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | slack2:2":
+    "a348467a2d8c2808",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | blindNull:1":
+    "c1b4b1d7c8824c62",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | blindNull:2":
+    "0abb70ccbc1820cb",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | default:1":
+    "c1b4b1d7c8824c62",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | default:2":
+    "0abb70ccbc1820cb",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | quick32:1":
+    "2596fbb8f63ca9db",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | quick32:2":
+    "16b30577522e2efb",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | sequential:1":
+    "b9d13e5e5b61e9e2",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | sequential:2":
+    "0abb70ccbc1820cb",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack0:1":
+    "999aed9ed1eb9385",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack0:2":
+    "d0e99c15173e6072",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack1:1":
+    "1b857b2e327930c8",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack1:2":
+    "06bdfa7b4508d11c",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack2:1":
+    "0d4f777537cb4704",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/weighted@1 | slack2:2":
+    "55f823c1d0a10d77",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | blindNull:1": "068af85be5b44e3f",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | blindNull:2": "e5142467a51d0f46",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | default:1": "068af85be5b44e3f",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | default:2": "e5142467a51d0f46",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | quick32:1": "abfdb2f8c2656c0d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | quick32:2": "6bb7681c8aab198e",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | sequential:1": "ff2af7b8dc764df1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | sequential:2": "e8669e93a30d100b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack0:1": "0ce88e9ca2bb60c1",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack0:2": "5998b25029694e66",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack1:1": "69b5f9d0aca6266a",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack1:2": "5998b25029694e66",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack2:1": "f5fa8cd159f52353",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | slack2:2": "82be7d6d3966c510",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | blindNull:1": "144ae73995e7a58d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | blindNull:2": "9acc40e362671422",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | default:1": "144ae73995e7a58d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | default:2": "9acc40e362671422",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | quick32:1": "afdd0720ce0b150b",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | quick32:2": "3ff66fc0356b06ea",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | sequential:1": "3b6c1edc10fa8291",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | sequential:2": "b3003dc7039e2807",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack0:1": "2088e76cb995a821",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack0:2": "ce34efe0251b2b41",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack1:1": "7276f91e5e543bd0",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack1:2": "ce34efe0251b2b41",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack2:1": "01f99190d3b2e148",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/weighted@1 | slack2:2": "4c287b8c4c1b8bae",
 };
 
 const MATRIX = LAYOUTS.flatMap((layout) =>
@@ -247,12 +273,12 @@ describe("harden() golden output", () => {
 });
 
 const PRECISE_DIGESTS: Readonly<Record<string, string>> = {
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | 1": "395c54230daf36c2",
-  "skeleton@5 l2@1 peel_cluster@1 priority@1 | 2": "12be9b3a15fab34d",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | 1": "33b4ac2fddde1a1a",
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 | 2": "3b44b83be4f202ed",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | 1": "c501d9000644c09d",
-  "skeleton@5 l2@1 peel_seeded@1 priority@1 | 2": "a9defb48ba5f43e4",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | 1": "395c54230daf36c2",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_cluster@1 search_strategy/priority@1 | 2": "12be9b3a15fab34d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | 1": "33b4ac2fddde1a1a",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 | 2": "3b44b83be4f202ed",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | 1": "c501d9000644c09d",
+  "skeleton@5 difficulty_model/l2@1 layout/peel_seeded@1 search_strategy/priority@1 | 2": "a9defb48ba5f43e4",
 };
 
 describe("preciseReadings() golden output", () => {
@@ -321,12 +347,13 @@ const buildProjection = (b: Loose) =>
 const measureProjection = (m: Loose) => [m.index, m.status, m.readings, m.exact, m.dock_proof ?? null];
 
 const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
-  "skeleton@5 l2@1 peel_round_robin@1 priority@1 nearest@1": {
-    builds: "3a093d7cf53427db",
-    measurements: "fa9144a8e3133104",
-    picked: [0, 1, 8],
-    contents: ["47f0165d551397ce", "358099f29fe2f1bd", "6ec9dbdaa19edd6f"],
-  },
+  "skeleton@5 difficulty_model/l2@1 layout/peel_round_robin@1 search_strategy/priority@1 unreachable_policy/nearest@1":
+    {
+      builds: "3a093d7cf53427db",
+      measurements: "fa9144a8e3133104",
+      picked: [0, 1, 8],
+      contents: ["47f0165d551397ce", "358099f29fe2f1bd", "6ec9dbdaa19edd6f"],
+    },
 };
 
 /** 「难」预设去掉 17×18 的入门覆盖：小画作也按难档出关，第一波命中不足、要跑第二波与兜底。 */
@@ -371,10 +398,6 @@ describe("level_make golden output (offline)", () => {
       measurements: digest(measurements.map(measureProjection)),
       picked,
       contents,
-    }).toEqual(
-      MAKE_DIGESTS[
-        `${versions("peel_round_robin", "priority")} ${at("nearest", UNREACHABLE_POLICIES.get("nearest").version)}`
-      ],
-    );
+    }).toEqual(MAKE_DIGESTS[`${versions("peel_round_robin", "priority")} ${UNREACHABLE_POLICIES.ref("nearest")}`]);
   });
 });

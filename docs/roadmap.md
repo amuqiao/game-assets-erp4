@@ -1011,7 +1011,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 平台：`@erp4/sdk` 的 `defineRegistry`、`strategyContract` + `defineStrategyRegistry`（`run` 每次校验交付与约束，失败抛 `RegistryContractError`，引擎归 `JOB_EXECUTION_ERROR`）、`describeRegistryContract`；`defineGame` 加 `registries`；装配校验工厂标记、`kind` 唯一与 `refs`（ADR-0027 §9、§10，ADR-0013 §5）。
 - bead-bus2 第 ① 批：十张表全部换成平台登记表（`kind` 为 snake_case），经 `registries` 列出；删除 `src/shared/registry.ts` 与加工方案的手写引用检查（改由 `refs` + 装配校验）。共用代码不得引用 SDK，所以出关三张表移到 `src/server/registries.ts`，`harden`、`buildBase`、`checkSpec`、`resolveSpec`、阶梯改为收实现对象或表（ADR-0027 §9.4 补记）。
 - 第 ② 批：加工策略、排布、不可达策略换策略模板（`apply(input, ctx)`，经 `run` 调用、每次校验交付）；加工合同核对尺寸、空格、颜色数上限与落点，取代 pipeline 与方案里的手写核对；`registry-contract` 测试覆盖全部策略项；随机数消耗顺序不变（黄金输出未变）。
-- 下一步：第 ③ 批（报告与日志记法统一为 `kind/key@版本`）。
+- 第 ③ 批：报告里登记表的项一律写身份 `kind/key@版本`（显示记录下来的版本，SDK `ref(key, version?)`），取代 `v1`、「第 N 版」等混写；黄金输出的版本键同步改为身份。回环种子标签不改（是种子输入，改了即改回放结果）。登记表迁移收口。
 
 ## 4. 每个里程碑的流程
 

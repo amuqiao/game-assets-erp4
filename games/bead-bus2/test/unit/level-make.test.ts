@@ -828,7 +828,7 @@ describe("make config (B2-0010 §4)", () => {
     expect(rows).toContainEqual({
       category: "组件",
       label: "排布",
-      value: "peel_seeded v1 · 剥层带种子扰动（本次指定）",
+      value: "layout/peel_seeded@1 · 剥层带种子扰动（本次指定）",
     });
     expect(rows).toContainEqual({ category: "配置参数", label: "快测局数", value: "12 局（本次指定）" });
     expect(rows).toContainEqual({
@@ -907,7 +907,7 @@ describe("hits come only from measurements", () => {
     expect(generation[0]?.rows).toContainEqual({
       category: "组件",
       label: "排布",
-      value: "peel_round_robin v1 · 剥层轮流分列（默认）",
+      value: "layout/peel_round_robin@1 · 剥层轮流分列（默认）",
     });
     expect(generation[0]?.rows).toContainEqual({ category: "内部超参数", label: "精测局数（难度模型）", value: 512 });
     expect(generation[0]?.rows).toContainEqual({ category: "任务参数", label: "候选上限", value: 1 });

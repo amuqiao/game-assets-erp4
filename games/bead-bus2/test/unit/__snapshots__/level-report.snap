@@ -825,7 +825,7 @@
                 {
                   "category": "组件",
                   "label": "难度模型",
-                  "value": "l2 v1 · L2 普通玩家（前瞻 2 步，选择温度 0.5，空车位权重 1）"
+                  "value": "difficulty_model/l2@1 · L2 普通玩家（前瞻 2 步，选择温度 0.5，空车位权重 1）"
                 },
                 {
                   "category": "组件",
@@ -835,17 +835,17 @@
                 {
                   "category": "组件",
                   "label": "排布",
-                  "value": "peel_round_robin v1 · 剥层轮流分列（默认）"
+                  "value": "layout/peel_round_robin@1 · 剥层轮流分列（默认）"
                 },
                 {
                   "category": "组件",
                   "label": "加难选择",
-                  "value": "weighted v1 · 正分操作加权抽样（本次指定）"
+                  "value": "search_strategy/weighted@1 · 正分操作加权抽样（本次指定）"
                 },
                 {
                   "category": "组件",
                   "label": "不可达策略",
-                  "value": "nearest v1 · 产出最近候选（默认）"
+                  "value": "unreachable_policy/nearest@1 · 产出最近候选（默认）"
                 },
                 {
                   "category": "配置参数",

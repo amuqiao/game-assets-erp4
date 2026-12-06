@@ -4,7 +4,7 @@
 // 没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, type LevelFacts, l2StepError, specKeyTitle } from "../../shared/index.ts";
-import { LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
+import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
 import type { Admission } from "./admit.ts";
 import type { EffectiveConfig } from "./config.ts";
 import {
@@ -544,8 +544,12 @@ function configTable(record: MakeRecord) {
   const m = config.difficulty_model;
   const given = new Set(config.given);
   const origin = (path: string) => (given.has(path) ? "本次指定" : "默认");
-  const component = (slot: "layout" | "search" | "unreachable", title: string) =>
-    `${config[slot].name} v${config[slot].version} · ${title}（${origin(slot)}）`;
+  const slots = { layout: LAYOUTS, search: SEARCH_STRATEGIES, unreachable: UNREACHABLE_POLICIES } as const;
+  // 记录下来的版本（凭证据重放可能不同于当前代码）：`kind/key@版本 · 中文名（本次指定 / 默认）`。
+  const component = (slot: keyof typeof slots) => {
+    const { name, version } = config[slot];
+    return `${slots[slot].ref(name, version)} · ${slots[slot].get(name).title}（${origin(slot)}）`;
+  };
   const mix = Object.entries(config.skeleton.mix)
     .map(([op, weight]) => `${op} ${weight}`)
     .join(" : ");
@@ -554,23 +558,23 @@ function configTable(record: MakeRecord) {
       {
         category: "组件",
         label: "难度模型",
-        value: `${m.name} v${m.version} · ${m.title}（前瞻 ${m.player.depth} 步，选择温度 ${m.player.temperature}，空车位权重 ${m.player.free_dock_weight}）`,
+        value: `${DIFFICULTY_MODELS.ref(m.name, m.version)} · ${m.title}（前瞻 ${m.player.depth} 步，选择温度 ${m.player.temperature}，空车位权重 ${m.player.free_dock_weight}）`,
       },
       {
         category: "组件",
         label: "难度区间",
         value: `「${tierTitle(m.tier)}」${interval(m.interval)}，容差 ${m.tolerance}，损失尺度 ${m.scale}`,
       },
-      { category: "组件", label: "排布", value: component("layout", LAYOUTS.get(config.layout.name).title) },
+      { category: "组件", label: "排布", value: component("layout") },
       {
         category: "组件",
         label: "加难选择",
-        value: component("search", SEARCH_STRATEGIES.get(config.search.name).title),
+        value: component("search"),
       },
       {
         category: "组件",
         label: "不可达策略",
-        value: component("unreachable", UNREACHABLE_POLICIES.get(config.unreachable.name).title),
+        value: component("unreachable"),
       },
       {
         category: "配置参数",

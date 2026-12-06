@@ -255,6 +255,7 @@ const splitLarge = ProcessContract.define({ key: "split_large", version: 2, titl
 export const PROCESS_STRATEGIES = defineStrategyRegistry({ kind: "process_strategy", title: "加工策略", contract: ProcessContract, entries: [closeLines, splitLarge, groundBand] });
 PROCESS_STRATEGIES.get("split_large").run({ grid, size, focus }, ctx);   // 唯一调用入口
 PROCESS_STRATEGIES.ref("split_large");                                   // "process_strategy/split_large@2"
+PROCESS_STRATEGIES.ref("split_large", 1);                                // 记录过的版本："process_strategy/split_large@1"（不查是否仍登记）
 
 // 数据表：可声明引用别的表的 key，装配时统一检查
 export const PROCESS_PLANS = defineRegistry({ kind: "process_plan", title: "加工方案", meta: PlanMeta, refs: { steps: "process_strategy" }, entries: [...] });
@@ -278,7 +279,7 @@ defineGame({ /* … */ registries: REGISTRIES });   // src/registries.ts 导出�
 
 #### 9.4 迁移
 
-平台登记表实现并测试后，分批迁移 bead-bus2（每批单独提交）：① 全部表换成平台登记表（`kind` 改成 snake_case），删除 `src/shared/registry.ts` 与手写的跨表检查，不留兼容层；② 加工策略、排布、不可达策略换到策略模板（签名改成 `run(input, ctx)`，随机数消耗顺序不变，黄金输出测试守住）；③ 报告与日志里的记法统一成 `kind/key@版本`（回环标签里的 `@段号` 改成 `#段号`；报告快照与黄金测试同一提交更新）。B2-0010 §3 改为引用本节，只保留出关自己的槽位表、三级切换与改默认值的规则。
+平台登记表实现并测试后，分批迁移 bead-bus2（每批单独提交）：① 全部表换成平台登记表（`kind` 改成 snake_case），删除 `src/shared/registry.ts` 与手写的跨表检查，不留兼容层；② 加工策略、排布、不可达策略换到策略模板（签名改成 `run(input, ctx)`，随机数消耗顺序不变，黄金输出测试守住）；③ 报告与日志里的记法统一成 `kind/key@版本`（报告显示记录下来的版本；报告快照与黄金测试同一提交更新）。回环种子标签里的 `key@段号` 是种子哈希的输入、不出现在报告上，不改（改了即改种子与回放结果）。B2-0010 §3 改为引用本节，只保留出关自己的槽位表、三级切换与改默认值的规则。
 
 **两端共用的项**（实施中补，agent 裁决）：游戏的 `src/shared` 两端都用、不得引用 SDK（ADR-0028），所以表一律在 `src/server`（或 `module.ts`）声明，项的实现与类型可以留在 `src/shared`；共用算法不按名查表，由骨架按名取出后把实现对象（或按名取项的表，类型在共用代码里按结构写）传进去。这样不改依赖方向，也符合「按名选用由 Job 骨架进行」。
 

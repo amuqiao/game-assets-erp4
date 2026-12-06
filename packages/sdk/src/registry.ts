@@ -36,8 +36,8 @@ export interface Registry<T extends RegistryEntry> {
   has(key: string): boolean;
   /** 按名取出；未登记即抛 RangeError 并列出已登记的名。 */
   get(key: string): T;
-  /** 文本身份 `kind/key@版本`（报告、日志与测试名用）。 */
-  ref(key: string): string;
+  /** 文本身份 `kind/key@版本`（报告、日志与测试名用）；`version` 缺省取当前版本，记录过的版本（如凭证据重放）显式传入。 */
+  ref(key: string, version?: number): string;
   /** Job 参数用的带中文名的选项（`choice`）。 */
   choice(): ReturnType<typeof choice<Record<string, string>>>;
   /** 属性 ENUM 的 `enum_values`。 */
@@ -126,7 +126,7 @@ function table<T extends RegistryEntry>(spec: TableSpec<T>, template: RegistryTe
     refs: Object.freeze({ ...(spec.refs ?? {}) }),
     has: (key: string) => byKey.has(key),
     get,
-    ref: (key: string) => `${spec.kind}/${key}@${get(key).version}`,
+    ref: (key: string, version?: number) => `${spec.kind}/${key}@${version ?? get(key).version}`,
     choice: () => choice(Object.fromEntries(spec.entries.map((e) => [e.key, e.title]))),
     enumValues: () => spec.entries.map((e) => ({ value: e.key, title: e.title })),
   };

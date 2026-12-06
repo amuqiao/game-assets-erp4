@@ -200,7 +200,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.blocks[1]).toMatchObject({
       kind: "LIST",
       entries: [
-        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：${SUBJECT_FIRST.title}（${SUBJECT_FIRST.key} 第 ${SUBJECT_FIRST.version} 版）；写画面模型：—；生图模型：fake-flat`,
+        `提示词：第 ${PROMPT_VERSION} 版；提示词策略：${SUBJECT_FIRST.title}（prompt_strategy/${SUBJECT_FIRST.key}@${SUBJECT_FIRST.version}）；写画面模型：—；生图模型：fake-flat`,
       ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
@@ -402,7 +402,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     const section = sectionOf(reportOf(item?.report?.bytes), "⑦ 加工");
     // 链路数 = 确定的方案各 1 条 + 有随机性的方案各「变体数」条；回环关闭时每条链路交出 1 个（默认值可调，不写死）。
     const match =
-      /^1 张原图 × \d+ 条方案(?:（\d+ 条各 \d+ 个变体）)? → (\d+) 条链路；回环关闭；交出 (\d+) 个候选（去重后 \d+ 个），按「[^」]+」挑；种子 3$/.exec(
+      /^1 张原图 × \d+ 条方案(?:（\d+ 条各 \d+ 个变体）)? → (\d+) 条链路；回环关闭；交出 (\d+) 个候选（去重后 \d+ 个），按「[^」]+」（final_pick\/\w+@\d+）挑；种子 3$/.exec(
         section.summary ?? "",
       );
     expect(match?.[1]).toBe(match?.[2]);
