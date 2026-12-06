@@ -4,6 +4,8 @@ import { artChibi, CHIBI } from "./chibi/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { artLlmGrid, artLlmShapes, LLM_GRID, LLM_SHAPES } from "./llm/index.ts";
 import { artNoiseDither, NOISE_DITHER } from "./noise-dither/index.ts";
+import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
+import { artOpenaiSprite, OPENAI_SPRITE } from "./pixel-openai/sprite.ts";
 import { artPixelize, PIXELIZE } from "./pixelize/index.ts";
 import { artTileQuilt, TILE_QUILT } from "./tile-quilt/index.ts";
 
@@ -17,6 +19,8 @@ const CHAINS = [
   // 证据 ev-1 由接入测试给（一张不透明插画夹具）。
   { info: PIXELIZE, job: artPixelize, example: { evidence: ["ev-1"], candidates: 1, count: 1, seed: 7 } },
   { info: TILE_QUILT, job: artTileQuilt, example: { candidates: 2, count: 1, seed: 7 } },
+  { info: PIXEL_OPENAI, job: artPixelOpenai, example: { candidates: 1, count: 1, seed: 7 } },
+  { info: OPENAI_SPRITE, job: artOpenaiSprite, example: { candidates: 1, count: 1, seed: 7 } },
 ] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
