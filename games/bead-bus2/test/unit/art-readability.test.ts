@@ -93,7 +93,7 @@ describe("art_generate reviews readability", () => {
   test("one optional images.match for the chosen candidate with its grid PNG, labels from the English subject; reading recorded", async () => {
     const { output, submitted } = await run({ readability_1: matched(1), readability_2: matched(3) }, 2);
     const matches = submitted.filter((c) => c.type === "images.match");
-    // 只评审选中的候选（原图 2 的不加工候选），调用键按原图编号。
+    // 只评审选中的候选（原图 2 的无固定步骤候选），调用键按原图编号。
     expect(matches.map((c) => [c.callKey, c.required])).toEqual([["readability_2", false]]);
     const second = matches[0]?.params as { labels: string[]; image: string } | undefined;
     expect(second?.labels).toEqual(readabilityLabels("a snowman"));

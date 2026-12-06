@@ -53,7 +53,7 @@ const STEPS = [
   "⑨ 挑选",
   "⑩ 评审 · 可读性",
 ];
-/** 只跑「不加工」：这些用例测 Job 的接线与报告，加工另测。 */
+/** 只跑「无固定步骤」：这些用例测 Job 的接线与报告，加工另测。 */
 /** 留空默认列表的第一种画法（不写死策略名：默认顺序按批次评估调整）。 */
 const SUBJECT_FIRST = PROMPT_STRATEGIES.get(DEFAULT_PROMPT_STRATEGIES.SUBJECT[0]);
 const BASE_ONLY = { plans: ["base"], loop_steps: 0 };
@@ -194,7 +194,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(conclusion?.collapsed).toBeUndefined();
     expect(conclusion?.blocks[0]).toMatchObject({
       kind: "TABLE",
-      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用原图 1 · 不加工",
+      title: "尺寸「17×18」（单主体留空） · 准入通过 · 选用原图 1 · 无固定步骤",
       rows: expect.arrayContaining([expect.objectContaining({ metric: "颜色数", verdict: "通过" })]),
     });
     expect(conclusion?.blocks[1]).toMatchObject({
@@ -217,16 +217,16 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       bands: [{ axis: "X", from: 0, to: 1, name: "画面区间「轻」" }],
     });
     expect(sectionOf(report, "⑨ 挑选").summary).toMatch(
-      /^2 \/ 2 个候选准入，选用原图 1 · 不加工（3 色，画面损失 [\d.]+，保真分 [\d.]+%）$/,
+      /^2 \/ 2 个候选准入，选用原图 1 · 无固定步骤（3 色，画面损失 [\d.]+，保真分 [\d.]+%）$/,
     );
     // 挑选只给图：候选按颜色数标在类别上，选用的高亮。
     expect(sectionOf(report, "⑨ 挑选").blocks).toMatchObject([
       {
         kind: "CHART",
-        x: { categories: ["原图 1 · 不加工（3 色）", "原图 2 · 不加工（4 色）"] },
+        x: { categories: ["原图 1 · 无固定步骤（3 色）", "原图 2 · 无固定步骤（4 色）"] },
         series: [
-          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "原图 1 · 不加工（3 色）" }] },
-          { name: "准入，未选", points: [{ x: "原图 2 · 不加工（4 色）" }] },
+          { name: "选用", emphasis: "HIGHLIGHT", points: [{ x: "原图 1 · 无固定步骤（3 色）" }] },
+          { name: "准入，未选", points: [{ x: "原图 2 · 无固定步骤（4 色）" }] },
         ],
       },
     ]);
@@ -282,7 +282,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     ]);
     expect(output.items[0]?.attributes).toMatchObject({ colors: 4, size: "s17x18" });
     const report = reportOf(output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 2 · 不加工/);
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 2 · 无固定步骤/);
   });
 
   test("candidates = 1 buys one image: its admitted candidate is kept, none admitted fails (R36)", async () => {
@@ -290,7 +290,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(one.submitted.map((c) => c.callKey)).toEqual(["candidate_1"]);
     expect(one.output.items[0]?.attributes).toMatchObject({ size: "s17x18", colors: 3 });
     const report = reportOf(one.output.items[0]?.report?.bytes);
-    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 1 · 不加工/);
+    expect(sectionOf(report, "⑨ 挑选").summary).toMatch(/^1 \/ 1 个候选准入，选用原图 1 · 无固定步骤/);
     await expect(
       run({ candidate_1: succeeded("1") }, [evidence("ev-1", gradient())], "s17x18", 1),
     ).rejects.toMatchObject({
@@ -400,12 +400,14 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     expect(PROCESS_PLANS.keys).toContain(item?.attributes.process_plan);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     const section = sectionOf(reportOf(item?.report?.bytes), "⑦ 加工");
-    // 链路数 = 确定的方案各 1 条 + 有随机性的方案各「变体数」条（默认方案与变体数可调，不写死）。
-    const match = /^1 张原图 × (\d+) 条方案 → (\d+) 条链路（去重后 \d+ 个最终候选）；回环共 \d+ 步；种子 3$/.exec(
-      section.summary ?? "",
-    );
+    // 链路数 = 确定的方案各 1 条 + 有随机性的方案各「变体数」条；回环关闭时每条链路交出 1 个（默认值可调，不写死）。
+    const match =
+      /^1 张原图 × \d+ 条方案(?:（\d+ 条各 \d+ 个变体）)? → (\d+) 条链路；回环关闭；交出 (\d+) 个候选（去重后 \d+ 个），按「[^」]+」挑；种子 3$/.exec(
+        section.summary ?? "",
+      );
+    expect(match?.[1]).toBe(match?.[2]);
     expect(match).not.toBeNull();
-    // 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路的最终候选，选中的恰一张高亮。
+    // 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路交出的候选，选中的恰一张高亮。
     const images = section.blocks.filter((b): b is Extract<Block, { kind: "IMAGES" }> => b.kind === "IMAGES");
     expect(images).toHaveLength(1);
     const tiles = images[0]?.images ?? [];
@@ -433,6 +435,39 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
 });
 
 describe("art_select: pick again from bought evidence", () => {
+  test("the loop records each step: kept states as pictures, finalists in a table; each chain hands over at most loop_keep", async () => {
+    const keep = 2;
+    const selected = await runLeaf(
+      artSelect,
+      {
+        title: "雪人",
+        evidence: ["ev-1"],
+        size: "s24x28",
+        seed: 7,
+        process: { plans: ["base", "lines"], loop_steps: 2, loop_keep: keep },
+      },
+      { evidence: [evidence("ev-1", sixSectors())] },
+    );
+    const section = sectionOf(reportOf(selected.items[0]?.report?.bytes), "⑦ 加工");
+    expect(section.summary).toMatch(new RegExp(`保留 ${keep} 个`));
+    const [chains, handed] = (/→ (\d+) 条链路.*交出 (\d+) 个候选/.exec(section.summary ?? "") ?? [])
+      .slice(1)
+      .map(Number);
+    expect(handed).toBeGreaterThanOrEqual(chains as number);
+    expect(handed).toBeLessThanOrEqual((chains as number) * keep);
+    const detail = section.blocks.find((b): b is Extract<Block, { kind: "SECTION" }> => b.kind === "SECTION");
+    const tables = detail?.blocks.filter((b): b is Extract<Block, { kind: "TABLE" }> => b.kind === "TABLE") ?? [];
+    const rounds = tables.find((t) => t.title?.startsWith("回环每步入围"));
+    const kept = (rounds?.rows ?? []).filter((r) => r.kept !== "—");
+    const pictures = detail?.blocks
+      .filter((b): b is Extract<Block, { kind: "IMAGES" }> => b.kind === "IMAGES")
+      .flatMap((b) => b.images);
+    expect(kept.length).toBeGreaterThan(0);
+    // 每个保留的入围者恰有一张图。
+    expect(pictures ?? []).toHaveLength(kept.length);
+    expect(ReportDocumentSchema.safeParse(reportOf(selected.items[0]?.report?.bytes)).success).toBe(true);
+  });
+
   test("free, no children: the same evidence gives the same artwork as art_generate", async () => {
     const evidences = [evidence("ev-1", snowman()), evidence("ev-2", donut())];
     const selected = await runLeaf(

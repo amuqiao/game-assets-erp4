@@ -13,6 +13,7 @@ import {
   CUT_SHIFTS,
   chooseCandidate,
   deltaE2000,
+  FINAL_PICKS,
   type Grid,
   LOOP_MIN_DELTA,
   mergeToN,
@@ -46,8 +47,9 @@ const S24 = artSizeByKey("s24x28");
 const S38 = artSizeByKey("s38x52");
 /** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
 const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
-/** 只跑「不加工」：这里测切格与合并，加工在 art-process 里测。 */
-const BASE: ProcessSettings = { plans: ["base"], variants: 1, loop_steps: 0, seed: 0, image: 0 };
+/** 只跑「无固定步骤」：这里测切格与合并，加工在 art-process 里测。 */
+const LOOP = { loop_candidates: 4, loop_keep: 1, chain_pick: "loss" } as const;
+const BASE: ProcessSettings = { plans: ["base"], variants: 1, loop_steps: 0, ...LOOP, seed: 0, image: 0 };
 const assess = (bytes: Uint8Array, size: Parameters<typeof assessImage>[1]) => assessImage(bytes, size, BASE);
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
 
@@ -313,6 +315,8 @@ describe("rejections, pick and determinism", () => {
     expect(assess(donut(), S17)).toEqual(assess(donut(), S17));
   });
 
+  const pick = (assessments: readonly Assessment[]) => chooseCandidate(assessments, "loss_fidelity");
+
   test("the pick: admitted, distinct candidates; smaller loss, then higher fidelity, then earlier (R62, R64)", () => {
     const [snow, berry, bad] = [
       assess(snowman(), S17),
@@ -322,60 +326,90 @@ describe("rejections, pick and determinism", () => {
     expect(colorSet(snow.chosen?.grid as Grid).size).toBe(4);
     expect(colorSet(berry.chosen?.grid as Grid).size).toBe(3);
     expect(bad.processed).toEqual([]);
-    expect(chooseCandidate([bad, berry])).toEqual({ image: 1, candidate: 0 });
-    expect(chooseCandidate([bad])).toBeNull();
+    expect(pick([bad, berry])).toEqual({ image: 1, candidate: 0 });
+    expect(pick([bad])).toBeNull();
     type Candidate = Assessment["processed"][number];
     const variants = (a: Assessment, ...over: Partial<Candidate>[]): Assessment => ({
       ...a,
       processed: over.map((o) => ({ ...(a.processed[0] as Candidate), ...o })),
     });
     // 损失小的胜；损失相同时保真分高的胜；再相同取靠前的。
-    expect(chooseCandidate([variants(snow, { loss: 2 }, { loss: 1 })])).toEqual({ image: 0, candidate: 1 });
-    expect(chooseCandidate([variants(snow, { loss: 0, fidelity: 0.85 }, { loss: 0, fidelity: 0.95 })])).toEqual({
+    expect(pick([variants(snow, { loss: 2 }, { loss: 1 })])).toEqual({ image: 0, candidate: 1 });
+    expect(pick([variants(snow, { loss: 0, fidelity: 0.85 }, { loss: 0, fidelity: 0.95 })])).toEqual({
       image: 0,
       candidate: 1,
     });
-    expect(chooseCandidate([variants(snow, { loss: 0 }), variants(snow, { loss: 0 })])).toEqual({
+    expect(pick([variants(snow, { loss: 0 }), variants(snow, { loss: 0 })])).toEqual({
       image: 0,
       candidate: 0,
     });
     // 不准入的与重复的不参与。
     expect(
-      chooseCandidate([
-        variants(snow, { loss: 0, problems: ["颜色不足"] }, { loss: 3 }, { loss: 1, duplicate_of: "补线" }),
-      ]),
+      pick([variants(snow, { loss: 0, problems: ["颜色不足"] }, { loss: 3 }, { loss: 1, duplicate_of: "补线" })]),
     ).toEqual({ image: 0, candidate: 1 });
   });
 
-  test("the loop: each kept step lowers the loss by at least the minimum, then stops by a stated reason (R65)", () => {
+  test("the loop is a beam: each chain hands over at most loop_keep candidates ranked by the chain pick; each kept step lowers the loss by at least the minimum (R65)", () => {
     const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
-    const settings = (loop_steps: number): ProcessSettings => ({
+    const settings = (loop_steps: number, loop_keep: number): ProcessSettings => ({
       plans: ["base", "lines", "split"],
       variants: 1,
       loop_steps,
+      ...LOOP,
+      loop_keep,
       seed: 3,
       image: 0,
     });
-    // 不变量与步数无关：注入 2 步（38×52 一步要量十几次画面，跑上限太慢）。
-    const steps = 2;
-    const off = assessImage(bytes, S38, settings(0));
-    const on = assessImage(bytes, S38, settings(steps));
-    expect(assessImage(bytes, S38, settings(steps))).toEqual(on);
+    // 不变量与步数、束宽无关：注入 2 步、保留 2 个（38×52 一步要量十几次画面，跑上限太慢）。
+    const [steps, keep] = [2, 2];
+    const off = assessImage(bytes, S38, settings(0, keep));
+    const on = assessImage(bytes, S38, settings(steps, keep));
+    expect(assessImage(bytes, S38, settings(steps, keep))).toEqual(on);
     for (const c of off.processed) {
       expect(c.stop).toBe("OFF");
+      expect(c.rank).toBe(1);
       expect(c.steps.every((s) => s.source === "PLAN")).toBe(true);
     }
+    expect(on.chains).toHaveLength(off.chains.length);
     expect(on.processed.some((c) => c.steps.some((s) => s.source === "LOOP"))).toBe(true);
-    for (const [i, c] of on.processed.entries()) {
-      const loop = c.steps.filter((s) => s.source === "LOOP");
-      expect(loop.length).toBeLessThanOrEqual(steps);
-      // 链路起点是同方案关回环时的结果；每保留一步，损失至少降 LOOP_MIN_DELTA（取整到两位，留半个最小单位的余量）。
-      const losses = [(off.processed[i] as (typeof off.processed)[number]).loss, ...loop.map((s) => s.loss as number)];
-      for (let k = 1; k < losses.length; k++)
-        expect(losses[k]).toBeLessThanOrEqual((losses[k - 1] as number) - LOOP_MIN_DELTA + 0.005);
-      expect(["HIT", "NO_GAIN", "MAX_STEPS", "NOT_ADMITTED"]).toContain(c.stop);
-      if (c.stop === "HIT") expect(c.loss).toBe(0);
+    for (const chain of on.chains) {
+      const handed = on.processed.filter((c) => c.plan === chain.plan && c.variant === chain.variant);
+      expect(handed.length).toBeGreaterThanOrEqual(1);
+      expect(handed.length).toBeLessThanOrEqual(keep);
+      expect(handed.map((c) => c.rank)).toEqual(handed.map((_, r) => r + 1));
+      // 名次按链路内挑选（损失小在前；取整到两位后不倒序）。
+      for (let r = 1; r < handed.length; r++)
+        expect((handed[r] as (typeof handed)[number]).loss).toBeGreaterThanOrEqual(
+          (handed[r - 1] as (typeof handed)[number]).loss,
+        );
+      expect(["HIT", "NO_GAIN", "MAX_STEPS", "NOT_ADMITTED"]).toContain(chain.stop);
+      expect(chain.rounds.length).toBeLessThanOrEqual(steps);
+      for (const round of chain.rounds) {
+        expect(round.finalists.length).toBeLessThanOrEqual(Math.min(LOOP.loop_candidates, round.screened));
+        // 只有降够了的才保留；保留的名次不重复且不超过束宽。
+        const kept = round.finalists.filter((f) => f.kept !== null);
+        for (const f of kept) expect(f.improved).toBe(true);
+        expect(new Set(kept.map((f) => f.kept)).size).toBe(kept.length);
+        for (const f of kept) expect(f.kept as number).toBeLessThanOrEqual(keep);
+      }
+      for (const c of handed) {
+        // 每保留一步，损失至少降 LOOP_MIN_DELTA（相对出发状态；取整到两位，留半个最小单位的余量）。
+        const losses = [chain.start_loss, ...c.steps.filter((s) => s.source === "LOOP").map((s) => s.loss as number)];
+        for (let k = 1; k < losses.length; k++)
+          expect(losses[k]).toBeLessThanOrEqual((losses[k - 1] as number) - LOOP_MIN_DELTA + 0.005);
+        if (c.stop === "HIT") expect(c.hit).toBe(true);
+      }
     }
+  });
+
+  test("the final pick only chooses among the handed-over candidates: the rule does not change what the chains hand over", () => {
+    const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
+    const a = assessImage(bytes, S24, { ...BASE, plans: ["base", "lines"], loop_steps: 1, loop_keep: 2 });
+    for (const rule of FINAL_PICKS.keys) {
+      const chosen = chooseCandidate([a], rule);
+      if (chosen !== null) expect(a.processed[chosen.candidate]?.problems).toEqual([]);
+    }
+    expect(() => chooseCandidate([a], "nope")).toThrow(RangeError);
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {

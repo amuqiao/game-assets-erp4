@@ -52,7 +52,7 @@ export interface ProcessPlan {
 }
 
 export const PROCESS_PLANS = registry<ProcessPlan>("process plan", [
-  { key: "base", version: 1, title: "不加工", steps: [] },
+  { key: "base", version: 1, title: "无固定步骤", steps: [] },
   { key: "lines", version: 1, title: "补线", steps: ["close_lines"] },
   { key: "split", version: 1, title: "补线 → 拆块", steps: ["close_lines", "split_large"] },
   { key: "shade", version: 1, title: "补线 → 明暗", steps: ["close_lines", "shade_regions"] },
@@ -68,7 +68,7 @@ export const PROCESS_PLANS = registry<ProcessPlan>("process plan", [
 // 方案里的每一步都须是已登记的策略（装载即校验，写错名不等到运行才发现）。
 for (const plan of PROCESS_PLANS.entries) for (const key of plan.steps) PROCESS_STRATEGIES.get(key);
 
-/** 默认方案（R65）：不加工、补线、补线 → 拆块、补线 → 明暗；分块换色两条备用，可点名。 */
+/** 默认方案（R65）：无固定步骤、补线、补线 → 拆块、补线 → 明暗；分块换色两条备用，可点名。 */
 export const DEFAULT_PROCESS_PLANS: readonly string[] = ["base", "lines", "split", "shade"];
 for (const key of DEFAULT_PROCESS_PLANS) PROCESS_PLANS.get(key);
 
@@ -78,11 +78,12 @@ export const PROCESS_VARIANTS = { min: 1, max: 8, default: 2 } as const;
 export const LOOP_STEPS = { min: 0, max: 6, default: 3 } as const;
 /** 回环里随机策略每步试几个种子（确定策略试 1 次）；认落点的策略对落点另试同样次数。 */
 export const LOOP_TRIES = 2;
-/**
- * 回环粗筛（R65）：策略与变体多了以后，每步先用 `games` 局的画面读数把全部尝试排一遍，只有前 `keep` 个按默认局数
- * 量、取最好的一步——量画面是回环的主要开销，粗筛让尝试数涨几倍时耗时基本不变。
- */
-export const LOOP_SCREEN = { games: 8, keep: 4 } as const;
+/** 回环粗筛的局数（R65）：每步先用这么多局的画面读数把全部尝试排一遍，入围的再按默认局数量（量画面是回环的主要开销）。 */
+export const LOOP_SCREEN_GAMES = 8;
+/** 回环每步入围几个（粗筛后按默认局数量的个数）。 */
+export const LOOP_CANDIDATES = { min: 1, max: 8, default: 4 } as const;
+/** 回环每步保留几个状态（束宽）；链路最后交出的候选数也是它。 */
+export const LOOP_KEEP = { min: 1, max: 4, default: 2 } as const;
 /** 回环接受一步所需的最小损失下降（未取整损失）。 */
 export const LOOP_MIN_DELTA = 0.01;
 

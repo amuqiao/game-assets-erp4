@@ -31,10 +31,11 @@ import {
   voteGrid,
 } from "./image.ts";
 import { type MergeStep, mergeToN } from "./merge.ts";
+import { CHAIN_PICKS, type ChainScore, type Choice, FINAL_PICKS } from "./picks.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment, type PictureValues } from "./picture/index.ts";
 import {
   LOOP_MIN_DELTA,
-  LOOP_SCREEN,
+  LOOP_SCREEN_GAMES,
   LOOP_STRATEGIES,
   LOOP_TRIES,
   loopSeed,
@@ -58,11 +59,17 @@ export interface CutReading {
   readonly colors: number;
 }
 
-/** 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、种子与这是第几张原图（推种子用）。 */
+/**
+ * 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、每步入围与保留几个、链路内挑选规则、
+ * 种子与这是第几张原图（推种子用）。
+ */
 export interface ProcessSettings {
   readonly plans: readonly string[];
   readonly variants: number;
   readonly loop_steps: number;
+  readonly loop_candidates: number;
+  readonly loop_keep: number;
+  readonly chain_pick: string;
   readonly seed: number;
   readonly image: number;
 }
@@ -99,15 +106,22 @@ export function loopFocus(grid: Grid, picture: PictureAssessment): ProcessFocus 
   return { band, cells };
 }
 
-/** 回环为什么停（R65）：命中、无进步、步数到上限、回环关闭（`loop_steps` = 0）、固定段的结果不准入（不回环）。 */
+/**
+ * 回环为什么停（R65），整条链路一个：保留的状态都命中、保留的状态这一步没变（无进步）、步数到上限、回环关闭
+ * （`loop_steps` = 0）、固定段的结果不准入（不回环）。
+ */
 export type LoopStop = "HIT" | "NO_GAIN" | "MAX_STEPS" | "OFF" | "NOT_ADMITTED";
 
-/** 一条链路的最终候选：方案、变体、每步记录（方案步 + 回环步）、网格、改动比例、保真分、准入与画面损失。 */
+/**
+ * 一条链路交出的一个候选：方案、变体、链路内名次、每步记录（方案步 + 回环步）、网格、改动比例、保真分、准入与画面损失。
+ */
 export interface ProcessedCandidate {
   readonly plan: string;
   readonly plan_version: number;
   /** 第几个变体（从 1 起）；确定的方案只有 1。 */
   readonly variant: number;
+  /** 链路内挑选的名次（从 1 起，至多 `loop_keep`）。 */
+  readonly rank: number;
   /** 变体种子（十进制）；确定的方案为 null。 */
   readonly seed: string | null;
   readonly steps: readonly ProcessStep[];
@@ -133,9 +147,51 @@ export interface ProcessedCandidate {
   readonly recorded: PictureAssessment["recorded"];
 }
 
-/** 候选的名字：「补线 → 拆块 #2」。 */
-export const processedName = (c: Pick<ProcessedCandidate, "plan" | "variant" | "seed">): string =>
+/** 链路的名字：「补线 → 拆块 #2」。 */
+export const chainName = (c: Pick<ProcessedCandidate, "plan" | "variant" | "seed">): string =>
   `${PROCESS_PLANS.get(c.plan).title}${c.seed === null ? "" : ` #${c.variant}`}`;
+
+/** 候选的名字：链路名，链路交出多个时带名次——「补线 → 拆块 #2 · 第 2 名」。 */
+export const processedName = (c: Pick<ProcessedCandidate, "plan" | "variant" | "seed" | "rank">): string =>
+  `${chainName(c)}${c.rank === 1 ? "" : ` · 第 ${c.rank} 名`}`;
+
+/** 回环一步里入围（按默认局数量过）的一个尝试。 */
+export interface LoopFinalist {
+  /** 从第几个保留状态出发（从 0 起，按上一步的名次）。 */
+  readonly parent: number;
+  readonly key: string;
+  readonly version: number;
+  readonly note: string;
+  readonly changed: number;
+  /** 粗筛损失（少局数）与入围后的损失（默认局数），两位小数。 */
+  readonly quick_loss: number;
+  readonly loss: number;
+  /** 损失比出发状态降够 `LOOP_MIN_DELTA`（够格进保留）。 */
+  readonly improved: boolean;
+  /** 这一步后被保留时的名次（从 1 起）；没保留为 null。 */
+  readonly kept: number | null;
+  /** 被保留时的网格（报告画图用）；没保留为 null。 */
+  readonly grid: Grid | null;
+}
+
+/** 回环的一步：过了护栏的尝试数、入围的尝试。 */
+export interface LoopRound {
+  readonly step: number;
+  readonly screened: number;
+  readonly finalists: readonly LoopFinalist[];
+}
+
+/** 一条链路的回环记录（B2-0005 §4.5）：链路是谁、为什么停、每一步的入围与保留。 */
+export interface ChainRecord {
+  readonly plan: string;
+  readonly plan_version: number;
+  readonly variant: number;
+  readonly seed: string | null;
+  readonly stop: LoopStop;
+  /** 固定段（方案）之后、回环之前的损失；固定段不准入时也照量。 */
+  readonly start_loss: number;
+  readonly rounds: readonly LoopRound[];
+}
 
 export interface Assessment {
   /** 预设键。 */
@@ -169,8 +225,10 @@ export interface Assessment {
   readonly checks: readonly Check[];
   /** 取景、切格这一级的问题（读不了图、背景不纯、主体太小、带透明像素）；空表示切出了网格，准入看各候选。 */
   readonly problems: readonly string[];
-  /** 加工候选（R64），按方案次序、变体次序；没切出网格时为空。 */
+  /** 加工候选（R64），按方案次序、变体次序、链路内名次；没切出网格时为空。 */
   readonly processed: readonly ProcessedCandidate[];
+  /** 每条链路的回环记录，按方案次序、变体次序；没切出网格时为空。 */
+  readonly chains: readonly ChainRecord[];
 }
 
 const keyOf = (i: number) => (PALETTE[i] as (typeof PALETTE)[number]).key;
@@ -208,6 +266,7 @@ function rejected(size: ArtSize, partial: Partial<Assessment>, problem: string):
     ...partial,
     problems: [problem],
     processed: [],
+    chains: [],
   };
 }
 
@@ -245,7 +304,7 @@ export function assessPixels(
   const checks = admissionChecks(merged.grid, size);
   // 5 加工：每条链路（方案 × 变体）固定段 + 回环段，出一个最终候选，各自准入、量画面（R64、R65）。
   const tolerant = (grid: Grid) => tableAgreement(table, grid, FIDELITY_TOLERANCE);
-  const processed = processCandidates(merged.grid, size, process, fidelity, tolerant, trace);
+  const { processed, chains } = processCandidates(merged.grid, size, process, fidelity, tolerant, trace);
   return {
     size: size.key,
     composition: size.composition,
@@ -265,6 +324,7 @@ export function assessPixels(
     checks,
     problems: [],
     processed,
+    chains,
   };
 }
 
@@ -287,9 +347,10 @@ export type ProcessTrace = (event: {
 }) => void;
 
 /**
- * 加工并评估全部链路（R65）：每条链路 = 方案的固定段 → 回环段（量画面 → 回环策略各试一遍 → 过护栏、取损失最小的一步 →
- * 损失下降不到 `LOOP_MIN_DELTA` 即撤回并停；命中或步数到上限也停）。同一张图里最终网格相同的链路只量一次，后出现的记
- * `duplicate_of`。
+ * 加工并评估全部链路（R65）：每条链路 = 方案的固定段 → 回环段。回环是链路内的束搜索：每一步从保留的状态出发把回环策略
+ * 各试一遍 → 过护栏 → 少局数粗筛排序、前 `loop_candidates` 个按默认局数量 → 损失比出发状态降够 `LOOP_MIN_DELTA` 的
+ * 与原来保留的状态一起按链路内挑选规则排、留前 `loop_keep` 个；保留的状态没变即停（无进步），都命中或步数到上限也停。
+ * 链路交出最后保留的状态。同一张图里网格相同的候选只量一次，后出现的记 `duplicate_of`。
  */
 function processCandidates(
   base: Grid,
@@ -298,7 +359,7 @@ function processCandidates(
   fidelity: number,
   tolerant: (grid: Grid) => number,
   trace?: ProcessTrace,
-): ProcessedCandidate[] {
+): { processed: ProcessedCandidate[]; chains: ChainRecord[] } {
   const beads = base.rows.join("").replaceAll(".", "").length;
   const baseTolerant = tolerant(base);
   const changedOf = (grid: Grid) => {
@@ -338,112 +399,201 @@ function processCandidates(
     return to.picture.values.noise <= Math.max(ceiling, from.picture.values.noise);
   };
 
+  const pick = CHAIN_PICKS.get(process.chain_pick);
+  const scoreOf = (j: Judged): ChainScore => ({
+    raw_loss: j.picture.raw_loss,
+    changed: j.changed,
+    fidelity: j.fidelity,
+  });
+  const keyOfGrid = (grid: Grid) => grid.rows.join("/");
+
   const seen = new Map<string, ProcessedCandidate>();
   const out: ProcessedCandidate[] = [];
+  const chains: ChainRecord[] = [];
   for (const plan of process.plans) {
     const variable = planVariable(plan);
     for (let variant = 1; variant <= (variable ? process.variants : 1); variant++) {
       const seed = variantSeed(process.seed, process.image, plan, variant);
       trace?.({ plan, variant, step: null, grid: base });
       const fixed = runPlan(plan, base, size, seed, (step, grid) => trace?.({ plan, variant, step, grid }));
-      const steps: ProcessStep[] = [...fixed.steps];
-      let current = judge(fixed.grid);
+      const start: Beam = { judged: judge(fixed.grid), steps: fixed.steps };
+      let beam: Beam[] = [start];
+      const rounds: LoopRound[] = [];
       let stop: LoopStop =
-        process.loop_steps === 0 ? "OFF" : current.problems.length > 0 ? "NOT_ADMITTED" : "MAX_STEPS";
+        process.loop_steps === 0 ? "OFF" : start.judged.problems.length > 0 ? "NOT_ADMITTED" : "MAX_STEPS";
       for (let n = 1; stop === "MAX_STEPS" && n <= process.loop_steps; n++) {
-        if (current.picture.hit) {
+        if (beam.every((b) => b.judged.picture.hit)) {
           stop = "HIT";
           break;
         }
-        const focus = loopFocus(current.grid, current.picture);
-        const tries = LOOP_STRATEGIES.flatMap((strategy) =>
-          focus !== null && strategy.focusable
-            ? [
-                { strategy, focus: null },
-                { strategy, focus },
-              ]
-            : [{ strategy, focus: null }],
-        );
-        // 粗筛：每个尝试先用少局数的读数排（护栏与孤点率、保真分都与局数无关），入围的再按默认局数量、取最好的一步。
-        const screened: { quick: Judged; step: ProcessStep; grid: Grid }[] = [];
-        for (const { strategy, focus: at } of tries) {
-          for (let attempt = 1; attempt <= (strategy.variable ? LOOP_TRIES : 1); attempt++) {
-            const stepSeed = loopSeed(seed, n, at === null ? strategy.key : `${strategy.key}@${at.band}`, attempt);
-            const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed), at ?? undefined);
-            if (outcome.changed === 0) continue;
-            if (at !== null && outsideFocus(current.grid, outcome.grid, at))
-              throw new Error(`process strategy ${strategy.key} changed cells outside its focus`);
-            const quick = judge(outcome.grid, LOOP_SCREEN.games);
-            if (!guarded(current, quick)) continue;
-            screened.push({
-              quick,
-              grid: outcome.grid,
-              step: {
-                key: strategy.key,
-                version: strategy.version,
-                changed: outcome.changed,
-                note: at === null ? outcome.note : `第 ${at.band + 1} 段：${outcome.note}`,
-                source: "LOOP",
-                seed: strategy.variable ? stepSeed.toString() : null,
-                loss: null,
-              },
-            });
-          }
-        }
+        const screened = expand(beam, n, seed);
+        // 粗筛：少局数的读数排序（护栏与孤点率、保真分都与局数无关），入围的再按默认局数量。
         screened.sort((a, b) => a.quick.picture.raw_loss - b.quick.picture.raw_loss || a.step.changed - b.step.changed);
-        let best: { judged: Judged; step: ProcessStep } | null = null;
-        for (const { grid, step } of screened.slice(0, LOOP_SCREEN.keep)) {
-          const full = judge(grid);
-          const better =
-            best === null ||
-            full.picture.raw_loss < best.judged.picture.raw_loss ||
-            (full.picture.raw_loss === best.judged.picture.raw_loss && step.changed < best.step.changed);
-          if (better) best = { judged: full, step: { ...step, loss: full.picture.loss } };
+        const finalists = screened.slice(0, process.loop_candidates).map((e) => {
+          const full = judge(e.grid);
+          const parent = beam[e.parent] as Beam;
+          const improved = full.picture.raw_loss <= parent.judged.picture.raw_loss - LOOP_MIN_DELTA;
+          return { ...e, full, improved };
+        });
+        // 保留：原来保留的状态 + 降够了的入围者，网格相同的只算一次（先到的算），按链路内挑选规则留前 `loop_keep` 个。
+        const pool: { beam: Beam; from: number | null }[] = beam.map((b) => ({ beam: b, from: null }));
+        finalists.forEach((f, i) => {
+          if (!f.improved) return;
+          const parent = beam[f.parent] as Beam;
+          pool.push({
+            beam: { judged: f.full, steps: [...parent.steps, { ...f.step, loss: f.full.picture.loss }] },
+            from: i,
+          });
+        });
+        const unique: typeof pool = [];
+        const pooled = new Set<string>();
+        for (const p of pool) {
+          const key = keyOfGrid(p.beam.judged.grid);
+          if (pooled.has(key)) continue;
+          pooled.add(key);
+          unique.push(p);
         }
-        if (best === null || best.judged.picture.raw_loss > current.picture.raw_loss - LOOP_MIN_DELTA) {
+        // 同分保持先后：原来保留的状态排在新状态前。
+        const next = unique
+          .map((p, order) => ({ p, order }))
+          .sort((a, b) => pick.compare(scoreOf(a.p.beam.judged), scoreOf(b.p.beam.judged)) || a.order - b.order)
+          .slice(0, process.loop_keep)
+          .map(({ p }) => p);
+        const keptRank = new Map<number, number>();
+        next.forEach((p, r) => {
+          if (p.from !== null) keptRank.set(p.from, r + 1);
+        });
+        rounds.push({
+          step: n,
+          screened: screened.length,
+          finalists: finalists.map((f, i) => {
+            const kept = keptRank.get(i) ?? null;
+            return {
+              parent: f.parent,
+              key: f.step.key,
+              version: f.step.version,
+              note: f.step.note,
+              changed: f.step.changed,
+              quick_loss: f.quick.picture.loss,
+              loss: f.full.picture.loss,
+              improved: f.improved,
+              kept,
+              grid: kept === null ? null : f.full.grid,
+            };
+          }),
+        });
+        if (keptRank.size === 0) {
           stop = "NO_GAIN";
           break;
         }
-        steps.push(best.step);
-        current = best.judged;
-        trace?.({ plan, variant, step: best.step, grid: current.grid });
+        beam = next.map((p) => p.beam);
+        for (const p of next)
+          if (p.from !== null)
+            trace?.({ plan, variant, step: p.beam.steps.at(-1) as ProcessStep, grid: p.beam.judged.grid });
       }
-      if (stop === "MAX_STEPS" && current.picture.hit) stop = "HIT";
+      if (stop === "MAX_STEPS" && beam.every((b) => b.judged.picture.hit)) stop = "HIT";
 
-      const identity = {
+      const chain = {
         plan,
         plan_version: PROCESS_PLANS.get(plan).version,
         variant,
         seed: variable ? seed.toString() : null,
-        steps,
-        stop,
-        grid: current.grid,
-        changed: current.changed,
-        changed_share: beads === 0 ? 0 : current.changed / beads,
       };
-      const key = current.grid.rows.join("/");
-      const twin = seen.get(key);
-      if (twin !== undefined) {
-        out.push({ ...twin, ...identity, duplicate_of: processedName(twin) });
-        continue;
-      }
-      const candidate: ProcessedCandidate = {
-        ...identity,
-        fidelity: current.fidelity,
-        duplicate_of: null,
-        accents: accentColors(current.grid, size),
-        checks: current.checks,
-        problems: current.problems,
-        loss: current.picture.loss,
-        hit: current.picture.hit,
-        values: current.picture.values,
-        recorded: current.picture.recorded,
-      };
-      seen.set(key, candidate);
-      out.push(candidate);
+      chains.push({ ...chain, stop, start_loss: start.judged.picture.loss, rounds });
+      beam.forEach(({ judged: current, steps }, r) => {
+        const identity = {
+          ...chain,
+          rank: r + 1,
+          steps,
+          stop,
+          grid: current.grid,
+          changed: current.changed,
+          changed_share: beads === 0 ? 0 : current.changed / beads,
+        };
+        const key = keyOfGrid(current.grid);
+        const twin = seen.get(key);
+        if (twin !== undefined) {
+          out.push({ ...twin, ...identity, duplicate_of: processedName(twin) });
+          return;
+        }
+        const candidate: ProcessedCandidate = {
+          ...identity,
+          fidelity: current.fidelity,
+          duplicate_of: null,
+          accents: accentColors(current.grid, size),
+          checks: current.checks,
+          problems: current.problems,
+          loss: current.picture.loss,
+          hit: current.picture.hit,
+          values: current.picture.values,
+          recorded: current.picture.recorded,
+        };
+        seen.set(key, candidate);
+        out.push(candidate);
+      });
     }
   }
-  return out;
+  return { processed: out, chains };
+
+  /** 回环一步的全部尝试：从每个没命中的保留状态出发，回环策略各试一遍（认落点的再对落点试），过护栏的留下。 */
+  function expand(beam: readonly Beam[], n: number, seed: bigint): Expansion[] {
+    const screened: Expansion[] = [];
+    beam.forEach((from, parent) => {
+      const current = from.judged;
+      if (current.picture.hit) return;
+      const focus = loopFocus(current.grid, current.picture);
+      const tries = LOOP_STRATEGIES.flatMap((strategy) =>
+        focus !== null && strategy.focusable
+          ? [
+              { strategy, focus: null },
+              { strategy, focus },
+            ]
+          : [{ strategy, focus: null }],
+      );
+      for (const { strategy, focus: at } of tries) {
+        for (let attempt = 1; attempt <= (strategy.variable ? LOOP_TRIES : 1); attempt++) {
+          // 种子按路径推出：链路种子、步号、出发状态的名次、策略与落点、第几次尝试。
+          const label = `${parent}:${at === null ? strategy.key : `${strategy.key}@${at.band}`}`;
+          const stepSeed = loopSeed(seed, n, label, attempt);
+          const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed), at ?? undefined);
+          if (outcome.changed === 0) continue;
+          if (at !== null && outsideFocus(current.grid, outcome.grid, at))
+            throw new Error(`process strategy ${strategy.key} changed cells outside its focus`);
+          const quick = judge(outcome.grid, LOOP_SCREEN_GAMES);
+          if (!guarded(current, quick)) continue;
+          screened.push({
+            parent,
+            quick,
+            grid: outcome.grid,
+            step: {
+              key: strategy.key,
+              version: strategy.version,
+              changed: outcome.changed,
+              note: at === null ? outcome.note : `第 ${at.band + 1} 段：${outcome.note}`,
+              source: "LOOP",
+              seed: strategy.variable ? stepSeed.toString() : null,
+              loss: null,
+            },
+          });
+        }
+      }
+    });
+    return screened;
+  }
+}
+
+/** 回环里一个保留的状态：评估与走到它的步骤。 */
+interface Beam {
+  readonly judged: Judged;
+  readonly steps: readonly ProcessStep[];
+}
+
+/** 回环一步的一个尝试（过了护栏）。 */
+interface Expansion {
+  readonly parent: number;
+  readonly quick: Judged;
+  readonly grid: Grid;
+  readonly step: ProcessStep;
 }
 
 /** 加工改到了落点外的格。 */
@@ -509,26 +659,12 @@ function filledFraming(image: RgbaImage, size: ArtSize): Framing {
   };
 }
 
-/** 选中的候选：第几张原图、它的第几个加工候选。 */
-export interface Choice {
-  readonly image: number;
-  readonly candidate: number;
-}
+export type { Choice } from "./picks.ts";
 
 /**
- * 挑选（B2-0005 §3.2，R62 阶段 2、R64）：全部原图的全部加工候选里，准入通过、不是重复的，按画面规格排——损失小 →
- * 保真分高 → 原图序号小 → 候选序号小；都不通过时为 null。评审读数（如可读性）不参与挑选（§3.12）。
+ * 最终挑选（B2-0005 §3.2，R62 阶段 2、R64）：全部原图的全部链路交出的候选里按登记的最终挑选规则挑一个（默认
+ * `loss_fidelity`）；都不通过时为 null。评审读数（如可读性）不参与挑选（§3.12）。
  */
-export function chooseCandidate(assessments: readonly Assessment[]): Choice | null {
-  let best: (Choice & { loss: number; fidelity: number }) | null = null;
-  assessments.forEach((a, image) => {
-    a.processed.forEach((c, candidate) => {
-      if (c.problems.length > 0 || c.duplicate_of !== null) return;
-      if (best === null || c.loss < best.loss || (c.loss === best.loss && c.fidelity > best.fidelity))
-        best = { image, candidate, loss: c.loss, fidelity: c.fidelity };
-    });
-  });
-  if (best === null) return null;
-  const { image, candidate } = best as Choice;
-  return { image, candidate };
+export function chooseCandidate(assessments: readonly Assessment[], rule: string): Choice | null {
+  return FINAL_PICKS.get(rule).choose(assessments);
 }

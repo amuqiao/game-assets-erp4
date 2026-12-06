@@ -6,7 +6,7 @@
 //   读数只进报告与属性 → 落件（都不准入即失败）。评审不参与准入与挑选，失败记为「未测」。
 // 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
-import type { ArtGenerateParams, ArtSelectParams } from "../job-schemas.ts";
+import type { ArtGenerateParams, ArtSelectParams, ProcessParams } from "../job-schemas.ts";
 import { VOCAB } from "../vocab-data.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, type Choice, chooseCandidate, type ProcessSettings } from "./pipeline.ts";
@@ -26,6 +26,7 @@ import {
 import {
   artworkReport,
   type CandidateReport,
+  type ProcessRecord,
   type PromptRecord,
   type PromptStrategyRef,
   promptSummary,
@@ -89,8 +90,8 @@ interface Bought {
   readonly strategy: PromptStrategyRef | null;
 }
 
-/** 加工参数（R64）。 */
-type ProcessArgs = { readonly plans: readonly string[]; readonly variants: number; readonly loop_steps: number };
+/** 加工参数（R64、R65）。 */
+export type ProcessArgs = z.output<typeof ProcessParams>;
 
 /** 读证据、逐张评估（每张按方案 × 变体加工成多个候选）。 */
 async function assessEvidence(
@@ -107,6 +108,9 @@ async function assessEvidence(
       plans: process.plans,
       variants: process.variants,
       loop_steps: process.loop_steps,
+      loop_candidates: process.loop_candidates,
+      loop_keep: process.loop_keep,
+      chain_pick: process.chain_pick,
       seed,
       image,
     };
@@ -125,8 +129,16 @@ const readableAttribute = (reading: ReadabilityReading | null) =>
   reading?.status === "MEASURED" ? { readable: readableValue(reading) } : {};
 
 /** 挑选；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
-function choose(ctx: Ctx, candidates: readonly CandidateReport[], prompt: PromptRecord | null): Choice {
-  const chosen = chooseCandidate(candidates.map((c) => c.assessment));
+function choose(
+  ctx: Ctx,
+  candidates: readonly CandidateReport[],
+  process: ProcessArgs,
+  prompt: PromptRecord | null,
+): Choice {
+  const chosen = chooseCandidate(
+    candidates.map((c) => c.assessment),
+    process.final_pick,
+  );
   if (chosen === null)
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
   return chosen;
@@ -146,7 +158,7 @@ function produce(
   candidates: readonly CandidateReport[],
   chosen: Choice,
   prompt: PromptRecord | null,
-  seed: number,
+  process: ProcessRecord,
 ): ProductionOutput {
   const picked = pickedOf(candidates, chosen);
   const image = candidates[chosen.image] as CandidateReport;
@@ -170,7 +182,7 @@ function produce(
       ...(prompt === null ? {} : { vocab_version: prompt.vocab_version }),
     },
     content: { bytes: artworkPng(picked.grid), media_type: PNG_MEDIA_TYPE },
-    report: reportFile(artworkReport(size, candidates, chosen, prompt, seed)),
+    report: reportFile(artworkReport(size, candidates, chosen, prompt, process)),
   };
   return { items: [item] };
 }
@@ -331,11 +343,11 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
     ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size, params.process, seed));
-  const chosen = choose(ctx, candidates, prompt);
+  const chosen = choose(ctx, candidates, params.process, prompt);
   const measured = params.readability
     ? await measureReadability(ctx, prompt.picture.subject_en, candidates, chosen)
     : candidates;
-  return produce(size, prompt.picture.title, measured, chosen, prompt, seed);
+  return produce(size, prompt.picture.title, measured, chosen, prompt, { ...params.process, seed });
 }
 
 /**
@@ -373,5 +385,8 @@ export async function executeArtSelect(
     return { name: `原图 ${index + 1}`, id, model: null, strategy };
   });
   const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
-  return produce(size, params.title, candidates, choose(ctx, candidates, null), null, seed);
+  return produce(size, params.title, candidates, choose(ctx, candidates, params.process, null), null, {
+    ...params.process,
+    seed,
+  });
 }

@@ -11,7 +11,15 @@ import {
   SEARCH_STRATEGIES,
   SEAT_MAX,
 } from "../shared/index.ts";
-import { DEFAULT_PROCESS_PLANS, LOOP_STEPS, PROCESS_PLANS, PROCESS_VARIANTS } from "./art/process/index.ts";
+import { CHAIN_PICKS, DEFAULT_CHAIN_PICK, DEFAULT_FINAL_PICK, FINAL_PICKS } from "./art/picks.ts";
+import {
+  DEFAULT_PROCESS_PLANS,
+  LOOP_CANDIDATES,
+  LOOP_KEEP,
+  LOOP_STEPS,
+  PROCESS_PLANS,
+  PROCESS_VARIANTS,
+} from "./art/process/index.ts";
 import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
@@ -133,14 +141,38 @@ export const ProcessParams = z.strictObject({
     .default(LOOP_STEPS.default)
     .meta({
       title: "回环步数",
-      description: `每条链路在方案之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；变差即撤回并停，命中即停`,
+      description: `每条链路在方案之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；没有更好的即停，命中即停`,
     }),
+  loop_candidates: z
+    .int()
+    .min(LOOP_CANDIDATES.min)
+    .max(LOOP_CANDIDATES.max)
+    .default(LOOP_CANDIDATES.default)
+    .meta({
+      title: "每步入围数",
+      description: `回环每步粗筛后入围、按默认局数细量的尝试数（${LOOP_CANDIDATES.min}–${LOOP_CANDIDATES.max}，默认 ${LOOP_CANDIDATES.default}）`,
+    }),
+  loop_keep: z
+    .int()
+    .min(LOOP_KEEP.min)
+    .max(LOOP_KEEP.max)
+    .default(LOOP_KEEP.default)
+    .meta({
+      title: "每步保留数",
+      description: `回环每步保留几个状态往下走，链路最后交出同样个数的候选（${LOOP_KEEP.min}–${LOOP_KEEP.max}，默认 ${LOOP_KEEP.default}）`,
+    }),
+  chain_pick: choice(Object.fromEntries(CHAIN_PICKS.entries.map((p) => [p.key, p.title])))
+    .default(DEFAULT_CHAIN_PICK)
+    .meta({ title: "链路内挑选", description: "回环每步按它留状态，链路交出的候选也按它排名" }),
+  final_pick: choice(Object.fromEntries(FINAL_PICKS.entries.map((p) => [p.key, p.title])))
+    .default(DEFAULT_FINAL_PICK)
+    .meta({ title: "最终挑选", description: "全部原图的全部链路交出的候选里按它挑一个做成画作" }),
 });
 
 const processParam = ProcessParams.prefault({}).meta({
   title: "加工",
   description:
-    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环；全部链路的最终候选一起按画面规格挑；留空取默认",
+    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环（每步入围、保留若干个）；全部链路交出的候选一起按最终挑选规则挑；留空取默认",
   "x-parameter-role": "TUNING",
 });
 

@@ -4,13 +4,22 @@
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
 // （模型名、抽到的词与英文描述是原文）。
-import { type ProducedFile, REPORT_MEDIA_TYPE, type ReportBlock, type ReportDocument } from "@erp4/sdk";
+import {
+  IMAGES_LIMITS,
+  type ProducedFile,
+  REPORT_MEDIA_TYPE,
+  type ReportBlock,
+  type ReportDocument,
+  type z,
+} from "@erp4/sdk";
 import { PALETTE_SIZE } from "../../shared/limits.ts";
 import { paletteColor } from "../../shared/palette.ts";
+import type { ProcessParams } from "../job-schemas.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
 import { artworkPng } from "./artwork-file.ts";
 import type { Grid } from "./image.ts";
+import { CHAIN_PICKS, FINAL_PICKS } from "./picks.ts";
 import {
   assessPicture,
   CHOICE_KEYS,
@@ -20,13 +29,23 @@ import {
   type PictureAssessment,
   type PictureKey,
 } from "./picture/index.ts";
-import { type Assessment, type Choice, type ProcessedCandidate, processedName } from "./pipeline.ts";
-import { PROCESS_PLANS } from "./process/index.ts";
+import {
+  type Assessment,
+  type ChainRecord,
+  type Choice,
+  chainName,
+  type ProcessedCandidate,
+  processedName,
+} from "./pipeline.ts";
+import { PROCESS_PLANS, planVariable } from "./process/index.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
 import { PROMPT_STRATEGIES } from "./prompt/strategy.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
+
+/** 这次加工的设置（生成参数 `process` 取默认后的值）与种子：报告写明链路怎么分支、怎么挑。 */
+export type ProcessRecord = z.output<typeof ProcessParams> & { readonly seed: number };
 
 /** 写画面子 Job：模型、推理强度、用量与输出原样。 */
 export interface WriteRecord {
@@ -405,7 +424,7 @@ const gridColors = (c: ProcessedCandidate) => gridColorsOf(c.grid);
 /** 回环停下的原因（中文）。 */
 const STOP_TEXT: Readonly<Record<ProcessedCandidate["stop"], string>> = {
   HIT: "命中即停",
-  NO_GAIN: "再加工也不更好，停",
+  NO_GAIN: "保留的状态不再更好，停",
   MAX_STEPS: "步数到上限",
   OFF: "回环关闭",
   NOT_ADMITTED: "方案结果不准入，不回环",
@@ -434,8 +453,81 @@ const verdictOf = (c: ProcessedCandidate) =>
         ? "命中"
         : "准入";
 
+/** 一组图超过一块的上限（ADR-0023 §2）时拆成几块，标题后标「（续）」。 */
+function imageBlocks(title: string, images: readonly Extract<ReportBlock, { kind: "IMAGES" }>["images"][number][]) {
+  const blocks: ReportBlock[] = [];
+  for (let at = 0; at < images.length; at += IMAGES_LIMITS.images)
+    blocks.push({
+      kind: "IMAGES",
+      title: at === 0 ? title : `${title}（续）`,
+      images: images.slice(at, at + IMAGES_LIMITS.images),
+    });
+  return blocks;
+}
+
+/** 回环每步保留的状态（固定记录点）：每张原图一组，按链路、步、名次。 */
+function keptImages(candidates: readonly CandidateReport[]): ReportBlock[] {
+  return candidates.flatMap((image) =>
+    imageBlocks(
+      `${image.name} · 回环每步保留的状态`,
+      image.assessment.chains.flatMap((chain) =>
+        chain.rounds.flatMap((round) =>
+          round.finalists.flatMap((f) =>
+            f.kept === null || f.grid === null
+              ? []
+              : [
+                  {
+                    label: `${chainName(chain)} · 第 ${round.step} 步 · 第 ${f.kept} 名`,
+                    caption: clip(`损失 ${f.loss} · ${f.note}`),
+                    source: inlineGrid(f.grid),
+                  },
+                ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** 回环每步入围的尝试（固定记录点）：一行一个，写出发状态、粗筛与细量的损失、是否降够、是否保留。 */
+function roundsTable(candidates: readonly CandidateReport[]): TableBlock {
+  const rows = candidates.flatMap((image) =>
+    image.assessment.chains.flatMap((chain: ChainRecord) =>
+      chain.rounds.flatMap((round) =>
+        round.finalists.map((f) => ({
+          chain: `${image.name} · ${chainName(chain)}`,
+          step: `第 ${round.step} 步（过护栏 ${round.screened} 个）`,
+          parent: `第 ${f.parent + 1} 名`,
+          note: f.note,
+          changed: f.changed,
+          quick_loss: f.quick_loss,
+          loss: f.loss,
+          improved: f.improved ? "是" : "否",
+          kept: f.kept === null ? "—" : `第 ${f.kept} 名`,
+        })),
+      ),
+    ),
+  );
+  return {
+    kind: "TABLE",
+    title: "回环每步入围的尝试（损失降够才可能保留）",
+    columns: [
+      { key: "chain", label: "链路" },
+      { key: "step", label: "步" },
+      { key: "parent", label: "出发状态" },
+      { key: "note", label: "尝试" },
+      { key: "changed", label: "改动格" },
+      { key: "quick_loss", label: "粗筛损失" },
+      { key: "loss", label: "损失" },
+      { key: "improved", label: "降够" },
+      { key: "kept", label: "保留" },
+    ],
+    rows,
+  };
+}
+
 /**
- * 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路的最终候选（选中的高亮）。由评估结果
+ * 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路交出的候选（选中的高亮）。由评估结果
  * 推出，固定记录点：增删策略只改登记表，这里不改。
  */
 function chainImages(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock[] {
@@ -475,7 +567,7 @@ function chainImages(candidates: readonly CandidateReport[], chosen: Choice): Re
 }
 
 /** ⑦ 加工：全部链路（原图 × 方案 × 变体）的最终候选，一行一个：步骤、改动、颜色、画面读数、损失与准入；选中的标出。 */
-function processStep(candidates: readonly CandidateReport[], chosen: Choice, seed: number): ReportBlock {
+function processStep(candidates: readonly CandidateReport[], chosen: Choice, process: ProcessRecord): ReportBlock {
   const rows = candidates.flatMap((image, i) =>
     image.assessment.processed.map((c, k) => ({
       name: `${i === chosen.image && k === chosen.candidate ? "★ " : ""}${candidateName(image, c)}`,
@@ -496,13 +588,20 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
     (n, image) => n + image.assessment.processed.filter((c) => c.duplicate_of === null).length,
     0,
   );
-  const plans = [...new Set(candidates.flatMap((image) => image.assessment.processed.map((c) => c.plan)))];
+  const plans = process.plans;
+  const chains = candidates.reduce((n, image) => n + image.assessment.chains.length, 0);
   const looped = candidates.reduce(
-    (n, image) =>
-      n + image.assessment.processed.reduce((m, c) => m + c.steps.filter((s) => s.source === "LOOP").length, 0),
+    (n, image) => n + image.assessment.chains.reduce((m, c) => m + c.rounds.length, 0),
     0,
   );
-  const summary = `${candidates.length} 张原图 × ${plans.length} 条方案 → ${total} 条链路（去重后 ${distinct} 个最终候选）；回环共 ${looped} 步；种子 ${seed}`;
+  const variable = plans.filter(planVariable).length;
+  const branches =
+    variable === 0 ? `${plans.length} 条方案` : `${plans.length} 条方案（${variable} 条各 ${process.variants} 个变体）`;
+  const loop =
+    process.loop_steps === 0
+      ? "回环关闭"
+      : `回环至多 ${process.loop_steps} 步、每步入围 ${process.loop_candidates} 个、保留 ${process.loop_keep} 个（链路内挑选「${CHAIN_PICKS.get(process.chain_pick).title}」），共走 ${looped} 步`;
+  const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICKS.get(process.final_pick).title}」挑；种子 ${process.seed}`;
   return step("⑦ 加工", summary, [
     ...chainImages(candidates, chosen),
     fold("方案与链路明细", [
@@ -516,7 +615,7 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
       },
       {
         kind: "TABLE",
-        title: "链路的最终候选（★ 为选中）",
+        title: "链路交出的候选（★ 为选中）",
         columns: [
           { key: "name", label: "候选" },
           { key: "steps", label: "加工" },
@@ -532,6 +631,8 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
         ],
         rows,
       },
+      ...keptImages(candidates),
+      roundsTable(candidates),
     ]),
   ]);
 }
@@ -747,7 +848,7 @@ function reviewStep(candidates: readonly CandidateReport[], chosen: Choice): Rep
 }
 
 /**
- * 整份报告；`chosen` 是选中的原图与加工候选；`seed` 是加工变体用的种子；`prompt` 为 null 时前三步写明「凭证据重选」
+ * 整份报告；`chosen` 是选中的原图与加工候选；`process` 是加工设置与种子；`prompt` 为 null 时前三步写明「凭证据重选」
  * （不知道原画面与提示词）。
  */
 export function artworkReport(
@@ -755,7 +856,7 @@ export function artworkReport(
   candidates: readonly CandidateReport[],
   chosen: Choice,
   prompt: PromptRecord | null,
-  seed: number,
+  process: ProcessRecord,
 ): ReportDocument {
   const pick = candidates[chosen.image] as CandidateReport;
   const picked = pick.assessment.processed[chosen.candidate];
@@ -770,7 +871,7 @@ export function artworkReport(
       imageStep(size, candidates),
       cutStep(candidates, chosen),
       mergeStep(size, candidates, chosen),
-      processStep(candidates, chosen, seed),
+      processStep(candidates, chosen, process),
       pictureStep(picture, picked.grid),
       pickStep(candidates, chosen),
       reviewStep(candidates, chosen),
