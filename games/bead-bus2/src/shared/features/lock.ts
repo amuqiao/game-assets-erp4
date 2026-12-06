@@ -28,7 +28,7 @@ export interface PictureLocks {
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 /** 从开局区（`from` 号格起到末尾）按 4 邻经非墙格扩散，返回每格是否到达。 */
-function reach(geometry: Geometry, wall: Uint8Array, from: number): Uint8Array {
+export function reach(geometry: Geometry, wall: Uint8Array, from: number): Uint8Array {
   const { cells, neighbors } = geometry;
   const seen = new Uint8Array(cells);
   const stack = new Int32Array(cells);

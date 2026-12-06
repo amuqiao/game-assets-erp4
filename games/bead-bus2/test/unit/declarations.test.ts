@@ -131,6 +131,9 @@ describe("products", () => {
       "noise",
       "locked",
       "leak",
+      "region_cv",
+      "wall_share",
+      "nesting",
       "readable",
       "beads",
       "accent_colors",
@@ -173,7 +176,7 @@ describe("products", () => {
     const size = artwork.attributes.find((a) => a.name === "size");
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
-    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported"]);
+    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural"]);
     expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
       type: "INTEGER",
       required: false,

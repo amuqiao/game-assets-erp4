@@ -26,7 +26,8 @@ export const PICTURE_KEYS = [
   "leak",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
-export type PictureValues = Readonly<Record<PictureKey, number>>;
+/** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
+export type PictureValues = Readonly<Record<Exclude<PictureKey, "fidelity">, number> & { fidelity: number | null }>;
 export type PictureInterval = readonly [number, number];
 export type PictureIntervals = Readonly<Partial<Record<PictureKey, PictureInterval>>>;
 
@@ -216,20 +217,21 @@ export function judgePicture(
   spec = STANDARD_PICTURE,
 ): PictureAssessment {
   const resolved = resolvePicture(spec, size.key, size.composition);
-  const keys = resolved.model.keys;
+  // 缺项（值为 null）不进损失、不影响命中。
+  const keys = resolved.model.keys.filter((k) => values[k] !== null);
   const gaps = Object.fromEntries(
-    keys.map((k) => [k, pictureGap(values[k], intervalOf(resolved, k), scaleOf(resolved.model, k))]),
+    keys.map((k) => [k, pictureGap(values[k] as number, intervalOf(resolved, k), scaleOf(resolved.model, k))]),
   ) as Partial<Record<PictureKey, number>>;
   const raw = keys.reduce((sum, k) => sum + (gaps[k] as number), 0);
   const loss = Math.round(raw * 100) / 100;
   return { resolved, values, gaps, loss, raw_loss: raw, hit: keys.every((k) => gaps[k] === 0), recorded: { choice } };
 }
 
-/** 量一张画（原件网格 + 规整保真分）并按规格判命中、算损失。 */
+/** 量一张画（原件网格 + 规整保真分，没有原图时为 null）并按规格判命中、算损失。 */
 export function assessPicture(
   grid: Grid,
   size: ArtSize,
-  fidelity: number,
+  fidelity: number | null,
   spec = STANDARD_PICTURE,
   games?: number,
 ): PictureAssessment {
@@ -238,7 +240,7 @@ export function assessPicture(
     narrow: r.narrow,
     occluded_share: r.occludedShare,
     noise: r.noise,
-    fidelity: Math.round(fidelity * 1000) / 1000,
+    fidelity: fidelity === null ? null : Math.round(fidelity * 1000) / 1000,
     top_region: r.topRegion,
     row_colors: r.rowColors,
     ...choiceValues(r.bandChoice),

@@ -205,6 +205,7 @@ export const artwork = defineProduct({
       enum_values: [
         { value: "generated", title: "通用生图" },
         { value: "imported", title: "外部导入" },
+        { value: "procedural", title: "程序生图" },
       ],
       required: true,
       source: "GIVEN",
@@ -357,10 +358,11 @@ export const artwork = defineProduct({
       type: "DECIMAL",
       unit: "%",
       constraints: { min: 0, max: 1 },
-      required: true,
+      required: false,
       source: "MEASURED",
       key: true,
-      description: "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数",
+      description:
+        "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数；程序生图没有原图可比，为空（B2-0016 §2）",
     },
     {
       name: "edge_density",
@@ -438,6 +440,17 @@ export const artwork = defineProduct({
     decimal("leak", "漏缝占比", 0, 1, {
       unit: "%",
       description: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比，取各色最大；越高越是轮廓没封口（只记录）",
+    }),
+    // 结构读数（B2-0016 §3）：评估器在画面读数之外加的三项，只记录。
+    decimal("region_cv", "块大小悬殊", 0, undefined, {
+      description: "同色连通块大小（珠数）的变异系数；越高大块小块越悬殊（只记录）",
+    }),
+    decimal("wall_share", "单墙挡住占比", 0, 1, {
+      unit: "%",
+      description: "一种颜色单独当墙时够不到底边的别色珠子占比，取各色最大；与锁住占比同口径（只记录）",
+    }),
+    integer("nesting", "嵌套层数", 0, PALETTE_SIZE, {
+      description: "一颗珠子被几种颜色各自单独围住，取最大；要出去得先打开几道不同颜色的墙（只记录）",
     }),
     {
       name: "readable",

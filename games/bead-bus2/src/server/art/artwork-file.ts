@@ -3,7 +3,7 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
-import { artworkFeatures, OCCLUSION_SCALE, pictureReadings } from "../../shared/features/index.ts";
+import { artworkFeatures, OCCLUSION_SCALE, pictureReadings, structureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
@@ -63,20 +63,20 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
   return { grid: { width: image.width, height: image.height, rows } };
 }
 
-/** 画作来源（B2-0005 §3，R23）：通用生图或外部导入。 */
-export type SourceKind = "generated" | "imported";
+/** 画作来源（B2-0005 §3，R23；B2-0016 §2）：插画抽签生图、外部导入或程序生图。 */
+export type SourceKind = "generated" | "imported" | "procedural";
 
 /** 保真分存一位小数的百分比（0.001），与边界密度同一精度。 */
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
  * 画作件的属性（B2-0005 §6）：名称是写画面时起的中文名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是前景的像素
- * 一致率（只进属性与报告）。
+ * 一致率（只进属性与报告），没有原图可比（程序生图，B2-0016 §2）时为 null、不写。
  */
 export function artworkAttributes(
   given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
   grid: Grid,
-  fidelity: number,
+  fidelity: number | null,
 ): AttributeValues {
   return {
     source_kind: given.source_kind,
@@ -84,13 +84,13 @@ export function artworkAttributes(
     size: given.size.key,
     transparent: given.size.composition === "SUBJECT",
     ...measuredAttributes(grid, given.size),
-    fidelity: ratio3(fidelity),
+    ...(fidelity === null ? {} : { fidelity: ratio3(fidelity) }),
     ...pictureAttributes(grid, given.size, fidelity),
   };
 }
 
 /** 画面规格的判定（B2-0006 §8.5）：模型、版本、命中与损失；读数本身在 `measuredAttributes`。 */
-function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number): AttributeValues {
+function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number | null): AttributeValues {
   const picture = assessPicture(grid, size, fidelity);
   return {
     picture_model: picture.resolved.model.key,
@@ -137,6 +137,7 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
   const features = artworkFeatures(grid, size.smax);
   const texture = textureOf(grid);
   const picture = pictureReadings(grid, size.smax);
+  const structure = structureReadings(grid);
   return {
     beads: stats.beads,
     colors: stats.colors,
@@ -160,6 +161,9 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     locked: picture.locked,
     leak: picture.leak,
     noise: picture.noise,
+    region_cv: structure.regionCv,
+    wall_share: structure.wallShare,
+    nesting: structure.nesting,
   };
 }
 

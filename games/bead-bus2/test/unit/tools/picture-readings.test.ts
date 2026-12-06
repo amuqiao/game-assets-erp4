@@ -4,6 +4,7 @@ import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { pictureReadingsTool } from "../../../src/server/tools/picture-readings.ts";
 import { pictureReadings } from "../../../src/shared/features/picture.ts";
+import { structureReadings } from "../../../src/shared/features/structure.ts";
 
 /** 12×10：上半红黄两块，下半蓝绿相间，左上角两格空。 */
 const rows = Array.from({ length: 10 }, (_, y) =>
@@ -17,6 +18,7 @@ const rows = Array.from({ length: 10 }, (_, y) =>
 describe("picture_readings", () => {
   test("gives the same readings as the algorithm the art pipeline calls", () => {
     const r = pictureReadings({ width: 12, height: 10, rows }, 15);
+    const s = structureReadings({ width: 12, height: 10, rows });
     expect(invokeTool(pictureReadingsTool, { rows, seat_cap: 15 })).toEqual({
       kind: "OK",
       output: {
@@ -30,6 +32,9 @@ describe("picture_readings", () => {
         row_colors: r.rowColors,
         locked: r.locked,
         leak: r.leak,
+        region_cv: s.regionCv,
+        wall_share: s.wallShare,
+        nesting: s.nesting,
       },
     });
   });

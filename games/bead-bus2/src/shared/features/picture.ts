@@ -207,7 +207,7 @@ function bigBlockBeads(geometry: Geometry, above: number): number {
 }
 
 /** 每个同色四连通块的珠数。 */
-function regionSizes(geometry: Geometry): number[] {
+export function regionSizes(geometry: Geometry): number[] {
   const { cells, cellColor, neighbors } = geometry;
   const seen = new Uint8Array(cells);
   const stack = new Int32Array(cells);

@@ -77,6 +77,10 @@ const PICTURE_NAMES = [
   "noise",
   "locked",
   "leak",
+  // 结构读数（B2-0016 §3）：只记录，同样由原件测得。
+  "region_cv",
+  "wall_share",
+  "nesting",
 ] as const;
 /** 画面读数（原件测得，`validate_content` 核对）。 */
 const READING_NAMES = PICTURE_NAMES.slice(4);

@@ -676,11 +676,12 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
 };
 /** 每行颜色数与分段可选色是颜色数，其余是比例。 */
 const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);
-const pictureValue = (key: PictureKey, v: number) => (isCount(key) ? `${round2(v)} 色` : percent(v));
+const pictureValue = (key: PictureKey, v: number | null) =>
+  v === null ? "缺项" : isCount(key) ? `${round2(v)} 色` : percent(v);
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
   isCount(key) && hi >= PALETTE_SIZE ? `≥ ${round2(lo)} 色` : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
-/** 进损失的项（按模型）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */
-const lossKeys = (p: PictureAssessment) => p.resolved.model.keys;
+/** 进损失的项（按模型，缺项除外）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */
+const lossKeys = (p: PictureAssessment) => p.resolved.model.keys.filter((k) => p.values[k] !== null);
 const intervalOf = (p: PictureAssessment, k: PictureKey) => p.resolved.intervals[k] ?? ([0, 1] as const);
 const gapOf = (p: PictureAssessment, k: PictureKey) => p.gaps[k] ?? 0;
 const pictureIn = (p: PictureAssessment) => lossKeys(p).filter((k) => gapOf(p, k) === 0).length;
@@ -706,7 +707,7 @@ function pictureChart(p: PictureAssessment): ChartBlock {
     const [lo, hiRaw] = intervalOf(p, key);
     // 只有下沿的项（每行颜色数、分段可选色）：上沿画在下沿之上一个尺度处，越往右越好。
     const hi = isCount(key) && hiRaw >= PALETTE_SIZE ? lo + (p.resolved.model.scale[key] ?? 1) : hiRaw;
-    const position = (p.values[key] - lo) / (hi - lo);
+    const position = ((p.values[key] as number) - lo) / (hi - lo);
     return {
       x: Math.min(POSITION_MAX, Math.max(POSITION_MIN, round2(position))),
       y: PICTURE_TITLES[key],
