@@ -1,15 +1,22 @@
 // Job 接入测试（ADR-0027 §7）：bead-bus2 声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
+
+import { encodePng } from "@erp4/sdk/png";
 import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
+import { pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
 import { textsResult, writtenPictureFor } from "./support/plans.ts";
 
 const art = artworkInput("s17x18", "猫");
+const pixelArt = () =>
+  encodePng(
+    renderFakeAi(pixelArtGrid(38, 52, 3n), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+  );
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
 // 平台子 Job `images.match` 的替身（可读性评审）：真题材（第一条标签）概率最高。
@@ -43,6 +50,21 @@ describeJobContract(beadBus2Game, [
   },
   // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑。
   ...CHAIN_EXAMPLES.map((c) => ({ name: c.type, type: c.type, params: c.params })),
+  // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
+  {
+    name: "art_pixel_openai (one candidate)",
+    type: "bead_bus2.art_pixel_openai",
+    params: { candidates: 1, count: 1, seed: 7 },
+    evidence: [evidence("ev-1", pixelArt())],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "art_openai_sprite (one candidate)",
+    type: "bead_bus2.art_openai_sprite",
+    params: { candidates: 1, count: 1, seed: 7 },
+    evidence: [evidence("ev-1", snowman())],
+    stubs: { "images.generate": images },
+  },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",
