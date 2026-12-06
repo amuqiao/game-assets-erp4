@@ -6,6 +6,7 @@ import { beadBus2Game } from "../../module.ts";
 import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
 import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
+import { CAT, OUT } from "./support/llm-outputs.ts";
 import { artworkInput } from "./support/make.ts";
 import { textsResult, writtenPictureFor } from "./support/plans.ts";
 
@@ -43,6 +44,19 @@ describeJobContract(beadBus2Game, [
   },
   // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑。
   ...CHAIN_EXAMPLES.map((c) => ({ name: c.type, type: c.type, params: c.params })),
+  // 文本模型链路：`texts.generate` 替身给手写的图元清单 / 主体网格。
+  {
+    name: "art_llm_shapes (one candidate)",
+    type: "bead_bus2.art_llm_shapes",
+    params: { candidates: 1, count: 1, seed: 7 },
+    stubs: { "texts.generate": async () => ({ result: textsResult(CAT) }) },
+  },
+  {
+    name: "art_llm_grid (one candidate)",
+    type: "bead_bus2.art_llm_grid",
+    params: { candidates: 1, count: 1, seed: 7 },
+    stubs: { "texts.generate": async () => ({ result: textsResult(OUT) }) },
+  },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",
