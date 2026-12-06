@@ -1,15 +1,5 @@
-// 策略「边框」（R65）：竞品铺满画常给背景加装饰边框（一两圈不同颜色的边，如红、紫、黄套框）。边框落在每一行的两端、
-// 每一列的两头，于是每一层剥到的前沿上都多出一两种颜色，也把贴边的大片背景切开。
-// - 只改背景（`isBackground`）里珠数超过 `FRAME.big` 车（× Smax）的块；主体碰到画布边的地方边框自然断开；
-// - 两圈：离画布边距离 d < 外圈宽的格换外圈色，外圈宽 ≤ d < 外圈宽 + 内圈宽的格换内圈色，圈宽按种子取 1–2 格；
-// - 颜色从画里已用的颜色里按种子挑：与所改背景色、与彼此的 CIEDE2000 色差都 ≥ `apart`（装饰边要看得出来），不选画里
-//   最深的颜色（多半是描边），也不用背景邻块的颜色（否则边框和主体连成一块）；颜色数不变。挑不出两种就只画一圈，一种
-//   也挑不出就不动。
-import type { SplitMix64 } from "../../../shared/random.ts";
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { isBackground, keyDistance, labelRegions, lightness, neighbours, paint, usedColors } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import type { ProcessContext, ProcessInput, ProcessStrategy } from "./strategy.ts";
 
 export const FRAME = {
   /** 背景块至少几车（× Smax）的珠数。 */
@@ -26,7 +16,7 @@ export const frameBorder: ProcessStrategy = {
   title: "边框",
   variable: true,
   focusable: false,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
+  apply({ grid, size }: ProcessInput, { rng }: ProcessContext) {
     const { width, height } = grid;
     const regions = labelRegions(grid);
     const backs = regions.blocks

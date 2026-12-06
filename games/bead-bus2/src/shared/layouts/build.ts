@@ -6,7 +6,7 @@ import { DOCKS } from "../limits.ts";
 import { Board, type CarSpec } from "../rules/board.ts";
 import { coreFor, replay } from "../solver/solve.ts";
 import { STREAMS } from "../spec/streams.ts";
-import type { LayoutStrategy } from "./types.ts";
+import type { LayoutRunner } from "./types.ts";
 
 /** 后置条件不满足时的重试次数。 */
 export const LAYOUT_RETRIES = 3;
@@ -25,7 +25,7 @@ export type BaseBuild =
   | { readonly ok: false; readonly code: typeof BASE_UNBUILDABLE; readonly layout: string; readonly detail: string };
 
 export interface BaseInput {
-  readonly layout: LayoutStrategy;
+  readonly layout: LayoutRunner;
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly columns: number;
@@ -40,14 +40,10 @@ export function buildBase(input: BaseInput): BaseBuild {
   const failures: string[] = [];
   for (let attempt = 0; attempt <= LAYOUT_RETRIES; attempt++) {
     const rng = STREAMS.layout(input.candidate, input.start, attempt);
-    const built = strategy.build({
-      grid: input.grid,
-      fleet: input.fleet,
-      columns: input.columns,
-      docks: DOCKS,
-      rng,
-      perturb: input.start > 0,
-    });
+    const built = strategy.run(
+      { grid: input.grid, fleet: input.fleet, columns: input.columns, docks: DOCKS, perturb: input.start > 0 },
+      { rng },
+    );
     if ("fail" in built) {
       failures.push(built.fail);
       continue;

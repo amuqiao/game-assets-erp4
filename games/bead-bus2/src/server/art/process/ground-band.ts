@@ -1,15 +1,5 @@
-// 策略「地面」（R65）：纯色背景从底边连到整张画，玩法上这一色能自己从底边剥完（B2-0006 §2），画面遮挡占比低、
-// 手感松。插画常见的做法是给主体脚下一条地面或阴影带：把贴底的最大块在底部一条（约画高 15%，至少 2 行）换成同色系
-// 较暗的近色，上方的背景就要等地面剥开才够得到，像有意画的地面，不像随机换色。
-// - 只动贴底边、碰 2 条以上画布边、占全部珠子 > 6% 的最大块（多半是背景；贴底的主体身体只碰底边）；主体与细节不动；
-// - 带是水平的：块内 y ≥ 带的上沿的格全部换色，所以这一块的底行格都在带里，上方部分不再碰底边；
-// - 地面色：同色系（色相角差 ≤ 40°）、与原色 CIEDE2000 色差在 [8, 25]、比原色暗 3–25（明度）、与邻块色差 ≥ 12；
-//   颜色数不超尺寸上限；找不到近色就不动。结果确定；
-// - 回环给了落点（R65）时只在落点是开局一段（贴底）时做，地面带只取落点里的格。
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
 
 export const GROUND = {
   /** 被换成地面的块占全部珠子的下限（不含）。 */
@@ -31,7 +21,7 @@ export const groundBand: ProcessStrategy = {
   title: "地面",
   variable: false,
   focusable: true,
-  apply(grid: Grid, size: ArtSize, _rng, focus?: ProcessFocus) {
+  apply({ grid, size, focus }: ProcessInput) {
     if (focus !== undefined && focus.band !== 0) return { grid, changed: 0, note: "落点不在贴底的一段" };
     const { width, height } = grid;
     const regions = labelRegions(grid);

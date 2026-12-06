@@ -32,16 +32,19 @@ interface LayoutStrategy {
   readonly key: string;                       // 'peel_round_robin' | 'peel_cluster' | 'peel_seeded'
   readonly version: number;
   readonly title: string;
-  build(input: {
-    grid: Grid;                               // 已合并到 N 的网格
-    fleet: readonly Car[];                    // §1 车队
-    columns: number;                          // 预设尺寸固定列数（R22）
-    docks: 5;
-    rng: SplitMix64;                          // 子流 cand:<i>:start:<j>:layout（S5）
-    perturb: boolean;                         // 第 j ≥ 1 个起点
-  }): { columns: Car[][]; witness: number[] } | { fail: string };
+  apply(
+    input: {
+      grid: Grid;                             // 已合并到 N 的网格
+      fleet: readonly Car[];                  // §1 车队
+      columns: number;                        // 预设尺寸固定列数（R22）
+      docks: 5;
+      perturb: boolean;                       // 第 j ≥ 1 个起点
+    },
+    ctx: { rng: SplitMix64 },                 // 子流 cand:<i>:start:<j>:layout（S5）
+  ): { columns: Car[][]; witness: number[] } | { fail: string };
 }
-const LAYOUTS = registry<LayoutStrategy>([peelRoundRobin, peelCluster, peelSeeded]);
+// 策略表（ADR-0027 §9 策略模板，src/server/registries.ts）；骨架经 LAYOUTS.get(name).run(input, ctx) 调用，每次校验交付
+const LAYOUTS = defineStrategyRegistry({ kind: "layout", contract: LAYOUT_CONTRACT, entries: [peelRoundRobin, peelCluster, peelSeeded] });
 ```
 
 - 纯函数、确定：只依赖输入与种子；返回的见证必须能在规则核心重放获胜（构造后立即重放，不赢按下面的统一后置条件换子流重试）。

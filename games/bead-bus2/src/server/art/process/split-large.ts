@@ -1,19 +1,5 @@
-// 策略「拆块」（R64，R65 放宽）：铺满的画常有一整片单色背景，切格后是一个超大连通块，每行颜色少、可选色少。把它按
-// 种子切成 2–4 份，除最大的一份外换成相近色（同一片背景的深浅变化），只动这一块：
-// - 只拆碰到 2 条以上画布边的最大块（多半是背景；贴底的主体身体只碰 1 条），且占全部珠子 > 10%；回环给了落点
-//   （R65）时改为拆落点里格数最多的这种块、只切它落在落点里的部分（至少 `focus_min` 格）；
-// - 切法是种子点的 Voronoi 分区（同 scikit-image `segmentation.slic` 之前的种子划分思路，这里只要几份）：种子之间
-//   横向距离不小于纵向的一半，分界线就是竖向或斜向（横切几乎不增加每行颜色数）；分完按 4 邻域众数平滑一次，
-//   不造孤点；每份 ≥ 全部珠子的 3%，否则换一组种子（至多 24 次）；
-// - 新颜色与原色同色系（无彩色配无彩色，有彩色色相角差 ≤ 40°）、CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块和
-//   其他新颜色色差 ≥ 15；颜色数不超尺寸上限。
-//   色差目标在 [10, 22] 里按种子取，所以变体之间配色也不同。找不到时在画里已用色里放宽一档（色差 ≤ 32、明度差 ≤ 25，
-//   同色系不变）；还找不到就把那一份并回原色。
-import type { SplitMix64 } from "../../../shared/random.ts";
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */
@@ -44,7 +30,7 @@ export const splitLarge: ProcessStrategy = {
   title: "拆块",
   variable: true,
   focusable: true,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64, focus?: ProcessFocus) {
+  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);

@@ -1,14 +1,5 @@
-// 策略「分块换色」（R64）：同一种颜色被主体隔成几块贴着画布边的碎块（如主体左右两边的背景）时，保留最大的一块，
-// 其余各换一种相近色。只动贴着画布边的块（背景碎片），不碰主体内部的部件，免得两只眼睛变成两种颜色。
-// - 碎块至少占全部珠子的 2%（太小的换了也只是点缀）；
-// - 新颜色与原色 CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块、同色其他碎块的新颜色色差 ≥ 15；颜色数不超尺寸上限；
-//   色差目标在 [10, 22] 里按种子取，变体之间配色不同。找不到合适的颜色就不换那一块。
-// 这是按块的图着色（区域邻接图上贪心着色的思路），按调色板序处理颜色、按块大小从大到小处理碎块，结果确定。
-import type { SplitMix64 } from "../../../shared/random.ts";
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, paletteIndex, pickColor, usedColors } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import type { ProcessContext, ProcessInput, ProcessStrategy } from "./strategy.ts";
 
 export const RECOLOR = {
   /** 碎块占全部珠子的下限。 */
@@ -24,7 +15,7 @@ export const recolorComponents: ProcessStrategy = {
   title: "分块换色",
   variable: true,
   focusable: false,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
+  apply({ grid, size }: ProcessInput, { rng }: ProcessContext) {
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);
     const byColor = new Map<string, number[]>();

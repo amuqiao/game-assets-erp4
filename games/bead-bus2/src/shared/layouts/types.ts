@@ -13,8 +13,6 @@ export interface LayoutInput {
   readonly columns: number;
   /** 车位数，固定 5。 */
   readonly docks: 5;
-  /** 子流 `cand:<i>:start:<j>:layout`（S5）。 */
-  readonly rng: SplitMix64;
   /**
    * 第 j ≥ 1 个起点：剥层顺序 S 带种子扰动（与 `peel_seeded` 同一扰动）。第 0 个起点是该策略的标准最易起点；之后的
    * 起点若仍用同一个 S，`peel_round_robin` 只差列偏移、`peel_cluster` 只差同长列的挑法，读数等价、白换起点
@@ -25,10 +23,21 @@ export interface LayoutInput {
 
 export type LayoutResult = { readonly columns: CarSpec[][]; readonly witness: number[] } | { readonly fail: string };
 
+/** 排布的上下文：子流 `cand:<i>:start:<j>:layout`（S5）。 */
+export interface LayoutContext {
+  readonly rng: SplitMix64;
+}
+
 export interface LayoutStrategy {
   /** 登记名、版本与中文名（服务端登记表 `layout` 的项字段）。 */
   readonly key: string;
   readonly version: number;
   readonly title: string;
-  build(input: LayoutInput): LayoutResult;
+  apply(input: LayoutInput, ctx: LayoutContext): LayoutResult;
+}
+
+/** 骨架按名取出的排布（服务端策略表的项，经 `run` 调用、每次校验交付）。 */
+export interface LayoutRunner {
+  readonly key: string;
+  run(input: LayoutInput, ctx: LayoutContext): LayoutResult;
 }

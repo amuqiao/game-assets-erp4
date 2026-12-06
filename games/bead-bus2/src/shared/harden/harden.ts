@@ -26,7 +26,7 @@ import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
 import { buildBase } from "../layouts/build.ts";
-import type { LayoutStrategy } from "../layouts/types.ts";
+import type { LayoutRunner } from "../layouts/types.ts";
 import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
@@ -121,7 +121,7 @@ export interface HardenInput {
   /** 难度模型胜率的目标点。 */
   readonly target: number;
   /** 排布（服务端登记表 `layout` 按名取出的项）。 */
-  readonly layout: LayoutStrategy;
+  readonly layout: LayoutRunner;
   /** 加难选择（服务端登记表 `search_strategy` 按名取出的项）。 */
   readonly search: SearchStrategy;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */

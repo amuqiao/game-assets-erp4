@@ -44,29 +44,29 @@ const diff = (a: Grid, b: Grid) => {
 describe("close_lines: only isolated gaps of a broken line", () => {
   test("a one-cell gap in a horizontal line is filled with the line color", () => {
     const g = grid(["aaaaaaa", "jjjajjj", "aaaaaaa"]);
-    const out = closeLines.apply(g, S24, rng());
+    const out = closeLines.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.grid.rows).toEqual(["aaaaaaa", "jjjjjjj", "aaaaaaa"]);
     expect(out.changed).toBe(1);
   });
 
   test("a gap in a vertical line is filled too", () => {
     const g = grid(["aja", "aja", "aaa", "aja", "aja"]);
-    expect(closeLines.apply(g, S24, rng()).grid.rows[2]).toBe("aja");
+    expect(closeLines.apply({ grid: g, size: S24 }, { rng: rng() }).grid.rows[2]).toBe("aja");
   });
 
   test("the row between two parallel lines is not a gap", () => {
     const g = grid(["aaaaa", "jjjjj", "aaaaa", "jjjjj", "aaaaa"]);
-    expect(closeLines.apply(g, S24, rng()).changed).toBe(0);
+    expect(closeLines.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 
   test("a highlight inside one pupil (the same block around) is kept", () => {
     const g = grid(["aaaaa", "ajjja", "ajdja", "ajjja", "aaaaa"]);
-    expect(closeLines.apply(g, S24, rng()).changed).toBe(0);
+    expect(closeLines.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 
   test("a diagonal step gets one corner cell so the line is 4-connected", () => {
     const g = grid(["jaaa", "ajaa", "aaja"]);
-    const out = closeLines.apply(g, S24, rng());
+    const out = closeLines.apply({ grid: g, size: S24 }, { rng: rng() });
     // 背景也斜着断开，但只接线（两块加起来小的那条），补在自身块小的拐角（左下这片背景）。
     expect(diff(g, out.grid)).toEqual([
       [0, 1],
@@ -76,7 +76,7 @@ describe("close_lines: only isolated gaps of a broken line", () => {
 
   test("empty cells are never painted", () => {
     const g = grid(["....", "j.jj", "...."]);
-    expect(closeLines.apply(g, S17, rng()).changed).toBe(0);
+    expect(closeLines.apply({ grid: g, size: S17 }, { rng: rng() }).changed).toBe(0);
   });
 });
 
@@ -94,7 +94,7 @@ const scene = (): Grid => {
 describe("split_large: the big edge-touching block becomes 2–3 near colors", () => {
   test("only the background block changes, into near colors kept apart from its neighbours", () => {
     const g = scene();
-    const out = splitLarge.apply(g, S24, rng());
+    const out = splitLarge.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     for (const [x, y] of diff(g, out.grid)) expect(g.rows[y]?.[x]).toBe("o");
     const added = [...colors(out.grid)].filter((c) => !colors(g).has(c));
@@ -119,9 +119,13 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
 
   test("the same seed splits the same way; another seed may differ", () => {
     const g = scene();
-    expect(splitLarge.apply(g, S24, new SplitMix64(1n))).toEqual(splitLarge.apply(g, S24, new SplitMix64(1n)));
+    expect(splitLarge.apply({ grid: g, size: S24 }, { rng: new SplitMix64(1n) })).toEqual(
+      splitLarge.apply({ grid: g, size: S24 }, { rng: new SplitMix64(1n) }),
+    );
     const outcomes = new Set(
-      [1n, 2n, 3n, 4n, 5n, 6n].map((s) => splitLarge.apply(g, S24, new SplitMix64(s)).grid.rows.join("/")),
+      [1n, 2n, 3n, 4n, 5n, 6n].map((s) =>
+        splitLarge.apply({ grid: g, size: S24 }, { rng: new SplitMix64(s) }).grid.rows.join("/"),
+      ),
     );
     expect(outcomes.size).toBeGreaterThan(1);
   });
@@ -133,7 +137,7 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
         Array.from({ length: 8 }, (_, x) => "jquo"[(Math.floor(x / 2) + Math.floor(y / 2)) % 4]).join(""),
       ),
     );
-    expect(splitLarge.apply(g, { ...S24, colors: { min: 2, max: 16 } }, rng())).toMatchObject({
+    expect(splitLarge.apply({ grid: g, size: { ...S24, colors: { min: 2, max: 16 } } }, { rng: rng() })).toMatchObject({
       changed: 0,
       note: "没有可拆的大块",
     });
@@ -142,7 +146,7 @@ describe("split_large: the big edge-touching block becomes 2–3 near colors", (
   test("the color cap holds: at the upper limit only colors already used can be taken", () => {
     const g = scene();
     const capped = { ...S24, colors: { min: 2, max: 3 } };
-    const out = splitLarge.apply(g, capped, rng());
+    const out = splitLarge.apply({ grid: g, size: capped }, { rng: rng() });
     expect(out.changed).toBe(0);
     expect(out.note).toBe("没有合适的相近色");
     expect(colors(out.grid).size).toBeLessThanOrEqual(3);
@@ -157,7 +161,7 @@ describe("shade_regions: big solid blocks get a darker back side, light from the
         Array.from({ length: 20 }, (_, x) => (x >= 5 && x < 15 && y >= 5 && y < 15 ? "j" : "a")).join(""),
       ),
     );
-    const out = shadeRegions.apply(g, { ...S24, colors: { min: 2, max: 8 } }, rng());
+    const out = shadeRegions.apply({ grid: g, size: { ...S24, colors: { min: 2, max: 8 } } }, { rng: rng() });
     const changed = diff(g, out.grid);
     expect(changed.length).toBeGreaterThan(0);
     expect(changed.length).toBeLessThanOrEqual(50);
@@ -174,7 +178,7 @@ describe("shade_regions: big solid blocks get a darker back side, light from the
 
   test("the background gets the subject's cast shadow, on the side away from the light", () => {
     const g = scene();
-    const out = shadeRegions.apply(g, S24, rng());
+    const out = shadeRegions.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     const changed = diff(g, out.grid);
     // 背景 o 是唯一的大块（主体两半各占 3.6%，不到下限）。
@@ -195,15 +199,17 @@ describe("shade_regions: big solid blocks get a darker back side, light from the
 
   test("deterministic; thin lines and small blocks are left alone", () => {
     const g = scene();
-    expect(shadeRegions.apply(g, S24, new SplitMix64(1n))).toEqual(shadeRegions.apply(g, S24, new SplitMix64(9n)));
+    expect(shadeRegions.apply({ grid: g, size: S24 }, { rng: new SplitMix64(1n) })).toEqual(
+      shadeRegions.apply({ grid: g, size: S24 }, { rng: new SplitMix64(9n) }),
+    );
     // 每行一色的横条：每块都细（没有四邻同块的格占到 40%），不分明暗。
     const stripes = grid(Array.from({ length: 12 }, (_, y) => "jo"[y % 2]?.repeat(12) as string));
-    expect(shadeRegions.apply(stripes, S24, rng()).changed).toBe(0);
+    expect(shadeRegions.apply({ grid: stripes, size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 
   test("the color cap holds: no new color at the upper limit", () => {
     const capped = { ...S24, colors: { min: 2, max: 3 } };
-    const out = shadeRegions.apply(scene(), capped, rng());
+    const out = shadeRegions.apply({ grid: scene(), size: capped }, { rng: rng() });
     expect(colors(out.grid).size).toBeLessThanOrEqual(3);
   });
 });
@@ -220,7 +226,7 @@ describe("same color family", () => {
 describe("ground_band: the background's bottom strip becomes a darker ground", () => {
   test("only the bottom strip of the edge-touching background changes, and the rest no longer reaches the bottom", () => {
     const g = scene();
-    const out = groundBand.apply(g, S24, rng());
+    const out = groundBand.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     const changed = diff(g, out.grid);
     const top = Math.min(...changed.map(([, y]) => y));
@@ -231,11 +237,11 @@ describe("ground_band: the background's bottom strip becomes a darker ground", (
     const ground = out.grid.rows[27]?.[0] as string;
     expect(lightness(ground)).toBeLessThan(lightness("o"));
     expect(sameFamily("o", ground, 40)).toBe(true);
-    expect(groundBand.apply(g, S24, new SplitMix64(99n))).toEqual(out);
+    expect(groundBand.apply({ grid: g, size: S24 }, { rng: new SplitMix64(99n) })).toEqual(out);
   });
 
   test("no near darker color under the color cap: nothing changes", () => {
-    const out = groundBand.apply(scene(), { ...S24, colors: { min: 2, max: 3 } }, rng());
+    const out = groundBand.apply({ grid: scene(), size: { ...S24, colors: { min: 2, max: 3 } } }, { rng: rng() });
     expect(out.changed).toBe(0);
   });
 });
@@ -272,7 +278,7 @@ describe("background patterns (R65): frame, stripes and patches only on the back
 
   test("frame_border: rings along the canvas edge, only on background cells, in a color the picture already has", () => {
     const g = decorated();
-    const out = frameBorder.apply(g, S24, rng());
+    const out = frameBorder.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     for (const [x, y] of diff(g, out.grid)) {
       expect(g.rows[y]?.[x]).toBe("o");
@@ -283,25 +289,25 @@ describe("background patterns (R65): frame, stripes and patches only on the back
     const used = new Set(diff(g, out.grid).map(([x, y]) => out.grid.rows[y]?.[x]));
     for (const c of ["a", "j", "u"]) expect(used.has(c)).toBe(false);
     // 只有背景邻块的颜色可选：不动。
-    expect(frameBorder.apply(scene(), S24, rng()).changed).toBe(0);
+    expect(frameBorder.apply({ grid: scene(), size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 
   test("stripe_pattern: diagonal stripes on the background only, inside the focus when one is given", () => {
     const g = scene();
-    const out = stripePattern.apply(g, S24, rng());
+    const out = stripePattern.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     for (const [x, y] of diff(g, out.grid)) expect(g.rows[y]?.[x]).toBe("o");
     // 斜条：每一行都有条纹格（穿过每一行）。
     const rows = new Set(diff(g, out.grid).map(([, y]) => y));
     expect(rows.size).toBe(28);
-    const focused = stripePattern.apply(g, S24, rng(), rowsFocus(g, 20, 28));
+    const focused = stripePattern.apply({ grid: g, size: S24, focus: rowsFocus(g, 20, 28) }, { rng: rng() });
     expect(focused.changed).toBeGreaterThan(0);
     for (const [, y] of diff(g, focused.grid)) expect(y).toBeGreaterThanOrEqual(20);
   });
 
   test("scatter_patches: small patches of 2+ beads on the background, never next to a same-colored block", () => {
     const g = scene();
-    const out = scatterPatches.apply(g, S24, rng());
+    const out = scatterPatches.apply({ grid: g, size: S24 }, { rng: rng() });
     expect(out.changed).toBeGreaterThan(0);
     const changed = diff(g, out.grid);
     for (const [x, y] of changed) {
@@ -312,7 +318,7 @@ describe("background patterns (R65): frame, stripes and patches only on the back
     }
     // 不造孤点：每个斑块格至少有一个同色邻格。
     for (const [x, y] of changed) expect(near(y * g.width + x, out.grid, out.grid.rows[y]?.[x] as string)).toBe(true);
-    const focused = scatterPatches.apply(g, S24, rng(), rowsFocus(g, 0, 6));
+    const focused = scatterPatches.apply({ grid: g, size: S24, focus: rowsFocus(g, 0, 6) }, { rng: rng() });
     for (const [, y] of diff(g, focused.grid)) expect(y).toBeLessThan(6);
   });
 
@@ -324,9 +330,9 @@ describe("background patterns (R65): frame, stripes and patches only on the back
       ).join(""),
     );
     const g = grid(rows);
-    expect(scatterPatches.apply(g, S24, rng()).changed).toBe(0);
-    expect(stripePattern.apply(g, S24, rng()).changed).toBe(0);
-    expect(frameBorder.apply(g, S24, rng()).changed).toBe(0);
+    expect(scatterPatches.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
+    expect(stripePattern.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
+    expect(frameBorder.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 });
 
@@ -362,7 +368,7 @@ describe("recolor_components: border pieces of one color, the largest kept", () 
     const rows: string[] = [];
     for (let y = 0; y < 20; y++) rows.push(`${"o".repeat(8)}${"j".repeat(4)}${"o".repeat(10)}`);
     const g = grid(rows);
-    const out = recolorComponents.apply(g, S24, rng());
+    const out = recolorComponents.apply({ grid: g, size: S24 }, { rng: rng() });
     const changed = diff(g, out.grid);
     expect(changed.length).toBe(8 * 20);
     for (const [x] of changed) expect(x).toBeLessThan(8);
@@ -373,7 +379,7 @@ describe("recolor_components: border pieces of one color, the largest kept", () 
 
   test("pieces inside the subject (two eyes) are not recolored", () => {
     const g = grid(["jjjjjjj", "jojjjoj", "jjjjjjj"]);
-    expect(recolorComponents.apply(g, S24, rng()).changed).toBe(0);
+    expect(recolorComponents.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
   });
 });
 

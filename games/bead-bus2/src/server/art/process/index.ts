@@ -3,7 +3,7 @@
 // 回环段从回环策略表 `LOOP_STRATEGIES` 里按画面读数追加（`pipeline.ts`）。有随机性的策略（`variable`）按种子出变体：
 // 同一方案换种子得到不同的切分或配色，凭种子可复现；全是确定策略的方案只出 1 个。策略、方案都按名登记（ADR-0027 §9
 // 的登记表），改算法或参数即版本 +1；方案的步骤经 `refs` 引用策略表，装配时检查。
-import { defineRegistry, z } from "@erp4/sdk";
+import { defineRegistry, defineStrategyRegistry, z } from "@erp4/sdk";
 import { SplitMix64 } from "../../../shared/random.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
@@ -14,14 +14,15 @@ import { recolorComponents } from "./recolor-components.ts";
 import { scatterPatches } from "./scatter-patches.ts";
 import { shadeRegions } from "./shade-regions.ts";
 import { splitLarge } from "./split-large.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import { PROCESS_CONTRACT, type ProcessStrategy } from "./strategy.ts";
 import { stripePattern } from "./stripe-pattern.ts";
 
 export type { ProcessFocus, ProcessOutcome, ProcessStrategy } from "./strategy.ts";
 
-export const PROCESS_STRATEGIES = defineRegistry({
+export const PROCESS_STRATEGIES = defineStrategyRegistry({
   kind: "process_strategy",
   title: "加工策略",
+  contract: PROCESS_CONTRACT,
   entries: [
     closeLines,
     splitLarge,
@@ -37,15 +38,15 @@ export const PROCESS_STRATEGIES = defineRegistry({
 /**
  * 回环策略表（R65）：回环每一步都把它们各试一遍（不给落点），认落点的再对差得最多的一段试一遍；备用的分块换色不进。
  */
-export const LOOP_STRATEGIES: readonly ProcessStrategy[] = [
-  closeLines,
-  splitLarge,
-  shadeRegions,
-  groundBand,
-  scatterPatches,
-  frameBorder,
-  stripePattern,
-];
+export const LOOP_STRATEGIES = [
+  "close_lines",
+  "split_large",
+  "shade_regions",
+  "ground_band",
+  "scatter_patches",
+  "frame_border",
+  "stripe_pattern",
+].map((key) => PROCESS_STRATEGIES.get(key));
 
 /** 方案：策略按顺序串起来。 */
 export interface ProcessPlan {
@@ -126,7 +127,7 @@ export function variantSeed(seed: number, image: number, plan: string, variant: 
   return h;
 }
 
-/** 按方案依次加工；返回最终网格与每步记录（`onStep` 可观察每步后的网格）。策略改了网格尺寸即缺陷。 */
+/** 按方案依次加工；返回最终网格与每步记录（`onStep` 可观察每步后的网格）。交付不合合同（如改了尺寸）即缺陷。 */
 export function runPlan(
   planKey: string,
   grid: Grid,
@@ -140,9 +141,7 @@ export function runPlan(
   const steps: ProcessStep[] = [];
   for (const key of plan.steps) {
     const strategy = PROCESS_STRATEGIES.get(key);
-    const outcome = strategy.apply(current, size, rng);
-    if (outcome.grid.width !== grid.width || outcome.grid.height !== grid.height)
-      throw new Error(`process strategy ${key} changed the grid size`);
+    const outcome = strategy.run({ grid: current, size }, { rng });
     steps.push({
       key,
       version: strategy.version,

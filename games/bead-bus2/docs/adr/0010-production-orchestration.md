@@ -122,9 +122,9 @@ level_make（run，骨架固定）
 | 组件 | 接口（签名要点） | 登记表 | 首版已登记 | 从哪选 | 所在篇 |
 | --- | --- | --- | --- | --- | --- |
 | DifficultyModel 难度模型 | `{ key, version, title, player, tiers, tolerance, scale, games, quickPlan(size), createPolicy(meanSeats), createSibling(meanSeats) }` | `difficulty_model` | `l2`（v1） | 规格 `difficulty.model`；配置 `games` 覆盖快测与加测局数 | [B2-0008](0008-metrics-and-specs.md) §7 |
-| LayoutStrategy 排布 | `build(LayoutInput): { columns, witness } \| { fail }` | `layout` | `peel_round_robin`（默认）、`peel_cluster`、`peel_seeded` | 配置 `layout` | [B2-0007](0007-generation.md) §2 |
+| LayoutStrategy 排布 | 策略模板：`apply(LayoutInput, { rng }): { columns, witness } \| { fail }` | `layout` | `peel_round_robin`（默认）、`peel_cluster`、`peel_seeded` | 配置 `layout` | [B2-0007](0007-generation.md) §2 |
 | SearchStrategy 加难选择 | `select(scored, mix, rng): ScoredOperation \| null` | `search_strategy` | `priority`（默认）、`weighted` | 配置 `search` | [B2-0007](0007-generation.md) §4 |
-| UnreachablePolicy 不可达策略 | `decide(input): Emit \| Fail`（§3.2） | `unreachable_policy` | `nearest`（默认） | 配置 `unreachable` | 本篇 §3.2 |
+| UnreachablePolicy 不可达策略 | 策略模板：`apply(input, {}): Emit \| Fail`（§3.2） | `unreachable_policy` | `nearest`（默认） | 配置 `unreachable` | 本篇 §3.2 |
 
 骨架自己的代码（不登记、不可由配置换）：
 
@@ -157,14 +157,16 @@ level_make（run，骨架固定）
 难度模型胜率没有事前判据（[B2-0008](0008-metrics-and-specs.md) §3），准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，这时 fallback 步才调用策略。`ceiling_dock` 只进报告。
 
 ```ts
+// 策略模板的项（ADR-0027 §9）：骨架经 UNREACHABLE_POLICIES.get(name).run(input, {}) 调用，每次校验交付
 interface UnreachablePolicy {
   readonly key: string;                 // 'nearest'
   readonly version: number;
-  decide(input: {
+  readonly title: string;
+  apply(input: {
     model: { name: string; title: string };
     target: number; tolerance: number; interval: readonly [number, number];
-    nearest: number | null;             // 排第一的候选的精测胜率，没有精测读数为 null
-  }): { action: "emit"; note: string } | { action: "fail"; code: string; detail: string };
+    nearest: number;                    // 排第一的候选的精测胜率（只有精测有读数的候选可挑）
+  }, ctx: {}): { action: "emit"; note: string } | { action: "fail"; code: string; detail: string };
 }
 ```
 

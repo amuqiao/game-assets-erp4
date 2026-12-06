@@ -451,7 +451,7 @@ A smooth, clean illustration: no pixels, no grid, no dots, no beads, no halftone
 
 - **数据来源**：全部取自 `assess` 步骤的结果（每张原图的策略与证据 id、合并网格、链路交出的候选 `processed`、每条链路的回环记录 `chains`）与生效的加工设置，报告由 `report.ts` 纯函数组装。步骤结果已在 Job 检查点里，续跑与重放得到同一份报告。
 - **增加策略**的规范做法（只动这几处，报告不改）：
-  1. 加工策略：`process/` 下一个文件实现 `ProcessStrategy`（`key`、`version`、`title`、`variable`、`focusable`、`apply`），在 `process/index.ts` 的 `PROCESS_STRATEGIES` 登记；进回环加进 `LOOP_STRATEGIES`，进固定段就写进 `PROCESS_PLANS` 的某个方案；§4.3 策略表加一行（治哪项、做法、约束）；`art-process` 测试加它的行为与护栏。
+  1. 加工策略：`process/` 下一个文件实现 `ProcessStrategy`（`key`、`version`、`title`、`variable`、`focusable`、`apply({ grid, size, focus }, { rng })`），在 `process/index.ts` 的 `PROCESS_STRATEGIES` 登记（策略模板，ADR-0027 §9：骨架经 `run` 调用，每次核对 `process/strategy.ts` 的合同——不改尺寸与空格、颜色数不超上限、只改落点里的格；`registry-contract` 测试按合同示例自动覆盖新策略）；进回环加进 `LOOP_STRATEGIES`，进固定段就写进 `PROCESS_PLANS` 的某个方案；§4.3 策略表加一行（治哪项、做法、约束）；`art-process` 测试加它的行为与护栏。
   2. 提示词策略：`prompt/strategy.ts` 的 `PROMPT_STRATEGIES` 登记，§3.5 表加一行。
   3. 挑选规则：`picks.ts` 的 `CHAIN_PICKS`（链路内）或 `FINAL_PICKS`（最终）登记，§4.3 写明规则；生成参数里点名即生效。
   4. 改算法或参数即版本 +1（报告与属性记版本）。

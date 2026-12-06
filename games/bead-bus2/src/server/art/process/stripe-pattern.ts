@@ -1,14 +1,5 @@
-// 策略「斜纹」（R65）：竞品常给大片背景铺纹样（斜条、格纹）。斜条穿过每一行，前沿上就多一种颜色；又把一整片背景切成
-// 一条条窄带（4 邻接下宽 2 的斜条能把两侧隔开），大块占比随之下降。
-// - 目标：背景（`isBackground`）里落点里格数最多的块（不给落点时取这种块里最大的），落点里至少 `STRIPE.min` 格；
-// - 斜条：(x ± y) mod 周期 < 条宽 的格换成条纹色，方向、周期（`period` 区间）、相位按种子取；只改目标块落在落点里的格；
-// - 条纹色：同色系近色（色相角差 ≤ 40°、色差 [8, 25]、明度差 ≤ 15），找不到时在画里已用色里放宽（色差 ≤ 40、明度差
-//   ≤ 30）；颜色数不超尺寸上限。找不到就不动。
-import type { SplitMix64 } from "../../../shared/random.ts";
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { isBackground, labelRegions, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
 
 export const STRIPE = {
   min: 40,
@@ -27,7 +18,7 @@ export const stripePattern: ProcessStrategy = {
   title: "斜纹",
   variable: true,
   focusable: true,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64, focus?: ProcessFocus) {
+  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     let target = -1;

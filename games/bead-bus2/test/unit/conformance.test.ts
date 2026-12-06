@@ -122,15 +122,9 @@ describe.each(LAYOUTS.entries)("LayoutStrategy $key", (strategy) => {
       const grid = presetGrid(size);
       const preset = sizePreset(size);
       const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-      const input = (seed: bigint) => ({
-        grid,
-        fleet,
-        columns: preset.columns,
-        docks: 5 as const,
-        rng: STREAMS.layout(seed, 0),
-        perturb: false,
-      });
-      const built = strategy.build(input(5n));
+      const input = { grid, fleet, columns: preset.columns, docks: 5 as const, perturb: false };
+      const ctx = (seed: bigint) => ({ rng: STREAMS.layout(seed, 0) });
+      const built = LAYOUTS.get(strategy.key).run(input, ctx(5n));
       if ("fail" in built) throw new Error(built.fail);
       expect(built.columns).toHaveLength(preset.columns);
       for (const column of built.columns) expect(column.length).toBeGreaterThan(0);
@@ -142,7 +136,7 @@ describe.each(LAYOUTS.entries)("LayoutStrategy $key", (strategy) => {
       expect(blindAlong(core, built.witness)).toBe(0);
       const key = (c: CarSpec) => `${c.color}${c.seats}`;
       expect(built.columns.flat().map(key).sort()).toEqual(fleet.map(key).sort());
-      expect(strategy.build(input(5n))).toEqual(built);
+      expect(LAYOUTS.get(strategy.key).run(input, ctx(5n))).toEqual(built);
     },
   );
 });
@@ -189,8 +183,8 @@ describe.each(UNREACHABLE_POLICIES.entries)("UnreachablePolicy $key", (policy) =
 
   test("same input, same decision; an emit note names the model and says which way", () => {
     for (const nearest of [0.9, 0.2]) {
-      const decision = policy.decide(input(nearest));
-      expect(policy.decide(input(nearest))).toEqual(decision);
+      const decision = UNREACHABLE_POLICIES.get(policy.key).run(input(nearest), {});
+      expect(UNREACHABLE_POLICIES.get(policy.key).run(input(nearest), {})).toEqual(decision);
       if (decision.action !== "emit") continue;
       expect(decision.note).toContain(model.title);
       expect(decision.note).toMatch(nearest > 0.6 ? /偏易/ : /偏难/);

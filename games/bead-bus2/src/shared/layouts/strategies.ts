@@ -9,17 +9,17 @@
 import type { SplitMix64 } from "../random.ts";
 import type { CarSpec } from "../rules/board.ts";
 import { distribute, peelOrder } from "./peel-order.ts";
-import type { LayoutInput, LayoutResult, LayoutStrategy } from "./types.ts";
+import type { LayoutContext, LayoutInput, LayoutResult, LayoutStrategy } from "./types.ts";
 
 export const peelRoundRobin: LayoutStrategy = {
   key: "peel_round_robin",
   version: 1,
   title: "剥层轮流分列",
-  build(input: LayoutInput): LayoutResult {
-    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
+  apply(input: LayoutInput, { rng }: LayoutContext): LayoutResult {
+    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? rng : undefined);
     if ("fail" in peeled) return peeled;
     const k = input.columns;
-    const offset = input.rng.below(k);
+    const offset = rng.below(k);
     return distribute(
       peeled.order,
       peeled.order.map((_, i) => (i + offset) % k),
@@ -32,8 +32,8 @@ export const peelCluster: LayoutStrategy = {
   key: "peel_cluster",
   version: 1,
   title: "同色集中分列",
-  build(input: LayoutInput): LayoutResult {
-    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? input.rng : undefined);
+  apply(input: LayoutInput, { rng }: LayoutContext): LayoutResult {
+    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.perturb ? rng : undefined);
     if ("fail" in peeled) return peeled;
     const k = input.columns;
     const lengths = Array.from({ length: k }, () => 0);
@@ -41,7 +41,7 @@ export const peelCluster: LayoutStrategy = {
     const assignment = peeled.order.map((car) => {
       let col = home.get(car.color);
       if (col === undefined) {
-        col = shortest(lengths, input.rng);
+        col = shortest(lengths, rng);
         home.set(car.color, col);
       }
       lengths[col] = (lengths[col] as number) + 1;
@@ -56,12 +56,12 @@ export const peelSeeded: LayoutStrategy = {
   key: "peel_seeded",
   version: 1,
   title: "剥层带种子扰动",
-  build(input: LayoutInput): LayoutResult {
-    const peeled = peelOrder(input.grid, input.fleet, input.docks, input.rng);
+  apply(input: LayoutInput, { rng }: LayoutContext): LayoutResult {
+    const peeled = peelOrder(input.grid, input.fleet, input.docks, rng);
     if ("fail" in peeled) return peeled;
     const k = input.columns;
-    const first = shuffled(k, input.rng);
-    const assignment = peeled.order.map((_: CarSpec, i) => (i < k ? (first[i] as number) : input.rng.below(k)));
+    const first = shuffled(k, rng);
+    const assignment = peeled.order.map((_: CarSpec, i) => (i < k ? (first[i] as number) : rng.below(k)));
     return distribute(peeled.order, assignment, k);
   },
 };

@@ -555,10 +555,11 @@ function processCandidates(
           // 种子按路径推出：链路种子、步号、出发状态的名次、策略与落点、第几次尝试。
           const label = `${parent}:${at === null ? strategy.key : `${strategy.key}@${at.band}`}`;
           const stepSeed = loopSeed(seed, n, label, attempt);
-          const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed), at ?? undefined);
+          const outcome = strategy.run(
+            { grid: current.grid, size, ...(at === null ? {} : { focus: at }) },
+            { rng: new SplitMix64(stepSeed) },
+          );
           if (outcome.changed === 0) continue;
-          if (at !== null && outsideFocus(current.grid, outcome.grid, at))
-            throw new Error(`process strategy ${strategy.key} changed cells outside its focus`);
           const quick = judge(outcome.grid, LOOP_SCREEN_GAMES);
           if (!guarded(current, quick)) continue;
           screened.push({
@@ -594,15 +595,6 @@ interface Expansion {
   readonly quick: Judged;
   readonly grid: Grid;
   readonly step: ProcessStep;
-}
-
-/** 加工改到了落点外的格。 */
-function outsideFocus(before: Grid, after: Grid, focus: ProcessFocus): boolean {
-  for (let y = 0; y < before.height; y++)
-    for (let x = 0; x < before.width; x++)
-      if ((before.rows[y] as string)[x] !== (after.rows[y] as string)[x] && focus.cells[y * before.width + x] !== 1)
-        return true;
-  return false;
 }
 
 type Framing =

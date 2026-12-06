@@ -1,15 +1,5 @@
-// 策略「补线」（R64）：1 格粗的描边切格时会断成虚线，断口变成孤点。只补真正断开的线（只匹配缺口模式，同 OpenCV
-// `MORPH_HITMISS` 的思路，不做闭运算——闭运算会把相距 1 格的两条线、眼睛与高光一起填上）：
-// - 缺口：一格的左右（或上下）两侧同色 c、属于两个不同的连通块（线确实断了；同一块绕过来的，如瞳孔里的高光，不算），
-//   而且是孤立的一格——沿断口方向的两个邻格不是同样的缺口（两条平行线中间整行都符合，那是两条线，不是断口）；两侧
-//   两块加起来比这一格所在的块小（线比它穿过的区域细；反过来是一条斜线把背景隔开，补了就把线切断了）；
-// - 斜步：2×2 窗口里一条对角线两格同色 c、属于不同块、两个拐角格都不是 c 时，补一个拐角格让线 4 邻接连通（珠子按
-//   4 邻接算孤点），补自身所在块小的那一格，一样大补上面那一格。两条对角线都符合（线压在背景上，背景也是斜着断开的）
-//   时只接两块加起来小的那条（线），不接背景——接了背景就把线切断了。
-// 都在原网格上判，一次完成；一格有两种颜色可补时取调色板序号小的。确定，没有变体。
-import type { Grid } from "../image.ts";
 import { labelRegions, paint, paletteIndex } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import type { ProcessInput, ProcessStrategy } from "./strategy.ts";
 
 export const closeLines: ProcessStrategy = {
   key: "close_lines",
@@ -17,7 +7,7 @@ export const closeLines: ProcessStrategy = {
   title: "补线",
   variable: false,
   focusable: false,
-  apply(grid: Grid) {
+  apply({ grid }: ProcessInput) {
     const { width, height } = grid;
     const cells = grid.rows.join("");
     const regions = labelRegions(grid);

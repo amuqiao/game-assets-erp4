@@ -1,19 +1,3 @@
-// 策略「点缀」（R65）：可选色按层取量后，差的多是天空、草地、纯色身体这种一整片单色——那几层剥到的前沿上只有一两种
-// 颜色。插画里同样的地方常画云朵、草丛、斑纹：在这一片里错落放一些 2–5 格宽、2 行高的小斑块，换成 1–2 种同色系近色。
-// 斑块沿横向错开排，前沿上就多出颜色；斑块都 ≥ 2 珠且彼此隔开，不造孤点、不连成新的大块；斑块的格不挨着与斑块同色
-// 的别的块，不会和邻块并成一块。
-// - 只点缀背景（`isBackground`）：点在主体身上像长了斑，不像有意画的（R65 自查）；
-// - 目标：落点里格数最多的背景块（不给落点时取最大的背景块），落点里至少 `PATCH.min` 格；
-// - 斑块排成交错格阵（横距 `spacing[0]`、纵距 `spacing[1]`，奇数行错开半格），格阵原点与斑块宽度按种子取，只落在
-//   目标块与落点里，落进去不足 2 格的斑块不放；
-// - 颜色先找近色：同色系（色相角差 ≤ 40°）、与原色 CIEDE2000 色差在 [8, 25]、明度差 ≤ 15、两种斑块色彼此色差
-//   ≥ 12，颜色数不超尺寸上限，色差目标按种子在 [10, 22] 取；豆子调色板只有 25 色，白、藏青、天蓝一类常没有近色，
-//   这时从画里已用的颜色里按色差从小到大补（色差 ≤ `accent_max`；同色系放宽到 60°，或比底色浅的无彩色——天蓝上的
-//   白云、藏青上的灰白星点；不用画里最深的颜色，那多半是描边）。
-//   都找不到就不动。
-import type { SplitMix64 } from "../../../shared/random.ts";
-import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import {
   isBackground,
   isNeutral,
@@ -25,7 +9,7 @@ import {
   sameFamily,
   usedColors,
 } from "./regions.ts";
-import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessContext, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
 
 export const PATCH = {
   /** 目标块在落点里至少几格。 */
@@ -51,7 +35,7 @@ export const scatterPatches: ProcessStrategy = {
   title: "点缀",
   variable: true,
   focusable: true,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64, focus?: ProcessFocus) {
+  apply({ grid, size, focus }: ProcessInput, { rng }: ProcessContext) {
     const { width } = grid;
     const regions = labelRegions(grid);
     let target = -1;

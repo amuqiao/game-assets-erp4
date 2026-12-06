@@ -12,9 +12,8 @@
 //   还找不到的块跳过。块按大小从大到小处理，结果确定；
 // - 回环给了落点（R65）时只处理落在落点里的块，背光面只取落点里的格。
 import type { Grid } from "../image.ts";
-import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessInput, type ProcessStrategy } from "./strategy.ts";
 
 export const SHADE = {
   /** 被分明暗的块占全部珠子的下限（不含）。 */
@@ -46,7 +45,7 @@ export const shadeRegions: ProcessStrategy = {
   title: "明暗",
   variable: false,
   focusable: true,
-  apply(grid: Grid, size: ArtSize, _rng, focus?: ProcessFocus) {
+  apply({ grid, size, focus }: ProcessInput) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);
