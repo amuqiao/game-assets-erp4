@@ -609,6 +609,9 @@ importers:
       '@erp4/mod-games':
         specifier: workspace:*
         version: link:../games
+      '@erp4/mod-images':
+        specifier: workspace:*
+        version: link:../images
       '@erp4/platform':
         specifier: workspace:*
         version: link:../../packages/platform

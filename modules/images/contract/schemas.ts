@@ -8,7 +8,7 @@ export type ImageProvider = (typeof IMAGE_PROVIDERS)[number];
 
 export const ImageProviderSchema = z.enum(IMAGE_PROVIDERS).meta({ id: "ImageProvider" });
 
-/** Evidence of one bought image (ADR-0019 §5): kept 7 days; its bytes are M2. */
+/** Evidence of one bought image (ADR-0019 §5): kept 7 days unless an item's report pins it; its bytes are M2. */
 export const Evidence = z
   .strictObject({
     id: z.string(),
@@ -18,6 +18,8 @@ export const Evidence = z
     size_bytes: z.int().min(0),
     created_at: z.iso.datetime(),
     expires_at: z.iso.datetime(),
+    /** An item's report references it: it does not expire until every such item is removed for good (ADR-0018 §4). */
+    pinned: z.boolean(),
   })
   .meta({ id: "Evidence" });
 

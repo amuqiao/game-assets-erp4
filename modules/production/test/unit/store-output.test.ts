@@ -2,6 +2,7 @@
 import { AppError } from "@erp4/platform";
 import { defineProduct, type ProductionOutput, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
+import { commitProduction } from "../../application/commit.ts";
 import type { ProductionDeps } from "../../application/ports.ts";
 import { storeOutput } from "../../application/store-output.ts";
 
@@ -33,5 +34,62 @@ describe("storeOutput report check", () => {
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
     expect((error as AppError).detail).toContain("第 1 件报告：blocks.0.entries.0");
+  });
+});
+
+describe("evidence a report references (ADR-0018 §4)", () => {
+  const images = (...ids: string[]) => ({
+    blocks: [
+      {
+        kind: "IMAGES",
+        images: ids.map((id) => ({ label: id, source: { kind: "EVIDENCE", evidence_id: id } })),
+      },
+    ],
+  });
+  const deps = (missing: readonly string[] = []) => {
+    const pinned: { item: string; ids: readonly string[] }[] = [];
+    const value = {
+      database: { transaction: async (work: (tx: never) => Promise<unknown>) => work({} as never) },
+      items: {
+        registerBlob: async () => undefined,
+        putBlob: async (_b: Uint8Array, media_type: string) => ({ sha256: "0".repeat(64), size_bytes: 1, media_type }),
+        createItems: async () => ["item-1"],
+      },
+      images: {
+        pinEvidence: async (_tx: unknown, _game: string, item: string, ids: readonly string[]) => {
+          pinned.push({ item, ids });
+          return ids.filter((id) => missing.includes(id));
+        },
+      },
+    } as unknown as ProductionDeps;
+    return { value, pinned };
+  };
+  const commit = (d: ProductionDeps, stored: Awaited<ReturnType<typeof storeOutput>>) =>
+    commitProduction({} as never, d, {
+      job_id: "job-1",
+      game_id: "g",
+      product_id: "card",
+      inputs: [],
+      preference: undefined,
+      recommend: 1,
+      target_grade: undefined,
+      basis: {},
+      stored,
+    });
+
+  test("the success transaction pins each item's referenced evidence once", async () => {
+    const d = deps();
+    const stored = await storeOutput(d.value, product, 10, output(images("e1", "e2", "e1")));
+    expect(stored.items[0]?.evidence).toEqual(["e1", "e2"]);
+    await commit(d.value, stored);
+    expect(d.pinned).toEqual([{ item: "item-1", ids: ["e1", "e2"] }]);
+  });
+
+  test("evidence removed underneath fails the commit with EVIDENCE_EXPIRED naming it", async () => {
+    const d = deps(["e2"]);
+    const stored = await storeOutput(d.value, product, 10, output(images("e1", "e2")));
+    const error = await commit(d.value, stored).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "EVIDENCE_EXPIRED" });
+    expect((error as AppError).detail).toContain("e2");
   });
 });

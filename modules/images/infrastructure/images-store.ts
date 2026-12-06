@@ -6,10 +6,10 @@ import type {
   CallKey,
   CallRecord,
   CallStore,
-  EvidenceRecord,
   EvidenceStore,
   SettingsRecord,
   SettingsStore,
+  StoredEvidence,
 } from "../application/ports.ts";
 
 const iso = (d: Date) => sql`${d.toISOString()}::timestamptz`;
@@ -106,9 +106,9 @@ export function callStore(): CallStore {
   };
 }
 
-type EvidenceRow = Omit<EvidenceRecord, "size_bytes" | "seq"> & { size_bytes: string | number; seq: string | number };
+type EvidenceRow = Omit<StoredEvidence, "size_bytes" | "seq"> & { size_bytes: string | number; seq: string | number };
 
-const evidenceOf = (row: EvidenceRow): EvidenceRecord => ({
+const evidenceOf = (row: EvidenceRow): StoredEvidence => ({
   ...row,
   seq: Number(row.seq),
   size_bytes: Number(row.size_bytes),
@@ -118,6 +118,11 @@ const evidenceOf = (row: EvidenceRow): EvidenceRecord => ({
 
 const EVIDENCE_COLUMNS = sql`id, game_id, job_id, seq, root_job_id, media_type, size_bytes, sha256, object_key,
   created_at, expires_at`;
+/** Whether an item's report pins the evidence row (ADR-0018 §4). */
+const PINNED = sql`EXISTS (SELECT 1 FROM images.evidence_pins p WHERE p.evidence_id = images.evidence.id)`;
+/** The read columns: the stored ones and `pinned`. */
+const READ_COLUMNS = sql`${EVIDENCE_COLUMNS}, ${PINNED} AS pinned`;
+const aliveAt = (at: Date) => sql`(expires_at > ${iso(at)} OR ${PINNED})`;
 
 export function evidenceStore(): EvidenceStore {
   return {
@@ -131,26 +136,26 @@ export function evidenceStore(): EvidenceStore {
     async ofCall(tx, key) {
       const rows = await rowsOf<EvidenceRow>(
         tx,
-        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
+        sql`SELECT ${READ_COLUMNS} FROM images.evidence WHERE job_id = ${key.job_id}::uuid AND seq = ${key.seq}`,
       );
       return rows.map(evidenceOf)[0];
     },
     async get(tx, gameId, id) {
       const rows = await rowsOf<EvidenceRow>(
         tx,
-        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE game_id = ${gameId} AND id = ${id}::uuid`,
+        sql`SELECT ${READ_COLUMNS} FROM images.evidence WHERE game_id = ${gameId} AND id = ${id}::uuid`,
       );
       return rows.map(evidenceOf)[0];
     },
     async list(tx, filter, offset, limit) {
-      const conditions = [sql`game_id = ${filter.game_id}`, sql`expires_at > ${iso(filter.alive_at)}`];
+      const conditions = [sql`game_id = ${filter.game_id}`, aliveAt(filter.alive_at)];
       if (filter.ids !== undefined) conditions.push(sql`id = ANY(${uuids(filter.ids)})`);
       if (filter.job_ids !== undefined) conditions.push(sql`job_id = ANY(${uuids(filter.job_ids)})`);
       if (filter.root_job_id !== undefined) conditions.push(sql`root_job_id = ${filter.root_job_id}::uuid`);
       const where = sql.join(conditions, sql` AND `);
       const rows = await rowsOf<EvidenceRow>(
         tx,
-        sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE ${where}
+        sql`SELECT ${READ_COLUMNS} FROM images.evidence WHERE ${where}
             ORDER BY created_at DESC, id DESC OFFSET ${offset} LIMIT ${limit}`,
       );
       const [count] = await rowsOf<{ n: number }>(
@@ -163,7 +168,7 @@ export function evidenceStore(): EvidenceStore {
       const rows = await rowsOf<{ id: string }>(
         tx,
         sql`SELECT id FROM images.evidence WHERE game_id = ${gameId} AND id = ANY(${uuids(ids)})
-              AND expires_at > ${iso(at)}
+              AND ${aliveAt(at)}
             ORDER BY id FOR SHARE`,
       );
       return rows.map((r) => r.id);
@@ -172,10 +177,32 @@ export function evidenceStore(): EvidenceStore {
       return (
         await rowsOf<EvidenceRow>(
           tx,
-          sql`SELECT ${EVIDENCE_COLUMNS} FROM images.evidence WHERE game_id = ${gameId} AND expires_at < ${iso(cutoff)}
+          sql`SELECT ${READ_COLUMNS} FROM images.evidence
+              WHERE game_id = ${gameId} AND expires_at < ${iso(cutoff)} AND NOT ${PINNED}
               ORDER BY expires_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
         )
       ).map(evidenceOf);
+    },
+    async pin(tx, gameId, itemId, ids) {
+      if (ids.length === 0) return [];
+      const found = (
+        await rowsOf<{ id: string }>(
+          tx,
+          sql`SELECT id FROM images.evidence WHERE game_id = ${gameId} AND id = ANY(${uuids(ids)})
+              ORDER BY id FOR SHARE`,
+        )
+      ).map((r) => r.id);
+      if (found.length > 0)
+        await connOf(tx).db.execute(
+          sql`INSERT INTO images.evidence_pins (evidence_id, item_id)
+              SELECT unnest(${uuids(found)}), ${itemId}::uuid ON CONFLICT DO NOTHING`,
+        );
+      const have = new Set(found);
+      return ids.filter((id) => !have.has(id));
+    },
+    async unpinItems(tx, itemIds) {
+      if (itemIds.length === 0) return;
+      await connOf(tx).db.execute(sql`DELETE FROM images.evidence_pins WHERE item_id = ANY(${uuids(itemIds)})`);
     },
     async remove(tx, ids) {
       if (ids.length === 0) return;

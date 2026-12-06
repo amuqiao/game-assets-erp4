@@ -3634,6 +3634,9 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "pinned": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3643,7 +3646,8 @@
           "media_type",
           "size_bytes",
           "created_at",
-          "expires_at"
+          "expires_at",
+          "pinned"
         ],
         "additionalProperties": false
       },
@@ -4741,6 +4745,96 @@
               "x",
               "y",
               "series"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "IMAGES"
+              },
+              "title": {
+                "type": "string"
+              },
+              "images": {
+                "minItems": 1,
+                "maxItems": 60,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "caption": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "highlight": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "EVIDENCE"
+                            },
+                            "evidence_id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "evidence_id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "INLINE"
+                            },
+                            "media_type": {
+                              "type": "string",
+                              "const": "image/png"
+                            },
+                            "data": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "media_type",
+                            "data"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "images"
             ],
             "additionalProperties": false
           },

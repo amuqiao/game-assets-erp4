@@ -26,6 +26,7 @@ beforeAll(async () => {
     games: { deactivatedProducts: async () => [] },
     references: frozenReferences(),
     jobs: {} as never,
+    images: h.images,
     importMaxBytes: 64,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));

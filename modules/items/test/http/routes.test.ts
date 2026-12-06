@@ -128,6 +128,7 @@ const useCases: ItemsUseCases = {
     return {
       content: { sha256: SHA, size_bytes: request.content.bytes.byteLength, media_type: request.content.media_type },
       report: null,
+      evidence: [],
     };
   },
   commitImport: async (_tx, request) => ({ id: ID, created: request.metadata.import_key !== "again" }),

@@ -24,7 +24,7 @@ import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, u
 import type { NewItemRow } from "../../application/ports.ts";
 import { ITEMS_ERRORS } from "../../contract/errors.ts";
 import type { NewItem } from "../../contract/index.ts";
-import { itemsParts } from "../../module.ts";
+import { type ItemsPartsOptions, itemsParts } from "../../module.ts";
 
 export const GAME = "cards";
 
@@ -125,6 +125,9 @@ export interface Harness {
   readonly storage: S3Storage;
   /** Products the fake games service reports as deactivated. */
   readonly deactivated: DeactivatedProduct[];
+  /** What items asked the images service (ADR-0018 §4); ids listed in `missing` are reported not found. */
+  readonly pins: { pinned: { item_id: string; ids: readonly string[] }[]; unpinned: string[]; missing: string[] };
+  readonly images: ItemsPartsOptions["images"];
   parts(games?: readonly GameDeclaration[]): ReturnType<typeof itemsParts>;
   close(): Promise<void>;
 }
@@ -141,11 +144,28 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
   const deactivated: DeactivatedProduct[] = [];
+  /** What items asked the images service: evidence pinned per item, items unpinned (ADR-0018 §4). */
+  const pins = {
+    pinned: [] as { item_id: string; ids: readonly string[] }[],
+    unpinned: [] as string[],
+    missing: [] as string[],
+  };
+  const images = {
+    pinEvidence: async (_tx: Tx, _gameId: string, itemId: string, ids: readonly string[]) => {
+      pins.pinned.push({ item_id: itemId, ids });
+      return ids.filter((id) => pins.missing.includes(id));
+    },
+    unpinItems: async (_tx: Tx, itemIds: readonly string[]) => {
+      pins.unpinned.push(...itemIds);
+    },
+  };
   return {
     testDb,
     database,
     storage,
     deactivated,
+    pins,
+    images,
     parts: (games = [cardGame()]) => {
       const registry = registryOf(games);
       return itemsParts({
@@ -157,6 +177,7 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         games: { deactivatedProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []) },
         references: frozenReferences(),
         jobs: {} as never,
+        images,
         importMaxBytes: 1024 * 1024,
       });
     },

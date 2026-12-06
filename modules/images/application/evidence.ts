@@ -5,7 +5,7 @@ import { AppError, type Database, type Page, type PageQuery, pageOffset, pageRes
 import type { z } from "zod";
 import type { EvidenceContent } from "../contract/index.ts";
 import type { Evidence } from "../contract/schemas.ts";
-import type { EvidenceRecord, EvidenceStore, ImageObjects } from "./ports.ts";
+import type { EvidenceStore, ImageObjects, StoredEvidence } from "./ports.ts";
 
 export interface EvidenceDeps {
   readonly evidence: EvidenceStore;
@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ids that can be evidence or Job ids (uuid); anything else matches nothing instead of failing the cast. */
 export const uuidsOf = (ids: readonly string[]) => ids.filter((id) => UUID.test(id));
 
-export function evidenceView(row: EvidenceRecord): z.output<typeof Evidence> {
+export function evidenceView(row: StoredEvidence): z.output<typeof Evidence> {
   return {
     id: row.id,
     job_id: row.job_id,
@@ -28,6 +28,7 @@ export function evidenceView(row: EvidenceRecord): z.output<typeof Evidence> {
     size_bytes: row.size_bytes,
     created_at: row.created_at.toISOString(),
     expires_at: row.expires_at.toISOString(),
+    pinned: row.pinned,
   };
 }
 
@@ -37,7 +38,7 @@ export interface EvidenceQuery extends PageQuery {
   readonly root_job_id?: string | undefined;
 }
 
-/** M1: newest first; expired evidence is not offered (its bytes answer 410 until the cleanup removes it). */
+/** M1: newest first; expired evidence is not offered unless a report pins it (its bytes answer 410 until removed). */
 export async function listEvidence(
   tx: Tx,
   deps: EvidenceDeps,
@@ -64,16 +65,16 @@ export async function listEvidence(
   return pageResult(rows.map(evidenceView), total, query);
 }
 
-/** M2: the evidence row to stream; NOT_FOUND when there is none, EVIDENCE_EXPIRED once it expired. */
+/** M2: the evidence row to stream; NOT_FOUND when there is none, EVIDENCE_EXPIRED once it expired unpinned. */
 export async function evidenceToDownload(
   tx: Tx,
   deps: EvidenceDeps,
   gameId: string,
   evidenceId: string,
-): Promise<EvidenceRecord> {
+): Promise<StoredEvidence> {
   const row = uuidsOf([evidenceId]).length === 0 ? undefined : await deps.evidence.get(tx, gameId, evidenceId);
   if (row === undefined) throw new AppError("NOT_FOUND", { detail: `证据 ${evidenceId}` });
-  if (row.expires_at.getTime() <= deps.now().getTime()) throw new AppError("EVIDENCE_EXPIRED");
+  if (!row.pinned && row.expires_at.getTime() <= deps.now().getTime()) throw new AppError("EVIDENCE_EXPIRED");
   return row;
 }
 
@@ -87,6 +88,23 @@ export async function lockEvidence(
   const candidates = uuidsOf(ids);
   if (candidates.length === 0) return [];
   return deps.evidence.lockShared(tx, gameId, candidates, deps.now());
+}
+
+/**
+ * `ImagesService.pinEvidence`: pins the game's evidence among `ids` for an item whose report references it (ADR-0018
+ * §4); returns the ids not found (unknown, of another game, or already removed) — the caller decides the failure.
+ */
+export async function pinEvidence(
+  tx: Tx,
+  deps: EvidenceDeps,
+  gameId: string,
+  itemId: string,
+  ids: readonly string[],
+): Promise<readonly string[]> {
+  const unique = [...new Set(ids)];
+  const valid = uuidsOf(unique);
+  const invalid = unique.filter((id) => !valid.includes(id));
+  return [...invalid, ...(await deps.evidence.pin(tx, gameId, itemId, valid))];
 }
 
 /**

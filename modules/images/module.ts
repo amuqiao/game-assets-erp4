@@ -22,7 +22,9 @@ import {
   evidenceToDownload,
   listEvidence,
   lockEvidence,
+  pinEvidence,
   readEvidence,
+  uuidsOf,
 } from "./application/evidence.ts";
 import type { GenerateDeps } from "./application/generate.ts";
 import type { ImageMatcher } from "./application/match.ts";
@@ -143,6 +145,8 @@ export function imagesParts(options: ImagesPartsOptions) {
     frozenProvider: (tx, gameId) => frozenProvider(tx, settingsDeps, gameId),
     lockEvidence: (tx, gameId, ids) => lockEvidence(tx, evidenceDeps, gameId, ids),
     readEvidence: (gameId, id) => readEvidence(options.database, evidenceDeps, gameId, id),
+    pinEvidence: (tx, gameId, itemId, ids) => pinEvidence(tx, evidenceDeps, gameId, itemId, ids),
+    unpinItems: (tx, itemIds) => evidenceDeps.evidence.unpinItems(tx, uuidsOf(itemIds)),
   };
   const routes = imagesRoutes({ database: options.database, storage: options.storage, useCases });
   const purge = (gameId: string) => purgeExpiredImages(cleanupDeps, gameId);

@@ -1995,6 +1995,7 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             expires_at: string;
+            pinned: boolean;
         };
         ImageSettings: {
             provider: components["schemas"]["ImageProvider"] | null;
@@ -2223,6 +2224,26 @@ export interface components {
                 axis: "X" | "Y";
                 at: number | string;
                 name: string;
+            }[];
+        } | {
+            /** @constant */
+            kind: "IMAGES";
+            title?: string;
+            images: {
+                label: string;
+                caption?: string;
+                highlight?: boolean;
+                source: {
+                    /** @constant */
+                    kind: "EVIDENCE";
+                    evidence_id: string;
+                } | {
+                    /** @constant */
+                    kind: "INLINE";
+                    /** @constant */
+                    media_type: "image/png";
+                    data: string;
+                };
             }[];
         } | {
             /** @constant */

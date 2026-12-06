@@ -3,8 +3,10 @@
 // items, lock inputs, freeze ladders, judge `matched` and count stock through it), the routes I2–I11, L1–L5 and D1, the
 // item trash kind, the ladder configuration checker, the Job types `items.export` and `items.reclaim_blobs` and the
 // latter's daily platform system schedule. Deleting asks the platform's `references` for every holder (ADR-0013 §2).
+
 import type { JobEngine } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
+import type { ImagesService } from "@erp4/mod-images";
 import {
   type Audit,
   blobKey,
@@ -70,6 +72,8 @@ export interface ItemsPartsOptions {
   readonly references: References;
   /** The jobs service: the export Job (I10). */
   readonly jobs: Pick<JobEngine, "admit" | "readJob">;
+  /** Evidence pins of item reports (ADR-0018 §4): pinned on import, unpinned when items are removed for good. */
+  readonly images: Pick<ImagesService, "pinEvidence" | "unpinItems">;
   readonly importMaxBytes: number;
 }
 
@@ -99,6 +103,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     clear: itemClearStore(),
     audit: options.audit,
     references: options.references,
+    images: options.images,
     jobs: options.jobs,
   };
   const readObject = async (key: string): Promise<Uint8Array | null> => {
@@ -157,7 +162,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     file: (tx, gameId, itemId, kind) => itemFile(tx, queries, gameId, itemId, kind),
     ladder: (tx, gameId, productId) => getLadder(tx, deps, gameId, productId),
     prepareImport: (tx, request) => prepareImport(tx, create, request),
-    commitImport: (tx, request, prepared) => commitImport(tx, create, request, prepared),
+    commitImport: (tx, request, prepared) => commitImport(tx, { ...create, images: options.images }, request, prepared),
     deleteItem: (tx, gameId, itemId) => deleteItem(tx, deps, gameId, itemId),
     deleteItems: (tx, gameId, itemIds) => deleteItems(tx, deps, gameId, itemIds),
     ladders: (tx, gameId, query) => listLadders(tx, deps, gameId, query),
@@ -202,7 +207,7 @@ export function itemsParts(options: ItemsPartsOptions) {
 
 export const itemsModule = defineModule({
   name: ITEMS_MODULE_ID,
-  depends: ["games", "jobs"],
+  depends: ["games", "jobs", "images"],
   settings: ItemsSettings,
   errors: ITEMS_ERRORS,
   build(ctx) {
@@ -215,6 +220,7 @@ export const itemsModule = defineModule({
       games: ctx.use<GamesService>("games"),
       references: ctx.platform.references,
       jobs: ctx.use<Pick<JobEngine, "admit" | "readJob">>("jobs"),
+      images: ctx.use<ImagesService>("images"),
       importMaxBytes: ctx.settings.import_max_bytes,
     });
     return {

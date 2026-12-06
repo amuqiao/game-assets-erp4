@@ -32,6 +32,7 @@ export async function clearItems(
         holders.push(holder);
   if (holders.length > 0) throw heldError(holders);
   const descendants = (await deps.trash.descendants(tx, gameId, [...clearing])).filter((d) => !clearing.has(d.id));
+  await deps.images.unpinItems(tx, [...clearing]);
   const deleted = await deps.clear.removeAll(tx, [...clearing]);
   if (deleted !== clearing.size) throw new Error(`Cleared ${deleted} of ${clearing.size} locked items`);
   // Conditions may follow source paths: what was made from them loses the attributes it read (ADR-0023 §4).

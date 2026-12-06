@@ -10,7 +10,7 @@ export type ItemsPort = Pick<
 >;
 
 /** Evidence as game Jobs bind and read it (ADR-0018 §2, ADR-0019 §5). */
-export type ImagesPort = Pick<ImagesService, "lockEvidence" | "readEvidence">;
+export type ImagesPort = Pick<ImagesService, "lockEvidence" | "readEvidence" | "pinEvidence">;
 
 export interface ProductionDeps {
   readonly items: ItemsPort;

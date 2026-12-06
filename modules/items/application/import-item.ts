@@ -3,8 +3,9 @@
 // (the import key, then creation under the same lock order as production). The import key is a business key: the same
 // key with the same content returns the existing item, with other content 409.
 
+import type { ImagesService } from "@erp4/mod-images";
 import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
-import { checkAttributes, REPORT_MEDIA_TYPE, reportProblems } from "@erp4/sdk";
+import { checkAttributes, REPORT_MEDIA_TYPE, ReportDocumentSchema, reportEvidenceIds, reportProblems } from "@erp4/sdk";
 import { canonicalJson } from "../domain/digest.ts";
 import { under } from "../domain/issues.ts";
 import { activeProduct, type CreateDeps, checkMedia, createItemsIn } from "./create-items.ts";
@@ -31,6 +32,13 @@ export interface ImportRequest {
 export interface PreparedImport {
   readonly content: BlobRef;
   readonly report: BlobRef | null;
+  /** Evidence the report references: pinned with the item; evidence of this game that is gone refuses the import. */
+  readonly evidence: readonly string[];
+}
+
+/** Creation plus the evidence pins of an imported report (ADR-0018 §4). */
+export interface ImportDeps extends CreateDeps {
+  readonly images: Pick<ImagesService, "pinEvidence">;
 }
 
 const refOf = (file: UploadedFile): BlobRef => ({
@@ -50,19 +58,23 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   const attributes = checkAttributes(product, request.metadata.attributes);
   if (attributes.issues.length > 0)
     throw issuesError("ITEM_ATTRIBUTE_INVALID", under(["metadata", "attributes"], attributes.issues));
-  const prepared = { content: refOf(request.content), report: request.report === null ? null : refOf(request.report) };
-  const media = checkMedia(product, prepared);
+  const files = { content: refOf(request.content), report: request.report === null ? null : refOf(request.report) };
+  const media = checkMedia(product, files);
   if (media.length > 0) throw issuesError("MEDIA_TYPE_NOT_ALLOWED", media);
   const validate = game.products.find((p) => p.id === product.id)?.validate_content;
   const problems = validate === undefined ? [] : validate(request.content.bytes, attributes.values);
   if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
+  let evidence: string[] = [];
   if (request.report !== null && request.report.media_type === REPORT_MEDIA_TYPE) {
     const invalid = reportProblems(request.report.bytes);
     if (invalid.length > 0) throw new AppError("ITEM_REPORT_INVALID", { detail: invalid.join("；") });
+    evidence = reportEvidenceIds(
+      ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(request.report.bytes))),
+    );
   }
-  for (const file of [prepared.content, ...(prepared.report === null ? [] : [prepared.report])])
+  for (const file of [files.content, ...(files.report === null ? [] : [files.report])])
     await deps.ledger.register(tx, file.sha256, file.size_bytes);
-  return prepared;
+  return { ...files, evidence };
 }
 
 /** Whether an existing item is what this request would create. */
@@ -91,7 +103,7 @@ function sameImport(
 /** Creates the item, or returns the one the key already names (`created: false`). */
 export async function commitImport(
   tx: Tx,
-  deps: CreateDeps,
+  deps: ImportDeps,
   request: ImportRequest,
   prepared: PreparedImport,
 ): Promise<{ id: string; created: boolean }> {
@@ -137,5 +149,9 @@ export async function commitImport(
     { at: () => ["metadata"], action: "ITEM_IMPORT", import_key },
   );
   if (id === undefined) throw new Error("Import created no item");
+  // Lock order as production: items, then evidence.
+  const missing = await deps.images.pinEvidence(tx, game_id, id, prepared.evidence);
+  if (missing.length > 0)
+    throw new AppError("ITEM_REPORT_INVALID", { detail: `报告引用的证据不存在：${missing.join("、")}` });
   return { id, created: true };
 }

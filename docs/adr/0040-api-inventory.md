@@ -68,7 +68,7 @@
 | `BatchResult<O>` | `results: [{ id, status: int32, problem?: Problem, output?: O }]` | 全部 207 |
 | `Condition` | `attribute`（属性名或来源角色路径，如 `lead.rarity`，≤4 层、不经多件角色）、`op: ConditionOp`、`value`（按 `op` 判别：`EQ` 标量、`IN`/`NOT_IN` 数组、`RANGE`/`LENGTH` `{ min?, max? }`、`CONTAINS` 标量、`EXISTS` 无） | `:search`、`:count`、档位阶梯（同一 zod schema） |
 | `AttributeValue` | 按 `AttributeType` 的值形状联合：string / safe integer（±(2^53−1)）/ 有限 double / boolean / 枚举字符串 / 标量数组 | 件属性 |
-| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns, rows: object[] }`、`LIST { title?, entries: string[] }`、`CHART { title, summary, x, y, series, bands?, rules? }`（字段、约束与上限见 ADR-0023 §2；zod schema 在 `@erp4/sdk`，入库前校验）、`SECTION { title, summary?, collapsed?, blocks: ReportBlock[] }`。`TABLE` 列可用 `{ key, label }` 或 `{ key, label, format: "TAG", tags: string[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
+| `ReportDocument` | `{ blocks: ReportBlock[] }`；`ReportBlock` 按 `kind` 判别：`METRIC { label, value: number \| string, unit? }`、`TABLE { title?, columns, rows: object[] }`、`LIST { title?, entries: string[] }`、`CHART { title, summary, x, y, series, bands?, rules? }`、`IMAGES { title?, images: [{ label, caption?, highlight?, source: { kind: "EVIDENCE", evidence_id } \| { kind: "INLINE", media_type: "image/png", data } }] }`（字段、约束与上限见 ADR-0023 §2；zod schema 在 `@erp4/sdk`，入库前校验）、`SECTION { title, summary?, collapsed?, blocks: ReportBlock[] }`。`TABLE` 列可用 `{ key, label }` 或 `{ key, label, format: "TAG", tags: string[] }` | 媒体类型为 `application/vnd.erp4.report+json` 的报告附件内容（ADR-0023） |
 
 #### 1.4 平台错误码（无前缀）
 
@@ -277,7 +277,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 | 类型 | 主要字段 |
 | --- | --- |
-| `Evidence` | `id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at` |
+| `Evidence` | `id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at`、`pinned`（被件的报告引用、不过期，ADR-0018 §4） |
 | `ImageSettings` | `provider: ImageProvider \| null`、`default_model \| null`、`revision: int64`、`providers: [{ id: ImageProvider, title, configured: boolean, models: [{ id, title }] }]`（只读选项；`configured` = 密钥是否存在，不返回密钥） |
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |

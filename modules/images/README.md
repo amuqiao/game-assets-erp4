@@ -56,10 +56,10 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 
 ## 证据、设置与服务
 
-- M1 只列未过期的证据（过期未清理的 M2 答 410）；id 不是 uuid 的筛选值不匹配任何行。M2：行不存在 404，已过期或对象已删 410；`ETag` 为 sha256。
+- M1 只列活着的证据（未过期，或被件的报告钉住；过期未钉、未清理的 M2 答 410），视图带 `pinned`；id 不是 uuid 的筛选值不匹配任何行。M2：行不存在 404，已过期或对象已删 410；`ETag` 为 sha256。
 - M3 / M4：`ETag` = `etagOf("image-settings", game_id, revision)`；写入先取每游戏的事务级咨询锁（首次保存没有行可锁）再 `FOR UPDATE`，`If-Match` 缺失 428、不符 412；模型不属于供应商 `IMAGE_MODEL_UNKNOWN`，OpenAI 没账号 `IMAGE_PROVIDER_NOT_CONFIGURED`；修订号 +1，审计 `IMAGE_SETTINGS_UPDATE`（`IMAGE_SETTINGS` 对象，before / after 为 `{ provider, default_model, revision }`）。
-- `ImagesService`：`frozenProvider(tx, gameId)`（同 `rootAdmit` 的判定）、`lockEvidence(tx, gameId, ids)`（`FOR SHARE` 锁未过期的证据，返回找到的 id）、`readEvidence(gameId, id)`（不看过期：未结束 Job 持有的证据过期也保留；行或对象缺失 → `EVIDENCE_EXPIRED`；摘要不符 → 内部错误，不伪装成过期）。
-- 清理 `purge(gameId)`（`application/cleanup.ts`）：只处理该游戏的行；每批一个事务，直到某批什么也没删。每批 ① `FOR UPDATE SKIP LOCKED` 锁一批过期证据 ② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
+- `ImagesService`：`frozenProvider(tx, gameId)`（同 `rootAdmit` 的判定）、`lockEvidence(tx, gameId, ids)`（`FOR SHARE` 锁未过期的证据，返回找到的 id）、`pinEvidence(tx, gameId, itemId, ids)`（产件与导入件的事务里钉住报告引用的证据：`FOR SHARE` 锁存在的行、不看过期，写钉，返回找不到的 id，由调用方决定失败码）、`unpinItems(tx, itemIds)`（件永久清除、开发期清库时删钉）、`readEvidence(gameId, id)`（不看过期：未结束 Job 持有的证据过期也保留；行或对象缺失 → `EVIDENCE_EXPIRED`；摘要不符 → 内部错误，不伪装成过期）。
+- 清理 `purge(gameId)`（`application/cleanup.ts`）：只处理该游戏的行；每批一个事务，直到某批什么也没删。每批 ① `FOR UPDATE SKIP LOCKED` 锁一批过期、没被钉住的证据（钉住的不进批次，批次不会被永久保留的证据占满）② `inputHolders(EVIDENCE)` 与根 Job 状态（`readJob`）判断，不再被引用的删对象（原图与响应）与行；再锁过期、不是 `RECORDED` 的台账行，所属 Job 已终态且没有证据的删对象与行。`RECORDED` 行保留（购买记录）。
 
 ## 表（迁移 `migrations/sql/0008_images.sql`）
 
@@ -98,7 +98,16 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 | `created_at` | `timestamptz` | |
 | `expires_at` | `timestamptz` | 创建 + 7 天；`CHECK > created_at` |
 
-索引：`evidence_game_created_idx (game_id, created_at)`（M1）、`evidence_root_idx (root_job_id)`、`evidence_expires_idx (expires_at)`（清理）。Job 受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`（`ImagesService.lockEvidence`），与清理的 `FOR UPDATE SKIP LOCKED` 互斥。
+索引：`evidence_game_created_idx (game_id, created_at)`（M1）、`evidence_root_idx (root_job_id)`、`evidence_expires_idx (expires_at)`（清理）。
+
+### `images.evidence_pins`（证据的钉，ADR-0018 §4，用户 2026-12-06）
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| `evidence_id` | `uuid` | 同模块外键 `evidence_pins_evidence_fk` → `images.evidence (id)` |
+| `item_id` | `uuid` | 报告引用这份证据的件（`items` 模块的 id，不建外键） |
+
+主键 `(evidence_id, item_id)`；索引 `evidence_pins_item_idx (item_id)`（解钉）。有钉的证据不过期；最后一个钉删掉后，已过期的证据下一次清理时删除。Job 受理时对 `x-ref EVIDENCE` 的证据 `FOR SHARE`（`ImagesService.lockEvidence`），与清理的 `FOR UPDATE SKIP LOCKED` 互斥。
 
 ### `images.settings`（每游戏供应商设置，ADR-0019 §2）
 

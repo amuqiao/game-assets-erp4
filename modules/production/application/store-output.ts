@@ -9,6 +9,8 @@ import {
   type ProductDeclaration,
   type ProductionOutput,
   REPORT_MEDIA_TYPE,
+  ReportDocumentSchema,
+  reportEvidenceIds,
   reportProblems,
 } from "@erp4/sdk";
 import type { ProductionDeps } from "./ports.ts";
@@ -18,6 +20,8 @@ export interface StoredItem {
   readonly attributes: Readonly<Record<string, unknown>>;
   readonly content: BlobRef;
   readonly report: BlobRef | null;
+  /** Evidence the report references (its IMAGES blocks); the success transaction pins it (ADR-0018 §4). */
+  readonly evidence: readonly string[];
 }
 
 export interface StoredOutput {
@@ -63,6 +67,10 @@ export async function storeOutput(
       attributes: { ...item.attributes },
       content: await put(item.content),
       report: item.report === undefined ? null : await put(item.report),
+      evidence:
+        item.report?.media_type === REPORT_MEDIA_TYPE
+          ? reportEvidenceIds(ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(item.report.bytes))))
+          : [],
     });
   return { items };
 }

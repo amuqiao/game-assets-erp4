@@ -37,6 +37,60 @@ const ListBlock = z.strictObject({
   entries: z.array(z.string()),
 });
 
+/** Limits of one IMAGES block (ADR-0023 §2). */
+export const IMAGES_LIMITS = {
+  images: 60,
+  label: 80,
+  caption: 200,
+  /** Decoded bytes of one inline image. */
+  inlineBytes: 32 * 1024,
+} as const;
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** Bytes of standard base64 (works in Node and browsers). */
+function base64Bytes(data: string): Uint8Array {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+const ImageSource = z.discriminatedUnion("kind", [
+  /** A generated image of this game (its evidence id); referencing it in a stored report pins it (ADR-0018 §4). */
+  z.strictObject({ kind: z.literal("EVIDENCE"), evidence_id: z.string().min(1) }),
+  /** A small picture carried in the report itself: base64 of a PNG of at most `IMAGES_LIMITS.inlineBytes`. */
+  z
+    .strictObject({ kind: z.literal("INLINE"), media_type: z.literal("image/png"), data: z.string().min(1) })
+    .superRefine((source, ctx) => {
+      const fail = (message: string) => ctx.addIssue({ code: "custom", path: ["data"], message });
+      if (!BASE64.test(source.data)) return fail("须是标准 base64");
+      // Decoded length from the encoded one, before decoding anything large.
+      const padding = source.data.endsWith("==") ? 2 : source.data.endsWith("=") ? 1 : 0;
+      const size = (source.data.length / 4) * 3 - padding;
+      if (size > IMAGES_LIMITS.inlineBytes) return fail(`解码后 ${size} 字节，超过上限 ${IMAGES_LIMITS.inlineBytes}`);
+      const head = base64Bytes(source.data.slice(0, 12));
+      if (PNG_SIGNATURE.some((byte, i) => head[i] !== byte)) fail("不是 PNG");
+    }),
+]);
+const ImagesBlock = z.strictObject({
+  kind: z.literal("IMAGES"),
+  title: z.string().optional(),
+  images: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1).max(IMAGES_LIMITS.label),
+        caption: z.string().max(IMAGES_LIMITS.caption).optional(),
+        /** The chosen one (semantic: the front end draws it with the accent colour). */
+        highlight: z.boolean().optional(),
+        source: ImageSource,
+      }),
+    )
+    .min(1)
+    .max(IMAGES_LIMITS.images),
+});
+
 const ChartAxis = z.strictObject({
   title: name,
   scale: z.enum(CHART_AXIS_SCALES),
@@ -169,6 +223,7 @@ type ReportBlockValue =
   | z.output<typeof TableBlock>
   | z.output<typeof ListBlock>
   | z.output<typeof ChartBlock>
+  | z.output<typeof ImagesBlock>
   | {
       kind: "SECTION";
       title: string;
@@ -187,6 +242,7 @@ export const ReportBlockSchema: z.ZodType<ReportBlockValue> = z
     TableBlock,
     ListBlock,
     ChartBlock,
+    ImagesBlock,
     z.strictObject({
       kind: z.literal("SECTION"),
       title: z.string(),
@@ -206,6 +262,20 @@ export const ReportDocumentSchema = z
   .meta({ id: "ReportDocument" });
 
 export type ReportDocument = DeepReadonly<z.output<typeof ReportDocumentSchema>>;
+
+/** The evidence ids a report's IMAGES blocks reference, each once, in order (the platform pins them, ADR-0018 §4). */
+export function reportEvidenceIds(report: ReportDocument): string[] {
+  const ids = new Set<string>();
+  const walk = (blocks: readonly ReportBlock[]) => {
+    for (const block of blocks) {
+      if (block.kind === "SECTION") walk(block.blocks);
+      else if (block.kind === "IMAGES")
+        for (const image of block.images) if (image.source.kind === "EVIDENCE") ids.add(image.source.evidence_id);
+    }
+  };
+  walk(report.blocks);
+  return [...ids];
+}
 
 /** Why report bytes are not a valid `ReportDocument`: one line per problem, with the field path (empty when valid). */
 export function reportProblems(bytes: Uint8Array): string[] {

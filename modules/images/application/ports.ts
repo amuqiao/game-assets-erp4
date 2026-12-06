@@ -55,12 +55,17 @@ export interface EvidenceRecord {
   readonly expires_at: Date;
 }
 
+/** Evidence as read back: whether an item's report pins it (then it never expires, ADR-0018 §4). */
+export interface StoredEvidence extends EvidenceRecord {
+  readonly pinned: boolean;
+}
+
 export interface EvidenceFilter {
   readonly game_id: string;
   readonly ids?: readonly string[];
   readonly job_ids?: readonly string[];
   readonly root_job_id?: string;
-  /** Only evidence not expired at this time. */
+  /** Only evidence alive at this time: not expired, or pinned. */
   readonly alive_at: Date;
 }
 
@@ -92,19 +97,26 @@ export interface CallStore {
 export interface EvidenceStore {
   insert(tx: Tx, evidence: EvidenceRecord): Promise<void>;
   /** The evidence of a call, if it was created. */
-  ofCall(tx: Tx, key: CallKey): Promise<EvidenceRecord | undefined>;
-  get(tx: Tx, gameId: string, id: string): Promise<EvidenceRecord | undefined>;
+  ofCall(tx: Tx, key: CallKey): Promise<StoredEvidence | undefined>;
+  get(tx: Tx, gameId: string, id: string): Promise<StoredEvidence | undefined>;
   /** Newest first, one page. */
   list(
     tx: Tx,
     filter: EvidenceFilter,
     offset: number,
     limit: number,
-  ): Promise<{ rows: EvidenceRecord[]; total: number }>;
-  /** Locks FOR SHARE the evidence among `ids` that exists and is alive at `at` (Job admission). */
+  ): Promise<{ rows: StoredEvidence[]; total: number }>;
+  /** Locks FOR SHARE the evidence among `ids` that exists and is alive (not expired, or pinned) at `at` (admission). */
   lockShared(tx: Tx, gameId: string, ids: readonly string[], at: Date): Promise<string[]>;
-  /** Locks FOR UPDATE SKIP LOCKED the game's evidence that expired before `cutoff` (cleanup statement ①). */
-  lockExpired(tx: Tx, gameId: string, cutoff: Date, limit: number): Promise<EvidenceRecord[]>;
+  /**
+   * Pins the game's evidence among `ids` for `itemId`: locks the existing rows FOR SHARE (against the cleanup's FOR
+   * UPDATE; expiry is not checked — the producing Job holds them) and writes the pins; returns the ids not found.
+   */
+  pin(tx: Tx, gameId: string, itemId: string, ids: readonly string[]): Promise<string[]>;
+  /** Deletes every pin of these items. */
+  unpinItems(tx: Tx, itemIds: readonly string[]): Promise<void>;
+  /** Locks FOR UPDATE SKIP LOCKED the game's unpinned evidence that expired before `cutoff` (cleanup statement ①). */
+  lockExpired(tx: Tx, gameId: string, cutoff: Date, limit: number): Promise<StoredEvidence[]>;
   remove(tx: Tx, ids: readonly string[]): Promise<void>;
 }
 

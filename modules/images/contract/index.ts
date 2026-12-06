@@ -60,6 +60,13 @@ export interface ImagesService {
    * as `REF_NOT_FOUND`).
    */
   lockEvidence(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly string[]>;
+  /**
+   * Pins the game's evidence among `ids` for `itemId`, whose stored report references it (ADR-0018 §4): pinned evidence
+   * never expires. Locks the rows FOR SHARE (lock order: items, then evidence); returns the ids not found.
+   */
+  pinEvidence(tx: Tx, gameId: string, itemId: string, ids: readonly string[]): Promise<readonly string[]>;
+  /** Deletes the pins of items removed for good (purge, development clear), in their transaction. */
+  unpinItems(tx: Tx, itemIds: readonly string[]): Promise<void>;
   /** The evidence bytes; throws AppError EVIDENCE_EXPIRED when the row or its object is gone. */
   readEvidence(gameId: string, id: string): Promise<EvidenceContent>;
 }

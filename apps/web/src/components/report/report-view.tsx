@@ -1,14 +1,13 @@
-// 平台固定格式的报告（ADR-0023 §2，ADR-0032 §2 白名单）：METRIC 是统计数（连续几个并成一行），TABLE 是小表，LIST 是
-// 列表，CHART 是懒加载的 ECharts 图，SECTION 是带标题的一组块（可递归；`collapsed` 的默认收起，`summary` 跟在标题后）。
-// 两层由顶层块推出，不另设字段：顶层不收起的块是「结论」，顶层收起的 SECTION 是「步骤」。
-// - `ReportAccordion`（件详情里，见 report-accordion.tsx）：结论 + 各步一行，原地展开。
-// - `ReportView`（报告整页）：结论 + 各步展开，顶部锚点跳步，可指定一开始定位的步；步里再收起的节仍收起。
-// 只画游戏给的数据，不带布局。
+// 平台固定格式的报告（ADR-0023 §2，ADR-0032 §2 白名单）：METRIC 统计数（连续几个并成一行），TABLE 小表，LIST 列表，
+// CHART 懒加载的 ECharts 图，IMAGES 缩略图（report-images.tsx），SECTION 一组块（可递归，`collapsed` 默认收起）。
+// 顶层不收起的块是「结论」，顶层收起的 SECTION 是「步骤」：件详情（report-accordion.tsx）结论 + 各步一行原地展开；
+// `ReportView`（整页）结论 + 各步展开、锚点跳步、可定位到某步，步里再收起的节仍收起。只画游戏给的数据，不带布局。
 import type { components } from "@erp4/api-types";
 import { Alert, Anchor, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { StatusTag } from "../status-tag.tsx";
 import { type ChartBlock, chartHeight } from "./chart-option.ts";
+import { ReportImages } from "./report-images.tsx";
 
 type ReportBlock = components["schemas"]["ReportBlock"];
 type Metric = Extract<ReportBlock, { kind: "METRIC" }>;
@@ -157,6 +156,7 @@ export function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) 
           <ChartView block={block} />
         </Suspense>,
       );
+    else if (block.kind === "IMAGES") out.push(<ReportImages key={key} block={block} />);
     else out.push(<Section key={key} block={block} />);
   }
   flush();

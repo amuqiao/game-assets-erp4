@@ -1,7 +1,14 @@
 // ReportDocument schema (ADR-0023 §2): the CHART constraints and limits, SECTION.collapsed and summary, and the path-bearing
 // problems `reportProblems` gives for report bytes.
 import { describe, expect, test } from "vitest";
-import { CHART_LIMITS, ReportDocumentSchema, reportProblems } from "../../src/index.ts";
+import {
+  CHART_LIMITS,
+  IMAGES_LIMITS,
+  type ReportDocument,
+  ReportDocumentSchema,
+  reportEvidenceIds,
+  reportProblems,
+} from "../../src/index.ts";
 
 type Json = Record<string, unknown>;
 
@@ -194,5 +201,49 @@ describe("reportProblems", () => {
   });
   test("bytes that are not JSON are reported, not thrown", () => {
     expect(reportProblems(new TextEncoder().encode("{nope"))[0]).toContain("不是合法的 UTF-8 JSON");
+  });
+});
+
+describe("IMAGES block", () => {
+  // A real 1×1 PNG.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const inline = (data = png) => ({ kind: "INLINE", media_type: "image/png", data });
+  const images = (...list: Json[]): Json => ({ kind: "IMAGES", title: "链路", images: list });
+  const tile = (source: Json, over: Json = {}): Json => ({ label: "原图 1", source, ...over });
+
+  test("evidence and inline PNG sources, highlight and caption are accepted, also inside a SECTION", () => {
+    const block = images(
+      tile({ kind: "EVIDENCE", evidence_id: "e1" }),
+      tile(inline(), { caption: "损失 0.3", highlight: true }),
+    );
+    expect(ok(block)).toBe(true);
+    expect(ok({ kind: "SECTION", title: "⑦", blocks: [block] })).toBe(true);
+  });
+
+  test("an inline image must be base64 of a PNG within the size limit", () => {
+    expect(message(images(tile(inline("not base64!"))))).toMatch(/base64/);
+    expect(message(images(tile(inline(btoa("GIF89a-not-a-png")))))).toMatch(/PNG/);
+    const big = btoa(
+      String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) + "x".repeat(IMAGES_LIMITS.inlineBytes),
+    );
+    expect(message(images(tile(inline(big))))).toMatch(/上限/);
+  });
+
+  test("count and text limits; no empty block, no unknown source", () => {
+    expect(ok(images())).toBe(false);
+    expect(ok(images(...Array.from({ length: IMAGES_LIMITS.images + 1 }, () => tile(inline()))))).toBe(false);
+    expect(ok(images(tile(inline(), { label: "x".repeat(IMAGES_LIMITS.label + 1) })))).toBe(false);
+    expect(ok(images(tile({ kind: "URL", url: "https://x" })))).toBe(false);
+  });
+
+  test("reportEvidenceIds lists referenced evidence once, nested sections included", () => {
+    const report = ReportDocumentSchema.parse(
+      doc(images(tile({ kind: "EVIDENCE", evidence_id: "a" }), tile(inline())), {
+        kind: "SECTION",
+        title: "s",
+        blocks: [images(tile({ kind: "EVIDENCE", evidence_id: "b" }), tile({ kind: "EVIDENCE", evidence_id: "a" }))],
+      }),
+    ) as ReportDocument;
+    expect(reportEvidenceIds(report)).toEqual(["a", "b"]);
   });
 });

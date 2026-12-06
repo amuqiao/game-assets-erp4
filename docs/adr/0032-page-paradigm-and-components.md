@@ -39,6 +39,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `BatchBar` | `components/list/` | 底部批量栏 | 120 | antd |
 | `ReportAccordion` | `components/report/report-accordion.tsx` | 件详情里的报告（ADR-0023 §2）：结论块常显 + 各步一行（antd `Collapse`，标题与 `summary`，右侧角标「展开 / 收起」原地展开，内容展开时才渲染）+「全部展开 / 收起」与调用方给的额外按钮（整页） | 80 | antd |
 | `ReportView` | `components/report/` | 渲染 `ReportDocument`，并按顶层块分出结论与步骤（`reportParts`，件详情与整页共用）；`ReportView` 画报告整页：结论 + 各步展开，顶部 antd `Anchor` 跳到各步（锚点条吸顶：横向 `Anchor` 会把高亮项滚回可见处，不吸顶时滚动被拉回；只滚动所在的滚动容器，不写浏览器历史），可指定一开始定位的步（不存在的步显示错误）；`SECTION` 递归，步里 `collapsed` 的节默认收起，`summary` 跟在节标题后；表头不折行、超宽横向滚动 | 240 | antd |
+| `ReportImages` | `components/report/report-images.tsx` | 渲染报告的 `IMAGES` 块（ADR-0023 §2）：缩略图网格，点击放大（antd `Image.PreviewGroup`，同块左右切换）；`INLINE` 按像素放大、证据原图平滑缩放；`highlight` 强调色描边加「★」；证据已清理显示「原图已清理」；内嵌像素图在预览里按像素放大到视口约七成高；证据按报告所在页面经 `ReportGame` 给的游戏取图（用户 2026-12-06） | 100 | antd |
 | `ChartView` | `components/report/` | 渲染报告的 `CHART` 块：hook 负责 init / dispose、`setTheme`、ResizeObserver；数直接标在图上（ADR-0023 §2 的标注规则），不附数据表；懒加载，加载失败显式显示错误与 `summary`；tooltip 用 `renderMode: "richText"`（不拼 HTML，`note` 与 `name` 不会被当作标记）（用户 2026-12-03「按建议」） | 200 | echarts（按需引入，ADR-0004）、antd |
 | `chartOption` | `components/report/chart-option.ts` | 纯函数：`CHART` 块 → ECharts option（同输入同输出，单元测试主测） | 250 | 无 |
 | `LineageSteps` | `components/item/` | 来源链 | 150 | antd |

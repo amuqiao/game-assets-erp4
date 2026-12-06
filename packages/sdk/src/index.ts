@@ -102,10 +102,12 @@ export {
 export { evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";
 export {
   CHART_LIMITS,
+  IMAGES_LIMITS,
   type ReportBlock,
   ReportBlockSchema,
   type ReportDocument,
   ReportDocumentSchema,
+  reportEvidenceIds,
   reportProblems,
 } from "./report.ts";
 export { type JsonSchema, jsonSchemaOf } from "./schema.ts";

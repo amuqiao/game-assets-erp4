@@ -391,6 +391,41 @@ describe("cleanup (ADR-0018 §4)", () => {
     );
     expect(locked).toEqual([evidenceId]);
   });
+
+  test("evidence an item's report pins never expires; the last unpin lets the next cleanup remove it", async () => {
+    const id = await root("plain:pinned");
+    const evidenceId = ((await wait(id, "SUCCEEDED")).result as { evidence_id: string }).evidence_id;
+    const [itemA, itemB] = [randomUUID(), randomUUID()];
+    const pin = (item: string, ids: string[], game = "example") =>
+      h.database.transaction((tx) => h.parts.service.pinEvidence(tx, game, item, ids));
+    // Unknown ids, ids of another game and non-uuids come back as missing; pinning twice is harmless.
+    expect(await pin(itemA, [evidenceId, randomUUID().slice(0, 8)])).toHaveLength(1);
+    expect(await pin(itemA, [evidenceId])).toEqual([]);
+    expect(await pin(itemB, [evidenceId])).toEqual([]);
+    expect(await pin(randomUUID(), [evidenceId], "other-game")).toEqual([evidenceId]);
+
+    h.clock.advance(8 * 24 * 60 * 60 * 1000);
+    await h.parts.purge("example");
+    expect((await sql.query("SELECT 1 FROM images.evidence WHERE id = $1", [evidenceId])).rowCount).toBe(1);
+    // Pinned evidence stays alive past its expiry: listed, admitted, readable.
+    const listed = await h.database.transaction((tx) =>
+      h.parts.useCases.listEvidence(tx, "example", { id: [evidenceId], page: 1, page_size: 10 }),
+    );
+    expect(listed.items).toMatchObject([{ id: evidenceId, pinned: true }]);
+    expect(await h.database.transaction((tx) => h.parts.service.lockEvidence(tx, "example", [evidenceId]))).toEqual([
+      evidenceId,
+    ]);
+    expect((await h.parts.service.readEvidence("example", evidenceId)).id).toBe(evidenceId);
+
+    // One item removed for good: still pinned by the other.
+    await h.database.transaction((tx) => h.parts.service.unpinItems(tx, [itemA]));
+    await h.parts.purge("example");
+    expect((await sql.query("SELECT 1 FROM images.evidence WHERE id = $1", [evidenceId])).rowCount).toBe(1);
+    await h.database.transaction((tx) => h.parts.service.unpinItems(tx, [itemB]));
+    await h.parts.purge("example");
+    expect((await sql.query("SELECT 1 FROM images.evidence WHERE id = $1", [evidenceId])).rowCount).toBe(0);
+    expect(await h.storage.readBytes(`evidence/example/${evidenceId}`)).toBeNull();
+  });
 });
 
 describe("stopping (ADR-0019 §3)", () => {

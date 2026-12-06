@@ -4,7 +4,7 @@
 // entry produced them (`unavailable`).
 import type { OutputRef, SuccessOutput } from "@erp4/jobs";
 import type { GradeLadderSnapshot } from "@erp4/mod-items";
-import type { Tx } from "@erp4/platform";
+import { AppError, type Tx } from "@erp4/platform";
 import type { z } from "zod";
 import type { BATCH_RESULT, PRODUCTION_RESULT } from "../contract/shapes.ts";
 import { type RoleBinding, sourcesOf } from "../domain/inputs.ts";
@@ -51,6 +51,13 @@ export async function commitProduction(
       recommended: recommended.has(index),
     })),
   });
+  // Evidence the reports reference is pinned with the items (lock order: items, then evidence; ADR-0018 §4). The
+  // producing Job holds it, so a missing piece means it was removed underneath: the output cannot be stored as is.
+  for (const [index, item] of commit.stored.items.entries()) {
+    const missing = await deps.images.pinEvidence(tx, commit.game_id, ids[index] as string, item.evidence);
+    if (missing.length > 0)
+      throw new AppError("EVIDENCE_EXPIRED", { detail: `报告引用的证据不存在：${missing.join("、")}` });
+  }
   let matched: ReadonlyMap<string, boolean> | null = null;
   if (commit.target_grade !== undefined) {
     const snapshot = commit.basis[GRADE_LADDER] as GradeLadderSnapshot | undefined;

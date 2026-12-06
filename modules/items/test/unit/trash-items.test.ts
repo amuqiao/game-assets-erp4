@@ -21,6 +21,7 @@ interface World {
   readonly holders: Holding[];
   readonly graded: { ids: readonly string[]; grades: unknown }[];
   readonly unreferenced: string[][];
+  readonly unpinned: string[];
   readonly audit: { action: string; object: { id: string; name: string } }[];
 }
 
@@ -106,6 +107,7 @@ function setup(
     holders,
     graded: [],
     unreferenced: [],
+    unpinned: [],
     audit: [],
   };
   const deps = {
@@ -118,6 +120,7 @@ function setup(
       },
     },
     ladders: { lockShare: async () => ladder },
+    images: { unpinItems: async (_tx: Tx, ids: readonly string[]) => void world.unpinned.push(...ids) },
     references: {
       holders: async (_tx: Tx, _kind: string, ids: readonly string[]) => holders.filter((h) => ids.includes(h.id)),
     },
@@ -184,6 +187,7 @@ describe("purge", () => {
     expect(world.rows.has(id(1))).toBe(false);
     expect(world.graded.map((g) => [...g.ids].sort())).toEqual([[id(2)], [id(3)]]);
     expect(world.unreferenced).toEqual([[record(1).content_sha256, "f".repeat(64)]]);
+    expect(world.unpinned).toEqual([id(1)]);
     expect(world.audit.map((a) => a.action)).toEqual(["ITEM_PURGE"]);
   });
 

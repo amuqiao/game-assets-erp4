@@ -119,3 +119,20 @@ export const settings = imagesSchema.table(
     check("settings_revision", sql`${t.revision} >= 1`),
   ],
 );
+
+/**
+ * Pins of evidence by items whose report references it (ADR-0018 §4, user 2026-12-06): pinned evidence never expires;
+ * an item's permanent removal deletes its pins. `item_id` is a plain id of the items module (no foreign key).
+ */
+export const evidencePins = imagesSchema.table(
+  "evidence_pins",
+  {
+    evidence_id: uuid("evidence_id").notNull(),
+    item_id: uuid("item_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "evidence_pins_pk", columns: [t.evidence_id, t.item_id] }),
+    foreignKey({ name: "evidence_pins_evidence_fk", columns: [t.evidence_id], foreignColumns: [evidence.id] }),
+    index("evidence_pins_item_idx").on(t.item_id),
+  ],
+);

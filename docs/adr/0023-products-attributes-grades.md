@@ -54,7 +54,7 @@
 
 - `summary_attributes` 是列表默认显示的属性：有序的属性名列表，必须是本产品已声明的属性，不含标题属性，不重复，可以为空；未知属性、标题属性、重复项 → 装配失败。它是业务事实（哪些属性最该一眼看到），由游戏声明。工作台列表默认只显示标题列和这些列（按声明顺序），其余属性列由用户在「列」设置里勾出；没声明时默认显示全部属性。
 - 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
-- 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
+- 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | IMAGES | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
 - `CHART` 是与图表库无关的声明式数据图（用户 2026-12-03「按建议」）：`{ title, summary, x, y, series, bands?, rules? }`。
   - 轴 `x` / `y`：`{ title, scale: "NUMBER" | "PERCENT" | "CATEGORY", min?, max?, categories? }`。`PERCENT` 的值取 0–1、显示为百分比，未给 `min` / `max` 时范围为 [0, 1]；`CATEGORY` 必须给 `categories`（有序、不重复），该轴上的坐标必须是其中之一。
   - 序列 `series`：`{ name, mark: "LINE" | "POINT" | "BAR", emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT", points: [{ x, y, note? }] }`。`emphasis` 写语义不写颜色：`NORMAL`（缺省）按声明顺序取 [ADR-0035](0035-visual-tags-terms.md) §2 的分类色，`MUTED` 为灰（如撤回的步），`HIGHLIGHT` 为强调色（如选中的候选）；同一个点不同时出现在普通序列与高亮序列里。`LINE` 的 `y` 可为 `null`，表示断开（如换起点），不连线。`note` 是悬停说明（只在悬停时看到，结论性的数不要只放在这里）。
@@ -65,6 +65,11 @@
   - **直接标注，不附数据表**（参考 Lighthouse、antd 等的直接标注范式，用户 2026-12-04「按建议」）：数尽量直接画在图上——`BAR` 每根柱标值；`POINT` 序列点数 ≤ 12 且不是 `MUTED` 时，单序列的图标值、多序列的图标序列名，`HIGHLIGHT` 序列总标；`LINE` 在末端标序列名与末值；区间带与标注线标名（横向区间带的名字在带内左上角：数据向区间收敛的一端在右，右上角会压住柱顶值与折线末端标注；图里有折线时点的标注放在点上方，右侧留给折线末端）。点更多时只靠这些关键标注与悬停；标签互相压住时隐藏后画的那个（不叠成一团）；读屏读 `summary`。图下不再附同数据的数据表：需要查值的明细由报告自己给 `TABLE`（收起），同一组数据不在图和表里各出一遍（图看趋势与对比，表查具体值，二选一）。
   - 上限：序列 ≤ 8，点合计 ≤ 2000，区间带 ≤ 4，标注线 ≤ 50；`title`、`name` ≤ 80 字，`summary`、`note` ≤ 200 字；数值为有限数。
   - 只画单件报告里的图；跨件统计图属于页面功能，不走报告。
+- `IMAGES` 是一组图（用户 2026-12-06：报告里「显示缩略图，可以点击放大」，记录生产链路每一步看得见的结果）：`{ title?, images: [{ label, caption?, highlight?, source }] }`。
+  - `source` 二选一：`{ kind: "EVIDENCE", evidence_id }` 引用本游戏的生图证据（原图，取图走 M2 `/image-evidence/{id}/content`）；`{ kind: "INLINE", media_type: "image/png", data }` 内嵌一张小图（base64，解码后 ≤ 32 KB、PNG 签名正确），用于能由产出推出的小图（如切格网格）——能推出的不另存，报告本身按内容寻址、可永久缓存、随导出导入带走。上传「原始字节不用 base64」说的是原件与报告文件本身，与报告里内嵌的小图不是一回事。
+  - `highlight: true` 标出被选中的那张（语义，不写颜色；前端用强调色描边）。`label` ≤ 80 字、`caption` ≤ 200 字；每块 1–60 张。
+  - 被引用的证据钉住、不过期，件永久清除时解钉（ADR-0018 §4）；产件时引用的证据不存在或不属于本游戏 → 不可重试失败 `EVIDENCE_EXPIRED`。`reportProblems` 只查结构（纯函数）；证据是否存在由产件与导入时钉住那一步判定。
+  - 前端：缩略图网格，点击放大（antd `Image` 与 `Image.PreviewGroup`，同块的图可左右切换）；`INLINE` 图按像素放大（`image-rendering: pixelated`），证据原图平滑缩放；证据已清理（410，钉住以前产出的旧件）显示「原图已清理」。不预生成缩略图（ADR-0024 §4）。
 - `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)、[手风琴](https://design-system.service.gov.uk/components/accordion/)）。
 - `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。
 - **结论与步骤**（先判定后明细、渐进披露；用户 2026-12-04「按建议」，同日「不喜欢现在准入到出件的跳转，很突兀，会丢失焦点，还不如放在一屏，可以用角标展开」后改为同屏展开）。不加新字段，由顶层块推出：

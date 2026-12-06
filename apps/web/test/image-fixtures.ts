@@ -83,6 +83,7 @@ export const evidence = (n: number, jobN: number, rootN = 80): Schemas["Evidence
   size_bytes: 2048,
   created_at: `2026-11-29T05:0${n % 10}:00.000Z`,
   expires_at: "2026-12-06T05:00:00.000Z",
+  pinned: false,
 });
 
 /** The tree's evidence, newest first (M1's fixed order). */

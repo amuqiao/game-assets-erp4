@@ -11,6 +11,7 @@ import { useJob } from "../../api/queries/jobs.ts";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { PageContainer } from "../../components/page-container.tsx";
 import { ReportAccordion } from "../../components/report/report-accordion.tsx";
+import { ReportGame } from "../../components/report/report-images.tsx";
 import { ReportView } from "../../components/report/report-view.tsx";
 import { DictTag } from "../../components/status-tag.tsx";
 import { JOB_STATE } from "../../dicts/index.ts";
@@ -74,7 +75,8 @@ function ReportLoader({
   const report = useItemReport(gameId, item.id, item.report?.media_type ?? null);
   if (report.isPending) return <Skeleton active paragraph={{ rows: 3 }} />;
   if (report.isError) return <Alert type="error" showIcon title={errorTitle(report.error)} />;
-  if (report.data.kind === "document") return <>{render(report.data.document)}</>;
+  if (report.data.kind === "document")
+    return <ReportGame.Provider value={gameId}>{render(report.data.document)}</ReportGame.Provider>;
   return <Typography.Paragraph style={{ whiteSpace: "pre-wrap" }}>{report.data.text}</Typography.Paragraph>;
 }
 

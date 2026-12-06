@@ -4,6 +4,7 @@
 // any more are marked unreferenced; one ITEM_CLEAR record with source DEV. The export admission refuses unknown,
 // deleted and malformed ids with one pointer each.
 import { AppError, createAudit, createPlatformRegistries, type Holding, type Tx } from "@erp4/platform";
+import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { checkExportIds } from "../../application/export-items.ts";
 import { itemsParts } from "../../module.ts";
@@ -38,6 +39,7 @@ beforeAll(async () => {
     games: { deactivatedProducts: async () => [] },
     references: registries.references,
     jobs: {} as never,
+    images: h.images,
     importMaxBytes: 1024,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));
@@ -101,6 +103,8 @@ test("clears every item of the product, deleted ones included, once nothing outs
   ).rows.map((r) => r.sha);
   expect(await clear("card")).toEqual({ deleted: 3 });
   expect(await count("card")).toBe(0);
+  // Their evidence pins go with them (ADR-0018 §4).
+  expect(h.pins.unpinned).toEqual(expect.arrayContaining([c1, c2, c3]));
   // The deck in the trash stays; its source link names a cleared item, as after a purge.
   expect(await count("deck")).toBe(1);
   const blobs = await h.database.pool.query<{ n: number }>(
@@ -142,4 +146,35 @@ test("the export admission names every id that is no live item of the game", asy
   await h.database.transaction((tx) =>
     checkExportIds(tx, parts.items, GAME, [(live as string).toUpperCase()], "/params"),
   );
+});
+
+test("import: evidence an IMAGES block references is pinned with the item; evidence that is gone refuses it", async () => {
+  const evidence = "0e0f6a3c-1f0f-4c5e-9a0a-000000000001";
+  const gone = "0e0f6a3c-1f0f-4c5e-9a0a-000000000002";
+  const encoder = new TextEncoder();
+  const request = (key: string, id: string) => ({
+    game_id: GAME,
+    metadata: { product_id: "deck", attributes: { name: key }, sources: [], import_key: key },
+    content: { bytes: encoder.encode(`{"k":"${key}"}`), media_type: "application/json" },
+    report: {
+      bytes: encoder.encode(
+        JSON.stringify({
+          blocks: [{ kind: "IMAGES", images: [{ label: "原图", source: { kind: "EVIDENCE", evidence_id: id } }] }],
+        }),
+      ),
+      media_type: REPORT_MEDIA_TYPE,
+    },
+  });
+  const run = (key: string, id: string) =>
+    asCli(async () => {
+      const r = request(key, id);
+      const prepared = await h.database.transaction((tx) => parts.useCases.prepareImport(tx, r));
+      return h.database.transaction((tx) => parts.useCases.commitImport(tx, r, prepared));
+    });
+  const { id } = await run("pin-1", evidence);
+  expect(h.pins.pinned).toContainEqual({ item_id: id, ids: [evidence] });
+  h.pins.missing.push(gone);
+  const refused = await run("pin-2", gone).catch((e: AppError) => e);
+  expect(refused).toMatchObject({ code: "ITEM_REPORT_INVALID" });
+  expect((refused as AppError).detail).toContain(gone);
 });

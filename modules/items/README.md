@@ -9,10 +9,10 @@
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/mod-items` | 共享 schema（`ItemSummary`、`ItemRow`、`ItemQuery`、`CandidateQuery`、`itemFilters`、`Condition`、`AttributeValue`、`SortOrder`）；服务接口 `ItemsService` 与它的类型（`CreateItemsInput`、`NewItem`、`ItemSourceInput`、`AliveItem`、`GradeLadderSnapshot`、`FrozenGrade`、`MatchGradeInput`、`GradeMatch`、`LadderSyncReport`、`CandidateSelection`、`CandidateFacts`、`SnapshotItem`、`DirectSource`） | host、其他模块 |
-| `@erp4/mod-items/module` | `itemsModule`（`depends: ["games"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
+| `@erp4/mod-items/module` | `itemsModule`（`depends: ["games", "jobs", "images"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
 | `@erp4/mod-items/tables` | `items` schema 的表 | 只有迁移 |
 
-依赖 `games`：已离开代码的产品，其件仍要显示标题、按属性类型读取，声明取自 `GamesService.deactivatedProducts`（最后一次同步的声明）。
+依赖 `games`：已离开代码的产品，其件仍要显示标题、按属性类型读取，声明取自 `GamesService.deactivatedProducts`（最后一次同步的声明）。依赖 `images`：导入件时钉住报告（`IMAGES` 块）引用的证据，找不到 → 422 `ITEM_REPORT_INVALID`；永久清除与开发期清库在同一事务里解钉（ADR-0018 §4）。
 
 ## 服务（`ItemsService`，host 注入给依赖 `items` 的模块）
 

@@ -132,6 +132,7 @@ const deps = {
   items: {} as ProductionDeps["items"],
   images: {
     lockEvidence: async () => [],
+    pinEvidence: async () => [],
     readEvidence: async (gameId: string, id: string) => {
       evidenceReads.push(`${gameId}/${id}`);
       return { id, media_type: "image/png", content: new Uint8Array(3) };

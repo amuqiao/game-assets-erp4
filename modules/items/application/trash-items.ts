@@ -184,6 +184,7 @@ export async function purgeItem(tx: Tx, deps: ItemsDeps, gameId: string, target:
   const holders = (await holdersOf(tx, deps, catalog, [record.id])).get(record.id);
   if (holders !== undefined) throw heldError(holders);
   const descendants = await deps.trash.descendants(tx, gameId, [record.id]);
+  await deps.images.unpinItems(tx, [record.id]);
   await deps.trash.remove(tx, record.id);
   // Conditions may follow source paths: what was made from it loses the attributes it read (ADR-0023 §4).
   await regrade(tx, deps, catalog, gameId, descendants);
