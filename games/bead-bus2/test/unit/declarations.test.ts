@@ -14,7 +14,7 @@ import {
   levelsExporter,
   levelsMake,
 } from "../../module.ts";
-import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
+import { CHAIN_JOBS, LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   CYCLE_ROWS,
@@ -42,6 +42,7 @@ describe("game", () => {
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
       "bead_bus2.art_procedural",
+      ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.level_make",
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
@@ -115,6 +116,8 @@ describe("products", () => {
       "outline_width",
       "weight_sigma",
       "symmetry",
+      "chain",
+      "chain_version",
       "pick_craft",
       "pick_craft_version",
       "colors",
@@ -163,6 +166,7 @@ describe("products", () => {
     expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
       "size",
       "story_zh",
+      "chain",
       "colors",
       "fidelity",
       "picture_hit",
@@ -316,6 +320,16 @@ describe("jobs", () => {
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
+      // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
+      ...CHAIN_JOBS.map((j) => [
+        j.type,
+        "PRODUCTION",
+        "execution" in j ? j.execution : null,
+        "PUBLIC",
+        null,
+        j.paid ?? false,
+        j.timeout_ms ?? null,
+      ]),
       [
         "bead_bus2.level_make",
         "PRODUCTION",

@@ -30,6 +30,11 @@ const texts = { openai: null };
 
 describe("assembleHost", () => {
   test("assembles jobs, games and both games; the engine types are the games' adapted Jobs", () => {
+    // 珠车 2 像素画链路由清单推出（B2-0017），这里取声明里不在固定清单的出画 Job。
+    const fixed = new Set(["bead_bus2.art_generate", "bead_bus2.art_select", "bead_bus2.art_procedural"]);
+    const chainJobs = (GAMES.find((g) => g.id === "bead-bus2")?.jobs ?? []).filter(
+      (j) => j.type.startsWith("bead_bus2.art_") && !fixed.has(j.type),
+    ) as { type: string; execution: string }[];
     const host = assembleHost({
       platform,
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
@@ -89,6 +94,13 @@ describe("assembleHost", () => {
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "jobs.default"],
+      // bead-bus2 的像素画链路（B2-0017）：清单推出，出画 Job 都在默认队列。
+      ...chainJobs.map((j) => [
+        j.type,
+        "PRODUCTION",
+        j.execution,
+        j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
+      ]),
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],

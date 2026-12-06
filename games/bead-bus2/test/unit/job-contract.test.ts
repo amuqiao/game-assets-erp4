@@ -3,6 +3,7 @@
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
 import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
+import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
 import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
@@ -40,6 +41,8 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.art_procedural",
     params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
+  // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑。
+  ...CHAIN_EXAMPLES.map((c) => ({ name: c.type, type: c.type, params: c.params })),
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",

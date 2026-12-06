@@ -2,6 +2,8 @@
 // 取到的 N 现算合并（R28）、`artworkGridOf` 转成关卡内嵌画作；预设尺寸与颜色区间在 `sizes.ts`。
 export * from "./admission.ts";
 export * from "./artwork-file.ts";
+export * from "./benchmark.ts";
+export { CHAIN_EXAMPLES, CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
 export * from "./color.ts";
 export * from "./evaluate.ts";
 export * from "./image.ts";
@@ -14,6 +16,7 @@ export * from "./pipeline.ts";
 export { executeArtProcedural, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
 export * from "./process/index.ts";
 export * from "./prompt/index.ts";
+export { RIVAL_BENCHMARK, RIVAL_REFERENCE } from "./reference-data.ts";
 export * from "./report.ts";
 export * from "./review/index.ts";
 export * from "./sizes.ts";
