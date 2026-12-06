@@ -26,7 +26,13 @@ describe("artwork_evaluate", () => {
           hit: e.picture.hit,
           values: { ...e.picture.values, fidelity: null },
         },
-        structure: { region_cv: e.structure.regionCv, wall_share: e.structure.wallShare, nesting: e.structure.nesting },
+        structure: {
+          region_cv: e.structure.regionCv,
+          max_gate_share: e.structure.maxGateShare,
+          lock_depth: e.structure.lockDepth,
+          color_entropy: e.structure.colorEntropy,
+          outline_coverage: e.structure.outlineCoverage,
+        },
       },
     });
   });

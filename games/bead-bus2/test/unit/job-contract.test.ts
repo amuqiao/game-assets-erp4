@@ -38,7 +38,7 @@ describeJobContract(beadBus2Game, [
   {
     name: "art_procedural (two candidates, pick one)",
     type: "bead_bus2.art_procedural",
-    params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline: 0 },
+    params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。

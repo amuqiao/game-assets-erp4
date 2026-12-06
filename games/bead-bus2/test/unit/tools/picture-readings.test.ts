@@ -33,8 +33,10 @@ describe("picture_readings", () => {
         locked: r.locked,
         leak: r.leak,
         region_cv: s.regionCv,
-        wall_share: s.wallShare,
-        nesting: s.nesting,
+        max_gate_share: s.maxGateShare,
+        lock_depth: s.lockDepth,
+        color_entropy: s.colorEntropy,
+        outline_coverage: s.outlineCoverage,
       },
     });
   });

@@ -37,9 +37,9 @@ export function proceduralCandidate(params: Params, size: ArtSize, seed: bigint)
   const evaluation = evaluate(generated.grid, size, null);
   const problems = [
     ...evaluation.problems,
-    ...(generated.colors === knobs.palette_k
+    ...(generated.colors === knobs.colors
       ? []
-      : [`描边吃掉了颜色：实有 ${generated.colors} 色，旋钮 ${knobs.palette_k} 色`]),
+      : [`描边吃掉了颜色：实有 ${generated.colors} 色，旋钮 ${knobs.colors} 色`]),
   ];
   return { seed, knobs, generated, evaluation, problems };
 }
@@ -54,10 +54,10 @@ export const proceduralTitle = (seed: number, index: number) => `程序画 #${se
 
 /** 画作属性里的旋钮值与挑选规则。 */
 const knobAttributes = (k: Knobs, pick: string) => ({
-  seed_points: k.seed_points,
-  cohesion: k.cohesion,
-  outline: k.outline,
-  spread: k.spread,
+  regions: k.regions,
+  coupling: k.coupling,
+  outline_width: k.outline_width,
+  weight_sigma: k.weight_sigma,
   symmetry: k.symmetry,
   pick_craft: pick,
   pick_craft_version: PICK_CRAFTS.get(pick).version,
@@ -146,7 +146,7 @@ export function proceduralReport(
     {
       kind: "SECTION",
       title: "参数",
-      summary: `颜色数 ${given(params.palette_k)}，种子点 ${given(params.seed_points)}`,
+      summary: `颜色数 ${given(params.colors)}，区域数 ${given(params.regions)}`,
       collapsed: true,
       blocks: [
         {
@@ -155,7 +155,7 @@ export function proceduralReport(
             { key: "label", label: "旋钮" },
             { key: "value", label: "给定" },
           ],
-          rows: (["palette_k", "seed_points", "cohesion", "outline", "spread", "symmetry"] as const).map((k) => ({
+          rows: (["colors", "regions", "coupling", "outline_width", "weight_sigma", "symmetry"] as const).map((k) => ({
             label: k,
             value: given(params[k]),
           })),
@@ -182,24 +182,24 @@ export function proceduralReport(
           title: "旋钮与读数",
           columns: [
             { key: "n", label: "候选" },
-            { key: "knobs", label: "颜色数 / 种子点 / 聚散 / 描边 / 悬殊 / 对称" },
+            { key: "knobs", label: "颜色数 / 区域数 / 耦合强度 / 描边宽度 / 权重离散度 / 镜像对称" },
             { key: "loss", label: "画面损失" },
-            { key: "big_share", label: "大块占比" },
-            { key: "locked", label: "锁" },
-            { key: "region_cv", label: "块大小悬殊" },
-            { key: "wall_share", label: "单墙挡住" },
-            { key: "nesting", label: "嵌套" },
+            { key: "big_share", label: "大区域占比" },
+            { key: "locked", label: "门控占比" },
+            { key: "region_cv", label: "区域面积变异系数" },
+            { key: "max_gate_share", label: "单锁最大门控占比" },
+            { key: "lock_depth", label: "锁钥嵌套深度" },
             { key: "verdict", label: "判定" },
           ],
           rows: candidates.map((c, i) => ({
             n: i + 1,
-            knobs: `${c.knobs.palette_k} / ${c.knobs.seed_points} / ${c.knobs.cohesion} / ${c.knobs.outline} / ${c.knobs.spread} / ${c.knobs.symmetry === "mirror" ? "对称" : "不对称"}`,
+            knobs: `${c.knobs.colors} / ${c.knobs.regions} / ${c.knobs.coupling} / ${c.knobs.outline_width} / ${c.knobs.weight_sigma} / ${c.knobs.symmetry === "mirror" ? "对称" : "不对称"}`,
             loss: Math.round(c.evaluation.picture.loss * 100) / 100,
             big_share: percent(c.evaluation.picture.values.big_share),
             locked: percent(c.evaluation.picture.values.locked as number),
             region_cv: c.evaluation.structure.regionCv,
-            wall_share: percent(c.evaluation.structure.wallShare),
-            nesting: c.evaluation.structure.nesting,
+            max_gate_share: percent(c.evaluation.structure.maxGateShare),
+            lock_depth: c.evaluation.structure.lockDepth,
             verdict: verdict(c, i, result),
           })),
         },

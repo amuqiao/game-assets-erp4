@@ -1,11 +1,11 @@
 // 程序生图的首版做法（B2-0016 §5）：取色 → 分区 → 镜像 → 着色 → 描边，全部由一个候选种子的独立子流决定，同种子同图。
-//   取色   从调色板按色差（CIEDE2000）最远点取 `palette_k` 色：先按子流洗牌，第一色取洗牌后的首色，之后每次取与已选色
+//   取色   从调色板按色差（CIEDE2000）最远点取 `colors` 色：先按子流洗牌，第一色取洗牌后的首色，之后每次取与已选色
 //          最小色差最大的一色（平局取洗牌序在前的）。`outline ≥ 1` 时其中最深（L* 最小）的一色作墙色，不参加着色。
-//   分区   在（`mirror` 时左 19 列的）网格上撒 `seed_points` 个不重合的点，每点生长速度 exp(spread × 标准正态)；多源
+//   分区   在（`mirror` 时左 19 列的）网格上撒 `regions` 个不重合的点，每点生长速度 exp(weight_sigma × 标准正态)；多源
 //          最短路按区域生长（四邻，每步代价 1 ÷ 速度，只从已归属的格向外扩），每格归最先到达的点，平局取点序号小者——
 //          块必连通。
 //   镜像   `mirror` 时把左半镜像到右半（38 宽无中线，跨轴的两格属同一块的左右两半，同色）。
-//   着色   块的邻接图上做 Potts 模型的 Gibbs 采样（`GIBBS_ROUNDS` 轮，每块按 exp(β × 同色邻块数) 抽色，β = `cohesion`）；
+//   着色   块的邻接图上做 Potts 模型的 Gibbs 采样（`GIBBS_ROUNDS` 轮，每块按 exp(β × 同色邻块数) 抽色，β = `coupling`）；
 //          之后有未用的颜色，就按序号把它指派给「块数最多的颜色里最小的一块」（平局取色序号小、块序号小），直到每色一块。
 //   描边   1：每对四邻异色格里改一格为墙色——竖向改上格，横向改离中轴远的那格（左右对称不被破坏）；2：两格都改。
 // 描边吃空某块、某色因此消失时不补，交出时如实报颜色数（链路据此拒收）。
@@ -199,9 +199,9 @@ function colorBlocks(
 /** 按旋钮与候选种子出一张铺满的网格。 */
 export function generate(width: number, height: number, knobs: Knobs, seed: bigint): Generated {
   const rng = streams(seed);
-  const chosen = pickPalette(knobs.palette_k, rng.palette);
+  const chosen = pickPalette(knobs.colors, rng.palette);
   const wallIndex =
-    knobs.outline === 0
+    knobs.outline_width === 0
       ? null
       : chosen.reduce((dark, i) => ((PALETTE_LAB[i]?.[0] ?? 0) < (PALETTE_LAB[dark]?.[0] ?? 0) ? i : dark));
   const fill = chosen.filter((i) => i !== wallIndex);
@@ -209,9 +209,9 @@ export function generate(width: number, height: number, knobs: Knobs, seed: bigi
   const half = knobs.symmetry === "mirror" ? width / 2 : width;
   if (!Number.isInteger(half)) throw new RangeError(`mirror needs an even width, got ${width}`);
   const cells = half * height;
-  if (knobs.seed_points > cells) throw new RangeError(`${knobs.seed_points} seed points exceed ${cells} cells`);
-  const points = shuffled(cells, rng.points).slice(0, knobs.seed_points);
-  const speeds = points.map(() => Math.exp(knobs.spread * normal(rng.speeds)));
+  if (knobs.regions > cells) throw new RangeError(`${knobs.regions} seed points exceed ${cells} cells`);
+  const points = shuffled(cells, rng.points).slice(0, knobs.regions);
+  const speeds = points.map(() => Math.exp(knobs.weight_sigma * normal(rng.speeds)));
   const owner = partition(half, height, points, speeds);
   const sizes = new Array<number>(points.length).fill(0);
   for (const p of owner) sizes[p] = (sizes[p] as number) + 1;
@@ -219,7 +219,7 @@ export function generate(width: number, height: number, knobs: Knobs, seed: bigi
     adjacency(owner, half, height, points.length),
     sizes,
     fill.length,
-    knobs.cohesion,
+    knobs.coupling,
     rng.coloring,
   );
 
@@ -239,11 +239,11 @@ export function generate(width: number, height: number, knobs: Knobs, seed: bigi
         if (x < width - 1 && at[i] !== at[i + 1]) {
           const far = Math.abs(x - center) >= Math.abs(x + 1 - center) ? i : i + 1;
           wall[far] = 1;
-          if (knobs.outline === 2) wall[far === i ? i + 1 : i] = 1;
+          if (knobs.outline_width === 2) wall[far === i ? i + 1 : i] = 1;
         }
         if (y < height - 1 && at[i] !== at[i + width]) {
           wall[i] = 1;
-          if (knobs.outline === 2) wall[i + width] = 1;
+          if (knobs.outline_width === 2) wall[i + width] = 1;
         }
       }
     for (let i = 0; i < wall.length; i++) if (wall[i] === 1) at[i] = wallIndex;

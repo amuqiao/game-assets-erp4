@@ -162,8 +162,10 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     leak: picture.leak,
     noise: picture.noise,
     region_cv: structure.regionCv,
-    wall_share: structure.wallShare,
-    nesting: structure.nesting,
+    max_gate_share: structure.maxGateShare,
+    lock_depth: structure.lockDepth,
+    color_entropy: structure.colorEntropy,
+    outline_coverage: structure.outlineCoverage,
   };
 }
 

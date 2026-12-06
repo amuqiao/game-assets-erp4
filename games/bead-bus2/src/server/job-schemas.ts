@@ -329,7 +329,7 @@ export const ArtProceduralParams = z
   .superRefine((p, issue) => {
     if (p.count > p.candidates)
       issue.addIssue({ code: "custom", path: ["count"], message: `产出数 ${p.count} 超过候选数 ${p.candidates}` });
-    for (const message of knobProblems(p)) issue.addIssue({ code: "custom", path: ["seed_points"], message });
+    for (const message of knobProblems(p)) issue.addIssue({ code: "custom", path: ["regions"], message });
   });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------

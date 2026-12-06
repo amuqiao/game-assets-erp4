@@ -356,21 +356,21 @@ export const artwork = defineProduct({
       description: "加工改动的格子占全部珠子的比例（对照切格合并后的网格）；导入的为空",
     }),
     // 程序生图（B2-0016 §5）：候选实际用的结构旋钮（颜色数即 `colors`），只有程序生图有。
-    integer("seed_points", "种子点数", 1, 1_000, {
+    integer("regions", "区域数", 1, 1_000, {
       required: false,
-      description: "分区的种子点个数（左右对称时是左半的点数）；只有程序生图有",
+      description: "加权 Voronoi 的站点数，一个站点长成一个区域（镜像对称时是左半的区域数）；只有程序生图有",
     }),
-    decimal("cohesion", "同色聚散", -1_000, 1_000, {
+    decimal("coupling", "Potts 耦合强度", -1_000, 1_000, {
       required: false,
       description: "着色时相邻块同色的倾向 β：负值倾向异色，正值倾向同色；只有程序生图有",
     }),
-    integer("outline", "描边层数", 0, 2, {
+    integer("outline_width", "描边宽度", 0, 2, {
       required: false,
       description: "0 不描边，1 线宽 1，2 线宽 2；只有程序生图有",
     }),
-    decimal("spread", "块大小悬殊", 0, 1_000, {
+    decimal("weight_sigma", "权重离散度", 0, 1_000, {
       required: false,
-      description: "种子点生长速度的离散度，0 即等速；只有程序生图有",
+      description: "站点权重（生长速度）的对数标准差 σ，0 即等权；只有程序生图有",
     }),
     {
       name: "symmetry",
@@ -381,7 +381,7 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "只有程序生图有",
     },
-    // 挑选（B2-0016 §4）：走共用选择器的链路记下用的挑选规则。
+    // 挑选（B2-0006 §10）：走共用选择器的链路记下用的挑选规则。
     {
       name: "pick_craft",
       title: "挑选规则",
@@ -416,7 +416,7 @@ export const artwork = defineProduct({
     },
     {
       name: "edge_density",
-      title: "边界密度",
+      title: "边缘密度",
       type: "DECIMAL",
       unit: "%",
       constraints: { min: 0, max: 1 },
@@ -426,7 +426,7 @@ export const artwork = defineProduct({
     },
     {
       name: "mean_region",
-      title: "平均色块",
+      title: "平均区域面积",
       type: "DECIMAL",
       unit: "珠",
       constraints: { min: 1, max: ART_CELLS_MAX },
@@ -452,54 +452,61 @@ export const artwork = defineProduct({
     boolean("picture_hit", "画面命中", {
       key: true,
       description:
-        "画面模型进损失的各项（p3：五段可选色、大块占比、遮挡占比、孤点率、保真分）都在画面区间内；挑选按画面损失排",
+        "画面模型进损失的各项（p3：五段分支因子、大区域占比、遮挡占比、孤立像素率、保真分）都在画面区间内；挑选按画面损失排",
     }),
     decimal("picture_loss", "画面损失", 0, undefined, {
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
     }),
-    decimal("choice", "可选色", 0, PALETTE_SIZE, {
+    decimal("choice", "分支因子", 0, PALETTE_SIZE, {
       description:
-        "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多（只记录；进损失的是五段分别量的可选色）",
+        "画面层模拟里每步从底边够得到的颜色数的均值；即平均分支因子，越高玩家可选越多（只记录；进损失的是五段分别量的分支因子）",
     }),
     ...CHOICE_BAND_TITLES.map((title, b) =>
-      decimal(`choice_${b + 1}`, `可选色·${title}`, 0, PALETTE_SIZE, {
+      decimal(`choice_${b + 1}`, `分支因子·${title}`, 0, PALETTE_SIZE, {
         description: `画面层模拟按进度分五段，第 ${b + 1} 段（${title}）每步从底边够得到的颜色数的均值（进画面损失，只有下沿）`,
       }),
     ),
-    decimal("big_share", "大块占比", 0, 1, {
+    decimal("big_share", "大区域占比", 0, 1, {
       unit: "%",
       description: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多（进画面损失，只有上沿）",
     }),
-    decimal("narrow", "窄口率", 0, 1, { unit: "%", description: "画面层模拟里可选颜色不超过 2 种的步数占比" }),
+    decimal("narrow", "低分支步占比", 0, 1, { unit: "%", description: "画面层模拟里可选颜色不超过 2 种的步数占比" }),
     decimal("occluded_share", "遮挡占比", 0, 1, {
       unit: "%",
       description: "只走空格与本色格从底边够不到的珠子占全部珠子；只有被别色挡住的珠子能让车等",
     }),
-    decimal("top_region", "最大块占比", 0, 1, {
+    decimal("top_region", "最大区域占比", 0, 1, {
       unit: "%",
       description: "最大同色连通块占全部珠子；越高越是大片色块（只记录）",
     }),
     decimal("row_colors", "每行颜色数", 0, PALETTE_SIZE, {
       description: "每行里至少 2 珠的颜色数，按行平均（只记录）",
     }),
-    decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
-    decimal("locked", "锁住占比", 0, 1, {
+    decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
+    decimal("locked", "门控占比", 0, 1, {
       unit: "%",
       description: "被一种颜色单独围住、够不到底边的珠子占比；底行占四分之一以上的背景色、地面色不算锁（只记录）",
     }),
-    decimal("leak", "漏缝占比", 0, 1, {
+    decimal("leak", "缺口敏感度", 0, 1, {
       unit: "%",
       description: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比，取各色最大；越高越是轮廓没封口（只记录）",
     }),
-    // 结构读数（B2-0016 §3）：评估器在画面读数之外加的三项，只记录。
-    decimal("region_cv", "块大小悬殊", 0, undefined, {
-      description: "同色连通块大小（珠数）的变异系数；越高大块小块越悬殊（只记录）",
+    // 结构读数（B2-0006 §9）：评估器在画面读数之外加的几项，只记录；名字与出处见 B2-0006 指标总表。
+    decimal("region_cv", "区域面积变异系数", 0, undefined, {
+      description: "同色四连通区域面积（珠数）的变异系数（标准差 ÷ 均值）；越高区域大小越不均（只记录）",
     }),
-    decimal("wall_share", "单墙挡住占比", 0, 1, {
+    decimal("max_gate_share", "单锁最大门控占比", 0, 1, {
       unit: "%",
-      description: "一种颜色单独当墙时够不到底边的别色珠子占比，取各色最大；与锁住占比同口径（只记录）",
+      description: "锁钥结构里单个锁（一种颜色）门控的珠子占比，取各色最大；与门控占比同口径（只记录）",
     }),
-    integer("nesting", "嵌套层数", 0, PALETTE_SIZE, {
+    decimal("color_entropy", "颜色分布熵", 0, 1, {
+      description: "各色珠数的香农熵 ÷ ln(颜色数)（Pielou 均匀度）；1 即各色一样多（只记录）",
+    }),
+    decimal("outline_coverage", "描边覆盖率", 0, 1, {
+      unit: "%",
+      description: "区域边界（四邻异色的珠对）里含边界上最常见那一色的比例；整圈描边的画接近 1（只记录）",
+    }),
+    integer("lock_depth", "锁钥嵌套深度", 0, PALETTE_SIZE, {
       description: "一颗珠子被几种颜色各自单独围住，取最大；要出去得先打开几道不同颜色的墙（只记录）",
     }),
     {
@@ -789,7 +796,7 @@ export const artProcedural = defineJob({
   type: "bead_bus2.art_procedural",
   title: "程序生图",
   description:
-    "按种子与结构旋钮（颜色数、种子点数、同色聚散、描边、块大小悬殊、对称）直接构造铺满的珠子网格：多源区域生长分块、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
+    "按种子与结构旋钮（颜色数、区域数、Potts 耦合强度、描边宽度、权重离散度、镜像对称）直接构造铺满的珠子网格：加权 Voronoi 区域生长分区、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",

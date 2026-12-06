@@ -12,11 +12,11 @@ const W = 38;
 const H = 52;
 const params = (extra: Record<string, unknown>) => ArtProceduralParams.parse({ size: "s38x52", ...extra });
 const knobs = (extra: Partial<Knobs>): Knobs => ({
-  palette_k: 8,
-  seed_points: 24,
-  cohesion: -1,
-  outline: 1,
-  spread: 0.5,
+  colors: 8,
+  regions: 24,
+  coupling: -1,
+  outline_width: 1,
+  weight_sigma: 0.5,
   symmetry: "none",
   ...extra,
 });
@@ -37,7 +37,7 @@ describe("procedural generator", () => {
     );
   });
 
-  test("fills the preset with palette keys; an admitted candidate has exactly palette_k colours", () => {
+  test("fills the preset with palette keys; an admitted candidate has exactly colors colours", () => {
     const keys = new Set(PALETTE.map((p) => p.key));
     const candidates = proceduralCandidates(params({ candidates: 8, count: 1 }), 3);
     for (const c of candidates) {
@@ -46,15 +46,15 @@ describe("procedural generator", () => {
         expect(row).toHaveLength(W);
         for (const key of row) expect(keys.has(key)).toBe(true);
       }
-      if (c.problems.length === 0) expect(c.generated.colors).toBe(c.knobs.palette_k);
+      if (c.problems.length === 0) expect(c.generated.colors).toBe(c.knobs.colors);
     }
     expect(candidates.some((c) => c.problems.length === 0)).toBe(true);
   });
 
   test("with an outline no two different non-wall colours touch", () => {
-    for (const outline of [1, 2])
+    for (const outline_width of [1, 2])
       for (const seed of [1n, 2n, 3n]) {
-        const { grid, wall } = generate(W, H, knobs({ outline }), seed);
+        const { grid, wall } = generate(W, H, knobs({ outline_width }), seed);
         for (let y = 0; y < H; y++)
           for (let x = 0; x < W; x++) {
             const a = cell(grid.rows, x, y);
@@ -71,8 +71,8 @@ describe("procedural generator", () => {
   });
 
   test("mirror symmetry holds left to right, outline included", () => {
-    for (const outline of [0, 1, 2]) {
-      const { grid } = generate(W, H, knobs({ outline, symmetry: "mirror" }), 9n);
+    for (const outline_width of [0, 1, 2]) {
+      const { grid } = generate(W, H, knobs({ outline_width, symmetry: "mirror" }), 9n);
       for (const row of grid.rows) expect([...row].reverse().join("")).toBe(row);
     }
   });
@@ -101,13 +101,13 @@ describe("procedural generator", () => {
 
 describe("bead_bus2.art_procedural", () => {
   test("produces count artworks from the candidates, with knobs, pick rule and a valid report", async () => {
-    const out = await runLeaf(artProcedural, { size: "s38x52", candidates: 3, count: 2, seed: 4, outline: 0 });
+    const out = await runLeaf(artProcedural, { size: "s38x52", candidates: 3, count: 2, seed: 4, outline_width: 0 });
     expect(out.items).toHaveLength(2);
     for (const item of out.items) {
       expect(item.attributes).toMatchObject({
         source_kind: "procedural",
         size: "s38x52",
-        outline: 0,
+        outline_width: 0,
         pick_craft: "admitted",
         pick_craft_version: PICK_CRAFTS.get("admitted").version,
       });
@@ -123,7 +123,7 @@ describe("bead_bus2.art_procedural", () => {
 
   test("count above candidates and seed points below the colour count are rejected", () => {
     expect(ArtProceduralParams.safeParse({ size: "s38x52", candidates: 2, count: 3 }).success).toBe(false);
-    expect(ArtProceduralParams.safeParse({ size: "s38x52", palette_k: 10, seed_points: 8 }).success).toBe(false);
+    expect(ArtProceduralParams.safeParse({ size: "s38x52", colors: 10, regions: 8 }).success).toBe(false);
   });
 
   test("fails with ARTWORK_NOT_ADMITTED when no candidate is admitted", async () => {
@@ -134,10 +134,10 @@ describe("bead_bus2.art_procedural", () => {
         candidates: 2,
         count: 1,
         seed: 1,
-        palette_k: 16,
-        seed_points: 16,
-        outline: 2,
-        cohesion: 3,
+        colors: 16,
+        regions: 16,
+        outline_width: 2,
+        coupling: 3,
       });
     await expect(run()).rejects.toMatchObject({ code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED" });
   });

@@ -1,4 +1,4 @@
-// 工具「挑选画作」（ADR-0027 §8，B2-0016 §4）：选择器 `pickArtworks` 的对外入口——给一组候选的评估结果（`artwork_evaluate`
+// 工具「挑选画作」（ADR-0027 §8，B2-0006 §10）：选择器 `pickArtworks` 的对外入口——给一组候选的评估结果（`artwork_evaluate`
 // 的 admitted、picture.loss、picture.values.fidelity）与网格，按挑选规则挑出 `count` 张。只读评估结果，不再量；与本组
 // 前面某个网格相同的跳过。只是一层声明，链路直接调函数，不调本工具。
 import { defineTool, z } from "@erp4/sdk";

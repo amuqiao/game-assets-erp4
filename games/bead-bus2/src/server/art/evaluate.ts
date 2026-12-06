@@ -1,4 +1,4 @@
-// 评估器（B2-0016 §3）：所有出画链路共用的同一把尺子。一张候选网格 → 准入逐条 + 画面模型的读数、损失与命中 + 结构
+// 评估器（B2-0006 §9）：所有出画链路共用的同一把尺子。一张候选网格 → 准入逐条 + 画面模型的读数、损失与命中 + 结构
 // 读数。纯函数、确定；各链路直接调它，工具 `artwork_evaluate` 只是对外入口。保真分没有原图可比时传 null（缺项）。
 import { type StructureReadings, structureReadings } from "../../shared/features/index.ts";
 import { admissionChecks, type Check, failedChecks } from "./admission.ts";
