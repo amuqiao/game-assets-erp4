@@ -1,0 +1,144 @@
+// 出画链路「程序生图」（B2-0016 §5、§7）：同种子同图；加候选数不改前面的候选；尺寸、调色板、铺满；准入的颜色数等于旋钮；
+// 描边后异色不相接；对称；分区的块连通；Job 落件数等于 count，属性与报告完整，都不准入即失败。不断言旋钮默认值与读数数值。
+import { REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
+import { describe, expect, test } from "vitest";
+import { artProcedural } from "../../module.ts";
+import { generate, type Knobs, partition, proceduralCandidates } from "../../src/server/art/procedural/index.ts";
+import { ArtProceduralParams, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
+import { PALETTE } from "../../src/shared/palette.ts";
+import { runLeaf } from "./support/jobs.ts";
+
+const W = 38;
+const H = 52;
+const params = (extra: Record<string, unknown>) => ArtProceduralParams.parse({ size: "s38x52", ...extra });
+const knobs = (extra: Partial<Knobs>): Knobs => ({
+  palette_k: 8,
+  seed_points: 24,
+  cohesion: -1,
+  outline: 1,
+  spread: 0.5,
+  symmetry: "none",
+  ...extra,
+});
+const cell = (rows: readonly string[], x: number, y: number) => rows[y]?.[x] as string;
+
+describe("procedural generator", () => {
+  test("the same knobs and seed give the same grid; another seed gives another", () => {
+    const one = generate(W, H, knobs({}), 11n);
+    expect(generate(W, H, knobs({}), 11n)).toEqual(one);
+    expect(generate(W, H, knobs({}), 12n).grid.rows).not.toEqual(one.grid.rows);
+  });
+
+  test("adding candidates leaves the earlier candidates unchanged", () => {
+    const few = proceduralCandidates(params({ candidates: 3, count: 1 }), 5);
+    const more = proceduralCandidates(params({ candidates: 6, count: 1 }), 5);
+    expect(more.slice(0, 3).map((c) => [c.knobs, c.generated.grid])).toEqual(
+      few.map((c) => [c.knobs, c.generated.grid]),
+    );
+  });
+
+  test("fills the preset with palette keys; an admitted candidate has exactly palette_k colours", () => {
+    const keys = new Set(PALETTE.map((p) => p.key));
+    const candidates = proceduralCandidates(params({ candidates: 8, count: 1 }), 3);
+    for (const c of candidates) {
+      expect(c.generated.grid.rows).toHaveLength(H);
+      for (const row of c.generated.grid.rows) {
+        expect(row).toHaveLength(W);
+        for (const key of row) expect(keys.has(key)).toBe(true);
+      }
+      if (c.problems.length === 0) expect(c.generated.colors).toBe(c.knobs.palette_k);
+    }
+    expect(candidates.some((c) => c.problems.length === 0)).toBe(true);
+  });
+
+  test("with an outline no two different non-wall colours touch", () => {
+    for (const outline of [1, 2])
+      for (const seed of [1n, 2n, 3n]) {
+        const { grid, wall } = generate(W, H, knobs({ outline }), seed);
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < W; x++) {
+            const a = cell(grid.rows, x, y);
+            for (const [nx, ny] of [
+              [x + 1, y],
+              [x, y + 1],
+            ] as const) {
+              if (nx >= W || ny >= H) continue;
+              const b = cell(grid.rows, nx, ny);
+              if (a !== wall && b !== wall) expect(a).toBe(b);
+            }
+          }
+      }
+  });
+
+  test("mirror symmetry holds left to right, outline included", () => {
+    for (const outline of [0, 1, 2]) {
+      const { grid } = generate(W, H, knobs({ outline, symmetry: "mirror" }), 9n);
+      for (const row of grid.rows) expect([...row].reverse().join("")).toBe(row);
+    }
+  });
+
+  test("every seed point grows one connected block", () => {
+    const width = 19;
+    const points = [0, 100, 500, 987, 300, 640];
+    const owner = partition(width, H, points, [1, 3, 0.5, 2, 1, 0.25]);
+    points.forEach((start, p) => {
+      const seen = new Set([start]);
+      const stack = [start];
+      while (stack.length > 0) {
+        const at = stack.pop() as number;
+        const x = at % width;
+        for (const n of [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, at - width, at + width])
+          if (n >= 0 && n < owner.length && owner[n] === p && !seen.has(n)) {
+            seen.add(n);
+            stack.push(n);
+          }
+      }
+      expect(seen.size).toBe(owner.filter((o) => o === p).length);
+    });
+    expect(owner.every((o) => o >= 0)).toBe(true);
+  });
+});
+
+describe("bead_bus2.art_procedural", () => {
+  test("produces count artworks from the candidates, with knobs, pick rule and a valid report", async () => {
+    const out = await runLeaf(artProcedural, { size: "s38x52", candidates: 3, count: 2, seed: 4, outline: 0 });
+    expect(out.items).toHaveLength(2);
+    for (const item of out.items) {
+      expect(item.attributes).toMatchObject({
+        source_kind: "procedural",
+        size: "s38x52",
+        outline: 0,
+        pick_craft: "admitted",
+        pick_craft_version: PICK_CRAFTS.get("admitted").version,
+      });
+      expect(item.attributes.fidelity).toBeUndefined();
+      expect(String(item.attributes.title)).toMatch(/^程序画 #4-\d+$/);
+      expect(validateArtworkContent(item.content.bytes, item.attributes)).toEqual([]);
+      expect(item.report?.media_type).toBe(REPORT_MEDIA_TYPE);
+      const report = JSON.parse(new TextDecoder().decode(item.report?.bytes));
+      expect(ReportDocumentSchema.safeParse(report).success).toBe(true);
+    }
+    expect(artProcedural.paid).toBeUndefined();
+  });
+
+  test("count above candidates and seed points below the colour count are rejected", () => {
+    expect(ArtProceduralParams.safeParse({ size: "s38x52", candidates: 2, count: 3 }).success).toBe(false);
+    expect(ArtProceduralParams.safeParse({ size: "s38x52", palette_k: 10, seed_points: 8 }).success).toBe(false);
+  });
+
+  test("fails with ARTWORK_NOT_ADMITTED when no candidate is admitted", async () => {
+    // 种子点与颜色数相同、粗描边、强聚散：总有颜色被描边吃掉；挑不出时逐个写明。
+    const run = () =>
+      runLeaf(artProcedural, {
+        size: "s38x52",
+        candidates: 2,
+        count: 1,
+        seed: 1,
+        palette_k: 16,
+        seed_points: 16,
+        outline: 2,
+        cohesion: 3,
+      });
+    await expect(run()).rejects.toMatchObject({ code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED" });
+  });
+});

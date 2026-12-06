@@ -3,12 +3,15 @@
 export * from "./admission.ts";
 export * from "./artwork-file.ts";
 export * from "./color.ts";
+export * from "./evaluate.ts";
 export * from "./image.ts";
 export * from "./jobs.ts";
 export * from "./merge.ts";
+export { PICK_CRAFTS, pickArtworks } from "./pick-craft.ts";
 export * from "./picks.ts";
 export * from "./picture/index.ts";
 export * from "./pipeline.ts";
+export { executeArtProcedural, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
 export * from "./process/index.ts";
 export * from "./prompt/index.ts";
 export * from "./report.ts";

@@ -88,6 +88,7 @@ describe("assembleHost", () => {
       ["levels.make", "BATCH", "ORCHESTRATED", "production.batch"],
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],

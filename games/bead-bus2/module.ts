@@ -12,13 +12,14 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
-import { PICK_CRAFTS } from "./src/server/art/pick-craft.ts";
 import {
   ART_SIZES,
   ART_TITLE_MAX,
   ArtGenerateParams,
+  ArtProceduralParams,
   ArtSelectParams,
   BRIEF_MAX,
+  executeArtProcedural,
   executeArtSelect,
   executeLevelBuild,
   executeLevelMeasure,
@@ -35,6 +36,7 @@ import {
   LevelsMakeParams,
   levelCurve,
   PAIRING_KINDS,
+  PICK_CRAFTS,
   PICTURE_MODEL,
   PROCESS_CRAFTS,
   PROMPT_CRAFTS,
@@ -44,6 +46,8 @@ import {
   SCENE_MAX,
   STORY_MAX,
   SUBJECT_MAX,
+  SYMMETRIES,
+  SYMMETRY_TITLES,
   validateArtworkContent,
   validateLevelContent,
   WORD_MAX,
@@ -351,6 +355,51 @@ export const artwork = defineProduct({
       required: false,
       description: "加工改动的格子占全部珠子的比例（对照切格合并后的网格）；导入的为空",
     }),
+    // 程序生图（B2-0016 §5）：候选实际用的结构旋钮（颜色数即 `colors`），只有程序生图有。
+    integer("seed_points", "种子点数", 1, 1_000, {
+      required: false,
+      description: "分区的种子点个数（左右对称时是左半的点数）；只有程序生图有",
+    }),
+    decimal("cohesion", "同色聚散", -1_000, 1_000, {
+      required: false,
+      description: "着色时相邻块同色的倾向 β：负值倾向异色，正值倾向同色；只有程序生图有",
+    }),
+    integer("outline", "描边层数", 0, 2, {
+      required: false,
+      description: "0 不描边，1 线宽 1，2 线宽 2；只有程序生图有",
+    }),
+    decimal("spread", "块大小悬殊", 0, 1_000, {
+      required: false,
+      description: "种子点生长速度的离散度，0 即等速；只有程序生图有",
+    }),
+    {
+      name: "symmetry",
+      title: "对称",
+      type: "ENUM",
+      enum_values: SYMMETRIES.map((value) => ({ value, title: SYMMETRY_TITLES[value] })),
+      required: false,
+      source: "GIVEN",
+      description: "只有程序生图有",
+    },
+    // 挑选（B2-0016 §4）：走共用选择器的链路记下用的挑选规则。
+    {
+      name: "pick_craft",
+      title: "挑选规则",
+      type: "ENUM",
+      enum_values: PICK_CRAFTS.enumValues(),
+      required: false,
+      source: "GIVEN",
+      description: "从候选里挑出这张的规则；插画链路暂未改走共用选择器，为空",
+    },
+    {
+      name: "pick_craft_version",
+      title: "挑选规则版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: false,
+      source: "GIVEN",
+      description: "该挑选规则的版本",
+    },
     // 画面：颜色、保真与层叠（B2-0005 §3.10，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     {
@@ -733,6 +782,24 @@ export const artSelect = defineJob({
   execute: executeArtSelect,
 });
 
+/**
+ * 程序生图（B2-0016 §5）：按种子与结构旋钮直接构造网格，共用评估器评估、共用选择器挑选后落件；免费、可整段重跑。
+ */
+export const artProcedural = defineJob({
+  type: "bead_bus2.art_procedural",
+  title: "程序生图",
+  description:
+    "按种子与结构旋钮（颜色数、种子点数、同色聚散、描边、块大小悬殊、对称）直接构造铺满的珠子网格：多源区域生长分块、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "artwork",
+  max_items: 16,
+  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
+  params: ArtProceduralParams,
+  timeout_ms: 120_000,
+  execute: executeArtProcedural,
+});
+
 // ---- 出关（B2-0010，R35） ---------------------------------------------------------------------------------------
 
 const MINUTE = 60_000;
@@ -879,7 +946,7 @@ export const beadBus2Game = defineGame({
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
   products: [artwork, level],
-  jobs: [artGenerate, artSelect, levelMake, levelBuild, levelMeasure, levelsMake],
+  jobs: [artGenerate, artSelect, artProcedural, levelMake, levelBuild, levelMeasure, levelsMake],
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],

@@ -35,12 +35,13 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares two products, six jobs, one allocator, one exporter and three players", () => {
+  test("珠车 2 declares two products, seven jobs, one allocator, one exporter and three players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
+      "bead_bus2.art_procedural",
       "bead_bus2.level_make",
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
@@ -109,6 +110,13 @@ describe("products", () => {
       "process_craft_version",
       "process_steps",
       "process_changed",
+      "seed_points",
+      "cohesion",
+      "outline",
+      "spread",
+      "symmetry",
+      "pick_craft",
+      "pick_craft_version",
       "colors",
       "fidelity",
       "edge_density",
@@ -302,6 +310,7 @@ describe("jobs", () => {
     ).toEqual([
       ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
+      ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       [
         "bead_bus2.level_make",
         "PRODUCTION",
