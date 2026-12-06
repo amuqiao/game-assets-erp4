@@ -16,6 +16,7 @@ export const closeLines: ProcessStrategy = {
   version: 1,
   title: "补线",
   variable: false,
+  focusable: false,
   apply(grid: Grid) {
     const { width, height } = grid;
     const cells = grid.rows.join("");

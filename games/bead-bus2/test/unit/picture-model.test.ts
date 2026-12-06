@@ -12,7 +12,7 @@ import {
   resolvePicture,
   STANDARD_PICTURE,
 } from "../../src/server/index.ts";
-import { pictureReadings, SIZE_KEYS } from "../../src/shared/index.ts";
+import { CHOICE_BANDS, pictureReadings, SIZE_KEYS } from "../../src/shared/index.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const grid = (rows: readonly string[]) => ({ width: (rows[0] as string).length, height: rows.length, rows });
@@ -28,12 +28,36 @@ describe("picture readings", () => {
       ),
     ).toEqual({
       choice: 1,
+      bandChoice: Array.from({ length: CHOICE_BANDS }, () => 1),
       narrow: 1,
       occludedShare: 0,
       topRegion: 1,
+      bigShare: 1,
       noise: 0,
       rowColors: 1,
     });
+  });
+
+  test("band choice follows the progress: an open picture keeps its choices, a banded one never has more than one", () => {
+    const stripes = pictureReadings(
+      fill(6, 8, (x) => "abc"[Math.floor(x / 2)] as string),
+      4,
+    );
+    expect(stripes.bandChoice).toHaveLength(CHOICE_BANDS);
+    expect(stripes.bandChoice[0]).toBe(3);
+    const bands = pictureReadings(
+      fill(6, 6, (_, y) => "abc"[Math.floor(y / 2)] as string),
+      6,
+    );
+    expect(bands.bandChoice.every((v) => v === 1)).toBe(true);
+  });
+
+  test("big share counts every block above two cars, not only the largest", () => {
+    // 两条 3×8 的竖条各 24 珠：Smax 10 时都超过 2 车（20 珠），合计是整张；Smax 12 时都不超过。
+    const two = fill(6, 8, (x) => (x < 3 ? "a" : "b"));
+    expect(pictureReadings(two, 10).bigShare).toBe(1);
+    expect(pictureReadings(two, 10).topRegion).toBeCloseTo(0.5, 3);
+    expect(pictureReadings(two, 12).bigShare).toBe(0);
   });
 
   test("vertical stripes reach the bottom edge: every colour is offered and none is hidden", () => {
@@ -140,11 +164,9 @@ describe("loss and hit", () => {
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    // 单色：每步只有一色可选（窄口率 1），没有被别色挡住的珠子（遮挡占比 0），最大块是整张、每行一色；可选色只记录。
-    expect(a.gaps.narrow).toBeGreaterThan(0);
-    expect(a.gaps.occluded_share).toBeGreaterThan(0);
-    expect(a.gaps.top_region).toBeGreaterThan(0);
-    expect(a.gaps.row_colors).toBeGreaterThan(0);
+    // 单色：每步只有一色可选、没有被别色挡住的珠子、整张一块；除保真分与孤点率外，进损失的每项都越界。
+    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity" && k !== "noise"))
+      expect(a.gaps[k], k).toBeGreaterThan(0);
     expect(a.recorded).toEqual({ choice: 1 });
     const sum = a.resolved.model.keys.reduce((s, k) => s + (a.gaps[k] as number), 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);

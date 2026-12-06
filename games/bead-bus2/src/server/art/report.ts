@@ -9,7 +9,15 @@ import { PALETTE_SIZE } from "../../shared/limits.ts";
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
-import { assessPicture, PICTURE_KEYS, type PictureAssessment, type PictureKey } from "./picture/index.ts";
+import {
+  assessPicture,
+  CHOICE_KEYS,
+  type ChoiceKey,
+  isChoiceKey,
+  PICTURE_KEYS,
+  type PictureAssessment,
+  type PictureKey,
+} from "./picture/index.ts";
 import { type Assessment, type Choice, type ProcessedCandidate, processedName } from "./pipeline.ts";
 import { PROCESS_PLANS } from "./process/index.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
@@ -415,11 +423,10 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
       changed: c.changed === 0 ? "0" : `${c.changed} 格（${percent(c.changed_share)}）`,
       colors: gridColors(c),
       fidelity: percent(c.fidelity),
-      narrow: percent(c.values.narrow),
+      choices: CHOICE_KEYS.map((k) => round2(c.values[k])).join(" / "),
+      big_share: percent(c.values.big_share),
       occluded: percent(c.values.occluded_share),
       noise: percent(c.values.noise),
-      row_colors: c.values.row_colors,
-      top_region: percent(c.values.top_region),
       loss: c.loss,
       verdict:
         c.duplicate_of !== null
@@ -461,11 +468,10 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
         { key: "changed", label: "改动" },
         { key: "colors", label: "颜色数" },
         { key: "fidelity", label: "保真分" },
-        { key: "narrow", label: "窄口率" },
+        { key: "choices", label: "可选色（开局 → 残局五段）" },
+        { key: "big_share", label: "大块占比" },
         { key: "occluded", label: "遮挡占比" },
         { key: "noise", label: "孤点率" },
-        { key: "row_colors", label: "每行颜色数" },
-        { key: "top_region", label: "最大块占比" },
         { key: "loss", label: "画面损失" },
         { key: "verdict", label: "判定" },
       ],
@@ -483,6 +489,12 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   fidelity: "保真分",
   top_region: "最大块占比",
   row_colors: "每行颜色数",
+  choice_1: "可选色·开局",
+  choice_2: "可选色·前段",
+  choice_3: "可选色·中段",
+  choice_4: "可选色·后段",
+  choice_5: "可选色·残局",
+  big_share: "大块占比",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -491,13 +503,19 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   fidelity: "合并后网格与原图的像素一致率（留空只算前景）；加工后扣掉换色造成的失真（相近色不算）",
   top_region: "最大同色连通块占全部珠子的比例；越高越是大片色块",
   row_colors: "每行里至少 2 珠的颜色数，按行平均；越高每层颜色越多",
+  ...(Object.fromEntries(
+    CHOICE_KEYS.map((k, b) => [
+      k,
+      `画面层模拟按进度分五段，第 ${b + 1} 段每步从底边够得到的颜色数的均值；越高这一层玩家可选越多`,
+    ]),
+  ) as Record<ChoiceKey, string>),
+  big_share: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多",
 };
-/** 每行颜色数是颜色数，其余是比例。 */
-const pictureValue = (key: PictureKey, v: number) => (key === "row_colors" ? `${round2(v)} 色` : percent(v));
+/** 每行颜色数与分段可选色是颜色数，其余是比例。 */
+const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);
+const pictureValue = (key: PictureKey, v: number) => (isCount(key) ? `${round2(v)} 色` : percent(v));
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
-  key === "row_colors" && hi >= PALETTE_SIZE
-    ? `≥ ${round2(lo)} 色`
-    : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
+  isCount(key) && hi >= PALETTE_SIZE ? `≥ ${round2(lo)} 色` : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
 /** 进损失的项（按模型）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */
 const lossKeys = (p: PictureAssessment) => p.resolved.model.keys;
 const intervalOf = (p: PictureAssessment, k: PictureKey) => p.resolved.intervals[k] ?? ([0, 1] as const);
@@ -523,8 +541,8 @@ function pictureChart(p: PictureAssessment): ChartBlock {
   const rows = [...lossKeys(p)].reverse();
   const point = (key: PictureKey) => {
     const [lo, hiRaw] = intervalOf(p, key);
-    // 只有下沿的项（每行颜色数）：上沿画在下沿之上一个尺度处，越往右越好。
-    const hi = key === "row_colors" && hiRaw >= PALETTE_SIZE ? lo + (p.resolved.model.scale[key] ?? 1) : hiRaw;
+    // 只有下沿的项（每行颜色数、分段可选色）：上沿画在下沿之上一个尺度处，越往右越好。
+    const hi = isCount(key) && hiRaw >= PALETTE_SIZE ? lo + (p.resolved.model.scale[key] ?? 1) : hiRaw;
     const position = (p.values[key] - lo) / (hi - lo);
     return {
       x: Math.min(POSITION_MAX, Math.max(POSITION_MIN, round2(position))),

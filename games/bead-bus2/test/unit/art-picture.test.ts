@@ -401,7 +401,15 @@ describe("art_generate: draw → write → prompt → buy", () => {
   test("a filled picture: the facts and the brief go to the model; its rest goes into the prompt and onto the artwork", async () => {
     const { output, submitted } = await runOrchestrated(
       artGenerate,
-      { size: "s38x52", seed: 5, candidates: 1, readability: false, brief: "冬天下雪" },
+      // 只测画面与提示词的接线，不加工。
+      {
+        size: "s38x52",
+        seed: 5,
+        candidates: 1,
+        readability: false,
+        brief: "冬天下雪",
+        process: { plans: ["base"], loop_steps: 0 },
+      },
       {
         evidence: [evidence("ev-1", sectors(["j", "u", "o", "q", "w", "l"].map(rgbOf)))],
         children: (call) =>

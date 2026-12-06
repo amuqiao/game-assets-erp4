@@ -1,9 +1,12 @@
 // 画面读数（B2-0006 §8.1）：画面给玩家多少选择、有没有大片色块、碎不碎。纯函数、确定；与出画种子无关。
 //   choice         画面层模拟：每步从「从底边经空格能到达的颜色」里等概率挑一色，取它离底边最近的 min(Smax, 剩余) 颗
 //                  （一次 BFS 穿过空格与本色格，近似 A3 的逐颗重找），记录每步可到达的颜色数，取全程均值；
+//   bandChoice     同一模拟按进度分 `CHOICE_BANDS` 段（以该步之前已取走的珠子占比分段，开局 → 残局），每段的可到达
+//                  颜色数均值：可选色按层取量（R65）；
 //   narrow         同一模拟里可到达颜色数 ≤ 2 的步数占比；
 //   occludedShare  自剥（B2-0006 §2）够不到的珠子占全部珠子；
 //   topRegion      最大同色四连通块的珠数 ÷ 珠子数；
+//   bigShare       珠数超过 `BIG_BLOCK_CARS` 车（× Smax）的同色四连通块，珠子合计 ÷ 珠子数（大片色块不止看最大一块）；
 //   noise          四邻都不同色（空格与画外算不同）的珠子占比；
 //   rowColors      每行颜色数（该行 ≥ 2 珠的颜色）的均值；画面模型 p2 起进损失（下限）。
 // 模拟不建车队与车位，只是画面的读数；对局手感由难度模型量。随机数取 `stream(0n, "picture:choice:<g>")`。
@@ -16,14 +19,21 @@ import { selfPeel } from "./occlusion.ts";
 export const PICTURE_GAMES = 64;
 /** 「没得选」：可到达颜色数不超过它的步。 */
 export const NARROW_CHOICES = 2;
+/** 可选色按进度分几段（开局 → 残局）。 */
+export const CHOICE_BANDS = 5;
+/** 「大块」：珠数超过几车（× Smax）的同色连通块。 */
+export const BIG_BLOCK_CARS = 2;
 
 export interface PictureReadings {
   /** 两位小数。 */
   readonly choice: number;
+  /** 每段的可选色（两位小数），长度 `CHOICE_BANDS`，开局在前。 */
+  readonly bandChoice: readonly number[];
   /** 0–1，三位小数。 */
   readonly narrow: number;
   readonly occludedShare: number;
   readonly topRegion: number;
+  readonly bigShare: number;
   readonly noise: number;
   /** 两位小数。 */
   readonly rowColors: number;
@@ -39,90 +49,129 @@ export function pictureReadings(grid: Grid, seatCap: number): PictureReadings {
   let steps = 0;
   let choices = 0;
   let narrow = 0;
+  const bandSum = new Array<number>(CHOICE_BANDS).fill(0);
+  const bandSteps = new Array<number>(CHOICE_BANDS).fill(0);
   for (let g = 0; g < PICTURE_GAMES; g++) {
-    for (const count of simulate(geometry, seatCap, g)) {
+    for (const [taken, count] of simulate(geometry, seatCap, g)) {
       steps++;
       choices += count;
       if (count <= NARROW_CHOICES) narrow++;
+      const band = Math.min(CHOICE_BANDS - 1, Math.floor((taken / beads) * CHOICE_BANDS));
+      bandSum[band] = (bandSum[band] as number) + count;
+      bandSteps[band] = (bandSteps[band] as number) + 1;
     }
+  }
+  // 一段里没有步（一车取走的珠子跨过整段）时取前一段的值：可选色只会随进度变少，不会凭空变多。
+  const bandChoice: number[] = [];
+  for (let b = 0; b < CHOICE_BANDS; b++) {
+    const n = bandSteps[b] as number;
+    bandChoice.push(n > 0 ? round((bandSum[b] as number) / n, 2) : (bandChoice[b - 1] ?? round(choices / steps, 2)));
   }
   return {
     choice: round(choices / steps, 2),
+    bandChoice,
     narrow: round(narrow / steps, 3),
     occludedShare: round(occludedBeads(geometry) / beads, 3),
     topRegion: round(largestRegion(geometry) / beads, 3),
+    bigShare: round(bigBlockBeads(geometry, BIG_BLOCK_CARS * seatCap) / beads, 3),
     noise: round(isolatedBeads(geometry) / beads, 3),
     rowColors: round(meanRowColors(geometry), 2),
   };
 }
 
-/** 一局画面层模拟：返回每步可到达的颜色数。 */
-function simulate(geometry: Geometry, seatCap: number, game: number): number[] {
+/**
+ * 一局画面层模拟：返回每步 [此前已取走的珠子数, 可到达的颜色数]。「从底边经空格可达的空格」只增不减，按取走的珠子增量
+ * 扩张，露出的珠子按颜色计数；取珠的 BFS 取够一车即停。结果与每步整图重算相同，只是不重复走已知的部分。
+ */
+function simulate(geometry: Geometry, seatCap: number, game: number): (readonly [number, number])[] {
   const { cells, width, height, neighbors, colorKeys } = geometry;
   const color = Int16Array.from(geometry.cellColor);
   const left = geometry.beadsByColor.map((own) => own.length);
   const rng = stream(0n, `picture:choice:${game}`);
-  const dist = new Int32Array(cells);
+  const reach = new Uint8Array(cells);
+  const exposed = new Uint8Array(cells);
+  const shown = new Int32Array(colorKeys.length);
+  const seen = new Int32Array(cells).fill(-1);
   const queue = new Int32Array(cells);
-  const front = new Uint8Array(colorKeys.length);
-  const counts: number[] = [];
+  const counts: (readonly [number, number])[] = [];
   let remaining = geometry.beadCell.length;
   const bottom = (height - 1) * width;
-  while (remaining > 0) {
+  const expose = (cell: number) => {
+    const c = color[cell] as number;
+    if (c < 0 || exposed[cell] === 1) return;
+    exposed[cell] = 1;
+    shown[c] = (shown[c] as number) + 1;
+  };
+  /** 从一个刚连上底边的空格扩张可达区，顺带露出它碰到的珠子。 */
+  const flood = (start: number) => {
+    reach[start] = 1;
+    let tail = 0;
+    queue[tail++] = start;
+    for (let head = 0; head < tail; head++) {
+      const cell = queue[head] as number;
+      for (let d = 0; d < 4; d++) {
+        const next = neighbors[cell * 4 + d] as number;
+        if (next < 0 || reach[next] === 1) continue;
+        if ((color[next] as number) >= 0) expose(next);
+        else {
+          reach[next] = 1;
+          queue[tail++] = next;
+        }
+      }
+    }
+  };
+  for (let cell = bottom; cell < cells; cell++) expose(cell);
+  for (let cell = bottom; cell < cells; cell++) if ((color[cell] as number) < 0 && reach[cell] === 0) flood(cell);
+  for (let step = 0; remaining > 0; step++) {
     // 露出：底行珠子，或与「从底边经空格可达的空格」相邻的珠子。
-    front.fill(0);
-    dist.fill(-1);
+    const open: number[] = [];
+    for (let c = 0; c < shown.length; c++) if ((shown[c] as number) > 0) open.push(c);
+    counts.push([geometry.beadCell.length - remaining, open.length]);
+    const pick = open[rng.below(open.length)] as number;
+    const take = Math.min(seatCap, left[pick] as number);
+    // 取珠：从底行的空格或本色格出发，只走空格与本色格，按 BFS 先后取本色珠，取够即停。
     let head = 0;
     let tail = 0;
     for (let cell = bottom; cell < cells; cell++) {
       const c = color[cell] as number;
-      if (c < 0) {
-        dist[cell] = 0;
-        queue[tail++] = cell;
-      } else front[c] = 1;
-    }
-    while (head < tail) {
-      const cell = queue[head++] as number;
-      for (let d = 0; d < 4; d++) {
-        const next = neighbors[cell * 4 + d] as number;
-        if (next < 0 || (dist[next] as number) >= 0) continue;
-        dist[next] = 0;
-        const c = color[next] as number;
-        if (c < 0) queue[tail++] = next;
-        else front[c] = 1;
-      }
-    }
-    const open: number[] = [];
-    for (let c = 0; c < front.length; c++) if (front[c] === 1) open.push(c);
-    counts.push(open.length);
-    const pick = open[rng.below(open.length)] as number;
-    const take = Math.min(seatCap, left[pick] as number);
-    // 取珠：从底行的空格或本色格出发，只走空格与本色格，按 BFS 先后取本色珠。
-    dist.fill(-1);
-    head = 0;
-    tail = 0;
-    for (let cell = bottom; cell < cells; cell++) {
-      const c = color[cell] as number;
       if (c < 0 || c === pick) {
-        dist[cell] = 0;
+        seen[cell] = step;
         queue[tail++] = cell;
       }
     }
     const taken: number[] = [];
-    while (head < tail) {
+    while (head < tail && taken.length < take) {
       const cell = queue[head++] as number;
-      if (color[cell] === pick && taken.length < take) taken.push(cell);
+      if (color[cell] === pick) {
+        taken.push(cell);
+        if (taken.length === take) break;
+      }
       for (let d = 0; d < 4; d++) {
         const next = neighbors[cell * 4 + d] as number;
-        if (next < 0 || (dist[next] as number) >= 0) continue;
+        if (next < 0 || seen[next] === step) continue;
         const c = color[next] as number;
         if (c >= 0 && c !== pick) continue;
-        dist[next] = 0;
+        seen[next] = step;
         queue[tail++] = next;
       }
     }
     // 本色够得到的不足一车时只取够得到的（车没坐满，与调研原型同口径）。
-    for (const cell of taken) color[cell] = -1;
+    for (const cell of taken) {
+      color[cell] = -1;
+      if (exposed[cell] === 1) {
+        exposed[cell] = 0;
+        shown[pick] = (shown[pick] as number) - 1;
+      }
+    }
+    for (const cell of taken) {
+      if (reach[cell] === 1) continue;
+      let joined = cell >= bottom;
+      for (let d = 0; d < 4 && !joined; d++) {
+        const next = neighbors[cell * 4 + d] as number;
+        joined = next >= 0 && reach[next] === 1;
+      }
+      if (joined) flood(cell);
+    }
     left[pick] = (left[pick] as number) - taken.length;
     remaining -= taken.length;
   }
@@ -139,10 +188,19 @@ function occludedBeads(geometry: Geometry): number {
 }
 
 function largestRegion(geometry: Geometry): number {
+  return Math.max(...regionSizes(geometry));
+}
+
+function bigBlockBeads(geometry: Geometry, above: number): number {
+  return regionSizes(geometry).reduce((sum, n) => (n > above ? sum + n : sum), 0);
+}
+
+/** 每个同色四连通块的珠数。 */
+function regionSizes(geometry: Geometry): number[] {
   const { cells, cellColor, neighbors } = geometry;
   const seen = new Uint8Array(cells);
   const stack = new Int32Array(cells);
-  let best = 0;
+  const sizes: number[] = [];
   for (let start = 0; start < cells; start++) {
     const c = cellColor[start] as number;
     if (c < 0 || seen[start] === 1) continue;
@@ -160,9 +218,9 @@ function largestRegion(geometry: Geometry): number {
         stack[top++] = next;
       }
     }
-    if (size > best) best = size;
+    sizes.push(size);
   }
-  return best;
+  return sizes;
 }
 
 function isolatedBeads(geometry: Geometry): number {

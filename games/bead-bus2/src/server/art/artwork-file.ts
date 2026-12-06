@@ -155,6 +155,8 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     occluded_share: picture.occludedShare,
     top_region: picture.topRegion,
     row_colors: picture.rowColors,
+    ...Object.fromEntries(picture.bandChoice.map((v, b) => [`choice_${b + 1}`, v])),
+    big_share: picture.bigShare,
     noise: picture.noise,
   };
 }

@@ -23,6 +23,7 @@ export const recolorComponents: ProcessStrategy = {
   version: 1,
   title: "分块换色",
   variable: true,
+  focusable: false,
   apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);

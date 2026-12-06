@@ -21,9 +21,11 @@ describe("picture_readings", () => {
       kind: "OK",
       output: {
         choice: r.choice,
+        band_choice: r.bandChoice,
         narrow: r.narrow,
         occluded_share: r.occludedShare,
         top_region: r.topRegion,
+        big_share: r.bigShare,
         noise: r.noise,
         row_colors: r.rowColors,
       },

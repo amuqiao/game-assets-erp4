@@ -247,21 +247,34 @@ export const ArtGenerateParams = z
     { message: "色数须在该尺寸的颜色区间内", path: ["colors"] },
   );
 
-export const ArtSelectParams = z.strictObject({
-  title: artTitle,
-  evidence: z
-    .array(evidenceRef())
-    .min(1)
-    .max(ART_CANDIDATES.max)
-    .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
-  size: sizeParam,
-  transparent: transparentParam,
-  seed: Seed32.optional().meta({
-    title: "种子",
-    description: "决定加工变体（拆块怎么切、换哪种近色）；不填取任务自带的种子，实际用的种子写进报告",
-  }),
-  process: processParam,
-});
+export const ArtSelectParams = z
+  .strictObject({
+    title: artTitle,
+    evidence: z
+      .array(evidenceRef())
+      .min(1)
+      .max(ART_CANDIDATES.max)
+      .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
+    prompt_strategies: z
+      .array(choice(Object.fromEntries(PROMPT_STRATEGIES.entries.map((s) => [s.key, s.title]))))
+      .optional()
+      .meta({
+        title: "提示词策略",
+        description:
+          "复用已买原图时照抄当初每张原图的提示词策略（第 i 个对应第 i 张证据，个数与证据相同），画作属性与报告照样按策略归因、供提示词调优汇总；版本按当前登记的记。不填即不归因",
+      }),
+    size: sizeParam,
+    transparent: transparentParam,
+    seed: Seed32.optional().meta({
+      title: "种子",
+      description: "决定加工变体（拆块怎么切、换哪种近色）；不填取任务自带的种子，实际用的种子写进报告",
+    }),
+    process: processParam,
+  })
+  .refine((p) => p.prompt_strategies === undefined || p.prompt_strategies.length === p.evidence.length, {
+    message: "提示词策略的个数须与候选图证据相同",
+    path: ["prompt_strategies"],
+  });
 
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------
 

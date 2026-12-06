@@ -8,11 +8,13 @@
 // - 背景（碰 2 条以上画布边）画投影：沿左上方向走 1–2 格碰到别的块（主体）的格成为投影，即主体投在背景右下的影子；
 // - 背光面按 4 邻域众数平滑一次，不造孤点；
 // - 暗色：同色系（无彩色配无彩色，有彩色色相角差 ≤ 35°）、与原色 CIEDE2000 色差在 [8, 25]、比原色暗 5–20（明度）、
-//   与邻块色差 ≥ 12；颜色数不超尺寸上限；找不到近色的块跳过。块按大小从大到小处理，结果确定。
+//   与邻块色差 ≥ 12；颜色数不超尺寸上限；找不到时在画里已用色里放宽一档（色差 ≤ 35、暗 ≤ 35，白配浅灰一类），
+//   还找不到的块跳过。块按大小从大到小处理，结果确定；
+// - 回环给了落点（R65）时只处理落在落点里的块，背光面只取落点里的格。
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
 
 export const SHADE = {
   /** 被分明暗的块占全部珠子的下限（不含）。 */
@@ -32,16 +34,19 @@ export const SHADE = {
   darker: [5, 20] as const,
   apart: 12,
   target: 15,
+  /** 找不到近色时放宽一档（只在画里已用色里找）：色差上沿、最多暗多少。 */
+  wide: { hi: 35, lightness: 35 },
 } as const;
 
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 export const shadeRegions: ProcessStrategy = {
   key: "shade_regions",
-  version: 2,
+  version: 3,
   title: "明暗",
   variable: false,
-  apply(grid: Grid, size: ArtSize) {
+  focusable: true,
+  apply(grid: Grid, size: ArtSize, _rng, focus?: ProcessFocus) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);
@@ -58,7 +63,10 @@ export const shadeRegions: ProcessStrategy = {
     const notes: string[] = [];
     for (const { block, id } of order) {
       const around = neighbours(regions, grid, id).map((n) => regions.blocks[n]?.color as string);
-      const back = block.edges >= 2 ? castShadow(id, block.cells, regions.ids, grid) : formShadow(block.cells, grid);
+      const back = inFocus(
+        block.edges >= 2 ? castShadow(id, block.cells, regions.ids, grid) : formShadow(block.cells, grid),
+        focus,
+      );
       if (back.length === 0) continue;
       const dark = pickColor({
         from: block.color,
@@ -72,6 +80,7 @@ export const shadeRegions: ProcessStrategy = {
         lightness: 0,
         darker: SHADE.darker,
         family: SHADE.family,
+        wide: SHADE.wide,
       });
       if (dark === null) continue;
       used.add(dark);

@@ -4,11 +4,12 @@
 // - 只动贴底边、碰 2 条以上画布边、占全部珠子 > 6% 的最大块（多半是背景；贴底的主体身体只碰底边）；主体与细节不动；
 // - 带是水平的：块内 y ≥ 带的上沿的格全部换色，所以这一块的底行格都在带里，上方部分不再碰底边；
 // - 地面色：同色系（色相角差 ≤ 40°）、与原色 CIEDE2000 色差在 [8, 25]、比原色暗 3–25（明度）、与邻块色差 ≥ 12；
-//   颜色数不超尺寸上限；找不到近色就不动。结果确定。
+//   颜色数不超尺寸上限；找不到近色就不动。结果确定；
+// - 回环给了落点（R65）时只在落点是开局一段（贴底）时做，地面带只取落点里的格。
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
 
 export const GROUND = {
   /** 被换成地面的块占全部珠子的下限（不含）。 */
@@ -26,10 +27,12 @@ export const GROUND = {
 
 export const groundBand: ProcessStrategy = {
   key: "ground_band",
-  version: 1,
+  version: 2,
   title: "地面",
   variable: false,
-  apply(grid: Grid, size: ArtSize) {
+  focusable: true,
+  apply(grid: Grid, size: ArtSize, _rng, focus?: ProcessFocus) {
+    if (focus !== undefined && focus.band !== 0) return { grid, changed: 0, note: "落点不在贴底的一段" };
     const { width, height } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);
@@ -43,7 +46,10 @@ export const groundBand: ProcessStrategy = {
     const block = regions.blocks[target];
     if (block === undefined) return { grid, changed: 0, note: "没有贴底的大块" };
     const top = height - Math.max(GROUND.min_rows, Math.round(height * GROUND.rows));
-    const band = block.cells.filter((p) => Math.floor(p / width) >= top);
+    const band = inFocus(
+      block.cells.filter((p) => Math.floor(p / width) >= top),
+      focus,
+    );
     if (band.length === block.size) return { grid, changed: 0, note: "贴底的大块整个都在地面带里" };
     const ground = pickColor({
       from: block.color,

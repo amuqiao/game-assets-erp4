@@ -1,7 +1,8 @@
 // 画面模型与画面规格（B2-0006 §8，R62、R65）：指标定义固定在代码（`shared/features/picture.ts`），指标区间是模型里带版本
 // 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。每个模型声明
-// 自己进损失的项（`keys`）：`p1` 四项，`p2` 再加最大块占比与每行颜色数（§8.8）；不进损失的读数只记录。
-import { pictureReadings } from "../../../shared/features/index.ts";
+// 自己进损失的项（`keys`）：`p1` 四项，`p2` 再加最大块占比与每行颜色数（§8.8），`p3` 把可选色按进度分段取量、大块改
+// 量全部大块（§8.9）；不进损失的读数只记录。
+import { CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
 import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { registry } from "../../../shared/registry.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
@@ -9,11 +10,30 @@ import type { Grid } from "../image.ts";
 import type { ArtSize, Composition } from "../sizes.ts";
 
 /** 可以进损失的读数（全集）；哪些进由模型的 `keys` 定。 */
-export const PICTURE_KEYS = ["narrow", "occluded_share", "noise", "fidelity", "top_region", "row_colors"] as const;
+export const PICTURE_KEYS = [
+  "narrow",
+  "occluded_share",
+  "noise",
+  "fidelity",
+  "top_region",
+  "row_colors",
+  "choice_1",
+  "choice_2",
+  "choice_3",
+  "choice_4",
+  "choice_5",
+  "big_share",
+] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 export type PictureValues = Readonly<Record<PictureKey, number>>;
 export type PictureInterval = readonly [number, number];
 export type PictureIntervals = Readonly<Partial<Record<PictureKey, PictureInterval>>>;
+
+/** 分段可选色的键，开局在前（与 `CHOICE_BANDS` 一一对应）。 */
+export const CHOICE_KEYS = ["choice_1", "choice_2", "choice_3", "choice_4", "choice_5"] as const;
+if (CHOICE_KEYS.length !== CHOICE_BANDS) throw new Error("CHOICE_KEYS must match CHOICE_BANDS");
+export type ChoiceKey = (typeof CHOICE_KEYS)[number];
+export const isChoiceKey = (key: PictureKey): key is ChoiceKey => (CHOICE_KEYS as readonly string[]).includes(key);
 
 /** 每项的值域（合格测试用）：每行颜色数是颜色数，其余都是比例。 */
 export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
@@ -23,6 +43,12 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   fidelity: [0, 1],
   top_region: [0, 1],
   row_colors: [0, PALETTE_SIZE],
+  choice_1: [0, PALETTE_SIZE],
+  choice_2: [0, PALETTE_SIZE],
+  choice_3: [0, PALETTE_SIZE],
+  choice_4: [0, PALETTE_SIZE],
+  choice_5: [0, PALETTE_SIZE],
+  big_share: [0, 1],
 };
 
 export interface PictureProfile {
@@ -129,7 +155,58 @@ export const p2: PictureModel = Object.freeze<PictureModel>({
   }),
 });
 
-export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1, p2]);
+/** `p3` 的分段可选色下沿：38 宽两档按下表，小尺寸按格子少乘系数（同 `p2` 每行颜色数随尺寸的比例）。 */
+const P3_CHOICE_FLOOR = [3.8, 5.2, 5.5, 5.2, 3.5] as const;
+const choiceFloors = (factor: number): PictureIntervals =>
+  Object.fromEntries(
+    CHOICE_KEYS.map((k, b) => [k, [Math.round((P3_CHOICE_FLOOR[b] as number) * factor * 10) / 10, PALETTE_SIZE]]),
+  );
+const P3_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
+  s17x18: { ...NOISE_BY_SIZE.s17x18, ...choiceFloors(0.67) },
+  s24x28: { ...NOISE_BY_SIZE.s24x28, ...choiceFloors(0.84) },
+  s30x32: { ...NOISE_BY_SIZE.s30x32, ...choiceFloors(0.89) },
+  s38x42: { ...NOISE_BY_SIZE.s38x42, ...choiceFloors(1) },
+  s38x52: { ...NOISE_BY_SIZE.s38x52, ...choiceFloors(1) },
+};
+const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k) => [k, [0, PALETTE_SIZE]]));
+
+/**
+ * `p3` 版本 1（B2-0006 §8.9，R65）：可选色按层取量——把画面层模拟按进度分 5 段，每段的可选色各有下沿（两头低、中间
+ * 高）；大片色块改量「超过 2 车的块合计占比」。下沿与上沿参考竞品 38×52 原图 19 张的分布（约在 P25 与中位之间，
+ * 竞品只作参考），是可调的目标；尺度取能让一段差 0.5 色就明显进损失的量。窄口率、最大块、每行颜色数只记录。
+ */
+export const p3: PictureModel = Object.freeze<PictureModel>({
+  key: "p3",
+  version: 1,
+  title: "画面 p3",
+  keys: [...CHOICE_KEYS, "big_share", "occluded_share", "noise", "fidelity"],
+  profiles: Object.freeze<Record<string, PictureProfile>>({
+    rich: {
+      title: "丰富",
+      base: { big_share: [0, 0.35], occluded_share: [0.8, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
+      by_size: P3_RICH_BY_SIZE,
+    },
+    light: {
+      title: "轻",
+      // 入门画只管「不碎、切得准」（同 `p2` 的「轻」）。
+      base: { ...NO_CHOICE_FLOOR, big_share: [0, 1], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
+      by_size: NOISE_BY_SIZE,
+    },
+  }),
+  scale: Object.freeze({
+    choice_1: 0.5,
+    choice_2: 0.5,
+    choice_3: 0.5,
+    choice_4: 0.5,
+    choice_5: 0.5,
+    big_share: 0.1,
+    occluded_share: 0.036,
+    noise: 0.019,
+    fidelity: 0.05,
+  }),
+});
+
+export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1, p2, p3]);
 
 export interface PictureSpec {
   readonly key: string;
@@ -145,7 +222,7 @@ export interface PictureSpec {
 export const STANDARD_PICTURE: PictureSpec = Object.freeze({
   key: "standard",
   title: "标准",
-  model: "p2",
+  model: "p3",
   profile: "rich",
   by_size: Object.freeze({ s17x18: { profile: "light" } }),
   subject_profile: "light",
@@ -175,7 +252,7 @@ export function resolvePicture(spec: PictureSpec, size: SizeKey, composition: Co
 
 export interface PictureAssessment {
   readonly resolved: ResolvedPicture;
-  /** 六项读数（都量；进不进损失看模型的 `keys`）。 */
+  /** 全部读数（都量；进不进损失看模型的 `keys`）。 */
   readonly values: PictureValues;
   /** 进损失的每项：越界量 ÷ 尺度（在区间内为 0）。 */
   readonly gaps: Readonly<Partial<Record<PictureKey, number>>>;
@@ -205,7 +282,7 @@ function scaleOf(model: PictureModel, key: PictureKey): number {
   return scale;
 }
 
-/** 由六项读数按规格算越界、损失与命中（回环每一步都用它）。 */
+/** 由读数按规格算越界、损失与命中（回环每一步都用它）。 */
 export function judgePicture(
   values: PictureValues,
   choice: number,
@@ -232,8 +309,17 @@ export function assessPicture(grid: Grid, size: ArtSize, fidelity: number, spec 
     fidelity: Math.round(fidelity * 1000) / 1000,
     top_region: r.topRegion,
     row_colors: r.rowColors,
+    ...choiceValues(r.bandChoice),
+    big_share: r.bigShare,
   };
   return judgePicture(values, r.choice, size, spec);
+}
+
+/** 分段可选色 → 各段的键。 */
+export function choiceValues(bands: readonly number[]): Record<ChoiceKey, number> {
+  if (bands.length !== CHOICE_KEYS.length)
+    throw new RangeError(`expected ${CHOICE_KEYS.length} bands, got ${bands.length}`);
+  return Object.fromEntries(CHOICE_KEYS.map((k, b) => [k, bands[b] as number])) as Record<ChoiceKey, number>;
 }
 
 /** 合格测试（B2-0006 §8.4）的结构部分：返回问题清单，空即合格。 */

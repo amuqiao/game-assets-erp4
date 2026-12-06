@@ -15,7 +15,6 @@ import {
   deltaE2000,
   type Grid,
   LOOP_MIN_DELTA,
-  LOOP_STEPS,
   mergeToN,
   PALETTE_LAB,
   type ProcessSettings,
@@ -357,9 +356,11 @@ describe("rejections, pick and determinism", () => {
       seed: 3,
       image: 0,
     });
+    // 不变量与步数无关：注入 2 步（38×52 一步要量十几次画面，跑上限太慢）。
+    const steps = 2;
     const off = assessImage(bytes, S38, settings(0));
-    const on = assessImage(bytes, S38, settings(LOOP_STEPS.max));
-    expect(assessImage(bytes, S38, settings(LOOP_STEPS.max))).toEqual(on);
+    const on = assessImage(bytes, S38, settings(steps));
+    expect(assessImage(bytes, S38, settings(steps))).toEqual(on);
     for (const c of off.processed) {
       expect(c.stop).toBe("OFF");
       expect(c.steps.every((s) => s.source === "PLAN")).toBe(true);
@@ -367,7 +368,7 @@ describe("rejections, pick and determinism", () => {
     expect(on.processed.some((c) => c.steps.some((s) => s.source === "LOOP"))).toBe(true);
     for (const [i, c] of on.processed.entries()) {
       const loop = c.steps.filter((s) => s.source === "LOOP");
-      expect(loop.length).toBeLessThanOrEqual(LOOP_STEPS.max);
+      expect(loop.length).toBeLessThanOrEqual(steps);
       // 链路起点是同方案关回环时的结果；每保留一步，损失至少降 LOOP_MIN_DELTA（取整到两位，留半个最小单位的余量）。
       const losses = [(off.processed[i] as (typeof off.processed)[number]).loss, ...loop.map((s) => s.loss as number)];
       for (let k = 1; k < losses.length; k++)

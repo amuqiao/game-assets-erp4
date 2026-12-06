@@ -92,6 +92,23 @@ export function labelRegions(grid: Grid): Regions {
   return { ids, blocks };
 }
 
+/** 背景判据（R65）：碰 2 条以上画布边、贴边的格至少占画布周长的这个比例（主体常只是一角碰边）。 */
+export const BACKGROUND_BORDER = 0.12;
+
+/** 这一块是不是背景：纹样、点缀、边框只加在背景上。 */
+export function isBackground(block: Regions["blocks"][number], grid: Grid): boolean {
+  if (block.edges < 2) return false;
+  const { width, height } = grid;
+  const border = block.cells.filter((p) => {
+    const [x, y] = [p % width, Math.floor(p / width)];
+    return x === 0 || y === 0 || x === width - 1 || y === height - 1;
+  }).length;
+  return border >= BACKGROUND_BORDER * (2 * (width + height) - 4);
+}
+
+/** 无彩色（彩度低于 `NEUTRAL_CHROMA`）。 */
+export const isNeutral = (key: string): boolean => chromaHue(key)[0] < NEUTRAL_CHROMA;
+
 /** 一块的 4 邻接邻块编号（升序）。 */
 export function neighbours(regions: Regions, grid: Grid, id: number): number[] {
   const { width, height } = grid;
@@ -146,18 +163,35 @@ export function pickColor(options: {
   readonly darker?: readonly [number, number];
   /** 只要同色系（`sameFamily`）的颜色，值为色相角差上限（度）。 */
   readonly family?: number;
+  /**
+   * 放宽一档（R65）：豆子调色板只有 25 色，白、藏青、天蓝一类常没有近色。按上面的条件找不到时，只在画里已用的颜色里
+   * 再找一次，色差上沿换成 `hi`、明度差上限换成 `lightness`（有 `darker` 时暗多少的上沿也换成它）。
+   */
+  readonly wide?: { readonly hi: number; readonly lightness: number };
 }): string | null {
-  const { from, neighbours: around, used, max, lo, hi, target, apart, avoid } = options;
+  const found = pickOnce(options, null);
+  if (found !== null || options.wide === undefined) return found;
+  return pickOnce(options, options.wide);
+}
+
+function pickOnce(
+  options: Parameters<typeof pickColor>[0],
+  wide: { readonly hi: number; readonly lightness: number } | null,
+): string | null {
+  const { from, neighbours: around, used, max, lo, target, apart, avoid } = options;
+  const hi = wide?.hi ?? options.hi;
   const fromL = lightness(from);
   let best: { key: string; score: number } | null = null;
   for (const c of PALETTE) {
-    if (c.key === from || avoid?.has(c.key)) continue;
+    if (c.key === from || avoid?.has(c.key) || (wide !== null && !used.has(c.key))) continue;
     if (!used.has(c.key) && used.size >= max) continue;
     const d = keyDistance(from, c.key);
     if (d < lo || d > hi) continue;
     const drop = fromL - lightness(c.key);
     const darker = options.darker;
-    if (darker === undefined ? Math.abs(drop) > options.lightness : drop < darker[0] || drop > darker[1]) continue;
+    const span = wide?.lightness ?? options.lightness;
+    if (darker === undefined ? Math.abs(drop) > span : drop < darker[0] || drop > (wide?.lightness ?? darker[1]))
+      continue;
     if (options.family !== undefined && !sameFamily(from, c.key, options.family)) continue;
     if (around.some((n) => n === c.key || keyDistance(n, c.key) < apart)) continue;
     const score = Math.abs(d - target);

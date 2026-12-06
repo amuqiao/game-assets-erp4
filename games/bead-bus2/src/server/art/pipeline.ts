@@ -4,11 +4,14 @@
 // 之后按画面读数回环，出一个最终候选）→ 每个最终候选各自准入、量画面。纯函数：同样的字节、预设与加工设置得到同样的
 // 评估（可 JSON 序列化，作编排步骤的检查点）。挑选（`chooseCandidate`）在全部原图的全部最终候选上按画面规格排（R62）。
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
+import { staticPeel } from "../../shared/features/index.ts";
 import { PALETTE } from "../../shared/palette.ts";
 import { SplitMix64 } from "../../shared/random.ts";
+import { Geometry } from "../../shared/rules/board.ts";
 import { accentColors, admissionChecks, type Check, failedChecks } from "./admission.ts";
 import {
   agreement,
+  agreementTable,
   type Background,
   CUT_SHIFTS,
   centerFrame,
@@ -23,17 +26,19 @@ import {
   shiftFrame,
   subjectBox,
   subjectFrame,
+  tableAgreement,
   transparentPixels,
   voteGrid,
 } from "./image.ts";
 import { type MergeStep, mergeToN } from "./merge.ts";
-import { assessPicture, type PictureAssessment, type PictureValues } from "./picture/index.ts";
+import { assessPicture, CHOICE_KEYS, type PictureAssessment, type PictureValues } from "./picture/index.ts";
 import {
   LOOP_MIN_DELTA,
   LOOP_STRATEGIES,
   LOOP_TRIES,
   loopSeed,
   PROCESS_PLANS,
+  type ProcessFocus,
   type ProcessStep,
   planVariable,
   runPlan,
@@ -65,6 +70,33 @@ export interface ProcessSettings {
 export const FIDELITY_TOLERANCE = 25;
 /** 加工改动格占全部珠子的上限（R64）：超过的候选不准入。 */
 export const CHANGED_SHARE_MAX = 0.35;
+
+/**
+ * 回环的落点（R65）：分段可选色里越界最多的一段（都在区间内时为 null）；这一段对应的格按静态剥层的进度分（层号从浅到
+ * 深累计珠数，落在该段占比里的层），与画面层模拟的分段同口径。铺满的画每层就是一行，开局一段是底下几行。
+ */
+export function loopFocus(grid: Grid, picture: PictureAssessment): ProcessFocus | null {
+  let band = -1;
+  let worst = 0;
+  CHOICE_KEYS.forEach((key, b) => {
+    const gap = picture.gaps[key] ?? 0;
+    if (gap > worst) [band, worst] = [b, gap];
+  });
+  if (band < 0) return null;
+  const peel = staticPeel(new Geometry(grid.width, grid.height, grid.rows));
+  const total = peel.perLayer.reduce((sum, layer) => sum + layer.reduce((a, n) => a + n, 0), 0);
+  const bandOfLayer: number[] = [];
+  let before = 0;
+  for (const layer of peel.perLayer) {
+    bandOfLayer.push(Math.min(CHOICE_KEYS.length - 1, Math.floor((before / total) * CHOICE_KEYS.length)));
+    before += layer.reduce((a, n) => a + n, 0);
+  }
+  const cells = new Uint8Array(grid.width * grid.height);
+  peel.cellLayer.forEach((layer, p) => {
+    if (layer >= 0 && bandOfLayer[layer] === band) cells[p] = 1;
+  });
+  return { band, cells };
+}
 
 /** 回环为什么停（R65）：命中、无进步、步数到上限、回环关闭（`loop_steps` = 0）、固定段的结果不准入（不回环）。 */
 export type LoopStop = "HIT" | "NO_GAIN" | "MAX_STEPS" | "OFF" | "NOT_ADMITTED";
@@ -207,10 +239,11 @@ export function assessPixels(
 
   // 4 收颜色数：超过上限才合并，合并到上限；不因珠子少而合并。
   const merged = mergeToN(pick.grid, size.colors.max);
-  const fidelity = agreement(labels, pick.shifted, merged.grid, merged.recolor);
+  const table = agreementTable(labels, pick.shifted, size.width, size.height, merged.recolor);
+  const fidelity = tableAgreement(table, merged.grid);
   const checks = admissionChecks(merged.grid, size);
   // 5 加工：每条链路（方案 × 变体）固定段 + 回环段，出一个最终候选，各自准入、量画面（R64、R65）。
-  const tolerant = (grid: Grid) => agreement(labels, pick.shifted, grid, merged.recolor, FIDELITY_TOLERANCE);
+  const tolerant = (grid: Grid) => tableAgreement(table, grid, FIDELITY_TOLERANCE);
   const processed = processCandidates(merged.grid, size, process, fidelity, tolerant, trace);
   return {
     size: size.key,
@@ -274,7 +307,17 @@ function processCandidates(
         if ((base.rows[y] as string)[x] !== (grid.rows[y] as string)[x]) changed += 1;
     return changed;
   };
+  // 同一张图的不同链路、不同尝试常落到同一张网格上（如补线后再回环），按网格缓存评估。
+  const judged = new Map<string, Judged>();
   const judge = (grid: Grid): Judged => {
+    const key = grid.rows.join("/");
+    const hit = judged.get(key);
+    if (hit !== undefined) return hit;
+    const result = judgeOnce(grid);
+    judged.set(key, result);
+    return result;
+  };
+  const judgeOnce = (grid: Grid): Judged => {
     const changed = changedOf(grid);
     const f = changed === 0 ? fidelity : Math.min(1, Math.max(0, fidelity - (baseTolerant - tolerant(grid))));
     const checks = admissionChecks(grid, size);
@@ -311,11 +354,22 @@ function processCandidates(
           break;
         }
         let best: { judged: Judged; step: ProcessStep } | null = null;
-        for (const strategy of LOOP_STRATEGIES) {
+        const focus = loopFocus(current.grid, current.picture);
+        const tries = LOOP_STRATEGIES.flatMap((strategy) =>
+          focus !== null && strategy.focusable
+            ? [
+                { strategy, focus: null },
+                { strategy, focus },
+              ]
+            : [{ strategy, focus: null }],
+        );
+        for (const { strategy, focus: at } of tries) {
           for (let attempt = 1; attempt <= (strategy.variable ? LOOP_TRIES : 1); attempt++) {
-            const stepSeed = loopSeed(seed, n, strategy.key, attempt);
-            const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed));
+            const stepSeed = loopSeed(seed, n, at === null ? strategy.key : `${strategy.key}@${at.band}`, attempt);
+            const outcome = strategy.apply(current.grid, size, new SplitMix64(stepSeed), at ?? undefined);
             if (outcome.changed === 0) continue;
+            if (at !== null && outsideFocus(current.grid, outcome.grid, at))
+              throw new Error(`process strategy ${strategy.key} changed cells outside its focus`);
             const judged = judge(outcome.grid);
             if (!guarded(current, judged)) continue;
             const better =
@@ -329,7 +383,7 @@ function processCandidates(
                   key: strategy.key,
                   version: strategy.version,
                   changed: outcome.changed,
-                  note: outcome.note,
+                  note: at === null ? outcome.note : `第 ${at.band + 1} 段：${outcome.note}`,
                   source: "LOOP",
                   seed: strategy.variable ? stepSeed.toString() : null,
                   loss: judged.picture.loss,
@@ -381,6 +435,15 @@ function processCandidates(
     }
   }
   return out;
+}
+
+/** 加工改到了落点外的格。 */
+function outsideFocus(before: Grid, after: Grid, focus: ProcessFocus): boolean {
+  for (let y = 0; y < before.height; y++)
+    for (let x = 0; x < before.width; x++)
+      if ((before.rows[y] as string)[x] !== (after.rows[y] as string)[x] && focus.cells[y * before.width + x] !== 1)
+        return true;
+  return false;
 }
 
 type Framing =

@@ -1,17 +1,19 @@
 // 策略「拆块」（R64，R65 放宽）：铺满的画常有一整片单色背景，切格后是一个超大连通块，每行颜色少、可选色少。把它按
 // 种子切成 2–4 份，除最大的一份外换成相近色（同一片背景的深浅变化），只动这一块：
-// - 只拆碰到 2 条以上画布边的最大块（多半是背景；贴底的主体身体只碰 1 条），且占全部珠子 > 10%；
+// - 只拆碰到 2 条以上画布边的最大块（多半是背景；贴底的主体身体只碰 1 条），且占全部珠子 > 10%；回环给了落点
+//   （R65）时改为拆落点里格数最多的这种块、只切它落在落点里的部分（至少 `focus_min` 格）；
 // - 切法是种子点的 Voronoi 分区（同 scikit-image `segmentation.slic` 之前的种子划分思路，这里只要几份）：种子之间
 //   横向距离不小于纵向的一半，分界线就是竖向或斜向（横切几乎不增加每行颜色数）；分完按 4 邻域众数平滑一次，
 //   不造孤点；每份 ≥ 全部珠子的 3%，否则换一组种子（至多 24 次）；
 // - 新颜色与原色同色系（无彩色配无彩色，有彩色色相角差 ≤ 40°）、CIEDE2000 色差在 [8, 25]、明度差 ≤ 10，与邻块和
 //   其他新颜色色差 ≥ 15；颜色数不超尺寸上限。
-//   色差目标在 [10, 22] 里按种子取，所以变体之间配色也不同。找不到合适的颜色就把那一份并回原色。
+//   色差目标在 [10, 22] 里按种子取，所以变体之间配色也不同。找不到时在画里已用色里放宽一档（色差 ≤ 32、明度差 ≤ 25，
+//   同色系不变）；还找不到就把那一份并回原色。
 import type { SplitMix64 } from "../../../shared/random.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { labelRegions, neighbours, paint, pickColor, usedColors } from "./regions.ts";
-import type { ProcessStrategy } from "./strategy.ts";
+import { inFocus, type ProcessFocus, type ProcessStrategy } from "./strategy.ts";
 
 export const SPLIT = {
   /** 被拆的块至少碰几条画布边。 */
@@ -22,45 +24,54 @@ export const SPLIT = {
   share: 0.1,
   /** 每份占全部珠子的下限。 */
   part: 0.03,
+  /** 有落点时，块落在落点里至少几格。 */
+  focus_min: 40,
   /** 换种子的次数上限。 */
   tries: 24,
   /** 新颜色与原色的色差区间、明度差上限、与邻色的最小色差。 */
   delta: [8, 25] as const,
   lightness: 10,
   apart: 15,
+  /** 找不到近色时放宽一档（只在画里已用色里找）：色差上沿、明度差上限。 */
+  wide: { hi: 32, lightness: 25 },
 } as const;
 
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 export const splitLarge: ProcessStrategy = {
   key: "split_large",
-  version: 3,
+  version: 4,
   title: "拆块",
   variable: true,
-  apply(grid: Grid, size: ArtSize, rng: SplitMix64) {
+  focusable: true,
+  apply(grid: Grid, size: ArtSize, rng: SplitMix64, focus?: ProcessFocus) {
     const { width } = grid;
     const regions = labelRegions(grid);
     const beads = regions.blocks.reduce((sum, b) => sum + b.size, 0);
     let target = -1;
+    let most = 0;
     regions.blocks.forEach((b, id) => {
-      if (b.edges >= SPLIT.edges && (target < 0 || b.size > (regions.blocks[target]?.size ?? 0))) target = id;
+      const n = inFocus(b.cells, focus).length;
+      if (b.edges >= SPLIT.edges && n > most) [target, most] = [id, n];
     });
     const block = regions.blocks[target];
-    if (block === undefined || block.size / beads <= SPLIT.share) return { grid, changed: 0, note: "没有可拆的大块" };
+    const big = focus === undefined ? (block?.size ?? 0) / beads > SPLIT.share : most >= SPLIT.focus_min;
+    if (block === undefined || !big) return { grid, changed: 0, note: "没有可拆的大块" };
+    const cells = inFocus(block.cells, focus);
 
     const partMin = Math.ceil(SPLIT.part * beads);
-    const parts = Math.min(2 + rng.below(3), Math.floor(block.size / partMin));
+    const parts = Math.min(2 + rng.below(3), Math.floor(cells.length / partMin));
     if (parts < 2) return { grid, changed: 0, note: "大块不够分" };
     const xy = (p: number) => [p % width, Math.floor(p / width)] as const;
     let assignment: Int8Array | null = null;
     for (let attempt = 0; attempt < SPLIT.tries && assignment === null; attempt++) {
-      const seeds = Array.from({ length: parts }, () => xy(block.cells[rng.below(block.size)] as number));
+      const seeds = Array.from({ length: parts }, () => xy(cells[rng.below(cells.length)] as number));
       const upright = seeds.every(([ax, ay], i) =>
         seeds.slice(i + 1).every(([bx, by]) => Math.abs(ax - bx) * 2 >= Math.abs(ay - by) && (ax !== bx || ay !== by)),
       );
       if (!upright) continue;
-      const nearest = new Int8Array(block.size);
-      block.cells.forEach((p, k) => {
+      const nearest = new Int8Array(cells.length);
+      cells.forEach((p, k) => {
         const [x, y] = xy(p);
         let best = 0;
         let bestD = Number.POSITIVE_INFINITY;
@@ -70,7 +81,7 @@ export const splitLarge: ProcessStrategy = {
         });
         nearest[k] = best;
       });
-      const smoothed = smooth(block.cells, nearest, width, parts);
+      const smoothed = smooth(cells, nearest, width, parts);
       const counts = Array.from({ length: parts }, (_, s) => smoothed.filter((v) => v === s).length);
       if (counts.every((n) => n >= partMin)) assignment = smoothed;
     }
@@ -96,11 +107,12 @@ export const splitLarge: ProcessStrategy = {
         apart: SPLIT.apart,
         lightness: SPLIT.lightness,
         family: SPLIT.family,
+        wide: SPLIT.wide,
       });
       if (color === null) continue;
       colors.push(color);
       used.add(color);
-      block.cells.forEach((p, k) => {
+      cells.forEach((p, k) => {
         if (done[k] === s) changes.set(p, color);
       });
     }

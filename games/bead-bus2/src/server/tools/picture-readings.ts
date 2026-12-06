@@ -42,8 +42,9 @@ export const pictureReadingsTool = defineTool({
   description: [
     "量一张珠子画（网格）给玩家多少选择、有没有大片色块、碎不碎。纯计算、确定，同网格同读数。",
     "choice：画面层模拟 64 局，每步从「从底边经空格能到达的颜色」里随机拆一色，记录可到达的颜色数，取全程均值（两位小数）；均值会掩盖开局阶段，要结合 narrow 看。",
+    "band_choice：同一模拟按进度（已取走的珠子占比）分 5 段，每段的可到达颜色数均值，开局在前——可选色按层取量。",
     "narrow：同一模拟里可到达颜色数 ≤ 2 的步数占比（0–1）。",
-    "occluded_share：自剥够不到的珠子占比；top_region：最大同色四连通块占全部珠子的比例。",
+    "occluded_share：自剥够不到的珠子占比；top_region：最大同色四连通块占全部珠子的比例；big_share：珠数超过 2 车（2 × seat_cap）的同色四连通块合计占比。",
     "noise：四邻都不同色的孤珠占比；row_colors：每行颜色数（该行 ≥ 2 珠的颜色）的均值。",
     "seat_cap 是每辆车的座位数（画作尺寸的 smax，决定一步拆多少颗）。",
   ].join("\n"),
@@ -53,9 +54,11 @@ export const pictureReadingsTool = defineTool({
   }),
   output: z.strictObject({
     choice: z.number(),
+    band_choice: z.array(z.number()),
     narrow: z.number(),
     occluded_share: z.number(),
     top_region: z.number(),
+    big_share: z.number(),
     noise: z.number(),
     row_colors: z.number(),
   }),
@@ -63,9 +66,11 @@ export const pictureReadingsTool = defineTool({
     const r = pictureReadings({ width: rows[0]?.length ?? 0, height: rows.length, rows }, seat_cap);
     return {
       choice: r.choice,
+      band_choice: [...r.bandChoice],
       narrow: r.narrow,
       occluded_share: r.occludedShare,
       top_region: r.topRegion,
+      big_share: r.bigShare,
       noise: r.noise,
       row_colors: r.rowColors,
     };

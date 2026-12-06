@@ -3,20 +3,28 @@
 import { describe, expect, test } from "vitest";
 import {
   artSizeByKey,
+  assessPicture,
   CHANGED_SHARE_MAX,
   closeLines,
+  frameBorder,
   type Grid,
   groundBand,
+  isBackground,
   keyDistance,
+  labelRegions,
   lightness,
+  loopFocus,
   PROCESS_PLANS,
   PROCESS_STRATEGIES,
+  type ProcessFocus,
   planVariable,
   recolorComponents,
   runPlan,
   sameFamily,
+  scatterPatches,
   shadeRegions,
   splitLarge,
+  stripePattern,
   variantSeed,
 } from "../../src/server/index.ts";
 import { SplitMix64 } from "../../src/shared/random.ts";
@@ -229,6 +237,123 @@ describe("ground_band: the background's bottom strip becomes a darker ground", (
   test("no near darker color under the color cap: nothing changes", () => {
     const out = groundBand.apply(scene(), { ...S24, colors: { min: 2, max: 3 } }, rng());
     expect(out.changed).toBe(0);
+  });
+});
+
+/** 背景 o 里一个主体：j 身体里有 q 斑点与最深的 a 眼睛（q、a 都不碰背景）。 */
+const decorated = (): Grid => {
+  const base = scene();
+  const rows = base.rows.map((row, y) =>
+    [...row]
+      .map((c, x) => (y >= 11 && y < 13 && x >= 10 && x < 12 ? "q" : y >= 11 && y < 13 && x >= 12 && x < 14 ? "a" : c))
+      .join(""),
+  );
+  return grid(rows);
+};
+/** 只有这些行的落点。 */
+const rowsFocus = (g: Grid, from: number, to: number, band = 1): ProcessFocus => {
+  const cells = new Uint8Array(g.width * g.height);
+  for (let y = from; y < to; y++) for (let x = 0; x < g.width; x++) cells[y * g.width + x] = 1;
+  return { band, cells };
+};
+const near = (p: number, g: Grid, c: string) => {
+  const x = p % g.width;
+  return [x > 0 ? p - 1 : -1, x < g.width - 1 ? p + 1 : -1, p - g.width, p + g.width].some(
+    (q) => q >= 0 && q < g.width * g.height && g.rows.join("")[q] === c,
+  );
+};
+
+describe("background patterns (R65): frame, stripes and patches only on the background", () => {
+  test("background = touches 2+ canvas edges with a real share of the border; the subject is not", () => {
+    const g = scene();
+    const r = labelRegions(g);
+    expect(r.blocks.filter((b) => isBackground(b, g)).map((b) => b.color)).toEqual(["o"]);
+  });
+
+  test("frame_border: rings along the canvas edge, only on background cells, in a color the picture already has", () => {
+    const g = decorated();
+    const out = frameBorder.apply(g, S24, rng());
+    expect(out.changed).toBeGreaterThan(0);
+    for (const [x, y] of diff(g, out.grid)) {
+      expect(g.rows[y]?.[x]).toBe("o");
+      expect(Math.min(x, y, g.width - 1 - x, g.height - 1 - y)).toBeLessThan(4);
+    }
+    expect(colors(out.grid)).toEqual(colors(g));
+    // 不用最深的颜色（描边），也不用背景邻块的颜色（否则和主体连成一块）。
+    const used = new Set(diff(g, out.grid).map(([x, y]) => out.grid.rows[y]?.[x]));
+    for (const c of ["a", "j", "u"]) expect(used.has(c)).toBe(false);
+    // 只有背景邻块的颜色可选：不动。
+    expect(frameBorder.apply(scene(), S24, rng()).changed).toBe(0);
+  });
+
+  test("stripe_pattern: diagonal stripes on the background only, inside the focus when one is given", () => {
+    const g = scene();
+    const out = stripePattern.apply(g, S24, rng());
+    expect(out.changed).toBeGreaterThan(0);
+    for (const [x, y] of diff(g, out.grid)) expect(g.rows[y]?.[x]).toBe("o");
+    // 斜条：每一行都有条纹格（穿过每一行）。
+    const rows = new Set(diff(g, out.grid).map(([, y]) => y));
+    expect(rows.size).toBe(28);
+    const focused = stripePattern.apply(g, S24, rng(), rowsFocus(g, 20, 28));
+    expect(focused.changed).toBeGreaterThan(0);
+    for (const [, y] of diff(g, focused.grid)) expect(y).toBeGreaterThanOrEqual(20);
+  });
+
+  test("scatter_patches: small patches of 2+ beads on the background, never next to a same-colored block", () => {
+    const g = scene();
+    const out = scatterPatches.apply(g, S24, rng());
+    expect(out.changed).toBeGreaterThan(0);
+    const changed = diff(g, out.grid);
+    for (const [x, y] of changed) {
+      expect(g.rows[y]?.[x]).toBe("o");
+      const c = out.grid.rows[y]?.[x] as string;
+      // 斑块格不挨着主体里同色的格。
+      expect(near(y * g.width + x, g, c)).toBe(false);
+    }
+    // 不造孤点：每个斑块格至少有一个同色邻格。
+    for (const [x, y] of changed) expect(near(y * g.width + x, out.grid, out.grid.rows[y]?.[x] as string)).toBe(true);
+    const focused = scatterPatches.apply(g, S24, rng(), rowsFocus(g, 0, 6));
+    for (const [, y] of diff(g, focused.grid)) expect(y).toBeLessThan(6);
+  });
+
+  test("no background (the big block touches no edge): patches and stripes leave the picture alone", () => {
+    // 一圈两色交替的边，中间一大块 o：没有块算背景。
+    const rows = Array.from({ length: 28 }, (_, y) =>
+      Array.from({ length: 24 }, (_, x) =>
+        x === 0 || y === 0 || x === 23 || y === 27 ? ((x + y) % 2 === 0 ? "j" : "u") : "o",
+      ).join(""),
+    );
+    const g = grid(rows);
+    expect(scatterPatches.apply(g, S24, rng()).changed).toBe(0);
+    expect(stripePattern.apply(g, S24, rng()).changed).toBe(0);
+    expect(frameBorder.apply(g, S24, rng()).changed).toBe(0);
+  });
+});
+
+describe("the loop's focus (R65): the band with the largest choice gap", () => {
+  test("a flat picture misses every band; the focus is a band of whole rows of the right size", () => {
+    const g = grid(Array.from({ length: 28 }, () => "o".repeat(24)));
+    const picture = assessPicture(g, S24, 1);
+    const focus = loopFocus(g, picture);
+    expect(focus).not.toBeNull();
+    const f = focus as ProcessFocus;
+    const rows = new Set<number>();
+    f.cells.forEach((v, p) => {
+      if (v === 1) rows.add(Math.floor(p / 24));
+    });
+    // 铺满的画每层是一行：落点是整行，约占五分之一。
+    for (const y of rows) for (let x = 0; x < 24; x++) expect(f.cells[y * 24 + x]).toBe(1);
+    expect(Math.abs(rows.size - 28 / 5)).toBeLessThanOrEqual(1);
+    // 差得最多的那段：它的越界不小于任何一段。
+    const gaps = Object.entries(picture.gaps)
+      .filter(([k]) => k.startsWith("choice_"))
+      .map(([, v]) => v as number);
+    expect(picture.gaps[`choice_${f.band + 1}` as "choice_1"]).toBe(Math.max(...gaps));
+  });
+
+  test("no choice gap (the light profile has no band floors): no focus", () => {
+    const g = grid(Array.from({ length: 18 }, () => "o".repeat(17)));
+    expect(loopFocus(g, assessPicture(g, S17, 1))).toBeNull();
   });
 });
 

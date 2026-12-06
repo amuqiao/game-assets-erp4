@@ -8,24 +8,40 @@ import { registry } from "../../../shared/registry.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { closeLines } from "./close-lines.ts";
+import { frameBorder } from "./frame-border.ts";
 import { groundBand } from "./ground-band.ts";
 import { recolorComponents } from "./recolor-components.ts";
+import { scatterPatches } from "./scatter-patches.ts";
 import { shadeRegions } from "./shade-regions.ts";
 import { splitLarge } from "./split-large.ts";
 import type { ProcessStrategy } from "./strategy.ts";
+import { stripePattern } from "./stripe-pattern.ts";
 
-export type { ProcessOutcome, ProcessStrategy } from "./strategy.ts";
+export type { ProcessFocus, ProcessOutcome, ProcessStrategy } from "./strategy.ts";
 
 export const PROCESS_STRATEGIES = registry<ProcessStrategy>("process strategy", [
   closeLines,
   splitLarge,
   shadeRegions,
   groundBand,
+  scatterPatches,
+  frameBorder,
+  stripePattern,
   recolorComponents,
 ]);
 
-/** 回环策略表（R65）：回环每一步都把它们各试一遍；备用的分块换色不进。 */
-export const LOOP_STRATEGIES: readonly ProcessStrategy[] = [closeLines, splitLarge, shadeRegions, groundBand];
+/**
+ * 回环策略表（R65）：回环每一步都把它们各试一遍（不给落点），认落点的再对差得最多的一段试一遍；备用的分块换色不进。
+ */
+export const LOOP_STRATEGIES: readonly ProcessStrategy[] = [
+  closeLines,
+  splitLarge,
+  shadeRegions,
+  groundBand,
+  scatterPatches,
+  frameBorder,
+  stripePattern,
+];
 
 /** 方案：策略按顺序串起来。 */
 export interface ProcessPlan {
@@ -60,7 +76,7 @@ for (const key of DEFAULT_PROCESS_PLANS) PROCESS_PLANS.get(key);
 export const PROCESS_VARIANTS = { min: 1, max: 8, default: 2 } as const;
 /** 回环步数（R65）：0 = 关闭回环。 */
 export const LOOP_STEPS = { min: 0, max: 6, default: 3 } as const;
-/** 回环里随机策略每步试几个种子（确定策略试 1 次）。 */
+/** 回环里随机策略每步试几个种子（确定策略试 1 次）；认落点的策略对落点另试同样次数。 */
 export const LOOP_TRIES = 2;
 /** 回环接受一步所需的最小损失下降（未取整损失）。 */
 export const LOOP_MIN_DELTA = 0.01;
@@ -130,8 +146,11 @@ export function runPlan(
 }
 
 export { closeLines } from "./close-lines.ts";
+export { FRAME, frameBorder } from "./frame-border.ts";
 export { GROUND, groundBand } from "./ground-band.ts";
 export { RECOLOR, recolorComponents } from "./recolor-components.ts";
-export { keyDistance, labelRegions, lightness, sameFamily } from "./regions.ts";
+export { BACKGROUND_BORDER, isBackground, keyDistance, labelRegions, lightness, sameFamily } from "./regions.ts";
+export { PATCH, scatterPatches } from "./scatter-patches.ts";
 export { SHADE, shadeRegions } from "./shade-regions.ts";
 export { SPLIT, splitLarge } from "./split-large.ts";
+export { STRIPE, stripePattern } from "./stripe-pattern.ts";

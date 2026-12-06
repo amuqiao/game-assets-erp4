@@ -63,6 +63,9 @@ import {
   splitMix64,
 } from "./src/shared/index.ts";
 
+/** 五段可选色的段名（开局 → 残局，B2-0006 §8.9）。 */
+const CHOICE_BAND_TITLES = ["开局", "前段", "中段", "后段", "残局"] as const;
+
 export const BEAD_BUS2_ERRORS = defineErrors([
   {
     code: "BEAD_BUS2_NO_WORDS",
@@ -389,13 +392,22 @@ export const artwork = defineProduct({
     boolean("picture_hit", "画面命中", {
       key: true,
       description:
-        "画面模型进损失的各项（p2：窄口率、遮挡占比、最大块占比、每行颜色数、孤点率、保真分）都在画面区间内；挑选按画面损失排",
+        "画面模型进损失的各项（p3：五段可选色、大块占比、遮挡占比、孤点率、保真分）都在画面区间内；挑选按画面损失排",
     }),
     decimal("picture_loss", "画面损失", 0, undefined, {
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
     }),
     decimal("choice", "可选色", 0, PALETTE_SIZE, {
-      description: "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多（只记录，与窄口率重复，不进画面损失）",
+      description: "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多（只记录，p3 改按五段分别量）",
+    }),
+    ...CHOICE_BAND_TITLES.map((title, b) =>
+      decimal(`choice_${b + 1}`, `可选色·${title}`, 0, PALETTE_SIZE, {
+        description: `画面层模拟按进度分五段，第 ${b + 1} 段（${title}）每步从底边够得到的颜色数的均值（p3 起进画面损失，只有下沿）`,
+      }),
+    ),
+    decimal("big_share", "大块占比", 0, 1, {
+      unit: "%",
+      description: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多（p3 起进画面损失，只有上沿）",
     }),
     decimal("narrow", "窄口率", 0, 1, { unit: "%", description: "画面层模拟里可选颜色不超过 2 种的步数占比" }),
     decimal("occluded_share", "遮挡占比", 0, 1, {
@@ -404,10 +416,10 @@ export const artwork = defineProduct({
     }),
     decimal("top_region", "最大块占比", 0, 1, {
       unit: "%",
-      description: "最大同色连通块占全部珠子；越高越是大片色块（p2 起进画面损失，只有上沿）",
+      description: "最大同色连通块占全部珠子；越高越是大片色块（p2 进画面损失；p3 改量大块占比，只记录）",
     }),
     decimal("row_colors", "每行颜色数", 0, PALETTE_SIZE, {
-      description: "每行里至少 2 珠的颜色数，按行平均；越高每层颜色越多（p2 起进画面损失，只有下沿）",
+      description: "每行里至少 2 珠的颜色数，按行平均（p2 进画面损失；p3 改按五段量可选色，只记录）",
     }),
     decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
     {
@@ -452,7 +464,7 @@ export const artwork = defineProduct({
     "fidelity",
     "picture_hit",
     "choice",
-    "top_region",
+    "big_share",
     "readable",
   ],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },

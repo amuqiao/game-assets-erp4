@@ -9,6 +9,7 @@ import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artGenerate, artSelect, artwork } from "../../module.ts";
 import {
+  ArtSelectParams,
   artSizeByKey,
   artworkAttributes,
   artworkPng,
@@ -63,6 +64,12 @@ const PICTURE_NAMES = [
   "picture_hit",
   "picture_loss",
   "choice",
+  "choice_1",
+  "choice_2",
+  "choice_3",
+  "choice_4",
+  "choice_5",
+  "big_share",
   "narrow",
   "occluded_share",
   "top_region",
@@ -306,7 +313,8 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
         process: BASE_ONLY,
       },
       {
-        evidence: [evidence("ev-1", gradient()), evidence("ev-2", sixSectors()), evidence("ev-3", gradient())],
+        // 第 1、3 张带透明像素，铺满时不准入（R63），只剩第 2 张。
+        evidence: [evidence("ev-1", strawberry()), evidence("ev-2", sixSectors()), evidence("ev-3", strawberry())],
         children: { candidate_1: succeeded("1"), candidate_2: succeeded("2"), candidate_3: succeeded("3") },
       },
     );
@@ -376,7 +384,16 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
   test("all plans by default: every image × plan × variant is a candidate, all picked together (R64)", async () => {
     const { output } = await runOrchestrated(
       artGenerate,
-      { size: "s38x52", candidates: 1, colors: 16, ...SNOWMAN, readability: false, seed: 3 },
+      // 默认方案与变体数；回环关掉（回环另测，38×52 回环太慢）。
+      {
+        size: "s38x52",
+        candidates: 1,
+        colors: 16,
+        ...SNOWMAN,
+        readability: false,
+        seed: 3,
+        process: { loop_steps: 0 },
+      },
       { evidence: [evidence("ev-1", sixSectors())], children: { candidate_1: succeeded("1") } },
     );
     const item = output.items[0];
@@ -454,6 +471,26 @@ describe("art_select: pick again from bought evidence", () => {
     await expect(runLeaf(artSelect, { title: "海岛", evidence: ["ev-9"], size: "s24x28" })).rejects.toMatchObject({
       code: "EVIDENCE_EXPIRED",
     });
+  });
+  test("reusing bought images keeps their prompt strategies for attribution; one per evidence", async () => {
+    const out = await runLeaf(
+      artSelect,
+      {
+        title: "扇形",
+        evidence: ["ev-1"],
+        size: "s38x52",
+        process: BASE_ONLY,
+        prompt_strategies: [DEFAULT_PROMPT_STRATEGIES.SCENE[0]],
+      },
+      { evidence: [evidence("ev-1", sixSectors())] },
+    );
+    const key = DEFAULT_PROMPT_STRATEGIES.SCENE[0];
+    expect(out.items[0]?.attributes).toMatchObject({
+      prompt_strategy: key,
+      prompt_strategy_version: PROMPT_STRATEGIES.get(key).version,
+    });
+    const params = { title: "扇形", evidence: ["ev-1", "ev-2"], size: "s38x52", prompt_strategies: [key] };
+    expect(ArtSelectParams.safeParse(params).success).toBe(false);
   });
 });
 

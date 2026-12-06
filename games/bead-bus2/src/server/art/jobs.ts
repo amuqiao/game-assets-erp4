@@ -14,6 +14,7 @@ import {
   assemblePrompt,
   checkPicture,
   drawChoices,
+  PROMPT_STRATEGIES,
   PROMPT_VERSION,
   type PromptStrategy,
   promptColors,
@@ -366,7 +367,11 @@ export async function executeArtSelect(
 ): Promise<ProductionOutput> {
   const size = withTransparent(artSizeByKey(params.size), params.transparent);
   const seed = params.seed ?? ctx.seed();
-  const evidence = params.evidence.map((id, index) => ({ name: `原图 ${index + 1}`, id, model: null, strategy: null }));
+  const evidence = params.evidence.map((id, index) => {
+    const key = params.prompt_strategies?.[index];
+    const strategy = key === undefined ? null : { key, version: PROMPT_STRATEGIES.get(key).version };
+    return { name: `原图 ${index + 1}`, id, model: null, strategy };
+  });
   const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
   return produce(size, params.title, candidates, choose(ctx, candidates, null), null, seed);
 }

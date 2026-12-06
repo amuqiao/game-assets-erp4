@@ -259,25 +259,82 @@ export function voteGrid(labels: Labels, frame: Frame, width: number, height: nu
  * （R64，给加工后的网格用）：像素的颜色与所在格的颜色色差不超过它也算一致。
  */
 export function agreement(labels: Labels, frame: Frame, grid: Grid, recolor: readonly number[], tolerance = 0): number {
-  const keyIndex = new Map(PALETTE.map((c, i) => [c.key, i]));
-  const close = tolerance > 0 ? PALETTE.map((_, i) => PALETTE.map((_, j) => paletteDistance(i, j) <= tolerance)) : null;
-  let [same, total] = [0, 0];
-  for (let cy = 0; cy < grid.height; cy++) {
-    const [ya, yb] = cellPixels(frame.y, frame.h, cy, grid.height, labels.height, false);
-    for (let cx = 0; cx < grid.width; cx++) {
-      const [xa, xb] = cellPixels(frame.x, frame.w, cx, grid.width, labels.width, false);
-      const cell = (grid.rows[cy] as string)[cx] as string;
-      const want = cell === EMPTY_CELL ? -1 : (keyIndex.get(cell) as number);
+  return tableAgreement(agreementTable(labels, frame, grid.width, grid.height, recolor), grid, tolerance);
+}
+
+/**
+ * 一致率的预计算（R65）：每格取景像素按「重映射后的调色板序号」计数（最后一格计前景外的像素）。加工回环每一步都要算
+ * 保真分，先把整张原图压成每格的直方图，之后每张网格只按格数算，结果与逐像素算完全相同。
+ */
+export interface AgreementTable {
+  readonly width: number;
+  readonly height: number;
+  /** `counts[cell × (调色板色数 + 1) + 序号]`；序号 = 调色板色数 表示背景像素。 */
+  readonly counts: Int32Array;
+}
+
+export function agreementTable(
+  labels: Labels,
+  frame: Frame,
+  width: number,
+  height: number,
+  recolor: readonly number[],
+): AgreementTable {
+  const slots = PALETTE.length + 1;
+  const counts = new Int32Array(width * height * slots);
+  for (let cy = 0; cy < height; cy++) {
+    const [ya, yb] = cellPixels(frame.y, frame.h, cy, height, labels.height, false);
+    for (let cx = 0; cx < width; cx++) {
+      const [xa, xb] = cellPixels(frame.x, frame.w, cx, width, labels.width, false);
+      const base = (cy * width + cx) * slots;
       for (let y = ya; y < yb; y++)
         for (let x = xa; x < xb; x++) {
           const label = labels.labels[y * labels.width + x] as number;
-          if (label < 0 && want < 0) continue;
-          total += 1;
-          const got = label < 0 ? -1 : (recolor[label] as number);
-          if (got === want || (close !== null && got >= 0 && want >= 0 && close[got]?.[want] === true)) same += 1;
+          const got = label < 0 ? PALETTE.length : (recolor[label] as number);
+          counts[base + got] = (counts[base + got] as number) + 1;
         }
+    }
+  }
+  return { width, height, counts };
+}
+
+const CLOSE = new Map<number, readonly (readonly boolean[])[]>();
+/** 色差在容差内的调色板色对（按容差缓存）。 */
+function closePairs(tolerance: number): readonly (readonly boolean[])[] {
+  let close = CLOSE.get(tolerance);
+  if (close === undefined) {
+    close = PALETTE.map((_, i) => PALETTE.map((_, j) => paletteDistance(i, j) <= tolerance));
+    CLOSE.set(tolerance, close);
+  }
+  return close;
+}
+
+/** 由预计算算一张网格的一致率（口径同 `agreement`）。 */
+export function tableAgreement(table: AgreementTable, grid: Grid, tolerance = 0): number {
+  if (grid.width !== table.width || grid.height !== table.height)
+    throw new RangeError(`grid ${grid.width}x${grid.height} does not match the table ${table.width}x${table.height}`);
+  const slots = PALETTE.length + 1;
+  const close = tolerance > 0 ? closePairs(tolerance) : null;
+  let [same, total] = [0, 0];
+  for (let cy = 0; cy < grid.height; cy++) {
+    const row = grid.rows[cy] as string;
+    for (let cx = 0; cx < grid.width; cx++) {
+      const cell = row[cx] as string;
+      const want = cell === EMPTY_CELL ? -1 : (KEY_INDEX.get(cell) as number);
+      const base = (cy * grid.width + cx) * slots;
+      for (let got = 0; got < slots; got++) {
+        const n = table.counts[base + got] as number;
+        if (n === 0) continue;
+        const background = got === PALETTE.length;
+        if (background && want < 0) continue;
+        total += n;
+        if (background || want < 0) continue;
+        if (got === want || (close !== null && close[got]?.[want] === true)) same += n;
+      }
     }
   }
   if (total === 0) throw new Error("agreement: the frame covers no foreground pixel and no bead");
   return same / total;
 }
+
+const KEY_INDEX = new Map(PALETTE.map((c, i) => [c.key, i]));
