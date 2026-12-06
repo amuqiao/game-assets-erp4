@@ -5,6 +5,7 @@
 //  - 任务代码：线程里抛出的错误被序列化后重建为 `TaskCodeError`（线程边界丢失类与自定义属性）。
 //  - 程序错误：来自 Job 代码、既非基础设施又属于确定性程序缺陷的错误 → JOB_EXECUTION_ERROR，不可重试。
 import { isAppError } from "@erp4/platform";
+import { RegistryContractError } from "@erp4/sdk";
 import { ZodError } from "zod";
 
 /** 基础设施错误：重试可能成功（连接、存储、线程池）。`cause` 保留原错误供日志。 */
@@ -105,15 +106,24 @@ export function isInfrastructureError(error: unknown): boolean {
 }
 
 /** 程序错误的名字：确定性代码同样输入必然同样失败的那几类（线程里重建的错误只剩名字）。 */
-const PROGRAM_ERROR_NAMES = new Set(["Error", "ZodError", "TypeError", "RangeError", "ReferenceError", "SyntaxError"]);
+const PROGRAM_ERROR_NAMES = new Set([
+  "Error",
+  "ZodError",
+  "TypeError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "RegistryContractError",
+]);
 
 /**
  * Job 代码里抛出的程序错误：`ZodError`、无 `cause` 的 `TypeError`、`RangeError`、`ReferenceError`、`SyntaxError`、
- * 构造器恰为 `Error` 的普通错误；线程里重建的 `TaskCodeError` 按名字判。调用方先排除基础设施错误与 `AppError`。
+ * 登记表策略交付不合合同的 `RegistryContractError`（ADR-0027 §9）、构造器恰为 `Error` 的普通错误；线程里重建的
+ * `TaskCodeError` 按名字判。调用方先排除基础设施错误与 `AppError`。
  */
 export function isProgramError(error: unknown): boolean {
   if (error instanceof TaskCodeError) return PROGRAM_ERROR_NAMES.has(error.name);
-  if (error instanceof ZodError) return true;
+  if (error instanceof ZodError || error instanceof RegistryContractError) return true;
   if (error instanceof TypeError) return error.cause === undefined;
   return (
     error instanceof RangeError ||

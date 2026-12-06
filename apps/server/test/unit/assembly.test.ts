@@ -3,6 +3,7 @@ import {
   type AnyJobDeclaration,
   choice,
   curveAllocator,
+  defineRegistry,
   defineTool,
   type GameDeclaration,
   itemRef,
@@ -725,6 +726,60 @@ describe("tools (ADR-0027 §8)", () => {
       'game card-lab tool "loose": output must not reference items, grades or evidence (x-ref)',
       'game card-lab tool "loose": output field "beadCount" must be snake_case',
       `game card-lab tool "x${"_y".repeat(25)}": external name "card-lab_x${"_y".repeat(25)}" is longer than 50 characters`,
+    ]);
+  });
+});
+
+describe("registries (ADR-0027 §9)", () => {
+  const strategies = defineRegistry({
+    kind: "process_strategy",
+    title: "加工策略",
+    entries: [
+      { key: "a", version: 1, title: "甲" },
+      { key: "b", version: 1, title: "乙" },
+    ],
+  });
+  const plans = (steps: readonly string[], refKind = "process_strategy") =>
+    defineRegistry({
+      kind: "process_plan",
+      title: "加工方案",
+      meta: z.object({ steps: z.array(z.string()) }),
+      refs: { steps: refKind },
+      entries: [{ key: "base", version: 1, title: "基础", steps }],
+    });
+  const withRegistries = (...registries: unknown[]): GameDeclaration =>
+    ({ ...validGame(), registries }) as GameDeclaration;
+
+  test("factory-made tables whose references resolve pass", () => {
+    expect(() => collect(input([withRegistries(strategies, plans(["a", "b"]))]))).not.toThrow();
+  });
+
+  test("a hand-made table, a repeated kind and unresolved references are reported together", () => {
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withRegistries(
+              strategies,
+              strategies,
+              { kind: "fake", entries: [] },
+              plans(["a", "z"]),
+              defineRegistry({
+                kind: "other_plan",
+                title: "别的方案",
+                meta: z.object({ steps: z.array(z.string()) }),
+                refs: { steps: "missing" },
+                entries: [{ key: "x", version: 1, title: "某", steps: [] }],
+              }),
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      "game card-lab: registry #3 is not made by defineRegistry / defineStrategyRegistry",
+      'game card-lab: duplicate registry kind "process_strategy"',
+      "game card-lab registry process_plan: entry base steps: z is not registered in process_strategy",
+      "game card-lab registry other_plan: refs.steps points to unknown registry missing",
     ]);
   });
 });

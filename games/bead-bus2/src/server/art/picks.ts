@@ -4,7 +4,6 @@
 // 两者分开：改最终挑选不改候选集合（凭证据重选即重放）；改链路内挑选会改回环走向，凭证据重选会重算（种子按路径推出，
 // 可复现）。
 import { registry } from "../../shared/registry.ts";
-import type { Assessment } from "./pipeline.ts";
 
 /** 回环里一个状态的分数（链路内挑选只看这些）：未取整的画面损失、改动格数、保真分。 */
 export interface ChainScore {
@@ -27,12 +26,20 @@ export interface Choice {
   readonly candidate: number;
 }
 
+/** 最终挑选看的候选字段（`ProcessedCandidate` 的子集，结构类型免得与 pipeline 互相引用）。 */
+export interface PickCandidate {
+  readonly problems: readonly string[];
+  readonly duplicate_of: string | null;
+  readonly loss: number;
+  readonly fidelity: number;
+}
+
 /** 最终挑选：在全部原图的候选里挑一个；都不可选时为 null。 */
 export interface FinalPick {
   readonly key: string;
   readonly version: number;
   readonly title: string;
-  choose(assessments: readonly Assessment[]): Choice | null;
+  choose(assessments: readonly { readonly processed: readonly PickCandidate[] }[]): Choice | null;
 }
 
 export const CHAIN_PICKS = registry<ChainPick>("chain pick", [

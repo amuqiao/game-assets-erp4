@@ -1,5 +1,6 @@
 // 失败分类（ADR-0014 §5）：基础设施判别、程序错误判别与按来源的存储形式。
 import { AppError, createErrorRegistry, PLATFORM_ERRORS } from "@erp4/platform";
+import { RegistryContractError } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { JOBS_ERRORS } from "../../src/contract/errors.ts";
@@ -57,6 +58,11 @@ describe("program errors", () => {
     expect(isProgramError(new SyntaxError("x"))).toBe(true);
     expect(isProgramError(z.string().safeParse(1).error)).toBe(true);
     expect(isProgramError(new TaskCodeError("RangeError", "x"))).toBe(true);
+  });
+
+  test("a registry contract error is a program error, also when rebuilt from a thread", () => {
+    expect(isProgramError(new RegistryContractError("layout/ring@1", "OUTPUT_INVALID", ["x"]))).toBe(true);
+    expect(isProgramError(new TaskCodeError("RegistryContractError", "layout/ring@1 FAILED: x"))).toBe(true);
   });
 
   test("a TypeError with a cause, a subclass of Error and a thread error of another name are not", () => {

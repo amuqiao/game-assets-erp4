@@ -1,5 +1,6 @@
 // One game's declarations (ADR-0027 §3): identity and error prefix, registry sizes, unique names, internal references,
-// reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas.
+// reserved parameter keys, parameter schemas that convert to JSON Schema, presets that fit their schemas, registries
+// (factory-made, unique kinds, cross-table references resolve).
 
 import { errorDefinitionProblems } from "@erp4/platform";
 import {
@@ -10,6 +11,7 @@ import {
   GAME_JOB_KINDS,
   GAME_QUEUES,
   type GameDeclaration,
+  isRegistry,
   JOB_EXECUTIONS,
   JOB_VISIBILITIES,
   jsonSchemaOf,
@@ -407,6 +409,7 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
     players: game.players ?? [],
     errors: game.errors ?? [],
     tools: game.tools ?? [],
+    registries: game.registries ?? [],
   };
   for (const [name, list] of Object.entries(lists))
     if (list.length > REGISTRY_MAX) problems.add(where, `declares more than ${REGISTRY_MAX} ${name}`);
@@ -431,6 +434,38 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   checkPresets(problems, game);
   checkOperators(problems, game);
   checkTools(problems, game);
+  checkRegistries(problems, game);
+}
+
+/**
+ * 登记表（ADR-0027 §9）：表内（名字、版本、标题、meta）已由工厂在构造时校验，这里只查跨表的——是工厂造的表、
+ * `kind` 在本游戏唯一、`refs` 指向的表存在且引用的每个 key 都已登记。
+ */
+function checkRegistries(problems: Problems, game: GameDeclaration): void {
+  const where = `game ${game.id}`;
+  const registries = (game.registries ?? []).filter((registry, index) => {
+    if (isRegistry(registry)) return true;
+    problems.add(where, `registry #${index + 1} is not made by defineRegistry / defineStrategyRegistry`);
+    return false;
+  });
+  problems.duplicates(where, "registry kind", registries, (r) => r.kind);
+  const byKind = new Map(registries.map((r) => [r.kind, r]));
+  for (const registry of registries)
+    for (const [field, kind] of Object.entries(registry.refs)) {
+      const target = byKind.get(kind);
+      const at = `${where} registry ${registry.kind}`;
+      if (target === undefined) {
+        problems.add(at, `refs.${field} points to unknown registry ${kind}`);
+        continue;
+      }
+      for (const entry of registry.entries) {
+        const value = (entry as unknown as Record<string, unknown>)[field];
+        const keys = Array.isArray(value) ? value : [value];
+        for (const key of keys)
+          if (typeof key !== "string" || !target.has(key))
+            problems.add(at, `entry ${entry.key} ${field}: ${String(key)} is not registered in ${kind}`);
+      }
+    }
 }
 
 /**

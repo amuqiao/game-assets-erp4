@@ -101,6 +101,27 @@ export {
 } from "./products.ts";
 export { evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";
 export {
+  type AnyRegistry,
+  type AnyStrategyRegistry,
+  type ContractStage,
+  defineRegistry,
+  defineStrategyRegistry,
+  isRegistry,
+  isStrategyRegistry,
+  REGISTRY_NAME_MAX,
+  type Registry,
+  RegistryContractError,
+  RegistryDefinitionError,
+  type RegistryEntry,
+  type RegistryTemplate,
+  type Runnable,
+  type StrategyContract,
+  type StrategyContractHandle,
+  type StrategyEntry,
+  type StrategyRegistry,
+  strategyContract,
+} from "./registry.ts";
+export {
   CHART_LIMITS,
   IMAGES_LIMITS,
   type ReportBlock,

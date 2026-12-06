@@ -1,6 +1,6 @@
 # ADR-0027：游戏 SDK 与声明
 
-- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）；2026-12-06 加 §8「工具」（用户「按建议」：游戏声明同步纯函数工具，HTTP、CLI、MCP 通用调用，一键插拔）；同日交付清单加「工具」行（脚手架带示例工具与工具接入测试），「游戏专属工具」改称「游戏专属脚本」并写明与工具的划分
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-03 按 M6-3「游戏接入合同」改写（Job schema 严格性的装配校验、引擎同形的 Job 夹具与 Job 接入测试、新游戏交付清单）；2026-12-06 加 §8「工具」（用户「按建议」：游戏声明同步纯函数工具，HTTP、CLI、MCP 通用调用，一键插拔）；同日交付清单加「工具」行（脚手架带示例工具与工具接入测试），「游戏专属工具」改称「游戏专属脚本」并写明与工具的划分；2026-12-06 加 §9「登记表」与 §10「注册方式与演进」（用户「好,继续」确认；已过一轮对抗审查）
 - 日期：2026-11-28
 
 ## 背景
@@ -41,6 +41,7 @@ export default defineGame({
   exporters: [levels(levelCurve)], players: [levelPlayer, levelPreview, artworkViewer],  // ADR-0029
   errors: [ARTWORK_SIZE_MISMATCH, …], schedules: [],
   tools: TOOLS,                               // §8：同步纯函数工具
+  registries: REGISTRIES,                     // §9：登记表（策略、尺子、配置数据）
 });
 ```
 
@@ -59,7 +60,7 @@ export default defineGame({
 
 ### 3. 装配校验
 
-一次报全：id 与前缀唯一；产品、Job 类型、偏好、分配算子、导出器、试玩器内部引用存在；分配算子与导出器经 `curves` 元数据声明的曲线所引用的档位在 `default_grades` 中（M5 保存阶梯时的 `GRADE_REFERENCED_BY_CURVE` 用同一份元数据）；属性名 snake_case、类型合法（ADR-0023）；游戏参数不撞平台保留键 `preference`、`target_grade`（ADR-0025）；Job 类型的 `queue` 在 `GAME_QUEUES` 里；预设参数合 schema；错误码带前缀且有中文标题；参数 schema 能转成 JSON Schema。
+一次报全：id 与前缀唯一；产品、Job 类型、偏好、分配算子、导出器、试玩器内部引用存在；分配算子与导出器经 `curves` 元数据声明的曲线所引用的档位在 `default_grades` 中（M5 保存阶梯时的 `GRADE_REFERENCED_BY_CURVE` 用同一份元数据）；属性名 snake_case、类型合法（ADR-0023）；游戏参数不撞平台保留键 `preference`、`target_grade`（ADR-0025）；Job 类型的 `queue` 在 `GAME_QUEUES` 里；预设参数合 schema；错误码带前缀且有中文标题；参数 schema 能转成 JSON Schema；工具（§8）与登记表（§9.3）的追加校验。
 
 ### 4. 游戏上下文（执行时）
 
@@ -203,11 +204,138 @@ export const pictureReadingsTool = defineTool({
 - stdout 只写协议消息，日志一律写 stderr；stdin 关闭即退出。
 - 只暴露工具，不把其他接口包成 MCP 工具（agent 要别的能力用 `erp4 api`）。
 
+### 9. 登记表
+
+**诉求**（用户 2026-12-06）：「注册某种类型的策略,这种策略可能有很多种,但是输入和交付物,格式可能是类似的,就像 job,注册工具一样」「平台是否需要提供不关心业务的注册机制或者规范,游戏业务只需要遵守即可」「我希望登记表有规范,游戏业务来复用这个范式,这样每个新增的注册都是规范的」「毕竟以后要对接不同游戏」。现状：平台能注册模块、游戏、产品、Job 类型与工具，没有「可替换实现」的注册；bead-bus2 自建了一份登记表（`src/shared/registry.ts`，只要求 `key`、`version`、`title`），平台不认识，没有合同、统一身份与装配校验。
+
+**登记表是什么**：游戏声明里与 `jobs`、`tools` 并列的一栏 `registries`，装游戏的可替换实现——同一步的几种做法（策略）、按名选用的配置与模型（数据）。它是「游戏声明」这一种扩展机制（ADR-0013 §5）里的一栏：平台只校验、列出，**选用由游戏的 Job 骨架按名进行**，平台不调度。登记表不对外暴露，不进接口清单（ADR-0040）。
+
+```text
+defineGame
+├─ products   产品
+├─ jobs       Job 类型（defineJob）
+├─ tools      工具（defineTool）
+└─ registries 登记表（defineRegistry / defineStrategyRegistry 造出的表）
+```
+
+#### 9.1 结构与身份（平台固定，所有游戏一样）
+
+- **固定两层**：表 → 项。一张表 = 骨架里的一个位置、一份合同；项 = 这个位置上的一种做法或一份数据。不支持表里套表、子类别；需要分组用项上的字段，不加层。
+- **工厂不是层**：`defineRegistry`、`defineStrategyRegistry` 是造表的工厂函数，调用一次造一张表；工厂不进层级、不进身份。骨架取用一律从表开始（`PROCESS_STRATEGIES.get("split_large")`）。
+- **身份** = `游戏/kind/key@版本`，如 `bead-bus2/process_strategy/split_large@2`。游戏是命名空间（不同游戏天然隔离），`kind` 是表，`key` 是项，版本是项的字段（不是一层）。
+- **唯一性**：`kind` 游戏内唯一，`key` 表内唯一；不同表的 `key` 可以同名（`chain_pick/loss` 与 `final_pick/loss` 并存）。
+- **记法**：报告、日志与测试名里写文本身份 `kind/key@版本`（不许只写 `key`），跨游戏的场合加游戏前缀；`@` 只用于版本。**属性**不用文本身份：沿用「ENUM 的 key + INTEGER 的版本」两个字段（如 `difficulty_model` + `difficulty_model_version`），`kind` 由属性名隐含，工作台照常按中文名显示与筛选。身份只认代码或数据本身：可调参数另记成「生效配置」、按种子跑出的变体另记种子，都不进身份。
+- **命名**：`kind`、`key` 为 snake_case，各 ≤ 40 字符；游戏 id 沿用 kebab-case。
+- **版本**：正整数，从 1 起；同输入同种子可能给出不同输出即 +1（含随机数消耗顺序、判定口径、默认参数），只改性能不加。合同改了，受影响的项一律加版本；表不记版本（未发布，不留兼容层）。
+- **顺序与默认**：登记顺序有意义（列表展示与平局时按它）；登记表不管默认，默认写在 Job 参数上。表提供 `choice()`（Job 参数用的带中文名的 `choice`，现有组件槽 `{ name: choice }` 照旧由游戏包一层）与 `enumValues()`（属性 ENUM 的 `enum_values`），不再手写 `entries.map`。
+- **删除**：项可以删，旧记录保留身份文本，展示时不要求能找回实现；只有凭证据重放要求实现还在，找不到明确报错。
+- **不跨游戏**：没有跨游戏的登记表；多个游戏要用的通用算法放进 SDK 当普通函数，各游戏在自己的表里各登记一项。
+
+#### 9.2 两个模板（平台提供；游戏造表时选一个）
+
+| 模板 | 工厂 | 表里的项是什么 | 合同 | bead-bus2 的表 |
+| --- | --- | --- | --- | --- |
+| 数据 | `defineRegistry` | 数据对象、工厂对象、多方法对象、热路径里的小判断（比较器、选择器） | 可选 `meta`：项必须声明的字段 | 画面模型、提示词策略、链路内挑选、最终挑选、加工方案、难度模型、加难选择 |
+| 策略 | `defineStrategyRegistry` | 改东西或做决定的函数，交付一份数据，调用一次的开销远大于校验 | 输入、交付（zod）、约束 `invariants(input, output)`、上下文工厂、示例 | 加工策略、排布、不可达策略 |
+
+「尺子」（只量不改、读数要跨件比较）是职责划分（§10），不单设模板：画面读数现在只有一种实现（普通函数），难度模型按数据模板登记、模型名就是尺子身份。出现第二种读数实现、需要按名切换时，按 §10 新增尺子模板（改本 ADR）。
+
+```ts
+// 合同（可被几张表共用）与项
+export const ProcessContract = strategyContract({
+  meta: z.strictObject({ variable: z.boolean(), focusable: z.boolean() }),
+  input: ProcessInput, output: ProcessOutput,          // zod
+  invariants: (input, output) => [/* 英文条目："grid size changed"、"too many colors" … */],
+  context: (seed) => ({ rng: new SplitMix64(BigInt(seed)) }),   // 游戏给出上下文工厂，SDK 只按泛型带过
+  examples: [/* 几份输入 */],
+});
+const splitLarge = ProcessContract.define({ key: "split_large", version: 2, title: "拆块", variable: true, focusable: true, apply });
+
+// 造表、取用、身份
+export const PROCESS_STRATEGIES = defineStrategyRegistry({ kind: "process_strategy", title: "加工策略", contract: ProcessContract, entries: [closeLines, splitLarge, groundBand] });
+PROCESS_STRATEGIES.get("split_large").run({ grid, size, focus }, ctx);   // 唯一调用入口
+PROCESS_STRATEGIES.ref("split_large");                                   // "process_strategy/split_large@2"
+
+// 数据表：可声明引用别的表的 key，装配时统一检查
+export const PROCESS_PLANS = defineRegistry({ kind: "process_plan", title: "加工方案", meta: PlanMeta, refs: { steps: "process_strategy" }, entries: [...] });
+
+defineGame({ /* … */ registries: REGISTRIES });   // src/registries.ts 导出全部表的有序数组
+```
+
+- **造表时校验项**（同 pluggy `register` 先全量校验再写入）：项的 `key`、`version`、`title` 与命名、表内唯一；`meta` 只取它声明的键来解析，结果只用于报错、不替换项对象；函数字段写成 `z.custom((v) => typeof v === "function")`，可选方法加 `.optional()`。一张表的问题一次报全、整体失败，消息英文带 `kind` 与 `key`；表构造后冻结，并带平台的标记（symbol），装配时据此认出是工厂造的表。
+- **策略的调用语义只有一处实现**（同 §8 `invokeTool`）：执行 → 交付按合同解析 → 约束。每次调用都做，**不设关闭开关**（测试与生产行为分叉，生产里会静默产出坏数据）。实测（2026-12-06，本机，38×52 网格，加工策略「拆块」300 次）：一次执行约 700 µs，交付解析约 8 µs，约束检查约 23 µs，开销约 4%。热路径里的小判断用数据模板，不走逐次校验，靠合格测试守住。
+- **失败分阶段、不可重试**：项自身抛错、交付不合格式、违反约束，分别是 `RegistryContractError` 的 `stage`：`FAILED` / `OUTPUT_INVALID` / `INVARIANT_VIOLATED`（阶段放在 `stage`，不用 `code`），带身份与条目。项抛出的 `AppError`（业务错误）原样抛出、不包装。`RegistryContractError` 是程序缺陷：引擎的 `isProgramError` 认它（`instanceof`，线程里重建的错误按名字，名字加进程序错误名单）→ `JOB_EXECUTION_ERROR`（不可重试，`detail` 为「身份 阶段：条目」，ADR-0014 §5）。
+- **入参与上下文**：入参由骨架构造，`run` 不逐次解析（合同测试对示例解析）；内部类型字段（位图等）由骨架构造、不参与解析。第二个参数是上下文，类型由合同的 `context(seed)` 工厂决定（SDK 不认识游戏的随机数类型）；骨架按路径推出种子造上下文，合同测试用同一工厂与两个种子造。项不得用 `Math.random`、`Date.now`（同 ADR-0028）。
+- **schema 用 zod 4**（SDK 已因 `defineTool` 依赖 zod，一种口径）。
+- **对外暴露**：某个策略或某个算法要给工作台、CLI、agent 调用时，另写一个工具（§8），算法函数共用。
+
+#### 9.3 装配校验与合同测试
+
+- **装配校验**（§3 之外追加，一次报全；项级的检查已在造表时做过，不重复）：`registries` 里每一项都是工厂造的表；`kind` 游戏内唯一；表声明的跨表引用（`refs`）指向存在的表，引用的每个 key 在那张表里存在（取代各游戏手写的引用检查）。
+- **合同测试**：`@erp4/sdk/testing` 的 `describeRegistryContract(game)`，对每张策略表的每一项 × 每份示例 × 两个种子执行：交付合格式、不违反约束、同输入同种子两次结果深度相等。只测行为与不变量，不断言可调的默认值。游戏一个 `test/unit/registry-contract.test.ts`，增删项与表都不改它；项自己的行为测试另写，删项时连同删除。数据表的项由各自的合格测试守住。
+- **不另存注册树快照**：版本变化已由游戏的黄金输出测试按身份 → 版本守住（B2-0014 §1.1），再存一份每次加版本要改两处。
+- **算法函数单独导出**：注册只是声明；调研、测试与临时代码直接调用算法函数，不必经过登记表。
+
+#### 9.4 迁移
+
+平台登记表实现并测试后，分批迁移 bead-bus2（每批单独提交）：① 全部表换成平台登记表（`kind` 改成 snake_case），删除 `src/shared/registry.ts` 与手写的跨表检查，不留兼容层；② 加工策略、排布、不可达策略换到策略模板（签名改成 `run(input, ctx)`，随机数消耗顺序不变，黄金输出测试守住）；③ 报告与日志里的记法统一成 `kind/key@版本`（回环标签里的 `@段号` 改成 `#段号`；报告快照与黄金测试同一提交更新）。B2-0010 §3 改为引用本节，只保留出关自己的槽位表、三级切换与改默认值的规则。
+
+### 10. 注册方式与演进
+
+**平台提供的注册**（都在游戏声明里）：
+
+| 注册 | 管什么 | 谁调用 | 平台做什么 |
+| --- | --- | --- | --- |
+| Job（`jobs`） | 生产流程：排队、检查点、续跑、计费、子 Job、落件与报告 | 平台调度 | 校验、调度、执行 |
+| 工具（`tools`） | 对外的同步纯函数（§8） | 工作台、CLI、agent | 校验、列出、转发调用 |
+| 登记表（`registries`） | 骨架里可替换的实现：策略、配置与模型数据（§9） | 游戏的 Job 骨架 | 校验、列出；不调度 |
+
+一句话分清：**策略改东西或做决定，尺子只量不改，工具对外开门，Job 跑完整流程。** 一个算法的内部身份最多一个（策略或尺子，二选一；挑选规则用尺子的读数做决定，是策略），对外身份（工具）可叠加；算法函数永远单独导出。
+
+**默认是普通函数**（用户 2026-12-06：「不能让所有函数都注册成为工具,一定有一个演进机制,不然最后成为维护这 3 个注册了」）。注册解决「按名选用、对外调用、平台调度」，不是去重：**重复代码的解法是抽成共用函数**。
+
+**升级**——条件已经发生才升，一次一步，不为将来预留：
+
+| 从 → 到 | 条件 | 不算条件 |
+| --- | --- | --- |
+| 普通函数 → 登记表的项 | 骨架里同一步出现了第二种做法，要按名选用、横向比较或记版本（把现行做法登记为第一项，再登记第二种）；或配置、模型要按名选用（数据） | 「以后可能有别的做法」 |
+| 普通函数 → 工具 | 人或 agent 要在管线之外直接调用：已经为它写过离线脚本，或用户提出调用需求 | 「可能有用」；只是想测它（测试直接调函数） |
+| 函数或工具 → Job | 要排队、花钱、留记录、读写平台数据，或耗时超出工具的约 1 秒上限 | — |
+| 新的表 | 满足第一行，在游戏 ADR 里加一行写明 | — |
+| 新的模板（如尺子模板） | 现有模板套不上且已有两种以上实例；改本 ADR 并经用户确认 | — |
+
+**降级与删除**——可以做，不是必须做：
+
+| 情形 | 做法 |
+| --- | --- |
+| 项长期不用、没有数据支撑 | 删除 |
+| 表只剩一项、也不再比较 | 可以降回普通函数；**但它的身份已进了 Job 参数、属性、报告或黄金输出测试的，不降** |
+| 工具一个里程碑内没有调用（日志 `games.tool_called` 可查） | 删除（§8「一键插拔」） |
+
+**何时判断**：改到某张表、某个工具或 Job 类型时顺带判断，结论写进交付说明；平时写代码只问「它现在满足升级条件吗」，不满足就写普通函数。不设定期的全量复审。
+
 ## 备选方案
 
 | 方案 | 不选的理由 |
 | --- | --- |
 | 动态加载游戏 | 单人内部工具收益小，装配与测试变复杂 |
+| 登记表由各游戏自建（现状） | 每个游戏各写一份登记表与合格测试，输入、交付只靠接口约定，约束校验分散；机制与业务无关，放 SDK 一份 |
+| 每个策略各声明自己的 schema（像工具） | 同一类策略共用一份输入、交付才可替换、可比较；逐个声明等于没有类型 |
+| 策略注册成工具 | 策略在热循环里被调用几百次，用内部类型（随机数流、位图），不是对外的 JSON 函数。需要外部调用时另包工具 |
+| 登记表不进 `defineGame`、游戏自己检查 | 唯一性、命名与注册树要靠每个游戏自觉，换游戏就丢；进游戏声明由平台装配时统一校验，平台仍不调度 |
+| 10 类统一成一个 `run(input)` 形状 | 数据对象、工厂、多方法、热路径里的比较器硬套函数形状要改写调用方，逐次校验在比较器上开销占比也高；所以分模板，数据模板全覆盖，策略模板只给交付数据的函数 |
+| 首版就做尺子模板 | 画面读数只有一种实现，难度模型已是数据表；没有第二种读数实现，按 §10 不预留 |
+| 表数、每表项数设上限 | 现状最多 10 张表、每表 8 项，没有发生过膨胀；表数沿用游戏声明各栏共用的上限 |
+| 存注册树快照 | 与游戏黄金输出测试按身份 → 版本的期望重复，加一次版本要改两处 |
+| 属性也用文本身份 `kind/key@版本` | 属性的 ENUM 带中文名、可筛选，版本是单独的整数字段；改成文本会失去筛选与中文显示 |
+| 登记表多层（表里套表、子类别）或尺子继承工具 | 每加一类都要争论挂在哪；一个算法同时要两种身份时出现菱形继承；固定两层 + 字段分组 + 组合（工具可叠加）足够，同 Kubernetes 的 Kind + name、Backstage 的 kind + `spec.type` |
+| key 全游戏唯一 | 表多了以后 `base`、`loss` 这类名字互撞、前缀越来越长；引用一律带 `kind`，表内唯一就不会认错 |
+| 登记表与 `defineModule`、`defineGame` 平级 | 成为第三种扩展机制（ADR-0013 §5）；登记表装的是游戏的业务，放在游戏声明下，游戏就是命名空间 |
+| schema 用 Standard Schema 接口、不绑 zod | SDK 已依赖 zod（`defineTool`），两种口径增加认知成本；内部类型字段两者都只能写成自定义校验 |
+| 交付校验设「生产关闭、测试打开」的开关 | 测试与生产行为分叉，生产里违反约束时静默产出坏数据（与「失败显式」冲突）；成熟库（MCP SDK）也每次校验、无开关 |
+| 只校验格式、失败折叠成一种错误（MCP SDK 高层把三种失败都转成 `isError`） | 排查时分不清是策略抛错、格式不对还是违反约束；分阶段给出 |
+| 交付只做类型推断、不校验（Vercel AI SDK `tool()` 的 `outputSchema`） | 新策略违反约束会混进候选，到准入或出关才暴露 |
+| 一切可复用的代码都注册 | 注册有维护成本（登记表、合同测试、版本）；去重用共用函数，注册只给有按名选用、对外调用、调度需求的代码（§10） |
 | 工具自己解析 id（入参写件 id，工具读库） | 工具不再纯：要事务、权限、IO，单元测试与游戏内直接调用都变重；「读平台数据」已有读接口与 Job，再实现一份会不一致（用户「按建议」） |
 | 每个工具一个 HTTP 端点 / 一个 CLI 命令 / 静态生成 MCP 工具 | 删一个工具要连带改 OpenAPI、api-types、CLI 与 MCP，做不到一键插拔；FastMCP `from_openapi` 一类在启动时按 OpenAPI 静态生成，同样要跟着重建 |
 | 工具做成 Job 类型 | 要入队、写库、轮询，量一下读数也要等；Job 适合耗时与留记录，工具是即时计算 |
@@ -228,6 +356,8 @@ export const pictureReadingsTool = defineTool({
 - 游戏单元测试经一份 SDK 夹具接近引擎行为，差异有表可查、有对照测试；接入测试保证每个 Job 类型可跑、确定。
 
 ## 依据
+
+- §9：pluggy `src/pluggy/_manager.py`（`register` 先全量校验再写入、`_verify_hook` 核对实现与签名、失败抛带插件名的 `PluginValidationError`）；`@modelcontextprotocol/sdk` `dist/esm/server/mcp.js`（CallTool：入参校验 → 执行 → 出参校验，每次调用都做）；Vercel AI SDK `tool()` 文档（`outputSchema` 只用于类型推断）；Standard Schema 规范 `packages/spec/src/index.ts`（`~standard.validate` 同步或异步返回）；Go `database/sql` 的 driver 一致性测试做法（一套用例跑所有实现）。
 
 - MCP 规范 2025-11-25「Tools」（名字字符、`structuredContent` 与 text 并给、协议错误与执行错误之分）；`@modelcontextprotocol/sdk` 1.32.2 `src/server/mcp.ts`（高层 `registerTool` 的 zod 限制与错误转换）。
 - 需求基线 §5；ERP3 `packages/sdk/index.ts`、`docs/guides/new-game.md`、ADR-0020。
