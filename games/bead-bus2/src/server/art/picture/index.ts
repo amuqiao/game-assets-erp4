@@ -300,8 +300,14 @@ export function judgePicture(
 }
 
 /** 量一张画（原件网格 + 规整保真分）并按规格判命中、算损失。 */
-export function assessPicture(grid: Grid, size: ArtSize, fidelity: number, spec = STANDARD_PICTURE): PictureAssessment {
-  const r = pictureReadings(grid, size.smax);
+export function assessPicture(
+  grid: Grid,
+  size: ArtSize,
+  fidelity: number,
+  spec = STANDARD_PICTURE,
+  games?: number,
+): PictureAssessment {
+  const r = pictureReadings(grid, size.smax, games);
   const values: PictureValues = {
     narrow: r.narrow,
     occluded_share: r.occludedShare,

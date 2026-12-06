@@ -41,7 +41,12 @@ export interface PictureReadings {
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 
-export function pictureReadings(grid: Grid, seatCap: number): PictureReadings {
+/**
+ * `games` 是画面层模拟的局数，默认 `PICTURE_GAMES`；加工回环粗筛（R65）用少几局的读数先排，入围的再按默认局数量。
+ * 局数相同则结果相同（第 g 局的随机流只由 g 定，少几局就是多局的前几局）。
+ */
+export function pictureReadings(grid: Grid, seatCap: number, games = PICTURE_GAMES): PictureReadings {
+  if (!Number.isSafeInteger(games) || games < 1) throw new RangeError(`games must be ≥ 1, got ${games}`);
   if (!Number.isSafeInteger(seatCap) || seatCap < 1) throw new RangeError(`seatCap must be ≥ 1, got ${seatCap}`);
   const geometry = new Geometry(grid.width, grid.height, grid.rows);
   const beads = geometry.beadCell.length;
@@ -51,7 +56,7 @@ export function pictureReadings(grid: Grid, seatCap: number): PictureReadings {
   let narrow = 0;
   const bandSum = new Array<number>(CHOICE_BANDS).fill(0);
   const bandSteps = new Array<number>(CHOICE_BANDS).fill(0);
-  for (let g = 0; g < PICTURE_GAMES; g++) {
+  for (let g = 0; g < games; g++) {
     for (const [taken, count] of simulate(geometry, seatCap, g)) {
       steps++;
       choices += count;

@@ -78,6 +78,11 @@ export const PROCESS_VARIANTS = { min: 1, max: 8, default: 2 } as const;
 export const LOOP_STEPS = { min: 0, max: 6, default: 3 } as const;
 /** 回环里随机策略每步试几个种子（确定策略试 1 次）；认落点的策略对落点另试同样次数。 */
 export const LOOP_TRIES = 2;
+/**
+ * 回环粗筛（R65）：策略与变体多了以后，每步先用 `games` 局的画面读数把全部尝试排一遍，只有前 `keep` 个按默认局数
+ * 量、取最好的一步——量画面是回环的主要开销，粗筛让尝试数涨几倍时耗时基本不变。
+ */
+export const LOOP_SCREEN = { games: 8, keep: 4 } as const;
 /** 回环接受一步所需的最小损失下降（未取整损失）。 */
 export const LOOP_MIN_DELTA = 0.01;
 

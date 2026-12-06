@@ -12,7 +12,7 @@ import {
   resolvePicture,
   STANDARD_PICTURE,
 } from "../../src/server/index.ts";
-import { CHOICE_BANDS, pictureReadings, SIZE_KEYS } from "../../src/shared/index.ts";
+import { CHOICE_BANDS, PICTURE_GAMES, pictureReadings, SIZE_KEYS } from "../../src/shared/index.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const grid = (rows: readonly string[]) => ({ width: (rows[0] as string).length, height: rows.length, rows });
@@ -101,6 +101,15 @@ describe("picture readings", () => {
     const g = presetGrid("s30x32");
     expect(pictureReadings(g, 32)).toEqual(pictureReadings(g, 32));
     expect(() => pictureReadings(grid(["..", ".."]), 3)).toThrow(RangeError);
+  });
+
+  test("games defaults to PICTURE_GAMES; fewer games still reads every band; games < 1 throws", () => {
+    const g = presetGrid("s30x32");
+    expect(pictureReadings(g, 32, PICTURE_GAMES)).toEqual(pictureReadings(g, 32));
+    const quick = pictureReadings(g, 32, 2);
+    expect(quick.bandChoice).toHaveLength(CHOICE_BANDS);
+    expect(quick.bandChoice.every((v) => v >= 1)).toBe(true);
+    expect(() => pictureReadings(g, 32, 0)).toThrow(RangeError);
   });
 });
 

@@ -34,6 +34,7 @@ import { type MergeStep, mergeToN } from "./merge.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment, type PictureValues } from "./picture/index.ts";
 import {
   LOOP_MIN_DELTA,
+  LOOP_SCREEN,
   LOOP_STRATEGIES,
   LOOP_TRIES,
   loopSeed,
@@ -309,15 +310,16 @@ function processCandidates(
   };
   // 同一张图的不同链路、不同尝试常落到同一张网格上（如补线后再回环），按网格缓存评估。
   const judged = new Map<string, Judged>();
-  const judge = (grid: Grid): Judged => {
-    const key = grid.rows.join("/");
+  /** 评估一张网格；`games` 给了就是回环粗筛的少局数读数（不进最终候选）。 */
+  const judge = (grid: Grid, games?: number): Judged => {
+    const key = `${games ?? "full"}|${grid.rows.join("/")}`;
     const hit = judged.get(key);
     if (hit !== undefined) return hit;
-    const result = judgeOnce(grid);
+    const result = judgeOnce(grid, games);
     judged.set(key, result);
     return result;
   };
-  const judgeOnce = (grid: Grid): Judged => {
+  const judgeOnce = (grid: Grid, games?: number): Judged => {
     const changed = changedOf(grid);
     const f = changed === 0 ? fidelity : Math.min(1, Math.max(0, fidelity - (baseTolerant - tolerant(grid))));
     const checks = admissionChecks(grid, size);
@@ -325,7 +327,7 @@ function processCandidates(
     const share = beads === 0 ? 0 : changed / beads;
     if (share > CHANGED_SHARE_MAX)
       problems.push(`加工改动过多：改了 ${percent(share)} 的格子，上限 ${percent(CHANGED_SHARE_MAX)}`);
-    return { grid, changed, fidelity: f, checks, problems, picture: assessPicture(grid, size, f) };
+    return { grid, changed, fidelity: f, checks, problems, picture: assessPicture(grid, size, f, undefined, games) };
   };
   /** 护栏（R65）：准入；保真分不降到下沿以下（已在下沿以下不再降）；孤点率不超上沿（已超不再升）。 */
   const guarded = (from: Judged, to: Judged): boolean => {
@@ -353,7 +355,6 @@ function processCandidates(
           stop = "HIT";
           break;
         }
-        let best: { judged: Judged; step: ProcessStep } | null = null;
         const focus = loopFocus(current.grid, current.picture);
         const tries = LOOP_STRATEGIES.flatMap((strategy) =>
           focus !== null && strategy.focusable
@@ -363,6 +364,8 @@ function processCandidates(
               ]
             : [{ strategy, focus: null }],
         );
+        // 粗筛：每个尝试先用少局数的读数排（护栏与孤点率、保真分都与局数无关），入围的再按默认局数量、取最好的一步。
+        const screened: { quick: Judged; step: ProcessStep; grid: Grid }[] = [];
         for (const { strategy, focus: at } of tries) {
           for (let attempt = 1; attempt <= (strategy.variable ? LOOP_TRIES : 1); attempt++) {
             const stepSeed = loopSeed(seed, n, at === null ? strategy.key : `${strategy.key}@${at.band}`, attempt);
@@ -370,26 +373,32 @@ function processCandidates(
             if (outcome.changed === 0) continue;
             if (at !== null && outsideFocus(current.grid, outcome.grid, at))
               throw new Error(`process strategy ${strategy.key} changed cells outside its focus`);
-            const judged = judge(outcome.grid);
-            if (!guarded(current, judged)) continue;
-            const better =
-              best === null ||
-              judged.picture.raw_loss < best.judged.picture.raw_loss ||
-              (judged.picture.raw_loss === best.judged.picture.raw_loss && outcome.changed < best.step.changed);
-            if (better)
-              best = {
-                judged,
-                step: {
-                  key: strategy.key,
-                  version: strategy.version,
-                  changed: outcome.changed,
-                  note: at === null ? outcome.note : `第 ${at.band + 1} 段：${outcome.note}`,
-                  source: "LOOP",
-                  seed: strategy.variable ? stepSeed.toString() : null,
-                  loss: judged.picture.loss,
-                },
-              };
+            const quick = judge(outcome.grid, LOOP_SCREEN.games);
+            if (!guarded(current, quick)) continue;
+            screened.push({
+              quick,
+              grid: outcome.grid,
+              step: {
+                key: strategy.key,
+                version: strategy.version,
+                changed: outcome.changed,
+                note: at === null ? outcome.note : `第 ${at.band + 1} 段：${outcome.note}`,
+                source: "LOOP",
+                seed: strategy.variable ? stepSeed.toString() : null,
+                loss: null,
+              },
+            });
           }
+        }
+        screened.sort((a, b) => a.quick.picture.raw_loss - b.quick.picture.raw_loss || a.step.changed - b.step.changed);
+        let best: { judged: Judged; step: ProcessStep } | null = null;
+        for (const { grid, step } of screened.slice(0, LOOP_SCREEN.keep)) {
+          const full = judge(grid);
+          const better =
+            best === null ||
+            full.picture.raw_loss < best.judged.picture.raw_loss ||
+            (full.picture.raw_loss === best.judged.picture.raw_loss && step.changed < best.step.changed);
+          if (better) best = { judged: full, step: { ...step, loss: full.picture.loss } };
         }
         if (best === null || best.judged.picture.raw_loss > current.picture.raw_loss - LOOP_MIN_DELTA) {
           stop = "NO_GAIN";
