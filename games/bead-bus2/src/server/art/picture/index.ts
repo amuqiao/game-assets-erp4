@@ -99,10 +99,11 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 高）；大片色块改量「超过 2 车的块合计占比」。下沿与上沿参考竞品 38×52 原图 19 张的分布（约在 P25 与中位之间，
  * 竞品只作参考），是可调的目标；尺度取能让一段差 0.5 色就明显进损失的量。窄口率、最大块、每行颜色数只记录。
  * 版本 2：加只记录的画面锁读数 `locked`、`leak`（§8.10，R67），区间与损失不变。
+ * 版本 3：锁读数改为开局区口径（深锁），区间与损失不变。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 2,
+  version: 3,
   title: "画面 p3",
   keys: [...CHOICE_KEYS, "big_share", "occluded_share", "noise", "fidelity"],
   profiles: Object.freeze<Record<string, PictureProfile>>({

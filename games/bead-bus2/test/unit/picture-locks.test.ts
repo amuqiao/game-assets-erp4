@@ -1,6 +1,6 @@
 // 画面锁（B2-0006 §8.10）：闭合的单色环锁住里面、出口一侧开口即失效、差一两格的断口算漏缝、背景与地面不算锁。
 import { describe, expect, test } from "vitest";
-import { pictureLocks } from "../../src/shared/index.ts";
+import { openRows, pictureLocks } from "../../src/shared/index.ts";
 import { Geometry } from "../../src/shared/rules/board.ts";
 
 const locks = (rows: string[]) => pictureLocks(new Geometry(rows[0]?.length ?? 0, rows.length, rows));
@@ -42,6 +42,15 @@ describe("picture locks", () => {
   test("a wide opening is neither a lock nor a leak", () => {
     const open = ["ttttttttt", "ttaaaaatt", "ttaoooatt", "ttaoooatt", "ttaoooatt", "ttooooott", "ttttttttt"];
     expect(locks(open)).toEqual({ locked: 0, leak: 0 });
+  });
+
+  test("a wall inside the opening rows opens with them; only locks above the opening count", () => {
+    // 50 行的天空，主体黄色一片，一道横贯的黑线：在开局区里不算锁，在开局区之上才锁住上面。
+    const H = 50;
+    const at = (lineRow: number) =>
+      Array.from({ length: H }, (_, y) => (y === lineRow ? "a".repeat(10) : y < 10 ? "tttoooottt" : "tttttttttt"));
+    expect(locks(at(H - openRows(H))).locked).toBe(0);
+    expect(locks(at(H - openRows(H) - 1)).locked).toBeGreaterThan(0);
   });
 
   test("readings are proportions in [0, 1]", () => {
