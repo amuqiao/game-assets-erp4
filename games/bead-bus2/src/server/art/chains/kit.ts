@@ -10,7 +10,7 @@ import {
   type ReportBlock,
   z,
 } from "@erp4/sdk";
-import { Seed32 } from "../../job-schemas.ts";
+import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
 import { percent } from "../../make/report-format.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
@@ -125,7 +125,9 @@ export function finishChain(
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       evaluated.map((e, i) => `候选 ${i + 1}：${e.problems.join("；") || "与前面的候选相同"}`).join("\n"),
     );
-  const titleOf = (i: number) => (evaluated[i]?.candidate.title ?? `${chain.title} #${seed}-${i + 1}`).slice(0, 40);
+  // 画作名的长度上限是产品属性的声明（`ART_TITLE_MAX`）；链路给的名称（如英文题材）可能更长，截到上限。
+  const titleOf = (i: number) =>
+    (evaluated[i]?.candidate.title ?? `${chain.title} #${seed}-${i + 1}`).slice(0, ART_TITLE_MAX);
   const report = reportFile({
     blocks: chainReport(chain, params, size, seed, evaluated, result, titleOf, extraReport),
   });

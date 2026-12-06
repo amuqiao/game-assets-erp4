@@ -9,6 +9,7 @@ import {
   CHAIN_INFOS,
   RIVAL_BENCHMARK,
 } from "../../src/server/index.ts";
+import { ART_TITLE_MAX } from "../../src/server/job-schemas.ts";
 
 const ctx = {
   fail: (code: string, detail: string): never => {
@@ -57,6 +58,13 @@ describe("finishChain", () => {
       chain_version: chain.version,
       pick_craft: "profile",
     });
+  });
+
+  test("a long candidate title is cut to the declared artwork title limit", () => {
+    const chain = CHAIN_INFOS[0] as (typeof CHAIN_INFOS)[number];
+    const title = "A very long English subject name for a sprite";
+    const out = finishChain(ctx, chain, common, 7, [{ grid: stripes(2), fidelity: null, detail: "a", title }]);
+    expect(out.items[0]?.attributes.title).toBe(title.slice(0, ART_TITLE_MAX));
   });
 
   test("fails with the reasons when no candidate is admitted", () => {
