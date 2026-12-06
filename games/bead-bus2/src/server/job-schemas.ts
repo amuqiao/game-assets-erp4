@@ -4,11 +4,13 @@
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
 import {
+  DEFAULT_LOOP_STRATEGIES,
   DEFAULT_PROCESS_PLANS,
   LOOP_CANDIDATES,
   LOOP_KEEP,
   LOOP_STEPS,
   PROCESS_PLANS,
+  PROCESS_STRATEGIES,
   PROCESS_VARIANTS,
 } from "./art/process/index.ts";
 import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
@@ -73,9 +75,6 @@ export const BRIEF_MAX = 200;
 /** 角色与搭配原文的长度上限。 */
 export const WORD_MAX = 60;
 
-/** 数据文件的版本（四个文件内容的短哈希，B2-0005 §1）。 */
-export const VocabVersion = z.string().regex(/^[0-9a-f]{12}$/);
-
 const poolChoice = (pools: readonly { id: string; name: string }[], title: string) =>
   z
     .array(choice(Object.fromEntries(pools.map((p) => [p.id, p.name]))))
@@ -132,6 +131,15 @@ export const ProcessParams = z.strictObject({
     .meta({
       title: "回环步数",
       description: `每条链路在方案之后按画面读数至多再加工几步（${LOOP_STEPS.min}–${LOOP_STEPS.max}，默认 ${LOOP_STEPS.default}，0 关闭）；没有更好的即停，命中即停`,
+    }),
+  loop_strategies: z
+    .array(PROCESS_STRATEGIES.choice())
+    .min(1)
+    .default([...DEFAULT_LOOP_STRATEGIES])
+    .refine((keys) => new Set(keys).size === keys.length, "回环策略不能重复")
+    .meta({
+      title: "回环策略",
+      description: `回环每步试这些加工策略；默认 ${DEFAULT_LOOP_STRATEGIES.map((k) => PROCESS_STRATEGIES.get(k).title).join("、")}；新策略先在这里点名对比，赢了再进默认`,
     }),
   loop_candidates: z
     .int()

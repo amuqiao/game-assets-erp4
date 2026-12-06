@@ -1,6 +1,6 @@
 // 加工（B2-0005 §4.3，R64、R65）：切格合并之后、准入之前，对网格做可替换的加工。策略是登记的纯函数
 // （Grid → Grid，只用调色板色，颜色数不超尺寸上限）；方案是策略的有序串（空串 = 不加工的对照），是链路的固定段；
-// 回环段从回环策略表 `LOOP_STRATEGIES` 里按画面读数追加（`pipeline.ts`）。有随机性的策略（`variable`）按种子出变体：
+// 回环段从参数点名的回环策略里按画面读数追加（`pipeline.ts`）。有随机性的策略（`variable`）按种子出变体：
 // 同一方案换种子得到不同的切分或配色，凭种子可复现；全是确定策略的方案只出 1 个。策略、方案都按名登记（ADR-0027 §9
 // 的登记表），改算法或参数即版本 +1；方案的步骤经 `refs` 引用策略表，装配时检查。
 import { defineRegistry, defineStrategyRegistry, z } from "@erp4/sdk";
@@ -33,8 +33,19 @@ export const PROCESS_STRATEGIES = defineStrategyRegistry({
   ] as ProcessStrategy[],
 });
 
-/** 回环策略（R65）：回环每一步把登记的策略各试一遍（不给落点），认落点的再对差得最多的一段试一遍。 */
-export const LOOP_STRATEGIES = PROCESS_STRATEGIES.keys.map((key) => PROCESS_STRATEGIES.get(key));
+/**
+ * 默认回环策略（R65）：回环每一步把点名的策略各试一遍（不给落点），认落点的再对差得最多的一段试一遍。显式列出：新登记的
+ * 策略不自动进默认，先由参数 `loop_strategies` 点名对比，赢了再加进这里（B2-0005 §4.5，ADR-0027 §10 ③）。
+ */
+export const DEFAULT_LOOP_STRATEGIES: readonly string[] = [
+  "close_lines",
+  "split_large",
+  "shade_regions",
+  "ground_band",
+  "scatter_patches",
+  "frame_border",
+  "stripe_pattern",
+];
 
 /** 方案：策略按顺序串起来。 */
 export interface ProcessPlan {
@@ -57,8 +68,11 @@ export const PROCESS_PLANS = defineRegistry<ProcessPlan>({
   ],
 });
 
-/** 默认方案（R65）：全部方案（无固定步骤、补线、补线 → 拆块、补线 → 明暗）；参数可只点其中几条。 */
-export const DEFAULT_PROCESS_PLANS: readonly string[] = PROCESS_PLANS.keys;
+/**
+ * 默认方案（R65）：无固定步骤、补线、补线 → 拆块、补线 → 明暗；参数 `plans` 可改点。显式列出：新登记的方案不自动进
+ * 默认，先点名对比，赢了再加进这里（B2-0005 §4.5，ADR-0027 §10 ③）。
+ */
+export const DEFAULT_PROCESS_PLANS: readonly string[] = ["base", "lines", "split", "shade"];
 
 /** 每条有随机性的方案默认出几个变体。 */
 export const PROCESS_VARIANTS = { min: 1, max: 8, default: 2 } as const;

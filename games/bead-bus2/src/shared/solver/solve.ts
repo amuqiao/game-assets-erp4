@@ -15,8 +15,6 @@ import { StateTable } from "./table.ts";
 
 export const DEAD = 0;
 
-export type SolveStatus = "SOLVED" | "UNSOLVABLE" | "BUDGET_EXHAUSTED";
-
 export type SolveResult =
   | { readonly status: "SOLVED"; readonly witness: readonly number[]; readonly nodes: number }
   | { readonly status: "UNSOLVABLE"; readonly nodes: number }

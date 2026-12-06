@@ -151,7 +151,6 @@ describe("level making", () => {
           spec_key: "easy",
           size: "s17x18",
           seed: entries[i]?.params.seed,
-          layout: "peel_round_robin",
           mech_total: 0,
           readings_exact: true,
         },
@@ -175,14 +174,16 @@ describe("level making", () => {
     console.info(`bead-bus2 harness: batch of 2 levels × 4 candidates in ${elapsed} ms`);
   });
 
-  test("the worker runs the configured search and keeps the precise L2 reading", { timeout: LONG }, async () => {
+  test("the worker runs with the given stop and game counts and keeps the precise L2 reading", {
+    timeout: LONG,
+  }, async () => {
     const started = Date.now();
     const done = await run("bead_bus2.level_make", {
       artwork: artworks[0],
       spec: "regular",
       seed: 9,
       candidates: 1,
-      config: { search: { name: "weighted" }, stop: { evaluations: 1 }, games: { quick: 12, extra: 16 } },
+      config: { stop: { evaluations: 1 }, games: { quick: 12, extra: 16 } },
     });
     const elapsed = Date.now() - started;
     expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
@@ -196,7 +197,7 @@ describe("level making", () => {
         call_key: "build:0",
         params: {
           model: { name: "l2", quick: 12, extra: 16 },
-          config: { search: { name: "weighted" }, stop: { evaluations: 1 } },
+          config: { stop: { evaluations: 1 } },
         },
       },
       {

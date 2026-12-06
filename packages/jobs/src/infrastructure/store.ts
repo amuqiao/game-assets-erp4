@@ -150,11 +150,6 @@ export async function readAttempt(tx: Tx, jobId: string, attempt: number): Promi
   return row === undefined ? undefined : asAttempt(row);
 }
 
-export async function readAttemptById(tx: Tx, id: string): Promise<AttemptRow | undefined> {
-  const [row] = await db(tx).select().from(attempts).where(eq(attempts.id, id));
-  return row === undefined ? undefined : asAttempt(row);
-}
-
 /** Every node of a tree, without locks, in tree order. */
 export async function readTree(tx: Tx, rootId: string): Promise<JobRow[]> {
   const rows = await db(tx).select().from(jobs).where(eq(jobs.root_job_id, rootId)).orderBy(asc(jobs.created_at));
@@ -423,16 +418,6 @@ export async function attemptsByIds(tx: Tx, ids: readonly string[]): Promise<Att
     .from(attempts)
     .where(inArray(attempts.id, [...ids]));
   return rows.map(asAttempt);
-}
-
-export async function readInputs(tx: Tx, jobId: string): Promise<InputRef[]> {
-  const rows = await db(tx).select().from(jobInputs).where(eq(jobInputs.job_id, jobId));
-  return rows.map((r) => ({ role: r.role, ref_kind: r.ref_kind as InputRef["ref_kind"], ref_id: r.ref_id }));
-}
-
-export async function countChildren(tx: Tx, jobId: string): Promise<number> {
-  const [row] = await db(tx).select({ n: sql<number>`count(*)::int` }).from(jobs).where(eq(jobs.parent_job_id, jobId));
-  return row?.n ?? 0;
 }
 
 export async function heartbeat(tx: Tx, executorId: string, now: Date): Promise<void> {

@@ -28,6 +28,3 @@ export const NODE_BUDGET = { quick: 20_000, precise: 200_000, verify: 200_000 } 
 
 /** 随机胜率的蒙特卡洛局数（B2-0008 §1）。 */
 export const ROLLOUTS = 1024;
-
-/** 生成画作的短边下限（B2-0005 §3 第 3 步）。 */
-export const ARTWORK_SHORT_SIDE_MIN = 4;

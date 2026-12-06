@@ -106,6 +106,7 @@ async function assessEvidence(
     const read = await ctx.readEvidence(id);
     const settings: ProcessSettings = {
       plans: process.plans,
+      loop_strategies: process.loop_strategies,
       variants: process.variants,
       loop_steps: process.loop_steps,
       loop_candidates: process.loop_candidates,

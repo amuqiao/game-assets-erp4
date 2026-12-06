@@ -15,9 +15,6 @@ export function mechanismOf(car: CarSpec): MechanismKind | null {
   return null;
 }
 
-/** 车上出现的机制字段数（读取器用它判 `MECHANISM_MULTIPLE`）。 */
-export const mechanismCount = (car: CarSpec): number => MECHANISM_KINDS.filter((k) => car[k] !== undefined).length;
-
 /**
  * 隧道数字的合法范围（B2-0002 §3）：开局序号 `position`（= 它前面的车数 p）、本列 `length` 辆车时
  * `1 ≤ T ≤ length − p`（遮罩有车可遮）；p = 0（第一排）没有合法值。

@@ -36,10 +36,10 @@ import { assessPicture, CHOICE_KEYS, type PictureAssessment, type PictureValues 
 import {
   LOOP_MIN_DELTA,
   LOOP_SCREEN_GAMES,
-  LOOP_STRATEGIES,
   LOOP_TRIES,
   loopSeed,
   PROCESS_PLANS,
+  PROCESS_STRATEGIES,
   type ProcessFocus,
   type ProcessStep,
   planVariable,
@@ -60,11 +60,12 @@ export interface CutReading {
 }
 
 /**
- * 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、每步入围与保留几个、种子与这是第几张
- * 原图（推种子用）。
+ * 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、回环试哪些策略、每步入围与保留几个、
+ * 种子与这是第几张原图（推种子用）。
  */
 export interface ProcessSettings {
   readonly plans: readonly string[];
+  readonly loop_strategies: readonly string[];
   readonly variants: number;
   readonly loop_steps: number;
   readonly loop_candidates: number;
@@ -360,6 +361,7 @@ function processCandidates(
   trace?: ProcessTrace,
 ): { processed: ProcessedCandidate[]; chains: ChainRecord[] } {
   const beads = base.rows.join("").replaceAll(".", "").length;
+  const loopStrategies = process.loop_strategies.map((key) => PROCESS_STRATEGIES.get(key));
   const baseTolerant = tolerant(base);
   const changedOf = (grid: Grid) => {
     let changed = 0;
@@ -534,14 +536,14 @@ function processCandidates(
   }
   return { processed: out, chains };
 
-  /** 回环一步的全部尝试：从每个没命中的保留状态出发，回环策略各试一遍（认落点的再对落点试），过护栏的留下。 */
+  /** 回环一步的全部尝试：从每个没命中的保留状态出发，点名的回环策略各试一遍（认落点的再对落点试），过护栏的留下。 */
   function expand(beam: readonly Beam[], n: number, seed: bigint): Expansion[] {
     const screened: Expansion[] = [];
     beam.forEach((from, parent) => {
       const current = from.judged;
       if (current.picture.hit) return;
       const focus = loopFocus(current.grid, current.picture);
-      const tries = LOOP_STRATEGIES.flatMap((strategy) =>
+      const tries = loopStrategies.flatMap((strategy) =>
         focus !== null && strategy.focusable
           ? [
               { strategy, focus: null },

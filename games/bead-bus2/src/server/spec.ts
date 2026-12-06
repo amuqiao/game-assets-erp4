@@ -112,8 +112,6 @@ export const SpecParams = z.strictObject({
     .meta({ title: "按尺寸覆盖", description: "仅覆盖需要例外的尺寸，其余尺寸沿用上述规格" }),
 });
 
-export type SpecParamsOutput = z.output<typeof SpecParams>;
-
 export type SpecRead =
   | { readonly ok: true; readonly spec: SpecInput }
   | { readonly ok: false; readonly problems: SpecProblem[] };

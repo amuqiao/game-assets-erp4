@@ -38,7 +38,7 @@ import {
   type ProcessedCandidate,
   processedName,
 } from "./pipeline.ts";
-import { PROCESS_PLANS, planVariable } from "./process/index.ts";
+import { PROCESS_PLANS, PROCESS_STRATEGIES, planVariable } from "./process/index.ts";
 import type { Draw, Picture } from "./prompt/picture.ts";
 import { PROMPT_STRATEGIES } from "./prompt/strategy.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
@@ -616,6 +616,18 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
           return `${plan.title}（${PROCESS_PLANS.ref(key)}）`;
         }),
       },
+      ...(process.loop_steps === 0
+        ? []
+        : [
+            {
+              kind: "LIST" as const,
+              title: "回环策略（每步各试一遍）",
+              entries: process.loop_strategies.map((key) => {
+                const strategy = PROCESS_STRATEGIES.get(key);
+                return `${strategy.title}（${PROCESS_STRATEGIES.ref(key)}）`;
+              }),
+            },
+          ]),
       {
         kind: "TABLE",
         title: "链路交出的候选（★ 为选中）",

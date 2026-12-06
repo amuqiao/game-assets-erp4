@@ -1,5 +1,6 @@
 // The example game on the assembled host (PostgreSQL + MinIO): the engine launched in this process, the start-up product
 // sync, G2/G3 and Y1 over real data, and the example's plain Job submitted through the jobs service modules receive.
+import { readFileSync } from "node:fs";
 import { exampleGame } from "@erp4/game-example/module";
 import { type Database, type HttpServer, runInContext } from "@erp4/platform";
 import { runJob } from "@erp4/sdk/testing";
@@ -156,11 +157,18 @@ test("the items routes run on the assembled host: a ladder row per product, an e
   expect(search.json()).toEqual({ items: [], total: 0, page: 1, page_size: 50 });
 });
 
+/** 迁移日志里最后一条迁移（新增迁移不必改本测试）。 */
+const LATEST_MIGRATION = (
+  JSON.parse(readFileSync(new URL("../../../../migrations/sql/meta/_journal.json", import.meta.url), "utf8")) as {
+    entries: { tag: string }[];
+  }
+).entries.at(-1)?.tag;
+
 test("Y1 reports database with the migration version, object storage and the worker heartbeat as UP", async () => {
   const response = await get("/api/system-status");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({
-    database: { status: "UP", migration_version: "0014_job_run_order" },
+    database: { status: "UP", migration_version: LATEST_MIGRATION },
     object_storage: { status: "UP" },
     worker: { status: "UP" },
     play_gateway: { status: "DISABLED", address: null },

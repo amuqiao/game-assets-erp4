@@ -35,6 +35,7 @@ test("creates every module schema and table", async () => {
     "games.products",
     "images.calls",
     "images.evidence",
+    "images.evidence_pins",
     "images.settings",
     "items.blobs",
     "items.grade_ladders",
