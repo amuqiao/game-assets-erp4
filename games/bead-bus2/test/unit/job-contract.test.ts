@@ -41,8 +41,13 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.art_procedural",
     params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
   },
-  // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑。
-  ...CHAIN_EXAMPLES.map((c) => ({ name: c.type, type: c.type, params: c.params })),
+  // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑；复用证据的链路读 ev-1（一张不透明插画夹具）。
+  ...CHAIN_EXAMPLES.map((c) => ({
+    name: c.type,
+    type: c.type,
+    params: c.params,
+    evidence: [evidence("ev-1", snowman())],
+  })),
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
     name: "level_make (s17x18, one candidate)",

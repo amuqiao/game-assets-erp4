@@ -2,9 +2,16 @@
 // 画作属性 `chain` 的枚举、Job 清单都由它推出。
 import type { ChainInfo } from "./kit.ts";
 import { artNoiseDither, NOISE_DITHER } from "./noise-dither/index.ts";
+import { artPixelize, PIXELIZE } from "./pixelize/index.ts";
+import { artTileQuilt, TILE_QUILT } from "./tile-quilt/index.ts";
 
 /** 每条链路：身份、Job 与 Job 接入测试用的最小参数（LEAF 链路由 `job-contract.test.ts` 逐条跑；要子 Job 的链路自己补用例）。 */
-const CHAINS = [{ info: NOISE_DITHER, job: artNoiseDither, example: { candidates: 2, count: 1, seed: 7 } }] as const;
+const CHAINS = [
+  { info: NOISE_DITHER, job: artNoiseDither, example: { candidates: 2, count: 1, seed: 7 } },
+  // 证据 ev-1 由接入测试给（一张不透明插画夹具）。
+  { info: PIXELIZE, job: artPixelize, example: { evidence: ["ev-1"], candidates: 1, count: 1, seed: 7 } },
+  { info: TILE_QUILT, job: artTileQuilt, example: { candidates: 2, count: 1, seed: 7 } },
+] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
 export const CHAIN_JOBS = CHAINS.map((c) => c.job);
