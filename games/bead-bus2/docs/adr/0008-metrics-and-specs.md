@@ -133,7 +133,7 @@ L1、L2 是同一个玩家模型（同一价值函数、同一 τ、同一抽样
 - `structure.seat_cap`、`colors`：`seat_cap` 为 `null` 取预设默认值（[B2-0005](0005-artwork-data.md) §2）；列数按预设尺寸固定（R22）；`colors` 为 `null` 时 N = 原件颜色数、不合并（R44），写了才由种子在「区间 ∩ [尺寸下限, 原件颜色数]」内取一次（R28、R30）。
 - **按尺寸覆盖（S3）**：只走 `by_size`，可覆盖 `structure.colors`、`structure.seat_cap`、`structure.dock_slack_min`、`structure.mechanisms`、`difficulty.tier`；按键整体替换。规格层只校验形状，规格与尺寸的交集在准入时查。
 - **规格校验（M3）**，不合法一律 `BEAD_BUS2_SPEC_INVALID`（一次报全）：`difficulty.model` 已登记（`SPEC_MODEL_UNKNOWN`）；`difficulty.tier` 与 `by_size` 里的难度区间都在该模型里（`SPEC_TIER_UNKNOWN`）；`dock_slack_min` 为 0–4 的整数；`blind_max` 为非负整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；`tunnel_length` 为 ≥ 1 的整数区间；`by_size` 的键须是预设名。多写字段（含排布、不可达策略、容差、数值区间）经 Job 合同时报形状问题。难度区间本身的合法性（两位小数、宽度 ≥ 2ε）是难度模型的合格测试（§7.2），不在每份规格上重查。
-- 不可达（R19）：难度模型胜率没有事前判据（画作能做到多难，只有加难之后才知道），不可达只能在精测后发现，由配置里的不可达策略处理（[B2-0010](0010-production-orchestration.md) §3.2）。`ceiling_dock`（[B2-0006](0006-artwork-features.md) §4）只进报告。
+- 不可达（R19）：难度模型胜率没有事前判据（画作能做到多难，只有加难之后才知道），不可达只能在精测后发现，照出最近候选并写明（[B2-0010](0010-production-orchestration.md) §3.2）。`ceiling_dock`（[B2-0006](0006-artwork-features.md) §4）只进报告。
 - 规格以 Job 参数传入（内联对象），游戏提供规格预设（[B2-0010](0010-production-orchestration.md)）。规格摘要 `spec_digest` 对**生效规格**求：按尺寸解析后的规格，加上难度模型名、版本、该难度区间与 ε（规范 JSON 的 sha256 前 16 位）；同一份规格在模型改写区间后摘要随之不同。配置不进摘要。
 - 生产 Job 的预设选项从通过当前 `checkSpec` 的规格预设生成。现为 `easy`、`regular`、`hard` 与四个 `teach-*`，17×18 的入门要求按预设的尺寸覆盖生效；机制密度另由参数 `mechanisms` 选。未开放的预设在提交校验时返回 `VALIDATION_FAILED`，不创建 Job。内联规格需提供名称、标题、难度模型与档位，未填的结构约束采用尺寸默认值、不限或无机制，仍按同一规则验收。
 
@@ -244,7 +244,7 @@ d = max(0, |p̂ − t| − ε) ÷ s         （到目标点的距离用于搜索
 | Smax、`blind_max`、`dock_slack_min`、机制数量 | 规格 · 结构约束 | 规格 | 当次要求见报告。Smax 同时登记为 `seat_cap` |
 | **玩家参数** k、τ、λ，难度区间，精测局数，容差 ε、尺度 s | 难度模型的定义（待校准） | 难度模型登记（§7），规格只选名字 | 报告记录模型名、版本与全部值 |
 | 快测、加测局数 | 难度模型的指南针预算 | 模型默认，配置 `games` 可覆盖 | 报告分别记录计划局数与实际对局读数 |
-| 排布、加难选择、不可达策略 | 出关配置 · 组件 | 配置（[B2-0010](0010-production-orchestration.md) §4），省略取默认 | 报告记录生效配置；排布另存属性 `layout` |
+| 排布、挑操作、不可达时的处理 | 出关骨架 | 骨架代码（[B2-0010](0010-production-orchestration.md) §3），不可配置 | 随骨架版本记进生效配置与报告 |
 | 耐心、评估上限 | 出关配置 · 骨架参数 | 配置 `stop`，省略取默认 | 报告记录生效值 |
 | 操作集、配比先验、步长上限、噪声带 z、节点预算、状态上限、随机胜率局数 | 骨架内部超参数（属骨架版本） | 代码常量 | 生效配置与报告；求解诊断记录预算耗尽，随机胜率标明全枚举或抽样 |
 | `candidates`、`count`、`seed` | 候选预算、交付数量、复现输入 | 根 Job 参数 | 报告记录生效值与实际用量 |

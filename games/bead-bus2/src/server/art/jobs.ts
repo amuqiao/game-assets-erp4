@@ -110,7 +110,6 @@ async function assessEvidence(
       loop_steps: process.loop_steps,
       loop_candidates: process.loop_candidates,
       loop_keep: process.loop_keep,
-      chain_pick: process.chain_pick,
       seed,
       image,
     };
@@ -129,16 +128,8 @@ const readableAttribute = (reading: ReadabilityReading | null) =>
   reading?.status === "MEASURED" ? { readable: readableValue(reading) } : {};
 
 /** 挑选；都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐张写明差在哪条。 */
-function choose(
-  ctx: Ctx,
-  candidates: readonly CandidateReport[],
-  process: ProcessArgs,
-  prompt: PromptRecord | null,
-): Choice {
-  const chosen = chooseCandidate(
-    candidates.map((c) => c.assessment),
-    process.final_pick,
-  );
+function choose(ctx: Ctx, candidates: readonly CandidateReport[], prompt: PromptRecord | null): Choice {
+  const chosen = chooseCandidate(candidates.map((c) => c.assessment));
   if (chosen === null)
     return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", withPrompt(rejectionDetail(candidates), prompt));
   return chosen;
@@ -343,7 +334,7 @@ export async function runArtGenerate(ctx: Orchestration, params: Params): Promis
     ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
   const candidates = await ctx.step("assess", () => assessEvidence(ctx, bought, size, params.process, seed));
-  const chosen = choose(ctx, candidates, params.process, prompt);
+  const chosen = choose(ctx, candidates, prompt);
   const measured = params.readability
     ? await measureReadability(ctx, prompt.picture.subject_en, candidates, chosen)
     : candidates;
@@ -385,7 +376,7 @@ export async function executeArtSelect(
     return { name: `原图 ${index + 1}`, id, model: null, strategy };
   });
   const candidates = await assessEvidence(ctx, evidence, size, params.process, seed);
-  return produce(size, params.title, candidates, choose(ctx, candidates, params.process, null), null, {
+  return produce(size, params.title, candidates, choose(ctx, candidates, null), null, {
     ...params.process,
     seed,
   });

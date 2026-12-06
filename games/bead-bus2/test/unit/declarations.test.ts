@@ -15,7 +15,7 @@ import {
   levelsMake,
 } from "../../module.ts";
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS, LAYOUTS } from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   CYCLE_ROWS,
   high32,
@@ -184,7 +184,6 @@ describe("products", () => {
       "spec_key",
       "spec_digest",
       "seed",
-      "layout",
       "size",
       "width",
       "height",
@@ -263,7 +262,6 @@ describe("products", () => {
       "custom",
     ]);
     // ENUM values come from the registries (B2-0003 §4).
-    expect(attr("layout")?.enum_values?.map((v) => v.value)).toEqual([...LAYOUTS.keys]);
     expect(attr("difficulty_model")).toMatchObject({ type: "ENUM", required: true });
     expect(attr("difficulty_model")?.enum_values?.map((v) => v.value)).toEqual([...DIFFICULTY_MODELS.keys]);
     expect(attr("difficulty_model_version")).toMatchObject({ type: "INTEGER", required: true });

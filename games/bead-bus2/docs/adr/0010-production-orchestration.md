@@ -1,18 +1,18 @@
 # B2-0010：生产编排
 
-- 状态：草稿 v2（P1 已实现 Job 树、波、精测、挑选与报告；出关链路组件化（§2–§4，R47）已实现，重构前后 31 例行为对照逐例一致，[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）
+- 状态：草稿 v3（登记门槛复审：只登记难度模型，排布、加难选择、不可达时的处理并入骨架，§3、§4，ADR-0027 §10；v2 P1 已实现 Job 树、波、精测、挑选与报告；出关链路组件化（§2–§4，R47）已实现，重构前后 31 例行为对照逐例一致，[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）
 - 日期：2026-12-02
 
 ## 结论
 
-出关 = ORCHESTRATED 产件根 Job `bead_bus2.level_make(artwork, spec, mechanisms?, seed?, candidates, count, config?)`：**按规格 + 种子生产**，参数里没有关序、曲线行或目标档位。出关借鉴深度学习训练的组织方式：**流程骨架固定**（准入 → 按波构造 → 精测 → 挑选 → 兜底 → 落件），**难度模型、排布、加难选择、不可达策略四个节点是按名登记的可替换组件**（接口 + 工厂函数或不可变对象 + 登记表，不用类继承），其余节点是骨架代码，**准入时冻结完整的生效配置、各组件版本与骨架版本**，子 Job 与报告只用这份冻结值。参数分两份：**规格**写「要什么关」（难度模型 + 难度区间 + 约束，[B2-0008](0008-metrics-and-specs.md) §3），**配置**写「怎么做」（组件名与参数，§4，可省略，省略即默认）。CPU 重活放在两种叶子子 Job：`bead_bus2.level_build`（一个候选的构造 + 受控加难 + 快测）与 `bead_bus2.level_measure`（一个候选的精测），都在 `jobs.compute` 队列。**一候选一子 Job**（R35），重跑粒度即候选。按波推进、波边界判停；结果只由参数、种子与代码决定。命中不了规格时按不可达策略处理，首版 `nearest` 照样产出最近的可解关，`spec_hit = false`。档位不在这里出现。
+出关 = ORCHESTRATED 产件根 Job `bead_bus2.level_make(artwork, spec, mechanisms?, seed?, candidates, count, config?)`：**按规格 + 种子生产**，参数里没有关序、曲线行或目标档位。出关借鉴深度学习训练的组织方式：**流程骨架固定**（准入 → 按波构造 → 精测 → 挑选 → 兜底 → 落件），**可替换节点按平台的登记门槛决定是否登记**（ADR-0027 §10）：现在只有难度模型（尺子）登记，排布、加难选择、不可达时的处理各只有一种做法，与其余节点一样是骨架代码，**准入时冻结完整的生效配置、难度模型版本与骨架版本**，子 Job 与报告只用这份冻结值。参数分两份：**规格**写「要什么关」（难度模型 + 难度区间 + 约束，[B2-0008](0008-metrics-and-specs.md) §3），**配置**写「怎么做」（参数，§4，可省略，省略即默认）。CPU 重活放在两种叶子子 Job：`bead_bus2.level_build`（一个候选的构造 + 受控加难 + 快测）与 `bead_bus2.level_measure`（一个候选的精测），都在 `jobs.compute` 队列。**一候选一子 Job**（R35），重跑粒度即候选。按波推进、波边界判停；结果只由参数、种子与代码决定。命中不了规格时按不可达策略处理，首版 `nearest` 照样产出最近的可解关，`spec_hit = false`。档位不在这里出现。
 
 ## 背景
 
 - 用户：生产与分配解耦；按规格（指标）+ 种子生产；曲线只存在于分配，不进生产。
 - v1 编排（`src/server/make/`、`src/server/search/`）的骨架已验证：波、子 Job、精测、挑选、报告、批量显式种子、`jobs.compute`；重试复用已成功子 Job、确定性与线程数无关。v2 保留骨架，换掉「关序 → 曲线行 → 档位」与生成算法。
 - 平台：`target_grade` 是平台保留键，批量 `select: MATCHED` 以它为准（[ADR-0025](../../../../docs/adr/0025-production-batch-preference.md)）；`ctx.seed()` 是 Job id 哈希；子 Job 按 `(parent, callKey)` 唯一、复用前核对参数哈希（[ADR-0015](../../../../docs/adr/0015-job-tree-retry-cancel.md)）；换代码后恢复 Job 报 `JOB_BASIS_CHANGED`（[ADR-0014](../../../../docs/adr/0014-job-engine-core.md)）。
-- 出关需要反复对比排布、加难选择、预算与难度尺子（配对对照）。训练框架的成熟做法是训练循环固定、模型与优化器等按名登记、配置开训前冻结并随实验记录；平台也要求「一切经注册」。
+- 出关需要反复对比做法、预算与难度尺子（配对对照）。训练框架的成熟做法是训练循环固定、模型与优化器等按名登记、配置开训前冻结并随实验记录；平台也要求「一切经注册」。
 
 ## 决定
 
@@ -49,15 +49,15 @@
 
 ### 2. 流程骨架
 
-骨架只有一种，固定不变。骨架里有四个按名登记、由规格或配置选用的组件（§3），其余节点（操作集、硬约束的组合、停止规则、挑选规则）是骨架自己的代码，用一个「骨架版本」整体记版本。骨架本身的替换属于第 ③ 级切换（§3.3），首版不登记第二种。
+骨架只有一种，固定不变。骨架里只有过登记门槛的节点按名登记（现在是规格选用的难度模型，§3），其余节点（排布、挑操作、操作集、硬约束的组合、停止规则、挑选规则、不可达时的处理）是骨架自己的代码，用一个「骨架版本」整体记版本。骨架本身的替换属于第 ③ 级切换（§3.3），首版不登记第二种。
 
 ```text
 levels_make（可选）→ 每条画作与规格一个 level_make
 level_make（run，骨架固定）
 ├─ step admit【冻结点】
 │  ├─ 解析规格：难度模型名 + 难度区间 + 约束，按尺寸套 by_size（B2-0008 §3）
-│  ├─ 解析配置：四个组件槽与参数组补成完整值（§4）
-│  ├─ 从登记表取出组件，记下名与版本、骨架版本，冻结成「生效配置」
+│  ├─ 解析配置：参数组补成完整值（§4）
+│  ├─ 从登记表取出难度模型，记下名与版本、骨架版本，冻结成「生效配置」
 │  ├─ 数据预处理（规则固定）：取 N、合并到 N（B2-0005 §4.1）、特征、车队（B2-0007 §1）
 │  └─ 抽目标点：在所选难度区间（取自难度模型）里按根种子抽（B2-0008 §5）
 ├─ 按波推进，每波至多 8 个候选
@@ -92,7 +92,7 @@ level_make（run，骨架固定）
 - **子 Job 只带难度模型的名与预算**：`level_build` 收 `{ name, version, quick, extra }`，`level_measure` 收 `{ name, version }`；玩家、难度区间、精测局数、ε 与 s 由子 Job 按名从登记表取。命中由根 Job 的骨架用 `model.tiers` 算，子 Job 不判命中。
 - **不在运行期核对版本**：跨代码版本的恢复已由平台指纹拦下（`JOB_BASIS_CHANGED`），同一份代码里登记表与冻结值不会分叉；版本只进生效配置、报告与黄金测试（§3）。
 - **同一把尺子**：build 的快测、加测与 measure 的精测按同一个模型名取到同一个模型定义，只差局数与子流（[B2-0008](0008-metrics-and-specs.md) §7）。不存在第二把尺子，也不另跑补救精测。
-- 所有候选都构造失败 → 根失败 `BEAD_BUS2_BASE_UNBUILDABLE`（不可重试）；所有候选的基础关约束判定都说不清 → `BEAD_BUS2_READINGS_UNKNOWN`（不可重试）；全部候选都违反硬约束 → 根失败 `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试）；有可解且合格的候选但都不命中 → 按不可达策略，`nearest` 下根成功、`spec_hit = false`。
+- 所有候选都构造失败 → 根失败 `BEAD_BUS2_BASE_UNBUILDABLE`（不可重试）；所有候选的基础关约束判定都说不清 → `BEAD_BUS2_READINGS_UNKNOWN`（不可重试）；全部候选都违反硬约束 → 根失败 `BEAD_BUS2_CONSTRAINT_UNMET`（不可重试）；有可解且合格的候选但都不命中 → 照出最近候选（§3.2），根成功、`spec_hit = false`。
 - 错误码：本篇新增 `BEAD_BUS2_CONSTRAINT_UNMET`（根失败，不可重试），与其他出关错误码一并在 [B2-0007](0007-generation.md) §2、§6 与 [B2-0008](0008-metrics-and-specs.md) §3 所列处登记。
 
 #### 2.1 与深度学习训练的对照
@@ -101,15 +101,15 @@ level_make（run，骨架固定）
 | --- | --- | --- |
 | 数据集 | 画作原件 | `artwork` |
 | 数据预处理 | 合并到 N 色、拆车队（规则固定） | admit |
-| 模型初始化 | 构造最易基础关 + 获胜见证 | LayoutStrategy |
-| 优化器 | 选哪个加难操作、改多大步 | SearchStrategy + 骨架的操作集与步长 |
+| 模型初始化 | 构造最易基础关 + 获胜见证 | 骨架的排布 |
+| 优化器 | 选哪个加难操作、改多大步 | 骨架的挑操作、操作集与步长 |
 | 损失函数 / 训练指标 | 模拟玩家胜率离目标点多远（快测） | DifficultyModel（指南针） |
 | 约束、正则 | 车位余量、盲发上限、机制合法 | 骨架内部的 Constraint |
 | 验证集评估（独立数据） | 换一批子流精测 | DifficultyModel（裁判） |
 | 早停 / 耐心 | 到达即停、耐心用完换起点、评估上限 | 骨架的停止规则（配置 `stop`） |
 | 多次随机初始化 | 多个候选（不同子流） | `candidates` |
 | 选最好的检查点 | 在候选里挑最好的一关 | 骨架的挑选规则 |
-| 训练失败的兜底 | 全部未命中时的处理 | UnreachablePolicy |
+| 训练失败的兜底 | 全部未命中时的处理 | 骨架的不可达处理 |
 | 训练配置文件 | 冻结的生效配置 | admit 检查点 |
 | 实验追踪 | 报告记全部配置、版本、读数 | 报告（§5） |
 
@@ -117,30 +117,29 @@ level_make（run，骨架固定）
 
 ### 3. 组件与骨架
 
-可替换节点按平台登记表登记（[ADR-0027](../../../../docs/adr/0027-game-sdk.md) §9：表 `kind` → 项 `key`，身份 `kind/key@版本`；项的字段、版本规则、按名取出不回退默认、只登记已实现的、何时登记与退回普通函数，都以该节与 §10 为准）。实现是纯函数或不可变对象（需要缓存的，用工厂函数每次新建实例），同样的输入加种子结果一定相同。项的实现在共用代码 `src/shared`（两端都用、不得引用 SDK），表在 `src/server/registries.ts` 声明；骨架按名取出后把实现对象传给共用算法（如 `harden` 收排布与加难选择的项），共用算法不按名查表。首版只把已经有两种实现或需要换尺子的节点做成组件，共四个槽：
+可替换节点是否登记，按平台的登记门槛定（[ADR-0027](../../../../docs/adr/0027-game-sdk.md) §10：一次运行就执行多项、尺子、或有在期的对比条目，三条满足一条才登记；表 `kind` → 项 `key`，身份 `kind/key@版本`，见 §9）。实现是纯函数或不可变对象（需要缓存的，用工厂函数每次新建实例），同样的输入加种子结果一定相同。项的实现在共用代码 `src/shared`（两端都用、不得引用 SDK），表在 `src/server/registries.ts` 声明；骨架按名取出后把实现对象传给共用算法，共用算法不按名查表。现在过门槛的只有难度模型：
 
-| 组件 | 接口（签名要点） | 登记表 | 首版已登记 | 从哪选 | 所在篇 |
+| 组件 | 接口（签名要点） | 登记表 | 已登记 | 从哪选 | 所在篇 |
 | --- | --- | --- | --- | --- | --- |
-| DifficultyModel 难度模型 | `{ key, version, title, player, tiers, tolerance, scale, games, quickPlan(size), createPolicy(meanSeats), createSibling(meanSeats) }` | `difficulty_model` | `l2`（v1） | 规格 `difficulty.model`；配置 `games` 覆盖快测与加测局数 | [B2-0008](0008-metrics-and-specs.md) §7 |
-| LayoutStrategy 排布 | 策略模板：`apply(LayoutInput, { rng }): { columns, witness } \| { fail }` | `layout` | `peel_round_robin`（默认）、`peel_cluster`、`peel_seeded` | 配置 `layout` | [B2-0007](0007-generation.md) §2 |
-| SearchStrategy 加难选择 | `select(scored, mix, rng): ScoredOperation \| null` | `search_strategy` | `priority`（默认）、`weighted` | 配置 `search` | [B2-0007](0007-generation.md) §4 |
-| UnreachablePolicy 不可达策略 | 策略模板：`apply(input, {}): Emit \| Fail`（§3.2） | `unreachable_policy` | `nearest`（默认） | 配置 `unreachable` | 本篇 §3.2 |
+| DifficultyModel 难度模型（尺子，门槛 ②） | `{ key, version, title, player, tiers, tolerance, scale, games, quickPlan(size), createPolicy(meanSeats), createSibling(meanSeats) }` | `difficulty_model` | `l2`（v1） | 规格 `difficulty.model`；配置 `games` 覆盖快测与加测局数 | [B2-0008](0008-metrics-and-specs.md) §7 |
 
-骨架自己的代码（不登记、不可由配置换）：
+骨架自己的代码（不登记、不可由配置换，版本随骨架版本）：
 
 | 节点 | 做法 | 参数 | 所在篇 |
 | --- | --- | --- | --- |
+| 排布 | 剥层轮流分列 `peelRoundRobin(input, rng)`，构造入口 `buildBase` 查后置条件、换子流重试 | 无 | [B2-0007](0007-generation.md) §2 |
+| 加难时挑哪个操作 | `pickOperation(scored, rng)`：得分最高者，同分按种子 | 无 | [B2-0007](0007-generation.md) §4 |
 | 硬约束 Constraint（内部接口） | `blind_max`、`dock_slack_min`、`mechanisms` 三个实现，按固定顺序全部求值、不短路，`UNKNOWN` 优先于 `FAIL` | 规格 `structure` | [B2-0008](0008-metrics-and-specs.md) §3.1 |
 | 操作集 | O1–O4，顺序固定；配比先验 `OP_MIX`、O4 步长恒为 1 | 内部超参数 | [B2-0007](0007-generation.md) §3–§4 |
 | 停止规则 | 偏难、到达、耐心、评估上限、换起点与交出 | 配置 `stop`（`evaluations`、`patience`），z 为内部超参数 | [B2-0007](0007-generation.md) §6 |
 | 挑选规则 | 每波精测、补测、早停、排序（§3.1） | 无 | 本篇 §3.1 |
+| 不可达时的处理 | 照出最近候选并写明（§3.2） | 无 | 本篇 §3.2 |
 | 颜色合并 | 固定的 `mergeToN`（色差 × 边界惩罚） | 规格 `structure.colors` | [B2-0005](0005-artwork-data.md) §4.1 |
 
-- **骨架节点以后要换**：先按第 ② 级把它提升为组件（写接口、建登记表、补合格测试，现行做法作为第一个实现登记），再登记第二种实现。
-- **骨架版本**：组件版本按 ADR-0027 §9 的规则；骨架整体记一个版本 `SKELETON_VERSION`，规则相同：操作集（顺序、`OP_MIX`、步长）、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。难度模型另有「模型名 = 尺子身份」的规则（[B2-0008](0008-metrics-and-specs.md) §7.3）。
-- **版本记在哪里**：生效配置、报告与黄金输出测试（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1：期望摘要按「组件名 → 版本」存，改了输出而版本没加即失败）；子 Job 入口不核对。
-- **合格测试**：每类组件一组统一的合格测试（conformance），新实现全部通过才能登记（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
-- **新增一个实现** = 写一个实现文件 + 登记一行 + 通过该类合格测试；不改骨架、不改别的组件。需要成为默认的，按 §3.4 走。
+- **骨架节点以后要换**：先实现第二种做法，再按 ADR-0027 §10 升级为登记表（现行做法登记为第一项，接口写成合同、补合格测试，出关配置加对应的槽）。
+- **骨架版本**：骨架整体记一个版本 `SKELETON_VERSION`，规则同 ADR-0027 §9 的项版本：排布、挑操作、操作集（顺序、`OP_MIX`、步长）、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。难度模型另有「模型名 = 尺子身份」的规则（[B2-0008](0008-metrics-and-specs.md) §7.3）。
+- **版本记在哪里**：生效配置、报告与黄金输出测试（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1：期望摘要按「骨架版本 + 难度模型身份」存，改了输出而版本没加即失败）；子 Job 入口不核对。
+- **合格测试**：难度模型对登记表里的每一项循环执行合格测试（conformance），新模型全部通过才能登记（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
 
 #### 3.1 挑选规则（骨架）
 
@@ -152,43 +151,25 @@ level_make（run，骨架固定）
 - 没有可挑的候选：没有构造成功的，按构造失败的原因报（全部是基础关读数说不清报 `BEAD_BUS2_READINGS_UNKNOWN`，否则 `BEAD_BUS2_BASE_UNBUILDABLE`）；有构造成功的，全部只因精测没有读数才不可挑时报 `BEAD_BUS2_READINGS_UNKNOWN`，否则报 `BEAD_BUS2_CONSTRAINT_UNMET`，`detail` 逐个候选写违反了哪条约束或精测为什么没有读数。
 - 骨架版本 2：挑选规则改为上面的「可挑」（版本 1 让精测没有读数的候选排在有读数的之后参与挑选）。重构对照的 31 例精测全部 `SOLVED`，这次改动不改变其中任何一例的结果。
 
-#### 3.2 UnreachablePolicy（不可达策略，R19）
+#### 3.2 不可达时的处理（骨架，R19）
 
-难度模型胜率没有事前判据（[B2-0008](0008-metrics-and-specs.md) §3），准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，这时 fallback 步才调用策略。`ceiling_dock` 只进报告。
+难度模型胜率没有事前判据（[B2-0008](0008-metrics-and-specs.md) §3），准入不判不可达；不可达只在精测后体现为「全部候选都没命中」，这时 fallback 步照出最近候选：跑满全部候选（不截断），按挑选规则的排序落件，根成功、`spec_hit = false`；说明（`unreachableNote`）用难度模型的中文名称呼胜率（不写死某个玩家），写目标点、最近候选的精测值与偏易 / 偏难（只有精测有读数的候选可挑），进报告的「不可达」一节。`ceiling_dock` 只进报告。
 
-```ts
-// 策略模板的项（ADR-0027 §9）：骨架经 UNREACHABLE_POLICIES.get(name).run(input, {}) 调用，每次校验交付
-interface UnreachablePolicy {
-  readonly key: string;                 // 'nearest'
-  readonly version: number;
-  readonly title: string;
-  apply(input: {
-    model: { name: string; title: string };
-    target: number; tolerance: number; interval: readonly [number, number];
-    nearest: number;                    // 排第一的候选的精测胜率（只有精测有读数的候选可挑）
-  }, ctx: {}): { action: "emit"; note: string } | { action: "fail"; code: string; detail: string };
-}
-```
-
-| 策略 | 做法 | 结果与报告 |
-| --- | --- | --- |
-| `nearest`（首版、默认） | 跑满全部候选（不截断），按挑选规则的排序落件 | 根成功，`spec_hit = false`。说明文案用难度模型的中文名称呼胜率（不写死某个玩家），展示精测偏离区间的方向或说明读数缺失 |
-
-以后需要「拒绝落件」或「改按画作达得到的档位落件」时，按新增组件的流程实现、测试、登记；失败类策略届时新增对应错误码。
+只有这一种处理，按登记门槛是骨架代码。以后需要「拒绝落件」或「改按画作达得到的档位落件」时，实现第二种并升级为登记表（出关配置加 `unreachable` 槽），失败类处理届时新增对应错误码。
 
 #### 3.3 三级切换
 
 | 层级 | 做法 | 例子 | 何时用 | 频率 |
 | --- | --- | --- | --- | --- |
 | ① 调参数 | 同一个组件或骨架，配置里改数值 | 快测 64 → 32 局、耐心 15 → 20、评估上限 300 → 200 | 调优、提速 | 常用 |
-| ② 换组件 | 配置里换组件名（或规格里换难度模型名）；骨架节点要换时先提升为组件 | 排布 `peel_round_robin` → `peel_cluster`；加难选择 `priority` → `weighted`；难度模型 `l2` → `l3` | 换算法、换尺子 | 偶尔 |
+| ② 换组件 | 规格里换难度模型名；骨架节点要换时先实现第二种并升级为登记表，再在配置里换名 | 难度模型 `l2` → `l3`；以后新增排布时排布之间切换 | 换算法、换尺子 | 偶尔 |
 | ③ 换流程 | 登记一种新的出关骨架 | 不再「构造最易关 + 加难」，改为求解器反向生成 | 生成范式整体改变 | 很少 |
 
 **能用 ① 就不用 ②，能用 ② 就不用 ③。** 骨架越稳定，排查与对比越容易。模拟玩家的参数（前瞻深度、随机程度、空车位权重）属于难度模型的定义：改它就是换尺子，走 ②（新模型名），不是 ①。第 ③ 级要先写 ADR 并经用户确认。
 
 #### 3.4 改默认值
 
-改任一槽位的默认组件或默认参数（含难度模型的默认局数与骨架的内部超参数），先在开发集上配对对照、再在冻结测试集上验收（[B2-0014](0014-testsets-benchmark-calibration.md) §2），写成 RS 报告，经用户确认后再改代码。只新增组件、不改默认，不需要 RS 报告。没有数据支撑、长期不用的组件删除（登记表只留有用的）。
+改默认组件或默认参数（含难度模型的默认局数与骨架的内部超参数），先在开发集上配对对照、再在冻结测试集上验收（[B2-0014](0014-testsets-benchmark-calibration.md) §2），写成 RS 报告，经用户确认后再改代码。只新增组件、不改默认，不需要 RS 报告。登记表里的项按 ADR-0027 §10 的项门槛去留：没人引用的删除，不留备用。
 
 ### 4. 配置
 
@@ -196,9 +177,6 @@ interface UnreachablePolicy {
 
 ```json
 {
-  "layout": { "name": "peel_round_robin" },
-  "search": { "name": "priority" },
-  "unreachable": { "name": "nearest" },
   "stop": { "evaluations": 300, "patience": 15 },
   "games": { "quick": 64, "extra": 192 }
 }
@@ -206,15 +184,12 @@ interface UnreachablePolicy {
 
 | 槽位 | 字段 | 默认 | 取值 |
 | --- | --- | --- | --- |
-| `layout` | `name`（必填） | `peel_round_robin` | `LAYOUTS` 已登记名；首版各排布无参数 |
-| `search` | `name`（必填） | `priority` | `SEARCH_STRATEGIES` 已登记名 |
-| `unreachable` | `name`（必填） | `nearest` | `UNREACHABLE_POLICIES` 已登记名 |
 | `stop` | `evaluations`、`patience`（各自可省） | 评估上限取难度模型 `quickPlan(size)`（`l2`：300，38×52 为 200）；耐心 15 | `evaluations` 1–600，`patience` 1–100 |
 | `games` | `quick`、`extra`（各自可省） | 取难度模型 `quickPlan(size)`（`l2`：64、192） | `quick` 2–256，`extra` 2–512 |
 
-- **形状**：`config` 与每个槽位都可整体省略，省略即默认。组件槽（`layout`、`search`、`unreachable`）一旦写出，`name` 必填，没有「只写参数、隐含默认名」的写法；槽内是按 `name` 区分的严格对象（Job 合同从登记表生成）。参数组（`stop`、`games`）没有 `name`，字段各自可省。多写、写错字段或未登记的名在受理时报 `VALIDATION_FAILED`。
+- **形状**：`config` 与每个参数组都可整体省略，省略即默认，字段各自可省。多写或写错字段在受理时报 `VALIDATION_FAILED`。以后有组件升级为登记表时加组件槽：一旦写出 `name` 必填，可选名由 Job 合同从登记表生成。
 - **序贯快测**：是否序贯由难度模型 `quickPlan(size)` 给（`l2`：38×52 先 32 局、不显著再补到 64，其余尺寸固定局数）。配置覆盖 `quick` 后序贯规则照旧：序贯时先跑 `firstChunk = max(2, ⌊quick ÷ 2⌋)` 局。
-- **不在配置里的**：难度模型的选择（规格 `difficulty.model`）、精测局数、容差 ε、尺度 s 与玩家参数（尺子的定义，[B2-0008](0008-metrics-and-specs.md) §7）；硬约束（规格 `structure`）；操作集、停止规则与挑选规则的做法（骨架）；颜色合并（固定）；`candidates`、`count`、`seed`（根 Job 参数）。
+- **不在配置里的**：难度模型的选择（规格 `difficulty.model`）、精测局数、容差 ε、尺度 s 与玩家参数（尺子的定义，[B2-0008](0008-metrics-and-specs.md) §7）；硬约束（规格 `structure`）；排布、挑操作、操作集、停止规则、挑选规则与不可达时的处理（骨架）；颜色合并（固定）；`candidates`、`count`、`seed`（根 Job 参数）。
 - **内部超参数**：节点预算（快测 2 万、复核 20 万）、噪声带 z = 2、配比先验、提前判负开关是骨架常量，不进配置合同，但写进生效配置与报告。单元测试在 shared 层直接给加难与精测函数注入覆盖值，不经子 Job 参数。
 - **生效配置（admit 冻结）**：把规格与配置解析为完整值，例如：
 
@@ -233,9 +208,6 @@ interface UnreachablePolicy {
     "games": { "quick": 64, "extra": 192, "precise": 512, "sequential": false }
   },
   "constraints": { "blind_max": 1, "dock_slack_min": 1, "mechanisms": null },
-  "layout": { "name": "peel_round_robin", "version": 1 },
-  "search": { "name": "priority", "version": 1 },
-  "unreachable": { "name": "nearest", "version": 1 },
   "stop": { "evaluations": 300, "patience": 15 }
 }
 ```
@@ -251,16 +223,16 @@ interface UnreachablePolicy {
 | --- | --- | --- |
 | 结论 | 标题合并规格、机制密度与结论（如「hard · 重机制 · 命中」）；「要求、成品精测、判定」表：难度一行写难度模型的中文名、难度区间与区间值，用未舍入的精测比例比较闭区间，偏易或偏难按区间边界判断；已启用的车位余量与精测、盲发上限与沿见证的盲发步数并列，未启用显示「不约束」；读数缺失显示「无法确认」。读法（快测 / 加测 / 精测各多少局、各管什么）放在 ④，那里第一次用到这些词 | —（只有一个点的子弹图与验收表重复，不画） |
 | ① 准入 | 输入与做法；收起一层：全部准入参数与画作特征（规格摘要、种子、候选上限、目标产出数、取 N 的区间、Smax、车队辆数与列数和座位范围、剥层层数、依赖环数、`ceiling_dock` 估计）与保真分口径。规格、机制密度、尺寸在关键属性条里，不重复 | 有被遮挡的颜色时柱图：每色遮挡度，完全被遮挡的高亮，车数在悬停；有合并时折线：每并掉一色后的逐格保真分（第 0 次 100%），并掉哪色、色差与改色格数在悬停 |
-| ② 底稿 | 输入与做法；一句底稿性质（必然有解、沿见证盲发几步）；收起一层：候选与排序名次、候选子流种子、排布。起点数、交出哪个、交出起点的快测胜率在结果行，各起点在 ④ 的图 | — |
+| ② 底稿 | 输入与做法；一句底稿性质（必然有解、沿见证盲发几步）；收起一层：候选与排序名次、候选子流种子。起点数、交出哪个、交出起点的快测胜率在结果行，各起点在 ④ 的图 | — |
 | ③ 摆机制 | 机制密度 → 名额区间 → 抽到的名额（输入与做法）；有摆不上的机制时逐条写原因。无机制规格写「本规格不放机制」 | 分组柱图：四种机制各分到（灰）与摆上的个数；落位散点：横轴列（`CATEGORY`），纵轴离队首第几辆，按机制种类分序列（双车两辆都画，点旁直接标机制名，载车与参数——冰冻窗口、隧道长度、双车同伴——在悬停），标注线标开局可见的前两排；结论写可见排里有几辆 |
 | ④ 加难 | 读法一行（快测 / 加测 / 精测各多少局、各管什么，难度模型是什么样的玩家）；见证来源一行（修补重放几步、求解器给出几步）；逐步明细（收起，含撤回的步与原因）。评估、接受、撤回、加测次数在结果行 | 折线：横轴评估序号、纵轴胜率；目标区间带；接受的步连线（换起点处 `y = null` 断开，每段末点悬停写该起点的结局），起点不超过 8 个时每个起点的开始各一条竖线（标「起点 n」，交出的标「交出：起点 n」），更多时只标交出的起点；加测结果单独一个点序列（决定交不交出看加测）；撤回且有快测读数的步按原因分 `MUTED` 序列；点数 ≤ 评估次数 ≤ 600（`stop.evaluations` 上限），在 2000 以内。柱图：各起点的底稿快测胜率，按结局分色、交出的高亮，叠难度区间带（没跑快测的起点不画，结论写明）。有撤回时柱图：撤回按原因计数 |
 | ⑤ 精测 | 精测局数；「其他读数」（收起）只放图与结论里没有的：每步失误率、错误成本（致命率、陷阱深度）、结构（关键步数、决策点数）、深测项（未深测时写明）、车位余量的单点证明（结论里无法给出最少车位时）；胜率与车位余量见图与结论，规模见属性 | 柱状：不同水平玩家的胜率，从弱到强（随机 → 可见贪心 → L1 → L2，深测时加 L3），柱顶标值，L2 柱名注明「档位依据」，叠 L2 的难度区间带；未知读数不画、在结论写明 |
-| ⑥ 挑选 | 输入与做法；没有精测读数的候选逐个写原因；选中理由、停止原因与不可达策略说明（只有 1 个候选时写「不挑选」）；收起一层：候选计数（上限、已尝试、返回精测、可用、目标产出、选中）与「搜索过程」窄表（构造结果只在有失败时出列、起点数、评估、撤回合计、快测与加测） | 有 2 个以上候选有精测读数时柱图：各候选的精测胜率，叠难度区间带，本件高亮、违反约束或未参加排序的置灰；快测胜率、精测损失、名次与是否命中在悬停 |
+| ⑥ 挑选 | 输入与做法；没有精测读数的候选逐个写原因；选中理由、停止原因与不可达说明（只有 1 个候选时写「不挑选」）；收起一层：候选计数（上限、已尝试、返回精测、可用、目标产出、选中）与「搜索过程」窄表（构造结果只在有失败时出列、起点数、评估、撤回合计、快测与加测） | 有 2 个以上候选有精测读数时柱图：各候选的精测胜率，叠难度区间带，本件高亮、违反约束或未参加排序的置灰；快测胜率、精测损失、名次与是否命中在悬停 |
 | ⑦ 出件 | 输入与做法；收起一层：其他工作量（评估次数、加测次数、求解节点、车位余量判定）与生效配置（「类别｜项目｜值」区分组件、任务参数、内部超参数与本次派生，类别列用彩色标签，区分「本次指定」与「默认」）。成品的车数、步数等见属性与本节标题 | 柱图：全部候选合计的快测、加测、精测局数 |
 
 - **不写耗时**：报告必须可复现（同输入同代码逐字节相同，§4），耗时随机器负载变化，写进报告就破坏复现；用时看 Job 详情（各步骤与子 Job 的开始、结束时间）。报告写确定的工作量（评估次数、局数、求解节点），说明「为什么慢」。
 - **补传的数据**：子 Job 结果补上撤回的步（紧凑记录：评估序号、操作、原因、有快测读数时的胜局数）、各起点结局、机制摆放明细（分到、摆上、摆不上的原因、载车与参数）与求解节点数；都是确定值，只影响珠车 2。体积：每候选撤回记录 ≤ 600 条，64 个候选合计在数百 KB 内；补一条测试断言 600 次评估的子 Job 结果体积上限。
-- 被硬约束排除的候选在 ⑥ 的候选表或失败 Job 详情中查看。属性只登记难度模型（`difficulty_model`、`difficulty_model_version`）与排布（`layout`），其余只在报告。
+- 被硬约束排除的候选在 ⑥ 的候选表或失败 Job 详情中查看。属性只登记难度模型（`difficulty_model`、`difficulty_model_version`），其余只在报告。
 
 ### 6. 重试、取消与失败
 
@@ -291,7 +263,7 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 
 - 画作、规格和种子决定搜索输入，候选预算和目标产出数决定编排。产出的关卡可用于不同阶梯与曲线。
 - 骨架沿用 v1：波、子 Job、精测与确定性已在真实进程上验证，换掉的只是「目标从哪来」与「怎么生成」。
-- 骨架固定 + 组件登记 + 准入冻结：训练框架的通行做法（训练循环固定、组件按名由配置选用、配置冻结并随实验记录）。配置是一段可序列化的 JSON，能冻结进检查点、写进报告、原样复跑；项目已有的排布策略、提示词策略都是「接口 + 登记表」，平台要求一切经注册。
+- 骨架固定 + 组件登记 + 准入冻结：训练框架的通行做法（训练循环固定、组件按名由配置选用、配置冻结并随实验记录）。配置是一段可序列化的 JSON，能冻结进检查点、写进报告、原样复跑；提示词策略、加工策略都是「接口 + 登记表」；登记要过平台门槛（ADR-0027 §10）。
 - 配置形态参照 [Hydra 配置组](https://hydra.cc/docs/1.3/tutorials/basic/your_first_app/config_groups/)：按名选择组件 + 字段覆盖。游戏沿用已注册的 Job、Zod 合同和静态登记表，不增加运行时依赖。
 - 接口 + 工厂函数 + 登记表，不用类继承：组件是纯函数或不可变对象，没有隐藏状态，同输入同种子同输出；加新组件只写一个实现、登记一行、跑一遍合格测试。
 - 难度模型同时当指南针与裁判：搜索朝什么爬、精测按什么判，必须是同一把尺子；两把尺子时搜索命中的关可能被裁判判错，补救只能整波重测，计算量翻倍而结论仍不可解释。
@@ -332,7 +304,7 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 
 ## 实施记录
 
-代码：`src/server/make/`（`admit.ts` 准入、`config.ts` 生效配置、`unreachable.ts` 不可达策略、`children.ts` 两种子 Job 的执行体、`pick.ts` 精测选择与挑选、`report.ts` 报告、`run.ts` 编排根），Job 合同在 `src/server/job-schemas.ts`，声明在 `module.ts`。登记表：`src/shared/registry.ts`（统一形态与 `SKELETON_VERSION`）、`src/shared/difficulty/`（`DIFFICULTY_MODELS`）、`src/shared/layouts/registry.ts`（`LAYOUTS`）、`src/shared/harden/search.ts`（`SEARCH_STRATEGIES`）、`src/server/make/unreachable.ts`（`UNREACHABLE_POLICIES`）；骨架的硬约束在 `src/shared/harden/constraints.ts`。
+代码：`src/server/make/`（`admit.ts` 准入、`config.ts` 生效配置、`unreachable.ts` 不可达时的说明、`children.ts` 两种子 Job 的执行体、`pick.ts` 精测选择与挑选、`report.ts` 报告、`run.ts` 编排根），Job 合同在 `src/server/job-schemas.ts`，声明在 `module.ts`。登记表：`src/shared/registry.ts`（统一形态与 `SKELETON_VERSION`）、`src/shared/difficulty/`（`DIFFICULTY_MODELS`）、`src/shared/layouts/registry.ts`（`LAYOUTS`）、`src/shared/harden/search.ts`（`SEARCH_STRATEGIES`）、`src/server/make/unreachable.ts`（`UNREACHABLE_POLICIES`）；骨架的硬约束在 `src/shared/harden/constraints.ts`。
 
 - **Job 树**：`level_make`（run）→ step `admit` → 子 Job `build:<i>`（`level_build`，exec，INTERNAL，`jobs.compute`，必需）× 候选数，按波提交 → 子 Job `measure:<i>`（`level_measure`，同上）→ step `pick` → step `fallback` → step `emit`（落件：读回自检、属性、报告；step 结果可 JSON，字节在 step 外转换）。`levels_make`（BATCH）每条一个 `level_make`。
 - **每波并发**：每波至多 8 个 `level_build`（`WAVE_SIZE = 8`；最后一波按剩余候选数），一波全部提交后一起等；同一波的子 Job 在 `jobs.compute` 上按线程池并行，每个子 Job 只跑一个 `ctx.compute` 任务。波边界判停，结果与线程数无关。

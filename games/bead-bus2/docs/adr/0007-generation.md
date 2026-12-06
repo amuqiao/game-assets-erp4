@@ -1,13 +1,13 @@
 # B2-0007：生成算法——剥洋葱构造与受控加难
 
-- 状态：草稿 v2（车队拆分、机制摆放、操作清单、停止规则按 R17、R18；阶段顺序按 R49；加难朝难度模型目标爬、噪声下的接受与撤回按 R37、R41；排布、加难选择的组件化按 R47；结构操作 P1.6、机制摆放 P2 已实现）
+- 状态：草稿 v2（车队拆分、机制摆放、操作清单、停止规则按 R17、R18；阶段顺序按 R49；加难朝难度模型目标爬、噪声下的接受与撤回按 R37、R41；排布、挑操作按登记门槛并入骨架（ADR-0027 §10）；结构操作 P1.6、机制摆放 P2 已实现）
 - 日期：2026-12-02
 
 ## 结论
 
 一关的生成分两段：**构造最易基础关**（初始化）与**受控加难**（优化）。构造：按单车上限 Smax 把每色珠子平均拆成车，用结算核心按「动态剥层」排出一条每步都立刻有客可接的发车顺序，再把这条顺序轮流分进各列——这条顺序本身就是获胜见证，所以基础关必然有解、没有盲发。加难：朝规格的 L2 胜率目标点爬（[B2-0008](0008-metrics-and-specs.md) §5）——按效应表挑压低 L2 胜率的操作（前移被挡颜色的车、同色跨列、诱饵车、四种机制、同列微调），按步长改关卡，每步先修补见证重放、不行再求解器搜索；无解、违反约束（盲发上限、车位余量）或损失显著上升就撤回。L2 胜率是 64 局的蒙特卡洛估计，同一候选的每次评估用同一批随机数（公共随机数），接受与撤回按成对差异与标准误判；到达目标点要用 192 局新局确认后才停，越过目标（偏难）即结束该起点，每个起点交出它的最好状态。全程只由画作、规格、生效配置与种子决定。
 
-本篇有两类可替换组件（[B2-0010](0010-production-orchestration.md) §3）：**排布 LayoutStrategy**（§2）与**加难选择 SearchStrategy**（§4），由出关配置按名选用；操作集（§3–§4）与停止规则（§6）是骨架代码，停止规则的耐心与评估上限由配置 `stop` 覆盖。下文「L2 胜率」指规格所选难度模型的胜率（[B2-0008](0008-metrics-and-specs.md) §7）；首版只有 `l2`，其玩家就是 L2。
+本篇的节点都是骨架代码（[B2-0010](0010-production-orchestration.md) §3，按登记门槛各只有一种做法）：排布（§2）、操作集与挑操作（§3–§4）、停止规则（§6），停止规则的耐心与评估上限由配置 `stop` 覆盖。下文「L2 胜率」指规格所选难度模型的胜率（[B2-0008](0008-metrics-and-specs.md) §7）；首版只有 `l2`，其玩家就是 L2。
 
 ## 背景
 
@@ -23,46 +23,30 @@
 - 只设单车上限 Smax，不设目标座位（用户裁定 2026-11-30）。每色 `n_c = ⌈b_c ÷ Smax⌉` 辆；`q = ⌊b_c ÷ n_c⌋`、`r = b_c − q·n_c`：`r` 辆 `q + 1` 座、其余 `q` 座。珠子数 < Smax 的颜色（含点缀色）就是 1 辆车、座位 = 珠子数（F2：不另设小车规则，[B2-0005](0005-artwork-data.md) §4）。
 - 车数由画作与上限唯一决定；不设「可行车数区间」，也不用「遮挡变体车队」。
 
-### 2. 构造基础关（初始化）：排布策略（R33）
+### 2. 构造基础关（初始化）：排布（R33）
 
-车辆怎么排进列没有现成经验，用**策略模式**并存多种排法、横向比较，而不是先定死一种。
+车辆怎么排进列没有现成经验，首版用策略模式做了三种排法横向比较（剥层轮流分列、同色集中分列、剥层带种子扰动）：后两种评估次数更多、命中不增。按登记门槛（ADR-0027 §10，2026-12-06 复审）只留剥层轮流分列，排布是骨架代码，版本随骨架版本（[B2-0010](0010-production-orchestration.md) §3）。
 
 ```ts
-interface LayoutStrategy {
-  readonly key: string;                       // 'peel_round_robin' | 'peel_cluster' | 'peel_seeded'
-  readonly version: number;
-  readonly title: string;
-  apply(
-    input: {
-      grid: Grid;                             // 已合并到 N 的网格
-      fleet: readonly Car[];                  // §1 车队
-      columns: number;                        // 预设尺寸固定列数（R22）
-      docks: 5;
-      perturb: boolean;                       // 第 j ≥ 1 个起点
-    },
-    ctx: { rng: SplitMix64 },                 // 子流 cand:<i>:start:<j>:layout（S5）
-  ): { columns: Car[][]; witness: number[] } | { fail: string };
-}
-// 策略表（ADR-0027 §9 策略模板，src/server/registries.ts）；骨架经 LAYOUTS.get(name).run(input, ctx) 调用，每次校验交付
-const LAYOUTS = defineStrategyRegistry({ kind: "layout", contract: LAYOUT_CONTRACT, entries: [peelRoundRobin, peelCluster, peelSeeded] });
+// src/shared/layouts/：排布 + 带后置条件的构造入口 buildBase
+function peelRoundRobin(
+  input: {
+    grid: Grid;                               // 已合并到 N 的网格
+    fleet: readonly Car[];                    // §1 车队
+    columns: number;                          // 预设尺寸固定列数（R22）
+    docks: 5;
+    perturb: boolean;                         // 第 j ≥ 1 个起点
+  },
+  rng: SplitMix64,                            // 子流 cand:<i>:start:<j>:layout（S5）
+): { columns: Car[][]; witness: number[] } | { fail: string };
 ```
 
 - 纯函数、确定：只依赖输入与种子；返回的见证必须能在规则核心重放获胜（构造后立即重放，不赢按下面的统一后置条件换子流重试）。
-- **起点**（P1.5）：第 0 个起点用该策略的标准剥层顺序 S；第 j ≥ 1 个起点的 S 带种子扰动（与 `peel_seeded` 同一扰动：每步在能接客的前 2 名里由子流 `start:<j>:layout` 挑），三个策略都是。原先 `peel_round_robin` 换起点只换列偏移、`peel_cluster` 只换同长列的挑法，读数与列轮换等价，换起点白跑（P1.5 布局基准实测）。二选一里没选「等价时直接停」：停了会把剩下的评估预算闲置，且同一策略的全部候选起点也只是列轮换；扰动让每个起点真正不同，仍保住「S 是见证、base_blind = 0」。
-- **统一后置条件**（三策略都须满足）：各列非空；S 重放获胜；等待车数 ≤ 5。不满足则换子流重试 3 次，仍失败 → `BEAD_BUS2_BASE_UNBUILDABLE`（候选级，`detail` 写步数与等待车数）。
-- 策略按名登记在游戏内 `LAYOUTS` 表；出关配置 `layout.name` 选用，缺省 `peel_round_robin`；关卡属性 `layout` 与报告记录所用策略（名与版本）。首版各策略没有参数。
-- 加难（§3–§6）与机制放置所有策略共用：策略只负责「最易起点」。
-- 新增策略 = 新增一个文件 + 登记 + `layout` ENUM 值（[B2-0003](0003-level-format-and-witness.md) §4）+ 通过排布的合格测试（见证可赢、各列非空、确定性、base_blind = 0，[B2-0014](0014-testsets-benchmark-calibration.md) §1.1），不改出关流程。
-
-首版三个策略都以「动态剥层排序」得到发车顺序 S，区别在排序时是否加扰动与如何分列：
-
-| 策略 | 排序 | 分列 | 预期 |
-| --- | --- | --- | --- |
-| `peel_round_robin`（缺省） | 下方 ①，种子只破同分 | ② 轮流：第 i 辆进 (i + offset) mod K 列 | 最稳：必有解、base_blind = 0；各列相似 |
-| `peel_cluster` | 同 ① | 同色车进该色首车所在列；新颜色首车进当前最短列（同长按种子） | 更像逐层剥画、列间有差异；必有解、base_blind = 0 |
-| `peel_seeded` | ① 的键加种子扰动，扰动只在「锁定数 > 0」的候选里、同键前 2 名中按种子挑 | 先保证每列至少一辆（前 K 辆各进一列，顺序按种子），其余每辆随机进一列（种子）；列内保持 S 的相对次序 | 起点多样；必有解、base_blind = 0 |
-
-三个策略分列后，各列都是 S 的子序列，所以 S 始终是获胜见证（必有解）；由于 S 在第 i 步总有锁得到珠子的 S_i 位于队首，三策略都满足 base_blind = 0（三者都按 S 顺序追加，见证即 S）。差别只在列间结构与起点多样性。
+- 做法：下方 ① 动态剥层排序得到发车顺序 S（种子只破同分），② 轮流分列：第 i 辆进 (i + offset) mod K 列，offset 由种子取。各列都是 S 的子序列，所以 S 始终是获胜见证（必有解）；S 在第 i 步总有锁得到珠子的 S_i 位于队首，base_blind = 0。
+- **起点**（P1.5）：第 0 个起点用标准剥层顺序 S；第 j ≥ 1 个起点的 S 带种子扰动（每步在能接客的前 2 名里由子流 `start:<j>:layout` 挑）。不扰动时换起点只换列偏移，读数与列轮换等价，换起点白跑（P1.5 布局基准实测）。二选一里没选「等价时直接停」：停了会把剩下的评估预算闲置；扰动让每个起点真正不同，仍保住「S 是见证、base_blind = 0」。
+- **统一后置条件**：各列非空；S 重放获胜；等待车数 ≤ 5。不满足则换子流重试 3 次，仍失败 → `BEAD_BUS2_BASE_UNBUILDABLE`（候选级，`detail` 写步数与等待车数）。
+- 加难（§3–§6）与机制放置在排布之后：排布只负责「最易起点」。
+- 要比较新的排法时：实现第二种，按 ADR-0027 §10 升级为登记表（现行做法登记为第一项，接口写成策略合同、补合格测试），出关配置加 `layout` 槽，关卡属性加 `layout`；对比条目写进 roadmap 待议。
 
 #### 2.1 动态剥层排序与轮流分列（`peel_round_robin` 的完整定义）
 
@@ -113,25 +97,11 @@ const LAYOUTS = defineStrategyRegistry({ kind: "layout", contract: LAYOUT_CONTRA
 
 ### 4. 选操作、配比与步长
 
-选操作分两部分：**操作集**是骨架代码，给出「有哪些操作、各自的候选对象、效应与配比先验」；**加难选择 SearchStrategy** 是组件，决定「从打过分的操作里挑哪一个」。打分、对象选择、步长与见证修补也是骨架。
+选操作分两部分，都是骨架代码：**操作集**给出「有哪些操作、各自的候选对象、效应与配比先验」；**挑操作**决定「从打过分的操作里挑哪一个」。打分、对象选择、步长与见证修补也是骨架。
 
-- **操作集（骨架）**：O1、O2、O3、O4，打分与枚举都按这个固定顺序；效应表见 §3，配比先验 `OP_MIX` = 3 : 2 : 2 : 1，O4 步长恒为 1。三者都属骨架版本（[B2-0010](0010-production-orchestration.md) §3），改任何一处即骨架版本 +1；要并存多种操作集时，先按第 ② 级把它提升为组件。
+- **操作集（骨架）**：O1、O2、O3、O4，打分与枚举都按这个固定顺序；效应表见 §3，配比先验 `OP_MIX` = 3 : 2 : 2 : 1，O4 步长恒为 1。三者都属骨架版本（[B2-0010](0010-production-orchestration.md) §3），改任何一处即骨架版本 +1；要并存多种操作集时，先实现第二种再按 ADR-0027 §10 升级为登记表。
 
-```ts
-interface SearchStrategy {
-  readonly key: string;                                   // 'priority' | 'weighted'
-  readonly version: number;
-  readonly title: string;
-  /** scored 只含有可用对象的操作，按 O1–O4 顺序；mix 为骨架的配比先验；随机数取自子流 cand:<i>:start:<j>:ops。 */
-  select(scored: readonly ScoredOperation[], mix: Readonly<Record<OperationKey, number>>, rng: SplitMix64): ScoredOperation | null;
-}
-const SEARCH_STRATEGIES = registry<SearchStrategy>([priority, weighted]);
-```
-
-- `priority`（默认）按得分最高者选操作，同分按种子，因此偏易时同时可用的 O1 往往优先于 O2、O3。
-- `weighted` 用同一子流，从有对象且得分为正的操作中按 `mix` 抽样，正分操作不足两个时走最高分规则。
-- 由出关配置 `search.name` 选用（[B2-0010](0010-production-orchestration.md) §4），首版都没有可配参数。
-- 新增实现须通过合格测试：只从输入的操作里选、输入为空返回 `null`、同输入同种子同结果（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
+- **挑操作** `pickOperation(scored, rng)`：`scored` 只含有可用对象的操作、按 O1–O4 顺序；按得分最高者选，同分按种子（子流 `cand:<i>:start:<j>:ops`），因此偏易时同时可用的 O1 往往优先于 O2、O3。首版另做过「正分操作按配比加权抽样」做对比：命中不增，按登记门槛删除。
 
 - **缺口**：`g_l2` = `d`（L2 胜率到本次目标点的归一距离，带方向：偏易 / 偏难，[B2-0008](0008-metrics-and-specs.md) §5）。总缺口 `g = min(1, L ÷ L_base)`，`L` 为当前候选的损失、`L_base` 为该起点基础关的损失；`L_base = 0` 即基础关已命中，不加难。
 - **选操作**：操作得分 = 效应(操作, L2) × 方向 × g_l2 × 配比先验 `op_mix[操作]`（偏易时方向为 −1，使「压低 L2」的操作得正分；显著偏难按 §6 结束该起点；偏难但不显著时压低 L2 的操作得负分，只剩效应 0 的 O4 横移，计耐心）；取得分最高者，同分按种子；操作对象在该操作的候选里按启发式排序取前 3，用种子挑一个。效应表取值见 §3。
@@ -142,7 +112,7 @@ const SEARCH_STRATEGIES = registry<SearchStrategy>([priority, weighted]);
 
 | 阶段 | 做什么 | 结束条件 |
 | --- | --- | --- |
-| A 基础关 | 排布策略构造基础关（§2） | 构造出来；失败即该起点 `UNBUILT` |
+| A 基础关 | 排布构造基础关（§2） | 构造出来；失败即该起点 `UNBUILT` |
 | B 机制 | 按 §3 的个数与顺序在基础关上摆机制（规格不要机制时跳过） | 按 §3 摆放，摆不下的直接少放；分到名额却一个都没摆上 → 该起点结局 `MECHANISM_SHORT`，不跑对局，换下一个起点（计入评估上限） |
 | C 加难 | O1–O4 按 §4 选择，每步按新见证重算机制参数（见下） | L2 胜率到达目标点（加测确认）、偏难，或耐心用尽（§6） |
 
@@ -200,7 +170,7 @@ L2 胜率是带噪声的估计（快测 64 局，p = 0.5 时 SE ≈ 0.0625），
 | `n` | 取 N（规格颜色区间 ∩ [尺寸下限, 画作实际颜色数]，[B2-0010](0010-production-orchestration.md) §2） |
 | `target:l2_win_rate` | 目标点，抽 0.01 的整数倍（[B2-0008](0008-metrics-and-specs.md) §5）；名字是固定字符串，不随难度模型变 |
 | `cand:<i>` | 第 i 个候选的根子流 |
-| `cand:<i>:start:<j>:layout` | 候选 i 的第 j 个起点的排布（分列偏移、peel_seeded 扰动、同分次序） |
+| `cand:<i>:start:<j>:layout` | 候选 i 的第 j 个起点的排布（分列偏移、起点扰动、同分次序） |
 | `cand:<i>:start:<j>:layout#<r>` | 同一起点排布不满足统一后置条件时的第 r 次重试（r = 1..3，§2） |
 | `cand:<i>:start:<j>:ops` | 该起点加难时选操作与对象（同分挑选） |
 | `cand:<i>:start:<j>:mech` | 该起点机制摆放的选择 |

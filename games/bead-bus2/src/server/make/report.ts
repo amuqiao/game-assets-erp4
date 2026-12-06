@@ -4,7 +4,7 @@
 // 没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
 import { DOCKS, type LevelFacts, l2StepError, specKeyTitle } from "../../shared/index.ts";
-import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
+import { DIFFICULTY_MODELS } from "../registries.ts";
 import type { Admission } from "./admit.ts";
 import type { EffectiveConfig } from "./config.ts";
 import {
@@ -49,7 +49,6 @@ import {
   type TableBlock,
   tierTitle,
 } from "./report-format.ts";
-import { UNREACHABLE_POLICIES } from "./unreachable.ts";
 
 /** 出关停在哪里。 */
 export type StopReason =
@@ -68,7 +67,7 @@ export interface MakeRecord {
   readonly measurements: ReadonlyMap<number, Measurement>;
   readonly ranked: readonly Ranked[];
   readonly stop: StopReason;
-  /** 全部候选都没命中时不可达策略的说明（命中为 null）。 */
+  /** 全部候选都没命中时的说明（命中为 null）。 */
   readonly unreachable: string | null;
 }
 
@@ -237,7 +236,7 @@ function baseSection(chosen: Ranked, facts: LevelFacts, candidateSeed: string, r
   return step("② 底稿", `共试 ${b.starts} 个起点，交出第 ${nth(b.start)} 个；底稿快测胜率 ${baseRate}`, [
     flow(
       `选中候选 ${nth(b.index)} 的子流种子 ${candidateSeed}`,
-      `按排布 ${LAYOUTS.get(b.layout).title} 构造最易基础关与获胜见证，逐个起点加难，交出其中一个`,
+      "按剥层轮流分列构造最易基础关与获胜见证，逐个起点加难，交出其中一个",
     ),
     {
       kind: "LIST",
@@ -249,7 +248,6 @@ function baseSection(chosen: Ranked, facts: LevelFacts, candidateSeed: string, r
         detailsTable([
           { label: "候选", value: `候选 ${nth(b.index)}（排序名次 ${rank + 1}）` },
           { label: "候选子流种子", value: candidateSeed },
-          { label: "排布", value: LAYOUTS.get(b.layout).title },
         ]),
       ],
       true,
@@ -526,8 +524,7 @@ function pickSection(record: MakeRecord, chosen: Ranked, rank: number): ReportBl
       true,
     ),
   ];
-  if (record.unreachable !== null)
-    blocks.push({ kind: "LIST", title: `不可达（${record.config.unreachable.name}）`, entries: [record.unreachable] });
+  if (record.unreachable !== null) blocks.push({ kind: "LIST", title: "不可达", entries: [record.unreachable] });
   return step(
     "⑥ 挑选",
     `${record.selectedCount} 个入选；本件是候选 ${nth(chosen.build.index)}，名次 ${rank + 1}，${chosen.hit ? "命中" : "未命中"}`,
@@ -544,12 +541,6 @@ function configTable(record: MakeRecord) {
   const m = config.difficulty_model;
   const given = new Set(config.given);
   const origin = (path: string) => (given.has(path) ? "本次指定" : "默认");
-  const slots = { layout: LAYOUTS, search: SEARCH_STRATEGIES, unreachable: UNREACHABLE_POLICIES } as const;
-  // 记录下来的版本（凭证据重放可能不同于当前代码）：`kind/key@版本 · 中文名（本次指定 / 默认）`。
-  const component = (slot: keyof typeof slots) => {
-    const { name, version } = config[slot];
-    return `${slots[slot].ref(name, version)} · ${slots[slot].get(name).title}（${origin(slot)}）`;
-  };
   const mix = Object.entries(config.skeleton.mix)
     .map(([op, weight]) => `${op} ${weight}`)
     .join(" : ");
@@ -564,17 +555,6 @@ function configTable(record: MakeRecord) {
         category: "组件",
         label: "难度区间",
         value: `「${tierTitle(m.tier)}」${interval(m.interval)}，容差 ${m.tolerance}，损失尺度 ${m.scale}`,
-      },
-      { category: "组件", label: "排布", value: component("layout") },
-      {
-        category: "组件",
-        label: "加难选择",
-        value: component("search"),
-      },
-      {
-        category: "组件",
-        label: "不可达策略",
-        value: component("unreachable"),
       },
       {
         category: "配置参数",

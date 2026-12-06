@@ -8,7 +8,7 @@
 //           可挑的：没有构造成功的候选时，全部是「基础关读数说不清」报 `BEAD_BUS2_READINGS_UNKNOWN`，否则报
 //           `BEAD_BUS2_BASE_UNBUILDABLE`；有构造成功的，只因精测没有读数才不可挑时报 `BEAD_BUS2_READINGS_UNKNOWN`，
 //           有违反硬约束的报 `BEAD_BUS2_CONSTRAINT_UNMET`。
-//   step `fallback`：全部候选都没命中时按不可达策略决定落件或失败（首版只有 nearest）。
+//   step `fallback`：全部候选都没命中时照出最近候选，说明写进报告。
 //   step `emit`：落件——关卡原件（读回自检）+ 属性 + 报告。
 // 子 Job 的调用键与参数只由参数和种子决定：人工重试只重跑失败的那个子 Job，已成功的按调用键复用，结果与一次跑完相同。
 import type { OrchestrationContext, ProducedItem, ProductionOutput, z } from "@erp4/sdk";
@@ -43,7 +43,7 @@ import {
 } from "./pick.ts";
 import { levelReport, type MakeRecord, type StopReason } from "./report.ts";
 import { MECH_LEVEL_TITLE } from "./report-format.ts";
-import { decideUnreachable } from "./unreachable.ts";
+import { unreachableNote } from "./unreachable.ts";
 
 export const LEVEL_BUILD = "bead_bus2.level_build";
 export const LEVEL_MEASURE = "bead_bus2.level_measure";
@@ -150,7 +150,7 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           fleet: admission.fleet,
           candidate_seed: candidateSeed(index),
           model: { name: model.name, version: model.version, quick: model.games.quick, extra: model.games.extra },
-          config: { layout: config.layout, search: config.search, stop: config.stop },
+          config: { stop: config.stop },
         },
         { required: true },
       );
@@ -190,23 +190,21 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
       : ctx.fail("BEAD_BUS2_CONSTRAINT_UNMET", constraintDetail(builds, measurements, admission.resolved));
   }
 
-  // ④ 兜底（B2-0010 §3.2）：精测后全部候选都没命中，才按不可达策略处理。
+  // ④ 兜底（B2-0010 §3.2）：精测后全部候选都没命中，照出最近候选并写明。
   let unreachable: string | null = null;
   if (hits() === 0) {
     const first = ranked[0];
     if (first === undefined) throw new Error("level_make: picked candidates are not ranked");
     const nearest = first.measurement.readings.l2;
-    const decision = await ctx.step("fallback", async () =>
-      decideUnreachable(config.unreachable.name, {
-        model: { name: model.name, title: model.title },
+    unreachable = await ctx.step("fallback", async () =>
+      unreachableNote({
+        modelTitle: model.title,
         target: admission.target,
         tolerance: model.tolerance,
         interval: model.interval,
         nearest: nearest.wins / nearest.games,
       }),
     );
-    if (decision.action === "fail") return ctx.fail(decision.code, decision.detail);
-    unreachable = decision.note;
   }
 
   // ⑤ 落件。
@@ -258,7 +256,6 @@ export async function runLevelMake(ctx: OrchestrationContext<Params>, params: Pa
           ...productionAttributes({
             colorsSource: admission.sourceColors,
             seatCap: admission.resolved.seatCap,
-            layout: chosen.build.layout,
           }),
           ...readingAttributes(chosen.measurement),
           readings_exact: chosen.measurement.exact,

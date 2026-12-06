@@ -1,7 +1,7 @@
 // 一个候选的构造 + 受控加难（B2-0007 §2–§6，结构操作 O1–O4；机制按 P2-11 在加难前摆好）：朝难度模型胜率的目标点 t 爬。
-// 难度模型（B2-0008 §7）给玩家、ε 与 s、按尺寸的局数与评估上限；排布与加难选择按名从登记表取。
+// 难度模型（B2-0008 §7）给玩家、ε 与 s、按尺寸的局数与评估上限。
 //
-//   起点 j = 0, 1, …：排布策略构造基础关（子流 `start:<j>:layout`）→ 规格要机制时摆机制（`mechanisms.ts`，子流
+//   起点 j = 0, 1, …：排布构造基础关（子流 `start:<j>:layout`）→ 规格要机制时摆机制（`mechanisms.ts`，子流
 //         `start:<j>:mech`；摆不足下限即结束本起点 `MECHANISM_SHORT`，不跑对局）→ 评估 → 损失 L_base。
 //   机制（P2-11）：O1–O4 不移动机制车、不改隧道遮挡区间的成员；每步修补后按新 S 重算冰冻数字（`Arrangement.columns`），
 //         隧道超出范围即撤回（CONSTRAINT）；双车在 S 中不再相邻时见证照常成组，重放不赢交求解器。
@@ -26,7 +26,6 @@ import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
 import { buildBase } from "../layouts/build.ts";
-import type { LayoutRunner } from "../layouts/types.ts";
 import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
@@ -51,7 +50,7 @@ import {
   type OperationKey,
   type ScoredOperation,
 } from "./operations.ts";
-import type { SearchStrategy } from "./search.ts";
+import { pickOperation } from "./search.ts";
 
 /** 出关骨架的版本（B2-0010 §3）：操作集、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。 */
 export const SKELETON_VERSION = 5;
@@ -112,7 +111,7 @@ export interface AcceptedState {
   readonly games: number;
 }
 
-/** 一个候选的输入（B2-0010 §2 ②）：合并后网格 + 车队 + 规格解析结果 + 难度模型 + 目标点 + 排布 + 候选子流。 */
+/** 一个候选的输入（B2-0010 §2 ②）：合并后网格 + 车队 + 规格解析结果 + 难度模型 + 目标点 + 候选子流。 */
 export interface HardenInput {
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
@@ -120,10 +119,6 @@ export interface HardenInput {
   readonly model: DifficultyModel;
   /** 难度模型胜率的目标点。 */
   readonly target: number;
-  /** 排布（服务端登记表 `layout` 按名取出的项）。 */
-  readonly layout: LayoutRunner;
-  /** 加难选择（服务端登记表 `search_strategy` 按名取出的项）。 */
-  readonly search: SearchStrategy;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
   readonly candidate: bigint;
   /** 覆盖按尺寸的默认值。 */
@@ -204,7 +199,6 @@ export interface WinCount {
 
 export interface HardenBuilt {
   readonly status: "BUILT";
-  readonly layout: string;
   /** 交出的关卡来自第几个起点。 */
   readonly start: number;
   readonly columns: CarSpec[][];
@@ -433,7 +427,6 @@ export function harden(input: HardenInput): HardenResult {
   for (let start = 0; evaluations < limits.evaluations; start++) {
     starts = start + 1;
     const base = buildBase({
-      layout: input.layout,
       grid: input.grid,
       fleet: input.fleet,
       columns: spec.columns,
@@ -639,7 +632,7 @@ export function harden(input: HardenInput): HardenResult {
       const score = EFFECTS[op] * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
-    const pick = input.search.select(scored, OP_MIX, rng);
+    const pick = pickOperation(scored, rng);
     if (pick === null) return null;
     const pool = pick.moves;
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
@@ -658,7 +651,6 @@ export function harden(input: HardenInput): HardenResult {
   const plan = plans[ev.start];
   return {
     status: "BUILT",
-    layout: input.layout.key,
     start: ev.start,
     columns: columnsOf(ev.arr),
     witness: ev.arr.witness(),

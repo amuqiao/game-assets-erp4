@@ -1,5 +1,5 @@
 // 生效配置（B2-0010 §4）：准入时把规格与出关配置解析为完整值并冻结；子 Job、挑选、兜底与报告只读这份值。
-//   组件槽（排布、加难选择、不可达策略）记名与版本；难度模型记玩家、难度区间、ε、s 与局数；骨架记版本与内部超参数。
+//   难度模型记名、版本、玩家、难度区间、ε、s 与局数；骨架（含排布、加难选择与不可达时的处理）记版本与内部超参数。
 //   `given` 列出本次参数写了的项（报告区分「本次指定」与「默认」）。配置不进规格摘要。
 import type { z } from "@erp4/sdk";
 import {
@@ -14,13 +14,7 @@ import {
   SKELETON_VERSION,
 } from "../../shared/index.ts";
 import type { MakeConfigParams } from "../job-schemas.ts";
-import { DEFAULT_LAYOUT, DEFAULT_SEARCH, DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
-import { DEFAULT_UNREACHABLE, UNREACHABLE_POLICIES } from "./unreachable.ts";
-
-export interface ComponentChoice {
-  readonly name: string;
-  readonly version: number;
-}
+import { DIFFICULTY_MODELS } from "../registries.ts";
 
 export interface EffectiveConfig {
   readonly skeleton: {
@@ -51,40 +45,22 @@ export interface EffectiveConfig {
     /** 机制数量区间；规格不要求任何机制时为 null。 */
     readonly mechanisms: ResolvedMechanisms;
   };
-  readonly layout: ComponentChoice;
-  readonly search: ComponentChoice;
-  readonly unreachable: ComponentChoice;
   readonly stop: { readonly evaluations: number; readonly patience: number };
-  /** 本次参数写了的项（如 `layout`、`stop.evaluations`、`games.quick`），其余为默认。 */
+  /** 本次参数写了的项（如 `stop.evaluations`、`games.quick`），其余为默认。 */
   readonly given: readonly string[];
 }
 
 type ConfigParams = z.output<typeof MakeConfigParams>;
 
-/** 规格（已按尺寸解析）+ 出关配置 → 生效配置。组件名已由 Job 合同保证登记过。 */
+/** 规格（已按尺寸解析）+ 出关配置 → 生效配置。 */
 export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | undefined): EffectiveConfig {
   const model = DIFFICULTY_MODELS.get(spec.difficulty.model);
   const plan = model.quickPlan(spec.size);
   const given: string[] = [];
-  const component = <T>(
-    slot: string,
-    name: string | undefined,
-    fallback: string,
-    get: (key: string) => T & { version: number },
-  ) => {
-    if (name !== undefined) given.push(slot);
-    const key = name ?? fallback;
-    return { name: key, version: get(key).version };
-  };
   const value = (path: string, own: number | undefined, fallback: number): number => {
     if (own !== undefined) given.push(path);
     return own ?? fallback;
   };
-  const layout = component("layout", params?.layout?.name, DEFAULT_LAYOUT, (k) => LAYOUTS.get(k));
-  const search = component("search", params?.search?.name, DEFAULT_SEARCH, (k) => SEARCH_STRATEGIES.get(k));
-  const unreachable = component("unreachable", params?.unreachable?.name, DEFAULT_UNREACHABLE, (k) =>
-    UNREACHABLE_POLICIES.get(k),
-  );
   const stop = {
     evaluations: value("stop.evaluations", params?.stop?.evaluations, plan.evaluations),
     patience: value("stop.patience", params?.stop?.patience, DEFAULT_PATIENCE),
@@ -114,9 +90,6 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
       games,
     },
     constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms: spec.mechanisms },
-    layout,
-    search,
-    unreachable,
     stop,
     given,
   };

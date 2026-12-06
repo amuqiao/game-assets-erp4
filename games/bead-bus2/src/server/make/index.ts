@@ -1,4 +1,4 @@
-// 出关编排（B2-0010）：准入 `admit`、挑选 `pick`、报告 `report`、不可达策略 `unreachable`、根 `run`、子 Job `children`。
+// 出关编排（B2-0010）：准入 `admit`、挑选 `pick`、报告 `report`、不可达时的说明 `unreachable`、根 `run`、子 Job `children`。
 export * from "./admit.ts";
 export * from "./children.ts";
 export * from "./config.ts";

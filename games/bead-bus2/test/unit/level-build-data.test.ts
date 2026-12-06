@@ -3,13 +3,7 @@
 import { describe, expect, test } from "vitest";
 import { LevelBuildResult } from "../../src/server/job-schemas.ts";
 import { buildResultOf } from "../../src/server/make/children.ts";
-import {
-  DEFAULT_LAYOUT,
-  DEFAULT_SEARCH,
-  DIFFICULTY_MODELS,
-  LAYOUTS,
-  SEARCH_STRATEGIES,
-} from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -41,8 +35,6 @@ function run(evaluations: number) {
     spec,
     model: l2,
     target: drawTarget(spec.difficulty, 5n),
-    layout: LAYOUTS.get(DEFAULT_LAYOUT),
-    search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
     candidate: STREAMS.candidate(5n, 0),
     limits: { evaluations },
   });
@@ -118,8 +110,6 @@ describe("level_build result data", () => {
       spec,
       model: l2,
       target: drawTarget(spec.difficulty, 5n),
-      layout: LAYOUTS.get(DEFAULT_LAYOUT),
-      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(5n, 0),
       limits: { evaluations: 4 },
     });

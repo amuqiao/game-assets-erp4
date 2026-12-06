@@ -1,9 +1,8 @@
 // Job 参数与结果的 zod 合同（B2-0004、B2-0005、B2-0010）。根 Job 的参数给人填（都有中文标题）。关卡数据的结构与
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
-import { type AnyRegistry, choice, evidenceRef, itemRef, z } from "@erp4/sdk";
+import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
-import { CHAIN_PICKS, DEFAULT_CHAIN_PICK, DEFAULT_FINAL_PICK, FINAL_PICKS } from "./art/picks.ts";
 import {
   DEFAULT_PROCESS_PLANS,
   LOOP_CANDIDATES,
@@ -14,8 +13,6 @@ import {
 } from "./art/process/index.ts";
 import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
-import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
-import { LAYOUTS, SEARCH_STRATEGIES } from "./registries.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { VOCAB } from "./vocab-data.ts";
 
@@ -154,18 +151,12 @@ export const ProcessParams = z.strictObject({
       title: "每步保留数",
       description: `回环每步保留几个状态往下走，链路最后交出同样个数的候选（${LOOP_KEEP.min}–${LOOP_KEEP.max}，默认 ${LOOP_KEEP.default}）`,
     }),
-  chain_pick: CHAIN_PICKS.choice()
-    .default(DEFAULT_CHAIN_PICK)
-    .meta({ title: "链路内挑选", description: "回环每步按它留状态，链路交出的候选也按它排名" }),
-  final_pick: FINAL_PICKS.choice()
-    .default(DEFAULT_FINAL_PICK)
-    .meta({ title: "最终挑选", description: "全部原图的全部链路交出的候选里按它挑一个做成画作" }),
 });
 
 const processParam = ProcessParams.prefault({}).meta({
   title: "加工",
   description:
-    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环（每步入围、保留若干个）；全部链路交出的候选一起按最终挑选规则挑；留空取默认",
+    "切格合并后的加工：每条链路 = 原图 × 方案 × 变体，方案之后按画面读数回环（每步入围、保留若干个）；全部链路交出的候选一起挑一个；留空取默认",
   "x-parameter-role": "TUNING",
 });
 
@@ -326,19 +317,8 @@ const countParam = z
   .max(LEVEL_COUNT.max)
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
-/** 组件槽（B2-0010 §4）：写出即 `name` 必填，可选名与中文名来自登记表；首版各组件无参数。 */
-const slot = (registry: AnyRegistry, title: string, description: string) =>
-  z
-    .strictObject({
-      name: registry.choice().meta({ title }),
-    })
-    .meta({ title, description });
-
-/** 出关配置（B2-0010 §4）：组件槽与参数组，省略即默认；多写、写错字段或未登记的名在受理时拒收。 */
+/** 出关配置（B2-0010 §4）：参数组，省略即默认；多写或写错字段在受理时拒收。 */
 export const MakeConfigParams = z.strictObject({
-  layout: slot(LAYOUTS, "排布", "构造最易基础关的排布策略；默认剥层轮流分列").optional(),
-  search: slot(SEARCH_STRATEGIES, "加难选择", "加难时从打过分的操作里挑哪一个；默认最高分优先").optional(),
-  unreachable: slot(UNREACHABLE_POLICIES, "不可达策略", "全部候选都没命中时怎么办；默认产出最近候选").optional(),
   stop: z
     .strictObject({
       evaluations: z
@@ -391,7 +371,7 @@ export const LevelMakeParams = z
     count: countParam,
     config: MakeConfigParams.optional().meta({
       title: "出关配置",
-      description: "怎么做：排布、加难选择、不可达策略、停止规则与快测局数；留空全部取默认",
+      description: "怎么做：停止规则与快测局数；留空全部取默认",
       "x-parameter-role": "TUNING",
     }),
   })
@@ -452,8 +432,6 @@ export const LevelBuildParams = z.strictObject({
   }),
   config: z
     .strictObject({
-      layout: ComponentRef,
-      search: ComponentRef,
       stop: z.strictObject({ evaluations: z.int().min(1), patience: z.int().min(1) }),
     })
     .meta({ title: "生效配置（构造与加难部分）" }),
@@ -524,7 +502,6 @@ export const LevelBuildResult = z.discriminatedUnion("status", [
   z.strictObject({
     index: Index,
     status: z.literal("BUILT"),
-    layout: z.string(),
     start: z.int().min(0),
     starts: z.int().min(1),
     columns: Columns,

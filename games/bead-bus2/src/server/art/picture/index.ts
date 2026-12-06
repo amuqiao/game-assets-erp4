@@ -1,8 +1,7 @@
 // 画面模型与画面规格（B2-0006 §8，R62、R65）：指标定义固定在代码（`shared/features/picture.ts`），指标区间是模型里带版本
-// 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。每个模型声明
-// 自己进损失的项（`keys`）：`p1` 四项，`p2` 再加最大块占比与每行颜色数（§8.8），`p3` 把可选色按进度分段取量、大块改
-// 量全部大块（§8.9）；不进损失的读数只记录。
-import { defineRegistry } from "@erp4/sdk";
+// 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。模型声明自己
+// 进损失的项（`keys`），不进损失的读数只记录。现行模型只有一个（`PICTURE_MODEL`，普通常量，不登记：ADR-0027 §10），
+// 身份 `picture_model/key@版本` 写进画作属性与报告；换口径即换名（读数不再与旧件可比）。
 import { CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
 import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
@@ -76,86 +75,7 @@ const NOISE_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s38x52: { noise: [0, 0.1] },
 };
 
-/**
- * `p1` 版本 1（暂定）：区间取竞品原图（本实现量）的 P10–P90 再放宽，并经出关手感实验验证（B2-0006 §8.1）；
- * 尺度 = 竞品原图的 (P90 − P10) ÷ 2，保真分没有竞品参考，暂取 0.05。改写区间或尺度即版本 +1。保留登记，不再默认使用。
- */
-export const p1: PictureModel = Object.freeze<PictureModel>({
-  key: "p1",
-  version: 1,
-  title: "画面 p1",
-  keys: ["narrow", "occluded_share", "noise", "fidelity"],
-  profiles: Object.freeze<Record<string, PictureProfile>>({
-    rich: {
-      title: "丰富",
-      base: { narrow: [0, 0.2], occluded_share: [0.75, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
-      by_size: NOISE_BY_SIZE,
-    },
-    light: {
-      title: "轻",
-      // 窄口率不限：入门画常只有 2–3 色，按「≤ 2 色即没得选」量，2 色的画窄口率恒为 1。
-      base: { narrow: [0, 1], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
-      by_size: NOISE_BY_SIZE,
-    },
-  }),
-  scale: Object.freeze({ narrow: 0.036, occluded_share: 0.038, noise: 0.019, fidelity: 0.05 }),
-});
-
-/** `p2` 的每行颜色数下沿随尺寸变（竞品缩到小尺寸后每行颜色数随格子变少，RS-21 §5）；孤点率同 `p1`。 */
-const P2_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
-  s17x18: { ...NOISE_BY_SIZE.s17x18, row_colors: [3, PALETTE_SIZE] },
-  s24x28: { ...NOISE_BY_SIZE.s24x28, row_colors: [3.8, PALETTE_SIZE] },
-  s30x32: { ...NOISE_BY_SIZE.s30x32, row_colors: [4, PALETTE_SIZE] },
-  s38x42: { ...NOISE_BY_SIZE.s38x42, row_colors: [4.5, PALETTE_SIZE] },
-  s38x52: { ...NOISE_BY_SIZE.s38x52, row_colors: [4.5, PALETTE_SIZE] },
-};
-
-/**
- * `p2` 版本 1（B2-0006 §8.8，R65）：在 `p1` 四项上加最大块占比（上沿）与每行颜色数（下沿）；区间取竞品 38×52 原图
- * 18 张的 P10–P90 再放宽，尺度 = (P90 − P10) ÷ 2。改写区间或尺度即版本 +1。
- */
-export const p2: PictureModel = Object.freeze<PictureModel>({
-  key: "p2",
-  version: 1,
-  title: "画面 p2",
-  keys: ["narrow", "occluded_share", "top_region", "row_colors", "noise", "fidelity"],
-  profiles: Object.freeze<Record<string, PictureProfile>>({
-    rich: {
-      title: "丰富",
-      base: {
-        narrow: [0, 0.15],
-        occluded_share: [0.8, 1],
-        top_region: [0, 0.16],
-        noise: [0, 0.1],
-        fidelity: [0.8, 1],
-      },
-      by_size: P2_RICH_BY_SIZE,
-    },
-    light: {
-      title: "轻",
-      // 入门画只管「不碎、切得准」：窄口率、遮挡、大块与每行颜色数都不限（同 `p1` 的「轻」）。
-      base: {
-        narrow: [0, 1],
-        occluded_share: [0, 1],
-        top_region: [0, 1],
-        row_colors: [0, PALETTE_SIZE],
-        noise: [0, 0.1],
-        fidelity: [0.8, 1],
-      },
-      by_size: NOISE_BY_SIZE,
-    },
-  }),
-  scale: Object.freeze({
-    narrow: 0.033,
-    occluded_share: 0.036,
-    top_region: 0.042,
-    row_colors: 0.72,
-    noise: 0.019,
-    fidelity: 0.05,
-  }),
-});
-
-/** `p3` 的分段可选色下沿：38 宽两档按下表，小尺寸按格子少乘系数（同 `p2` 每行颜色数随尺寸的比例）。 */
+/** `p3` 的分段可选色下沿：38 宽两档按下表，小尺寸按格子少乘系数（小尺寸格子少，可选色随之变少）。 */
 const P3_CHOICE_FLOOR = [3.8, 5.2, 5.5, 5.2, 3.5] as const;
 const choiceFloors = (factor: number): PictureIntervals =>
   Object.fromEntries(
@@ -175,7 +95,7 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 高）；大片色块改量「超过 2 车的块合计占比」。下沿与上沿参考竞品 38×52 原图 19 张的分布（约在 P25 与中位之间，
  * 竞品只作参考），是可调的目标；尺度取能让一段差 0.5 色就明显进损失的量。窄口率、最大块、每行颜色数只记录。
  */
-export const p3: PictureModel = Object.freeze<PictureModel>({
+export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
   version: 1,
   title: "画面 p3",
@@ -188,7 +108,7 @@ export const p3: PictureModel = Object.freeze<PictureModel>({
     },
     light: {
       title: "轻",
-      // 入门画只管「不碎、切得准」（同 `p2` 的「轻」）。
+      // 入门画只管「不碎、切得准」：可选色、大块与遮挡都不限。
       base: { ...NO_CHOICE_FLOOR, big_share: [0, 1], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
       by_size: NOISE_BY_SIZE,
     },
@@ -206,12 +126,13 @@ export const p3: PictureModel = Object.freeze<PictureModel>({
   }),
 });
 
-export const PICTURE_MODELS = defineRegistry({ kind: "picture_model", title: "画面模型", entries: [p1, p2, p3] });
+/** 画面模型的身份文本（报告用）。 */
+export const pictureModelRef = (model: Pick<PictureModel, "key" | "version">): string =>
+  `picture_model/${model.key}@${model.version}`;
 
 export interface PictureSpec {
   readonly key: string;
   readonly title: string;
-  readonly model: string;
   readonly profile: string;
   readonly by_size: Readonly<Partial<Record<SizeKey, { readonly profile: string }>>>;
   /** 透明留空的画用的区间名（与尺寸无关，B2-0006 §8.8）。 */
@@ -222,7 +143,6 @@ export interface PictureSpec {
 export const STANDARD_PICTURE: PictureSpec = Object.freeze({
   key: "standard",
   title: "标准",
-  model: "p3",
   profile: "rich",
   by_size: Object.freeze({ s17x18: { profile: "light" } }),
   subject_profile: "light",
@@ -239,11 +159,11 @@ export interface ResolvedPicture {
 }
 
 /**
- * 规格在某尺寸、某构图上的生效区间：透明留空用 `subject_profile`，铺满按尺寸覆盖再回落到默认区间名。模型、区间名都须已
- * 登记（合格测试保证，这里取不到即是缺陷，抛错）。
+ * 规格在某尺寸、某构图上的生效区间：透明留空用 `subject_profile`，铺满按尺寸覆盖再回落到默认区间名。区间名须在模型里
+ * （合格测试保证，这里取不到即是缺陷，抛错）。
  */
 export function resolvePicture(spec: PictureSpec, size: SizeKey, composition: Composition = "SCENE"): ResolvedPicture {
-  const model = PICTURE_MODELS.get(spec.model);
+  const model = PICTURE_MODEL;
   const profile = composition === "SUBJECT" ? spec.subject_profile : (spec.by_size[size]?.profile ?? spec.profile);
   const found = model.profiles[profile];
   if (found === undefined) throw new RangeError(`picture model ${model.key} has no profile ${profile}`);
@@ -355,7 +275,6 @@ export function pictureModelProblems(model: PictureModel, specs: readonly Pictur
     }
   }
   for (const spec of specs) {
-    if (spec.model !== model.key) continue;
     for (const s of Object.keys(spec.by_size))
       if (!SIZE_KEYS.includes(s as SizeKey)) problems.push(`spec ${spec.key}: unknown size ${s}`);
     for (const size of SIZE_KEYS) {

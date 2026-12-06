@@ -2,13 +2,7 @@
 // 由密度换算名额、按权重分给各机制（一个名额一个机制，双车一对算一个）、同种子同结果，摆不足直接少放；摆机制后见证照样赢、全部出题约束满足；加难每步按新 S 重算冰冻数字、隧道越界
 // 即不可行、O1–O4 不动机制车也不改遮挡区间成员；带机制规格能出关且交出的关满足约束；冰冻教学缺单车颜色时直接报错。
 import { describe, expect, test } from "vitest";
-import {
-  DEFAULT_LAYOUT,
-  DEFAULT_SEARCH,
-  DIFFICULTY_MODELS,
-  LAYOUTS,
-  SEARCH_STRATEGIES,
-} from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   Arrangement,
   Board,
@@ -227,7 +221,6 @@ function baseOf(size: "s17x18" | "s24x28", spec: SpecInput, root: bigint, start:
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
   const candidate = STREAMS.candidate(root, 0);
   const base = buildBase({
-    layout: LAYOUTS.get(DEFAULT_LAYOUT),
     grid,
     fleet,
     columns: resolved.columns,
@@ -420,8 +413,6 @@ describe("hardening with mechanisms (P2-11)", () => {
         spec: resolved,
         model: l2,
         target: drawTarget(resolved.difficulty, 5n),
-        layout: LAYOUTS.get(DEFAULT_LAYOUT),
-        search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
         candidate: STREAMS.candidate(5n, 0),
         limits: { evaluations: 12 },
       };
@@ -460,8 +451,6 @@ describe("hardening with mechanisms (P2-11)", () => {
         spec: resolved,
         model: l2,
         target: drawTarget(resolved.difficulty, root),
-        layout: LAYOUTS.get(DEFAULT_LAYOUT),
-        search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
         candidate: STREAMS.candidate(root, 0),
         limits: { evaluations: 8 },
       });
@@ -494,8 +483,6 @@ describe("hardening with mechanisms (P2-11)", () => {
       spec: resolved,
       model: l2,
       target: drawTarget(resolved.difficulty, 5n),
-      layout: LAYOUTS.get(DEFAULT_LAYOUT),
-      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(5n, 0),
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "TEACH_INFEASIBLE", evaluations: 0 });

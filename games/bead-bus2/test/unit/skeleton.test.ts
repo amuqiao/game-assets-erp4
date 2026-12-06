@@ -2,13 +2,7 @@
 // （B2-0009 §2 性质 M：D 下赢的序列在 D + 1 … 5 下照样赢；dockFeasible(D) 对 D 单调不减）。
 import { describe, expect, test } from "vitest";
 import { type BuildRecord, type Measurement, rankCandidates } from "../../src/server/index.ts";
-import {
-  DEFAULT_LAYOUT,
-  DEFAULT_SEARCH,
-  DIFFICULTY_MODELS,
-  LAYOUTS,
-  SEARCH_STRATEGIES,
-} from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -41,8 +35,6 @@ describe("stop rules", () => {
       spec,
       model: l2,
       target: drawTarget(spec.difficulty, 3n),
-      layout: LAYOUTS.get(DEFAULT_LAYOUT),
-      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(3n, 0),
       limits: { evaluations: 25, games, sequential: true },
     });
@@ -61,7 +53,6 @@ describe("picking (Q10-5, current behaviour kept)", () => {
     ({
       index,
       status: "BUILT",
-      layout: DEFAULT_LAYOUT,
       start: 0,
       starts: 1,
       columns: [[{ color: "a", seats: 1 }]],

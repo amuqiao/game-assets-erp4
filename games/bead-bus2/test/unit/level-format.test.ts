@@ -360,12 +360,10 @@ describe("level attributes", () => {
       productionAttributes({
         colorsSource: 7,
         seatCap: 24,
-        layout: "peel_cluster",
       }),
     ).toEqual({
       colors_source: 7,
       seat_cap: 24,
-      layout: "peel_cluster",
     });
     // 报告的每步失误率由 L2 和决策点数计算；决策点数为零或未知时没有读数。
     expect(l2StepError(0.81, 2)).toBeCloseTo(0.1, 12);

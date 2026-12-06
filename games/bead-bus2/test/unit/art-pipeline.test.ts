@@ -13,7 +13,6 @@ import {
   CUT_SHIFTS,
   chooseCandidate,
   deltaE2000,
-  FINAL_PICKS,
   type Grid,
   LOOP_MIN_DELTA,
   mergeToN,
@@ -48,7 +47,7 @@ const S38 = artSizeByKey("s38x52");
 /** 24×28 with the pre-R43 color range: for pipeline steps exercised on fixtures with few colors. */
 const S24_LOOSE = { ...S24, colors: { min: 2, max: 8 } };
 /** 只跑「无固定步骤」：这里测切格与合并，加工在 art-process 里测。 */
-const LOOP = { loop_candidates: 4, loop_keep: 1, chain_pick: "loss" } as const;
+const LOOP = { loop_candidates: 4, loop_keep: 1 } as const;
 const BASE: ProcessSettings = { plans: ["base"], variants: 1, loop_steps: 0, ...LOOP, seed: 0, image: 0 };
 const assess = (bytes: Uint8Array, size: Parameters<typeof assessImage>[1]) => assessImage(bytes, size, BASE);
 const hex = (key: string): Rgb => PALETTE.find((c) => c.key === key)?.rgb as unknown as Rgb;
@@ -315,7 +314,7 @@ describe("rejections, pick and determinism", () => {
     expect(assess(donut(), S17)).toEqual(assess(donut(), S17));
   });
 
-  const pick = (assessments: readonly Assessment[]) => chooseCandidate(assessments, "loss_fidelity");
+  const pick = (assessments: readonly Assessment[]) => chooseCandidate(assessments);
 
   test("the pick: admitted, distinct candidates; smaller loss, then higher fidelity, then earlier (R62, R64)", () => {
     const [snow, berry, bad] = [
@@ -402,14 +401,11 @@ describe("rejections, pick and determinism", () => {
     }
   });
 
-  test("the final pick only chooses among the handed-over candidates: the rule does not change what the chains hand over", () => {
+  test("the final pick only chooses among the handed-over candidates that are admitted", () => {
     const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
     const a = assessImage(bytes, S24, { ...BASE, plans: ["base", "lines"], loop_steps: 1, loop_keep: 2 });
-    for (const rule of FINAL_PICKS.keys) {
-      const chosen = chooseCandidate([a], rule);
-      if (chosen !== null) expect(a.processed[chosen.candidate]?.problems).toEqual([]);
-    }
-    expect(() => chooseCandidate([a], "nope")).toThrow(RangeError);
+    const chosen = chooseCandidate([a]);
+    if (chosen !== null) expect(a.processed[chosen.candidate]?.problems).toEqual([]);
   });
 
   test("the artwork-stage merge is mergeToN to the upper limit (one implementation)", () => {

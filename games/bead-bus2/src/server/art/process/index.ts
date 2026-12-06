@@ -10,7 +10,6 @@ import type { ArtSize } from "../sizes.ts";
 import { closeLines } from "./close-lines.ts";
 import { frameBorder } from "./frame-border.ts";
 import { groundBand } from "./ground-band.ts";
-import { recolorComponents } from "./recolor-components.ts";
 import { scatterPatches } from "./scatter-patches.ts";
 import { shadeRegions } from "./shade-regions.ts";
 import { splitLarge } from "./split-large.ts";
@@ -31,22 +30,11 @@ export const PROCESS_STRATEGIES = defineStrategyRegistry({
     scatterPatches,
     frameBorder,
     stripePattern,
-    recolorComponents,
   ] as ProcessStrategy[],
 });
 
-/**
- * 回环策略表（R65）：回环每一步都把它们各试一遍（不给落点），认落点的再对差得最多的一段试一遍；备用的分块换色不进。
- */
-export const LOOP_STRATEGIES = [
-  "close_lines",
-  "split_large",
-  "shade_regions",
-  "ground_band",
-  "scatter_patches",
-  "frame_border",
-  "stripe_pattern",
-].map((key) => PROCESS_STRATEGIES.get(key));
+/** 回环策略（R65）：回环每一步把登记的策略各试一遍（不给落点），认落点的再对差得最多的一段试一遍。 */
+export const LOOP_STRATEGIES = PROCESS_STRATEGIES.keys.map((key) => PROCESS_STRATEGIES.get(key));
 
 /** 方案：策略按顺序串起来。 */
 export interface ProcessPlan {
@@ -66,19 +54,11 @@ export const PROCESS_PLANS = defineRegistry<ProcessPlan>({
     { key: "lines", version: 1, title: "补线", steps: ["close_lines"] },
     { key: "split", version: 1, title: "补线 → 拆块", steps: ["close_lines", "split_large"] },
     { key: "shade", version: 1, title: "补线 → 明暗", steps: ["close_lines", "shade_regions"] },
-    { key: "recolor", version: 1, title: "补线 → 分块换色", steps: ["close_lines", "recolor_components"] },
-    {
-      key: "split_recolor",
-      version: 1,
-      title: "补线 → 拆块 → 分块换色",
-      steps: ["close_lines", "split_large", "recolor_components"],
-    },
   ],
 });
 
-/** 默认方案（R65）：无固定步骤、补线、补线 → 拆块、补线 → 明暗；分块换色两条备用，可点名。 */
-export const DEFAULT_PROCESS_PLANS: readonly string[] = ["base", "lines", "split", "shade"];
-for (const key of DEFAULT_PROCESS_PLANS) PROCESS_PLANS.get(key);
+/** 默认方案（R65）：全部方案（无固定步骤、补线、补线 → 拆块、补线 → 明暗）；参数可只点其中几条。 */
+export const DEFAULT_PROCESS_PLANS: readonly string[] = PROCESS_PLANS.keys;
 
 /** 每条有随机性的方案默认出几个变体。 */
 export const PROCESS_VARIANTS = { min: 1, max: 8, default: 2 } as const;
@@ -160,7 +140,6 @@ export function runPlan(
 export { closeLines } from "./close-lines.ts";
 export { FRAME, frameBorder } from "./frame-border.ts";
 export { GROUND, groundBand } from "./ground-band.ts";
-export { RECOLOR, recolorComponents } from "./recolor-components.ts";
 export { BACKGROUND_BORDER, isBackground, keyDistance, labelRegions, lightness, sameFamily } from "./regions.ts";
 export { PATCH, scatterPatches } from "./scatter-patches.ts";
 export { SHADE, shadeRegions } from "./shade-regions.ts";

@@ -19,16 +19,16 @@ import { type ChartBlock, percent, type TableBlock } from "../make/report-format
 import { PAIRING_KINDS } from "../vocab.ts";
 import { artworkPng } from "./artwork-file.ts";
 import type { Grid } from "./image.ts";
-import { CHAIN_PICKS, FINAL_PICKS } from "./picks.ts";
+import { CHAIN_PICK, FINAL_PICK, pickRef } from "./picks.ts";
 import {
   assessPicture,
   CHOICE_KEYS,
   type ChoiceKey,
   isChoiceKey,
   PICTURE_KEYS,
-  PICTURE_MODELS,
   type PictureAssessment,
   type PictureKey,
+  pictureModelRef,
 } from "./picture/index.ts";
 import {
   type Assessment,
@@ -603,8 +603,8 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, pro
   const loop =
     process.loop_steps === 0
       ? "回环关闭"
-      : `回环至多 ${process.loop_steps} 步、每步入围 ${process.loop_candidates} 个、保留 ${process.loop_keep} 个（链路内挑选「${CHAIN_PICKS.get(process.chain_pick).title}」，${CHAIN_PICKS.ref(process.chain_pick)}），共走 ${looped} 步`;
-  const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICKS.get(process.final_pick).title}」（${FINAL_PICKS.ref(process.final_pick)}）挑；种子 ${process.seed}`;
+      : `回环至多 ${process.loop_steps} 步、每步入围 ${process.loop_candidates} 个、保留 ${process.loop_keep} 个（链路内挑选「${CHAIN_PICK.title}」，${pickRef("chain_pick", CHAIN_PICK)}），共走 ${looped} 步`;
+  const summary = `${candidates.length} 张原图 × ${branches} → ${chains} 条链路；${loop}；交出 ${total} 个候选（去重后 ${distinct} 个），按「${FINAL_PICK.title}」（${pickRef("final_pick", FINAL_PICK)}）挑；种子 ${process.seed}`;
   return step("⑦ 加工", summary, [
     ...chainImages(candidates, chosen),
     fold("方案与链路明细", [
@@ -737,7 +737,7 @@ function pictureTable(p: PictureAssessment, grid: Chosen["grid"]): TableBlock {
   const texture = textureOf(grid);
   return {
     kind: "TABLE",
-    title: `画面模型「${p.resolved.model.title}」（${PICTURE_MODELS.ref(p.resolved.model.key, p.resolved.model.version)}）`,
+    title: `画面模型「${p.resolved.model.title}」（${pictureModelRef(p.resolved.model)}）`,
     columns: [
       { key: "metric", label: "指标" },
       { key: "actual", label: "读数" },

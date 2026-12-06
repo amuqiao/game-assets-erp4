@@ -13,7 +13,6 @@ import {
   artworkPng,
   type BuildRecord,
   canonicalJson,
-  decideUnreachable,
   effectiveSpecOf,
   type MeasuredRecord,
   type Measurement,
@@ -24,12 +23,13 @@ import {
   resolveMakeConfig,
   specDigestOf,
   topUpMeasures,
+  unreachableNote,
   usableMeasurements,
   validateLevelContent,
   WAVE_SIZE,
   waveMeasures,
 } from "../../src/server/index.ts";
-import { DEFAULT_LAYOUT, DEFAULT_SEARCH, DIFFICULTY_MODELS } from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   DEFAULT_PATIENCE,
   drawN,
@@ -194,22 +194,19 @@ describe("admission (step ①)", () => {
   });
 });
 
-describe("unreachable strategies (R19)", () => {
-  test("nearest emits and says how far the nearest candidate is", () => {
+describe("unreachable (R19)", () => {
+  test("the nearest candidate is emitted with a note saying how far it is", () => {
     const input = {
-      model: { name: l2.key, title: l2.title },
+      modelTitle: l2.title,
       target: 0.6,
       tolerance: 0.05,
       interval: [0.5, 0.75] as const,
       nearest: 0.8125,
     };
-    expect(decideUnreachable("nearest", input)).toEqual({
-      action: "emit",
-      note: "全部候选都没命中：L2 普通玩家胜率目标点 0.6（区间 [0.5, 0.75]，容差 0.05），最近候选精测 0.813，偏易；按 nearest 落件",
-    });
-    expect(decideUnreachable("nearest", { ...input, nearest: 0.3 })).toMatchObject({
-      note: expect.stringMatching(/最近候选精测 0\.3，偏难/),
-    });
+    expect(unreachableNote(input)).toBe(
+      "全部候选都没命中：L2 普通玩家胜率目标点 0.6（区间 [0.5, 0.75]，容差 0.05），最近候选精测 0.813，偏易；照出最近候选",
+    );
+    expect(unreachableNote({ ...input, nearest: 0.3 })).toMatch(/最近候选精测 0\.3，偏难/);
   });
 });
 
@@ -220,7 +217,6 @@ describe("ranking and measuring (pure)", () => {
     ({
       index,
       status: "BUILT",
-      layout: "peel_round_robin",
       start: 0,
       starts: 1,
       columns: [[{ color: "a", seats: 3 }]],
@@ -410,8 +406,6 @@ describe("orchestration", () => {
         target: drawTarget(resolveSpec(easy, "s17x18", DIFFICULTY_MODELS).difficulty, 7n),
         model: { name: l2.key, version: l2.version, quick: plan.quick, extra: plan.extra },
         config: {
-          layout: { name: DEFAULT_LAYOUT, version: 1 },
-          search: { name: DEFAULT_SEARCH, version: 1 },
           // 根参数的小上限冻结后原样交给子 Job（默认值由下面 resolveMakeConfig 的用例断言）。
           stop: { evaluations: ONE_EVALUATION.stop.evaluations, patience: DEFAULT_PATIENCE },
         },
@@ -445,7 +439,6 @@ describe("orchestration", () => {
       difficulty_model: l2.key,
       difficulty_model_version: l2.version,
       seed: 7,
-      layout: "peel_round_robin",
       size: "s17x18",
       colors_source: 3,
       seat_cap: 15,
@@ -455,6 +448,7 @@ describe("orchestration", () => {
       base_blind: 0,
     });
     for (const retired of [
+      "layout",
       "spec_downgraded",
       "unreachable_policy",
       "target_l2_win_rate",
@@ -579,9 +573,9 @@ describe("orchestration", () => {
     expect(own.submitted[0]?.params.candidate_seed).toBe(STREAMS.candidate(1234n, 0).toString());
   });
 
-  test("an inline spec and a nearest override reach admission; an invalid mechanism density fails before any child", async () => {
+  test("an inline spec reaches admission; an invalid mechanism density fails before any child", async () => {
     const spec = JSON.parse(JSON.stringify({ ...withColors(easy, [2, 2]), key: "mine" }));
-    const inline = await runMake({ spec, seed: 7, candidates: 1, config: { unreachable: { name: "nearest" } } }, cat);
+    const inline = await runMake({ spec, seed: 7, candidates: 1 }, cat);
     expect(inline.output.items[0]?.attributes).toMatchObject({
       title: "猫 · 自定义",
       spec_key: "custom",
@@ -606,8 +600,8 @@ describe("orchestration", () => {
     expect(keysOf(run.submitted, "bead_bus2.level_build")).toEqual(["build:0", "build:1", "build:2"]);
     expect(run.output.items[0]?.attributes).toMatchObject({ spec_hit: false });
     const target = sectionOf(run.output, "⑥ 挑选");
-    expect(target.find((block) => block.title === "不可达（nearest）")?.entries[0]).toMatch(
-      /^全部候选都没命中：L2 普通玩家胜率目标点 0\.\d+（区间 \[0\.8, 0\.95\]，容差 0\.05），最近候选精测 [\d.]+，偏易；按 nearest 落件$/,
+    expect(target.find((block) => block.title === "不可达")?.entries[0]).toMatch(
+      /^全部候选都没命中：L2 普通玩家胜率目标点 0\.\d+（区间 \[0\.8, 0\.95\]，容差 0\.05），最近候选精测 [\d.]+，偏易；照出最近候选$/,
     );
   });
 });
@@ -761,16 +755,15 @@ describe("mechanism overlay (R51)", () => {
 describe("make config (B2-0010 §4)", () => {
   const params = { artwork: "01J0RWF4G5QYEXXRMC859B9J83", spec: "easy" };
 
-  test("component slots need a registered name once written; parameter groups are bounded; extra fields refused", () => {
+  test("parameter groups are bounded; extra fields refused", () => {
     expect(levelMake.params.parse({ ...params, config: {} })).toMatchObject({ config: {} });
-    expect(
-      levelMake.params.parse({ ...params, config: { layout: { name: "peel_cluster" }, stop: { patience: 3 } } }),
-    ).toMatchObject({ config: { layout: { name: "peel_cluster" }, stop: { patience: 3 } } });
+    expect(levelMake.params.parse({ ...params, config: { stop: { patience: 3 } } })).toMatchObject({
+      config: { stop: { patience: 3 } },
+    });
     for (const config of [
-      { layout: {} },
-      { layout: { name: "zigzag" } },
-      { search: { name: "priority", strategy: "weighted" } },
-      { unreachable: { name: "reject" } },
+      { layout: { name: "peel_round_robin" } },
+      { search: { name: "priority" } },
+      { unreachable: { name: "nearest" } },
       { stop: { evaluations: 601 } },
       { stop: { patience: 0 } },
       { games: { quick: 257 } },
@@ -797,39 +790,27 @@ describe("make config (B2-0010 §4)", () => {
         games: { quick: plan.quick, extra: plan.extra, precise: l2.games.precise, sequential: plan.sequential },
       },
       constraints: { blind_max: spec.blindMax, dock_slack_min: spec.dockSlackMin, mechanisms: null },
-      layout: { name: DEFAULT_LAYOUT, version: 1 },
-      search: { name: DEFAULT_SEARCH, version: 1 },
-      unreachable: { name: "nearest", version: 1 },
       stop: { evaluations: plan.evaluations, patience: DEFAULT_PATIENCE },
       given: [],
     });
     const custom = resolveMakeConfig(spec, {
-      search: { name: "weighted" },
       stop: { evaluations: 7 },
       games: { quick: 12 },
     });
     expect(custom).toMatchObject({
-      search: { name: "weighted", version: 1 },
       stop: { evaluations: 7, patience: DEFAULT_PATIENCE },
       difficulty_model: { games: { quick: 12, extra: plan.extra, sequential: plan.sequential } },
-      given: ["search", "stop.evaluations", "games.quick"],
+      given: ["stop.evaluations", "games.quick"],
     });
   });
 
   test("the config reaches the build children and the report says what was given", async () => {
-    const config = { layout: { name: "peel_seeded" }, search: { name: "weighted" }, games: { quick: 12, extra: 16 } };
+    const config = { games: { quick: 12, extra: 16 } };
     const run = await runMake({ spec: "easy", seed: 7, candidates: 1, config }, cat);
     expect(run.submitted[0]?.params).toMatchObject({
       model: { name: l2.key, quick: 12, extra: 16 },
-      config: { layout: { name: "peel_seeded" }, search: { name: "weighted" } },
     });
-    expect(run.output.items[0]?.attributes).toMatchObject({ layout: "peel_seeded" });
     const rows = sectionOf(run.output, "生效配置")[0]?.rows;
-    expect(rows).toContainEqual({
-      category: "组件",
-      label: "排布",
-      value: "layout/peel_seeded@1 · 剥层带种子扰动（本次指定）",
-    });
     expect(rows).toContainEqual({ category: "配置参数", label: "快测局数", value: "12 局（本次指定）" });
     expect(rows).toContainEqual({
       category: "配置参数",
@@ -903,11 +884,6 @@ describe("hits come only from measurements", () => {
         { key: "label", label: "项目" },
         { key: "value", label: "值" },
       ],
-    });
-    expect(generation[0]?.rows).toContainEqual({
-      category: "组件",
-      label: "排布",
-      value: "layout/peel_round_robin@1 · 剥层轮流分列（默认）",
     });
     expect(generation[0]?.rows).toContainEqual({ category: "内部超参数", label: "精测局数（难度模型）", value: 512 });
     expect(generation[0]?.rows).toContainEqual({ category: "任务参数", label: "候选上限", value: 1 });

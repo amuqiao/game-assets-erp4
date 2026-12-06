@@ -1,6 +1,6 @@
 // 关卡属性与报告读数的纯函数派生（B2-0003 §4）：
 //   `levelFacts`            ★ 项：由原件推出，`validate_content` 拿它核对件属性（量、机制计数、teach_ok、base_blind）；
-//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap、layout）；
+//   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap）；
 //   `l2StepError`           报告里由精测结果推出的每步失误率（B2-0008 §1.2）。
 // 指标与规格项（win_rate、difficulty_model、dock_pressure、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
 import { DOCKS } from "../limits.ts";
@@ -83,8 +83,6 @@ export interface ProductionFacts {
   readonly colorsSource: number;
   /** 规格解析后的单车上限 Smax。 */
   readonly seatCap: number;
-  /** 构造基础关所用的排布策略（R33）。 */
-  readonly layout: string;
 }
 
 /** 出关确定的属性（snake_case，与件属性同名）。 */
@@ -92,7 +90,6 @@ export function productionAttributes(facts: ProductionFacts): Record<string, num
   return {
     colors_source: facts.colorsSource,
     seat_cap: facts.seatCap,
-    layout: facts.layout,
   };
 }
 

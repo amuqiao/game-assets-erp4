@@ -1,8 +1,8 @@
 // 动态剥层排序（B2-0007 §2.1 ①）：用「一色一列」的结算核心逐车模拟（5 车位），每步对每种还有车的颜色试发一辆
 // （同色先发座位少的），记「立即坐满并离开？」「新露出的别色珠子数」「锁定珠子数」，取键最大者：
 //   (立即坐满, 新露出别色珠子数, 锁定数, −静态最浅层, −颜色序号)
-// 键里含颜色序号，所以同分不会出现，种子只影响分列（`peel_round_robin`、`peel_cluster`）；`peel_seeded` 在「锁定数
-// > 0」的候选里按键取前 2 名、由种子挑一个（扰动只在能接客的车里，保住 base_blind = 0）。
+// 键里含颜色序号，所以同分不会出现，种子只影响分列；扰动（第 j ≥ 1 个起点）在「锁定数 > 0」的候选里按键取前 2 名、
+// 由种子挑一个（扰动只在能接客的车里，保住 base_blind = 0）。
 // 每步选中的车都锁得到珠子（总有一种未锁完的颜色走得出去，它的车还在队里），所以 S 第 i 步可接客。
 
 import { colorCore, dispatchProbe } from "../features/color-core.ts";
@@ -33,7 +33,7 @@ const better = (a: Option, b: Option): boolean =>
           ? a.shallowest < b.shallowest
           : a.color < b.color;
 
-/** 发车顺序 S；`seeded` 给出时按 `peel_seeded` 扰动。 */
+/** 发车顺序 S；`seeded` 给出时带种子扰动。 */
 export function peelOrder(grid: Grid, fleet: readonly CarSpec[], docks: number, seeded?: SplitMix64): PeelOrder {
   const geometry = new Geometry(grid.width, grid.height, grid.rows);
   const peel = staticPeel(geometry);

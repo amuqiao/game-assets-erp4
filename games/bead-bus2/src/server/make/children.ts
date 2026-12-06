@@ -1,4 +1,4 @@
-// 出关的两种叶子子 Job 的执行体（B2-0010 §1–§2，R35）：`level_build`（一个候选：排布策略 → 受控加难 → 快测读数）与
+// 出关的两种叶子子 Job 的执行体（B2-0010 §1–§2，R35）：`level_build`（一个候选：排布 → 受控加难 → 快测读数）与
 // `level_measure`（一个候选的精测，可选深测），各经 `ctx.compute` 在线程池跑一个任务（每个子 Job 同一时刻最多一个
 // compute 任务，§6）。这里把共用核心的结果换成 Job 结果的线上形态（snake_case、可 JSON）：加难轨迹只留被接受的步
 // （报告「加难轨迹」只写选中候选被接受的操作），撤回另存紧凑元组 `retracted`，并带按原因的计数（候选表用）。
@@ -20,7 +20,6 @@ export function buildResultOf(index: number, result: HardenResult): z.output<typ
   return {
     index,
     status: "BUILT",
-    layout: result.layout,
     start: result.start,
     starts: result.starts,
     // 机制字段原样带出（P2）：精测重放与落件都要它们。
@@ -135,8 +134,6 @@ export async function executeLevelBuild(
     spec: resolveSpec(params.spec, size, DIFFICULTY_MODELS),
     model: params.model.name,
     target: params.target,
-    layout: params.config.layout.name,
-    search: params.config.search.name,
     candidate_seed: params.candidate_seed,
     limits: hardenLimitsOf(params.config, { quick: params.model.quick, extra: params.model.extra, sequential }),
   });

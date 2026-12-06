@@ -1,32 +1,22 @@
-// 出关组件的合格测试（conformance，B2-0014 §1.1、B2-0010 §3）：对登记表里的每一个实现循环执行，新实现登记后自动被测，
-// 全部通过才能合入。四类组件各一组：难度模型、排布、加难选择、不可达策略；另有横跨的登记表测试。
+// 出关的合格测试（conformance，B2-0014 §1.1、B2-0010 §3）：难度模型对登记表里的每一项循环执行，新模型登记后自动被测；
+// 不可达时的处理（骨架代码）另有一组。登记表本身的检查在 SDK 的合同测试里。
 import { describe, expect, test } from "vitest";
-import { MakeConfigParams, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
-import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../../src/server/registries.ts";
+import { unreachableNote } from "../../src/server/index.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   Board,
-  beadCounts,
-  blindAlong,
   type CarSpec,
   coreFor,
-  deriveFleet,
   gameSeeds,
-  OP_MIX,
-  type OperationKey,
   Player,
   type PlayerPolicy,
-  replay,
-  type ScoredOperation,
   SIZE_KEYS,
-  SplitMix64,
   STREAMS,
-  sizePreset,
   TIER_IDS,
   VisibleLookahead,
 } from "../../src/shared/index.ts";
 import { layout, randomLevel, type TestLevel } from "./support/levels.ts";
-import { artworkInput, runMake } from "./support/make.ts";
-import { PRESET_SIZES, presetGrid } from "./support/presets.ts";
+import { artworkInput, reportOf, runMake } from "./support/make.ts";
 
 const boardOf = (lv: TestLevel): Board => Board.of(layout(lv));
 const medium = (seed: number): TestLevel =>
@@ -115,123 +105,41 @@ describe.each(DIFFICULTY_MODELS.entries)("DifficultyModel $key", (model) => {
   });
 });
 
-describe.each(LAYOUTS.entries)("LayoutStrategy $key", (strategy) => {
-  test.each(PRESET_SIZES)(
-    "%s: a non-empty, winning, blind-free base with the same fleet; same seed same base",
-    (size) => {
-      const grid = presetGrid(size);
-      const preset = sizePreset(size);
-      const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-      const input = { grid, fleet, columns: preset.columns, docks: 5 as const, perturb: false };
-      const ctx = (seed: bigint) => ({ rng: STREAMS.layout(seed, 0) });
-      const built = LAYOUTS.get(strategy.key).run(input, ctx(5n));
-      if ("fail" in built) throw new Error(built.fail);
-      expect(built.columns).toHaveLength(preset.columns);
-      for (const column of built.columns) expect(column.length).toBeGreaterThan(0);
-      const core = coreFor(
-        Board.of({ width: grid.width, height: grid.height, rows: grid.rows, columns: built.columns }),
-      );
-      // Replay with 5 docks wins, so at most 5 cars ever wait.
-      expect(replay(core, built.witness).won).toBe(true);
-      expect(blindAlong(core, built.witness)).toBe(0);
-      const key = (c: CarSpec) => `${c.color}${c.seats}`;
-      expect(built.columns.flat().map(key).sort()).toEqual(fleet.map(key).sort());
-      expect(LAYOUTS.get(strategy.key).run(input, ctx(5n))).toEqual(built);
-    },
-  );
-});
-
-describe.each(SEARCH_STRATEGIES.entries)("SearchStrategy $key", (strategy) => {
-  const option = (op: OperationKey, score: number): ScoredOperation => ({
-    op,
-    score,
-    k: 1,
-    moves: [{ op, key: op, target: op, apply: (arr) => arr }],
-  });
-  const inputs: readonly (readonly ScoredOperation[])[] = [
-    [option("O1", 3), option("O2", 2), option("O3", 2), option("O4", 0)],
-    [option("O2", 2), option("O3", 2)],
-    [option("O1", -1), option("O4", 0)],
-    [option("O4", 0)],
-  ];
-
-  test("picks only from its input; an empty input gives null", () => {
-    for (const scored of inputs)
-      for (let seed = 0n; seed < 16n; seed++)
-        expect(scored).toContain(strategy.select(scored, OP_MIX, new SplitMix64(seed)));
-    expect(strategy.select([], OP_MIX, new SplitMix64(1n))).toBeNull();
-  });
-
-  test("same input, same seed, same choice", () => {
-    for (const scored of inputs)
-      for (let seed = 0n; seed < 16n; seed++)
-        expect(strategy.select(scored, OP_MIX, new SplitMix64(seed))).toBe(
-          strategy.select(scored, OP_MIX, new SplitMix64(seed)),
-        );
-  });
-});
-
-describe.each(UNREACHABLE_POLICIES.entries)("UnreachablePolicy $key", (policy) => {
+describe("unreachable: the nearest candidate is emitted with a note", () => {
   const model = DIFFICULTY_MODELS.get("l2");
   const input = (nearest: number) => ({
-    model: { name: model.key, title: model.title },
+    modelTitle: model.title,
     target: 0.6,
     tolerance: model.tolerance,
     interval: [0.5, 0.75] as const,
     nearest,
   });
 
-  test("same input, same decision; an emit note names the model and says which way", () => {
+  test("the note names the model and says which way", () => {
     for (const nearest of [0.9, 0.2]) {
-      const decision = UNREACHABLE_POLICIES.get(policy.key).run(input(nearest), {});
-      expect(UNREACHABLE_POLICIES.get(policy.key).run(input(nearest), {})).toEqual(decision);
-      if (decision.action !== "emit") continue;
-      expect(decision.note).toContain(model.title);
-      expect(decision.note).toMatch(nearest > 0.6 ? /偏易/ : /偏难/);
+      const note = unreachableNote(input(nearest));
+      expect(note).toContain(model.title);
+      expect(note).toMatch(nearest > 0.6 ? /偏易/ : /偏难/);
     }
   });
 
-  test("it is called only when every candidate misses: a run with a hit has no fallback step", async () => {
+  test("only a run where every candidate misses carries the note", async () => {
     const cat = artworkInput("s17x18", "猫");
-    const config = { unreachable: { name: policy.key } };
-    const hit = await runMake({ spec: "easy", seed: 7, candidates: 1, config }, cat);
+    const hit = await runMake({ spec: "easy", seed: 7, candidates: 1 }, cat);
     expect(hit.output.items[0]?.attributes.spec_hit).toBe(true);
-    expect(hit.steps).not.toContain("fallback");
+    expect(JSON.stringify(reportOf(hit.output))).not.toContain("全部候选都没命中");
     const miss = await runMake(
       // The cat's base wins every game, above the easy tier's top: with one evaluation it can only miss.
       {
         spec: { key: "never", title: "不可能", difficulty: { model: "l2", tier: "easy" } },
         seed: 7,
         candidates: 1,
-        config: { ...config, stop: { evaluations: 1 } },
+        config: { stop: { evaluations: 1 } },
       },
       cat,
       { smallStop: false },
     );
-    expect(miss.steps).toContain("fallback");
-  });
-});
-
-describe("registries (across all components)", () => {
-  test("names are unique, versions positive integers, an unregistered name fails loudly", () => {
-    for (const r of [DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES, UNREACHABLE_POLICIES]) {
-      expect(new Set(r.keys).size).toBe(r.keys.length);
-      for (const entry of r.entries) {
-        expect(Number.isSafeInteger(entry.version) && entry.version >= 1, entry.key).toBe(true);
-        expect(entry.title.length, entry.key).toBeGreaterThan(0);
-      }
-      expect(() => r.get("no_such_component")).toThrow(RangeError);
-    }
-  });
-
-  test("the Job contract offers exactly the registered names; a written slot needs its name", () => {
-    const shape = MakeConfigParams.shape;
-    const names = (slot: "layout" | "search" | "unreachable") =>
-      shape[slot].unwrap().shape.name.options.map((o) => o.value);
-    expect(names("layout")).toEqual([...LAYOUTS.keys]);
-    expect(names("search")).toEqual([...SEARCH_STRATEGIES.keys]);
-    expect(names("unreachable")).toEqual([...UNREACHABLE_POLICIES.keys]);
-    for (const slot of ["layout", "search", "unreachable"] as const)
-      expect(MakeConfigParams.safeParse({ [slot]: {} }).success, slot).toBe(false);
+    expect(miss.output.items[0]?.attributes.spec_hit).toBe(false);
+    expect(JSON.stringify(reportOf(miss.output))).toContain("全部候选都没命中");
   });
 });

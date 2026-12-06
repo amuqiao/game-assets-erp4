@@ -31,7 +31,7 @@ import {
   voteGrid,
 } from "./image.ts";
 import { type MergeStep, mergeToN } from "./merge.ts";
-import { CHAIN_PICKS, type ChainScore, type Choice, FINAL_PICKS } from "./picks.ts";
+import { CHAIN_PICK, type ChainScore, type Choice, FINAL_PICK } from "./picks.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment, type PictureValues } from "./picture/index.ts";
 import {
   LOOP_MIN_DELTA,
@@ -60,8 +60,8 @@ export interface CutReading {
 }
 
 /**
- * 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、每步入围与保留几个、链路内挑选规则、
- * 种子与这是第几张原图（推种子用）。
+ * 加工设置（R64、R65）：跑哪些方案、有随机性的方案各出几个变体、回环至多几步、每步入围与保留几个、种子与这是第几张
+ * 原图（推种子用）。
  */
 export interface ProcessSettings {
   readonly plans: readonly string[];
@@ -69,7 +69,6 @@ export interface ProcessSettings {
   readonly loop_steps: number;
   readonly loop_candidates: number;
   readonly loop_keep: number;
-  readonly chain_pick: string;
   readonly seed: number;
   readonly image: number;
 }
@@ -399,7 +398,7 @@ function processCandidates(
     return to.picture.values.noise <= Math.max(ceiling, from.picture.values.noise);
   };
 
-  const pick = CHAIN_PICKS.get(process.chain_pick);
+  const pick = CHAIN_PICK;
   const scoreOf = (j: Judged): ChainScore => ({
     raw_loss: j.picture.raw_loss,
     changed: j.changed,
@@ -654,9 +653,9 @@ function filledFraming(image: RgbaImage, size: ArtSize): Framing {
 export type { Choice } from "./picks.ts";
 
 /**
- * 最终挑选（B2-0005 §3.2，R62 阶段 2、R64）：全部原图的全部链路交出的候选里按登记的最终挑选规则挑一个（默认
- * `loss_fidelity`）；都不通过时为 null。评审读数（如可读性）不参与挑选（§3.12）。
+ * 最终挑选（B2-0005 §3.2，R62 阶段 2、R64）：全部原图的全部链路交出的候选里按最终挑选规则（`FINAL_PICK`）挑一个；
+ * 都不通过时为 null。评审读数（如可读性）不参与挑选（§3.12）。
  */
-export function chooseCandidate(assessments: readonly Assessment[], rule: string): Choice | null {
-  return FINAL_PICKS.get(rule).choose(assessments);
+export function chooseCandidate(assessments: readonly Assessment[]): Choice | null {
+  return FINAL_PICK.choose(assessments);
 }

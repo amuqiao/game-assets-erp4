@@ -5,7 +5,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readArtworkPng } from "../../src/server/index.ts";
-import { LAYOUTS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -120,7 +119,7 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
     expect(settled).toBeGreaterThan(20_000);
   });
 
-  test("the 15 real artworks of testset-v2: base levels of all three layouts settle like the reference", () => {
+  test("the 15 real artworks of testset-v2: base levels settle like the reference (two walks each)", () => {
     const dir = new URL("../fixtures/testset-v2/", import.meta.url);
     const files = readdirSync(dir).filter((f) => /^s\d+x\d+_.+\.png$/.test(f));
     expect(files).toHaveLength(15);
@@ -132,19 +131,16 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
       const grid = read.grid;
       const preset = sizePreset(file.split("_")[0] as SizeKey);
       const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-      for (const key of LAYOUTS.keys) {
-        const base = buildBase({
-          layout: LAYOUTS.get(key),
-          grid,
-          fleet,
-          columns: preset.columns,
-          candidate: STREAMS.candidate(1n, 0),
-          start: 0,
-        });
-        if (!base.ok) throw new Error(`${file} ${key}: ${base.detail}`);
-        const board = Board.of({ ...grid, columns: base.columns });
-        settled += compareWalks(board, 1 + (i % 5), undefined, 1, i + 1);
-      }
+      const base = buildBase({
+        grid,
+        fleet,
+        columns: preset.columns,
+        candidate: STREAMS.candidate(1n, 0),
+        start: 0,
+      });
+      if (!base.ok) throw new Error(`${file}: ${base.detail}`);
+      const board = Board.of({ ...grid, columns: base.columns });
+      settled += compareWalks(board, 1 + (i % 5), undefined, 2, i + 1);
     });
     expect(settled).toBeGreaterThan(2_000);
   });

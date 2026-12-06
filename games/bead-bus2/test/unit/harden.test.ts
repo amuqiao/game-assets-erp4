@@ -2,13 +2,7 @@
 // （公共随机数）；加测只用 g = 64..255；到达即停、偏难结束本起点；接受 / 撤回 / 锚点 / 最好状态的规则；盲发上限与车位
 // 余量是硬约束；构造失败按候选报 BASE_UNBUILDABLE；提前判负开 / 关结果相同；同输入逐字节同输出。
 import { describe, expect, test } from "vitest";
-import {
-  DEFAULT_LAYOUT,
-  DEFAULT_SEARCH,
-  DIFFICULTY_MODELS,
-  LAYOUTS,
-  SEARCH_STRATEGIES,
-} from "../../src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import { buildCandidate, measureCandidate } from "../../src/server/search/tasks.ts";
 import {
   Arrangement,
@@ -35,12 +29,12 @@ import {
   lossOf,
   Mulberry32,
   meanSeatsOf,
-  OP_MIX,
   type OpContext,
   type OperationKey,
   Player,
   PolicyCache,
   paired,
+  pickOperation,
   replay,
   resolveSpec,
   type ScoredOperation,
@@ -56,28 +50,21 @@ import { presetGrid } from "./support/presets.ts";
 const isSubsequence = (column: readonly number[], order: readonly number[]) =>
   column.every((car, i) => i === 0 || order.indexOf(column[i - 1] as number) < order.indexOf(car));
 
-test("weighted search samples only available positive operations and preserves priority random consumption", () => {
+test("the operation pick takes the highest score, ties by seed, none when nothing is available", () => {
   const option = (op: OperationKey, score: number): ScoredOperation => ({
     op,
     score,
     k: 1,
     moves: [{ op, key: op, target: op, apply: (arr) => arr }],
   });
-  const all = [option("O1", 3), option("O2", 2), option("O3", 2), option("O4", 0)];
   const rng = new SplitMix64(7n);
-  expect(SEARCH_STRATEGIES.get("priority").select(all, OP_MIX, rng)?.op).toBe("O1");
+  expect(pickOperation([option("O1", 3), option("O2", 2), option("O4", 0)], rng)?.op).toBe("O1");
+  // A single best consumes no random number.
   expect(rng.next()).toBe(new SplitMix64(7n).next());
-
-  const actual = new SplitMix64(7n);
-  const reference = new SplitMix64(7n);
-  for (let i = 0; i < 32; i++) {
-    const ticket = reference.below(7);
-    const expected = ticket < 3 ? "O1" : ticket < 5 ? "O2" : "O3";
-    expect(SEARCH_STRATEGIES.get("weighted").select(all, OP_MIX, actual)?.op).toBe(expected);
-  }
-  expect(SEARCH_STRATEGIES.get("weighted").select([option("O2", 2), option("O4", 0)], OP_MIX, rng)?.op).toBe("O2");
-  expect(SEARCH_STRATEGIES.get("weighted").select([option("O1", -3), option("O4", 0)], OP_MIX, rng)?.op).toBe("O4");
-  expect(SEARCH_STRATEGIES.get("weighted").select([], OP_MIX, rng)).toBeNull();
+  const tied = [option("O1", 2), option("O2", 2), option("O3", 2)];
+  const picks = new Set(Array.from({ length: 32 }, (_, i) => pickOperation(tied, new SplitMix64(BigInt(i)))?.op));
+  expect(picks.size).toBeGreaterThan(1);
+  expect(pickOperation([], rng)).toBeNull();
 });
 
 describe("operations keep every column a subsequence of S", () => {
@@ -171,8 +158,6 @@ const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigi
     spec: resolved,
     model: l2,
     target: drawTarget(resolved.difficulty, root),
-    layout: LAYOUTS.get(DEFAULT_LAYOUT),
-    search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
     candidate: STREAMS.candidate(root, 0),
   };
 };
@@ -392,8 +377,6 @@ describe("harden", () => {
       spec,
       model: l2,
       target: 0.95,
-      layout: LAYOUTS.get(DEFAULT_LAYOUT),
-      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: 1n,
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "BEAD_BUS2_BASE_UNBUILDABLE", evaluations: 1 });
@@ -409,8 +392,6 @@ describe("compute task shell", () => {
       spec: input.spec,
       model: l2.key,
       target: input.target,
-      layout: input.layout.key,
-      search: input.search.key,
       candidate_seed: input.candidate.toString(),
       limits: { ...hardenLimits(l2, "s17x18"), evaluations: 10 },
     });

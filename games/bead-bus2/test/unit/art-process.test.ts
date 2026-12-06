@@ -18,7 +18,6 @@ import {
   PROCESS_STRATEGIES,
   type ProcessFocus,
   planVariable,
-  recolorComponents,
   runPlan,
   sameFamily,
   scatterPatches,
@@ -363,26 +362,6 @@ describe("the loop's focus (R65): the band with the largest choice gap", () => {
   });
 });
 
-describe("recolor_components: border pieces of one color, the largest kept", () => {
-  test("background left and right of a full-height subject: one side recolored, the subject untouched", () => {
-    const rows: string[] = [];
-    for (let y = 0; y < 20; y++) rows.push(`${"o".repeat(8)}${"j".repeat(4)}${"o".repeat(10)}`);
-    const g = grid(rows);
-    const out = recolorComponents.apply({ grid: g, size: S24 }, { rng: rng() });
-    const changed = diff(g, out.grid);
-    expect(changed.length).toBe(8 * 20);
-    for (const [x] of changed) expect(x).toBeLessThan(8);
-    const [c] = [...colors(out.grid)].filter((k) => !colors(g).has(k));
-    expect(keyDistance("o", c as string)).toBeGreaterThanOrEqual(8);
-    expect(keyDistance("j", c as string)).toBeGreaterThanOrEqual(15);
-  });
-
-  test("pieces inside the subject (two eyes) are not recolored", () => {
-    const g = grid(["jjjjjjj", "jojjjoj", "jjjjjjj"]);
-    expect(recolorComponents.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
-  });
-});
-
 describe("plans, variants and the run", () => {
   test("every plan step is a registered strategy; base runs nothing", () => {
     for (const plan of PROCESS_PLANS.entries)
@@ -395,7 +374,7 @@ describe("plans, variants and the run", () => {
     expect(planVariable("base")).toBe(false);
     expect(planVariable("lines")).toBe(false);
     expect(planVariable("split")).toBe(true);
-    expect(planVariable("recolor")).toBe(true);
+    expect(planVariable("shade")).toBe(false);
   });
 
   test("variant seeds are stable and distinct across image, plan and variant", () => {
@@ -404,15 +383,15 @@ describe("plans, variants and the run", () => {
       variantSeed(5, 0, "split", 1),
       variantSeed(5, 0, "split", 2),
       variantSeed(5, 1, "split", 1),
-      variantSeed(5, 0, "recolor", 1),
+      variantSeed(5, 0, "shade", 1),
       variantSeed(6, 0, "split", 1),
     ]);
     expect(seeds.size).toBe(5);
   });
 
   test("a run records each step and keeps the grid size", () => {
-    const run = runPlan("split_recolor", scene(), S24, 3n);
-    expect(run.steps.map((s) => s.key)).toEqual(["close_lines", "split_large", "recolor_components"]);
+    const run = runPlan("split", scene(), S24, 3n);
+    expect(run.steps.map((s) => s.key)).toEqual(["close_lines", "split_large"]);
     expect([run.grid.width, run.grid.height]).toEqual([24, 28]);
   });
 

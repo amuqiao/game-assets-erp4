@@ -12,7 +12,6 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
-import { CHAIN_PICKS, FINAL_PICKS } from "./src/server/art/picks.ts";
 import { PROCESS_STRATEGIES } from "./src/server/art/process/index.ts";
 import {
   ART_SIZES,
@@ -36,7 +35,7 @@ import {
   LevelsMakeParams,
   levelCurve,
   PAIRING_KINDS,
-  PICTURE_MODELS,
+  PICTURE_MODEL,
   PROCESS_PLANS,
   PROMPT_STRATEGIES,
   READABLE_VALUES,
@@ -49,8 +48,7 @@ import {
   validateLevelContent,
   WORD_MAX,
 } from "./src/server/index.ts";
-import { UNREACHABLE_POLICIES } from "./src/server/make/unreachable.ts";
-import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "./src/server/registries.ts";
+import { DIFFICULTY_MODELS } from "./src/server/registries.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
   DOCKS,
@@ -108,7 +106,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_SPEC_INVALID",
     status: null,
     title: "规格不合法",
-    hint: "看失败详情逐条改规格（目标只有 L2 胜率区间，两位小数、宽度不小于两倍容差）；P1 不支持机制数量非 0 的规格，不可达策略只有 nearest",
+    hint: "看失败详情逐条改规格（目标只有 L2 胜率区间，两位小数、宽度不小于两倍容差）；P1 不支持机制数量非 0 的规格",
     retryable: false,
   },
   {
@@ -307,7 +305,7 @@ export const artwork = defineProduct({
       name: "prompt_strategy",
       title: "提示词策略",
       type: "ENUM",
-      enum_values: PROMPT_STRATEGIES.entries.map((s) => ({ value: s.key, title: s.title })),
+      enum_values: PROMPT_STRATEGIES.enumValues(),
       required: false,
       source: "GIVEN",
       description: "选中候选所在原图的画法（R65）；重选、导入的为空",
@@ -329,7 +327,7 @@ export const artwork = defineProduct({
       name: "process_plan",
       title: "加工方案",
       type: "ENUM",
-      enum_values: PROCESS_PLANS.entries.map((plan) => ({ value: plan.key, title: plan.title })),
+      enum_values: PROCESS_PLANS.enumValues(),
       required: false,
       source: "GIVEN",
       description: "选中候选的加工方案（策略按顺序串起来）；导入的为空",
@@ -381,7 +379,7 @@ export const artwork = defineProduct({
       name: "picture_model",
       title: "画面模型",
       type: "ENUM",
-      enum_values: PICTURE_MODELS.entries.map((model) => ({ value: model.key, title: model.title })),
+      enum_values: [{ value: PICTURE_MODEL.key, title: PICTURE_MODEL.title }],
       required: true,
       source: "GIVEN",
       description: "判画面命中用的指标口径；模型名就是口径身份",
@@ -400,16 +398,17 @@ export const artwork = defineProduct({
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
     }),
     decimal("choice", "可选色", 0, PALETTE_SIZE, {
-      description: "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多（只记录，p3 改按五段分别量）",
+      description:
+        "画面层模拟里每步从底边够得到的颜色数的均值；越高玩家可选越多（只记录；进损失的是五段分别量的可选色）",
     }),
     ...CHOICE_BAND_TITLES.map((title, b) =>
       decimal(`choice_${b + 1}`, `可选色·${title}`, 0, PALETTE_SIZE, {
-        description: `画面层模拟按进度分五段，第 ${b + 1} 段（${title}）每步从底边够得到的颜色数的均值（p3 起进画面损失，只有下沿）`,
+        description: `画面层模拟按进度分五段，第 ${b + 1} 段（${title}）每步从底边够得到的颜色数的均值（进画面损失，只有下沿）`,
       }),
     ),
     decimal("big_share", "大块占比", 0, 1, {
       unit: "%",
-      description: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多（p3 起进画面损失，只有上沿）",
+      description: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多（进画面损失，只有上沿）",
     }),
     decimal("narrow", "窄口率", 0, 1, { unit: "%", description: "画面层模拟里可选颜色不超过 2 种的步数占比" }),
     decimal("occluded_share", "遮挡占比", 0, 1, {
@@ -418,10 +417,10 @@ export const artwork = defineProduct({
     }),
     decimal("top_region", "最大块占比", 0, 1, {
       unit: "%",
-      description: "最大同色连通块占全部珠子；越高越是大片色块（p2 进画面损失；p3 改量大块占比，只记录）",
+      description: "最大同色连通块占全部珠子；越高越是大片色块（只记录）",
     }),
     decimal("row_colors", "每行颜色数", 0, PALETTE_SIZE, {
-      description: "每行里至少 2 珠的颜色数，按行平均（p2 进画面损失；p3 改按五段量可选色，只记录）",
+      description: "每行里至少 2 珠的颜色数，按行平均（只记录）",
     }),
     decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
     {
@@ -479,7 +478,6 @@ const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
 /** 只记录的读数（R4、R38：不进规格、不定档）。 */
 const RECORD_ONLY = "只记录（不进规格、不定档）";
-const LAYOUT_VALUES = LAYOUTS.enumValues();
 const SIZE_VALUES = [
   ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height}` })),
   { value: "custom", title: "其他尺寸" },
@@ -542,14 +540,6 @@ export const level = defineProduct({
       description: "规格规范 JSON 的 sha256 前 16 位",
     },
     { ...integer("seed", "生成种子", 0, 2 ** 32 - 1), source: "GIVEN" },
-    {
-      name: "layout",
-      title: "排布策略",
-      type: "ENUM",
-      enum_values: LAYOUT_VALUES,
-      required: true,
-      source: "GIVEN",
-    },
     // 量 ★
     {
       name: "size",
@@ -866,16 +856,5 @@ export const beadBus2Game = defineGame({
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
-  registries: [
-    PROMPT_STRATEGIES,
-    PICTURE_MODELS,
-    PROCESS_STRATEGIES,
-    PROCESS_PLANS,
-    CHAIN_PICKS,
-    FINAL_PICKS,
-    DIFFICULTY_MODELS,
-    LAYOUTS,
-    SEARCH_STRATEGIES,
-    UNREACHABLE_POLICIES,
-  ],
+  registries: [PROMPT_STRATEGIES, PROCESS_STRATEGIES, PROCESS_PLANS, DIFFICULTY_MODELS],
 });

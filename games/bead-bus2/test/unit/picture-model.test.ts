@@ -3,10 +3,9 @@ import { describe, expect, test } from "vitest";
 import {
   artSizeByKey,
   assessPicture,
-  PICTURE_MODELS,
+  PICTURE_MODEL,
   PICTURE_SPECS,
   type PictureModel,
-  p1,
   pictureGap,
   pictureModelProblems,
   resolvePicture,
@@ -114,29 +113,30 @@ describe("picture readings", () => {
 });
 
 describe("picture model (qualification, B2-0006 §8.4)", () => {
-  test("every registered model passes with the registered presets", () => {
-    for (const model of PICTURE_MODELS.entries) expect(pictureModelProblems(model, PICTURE_SPECS)).toEqual([]);
+  test("the model passes with the presets", () => {
+    expect(pictureModelProblems(PICTURE_MODEL, PICTURE_SPECS)).toEqual([]);
   });
 
   test("bad intervals, scales, sizes and profile names are reported", () => {
     const bad: PictureModel = {
-      ...p1,
-      scale: { ...p1.scale, noise: 0 },
+      ...PICTURE_MODEL,
+      scale: { ...PICTURE_MODEL.scale, noise: 0 },
       profiles: {
         rich: {
           title: "坏",
-          base: { ...(p1.profiles.rich?.base as PictureModel["profiles"][string]["base"]), narrow: [0.5, 0.2] },
-          by_size: { s99x99: { narrow: [0, 1] } } as never,
+          base: {
+            ...(PICTURE_MODEL.profiles.rich?.base as PictureModel["profiles"][string]["base"]),
+            noise: [0.5, 0.2],
+          },
+          by_size: { s99x99: { noise: [0, 1] } } as never,
         },
       },
     };
-    const problems = pictureModelProblems(bad, [
-      { ...STANDARD_PICTURE, model: "p1", by_size: { s17x18: { profile: "light" } } },
-    ]);
+    const problems = pictureModelProblems(bad, [{ ...STANDARD_PICTURE, by_size: { s17x18: { profile: "light" } } }]);
     expect(problems).toEqual(
       expect.arrayContaining([
         expect.stringContaining("scale of noise"),
-        expect.stringContaining("rich.s17x18.narrow"),
+        expect.stringContaining("rich.s17x18.noise"),
         expect.stringContaining("unknown size s99x99"),
         expect.stringContaining("unknown profile light"),
       ]),

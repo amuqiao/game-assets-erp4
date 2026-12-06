@@ -9,7 +9,7 @@ test("the level report of a fixed run: acceptance, effective config, other readi
       spec: "easy",
       seed: 7,
       candidates: 2,
-      config: { search: { name: "weighted" }, stop: { evaluations: 20, patience: 5 } },
+      config: { stop: { evaluations: 20, patience: 5 } },
     },
     artworkInput("s17x18", "猫"),
     // 配置自己带停止规则（evaluations 20）：不再加测试用的小上限。

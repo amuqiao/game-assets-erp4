@@ -27,7 +27,7 @@ import {
   replay,
   SplitMix64,
 } from "../../shared/index.ts";
-import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
+import { DIFFICULTY_MODELS } from "../registries.ts";
 
 export interface BuildInput {
   /** 已合并到 N 的网格。 */
@@ -38,10 +38,6 @@ export interface BuildInput {
   readonly model: string;
   /** 难度模型胜率的目标点。 */
   readonly target: number;
-  /** 排布的登记名。 */
-  readonly layout: string;
-  /** 加难选择的登记名。 */
-  readonly search: string;
   /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
   readonly candidate_seed: string;
   readonly limits: HardenLimits;
@@ -57,8 +53,6 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     spec: input.spec,
     model: DIFFICULTY_MODELS.get(input.model),
     target: input.target,
-    layout: LAYOUTS.get(input.layout),
-    search: SEARCH_STRATEGIES.get(input.search),
     candidate: BigInt(input.candidate_seed),
     limits: input.limits,
   });

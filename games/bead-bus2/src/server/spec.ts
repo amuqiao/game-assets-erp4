@@ -1,6 +1,6 @@
 // 规格的 Job 边界合同（B2-0008 §3）：zod 只管形状（字段、类型、未知字段、`by_size` 的键），语义校验（难度模型已登记、
 // 难度区间在模型里、值域、机制区间……）在共用的 `checkSpec`，`parseSpec` 两步合起来一次报全。出关编排把问题一律报
-// `BEAD_BUS2_SPEC_INVALID`。规格只写「要什么关」；排布、加难选择、不可达策略等「怎么做」在出关配置（B2-0010 §4）。
+// `BEAD_BUS2_SPEC_INVALID`。规格只写「要什么关」；停止规则、局数等「怎么做」在出关配置（B2-0010 §4）。
 import { choice, z } from "@erp4/sdk";
 import {
   checkSpec,
