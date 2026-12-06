@@ -17,6 +17,7 @@ import {
   mergeToN,
   PNG_MEDIA_TYPE,
 } from "../../src/server/index.ts";
+import { LAYOUTS } from "../../src/server/registries.ts";
 import {
   beadCounts,
   buildBase,
@@ -45,7 +46,7 @@ function makeLevel(size: SizeKey, n?: number): Level {
   const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
   for (let i = 0; i < 16; i++) {
     const built = buildBase({
-      layout: "peel_round_robin",
+      layout: LAYOUTS.get("peel_round_robin"),
       grid,
       fleet,
       columns: preset.columns,

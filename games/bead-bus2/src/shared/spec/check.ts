@@ -5,13 +5,13 @@
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、
 //   权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；隧道数字区间为 ≥ 1 的整数；
 //   `by_size` 的键是预设名，其 `mechanisms` 同样校验。
-import { DIFFICULTY_MODELS } from "../difficulty/index.ts";
+import type { DifficultyModels } from "../difficulty/index.ts";
 import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
 import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { isSizeKey } from "../sizes.ts";
 import type { Interval, MechanismsSpec, SpecInput, SpecProblem } from "./types.ts";
 
-export function checkSpec(spec: SpecInput): SpecProblem[] {
+export function checkSpec(spec: SpecInput, models: DifficultyModels): SpecProblem[] {
   const problems: SpecProblem[] = [];
   const push = (path: string, code: string, message: string) => problems.push({ path, code, message });
 
@@ -64,12 +64,12 @@ export function checkSpec(spec: SpecInput): SpecProblem[] {
   };
 
   const { difficulty } = spec;
-  const model = DIFFICULTY_MODELS.has(difficulty.model) ? DIFFICULTY_MODELS.get(difficulty.model) : null;
+  const model = models.has(difficulty.model) ? models.get(difficulty.model) : null;
   if (model === null)
     push(
       "difficulty.model",
       "SPEC_MODEL_UNKNOWN",
-      `难度模型 ${difficulty.model} 未登记（已登记：${DIFFICULTY_MODELS.keys.join("、")}）`,
+      `难度模型 ${difficulty.model} 未登记（已登记：${models.keys.join("、")}）`,
     );
   const tier = (path: string, value: string | undefined): void => {
     if (value === undefined || model === null || Object.hasOwn(model.tiers, value)) return;

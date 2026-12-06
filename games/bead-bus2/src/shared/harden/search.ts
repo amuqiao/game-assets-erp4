@@ -4,10 +4,13 @@
 //   priority（默认）  得分最高者，同分按种子。
 //   weighted          有对象且得分为正的操作按 `mix` 抽样；正分操作不足两个时走最高分规则。
 import type { SplitMix64 } from "../random.ts";
-import { type Component, registry } from "../registry.ts";
 import type { OperationKey, ScoredOperation } from "./operations.ts";
 
-export interface SearchStrategy extends Component {
+export interface SearchStrategy {
+  /** 登记名、版本与中文名（服务端登记表 `search_strategy` 的项字段）。 */
+  readonly key: string;
+  readonly version: number;
+  readonly title: string;
   select(
     scored: readonly ScoredOperation[],
     mix: Readonly<Record<OperationKey, number>>,
@@ -45,7 +48,3 @@ export const weighted: SearchStrategy = {
     throw new Error("search strategy: operation weights did not select an operation");
   },
 };
-
-export const SEARCH_STRATEGIES = registry<SearchStrategy>("search strategy", [priority, weighted]);
-
-export const DEFAULT_SEARCH = "priority";

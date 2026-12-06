@@ -10,6 +10,7 @@ import type { InputItem } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { canonicalJson, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
+import { DIFFICULTY_MODELS, LAYOUTS as LAYOUT_REGISTRY, SEARCH_STRATEGIES } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
@@ -18,11 +19,9 @@ import {
   type HardenLimits,
   type HardenResult,
   harden,
-  LAYOUTS as LAYOUT_REGISTRY,
   l2,
   preciseReadings,
   resolveSpec,
-  SEARCH_STRATEGIES,
   SKELETON_VERSION,
   type SpecInput,
   SplitMix64,
@@ -99,16 +98,17 @@ function hardenCase(layout: string, search: string, variant: Variant, seed: bigi
     ...TIER_SPECS[variant.tier],
     structure: { ...TIER_SPECS[variant.tier].structure, ...variant.structure },
   };
-  const resolved = resolveSpec(spec, "s17x18");
+  const resolved = resolveSpec(spec, "s17x18", DIFFICULTY_MODELS);
   return {
     grid: GRID,
     fleet: deriveFleet(beadCounts(GRID.rows), resolved.seatCap),
     spec: resolved,
     model: l2,
     target: drawTarget(resolved.difficulty, seed),
-    layout,
+    layout: LAYOUT_REGISTRY.get(layout),
+    search: SEARCH_STRATEGIES.get(search),
     candidate: STREAMS.candidate(seed, 0),
-    limits: { ...BASE_LIMITS, strategy: search, ...variant.limits } as Partial<HardenLimits>,
+    limits: { ...BASE_LIMITS, ...variant.limits } as Partial<HardenLimits>,
   };
 }
 

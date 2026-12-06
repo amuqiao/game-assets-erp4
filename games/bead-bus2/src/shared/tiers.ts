@@ -9,7 +9,7 @@
 //   RANGE 两端都闭（ADR-0023 §3），所以 [lo, hi) 写成 { min: lo, max: hi − 0.001 }——在三位小数的值上二者等价。
 //   `win_rate` 缺失（未精测）的关条件不成立，自然落 UNGRADED。条件与平台 `Condition` 同形（这里不依赖 SDK，服务端
 //   原样交给阶梯声明）。
-import { DIFFICULTY_MODELS, type DifficultyModel } from "./difficulty/index.ts";
+import type { DifficultyModel } from "./difficulty/index.ts";
 import type { Interval } from "./spec/types.ts";
 
 export type TierId = "teach" | "challenge" | "casual" | "intro";
@@ -77,17 +77,13 @@ const TIER_TITLES: readonly (readonly [TierId, string])[] = [
   ["intro", "入门"],
 ];
 
-/** 默认阶梯，按判定顺序（教学 → 挑战 → 休闲 → 入门）；每档依次排各登记模型的组。 */
-export const TIERS: readonly Tier[] = TIER_TITLES.map(([id, title]) => ({
-  id,
-  title,
-  groups: DIFFICULTY_MODELS.entries.flatMap((model) => modelGroups(model)[id]),
-}));
-
-export const TIER_IDS: readonly TierId[] = TIERS.map((t) => t.id);
-
-export function tierById(id: TierId): Tier {
-  const tier = TIERS.find((t) => t.id === id);
-  if (tier === undefined) throw new RangeError(`unknown tier ${id}`);
-  return tier;
+/** 默认阶梯，按判定顺序（教学 → 挑战 → 休闲 → 入门）；每档依次排各登记模型（按登记顺序传入）的组。 */
+export function tierLadder(models: readonly DifficultyModel[]): Tier[] {
+  return TIER_TITLES.map(([id, title]) => ({
+    id,
+    title,
+    groups: models.flatMap((model) => modelGroups(model)[id]),
+  }));
 }
+
+export const TIER_IDS: readonly TierId[] = TIER_TITLES.map(([id]) => id);

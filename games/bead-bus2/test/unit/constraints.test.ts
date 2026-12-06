@@ -1,6 +1,7 @@
 // 硬约束（骨架内部接口 Constraint，B2-0008 §3.1）：固定顺序 [blind_max, dock_slack_min, mechanisms]，已启用的全部
 // 求值、不短路；UNKNOWN 优先于 FAIL；精测复核各分支（含 dock_slack_min 的「measure 端读数 → 根端判定」）。
 import { describe, expect, test } from "vitest";
+import { DIFFICULTY_MODELS } from "../../src/server/registries.ts";
 import {
   Board,
   CONSTRAINT_ORDER,
@@ -18,7 +19,11 @@ import {
 
 const spec = (structure: Partial<SpecInput["structure"]>) => {
   const preset = specPreset("regular");
-  return resolveSpec({ ...preset, by_size: {}, structure: { ...preset.structure, ...structure } }, "s24x28");
+  return resolveSpec(
+    { ...preset, by_size: {}, structure: { ...preset.structure, ...structure } },
+    "s24x28",
+    DIFFICULTY_MODELS,
+  );
 };
 
 const judged = (key: Judged["key"], verdict: Judged["verdict"]): Judged => ({

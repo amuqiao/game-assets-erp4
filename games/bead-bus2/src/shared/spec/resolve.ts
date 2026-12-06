@@ -1,7 +1,7 @@
 // 规格解析到某个预设尺寸（B2-0008 §3）：`by_size` 按叶子键整体替换（`structure.seat_cap`、`structure.colors`、
 // `structure.dock_slack_min`、`structure.mechanisms`、`difficulty.tier`；同一键内的子项不合并），再补默认值：Smax 取预设默认、列数按尺寸固定；
 // 难度区间、容差 ε 与尺度 s 取自难度模型。调用前须先过 `checkSpec`。
-import { DIFFICULTY_MODELS } from "../difficulty/index.ts";
+import type { DifficultyModels } from "../difficulty/index.ts";
 import { MECHANISM_KINDS, type MechanismKind } from "../rules/mechanisms.ts";
 import { type SizeKey, sizePreset } from "../sizes.ts";
 import type { MechanismsSpec, ResolvedMechanisms, ResolvedSpec, SpecInput } from "./types.ts";
@@ -16,12 +16,12 @@ export function resolveMechanisms(m: MechanismsSpec): ResolvedMechanisms {
   return { density: m.density, weights };
 }
 
-export function resolveSpec(spec: SpecInput, size: SizeKey): ResolvedSpec {
+export function resolveSpec(spec: SpecInput, size: SizeKey, models: DifficultyModels): ResolvedSpec {
   const preset = sizePreset(size);
   const override = spec.by_size?.[size];
   const pick = <T>(own: T | undefined, base: T): T => (own !== undefined ? own : base);
   const seatCap = pick(override?.structure?.seat_cap, spec.structure.seat_cap);
-  const model = DIFFICULTY_MODELS.get(spec.difficulty.model);
+  const model = models.get(spec.difficulty.model);
   const tier = override?.difficulty?.tier ?? spec.difficulty.tier;
   const interval = model.tiers[tier];
   if (interval === undefined) throw new RangeError(`difficulty model ${model.key} has no tier ${tier}`);

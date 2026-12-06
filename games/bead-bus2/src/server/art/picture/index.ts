@@ -2,9 +2,9 @@
 // 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。每个模型声明
 // 自己进损失的项（`keys`）：`p1` 四项，`p2` 再加最大块占比与每行颜色数（§8.8），`p3` 把可选色按进度分段取量、大块改
 // 量全部大块（§8.9）；不进损失的读数只记录。
+import { defineRegistry } from "@erp4/sdk";
 import { CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
 import { PALETTE_SIZE } from "../../../shared/limits.ts";
-import { registry } from "../../../shared/registry.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize, Composition } from "../sizes.ts";
@@ -206,7 +206,7 @@ export const p3: PictureModel = Object.freeze<PictureModel>({
   }),
 });
 
-export const PICTURE_MODELS = registry<PictureModel>("picture model", [p1, p2, p3]);
+export const PICTURE_MODELS = defineRegistry({ kind: "picture_model", title: "画面模型", entries: [p1, p2, p3] });
 
 export interface PictureSpec {
   readonly key: string;

@@ -2,6 +2,13 @@
 // （公共随机数）；加测只用 g = 64..255；到达即停、偏难结束本起点；接受 / 撤回 / 锚点 / 最好状态的规则；盲发上限与车位
 // 余量是硬约束；构造失败按候选报 BASE_UNBUILDABLE；提前判负开 / 关结果相同；同输入逐字节同输出。
 import { describe, expect, test } from "vitest";
+import {
+  DEFAULT_LAYOUT,
+  DEFAULT_SEARCH,
+  DIFFICULTY_MODELS,
+  LAYOUTS,
+  SEARCH_STRATEGIES,
+} from "../../src/server/registries.ts";
 import { buildCandidate, measureCandidate } from "../../src/server/search/tasks.ts";
 import {
   Arrangement,
@@ -13,7 +20,6 @@ import {
   candidates,
   coreFor,
   DEEP_DEFAULTS,
-  DEFAULT_LAYOUT,
   DOCKS,
   deriveFleet,
   dockPressure,
@@ -38,7 +44,6 @@ import {
   replay,
   resolveSpec,
   type ScoredOperation,
-  SEARCH_STRATEGIES,
   type SpecInput,
   SplitMix64,
   STREAMS,
@@ -157,7 +162,7 @@ describe("operations keep every column a subsequence of S", () => {
 });
 
 const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigint) => {
-  const resolved = resolveSpec(spec, size);
+  const resolved = resolveSpec(spec, size, DIFFICULTY_MODELS);
   const grid = presetGrid(size);
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
   return {
@@ -166,7 +171,8 @@ const setup = (size: "s17x18" | "s24x28" | "s30x32", spec: SpecInput, root: bigi
     spec: resolved,
     model: l2,
     target: drawTarget(resolved.difficulty, root),
-    layout: DEFAULT_LAYOUT,
+    layout: LAYOUTS.get(DEFAULT_LAYOUT),
+    search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
     candidate: STREAMS.candidate(root, 0),
   };
 };
@@ -379,14 +385,15 @@ describe("harden", () => {
   });
 
   test("a candidate whose base cannot be built is BASE_UNBUILDABLE (candidate level)", () => {
-    const spec = resolveSpec(specPreset("regular"), "s17x18");
+    const spec = resolveSpec(specPreset("regular"), "s17x18", DIFFICULTY_MODELS);
     const r = harden({
       grid: { width: 2, height: 1, rows: ["ab"] },
       fleet: deriveFleet({ a: 1, b: 1 }, 15),
       spec,
       model: l2,
       target: 0.95,
-      layout: DEFAULT_LAYOUT,
+      layout: LAYOUTS.get(DEFAULT_LAYOUT),
+      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: 1n,
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "BEAD_BUS2_BASE_UNBUILDABLE", evaluations: 1 });
@@ -402,7 +409,8 @@ describe("compute task shell", () => {
       spec: input.spec,
       model: l2.key,
       target: input.target,
-      layout: input.layout,
+      layout: input.layout.key,
+      search: input.search.key,
       candidate_seed: input.candidate.toString(),
       limits: { ...hardenLimits(l2, "s17x18"), evaluations: 10 },
     });

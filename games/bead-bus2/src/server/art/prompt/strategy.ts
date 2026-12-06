@@ -1,7 +1,7 @@
 // 提示词策略（B2-0005 §3.5，R65）：同一份画面内容按不同画法各买一张原图。策略只换「画法句」（铺满时也可改背景句），
 // 不改画面内容与事实句（构图、颜色数、格子换算的最小形状）；改写即该策略版本 +1。按策略分组比较放在跨批次的调优里
 // （§3.10），单个 Job 里只按画面规格竞争。
-import { registry } from "../../../shared/registry.ts";
+import { defineRegistry } from "@erp4/sdk";
 
 export interface PromptStrategy {
   readonly key: string;
@@ -62,7 +62,11 @@ const scenicShaded: PromptStrategy = {
   background: scenicBackground,
 };
 
-export const PROMPT_STRATEGIES = registry<PromptStrategy>("prompt strategy", [bold, shaded, scenic, scenicShaded]);
+export const PROMPT_STRATEGIES = defineRegistry({
+  kind: "prompt_strategy",
+  title: "提示词策略",
+  entries: [bold, shaded, scenic, scenicShaded],
+});
 
 /**
  * 默认列表（按批次评估排序，§3.10）：R65 第 1 批（38×52 五张 × 三种画法）加工后的最佳损失，分块背景 4/5 张最好、两级明暗

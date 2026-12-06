@@ -29,6 +29,7 @@ import {
 } from "../../shared/index.ts";
 import { artworkGridOf, readArtworkPng } from "../art/artwork-file.ts";
 import { type MergeStep, mergeToN } from "../art/merge.ts";
+import { DIFFICULTY_MODELS } from "../registries.ts";
 import { parseSpec } from "../spec.ts";
 
 export const ARTWORK_NOT_ADMITTED = "BEAD_BUS2_ARTWORK_NOT_ADMITTED";
@@ -155,7 +156,7 @@ export function admitLevel(
       detail: `画作 ${sourceColors} 色，不在预设 ${preset.key} 的颜色区间 ${preset.colors.min}–${preset.colors.max} 内`,
     };
 
-  const resolved = resolveSpec(spec, preset.key);
+  const resolved = resolveSpec(spec, preset.key, DIFFICULTY_MODELS);
   const drawn = drawN(resolved, sourceColors, root);
   if (!drawn.ok) return { ok: false, code: ARTWORK_NOT_ADMITTED, detail: drawn.detail };
   const merged = mergeToN(grid, drawn.n);

@@ -2,24 +2,21 @@
 // 全部通过才能合入。四类组件各一组：难度模型、排布、加难选择、不可达策略；另有横跨的登记表测试。
 import { describe, expect, test } from "vitest";
 import { MakeConfigParams, UNREACHABLE_POLICIES } from "../../src/server/index.ts";
+import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
   blindAlong,
   type CarSpec,
   coreFor,
-  DIFFICULTY_MODELS,
   deriveFleet,
   gameSeeds,
-  LAYOUTS,
   OP_MIX,
   type OperationKey,
   Player,
   type PlayerPolicy,
-  registry,
   replay,
   type ScoredOperation,
-  SEARCH_STRATEGIES,
   SIZE_KEYS,
   SplitMix64,
   STREAMS,
@@ -231,9 +228,6 @@ describe("registries (across all components)", () => {
       }
       expect(() => r.get("no_such_component")).toThrow(RangeError);
     }
-    const one = { key: "a", version: 1, title: "甲" };
-    expect(() => registry("thing", [one, one])).toThrow(/registered twice/);
-    expect(() => registry("thing", [{ ...one, version: 0 }])).toThrow(/positive integers/);
   });
 
   test("the Job contract offers exactly the registered names; a written slot needs its name", () => {

@@ -3,10 +3,16 @@
 import { describe, expect, test } from "vitest";
 import { type BuildRecord, type Measurement, rankCandidates } from "../../src/server/index.ts";
 import {
+  DEFAULT_LAYOUT,
+  DEFAULT_SEARCH,
+  DIFFICULTY_MODELS,
+  LAYOUTS,
+  SEARCH_STRATEGIES,
+} from "../../src/server/registries.ts";
+import {
   Board,
   beadCounts,
   coreFor,
-  DEFAULT_LAYOUT,
   DOCKS,
   deriveFleet,
   dockFeasible,
@@ -27,7 +33,7 @@ describe("stop rules", () => {
     [12, 6],
     [3, 2],
   ])("sequential quick tests with %i games first play max(2, ⌊quick ÷ 2⌋) = %i", (games, first) => {
-    const spec = resolveSpec(specPreset("regular"), "s24x28");
+    const spec = resolveSpec(specPreset("regular"), "s24x28", DIFFICULTY_MODELS);
     const grid = presetGrid("s24x28");
     const r = harden({
       grid,
@@ -35,7 +41,8 @@ describe("stop rules", () => {
       spec,
       model: l2,
       target: drawTarget(spec.difficulty, 3n),
-      layout: DEFAULT_LAYOUT,
+      layout: LAYOUTS.get(DEFAULT_LAYOUT),
+      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(3n, 0),
       limits: { evaluations: 25, games, sequential: true },
     });
@@ -49,7 +56,7 @@ describe("stop rules", () => {
 });
 
 describe("picking (Q10-5, current behaviour kept)", () => {
-  const spec = resolveSpec(specPreset("easy"), "s24x28");
+  const spec = resolveSpec(specPreset("easy"), "s24x28", DIFFICULTY_MODELS);
   const built = (index: number, loss: number) =>
     ({
       index,

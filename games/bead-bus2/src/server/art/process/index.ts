@@ -1,10 +1,10 @@
 // 加工（B2-0005 §4.3，R64、R65）：切格合并之后、准入之前，对网格做可替换的加工。策略是登记的纯函数
 // （Grid → Grid，只用调色板色，颜色数不超尺寸上限）；方案是策略的有序串（空串 = 不加工的对照），是链路的固定段；
 // 回环段从回环策略表 `LOOP_STRATEGIES` 里按画面读数追加（`pipeline.ts`）。有随机性的策略（`variable`）按种子出变体：
-// 同一方案换种子得到不同的切分或配色，凭种子可复现；全是确定策略的方案只出 1 个。策略、方案都按名登记（B2-0010 §3
-// 的登记表），改算法或参数即版本 +1。
+// 同一方案换种子得到不同的切分或配色，凭种子可复现；全是确定策略的方案只出 1 个。策略、方案都按名登记（ADR-0027 §9
+// 的登记表），改算法或参数即版本 +1；方案的步骤经 `refs` 引用策略表，装配时检查。
+import { defineRegistry, z } from "@erp4/sdk";
 import { SplitMix64 } from "../../../shared/random.ts";
-import { registry } from "../../../shared/registry.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize } from "../sizes.ts";
 import { closeLines } from "./close-lines.ts";
@@ -19,16 +19,20 @@ import { stripePattern } from "./stripe-pattern.ts";
 
 export type { ProcessFocus, ProcessOutcome, ProcessStrategy } from "./strategy.ts";
 
-export const PROCESS_STRATEGIES = registry<ProcessStrategy>("process strategy", [
-  closeLines,
-  splitLarge,
-  shadeRegions,
-  groundBand,
-  scatterPatches,
-  frameBorder,
-  stripePattern,
-  recolorComponents,
-]);
+export const PROCESS_STRATEGIES = defineRegistry({
+  kind: "process_strategy",
+  title: "加工策略",
+  entries: [
+    closeLines,
+    splitLarge,
+    shadeRegions,
+    groundBand,
+    scatterPatches,
+    frameBorder,
+    stripePattern,
+    recolorComponents,
+  ] as ProcessStrategy[],
+});
 
 /**
  * 回环策略表（R65）：回环每一步都把它们各试一遍（不给落点），认落点的再对差得最多的一段试一遍；备用的分块换色不进。
@@ -51,22 +55,25 @@ export interface ProcessPlan {
   readonly steps: readonly string[];
 }
 
-export const PROCESS_PLANS = registry<ProcessPlan>("process plan", [
-  { key: "base", version: 1, title: "无固定步骤", steps: [] },
-  { key: "lines", version: 1, title: "补线", steps: ["close_lines"] },
-  { key: "split", version: 1, title: "补线 → 拆块", steps: ["close_lines", "split_large"] },
-  { key: "shade", version: 1, title: "补线 → 明暗", steps: ["close_lines", "shade_regions"] },
-  { key: "recolor", version: 1, title: "补线 → 分块换色", steps: ["close_lines", "recolor_components"] },
-  {
-    key: "split_recolor",
-    version: 1,
-    title: "补线 → 拆块 → 分块换色",
-    steps: ["close_lines", "split_large", "recolor_components"],
-  },
-]);
-
-// 方案里的每一步都须是已登记的策略（装载即校验，写错名不等到运行才发现）。
-for (const plan of PROCESS_PLANS.entries) for (const key of plan.steps) PROCESS_STRATEGIES.get(key);
+export const PROCESS_PLANS = defineRegistry<ProcessPlan>({
+  kind: "process_plan",
+  title: "加工方案",
+  meta: z.object({ steps: z.array(z.string()) }),
+  refs: { steps: "process_strategy" },
+  entries: [
+    { key: "base", version: 1, title: "无固定步骤", steps: [] },
+    { key: "lines", version: 1, title: "补线", steps: ["close_lines"] },
+    { key: "split", version: 1, title: "补线 → 拆块", steps: ["close_lines", "split_large"] },
+    { key: "shade", version: 1, title: "补线 → 明暗", steps: ["close_lines", "shade_regions"] },
+    { key: "recolor", version: 1, title: "补线 → 分块换色", steps: ["close_lines", "recolor_components"] },
+    {
+      key: "split_recolor",
+      version: 1,
+      title: "补线 → 拆块 → 分块换色",
+      steps: ["close_lines", "split_large", "recolor_components"],
+    },
+  ],
+});
 
 /** 默认方案（R65）：无固定步骤、补线、补线 → 拆块、补线 → 明暗；分块换色两条备用，可点名。 */
 export const DEFAULT_PROCESS_PLANS: readonly string[] = ["base", "lines", "split", "shade"];

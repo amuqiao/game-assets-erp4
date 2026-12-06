@@ -6,7 +6,7 @@ import { DOCKS } from "../limits.ts";
 import { Board, type CarSpec } from "../rules/board.ts";
 import { coreFor, replay } from "../solver/solve.ts";
 import { STREAMS } from "../spec/streams.ts";
-import { LAYOUTS } from "./registry.ts";
+import type { LayoutStrategy } from "./types.ts";
 
 /** 后置条件不满足时的重试次数。 */
 export const LAYOUT_RETRIES = 3;
@@ -25,7 +25,7 @@ export type BaseBuild =
   | { readonly ok: false; readonly code: typeof BASE_UNBUILDABLE; readonly layout: string; readonly detail: string };
 
 export interface BaseInput {
-  readonly layout: string;
+  readonly layout: LayoutStrategy;
   readonly grid: Grid;
   readonly fleet: readonly CarSpec[];
   readonly columns: number;
@@ -36,7 +36,7 @@ export interface BaseInput {
 }
 
 export function buildBase(input: BaseInput): BaseBuild {
-  const strategy = LAYOUTS.get(input.layout);
+  const strategy = input.layout;
   const failures: string[] = [];
   for (let attempt = 0; attempt <= LAYOUT_RETRIES; attempt++) {
     const rng = STREAMS.layout(input.candidate, input.start, attempt);
@@ -57,13 +57,13 @@ export function buildBase(input: BaseInput): BaseBuild {
       failures.push(problem);
       continue;
     }
-    return { ok: true, layout: input.layout, columns: built.columns, witness: built.witness, attempt };
+    return { ok: true, layout: strategy.key, columns: built.columns, witness: built.witness, attempt };
   }
   return {
     ok: false,
     code: BASE_UNBUILDABLE,
-    layout: input.layout,
-    detail: `排布 ${input.layout} 试了 ${LAYOUT_RETRIES + 1} 次都不满足后置条件：${failures.join("；")}`,
+    layout: strategy.key,
+    detail: `排布 ${strategy.key} 试了 ${LAYOUT_RETRIES + 1} 次都不满足后置条件：${failures.join("；")}`,
   };
 }
 

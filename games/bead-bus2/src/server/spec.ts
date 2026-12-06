@@ -4,7 +4,6 @@
 import { choice, z } from "@erp4/sdk";
 import {
   checkSpec,
-  DIFFICULTY_MODELS,
   SIZE_KEYS,
   SPEC_PRESET_HINTS,
   SPEC_PRESETS,
@@ -12,6 +11,7 @@ import {
   type SpecProblem,
   specPreset,
 } from "../shared/index.ts";
+import { DIFFICULTY_MODELS } from "./registries.ts";
 
 const Interval = z
   .array(z.number())
@@ -131,14 +131,14 @@ export function parseSpec(value: unknown): SpecRead {
       })),
     };
   const spec: SpecInput = shape.data;
-  const problems = checkSpec(spec);
+  const problems = checkSpec(spec, DIFFICULTY_MODELS);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, spec };
 }
 
 /** 规格参数：预设名（B2-0008 §3 预设表）或内联规格对象（Q10-1）。 */
 export const SpecPresetKey = choice(
   Object.fromEntries(
-    SPEC_PRESETS.filter((s) => checkSpec(s).length === 0).map((s) => {
+    SPEC_PRESETS.filter((s) => checkSpec(s, DIFFICULTY_MODELS).length === 0).map((s) => {
       const hint = SPEC_PRESET_HINTS[s.key];
       return [s.key, hint === undefined ? s.title : `${s.title}（${hint}）`];
     }),
@@ -147,9 +147,7 @@ export const SpecPresetKey = choice(
 const ProductionSpecParams = SpecParams.extend({
   difficulty: SpecParams.shape.difficulty
     .extend({
-      model: choice(Object.fromEntries(DIFFICULTY_MODELS.entries.map((m) => [m.key, m.title]))).meta({
-        title: "难度模型",
-      }),
+      model: DIFFICULTY_MODELS.choice().meta({ title: "难度模型" }),
     })
     .meta({ title: "难度", description: "难度模型与它的难度区间；区间端点、容差都取自模型" }),
   structure: SpecParams.shape.structure

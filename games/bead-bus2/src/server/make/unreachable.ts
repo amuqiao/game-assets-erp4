@@ -4,7 +4,7 @@
 //   nearest  （首版、默认）跑满全部候选，按挑选规则的排序落件；spec_hit = false，说明文案用难度模型的中文名称呼胜率，
 //            写目标点、最近候选的精测值与偏易 / 偏难（只有精测有读数的候选可挑，Q10-5）。
 // 新增策略 = 写一个实现 + 登记一行 + 通过合格测试，不改编排步骤。
-import { type Component, registry } from "../../shared/index.ts";
+import { defineRegistry, type RegistryEntry } from "@erp4/sdk";
 
 export interface UnreachableInput {
   /** 难度模型的名与中文名（说明文案用）。 */
@@ -25,7 +25,7 @@ export type UnreachableDecision =
     }
   | { readonly action: "fail"; readonly code: string; readonly detail: string };
 
-export interface UnreachablePolicy extends Component {
+export interface UnreachablePolicy extends RegistryEntry {
   decide(input: UnreachableInput): UnreachableDecision;
 }
 
@@ -44,7 +44,11 @@ export const nearest: UnreachablePolicy = {
   },
 };
 
-export const UNREACHABLE_POLICIES = registry<UnreachablePolicy>("unreachable policy", [nearest]);
+export const UNREACHABLE_POLICIES = defineRegistry({
+  kind: "unreachable_policy",
+  title: "不可达策略",
+  entries: [nearest],
+});
 
 export const DEFAULT_UNREACHABLE = "nearest";
 

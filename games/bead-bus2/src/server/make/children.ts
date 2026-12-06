@@ -3,14 +3,9 @@
 // compute 任务，§6）。这里把共用核心的结果换成 Job 结果的线上形态（snake_case、可 JSON）：加难轨迹只留被接受的步
 // （报告「加难轨迹」只写选中候选被接受的操作），撤回另存紧凑元组 `retracted`，并带按原因的计数（候选表用）。
 import type { GameContext, z } from "@erp4/sdk";
-import {
-  DIFFICULTY_MODELS,
-  type HardenResult,
-  RETRACT_REASONS,
-  resolveSpec,
-  type SizeKey,
-} from "../../shared/index.ts";
+import { type HardenResult, RETRACT_REASONS, resolveSpec, type SizeKey } from "../../shared/index.ts";
 import type { LevelBuildParams, LevelBuildResult, LevelMeasureParams, LevelMeasureResult } from "../job-schemas.ts";
+import { DIFFICULTY_MODELS } from "../registries.ts";
 import { levelBuildTask, levelMeasureTask, type MeasureOutput } from "../search/index.ts";
 import { hardenLimitsOf } from "./config.ts";
 
@@ -137,10 +132,11 @@ export async function executeLevelBuild(
   const result = await ctx.compute(levelBuildTask, {
     grid: params.grid,
     fleet: params.fleet,
-    spec: resolveSpec(params.spec, size),
+    spec: resolveSpec(params.spec, size, DIFFICULTY_MODELS),
     model: params.model.name,
     target: params.target,
     layout: params.config.layout.name,
+    search: params.config.search.name,
     candidate_seed: params.candidate_seed,
     limits: hardenLimitsOf(params.config, { quick: params.model.quick, extra: params.model.extra, sequential }),
   });

@@ -3,6 +3,13 @@
 // 即不可行、O1–O4 不动机制车也不改遮挡区间成员；带机制规格能出关且交出的关满足约束；冰冻教学缺单车颜色时直接报错。
 import { describe, expect, test } from "vitest";
 import {
+  DEFAULT_LAYOUT,
+  DEFAULT_SEARCH,
+  DIFFICULTY_MODELS,
+  LAYOUTS,
+  SEARCH_STRATEGIES,
+} from "../../src/server/registries.ts";
+import {
   Arrangement,
   Board,
   beadCounts,
@@ -10,7 +17,6 @@ import {
   type CarSpec,
   candidates,
   coreFor,
-  DEFAULT_LAYOUT,
   deriveFleet,
   drawCounts,
   drawTarget,
@@ -216,11 +222,18 @@ describe("mechanism counts (R51)", () => {
 
 /** 基础关的排布（排布策略 + 见证），与加难同一入口。 */
 function baseOf(size: "s17x18" | "s24x28", spec: SpecInput, root: bigint, start: number) {
-  const resolved = resolveSpec(spec, size);
+  const resolved = resolveSpec(spec, size, DIFFICULTY_MODELS);
   const grid = presetGrid(size);
   const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap);
   const candidate = STREAMS.candidate(root, 0);
-  const base = buildBase({ layout: DEFAULT_LAYOUT, grid, fleet, columns: resolved.columns, candidate, start });
+  const base = buildBase({
+    layout: LAYOUTS.get(DEFAULT_LAYOUT),
+    grid,
+    fleet,
+    columns: resolved.columns,
+    candidate,
+    start,
+  });
   if (!base.ok) throw new Error(base.detail);
   const geometry = new Geometry(grid.width, grid.height, grid.rows);
   return { resolved, grid, fleet, candidate, geometry, arr: Arrangement.of(base.columns, base.witness) };
@@ -399,7 +412,7 @@ describe("hardening with mechanisms (P2-11)", () => {
       ["density", densitySpec([0.2, 0.3])],
       ["teach-tunnel", specPreset("teach-tunnel")],
     ] as const) {
-      const resolved = resolveSpec(spec, "s17x18");
+      const resolved = resolveSpec(spec, "s17x18", DIFFICULTY_MODELS);
       const grid = presetGrid("s17x18");
       const input = {
         grid,
@@ -407,7 +420,8 @@ describe("hardening with mechanisms (P2-11)", () => {
         spec: resolved,
         model: l2,
         target: drawTarget(resolved.difficulty, 5n),
-        layout: DEFAULT_LAYOUT,
+        layout: LAYOUTS.get(DEFAULT_LAYOUT),
+        search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
         candidate: STREAMS.candidate(5n, 0),
         limits: { evaluations: 12 },
       };
@@ -437,7 +451,7 @@ describe("hardening with mechanisms (P2-11)", () => {
     // 回归：24×28 上带重机制的难规格（旧的带机制难规格的同类，现为 `hard` 叠加 `heavy`）种子 2、5 曾在 8 次评估内交出
     // 见证被冰冻门槛拒绝的关（冰冻一到队首就发时重算出 f = 到达 + 1；采用求解器见证后按新 S 重算冰冻未再验）。
     const grid = presetGrid("s24x28");
-    const resolved = resolveSpec(overlaid("hard", "heavy"), "s24x28");
+    const resolved = resolveSpec(overlaid("hard", "heavy"), "s24x28", DIFFICULTY_MODELS);
     for (const root of [2n, 5n]) {
       const key = `hard+heavy ${root}`;
       const r = harden({
@@ -446,7 +460,8 @@ describe("hardening with mechanisms (P2-11)", () => {
         spec: resolved,
         model: l2,
         target: drawTarget(resolved.difficulty, root),
-        layout: DEFAULT_LAYOUT,
+        layout: LAYOUTS.get(DEFAULT_LAYOUT),
+        search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
         candidate: STREAMS.candidate(root, 0),
         limits: { evaluations: 8 },
       });
@@ -459,7 +474,7 @@ describe("hardening with mechanisms (P2-11)", () => {
   });
 
   test("teaching freeze without a single-car colour fails before any start", () => {
-    const resolved = resolveSpec(specPreset("teach-freeze"), "s17x18");
+    const resolved = resolveSpec(specPreset("teach-freeze"), "s17x18", DIFFICULTY_MODELS);
     const grid = presetGrid("s17x18");
     // Split every single-car colour into two cars, so no colour has exactly one car.
     const fleet = deriveFleet(beadCounts(grid.rows), resolved.seatCap).flatMap((car, _, all) =>
@@ -479,7 +494,8 @@ describe("hardening with mechanisms (P2-11)", () => {
       spec: resolved,
       model: l2,
       target: drawTarget(resolved.difficulty, 5n),
-      layout: DEFAULT_LAYOUT,
+      layout: LAYOUTS.get(DEFAULT_LAYOUT),
+      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(5n, 0),
     });
     expect(r).toMatchObject({ status: "BASE_UNBUILDABLE", code: "TEACH_INFEASIBLE", evaluations: 0 });

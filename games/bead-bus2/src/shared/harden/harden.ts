@@ -26,6 +26,7 @@ import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
 import { buildBase } from "../layouts/build.ts";
+import type { LayoutStrategy } from "../layouts/types.ts";
 import { DOCKS, NODE_BUDGET } from "../limits.ts";
 import type { SplitMix64 } from "../random.ts";
 import { Board, type CarSpec, Geometry } from "../rules/board.ts";
@@ -50,12 +51,13 @@ import {
   type OperationKey,
   type ScoredOperation,
 } from "./operations.ts";
-import { DEFAULT_SEARCH, SEARCH_STRATEGIES } from "./search.ts";
+import type { SearchStrategy } from "./search.ts";
+
+/** 出关骨架的版本（B2-0010 §3）：操作集、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。 */
+export const SKELETON_VERSION = 5;
 
 /** 加难与快测估计的超参数（暂定，Q7-2、Q7-3、Q7-6；B2-0008 §6「优化 / 评估超参数」）。 */
 export interface HardenLimits {
-  /** 加难选择（`SEARCH_STRATEGIES` 的登记名）。 */
-  readonly strategy: string;
   /** 评估上限（每个候选）。 */
   readonly evaluations: number;
   /** 耐心：相对锚点连续这么多次评估没有显著改进就换起点。 */
@@ -91,7 +93,6 @@ export const SKELETON_LIMITS = {
 export function hardenLimits(model: DifficultyModel, size: SizeKey): HardenLimits {
   const plan = model.quickPlan(size);
   return {
-    strategy: DEFAULT_SEARCH,
     evaluations: plan.evaluations,
     patience: DEFAULT_PATIENCE,
     games: plan.quick,
@@ -119,8 +120,10 @@ export interface HardenInput {
   readonly model: DifficultyModel;
   /** 难度模型胜率的目标点。 */
   readonly target: number;
-  /** 排布（`LAYOUTS` 的登记名）。 */
-  readonly layout: string;
+  /** 排布（服务端登记表 `layout` 按名取出的项）。 */
+  readonly layout: LayoutStrategy;
+  /** 加难选择（服务端登记表 `search_strategy` 按名取出的项）。 */
+  readonly search: SearchStrategy;
   /** 候选子流种子 `STREAMS.candidate(root, i)`。 */
   readonly candidate: bigint;
   /** 覆盖按尺寸的默认值。 */
@@ -636,7 +639,7 @@ export function harden(input: HardenInput): HardenResult {
       const score = EFFECTS[op] * pushOf(loss.direction) * loss.loss * OP_MIX[op];
       scored.push({ op, score, k, moves });
     }
-    const pick = SEARCH_STRATEGIES.get(limits.strategy).select(scored, OP_MIX, rng);
+    const pick = input.search.select(scored, OP_MIX, rng);
     if (pick === null) return null;
     const pool = pick.moves;
     return { move: pool[rng.below(pool.length)] as Move, k: pick.k };
@@ -655,7 +658,7 @@ export function harden(input: HardenInput): HardenResult {
   const plan = plans[ev.start];
   return {
     status: "BUILT",
-    layout: input.layout,
+    layout: input.layout.key,
     start: ev.start,
     columns: columnsOf(ev.arr),
     witness: ev.arr.witness(),

@@ -3,7 +3,15 @@
 //   曲线行的过渡写法（B2-0011 §3，N3 补齐前）：SDK `CurveRow.match` 只能二选一，所以 `match` 只取档位，尺寸与机制
 //   数量写进 `ranges`（尺寸 → `width` / `height` 区间，机制 → `mech_<种类>` 区间）；这些约束是软的，由导出器第 4 项兜底。
 import type { CurveDeclaration, CurveRange, CurveRow, GradeDeclaration } from "@erp4/sdk";
-import { type CurveRowSpec, CYCLE_ROWS, INITIAL_ROWS, MECHANISM_KINDS, sizePreset, TIERS } from "../shared/index.ts";
+import {
+  type CurveRowSpec,
+  CYCLE_ROWS,
+  INITIAL_ROWS,
+  MECHANISM_KINDS,
+  sizePreset,
+  tierLadder,
+} from "../shared/index.ts";
+import { DIFFICULTY_MODELS } from "./registries.ts";
 
 const spanOf = (values: readonly number[]): CurveRange => ({ min: Math.min(...values), max: Math.max(...values) });
 
@@ -29,7 +37,7 @@ export const levelCurve: CurveDeclaration = {
 };
 
 /** 关卡产品的默认阶梯（教学、挑战、休闲、入门；件取第一个满足的档）。 */
-export const LEVEL_GRADES: readonly GradeDeclaration[] = TIERS.map((tier) => ({
+export const LEVEL_GRADES: readonly GradeDeclaration[] = tierLadder(DIFFICULTY_MODELS.entries).map((tier) => ({
   id: tier.id,
   title: tier.title,
   groups: tier.groups,

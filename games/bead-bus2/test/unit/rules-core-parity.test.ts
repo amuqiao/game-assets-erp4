@@ -5,12 +5,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readArtworkPng } from "../../src/server/index.ts";
+import { LAYOUTS } from "../../src/server/registries.ts";
 import {
   Board,
   beadCounts,
   buildBase,
   deriveFleet,
-  LAYOUTS,
   type LockSink,
   RuleCore,
   type SizeKey,
@@ -134,7 +134,7 @@ describe("rule core parity with the reference (incremental A3 locking)", () => {
       const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
       for (const key of LAYOUTS.keys) {
         const base = buildBase({
-          layout: key,
+          layout: LAYOUTS.get(key),
           grid,
           fleet,
           columns: preset.columns,

@@ -1,6 +1,7 @@
 // 排布策略（R33，B2-0007 §2）：三个策略在五个预设尺寸的夹具上都满足统一后置条件——各列非空、见证（S）按 5 车位重放
 // 获胜、base_blind = 0；同种子同结果；车队原样排进列；登记表与后置条件失败的 BASE_UNBUILDABLE。
 import { describe, expect, test } from "vitest";
+import { DEFAULT_LAYOUT, LAYOUTS } from "../../src/server/registries.ts";
 import {
   BASE_UNBUILDABLE,
   Board,
@@ -9,9 +10,7 @@ import {
   buildBase,
   type CarSpec,
   coreFor,
-  DEFAULT_LAYOUT,
   deriveFleet,
-  LAYOUTS,
   readLevel,
   replay,
   STREAMS,
@@ -44,7 +43,14 @@ describe("starts", () => {
         const preset = sizePreset(size);
         const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
         const at = (start: number) => {
-          const b = buildBase({ layout, grid, fleet, columns: preset.columns, candidate: 3n, start });
+          const b = buildBase({
+            layout: LAYOUTS.get(layout),
+            grid,
+            fleet,
+            columns: preset.columns,
+            candidate: 3n,
+            start,
+          });
           if (!b.ok) throw new Error(b.detail);
           return shape(b.columns);
         };
@@ -64,7 +70,14 @@ describe.each(LAYOUTS.keys)("%s", (layout) => {
       const grid = presetGrid(size);
       const preset = sizePreset(size);
       const fleet = deriveFleet(beadCounts(grid.rows), preset.seatCap);
-      const input = { layout, grid, fleet, columns: preset.columns, candidate: STREAMS.candidate(11n, 2), start: 0 };
+      const input = {
+        layout: LAYOUTS.get(layout),
+        grid,
+        fleet,
+        columns: preset.columns,
+        candidate: STREAMS.candidate(11n, 2),
+        start: 0,
+      };
       const built = buildBase(input);
       if (!built.ok) throw new Error(built.detail);
       expect(built.layout).toBe(layout);
@@ -100,7 +113,14 @@ describe("seeds", () => {
     for (const layout of ["peel_round_robin", "peel_seeded"]) {
       const shapes = new Set<string>();
       for (let start = 0; start < 6; start++) {
-        const built = buildBase({ layout, grid, fleet, columns: 3, candidate: STREAMS.candidate(5n, 0), start });
+        const built = buildBase({
+          layout: LAYOUTS.get(layout),
+          grid,
+          fleet,
+          columns: 3,
+          candidate: STREAMS.candidate(5n, 0),
+          start,
+        });
         if (!built.ok) throw new Error(built.detail);
         shapes.add(JSON.stringify(built.columns));
       }
@@ -112,14 +132,14 @@ describe("seeds", () => {
     // Two cars cannot fill three columns.
     const grid = { width: 2, height: 1, rows: ["ab"] };
     const fleet = deriveFleet(beadCounts(grid.rows), 15);
-    const r = buildBase({ layout: "peel_round_robin", grid, fleet, columns: 3, candidate: 1n, start: 0 });
+    const r = buildBase({ layout: LAYOUTS.get("peel_round_robin"), grid, fleet, columns: 3, candidate: 1n, start: 0 });
     expect(r).toMatchObject({ ok: false, code: BASE_UNBUILDABLE, layout: "peel_round_robin" });
     if (!r.ok) expect(r.detail).toContain("试了 4 次");
     // peel_cluster with fewer colours than columns still fills every column by moving the longest column's last car.
     const two = { width: 4, height: 2, rows: ["aaaa", "bbbb"] };
     const twoFleet = deriveFleet(beadCounts(two.rows), 2);
     const cluster = buildBase({
-      layout: "peel_cluster",
+      layout: LAYOUTS.get("peel_cluster"),
       grid: two,
       fleet: twoFleet,
       columns: 3,

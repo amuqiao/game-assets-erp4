@@ -1,4 +1,4 @@
-// 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心。
+// 线程池任务文件（ADR-0015 §8、B2-0010 §1）：由 worker 线程按 `file`/`export` 加载，只引用共用核心与出关登记表。
 // 每个任务是输入的纯函数（一个候选一次）；Job 合同、子 Job 编排与参数哈希属出关编排（C 段），这里只是调用新核心的
 // 薄壳：`buildCandidate` = 排布策略 → 受控加难 → 快测读数；`measureCandidate` = 精测（可选深测）。种子以十进制字符串传
 // （uint64，Job 参数里不放 bigint）。
@@ -7,7 +7,6 @@ import {
   type CarSpec,
   coreFor,
   DEEP_DEFAULTS,
-  DIFFICULTY_MODELS,
   type DockFeasible,
   dockFeasible,
   type Games,
@@ -28,6 +27,7 @@ import {
   replay,
   SplitMix64,
 } from "../../shared/index.ts";
+import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
 
 export interface BuildInput {
   /** 已合并到 N 的网格。 */
@@ -40,6 +40,8 @@ export interface BuildInput {
   readonly target: number;
   /** 排布的登记名。 */
   readonly layout: string;
+  /** 加难选择的登记名。 */
+  readonly search: string;
   /** 候选子流种子（`STREAMS.candidate(root, i)`，uint64 十进制）。 */
   readonly candidate_seed: string;
   readonly limits: HardenLimits;
@@ -55,7 +57,8 @@ export function buildCandidate(input: BuildInput): BuildOutput {
     spec: input.spec,
     model: DIFFICULTY_MODELS.get(input.model),
     target: input.target,
-    layout: input.layout,
+    layout: LAYOUTS.get(input.layout),
+    search: SEARCH_STRATEGIES.get(input.search),
     candidate: BigInt(input.candidate_seed),
     limits: input.limits,
   });

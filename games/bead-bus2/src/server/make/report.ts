@@ -3,7 +3,8 @@
 // 不再附同数据的表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）；查值用的明细在步里再收一层。
 // 没发生的步写明原因、不省略节。不写耗时、只写工作量，同输入同字节。
 import type { ReportBlock, ReportDocument } from "@erp4/sdk";
-import { DOCKS, LAYOUTS, type LevelFacts, l2StepError, SEARCH_STRATEGIES, specKeyTitle } from "../../shared/index.ts";
+import { DOCKS, type LevelFacts, l2StepError, specKeyTitle } from "../../shared/index.ts";
+import { LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
 import type { Admission } from "./admit.ts";
 import type { EffectiveConfig } from "./config.ts";
 import {

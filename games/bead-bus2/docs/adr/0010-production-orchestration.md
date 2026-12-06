@@ -117,14 +117,14 @@ level_make（run，骨架固定）
 
 ### 3. 组件与骨架
 
-可替换节点 = 一个接口 + 一张按名登记的表。实现是纯函数或不可变对象（需要缓存的，用工厂函数每次新建实例），同样的输入加种子结果一定相同。每个实现带 `key`（登记名）、`version`（正整数）与 `title`（报告用中文名）。登记表统一形态：按名取出，名不存在明确报错，不静默回退默认。首版只把已经有两种实现或需要换尺子的节点做成组件，共四个槽：
+可替换节点按平台登记表登记（[ADR-0027](../../../../docs/adr/0027-game-sdk.md) §9：表 `kind` → 项 `key`，身份 `kind/key@版本`；项的字段、版本规则、按名取出不回退默认、只登记已实现的、何时登记与退回普通函数，都以该节与 §10 为准）。实现是纯函数或不可变对象（需要缓存的，用工厂函数每次新建实例），同样的输入加种子结果一定相同。项的实现在共用代码 `src/shared`（两端都用、不得引用 SDK），表在 `src/server/registries.ts` 声明；骨架按名取出后把实现对象传给共用算法（如 `harden` 收排布与加难选择的项），共用算法不按名查表。首版只把已经有两种实现或需要换尺子的节点做成组件，共四个槽：
 
 | 组件 | 接口（签名要点） | 登记表 | 首版已登记 | 从哪选 | 所在篇 |
 | --- | --- | --- | --- | --- | --- |
-| DifficultyModel 难度模型 | `{ key, version, title, player, tiers, tolerance, scale, games, quickPlan(size), createPolicy(meanSeats), createSibling(meanSeats) }` | `DIFFICULTY_MODELS` | `l2`（v1） | 规格 `difficulty.model`；配置 `games` 覆盖快测与加测局数 | [B2-0008](0008-metrics-and-specs.md) §7 |
-| LayoutStrategy 排布 | `build(LayoutInput): { columns, witness } \| { fail }` | `LAYOUTS` | `peel_round_robin`（默认）、`peel_cluster`、`peel_seeded` | 配置 `layout` | [B2-0007](0007-generation.md) §2 |
-| SearchStrategy 加难选择 | `select(scored, mix, rng): ScoredOperation \| null` | `SEARCH_STRATEGIES` | `priority`（默认）、`weighted` | 配置 `search` | [B2-0007](0007-generation.md) §4 |
-| UnreachablePolicy 不可达策略 | `decide(input): Emit \| Fail`（§3.2） | `UNREACHABLE_POLICIES` | `nearest`（默认） | 配置 `unreachable` | 本篇 §3.2 |
+| DifficultyModel 难度模型 | `{ key, version, title, player, tiers, tolerance, scale, games, quickPlan(size), createPolicy(meanSeats), createSibling(meanSeats) }` | `difficulty_model` | `l2`（v1） | 规格 `difficulty.model`；配置 `games` 覆盖快测与加测局数 | [B2-0008](0008-metrics-and-specs.md) §7 |
+| LayoutStrategy 排布 | `build(LayoutInput): { columns, witness } \| { fail }` | `layout` | `peel_round_robin`（默认）、`peel_cluster`、`peel_seeded` | 配置 `layout` | [B2-0007](0007-generation.md) §2 |
+| SearchStrategy 加难选择 | `select(scored, mix, rng): ScoredOperation \| null` | `search_strategy` | `priority`（默认）、`weighted` | 配置 `search` | [B2-0007](0007-generation.md) §4 |
+| UnreachablePolicy 不可达策略 | `decide(input): Emit \| Fail`（§3.2） | `unreachable_policy` | `nearest`（默认） | 配置 `unreachable` | 本篇 §3.2 |
 
 骨架自己的代码（不登记、不可由配置换）：
 
@@ -136,9 +136,8 @@ level_make（run，骨架固定）
 | 挑选规则 | 每波精测、补测、早停、排序（§3.1） | 无 | 本篇 §3.1 |
 | 颜色合并 | 固定的 `mergeToN`（色差 × 边界惩罚） | 规格 `structure.colors` | [B2-0005](0005-artwork-data.md) §4.1 |
 
-- **只登记已实现的**：登记表里只有能跑、通过合格测试的实现；没有「预留」「未实现」条目。
 - **骨架节点以后要换**：先按第 ② 级把它提升为组件（写接口、建登记表、补合格测试，现行做法作为第一个实现登记），再登记第二种实现。
-- **版本规则（统一）**：组件的 `version` 从 1 起；同样的输入与种子可能给出不同输出（含随机数消耗顺序、判定口径、默认参数）即 +1，只改性能、不改任何输出的不加。**骨架版本**同理：操作集（顺序、`OP_MIX`、步长）、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。难度模型另有「模型名 = 尺子身份」的规则（[B2-0008](0008-metrics-and-specs.md) §7.3）。
+- **骨架版本**：组件版本按 ADR-0027 §9 的规则；骨架整体记一个版本 `SKELETON_VERSION`，规则相同：操作集（顺序、`OP_MIX`、步长）、约束的组合语义、停止规则、挑选规则任一处输出变化即 +1。难度模型另有「模型名 = 尺子身份」的规则（[B2-0008](0008-metrics-and-specs.md) §7.3）。
 - **版本记在哪里**：生效配置、报告与黄金输出测试（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1：期望摘要按「组件名 → 版本」存，改了输出而版本没加即失败）；子 Job 入口不核对。
 - **合格测试**：每类组件一组统一的合格测试（conformance），新实现全部通过才能登记（[B2-0014](0014-testsets-benchmark-calibration.md) §1.1）。
 - **新增一个实现** = 写一个实现文件 + 登记一行 + 通过该类合格测试；不改骨架、不改别的组件。需要成为默认的，按 §3.4 走。

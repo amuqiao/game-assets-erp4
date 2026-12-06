@@ -3,22 +3,18 @@
 //   `given` 列出本次参数写了的项（报告区分「本次指定」与「默认」）。配置不进规格摘要。
 import type { z } from "@erp4/sdk";
 import {
-  DEFAULT_LAYOUT,
   DEFAULT_PATIENCE,
-  DEFAULT_SEARCH,
-  DIFFICULTY_MODELS,
   type HardenLimits,
   type Interval,
-  LAYOUTS,
   OP_MIX,
   type OperationKey,
   type ResolvedMechanisms,
   type ResolvedSpec,
-  SEARCH_STRATEGIES,
   SKELETON_LIMITS,
   SKELETON_VERSION,
 } from "../../shared/index.ts";
 import type { MakeConfigParams } from "../job-schemas.ts";
+import { DEFAULT_LAYOUT, DEFAULT_SEARCH, DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "../registries.ts";
 import { DEFAULT_UNREACHABLE, UNREACHABLE_POLICIES } from "./unreachable.ts";
 
 export interface ComponentChoice {
@@ -128,11 +124,10 @@ export function resolveMakeConfig(spec: ResolvedSpec, params: ConfigParams | und
 
 /** 子 Job 参数里的生效配置 → 加难上限（骨架内部超参数取常量）。 */
 export function hardenLimitsOf(
-  config: { readonly search: ComponentChoice; readonly stop: { evaluations: number; patience: number } },
+  config: { readonly stop: { evaluations: number; patience: number } },
   games: { readonly quick: number; readonly extra: number; readonly sequential: boolean },
 ): HardenLimits {
   return {
-    strategy: config.search.name,
     evaluations: config.stop.evaluations,
     patience: config.stop.patience,
     games: games.quick,

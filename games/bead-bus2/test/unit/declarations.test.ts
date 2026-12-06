@@ -15,16 +15,15 @@ import {
   levelsMake,
 } from "../../module.ts";
 import { LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
+import { DIFFICULTY_MODELS, LAYOUTS } from "../../src/server/registries.ts";
 import {
   CYCLE_ROWS,
-  DIFFICULTY_MODELS,
   high32,
   INITIAL_ROWS,
-  LAYOUTS,
   SPEC_PRESETS,
   specPreset,
   splitMix64,
-  TIERS,
+  tierLadder,
   tierThresholds,
   WIN_RATE_PRECISION,
 } from "../../src/shared/index.ts";
@@ -500,7 +499,7 @@ describe("random streams", () => {
 
 describe("tiers, grades and curve (B2-0011)", () => {
   test("the default ladder: teach, challenge, casual, intro, by attribute conditions (§1)", () => {
-    expect(TIERS.map((t) => [t.id, t.title])).toEqual([
+    expect(tierLadder(DIFFICULTY_MODELS.entries).map((t) => [t.id, t.title])).toEqual([
       ["teach", "教学"],
       ["challenge", "挑战"],
       ["casual", "休闲"],

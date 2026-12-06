@@ -1,16 +1,8 @@
 // Job 参数与结果的 zod 合同（B2-0004、B2-0005、B2-0010）。根 Job 的参数给人填（都有中文标题）。关卡数据的结构与
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
-import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import {
-  type Component,
-  DOCKS,
-  LAYOUTS,
-  LEVEL_LIMITS,
-  type Registry,
-  SEARCH_STRATEGIES,
-  SEAT_MAX,
-} from "../shared/index.ts";
+import { type AnyRegistry, choice, evidenceRef, itemRef, z } from "@erp4/sdk";
+import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
 import { CHAIN_PICKS, DEFAULT_CHAIN_PICK, DEFAULT_FINAL_PICK, FINAL_PICKS } from "./art/picks.ts";
 import {
   DEFAULT_PROCESS_PLANS,
@@ -23,6 +15,7 @@ import {
 import { PROMPT_STRATEGIES, promptStrategiesProblem } from "./art/prompt/strategy.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
 import { UNREACHABLE_POLICIES } from "./make/unreachable.ts";
+import { LAYOUTS, SEARCH_STRATEGIES } from "./registries.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 import { VOCAB } from "./vocab-data.ts";
 
@@ -117,7 +110,7 @@ export const ART_CANDIDATES = { min: 1, max: 4, default: 1 } as const;
 /** 加工（B2-0005 §4.3，R64、R65）：跑哪些方案（链路的固定段）、有随机性的方案各出几个变体、回环至多几步。 */
 export const ProcessParams = z.strictObject({
   plans: z
-    .array(choice(Object.fromEntries(PROCESS_PLANS.entries.map((p) => [p.key, p.title]))))
+    .array(PROCESS_PLANS.choice())
     .min(1)
     .default([...DEFAULT_PROCESS_PLANS])
     .refine((plans) => new Set(plans).size === plans.length, "方案不能重复")
@@ -161,10 +154,10 @@ export const ProcessParams = z.strictObject({
       title: "每步保留数",
       description: `回环每步保留几个状态往下走，链路最后交出同样个数的候选（${LOOP_KEEP.min}–${LOOP_KEEP.max}，默认 ${LOOP_KEEP.default}）`,
     }),
-  chain_pick: choice(Object.fromEntries(CHAIN_PICKS.entries.map((p) => [p.key, p.title])))
+  chain_pick: CHAIN_PICKS.choice()
     .default(DEFAULT_CHAIN_PICK)
     .meta({ title: "链路内挑选", description: "回环每步按它留状态，链路交出的候选也按它排名" }),
-  final_pick: choice(Object.fromEntries(FINAL_PICKS.entries.map((p) => [p.key, p.title])))
+  final_pick: FINAL_PICKS.choice()
     .default(DEFAULT_FINAL_PICK)
     .meta({ title: "最终挑选", description: "全部原图的全部链路交出的候选里按它挑一个做成画作" }),
 });
@@ -228,16 +221,12 @@ export const ArtGenerateParams = z
       description:
         "买几张原图（1–4，默认 1）：第 i 张用第 i 个提示词策略；每张按加工方案出若干候选，全部候选一起按画面规格挑；都不准入即失败",
     }),
-    prompt_strategies: z
-      .array(choice(Object.fromEntries(PROMPT_STRATEGIES.entries.map((s) => [s.key, s.title]))))
-      .min(1)
-      .optional()
-      .meta({
-        title: "提示词策略",
-        description:
-          "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满依次取分块背景 + 两级明暗、分块背景、两级明暗，留空依次取两级明暗、粗线平涂",
-        "x-parameter-role": "TUNING",
-      }),
+    prompt_strategies: z.array(PROMPT_STRATEGIES.choice()).min(1).optional().meta({
+      title: "提示词策略",
+      description:
+        "每张原图的画法，第 i 张用第 i 个，不得重复、不得少于生图张数；分块背景只用于铺满。不填：铺满依次取分块背景 + 两级明暗、分块背景、两级明暗，留空依次取两级明暗、粗线平涂",
+      "x-parameter-role": "TUNING",
+    }),
     process: processParam,
     readability: z.boolean().default(true).meta({
       title: "评审可读性",
@@ -287,14 +276,11 @@ export const ArtSelectParams = z
       .min(1)
       .max(ART_CANDIDATES.max)
       .meta({ title: "候选图证据", description: `已买的 1–${ART_CANDIDATES.max} 张候选图` }),
-    prompt_strategies: z
-      .array(choice(Object.fromEntries(PROMPT_STRATEGIES.entries.map((s) => [s.key, s.title]))))
-      .optional()
-      .meta({
-        title: "提示词策略",
-        description:
-          "复用已买原图时照抄当初每张原图的提示词策略（第 i 个对应第 i 张证据，个数与证据相同），画作属性与报告照样按策略归因、供提示词调优汇总；版本按当前登记的记。不填即不归因",
-      }),
+    prompt_strategies: z.array(PROMPT_STRATEGIES.choice()).optional().meta({
+      title: "提示词策略",
+      description:
+        "复用已买原图时照抄当初每张原图的提示词策略（第 i 个对应第 i 张证据，个数与证据相同），画作属性与报告照样按策略归因、供提示词调优汇总；版本按当前登记的记。不填即不归因",
+    }),
     size: sizeParam,
     transparent: transparentParam,
     seed: Seed32.optional().meta({
@@ -341,10 +327,10 @@ const countParam = z
   .default(LEVEL_COUNT.default)
   .meta({ title: "产出数", description: "产出几件关卡（1–3，不超过候选数）" });
 /** 组件槽（B2-0010 §4）：写出即 `name` 必填，可选名与中文名来自登记表；首版各组件无参数。 */
-const slot = (components: Registry<Component>, title: string, description: string) =>
+const slot = (registry: AnyRegistry, title: string, description: string) =>
   z
     .strictObject({
-      name: choice(Object.fromEntries(components.entries.map((c) => [c.key, c.title]))).meta({ title }),
+      name: registry.choice().meta({ title }),
     })
     .meta({ title, description });
 

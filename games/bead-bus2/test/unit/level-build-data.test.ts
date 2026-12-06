@@ -4,9 +4,15 @@ import { describe, expect, test } from "vitest";
 import { LevelBuildResult } from "../../src/server/job-schemas.ts";
 import { buildResultOf } from "../../src/server/make/children.ts";
 import {
+  DEFAULT_LAYOUT,
+  DEFAULT_SEARCH,
+  DIFFICULTY_MODELS,
+  LAYOUTS,
+  SEARCH_STRATEGIES,
+} from "../../src/server/registries.ts";
+import {
   Board,
   beadCounts,
-  DEFAULT_LAYOUT,
   deriveFleet,
   drawTarget,
   type HardenBuilt,
@@ -27,7 +33,7 @@ import { presetGrid } from "./support/presets.ts";
 function run(evaluations: number) {
   const o = overlaySpec(specPreset("hard"), "heavy");
   if (!o.ok) throw new Error("overlay failed");
-  const spec = resolveSpec(o.spec, "s24x28");
+  const spec = resolveSpec(o.spec, "s24x28", DIFFICULTY_MODELS);
   const grid = presetGrid("s24x28");
   const r = harden({
     grid,
@@ -35,7 +41,8 @@ function run(evaluations: number) {
     spec,
     model: l2,
     target: drawTarget(spec.difficulty, 5n),
-    layout: DEFAULT_LAYOUT,
+    layout: LAYOUTS.get(DEFAULT_LAYOUT),
+    search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
     candidate: STREAMS.candidate(5n, 0),
     limits: { evaluations },
   });
@@ -103,7 +110,7 @@ describe("level_build result data", () => {
   });
 
   test("a spec without mechanisms has no mechanism details", () => {
-    const spec = resolveSpec(specPreset("regular"), "s17x18");
+    const spec = resolveSpec(specPreset("regular"), "s17x18", DIFFICULTY_MODELS);
     const g = presetGrid("s17x18");
     const plain = harden({
       grid: g,
@@ -111,7 +118,8 @@ describe("level_build result data", () => {
       spec,
       model: l2,
       target: drawTarget(spec.difficulty, 5n),
-      layout: DEFAULT_LAYOUT,
+      layout: LAYOUTS.get(DEFAULT_LAYOUT),
+      search: SEARCH_STRATEGIES.get(DEFAULT_SEARCH),
       candidate: STREAMS.candidate(5n, 0),
       limits: { evaluations: 4 },
     });

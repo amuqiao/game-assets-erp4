@@ -12,6 +12,8 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
+import { CHAIN_PICKS, FINAL_PICKS } from "./src/server/art/picks.ts";
+import { PROCESS_STRATEGIES } from "./src/server/art/process/index.ts";
 import {
   ART_SIZES,
   ART_TITLE_MAX,
@@ -47,12 +49,12 @@ import {
   validateLevelContent,
   WORD_MAX,
 } from "./src/server/index.ts";
+import { UNREACHABLE_POLICIES } from "./src/server/make/unreachable.ts";
+import { DIFFICULTY_MODELS, LAYOUTS, SEARCH_STRATEGIES } from "./src/server/registries.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
-  DIFFICULTY_MODELS,
   DOCKS,
   high32,
-  LAYOUTS,
   LEVEL_LIMITS,
   MECHANISM_KINDS,
   PALETTE,
@@ -477,7 +479,7 @@ const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
 /** 只记录的读数（R4、R38：不进规格、不定档）。 */
 const RECORD_ONLY = "只记录（不进规格、不定档）";
-const LAYOUT_VALUES = LAYOUTS.entries.map((layout) => ({ value: layout.key, title: layout.title }));
+const LAYOUT_VALUES = LAYOUTS.enumValues();
 const SIZE_VALUES = [
   ...SIZE_PRESETS.map((p) => ({ value: p.key, title: `${p.width}×${p.height}` })),
   { value: "custom", title: "其他尺寸" },
@@ -589,7 +591,7 @@ export const level = defineProduct({
       name: "difficulty_model",
       title: "难度模型",
       type: "ENUM",
-      enum_values: DIFFICULTY_MODELS.entries.map((model) => ({ value: model.key, title: model.title })),
+      enum_values: DIFFICULTY_MODELS.enumValues(),
       required: true,
       source: "GIVEN",
       description: "量 win_rate 的尺子；模型名就是尺子身份",
@@ -863,4 +865,17 @@ export const beadBus2Game = defineGame({
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
+  // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
+  registries: [
+    PROMPT_STRATEGIES,
+    PICTURE_MODELS,
+    PROCESS_STRATEGIES,
+    PROCESS_PLANS,
+    CHAIN_PICKS,
+    FINAL_PICKS,
+    DIFFICULTY_MODELS,
+    LAYOUTS,
+    SEARCH_STRATEGIES,
+    UNREACHABLE_POLICIES,
+  ],
 });
