@@ -8,6 +8,8 @@ import { artLlmGrid, artLlmShapes, LLM_GRID, LLM_SHAPES } from "./llm/index.ts";
 import { artNoiseDither, NOISE_DITHER } from "./noise-dither/index.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
 import { artOpenaiSprite, OPENAI_SPRITE } from "./pixel-openai/sprite.ts";
+import { artPatternMotif, PATTERN_MOTIF } from "./pixel-sprite/pattern-motif.ts";
+import { artSdfSprite, SDF_SPRITE } from "./pixel-sprite/sdf-sprite.ts";
 import { artPixelize, PIXELIZE } from "./pixelize/index.ts";
 import { artTileQuilt, TILE_QUILT } from "./tile-quilt/index.ts";
 import { artWfc, WFC } from "./wfc/index.ts";
@@ -26,6 +28,8 @@ const CHAINS = [
   { info: OPENAI_SPRITE, job: artOpenaiSprite, example: { candidates: 1, count: 1, seed: 7 } },
   { info: WFC, job: artWfc, example: { candidates: 1, count: 1, seed: 7 } },
   { info: CELLULAR, job: artCellular, example: { candidates: 1, count: 1, seed: 7 } },
+  { info: SDF_SPRITE, job: artSdfSprite, example: { candidates: 1, count: 1, seed: 7 } },
+  { info: PATTERN_MOTIF, job: artPatternMotif, example: { candidates: 1, count: 1, seed: 7 } },
 ] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
