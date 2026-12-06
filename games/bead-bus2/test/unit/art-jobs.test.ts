@@ -83,6 +83,10 @@ const PICTURE_NAMES = [
   "lock_depth",
   "color_entropy",
   "outline_coverage",
+  "colorfulness",
+  // 与竞品参考分布的距离（B2-0006 §9.1）：只记录。
+  "pattern_kl",
+  "area_w1",
 ] as const;
 /** 画面读数（原件测得，`validate_content` 核对）。 */
 const READING_NAMES = PICTURE_NAMES.slice(4);
@@ -218,7 +222,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     // ⑧ 画面指标（B2-0006 §8，阶段 2）：按损失参与挑选；属性与报告同一判定；图把六项画在各自区间的相对位置上。
     const picture = sectionOf(report, "⑧ 画面指标");
     expect(picture.summary).toMatch(
-      new RegExp(`^选中候选${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d / \\d 项在内`),
+      new RegExp(`^选中候选${item?.attributes.picture_hit ? "命中" : "未命中"}画面规格「标准」：\\d+ / \\d+ 项在内`),
     );
     expect(picture.summary).toContain(`损失 ${item?.attributes.picture_loss}；不拦截，按损失参与挑选`);
     expect(picture.blocks[0]).toMatchObject({

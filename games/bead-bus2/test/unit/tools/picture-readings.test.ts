@@ -2,6 +2,8 @@
 // 拔掉这个工具时连同本文件一起删。
 import { invokeTool } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
+import { referenceDistances } from "../../../src/server/art/evaluate.ts";
+import { textureOf } from "../../../src/server/art/texture.ts";
 import { pictureReadingsTool } from "../../../src/server/tools/picture-readings.ts";
 import { pictureReadings } from "../../../src/shared/features/picture.ts";
 import { structureReadings } from "../../../src/shared/features/structure.ts";
@@ -19,6 +21,8 @@ describe("picture_readings", () => {
   test("gives the same readings as the algorithm the art pipeline calls", () => {
     const r = pictureReadings({ width: 12, height: 10, rows }, 15);
     const s = structureReadings({ width: 12, height: 10, rows });
+    const t = textureOf({ width: 12, height: 10, rows });
+    const d = referenceDistances({ width: 12, height: 10, rows });
     expect(invokeTool(pictureReadingsTool, { rows, seat_cap: 15 })).toEqual({
       kind: "OK",
       output: {
@@ -37,6 +41,11 @@ describe("picture_readings", () => {
         lock_depth: s.lockDepth,
         color_entropy: s.colorEntropy,
         outline_coverage: s.outlineCoverage,
+        colorfulness: s.colorfulness,
+        mean_region: t.meanRegion,
+        edge_density: t.edgeDensity,
+        pattern_kl: d.patternKl,
+        area_w1: d.areaW1,
       },
     });
   });

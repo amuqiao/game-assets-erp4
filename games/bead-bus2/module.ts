@@ -13,6 +13,7 @@ import {
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
 import {
+  ART_CELLS_MAX,
   ART_SIZES,
   ART_TITLE_MAX,
   ArtGenerateParams,
@@ -193,7 +194,6 @@ const word = (name: string, title: string, description: string) =>
   }) as const;
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
-const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
 
 /** 画作（B2-0005）：调色板像素画，一像素一珠，透明为空格；按预设尺寸规整，只存一份原件（出关时再合并到 N）。 */
 export const artwork = defineProduct({
@@ -432,7 +432,7 @@ export const artwork = defineProduct({
       constraints: { min: 1, max: ART_CELLS_MAX },
       required: true,
       source: "MEASURED",
-      description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂",
+      description: "珠子数 ÷ 同色连通块数；越小越碎，越大越是大片平涂（进画面损失，38 宽按竞品定区间）",
     },
     // 画面规格（B2-0006 §8，R62、R65）：进损失的读数按画面模型的区间判命中，挑选按画面损失排；可选色只记录。
     {
@@ -452,7 +452,7 @@ export const artwork = defineProduct({
     boolean("picture_hit", "画面命中", {
       key: true,
       description:
-        "画面模型进损失的各项（p3：五段分支因子、大区域占比、遮挡占比、孤立像素率、保真分）都在画面区间内；挑选按画面损失排",
+        "画面模型进损失的各项（p3：五段分支因子、大区域占比、平均区域面积、遮挡占比、孤立像素率、保真分）都在画面区间内；挑选按画面损失排",
     }),
     decimal("picture_loss", "画面损失", 0, undefined, {
       description: "各项越出画面区间的量 ÷ 该项尺度之和；0 即命中",
@@ -505,6 +505,17 @@ export const artwork = defineProduct({
     decimal("outline_coverage", "描边覆盖率", 0, 1, {
       unit: "%",
       description: "区域边界（四邻异色的珠对）里含边界上最常见那一色的比例；整圈描边的画接近 1（只记录）",
+    }),
+    decimal("colorfulness", "色彩度", 0, undefined, {
+      description:
+        "Hasler–Süsstrunk 色彩度：珠子颜色在红绿、黄蓝两轴上的离散度加 0.3 倍均值；越高越艳、对比越大（只记录）",
+    }),
+    decimal("pattern_kl", "局部模式 KL 散度", 0, undefined, {
+      description: "2×2 局部同色关系模式的分布与竞品合并分布的 KL 散度；越小局部纹理越像竞品（只记录）",
+    }),
+    decimal("area_w1", "区域面积分布距离", 0, undefined, {
+      description:
+        "珠数加权的区域面积（对数分桶）分布与竞品合并分布的 Wasserstein 距离；越小区域大小越像竞品（只记录）",
     }),
     integer("lock_depth", "锁钥嵌套深度", 0, PALETTE_SIZE, {
       description: "一颗珠子被几种颜色各自单独围住，取最大；要出去得先打开几道不同颜色的墙（只记录）",

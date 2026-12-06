@@ -7,6 +7,8 @@ import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
 import type { ArtSize, Composition } from "../sizes.ts";
+import { ART_CELLS_MAX } from "../sizes.ts";
+import { textureOf } from "../texture.ts";
 
 /** 可以进损失的读数（全集）；哪些进由模型的 `keys` 定。 */
 export const PICTURE_KEYS = [
@@ -24,6 +26,7 @@ export const PICTURE_KEYS = [
   "big_share",
   "locked",
   "leak",
+  "mean_region",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 /** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
@@ -37,7 +40,7 @@ if (CHOICE_KEYS.length !== CHOICE_BANDS) throw new Error("CHOICE_KEYS must match
 export type ChoiceKey = (typeof CHOICE_KEYS)[number];
 export const isChoiceKey = (key: PictureKey): key is ChoiceKey => (CHOICE_KEYS as readonly string[]).includes(key);
 
-/** 每项的值域（合格测试用）：每行颜色数是颜色数，其余都是比例。 */
+/** 每项的值域（合格测试用）：每行颜色数与分段可选色是颜色数，平均区域面积是珠数，其余都是比例。 */
 export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   narrow: [0, 1],
   occluded_share: [0, 1],
@@ -53,6 +56,7 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   big_share: [0, 1],
   locked: [0, 1],
   leak: [0, 1],
+  mean_region: [0, ART_CELLS_MAX],
 };
 
 export interface PictureProfile {
@@ -86,12 +90,18 @@ const choiceFloors = (factor: number): PictureIntervals =>
   Object.fromEntries(
     CHOICE_KEYS.map((k, b) => [k, [Math.round((P3_CHOICE_FLOOR[b] as number) * factor * 10) / 10, PALETTE_SIZE]]),
   );
+/**
+ * 38 宽两档按竞品 38×52 原图 19 张的分布（B2-0006 §9.1，P10–P90，竞品只作参考、是可调的目标）：平均区域面积
+ * 6–11 珠；孤立像素率加下沿 0.03（竞品有 3–7% 的单珠点缀，我方插画与程序生图中位约 1.5%，太干净）。小尺寸没有
+ * 竞品样本，平均区域面积不限、孤立像素率只有上沿。
+ */
+const RIVAL_38: PictureIntervals = { mean_region: [6, 11], noise: [0.03, 0.1] };
 const P3_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s17x18: { ...NOISE_BY_SIZE.s17x18, ...choiceFloors(0.67) },
   s24x28: { ...NOISE_BY_SIZE.s24x28, ...choiceFloors(0.84) },
   s30x32: { ...NOISE_BY_SIZE.s30x32, ...choiceFloors(0.89) },
-  s38x42: { ...NOISE_BY_SIZE.s38x42, ...choiceFloors(1) },
-  s38x52: { ...NOISE_BY_SIZE.s38x52, ...choiceFloors(1) },
+  s38x42: { ...RIVAL_38, ...choiceFloors(1) },
+  s38x52: { ...RIVAL_38, ...choiceFloors(1) },
 };
 const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k) => [k, [0, PALETTE_SIZE]]));
 
@@ -101,22 +111,36 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 竞品只作参考），是可调的目标；尺度取能让一段差 0.5 色就明显进损失的量。窄口率、最大块、每行颜色数只记录。
  * 版本 2：加只记录的画面锁读数 `locked`、`leak`（§8.10，R67），区间与损失不变。
  * 版本 3：锁读数改为开局区口径（深锁），区间与损失不变。
+ * 版本 4：平均区域面积进损失；38 宽两档的平均区域面积与孤立像素率（加下沿）按竞品基准定区间（§9.1）。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 3,
+  version: 4,
   title: "画面 p3",
-  keys: [...CHOICE_KEYS, "big_share", "occluded_share", "noise", "fidelity"],
+  keys: [...CHOICE_KEYS, "big_share", "mean_region", "occluded_share", "noise", "fidelity"],
   profiles: Object.freeze<Record<string, PictureProfile>>({
     rich: {
       title: "丰富",
-      base: { big_share: [0, 0.35], occluded_share: [0.8, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
+      base: {
+        big_share: [0, 0.35],
+        mean_region: [0, ART_CELLS_MAX],
+        occluded_share: [0.8, 1],
+        noise: [0, 0.1],
+        fidelity: [0.8, 1],
+      },
       by_size: P3_RICH_BY_SIZE,
     },
     light: {
       title: "轻",
       // 入门画只管「不碎、切得准」：可选色、大块与遮挡都不限。
-      base: { ...NO_CHOICE_FLOOR, big_share: [0, 1], occluded_share: [0, 1], noise: [0, 0.1], fidelity: [0.8, 1] },
+      base: {
+        ...NO_CHOICE_FLOOR,
+        big_share: [0, 1],
+        mean_region: [0, ART_CELLS_MAX],
+        occluded_share: [0, 1],
+        noise: [0, 0.1],
+        fidelity: [0.8, 1],
+      },
       by_size: NOISE_BY_SIZE,
     },
   }),
@@ -127,6 +151,7 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     choice_4: 0.5,
     choice_5: 0.5,
     big_share: 0.1,
+    mean_region: 2.5,
     occluded_share: 0.036,
     noise: 0.019,
     fidelity: 0.05,
@@ -247,6 +272,7 @@ export function assessPicture(
     big_share: r.bigShare,
     locked: r.locked,
     leak: r.leak,
+    mean_region: textureOf(grid).meanRegion,
   };
   return judgePicture(values, r.choice, size, spec);
 }

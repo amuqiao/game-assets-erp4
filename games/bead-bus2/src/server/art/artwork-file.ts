@@ -6,6 +6,7 @@ import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
 import { artworkFeatures, OCCLUSION_SCALE, pictureReadings, structureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
+import { referenceDistances } from "./evaluate.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture } from "./picture/index.ts";
 import type { Picture } from "./prompt/picture.ts";
@@ -138,6 +139,7 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
   const texture = textureOf(grid);
   const picture = pictureReadings(grid, size.smax);
   const structure = structureReadings(grid);
+  const reference = referenceDistances(grid);
   return {
     beads: stats.beads,
     colors: stats.colors,
@@ -166,6 +168,9 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     lock_depth: structure.lockDepth,
     color_entropy: structure.colorEntropy,
     outline_coverage: structure.outlineCoverage,
+    colorfulness: structure.colorfulness,
+    pattern_kl: reference.patternKl,
+    area_w1: reference.areaW1,
   };
 }
 

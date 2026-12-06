@@ -167,17 +167,16 @@ describe("loss and hit", () => {
   });
 
   test("a flat picture misses the rich profile and its loss is the sum of the gaps", () => {
-    const size = artSizeByKey("s24x28");
+    const size = artSizeByKey("s38x52");
     const a = assessPicture(
-      fill(24, 28, () => "a"),
+      fill(38, 52, () => "a"),
       size,
       0.95,
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    // 单色：每步只有一色可选、没有被别色挡住的珠子、整张一块；除保真分与孤点率外，进损失的每项都越界。
-    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity" && k !== "noise"))
-      expect(a.gaps[k], k).toBeGreaterThan(0);
+    // 单色 38×52：每步只有一色可选、没有被别色挡住的珠子、整张一块、没有孤点；除保真分外，进损失的每项都越界。
+    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity")) expect(a.gaps[k], k).toBeGreaterThan(0);
     expect(a.recorded).toEqual({ choice: 1 });
     const sum = a.resolved.model.keys.reduce((s, k) => s + (a.gaps[k] as number), 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);

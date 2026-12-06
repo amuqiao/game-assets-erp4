@@ -7,7 +7,10 @@
 //   colorEntropy    颜色分布熵：各色珠数的香农熵 ÷ ln(颜色数)（Pielou 均匀度，0–1）；1 即各色一样多，只有一色时为 0。
 //   outlineCoverage 描边覆盖率：四邻异色的珠对（区域边界）里，含「出现在最多边界上的那一色」的比例；画了整圈描边的
 //                   画接近 1，没有描边时约为 2 ÷ 颜色数。空格不算边界。
+//   colorfulness    色彩度（Hasler & Süsstrunk 2003）：每颗珠子的 rg = R − G、yb = (R + G)/2 − B，
+//                   √(σ_rg² + σ_yb²) + 0.3 √(μ_rg² + μ_yb²)；越高越艳、颜色对比越大。
 // 纯函数、确定，只做格网上的整数泛洪。
+import { PALETTE } from "../palette.ts";
 import { Geometry } from "../rules/board.ts";
 import type { Grid } from "./grid.ts";
 import { frontColors, openRows, reach } from "./lock.ts";
@@ -24,6 +27,37 @@ export interface StructureReadings {
   readonly colorEntropy: number;
   /** 0–1，三位小数；没有区域边界时为 0。 */
   readonly outlineCoverage: number;
+  /** 一位小数。 */
+  readonly colorfulness: number;
+}
+
+/** 色彩度（Hasler & Süsstrunk 2003），按珠子的调色板 RGB。 */
+function colorfulness(geometry: Geometry): number {
+  const { beadCell, cellColor, colorKeys } = geometry;
+  const rgb = colorKeys.map((key) => {
+    const color = PALETTE.find((c) => c.key === key);
+    if (color === undefined) throw new RangeError(`unknown palette key ${key}`);
+    return color.rgb;
+  });
+  let sumRg = 0;
+  let sumYb = 0;
+  let sqRg = 0;
+  let sqYb = 0;
+  for (const cell of beadCell) {
+    const [r, g, b] = rgb[cellColor[cell] as number] as readonly [number, number, number];
+    const rg = r - g;
+    const yb = (r + g) / 2 - b;
+    sumRg += rg;
+    sumYb += yb;
+    sqRg += rg * rg;
+    sqYb += yb * yb;
+  }
+  const n = beadCell.length;
+  const meanRg = sumRg / n;
+  const meanYb = sumYb / n;
+  const sdRg = Math.sqrt(Math.max(0, sqRg / n - meanRg ** 2));
+  const sdYb = Math.sqrt(Math.max(0, sqYb / n - meanYb ** 2));
+  return Math.hypot(sdRg, sdYb) + 0.3 * Math.hypot(meanRg, meanYb);
 }
 
 /** 颜色分布熵（Pielou 均匀度）。 */
@@ -94,5 +128,6 @@ export function structureReadings(grid: Grid): StructureReadings {
     lockDepth,
     colorEntropy: round3(colorEntropy(counts, beads)),
     outlineCoverage: round3(outlineCoverage(geometry)),
+    colorfulness: Math.round(colorfulness(geometry) * 10) / 10,
   };
 }

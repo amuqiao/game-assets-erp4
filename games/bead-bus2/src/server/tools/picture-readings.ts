@@ -6,6 +6,8 @@ import { defineTool, z } from "@erp4/sdk";
 import { pictureReadings } from "../../shared/features/picture.ts";
 import { structureReadings } from "../../shared/features/structure.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
+import { referenceDistances } from "../art/evaluate.ts";
+import { textureOf } from "../art/texture.ts";
 
 const KEYS = PALETTE.map((c) => c.key).join("");
 /**
@@ -49,6 +51,7 @@ export const pictureReadingsTool = defineTool({
     "noise：四邻都不同色的孤珠占比；row_colors：每行颜色数（该行 ≥ 2 珠的颜色）的均值。",
     "locked：出口在底边，被一种颜色单独围住、够不到底边的珠子占比（底行占 ≥ 25% 的背景色、地面色不算锁）；leak：某色补上 1–2 格断口（3×3 闭运算）后新增锁住的珠子占比，取各色最大。",
     "region_cv：同色区域面积的变异系数；max_gate_share：单锁最大门控占比——一种颜色单独当锁时够不到底边的别色珠子占比，取各色最大（与 locked 同口径）；lock_depth：锁钥嵌套深度——一颗珠子被几种颜色各自单独门控，取最大（要先开几道不同颜色的锁）；color_entropy：颜色分布熵（Pielou 均匀度，0–1）；outline_coverage：描边覆盖率（区域边界里含最常见边界色的比例）。",
+    "colorfulness：色彩度（Hasler–Süsstrunk）；mean_region：平均区域面积（珠）；edge_density：边缘密度；pattern_kl、area_w1：与竞品 38×52 合并分布的局部模式 KL 散度与区域面积分布距离，越小越像竞品。",
     "seat_cap 是每辆车的座位数（画作尺寸的 smax，决定一步拆多少颗）。",
   ].join("\n"),
   input: z.strictObject({
@@ -71,11 +74,18 @@ export const pictureReadingsTool = defineTool({
     lock_depth: z.int(),
     color_entropy: z.number(),
     outline_coverage: z.number(),
+    colorfulness: z.number(),
+    mean_region: z.number(),
+    edge_density: z.number(),
+    pattern_kl: z.number(),
+    area_w1: z.number(),
   }),
   run: ({ rows, seat_cap }) => {
     const grid = { width: rows[0]?.length ?? 0, height: rows.length, rows };
     const r = pictureReadings(grid, seat_cap);
     const s = structureReadings(grid);
+    const t = textureOf(grid);
+    const d = referenceDistances(grid);
     return {
       choice: r.choice,
       band_choice: [...r.bandChoice],
@@ -92,6 +102,11 @@ export const pictureReadingsTool = defineTool({
       lock_depth: s.lockDepth,
       color_entropy: s.colorEntropy,
       outline_coverage: s.outlineCoverage,
+      colorfulness: s.colorfulness,
+      mean_region: t.meanRegion,
+      edge_density: t.edgeDensity,
+      pattern_kl: d.patternKl,
+      area_w1: d.areaW1,
     };
   },
   examples: [{ rows: ["..jjoo", "jjjooo", "uuqquu", "uquuqu"], seat_cap: 15 }],

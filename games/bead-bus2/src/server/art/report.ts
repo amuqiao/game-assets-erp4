@@ -656,6 +656,7 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   big_share: "大区域占比",
   locked: "门控占比",
   leak: "缺口敏感度",
+  mean_region: "平均区域面积",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -673,11 +674,12 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   big_share: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多",
   locked: "被一种颜色单独围住、够不到底边的珠子占比（底行占四分之一以上的背景色、地面色不算锁）；越高画面里的锁越多",
   leak: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比（取各色最大）；越高越是轮廓画了却没封口",
+  mean_region: "珠子数 ÷ 同色连通块数；越小区域越碎、越多",
 };
 /** 每行颜色数与分段可选色是颜色数，其余是比例。 */
 const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);
 const pictureValue = (key: PictureKey, v: number | null) =>
-  v === null ? "缺项" : isCount(key) ? `${round2(v)} 色` : percent(v);
+  v === null ? "缺项" : key === "mean_region" ? `${round2(v)} 珠` : isCount(key) ? `${round2(v)} 色` : percent(v);
 const intervalText = (key: PictureKey, [lo, hi]: readonly [number, number]) =>
   isCount(key) && hi >= PALETTE_SIZE ? `≥ ${round2(lo)} 色` : `${pictureValue(key, lo)}–${pictureValue(key, hi)}`;
 /** 进损失的项（按模型，缺项除外）、各项区间、越界量与尺度（模型登记时合格测试保证都在）。 */

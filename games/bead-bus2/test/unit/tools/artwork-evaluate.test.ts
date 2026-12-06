@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { evaluate } from "../../../src/server/art/evaluate.ts";
 import { pictureModelRef } from "../../../src/server/art/picture/index.ts";
 import { artSizeByKey } from "../../../src/server/art/sizes.ts";
+import { textureOf } from "../../../src/server/art/texture.ts";
 import { artworkEvaluateTool } from "../../../src/server/tools/artwork-evaluate.ts";
 
 /** 38×52 铺满：上下两半各三条竖带，6 色。 */
@@ -25,6 +26,10 @@ describe("artwork_evaluate", () => {
           loss: e.picture.loss,
           hit: e.picture.hit,
           values: { ...e.picture.values, fidelity: null },
+          intervals: Object.fromEntries(
+            e.picture.resolved.model.keys.map((k) => [k, [...(e.picture.resolved.intervals[k] ?? [])]]),
+          ),
+          gaps: { ...e.picture.gaps },
         },
         structure: {
           region_cv: e.structure.regionCv,
@@ -32,7 +37,10 @@ describe("artwork_evaluate", () => {
           lock_depth: e.structure.lockDepth,
           color_entropy: e.structure.colorEntropy,
           outline_coverage: e.structure.outlineCoverage,
+          colorfulness: e.structure.colorfulness,
+          edge_density: textureOf({ width: 38, height: 52, rows }).edgeDensity,
         },
+        reference: { pattern_kl: e.reference.patternKl, area_w1: e.reference.areaW1 },
       },
     });
   });

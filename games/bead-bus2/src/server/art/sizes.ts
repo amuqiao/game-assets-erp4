@@ -45,6 +45,8 @@ const artSizeOf = (preset: SizePreset): ArtSize => ({
 
 /** 五个预设，从小到大。 */
 export const ART_SIZES: readonly ArtSize[] = SIZE_PRESETS.map(artSizeOf);
+/** 预设里最多的格数（平均区域面积等以珠计的量的上界）。 */
+export const ART_CELLS_MAX = Math.max(...ART_SIZES.map((size) => size.width * size.height));
 
 /** 预设键 → 预设；未知键是调用方的错误（参数已按枚举校验）。 */
 export function artSizeByKey(key: string): ArtSize {

@@ -16,6 +16,7 @@ export * from "./lock.ts";
 export * from "./occlusion.ts";
 export * from "./peel.ts";
 export * from "./picture.ts";
+export * from "./reference.ts";
 export * from "./structure.ts";
 
 export interface ColorFeature extends ColorLayers {
