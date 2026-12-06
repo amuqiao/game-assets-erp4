@@ -9,6 +9,8 @@ import { PALETTE_SIZE } from "../../shared/limits.ts";
 import { paletteColor } from "../../shared/palette.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
 import { PAIRING_KINDS } from "../vocab.ts";
+import { artworkPng } from "./artwork-file.ts";
+import type { Grid } from "./image.ts";
 import {
   assessPicture,
   CHOICE_KEYS,
@@ -397,7 +399,8 @@ const readabilityRow = (r: ReadabilityReading) => ({
 // ─── ⑦ 加工 ───
 
 /** 一个候选的格内颜色数。 */
-const gridColors = (c: ProcessedCandidate) => new Set(c.grid.rows.join("").replaceAll(".", "")).size;
+const gridColorsOf = (grid: Grid) => new Set(grid.rows.join("").replaceAll(".", "")).size;
+const gridColors = (c: ProcessedCandidate) => gridColorsOf(c.grid);
 
 /** 回环停下的原因（中文）。 */
 const STOP_TEXT: Readonly<Record<ProcessedCandidate["stop"], string>> = {
@@ -414,6 +417,63 @@ const chainSteps = (c: ProcessedCandidate) => {
   return [...parts, STOP_TEXT[c.stop]].join("；");
 };
 
+/** 一个网格作报告内嵌的小图（1 格 1 像素的 PNG，ADR-0023 §2 `INLINE`）。 */
+const inlineGrid = (grid: Grid) =>
+  ({ kind: "INLINE", media_type: "image/png", data: Buffer.from(artworkPng(grid)).toString("base64") }) as const;
+
+/** 图下说明的上限是 200 字（ADR-0023 §2）：超出时截断并以「…」标明，全文在 ⑦ 的明细表里。 */
+const clip = (text: string) => ([...text].length <= 200 ? text : `${[...text].slice(0, 199).join("")}…`);
+
+/** 一条链路最终候选的判定（中文）。 */
+const verdictOf = (c: ProcessedCandidate) =>
+  c.duplicate_of !== null
+    ? `同「${c.duplicate_of}」`
+    : c.problems.length > 0
+      ? `不准入：${c.problems.join("；")}`
+      : c.hit
+        ? "命中"
+        : "准入";
+
+/**
+ * 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路的最终候选（选中的高亮）。由评估结果
+ * 推出，固定记录点：增删策略只改登记表，这里不改。
+ */
+function chainImages(candidates: readonly CandidateReport[], chosen: Choice): ReportBlock[] {
+  return candidates.map((image, i) => {
+    const strategy =
+      image.strategy === null
+        ? "提示词策略不明（凭证据重选）"
+        : `提示词策略「${PROMPT_STRATEGIES.get(image.strategy.key).title}」`;
+    const merged = image.assessment.chosen;
+    return {
+      kind: "IMAGES",
+      title: `${image.name} · ${strategy}`,
+      images: [
+        {
+          label: "原图",
+          ...(merged === null ? { caption: clip(`没切出网格：${image.assessment.problems.join("；")}`) } : {}),
+          source: { kind: "EVIDENCE", evidence_id: image.evidence_id },
+        },
+        ...(merged === null
+          ? []
+          : [
+              {
+                label: "切格合并后",
+                caption: `${gridColorsOf(merged.grid)} 色，保真分 ${percent(merged.fidelity)}`,
+                source: inlineGrid(merged.grid),
+              },
+            ]),
+        ...image.assessment.processed.map((c, k) => ({
+          label: processedName(c),
+          caption: clip(`损失 ${c.loss} · ${verdictOf(c)} · ${STOP_TEXT[c.stop]}`),
+          ...(i === chosen.image && k === chosen.candidate ? { highlight: true } : {}),
+          source: inlineGrid(c.grid),
+        })),
+      ],
+    };
+  });
+}
+
 /** ⑦ 加工：全部链路（原图 × 方案 × 变体）的最终候选，一行一个：步骤、改动、颜色、画面读数、损失与准入；选中的标出。 */
 function processStep(candidates: readonly CandidateReport[], chosen: Choice, seed: number): ReportBlock {
   const rows = candidates.flatMap((image, i) =>
@@ -428,14 +488,7 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
       occluded: percent(c.values.occluded_share),
       noise: percent(c.values.noise),
       loss: c.loss,
-      verdict:
-        c.duplicate_of !== null
-          ? `同「${c.duplicate_of}」`
-          : c.problems.length > 0
-            ? `不准入：${c.problems.join("；")}`
-            : c.hit
-              ? "命中"
-              : "准入",
+      verdict: verdictOf(c),
     })),
   );
   const total = rows.length;
@@ -451,32 +504,35 @@ function processStep(candidates: readonly CandidateReport[], chosen: Choice, see
   );
   const summary = `${candidates.length} 张原图 × ${plans.length} 条方案 → ${total} 条链路（去重后 ${distinct} 个最终候选）；回环共 ${looped} 步；种子 ${seed}`;
   return step("⑦ 加工", summary, [
-    {
-      kind: "LIST",
-      title: "方案（链路开头的固定步骤，之后按画面读数回环）",
-      entries: plans.map((key) => {
-        const plan = PROCESS_PLANS.get(key);
-        return `${plan.title}（第 ${plan.version} 版）`;
-      }),
-    },
-    {
-      kind: "TABLE",
-      title: "链路的最终候选（★ 为选中）",
-      columns: [
-        { key: "name", label: "候选" },
-        { key: "steps", label: "加工" },
-        { key: "changed", label: "改动" },
-        { key: "colors", label: "颜色数" },
-        { key: "fidelity", label: "保真分" },
-        { key: "choices", label: "可选色（开局 → 残局五段）" },
-        { key: "big_share", label: "大块占比" },
-        { key: "occluded", label: "遮挡占比" },
-        { key: "noise", label: "孤点率" },
-        { key: "loss", label: "画面损失" },
-        { key: "verdict", label: "判定" },
-      ],
-      rows,
-    },
+    ...chainImages(candidates, chosen),
+    fold("方案与链路明细", [
+      {
+        kind: "LIST",
+        title: "方案（链路开头的固定步骤，之后按画面读数回环）",
+        entries: plans.map((key) => {
+          const plan = PROCESS_PLANS.get(key);
+          return `${plan.title}（第 ${plan.version} 版）`;
+        }),
+      },
+      {
+        kind: "TABLE",
+        title: "链路的最终候选（★ 为选中）",
+        columns: [
+          { key: "name", label: "候选" },
+          { key: "steps", label: "加工" },
+          { key: "changed", label: "改动" },
+          { key: "colors", label: "颜色数" },
+          { key: "fidelity", label: "保真分" },
+          { key: "choices", label: "可选色（开局 → 残局五段）" },
+          { key: "big_share", label: "大块占比" },
+          { key: "occluded", label: "遮挡占比" },
+          { key: "noise", label: "孤点率" },
+          { key: "loss", label: "画面损失" },
+          { key: "verdict", label: "判定" },
+        ],
+        rows,
+      },
+    ]),
   ]);
 }
 

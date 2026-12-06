@@ -3,7 +3,7 @@
 // 买不到与花费不明、都不准入时逐张写明、凭证据重选、原件校验（规范 PNG、尺寸、透明规则、属性与特征一致）与确定性。
 
 import { readFileSync } from "node:fs";
-import { REPORT_MEDIA_TYPE, type ReportDocument } from "@erp4/sdk";
+import { REPORT_MEDIA_TYPE, type ReportDocument, ReportDocumentSchema, reportEvidenceIds } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
@@ -405,9 +405,19 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       section.summary ?? "",
     );
     expect(match).not.toBeNull();
-    const table = section.blocks[1] as Extract<(typeof section.blocks)[number], { kind: "TABLE" }>;
-    expect(table.rows).toHaveLength(Number(match?.[2]));
-    expect(table.rows.filter((r) => String(r.name).startsWith("★ "))).toHaveLength(1);
+    // 链路记录（B2-0005 §4.5）：每张原图一组图——原图（证据）、切格合并后、每条链路的最终候选，选中的恰一张高亮。
+    const images = section.blocks.filter((b): b is Extract<Block, { kind: "IMAGES" }> => b.kind === "IMAGES");
+    expect(images).toHaveLength(1);
+    const tiles = images[0]?.images ?? [];
+    expect(tiles[0]?.source).toEqual({ kind: "EVIDENCE", evidence_id: "ev-1" });
+    expect(tiles.slice(1).every((t) => t.source.kind === "INLINE")).toBe(true);
+    expect(tiles).toHaveLength(2 + Number(match?.[2]));
+    expect(tiles.filter((t) => t.highlight === true)).toHaveLength(1);
+    expect(reportEvidenceIds(ReportDocumentSchema.parse(reportOf(item?.report?.bytes)))).toEqual(["ev-1"]);
+    const detail = section.blocks.find((b): b is Extract<Block, { kind: "SECTION" }> => b.kind === "SECTION");
+    const table = detail?.blocks.find((b): b is Extract<Block, { kind: "TABLE" }> => b.kind === "TABLE");
+    expect(table?.rows).toHaveLength(Number(match?.[2]));
+    expect(table?.rows.filter((r) => String(r.name).startsWith("★ "))).toHaveLength(1);
   });
 
   test("deterministic: the same evidence gives the same artwork and report bytes", async () => {

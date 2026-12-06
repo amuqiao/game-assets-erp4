@@ -255,6 +255,12 @@ describe("drawn picture → artwork", () => {
     expect(await query<{ n: number }>("SELECT count(*)::int AS n FROM images.calls")).toEqual(calls);
     const item = (await call("GET", `/items/${picked.result.items[0].item_id}`)).body;
     expect(item.attributes).toMatchObject({ title: "重选", size: "s17x18" });
+    // The report records every original as an image: both pieces of evidence are pinned by the item (ADR-0018 §4).
+    const pins = await query<{ evidence_id: string }>(
+      "SELECT evidence_id FROM images.evidence_pins WHERE item_id = $1 ORDER BY evidence_id",
+      [item.id],
+    );
+    expect(pins.map((p) => p.evidence_id)).toEqual(evidence.map((e) => e.id).sort());
     for (const name of ["prompt_version", "text_model", "image_model", "subject_en", "character"])
       expect(item.attributes).not.toHaveProperty(name);
   });
