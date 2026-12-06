@@ -12,6 +12,7 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
+import { PICK_CRAFTS } from "./src/server/art/pick-craft.ts";
 import {
   ART_SIZES,
   ART_TITLE_MAX,
@@ -885,5 +886,5 @@ export const beadBus2Game = defineGame({
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
-  registries: [PROMPT_CRAFTS, PROCESS_CRAFTS, DIFFICULTY_RULERS],
+  registries: [PROMPT_CRAFTS, PROCESS_CRAFTS, PICK_CRAFTS, DIFFICULTY_RULERS],
 });

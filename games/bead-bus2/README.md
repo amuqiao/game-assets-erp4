@@ -39,7 +39,9 @@
 
 | 工具 | 做什么 |
 | --- | --- |
-| `picture_readings` 画面读数 | 任意网格（行字符串，边长 ≤ 52）的画面读数：可选色、窄口率、遮挡、最大块、孤珠、每行颜色数（B2-0006 §8.1）；`seat_cap` 取尺寸的 smax |
+| `picture_readings` 画面读数 | 任意网格（行字符串，边长 ≤ 52）的画面读数：可选色、窄口率、遮挡、最大块、孤珠、每行颜色数、锁与漏（B2-0006 §8.1、§8.10），结构读数块大小悬殊、单墙挡住占比、嵌套层数（B2-0016 §3）；`seat_cap` 取尺寸的 smax |
+| `artwork_evaluate` 评估画作 | 所有出画链路共用的评估器：预设尺寸的网格 → 准入、画面模型的读数、损失与命中、结构读数；保真分可缺项（B2-0016 §3） |
+| `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0016 §4） |
 
 调用：`pnpm erp4 api callTool --param game_id=bead-bus2 --param tool_name=picture_readings --body '{"input":{"rows":[...],"seat_cap":45}}'`；agent 经 `erp4 mcp`，名为 `bead-bus2_picture_readings`。
 
