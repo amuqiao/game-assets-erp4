@@ -9,10 +9,12 @@
 //   bigShare       珠数超过 `BIG_BLOCK_CARS` 车（× Smax）的同色四连通块，珠子合计 ÷ 珠子数（大片色块不止看最大一块）；
 //   noise          四邻都不同色（空格与画外算不同）的珠子占比；
 //   rowColors      每行颜色数（该行 ≥ 2 珠的颜色）的均值；只记录。
+//   locked、leak   画面锁（`lock.ts`）：被单色围住、够不到底边的珠子占比与差一两格就封口的区域占比；只记录。
 // 模拟不建车队与车位，只是画面的读数；对局手感由难度模型量。随机数取 `stream(0n, "picture:choice:<g>")`。
 import { Geometry } from "../rules/board.ts";
 import { stream } from "../spec/streams.ts";
 import type { Grid } from "./grid.ts";
+import { pictureLocks } from "./lock.ts";
 import { selfPeel } from "./occlusion.ts";
 
 /** 画面层模拟的局数。 */
@@ -37,6 +39,9 @@ export interface PictureReadings {
   readonly noise: number;
   /** 两位小数。 */
   readonly rowColors: number;
+  /** 0–1，三位小数（B2-0006 §8.10）。 */
+  readonly locked: number;
+  readonly leak: number;
 }
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -81,6 +86,7 @@ export function pictureReadings(grid: Grid, seatCap: number, games = PICTURE_GAM
     bigShare: round(bigBlockBeads(geometry, BIG_BLOCK_CARS * seatCap) / beads, 3),
     noise: round(isolatedBeads(geometry) / beads, 3),
     rowColors: round(meanRowColors(geometry), 2),
+    ...pictureLocks(geometry),
   };
 }
 

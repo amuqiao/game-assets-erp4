@@ -28,6 +28,8 @@ describe("picture_readings", () => {
         big_share: r.bigShare,
         noise: r.noise,
         row_colors: r.rowColors,
+        locked: r.locked,
+        leak: r.leak,
       },
     });
   });

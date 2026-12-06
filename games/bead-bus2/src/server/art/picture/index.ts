@@ -22,6 +22,8 @@ export const PICTURE_KEYS = [
   "choice_4",
   "choice_5",
   "big_share",
+  "locked",
+  "leak",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 export type PictureValues = Readonly<Record<PictureKey, number>>;
@@ -48,6 +50,8 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   choice_4: [0, PALETTE_SIZE],
   choice_5: [0, PALETTE_SIZE],
   big_share: [0, 1],
+  locked: [0, 1],
+  leak: [0, 1],
 };
 
 export interface PictureProfile {
@@ -94,10 +98,11 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * `p3` 版本 1（B2-0006 §8.9，R65）：可选色按层取量——把画面层模拟按进度分 5 段，每段的可选色各有下沿（两头低、中间
  * 高）；大片色块改量「超过 2 车的块合计占比」。下沿与上沿参考竞品 38×52 原图 19 张的分布（约在 P25 与中位之间，
  * 竞品只作参考），是可调的目标；尺度取能让一段差 0.5 色就明显进损失的量。窄口率、最大块、每行颜色数只记录。
+ * 版本 2：加只记录的画面锁读数 `locked`、`leak`（§8.10，R67），区间与损失不变。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 1,
+  version: 2,
   title: "画面 p3",
   keys: [...CHOICE_KEYS, "big_share", "occluded_share", "noise", "fidelity"],
   profiles: Object.freeze<Record<string, PictureProfile>>({
@@ -237,6 +242,8 @@ export function assessPicture(
     row_colors: r.rowColors,
     ...choiceValues(r.bandChoice),
     big_share: r.bigShare,
+    locked: r.locked,
+    leak: r.leak,
   };
   return judgePicture(values, r.choice, size, spec);
 }

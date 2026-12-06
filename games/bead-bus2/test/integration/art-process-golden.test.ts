@@ -89,10 +89,11 @@ const CASES = [
 
 /** 期望摘要：版本键 → 用例 → 摘要。录自加工重构前的代码。 */
 const EXPECTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "p3@1 base@1 lines@1 split@1 shade@1": {
-    "subject-strawberry-17x18.png": "6074925b12abbf03",
-    "scene-snowman-24x28.png": "9eb5ca4bf321edfc",
-    "scene-island-38x52.png": "94d38a100fdff39f",
+  // p3@2 只多了两项只记录的读数（locked、leak）：去掉它们后摘要与 p3@1 的录值逐例一致（2026-12-06 核对）。
+  "p3@2 base@1 lines@1 split@1 shade@1": {
+    "subject-strawberry-17x18.png": "0400810d25336e38",
+    "scene-snowman-24x28.png": "44d83eb2bb91af41",
+    "scene-island-38x52.png": "4555d7ff2b99232c",
   },
 };
 

@@ -34,6 +34,8 @@ describe("picture readings", () => {
       bigShare: 1,
       noise: 0,
       rowColors: 1,
+      locked: 0,
+      leak: 0,
     });
   });
 

@@ -484,7 +484,7 @@ A smooth, clean illustration: no pixels, no grid, no dots, no beads, no halftone
 | 组 | 属性 |
 | --- | --- |
 | 身份 | `source_kind`（`generated` / `imported`）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`scene_en`、`brief`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`text_model`、`image_model`（§3.8）、`process_craft`、`process_craft_version`（选中候选的加工工艺与版本）、`process_steps`（回环追加了几步）、`process_changed`（加工改动的格子占比，§4.3） |
-| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density`（边界密度）、`mean_region`（平均色块）、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数 `choice`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`（[B2-0006](0006-artwork-features.md) §8.5，按损失参与挑选，不参与准入）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
+| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%）、`edge_density`（边界密度）、`mean_region`（平均色块）、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数 `choice`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`（[B2-0006](0006-artwork-features.md) §8.5、§8.10，按损失参与挑选，不参与准入）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
 - ◆ 为关键属性（`key`）：卡片标签行是尺寸、可读性两个彩色标签（可读性没测时不显示；画作没有档位阶梯，不显示档位），次行是「颜色数 · 保真分 · 画面命中」；件详情的关键属性条同这六项（平台 ADR-0034 §2）。用户 2026-12-04「按建议」。

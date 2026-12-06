@@ -654,6 +654,8 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   choice_4: "可选色·后段",
   choice_5: "可选色·残局",
   big_share: "大块占比",
+  locked: "锁住占比",
+  leak: "漏缝占比",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -669,6 +671,8 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
     ]),
   ) as Record<ChoiceKey, string>),
   big_share: "珠数超过 2 车的同色连通块合计占全部珠子；越高大片色块越多",
+  locked: "被一种颜色单独围住、够不到底边的珠子占比（底行占四分之一以上的背景色、地面色不算锁）；越高画面里的锁越多",
+  leak: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比（取各色最大）；越高越是轮廓画了却没封口",
 };
 /** 每行颜色数与分段可选色是颜色数，其余是比例。 */
 const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);

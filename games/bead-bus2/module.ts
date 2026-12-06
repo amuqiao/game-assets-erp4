@@ -431,6 +431,14 @@ export const artwork = defineProduct({
       description: "每行里至少 2 珠的颜色数，按行平均（只记录）",
     }),
     decimal("noise", "孤点率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比；越高越碎" }),
+    decimal("locked", "锁住占比", 0, 1, {
+      unit: "%",
+      description: "被一种颜色单独围住、够不到底边的珠子占比；底行占四分之一以上的背景色、地面色不算锁（只记录）",
+    }),
+    decimal("leak", "漏缝占比", 0, 1, {
+      unit: "%",
+      description: "某种颜色补上 1–2 格断口后会新增锁住的珠子占比，取各色最大；越高越是轮廓没封口（只记录）",
+    }),
     {
       name: "readable",
       title: "可读性",

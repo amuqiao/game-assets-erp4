@@ -75,6 +75,8 @@ const PICTURE_NAMES = [
   "top_region",
   "row_colors",
   "noise",
+  "locked",
+  "leak",
 ] as const;
 /** 画面读数（原件测得，`validate_content` 核对）。 */
 const READING_NAMES = PICTURE_NAMES.slice(4);

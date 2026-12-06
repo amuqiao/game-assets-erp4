@@ -12,6 +12,7 @@ export * from "./ceiling.ts";
 export * from "./color-core.ts";
 export * from "./dependency.ts";
 export * from "./grid.ts";
+export * from "./lock.ts";
 export * from "./occlusion.ts";
 export * from "./peel.ts";
 export * from "./picture.ts";

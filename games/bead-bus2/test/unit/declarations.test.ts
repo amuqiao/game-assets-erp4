@@ -129,6 +129,8 @@ describe("products", () => {
       "top_region",
       "row_colors",
       "noise",
+      "locked",
+      "leak",
       "readable",
       "beads",
       "accent_colors",

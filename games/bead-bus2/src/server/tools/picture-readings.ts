@@ -46,6 +46,7 @@ export const pictureReadingsTool = defineTool({
     "narrow：同一模拟里可到达颜色数 ≤ 2 的步数占比（0–1）。",
     "occluded_share：自剥够不到的珠子占比；top_region：最大同色四连通块占全部珠子的比例；big_share：珠数超过 2 车（2 × seat_cap）的同色四连通块合计占比。",
     "noise：四邻都不同色的孤珠占比；row_colors：每行颜色数（该行 ≥ 2 珠的颜色）的均值。",
+    "locked：出口在底边，被一种颜色单独围住、够不到底边的珠子占比（底行占 ≥ 25% 的背景色、地面色不算锁）；leak：某色补上 1–2 格断口（3×3 闭运算）后新增锁住的珠子占比，取各色最大。",
     "seat_cap 是每辆车的座位数（画作尺寸的 smax，决定一步拆多少颗）。",
   ].join("\n"),
   input: z.strictObject({
@@ -61,6 +62,8 @@ export const pictureReadingsTool = defineTool({
     big_share: z.number(),
     noise: z.number(),
     row_colors: z.number(),
+    locked: z.number(),
+    leak: z.number(),
   }),
   run: ({ rows, seat_cap }) => {
     const r = pictureReadings({ width: rows[0]?.length ?? 0, height: rows.length, rows }, seat_cap);
@@ -73,6 +76,8 @@ export const pictureReadingsTool = defineTool({
       big_share: r.bigShare,
       noise: r.noise,
       row_colors: r.rowColors,
+      locked: r.locked,
+      leak: r.leak,
     };
   },
   examples: [{ rows: ["..jjoo", "jjjooo", "uuqquu", "uquuqu"], seat_cap: 15 }],
