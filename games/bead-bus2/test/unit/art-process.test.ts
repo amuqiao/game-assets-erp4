@@ -11,8 +11,10 @@ import {
   groundBand,
   isBackground,
   keyDistance,
+  LINE,
   labelRegions,
   lightness,
+  lineArt,
   loopFocus,
   makeJudge,
   PROCESS_CRAFTS,
@@ -24,7 +26,9 @@ import {
   stripePattern,
   variantSeed,
 } from "../../src/server/index.ts";
+import { openRows, pictureLocks } from "../../src/shared/index.ts";
 import { SplitMix64 } from "../../src/shared/random.ts";
+import { Geometry } from "../../src/shared/rules/board.ts";
 
 const grid = (rows: string[]): Grid => ({ width: rows[0]?.length ?? 0, height: rows.length, rows });
 const S24 = artSizeByKey("s24x28");
@@ -330,6 +334,65 @@ describe("background patterns (R65): frame, stripes and patches only on the back
     expect(scatterPatches.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
     expect(stripePattern.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
     expect(frameBorder.apply({ grid: g, size: S24 }, { rng: rng() }).changed).toBe(0);
+  });
+});
+
+/** 天空 t 里一个主体：上半 o、下半 j（不同色系），黑色 a 画眼睛和嘴；底部几行是天空。 */
+const creature = (top = "o", bottom = "j"): Grid =>
+  grid(
+    Array.from({ length: 16 }, (_, y) =>
+      Array.from({ length: 14 }, (_, x) => {
+        if (y < 2 || y > 12 || x < 3 || x > 10) return "t";
+        if ((y === 4 && (x === 5 || x === 8)) || (y === 9 && x >= 5 && x <= 8)) return "a";
+        return y <= 6 ? top : bottom;
+      }).join(""),
+    ),
+  );
+const locked = (g: Grid) => pictureLocks(new Geometry(g.width, g.height, g.rows)).locked;
+
+describe("line_art (R67): one dark line color outlines the subject and its parts, so the parts become locks", () => {
+  test("the subject gets a closed outline and a line between its parts; the picture locks more", () => {
+    const before = creature();
+    expect(sameFamily("o", "j", LINE.family)).toBe(false);
+    const out = lineArt.apply({ grid: before, size: S17 }, { rng: rng() });
+    const changed = diff(before, out.grid);
+    expect(changed.length).toBe(out.changed);
+    expect(out.changed).toBeGreaterThan(0);
+    // 只涂线色、不碰开局区。
+    for (const [x, y] of changed) {
+      expect(out.grid.rows[y]?.[x]).toBe("a");
+      expect(y).toBeLessThan(before.height - openRows(before.height));
+    }
+    expect(locked(out.grid)).toBeGreaterThan(locked(before));
+    // 上下两部件之间整行是线色：o 与 j 不再相邻。
+    const rows = out.grid.rows;
+    for (let y = 0; y + 1 < rows.length; y++)
+      for (let x = 0; x < 14; x++) expect([rows[y]?.[x], rows[y + 1]?.[x]].sort().join("")).not.toBe("jo");
+  });
+
+  test("parts in one color family (shading of one thing) get no line between them", () => {
+    const before = creature("o", "e");
+    expect(sameFamily("o", "e", LINE.family)).toBe(true);
+    const out = lineArt.apply({ grid: before, size: S17 }, { rng: rng() });
+    const inside = diff(before, out.grid).filter(([x, y]) => x > 3 && x < 10 && y > 2 && y < 12);
+    expect(inside).toEqual([]);
+  });
+
+  test("no dark color to draw with (a light picture): nothing changes", () => {
+    const light = grid(creature().rows.map((r) => r.replaceAll("a", "e")));
+    expect(lineArt.apply({ grid: light, size: S17 }, { rng: rng() })).toMatchObject({ grid: light, changed: 0 });
+  });
+
+  test("no color is painted down below one car (or its own count); empty cells stay empty", () => {
+    const before = grid(creature().rows.map((r, y) => (y === 0 ? `..${r.slice(2)}` : r)));
+    const count = (g: Grid, c: string) => [...g.rows.join("")].filter((k) => k === c).length;
+    // 内线涂在较大的下半部件 j 一侧；一车座位上限设成比 j 少 1 格：只能从 j 身上涂掉 1 格。
+    const size = { ...S17, smax: count(before, "j") - 1 };
+    const out = lineArt.apply({ grid: before, size }, { rng: rng() });
+    expect(count(out.grid, "j")).toBe(size.smax);
+    for (const c of colors(before))
+      expect(count(out.grid, c)).toBeGreaterThanOrEqual(Math.min(count(before, c), size.smax));
+    for (const [x, y] of diff(before, out.grid)) expect(before.rows[y]?.[x]).not.toBe(".");
   });
 });
 

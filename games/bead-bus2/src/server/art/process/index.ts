@@ -5,6 +5,7 @@
 import { defineRegistry } from "@erp4/sdk";
 import { ProcessCraftContract } from "./craft.ts";
 import { base } from "./crafts/base.ts";
+import { lineart } from "./crafts/lineart.ts";
 import { lines } from "./crafts/lines.ts";
 import { shade } from "./crafts/shade.ts";
 import { split } from "./crafts/split.ts";
@@ -41,7 +42,7 @@ export { checkStep, gridProblems } from "./step.ts";
 export const PROCESS_CRAFTS = defineRegistry({
   title: "加工工艺",
   contract: ProcessCraftContract,
-  entries: [base, lines, split, shade],
+  entries: [base, lines, split, shade, lineart],
 });
 
 /**
@@ -62,6 +63,7 @@ export const LOOP_KEEP = { min: 1, max: 4, default: 2 } as const;
 export { closeLines } from "./close-lines.ts";
 export { FRAME, frameBorder } from "./frame-border.ts";
 export { GROUND, groundBand } from "./ground-band.ts";
+export { LINE, lineArt } from "./line-art.ts";
 export { BACKGROUND_BORDER, isBackground, keyDistance, labelRegions, lightness, sameFamily } from "./regions.ts";
 export { PATCH, scatterPatches } from "./scatter-patches.ts";
 export { SHADE, shadeRegions } from "./shade-regions.ts";
