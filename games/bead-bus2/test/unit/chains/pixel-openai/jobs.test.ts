@@ -7,7 +7,12 @@ import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../../module.ts";
 import { drawSubjects } from "../../../../src/server/art/chains/pixel-openai/orchestrate.ts";
-import { artPixelOpenai } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
+import {
+  artPixelOpenai,
+  PIXEL_OPENAI,
+  PIXEL_SCENES,
+  pixelLook,
+} from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { artOpenaiSprite } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
 import { evidence, failed, runOrchestrated, succeeded } from "../../support/jobs.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
@@ -45,6 +50,14 @@ const runPixel = (
 // 每个用例跑整条 Job（还原 + 评估 + 报告），机器忙时单个用例会超过默认的 5 s。
 const SLOW = { timeout: 60_000 };
 
+describe("art_pixel_openai: look", () => {
+  test("each candidate's scene and accessory come from its sub-seed: same seed, same look; seeds spread over scenes", () => {
+    expect(pixelLook(42n)).toEqual(pixelLook(42n));
+    const scenes = new Set(Array.from({ length: 64 }, (_, i) => pixelLook(BigInt(i) * 7919n).scene));
+    expect(scenes.size).toBeGreaterThan(PIXEL_SCENES.length / 2);
+  });
+});
+
 describe("art_pixel_openai", SLOW, () => {
   test("one optional image child per candidate, draw and restore steps, the picked grid lands as an artwork", async () => {
     const { output, submitted, steps } = await runPixel({ candidate_1: succeeded("1"), candidate_2: succeeded("2") }, [
@@ -56,15 +69,24 @@ describe("art_pixel_openai", SLOW, () => {
       ["candidate_2", "images.generate", false],
     ]);
     expect(submitted[0]?.params).toEqual({
-      prompt: expect.stringMatching(/^16-bit retro video game pixel art of [\s\S]*38 pixels wide and 52 pixels tall/),
+      prompt: expect.stringMatching(
+        /^Very low-resolution pixel art for a bead puzzle game[\s\S]*38 pixels wide and 52 pixels tall/,
+      ),
       size: "1024x1536",
       quality: "low",
       background: "opaque",
     });
     expect(steps).toEqual(["draw", "restore"]);
+    // 每张的提示词都写进了一个场景表里的场景。
+    for (const c of submitted)
+      expect(PIXEL_SCENES.some((sc) => (c.params as { prompt: string }).prompt.includes(sc))).toBe(true);
     expect(output.items).toHaveLength(1);
     const item = output.items[0];
-    expect(item?.attributes).toMatchObject({ chain: "art_pixel_openai", chain_version: 1, source_kind: "generated" });
+    expect(item?.attributes).toMatchObject({
+      chain: "art_pixel_openai",
+      chain_version: PIXEL_OPENAI.version,
+      source_kind: "generated",
+    });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);

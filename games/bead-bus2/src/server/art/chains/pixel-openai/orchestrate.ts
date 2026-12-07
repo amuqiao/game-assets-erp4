@@ -23,12 +23,10 @@ export const PAID_SHAPE = {
     .regex(/^[\x20-\x7e]+$/)
     .optional()
     .meta({ title: "英文主体", description: "画什么（一个可爱的角色或物件）；不填按种子从角色池抽，每张一个" }),
-  colors: z
-    .int()
-    .min(6)
-    .max(12)
-    .default(12)
-    .meta({ title: "颜色数", description: "还原后合并到至多几色（6–12，默认 12）；也写进提示词" }),
+  colors: z.int().min(6).max(19).default(15).meta({
+    title: "颜色数",
+    description: "还原后合并到至多几色（6–19，默认 15，竞品 38×52 中位 13 色）；也写进提示词",
+  }),
   quality: choice({ low: "低（最便宜）", medium: "中", high: "高" })
     .default("low")
     .meta({ title: "生图质量", description: "images.generate 的质量（默认 low，最便宜）" }),
@@ -49,7 +47,8 @@ export type RestoreOutcome =
 export interface PaidChainSpec<P extends PaidCommon> {
   readonly chain: ChainInfo;
   readonly background: "opaque" | "transparent";
-  prompt(subject: string, size: ArtSize, params: P, bans: readonly string[]): string;
+  /** `seed` 是这一张候选的子种子（同还原用的那个），链路可按它抽场景等变化。 */
+  prompt(subject: string, size: ArtSize, params: P, bans: readonly string[], seed: bigint): string;
   restore(image: RgbaImage, size: ArtSize, params: P, seed: bigint): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
@@ -77,12 +76,18 @@ export async function runPaidChain<P extends PaidCommon>(
 ): Promise<ProductionOutput> {
   const size = artSizeByKey(params.size);
   const seed = params.seed ?? ctx.seed();
+  // 每张候选一个子种子：提示词（抽场景等）与还原共用。
+  const seeds = new SplitMix64(BigInt(seed));
+  const perImage = Array.from({ length: params.candidates }, () => seeds.next());
   const { subjects, prompts } = await ctx.step("draw", async () => {
     const subjects =
       params.subject_en === undefined
         ? drawSubjects(seed, params.candidates)
         : Array.from({ length: params.candidates }, () => (params.subject_en as string).trim());
-    return { subjects, prompts: subjects.map((s) => spec.prompt(s, size, params, VOCAB.bans)) };
+    return {
+      subjects,
+      prompts: subjects.map((s, i) => spec.prompt(s, size, params, VOCAB.bans, perImage[i] as bigint)),
+    };
   });
   const keys = candidateKeys(params.candidates);
   for (const [i, key] of keys.entries())
@@ -111,8 +116,6 @@ export async function runPaidChain<P extends PaidCommon>(
   }
   const built = await ctx.step("restore", async () => {
     const out: Built[] = [];
-    const seeds = new SplitMix64(BigInt(seed));
-    const perImage = Array.from({ length: params.candidates }, () => seeds.next());
     for (const { index, id, model } of bought) {
       const { content } = await ctx.readEvidence(id);
       let image: RgbaImage;

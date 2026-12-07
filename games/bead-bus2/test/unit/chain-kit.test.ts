@@ -43,6 +43,15 @@ describe("benchmark", () => {
     const doc = { blocks: [benchmarkChart([{ label: "x", values: values as never }])] };
     expect(reportProblems(new TextEncoder().encode(JSON.stringify(doc)))).toEqual([]);
   });
+
+  test("the chart stays valid with many picked artworks under long titles", () => {
+    const values = Object.fromEntries(
+      BENCHMARK_METRICS.map((m) => [m.key, (RIVAL_BENCHMARK[m.key] as readonly number[])[1]]),
+    );
+    const picked = Array.from({ length: 6 }, (_, i) => ({ label: `${"名".repeat(ART_TITLE_MAX - 1)}${i}`, values }));
+    const doc = { blocks: [benchmarkChart(picked as never)] };
+    expect(reportProblems(new TextEncoder().encode(JSON.stringify(doc)))).toEqual([]);
+  });
 });
 
 describe("finishChain", () => {

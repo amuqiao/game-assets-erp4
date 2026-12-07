@@ -112,6 +112,7 @@ export function benchmarkOutside(values: Readonly<Record<string, number>>): numb
 export function benchmarkChart(
   picked: readonly { label: string; values: Readonly<Record<string, number>> }[],
 ): ReportBlock {
+  const shown = picked.slice(0, 7);
   const label = (m: BenchmarkMetric) => `${m.topic} · ${m.title}${m.judged ? " ★" : ""}`;
   const categories = BENCHMARK_METRICS.map(label);
   const point = (m: BenchmarkMetric, value: number) => {
@@ -125,9 +126,10 @@ export function benchmarkChart(
   return {
     kind: "CHART",
     title: "与竞品对比",
-    summary: picked
-      .map((p) => `${p.label}：${benchmarkOutside(p.values)} / ${BENCHMARK_METRICS.length} 项在竞品 P10–P90 之外`)
-      .join("；"),
+    // 只写项数、按图例顺序：画作名已在图例里，逐张写名字会超过摘要的长度上限。
+    summary: `在竞品 P10–P90 之外的项数（共 ${BENCHMARK_METRICS.length} 项）：${shown
+      .map((p) => benchmarkOutside(p.values))
+      .join("、")}`,
     x: { title: "竞品区间上的位置（0 = P10，1 = P90）", scale: "NUMBER", min: POSITION.min, max: POSITION.max },
     y: { title: "读数", scale: "CATEGORY", categories },
     series: [
@@ -137,7 +139,7 @@ export function benchmarkChart(
         emphasis: "MUTED",
         points: BENCHMARK_METRICS.map((m) => point(m, (RIVAL_BENCHMARK[m.key] as readonly number[])[1] as number)),
       },
-      ...picked.slice(0, 7).map((p) => ({
+      ...shown.map((p) => ({
         name: p.label,
         mark: "POINT" as const,
         points: BENCHMARK_METRICS.map((m) => point(m, p.values[m.key] as number)),
