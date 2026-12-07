@@ -89,11 +89,11 @@ const CASES = [
 
 /** 期望摘要：版本键 → 用例 → 摘要。录自加工重构前的代码。 */
 const EXPECTED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  // p3@2、p3@3 只改了只记录的读数（locked、leak）：去掉它们后摘要与 p3@1 的录值逐例一致（2026-12-06 核对）。
-  "p3@3 base@1 lines@1 split@1 shade@1": {
-    "subject-strawberry-17x18.png": "0400810d25336e38",
-    "scene-snowman-24x28.png": "2c3f37475117b686",
-    "scene-island-38x52.png": "4555d7ff2b99232c",
+  // p3@6（2026-12-08 重录）：51 色调色板改了量化与近色合并（f2bbd42），p3@6 按竞品重标了区间，加工的取舍随之改变。
+  "p3@6 base@1 lines@1 split@1 shade@1": {
+    "subject-strawberry-17x18.png": "8d1914719ea65899",
+    "scene-snowman-24x28.png": "a72194b9b9b3e3e8",
+    "scene-island-38x52.png": "9c5c186d3be5af8b",
   },
 };
 

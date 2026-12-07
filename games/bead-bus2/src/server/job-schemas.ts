@@ -2,7 +2,7 @@
 // `bead-bus2-level@2` 同形（B2-0003 §1）；这里只管 Job 边界的形状，合法性与见证重放由关卡读取器负责；规格的形状在
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, evidenceRef, itemRef, z } from "@erp4/sdk";
-import { DOCKS, LEVEL_LIMITS, SEAT_MAX } from "../shared/index.ts";
+import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
 import { PICK_CRAFTS } from "./art/pick-craft.ts";
 import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
 import {
@@ -30,7 +30,7 @@ export const Uint64 = z
   .regex(/^(0|[1-9][0-9]{0,19})$/)
   .refine((value) => BigInt(value) <= UINT64_MAX, "exceeds uint64");
 
-const ColorKey = z.string().regex(/^[a-z]$/);
+const ColorKey = z.string().regex(PALETTE_KEY_PATTERN);
 const Side = z.int().min(LEVEL_LIMITS.side.min).max(LEVEL_LIMITS.side.max);
 
 /** 内嵌画作：调色板（单字母键 → `#rrggbb`）与行字符串（`.` 为空格）。 */

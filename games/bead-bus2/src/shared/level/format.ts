@@ -10,6 +10,7 @@
 // 取舍（v1 实现修订沿用）：读取器在 `src/shared`（试玩器也用），按依赖规则 `shared-pure` 不能引用 zod，结构校验
 // 在这里按规则手写；Job 边界上的 zod 合同只管形状，合法性与见证仍以本读取器为准。全游戏调色板由调用方传入。
 import { DOCKS, LEVEL_LIMITS } from "../limits.ts";
+import { PALETTE_KEY_PATTERN } from "../palette.ts";
 import { Board, type CarSpec, EMPTY, type Layout } from "../rules/board.ts";
 import { RuleCore } from "../rules/core.ts";
 import { MECHANISM_KINDS, mechanismOf, pairCycle, pairsOf, tunnelRange } from "../rules/mechanisms.ts";
@@ -195,8 +196,8 @@ function readArtwork(
         problems.push({ path: "artwork.palette", code: "PALETTE_EMPTY", message: "调色板至少要有 1 种颜色" });
       for (const [key, hex] of Object.entries(raw)) {
         const path = `artwork.palette.${key}`;
-        if (!/^[a-z]$/.test(key))
-          problems.push({ path, code: "PALETTE_KEY_INVALID", message: `调色板键 ${key} 应为单个小写字母` });
+        if (!PALETTE_KEY_PATTERN.test(key))
+          problems.push({ path, code: "PALETTE_KEY_INVALID", message: `调色板键 ${key} 应为单个字母（a–z、A–Y）` });
         if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/.test(hex)) {
           problems.push({ path, code: "TYPE_INVALID", message: `${path} 应为 #rrggbb（小写）` });
           continue;
@@ -313,8 +314,8 @@ function readCar(
     "seats" in car ? intIn(car.seats, `${at}.seats`, LEVEL_LIMITS.seats.min, LEVEL_LIMITS.seats.max, problems) : null;
   const color = car.color;
   if ("color" in car) {
-    if (typeof color !== "string" || !/^[a-z]$/.test(color))
-      problems.push({ path: `${at}.color`, code: "TYPE_INVALID", message: `${at}.color 应为单个小写字母` });
+    if (typeof color !== "string" || !PALETTE_KEY_PATTERN.test(color))
+      problems.push({ path: `${at}.color`, code: "TYPE_INVALID", message: `${at}.color 应为单个字母（a–z、A–Y）` });
     else if (paletteKeys !== null && !paletteKeys.has(color))
       problems.push({ path: `${at}.color`, code: "COLOR_UNKNOWN", message: `${at}.color = ${color} 不是调色板的键` });
   }

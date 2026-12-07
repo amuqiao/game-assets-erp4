@@ -2,6 +2,7 @@
 // 车位重放见证，不赢即拒收并指出第几步与原因；带机制字段的关卡在 P1 报「机制尚未实现」；规范 JSON 同一关卡同一字节；
 // ★ 属性由原件推出。
 import { describe, expect, test } from "vitest";
+import { Car } from "../../src/server/job-schemas.ts";
 import {
   type LevelProblem,
   l2StepError,
@@ -12,6 +13,7 @@ import {
   readLevelText,
   solve,
 } from "../../src/shared/index.ts";
+import { PALETTE } from "../../src/shared/palette.ts";
 import { asLevel, coreOf, level, levelValue, TEST_PALETTE } from "./support/levels.ts";
 
 const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);
@@ -44,6 +46,16 @@ describe("readLevel", () => {
     expect(text).toBe(JSON.stringify(GOOD));
     const again = readLevelText(text, TEST_PALETTE);
     expect(again.ok && levelJson(again.level)).toBe(text);
+  });
+
+  test("every key of the 51-colour palette (a–z, A–Y) is a palette key and a car colour", () => {
+    const upper = JSON.parse(
+      JSON.stringify(GOOD)
+        .replaceAll('"a"', '"A"')
+        .replaceAll(/"rows":\[[^\]]*\]/g, (m) => m.replaceAll("a", "A")),
+    );
+    expect(read(upper).ok).toBe(true);
+    for (const { key } of PALETTE) expect(Car.safeParse({ color: key, seats: 3 }).success).toBe(true);
   });
 
   test("@1 is not read (R34) and wait_capacity is an unknown field", () => {

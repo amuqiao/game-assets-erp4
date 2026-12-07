@@ -85,6 +85,9 @@ export const PALETTE: readonly PaletteColor[] = [
 
 if (PALETTE.length !== PALETTE_SIZE) throw new Error(`palette has ${PALETTE.length} colors, expected ${PALETTE_SIZE}`);
 
+/** 调色板键的形状：单个字母 a–z 或 A–Y（关卡格式与 Job 参数都按它读）。 */
+export const PALETTE_KEY_PATTERN = /^[a-zA-Y]$/;
+
 /** 画作行字符串里的空格。 */
 export const EMPTY_CELL = ".";
 

@@ -5,6 +5,7 @@
 // 摘要 = 规范 JSON 的 sha256 前 16 位；投影只取计算输出，与报告措辞和合同字段名无关（报告另有快照）。规格一律写成
 // 字面量、不读预设（预设是可调超参数，调了不该让摘要失效）；准入只断言不变量，见 unit `testset-admission`。
 // 期望值录自组件化重构前的代码（c0c3b14），重构全程不变；`level_make` 一条在 M6-2 改用小画作后按当前代码重录（原用 24×28 要 11 秒，超 unit 的 5 秒上限）。
+// 2026-12-08 按 51 色调色板重录：夹具颜色键随调色板重映射（f2bbd42），颜色键与色值变了，算法与版本未变（精测读数摘要不变）。
 import { createHash } from "node:crypto";
 import type { InputItem } from "@erp4/sdk";
 import type { ChildCall } from "@erp4/sdk/testing";
@@ -134,20 +135,20 @@ function hardenProjection(r: HardenResult) {
 
 /** 现行代码的摘要（第 1 步写死；重构中任何一格变化都要先查原因）。 */
 const HARDEN_DIGESTS: Readonly<Record<string, string>> = {
-  "skeleton@5 difficulty_ruler/l2@1 | blindNull:1": "766b4bb94eaa36c8",
-  "skeleton@5 difficulty_ruler/l2@1 | blindNull:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 difficulty_ruler/l2@1 | default:1": "766b4bb94eaa36c8",
-  "skeleton@5 difficulty_ruler/l2@1 | default:2": "5ba24c8f0d7e3b72",
-  "skeleton@5 difficulty_ruler/l2@1 | quick32:1": "dc7d257ea8e6e485",
-  "skeleton@5 difficulty_ruler/l2@1 | quick32:2": "00db5075403d7f11",
-  "skeleton@5 difficulty_ruler/l2@1 | sequential:1": "7537ab91896d16d3",
-  "skeleton@5 difficulty_ruler/l2@1 | sequential:2": "754fca6b0004bada",
-  "skeleton@5 difficulty_ruler/l2@1 | slack0:1": "f2d245c8af3a535e",
-  "skeleton@5 difficulty_ruler/l2@1 | slack0:2": "71b64099ab149092",
-  "skeleton@5 difficulty_ruler/l2@1 | slack1:1": "f2d245c8af3a535e",
-  "skeleton@5 difficulty_ruler/l2@1 | slack1:2": "6377e6b7af5b0a65",
-  "skeleton@5 difficulty_ruler/l2@1 | slack2:1": "392b38c481a3f059",
-  "skeleton@5 difficulty_ruler/l2@1 | slack2:2": "a348467a2d8c2808",
+  "skeleton@5 difficulty_ruler/l2@1 | blindNull:1": "877479f72226527c",
+  "skeleton@5 difficulty_ruler/l2@1 | blindNull:2": "5ad72d415830e294",
+  "skeleton@5 difficulty_ruler/l2@1 | default:1": "877479f72226527c",
+  "skeleton@5 difficulty_ruler/l2@1 | default:2": "5ad72d415830e294",
+  "skeleton@5 difficulty_ruler/l2@1 | quick32:1": "1c48e8fc9178c073",
+  "skeleton@5 difficulty_ruler/l2@1 | quick32:2": "a61a78efe73caf3c",
+  "skeleton@5 difficulty_ruler/l2@1 | sequential:1": "d935439b31782fb1",
+  "skeleton@5 difficulty_ruler/l2@1 | sequential:2": "03eebc8c151ab4e0",
+  "skeleton@5 difficulty_ruler/l2@1 | slack0:1": "ed9c679cc4689fbb",
+  "skeleton@5 difficulty_ruler/l2@1 | slack0:2": "d3d100d938522a85",
+  "skeleton@5 difficulty_ruler/l2@1 | slack1:1": "ed9c679cc4689fbb",
+  "skeleton@5 difficulty_ruler/l2@1 | slack1:2": "7b80d2b241faebf5",
+  "skeleton@5 difficulty_ruler/l2@1 | slack2:1": "a21f1cb1531d0b25",
+  "skeleton@5 difficulty_ruler/l2@1 | slack2:2": "af3642cd0b7db553",
 };
 
 const MATRIX = Object.keys(VARIANTS).flatMap((variant) => SEEDS.map((seed) => ({ variant, seed })));
@@ -228,10 +229,10 @@ const measureProjection = (m: Loose) => [m.index, m.status, m.readings, m.exact,
 
 const MAKE_DIGESTS: Readonly<Record<string, unknown>> = {
   "skeleton@5 difficulty_ruler/l2@1": {
-    builds: "3a093d7cf53427db",
+    builds: "9aecc85d470539a3",
     measurements: "fa9144a8e3133104",
     picked: [0, 1, 8],
-    contents: ["47f0165d551397ce", "358099f29fe2f1bd", "6ec9dbdaa19edd6f"],
+    contents: ["f5fd6bf5d8516cc1", "ceb2cbf14c34c32d", "427cd157dc9b93e7"],
   },
 };
 
