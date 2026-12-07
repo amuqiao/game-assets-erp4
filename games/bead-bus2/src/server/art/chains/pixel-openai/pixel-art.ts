@@ -13,7 +13,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "OpenAI 像素画",
-  version: 8,
+  version: 9,
   source_kind: "generated",
 };
 
@@ -60,7 +60,29 @@ export const PIXEL_ACCESSORIES: readonly string[] = [
 ];
 
 /**
- * 提示词（版本 8，按竞品 38×52 画风）：超低分辨率，细节 2–3 格宽（模型总比要求画得细；只说「至少 2 格」又会画成大片
+ * 配色方案：每张候选按子种子加权抽一套主色（提示词写死一串霓虹色时，张张偏粉紫：两轮 10 张粉 + 紫占 36–46%，竞品 22%）。
+ * 方案取竞品 38×52 画作 112 张里「珠数前两大的色相大类」最常见的 15 种组合，权重是出现张数（竞品只作参考，可调）。
+ */
+export const PIXEL_SCHEMES: readonly { readonly colors: string; readonly weight: number }[] = [
+  { colors: "deep purple and bright red, with yellow accents", weight: 15 },
+  { colors: "bright red and grass green, with white accents", weight: 10 },
+  { colors: "white and violet, with pink accents", weight: 9 },
+  { colors: "red and near-black, with yellow accents", weight: 6 },
+  { colors: "lime green and near-black, with orange accents", weight: 6 },
+  { colors: "pink and red, with cyan accents", weight: 5 },
+  { colors: "white and red, with blue accents", weight: 5 },
+  { colors: "purple and green, with yellow accents", weight: 4 },
+  { colors: "royal blue and near-black, with cyan accents", weight: 3 },
+  { colors: "green and sky blue, with yellow accents", weight: 3 },
+  { colors: "red and golden yellow, with brown accents", weight: 3 },
+  { colors: "purple and cyan, with white accents", weight: 3 },
+  { colors: "purple and yellow, with green accents", weight: 3 },
+  { colors: "purple and blue, with orange accents", weight: 3 },
+  { colors: "pink and green, with yellow accents", weight: 3 },
+];
+
+/**
+ * 提示词（版本 9，按竞品 38×52 画风）：超低分辨率，细节 2–3 格宽（模型总比要求画得细；只说「至少 2 格」又会画成大片
  * 平涂）；主体是侧身、拿道具或在做动作的 Q 版角色，占画面六成左右、被画边裁掉一部分（竞品左右镜像率中位 0.25），穿带
  * 花纹的衣服、戴配饰（竞品区域中位 7.5 珠，角色身上也分很多块）；深色描边、两三级平涂明暗、粉腮红、简单小眼；背景是
  * 按种子抽的场景，只画 2–4 件大物件、空隙填几条宽色带，颜色不写实的霓虹撞色（写「天空、草地」模型就画蓝天绿草，色彩
@@ -73,26 +95,34 @@ export function pixelArtPrompt(
   size: ArtSize,
   colors: number,
   bans: readonly string[],
-  look: { readonly scene: string; readonly accessory: string },
+  look: { readonly scene: string; readonly accessory: string; readonly scheme: string },
 ): string {
   return [
     `Very low-resolution pixel art for a bead puzzle game, a cute chibi character (subject: ${subject}) with a big head, seen in three-quarter view, turned to one side and holding a prop or doing something playful.`,
     `The whole picture is only ${size.width} pixels wide and ${size.height} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor. Details are 2 or 3 pixels wide, with only a few single-pixel highlights.`,
     `The character fills about 60% of the picture, placed off-center and cropped by one picture edge. It wears a colorful outfit with stripes, spots or patches and ${look.accessory}.`,
     "The character has a dark one-pixel outline, two or three flat tones of shading on each part, pink blush on the cheeks and simple small dark eyes with one white highlight.",
-    `The background is ${look.scene}: only two to four big, simple objects, each at least 8 pixels wide, in unrealistic loud neon colors (hot pink, purple, orange, cyan, lime, yellow), each object shaded with a lighter and a darker tone of its own color and decorated with a simple pattern such as stripes or dots; the gaps between them are filled with a few broad color bands; no plain sky, no plain grass, no abstract rectangles, no small scattered objects, no confetti.`,
+    `The background is ${look.scene}: only two to four big, simple objects, each at least 8 pixels wide, in bold, saturated, unrealistic colors, each object shaded with a lighter and a darker tone of its own color and decorated with a simple pattern such as stripes or dots; the gaps between them are filled with a few broad color bands; no plain sky, no plain grass, no abstract rectangles, no small scattered objects, no confetti.`,
+    `The main colors of the whole picture are ${look.scheme}; the character keeps its own natural colors.`,
     `Bold saturated flat colors, about ${colors} colors in total: no gradients, no anti-aliasing, no blur, no dithering.`,
     `${["No text, no letters, no frame, no border, no watermark", ...bans.map((b) => `no ${b}`)].join(", ")}.`,
   ].join(" ");
 }
 
-/** 一张候选的场景与配饰：按子种子抽（同种子同结果）。 */
-export function pixelLook(seed: bigint): { scene: string; accessory: string } {
+const SCHEME_WEIGHT = PIXEL_SCHEMES.reduce((sum, s) => sum + s.weight, 0);
+
+/** 一张候选的场景、配饰与配色：按子种子抽（同种子同结果；配色最后抽，加它不改场景与配饰）。 */
+export function pixelLook(seed: bigint): { scene: string; accessory: string; scheme: string } {
   const rng = new SplitMix64(seed);
-  return {
-    scene: PIXEL_SCENES[rng.below(PIXEL_SCENES.length)] as string,
-    accessory: PIXEL_ACCESSORIES[rng.below(PIXEL_ACCESSORIES.length)] as string,
-  };
+  const scene = PIXEL_SCENES[rng.below(PIXEL_SCENES.length)] as string;
+  const accessory = PIXEL_ACCESSORIES[rng.below(PIXEL_ACCESSORIES.length)] as string;
+  let ticket = rng.below(SCHEME_WEIGHT);
+  const picked = PIXEL_SCHEMES.find((s) => {
+    ticket -= s.weight;
+    return ticket < 0;
+  });
+  if (picked === undefined) throw new Error("scheme draw fell outside the weights");
+  return { scene, accessory, scheme: picked.colors };
 }
 
 export function restorePixelArt(image: RgbaImage, size: ArtSize, params: Pick<P, "colors">) {

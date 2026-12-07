@@ -11,6 +11,7 @@ import {
   artPixelOpenai,
   PIXEL_OPENAI,
   PIXEL_SCENES,
+  PIXEL_SCHEMES,
   pixelLook,
 } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { artOpenaiSprite } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
@@ -55,6 +56,12 @@ describe("art_pixel_openai: look", () => {
     expect(pixelLook(42n)).toEqual(pixelLook(42n));
     const scenes = new Set(Array.from({ length: 64 }, (_, i) => pixelLook(BigInt(i) * 7919n).scene));
     expect(scenes.size).toBeGreaterThan(PIXEL_SCENES.length / 2);
+  });
+
+  test("the color scheme is drawn by weight from the scheme table and spreads over schemes", () => {
+    const drawn = Array.from({ length: 256 }, (_, i) => pixelLook(BigInt(i) * 104729n).scheme);
+    for (const d of drawn) expect(PIXEL_SCHEMES.some((s) => s.colors === d)).toBe(true);
+    expect(new Set(drawn).size).toBeGreaterThan(PIXEL_SCHEMES.length / 2);
   });
 });
 
