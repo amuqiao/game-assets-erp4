@@ -28,27 +28,27 @@ export interface Quilt {
 
 /** 描边与高光固定：黑、白。 */
 const OUTLINE = "a";
-const HIGHLIGHT = "d";
+const HIGHLIGHT = "f";
 /** 底纹的两色（浅色，衬得出点缀）。 */
 const BACKGROUNDS: readonly (readonly [string, string])[] = [
-  ["m", "d"],
-  ["t", "d"],
-  ["e", "o"],
-  ["x", "m"],
-  ["p", "e"],
-  ["f", "e"],
+  ["T", "f"],
+  ["G", "f"],
+  ["w", "x"],
+  ["L", "T"],
+  ["y", "w"],
+  ["r", "w"],
 ];
 /** 点缀与主体的配色（主色、副色），都是饱和色。 */
 const COLORWAYS: readonly (readonly [string, string])[] = [
-  ["j", "o"],
-  ["l", "o"],
-  ["n", "j"],
-  ["o", "n"],
-  ["q", "p"],
-  ["s", "t"],
-  ["u", "t"],
-  ["w", "x"],
-  ["l", "j"],
+  ["l", "x"],
+  ["Y", "x"],
+  ["v", "l"],
+  ["x", "v"],
+  ["B", "y"],
+  ["E", "G"],
+  ["J", "G"],
+  ["R", "L"],
+  ["Y", "l"],
 ];
 /** 小点缀的边长。 */
 const SMALL_SIZE = (SMALL_TILES[0] as Tile).rows.length;
@@ -254,7 +254,7 @@ export function quilt(width: number, height: number, seed: bigint, o: QuiltOptio
     },
   ];
   const subject = subjectLayer(width, height, [...accents, main]);
-  drawFace(subject, width, main, kind === "heart" ? "f" : "l");
+  drawFace(subject, width, main, kind === "heart" ? "r" : "Y");
   // 主体外扩 1 格的禁放区：点缀不贴主体描边。
   const blocked = new Uint8Array(width * height);
   for (let y = 0; y < height; y++)

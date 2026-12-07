@@ -39,9 +39,9 @@ type P = z.output<typeof WfcParams>;
 
 /** 换色分组：同组内换，保持明暗关系；`a` 黑与 `d` 白不换。 */
 const GROUPS = [
-  ["b", "i", "k", "r", "v"],
-  ["c", "e", "m", "x"],
-  ["f", "g", "h", "j", "l", "n", "o", "p", "q", "s", "t", "u", "w", "y"],
+  ["b", "o", "g", "A", "K"],
+  ["d", "w", "T", "L"],
+  ["r", "u", "s", "l", "Y", "v", "x", "y", "B", "E", "G", "J", "R", "t"],
 ] as const;
 
 function recolor(rows: readonly string[], rng: SplitMix64): { rows: string[]; map: Map<string, string> } {
@@ -55,7 +55,7 @@ function recolor(rows: readonly string[], rng: SplitMix64): { rows: string[]; ma
 }
 
 /** 点缀色可换成的亮色。 */
-const BRIGHT = ["f", "j", "l", "n", "o", "p", "q", "s", "t", "u", "w", "y"] as const;
+const BRIGHT = ["r", "l", "Y", "v", "x", "y", "B", "E", "G", "J", "R", "t"] as const;
 /** 每块点缀换几种颜色。 */
 const ACCENT_COLORS = 3;
 

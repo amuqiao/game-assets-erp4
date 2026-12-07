@@ -121,12 +121,12 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
     rng,
     PATCH_RAMPS.filter((r) => r.base !== skin.base && r.base !== skin.hi),
   );
-  const blush = ["l", "m", "f", "j"].find((k) => k !== skin.base && k !== skin.hi && k !== patch.base) as string;
+  const blush = ["Y", "T", "r", "l"].find((k) => k !== skin.base && k !== skin.hi && k !== patch.base) as string;
   const trim = pickOne(
     rng,
-    BODY_RAMPS.filter((r) => r.base !== skin.base && r.base !== patch.base && r.base !== "d" && r.base !== "c"),
+    BODY_RAMPS.filter((r) => r.base !== skin.base && r.base !== patch.base && r.base !== "f" && r.base !== "d"),
   );
-  const leaf: Ramp = { hi: "p", base: "q", lo: "r" };
+  const leaf: Ramp = { hi: "y", base: "B", lo: "A" };
   const headRy = between(rng, 0.8, 0.94);
   const bodyRx = between(rng, 0.6, 0.8);
   const bodyRy = between(rng, 0.5, 0.64);
@@ -209,7 +209,7 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
         add(intersect(body, capsule(X(s * 0.26), Y(bodyCy - bodyRy), X(s * 0.26), Y(bodyCy), 0.06 * u)), trim, {
           line: false,
         });
-        decal(circle(X(s * 0.26) - 0.5, Y(bodyCy - bodyRy * 0.25), 0.6), trim.hi === "d" ? "o" : "d");
+        decal(circle(X(s * 0.26) - 0.5, Y(bodyCy - bodyRy * 0.25), 0.6), trim.hi === "f" ? "x" : "f");
       }
     } else add(ellipse(X(0), Y(bodyCy + 0.06), bodyRx * 0.58 * u, bodyRy * 0.6 * u), patch, { line: false });
     add(
@@ -241,7 +241,7 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
       );
       add(
         pair((s) => ellipse(X(s * bodyRx * 0.45), Y(bodyCy + bodyRy + 0.02), 0.22 * u, 0.12 * u)),
-        { hi: "o", base: "n", lo: "y" },
+        { hi: "x", base: "v", lo: "t" },
       );
       add(whole, skin);
       add(ellipse(X(0), Y(bodyCy + 0.12), bodyRx * 0.55 * u, bodyRy * 0.5 * u), patch, { line: false });
@@ -336,7 +336,7 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
     } else {
       const r = eyeStyle === "big" ? 1.35 : 1;
       decal(ellipse(X(s * eyeX), Y(eyeY), 0.1 * r * u, 0.14 * r * u), "a");
-      decal(circle(X(s * eyeX - 0.04 * r), Y(eyeY - 0.06 * r), 0.55), "d");
+      decal(circle(X(s * eyeX - 0.04 * r), Y(eyeY - 0.06 * r), 0.55), "f");
     }
   }
   if (plan === "chick")
@@ -349,7 +349,7 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
         ],
         0.2,
       ),
-      skin.base === "n" ? "j" : "n",
+      skin.base === "v" ? "l" : "v",
     );
   else
     decal(
@@ -359,25 +359,25 @@ function buildFigure(plan: BodyPlan, width: number, height: number, p: SdfSprite
       ),
       "a",
     );
-  decal(circle(X(-0.55), Y(-headRy * 0.55), 0.6), skin.hi === skin.base ? "d" : skin.hi, true);
+  decal(circle(X(-0.55), Y(-headRy * 0.55), 0.6), skin.hi === skin.base ? "f" : skin.hi, true);
   return { parts, decals };
 }
 
 /** 底纹色组：色相相邻的三色（竞品背景多是饱和色），取主体没用的一组；都被占用就取剩余色的前几个。 */
 const FIELD_SETS: readonly (readonly string[])[] = [
-  ["d", "e", "m"],
-  ["d", "t", "x"],
-  ["e", "o", "f"],
-  ["m", "l", "x"],
-  ["t", "u", "s"],
-  ["x", "w", "m"],
-  ["p", "q", "e"],
-  ["u", "t", "w"],
-  ["o", "n", "j"],
-  ["q", "p", "s"],
-  ["l", "j", "m"],
-  ["s", "q", "t"],
-  ["n", "o", "y"],
+  ["f", "w", "T"],
+  ["f", "G", "L"],
+  ["w", "x", "r"],
+  ["T", "Y", "L"],
+  ["G", "J", "E"],
+  ["L", "R", "T"],
+  ["y", "B", "w"],
+  ["J", "G", "R"],
+  ["x", "v", "l"],
+  ["B", "y", "E"],
+  ["Y", "l", "T"],
+  ["E", "B", "G"],
+  ["v", "x", "t"],
 ];
 
 function fieldColors(rng: SplitMix64, free: readonly string[], n: number): string[] {

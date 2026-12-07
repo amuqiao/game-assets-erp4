@@ -29,13 +29,13 @@ describe("parseSubjectGrid: strict, never repaired", () => {
   test("wrong row count, wrong row width and foreign characters are each named with 1-based positions", () => {
     const bad = [...BLOB.slice(0, 25)];
     bad[2] = `${bad[2]}n`;
-    bad[3] = `z${(bad[3] as string).slice(1)}`;
+    bad[3] = `Z${(bad[3] as string).slice(1)}`;
     const r = parseSubjectGrid(bad, 19, 26);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.reasons).toContain("行数 25，应为 26");
     expect(r.reasons).toContain("第 3 行 20 列，应为 19");
-    expect(r.reasons).toContain("第 4 行第 1 列「z」不是调色板键");
+    expect(r.reasons).toContain("第 4 行第 1 列「Z」不是调色板键");
   });
 
   test("spaces and empty subjects are rejected; long lists are capped with a total", () => {

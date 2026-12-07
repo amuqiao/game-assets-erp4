@@ -235,7 +235,7 @@ describe("checkShapes / renderShapes", () => {
     };
     expect(reasonsOf(null)[0]).toMatch(/^结构不合/);
     expect(reasonsOf({ ...CAT, shapes: [] }).length).toBeGreaterThan(0);
-    expect(reasonsOf({ ...CAT, shapes: [{ ...CAT.shapes[0], fill: "z" }] }).length).toBeGreaterThan(0);
+    expect(reasonsOf({ ...CAT, shapes: [{ ...CAT.shapes[0], fill: "Z" }] }).length).toBeGreaterThan(0);
     expect(reasonsOf({ ...CAT, extra: 1 }).length).toBeGreaterThan(0);
     expect(reasonsOf({ ...CAT, title: "" })).toEqual(["名称 0 字，须 1–20 字"]);
     expect(reasonsOf({ ...CAT, shapes: [{ ...CAT.shapes[0], rx: -2 }] })[0]).toMatch(/尺寸/);

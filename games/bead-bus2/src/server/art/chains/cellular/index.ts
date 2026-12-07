@@ -42,31 +42,31 @@ type P = z.output<typeof CellularParams>;
 
 /** 填充色 → 描边色（同色系更深一档）。 */
 const SHADE: Readonly<Record<string, string>> = {
-  c: "b",
-  e: "g",
-  f: "y",
-  g: "h",
-  j: "k",
-  l: "w",
-  m: "l",
-  n: "y",
-  o: "n",
-  p: "q",
-  q: "r",
-  s: "r",
-  t: "u",
-  u: "v",
-  w: "v",
-  x: "w",
-  y: "i",
+  d: "b",
+  w: "u",
+  r: "t",
+  u: "s",
+  l: "g",
+  Y: "R",
+  T: "Y",
+  v: "t",
+  x: "v",
+  y: "B",
+  B: "A",
+  E: "A",
+  G: "J",
+  J: "K",
+  R: "K",
+  L: "R",
+  t: "o",
 };
 const DARK = "a";
-const HIGHLIGHT = "d";
+const HIGHLIGHT = "f";
 /** 区域至少多大才加高光。 */
 const HIGHLIGHT_MIN = 12;
 
 /** 斑点色候选（亮色、浅色）。 */
-const SPOT_COLORS = ["d", "e", "m", "o", "p", "t", "x", "f"] as const;
+const SPOT_COLORS = ["f", "w", "T", "x", "y", "G", "L", "r"] as const;
 /** 斑块交界的扰动概率。 */
 const JITTER = 0.4;
 /** 斑点场的放大级数。 */

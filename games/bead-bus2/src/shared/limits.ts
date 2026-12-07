@@ -8,7 +8,10 @@ export const DOCKS = 5;
 export const SEAT_MAX = 64;
 
 /** 全游戏调色板的颜色数（R24，B2-0005 §2）。 */
-export const PALETTE_SIZE = 25;
+export const PALETTE_SIZE = 51;
+
+/** 同一张画里任意两色的最小 CIEDE2000 色差（B2-0005 §3；竞品同图最小色差的 P10）。 */
+export const PICTURE_MIN_DELTA_E = 7;
 
 /** 关卡格式 `bead-bus2-level@2` 的读取范围（B2-0003 §1）；生成只产五个预设尺寸。 */
 export const LEVEL_LIMITS = {

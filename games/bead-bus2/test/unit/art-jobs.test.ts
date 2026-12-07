@@ -253,7 +253,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
     );
     expect(submitted[0]?.params).toEqual({
       prompt: expect.stringMatching(
-        /^A cute cartoon illustration, the whole canvas filled[\s\S]*exactly 16 distinct colors in total, background included/,
+        /^A cute cartoon illustration, the whole canvas filled[\s\S]*exactly 19 distinct colors in total, background included/,
       ),
       size: "1024x1536",
       quality: "low",

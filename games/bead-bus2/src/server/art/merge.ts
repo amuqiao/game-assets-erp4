@@ -2,8 +2,10 @@
 // `mergeToN` 合并到种子取到的 N（现算、不存）。纯函数、确定：
 //   代价(a, b) = ΔE(a, b) × (1 + λ · r(a, b))，λ = 3；r = 共享边 L(a, b) ÷ min(周长 P(a), P(b))
 //   每轮取代价最小的一对（同代价取两色珠子总数小的，再取调色板序号小的：先比较小序号、再比较大序号），珠子少的
-//   并入珠子多的（同珠子数时序号大的并入序号小的），重算共享边与周长，直到颜色数 ≤ n。
+//   并入珠子多的（同珠子数时序号大的并入序号小的），重算共享边与周长，直到颜色数 ≤ n 且同图两两色差都不小于
+//   `PICTURE_MIN_DELTA_E`（调色板里有近似色，B2-0005 §3）；颜色数已够但还有近似色对时，只在近似色对里挑。
 // 不因珠子少而合并（点缀色原样保留）。每一步记保真分：与输入网格逐格一致的珠子格占全部珠子格的比例。
+import { PICTURE_MIN_DELTA_E } from "../../shared/limits.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import { paletteDistance } from "./color.ts";
 import type { Grid } from "./image.ts";
@@ -75,7 +77,7 @@ interface Adjacency {
   readonly counts: number[];
   /** 周长：与「非本色的格、空格或画框」相邻的边数。 */
   readonly perimeter: number[];
-  /** 共享边（四邻接的格对，一边一色），下标 a * 25 + b（a < b）。 */
+  /** 共享边（四邻接的格对，一边一色），下标 a * 调色板色数 + b（a < b）。 */
   readonly shared: Int32Array;
 }
 
@@ -111,6 +113,27 @@ function reading(adj: Adjacency, a: number, b: number): PairReading {
 
 const presentOf = (adj: Adjacency) => adj.counts.flatMap((c, i) => (c > 0 ? [i] : []));
 
+/** 出现的颜色里有没有色差 < `PICTURE_MIN_DELTA_E` 的一对。 */
+function hasNearPair(present: readonly number[]): boolean {
+  for (let p = 0; p < present.length; p++)
+    for (let q = p + 1; q < present.length; q++)
+      if (paletteDistance(present[p] as number, present[q] as number) < PICTURE_MIN_DELTA_E) return true;
+  return false;
+}
+
+/** 网格里色差最小的一对颜色及其色差（不足两色为 null；准入与报告用）。 */
+export function closestPair(grid: Grid): { readonly pair: readonly [string, string]; readonly deltaE: number } | null {
+  const present = colorCounts(grid).flatMap((c, i) => (c > 0 ? [i] : []));
+  let best: { pair: [string, string]; deltaE: number } | null = null;
+  for (let p = 0; p < present.length; p++)
+    for (let q = p + 1; q < present.length; q++) {
+      const [a, b] = [present[p] as number, present[q] as number];
+      const d = paletteDistance(a, b);
+      if (best === null || d < best.deltaE) best = { pair: [keyOf(a), keyOf(b)], deltaE: d };
+    }
+  return best;
+}
+
 /** 网格里每对出现的颜色的判据读数，按调色板序（报告与测试用，与 `mergeToN` 同一计算）。 */
 export function pairReadings(grid: Grid): PairReading[] {
   const adj = adjacency(indexCells(grid), grid.width, grid.height);
@@ -122,8 +145,8 @@ export function pairReadings(grid: Grid): PairReading[] {
 }
 
 /**
- * 按「色差 × 边界惩罚」把网格合并到至多 `n` 色（`n` ≥ 1 的整数）。颜色数已 ≤ n 时原样返回、没有步骤。画作阶段
- * `n` 取该尺寸的颜色上限；出关阶段取种子抽到的 N（R28、R30）。
+ * 按「色差 × 边界惩罚」把网格合并到至多 `n` 色（`n` ≥ 1 的整数），并消掉同图色差 < `PICTURE_MIN_DELTA_E` 的近似色
+ * 对。都已满足时原样返回、没有步骤。画作阶段 `n` 取该尺寸的颜色上限；出关阶段取种子抽到的 N（R28、R30）。
  */
 export function mergeToN(grid: Grid, n: number): MergeResult {
   if (!Number.isInteger(n) || n < 1) throw new Error(`mergeToN: n must be a positive integer, got ${n}`);
@@ -137,13 +160,15 @@ export function mergeToN(grid: Grid, n: number): MergeResult {
   for (;;) {
     const adj = adjacency(cells, grid.width, grid.height);
     const present = presentOf(adj);
-    if (present.length <= n) break;
+    const tooMany = present.length > n;
+    if (!tooMany && !hasNearPair(present)) break;
     let best: { a: number; b: number; reading: PairReading; total: number } | null = null;
     // Pairs in palette order (smaller index, then larger): only a strictly better pair replaces the best, so equal
-    // cost and equal bead total keep the earlier pair.
+    // cost and equal bead total keep the earlier pair. With few enough colors only near pairs are candidates.
     for (let p = 0; p < present.length; p++)
       for (let q = p + 1; q < present.length; q++) {
         const [a, b] = [present[p] as number, present[q] as number];
+        if (!tooMany && paletteDistance(a, b) >= PICTURE_MIN_DELTA_E) continue;
         const r = reading(adj, a, b);
         const total = (adj.counts[a] as number) + (adj.counts[b] as number);
         if (best === null || r.cost < best.reading.cost || (r.cost === best.reading.cost && total < best.total))

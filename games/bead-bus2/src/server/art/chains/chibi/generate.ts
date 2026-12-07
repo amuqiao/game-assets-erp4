@@ -84,11 +84,11 @@ const KEY_INDEX = new Map(PALETTE.map((c, i) => [c.key, i]));
 const idx = (k: string) => KEY_INDEX.get(k) as number;
 
 // 角色分组（调色板键，见 shared/palette.ts）。
-const DARK = ["a", "v", "i", "k"];
-const MAIN = ["f", "g", "j", "l", "n", "o", "p", "q", "s", "t", "u", "w", "x", "y", "c", "m", "e"];
-const LIGHT = ["d", "e", "m", "f", "x", "t", "o"];
-const CHEEK = ["l", "m", "f", "j"];
-const BRIGHT = ["j", "l", "n", "o", "p", "q", "s", "t", "u", "w", "x", "y", "f", "m", "e", "d", "c", "g"];
+const DARK = ["a", "K", "o", "g"];
+const MAIN = ["r", "u", "l", "Y", "v", "x", "y", "B", "E", "G", "J", "R", "L", "t", "d", "T", "w"];
+const LIGHT = ["f", "w", "T", "r", "L", "G", "x"];
+const CHEEK = ["Y", "T", "r", "l"];
+const BRIGHT = ["l", "Y", "v", "x", "y", "B", "E", "G", "J", "R", "L", "t", "r", "T", "w", "f", "d", "u"];
 
 /** 两层值噪声（格点随机值 + smoothstep 双线性插值）加竖向梯度，归一到 [0, 1)。 */
 function valueNoise(width: number, height: number, scale: number, rng: SplitMix64, tilt: number): Float64Array {
@@ -170,7 +170,14 @@ export function generateChibi(
   const second = take(LIGHT);
   // 预算：描边、主色、浅色必有，余下 r 色里背景至少 3 色；高光、腮红、阴影依次在预算够时各占一色，不够就借用。
   const r = knobs.colors - 3;
-  const highlight = r >= 4 ? (used.has(idx("d")) ? take(["o", "e"]) : (used.add(idx("d")), idx("d"))) : second;
+  // 高光优先纯白；纯白已被占用时取柠檬黄或金黄。
+  const takeHighlight = () => {
+    const white = idx("f");
+    if (used.has(white)) return take(["x", "w"]);
+    used.add(white);
+    return white;
+  };
+  const highlight = r >= 4 ? takeHighlight() : second;
   const ownCheek = r >= 5;
   const cheekOwn = ownCheek ? take(CHEEK) : -1;
   // 阴影色：比主色暗（L* 低 8 以上）且色差最小、未被占用的一色；预算不够或没有就不画阴影。

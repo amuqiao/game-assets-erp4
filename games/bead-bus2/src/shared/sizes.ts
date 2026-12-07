@@ -23,7 +23,7 @@ export const SIZE_PRESETS: readonly SizePreset[] = [
   { key: "s24x28", width: 24, height: 28, fill: "full", colors: { min: 4, max: 12 }, seatCap: 24, columns: 3 },
   { key: "s30x32", width: 30, height: 32, fill: "full", colors: { min: 5, max: 14 }, seatCap: 32, columns: 4 },
   { key: "s38x42", width: 38, height: 42, fill: "full", colors: { min: 6, max: 16 }, seatCap: 40, columns: 5 },
-  { key: "s38x52", width: 38, height: 52, fill: "full", colors: { min: 6, max: 16 }, seatCap: 45, columns: 5 },
+  { key: "s38x52", width: 38, height: 52, fill: "full", colors: { min: 6, max: 19 }, seatCap: 45, columns: 5 },
 ];
 
 export const SIZE_KEYS: readonly SizeKey[] = SIZE_PRESETS.map((s) => s.key);

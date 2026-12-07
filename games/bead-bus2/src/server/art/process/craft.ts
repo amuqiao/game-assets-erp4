@@ -29,8 +29,8 @@ function exampleGrid(size: ArtSize): Grid {
     let row = "";
     for (let x = 0; x < size.width; x++) {
       if (size.composition === "SUBJECT" && (x < 2 || y < 2)) row += EMPTY_CELL;
-      else if (y === 9 && x !== 8) row += "j";
-      else row += x < 9 ? "a" : y < 9 ? "b" : "c";
+      else if (y === 9 && x !== 8) row += "l";
+      else row += x < 9 ? "a" : y < 9 ? "b" : "d";
     }
     rows.push(row);
   }

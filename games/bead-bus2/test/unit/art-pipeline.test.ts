@@ -14,6 +14,7 @@ import {
   chooseCandidate,
   deltaE2000,
   type Grid,
+  type Lab,
   LOOP_MIN_DELTA,
   mergeToN,
   PALETTE_LAB,
@@ -23,6 +24,7 @@ import {
   withTransparent,
 } from "../../src/server/index.ts";
 import { PALETTE } from "../../src/shared/index.ts";
+import { PALETTE_SIZE, PICTURE_MIN_DELTA_E } from "../../src/shared/limits.ts";
 import {
   donut,
   gradient,
@@ -71,19 +73,20 @@ describe("color distance", () => {
     expect(Math.abs(white[1]) + Math.abs(white[2])).toBeLessThan(0.01);
   });
 
-  test("the 25-color palette keeps every pair at least 12 apart", () => {
-    expect(PALETTE).toHaveLength(25);
-    expect(new Set(PALETTE.map((c) => c.key)).size).toBe(25);
+  test("the palette has distinct keys and colors; near colors exist only across pictures, never within one", () => {
+    expect(PALETTE).toHaveLength(PALETTE_SIZE);
+    expect(new Set(PALETTE.map((c) => c.key)).size).toBe(PALETTE_SIZE);
+    expect(new Set(PALETTE.map((c) => c.hex)).size).toBe(PALETTE_SIZE);
     for (let i = 0; i < PALETTE.length; i++)
-      for (let j = i + 1; j < PALETTE.length; j++) expect(paletteDistance(i, j)).toBeGreaterThanOrEqual(12);
+      for (let j = i + 1; j < PALETTE.length; j++) expect(paletteDistance(i, j)).toBeGreaterThan(0);
   });
 });
 
 /** More colors than the 17×18 upper limit, far from the magenta background. */
-const TOO_MANY: Rgb[] = ["j", "u", "o", "q", "w", "l", "v", "a"].map((k) => hex(k));
+const TOO_MANY: Rgb[] = ["l", "J", "x", "B", "R", "Y", "K", "a"].map((k) => hex(k));
 
 describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
-  test("five presets: colors 2–6, 4–12, 5–14, 6–16, 6–16 (R60); only 17×18 leaves space", () => {
+  test("five presets: colors 2–6, 4–12, 5–14, 6–16, 6–19 (R60); only 17×18 leaves space", () => {
     expect(
       ART_SIZES.map((s) => [s.key, s.width, s.height, s.composition, s.canvas, s.colors.min, s.colors.max, s.smax]),
     ).toEqual([
@@ -91,7 +94,7 @@ describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
       ["s24x28", 24, 28, "SCENE", "1024x1024", 4, 12, 24],
       ["s30x32", 30, 32, "SCENE", "1024x1024", 5, 14, 32],
       ["s38x42", 38, 42, "SCENE", "1024x1024", 6, 16, 40],
-      ["s38x52", 38, 52, "SCENE", "1024x1536", 6, 16, 45],
+      ["s38x52", 38, 52, "SCENE", "1024x1536", 6, 19, 45],
     ]);
     expect(() => artSizeByKey("s20x20")).toThrow("unknown artwork size s20x20");
   });
@@ -105,8 +108,8 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     const g = a.chosen?.grid as Grid;
     expect([g.width, g.height]).toEqual([17, 18]);
     // White is the snowman's body: the most beads of any color.
-    expect(count(g, "d")).toBeGreaterThan(beadsOf(g) / 2);
-    expect(colorSet(g)).toEqual(new Set(["a", "d", "j", "n"]));
+    expect(count(g, "f")).toBeGreaterThan(beadsOf(g) / 2);
+    expect(colorSet(g)).toEqual(new Set(["a", "f", "l", "v"]));
     expect(a.chosen?.merges).toEqual([]);
   });
 
@@ -140,22 +143,35 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
   });
 
   test("③ palette colors within ΔE 20 of the background are left out; the near-background subject maps elsewhere", () => {
-    // Without the exclusion the pink-purple would map to purple (w), which is ΔE < 20 from magenta.
+    // Without the exclusion the pink-purple would map to grape purple (R), which is ΔE < 20 from magenta.
     const lab = rgbToLab(...PINK_PURPLE);
     const nearest = PALETTE_LAB.reduce(
       (best, p, i) => (deltaE2000(lab, p) < deltaE2000(lab, PALETTE_LAB[best] as typeof p) ? i : best),
       0,
     );
-    expect(PALETTE[nearest]?.key).toBe("w");
+    expect(PALETTE[nearest]?.key).toBe("R");
     expect(deltaE2000(lab, rgbToLab(...MAGENTA))).toBeGreaterThan(12);
 
     const a = assess(nearBackground(), S17);
-    expect(a.excluded).toEqual(["w"]);
+    expect(a.excluded).toContain("R");
+    const magenta = rgbToLab(...MAGENTA);
+    for (const k of a.excluded)
+      expect(deltaE2000(magenta, PALETTE_LAB[PALETTE.findIndex((c) => c.key === k)] as Lab)).toBeLessThan(20);
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
-    expect(count(g, "w")).toBe(0);
-    expect(count(g, "l")).toBeGreaterThan(count(g, "r") / 2);
-    expect(colorSet(g)).toEqual(new Set(["r", "l", "o"]));
+    for (const k of a.excluded) expect(count(g, k)).toBe(0);
+    // The dark green frame and the yellow heart map to their nearest colors; the pink-purple takes a third, allowed one.
+    const nearestKey = (rgb: Rgb) => {
+      const l = rgbToLab(...rgb);
+      return PALETTE[
+        PALETTE_LAB.reduce((b, p, i) => (deltaE2000(l, p) < deltaE2000(l, PALETTE_LAB[b] as Lab) ? i : b), 0)
+      ]?.key;
+    };
+    const set = colorSet(g);
+    expect(set.size).toBe(3);
+    expect(set).toContain(nearestKey([31, 107, 58]));
+    expect(set).toContain(nearestKey([249, 210, 43]));
+    for (const k of set) expect(a.excluded).not.toContain(k);
   });
 
   test("the rasterized trial strawberry (magenta, single subject): 17×18 with margins, three colors, high fidelity", () => {
@@ -163,14 +179,14 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
     expect([g.width, g.height]).toEqual([17, 18]);
-    expect(colorSet(g)).toEqual(new Set(["j", "k", "q"]));
+    expect(colorSet(g)).toEqual(new Set(["l", "o", "B"]));
     expect(beadsOf(g)).toBeLessThan(17 * 18);
     expect(a.chosen?.fidelity).toBeGreaterThan(0.85);
     // Accent colors: fewer beads than Smax 15 (the stem and leaves; the red berry is far more).
     expect(a.chosen?.accents).toEqual(
       [...colorSet(g)].sort().flatMap((k) => (count(g, k) < 15 ? [{ key: k, beads: count(g, k) }] : [])),
     );
-    expect(a.chosen?.accents.map((c) => c.key)).not.toContain("j");
+    expect(a.chosen?.accents.map((c) => c.key)).not.toContain("l");
   });
 
   test("more colors than the upper limit merge down to it with the boundary-weighted criterion", () => {
@@ -226,7 +242,7 @@ describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63
   });
 
   test("a picture too poor in colours for the size is refused as 「颜色不足」 (admission is per candidate)", () => {
-    const a = assess(sectors([hex("j"), hex("u")]), S38);
+    const a = assess(sectors([hex("l"), hex("J")]), S38);
     expect(a.problems).toEqual([]);
     expect(a.processed.map((c) => c.problems)).toEqual([[expect.stringContaining("颜色不足")]]);
   });
@@ -239,30 +255,40 @@ describe("filled (24×28 and up): an opaque whole picture, cut edge to edge (R63
 
 describe("admission for the preset (B2-0005 §5)", () => {
   test("each condition is reported with its rule and the actual value", () => {
-    const ok = grid(["jjuu", "ooqq"]);
+    const ok = grid(["llJJ", "xxBB"]);
     const s = { ...S24_LOOSE, width: 4, height: 2 };
     expect(admissionChecks(ok, s).map((c) => [c.id, c.title, c.ok])).toEqual([
       ["SIZE", "尺寸", true],
       ["COLORS", "颜色数", true],
+      ["DISTINCT", "同图色差", true],
       ["EMPTY", "空格", true],
       ["EXIT", "能出珠", true],
     ]);
+    // Two near colors of the palette (grey white and pure white) in one picture fail the distinct-colors check.
+    const near = grid(["eeJJ", "ffBB"]);
+    expect(
+      paletteDistance(
+        PALETTE.findIndex((c) => c.key === "e"),
+        PALETTE.findIndex((c) => c.key === "f"),
+      ),
+    ).toBeLessThan(PICTURE_MIN_DELTA_E);
+    expect(admissionChecks(near, s).find((c) => c.id === "DISTINCT")).toMatchObject({ ok: false });
     expect(admissionChecks(ok, S24).find((c) => c.id === "SIZE")).toMatchObject({
       ok: false,
       actual: "4×2",
       expected: "24×28",
     });
-    expect(admissionChecks(grid(["jjuu", "oo.q"]), s).find((c) => c.id === "EMPTY")).toMatchObject({
+    expect(admissionChecks(grid(["llJJ", "xx.B"]), s).find((c) => c.id === "EMPTY")).toMatchObject({
       ok: false,
       actual: "1 格",
       expected: "不允许（铺满）",
     });
     const subject = { ...S17, width: 4, height: 2 };
-    expect(admissionChecks(grid(["jj..", "...."]), subject).find((c) => c.id === "EMPTY")?.ok).toBe(true);
-    expect(admissionChecks(grid(["jjuu", "...."]), subject).find((c) => c.id === "EXIT")?.ok).toBe(true);
+    expect(admissionChecks(grid(["ll..", "...."]), subject).find((c) => c.id === "EMPTY")?.ok).toBe(true);
+    expect(admissionChecks(grid(["llJJ", "...."]), subject).find((c) => c.id === "EXIT")?.ok).toBe(true);
     // A bead reaches the bottom edge through empty cells.
     expect(
-      admissionChecks(grid(["jjjj", "j..j", "...."]), { ...subject, height: 3 }).find((c) => c.id === "EXIT")?.ok,
+      admissionChecks(grid(["llll", "l..l", "...."]), { ...subject, height: 3 }).find((c) => c.id === "EXIT")?.ok,
     ).toBe(true);
     expect(admissionChecks(grid(["....", "...."]), subject).find((c) => c.id === "EXIT")?.ok).toBe(false);
     const over = S17.colors.max + 1;
@@ -349,7 +375,7 @@ describe("rejections, pick and determinism", () => {
   });
 
   test("the loop is a beam: each chain hands over at most loop_keep candidates ranked by the chain pick; each kept step lowers the loss by at least the minimum (R65)", () => {
-    const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
+    const bytes = sectors(["l", "J", "x", "B", "R", "Y"].map(hex), 0.6);
     const settings = (loop_steps: number, loop_keep: number): ProcessSettings => ({
       crafts: ["base", "lines", "split"],
       variants: 1,
@@ -402,7 +428,7 @@ describe("rejections, pick and determinism", () => {
   });
 
   test("the final pick only chooses among the handed-over candidates that are admitted", () => {
-    const bytes = sectors(["j", "u", "o", "q", "w", "l"].map(hex), 0.6);
+    const bytes = sectors(["l", "J", "x", "B", "R", "Y"].map(hex), 0.6);
     const a = assessImage(bytes, S24, { ...BASE, crafts: ["base", "lines"], loop_steps: 1, loop_keep: 2 });
     const chosen = chooseCandidate([a]);
     if (chosen !== null) expect(a.processed[chosen.candidate]?.problems).toEqual([]);

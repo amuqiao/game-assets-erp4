@@ -161,15 +161,15 @@ function iconKey(ch: string, main: Ramp, flatten: boolean): string | null {
     case "3":
       return flatten ? main.base : main.hi;
     case "4":
-      return "q";
+      return "B";
     case "5":
-      return "r";
+      return "A";
     case "6":
-      return "d";
+      return "f";
     case "7":
       return "a";
     case "8":
-      return "o";
+      return "x";
     default:
       return null;
   }
@@ -232,7 +232,7 @@ export function patternMotif(p: PatternMotifParams, size: ArtSize, seed: bigint)
   const target = Math.min(size.colors.max, Math.max(size.colors.min, p.palette_size));
   const [rampA, rampB] = shuffled(
     rng,
-    BODY_RAMPS.filter((r) => r.base !== "d" && r.base !== "c"),
+    BODY_RAMPS.filter((r) => r.base !== "f" && r.base !== "d"),
   ) as [Ramp, Ramp];
 
   // 主图标：模板里较大的几个，按整数倍放大到不超过 `hero_span` 的画宽。

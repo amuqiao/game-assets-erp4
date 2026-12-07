@@ -29,25 +29,25 @@ const ramp = (hi: string, base: string, lo: string): Ramp => ({ hi, base, lo });
 
 /** 主体材质：可爱角色常见的饱和色或奶油色，每阶都是调色板里同色相的邻色。 */
 export const BODY_RAMPS: readonly Ramp[] = [
-  ramp("m", "l", "k"), // 粉
-  ramp("e", "n", "y"), // 橙
-  ramp("e", "o", "n"), // 黄
-  ramp("e", "g", "h"), // 棕褐
-  ramp("g", "h", "i"), // 棕
-  ramp("p", "q", "r"), // 绿
-  ramp("t", "s", "r"), // 青
-  ramp("t", "u", "v"), // 蓝
-  ramp("x", "w", "v"), // 紫
-  ramp("d", "d", "c"), // 白
-  ramp("d", "c", "b"), // 灰
-  ramp("f", "j", "k"), // 红
+  ramp("T", "Y", "g"), // 粉
+  ramp("w", "v", "t"), // 橙
+  ramp("w", "x", "v"), // 黄
+  ramp("w", "u", "s"), // 棕褐
+  ramp("u", "s", "o"), // 棕
+  ramp("y", "B", "A"), // 绿
+  ramp("G", "E", "A"), // 青
+  ramp("G", "J", "K"), // 蓝
+  ramp("L", "R", "K"), // 紫
+  ramp("f", "f", "d"), // 白
+  ramp("f", "d", "b"), // 灰
+  ramp("r", "l", "g"), // 红
 ];
 
 /** 副材质（肚皮、内耳、嘴套）：浅色。 */
-export const PATCH_RAMPS: readonly Ramp[] = [ramp("d", "e", "f"), ramp("d", "d", "c"), ramp("d", "m", "l")];
+export const PATCH_RAMPS: readonly Ramp[] = [ramp("f", "w", "r"), ramp("f", "f", "d"), ramp("f", "T", "Y")];
 
 /** 描边色：深色，主体外圈与部件间的线。 */
-export const OUTLINE_KEYS = ["a", "a", "i"] as const;
+export const OUTLINE_KEYS = ["a", "a", "o"] as const;
 
 /** 画布：行优先的调色板键数组。 */
 export class Canvas {

@@ -15,7 +15,7 @@ export const SAMPLES = {
   dot_stripes: {
     title: "波点条纹",
     symmetry: 1,
-    accents: ["o", "l"],
+    accents: ["x", "Y"],
     rows: [
       "uuuuuuuuuuuu",
       "uuuuuuuuuuuu",
@@ -36,7 +36,7 @@ export const SAMPLES = {
   flower_band: {
     title: "花边带",
     symmetry: 1,
-    accents: ["j", "s"],
+    accents: ["l", "E"],
     rows: [
       "kkkkkkkkkkkk",
       "ollollolloll",
@@ -55,13 +55,13 @@ export const SAMPLES = {
   tiles: {
     title: "瓷砖",
     symmetry: 1,
-    accents: ["t", "w"],
+    accents: ["G", "R"],
     rows: ["dttcdwwc", "tttcwwwc", "ttucwwvc", "cccccccc", "dwwcdttc", "wwwctttc", "wwvcttuc", "cccccccc"],
   },
   bricks: {
     title: "砖纹",
     symmetry: 1,
-    accents: ["y", "f"],
+    accents: ["t", "r"],
     rows: [
       "yyyyyyyefffffffe",
       "yyyyyyheffffffye",
@@ -80,7 +80,7 @@ export const SAMPLES = {
   heart_stripes: {
     title: "爱心条纹",
     symmetry: 1,
-    accents: ["j", "l"],
+    accents: ["l", "Y"],
     rows: [
       "mkmkmmmmmmmm",
       "kjkjkmmmmmmm",
@@ -99,7 +99,7 @@ export const SAMPLES = {
   star_stripes: {
     title: "星星条纹",
     symmetry: 1,
-    accents: ["o", "s"],
+    accents: ["x", "E"],
     rows: [
       "vvvavvvvvvvvvvvv",
       "vvaoavvvvvvvvvvv",

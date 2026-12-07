@@ -157,14 +157,14 @@ describe("admission charts", () => {
         features: {
           occluded: [
             { color: "a", share: 1, cars: 3 },
-            { color: "j", share: 0.5, cars: 2 },
+            { color: "l", share: 0.5, cars: 2 },
           ],
         } as unknown as Admission["features"],
       }),
     );
     valid(chart);
     expect(chart?.series.map((s) => [s.name, s.emphasis, s.points.map((p) => p.x)])).toEqual([
-      ["部分被遮挡", undefined, ["红（j）"]],
+      ["部分被遮挡", undefined, ["朱红（l）"]],
       ["完全被遮挡", "HIGHLIGHT", ["黑（a）"]],
     ]);
     expect(occlusionChart(admission({}))).toBeNull();
@@ -173,7 +173,7 @@ describe("admission charts", () => {
   test("merge: fidelity starts at 100% and falls one point per merged colour; no merge draws nothing", () => {
     const merges = [
       { from: "b", into: "a", deltaE: 12.3, r: 0, cost: 12.3, changedCells: 4, colors: 3, fidelity: 0.98 },
-      { from: "c", into: "a", deltaE: 14, r: 0, cost: 14, changedCells: 6, colors: 2, fidelity: 0.95 },
+      { from: "d", into: "a", deltaE: 14, r: 0, cost: 14, changedCells: 6, colors: 2, fidelity: 0.95 },
     ] as unknown as Admission["merges"];
     const chart = mergeChart(admission({ merges, sourceColors: 4 }));
     valid(chart);

@@ -515,7 +515,7 @@ describe("jobs", () => {
       type: "string",
       oneOf: expect.arrayContaining([
         expect.objectContaining({ const: "s17x18", title: "17×18，默认透明留空，2–6 色" }),
-        expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–16 色" }),
+        expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–19 色" }),
       ]),
     });
   });

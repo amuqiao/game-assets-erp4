@@ -64,15 +64,15 @@ const EXAMPLE: ShapesPlan = {
   title: "红苹果",
   background: {
     ground: "stripes",
-    ground_colors: ["t", "x"],
+    ground_colors: ["G", "L"],
     ground_scale: 4,
     scatter: "dots",
-    scatter_colors: ["d", "o"],
+    scatter_colors: ["f", "x"],
     scatter_spacing: 4,
   },
   shapes: [
-    { type: "ellipse", cx: 19, cy: 30, rx: 13, ry: 12, fill: "j", outline: true, layer: 1 },
-    { type: "rect", x: 18, y: 12, w: 2, h: 7, radius: 1, fill: "h", outline: true, layer: 0 },
+    { type: "ellipse", cx: 19, cy: 30, rx: 13, ry: 12, fill: "l", outline: true, layer: 1 },
+    { type: "rect", x: 18, y: 12, w: 2, h: 7, radius: 1, fill: "s", outline: true, layer: 0 },
     {
       type: "polygon",
       points: [
@@ -80,7 +80,7 @@ const EXAMPLE: ShapesPlan = {
         { x: 27, y: 11 },
         { x: 25, y: 17 },
       ],
-      fill: "q",
+      fill: "B",
       outline: true,
       layer: 0,
     },

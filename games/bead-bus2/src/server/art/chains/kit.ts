@@ -16,6 +16,7 @@ import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import { type Evaluation, evaluate } from "../evaluate.ts";
 import type { Grid } from "../image.ts";
+import { mergeToN } from "../merge.ts";
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
@@ -96,7 +97,10 @@ interface Evaluated {
   readonly problems: readonly string[];
 }
 
-/** 评估 → 挑选 → 报告 → 落件。都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐个写明。 */
+/**
+ * 规范化 → 评估 → 挑选 → 报告 → 落件。规范化同出画管线第 4 步：按色差 × 边界惩罚合并到该尺寸的颜色上限，并消掉同图
+ * 近似色对（`mergeToN`）。都不准入时以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败，详情逐个写明。
+ */
 export function finishChain(
   ctx: Pick<GameContext<unknown>, "fail">,
   chain: ChainInfo,
@@ -106,7 +110,8 @@ export function finishChain(
   extraReport: readonly ReportBlock[] = [],
 ): ProductionOutput {
   const size = artSizeByKey(params.size);
-  const evaluated: Evaluated[] = candidates.map((candidate) => {
+  const evaluated: Evaluated[] = candidates.map((raw) => {
+    const candidate = { ...raw, grid: mergeToN(raw.grid, size.colors.max).grid };
     const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
     return { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
   });

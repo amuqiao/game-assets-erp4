@@ -1,11 +1,13 @@
 // 管线第 5 步（B2-0005 §5）：画作对所选预设尺寸的准入，逐条给出判据、实际值与结果：尺寸、颜色数（低于下限即「颜色
-// 不足」，R8）、空格（只有单主体留空允许）、能出珠。保真分只进报告、不拦截。
+// 不足」，R8）、同图色差（两两不小于 `PICTURE_MIN_DELTA_E`，§3）、空格（只有单主体留空允许）、能出珠。保真分只进
+// 报告、不拦截。
+import { PICTURE_MIN_DELTA_E } from "../../shared/limits.ts";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import type { Grid } from "./image.ts";
-import { colorCounts } from "./merge.ts";
+import { closestPair, colorCounts } from "./merge.ts";
 import type { ArtSize } from "./sizes.ts";
 
-export type CheckId = "SIZE" | "COLORS" | "EMPTY" | "EXIT";
+export type CheckId = "SIZE" | "COLORS" | "DISTINCT" | "EMPTY" | "EXIT";
 
 export interface Check {
   readonly id: CheckId;
@@ -82,6 +84,7 @@ export function admissionChecks(grid: Grid, size: ArtSize): Check[] {
   const { min, max } = size.colors;
   const exits = canExit(grid);
   const subject = size.composition === "SUBJECT";
+  const closest = closestPair(grid);
   return [
     {
       id: "SIZE",
@@ -106,6 +109,13 @@ export function admissionChecks(grid: Grid, size: ArtSize): Check[] {
             problem: `颜色不足：${stats.colors} 色，${size.title} 至少 ${min} 色；请重新出图（换种子或换题材）或换更小的尺寸`,
           }
         : {}),
+    },
+    {
+      id: "DISTINCT",
+      title: "同图色差",
+      expected: `两两 ≥ ${PICTURE_MIN_DELTA_E}`,
+      actual: closest === null ? "不足两色" : `最近一对 ${closest.pair.join("、")} ${closest.deltaE.toFixed(1)}`,
+      ok: closest === null || closest.deltaE >= PICTURE_MIN_DELTA_E,
     },
     {
       id: "EMPTY",

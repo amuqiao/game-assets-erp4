@@ -60,7 +60,7 @@ export const artworkDecodeTool = defineTool({
   examples: [
     {
       // 2×2：红、白 / 空、黑。
-      data: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGN4YKz3/+uXd/8ZQEBGRuk/AFDeB3BKPcwyAAAAAElFTkSuQmCC",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4XmP4Yar3HwQYQEBEQO4/AFQLB5iTBvglAAAAAElFTkSuQmCC",
     },
   ],
 });

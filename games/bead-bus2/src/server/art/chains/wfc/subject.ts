@@ -5,29 +5,29 @@ import type { SplitMix64 } from "../../../../shared/random.ts";
 
 /** 每种填充色的阴影色（同色系更深一档）。 */
 export const SHADE: Readonly<Record<string, string>> = {
-  d: "c",
-  e: "g",
-  f: "y",
-  g: "h",
-  j: "k",
-  l: "j",
-  m: "l",
-  n: "y",
-  o: "n",
-  p: "q",
-  q: "r",
-  s: "r",
-  t: "u",
-  u: "v",
-  w: "v",
-  x: "w",
-  y: "h",
+  f: "d",
+  w: "u",
+  r: "t",
+  u: "s",
+  l: "g",
+  Y: "l",
+  T: "Y",
+  v: "t",
+  x: "v",
+  y: "B",
+  B: "A",
+  E: "A",
+  G: "J",
+  J: "K",
+  R: "K",
+  L: "R",
+  t: "s",
 };
 /** 主体可用的填充色。 */
-export const SUBJECT_FILLS = ["f", "j", "l", "n", "o", "p", "q", "s", "t", "u", "w", "y"] as const;
+export const SUBJECT_FILLS = ["r", "l", "Y", "v", "x", "y", "B", "E", "G", "J", "R", "t"] as const;
 
 const OUTLINE = "a";
-const HIGHLIGHT = "d";
+const HIGHLIGHT = "f";
 
 interface Part {
   readonly inside: (x: number, y: number) => boolean;
@@ -79,7 +79,7 @@ export function drawSubject(
   const pick = () => pool.splice(rng.below(pool.length), 1)[0] as string;
   const main = pick();
   const second = pick();
-  const belly = avoid.has("e") ? "d" : "e";
+  const belly = avoid.has("w") ? "f" : "w";
   const kindOfTexture = TEXTURES[rng.below(TEXTURES.length)] as Texture;
   const texture = { kind: kindOfTexture, color: kindOfTexture === "stripes" ? (SHADE[main] as string) : pick() };
   const s = (Math.min(width, height) / 38) * scale;
@@ -214,7 +214,7 @@ export function drawSubject(
     }
   if (face !== null) {
     const ex = Math.max(2, face.r * 0.42);
-    const cheek = main === "l" || main === "m" ? "j" : "l";
+    const cheek = main === "Y" || main === "T" ? "l" : "Y";
     for (const side of [-1, 1]) {
       const x0 = Math.round(face.x + side * ex - 0.5);
       const y0 = Math.round(face.y - 1);
