@@ -25,7 +25,7 @@ export interface ChibiKnobs {
   readonly bg_tilt: number;
   /** 色带交界描彩线的概率。 */
   readonly bg_lines: number;
-  /** 背景同色连通块超过这个面积（珠）就沿半档等值线再分；0 不分。默认取 2 车（38×52 的 Smax 45 × 2）。 */
+  /** 背景同色连通块超过这个面积（珠）就沿半档等值线再分；0 不分。默认 90 珠（约 2 到 3 车）。 */
   readonly bg_max_area: number;
   /** 背景点缀（十字星、2×2 圆点）密度：每 100 珠背景的个数。 */
   readonly bg_decor: number;

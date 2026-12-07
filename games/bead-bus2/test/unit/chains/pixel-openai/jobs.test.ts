@@ -6,7 +6,11 @@ import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../../module.ts";
-import { drawSubjects } from "../../../../src/server/art/chains/pixel-openai/orchestrate.ts";
+import {
+  COLOR_COUNT_WEIGHTS,
+  drawColorCount,
+  drawSubjects,
+} from "../../../../src/server/art/chains/pixel-openai/orchestrate.ts";
 import {
   artPixelOpenai,
   PIXEL_OPENAI,
@@ -14,7 +18,7 @@ import {
   PIXEL_SCHEMES,
   pixelLook,
 } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
-import { artOpenaiSprite } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
+import { artOpenaiSprite, OPENAI_SPRITE } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
 import { evidence, failed, runOrchestrated, succeeded } from "../../support/jobs.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
 
@@ -63,6 +67,13 @@ describe("art_pixel_openai: look", () => {
     for (const d of drawn) expect(PIXEL_SCHEMES.some((s) => s.colors === d)).toBe(true);
     expect(new Set(drawn).size).toBeGreaterThan(PIXEL_SCHEMES.length / 2);
   });
+
+  test("without a color count each candidate draws one from the table by its sub-seed", () => {
+    expect(drawColorCount(42n)).toBe(drawColorCount(42n));
+    const drawn = Array.from({ length: 256 }, (_, i) => drawColorCount(BigInt(i) * 104729n));
+    for (const d of drawn) expect(COLOR_COUNT_WEIGHTS.some((c) => c.colors === d)).toBe(true);
+    expect(new Set(drawn).size).toBeGreaterThan(COLOR_COUNT_WEIGHTS.length / 2);
+  });
 });
 
 describe("art_pixel_openai", SLOW, () => {
@@ -87,6 +98,8 @@ describe("art_pixel_openai", SLOW, () => {
     // 每张的提示词都写进了一个场景表里的场景。
     for (const c of submitted)
       expect(PIXEL_SCENES.some((sc) => (c.params as { prompt: string }).prompt.includes(sc))).toBe(true);
+    // 没填颜色数：每张的提示词写进按子种子抽到的颜色数。
+    for (const c of submitted) expect((c.params as { prompt: string }).prompt).toMatch(/about (\d+) colors in total/);
     expect(output.items).toHaveLength(1);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
@@ -164,7 +177,7 @@ describe("art_openai_sprite", SLOW, () => {
       background: "transparent",
     });
     const item = output.items[0];
-    expect(item?.attributes).toMatchObject({ chain: "art_openai_sprite", chain_version: 1 });
+    expect(item?.attributes).toMatchObject({ chain: "art_openai_sprite", chain_version: OPENAI_SPRITE.version });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);

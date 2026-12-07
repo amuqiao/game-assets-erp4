@@ -23,9 +23,10 @@ export const PAID_SHAPE = {
     .regex(/^[\x20-\x7e]+$/)
     .optional()
     .meta({ title: "英文主体", description: "画什么（一个可爱的角色或物件）；不填按种子从角色池抽，每张一个" }),
-  colors: z.int().min(6).max(19).default(15).meta({
+  colors: z.int().min(6).max(19).optional().meta({
     title: "颜色数",
-    description: "还原后合并到至多几色（6–19，默认 15，竞品 38×52 中位 13 色）；也写进提示词",
+    description:
+      "还原后合并到至多几色（6–19），也写进提示词；不填每张按子种子从竞品 38×52 的颜色数分布抽（8–19 色，中位 13）",
   }),
   quality: choice({ low: "低（最便宜）", medium: "中", high: "高" })
     .default("low")
@@ -34,8 +35,44 @@ export const PAID_SHAPE = {
 
 export interface PaidCommon extends ChainCommon {
   readonly subject_en?: string | undefined;
-  readonly colors: number;
+  readonly colors?: number | undefined;
   readonly quality: "low" | "medium" | "high";
+}
+
+/** 一张候选实际用的参数：颜色数已定（手填的，或按子种子抽的）。 */
+export type ImageParams<P extends PaidCommon> = Omit<P, "colors"> & { readonly colors: number };
+
+/**
+ * 颜色数的抽签表：竞品 38×52 画作 112 张的颜色数与张数（权重）。不填颜色数时每张候选按子种子加权抽一个，免得张张
+ * 同一个颜色数（固定 15 时 20 张全是 15 色，竞品 8–19 色、中位 13）。竞品只作参考，可调。
+ */
+export const COLOR_COUNT_WEIGHTS: readonly { readonly colors: number; readonly weight: number }[] = [
+  { colors: 8, weight: 2 },
+  { colors: 9, weight: 2 },
+  { colors: 10, weight: 4 },
+  { colors: 11, weight: 7 },
+  { colors: 12, weight: 18 },
+  { colors: 13, weight: 24 },
+  { colors: 14, weight: 15 },
+  { colors: 15, weight: 13 },
+  { colors: 16, weight: 15 },
+  { colors: 17, weight: 7 },
+  { colors: 18, weight: 3 },
+  { colors: 19, weight: 2 },
+];
+const COLOR_COUNT_TOTAL = COLOR_COUNT_WEIGHTS.reduce((sum, c) => sum + c.weight, 0);
+/** 颜色数用子种子的独立流（与提示词里抽场景、配色的流错开），加它不改已有的抽签结果。 */
+const COLOR_STREAM = 0x636f6c6f72n;
+
+/** 按子种子加权抽一张候选的颜色数（同种子同结果）。 */
+export function drawColorCount(seed: bigint): number {
+  let ticket = new SplitMix64(seed ^ COLOR_STREAM).below(COLOR_COUNT_TOTAL);
+  const picked = COLOR_COUNT_WEIGHTS.find((c) => {
+    ticket -= c.weight;
+    return ticket < 0;
+  });
+  if (picked === undefined) throw new Error("color count draw fell outside the weights");
+  return picked.colors;
 }
 
 /** 一张图的还原：候选（或做不了的原因）与报告行。 */
@@ -48,8 +85,8 @@ export interface PaidChainSpec<P extends PaidCommon> {
   readonly chain: ChainInfo;
   readonly background: "opaque" | "transparent";
   /** `seed` 是这一张候选的子种子（同还原用的那个），链路可按它抽场景等变化。 */
-  prompt(subject: string, size: ArtSize, params: P, bans: readonly string[], seed: bigint): string;
-  restore(image: RgbaImage, size: ArtSize, params: P, seed: bigint): RestoreOutcome;
+  prompt(subject: string, size: ArtSize, params: ImageParams<P>, bans: readonly string[], seed: bigint): string;
+  restore(image: RgbaImage, size: ArtSize, params: ImageParams<P>, seed: bigint): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
 }
@@ -66,6 +103,8 @@ interface Built {
   readonly index: number;
   readonly subject: string;
   readonly model: string;
+  /** 这张候选的颜色数上限。 */
+  readonly colors: number;
   readonly outcome: RestoreOutcome;
 }
 
@@ -79,6 +118,7 @@ export async function runPaidChain<P extends PaidCommon>(
   // 每张候选一个子种子：提示词（抽场景等）与还原共用。
   const seeds = new SplitMix64(BigInt(seed));
   const perImage = Array.from({ length: params.candidates }, () => seeds.next());
+  const imageParams = perImage.map((s): ImageParams<P> => ({ ...params, colors: params.colors ?? drawColorCount(s) }));
   const { subjects, prompts } = await ctx.step("draw", async () => {
     const subjects =
       params.subject_en === undefined
@@ -86,7 +126,9 @@ export async function runPaidChain<P extends PaidCommon>(
         : Array.from({ length: params.candidates }, () => (params.subject_en as string).trim());
     return {
       subjects,
-      prompts: subjects.map((s, i) => spec.prompt(s, size, params, VOCAB.bans, perImage[i] as bigint)),
+      prompts: subjects.map((s, i) =>
+        spec.prompt(s, size, imageParams[i] as ImageParams<P>, VOCAB.bans, perImage[i] as bigint),
+      ),
     };
   });
   const keys = candidateKeys(params.candidates);
@@ -127,12 +169,19 @@ export async function runPaidChain<P extends PaidCommon>(
           index,
           subject: subjects[index] as string,
           model,
+          colors: (imageParams[index] as ImageParams<P>).colors,
           outcome: { ok: false, problem: `图片无法读取（${error.code}）：${error.message}` },
         });
         continue;
       }
-      const outcome = spec.restore(image, size, params, perImage[index] as bigint);
-      out.push({ index, subject: subjects[index] as string, model, outcome });
+      const outcome = spec.restore(image, size, imageParams[index] as ImageParams<P>, perImage[index] as bigint);
+      out.push({
+        index,
+        subject: subjects[index] as string,
+        model,
+        colors: (imageParams[index] as ImageParams<P>).colors,
+        outcome,
+      });
     }
     return out;
   });
@@ -170,6 +219,7 @@ function paidReport<P extends PaidCommon>(
           { key: "n", label: "原图" },
           { key: "subject", label: "主体" },
           { key: "model", label: "生图模型" },
+          { key: "colors", label: "颜色数上限" },
           ...spec.noteColumns,
         ],
         rows: built
@@ -178,6 +228,7 @@ function paidReport<P extends PaidCommon>(
             n: b.index + 1,
             subject: b.subject,
             model: b.model,
+            colors: b.colors,
             ...(b.outcome as { notes: Record<string, string | number> }).notes,
           })),
       },

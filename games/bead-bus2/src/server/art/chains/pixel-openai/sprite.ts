@@ -9,14 +9,14 @@ import { lightness } from "../../process/index.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { type ChainInfo, chainParams } from "../kit.ts";
 import { busyBackground } from "./background.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
+import { type ImageParams, PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { DARK_LIGHTNESS, spriteLabels, tidy } from "./pixel.ts";
 import { cellAgreement, type Restored, restoreGrid } from "./restore.ts";
 
 export const OPENAI_SPRITE: ChainInfo = {
   key: "art_openai_sprite",
   title: "OpenAI 角色 + 程序背景",
-  version: 1,
+  version: 2,
   source_kind: "generated",
 };
 
@@ -106,7 +106,7 @@ export function composeSprite(sprite: Grid, background: readonly string[], size:
 export function restoreSprite(
   image: RgbaImage,
   size: ArtSize,
-  params: Pick<P, "colors" | "subject_scale" | "busy">,
+  params: Pick<ImageParams<P>, "colors" | "subject_scale" | "busy">,
   seed: bigint,
 ) {
   const found = spriteLabels(image);

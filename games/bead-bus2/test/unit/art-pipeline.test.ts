@@ -1,6 +1,7 @@
 // 画作管线（B2-0005 §2–§5）：预设尺寸与颜色区间、两套提示词、两套构图（留空去背景取前景、保留空格；铺满不透明整图居中切格，
 // R63）、多切法切格、超上限合并、颜色不足拒收、准入逐条、挑选与确定性。夹具：三张设计图（品红底白色雪人、带镂空的甜甜圈、含近背景色的
 // 主体）与由试验画作栅格化的 17×18 品红底单主体、24×28 与 38×52 铺满场景（B2-0014 §1）。
+
 import { readFileSync } from "node:fs";
 import { encodePng } from "@erp4/sdk/png";
 import { describe, expect, test } from "vitest";
@@ -25,6 +26,7 @@ import {
 } from "../../src/server/index.ts";
 import { PALETTE } from "../../src/shared/index.ts";
 import { PALETTE_SIZE, PICTURE_MIN_DELTA_E } from "../../src/shared/limits.ts";
+import { SIZE_PRESETS } from "../../src/shared/sizes.ts";
 import {
   donut,
   gradient,
@@ -86,16 +88,11 @@ describe("color distance", () => {
 const TOO_MANY: Rgb[] = ["l", "J", "x", "B", "R", "Y", "K", "a"].map((k) => hex(k));
 
 describe("preset sizes and prompts (B2-0005 §2–§3, R24, R25)", () => {
-  test("five presets: colors 2–6, 4–12, 5–14, 6–16, 6–19 (R60); only 17×18 leaves space", () => {
-    expect(
-      ART_SIZES.map((s) => [s.key, s.width, s.height, s.composition, s.canvas, s.colors.min, s.colors.max, s.smax]),
-    ).toEqual([
-      ["s17x18", 17, 18, "SUBJECT", "1024x1024", 2, 6, 15],
-      ["s24x28", 24, 28, "SCENE", "1024x1024", 4, 12, 24],
-      ["s30x32", 30, 32, "SCENE", "1024x1024", 5, 14, 32],
-      ["s38x42", 38, 42, "SCENE", "1024x1024", 6, 16, 40],
-      ["s38x52", 38, 52, "SCENE", "1024x1536", 6, 19, 45],
-    ]);
+  test("five presets mirror the shared size table (colors, Smax); only 17×18 leaves space", () => {
+    expect(ART_SIZES.map((s) => [s.key, s.width, s.height, s.colors.min, s.colors.max, s.smax])).toEqual(
+      SIZE_PRESETS.map((p) => [p.key, p.width, p.height, p.colors.min, p.colors.max, p.seatCap]),
+    );
+    expect(ART_SIZES.filter((s) => s.composition === "SUBJECT").map((s) => s.key)).toEqual(["s17x18"]);
     expect(() => artSizeByKey("s20x20")).toThrow("unknown artwork size s20x20");
   });
 });

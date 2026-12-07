@@ -13,7 +13,7 @@ import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.t
 export const PIXEL_OPENAI: ChainInfo = {
   key: "art_pixel_openai",
   title: "OpenAI 像素画",
-  version: 9,
+  version: 10,
   source_kind: "generated",
 };
 
@@ -125,7 +125,7 @@ export function pixelLook(seed: bigint): { scene: string; accessory: string; sch
   return { scene, accessory, scheme: picked.colors };
 }
 
-export function restorePixelArt(image: RgbaImage, size: ArtSize, params: Pick<P, "colors">) {
+export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { readonly colors: number }) {
   const labels = sceneLabels(image);
   const box = aspectCrop(trimBorders(image), size.width, size.height);
   const restored = restoreGrid(image, labels, box, size.width, size.height);
