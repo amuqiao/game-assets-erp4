@@ -152,9 +152,6 @@ describe("picture model (qualification, B2-0006 §8.4)", () => {
       expect(r.profile).toBe(size === "s17x18" ? "light" : "rich");
       expect(resolvePicture(STANDARD_PICTURE, size, "SUBJECT").profile).toBe("light");
     }
-    // 孤点率上沿随尺寸收紧。
-    const noiseHi = SIZE_KEYS.map((s) => (resolvePicture(STANDARD_PICTURE, s).intervals.noise as [number, number])[1]);
-    expect(noiseHi).toEqual([...noiseHi].sort((a, b) => b - a));
   });
 });
 

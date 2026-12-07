@@ -7,7 +7,7 @@ import type { Grid } from "./image.ts";
 import { RIVAL_BENCHMARK } from "./reference-data.ts";
 import { textureOf } from "./texture.ts";
 
-export const BENCHMARK_TOPICS = ["画作可选色", "每层可选色", "区域分块", "纹理", "锁"] as const;
+export const BENCHMARK_TOPICS = ["画作可选色", "每层可选色", "区域分块", "纹理", "画风", "锁"] as const;
 export type BenchmarkTopic = (typeof BENCHMARK_TOPICS)[number];
 
 /** 一项基准读数：键、中文名（行业术语，B2-0006 指标总表）、所属问题、是否评估指标。 */
@@ -27,7 +27,7 @@ export const BENCHMARK_METRICS: readonly BenchmarkMetric[] = [
   { key: "choice_3", title: "分支因子·中段", topic: "每层可选色", judged: true },
   { key: "choice_4", title: "分支因子·后段", topic: "每层可选色", judged: true },
   { key: "choice_5", title: "分支因子·残局", topic: "每层可选色", judged: true },
-  { key: "row_colors", title: "每行颜色数", topic: "每层可选色", judged: false },
+  { key: "row_colors", title: "每行颜色数", topic: "每层可选色", judged: true },
   { key: "narrow", title: "低分支步占比", topic: "每层可选色", judged: false },
   { key: "mean_region", title: "平均区域面积", topic: "区域分块", judged: true },
   { key: "big_share", title: "大区域占比", topic: "区域分块", judged: true },
@@ -39,6 +39,9 @@ export const BENCHMARK_METRICS: readonly BenchmarkMetric[] = [
   { key: "pattern_kl", title: "局部模式 KL 散度", topic: "纹理", judged: true },
   { key: "flat_noise", title: "平坦区孤点占比", topic: "纹理", judged: true },
   { key: "outline_coverage", title: "描边覆盖率", topic: "纹理", judged: false },
+  { key: "eff_colors", title: "有效色数", topic: "画风", judged: true },
+  { key: "mirror", title: "左右镜像率", topic: "画风", judged: true },
+  { key: "edge_de", title: "边界平均色差", topic: "画风", judged: true },
   { key: "occluded_share", title: "遮挡占比", topic: "锁", judged: true },
   { key: "locked", title: "门控占比", topic: "锁", judged: false },
   { key: "lock_depth", title: "锁钥嵌套深度", topic: "锁", judged: false },
@@ -70,6 +73,9 @@ export function benchmarkValues(grid: Grid, e: Evaluation): Record<string, numbe
     pattern_kl: e.reference.patternKl,
     flat_noise: v.flat_noise,
     outline_coverage: e.structure.outlineCoverage,
+    eff_colors: v.eff_colors,
+    mirror: v.mirror,
+    edge_de: v.edge_de,
     occluded_share: v.occluded_share,
     locked: v.locked,
     lock_depth: e.structure.lockDepth,

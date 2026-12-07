@@ -9,6 +9,7 @@ import type { Grid } from "../image.ts";
 import { referenceDistances } from "../reference.ts";
 import type { ArtSize, Composition } from "../sizes.ts";
 import { ART_CELLS_MAX } from "../sizes.ts";
+import { styleOf } from "../style.ts";
 import { textureOf } from "../texture.ts";
 
 /** 可以进损失的读数（全集）；哪些进由模型的 `keys` 定。 */
@@ -31,6 +32,9 @@ export const PICTURE_KEYS = [
   "pattern_kl",
   "area_w1",
   "flat_noise",
+  "eff_colors",
+  "mirror",
+  "edge_de",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 /** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
@@ -47,7 +51,10 @@ export const isChoiceKey = (key: PictureKey): key is ChoiceKey => (CHOICE_KEYS a
 /** 局部模式 KL 散度的值域上限：平滑后最大约 ln(窗数)，38×52 约 7.6，取整到 20 留余量。 */
 const PATTERN_KL_MAX = 20;
 
-/** 每项的值域（合格测试用）：每行颜色数与分段可选色是颜色数，平均区域面积是珠数，其余都是比例。 */
+/** 边界平均色差的值域上限：CIEDE2000 在 sRGB 里最大约 120，取 150 留余量。 */
+const EDGE_DE_MAX = 150;
+
+/** 每项的值域（合格测试用）：每行颜色数、分段可选色与有效色数是颜色数，平均区域面积是珠数，边界平均色差是色差，其余都是比例。 */
 export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   narrow: [0, 1],
   occluded_share: [0, 1],
@@ -67,6 +74,9 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   pattern_kl: [0, PATTERN_KL_MAX],
   area_w1: [0, AREA_BINS],
   flat_noise: [0, 1],
+  eff_colors: [0, PALETTE_SIZE],
+  mirror: [0, 1],
+  edge_de: [0, EDGE_DE_MAX],
 };
 
 export interface PictureProfile {
@@ -101,30 +111,58 @@ const choiceFloors = (factor: number): PictureIntervals =>
     CHOICE_KEYS.map((k, b) => [k, [Math.round((P3_CHOICE_FLOOR[b] as number) * factor * 10) / 10, PALETTE_SIZE]]),
   );
 /**
- * 38 宽两档按竞品 38 宽原图 21 张标定（B2-0006 §9.1，竞品只作参考、是可调的目标）：每项区间取到只让少数离群图出界，
+ * 38×42 按旧竞品 38 宽原图 21 张标定（版本 5 的区间，等 38×52 稳定后再定）（B2-0006 §9.1，竞品只作参考、是可调的目标）：每项区间取到只让少数离群图出界，
  * 整体让竞品 18 / 21 张命中（参考分布距离按留一法量）。平均区域面积 5.5–11.5 珠；孤立像素率加下沿 0.02（竞品有 2–7%
  * 的单珠点缀，我方插画中位约 1.5%，太干净）；与竞品的局部模式 KL 散度、区域面积分布距离与平坦区孤点占比只设上沿，
  * 当守卫：随机色块加撒点能把其余各项凑进区间，这三项会显著变大。小尺寸没有竞品样本，这几项不限、孤立像素率只有上沿。
  */
-const RIVAL_38: PictureIntervals = {
+const RIVAL_38X42: PictureIntervals = {
   mean_region: [5.5, 11.5],
   noise: [0.02, 0.1],
   pattern_kl: [0, 0.09],
   area_w1: [0, 1.5],
   flat_noise: [0, 0.32],
 };
-/** 没有竞品样本的尺寸与入门画：参考分布距离与平坦区孤点占比不限。 */
+/** 没有竞品样本的尺寸与入门画：参考分布距离、平坦区孤点占比与画风三项不限。 */
 const NO_REFERENCE: PictureIntervals = {
   pattern_kl: [0, PATTERN_KL_MAX],
   area_w1: [0, AREA_BINS],
   flat_noise: [0, 1],
+  row_colors: [0, PALETTE_SIZE],
+  eff_colors: [0, PALETTE_SIZE],
+  mirror: [0, 1],
+  edge_de: [0, EDGE_DE_MAX],
+};
+/**
+ * 38×52 按竞品 38×52 画作 112 张标定（B2-0006 §9.1，版本 6）：关卡 5–60、300–330 共 81 张定区间，150–180 共 31 张
+ * 留作验证。每项区间只让标定集里一两张极端图出界；整体命中标定集 69 / 81、留出集 30 / 31。程序链路与插画各 8–11 张作
+ * 对照，各自只有 0–2 张命中：对称模板被左右镜像率拦下，色块大而均的被有效色数与每行颜色数拦下，撒点的被孤立像素率与
+ * 参考分布距离拦下。竞品只作参考，区间是可调的目标。
+ */
+const RIVAL_38X52: PictureIntervals = {
+  choice_1: [2.4, PALETTE_SIZE],
+  choice_2: [4.7, PALETTE_SIZE],
+  choice_3: [5, PALETTE_SIZE],
+  choice_4: [4.6, PALETTE_SIZE],
+  choice_5: [3, PALETTE_SIZE],
+  big_share: [0, 0.55],
+  mean_region: [4.3, 14.5],
+  occluded_share: [0.75, 1],
+  noise: [0.019, 0.13],
+  pattern_kl: [0, 0.15],
+  area_w1: [0, 1.35],
+  flat_noise: [0, 0.36],
+  row_colors: [4.4, PALETTE_SIZE],
+  eff_colors: [7, PALETTE_SIZE],
+  mirror: [0, 0.55],
+  edge_de: [37, 62],
 };
 const P3_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s17x18: { ...NOISE_BY_SIZE.s17x18, ...choiceFloors(0.67) },
   s24x28: { ...NOISE_BY_SIZE.s24x28, ...choiceFloors(0.84) },
   s30x32: { ...NOISE_BY_SIZE.s30x32, ...choiceFloors(0.89) },
-  s38x42: { ...RIVAL_38, ...choiceFloors(1) },
-  s38x52: { ...RIVAL_38, ...choiceFloors(1) },
+  s38x42: { ...RIVAL_38X42, ...choiceFloors(1) },
+  s38x52: RIVAL_38X52,
 };
 const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k) => [k, [0, PALETTE_SIZE]]));
 
@@ -137,10 +175,12 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 版本 4：平均区域面积进损失；38 宽两档的平均区域面积与孤立像素率（加下沿）按竞品基准定区间（§9.1）。
  * 版本 5：局部模式 KL 散度（改双向）、区域面积分布距离、平坦区孤点占比进损失（38 宽两档作上限守卫）；38 宽各区间按
  * 竞品命中 18 / 21 重标（分段可选色下沿、大区域占比上沿放宽）；评估器的画面层模拟改 256 局（`EVALUATE_GAMES`）。
+ * 版本 6：调色板换成竞品 51 色；38×52 按竞品 112 张重标（参考分布换成新标定集合并），每行颜色数进损失，新增有效色数、
+ * 左右镜像率、边界平均色差进损失（画风，`style.ts`）；其他尺寸这几项不限。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 5,
+  version: 6,
   title: "画面 p3",
   keys: [
     ...CHOICE_KEYS,
@@ -151,6 +191,10 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     "pattern_kl",
     "area_w1",
     "flat_noise",
+    "row_colors",
+    "eff_colors",
+    "mirror",
+    "edge_de",
     "fidelity",
   ],
   profiles: Object.freeze<Record<string, PictureProfile>>({
@@ -194,6 +238,10 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     pattern_kl: 0.02,
     area_w1: 0.25,
     flat_noise: 0.05,
+    row_colors: 0.3,
+    eff_colors: 0.5,
+    mirror: 0.05,
+    edge_de: 3,
     fidelity: 0.05,
   }),
 });
@@ -303,6 +351,7 @@ export function assessPicture(
   const r = pictureReadings(grid, size.smax, games);
   const texture = textureOf(grid);
   const reference = referenceDistances(grid);
+  const style = styleOf(grid);
   const values: PictureValues = {
     narrow: r.narrow,
     occluded_share: r.occludedShare,
@@ -318,6 +367,9 @@ export function assessPicture(
     pattern_kl: reference.patternKl,
     area_w1: reference.areaW1,
     flat_noise: texture.flatNoise,
+    eff_colors: style.effColors,
+    mirror: style.mirror,
+    edge_de: style.edgeDe,
   };
   return judgePicture(values, r.choice, size, spec);
 }

@@ -20,4 +20,5 @@ export { RIVAL_BENCHMARK, RIVAL_REFERENCE } from "./reference-data.ts";
 export * from "./report.ts";
 export * from "./review/index.ts";
 export * from "./sizes.ts";
+export * from "./style.ts";
 export * from "./texture.ts";

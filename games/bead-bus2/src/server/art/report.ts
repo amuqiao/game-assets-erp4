@@ -660,6 +660,9 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   pattern_kl: "局部模式 KL 散度",
   area_w1: "区域面积分布距离",
   flat_noise: "平坦区孤点占比",
+  eff_colors: "有效色数",
+  mirror: "左右镜像率",
+  edge_de: "边界平均色差",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -681,11 +684,14 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   pattern_kl: "2×2 窗同色关系的分布与竞品合并分布的双向 KL 散度；越小局部纹理越像竞品",
   area_w1: "按珠数加权的区域面积直方图（对数分桶）与竞品的一维 Wasserstein 距离；越小区域大小分布越像竞品",
   flat_noise: "孤立珠里四邻同为一种颜色的比例；越高越像往平坦色块里撒点",
+  eff_colors: "exp(各色珠数的香农熵)；颜色多且用量均衡时大，几色独大时小",
+  mirror: "左半边的珠子里与左右镜像位置同色的比例；越高越对称",
+  edge_de: "四邻异色珠对的 CIEDE2000 平均值；越高相邻颜色对比越强",
 };
-/** 每行颜色数与分段可选色是颜色数，其余是比例。 */
-const isCount = (key: PictureKey) => key === "row_colors" || isChoiceKey(key);
+/** 每行颜色数、有效色数与分段可选色是颜色数，其余是比例。 */
+const isCount = (key: PictureKey) => key === "row_colors" || key === "eff_colors" || isChoiceKey(key);
 /** 没有单位的距离（照原值显示）。 */
-const isDistance = (key: PictureKey) => key === "pattern_kl" || key === "area_w1";
+const isDistance = (key: PictureKey) => key === "pattern_kl" || key === "area_w1" || key === "edge_de";
 const pictureValue = (key: PictureKey, v: number | null) =>
   v === null
     ? "缺项"
