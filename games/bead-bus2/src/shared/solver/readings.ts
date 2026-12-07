@@ -72,7 +72,7 @@ export type ReadingsResult<R> =
       readonly status: "SOLVED";
       readonly readings: R;
       /**
-       * 求解类读数（车位压力、关键步数、决策点数、致命率、陷阱深度、盲发步数）全部已知。模拟类读数按局数跑完、不会
+       * 求解类读数（车位压力、关键步数、决策点数、致命率、陷阱深度、盲发步数、可见贪心胜率）全部已知。模拟类读数按局数跑完、不会
        * 未知；随机胜率精确与否另记 `pRandExact`，都不进这里。
        */
       readonly exact: boolean;
@@ -151,7 +151,7 @@ export function preciseReadings(board: Board, options: PreciseOptions): Readings
   return {
     status: "SOLVED",
     readings,
-    exact: line.exact,
+    exact: line.exact && greedy.status === "KNOWN",
     nodes: line.nodes + greedy.nodes,
     unknown: [...line.unknown, ...(greedy.status === "KNOWN" ? [] : [`可见贪心胜率：用完 ${budget} 节点预算`])],
   };

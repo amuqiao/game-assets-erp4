@@ -316,6 +316,26 @@ describe("readings", () => {
     expect(preciseReadings(boardOf(dead), { difficulty: L2_META, seed: 1, candidate: 1n }).status).toBe("UNSOLVABLE");
   });
 
+  test("exact is true exactly when nothing is unknown, whichever reading ran out of budget (the greedy one too)", () => {
+    // 竞品 112 张出关时撞到：获胜线读数齐全、只有可见贪心用完预算，exact 仍为真，尺子合同的不变量拒收。
+    let greedyOnly = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const nodeBudget of [2, 4, 8, 16, 32, 64]) {
+        const r = preciseReadings(boardOf(small(seed)), {
+          difficulty: L2_META,
+          nodeBudget,
+          seed: 1,
+          candidate: 1n,
+          games: 2,
+        });
+        if (r.status !== "SOLVED") continue;
+        expect(r.exact).toBe(r.unknown.length === 0);
+        if (r.readings.pGreedy === null && r.unknown.length === 1) greedyOnly++;
+      }
+    }
+    expect(greedyOnly).toBeGreaterThan(0);
+  });
+
   test("base_blind along a sequence counts blind steps; full analysis gives exact p_rand, else Monte Carlo", () => {
     const stacked = level(["a", "b", "c"], [["a1", "b1", "c1"]]);
     expect(blindAlong(coreOf(stacked), [0, 0, 0])).toBe(1);
