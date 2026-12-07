@@ -5,6 +5,7 @@
 import { encodePng } from "@erp4/sdk/png";
 import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
+import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
 import { pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { snowman } from "./support/images.ts";
@@ -12,6 +13,7 @@ import { evidence } from "./support/jobs.ts";
 import { CAT, OUT } from "./support/llm-outputs.ts";
 import { artworkInput } from "./support/make.ts";
 import { textsResult, writtenPictureFor } from "./support/plans.ts";
+import { presetGrid } from "./support/presets.ts";
 
 const art = artworkInput("s17x18", "猫");
 const pixelArt = () =>
@@ -56,6 +58,17 @@ describeJobContract(beadBus2Game, [
     params: c.params,
     evidence: [evidence("ev-1", snowman())],
   })),
+  // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
+  {
+    name: "art_import (one-cell-per-pixel picture)",
+    type: "bead_bus2.art_import",
+    params: {
+      image: Buffer.from(artworkPng(presetGrid("s38x52"))).toString("base64"),
+      title: "夹具",
+      source: "测试夹具",
+      seed: 7,
+    },
+  },
   // 文本模型链路：`texts.generate` 替身给手写的图元清单 / 主体网格。
   {
     name: "art_llm_shapes (one candidate)",

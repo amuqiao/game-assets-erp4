@@ -3,6 +3,7 @@
 
 import { artCellular, CELLULAR } from "./cellular/index.ts";
 import { artChibi, CHIBI } from "./chibi/index.ts";
+import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { artLlmGrid, artLlmShapes, LLM_GRID, LLM_SHAPES } from "./llm/index.ts";
 import { artNoiseDither, NOISE_DITHER } from "./noise-dither/index.ts";
@@ -30,14 +31,17 @@ const CHAINS = [
   { info: CELLULAR, job: artCellular, example: { candidates: 1, count: 1, seed: 7 } },
   { info: SDF_SPRITE, job: artSdfSprite, example: { candidates: 1, count: 1, seed: 7 } },
   { info: PATTERN_MOTIF, job: artPatternMotif, example: { candidates: 1, count: 1, seed: 7 } },
+  // 导入的原图随参数传入，接入用例在 `chains/import.test.ts` 自带原图。
+  { info: IMPORT, job: artImport, example: null },
 ] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
 export const CHAIN_JOBS = CHAINS.map((c) => c.job);
 /** LEAF 链路的 Job 接入用例。 */
 export const CHAIN_EXAMPLES: readonly { readonly type: string; readonly params: Record<string, unknown> }[] =
-  CHAINS.filter((c) => "execution" in c.job && c.job.execution === "LEAF").map((c) => ({
-    type: c.job.type,
-    params: c.example,
-  }));
+  CHAINS.flatMap((c) =>
+    "execution" in c.job && c.job.execution === "LEAF" && c.example !== null
+      ? [{ type: c.job.type, params: c.example }]
+      : [],
+  );
 export { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain, finishChain } from "./kit.ts";

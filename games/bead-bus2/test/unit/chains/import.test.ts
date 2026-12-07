@@ -1,0 +1,91 @@
+// 外部画作导入（B2-0005 §1、R23）：一格一像素的原图逐像素映射、放大过的像素画按格还原，都走同一套规整与准入，落成
+// 来源为「外部导入」的画作；颜色多于上限或有同图近色时合并；读不了的原图与不准入的画作按 BEAD_BUS2_ARTWORK_NOT_ADMITTED 失败。
+import { encodePng } from "@erp4/sdk/png";
+import { attributeIssuesOf } from "@erp4/sdk/testing";
+import { describe, expect, test } from "vitest";
+import { artwork } from "../../../module.ts";
+import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file.ts";
+import { artImport, IMPORT } from "../../../src/server/art/chains/import/index.ts";
+import { closestPair } from "../../../src/server/art/merge.ts";
+import { artSizeByKey } from "../../../src/server/art/sizes.ts";
+import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
+import { PALETTE } from "../../../src/shared/palette.ts";
+import { runLeaf } from "../support/jobs.ts";
+import { presetGrid } from "../support/presets.ts";
+import { pixelArtGrid, renderFakeAi } from "./pixel-openai/render.ts";
+
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+const size = artSizeByKey("s38x52");
+const run = (image: Uint8Array, params: Record<string, unknown> = {}) =>
+  runLeaf(artImport, { image: b64(image), title: "测试画", source: "单元测试合成图", seed: 1, ...params });
+const gridOf = (bytes: Uint8Array | undefined) => {
+  const read = readArtworkPng(bytes ?? new Uint8Array());
+  if ("problems" in read) throw new Error(read.problems.join("；"));
+  return read.grid;
+};
+const colorsIn = (rows: readonly string[]) => new Set(rows.join("").replaceAll(".", "")).size;
+
+describe("art_import", () => {
+  test("a one-cell-per-pixel picture at the preset size lands as an imported artwork, cell for cell", async () => {
+    const grid = presetGrid("s38x52");
+    const output = await run(artworkPng(grid));
+    const item = output.items[0];
+    expect(item?.attributes).toMatchObject({
+      source_kind: "imported",
+      chain: IMPORT.key,
+      title: "测试画",
+      fidelity: 1,
+    });
+    expect(gridOf(item?.content.bytes).rows).toEqual(grid.rows);
+    expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
+    expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
+    expect(new TextDecoder().decode(item?.report?.bytes)).toContain("单元测试合成图");
+  });
+
+  test("more colours than the cap and near pairs are merged by the artwork stage, not left to level making", async () => {
+    // 每列一个调色板色：38 色，含同图色差 < 7 的近色对。
+    const rows = Array.from({ length: size.height }, () =>
+      Array.from({ length: size.width }, (_, x) => (PALETTE[x] as (typeof PALETTE)[number]).key).join(""),
+    );
+    const output = await run(artworkPng({ width: size.width, height: size.height, rows }), { colors: 12 });
+    const out = gridOf(output.items[0]?.content.bytes);
+    expect(colorsIn(out.rows)).toBeLessThanOrEqual(12);
+    expect(closestPair(out)?.deltaE).toBeGreaterThanOrEqual(PICTURE_MIN_DELTA_E);
+  });
+
+  test("an upscaled pixel-art picture is restored on its grid", async () => {
+    // 放大 6 倍、带格宽抖动与轻微模糊（不加噪声，免得 PNG 超过导入上限）。
+    const image = renderFakeAi(pixelArtGrid(38, 52, 21n), {
+      scale: 6,
+      jitter: 0.15,
+      blur: 1,
+      shift: 4,
+      noise: 0,
+      seed: 5n,
+    });
+    const output = await run(encodePng(image.image));
+    const item = output.items[0];
+    expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
+    expect(gridOf(item?.content.bytes)).toMatchObject({ width: 38, height: 52 });
+  });
+
+  test("an unreadable picture or one that fails admission is not admitted", async () => {
+    await expect(run(new Uint8Array([1, 2, 3]))).rejects.toMatchObject({ code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED" });
+    // 整张透明：没有珠子。
+    const blank = Array.from({ length: size.height }, () => ".".repeat(size.width));
+    await expect(run(artworkPng({ width: size.width, height: size.height, rows: blank }))).rejects.toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+    });
+    // 铺满不允许空格：上半张透明。
+    const half = presetGrid("s38x52").rows.map((row, y) => (y < size.height / 2 ? ".".repeat(size.width) : row));
+    await expect(run(artworkPng({ width: size.width, height: size.height, rows: half }))).rejects.toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+    });
+  });
+
+  test("same picture, same artwork", async () => {
+    const bytes = artworkPng(presetGrid("s38x52"));
+    const [a, b] = [await run(bytes), await run(bytes)];
+    expect(Buffer.from(a.items[0]?.content.bytes ?? [])).toEqual(Buffer.from(b.items[0]?.content.bytes ?? []));
+  });
+});
