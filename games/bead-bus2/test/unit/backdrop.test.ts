@@ -20,6 +20,15 @@ describe("backdrop assessment", () => {
     expect(b.loss).toBeGreaterThan(a.loss);
   });
 
+  test("large flat areas are recorded, not judged: the sprite covers them, the artwork assessment decides", () => {
+    // 上下两大块平色：平均区域面积很大。
+    const flat = { width: 38, height: 52, rows: Array.from({ length: 52 }, (_, y) => (y < 26 ? "j" : "o").repeat(38)) };
+    const a = assessBackdrop(flat, 0.95);
+    expect(a.values.mean_region).toBeGreaterThan(assessBackdrop(calm(), 0.95).values.mean_region);
+    expect(a.gaps.mean_region).toBe(0);
+    expect(a.hit).toBe(true);
+  });
+
   test("a low fidelity alone fails the backdrop", () => {
     expect(assessBackdrop(calm(), 0.1)).toMatchObject({ hit: false, gaps: { fidelity: expect.any(Number) } });
     expect(assessBackdrop(calm(), 0.1).gaps.fidelity).toBeGreaterThan(0);

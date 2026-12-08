@@ -5,7 +5,7 @@ import { defineJob } from "@erp4/sdk";
 import { assessBackdrop, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
 import { type ChainInfo, chainParams } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
-import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
+import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels } from "./pixel.ts";
 import { backdropPrompt } from "./prompts.ts";
@@ -14,7 +14,7 @@ import { aspectCrop, trimBorders } from "./restore.ts";
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "OpenAI 背景",
-  version: 3,
+  version: 4,
   source_kind: "generated",
 };
 
@@ -45,7 +45,7 @@ const spec: PaidChainSpec<P> = {
   image: (card, size, _params, bans) => ({ prompt: backdropPrompt(card, size, bans), background: "opaque" }),
   restore(image, size, _params, card) {
     const frame = aspectCrop(trimBorders(image), size.width, size.height);
-    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, card.colors);
+    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, card.colors, BACKDROP_COARSE_LIMIT);
     if (!r.ok) return r;
     return {
       ok: true,

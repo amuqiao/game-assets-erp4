@@ -13,6 +13,11 @@ import { cellAgreement, edgeProfiles, fitAxis, type Restored, restoreGrid } from
 export const FINE_LIMIT = 0.7;
 /** 方块比网格要求粗到这个比例以上就不成候选：按非整数倍放大会让 1 格的描边忽粗忽细。可调。 */
 export const COARSE_LIMIT = 1.15;
+/**
+ * 背景的「太粗」上限：背景没有 1 格的描边，非整数倍放大只让色块边缘差一格，不伤画面（对照实测里背景画到要求的
+ * 1.2 倍）。可调。
+ */
+export const BACKDROP_COARSE_LIMIT = 1.5;
 
 /**
  * 画布网格：生图画布的宽高比和预设不一定一样（38×52 用 1024×1536），格大小 p₀ = min(画布宽 ÷ 列数, 画布高 ÷ 行数)，
@@ -65,6 +70,7 @@ export function restoreOnGrid(
   content: Rect,
   size: ArtSize,
   colors: number,
+  coarseLimit: number = COARSE_LIMIT,
 ): OnGrid {
   const edges = edgeProfiles(image, content);
   const period = cellPeriod(edges.x, edges.y);
@@ -75,7 +81,7 @@ export function restoreOnGrid(
       ok: false,
       problem: `模型画得太细：每格 ${px(period)} 像素，网格要求 ${px(expected)}，要裁掉 ${Math.round((1 - period / expected) * 100)}% 以上`,
     };
-  if (period > expected * COARSE_LIMIT)
+  if (period > expected * coarseLimit)
     return { ok: false, problem: `模型画得太粗：每格 ${px(period)} 像素，网格要求 ${px(expected)}` };
   const frameEdges = edgeProfiles(image, frame);
   const cols = Math.max(size.width, drawnCount(frameEdges.x, period));

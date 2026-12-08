@@ -1,6 +1,7 @@
 // 背景件（B2-0017 §3、§4）：铺满的调色板像素画，格数等于预设尺寸，不画角色；原件同画作（`artworkPng`）。背景评估只看
-// 「当衬底合不合格」：硬边占比（太吵会抢主体）、平均区域面积（太平滑会让合成画区域过大）、孤立像素率（杂点）、保真分。
-// 区间是带版本的可调常量（`BACKDROP_MODEL`），改区间即版本 +1；测试不锁区间值。
+// 「当衬底合不合格」：硬边占比（太吵会抢主体）、孤立像素率（杂点）、保真分。平均区域面积只记录、不判：背景的大块
+// 平色会被角色盖掉一大片，合成后区域多大由画作评估判，背景自己判就用错了尺子。区间是带版本的可调常量
+// （`BACKDROP_MODEL`），改区间即版本 +1；测试不锁区间值。
 import type { AttributeValues } from "@erp4/sdk";
 import { isolatedShare } from "../../shared/features/index.ts";
 import { EMPTY_CELL } from "../../shared/palette.ts";
@@ -12,25 +13,26 @@ import { ART_SIZES, type ArtSize } from "./sizes.ts";
 import { styleOf } from "./style.ts";
 import { textureOf } from "./texture.ts";
 
+/** 背景的读数（报告与属性）；判定只看其中的 `BACKDROP_JUDGED`。 */
 export const BACKDROP_KEYS = ["hard_edges", "mean_region", "noise", "fidelity"] as const;
 export type BackdropKey = (typeof BACKDROP_KEYS)[number];
+const BACKDROP_JUDGED = ["hard_edges", "noise", "fidelity"] as const;
+type JudgedKey = (typeof BACKDROP_JUDGED)[number];
 
 /**
- * 背景评估 `b1` 版本 1（2026-12-08）：初值按已买背景量得。多色相低反差背景硬边 0.02–0.29、平均区域 13–25 珠；粗花纹背景
- * 硬边 0.27–0.85；过平滑背景平均区域 29–71 珠，合成后 p3 多半不中。
+ * 背景评估 `b1` 版本 2（2026-12-08）：去掉平均区域面积的区间（对照实测 6 张背景里 3 张只因它不合格，看图都是合用的安静
+ * 衬底）。其余初值按已买背景量得：多色相低反差背景硬边 0.02–0.29；粗花纹背景硬边 0.27–0.85。
  */
-export const BACKDROP_MODEL: AssetModel<BackdropKey> = Object.freeze({
+export const BACKDROP_MODEL: AssetModel<JudgedKey> = Object.freeze({
   key: "b1",
-  version: 1,
-  intervals: Object.freeze<Record<BackdropKey, readonly [number, number]>>({
+  version: 2,
+  intervals: Object.freeze<Record<JudgedKey, readonly [number, number]>>({
     hard_edges: [0, 0.35],
-    mean_region: [0, 26],
     noise: [0, 0.08],
     fidelity: [0.8, 1],
   }),
-  scale: Object.freeze<Record<BackdropKey, number>>({
+  scale: Object.freeze<Record<JudgedKey, number>>({
     hard_edges: 0.03,
-    mean_region: 2.5,
     noise: 0.019,
     fidelity: 0.05,
   }),
@@ -49,10 +51,10 @@ export type BackdropAssessment = AssetAssessment<BackdropKey>;
 
 /** 越界量 ÷ 尺度之和；都在区间内即合格。 */
 export function assessBackdrop(grid: Grid, fidelity: number): BackdropAssessment {
-  return assessByIntervals(BACKDROP_MODEL, BACKDROP_KEYS, {
-    ...backdropReadings(grid),
-    fidelity: Math.round(fidelity * 1000) / 1000,
-  });
+  const values = { ...backdropReadings(grid), fidelity: Math.round(fidelity * 1000) / 1000 };
+  const judged = assessByIntervals(BACKDROP_MODEL, BACKDROP_JUDGED, values);
+  // 只记录的读数不越界。
+  return { ...judged, values, gaps: { ...judged.gaps, mean_region: 0 } };
 }
 
 /** 背景件的属性：名称（场景）、尺寸、颜色数、读数与判定；链路身份由链路另加。 */

@@ -776,7 +776,7 @@ export const backdrop = defineProduct({
     }),
     decimal("mean_region", "平均区域面积", 1, ART_CELLS_MAX, {
       unit: "珠",
-      description: "珠子数 ÷ 同色连通块数；过大则合成画区域过大",
+      description: "珠子数 ÷ 同色连通块数；只记录，不判（合成后区域多大由画作评估判）",
     }),
     decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比" }),
     decimal("fidelity", "保真分", 0, 1, { unit: "%", key: true, description: "规整后的像素一致率（像素口径）" }),
