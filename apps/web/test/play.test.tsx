@@ -1,3 +1,4 @@
+import type { components } from "@erp4/api-types";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -5,7 +6,7 @@ import { fitScale, PlayHost, RESERVED_HEIGHT } from "../src/components/play/play
 import { page } from "./fixtures.ts";
 import { CARD_LADDER, CARD_LINEAGE, CARD_ROWS, COUNTS_BY_GRADE, COUNTS_BY_PRODUCT, itemId } from "./item-fixtures.ts";
 import { problem, server } from "./msw.ts";
-import { LAN_ORIGIN, PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, playShare } from "./play-fixtures.ts";
+import { LAN_ORIGIN, PLAYABLE_ITEM, PLAYER_ORIGIN, PLAYERS, PLAYERS_TWO_PLAY, playShare } from "./play-fixtures.ts";
 import { renderApp } from "./render.tsx";
 
 const PROTOCOL = "erp4.play/1";
@@ -225,6 +226,81 @@ test("a refused share shows the problem and opens nothing", async () => {
   fireEvent.click(button);
   expect(await screen.findByText("件已删除")).toBeDefined();
   expect(screen.queryByText("试玩：fire-21-1")).toBeNull();
+});
+
+/** Two PLAY players: P1 answers with the share of the player the body names. */
+function twoPlayers(item: components["schemas"]["Item"] = PLAYABLE_ITEM) {
+  server.use(
+    http.get("/api/games/card-lab/players", () => HttpResponse.json(PLAYERS_TWO_PLAY)),
+    http.get("/api/games/card-lab/items/:id", () => HttpResponse.json(item)),
+    http.post(SHARES, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      const answer = { ...playShare("PLAY", creations.length + 1, true), player_id: String(body.player_id) };
+      creations.push({ body, headers: request.headers, answer });
+      return HttpResponse.json(answer, { status: 201 });
+    }),
+  );
+}
+
+test("with one PLAY player 试玩 is a plain button without the open-with arrow", async () => {
+  renderApp(`/games/card-lab/items?open=%22item%3A${itemId(1)}%22`);
+  const detail = await drawer();
+  const button = await detail.findByRole("button", { name: /试玩/ });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  expect(detail.queryByRole("button", { name: "打开方式" })).toBeNull();
+});
+
+test("with several PLAY players the main button opens the first; the arrow opens the chosen one, titled by it", async () => {
+  twoPlayers();
+  renderApp(`/games/card-lab/items?open=%22item%3A${itemId(1)}%22`);
+  const detail = await drawer();
+  const main = await detail.findByRole("button", { name: /试玩/ });
+  const arrow = await detail.findByRole("button", { name: "打开方式" });
+  await waitFor(() => expect(main.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(main);
+  const first = (await screen.findByText("试玩：fire-21-1（卡牌试玩）")).closest<HTMLElement>("[role=dialog]");
+  expect(plays()[0]?.body.player_id).toBe("card_play");
+  fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "关闭" }));
+  await waitFor(() => expect(screen.queryByText("试玩：fire-21-1（卡牌试玩）")).toBeNull());
+
+  fireEvent.click(arrow);
+  const menu = (await screen.findByRole("menuitem", { name: "卡牌试玩（默认）" })).closest<HTMLElement>("[role=menu]");
+  const items = within(menu as HTMLElement).getAllByRole("menuitem");
+  expect(items.map((i) => i.textContent)).toEqual(["卡牌试玩（默认）", "学习版"]);
+  fireEvent.click(items[1] as HTMLElement);
+  const title = await screen.findByText("试玩：fire-21-1（学习版）");
+  expect(plays()).toHaveLength(2);
+  expect(plays()[1]?.body).toEqual({ item_id: itemId(1), player_id: "card_study", purpose: "PLAY", ttl_hours: 2 });
+  const dialog = within(title.closest<HTMLElement>("[role=dialog]") as HTMLElement);
+  expect(dialog.getByTitle("试玩器：学习版：fire-21-1")).toBeDefined();
+});
+
+test("the open-with menu is reachable by keyboard", async () => {
+  twoPlayers();
+  renderApp(`/games/card-lab/items?open=%22item%3A${itemId(1)}%22`);
+  const detail = await drawer();
+  const arrow = await detail.findByRole("button", { name: "打开方式" });
+  await waitFor(() => expect(arrow.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(arrow);
+  // The menu's own keyboard handling: Enter on a focused item chooses it.
+  const item = await screen.findByRole("menuitem", { name: "学习版" });
+  fireEvent.keyDown(item, { key: "Enter", code: "Enter", keyCode: 13, which: 13 });
+  await screen.findByText("试玩：fire-21-1（学习版）");
+  expect(plays()[0]?.body.player_id).toBe("card_study");
+});
+
+test("when 试玩 is not allowed the whole group is disabled", async () => {
+  twoPlayers({
+    ...PLAYABLE_ITEM,
+    actions: { delete: { allowed: true }, play: { allowed: false, reason_code: "ITEM_DELETED", reason: "件已删除" } },
+  });
+  renderApp(`/games/card-lab/items?open=%22item%3A${itemId(1)}%22`);
+  const detail = await drawer();
+  const main = await detail.findByRole("button", { name: /试玩/ });
+  const arrow = await detail.findByRole("button", { name: "打开方式" });
+  expect(main.hasAttribute("disabled")).toBe(true);
+  expect(arrow.hasAttribute("disabled")).toBe(true);
+  expect(plays()).toHaveLength(0);
 });
 
 test("原件 · 图 draws with the preview player; the PREVIEW share is reused while it lasts", async () => {

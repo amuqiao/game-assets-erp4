@@ -310,6 +310,45 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("players: titles are unique per game, one PREVIEW player per product, several PLAY players are fine", () => {
+    const player = (id: string, title: string, uses: ("PLAY" | "PREVIEW")[], products = ["card"]) => ({
+      id,
+      title,
+      products,
+      uses,
+      entry: `${id}.html`,
+    });
+    const withPlayers = (players: ReturnType<typeof player>[]): GameDeclaration => ({ ...validGame(), players });
+    expect(() =>
+      collect(
+        input([
+          withPlayers([
+            player("play_a", "试玩", ["PLAY"]),
+            player("play_b", "学习版", ["PLAY"]),
+            player("view_a", "预览", ["PREVIEW"]),
+          ]),
+        ]),
+      ),
+    ).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withPlayers([
+              player("play_a", "试玩", ["PLAY"]),
+              player("view_a", "试玩", ["PREVIEW"], ["deck"]),
+              player("view_b", "预览二", ["PREVIEW"], ["card"]),
+              player("view_c", "预览三", ["PREVIEW"], ["card"]),
+            ]),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab: duplicate player title "试玩"',
+      'game card-lab: product "card" has 2 PREVIEW players (view_b, view_c); switching between previews is not implemented (ADR-0029 §6)',
+    ]);
+  });
+
   test("parameter references must name products of the game", () => {
     const game = validGame();
     const broken: GameDeclaration = {

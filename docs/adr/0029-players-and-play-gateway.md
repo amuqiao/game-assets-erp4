@@ -18,6 +18,15 @@
 - 打包与托管（M4 调研）：打包时拒绝符号链接（`@fastify/send` 会跟随符号链接读到根目录外的文件）；试玩器入口链接一律带尾斜杠或用绝对 base（不带尾斜杠的目录地址直接返回 `index.html`、不重定向，页面里的相对路径会按上一级解析）。
 - Phaser（M4 调研）：在 `sandbox="allow-scripts"` 的不透明源 iframe 与 CSP sandbox 下直接可用（启动时的存储探测与 `window.top` 访问都包在 try/catch 里），不需要额外配置；Loader 以 XHR 取纹理、请求带 `Origin: null`，依赖 `/players/**` 与 W 组回 CORS 头（§3），否则纹理进入 `loaderror`。逻辑测试用 `Phaser.HEADLESS` + jsdom（canvas / `Image` 桩），像素与渲染器行为用 Playwright 真浏览器；高分屏缩放（4.x 已无 `resolution` 选项）在实现试玩器时用截图核对。
 - 游戏代码不进工作台的打包；React 不认识任何游戏。
+- 同一产品、同一用途可以声明多个 `PLAY` 试玩器（如珠车 2 的关卡有「关卡试玩」「学习版」「二创」三个，共用产品 `level`）。语义（agent 裁决）：
+  - **默认 = `players` 声明顺序里第一个**，不新增 `default` 字段：顺序本来就由游戏作者给出；G8 按声明顺序返回（ADR-0040 G8 备注），前端 `playersFor` 取全部、`playerFor` 取第一个即默认。
+  - 装配校验两条：① 同一游戏内全部试玩器的 `title` 唯一（分享列表只按 `title` 显示试玩器，下拉也按它区分）；② 同一产品声明多于一个 `PREVIEW` 试玩器直接拒绝，报错写明预览切换尚未实现（§6）——不让多出来的预览器被静默忽略。
+  - 多个试玩器都只读本件与来源件（W1–W3，§3），不新增写接口；分享里的 `player_id` 决定打开哪一个，分享列表照常显示各自的 `title`。
+- 工作台交互（参考 VS Code「Open With」、文件管理器的「默认程序 + 打开方式」；实现用 antd 的 `Space.Compact` + `Dropdown` + `Button`，`Dropdown.Button` 在 antd 6 已废弃）：
+  - 产品只有一个 `PLAY` 试玩器时，「试玩」按钮与原先一致；
+  - 有多个时，「试玩」成为拆分按钮：主按钮直接打开默认（第一个）；右侧箭头（`aria-label="打开方式"`）展开菜单，按声明顺序列出全部 `PLAY` 试玩器的 `title`（默认项标「默认」），点任一项打开它，键盘可用；
+  - 不记住上次选择（开发期从简）；`actions.play` 照旧决定能否试玩，禁用时整组（主按钮与箭头）一起置灰，提示 Tooltip 包住整个组；创建分享期间主按钮与箭头一起禁用；
+  - 弹窗标题与 iframe 可访问名称由 `share.player_id` 在试玩器列表里查 `title` 得出（多个试玩器时带上它），不另存「选中的试玩器」状态，避免标题与实际打开的不一致。
 
 ### 2. 宿主协议（`@erp4/sdk/play`）
 
@@ -46,6 +55,7 @@
 - 网关响应缓存（agent 裁决，M4 审查）：W2 / W3 带 `Cache-Control: private, no-store` 与 `Vary: Authorization`；试玩器需要读 `ETag` 时在 W 组加 `Access-Control-Expose-Headers: ETag`。
 - 只读网关接口属于 HTTP 合同 ①（ADR-0041），类型来自 `@erp4/api-types`，`player/` 只类型引用（ADR-0003），不在 `sdk/play` 另写一份（OpenAPI 单独 tag `play-gateway`，路径 `/api/play/...`，不挂游戏前缀，令牌决定游戏）：`GET /api/play/share`（件的属性、产品声明与来源清单）、`GET /api/play/content`（原件）、`GET /api/play/sources/{role}`（来源件原件，如关卡读画作）；过期 / 撤销 / 不存在一律 404，件被删除 410。
 - 分享不阻止删除件。
+- 多个试玩器不改接口：`POST /play-shares` 本来就带 `player_id` 并校验试玩器存在、用途与产品匹配（`PLAYER_NOT_FOUND` / `PLAYER_USE_MISMATCH` / `PLAYER_PRODUCT_MISMATCH`），网关按分享里的 `player_id` 解析试玩器。事实：`/players/**` 静态托管暴露整个构建目录，令牌只决定「哪一件」、不决定「哪个页面」，入口的区分只发生在 `play_url` / `lan_url` 的拼接；局域网实例同此。ADR-0040 G8 备注约定了声明顺序与默认，接口清单无其他改动。
 
 - 实施说明（M4 2B）：`/players/**` 的安全头由 `@fastify/helmet` 在该作用域内给出——只开 `Content-Security-Policy: sandbox allow-scripts`（`useDefaults: false`，关掉默认 `default-src`）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`；默认的 `X-Frame-Options` 与 `Cross-Origin-Resource-Policy: same-origin` 关闭（前者挡工作台嵌入，后者挡不透明源页面取自己的文件）；`onSend` 只加 `Access-Control-Allow-Origin: *`。作用域自设 404 处理，点文件与路径穿越（`@fastify/send` 的 403）一律答 404，不泄露存在性（agent 裁决，M4）。
 
@@ -62,10 +72,11 @@
 ### 5. 预览器
 
 - `uses: [PREVIEW]` 的试玩器在件详情「原件 · 图」标签页静态渲染，取数令牌来自 `purpose = PREVIEW` 的短时分享（10 分钟内按「件 × 试玩器」复用，§3），画完发 `PREVIEW_DONE`；没有预览器的产品只显示「结构 / 原文」。
+- 同一产品只允许一个 `PREVIEW` 试玩器（§1 装配校验拒绝多个），件详情直接使用它；切换多个预览器见 §6。
 
 ### 6. 推迟
 
-按顺序试玩整册（需要协议 `COMPLETE` 消息）。
+按顺序试玩整册（需要协议 `COMPLETE` 消息）；多个 `PREVIEW` 试玩器的切换（触发条件：出现第二个同产品预览器；到时放开 §1 的装配拒绝并加选择器）。
 
 ## 备选方案
 

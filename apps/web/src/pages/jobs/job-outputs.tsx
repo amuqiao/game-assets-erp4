@@ -11,7 +11,7 @@ import type { Job } from "../../api/queries/jobs.ts";
 import { usePlaySession } from "../../api/queries/play.ts";
 import type { OpenRef } from "../../components/detail-drawer.tsx";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
-import { PlayButton } from "../../components/play/play-host.tsx";
+import { PlayButton } from "../../components/play/play-host-button.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { OUTPUT_MARKS } from "../../dicts/index.ts";
 import { shortCode } from "../../lib/format.ts";

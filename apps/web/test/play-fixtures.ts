@@ -53,3 +53,9 @@ export const playShare = (
     lan_url: lan ? `${LAN_ORIGIN}/players/card-lab/${entry}#token=${token}` : null,
   };
 };
+
+/** card-lab's card with a second PLAY player after the first (the first declared is the default, ADR-0029 §1). */
+export const PLAYERS_TWO_PLAY = page([
+  ...PLAYERS.items,
+  { id: "card_study", title: "学习版", product_ids: ["card"], uses: ["PLAY"], entry: "study.html" },
+] satisfies Schemas["Player"][]);

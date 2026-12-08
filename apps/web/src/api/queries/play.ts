@@ -33,9 +33,13 @@ export const usePlayers = (gameId: string) =>
       unwrap(await api.GET("/api/games/{game_id}/players", { params: { path: { game_id: gameId }, query: WHOLE } })),
   });
 
-/** The first player (in declaration order) of `productId` for `use`, or null. */
+/** Every player of `productId` for `use`, in declaration order; the first is the default (ADR-0029 §1). */
+export const playersFor = (players: readonly Player[], productId: string, use: PlayerUse): Player[] =>
+  players.filter((p) => p.uses.includes(use) && p.product_ids.includes(productId));
+
+/** The default player of `productId` for `use` (the first declared), or null. */
 export const playerFor = (players: readonly Player[], productId: string, use: PlayerUse): Player | null =>
-  players.find((p) => p.uses.includes(use) && p.product_ids.includes(productId)) ?? null;
+  playersFor(players, productId, use)[0] ?? null;
 
 async function createShare(gameId: string, body: Schemas["PlayShareCreation"]): Promise<PlayShareCreated> {
   return unwrap(
@@ -57,9 +61,10 @@ export function useCreatePlayShare(gameId: string) {
 }
 
 /**
- * 「试玩」 of an item of `productId`, wherever it is offered (件详情, 册编辑's selected cell): the product's PLAY player
- * (undefined while the players load, null when there is none), `start` (creates the share, reporting a refusal by its
- * title), the share once created (its dialog is open while it is set) and the system status that tells the dialog why a
+ * 「试玩」 of an item of `productId`, wherever it is offered (件详情, 素材库卡片, 册编辑's selected cell, Job 产出): the
+ * product's PLAY players (empty while they load or when there is none), the default one (`player`: undefined while
+ * loading, null when there is none), `start` (creates the share with the default player or the given `playerId`,
+ * reporting a refusal by its title), the share once created (its dialog is open while it is set) and the system status that tells the dialog why a
  * share has no LAN address, read only while the dialog is open.
  */
 export function usePlaySession(gameId: string, productId: string) {
@@ -67,15 +72,18 @@ export function usePlaySession(gameId: string, productId: string) {
   const create = useCreatePlayShare(gameId);
   const [share, setShare] = useState<PlayShareCreated | null>(null);
   const status = useSystemStatus(share !== null);
-  const player = players.data ? playerFor(players.data.items, productId, "PLAY") : undefined;
-  const start = (itemId: string, onError: (title: string) => void) => {
-    if (player == null) return;
+  const all = players.data ? playersFor(players.data.items, productId, "PLAY") : [];
+  const player = players.data ? (all[0] ?? null) : undefined;
+  const start = (itemId: string, onError: (title: string) => void, playerId?: string) => {
+    const chosen = playerId ?? player?.id;
+    if (chosen === undefined) return;
     create.mutate(
-      { itemId, playerId: player.id },
+      { itemId, playerId: chosen },
       { onSuccess: setShare, onError: (error) => onError(errorTitle(error)) },
     );
   };
   return {
+    players: all,
     player,
     playersError: players.isError ? errorTitle(players.error) : null,
     loading: players.isPending || create.isPending,

@@ -2,15 +2,12 @@
 // `allow-same-origin`, so its origin is "null") and the `erp4.play/1` messages it sends. The origin cannot be checked, so
 // a message counts only when it comes from this iframe's window and is a well-formed protocol message; anything else is
 // ignored. `SIZE` sizes the frame, `ERROR` shows the player's problem, `READY` / `PREVIEW_DONE` end the loading state
-// and reach the caller. Beside the frame: the LAN QR code for phones, or why there is none. `PlayButton` is an item's
-// 「试玩」 around it, shared by 件详情 and 册编辑's selected cell: enabled by the item's `actions.play` and a PLAY
-// player of its product; a click creates a 2-hour PLAY share (the page's `usePlaySession`) and opens it in a dialog.
-import { PlayCircleOutlined } from "@ant-design/icons";
-import type { components } from "@erp4/api-types";
+// and reach the caller. Beside the frame: the LAN QR code for phones, or why there is none. The item's 「试玩」 button
+// around it is `PlayButton` in `play-host-button.tsx`.
 import { isPlayMessage, type PlayMessage } from "@erp4/sdk/play";
-import { Alert, App, Button, Flex, Modal, QRCode, Spin, Tooltip, Typography } from "antd";
+import { Alert, Flex, QRCode, Spin, Typography } from "antd";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PlaySession, PlayShareCreated } from "../../api/queries/play.ts";
+import type { PlayShareCreated } from "../../api/queries/play.ts";
 import type { SystemStatus } from "../../api/queries/system.ts";
 import { formatAbsolute } from "../../lib/format.ts";
 
@@ -197,51 +194,4 @@ export function lanOf(share: PlayShareCreated, status: SystemStatus | undefined)
   if (gateway.status === "DOWN")
     return { url: null, reason: `局域网试玩监听故障（${gateway.address ?? "无地址"}），请到系统状态查看` };
   return { url: null, reason: "这次分享没有局域网地址" };
-}
-
-export interface PlayButtonProps {
-  readonly item: { readonly id: string; readonly title: string };
-  /** The item's `actions.play`. */
-  readonly action: components["schemas"]["ActionState"];
-  readonly session: PlaySession;
-  readonly size?: "small" | "middle";
-}
-
-export function PlayButton({ item, action, session, size }: PlayButtonProps) {
-  const { message } = App.useApp();
-  const { player, share } = session;
-  // 产品根本没有试玩器时不显示按钮（永久不可用的动作不占位）；其余不能试玩的原因照常置灰并提示（ADR-0034 §2）。
-  if (!action.allowed && action.reason_code === "PRODUCT_HAS_NO_PLAYER") return null;
-  let reason: string | null = null;
-  if (!action.allowed) reason = action.reason ?? "当前不能试玩";
-  else if (session.playersError !== null) reason = session.playersError;
-  else if (player === null) reason = "试玩器列表里没有这个产品的试玩器";
-  return (
-    <>
-      <Tooltip title={reason}>
-        {/* A disabled button gets no pointer events, so the tooltip sits on a wrapper. */}
-        <span>
-          <Button
-            icon={<PlayCircleOutlined />}
-            size={size}
-            disabled={reason !== null}
-            loading={reason === null && session.loading}
-            onClick={() => session.start(item.id, (title) => void message.error(title))}
-          >
-            试玩
-          </Button>
-        </span>
-      </Tooltip>
-      {share === null ? null : (
-        <Modal open title={`试玩：${item.title}`} width={880} footer={null} onCancel={session.close} destroyOnHidden>
-          <PlayHost
-            src={share.play_url}
-            title={`试玩器：${item.title}`}
-            until="READY"
-            lan={lanOf(share, session.status)}
-          />
-        </Modal>
-      )}
-    </>
-  );
 }

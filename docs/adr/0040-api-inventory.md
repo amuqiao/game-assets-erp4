@@ -195,7 +195,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | G4 | GET | `/presets` | 快捷生产、预填 | — | `Page<Preset>` | — | | C-production-13 | SERVER | M2 |
 | G6 | GET | `/allocators` | 算子页、自动分配下拉 | — | `Page<Allocator>` | — | 归 `albums`；平台项在前；前端按 `product_ids` 本地筛（`[]` 为全部产品）；CLI 用它发现 `:allocate` 的 `allocator` 取值 | C-albums-04 | SERVER | M3 |
 | G7 | GET | `/exporters` | 导出格式下拉 | — | `Page<Exporter>` | — | 归 `albums`；平台项（通用 ZIP）在前 | C-exports-02 | SERVER | M3 |
-| G8 | GET | `/players` | 试玩、预览 | — | `Page<Player>` | — | 归 `play`；前端按 `product_ids`、`uses` 本地筛 | C-play-01 | SERVER | M4 |
+| G8 | GET | `/players` | 试玩、预览 | — | `Page<Player>` | — | 归 `play`；按声明顺序；同产品同用途第一个为默认（ADR-0029 §1）；前端按 `product_ids`、`uses` 本地筛 | C-play-01 | SERVER | M4 |
 | G9 | GET | `/error-codes` | 失败码说明（类型说明书、`erp4 explain`） | — | `Page<ErrorCode>` | — | 前端显示 problem 直接用 `title`；Job 详情用 `failure.hint`，不查本表 | C-games-01 | SERVER | M2 |
 | G10 | GET | `/tools` | CLI `erp4 api listTools`、`erp4 mcp` 发现工具 | — | `Page<Tool>` | — | 按声明顺序；工具的 schema 是列表里的数据，不进 OpenAPI，增删工具不改合同（ADR-0027 §8）；工作台不用 | C-games-05 | SERVER | M9 |
 | G11 | POST | `/tools/{tool_name}:call` | CLI `erp4 api callTool`、`erp4 mcp` 调用工具 | 头 `X-Client`；`ToolCall` | `200 ToolResult` | `TOOL_NOT_FOUND` 404、`VALIDATION_FAILED` 422（`errors[].pointer` 在 `/input` 下，同 J3 的 `/params`）、`TOOL_FAILED` 500、`TOOL_OUTPUT_INVALID` 500 | 只读 POST：同步计算，不写库、不审计、不要 `Idempotency-Key`；游戏的算法只在服务端（ADR-0027 §8） | C-games-05 | SERVER | M9 |

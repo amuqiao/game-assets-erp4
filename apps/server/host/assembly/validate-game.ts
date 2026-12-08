@@ -452,6 +452,15 @@ export function checkGame(problems: Problems, game: GameDeclaration, context: Ga
   problems.duplicates(where, "allocator id", lists.allocators, (a) => a.id);
   problems.duplicates(where, "exporter format", lists.exporters, (e) => e.format);
   problems.duplicates(where, "player id", lists.players, (p) => p.id);
+  problems.duplicates(where, "player title", lists.players, (p) => p.title);
+  for (const product of game.products) {
+    const previews = lists.players.filter((p) => p.uses.includes("PREVIEW") && p.products.includes(product.id));
+    if (previews.length > 1)
+      problems.add(
+        where,
+        `product "${product.id}" has ${previews.length} PREVIEW players (${previews.map((p) => p.id).join(", ")}); switching between previews is not implemented (ADR-0029 §6)`,
+      );
+  }
   problems.duplicates(where, "schedule key", game.schedules ?? [], (s) => s.key);
   problems.duplicates(where, "tool name", lists.tools, (t) => t.name);
 

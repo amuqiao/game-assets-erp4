@@ -13,7 +13,7 @@ import type { Product } from "../../api/queries/games.ts";
 import { type GradeLadder, type ItemRow, useGradeLadder, useItem } from "../../api/queries/items.ts";
 import { usePlaySession } from "../../api/queries/play.ts";
 import { GradeTag, ItemThumb } from "../../components/item/item-thumb.tsx";
-import { PlayButton } from "../../components/play/play-host.tsx";
+import { PlayButton } from "../../components/play/play-host-button.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { CELL_CONFLICT_REASON, ITEM_MARKS } from "../../dicts/index.ts";
 import { ActionButton } from "./action-button.tsx";

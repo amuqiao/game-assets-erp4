@@ -1,11 +1,12 @@
 // The item's 「试玩」 and 「原件 · 图」 (ADR-0029 §3–§5, ADR-0036 §2 件详情). 试玩 is the shared play button (a 2-hour PLAY
-// share opened in a dialog, `PlayButton` of `components/play/play-host.tsx`). The picture is the product's PREVIEW player drawing the
+// share opened in a dialog, `PlayButton` of `components/play/play-host-button.tsx`). The picture is the product's PREVIEW player drawing the
 // item from a short PREVIEW share, reused per item × player while it lasts.
 import { Alert, Skeleton } from "antd";
 import { errorTitle } from "../../api/client.ts";
 import type { Item, ItemRow } from "../../api/queries/items.ts";
 import { usePlaySession, usePreviewShare } from "../../api/queries/play.ts";
-import { PlayHost, PlayButton as SharedPlayButton } from "../../components/play/play-host.tsx";
+import { PlayHost } from "../../components/play/play-host.tsx";
+import { PlayButton as SharedPlayButton } from "../../components/play/play-host-button.tsx";
 
 /** 「试玩」 of the item: enabled or disabled by `actions.play`, the reason on hover. */
 export function PlayButton({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
