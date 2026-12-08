@@ -13,7 +13,7 @@
           "description": "A short Chinese name for the picture, Chinese only, no quotes."
         },
         "subject": {
-          "max": 180,
+          "max": 500,
           "ascii": true,
           "description": "English: the main subject as drawn: who it is, its framing, what it does, holds and wears, its face. No background."
         },
