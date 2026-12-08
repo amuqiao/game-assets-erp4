@@ -69,6 +69,8 @@ test("the list shows root Jobs of public types, with the first outputs read in o
   renderApp("/games/card-lab/jobs");
   expect(await screen.findByText("批量抽卡")).toBeDefined();
   expect(screen.getByText("组合两张卡")).toBeDefined();
+  // 中文名下跟类型键（代码名），沟通时可直接引用。
+  expect(screen.getAllByText("combo.make").length).toBeGreaterThan(0);
   const [query] = rootLists();
   expect(query?.getAll("visibility")).toEqual(["PUBLIC"]);
   expect(query?.get("root_only")).toBe("true");

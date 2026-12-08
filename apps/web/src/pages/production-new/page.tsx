@@ -169,6 +169,11 @@ export function NewProductionPage() {
                       active={entry.type === jobType?.type && preset === undefined}
                       title={entry.title}
                       description={entry.description}
+                      mark={
+                        <Typography.Text type="secondary" code style={{ fontSize: 12 }}>
+                          {entry.type}
+                        </Typography.Text>
+                      }
                       onClick={() => go({ product: product.id, type: entry.type })}
                     />
                   ))}

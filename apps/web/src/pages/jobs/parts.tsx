@@ -1,4 +1,4 @@
-// Pieces the production records, the Job detail and the Job page share: a Job type's Chinese name, the state tag (with
+// Pieces the production records, the Job detail and the Job page share: a Job type's Chinese name and key, the state tag (with
 // a batch's progress while it runs), the source, and the output cell — the first output's thumbnail and name, read for
 // a whole page with one `items:search { id[] }` (ADR-0040 §2.2: `outputs.first` is a neutral reference).
 import { Flex, Typography } from "antd";
@@ -13,6 +13,21 @@ import { shortCode } from "../../lib/format.ts";
 /** A Job type's name; a type that is gone keeps its key. */
 export const jobTypeTitle = (jobTypes: readonly JobType[] | undefined, type: string): string =>
   jobTypes?.find((jobType) => jobType.type === type)?.title ?? type;
+
+/** Job 类型键（代码名，如 `bead_bus2.art_pixel_openai`）：跟在中文名后，等宽小字、可复制，沟通与查代码时用。 */
+export function JobTypeKey({ type }: { readonly type: string }) {
+  return (
+    <Typography.Text
+      type="secondary"
+      code
+      copyable={{ text: type, tooltips: ["复制类型键", "已复制"] }}
+      style={{ fontSize: 12 }}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {type}
+    </Typography.Text>
+  );
+}
 
 export function JobStateTag({ job }: { readonly job: Pick<Job, "state" | "progress"> }) {
   const progress = job.progress;

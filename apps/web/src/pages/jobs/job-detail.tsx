@@ -38,7 +38,7 @@ import { buysImages, JobEvidence } from "./job-evidence.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
 import { AlbumActionResult, FailureProblems, isAlbumAction } from "./object-action.tsx";
-import { callKeyTitle, JobSource, JobStateTag, jobTypeTitle } from "./parts.tsx";
+import { callKeyTitle, JobSource, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
@@ -211,6 +211,7 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
         size="small"
         column={2}
         items={[
+          { key: "type", label: "类型键", children: <JobTypeKey type={job.type} /> },
           { key: "source", label: "来源", children: <JobSource job={job} /> },
           { key: "attempt", label: "尝试", children: `第 ${job.attempt} 次` },
           { key: "created", label: "创建时间", children: formatAbsolute(job.created_at) },

@@ -10,7 +10,7 @@ import { DictTag, StatusTag } from "../../components/status-tag.tsx";
 import { platformStepTitle, STEP_STATE } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { formatAbsolute, formatElapsed, shortCode } from "../../lib/format.ts";
-import { callKeyTitle, JobStateTag, jobTypeTitle } from "./parts.tsx";
+import { callKeyTitle, JobStateTag, JobTypeKey, jobTypeTitle } from "./parts.tsx";
 
 const STEP_COLORS = { RUNNING: "blue", SUCCEEDED: "green", FAILED: "red", CANCELED: "gray" } as const;
 
@@ -156,6 +156,7 @@ export function JobTree({
               ) : (
                 <Typography.Link>{jobTypeTitle(jobTypes, row.type)}</Typography.Link>
               )}
+              <JobTypeKey type={row.type} />
               <Typography.Text type="secondary">
                 {row.id === job.root_job_id ? "根" : (callKeyTitle(row.call_key) ?? shortCode(row.id))}
               </Typography.Text>

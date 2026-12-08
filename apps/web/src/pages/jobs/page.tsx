@@ -28,6 +28,7 @@ import {
   callKeyTitle,
   JobSource,
   JobStateTag,
+  JobTypeKey,
   jobTypeTitle,
   OutputCell,
   OutputCover,
@@ -107,6 +108,7 @@ function JobChildren({
             <Flex gap={4}>
               <Typography.Text>{jobTypeTitle(jobTypes, row.type)}</Typography.Text>
               <Typography.Text type="secondary">{callKeyTitle(row.call_key)}</Typography.Text>
+              <JobTypeKey type={row.type} />
             </Flex>
           ),
         },
@@ -177,7 +179,12 @@ export function JobsPage() {
     {
       key: "type",
       title: "类型",
-      render: (_, row) => <Typography.Text strong>{jobTypeTitle(types, row.type)}</Typography.Text>,
+      render: (_, row) => (
+        <Flex vertical>
+          <Typography.Text strong>{jobTypeTitle(types, row.type)}</Typography.Text>
+          <JobTypeKey type={row.type} />
+        </Flex>
+      ),
     },
     { key: "state", title: "状态", nowrap: true, render: (_, row) => <JobStateTag job={row} /> },
     { key: "source", title: "来源", nowrap: true, render: (_, row) => <JobSource job={row} /> },
