@@ -118,6 +118,35 @@ export function candidateSeeds(seed: number, count: number): bigint[] {
   return Array.from({ length: count }, () => rng.next());
 }
 
+/** 抽卡与提示词：第 n 张候选按第 n 个子种子抽卡、按链路的提示词要一张图。链路的「抽卡」步骤与工具 `art_card` 共用。 */
+export function draftCandidates<P extends PaidCommon>(
+  spec: PaidChainSpec<P>,
+  params: P,
+  size: ArtSize,
+  seed: number,
+): { cards: Card[]; asks: ImageAsk[] } {
+  const cards = candidateSeeds(seed, params.candidates).map((s) =>
+    drawCard(s, { subject_en: params.subject_en, framing: params.framing, colors: params.colors }),
+  );
+  return { cards, asks: cards.map((card) => spec.image(card, size, params, VOCAB.bans)) };
+}
+
+/** 一条付费链路的预览入口：按链路自己的参数格式解析（默认值、校验只有一份），再抽卡与出提示词。 */
+export interface PaidDraft {
+  readonly params: z.ZodType;
+  draft(input: Readonly<Record<string, unknown>>, seed: number): { cards: Card[]; asks: ImageAsk[] };
+}
+
+export function paidDraft<P extends PaidCommon>(params: z.ZodType, spec: PaidChainSpec<P>): PaidDraft {
+  return {
+    params,
+    draft(input, seed) {
+      const parsed = params.parse({ ...input, seed }) as P;
+      return draftCandidates(spec, parsed, artSizeByKey(parsed.size), seed);
+    },
+  };
+}
+
 /** 抽签用到的数据版本：角色池等四个文件（`VOCAB`）与像素画抽签池（`LOOK`）合起来的短哈希。 */
 export function dataVersion(): string {
   return createHash("sha256").update(`${VOCAB.version}:${LOOK.version}`).digest("hex").slice(0, 12);
@@ -138,12 +167,7 @@ export async function runPaidChain<P extends PaidCommon>(
   const landing = spec.landing ?? ARTWORK_LANDING;
   const size = artSizeByKey(params.size);
   const seed = params.seed ?? ctx.seed();
-  const { cards, asks } = await ctx.step("draw", async () => {
-    const cards = candidateSeeds(seed, params.candidates).map((s) =>
-      drawCard(s, { subject_en: params.subject_en, framing: params.framing, colors: params.colors }),
-    );
-    return { cards, asks: cards.map((card) => spec.image(card, size, params, VOCAB.bans)) };
-  });
+  const { cards, asks } = await ctx.step("draw", async () => draftCandidates(spec, params, size, seed));
   const { bought, failures } =
     params.evidence === undefined
       ? await buyImages(ctx, params, size, asks)

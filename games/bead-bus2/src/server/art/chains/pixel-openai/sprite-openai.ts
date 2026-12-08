@@ -8,7 +8,7 @@ import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { FRAMING_TITLES } from "./look.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidDraft, paidParams, runPaidChain } from "./orchestrate.ts";
 import { spriteLabels } from "./pixel.ts";
 import { spritePrompt } from "./prompts.ts";
 import { aspectCrop } from "./restore.ts";
@@ -90,6 +90,9 @@ const spec: PaidChainSpec<P> = {
   },
   noteColumns: [{ key: "background", label: "原图背景" }, { key: "share", label: "角色占原图" }, ...GRID_NOTE_COLUMNS],
 };
+
+/** 抽卡与提示词的预览（工具 `art_card`），与链路的「抽卡」步骤同一份逻辑。 */
+export const OPENAI_SPRITE_DRAFT = paidDraft(Params, spec);
 
 export const spriteOpenai = defineJob({
   type: `bead_bus2.${OPENAI_SPRITE_ASSET.key}`,

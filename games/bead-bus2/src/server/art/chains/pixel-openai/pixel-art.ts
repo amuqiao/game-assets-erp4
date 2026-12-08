@@ -7,7 +7,7 @@ import type { ArtSize } from "../../sizes.ts";
 import type { ChainInfo } from "../kit.ts";
 import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { FRAMING_TITLES } from "./look.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidDraft, paidParams, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels, tidy } from "./pixel.ts";
 import { wholePrompt } from "./prompts.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
@@ -52,6 +52,9 @@ const spec: PaidChainSpec<P> = {
   },
   noteColumns: GRID_NOTE_COLUMNS,
 };
+
+/** 抽卡与提示词的预览（工具 `art_card`），与链路的「抽卡」步骤同一份逻辑。 */
+export const PIXEL_OPENAI_DRAFT = paidDraft(Params, spec);
 
 export const artPixelOpenai = defineJob({
   type: `bead_bus2.${PIXEL_OPENAI.key}`,

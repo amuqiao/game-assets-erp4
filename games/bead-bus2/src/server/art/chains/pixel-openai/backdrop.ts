@@ -6,7 +6,7 @@ import { assessBackdrop, type BackdropKey, backdropAttributes } from "../../back
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidDraft, paidParams, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels } from "./pixel.ts";
 import { backdropPrompt } from "./prompts.ts";
 import { aspectCrop, trimBorders } from "./restore.ts";
@@ -60,6 +60,9 @@ const spec: PaidChainSpec<P> = {
   },
   noteColumns: [{ key: "scene", label: "场景" }, { key: "scheme", label: "配色" }, ...GRID_NOTE_COLUMNS],
 };
+
+/** 抽卡与提示词的预览（工具 `art_card`），与链路的「抽卡」步骤同一份逻辑。 */
+export const OPENAI_BACKDROP_DRAFT = paidDraft(Params, spec);
 
 export const backdropOpenai = defineJob({
   type: `bead_bus2.${OPENAI_BACKDROP.key}`,
