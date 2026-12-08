@@ -22,12 +22,15 @@ function gridLine(size: ArtSize): string {
   return `The whole picture is only ${cols} pixels wide and ${rows} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut}`;
 }
 
-/** 主体：角色是大头 Q 版、三分之四侧身、拿道具或在做动作、戴配饰；物件是带小笑脸的可爱物件。互动接在后面。 */
+/**
+ * 主体：角色是大头 Q 版、三分之四侧身、拿道具或在做动作；物件是带小笑脸的可爱物件（物件词自带冠词，如「a slice of
+ * pizza」）。抽到的配饰两类都戴，互动接在后面——签不按主体类别过滤，离谱组合是抽卡的乐趣。
+ */
 function subjectLine(card: Card): string {
   const who =
     card.subject_kind === "character"
       ? `a cute chibi character (subject: ${card.subject}) with a big head, seen in three-quarter view, holding a prop or doing something playful, wearing ${card.accessory} and a colorful outfit with stripes, spots or patches`
-      : `a cute ${card.subject} with a small happy face, decorated with simple patterns`;
+      : `${card.subject}, drawn cute with a small happy face, wearing ${card.accessory} and decorated with simple patterns`;
   return card.interaction === null ? who : `${who}, ${card.interaction}`;
 }
 
@@ -39,7 +42,7 @@ const flatColors = (colors: number) =>
   `Bold saturated flat colors, about ${colors} colors in total: no gradients, no anti-aliasing, no blur, no dithering.`;
 
 /**
- * 整张出图（版本 12）：主体＋取景＋互动＋场景，画风沿用版本 11（霓虹撞色背景只画 2–4 件大物件、空隙填宽色带，物件
+ * 整张出图（版本 13：物件也戴配饰）：主体＋取景＋互动＋场景，画风沿用版本 11（霓虹撞色背景只画 2–4 件大物件、空隙填宽色带，物件
  * 同色深浅两级与简单花纹）。删掉版本 11 写死的「主体占六成、被一条画边裁掉」，改由取景决定。
  */
 export function wholePrompt(card: Card, size: ArtSize, bans: readonly string[]): string {
@@ -56,7 +59,7 @@ export function wholePrompt(card: Card, size: ArtSize, bans: readonly string[]):
 }
 
 /**
- * 角色层（版本 3）：同一张画的前景层，主体按取景放在画面里，被画边裁掉的部分不画；互动的容器或道具画进这一层；其余
+ * 角色层（版本 4：物件也戴配饰）：同一张画的前景层，主体按取景放在画面里，被画边裁掉的部分不画；互动的容器或道具画进这一层；其余
  * 全透明。颜色少几种，留给背景。
  */
 export function spritePrompt(card: Card, size: ArtSize, colors: number, bans: readonly string[]): string {
