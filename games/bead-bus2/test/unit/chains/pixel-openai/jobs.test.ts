@@ -192,36 +192,57 @@ describe("art_pixel_openai", SLOW, () => {
 });
 
 describe("art_openai_sprite", SLOW, () => {
-  const run = (bytes: Uint8Array, params: Record<string, unknown> = {}) =>
+  const children = { candidate_1_sprite: succeeded("s"), candidate_1_background: succeeded("b") };
+  const run = (
+    spriteBytes: Uint8Array,
+    params: Record<string, unknown> = {},
+    kids: Record<string, unknown> = children,
+  ) =>
     runOrchestrated(
       artOpenaiSprite,
       { candidates: 1, count: 1, seed: 3, ...params },
-      { evidence: [evidence("ev-1", bytes)], children: { candidate_1: succeeded("1") } },
+      { evidence: [evidence("ev-s", spriteBytes), evidence("ev-b", scene())], children: kids as typeof children },
     );
 
-  test("asks for a transparent sprite and lands a full grid with the subject on a busy background", async () => {
+  test("buys a transparent sprite and a background per candidate and lands one full composed grid", async () => {
     const { output, submitted } = await run(sprite());
+    expect(submitted.map((c) => [c.callKey, (c.params as { background: string }).background])).toEqual([
+      ["candidate_1_sprite", "transparent"],
+      ["candidate_1_background", "opaque"],
+    ]);
     expect(submitted[0]?.params).toMatchObject({
-      prompt: expect.stringMatching(/pixel art sprite of [\s\S]*transparent background/),
-      size: "1024x1536",
-      background: "transparent",
+      prompt: expect.stringMatching(/pixel art sprite[\s\S]*transparent background/),
     });
+    expect(submitted[1]?.params).toMatchObject({ prompt: expect.stringMatching(/background[\s\S]*no characters/) });
+    // 场景来自抽签池。
+    const backgroundPrompt = String((submitted[1]?.params as { prompt?: string } | undefined)?.prompt);
+    expect(LOOK.scenes.items.some((sc) => backgroundPrompt.includes(sc.en))).toBe(true);
     const item = output.items[0];
-    expect(item?.attributes).toMatchObject({ chain: "art_openai_sprite", chain_version: OPENAI_SPRITE.version });
+    expect(item?.attributes).toMatchObject({
+      chain: "art_openai_sprite",
+      chain_version: OPENAI_SPRITE.version,
+      vocab_version: dataVersion(),
+    });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);
   });
 
-  test("the background follows the seed (same seed same grid, another seed another grid)", async () => {
+  test("same evidence and seed, same artwork", async () => {
     const bytes = sprite();
-    const [a, b, c] = [await run(bytes), await run(bytes), await run(bytes, { seed: 4 })];
-    const png = (r: typeof a) => Buffer.from(r.output.items[0]?.content.bytes ?? []);
-    expect(png(a)).toEqual(png(b));
-    expect(png(c)).not.toEqual(png(a));
+    const [a, b] = [await run(bytes), await run(bytes)];
+    expect(Buffer.from(a.output.items[0]?.content.bytes ?? [])).toEqual(
+      Buffer.from(b.output.items[0]?.content.bytes ?? []),
+    );
   });
 
-  test("an image with neither a transparent nor a plain background is not admitted", async () => {
+  test("a candidate whose background was not bought is not a candidate", async () => {
+    await expect(
+      run(sprite(), {}, { candidate_1_sprite: succeeded("s"), candidate_1_background: failed("IMAGE_PROVIDER_ERROR") }),
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_NO_CANDIDATE" });
+  });
+
+  test("a sprite with neither a transparent nor a plain background is not admitted", async () => {
     await expect(run(scene())).rejects.toMatchObject({
       code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       detail: expect.stringContaining("背景既不透明也不是纯色"),

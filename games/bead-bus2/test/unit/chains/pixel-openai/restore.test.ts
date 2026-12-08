@@ -1,7 +1,6 @@
 // OpenAI 像素画两条链路共用的还原（B2-0016 §7）：按已知格线画出合成图（格宽抖动、抗锯齿、色偏、噪声），还原出的网格
-// 与原网格一致率高、格界贴近真实格界；透明处为空格；确定。另测收尾、程序背景、合成描边与周期诊断。
+// 与原网格一致率高、格界贴近真实格界；透明处为空格；确定。另测收尾、合成（贴边裁切、描边）与周期诊断。
 import { describe, expect, test } from "vitest";
-import { busyBackground } from "../../../../src/server/art/chains/pixel-openai/background.ts";
 import { drawnCells, sceneLabels, tidy } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import {
   aspectCrop,
@@ -100,38 +99,32 @@ describe("tidy, background and composition", () => {
     expect(out.grid.rows.join("")).not.toContain(".");
   });
 
-  test("the busy background is deterministic, full and avoids the subject colors as its base", () => {
-    const a = busyBackground(38, 52, 42n, 0.5, ["d", "o"]);
-    expect(busyBackground(38, 52, 42n, 0.5, ["d", "o"])).toEqual(a);
-    expect(busyBackground(38, 52, 43n, 0.5, ["d", "o"]).rows).not.toEqual(a.rows);
-    expect(a.rows).toHaveLength(52);
-    const keys = new Set(PALETTE.map((c) => c.key));
-    for (const row of a.rows) {
-      expect(row).toHaveLength(38);
-      for (const k of row) expect(keys.has(k)).toBe(true);
-    }
-    expect(["d", "o"]).not.toContain(a.colors[0]);
-    expect(a.shapes).toBeGreaterThan(0);
-  });
-
-  test("composition rings a light subject with the outline color but does not thicken a dark edge", () => {
-    const sprite = { width: 4, height: 3, rows: ["aaaa", "a..d", "dddd"] };
+  test("composition hugs one side, crops the sprite at the picture edge, rings a light subject but not a dark edge", () => {
+    // 上排浅色，下排深色描边；贴左：越出左边、压出底边。
+    const sprite = { width: 4, height: 3, rows: ["dddd", "d..a", "aaaa"] };
     const bg = Array.from({ length: 52 }, () => "t".repeat(38));
-    const { grid, dx, dy } = composeSprite(sprite, bg, S38);
+    const { grid, dx, dy } = composeSprite(sprite, bg, S38, -1);
+    expect(dx).toBeLessThan(0);
+    expect(dy + sprite.height).toBeGreaterThanOrEqual(52);
     const at = (x: number, y: number) => (grid.rows[y] as string)[x];
-    // 上方只挨着深色描边：不补；下方挨着白色：补成描边色。
-    expect(at(dx + 1, dy - 1)).toBe("t");
-    expect(at(dx + 1, dy + 3)).toBe(OUTLINE_KEY);
-    // 前景里的空格透出背景，挨着白格的补描边。
+    // 浅色上排的上方补描边；只挨着深色的格不补。
+    expect(at(dx + 1, dy - 1)).toBe(OUTLINE_KEY);
+    expect(at(dx + 4, dy + 2)).toBe("t");
+    // 前景里的空格透出背景，挨着浅色的补描边。
     expect(at(dx + 2, dy + 1)).toBe(OUTLINE_KEY);
     expect(lightness(OUTLINE_KEY)).toBeLessThan(35);
+    expect(grid.rows).toHaveLength(52);
+    for (const row of grid.rows) expect(row).toHaveLength(38);
     expect(grid.rows.join("")).not.toContain(".");
+    // 贴右：越出右边。
+    const right = composeSprite(sprite, bg, S38, 1);
+    expect(right.dx + sprite.width).toBeGreaterThan(38);
   });
 
-  test("the sprite keeps its aspect ratio and leaves a background margin", () => {
+  test("the sprite keeps its aspect ratio, its height follows the scale and its width stays inside the picture", () => {
     const [cols, rows] = spriteCells({ w: 500, h: 1000 }, S38, 0.8);
     expect(Math.abs(cols / rows - 0.5)).toBeLessThan(0.05);
-    expect(rows).toBeLessThanOrEqual(50);
+    expect(rows).toBeLessThanOrEqual(Math.round(0.8 * 52));
     const [wide] = spriteCells({ w: 2000, h: 10 }, S38, 0.95);
     expect(wide).toBeLessThanOrEqual(36);
   });

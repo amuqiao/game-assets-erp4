@@ -49,13 +49,28 @@ export type RestoreOutcome =
   | { readonly ok: true; readonly candidate: ChainCandidate; readonly notes: Readonly<Record<string, string | number>> }
   | { readonly ok: false; readonly problem: string };
 
-/** 一条付费链路：身份、提示词、生图背景、还原。 */
+/** 一张候选要买的一张图：角色（`role`）、提示词与生图背景。 */
+export interface ImageAsk {
+  readonly role: string;
+  readonly prompt: string;
+  readonly background: "opaque" | "transparent";
+}
+
+/**
+ * 一条付费链路：身份、每张候选要买的图（一张整图，或角色 + 背景等几张）、还原。每张图一个可选的 `images.generate` 子
+ * Job；候选只有一张图时调用键是 `candidate_<n>`，多张时是 `candidate_<n>_<role>`。一张候选的图缺一张即不成候选。
+ */
 export interface PaidChainSpec<P extends PaidCommon> {
   readonly chain: ChainInfo;
-  readonly background: "opaque" | "transparent";
   /** `seed` 是这一张候选的子种子（同还原用的那个），链路可按它抽场景等变化。 */
-  prompt(subject: string, size: ArtSize, params: ImageParams<P>, bans: readonly string[], seed: bigint): string;
-  restore(image: RgbaImage, size: ArtSize, params: ImageParams<P>, seed: bigint): RestoreOutcome;
+  images(subject: string, size: ArtSize, params: ImageParams<P>, bans: readonly string[], seed: bigint): ImageAsk[];
+  /** `images` 按角色给出这张候选买到的图。 */
+  restore(
+    images: Readonly<Record<string, RgbaImage>>,
+    size: ArtSize,
+    params: ImageParams<P>,
+    seed: bigint,
+  ): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
 }
@@ -93,37 +108,46 @@ export async function runPaidChain<P extends PaidCommon>(
   const seeds = new SplitMix64(BigInt(seed));
   const perImage = Array.from({ length: params.candidates }, () => seeds.next());
   const imageParams = perImage.map((s): ImageParams<P> => ({ ...params, colors: params.colors ?? drawColorCount(s) }));
-  const { subjects, prompts } = await ctx.step("draw", async () => {
+  const { subjects, asks } = await ctx.step("draw", async () => {
     const subjects =
       params.subject_en === undefined
         ? drawSubjects(seed, params.candidates)
         : Array.from({ length: params.candidates }, () => (params.subject_en as string).trim());
     return {
       subjects,
-      prompts: subjects.map((s, i) =>
-        spec.prompt(s, size, imageParams[i] as ImageParams<P>, VOCAB.bans, perImage[i] as bigint),
+      asks: subjects.map((s, i) =>
+        spec.images(s, size, imageParams[i] as ImageParams<P>, VOCAB.bans, perImage[i] as bigint),
       ),
     };
   });
-  const keys = candidateKeys(params.candidates);
-  for (const [i, key] of keys.entries())
+  const keyOf = (candidate: string, ask: ImageAsk, all: readonly ImageAsk[]) =>
+    all.length === 1 ? candidate : `${candidate}_${ask.role}`;
+  const calls = candidateKeys(params.candidates).flatMap((candidate, index) =>
+    (asks[index] as ImageAsk[]).map((ask, _, all) => ({ index, ask, key: keyOf(candidate, ask, all) })),
+  );
+  for (const { key, ask } of calls)
     await ctx.submitChild(
       key,
       IMAGES_GENERATE,
-      { prompt: prompts[i] as string, size: size.canvas, quality: params.quality, background: spec.background },
+      { prompt: ask.prompt, size: size.canvas, quality: params.quality, background: ask.background },
       { required: false },
     );
-  const { children } = await ctx.awaitChildren(keys);
-  const bought: { index: number; id: string; model: string }[] = [];
+  const { children } = await ctx.awaitChildren(calls.map((c) => c.key));
+  const got = new Map<number, { role: string; id: string; model: string }[]>();
   const failures: string[] = [];
-  keys.forEach((key, index) => {
+  for (const { index, ask, key } of calls) {
     const child = children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {
       const { evidence_id, model } = ImagesResult.parse(child.result);
-      bought.push({ index, id: evidence_id, model });
+      got.set(index, [...(got.get(index) ?? []), { role: ask.role, id: evidence_id, model }]);
     } else failures.push(`${key} ${child.code}`);
-  });
+  }
+  // 一张候选的图买齐才算买到。
+  const bought = [...got.entries()]
+    .filter(([index, images]) => images.length === (asks[index] as ImageAsk[]).length)
+    .map(([index, images]) => ({ index, images }))
+    .sort((a, b) => a.index - b.index);
   if (bought.length === 0) {
     const detail = failures.join("；");
     if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string)))
@@ -132,29 +156,29 @@ export async function runPaidChain<P extends PaidCommon>(
   }
   const built = await ctx.step("restore", async () => {
     const out: Built[] = [];
-    for (const { index, id, model } of bought) {
-      const { content } = await ctx.readEvidence(id);
-      let image: RgbaImage;
-      try {
-        image = decodePng(content);
-      } catch (error) {
-        if (!(error instanceof PngError)) throw error;
-        out.push({
-          index,
-          subject: subjects[index] as string,
-          model,
-          colors: (imageParams[index] as ImageParams<P>).colors,
-          outcome: { ok: false, problem: `图片无法读取（${error.code}）：${error.message}` },
-        });
-        continue;
+    for (const { index, images } of bought) {
+      const decoded: Record<string, RgbaImage> = {};
+      let unreadable: string | null = null;
+      for (const { role, id } of images) {
+        const { content } = await ctx.readEvidence(id);
+        try {
+          decoded[role] = decodePng(content);
+        } catch (error) {
+          if (!(error instanceof PngError)) throw error;
+          unreadable = `图片无法读取（${error.code}${images.length > 1 ? `，${role}` : ""}）：${error.message}`;
+          break;
+        }
       }
-      const outcome = spec.restore(image, size, imageParams[index] as ImageParams<P>, perImage[index] as bigint);
+      const params_ = imageParams[index] as ImageParams<P>;
       out.push({
         index,
         subject: subjects[index] as string,
-        model,
-        colors: (imageParams[index] as ImageParams<P>).colors,
-        outcome,
+        model: [...new Set(images.map((i) => i.model))].join("、"),
+        colors: params_.colors,
+        outcome:
+          unreadable === null
+            ? spec.restore(decoded, size, params_, perImage[index] as bigint)
+            : { ok: false, problem: unreadable },
       });
     }
     return out;
@@ -170,6 +194,9 @@ export async function runPaidChain<P extends PaidCommon>(
     ...b.outcome.candidate,
     title: `${spec.chain.title}·${b.subject}`.slice(0, 40),
   }));
+  const prompts = asks.map((list) =>
+    list.map((a) => (list.length === 1 ? a.prompt : `【${a.role}】${a.prompt}`)).join("\n"),
+  );
   return finishChain(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, prompts, lost)], {
     vocab_version: dataVersion(),
   });

@@ -53,8 +53,15 @@ export function weighted<T extends { readonly weight: number }>(rng: SplitMix64,
   return picked;
 }
 
+/** 一张候选抽到的场景、配饰与配色（英文短语）。 */
+export interface Look {
+  readonly scene: string;
+  readonly accessory: string;
+  readonly scheme: string;
+}
+
 /** 一张候选的场景、配饰与配色：按子种子抽（配色最后抽，加它不改场景与配饰）。 */
-export function pixelLook(seed: bigint, data: LookData = LOOK): { scene: string; accessory: string; scheme: string } {
+export function pixelLook(seed: bigint, data: LookData = LOOK): Look {
   const rng = new SplitMix64(seed);
   const scene = weighted(rng, data.scenes.items).en;
   const accessory = weighted(rng, data.accessories.items).en;

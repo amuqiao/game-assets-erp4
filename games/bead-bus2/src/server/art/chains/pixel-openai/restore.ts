@@ -243,6 +243,8 @@ export function cellAgreement(
   for (let cy = 0; cy < height; cy++)
     for (let cx = 0; cx < width; cx++) {
       if ((restored.grid.rows[cy] as string)[cx] === EMPTY_CELL) continue;
+      // 贴出画边被裁掉的格不计。
+      if (cy + dy < 0 || cy + dy >= grid.height || cx + dx < 0 || cx + dx >= grid.width) continue;
       const want = KEY_INDEX.get((grid.rows[cy + dy] as string)[cx + dx] as string);
       if (want === undefined) throw new Error(`cell (${cx + dx},${cy + dy}) is not a bead`);
       const base = (cy * width + cx) * SLOTS;

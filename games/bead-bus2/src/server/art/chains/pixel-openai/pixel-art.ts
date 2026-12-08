@@ -62,10 +62,15 @@ export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { reado
 
 const spec: PaidChainSpec<P> = {
   chain: PIXEL_OPENAI,
-  background: "opaque",
-  prompt: (subject, size, params, bans, seed) => pixelArtPrompt(subject, size, params.colors, bans, pixelLook(seed)),
-  restore(image, size, params) {
-    const { restored, tidied, fidelity, box, drawn } = restorePixelArt(image, size, params);
+  images: (subject, size, params, bans, seed) => [
+    {
+      role: "picture",
+      prompt: pixelArtPrompt(subject, size, params.colors, bans, pixelLook(seed)),
+      background: "opaque",
+    },
+  ],
+  restore(images, size, params) {
+    const { restored, tidied, fidelity, box, drawn } = restorePixelArt(images.picture as RgbaImage, size, params);
     return {
       ok: true,
       candidate: {

@@ -94,8 +94,13 @@ describeJobContract(beadBus2Game, [
     name: "art_openai_sprite (one candidate)",
     type: "bead_bus2.art_openai_sprite",
     params: { candidates: 1, count: 1, seed: 7 },
-    evidence: [evidence("ev-1", snowman())],
-    stubs: { "images.generate": images },
+    // 每张候选两张图：角色（纯色底的雪人）与背景（铺满的像素画）。
+    evidence: [evidence("ev-1", snowman()), evidence("ev-2", pixelArt())],
+    stubs: {
+      "images.generate": async (call: ChildCall) => ({
+        result: { evidence_id: call.callKey.endsWith("_background") ? "ev-2" : "ev-1", model: "fake-flat" },
+      }),
+    },
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。
