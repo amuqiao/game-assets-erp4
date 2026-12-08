@@ -16,6 +16,19 @@ import { textsResult, writtenPictureFor } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const art = artworkInput("s17x18", "猫");
+/** 合成的输入件：画面大小的角色层或背景（属性只给合成读的几项）。 */
+const layerInput = (
+  item_id: string,
+  product: string,
+  grid: Parameters<typeof artworkPng>[0],
+  attributes: Record<string, string>,
+) => ({
+  item_id,
+  product,
+  attributes: { size: "s38x52", ...attributes },
+  content: artworkPng(grid),
+  media_type: "image/png",
+});
 const pixelArt = () =>
   encodePng(
     renderFakeAi(pixelArtGrid(38, 52, 3n), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
@@ -91,18 +104,6 @@ describeJobContract(beadBus2Game, [
     stubs: { "images.generate": images },
   },
   {
-    name: "art_openai_sprite (one candidate)",
-    type: "bead_bus2.art_openai_sprite",
-    params: { candidates: 1, count: 1, seed: 7 },
-    // 每张候选两张图：角色（纯色底的雪人）与背景（铺满的像素画）。
-    evidence: [evidence("ev-1", snowman()), evidence("ev-2", pixelArt())],
-    stubs: {
-      "images.generate": async (call: ChildCall) => ({
-        result: { evidence_id: call.callKey.endsWith("_background") ? "ev-2" : "ev-1", model: "fake-flat" },
-      }),
-    },
-  },
-  {
     name: "sprite_openai (one candidate)",
     type: "bead_bus2.sprite_openai",
     params: { candidates: 1, count: 1, seed: 7 },
@@ -111,7 +112,14 @@ describeJobContract(beadBus2Game, [
       evidence(
         "ev-1",
         encodePng(
-          renderFakeAi(outlinedSpriteGrid(), { scale: 20, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+          renderFakeAi(outlinedSpriteGrid(38, 52), {
+            scale: 12,
+            jitter: 0.15,
+            blur: 1,
+            shift: 4,
+            noise: 2,
+            seed: 1n,
+          }).image,
         ),
       ),
     ],
@@ -126,11 +134,32 @@ describeJobContract(beadBus2Game, [
       evidence(
         "ev-1",
         encodePng(
-          renderFakeAi(calmBackdropGrid(), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+          renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
         ),
       ),
     ],
     stubs: { "images.generate": images },
+  },
+  {
+    name: "art_compose",
+    type: "bead_bus2.art_compose",
+    params: { sprite: "sp-1", backdrop: "bd-1", seed: 7 },
+    inputs: {
+      sprite: [layerInput("sp-1", "sprite", outlinedSpriteGrid(38, 52), { title: "a cat", framing: "full" })],
+      backdrop: [layerInput("bd-1", "backdrop", calmBackdropGrid(), { title: "a room" })],
+    },
+  },
+  {
+    // 子任务（角色层、背景、合成）各有自己的用例；这里用替身给出件 id。
+    name: "art_split_openai",
+    type: "bead_bus2.art_split_openai",
+    params: { seed: 7 },
+    stubs: Object.fromEntries(
+      ["sprite_openai", "backdrop_openai", "art_compose"].map((key) => [
+        `bead_bus2.${key}`,
+        async () => ({ result: { items: [{ item_id: `${key}-1`, rank: 1, recommended: true, matched: null }] } }),
+      ]),
+    ),
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。

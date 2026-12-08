@@ -3,12 +3,12 @@
 
 import { artCellular, CELLULAR } from "./cellular/index.ts";
 import { artChibi, CHIBI } from "./chibi/index.ts";
+import { artCompose, COMPOSE } from "./compose/index.ts";
 import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
 import { artLlmGrid, artLlmShapes, LLM_GRID, LLM_SHAPES } from "./llm/index.ts";
 import { artNoiseDither, NOISE_DITHER } from "./noise-dither/index.ts";
 import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
-import { artOpenaiSprite, OPENAI_SPRITE } from "./pixel-openai/sprite.ts";
 import { artPatternMotif, PATTERN_MOTIF } from "./pixel-sprite/pattern-motif.ts";
 import { artSdfSprite, SDF_SPRITE } from "./pixel-sprite/sdf-sprite.ts";
 import { artPixelize, PIXELIZE } from "./pixelize/index.ts";
@@ -26,13 +26,14 @@ const CHAINS = [
   { info: PIXELIZE, job: artPixelize, example: { evidence: ["ev-1"], candidates: 1, count: 1, seed: 7 } },
   { info: TILE_QUILT, job: artTileQuilt, example: { candidates: 1, count: 1, seed: 7 } },
   { info: PIXEL_OPENAI, job: artPixelOpenai, example: { candidates: 1, count: 1, seed: 7 } },
-  { info: OPENAI_SPRITE, job: artOpenaiSprite, example: { candidates: 1, count: 1, seed: 7 } },
   { info: WFC, job: artWfc, example: { candidates: 1, count: 1, seed: 7 } },
   { info: CELLULAR, job: artCellular, example: { candidates: 1, count: 1, seed: 7 } },
   { info: SDF_SPRITE, job: artSdfSprite, example: { candidates: 1, count: 1, seed: 7 } },
   { info: PATTERN_MOTIF, job: artPatternMotif, example: { candidates: 1, count: 1, seed: 7 } },
   // 导入的原图随参数传入，接入用例在 `chains/import.test.ts` 自带原图。
   { info: IMPORT, job: artImport, example: null },
+  // 合成读角色件与背景件，接入用例在 `chains/compose.test.ts` 自带输入。
+  { info: COMPOSE, job: artCompose, example: null },
 ] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);

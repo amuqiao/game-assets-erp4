@@ -65,9 +65,6 @@ export interface Tidied {
   readonly merged: number;
 }
 
-/** 明度（L*）低于它的颜色算深色描边。 */
-export const DARK_LIGHTNESS = 35;
-
 /**
  * 收尾：按「色差 × 边界惩罚」合并到至多 `colors` 色。描边色与相邻色色差大、接触多，代价高，不会先被并掉，所以描边的
  * 闭合由还原本身保证（格界落在边上，1 格宽的线不丢）。不再补断线：对标实测（竞品网格原样过一遍）管线的「补线」即使
@@ -79,36 +76,8 @@ export function tidy(grid: Grid, colors: number): Tidied {
 }
 
 /**
- * 模型实际画了多少格（诊断，进报告）：边能量的自相关在 [3, len/8] 像素的滞后里，取不低于最高峰 80% 的最小滞后作
- * 周期（同 unfake 取「最低的近峰」避开倍频）；len / 周期即格数。边能量太弱（不是像素画）时为 null。
- */
-export function drawnCells(edges: Float64Array): number | null {
-  const len = edges.length - 1;
-  const maxLag = Math.floor(len / 8);
-  if (maxLag < 3) return null;
-  let energy = 0;
-  for (const e of edges) energy += e * e;
-  if (energy === 0) return null;
-  const corr: number[] = [];
-  for (let lag = 3; lag <= maxLag; lag++) {
-    let s = 0;
-    for (let c = 0; c + lag <= len; c++) s += (edges[c] as number) * (edges[c + lag] as number);
-    corr.push(s / energy);
-  }
-  const top = Math.max(...corr);
-  if (top <= 0) return null;
-  for (let i = 0; i < corr.length; i++) {
-    const v = corr[i] as number;
-    // 起点不算峰：模糊让小滞后的自相关单调下降，起点总是最大。
-    const isPeak = i > 0 && v >= (corr[i - 1] as number) && v >= (corr[i + 1] ?? Number.NEGATIVE_INFINITY);
-    if (isPeak && v >= 0.8 * top) return Math.round((len / (i + 3)) * 10) / 10;
-  }
-  return null;
-}
-
-/**
  * 模型自带的格距（像素，可带小数）：两轴边能量的自相关各自按能量归一后相加——格子是方的，两轴共用一个周期，单轴估错
- * 倍频时另一轴能纠正；在 [3, 短边/8] 的滞后里取不低于最高峰 80% 的最小滞后峰（同 `drawnCells` 避开倍频），抛物线插值
+ * 倍频时另一轴能纠正；在 [3, 短边/8] 的滞后里取不低于最高峰 80% 的最小滞后峰（同 unfake 取「最低的近峰」避开倍频；起点不算峰），抛物线插值
  * 到小数。边能量太弱（不是像素画）时为 null。
  */
 export function cellPeriod(x: Float64Array, y: Float64Array): number | null {

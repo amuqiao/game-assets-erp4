@@ -1,6 +1,6 @@
-// 角色链路「OpenAI 角色」（B2-0017 §2）：harness + 假供应商。每张候选一个可选的透明底 `images.generate` 子 Job、按模型
-// 自带的格数还原（不缩放，格距两轴共用）、合格的落成角色件（属性过产品校验、原件过 validate_content、报告合法）、
-// 没有描边的不合格、同输入同输出。
+// 角色层链路「OpenAI 角色」（B2-0017 §4）：harness + 假供应商。每张候选一个可选的透明底 `images.generate` 子 Job（卡的
+// 主体与取景进提示词）、按画面网格还原成画面大小的透明层、合格的落成角色件（属性过产品校验、原件过 validate_content、
+// 报告合法）、没有描边的不合格、同输入同输出。格距量法另测。
 import { reportProblems } from "@erp4/sdk";
 import { decodePng, encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
@@ -13,10 +13,11 @@ import { evidence, runOrchestrated, succeeded } from "../../support/jobs.ts";
 import { outlinedSpriteGrid, renderFakeAi } from "./render.ts";
 
 const AI_LIKE = { jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n } as const;
-const drawn = (grid = outlinedSpriteGrid(), scale = 20) => encodePng(renderFakeAi(grid, { ...AI_LIKE, scale }).image);
+const drawn = (grid = outlinedSpriteGrid(38, 52), scale = 20) =>
+  encodePng(renderFakeAi(grid, { ...AI_LIKE, scale }).image);
 /** 同一个小人，黑色全换成红：没有描边、也没有眼睛。 */
 const unlined = () => {
-  const g = outlinedSpriteGrid();
+  const g = outlinedSpriteGrid(38, 52);
   return drawn({ ...g, rows: g.rows.map((r) => r.replaceAll("a", "j")) });
 };
 
@@ -45,26 +46,26 @@ describe("cell period", () => {
 });
 
 describe("sprite_openai", SLOW, () => {
-  test("one optional transparent image child; the sprite lands at its drawn cell count", async () => {
+  test("one optional transparent image child; the sprite lands as a picture-sized layer with its framing", async () => {
     const { output, submitted, steps } = await run({ candidate_1: succeeded("1") }, [evidence("ev-1", drawn())], {
       subject_en: "a happy cat",
+      framing: "half",
     });
     expect(submitted.map((c) => [c.callKey, c.type, c.required])).toEqual([["candidate_1", "images.generate", false]]);
     expect(submitted[0]?.params).toMatchObject({
       background: "transparent",
-      prompt: expect.stringContaining("a happy cat"),
+      prompt: expect.stringMatching(/a happy cat[\s\S]*38 pixels wide and 57 pixels tall/),
     });
     expect(steps).toEqual(["draw", "restore"]);
     const item = output.items[0];
     expect(item?.attributes).toMatchObject({
       title: "a happy cat",
+      size: "s38x52",
+      framing: "half",
       chain: OPENAI_SPRITE_ASSET.key,
       chain_version: OPENAI_SPRITE_ASSET.version,
       sprite_hit: true,
     });
-    // 不缩放：格数就是画的格数（夹具画 24×40）。
-    expect(Math.abs((item?.attributes.height as number) - 40)).toBeLessThanOrEqual(1);
-    expect(Math.abs((item?.attributes.width as number) - 24)).toBeLessThanOrEqual(1);
     expect(attributeIssuesOf(sprite, item?.attributes ?? {})).toEqual([]);
     expect(sprite.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);

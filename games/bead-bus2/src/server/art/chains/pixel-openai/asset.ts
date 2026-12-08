@@ -28,9 +28,8 @@ interface Judged<K extends string> {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** 素材的落件方式（给 `runPaidChain`）。 */
-export function assetLanding<K extends string>(kind: AssetKind<K>, drawsSubject: boolean): Landing {
+export function assetLanding<K extends string>(kind: AssetKind<K>): Landing {
   return {
-    drawsSubject,
     notAdmitted: "BEAD_BUS2_ASSET_NOT_ADMITTED",
     finish: (ctx, chain, params, seed, candidates, extraReport = [], extraAttributes = {}) =>
       finishAsset(kind, ctx, chain, params, seed, candidates, extraReport, extraAttributes),
@@ -89,6 +88,7 @@ function finishAsset<K extends string>(
         pick_craft: params.pick_craft,
         pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
         ...extraAttributes,
+        ...j.candidate.attributes,
       },
       content: { bytes: artworkPng(j.candidate.grid), media_type: PNG_MEDIA_TYPE },
       report,

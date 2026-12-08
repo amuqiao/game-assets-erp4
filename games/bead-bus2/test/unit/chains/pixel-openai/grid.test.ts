@@ -1,0 +1,64 @@
+// 按画面网格还原（B2-0017 §2）：画布网格（2:3 画布上的 38×52 是 38×57）；模型画的方块与网格要求一样大时按预设格数还原；
+// 画细了（在下限内）按自带格数还原再居中裁；太细、太粗不成候选。阈值是可调常量，用例按它们取在区间内外的倍数，不锁值。
+import { describe, expect, test } from "vitest";
+import {
+  COARSE_LIMIT,
+  canvasGrid,
+  FINE_LIMIT,
+  restoreOnGrid,
+} from "../../../../src/server/art/chains/pixel-openai/grid.ts";
+import { sceneLabels } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
+import { aspectCrop } from "../../../../src/server/art/chains/pixel-openai/restore.ts";
+import { artSizeByKey } from "../../../../src/server/art/sizes.ts";
+import { gridAgreement, pixelArtGrid, renderFakeAi } from "./render.ts";
+
+const S38 = artSizeByKey("s38x52");
+const AI_LIKE = { scale: 10, jitter: 0.1, blur: 1, shift: 4, noise: 2, seed: 3n } as const;
+
+/** 把 cols×rows 的真网格按每格 10 像素画出来，取景框是整张裁成预设宽高比。 */
+function restoreDrawn(cols: number, rows: number) {
+  const truth = pixelArtGrid(cols, rows, 17n);
+  const { image } = renderFakeAi(truth, AI_LIKE);
+  const frame = aspectCrop({ x: 0, y: 0, w: image.width, h: image.height }, S38.width, S38.height);
+  return { truth, result: restoreOnGrid(image, sceneLabels(image), frame, frame, S38, S38.colors.max) };
+}
+
+describe("restoreOnGrid", () => {
+  test("the canvas grid of 38×52 on a 2:3 canvas is 38 columns by 57 rows", () => {
+    expect(canvasGrid(S38)).toEqual({ cols: 38, rows: 57 });
+  });
+
+  test("blocks as large as the grid asks: restored at the preset counts, close to the drawn grid", () => {
+    const { truth, result } = restoreDrawn(38, 52);
+    if (!result.ok) throw new Error(result.problem);
+    expect([result.cols, result.rows, result.left, result.top]).toEqual([38, 52, 0, 0]);
+    expect(gridAgreement(result.grid, truth)).toBeGreaterThan(0.9);
+    expect(result.fidelity).toBeGreaterThan(0.9);
+  });
+
+  test("blocks a little finer than the grid: restored at the drawn counts, then the middle is cropped", () => {
+    // 方块与网格之比取在 (FINE_LIMIT, 1) 的中间。
+    const ratio = (FINE_LIMIT + 1) / 2;
+    const cols = Math.round(38 / ratio);
+    const rows = Math.round(cols * (52 / 38));
+    const { truth, result } = restoreDrawn(cols, rows);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.cols).toBeGreaterThan(38);
+    expect([result.grid.width, result.grid.height]).toEqual([38, 52]);
+    const middle = {
+      width: 38,
+      height: 52,
+      rows: truth.rows.slice(result.top, result.top + 52).map((r) => r.slice(result.left, result.left + 38)),
+    };
+    expect(gridAgreement(result.grid, middle)).toBeGreaterThan(0.85);
+  });
+
+  test("blocks much finer or coarser than the grid are not candidates", () => {
+    const fine = Math.round(38 / (FINE_LIMIT * 0.85));
+    const tooFine = restoreDrawn(fine, Math.round(fine * (52 / 38))).result;
+    expect(tooFine).toMatchObject({ ok: false, problem: expect.stringContaining("太细") });
+    const coarse = Math.round(38 / (COARSE_LIMIT * 1.15));
+    const tooCoarse = restoreDrawn(coarse, Math.round(coarse * (52 / 38))).result;
+    expect(tooCoarse).toMatchObject({ ok: false, problem: expect.stringContaining("太粗") });
+  });
+});

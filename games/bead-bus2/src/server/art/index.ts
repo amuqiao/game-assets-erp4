@@ -6,7 +6,14 @@ export * from "./backdrop.ts";
 export * from "./benchmark.ts";
 export { CHAIN_EXAMPLES, CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
 export { BACKDROP_TITLE_MAX, backdropOpenai, OPENAI_BACKDROP } from "./chains/pixel-openai/backdrop.ts";
-export { OPENAI_SPRITE_ASSET, SPRITE_TITLE_MAX, spriteOpenai } from "./chains/pixel-openai/sprite-openai.ts";
+export { FRAMING_TITLES, FRAMINGS, type Framing } from "./chains/pixel-openai/look.ts";
+export { artSplitOpenai } from "./chains/pixel-openai/split.ts";
+export {
+  OPENAI_SPRITE_ASSET,
+  SPRITE_COLORS_MAX,
+  SPRITE_TITLE_MAX,
+  spriteOpenai,
+} from "./chains/pixel-openai/sprite-openai.ts";
 export * from "./color.ts";
 export * from "./evaluate.ts";
 export * from "./image.ts";

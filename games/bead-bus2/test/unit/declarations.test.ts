@@ -45,6 +45,7 @@ describe("game", () => {
       ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
+      "bead_bus2.art_split_openai",
       "bead_bus2.level_make",
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
@@ -121,6 +122,7 @@ describe("products", () => {
       "symmetry",
       "chain",
       "chain_version",
+      "framing",
       "pick_craft",
       "pick_craft_version",
       "colors",
@@ -170,6 +172,7 @@ describe("products", () => {
       "size",
       "story_zh",
       "chain",
+      "framing",
       "colors",
       "fidelity",
       "picture_hit",
@@ -191,12 +194,16 @@ describe("products", () => {
       "object",
       "scene",
     ]);
-    expect(artwork.sources).toBeUndefined();
+    // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
+    expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
+      ["sprite", "sprite", false],
+      ["backdrop", "backdrop", false],
+    ]);
     expect(artwork.media).toEqual({ content: ["image/png"], report: ["application/vnd.erp4.report+json"] });
     const size = artwork.attributes.find((a) => a.name === "size");
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
-    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural"]);
+    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural", "composed"]);
     expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
       type: "INTEGER",
       required: false,
@@ -336,6 +343,16 @@ describe("jobs", () => {
       // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
       ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
+      // 分开出图（B2-0017 §4）：复合任务，子任务里有 CPU 叶子（合成），用 CPU 编排队列。
+      [
+        "bead_bus2.art_split_openai",
+        "COMPOSITE",
+        "ORCHESTRATED",
+        "PUBLIC",
+        "jobs.compute_orchestration",
+        true,
+        15 * MINUTE,
+      ],
       [
         "bead_bus2.level_make",
         "PRODUCTION",

@@ -234,5 +234,141 @@
         "weight": 2
       }
     ]
+  },
+  "framings": {
+    "name": "取景",
+    "note": "主体在画面里多大、露哪一部分，按子种子抽；权重取竞品 38×52 画作 112 张目视分类的张数（全身 63、半身 34、头部特写 6、局部探出 9；竞品只作参考，可调）",
+    "items": [
+      {
+        "key": "full",
+        "en": "shown whole from top to bottom, large, filling about 80 percent of the picture height; at most a little of it is cut off by the bottom edge",
+        "weight": 63
+      },
+      {
+        "key": "half",
+        "en": "shown from the waist up, very large, filling most of the picture and cut off by the bottom edge and one side edge",
+        "weight": 34
+      },
+      {
+        "key": "head",
+        "en": "a close-up of the head and face filling the whole picture, cut off by the picture edges, with the whole face visible",
+        "weight": 6
+      },
+      {
+        "key": "partial",
+        "en": "only partly in the picture: a big part of it peeks in from one side, cut off by the picture edges, with its face visible",
+        "weight": 9
+      }
+    ]
+  },
+  "subject_kinds": {
+    "name": "主体类别",
+    "note": "角色从角色池抽，物件从 objects 池抽；权重取竞品 112 张里主体是角色与食物或物件的张数（约 100 : 12，可调）",
+    "items": [
+      {
+        "key": "character",
+        "weight": 100
+      },
+      {
+        "key": "object",
+        "weight": 12
+      }
+    ]
+  },
+  "objects": {
+    "name": "物件主体",
+    "note": "主体类别抽到物件时从这里抽：竞品常见的食物、甜点与物件，画成带小脸的可爱物件",
+    "items": [
+      {
+        "en": "a sandwich",
+        "weight": 1
+      },
+      {
+        "en": "a slice of pizza",
+        "weight": 1
+      },
+      {
+        "en": "a plate of sushi",
+        "weight": 1
+      },
+      {
+        "en": "a grilled steak",
+        "weight": 1
+      },
+      {
+        "en": "a slice of pie",
+        "weight": 1
+      },
+      {
+        "en": "a bowl of ramen",
+        "weight": 1
+      },
+      {
+        "en": "a cupcake",
+        "weight": 1
+      },
+      {
+        "en": "a hamburger",
+        "weight": 1
+      },
+      {
+        "en": "a pumpkin",
+        "weight": 1
+      },
+      {
+        "en": "a pirate ship",
+        "weight": 1
+      },
+      {
+        "en": "a hot air balloon",
+        "weight": 1
+      },
+      {
+        "en": "a teapot",
+        "weight": 1
+      }
+    ]
+  },
+  "interactions": {
+    "name": "互动",
+    "note": "主体与大容器或大道具的互动，画进主体所在的那一层；没有互动的项 en 为 null。权重取竞品 112 张里约 25 张有互动（可调）",
+    "items": [
+      {
+        "en": null,
+        "weight": 87
+      },
+      {
+        "en": "sitting inside a giant bowl",
+        "weight": 3
+      },
+      {
+        "en": "peeking out of a giant fruit",
+        "weight": 3
+      },
+      {
+        "en": "lying in a giant bun like a hot dog",
+        "weight": 2
+      },
+      {
+        "en": "riding on a big fish",
+        "weight": 2
+      },
+      {
+        "en": "hugging a giant piece of food",
+        "weight": 3
+      },
+      {
+        "en": "sitting in a big cooking pot",
+        "weight": 2
+      },
+      {
+        "en": "sitting on top of a giant cake",
+        "weight": 2
+      },
+      {
+        "en": "wrapped in a giant leaf",
+        "weight": 1
+      }
+    ]
   }
 }

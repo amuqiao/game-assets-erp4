@@ -1,20 +1,15 @@
 // OpenAI 像素画两条链路共用的还原（B2-0016 §7）：按已知格线画出合成图（格宽抖动、抗锯齿、色偏、噪声），还原出的网格
-// 与原网格一致率高、格界贴近真实格界；透明处为空格；确定。另测收尾、合成（贴边裁切、描边）与周期诊断。
+// 与原网格一致率高、格界贴近真实格界；透明处为空格；确定。另测收尾。
 import { describe, expect, test } from "vitest";
-import { drawnCells, sceneLabels, tidy } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
+import { sceneLabels, tidy } from "../../../../src/server/art/chains/pixel-openai/pixel.ts";
 import {
   aspectCrop,
   edgeProfiles,
   fitAxis,
   restoreGrid,
 } from "../../../../src/server/art/chains/pixel-openai/restore.ts";
-import { composeSprite, OUTLINE_KEY, spriteCells } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
-import { lightness } from "../../../../src/server/art/process/index.ts";
-import { artSizeByKey } from "../../../../src/server/art/sizes.ts";
-import { PALETTE } from "../../../../src/shared/palette.ts";
 import { gridAgreement, pixelArtGrid, renderFakeAi } from "./render.ts";
 
-const S38 = artSizeByKey("s38x52");
 const AI_LIKE = { scale: 12, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 11n } as const;
 const full = (image: { width: number; height: number }) => ({ x: 0, y: 0, w: image.width, h: image.height });
 
@@ -43,11 +38,6 @@ describe("restoreGrid on drawn pixel art (jittered cells, anti-aliasing, color s
     const again = restoreGrid(image, sceneLabels(image), full(image), 38, 52);
     expect(again.grid).toEqual(restored.grid);
     expect(again.x.bounds).toEqual(restored.x.bounds);
-  });
-
-  test("the period diagnosis finds about as many drawn columns as there are", () => {
-    const cells = drawnCells(restored.edges.x) as number;
-    expect(Math.abs(cells - 38)).toBeLessThan(4);
   });
 });
 
@@ -91,41 +81,11 @@ describe("restoreGrid edge cases", () => {
   });
 });
 
-describe("tidy, background and composition", () => {
+describe("tidy", () => {
   test("tidy merges down to the color cap and keeps every cell a bead", () => {
     const truth = pixelArtGrid(38, 52, 9n, "jouqwltdfnsv");
     const out = tidy(truth, 7);
     expect(new Set(out.grid.rows.join("")).size).toBeLessThanOrEqual(7);
     expect(out.grid.rows.join("")).not.toContain(".");
-  });
-
-  test("composition hugs one side, crops the sprite at the picture edge, rings a light subject but not a dark edge", () => {
-    // 上排浅色，下排深色描边；贴左：越出左边、压出底边。
-    const sprite = { width: 4, height: 3, rows: ["dddd", "d..a", "aaaa"] };
-    const bg = Array.from({ length: 52 }, () => "t".repeat(38));
-    const { grid, dx, dy } = composeSprite(sprite, bg, S38, -1);
-    expect(dx).toBeLessThan(0);
-    expect(dy + sprite.height).toBeGreaterThanOrEqual(52);
-    const at = (x: number, y: number) => (grid.rows[y] as string)[x];
-    // 浅色上排的上方补描边；只挨着深色的格不补。
-    expect(at(dx + 1, dy - 1)).toBe(OUTLINE_KEY);
-    expect(at(dx + 4, dy + 2)).toBe("t");
-    // 前景里的空格透出背景，挨着浅色的补描边。
-    expect(at(dx + 2, dy + 1)).toBe(OUTLINE_KEY);
-    expect(lightness(OUTLINE_KEY)).toBeLessThan(35);
-    expect(grid.rows).toHaveLength(52);
-    for (const row of grid.rows) expect(row).toHaveLength(38);
-    expect(grid.rows.join("")).not.toContain(".");
-    // 贴右：越出右边。
-    const right = composeSprite(sprite, bg, S38, 1);
-    expect(right.dx + sprite.width).toBeGreaterThan(38);
-  });
-
-  test("the sprite keeps its aspect ratio, its height follows the scale and its width stays inside the picture", () => {
-    const [cols, rows] = spriteCells({ w: 500, h: 1000 }, S38, 0.8);
-    expect(Math.abs(cols / rows - 0.5)).toBeLessThan(0.05);
-    expect(rows).toBeLessThanOrEqual(Math.round(0.8 * 52));
-    const [wide] = spriteCells({ w: 2000, h: 10 }, S38, 0.95);
-    expect(wide).toBeLessThanOrEqual(36);
   });
 });

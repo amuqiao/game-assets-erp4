@@ -38,6 +38,8 @@ export interface ChainCandidate {
   readonly problems?: readonly string[];
   /** 候选自带的名称（如按题材生图）；不给用「链路名 #种子-序号」。 */
   readonly title?: string;
+  /** 候选自带的属性（如抽卡的取景），落件时并进件的属性。 */
+  readonly attributes?: Readonly<Record<string, string | number>>;
 }
 
 /** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
@@ -157,6 +159,7 @@ export function finishChain(
         pick_craft: params.pick_craft,
         pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
         ...extraAttributes,
+        ...e.candidate.attributes,
       },
       content: { bytes: artworkPng(e.candidate.grid), media_type: PNG_MEDIA_TYPE },
       report,

@@ -33,7 +33,7 @@ describe("assembleHost", () => {
     // 珠车 2 像素画链路由清单推出（B2-0017），这里取声明里不在固定清单的出画 Job。
     const fixed = new Set(["bead_bus2.art_generate", "bead_bus2.art_select", "bead_bus2.art_procedural"]);
     const chainJobs = (GAMES.find((g) => g.id === "bead-bus2")?.jobs ?? []).filter(
-      (j) => j.type.startsWith("bead_bus2.art_") && !fixed.has(j.type),
+      (j) => j.type.startsWith("bead_bus2.art_") && j.kind === "PRODUCTION" && !fixed.has(j.type),
     ) as { type: string; execution: string }[];
     const host = assembleHost({
       platform,
@@ -103,6 +103,7 @@ describe("assembleHost", () => {
       ]),
       ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],

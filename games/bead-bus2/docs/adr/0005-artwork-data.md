@@ -108,6 +108,7 @@
 | 通用生图（现状） | 抽签与写画面（§1）或手写画面 → §3.5 的提示词 → `images.generate` | 主路径之一 |
 | 外部画作导入 | 人工绘制、开放授权素材，经游戏 Job `bead_bus2.art_import`（2026-12-08 实现，LEAF，免费）输入原图（参数里的 base64 PNG，≤ 512 KB），一格一像素的逐像素映射、放大的像素画按格还原，合并到颜色上限、消掉同图近色，通过 §5 准入后产出 `source_kind = imported` 的画作件；来源与授权写进报告（做法见 B2-0016 §7） | 补充路径 |
 | 程序生图 | 出画 Job `bead_bus2.art_procedural`：按种子与结构参数直接构造网格，免费、同种子同图；经共用评估器与选择器落件（[B2-0016](0016-art-chains-and-procedural.md)） | 标定与跑批 |
+| 角色＋背景合成 | 出画 Job `bead_bus2.art_compose`（LEAF，免费）：一个角色件盖在一个背景件上，加描边环、分颜色预算后经 §5 准入，产出 `source_kind = composed` 的画作件（[B2-0017](0017-sprites-backdrops-and-composition.md) §5） | 复用角色与背景 |
 | 专门的像素画生成模型、大模型写 SVG 等 | 每条做成独立的出画 Job，交同一种网格，经共用评估器与选择器（B2-0016）；已试大模型写 SVG，画坏题材多 | 未定 |
 
 #### 3.2 流程与 Job
@@ -492,7 +493,7 @@ A smooth, clean illustration: no pixels, no grid, no dots, no beads, no halftone
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported` / `procedural`）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`scene_en`、`brief`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`text_model`、`image_model`（§3.8）、`process_craft`、`process_craft_version`（选中候选的加工工艺与版本）、`process_steps`（回环追加了几步）、`process_changed`（加工改动的格子占比，§4.3） |
+| 身份 | `source_kind`（`generated` / `imported` / `procedural` / `composed`；合成的画作以角色件、背景件为来源，B2-0017 §5）、`title`、`size` ◆、`transparent`、`story_zh` ◆、`subject_en`、`scene_en`、`brief`、`character_pool`、`character`、`pairing`、`pairing_kind`、`prompt_version`、`vocab_version`、`text_model`、`image_model`（§3.8）、`process_craft`、`process_craft_version`（选中候选的加工工艺与版本）、`process_steps`（回环追加了几步）、`process_changed`（加工改动的格子占比，§4.3） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（规整后像素一致率，存到 0.1%；程序生图没有原图，缺项）、`edge_density`（边缘密度）、`mean_region`（平均区域面积）、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数 `choice`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`，结构读数 `region_cv`、`max_gate_share`、`lock_depth`、`color_entropy`、`outline_coverage`（术语见 B2-0006 §9）（只记录，B2-0016 §3）（[B2-0006](0006-artwork-features.md) §8.5、§8.10，按损失参与挑选，不参与准入）、`readable` ◆（可读性评审：认得出 / 存疑，测得才有，不参与准入与挑选，§3.12）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads`（最少的颜色珠子数） |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
