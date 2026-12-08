@@ -1,5 +1,5 @@
 // 画作报告（B2-0005 §4，ADR-0023 §2，`ReportDocument`）：结论常显——准入的「验收项 / 要求 / 实际 / 判定」表与来源一行；
-// 其后按出图链路一步一节（① 抽签 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 加工 →
+// 其后按出图链路一步一节（① 抽卡 → ② 写画面 → ③ 拼提示词 → ④ 生图与取景 → ⑤ 切格 → ⑥ 合并与点缀 → ⑦ 加工 →
 // ⑧ 画面指标 → ⑨ 挑选 → ⑩ 评审 · 可读性），每节默认收起、标题后跟这一步的结果：件详情里每步一行、原地展开，报告整页全部展开。
 // 能用图讲清楚的只给图、不再附表和文字（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）：切格、颜色构成、
 // 挑选与可读性是图；查值用的明细（合并、写画面原样）在步里再收一层。没发生的步写明原因、不省略节；报告里不出现英文键
@@ -14,9 +14,9 @@ import {
 } from "@erp4/sdk";
 import { PALETTE_SIZE } from "../../shared/limits.ts";
 import { paletteColor } from "../../shared/palette.ts";
+import type { Card } from "../card/index.ts";
 import type { ProcessParams } from "../job-schemas.ts";
 import { type ChartBlock, percent, type TableBlock } from "../make/report-format.ts";
-import { PAIRING_KINDS } from "../vocab.ts";
 import { artworkPng } from "./artwork-file.ts";
 import type { Grid } from "./image.ts";
 import { CHAIN_PICK, FINAL_PICK, pickRef } from "./picks.ts";
@@ -40,7 +40,7 @@ import {
 } from "./pipeline.ts";
 import { PROCESS_CRAFTS } from "./process/index.ts";
 import { PROMPT_CRAFTS } from "./prompt/craft.ts";
-import type { Draw, Picture } from "./prompt/picture.ts";
+import type { Picture } from "./prompt/picture.ts";
 import { isReadable, type Readability, type ReadabilityReading, type ScoredLabel, TOP_LABELS } from "./review/index.ts";
 import type { ArtSize } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -61,17 +61,17 @@ export interface WriteRecord {
   readonly output: unknown;
 }
 
-/** 一张画作的提示词：版本、数据版本、抽签（手写为 null）、写画面（手写为 null）、画面与最终提示词。 */
+/** 一张画作的提示词：版本、数据版本、卡（手写为 null）、写画面（手写为 null）、画面与最终提示词。 */
 export interface PromptRecord {
   readonly version: number;
   readonly vocab_version: string;
-  /** 种子：决定抽签与（不填色数时的）色数。 */
+  /** 种子：决定卡与（不填色数时的）色数。 */
   readonly seed: number;
   /** 提示词颜色数 P（R43）。 */
   readonly colors: number;
   /** 用户的补充要求（交给写画面模型）；没给或手写时为 null。 */
   readonly brief: string | null;
-  readonly draw: Draw | null;
+  readonly card: Card | null;
   readonly write: WriteRecord | null;
   readonly picture: Picture;
   /** 每张原图一条：画风工艺（B2-0005 §3.5，R65）与全文，按原图顺序。 */
@@ -176,31 +176,20 @@ function conclusion(
   };
 }
 
-// ─── ① 抽签 · ② 写画面 · ③ 拼提示词 ───
-
-const kindTitle = (kind: keyof typeof PAIRING_KINDS) => PAIRING_KINDS[kind];
+// ─── ① 抽卡 · ② 写画面 · ③ 拼提示词 ───
 
 function drawStep(prompt: PromptRecord | null): ReportBlock {
-  if (prompt === null) return step("① 抽签", "凭证据重选，不知道原画面", []);
-  if (prompt.draw === null) return step("① 抽签", "手写画面，不抽签", []);
-  const { picture, draw } = prompt;
-  const mark = (word: string, chosen: string | null) => (word === chosen ? "（选中）" : "");
-  return step(
-    "① 抽签",
-    `种子 ${prompt.seed}；选中 ${picture.character} + ${picture.pairing}（${kindTitle(picture.kind ?? "object")}）`,
-    [
-      {
-        kind: "LIST",
-        title: "抽到的角色（池 → 角色）",
-        entries: draw.characters.map((c) => `${c.pool} → ${c.word}${mark(c.word, picture.character)}`),
-      },
-      {
-        kind: "LIST",
-        title: "抽到的搭配（类型 → 搭配）",
-        entries: draw.pairings.map((p) => `${kindTitle(p.kind)} → ${p.word}${mark(p.word, picture.pairing)}`),
-      },
-    ],
-  );
+  if (prompt === null) return step("① 抽卡", "凭证据重选，不知道原画面", []);
+  if (prompt.card === null) return step("① 抽卡", "手写画面，不抽卡", []);
+  return step("① 抽卡", `种子 ${prompt.seed}；题材 ${prompt.picture.topic}`, [
+    {
+      kind: "LIST",
+      title: "卡（级 · 签：词 ← 池）",
+      entries: prompt.card.map(
+        (e) => `${e.tier} · ${e.slot}：${e.value ?? "无"}${e.pool === null ? "" : ` ← ${e.pool}`}`,
+      ),
+    },
+  ]);
 }
 
 const usageLine = (w: WriteRecord) =>
@@ -912,10 +901,10 @@ export function artworkReport(
   };
 }
 
-/** 失败详情末尾的提示词摘要（不含全文）：「画面：茶壶小船（fox + teapot）；提示词第 12 版」。 */
+/** 失败详情末尾的提示词摘要（不含全文）：「画面：茶壶小船（fox）；提示词第 12 版」。 */
 export function promptSummary(prompt: Pick<PromptRecord, "version" | "picture">): string {
   const { picture } = prompt;
-  const source = picture.character === null ? "手写" : `${picture.character} + ${picture.pairing}`;
+  const source = picture.topic ?? "手写";
   return `画面：${picture.title}（${source}）；提示词第 ${prompt.version} 版`;
 }
 

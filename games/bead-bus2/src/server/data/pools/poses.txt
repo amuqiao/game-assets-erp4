@@ -1,0 +1,14 @@
+# title: 姿势
+# source: GAERP
+# license: 自有
+# note: 姿势（竞品 24%）
+waving
+jumping
+sleeping
+roaring
+flying
+dancing
+running
+stretching
+hugging itself
+giving a thumbs up

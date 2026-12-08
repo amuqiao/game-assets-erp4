@@ -15,8 +15,8 @@ import {
 } from "./art/process/index.ts";
 import { PROMPT_CRAFTS, promptCraftsProblem } from "./art/prompt/craft.ts";
 import { ART_SIZES, artSizeByKey, artSizeTitle, withTransparent } from "./art/sizes.ts";
+import { cardShape } from "./card/params.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
-import { VOCAB } from "./vocab-data.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -72,16 +72,6 @@ export const SUBJECT_MAX = 180;
 export const SCENE_MAX = 300;
 /** 补充要求的长度上限（字符）：只防写成一大段。 */
 export const BRIEF_MAX = 200;
-/** 角色与搭配原文的长度上限。 */
-export const WORD_MAX = 60;
-
-const poolChoice = (pools: readonly { id: string; name: string }[], title: string) =>
-  z
-    .array(choice(Object.fromEntries(pools.map((p) => [p.id, p.name]))))
-    .min(1)
-    .refine((list) => new Set(list).size === list.length, { message: `${title}不能重复` })
-    .optional()
-    .meta({ title, description: `可多选；不选在全部${title}里均匀抽` });
 
 /** 预设尺寸，选项带中文说明（B2-0005 §2）。 */
 export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key, artSizeTitle(s)])));
@@ -160,18 +150,16 @@ const processParam = ProcessParams.prefault({}).meta({
 });
 
 /**
- * 生成画作（B2-0005 §3，R59）：默认按种子抽角色与搭配、文本模型挑一对写画面；手写时给名称与英文描述（两项同给），不抽签、
+ * 生成画作（B2-0005 §3，R59）：默认按种子抽一张卡、文本模型把卡上的词串成画面；手写时给名称与英文描述（两项同给），不抽卡、
  * 不调文本模型。
  */
 export const ArtGenerateParams = z
   .strictObject({
     size: sizeParam,
-    character_pools: poolChoice(VOCAB.characterPools, "角色池"),
-    pairing_pools: poolChoice(VOCAB.pairingPools, "搭配池"),
+    ...cardShape(),
     seed: Seed32.optional().meta({
       title: "种子",
-      description:
-        "决定抽到哪几个角色与搭配给模型挑，以及不填色数时的色数；同参数同种子抽到同样的候选与色数；不填取任务自带的种子",
+      description: "决定抽到哪张卡，以及不填色数时的色数；同参数同种子抽到同样的卡与色数；不填取任务自带的种子",
     }),
     colors: z.int().min(1).max(64).optional().meta({
       title: "色数",
@@ -228,8 +216,8 @@ export const ArtGenerateParams = z
     message: "手写名称与手写英文描述要同给或同不给",
     path: ["subject_en"],
   })
-  .refine((p) => p.title === undefined || (p.character_pools === undefined && p.pairing_pools === undefined), {
-    message: "手写时不抽签，不要给角色池与搭配池",
+  .refine((p) => p.title === undefined || (p.card === undefined && p.pools === undefined), {
+    message: "手写时不抽卡，不要给指定签与限定池",
     path: ["title"],
   })
   .refine((p) => p.title === undefined || p.brief === undefined, {

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { CARDS } from "../src/server/card/index.ts";
 import { getItem, itemContent, type Job, producedItems, submitJob, waitJob } from "./api.ts";
 import { contactSheet } from "./sheet.ts";
 
@@ -55,7 +56,11 @@ interface Baked {
 
 async function bake(type: string, seed: number, params: Record<string, unknown>): Promise<Baked> {
   const full = { ...shared, ...params, seed };
-  const digest = createHash("sha256").update(JSON.stringify(full)).digest("hex").slice(0, 10);
+  // 数据版本进幂等键：改了卡池或提示词配置，同参数同种子要重新提交，不复用旧 Job。
+  const digest = createHash("sha256")
+    .update(JSON.stringify([full, CARDS.version]))
+    .digest("hex")
+    .slice(0, 10);
   const name = `${type}-${seed}`;
   const submitted = await submitJob(type, full, `bake-${type}-${seed}-${digest}`);
   const job = await waitJob(submitted.id, timeoutMs);

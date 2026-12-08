@@ -1,0 +1,42 @@
+# title: 幻想生物
+# source: Wikidata
+# license: CC0
+# note: 神话与传说生物的英文名（原 characters.json 的 fantasy 池）
+dragon
+Chinese dragon
+wyvern
+unicorn
+phoenix
+griffin
+hippogriff
+Pegasus
+chimera
+basilisk
+qilin
+nine-tailed fox
+roc
+kelpie
+hippocamp
+sea serpent
+kraken
+Loch Ness monster
+sphinx
+Cerberus
+hydra
+yeti
+thunderbird
+jackalope
+baku
+pixiu
+bai ze
+kun
+moon rabbit
+nian beast
+mermaid
+centaur
+faun
+harpy
+werewolf
+tengu
+kappa
+naga

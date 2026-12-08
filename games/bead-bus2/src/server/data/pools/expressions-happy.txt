@@ -1,0 +1,8 @@
+# title: 表情 · 开心
+# source: GAERP
+# license: 自有
+# note: 开心一类的表情（竞品 56%）
+happy
+big smile
+cheerful
+joyful

@@ -1,4 +1,4 @@
-// 背景链路「OpenAI 背景」（B2-0017 §4）：每张候选按卡（场景、配色）买一张无角色的整幅背景，提示词锁定预设网格，还原
+// 背景链路「OpenAI 背景」（B2-0017 §4）：每张候选按卡写的故事（模板 `images.backdrop` 只用背景）买一张无角色的整幅背景，提示词锁定预设网格，还原
 // 只裁不缩（`grid.ts`），合并到颜色数；背景评估（`backdrop.ts`）合格的按挑选规则挑，落成背景件。与角色层同种子即同卡，
 // 配成一对。首版只出 38×52。付费。
 import { defineJob } from "@erp4/sdk";
@@ -8,21 +8,24 @@ import { type AssetKind, assetLanding } from "./asset.ts";
 import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidDraft, paidParams, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels } from "./pixel.ts";
-import { backdropPrompt } from "./prompts.ts";
 import { aspectCrop, trimBorders } from "./restore.ts";
 
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "OpenAI 背景",
-  version: 4,
+  version: 5,
   source_kind: "generated",
 };
 
-/** 背景件名称（场景原文）的长度上限。 */
+/** 背景件名称的长度上限。 */
 export const BACKDROP_TITLE_MAX = 100;
 
-const { colors, quality } = PAID_SHAPE;
-const Params = paidParams({ colors, quality }, { candidates: { min: 1, max: 4, default: 2 }, count: 1 }, ["s38x52"]);
+const { card, pools, stories, colors, quality } = PAID_SHAPE;
+const Params = paidParams(
+  { card, pools, stories, colors, quality },
+  { candidates: { min: 1, max: 4, default: 2 }, count: 1 },
+  ["s38x52"],
+);
 type P = PaidCommon;
 
 /** 背景这种素材：读数列、评估与属性（B2-0017 §3、§4）。 */
@@ -42,10 +45,12 @@ const BACKDROP: AssetKind<BackdropKey> = {
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_BACKDROP,
   landing: assetLanding(BACKDROP),
-  image: (card, size, _params, bans) => ({ prompt: backdropPrompt(card, size, bans), background: "opaque" }),
-  restore(image, size, _params, card) {
+  image: "backdrop",
+  background: "opaque",
+  promptColors: (params) => params.colors,
+  restore(image, size, _params, drafted) {
     const frame = aspectCrop(trimBorders(image), size.width, size.height);
-    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, card.colors, BACKDROP_COARSE_LIMIT);
+    const r = restoreOnGrid(image, sceneLabels(image), frame, frame, size, drafted.colors, BACKDROP_COARSE_LIMIT);
     if (!r.ok) return r;
     return {
       ok: true,
@@ -53,12 +58,11 @@ const spec: PaidChainSpec<P> = {
         grid: r.grid,
         fidelity: r.fidelity,
         detail: `还原 ${r.cols}×${r.rows}，合并 ${r.merged} 色`,
-        title: card.scene,
       },
-      notes: { scene: card.scene, scheme: card.scheme, ...gridNotes(r) },
+      notes: gridNotes(r),
     };
   },
-  noteColumns: [{ key: "scene", label: "场景" }, { key: "scheme", label: "配色" }, ...GRID_NOTE_COLUMNS],
+  noteColumns: GRID_NOTE_COLUMNS,
 };
 
 /** 抽卡与提示词的预览（工具 `art_card`），与链路的「抽卡」步骤同一份逻辑。 */
@@ -68,19 +72,26 @@ export const backdropOpenai = defineJob({
   type: `bead_bus2.${OPENAI_BACKDROP.key}`,
   title: OPENAI_BACKDROP.title,
   description:
-    "每张候选按卡买一张无角色的整幅背景（场景与配色按种子抽，色相多、明度近的拼色），提示词锁定 38×52 网格，还原只裁不缩并合并到颜色数；背景评估（硬边、区域、杂点、保真）合格的按挑选规则挑，落成背景件。付费（每张候选一张 low 图约 0.006 USD）",
+    "每张候选按卡写一个小故事、按故事的背景买一张无角色的整幅背景（色相多、明度近的拼色），提示词锁定 38×52 网格，还原只裁不缩并合并到颜色数；背景评估（硬边、区域、杂点、保真）合格的按挑选规则挑，落成背景件。付费（每张候选一张 low 图约 0.006 USD）",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "backdrop",
   max_items: 4,
-  child_types: ["images.generate"],
+  child_types: ["texts.generate", "images.generate"],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_ASSET_NOT_ADMITTED"],
+  errors: [
+    "BEAD_BUS2_NO_CANDIDATE",
+    "BEAD_BUS2_ASSET_NOT_ADMITTED",
+    "BEAD_BUS2_NO_WORDS",
+    "BEAD_BUS2_WRITE_FAILED",
+    "BEAD_BUS2_WRITE_INVALID",
+  ],
   params: Params,
   steps: [
-    { key: "draw", title: "抽卡与提示词" },
+    { key: "draw", title: "抽卡" },
+    { key: "prompt", title: "拼提示词" },
     { key: "restore", title: "还原" },
   ],
-  timeout_ms: 600_000,
+  timeout_ms: 900_000,
   run: (ctx, params) => runPaidChain(ctx, params as P, spec),
 });

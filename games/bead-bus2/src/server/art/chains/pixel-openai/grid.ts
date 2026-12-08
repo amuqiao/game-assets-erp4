@@ -29,6 +29,21 @@ export function canvasGrid(size: ArtSize): { readonly cols: number; readonly row
   return { cols: Math.round(w / p0), rows: Math.round(h / p0) };
 }
 
+/**
+ * 网格句（生图模板的 `{{grid}}`，B2-0005 §1.5）：整张画只有画布网格那么多像素，每个像素是同一网格上一样大的清晰方块，
+ * 最近邻放大；画布比预设多出的行（列）会被裁掉，主体放在中间。分支在代码里，不进数据。
+ */
+export function gridSentence(size: ArtSize): string {
+  const { cols, rows } = canvasGrid(size);
+  const cut =
+    rows > size.height
+      ? ` The top and bottom ${Math.ceil((rows - size.height) / 2)} rows will be cut off, so keep everything important inside the middle ${size.height} rows.`
+      : cols > size.width
+        ? ` The left and right ${Math.ceil((cols - size.width) / 2)} columns will be cut off, so keep everything important inside the middle ${size.width} columns.`
+        : "";
+  return `The whole picture is only ${cols} pixels wide and ${rows} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor.${cut}`;
+}
+
 export type OnGrid =
   | {
       readonly ok: true;

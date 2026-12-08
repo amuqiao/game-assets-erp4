@@ -1,5 +1,5 @@
-// bead-bus2 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：写画面用假供应商 `fake-schema`（按 schema 造实例，
-// 角色与搭配是候选的枚举，所以只会选候选），生图用多色主体图 `fake-multi`（免费、确定）。按种子抽签 → 一个写画面子 Job
+// bead-bus2 画作在装配好的宿主上（PostgreSQL + MinIO，worker 在本进程）：写画面用假供应商 `fake-schema`（按 schema 造实例），
+// 生图用多色主体图 `fake-multi`（免费、确定）。按种子抽一张卡 → 一个写画面子 Job
 // `write` → 代码拼提示词 → 每张候选一个可选生图子 Job（共用同一提示词；平台按 validate_content 建件、附报告）；手写画面不
 // 调文本模型；凭证据重选不再买图；图片过不了准入（如单色图颜色不足）时根失败 BEAD_BUS2_ARTWORK_NOT_ADMITTED。写画面失败语义
 // （B2-0005 §3.7）：子 Job 不可用 → BEAD_BUS2_WRITE_FAILED、不买图，人工重试只重跑写画面后成功；输出校验不过 →
@@ -22,10 +22,10 @@ type Script = NonNullable<NonNullable<HostOptions["texts"]["fake"]>["script"]>;
 /** What the next write request gets instead of the fake-schema instance (taken off once used). */
 let nextWrite: "UNAVAILABLE" | "NOT_ENGLISH" | null = null;
 /** Every write request's user message. */
-const writes: { grid: string; characters: unknown[]; pairings: unknown[] }[] = [];
+const writes: string[] = [];
 
 const script: Script = async (request, made) => {
-  writes.push(JSON.parse(request.messages.find((m) => m.role === "user")?.content ?? "{}"));
+  writes.push(request.messages.find((m) => m.role === "user")?.content ?? "");
   const outcome = nextWrite;
   nextWrite = null;
   if (outcome === "UNAVAILABLE") return { kind: "UNAVAILABLE", cause: "SERVER", status: 503 };
@@ -159,12 +159,12 @@ describe("drawn picture → artwork", () => {
     [2, ["candidate_1", "candidate_2"]],
     [1, ["candidate_1"]],
   ])(
-    "candidates %s: one write child picks a drawn pair, then one image child per candidate, an admitted 17×18 artwork",
+    "candidates %s: one write child weaves a drawn card, then one image child per candidate, an admitted 17×18 artwork",
     async (candidates, keys) => {
       const asked = writes.length;
       const done = await run("bead_bus2.art_generate", {
         size: "s17x18",
-        character_pools: ["fantasy"],
+        pools: { subject: ["fantasy-creatures"] },
         seed: 3,
         colors: 4,
         candidates,
@@ -177,15 +177,15 @@ describe("drawn picture → artwork", () => {
         ...keys.map((key) => ["images.generate", key, "SUCCEEDED"]),
         ["texts.generate", "write", "SUCCEEDED"],
       ]);
-      // The write asks with reasoning effort low and no sampling knobs, offering the drawn candidates to choose from.
+      // The write asks with reasoning effort low and no sampling knobs, giving the drawn card's words.
       const write = children.find((c) => c.call_key === "write");
       expect(write?.params.reasoning_effort).toBe("low");
       expect(write?.params).not.toHaveProperty("temperature");
       expect(write?.params).not.toHaveProperty("top_p");
       expect(writes).toHaveLength(asked + 1);
       const user = writes[asked];
-      expect(user?.grid).toBe("17x18");
-      expect(user?.characters.length).toBeGreaterThan(1);
+      expect(user).toContain("grid: 17x18");
+      expect(user).toMatch(/subject · subject: .+/);
       // 每张原图用一种画风工艺，提示词各不相同（R65）；17×18 默认透明留空：每张都按透明背景买（R60）。
       const prompts = await query<{ prompt: string; background: string }>(
         "SELECT DISTINCT params->>'prompt' AS prompt, params->>'background' AS background FROM jobs.jobs WHERE parent_job_id = $1 AND type = 'images.generate'",
@@ -201,9 +201,7 @@ describe("drawn picture → artwork", () => {
           size: "s17x18",
           transparent: true,
           source_kind: "generated",
-          character_pool: "fantasy",
-          character: expect.any(String),
-          pairing: expect.any(String),
+          card: expect.stringMatching(/^subject=.+;/),
           subject_en: expect.any(String),
           prompt_version: expect.any(Number),
           // The models the platform children actually called (the game's text and image settings).
@@ -226,12 +224,12 @@ describe("drawn picture → artwork", () => {
       const report = await call("GET", `/items/${id}/report`);
       expect(report.headers["content-type"]).toContain(REPORT_MEDIA_TYPE);
       const blocks = JSON.parse(report.raw.toString("utf8")).blocks as Json[];
-      // 章节随管线增减（只在游戏的 unit 测）；这里只证明报告接通：结论在前，抽签、生图与评审各有一节。
+      // 章节随管线增减（只在游戏的 unit 测）；这里只证明报告接通：结论在前，抽卡、生图与评审各有一节。
       const sections = blocks.filter((b) => b.kind === "SECTION").map((b) => b.title as string);
       expect(sections[0]).toBe("结论");
-      expect(sections).toEqual(expect.arrayContaining(["① 抽签", "④ 生图与取景"]));
+      expect(sections).toEqual(expect.arrayContaining(["① 抽卡", "④ 生图与取景"]));
       expect(sections.at(-1)).toMatch(/评审 · 可读性$/);
-      expect(blocks.find((b) => b.title === "① 抽签")?.summary).toMatch(/^种子 3；选中 /);
+      expect(blocks.find((b) => b.title === "① 抽卡")?.summary).toMatch(/^种子 3；题材 /);
       expect(blocks.find((b) => b.title === "④ 生图与取景")?.summary).toMatch(
         new RegExp(`^${keys.length} 张，fake-multi；`),
       );
@@ -261,7 +259,7 @@ describe("drawn picture → artwork", () => {
       [item.id],
     );
     expect(pins.map((p) => p.evidence_id)).toEqual(evidence.map((e) => e.id).sort());
-    for (const name of ["prompt_version", "text_model", "image_model", "subject_en", "character"])
+    for (const name of ["prompt_version", "text_model", "image_model", "subject_en", "card"])
       expect(item.attributes).not.toHaveProperty(name);
   });
 });
@@ -285,7 +283,7 @@ describe("hand-written picture → artwork", () => {
       image_model: "fake-multi",
     });
     expect(item.attributes).not.toHaveProperty("text_model");
-    expect(item.attributes).not.toHaveProperty("character");
+    expect(item.attributes).not.toHaveProperty("card");
   });
 
   test("with readability on, the chosen candidate is matched by images.match and the artwork records it", async () => {
@@ -326,7 +324,7 @@ describe("writing the picture fails (B2-0005 §3.7)", () => {
     const done = await generate();
     expect(done.state).toBe("FAILED");
     expect(done.failure).toMatchObject({ code: "BEAD_BUS2_WRITE_INVALID", retryable: false });
-    expect(done.failure.detail).toContain("英文描述只能用英文字符");
+    expect(done.failure.detail).toContain("subject_en 只能用英文字符");
     expect((await childrenOf(done.id)).map((c) => c.type)).toEqual(["texts.generate"]);
   });
 

@@ -1,0 +1,14 @@
+# title: 配饰
+# source: GAERP
+# license: 自有
+# note: 原 pixel-look.json 的配饰
+a hat
+a scarf
+a backpack
+big glasses
+a bow
+an apron
+a crown
+headphones
+a cape
+a flower crown

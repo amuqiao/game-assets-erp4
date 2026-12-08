@@ -1,0 +1,310 @@
+# title: 道具
+# source: Quick, Draw! / Open Images
+# license: CC BY 4.0
+# note: 可画物件的类别名（原 pairings.json 的 prop 池）
+aircraft carrier
+airplane
+alarm clock
+ambulance
+angel
+animal migration
+anvil
+apple
+arm
+asparagus
+axe
+backpack
+ball
+balloon
+banana
+bandage
+barn
+baseball
+baseball bat
+basket
+basketball
+bathtub
+beach
+beard
+bed
+belt
+bench
+bicycle
+binoculars
+birthday cake
+blackberry
+blueberry
+book
+boomerang
+bottlecap
+bowtie
+bracelet
+brain
+bread
+bridge
+broccoli
+broom
+bucket
+bulldozer
+bus
+bush
+cactus
+cake
+calculator
+calendar
+camera
+camouflage
+campfire
+candle
+cannon
+canoe
+car
+carrot
+castle
+ceiling fan
+cell phone
+cello
+chair
+chandelier
+christmas tree
+church
+circle
+clarinet
+clock
+cloud
+coffee cup
+compass
+computer
+cookie
+cooler
+couch
+crayon
+crown
+cruise ship
+cup
+diamond
+dice
+dishwasher
+diving board
+donut
+door
+dresser
+drill
+drums
+dumbbell
+ear
+Eiffel Tower
+elbow
+envelope
+eraser
+eye
+eyeglasses
+face
+fan
+feather
+fence
+finger
+fire hydrant
+fireplace
+firetruck
+flashlight
+flip flops
+floor lamp
+flower
+flying disc
+flying saucer
+foot
+fork
+frying pan
+garden
+garden hose
+goatee
+golf club
+grapes
+grass
+Great Wall of China
+guitar
+hamburger
+hammer
+hand
+harp
+hat
+headphones
+helicopter
+helmet
+hexagon
+hockey puck
+hockey stick
+hospital
+hot air balloon
+hot dog
+hot tub
+hourglass
+house
+house plant
+hurricane
+ice cream
+jacket
+jail
+key
+keyboard
+kite
+knee
+knife
+ladder
+lantern
+laptop
+leaf
+leg
+light bulb
+lighter
+lighthouse
+lightning
+line
+lipstick
+lollipop
+mailbox
+map
+maracas
+marker
+matches
+megaphone
+microphone
+microwave
+Mona Lisa
+moon
+motorbike
+mountain
+moustache
+mouth
+mug
+mushroom
+nail
+necklace
+nose
+ocean
+octagon
+onion
+oven
+paint can
+paintbrush
+palm tree
+pants
+paper clip
+parachute
+passport
+peanut
+pear
+peas
+pencil
+piano
+pickup truck
+picture frame
+pillow
+pineapple
+pizza
+pliers
+police car
+pond
+pool
+popsicle
+postcard
+potato
+power outlet
+pumpkin
+purse
+radio
+rain
+rainbow
+rake
+remote control
+rifle
+river
+rocket
+roller coaster
+rollerskates
+sailboat
+sandwich
+saw
+saxophone
+school bus
+scissors
+screwdriver
+see saw
+shoe
+shorts
+shovel
+sink
+skateboard
+skull
+skyscraper
+sleeping bag
+smiley face
+snorkel
+snowflake
+snowman
+soccer ball
+sock
+speedboat
+spoon
+spreadsheet
+square
+squiggle
+stairs
+star
+steak
+stereo
+stethoscope
+stitches
+stop sign
+stove
+strawberry
+streetlight
+string bean
+submarine
+suitcase
+sun
+surfboard
+sweater
+swing set
+sword
+syringe
+t-shirt
+table
+teapot
+teddy-bear
+telephone
+television
+tennis racquet
+tent
+tiara
+toaster
+toe
+toilet
+tooth
+toothbrush
+toothpaste
+tornado
+tractor
+traffic light
+train
+tree
+triangle
+trombone
+truck
+trumpet
+umbrella
+underwear
+van
+vase
+violin
+washing machine
+watermelon
+waterslide
+wheel
+windmill
+wine bottle
+wine glass
+wristwatch
+yoga
+zigzag

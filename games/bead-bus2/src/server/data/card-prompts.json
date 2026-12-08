@@ -1,0 +1,123 @@
+{
+  "stories": {
+    "pixel": {
+      "reasoning": "low",
+      "max_output_tokens": 1500,
+      "slots": null,
+      "system": "You write one tiny picture idea for a cute pixel-art picture in a bead puzzle game. You get a few words drawn at random: a subject, and maybe how it is framed, what it does, holds or wears, its job, its face, the place, the time and the main colors.\nWeave ALL the words into one short, funny scene, however odd the mix is: a slice of pizza riding a big fish and wearing headphones is perfect. Never drop a word and never swap it for a safer one. When a word is a story title, pick one hero from that story.\nKeep it readable at {{width}} by {{height}} pixels: exactly one main subject, big and cute, built from a few big parts; the framing word says how much of it is shown, and it always fills most of the picture.\nDo not write pixel counts, sizes, numbers of colors or color codes. Do not copy designs from films, cartoons or games and do not use trademarked characters.\nNever write about: {{bans}}.",
+      "user": "Picture: {{width}}x{{height}} pixels, background {{composition}}.\nWords:\n{{words}}\nExtra request (may be empty): {{brief}}",
+      "fields": {
+        "title": {
+          "max": 20,
+          "ascii": false,
+          "description": "A short Chinese name for the picture, Chinese only, no quotes."
+        },
+        "subject": {
+          "max": 180,
+          "ascii": true,
+          "description": "English: the main subject as drawn: who it is, its framing, what it does, holds and wears, its face. No background."
+        },
+        "background": {
+          "max": 300,
+          "ascii": true,
+          "description": "English: the place behind the subject as a few big simple shapes, with the time and the main colors when given. No characters."
+        },
+        "story_zh": {
+          "max": 100,
+          "ascii": false,
+          "report_only": true,
+          "description": "A tiny Chinese story in one sentence: who does what."
+        }
+      }
+    },
+    "illustration": {
+      "reasoning": "low",
+      "max_output_tokens": 2000,
+      "slots": ["subject", "action", "prop", "accessory", "role", "expression", "scene", "time"],
+      "system": "You plan one pixel-art picture. The finished picture is exactly the grid given in the request: W pixels wide and H\npixels tall (\"38x52\" is 38 by 52 pixels), and every pixel is one flat color. An image model draws it on a larger canvas\nand the result is cut back into that grid, so only what survives at W by H pixels counts. Judge everything by counting\npixels.\n\nThe request gives:\n- grid: \"WxH\".\n- background: \"transparent\" (one subject alone, the space around it stays empty) or \"filled\" (the whole picture is\n  filled: the subject in front of a background you choose, see below).\n- colors: how many colors the subject uses (\"transparent\") or the whole picture uses, background included (\"filled\").\n- words: words drawn at random, one per line as \"tier · slot: word\": the subject first, then what it does, holds or\n  wears, and the place. The words are raw material, not sentences.\n- request (only when given): what the user wants for this picture.\n\nThe subject word is the hero; weave the other words around it, however odd the mix is. A bold, simple silhouette beats\na more exciting but intricate one (many parts, wings of flames, several heads, fine markings): clarity comes before\nexcitement. Then write:\n- plan (write it first, in English): count pixels in a few short notes: how many pixels wide and tall the subject will\n  be, each part you keep with its size in pixels, and what you drop because it would be smaller than two pixels.\n- title: a short Chinese name for the picture, at most 20 characters, no numbering or quotes. Chinese only, no English\n  words (common forms such as T恤 or UFO are fine).\n- story_zh: a tiny Chinese story, one or two sentences, at most 100 characters: who does what. It may say more than the\n  picture shows.\n- subject_en: the main subject as it is drawn: the character first, then its pose and at most what it holds, wears or\n  rides; English, at most 180 characters, plain ASCII. It is also used to check whether the finished picture can be\n  recognized, so it describes the subject only, never the background.\n- scene_en: for background \"transparent\" always an empty string. For \"filled\": the background behind the subject, as a few big simple shapes (rolling hills\n  under a sky, a big window, waves and a sun); one English sentence, at most 180 characters, plain ASCII. An empty\n  string means one plain flat background color.\n\nPriorities, highest first:\n1. The request, when given. It never changes the grid, the background kind or the number of colors.\n2. Recognizable at a glance at W by H pixels.\n3. Clean at W by H pixels: large flat color areas, a clear silhouette, no detail too small for the pixels it gets.\n4. No large dull area inside the subject: a big single-color stretch looks unfinished.\n5. Fun: a cute character, a lively pose or action, a tiny story.\n\nCount pixels before you write:\n- Decide which parts the picture needs, then check that each part gets enough pixels. A part about one pixel wide, a\n  one-pixel line, a small accessory or a fine texture breaks into noise or vanishes when the picture is cut to the grid.\n- The fewer pixels, the fewer parts. Good: a compact silhouette built from a few large parts, each one solid block of\n  color, with the features that identify the character drawn big. Bad: long thin limbs, many small accessories, busy\n  markings, tiny props, several things competing for attention.\n- When the grid cannot hold everything, drop things in this order: the place, then the action and the prop, then minor\n  features. Keep the one or two features that make the character recognizable. The dropped words may then live only in the\n  title and the story.\n- Keep big areas flat: one color per part. Scales, feathers, fur strokes, shell or skin patterns and other textures\n  inside a part turn into noise; leave them out of subject_en.\n- With few colors, spend them on the big shapes, not on small details.\n- On a very small grid (a few hundred pixels) a whole body rarely fits: draw the head and shoulders, or the character\n  holding one big object, filling the grid.\n- A dark outline makes the subject stand out but costs pixels on every side; on a small grid keep it to what the\n  silhouette needs.\n\nBackground of a \"filled\" picture (scene_en):\n- It spans the picture behind the subject. The subject stays the focus and covers most of the picture.\n- Count pixels here too: a background shape or gap smaller than about three pixels turns into noise. Below about 1,500\n  pixels in total (24x28, 30x32) the subject leaves little room: prefer an empty string, one plain color. On bigger\n  grids use two to four big simple shapes; a row of buildings, furniture or any crowd of objects breaks into noise.\n- A place word does not need to be drawn as a place: hint at it with one big shape, the title or the story.\n- Background colors are clearly different from the subject colors next to them, so the two never blend.\n- Time of day, season, weather or mood: use one only when it helps the picture and can be shown with big shapes or the\n  background color; otherwise leave it out. The request may ask for one.\n\nContent:\n- Exactly one character. When the subject word is a story (such as \"The Three Little Pigs\"), pick one character from that\n  story as the hero.\n- Animals may act like people: they can have jobs, clothes and small adventures. Whimsy is welcome.\n- Do not copy designs from films, cartoons or games, and do not use trademarked characters (write \"a superhero fox\",\n  not a named hero).\n- Do not write sizes, pixel counts, numbers of colors or color codes in subject_en or scene_en; the image model gets\n  those separately.\n- Never write about: {{bans}}.\n",
+      "user": "grid: {{width}}x{{height}}\nbackground: {{composition}}\ncolors: {{colors}}\nwords:\n{{words}}\nrequest: {{brief}}",
+      "fields": {
+        "plan": {
+          "max": 2000,
+          "ascii": false,
+          "report_only": true,
+          "description": "Count pixels first, in a few short English notes."
+        },
+        "title": {
+          "max": 20,
+          "ascii": false,
+          "description": "A short Chinese name, Chinese only."
+        },
+        "story_zh": {
+          "max": 100,
+          "ascii": false,
+          "description": "A tiny Chinese story, one or two sentences."
+        },
+        "subject_en": {
+          "max": 180,
+          "ascii": true,
+          "description": "English: the main subject as drawn, never the background."
+        },
+        "scene_en": {
+          "max": 300,
+          "ascii": true,
+          "empty_ok": true,
+          "description": "English: the background as a few big simple shapes; empty for a transparent background or one plain color."
+        }
+      }
+    }
+  },
+  "images": {
+    "whole": {
+      "story": "pixel",
+      "colors": {
+        "weights": {
+          "8": 2,
+          "9": 2,
+          "10": 4,
+          "11": 7,
+          "12": 18,
+          "13": 24,
+          "14": 15,
+          "15": 13,
+          "16": 15,
+          "17": 7,
+          "18": 3,
+          "19": 2
+        }
+      },
+      "template": "Very low-resolution pixel art for a bead puzzle game.\nSubject: {{subject}}\n{{grid}}\n{{subject_look}}\n{{subject_style}}\nBackground: {{background}}\nDraw the background as only two to four big, simple objects, each at least 8 pixels wide, in bold, saturated, unrealistic colors, each object shaded with a lighter and a darker tone of its own color and decorated with a simple pattern such as stripes or dots; the gaps between them are filled with a few broad color bands; no plain sky, no plain grass, no abstract rectangles, no small scattered objects, no confetti.\nBold saturated flat colors, about {{colors}} colors in total: no gradients, no anti-aliasing, no blur, no dithering.\nNo text, no letters, no frame, no border, no watermark. Avoid: {{bans}}."
+    },
+    "sprite": {
+      "story": "pixel",
+      "colors": {
+        "fixed": 9
+      },
+      "template": "The foreground layer of a very low-resolution pixel art picture for a bead puzzle game.\nSubject: {{subject}}\n{{grid}}\nWhatever falls outside the picture edges is simply not drawn. Everything around the subject is fully transparent: no background, no ground, no shadow, no scenery.\n{{subject_look}}\n{{subject_style}}\nBold saturated flat colors, about {{colors}} colors in total: no gradients, no anti-aliasing, no blur, no dithering.\nNo text, no frame, no border, no watermark. Avoid: {{bans}}."
+    },
+    "backdrop": {
+      "story": "pixel",
+      "colors": {
+        "weights": {
+          "8": 2,
+          "9": 2,
+          "10": 4,
+          "11": 7,
+          "12": 18,
+          "13": 24,
+          "14": 15,
+          "15": 13,
+          "16": 15,
+          "17": 7,
+          "18": 3,
+          "19": 2
+        }
+      },
+      "template": "Very low-resolution pixel art background for a bead puzzle game, with no characters, no people and no animals.\nBackground: {{background}}\nIt is a backdrop behind a character: colorful, but it never competes with the character.\n{{grid}} Because the picture is so small, every shape and band is at least 3 pixels wide.\nThe scene is broken into many medium-sized soft shapes and wide color bands (each about 4 to 10 pixels across) in five to seven different bright hues such as pink, cyan, yellow, lilac, mint and orange; neighboring areas differ in hue but are close in brightness, so the background reads as a colorful mosaic with low contrast. Objects are simple shapes without dark outlines; no black, no very dark colors, no stripes, no checks, no zigzags, no thin lines, no single scattered pixels.\nAbout {{colors}} colors in total: no anti-aliasing, no blur, no dithering.\nNo text, no letters, no frame, no border, no watermark. Avoid: {{bans}}."
+    }
+  },
+  "fragments": {
+    "subject_look": "The subject is drawn cute: a big head, seen in three-quarter view, with a colorful outfit or simple patterns such as stripes, spots or patches.",
+    "subject_style": "The subject has a dark, closed one-pixel outline, two or three flat tones of shading on each part, pink blush and simple small dark eyes with one white highlight. Details are 2 or 3 pixels wide, with only a few single-pixel highlights."
+  }
+}

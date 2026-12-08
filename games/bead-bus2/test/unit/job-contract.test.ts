@@ -12,7 +12,7 @@ import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
 import { CAT, OUT } from "./support/llm-outputs.ts";
 import { artworkInput } from "./support/make.ts";
-import { textsResult, writtenPictureFor } from "./support/plans.ts";
+import { PIXEL_STORY, textsResult, writtenPictureFor } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const art = artworkInput("s17x18", "猫");
@@ -42,14 +42,17 @@ const match = async (call: ChildCall) => {
     result: { model: "fake-match", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.5 / (labels.length - 1))) },
   };
 };
-// 平台子 Job `texts.generate` 的替身：写画面挑第一个角色与搭配，写一份合格画面。
-const texts = async (call: ChildCall) => ({ result: textsResult(writtenPictureFor(call.params)) });
+// 平台子 Job `texts.generate` 的替身：按请求的输出名给一份合格的画面（art_generate）或故事（像素链路）。
+const texts = async (call: ChildCall) => {
+  const name = (call.params as { output: { name: string } }).output.name;
+  return { result: textsResult(name === "bead_story_illustration" ? writtenPictureFor(call.params) : PIXEL_STORY) };
+};
 
 describeJobContract(beadBus2Game, [
   {
     name: "art_generate (drawn, one candidate)",
     type: "bead_bus2.art_generate",
-    params: { size: "s17x18", character_pools: ["animal", "fantasy"], seed: 7, candidates: 1 },
+    params: { size: "s17x18", pools: { subject: ["animals", "fantasy-creatures"] }, seed: 7, candidates: 1 },
     evidence: [evidence("ev-1", snowman())],
     stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
@@ -101,7 +104,7 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.art_pixel_openai",
     params: { candidates: 1, count: 1, seed: 7 },
     evidence: [evidence("ev-1", pixelArt())],
-    stubs: { "images.generate": images },
+    stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
     name: "sprite_openai (one candidate)",
@@ -123,7 +126,7 @@ describeJobContract(beadBus2Game, [
         ),
       ),
     ],
-    stubs: { "images.generate": images },
+    stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
     name: "backdrop_openai (one candidate)",
@@ -138,7 +141,7 @@ describeJobContract(beadBus2Game, [
         ),
       ),
     ],
-    stubs: { "images.generate": images },
+    stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
     name: "art_compose",
@@ -154,12 +157,15 @@ describeJobContract(beadBus2Game, [
     name: "art_split_openai",
     type: "bead_bus2.art_split_openai",
     params: { seed: 7 },
-    stubs: Object.fromEntries(
-      ["sprite_openai", "backdrop_openai", "art_compose"].map((key) => [
-        `bead_bus2.${key}`,
-        async () => ({ result: { items: [{ item_id: `${key}-1`, rank: 1, recommended: true, matched: null }] } }),
-      ]),
-    ),
+    stubs: {
+      "texts.generate": texts,
+      ...Object.fromEntries(
+        ["sprite_openai", "backdrop_openai", "art_compose"].map((key) => [
+          `bead_bus2.${key}`,
+          async () => ({ result: { items: [{ item_id: `${key}-1`, rank: 1, recommended: true, matched: null }] } }),
+        ]),
+      ),
+    },
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。

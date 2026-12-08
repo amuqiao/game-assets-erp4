@@ -102,7 +102,7 @@ function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number | null): 
 }
 
 /**
- * 画作怎么来的（B2-0005 §3.8）：画面（名称之外的小故事、英文描述、角色池、角色、搭配、类型）、提示词版本与两个模型。
+ * 画作怎么来的（B2-0005 §3.8）：画面（名称之外的小故事、英文描述、卡）、提示词版本与两个模型。
  * 不知道的不写（即为空）：手写的没有小故事与来源，凭证据重选没有画面与提示词，导入的也没有生图模型。
  */
 export function sourceAttributes(source: {
@@ -118,10 +118,7 @@ export function sourceAttributes(source: {
     subject_en: picture?.subject_en ?? null,
     scene_en: picture?.scene_en ?? null,
     brief: source.brief,
-    character_pool: picture?.character_pool ?? null,
-    character: picture?.character ?? null,
-    pairing: picture?.pairing ?? null,
-    pairing_kind: picture?.kind ?? null,
+    card: picture?.card ?? null,
     prompt_version: source.prompt_version,
     text_model: source.text_model,
     image_model: source.image_model,

@@ -1,14 +1,20 @@
 // 文本模型链路的共用编排（B2-0016 §7）：定题材（step，进检查点）→ 每个候选一个可选的 `texts.generate` 子 Job（要 JSON）
 // → 逐个严格校验并由程序画成网格（不合格如实拒收、写明原因，不补不修）→ 交底座 `finishChain` 评估、挑选、落件。
 // 子 Job 有失败时以 `BEAD_BUS2_WRITE_FAILED` 失败（可重试，只重跑失败的子 Job）；都成功但没有一份合格即
-// `BEAD_BUS2_WRITE_INVALID`。题材：给了 `subjects` 按候选轮流用；没给按种子从角色池不重复地抽（同种子同题材）。
+// `BEAD_BUS2_WRITE_INVALID`。题材：给了 `subjects` 按候选轮流用；没给每张候选按子种子抽一张卡、取卡的题材（同种子同题材）。
 import { choice, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
-import { SplitMix64, splitMix64 } from "../../../../shared/random.ts";
+import { splitMix64 } from "../../../../shared/random.ts";
+import {
+  CARDS,
+  candidateSeeds,
+  drawCard,
+  NoWordsError,
+  subjectOf,
+  type TextsGenerateRequest,
+} from "../../../card/index.ts";
 import { SUBJECT_MAX } from "../../../job-schemas.ts";
-import { VOCAB } from "../../../vocab-data.ts";
 import type { Grid } from "../../image.ts";
 import { TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
-import type { TextsGenerateRequest } from "../../prompt/picture.ts";
 import { type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, finishChain } from "../kit.ts";
 
@@ -52,19 +58,14 @@ export interface TextChainSpec<P extends TextChainParams> {
 /** 候选子 Job 的调用键：`draw_1` … `draw_<n>`。 */
 export const drawKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `draw_${i + 1}`);
 
-/** 抽题材的盐：与背景花纹的随机流分开。 */
-const SUBJECT_SALT = 0x7375626an;
-
-/** 按种子从角色池的可用词里不重复地抽 `n` 个（词不够时轮流）；一个都没有返回 null。 */
-export function drawSubjects(pools: readonly { readonly available: readonly string[] }[], n: number, seed: number) {
-  const words = [...new Set(pools.flatMap((p) => p.available.map((w) => w.toLowerCase())))];
-  if (words.length === 0) return null;
-  const rng = new SplitMix64(BigInt(seed) ^ SUBJECT_SALT);
-  for (let i = words.length - 1; i > 0; i--) {
-    const j = rng.below(i + 1);
-    [words[i], words[j]] = [words[j] as string, words[i] as string];
+/** 每张候选按自己的子种子抽一张卡、取它的题材（`names_item` 签的值，候选之间可能重复）；没有可抽的词返回 null。 */
+export function drawSubjects(n: number, seed: number): string[] | null {
+  try {
+    return candidateSeeds(seed, n).map((s) => `a cute ${subjectOf(CARDS, drawCard(CARDS, s))}`);
+  } catch (error) {
+    if (error instanceof NoWordsError) return null;
+    throw error;
   }
-  return Array.from({ length: n }, (_, i) => `a cute ${words[i % words.length] as string}`);
 }
 
 interface Outcome {
@@ -83,10 +84,10 @@ export async function runTextChain<P extends TextChainParams>(
   const seed = params.seed ?? ctx.seed();
   const subjects = await ctx.step("subjects", async () =>
     params.subjects === undefined
-      ? drawSubjects(VOCAB.characterPools, params.candidates, seed)
+      ? drawSubjects(params.candidates, seed)
       : Array.from({ length: params.candidates }, (_, i) => params.subjects?.[i % params.subjects.length] as string),
   );
-  if (subjects === null) return ctx.fail("BEAD_BUS2_NO_WORDS", "角色池里没有可抽的词（都被禁用了），请填题材");
+  if (subjects === null) return ctx.fail("BEAD_BUS2_NO_WORDS", "题材签里没有可抽的词（都被禁用了），请填题材");
   const keys = drawKeys(params.candidates);
   for (const [i, key] of keys.entries())
     await ctx.submitChild(

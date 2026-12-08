@@ -101,10 +101,7 @@ describe("products", () => {
       "subject_en",
       "scene_en",
       "brief",
-      "character_pool",
-      "character",
-      "pairing",
-      "pairing_kind",
+      "card",
       "prompt_version",
       "prompt_craft",
       "prompt_craft_version",
@@ -122,7 +119,6 @@ describe("products", () => {
       "symmetry",
       "chain",
       "chain_version",
-      "framing",
       "pick_craft",
       "pick_craft_version",
       "colors",
@@ -172,7 +168,6 @@ describe("products", () => {
       "size",
       "story_zh",
       "chain",
-      "framing",
       "colors",
       "fidelity",
       "picture_hit",
@@ -180,20 +175,8 @@ describe("products", () => {
     ]);
     expect(artwork.summary_attributes?.at(-1)).toBe("readable");
     // 画面与来源都可空：手写的没有小故事与来源，凭证据重选与导入的没有画面。
-    for (const name of [
-      "story_zh",
-      "subject_en",
-      "character_pool",
-      "character",
-      "pairing",
-      "text_model",
-      "image_model",
-    ])
+    for (const name of ["story_zh", "subject_en", "card", "text_model", "image_model"])
       expect(artwork.attributes.find((a) => a.name === name)).toMatchObject({ type: "STRING", required: false });
-    expect(artwork.attributes.find((a) => a.name === "pairing_kind")?.enum_values?.map((v) => v.value)).toEqual([
-      "object",
-      "scene",
-    ]);
     // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
       ["sprite", "sprite", false],
@@ -341,8 +324,8 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
       // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
-      ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
-      ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
+      ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
+      ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 15 * MINUTE],
       // 分开出图（B2-0017 §4）：复合任务，子任务里有 CPU 叶子（合成），用 CPU 编排队列。
       [
         "bead_bus2.art_split_openai",
@@ -351,7 +334,7 @@ describe("jobs", () => {
         "PUBLIC",
         "jobs.compute_orchestration",
         true,
-        15 * MINUTE,
+        20 * MINUTE,
       ],
       [
         "bead_bus2.level_make",
@@ -493,8 +476,8 @@ describe("jobs", () => {
     expect(artGenerate.steps?.map((s) => s.key)).toEqual(["draw", "prompt", "assess"]);
     expect(Object.keys(artGenerate.params.shape)).toEqual([
       "size",
-      "character_pools",
-      "pairing_pools",
+      "card",
+      "pools",
       "seed",
       "colors",
       "title",

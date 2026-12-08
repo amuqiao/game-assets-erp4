@@ -42,7 +42,7 @@ const sectionOf = (report: ReportDocument, prefix: string): Section => {
 /** 结论与链路的十步（B2-0005 §4.4）。 */
 const STEPS = [
   "结论",
-  "① 抽签",
+  "① 抽卡",
   "② 写画面",
   "③ 拼提示词",
   "④ 生图与取景",
@@ -217,7 +217,7 @@ describe("art_generate: buy candidates (default 1, R46), pick 1", () => {
       ],
     });
     for (const s of chain) expect(s).toMatchObject({ collapsed: true, summary: expect.any(String) });
-    expect(sectionOf(report, "① 抽签").summary).toBe("手写画面，不抽签");
+    expect(sectionOf(report, "① 抽卡").summary).toBe("手写画面，不抽卡");
     expect(sectionOf(report, "② 写画面").summary).toBe("手写，没有调用文本模型");
     // ⑧ 画面指标（B2-0006 §8，阶段 2）：按损失参与挑选；属性与报告同一判定；图把六项画在各自区间的相对位置上。
     const picture = sectionOf(report, "⑧ 画面指标");

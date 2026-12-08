@@ -1,0 +1,10 @@
+# title: 恐龙
+# source: GAERP
+# license: 自有
+# note: 恐龙（竞品约 4%）
+triceratops
+tyrannosaurus
+pterodactyl
+stegosaurus
+brontosaurus
+ankylosaurus

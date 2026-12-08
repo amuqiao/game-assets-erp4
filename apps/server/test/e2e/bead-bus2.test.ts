@@ -1,5 +1,5 @@
-// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 17×18 画作（按种子抽签，
-// 写画面子 Job `write` 挑一对并写画面，B2-0005 §3；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「拼提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 17×18 画作（按种子抽卡，
+// 写画面子 Job `write` 把卡上的词写成画面，B2-0005 §3；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「拼提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
 // 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。本机有私网
 // 地址时 api 还在那里开局域网监听（ADR-0029 §4），测试经它读网关，并确认那里只有网关与试玩器；没有时监听关闭（系统状态
@@ -85,7 +85,7 @@ test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → le
   ] as const) {
     const art = await produce(
       "bead_bus2.art_generate",
-      { size: "s17x18", character_pools: ["animal"], seed: 7, candidates },
+      { size: "s17x18", pools: { subject: ["animals"] }, seed: 7, candidates },
       `e2e-b2-art-${candidates}`,
     );
     expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
@@ -111,7 +111,7 @@ test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → le
     const item = (await json("GET", `/items/${id}`)).body;
     expect(item).toMatchObject({
       product_id: "artwork",
-      attributes: { size: "s17x18", character_pool: "animal", text_model: "fake-schema", image_model: "fake-multi" },
+      attributes: { size: "s17x18", text_model: "fake-schema", image_model: "fake-multi" },
     });
     const report = (await json("GET", `/items/${id}/report`)).body;
     expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "③ 拼提示词")).toBe(true);

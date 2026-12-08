@@ -140,7 +140,7 @@ describe("compose", () => {
       outline: "dark",
       shading: false,
     });
-    expect(rows[2]).toBe("ttt" + OUTLINE_KEY.repeat(3) + "ttt");
+    expect(rows[2]).toBe(`ttt${OUTLINE_KEY.repeat(3)}ttt`);
     expect(rows[3]).toBe(`tt${OUTLINE_KEY}jjj${OUTLINE_KEY}tt`);
     expect(rows[2]?.[2]).toBe("t"); // 对角不描（circle 矩阵）
   });
@@ -263,11 +263,11 @@ describe("checkShapes / renderShapes", () => {
     expect(ShapesOut.safeParse(CAT).success).toBe(true);
   });
 
-  test("subjects drawn from pools are deterministic per seed, and null when nothing is available", () => {
-    const pools = [{ available: ["cat", "dog", "fox"] }];
-    expect(drawSubjects(pools, 4, 1)).toEqual(drawSubjects(pools, 4, 1));
-    expect(drawSubjects(pools, 4, 1)).toHaveLength(4);
-    expect(drawSubjects([{ available: [] }], 2, 1)).toBeNull();
+  test("subjects come from each candidate's card and are deterministic per seed", () => {
+    expect(drawSubjects(4, 1)).toEqual(drawSubjects(4, 1));
+    const subjects = drawSubjects(4, 1) ?? [];
+    expect(subjects).toHaveLength(4);
+    for (const s of subjects) expect(s).toMatch(/^a cute .+/);
   });
 });
 

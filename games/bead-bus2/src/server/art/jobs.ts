@@ -1,27 +1,34 @@
 // 画作的两个 Job 的执行体（B2-0005 §3，R35、R36、R59）。`art_generate`：
-//   step draw 按种子抽角色与搭配 → 子 Job write（texts.generate，低推理）挑一对、写名称、小故事与英文画面描述 →
+//   step draw 按种子抽一张卡 → 子 Job write（texts.generate，低推理）把卡上的词串成画面，写名称、小故事与英文描述 →
 //   step prompt 校验并由代码按每张原图的画风工艺拼最终提示词（不合格即 BEAD_BUS2_WRITE_INVALID，不买图）→ `candidates`
 //   个可选的生图子 Job（第 i 张用第 i 个画风工艺，R65）→ 读证据 → step assess 跑管线（每张原图切格合并后按加工工艺 × 变体加工成多个候选，R64）→ 挑选（全部
 //   原图的全部准入候选按画面规格：损失小 → 保真分高）→（开了可读性时）评审：选中候选一个可选的 `images.match` 子 Job，
 //   读数只进报告与属性 → 落件（都不准入即失败）。评审不参与准入与挑选，失败记为「未测」。
-// 手写名称与英文描述时跳过抽签与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
+// 手写名称与英文描述时跳过抽卡与写画面，step prompt 只拼提示词。`art_select` 凭已买证据重跑同一条管线（免费，不知道原提示词）。
 import { type GameContext, type OrchestrationContext, type ProducedItem, type ProductionOutput, z } from "@erp4/sdk";
+import {
+  CARDS,
+  candidateSeeds,
+  cardString,
+  checkStory,
+  drawCard,
+  ILLUSTRATION,
+  NoWordsError,
+  storyRequest,
+  subjectOf,
+} from "../card/index.ts";
 import type { ArtGenerateParams, ArtSelectParams, ProcessParams } from "../job-schemas.ts";
-import { VOCAB } from "../vocab-data.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, sourceAttributes } from "./artwork-file.ts";
 import { type Assessment, assessImage, type Choice, chooseCandidate, type ProcessSettings } from "./pipeline.ts";
 import {
   assemblePrompt,
-  checkPicture,
-  drawChoices,
+  type Picture,
   PROMPT_CRAFTS,
   PROMPT_VERSION,
   type PromptCraft,
   promptColors,
   promptCraftsFor,
   WRITE_KEY,
-  WRITE_REASONING,
-  writeRequest,
 } from "./prompt/index.ts";
 import {
   artworkReport,
@@ -183,9 +190,9 @@ type Params = z.output<typeof ArtGenerateParams>;
 type Orchestration = OrchestrationContext<Params>;
 
 /**
- * 抽签与写画面（B2-0005 §1、§3.7）：抽签与当时的禁令、模板、数据版本一起进检查点（恢复重跑时不因数据文件改过而变）；
- * 写画面子 Job 失败（被拒、超时、输出不可用）即 `BEAD_BUS2_WRITE_FAILED`（可重试，只重跑写画面）；子 Job 成功但
- * 校验不过即 `BEAD_BUS2_WRITE_INVALID`（不可重试：重试会复用已成功的写画面；重新提交即重新抽签）。
+ * 抽卡与写画面（B2-0005 §1、§3.7）：卡与当时的数据版本一起进检查点（恢复重跑时不因数据文件改过而变）；写画面子 Job
+ * 失败（被拒、超时、输出不可用）即 `BEAD_BUS2_WRITE_FAILED`（可重试，只重跑写画面）；子 Job 成功但校验不过即
+ * `BEAD_BUS2_WRITE_INVALID`（不可重试：重试会复用已成功的写画面；重新提交即重新写）。
  */
 async function drawnPrompt(
   ctx: Orchestration,
@@ -195,21 +202,26 @@ async function drawnPrompt(
   seed: number,
   crafts: readonly PromptCraft[],
 ) {
-  const pick = <T extends { id: string }>(pools: readonly T[], ids: readonly string[] | undefined) =>
-    ids === undefined ? pools : pools.filter((p) => ids.includes(p.id));
-  const { draw, bans, template, version } = await ctx.step("draw", async () => ({
-    draw: drawChoices(
-      pick(VOCAB.characterPools, params.character_pools),
-      pick(VOCAB.pairingPools, params.pairing_pools),
-      seed,
-    ),
-    bans: VOCAB.bans,
-    template: VOCAB.template,
-    version: VOCAB.version,
-  }));
-  if (draw === null) return ctx.fail("BEAD_BUS2_NO_WORDS", "所选角色池或搭配池里没有可抽的词（都被禁用了）");
+  const transparent = size.composition === "SUBJECT";
+  const drawn = await ctx.step("draw", async () => {
+    try {
+      const card = drawCard(CARDS, candidateSeeds(seed, 1)[0] as bigint, { card: params.card, pools: params.pools });
+      return { ok: true as const, card, version: CARDS.version };
+    } catch (error) {
+      if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
+      throw error;
+    }
+  });
+  if (!drawn.ok) return ctx.fail("BEAD_BUS2_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
+  const { card, version } = drawn;
   const brief = params.brief ?? null;
-  const request = writeRequest(draw, size, colors, brief, template, bans);
+  const request = storyRequest(CARDS, ILLUSTRATION, card, {
+    width: size.width,
+    height: size.height,
+    composition: transparent ? "transparent" : "filled",
+    brief,
+    colors,
+  });
   await ctx.submitChild(WRITE_KEY, TEXTS_GENERATE, { ...request }, { required: false });
   const child = (await ctx.awaitChildren([WRITE_KEY])).children[WRITE_KEY];
   if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${WRITE_KEY}`);
@@ -217,16 +229,25 @@ async function drawnPrompt(
   if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_WRITE_FAILED", `${WRITE_KEY} ${child.code}`);
   const result = TextsResult.parse(child.result);
   const built = await ctx.step("prompt", async () => {
-    const checked = checkPicture(draw, size, result.output);
-    return checked.ok
-      ? {
-          ok: true as const,
-          picture: checked.picture,
-          prompts: craftPrompts(crafts, (s) =>
-            assemblePrompt(size, colors, checked.picture.subject_en, checked.picture.scene_en, bans, s),
-          ),
-        }
-      : checked;
+    const checked = checkStory(CARDS, ILLUSTRATION, result.output);
+    if (!checked.ok) return checked;
+    const f = checked.fields;
+    // 透明留空没有背景：模型写了 scene_en 也不用（原样 JSON 在报告里）。
+    const picture: Picture = {
+      title: f.title as string,
+      story_zh: f.story_zh as string,
+      subject_en: f.subject_en as string,
+      scene_en: transparent || f.scene_en === "" ? null : (f.scene_en as string),
+      card: cardString(card),
+      topic: subjectOf(CARDS, card),
+    };
+    return {
+      ok: true as const,
+      picture,
+      prompts: craftPrompts(crafts, (s) =>
+        assemblePrompt(size, colors, picture.subject_en, picture.scene_en, CARDS.bans, s),
+      ),
+    };
   });
   if (!built.ok) return ctx.fail("BEAD_BUS2_WRITE_INVALID", built.reasons.join("\n"));
   const record: PromptRecord = {
@@ -235,15 +256,20 @@ async function drawnPrompt(
     seed,
     colors,
     brief,
-    draw,
-    write: { model: result.model, reasoning_effort: WRITE_REASONING, usage: result.usage, output: result.output },
+    card,
+    write: {
+      model: result.model,
+      reasoning_effort: request.reasoning_effort ?? "none",
+      usage: result.usage,
+      output: result.output,
+    },
     picture: built.picture,
     prompts: built.prompts,
   };
   return record;
 }
 
-/** 手写的画面：不抽签、不调文本模型，只拼提示词（禁令与数据版本同样进检查点）。 */
+/** 手写的画面：不抽卡、不调文本模型，只拼提示词（数据版本同样进检查点）。 */
 async function writtenPrompt(
   ctx: Orchestration,
   size: ArtSize,
@@ -257,8 +283,8 @@ async function writtenPrompt(
   const subject = subjectEn.trim();
   const scene = sceneEn?.trim() ?? null;
   const { prompts, version } = await ctx.step("prompt", async () => ({
-    prompts: craftPrompts(crafts, (s) => assemblePrompt(size, colors, subject, scene, VOCAB.bans, s)),
-    version: VOCAB.version,
+    prompts: craftPrompts(crafts, (s) => assemblePrompt(size, colors, subject, scene, CARDS.bans, s)),
+    version: CARDS.version,
   }));
   const record: PromptRecord = {
     version: PROMPT_VERSION,
@@ -266,18 +292,9 @@ async function writtenPrompt(
     seed,
     colors,
     brief: null,
-    draw: null,
+    card: null,
     write: null,
-    picture: {
-      title: title.trim(),
-      story_zh: null,
-      subject_en: subject,
-      scene_en: scene,
-      character_pool: null,
-      character: null,
-      pairing: null,
-      kind: null,
-    },
+    picture: { title: title.trim(), story_zh: null, subject_en: subject, scene_en: scene, card: null, topic: null },
     prompts,
   };
   return record;

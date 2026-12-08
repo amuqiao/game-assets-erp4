@@ -1,0 +1,14 @@
+# title: 帽子
+# source: GAERP
+# license: 自有
+# note: 帽子
+a Santa hat
+a top hat
+a cowboy hat
+a witch hat
+a pirate hat
+a pilot cap
+a beret
+a baseball cap
+a chef hat
+a knit beanie

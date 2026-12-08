@@ -1,0 +1,12 @@
+# title: 场景 · 自然
+# source: GAERP
+# license: 自有
+# note: 自然（竞品 32%）
+a meadow with big flowers
+a forest
+green hills
+mountains
+a garden
+a big tree
+a mushroom field
+a sunflower field

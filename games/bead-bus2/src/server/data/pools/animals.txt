@@ -1,0 +1,64 @@
+# title: 动物
+# source: Wikidata
+# license: CC0
+# note: 常见动物的英文通用名（原 characters.json 的 animal 池）
+ant
+bat
+bear
+bee
+beetle
+bird
+butterfly
+camel
+cat
+caterpillar
+chicken
+cow
+crab
+crocodile
+deer
+dog
+dolphin
+dragonfly
+duck
+elephant
+fish
+flamingo
+fox
+frog
+giraffe
+goat
+hedgehog
+horse
+jellyfish
+kangaroo
+ladybug
+lion
+lobster
+monkey
+mosquito
+mouse
+octopus
+owl
+oyster
+panda
+parrot
+penguin
+pig
+rabbit
+raccoon
+rhinoceros
+scorpion
+sea turtle
+shark
+sheep
+snail
+snake
+spider
+squirrel
+starfish
+swan
+tiger
+whale
+wolf
+zebra

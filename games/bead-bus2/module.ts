@@ -24,6 +24,7 @@ import {
   BACKDROP_TITLE_MAX,
   BRIEF_MAX,
   backdropOpenai,
+  CARD_MAX,
   CHAIN_INFOS,
   CHAIN_JOBS,
   executeArtProcedural,
@@ -31,8 +32,6 @@ import {
   executeLevelBuild,
   executeLevelMeasure,
   exportLevels,
-  FRAMING_TITLES,
-  FRAMINGS,
   LEVEL_BUILD,
   LEVEL_COUNT,
   LEVEL_GRADES,
@@ -46,7 +45,6 @@ import {
   levelCurve,
   OPENAI_BACKDROP,
   OPENAI_SPRITE_ASSET,
-  PAIRING_KINDS,
   PICK_CRAFTS,
   PICTURE_MODEL,
   PROCESS_CRAFTS,
@@ -66,7 +64,6 @@ import {
   validateBackdropContent,
   validateLevelContent,
   validateSpriteContent,
-  WORD_MAX,
 } from "./src/server/index.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
@@ -177,10 +174,6 @@ const decimal = (name: string, title: string, min: number, max: number | undefin
 const boolean = (name: string, title: string, extra: Extra = {}) =>
   ({ name, title, type: "BOOLEAN", required: true, source: "MEASURED", ...extra }) as const;
 
-/** 枚举属性的值与中文名，取自参数的同一份表。 */
-const enumValues = (titles: Readonly<Record<string, string>>) =>
-  Object.entries(titles).map(([value, title]) => ({ value, title }));
-
 /** 记录的模型名（供应商的模型 id 原文）：可空，后续新增模型不改声明。 */
 const vocabVersion = (description: string) =>
   ({
@@ -204,16 +197,16 @@ const model = (name: string, title: string, description: string) =>
     description,
   }) as const;
 
-const word = (name: string, title: string, description: string) =>
-  ({
-    name,
-    title,
-    type: "STRING",
-    constraints: { min_length: 1, max_length: WORD_MAX },
-    required: false,
-    source: "GIVEN",
-    description,
-  }) as const;
+/** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手写、重选、导入时为空。 */
+const cardAttribute = {
+  name: "card",
+  title: "卡",
+  type: "STRING",
+  constraints: { min_length: 1, max_length: CARD_MAX },
+  required: false,
+  source: "GIVEN",
+  description: "抽到的卡：非空的签按顺序写成「签=词;」，按「签=词;」查一项；手写、重选、导入时为空",
+} as const;
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
 
@@ -301,26 +294,7 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "出图时用户给写画面模型的补充要求原文；没给的为空",
     },
-    {
-      name: "character_pool",
-      title: "角色池",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: WORD_MAX },
-      required: false,
-      source: "GIVEN",
-      description: "选中角色所在的池 id（数据文件 characters.json）",
-    },
-    word("character", "角色", "模型从抽到的候选里选中的角色（英文原文）"),
-    word("pairing", "搭配", "模型从抽到的候选里选中的搭配（英文原文）"),
-    {
-      name: "pairing_kind",
-      title: "搭配类型",
-      type: "ENUM",
-      enum_values: enumValues(PAIRING_KINDS),
-      required: false,
-      source: "GIVEN",
-      description: "道具：角色带着或用着一件东西；场景：角色在一个地方（画面不画地方，用动作或道具暗示）",
-    },
+    cardAttribute,
     {
       name: "prompt_version",
       title: "提示词版本",
@@ -347,10 +321,8 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "该画法的版本；重选、导入的为空",
     },
-    vocabVersion(
-      "出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希；OpenAI 像素画链路再并上抽签池 pixel-look.json）；重选、导入的为空",
-    ),
-    model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
+    vocabVersion("出图时用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）；重选、导入的为空"),
+    model("text_model", "写画面模型", "把卡上的词串成小故事、写名称与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
     // 加工（B2-0005 §4.3，R64）：选中候选来自哪个加工工艺、改了多少格。
     {
@@ -425,17 +397,6 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
       description: "该链路生成算法的版本",
-    },
-    // 取景（B2-0017 §1）：抽卡的付费出图与合成记下主体在画面里露多少。
-    {
-      name: "framing",
-      title: "取景",
-      type: "ENUM",
-      enum_values: FRAMINGS.map((f) => ({ value: f, title: FRAMING_TITLES[f] })),
-      required: false,
-      source: "GIVEN",
-      key: true,
-      description: "主体在画面里露多少（抽卡或指定）；不抽卡的链路为空",
     },
     // 挑选（B2-0006 §10）：走共用选择器的链路记下用的挑选规则。
     {
@@ -610,8 +571,7 @@ export const artwork = defineProduct({
   title_attribute: "title",
   summary_attributes: [
     "size",
-    "character",
-    "pairing",
+    "card",
     "story_zh",
     "image_model",
     "colors",
@@ -655,25 +615,7 @@ export const sprite = defineProduct({
       source: "GIVEN",
       key: true,
     },
-    {
-      name: "framing",
-      title: "取景",
-      type: "ENUM",
-      enum_values: FRAMINGS.map((f) => ({ value: f, title: FRAMING_TITLES[f] })),
-      required: true,
-      source: "GIVEN",
-      key: true,
-      description: "角色在画面里露多少（抽卡或指定）",
-    },
-    {
-      name: "interaction",
-      title: "互动",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: 200 },
-      required: false,
-      source: "GIVEN",
-      description: "与大容器或大道具的互动（抽卡原文）；没有互动不填",
-    },
+    cardAttribute,
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     decimal("coverage", "覆盖率", 0, 1, { unit: "%", description: "角色珠子占画面格数的比例（取景越近越大）" }),
     decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色（空格与画外算不同）的珠子占比" }),
@@ -736,10 +678,10 @@ export const sprite = defineProduct({
       source: "GIVEN",
       description: "该挑选规则的版本",
     },
-    vocabVersion("抽卡用的数据版本（角色池等与 `pixel-look.json` 的摘要）"),
+    vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "framing", "colors", "outline", "fidelity", "sprite_hit"],
+  summary_attributes: ["size", "card", "colors", "outline", "fidelity", "sprite_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateSpriteContent,
   appearance: { icon: "STAR", color: "PURPLE" },
@@ -833,10 +775,11 @@ export const backdrop = defineProduct({
       source: "GIVEN",
       description: "该挑选规则的版本",
     },
-    vocabVersion("抽场景、配色用的抽签池数据版本（`pixel-look.json` 等数据文件的摘要）"),
+    cardAttribute,
+    vocabVersion("抽卡用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）"),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "colors", "hard_edges", "mean_region", "fidelity", "backdrop_hit"],
+  summary_attributes: ["size", "card", "colors", "hard_edges", "mean_region", "fidelity", "backdrop_hit"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   validate_content: validateBackdropContent,
   appearance: { icon: "APPSTORE", color: "CYAN" },

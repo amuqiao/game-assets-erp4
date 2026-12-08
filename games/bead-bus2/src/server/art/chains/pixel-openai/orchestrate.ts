@@ -1,16 +1,41 @@
-// OpenAI 付费链路共用的编排（B2-0017 §1–§4）：step draw 按每张候选的子种子抽一张卡（`look.ts`，手写主体、指定取景与
-// 颜色数覆盖抽签）、写提示词 → 每个候选一个可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按
-// 链路的落件方式评估、挑选、报告、落件（默认落成画作，`ARTWORK_LANDING`）。生图请求：画布按预设宽高比、质量可选、背景
-// 由链路定。给了已买原图（参数 `evidence`，重放）就不买图：第 n 张原图配第 n 张卡，其余照常，免费。
-import { createHash } from "node:crypto";
+// OpenAI 付费链路共用的编排（B2-0017 §1–§4）：step draw 按每张候选的子种子抽一张卡（`card/`，参数 `card` / `pools` 覆盖
+// 抽签）→ 每张候选一个可选的写故事子 Job（`texts.generate`，给了 `stories` 就不写）→ step prompt 校验故事、按链路的模板
+// 拼提示词 → 每个候选一个可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按链路的落件方式评估、
+// 挑选、报告、落件（默认落成画作，`ARTWORK_LANDING`）。给了已买原图（参数 `evidence`，重放）就不写故事、不买图：第 n
+// 张原图配第 n 张卡，其余照常，免费。失败码按序取第一条成立的：有候选落件即成功；否则有写故事子 Job 失败 →
+// `BEAD_BUS2_WRITE_FAILED`；否则故事都不合格 → `BEAD_BUS2_WRITE_INVALID`；否则照原来的码。
 import { choice, evidenceRef, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
-import { SplitMix64 } from "../../../../shared/random.ts";
-import { VOCAB } from "../../../vocab-data.ts";
-import { candidateKeys, IMAGES_GENERATE } from "../../jobs.ts";
-import { type ArtSize, artSizeByKey } from "../../sizes.ts";
+import {
+  CARDS,
+  type Card,
+  candidateSeeds,
+  cardShape,
+  cardString,
+  checkStory,
+  drawCard,
+  type ImageKey,
+  imageColors,
+  imagePrompt,
+  NoWordsError,
+  PROMPT_MAX,
+  StoryRecord,
+  storyRequest,
+  subjectOf,
+  type TextsGenerateRequest,
+  templateMaxLength,
+} from "../../../card/index.ts";
+import { candidateKeys, IMAGES_GENERATE, TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
+import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
-import { type Card, drawCard, FRAMING_TITLES, FRAMINGS, type Framing, LOOK } from "./look.ts";
+import { gridSentence } from "./grid.ts";
+
+// 加载时校验：每个生图模板的最长可能长度不超过上限，付费前不会因长度失败（B2-0005 §1.5）。
+for (const image of ["whole", "sprite", "backdrop"] as const) {
+  const grid = Math.max(...ART_SIZES.map((s) => gridSentence(s).length));
+  const max = templateMaxLength(CARDS, image, { colors: 2, grid });
+  if (max > PROMPT_MAX) throw new Error(`image template ${image} can reach ${max} characters, over ${PROMPT_MAX}`);
+}
 
 /** 链路怎么落件：落成哪种产品（`finish`）与都不合格时的失败码。 */
 export interface Landing {
@@ -29,22 +54,18 @@ const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 /** `images.generate` 的结果：证据与实际调用的模型；形状不对是平台违约。 */
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
-/** 付费链路共有的旋钮：手写主体、指定取景、颜色上限、生图质量。 */
+/** 付费链路共有的旋钮：抽卡覆盖、记下的故事、颜色数、生图质量。 */
 export const PAID_SHAPE = {
-  subject_en: z
-    .string()
-    .min(1)
-    .max(200)
-    .regex(/^[\x20-\x7e]+$/)
-    .optional()
-    .meta({ title: "英文主体", description: "画什么（一个可爱的角色）；不填按种子抽（角色池或物件池），每张一个" }),
-  framing: choice(Object.fromEntries(FRAMINGS.map((f) => [f, FRAMING_TITLES[f]])) as Record<Framing, string>)
-    .optional()
-    .meta({ title: "取景", description: "主体在画面里露多少；不填每张按种子从取景池抽（权重按竞品）" }),
+  ...cardShape(),
+  stories: z.array(StoryRecord).min(1).optional().meta({
+    title: "故事",
+    description:
+      "每张候选一份写好的故事（字段名 → 文字，张数等于候选数）：给了就不调文本模型；重放或比较模板时照抄原 Job 报告里的故事",
+  }),
   colors: z.int().min(6).max(19).optional().meta({
     title: "颜色数",
     description:
-      "还原后合并到至多几色（6–19），也写进提示词；不填每张按子种子从竞品 38×52 的颜色数分布抽（8–19 色，中位 13）",
+      "还原后合并到至多几色（6–19），也写进提示词；不填每张按子种子从数据里该出图的颜色数分布抽（权重取竞品 38×52）",
   }),
   quality: choice({ low: "低（最便宜）", medium: "中", high: "高" })
     .default("low")
@@ -79,13 +100,20 @@ export function paidParams<S extends z.core.$ZodLooseShape>(
         path: ["evidence"],
         message: `已买原图 ${p.evidence.length} 张，候选数是 ${p.candidates}：两者须相等`,
       });
+    if (p.stories !== undefined && p.stories.length !== p.candidates)
+      issue.addIssue({
+        code: "custom",
+        path: ["stories"],
+        message: `故事 ${p.stories.length} 份，候选数是 ${p.candidates}：两者须相等`,
+      });
   });
 }
 
 export interface PaidCommon extends ChainCommon {
   readonly evidence?: string[] | undefined;
-  readonly subject_en?: string | undefined;
-  readonly framing?: Framing | undefined;
+  readonly card?: Readonly<Record<string, string | null | undefined>> | undefined;
+  readonly pools?: Readonly<Record<string, readonly string[] | undefined>> | undefined;
+  readonly stories?: readonly Readonly<Record<string, string>>[] | undefined;
   readonly colors?: number | undefined;
   readonly quality: "low" | "medium" | "high";
 }
@@ -101,40 +129,70 @@ export interface ImageAsk {
   readonly background: "opaque" | "transparent";
 }
 
-/** 一条付费链路：身份、每张候选按卡要买的一张图（调用键 `candidate_<n>`）、还原。 */
+/** 一张候选抽到的：卡与颜色数（提示词色数 P）。 */
+export interface Drafted {
+  readonly card: Card;
+  readonly colors: number;
+}
+
+/** 一条付费链路：身份、用哪个生图模板与背景、还原（调用键 `candidate_<n>`）。 */
 export interface PaidChainSpec<P extends PaidCommon> {
   readonly chain: ChainInfo;
-  image(card: Card, size: ArtSize, params: P, bans: readonly string[]): ImageAsk;
-  restore(image: RgbaImage, size: ArtSize, params: P, card: Card): RestoreOutcome;
+  readonly image: ImageKey;
+  readonly background: "opaque" | "transparent";
+  /** 参数里写进提示词的颜色数；undefined 即按数据（该出图的固定值或分布）。 */
+  promptColors(params: P): number | undefined;
+  restore(image: RgbaImage, size: ArtSize, params: P, drafted: Drafted): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
   /** 不给即落成画作。 */
   readonly landing?: Landing;
 }
 
-/** 每张候选的子种子：同一个根种子在任何付费链路里给出同样的序列（角色层与背景同种子即同卡）。 */
-export function candidateSeeds(seed: number, count: number): bigint[] {
-  const rng = new SplitMix64(BigInt(seed));
-  return Array.from({ length: count }, () => rng.next());
+/** 抽卡：第 n 张候选按第 n 个子种子抽卡、定颜色数（参数优先）。没有可抽的词抛 `NoWordsError`。 */
+export function draftCards<P extends PaidCommon>(spec: PaidChainSpec<P>, params: P, seed: number): Drafted[] {
+  return candidateSeeds(seed, params.candidates).map((s) => ({
+    card: drawCard(CARDS, s, { card: params.card, pools: params.pools }),
+    colors: imageColors(CARDS, spec.image, s, spec.promptColors(params)),
+  }));
 }
 
-/** 抽卡与提示词：第 n 张候选按第 n 个子种子抽卡、按链路的提示词要一张图。链路的「抽卡」步骤与工具 `art_card` 共用。 */
-export function draftCandidates<P extends PaidCommon>(
+/** 写故事的请求（每张候选一份）：构图按预设尺寸。 */
+export function storyRequests<P extends PaidCommon>(
   spec: PaidChainSpec<P>,
-  params: P,
   size: ArtSize,
-  seed: number,
-): { cards: Card[]; asks: ImageAsk[] } {
-  const cards = candidateSeeds(seed, params.candidates).map((s) =>
-    drawCard(s, { subject_en: params.subject_en, framing: params.framing, colors: params.colors }),
-  );
-  return { cards, asks: cards.map((card) => spec.image(card, size, params, VOCAB.bans)) };
+  drafted: readonly Drafted[],
+): TextsGenerateRequest[] {
+  const story = CARDS.images[spec.image].story;
+  const vars = {
+    width: size.width,
+    height: size.height,
+    composition: size.composition === "SUBJECT" ? ("transparent" as const) : ("filled" as const),
+    brief: null,
+  };
+  return drafted.map((d) => storyRequest(CARDS, story, d.card, vars));
 }
 
-/** 一条付费链路的预览入口：按链路自己的参数格式解析（默认值、校验只有一份），再抽卡与出提示词。 */
+/** 按链路的模板拼一张候选的提示词。 */
+export function imageAsk<P extends PaidCommon>(
+  spec: PaidChainSpec<P>,
+  size: ArtSize,
+  story: Readonly<Record<string, string>>,
+  colors: number,
+): ImageAsk {
+  return {
+    prompt: imagePrompt(CARDS, spec.image, story, { colors, grid: gridSentence(size) }),
+    background: spec.background,
+  };
+}
+
+/** 一条付费链路的预览：每张候选的卡、写故事请求；给了故事时再给拼好的提示词（与链路提交的逐字相同）。 */
 export interface PaidDraft {
   readonly params: z.ZodType;
-  draft(input: Readonly<Record<string, unknown>>, seed: number): { cards: Card[]; asks: ImageAsk[] };
+  draft(
+    input: Readonly<Record<string, unknown>>,
+    seed: number,
+  ): { drafted: Drafted[]; requests: TextsGenerateRequest[]; asks: ImageAsk[] | null };
 }
 
 export function paidDraft<P extends PaidCommon>(params: z.ZodType, spec: PaidChainSpec<P>): PaidDraft {
@@ -142,19 +200,33 @@ export function paidDraft<P extends PaidCommon>(params: z.ZodType, spec: PaidCha
     params,
     draft(input, seed) {
       const parsed = params.parse({ ...input, seed }) as P;
-      return draftCandidates(spec, parsed, artSizeByKey(parsed.size), seed);
+      const size = artSizeByKey(parsed.size);
+      const drafted = draftCards(spec, parsed, seed);
+      const asks =
+        parsed.stories === undefined
+          ? null
+          : parsed.stories.map((story, i) => {
+              const checked = checkStory(CARDS, CARDS.images[spec.image].story, story);
+              if (!checked.ok) throw new Error(`story ${i + 1} is invalid: ${checked.reasons.join("; ")}`);
+              return imageAsk(spec, size, checked.fields, (drafted[i] as Drafted).colors);
+            });
+      return { drafted, requests: storyRequests(spec, size, drafted), asks };
     },
   };
 }
 
-/** 抽签用到的数据版本：角色池等四个文件（`VOCAB`）与像素画抽签池（`LOOK`）合起来的短哈希。 */
-export function dataVersion(): string {
-  return createHash("sha256").update(`${VOCAB.version}:${LOOK.version}`).digest("hex").slice(0, 12);
-}
+/** 写故事子 Job 的调用键：`story_1` … `story_<n>`。 */
+export const storyKeys = (n: number): string[] => Array.from({ length: n }, (_, i) => `story_${i + 1}`);
+
+/** 一张候选的故事：写成的字段、或没写成的原因（子 Job 失败 / 不合格）。 */
+type StoryOutcome =
+  | { readonly ok: true; readonly fields: Record<string, string>; readonly model: string | null }
+  | { readonly ok: false; readonly failed: boolean; readonly problem: string };
 
 interface Built {
   readonly index: number;
-  readonly card: Card;
+  readonly drafted: Drafted;
+  readonly title: string;
   readonly model: string;
   readonly outcome: RestoreOutcome;
 }
@@ -167,75 +239,126 @@ export async function runPaidChain<P extends PaidCommon>(
   const landing = spec.landing ?? ARTWORK_LANDING;
   const size = artSizeByKey(params.size);
   const seed = params.seed ?? ctx.seed();
-  const { cards, asks } = await ctx.step("draw", async () => draftCandidates(spec, params, size, seed));
-  const { bought, failures } =
-    params.evidence === undefined
-      ? await buyImages(ctx, params, size, asks)
-      : { bought: params.evidence.map((id, index) => ({ index, id, model: REPLAYED })), failures: [] };
+  const drawn = await ctx.step("draw", async () => {
+    try {
+      return { ok: true as const, drafted: draftCards(spec, params, seed), version: CARDS.version };
+    } catch (error) {
+      if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
+      throw error;
+    }
+  });
+  if (!drawn.ok) return ctx.fail("BEAD_BUS2_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
+  const { drafted, version } = drawn;
+  const replay = params.evidence !== undefined;
+  const stories = await writeStories(ctx, spec, params, size, drafted, replay);
+  const storyFailed = stories.some((s) => s !== null && !s.ok && s.failed);
+  // 有候选落件之前的失败：有写故事子 Job 失败时改报 WRITE_FAILED（重试只重跑失败的写故事）。
+  const fail = (code: string, detail: string): never =>
+    ctx.fail(storyFailed && code !== "IMAGE_PURCHASE_HALTED" ? "BEAD_BUS2_WRITE_FAILED" : code, detail);
+  const storyLost = stories.flatMap((s, i) => (s && !s.ok ? [`故事 ${i + 1}：${s.problem}`] : []));
+  const asks = await ctx.step("prompt", async () =>
+    stories.map((s, i) => (s?.ok ? imageAsk(spec, size, s.fields, (drafted[i] as Drafted).colors) : null)),
+  );
+  if (!replay && asks.every((a) => a === null))
+    return ctx.fail(storyFailed ? "BEAD_BUS2_WRITE_FAILED" : "BEAD_BUS2_WRITE_INVALID", storyLost.join("\n"));
+  const { bought, failures } = replay
+    ? { bought: (params.evidence ?? []).map((id, index) => ({ index, id, model: REPLAYED })), failures: [] }
+    : await buyImages(ctx, params, size, asks);
   if (bought.length === 0) {
-    const detail = failures.join("；");
-    if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string)))
-      ctx.fail("IMAGE_PURCHASE_HALTED", detail);
-    ctx.fail("BEAD_BUS2_NO_CANDIDATE", detail);
+    const detail = [...storyLost, ...failures].join("；");
+    if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string))) fail("IMAGE_PURCHASE_HALTED", detail);
+    fail("BEAD_BUS2_NO_CANDIDATE", detail);
   }
+  const titleOf = (index: number) => {
+    const s = stories[index];
+    return s?.ok ? (s.fields.title as string) : subjectOf(CARDS, (drafted[index] as Drafted).card);
+  };
   const built = await ctx.step("restore", async () => {
     const out: Built[] = [];
     for (const { index, id, model } of bought) {
-      const card = cards[index] as Card;
+      const d = drafted[index] as Drafted;
       const { content } = await ctx.readEvidence(id);
       let outcome: RestoreOutcome;
       try {
-        outcome = spec.restore(decodePng(content), size, params, card);
+        outcome = spec.restore(decodePng(content), size, params, d);
       } catch (error) {
         if (!(error instanceof PngError)) throw error;
         outcome = { ok: false, problem: `图片无法读取（${error.code}）：${error.message}` };
       }
-      out.push({ index, card, model, outcome });
+      out.push({ index, drafted: d, title: titleOf(index), model, outcome });
     }
     return out;
   });
   const usable = built.filter((b): b is Built & { outcome: { ok: true } } => b.outcome.ok);
   const unusable = built.filter((b) => !b.outcome.ok);
   const lost = [
+    ...storyLost,
     ...failures.map((f) => `生图失败：${f}`),
-    ...unusable.map((b) => `原图 ${b.index + 1}（${b.card.subject}）：${(b.outcome as { problem: string }).problem}`),
+    ...unusable.map((b) => `原图 ${b.index + 1}（${b.title}）：${(b.outcome as { problem: string }).problem}`),
   ];
-  if (usable.length === 0) return ctx.fail(landing.notAdmitted, lost.join("\n"));
-  // 名称就是主体（链路记在属性 `chain` 里，不占名字的字数）；不画主体的链路由还原给名称（如背景的场景）。
+  if (usable.length === 0) return fail(landing.notAdmitted, lost.join("\n"));
+  // 手写故事（给了 stories、没给原图也没给卡）记不了卡：卡没参与画面。
+  const recordCard = !(params.stories !== undefined && !replay && params.card === undefined);
   const candidates = usable.map((b) => ({
     ...b.outcome.candidate,
-    title: b.outcome.candidate.title ?? b.card.subject,
+    title: b.outcome.candidate.title ?? b.title,
+    attributes: {
+      ...b.outcome.candidate.attributes,
+      ...(recordCard ? { card: cardString(b.drafted.card) } : {}),
+    },
   }));
-  return landing.finish(
-    ctx,
-    spec.chain,
-    params,
-    seed,
-    candidates,
-    [
-      paidReport(
-        spec,
-        built,
-        asks.map((a) => a.prompt),
-        lost,
-      ),
-    ],
-    { vocab_version: dataVersion() },
-  );
+  return landing.finish(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, stories, asks, lost)], {
+    vocab_version: version,
+  });
+}
+
+/**
+ * 每张候选的故事：给了 `stories` 就校验它（不调模型）；重放且没给故事时不写（null）；否则每张一个可选的写故事子 Job。
+ */
+async function writeStories<P extends PaidCommon>(
+  ctx: OrchestrationContext<P>,
+  spec: PaidChainSpec<P>,
+  params: P,
+  size: ArtSize,
+  drafted: readonly Drafted[],
+  replay: boolean,
+): Promise<(StoryOutcome | null)[]> {
+  const key = CARDS.images[spec.image].story;
+  const check = (output: unknown, model: string | null): StoryOutcome => {
+    const checked = checkStory(CARDS, key, output);
+    return checked.ok
+      ? { ok: true, fields: checked.fields, model }
+      : { ok: false, failed: false, problem: `不合格：${checked.reasons.join("；")}` };
+  };
+  if (params.stories !== undefined) return params.stories.map((s) => check(s, null));
+  if (replay) return drafted.map(() => null);
+  const requests = storyRequests(spec, size, drafted);
+  const keys = storyKeys(drafted.length);
+  for (const [i, k] of keys.entries())
+    await ctx.submitChild(k, TEXTS_GENERATE, { ...(requests[i] as TextsGenerateRequest) }, { required: false });
+  const { children } = await ctx.awaitChildren(keys);
+  return keys.map((k) => {
+    const child = children[k];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${k}`);
+    if (child.state !== "SUCCEEDED") return { ok: false, failed: true, problem: `写故事失败（${child.code}）` };
+    const result = TextsResult.parse(child.result);
+    return check(result.output, result.model);
+  });
 }
 
 /** 重放时原图的「生图模型」列：原图是别的 Job 买的。 */
 const REPLAYED = "已买原图（重放）";
 
-/** 每张候选一个可选的 `images.generate` 子 Job（调用键 `candidate_<n>`）；买到的与失败的分开。 */
+/** 有提示词的候选各一个可选的 `images.generate` 子 Job（调用键 `candidate_<n>`）；买到的与失败的分开。 */
 async function buyImages<P extends PaidCommon>(
   ctx: OrchestrationContext<P>,
   params: P,
   size: ArtSize,
-  asks: readonly ImageAsk[],
+  asks: readonly (ImageAsk | null)[],
 ): Promise<{ bought: { index: number; id: string; model: string }[]; failures: string[] }> {
-  const keys = candidateKeys(params.candidates);
-  for (const [index, key] of keys.entries()) {
+  const all = candidateKeys(params.candidates);
+  const wanted = all.flatMap((key, index) => (asks[index] === null ? [] : [{ key, index }]));
+  for (const { key, index } of wanted) {
     const ask = asks[index] as ImageAsk;
     await ctx.submitChild(
       key,
@@ -244,10 +367,10 @@ async function buyImages<P extends PaidCommon>(
       { required: false },
     );
   }
-  const { children } = await ctx.awaitChildren(keys);
+  const { children } = await ctx.awaitChildren(wanted.map((w) => w.key));
   const bought: { index: number; id: string; model: string }[] = [];
   const failures: string[] = [];
-  for (const [index, key] of keys.entries()) {
+  for (const { key, index } of wanted) {
     const child = children[key];
     if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
     if (child.state === "SUCCEEDED") {
@@ -258,16 +381,20 @@ async function buyImages<P extends PaidCommon>(
   return { bought, failures };
 }
 
-/** 链路自己的报告块：每张原图的主体、模型、还原读数与提示词；买不到或还原不了的写明原因。 */
+/** 链路自己的报告块：每张候选的卡与故事、模型、还原读数与提示词；没写成、买不到或还原不了的写明原因。 */
 function paidReport<P extends PaidCommon>(
   spec: PaidChainSpec<P>,
   built: readonly Built[],
-  prompts: readonly string[],
+  stories: readonly (StoryOutcome | null)[],
+  asks: readonly (ImageAsk | null)[],
   lost: readonly string[],
 ): ReportBlock {
+  const storyLines = stories.flatMap((s, i) =>
+    s?.ok ? [`候选 ${i + 1}${s.model === null ? "（给定）" : `（${s.model}）`}：${JSON.stringify(s.fields)}`] : [],
+  );
   return {
     kind: "SECTION",
-    title: "生图与还原",
+    title: "抽卡、写故事、生图与还原",
     summary: `原图 ${built.length} 张可读，${built.filter((b) => b.outcome.ok).length} 张还原成候选`,
     collapsed: true,
     blocks: [
@@ -276,27 +403,30 @@ function paidReport<P extends PaidCommon>(
         title: "还原",
         columns: [
           { key: "n", label: "原图" },
-          { key: "subject", label: "主体" },
-          { key: "framing", label: "取景" },
-          { key: "interaction", label: "互动" },
+          { key: "title", label: "名称" },
+          { key: "card", label: "卡" },
           { key: "model", label: "生图模型" },
-          { key: "colors", label: "颜色数上限" },
+          { key: "colors", label: "颜色数" },
           ...spec.noteColumns,
         ],
         rows: built
           .filter((b) => b.outcome.ok)
           .map((b) => ({
             n: b.index + 1,
-            subject: b.card.subject,
-            framing: FRAMING_TITLES[b.card.framing],
-            interaction: b.card.interaction ?? "—",
+            title: b.title,
+            card: cardString(b.drafted.card),
             model: b.model,
-            colors: b.card.colors,
+            colors: b.drafted.colors,
             ...(b.outcome as { notes: Record<string, string | number> }).notes,
           })),
       },
       ...(lost.length === 0 ? [] : [{ kind: "LIST" as const, title: "未成候选", entries: [...lost] }]),
-      { kind: "LIST", title: "提示词", entries: prompts.map((p, i) => `原图 ${i + 1}：${p}`) },
+      ...(storyLines.length === 0 ? [] : [{ kind: "LIST" as const, title: "故事", entries: storyLines }]),
+      {
+        kind: "LIST",
+        title: "提示词",
+        entries: asks.flatMap((a, i) => (a === null ? [] : [`候选 ${i + 1}：${a.prompt}`])),
+      },
     ],
   };
 }

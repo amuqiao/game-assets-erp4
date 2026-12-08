@@ -1,0 +1,18 @@
+# title: 表情 · 其他
+# source: GAERP
+# license: 自有
+# note: 其他表情（竞品约 33%，含反差）
+calm
+blissful
+sleepy
+fierce
+grinning
+surprised
+crying
+shy
+proud
+cool
+mischievous
+yawning
+determined
+evil grin

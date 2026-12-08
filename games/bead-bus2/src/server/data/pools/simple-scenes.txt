@@ -1,0 +1,20 @@
+# title: 场景 · 简单场景
+# source: GAERP
+# license: 自有
+# note: 原 pixel-look.json 的背景场景：每个场景 2–3 件能画大的物件
+a candy shop with giant lollipops and a big cake
+a toy room with big building blocks and a ball
+a garden with a giant flower and a watering can
+a beach with a big umbrella and a sandcastle
+a kitchen with a big cooking pot and giant fruit
+a funfair with a striped tent and big balloons
+a bakery with big bread loaves and a cupcake
+a music stage with a big speaker and a drum
+a cozy room with a tall bookshelf and a lamp
+a forest with giant mushrooms and a tree stump
+a playground with a slide and a swing
+a snowy street with a snowman and a lamp post
+a picnic with a big basket and a sandwich
+outer space with a big planet and a rocket
+a market stall with crates of giant vegetables
+a bathroom with a bathtub full of bubbles and a rubber duck
