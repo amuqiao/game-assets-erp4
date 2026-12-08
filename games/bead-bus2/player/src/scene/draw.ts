@@ -40,10 +40,15 @@ export class Labels {
   private readonly texts: Phaser.GameObjects.Text[];
   private used = 0;
 
-  constructor(scene: Phaser.Scene, capacity: number, depth: number) {
+  constructor(scene: Phaser.Scene, capacity: number, depth: number, fontStyle?: string) {
     this.texts = Array.from({ length: capacity }, () =>
       scene.add
-        .text(0, 0, "", { fontFamily: "-apple-system,'PingFang SC',sans-serif", color: "#ffffff", align: "center" })
+        .text(0, 0, "", {
+          fontFamily: "-apple-system,'PingFang SC',sans-serif",
+          color: "#ffffff",
+          align: "center",
+          ...(fontStyle === undefined ? {} : { fontStyle }),
+        })
         .setOrigin(0.5)
         .setDepth(depth)
         .setVisible(false),

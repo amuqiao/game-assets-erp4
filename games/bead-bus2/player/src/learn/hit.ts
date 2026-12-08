@@ -2,7 +2,7 @@
 // 能不能发由规则判定（`Game.tapRefusal`），点了不能发的车给拒绝反馈，所以这里不另做判定。
 import type { Game, GameInput } from "../../../src/shared/index.ts";
 import { queueCars } from "../targets.ts";
-import { cancelBar, contains, POPUP_PRIMARY, POPUP_SECONDARY, POPUP_SINGLE, restartButton } from "./geometry.ts";
+import { cancelBar, contains, LEARN_POPUPS, type PopupRects, restartButton } from "./geometry.ts";
 
 export type LearnAction = GameInput | { readonly k: "toggleFast" };
 
@@ -12,18 +12,24 @@ export interface HitContext {
   readonly winReady: boolean;
 }
 
-export function learnInputAt(game: Game, ctx: HitContext, x: number, y: number): LearnAction | null {
+export function learnInputAt(
+  game: Game,
+  ctx: HitContext,
+  x: number,
+  y: number,
+  popups: PopupRects = LEARN_POPUPS,
+): LearnAction | null {
   const layout = game.layout;
   if (contains(restartButton(layout), x, y)) return { k: "restart" };
   switch (game.state) {
     case "revive":
-      if (contains(POPUP_PRIMARY, x, y)) return { k: "revive" };
-      if (contains(POPUP_SECONDARY, x, y)) return { k: "giveUp" };
+      if (contains(popups.primary, x, y)) return { k: "revive" };
+      if (contains(popups.secondary, x, y)) return { k: "giveUp" };
       return null;
     case "won":
-      return ctx.winReady && contains(POPUP_SINGLE, x, y) ? { k: "restart" } : null;
+      return ctx.winReady && contains(popups.win, x, y) ? { k: "restart" } : null;
     case "failed":
-      return contains(POPUP_SINGLE, x, y) ? { k: "restart" } : null;
+      return contains(popups.single, x, y) ? { k: "restart" } : null;
     case "pick":
       if (contains(cancelBar(layout), x, y)) return { k: "cancelPick" };
       return carAt(game, ctx, x, y);

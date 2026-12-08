@@ -17,6 +17,20 @@ import {
 import { FEEDBACK_TICKS, Labels } from "../scene/draw.ts";
 import { queueCars } from "../targets.ts";
 import { feedbackText, TOOL_TITLES } from "../texts.ts";
+import type { PaintState } from "../view/cue-scene.ts";
+import {
+  bump,
+  crackLevel,
+  doorOpen,
+  IDENTITY,
+  pairAmount,
+  popScale,
+  rejectTf,
+  revealT,
+  shake,
+  type Tf,
+} from "../view/fx-reads.ts";
+import { TrailTracker } from "../view/trail.ts";
 import { dashedRect, hexNumber, inkOn, lerpColor, tickMark } from "./draw-util.ts";
 import type { Fx } from "./fx.ts";
 import {
@@ -59,19 +73,7 @@ const LAYERS: Record<Layer, { depth: number; labels: number }> = {
 const FLY_DEPTH = 3;
 const DIM_DEPTH = 4;
 
-/** 车身的变换：缩放、旋转、位移（参考像素）。 */
-interface Tf {
-  s: number;
-  rot: number;
-  dx: number;
-  dy: number;
-}
-const IDENTITY: Tf = { s: 1, rot: 0, dx: 0, dy: 0 };
-
-/** 画面状态：×2 是否开着。 */
-export interface PaintState {
-  readonly fast: boolean;
-}
+export type { PaintState } from "../view/cue-scene.ts";
 
 export class LearnPainter {
   private readonly graphics: Record<Layer, Phaser.GameObjects.Graphics>;
@@ -84,8 +86,7 @@ export class LearnPainter {
   private readonly theme: Theme;
   private readonly fx: Fx;
   private readonly freezeTotal = new Map<string, number>();
-  private trail: { x: number; y: number; born: number; color: number }[] = [];
-  private readonly sampled = new Map<string, number>();
+  private readonly trail = new TrailTracker();
   private attempt = 0;
   /** 任选模式的整体上移量（参考像素）：画作、车位、车队一起上移；顶栏、道具栏、横幅、弹窗不动。 */
   private shiftY = 0;
@@ -117,8 +118,7 @@ export class LearnPainter {
     if (view.attempt !== this.attempt) {
       this.attempt = view.attempt;
       this.freezeTotal.clear();
-      this.trail = [];
-      this.sampled.clear();
+      this.trail.reset();
     }
     for (const layer of Object.keys(this.graphics) as Layer[]) {
       this.graphics[layer].clear();
@@ -229,8 +229,8 @@ export class LearnPainter {
       if (!open) {
         // 第六车位：锁定时灰虚线 +「解锁」；点它 = 工具 sixth。开放演出里虚线渐亮。
         const p = this.fx.e("sixth.open", "dock");
-        const shake = this.shake("tool.deny", "sixth");
-        const box = { ...r, x: r.x + shake };
+        const dx = shake(this.fx, "sixth");
+        const box = { ...r, x: r.x + dx };
         dashedRect(g, box, k, this.c.dockDash, 0.3 + 0.7 * (p ?? 0));
         if (p === null || p < 0.5)
           this.text("board", box.x + box.w / 2, box.y + box.h / 2, UNLOCK_LABEL, 14, "#8A8F9C");
@@ -262,34 +262,7 @@ export class LearnPainter {
     });
   }
 
-  /** 横向抖动量（参考像素）：用于道具按钮 / 第六车位的 `tool.deny`。 */
-  private shake(slot: "tool.deny", target: string): number {
-    const t = this.fx.t(slot, target);
-    return t === null || t >= 1 ? 0 : Math.sin(4 * Math.PI * t) * 4 * (1 - t);
-  }
-
   // ---- 车 ------------------------------------------------------------------------------------------------------
-
-  /** 车身的拒绝抖动（`car.reject`）：放大缩小两次 + 横向抖。 */
-  private rejectTf(id: string): Tf {
-    const t = this.fx.t("car.reject", id);
-    if (t === null || t >= 1) return IDENTITY;
-    const pulses = this.theme.slots["car.reject"].params.pulses as number;
-    const osc = Math.sin(2 * Math.PI * pulses * t);
-    return { s: 1 + 0.07 * Math.abs(osc) * (1 - t), rot: 0, dx: osc * 3.5 * (1 - t), dy: 0 };
-  }
-
-  /** 数字牌弹一下的缩放（`badge.bump`）。 */
-  private bump(target: string): number {
-    const e = this.fx.e("badge.bump", target);
-    return e === null || e >= 1 ? 1 : 1.5 - 0.5 * e;
-  }
-
-  /** 揭晓的进度（`reveal`）：null 是没有揭晓演出。 */
-  private revealT(id: string): number | null {
-    const e = this.fx.e("reveal", id);
-    return e === null ? null : Math.min(1, e);
-  }
 
   /** 车位上的、驶入中的与驶离中的车。 */
   private dockCars(game: Game): void {
@@ -317,11 +290,11 @@ export class LearnPainter {
       const hump = lift === null || lift >= 1 ? 0 : Math.sin(Math.PI * lift);
       const lean = Math.sign(dock.x + dock.w / 2 - (box.x + box.w / 2));
       const tf: Tf = { s: 1 + 0.12 * hump, rot: lean * 0.16 * hump, dx: 0, dy: -3 * hump };
-      const reveal = this.revealT(id);
+      const reveal = revealT(this.fx, id);
       const fill = reveal === null ? base : lerpColor(this.c.mysteryBody, base, reveal);
-      const open = this.doorOpen(id);
+      const open = doorOpen(this.fx, id);
       const left = car.seats - (p.boarded.get(id) ?? 0);
-      const popT = full === undefined ? null : this.popScale(id);
+      const popT = full === undefined ? null : popScale(this.fx, this.theme, id);
       this.withTf(g, box, tf, (local) => {
         this.rect(g, local, fill, 1, 8);
         if (open > 0) {
@@ -345,40 +318,13 @@ export class LearnPainter {
     }
   }
 
-  /** 门开的程度 0..1：到站开门，满载前 `leadTicks` 起关门（`car.doors`）。 */
-  private doorOpen(id: string): number {
-    const rec = this.fx.get("car.doors", id);
-    const e = this.fx.e("car.doors", id);
-    if (rec === undefined) return 0;
-    if (e === null) return rec.state === "close" ? 1 : 0;
-    return rec.state === "open" ? e : 1 - e;
-  }
-
-  /** 满载对勾的弹出缩放（back-out）；没到弹出时刻为 null。 */
-  private popScale(id: string): number | null {
-    const rec = this.fx.get("car.full", id);
-    if (rec === undefined || this.fx.now < rec.start) return null;
-    const pop = this.theme.slots["car.full"].params.popTicks as number;
-    const t = Math.min(1, (this.fx.now - rec.start) / pop);
-    return 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
-  }
-
-  /** 行驶与离场的尾迹（`car.trail`）：每隔几个 tick 在车的当前位置留一个点，之后淡出。 */
+  /** 行驶与离场的尾迹（`car.trail`）：采样见 `TrailTracker`，这里画成淡出的圆点。 */
   private trails(game: Game): void {
     const now = this.fx.now;
     const slot = this.theme.slots["car.trail"];
-    const interval = slot.params.intervalTicks as number;
-    for (const id of game.session.carIds()) {
-      const rec = this.fx.get("car.trail", id);
-      if (rec === undefined || (rec.state !== "drive" && rec.state !== "depart")) continue;
-      const at = game.presenter.carPoint(id);
-      if (at === null || (now - rec.start) % interval !== 0 || this.sampled.get(id) === now) continue;
-      this.sampled.set(id, now);
-      this.trail.push({ x: at.x / 10, y: at.y / 10, born: now, color: this.color(game.session.car(id).color) });
-    }
-    this.trail = this.trail.filter((dot) => now - dot.born < slot.durTicks);
+    this.trail.update(game, this.fx, this.theme, (key) => this.color(key));
     const g = this.graphics.board;
-    for (const dot of this.trail) {
+    for (const dot of this.trail.dots) {
       const age = (now - dot.born) / slot.durTicks;
       g.fillStyle(dot.color, 0.55 * (1 - age)).fillCircle(dot.x * this.k, dot.y * this.k, 5 * (1 - age * 0.5) * this.k);
     }
@@ -442,7 +388,7 @@ export class LearnPainter {
   /** 列中一辆车：剪影；灰车 +「?」；拱形遮罩 + 数字；冰壳 + 角标 + 裂纹；普通车。 */
   private queueCar(game: Game, id: string, box: Rect, view: CarView): void {
     const g = this.graphics.queue;
-    const tf = this.rejectTf(id);
+    const tf = rejectTf(this.fx, this.theme, id);
     const front = this.fx.get("freeze.shatter", id);
     const shatterT = this.fx.t("freeze.shatter", id);
     if (front?.state === "front" && shatterT !== null && shatterT < 1) tf.s *= 1 + 0.12 * Math.sin(Math.PI * shatterT);
@@ -459,12 +405,12 @@ export class LearnPainter {
       case "tunnel": {
         const col = game.session.car(id).col;
         this.withTf(g, box, tf, (l) => this.arch(g, l, 1));
-        this.text("queue", cx, cy + 6, String(view.number), 18 * this.bump(`tunnel:${col}`) * tf.s);
+        this.text("queue", cx, cy + 6, String(view.number), 18 * bump(this.fx, `tunnel:${col}`) * tf.s);
         return;
       }
       case "car": {
         const base = this.color(view.color);
-        const reveal = this.revealT(id);
+        const reveal = revealT(this.fx, id);
         const fill = reveal === null ? base : lerpColor(this.c.mask, base, reveal);
         const total = Math.max(this.freezeTotal.get(id) ?? 0, view.freeze);
         this.freezeTotal.set(id, total);
@@ -483,7 +429,7 @@ export class LearnPainter {
             box.x + 10 + tf.dx,
             box.y + 10 + tf.dy,
             String(view.freeze),
-            12 * this.bump(`freeze:${id}`),
+            12 * bump(this.fx, `freeze:${id}`),
             "#10304A",
           );
       }
@@ -514,8 +460,7 @@ export class LearnPainter {
     this.rect(g, l, this.c.iceShell, 0.55, 8);
     this.outline(g, l, this.c.iceShell, 2.5, 8);
     g.fillStyle(this.c.iceShell, 1).fillCircle((l.x + 10) * k, (l.y + 10) * k, 11 * k);
-    const levels = this.theme.slots["freeze.crack"].params.levels as number;
-    const n = total === 0 ? 0 : Math.min(levels, Math.ceil((levels * (total - left)) / total));
+    const n = crackLevel(this.theme, total, left);
     const cracks: [number, number][][] = [
       [
         [-0.1, -0.5],
@@ -568,20 +513,17 @@ export class LearnPainter {
       if (view.kind !== "car" || view.pair === null) continue;
       const mate = view.pair.partner === null ? undefined : boxes.get(view.pair.partner);
       const key = pairKey(view.pair.partner === null ? [id] : [id, view.pair.partner]);
-      const rec = this.fx.get("pair.link", key);
-      const e = this.fx.e("pair.link", key);
-      const amount =
-        rec === undefined ? 0 : e === null ? (rec.state === "lit" ? 0 : 1) : rec.state === "lit" ? e : 1 - e;
-      const color = lerpColor(this.c.chain, this.c.chainLit, Math.min(1, Math.max(0, amount)));
+      const amount = pairAmount(this.fx, key);
+      const color = lerpColor(this.c.chain, this.c.chainLit, amount);
       const cy = box.y + box.h / 2;
       g.lineStyle(7 * k, color, 1);
       if (mate !== undefined) {
         if (view.pair.side !== "right") continue;
-        const dx = this.rejectTf(id).dx;
+        const dx = rejectTf(this.fx, this.theme, id).dx;
         g.lineBetween(
           (box.x + box.w + dx) * k,
           cy * k,
-          (mate.x + this.rejectTf(view.pair.partner as string).dx) * k,
+          (mate.x + rejectTf(this.fx, this.theme, view.pair.partner as string).dx) * k,
           (mate.y + mate.h / 2) * k,
         );
       } else {
@@ -629,9 +571,9 @@ export class LearnPainter {
         { id: "fast", title: FAST_LABEL, sub: state.fast ? "已加速" : "加速", enabled: true },
       ];
       slots.forEach((b, i) => {
-        const shake = b.id === "fast" ? 0 : this.shake("tool.deny", b.id);
+        const dx = b.id === "fast" ? 0 : shake(this.fx, b.id);
         const r = toolButton(layout, i);
-        const box = { ...r, x: r.x + shake };
+        const box = { ...r, x: r.x + dx };
         const usable = playable && b.enabled;
         const lit = b.id === "fast" && state.fast;
         this.rect(g, box, lit ? this.c.chainLit : this.c.panel, usable ? 1 : 0.5, 12);

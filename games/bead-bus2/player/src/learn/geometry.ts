@@ -31,4 +31,19 @@ export const POPUP_PRIMARY: Rect = { x: 65, y: 434, w: 125, h: 48 };
 export const POPUP_SECONDARY: Rect = { x: 200, y: 434, w: 125, h: 48 };
 export const POPUP_SINGLE: Rect = { x: 132, y: 434, w: 126, h: 48 };
 
+/** 弹窗里按钮的命中区：复活的主 / 次按钮、失败的单按钮、通关演出之后的单按钮。 */
+export interface PopupRects {
+  readonly primary: Rect;
+  readonly secondary: Rect;
+  readonly single: Rect;
+  readonly win: Rect;
+}
+
+export const LEARN_POPUPS: PopupRects = {
+  primary: POPUP_PRIMARY,
+  secondary: POPUP_SECONDARY,
+  single: POPUP_SINGLE,
+  win: POPUP_SINGLE,
+};
+
 export { contains };

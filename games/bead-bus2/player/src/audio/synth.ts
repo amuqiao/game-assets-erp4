@@ -205,6 +205,41 @@ const RECIPES: Record<string, Recipe> = {
   },
 };
 
+/**
+ * 音色套（B2-0018 §5：二创可以加少量变体）。`workshop` 只换三个槽的配方，其余沿用：
+ * 木质的「嗒」（点车）、熨斗的「嘶」（离场，对应车被推去熨烫台）、柔和的满载铃音。
+ */
+const WORKSHOP_RECIPES: Record<string, Recipe> = {
+  "sfx.tap": (rig) => {
+    noise(rig, { filter: "bandpass", f0: 1700, q: 5, dur: 0.04, gain: 0.9 });
+    tone(rig, { f0: 620, f1: 340, dur: 0.05, gain: 0.5 });
+    return 60;
+  },
+  "sfx.depart": (rig) => {
+    noise(rig, { filter: "highpass", f0: 3200, f1: 7000, q: 0.7, dur: 0.25, gain: 0.45 });
+    noise(rig, { filter: "lowpass", f0: 500, f1: 200, dur: 0.2, gain: 0.35 });
+    return 250;
+  },
+  "sfx.full": (rig) => {
+    notes(rig, CHORD, (_, i) => ({ type: "sine", at: i * 0.014, dur: 0.55, gain: 0.5, attack: 0.006 }));
+    notes(rig, CHORD, (f, i) => ({ type: "sine", f0: f * 2, at: i * 0.014, dur: 0.18, gain: 0.12 }));
+    return 560;
+  },
+};
+
+export type Timbre = "plain" | "workshop";
+
+const KITS: Record<Timbre, Record<string, Recipe>> = {
+  plain: RECIPES,
+  workshop: { ...RECIPES, ...WORKSHOP_RECIPES },
+};
+
+function recipeOf(timbre: Timbre, id: string): Recipe {
+  const recipe = KITS[timbre][id];
+  if (recipe === undefined) throw new Error(`synth: no recipe for ${id}`);
+  return recipe;
+}
+
 /** 噪声缓冲（0.5 s 白噪声，所有声音共用）。 */
 export function noiseBuffer(ctx: AudioContext, rng: () => number): AudioBuffer {
   const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
@@ -214,10 +249,8 @@ export function noiseBuffer(ctx: AudioContext, rng: () => number): AudioBuffer {
 }
 
 /** 这一声的时长（ms，持续音为 null），不发声。 */
-export function durationMs(call: SfxCall): number | null {
-  const recipe = RECIPES[call.id];
-  if (recipe === undefined) throw new Error(`synth: no recipe for ${call.id}`);
-  return recipe({ dry: true, rng: () => 0 } as unknown as Rig, call.variant);
+export function durationMs(call: SfxCall, timbre: Timbre = "plain"): number | null {
+  return recipeOf(timbre, call.id)({ dry: true, rng: () => 0 } as unknown as Rig, call.variant);
 }
 
 /** 按槽合成一声，连到 `out`；`gain` 是线性增益。 */
@@ -228,9 +261,9 @@ export function synthesize(
   gain: number,
   noiseBuf: AudioBuffer,
   rng: () => number,
+  timbre: Timbre = "plain",
 ): SynthVoice {
-  const recipe = RECIPES[call.id];
-  if (recipe === undefined) throw new Error(`synth: no recipe for ${call.id}`);
+  const recipe = recipeOf(timbre, call.id);
   const bus = ctx.createGain();
   bus.gain.value = gain;
   bus.connect(out);

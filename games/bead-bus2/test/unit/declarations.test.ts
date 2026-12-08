@@ -66,6 +66,7 @@ describe("game", () => {
     expect(beadBus2Game.players?.map((p) => [p.id, p.entry, p.uses, p.products])).toEqual([
       ["level_play", "level.html", ["PLAY"], ["level"]],
       ["level_learn", "level-learn.html", ["PLAY"], ["level"]],
+      ["level_workshop", "level-workshop.html", ["PLAY"], ["level"]],
       ["level_preview", "level-preview.html", ["PREVIEW"], ["level"]],
       ["artwork_view", "artwork.html", ["PREVIEW"], ["artwork"]],
     ]);

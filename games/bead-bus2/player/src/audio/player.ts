@@ -6,7 +6,7 @@
 // 用不上它；而且试玩器 1 与预览的 `audio: { noAudio: true }` 不用改，试玩器 1 的行为不受影响。
 import { type Cue, Mulberry32, type SfxId, type SfxParams } from "../../../src/shared/index.ts";
 import { type SfxCall, SfxRouter } from "../learn/sfx-slots.ts";
-import { durationMs, noiseBuffer, type SynthVoice, synthesize } from "./synth.ts";
+import { durationMs, noiseBuffer, type SynthVoice, synthesize, type Timbre } from "./synth.ts";
 import { type Voice, VoiceManager } from "./voices.ts";
 
 /** 可替换的外部能力（测试注入假的）。 */
@@ -98,24 +98,28 @@ export class SfxPlayer {
 }
 
 /** 浏览器里的真实能力：`AudioContext`、`performance.now()`、合成器（噪声缓冲与随机器每个上下文一份）。 */
-export function browserPorts(win: Window & typeof globalThis): AudioPorts {
+export function browserPorts(win: Window & typeof globalThis, timbre: Timbre = "plain"): AudioPorts {
   const rng = new Mulberry32(0x5eed);
   const random = (): number => rng.next() / 4294967296;
   let buffer: { ctx: AudioContext; data: AudioBuffer } | null = null;
   return {
     createContext: () => new win.AudioContext(),
     nowMs: () => win.performance.now(),
-    durationMs,
+    durationMs: (call) => durationMs(call, timbre),
     synth(ctx, out, call, gain) {
       if (buffer === null || buffer.ctx !== ctx) buffer = { ctx, data: noiseBuffer(ctx, random) };
-      return synthesize(ctx, out, call, gain, buffer.data, random);
+      return synthesize(ctx, out, call, gain, buffer.data, random, timbre);
     },
   };
 }
 
 /** 接好浏览器事件：第一次手势解锁，页面隐藏 / 回到前台。 */
-export function attachSfx(win: Window & typeof globalThis, params: Readonly<Record<SfxId, SfxParams>>): SfxPlayer {
-  const player = new SfxPlayer(params, browserPorts(win));
+export function attachSfx(
+  win: Window & typeof globalThis,
+  params: Readonly<Record<SfxId, SfxParams>>,
+  timbre: Timbre = "plain",
+): SfxPlayer {
+  const player = new SfxPlayer(params, browserPorts(win, timbre));
   win.addEventListener("pointerdown", () => player.unlock(), { capture: true });
   win.document.addEventListener("visibilitychange", () => player.setHidden(win.document.visibilityState === "hidden"));
   return player;

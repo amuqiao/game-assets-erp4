@@ -63,9 +63,10 @@ export class Fx {
   }
 
   play(call: SlotCall): void {
+    // 开局 / 重来：先清掉全部记录；只有「start」留一条记录（二创的入场演出读它，学习版时长 0 不读）。
     if (call.slot === "level.transition") {
       this.recs.clear();
-      return;
+      if (call.state === "clear") return;
     }
     const params = this.theme.slots[call.slot];
     const state = call.state ?? "";

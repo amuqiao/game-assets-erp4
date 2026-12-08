@@ -372,6 +372,8 @@ interface Theme {                 // 视图读；presenter 与会话不读
 
 - 声明顺序即默认顺序（ADR-0029 §1）：`levelPlayer` → `levelLearnPlayer` → `levelWorkshopPlayer`。
 - 三个试玩器共用 Phaser 分块和 `src/shared`。`player-size.test.ts` 的 `BUDGET` 键集合等于 players 的 entry 集合；新增两项的上限 = 首次实测值 + 5%。
+- 二创与学习版共用场景底座、cue → 槽表、命中与音效路由；只换主题（`WORKSHOP_THEME`）、画家、弹窗几何（通关后的「再做一幅」放在画框下方）和音色（木质「嗒」、熨斗「嘶」）。静态背景（木桌面、拼豆板钉阵、工作台边缘）烤成纹理。
+- 二创的通关演出：游戏里板上的珠子都已被车拉走，所以 `level.win` 的第一段（`durTicks`）先让画作的珠子按原样落回板上（前 30%），再由熨斗扫过 3 条横带、珠子融合成平整色块；第二段（`titleTicks`）木框落下，过半出标题，落定才出现「再做一幅」（命中区同步，`winReady`）。
 - 学习版和二创都是新页面，先做样板切片并自查截图（截图附在交付说明里，供用户确认），再铺开（CLAUDE §7）。
 
 ### 9. 移植约定与测试

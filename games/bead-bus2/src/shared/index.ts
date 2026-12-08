@@ -19,6 +19,7 @@ export * from "./play/presenter.ts";
 export * from "./play/session.ts";
 export * from "./play/stage.ts";
 export * from "./play/themes/learn.ts";
+export * from "./play/themes/workshop.ts";
 export * from "./play/timing.ts";
 export * from "./play/tokens.ts";
 export * from "./random.ts";
