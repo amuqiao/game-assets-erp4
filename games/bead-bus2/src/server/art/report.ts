@@ -663,6 +663,7 @@ const PICTURE_TITLES: Readonly<Record<PictureKey, string>> = {
   eff_colors: "有效色数",
   mirror: "左右镜像率",
   edge_de: "边界平均色差",
+  hard_edges: "硬边占比",
 };
 const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   narrow: "画面层模拟里可选颜色不超过 2 种的步数占比",
@@ -687,6 +688,7 @@ const PICTURE_MEANINGS: Readonly<Record<PictureKey, string>> = {
   eff_colors: "exp(各色珠数的香农熵)；颜色多且用量均衡时大，几色独大时小",
   mirror: "左半边的珠子里与左右镜像位置同色的比例；越高越对称",
   edge_de: "四邻异色珠对的 CIEDE2000 平均值；越高相邻颜色对比越强",
+  hard_edges: "四邻里有珠子与自己明度差 ≥ 25（L*）的珠子占比；越高明暗硬边铺得越满，主体越难跳出来",
 };
 /** 每行颜色数、有效色数与分段可选色是颜色数，其余是比例。 */
 const isCount = (key: PictureKey) => key === "row_colors" || key === "eff_colors" || isChoiceKey(key);

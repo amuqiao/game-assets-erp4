@@ -35,6 +35,7 @@ export const PICTURE_KEYS = [
   "eff_colors",
   "mirror",
   "edge_de",
+  "hard_edges",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
 /** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
@@ -77,6 +78,7 @@ export const PICTURE_RANGE: Readonly<Record<PictureKey, PictureInterval>> = {
   eff_colors: [0, PALETTE_SIZE],
   mirror: [0, 1],
   edge_de: [0, EDGE_DE_MAX],
+  hard_edges: [0, 1],
 };
 
 export interface PictureProfile {
@@ -123,7 +125,7 @@ const RIVAL_38X42: PictureIntervals = {
   area_w1: [0, 1.5],
   flat_noise: [0, 0.32],
 };
-/** 没有竞品样本的尺寸与入门画：参考分布距离、平坦区孤点占比与画风三项不限。 */
+/** 没有竞品样本的尺寸与入门画：参考分布距离、平坦区孤点占比与画风四项不限。 */
 const NO_REFERENCE: PictureIntervals = {
   pattern_kl: [0, PATTERN_KL_MAX],
   area_w1: [0, AREA_BINS],
@@ -132,12 +134,14 @@ const NO_REFERENCE: PictureIntervals = {
   eff_colors: [0, PALETTE_SIZE],
   mirror: [0, 1],
   edge_de: [0, EDGE_DE_MAX],
+  hard_edges: [0, 1],
 };
 /**
  * 38×52 按竞品 38×52 画作 112 张标定（B2-0006 §9.1，版本 6）：关卡 5–60、300–330 共 81 张定区间，150–180 共 31 张
  * 留作验证。每项区间只让标定集里一两张极端图出界；整体命中标定集 69 / 81、留出集 30 / 31。程序链路与插画各 8–11 张作
  * 对照，各自只有 0–2 张命中：对称模板被左右镜像率拦下，色块大而均的被有效色数与每行颜色数拦下，撒点的被孤立像素率与
  * 参考分布距离拦下。竞品只作参考，区间是可调的目标。
+ * 版本 7 加硬边占比上限：标定集 76 / 81、留出集 30 / 31 在内；比竞品略严，因为目标是比竞品清楚（硬边铺满的背景抢主体）。
  */
 const RIVAL_38X52: PictureIntervals = {
   choice_1: [2.4, PALETTE_SIZE],
@@ -156,6 +160,7 @@ const RIVAL_38X52: PictureIntervals = {
   eff_colors: [7, PALETTE_SIZE],
   mirror: [0, 0.55],
   edge_de: [37, 62],
+  hard_edges: [0, 0.68],
 };
 const P3_RICH_BY_SIZE: Readonly<Record<SizeKey, PictureIntervals>> = {
   s17x18: { ...NOISE_BY_SIZE.s17x18, ...choiceFloors(0.67) },
@@ -177,10 +182,11 @@ const NO_CHOICE_FLOOR: PictureIntervals = Object.fromEntries(CHOICE_KEYS.map((k)
  * 竞品命中 18 / 21 重标（分段可选色下沿、大区域占比上沿放宽）；评估器的画面层模拟改 256 局（`EVALUATE_GAMES`）。
  * 版本 6：调色板换成竞品 51 色；38×52 按竞品 112 张重标（参考分布换成新标定集合并），每行颜色数进损失，新增有效色数、
  * 左右镜像率、边界平均色差进损失（画风，`style.ts`）；其他尺寸这几项不限。
+ * 版本 7：硬边占比进损失（画风，38×52 设上限，其他尺寸不限）：背景铺满明暗硬边时主体跳不出来（§9.1）。
  */
 export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
   key: "p3",
-  version: 6,
+  version: 7,
   title: "画面 p3",
   keys: [
     ...CHOICE_KEYS,
@@ -195,6 +201,7 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     "eff_colors",
     "mirror",
     "edge_de",
+    "hard_edges",
     "fidelity",
   ],
   profiles: Object.freeze<Record<string, PictureProfile>>({
@@ -242,6 +249,7 @@ export const PICTURE_MODEL: PictureModel = Object.freeze<PictureModel>({
     eff_colors: 0.5,
     mirror: 0.05,
     edge_de: 3,
+    hard_edges: 0.03,
     fidelity: 0.05,
   }),
 });
@@ -370,6 +378,7 @@ export function assessPicture(
     eff_colors: style.effColors,
     mirror: style.mirror,
     edge_de: style.edgeDe,
+    hard_edges: style.hardEdges,
   };
   return judgePicture(values, r.choice, size, spec);
 }

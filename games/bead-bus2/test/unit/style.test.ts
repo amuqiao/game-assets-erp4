@@ -1,4 +1,4 @@
-// 画风读数（B2-0006 §9.1）：有效色数、左右镜像率、边界平均色差的量法。
+// 画风读数（B2-0006 §9.1）：有效色数、左右镜像率、边界平均色差、硬边占比的量法。
 import { describe, expect, test } from "vitest";
 import { paletteDistance, styleOf } from "../../src/server/art/index.ts";
 import { PALETTE } from "../../src/shared/palette.ts";
@@ -31,5 +31,16 @@ describe("styleOf", () => {
     expect(s.effColors).toBeCloseTo(2, 2);
     expect(s.mirror).toBe(1);
     expect(s.edgeDe).toBeCloseTo(paletteDistance(idx("a"), idx("f")), 1);
+    expect(s.hardEdges).toBe(1);
+  });
+
+  test("hard edges count beads beside a big lightness step; a hue change at the same lightness is not one", () => {
+    // 黑 a 与白 f 明度差最大：每颗珠子都挨着硬边。
+    expect(styleOf(grid(["afaf", "fafa"])).hardEdges).toBe(1);
+    // 红 n 与蓝 J 色相不同、明度几乎相同：不是硬边。
+    expect(styleOf(grid(["nJnJ", "JnJn"])).hardEdges).toBe(0);
+    expect(styleOf(grid(["aaaa", "aaaa"])).hardEdges).toBe(0);
+    // 只算挨着明度大跳变的珠子：左端的红只挨着红，不算；其余 3 颗挨着黑。
+    expect(styleOf(grid(["nnaf"])).hardEdges).toBe(0.75);
   });
 });

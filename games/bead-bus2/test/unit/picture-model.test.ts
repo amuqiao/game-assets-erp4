@@ -172,14 +172,25 @@ describe("loss and hit", () => {
     );
     expect(a.hit).toBe(false);
     expect(a.gaps.fidelity).toBe(0);
-    // 单色 38×52：每步只有一色可选、没有被别色挡住的珠子、整张一块、没有孤点；除保真分与平坦区孤点占比（没有孤点即为
-    // 0，只有上沿）外，进损失的每项都越界。
-    for (const k of a.resolved.model.keys.filter((k) => k !== "fidelity" && k !== "flat_noise"))
+    // 单色 38×52：每步只有一色可选、没有被别色挡住的珠子、整张一块、没有孤点；除保真分、平坦区孤点占比与硬边占比（没有
+    // 孤点、没有硬边即为 0，都只有上沿）外，进损失的每项都越界。
+    const upperOnly = ["fidelity", "flat_noise", "hard_edges"];
+    for (const k of a.resolved.model.keys.filter((k) => !upperOnly.includes(k)))
       expect(a.gaps[k], k).toBeGreaterThan(0);
     expect(a.gaps.flat_noise).toBe(0);
+    expect(a.gaps.hard_edges).toBe(0);
     expect(a.recorded).toEqual({ choice: 1 });
     const sum = a.resolved.model.keys.reduce((s, k) => s + (a.gaps[k] as number), 0);
     expect(a.loss).toBe(Math.round(sum * 100) / 100);
+  });
+
+  test("hard edges everywhere miss the 38×52 guard; the same layout in close-lightness hues does not", () => {
+    const size = artSizeByKey("s38x52");
+    // 2×2 的黑白块交错：每颗珠子都挨着明度大跳变。换成明度几乎相同的红与蓝，同样的布局没有硬边。
+    const blocks = (a: string, b: string) =>
+      fill(38, 52, (x, y) => ((Math.floor(x / 2) + Math.floor(y / 2)) % 2 === 0 ? a : b));
+    expect(assessPicture(blocks("a", "f"), size, 0.95).gaps.hard_edges).toBeGreaterThan(0);
+    expect(assessPicture(blocks("n", "J"), size, 0.95).gaps.hard_edges).toBe(0);
   });
 
   test("a picture inside every interval hits with loss 0", () => {
