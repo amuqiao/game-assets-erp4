@@ -9,7 +9,7 @@ import { CANVAS_SIZE, RENDER_SCALE } from "../../../player/src/layout.ts";
 import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
 import { queueCars } from "../../../player/src/targets.ts";
-import { type GameEvent, type Level, PALETTE, TOOL_RECTS } from "../../../src/shared/index.ts";
+import { DEFAULT_LAYOUT, type GameEvent, type Level, PALETTE } from "../../../src/shared/index.ts";
 import { level as testLevel } from "../support/levels.ts";
 import { levelText, mechanismLevel, showcase } from "./support/levels.ts";
 
@@ -124,7 +124,7 @@ describe("level play", () => {
 
   test("the tool buttons map to the tools and show what is left", async () => {
     const { scene, tap } = await play();
-    const pick = TOOL_RECTS[0] as (typeof TOOL_RECTS)[number];
+    const pick = DEFAULT_LAYOUT.tools[0] as (typeof DEFAULT_LAYOUT.tools)[number];
     tap(pick.x + pick.w / 2, pick.y + pick.h / 2);
     run(scene, 0, 50);
     expect(scene.play.state).toBe("pick");
@@ -192,7 +192,6 @@ describe("mechanisms in the player", () => {
     if (box === undefined) throw new Error("the frozen car is not drawn");
     scene.tapAt((box.x + box.w / 2) * RENDER_SCALE, (box.y + box.h / 2) * RENDER_SCALE);
     let time = run(scene, 0, 50);
-    expect(scene.play.feedback).toMatchObject({ kind: "rejected", reason: "frozen", carId: "1-0" });
     expect(texts(scene)).toContain("还冻着，再发几辆车才解冻");
     for (const id of ["0-0", "0-1"]) {
       for (let i = 0; i < 100 && scene.play.tapRefusal(id) !== null; i++) time = run(scene, time, 100);

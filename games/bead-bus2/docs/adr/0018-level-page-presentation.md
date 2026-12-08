@@ -172,7 +172,7 @@ view = 视图适配（cue → 槽表、读快照画位置）+ 主题（槽参数
 | `dock.released` | `dock, carId` | `depart`（R，①） | 2 |
 | `sixth.opened` | — | `completeSixth`（R，①） | 2 |
 | `tap.accepted` | `carIds[], docks[], via: "column"｜"pick", dispatched` | 受理点击（R，②）；双车合为一条，id 按列号升序 | 1 |
-| `tap.rejected` | `carId, reason: RejectReason, left?, partnerId?` | 判定不通过（R，②）。`frozen` 带 `left`；`partnerNotFront` / `noDock` 在同伴可见时带 `partnerId`。点剪影车不受理，不发 cue | 1 |
+| `tap.rejected` | `carId?, reason: RejectReason｜"hidden", left?, partnerId?` | 判定不通过（R，②）。`frozen` 带 `left`；`partnerNotFront` / `noDock` 在同伴可见时带 `partnerId`；点剪影车（`hidden`）或被遮的车只给原因、不带 `carId` | 1 |
 | `mystery.revealed` | `carId, color, seats` | 神秘车被发出（R，②；**发车当刻揭晓**） | 3 |
 | `freeze.ticked` | `carId, left, by` | 每次发车，对每辆**可见**且仍冻结的车各发一条（R，②；`by` 普通车为 1，双车为 2） | 2 |
 | `freeze.thawed` | `carId, atFront` | 可见的冰冻车剩余数归零（R，②） | 4 |
@@ -201,6 +201,7 @@ view = 视图适配（cue → 槽表、读快照画位置）+ 主题（槽参数
 - **`freeze.thawed.atFront`**：解冻那一刻，这辆车是否在位置 0。
 - **`progress`**：`floor(100 × 已发辆数 / 总辆数)`。
 - **`revive.offered.cause`**：由卡住时各列可见队首的拒绝原因汇总得出，优先级为 `noDock` > `frozen` > `partnerNotFront`；没有可见队首时为 `"stuck"`。它不取最近一次点击的原因，所以同一局面总是给出同一个原因。
+- **口径细则**：`pick.entered.left` 是进入时的剩余次数（进入不扣）；`level.restarted` 带旧尝试的 `attempt / tick`，随后的 `level.started` 才是新尝试的 0 tick；构造时的 `level.started` 在 `step` 0；`reaction.ended` 只有表中三种去向；谓词边沿每步只比一次，同一步内的中间态（如被遮的车进第一排又在同一步被发走）不发 cue；从反应时间进入任选再取消，取消那一步的 ④ 照常走一格。
 - **`bead.lifted` / `bead.boarded` 合并**：同一步、同一辆车只发一条，避免一 tick 内出现几十条事件。
 
 ### 4. 动画槽
@@ -307,7 +308,8 @@ interface Theme {                 // 视图读；presenter 与会话不读
 ```
 
 - **默认方案**等于现在 `TIMING` 的值：`driveBaseTicks` 0、`driveMaxTicks` null、`shiftDelayTicks` 0、`beadStartDelayTicks` 0、`departTicks` 30，其余与现值相同。现在的 `max(1, ceil(路程 / carSpeed))` 是这条统一公式的特例。
-- **默认版面**等于 `stage.ts` 的现值。
+- **默认版面**等于 `stage.ts` 的现值；`pickShift` 取 0（现有试玩器不上移）。
+- 实现细节：槽自己的参数放在 `slots[id].params` 下（`ease` 是字符串，不与数值参数混在一层）；柔红不透明度是主题顶层的 `warnSoftAlpha`；`beadStartDelayTicks` 按每颗珠子自己的 `canDepart` 首次成立时刻起算，在等延迟的珠子不算「互相阻挡」。
 
 **学习版方案初值**（tick = 竞品帧 × 2；能量化的取录屏量值，量不出的标「补齐」）：
 

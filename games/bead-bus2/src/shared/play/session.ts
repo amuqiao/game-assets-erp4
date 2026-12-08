@@ -5,7 +5,8 @@
 // - 车位（B2-0002 §1，v2 无等待上限、不锁车位）：0–4 号开局开放；A2 在开放的空车位里选。可发 = 队首、停稳、
 //   有开放的空车位。
 // - 第六车位（道具，不计难度）：本次尝试开放 5 号车位。
-// - 任选、重排（A4）、复活按 D2；复活只锁定、不发车。道具只动普通车（H4，R50）：任选只选普通车，且不选隧道遮挡区间内的车；
+// - 任选、重排（A4）、复活按 D2；复活只锁定、不发车。任选进入时只检查次数、不扣，选中后排车发出时才扣一次（B2-0002）；
+//   取消或没有可选的车就退出，不扣。道具只动普通车（H4，R50）：任选只选普通车，且不选隧道遮挡区间内的车；
 //   重排只在可动的普通车之间交换，车位不动——机制车与遮罩原位不动。
 // - 机制（P2-1 至 P2-5）：结算核心认冰冻门槛与双车成组，会话只做阶段与车位占用、给出原因码（判定顺序：不在队首 →
 //   未停稳 → 冰冻 → 双车 → 车位），并在「呈现」里把隐藏信息挡掉（`display`）：神秘车与被隧道遮住的位置 1 不给颜色与座位。
@@ -19,6 +20,7 @@ import { chooseDock, DOCK_SLOTS, fisherYates, shuffleSeed } from "../rules/algor
 import { Board, type CarSpec, carId, Geometry } from "../rules/board.ts";
 import { type Route, RuleCore } from "../rules/core.ts";
 import { mechanismOf, tunnelCovers, tunnelNumber } from "../rules/mechanisms.ts";
+import type { CueSink, RejectReason } from "./cues.ts";
 
 export type Phase = "column" | "moving" | "driving" | "docked" | "departed";
 
@@ -92,11 +94,10 @@ export interface SessionConfig {
 export const SESSION_DEFAULTS: SessionConfig = { revealK: 4, reviveLimit: 2, reviveCars: 3 };
 
 export type TapResult = "dispatched" | RejectReason;
-/**
- * 拒绝原因（P2-5 的判定顺序）：不是队首（或不可选的后排车）、还没停稳、冰冻未解、双车另一辆不在队首或未停稳、
- * 没有足够的空车位（双车要 2 个）。
- */
-export type RejectReason = "notFront" | "notSettled" | "frozen" | "partnerNotFront" | "noDock";
+export type { RejectReason };
+
+/** 遮罩此刻的数字（盖住位置 1 的车时）；没有盖住为 null。 */
+type TunnelMask = number | null;
 
 export type ItemResult = "done" | "noTarget" | "needRefill" | "locked";
 
@@ -132,6 +133,12 @@ export class Session {
   revivesUsed = 0;
   shufflesDone = 0;
   pickMode = false;
+  /** 最近一次被接受的发车动作是点队首（`column`）还是任选选中后排车（`pick`）。 */
+  lastVia: "column" | "pick" = "column";
+  /**
+   * 呈现事件的出口（B2-0018 §1 约定 2）：在状态变更处同步产生。只有 `Game` 的会话接上；克隆（试算）不接，所以试算不产生事件。
+   */
+  cueSink: CueSink | null = null;
   inventory: { pick: number; shuffle: number; locked: readonly Tool[] };
   private core: RuleCore;
   private state: Uint8Array;
@@ -179,6 +186,7 @@ export class Session {
     copy.inventory = { ...this.inventory };
     copy.waiting = [...this.waiting];
     copy.state = this.state.slice();
+    copy.cueSink = null;
     // 核心带临时区，不能两个会话共用。
     copy.core = copy.buildCore();
     return copy;
@@ -397,28 +405,37 @@ export class Session {
     if (this.pickMode && this.isSelectableBack(id)) {
       const refusal = this.pickRefusal(id);
       if (refusal !== null) return refusal;
+      const masks = this.maskStates();
       const previous = [...(this.columns[c.col] as string[])];
       this.core = this.coreWithFront(c.col, id);
       this.columns[c.col] = [id, ...previous.filter((x) => x !== id)];
-      this.dispatch(id, previous);
+      // 任选在发出时扣一次；进入、取消与没有可选的车都不扣。
+      this.inventory = { ...this.inventory, pick: this.inventory.pick - 1 };
+      this.dispatch(id, previous, "pick", masks);
       this.pickMode = false;
       return "dispatched";
     }
     if (this.frontCar(c.col) !== id) return "notFront";
     const refusal = this.refusal(c.col);
     if (refusal !== null) return refusal;
-    this.dispatch(id, [...(this.columns[c.col] as string[])]);
+    this.dispatch(id, [...(this.columns[c.col] as string[])], "column", this.maskStates());
     this.pickMode = false;
     return "dispatched";
   }
 
+  /** 进入任选：只检查有用与次数 > 0，不扣；选中后排车发出时才扣一次（B2-0002）。 */
   enterPickAny(): ItemResult {
     if (this.isLocked("pick")) return "locked";
     if (!this.pickUseful()) return "noTarget";
     if (this.inventory.pick === 0) return "needRefill";
-    this.inventory = { ...this.inventory, pick: this.inventory.pick - 1 };
     this.pickMode = true;
     return "done";
+  }
+
+  /** 取消任选：回到进入前的局面，不扣。 */
+  cancelPick(): void {
+    if (!this.pickMode) throw new Error("cancelPick outside the pick mode");
+    this.pickMode = false;
   }
 
   /** 任选模式里没有可选的车时退出。 */
@@ -443,16 +460,21 @@ export class Session {
       after[xi] = after[yi] as string;
       after[yi] = t;
     }
+    let moved = 0;
     slots.forEach((slot, i) => {
       const id = after[i] as string;
       (this.columns[slot.col] as string[])[slot.pos] = id;
       const c = this.car(id);
-      if (id !== before[i]) c.phase = "moving";
+      if (id !== before[i]) {
+        c.phase = "moving";
+        moved += 1;
+      }
       c.col = slot.col;
     });
     this.inventory = { ...this.inventory, shuffle: this.inventory.shuffle - 1 };
     this.shufflesDone += 1;
     this.core = this.buildCore();
+    this.cueSink?.("shuffle.done", { moved });
     return "done";
   }
 
@@ -461,25 +483,37 @@ export class Session {
     if (this.isLocked("sixth")) return "locked";
     if (this.sixthOpened) return "noTarget";
     this.sixthOpened = true;
+    this.cueSink?.("sixth.claimed", {});
     return "done";
   }
 
   revive(): boolean {
     if (!this.canRevive()) return false;
+    const before = new Map(this.waiting.map((id) => [id, this.car(id).locked]));
     this.applyRevive();
+    this.cueSink?.("revive.applied", {
+      carIds: [...before].filter(([id, n]) => this.car(id).locked > n).map(([id]) => id),
+    });
     return true;
   }
 
   // ---- 归还 ----------------------------------------------------------------------------------------------------
 
   settleColumn(col: number): void {
-    for (const id of this.columns[col] as string[]) if (this.car(id).phase === "moving") this.car(id).phase = "column";
+    let settled = false;
+    for (const id of this.columns[col] as string[])
+      if (this.car(id).phase === "moving") {
+        this.car(id).phase = "column";
+        settled = true;
+      }
+    if (settled) this.cueSink?.("column.settled", { col });
   }
 
   arrive(id: string): void {
     const c = this.car(id);
     if (c.phase !== "driving") throw new Error(`car ${id} is not driving`);
     c.phase = "docked";
+    this.cueSink?.("car.arrived", { carId: id, dock: c.dock as number });
   }
 
   /** 门合上：满载的停靠车释放车位离开。 */
@@ -488,6 +522,7 @@ export class Session {
     if (c.phase !== "docked" || c.locked !== c.seats || c.dock === null) throw new Error(`car ${id} cannot depart`);
     this.docks[c.dock] = null;
     c.phase = "departed";
+    this.cueSink?.("dock.released", { dock: c.dock, carId: id });
   }
 
   /** 第六车位的开放演出播完：5 号车位开放。 */
@@ -496,6 +531,7 @@ export class Session {
     this.open[DOCK_SLOTS - 1] = true;
     this.sixthApplied = true;
     this.core = this.buildCore();
+    this.cueSink?.("sixth.opened", {});
   }
 
   /** 归还即时：全部待生效的归还现在生效。 */
@@ -548,7 +584,12 @@ export class Session {
    * 升序各自选车位、入等待车（与核心追加等待车的次序一致），两列各前移。
    * `previous` 是发车前（任选挪动前）的队列，用来判断谁的位置变小了。
    */
-  private dispatch(id: string, previous: readonly string[]): void {
+  private dispatch(
+    id: string,
+    previous: readonly string[],
+    via: "column" | "pick",
+    masks: readonly TunnelMask[],
+  ): void {
     const c = this.car(id);
     const col = c.col;
     if ((this.columns[col] as string[])[0] !== id) throw new Error(`car ${id} is not at the front of column ${col}`);
@@ -556,6 +597,8 @@ export class Session {
     const mate = partnerCol < 0 ? null : this.frontCar(partnerCol);
     if (partnerCol >= 0 && mate === null) throw new Error(`pair partner of ${id} is missing from column ${partnerCol}`);
     const group = mate === null ? [id] : partnerCol < col ? [mate, id] : [id, mate];
+    const dispatchedBefore = this.dispatched;
+    const ptrBefore = this.sent.map((sent) => sent.length);
     const before = new Map(group.map((member) => [member, member === id ? previous : [...this.columnOf(member)]]));
     for (const member of group) {
       const m = this.car(member);
@@ -580,6 +623,63 @@ export class Session {
     if (locks < 0) throw new Error(`dispatch of ${id} was refused by the settlement core`);
     this.state = next;
     this.waiting = this.waiting.filter((x) => this.freeSeats(x) > 0);
+    this.lastVia = via;
+    if (this.cueSink !== null) this.dispatchCues(group, via, dispatchedBefore, ptrBefore, masks);
+  }
+
+  /** 遮罩此刻的状态：盖住位置 1 的车时它的数字；没有遮罩或没盖住为 null。 */
+  private maskStates(): TunnelMask[] {
+    return this.columns.map((column, col) => {
+      const tunnel = this.core.board.tunnels[col];
+      const ptr = (this.sent[col] as string[]).length;
+      if (tunnel === null || tunnel === undefined || column.length < 2 || !tunnelCovers(tunnel.p, tunnel.t, ptr))
+        return null;
+      return tunnelNumber(tunnel.p, tunnel.t, ptr);
+    });
+  }
+
+  /**
+   * 一次发车的 cue（B2-0018 §3，②段，按表序）：`tap.accepted`、`mystery.revealed`、`freeze.ticked`、`freeze.thawed`、
+   * `tunnel.ticked`、`tunnel.opened`。只带玩家此刻看得见的信息：冰冻只对可见的车发。
+   */
+  private dispatchCues(
+    group: readonly string[],
+    via: "column" | "pick",
+    dispatchedBefore: number,
+    ptrBefore: readonly number[],
+    masks: readonly TunnelMask[],
+  ): void {
+    const sink = this.cueSink as CueSink;
+    sink("tap.accepted", {
+      carIds: [...group],
+      docks: group.map((member) => this.car(member).dock as number),
+      via,
+      dispatched: this.dispatched,
+    });
+    for (const member of group) {
+      const c = this.car(member);
+      if (c.spec.mystery === true) sink("mystery.revealed", { carId: member, color: c.color, seats: c.seats });
+    }
+    const by = this.dispatched - dispatchedBefore;
+    const thawed: string[] = [];
+    for (const [carId, c] of this.cars) {
+      const frozen = c.spec.freeze ?? 0;
+      const position = this.position(carId);
+      if (frozen - dispatchedBefore <= 0 || position === null || this.display(carId).kind !== "car") continue;
+      const left = Math.max(frozen - this.dispatched, 0);
+      if (left > 0) sink("freeze.ticked", { carId, left, by });
+      else thawed.push(carId);
+    }
+    for (const carId of thawed) sink("freeze.thawed", { carId, atFront: this.position(carId) === 0 });
+    const after = this.maskStates();
+    for (const member of group) {
+      const col = this.car(member).col;
+      if (masks[col] === null || masks[col] === undefined || (this.sent[col] as string[]).length === ptrBefore[col])
+        continue;
+      const left = after[col];
+      if (left === null || left === undefined) sink("tunnel.opened", { col });
+      else sink("tunnel.ticked", { col, left });
+    }
   }
 
   private columnOf(id: string): readonly string[] {

@@ -58,5 +58,6 @@ export class PlayScene extends Phaser.Scene {
 
   private flush(): void {
     for (const event of this.play.drainEvents()) this.onEvent(event);
+    this.painter.observe(this.play.drainCues());
   }
 }

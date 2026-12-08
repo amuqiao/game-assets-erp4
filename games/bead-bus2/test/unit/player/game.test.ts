@@ -6,6 +6,7 @@ import { advance, newClock } from "../../../player/src/clock.ts";
 import { WitnessDemo } from "../../../player/src/demo.ts";
 import {
   Board,
+  DEFAULT_PLAN,
   Game,
   type GameEvent,
   type Level,
@@ -13,7 +14,6 @@ import {
   RuleCore,
   Session,
   SplitMix64,
-  TIMING,
 } from "../../../src/shared/index.ts";
 import { layout, level, locksOf, type TestLevel } from "../support/levels.ts";
 import { solvableLevels } from "./support/levels.ts";
@@ -200,9 +200,12 @@ describe("docks in the player", () => {
       game.session.waitingCars(),
     ]);
     game.drainEvents();
+    game.drainCues();
     game.send({ k: "tapCar", id: "0-5" });
     game.step();
-    expect(game.feedback).toMatchObject({ kind: "rejected", reason: "noDock", carId: "0-5" });
+    expect(game.drainCues().filter((c) => c.kind === "tap.rejected")).toMatchObject([
+      { reason: "noDock", carId: "0-5" },
+    ]);
     expect(game.drainEvents().filter((e) => e.name === "car_dispatched")).toEqual([]);
     expect(
       JSON.stringify([locksOf(game.session), game.session.dispatched, game.session.docks, game.session.waitingCars()]),
@@ -275,12 +278,15 @@ describe("docks in the player", () => {
     game.step();
     expect(game.toolsLeft("sixth")).toBe(0);
     expect(game.usableDocks()).toBe(5);
-    for (let i = 0; i < TIMING.sixthTicks; i++) game.step();
+    for (let i = 0; i < DEFAULT_PLAN.sixthTicks; i++) game.step();
     expect(game.usableDocks()).toBe(6);
     expect(game.session.open).toEqual([true, true, true, true, true, true]);
+    game.drainCues();
     game.send({ k: "tool", tool: "sixth" });
     game.step();
-    expect(game.feedback).toMatchObject({ kind: "used", tool: "sixth" });
+    expect(game.drainCues().filter((c) => c.kind === "tool.refused")).toMatchObject([
+      { tool: "sixth", reason: "used" },
+    ]);
   });
 
   test("in the reaction time the sixth dock is only granted when it helps (D2 input table)", () => {
@@ -290,10 +296,14 @@ describe("docks in the player", () => {
     while (game.state === "playing") game.step();
     expect(game.state).toBe("reaction");
     const helps = game.session.sixthHelps();
+    game.drainCues();
     game.send({ k: "tool", tool: "sixth" });
     game.step();
     expect(game.session.sixthOpened).toBe(helps);
-    if (!helps) expect(game.feedback).toMatchObject({ kind: "noTarget", tool: "sixth" });
+    if (!helps)
+      expect(game.drainCues().filter((c) => c.kind === "tool.refused")).toMatchObject([
+        { tool: "sixth", reason: "noTarget" },
+      ]);
   });
 });
 
@@ -314,7 +324,7 @@ describe("presentation timeline", () => {
         for (const [seq, covered] of before) {
           const run = game.presenter.runs.get(seq);
           if (run === undefined || covered >= run.length) continue;
-          const speed = TIMING.beadSpeed * (boosted ? TIMING.endgameBoost : 1);
+          const speed = DEFAULT_PLAN.beadSpeed * (boosted ? DEFAULT_PLAN.endgameBoost : 1);
           expect(run.covered - covered).toBe(Math.min(speed, run.length - covered));
           if (boosted) sawBoost = true;
         }

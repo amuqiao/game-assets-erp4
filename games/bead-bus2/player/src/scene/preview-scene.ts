@@ -48,6 +48,7 @@ export class PreviewScene extends Phaser.Scene {
       this.play.step();
     }
     this.play.drainEvents();
+    this.play.drainCues();
     this.painter.draw(this.play);
   }
 }

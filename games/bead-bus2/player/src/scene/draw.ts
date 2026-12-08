@@ -2,19 +2,16 @@
 // 只画，不判规则、不走时钟：场景每帧调用。坐标先按参考舞台（参考像素）算，再乘渲染倍数 `k`。
 import type Phaser from "phaser";
 import {
-  ART,
-  CAR_HALF,
   type CarView,
+  type Cue,
+  carHalf,
   cellCentre,
   cellSize,
-  DOCK_RECTS,
   EMPTY_CELL,
   type Game,
-  HUD,
-  LANE,
   type Level,
   type Rect,
-  TOOL_RECTS,
+  STAGE_SIZE,
 } from "../../../src/shared/index.ts";
 import { POPUP, POPUP_PRIMARY, POPUP_SECONDARY, POPUP_SINGLE, RESTART_BUTTON } from "../layout.ts";
 import { queueCars } from "../targets.ts";
@@ -77,7 +74,12 @@ export class Labels {
 const LAYERS = { board: { depth: 0, labels: 80 }, ui: { depth: 10, labels: 8 }, popup: { depth: 20, labels: 6 } };
 type Layer = keyof typeof LAYERS;
 
+/** 最近一次「不行」的反馈：拒绝点车或道具用不了；下次受理（或重新开始）时清除。 */
+export type Refusal = Cue<"tap.rejected"> | Cue<"tool.refused">;
+
 export class Painter {
+  /** 最近一次拒绝（B2-0018 §1 约定 9：提示读 cue，不读 `Game` 上的字段）。 */
+  refusal: Refusal | null = null;
   private readonly graphics: Record<Layer, Phaser.GameObjects.Graphics>;
   private readonly labels: Record<Layer, Labels>;
   private readonly k: number;
@@ -95,6 +97,21 @@ export class Painter {
     this.labels = { board: board.t, ui: ui.t, popup: popup.t };
     this.k = k;
     this.colors = new Map(Object.entries(level.artwork.palette).map(([key, hex]) => [key, hexNumber(hex)]));
+  }
+
+  /** 消费本步的 cue：记下最近一次拒绝，受理或重新开始时清除。 */
+  observe(cues: readonly Cue[]): void {
+    for (const cue of cues) {
+      if (cue.kind === "tap.rejected" || cue.kind === "tool.refused") this.refusal = cue;
+      else if (
+        cue.kind === "tap.accepted" ||
+        cue.kind === "sixth.claimed" ||
+        cue.kind === "shuffle.done" ||
+        cue.kind === "pick.entered" ||
+        cue.kind === "level.started"
+      )
+        this.refusal = null;
+    }
   }
 
   private color(key: string): number {
@@ -143,6 +160,7 @@ export class Painter {
 
   private hud(game: Game): void {
     const s = game.session;
+    const HUD = game.layout.hud;
     this.text(HUD.x + 62, HUD.y + HUD.h / 2, usableDocksText(game.usableDocks()), 14, "#1f2937");
     this.text(HUD.x + HUD.w / 2 + 20, HUD.y + HUD.h / 2, `已发 ${s.dispatched} / ${game.cars}`, 14, "#6b7280");
     this.outline(this.g, RESTART_BUTTON, SLOT, 1.5, 8);
@@ -151,7 +169,9 @@ export class Painter {
 
   private artwork(game: Game): void {
     const { width: W, height: H, rows } = game.level.artwork;
-    const size = cellSize(W, H);
+    const layout = game.layout;
+    const ART = layout.art;
+    const size = cellSize(layout, W, H);
     const k = this.k;
     const left = ART.x + (ART.w - size * W) / 2;
     const top = ART.y + (ART.h - size * H) / 2;
@@ -165,7 +185,7 @@ export class Painter {
       for (let c = 0; c < W; c++) {
         const key = row[c] as string;
         if (key === EMPTY_CELL || gone.has(r * W + c)) continue;
-        const at = cellCentre(r, c, W, H);
+        const at = cellCentre(layout, r, c, W, H);
         this.g.fillStyle(this.color(key), 1).fillRect((at.x - size / 2) * k, (at.y - size / 2) * k, size * k, size * k);
       }
     });
@@ -177,7 +197,8 @@ export class Painter {
 
   private docks(game: Game): void {
     const s = game.session;
-    DOCK_RECTS.forEach((r, d) => {
+    const { docks, lane: LANE } = game.layout;
+    docks.forEach((r, d) => {
       if (s.open[d] === true) this.outline(this.g, r, SLOT, 1.5, 8);
       else {
         const k = this.k;
@@ -188,8 +209,9 @@ export class Painter {
     this.g.lineStyle(1 * k, FAINT, 1).lineBetween(0, (LANE.y + LANE.h / 2) * k, LANE.w * k, (LANE.y + LANE.h / 2) * k);
   }
 
-  private carBox(at: { x: number; y: number }): Rect {
-    return { x: (at.x - CAR_HALF.w) / 10, y: (at.y - CAR_HALF.h) / 10, w: CAR_HALF.w / 5, h: CAR_HALF.h / 5 };
+  private carBox(game: Game, at: { x: number; y: number }): Rect {
+    const half = carHalf(game.layout);
+    return { x: (at.x - half.w) / 10, y: (at.y - half.h) / 10, w: half.w / 5, h: half.h / 5 };
   }
 
   private cars(game: Game): void {
@@ -201,7 +223,7 @@ export class Painter {
       if (c.phase !== "driving" && c.phase !== "docked" && c.phase !== "departed") continue;
       const at = p.carPoint(id);
       if (at === null) continue;
-      const box = this.carBox(at);
+      const box = this.carBox(game, at);
       this.rect(this.g, box, this.color(c.color), 1, 8);
       const left = c.seats - (p.boarded.get(id) ?? 0);
       if (left > 0) this.text(box.x + box.w / 2, box.y + box.h / 2, String(left), 18);
@@ -269,7 +291,8 @@ export class Painter {
     const { width: W, height: H } = game.level.artwork;
     const k = this.k;
     // 在途豆子比格里的豆子小一些（大画作的格子很大，跑起来会挡住车位），但不小于格里豆子的一半。
-    const radius = Math.min(cellSize(W, H) * 0.42, Math.max(10, cellSize(W, H) * 0.21));
+    const size = cellSize(game.layout, W, H);
+    const radius = Math.min(size * 0.42, Math.max(10, size * 0.21));
     const corner = radius * 0.4;
     for (const run of game.presenter.runs.values()) {
       if (run.done) continue;
@@ -285,12 +308,13 @@ export class Painter {
 
   private tools(game: Game): void {
     const k = this.k;
-    const top = (TOOL_RECTS[0] as Rect).y - 8;
+    const { tools, lane: LANE } = game.layout;
+    const top = (tools[0] as Rect).y - 8;
     // 道具栏盖住从屏幕下方前移上来的车。
-    this.overlay.fillStyle(0xffffff, 1).fillRect(0, top * k, LANE.w * k, (844 - top) * k);
+    this.overlay.fillStyle(0xffffff, 1).fillRect(0, top * k, LANE.w * k, (STAGE_SIZE.height - top) * k);
     const active = game.state === "playing" || game.state === "reaction" || game.state === "pick";
     (["pick", "shuffle", "sixth"] as const).forEach((tool, i) => {
-      const r = TOOL_RECTS[i] as Rect;
+      const r = tools[i] as Rect;
       const left = game.toolsLeft(tool);
       const usable = active && left > 0;
       this.rect(this.overlay, r, usable ? PRIMARY : FAINT, 1, 12);
@@ -301,8 +325,9 @@ export class Painter {
   }
 
   private feedback(game: Game): void {
-    const f = game.feedback;
+    const f = this.refusal;
     if (f === null || game.tick - f.tick >= FEEDBACK_TICKS) return;
+    const LANE = game.layout.lane;
     this.text(195, LANE.y + LANE.h / 2, feedbackText(f), 14, DANGER, "ui");
   }
 
@@ -311,7 +336,7 @@ export class Painter {
     if (state !== "revive" && state !== "won" && state !== "failed") return;
     const k = this.k;
     const g = this.graphics.popup;
-    g.fillStyle(0xffffff, 0.6).fillRect(0, 0, LANE.w * k, 844 * k);
+    g.fillStyle(0xffffff, 0.6).fillRect(0, 0, STAGE_SIZE.width * k, STAGE_SIZE.height * k);
     this.rect(g, POPUP, 0xffffff, 1, 16);
     this.outline(g, POPUP, FAINT, 1.5, 16);
     const cx = POPUP.x + POPUP.w / 2;
