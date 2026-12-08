@@ -1126,6 +1126,14 @@ export const levelPlayer = definePlayer({
   entry: "level.html",
 });
 
+export const levelLearnPlayer = definePlayer({
+  id: "level_learn",
+  title: "学习版",
+  products: ["level"],
+  uses: ["PLAY"],
+  entry: "level-learn.html",
+});
+
 export const levelPreviewPlayer = definePlayer({
   id: "level_preview",
   title: "关卡预览",
@@ -1166,7 +1174,7 @@ export const beadBus2Game = defineGame({
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
-  players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
+  players: [levelPlayer, levelLearnPlayer, levelPreviewPlayer, artworkPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。

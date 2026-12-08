@@ -35,7 +35,7 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares four products, nine jobs, one allocator, one exporter and three players", () => {
+  test("珠车 2 declares four products, nine jobs, one allocator, one exporter and four players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
@@ -62,9 +62,10 @@ describe("game", () => {
     expect(levelsExporter.curves).toEqual([levelCurve]);
   });
 
-  test("the players are the three entries of B2-0009 §1", () => {
+  test("the players are the entries of B2-0009 §1 and B2-0018 §8", () => {
     expect(beadBus2Game.players?.map((p) => [p.id, p.entry, p.uses, p.products])).toEqual([
       ["level_play", "level.html", ["PLAY"], ["level"]],
+      ["level_learn", "level-learn.html", ["PLAY"], ["level"]],
       ["level_preview", "level-preview.html", ["PREVIEW"], ["level"]],
       ["artwork_view", "artwork.html", ["PREVIEW"], ["artwork"]],
     ]);

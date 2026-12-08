@@ -7,13 +7,15 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { beadBus2Game } from "../../module.ts";
 
 /**
  * 上限（字节；2026-11-30 实测：试玩 1 415 638 B、gzip 370 041 B，预览 1 416 110 / 370 271，画作查看 4 673 / 2 731；
- * 留约 5% 余量，画作查看按绝对值留）。
+ * 留约 5% 余量，画作查看按绝对值留）。学习版（B2-0018 §8）2026-12-09 首次实测：1 473 798 B、gzip 390 632，上限 = 实测 + 5%。
  */
 const BUDGET = {
   level: { raw: 1_490_000, gzip: 390_000 },
+  "level-learn": { raw: 1_550_000, gzip: 411_000 },
   "level-preview": { raw: 1_490_000, gzip: 390_000 },
   artwork: { raw: 8_000, gzip: 4_000 },
 } as const;
@@ -52,6 +54,11 @@ describe("player size budget", () => {
       expect(gzip).toBeLessThanOrEqual(budget.gzip);
       expect(files.length).toBeGreaterThan(1);
     });
+
+  test("the budget covers exactly the entries the game declares", () => {
+    const entries = (beadBus2Game.players ?? []).map((p) => p.entry.replace(/\.html$/, ""));
+    expect(Object.keys(BUDGET).sort()).toEqual(entries.sort());
+  });
 
   test("the artwork viewer loads neither the game engine nor the shared rules", () => {
     for (const file of loadedBy("artwork")) {
