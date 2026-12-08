@@ -207,6 +207,23 @@ describe("art_pixel_openai", SLOW, () => {
     expect(output.items[0]?.attributes).toMatchObject({ title: "sea serpent", chain: "art_pixel_openai" });
   });
 
+  test("replay: given bought images, nothing is bought and the same artwork lands for free", async () => {
+    const bought = await runPixel({ candidate_1: succeeded("1") }, [evidence("ev-1", scene())], { candidates: 1 });
+    const replay = await runPixel({}, [evidence("ev-1", scene())], { candidates: 1, evidence: ["ev-1"] });
+    expect(replay.submitted).toEqual([]);
+    expect(replay.steps).toEqual(["draw", "restore"]);
+    expect(Buffer.from(replay.output.items[0]?.content.bytes ?? [])).toEqual(
+      Buffer.from(bought.output.items[0]?.content.bytes ?? []),
+    );
+    expect(new TextDecoder().decode(replay.output.items[0]?.report?.bytes)).toContain("已买原图（重放）");
+  });
+
+  test("replay needs one bought image per candidate", async () => {
+    await expect(runPixel({}, [evidence("ev-1", scene())], { candidates: 2, evidence: ["ev-1"] })).rejects.toThrow(
+      /候选数/,
+    );
+  });
+
   test("same evidence and seed, same artwork", async () => {
     const run = () => runPixel({ candidate_1: succeeded("1") }, [evidence("ev-1", scene())], { candidates: 1 });
     const [a, b] = [await run(), await run()];

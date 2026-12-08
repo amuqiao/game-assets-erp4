@@ -3,10 +3,10 @@
 // 配成一对。首版只出 38×52。付费。
 import { defineJob } from "@erp4/sdk";
 import { assessBackdrop, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
-import { type ChainInfo, chainParams } from "../kit.ts";
+import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels } from "./pixel.ts";
 import { backdropPrompt } from "./prompts.ts";
 import { aspectCrop, trimBorders } from "./restore.ts";
@@ -22,7 +22,7 @@ export const OPENAI_BACKDROP: ChainInfo = {
 export const BACKDROP_TITLE_MAX = 100;
 
 const { colors, quality } = PAID_SHAPE;
-const Params = chainParams({ colors, quality }, { candidates: { min: 1, max: 4, default: 2 }, count: 1 }, ["s38x52"]);
+const Params = paidParams({ colors, quality }, { candidates: { min: 1, max: 4, default: 2 }, count: 1 }, ["s38x52"]);
 type P = PaidCommon;
 
 /** 背景这种素材：读数列、评估与属性（B2-0017 §3、§4）。 */

@@ -43,6 +43,15 @@ describe("art_split_openai", () => {
     expect(result).toEqual({ artwork: "aw-1", sprite: "sp-1", backdrop: "bd-1" });
   });
 
+  test("replay: bought images are handed to their layer, which then buys nothing", async () => {
+    const { submitted } = await run({ sprite_evidence: "ev-s", backdrop_evidence: "ev-b" });
+    expect(submitted[0]?.params).toMatchObject({ evidence: ["ev-s"], candidates: 1 });
+    expect(submitted[1]?.params).toMatchObject({ evidence: ["ev-b"], candidates: 1 });
+    // 不给的那层照常买图：不带 evidence。
+    const half = await run({ sprite_evidence: "ev-s" });
+    expect(half.submitted[1]?.params).not.toHaveProperty("evidence");
+  });
+
   test("a missing layer fails before composing and names the item that did land", async () => {
     const failed = run({}, { [BACKDROP]: "BEAD_BUS2_ASSET_NOT_ADMITTED" });
     await expect(failed).rejects.toMatchObject({

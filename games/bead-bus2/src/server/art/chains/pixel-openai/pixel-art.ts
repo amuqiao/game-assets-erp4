@@ -4,10 +4,10 @@
 import { defineJob } from "@erp4/sdk";
 import type { RgbaImage } from "@erp4/sdk/png";
 import type { ArtSize } from "../../sizes.ts";
-import { type ChainInfo, chainParams } from "../kit.ts";
+import type { ChainInfo } from "../kit.ts";
 import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { FRAMING_TITLES } from "./look.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
 import { sceneLabels, tidy } from "./pixel.ts";
 import { wholePrompt } from "./prompts.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
@@ -19,7 +19,7 @@ export const PIXEL_OPENAI: ChainInfo = {
   source_kind: "generated",
 };
 
-const Params = chainParams(PAID_SHAPE, { candidates: { min: 1, max: 6, default: 2 }, count: 1 });
+const Params = paidParams(PAID_SHAPE, { candidates: { min: 1, max: 6, default: 2 }, count: 1 });
 type P = PaidCommon;
 
 /** 按已知格数把整张图还原成预设尺寸（导入放大的像素画用：格数已知、不量格距），合并到颜色上限。 */

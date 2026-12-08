@@ -4,11 +4,11 @@
 import { defineJob, z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../../../shared/palette.ts";
 import { assessSprite, type SpriteKey, spriteAttributes } from "../../sprite.ts";
-import { type ChainInfo, chainParams } from "../kit.ts";
+import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
 import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
 import { FRAMING_TITLES } from "./look.ts";
-import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, paidParams, runPaidChain } from "./orchestrate.ts";
 import { spriteLabels } from "./pixel.ts";
 import { spritePrompt } from "./prompts.ts";
 import { aspectCrop } from "./restore.ts";
@@ -26,7 +26,7 @@ export const SPRITE_TITLE_MAX = 200;
 export const SPRITE_COLORS_MAX = 14;
 
 const { subject_en, framing, quality } = PAID_SHAPE;
-const Params = chainParams(
+const Params = paidParams(
   {
     subject_en,
     framing,

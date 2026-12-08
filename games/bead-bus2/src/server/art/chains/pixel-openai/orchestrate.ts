@@ -1,15 +1,15 @@
 // OpenAI 付费链路共用的编排（B2-0017 §1–§4）：step draw 按每张候选的子种子抽一张卡（`look.ts`，手写主体、指定取景与
 // 颜色数覆盖抽签）、写提示词 → 每个候选一个可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按
 // 链路的落件方式评估、挑选、报告、落件（默认落成画作，`ARTWORK_LANDING`）。生图请求：画布按预设宽高比、质量可选、背景
-// 由链路定。
+// 由链路定。给了已买原图（参数 `evidence`，重放）就不买图：第 n 张原图配第 n 张卡，其余照常，免费。
 import { createHash } from "node:crypto";
-import { choice, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
+import { choice, evidenceRef, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { SplitMix64 } from "../../../../shared/random.ts";
 import { VOCAB } from "../../../vocab-data.ts";
 import { candidateKeys, IMAGES_GENERATE } from "../../jobs.ts";
 import { type ArtSize, artSizeByKey } from "../../sizes.ts";
-import { type ChainCandidate, type ChainCommon, type ChainInfo, finishChain } from "../kit.ts";
+import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
 import { type Card, drawCard, FRAMING_TITLES, FRAMINGS, type Framing, LOOK } from "./look.ts";
 
 /** 链路怎么落件：落成哪种产品（`finish`）与都不合格时的失败码。 */
@@ -51,7 +51,39 @@ export const PAID_SHAPE = {
     .meta({ title: "生图质量", description: "images.generate 的质量（默认 low，最便宜）" }),
 };
 
+/**
+ * 付费链路的参数：链路共用参数 + 链路旋钮 + 已买原图 `evidence`（重放：给了就不买图，张数须等于候选数，第 n 张配第 n
+ * 张卡；用原 Job 的种子即原来的卡）。
+ */
+export function paidParams<S extends z.core.$ZodLooseShape>(
+  shape: S,
+  limits: Parameters<typeof chainParams>[1],
+  sizes?: readonly string[],
+) {
+  return chainParams(
+    {
+      ...shape,
+      evidence: z.array(evidenceRef()).min(1).max(limits.candidates.max).optional().meta({
+        title: "已买原图",
+        description:
+          "重放：给了就不买图，免费按当前链路重走还原、评估与落件；张数须等于候选数，第 n 张配第 n 张卡（用原 Job 的种子即原来的卡）",
+      }),
+    },
+    limits,
+    sizes,
+  ).superRefine((raw, issue) => {
+    const p = raw as unknown as PaidCommon;
+    if (p.evidence !== undefined && p.evidence.length !== p.candidates)
+      issue.addIssue({
+        code: "custom",
+        path: ["evidence"],
+        message: `已买原图 ${p.evidence.length} 张，候选数是 ${p.candidates}：两者须相等`,
+      });
+  });
+}
+
 export interface PaidCommon extends ChainCommon {
+  readonly evidence?: string[] | undefined;
   readonly subject_en?: string | undefined;
   readonly framing?: Framing | undefined;
   readonly colors?: number | undefined;
@@ -112,27 +144,10 @@ export async function runPaidChain<P extends PaidCommon>(
     );
     return { cards, asks: cards.map((card) => spec.image(card, size, params, VOCAB.bans)) };
   });
-  const keys = candidateKeys(params.candidates);
-  for (const [index, key] of keys.entries()) {
-    const ask = asks[index] as ImageAsk;
-    await ctx.submitChild(
-      key,
-      IMAGES_GENERATE,
-      { prompt: ask.prompt, size: size.canvas, quality: params.quality, background: ask.background },
-      { required: false },
-    );
-  }
-  const { children } = await ctx.awaitChildren(keys);
-  const bought: { index: number; id: string; model: string }[] = [];
-  const failures: string[] = [];
-  for (const [index, key] of keys.entries()) {
-    const child = children[key];
-    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
-    if (child.state === "SUCCEEDED") {
-      const { evidence_id, model } = ImagesResult.parse(child.result);
-      bought.push({ index, id: evidence_id, model });
-    } else failures.push(`${key} ${child.code}`);
-  }
+  const { bought, failures } =
+    params.evidence === undefined
+      ? await buyImages(ctx, params, size, asks)
+      : { bought: params.evidence.map((id, index) => ({ index, id, model: REPLAYED })), failures: [] };
   if (bought.length === 0) {
     const detail = failures.join("；");
     if (failures.some((f) => PURCHASE_STOPPERS.has(f.split(" ")[1] as string)))
@@ -183,6 +198,40 @@ export async function runPaidChain<P extends PaidCommon>(
     ],
     { vocab_version: dataVersion() },
   );
+}
+
+/** 重放时原图的「生图模型」列：原图是别的 Job 买的。 */
+const REPLAYED = "已买原图（重放）";
+
+/** 每张候选一个可选的 `images.generate` 子 Job（调用键 `candidate_<n>`）；买到的与失败的分开。 */
+async function buyImages<P extends PaidCommon>(
+  ctx: OrchestrationContext<P>,
+  params: P,
+  size: ArtSize,
+  asks: readonly ImageAsk[],
+): Promise<{ bought: { index: number; id: string; model: string }[]; failures: string[] }> {
+  const keys = candidateKeys(params.candidates);
+  for (const [index, key] of keys.entries()) {
+    const ask = asks[index] as ImageAsk;
+    await ctx.submitChild(
+      key,
+      IMAGES_GENERATE,
+      { prompt: ask.prompt, size: size.canvas, quality: params.quality, background: ask.background },
+      { required: false },
+    );
+  }
+  const { children } = await ctx.awaitChildren(keys);
+  const bought: { index: number; id: string; model: string }[] = [];
+  const failures: string[] = [];
+  for (const [index, key] of keys.entries()) {
+    const child = children[key];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
+    if (child.state === "SUCCEEDED") {
+      const { evidence_id, model } = ImagesResult.parse(child.result);
+      bought.push({ index, id: evidence_id, model });
+    } else failures.push(`${key} ${child.code}`);
+  }
+  return { bought, failures };
 }
 
 /** 链路自己的报告块：每张原图的主体、模型、还原读数与提示词；买不到或还原不了的写明原因。 */

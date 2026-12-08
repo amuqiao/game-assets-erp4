@@ -1,7 +1,8 @@
 // 分开出图（B2-0017 §4）：一键跑「角色层 + 背景 → 合成」。同一个种子、每样一张候选，角色层与背景就抽到同一张卡（主体、
 // 取景、场景、配色配成一对）；两样都落件后提交合成，产出画作。子任务都是非必需：哪样没出来由这里判定并写明，已落的
-// 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。
-import { choice, defineJob, z } from "@erp4/sdk";
+// 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。给了已买原图
+// （`sprite_evidence`、`backdrop_evidence`，重放）就转给对应子任务，那一层不买图。
+import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
 import { Seed32 } from "../../../job-schemas.ts";
 import { COMPOSE } from "../compose/index.ts";
 import { OPENAI_BACKDROP } from "./backdrop.ts";
@@ -22,6 +23,12 @@ const Params = z.strictObject({
   subject_en,
   framing,
   quality,
+  sprite_evidence: evidenceRef()
+    .optional()
+    .meta({ title: "已买角色原图", description: "重放：给了角色层就不买图（用原 Job 的种子即原来的卡）" }),
+  backdrop_evidence: evidenceRef()
+    .optional()
+    .meta({ title: "已买背景原图", description: "重放：给了背景就不买图（用原 Job 的种子即原来的卡）" }),
   seed: Seed32.optional().meta({
     title: "种子",
     description: "角色层与背景共用，同种子同卡；不填取任务自带的种子",
@@ -68,8 +75,19 @@ export const artSplitOpenai = defineJob({
       ...(params.subject_en === undefined ? {} : { subject_en: params.subject_en }),
       ...(params.framing === undefined ? {} : { framing: params.framing }),
     };
-    await ctx.submitChild("sprite", SPRITE_TYPE, { ...common, ...subject }, { required: false });
-    await ctx.submitChild("backdrop", BACKDROP_TYPE, common, { required: false });
+    const replay = (id: string | undefined) => (id === undefined ? {} : { evidence: [id] });
+    await ctx.submitChild(
+      "sprite",
+      SPRITE_TYPE,
+      { ...common, ...subject, ...replay(params.sprite_evidence) },
+      { required: false },
+    );
+    await ctx.submitChild(
+      "backdrop",
+      BACKDROP_TYPE,
+      { ...common, ...replay(params.backdrop_evidence) },
+      { required: false },
+    );
     const layers = await ctx.awaitChildren(["sprite", "backdrop"]);
     const why: string[] = [];
     const sprite = producedId(layers.children.sprite, "角色层", why);
