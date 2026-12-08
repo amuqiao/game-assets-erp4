@@ -35,14 +35,15 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares two products, seven jobs, one allocator, one exporter and three players", () => {
+  test("珠车 2 declares three products, eight jobs, one allocator, one exporter and three players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
-    expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "level"]);
+    expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
       "bead_bus2.art_procedural",
       ...CHAIN_JOBS.map((j) => j.type),
+      "bead_bus2.backdrop_openai",
       "bead_bus2.level_make",
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
@@ -72,6 +73,7 @@ describe("game", () => {
       "BEAD_BUS2_WRITE_INVALID",
       "BEAD_BUS2_NO_CANDIDATE",
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      "BEAD_BUS2_ASSET_NOT_ADMITTED",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
       "BEAD_BUS2_READINGS_UNKNOWN",
@@ -330,6 +332,8 @@ describe("jobs", () => {
         j.paid ?? false,
         j.timeout_ms ?? null,
       ]),
+      // 背景链路（B2-0017 §3）：付费的公开出图 Job。
+      ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       [
         "bead_bus2.level_make",
         "PRODUCTION",

@@ -10,6 +10,7 @@ import type { Grid } from "../../image.ts";
 import { lightness } from "../../process/index.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { type ChainInfo, chainParams } from "../kit.ts";
+import { backdropPrompt } from "./backdrop.ts";
 import { type Look, pixelLook } from "./look.ts";
 import { type ImageParams, PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { DARK_LIGHTNESS, spriteLabels, tidy } from "./pixel.ts";
@@ -56,20 +57,6 @@ export function spritePrompt(subject: string, colors: number, look: Look, bans: 
     "A thick, dark, closed outline one pixel wide around the whole character and its main parts; a colorful outfit with stripes, spots or patches; two or three flat tones of shading on each part; pink blush and simple small dark eyes with one white highlight.",
     `Bold saturated flat colors, about ${Math.max(5, colors - 3)} colors: no gradients, no anti-aliasing, no blur, no soft shading.`,
     tail(bans, "No background, no ground, no shadow, no text, no frame, no watermark"),
-  ].join(" ");
-}
-
-/**
- * 背景：按子种子抽的场景，没有角色；色相多、明度近——许多中等柔和色块与宽色带（5–7 种鲜艳色相，相邻区域明度接近），
- * 无花纹、无黑、物件不描边，一切至少 3 格宽。背景要退后：高反差的花纹会和主体抢（RS-30 §5）。
- */
-export function backgroundPrompt(size: ArtSize, colors: number, look: Look, bans: readonly string[]): string {
-  return [
-    `Very low-resolution pixel art background for a bead puzzle game: ${look.scene}, with no characters, no people and no animals. It is a backdrop behind a character: colorful, but it never competes with the character.`,
-    `The whole picture is only ${size.width} pixels wide and ${size.height} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor. Because the picture is so small, every shape and band is at least 3 pixels wide.`,
-    "The scene is broken into many medium-sized soft shapes and wide color bands (each about 4 to 10 pixels across) in five to seven different bright hues such as pink, cyan, yellow, lilac, mint and orange; neighboring areas differ in hue but are close in brightness, so the background reads as a colorful mosaic with low contrast. Objects are simple shapes without dark outlines; no black, no very dark colors, no stripes, no checks, no zigzags, no thin lines, no single scattered pixels.",
-    `The main colors are ${look.scheme} plus the other bright hues, about ${colors} colors in total: no anti-aliasing, no blur, no dithering.`,
-    tail(bans, "No text, no letters, no frame, no border, no watermark"),
   ].join(" ");
 }
 
@@ -154,7 +141,7 @@ const spec: PaidChainSpec<P> = {
     const look = pixelLook(seed);
     return [
       { role: "sprite", prompt: spritePrompt(subject, params.colors, look, bans), background: "transparent" },
-      { role: "background", prompt: backgroundPrompt(size, params.colors, look, bans), background: "opaque" },
+      { role: "background", prompt: backdropPrompt(size, params.colors, look, bans), background: "opaque" },
     ];
   },
   restore(images, size, params, seed) {

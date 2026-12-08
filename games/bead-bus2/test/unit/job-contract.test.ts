@@ -7,7 +7,7 @@ import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
-import { pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
+import { calmBackdropGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
 import { CAT, OUT } from "./support/llm-outputs.ts";
@@ -101,6 +101,21 @@ describeJobContract(beadBus2Game, [
         result: { evidence_id: call.callKey.endsWith("_background") ? "ev-2" : "ev-1", model: "fake-flat" },
       }),
     },
+  },
+  {
+    name: "backdrop_openai (one candidate)",
+    type: "bead_bus2.backdrop_openai",
+    params: { candidates: 1, count: 1, seed: 7 },
+    // 背景件要过背景评估：给一张安静的拼色背景。
+    evidence: [
+      evidence(
+        "ev-1",
+        encodePng(
+          renderFakeAi(calmBackdropGrid(), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+        ),
+      ),
+    ],
+    stubs: { "images.generate": images },
   },
   {
     // 最小尺寸、一个候选、小评估上限；level_build / level_measure 子 Job 由夹具真实执行。

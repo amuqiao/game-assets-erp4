@@ -1,5 +1,5 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
-// 是游戏的全部声明：画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
+// 是游戏的全部声明：背景素材（B2-0017）、画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
 // → 导出，以及三个试玩器入口。设计见 `docs/`。
 import {
   type AttributeDeclaration,
@@ -19,7 +19,10 @@ import {
   ArtGenerateParams,
   ArtProceduralParams,
   ArtSelectParams,
+  BACKDROP_MODEL,
+  BACKDROP_TITLE_MAX,
   BRIEF_MAX,
+  backdropOpenai,
   CHAIN_INFOS,
   CHAIN_JOBS,
   executeArtProcedural,
@@ -38,6 +41,7 @@ import {
   LevelMeasureResult,
   LevelsMakeParams,
   levelCurve,
+  OPENAI_BACKDROP,
   PAIRING_KINDS,
   PICK_CRAFTS,
   PICTURE_MODEL,
@@ -52,6 +56,7 @@ import {
   SYMMETRIES,
   SYMMETRY_TITLES,
   validateArtworkContent,
+  validateBackdropContent,
   validateLevelContent,
   WORD_MAX,
 } from "./src/server/index.ts";
@@ -107,6 +112,13 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "画作不合格",
     hint: "看失败详情差在哪条（尺寸、颜色数、空格、能否出珠；出关时还有规格的颜色区间）；重新出图、换尺寸、换画作或换规格",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_ASSET_NOT_ADMITTED",
+    status: null,
+    title: "素材不合格",
+    hint: "看失败详情各候选越界的读数（背景：硬边、平均区域、孤立像素、保真）；重新出图会重新抽场景",
     retryable: false,
   },
   {
@@ -594,6 +606,103 @@ export const artwork = defineProduct({
   appearance: { icon: "PICTURE", color: "MAGENTA" },
 });
 
+/** 背景（B2-0017 §3）：铺满的调色板像素画，不画角色；合成画作时垫在角色后面。读数按背景评估判合格，不合格不落件。 */
+export const backdrop = defineProduct({
+  id: "backdrop",
+  title: "背景",
+  description: "铺满的调色板像素画：一像素一珠、不画角色，格数等于预设尺寸；合成画作时垫在角色后面",
+  attributes: [
+    {
+      name: "title",
+      title: "名称",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: BACKDROP_TITLE_MAX },
+      required: true,
+      source: "GIVEN",
+      description: "场景（抽签原文）",
+    },
+    {
+      name: "size",
+      title: "尺寸",
+      type: "ENUM",
+      enum_values: ART_SIZE_VALUES,
+      required: true,
+      source: "GIVEN",
+      key: true,
+    },
+    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    decimal("hard_edges", "硬边占比", 0, 1, {
+      unit: "%",
+      description: "与上下左右某邻珠明度差够大的珠子占比；越高越吵，会和角色抢",
+    }),
+    decimal("mean_region", "平均区域面积", 1, ART_CELLS_MAX, {
+      unit: "珠",
+      description: "珠子数 ÷ 同色连通块数；过大则合成画区域过大",
+    }),
+    decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色的珠子占比" }),
+    decimal("fidelity", "保真分", 0, 1, { unit: "%", key: true, description: "规整后的像素一致率（像素口径）" }),
+    {
+      name: "backdrop_model",
+      title: "背景评估",
+      type: "ENUM",
+      enum_values: [{ value: BACKDROP_MODEL.key, title: "背景评估 b1" }],
+      required: true,
+      source: "GIVEN",
+      description: "判背景合格用的指标口径",
+    },
+    {
+      ...integer("backdrop_model_version", "背景评估版本", 1, 1_000_000),
+      source: "GIVEN",
+      description: "产出时该评估的版本号；改写区间后旧件不重判",
+    },
+    boolean("backdrop_hit", "背景合格", { key: true, description: "各读数都在背景评估的区间内" }),
+    decimal("backdrop_loss", "背景损失", 0, undefined, { description: "各项越出区间的量 ÷ 该项尺度之和；0 即合格" }),
+    {
+      name: "chain",
+      title: "背景链路",
+      type: "ENUM",
+      enum_values: [{ value: OPENAI_BACKDROP.key, title: OPENAI_BACKDROP.title }],
+      required: true,
+      source: "GIVEN",
+      key: true,
+      description: "出这张背景的链路（Job 类型去掉 bead_bus2. 前缀）",
+    },
+    {
+      name: "chain_version",
+      title: "链路版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: true,
+      source: "GIVEN",
+      description: "该链路生成算法的版本",
+    },
+    {
+      name: "pick_craft",
+      title: "挑选规则",
+      type: "ENUM",
+      enum_values: PICK_CRAFTS.enumValues(),
+      required: true,
+      source: "GIVEN",
+      description: "从候选里挑出这张的规则",
+    },
+    {
+      name: "pick_craft_version",
+      title: "挑选规则版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: true,
+      source: "GIVEN",
+      description: "该挑选规则的版本",
+    },
+    vocabVersion("抽场景、配色用的抽签池数据版本（`pixel-look.json` 等数据文件的摘要）"),
+  ],
+  title_attribute: "title",
+  summary_attributes: ["size", "colors", "hard_edges", "mean_region", "fidelity", "backdrop_hit"],
+  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
+  validate_content: validateBackdropContent,
+  appearance: { icon: "APPSTORE", color: "CYAN" },
+});
+
 const LEVEL_SIDE_MAX = LEVEL_LIMITS.side.max;
 const LEVEL_CELLS_MAX = LEVEL_SIDE_MAX ** 2;
 const optional = (attribute: AttributeDeclaration): AttributeDeclaration => ({ ...attribute, required: false });
@@ -987,8 +1096,18 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, level],
-  jobs: [artGenerate, artSelect, artProcedural, ...CHAIN_JOBS, levelMake, levelBuild, levelMeasure, levelsMake],
+  products: [artwork, backdrop, level],
+  jobs: [
+    artGenerate,
+    artSelect,
+    artProcedural,
+    ...CHAIN_JOBS,
+    backdropOpenai,
+    levelMake,
+    levelBuild,
+    levelMeasure,
+    levelsMake,
+  ],
   allocators: [levelCurveAllocator],
   exporters: [levelsExporter],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],

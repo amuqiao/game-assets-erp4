@@ -43,16 +43,21 @@ export interface ChainCandidate {
 /** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
 export const CHAIN_SIZES = ["s38x52", "s38x42", "s30x32", "s24x28"] as const;
 
-/** 链路共用的参数：尺寸、候选数、产出数、种子、挑选规则；`shape` 是链路自己的旋钮。 */
+/** 链路共用的参数：尺寸、候选数、产出数、种子、挑选规则；`shape` 是链路自己的旋钮，`sizes` 是链路支持的尺寸。 */
 export function chainParams<S extends z.core.$ZodLooseShape>(
   shape: S,
   limits: { readonly candidates: { min: number; max: number; default: number }; readonly count: number },
+  sizes: readonly string[] = CHAIN_SIZES,
 ) {
   return z
     .strictObject({
-      size: choice(Object.fromEntries(CHAIN_SIZES.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
+      size: choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
         .default("s38x52")
-        .meta({ title: "预设尺寸", description: "铺满的预设尺寸；竞品基准只有 38×52" }),
+        .meta({
+          title: "预设尺寸",
+          description:
+            sizes.length === 1 ? "只支持 38×52（唯一按竞品标定过的尺寸）" : "铺满的预设尺寸；竞品基准只有 38×52",
+        }),
       candidates: z
         .int()
         .min(limits.candidates.min)

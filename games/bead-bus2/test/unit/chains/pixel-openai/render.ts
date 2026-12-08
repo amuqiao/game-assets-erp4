@@ -133,3 +133,11 @@ export function pixelArtGrid(
   }
   return { width, height, rows };
 }
+
+/** 明度接近的四色拼块（5×5 一块）：安静、合格的背景（B2-0017 §3）。 */
+export function calmBackdropGrid(width = 38, height = 52): { width: number; height: number; rows: string[] } {
+  const rows = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => "jouq"[(Math.floor(x / 5) + 2 * Math.floor(y / 5)) % 4]).join(""),
+  );
+  return { width, height, rows };
+}

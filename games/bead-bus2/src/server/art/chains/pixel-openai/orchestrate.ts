@@ -1,6 +1,7 @@
-// 两条 OpenAI 像素画链路共用的编排（B2-0016 §7）：step draw 按种子抽每张的主体（或用手写的英文主体）→ 每个候选一个
-// 可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 共用底座评估、挑选、报告、落件。生图子 Job 的
-// 请求形状同插画链路（`imageRequest`）：画布按预设宽高比、质量可选、背景由链路定。
+// OpenAI 付费链路共用的编排（B2-0016 §7、B2-0017）：step draw 按种子抽每张的主体（或用手写的英文主体；不画主体的链路
+// 不抽）→ 每个候选一个可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按链路的落件方式评估、挑选、
+// 报告、落件（默认落成画作，`ARTWORK_LANDING`）。生图子 Job 的请求形状同插画链路（`imageRequest`）：画布按预设宽高比、
+// 质量可选、背景由链路定。
 import { createHash } from "node:crypto";
 import { choice, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
@@ -10,6 +11,20 @@ import { candidateKeys, IMAGES_GENERATE } from "../../jobs.ts";
 import { type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, finishChain } from "../kit.ts";
 import { drawColorCount, LOOK } from "./look.ts";
+
+/** 链路怎么落件：落成哪种产品（`finish`）、都不合格时的失败码、要不要按种子抽主体。 */
+export interface Landing {
+  readonly drawsSubject: boolean;
+  readonly notAdmitted: string;
+  readonly finish: typeof finishChain;
+}
+
+/** 落成画作：共用评估器与选择器（`finishChain`）。 */
+export const ARTWORK_LANDING: Landing = {
+  drawsSubject: true,
+  notAdmitted: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+  finish: finishChain,
+};
 
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4，同插画链路）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
@@ -73,6 +88,8 @@ export interface PaidChainSpec<P extends PaidCommon> {
   ): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
+  /** 不给即落成画作。 */
+  readonly landing?: Landing;
 }
 
 /** 按种子给每个候选抽一个主体：全部角色池里可抽的词（被禁的词不在内），按池与词的文件顺序。 */
@@ -102,6 +119,7 @@ export async function runPaidChain<P extends PaidCommon>(
   params: P,
   spec: PaidChainSpec<P>,
 ): Promise<ProductionOutput> {
+  const landing = spec.landing ?? ARTWORK_LANDING;
   const size = artSizeByKey(params.size);
   const seed = params.seed ?? ctx.seed();
   // 每张候选一个子种子：提示词（抽场景等）与还原共用。
@@ -109,8 +127,9 @@ export async function runPaidChain<P extends PaidCommon>(
   const perImage = Array.from({ length: params.candidates }, () => seeds.next());
   const imageParams = perImage.map((s): ImageParams<P> => ({ ...params, colors: params.colors ?? drawColorCount(s) }));
   const { subjects, asks } = await ctx.step("draw", async () => {
-    const subjects =
-      params.subject_en === undefined
+    const subjects = !landing.drawsSubject
+      ? Array.from({ length: params.candidates }, () => "")
+      : params.subject_en === undefined
         ? drawSubjects(seed, params.candidates)
         : Array.from({ length: params.candidates }, () => (params.subject_en as string).trim());
     return {
@@ -187,15 +206,18 @@ export async function runPaidChain<P extends PaidCommon>(
   const unusable = built.filter((b) => !b.outcome.ok);
   const lost = [
     ...failures.map((f) => `生图失败：${f}`),
-    ...unusable.map((b) => `原图 ${b.index + 1}（${b.subject}）：${(b.outcome as { problem: string }).problem}`),
+    ...unusable.map(
+      (b) =>
+        `原图 ${b.index + 1}${b.subject === "" ? "" : `（${b.subject}）`}：${(b.outcome as { problem: string }).problem}`,
+    ),
   ];
-  if (usable.length === 0) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", lost.join("\n"));
-  // 画作名就是主体（链路记在属性 `chain` 里，不占名字的字数）。
-  const candidates = usable.map((b) => ({ ...b.outcome.candidate, title: b.subject }));
+  if (usable.length === 0) return ctx.fail(landing.notAdmitted, lost.join("\n"));
+  // 名称就是主体（链路记在属性 `chain` 里，不占名字的字数）；不画主体的链路由还原给名称（如背景的场景）。
+  const candidates = usable.map((b) => ({ ...b.outcome.candidate, title: b.outcome.candidate.title ?? b.subject }));
   const prompts = asks.map((list) =>
     list.map((a) => (list.length === 1 ? a.prompt : `【${a.role}】${a.prompt}`)).join("\n"),
   );
-  return finishChain(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, prompts, lost)], {
+  return landing.finish(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, prompts, lost)], {
     vocab_version: dataVersion(),
   });
 }
@@ -227,7 +249,7 @@ function paidReport<P extends PaidCommon>(
           .filter((b) => b.outcome.ok)
           .map((b) => ({
             n: b.index + 1,
-            subject: b.subject,
+            subject: b.subject === "" ? "—" : b.subject,
             model: b.model,
             colors: b.colors,
             ...(b.outcome as { notes: Record<string, string | number> }).notes,
