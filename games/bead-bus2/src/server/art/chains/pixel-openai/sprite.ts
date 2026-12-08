@@ -11,11 +11,12 @@ import { lightness } from "../../process/index.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { type ChainInfo, chainParams } from "../kit.ts";
 import { backdropPrompt } from "./backdrop.ts";
-import { type Look, pixelLook } from "./look.ts";
+import { pixelLook } from "./look.ts";
 import { type ImageParams, PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { DARK_LIGHTNESS, spriteLabels, tidy } from "./pixel.ts";
 import { restorePixelArt } from "./pixel-art.ts";
 import { cellAgreement, type Restored, restoreGrid } from "./restore.ts";
+import { spritePrompt } from "./sprite-openai.ts";
 
 export const OPENAI_SPRITE: ChainInfo = {
   key: "art_openai_sprite",
@@ -47,18 +48,6 @@ const Params = chainParams(
 type P = PaidCommon & { readonly subject_scale: number };
 
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
-const tail = (bans: readonly string[], first: string) => `${[first, ...bans.map((b) => `no ${b}`)].join(", ")}.`;
-
-/** 角色：三分之四侧身、拿道具或做动作的 Q 版角色，花纹衣服、两三级明暗、闭合深描边，透明底；末尾接画面禁令。 */
-export function spritePrompt(subject: string, colors: number, look: Look, bans: readonly string[]): string {
-  return [
-    `A single 16-bit retro video game pixel art sprite: a cute chibi character (subject: ${subject}) with a big head, seen in three-quarter view, turned to one side and holding a prop or doing something playful, wearing ${look.accessory}; alone on a fully transparent background.`,
-    "About 40 pixels tall: every pixel is a large, crisp, equal-sized square block, aligned to one grid, upscaled with nearest-neighbor so the blocks stay sharp.",
-    "A thick, dark, closed outline one pixel wide around the whole character and its main parts; a colorful outfit with stripes, spots or patches; two or three flat tones of shading on each part; pink blush and simple small dark eyes with one white highlight.",
-    `Bold saturated flat colors, about ${Math.max(5, colors - 3)} colors: no gradients, no anti-aliasing, no blur, no soft shading.`,
-    tail(bans, "No background, no ground, no shadow, no text, no frame, no watermark"),
-  ].join(" ");
-}
 
 /** 角色的格数：高占画面 `scale`、宽不超过画宽 95%，按包围盒宽高比；每边至少 4 格。 */
 export function spriteCells(box: { w: number; h: number }, size: ArtSize, scale: number): [number, number] {

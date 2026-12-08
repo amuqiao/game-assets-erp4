@@ -12,7 +12,7 @@ const noisy = () => pixelArtGrid(38, 52, 21n);
 
 describe("backdrop assessment", () => {
   test("a calm close-lightness mosaic passes; a noisy picture with black lines does not and scores a larger loss", () => {
-    const [a, b] = [assessBackdrop(calm(), size, 0.95), assessBackdrop(noisy(), size, 0.95)];
+    const [a, b] = [assessBackdrop(calm(), 0.95), assessBackdrop(noisy(), 0.95)];
     expect(a.hit).toBe(true);
     expect(a.loss).toBe(0);
     expect(b.hit).toBe(false);
@@ -21,8 +21,8 @@ describe("backdrop assessment", () => {
   });
 
   test("a low fidelity alone fails the backdrop", () => {
-    expect(assessBackdrop(calm(), size, 0.1)).toMatchObject({ hit: false, gaps: { fidelity: expect.any(Number) } });
-    expect(assessBackdrop(calm(), size, 0.1).gaps.fidelity).toBeGreaterThan(0);
+    expect(assessBackdrop(calm(), 0.1)).toMatchObject({ hit: false, gaps: { fidelity: expect.any(Number) } });
+    expect(assessBackdrop(calm(), 0.1).gaps.fidelity).toBeGreaterThan(0);
   });
 });
 

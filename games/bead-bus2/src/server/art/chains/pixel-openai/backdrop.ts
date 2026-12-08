@@ -2,16 +2,13 @@
 // 按已知格数还原成预设尺寸的网格（同 OpenAI 像素画），合并到颜色数；背景评估（`backdrop.ts`）合格的按挑选规则挑，落成
 // 背景件。提示词：色相多、明度近、无花纹、无黑、物件不描边、一切至少 3 格宽——背景要退到主体后面（高反差的花纹会和
 // 主体抢）。首版只出 38×52。付费。
-import { defineJob, type GameContext, type ProducedItem, type ProductionOutput, type ReportBlock } from "@erp4/sdk";
-import { percent } from "../../../make/report-format.ts";
-import { artworkPng, PNG_MEDIA_TYPE } from "../../artwork-file.ts";
-import { assessBackdrop, BACKDROP_KEYS, type BackdropAssessment, backdropAttributes } from "../../backdrop.ts";
-import { PICK_CRAFTS, type PickResult, pickArtworks } from "../../pick-craft.ts";
-import { reportFile } from "../../report.ts";
-import { type ArtSize, artSizeByKey } from "../../sizes.ts";
-import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams } from "../kit.ts";
+import { defineJob } from "@erp4/sdk";
+import { assessBackdrop, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
+import type { ArtSize } from "../../sizes.ts";
+import { type ChainInfo, chainParams } from "../kit.ts";
+import { type AssetKind, assetLanding } from "./asset.ts";
 import { type Look, pixelLook } from "./look.ts";
-import { type Landing, PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
+import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { restorePixelArt } from "./pixel-art.ts";
 
 export const OPENAI_BACKDROP: ChainInfo = {
@@ -44,163 +41,25 @@ export function backdropPrompt(size: ArtSize, colors: number, look: Look, bans: 
   ].join(" ");
 }
 
-interface Judged {
-  readonly candidate: ChainCandidate;
-  readonly assessment: BackdropAssessment;
-}
-
-const round2 = (v: number) => Math.round(v * 100) / 100;
-
-/** 背景的落件：背景评估 → 挑选（只在合格的里挑）→ 报告 → 落件。都不合格以 `BEAD_BUS2_ASSET_NOT_ADMITTED` 失败。 */
-export function finishBackdrop(
-  ctx: Pick<GameContext<unknown>, "fail">,
-  chain: ChainInfo,
-  params: ChainCommon,
-  seed: number,
-  candidates: readonly ChainCandidate[],
-  extraReport: readonly ReportBlock[] = [],
-  extraAttributes: Readonly<Record<string, string>> = {},
-): ProductionOutput {
-  const size = artSizeByKey(params.size);
-  const judged: Judged[] = candidates.map((candidate) => {
-    if (candidate.fidelity === null) throw new Error("a backdrop candidate always has a fidelity");
-    return { candidate, assessment: assessBackdrop(candidate.grid, size, candidate.fidelity) };
-  });
-  const result = pickArtworks(
-    params.pick_craft,
-    judged.map((j) => ({
-      rows: j.candidate.grid.rows,
-      admitted: j.assessment.hit,
-      loss: j.assessment.loss,
-      fidelity: j.candidate.fidelity,
-    })),
-    params.count,
-  );
-  const outside = (j: Judged) =>
-    BACKDROP_KEYS.filter((k) => j.assessment.gaps[k] > 0)
-      .map((k) => `${k} ${j.assessment.values[k]}`)
-      .join("、");
-  if (result.picked.length === 0)
-    return ctx.fail(
-      "BEAD_BUS2_ASSET_NOT_ADMITTED",
-      judged
-        .map((j, i) => `候选 ${i + 1}：${outside(j) === "" ? "与前面的候选相同" : `越界 ${outside(j)}`}`)
-        .join("\n"),
-    );
-  const titleOf = (i: number) =>
-    (judged[i]?.candidate.title ?? `${chain.title} #${seed}-${i + 1}`).slice(0, BACKDROP_TITLE_MAX);
-  const report = reportFile({
-    blocks: backdropReport(chain, params, size, seed, judged, result, outside, extraReport),
-  });
-  const items: ProducedItem[] = result.picked.map((index) => {
-    const j = judged[index] as Judged;
-    return {
-      attributes: {
-        ...backdropAttributes(titleOf(index), size, j.candidate.grid, j.candidate.fidelity as number),
-        chain: chain.key,
-        chain_version: chain.version,
-        pick_craft: params.pick_craft,
-        pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
-        ...extraAttributes,
-      },
-      content: { bytes: artworkPng(j.candidate.grid), media_type: PNG_MEDIA_TYPE },
-      report,
-    };
-  });
-  return { items };
-}
-
-function backdropReport(
-  chain: ChainInfo,
-  params: ChainCommon,
-  size: ArtSize,
-  seed: number,
-  judged: readonly Judged[],
-  result: PickResult,
-  outside: (j: Judged) => string,
-  extra: readonly ReportBlock[],
-): ReportBlock[] {
-  const verdict = (j: Judged, i: number) => {
-    const twin = result.duplicateOf[i];
-    if (twin !== null && twin !== undefined) return `同候选 ${twin + 1}`;
-    if (!j.assessment.hit) return `不合格：越界 ${outside(j)}`;
-    const rank = result.picked.indexOf(i);
-    return rank >= 0 ? `选中（第 ${rank + 1}）` : "合格，未选";
-  };
-  return [
-    {
-      kind: "TABLE",
-      title: "结论",
-      columns: [
-        { key: "label", label: "项" },
-        { key: "value", label: "值" },
-      ],
-      rows: [
-        { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
-        { label: "挑选", value: `${result.picked.length} / ${params.count} 张（候选 ${judged.length}）` },
-        { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
-        { label: "尺寸", value: size.title },
-        { label: "种子", value: seed },
-      ],
-    },
-    {
-      kind: "SECTION",
-      title: "候选",
-      summary: judged.map((j, i) => verdict(j, i).split("：")[0]).join("、"),
-      blocks: [
-        {
-          kind: "IMAGES",
-          title: "候选图",
-          images: judged.map((j, i) => ({
-            label: `候选 ${i + 1}`,
-            caption: `${verdict(j, i)}；${j.candidate.detail}`.slice(0, 200),
-            highlight: result.picked.includes(i),
-            source: {
-              kind: "INLINE",
-              media_type: "image/png",
-              data: Buffer.from(artworkPng(j.candidate.grid)).toString("base64"),
-            },
-          })),
-        },
-        {
-          kind: "TABLE",
-          title: "读数",
-          columns: [
-            { key: "n", label: "候选" },
-            { key: "loss", label: "背景损失" },
-            { key: "hard_edges", label: "硬边占比" },
-            { key: "mean_region", label: "平均区域面积" },
-            { key: "noise", label: "孤立像素率" },
-            { key: "fidelity", label: "保真分" },
-            { key: "verdict", label: "判定" },
-          ],
-          rows: judged.map((j, i) => ({
-            n: i + 1,
-            loss: round2(j.assessment.loss),
-            hard_edges: percent(j.assessment.values.hard_edges),
-            mean_region: j.assessment.values.mean_region,
-            noise: percent(j.assessment.values.noise),
-            fidelity: percent(j.assessment.values.fidelity),
-            verdict: verdict(j, i),
-          })),
-        },
-      ],
-    },
-    ...extra,
-  ];
-}
-
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
-const BACKDROP_LANDING: Landing = {
-  drawsSubject: false,
-  notAdmitted: "BEAD_BUS2_ASSET_NOT_ADMITTED",
-  finish: finishBackdrop,
+/** 背景这种素材：读数列、评估与属性（B2-0017 §3、§4）。 */
+const BACKDROP: AssetKind<BackdropKey> = {
+  title: "背景",
+  titleMax: BACKDROP_TITLE_MAX,
+  columns: [
+    { key: "hard_edges", label: "硬边占比", percent: true },
+    { key: "mean_region", label: "平均区域面积", percent: false },
+    { key: "noise", label: "孤立像素率", percent: true },
+    { key: "fidelity", label: "保真分", percent: true },
+  ],
+  assess: assessBackdrop,
+  attributes: backdropAttributes,
 };
 
 const spec: PaidChainSpec<P> = {
   chain: OPENAI_BACKDROP,
-  landing: BACKDROP_LANDING,
+  landing: assetLanding(BACKDROP, false),
   images: (_subject, size, params, bans, seed) => [
     { role: "backdrop", prompt: backdropPrompt(size, params.colors, pixelLook(seed), bans), background: "opaque" },
   ],

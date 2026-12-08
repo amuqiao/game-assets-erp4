@@ -2,10 +2,11 @@
 // 「当衬底合不合格」：硬边占比（太吵会抢主体）、平均区域面积（太平滑会让合成画区域过大）、孤立像素率（杂点）、保真分。
 // 区间是带版本的可调常量（`BACKDROP_MODEL`），改区间即版本 +1；测试不锁区间值。
 import type { AttributeValues } from "@erp4/sdk";
-import { pictureReadings } from "../../shared/features/index.ts";
+import { isolatedShare } from "../../shared/features/index.ts";
 import { EMPTY_CELL } from "../../shared/palette.ts";
 import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
+import { type AssetAssessment, type AssetModel, assessByIntervals } from "./asset-model.ts";
 import type { Grid } from "./image.ts";
 import { ART_SIZES, type ArtSize } from "./sizes.ts";
 import { styleOf } from "./style.ts";
@@ -18,7 +19,7 @@ export type BackdropKey = (typeof BACKDROP_KEYS)[number];
  * 背景评估 `b1` 版本 1（2026-12-08）：初值按已买背景量得。多色相低反差背景硬边 0.02–0.29、平均区域 13–25 珠；粗花纹背景
  * 硬边 0.27–0.85；过平滑背景平均区域 29–71 珠，合成后 p3 多半不中。
  */
-export const BACKDROP_MODEL = Object.freeze({
+export const BACKDROP_MODEL: AssetModel<BackdropKey> = Object.freeze({
   key: "b1",
   version: 1,
   intervals: Object.freeze<Record<BackdropKey, readonly [number, number]>>({
@@ -36,37 +37,27 @@ export const BACKDROP_MODEL = Object.freeze({
 });
 
 /** 由网格量得的背景读数（保真分另给）。 */
-export function backdropReadings(grid: Grid, size: ArtSize) {
+export function backdropReadings(grid: Grid) {
   return {
     hard_edges: styleOf(grid).hardEdges,
     mean_region: textureOf(grid).meanRegion,
-    noise: pictureReadings(grid, size.smax).noise,
+    noise: isolatedShare(grid),
   };
 }
 
-export interface BackdropAssessment {
-  readonly values: Readonly<Record<BackdropKey, number>>;
-  readonly gaps: Readonly<Record<BackdropKey, number>>;
-  readonly loss: number;
-  readonly hit: boolean;
-}
+export type BackdropAssessment = AssetAssessment<BackdropKey>;
 
-/** 越界量 ÷ 尺度之和；都在区间内即命中。 */
-export function assessBackdrop(grid: Grid, size: ArtSize, fidelity: number): BackdropAssessment {
-  const values = { ...backdropReadings(grid, size), fidelity: Math.round(fidelity * 1000) / 1000 };
-  const gaps = Object.fromEntries(
-    BACKDROP_KEYS.map((k) => {
-      const [lo, hi] = BACKDROP_MODEL.intervals[k];
-      return [k, Math.max(0, lo - values[k], values[k] - hi) / BACKDROP_MODEL.scale[k]];
-    }),
-  ) as Record<BackdropKey, number>;
-  const raw = BACKDROP_KEYS.reduce((s, k) => s + gaps[k], 0);
-  return { values, gaps, loss: Math.round(raw * 100) / 100, hit: raw === 0 };
+/** 越界量 ÷ 尺度之和；都在区间内即合格。 */
+export function assessBackdrop(grid: Grid, fidelity: number): BackdropAssessment {
+  return assessByIntervals(BACKDROP_MODEL, BACKDROP_KEYS, {
+    ...backdropReadings(grid),
+    fidelity: Math.round(fidelity * 1000) / 1000,
+  });
 }
 
 /** 背景件的属性：名称（场景）、尺寸、颜色数、读数与判定；链路身份由链路另加。 */
 export function backdropAttributes(title: string, size: ArtSize, grid: Grid, fidelity: number): AttributeValues {
-  const a = assessBackdrop(grid, size, fidelity);
+  const a = assessBackdrop(grid, fidelity);
   return {
     title,
     size: size.key,
@@ -91,7 +82,7 @@ export function validateBackdropContent(content: Uint8Array, attributes: Attribu
   const empty = grid.rows.join("").split(EMPTY_CELL).length - 1;
   if (empty > 0) return [`背景须铺满，原件有 ${empty} 格空格`];
   const problems: string[] = [];
-  for (const [name, value] of Object.entries({ colors: gridStats(grid).colors, ...backdropReadings(grid, size) }))
+  for (const [name, value] of Object.entries({ colors: gridStats(grid).colors, ...backdropReadings(grid) }))
     if (attributes[name] !== value) problems.push(`属性 ${name} 为 ${String(attributes[name])}，背景实际为 ${value}`);
   return problems;
 }

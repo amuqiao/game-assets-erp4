@@ -1,5 +1,5 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
-// 是游戏的全部声明：背景素材（B2-0017）、画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
+// 是游戏的全部声明：角色与背景素材（B2-0017）、画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
 // → 导出，以及三个试玩器入口。设计见 `docs/`。
 import {
   type AttributeDeclaration,
@@ -42,6 +42,7 @@ import {
   LevelsMakeParams,
   levelCurve,
   OPENAI_BACKDROP,
+  OPENAI_SPRITE_ASSET,
   PAIRING_KINDS,
   PICK_CRAFTS,
   PICTURE_MODEL,
@@ -51,13 +52,18 @@ import {
   runArtGenerate,
   runLevelMake,
   SCENE_MAX,
+  SPRITE_MODEL,
+  SPRITE_SIDE_MAX,
+  SPRITE_TITLE_MAX,
   STORY_MAX,
   SUBJECT_MAX,
   SYMMETRIES,
   SYMMETRY_TITLES,
+  spriteOpenai,
   validateArtworkContent,
   validateBackdropContent,
   validateLevelContent,
+  validateSpriteContent,
   WORD_MAX,
 } from "./src/server/index.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
@@ -606,6 +612,93 @@ export const artwork = defineProduct({
   appearance: { icon: "PICTURE", color: "MAGENTA" },
 });
 
+/** 角色（B2-0017 §2）：透明底的调色板像素画，格数就是模型自带的格数（不缩放）；合成画作时摆在背景前。读数按角色评估判合格。 */
+export const sprite = defineProduct({
+  id: "sprite",
+  title: "角色",
+  description: "透明底的调色板像素画：一像素一珠、单个角色、裁到包围盒；格数是定稿尺寸，合成时不再缩放",
+  attributes: [
+    {
+      name: "title",
+      title: "名称",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: SPRITE_TITLE_MAX },
+      required: true,
+      source: "GIVEN",
+      description: "主体（抽签或手写的英文原文）",
+    },
+    integer("width", "宽（格）", 1, SPRITE_SIDE_MAX),
+    integer("height", "高（格）", 1, SPRITE_SIDE_MAX, { key: true }),
+    integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
+    decimal("noise", "孤立像素率", 0, 1, { unit: "%", description: "四邻都不同色（空格与画外算不同）的珠子占比" }),
+    decimal("outline", "描边占比", 0, 1, {
+      unit: "%",
+      key: true,
+      description: "剪影格（四邻有空格）里深色格的比例；闭合的深描边让角色从背景里跳出来",
+    }),
+    decimal("fidelity", "保真分", 0, 1, { unit: "%", key: true, description: "还原后的像素一致率（像素口径）" }),
+    {
+      name: "sprite_model",
+      title: "角色评估",
+      type: "ENUM",
+      enum_values: [{ value: SPRITE_MODEL.key, title: "角色评估 s1" }],
+      required: true,
+      source: "GIVEN",
+      description: "判角色合格用的指标口径",
+    },
+    {
+      ...integer("sprite_model_version", "角色评估版本", 1, 1_000_000),
+      source: "GIVEN",
+      description: "产出时该评估的版本号；改写区间后旧件不重判",
+    },
+    boolean("sprite_hit", "角色合格", { key: true, description: "各读数都在角色评估的区间内" }),
+    decimal("sprite_loss", "角色损失", 0, undefined, { description: "各项越出区间的量 ÷ 该项尺度之和；0 即合格" }),
+    {
+      name: "chain",
+      title: "角色链路",
+      type: "ENUM",
+      enum_values: [{ value: OPENAI_SPRITE_ASSET.key, title: OPENAI_SPRITE_ASSET.title }],
+      required: true,
+      source: "GIVEN",
+      key: true,
+      description: "出这个角色的链路（Job 类型去掉 bead_bus2. 前缀）",
+    },
+    {
+      name: "chain_version",
+      title: "链路版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: true,
+      source: "GIVEN",
+      description: "该链路生成算法的版本",
+    },
+    {
+      name: "pick_craft",
+      title: "挑选规则",
+      type: "ENUM",
+      enum_values: PICK_CRAFTS.enumValues(),
+      required: true,
+      source: "GIVEN",
+      description: "从候选里挑出这个的规则",
+    },
+    {
+      name: "pick_craft_version",
+      title: "挑选规则版本",
+      type: "INTEGER",
+      constraints: { min: 1, max: 1_000 },
+      required: true,
+      source: "GIVEN",
+      description: "该挑选规则的版本",
+    },
+    vocabVersion("抽主体、配饰用的数据版本（角色池等与 `pixel-look.json` 的摘要）"),
+  ],
+  title_attribute: "title",
+  summary_attributes: ["width", "height", "colors", "outline", "fidelity", "sprite_hit"],
+  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
+  validate_content: validateSpriteContent,
+  appearance: { icon: "STAR", color: "PURPLE" },
+});
+
 /** 背景（B2-0017 §3）：铺满的调色板像素画，不画角色；合成画作时垫在角色后面。读数按背景评估判合格，不合格不落件。 */
 export const backdrop = defineProduct({
   id: "backdrop",
@@ -1096,12 +1189,13 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, backdrop, level],
+  products: [artwork, sprite, backdrop, level],
   jobs: [
     artGenerate,
     artSelect,
     artProcedural,
     ...CHAIN_JOBS,
+    spriteOpenai,
     backdropOpenai,
     levelMake,
     levelBuild,

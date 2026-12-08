@@ -7,7 +7,7 @@ import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
-import { calmBackdropGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
+import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
 import { CAT, OUT } from "./support/llm-outputs.ts";
@@ -101,6 +101,21 @@ describeJobContract(beadBus2Game, [
         result: { evidence_id: call.callKey.endsWith("_background") ? "ev-2" : "ev-1", model: "fake-flat" },
       }),
     },
+  },
+  {
+    name: "sprite_openai (one candidate)",
+    type: "bead_bus2.sprite_openai",
+    params: { candidates: 1, count: 1, seed: 7 },
+    // 角色件要过角色评估：给一个有闭合描边的透明底小人。
+    evidence: [
+      evidence(
+        "ev-1",
+        encodePng(
+          renderFakeAi(outlinedSpriteGrid(), { scale: 20, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+        ),
+      ),
+    ],
+    stubs: { "images.generate": images },
   },
   {
     name: "backdrop_openai (one candidate)",

@@ -101,6 +101,7 @@ describe("assembleHost", () => {
         j.execution,
         j.execution === "LEAF" ? "jobs.default" : "jobs.orchestration",
       ]),
+      ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).

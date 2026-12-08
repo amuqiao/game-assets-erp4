@@ -35,14 +35,15 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares three products, eight jobs, one allocator, one exporter and three players", () => {
+  test("珠车 2 declares four products, nine jobs, one allocator, one exporter and three players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
-    expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "backdrop", "level"]);
+    expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       "bead_bus2.art_generate",
       "bead_bus2.art_select",
       "bead_bus2.art_procedural",
       ...CHAIN_JOBS.map((j) => j.type),
+      "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
       "bead_bus2.level_make",
       "bead_bus2.level_build",
@@ -332,7 +333,8 @@ describe("jobs", () => {
         j.paid ?? false,
         j.timeout_ms ?? null,
       ]),
-      // 背景链路（B2-0017 §3）：付费的公开出图 Job。
+      // 角色、背景链路（B2-0017 §2、§3）：付费的公开出图 Job。
+      ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
       [
         "bead_bus2.level_make",

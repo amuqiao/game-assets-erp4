@@ -105,3 +105,33 @@ export function drawnCells(edges: Float64Array): number | null {
   }
   return null;
 }
+
+/**
+ * 模型自带的格距（像素，可带小数）：两轴边能量的自相关各自按能量归一后相加——格子是方的，两轴共用一个周期，单轴估错
+ * 倍频时另一轴能纠正；在 [3, 短边/8] 的滞后里取不低于最高峰 80% 的最小滞后峰（同 `drawnCells` 避开倍频），抛物线插值
+ * 到小数。边能量太弱（不是像素画）时为 null。
+ */
+export function cellPeriod(x: Float64Array, y: Float64Array): number | null {
+  const maxLag = Math.floor((Math.min(x.length, y.length) - 1) / 8);
+  if (maxLag < 4) return null;
+  const energy = (e: Float64Array) => e.reduce((s, v) => s + v * v, 0);
+  const [ex, ey] = [energy(x), energy(y)];
+  if (ex === 0 || ey === 0) return null;
+  const corr = (e: Float64Array, en: number, lag: number) => {
+    let s = 0;
+    for (let c = 0; c + lag < e.length; c++) s += (e[c] as number) * (e[c + lag] as number);
+    return s / en;
+  };
+  const cs: number[] = [];
+  for (let lag = 3; lag <= maxLag; lag++) cs.push(corr(x, ex, lag) + corr(y, ey, lag));
+  const top = Math.max(...cs);
+  if (top <= 0) return null;
+  for (let i = 1; i < cs.length - 1; i++) {
+    const [a, b, c] = [cs[i - 1] as number, cs[i] as number, cs[i + 1] as number];
+    if (b >= a && b >= c && b >= 0.8 * top) {
+      const d = a - 2 * b + c;
+      return i + 3 + (d === 0 ? 0 : (0.5 * (a - c)) / d);
+    }
+  }
+  return null;
+}

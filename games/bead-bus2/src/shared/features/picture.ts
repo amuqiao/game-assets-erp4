@@ -234,6 +234,14 @@ export function regionSizes(geometry: Geometry): number[] {
   return sizes;
 }
 
+/** 孤立像素率（同读数 `noise`）：不跑画面层模拟，给素材评估用。 */
+export function isolatedShare(grid: Grid): number {
+  const geometry = new Geometry(grid.width, grid.height, grid.rows);
+  const beads = geometry.beadCell.length;
+  if (beads === 0) throw new RangeError("isolated share needs at least one bead");
+  return round(isolatedBeads(geometry) / beads, 3);
+}
+
 function isolatedBeads(geometry: Geometry): number {
   const { cellColor, neighbors, beadCell } = geometry;
   let isolated = 0;
