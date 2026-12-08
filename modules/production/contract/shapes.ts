@@ -14,13 +14,23 @@ export const ProducedItemResult = z.strictObject({
 export const PRODUCTION_RESULT = z.strictObject({ items: z.array(ProducedItemResult) });
 
 /**
- * A batch's result: one entry per planned child (`call_key = entry:<index>`), the selected items (in selection order,
- * the same set as the batch's `job_outputs`, so the frontend lists them with `items:search { id[] }`), and the selected
- * items that were deleted by the time the batch committed (reused succeeded entries of a retry; not selected,
- * ADR-0015 §7).
+ * A batch's result: one entry per planned child (`call_key = entry:<index>`; a failed entry of a ranking batch keeps its
+ * failure `code`, null otherwise), the selected items (in selection order, the same set as the batch's `job_outputs`, so
+ * the frontend lists them with `items:search { id[] }`), the selected items that were deleted by the time the batch
+ * committed (reused succeeded entries of a retry; not selected), and the items a ranking batch recommended, best first
+ * (empty for other batches; the mark on the item is what counts, ADR-0015 §7).
  */
 export const BATCH_RESULT = z.strictObject({
-  entries: z.array(z.strictObject({ index: z.int32(), call_key: z.string(), job_id: z.string(), state: z.string() })),
+  entries: z.array(
+    z.strictObject({
+      index: z.int32(),
+      call_key: z.string(),
+      job_id: z.string(),
+      state: z.string(),
+      code: z.string().nullable(),
+    }),
+  ),
   selected: z.array(z.string()),
   unavailable: z.array(z.string()),
+  recommended: z.array(z.string()),
 });

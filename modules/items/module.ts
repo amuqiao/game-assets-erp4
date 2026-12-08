@@ -138,6 +138,8 @@ export function itemsParts(options: ItemsPartsOptions) {
     },
     readBlob: (file) => readObject(blobKey(file.sha256)),
     lockAlive: (tx, gameId, ids) => items.lockAlive(tx, gameId, ids),
+    lockForRanking: (tx, gameId, ids) => items.lockForRanking(tx, gameId, ids),
+    markRecommended: (tx, gameId, ids) => items.markRecommended(tx, gameId, ids),
     gradeLadderSnapshot: (tx, gameId, productId) =>
       gradeLadderSnapshot(tx, { ladders, catalogs: catalog }, gameId, productId),
     matchGrade: (tx, input) => matchGrade(tx, { catalogs: catalog, items }, input),

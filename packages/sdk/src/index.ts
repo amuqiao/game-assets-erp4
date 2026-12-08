@@ -54,6 +54,7 @@ export {
 export { type AnyJobDeclaration, defineGame, type GameDeclaration } from "./game.ts";
 export {
   type BatchJobDeclaration,
+  type BatchRanking,
   type CompositeJobDeclaration,
   defineJob,
   type JobDeclaration,
@@ -90,7 +91,7 @@ export {
   type RankedCandidate,
   type ScheduleDeclaration,
 } from "./operators.ts";
-export { batchParams, productionParams } from "./platform-params.ts";
+export { batchParams, entryPlatformParams, productionParams, RECOMMEND_MAX } from "./platform-params.ts";
 export {
   type Condition,
   type ContentValidator,

@@ -216,7 +216,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | `params`、`basis` | 冻结的参数；冻结的执行依据（所选偏好 / 分配算子 / 供应商与模型、规则快照、代码指纹） |
 | `inputs` | `[{ role, ref_kind: RefKind, ref_id }]`（来自 `job_inputs`） |
 | `outputs` | `{ count: int32, first: { ref_kind: RefKind, ref_id: string } \| null }`（来自 `job_outputs`；中性引用，平台不认识业务。缩略图、标题等由前端收集一页的 `ref_id` 后调一次 `items:search { id[] }` 取得，用户 2026-11-29「按建议」，对齐 Kiln 的中性 Job 外壳） |
-| `result` | 按类型固定（见 `JobType.result_schema`）；平台固定外壳：产件类 `items: [{ item_id, rank: int32, recommended, matched: boolean \| null }]`，批量 `entries: [{ index: int32, call_key, job_id, state }]`、`selected: string[]`（选交件 id，按选交顺序，与 `job_outputs` 同一集合，前端用 `items:search { id[] }` 列出）、`unavailable: string[]`（重试复用的成功条目中已删除的件，ADR-0015），导出类 `files: [{ name, media_type, size_bytes: int64, expires_at }]`；自动分配见 ADR-0026 §3 |
+| `result` | 按类型固定（见 `JobType.result_schema`）；平台固定外壳：产件类 `items: [{ item_id, rank: int32, recommended, matched: boolean \| null }]`，批量 `entries: [{ index: int32, call_key, job_id, state, code: string \| null }]`（`code` 为失败条目的失败码）、`selected: string[]`（选交件 id，按选交顺序，与 `job_outputs` 同一集合，前端用 `items:search { id[] }` 列出）、`unavailable: string[]`（重试复用的成功条目中已删除的件，ADR-0015）、`recommended: string[]`（排名批量推荐的件 id，按名次；不排名的批量为空，ADR-0015 §7），导出类 `files: [{ name, media_type, size_bytes: int64, expires_at }]`；自动分配见 ADR-0026 §3 |
 | `failure` | `{ code, title, hint \| null, retryable, detail?, problems?: ExportProblem[] } \| null`（`problems` 只在登记的 code 下出现，§1.5） |
 | `attempt` | int32 |
 | `progress` | `{ done: int32, failed: int32, total: int32 } \| null` |

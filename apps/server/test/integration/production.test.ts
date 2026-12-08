@@ -1,6 +1,7 @@
 // Production on the assembled host (PostgreSQL + MinIO, worker in this process), through the platform's Job interface:
 // leaf and orchestrated production (items, ranking, `matched`, outputs), source roles (single, self-continuing, many),
 // composite, MATCHED batches (selection, zero hits, a failing entry, retry reusing succeeded entries, `unavailable`),
+// ranking batches (recommendation across entries, tolerated failures),
 // admission races and holders, idempotency, `validate_only`, missing input content, audit of J3/J5/J6.
 
 import { exampleGame } from "@erp4/game-example/module";
@@ -246,6 +247,49 @@ test("a failing entry fails the batch; retry reruns only it, reuses the others a
     [failed.id],
   );
   expect(audit.map((a) => a.action)).toEqual(["JOB_SUBMIT", "JOB_RETRY"]);
+});
+
+test("a ranking batch recommends the best items across its entries; a failed entry is tolerated and listed", async () => {
+  control.failing.add("r1");
+  const done = await produced("lab", "chips.ranked", {
+    chips: [
+      { title: "r0", power: 3 },
+      { title: "r1", power: 99 },
+      { title: "r2", power: 9 },
+      { title: "r3", power: 5 },
+    ],
+    recommend: 2,
+  });
+  control.failing.delete("r1");
+  expect(done.result.entries.map((e: Json) => [e.call_key, e.state, e.code])).toEqual([
+    ["entry:0", "SUCCEEDED", null],
+    ["entry:1", "FAILED", "LAB_FLAKY"],
+    ["entry:2", "SUCCEEDED", null],
+    ["entry:3", "SUCCEEDED", null],
+  ]);
+  const stored = await items("lab", { id: done.result.selected });
+  const titleOf = new Map(stored.map((i) => [i.id, i.attributes.title]));
+  // Ranked across entries by the batch's preference; the mark is on the items, entries recommend nothing themselves.
+  expect(done.result.recommended.map((id: string) => titleOf.get(id))).toEqual(["r2", "r3"]);
+  expect(Object.fromEntries(stored.map((i) => [i.attributes.title, i.recommended]))).toEqual({
+    r0: false,
+    r2: true,
+    r3: true,
+  });
+  expect(await outputsOf(done.id)).toEqual(done.result.selected);
+});
+
+test("a ranking batch whose entries all failed fails; recommend 0 marks nothing", async () => {
+  control.failing.add("z0");
+  const accepted = await submit("lab", "chips.ranked", { chips: [{ title: "z0", power: 1 }] });
+  const failed = await settled("lab", accepted.body.id);
+  control.failing.delete("z0");
+  expect(failed.state).toBe("FAILED");
+  expect(failed.failure.code).toBe("JOB_BATCH_ENTRY_FAILED");
+
+  const none = await produced("lab", "chips.ranked", { chips: [{ title: "z1", power: 1 }], recommend: 0 });
+  expect(none.result.recommended).toEqual([]);
+  expect((await items("lab", { id: none.result.selected })).map((i) => i.recommended)).toEqual([false]);
 });
 
 test("planned inputs are held while the batch runs: the deletion check lists the batch, and nothing after it ends", async () => {

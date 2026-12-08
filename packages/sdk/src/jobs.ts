@@ -83,6 +83,18 @@ export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobB
   readonly recommend?: number;
 } & (Leaf<P, ProductionOutput> | Orchestrated<P, ProductionOutput>);
 
+/**
+ * A ranking batch (ADR-0015 §7, ADR-0025 §2): once every entry ended, the batch ranks the items of all its succeeded
+ * entries with its own preference and recommends the first `recommend` (a batch parameter, defaulting to this). The
+ * entry type declares no preference (its items are never recommended on their own) and the batch selects `ALL`.
+ */
+export interface BatchRanking {
+  /** Default of the batch parameter `recommend` (0–50). */
+  readonly recommend: number;
+  /** Preference ids allowed in the batch's `params.preference` and the default. */
+  readonly preferences: { readonly allowed: readonly string[]; readonly default: string };
+}
+
 export type BatchJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P> & {
   readonly kind: "BATCH";
   /** The production type each entry runs. */
@@ -90,6 +102,7 @@ export type BatchJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P
   /** Pure: the entries' parameters (1–50), frozen at acceptance. */
   plan(params: z.output<P>): readonly Readonly<Record<string, unknown>>[];
   readonly select: BatchSelect;
+  readonly ranking?: BatchRanking;
 };
 
 export type CompositeJobDeclaration<

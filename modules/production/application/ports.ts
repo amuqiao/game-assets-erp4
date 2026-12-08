@@ -6,7 +6,16 @@ import type { Database, FrozenRegistry } from "@erp4/platform";
 
 export type ItemsPort = Pick<
   ItemsService,
-  "createItems" | "registerBlob" | "putBlob" | "lockAlive" | "facts" | "readBlob" | "gradeLadderSnapshot" | "matchGrade"
+  | "createItems"
+  | "registerBlob"
+  | "putBlob"
+  | "lockAlive"
+  | "lockForRanking"
+  | "markRecommended"
+  | "facts"
+  | "readBlob"
+  | "gradeLadderSnapshot"
+  | "matchGrade"
 >;
 
 /** Evidence as game Jobs bind and read it (ADR-0018 §2, ADR-0019 §5). */

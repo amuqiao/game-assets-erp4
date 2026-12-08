@@ -39,7 +39,7 @@ import {
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
-import { type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
+import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
 import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
 import { readInputItem } from "../application/read-input.ts";
@@ -313,8 +313,18 @@ function batchFailure(failed: readonly { key: string; code: string; retryable: b
     : new AppFailure(final.code, false, { detail: `${final.key}；${detail}` });
 }
 
+/** Entry failures that leave spending unknown: a ranking batch fails on them too, they must not hide in a success. */
+const COST_UNCERTAIN: ReadonlySet<string> = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
+
 function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: BatchJobDeclaration) {
   const entry = game.jobs.find((j) => j.type === declaration.entry_type) as ProductionJobDeclaration;
+  const rankingOf = (p: Params): BatchRanking | null => {
+    if (declaration.ranking === undefined) return null;
+    const preference = game.preferences?.find((x) => x.id === p.preference);
+    if (preference === undefined)
+      throw new Error(`Batch ${declaration.type} has no preference ${String(p.preference)}`);
+    return { preference, recommend: p.recommend as number };
+  };
   const entryType = productionType(deps, game, entry);
   const entryParams = productionParams(entry);
   const entrySchema = jsonSchemaOf(entryParams, "input");
@@ -364,24 +374,37 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
       for (const [index, params] of plan.entries())
         await ctx.submitChild(keys[index] as string, entry.type, params, { required: false });
       const { children } = await ctx.awaitChildren(keys);
-      const failed = keys.flatMap((key) => {
+      const outcomes = keys.map((key) => {
         const outcome = children[key];
-        return outcome === undefined || outcome.state === "SUCCEEDED"
-          ? []
-          : [{ key, code: outcome.code, retryable: outcome.retryable }];
+        if (outcome === undefined) throw new Error(`awaitChildren returned no outcome for ${key}`);
+        return { key, outcome };
       });
-      if (failed.length > 0) throw batchFailure(failed);
-      const entries = keys.map((key, index) => {
-        const outcome = children[key];
-        if (outcome?.state !== "SUCCEEDED") throw new Error(`Entry ${key} did not succeed`);
-        return { index, call_key: key, job_id: outcome.job_id, items: PRODUCTION_RESULT.parse(outcome.result).items };
-      });
+      const failed = outcomes.flatMap(({ key, outcome }) =>
+        outcome.state === "SUCCEEDED" ? [] : [{ key, code: outcome.code, retryable: outcome.retryable }],
+      );
+      // A ranking batch tolerates failed entries while one succeeded, unless spending became unknown (ADR-0015 §7).
+      if (
+        failed.length > 0 &&
+        (declaration.ranking === undefined ||
+          failed.length === keys.length ||
+          failed.some((f) => COST_UNCERTAIN.has(f.code)))
+      )
+        throw batchFailure(failed);
+      const succeeded = outcomes.flatMap(({ outcome }, index) =>
+        outcome.state === "SUCCEEDED" ? [{ index, items: PRODUCTION_RESULT.parse(outcome.result).items }] : [],
+      );
       return {
-        entries: entries.map(({ index, call_key, job_id }) => ({ index, call_key, job_id, state: "SUCCEEDED" })),
-        selected: select(entries, declaration.select),
+        entries: outcomes.map(({ key, outcome }, index) => ({
+          index,
+          call_key: key,
+          job_id: outcome.job_id,
+          state: outcome.state,
+          code: outcome.state === "SUCCEEDED" ? null : outcome.code,
+        })),
+        selected: select(succeeded, declaration.select),
       };
     },
-    commit: (tx, success) => commitBatch(tx, deps, game.id, success.result),
+    commit: (tx, success) => commitBatch(tx, deps, game.id, success.result, rankingOf(success.params)),
   });
 }
 

@@ -1,6 +1,6 @@
 // Ports of the items module: the stores infrastructure implements (SQL lives there only) and the shapes they exchange.
 import type { BlobRef, Tx } from "@erp4/platform";
-import type { AliveItem, FrozenGrade } from "../contract/index.ts";
+import type { AliveItem, FrozenGrade, RankableItem } from "../contract/index.ts";
 import type { ResolvedCondition, ResolvedGrade } from "../domain/conditions.ts";
 import type { AttributeSpec } from "../domain/products.ts";
 import type { StoredLink } from "../domain/sources.ts";
@@ -91,6 +91,8 @@ export interface ItemStore {
   /** Live (not deleted) items among `ids` in the game, without locking. */
   findLive(tx: Tx, gameId: string, ids: readonly string[]): Promise<ReadonlyMap<string, { product_id: string }>>;
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<AliveItem[]>;
+  lockForRanking(tx: Tx, gameId: string, ids: readonly string[]): Promise<RankableItem[]>;
+  markRecommended(tx: Tx, gameId: string, ids: readonly string[]): Promise<void>;
   insert(tx: Tx, rows: readonly NewItemRow[], links: readonly (StoredLink & { item_id: string })[]): Promise<void>;
   /** Grades the given items with the ladder (one UPDATE … CASE) and returns each one's grade. */
   grade(tx: Tx, ids: readonly string[], grades: readonly ResolvedGrade[]): Promise<ReadonlyMap<string, string>>;

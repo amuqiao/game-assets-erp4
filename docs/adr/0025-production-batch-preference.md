@@ -1,6 +1,6 @@
 # ADR-0025：产件、批量、偏好与算子
 
-- 状态：已采纳（2026-11-29，用户「按建议」）
+- 状态：已采纳（2026-11-29，用户「按建议」）；2026-12-09 §2 加批量推荐（用户「按建议」）
 - 日期：2026-11-28
 
 ## 背景
@@ -14,7 +14,7 @@
 - 游戏声明产件类 Job 类型：`{ type, title, product, inputs: [来源角色], max_items: 1–20, preferences?: { allowed[], default }, recommend?, params: zod, execution: LEAF | ORCHESTRATED, execute | run, retry?, queue?, errors }`。
 - 一次产出 1..N 件，**全部入库**；失败或取消不入库。
 - 原料取自产品的来源角色，受理时锁定（`job_inputs`），执行期间不能删除。
-- 偏好：`params.preference`（枚举，取值为游戏声明的偏好，默认值来自声明）；偏好函数给产出排名，前 `recommend` 件推荐。
+- 偏好：`params.preference`（枚举，取值为游戏声明的偏好，默认值来自声明）；偏好函数给产出排名，前 `recommend` 件推荐（声明了偏好时默认 1，没声明时为 0；做排名批量条目的类型不声明偏好，§2）。
 - 目标档位：`params.target_grade`（`x-ref: { kind: GRADE, product }`）；按冻结规则逐件判定 `matched`；该产品档位待判定时受理拒绝（ADR-0023）。
 - `preference` 与 `target_grade` 是平台保留参数键：游戏自己的参数不得撞名，装配校验失败（如珠车出关算法的搜索偏好命名为 `search_profile`）。
 - 产出可带报告；内容校验在步骤内、结果事务之外执行，不过 → 不可重试失败。
@@ -22,7 +22,9 @@
 
 ### 2. 批量
 
-游戏声明批量类型：`{ type, entry_type, plan(params) → entries[1–50], select: ALL | MATCHED }`；`MATCHED` 以子产件对冻结 `target_grade` 的命中为准；执行见 ADR-0015。
+游戏声明批量类型：`{ type, entry_type, plan(params) → entries[1–50], select: ALL | MATCHED, ranking?: { recommend, preferences: { allowed[], default } } }`；`MATCHED` 以子产件对冻结 `target_grade` 的命中为准；执行见 ADR-0015。
+
+- **批量推荐**（`ranking: { recommend, preferences }`，用户 2026-12-09「按建议」）：一个条目只出一件（如一个种子一张图），挑选这一层只在批量：全部条目结束后用批量的偏好把各条目的件放在一起排名，前 `recommend`（批量参数，默认取声明）件标为推荐，其余保留、不推荐。偏好只属于批量；条目类型不声明偏好、`recommend: 0`；只能 `select: ALL`；有成功条目时批量即成功，失败条目只记在结果里（ADR-0015 §7）。
 
 ### 3. 组合
 

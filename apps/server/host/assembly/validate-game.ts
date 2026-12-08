@@ -17,6 +17,7 @@ import {
   jsonSchemaOf,
   PLAYER_USES,
   productionParams,
+  RECOMMEND_MAX,
   RESERVED_PARAM_KEYS,
   TOOL_EXTERNAL_NAME_MAX,
   toolExternalName,
@@ -157,6 +158,7 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
     else if (entry.kind !== "PRODUCTION") problems.add(at, `entry_type "${job.entry_type}" is not a PRODUCTION job`);
     if (!(BATCH_SELECTS as readonly string[]).includes(job.select))
       problems.add(at, `select must be ${BATCH_SELECTS.join(" or ")}`);
+    if (job.ranking !== undefined) checkRanking(problems, at, game, job, entry);
     if (typeof job.plan !== "function") problems.add(at, "plan must be a function");
     return;
   }
@@ -200,14 +202,44 @@ function checkJob(problems: Problems, game: GameDeclaration, job: AnyJobDeclarat
       (!Number.isSafeInteger(job.recommend) || job.recommend < 0 || job.recommend > job.max_items)
     )
       problems.add(at, "recommend must be 0–max_items");
-    if (job.preferences !== undefined) {
-      if (job.preferences.allowed.length === 0) problems.add(at, "preferences.allowed is empty");
-      for (const id of job.preferences.allowed)
-        if (!game.preferences?.some((p) => p.id === id)) problems.add(at, `preference "${id}" is not declared`);
-      if (!job.preferences.allowed.includes(job.preferences.default))
-        problems.add(at, `default preference "${job.preferences.default}" is not in allowed`);
-    }
+    if (job.preferences !== undefined) checkPreferences(problems, at, game, "preferences", job.preferences);
   } else checkSchema(problems, at, game, "result", job.result, "output");
+}
+
+/** The preference list a type offers: non-empty, declared by the game, the default among them. */
+function checkPreferences(
+  problems: Problems,
+  at: string,
+  game: GameDeclaration,
+  where: string,
+  preferences: { readonly allowed: readonly string[]; readonly default: string },
+): void {
+  if (preferences.allowed.length === 0) problems.add(at, `${where}.allowed is empty`);
+  for (const id of preferences.allowed)
+    if (!game.preferences?.some((p) => p.id === id)) problems.add(at, `preference "${id}" is not declared`);
+  if (!preferences.allowed.includes(preferences.default))
+    problems.add(at, `default preference "${preferences.default}" is not in allowed`);
+}
+
+/**
+ * A ranking batch (ADR-0015 §7): recommends 0–50 by default, offers declared preferences, selects ALL (the ranking is the
+ * selection), and its entry type ranks nothing itself (no preference, `recommend` 0), so only the batch recommends.
+ */
+function checkRanking(
+  problems: Problems,
+  at: string,
+  game: GameDeclaration,
+  job: Extract<AnyJobDeclaration, { kind: "BATCH" }>,
+  entry: AnyJobDeclaration | undefined,
+): void {
+  const ranking = job.ranking;
+  if (ranking === undefined) return;
+  if (!Number.isSafeInteger(ranking.recommend) || ranking.recommend < 0 || ranking.recommend > RECOMMEND_MAX)
+    problems.add(at, `ranking.recommend must be 0–${RECOMMEND_MAX}`);
+  checkPreferences(problems, at, game, "ranking.preferences", ranking.preferences);
+  if (job.select !== "ALL") problems.add(at, "a ranking batch must select ALL");
+  if (entry?.kind === "PRODUCTION" && (entry.preferences !== undefined || (entry.recommend ?? 0) !== 0))
+    problems.add(at, `entry_type "${entry.type}" of a ranking batch must declare no preferences and recommend 0`);
 }
 
 /**

@@ -9,7 +9,7 @@ import { describe, expect, test } from "vitest";
 import { RESERVED_PARAM_KEYS } from "../enums.ts";
 import type { GameDeclaration } from "../game.ts";
 import type { ProductionJobDeclaration } from "../jobs.ts";
-import { batchParams, productionParams } from "../platform-params.ts";
+import { batchParams, entryPlatformParams, productionParams } from "../platform-params.ts";
 import { attributeIssuesOf } from "./attributes.ts";
 import { type JobRun, type RunJobOptions, runJob } from "./run-job.ts";
 
@@ -53,8 +53,7 @@ function planOf(game: GameDeclaration, type: string, params: unknown): Record<st
     if (reserved.length > 0) throw new Error(`Batch ${type}: plan entry ${index} sets platform keys ${reserved}`);
     const merged = {
       ...(JSON.parse(JSON.stringify(raw)) as Record<string, unknown>),
-      ...(parsed.preference === undefined ? {} : { preference: parsed.preference }),
-      ...(parsed.target_grade === undefined ? {} : { target_grade: parsed.target_grade }),
+      ...entryPlatformParams(batch, parsed),
     };
     return productionParams(entry).parse(merged) as Record<string, unknown>;
   });

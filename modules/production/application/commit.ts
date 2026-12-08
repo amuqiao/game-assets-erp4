@@ -1,7 +1,8 @@
 // The success transactions (ADR-0014 §4, §6; ADR-0015 §7; ADR-0025 §1). A production ranks its items by the chosen
 // preference, creates them with their sources (the items service's lock order), registers them as the Job's outputs
 // and judges `matched` with the frozen ladder; a batch registers its selection, leaving out items deleted since an
-// entry produced them (`unavailable`).
+// entry produced them (`unavailable`); a ranking batch also ranks the selection with its preference and recommends the
+// first `recommend` (ADR-0015 §7).
 import type { OutputRef, SuccessOutput } from "@erp4/jobs";
 import type { GradeLadderSnapshot } from "@erp4/mod-items";
 import { AppError, type Tx } from "@erp4/platform";
@@ -79,14 +80,41 @@ export interface BatchRun {
   readonly selected: readonly string[];
 }
 
+/** A ranking batch's choice: the preference picked in its parameters and how many to recommend. */
+export interface BatchRanking {
+  readonly preference: Preference;
+  readonly recommend: number;
+}
+
 export async function commitBatch(
   tx: Tx,
   deps: ProductionDeps,
   gameId: string,
   run: BatchRun,
+  ranking: BatchRanking | null,
 ): Promise<SuccessOutput<z.input<typeof BATCH_RESULT>>> {
-  // Locked FOR SHARE like any input: a selected item cannot be deleted while it is being registered.
-  const alive = new Set((await deps.items.lockAlive(tx, gameId, run.selected)).map((a) => a.id));
-  const { available, unavailable } = splitAvailable(run.selected, alive);
-  return { result: { entries: run.entries, selected: available, unavailable }, outputs: available.map(itemRef) };
+  if (ranking === null) {
+    // Locked FOR SHARE like any input: a selected item cannot be deleted while it is being registered.
+    const alive = new Set((await deps.items.lockAlive(tx, gameId, run.selected)).map((a) => a.id));
+    const { available, unavailable } = splitAvailable(run.selected, alive);
+    return {
+      result: { entries: run.entries, selected: available, unavailable, recommended: [] },
+      outputs: available.map(itemRef),
+    };
+  }
+  // FOR NO KEY UPDATE straight away, in id order (as deletion locks): FOR SHARE first would upgrade and can dead-lock.
+  const locked = await deps.items.lockForRanking(tx, gameId, run.selected);
+  const attributes = new Map(locked.map((item) => [item.id, item.attributes]));
+  const { available, unavailable } = splitAvailable(run.selected, new Set(attributes.keys()));
+  const ranked = rank(
+    available.map((id, index) => ({ index, attributes: attributes.get(id) as Readonly<Record<string, unknown>> })),
+    ranking.preference,
+    ranking.recommend,
+  );
+  const recommended = ranked.filter((r) => r.recommended).map((r) => available[r.index] as string);
+  await deps.items.markRecommended(tx, gameId, recommended);
+  return {
+    result: { entries: run.entries, selected: available, unavailable, recommended },
+    outputs: available.map(itemRef),
+  };
 }

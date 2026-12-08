@@ -1,7 +1,7 @@
-// 平台给游戏生产类型与批量类型加的参数（ADR-0025 §1–§2）：保留键 `preference` 与 `target_grade`。引擎按它们跑，装配校验
+// 平台给游戏生产类型与批量类型加的参数（ADR-0025 §1–§2）：保留键 `preference`、`target_grade` 与排名批量的 `recommend`。引擎按它们跑，装配校验
 // 按它们检查预设，`@erp4/sdk/testing` 的 Job 夹具按它们解析参数，三处用同一份纯函数（ADR-0027 §7）。
 import { z } from "zod";
-import type { ProductionJobDeclaration } from "./jobs.ts";
+import type { BatchJobDeclaration, ProductionJobDeclaration } from "./jobs.ts";
 import { gradeRef } from "./refs.ts";
 
 /** 声明了偏好的类型的 `preference` 参数（取值限于允许的偏好，默认取声明的默认）。 */
@@ -19,17 +19,44 @@ export function productionParams(job: ProductionJobDeclaration): z.ZodObject {
   return job.params.extend({ ...preferenceParam(job), target_grade: gradeRef(job.product).optional() });
 }
 
+/** 排名批量推荐几件的上限（同计划条数上限，ADR-0015 §7）。 */
+export const RECOMMEND_MAX = 50;
+
 /**
- * 批量类型接受的参数：游戏自己的，加上交给每个条目的条目类型平台参数——条目类型声明了偏好时的 `preference`、产品的
- * `target_grade`（`select: MATCHED` 时必填，ADR-0015 §7）。
+ * 批量类型接受的参数：游戏自己的，加上平台参数——`target_grade`（产品的，`select: MATCHED` 时必填，ADR-0015 §7）；
+ * 排名批量（`ranking`）的 `preference`（取值限于批量声明的偏好）与 `recommend`（推荐几件），否则条目类型声明了偏好时
+ * 的 `preference`（交给每个条目）。
  */
 export function batchParams(
-  batch: { readonly params: z.ZodObject; readonly select: "ALL" | "MATCHED" },
+  batch: Pick<BatchJobDeclaration, "params" | "select" | "ranking">,
   entry: ProductionJobDeclaration,
 ): z.ZodObject {
   const target = gradeRef(entry.product);
+  const ranking = batch.ranking;
+  const [first, ...rest] = ranking?.preferences.allowed ?? [];
+  const own =
+    ranking === undefined || first === undefined
+      ? preferenceParam(entry)
+      : {
+          preference: z.enum([first, ...rest]).default(ranking.preferences.default),
+          recommend: z.int().min(0).max(RECOMMEND_MAX).default(ranking.recommend),
+        };
   return batch.params.extend({
-    ...preferenceParam(entry),
+    ...own,
     target_grade: batch.select === "MATCHED" ? target : target.optional(),
   });
+}
+
+/**
+ * 批量交给每个条目的平台参数（受理时并进条目参数，`plan.ts` 与测试夹具同一份）：`target_grade`；不排名时还有
+ * `preference`。排名批量的偏好只用于批量自己的排名，不交给条目。
+ */
+export function entryPlatformParams(
+  batch: Pick<BatchJobDeclaration, "ranking">,
+  params: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return {
+    ...(batch.ranking !== undefined || params.preference === undefined ? {} : { preference: params.preference }),
+    ...(params.target_grade === undefined ? {} : { target_grade: params.target_grade }),
+  };
 }

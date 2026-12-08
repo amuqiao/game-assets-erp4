@@ -1,8 +1,8 @@
 // A batch's plan (ADR-0015 §7, ADR-0025 §2): the game's pure `plan(params)` gives 1–50 entries; each entry gets the
-// batch's platform parameters (`preference`, `target_grade`) and is parsed with the entry type's parameters. The parsed
+// batch's platform parameters (`target_grade`; `preference` unless the batch ranks) and is parsed with the entry type's parameters. The parsed
 // entries are frozen into the batch's basis at admission; execution submits exactly them.
 import { AppError } from "@erp4/platform";
-import { type BatchJobDeclaration, RESERVED_PARAM_KEYS, type z } from "@erp4/sdk";
+import { type BatchJobDeclaration, entryPlatformParams, RESERVED_PARAM_KEYS, type z } from "@erp4/sdk";
 
 export const PLAN_MIN = 1;
 export const PLAN_MAX = 50;
@@ -24,8 +24,7 @@ export function planEntries(
     const merged = {
       // A JSON round trip: the plan is frozen as JSON, so what is parsed now is what runs later.
       ...(JSON.parse(JSON.stringify(entry)) as Record<string, unknown>),
-      ...(params.preference === undefined ? {} : { preference: params.preference }),
-      ...(params.target_grade === undefined ? {} : { target_grade: params.target_grade }),
+      ...entryPlatformParams(batch, params),
     };
     const parsed = entryParams.safeParse(merged);
     if (!parsed.success)

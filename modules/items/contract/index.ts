@@ -48,6 +48,12 @@ export interface AliveItem {
   readonly product_id: string;
 }
 
+/** An item `lockForRanking` found: alive, locked FOR NO KEY UPDATE, with its attributes (ADR-0015 §7). */
+export interface RankableItem {
+  readonly id: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
+
 /** What another module may read of an existing item (deleted ones included): enough to check and read an input. */
 export interface ItemFacts {
   readonly id: string;
@@ -173,6 +179,14 @@ export interface ItemsService {
   readBlob(file: BlobRef): Promise<Uint8Array | null>;
   /** Locks the live (not deleted) items among `ids` FOR SHARE, in id order, and returns them; others are left out. */
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly AliveItem[]>;
+  /**
+   * A ranking batch's commit (ADR-0015 §7): locks the live items among `ids` FOR NO KEY UPDATE in id order (the order
+   * deletion locks them in; never FOR SHARE first, which would upgrade) and returns them with their attributes, in id
+   * order; deleted ones are left out.
+   */
+  lockForRanking(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly RankableItem[]>;
+  /** Marks items locked by `lockForRanking` in the same transaction as recommended. */
+  markRecommended(tx: Tx, gameId: string, ids: readonly string[]): Promise<void>;
   /** The product's rules in effect now (no lock), to freeze into a Job's basis. */
   gradeLadderSnapshot(tx: Tx, gameId: string, productId: string): Promise<GradeLadderSnapshot>;
   /** Whether each item meets `target_grade` under the frozen snapshot (same compiler as grading), in input order. */

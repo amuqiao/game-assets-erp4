@@ -170,6 +170,28 @@ export function itemStore(): ItemStore {
       return found.map((r) => ({ id: r.id as string, product_id: r.product_id as string }));
     },
 
+    async lockForRanking(tx, gameId, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return [];
+      const found = await rows(
+        tx,
+        sql`SELECT id, attributes FROM items.items
+            WHERE game_id = ${gameId} AND id = ANY(${arrayOf(wanted, "uuid")}) AND deleted_at IS NULL
+            ORDER BY id FOR NO KEY UPDATE`,
+      );
+      return found.map((r) => ({ id: r.id as string, attributes: r.attributes as Record<string, unknown> }));
+    },
+
+    async markRecommended(tx, gameId, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return;
+      await rows(
+        tx,
+        sql`UPDATE items.items SET recommended = true
+            WHERE game_id = ${gameId} AND id = ANY(${arrayOf(wanted, "uuid")}) RETURNING id`,
+      );
+    },
+
     async insert(tx, newRows, links) {
       const { db } = connOf(tx);
       if (newRows.length === 0) return;

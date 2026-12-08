@@ -104,6 +104,10 @@ describe("assembleHost", () => {
       ["bead_bus2.sprite_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.backdrop_openai", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.art_split_openai", "COMPOSITE", "ORCHESTRATED", "jobs.compute_orchestration"],
+      // 付费出图的批量（B2-0017 §4）：每条一个单张，平台批量按偏好推荐。
+      ["bead_bus2.art_pixel_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["bead_bus2.sprite_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
+      ["bead_bus2.backdrop_openai_batch", "BATCH", "ORCHESTRATED", "production.batch"],
       ["bead_bus2.level_make", "PRODUCTION", "ORCHESTRATED", "jobs.compute_orchestration"],
       // The CPU leaves of bead-bus2's level orchestration run on the thread-pool queue (B2-0010 §6).
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],

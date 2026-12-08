@@ -1,6 +1,7 @@
 // A test-only game beside the example, steered from the test (the worker runs in this process): a chip production that
-// fails while its title is in `control.failing` and waits while it is in `control.gates`, and a MATCHED batch of chips.
-import { defineErrors, defineGame, defineJob, defineProduct, itemRef, z } from "@erp4/sdk";
+// fails while its title is in `control.failing` and waits while it is in `control.gates`, a MATCHED batch of chips, and a
+// ranking batch that recommends the strongest chips across its entries (ADR-0015 §7).
+import { defineErrors, defineGame, defineJob, definePreference, defineProduct, itemRef, z } from "@erp4/sdk";
 
 export const control = {
   failing: new Set<string>(),
@@ -79,11 +80,35 @@ const chipsBatch = defineJob({
   plan: (params) => params.chips,
 });
 
+/** Strongest first (power descending), ties in entry order. */
+const strongest = definePreference({
+  id: "strongest_chip",
+  title: "最强优先",
+  description: "按功率从高到低，同功率保持条目顺序",
+  rank: (candidates) =>
+    [...candidates]
+      .sort((a, b) => (b.attributes.power as number) - (a.attributes.power as number) || a.index - b.index)
+      .map((c) => c.index),
+});
+
+const chipsRanked = defineJob({
+  type: "chips.ranked",
+  title: "批量做芯片并推荐",
+  description: "每条做一片，全部做完按功率推荐前几片",
+  kind: "BATCH",
+  entry_type: "chips.make",
+  select: "ALL",
+  ranking: { recommend: 1, preferences: { allowed: [strongest.id], default: strongest.id } },
+  params: z.strictObject({ chips: z.array(Chip).min(1).max(50).meta({ title: "各片" }) }),
+  plan: (params) => params.chips,
+});
+
 export const labGame = defineGame({
   id: "lab",
   title: "实验",
   errorPrefix: "LAB",
   products: [chip],
-  jobs: [chipsMake, chipsBatch],
+  jobs: [chipsMake, chipsBatch, chipsRanked],
+  preferences: [strongest],
   errors: defineErrors([{ code: "LAB_FLAKY", status: null, title: "实验：暂时失败", retryable: true }]),
 });

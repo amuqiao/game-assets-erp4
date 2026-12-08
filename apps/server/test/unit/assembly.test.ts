@@ -478,6 +478,20 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       ['game card-lab job "card.draw_many": entry_type "card.stats" is not a PRODUCTION job'],
     ],
     [
+      "a ranking batch recommends 0–50 by declared preferences, selects ALL, and its entries rank nothing",
+      (g) =>
+        jobs(g, "card.draw_many", () => ({
+          select: "MATCHED",
+          ranking: { recommend: 51, preferences: { allowed: ["power_first", "cheap"], default: "power_first" } },
+        })),
+      [
+        'game card-lab job "card.draw_many": ranking.recommend must be 0–50',
+        'game card-lab job "card.draw_many": preference "cheap" is not declared',
+        'game card-lab job "card.draw_many": a ranking batch must select ALL',
+        'game card-lab job "card.draw_many": entry_type "card.draw" of a ranking batch must declare no preferences and recommend 0',
+      ],
+    ],
+    [
       "a game job's queue is one the platform offers games",
       (g) => jobs(g, "card.stats", () => ({ queue: "images.generate" })),
       ['game card-lab job "card.stats": queue must be one of jobs.compute, jobs.compute_orchestration'],
@@ -543,6 +557,7 @@ describe("production, batch, composite and presets (ADR-0025, ADR-0027 §3)", ()
       "allowed preferences are declared by the game",
       "a preset's target_grade is a grade id",
       "a composite job is orchestrated",
+      "a ranking batch recommends 0–50 by declared preferences, selects ALL, and its entries rank nothing",
       "an input role is the parameter of the same name, an item reference of the source's product",
       "the parameter of a required source role is required",
     ]);

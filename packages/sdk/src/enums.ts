@@ -80,8 +80,11 @@ export const REPORT_MEDIA_TYPE = "application/vnd.erp4.report+json";
 /** Grade ids the platform reserves: not graded, and pending while a runtime ladder is invalid (ADR-0023 §4). */
 export const RESERVED_GRADE_IDS = ["UNGRADED", "PENDING"] as const;
 
-/** Parameter keys the platform adds to production Jobs; a game's own parameters may not use them (ADR-0025 §1). */
-export const RESERVED_PARAM_KEYS = ["preference", "target_grade"] as const;
+/**
+ * Parameter keys the platform adds to production and batch Jobs; a game's own parameters may not use them (ADR-0025 §1;
+ * `recommend` is the ranking batch's, ADR-0015 §7).
+ */
+export const RESERVED_PARAM_KEYS = ["preference", "target_grade", "recommend"] as const;
 
 /** Which cells an allocation fills: the empty ones, or every cell (ADR-0026 §3). */
 export const ALLOCATION_MODES = ["EMPTY_ONLY", "ALL"] as const;
