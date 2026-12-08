@@ -46,6 +46,9 @@ describe("game", () => {
       "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
       "bead_bus2.art_split_openai",
+      "bead_bus2.art_pixel_openai_batch",
+      "bead_bus2.sprite_openai_batch",
+      "bead_bus2.backdrop_openai_batch",
       "bead_bus2.level_make",
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
@@ -336,6 +339,11 @@ describe("jobs", () => {
         true,
         20 * MINUTE,
       ],
+      // 付费出图的批量（B2-0017 §4）：平台批量队列，超时与付费标记取声明本身（不在此锁定）。
+      ...["art_pixel_openai_batch", "sprite_openai_batch", "backdrop_openai_batch"].map((key) => {
+        const job = beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`);
+        return [`bead_bus2.${key}`, "BATCH", null, "PUBLIC", null, job?.paid ?? false, job?.timeout_ms ?? null];
+      }),
       [
         "bead_bus2.level_make",
         "PRODUCTION",
@@ -435,6 +443,44 @@ describe("jobs", () => {
     expect(levelMake.params.safeParse({ artwork: "a", spec: "easy", player: { strategy: "lookahead" } }).success).toBe(
       false,
     );
+  });
+
+  test("paid batches rank by the game's preferences and take only the single-image knobs", () => {
+    const rows = [
+      ["art_pixel_openai", "picture_loss"],
+      ["sprite_openai", "sprite_loss"],
+      ["backdrop_openai", "backdrop_loss"],
+    ] as const;
+    expect(beadBus2Game.preferences?.map((p) => p.id)).toEqual(rows.map(([, id]) => id));
+    for (const [key, preference] of rows) {
+      const batch = beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}_batch`);
+      if (batch?.kind !== "BATCH") throw new Error(`${key}_batch is a batch`);
+      expect(batch).toMatchObject({
+        entry_type: `bead_bus2.${key}`,
+        select: "ALL",
+        paid: true,
+        ranking: { preferences: { allowed: [preference], default: preference } },
+      });
+      expect(batch.ranking?.recommend).toBeGreaterThanOrEqual(1);
+      const keys = Object.keys(batch.params.shape);
+      // 重放参数只在单张上，批量没有；批量种子必填。
+      for (const gone of ["story", "evidence", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
+      expect(keys).toEqual(expect.arrayContaining(["seed", "n", "size"]));
+      expect(batch.params.safeParse({}).success).toBe(false);
+      expect(batch.params.safeParse({ seed: 1 }).success).toBe(true);
+      expect(batch.params.safeParse({ seed: 1, n: 0 }).success).toBe(false);
+    }
+  });
+
+  test("single paid chains take one story, one evidence and make one item", () => {
+    for (const key of ["art_pixel_openai", "sprite_openai", "backdrop_openai"]) {
+      const job = beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`);
+      if (job?.kind !== "PRODUCTION") throw new Error(`${key} is a production`);
+      expect(job.max_items).toBe(1);
+      const keys = Object.keys(job.params.shape);
+      expect(keys).toEqual(expect.arrayContaining(["story", "evidence", "seed"]));
+      for (const gone of ["stories", "candidates", "count", "pick_craft"]) expect(keys).not.toContain(gone);
+    }
   });
 
   test("batch level making plans one level_make per entry with explicit seeds; select ALL", () => {

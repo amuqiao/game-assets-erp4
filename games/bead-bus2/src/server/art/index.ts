@@ -6,6 +6,13 @@ export * from "./backdrop.ts";
 export * from "./benchmark.ts";
 export { CHAIN_EXAMPLES, CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
 export { BACKDROP_TITLE_MAX, backdropOpenai, OPENAI_BACKDROP } from "./chains/pixel-openai/backdrop.ts";
+export {
+  artPixelOpenaiBatch,
+  BATCH_IMAGES_MAX,
+  backdropOpenaiBatch,
+  entrySeeds,
+  spriteOpenaiBatch,
+} from "./chains/pixel-openai/batch.ts";
 export { artSplitOpenai } from "./chains/pixel-openai/split.ts";
 export {
   OPENAI_SPRITE_ASSET,
@@ -22,6 +29,7 @@ export { PICK_CRAFTS, pickArtworks } from "./pick-craft.ts";
 export * from "./picks.ts";
 export * from "./picture/index.ts";
 export * from "./pipeline.ts";
+export * from "./preferences.ts";
 export { executeArtProcedural, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
 export * from "./process/index.ts";
 export * from "./prompt/index.ts";

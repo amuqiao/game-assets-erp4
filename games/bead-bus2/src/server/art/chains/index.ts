@@ -25,7 +25,7 @@ const CHAINS = [
   // 证据 ev-1 由接入测试给（一张不透明插画夹具）。
   { info: PIXELIZE, job: artPixelize, example: { evidence: ["ev-1"], candidates: 1, count: 1, seed: 7 } },
   { info: TILE_QUILT, job: artTileQuilt, example: { candidates: 1, count: 1, seed: 7 } },
-  { info: PIXEL_OPENAI, job: artPixelOpenai, example: { candidates: 1, count: 1, seed: 7 } },
+  { info: PIXEL_OPENAI, job: artPixelOpenai, example: { seed: 7 } },
   { info: WFC, job: artWfc, example: { candidates: 1, count: 1, seed: 7 } },
   { info: CELLULAR, job: artCellular, example: { candidates: 1, count: 1, seed: 7 } },
   { info: SDF_SPRITE, job: artSdfSprite, example: { candidates: 1, count: 1, seed: 7 } },

@@ -10,6 +10,9 @@ export function candidateSeeds(seed: number, count: number): bigint[] {
   return Array.from({ length: count }, () => rng.next());
 }
 
+/** 单张的抽卡种子：任务种子的第一个子种子（单张、分开出图、插画链路同种子抽到同一张卡）。 */
+export const cardSeed = (seed: number): bigint => candidateSeeds(seed, 1)[0] as bigint;
+
 /** 手写的词记录的池名。 */
 export const HAND_POOL = "手写";
 

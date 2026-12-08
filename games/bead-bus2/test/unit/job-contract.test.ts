@@ -34,6 +34,12 @@ const pixelArt = () =>
     renderFakeAi(pixelArtGrid(38, 52, 3n), { scale: 6, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
   );
 // 平台子 Job `images.generate` 的替身：成功并给出证据 ev-1（证据字节在用例的 evidence 里）。
+const SPRITE_PNG = encodePng(
+  renderFakeAi(outlinedSpriteGrid(38, 52), { scale: 12, jitter: 0.15, blur: 1, shift: 4, noise: 2, seed: 1n }).image,
+);
+const BACKDROP_PNG = encodePng(
+  renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
+);
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
 // 平台子 Job `images.match` 的替身（可读性评审）：真题材（第一条标签）概率最高。
 const match = async (call: ChildCall) => {
@@ -100,47 +106,48 @@ describeJobContract(beadBus2Game, [
   },
   // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
   {
-    name: "art_pixel_openai (one candidate)",
+    name: "art_pixel_openai",
     type: "bead_bus2.art_pixel_openai",
-    params: { candidates: 1, count: 1, seed: 7 },
+    params: { seed: 7 },
     evidence: [evidence("ev-1", pixelArt())],
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
-    name: "sprite_openai (one candidate)",
+    name: "sprite_openai",
     type: "bead_bus2.sprite_openai",
-    params: { candidates: 1, count: 1, seed: 7 },
+    params: { seed: 7 },
     // 角色件要过角色评估：给一个有闭合描边的透明底小人。
-    evidence: [
-      evidence(
-        "ev-1",
-        encodePng(
-          renderFakeAi(outlinedSpriteGrid(38, 52), {
-            scale: 12,
-            jitter: 0.15,
-            blur: 1,
-            shift: 4,
-            noise: 2,
-            seed: 1n,
-          }).image,
-        ),
-      ),
-    ],
+    evidence: [evidence("ev-1", SPRITE_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   {
-    name: "backdrop_openai (one candidate)",
+    name: "backdrop_openai",
     type: "bead_bus2.backdrop_openai",
-    params: { candidates: 1, count: 1, seed: 7 },
+    params: { seed: 7 },
     // 背景件要过背景评估：给一张安静的拼色背景。
-    evidence: [
-      evidence(
-        "ev-1",
-        encodePng(
-          renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
-        ),
-      ),
-    ],
+    evidence: [evidence("ev-1", BACKDROP_PNG)],
+    stubs: { "images.generate": images, "texts.generate": texts },
+  },
+  // 付费出图的批量：只跑 plan（条目参数过单张的参数解析）与第 1 条（单张）。
+  {
+    name: "art_pixel_openai_batch",
+    type: "bead_bus2.art_pixel_openai_batch",
+    params: { seed: 7, n: 2 },
+    evidence: [evidence("ev-1", pixelArt())],
+    stubs: { "images.generate": images, "texts.generate": texts },
+  },
+  {
+    name: "sprite_openai_batch",
+    type: "bead_bus2.sprite_openai_batch",
+    params: { seed: 7, n: 2 },
+    evidence: [evidence("ev-1", SPRITE_PNG)],
+    stubs: { "images.generate": images, "texts.generate": texts },
+  },
+  {
+    name: "backdrop_openai_batch",
+    type: "bead_bus2.backdrop_openai_batch",
+    params: { seed: 7, n: 2 },
+    evidence: [evidence("ev-1", BACKDROP_PNG)],
     stubs: { "images.generate": images, "texts.generate": texts },
   },
   {

@@ -1,4 +1,4 @@
-// 分开出图（B2-0017 §4）：先抽卡、写一次故事，再同一个种子、每样一张候选地提交角色层与背景（非必需，带完整的卡与同一
+// 分开出图（B2-0017 §4）：先抽卡、写一次故事，再同一个种子、各一张地提交角色层与背景（非必需，带完整的卡与同一
 // 份故事），两样都落件后提交合成（参数带两件 id），结果列出三件 id；写故事失败或不合格以 WRITE_* 失败；角色或背景没出来、合成失败都以 BEAD_BUS2_NO_CANDIDATE 失败并写明已落的件。子任务用
 // 替身（各自的测试另有）。
 import { type ChildCall, runJob, type StubOutcome } from "@erp4/sdk/testing";
@@ -45,10 +45,12 @@ describe("art_split_openai", () => {
       ["compose", COMPOSE, false],
     ]);
     const [, sprite, backdrop, compose] = submitted.map((c) => c.params as Record<string, unknown>);
-    expect(sprite).toMatchObject({ seed: 11, candidates: 1, count: 1, stories: [PIXEL_STORY] });
+    expect(sprite).toMatchObject({ seed: 11, story: PIXEL_STORY });
+    for (const gone of ["candidates", "count", "stories"]) expect(sprite).not.toHaveProperty(gone);
     expect(Object.keys(sprite?.card as object).sort()).toEqual(CARDS.slots.map((s) => s.key).sort());
     expect((sprite?.card as Record<string, unknown> | undefined)?.subject).toBe("cat");
-    expect(backdrop).toMatchObject({ seed: 11, candidates: 1, count: 1, stories: [PIXEL_STORY], card: sprite?.card });
+    expect(backdrop).toMatchObject({ seed: 11, story: PIXEL_STORY, card: sprite?.card });
+    for (const gone of ["candidates", "count", "stories"]) expect(backdrop).not.toHaveProperty(gone);
     expect(compose).toMatchObject({ sprite: "sp-1", backdrop: "bd-1" });
     expect(result).toEqual({ artwork: "aw-1", sprite: "sp-1", backdrop: "bd-1" });
   });
@@ -56,12 +58,20 @@ describe("art_split_openai", () => {
   test("replay: bought images are handed to their layer; with both bought no story is written", async () => {
     const { submitted } = await run({ sprite_evidence: "ev-s", backdrop_evidence: "ev-b" });
     expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
-    expect(submitted[0]?.params).toMatchObject({ evidence: ["ev-s"], candidates: 1 });
-    expect(submitted[1]?.params).toMatchObject({ evidence: ["ev-b"], candidates: 1 });
+    expect(submitted[0]?.params).toMatchObject({ evidence: "ev-s" });
+    expect(submitted[1]?.params).toMatchObject({ evidence: "ev-b" });
     // 只重放一层：另一层要买图，先写故事；不给的那层不带 evidence。
     const half = await run({ sprite_evidence: "ev-s" });
     expect(half.submitted[0]?.callKey).toBe("story");
     expect(half.submitted[2]?.params).not.toHaveProperty("evidence");
+  });
+
+  test("a given story is not written again and goes to both layers as it is", async () => {
+    const story = { ...PIXEL_STORY, title: "手写" };
+    const { submitted } = await run({ story });
+    expect(submitted.map((c) => c.callKey)).toEqual(["sprite", "backdrop", "compose"]);
+    expect(submitted[0]?.params).toMatchObject({ story });
+    expect(submitted[1]?.params).toMatchObject({ story });
   });
 
   test("a failed story is BEAD_BUS2_WRITE_FAILED and an unusable one BEAD_BUS2_WRITE_INVALID, before any layer", async () => {

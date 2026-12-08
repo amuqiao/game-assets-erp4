@@ -45,7 +45,32 @@ export interface ChainCandidate {
 /** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
 export const CHAIN_SIZES = ["s38x52", "s38x42", "s30x32", "s24x28"] as const;
 
-/** 链路共用的参数：尺寸、候选数、产出数、种子、挑选规则；`shape` 是链路自己的旋钮，`sizes` 是链路支持的尺寸。 */
+/** 预设尺寸参数（`sizes` 是链路支持的尺寸，默认 38×52）。 */
+const sizeParam = (sizes: readonly string[]) =>
+  choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
+    .default("s38x52")
+    .meta({
+      title: "预设尺寸",
+      description: sizes.length === 1 ? "只支持 38×52（唯一按竞品标定过的尺寸）" : "铺满的预设尺寸；竞品基准只有 38×52",
+    });
+
+const seedParam = () =>
+  Seed32.optional().meta({
+    title: "种子",
+    description: "同参数同种子同结果（生图链路的图由供应商决定）；不填取任务自带的种子",
+  });
+
+/** 单张链路的参数（B2-0017 §4）：尺寸、种子与链路自己的旋钮；一个种子一张图，没有候选数、产出数与挑选规则。 */
+export function singleParams<S extends z.core.$ZodLooseShape>(shape: S, sizes: readonly string[] = CHAIN_SIZES) {
+  return z.strictObject({ size: sizeParam(sizes), seed: seedParam(), ...shape });
+}
+
+export interface SingleCommon {
+  readonly size: string;
+  readonly seed?: number | undefined;
+}
+
+/** 多候选链路共用的参数：尺寸、候选数、产出数、种子、挑选规则；`shape` 是链路自己的旋钮，`sizes` 是链路支持的尺寸。 */
 export function chainParams<S extends z.core.$ZodLooseShape>(
   shape: S,
   limits: { readonly candidates: { min: number; max: number; default: number }; readonly count: number },
@@ -53,13 +78,7 @@ export function chainParams<S extends z.core.$ZodLooseShape>(
 ) {
   return z
     .strictObject({
-      size: choice(Object.fromEntries(sizes.map((k) => [k, artSizeTitle(artSizeByKey(k))])))
-        .default("s38x52")
-        .meta({
-          title: "预设尺寸",
-          description:
-            sizes.length === 1 ? "只支持 38×52（唯一按竞品标定过的尺寸）" : "铺满的预设尺寸；竞品基准只有 38×52",
-        }),
+      size: sizeParam(sizes),
       candidates: z
         .int()
         .min(limits.candidates.min)
@@ -74,10 +93,7 @@ export function chainParams<S extends z.core.$ZodLooseShape>(
         .min(1)
         .default(limits.count)
         .meta({ title: "产出数", description: `从候选里挑出几张落成画作（不超过候选数，默认 ${limits.count}）` }),
-      seed: Seed32.optional().meta({
-        title: "种子",
-        description: "同参数同种子同结果（生图链路的图由供应商决定）；不填取任务自带的种子",
-      }),
+      seed: seedParam(),
       pick_craft: PICK_CRAFTS.choice()
         .default("profile")
         .meta({ title: "挑选规则", description: "按评估结果怎么挑；默认按画面损失" }),
@@ -168,6 +184,46 @@ export function finishChain(
   return { items };
 }
 
+/**
+ * 单张落件（B2-0017 §4）：规范化 → 评估 → 合格即落一件、不合格以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败。没有挑选，
+ * 不记挑选规则；多张的比较交给批量（按偏好打推荐）。
+ */
+export function finishSingle(
+  ctx: Pick<GameContext<unknown>, "fail">,
+  chain: ChainInfo,
+  params: SingleCommon,
+  seed: number,
+  raw: ChainCandidate,
+  extraReport: readonly ReportBlock[] = [],
+  extraAttributes: Readonly<Record<string, string>> = {},
+): ProductionOutput {
+  const size = artSizeByKey(params.size);
+  const candidate = { ...raw, grid: mergeToN(raw.grid, size.colors.max).grid };
+  const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
+  const e: Evaluated = { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
+  if (e.problems.length > 0) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", e.problems.join("；"));
+  const title = (candidate.title ?? `${chain.title} #${seed}`).slice(0, ART_TITLE_MAX);
+  const result: PickResult = { rule: "", picked: [0], duplicateOf: [null] };
+  const report = reportFile({
+    blocks: chainReport(chain, null, size, seed, [e], result, () => title, extraReport),
+  });
+  return {
+    items: [
+      {
+        attributes: {
+          ...artworkAttributes({ title, size, source_kind: chain.source_kind }, candidate.grid, candidate.fidelity),
+          chain: chain.key,
+          chain_version: chain.version,
+          ...extraAttributes,
+          ...candidate.attributes,
+        },
+        content: { bytes: artworkPng(candidate.grid), media_type: PNG_MEDIA_TYPE },
+        report,
+      },
+    ],
+  };
+}
+
 const verdict = (e: Evaluated, i: number, result: PickResult) => {
   const twin = result.duplicateOf[i];
   if (twin !== null && twin !== undefined) return `同候选 ${twin + 1}`;
@@ -178,10 +234,10 @@ const verdict = (e: Evaluated, i: number, result: PickResult) => {
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-/** 报告：结论、与竞品对比（挑中的）、候选图与读数，链路自己的块放在最后。 */
+/** 报告：结论、与竞品对比（挑中的）、候选图与读数，链路自己的块放在最后。`params` 为 null 即单张（没有挑选）。 */
 function chainReport(
   chain: ChainInfo,
-  params: ChainCommon,
+  params: ChainCommon | null,
   size: ArtSize,
   seed: number,
   evaluated: readonly Evaluated[],
@@ -204,8 +260,12 @@ function chainReport(
       ],
       rows: [
         { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
-        { label: "挑选", value: `${result.picked.length} / ${params.count} 张（候选 ${evaluated.length}）` },
-        { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
+        ...(params === null
+          ? []
+          : [
+              { label: "挑选", value: `${result.picked.length} / ${params.count} 张（候选 ${evaluated.length}）` },
+              { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
+            ]),
         { label: "画面模型", value: model },
         { label: "尺寸", value: size.title },
         { label: "种子", value: seed },

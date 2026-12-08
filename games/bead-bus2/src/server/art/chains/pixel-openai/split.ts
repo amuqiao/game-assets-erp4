@@ -1,12 +1,12 @@
 // 分开出图（B2-0017 §4）：一键跑「角色层 + 背景 → 合成」。先按种子抽一张卡、写一次故事（step draw、子 Job story），再把
-// 完整的卡与这份故事转给角色层与背景（每样一张候选、同一个种子），两层是同一张卡、同一个故事；两样都落件后提交合成，产出画作。子任务都是非必需：哪样没出来由这里判定并写明，已落的
+// 完整的卡与这份故事转给角色层与背景（两个单张、同一个种子），两层是同一张卡、同一个故事；两样都落件后提交合成，产出画作。子任务都是非必需：哪样没出来由这里判定并写明，已落的
 // 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。给了已买原图
 // （`sprite_evidence`、`backdrop_evidence`，重放）就转给对应子任务，那一层不买图。
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
 import {
   CARDS,
-  candidateSeeds,
   cardOverride,
+  cardSeed,
   checkStory,
   drawCard,
   NoWordsError,
@@ -95,8 +95,7 @@ export const artSplitOpenai = defineJob({
     const size = artSizeByKey(params.size);
     const drawn = await ctx.step("draw", async () => {
       try {
-        const subseed = candidateSeeds(seed, 1)[0] as bigint;
-        return { ok: true as const, card: drawCard(CARDS, subseed, { card: params.card, pools: params.pools }) };
+        return { ok: true as const, card: drawCard(CARDS, cardSeed(seed), { card: params.card, pools: params.pools }) };
       } catch (error) {
         if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
         throw error;
@@ -122,14 +121,12 @@ export const artSplitOpenai = defineJob({
     }
     const common = {
       size: params.size,
-      candidates: 1,
-      count: 1,
       seed,
       quality: params.quality,
       card: cardOverride(drawn.card),
-      ...(story === undefined ? {} : { stories: [story] }),
+      ...(story === undefined ? {} : { story }),
     };
-    const replay = (id: string | undefined) => (id === undefined ? {} : { evidence: [id] });
+    const replay = (id: string | undefined) => (id === undefined ? {} : { evidence: id });
     await ctx.submitChild("sprite", SPRITE_TYPE, { ...common, ...replay(params.sprite_evidence) }, { required: false });
     await ctx.submitChild(
       "backdrop",

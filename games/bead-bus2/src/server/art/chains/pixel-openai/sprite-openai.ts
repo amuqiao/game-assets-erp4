@@ -1,6 +1,7 @@
-// 角色层「OpenAI 角色」（B2-0017 §4）：每张候选按卡写的故事（模板 `images.sprite` 只用主体）买一张透明底的前景层——同一张画的角色那一层，
-// 角色按取景放在画面里，被画边裁掉的部分不画。提示词锁定画布网格，还原只裁不缩（`grid.ts`，取景框是整张画布裁成预设
-// 宽高比，位置保留），合并到颜色数；角色评估合格的按挑选规则挑，落成角色件（画面大小的透明层）。与背景同种子即同卡。付费。
+// 角色层「OpenAI 角色」（B2-0017 §4）：一个种子一张图。按卡写的故事（模板 `images.sprite` 只用主体）买一张透明底的
+// 前景层——同一张画的角色那一层，角色按取景放在画面里，被画边裁掉的部分不画。提示词锁定画布网格，还原只裁不缩（`grid.ts`，
+// 取景框是整张画布裁成预设宽高比，位置保留），合并到颜色数；角色评估合格即落成角色件（画面大小的透明层）。与背景同种子
+// 即同卡。多张用批量（`batch.ts`）。付费。
 import { defineJob, z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../../../shared/palette.ts";
 import { assessSprite, type SpriteKey, spriteAttributes } from "../../sprite.ts";
@@ -14,7 +15,7 @@ import { aspectCrop } from "./restore.ts";
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
   title: "OpenAI 角色",
-  version: 5,
+  version: 6,
   source_kind: "generated",
 };
 
@@ -23,26 +24,27 @@ export const SPRITE_TITLE_MAX = 200;
 /** 角色层的颜色数上限：合成时背景至少还要 4 色（38×52 的颜色上限 19 − 14 − 描边色 ≥ 4）。 */
 export const SPRITE_COLORS_MAX = 14;
 
-const { card, pools, stories, quality } = PAID_SHAPE;
-const Params = paidParams(
-  {
-    card,
-    pools,
-    stories,
-    quality,
-    colors: z
-      .int()
-      .min(4)
-      .max(SPRITE_COLORS_MAX)
-      .default(12)
-      .meta({
-        title: "颜色数",
-        description: `还原后合并到至多几色（4–${SPRITE_COLORS_MAX}，默认 12）；提示词的颜色数取数据（少几色，留给合成时的背景）`,
-      }),
-  },
-  { candidates: { min: 1, max: 4, default: 2 }, count: 1 },
-  ["s38x52"],
-);
+const { card, pools, quality } = PAID_SHAPE;
+
+/** 角色层的旋钮（单张与批量共用）。 */
+export const SPRITE_SHAPE = {
+  card,
+  pools,
+  quality,
+  colors: z
+    .int()
+    .min(4)
+    .max(SPRITE_COLORS_MAX)
+    .default(12)
+    .meta({
+      title: "颜色数",
+      description: `还原后合并到至多几色（4–${SPRITE_COLORS_MAX}，默认 12）；提示词的颜色数取数据（少几色，留给合成时的背景）`,
+    }),
+};
+/** 角色层支持的尺寸。 */
+export const SPRITE_SIZES = ["s38x52"] as const;
+
+const Params = paidParams(SPRITE_SHAPE, SPRITE_SIZES);
 type P = PaidCommon;
 
 /** 角色这种素材：读数列、评估与属性（B2-0017 §3、§4）。 */
@@ -92,11 +94,11 @@ export const spriteOpenai = defineJob({
   type: `bead_bus2.${OPENAI_SPRITE_ASSET.key}`,
   title: OPENAI_SPRITE_ASSET.title,
   description:
-    "每张候选按卡写一个小故事、按故事的主体买一张透明底的角色层：角色按取景画在画面里，提示词锁定 38×52 网格；还原只裁不缩并合并到颜色数；角色评估（孤立像素、描边、保真）合格的按挑选规则挑，落成角色件。付费（每张候选一张 low 图约 0.006 USD）",
+    "角色层（单张）：一个种子一张图。按卡写一个小故事、按故事的主体买一张透明底的角色层：角色按取景画在画面里，提示词锁定 38×52 网格；还原只裁不缩并合并到颜色数；角色评估（孤立像素、描边、保真）合格即落成角色件。多张用批量。付费（一张 low 图约 0.006 USD）",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "sprite",
-  max_items: 4,
+  max_items: 1,
   child_types: ["texts.generate", "images.generate"],
   paid: true,
   errors: [

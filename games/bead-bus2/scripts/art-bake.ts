@@ -3,7 +3,7 @@
 //
 // 用法（在仓库根）：
 //   pnpm --filter @erp4/game-bead-bus2 art:bake --out <目录> --seed 101 --seed 102 \
-//     --chain art_split_openai --chain 'art_pixel_openai={"candidates":1,"count":1}' [--params '{"quality":"low"}']
+//     --chain art_split_openai --chain 'art_pixel_openai={"quality":"low"}' [--params '{"quality":"low"}']
 // --chain 可重复，`=` 后是这条链路自己的参数；--params 是所有链路共用的参数；种子由 --seed 注入。
 // 产出：<目录>/<链路>-<种子>.<件>.png、summary.json、sheet.png（每行一个链路×种子，列是它落成的件）。
 import { createHash } from "node:crypto";
