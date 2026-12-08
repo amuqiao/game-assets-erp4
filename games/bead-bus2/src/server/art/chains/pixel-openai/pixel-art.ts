@@ -1,11 +1,11 @@
 // 像素画链路「OpenAI 像素画」（B2-0016 §7）：提示词按竞品画风要 gpt-image 出整张超低分辨率像素画（侧身拿道具的 Q 版
 // 大角色、深色描边、两三级明暗、按种子抽场景的霓虹撞色背景、铺满），再按已知格数还原成预设尺寸的网格（`restore.ts`），
-// 合并到颜色上限。付费。
+// 合并到颜色上限。场景、配饰、配色的抽签池在 `data/pixel-look.json`（`look.ts`）。付费。
 import { defineJob } from "@erp4/sdk";
 import type { RgbaImage } from "@erp4/sdk/png";
-import { SplitMix64 } from "../../../../shared/random.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { type ChainInfo, chainParams } from "../kit.ts";
+import { pixelLook } from "./look.ts";
 import { PAID_SHAPE, type PaidChainSpec, type PaidCommon, runPaidChain } from "./orchestrate.ts";
 import { drawnCells, sceneLabels, tidy } from "./pixel.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
@@ -21,65 +21,6 @@ const Params = chainParams(PAID_SHAPE, { candidates: { min: 1, max: 6, default: 
 type P = PaidCommon;
 
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
-
-/**
- * 背景场景：每张候选按子种子抽一个（提示词只举一种例子时，模型张张照抄同一个场景）。每个场景 2–3 件能画大的物件，
- * 题材贴近竞品（日常、食物、玩具、游乐），颜色另由提示词要求霓虹撞色。
- */
-export const PIXEL_SCENES: readonly string[] = [
-  "a candy shop with giant lollipops and a big cake",
-  "a toy room with big building blocks and a ball",
-  "a garden with a giant flower and a watering can",
-  "a beach with a big umbrella and a sandcastle",
-  "a kitchen with a big cooking pot and giant fruit",
-  "a funfair with a striped tent and big balloons",
-  "a bakery with big bread loaves and a cupcake",
-  "a music stage with a big speaker and a drum",
-  "a cozy room with a tall bookshelf and a lamp",
-  "a forest with giant mushrooms and a tree stump",
-  "a playground with a slide and a swing",
-  "a snowy street with a snowman and a lamp post",
-  "a picnic with a big basket and a sandwich",
-  "outer space with a big planet and a rocket",
-  "a market stall with crates of giant vegetables",
-  "a bathroom with a bathtub full of bubbles and a rubber duck",
-];
-
-/** 配饰：同上，按子种子抽，免得张张同一顶帽子。 */
-export const PIXEL_ACCESSORIES: readonly string[] = [
-  "a hat",
-  "a scarf",
-  "a backpack",
-  "big glasses",
-  "a bow",
-  "an apron",
-  "a crown",
-  "headphones",
-  "a cape",
-  "a flower crown",
-];
-
-/**
- * 配色方案：每张候选按子种子加权抽一套主色（提示词写死一串霓虹色时，张张偏粉紫：两轮 10 张粉 + 紫占 36–46%，竞品 22%）。
- * 方案取竞品 38×52 画作 112 张里「珠数前两大的色相大类」最常见的 15 种组合，权重是出现张数（竞品只作参考，可调）。
- */
-export const PIXEL_SCHEMES: readonly { readonly colors: string; readonly weight: number }[] = [
-  { colors: "deep purple and bright red, with yellow accents", weight: 15 },
-  { colors: "bright red and grass green, with white accents", weight: 10 },
-  { colors: "white and violet, with pink accents", weight: 9 },
-  { colors: "red and near-black, with yellow accents", weight: 6 },
-  { colors: "lime green and near-black, with orange accents", weight: 6 },
-  { colors: "pink and red, with cyan accents", weight: 5 },
-  { colors: "white and red, with blue accents", weight: 5 },
-  { colors: "purple and green, with yellow accents", weight: 4 },
-  { colors: "royal blue and near-black, with cyan accents", weight: 3 },
-  { colors: "green and sky blue, with yellow accents", weight: 3 },
-  { colors: "red and golden yellow, with brown accents", weight: 3 },
-  { colors: "purple and cyan, with white accents", weight: 3 },
-  { colors: "purple and yellow, with green accents", weight: 3 },
-  { colors: "purple and blue, with orange accents", weight: 3 },
-  { colors: "pink and green, with yellow accents", weight: 3 },
-];
 
 /**
  * 提示词（版本 9，按竞品 38×52 画风）：超低分辨率，细节 2–3 格宽（模型总比要求画得细；只说「至少 2 格」又会画成大片
@@ -107,22 +48,6 @@ export function pixelArtPrompt(
     `Bold saturated flat colors, about ${colors} colors in total: no gradients, no anti-aliasing, no blur, no dithering.`,
     `${["No text, no letters, no frame, no border, no watermark", ...bans.map((b) => `no ${b}`)].join(", ")}.`,
   ].join(" ");
-}
-
-const SCHEME_WEIGHT = PIXEL_SCHEMES.reduce((sum, s) => sum + s.weight, 0);
-
-/** 一张候选的场景、配饰与配色：按子种子抽（同种子同结果；配色最后抽，加它不改场景与配饰）。 */
-export function pixelLook(seed: bigint): { scene: string; accessory: string; scheme: string } {
-  const rng = new SplitMix64(seed);
-  const scene = PIXEL_SCENES[rng.below(PIXEL_SCENES.length)] as string;
-  const accessory = PIXEL_ACCESSORIES[rng.below(PIXEL_ACCESSORIES.length)] as string;
-  let ticket = rng.below(SCHEME_WEIGHT);
-  const picked = PIXEL_SCHEMES.find((s) => {
-    ticket -= s.weight;
-    return ticket < 0;
-  });
-  if (picked === undefined) throw new Error("scheme draw fell outside the weights");
-  return { scene, accessory, scheme: picked.colors };
 }
 
 export function restorePixelArt(image: RgbaImage, size: ArtSize, params: { readonly colors: number }) {

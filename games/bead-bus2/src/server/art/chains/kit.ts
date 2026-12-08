@@ -108,6 +108,8 @@ export function finishChain(
   seed: number,
   candidates: readonly ChainCandidate[],
   extraReport: readonly ReportBlock[] = [],
+  /** 链路自己的属性，如抽签数据的版本 `vocab_version`。 */
+  extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
   const size = artSizeByKey(params.size);
   const evaluated: Evaluated[] = candidates.map((raw) => {
@@ -149,6 +151,7 @@ export function finishChain(
         chain_version: chain.version,
         pick_craft: params.pick_craft,
         pick_craft_version: PICK_CRAFTS.get(params.pick_craft).version,
+        ...extraAttributes,
       },
       content: { bytes: artworkPng(e.candidate.grid), media_type: PNG_MEDIA_TYPE },
       report,

@@ -6,18 +6,9 @@ import { encodePng } from "@erp4/sdk/png";
 import { attributeIssuesOf } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../../module.ts";
-import {
-  COLOR_COUNT_WEIGHTS,
-  drawColorCount,
-  drawSubjects,
-} from "../../../../src/server/art/chains/pixel-openai/orchestrate.ts";
-import {
-  artPixelOpenai,
-  PIXEL_OPENAI,
-  PIXEL_SCENES,
-  PIXEL_SCHEMES,
-  pixelLook,
-} from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
+import { drawColorCount, LOOK, parseLookData, pixelLook } from "../../../../src/server/art/chains/pixel-openai/look.ts";
+import { dataVersion, drawSubjects } from "../../../../src/server/art/chains/pixel-openai/orchestrate.ts";
+import { artPixelOpenai, PIXEL_OPENAI } from "../../../../src/server/art/chains/pixel-openai/pixel-art.ts";
 import { artOpenaiSprite, OPENAI_SPRITE } from "../../../../src/server/art/chains/pixel-openai/sprite.ts";
 import { evidence, failed, runOrchestrated, succeeded } from "../../support/jobs.ts";
 import { pixelArtGrid, renderFakeAi } from "./render.ts";
@@ -59,20 +50,58 @@ describe("art_pixel_openai: look", () => {
   test("each candidate's scene and accessory come from its sub-seed: same seed, same look; seeds spread over scenes", () => {
     expect(pixelLook(42n)).toEqual(pixelLook(42n));
     const scenes = new Set(Array.from({ length: 64 }, (_, i) => pixelLook(BigInt(i) * 7919n).scene));
-    expect(scenes.size).toBeGreaterThan(PIXEL_SCENES.length / 2);
+    expect(scenes.size).toBeGreaterThan(LOOK.scenes.items.length / 2);
   });
 
   test("the color scheme is drawn by weight from the scheme table and spreads over schemes", () => {
     const drawn = Array.from({ length: 256 }, (_, i) => pixelLook(BigInt(i) * 104729n).scheme);
-    for (const d of drawn) expect(PIXEL_SCHEMES.some((s) => s.colors === d)).toBe(true);
-    expect(new Set(drawn).size).toBeGreaterThan(PIXEL_SCHEMES.length / 2);
+    for (const d of drawn) expect(LOOK.schemes.items.some((s) => s.en === d)).toBe(true);
+    expect(new Set(drawn).size).toBeGreaterThan(LOOK.schemes.items.length / 2);
   });
 
   test("without a color count each candidate draws one from the table by its sub-seed", () => {
     expect(drawColorCount(42n)).toBe(drawColorCount(42n));
     const drawn = Array.from({ length: 256 }, (_, i) => drawColorCount(BigInt(i) * 104729n));
-    for (const d of drawn) expect(COLOR_COUNT_WEIGHTS.some((c) => c.colors === d)).toBe(true);
-    expect(new Set(drawn).size).toBeGreaterThan(COLOR_COUNT_WEIGHTS.length / 2);
+    for (const d of drawn) expect(LOOK.color_counts.items.some((c) => c.colors === d)).toBe(true);
+    expect(new Set(drawn).size).toBeGreaterThan(LOOK.color_counts.items.length / 2);
+  });
+
+  const { version: _version, ...rawLook } = LOOK;
+  test("the pools are data: the draw follows the file's weights, and a malformed or duplicated pool is refused", () => {
+    // 只有一项权重非零的池：张张抽到它。
+    const only = (en: string) => ({ name: "池", note: "", items: [{ en, weight: 1 }] });
+    const data = parseLookData({
+      scenes: only("a tiny test room"),
+      accessories: only("a test hat"),
+      schemes: {
+        name: "配色",
+        note: "",
+        items: [
+          { en: "red and blue", weight: 1 },
+          { en: "green and pink", weight: 1000 },
+        ],
+      },
+      color_counts: { name: "颜色数", note: "", items: [{ colors: 9, weight: 1 }] },
+    });
+    const looks = Array.from({ length: 64 }, (_, i) => pixelLook(BigInt(i), data));
+    expect(new Set(looks.map((l) => l.scene))).toEqual(new Set(["a tiny test room"]));
+    expect(looks.filter((l) => l.scheme === "green and pink").length).toBeGreaterThan(60);
+    expect(drawColorCount(7n, data)).toBe(9);
+    expect(() => parseLookData({ ...rawLook, scenes: { name: "x", note: "", items: [] } })).toThrow();
+    expect(() =>
+      parseLookData({
+        ...rawLook,
+        accessories: {
+          name: "x",
+          note: "",
+          items: [
+            { en: "a hat", weight: 1 },
+            { en: "A hat", weight: 2 },
+          ],
+        },
+      }),
+    ).toThrow(/listed more than once/);
+    expect(() => parseLookData({ ...rawLook, extra: 1 })).toThrow();
   });
 });
 
@@ -97,7 +126,7 @@ describe("art_pixel_openai", SLOW, () => {
     expect(steps).toEqual(["draw", "restore"]);
     // 每张的提示词都写进了一个场景表里的场景。
     for (const c of submitted)
-      expect(PIXEL_SCENES.some((sc) => (c.params as { prompt: string }).prompt.includes(sc))).toBe(true);
+      expect(LOOK.scenes.items.some((sc) => (c.params as { prompt: string }).prompt.includes(sc.en))).toBe(true);
     // 没填颜色数：每张的提示词写进按子种子抽到的颜色数。
     for (const c of submitted) expect((c.params as { prompt: string }).prompt).toMatch(/about (\d+) colors in total/);
     expect(output.items).toHaveLength(1);
@@ -106,6 +135,7 @@ describe("art_pixel_openai", SLOW, () => {
       chain: "art_pixel_openai",
       chain_version: PIXEL_OPENAI.version,
       source_kind: "generated",
+      vocab_version: dataVersion(),
     });
     expect(item?.attributes.fidelity).toBeGreaterThan(0.8);
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);

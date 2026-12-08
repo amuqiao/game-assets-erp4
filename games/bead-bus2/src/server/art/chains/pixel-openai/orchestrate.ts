@@ -1,6 +1,7 @@
 // 两条 OpenAI 像素画链路共用的编排（B2-0016 §7）：step draw 按种子抽每张的主体（或用手写的英文主体）→ 每个候选一个
 // 可选的 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 共用底座评估、挑选、报告、落件。生图子 Job 的
 // 请求形状同插画链路（`imageRequest`）：画布按预设宽高比、质量可选、背景由链路定。
+import { createHash } from "node:crypto";
 import { choice, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { SplitMix64 } from "../../../../shared/random.ts";
@@ -8,6 +9,7 @@ import { VOCAB } from "../../../vocab-data.ts";
 import { candidateKeys, IMAGES_GENERATE } from "../../jobs.ts";
 import { type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, finishChain } from "../kit.ts";
+import { drawColorCount, LOOK } from "./look.ts";
 
 /** 花费不明或熔断：之后不再买，失败不可重试（ADR-0019 §4，同插画链路）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
@@ -42,39 +44,6 @@ export interface PaidCommon extends ChainCommon {
 /** 一张候选实际用的参数：颜色数已定（手填的，或按子种子抽的）。 */
 export type ImageParams<P extends PaidCommon> = Omit<P, "colors"> & { readonly colors: number };
 
-/**
- * 颜色数的抽签表：竞品 38×52 画作 112 张的颜色数与张数（权重）。不填颜色数时每张候选按子种子加权抽一个，免得张张
- * 同一个颜色数（固定 15 时 20 张全是 15 色，竞品 8–19 色、中位 13）。竞品只作参考，可调。
- */
-export const COLOR_COUNT_WEIGHTS: readonly { readonly colors: number; readonly weight: number }[] = [
-  { colors: 8, weight: 2 },
-  { colors: 9, weight: 2 },
-  { colors: 10, weight: 4 },
-  { colors: 11, weight: 7 },
-  { colors: 12, weight: 18 },
-  { colors: 13, weight: 24 },
-  { colors: 14, weight: 15 },
-  { colors: 15, weight: 13 },
-  { colors: 16, weight: 15 },
-  { colors: 17, weight: 7 },
-  { colors: 18, weight: 3 },
-  { colors: 19, weight: 2 },
-];
-const COLOR_COUNT_TOTAL = COLOR_COUNT_WEIGHTS.reduce((sum, c) => sum + c.weight, 0);
-/** 颜色数用子种子的独立流（与提示词里抽场景、配色的流错开），加它不改已有的抽签结果。 */
-const COLOR_STREAM = 0x636f6c6f72n;
-
-/** 按子种子加权抽一张候选的颜色数（同种子同结果）。 */
-export function drawColorCount(seed: bigint): number {
-  let ticket = new SplitMix64(seed ^ COLOR_STREAM).below(COLOR_COUNT_TOTAL);
-  const picked = COLOR_COUNT_WEIGHTS.find((c) => {
-    ticket -= c.weight;
-    return ticket < 0;
-  });
-  if (picked === undefined) throw new Error("color count draw fell outside the weights");
-  return picked.colors;
-}
-
 /** 一张图的还原：候选（或做不了的原因）与报告行。 */
 export type RestoreOutcome =
   | { readonly ok: true; readonly candidate: ChainCandidate; readonly notes: Readonly<Record<string, string | number>> }
@@ -97,6 +66,11 @@ export function drawSubjects(seed: number, count: number): string[] {
   if (words.length === 0) throw new Error("no character word is available");
   const rng = new SplitMix64(BigInt(seed));
   return Array.from({ length: count }, () => words[rng.below(words.length)] as string);
+}
+
+/** 抽签用到的数据版本：角色池等四个文件（`VOCAB`）与像素画抽签池（`LOOK`）合起来的短哈希。 */
+export function dataVersion(): string {
+  return createHash("sha256").update(`${VOCAB.version}:${LOOK.version}`).digest("hex").slice(0, 12);
 }
 
 interface Built {
@@ -196,7 +170,9 @@ export async function runPaidChain<P extends PaidCommon>(
     ...b.outcome.candidate,
     title: `${spec.chain.title}·${b.subject}`.slice(0, 40),
   }));
-  return finishChain(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, prompts, lost)]);
+  return finishChain(ctx, spec.chain, params, seed, candidates, [paidReport(spec, built, prompts, lost)], {
+    vocab_version: dataVersion(),
+  });
 }
 
 /** 链路自己的报告块：每张原图的主体、模型、还原读数与提示词；买不到或还原不了的写明原因。 */

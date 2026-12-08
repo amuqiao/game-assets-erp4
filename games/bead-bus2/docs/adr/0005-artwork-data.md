@@ -54,11 +54,12 @@
 | `characters.json` | 角色池。首批：普通动物（60 个）、幻想生物（Wikidata「神话生物」子类与山海经等，收动物形与半人半兽）、童话（一个故事一条，写故事名，主角由模型从故事里选） | Wikidata（CC0）、伊索 / 格林 / 佩罗 / 安徒生 / 英国民间（公有领域） |
 | `pairings.json` | 搭配池。首批：道具（`object`）、场景（`scene`） | Quick, Draw!（CC BY 4.0）、Places365（MIT）、Open Images（CC BY 4.0） |
 | `content-rules.json` | 词表规则与画面禁令，状态不变；词表规则不分池，规则里的词在所有池里按词匹配（忽略大小写），一个词可属几条规则，任一条 `banned` 即抽不到。画面禁令 `people` 只管人类，不约束半人半兽 | 用户裁定 |
+| `pixel-look.json` | OpenAI 像素画链路的四个加权抽签池：背景场景、配饰、配色方案（英文短语）与颜色数；每池 `{ name, note, items: [{ en \| colors, weight }] }`。每张候选按子种子从各池加权抽一项，增删项、调权重只改文件 | agent 维护；初值取竞品 38×52 画作 112 张的分布（只作参考，可调） |
 | `picture-prompt.md` | 写画面的 system prompt 模板，`{{bans}}` 处填生效的画面禁令 | agent 维护，改动后跑一批真实生成评估 |
 
 - 状态只有 `banned` / `allowed` / `pending`，只有 `banned` 生效，`pending` 即可用，agent 不自加禁用。身体部位、几何图形、医疗、武器四组作搭配保持可用（用户 2026-12-04）。
 - 加载时严格校验，不合即启动失败：池 id 小写蛇形且两个文件不重名；每池至少一个词；词为去首尾空白的可打印 ASCII，池内不重复（忽略大小写）；`kind` 只能是 `object` / `scene`；未知字段报错；规则里的词必须在某个池里、同一条规则内不重复；模板里只认一个 `{{bans}}` 占位符。
-- 版本：四个文件内容的 sha256 前 12 位记为 `vocab_version`。
+- 版本：四个文件内容的 sha256 前 12 位记为 `vocab_version`；OpenAI 像素画链路的画作把它与 `pixel-look.json` 的哈希再合成一个 12 位短哈希记入同一属性，改池不必升链路版本。`pixel-look.json` 同样严格校验：四个池都必填、每池至少一项、权重为正整数、短语为可打印 ASCII、池内不重复（忽略大小写）、颜色数 2–19。
 - 署名：Quick, Draw! 与 Open Images 的词在对外发布物中注明出处（CC BY 4.0）。
 
 #### 1.2 抽签

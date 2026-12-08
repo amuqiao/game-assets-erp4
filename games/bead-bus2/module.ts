@@ -326,7 +326,9 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "该画法的版本；重选、导入的为空",
     },
-    vocabVersion("出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希）；重选、导入的为空"),
+    vocabVersion(
+      "出图时用的数据版本（角色池、搭配池、规则与写画面模板四个文件的短哈希；OpenAI 像素画链路再并上抽签池 pixel-look.json）；重选、导入的为空",
+    ),
     model("text_model", "写画面模型", "挑角色与搭配、写名称、小故事与英文描述的文本模型；手写、重选与导入的为空"),
     model("image_model", "生图模型", "生成选中候选图的模型"),
     // 加工（B2-0005 §4.3，R64）：选中候选来自哪个加工工艺、改了多少格。
