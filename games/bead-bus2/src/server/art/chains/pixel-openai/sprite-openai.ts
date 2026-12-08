@@ -16,7 +16,7 @@ import { cellAgreement, edgeProfiles, restoreGrid } from "./restore.ts";
 export const OPENAI_SPRITE_ASSET: ChainInfo = {
   key: "sprite_openai",
   title: "OpenAI 角色",
-  version: 1,
+  version: 2,
   source_kind: "generated",
 };
 

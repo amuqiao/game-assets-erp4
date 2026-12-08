@@ -17,7 +17,7 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "外部导入",
-  version: 1,
+  version: 2,
   source_kind: "imported",
 };
 

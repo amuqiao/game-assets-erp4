@@ -18,6 +18,7 @@ import {
   type Lab,
   LOOP_MIN_DELTA,
   mergeToN,
+  nearestPalette,
   PALETTE_LAB,
   type ProcessSettings,
   paletteDistance,
@@ -75,6 +76,22 @@ describe("color distance", () => {
     expect(Math.abs(white[1]) + Math.abs(white[2])).toBeLessThan(0.01);
   });
 
+  test("the lightness parametric factor kL divides the lightness term only", () => {
+    // Pure lightness difference: kL = 2 halves it; a pure hue difference is unchanged.
+    expect(deltaE2000([40, 0, 0], [60, 0, 0], 2)).toBeCloseTo(deltaE2000([40, 0, 0], [60, 0, 0]) / 2, 6);
+    expect(deltaE2000([50, 20, 0], [50, 0, 20], 2)).toBeCloseTo(deltaE2000([50, 20, 0], [50, 0, 20]), 6);
+  });
+
+  test("mapping a pixel to the palette keeps a vivid color vivid: a deep red off the palette maps to a red, not a brown", () => {
+    // #bb1425 (a red the image model draws) is closer in lightness to the duller red-brown.
+    const hueOf = ([, a, b]: Lab) => (Math.atan2(b, a) * 180) / Math.PI;
+    const chromaOf = ([, a, b]: Lab) => Math.hypot(a, b);
+    const red = rgbToLab(0xbb, 0x14, 0x25);
+    const got = PALETTE_LAB[nearestPalette(red)] as Lab;
+    expect(Math.abs(hueOf(got) - hueOf(red))).toBeLessThan(10);
+    expect(Math.abs(chromaOf(got) - chromaOf(red))).toBeLessThan(15);
+  });
+
   test("the palette has distinct keys and colors; near colors exist only across pictures, never within one", () => {
     expect(PALETTE).toHaveLength(PALETTE_SIZE);
     expect(new Set(PALETTE.map((c) => c.key)).size).toBe(PALETTE_SIZE);
@@ -106,7 +123,15 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     expect([g.width, g.height]).toEqual([17, 18]);
     // White is the snowman's body: the most beads of any color.
     expect(count(g, "f")).toBeGreaterThan(beadsOf(g) / 2);
-    expect(colorSet(g)).toEqual(new Set(["a", "f", "l", "v"]));
+    // Each part takes its nearest palette color (white body, red scarf, black hat, orange nose).
+    const keyOf = (rgb: Rgb) => PALETTE[nearestPalette(rgbToLab(...rgb))]?.key;
+    const PARTS: Rgb[] = [
+      [250, 250, 248],
+      [222, 50, 45],
+      [28, 28, 34],
+      [245, 138, 31],
+    ];
+    expect(colorSet(g)).toEqual(new Set(PARTS.map(keyOf)));
     expect(a.chosen?.merges).toEqual([]);
   });
 
@@ -158,12 +183,7 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     const g = a.chosen?.grid as Grid;
     for (const k of a.excluded) expect(count(g, k)).toBe(0);
     // The dark green frame and the yellow heart map to their nearest colors; the pink-purple takes a third, allowed one.
-    const nearestKey = (rgb: Rgb) => {
-      const l = rgbToLab(...rgb);
-      return PALETTE[
-        PALETTE_LAB.reduce((b, p, i) => (deltaE2000(l, p) < deltaE2000(l, PALETTE_LAB[b] as Lab) ? i : b), 0)
-      ]?.key;
-    };
+    const nearestKey = (rgb: Rgb) => PALETTE[nearestPalette(rgbToLab(...rgb))]?.key;
     const set = colorSet(g);
     expect(set.size).toBe(3);
     expect(set).toContain(nearestKey([31, 107, 58]));
@@ -176,7 +196,11 @@ describe("single subject (17×18): background removed, subject framed to 17:18",
     expect(a.problems).toEqual([]);
     const g = a.chosen?.grid as Grid;
     expect([g.width, g.height]).toEqual([17, 18]);
-    expect(colorSet(g)).toEqual(new Set(["l", "o", "B"]));
+    // Red berry, green leaves and one darker red for the shading.
+    const set = colorSet(g);
+    expect(set.size).toBe(3);
+    expect(set).toContain("l");
+    expect(set).toContain("B");
     expect(beadsOf(g)).toBeLessThan(17 * 18);
     expect(a.chosen?.fidelity).toBeGreaterThan(0.85);
     // Accent colors: fewer beads than Smax 15 (the stem and leaves; the red berry is far more).

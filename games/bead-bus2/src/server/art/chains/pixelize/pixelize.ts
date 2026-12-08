@@ -7,7 +7,7 @@
 // 形态学运算按明度挑整像素（向量形态学的「按亮度排序」取法），不按通道各取极值，免得造出原图没有的颜色。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { PALETTE } from "../../../../shared/palette.ts";
-import { deltaE2000, type Lab, PALETTE_LAB, rgbToLab } from "../../color.ts";
+import { deltaE2000, type Lab, nearestPalette, PALETTE_LAB, rgbToLab } from "../../color.ts";
 import type { Frame, Grid } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 
@@ -320,20 +320,6 @@ export function contrastDownscale(
       out.push([l, median(bufA, n), median(bufB, n)]);
     }
   return out;
-}
-
-/** 最近的调色板色序号（CIEDE2000，平局取序号小的）。 */
-export function nearestPalette(lab: Lab): number {
-  let best = 0;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  PALETTE_LAB.forEach((p, i) => {
-    const d = deltaE2000(lab, p);
-    if (d < bestDistance) {
-      bestDistance = d;
-      best = i;
-    }
-  });
-  return best;
 }
 
 const keyOf = (i: number) => (PALETTE[i] as (typeof PALETTE)[number]).key;

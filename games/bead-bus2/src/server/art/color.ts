@@ -24,8 +24,8 @@ export function rgbToLab(r: number, g: number, b: number): Lab {
 const RAD = Math.PI / 180;
 const POW25_7 = 25 ** 7;
 
-/** CIEDE2000 色差（kL = kC = kH = 1）。 */
-export function deltaE2000([L1, a1, b1]: Lab, [L2, a2, b2]: Lab): number {
+/** CIEDE2000 色差；`kL` 是明度的参数因子（默认 1；`kL = 2` 时明度差的权重减半，CIE 给纺织品的参数）。 */
+export function deltaE2000([L1, a1, b1]: Lab, [L2, a2, b2]: Lab, kL = 1): number {
   const C1 = Math.hypot(a1, b1);
   const C2 = Math.hypot(a2, b2);
   const Cm7 = ((C1 + C2) / 2) ** 7;
@@ -64,11 +64,33 @@ export function deltaE2000([L1, a1, b1]: Lab, [L2, a2, b2]: Lab): number {
   const SC = 1 + 0.045 * Cpm;
   const SH = 1 + 0.015 * Cpm * T;
   const RT = -Math.sin(2 * dTheta * RAD) * RC;
-  return Math.sqrt((dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH));
+  return Math.sqrt((dLp / (kL * SL)) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH));
 }
 
 /** 调色板各色的 Lab，与 `PALETTE` 同序。 */
 export const PALETTE_LAB: readonly Lab[] = PALETTE.map((c) => rgbToLab(...c.rgb));
+const PALETTE_INDEXES: readonly number[] = PALETTE.map((_, i) => i);
+
+/**
+ * 像素映射到调色板时的明度参数因子：2。模型画的颜色多半不在 51 色里，到最近色的色差常在 8–15，超出 CIEDE2000 标定的
+ * 小色差范围；kL = 1 时明度差压过色相差，正红被映射成同明度的红棕、深青变灰。实测（4 张角色 + 4 张背景原图）kL = 2 的
+ * 色相误差与彩色变灰的比例都最低。色板之间的比较（合并、准入）仍用 kL = 1。
+ */
+export const PIXEL_MATCH_KL = 2;
+
+/** 像素色最近的调色板序号（`allowed` 里挑，默认全部；平局取序号小的）。 */
+export function nearestPalette(lab: Lab, allowed: readonly number[] = PALETTE_INDEXES): number {
+  let best = allowed[0] as number;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const i of allowed) {
+    const d = deltaE2000(lab, PALETTE_LAB[i] as Lab, PIXEL_MATCH_KL);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = i;
+    }
+  }
+  return best;
+}
 
 /** 两个调色板序号之间的色差。 */
 export const paletteDistance = (i: number, j: number): number =>

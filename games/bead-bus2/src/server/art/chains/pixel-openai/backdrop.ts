@@ -14,7 +14,7 @@ import { restorePixelArt } from "./pixel-art.ts";
 export const OPENAI_BACKDROP: ChainInfo = {
   key: "backdrop_openai",
   title: "OpenAI 背景",
-  version: 1,
+  version: 2,
   source_kind: "generated",
 };
 

@@ -12,7 +12,7 @@ import { type PixelizeMethod, pixelize } from "./pixelize.ts";
 export const PIXELIZE: ChainInfo = {
   key: "art_pixelize",
   title: "像素化重绘",
-  version: 1,
+  version: 2,
   source_kind: "generated",
 };
 

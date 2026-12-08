@@ -21,7 +21,7 @@ import { spritePrompt } from "./sprite-openai.ts";
 export const OPENAI_SPRITE: ChainInfo = {
   key: "art_openai_sprite",
   title: "OpenAI 角色 + 背景合成",
-  version: 4,
+  version: 5,
   source_kind: "generated",
 };
 

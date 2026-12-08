@@ -3,7 +3,7 @@
 // 的结果（只用确定的遍历顺序与固定的平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
-import { deltaE2000, hexOf, type Lab, PALETTE_LAB, paletteDistance, rgbToLab } from "./color.ts";
+import { deltaE2000, hexOf, type Lab, nearestPalette, PALETTE_LAB, paletteDistance, rgbToLab } from "./color.ts";
 
 /** alpha 低于它的像素直接是背景。 */
 export const ALPHA_THRESHOLD = 128;
@@ -88,8 +88,8 @@ export interface Labels {
 }
 
 /**
- * 第 1 步后半与第 3 步的映射：透明或与主导色色差 ≤ 12 的像素是背景；其余像素取最近的参与映射的调色板色（平局取
- * 序号小的）。`background` 为 null（铺满构图，不去背景）时只有透明像素是背景。按精确颜色缓存，一张图里每种颜色只算
+ * 第 1 步后半与第 3 步的映射：透明或与主导色色差 ≤ 12 的像素是背景；其余像素取最近的参与映射的调色板色（`nearestPalette`，
+ * 平局取序号小的）。`background` 为 null（铺满构图，不去背景）时只有透明像素是背景。按精确颜色缓存，一张图里每种颜色只算
  * 一次。
  */
 export function labelImage(image: RgbaImage, background: Background | null, excluded: readonly number[]): Labels {
@@ -100,16 +100,7 @@ export function labelImage(image: RgbaImage, background: Background | null, excl
   const classify = (key: number): number => {
     const lab = rgbToLab(...keyRgb(key));
     if (bgLab !== null && deltaE2000(lab, bgLab) <= BACKGROUND_DELTA) return -1;
-    let best = allowed[0] as number;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (const i of allowed) {
-      const d = deltaE2000(lab, PALETTE_LAB[i] as Lab);
-      if (d < bestDistance) {
-        bestDistance = d;
-        best = i;
-      }
-    }
-    return best;
+    return nearestPalette(lab, allowed);
   };
   const { width, height, data } = image;
   const labels = new Int8Array(width * height);
