@@ -1,7 +1,7 @@
 // 像素画链路「OpenAI 角色 + 背景合成」（B2-0016 §7）：每张候选买两张图——透明底的单个 Q 版角色、无角色的整幅背景——
 // 分别还原成网格，角色放大到约占画面 85%、偏左或偏右贴底并被画边裁掉一截，外缘补一圈深色描边，合并到颜色上限。
 // 主体与背景分开画，主体清楚由结构保证：整张提示词里背景一热闹就抢主体、一安静区域又过大（RS-30 的取舍）。
-// 背景的花纹「一切至少 3 格宽」：模型画得比 38 列细时，细花纹还原后会变成杂点。场景、配饰、配色按子种子抽（`look.ts`）。
+// 背景色相多、明度近、不画花纹与黑，退到主体后面；「一切至少 3 格宽」：模型画得比 38 列细时，细节还原后会变成杂点。场景、配饰、配色按子种子抽（`look.ts`）。
 import { defineJob, z } from "@erp4/sdk";
 import type { RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL } from "../../../../shared/palette.ts";
@@ -19,7 +19,7 @@ import { cellAgreement, type Restored, restoreGrid } from "./restore.ts";
 export const OPENAI_SPRITE: ChainInfo = {
   key: "art_openai_sprite",
   title: "OpenAI 角色 + 背景合成",
-  version: 3,
+  version: 4,
   source_kind: "generated",
 };
 
@@ -59,13 +59,16 @@ export function spritePrompt(subject: string, colors: number, look: Look, bans: 
   ].join(" ");
 }
 
-/** 背景：按子种子抽的场景，没有角色；3–5 件物件加粗花纹填满，一切至少 3 格宽；主色按配色方案。 */
+/**
+ * 背景：按子种子抽的场景，没有角色；色相多、明度近——许多中等柔和色块与宽色带（5–7 种鲜艳色相，相邻区域明度接近），
+ * 无花纹、无黑、物件不描边，一切至少 3 格宽。背景要退后：高反差的花纹会和主体抢（RS-30 §5）。
+ */
 export function backgroundPrompt(size: ArtSize, colors: number, look: Look, bans: readonly string[]): string {
   return [
-    `Very low-resolution pixel art background for a bead puzzle game: ${look.scene}, with no characters, no people and no animals.`,
-    `The whole picture is only ${size.width} pixels wide and ${size.height} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor. Because the picture is so small, everything is chunky: every stripe, dot, band and detail is at least 3 pixels wide.`,
-    "Three to five objects plus bold patterned areas filling every gap (wide stripes, big checks, big dots, chunky zigzags), each object with a lighter and a darker tone of its own color; lively and colorful, but no thin lines, no single scattered pixels, no confetti, no plain sky.",
-    `The main colors are ${look.scheme}, bold and saturated, about ${colors} colors in total: no gradients, no anti-aliasing, no blur, no dithering.`,
+    `Very low-resolution pixel art background for a bead puzzle game: ${look.scene}, with no characters, no people and no animals. It is a backdrop behind a character: colorful, but it never competes with the character.`,
+    `The whole picture is only ${size.width} pixels wide and ${size.height} pixels tall: every pixel is a large, crisp, equal-sized square block on one grid, upscaled with nearest-neighbor. Because the picture is so small, every shape and band is at least 3 pixels wide.`,
+    "The scene is broken into many medium-sized soft shapes and wide color bands (each about 4 to 10 pixels across) in five to seven different bright hues such as pink, cyan, yellow, lilac, mint and orange; neighboring areas differ in hue but are close in brightness, so the background reads as a colorful mosaic with low contrast. Objects are simple shapes without dark outlines; no black, no very dark colors, no stripes, no checks, no zigzags, no thin lines, no single scattered pixels.",
+    `The main colors are ${look.scheme} plus the other bright hues, about ${colors} colors in total: no anti-aliasing, no blur, no dithering.`,
     tail(bans, "No text, no letters, no frame, no border, no watermark"),
   ].join(" ");
 }
@@ -193,7 +196,7 @@ export const artOpenaiSprite = defineJob({
   type: `bead_bus2.${OPENAI_SPRITE.key}`,
   title: OPENAI_SPRITE.title,
   description:
-    "每张候选买两张图：gpt-image 出透明底的单个 Q 版角色与无角色的整幅背景（场景按种子抽，粗花纹），分别还原成网格；角色放大到约占画高 85%、偏一侧贴底并被画边裁切，外缘补深色描边，合并到颜色上限；共用评估器评估、共用选择器挑选后落件。付费（每张候选两张图）",
+    "每张候选买两张图：gpt-image 出透明底的单个 Q 版角色与无角色的整幅背景（场景按种子抽，多色相低反差的拼色），分别还原成网格；角色放大到约占画高 85%、偏一侧贴底并被画边裁切，外缘补深色描边，合并到颜色上限；共用评估器评估、共用选择器挑选后落件。付费（每张候选两张图）",
   kind: "PRODUCTION",
   execution: "ORCHESTRATED",
   product: "artwork",
