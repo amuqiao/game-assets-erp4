@@ -190,10 +190,8 @@ export async function runPaidChain<P extends PaidCommon>(
     ...unusable.map((b) => `原图 ${b.index + 1}（${b.subject}）：${(b.outcome as { problem: string }).problem}`),
   ];
   if (usable.length === 0) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", lost.join("\n"));
-  const candidates = usable.map((b) => ({
-    ...b.outcome.candidate,
-    title: `${spec.chain.title}·${b.subject}`.slice(0, 40),
-  }));
+  // 画作名就是主体（链路记在属性 `chain` 里，不占名字的字数）。
+  const candidates = usable.map((b) => ({ ...b.outcome.candidate, title: b.subject }));
   const prompts = asks.map((list) =>
     list.map((a) => (list.length === 1 ? a.prompt : `【${a.role}】${a.prompt}`)).join("\n"),
   );

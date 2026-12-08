@@ -182,6 +182,14 @@ describe("art_pixel_openai", SLOW, () => {
     expect(drawSubjects(7, 3)).toEqual(drawSubjects(7, 3));
   });
 
+  test("the artwork is named after its subject; the chain is an attribute, not part of the name", async () => {
+    const { output } = await runPixel({ candidate_1: succeeded("1") }, [evidence("ev-1", scene())], {
+      candidates: 1,
+      subject_en: "sea serpent",
+    });
+    expect(output.items[0]?.attributes).toMatchObject({ title: "sea serpent", chain: "art_pixel_openai" });
+  });
+
   test("same evidence and seed, same artwork", async () => {
     const run = () => runPixel({ candidate_1: succeeded("1") }, [evidence("ev-1", scene())], { candidates: 1 });
     const [a, b] = [await run(), await run()];
