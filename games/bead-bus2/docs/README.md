@@ -27,6 +27,8 @@
 | B2-0017 | [一套抽卡、三种出图、合成复用](adr/0017-sprites-backdrops-and-composition.md) | 每张候选按种子抽一张卡（主体、取景、互动、场景、配色）；出图三种：整张 `art_pixel_openai`、角色层 `sprite_openai` + 背景 `backdrop_openai` → 合成 `art_compose`、一键 `art_split_openai`，都出画作；还原只裁不缩；角色与背景是正式产品，可复用再合成 |
 | B2-0018 | [关卡页表现合同](adr/0018-level-page-presentation.md) | 呈现事件流 cues + 时长方案 + 主题令牌；车 / 车位 / 珠子 / 关卡 / 道具状态机、动画槽与音效槽清单；三个试玩器（关卡试玩、学习版、二创）；Cocos / Unity 移植约定（规则核对向量 + cue 金样本） |
 
+页面设计稿（线框、样板、页面规格）在 [design/](design/README.md)。
+
 调研与实验只留在本地 `docs/research/`（不提交）；调研不是决定，采纳的结论写进上表各篇或「裁定记录」。
 
 ## 阅读顺序
