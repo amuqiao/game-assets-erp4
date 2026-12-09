@@ -133,7 +133,7 @@ Job 执行时游戏代码只拿到 SDK 定义的 `GameContext`：参数、`readI
 4. 覆盖：游戏声明的每个 Job 类型（含内部子类型）都被至少一个用例执行到（平台类型不计）。
 
 - 用例用小参数（最小尺寸、最少候选），守 unit 层 5 秒单例上限（ADR-0037 §1）。
-- 先只对 bead-bus2 强制（用户 2026-12-03），强制方式只是 bead-bus2 自己的测试文件；`example` 带一份作范例与脚手架模板。平台与工具不写「检查某个游戏有接入测试」的特例。bead-bus、card-lab 接入时再补（roadmap 待议）。
+- 先只对 bead-bus2 强制（用户 2026-12-03），强制方式只是 bead-bus2 自己的测试文件；`example` 带一份作范例与脚手架模板。平台与工具不写「检查某个游戏有接入测试」的特例。card-lab 接入时再补（roadmap 待议）。
 - bead-bus2 的单元测试改用 `runJob`，删除 `support/make.ts` 中与之重复的部分（子 Job 执行、任务函数映射）与 `support/attributes.ts`；已有的同种子一致性用例并入接入测试后删除重复。
 - 名字区别于 bead-bus2 已有的「出关组件合格测试」（`conformance.test.ts`，B2-0014 §1.1）。
 

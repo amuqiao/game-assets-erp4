@@ -5,7 +5,6 @@
 // scanners, and is frozen in the same place as the registries. Processes (api, worker, migrate) and the offline
 // OpenAPI export start here.
 import { fileURLToPath } from "node:url";
-import { beadBusGame } from "@erp4/game-bead-bus/module";
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import { cardLabGame } from "@erp4/game-card-lab/module";
 import { exampleGame } from "@erp4/game-example/module";
@@ -72,7 +71,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(auditModule, "@erp4/mod-audit/module"),
 ];
 
-export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame, beadBusGame, beadBus2Game];
+export const GAMES: readonly GameDeclaration[] = [exampleGame, cardLabGame, beadBus2Game];
 
 export interface Host {
   readonly assembled: Assembled;

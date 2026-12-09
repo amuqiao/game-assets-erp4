@@ -4,8 +4,7 @@
 // items) instead of producing more. Later steps take their input items from the outputs of earlier ones. Every game's
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
-// bead-bus runs its whole chain (theme → artwork → levels → album allocated by the level curve → applied → published).
-// bead-bus2 同样走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
+// bead-bus2 走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
 // fake-multi；画作先扩写提示词（B2-0005 §3.2），文本模型设为假供应商 fake-schema（ADR-0019 §11）。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
 import type { components } from "@erp4/api-types";
@@ -441,48 +440,6 @@ export async function seedFakeTextProvider(client: SeedClient, game: string): Pr
   client.log(`  ${game} 文本模型设为 FAKE（${FAKE_TEXT_MODEL}，原为 ${settings.provider ?? "未设置"}）`);
 }
 
-export const BEAD_BUS_ALBUM = "种子册·难度曲线";
-
-/** The bead-bus themes, each drawn at a side that fits the curve row of its level (p1 6–8, p2 8–12, p3 10–16). */
-const BEAD_BUS_THEMES = [
-  { key: "cat", theme: "小猫", theme_en: "a cat", side: 8 },
-  { key: "lighthouse", theme: "灯塔", theme_en: "a lighthouse", side: 10 },
-  { key: "mushroom", theme: "蘑菇", theme_en: "a mushroom", side: 12 },
-] as const;
-
-/**
- * bead-bus: three themes → one artwork each (art.generate, the FAKE provider) → levels for positions 1–3 in one batch
- * (levels.make) → an album of three one-level slots, allocated by the level curve, applied and published.
- */
-export async function seedBeadBus(client: SeedClient): Promise<void> {
-  const game = "bead-bus";
-  const artworks: string[] = [];
-  for (const t of BEAD_BUS_THEMES) {
-    const themeId = at(
-      await client.outputs(
-        game,
-        await client.run(game, `theme-${t.key}`, "theme.record", { theme: t.theme, theme_en: t.theme_en }),
-      ),
-      0,
-      t.theme,
-    );
-    const art = await client.run(game, `art-${t.key}`, "art.generate", { theme: themeId, side: t.side });
-    artworks.push(at(await client.outputs(game, art), 0, `${t.theme}的画作`));
-  }
-  await client.run(game, "levels-1-3", "levels.make", {
-    entries: artworks.map((artwork, i) => ({ artwork, position: i + 1, seed: 1000 + i })),
-    candidates: 16,
-    count: 2,
-  });
-  await seedAlbum(client, {
-    game,
-    name: BEAD_BUS_ALBUM,
-    slots: [1, 2, 3].map((n) => ({ name: `第 ${n} 关`, requirements: [{ product_id: "level", count: 1 }] })),
-    allocator: "level_curve",
-    publish: true,
-  });
-}
-
 /**
  * example: a few notes, one continuing an earlier note, and a collection of three (a many-role source); one drawing
  * (art.draw: two optional image children) and one batch of drawings (arts.draw: the three-level tree).
@@ -562,7 +519,6 @@ const GAME_SEEDS: Readonly<
 > = {
   "card-lab": { seed: seedCardLab },
   example: { seed: seedExample },
-  "bead-bus": { seed: seedBeadBus },
   "bead-bus2": { seed: seedBeadBus2, model: "fake-multi", texts: true },
 };
 

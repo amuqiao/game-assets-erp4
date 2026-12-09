@@ -93,8 +93,7 @@ DBOS 管排队、恢复与步骤检查点；平台引擎管受理与防重、冻
   | --- | --- |
   | `example` | 夹具与 `erp4 dev new-game` 的模板 |
   | `card-lab` | 卡牌实验：产件、批量、册与导出 |
-  | `bead-bus`（珠车） | 测试算法版：M4 用简化规则与快速出关跑通珠车链路，保留不动，继续作平台链路验证 |
-  | `bead-bus2`（珠车 2） | 正式游戏：设计包 D2 规则、真实生图画作、编排出关（编排根 + `jobs.compute` 上的搜索与精测子 Job）；与 `bead-bus` 并存、互不引用，Job 类型在 `bead_bus2.*` 命名空间 |
+  | `bead-bus2`（珠车 2） | 正式游戏：设计包 D2 规则、真实生图画作、编排出关（编排根 + `jobs.compute` 上的搜索与精测子 Job）；Job 类型在 `bead_bus2.*` 命名空间 |
 
 - 游戏内 ADR：游戏自己的设计决定写在 `games/<游戏>/docs/adr/`，编号游戏内独立（如 bead-bus2 的 B2-0001–0012），不得改平台合同，冲突以平台 ADR 为准（[ADR-0002](docs/adr/0002-docs-and-decision-flow.md) §1）。
 
