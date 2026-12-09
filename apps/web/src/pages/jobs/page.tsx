@@ -70,22 +70,27 @@ function TimeCell({ iso, now }: { readonly iso: string; readonly now: number }) 
   );
 }
 
-/** An unfolded row: the Job's children, polled while any is unfinished; a child opens in the drawer. */
+/**
+ * An unfolded row: the Job's children, polled while any is unfinished; a child opens in the drawer. Children of
+ * internal types (pure sub-steps such as build / measure) show only with 「含内部类型」, like the roots.
+ */
 function JobChildren({
   gameId,
   parent,
   jobTypes,
+  internal,
   onOpen,
 }: {
   readonly gameId: string;
   readonly parent: Job;
   readonly jobTypes: readonly JobType[];
+  readonly internal: boolean;
   readonly onOpen: (job: Job) => void;
 }) {
   const products = useProducts(gameId);
   const children = useJobs(gameId, {
     parent_job_id: parent.id,
-    visibility: ["PUBLIC", "INTERNAL"],
+    visibility: internal ? ["PUBLIC", "INTERNAL"] : ["PUBLIC"],
     sort: ["created_at"],
     page_size: 200,
   });
@@ -99,6 +104,7 @@ function JobChildren({
       pagination={false}
       rowKey="id"
       dataSource={children.data.items}
+      locale={{ emptyText: internal ? "没有子 Job" : "子 Job 都是内部类型；在筛选里勾选「含内部类型」查看" }}
       onRow={(row) => ({ style: { cursor: "pointer" }, onClick: () => onOpen(row) })}
       columns={[
         {
@@ -268,7 +274,15 @@ export function JobsPage() {
         selection={selection}
         expandable={{
           rowExpandable: (row) => row.child_count > 0,
-          render: (row) => <JobChildren gameId={gameId} parent={row} jobTypes={types} onOpen={open} />,
+          render: (row) => (
+            <JobChildren
+              gameId={gameId}
+              parent={row}
+              jobTypes={types}
+              internal={search.internal === true}
+              onOpen={open}
+            />
+          ),
         }}
       />
     );

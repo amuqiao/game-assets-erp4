@@ -11,6 +11,7 @@ import {
   DRAW_JOB,
   EMPTY_BATCH_JOB,
   FAILED_JOB,
+  job,
   jobId,
   RUNNING_JOB,
 } from "./job-fixtures.ts";
@@ -114,6 +115,49 @@ test("a batch row unfolds its children, each opening in the drawer", async () =>
   expect(listed.some((query) => query.get("parent_job_id") === jobId(2))).toBe(true);
   fireEvent.click(children.getByText("第 2 条"));
   await waitFor(() => expect(router.state.location.search).toEqual({ open: `job:${jobId(21)}` }));
+});
+
+test("unfolded children leave out internal types unless 含内部类型 is on", async () => {
+  const childQuery = () => listed.filter((query) => query.get("parent_job_id") === jobId(2)).at(-1);
+  renderApp("/games/card-lab/jobs");
+  await screen.findByText("批量抽卡");
+  fireEvent.click(screen.getByRole("button", { name: "展开行" }));
+  await screen.findByRole("table", { name: "子 Job" });
+  expect(childQuery()?.getAll("visibility")).toEqual(["PUBLIC"]);
+});
+
+test("with 含内部类型 on, unfolded children include internal types", async () => {
+  const childQuery = () => listed.filter((query) => query.get("parent_job_id") === jobId(2)).at(-1);
+  renderApp("/games/card-lab/jobs?internal=true");
+  await screen.findByText("批量抽卡");
+  fireEvent.click(screen.getByRole("button", { name: "展开行" }));
+  await screen.findByRole("table", { name: "子 Job" });
+  expect(childQuery()?.getAll("visibility")).toEqual(["PUBLIC", "INTERNAL"]);
+});
+
+test("the Job tree hides internal sub-steps until asked, then shows them", async () => {
+  const sweep = job(29, {
+    type: "card.sweep",
+    source: "JOB",
+    parent_job_id: jobId(2),
+    root_job_id: jobId(2),
+    call_key: "sweep",
+  });
+  server.use(
+    http.get("/api/games/card-lab/jobs", ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      listed.push(query);
+      if (query.get("root_job_id") === jobId(2)) return HttpResponse.json(page([...BATCH_CHILDREN, sweep]));
+      return HttpResponse.json(page([]));
+    }),
+  );
+  renderApp(`/games/card-lab/jobs?open="job:${jobId(2)}"`);
+  const panel = await drawer();
+  const tree = within(await panel.findByRole("region", { name: "Job 树" }));
+  expect(await tree.findByText("第 3 条")).toBeDefined();
+  expect(tree.queryByText("清扫")).toBeNull();
+  fireEvent.click(tree.getByRole("checkbox", { name: "显示内部子 Job（1 个）" }));
+  expect(await tree.findByText("清扫")).toBeDefined();
 });
 
 test("filters go into the URL and the request; internal types appear only when asked for", async () => {

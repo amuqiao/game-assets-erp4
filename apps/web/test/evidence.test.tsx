@@ -235,8 +235,13 @@ test("the drawer's Job tree nests children under their parents and marks the sho
   renderApp(`/games/card-lab/jobs?open=%22job%3A${jobId(81)}%22`);
   const detail = await drawer();
   const tree = await detail.findByRole("table", { name: "Job 树" });
+  const keys = () =>
+    [...tree.querySelectorAll("tbody tr[data-row-key]")].map((row) => row.getAttribute("data-row-key"));
+  // The internal image child is hidden until asked for; the shown Job always stays.
+  expect(keys()).toEqual([jobId(80), jobId(81)]);
+  fireEvent.click(detail.getByRole("checkbox", { name: "显示内部子 Job（1 个）" }));
+  await waitFor(() => expect(keys()).toEqual([jobId(80), jobId(81), jobId(82)]));
   const rows = [...tree.querySelectorAll("tbody tr[data-row-key]")];
-  expect(rows.map((row) => row.getAttribute("data-row-key"))).toEqual([jobId(80), jobId(81), jobId(82)]);
   expect(rows.map((row) => row.className.match(/ant-table-row-level-(\d)/)?.[1])).toEqual(["0", "1", "1"]);
   expect(rows[1]?.getAttribute("aria-current")).toBe("true");
   expect(within(rows[1] as HTMLElement).getByText("当前")).toBeDefined();
