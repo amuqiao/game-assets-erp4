@@ -64,7 +64,7 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
 }
 
 /** 画作来源（B2-0005 §3，R23；B2-0017 §5）：通用生图、外部导入或角色与背景合成。 */
-export type SourceKind = "generated" | "imported" | "composed";
+export type SourceKind = "generated" | "imported" | "procedural" | "composed";
 
 /** 保真分存一位小数的百分比（0.001），与边界密度同一精度。 */
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;

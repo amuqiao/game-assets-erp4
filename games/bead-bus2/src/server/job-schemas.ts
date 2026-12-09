@@ -3,7 +3,9 @@
 // `spec.ts`。出关子 Job（`level_build` / `level_measure`）的参数带齐网格、车队与规格，不读来源件（B2-0010 §3）。
 import { choice, itemRef, z } from "@erp4/sdk";
 import { DOCKS, LEVEL_LIMITS, PALETTE_KEY_PATTERN, SEAT_MAX } from "../shared/index.ts";
-import { ART_SIZES, artSizeTitle } from "./art/sizes.ts";
+import { PICK_CRAFTS } from "./art/pick-craft.ts";
+import { KnobParams, knobProblems } from "./art/procedural/knobs.ts";
+import { ART_SIZES, artSizeByKey, artSizeTitle } from "./art/sizes.ts";
 import { SpecArg, SpecParams } from "./spec.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
@@ -48,6 +50,54 @@ export const Columns = z.array(z.array(LevelCar).min(1)).min(LEVEL_LIMITS.column
 export const ART_TITLE_MAX = 20;
 /** 预设尺寸，选项带中文说明（B2-0005 §2）。 */
 export const ArtSizeKey = choice(Object.fromEntries(ART_SIZES.map((s) => [s.key, artSizeTitle(s)])));
+/** 程序生图的候选数与产出数（B2-0016 §5）。 */
+export const PROCEDURAL_CANDIDATES = { min: 1, max: 16, default: 4 } as const;
+export const PROCEDURAL_COUNT = { default: 2 } as const;
+/** 程序生图首版只开的尺寸。 */
+export const PROCEDURAL_SIZES = ["s38x52"] as const;
+
+/**
+ * 程序生图（B2-0016 §5）：候选参数（尺寸、候选数、种子与结构旋钮）+ 选择参数（产出数、挑选规则）。旋钮可给定值、区间
+ * 或不填，区间与不填时按候选由种子抽。
+ */
+export const ArtProceduralParams = z
+  .strictObject({
+    size: choice(Object.fromEntries(PROCEDURAL_SIZES.map((key) => [key, artSizeTitle(artSizeByKey(key))]))).meta({
+      title: "预设尺寸",
+      description: "首版只开 38×52（铺满）",
+    }),
+    candidates: z
+      .int()
+      .min(PROCEDURAL_CANDIDATES.min)
+      .max(PROCEDURAL_CANDIDATES.max)
+      .default(PROCEDURAL_CANDIDATES.default)
+      .meta({
+        title: "候选数",
+        description: `出几张候选（${PROCEDURAL_CANDIDATES.min}–${PROCEDURAL_CANDIDATES.max}，默认 ${PROCEDURAL_CANDIDATES.default}）；加候选数不改前面的候选`,
+      }),
+    seed: Seed32.optional().meta({
+      title: "种子",
+      description: "同参数同种子同图；不填取任务自带的种子，实际用的种子写进名称与报告",
+    }),
+    ...KnobParams,
+    count: z
+      .int()
+      .min(1)
+      .default(PROCEDURAL_COUNT.default)
+      .meta({
+        title: "产出数",
+        description: `从候选里挑出几张落成画作（不超过候选数，默认 ${PROCEDURAL_COUNT.default}）`,
+      }),
+    pick_craft: PICK_CRAFTS.choice()
+      .default("admitted")
+      .meta({ title: "挑选规则", description: "按评估结果怎么挑；默认「准入 → 序号小」（标定期画面区间还没有依据）" }),
+  })
+  .superRefine((p, issue) => {
+    if (p.count > p.candidates)
+      issue.addIssue({ code: "custom", path: ["count"], message: `产出数 ${p.count} 超过候选数 ${p.candidates}` });
+    for (const message of knobProblems(p)) issue.addIssue({ code: "custom", path: ["regions"], message });
+  });
+
 // ---- 出关（B2-0010） ----------------------------------------------------------------------------------------------
 
 /** 候选数（R32、R35）：每个候选一个 `level_build` 子 Job。 */

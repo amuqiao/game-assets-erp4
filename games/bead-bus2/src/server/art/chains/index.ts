@@ -1,6 +1,7 @@
 // 像素画链路清单（B2-0016 §7）：每条链路一个独立的出画 Job（`chains/<名>/`），底座在 `kit.ts`。加一条链路只在这里加一行；
 // 画作属性 `chain` 的枚举、Job 清单都由它推出。
 
+import { artChibi, CHIBI } from "./chibi/index.ts";
 import { artCompose, COMPOSE } from "./compose/index.ts";
 import { artImport, IMPORT } from "./import/index.ts";
 import type { ChainInfo } from "./kit.ts";
@@ -9,10 +10,12 @@ import { artPixelOpenai, PIXEL_OPENAI } from "./pixel-openai/pixel-art.ts";
 /** 每条链路：身份与 Job（Job 接入用例在 `job-contract.test.ts`）。 */
 const CHAINS = [
   { info: PIXEL_OPENAI, job: artPixelOpenai },
+  // 免费对照：程序 Q 版，不花钱、同种子同图（B2-0016 §7）。
+  { info: CHIBI, job: artChibi },
   { info: IMPORT, job: artImport },
   { info: COMPOSE, job: artCompose },
 ] as const;
 
 export const CHAIN_INFOS: readonly ChainInfo[] = CHAINS.map((c) => c.info);
 export const CHAIN_JOBS = CHAINS.map((c) => c.job);
-export { type ChainCandidate, type ChainInfo, chainParams, finishChain } from "./kit.ts";
+export { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain, finishChain } from "./kit.ts";

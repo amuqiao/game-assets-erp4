@@ -42,6 +42,13 @@ const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" 
 const texts = async () => ({ result: textsResult(PIXEL_STORY) });
 
 describeJobContract(beadBus2Game, [
+  // 免费、确定的出画：程序生图与程序 Q 版（B2-0016 §5、§7）。
+  {
+    name: "art_procedural (two candidates, pick one)",
+    type: "bead_bus2.art_procedural",
+    params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
+  },
+  { name: "art_chibi", type: "bead_bus2.art_chibi", params: { candidates: 1, count: 1, seed: 7 } },
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {
     name: "art_import (one-cell-per-pixel picture)",

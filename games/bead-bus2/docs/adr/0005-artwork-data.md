@@ -179,6 +179,7 @@ amusement park
 | --- | --- | --- |
 | OpenAI 像素出图 | `generated` | 整张 `art_pixel_openai`：抽卡 → 写故事（`texts.generate` 子 Job）→ 拼提示词（§1.5）→ 生图（`images.generate` 子 Job）→ 还原成网格（[B2-0017](0017-sprites-backdrops-and-composition.md) §2、§4） |
 | 角色件 + 背景件合成 | `composed` | `art_compose`（LEAF，免费）：一个角色件盖在一个背景件上，加描边、分颜色预算；以这两个件为来源（B2-0017 §5）。一键分开出图 `art_split_openai` 的最后一步就是它 |
+| 程序构造 | `procedural` | 程序生图 `art_procedural`（按结构旋钮构造，标定工具）与程序 Q 版 `art_chibi`（免费对照），LEAF、免费、同种子同图（[B2-0016](0016-art-chains.md) §5、§7） |
 | 外部导入 | `imported` | `art_import`（LEAF，免费）：base64 PNG（≤ 512 KB），五个预设尺寸都可导入；一格一像素逐像素映射，放大的像素画按格还原（[B2-0016](0016-art-chains.md) §7）；用途：开放授权素材、人工绘制、开发种子 |
 
 - 付费出图的调用闭包含 `texts.generate`，受理时平台检查本游戏已设置文本供应商（`TEXT_PROVIDER_NOT_SET`，ADR-0019 §9）；开发库要同时设置文本与生图供应商。
@@ -278,7 +279,7 @@ amusement park
 
 | 组 | 属性 |
 | --- | --- |
-| 身份 | `source_kind`（`generated` / `imported` / `composed`；合成的画作以角色件、背景件为来源，B2-0017 §5）、`title`、`size` ◆、`transparent`、`card`（抽到的卡：非空的签按顺序写成 `签=词;`，≤ 1 000 字符；手写、导入、合成时为空）、`vocab_version`（出图时的数据版本，§1.1；导入、合成时为空）、`chain` ◆ 与 `chain_version`（出画链路，B2-0016 §7）、`pick_craft` 与 `pick_craft_version`（多候选链路的挑选规则，B2-0006 §10） |
+| 身份 | `source_kind`（`generated` / `imported` / `procedural` / `composed`；合成的画作以角色件、背景件为来源，B2-0017 §5）、`title`、`size` ◆、`transparent`、`card`（抽到的卡：非空的签按顺序写成 `签=词;`，≤ 1 000 字符；手写、导入、合成、程序构造时为空）、`vocab_version`（出图时的数据版本，§1.1；导入、合成时为空）、程序生图的结构旋钮 `regions`、`coupling`、`outline_width`、`weight_sigma`、`symmetry`（只有程序生图有，B2-0016 §5）、`chain` ◆ 与 `chain_version`（出画链路，B2-0016 §7）、`pick_craft` 与 `pick_craft_version`（多候选链路的挑选规则，B2-0006 §10） |
 | 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（像素一致率，存到 0.1%；没有原图可比时缺项）、`edge_density`、`mean_region`、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数（可选色分段、`big_share`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`），结构读数 `region_cv`、`max_gate_share`、`lock_depth`、`color_entropy`、`outline_coverage`、`colorfulness`、`pattern_kl`（只记录，术语见 B2-0006 §8.5、§8.10、§9）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads` |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 

@@ -32,6 +32,8 @@
 | `bead_bus2.art_compose` | 合成（免费）：选一个角色件与一个背景件合成画作，来源记这两个件 |
 | `bead_bus2.art_split_openai` | 一键分开出图：角色 + 背景 + 合成，一次出画作 |
 | `bead_bus2.*_batch` | 上面三种付费单张的批量版：每条一个种子，按偏好排名，前 `recommend` 张打推荐（B2-0017 §4） |
+| `bead_bus2.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
+| `bead_bus2.art_chibi` | 程序 Q 版（免费、确定）：对称 Q 版角色叠色带背景，多候选挑选；不花钱的出画对照 |
 | `bead_bus2.art_import` | 导入外部原图（人工绘制、开放授权素材）：五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
 | `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 按名选用排布、加难选择、停止规则等组件并覆盖参数，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |

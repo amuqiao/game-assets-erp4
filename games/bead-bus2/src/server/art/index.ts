@@ -28,6 +28,7 @@ export * from "./merge.ts";
 export { PICK_CRAFTS, pickArtworks } from "./pick-craft.ts";
 export * from "./picture/index.ts";
 export * from "./preferences.ts";
+export { executeArtProcedural, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
 export { RIVAL_BENCHMARK, RIVAL_REFERENCE } from "./reference-data.ts";
 export * from "./regions.ts";
 export * from "./report.ts";

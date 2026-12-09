@@ -37,6 +37,7 @@ describe("game", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
+      "bead_bus2.art_procedural",
       ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
@@ -99,6 +100,11 @@ describe("products", () => {
       "transparent",
       "card",
       "vocab_version",
+      "regions",
+      "coupling",
+      "outline_width",
+      "weight_sigma",
+      "symmetry",
       "chain",
       "chain_version",
       "pick_craft",
@@ -163,7 +169,7 @@ describe("products", () => {
     const size = artwork.attributes.find((a) => a.name === "size");
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
-    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "composed"]);
+    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural", "composed"]);
   });
 
   test("level (B2-0003 §4): the full attribute table; unknown readings are absent and diagnostics stay in reports", () => {
@@ -283,6 +289,8 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
     ).toEqual([
+      // 程序生图（B2-0016 §5）：免费、确定的公开叶子。
+      ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
       ...CHAIN_JOBS.map((j) => [
         j.type,

@@ -17,6 +17,7 @@ import {
   ART_PREFERENCES,
   ART_SIZES,
   ART_TITLE_MAX,
+  ArtProceduralParams,
   artPixelOpenaiBatch,
   artSplitOpenai,
   BACKDROP_MODEL,
@@ -26,6 +27,7 @@ import {
   CARD_MAX,
   CHAIN_INFOS,
   CHAIN_JOBS,
+  executeArtProcedural,
   executeLevelBuild,
   executeLevelMeasure,
   exportLevels,
@@ -47,6 +49,8 @@ import {
   runLevelMake,
   SPRITE_MODEL,
   SPRITE_TITLE_MAX,
+  SYMMETRIES,
+  SYMMETRY_TITLES,
   spriteOpenai,
   spriteOpenaiBatch,
   validateArtworkContent,
@@ -202,6 +206,7 @@ export const artwork = defineProduct({
       enum_values: [
         { value: "generated", title: "通用生图" },
         { value: "imported", title: "外部导入" },
+        { value: "procedural", title: "程序生图" },
         { value: "composed", title: "角色＋背景合成" },
       ],
       required: true,
@@ -235,6 +240,32 @@ export const artwork = defineProduct({
     },
     cardAttribute,
     vocabVersion("出图时用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）；导入、合成的为空"),
+    // 程序生图（B2-0016 §5）：候选实际用的结构旋钮（颜色数即 `colors`），只有程序生图有。
+    integer("regions", "区域数", 1, 1_000, {
+      required: false,
+      description: "加权 Voronoi 的站点数，一个站点长成一个区域（镜像对称时是左半的区域数）；只有程序生图有",
+    }),
+    decimal("coupling", "Potts 耦合强度", -1_000, 1_000, {
+      required: false,
+      description: "着色时相邻块同色的倾向 β：负值倾向异色，正值倾向同色；只有程序生图有",
+    }),
+    integer("outline_width", "描边宽度", 0, 2, {
+      required: false,
+      description: "0 不描边，1 线宽 1，2 线宽 2；只有程序生图有",
+    }),
+    decimal("weight_sigma", "权重离散度", 0, 1_000, {
+      required: false,
+      description: "站点权重（生长速度）的对数标准差 σ，0 即等权；只有程序生图有",
+    }),
+    {
+      name: "symmetry",
+      title: "对称",
+      type: "ENUM",
+      enum_values: SYMMETRIES.map((value) => ({ value, title: SYMMETRY_TITLES[value] })),
+      required: false,
+      source: "GIVEN",
+      description: "只有程序生图有",
+    },
     // 像素画链路（B2-0016 §7）：清单里的链路记下自己的名字与版本。
     {
       name: "chain",
@@ -764,6 +795,24 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
+/**
+ * 程序生图（B2-0016 §5）：按种子与结构旋钮直接构造网格，共用评估器评估、共用选择器挑选后落件；免费、可整段重跑。
+ */
+export const artProcedural = defineJob({
+  type: "bead_bus2.art_procedural",
+  title: "程序生图",
+  description:
+    "按种子与结构旋钮（颜色数、区域数、Potts 耦合强度、描边宽度、权重离散度、镜像对称）直接构造铺满的珠子网格：加权 Voronoi 区域生长分区、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "artwork",
+  max_items: 16,
+  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
+  params: ArtProceduralParams,
+  timeout_ms: 120_000,
+  execute: executeArtProcedural,
+});
+
 // ---- 出关（B2-0010，R35） ---------------------------------------------------------------------------------------
 
 const MINUTE = 60_000;
@@ -927,6 +976,7 @@ export const beadBus2Game = defineGame({
   errorPrefix: "BEAD_BUS2",
   products: [artwork, sprite, backdrop, level],
   jobs: [
+    artProcedural,
     ...CHAIN_JOBS,
     spriteOpenai,
     backdropOpenai,
