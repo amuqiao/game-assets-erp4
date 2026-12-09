@@ -105,25 +105,24 @@ describe("prompts config", () => {
     const images = input.cardPrompts.images as Record<string, Record<string, unknown>>;
     images.whole = { ...images.whole, template: "{{subject}} {{grid}} {{colors}}" };
     images.sprite = { ...images.sprite, template: "{{subject}} {{grid}} {{colors}}" };
-    images.backdrop = { ...images.backdrop, story: "illustration", template: "{{scene_en}}" };
+    images.backdrop = { ...images.backdrop, story: "scene", template: "{{scene_en}}" };
     const message = problemsOf(input);
     expect(message).toContain("story pixel: field background is used by no image template");
     expect(message).toContain("fragment look is used by no image template");
     expect(message).toContain("images sprite and backdrop must use the same story");
   });
 
-  test("a story needs words, brief and a short title; illustration keeps its four fields", () => {
+  test("a story needs words, brief and a short title", () => {
     const input = fixtureInput();
     const stories = input.cardPrompts.stories as Record<string, Record<string, Record<string, unknown>>>;
     stories.pixel = { ...stories.pixel, user: "{{width}}" } as never;
-    (stories.illustration as { fields: Record<string, unknown> }).fields = {
+    (stories.scene as { fields: Record<string, unknown> }).fields = {
       title: { max: 30, ascii: false, description: "name" },
     };
     const message = problemsOf(input);
     expect(message).toContain("story pixel: must use {{words}}");
     expect(message).toContain("story pixel: must use {{brief}}");
-    expect(message).toContain("story illustration: title max is over 20");
-    expect(message).toContain("story illustration: needs field subject_en");
+    expect(message).toContain("story scene: title max is over 20");
   });
 });
 

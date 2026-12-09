@@ -1,7 +1,8 @@
-// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：手写画面 → 17×18 画作（假供应商
-// fake-multi）→ 按规格预设批量出关（显式种子，`select: ALL`）与单关出关（`candidates = 1`；规格不合法时根失败、不派子
+// bead-bus2 主链路在装配好的宿主上（PostgreSQL + MinIO，worker 与线程池在本进程）：导入两张 17×18 画作（免费、确定）
+// → 按规格预设批量出关（显式种子，`select: ALL`）与单关出关（`candidates = 1`；规格不合法时根失败、不派子
 // Job）→ 曲线分配 → 发布 → 导出两次字节相同。`level_build` / `level_measure` 子 Job 走真实 worker 与 `jobs.compute`
 // 队列；批量按显式种子重新提交得到同样的关卡。编排细节（分波、只有精测能命中、失败语义）在游戏的 unit 测。
+import { readFileSync } from "node:fs";
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import type { HttpServer } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
@@ -82,37 +83,28 @@ const shaOf = async (ids: readonly string[]): Promise<Record<string, string>> =>
     ).map((row) => [row.id, row.sha]),
   );
 
+/** 两张 17×18 画作：一格一像素的调色板 PNG，经「导入外部画作」免费、确定地入库。 */
 const PICTURES = [
-  ["小房子", "a small house with a red roof, yellow walls and a brown door"],
-  ["红苹果", "a red apple with one green leaf"],
+  ["小猫", "bead-bus2-cat-17x18.png"],
+  ["热气球", "bead-bus2-balloon-17x18.png"],
 ] as const;
+const fixturePng = (file: string) => readFileSync(new URL(`../fixtures/${file}`, import.meta.url)).toString("base64");
 const artworks: string[] = [];
 const levels: string[] = [];
 let batchParams: Json;
 let batchSelected: string[] = [];
 
-test("the FAKE providers (fake-multi, fake-schema), two hand-written pictures and one 17×18 artwork each", {
+test("two design-pack pictures imported as one 17×18 artwork each", {
   timeout: LONG,
 }, async () => {
-  const current = await call("GET", "/image-settings");
-  const saved = await call(
-    "PUT",
-    "/image-settings",
-    { provider: "FAKE", default_model: "fake-multi" },
-    { "if-match": current.headers.etag as string },
-  );
-  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  // art_generate declares texts.generate as a child type, so the text setting must exist even for hand-written pictures.
-  const text = await call("GET", "/text-settings");
-  const savedText = await call(
-    "PUT",
-    "/text-settings",
-    { provider: "FAKE", default_model: "fake-schema" },
-    { "if-match": text.headers.etag as string },
-  );
-  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
-  for (const [title, subject_en] of PICTURES) {
-    const done = await run("bead_bus2.art_generate", { size: "s17x18", title, subject_en });
+  for (const [title, file] of PICTURES) {
+    const done = await run("bead_bus2.art_import", {
+      size: "s17x18",
+      image: fixturePng(file),
+      title,
+      source: "设计包画作（测试夹具）",
+      seed: 1,
+    });
     expect(done.state, `${title}: ${JSON.stringify(done.failure)}`).toBe("SUCCEEDED");
     artworks.push(done.result.items[0].item_id);
   }

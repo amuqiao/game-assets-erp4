@@ -8,7 +8,7 @@ import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
 import { type AssetAssessment, type AssetModel, assessByIntervals } from "./asset-model.ts";
 import type { Grid } from "./image.ts";
-import { lightness } from "./process/index.ts";
+import { lightness } from "./regions.ts";
 import { ART_SIZES, type ArtSize } from "./sizes.ts";
 
 export const SPRITE_KEYS = ["noise", "outline", "fidelity"] as const;

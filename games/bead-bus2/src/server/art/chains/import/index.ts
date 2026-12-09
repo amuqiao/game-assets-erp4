@@ -3,13 +3,14 @@
 // 导入」的画作件。原图两种：
 // - 一格一像素（宽高正好是预设尺寸）：逐像素取最近的调色板色，透明为空格；
 // - 放大过的像素画（任意大小）：同 OpenAI 像素画的还原（按已知格数找格界、每格取众数）。
-// 原图随参数传入（base64 PNG）：平台没有上传证据的接口，导入只在 CLI 与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
+// 五个预设尺寸都可导入（17×18 留空，可有空格）。原图随参数传入（base64 PNG）：平台没有上传证据的接口，导入只在 CLI、
+// 种子与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
 import { defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
 import type { Grid } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
-import { type ArtSize, artSizeByKey } from "../../sizes.ts";
+import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
 import { sceneLabels } from "../pixel-openai/pixel.ts";
 import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
@@ -43,6 +44,7 @@ const Params = chainParams(
       .meta({ title: "颜色上限", description: "合并到至多几色；不填取预设尺寸的上限" }),
   },
   { candidates: { min: 1, max: 1, default: 1 }, count: 1 },
+  ART_SIZES.map((size) => size.key),
 );
 type P = z.output<typeof Params>;
 

@@ -46,13 +46,12 @@ export function wordsText(story: Story, card: Card): string {
 const outputSchema = (story: Story) =>
   z.strictObject(Object.fromEntries(story.fields.map((f) => [f.key, z.string().describe(f.description)])));
 
-/** 写故事变量：画面宽高、构图、补充要求（没给是空串）；`colors` 只给 `illustration`。 */
+/** 写故事变量：画面宽高、构图、补充要求（没给是空串）。 */
 export interface StoryVariables {
   readonly width: number;
   readonly height: number;
   readonly composition: "transparent" | "filled";
   readonly brief: string | null;
-  readonly colors?: number;
 }
 
 /** `texts.generate` 的参数：JSON 输出，schema 只有必填字符串（strict 不支持 maxLength，长度事后校验）。 */
@@ -65,7 +64,6 @@ export function storyRequest(data: CardData, key: string, card: Card, vars: Stor
     composition: vars.composition,
     brief: vars.brief ?? "",
     bans: bansText(data.bans),
-    ...(vars.colors === undefined ? {} : { colors: String(vars.colors) }),
   };
   const { $schema: _dialect, ...schema } = z.toJSONSchema(outputSchema(story)) as Record<string, unknown>;
   return {

@@ -9,7 +9,7 @@ import { readArtworkPng } from "../../artwork-file.ts";
 import { paletteDistance } from "../../color.ts";
 import type { Grid } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
-import { lightness } from "../../process/index.ts";
+import { lightness } from "../../regions.ts";
 import { artSizeByKey } from "../../sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../sprite.ts";
 import { type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";

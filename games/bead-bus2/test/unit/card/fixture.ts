@@ -44,17 +44,15 @@ export const fixtureInput = (): {
           story_zh: { max: 40, ascii: false, report_only: true, description: "story" },
         },
       },
-      illustration: {
+      scene: {
         reasoning: "low",
         max_output_tokens: 1000,
         slots: ["subject", "scene"],
-        system: "Plan {{colors}} colors. {{words}} {{brief}}",
+        system: "Plan. {{words}} {{brief}}",
         user: "{{width}}x{{height}}",
         fields: {
           title: { max: 20, ascii: false, description: "name" },
-          story_zh: { max: 100, ascii: false, description: "story" },
-          subject_en: { max: 180, ascii: true, description: "subject" },
-          scene_en: { max: 300, ascii: true, empty_ok: true, description: "scene" },
+          scene_en: { max: 300, ascii: true, empty_ok: true, report_only: true, description: "scene" },
         },
       },
     },

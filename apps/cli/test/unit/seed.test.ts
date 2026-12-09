@@ -560,22 +560,23 @@ function beadBus2Api() {
   return state;
 }
 
-test("bead-bus2: hand-written pictures → one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
+test("bead-bus2: design-pack pictures imported as one 17×18 artwork each → a batch by spec preset and one single level → curve album published", async () => {
   const state = beadBus2Api();
   const log: string[] = [];
   await seedBeadBus2(client(log));
   expect(submissions.map((s) => [s.key, s.type])).toEqual([
-    ["seed-v1:bead-bus2:art-fox-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:art-unicorn-s17x18", "bead_bus2.art_generate"],
-    ["seed-v1:bead-bus2:art-pig-s17x18", "bead_bus2.art_generate"],
+    ["seed-v1:bead-bus2:art-cat-s17x18", "bead_bus2.art_import"],
+    ["seed-v1:bead-bus2:art-balloon-s17x18", "bead_bus2.art_import"],
+    ["seed-v1:bead-bus2:art-tractor-s17x18", "bead_bus2.art_import"],
     ["seed-v1:bead-bus2:levels-easy", "bead_bus2.levels_make"],
-    ["seed-v1:bead-bus2:level-unicorn-regular", "bead_bus2.level_make"],
+    ["seed-v1:bead-bus2:level-balloon-regular", "bead_bus2.level_make"],
   ]);
-  // 画作是手写画面（不抽签，假供应商下也确定）；出关取画作的产出，规格用预设名。
-  expect(submissions[0]?.params).toEqual({
+  // 画作由随种子带的 PNG 导入（免费、确定）；出关取画作的产出，规格用预设名。
+  expect(submissions[0]?.params).toMatchObject({
     size: "s17x18",
-    title: "小狐狸",
-    subject_en: "a little orange fox with a white-tipped tail",
+    title: "小猫",
+    source: "设计包画作（种子）",
+    image: expect.stringMatching(/^iVBORw0KGgo/),
   });
   expect(submissions[3]?.params).toEqual({
     entries: [

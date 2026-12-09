@@ -4,7 +4,7 @@ export * from "./admission.ts";
 export * from "./artwork-file.ts";
 export * from "./backdrop.ts";
 export * from "./benchmark.ts";
-export { CHAIN_EXAMPLES, CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
+export { CHAIN_INFOS, CHAIN_JOBS } from "./chains/index.ts";
 export { BACKDROP_TITLE_MAX, backdropOpenai, OPENAI_BACKDROP } from "./chains/pixel-openai/backdrop.ts";
 export {
   artPixelOpenaiBatch,
@@ -26,16 +26,11 @@ export * from "./image.ts";
 export * from "./jobs.ts";
 export * from "./merge.ts";
 export { PICK_CRAFTS, pickArtworks } from "./pick-craft.ts";
-export * from "./picks.ts";
 export * from "./picture/index.ts";
-export * from "./pipeline.ts";
 export * from "./preferences.ts";
-export { executeArtProcedural, SYMMETRIES, SYMMETRY_TITLES } from "./procedural/index.ts";
-export * from "./process/index.ts";
-export * from "./prompt/index.ts";
 export { RIVAL_BENCHMARK, RIVAL_REFERENCE } from "./reference-data.ts";
+export * from "./regions.ts";
 export * from "./report.ts";
-export * from "./review/index.ts";
 export * from "./sizes.ts";
 export * from "./sprite.ts";
 export * from "./style.ts";

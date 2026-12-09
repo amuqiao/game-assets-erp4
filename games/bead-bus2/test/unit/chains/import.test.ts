@@ -11,7 +11,7 @@ import { artSizeByKey } from "../../../src/server/art/sizes.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
 import { PALETTE } from "../../../src/shared/palette.ts";
 import { runLeaf } from "../support/jobs.ts";
-import { presetGrid } from "../support/presets.ts";
+import { PRESET_SIZES, presetGrid } from "../support/presets.ts";
 import { pixelArtGrid, renderFakeAi } from "./pixel-openai/render.ts";
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
@@ -40,6 +40,17 @@ describe("art_import", () => {
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(new TextDecoder().decode(item?.report?.bytes)).toContain("单元测试合成图");
+  });
+
+  test("every preset size is importable; the small preset keeps its empty cells", async () => {
+    for (const key of PRESET_SIZES) {
+      const grid = presetGrid(key);
+      const item = (await run(artworkPng(grid), { size: key })).items[0];
+      expect(item?.attributes).toMatchObject({ source_kind: "imported", size: key });
+      // 颜色可能被合并（近色、超上限），空格的位置不变。
+      const empties = (rows: readonly string[]) => rows.map((row) => row.replace(/[^.]/g, "#"));
+      expect(empties(gridOf(item?.content.bytes).rows)).toEqual(empties(grid.rows));
+    }
   });
 
   test("more colours than the cap and near pairs are merged by the artwork stage, not left to level making", async () => {

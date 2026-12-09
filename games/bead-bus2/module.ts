@@ -17,21 +17,15 @@ import {
   ART_PREFERENCES,
   ART_SIZES,
   ART_TITLE_MAX,
-  ArtGenerateParams,
-  ArtProceduralParams,
-  ArtSelectParams,
   artPixelOpenaiBatch,
   artSplitOpenai,
   BACKDROP_MODEL,
   BACKDROP_TITLE_MAX,
-  BRIEF_MAX,
   backdropOpenai,
   backdropOpenaiBatch,
   CARD_MAX,
   CHAIN_INFOS,
   CHAIN_JOBS,
-  executeArtProcedural,
-  executeArtSelect,
   executeLevelBuild,
   executeLevelMeasure,
   exportLevels,
@@ -50,18 +44,9 @@ import {
   OPENAI_SPRITE_ASSET,
   PICK_CRAFTS,
   PICTURE_MODEL,
-  PROCESS_CRAFTS,
-  PROMPT_CRAFTS,
-  READABLE_VALUES,
-  runArtGenerate,
   runLevelMake,
-  SCENE_MAX,
   SPRITE_MODEL,
   SPRITE_TITLE_MAX,
-  STORY_MAX,
-  SUBJECT_MAX,
-  SYMMETRIES,
-  SYMMETRY_TITLES,
   spriteOpenai,
   spriteOpenaiBatch,
   validateArtworkContent,
@@ -190,18 +175,7 @@ const vocabVersion = (description: string) =>
     description,
   }) as const;
 
-const model = (name: string, title: string, description: string) =>
-  ({
-    name,
-    title,
-    type: "STRING",
-    constraints: { min_length: 1, max_length: 100 },
-    required: false,
-    source: "GIVEN",
-    description,
-  }) as const;
-
-/** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手写、重选、导入时为空。 */
+/** 抽到的卡（B2-0005 §1.3）：非空的签按顺序写成 `签=词;`；手写故事、导入、合成时为空。 */
 const cardAttribute = {
   name: "card",
   title: "卡",
@@ -209,7 +183,7 @@ const cardAttribute = {
   constraints: { min_length: 1, max_length: CARD_MAX },
   required: false,
   source: "GIVEN",
-  description: "抽到的卡：非空的签按顺序写成「签=词;」，按「签=词;」查一项；手写、重选、导入时为空",
+  description: "抽到的卡：非空的签按顺序写成「签=词;」，按「签=词;」查一项；手写故事、导入、合成时为空",
 } as const;
 
 const ART_SIZE_VALUES = ART_SIZES.map((size) => ({ value: size.key, title: size.title }));
@@ -220,8 +194,7 @@ export const artwork = defineProduct({
   title: "画作",
   description: "调色板像素画：一像素一颗珠子，透明为空格；按预设尺寸规整，颜色数不超过该尺寸的上限",
   attributes: [
-    // 身份：名称、尺寸与怎么来的（B2-0005 §3.8）。手写的没有小故事与来源；凭证据重选与导入的没有画面、提示词与写画面
-    // 模型；导入的没有生图模型。
+    // 身份：名称、尺寸与怎么来的（B2-0005 §6）。
     {
       name: "source_kind",
       title: "来源",
@@ -229,7 +202,6 @@ export const artwork = defineProduct({
       enum_values: [
         { value: "generated", title: "通用生图" },
         { value: "imported", title: "外部导入" },
-        { value: "procedural", title: "程序生图" },
         { value: "composed", title: "角色＋背景合成" },
       ],
       required: true,
@@ -242,7 +214,7 @@ export const artwork = defineProduct({
       constraints: { min_length: 1, max_length: ART_TITLE_MAX },
       required: true,
       source: "GIVEN",
-      description: "写画面时起的中文名（手写或重选时由人给）；尺寸是属性，不进名称",
+      description: "写故事时起的中文名（导入时由人给）；尺寸是属性，不进名称",
     },
     {
       name: "size",
@@ -259,130 +231,11 @@ export const artwork = defineProduct({
       type: "BOOLEAN",
       required: true,
       source: "GIVEN",
-      description: "开：单主体留空、允许空格；关：铺满，模型画整张不透明插画，整图切格，不允许空格（R60、R63）",
-    },
-    {
-      name: "story_zh",
-      title: "小故事",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: STORY_MAX },
-      required: false,
-      source: "GIVEN",
-      key: true,
-      description: "写画面时写的一两句中文小故事；手写、重选与导入的为空",
-    },
-    {
-      name: "subject_en",
-      title: "英文主体",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: SUBJECT_MAX },
-      required: false,
-      source: "GIVEN",
-      description: "生图提示词里的画面主体原文，也是可读性评审的标准答案；重选与导入的为空",
-    },
-    {
-      name: "scene_en",
-      title: "英文其余部分",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: SCENE_MAX },
-      required: false,
-      source: "GIVEN",
-      description: "铺满时主体以外画什么（模型写的或手写的）；透明留空、模型认为不需要、重选与导入的为空",
-    },
-    {
-      name: "brief",
-      title: "补充要求",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: BRIEF_MAX },
-      required: false,
-      source: "GIVEN",
-      description: "出图时用户给写画面模型的补充要求原文；没给的为空",
+      description: "开：单主体留空、允许空格；关：铺满整张画，不允许空格（R60、R63）",
     },
     cardAttribute,
-    {
-      name: "prompt_version",
-      title: "提示词版本",
-      type: "INTEGER",
-      constraints: { min: 1, max: 1_000 },
-      required: false,
-      source: "GIVEN",
-    },
-    {
-      name: "prompt_craft",
-      title: "画风工艺",
-      type: "ENUM",
-      enum_values: PROMPT_CRAFTS.enumValues(),
-      required: false,
-      source: "GIVEN",
-      description: "选中候选所在原图的画法（R65）；重选、导入的为空",
-    },
-    {
-      name: "prompt_craft_version",
-      title: "画风工艺版本",
-      type: "INTEGER",
-      constraints: { min: 1, max: 1_000 },
-      required: false,
-      source: "GIVEN",
-      description: "该画法的版本；重选、导入的为空",
-    },
-    vocabVersion("出图时用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）；重选、导入的为空"),
-    model("text_model", "写画面模型", "把卡上的词串成小故事、写名称与英文描述的文本模型；手写、重选与导入的为空"),
-    model("image_model", "生图模型", "生成选中候选图的模型"),
-    // 加工（B2-0005 §4.3，R64）：选中候选来自哪个加工工艺、改了多少格。
-    {
-      name: "process_craft",
-      title: "加工工艺",
-      type: "ENUM",
-      enum_values: PROCESS_CRAFTS.enumValues(),
-      required: false,
-      source: "GIVEN",
-      description: "选中候选的加工工艺；导入的为空",
-    },
-    {
-      name: "process_craft_version",
-      title: "加工工艺版本",
-      type: "INTEGER",
-      constraints: { min: 1, max: 1_000 },
-      required: false,
-      source: "GIVEN",
-      description: "该加工工艺的版本；导入的为空",
-    },
-    integer("process_steps", "回环步数", 0, 1_000, {
-      required: false,
-      description: "选中候选的链路在固定段之后按画面读数又加工了几步（R65）；导入的为空",
-    }),
-    decimal("process_changed", "加工改动", 0, 1, {
-      unit: "%",
-      required: false,
-      description: "加工改动的格子占全部珠子的比例（对照切格合并后的网格）；导入的为空",
-    }),
-    // 程序生图（B2-0016 §5）：候选实际用的结构旋钮（颜色数即 `colors`），只有程序生图有。
-    integer("regions", "区域数", 1, 1_000, {
-      required: false,
-      description: "加权 Voronoi 的站点数，一个站点长成一个区域（镜像对称时是左半的区域数）；只有程序生图有",
-    }),
-    decimal("coupling", "Potts 耦合强度", -1_000, 1_000, {
-      required: false,
-      description: "着色时相邻块同色的倾向 β：负值倾向异色，正值倾向同色；只有程序生图有",
-    }),
-    integer("outline_width", "描边宽度", 0, 2, {
-      required: false,
-      description: "0 不描边，1 线宽 1，2 线宽 2；只有程序生图有",
-    }),
-    decimal("weight_sigma", "权重离散度", 0, 1_000, {
-      required: false,
-      description: "站点权重（生长速度）的对数标准差 σ，0 即等权；只有程序生图有",
-    }),
-    {
-      name: "symmetry",
-      title: "对称",
-      type: "ENUM",
-      enum_values: SYMMETRIES.map((value) => ({ value, title: SYMMETRY_TITLES[value] })),
-      required: false,
-      source: "GIVEN",
-      description: "只有程序生图有",
-    },
-    // 像素画链路（B2-0016 §8）：清单里的链路记下自己的名字与版本。
+    vocabVersion("出图时用的数据版本（卡池、词表、写故事配置与内容规则的短哈希）；导入、合成的为空"),
+    // 像素画链路（B2-0016 §7）：清单里的链路记下自己的名字与版本。
     {
       name: "chain",
       title: "像素画链路",
@@ -391,7 +244,7 @@ export const artwork = defineProduct({
       required: false,
       source: "GIVEN",
       key: true,
-      description: "出这张画的像素画链路（Job 类型去掉 bead_bus2. 前缀）；插画与程序生图链路为空",
+      description: "出这张画的像素画链路（Job 类型去掉 bead_bus2. 前缀）",
     },
     {
       name: "chain_version",
@@ -410,7 +263,7 @@ export const artwork = defineProduct({
       enum_values: PICK_CRAFTS.enumValues(),
       required: false,
       source: "GIVEN",
-      description: "从候选里挑出这张的规则；插画链路暂未改走共用选择器、付费单张出图没有挑选，为空",
+      description: "从候选里挑出这张的规则；付费单张出图没有挑选，为空",
     },
     {
       name: "pick_craft_version",
@@ -421,7 +274,7 @@ export const artwork = defineProduct({
       source: "GIVEN",
       description: "该挑选规则的版本",
     },
-    // 画面：颜色、保真与层叠（B2-0005 §3.10，只读数，不拦截）。
+    // 画面：颜色、保真与层叠（B2-0005 §6，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     {
       name: "fidelity",
@@ -432,8 +285,7 @@ export const artwork = defineProduct({
       required: false,
       source: "MEASURED",
       key: true,
-      description:
-        "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数；程序生图没有原图可比，为空（B2-0016 §2）",
+      description: "规整后的像素一致率（像素口径）；出关合并的保真分是逐格口径，不是同一个数",
     },
     {
       name: "edge_density",
@@ -541,17 +393,6 @@ export const artwork = defineProduct({
     integer("lock_depth", "锁钥嵌套深度", 0, PALETTE_SIZE, {
       description: "一颗珠子被几种颜色各自单独围住，取最大；要出去得先打开几道不同颜色的墙（只记录）",
     }),
-    {
-      name: "readable",
-      title: "可读性",
-      type: "ENUM",
-      enum_values: [...READABLE_VALUES],
-      required: false,
-      source: "MEASURED",
-      key: true,
-      description:
-        "评审读数（默认评审，没测成或重选画作时为空）：本机图文匹配模型在通用干扰题材里把真题材排第 1 为认得出，否则存疑；只记录，不参与准入与挑选",
-    },
     integer("beads", "珠子数", 1, ART_CELLS_MAX),
     integer("accent_colors", "点缀色数", 0, PALETTE_SIZE),
     integer("min_color_beads", "最少的颜色珠子数", 1, ART_CELLS_MAX),
@@ -573,18 +414,7 @@ export const artwork = defineProduct({
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: [
-    "size",
-    "card",
-    "story_zh",
-    "image_model",
-    "colors",
-    "fidelity",
-    "picture_hit",
-    "choice",
-    "big_share",
-    "readable",
-  ],
+  summary_attributes: ["size", "card", "chain", "colors", "fidelity", "picture_hit", "choice", "big_share"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
   sources: [
@@ -934,73 +764,6 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-/**
- * 生成画作（B2-0005 §3，R36、R59）：按种子抽几个角色与搭配，一个低推理的 `texts.generate` 子 Job 挑一对并写画面，代码拼
- * 提示词；再并发买 `candidates` 张原图（每张一个可选的生图子 Job），切格合并后按加工工艺出若干候选，各自准入，挑一个。手写画面时不抽签、不写。
- */
-export const artGenerate = defineJob({
-  type: "bead_bus2.art_generate",
-  title: "生成画作",
-  description:
-    "按种子从角色池、搭配池各抽几个候选（可指定池），文本模型按尺寸挑一个角色与一个搭配，写名称、小故事与一句英文画面描述（17×18 只写角色本身）；也可手写名称与英文描述。代码拼提示词（为网格设计的插画、构图、颜色数、英文描述与禁令），再按预设尺寸买原图（默认 1 张，可设 1–4），像素化、规整颜色数，按加工工艺（补线、拆块、明暗等）出若干候选并各自准入，全部候选按画面规格挑一个，都不准入即失败；默认用本机模型评审可读性，只记录、不参与准入与挑选",
-  kind: "PRODUCTION",
-  execution: "ORCHESTRATED",
-  product: "artwork",
-  max_items: 1,
-  child_types: ["texts.generate", "images.generate", "images.match"],
-  paid: true,
-  errors: [
-    "BEAD_BUS2_NO_WORDS",
-    "BEAD_BUS2_WRITE_FAILED",
-    "BEAD_BUS2_WRITE_INVALID",
-    "BEAD_BUS2_NO_CANDIDATE",
-    "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-  ],
-  params: ArtGenerateParams,
-  steps: [
-    { key: "draw", title: "抽角色与搭配" },
-    { key: "prompt", title: "校验画面并拼提示词" },
-    { key: "assess", title: "评估候选图" },
-  ],
-  // 一次写画面（120 s 的供应商超时）加并发生图子 Job（一次完整的供应商请求 180 s 加对象写入），都在这个截止之内。
-  timeout_ms: 600_000,
-  run: runArtGenerate,
-});
-
-/** 重选画作（B2-0005 §3）：凭已买的证据重跑管线，免费。 */
-export const artSelect = defineJob({
-  type: "bead_bus2.art_select",
-  title: "重选画作",
-  description:
-    "凭已买的原图证据按预设尺寸重新像素化、规整、加工、准入并入库，名称由人给（免费，不再买图；不知道原画面与提示词）；可换加工工艺与种子比较",
-  kind: "PRODUCTION",
-  execution: "LEAF",
-  product: "artwork",
-  max_items: 1,
-  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
-  params: ArtSelectParams,
-  timeout_ms: 120_000,
-  execute: executeArtSelect,
-});
-
-/**
- * 程序生图（B2-0016 §5）：按种子与结构旋钮直接构造网格，共用评估器评估、共用选择器挑选后落件；免费、可整段重跑。
- */
-export const artProcedural = defineJob({
-  type: "bead_bus2.art_procedural",
-  title: "程序生图",
-  description:
-    "按种子与结构旋钮（颜色数、区域数、Potts 耦合强度、描边宽度、权重离散度、镜像对称）直接构造铺满的珠子网格：加权 Voronoi 区域生长分区、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
-  kind: "PRODUCTION",
-  execution: "LEAF",
-  product: "artwork",
-  max_items: 16,
-  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
-  params: ArtProceduralParams,
-  timeout_ms: 120_000,
-  execute: executeArtProcedural,
-});
-
 // ---- 出关（B2-0010，R35） ---------------------------------------------------------------------------------------
 
 const MINUTE = 60_000;
@@ -1164,9 +927,6 @@ export const beadBus2Game = defineGame({
   errorPrefix: "BEAD_BUS2",
   products: [artwork, sprite, backdrop, level],
   jobs: [
-    artGenerate,
-    artSelect,
-    artProcedural,
     ...CHAIN_JOBS,
     spriteOpenai,
     backdropOpenai,
@@ -1186,5 +946,5 @@ export const beadBus2Game = defineGame({
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。
-  registries: [PROMPT_CRAFTS, PROCESS_CRAFTS, PICK_CRAFTS, DIFFICULTY_RULERS],
+  registries: [PICK_CRAFTS, DIFFICULTY_RULERS],
 });

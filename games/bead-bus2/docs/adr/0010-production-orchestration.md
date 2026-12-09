@@ -22,16 +22,15 @@
 
 | 类型 | 形态 | 队列 | 说明 |
 | --- | --- | --- | --- |
-| `bead_bus2.art_generate` | PRODUCTION · ORCHESTRATED，`paid` | 编排 | 参数 `size`、抽卡（`card` / `pools` / `seed`，一张卡、写一次故事，B2-0005 §1）或手写画面（`title` + `subject_en`，铺满时可加 `scene_en`）、补充要求 `brief`（交给写画面模型，R61）、`colors`（P，不填由种子抽）、`transparent`（透明留空，不填按尺寸，R60）、`candidates`（生图张数 1–4，默认 1（R46），R36）；步骤 `draw` 按种子抽 4 + 4 个候选；子 Job `write`（`texts.generate`，挑一对写画面，一张画一次，R59）；步骤 `prompt` 校验并拼提示词；子 Job：每张一个可选的 `images.generate`（付费，台账只买一次）；步骤：规整、挑选、落件；`candidates = 1` 时不挑（[B2-0005](0005-artwork-data.md) §1、§3） |
-| `bead_bus2.art_select` | PRODUCTION · LEAF，免费 | 默认 | 参数 `title`、`evidence`、`size`、`transparent`：凭证据重选，不新增生图 |
-| `bead_bus2.art_import` | PRODUCTION · LEAF，免费 | 默认 | 原图（参数 base64 PNG）→ 同一套规整与准入 → 画作件（[B2-0005](0005-artwork-data.md) §1、[B2-0016](0016-art-chains-and-procedural.md) §7） |
+| 出画链路（`art_pixel_openai`、`art_split_openai`、`sprite_openai`、`backdrop_openai` 及其 `_batch`，`art_compose`） | PRODUCTION，付费出图为 ORCHESTRATED，合成为 LEAF | 编排 / 默认 | 一个种子一张图，多张走批量；写故事 `texts.generate` 与生图 `images.generate` 是 INTERNAL 子 Job，失败只重跑那一个，已买的不重买（[B2-0016](0016-art-chains.md) §1、[B2-0017](0017-sprites-backdrops-and-composition.md) §4） |
+| `bead_bus2.art_import` | PRODUCTION · LEAF，免费 | 默认 | 原图（参数 base64 PNG）→ 同一套规整与准入 → 画作件（[B2-0005](0005-artwork-data.md) §1、[B2-0016](0016-art-chains.md) §7） |
 | `bead_bus2.level_make` | PRODUCTION · ORCHESTRATED，免费 | 编排 | 根；流程骨架见 §2；产出 1–3 件关卡 |
 | `bead_bus2.level_build` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 一个候选：排布 → 加难 → 快测；纯计算，崩溃整段重跑结果一致 |
 | `bead_bus2.level_measure` | PLAIN · LEAF，`INTERNAL` | `jobs.compute` | 一个候选的精测 |
 | `bead_bus2.levels_make` | PRODUCTION · ORCHESTRATED（BATCH），`select: ALL` | `production.batch` | 每条一个 `level_make` 子 Job；每批 ≤ 8 条；有条目失败则批量失败，重试时已成功条目不重跑 |
 
 - `level_make` 的单个候选失败或超时，只重跑那一个子 Job（§6）；Job 树里每个候选可见。
-- `art_generate` 的生图子 Job 失败时，只重跑失败的那张，已买的不重买。
+- 内部子 Job（`level_build`、`level_measure`、`texts.generate`、`images.generate`）在工作台的列表展开与 Job 树里默认隐藏，可勾选显示（平台 ADR-0036 §2）。
 
 `level_make` 参数：
 
@@ -263,7 +262,7 @@ build、measure 声明 `queue: "jobs.compute"`，每个子 Job 同一时刻最�
 
 - 画作、规格和种子决定搜索输入，候选预算和目标产出数决定编排。产出的关卡可用于不同阶梯与曲线。
 - 骨架沿用 v1：波、子 Job、精测与确定性已在真实进程上验证，换掉的只是「目标从哪来」与「怎么生成」。
-- 骨架固定 + 组件登记 + 准入冻结：训练框架的通行做法（训练循环固定、组件按名由配置选用、配置冻结并随实验记录）。配置是一段可序列化的 JSON，能冻结进检查点、写进报告、原样复跑；画风工艺、加工工艺、难度尺子都是「合同 + 登记表」；登记要过平台门槛（ADR-0027 §10）。
+- 骨架固定 + 组件登记 + 准入冻结：训练框架的通行做法（训练循环固定、组件按名由配置选用、配置冻结并随实验记录）。配置是一段可序列化的 JSON，能冻结进检查点、写进报告、原样复跑；挑选规则、难度尺子都是「合同 + 登记表」；登记要过平台门槛（ADR-0027 §10）。
 - 配置形态参照 [Hydra 配置组](https://hydra.cc/docs/1.3/tutorials/basic/your_first_app/config_groups/)：按名选择组件 + 字段覆盖。游戏沿用已注册的 Job、Zod 合同和静态登记表，不增加运行时依赖。
 - 接口 + 工厂函数 + 登记表，不用类继承：组件是纯函数或不可变对象，没有隐藏状态，同输入同种子同输出；加新组件只写一个实现、登记一行、跑一遍合格测试。
 - 难度模型同时当指南针与裁判：搜索朝什么爬、精测按什么判，必须是同一把尺子；两把尺子时搜索命中的关可能被裁判判错，补救只能整波重测，计算量翻倍而结论仍不可解释。

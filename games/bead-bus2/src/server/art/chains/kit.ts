@@ -1,15 +1,7 @@
 // 像素画链路底座（B2-0016 §7）：每条链路是一个独立的出画 Job，只负责「出候选网格」；评估（共用评估器）、挑选（共用
 // 选择器）、报告（候选图、读数、与竞品对比）与落件由这里统一做。加一条链路 = 在 `chains/<名>/` 写生成器与 Job 声明，
 // 再在 `chains/index.ts` 的清单加一行；画作属性 `chain` 的枚举由清单推出。
-import {
-  choice,
-  defineJob,
-  type GameContext,
-  type ProducedItem,
-  type ProductionOutput,
-  type ReportBlock,
-  z,
-} from "@erp4/sdk";
+import { choice, type GameContext, type ProducedItem, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
 import { percent } from "../../make/report-format.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
@@ -51,7 +43,12 @@ const sizeParam = (sizes: readonly string[]) =>
     .default("s38x52")
     .meta({
       title: "预设尺寸",
-      description: sizes.length === 1 ? "只支持 38×52（唯一按竞品标定过的尺寸）" : "铺满的预设尺寸；竞品基准只有 38×52",
+      description:
+        sizes.length === 1
+          ? "只支持 38×52（唯一按竞品标定过的尺寸）"
+          : sizes.every((k) => artSizeByKey(k).composition === "SCENE")
+            ? "铺满的预设尺寸；竞品基准只有 38×52"
+            : "预设尺寸（17×18 留空，其余铺满）；竞品基准只有 38×52",
     });
 
 const seedParam = () =>
@@ -330,30 +327,4 @@ function chainReport(
     },
     ...extra,
   ];
-}
-
-/** 免费、确定的链路（LEAF）：按参数与种子出全部候选，交给 `finishChain`。 */
-export function defineLeafChain<S extends z.ZodObject, P extends ChainCommon & z.output<S> = ChainCommon & z.output<S>>(
-  chain: ChainInfo & { readonly description: string },
-  params: S,
-  makeCandidates: (params: P, size: ArtSize, seed: number) => ChainCandidate[],
-  options: { readonly max_items: number; readonly timeout_ms: number } = { max_items: 16, timeout_ms: 120_000 },
-) {
-  return defineJob({
-    type: `bead_bus2.${chain.key}`,
-    title: chain.title,
-    description: chain.description,
-    kind: "PRODUCTION",
-    execution: "LEAF",
-    product: "artwork",
-    max_items: options.max_items,
-    errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
-    params,
-    timeout_ms: options.timeout_ms,
-    execute: async (ctx: GameContext<z.output<S>>, raw: z.output<S>) => {
-      const p = raw as P;
-      const seed = p.seed ?? ctx.seed();
-      return finishChain(ctx, chain, p, seed, makeCandidates(p, artSizeByKey(p.size), seed));
-    },
-  });
 }

@@ -1,11 +1,11 @@
-// bead-bus2 主链路经真实进程（ADR-0037 §1）：假供应商 fake-multi 与 fake-schema（If-Match）→ 17×18 画作（按种子抽卡，
-// 写画面子 Job `write` 把卡上的词写成画面，B2-0005 §3；再买 2 张：两个生图子 Job；`candidates = 1` 只买 1 张，R36；报告有「拼提示词」一节）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
+// bead-bus2 主链路经真实进程（ADR-0037 §1）：导入两张 17×18 画作（`art_import`，免费、确定）→ 出关 `level_make`（默认 8 个候选与 `candidates = 1` 各一次；编排根 +
 // 每候选一个 `level_build` 子 Job + `level_measure`，子 Job 类型登记在 `jobs.compute` 队列，由 worker 的线程池跑完）→
 // 关卡件读回：严格读取并按 5 车位重放见证获胜（产品的 validate_content）→ 试玩网关取数（W1–W3）与撤销后 404。本机有私网
 // 地址时 api 还在那里开局域网监听（ADR-0029 §4），测试经它读网关，并确认那里只有网关与试玩器；没有时监听关闭（系统状态
 // DISABLED），路由白名单由 `test/http/lan.test.ts` 保证。只证明链路接通；规则、编排与导出校验在游戏的 unit 与 integration
 // harness 测。
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { level as levelProduct } from "@erp4/game-bead-bus2/module";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -52,69 +52,26 @@ function getWithHost(
 }
 
 // 放宽超时的理由（ADR-0037 §1）：整条链路含真实 worker 出关搜索与精测，要几分钟，超出 e2e 默认的 120 秒。
-test("FAKE fake-multi → drawn picture → artworks (2 and 1 candidates) → level_make on jobs.compute → readback wins → play gateway", {
+test("imported artworks → level_make on jobs.compute → readback wins → play gateway", {
   timeout: 300_000,
 }, async () => {
   const { json, produce } = api;
 
-  // 生图供应商设为免费的 FAKE、多色主体图模型（M4，If-Match）。
-  const settings = await json("GET", "/image-settings");
-  const saved = await json(
-    "PUT",
-    "/image-settings",
-    { provider: "FAKE", default_model: "fake-multi" },
-    { "if-match": settings.etag as string },
-  );
-  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  expect(saved.body).toMatchObject({ provider: "FAKE", default_model: "fake-multi" });
-  // 写画面的文本模型设为免费的 FAKE（ADR-0019 §12，If-Match）。
-  const text = await json("GET", "/text-settings");
-  const savedText = await json(
-    "PUT",
-    "/text-settings",
-    { provider: "FAKE", default_model: "fake-schema" },
-    { "if-match": text.etag as string },
-  );
-  expect(savedText.status, JSON.stringify(savedText.body)).toBe(200);
-
-  // 17×18 画作：买两张候选图（两个生图子 Job）留下一张；candidates = 1 只买一张、不挑。
+  // 两张 17×18 画作：一格一像素的调色板 PNG，经「导入外部画作」免费、确定地入库。
   const artworks: string[] = [];
-  for (const [candidates, keys] of [
-    [2, ["candidate_1", "candidate_2"]],
-    [1, ["candidate_1"]],
+  for (const [title, file] of [
+    ["小猫", "bead-bus2-cat-17x18.png"],
+    ["热气球", "bead-bus2-balloon-17x18.png"],
   ] as const) {
+    const image = readFileSync(new URL(`../fixtures/${file}`, import.meta.url)).toString("base64");
     const art = await produce(
-      "bead_bus2.art_generate",
-      { size: "s17x18", pools: { subject: ["animals"] }, seed: 7, candidates },
-      `e2e-b2-art-${candidates}`,
+      "bead_bus2.art_import",
+      { size: "s17x18", image, title, source: "设计包画作（测试夹具）", seed: 1 },
+      `e2e-b2-art-${file}`,
     );
-    expect(art.basis.image_provider).toEqual({ provider: "FAKE", model: "fake-multi" });
-    expect(art.basis.text_provider).toEqual({ provider: "FAKE", model: "fake-schema" });
-    const children = await json(
-      "GET",
-      `/jobs?parent_job_id=${art.id}&visibility=PUBLIC&visibility=INTERNAL&page_size=50`,
-    );
-    expect(children.status, JSON.stringify(children.body)).toBe(200);
-    // 可读性评审（默认开）只给选中的候选一个 images.match，键按它所在的原图；成败取决于本机是否有模型，不影响出图
-    // （B2-0005 §3.12）。
-    const kids = children.body.items as Json[];
-    expect(
-      kids
-        .filter((c) => c.type !== "images.match")
-        .map((c) => [c.type, c.call_key, c.state])
-        .sort(),
-    ).toEqual([...keys.map((key) => ["images.generate", key, "SUCCEEDED"]), ["texts.generate", "write", "SUCCEEDED"]]);
-    const matches = kids.filter((c) => c.type === "images.match").map((c) => c.call_key);
-    expect(matches).toHaveLength(1);
-    expect(keys.map((_, i) => `readability_${i + 1}`)).toContain(matches[0]);
     const id = art.result.items[0].item_id as string;
     const item = (await json("GET", `/items/${id}`)).body;
-    expect(item).toMatchObject({
-      product_id: "artwork",
-      attributes: { size: "s17x18", text_model: "fake-schema", image_model: "fake-multi" },
-    });
-    const report = (await json("GET", `/items/${id}/report`)).body;
-    expect((report.blocks as Json[]).some((b) => b.kind === "SECTION" && b.title === "③ 拼提示词")).toBe(true);
+    expect(item).toMatchObject({ product_id: "artwork", attributes: { size: "s17x18", source_kind: "imported" } });
     artworks.push(id);
   }
 

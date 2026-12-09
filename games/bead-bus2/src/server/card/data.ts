@@ -18,10 +18,7 @@ export const CARD_MAX = 1_000;
 /** 三种出图的模板（代码按这三个键取）。 */
 export const IMAGE_KEYS = ["whole", "sprite", "backdrop"] as const;
 export type ImageKey = (typeof IMAGE_KEYS)[number];
-/** `art_generate` 用的故事配置与它必须写的字段（对应画作的同名属性）。 */
-export const ILLUSTRATION = "illustration";
-export const ILLUSTRATION_FIELDS = { title: 20, story_zh: 100, subject_en: 180, scene_en: 300 } as const;
-/** 写故事模板可用的变量；`colors` 只给 `illustration`（写之前已定 P）。 */
+/** 写故事模板可用的变量。 */
 export const STORY_VARIABLES = ["words", "width", "height", "composition", "brief", "bans"] as const;
 /** 生图模板可用的变量。 */
 export const IMAGE_VARIABLES = ["colors", "bans", "grid"] as const;
@@ -279,9 +276,8 @@ export function parseCardData(input: CardInput): CardData {
   const stories = new Map<string, Story>();
   for (const [key, s] of Object.entries(prompts.stories)) {
     const fields = Object.entries(s.fields).map(([k, f]) => ({ key: k, ...f }));
-    const allowed: string[] = [...STORY_VARIABLES, ...(key === ILLUSTRATION ? ["colors"] : [])];
     for (const name of [...placeholders(s.system), ...placeholders(s.user)])
-      if (!allowed.includes(name)) problems.push(`story ${key}: unknown {{${name}}}`);
+      if (!(STORY_VARIABLES as readonly string[]).includes(name)) problems.push(`story ${key}: unknown {{${name}}}`);
     for (const need of ["words", "brief"])
       if (!placeholders(`${s.system}${s.user}`).includes(need)) problems.push(`story ${key}: must use {{${need}}}`);
     for (const slot of s.slots ?? []) if (!slotKeys.includes(slot)) problems.push(`story ${key}: unknown slot ${slot}`);
@@ -294,15 +290,6 @@ export function parseCardData(input: CardInput): CardData {
     }
     stories.set(key, { key, ...s, fields });
   }
-  const illustration = prompts.stories[ILLUSTRATION];
-  if (illustration === undefined) problems.push(`story ${ILLUSTRATION} is missing`);
-  else
-    for (const [name, max] of Object.entries(ILLUSTRATION_FIELDS)) {
-      const f = illustration.fields[name];
-      if (f === undefined) problems.push(`story ${ILLUSTRATION}: needs field ${name}`);
-      else if (f.max > max) problems.push(`story ${ILLUSTRATION}: ${name} max is over ${max}`);
-    }
-
   // 生图模板
   const images = {} as Record<ImageKey, ImageConfig>;
   for (const key of IMAGE_KEYS) {
@@ -328,13 +315,12 @@ export function parseCardData(input: CardInput): CardData {
   }
   if (images.sprite.story !== images.backdrop.story)
     problems.push("images sprite and backdrop must use the same story (the split chain writes one story)");
-  // 死字段：既不是名称、不只进报告、又没有任何生图模板引用（illustration 的字段由代码使用）
+  // 死字段：既不是名称、不只进报告、又没有任何生图模板引用
   const referenced = new Set(IMAGE_KEYS.flatMap((k) => placeholders(images[k].template)));
   for (const story of stories.values())
-    if (story.key !== ILLUSTRATION)
-      for (const f of story.fields)
-        if (f.key !== "title" && f.report_only !== true && !referenced.has(f.key))
-          problems.push(`story ${story.key}: field ${f.key} is used by no image template`);
+    for (const f of story.fields)
+      if (f.key !== "title" && f.report_only !== true && !referenced.has(f.key))
+        problems.push(`story ${story.key}: field ${f.key} is used by no image template`);
   for (const name of fragmentNames)
     if (!referenced.has(name)) problems.push(`fragment ${name} is used by no image template`);
 

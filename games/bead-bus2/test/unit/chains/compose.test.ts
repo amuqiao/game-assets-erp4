@@ -15,7 +15,7 @@ import {
 } from "../../../src/server/art/chains/compose/index.ts";
 import { paletteDistance } from "../../../src/server/art/color.ts";
 import type { Grid } from "../../../src/server/art/image.ts";
-import { lightness } from "../../../src/server/art/process/index.ts";
+import { lightness } from "../../../src/server/art/regions.ts";
 import { OUTLINE_LIGHTNESS } from "../../../src/server/art/sprite.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
 import { EMPTY_CELL, PALETTE } from "../../../src/shared/palette.ts";

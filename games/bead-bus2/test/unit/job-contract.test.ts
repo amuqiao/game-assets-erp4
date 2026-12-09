@@ -3,16 +3,13 @@
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
 
 import { encodePng } from "@erp4/sdk/png";
-import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
+import { describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
-import { CHAIN_EXAMPLES } from "../../src/server/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
-import { snowman } from "./support/images.ts";
 import { evidence } from "./support/jobs.ts";
-import { CAT, OUT } from "./support/llm-outputs.ts";
 import { artworkInput } from "./support/make.ts";
-import { PIXEL_STORY, textsResult, writtenPictureFor } from "./support/plans.ts";
+import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const art = artworkInput("s17x18", "猫");
@@ -41,45 +38,10 @@ const BACKDROP_PNG = encodePng(
   renderFakeAi(calmBackdropGrid(), { scale: 10, jitter: 0.15, blur: 1, shift: 6, noise: 4, seed: 5n }).image,
 );
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
-// 平台子 Job `images.match` 的替身（可读性评审）：真题材（第一条标签）概率最高。
-const match = async (call: ChildCall) => {
-  const labels = (call.params as { labels: string[] }).labels;
-  return {
-    result: { model: "fake-match", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.5 / (labels.length - 1))) },
-  };
-};
-// 平台子 Job `texts.generate` 的替身：按请求的输出名给一份合格的画面（art_generate）或故事（像素链路）。
-const texts = async (call: ChildCall) => {
-  const name = (call.params as { output: { name: string } }).output.name;
-  return { result: textsResult(name === "bead_story_illustration" ? writtenPictureFor(call.params) : PIXEL_STORY) };
-};
+// 平台子 Job `texts.generate` 的替身：给一份合格的故事（像素链路）。
+const texts = async () => ({ result: textsResult(PIXEL_STORY) });
 
 describeJobContract(beadBus2Game, [
-  {
-    name: "art_generate (drawn, one candidate)",
-    type: "bead_bus2.art_generate",
-    params: { size: "s17x18", pools: { subject: ["animals", "fantasy-creatures"] }, seed: 7, candidates: 1 },
-    evidence: [evidence("ev-1", snowman())],
-    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
-  },
-  {
-    name: "art_select",
-    type: "bead_bus2.art_select",
-    params: { title: "雪人", evidence: ["ev-1"], size: "s17x18" },
-    evidence: [evidence("ev-1", snowman())],
-  },
-  {
-    name: "art_procedural (two candidates, pick one)",
-    type: "bead_bus2.art_procedural",
-    params: { size: "s38x52", candidates: 2, count: 1, seed: 7, outline_width: 0 },
-  },
-  // 像素画链路（B2-0016 §7）：LEAF 链路按清单里的最小参数逐条跑；复用证据的链路读 ev-1（一张不透明插画夹具）。
-  ...CHAIN_EXAMPLES.map((c) => ({
-    name: c.type,
-    type: c.type,
-    params: c.params,
-    evidence: [evidence("ev-1", snowman())],
-  })),
   // 导入：原图随参数传入（一格一像素的 38×52 夹具）。
   {
     name: "art_import (one-cell-per-pixel picture)",
@@ -90,19 +52,6 @@ describeJobContract(beadBus2Game, [
       source: "测试夹具",
       seed: 7,
     },
-  },
-  // 文本模型链路：`texts.generate` 替身给手写的图元清单 / 主体网格。
-  {
-    name: "art_llm_shapes (one candidate)",
-    type: "bead_bus2.art_llm_shapes",
-    params: { candidates: 1, count: 1, seed: 7 },
-    stubs: { "texts.generate": async () => ({ result: textsResult(CAT) }) },
-  },
-  {
-    name: "art_llm_grid (one candidate)",
-    type: "bead_bus2.art_llm_grid",
-    params: { candidates: 1, count: 1, seed: 7 },
-    stubs: { "texts.generate": async () => ({ result: textsResult(OUT) }) },
   },
   // 付费像素画链路：生图子 Job 的替身给一张仿生图（铺满的像素画 / 透明底的角色）。
   {

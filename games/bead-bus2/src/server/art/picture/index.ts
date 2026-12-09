@@ -38,7 +38,7 @@ export const PICTURE_KEYS = [
   "hard_edges",
 ] as const;
 export type PictureKey = (typeof PICTURE_KEYS)[number];
-/** 读数；保真分没有原图可比时缺项（程序生图，B2-0016 §2），缺项不进损失。 */
+/** 读数；保真分没有原图可比时缺项（B2-0016 §2），缺项不进损失。 */
 export type PictureValues = Readonly<Record<Exclude<PictureKey, "fidelity">, number> & { fidelity: number | null }>;
 export type PictureInterval = readonly [number, number];
 export type PictureIntervals = Readonly<Partial<Record<PictureKey, PictureInterval>>>;
@@ -267,7 +267,7 @@ export interface PictureSpec {
   readonly subject_profile: string;
 }
 
-/** 预设（首版只有一个，`art_generate` 与 `art_select` 都用它）。 */
+/** 预设（首版只有一个，出画链路都用它）。 */
 export const STANDARD_PICTURE: PictureSpec = Object.freeze({
   key: "standard",
   title: "标准",

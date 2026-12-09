@@ -4,9 +4,10 @@
 // items) instead of producing more. Later steps take their input items from the outputs of earlier ones. Every game's
 // image provider is set to the free FAKE one first (M4, under If-Match), so no seed step can buy a real image.
 // card-lab gets one album (found again by name), partly filled by hand, allocated once and the plan applied once;
-// bead-bus2 走完整条链（预设主题 → 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布），生图模型用
-// fake-multi；画作先扩写提示词（B2-0005 §3.2），文本模型设为假供应商 fake-schema（ADR-0019 §11）。
+// bead-bus2 走完整条链（导入 17×18 画作 → 按规格预设批量与单关出关 → 曲线分配 → 应用 → 发布）；它的出画链路会调
+// 生图与写故事，生图模型设为 fake-multi、文本模型设为假供应商 fake-schema（ADR-0019 §11），手动试跑也不花钱。
 // M5 起 card-lab 还写回收站数据（删除的件与册）与定时（补货定时立即执行一次、一次性定时），按名称或库内状态判断是否已写过。
+import { readFileSync } from "node:fs";
 import type { components } from "@erp4/api-types";
 
 type Job = components["schemas"]["Job"];
@@ -392,7 +393,7 @@ async function seedSchedule(client: SeedClient, game: string, input: ScheduleInp
 }
 
 export const FAKE_PROVIDER = "FAKE";
-/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`（画作按预设尺寸的颜色区间准入）。 */
+/** 假供应商的默认模型；bead-bus2 用多色主体图 `fake-multi`。 */
 export const FAKE_MODEL = "fake-flat";
 
 /** Sets the game's image provider to the free FAKE one with `model` (M4 under If-Match); left alone when it already is. */
@@ -462,27 +463,34 @@ export async function seedExample(client: SeedClient): Promise<void> {
 
 export const BEAD_BUS2_ALBUM = "种子册·珠车 2";
 
-/** bead-bus2 的画作：三张手写画面的 17×18（fake-multi 画的是白底单主体，只有留空构图的 17×18 能准入）。 */
+/**
+ * bead-bus2 的画作：三张设计包画作放大到 17×18（一格一像素的调色板 PNG，在 `seed-assets/`），经「导入外部画作」免费、
+ * 确定地入库，不依赖生图供应商。
+ */
 const BEAD_BUS2_PICTURES = [
-  { key: "fox", title: "小狐狸", subject_en: "a little orange fox with a white-tipped tail" },
-  { key: "unicorn", title: "小独角兽", subject_en: "a white unicorn with a golden horn and a pink mane" },
-  { key: "pig", title: "小猪", subject_en: "a round pink pig with a curly tail" },
+  { key: "cat", title: "小猫" },
+  { key: "balloon", title: "热气球" },
+  { key: "tractor", title: "拖拉机" },
 ] as const;
 const BEAD_BUS2_SIZE = "s17x18";
+const seedPng = (key: string) =>
+  readFileSync(new URL(`./seed-assets/bead-bus2-${key}-17x18.png`, import.meta.url)).toString("base64");
 
 /**
- * bead-bus2：三张手写画面 → 每张一张 17×18 画作（假供应商 fake-multi）→ 三张画作按规格预设 `easy` 一次批量出关（显式
- * 批量种子）、独角兽再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 +
- * 种子生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
+ * bead-bus2：三张设计包画作 → 每张导入成一张 17×18 画作 → 三张画作按规格预设 `easy` 一次批量出关（显式批量种子）、
+ * 热气球再按 `regular` 单关出关 → 一册一关（曲线第 1 行：入门 17×18）按难度曲线分配、应用、发布。出关按规格 + 种子
+ * 生产，档位由阶梯在建件时判（B2-0011）；批量的产出取自结果的 `selected`（件由各条目的出关产出，不挂在批量上）。
  */
 export async function seedBeadBus2(client: SeedClient): Promise<void> {
   const game = "bead-bus2";
   const artworks = new Map<string, string>();
   for (const p of BEAD_BUS2_PICTURES) {
-    const art = await client.run(game, `art-${p.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_generate", {
+    const art = await client.run(game, `art-${p.key}-${BEAD_BUS2_SIZE}`, "bead_bus2.art_import", {
       size: BEAD_BUS2_SIZE,
+      image: seedPng(p.key),
       title: p.title,
-      subject_en: p.subject_en,
+      source: "设计包画作（种子）",
+      seed: 1,
     });
     artworks.set(p.key, at(await client.outputs(game, art), 0, `${p.title}的画作`));
   }
@@ -498,8 +506,8 @@ export async function seedBeadBus2(client: SeedClient): Promise<void> {
   });
   const selected = (batch.result as { selected: string[] }).selected;
   client.log(`  ${game} 批量出关（easy）选中 ${selected.length} 件`);
-  await client.run(game, "level-unicorn-regular", "bead_bus2.level_make", {
-    artwork: artworkOf("unicorn"),
+  await client.run(game, "level-balloon-regular", "bead_bus2.level_make", {
+    artwork: artworkOf("balloon"),
     spec: "regular",
     seed: 9,
   });

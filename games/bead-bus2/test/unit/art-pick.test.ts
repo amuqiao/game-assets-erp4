@@ -1,16 +1,6 @@
-// 选择器（B2-0016 §4）：`profile` 在 count = 1 时与现行最终挑选逐例一致；`admitted` 按序号取；重复跳过；不足照数交出。
+// 选择器（B2-0016 §4）：`profile` 按损失、保真分、序号排；`admitted` 按序号取；重复跳过；不足照数交出。
 import { describe, expect, test } from "vitest";
 import { PICK_CRAFTS, type PickInput, pickArtworks } from "../../src/server/art/pick-craft.ts";
-import { FINAL_PICK, type PickCandidate } from "../../src/server/art/picks.ts";
-
-/** 确定的小随机数（线性同余），只给本测试造样例。 */
-function lcg(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 2 ** 32;
-  };
-}
 
 const grid = (n: number) => [`r${n}`];
 const at = (rows: readonly string[], admitted: boolean, loss: number, fidelity: number | null): PickInput => ({
@@ -21,42 +11,6 @@ const at = (rows: readonly string[], admitted: boolean, loss: number, fidelity: 
 });
 
 describe("pick_craft/profile", () => {
-  test("with count 1 it chooses exactly what the current final pick chooses", () => {
-    const random = lcg(7);
-    for (let round = 0; round < 300; round++) {
-      const images = 1 + Math.floor(random() * 3);
-      const assessments: { processed: PickCandidate[] }[] = [];
-      const flat: PickInput[] = [];
-      for (let i = 0; i < images; i++) {
-        const processed: PickCandidate[] = [];
-        const n = 1 + Math.floor(random() * 4);
-        for (let k = 0; k < n; k++) {
-          // 损失与保真分取少数几档，故意造出平局。
-          const loss = Math.floor(random() * 3) / 2;
-          const fidelity = Math.floor(random() * 3) / 2;
-          const admitted = random() < 0.7;
-          const twin = flat.length > 0 && random() < 0.2 ? Math.floor(random() * flat.length) : null;
-          const rows = twin === null ? grid(flat.length) : (flat[twin] as PickInput).rows;
-          const firstTwin = flat.findIndex((c) => c.rows === rows);
-          processed.push({
-            problems: admitted ? [] : ["颜色数"],
-            duplicate_of: firstTwin >= 0 && firstTwin < flat.length ? `#${firstTwin}` : null,
-            loss,
-            fidelity,
-          });
-          flat.push(at(rows, admitted, loss, fidelity));
-        }
-        assessments.push({ processed });
-      }
-      const expected = FINAL_PICK.choose(assessments);
-      const { picked } = pickArtworks("profile", flat, 1);
-      const offsets = assessments.map((_, i) =>
-        assessments.slice(0, i).reduce((sum, a) => sum + a.processed.length, 0),
-      );
-      expect(picked).toEqual(expected === null ? [] : [(offsets[expected.image] as number) + expected.candidate]);
-    }
-  });
-
   test("ranks by loss, then higher fidelity with a missing fidelity last, then position", () => {
     const candidates = [
       at(grid(0), true, 0.2, null),

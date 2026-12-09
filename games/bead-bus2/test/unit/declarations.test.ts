@@ -2,8 +2,6 @@
 import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
-  artGenerate,
-  artSelect,
   artwork,
   beadBus2Game,
   level,
@@ -39,9 +37,6 @@ describe("game", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
-      "bead_bus2.art_generate",
-      "bead_bus2.art_select",
-      "bead_bus2.art_procedural",
       ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
@@ -102,26 +97,8 @@ describe("products", () => {
       "title",
       "size",
       "transparent",
-      "story_zh",
-      "subject_en",
-      "scene_en",
-      "brief",
       "card",
-      "prompt_version",
-      "prompt_craft",
-      "prompt_craft_version",
       "vocab_version",
-      "text_model",
-      "image_model",
-      "process_craft",
-      "process_craft_version",
-      "process_steps",
-      "process_changed",
-      "regions",
-      "coupling",
-      "outline_width",
-      "weight_sigma",
-      "symmetry",
       "chain",
       "chain_version",
       "pick_craft",
@@ -156,7 +133,6 @@ describe("products", () => {
       "pattern_kl",
       "area_w1",
       "lock_depth",
-      "readable",
       "beads",
       "accent_colors",
       "min_color_beads",
@@ -167,21 +143,17 @@ describe("products", () => {
       "dependency_cycles",
       "ceiling_dock",
     ]);
-    // 卡片与关键属性条（ADR-0034）：尺寸、可读性两个标签（可读性没测时不显示）与小故事，颜色数、保真分、画面命中三个
-    // 读数（B2-0006 §8.5）；宽高由尺寸推出，不存。
+    // 卡片与关键属性条（ADR-0034）：尺寸与链路两个标签，颜色数、保真分、画面命中三个读数（B2-0006 §8.5）；宽高由尺寸
+    // 推出，不存。
     expect(artwork.attributes.filter((a) => a.key).map((a) => a.name)).toEqual([
       "size",
-      "story_zh",
       "chain",
       "colors",
       "fidelity",
       "picture_hit",
-      "readable",
     ]);
-    expect(artwork.summary_attributes?.at(-1)).toBe("readable");
-    // 画面与来源都可空：手写的没有小故事与来源，凭证据重选与导入的没有画面。
-    for (const name of ["story_zh", "subject_en", "card", "text_model", "image_model"])
-      expect(artwork.attributes.find((a) => a.name === name)).toMatchObject({ type: "STRING", required: false });
+    // 卡可空：手写故事、导入、合成的没有卡。
+    expect(artwork.attributes.find((a) => a.name === "card")).toMatchObject({ type: "STRING", required: false });
     // 合成的画作记下角色与背景（B2-0017 §5），其余来源没有：两个来源都可空。
     expect(artwork.sources?.map((s) => [s.role, s.product, s.required])).toEqual([
       ["sprite", "sprite", false],
@@ -191,11 +163,7 @@ describe("products", () => {
     const size = artwork.attributes.find((a) => a.name === "size");
     expect(size?.enum_values?.map((v) => v.value)).toEqual(["s17x18", "s24x28", "s30x32", "s38x42", "s38x52"]);
     const source = artwork.attributes.find((a) => a.name === "source_kind");
-    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "procedural", "composed"]);
-    expect(artwork.attributes.find((a) => a.name === "prompt_version")).toMatchObject({
-      type: "INTEGER",
-      required: false,
-    });
+    expect(source?.enum_values?.map((v) => v.value)).toEqual(["generated", "imported", "composed"]);
   });
 
   test("level (B2-0003 §4): the full attribute table; unknown readings are absent and diagnostics stay in reports", () => {
@@ -315,9 +283,6 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
     ).toEqual([
-      ["bead_bus2.art_generate", "PRODUCTION", "ORCHESTRATED", "PUBLIC", null, true, 10 * MINUTE],
-      ["bead_bus2.art_select", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
-      ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
       ...CHAIN_JOBS.map((j) => [
         j.type,
@@ -508,51 +473,6 @@ describe("jobs", () => {
     expect(levelsMake.params.safeParse({ ...params, entries: Array(9).fill(params.entries[0]) }).success).toBe(false);
   });
 
-  test("artwork generation draws and writes the picture through texts.generate, buys 1–4 candidates through images.generate; reselecting is free", () => {
-    expect(artGenerate).toMatchObject({
-      product: "artwork",
-      child_types: ["texts.generate", "images.generate", "images.match"],
-      errors: [
-        "BEAD_BUS2_NO_WORDS",
-        "BEAD_BUS2_WRITE_FAILED",
-        "BEAD_BUS2_WRITE_INVALID",
-        "BEAD_BUS2_NO_CANDIDATE",
-        "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
-      ],
-    });
-    expect(artGenerate).not.toHaveProperty("inputs");
-    expect(artGenerate.steps?.map((s) => s.key)).toEqual(["draw", "prompt", "assess"]);
-    expect(Object.keys(artGenerate.params.shape)).toEqual([
-      "size",
-      "card",
-      "pools",
-      "seed",
-      "colors",
-      "title",
-      "subject_en",
-      "scene_en",
-      "brief",
-      "transparent",
-      "candidates",
-      "prompt_crafts",
-      "process",
-      "readability",
-    ]);
-    expect(artGenerate.params.safeParse({ size: "s17x18", candidates: 1 }).success).toBe(true);
-    expect(artGenerate.params.safeParse({ size: "s17x18", candidates: 5 }).success).toBe(false);
-    expect(artGenerate.params.safeParse({ size: "s17x18", prompt_craft: "llm_art_director" }).success).toBe(false);
-    expect(artSelect).toMatchObject({ product: "artwork", errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"] });
-    expect(artSelect).not.toHaveProperty("inputs");
-    const evidence = (n: number) => Array.from({ length: n }, (_, i) => `e${i}`);
-    expect(artSelect.params.safeParse({ title: "t", evidence: evidence(4), size: "s17x18" }).success).toBe(true);
-    expect(artSelect.params.safeParse({ title: "t", evidence: evidence(5), size: "s17x18" }).success).toBe(false);
-    expect(artSelect.params.safeParse({ evidence: evidence(1), size: "s17x18" }).success).toBe(false);
-    expect(artGenerate.params.safeParse({ size: "s20x20" }).success).toBe(false);
-    // 时段、季节、氛围不再是参数（R61）：由模型判断，用户要求写进补充要求。
-    expect(artGenerate.params.safeParse({ size: "s17x18", time_of_day: "dusk" }).success).toBe(false);
-    expect(artGenerate.params.parse({ size: "s17x18", brief: "夜晚" })).toMatchObject({ brief: "夜晚" });
-  });
-
   test("every parameter has a Chinese title, item and evidence references are tagged, preset sizes are titled", () => {
     for (const job of beadBus2Game.jobs) {
       const schema = jsonSchemaOf(job.params) as { properties: Record<string, { title?: string }> };
@@ -561,16 +481,19 @@ describe("jobs", () => {
       expect(Object.keys(job.params.shape)).not.toContain("preference");
       expect(Object.keys(job.params.shape)).not.toContain("target_grade");
     }
-    const select = jsonSchemaOf(artSelect.params) as {
-      properties: { evidence: { items: Record<string, unknown> }; size: unknown };
+    const typeOf = (type: string) => {
+      const found = beadBus2Game.jobs.find((job) => job.type === type);
+      if (found === undefined) throw new Error(`no ${type}`);
+      return found;
     };
-    expect(select.properties.evidence.items["x-ref"]).toEqual({ kind: "EVIDENCE" });
-    expect(select.properties.size).toMatchObject({
+    const replay = jsonSchemaOf(typeOf("bead_bus2.art_pixel_openai").params) as {
+      properties: { evidence: Record<string, unknown> };
+    };
+    expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "EVIDENCE" });
+    const imported = jsonSchemaOf(typeOf("bead_bus2.art_import").params) as { properties: { size: unknown } };
+    expect(imported.properties.size).toMatchObject({
       type: "string",
-      oneOf: expect.arrayContaining([
-        expect.objectContaining({ const: "s17x18", title: "17×18，默认透明留空，2–6 色" }),
-        expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–19 色" }),
-      ]),
+      oneOf: expect.arrayContaining([expect.objectContaining({ const: "s38x52", title: "38×52，默认铺满，6–19 色" })]),
     });
   });
 });

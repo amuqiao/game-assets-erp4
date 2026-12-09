@@ -8,7 +8,6 @@ import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture } from "./picture/index.ts";
-import type { Picture } from "./prompt/picture.ts";
 import { referenceDistances } from "./reference.ts";
 import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -64,15 +63,15 @@ export function readArtworkPng(bytes: Uint8Array): { grid: Grid } | { problems: 
   return { grid: { width: image.width, height: image.height, rows } };
 }
 
-/** 画作来源（B2-0005 §3，R23；B2-0016 §2；B2-0017 §5）：插画抽签生图、外部导入、程序生图或角色与背景合成。 */
-export type SourceKind = "generated" | "imported" | "procedural" | "composed";
+/** 画作来源（B2-0005 §3，R23；B2-0017 §5）：通用生图、外部导入或角色与背景合成。 */
+export type SourceKind = "generated" | "imported" | "composed";
 
 /** 保真分存一位小数的百分比（0.001），与边界密度同一精度。 */
 const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
  * 画作件的属性（B2-0005 §6）：名称是写画面时起的中文名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是前景的像素
- * 一致率（只进属性与报告），没有原图可比（程序生图，B2-0016 §2）时为 null、不写。
+ * 一致率（只进属性与报告），没有原图可比时为 null、不写。
  */
 export function artworkAttributes(
   given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
@@ -99,31 +98,6 @@ function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number | null): 
     picture_hit: picture.hit,
     picture_loss: picture.loss,
   };
-}
-
-/**
- * 画作怎么来的（B2-0005 §3.8）：画面（名称之外的小故事、英文描述、卡）、提示词版本与两个模型。
- * 不知道的不写（即为空）：手写的没有小故事与来源，凭证据重选没有画面与提示词，导入的也没有生图模型。
- */
-export function sourceAttributes(source: {
-  readonly picture: Picture | null;
-  readonly brief: string | null;
-  readonly prompt_version: number | null;
-  readonly text_model: string | null;
-  readonly image_model: string | null;
-}): AttributeValues {
-  const picture = source.picture;
-  const given = {
-    story_zh: picture?.story_zh ?? null,
-    subject_en: picture?.subject_en ?? null,
-    scene_en: picture?.scene_en ?? null,
-    brief: source.brief,
-    card: picture?.card ?? null,
-    prompt_version: source.prompt_version,
-    text_model: source.text_model,
-    image_model: source.image_model,
-  };
-  return Object.fromEntries(Object.entries(given).filter(([, value]) => value !== null)) as AttributeValues;
 }
 
 /**

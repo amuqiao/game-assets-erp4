@@ -229,9 +229,9 @@ defineGame
 
 - **只有一种机制**：表 → 项。一张表 = 骨架里的一个位置、一份合同；项 = 这个位置上的一个工艺或一把尺子，是一个**可直接调用的函数**。不支持表里套表、项引用项、子类别；没有「数据项」，不用数据拼装做法（那是自造工作流）。
 - **两种用途，靠 `kind` 后缀区分**：`kind` 以 `_craft`（工艺）或 `_ruler`（尺子）结尾，造表时检查。两种用途机制相同，区别只在准入门槛（§10）。
-- **身份** = `游戏/kind/key@版本`，如 `bead-bus2/process_craft/split@1`。游戏是命名空间，`kind` 是表，`key` 是项，版本是项的字段。
+- **身份** = `游戏/kind/key@版本`，如 `bead-bus2/pick_craft/profile@1`。游戏是命名空间，`kind` 是表，`key` 是项，版本是项的字段。
 - **唯一性**：`kind` 游戏内唯一，`key` 表内唯一；不同表的 `key` 可以同名。
-- **记法**：报告、日志与测试名里写文本身份 `kind/key@版本`（不许只写 `key`），跨游戏的场合加游戏前缀；`@` 只用于版本。**属性**不用文本身份：用「ENUM 的 key + INTEGER 的版本」两个字段（如 `process_craft` + `process_craft_version`），工作台按中文名显示与筛选。身份只认代码本身：可调参数另记成「生效配置」，按种子跑出的变体另记种子，都不进身份。
+- **记法**：报告、日志与测试名里写文本身份 `kind/key@版本`（不许只写 `key`），跨游戏的场合加游戏前缀；`@` 只用于版本。**属性**不用文本身份：用「ENUM 的 key + INTEGER 的版本」两个字段（如 `pick_craft` + `pick_craft_version`），工作台按中文名显示与筛选。身份只认代码本身：可调参数另记成「生效配置」，按种子跑出的变体另记种子，都不进身份。
 - **命名**：`kind`、`key` 为 snake_case，各 ≤ 40 字符。
 - **版本**：正整数，从 1 起；同输入同种子可能给出不同输出即 +1（含随机数消耗顺序、判定口径、默认参数），只改性能不加。工艺的版本覆盖它调用的工序：工序的行为变了，工序自己的身份常量与用到它的工艺一律 +1（游戏的黄金或特征测试守住）；尺子的版本同样覆盖只经 `meta` 使用它的路径（如出关快测读难度尺子的玩家参数）。合同改了，受影响的项一律 +1；表不记版本（未发布，不留兼容层）。
 - **顺序与默认**：登记顺序有意义（列表展示与平局按它）；登记表不管默认，默认写在 Job 参数上，**默认列表显式写出**（新项登记后先点名试用，§10 ③）。表提供 `choice()`（Job 参数的带中文名选项）与 `enumValues()`（属性 ENUM 的 `enum_values`）。
@@ -242,37 +242,35 @@ defineGame
 
 ```ts
 // 合同：一份合同对应一张表（`kind` 写在合同里）
-export const ProcessCraftContract = registryContract({
-  kind: "process_craft",
-  meta: z.strictObject({ variable: z.boolean() }),       // 可选：项必须声明的纯数据
-  input: ProcessInput, output: ProcessOutput,            // zod
-  invariants: (input, output) => [/* 英文条目："grid size changed" … */],
-  context: (seed) => testContext(seed),                  // 可选：声明了，项才收第二个参数；生产里由骨架造
-  examples: [/* 几份输入 */],
+export const PickCraftContract = registryContract({
+  kind: "pick_craft",
+  input: PickInput, output: PickOutput,                  // zod
+  invariants: (input, output) => [/* 英文条目："picked repeats a candidate" … */],
+  examples: [/* 几份输入 */],                            // 可选 `meta`（项必须声明的纯数据）、`context`（项的第二个参数）
 });
 
-// 项：自己写逻辑，调普通函数（工序）；define 当场校验字段并包好调用语义，返回可调用的项
-export const split = ProcessCraftContract.define(
-  { key: "split", version: 1, title: "补线 → 拆块", meta: { variable: true } },
-  (input, ctx) => beamLoop(fixedSteps([CLOSE_LINES, SPLIT_LARGE], input, ctx), LOOP_STEPS_OF_SPLIT, ctx),
+// 项：自己写逻辑，调普通函数；define 当场校验字段并包好调用语义，返回可调用的项
+export const profile = PickCraftContract.define(
+  { key: "profile", version: 1, title: "准入 → 损失小 → 保真分高 → 序号小" },
+  ({ candidates, count }) => ({ picked: rank(candidates).slice(0, count) }),
 );
 
 // 造表、取用、身份
-export const PROCESS_CRAFTS = defineRegistry({ title: "加工工艺", contract: ProcessCraftContract, entries: [base, lines, split, shade] });
-PROCESS_CRAFTS.get("split")(input, ctx);      // 执行 → 交付按合同解析 → 约束
-PROCESS_CRAFTS.ref("split");                  // "process_craft/split@1"
-PROCESS_CRAFTS.ref("split", 1);               // 记录过的版本（不查是否仍登记）
+export const PICK_CRAFTS = defineRegistry({ title: "挑选规则", contract: PickCraftContract, entries: [profile, admitted] });
+PICK_CRAFTS.get("profile")(input);           // 执行 → 交付按合同解析 → 约束
+PICK_CRAFTS.ref("profile");                  // "pick_craft/profile@1"
+PICK_CRAFTS.ref("profile", 1);               // 记录过的版本（不查是否仍登记）
 ```
 
 - **只有一条调用路径**：`define` 返回的项就是带校验的函数（身份 `kind/key@版本` 在合同与字段里已齐），直接调用与按名取出后调用走同一个入口；`define` 之外不存在未包装的实现。
 - **项 = 函数 + 四个只读字段**：`key`、`version`、`title`、`meta`。附加数据一律放在 `meta` 命名空间下（同 pluggy 只在函数上挂一个带命名空间的属性），不平铺到函数上，避开函数自带的 `name`、`length` 与原型方法。项冻结；`{...项}` 会丢掉可调用性，调用方不展开项。
 - **`meta` 只放纯数据**：造表时按合同的 `meta` schema 解析，并拒收任何函数值（深查）。热路径直接读 `meta`；需要的工厂与判断写成普通函数、收 `meta` 的数据（不把方法挂在项上——那是数据模板从后门回来）。
 - **定义时校验项、造表时校验表**（同 pluggy `register` 先全量校验再写入）：`define` 查 `key`、`version`、`title`、命名与 `meta`（一项的问题一次报全）；`defineRegistry` 查 `kind`（snake_case，以 `_craft` / `_ruler` 结尾）、表内唯一、项都出自这份合同。消息英文带 `kind` 与 `key`；表构造后冻结，带平台标记（symbol），装配时据此认出是工厂造的表。
-- **每次调用都校验交付**（只有一处实现，同 §8 `invokeTool`）：执行 → 交付按 `output` 解析 → `invariants`。**不设关闭开关**（测试与生产行为分叉，生产里会静默产出坏数据）。实测（2026-12-06，38×52 网格，加工 300 次）：交付解析约 8 µs、约束约 23 µs，开销约 4%。入参由骨架构造，不逐次解析（合同测试对示例解析）；内部类型字段（位图、随机数流）由骨架构造、写成 `z.custom`。
+- **每次调用都校验交付**（只有一处实现，同 §8 `invokeTool`）：执行 → 交付按 `output` 解析 → `invariants`。**不设关闭开关**（测试与生产行为分叉，生产里会静默产出坏数据）。实测（2026-12-06，38×52 网格上的工艺调用 300 次）：交付解析约 8 µs、约束约 23 µs，开销约 4%。入参由骨架构造，不逐次解析（合同测试对示例解析）；内部类型字段（位图、随机数流）由骨架构造、写成 `z.custom`。
 - **失败分阶段、不可重试**：项自身抛错、交付不合格式、违反约束，分别是 `RegistryContractError` 的 `stage`：`FAILED` / `OUTPUT_INVALID` / `INVARIANT_VIOLATED`，带身份与条目。项抛出的游戏业务错误（`GameFailure`）原样抛出。`RegistryContractError` 是程序缺陷：引擎的 `isProgramError` 认它 → `JOB_EXECUTION_ERROR`（不可重试，`detail` 为「身份 阶段：条目」，ADR-0014 §5）。
 - **上下文由骨架造**：项收第二个参数当且仅当合同声明了 `context`，类型就是它的返回类型（SDK 不认识游戏的随机数、评估函数等类型）；生产里由骨架按路径推出种子造出同类型的上下文，合同的 `context(seed)` 只给合同测试用。项不得用 `Math.random`、`Date.now`（同 ADR-0028）。
 - **工艺不按名取尺子**：工艺需要量的时候（如回环要量画面），由骨架把量法经上下文传进去；工艺不自己 `get` 尺子表，工艺版本与尺子版本各自独立。
-- **工序的约束由公共函数核对**：工序是普通函数，不经登记表的逐次校验；每一步都要守的约束（如不改尺寸与空格、只改落点里的格）由工艺共用的公共函数（如 `fixedSteps`、`beamLoop`）在每步后调用一个核对函数检查，违反即抛 `RegistryContractError`（带工艺身份与工序名）。工艺合同的 `invariants` 只管交付本身。
+- **工序的约束由公共函数核对**：工序是普通函数，不经登记表的逐次校验；每一步都要守的约束（如不改尺寸与空格）由工艺共用的公共函数在每步后调用一个核对函数检查，违反即抛 `RegistryContractError`（带工艺身份与工序名）。工艺合同的 `invariants` 只管交付本身。
 - **schema 用 zod 4**（SDK 已因 `defineTool` 依赖 zod，一种口径）。
 
 #### 9.3 装配校验与合同测试
@@ -285,7 +283,7 @@ PROCESS_CRAFTS.ref("split", 1);               // 记录过的版本（不查是�
 #### 9.4 迁移与历史
 
 - 2026-12-06 首版两个模板（数据、策略）与 `refs`，bead-bus2 十张表迁入；同日按 §10 门槛复审留四张；同日按用户的「工艺 / 尺子 / 工序」模型改为本节的单一机制（删数据模板、`refs`、`run` / `apply`）。
-- bead-bus2 的迁移：加工的 7 个「加工策略」降为工序（普通函数，旁边写 `key`、版本、是否随机、是否认落点的常量，供报告与种子标签用，key 与回环里的尝试顺序不变）；删除生成参数 `loop_strategies`——回环试哪些工序写在各工艺的代码里，要试新做法就加一个工艺并点名对比；`plans` 参数改为 `crafts`；4 个加工方案改写为加工工艺 `base` / `lines` / `split` / `shade`（key 不变，链路种子不变），各一个文件，调公共的 `fixedSteps` 与 `beamLoop`，记录只由这两个函数产出（报告的固定记录点不变，B2-0005 §4.5）；提示词策略改为画风工艺（输入构图、描边宽度与背景描述，交付画法句与背景句；`meta` 写适用的构图）；难度模型改为难度尺子（项 = 精测读数；`meta` 只放玩家参数、难度区间、按尺寸的局数计划等纯数据，造玩家策略的工厂改为普通函数；worker 线程按名字在线程内取项）；共用代码（规格检查与解析）不再收整张表按名查，改收骨架取出的项；画面模型维持常量（规格不按名选用、只有一种，不过 §10 ②；出现第二种画面量法再登记）。迁移前先补加工的特征测试，默认路径的黄金摘要与加工特征摘要不变。
+- bead-bus2 现有两张表：挑选规则 `pick_craft`（`profile` / `admitted`）与难度尺子（项 = 精测读数；`meta` 只放玩家参数、难度区间、按尺寸的局数计划等纯数据，造玩家策略的工厂是普通函数；worker 线程按名字在线程内取项）。共用代码（规格检查与解析）不收整张表按名查，收骨架取出的项；画面模型维持常量（只有一种量法，不过 §10 ②）。
 
 **两端共用的项**：游戏的 `src/shared` 两端都用、不得引用 SDK（ADR-0028），所以表一律在 `src/server`（或 `module.ts`）声明，项调用的普通函数与类型可以留在 `src/shared`；共用算法不按名查表，由骨架按名取出后把项（或项的 `meta` 数据）传进去。
 
@@ -307,7 +305,7 @@ PROCESS_CRAFTS.ref("split", 1);               // 记录过的版本（不查是�
 
 | 准入（满足任一条，证据在代码或已提交的文档里能查到） | 例 |
 | --- | --- |
-| ① **竞争**（工艺）：默认配置下一次运行就执行 ≥ 2 项（互相比或逐项试），产物记下用的是哪一项 | 加工工艺、画风工艺 |
+| ① **竞争**（工艺）：默认配置下一次运行就执行 ≥ 2 项（互相比或逐项试），产物记下用的是哪一项 | 同一次出图里并行比较几种加工做法 |
 | ② **尺子**：项的名字决定存下来的读数能不能互比，且由规格按名选用（只有一项也登记） | 难度尺子 |
 | ③ **对比**：每个非默认项都有一条未过期的 roadmap 待议对比条目（配置名、判据、截止里程碑） | 试用期的新工艺 |
 

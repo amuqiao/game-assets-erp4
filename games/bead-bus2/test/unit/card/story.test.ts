@@ -37,14 +37,8 @@ describe("storyRequest", () => {
   });
 
   test("a story's slot list limits the words given to the model", () => {
-    const r = storyRequest(data, "illustration", card, {
-      width: 17,
-      height: 18,
-      composition: "transparent",
-      brief: "snow",
-      colors: 6,
-    });
-    expect(r.messages[0]?.content).toBe("Plan 6 colors. subject · subject: fox\nsetting · scene: a beach snow");
+    const r = storyRequest(data, "scene", card, { width: 17, height: 18, composition: "transparent", brief: "snow" });
+    expect(r.messages[0]?.content).toBe("Plan. subject · subject: fox\nsetting · scene: a beach snow");
   });
 });
 
@@ -69,7 +63,7 @@ describe("checkStory", () => {
   });
 
   test("empty_ok fields may be empty", () => {
-    const r = checkStory(data, "illustration", { title: "狐", story_zh: "狐", subject_en: "a fox", scene_en: "" });
+    const r = checkStory(data, "scene", { title: "狐", scene_en: "" });
     expect(r.ok).toBe(true);
   });
 });
