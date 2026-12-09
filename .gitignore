@@ -11,7 +11,8 @@ test-results/
 blob-report/
 # tsc --incremental caches (typecheck reruns only what changed)
 *.tsbuildinfo
-# 调研与实验（任何层级的 docs/research/）只留在本地，不提交（用户 2026-12-05、2026-12-06）
-**/docs/research/
+# 调研与实验（任何层级的 docs/research/）只留在本地，不提交（用户 2026-12-05、2026-12-06）；模板除外
+**/docs/research/*
+!**/docs/research/template.md
 # Claude Code 的本机设置（每人不同，不提交；也让 Biome 不扫它）
 .claude/settings.local.json
