@@ -1,6 +1,6 @@
 // 搜索用的分层缓冲区：第 L 层放深度 L 的节点的全部后继（每列一格），深度优先时上层不被覆盖。
 // 深度不超过剩余车数（每一步发一辆车），所以层数在开搜前就确定，节点内不分配。
-import type { RuleCore } from "../rules/core.ts";
+import type { RuleCore } from "../core/rules/core.ts";
 
 export class Arena {
   readonly core: RuleCore;

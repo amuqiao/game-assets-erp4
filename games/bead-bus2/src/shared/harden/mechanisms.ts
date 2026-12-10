@@ -10,10 +10,10 @@
 //   冰冻    它后面还有车、到达队首到发出之间至少隔一步；w 在 [1, min(3, 间隔)] 内抽取。教学用途只选颜色唯一的车。
 //   神秘    无额外条件；教学用途只选到队首时玩家没见过的车全是它的颜色的车。
 // 分到名额（Σn_k ≥ 1）却一个都没摆上返回 `short`（起点结局 `MECHANISM_SHORT`，不跑对局）。
-import { DOCKS } from "../limits.ts";
-import type { SplitMix64 } from "../random.ts";
-import { Board, type Geometry } from "../rules/board.ts";
-import { MECHANISM_KINDS, type MechanismKind, pairCycle } from "../rules/mechanisms.ts";
+import { DOCKS } from "../core/limits.ts";
+import type { SplitMix64 } from "../core/random.ts";
+import { Board, type Geometry } from "../core/rules/board.ts";
+import { MECHANISM_KINDS, type MechanismKind, pairCycle } from "../core/rules/mechanisms.ts";
 import { coreFor } from "../solver/solve.ts";
 import type { Interval, ResolvedSpec } from "../spec/types.ts";
 import type { Arrangement, Intent } from "./arrangement.ts";

@@ -1,7 +1,8 @@
 // 画作特征（B2-0006）：静态剥层、每色遮挡度、颜色依赖与难度上限估计。纯整数、确定；与种子无关，按给定的 Smax
 // 拆车（画作属性用预设默认 Smax；关卡属性按合并到 N 后的网格与规格 Smax 重算）。只报告、不拦截。
+
+import { Geometry } from "../core/rules/board.ts";
 import { beadCounts, deriveFleet, splitColor } from "../fleet.ts";
-import { Geometry } from "../rules/board.ts";
 import { ceilingDock } from "./ceiling.ts";
 import { colorDependencies, type DependencyEdge } from "./dependency.ts";
 import type { Grid } from "./grid.ts";

@@ -1,7 +1,7 @@
 // 颜色依赖（B2-0006 §3）：颜色 c 自剥泛洪停下后，本色剩余珠子所在的「口袋」（从剩余珠子出发、只走未到达的本色格与
 // 空格）被哪些别色珠子围住：`blocker(c, d)` = 与口袋相邻的 d 色珠子数，得到有向边「c 要等 d 先剥」。
 // 依赖环（c 等 d、d 也等 c）是陷阱与关键决策的主要来源；依赖深度（凝聚图上最长链的颜色数）粗略对应「要想几步」。
-import type { Geometry } from "../rules/board.ts";
+import type { Geometry } from "../core/rules/board.ts";
 import { selfPeel } from "./occlusion.ts";
 
 export interface DependencyEdge {

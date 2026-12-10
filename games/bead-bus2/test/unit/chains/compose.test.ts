@@ -17,8 +17,8 @@ import { paletteDistance } from "../../../src/server/art/color.ts";
 import type { Grid } from "../../../src/server/art/image.ts";
 import { lightness } from "../../../src/server/art/regions.ts";
 import { OUTLINE_LIGHTNESS } from "../../../src/server/art/sprite.ts";
+import { EMPTY_CELL, PALETTE } from "../../../src/shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
-import { EMPTY_CELL, PALETTE } from "../../../src/shared/palette.ts";
 import { runLeaf } from "../support/jobs.ts";
 import { calmBackdropGrid, outlinedSpriteGrid } from "./pixel-openai/render.ts";
 

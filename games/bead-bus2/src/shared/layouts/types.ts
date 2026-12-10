@@ -1,7 +1,8 @@
 // 排布的输入与交付（R33，B2-0007 §2）：「合并后网格 + 车队 + 列数 + 种子 → 各列车 + 获胜见证」，纯函数、确定。排布只负责
 // 「最易起点」；加难 O1–O4 与机制放置是骨架的其余部分。
+
+import type { CarSpec } from "../core/rules/board.ts";
 import type { Grid } from "../features/index.ts";
-import type { CarSpec } from "../rules/board.ts";
 
 export interface LayoutInput {
   /** 已合并到 N 的网格。 */

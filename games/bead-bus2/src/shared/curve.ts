@@ -1,7 +1,7 @@
 // 册内节奏曲线（B2-0011 §3，暂定，改编自旧版 D3 曲线）：只在分配与导出里用，不进生产（生产按规格 + 种子，R32）。
 // 第 k 个关卡格取第 k 行：先走初始 16 行，之后循环 4 行。每行要一个档位、预设尺寸（一个或相邻几个）与各机制数量；
 // 「可有」的机制不设约束。先教后用（D3-31）由行保证：某机制的教学行之前，各行该机制数量为 0。
-import type { MechanismKind } from "./rules/mechanisms.ts";
+import type { MechanismKind } from "./core/rules/mechanisms.ts";
 import type { SizeKey } from "./sizes.ts";
 import type { TierId } from "./tiers.ts";
 

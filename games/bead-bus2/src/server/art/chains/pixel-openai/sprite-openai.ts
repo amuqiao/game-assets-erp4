@@ -3,7 +3,7 @@
 // 取景框是整张画布裁成预设宽高比，位置保留），合并到颜色数；角色评估合格即落成角色件（画面大小的透明层）。与背景同种子
 // 即同卡。多张用批量（`batch.ts`）。付费。
 import { z } from "@erp4/sdk";
-import { EMPTY_CELL } from "../../../../shared/palette.ts";
+import { EMPTY_CELL } from "../../../../shared/core/palette.ts";
 import { SPRITE_LOSS } from "../../preferences.ts";
 import { assessSprite, SPRITE_MODEL, type SpriteKey, spriteAttributes } from "../../sprite.ts";
 import type { ChainInfo } from "../kit.ts";

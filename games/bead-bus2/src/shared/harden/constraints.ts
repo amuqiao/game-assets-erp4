@@ -6,9 +6,9 @@
 // 跨评估复用的胜负表 `ReadingsMemo` 与余量判定计数 `dockChecks` 由骨架按候选创建、放进快测上下文；`dock_slack_min`
 // 读写同一张表，快测对局的提前判负也读这张表。它们只省时间与计数，不改任何判定结论。
 
+import { DOCKS } from "../core/limits.ts";
+import type { Board } from "../core/rules/board.ts";
 import { judgeMechanisms, type MechanismJudgement } from "../level/mechanism-rules.ts";
-import { DOCKS } from "../limits.ts";
-import type { Board } from "../rules/board.ts";
 import { blindAlong, dockFeasible, type ReadingsMemo } from "../solver/readings.ts";
 import { coreFor } from "../solver/solve.ts";
 import type { ResolvedSpec } from "../spec/types.ts";

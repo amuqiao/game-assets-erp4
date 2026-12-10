@@ -10,7 +10,7 @@
 //
 // 首版不做库存、广告、暂停浮窗、速度升级与 ×2（B2-0009 §3）：每次尝试固定给任选 2、重排 2、第六车位 1、复活 2；
 // 切后台由试玩器停掉时钟（不推进 tick）。结局只由被接受的发车顺序决定（D2-47），与帧率和方案无关。
-import { mechanismOf } from "../rules/mechanisms.ts";
+import { mechanismOf } from "../core/rules/mechanisms.ts";
 import { CueEdges } from "./cue-edges.ts";
 import { type Cue, CueLog, type CueSink, type RejectReason, type ReviveCause } from "./cues.ts";
 import { Presenter } from "./presenter.ts";

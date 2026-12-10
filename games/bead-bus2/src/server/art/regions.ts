@@ -1,6 +1,6 @@
 // 调色板色的网格工具：调色板序号、明度、色系判断、色差、按条件取色、4 邻接同色连通块（同 scikit-image
 // `measure.label(connectivity=1)` 的口径，行优先编号，结果确定）与改写格色；角色件、合成、描边与补线共用。
-import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
+import { EMPTY_CELL, PALETTE } from "../../shared/core/palette.ts";
 import { PALETTE_LAB, paletteDistance } from "./color.ts";
 import type { Grid } from "./image.ts";
 

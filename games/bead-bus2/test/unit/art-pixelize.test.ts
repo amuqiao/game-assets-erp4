@@ -12,7 +12,7 @@ import {
   resampleLab,
   thin,
 } from "../../src/server/art/pixelize.ts";
-import { PALETTE } from "../../src/shared/palette.ts";
+import { PALETTE } from "../../src/shared/core/palette.ts";
 
 const KEYS = new Set(PALETTE.map((c) => c.key));
 const rgbOf = (key: string) => PALETTE.find((c) => c.key === key)?.rgb as readonly [number, number, number];

@@ -14,9 +14,9 @@
 //
 // 热路径零分配：调用方给出源与目标缓冲区及偏移（求解器用按深度划分的大缓冲区）。
 
-import { exitDock } from "../../../src/shared/rules/algorithms.ts";
-import type { Board } from "../../../src/shared/rules/board.ts";
-import type { CoreOptions, LockSink, Route } from "../../../src/shared/rules/core.ts";
+import { exitDock } from "../../../src/shared/core/rules/algorithms.ts";
+import type { Board } from "../../../src/shared/core/rules/board.ts";
+import type { CoreOptions, LockSink, Route } from "../../../src/shared/core/rules/core.ts";
 
 export class ReferenceRuleCore {
   readonly board: Board;

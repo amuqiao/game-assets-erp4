@@ -3,8 +3,8 @@
 // 平色会被角色盖掉一大片，合成后区域多大由画作评估判，背景自己判就用错了尺子。区间是带版本的可调常量
 // （`BACKDROP_MODEL`），改区间即版本 +1；测试不锁区间值。
 import type { AttributeValues } from "@erp4/sdk";
+import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { isolatedShare } from "../../shared/features/index.ts";
-import { EMPTY_CELL } from "../../shared/palette.ts";
 import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
 import { type AssetAssessment, type AssetModel, assessByIntervals } from "./asset-model.ts";

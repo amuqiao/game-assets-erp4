@@ -8,7 +8,7 @@
 //   区域面积分布距离  同色四连通区域按 log₂(珠数 + 1) 分 12 桶，每桶按珠数加权（即「一颗珠子落在多大的区域里」的分布），
 //                     与参考直方图的一维 Wasserstein 距离（累计差的绝对值之和，单位：面积的倍增级）。出处：Rubner、
 //                     Tomasi、Guibas 2000，Earth Mover's Distance。
-import { Geometry } from "../rules/board.ts";
+import { Geometry } from "../core/rules/board.ts";
 import type { Grid } from "./grid.ts";
 import { regionSizes } from "./picture.ts";
 

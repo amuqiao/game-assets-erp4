@@ -4,8 +4,8 @@
 // 成组发车，重放不赢交求解器，求解器的见证再展开回 S。
 // 机制按「意图」存（P2-11）：冰冻存封锁窗口 w，`columns()` 按当前 S 重算 f = 到达队首时已发数 + min(w, 发出前已发数 −
 // 到达时已发数)，差为 0（一到队首就发）时没有合法的 f，这一步不可行；双车存同伴与标签；隧道存 T（位置由载车当前的开局序号推出）；神秘无参数。O1–O4 不移动机制车。
-import type { CarSpec } from "../rules/board.ts";
-import { tunnelRange } from "../rules/mechanisms.ts";
+import type { CarSpec } from "../core/rules/board.ts";
+import { tunnelRange } from "../core/rules/mechanisms.ts";
 
 export type Intent =
   | { readonly kind: "freeze"; readonly w: number }

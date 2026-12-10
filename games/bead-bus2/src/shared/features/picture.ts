@@ -11,7 +11,7 @@
 //   rowColors      每行颜色数（该行 ≥ 2 珠的颜色）的均值；只记录。
 //   locked、leak   画面锁（`lock.ts`）：被单色围住、够不到底边的珠子占比与差一两格就封口的区域占比；只记录。
 // 模拟不建车队与车位，只是画面的读数；对局手感由难度模型量。随机数取 `stream(0n, "picture:choice:<g>")`。
-import { Geometry } from "../rules/board.ts";
+import { Geometry } from "../core/rules/board.ts";
 import { stream } from "../spec/streams.ts";
 import type { Grid } from "./grid.ts";
 import { pictureLocks } from "./lock.ts";

@@ -15,11 +15,11 @@
 //
 // 结算核心的状态只认「各列已发几辆」，任选与重排改变了队列，所以会话按「已发的车 + 当前队列」重建核心的车队
 // （状态字节不变）；开第六车位时以新的车位数重建核心。会话的核心固定 6 个等待车槽位，重建前后状态布局相同。
-import { DOCKS } from "../limits.ts";
-import { chooseDock, DOCK_SLOTS, fisherYates, shuffleSeed } from "../rules/algorithms.ts";
-import { Board, type CarSpec, carId, Geometry } from "../rules/board.ts";
-import { type Route, RuleCore } from "../rules/core.ts";
-import { mechanismOf, tunnelCovers, tunnelNumber } from "../rules/mechanisms.ts";
+import { DOCKS } from "../core/limits.ts";
+import { chooseDock, DOCK_SLOTS, fisherYates, shuffleSeed } from "../core/rules/algorithms.ts";
+import { Board, type CarSpec, carId, Geometry } from "../core/rules/board.ts";
+import { type Route, RuleCore } from "../core/rules/core.ts";
+import { mechanismOf, tunnelCovers, tunnelNumber } from "../core/rules/mechanisms.ts";
 import type { CueSink, RejectReason } from "./cues.ts";
 
 export type Phase = "column" | "moving" | "driving" | "docked" | "departed";

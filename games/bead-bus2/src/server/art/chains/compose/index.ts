@@ -3,8 +3,8 @@
 // 背景里跳出来；② 颜色预算——角色的颜色（含描边色）原样保留，背景只在看得见的格里合并到「颜色上限 − 角色色数」；
 // ③ 近色归并——背景色与某角色色的色差低于同图下限时改成那个角色色。免费、确定，复用已出的角色与背景。
 import { defineJob, type GameContext, type InputItem, itemRef, z } from "@erp4/sdk";
+import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../../shared/limits.ts";
-import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
 import { readArtworkPng } from "../../artwork-file.ts";
 import { paletteDistance } from "../../color.ts";
 import type { Grid } from "../../image.ts";

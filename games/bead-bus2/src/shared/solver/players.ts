@@ -11,8 +11,8 @@
 // 提前判负（`dead`）只读已证完的 D = 5 胜负表（只省步数，结果不变）。
 //
 // 前瞻只用根局面的可见信息（`VisibleLookahead`，P2-6）：π 只取决于可见键，缓存因此跨关、跨确定化世界有效。
-import { Mulberry32 } from "../random.ts";
-import { RuleCore } from "../rules/core.ts";
+import { Mulberry32 } from "../core/random.ts";
+import { RuleCore } from "../core/rules/core.ts";
 import { Arena } from "./arena.ts";
 import { detExp } from "./detmath.ts";
 import { StateTable } from "./table.ts";

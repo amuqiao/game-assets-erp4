@@ -3,13 +3,14 @@
 //   `productionAttributes`  出关时确定、原件无法自证的项（colors_source、seat_cap）；
 //   `l2StepError`           报告里由精测结果推出的每步失误率（B2-0008 §1.2）。
 // 指标与规格项（win_rate、difficulty_model、dock_pressure、spec_hit……）来自精测与挑选，由出关编排写，不在这里。
-import { DOCKS } from "../limits.ts";
-import { Board, EMPTY } from "../rules/board.ts";
-import { RuleCore } from "../rules/core.ts";
-import { MECHANISM_KINDS, type MechanismKind, mechanismOf, pairsOf } from "../rules/mechanisms.ts";
+
+import { type Level, layoutOf } from "../core/level/format.ts";
+import { DOCKS } from "../core/limits.ts";
+import { Board, EMPTY } from "../core/rules/board.ts";
+import { RuleCore } from "../core/rules/core.ts";
+import { MECHANISM_KINDS, type MechanismKind, mechanismOf, pairsOf } from "../core/rules/mechanisms.ts";
 import { sizeOf } from "../sizes.ts";
 import { blindAlong } from "../solver/readings.ts";
-import { type Level, layoutOf } from "./format.ts";
 import { judgeMechanisms } from "./mechanism-rules.ts";
 
 /** 由原件推出的属性（★，B2-0003 §4）。 */

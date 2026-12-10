@@ -2,7 +2,7 @@
 //   k = 0；E = 空格
 //   while 还有珠子：L[k] = { 珠子 b : 底行珠子，或与「经 E 连到底边的空格」相邻 }；E = E ∪ L[k]；k += 1
 // 每颗珠子得层号；每层每色计数；每色最浅、中位、最深层与跨度。这是露出顺序的下界（真实对局只会更晚）。
-import type { Geometry } from "../rules/board.ts";
+import type { Geometry } from "../core/rules/board.ts";
 
 export interface ColorLayers {
   readonly shallowest: number;

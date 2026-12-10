@@ -21,14 +21,15 @@
 //         （D* 求解预算用完）→ 立即交出（已有起点的最好者，没有就 `READINGS_UNKNOWN`）。
 // 一切随机取自候选子流，同输入逐字节同输出。
 
+import { DOCKS } from "../core/limits.ts";
+import type { SplitMix64 } from "../core/random.ts";
+import { Board, type CarSpec, Geometry } from "../core/rules/board.ts";
 import { type DifficultyMeta, policyFor, quickPlan } from "../difficulty/types.ts";
 import type { Grid } from "../features/index.ts";
 import { occlusion } from "../features/occlusion.ts";
 import { staticPeel } from "../features/peel.ts";
 import { buildBase } from "../layouts/build.ts";
-import { DOCKS, NODE_BUDGET } from "../limits.ts";
-import type { SplitMix64 } from "../random.ts";
-import { Board, type CarSpec, Geometry } from "../rules/board.ts";
+import { NODE_BUDGET } from "../limits.ts";
 import type { SizeKey } from "../sizes.ts";
 import { Player } from "../solver/players.ts";
 import { ReadingsMemo } from "../solver/readings.ts";

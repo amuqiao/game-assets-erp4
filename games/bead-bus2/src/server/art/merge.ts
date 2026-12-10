@@ -5,8 +5,9 @@
 //   并入珠子多的（同珠子数时序号大的并入序号小的），重算共享边与周长，直到颜色数 ≤ n 且同图两两色差都不小于
 //   `PICTURE_MIN_DELTA_E`（调色板里有近似色，B2-0005 §3）；颜色数已够但还有近似色对时，只在近似色对里挑。
 // 不因珠子少而合并（点缀色原样保留）。每一步记保真分：与输入网格逐格一致的珠子格占全部珠子格的比例。
+
+import { EMPTY_CELL, PALETTE } from "../../shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../shared/limits.ts";
-import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import { paletteDistance } from "./color.ts";
 import type { Grid } from "./image.ts";
 

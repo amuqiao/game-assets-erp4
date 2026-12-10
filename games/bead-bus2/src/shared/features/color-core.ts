@@ -1,7 +1,7 @@
 // 「一色一列」的结算核心（B2-0006 §4、B2-0007 §2）：把车队按颜色排成每色一列，于是「发某色的下一辆车」就是发那一列
 // 的队首。剥层排序与难度上限估计都用它逐车模拟 A3，不需要先定分列。车位数 D 照常是核心的参数。
-import { Board, type CarSpec, type Geometry } from "../rules/board.ts";
-import { RuleCore } from "../rules/core.ts";
+import { Board, type CarSpec, type Geometry } from "../core/rules/board.ts";
+import { RuleCore } from "../core/rules/core.ts";
 
 export interface ColorCore {
   readonly core: RuleCore;

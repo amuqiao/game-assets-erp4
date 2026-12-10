@@ -3,8 +3,8 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
+import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/core/palette.ts";
 import { artworkFeatures, OCCLUSION_SCALE, structureReadings } from "../../shared/features/index.ts";
-import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
 import { assessPicture, CHOICE_KEYS, type PictureAssessment } from "./picture/index.ts";
