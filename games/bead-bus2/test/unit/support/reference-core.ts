@@ -167,10 +167,10 @@ export class ReferenceRuleCore {
   }
 
   /**
-   * 复活（D2-11、D2:206-210）：等待车中按发车先后取前 `cars` 辆，不受阻挡锁满（同色未锁定豆子按 (H−1−r, −r, c)
+   * 复活（D2-11、D2:206-210）：`order` 指定的等待车（严格升序）不受阻挡锁满（同色未锁定豆子按 (H−1−r, −r, c)
    * 取最小，即最靠下、再靠左）；再对全部等待车正常锁一遍；坐满的离开。
    */
-  revive(s: Uint8Array, cars: number, sink?: LockSink): { state: Uint8Array; locks: number } {
+  revive(s: Uint8Array, order: readonly number[], sink?: LockSink): { state: Uint8Array; locks: number } {
     const waiting = s[this.offCount] as number;
     const { wc, wf } = this;
     for (let i = 0; i < waiting; i++) {
@@ -178,7 +178,7 @@ export class ReferenceRuleCore {
       wf[i] = s[this.offWait + 2 * i + 1] as number;
     }
     this.unpack(s, 0);
-    let locks = this.lockUnblocked(Math.min(cars, waiting), sink);
+    let locks = this.lockUnblocked(order, sink);
     this.spread();
     locks += this.lockNormal(waiting, sink);
     const left = this.compact(waiting);
@@ -412,13 +412,14 @@ export class ReferenceRuleCore {
   }
 
   /** 复活的不受阻挡锁定：前 `n` 辆等待车各自锁满，每锁一颗从最先发出的车重找。 */
-  private lockUnblocked(n: number, sink: LockSink | undefined): number {
+  private lockUnblocked(order: readonly number[], sink: LockSink | undefined): number {
     const g = this.board.geometry;
     const { wc, wf, occ } = this;
     let locks = 0;
     for (;;) {
       let locked = false;
-      for (let i = 0; i < n; i++) {
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k] as number;
         if (wf[i] === 0) continue;
         const list = g.beadsByColor[wc[i] as number] as Int32Array;
         let bi = -1;

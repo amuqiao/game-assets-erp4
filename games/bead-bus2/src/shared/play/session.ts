@@ -689,7 +689,8 @@ export class Session {
   private applyRevive(): void {
     for (const id of this.waiting)
       if (this.car(id).phase !== "docked") throw new Error(`revive: car ${id} is not docked`);
-    this.state = this.core.revive(this.state, this.config.reviveCars, this.sink()).state;
+    const order = this.waiting.slice(0, this.config.reviveCars).map((_, i) => i);
+    this.state = this.core.revive(this.state, order, this.sink()).state;
     this.waiting = this.waiting.filter((x) => this.freeSeats(x) > 0);
     this.revivesUsed += 1;
   }
