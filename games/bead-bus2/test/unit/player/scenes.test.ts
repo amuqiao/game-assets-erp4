@@ -9,7 +9,7 @@ import { CANVAS_SIZE, RENDER_SCALE } from "../../../player/src/layout.ts";
 import { PlayScene } from "../../../player/src/scene/play-scene.ts";
 import { PreviewScene } from "../../../player/src/scene/preview-scene.ts";
 import { queueCars } from "../../../player/src/targets.ts";
-import { DEFAULT_LAYOUT, type GameEvent, type Level, PALETTE } from "../../../src/shared/index.ts";
+import { type GameEvent, type Level, PALETTE } from "../../../src/shared/index.ts";
 import { level as testLevel } from "../support/levels.ts";
 import { levelText, mechanismLevel, showcase } from "./support/levels.ts";
 
@@ -56,7 +56,6 @@ describe("level preview", () => {
     const scene = await boot(PreviewScene, "level-preview", { level, onDrawn: () => (drawn += 1) });
     expect(game?.canvas.width).toBe(CANVAS_SIZE.width);
     expect(game?.canvas.height).toBe(CANVAS_SIZE.height);
-    expect(texts(scene)).toContain("本关可用车位 5");
     // 队首车露出座位数（只露前两排）。
     for (const column of level.columns) expect(texts(scene)).toContain(String(column[0]?.seats));
     expect(drawn).toBe(0);
@@ -89,9 +88,8 @@ describe("level play", () => {
     expect(events).toEqual([
       { name: "level_started", data: { cars: 11, columns: 3, width: 7, height: 10, mechanisms: 0 } },
     ]);
-    expect(texts(scene)).toContain("本关可用车位 5");
     expect(texts(scene).filter((t) => t === "锁")).toHaveLength(0);
-    expect(scene.play.session.open).toEqual([true, true, true, true, true, false]);
+    expect(scene.play.session.freeDocks()).toEqual([0, 1, 2, 3, 4]);
   });
 
   test("a tap on a front car dispatches it at the next tick and reports car_dispatched", async () => {
@@ -104,7 +102,15 @@ describe("level play", () => {
     expect(events.at(-1)).toEqual({ name: "car_dispatched", data: { car_ids: [id], dispatched: 1, cars: 11 } });
   });
 
-  test("with all five docks held by waiting cars a tap says there is no free dock", async () => {
+  test("a tap on a back car says only the front car can go", async () => {
+    const { scene, tapCar } = await play(fullDocksLevel());
+    tapCar("0-1");
+    run(scene, 0, 50);
+    expect(scene.play.session.dispatched).toBe(0);
+    expect(texts(scene)).toContain("只能点队首的车");
+  });
+
+  test("with all five docks held by waiting cars the attempt is stuck and fails", async () => {
     // 一列 6 辆单座车，底行是最后一辆的颜色：前 5 辆的珠子都被挡着，停满 5 个车位后第 6 辆发不出。
     const { scene, tapCar } = await play(fullDocksLevel());
     let time = 0;
@@ -113,22 +119,10 @@ describe("level play", () => {
       tapCar(id);
       time = run(scene, time, 50);
     }
-    for (let i = 0; i < 400 && scene.play.session.car("0-4").phase !== "docked"; i++) time = run(scene, time, 100);
+    for (let i = 0; i < 400 && scene.play.state === "playing"; i++) time = run(scene, time, 100);
     expect(scene.play.session.dispatched).toBe(5);
-    expect(scene.play.tapRefusal("0-5")).toBe("noDock");
-    tapCar("0-5");
-    run(scene, time, 50);
-    expect(scene.play.session.dispatched).toBe(5);
-    expect(texts(scene)).toContain("没有空车位");
-  });
-
-  test("the tool buttons map to the tools and show what is left", async () => {
-    const { scene, tap } = await play();
-    const pick = DEFAULT_LAYOUT.tools[0] as (typeof DEFAULT_LAYOUT.tools)[number];
-    tap(pick.x + pick.w / 2, pick.y + pick.h / 2);
-    run(scene, 0, 50);
-    expect(scene.play.state).toBe("pick");
-    expect(texts(scene)).toContain("剩 1 次");
+    expect(scene.play.state).toBe("failed");
+    expect(texts(scene)).toContain("没有出路了");
   });
 
   test("the restart button starts over and reports it", async () => {

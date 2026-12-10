@@ -1,11 +1,18 @@
-// 一次尝试的动作向量 `bead-bus2-attempt-vector@1`（B2-0002 §6）：小关卡（半数带机制）+ 种子化的随机动作（点车、任选、
-// 重排、开第六车位、复活），由 `Attempt` 逐步记录结果、状态字节、锁定与全部判定，一行一个 JSON、键按字典序，逐字节与
+// 一次尝试的动作向量 `bead-bus2-attempt-vector@1`（B2-0002 §6）：小关卡（半数带机制）+ 种子化的随机动作（点车与三个原语：
+// 重新排列、改车位数、复活），由 `Attempt` 逐步记录结果、状态字节、锁定与全部判定，一行一个 JSON、键按字典序，逐字节与
 // `test/fixtures/golden/attempt/<夹具>.jsonl` 比对。第一行是头：格式、规则版本、规则参数与关卡。引擎移植方（Unity）按
 // 头建关、按行执行动作、逐行对拍。规则有合理改动时用 `pnpm --filter @erp4/game-bead-bus2 golden:attempt` 重新生成，
 // 升 `RULES_VERSION`，并在提交说明里列出差异原因。
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ATTEMPT_DEFAULTS, Attempt, type LockEvent, RULES_VERSION, SplitMix64 } from "../../src/shared/index.ts";
+import {
+  ATTEMPT_DEFAULTS,
+  Attempt,
+  type LockEvent,
+  mechanismOf,
+  RULES_VERSION,
+  SplitMix64,
+} from "../../src/shared/index.ts";
 import { level, randomLevel, sprinkleMechanisms, type TestLevel } from "./support/levels.ts";
 
 const FORMAT = "bead-bus2-attempt-vector@1";
@@ -14,16 +21,14 @@ const MAX_BYTES = 60_000;
 
 type Action =
   | { readonly k: "tap"; readonly id: string }
-  | { readonly k: "enterPick" }
-  | { readonly k: "cancelPick" }
-  | { readonly k: "shuffle" }
-  | { readonly k: "openExtraDock" }
-  | { readonly k: "revive" };
+  | { readonly k: "reorder"; readonly columns: readonly (readonly string[])[] }
+  | { readonly k: "setDocks"; readonly docks: number }
+  | { readonly k: "revive"; readonly order: readonly number[] };
 
 const plain = (seed: number): TestLevel =>
   randomLevel(seed, { w: [3, 6], h: [3, 6], colors: [2, 4], columns: [2, 4], maxSeats: 4, maxCars: 12 });
 
-/** 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住（车位压力、第六车位、复活）。 */
+/** 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住（车位压力、改车位数、复活）。 */
 const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
 
 interface Fixture {
@@ -63,40 +68,41 @@ function line(value: unknown): string {
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-/** 随机挑一个动作：多半点车（任选模式里偏向后排车），其余是道具与复活。 */
+/** 随机挑一个动作：多半点车；其余是交换两辆普通车、改车位数（不少于等待车数）、复活等待车的一个升序子集。 */
 function pickAction(t: Attempt, rng: SplitMix64): Action {
   const roll = rng.below(20);
   const ids = t.columns.flat();
-  if (roll < 13 && ids.length > 0) {
-    const back = ids.filter((id) => t.pickable(id));
-    const pool = t.pickMode && back.length > 0 && rng.below(2) === 0 ? back : ids;
-    return { k: "tap", id: pool[rng.below(pool.length)] as string };
+  if (roll < 14) return { k: "tap", id: ids[rng.below(ids.length)] as string };
+  const plainIds = ids.filter((id) => mechanismOf(t.car(id).spec) === null);
+  if (roll < 17 && plainIds.length >= 2) {
+    const a = plainIds[rng.below(plainIds.length)] as string;
+    const b = plainIds[rng.below(plainIds.length)] as string;
+    const columns = t.columns.map((queue) => queue.map((id) => (id === a ? b : id === b ? a : id)));
+    return { k: "reorder", columns };
   }
-  if (roll === 13 || roll === 14) return t.pickMode ? { k: "cancelPick" } : { k: "enterPick" };
-  if (roll === 15 || roll === 16) return { k: "shuffle" };
-  if (roll === 17) return { k: "openExtraDock" };
-  return { k: "revive" };
+  const waiting = t.waitingCars().length;
+  if (roll < 19 || waiting === 0) {
+    const low = Math.max(1, waiting);
+    return { k: "setDocks", docks: low + rng.below(ATTEMPT_DEFAULTS.slots - low + 1) };
+  }
+  const order = Array.from({ length: waiting }, (_, i) => i).filter(() => rng.below(2) === 0);
+  return { k: "revive", order: order.length > 0 ? order : [0] };
 }
 
 function run(t: Attempt, action: Action, observer: { lock(e: LockEvent): void }): unknown {
   switch (action.k) {
     case "tap": {
       const out = t.tap(action.id, observer);
-      return typeof out === "string" ? out : { group: out.group, via: out.via };
+      return typeof out === "string" ? out : { group: out.group };
     }
-    case "enterPick":
-      return t.enterPick();
-    case "cancelPick":
-      t.cancelPick();
+    case "reorder":
+      t.reorder(action.columns);
       return "done";
-    case "shuffle": {
-      const out = t.shuffle();
-      return out === "noTarget" ? out : { moved: out.moved };
-    }
-    case "openExtraDock":
-      return t.openExtraDock();
+    case "setDocks":
+      t.setDocks(action.docks);
+      return "done";
     case "revive":
-      return t.revive(undefined, observer) ?? "noTarget";
+      return t.revive(action.order, observer);
   }
 }
 
@@ -122,15 +128,11 @@ function record({ name, lv, seed, script = [] }: Fixture): { text: string; seen:
         columns: t.columns,
         waiting: t.waitingCars(),
         dispatched: t.dispatched,
-        pick_mode: t.pickMode,
+        docks: t.dockCount(),
         views: t.columns.map((column) => column.slice(0, 2).map((id) => t.view(id))),
         judge: {
           dispatchable: t.dispatchable(),
           refusals: t.columns.map((_, col) => t.refusal(col)),
-          pick_useful: t.pickUseful(),
-          shuffle_useful: t.shuffleUseful(),
-          extra_dock_useful: t.extraDockUseful(),
-          revive_useful: t.reviveUseful(),
           stuck: t.isStuck(),
           won: t.isWon(),
         },
@@ -155,7 +157,7 @@ describe("attempt vectors (golden)", () => {
     });
   }
 
-  test("the fixtures cover every action that takes effect and every rule refusal", () => {
+  test("the fixtures cover every action and every rule refusal", () => {
     const seen = new Set<string>();
     for (const fixture of FIXTURES) for (const s of record(fixture).seen) seen.add(s);
     for (const kind of [
@@ -164,9 +166,8 @@ describe("attempt vectors (golden)", () => {
       "tap:frozen",
       "tap:partnerNotFront",
       "tap:noDock",
-      "enterPick:done",
-      "shuffle:done",
-      "openExtraDock:done",
+      "reorder:done",
+      "setDocks:done",
       "revive:done",
     ])
       expect(seen, kind).toContain(kind);

@@ -2,20 +2,16 @@
 // 不参与锁定。规则上的判定与动作一律委托 `Attempt`；会话只按阶段与物理车位更严地拒绝，并产生呈现事件。
 //
 // - 车的阶段：column（停稳）→ moving（前移中）→ column；column →（发车）driving →（到达）docked →（满载、门合上）
-//   departed。到达、离开、前移停稳、第六车位开放都是显式的归还调用；`settleAll()` 让全部归还立即生效（归还即时）。
-// - 车位（B2-0002 §1，v2 无等待上限、不锁车位）：0–4 号开局开放；A2 在开放的空车位里选。可发 = 队首、停稳、
-//   有开放的空车位。
-// - 第六车位（道具，不计难度）：本次尝试开放 5 号车位。
-// - 任选、重排（A4）、复活按 D2；复活只锁定、不发车。任选进入时只检查次数、不扣，选中后排车发出时才扣一次（B2-0002）；
-//   取消或没有可选的车就退出，不扣。道具只动普通车（H4，R50）：任选只选普通车，且不选隧道遮挡区间内的车；
-//   重排只在可动的普通车之间交换，车位不动——机制车与遮罩原位不动。
+//   departed。到达、离开、前移停稳都是显式的归还调用；`settleAll()` 让全部归还立即生效（归还即时）。
+// - 车位（B2-0002 §1，v2 无等待上限、不锁车位）：0–4 号开放（5 号是游戏的第六车位道具，试玩器不开）；A2 在开放的
+//   空车位里选。可发 = 队首、停稳、有开放的空车位。
+// - 试玩器不做道具与复活（B2-0012）：任选、重排、第六车位、复活的规则在游戏侧。
 // - 机制（P2-1 至 P2-5）：结算核心认冰冻门槛与双车成组，会话只做阶段与车位占用、给出原因码（判定顺序：不在队首 →
 //   未停稳 → 冰冻 → 双车 → 车位），并在「呈现」里把隐藏信息挡掉（`display`）：神秘车与被隧道遮住的位置 1 不给颜色与座位。
-// - 卡住：画面静止、没有任何列可发且未胜。出路：任选有用、重排有用（D2 判定）、第六车位有用（多开一个车位后能动）；
-//   复活按 D2。反应时间（180 tick）与呈现时间线在试玩器块。
+// - 卡住：画面静止、没有任何列可发且未胜；试玩器卡住即失败。
 //
 // 画面静止时（没有车在动、没有待生效的归还）物理车位与规则车位一致，会话的判定与 `Attempt` 的相同。
-import { ATTEMPT_DEFAULTS, Attempt, type AttemptConfig, type AttemptObserver, type CarView } from "../core/attempt.ts";
+import { Attempt, type AttemptObserver, type CarView } from "../core/attempt.ts";
 import { DOCKS } from "../core/limits.ts";
 import { chooseDock, DOCK_SLOTS } from "../core/rules/algorithms.ts";
 import type { CarSpec } from "../core/rules/board.ts";
@@ -51,35 +47,11 @@ export interface LockRecord {
   readonly unblocked: boolean;
 }
 
-export type Tool = "pick" | "shuffle" | "sixth";
-
-export interface Inventory {
-  readonly pick: number;
-  readonly shuffle: number;
-  /** 还没解锁的道具：不算出路，点了只给锁定反馈。 */
-  readonly locked?: readonly Tool[];
-}
-
-/**
- * 会话可调的规则参数（`AttemptConfig` 的一部分）。车位数不在其中：试玩器的物理车位固定 `DOCK_SLOTS` 个（A2 的车位
- * 坐标按它算），开局开放 `DOCKS` 个。
- */
-export type SessionConfig = Pick<AttemptConfig, "revealK" | "reviveLimit" | "reviveCars">;
-
-/** D2 的默认值，取自 `ATTEMPT_DEFAULTS`（D2-11、D2-12）。 */
-export const SESSION_DEFAULTS: SessionConfig = {
-  revealK: ATTEMPT_DEFAULTS.revealK,
-  reviveLimit: ATTEMPT_DEFAULTS.reviveLimit,
-  reviveCars: ATTEMPT_DEFAULTS.reviveCars,
-};
-
 export type TapResult = "dispatched" | RejectReason;
 export type { RejectReason };
 
 /** 遮罩此刻的数字（盖住位置 1 的车时）；没有盖住为 null。 */
 type TunnelMask = number | null;
-
-export type ItemResult = "done" | "noTarget" | "needRefill" | "locked";
 
 /** 会话需要的关卡部分。 */
 export interface SessionLevel {
@@ -89,34 +61,20 @@ export interface SessionLevel {
 }
 
 export class Session {
-  readonly config: SessionConfig;
   /** 规则（core）：会话的规则状态全在这里。 */
   private attempt: Attempt;
   private cars = new Map<string, CarState>();
   docks: (string | null)[] = Array<string | null>(DOCK_SLOTS).fill(null);
-  open: boolean[];
-  sixthOpened = false;
-  private sixthApplied = false;
   locks: LockRecord[] = [];
   order = 0;
   /**
    * 呈现事件的出口（B2-0018 §1 约定 2）：在状态变更处同步产生。只有 `Game` 的会话接上；克隆（试算）不接，所以试算不产生事件。
    */
   cueSink: CueSink | null = null;
-  inventory: { pick: number; shuffle: number; locked: readonly Tool[] };
 
-  constructor(level: SessionLevel, inventory: Inventory = { pick: 0, shuffle: 0 }, config = SESSION_DEFAULTS) {
-    this.config = config;
-    this.attempt = new Attempt(level, {
-      docks: DOCKS,
-      extraDocks: DOCK_SLOTS - DOCKS,
-      revealK: config.revealK,
-      reviveLimit: config.reviveLimit,
-      reviveCars: config.reviveCars,
-    });
-    this.inventory = { pick: inventory.pick, shuffle: inventory.shuffle, locked: inventory.locked ?? [] };
+  constructor(level: SessionLevel) {
+    this.attempt = new Attempt(level, { docks: DOCKS, slots: DOCK_SLOTS });
     for (const id of this.attempt.carIds()) this.cars.set(id, this.carState(id, "column", null, null));
-    this.open = Array.from({ length: DOCK_SLOTS }, (_, d) => d < DOCKS);
   }
 
   clone(): Session {
@@ -125,9 +83,7 @@ export class Session {
     copy.attempt = this.attempt.clone();
     copy.cars = new Map([...this.cars].map(([id, c]) => [id, copy.carState(id, c.phase, c.dock, c.orderNo)]));
     copy.docks = [...this.docks];
-    copy.open = [...this.open];
     copy.locks = [...this.locks];
-    copy.inventory = { ...this.inventory };
     copy.cueSink = null;
     return copy;
   }
@@ -162,23 +118,6 @@ export class Session {
     return this.attempt.lastDispatched;
   }
 
-  /** 最近一次被接受的发车动作是点队首（`column`）还是任选选中后排车（`pick`）。 */
-  get lastVia(): "column" | "pick" {
-    return this.attempt.lastVia;
-  }
-
-  get revivesUsed(): number {
-    return this.attempt.revivesUsed;
-  }
-
-  get shufflesDone(): number {
-    return this.attempt.shufflesDone;
-  }
-
-  get pickMode(): boolean {
-    return this.attempt.pickMode;
-  }
-
   car(id: string): CarState {
     const c = this.cars.get(id);
     if (c === undefined) throw new Error(`unknown car ${id}`);
@@ -193,9 +132,9 @@ export class Session {
     return this.attempt.freeSeats(id);
   }
 
-  /** 可用且空着的车位。 */
+  /** 开放且空着的车位（0..DOCKS−1）。 */
   freeDocks(): number[] {
-    return this.docks.flatMap((car, d) => (this.open[d] === true && car === null ? [d] : []));
+    return this.docks.flatMap((car, d) => (d < DOCKS && car === null ? [d] : []));
   }
 
   position(id: string): number | null {
@@ -253,35 +192,8 @@ export class Session {
     return this.dispatchableColumns().length > 0;
   }
 
-  /** 任选模式里可选的后排车：规则上可选（`Attempt.pickable`）且停稳。 */
-  isSelectableBack(id: string): boolean {
-    return this.attempt.pickable(id) && this.car(id).phase === "column";
-  }
-
-  /** 后排车 `id` 被任选发出时的拒绝原因，能发为 null。 */
-  pickRefusal(id: string): RejectReason | null {
-    if (!this.isSelectableBack(id)) return "notFront";
-    if (this.freeDocks().length === 0) return "noDock";
-    return this.attempt.pickRefusal(id);
-  }
-
-  /** 任选有用：存在可选的后排车此刻可发（B2-0002 §2）。 */
-  pickUseful(): boolean {
-    return this.columns.some((column) => column.some((id) => this.pickRefusal(id) === null));
-  }
-
-  canAct(): boolean {
-    return this.anyDispatchable() || this.pickUseful();
-  }
-
-  canShuffle(): boolean {
-    for (const c of this.cars.values()) if (c.phase === "moving" || c.phase === "driving") return false;
-    return this.attempt.shuffleUseful();
-  }
-
   /** 画面静止（结算部分）：没有车在动、没有待生效的归还。豆子奔跑由呈现层另加。 */
   playbackStopped(): boolean {
-    if (this.sixthOpened && !this.sixthApplied) return false;
     for (const c of this.cars.values()) {
       if (c.phase === "moving" || c.phase === "driving") return false;
       if (c.phase === "docked" && c.locked === c.seats) return false;
@@ -301,103 +213,16 @@ export class Session {
     return this.playbackStopped() && !this.anyDispatchable() && !this.isWin();
   }
 
-  isLocked(tool: Tool): boolean {
-    return this.inventory.locked.includes(tool);
-  }
-
-  /** 第六车位有用：没开过，且多开一个车位后能动。 */
-  sixthHelps(): boolean {
-    if (this.sixthOpened) return false;
-    const sim = this.clone();
-    sim.sixthOpened = true;
-    sim.completeSixth();
-    return sim.canAct();
-  }
-
-  hasWayOut(): boolean {
-    return (
-      (!this.isLocked("pick") && this.pickUseful()) ||
-      (!this.isLocked("shuffle") && this.canShuffle()) ||
-      (!this.isLocked("sixth") && this.sixthHelps())
-    );
-  }
-
-  /** 复活有用（D2）：还有次数、画面静止，且规则上复活有用（`Attempt.reviveUseful`）。 */
-  canRevive(): boolean {
-    if (this.attempt.revivesUsed >= this.config.reviveLimit || !this.playbackStopped()) return false;
-    for (const id of this.waitingCars())
-      if (this.car(id).phase !== "docked") throw new Error(`revive: car ${id} is not docked`);
-    return this.attempt.reviveUseful();
-  }
-
   // ---- 输入 ----------------------------------------------------------------------------------------------------
 
-  /** 点车：任选模式里点可选后排车即任选发出；否则必须是队首且可发。被拒时局面与计数不变。 */
+  /** 点车：必须是队首且可发。被拒时局面与计数不变。 */
   tapCar(id: string): TapResult {
     const c = this.car(id);
-    if (this.pickMode && this.isSelectableBack(id)) {
-      const refusal = this.pickRefusal(id);
-      if (refusal !== null) return refusal;
-      // 任选在发出时扣一次；进入、取消与没有可选的车都不扣。
-      this.inventory = { ...this.inventory, pick: this.inventory.pick - 1 };
-      this.dispatch(id, [...(this.columns[c.col] as readonly string[])]);
-      return "dispatched";
-    }
     if (this.frontCar(c.col) !== id) return "notFront";
     const refusal = this.refusal(c.col);
     if (refusal !== null) return refusal;
-    this.dispatch(id, [...(this.columns[c.col] as readonly string[])]);
+    this.dispatch(id);
     return "dispatched";
-  }
-
-  /** 进入任选：只检查有用与次数 > 0，不扣；选中后排车发出时才扣一次（B2-0002）。 */
-  enterPickAny(): ItemResult {
-    if (this.isLocked("pick")) return "locked";
-    if (!this.pickUseful()) return "noTarget";
-    if (this.inventory.pick === 0) return "needRefill";
-    if (this.attempt.enterPick() !== "done") throw new Error("enterPickAny: the session and the attempt disagree");
-    return "done";
-  }
-
-  /** 取消任选：回到进入前的局面，不扣。 */
-  cancelPick(): void {
-    this.attempt.cancelPick();
-  }
-
-  /** 任选模式里没有可选（且停稳）的车时退出。 */
-  leavePickIfEmpty(): void {
-    if (this.pickMode && !this.columns.some((column) => column.some((id) => this.isSelectableBack(id))))
-      this.attempt.cancelPick();
-  }
-
-  /** A4 重排（D2-13，`Attempt.shuffle`）：换了位置的车前移到新位置。 */
-  shuffle(): ItemResult {
-    if (this.isLocked("shuffle")) return "locked";
-    if (!this.canShuffle()) return "noTarget";
-    if (this.inventory.shuffle === 0) return "needRefill";
-    const result = this.attempt.shuffle();
-    if (result === "noTarget") throw new Error("shuffle: the session and the attempt disagree");
-    for (const id of result.moved) this.car(id).phase = "moving";
-    this.inventory = { ...this.inventory, shuffle: this.inventory.shuffle - 1 };
-    this.cueSink?.("shuffle.done", { moved: result.moved.length });
-    return "done";
-  }
-
-  /** 认领第六车位；画面播完 `completeSixth()` 才开放。 */
-  claimSixth(): ItemResult {
-    if (this.isLocked("sixth")) return "locked";
-    if (this.sixthOpened) return "noTarget";
-    this.sixthOpened = true;
-    this.cueSink?.("sixth.claimed", {});
-    return "done";
-  }
-
-  revive(): boolean {
-    if (!this.canRevive()) return false;
-    const result = this.attempt.revive(undefined, { lock: (event, routeTo) => this.recordLock(event, routeTo) });
-    if (result === null) throw new Error("revive: the session and the attempt disagree");
-    this.cueSink?.("revive.applied", { carIds: [...result.revived] });
-    return true;
   }
 
   // ---- 归还 ----------------------------------------------------------------------------------------------------
@@ -428,21 +253,11 @@ export class Session {
     this.cueSink?.("dock.released", { dock: c.dock, carId: id });
   }
 
-  /** 第六车位的开放演出播完：5 号车位开放（规则上的车位数此刻才加）。 */
-  completeSixth(): void {
-    if (!this.sixthOpened || this.sixthApplied) return;
-    this.open[DOCK_SLOTS - 1] = true;
-    this.sixthApplied = true;
-    if (this.attempt.openExtraDock() !== "done") throw new Error("completeSixth: the extra dock is already open");
-    this.cueSink?.("sixth.opened", {});
-  }
-
   /** 归还即时：全部待生效的归还现在生效。 */
   settleAll(): void {
     for (let col = 0; col < this.n; col++) this.settleColumn(col);
     for (const c of this.cars.values()) if (c.phase === "driving") this.arrive(c.id);
     for (const c of this.cars.values()) if (c.phase === "docked" && c.locked === c.seats) this.depart(c.id);
-    this.completeSixth();
   }
 
   // ---- 内部 ----------------------------------------------------------------------------------------------------
@@ -478,12 +293,11 @@ export class Session {
   }
 
   /**
-   * 发出 `id`（队首，或任选模式里的后排车）：规则上的发车由 `Attempt.tap` 做；会话在发车组确定后按 A2 选车位、计数，
-   * 结算完让位置变小的车前移并产生 cue。`previous` 是发车前（任选挪动前）`id` 所在列的队列，用来判断谁的位置变小了。
+   * 发出队首车 `id`：规则上的发车由 `Attempt.tap` 做；会话在发车组确定后按 A2 选车位、计数，结算完让位置变小的车前移
+   * 并产生 cue。
    */
-  private dispatch(id: string, previous: readonly string[]): void {
-    const col = this.car(id).col;
-    const before = this.columns.map((queue, k) => (k === col ? previous : [...queue]));
+  private dispatch(id: string): void {
+    const before = this.columns.map((queue) => [...queue]);
     const dispatchedBefore = this.dispatched;
     const ptrBefore = Array.from({ length: this.n }, (_, k) => this.attempt.sentCount(k));
     const masks = this.maskStates();
@@ -505,7 +319,7 @@ export class Session {
             if (index < was.indexOf(other)) this.car(other).phase = "moving";
           });
         }
-        if (this.cueSink !== null) this.dispatchCues(group, this.lastVia, dispatchedBefore, ptrBefore, masks);
+        if (this.cueSink !== null) this.dispatchCues(group, dispatchedBefore, ptrBefore, masks);
       },
     };
     const outcome = this.attempt.tap(id, observer);
@@ -529,7 +343,6 @@ export class Session {
    */
   private dispatchCues(
     group: readonly string[],
-    via: "column" | "pick",
     dispatchedBefore: number,
     ptrBefore: readonly number[],
     masks: readonly TunnelMask[],
@@ -538,7 +351,6 @@ export class Session {
     sink("tap.accepted", {
       carIds: [...group],
       docks: group.map((member) => this.car(member).dock as number),
-      via,
       dispatched: this.dispatched,
     });
     for (const member of group) {

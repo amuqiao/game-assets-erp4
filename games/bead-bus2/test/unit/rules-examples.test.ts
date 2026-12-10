@@ -1,15 +1,15 @@
 // D2 例 1–17（B2-0011 §1）：数据表里的例子同一张表喂给结算核心与会话；单个算法的例子各一个用例；每个例子都有标注。
 import { describe, expect, test } from "vitest";
 import {
+  Attempt,
   Board,
   type CarSpec,
   carId,
   chooseDock,
   exitDock,
   Game,
+  type LockEvent,
   RuleCore,
-  SESSION_DEFAULTS,
-  Session,
   SplitMix64,
 } from "../../src/shared/index.ts";
 import { D2_EXAMPLES, type D2Example, type Expectation } from "../fixtures/d2/examples.ts";
@@ -29,7 +29,6 @@ function runOnCore(example: D2Example): void {
   const locks: string[] = [];
   let dispatched = 0;
   for (const [i, step] of (example.steps ?? []).entries()) {
-    if (!("tap" in step.action)) throw new Error("core examples only tap");
     const id = step.action.tap;
     const [col, index] = id.split("-").map(Number) as [number, number];
     expect(core.pointer(s, 0, col), `${example.id} step ${i}: ${id} is the front car`).toBe(index);
@@ -69,30 +68,11 @@ function runOnCore(example: D2Example): void {
   }
 }
 
-const useTool = (a: Session, tool: "pick" | "shuffle" | "sixth"): string =>
-  tool === "pick" ? a.enterPickAny() : tool === "shuffle" ? a.shuffle() : a.claimSixth();
-
 function runOnSession(example: D2Example): void {
   const lv = example.level as NonNullable<D2Example["level"]>;
-  // 已复活 n 次 = 本次尝试的复活次数少 n 次。
-  const reviveLimit = SESSION_DEFAULTS.reviveLimit - (example.revivesUsed ?? 0);
-  const a = new Session(
-    lv,
-    { pick: 1, shuffle: 1, locked: example.lockedTools ?? [] },
-    { ...SESSION_DEFAULTS, reviveLimit },
-  );
-  a.settleAll();
+  const a = start(lv);
   for (const [i, step] of (example.steps ?? []).entries()) {
-    if ("tap" in step.action)
-      expect(tap(a, step.action.tap), `${example.id} step ${i}`).toBe(step.action.result ?? "dispatched");
-    else if ("tool" in step.action) {
-      const result = useTool(a, step.action.tool);
-      a.settleAll();
-      expect(result, `${example.id} step ${i} tool`).toBe(step.action.result ?? "done");
-    } else {
-      expect(a.revive(), `${example.id} step ${i} revive`).toBe(true);
-      a.settleAll();
-    }
+    expect(tap(a, step.action.tap), `${example.id} step ${i}`).toBe(step.action.result ?? "dispatched");
     const e = step.expect ?? {};
     if (e.locks) expect(locksOf(a), `${example.id} step ${i} locks`).toEqual(e.locks);
     if (e.waiting) expect(a.waitingCars(), `${example.id} step ${i} waiting`).toEqual(e.waiting);
@@ -100,9 +80,6 @@ function runOnSession(example: D2Example): void {
       expect(a.car(id).dock, `${example.id} step ${i} dock of ${id}`).toBe(dock);
     if (e.dispatched !== undefined) expect(a.dispatched).toBe(e.dispatched);
     if (e.state) expect(a.isWin() ? "won" : a.isStuck() ? "stuck" : "playing", `${example.id} step ${i}`).toBe(e.state);
-    if (e.wayOut !== undefined) expect(a.hasWayOut(), `${example.id} step ${i} way out`).toBe(e.wayOut);
-    if (e.sixthHelps !== undefined) expect(a.sixthHelps()).toBe(e.sixthHelps);
-    if (e.canRevive !== undefined) expect(a.canRevive()).toBe(e.canRevive);
   }
 }
 
@@ -149,67 +126,25 @@ describe("D2 examples of single algorithms", () => {
     expect(chooseDock(0, 2, [0, 1, 3, 4])).toBe(1);
   });
 
-  test("example 15: A4 shuffle with SplitMix64 seed 1; the SplitMix64 vectors of D2:315", () => {
-    const a = start(
-      level(
-        ["rrrrbbbyygggg"],
-        [
-          ["r4", "b3"],
-          ["y2", "g4"],
-        ],
-        "1",
-      ),
-    );
+  test("example 15: the SplitMix64 vectors of D2:315 (the shuffle itself is game-side)", () => {
     const rng = new SplitMix64(1n);
     expect([rng.below(4), rng.below(3), rng.below(2)]).toEqual([1, 1, 0]);
-    expect(a.shuffle()).toBe("done");
-    expect(a.columns).toEqual([
-      ["1-0", "0-0"],
-      ["1-1", "0-1"],
-    ]);
-    expect(a.shufflesDone).toBe(1);
     expect(new SplitMix64(0n).next()).toBe(0xe220a8397b1dcdafn);
   });
 
-  test("example 7 (without freeze): when the shuffle leaves every visible kind in place, A4 swaps one pair", () => {
-    // Seed 21 makes Fisher–Yates return the identity on these four distinct cars.
-    const a = start(
-      level(
-        ["rrrrbbbyygggg"],
-        [
-          ["r4", "b3"],
-          ["y2", "g4"],
-        ],
-        "21",
-      ),
-    );
-    expect(a.shuffle()).toBe("done");
-    expect(a.columns).toEqual([
-      ["0-1", "0-0"],
-      ["1-0", "1-1"],
-    ]);
-    expect([a.car("0-1").phase, a.car("0-0").phase, a.car("1-0").phase]).toEqual(["moving", "moving", "column"]);
-  });
-
-  test("example 7 (R50): a frozen car does not take part in the shuffle; the A4 fallback swaps one pair of the others", () => {
-    // Movable cars are r4, y2, g4 (b3 is frozen and stays); seed 1 returns the identity on three cars, so A4 swaps
-    // the first visible car with the first one of a different kind: D2's expected result.
-    const a = start(
-      level(
-        ["rrrrbbbyygggg"],
-        [
-          ["r4", "b3f2"],
-          ["y2", "g4"],
-        ],
-        "1",
-      ),
-    );
-    expect(a.shuffle()).toBe("done");
-    expect(a.columns).toEqual([
-      ["1-0", "0-1"],
-      ["0-0", "1-1"],
-    ]);
-    expect(a.car("0-1").phase).toBe("column");
+  test("example 8: revive locks the chosen waiting cars unblocked, the earliest first, then locks normally", () => {
+    const ex = D2_EXAMPLES.find((e) => e.id === 8) as D2Example;
+    const t = new Attempt(ex.level as NonNullable<D2Example["level"]>);
+    const locks: string[] = [];
+    const observer = { lock: (e: LockEvent) => void locks.push(`${e.carId}@${e.r},${e.c}`) };
+    for (const id of ["0-0", "0-1", "0-2", "1-0", "1-1"]) expect(t.tap(id, observer)).toMatchObject({ group: [id] });
+    expect(t.isStuck()).toBe(true);
+    expect(t.revive([0, 1, 2], observer).revived).toEqual(["0-0", "0-1", "0-2"]);
+    expect(locks).toEqual(["0-0@4,0", "0-1@3,0", "0-2@2,0"]);
+    expect(t.waitingCars()).toEqual(["1-0", "1-1"]);
+    expect(t.tap("1-2", observer)).toMatchObject({ group: ["1-2"] });
+    expect(locks).toEqual(["0-0@4,0", "0-1@3,0", "0-2@2,0", "1-2@5,0", "1-0@1,0", "1-1@0,0"]);
+    expect(t.isWon()).toBe(true);
   });
 
   test("example 9: starting again puts the frozen car's remaining number back to its opening value", () => {
@@ -223,12 +158,11 @@ describe("D2 examples of single algorithms", () => {
     game.send({ k: "restart" });
     game.step();
     expect(game.session.dispatched).toBe(0);
-    expect(game.session.sixthOpened).toBe(false);
     expect(game.session.columns).toEqual([["0-0", "0-1"], ["1-0"]]);
     expect(remaining()).toMatchObject({ freeze: 2 });
   });
 
-  test("example 12: the tunnel covers position 1, counts its own column's dispatches, and its covered cars are not pickable", () => {
+  test("example 12: the tunnel covers position 1 and counts its own column's dispatches", () => {
     // Column 0: A, T (tunnel 2: covers T and C, P2-2), C; column 1: B, D, E.
     const a = start(
       level(
@@ -239,7 +173,6 @@ describe("D2 examples of single algorithms", () => {
         ],
         "1",
       ),
-      { pick: 2, shuffle: 0 },
     );
     const car = (color: string, seats: number) => ({ kind: "car", color, seats, freeze: 0, pair: null });
     // Opening: position 1 shows the mask with the number; position 2 is a silhouette.
@@ -254,13 +187,6 @@ describe("D2 examples of single algorithms", () => {
     // Dispatches of other columns do not count.
     expect(tap(a, "1-0")).toBe("dispatched");
     expect(a.display("0-2")).toEqual({ kind: "tunnel", number: 1 });
-    // Pick-any: C is covered, so it is refused (R50); D is at position 0 now and E at position 1 is pickable.
-    expect(a.enterPickAny()).toBe("done");
-    expect(a.isSelectableBack("0-2")).toBe(false);
-    expect(a.tapCar("0-2")).toBe("notFront");
-    expect(a.isSelectableBack("1-2")).toBe(true);
-    expect(a.tapCar("1-2")).toBe("dispatched");
-    a.settleAll();
     // T goes: the column's count reaches the tunnel's length, the mask is gone and C is revealed at the front.
     expect(tap(a, "0-1")).toBe("dispatched");
     expect(a.display("0-2")).toEqual(car("y", 2));
@@ -270,13 +196,7 @@ describe("D2 examples of single algorithms", () => {
     const lv = level(["rb", "b."], [["r1"], ["b2"]]);
     tap(start(lv), "0-0");
     const again = start(lv);
-    expect([again.dispatched, again.locks.length, again.columns, again.open[5], again.sixthOpened]).toEqual([
-      0,
-      0,
-      [["0-0"], ["1-0"]],
-      false,
-      false,
-    ]);
+    expect([again.dispatched, again.locks.length, again.columns]).toEqual([0, 0, [["0-0"], ["1-0"]]]);
   });
 
   test("car ids are column-index, derived from the position (B2-0003 §1)", () => {

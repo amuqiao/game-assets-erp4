@@ -1,5 +1,5 @@
 // 呈现时间线（B2-0009 §2、D2「结算与呈现」）：把会话的结算变化变成可画的动画，并在动画播完时让「归还画面播到才
-// 生效」的归还生效（前移停稳 `settleColumn`、到达 `arrive`、门合上 `depart`、第六车位开放 `completeSixth`）。
+// 生效」的归还生效（前移停稳 `settleColumn`、到达 `arrive`、门合上 `depart`）。
 // 只产出可画的数据，不参与锁定；整数 tick、整数路程（单位 du = 参考像素的 1/10），路程按参考舞台算、与真实屏幕无关
 // （D2-41）。照搬 ERP3 `presenter.ts` 的做法：车走曼哈顿距离；豆子先沿 A1 路线逐格、出框半格，再走一段二次贝塞尔
 // 曲线奔向所乘车，中段按锁定序号左右错开成人流；前一颗起身的同一 tick 后一颗即可起身（连锁起跑）。
@@ -49,8 +49,6 @@ export class Presenter {
   private readonly W: number;
   private readonly H: number;
   tick = 0;
-  /** 到这一 tick 为止有道具演出在播（反应时间的时钟停走，D2 时钟判定表）。 */
-  itemAnimationUntil = 0;
   readonly runs = new Map<number, BeadRun>();
   /** 每辆车已上车的豆子数。 */
   readonly boarded = new Map<string, number>();
@@ -59,7 +57,6 @@ export class Presenter {
   private readonly departedAt = new Map<string, number>();
   private pending: { at: number; run: () => void }[] = [];
   private readonly columnSettleAt = new Map<number, number>();
-  private sixthScheduled = false;
   /** 格子 → 锁定在这格的豆子的锁定序号（判断路线上谁挡着谁）。 */
   private readonly lockAt = new Map<number, number>();
   private locksSeen = 0;
@@ -93,7 +90,7 @@ export class Presenter {
     return duPoint(centreOf(this.layout.docks[d] as StageLayout["docks"][number]));
   }
 
-  /** 每次结算变化后调用：给进入新阶段的车起动画、给第六车位排开放演出。 */
+  /** 每次结算变化后调用：给进入新阶段的车起动画。 */
   sync(): void {
     const s = this.session;
     for (const id of s.carIds()) {
@@ -120,20 +117,10 @@ export class Presenter {
         this.pending.push({ at: end, run: () => s.arrive(id) });
       }
     }
-    if (s.sixthOpened && !this.sixthScheduled) {
-      this.sixthScheduled = true;
-      this.pending.push({ at: this.tick + this.plan.sixthTicks, run: () => s.completeSixth() });
-      this.itemAnimationUntil = Math.max(this.itemAnimationUntil, this.tick + this.plan.sixthTicks);
-    }
     for (; this.locksSeen < s.locks.length; this.locksSeen++) {
       const lock = s.locks[this.locksSeen] as LockRecord;
       this.lockAt.set(lock.r * this.W + lock.c, lock.seq);
     }
-  }
-
-  /** 把当前的车移动记为道具演出（重排换位）。 */
-  markItemAnimation(): void {
-    for (const move of this.moves.values()) this.itemAnimationUntil = Math.max(this.itemAnimationUntil, move.end);
   }
 
   /** `endgame`（D2）：所有列都没有车了。 */

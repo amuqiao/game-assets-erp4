@@ -48,8 +48,8 @@ export const layout = (lv: TestLevel): Layout => ({
 export const coreOf = (lv: TestLevel, docks = 5): RuleCore => new RuleCore(Board.of(layout(lv)), { docks });
 
 /** 开局会话，全部归还即时。 */
-export function start(lv: TestLevel, inventory = { pick: 1, shuffle: 1 }): Session {
-  const s = new Session(lv, inventory);
+export function start(lv: TestLevel): Session {
+  const s = new Session(lv);
   s.settleAll();
   return s;
 }

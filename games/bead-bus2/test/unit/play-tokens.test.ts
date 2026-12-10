@@ -43,7 +43,7 @@ describe("timing plan reader", () => {
     ["crowdSpread", Number.NaN],
     ["doorTicks", -1],
     ["departTicks", 0],
-    ["sixthTicks", 2.5],
+    ["doorTicks", 2.5],
   ])("%s = %j is rejected", (field, value) => {
     expect(() => readTimingPlan({ ...clone(DEFAULT_PLAN), [field]: value })).toThrow(new RegExp(`plan.${field}`));
   });
@@ -60,12 +60,12 @@ describe("stage layout reader", () => {
   });
 
   test("missing, unknown and illegal values are errors", () => {
-    const { pickShift: _omitted, ...missing } = clone(DEFAULT_LAYOUT);
-    expect(() => readStageLayout(missing)).toThrow(/missing field pickShift/);
+    const { carSize: _omitted, ...missing } = clone(DEFAULT_LAYOUT);
+    expect(() => readStageLayout(missing)).toThrow(/missing field carSize/);
     expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), extra: 1 })).toThrow(/unknown field extra/);
-    expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), pickShift: -1 })).toThrow(/pickShift/);
+    expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), carSize: { w: -1, h: 1 } })).toThrow(/carSize.w/);
     expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), docks: DEFAULT_LAYOUT.docks.slice(1) })).toThrow(/docks/);
-    expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), tools: [] })).toThrow(/tools/);
+    expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), tools: [] })).toThrow(/unknown field tools/);
     expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), rows: { top: 1, pitch: 1, shown: 0 } })).toThrow(/shown/);
     expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), art: { x: 0, y: 0, w: -1, h: 1 } })).toThrow(/art.w/);
     expect(() => readStageLayout({ ...clone(DEFAULT_LAYOUT), art: { x: 0, y: 0, w: 1, h: 1, z: 1 } })).toThrow(
@@ -79,8 +79,8 @@ describe("theme reader", () => {
     expect(readTheme(clone(LEARN_THEME))).toEqual(LEARN_THEME);
     expect(Object.keys(LEARN_THEME.slots).sort()).toEqual([...SLOT_IDS].sort());
     expect(Object.keys(LEARN_THEME.sfx).sort()).toEqual([...SFX_IDS].sort());
-    expect(SLOT_IDS).toHaveLength(20);
-    expect(SFX_IDS).toHaveLength(13);
+    expect(SLOT_IDS).toHaveLength(17);
+    expect(SFX_IDS).toHaveLength(11);
   });
 
   test("a missing slot, an unknown slot, a bad ease, a bad colour and a bad voice count are errors", () => {

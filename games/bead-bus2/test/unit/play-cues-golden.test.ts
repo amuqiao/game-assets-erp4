@@ -20,7 +20,7 @@ interface Fixture {
 
 const ART = ["aabb", "bbaa"];
 const taps = (...cols: number[]): Action[] => cols.map((col) => ({ k: "tap", col }));
-/** 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住（车位压力、反应时间、复活）。 */
+/** 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住（车位压力、卡住即失败）。 */
 const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
 
 const FIXTURES: readonly Fixture[] = [
@@ -66,60 +66,17 @@ const FIXTURES: readonly Fixture[] = [
     covers: ["tunnel.ticked", "tunnel.revealed", "tunnel.opened", "level.won"],
   },
   {
-    name: "pick",
-    lv: level(ART, [
-      ["a2", "b2"],
-      ["a2", "b2"],
-    ]),
-    actions: [{ k: "pick", exit: "choose" }, { k: "pick", exit: "front" }, ...taps(1, 1)],
-    covers: ["pick.entered", "pick.exited", "tap.accepted", "level.won"],
-  },
-  {
-    // 队首冻着卡住：反应时间里进入任选再取消（回到反应时间），再任选选中。
-    name: "pick-reaction",
-    lv: level(["abc"], [["a1f9", "b1", "c1"]]),
-    actions: [
-      { k: "wait", steps: 5 },
-      { k: "pick", exit: "cancel" },
-      { k: "pick", exit: "choose" },
-      { k: "wait", steps: 30 },
-    ],
-    covers: ["reaction.started", "pick.entered", "pick.exited", "tap.accepted"],
-  },
-  {
-    name: "shuffle-sixth",
-    lv: level(ART, [
-      ["a2", "b2"],
-      ["b2", "a2"],
-    ]),
-    actions: [{ k: "shuffle" }, { k: "sixth" }, ...taps(0, 1, 0, 1)],
-    covers: ["shuffle.done", "column.settled", "sixth.claimed", "sixth.opened", "dock.free", "level.won"],
-  },
-  {
-    name: "revive-applied",
-    lv: FULL,
-    actions: [...taps(0, 0, 0, 0, 0), { k: "revive" }, ...taps(0, 0)],
-    covers: ["reaction.started", "reaction.ended", "revive.offered", "revive.applied", "dock.free"],
-  },
-  {
-    name: "revive-declined",
-    lv: FULL,
-    actions: [...taps(0, 0, 0, 0, 0), { k: "giveUp" }],
-    covers: ["reaction.started", "reaction.ended", "revive.offered", "revive.declined", "level.failed"],
-  },
-  {
-    // 车位停满：拒绝（没有空车位；剪影车不受理、不发 cue）、道具用不上与已用过。
+    // 车位停满：拒绝（没有空车位；剪影车不受理、不发 cue），卡住即失败。
     name: "refusals",
     lv: FULL,
+    // 列停稳、车还没全到车位时再点第 6 辆：没有空车位（画面静止后就判失败了）。
     actions: [
       { k: "try", id: "0-6" },
       ...taps(0, 0, 0, 0, 0),
-      { k: "try", id: "0-5" },
-      { k: "raw", input: { k: "tool", tool: "pick" } },
-      { k: "raw", input: { k: "tool", tool: "sixth" } },
-      { k: "raw", input: { k: "tool", tool: "sixth" } },
+      { k: "wait", steps: 15 },
+      { k: "raw", input: { k: "tapCar", id: "0-5" } },
     ],
-    covers: ["tap.rejected", "tool.refused", "sixth.claimed"],
+    covers: ["tap.rejected", "level.failed"],
   },
   {
     name: "restart",

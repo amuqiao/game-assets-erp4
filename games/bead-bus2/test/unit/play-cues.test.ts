@@ -45,16 +45,14 @@ function run(name: string, lv: Run["lv"], actions: readonly Action[]): Run {
 const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
 const tapN = (n: number, col = 0): Action[] => Array.from({ length: n }, () => ({ k: "tap", col }));
 
-/** 一组各有侧重的运行：见证加道具、卡住与复活、带机制的随机关。 */
+/** 一组各有侧重的运行：见证、卡住即失败、带机制的随机关。 */
 function runs(): Run[] {
   const out: Run[] = [];
   solvableLevels(3).forEach((lv, i) => {
     const taps = lv.witness.map((col): Action => ({ k: "tap", col }));
-    out.push(
-      run(`witness ${i}`, lv, [...taps.slice(0, 2), { k: "pick", exit: "choose" }, { k: "sixth" }, ...taps.slice(2)]),
-    );
+    out.push(run(`witness ${i}`, lv, taps));
   });
-  out.push(run("stuck revive", FULL, [...tapN(5), { k: "revive" }, ...tapN(2)]));
+  out.push(run("stuck", FULL, tapN(7)));
   const art = ["aabb", "bbaa"];
   out.push(
     run(
@@ -74,13 +72,7 @@ function runs(): Run[] {
       ]),
       [{ k: "try", id: "0-0" }, { k: "tap", col: 1 }, ...tapN(2), { k: "tap", col: 1 }],
     ),
-    run("refusals", FULL, [
-      ...tapN(5),
-      { k: "try", id: "0-5" },
-      { k: "raw", input: { k: "tool", tool: "pick" } },
-      { k: "raw", input: { k: "tool", tool: "sixth" } },
-      { k: "raw", input: { k: "tool", tool: "sixth" } },
-    ]),
+    run("refusals", FULL, [{ k: "try", id: "0-6" }, ...tapN(5), { k: "raw", input: { k: "tapCar", id: "0-5" } }]),
   );
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const lv = sprinkleMechanisms(
@@ -125,11 +117,11 @@ describe("cue determinism (T2)", () => {
       }
   });
 
-  test("the runs exercise the mechanisms, the tools and the end states", () => {
+  test("the runs exercise the mechanisms and the end states", () => {
     const seen = new Set(ALL.flatMap((r) => r.cues.map((c) => c.kind)));
     const missing = CUE_KINDS.filter((kind) => !seen.has(kind));
-    // 重新开始、复活放弃与失败由金样本覆盖。
-    expect(missing).toEqual(["level.restarted", "revive.declined", "level.failed"]);
+    // 重新开始由金样本覆盖。
+    expect(missing).toEqual(["level.restarted"]);
   });
 });
 
@@ -141,14 +133,12 @@ const PRESENTATION: readonly CueKind[] = [
   "bead.boarded",
   "car.full",
   "dock.released",
-  "sixth.opened",
 ];
 
 describe("cues agree with the rules (T3)", () => {
   /** 逐步检查一次运行。 */
   function check(r: Run): Game {
     let free = -1;
-    let open = -1;
     const arrived = new Map<string, number>();
     const full = new Map<string, number>();
     const released = new Map<string, number>();
@@ -189,14 +179,13 @@ describe("cues agree with the rules (T3)", () => {
         expect(ka < kb || (ka === kb && key(a) <= key(b)), `${r.name}: ${cueLine(a)} before ${cueLine(b)}`).toBe(true);
       }
       // dock.free 与车位一致：有变化才发，发出的值就是此刻的值。
-      const now = { free: g.session.freeDocks().length, open: g.session.open.filter(Boolean).length };
+      const now = { free: g.session.freeDocks().length };
       const dock = cues.filter((c) => c.kind === "dock.free");
-      if (now.free !== free || now.open !== open) {
+      if (now.free !== free) {
         if (free >= 0) expect(dock, r.name).toHaveLength(1);
         if (dock[0] !== undefined) expect(dock[0]).toMatchObject(now);
       } else expect(dock, r.name).toHaveLength(0);
       free = now.free;
-      open = now.open;
       // cue 里出现的车此刻都看得见玩家（不出现剪影和被遮的车）。
       for (const c of cues)
         for (const id of ids(c)) expect(visibleToPlayer(g.session, id), `${r.name}: ${cueLine(c)}`).toBe(true);

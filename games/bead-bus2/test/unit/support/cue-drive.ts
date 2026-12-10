@@ -23,7 +23,6 @@ export const GOLDEN_PLAN: TimingPlan = {
   crowdSpread: 0.1,
   doorTicks: 20,
   departTicks: 25,
-  sixthTicks: 24,
 };
 
 export type Action =
@@ -31,12 +30,6 @@ export type Action =
   | { k: "tap"; col: number }
   /** 画面静止后无条件点这辆车（用来产生拒绝）。 */
   | { k: "try"; id: string }
-  | { k: "shuffle" }
-  | { k: "sixth" }
-  /** 画面静止后进入任选，再按 `then` 退出：选中第一个可选的后排车、点队首、或取消。 */
-  | { k: "pick"; exit: "choose" | "front" | "cancel" }
-  | { k: "revive" }
-  | { k: "giveUp" }
   | { k: "restart" }
   /** 不管状态，直接发这个输入（用来产生拒绝）。 */
   | { k: "raw"; input: GameInput }
@@ -58,7 +51,7 @@ export interface DriveResult {
 
 const LIMIT = 200_000;
 
-const live = (game: Game): boolean => game.state === "playing" || game.state === "reaction";
+const live = (game: Game): boolean => game.state === "playing";
 
 /** 推进到 `ready()` 成立（返回 true）；`skip()` 成立（返回 false）。 */
 function advance(game: Game, ready: () => boolean, skip: () => boolean): boolean {
@@ -75,9 +68,6 @@ function send(game: Game, record: InputRecord[], input: GameInput): void {
   game.send(input);
   game.step();
 }
-
-const firstSelectable = (game: Game): string | undefined =>
-  game.session.carIds().find((id) => game.session.isSelectableBack(id) && game.tapRefusal(id) === null);
 
 /** 按脚本驱动，返回输入记录。 */
 export function drive(game: Game, actions: readonly Action[]): DriveResult {
@@ -107,52 +97,6 @@ export function drive(game: Game, actions: readonly Action[]): DriveResult {
         if (ok) executed.push(`try ${action.id}`);
         break;
       }
-      case "shuffle": {
-        const ok = advance(
-          game,
-          () => live(game) && game.session.inventory.shuffle > 0 && game.session.canShuffle(),
-          () => quiet() || !live(game),
-        );
-        if (ok) send(game, record, { k: "tool", tool: "shuffle" });
-        if (ok) executed.push("shuffle");
-        break;
-      }
-      case "sixth": {
-        const ready = () =>
-          !game.session.sixthOpened &&
-          (game.state === "playing" || (game.state === "reaction" && game.session.sixthHelps()));
-        const ok = advance(game, ready, () => quiet() || !live(game));
-        if (ok) send(game, record, { k: "tool", tool: "sixth" });
-        if (ok) executed.push("sixth");
-        break;
-      }
-      case "pick": {
-        const ready = () => live(game) && quiet() && game.session.inventory.pick > 0 && game.session.pickUseful();
-        const ok = advance(game, ready, () => !live(game) || (quiet() && !ready()));
-        if (!ok) break;
-        send(game, record, { k: "tool", tool: "pick" });
-        if (game.state !== "pick") throw new Error("drive: the pick mode was not entered");
-        if (action.exit === "cancel") send(game, record, { k: "cancelPick" });
-        else if (action.exit === "front") {
-          const col = game.session.columns.findIndex(
-            (column) => column[0] !== undefined && game.tapRefusal(column[0]) === null,
-          );
-          send(game, record, { k: "tapCar", id: game.session.frontCar(col) as string });
-        } else send(game, record, { k: "tapCar", id: firstSelectable(game) as string });
-        executed.push(`pick ${action.exit}`);
-        break;
-      }
-      case "revive":
-      case "giveUp": {
-        const ok = advance(
-          game,
-          () => game.state === "revive",
-          () => game.state === "won" || game.state === "failed" || (game.state === "playing" && quiet()),
-        );
-        if (ok) send(game, record, { k: action.k });
-        if (ok) executed.push(action.k);
-        break;
-      }
       case "restart":
         send(game, record, { k: "restart" });
         executed.push("restart");
@@ -169,10 +113,10 @@ export function drive(game: Game, actions: readonly Action[]): DriveResult {
   return { record, executed, steps: game.stepCount };
 }
 
-/** 脚本之后推进到结局：胜、败、复活弹窗，或画面静止且仍可发。 */
+/** 脚本之后推进到结局：胜、败，或画面静止且仍可发。 */
 export function finish(game: Game): void {
   for (let i = 0; i < LIMIT; i++) {
-    if (game.state === "won" || game.state === "failed" || game.state === "revive") return;
+    if (game.state === "won" || game.state === "failed") return;
     if (game.state === "playing" && game.presenter.playbackStopped()) return;
     game.step();
   }
@@ -230,7 +174,7 @@ export function walk(
   return game;
 }
 
-/** 随机脚本（种子固定）：随机的点按与道具，用来在随机关上产生各种局面。 */
+/** 随机脚本（种子固定）：随机的点按、拒绝与空转，用来在随机关上产生各种局面。 */
 export function randomScript(seed: number, lengths: readonly number[], length: number): Action[] {
   const rng = new SplitMix64(BigInt(seed));
   return Array.from({ length }, (): Action => {
@@ -240,10 +184,6 @@ export function randomScript(seed: number, lengths: readonly number[], length: n
       const col = rng.below(lengths.length);
       return { k: "try", id: `${col}-${rng.below(lengths[col] as number)}` };
     }
-    if (roll === 9) return { k: "shuffle" };
-    if (roll === 10) return { k: "sixth" };
-    if (roll === 11) return { k: "pick", exit: (["choose", "front", "cancel"] as const)[rng.below(3)] as "choose" };
-    if (roll === 12) return { k: "revive" };
     return { k: "wait", steps: 1 + rng.below(40) };
   });
 }

@@ -21,36 +21,22 @@ export interface CueFields {
   "bead.boarded": { carId: string; count: number; left: number };
   "car.full": { carId: string; dock: number };
   "dock.released": { dock: number; carId: string };
-  "sixth.opened": Record<never, never>;
-  "tap.accepted": { carIds: string[]; docks: number[]; via: "column" | "pick"; dispatched: number };
+  "tap.accepted": { carIds: string[]; docks: number[]; dispatched: number };
   "tap.rejected": { carId?: string; reason: RejectReason | "hidden"; left?: number; partnerId?: string };
   "mystery.revealed": { carId: string; color: string; seats: number };
   "freeze.ticked": { carId: string; left: number; by: number };
   "freeze.thawed": { carId: string; atFront: boolean };
   "tunnel.ticked": { col: number; left: number };
   "tunnel.opened": { col: number };
-  "pick.entered": { left: number };
-  "pick.exited": { reason: "chosen" | "front" | "empty" | "cancel" };
-  "shuffle.done": { moved: number };
-  "tool.refused": { tool: "pick" | "shuffle" | "sixth"; reason: "noTarget" | "used" };
-  "sixth.claimed": Record<never, never>;
-  "revive.applied": { carIds: string[] };
-  "revive.declined": Record<never, never>;
-  "dock.free": { free: number; open: number };
+  "dock.free": { free: number };
   "pair.armed": { carIds: string[] };
   "pair.disarmed": { carIds: string[] };
   "tunnel.revealed": { col: number; carId: string };
-  "reaction.started": Record<never, never>;
-  "level.won": { dispatched: number; ticks: number; revives: number };
-  "reaction.ended": { to: "playing" | "revive" | "failed" };
-  "revive.offered": { progress: number; cause: ReviveCause };
-  "level.failed": { dispatched: number; ticks: number; revives: number; progress: number };
+  "level.won": { dispatched: number; ticks: number };
+  "level.failed": { dispatched: number; ticks: number; progress: number };
 }
 
 export type CueKind = keyof CueFields;
-
-/** 复活弹窗的原因：由卡住时各列可见队首的拒绝原因汇总得出，优先级 noDock > frozen > partnerNotFront，否则 stuck。 */
-export type ReviveCause = "noDock" | "frozen" | "partnerNotFront" | "stuck";
 
 /** 全部 cue 的 kind，按 §3 表的行序（同一段内的 kind 序）。 */
 export const CUE_KINDS = [
@@ -62,7 +48,6 @@ export const CUE_KINDS = [
   "bead.boarded",
   "car.full",
   "dock.released",
-  "sixth.opened",
   "tap.accepted",
   "tap.rejected",
   "mystery.revealed",
@@ -70,21 +55,11 @@ export const CUE_KINDS = [
   "freeze.thawed",
   "tunnel.ticked",
   "tunnel.opened",
-  "pick.entered",
-  "pick.exited",
-  "shuffle.done",
-  "tool.refused",
-  "sixth.claimed",
-  "revive.applied",
-  "revive.declined",
   "dock.free",
   "pair.armed",
   "pair.disarmed",
   "tunnel.revealed",
-  "reaction.started",
   "level.won",
-  "reaction.ended",
-  "revive.offered",
   "level.failed",
 ] as const satisfies readonly CueKind[];
 

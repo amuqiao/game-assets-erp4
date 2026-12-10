@@ -32,7 +32,6 @@ function randomPlan(seed: number): TimingPlan {
     crowdSpread: rng.below(31) / 100,
     doorTicks: between(0, 90),
     departTicks: between(1, 90),
-    sixthTicks: between(0, 60),
   };
 }
 
@@ -56,39 +55,31 @@ function outcome(lv: SessionLevel, actions: readonly Action[], plan: TimingPlan,
 }
 
 describe("the same accepted action sequence ends the same under any timing plan", () => {
-  // 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住，复活、第六车位、重排都有用。
+  // 一列 7 辆单座车：前 5 辆停满 5 个车位后卡住，卡住即失败。
   const FULL = level(["a", "b", "c", "d", "e", "g", "f"], [["a1", "b1", "c1", "d1", "e1", "f1", "g1"]]);
   const FULL_SCRIPT: Action[] = [
-    ...[0, 0, 0, 0, 0].map((col): Action => ({ k: "tap", col })),
-    { k: "revive" },
-    { k: "tap", col: 0 },
-    { k: "shuffle" },
-    { k: "sixth" },
-    { k: "tap", col: 0 },
-    { k: "tap", col: 0 },
+    { k: "try", id: "0-6" },
+    ...[0, 0, 0, 0, 0, 0, 0].map((col): Action => ({ k: "tap", col })),
   ];
 
-  test("a stuck level with revive, shuffle and the sixth dock", () => {
+  test("a stuck level fails the same way", () => {
     const reference = outcome(FULL, FULL_SCRIPT, DEFAULT_PLAN, DEFAULT_LAYOUT);
-    expect(reference.executed).toContain("revive");
+    expect(reference.state).toBe("failed");
     for (const { plan, layout } of PLANS) expect(outcome(FULL, FULL_SCRIPT, plan, layout)).toEqual(reference);
   });
 
   test.each(solvableLevels(4).map((lv, i) => [i, lv] as const))(
-    "the witness with scripted tools (level %i)",
+    "the witness with scripted refusals and waits (level %i)",
     (_, lv) => {
       const taps = lv.witness.map((col): Action => ({ k: "tap", col }));
-      // 道具穿插在见证的前几步里：重排、任选选中、任选取消、第六车位，末尾再点见证剩下的列。
+      // 拒绝与空转穿插在见证的前几步里：点后排车、等一会儿，末尾再点见证剩下的列。
+      const back = lv.columns.findIndex((cars) => cars.length > 1);
       const script: Action[] = [
         ...taps.slice(0, 1),
-        { k: "shuffle" },
+        { k: "try", id: `${back}-1` },
         ...taps.slice(1, 2),
-        { k: "pick", exit: "choose" },
-        ...taps.slice(2, 3),
-        { k: "pick", exit: "cancel" },
-        { k: "sixth" },
-        ...taps.slice(3),
-        { k: "revive" },
+        { k: "wait", steps: 7 },
+        ...taps.slice(2),
       ];
       const reference = outcome(lv, script, DEFAULT_PLAN, DEFAULT_LAYOUT);
       expect(reference.executed.length).toBeGreaterThan(2);
