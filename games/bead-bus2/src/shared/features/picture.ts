@@ -17,8 +17,11 @@ import type { Grid } from "./grid.ts";
 import { pictureLocks } from "./lock.ts";
 import { selfPeel } from "./occlusion.ts";
 
-/** 画面层模拟的局数。 */
-export const PICTURE_GAMES = 64;
+/**
+ * 画面层模拟的局数：画作属性、评估器与工具共用这一把尺子（R68）。256 局时同一张画的分段可选色抖动约 0.1 色（64 局时
+ * 可差到 0.3 色），每张约 50 毫秒。
+ */
+export const PICTURE_GAMES = 256;
 /** 「没得选」：可到达颜色数不超过它的步。 */
 export const NARROW_CHOICES = 2;
 /** 可选色按进度分几段（开局 → 残局）。 */
@@ -47,7 +50,7 @@ export interface PictureReadings {
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /**
- * `games` 是画面层模拟的局数，默认 `PICTURE_GAMES`；加工回环粗筛（R65）用少几局的读数先排，入围的再按默认局数量。
+ * `games` 是画面层模拟的局数，默认 `PICTURE_GAMES`（全游戏一把尺子，只有测试传别的局数）。
  * 局数相同则结果相同（第 g 局的随机流只由 g 定，少几局就是多局的前几局）。
  */
 export function pictureReadings(grid: Grid, seatCap: number, games = PICTURE_GAMES): PictureReadings {

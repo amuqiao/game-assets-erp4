@@ -4,8 +4,10 @@
 // D2-01 的其余几条由结构推出，不另查：车的颜色是调色板键且每个键都在画作里出现 ⇒ 车的颜色在画作中出现；底边开放且
 // 至少有一颗珠子 ⇒ 至少一颗珠子能走出画作。
 //
-// 机制字段（冰冻、双车、神秘、隧道）的读取与静态合法性在这里做全（B2-0003 §2 第 2–3 步）；机制的结算规则属 P2，
-// 所以带机制字段的关卡在重放这一步报 `MECHANISM_NOT_IMPLEMENTED`「机制尚未实现」，不当普通车重放。
+// 机制字段（冰冻、双车、神秘、隧道）的读取与静态合法性在这里做全（B2-0003 §2 第 2–3 步），重放按 P2 结算规则走，
+// 拒绝原因见 `refusalOf`。
+// 发布关卡 `bead-bus2-published-level@2`（导出给游戏的每关文件，B2-0013）也在这里读：同一套结构与合法性检查，
+// 没有见证所以不重放；游戏客户端同步本文件后用 `readPublishedLevel` 严格读取。
 //
 // 取舍（v1 实现修订沿用）：读取器在 `src/shared`（试玩器也用），按依赖规则 `shared-pure` 不能引用 zod，结构校验
 // 在这里按规则手写；Job 边界上的 zod 合同只管形状，合法性与见证仍以本读取器为准。全游戏调色板由调用方传入。
@@ -16,6 +18,7 @@ import { RuleCore } from "../rules/core.ts";
 import { MECHANISM_KINDS, mechanismOf, pairCycle, pairsOf, tunnelRange } from "../rules/mechanisms.ts";
 
 export const LEVEL_FORMAT = "bead-bus2-level@2";
+export const PUBLISHED_LEVEL_FORMAT = "bead-bus2-published-level@2";
 
 const UINT64_MAX = (1n << 64n) - 1n;
 
@@ -36,6 +39,18 @@ export interface Level {
   /** 发车组的列号序列（双车写任一辆所在的列），长度 = 车数 − 双车对数。 */
   readonly witness: readonly number[];
 }
+
+/** 发布关卡：玩家能拿到的全部关卡数据（没有见证）；`id` 是册内序号，从 1 起。 */
+export interface PublishedLevel {
+  readonly id: number;
+  readonly artwork: LevelArtwork;
+  readonly columns: readonly (readonly CarSpec[])[];
+  readonly levelSeed: string;
+}
+
+export type PublishedLevelRead =
+  | { readonly ok: true; readonly level: PublishedLevel }
+  | { readonly ok: false; readonly problems: readonly LevelProblem[] };
 
 /** 一条读取问题：`path` 指到字段（如 `artwork.rows[3]`），`code` 英文，`message` 中文（给人看）。 */
 export interface LevelProblem {
@@ -82,20 +97,46 @@ export function readLevel(value: unknown, palette: readonly string[]): LevelRead
   return problems.length > 0 ? { ok: false, problems } : { ok: true, level };
 }
 
-/** 原件的规范 JSON：固定字段顺序、调色板键按字母序，同一关卡同一字节。 */
-export function levelJson(level: Level): string {
-  const palette = Object.fromEntries(
-    Object.keys(level.artwork.palette)
-      .sort()
-      .map((k) => [k, level.artwork.palette[k]]),
-  );
-  return JSON.stringify({
-    format: LEVEL_FORMAT,
-    artwork: { width: level.artwork.width, height: level.artwork.height, palette, rows: level.artwork.rows },
+/**
+ * 读发布关卡（已解析的值）：结构与合法性同原件，没有见证、不重放（可解由导出时的原件保证）。
+ */
+export function readPublishedLevel(value: unknown, palette: readonly string[]): PublishedLevelRead {
+  const problems: LevelProblem[] = [];
+  const read = readStructure(value, new Set(palette), problems, "published");
+  if (read === null || problems.length > 0) return { ok: false, problems };
+  legality(read, problems, false);
+  if (problems.length > 0) return { ok: false, problems };
+  const { artwork, columns, levelSeed } = read;
+  return { ok: true, level: { id: read.id, artwork, columns, levelSeed } };
+}
+
+/** 发布关卡的规范内容（不含 `format`）：键序固定、调色板键按字母序；指纹与查重都按它算。 */
+export function publishedLevelBody(level: Omit<Level, "witness">): {
+  artwork: LevelArtwork;
+  columns: Record<string, unknown>[][];
+  level_seed: string;
+} {
+  return {
+    artwork: canonicalArtwork(level.artwork),
     columns: level.columns.map((column) => column.map(carJson)),
     level_seed: level.levelSeed,
-    witness: level.witness,
-  });
+  };
+}
+
+const canonicalArtwork = (artwork: LevelArtwork): LevelArtwork => ({
+  width: artwork.width,
+  height: artwork.height,
+  palette: Object.fromEntries(
+    Object.keys(artwork.palette)
+      .sort()
+      .map((k) => [k, artwork.palette[k] as string]),
+  ),
+  rows: artwork.rows,
+});
+
+/** 原件的规范 JSON：固定字段顺序、调色板键按字母序，同一关卡同一字节。 */
+export function levelJson(level: Level): string {
+  return JSON.stringify({ format: LEVEL_FORMAT, ...publishedLevelBody(level), witness: level.witness });
 }
 
 /** 车的规范 JSON：`color`、`seats`，再接至多一个机制字段。 */
@@ -135,14 +176,42 @@ function intIn(value: unknown, path: string, min: number, max: number, problems:
   return value;
 }
 
-function readStructure(value: unknown, globalPalette: ReadonlySet<string>, problems: LevelProblem[]): Level | null {
+function readStructure(
+  value: unknown,
+  globalPalette: ReadonlySet<string>,
+  problems: LevelProblem[],
+  shape: "published",
+): (Level & { readonly id: number }) | null;
+function readStructure(
+  value: unknown,
+  globalPalette: ReadonlySet<string>,
+  problems: LevelProblem[],
+  shape?: "level",
+): Level | null;
+/** 原件与发布关卡共用：原件有 `witness`，发布关卡有 `id`、没有见证（读出时见证为空）。 */
+function readStructure(
+  value: unknown,
+  globalPalette: ReadonlySet<string>,
+  problems: LevelProblem[],
+  shape: "level" | "published" = "level",
+): (Level & { readonly id?: number }) | null {
   if (!isRecord(value)) {
     problems.push({ path: "", code: "TYPE_INVALID", message: `关卡应为对象，实际是 ${describe(value)}` });
     return null;
   }
-  keysOf(value, "", ["format", "artwork", "columns", "level_seed", "witness"], problems);
-  if ("format" in value && value.format !== LEVEL_FORMAT)
-    problems.push({ path: "format", code: "FORMAT_UNKNOWN", message: `format 应为 ${LEVEL_FORMAT}` });
+  const published = shape === "published";
+  const format = published ? PUBLISHED_LEVEL_FORMAT : LEVEL_FORMAT;
+  keysOf(
+    value,
+    "",
+    published
+      ? ["format", "id", "artwork", "columns", "level_seed"]
+      : ["format", "artwork", "columns", "level_seed", "witness"],
+    problems,
+  );
+  if ("format" in value && value.format !== format)
+    problems.push({ path: "format", code: "FORMAT_UNKNOWN", message: `format 应为 ${format}` });
+  const id = published && "id" in value ? intIn(value.id, "id", 1, Number.MAX_SAFE_INTEGER, problems) : null;
   const artwork = "artwork" in value ? readArtwork(value.artwork, globalPalette, problems) : null;
   // 车的颜色按原件里的调色板键核对，即使画作别处有问题也照查（一次报全）。
   const rawArtwork = value.artwork;
@@ -166,8 +235,9 @@ function readStructure(value: unknown, globalPalette: ReadonlySet<string>, probl
       if (read.every((v) => v !== null)) witness = read as number[];
     }
   }
-  if (artwork === null || columns === null || levelSeed === null || witness === null) return null;
-  return { artwork, columns, levelSeed, witness };
+  if (artwork === null || columns === null || levelSeed === null) return null;
+  if (published) return id === null ? null : { id, artwork, columns, levelSeed, witness: [] };
+  return witness === null ? null : { artwork, columns, levelSeed, witness };
 }
 
 function readArtwork(
@@ -364,7 +434,8 @@ function pairLabels(columns: readonly (readonly CarSpec[])[], problems: LevelPro
 
 // ---- 合法性（D2-01 + 机制 H1，B2-0003 §2 第 3 步） --------------------------------------------------------------
 
-function legality(level: Level, problems: LevelProblem[]): void {
+/** `withWitness` 为假时（发布关卡）不查见证。 */
+function legality(level: Level, problems: LevelProblem[], withWitness = true): void {
   const beads = new Map<string, number>();
   for (const ch of level.artwork.rows.join("")) if (ch !== EMPTY) beads.set(ch, (beads.get(ch) ?? 0) + 1);
   const seats = new Map<string, number>();
@@ -425,6 +496,7 @@ function legality(level: Level, problems: LevelProblem[]): void {
       }
     });
   });
+  if (!withWitness) return;
   const cars = level.columns.reduce((sum, column) => sum + column.length, 0);
   const groups = cars - pairs.length;
   if (level.witness.length !== groups)

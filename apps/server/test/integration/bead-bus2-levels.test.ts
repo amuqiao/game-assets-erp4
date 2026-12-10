@@ -312,34 +312,40 @@ describe("curve allocation and export", () => {
     expect(published.status, JSON.stringify(published.body)).toBe(200);
   });
 
-  test("the delivery package: manifest, published level and rule vector; two exports are byte-identical", {
+  test("the delivery packages: one export format per profile; two exports are byte-identical", {
     timeout: LONG,
   }, async () => {
-    const exportOnce = async () => {
-      const submitted = await call("POST", `/albums/${albumId}:export`, { format: "bead-bus2.levels" });
+    const exportOnce = async (format: string) => {
+      const submitted = await call("POST", `/albums/${albumId}:export`, { format });
       expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
       const job = await settled(submitted.body.id);
       expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
       const file = job.result.files[0];
-      expect(file.name).toBe("小房子.bead-bus2.levels.zip");
+      expect(file.name).toBe(`小房子.${format}.zip`);
       const download = await app.inject({
         method: "GET",
         url: `/api/games/${GAME}/jobs/${job.id}/files/${encodeURIComponent(file.name)}`,
         headers: HOST,
       });
       expect(download.statusCode).toBe(200);
-      return download.rawPayload;
+      return readZip(new Uint8Array(download.rawPayload));
     };
-    const first = await exportOnce();
-    const second = await exportOnce();
-    expect(Buffer.compare(first, second)).toBe(0);
-    const entries = readZip(new Uint8Array(first));
-    expect(Object.keys(entries).sort()).toEqual(["level-0001.json", "manifest.json", "rules-0001.json"]);
-    const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"]));
+    const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+    const first = await exportOnce("bead-bus2.client");
+    const second = await exportOnce("bead-bus2.client");
+    expect(Object.keys(first).sort()).toEqual([
+      "level-0001.json",
+      "level.schema.json",
+      "manifest.json",
+      "manifest.schema.json",
+    ]);
+    for (const name of Object.keys(first)) expect(text(first[name])).toBe(text(second[name]));
+    const manifest = JSON.parse(text(first["manifest.json"]));
+    expect(manifest.profile.key).toBe("client");
     expect(manifest.levels.map((l: Json) => [l.size, l.tier])).toEqual([["s17x18", "intro"]]);
-    const published = JSON.parse(new TextDecoder().decode(entries["level-0001.json"]));
-    expect(published).not.toHaveProperty("witness");
-    const vector = JSON.parse(new TextDecoder().decode(entries["rules-0001.json"]));
-    expect(vector.steps.at(-1).win).toBe(true);
+    expect(JSON.parse(text(first["level-0001.json"]))).not.toHaveProperty("witness");
+    const port = await exportOnce("bead-bus2.port");
+    expect(JSON.parse(text(port["rules-0001.json"])).steps.at(-1).win).toBe(true);
+    expect(JSON.parse(text(port["solution-0001.json"]))).toHaveProperty("witness");
   });
 });

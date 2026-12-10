@@ -1,7 +1,7 @@
-// 曲线与档位阶梯的平台声明（B2-0011）：由共用的阶梯表与曲线行生成。曲线只给分配算子与导出器（不进生产）；阶梯是关卡
+// 曲线与档位阶梯的平台声明（B2-0011）：由共用的阶梯表与曲线行生成。曲线只给分配算子（不进生产、导出不复查）；阶梯是关卡
 // 产品的 `default_grades`，建件即判、可在工作台运行时改。
 //   曲线行的过渡写法（B2-0011 §3，N3 补齐前）：SDK `CurveRow.match` 只能二选一，所以 `match` 只取档位，尺寸与机制
-//   数量写进 `ranges`（尺寸 → `width` / `height` 区间，机制 → `mech_<种类>` 区间）；这些约束是软的，由导出器第 4 项兜底。
+//   数量写进 `ranges`（尺寸 → `width` / `height` 区间，机制 → `mech_<种类>` 区间）；这些约束是软的：分配按达标优先取件。
 import type { CurveDeclaration, CurveRange, CurveRow, GradeDeclaration } from "@erp4/sdk";
 import {
   type CurveRowSpec,
@@ -29,7 +29,7 @@ export function curveRowOf(spec: CurveRowSpec): CurveRow {
   return { key: spec.key, match: { grade: spec.tier }, ranges };
 }
 
-/** 册里第 k 个关卡取曲线第 k 行；分配算子 `level_curve` 与导出器共用（ADR-0026 §4）。 */
+/** 册里第 k 个关卡取曲线第 k 行；分配算子 `level_curve` 用（ADR-0026 §4）。 */
 export const levelCurve: CurveDeclaration = {
   product: "level",
   initial: INITIAL_ROWS.map(curveRowOf),

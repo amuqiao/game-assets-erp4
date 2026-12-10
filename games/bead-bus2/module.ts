@@ -27,10 +27,11 @@ import {
   CARD_MAX,
   CHAIN_INFOS,
   CHAIN_JOBS,
+  EXPORT_PROFILES,
   executeArtProcedural,
   executeLevelBuild,
   executeLevelMeasure,
-  exportLevels,
+  exportPack,
   LEVEL_BUILD,
   LEVEL_COUNT,
   LEVEL_GRADES,
@@ -921,14 +922,15 @@ export const levelCurveAllocator = curveAllocator({
 });
 
 /** 关卡交付包（B2-0010）：清单 + 每关发布文件 + 规则核对向量；校验一次列出全部问题。 */
-export const levelsExporter = defineExporter({
-  format: "bead-bus2.levels",
-  title: "关卡交付包",
-  description:
-    "核对每格都是有效关卡（见证成立、属性与原件一致、符合曲线行、画作一致、不重复、节奏合规），否则列出全部问题；通过时导出清单、逐关发布文件与规则核对向量",
-  curves: [levelCurve],
-  export: (snapshot) => exportLevels(snapshot, levelCurve),
-});
+/** 关卡交付包（B2-0013）：每个导出档案一个导出格式 `bead-bus2.<档案键>`，内容由档案决定。 */
+export const levelExporters = EXPORT_PROFILES.map((profile) =>
+  defineExporter({
+    format: `bead-bus2.${profile.key}`,
+    title: profile.title,
+    description: profile.description,
+    export: (snapshot) => exportPack(snapshot, profile),
+  }),
+);
 
 export const levelPlayer = definePlayer({
   id: "level_play",
@@ -991,7 +993,7 @@ export const beadBus2Game = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
-  exporters: [levelsExporter],
+  exporters: levelExporters,
   players: [levelPlayer, levelLearnPlayer, levelWorkshopPlayer, levelPreviewPlayer, artworkPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,

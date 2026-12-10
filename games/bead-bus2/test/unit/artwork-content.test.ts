@@ -6,10 +6,12 @@ import {
   artSizeByKey,
   artworkAttributes,
   artworkPng,
+  evaluate,
   readArtworkPng,
   textureOf,
   validateArtworkContent,
 } from "../../src/server/index.ts";
+import { presetGrid } from "./support/presets.ts";
 
 /** 画面规格的属性（B2-0006 §8.5）。 */
 const PICTURE_NAMES = [
@@ -149,6 +151,19 @@ describe("artwork content", () => {
         ...featuresOf(subject, "s17x18"),
       }),
     ).toEqual([]);
+  });
+});
+
+describe("one ruler (R68)", () => {
+  test("the stored picture loss and hit equal what the evaluator measures for the same artwork", () => {
+    for (const key of ["s24x28", "s38x52"] as const) {
+      const preset = presetGrid(key);
+      const grid = { width: preset.width, height: preset.height, rows: [...preset.rows] };
+      const size = artSizeByKey(key);
+      const attributes = artworkAttributes({ title: "画", size, source_kind: "imported" }, grid, 0.9);
+      const { picture } = evaluate(grid, size, 0.9);
+      expect([attributes.picture_loss, attributes.picture_hit]).toEqual([picture.loss, picture.hit]);
+    }
   });
 });
 

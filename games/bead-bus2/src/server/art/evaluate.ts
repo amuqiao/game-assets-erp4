@@ -20,15 +20,9 @@ export interface Evaluation {
   readonly reference: ReferenceDistances;
 }
 
-/**
- * 评估器的画面层模拟局数：比加工回环用的默认局数（64）多，读数抖动小（64 局时同一张画的分段可选色可差到 0.3 色，
- * 256 局时约 0.1 色），每张约 50 毫秒；回环里要量很多步，仍用默认局数。
- */
-export const EVALUATE_GAMES = 256;
-
 export function evaluate(grid: Grid, size: ArtSize, fidelity: number | null): Evaluation {
   const checks = admissionChecks(grid, size);
-  const picture = assessPicture(grid, size, fidelity, undefined, EVALUATE_GAMES);
+  const picture = assessPicture(grid, size, fidelity);
   return {
     checks,
     problems: failedChecks(checks),

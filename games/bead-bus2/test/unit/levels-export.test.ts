@@ -1,21 +1,27 @@
-// 导出器 `bead-bus2.levels`（B2-0013、B2-0011 §3）：通过时输出清单、逐关发布文件（不带见证）与规则核对向量（沿见证
-// 回放，tap 序列即见证），文件名合约定，两次导出字节相同；不通过时各类问题一次列全并定位到格。关卡件用共享核心直接造：
-// 预设尺寸夹具按 Smax 拆车、`peel_round_robin` 构造基础关（见证必赢），属性取原件推出的 ★ 项。导出 `@2`（十项校验）属
-// P3；本文件验证 P1 的最小适配：★ 属性核对、内嵌画作 = 来源画作现算合并到 N（R28）、曲线按档位 + 尺寸 / 机制区间。
+// 关卡交付包（B2-0013）：按导出档案打包——关卡文件内容固定（发布关卡 @2，共享读取器能严格读），清单只带档案选的
+// 元数据，`port` 另附原件（含见证）与规则核对向量，包里附 schema；两次导出字节相同；只拒收坏关与不可解的关，问题一次
+// 列全并定位到格。关卡件用共享核心直接造：预设尺寸夹具按 Smax 拆车、`peel_round_robin` 构造基础关（见证必赢）。
 import { createHash } from "node:crypto";
 import type { ExportFile, ExportSnapshot, ExportSnapshotItem } from "@erp4/sdk";
 import { exportFileProblems } from "@erp4/sdk";
 import { beforeAll, describe, expect, test } from "vitest";
-import { levelsExporter } from "../../module.ts";
 import {
   artSizeByKey,
   artworkAttributes,
   artworkGridOf,
   artworkPng,
+  EXPORT_PROFILES,
+  type ExportProfile,
+  exportPack,
   LEVEL_FACT_NAMES,
   levelFile,
+  manifestSchema,
   mergeToN,
   PNG_MEDIA_TYPE,
+  PublishedLevelFile,
+  profileDigest,
+  RuleVector,
+  readExportProfiles,
 } from "../../src/server/index.ts";
 import {
   beadCounts,
@@ -25,7 +31,7 @@ import {
   levelFacts,
   PALETTE,
   readLevel,
-  Session,
+  readPublishedLevel,
   type SizeKey,
   STREAMS,
   sizePreset,
@@ -149,167 +155,193 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
   };
 }
 
-const filesOf = (snapshot: ExportSnapshot): readonly ExportFile[] => {
-  const out = levelsExporter.export(snapshot);
+const profileOf = (key: string): ExportProfile => {
+  const profile = EXPORT_PROFILES.find((p) => p.key === key);
+  if (profile === undefined) throw new Error(`no profile ${key}`);
+  return profile;
+};
+const CLIENT = () => profileOf("client");
+const PORT = () => profileOf("port");
+
+const filesOf = (snapshot: ExportSnapshot, profile: ExportProfile): readonly ExportFile[] => {
+  const out = exportPack(snapshot, profile);
   if (!("files" in out)) throw new Error(`refused: ${JSON.stringify(out.problems)}`);
   return out.files;
 };
+const fileNamed = (files: readonly ExportFile[], name: string) => {
+  const file = files.find((f) => f.name === name);
+  if (file === undefined) throw new Error(`no file ${name}`);
+  return json(file.bytes);
+};
+const HEX = PALETTE.map((p) => p.hex);
 
-describe("a valid album", () => {
-  test("manifest, published files without the witness and rule vectors along it; names follow the convention", () => {
-    // 曲线第 1、2 行：入门 17×18、入门 24×28，都不带机制。第 2 关的内嵌画作是原件合并到 5 色的结果。
-    expect(l24merged.attributes.colors).toBe(5);
-    expect(artworkItems.get("s24x28")?.attributes.colors).toBe(7);
-    const snapshot = album([l17, l24merged]);
-    const files = filesOf(snapshot);
+/** 带一辆神秘车的关：在基础关上找一辆让读取器仍接受（见证照样赢）的车改成神秘车。 */
+function mysteryLevel(): Level {
+  const plain = makeLevel("s24x28");
+  for (let k = 0; k < plain.columns.length; k++)
+    for (let i = 2; i < (plain.columns[k]?.length ?? 0); i++) {
+      const columns = plain.columns.map((column, c) =>
+        column.map((car, j) => (c === k && j === i ? { ...car, mystery: true as const } : car)),
+      );
+      const read = readLevel(json(levelFile({ ...plain, columns }).bytes), HEX);
+      if (read.ok) return read.level;
+    }
+  throw new Error("no mystery placement keeps the witness");
+}
+
+describe("the client pack", () => {
+  test("manifest, one published file per level and the schemas; no witness anywhere", () => {
+    const files = filesOf(album([l17, l24merged]), CLIENT());
     expect(files.map((f) => f.name)).toEqual([
       "manifest.json",
       "level-0001.json",
-      "rules-0001.json",
       "level-0002.json",
-      "rules-0002.json",
+      "manifest.schema.json",
+      "level.schema.json",
     ]);
     expect(exportFileProblems(files)).toEqual([]);
-    const byName = Object.fromEntries(files.map((f) => [f.name, f.bytes]));
-    const manifest = json(byName["manifest.json"] as Uint8Array);
-    expect(manifest.format).toBe("bead-bus2-manifest@1");
-    expect(manifest.album).toEqual({
-      id: "album-1",
-      name: "第一册",
-      revision: 2,
-      published_at: "2026-11-30T00:00:00Z",
+    for (const f of files) expect(decoder.decode(f.bytes)).not.toContain("witness");
+    const manifest = fileNamed(files, "manifest.json");
+    expect(manifestSchema(CLIENT()).safeParse(manifest).success).toBe(true);
+    expect(manifest).toMatchObject({
+      format: "bead-bus2-pack@1",
+      profile: { key: "client", digest: profileDigest(CLIENT()) },
+      album: { id: "album-1", name: "第一册", revision: 2 },
     });
-    expect(manifest.levels[1]).toEqual({
-      index: 2,
-      file: "level-0002.json",
-      rules: "rules-0002.json",
-      item: `level:${l24merged.sha256.slice(0, 16)}`,
-      artwork: `artwork:${artworkItems.get("s24x28")?.sha256.slice(0, 16)}`,
-      tier: "intro",
-      size: "s24x28",
-      fingerprint: sha(byName["level-0002.json"] as Uint8Array).slice(0, 16),
-    });
-    expect(manifest.levels[0]).toMatchObject({ index: 1, size: "s17x18", tier: "intro" });
-
-    const original = json(l24merged.content);
-    const published = json(byName["level-0002.json"] as Uint8Array);
-    expect(Object.keys(published)).toEqual(["format", "id", "artwork", "columns", "level_seed"]);
-    expect(published).toEqual({
-      format: "bead-bus2-published-level@1",
-      id: 2,
-      artwork: original.artwork,
-      columns: original.columns,
-      level_seed: original.level_seed,
-    });
-
-    const vector = json(byName["rules-0002.json"] as Uint8Array);
-    expect(vector).toMatchObject({ format: "bead-bus2-rule-vector@1", id: 2, witness: original.witness });
-    expect(vector.rules).toEqual({ docks: 5, release: "IMMEDIATE" });
-    expect(vector.steps.map((s: { tap: number }) => s.tap)).toEqual(original.witness);
-    expect(vector.steps.at(-1).win).toBe(true);
-    expect(vector.steps.slice(0, -1).every((s: { win: boolean }) => !s.win)).toBe(true);
-    // An independent replay through the session reproduces every recorded step.
-    const session = new Session({
-      artwork: original.artwork,
-      columns: original.columns,
-      levelSeed: original.level_seed,
-    });
-    session.settleAll();
-    for (const step of vector.steps) {
-      expect(session.dispatchableColumns()).toEqual(step.dispatchable);
-      expect(step.dispatchable).toContain(step.tap);
-      const before = session.locks.length;
-      expect(session.tapCar(session.frontCar(step.tap) as string)).toBe("dispatched");
-      session.settleAll();
-      expect(session.locks.slice(before).map((l) => `${l.carId}@${l.r},${l.c}`)).toEqual(step.locks);
-      expect([session.dispatched, [...session.waitingCars()]]).toEqual([step.dispatched, step.waiting]);
-    }
-    expect(vector.steps[0].front[0][0]).toEqual({ id: "0-0", ...original.columns[0][0] });
+    // 骨架字段 + 档案选的字段，键序按目录。
+    expect(Object.keys(manifest.levels[0])).toEqual(["index", "file", "fingerprint", ...CLIENT().manifest]);
+    expect(manifest.levels.map((l: { file: string }) => l.file)).toEqual(["level-0001.json", "level-0002.json"]);
+    expect(manifest.levels[1]).toMatchObject({ index: 2, size: "s24x28", tier: "intro", mechanisms: [], colors: 5 });
   });
 
-  test("the same snapshot exports the same bytes", () => {
-    const snapshot = album([l17, l24merged]);
-    const a = filesOf(snapshot);
-    const b = filesOf(structuredClone(snapshot));
-    expect(b.map((f) => [f.name, Buffer.from(f.bytes).toString("hex")])).toEqual(
-      a.map((f) => [f.name, Buffer.from(f.bytes).toString("hex")]),
-    );
+  test("each published file is read by the shared strict reader and matches the level", () => {
+    const lv = makeLevel("s24x28", 5);
+    const files = filesOf(album([l17, l24merged]), CLIENT());
+    const value = fileNamed(files, "level-0002.json");
+    expect(PublishedLevelFile.safeParse(value).success).toBe(true);
+    const read = readPublishedLevel(value, HEX);
+    if (!read.ok) throw new Error(JSON.stringify(read.problems));
+    expect(read.level).toEqual({ id: 2, artwork: lv.artwork, columns: lv.columns, levelSeed: lv.levelSeed });
+    // 发布文件带上见证就不是发布关卡。
+    expect(readPublishedLevel({ ...value, witness: lv.witness }, HEX).ok).toBe(false);
+  });
+
+  test("a level with mechanisms is exported with its mechanism fields", () => {
+    const lv = mysteryLevel();
+    const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28", "intro");
+    const files = filesOf(album([item]), CLIENT());
+    const value = fileNamed(files, "level-0001.json");
+    expect(JSON.stringify(value.columns)).toContain('"mystery":true');
+    expect(fileNamed(files, "manifest.json").levels[0].mechanisms).toEqual(["mystery"]);
+    expect(readPublishedLevel(value, HEX).ok).toBe(true);
+  });
+
+  test("the same snapshot exports the same bytes; the fingerprint ignores the album position", () => {
+    const a = filesOf(album([l17, l24]), CLIENT());
+    const b = filesOf(album([l17, l24]), CLIENT());
+    expect(a.map((f) => [f.name, sha(f.bytes)])).toEqual(b.map((f) => [f.name, sha(f.bytes)]));
+    const moved = fileNamed(filesOf(album([l24, l17]), CLIENT()), "manifest.json").levels;
+    const first = fileNamed(a, "manifest.json").levels;
+    expect(moved[1].fingerprint).toBe(first[0].fingerprint);
+  });
+});
+
+describe("the port pack", () => {
+  test("adds each level with its witness and rule vectors that replay it to a win", () => {
+    const lv = mysteryLevel();
+    const item = levelItem("level-m", "谷仓·regular·#0", lv, "s24x28", "intro");
+    const files = filesOf(album([l17, item]), PORT());
+    expect(files.map((f) => f.name)).toEqual([
+      "manifest.json",
+      "level-0001.json",
+      "solution-0001.json",
+      "rules-0001.json",
+      "level-0002.json",
+      "solution-0002.json",
+      "rules-0002.json",
+      "manifest.schema.json",
+      "level.schema.json",
+      "rule-vector.schema.json",
+    ]);
+    const manifest = fileNamed(files, "manifest.json");
+    expect(manifestSchema(PORT()).safeParse(manifest).success).toBe(true);
+    expect(manifest.levels[1]).toMatchObject({ solution: "solution-0002.json", rules: "rules-0002.json" });
+    const solution = readLevel(fileNamed(files, "solution-0002.json"), HEX);
+    if (!solution.ok) throw new Error(JSON.stringify(solution.problems));
+    expect(solution.level).toEqual(lv);
+    const vector = RuleVector.parse(fileNamed(files, "rules-0002.json"));
+    expect(vector.steps.map((s) => s.tap)).toEqual(lv.witness);
+    expect(vector.steps.at(-1)?.win).toBe(true);
+    expect(vector.steps.slice(0, -1).every((s) => !s.win)).toBe(true);
+    expect(vector.steps.flatMap((s) => s.events.map((e) => e.kind))).toContain("mystery.revealed");
+    // 神秘车在揭晓前以问号出现在可见视图里。
+    expect(vector.steps.some((s) => s.front.flat().some((f) => f?.view.kind === "mystery"))).toBe(true);
   });
 });
 
 describe("a refused album lists every problem located to its cell", () => {
-  test("not a level, invalid content, attributes, curve, artwork, duplicate and rhythm, all at once", () => {
+  test("a cell that is not a level and a level whose witness does not win, all at once", () => {
     const broken = json(l24.content);
     broken.witness = broken.witness.slice(1);
     const brokenBytes = new TextEncoder().encode(JSON.stringify(broken));
-    const beads = Number(l17.attributes.beads);
     const items: ExportSnapshotItem[] = [
-      artworkItems.get("s17x18") as ExportSnapshotItem, // cell 0: not a level
-      { ...l17, attributes: { ...l17.attributes, beads: beads + 1 } }, // 1: level 1 (r1)
-      { ...l24, content: brokenBytes, sha256: sha(brokenBytes) }, // 2: level 2 (r2)
-      { ...l24, sources: [{ role: "artwork", position: null, item_id: "art-s17x18" }] }, // 3: level 3 (r3 teach)
-      l17, // 4: level 4 (r4 casual 30×32) holding an intro 17×18; same level as level 1
-      { ...l24, grade: "challenge" }, // 5: level 5 (r5), first challenge too early; same as level 3
-      { ...l24, grade: "challenge", item_id: "level-24-again" }, // 6: level 6 (r6 teach pair), after a challenge
+      artworkItems.get("s17x18") as ExportSnapshotItem,
+      l17,
+      { ...l24, content: brokenBytes, sha256: sha(brokenBytes) },
+      { ...l17, content: new Uint8Array([0xff]), sha256: "x" },
     ];
-    const out = levelsExporter.export(album(items));
+    const out = exportPack(album(items), CLIENT());
     if (!("problems" in out)) throw new Error("expected problems");
-    expect(out.problems.map((p) => [p.cell_id, p.code])).toEqual([
-      ["cell-0", "BEAD_BUS2_EXPORT_NOT_LEVEL"],
-      ["cell-1", "BEAD_BUS2_EXPORT_ATTRIBUTES_MISMATCH"],
-      ["cell-2", "BEAD_BUS2_EXPORT_LEVEL_INVALID"],
-      ["cell-3", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
-      ["cell-3", "BEAD_BUS2_EXPORT_ARTWORK_MISMATCH"],
-      ["cell-4", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
-      ["cell-4", "BEAD_BUS2_EXPORT_DUPLICATE"],
-      ["cell-5", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
-      ["cell-5", "BEAD_BUS2_EXPORT_DUPLICATE"],
-      ["cell-5", "BEAD_BUS2_EXPORT_RHYTHM"],
-      ["cell-6", "BEAD_BUS2_EXPORT_CURVE_MISMATCH"],
-      ["cell-6", "BEAD_BUS2_EXPORT_DUPLICATE"],
-      ["cell-6", "BEAD_BUS2_EXPORT_RHYTHM"],
+    expect(out.problems.map((p) => [p.slot_index, p.cell_id, p.code])).toEqual([
+      [0, "cell-0", "BEAD_BUS2_EXPORT_NOT_LEVEL"],
+      [2, "cell-2", "BEAD_BUS2_EXPORT_LEVEL_INVALID"],
+      [3, "cell-3", "BEAD_BUS2_EXPORT_LEVEL_INVALID"],
     ]);
-    expect(out.problems.every((p) => p.slot_index === Number(p.cell_id?.slice(5)))).toBe(true);
-    const off24 = "width 为 24，要 30–30；height 为 28，要 32–32";
-    expect(out.problems.map((p) => p.message)).toEqual([
-      "「猫」是 artwork，不是关卡",
-      `第 1 关「猫·easy·#0」：属性 beads 为 ${beads + 1}，原件实际为 ${beads}`,
-      `第 2 关「谷仓·easy·#0」：witness：见证有 ${broken.witness.length} 步，应等于发车组数 ${broken.witness.length + 1}（${broken.witness.length + 1} 辆车、0 对双车）`,
-      "第 3 关「谷仓·easy·#0」：不符合曲线第 3 行（r3）：档位为 intro，要 teach；mech_freeze 为 0，要 1–1",
-      "第 3 关「谷仓·easy·#0」：内嵌画作与来源画作「猫」不一致",
-      "第 4 关「猫·easy·#0」：不符合曲线第 4 行（r4）：档位为 intro，要 casual；width 为 17，要 30–30；height 为 18，要 32–32",
-      "第 4 关「猫·easy·#0」与第 1 关是同一关卡",
-      `第 5 关「谷仓·easy·#0」：不符合曲线第 5 行（r5）：档位为 challenge，要 casual；${off24}`,
-      "第 5 关「谷仓·easy·#0」与第 3 关是同一关卡",
-      "第 5 关是首个挑战关，挑战关不能早于第 9 关",
-      `第 6 关「谷仓·easy·#0」：不符合曲线第 6 行（r6）：档位为 challenge，要 teach；${off24}；mech_pair 为 0，要 1–1`,
-      "第 6 关「谷仓·easy·#0」与第 3 关是同一关卡",
-      "第 6 关紧跟在挑战关后面，也是挑战关",
-    ]);
+    expect(out.problems[1]?.message).toContain("第 2 关「谷仓·easy·#0」：witness：");
   });
 
-  test("the mechanism list is a starred fact too", () => {
-    const out = levelsExporter.export(album([{ ...l17, attributes: { ...l17.attributes, mechanisms: ["freeze"] } }]));
-    if (!("problems" in out)) throw new Error("expected problems");
-    expect(out.problems.map((p) => p.message)).toEqual([
-      '第 1 关「猫·easy·#0」：属性 mechanisms 为 ["freeze"]，原件实际为 []',
-    ]);
-  });
-
-  test("a level with mechanisms is refused until the published file @2 (P3), instead of dropping them", () => {
-    const plain = makeLevel("s17x18");
-    // A mystery car changes nothing in settlement, so the witness still wins.
-    const columns = plain.columns.map((column, k) =>
-      column.map((car, i) => (k === 0 && i === 2 ? { ...car, mystery: true as const } : car)),
+  test("album rules are not the exporter's business: grade order and repeats export as they are", () => {
+    const out = exportPack(
+      album([
+        { ...l24, grade: "challenge" },
+        { ...l24, grade: "challenge" },
+      ]),
+      CLIENT(),
     );
-    const item = levelItem("level-m", "猫·regular·#0", { ...plain, columns }, "s17x18", "intro");
-    const out = levelsExporter.export(album([item]));
-    if (!("problems" in out)) throw new Error("expected problems");
-    expect(out.problems.map((p) => [p.code, p.message])).toEqual([
-      [
-        "BEAD_BUS2_EXPORT_LEVEL_INVALID",
-        "第 1 关「猫·regular·#0」：带 1 个机制，发布文件 @1 不含机制字段，带机制的关要等导出 @2（P3）",
-      ],
-    ]);
+    expect("files" in out).toBe(true);
+  });
+});
+
+describe("export profiles", () => {
+  const base = { key: "x", title: "X", description: "x", manifest: ["tier"], solutions: false, rule_vectors: false };
+  test("are read strictly: unknown or repeated fields, rule vectors without solutions, repeated keys", () => {
+    const bad = [
+      { profiles: [{ ...base, manifest: ["title"] }] },
+      { profiles: [{ ...base, manifest: ["tier", "tier"] }] },
+      { profiles: [{ ...base, rule_vectors: true }] },
+      { profiles: [base, base] },
+      { profiles: [{ ...base, extra: 1 }] },
+      { profiles: [{ ...base, key: "Bad-Key" }] },
+    ];
+    for (const value of bad) expect(() => readExportProfiles(value)).toThrow(/export profiles are invalid/);
+    expect(readExportProfiles({ profiles: [base] })).toEqual([base]);
+  });
+
+  test("the manifest follows the catalog order, not the profile's; the digest follows the content", () => {
+    const [ab] = readExportProfiles({ profiles: [{ ...base, manifest: ["tier", "size"] }] });
+    const [ba] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "tier"] }] });
+    const [more] = readExportProfiles({ profiles: [{ ...base, manifest: ["size", "tier", "colors"] }] });
+    if (ab === undefined || ba === undefined || more === undefined) throw new Error("unreachable");
+    const files = (p: ExportProfile) => filesOf(album([l17]), p).map((f) => sha(f.bytes));
+    expect(files(ab)).toEqual(files(ba));
+    expect(profileDigest(ab)).toBe(profileDigest(ba));
+    expect(profileDigest(more)).not.toBe(profileDigest(ab));
+  });
+
+  test("every shipped profile exports a valid pack", () => {
+    for (const profile of EXPORT_PROFILES) {
+      const files = filesOf(album([l17, l24]), profile);
+      expect(manifestSchema(profile).safeParse(fileNamed(files, "manifest.json")).success).toBe(true);
+    }
   });
 });

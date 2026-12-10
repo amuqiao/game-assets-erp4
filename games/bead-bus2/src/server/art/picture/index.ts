@@ -47,7 +47,6 @@ export type PictureIntervals = Readonly<Partial<Record<PictureKey, PictureInterv
 export const CHOICE_KEYS = ["choice_1", "choice_2", "choice_3", "choice_4", "choice_5"] as const;
 if (CHOICE_KEYS.length !== CHOICE_BANDS) throw new Error("CHOICE_KEYS must match CHOICE_BANDS");
 export type ChoiceKey = (typeof CHOICE_KEYS)[number];
-export const isChoiceKey = (key: PictureKey): key is ChoiceKey => (CHOICE_KEYS as readonly string[]).includes(key);
 
 /** 局部模式 KL 散度的值域上限：平滑后最大约 ln(窗数)，38×52 约 7.6，取整到 20 留余量。 */
 const PATTERN_KL_MAX = 20;
@@ -306,7 +305,7 @@ export interface PictureAssessment {
   readonly gaps: Readonly<Partial<Record<PictureKey, number>>>;
   /** 两位小数。 */
   readonly loss: number;
-  /** 未取整的损失（回环比较进步用，免得取整把小进步判成 0 或 0.01）。 */
+  /** 未取整的损失（比较两张图的小差距用，免得取整把差距判成 0 或 0.01）。 */
   readonly raw_loss: number;
   readonly hit: boolean;
   /** 不进任何模型损失的读数：可选色（两位小数）。 */
@@ -330,7 +329,7 @@ function scaleOf(model: PictureModel, key: PictureKey): number {
   return scale;
 }
 
-/** 由读数按规格算越界、损失与命中（回环每一步都用它）。 */
+/** 由读数按规格算越界、损失与命中（评估器与工具共用）。 */
 export function judgePicture(
   values: PictureValues,
   choice: number,
@@ -354,9 +353,8 @@ export function assessPicture(
   size: ArtSize,
   fidelity: number | null,
   spec = STANDARD_PICTURE,
-  games?: number,
 ): PictureAssessment {
-  const r = pictureReadings(grid, size.smax, games);
+  const r = pictureReadings(grid, size.smax);
   const texture = textureOf(grid);
   const reference = referenceDistances(grid);
   const style = styleOf(grid);

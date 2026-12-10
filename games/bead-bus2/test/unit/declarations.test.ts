@@ -7,12 +7,12 @@ import {
   level,
   levelBuild,
   levelCurveAllocator,
+  levelExporters,
   levelMake,
   levelMeasure,
-  levelsExporter,
   levelsMake,
 } from "../../module.ts";
-import { CHAIN_JOBS, LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
+import { CHAIN_JOBS, EXPORT_PROFILES, LEVEL_GRADES, levelCurve } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
 import {
   CYCLE_ROWS,
@@ -54,8 +54,9 @@ describe("game", () => {
       ["level_curve", true, ["level"]],
     ]);
     expect(levelCurveAllocator.curves).toEqual([levelCurve]);
-    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual(["bead-bus2.levels"]);
-    expect(levelsExporter.curves).toEqual([levelCurve]);
+    // 每个导出档案一个导出格式（B2-0013 §2）。
+    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual(EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`));
+    expect(levelExporters.map((e) => e.format)).toContain("bead-bus2.client");
   });
 
   test("the players are the entries of B2-0009 §1 and B2-0018 §8", () => {
