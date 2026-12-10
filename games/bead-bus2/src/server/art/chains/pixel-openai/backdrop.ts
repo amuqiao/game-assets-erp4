@@ -1,11 +1,11 @@
 // 背景链路「OpenAI 背景」（B2-0017 §4）：一个种子一张图。按卡写的故事（模板 `images.backdrop` 只用背景）买一张无角色的
 // 整幅背景，提示词锁定预设网格，还原只裁不缩（`grid.ts`），合并到颜色数；背景评估（`backdrop.ts`）合格即落成背景件。与角色层
 // 同种子即同卡，配成一对。多张用批量（`batch.ts`）。首版只出 38×52。付费。
-import { assessBackdrop, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
+import { assessBackdrop, BACKDROP_MODEL, type BackdropKey, backdropAttributes } from "../../backdrop.ts";
 import { BACKDROP_LOSS } from "../../preferences.ts";
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
-import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
+import { BACKDROP_COARSE_LIMIT, GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
 import { definePaidChain, PAID_SHAPE, type PaidChainSpec, type PaidCommon } from "./orchestrate.ts";
 import { sceneLabels } from "./pixel.ts";
 import { aspectCrop, trimBorders } from "./restore.ts";
@@ -37,6 +37,7 @@ const BACKDROP: AssetKind<BackdropKey> = {
     { key: "noise", label: "孤立像素率", percent: true },
     { key: "fidelity", label: "保真分", percent: true },
   ],
+  model: BACKDROP_MODEL,
   assess: assessBackdrop,
   attributes: backdropAttributes,
 };
@@ -62,7 +63,7 @@ const spec: PaidChainSpec<P> = {
       candidate: {
         grid: r.grid,
         fidelity: r.fidelity,
-        detail: `还原 ${r.cols}×${r.rows}，合并 ${r.merged} 色`,
+        detail: restoredDetail(r, size),
       },
       notes: gridNotes(r),
     };

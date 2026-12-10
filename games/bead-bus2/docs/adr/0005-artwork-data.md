@@ -1,6 +1,6 @@
 # B2-0005：画作数据——采集、清洗与规范化
 
-- 状态：草稿 v17（2026-12-10 用户裁定把有实测效果的删除项补回（R77）：本机 CLIP 可读性评审接回整张出图收尾（§5.1），导入加插画原图的保轮廓像素化（§3）；v16 2026-12-10 按用户「按建议收口」删去插画链路 `art_generate` / `art_select` 及其画风工艺、加工工艺与可读性评审，采集只剩 B2-0017 的像素出图、合成与导入，R74；§1 三级卡池、抽卡、写故事、模板拼提示词，数据与代码解耦）
+- 状态：草稿 v18（2026-12-10 用户「按建议」：报告按 ADR-0023 §2 改为结论（要求、实测、判定）+ 按链路顺序编号的步骤 + 生效配置；画风与纹理五项读数进属性；身份属性按「链路 → 卡」排；v17 2026-12-10 用户裁定把有实测效果的删除项补回（R77）：本机 CLIP 可读性评审接回整张出图收尾（§5.1），导入加插画原图的保轮廓像素化（§3）；v16 2026-12-10 按用户「按建议收口」删去插画链路 `art_generate` / `art_select` 及其画风工艺、加工工艺与可读性评审，采集只剩 B2-0017 的像素出图、合成与导入，R74；§1 三级卡池、抽卡、写故事、模板拼提示词，数据与代码解耦）
 - 日期：2026-11-30
 
 ## 结论
@@ -255,7 +255,12 @@ amusement park
 
 #### 4.3 画作报告（`ReportDocument`，平台 ADR-0023 §2）
 
-报告由链路底座统一组装（B2-0016 §7）：结论表（链路与版本、挑选与挑选规则（多候选链路）、画面模型、尺寸、种子）→ 38×52 时与竞品对比图 → 候选（候选图与读数表，选中的高亮）；付费出图另有抽卡、写故事、拼提示词与还原各一节（B2-0017）。能用图讲清楚的只给图（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）；报告里不出现英文键，模型名是供应商原文。只在一张件内比较的读数才画进报告；跨件比较是页面功能（ADR-0023 §2）。画作特征（[B2-0006](0006-artwork-features.md) §5）在属性里看，出关报告的「① 准入」再按合并到 N 后的网格解释。
+报告由链路底座统一组装（B2-0016 §7，`report-parts.ts`），按平台的「结论在前、步骤按链路顺序」（ADR-0023 §2）：
+
+- **结论**（常显）：一张「项 / 要求 / 实测 / 判定」表——单张写准入、画面规格（损失与越界项，命中 / 未命中）、保真分（只记录）；多候选写挑选（挑中几张、哪几张）、准入与每张挑中的画面规格；链路另加的行（如可读性，§5.1）接在后面。38×52 再给与竞品对比图。
+- **步骤**（顶层收起、每步一句结论、按顺序编号 ①…）：链路自己的前几步（付费出图：抽卡与写故事 → 生图 → 还原；导入：导入；合成：合成）→ 评估（单张：画面规格逐项的区间、实测、判定）或候选与挑选（多候选：候选图与每个候选全部评估指标的读数表，选中的高亮）→ 链路自己的后几步（如可读性评审）。
+- **生效配置**（最后、收起、不编号）：链路键与版本、画面模型与区间名、挑选规则（多候选）、尺寸、种子。内部 id 只出现在这里。
+能用图讲清楚的只给图（用户 2026-12-04「能用 echarts 讲清楚的,就省略表格和文字」）；报告里不出现英文键，模型名是供应商原文。只在一张件内比较的读数才画进报告；跨件比较是页面功能（ADR-0023 §2）。画作特征（[B2-0006](0006-artwork-features.md) §5）在属性里看，出关报告的「① 准入」再按合并到 N 后的网格解释。
 
 ### 5. 准入
 
@@ -289,7 +294,7 @@ amusement park
 | 组 | 属性 |
 | --- | --- |
 | 身份 | `source_kind`（`generated` / `imported` / `procedural` / `composed`；合成的画作以角色件、背景件为来源，B2-0017 §5）、`title`、`size` ◆、`transparent`、`card`（抽到的卡：非空的签按顺序写成 `签=词;`，≤ 1 000 字符；手写、导入、合成、程序构造时为空）、`vocab_version`（出图时的数据版本，§1.1；导入、合成时为空）、程序生图的结构旋钮 `regions`、`coupling`、`outline_width`、`weight_sigma`、`symmetry`（只有程序生图有，B2-0016 §5）、`chain` ◆ 与 `chain_version`（出画链路，B2-0016 §7）、`pick_craft` 与 `pick_craft_version`（多候选链路的挑选规则，B2-0006 §10） |
-| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（像素一致率，存到 0.1%；没有原图可比时缺项）、`edge_density`、`mean_region`、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数（可选色分段、`big_share`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`），结构读数 `region_cv`、`max_gate_share`、`lock_depth`、`color_entropy`、`outline_coverage`、`colorfulness`、`pattern_kl`（只记录，术语见 B2-0006 §8.5、§8.10、§9）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads` |
+| 画面 | `colors` ◆（原件实际颜色数）、`fidelity` ◆（像素一致率，存到 0.1%；没有原图可比时缺项）、`edge_density`、`mean_region`、画面规格 `picture_model`、`picture_model_version`、`picture_hit` ◆、`picture_loss` 与读数（可选色分段、`big_share`、`narrow`、`occluded_share`、`top_region`、`row_colors`、`noise`、`locked`、`leak`），结构读数 `region_cv`、`max_gate_share`、`lock_depth`、`color_entropy`、`outline_coverage`、`colorfulness`（只记录）、进损失的 `pattern_kl`、`area_w1`、`flat_noise`、`eff_colors`、`mirror`、`edge_de`、`hard_edges`（术语见 B2-0006 §8.5、§8.10、§9）、`beads`、`accent_colors`（珠子数 < 该预设 Smax 的颜色数）、`min_color_beads` |
 | 出关特征 | `layers`、`occluded_colors`、`occluded_cars`、`max_occlusion`、`dependency_cycles`、`ceiling_dock`（[B2-0006](0006-artwork-features.md) §5） |
 
 - ◆ 为关键属性（`key`，平台 ADR-0034 §2）。

@@ -38,10 +38,10 @@ export const fixtureInput = (): {
         system: "Weave all words. Never write about: {{bans}}.",
         user: "{{width}}x{{height}} {{composition}}\n{{words}}\nRequest: {{brief}}",
         fields: {
-          title: { max: 20, ascii: false, description: "name" },
-          subject: { max: 50, ascii: true, description: "subject" },
-          background: { max: 50, ascii: true, description: "background" },
-          story_zh: { max: 40, ascii: false, report_only: true, description: "story" },
+          title: { title: "title", max: 20, ascii: false, description: "name" },
+          subject: { title: "subject", max: 50, ascii: true, description: "subject" },
+          background: { title: "background", max: 50, ascii: true, description: "background" },
+          story_zh: { title: "story_zh", max: 40, ascii: false, report_only: true, description: "story" },
         },
       },
       scene: {
@@ -51,8 +51,15 @@ export const fixtureInput = (): {
         system: "Plan. {{words}} {{brief}}",
         user: "{{width}}x{{height}}",
         fields: {
-          title: { max: 20, ascii: false, description: "name" },
-          scene_en: { max: 300, ascii: true, empty_ok: true, report_only: true, description: "scene" },
+          title: { title: "title", max: 20, ascii: false, description: "name" },
+          scene_en: {
+            title: "scene_en",
+            max: 300,
+            ascii: true,
+            empty_ok: true,
+            report_only: true,
+            description: "scene",
+          },
         },
       },
     },

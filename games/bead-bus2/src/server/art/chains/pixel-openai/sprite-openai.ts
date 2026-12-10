@@ -5,10 +5,10 @@
 import { z } from "@erp4/sdk";
 import { EMPTY_CELL } from "../../../../shared/palette.ts";
 import { SPRITE_LOSS } from "../../preferences.ts";
-import { assessSprite, type SpriteKey, spriteAttributes } from "../../sprite.ts";
+import { assessSprite, SPRITE_MODEL, type SpriteKey, spriteAttributes } from "../../sprite.ts";
 import type { ChainInfo } from "../kit.ts";
 import { type AssetKind, assetLanding } from "./asset.ts";
-import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
+import { GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
 import { definePaidChain, PAID_SHAPE, type PaidChainSpec, type PaidCommon } from "./orchestrate.ts";
 import { spriteLabels } from "./pixel.ts";
 import { aspectCrop } from "./restore.ts";
@@ -56,6 +56,7 @@ const SPRITE: AssetKind<SpriteKey> = {
     { key: "outline", label: "描边占比", percent: true },
     { key: "fidelity", label: "保真分", percent: true },
   ],
+  model: SPRITE_MODEL,
   assess: assessSprite,
   attributes: spriteAttributes,
 };
@@ -85,7 +86,7 @@ const spec: PaidChainSpec<P> = {
       candidate: {
         grid: r.grid,
         fidelity: r.fidelity,
-        detail: `还原 ${r.cols}×${r.rows}，合并 ${r.merged} 色`,
+        detail: restoredDetail(r, size),
       },
       notes: { background: found.background, share: `${Math.round(found.share * 1000) / 10}%`, ...gridNotes(r) },
     };

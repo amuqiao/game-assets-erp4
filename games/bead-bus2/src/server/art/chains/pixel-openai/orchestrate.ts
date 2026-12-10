@@ -34,7 +34,14 @@ import {
 } from "../../../card/index.ts";
 import type { Grid } from "../../image.ts";
 import { IMAGES_GENERATE, TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
-import { IMAGES_MATCH, measureReadability, readabilityReport, readableAttribute } from "../../review/readability.ts";
+import { type ConclusionRow, step } from "../../report-parts.ts";
+import {
+  IMAGES_MATCH,
+  measureReadability,
+  readabilityRow,
+  readabilityStep,
+  readableAttribute,
+} from "../../review/readability.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import {
   type ChainCandidate,
@@ -61,7 +68,11 @@ export interface Review {
     ctx: Pick<OrchestrationContext<unknown>, "submitChild" | "awaitChildren">,
     drafted: Drafted,
     grid: Grid,
-  ): Promise<{ readonly report: ReportBlock; readonly attributes: Readonly<Record<string, string>> }>;
+  ): Promise<{
+    readonly row: ConclusionRow;
+    readonly step: ReportBlock;
+    readonly attributes: Readonly<Record<string, string>>;
+  }>;
 }
 
 /** 链路怎么落件：落成哪种产品（`finish`）、不合格时的失败码与可选的落件前评审。 */
@@ -78,7 +89,11 @@ const READABILITY_REVIEW: Review = {
   async run(ctx, drafted, grid) {
     const subject = subjectOf(CARDS, drafted.card);
     const reading = await measureReadability(ctx, subject, grid);
-    return { report: readabilityReport(subject, reading), attributes: readableAttribute(reading) };
+    return {
+      row: readabilityRow(subject, reading),
+      step: readabilityStep(subject, reading),
+      attributes: readableAttribute(reading),
+    };
   },
 };
 
@@ -297,7 +312,7 @@ export async function runPaidChain<P extends PaidCommon>(
       ...(recordCard ? { card: cardString(drafted.card) } : {}),
     },
   };
-  const report = paidReport(spec, { title, drafted, model: bought.model, notes: outcome.notes }, story, ask);
+  const before = paidSteps(spec, { title, drafted, model: bought.model, outcome }, story, ask);
   const reviewed =
     landing.review === undefined ? null : await landing.review.run(ctx, drafted, landingGrid(candidate.grid, size));
   return landing.finish(
@@ -306,7 +321,7 @@ export async function runPaidChain<P extends PaidCommon>(
     params,
     seed,
     candidate,
-    [report, ...(reviewed === null ? [] : [reviewed.report])],
+    { before, rows: reviewed === null ? [] : [reviewed.row], after: reviewed === null ? [] : [reviewed.step] },
     {
       vocab_version: version,
       ...reviewed?.attributes,
@@ -424,50 +439,71 @@ async function buyImage<P extends PaidCommon>(
   return { id: evidence_id, model };
 }
 
-/** 链路自己的报告块：卡与故事、模型、还原读数与提示词。 */
-function paidReport<P extends PaidCommon>(
+/** 链路自己的前三步（ADR-0023 §2，按链路顺序）：抽卡与写故事 → 生图 → 还原。 */
+function paidSteps<P extends PaidCommon>(
   spec: PaidChainSpec<P>,
   built: {
     readonly title: string;
     readonly drafted: Drafted;
     readonly model: string;
-    readonly notes: Readonly<Record<string, string | number>>;
+    readonly outcome: RestoreOutcome & { readonly ok: true };
   },
   story: StoryOutcome | null,
   ask: ImageAsk | null,
-): ReportBlock {
-  const storyLine =
-    story?.ok === true
-      ? [`${story.model === null ? "给定" : story.model}：${JSON.stringify(story.fields)}`]
-      : ["重放，未写故事"];
-  return {
-    kind: "SECTION",
-    title: "抽卡、写故事、生图与还原",
-    summary: `${built.title}；${cardString(built.drafted.card)}`.slice(0, 200),
-    collapsed: true,
-    blocks: [
+): ReportBlock[] {
+  const slots = new Map(CARDS.slots.map((slot) => [slot.key, slot.title]));
+  const tiers = new Map(CARDS.tiers.map((tier) => [tier.key, tier.title]));
+  const fields = new Map(
+    (CARDS.stories.get(CARDS.images[spec.image].story)?.fields ?? []).map((f) => [f.key, f.title]),
+  );
+  const written = story?.ok === true ? story : null;
+  return [
+    step(
+      "抽卡与写故事",
+      `${built.title}；${written === null ? "重放，未写故事" : written.model === null ? "故事是给定的" : `故事由 ${written.model} 写`}`,
+      [
+        {
+          kind: "TABLE",
+          title: "卡",
+          columns: [
+            { key: "tier", label: "级" },
+            { key: "slot", label: "签" },
+            { key: "value", label: "词" },
+            { key: "pool", label: "词表" },
+          ],
+          rows: built.drafted.card.map((e) => ({
+            tier: tiers.get(e.tier) ?? e.tier,
+            slot: slots.get(e.slot) ?? e.slot,
+            value: e.value ?? "（无）",
+            pool: e.pool === null ? "—" : e.pool === "手写" ? "手写" : (CARDS.pools.get(e.pool)?.title ?? e.pool),
+          })),
+        },
+        written === null
+          ? { kind: "LIST", title: "故事", entries: ["重放，未写故事"] }
+          : {
+              kind: "TABLE",
+              title: "故事",
+              columns: [
+                { key: "field", label: "字段" },
+                { key: "text", label: "文字" },
+              ],
+              rows: Object.entries(written.fields).map(([key, text]) => ({ field: fields.get(key) ?? key, text })),
+            },
+      ],
+    ),
+    step(
+      "生图",
+      `${built.model}，提示词颜色数 ${built.drafted.colors}`,
+      ask === null
+        ? [{ kind: "LIST", entries: ["重放：用已买原图，没有拼提示词"] }]
+        : [{ kind: "LIST", title: "提示词", entries: [ask.prompt] }],
+    ),
+    step("还原", built.outcome.candidate.detail, [
       {
         kind: "TABLE",
-        title: "还原",
-        columns: [
-          { key: "title", label: "名称" },
-          { key: "card", label: "卡" },
-          { key: "model", label: "生图模型" },
-          { key: "colors", label: "颜色数" },
-          ...spec.noteColumns,
-        ],
-        rows: [
-          {
-            title: built.title,
-            card: cardString(built.drafted.card),
-            model: built.model,
-            colors: built.drafted.colors,
-            ...built.notes,
-          },
-        ],
+        columns: spec.noteColumns.map((c) => ({ key: c.key, label: c.label })),
+        rows: [{ ...built.outcome.notes }],
       },
-      { kind: "LIST", title: "故事", entries: storyLine },
-      ...(ask === null ? [] : [{ kind: "LIST" as const, title: "提示词", entries: [ask.prompt] }]),
-    ],
-  };
+    ]),
+  ];
 }

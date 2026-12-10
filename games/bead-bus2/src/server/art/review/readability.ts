@@ -4,6 +4,7 @@
 import { type OrchestrationContext, type ReportBlock, z } from "@erp4/sdk";
 import { artworkPng } from "../artwork-file.ts";
 import type { Grid } from "../image.ts";
+import { type ConclusionRow, step } from "../report-parts.ts";
 
 /** 平台的图文匹配子 Job 类型（ADR-0019 §16）。 */
 export const IMAGES_MATCH = "images.match";
@@ -149,19 +150,38 @@ export const readableAttribute = (reading: ReadabilityReading): Record<string, s
   reading.status === "MEASURED" ? { readable: readableValue(reading) } : {};
 
 /** 报告块：结论一句 + 概率最高的几条标签。 */
-export function readabilityReport(subject: string, reading: ReadabilityReading): ReportBlock {
-  if (reading.status === "UNMEASURED") return { kind: "LIST", title: "可读性（未测）", entries: [reading.reason] };
-  const verdict = isReadable(reading) ? "认得出" : "存疑";
+/** 结论里的一行：只记录，判定写读数（认得出 / 存疑），没测成写「—」。 */
+export function readabilityRow(subject: string, reading: ReadabilityReading): ConclusionRow {
+  if (reading.status === "UNMEASURED")
+    return { item: "可读性", requirement: "只记录", measured: `未测：${reading.reason}`, verdict: "—" };
   return {
-    kind: "TABLE",
-    title: `可读性：${verdict}（「${subject}」排第 ${reading.rank} / ${reading.labels}，${reading.model}）`,
-    columns: [
-      { key: "label", label: "标签" },
-      { key: "probability", label: "概率" },
-    ],
-    rows: reading.top.map((t) => ({
-      label: t.truth ? `${t.label}（真题材）` : t.label,
-      probability: Math.round(t.probability * 1000) / 1000,
-    })),
+    item: "可读性",
+    requirement: "只记录：题材在通用题材里排第 1 为认得出",
+    measured: `「${subject}」排第 ${reading.rank} / ${reading.labels}`,
+    verdict: isReadable(reading) ? "认得出" : "存疑",
   };
+}
+
+/** 评审这一步：概率最高的几条标签与模型（没测成写原因）。 */
+export function readabilityStep(subject: string, reading: ReadabilityReading): ReportBlock {
+  if (reading.status === "UNMEASURED") return step("可读性评审", "未测", [{ kind: "LIST", entries: [reading.reason] }]);
+  return step(
+    "可读性评审",
+    `${isReadable(reading) ? "认得出" : "存疑"}：「${subject}」排第 ${reading.rank} / ${reading.labels}`,
+    [
+      {
+        kind: "TABLE",
+        title: "概率最高的标签",
+        columns: [
+          { key: "label", label: "标签" },
+          { key: "probability", label: "概率" },
+        ],
+        rows: reading.top.map((t) => ({
+          label: t.truth ? `${t.label}（真题材）` : t.label,
+          probability: Math.round(t.probability * 1000) / 1000,
+        })),
+      },
+      { kind: "LIST", title: "图文匹配模型", entries: [reading.model] },
+    ],
+  );
 }

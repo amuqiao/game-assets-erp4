@@ -8,21 +8,25 @@
       "user": "Picture: {{width}}x{{height}} pixels, background {{composition}}.\nWords:\n{{words}}\nExtra request (may be empty): {{brief}}",
       "fields": {
         "title": {
+          "title": "名称",
           "max": 20,
           "ascii": false,
           "description": "A short Chinese name for the picture, Chinese only, no quotes."
         },
         "subject": {
+          "title": "主体",
           "max": 500,
           "ascii": true,
           "description": "English: the main subject as drawn: who it is, its framing, what it does, holds and wears, its face. No background."
         },
         "background": {
+          "title": "背景",
           "max": 300,
           "ascii": true,
           "description": "English: the place behind the subject as a few big simple shapes, with the time and the main colors when given. No characters."
         },
         "story_zh": {
+          "title": "小故事",
           "max": 100,
           "ascii": false,
           "report_only": true,

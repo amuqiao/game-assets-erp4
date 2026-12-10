@@ -13,6 +13,7 @@ import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
 import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";
+import { step } from "../../report-parts.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 import { sceneLabels } from "../pixel-openai/pixel.ts";
@@ -138,6 +139,12 @@ export const artImport = defineJob({
     // 评估器要至少一颗珠子才能量画面；整张透明的原图在这里就拒收。
     if (candidate.grid.rows.every((row) => row.replaceAll(EMPTY_CELL, "") === ""))
       return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", "原图还原后没有一颗珠子（整张透明）");
-    return finishSingle(ctx, IMPORT, p, seed, candidate, [{ kind: "LIST", title: "来源与授权", entries: [p.source] }]);
+    return finishSingle(ctx, IMPORT, p, seed, candidate, {
+      before: [
+        step("导入", `${KINDS[p.kind].split("：")[0]}；${candidate.detail}`, [
+          { kind: "LIST", title: "来源与授权", entries: [p.source] },
+        ]),
+      ],
+    });
   },
 });

@@ -136,6 +136,11 @@ function measuredAttributes(grid: Grid, size: ArtSize, picture: PictureAssessmen
     colorfulness: structure.colorfulness,
     pattern_kl: reference.patternKl,
     area_w1: reference.areaW1,
+    flat_noise: v.flat_noise,
+    eff_colors: v.eff_colors,
+    mirror: v.mirror,
+    edge_de: v.edge_de,
+    hard_edges: v.hard_edges,
   };
 }
 

@@ -142,3 +142,15 @@ export const GRID_NOTE_COLUMNS = [
   { key: "impurity", label: "格内杂色率" },
   { key: "merged", label: "合并色数" },
 ] as const;
+
+/** 还原这一步的一句话：模型画的格数、是否居中裁到预设、合并了几色。 */
+export function restoredDetail(
+  r: { readonly cols: number; readonly rows: number; readonly merged: number },
+  size: { readonly width: number; readonly height: number },
+): string {
+  const drawn =
+    r.cols === size.width && r.rows === size.height
+      ? `还原 ${size.width}×${size.height} 格`
+      : `模型画了 ${r.cols}×${r.rows} 格，居中裁到 ${size.width}×${size.height}`;
+  return `${drawn}，合并 ${r.merged} 色`;
+}

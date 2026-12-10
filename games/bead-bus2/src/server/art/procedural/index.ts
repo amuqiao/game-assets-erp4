@@ -14,14 +14,24 @@ import { SplitMix64, splitMix64 } from "../../../shared/random.ts";
 import { ArtProceduralParams } from "../../job-schemas.ts";
 import { percent } from "../../make/report-format.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../artwork-file.ts";
+import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import type { ChainInfo } from "../chains/kit.ts";
 import { type Evaluation, evaluate } from "../evaluate.ts";
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
+import {
+  admissionRow,
+  candidateReadingsTable,
+  conclusionTable,
+  configSection,
+  numberSteps,
+  pictureRow,
+  step,
+} from "../report-parts.ts";
 import { type ArtSize, artSizeByKey } from "../sizes.ts";
 import { type Generated, generate } from "./generate.ts";
-import { type Knobs, resolveKnobs } from "./knobs.ts";
+import { type Knobs, resolveKnobs, SYMMETRY_TITLES, type Symmetry } from "./knobs.ts";
 
 export { type Generated, GIBBS_ROUNDS, generate, partition } from "./generate.ts";
 export * from "./knobs.ts";
@@ -138,93 +148,114 @@ const verdict = (c: ProceduralCandidate, i: number, result: PickResult) => {
   return rank >= 0 ? `选中（第 ${rank + 1}）` : "准入，未选";
 };
 
-/** 报告（B2-0016 §5）：参数、每个候选的旋钮与评估读数、挑选结果。一次产出的几张画作共用同一份。 */
+/** 旋钮的中文名（与参数的 `title` 一致）。 */
+const KNOB_TITLES = {
+  colors: "颜色数",
+  regions: "区域数",
+  coupling: "Potts 耦合强度",
+  outline_width: "描边宽度",
+  weight_sigma: "权重离散度",
+  symmetry: "对称",
+} as const;
+
+/** 报告（B2-0016 §5，ADR-0023 §2）：结论（挑选、准入、每张的画面规格）与竞品对比常显；步骤：参数 → 候选与挑选 → 生效配置。一次产出的几张画作共用同一份。 */
 export function proceduralReport(
   params: Params,
   seed: number,
   candidates: readonly ProceduralCandidate[],
   result: PickResult,
 ): ReportBlock[] {
-  const model = candidates[0] === undefined ? "" : pictureModelRef(candidates[0].evaluation.picture.resolved.model);
-  const given = (v: unknown) => (v === undefined ? "按候选抽" : Array.isArray(v) ? `[${v.join(", ")}]` : String(v));
-  return [
-    {
-      kind: "TABLE",
-      title: "结论",
-      columns: [
-        { key: "label", label: "项" },
-        { key: "value", label: "值" },
-      ],
-      rows: [
-        { label: "挑选", value: `${result.picked.length} / ${params.count} 张（候选 ${candidates.length}）` },
-        { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
-        { label: "画面模型", value: model },
-        { label: "种子", value: seed },
-      ],
-    },
-    {
-      kind: "SECTION",
-      title: "参数",
-      summary: `颜色数 ${given(params.colors)}，区域数 ${given(params.regions)}`,
-      collapsed: true,
-      blocks: [
-        {
-          kind: "TABLE",
-          columns: [
-            { key: "label", label: "旋钮" },
-            { key: "value", label: "给定" },
-          ],
-          rows: (["colors", "regions", "coupling", "outline_width", "weight_sigma", "symmetry"] as const).map((k) => ({
-            label: k,
-            value: given(params[k]),
-          })),
-        },
-      ],
-    },
-    {
-      kind: "SECTION",
-      title: "候选",
-      summary: candidates.map((c, i) => verdict(c, i, result).split("：")[0]).join("、"),
-      blocks: [
-        {
-          kind: "IMAGES",
-          title: "候选图",
-          images: candidates.map((c, i) => ({
-            label: `候选 ${i + 1}`,
-            caption: verdict(c, i, result).slice(0, 200),
-            highlight: result.picked.includes(i),
-            source: inlineGrid(c),
-          })),
-        },
-        {
-          kind: "TABLE",
-          title: "旋钮与读数",
-          columns: [
-            { key: "n", label: "候选" },
-            { key: "knobs", label: "颜色数 / 区域数 / 耦合强度 / 描边宽度 / 权重离散度 / 镜像对称" },
-            { key: "loss", label: "画面损失" },
-            { key: "big_share", label: "大区域占比" },
-            { key: "locked", label: "门控占比" },
-            { key: "region_cv", label: "区域面积变异系数" },
-            { key: "max_gate_share", label: "单锁最大门控占比" },
-            { key: "lock_depth", label: "锁钥嵌套深度" },
-            { key: "verdict", label: "判定" },
-          ],
-          rows: candidates.map((c, i) => ({
-            n: i + 1,
-            knobs: `${c.knobs.colors} / ${c.knobs.regions} / ${c.knobs.coupling} / ${c.knobs.outline_width} / ${c.knobs.weight_sigma} / ${c.knobs.symmetry === "mirror" ? "对称" : "不对称"}`,
-            loss: Math.round(c.evaluation.picture.loss * 100) / 100,
-            big_share: percent(c.evaluation.picture.values.big_share),
-            locked: percent(c.evaluation.picture.values.locked as number),
-            region_cv: c.evaluation.structure.regionCv,
-            max_gate_share: percent(c.evaluation.structure.maxGateShare),
-            lock_depth: c.evaluation.structure.lockDepth,
-            verdict: verdict(c, i, result),
-          })),
-        },
-      ],
-    },
-  ];
+  const size = artSizeByKey(params.size);
+  const first = candidates[result.picked[0] ?? 0] as ProceduralCandidate;
+  const resolved = first.evaluation.picture.resolved;
+  const given = (v: unknown) => (v === undefined ? "按候选抽" : Array.isArray(v) ? `${v.join("–")}` : String(v));
+  const symmetry = (v: string) => SYMMETRY_TITLES[v as Symmetry] ?? v;
+  return numberSteps([
+    conclusionTable([
+      {
+        item: "挑选",
+        requirement: `从 ${candidates.length} 张候选挑 ${params.count} 张（${PICK_CRAFTS.get(params.pick_craft).title}）`,
+        measured: `挑中 ${result.picked.length} 张：${result.picked.map((i) => `候选 ${i + 1}`).join("、")}`,
+        verdict: result.picked.length === params.count ? "足数" : "不足",
+      },
+      admissionRow([]),
+      ...result.picked.map((i) =>
+        pictureRow((candidates[i] as ProceduralCandidate).evaluation.picture, `·候选 ${i + 1}`),
+      ),
+    ]),
+    ...(size.key === "s38x52"
+      ? [
+          benchmarkChart(
+            result.picked.map((i) => {
+              const c = candidates[i] as ProceduralCandidate;
+              return { label: proceduralTitle(seed, i), values: benchmarkValues(c.generated.grid, c.evaluation) };
+            }),
+          ),
+        ]
+      : []),
+    step("参数", `颜色数 ${given(params.colors)}，区域数 ${given(params.regions)}`, [
+      {
+        kind: "TABLE",
+        columns: [
+          { key: "label", label: "旋钮" },
+          { key: "value", label: "给定" },
+        ],
+        rows: (Object.keys(KNOB_TITLES) as (keyof typeof KNOB_TITLES)[]).map((k) => ({
+          label: KNOB_TITLES[k],
+          value: k === "symmetry" && typeof params[k] === "string" ? symmetry(params[k]) : given(params[k]),
+        })),
+      },
+    ]),
+    step("候选与挑选", candidates.map((c, i) => verdict(c, i, result).split("：")[0]).join("、"), [
+      {
+        kind: "IMAGES",
+        title: "候选图",
+        images: candidates.map((c, i) => ({
+          label: `候选 ${i + 1}`,
+          caption: verdict(c, i, result).slice(0, 200),
+          highlight: result.picked.includes(i),
+          source: inlineGrid(c),
+        })),
+      },
+      {
+        kind: "TABLE",
+        title: "旋钮与结构读数",
+        columns: [
+          { key: "n", label: "候选" },
+          ...(Object.keys(KNOB_TITLES) as (keyof typeof KNOB_TITLES)[]).map((k) => ({ key: k, label: KNOB_TITLES[k] })),
+          { key: "region_cv", label: "区域面积变异系数" },
+          { key: "max_gate_share", label: "单锁最大门控占比" },
+          { key: "lock_depth", label: "锁钥嵌套深度" },
+        ],
+        rows: candidates.map((c, i) => ({
+          n: `候选 ${i + 1}`,
+          colors: c.knobs.colors,
+          regions: c.knobs.regions,
+          coupling: c.knobs.coupling,
+          outline_width: c.knobs.outline_width,
+          weight_sigma: c.knobs.weight_sigma,
+          symmetry: symmetry(c.knobs.symmetry),
+          region_cv: c.evaluation.structure.regionCv,
+          max_gate_share: percent(c.evaluation.structure.maxGateShare),
+          lock_depth: c.evaluation.structure.lockDepth,
+        })),
+      },
+      candidateReadingsTable(
+        candidates.map((c, i) => ({
+          label: `候选 ${i + 1}`,
+          picture: c.evaluation.picture,
+          verdict: verdict(c, i, result),
+        })),
+      ),
+    ]),
+    configSection([
+      { label: "链路", value: `${PROCEDURAL.title}（${PROCEDURAL.key}，版本 ${PROCEDURAL.version}）` },
+      { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
+      { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
+      { label: "尺寸", value: size.title },
+      { label: "种子", value: seed },
+    ]),
+  ]);
 }
 
 /** 程序生图（B2-0016 §5）：按种子与结构旋钮直接构造网格，共用评估器评估、共用选择器挑选后落件；免费、可整段重跑。 */

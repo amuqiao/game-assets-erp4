@@ -75,10 +75,21 @@ describe("art_pixel_openai", SLOW, () => {
     expect(attributeIssuesOf(artwork, item?.attributes ?? {})).toEqual([]);
     expect(artwork.validate_content?.(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(reportProblems(item?.report?.bytes ?? new Uint8Array())).toEqual([]);
-    const section = reportOf(item?.report?.bytes).blocks.find(
-      (b) => b.kind === "SECTION" && b.title === "抽卡、写故事、生图与还原",
+    // 报告（ADR-0023 §2）：结论在前（含可读性一行），步骤按链路顺序编号，生效配置在最后。
+    const blocks = reportOf(item?.report?.bytes).blocks;
+    const conclusion = blocks[0];
+    expect(conclusion).toMatchObject({ kind: "TABLE", title: "结论" });
+    expect(conclusion?.kind === "TABLE" ? conclusion.rows.map((r) => r.item) : []).toEqual(
+      expect.arrayContaining(["准入", "保真分", "可读性"]),
     );
-    expect(section).toBeDefined();
+    expect(blocks.flatMap((b) => (b.kind === "SECTION" && b.collapsed === true ? [b.title] : []))).toEqual([
+      "① 抽卡与写故事",
+      "② 生图",
+      "③ 还原",
+      "④ 评估",
+      "⑤ 可读性评审",
+      "生效配置",
+    ]);
   });
 
   test("the card follows the seed: same seed same card, a different seed another one", async () => {

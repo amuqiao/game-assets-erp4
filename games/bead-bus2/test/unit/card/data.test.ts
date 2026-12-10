@@ -117,7 +117,7 @@ describe("prompts config", () => {
     const stories = input.cardPrompts.stories as Record<string, Record<string, Record<string, unknown>>>;
     stories.pixel = { ...stories.pixel, user: "{{width}}" } as never;
     (stories.scene as { fields: Record<string, unknown> }).fields = {
-      title: { max: 30, ascii: false, description: "name" },
+      title: { title: "title", max: 30, ascii: false, description: "name" },
     };
     const message = problemsOf(input);
     expect(message).toContain("story pixel: must use {{words}}");

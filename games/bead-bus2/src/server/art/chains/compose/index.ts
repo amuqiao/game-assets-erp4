@@ -10,6 +10,7 @@ import { paletteDistance } from "../../color.ts";
 import type { Grid } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { lightness } from "../../regions.ts";
+import { step } from "../../report-parts.ts";
 import { artSizeByKey } from "../../sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../sprite.ts";
 import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
@@ -201,27 +202,30 @@ export const artCompose = defineJob({
     if (!composed.ok) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", composed.problem);
     const spriteTitle = String(spriteItem.attributes.title);
     const remapped = Object.entries(composed.remapped).map(([b, s]) => `${b}→${s}`);
+    const detail = `角色 ${composed.spriteColors.length} 色（含描边 ${composed.outline}，环 ${composed.ring} 格），背景预算 ${composed.budget} 色${remapped.length > 0 ? `，近色归并 ${remapped.join(" ")}` : ""}`;
+    // 卡不复制：经来源 `sprite.card` 查（能推出的不存，同取景，B2-0017 §3）；报告里写出来方便看。
+    const card = spriteItem.attributes.card;
     return finishSingle(
       ctx,
       COMPOSE,
       p,
       seed,
+      { grid: composed.grid, fidelity: null, title: spriteTitle, detail },
       {
-        grid: composed.grid,
-        fidelity: null,
-        title: spriteTitle,
-        detail: `角色 ${composed.spriteColors.length} 色（含描边 ${composed.outline}，环 ${composed.ring} 格），背景预算 ${composed.budget} 色${remapped.length > 0 ? `，近色归并 ${remapped.join(" ")}` : ""}`,
+        before: [
+          step("合成", detail, [
+            {
+              kind: "LIST",
+              title: "合成来源",
+              entries: [
+                `角色：${spriteTitle}（${spriteItem.item_id}）`,
+                `背景：${String(backdropItem.attributes.title)}（${backdropItem.item_id}）`,
+                ...(typeof card === "string" ? [`卡（角色与背景同卡）：${card}`] : []),
+              ],
+            },
+          ]),
+        ],
       },
-      [
-        {
-          kind: "LIST",
-          title: "合成来源",
-          entries: [
-            `角色：${spriteTitle}（${spriteItem.item_id}）`,
-            `背景：${String(backdropItem.attributes.title)}（${backdropItem.item_id}）`,
-          ],
-        },
-      ],
     );
   },
 });

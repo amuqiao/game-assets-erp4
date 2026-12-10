@@ -52,6 +52,8 @@ const PoolsFile = z.strictObject({
 });
 
 const Field = z.strictObject({
+  /** 中文名（报告里显示）。 */
+  title: z.string().min(1),
   max: z.int().min(1),
   ascii: z.boolean(),
   description: z.string().min(1),

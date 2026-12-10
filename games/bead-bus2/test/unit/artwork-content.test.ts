@@ -40,9 +40,15 @@ const PICTURE_NAMES = [
   "color_entropy",
   "outline_coverage",
   "colorfulness",
-  // 与竞品参考分布的距离（B2-0006 §9.1）：只记录。
+  // 与竞品参考分布的距离（B2-0006 §9.1）。
   "pattern_kl",
   "area_w1",
+  // 画风与纹理（p3 版本 6、7 进损失）。
+  "flat_noise",
+  "eff_colors",
+  "mirror",
+  "edge_de",
+  "hard_edges",
 ] as const;
 /** 画面读数（原件测得，`validate_content` 核对）。 */
 const READING_NAMES = PICTURE_NAMES.slice(4);

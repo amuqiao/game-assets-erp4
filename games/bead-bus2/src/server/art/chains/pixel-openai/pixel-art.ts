@@ -5,7 +5,7 @@ import type { RgbaImage } from "@erp4/sdk/png";
 import { PICTURE_LOSS } from "../../preferences.ts";
 import type { ArtSize } from "../../sizes.ts";
 import { CHAIN_SIZES, type ChainInfo } from "../kit.ts";
-import { GRID_NOTE_COLUMNS, gridNotes, restoreOnGrid } from "./grid.ts";
+import { GRID_NOTE_COLUMNS, gridNotes, restoredDetail, restoreOnGrid } from "./grid.ts";
 import { ARTWORK_LANDING, definePaidChain, PAID_SHAPE, type PaidChainSpec, type PaidCommon } from "./orchestrate.ts";
 import { sceneLabels, tidy } from "./pixel.ts";
 import { aspectCrop, cellAgreement, restoreGrid, trimBorders } from "./restore.ts";
@@ -53,7 +53,7 @@ const spec: PaidChainSpec<P> = {
       candidate: {
         grid: r.grid,
         fidelity: r.fidelity,
-        detail: `还原 ${r.cols}×${r.rows}，合并 ${r.merged} 色`,
+        detail: restoredDetail(r, size),
       },
       notes: gridNotes(r),
     };

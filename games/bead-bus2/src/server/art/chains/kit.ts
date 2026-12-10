@@ -11,7 +11,6 @@ import {
   z,
 } from "@erp4/sdk";
 import { ART_TITLE_MAX, Seed32 } from "../../job-schemas.ts";
-import { percent } from "../../make/report-format.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE, type SourceKind } from "../artwork-file.ts";
 import { benchmarkChart, benchmarkValues } from "../benchmark.ts";
 import { type Evaluation, evaluate } from "../evaluate.ts";
@@ -20,6 +19,18 @@ import { mergeToN } from "../merge.ts";
 import { PICK_CRAFTS, type PickResult, pickArtworks } from "../pick-craft.ts";
 import { pictureModelRef } from "../picture/index.ts";
 import { reportFile } from "../report.ts";
+import {
+  admissionRow,
+  type ConclusionRow,
+  candidateReadingsTable,
+  conclusionTable,
+  configSection,
+  fidelityRow,
+  numberSteps,
+  pictureMetricsTable,
+  pictureRow,
+  step,
+} from "../report-parts.ts";
 import { type ArtSize, artSizeByKey, artSizeTitle } from "../sizes.ts";
 
 /** 链路的身份：Job 类型是 `bead_bus2.<key>`，画作属性 `chain` 记 key、`chain_version` 记版本（改生成算法即 +1）。 */
@@ -40,6 +51,16 @@ export interface ChainCandidate {
   readonly title?: string;
   /** 候选自带的属性（如抽卡的取景），落件时并进件的属性。 */
   readonly attributes?: Readonly<Record<string, string | number>>;
+}
+
+/**
+ * 链路自己的报告（ADR-0023 §2）：`before` 是评估之前的步骤（按链路顺序，顶层收起的节）；`rows` 是结论里另加的行；
+ * `after` 是评估之后的步骤（如可读性评审）。底座补上结论、评估或挑选、生效配置，再给步骤编号。
+ */
+export interface ChainReport {
+  readonly before?: readonly ReportBlock[];
+  readonly rows?: readonly ConclusionRow[];
+  readonly after?: readonly ReportBlock[];
 }
 
 /** 链路共用的尺寸：铺满的四档，默认 38×52（竞品基准只有 38×52）。 */
@@ -135,7 +156,7 @@ export function finishChain(
   params: ChainCommon,
   seed: number,
   candidates: readonly ChainCandidate[],
-  extraReport: readonly ReportBlock[] = [],
+  extraReport: ChainReport = {},
   /** 链路自己的属性，如抽签数据的版本 `vocab_version`。 */
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
@@ -203,7 +224,7 @@ export function finishSingle(
   params: SingleCommon,
   seed: number,
   raw: ChainCandidate,
-  extraReport: readonly ReportBlock[] = [],
+  extraReport: ChainReport = {},
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
   const size = artSizeByKey(params.size);
@@ -246,9 +267,13 @@ const verdict = (e: Evaluated, i: number, result: PickResult) => {
   return rank >= 0 ? `选中（第 ${rank + 1}）` : "准入，未选";
 };
 
-const round2 = (v: number) => Math.round(v * 100) / 100;
+const inlinePng = (grid: Grid) =>
+  ({ kind: "INLINE", media_type: "image/png", data: Buffer.from(artworkPng(grid)).toString("base64") }) as const;
 
-/** 报告：结论、与竞品对比（挑中的）、候选图与读数，链路自己的块放在最后。`params` 为 null 即单张（没有挑选）。 */
+/**
+ * 报告（ADR-0023 §2，B2-0005 §4.3）：结论（要求、实测、判定）与 38×52 的竞品对比常显；步骤按链路顺序——链路自己的
+ * 前几步 → 评估（单张）或候选与挑选（多张）→ 链路自己的后几步 → 生效配置。`params` 为 null 即单张（没有挑选）。
+ */
 function chainReport(
   chain: ChainInfo,
   params: ChainCommon | null,
@@ -257,40 +282,32 @@ function chainReport(
   evaluated: readonly Evaluated[],
   result: PickResult,
   titleOf: (i: number) => string,
-  extra: readonly ReportBlock[],
+  extra: ChainReport,
 ): ReportBlock[] {
-  const model = evaluated[0] === undefined ? "" : pictureModelRef(evaluated[0].evaluation.picture.resolved.model);
+  const first = evaluated[result.picked[0] ?? 0] as Evaluated;
+  const resolved = first.evaluation.picture.resolved;
   const picked = result.picked.map((i) => {
     const e = evaluated[i] as Evaluated;
     return { label: titleOf(i), values: benchmarkValues(e.candidate.grid, e.evaluation) };
   });
-  return [
-    {
-      kind: "TABLE",
-      title: "结论",
-      columns: [
-        { key: "label", label: "项" },
-        { key: "value", label: "值" },
-      ],
-      rows: [
-        { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
-        ...(params === null
-          ? []
-          : [
-              { label: "挑选", value: `${result.picked.length} / ${params.count} 张（候选 ${evaluated.length}）` },
-              { label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` },
-            ]),
-        { label: "画面模型", value: model },
-        { label: "尺寸", value: size.title },
-        { label: "种子", value: seed },
-      ],
-    },
-    ...(size.key === "s38x52" ? [benchmarkChart(picked)] : []),
-    {
-      kind: "SECTION",
-      title: "候选",
-      summary: evaluated.map((e, i) => verdict(e, i, result).split("：")[0]).join("、"),
-      blocks: [
+  const single = params === null;
+  const rows: ConclusionRow[] = single
+    ? [admissionRow(first.problems), pictureRow(first.evaluation.picture), fidelityRow(first.candidate.fidelity)]
+    : [
+        {
+          item: "挑选",
+          requirement: `从 ${evaluated.length} 张候选挑 ${params.count} 张（${PICK_CRAFTS.get(params.pick_craft).title}）`,
+          measured: `挑中 ${result.picked.length} 张：${result.picked.map((i) => `候选 ${i + 1}`).join("、")}`,
+          verdict: result.picked.length === params.count ? "足数" : "不足",
+        },
+        admissionRow([]),
+        ...result.picked.map((i) => pictureRow((evaluated[i] as Evaluated).evaluation.picture, `·候选 ${i + 1}`)),
+      ];
+  const evaluation = single
+    ? step("评估", `${first.evaluation.picture.hit ? "命中" : "未命中"}，画面损失 ${first.evaluation.picture.loss}`, [
+        pictureMetricsTable(first.evaluation.picture),
+      ])
+    : step("候选与挑选", evaluated.map((e, i) => verdict(e, i, result).split("：")[0]).join("、"), [
         {
           kind: "IMAGES",
           title: "候选图",
@@ -298,52 +315,33 @@ function chainReport(
             label: `候选 ${i + 1}`,
             caption: `${verdict(e, i, result)}；${e.candidate.detail}`.slice(0, 200),
             highlight: result.picked.includes(i),
-            source: {
-              kind: "INLINE",
-              media_type: "image/png",
-              data: Buffer.from(artworkPng(e.candidate.grid)).toString("base64"),
-            },
+            source: inlinePng(e.candidate.grid),
           })),
         },
-        {
-          kind: "TABLE",
-          title: "读数",
-          columns: [
-            { key: "n", label: "候选" },
-            { key: "loss", label: "画面损失" },
-            { key: "mean_region", label: "平均区域面积" },
-            { key: "noise", label: "孤立像素率" },
-            { key: "big_share", label: "大区域占比" },
-            { key: "choice_3", label: "分支因子·中段" },
-            { key: "pattern_kl", label: "局部模式 KL 散度" },
-            { key: "area_w1", label: "区域面积分布距离" },
-            { key: "outline", label: "描边覆盖率" },
-            { key: "locked", label: "门控占比" },
-            { key: "fidelity", label: "保真分" },
-            { key: "verdict", label: "判定" },
-          ],
-          rows: evaluated.map((e, i) => {
-            const v = e.evaluation.picture.values;
-            return {
-              n: i + 1,
-              loss: round2(e.evaluation.picture.loss),
-              mean_region: v.mean_region,
-              noise: percent(v.noise),
-              big_share: percent(v.big_share),
-              choice_3: v.choice_3,
-              pattern_kl: e.evaluation.reference.patternKl,
-              area_w1: e.evaluation.reference.areaW1,
-              outline: percent(e.evaluation.structure.outlineCoverage),
-              locked: percent(v.locked),
-              fidelity: e.candidate.fidelity === null ? "缺项" : percent(e.candidate.fidelity),
-              verdict: verdict(e, i, result),
-            };
-          }),
-        },
-      ],
-    },
-    ...extra,
-  ];
+        candidateReadingsTable(
+          evaluated.map((e, i) => ({
+            label: `候选 ${i + 1}`,
+            picture: e.evaluation.picture,
+            verdict: verdict(e, i, result),
+          })),
+        ),
+      ]);
+  return numberSteps([
+    conclusionTable([...rows, ...(extra.rows ?? [])]),
+    ...(size.key === "s38x52" ? [benchmarkChart(picked)] : []),
+    ...(extra.before ?? []),
+    evaluation,
+    ...(extra.after ?? []),
+    configSection([
+      { label: "链路", value: `${chain.title}（${chain.key}，版本 ${chain.version}）` },
+      { label: "画面模型", value: `${pictureModelRef(resolved.model)}，区间 ${resolved.profile}` },
+      ...(single
+        ? []
+        : [{ label: "挑选规则", value: `${PICK_CRAFTS.get(params.pick_craft).title}（${result.rule}）` }]),
+      { label: "尺寸", value: size.title },
+      { label: "种子", value: seed },
+    ]),
+  ]);
 }
 
 /** 免费、确定的链路（LEAF）：按参数与种子出全部候选，交给 `finishChain`。 */
