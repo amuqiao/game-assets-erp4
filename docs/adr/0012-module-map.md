@@ -32,7 +32,7 @@ ERP3 模块边界大体合理，但出现过依赖回环的苗头（档位放在
 
 例外：`audit` schema 由两方共用——`audit.records` 归 `packages/platform`（只追加），`audit.settings` 归 `modules/audit`；`modules/audit` 读写记录只经平台的端口与查询函数，不直接写 SQL（agent 裁决，M5）。
 
-依赖方向：`games` ← `items` ← `production`、`images`；`images` ← `production`（产件提交生图子 Job、读证据，agent 裁决，M4）；`items` ← `albums`；`games` ← `albums`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 经平台服务读登记的回收站种类（ADR-0013 §2），不依赖 `items`、`albums` 包；`audit` → `jobs`（保留期清理是 Job 类型）；`play` 依赖 `items`、`games`；`texts` → `jobs`，没有模块依赖 `texts`（游戏按类型名提交 `texts.generate` 子 Job，ADR-0019 §9）。`schedules.scan` 由 host 经引擎 `register` 交给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
+依赖方向（箭头指向被依赖方）：`items` → `games`；`production` → `items`；`items` → `images`（导入件读证据）；`production` → `images`（产件提交生图子 Job、读证据，agent 裁决，M4）；`albums` → `items`；`albums` → `games`（判产品停用，agent 裁决，M3）；`schedules` → `jobs`、`items`；`jobs` 被所有提交 Job 的模块依赖；`trash` 经平台服务读登记的回收站种类（ADR-0013 §2），不依赖 `items`、`albums` 包；`audit` → `jobs`（保留期清理是 Job 类型）；`play` 依赖 `items`、`games`；`texts` → `jobs`，没有模块依赖 `texts`（游戏按类型名提交 `texts.generate` 子 Job，ADR-0019 §9）。`schedules.scan` 由 host 经引擎 `register` 交给 `jobs` 的定时，不构成 `jobs` → `schedules` 的包依赖。
 
 ### 2. 跨模块协作
 

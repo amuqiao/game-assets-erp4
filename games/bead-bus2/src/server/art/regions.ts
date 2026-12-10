@@ -1,5 +1,4 @@
-// 加工工序共用的网格工具：4 邻接连通块标记（同 scikit-image `measure.label(connectivity=1)` 的口径，按行优先扫描编号，
-// 结果确定）、块之间的邻接、调色板色的明度与色差。
+// 调色板色的网格工具：调色板序号、明度、色系判断、色差与按条件取色；角色件、合成与描边共用。
 import { PALETTE } from "../../shared/palette.ts";
 import { PALETTE_LAB, paletteDistance } from "./color.ts";
 

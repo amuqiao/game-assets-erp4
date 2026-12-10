@@ -1,5 +1,5 @@
 // 关卡格式 `bead-bus2-level@2` 的读取器（B2-0003 §2）：严格读取一次报全，结构无误后查合法性（含机制 H1），再按 5 个
-// 车位重放见证，不赢即拒收并指出第几步与原因；带机制字段的关卡在 P1 报「机制尚未实现」；规范 JSON 同一关卡同一字节；
+// 车位重放见证（机制按 P2 结算规则），不赢即拒收并指出第几步与原因；规范 JSON 同一关卡同一字节；
 // ★ 属性由原件推出。
 import { describe, expect, test } from "vitest";
 import { Car } from "../../src/server/job-schemas.ts";

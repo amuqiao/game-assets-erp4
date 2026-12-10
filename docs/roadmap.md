@@ -1046,6 +1046,15 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 工作台：列表展开的子 Job 跟随「含内部类型」，Job 树默认隐藏内部子 Job、可勾选显示（ADR-0036）。Job 类型可见性不变：只作子步骤的构造、精测、生图、写故事是内部类型；角色件、背景件、合成能单独跑，保持公开。
 - 未做：开发库里已删类型的旧 Job 记录（`level_search`、`theme_record`、`themes_generate`、`art_openai_sprite`）与测试版珠车的旧数据保留，清理另须用户同意。
 
+### 整体收口与关卡导出重做（2026-12-10 完成）
+
+用户 2026-12-10：「整个项目再收口，查漏补缺，夯实基建，还有关卡数据导出……是否是配置项……不写死」「数据只负责导出把，把数据格式规定好就行了」。开工前派只读子 agent 全仓查漏、对抗审查导出 ADR（5 must-fix、10 should-fix 并入）。
+
+- 导出（B2-0013 v3）：关卡文件固定为发布关卡 `@2`（含机制字段，共享读取器 `readPublishedLevel`）；清单元数据、附不附解法与规则核对向量由导出档案 `data/export-profiles.json` 配置，每个档案一个导出格式（`bead-bus2.client`、`bead-bus2.port`）；档案摘要自动推出；包里附 JSON Schema；导出只校验「是关卡、可读、见证能赢」，编册规则归曲线与分配。带机制的关卡可导出。
+- 一把尺子：画面层模拟局数统一为 256（`PICTURE_GAMES`），画作属性的画面损失与评估器一致（查漏 must-fix：64 局与 256 局在测试集 13 张里有 6 张损失不同）。
+- 查漏：过时注释与文档（插画链路遗留、README、B2-0008/0010、ARCHITECTURE、ADR 路径）、死代码（`CUE_PRIORITY`、`isChoiceKey`、`DifficultyRulerEntry`）。
+- 未做：平台 `images.match`（CLIP 图文匹配，`@huggingface/transformers` 与 154 MB 模型）已无调用方，删除属运行时依赖门槛，待用户裁定；性能快照（`test/perf`）在调色板与 Smax 改动后可能过期，需空闲机器跑 `pnpm perf` 复核；未用导出的盘点工具（knip）未引入。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：

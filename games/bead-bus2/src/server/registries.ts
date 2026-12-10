@@ -101,8 +101,6 @@ export const DifficultyRulerContract = registryContract({
   ],
 });
 
-export type DifficultyRulerEntry = ReturnType<typeof DifficultyRulerContract.define>;
-
 /** 难度模型 `l2`（B2-0008 §7.1）：L2 普通玩家为裁判，同族玩家 L1 只记录。 */
 const l2 = DifficultyRulerContract.define(
   { key: "l2", version: 1, title: "L2 普通玩家", meta: L2_META },

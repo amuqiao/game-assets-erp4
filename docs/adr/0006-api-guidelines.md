@@ -48,7 +48,7 @@
 
 ### 3. 规则测试
 
-`tooling/openapi-rules.test.ts` 遍历生成的 OpenAPI，逐条检查：
+`tooling/test/contract/openapi-rules.test.ts` 遍历生成的 OpenAPI，逐条检查：
 
 - 路径段 kebab-case、集合复数（单例路径表除外）、自定义方法在白名单内；游戏内资源有游戏前缀（无前缀表除外）——各表见 ADR-0040 §5；
 - 属性与参数 snake_case；

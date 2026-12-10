@@ -48,7 +48,7 @@ export const ARTWORK_LANDING: Landing = {
   finish: finishSingle,
 };
 
-/** 花费不明或熔断：失败不可重试（ADR-0019 §4，同插画链路）。 */
+/** 花费不明或熔断：失败不可重试（ADR-0019 §4）。 */
 const PURCHASE_STOPPERS = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 /** `images.generate` 的结果：证据与实际调用的模型；形状不对是平台违约。 */
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });

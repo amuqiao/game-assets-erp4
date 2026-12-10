@@ -103,8 +103,8 @@ host 组合根 ──④游戏 SDK 合同：装配 defineGame → 冻结注册�
 
 | 检查 | 位置 | 失败条件 |
 | --- | --- | --- |
-| 0040 ↔ OpenAPI 双向比对 | `tooling/openapi-rules.test.ts` | 解析 ADR-0040 各端点表的「方法 + 路径」，取里程碑 ≤ 当前已交付里程碑（`tooling/contract-milestone.ts`，每个里程碑收口时推进）的部分，与 `openapi.json` 比对：多一个或少一个都失败，未到期的端点不得提前出现；`sort` 只允许出现在 0040 标明「sort ∈」的集合上；每行「能力」「准入」「里程碑」三列非空，能力编号在需求 §3 存在，准入取 §3 的判据代码（或 `STATE` 表示读写资源本身） |
-| 响应字段名黑名单 | `tooling/openapi-rules.test.ts` | 响应 schema 出现 `label`、`color`、`icon`、`width`、`layout`、`order_for_display`、`ui_*`、`display_*` 即失败；放行 `appearance` 内的 `icon` / `color`（平台封闭枚举，ADR-0011 §2）与 `ReportDocument` 子树 |
+| 0040 ↔ OpenAPI 双向比对 | `tooling/test/contract/openapi-rules.test.ts` | 解析 ADR-0040 各端点表的「方法 + 路径」，取里程碑 ≤ 当前已交付里程碑（`tooling/contract-milestone.ts`，每个里程碑收口时推进）的部分，与 `openapi.json` 比对：多一个或少一个都失败，未到期的端点不得提前出现；`sort` 只允许出现在 0040 标明「sort ∈」的集合上；每行「能力」「准入」「里程碑」三列非空，能力编号在需求 §3 存在，准入取 §3 的判据代码（或 `STATE` 表示读写资源本身） |
+| 响应字段名黑名单 | `tooling/test/contract/openapi-rules.test.ts` | 响应 schema 出现 `label`、`color`、`icon`、`width`、`layout`、`order_for_display`、`ui_*`、`display_*` 即失败；放行 `appearance` 内的 `icon` / `color`（平台封闭枚举，ADR-0011 §2）与 `ReportDocument` 子树 |
 
 两条与 ADR-0006 §3 的其余规则同属 contract 层（ADR-0037）。不用 `x-` 扩展关键字表达准入。
 

@@ -88,42 +88,6 @@ export const CUE_KINDS = [
   "level.failed",
 ] as const satisfies readonly CueKind[];
 
-/** 优先级（§3，从高到低 6 → 0 之外）：6 局终与弹窗 > 5 满载 > 4 机制解除 > 3 揭晓 / 道具 > 2 计数 > 1 点击。 */
-export const CUE_PRIORITY: Readonly<Record<CueKind, number>> = {
-  "level.restarted": 6,
-  "level.started": 6,
-  "column.settled": 1,
-  "car.arrived": 1,
-  "bead.lifted": 1,
-  "bead.boarded": 2,
-  "car.full": 5,
-  "dock.released": 2,
-  "sixth.opened": 2,
-  "tap.accepted": 1,
-  "tap.rejected": 1,
-  "mystery.revealed": 3,
-  "freeze.ticked": 2,
-  "freeze.thawed": 4,
-  "tunnel.ticked": 2,
-  "tunnel.opened": 4,
-  "pick.entered": 3,
-  "pick.exited": 3,
-  "shuffle.done": 3,
-  "tool.refused": 1,
-  "sixth.claimed": 3,
-  "revive.applied": 4,
-  "revive.declined": 6,
-  "dock.free": 2,
-  "pair.armed": 1,
-  "pair.disarmed": 1,
-  "tunnel.revealed": 3,
-  "reaction.started": 0,
-  "level.won": 6,
-  "reaction.ended": 0,
-  "revive.offered": 6,
-  "level.failed": 6,
-};
-
 /** 信封：第几次尝试（0 起）、`Game` 生命周期内的全局步数、本次尝试内的 tick、kind。 */
 export interface CueEnvelope<K extends CueKind> {
   readonly attempt: number;

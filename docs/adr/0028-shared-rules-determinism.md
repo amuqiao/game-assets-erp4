@@ -49,4 +49,4 @@
 
 ## 依据
 
-- 需求基线 §5.5；ERP3 `docs/guides/new-game.md` §9、`games/bead-bus/README.md`。
+- 需求基线 §5.5；ERP3 仓库的 `docs/guides/new-game.md` §9 与 `games/bead-bus/README.md`。

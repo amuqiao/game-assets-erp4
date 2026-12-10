@@ -8,8 +8,8 @@
 | --- | --- |
 | `module.ts` | `defineGame`：产品、Job（`bead_bus2.*`）、错误码、预设、档位阶梯、曲线分配算子、导出器、试玩器声明 |
 | `src/shared/` | 两端共用的纯函数：结算核心 `rules/`（几何出豆、A1 寻路、A3 锁定与可发判定，规则只有一份）、会话层 `play/`（道具、tick 循环与呈现时间线）、关卡格式与属性 `level/`（`bead-bus2-level@2`，严格读取并重放见证）、求解器 `solver/`（精确 DFS + 精确转置表、三态、快测与精测读数）、车队 `fleet.ts`（Smax 平均拆车）、画作特征 `features/`、规格 `spec/`（校验、解析、N 与目标点抽取、损失）、排布策略 `layouts/`、受控加难 `harden/`、默认阶梯与曲线 `tiers.ts` / `curve.ts`、预设尺寸 `sizes.ts`、调色板 |
-| `src/server/` | 画作 `art/`（出画链路 `art/chains/`：OpenAI 像素出图、导入、合成；抽卡 `card/`；共用评估器与选择器、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达时的说明、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、词表与模板数据 `data/`、Job 合同 |
-| `player/` | 三个试玩器（Vite 多入口，Phaser 单独成块）：关卡试玩、预览（沿见证循环演示）、画作查看 |
+| `src/server/` | 画作 `art/`（出画链路 `art/chains/`：OpenAI 像素出图、程序 Q 版、导入、合成；程序生图 `art/procedural/`；抽卡 `card/`；共用评估器与选择器、「色差 × 边界惩罚」合并 `mergeToN`、准入）、出关编排 `make/`（准入、不可达时的说明、分波构造与精测、挑选、报告）、线程池任务 `search/`（构造 + 加难、精测）、规格合同 `spec.ts`、导出器 `export/`、词表与模板数据 `data/`、Job 合同 |
+| `player/` | 五个试玩器（Vite 多入口，Phaser 单独成块）：关卡试玩、学习版、二创（共用 cue 事件流与 `view/cue-scene.ts` 底座，B2-0018）、关卡预览（沿见证循环演示）、画作查看 |
 | `test/unit/` | 单元测试：D2 例表、ERP3 黄金向量、与朴素穷举对拍、确定性、编排夹具、画作夹具；`test/unit/player/` 为试玩器测试（自带 tsconfig） |
 | `test/perf/` | 求解与出关性能门槛 |
 | `docs/` | 游戏内 ADR（B2-0001–0018）与裁定记录 |
@@ -35,7 +35,7 @@
 | `bead_bus2.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
 | `bead_bus2.art_chibi` | 程序 Q 版（免费、确定）：对称 Q 版角色叠色带背景，多候选挑选；不花钱的出画对照 |
 | `bead_bus2.art_import` | 导入外部原图（人工绘制、开放授权素材）：五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
-| `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 按名选用排布、加难选择、停止规则等组件并覆盖参数，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
+| `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `bead_bus2.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
 
@@ -47,10 +47,14 @@
 | --- | --- |
 | `picture_readings` 画面读数 | 任意网格（行字符串，边长 ≤ 52）的画面读数：分支因子、低分支步占比、遮挡占比、最大区域占比、孤立像素率、每行颜色数、门控占比与缺口敏感度（B2-0006 §8.1、§8.10），结构读数区域面积变异系数、单锁最大门控占比、锁钥嵌套深度、颜色分布熵、描边覆盖率（B2-0006 §9；术语见 B2-0006 §9）；`seat_cap` 取尺寸的 smax |
 | `artwork_evaluate` 评估画作 | 所有出画链路共用的评估器：预设尺寸的网格 → 准入、画面模型的读数、损失与命中、结构读数；保真分可缺项（B2-0006 §9） |
+| `artwork_decode` 解码画作 | 评估前的预处理：调色板 PNG（一格一像素）→ 网格 `rows`、认出的预设尺寸、颜色数与空格数，可直接交给 `artwork_evaluate` / `picture_readings` |
+| `artwork_compose` 合成画作 | 把角色层盖在背景上，规则同合成链路 `art_compose`；输出的 `rows` 可直接交给 `artwork_evaluate` |
+| `layer_evaluate` 评估角色层与背景 | 角色件或背景件网格 → 读数、区间、越界量、损失与是否合格，与落件时的判定相同（B2-0017） |
+| `art_card` 抽卡预览 | 付费单张出图链路 + 种子 → 抽到的卡、颜色数与写故事请求；给了 `story` 再返回拼好的生图提示词，与链路实际提交的逐字相同；不调模型、不花钱 |
 | `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0006 §10） |
 
 调用：`pnpm erp4 api callTool --param game_id=bead-bus2 --param tool_name=picture_readings --body '{"input":{"rows":[...],"seat_cap":45}}'`；agent 经 `erp4 mcp`，名为 `bead-bus2_picture_readings`。
 
 ## 状态
 
-v2 的 P1 主线已实现（共享核心、画作管线、出关编排与接通，见 `docs/README.md`「v2 改动清单」）；P2 机制、P3 导出与基准未做。规格区间、阶梯阈值与 Smax 待对比报告与试玩校准。
+v2 的 P1 主线与 P2 机制（冰冻、双车、神秘、隧道，含机制规格的密度叠加）已实现，见 `docs/README.md`「v2 改动清单」；关卡导出见 [B2-0013](docs/adr/0013-export-and-handoff.md)。规格区间、阶梯阈值与 Smax 待对比报告与试玩校准。

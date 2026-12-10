@@ -134,7 +134,7 @@ export function closestPair(grid: Grid): { readonly pair: readonly [string, stri
   return best;
 }
 
-/** 网格里每对出现的颜色的判据读数，按调色板序（报告与测试用，与 `mergeToN` 同一计算）。 */
+/** 网格里每对出现的颜色的判据读数，按调色板序（单元测试核对判据用，与 `mergeToN` 同一计算）。 */
 export function pairReadings(grid: Grid): PairReading[] {
   const adj = adjacency(indexCells(grid), grid.width, grid.height);
   const present = presentOf(adj);

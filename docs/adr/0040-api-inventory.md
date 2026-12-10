@@ -529,7 +529,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 - 前后端按本清单并行实现；新增或改动接口先改本 ADR 再改代码，规则测试与 `openapi.json` diff 兜底。
 - 写操作集中在 jobs、albums、schedules；注册数据是只读列表，不接受筛选与排序。
-- 每行的能力、准入、里程碑三列由 `tooling/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。
+- 每行的能力、准入、里程碑三列由 `tooling/test/contract/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。
 - 前端承担的派生与组合（定时预览、方案预览、批量标记已处理、属性表 CSV、册位状态）集中登记在 ADR-0031 §4。
 - 需求 §9 要求另做一份可按模块、按页面切换的私有审阅网页，仓库以本 ADR 为准。
 
