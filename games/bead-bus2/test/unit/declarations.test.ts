@@ -1,4 +1,5 @@
 // 声明层（B2-0003、0005、0006、0010、0011）：产品、Job 类型、队列、超时、曲线、阶梯、导出器与试玩器与设计一致。
+import { readdirSync } from "node:fs";
 import { curveRowAt, jsonSchemaOf, type ProductDeclaration } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import {
@@ -59,14 +60,15 @@ describe("game", () => {
     expect(levelExporters.map((e) => e.format)).toContain("bead-bus2.client");
   });
 
-  test("the players are the entries of B2-0009 §1 and B2-0018 §8", () => {
+  test("the players are the entries of B2-0009 §1; every html of the player root is a declared entry", () => {
     expect(beadBus2Game.players?.map((p) => [p.id, p.entry, p.uses, p.products])).toEqual([
       ["level_play", "level.html", ["PLAY"], ["level"]],
-      ["level_learn", "level-learn.html", ["PLAY"], ["level"]],
-      ["level_workshop", "level-workshop.html", ["PLAY"], ["level"]],
       ["level_preview", "level-preview.html", ["PREVIEW"], ["level"]],
       ["artwork_view", "artwork.html", ["PREVIEW"], ["artwork"]],
     ]);
+    // Vite 按根目录的 html 建入口：多一个没声明的 html 就是孤儿入口。
+    const htmls = readdirSync(new URL("../../player/", import.meta.url)).filter((f) => f.endsWith(".html"));
+    expect(htmls.sort()).toEqual((beadBus2Game.players ?? []).map((p) => p.entry).sort());
   });
 
   test("error codes carry the prefix and Chinese titles; jobs list only declared codes", () => {

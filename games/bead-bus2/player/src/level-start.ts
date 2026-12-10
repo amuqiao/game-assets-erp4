@@ -1,4 +1,4 @@
-// 画布关卡页（试玩器 1「关卡试玩」与试玩器 2「学习版」）共用的启动：宿主握手、取关卡、启动 Phaser、事件转给宿主、
+// 画布关卡页（「关卡试玩」）的启动：宿主握手、取关卡、启动 Phaser、事件转给宿主、
 // 错误上报。两个入口只差场景与场景数据。
 import type Phaser from "phaser";
 import type { GameEvent, Level } from "../../src/shared/index.ts";
