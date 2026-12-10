@@ -2,9 +2,8 @@
 // 描边后异色不相接；对称；分区的块连通；Job 落件数等于 count，属性与报告完整，都不准入即失败。不断言旋钮默认值与读数数值。
 import { REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
-import { artProcedural } from "../../module.ts";
 import { generate, type Knobs, partition, proceduralCandidates } from "../../src/server/art/procedural/index.ts";
-import { ArtProceduralParams, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
+import { ArtProceduralParams, artProcedural, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
 import { PALETTE } from "../../src/shared/palette.ts";
 import { runLeaf } from "./support/jobs.ts";
 

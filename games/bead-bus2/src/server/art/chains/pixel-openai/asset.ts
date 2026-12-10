@@ -22,8 +22,9 @@ export interface AssetKind<K extends string> {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** 素材的落件方式（给 `runPaidChain`）。 */
-export function assetLanding<K extends string>(kind: AssetKind<K>): Landing {
+export function assetLanding<K extends string>(product: string, kind: AssetKind<K>): Landing {
   return {
+    product,
     notAdmitted: "BEAD_BUS2_ASSET_NOT_ADMITTED",
     finish: (ctx, chain, params, seed, candidate, extraReport = [], extraAttributes = {}) =>
       finishAsset(kind, ctx, chain, params, seed, candidate, extraReport, extraAttributes),

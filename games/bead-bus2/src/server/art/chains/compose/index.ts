@@ -12,7 +12,7 @@ import { mergeToN } from "../../merge.ts";
 import { lightness } from "../../regions.ts";
 import { artSizeByKey } from "../../sizes.ts";
 import { OUTLINE_LIGHTNESS } from "../../sprite.ts";
-import { type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
+import { type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 
 export const COMPOSE: ChainInfo = {
   key: "art_compose",
@@ -26,7 +26,7 @@ export const BACKDROP_COLORS_MIN = 4;
 /** 没有深色剪影色时的描边色：黑。 */
 const DEFAULT_OUTLINE = "a";
 
-const Params = chainParams(
+const Params = singleParams(
   {
     sprite: itemRef("sprite").meta({ title: "角色", description: "盖在上面的角色件（画面大小的透明层）" }),
     backdrop: itemRef("backdrop").meta({ title: "背景", description: "垫在下面的背景件；尺寸须与角色相同" }),
@@ -37,7 +37,6 @@ const Params = chainParams(
       .optional()
       .meta({ title: "颜色上限", description: "合成后至多几色；不填取预设尺寸的上限" }),
   },
-  { candidates: { min: 1, max: 1, default: 1 }, count: 1 },
   ["s38x52"],
 );
 type P = z.output<typeof Params>;
@@ -202,19 +201,17 @@ export const artCompose = defineJob({
     if (!composed.ok) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", composed.problem);
     const spriteTitle = String(spriteItem.attributes.title);
     const remapped = Object.entries(composed.remapped).map(([b, s]) => `${b}→${s}`);
-    return finishChain(
+    return finishSingle(
       ctx,
       COMPOSE,
-      p as P & ChainCommon,
+      p,
       seed,
-      [
-        {
-          grid: composed.grid,
-          fidelity: null,
-          title: spriteTitle,
-          detail: `角色 ${composed.spriteColors.length} 色（含描边 ${composed.outline}，环 ${composed.ring} 格），背景预算 ${composed.budget} 色${remapped.length > 0 ? `，近色归并 ${remapped.join(" ")}` : ""}`,
-        },
-      ],
+      {
+        grid: composed.grid,
+        fidelity: null,
+        title: spriteTitle,
+        detail: `角色 ${composed.spriteColors.length} 色（含描边 ${composed.outline}，环 ${composed.ring} 格），背景预算 ${composed.budget} 色${remapped.length > 0 ? `，近色归并 ${remapped.join(" ")}` : ""}`,
+      },
       [
         {
           kind: "LIST",

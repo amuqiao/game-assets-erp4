@@ -4,12 +4,7 @@
 import { defineJob, z } from "@erp4/sdk";
 import { high32, splitMix64 } from "../../../../shared/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
-import { BACKDROP_LOSS, PICTURE_LOSS, SPRITE_LOSS } from "../../preferences.ts";
 import { type ChainInfo, singleParams } from "../kit.ts";
-import { BACKDROP_SHAPE, BACKDROP_SIZES, OPENAI_BACKDROP } from "./backdrop.ts";
-import { PAID_SHAPE } from "./orchestrate.ts";
-import { PIXEL_OPENAI, PIXEL_OPENAI_SIZES } from "./pixel-art.ts";
-import { OPENAI_SPRITE_ASSET, SPRITE_SHAPE, SPRITE_SIZES } from "./sprite-openai.ts";
 
 /** 一批至多几张（每张约 0.006 USD 的 low 图）。 */
 export const BATCH_IMAGES_MAX = 20;
@@ -17,7 +12,8 @@ export const BATCH_IMAGES_MAX = 20;
 /** 由批量种子推出 n 个条目种子（同批量出关的做法：SplitMix64 第 i 个输出的高 32 位）。 */
 export const entrySeeds = (seed: number, n: number): number[] => splitMix64(BigInt(seed), n).map(high32);
 
-function paidBatch<S extends z.core.$ZodLooseShape>(
+/** 一条付费单张链路的批量（由 `definePaidChain` 调用）。 */
+export function paidBatch<S extends z.core.$ZodLooseShape>(
   chain: ChainInfo,
   shape: S,
   sizes: readonly string[],
@@ -51,13 +47,3 @@ function paidBatch<S extends z.core.$ZodLooseShape>(
     },
   });
 }
-
-export const artPixelOpenaiBatch = paidBatch(PIXEL_OPENAI, PAID_SHAPE, PIXEL_OPENAI_SIZES, PICTURE_LOSS.id, "画作");
-export const spriteOpenaiBatch = paidBatch(OPENAI_SPRITE_ASSET, SPRITE_SHAPE, SPRITE_SIZES, SPRITE_LOSS.id, "角色件");
-export const backdropOpenaiBatch = paidBatch(
-  OPENAI_BACKDROP,
-  BACKDROP_SHAPE,
-  BACKDROP_SIZES,
-  BACKDROP_LOSS.id,
-  "背景件",
-);

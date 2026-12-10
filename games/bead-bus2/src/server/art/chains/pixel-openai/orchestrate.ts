@@ -3,7 +3,15 @@
 // 提示词 → 一个 `images.generate` 子 Job → 读证据、还原成网格（step restore）→ 按链路的落件方式评估、报告、落件（默认落成
 // 画作，`ARTWORK_LANDING`）。给了已买原图（参数 `evidence`，重放）就不写故事、不买图，免费。多张交给批量（`batch.ts`）。
 // 失败码：写故事子 Job 失败 → `BEAD_BUS2_WRITE_FAILED`；故事不合格 → `BEAD_BUS2_WRITE_INVALID`；其后照原来的码。
-import { choice, evidenceRef, type OrchestrationContext, type ProductionOutput, type ReportBlock, z } from "@erp4/sdk";
+import {
+  choice,
+  defineJob,
+  evidenceRef,
+  type OrchestrationContext,
+  type ProductionOutput,
+  type ReportBlock,
+  z,
+} from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import {
   CARDS,
@@ -24,8 +32,9 @@ import {
   type TextsGenerateRequest,
   templateMaxLength,
 } from "../../../card/index.ts";
+import type { Grid } from "../../image.ts";
 import { IMAGES_GENERATE, TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
-import { measureReadability, readabilityReport, readableAttribute } from "../../review/readability.ts";
+import { IMAGES_MATCH, measureReadability, readabilityReport, readableAttribute } from "../../review/readability.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import {
   type ChainCandidate,
@@ -35,6 +44,7 @@ import {
   type SingleCommon,
   singleParams,
 } from "../kit.ts";
+import { paidBatch } from "./batch.ts";
 import { gridSentence } from "./grid.ts";
 
 // 加载时校验：每个生图模板的最长可能长度不超过上限，付费前不会因长度失败（B2-0005 §1.5）。
@@ -44,16 +54,40 @@ for (const image of ["whole", "sprite", "backdrop"] as const) {
   if (max > PROMPT_MAX) throw new Error(`image template ${image} can reach ${max} characters, over ${PROMPT_MAX}`);
 }
 
-/** 链路怎么落件：落成哪种产品（`finish`）与不合格时的失败码。 */
-export interface Landing {
-  readonly notAdmitted: string;
-  readonly finish: typeof finishSingle;
+/** 落件前的评审：要提交的子 Job 类型、评审本身（报告块与只记录的属性）。 */
+export interface Review {
+  readonly childTypes: readonly string[];
+  run(
+    ctx: Pick<OrchestrationContext<unknown>, "submitChild" | "awaitChildren">,
+    drafted: Drafted,
+    grid: Grid,
+  ): Promise<{ readonly report: ReportBlock; readonly attributes: Readonly<Record<string, string>> }>;
 }
 
-/** 落成画作：共用评估器（`finishSingle`）。 */
+/** 链路怎么落件：落成哪种产品（`finish`）、不合格时的失败码与可选的落件前评审。 */
+export interface Landing {
+  readonly product: string;
+  readonly notAdmitted: string;
+  readonly finish: typeof finishSingle;
+  readonly review?: Review;
+}
+
+/** 可读性评审（B2-0005 §5.1）：本机 CLIP 认不认得出卡上的题材，只记读数，不影响准入。 */
+const READABILITY_REVIEW: Review = {
+  childTypes: [IMAGES_MATCH],
+  async run(ctx, drafted, grid) {
+    const subject = subjectOf(CARDS, drafted.card);
+    const reading = await measureReadability(ctx, subject, grid);
+    return { report: readabilityReport(subject, reading), attributes: readableAttribute(reading) };
+  },
+};
+
+/** 落成画作：共用评估器（`finishSingle`），落件前做可读性评审。 */
 export const ARTWORK_LANDING: Landing = {
+  product: "artwork",
   notAdmitted: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
   finish: finishSingle,
+  review: READABILITY_REVIEW,
 };
 
 /** 花费不明或熔断：失败不可重试（ADR-0019 §4）。 */
@@ -117,9 +151,17 @@ export interface Drafted {
   readonly colors: number;
 }
 
-/** 一条付费链路：身份、用哪个生图模板与背景、还原。 */
+/** 一条付费链路：身份与 Job 说明、旋钮与尺寸、用哪个生图模板与背景、还原、落件方式与批量的偏好。 */
 export interface PaidChainSpec<P extends PaidCommon> {
   readonly chain: ChainInfo;
+  /** 单张 Job 的说明。 */
+  readonly description: string;
+  /** 链路自己的旋钮（单张与批量共用）与支持的尺寸。 */
+  readonly shape: z.core.$ZodLooseShape;
+  readonly sizes: readonly string[];
+  /** 批量排名用的偏好与报告里的件名（如「画作」）。 */
+  readonly preference: string;
+  readonly what: string;
   readonly image: ImageKey;
   readonly background: "opaque" | "transparent";
   /** 参数里写进提示词的颜色数；undefined 即按数据（该出图的固定值或分布）。 */
@@ -127,8 +169,7 @@ export interface PaidChainSpec<P extends PaidCommon> {
   restore(image: RgbaImage, size: ArtSize, params: P, drafted: Drafted): RestoreOutcome;
   /** 报告「还原」表里链路自己的列（键 → 列名）。 */
   readonly noteColumns: readonly { readonly key: string; readonly label: string }[];
-  /** 不给即落成画作。 */
-  readonly landing?: Landing;
+  readonly landing: Landing;
 }
 
 /** 抽卡：按种子抽一张卡、定颜色数（参数优先）。没有可抽的词抛 `NoWordsError`。 */
@@ -196,11 +237,24 @@ export function paidDraft<P extends PaidCommon>(params: z.ZodType, spec: PaidCha
 
 /** 写故事子 Job 的调用键。 */
 export const STORY_KEY = "story";
+/** 付费链路的步骤（单张）。 */
+const PAID_STEPS = [
+  { key: "draw", title: "抽卡" },
+  { key: "prompt", title: "拼提示词" },
+  { key: "restore", title: "还原成网格" },
+];
+/** 付费链路抽卡与写故事的失败码；落件方式再加自己的不合格码。 */
+export const PAID_ERRORS = [
+  "BEAD_BUS2_NO_CANDIDATE",
+  "BEAD_BUS2_NO_WORDS",
+  "BEAD_BUS2_WRITE_FAILED",
+  "BEAD_BUS2_WRITE_INVALID",
+] as const;
 /** 生图子 Job 的调用键。 */
 export const IMAGE_KEY = "image";
 
 /** 故事：写成的字段、或没写成的原因（子 Job 失败 / 不合格）。 */
-type StoryOutcome =
+export type StoryOutcome =
   | { readonly ok: true; readonly fields: Record<string, string>; readonly model: string | null }
   | { readonly ok: false; readonly failed: boolean; readonly problem: string };
 
@@ -209,23 +263,15 @@ export async function runPaidChain<P extends PaidCommon>(
   params: P,
   spec: PaidChainSpec<P>,
 ): Promise<ProductionOutput> {
-  const landing = spec.landing ?? ARTWORK_LANDING;
+  const { landing } = spec;
   const size = artSizeByKey(params.size);
   const seed = params.seed ?? ctx.seed();
-  const drawn = await ctx.step("draw", async () => {
-    try {
-      return { ok: true as const, drafted: draftCard(spec, params, seed), version: CARDS.version };
-    } catch (error) {
-      if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
-      throw error;
-    }
-  });
-  if (!drawn.ok) return ctx.fail("BEAD_BUS2_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
-  const { drafted, version } = drawn;
+  const drafted = await drawStep(ctx, () => draftCard(spec, params, seed));
+  const version = CARDS.version;
   const replay = params.evidence !== undefined;
-  const story = await writeStory(ctx, spec, params, size, drafted, replay);
-  if (story !== null && !story.ok)
-    return ctx.fail(story.failed ? "BEAD_BUS2_WRITE_FAILED" : "BEAD_BUS2_WRITE_INVALID", story.problem);
+  const story = await writeStory(ctx, CARDS.images[spec.image].story, params.story, replay, () =>
+    storyRequestOf(spec, size, drafted),
+  );
   const ask = await ctx.step("prompt", async () =>
     story === null ? null : imageAsk(spec, size, story.fields, drafted.colors),
   );
@@ -252,41 +298,102 @@ export async function runPaidChain<P extends PaidCommon>(
     },
   };
   const report = paidReport(spec, { title, drafted, model: bought.model, notes: outcome.notes }, story, ask);
-  if (landing !== ARTWORK_LANDING)
-    return landing.finish(ctx, spec.chain, params, seed, candidate, [report], { vocab_version: version });
-  // 画作落件前做可读性评审（B2-0005 §3.12）：只记读数，不影响准入。
-  const subject = subjectOf(CARDS, drafted.card);
-  const reading = await measureReadability(ctx, subject, landingGrid(candidate.grid, size));
-  return landing.finish(ctx, spec.chain, params, seed, candidate, [report, readabilityReport(subject, reading)], {
-    vocab_version: version,
-    ...readableAttribute(reading),
-  });
+  const reviewed =
+    landing.review === undefined ? null : await landing.review.run(ctx, drafted, landingGrid(candidate.grid, size));
+  return landing.finish(
+    ctx,
+    spec.chain,
+    params,
+    seed,
+    candidate,
+    [report, ...(reviewed === null ? [] : [reviewed.report])],
+    {
+      vocab_version: version,
+      ...reviewed?.attributes,
+    },
+  );
 }
 
-/** 故事：给了 `story` 就校验它（不调模型）；重放且没给故事时不写（null）；否则一个可选的写故事子 Job。 */
-async function writeStory<P extends PaidCommon>(
-  ctx: OrchestrationContext<P>,
-  spec: PaidChainSpec<P>,
-  params: P,
-  size: ArtSize,
-  drafted: Drafted,
-  replay: boolean,
-): Promise<StoryOutcome | null> {
-  const key = CARDS.images[spec.image].story;
+/** step draw：抽卡；没有可抽的词以 `BEAD_BUS2_NO_WORDS` 失败。 */
+export async function drawStep<T>(
+  ctx: Pick<OrchestrationContext<unknown>, "step" | "fail">,
+  draw: () => T,
+): Promise<T> {
+  const drawn = await ctx.step("draw", async () => {
+    try {
+      return { ok: true as const, value: draw() };
+    } catch (error) {
+      if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
+      throw error;
+    }
+  });
+  if (!drawn.ok) return ctx.fail("BEAD_BUS2_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
+  return drawn.value as T;
+}
+
+/**
+ * 故事：给了故事（`given`）就校验它（不调模型）；不用写（`skip`，如重放）且没给时为 null；否则一个可选的写故事子 Job。
+ * 写故事子 Job 失败以 `BEAD_BUS2_WRITE_FAILED`、不合格以 `BEAD_BUS2_WRITE_INVALID` 失败。
+ */
+export async function writeStory(
+  ctx: Pick<OrchestrationContext<unknown>, "submitChild" | "awaitChildren" | "fail">,
+  config: string,
+  given: Readonly<Record<string, string>> | undefined,
+  skip: boolean,
+  request: () => TextsGenerateRequest,
+): Promise<(StoryOutcome & { readonly ok: true }) | null> {
   const check = (output: unknown, model: string | null): StoryOutcome => {
-    const checked = checkStory(CARDS, key, output);
+    const checked = checkStory(CARDS, config, output);
     return checked.ok
       ? { ok: true, fields: checked.fields, model }
       : { ok: false, failed: false, problem: `故事不合格：${checked.reasons.join("；")}` };
   };
-  if (params.story !== undefined) return check(params.story, null);
-  if (replay) return null;
-  await ctx.submitChild(STORY_KEY, TEXTS_GENERATE, { ...storyRequestOf(spec, size, drafted) }, { required: false });
-  const child = (await ctx.awaitChildren([STORY_KEY])).children[STORY_KEY];
-  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${STORY_KEY}`);
-  if (child.state !== "SUCCEEDED") return { ok: false, failed: true, problem: `写故事失败（${child.code}）` };
-  const result = TextsResult.parse(child.result);
-  return check(result.output, result.model);
+  let story: StoryOutcome;
+  if (given !== undefined) story = check(given, null);
+  else if (skip) return null;
+  else {
+    await ctx.submitChild(STORY_KEY, TEXTS_GENERATE, { ...request() }, { required: false });
+    const child = (await ctx.awaitChildren([STORY_KEY])).children[STORY_KEY];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${STORY_KEY}`);
+    if (child.state !== "SUCCEEDED") story = { ok: false, failed: true, problem: `写故事失败（${child.code}）` };
+    else {
+      const result = TextsResult.parse(child.result);
+      story = check(result.output, result.model);
+    }
+  }
+  if (!story.ok) return ctx.fail(story.failed ? "BEAD_BUS2_WRITE_FAILED" : "BEAD_BUS2_WRITE_INVALID", story.problem);
+  return story;
+}
+
+/**
+ * 一条付费单张链路的全部声明（B2-0017 §4）：单张 Job、批量 Job 与抽卡预览（工具 `art_card`），都由同一份 `spec` 推出。
+ * 子 Job 类型与失败码由落件方式推出：评审要提交的类型、不合格码。
+ */
+export function definePaidChain<P extends PaidCommon>(spec: PaidChainSpec<P>) {
+  const params = paidParams(spec.shape, spec.sizes);
+  const job = defineJob({
+    type: `bead_bus2.${spec.chain.key}`,
+    title: spec.chain.title,
+    description: spec.description,
+    kind: "PRODUCTION",
+    execution: "ORCHESTRATED",
+    product: spec.landing.product,
+    max_items: 1,
+    child_types: [TEXTS_GENERATE, IMAGES_GENERATE, ...(spec.landing.review?.childTypes ?? [])],
+    paid: true,
+    errors: [...PAID_ERRORS, spec.landing.notAdmitted],
+    params,
+    steps: PAID_STEPS,
+    timeout_ms: 900_000,
+    run: (ctx, p) => runPaidChain(ctx as OrchestrationContext<P>, p as P, spec),
+  });
+  return {
+    info: spec.chain,
+    product: spec.landing.product,
+    job,
+    batch: paidBatch(spec.chain, spec.shape, spec.sizes, spec.preference, spec.what),
+    draft: paidDraft(params, spec),
+  };
 }
 
 /** 重放时原图的「生图模型」列：原图是别的 Job 买的。 */

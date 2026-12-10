@@ -17,18 +17,14 @@ import {
   ART_PREFERENCES,
   ART_SIZES,
   ART_TITLE_MAX,
-  ArtProceduralParams,
-  artPixelOpenaiBatch,
+  ASSET_CHAIN_JOBS,
   artSplitOpenai,
   BACKDROP_MODEL,
   BACKDROP_TITLE_MAX,
-  backdropOpenai,
-  backdropOpenaiBatch,
   CARD_MAX,
   CHAIN_INFOS,
   CHAIN_JOBS,
   EXPORT_PROFILES,
-  executeArtProcedural,
   executeLevelBuild,
   executeLevelMeasure,
   exportPack,
@@ -45,6 +41,7 @@ import {
   levelCurve,
   OPENAI_BACKDROP,
   OPENAI_SPRITE_ASSET,
+  PAID_BATCH_JOBS,
   PICK_CRAFTS,
   PICTURE_MODEL,
   READABLE_VALUES,
@@ -53,8 +50,6 @@ import {
   SPRITE_TITLE_MAX,
   SYMMETRIES,
   SYMMETRY_TITLES,
-  spriteOpenai,
-  spriteOpenaiBatch,
   validateArtworkContent,
   validateBackdropContent,
   validateLevelContent,
@@ -296,7 +291,7 @@ export const artwork = defineProduct({
       enum_values: PICK_CRAFTS.enumValues(),
       required: false,
       source: "GIVEN",
-      description: "从候选里挑出这张的规则；付费单张出图没有挑选，为空",
+      description: "从候选里挑出这张的规则；单张链路（付费出图、合成、导入）没有挑选，为空",
     },
     {
       name: "pick_craft_version",
@@ -808,24 +803,6 @@ export const level = defineProduct({
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-/**
- * 程序生图（B2-0016 §5）：按种子与结构旋钮直接构造网格，共用评估器评估、共用选择器挑选后落件；免费、可整段重跑。
- */
-export const artProcedural = defineJob({
-  type: "bead_bus2.art_procedural",
-  title: "程序生图",
-  description:
-    "按种子与结构旋钮（颜色数、区域数、Potts 耦合强度、描边宽度、权重离散度、镜像对称）直接构造铺满的珠子网格：加权 Voronoi 区域生长分区、Potts 着色、按需描边；出若干候选（默认 4），用共用评估器量（准入、画面读数、结构读数，保真分缺项），按挑选规则挑出若干张（默认 2）落成画作。旋钮可给定值、区间或不填，区间与不填时按候选由种子抽；同参数同种子同图，免费",
-  kind: "PRODUCTION",
-  execution: "LEAF",
-  product: "artwork",
-  max_items: 16,
-  errors: ["BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
-  params: ArtProceduralParams,
-  timeout_ms: 120_000,
-  execute: executeArtProcedural,
-});
-
 // ---- 出关（B2-0010，R35） ---------------------------------------------------------------------------------------
 
 const MINUTE = 60_000;
@@ -974,14 +951,10 @@ export const beadBus2Game = defineGame({
   errorPrefix: "BEAD_BUS2",
   products: [artwork, sprite, backdrop, level],
   jobs: [
-    artProcedural,
     ...CHAIN_JOBS,
-    spriteOpenai,
-    backdropOpenai,
+    ...ASSET_CHAIN_JOBS,
     artSplitOpenai,
-    artPixelOpenaiBatch,
-    spriteOpenaiBatch,
-    backdropOpenaiBatch,
+    ...PAID_BATCH_JOBS,
     levelMake,
     levelBuild,
     levelMeasure,

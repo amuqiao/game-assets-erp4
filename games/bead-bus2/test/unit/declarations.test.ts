@@ -34,11 +34,10 @@ const optionalAttributes = (product: ProductDeclaration) =>
   product.attributes.filter((a) => !a.required).map((a) => a.name);
 
 describe("game", () => {
-  test("珠车 2 declares four products, nine jobs, one allocator, one exporter and four players", () => {
+  test("珠车 2 declares its products, jobs, allocator, exporters and players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
     expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
-      "bead_bus2.art_procedural",
       ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.sprite_openai",
       "bead_bus2.backdrop_openai",
@@ -294,8 +293,6 @@ describe("jobs", () => {
         j.timeout_ms ?? null,
       ]),
     ).toEqual([
-      // 程序生图（B2-0016 §5）：免费、确定的公开叶子。
-      ["bead_bus2.art_procedural", "PRODUCTION", "LEAF", "PUBLIC", null, false, 2 * MINUTE],
       // 像素画链路（B2-0016 §7）：都是公开的出画 Job，形状由各自声明。
       ...CHAIN_JOBS.map((j) => [
         j.type,

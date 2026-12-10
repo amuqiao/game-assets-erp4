@@ -2,18 +2,13 @@
 // 颜色数与发给文本模型的写故事请求；给了故事（`story`）时再返回拼好的生图提示词，与链路提交的逐字相同。不调模型、
 // 不花钱。只是一层声明：参数按链路自己的格式解析，抽卡、写故事请求与拼提示词调链路同一组函数（`paidDraft`）。
 import { defineTool, z } from "@erp4/sdk";
-import { OPENAI_BACKDROP, OPENAI_BACKDROP_DRAFT } from "../art/chains/pixel-openai/backdrop.ts";
 import type { PaidDraft } from "../art/chains/pixel-openai/orchestrate.ts";
-import { PIXEL_OPENAI, PIXEL_OPENAI_DRAFT } from "../art/chains/pixel-openai/pixel-art.ts";
-import { OPENAI_SPRITE_ASSET, OPENAI_SPRITE_DRAFT } from "../art/chains/pixel-openai/sprite-openai.ts";
+import { PAID_CHAINS } from "../art/chains/pixel-openai/paid-chains.ts";
 import { CARDS, cardString } from "../card/index.ts";
 import { Seed32 } from "../job-schemas.ts";
 
-const DRAFTS: Readonly<Record<string, PaidDraft>> = {
-  [PIXEL_OPENAI.key]: PIXEL_OPENAI_DRAFT,
-  [OPENAI_SPRITE_ASSET.key]: OPENAI_SPRITE_DRAFT,
-  [OPENAI_BACKDROP.key]: OPENAI_BACKDROP_DRAFT,
-};
+/** 付费链路清单里的每一条（`paid-chains.ts`）。 */
+const DRAFTS: Readonly<Record<string, PaidDraft>> = Object.fromEntries(PAID_CHAINS.map((c) => [c.info.key, c.draft]));
 const CHAINS = Object.keys(DRAFTS) as [string, ...string[]];
 
 const draftOf = (chain: string) => DRAFTS[chain] as PaidDraft;

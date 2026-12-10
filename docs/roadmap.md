@@ -1055,6 +1055,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 查漏：过时注释与文档（插画链路遗留、README、B2-0008/0010、ARCHITECTURE、ADR 路径）、死代码（`CUE_PRIORITY`、`isChoiceKey`、`DifficultyRulerEntry`）。
 - 试玩器（R76）：只留「关卡试玩」模拟基础玩法，删除学习版、二创页面（约 3000 行，含 WebAudio 合成与二创主题）；关卡预览、画作查看保留；Vite 入口改为按根目录 html 推出，测试核对声明与 html 一致。
 - 补回有实测效果的出画功能（R77）：可读性评审（本机 CLIP，`images.match` 重新有调用方）接回整张出图收尾；补线成工具（对现行出图 66 张实测变差，不接进链路）；插画转像素接进导入；其余写进 B2-0016「已删除链路与算法目录」。
+- 出画层收敛（R78）：付费单张链路工厂 `definePaidChain` + 清单 `paid-chains.ts`；分开出图失败码修正（合成失败、素材不合格不再提示可重试）；合成、导入改单张底座；程序生图记 `chain`。
 - 未做：性能快照（`test/perf`）在调色板与 Smax 改动后可能过期，需空闲机器跑 `pnpm perf` 复核；未用导出的盘点工具（knip）未引入。
 
 ## 4. 每个里程碑的流程

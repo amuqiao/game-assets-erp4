@@ -3,22 +3,13 @@
 // 角色或背景件照样留着，可以另配再合成。复合任务自己不产出，结果列出画作、角色、背景三个件的 id。给了已买原图
 // （`sprite_evidence`、`backdrop_evidence`，重放）就转给对应子任务，那一层不买图。
 import { choice, defineJob, evidenceRef, z } from "@erp4/sdk";
-import {
-  CARDS,
-  cardOverride,
-  cardSeed,
-  checkStory,
-  drawCard,
-  NoWordsError,
-  StoryRecord,
-  storyRequest,
-} from "../../../card/index.ts";
+import { CARDS, cardOverride, cardSeed, drawCard, StoryRecord, storyRequest } from "../../../card/index.ts";
 import { Seed32 } from "../../../job-schemas.ts";
-import { TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
+import { TEXTS_GENERATE } from "../../jobs.ts";
 import { artSizeByKey } from "../../sizes.ts";
 import { COMPOSE } from "../compose/index.ts";
 import { OPENAI_BACKDROP } from "./backdrop.ts";
-import { PAID_SHAPE } from "./orchestrate.ts";
+import { drawStep, PAID_ERRORS, PAID_SHAPE, writeStory } from "./orchestrate.ts";
 import { OPENAI_SPRITE_ASSET } from "./sprite-openai.ts";
 
 export const SPLIT_KEY = "art_split_openai";
@@ -30,7 +21,6 @@ const COMPOSE_TYPE = `bead_bus2.${COMPOSE.key}`;
 const { card, pools, quality } = PAID_SHAPE;
 /** 角色层与背景共用的故事配置（加载时已校验两者相同）。 */
 const STORY = CARDS.images.sprite.story;
-const STORY_KEY = "story";
 const Params = z.strictObject({
   size: choice({ s38x52: "38×52" })
     .default("s38x52")
@@ -58,15 +48,29 @@ const Params = z.strictObject({
 
 const Result = z.strictObject({ artwork: z.string(), sprite: z.string(), backdrop: z.string() });
 
-/** 子任务的唯一一个件；没成功时为 null，原因记进 `why`。 */
+/** 子任务的这些失败码原样转出（重试结果不变或不该重试）；其余（买图失败、被取消）记 `BEAD_BUS2_NO_CANDIDATE`。 */
+const PASSED_ON = ["BEAD_BUS2_ASSET_NOT_ADMITTED", "BEAD_BUS2_ARTWORK_NOT_ADMITTED", "IMAGE_PURCHASE_HALTED"] as const;
+
+/** 没出来的子任务：原因与失败码。 */
+interface Missing {
+  readonly why: string[];
+  readonly codes: string[];
+}
+
+/** 失败码：子任务里第一个要原样转出的码，没有即 `BEAD_BUS2_NO_CANDIDATE`。 */
+const failCode = (missing: Missing) =>
+  PASSED_ON.find((code) => missing.codes.includes(code)) ?? "BEAD_BUS2_NO_CANDIDATE";
+
+/** 子任务的唯一一个件；没成功时为 null，原因与码记进 `missing`。 */
 function producedId(
   outcome: { state: string; result?: unknown; code?: string } | undefined,
   what: string,
-  why: string[],
+  missing: Missing,
 ): string | null {
   if (outcome === undefined) throw new Error(`awaitChildren returned no outcome for ${what}`);
   if (outcome.state !== "SUCCEEDED") {
-    why.push(`${what}${outcome.state === "CANCELED" ? "被取消" : "失败"}（${outcome.code}）`);
+    missing.why.push(`${what}${outcome.state === "CANCELED" ? "被取消" : "失败"}（${outcome.code}）`);
+    if (outcome.code !== undefined) missing.codes.push(outcome.code);
     return null;
   }
   const { items } = z.strictObject({ items: z.array(z.looseObject({ item_id: z.string() })) }).parse(outcome.result);
@@ -85,7 +89,7 @@ export const artSplitOpenai = defineJob({
   queue: "jobs.compute_orchestration",
   child_types: [TEXTS_GENERATE, SPRITE_TYPE, BACKDROP_TYPE, COMPOSE_TYPE],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_NO_WORDS", "BEAD_BUS2_WRITE_FAILED", "BEAD_BUS2_WRITE_INVALID"],
+  errors: [...PAID_ERRORS, "BEAD_BUS2_ASSET_NOT_ADMITTED", "BEAD_BUS2_ARTWORK_NOT_ADMITTED"],
   params: Params,
   result: Result,
   timeout_ms: 1_200_000,
@@ -93,37 +97,29 @@ export const artSplitOpenai = defineJob({
   async run(ctx, params) {
     const seed = params.seed ?? ctx.seed();
     const size = artSizeByKey(params.size);
-    const drawn = await ctx.step("draw", async () => {
-      try {
-        return { ok: true as const, card: drawCard(CARDS, cardSeed(seed), { card: params.card, pools: params.pools }) };
-      } catch (error) {
-        if (error instanceof NoWordsError) return { ok: false as const, slot: error.slot };
-        throw error;
-      }
-    });
-    if (!drawn.ok) return ctx.fail("BEAD_BUS2_NO_WORDS", `签 ${drawn.slot} 没有可抽的词（所选池的词都被禁用了）`);
+    const drawn = await drawStep(ctx, () =>
+      drawCard(CARDS, cardSeed(seed), { card: params.card, pools: params.pools }),
+    );
     // 两层都重放就不用故事；否则用给的故事，没给就写一份。
-    let story: Record<string, string> | undefined = params.story;
-    if (story === undefined && (params.sprite_evidence === undefined || params.backdrop_evidence === undefined)) {
-      const request = storyRequest(CARDS, STORY, drawn.card, {
-        width: size.width,
-        height: size.height,
-        composition: size.composition === "SUBJECT" ? "transparent" : "filled",
-        brief: null,
-      });
-      await ctx.submitChild(STORY_KEY, TEXTS_GENERATE, { ...request }, { required: false });
-      const child = (await ctx.awaitChildren([STORY_KEY])).children[STORY_KEY];
-      if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${STORY_KEY}`);
-      if (child.state !== "SUCCEEDED") return ctx.fail("BEAD_BUS2_WRITE_FAILED", `${STORY_KEY} ${child.code}`);
-      const checked = checkStory(CARDS, STORY, TextsResult.parse(child.result).output);
-      if (!checked.ok) return ctx.fail("BEAD_BUS2_WRITE_INVALID", checked.reasons.join("\n"));
-      story = checked.fields;
-    }
+    const written = await writeStory(
+      ctx,
+      STORY,
+      params.story,
+      params.sprite_evidence !== undefined && params.backdrop_evidence !== undefined,
+      () =>
+        storyRequest(CARDS, STORY, drawn, {
+          width: size.width,
+          height: size.height,
+          composition: size.composition === "SUBJECT" ? "transparent" : "filled",
+          brief: null,
+        }),
+    );
+    const story = written?.fields;
     const common = {
       size: params.size,
       seed,
       quality: params.quality,
-      card: cardOverride(drawn.card),
+      card: cardOverride(drawn),
       ...(story === undefined ? {} : { story }),
     };
     const replay = (id: string | undefined) => (id === undefined ? {} : { evidence: id });
@@ -135,23 +131,23 @@ export const artSplitOpenai = defineJob({
       { required: false },
     );
     const layers = await ctx.awaitChildren(["sprite", "backdrop"]);
-    const why: string[] = [];
-    const sprite = producedId(layers.children.sprite, "角色层", why);
-    const backdrop = producedId(layers.children.backdrop, "背景", why);
+    const missing: Missing = { why: [], codes: [] };
+    const sprite = producedId(layers.children.sprite, "角色层", missing);
+    const backdrop = producedId(layers.children.backdrop, "背景", missing);
     if (sprite === null || backdrop === null) {
       const kept = [sprite === null ? null : `角色 ${sprite}`, backdrop === null ? null : `背景 ${backdrop}`].filter(
         (s) => s !== null,
       );
       return ctx.fail(
-        "BEAD_BUS2_NO_CANDIDATE",
-        `${why.join("；")}${kept.length > 0 ? `；已落的件：${kept.join("、")}` : ""}`,
+        failCode(missing),
+        `${missing.why.join("；")}${kept.length > 0 ? `；已落的件：${kept.join("、")}` : ""}`,
       );
     }
     await ctx.submitChild("compose", COMPOSE_TYPE, { size: params.size, sprite, backdrop, seed }, { required: false });
     const composed = await ctx.awaitChildren(["compose"]);
-    const artwork = producedId(composed.children.compose, "合成", why);
+    const artwork = producedId(composed.children.compose, "合成", missing);
     if (artwork === null)
-      return ctx.fail("BEAD_BUS2_NO_CANDIDATE", `${why.join("；")}；已落的件：角色 ${sprite}、背景 ${backdrop}`);
+      return ctx.fail(failCode(missing), `${missing.why.join("；")}；已落的件：角色 ${sprite}、背景 ${backdrop}`);
     return { artwork, sprite, backdrop };
   },
 });

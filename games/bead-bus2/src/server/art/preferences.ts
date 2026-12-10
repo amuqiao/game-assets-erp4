@@ -1,19 +1,36 @@
 // 出图的偏好（ADR-0025 §1、§5，B2-0017 §4）：批量给前几张打推荐时怎么排。读的是落件时记的属性（损失与保真分），
-// 不另算：损失小在前，同损失保真分高在前，再同就保持条目顺序。属性缺失或不是数说明落件违约，直接报错。
+// 不另算：损失小在前，同损失保真分高在前（缺项排后），再同就保持条目顺序；与挑选规则 `profile` 同一个比较（`lossOrder`）。
+// 损失缺失或不是数说明落件违约，直接报错。
 import { definePreference, type RankedCandidate } from "@erp4/sdk";
 
-function numberAt(candidate: RankedCandidate, name: string): number {
+/** 按损失排的一项：序号、损失、保真分（没有原图可比时缺项）。 */
+export interface LossRanked {
+  readonly index: number;
+  readonly loss: number;
+  readonly fidelity: number | null;
+}
+
+/** 损失小 → 保真分高（缺项排后）→ 序号小。 */
+export const lossOrder = (a: LossRanked, b: LossRanked): number =>
+  a.loss - b.loss || (b.fidelity ?? -1) - (a.fidelity ?? -1) || a.index - b.index;
+
+function numberAt(candidate: RankedCandidate, name: string): number | undefined {
   const value = candidate.attributes[name];
-  if (typeof value !== "number") throw new Error(`candidate ${candidate.index} has no number attribute ${name}`);
+  if (value === undefined) return undefined;
+  if (typeof value !== "number") throw new Error(`candidate ${candidate.index} attribute ${name} is not a number`);
   return value;
 }
 
-/** 按 `loss` 升序、`fidelity` 降序、条目顺序排。 */
+/** 按 `loss` 排（`lossOrder`）。 */
 function byLoss(loss: string) {
   return (candidates: readonly RankedCandidate[]): readonly number[] =>
     [...candidates]
-      .map((c) => ({ index: c.index, loss: numberAt(c, loss), fidelity: numberAt(c, "fidelity") }))
-      .sort((a, b) => a.loss - b.loss || b.fidelity - a.fidelity || a.index - b.index)
+      .map((c) => {
+        const value = numberAt(c, loss);
+        if (value === undefined) throw new Error(`candidate ${c.index} has no number attribute ${loss}`);
+        return { index: c.index, loss: value, fidelity: numberAt(c, "fidelity") ?? null };
+      })
+      .sort(lossOrder)
       .map((c) => c.index);
 }
 

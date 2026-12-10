@@ -62,10 +62,19 @@ describe.each(cases)("%#: %s", (preference, loss) => {
     expect(preference.rank([])).toEqual([]);
   });
 
-  test("a missing or non-numeric attribute is an error, not a quiet order", () => {
+  test("a missing or non-numeric loss is an error, not a quiet order", () => {
     expect(() => preference.rank([{ index: 0, attributes: { fidelity: 0.9 } }])).toThrow(new RegExp(loss));
-    expect(() => preference.rank([{ index: 0, attributes: { [loss]: 0.1 } }])).toThrow(/fidelity/);
     expect(() => preference.rank([{ index: 0, attributes: { [loss]: "0.1", fidelity: 0.9 } }])).toThrow(/number/);
+    expect(() => preference.rank([{ index: 0, attributes: { [loss]: 0.1, fidelity: "0.9" } }])).toThrow(/number/);
+  });
+
+  test("a missing fidelity ranks after a present one at the same loss, like the pick rule", () => {
+    expect(
+      preference.rank([
+        { index: 0, attributes: { [loss]: 0.1 } },
+        { index: 1, attributes: { [loss]: 0.1, fidelity: 0.5 } },
+      ]),
+    ).toEqual([1, 0]);
   });
 
   test("another loss attribute does not count", () => {

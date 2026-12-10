@@ -84,17 +84,21 @@ describe("art_split_openai", () => {
     });
   });
 
-  test("a missing layer fails before composing and names the item that did land", async () => {
+  test("a missing layer fails before composing with the layer's code and names the item that did land", async () => {
     const failed = run({}, { [BACKDROP]: "BEAD_BUS2_ASSET_NOT_ADMITTED" });
     await expect(failed).rejects.toMatchObject({
-      code: "BEAD_BUS2_NO_CANDIDATE",
+      code: "BEAD_BUS2_ASSET_NOT_ADMITTED",
       detail: expect.stringMatching(/背景失败（BEAD_BUS2_ASSET_NOT_ADMITTED）[\s\S]*角色 sp-1/),
+    });
+    // 买图失败（可重试）仍记「没买到图」。
+    await expect(run({}, { [BACKDROP]: "BEAD_BUS2_NO_CANDIDATE" })).rejects.toMatchObject({
+      code: "BEAD_BUS2_NO_CANDIDATE",
     });
   });
 
-  test("a failed compose fails the job and names both layers", async () => {
+  test("a failed compose fails the job with the compose code (not retryable) and names both layers", async () => {
     await expect(run({}, { [COMPOSE]: "BEAD_BUS2_ARTWORK_NOT_ADMITTED" })).rejects.toMatchObject({
-      code: "BEAD_BUS2_NO_CANDIDATE",
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       detail: expect.stringContaining("角色 sp-1、背景 bd-1"),
     });
   });

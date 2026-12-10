@@ -14,7 +14,7 @@ import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
-import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
+import { type ChainCandidate, type ChainInfo, finishSingle, singleParams } from "../kit.ts";
 import { sceneLabels } from "../pixel-openai/pixel.ts";
 import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 
@@ -37,7 +37,7 @@ const KINDS = {
 /** 插画像素化的做法与参数（`pixelize.ts`）：轮廓扩张后降采样作颜色层，叠回 1 珠描边。 */
 const ILLUSTRATION = { method: "hybrid", patch: 8, thickness: 2, line_lightness: 35, line_share: 0.15 } as const;
 
-const Params = chainParams(
+const Params = singleParams(
   {
     image: z
       .string()
@@ -57,7 +57,6 @@ const Params = chainParams(
       .optional()
       .meta({ title: "颜色上限", description: "合并到至多几色；不填取预设尺寸的上限" }),
   },
-  { candidates: { min: 1, max: 1, default: 1 }, count: 1 },
   ART_SIZES.map((size) => size.key),
 );
 type P = z.output<typeof Params>;
@@ -139,13 +138,6 @@ export const artImport = defineJob({
     // 评估器要至少一颗珠子才能量画面；整张透明的原图在这里就拒收。
     if (candidate.grid.rows.every((row) => row.replaceAll(EMPTY_CELL, "") === ""))
       return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", "原图还原后没有一颗珠子（整张透明）");
-    return finishChain(
-      ctx,
-      IMPORT,
-      p as P & ChainCommon,
-      seed,
-      [candidate],
-      [{ kind: "LIST", title: "来源与授权", entries: [p.source] }],
-    );
+    return finishSingle(ctx, IMPORT, p, seed, candidate, [{ kind: "LIST", title: "来源与授权", entries: [p.source] }]);
   },
 });
