@@ -8,6 +8,7 @@ import {
   exitDock,
   Game,
   RuleCore,
+  SESSION_DEFAULTS,
   Session,
   SplitMix64,
 } from "../../src/shared/index.ts";
@@ -73,8 +74,13 @@ const useTool = (a: Session, tool: "pick" | "shuffle" | "sixth"): string =>
 
 function runOnSession(example: D2Example): void {
   const lv = example.level as NonNullable<D2Example["level"]>;
-  const a = new Session(lv, { pick: 1, shuffle: 1, locked: example.lockedTools ?? [] });
-  a.revivesUsed = example.revivesUsed ?? 0;
+  // 已复活 n 次 = 本次尝试的复活次数少 n 次。
+  const reviveLimit = SESSION_DEFAULTS.reviveLimit - (example.revivesUsed ?? 0);
+  const a = new Session(
+    lv,
+    { pick: 1, shuffle: 1, locked: example.lockedTools ?? [] },
+    { ...SESSION_DEFAULTS, reviveLimit },
+  );
   a.settleAll();
   for (const [i, step] of (example.steps ?? []).entries()) {
     if ("tap" in step.action)

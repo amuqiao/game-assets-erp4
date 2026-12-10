@@ -37,7 +37,7 @@
 | `manifest.json` | `{ format: "bead-bus2-pack@1", profile: { key, digest }, album: { id, name, revision, published_at }, levels: [{ index, file, fingerprint, [solution], [rules], …档案选的字段 }] }` | 全部 |
 | `level-NNNN.json` | 发布关卡 `{ format: "bead-bus2-published-level@2", id, artwork, columns, level_seed }`；`id` = 册内序号；车 `{ color, seats }` 加至多一个机制字段 `freeze` / `pair` / `mystery` / `tunnel` | 全部 |
 | `solution-NNNN.json` | 原件 `bead-bus2-level@2`（含获胜见证），共享读取器 `readLevel` 可读 | `solutions: true` |
-| `rules-NNNN.json` | 规则核对向量 `bead-bus2-rule-vector@2`：头写 `rules: { docks, release, reveal_k }`；沿见证逐步记录可点的列、各列位置 0、1 的车与可见视图（`Session.display`：剪影、问号、遮罩数字、冰冻数、双车连接）、点的列、本步发出的车（双车两辆）、锁定、累计发车、等待车、本步机制结算事件（cue 名同 [B2-0018](0018-level-page-presentation.md)：`mystery.revealed`、`freeze.thawed`、`tunnel.opened`、`tunnel.revealed`）、是否获胜 | `rule_vectors: true` |
+| `rules-NNNN.json` | 规则核对向量 `bead-bus2-rule-vector@2`：头写 `rules: { docks, release, reveal_k }`；沿见证逐步记录可点的列、各列位置 0、1 的车与可见视图（`Attempt.view`：剪影、问号、遮罩数字、冰冻数、双车连接）、点的列、本步发出的车（双车两辆）、锁定、累计发车、等待车、本步机制结算事件（cue 名同 [B2-0018](0018-level-page-presentation.md)：`mystery.revealed`、`freeze.thawed`、`tunnel.opened`、`tunnel.revealed`）、是否获胜 | `rule_vectors: true` |
 | `manifest.schema.json`、`level.schema.json`、`rule-vector.schema.json` | 各一份 JSON Schema（2020-12，由 zod 经 SDK `jsonSchemaOf` 生成），对接方可用 json-schema-to-typescript / quicktype 生成类型 | 后者只在带向量时 |
 
 - `fingerprint` = 发布关卡规范内容（`artwork`、`columns`、`level_seed`，不含 `id`）的 sha256 前 16 位，与档案无关、与册序无关。

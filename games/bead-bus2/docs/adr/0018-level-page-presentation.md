@@ -47,7 +47,8 @@ view = 视图适配（cue → 槽表、读快照画位置）+ 主题（槽参数
 | 层 | 职责 | 位置 | 移植 |
 | --- | --- | --- | --- |
 | rules | 结算、机制门槛、合法性 | `src/shared/core/` | Cocos 复用；Unity 移植，用规则核对向量（B2-0013）对拍 |
-| session | 阶段、车位占用、输入判定、可见性 | `src/shared/play/session.ts` | 同上，再加 cue 金样本 |
+| attempt | 一次尝试的动作与判定、可见性（B2-0002 §6） | `src/shared/core/attempt.ts` | 同上 |
+| session | 阶段、车位号与物理车位、「未停稳」、cue；规则委托 attempt | `src/shared/play/session.ts` | 同上，再加 cue 金样本 |
 | presenter | 整数 tick 时间线、归还、路程；读入 `TimingPlan` 与 `StageLayout` | `src/shared/play/presenter.ts`、`timing.ts`（新增）、`stage.ts` | 同上 |
 | game | 关卡状态机、输入队列、宿主事件 | `src/shared/play/game.ts` | 同上 |
 | cues | 每一步的呈现事件流（§3） | `src/shared/play/cues.ts`（新增） | 同上；Unity 用金样本对拍 |
