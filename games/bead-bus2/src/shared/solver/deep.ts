@@ -10,10 +10,10 @@
 // 模拟把真实车队拷进去再重排，状态字节照样接着推进。rollout 共用 L2 的策略缓存（可见键在确定化世界里同样有效）。
 // 随机数：第 g 局一个 32 位随机器（子流 `deep:<g>`），UCB 的未试动作按列号先试，确定化与 rollout 的抽样依次取它的输出。
 
-import { DOCKS } from "../limits.ts";
-import { Mulberry32 } from "../random.ts";
-import type { Board } from "../rules/board.ts";
-import { RuleCore } from "../rules/core.ts";
+import { DOCKS } from "../core/limits.ts";
+import { Mulberry32 } from "../core/random.ts";
+import type { Board } from "../core/rules/board.ts";
+import { RuleCore } from "../core/rules/core.ts";
 import { Arena } from "./arena.ts";
 import { detLn } from "./detmath.ts";
 import { type Games, hasLegal, Player, type PolicyCache } from "./players.ts";

@@ -18,6 +18,7 @@
 | `player/` | `src/shared/`、`@erp4/sdk/play`、`phaser` | `src/server/` | 只浏览器 |
 
 - dependency-cruiser 检查引用；`player/` 构建时若引入 Node 内置即失败。
+- `src/shared/` 内可以有一个**零依赖子包** `core/`（自带 `package.json`，不进工作区）：放决定结局的规则，供游戏外的引擎项目直接引用；它只许引用本目录内的文件，由游戏自己的单测守住，其余约束与 `src/shared/` 相同。
 - 全局靠编译与 lint 拦：`src/shared/` 有自己的 tsconfig（`lib` 不含 DOM、`types: []`，即无 Node 类型）；Biome `noRestrictedGlobals` 在 `src/shared/` 及偏好、分配算子、导出器代码中禁用 `Math.random`、`Date.now`、`Date`（无参构造）、`Buffer`、`process` 等。
 
 ### 2. 确定性

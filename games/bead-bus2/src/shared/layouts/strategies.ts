@@ -3,7 +3,7 @@
 // 起点（`perturb`）的 S 带种子扰动（`peelOrder` 的 seeded）：起点真正变化，不只是列的轮换。排布只有这一种做法，是骨架
 // 代码（版本随骨架版本，ADR-0027 §10）；出现第二种做法时再升级为登记表。
 
-import type { SplitMix64 } from "../random.ts";
+import type { SplitMix64 } from "../core/random.ts";
 import { distribute, peelOrder } from "./peel-order.ts";
 import type { LayoutInput, LayoutResult } from "./types.ts";
 

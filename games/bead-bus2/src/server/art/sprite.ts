@@ -2,8 +2,8 @@
 // 空格透明）。角色评估只看「拿去合成合不合格」：孤立像素率（杂点）、描边占比（剪影格是深色的比例，闭合的深描边让角色从
 // 背景里跳出来；画边不算剪影）、保真分。区间是带版本的可调常量（`SPRITE_MODEL`），改区间即版本 +1；测试不锁区间值。
 import type { AttributeValues } from "@erp4/sdk";
+import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { isolatedShare } from "../../shared/features/index.ts";
-import { EMPTY_CELL } from "../../shared/palette.ts";
 import { gridStats } from "./admission.ts";
 import { readArtworkPng } from "./artwork-file.ts";
 import { type AssetAssessment, type AssetModel, assessByIntervals } from "./asset-model.ts";

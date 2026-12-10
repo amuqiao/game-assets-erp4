@@ -1,7 +1,7 @@
 // 每色遮挡度（B2-0006 §2，v1 `exposure.ts` 并入）：只允许拿走这一色的珠子时，从底边够不到的该色珠子占比。
 // A3 每锁一颗都重找，同色连片会被一辆车顺色剥开，这种颜色的车发出去总能坐满、不制造等待；只有被别色挡住的珠子才会
 // 让车停着等。0 = 这一色自己就能剥完，`OCCLUSION_SCALE` = 一颗都够不到。只做格网上的整数泛洪。
-import type { Geometry } from "../rules/board.ts";
+import type { Geometry } from "../core/rules/board.ts";
 
 /** 遮挡度的刻度：整数 0–`OCCLUSION_SCALE`，避免浮点进入随机流与排序。 */
 export const OCCLUSION_SCALE = 1024;

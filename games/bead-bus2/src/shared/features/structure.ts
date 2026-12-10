@@ -10,8 +10,8 @@
 //   colorfulness    色彩度（Hasler & Süsstrunk 2003）：每颗珠子的 rg = R − G、yb = (R + G)/2 − B，
 //                   √(σ_rg² + σ_yb²) + 0.3 √(μ_rg² + μ_yb²)；越高越艳、颜色对比越大。
 // 纯函数、确定，只做格网上的整数泛洪。
-import { PALETTE } from "../palette.ts";
-import { Geometry } from "../rules/board.ts";
+import { PALETTE } from "../core/palette.ts";
+import { Geometry } from "../core/rules/board.ts";
 import type { Grid } from "./grid.ts";
 import { frontColors, openRows, reach } from "./lock.ts";
 import { regionSizes } from "./picture.ts";

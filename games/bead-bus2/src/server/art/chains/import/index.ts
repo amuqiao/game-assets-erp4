@@ -9,7 +9,7 @@
 // 种子与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
 import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
-import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
+import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
 import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
 import { pixelize } from "../../pixelize.ts";

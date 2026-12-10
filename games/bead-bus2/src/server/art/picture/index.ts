@@ -2,8 +2,9 @@
 // 的数据；规格只选区间名。损失 = 进损失各项的越界量 ÷ 尺度之和（约束违反度），命中 = 这些项都在区间内。模型声明自己
 // 进损失的项（`keys`），不进损失的读数只记录。现行模型只有一个（`PICTURE_MODEL`，普通常量，不登记：ADR-0027 §10），
 // 身份 `picture_model/key@版本` 写进画作属性与报告；换口径即换名（读数不再与旧件可比）。
+
+import { PALETTE_SIZE } from "../../../shared/core/limits.ts";
 import { AREA_BINS, CHOICE_BANDS, pictureReadings } from "../../../shared/features/index.ts";
-import { PALETTE_SIZE } from "../../../shared/limits.ts";
 import { SIZE_KEYS, type SizeKey } from "../../../shared/sizes.ts";
 import type { Grid } from "../image.ts";
 import { referenceDistances } from "../reference.ts";

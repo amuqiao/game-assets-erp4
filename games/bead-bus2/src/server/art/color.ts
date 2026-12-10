@@ -1,6 +1,6 @@
 // 色差（B2-0005 §3）：sRGB → CIELAB（D65）→ CIEDE2000（Sharma, Wu, Dalal 2005）。只在服务端用：三角与幂函数的
 // 末位在不同引擎上可能不同，`src/shared` 只放整数规则（ADR-0028）。自研理由见 B2-0005「自研说明」。
-import { PALETTE } from "../../shared/palette.ts";
+import { PALETTE } from "../../shared/core/palette.ts";
 
 export type Lab = readonly [number, number, number];
 

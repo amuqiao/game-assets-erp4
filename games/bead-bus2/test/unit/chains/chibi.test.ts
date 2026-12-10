@@ -3,8 +3,8 @@
 import { describe, expect, test } from "vitest";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, generateChibi } from "../../../src/server/art/chains/chibi/generate.ts";
 import { chibiKnobs } from "../../../src/server/art/chains/chibi/index.ts";
-import { PALETTE } from "../../../src/shared/palette.ts";
-import { SplitMix64 } from "../../../src/shared/random.ts";
+import { PALETTE } from "../../../src/shared/core/palette.ts";
+import { SplitMix64 } from "../../../src/shared/core/random.ts";
 
 const KEYS = new Set(PALETTE.map((c) => c.key));
 

@@ -5,9 +5,10 @@
 //   车位余量下限 0–4 的整数；盲发上限 ≥ 0 的整数；Smax 1–64；颜色区间 1–25 的整数；机制密度 0 ≤ lo ≤ hi ≤ 0.5、
 //   权重为非负整数且至少一项 > 0（`SPEC_MECHANISMS`）；`teach` 是已登记的机制名；隧道数字区间为 ≥ 1 的整数；
 //   `by_size` 的键是预设名，其 `mechanisms` 同样校验。
+
+import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../core/limits.ts";
+import { MECHANISM_KINDS } from "../core/rules/mechanisms.ts";
 import type { DifficultyRuler } from "../difficulty/index.ts";
-import { DOCKS, PALETTE_SIZE, SEAT_MAX } from "../limits.ts";
-import { MECHANISM_KINDS } from "../rules/mechanisms.ts";
 import { isSizeKey } from "../sizes.ts";
 import type { Interval, MechanismsSpec, SpecInput, SpecProblem } from "./types.ts";
 

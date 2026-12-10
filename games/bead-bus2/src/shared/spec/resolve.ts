@@ -1,8 +1,9 @@
 // 规格解析到某个预设尺寸（B2-0008 §3）：`by_size` 按叶子键整体替换（`structure.seat_cap`、`structure.colors`、
 // `structure.dock_slack_min`、`structure.mechanisms`、`difficulty.tier`；同一键内的子项不合并），再补默认值：Smax 取预设默认、列数按尺寸固定；
 // 难度区间、容差 ε 与尺度 s 取自骨架按名取出的难度尺子。调用前须先过 `checkSpec`。
+
+import { MECHANISM_KINDS, type MechanismKind } from "../core/rules/mechanisms.ts";
 import type { DifficultyRuler } from "../difficulty/index.ts";
-import { MECHANISM_KINDS, type MechanismKind } from "../rules/mechanisms.ts";
 import { type SizeKey, sizePreset } from "../sizes.ts";
 import type { MechanismsSpec, ResolvedMechanisms, ResolvedSpec, SpecInput } from "./types.ts";
 

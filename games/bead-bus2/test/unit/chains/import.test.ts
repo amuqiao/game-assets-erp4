@@ -8,8 +8,8 @@ import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file
 import { artImport, IMPORT } from "../../../src/server/art/chains/import/index.ts";
 import { closestPair } from "../../../src/server/art/merge.ts";
 import { artSizeByKey } from "../../../src/server/art/sizes.ts";
+import { PALETTE } from "../../../src/shared/core/palette.ts";
 import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
-import { PALETTE } from "../../../src/shared/palette.ts";
 import { runLeaf } from "../support/jobs.ts";
 import { PRESET_SIZES, presetGrid } from "../support/presets.ts";
 import { pixelArtGrid, renderFakeAi } from "./pixel-openai/render.ts";

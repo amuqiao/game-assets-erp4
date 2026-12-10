@@ -30,7 +30,7 @@ ERP4（界面名 GAERP）是可接入多款游戏的内容生产引擎 + 工作�
 | 模块装配 | `modules/<模块>/module.ts`（只被 host 引用） |
 | 通用底座、Job 引擎、游戏 SDK | `packages/platform`、`packages/jobs`、`packages/sdk` |
 | 生成的接口类型 | `packages/api-types`（只生成，不手改） |
-| 游戏声明 / 两端共用规则 / 仅服务端 / 试玩器 | `games/<游戏>/module.ts`、`src/shared/`、`src/server/`、`player/` |
+| 游戏声明 / 两端共用规则（可含零依赖子包 `core/`，ADR-0028 §1）/ 仅服务端 / 试玩器 | `games/<游戏>/module.ts`、`src/shared/`、`src/server/`、`player/` |
 | 工艺、尺子（可按名选用的做法与量法） | 游戏的登记表（`kind` 以 `_craft` / `_ruler` 结尾），规则见 ADR-0027 §9–§10；工序与其余公共方法写普通函数，要给外部用再注册成工具 |
 | 工作台页面 / 薄封装与白名单部件 / 接口钩子 / 平台枚举中文 | `apps/web/src/pages/`、`components/`、`api/`、`dicts/` |
 | 进程入口与组合根 | `apps/server`（`host/`）、`apps/cli` |

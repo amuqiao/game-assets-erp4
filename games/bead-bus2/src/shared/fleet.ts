@@ -1,8 +1,8 @@
 // 车队（B2-0007 §1，R1、R26、R27）：只设单车上限 Smax，不设目标座位。每色 n = ⌈b ÷ Smax⌉ 辆；q = ⌊b ÷ n⌋、
 // r = b − q·n：r 辆 q + 1 座、其余 q 座（色内座位差 ≤ 1）。珠子数 ≤ Smax 的颜色（含点缀色）就是 1 辆车、座位 = 珠子数。
 // 车数由画作与 Smax 唯一决定：不搜索，没有可行车数区间，也没有遮挡变体车队。
-import { SEAT_MAX } from "./limits.ts";
-import type { CarSpec } from "./rules/board.ts";
+import { SEAT_MAX } from "./core/limits.ts";
+import type { CarSpec } from "./core/rules/board.ts";
 
 /** 每色珠子数（颜色键 → 颜色数）。 */
 export type BeadCounts = Readonly<Record<string, number>>;

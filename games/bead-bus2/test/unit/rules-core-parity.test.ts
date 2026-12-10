@@ -27,7 +27,7 @@ interface Core {
   readonly columns: number;
   initial(): Uint8Array;
   dispatchInto(src: Uint8Array, so: number, col: number, dst: Uint8Array, d0: number, sink?: LockSink): number;
-  revive(s: Uint8Array, cars: number, sink?: LockSink): { state: Uint8Array; locks: number };
+  revive(s: Uint8Array, order: readonly number[], sink?: LockSink): { state: Uint8Array; locks: number };
   waitingCount(s: Uint8Array, so: number): number;
   isWin(s: Uint8Array, so: number): boolean;
   isOpen(cell: number): boolean;
@@ -77,11 +77,13 @@ function compareWalks(board: Board, docks: number, slots: number | undefined, wa
           if (again === 0) legal.push(a.slice());
         }
       if (fresh.waitingCount(s, 0) > 0 && rng.below(8) === 0) {
-        const cars = 1 + rng.below(3);
+        // 任意升序子集（不只前几辆），覆盖调用方指定车的情形。
+        const order: number[] = [];
+        for (let i = 0; i < fresh.waitingCount(s, 0); i++) if (rng.below(2) === 0) order.push(i);
         const ra = recorder(fresh);
         const rb = recorder(ref);
-        const va = fresh.revive(s, cars, ra.sink);
-        const vb = ref.revive(s, cars, rb.sink);
+        const va = fresh.revive(s, order, ra.sink);
+        const vb = ref.revive(s, order, rb.sink);
         settled++;
         expect(va).toEqual(vb);
         expect(ra.events).toEqual(rb.events);
@@ -98,6 +100,34 @@ function compareWalks(board: Board, docks: number, slots: number | undefined, wa
 }
 
 describe("rule core parity with the reference (incremental A3 locking)", () => {
+  test("revive rejects an order that is not strictly increasing within the waiting cars", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const lv = randomLevel(seed, {
+        w: [2, 6],
+        h: [2, 6],
+        colors: [1, 3],
+        columns: [1, 3],
+        maxSeats: 6,
+        maxCars: 12,
+        empty: 0,
+        bandRows: 1,
+      });
+      const core = new RuleCore(Board.of(layout(lv)), { docks: 5 });
+      const s0 = core.initial();
+      const t = new Uint8Array(core.width);
+      const col = [...Array(core.columns).keys()].find(
+        (c) => core.dispatchInto(s0, 0, c, t, 0) >= 0 && core.waitingCount(t, 0) > 0,
+      );
+      if (col === undefined) continue;
+      const n = core.waitingCount(t, 0);
+      expect(() => core.revive(t, [n])).toThrow(/revive: order/);
+      expect(() => core.revive(t, [0, 0])).toThrow(/revive: order/);
+      expect(() => core.revive(t, [-1])).toThrow(/revive: order/);
+      expect(core.revive(t, []).state).toEqual(core.revive(t, []).state);
+      return;
+    }
+    throw new Error("no level with a waiting car after one dispatch");
+  });
   test("random small levels: every dispatch and revive settles byte for byte like the reference", () => {
     let settled = 0;
     for (let seed = 1; seed <= 300; seed++) {

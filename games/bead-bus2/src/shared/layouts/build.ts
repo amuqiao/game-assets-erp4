@@ -1,9 +1,10 @@
 // 构造基础关（B2-0007 §2）：排布，再查统一后置条件——各列非空、S 按 5 车位重放获胜、等待车 ≤ 5（5 车位重放天然
 // 满足）。不满足即换子流重试（`STREAMS.layout(候选, j, r)`，r = 1..3），仍失败 → `BEAD_BUS2_BASE_UNBUILDABLE`
 // （候选级，`detail` 写哪一步、等待几辆）。
+
+import { DOCKS } from "../core/limits.ts";
+import { Board, type CarSpec } from "../core/rules/board.ts";
 import type { Grid } from "../features/index.ts";
-import { DOCKS } from "../limits.ts";
-import { Board, type CarSpec } from "../rules/board.ts";
 import { coreFor, replay } from "../solver/solve.ts";
 import { STREAMS } from "../spec/streams.ts";
 import { peelRoundRobin } from "./strategies.ts";

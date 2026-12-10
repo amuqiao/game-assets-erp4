@@ -6,7 +6,7 @@
 //   细化成 1 珠宽；颜色层只用非线条像素降采样（缺色的格向邻格借色），合并到 `colors - 1` 色后叠回描边。
 // 形态学运算按明度挑整像素（向量形态学的「按亮度排序」取法），不按通道各取极值，免得造出原图没有的颜色。
 import type { RgbaImage } from "@erp4/sdk/png";
-import { PALETTE } from "../../shared/palette.ts";
+import { PALETTE } from "../../shared/core/palette.ts";
 import { deltaE2000, type Lab, nearestPalette, PALETTE_LAB, rgbToLab } from "./color.ts";
 import type { Frame, Grid } from "./image.ts";
 import { mergeToN } from "./merge.ts";

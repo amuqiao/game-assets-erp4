@@ -8,7 +8,7 @@
 //   leak     对每个非前排色 c：把 c 的格做 3×3 闭运算（先膨胀后腐蚀，画外算非墙；结果并上原来的格，去掉开局区），
 //            补上 1–2 格的断口后再当墙，新增被锁住的珠子（不含补上的格）÷ 全部珠子，取各色最大。
 // 纯函数、确定，只做格网上的整数泛洪。
-import type { Geometry } from "../rules/board.ts";
+import type { Geometry } from "../core/rules/board.ts";
 
 /** 前排色的门槛：在开局区珠子里的占比。 */
 export const FRONT_SHARE = 0.25;

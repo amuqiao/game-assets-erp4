@@ -1,8 +1,8 @@
 // 测试与对标用的「仿生图」：把已知网格按不均匀的格宽放大（格宽在周期附近抖动），再加抗锯齿（盒式模糊）、每格轻微色偏
 // 与逐像素噪声——模拟 gpt-image 画出的像素画：格子不对齐、边缘发虚、颜色不纯。确定：只用 SplitMix64。
 import type { RgbaImage } from "@erp4/sdk/png";
-import { EMPTY_CELL, paletteColor } from "../../../../src/shared/palette.ts";
-import { SplitMix64 } from "../../../../src/shared/random.ts";
+import { EMPTY_CELL, paletteColor } from "../../../../src/shared/core/palette.ts";
+import { SplitMix64 } from "../../../../src/shared/core/random.ts";
 
 export interface FakeAiOptions {
   /** 每格的平均像素数。 */

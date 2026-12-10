@@ -1,0 +1,9 @@
+{
+  "name": "@erp4/bead-bus2-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  }
+}

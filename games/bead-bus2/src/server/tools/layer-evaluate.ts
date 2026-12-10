@@ -3,7 +3,7 @@
 // `artwork_evaluate` 配成一套：评估两层 → 合成 → 评估画作，都不建件。只是一层声明，链路直接调 `assessSprite` /
 // `assessBackdrop`，不调本工具。
 import { defineTool, z } from "@erp4/sdk";
-import { EMPTY_CELL } from "../../shared/palette.ts";
+import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { assessBackdrop, BACKDROP_MODEL } from "../art/backdrop.ts";
 import { ART_SIZES } from "../art/sizes.ts";
 import { assessSprite, coverageOf, SPRITE_MODEL } from "../art/sprite.ts";

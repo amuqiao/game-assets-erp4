@@ -1,7 +1,7 @@
 // 画面锁（B2-0006 §8.10）：闭合的单色环锁住里面、出口一侧开口即失效、差一两格的断口算漏缝、背景与地面不算锁。
 import { describe, expect, test } from "vitest";
+import { Geometry } from "../../src/shared/core/rules/board.ts";
 import { openRows, pictureLocks } from "../../src/shared/index.ts";
-import { Geometry } from "../../src/shared/rules/board.ts";
 
 const locks = (rows: string[]) => pictureLocks(new Geometry(rows[0]?.length ?? 0, rows.length, rows));
 

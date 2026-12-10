@@ -2,7 +2,7 @@
 // 色带背景上（相邻色带异色、部分交界描彩线、大色块再分），少量孤点高光。做法与旋钮见 `generate.ts`。纯程序、免费、确定。
 // 思路参考 Dave Bollinger 的 Pixel Robots / pixel-sprite-generator（对称模板 + 自动描边）与值噪声 fBm 色带。
 import { z } from "@erp4/sdk";
-import { SplitMix64, splitMix64 } from "../../../../shared/random.ts";
+import { SplitMix64, splitMix64 } from "../../../../shared/core/random.ts";
 import { type ChainCandidate, type ChainInfo, chainParams, defineLeafChain } from "../kit.ts";
 import { CHIBI_DEFAULT, CHIBI_RECOMMENDED, type ChibiKnobs, generateChibi } from "./generate.ts";
 

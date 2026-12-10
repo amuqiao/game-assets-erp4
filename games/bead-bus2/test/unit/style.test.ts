@@ -1,7 +1,7 @@
 // 画风读数（B2-0006 §9.1）：有效色数、左右镜像率、边界平均色差、硬边占比的量法。
 import { describe, expect, test } from "vitest";
 import { paletteDistance, styleOf } from "../../src/server/art/index.ts";
-import { PALETTE } from "../../src/shared/palette.ts";
+import { PALETTE } from "../../src/shared/core/palette.ts";
 
 const grid = (rows: string[]) => ({ width: (rows[0] as string).length, height: rows.length, rows });
 const idx = (key: string) => PALETTE.findIndex((c) => c.key === key);

@@ -5,11 +5,11 @@
 // 由种子挑一个（扰动只在能接客的车里，保住 base_blind = 0）。
 // 每步选中的车都锁得到珠子（总有一种未锁完的颜色走得出去，它的车还在队里），所以 S 第 i 步可接客。
 
+import type { SplitMix64 } from "../core/random.ts";
+import { type CarSpec, Geometry } from "../core/rules/board.ts";
 import { colorCore, dispatchProbe } from "../features/color-core.ts";
 import type { Grid } from "../features/index.ts";
 import { staticPeel } from "../features/peel.ts";
-import type { SplitMix64 } from "../random.ts";
-import { type CarSpec, Geometry } from "../rules/board.ts";
 
 export type PeelOrder = { readonly order: CarSpec[] } | { readonly fail: string };
 

@@ -1,7 +1,7 @@
 // 程序生图的旋钮（B2-0016 §5）：每个旋钮可给定值、给区间或不填；区间与不填时由候选的旋钮子流抽，按候选抽（每个候选
 // 一组值），实际值进画作属性与报告。不填时在旋钮的全程里抽（`regions` 的下限是本候选的 `colors`）。
 import { choice, z } from "@erp4/sdk";
-import type { SplitMix64 } from "../../../shared/random.ts";
+import type { SplitMix64 } from "../../../shared/core/random.ts";
 
 /** 用几种颜色（含墙色）：38×52 的颜色区间。 */
 export const COLOR_COUNT = { min: 6, max: 16 } as const;

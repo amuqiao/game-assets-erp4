@@ -46,12 +46,13 @@ view = 视图适配（cue → 槽表、读快照画位置）+ 主题（槽参数
 
 | 层 | 职责 | 位置 | 移植 |
 | --- | --- | --- | --- |
-| rules | 结算、机制门槛、合法性 | `src/shared/rules/` | Cocos 复用；Unity 移植，用规则核对向量（B2-0013）对拍 |
-| session | 阶段、车位占用、输入判定、可见性 | `src/shared/play/session.ts` | 同上，再加 cue 金样本 |
+| rules | 结算、机制门槛、合法性 | `src/shared/core/` | Cocos 复用；Unity 移植，用规则核对向量（B2-0013）对拍 |
+| attempt | 一次尝试的动作与判定、可见性（B2-0002 §6） | `src/shared/core/attempt.ts` | Cocos 复用；Unity 移植，用一次尝试的动作向量（B2-0002 §6）对拍 |
+| session | 阶段、车位号与物理车位、「未停稳」、cue；规则委托 attempt | `src/shared/play/session.ts` | 同上，再加 cue 金样本 |
 | presenter | 整数 tick 时间线、归还、路程；读入 `TimingPlan` 与 `StageLayout` | `src/shared/play/presenter.ts`、`timing.ts`（新增）、`stage.ts` | 同上 |
 | game | 关卡状态机、输入队列、宿主事件 | `src/shared/play/game.ts` | 同上 |
 | cues | 每一步的呈现事件流（§3） | `src/shared/play/cues.ts`（新增） | 同上；Unity 用金样本对拍 |
-| 令牌 | 方案、版面、槽参数、界面颜色的类型，以及严格读取器（手写，做法同 `src/shared/level/format.ts`，`src/shared` 不引入 zod） | `src/shared/play/tokens.ts`（新增）；学习版、二创的数据放在 `src/shared/play/themes/{learn,workshop}.ts` | Cocos 直接 import；Unity 读导出的 JSON。JSON Schema 由测试从读取器的样例导出，供 C# 端校验 |
+| 令牌 | 方案、版面、槽参数、界面颜色的类型，以及严格读取器（手写，做法同 `src/shared/core/level/format.ts`，`src/shared` 不引入 zod） | `src/shared/play/tokens.ts`（新增）；学习版、二创的数据放在 `src/shared/play/themes/{learn,workshop}.ts` | Cocos 直接 import；Unity 读导出的 JSON。JSON Schema 由测试从读取器的样例导出，供 C# 端校验 |
 | 视图适配 | cue → 槽表、读快照画位置、命中区、发声 | `player/src/<试玩器>/`、`player/src/audio/`（新增） | 重写 |
 
 约定：

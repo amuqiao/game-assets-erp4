@@ -1,5 +1,5 @@
 // 规则核对向量 `bead-bus2-rule-vector@2`（B2-0013 §3）：沿获胜见证逐步回放（5 个车位、归还即时），记录每步可点的列、
-// 各列位置 0、1 的可见视图（`Session.display`：剪影、问号、遮罩数字、冰冻数与双车连接）、点的列、本步发出的车（双车
+// 各列位置 0、1 的可见视图（`Attempt.view`，经 `Session.display`：剪影、问号、遮罩数字、冰冻数与双车连接）、点的列、本步发出的车（双车
 // 两辆）、锁定、累计发车、等待车、本步的机制结算事件（cue 名同 B2-0018）与是否获胜。只给引擎移植方逐步对拍，含见证。
 import { z } from "@erp4/sdk";
 import type { CueKind, Level } from "../../shared/index.ts";

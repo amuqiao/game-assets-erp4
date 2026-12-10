@@ -5,7 +5,7 @@
 
 ## 结论
 
-关卡原件 `bead-bus2-level@2` 内嵌画作、各列车队（车可带一个机制字段）、`level_seed` 与获胜见证。读取器 `src/shared/level/format.ts` 严格读取，结构无误后按 5 车位重放见证，不赢即拒收。用于查找、判档、分配和校验的稳定事实登记为关卡属性（§4）。当次生效的规格、验收对照和搜索诊断随件保存在[出关报告](0010-production-orchestration.md#5-报告reportdocument)。
+关卡原件 `bead-bus2-level@2` 内嵌画作、各列车队（车可带一个机制字段）、`level_seed` 与获胜见证。读取器 `src/shared/core/level/format.ts` 严格读取，结构无误后按 5 车位重放见证，不赢即拒收。用于查找、判档、分配和校验的稳定事实登记为关卡属性（§4）。当次生效的规格、验收对照和搜索诊断随件保存在[出关报告](0010-production-orchestration.md#5-报告reportdocument)。
 
 ## 背景
 

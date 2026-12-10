@@ -3,6 +3,7 @@
 // ★ 属性由原件推出。
 import { describe, expect, test } from "vitest";
 import { Car } from "../../src/server/job-schemas.ts";
+import { PALETTE } from "../../src/shared/core/palette.ts";
 import {
   type LevelProblem,
   l2StepError,
@@ -13,7 +14,6 @@ import {
   readLevelText,
   solve,
 } from "../../src/shared/index.ts";
-import { PALETTE } from "../../src/shared/palette.ts";
 import { asLevel, coreOf, level, levelValue, TEST_PALETTE } from "./support/levels.ts";
 
 const THREE_LAYERS = level(["c", "b", "a", "c", "b", "a"], [["a2"], ["b2"], ["c2"]]);

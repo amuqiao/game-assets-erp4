@@ -3,7 +3,7 @@
 // 只是一层声明，合成链路直接调函数，不调本工具。不做准入与评估：要判就把结果交给 `artwork_evaluate`。
 // 入参只到正式尺寸（边长 ≤ 52），规则是逐格的线性扫描加一次颜色合并，一次调用远在 1 秒内。
 import { defineTool, z } from "@erp4/sdk";
-import { EMPTY_CELL } from "../../shared/palette.ts";
+import { EMPTY_CELL } from "../../shared/core/palette.ts";
 import { BACKDROP_COLORS_MIN, composeLayers } from "../art/chains/compose/index.ts";
 import { Rows } from "./picture-readings.ts";
 

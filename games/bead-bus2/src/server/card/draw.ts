@@ -1,7 +1,7 @@
 // 抽卡（B2-0005 §1.3）：每个签一条独立的随机流 SplitMix64(子种子 ⊕ h("slot:" + 签))，加、删、调序一个签不改其他签的
 // 抽签结果。一个签先在「无」与各池之间按权重抽，抽到池再在池里均匀抽一个词；被禁的词与没有可用词的池不参与。
 // 覆盖：`card` 直接给某些签的词（null 即无），`pools` 限定某些签只在这些池里抽且不抽「无」。
-import { SplitMix64 } from "../../shared/random.ts";
+import { SplitMix64 } from "../../shared/core/random.ts";
 import { CARD_MAX, type CardData, type ImageKey, type Slot } from "./data.ts";
 
 /** 每张候选的子种子：同一个根种子在任何链路里给出同样的序列（角色层与背景同种子即同卡）。 */

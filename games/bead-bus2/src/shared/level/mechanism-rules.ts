@@ -7,10 +7,10 @@
 //   神秘      开局不在队首（由「开局位置 ≥ 2」推出）
 // 教学构成：只一种机制、只一个；冰冻教学车的颜色只有这一辆车；神秘教学到队首时，玩家没见过的车（它自己与各列位置
 // ≥ 2 的车）全是它的颜色——每色座位之和等于该色珠子数（R1），这就是「按剩余珠子与已见过的车只有它的颜色还缺座」。
-import { DOCKS } from "../limits.ts";
-import type { Board } from "../rules/board.ts";
-import { RuleCore } from "../rules/core.ts";
-import { MECHANISM_KINDS, type MechanismKind, mechanismOf } from "../rules/mechanisms.ts";
+import { DOCKS } from "../core/limits.ts";
+import type { Board } from "../core/rules/board.ts";
+import { RuleCore } from "../core/rules/core.ts";
+import { MECHANISM_KINDS, type MechanismKind, mechanismOf } from "../core/rules/mechanisms.ts";
 
 /** 冰冻封锁窗口的范围（B2-0002 §5）。 */
 export const FREEZE_WINDOW = { min: 1, max: 3 } as const;

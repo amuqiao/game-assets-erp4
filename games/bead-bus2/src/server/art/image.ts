@@ -2,7 +2,7 @@
 // `@erp4/sdk/png` 解出的 RGBA8；同一张图得到同样
 // 的结果（只用确定的遍历顺序与固定的平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
-import { PALETTE } from "../../shared/palette.ts";
+import { PALETTE } from "../../shared/core/palette.ts";
 import { deltaE2000, hexOf, type Lab, nearestPalette, PALETTE_LAB, rgbToLab } from "./color.ts";
 
 /** alpha 低于它的像素直接是背景。 */

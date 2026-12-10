@@ -8,7 +8,7 @@
 // 与它们不同处：格数是已知的（预设尺寸），不必先估周期——两端格界在框边 ±0.4 格内，相邻格宽限 [0.6, 1.4] 格。
 // 纯函数、确定：同一张图同样的结果（固定遍历顺序与平局规则）。
 import type { RgbaImage } from "@erp4/sdk/png";
-import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
+import { EMPTY_CELL, PALETTE } from "../../../../shared/core/palette.ts";
 import type { Grid, Labels, Rect } from "../../image.ts";
 
 /** 两端格界离框边至多几格（中间格界只受间距限制）。 */

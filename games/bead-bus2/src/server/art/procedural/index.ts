@@ -10,7 +10,7 @@ import {
   type ReportBlock,
   type z,
 } from "@erp4/sdk";
-import { SplitMix64, splitMix64 } from "../../../shared/random.ts";
+import { SplitMix64, splitMix64 } from "../../../shared/core/random.ts";
 import { ArtProceduralParams } from "../../job-schemas.ts";
 import { percent } from "../../make/report-format.ts";
 import { artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../artwork-file.ts";

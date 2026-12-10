@@ -4,7 +4,7 @@ import { REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import { generate, type Knobs, partition, proceduralCandidates } from "../../src/server/art/procedural/index.ts";
 import { ArtProceduralParams, artProcedural, PICK_CRAFTS, validateArtworkContent } from "../../src/server/index.ts";
-import { PALETTE } from "../../src/shared/palette.ts";
+import { PALETTE } from "../../src/shared/core/palette.ts";
 import { runLeaf } from "./support/jobs.ts";
 
 const W = 38;

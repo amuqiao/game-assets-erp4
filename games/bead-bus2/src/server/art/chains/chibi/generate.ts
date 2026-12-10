@@ -8,8 +8,8 @@
 //   5 描边      主体格四邻有背景 → 描边色（内侧 1 像素，8 连通细线）；两个「接缝」部件相接处在下层一侧描线。
 //   6 高光      眼睛左上一颗白点；再按 `sparkle` 撒孤点高光——只落在本格与四邻同色、八邻没有别的高光处（真孤点）。
 // 颜色数如实报告（按预算取色，6–16 都能精确命中旋钮）。
-import { PALETTE } from "../../../../shared/palette.ts";
-import { SplitMix64, splitMix64 } from "../../../../shared/random.ts";
+import { PALETTE } from "../../../../shared/core/palette.ts";
+import { SplitMix64, splitMix64 } from "../../../../shared/core/random.ts";
 import { PALETTE_LAB, paletteDistance } from "../../color.ts";
 
 export interface ChibiKnobs {

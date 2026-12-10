@@ -5,7 +5,7 @@
 //   派生：seed(parent, name) = SplitMix64(parent XOR FNV-1a-64(name)) 的第一个输出。
 //   对局子流（模拟玩家的热路径，B2-0008 §1.1）：第 g 局的 32 位种子 = 子流 `<kind>:<g>` 的第一个输出的高 32 位，局内
 //   第 t 个决策取 Mulberry32(该种子) 的第 t 个输出 ÷ 2³² 作均匀数（`random.ts`：热路径用 32 位随机器）。
-import { SplitMix64 } from "../random.ts";
+import { SplitMix64 } from "../core/random.ts";
 
 const MASK = (1n << 64n) - 1n;
 const FNV_OFFSET = 0xcbf29ce484222325n;

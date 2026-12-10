@@ -2,7 +2,7 @@
 // （R40）：常规至少留 1 个车位，难关可以不留。全部预设盲发上限 1、颜色区间不写（R44），并对 17×18（无难度的入门关，
 // R39）统一用 `by_size`：`starter` 区间、车位余量 2；难度预设另带 `mechanisms: null`（R51 叠加机制后 17×18 仍无机制）。
 // 预设只按难度给，机制用 Job 参数 `mechanisms`（轻 / 中 / 重）叠加（B2-0008 §3）。
-import type { MechanismKind } from "../rules/mechanisms.ts";
+import type { MechanismKind } from "../core/rules/mechanisms.ts";
 import type { SpecInput, SpecSizeOverride } from "./types.ts";
 
 /** 盲发上限的默认值（R41，暂定）。 */

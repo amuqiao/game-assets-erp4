@@ -5,8 +5,8 @@
 //                  min(5, M)。单列时发车顺序可被完全强制，此时车位压力就是这个顺序上的最大需求；多列只会更低，所以
 //                  是偏乐观的估计（不是证明的上限）。
 //   trap_potential 依赖环数 + 遮挡度 > 0 的颜色数（只作排序参考）。
-import { DOCKS } from "../limits.ts";
-import type { CarSpec, Geometry } from "../rules/board.ts";
+import { DOCKS } from "../core/limits.ts";
+import type { CarSpec, Geometry } from "../core/rules/board.ts";
 import { colorCore, dispatchProbe } from "./color-core.ts";
 import type { StaticPeel } from "./peel.ts";
 

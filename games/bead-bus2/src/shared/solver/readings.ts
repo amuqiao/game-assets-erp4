@@ -27,12 +27,13 @@
 // 公共后缀的最小值」。复用的只是已证完的结论（赢或死局），预算用完从不写表，所以复用不会得出错误结论，只会让一些
 // 原来预算内证不完的子求解证完。车位余量单点判定的 D* 表与快测提前判负（D* = 5 时）都读它。
 
+import { DOCKS } from "../core/limits.ts";
+import { Mulberry32 } from "../core/random.ts";
+import type { Board } from "../core/rules/board.ts";
+import type { CarSpec } from "../core/rules/car.ts";
+import { type RuleCore, VISIBLE_ROWS } from "../core/rules/core.ts";
 import { type DifficultyMeta, policyFor, siblingFor } from "../difficulty/types.ts";
-import { DOCKS, NODE_BUDGET, ROLLOUTS, STATE_LIMIT } from "../limits.ts";
-import { Mulberry32 } from "../random.ts";
-import type { Board } from "../rules/board.ts";
-import type { CarSpec } from "../rules/car.ts";
-import { type RuleCore, VISIBLE_ROWS } from "../rules/core.ts";
+import { NODE_BUDGET, ROLLOUTS, STATE_LIMIT } from "../limits.ts";
 import { gameSeeds } from "../spec/streams.ts";
 import { Arena } from "./arena.ts";
 import { meanSeatsOf, Player } from "./players.ts";
