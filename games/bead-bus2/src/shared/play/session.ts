@@ -15,7 +15,7 @@
 //   复活按 D2。反应时间（180 tick）与呈现时间线在试玩器块。
 //
 // 画面静止时（没有车在动、没有待生效的归还）物理车位与规则车位一致，会话的判定与 `Attempt` 的相同。
-import { Attempt, type AttemptObserver, type CarView } from "../core/attempt.ts";
+import { ATTEMPT_DEFAULTS, Attempt, type AttemptConfig, type AttemptObserver, type CarView } from "../core/attempt.ts";
 import { DOCKS } from "../core/limits.ts";
 import { chooseDock, DOCK_SLOTS } from "../core/rules/algorithms.ts";
 import type { CarSpec } from "../core/rules/board.ts";
@@ -60,17 +60,18 @@ export interface Inventory {
   readonly locked?: readonly Tool[];
 }
 
-export interface SessionConfig {
-  /** 任选模式露出位置 0..K−1。 */
-  readonly revealK: number;
-  /** 每次尝试的复活次数。 */
-  readonly reviveLimit: number;
-  /** 一次复活锁满的车数。 */
-  readonly reviveCars: number;
-}
+/**
+ * 会话可调的规则参数（`AttemptConfig` 的一部分）。车位数不在其中：试玩器的物理车位固定 `DOCK_SLOTS` 个（A2 的车位
+ * 坐标按它算），开局开放 `DOCKS` 个。
+ */
+export type SessionConfig = Pick<AttemptConfig, "revealK" | "reviveLimit" | "reviveCars">;
 
-/** D2 的默认值（D2-11、D2-12）。 */
-export const SESSION_DEFAULTS: SessionConfig = { revealK: 4, reviveLimit: 2, reviveCars: 3 };
+/** D2 的默认值，取自 `ATTEMPT_DEFAULTS`（D2-11、D2-12）。 */
+export const SESSION_DEFAULTS: SessionConfig = {
+  revealK: ATTEMPT_DEFAULTS.revealK,
+  reviveLimit: ATTEMPT_DEFAULTS.reviveLimit,
+  reviveCars: ATTEMPT_DEFAULTS.reviveCars,
+};
 
 export type TapResult = "dispatched" | RejectReason;
 export type { RejectReason };
@@ -106,7 +107,13 @@ export class Session {
 
   constructor(level: SessionLevel, inventory: Inventory = { pick: 0, shuffle: 0 }, config = SESSION_DEFAULTS) {
     this.config = config;
-    this.attempt = new Attempt(level, { docks: DOCKS, extraDocks: DOCK_SLOTS - DOCKS, ...config });
+    this.attempt = new Attempt(level, {
+      docks: DOCKS,
+      extraDocks: DOCK_SLOTS - DOCKS,
+      revealK: config.revealK,
+      reviveLimit: config.reviveLimit,
+      reviveCars: config.reviveCars,
+    });
     this.inventory = { pick: inventory.pick, shuffle: inventory.shuffle, locked: inventory.locked ?? [] };
     for (const id of this.attempt.carIds()) this.cars.set(id, this.carState(id, "column", null, null));
     this.open = Array.from({ length: DOCK_SLOTS }, (_, d) => d < DOCKS);
