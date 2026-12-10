@@ -1,17 +1,18 @@
-// 一次尝试的规则（B2-0002 §6）：玩家的全部动作（点车、任选、重排、开第六车位、复活）与全部判定（拒绝原因、卡住、道具
-// 有没有用、能不能复活、胜负），不含时间与画面。等价于「每次动作后归还全部即时生效」的会话：车坐满立即离开、
-// 车位立即释放（结算核心 `free = 车位数 − 等待车数`），没有车的阶段与车位号。
+// 一次尝试的规则（B2-0002 §6）：基础玩法的动作（点车）与判定（拒绝原因、可见性、卡住、胜负），不含时间与画面，也不含
+// 道具。等价于「每次动作后归还全部即时生效」的会话：车坐满立即离开、车位立即释放（结算核心 `free = 车位数 − 等待车数`），
+// 没有车的阶段与车位号。
 //
-// 时间线（ERP4 试玩器的 `Session`、珠车 2 游戏）在它外面加阶段、车位号与「归还画面播到才生效」，并按物理车位更严地
-// 拒绝；规则上的结论（锁定、结局、道具效果）一律以这里为准，不各写一份。道具的库存与解锁属于游戏的经济层，不在这里。
+// 道具（任选、重排、第六车位、复活）的规则在游戏侧（ERP4 出关不用道具）；这里只给它们要用的三个底层操作：`reorder`
+// （按新顺序排列队列）、`setDocks`（改车位数）、`revive`（按指定的车锁满）。时间线（ERP4 试玩器的 `Session`、珠车 2
+// 游戏）在外面加阶段、车位号与「归还画面播到才生效」，并按物理车位更严地拒绝；规则上的结论一律以这里为准。
 //
-// 结算核心的状态只认「各列已发几辆」，任选与重排改变了队列，所以按「已发的车 + 当前队列」重建核心的车队（状态字节
-// 不变）；开第六车位时以新的车位数重建核心。核心固定 `docks + extraDocks` 个等待车槽位，重建前后状态布局相同。
+// 结算核心的状态只认「各列已发几辆」，重排队列改变了车队，所以按「已发的车 + 当前队列」重建核心的车队（状态字节
+// 不变）；改车位数时以新的车位数重建核心。核心固定 `slots` 个等待车槽位，重建前后状态布局相同。
 import { DOCKS } from "./limits.ts";
-import { DOCK_SLOTS, fisherYates, shuffleSeed } from "./rules/algorithms.ts";
+import { DOCK_SLOTS } from "./rules/algorithms.ts";
 import { Board, type CarSpec, carId, Geometry } from "./rules/board.ts";
-import { type Route, RuleCore } from "./rules/core.ts";
-import { mechanismOf, tunnelCovers, tunnelNumber } from "./rules/mechanisms.ts";
+import { type Route, RuleCore, VISIBLE_ROWS } from "./rules/core.ts";
+import { tunnelCovers, tunnelNumber } from "./rules/mechanisms.ts";
 
 /** 规则上的拒绝原因，判定顺序按 P2-5：不在队首 → 冰冻 → 双车 → 车位。时间线另有「未停稳」。 */
 export type RuleRefusal = "notFront" | "frozen" | "partnerNotFront" | "noDock";
@@ -19,24 +20,12 @@ export type RuleRefusal = "notFront" | "frozen" | "partnerNotFront" | "noDock";
 export interface AttemptConfig {
   /** 开局开放的车位数。 */
   readonly docks: number;
-  /** 第六车位道具多开的车位数。 */
-  readonly extraDocks: number;
-  /** 任选模式露出位置 0..K−1。 */
-  readonly revealK: number;
-  /** 每次尝试的复活次数。 */
-  readonly reviveLimit: number;
-  /** 一次复活默认锁满的车数（按发车先后取前几辆）。 */
-  readonly reviveCars: number;
+  /** 车位数的上限（等待车槽位数）：`setDocks` 不能超过它。 */
+  readonly slots: number;
 }
 
-/** D2 的默认值（D2-11、D2-12、D2-14）。 */
-export const ATTEMPT_DEFAULTS: AttemptConfig = {
-  docks: DOCKS,
-  extraDocks: DOCK_SLOTS - DOCKS,
-  revealK: 4,
-  reviveLimit: 2,
-  reviveCars: 3,
-};
+/** 默认：开局 5 个车位，最多 6 个（D2-14）。 */
+export const ATTEMPT_DEFAULTS: AttemptConfig = { docks: DOCKS, slots: DOCK_SLOTS };
 
 /** 遮罩（隧道）：载车起第 `p` 辆起遮 `t` 辆。 */
 export interface Tunnel {
@@ -53,11 +42,11 @@ export interface AttemptLevel {
 
 export interface AttemptCar {
   readonly id: string;
-  /** 开局的车规格（含机制字段）：重建核心的车队时随车走；机制车不换位，普通车没有机制字段。 */
+  /** 开局的车规格（含机制字段）：重新排列后重建核心的车队时随车走。 */
   readonly spec: CarSpec;
   readonly color: string;
   readonly seats: number;
-  /** 所在列（重排会换列）。 */
+  /** 所在列（`reorder` 会换列）。 */
   readonly col: number;
   /** 锁定给这辆车的豆子数（含已上车的）。 */
   readonly locked: number;
@@ -108,7 +97,7 @@ export interface LockEvent {
 /**
  * 动作的观察者（时间线用）：`group` 在发车组确定之后、锁定之前调用（时间线在这里给车分车位）；`lock` 在每次锁定时
  * 调用，`routeTo(dock)` 给出锁定当刻到该车位的 A1 路线，只在回调内有效（核心的临时区随后就变）；`dispatched` 在
- * 发车结算完、退出任选模式之前调用（此刻的可见性仍按发车当刻）。
+ * 发车结算完时调用。
  */
 export interface AttemptObserver {
   group?(ids: readonly string[]): void;
@@ -116,7 +105,7 @@ export interface AttemptObserver {
   dispatched?(group: readonly string[]): void;
 }
 
-export type TapOutcome = { readonly group: readonly string[]; readonly via: "column" | "pick" } | RuleRefusal;
+export type TapOutcome = { readonly group: readonly string[] } | RuleRefusal;
 
 export class Attempt {
   readonly config: AttemptConfig;
@@ -135,13 +124,7 @@ export class Attempt {
   dispatchSteps = 0;
   /** 最近一次被接受的发车动作发出的车（双车按列号升序）。 */
   lastDispatched: readonly string[] = [];
-  /** 最近一次被接受的发车动作是点队首（`column`）还是任选选中后排车（`pick`）。 */
-  lastVia: "column" | "pick" = "column";
-  revivesUsed = 0;
-  shufflesDone = 0;
-  pickMode = false;
-  /** 第六车位已开放（规则上立即生效）。 */
-  extraOpen = false;
+  private docks: number;
   private lockCount = 0;
   private core: RuleCore;
   private state: Uint8Array;
@@ -149,7 +132,10 @@ export class Attempt {
   private waiting: string[] = [];
 
   constructor(level: AttemptLevel, config: AttemptConfig = ATTEMPT_DEFAULTS) {
+    if (config.docks < 1 || config.docks > config.slots)
+      throw new Error(`attempt: ${config.docks} docks out of 1..${config.slots}`);
     this.config = config;
+    this.docks = config.docks;
     this.levelSeed = level.levelSeed;
     this.n = level.columns.length;
     this.geometry = new Geometry(level.artwork.width, level.artwork.height, level.artwork.rows);
@@ -233,14 +219,14 @@ export class Attempt {
   }
 
   /**
-   * 一辆车此刻呈现给玩家的样子（P2-3）：位置露出范围外是剪影；神秘车在列中凡可见处都是问号；被隧道遮住的位置 1 只给
+   * 一辆车此刻呈现给玩家的样子（P2-3）：露出的排数 `rows` 之外是剪影；神秘车在列中凡可见处都是问号；被隧道遮住的位置 1 只给
    * 本列的隧道数字；其余给颜色与座位，冰冻另给剩余数、双车另给链接。已发出的车（不在列中）一律揭晓。
    */
-  view(id: string): CarView {
+  view(id: string, rows = VISIBLE_ROWS): CarView {
     const c = this.mutable(id);
     const p = this.position(id);
     if (p === null) return { kind: "car", color: c.color, seats: c.seats, freeze: 0, pair: null };
-    if (!this.shown(p)) return SILHOUETTE;
+    if (p >= rows) return SILHOUETTE;
     const ptr = this.sentCount(c.col);
     const tunnel = this.tunnel(c.col);
     // 遮罩盖住位置 1 的一切（数字是本列的），其余位置上的神秘车才显示问号。
@@ -248,7 +234,7 @@ export class Attempt {
       return { kind: "tunnel", number: tunnelNumber(tunnel.p, tunnel.t, ptr) };
     if (c.spec.mystery === true) return MYSTERY;
     const freeze = Math.max((c.spec.freeze ?? 0) - this.core.dispatched(this.state, 0), 0);
-    return { kind: "car", color: c.color, seats: c.seats, freeze, pair: this.pairLink(c, ptr + p) };
+    return { kind: "car", color: c.color, seats: c.seats, freeze, pair: this.pairLink(c, ptr + p, rows) };
   }
 
   // ---- 判定 ----------------------------------------------------------------------------------------------------
@@ -278,60 +264,14 @@ export class Attempt {
     return Array.from({ length: this.n }, (_, col) => col).filter((col) => this.refusal(col) === null);
   }
 
-  /**
-   * 任选可选的后排车（H4，R50）：位置 1..K−1、是普通车，且不在隧道的遮挡区间内。区间是载车起 T 辆（核心车队里的序号
-   * [p, p + T)）：任选区间内的车会让区间外的车（可能带机制）滑进区间。
-   */
-  pickable(id: string): boolean {
-    const p = this.position(id);
-    const c = this.mutable(id);
-    if (p === null || p < 1 || p >= this.config.revealK) return false;
-    if (mechanismOf(c.spec) !== null) return false;
-    const tunnel = this.tunnel(c.col);
-    if (tunnel === null) return true;
-    const index = this.sentCount(c.col) + p;
-    return index < tunnel.p || index >= tunnel.p + tunnel.t;
+  /** 列 col 第 `pos` 辆（0 = 队首）此刻对玩家隐藏颜色与座位（神秘车、被遮罩盖住的位置 1）。 */
+  hidden(col: number, pos: number): boolean {
+    return this.core.isHidden(this.state, 0, col, pos);
   }
 
-  /** 后排车 `id` 被任选发出时的拒绝原因，能发为 null。 */
-  pickRefusal(id: string): RuleRefusal | null {
-    if (!this.pickable(id)) return "notFront";
-    const col = this.mutable(id).col;
-    return this.coreWithFront(col, id).canDispatch(this.state, 0, col) ? null : "noDock";
-  }
-
-  /** 任选有用：存在可选的后排车此刻可发（B2-0002 §2）。 */
-  pickUseful(): boolean {
-    return this.columns.some((column) => column.some((id) => this.pickRefusal(id) === null));
-  }
-
-  /** 能动：有可发的列或任选有用。 */
-  canAct(): boolean {
-    return this.dispatchable().length > 0 || this.pickUseful();
-  }
-
-  /** 重排有用（D2）：有看得见的可动车位，换进别的种类的车能改变它。 */
-  shuffleUseful(): boolean {
-    const slots = this.movableSlots();
-    return slots.some((x) => this.seen(x) && slots.some((y) => this.kind(y.id) !== this.kind(x.id)));
-  }
-
-  /** 第六车位有用：没开过，且多开车位后能动。 */
-  extraDockUseful(): boolean {
-    if (this.extraOpen || this.config.extraDocks === 0) return false;
-    const sim = this.clone();
-    sim.openExtraDock();
-    return sim.canAct();
-  }
-
-  /**
-   * 复活有用（D2）：还有次数、有等待车，按 `order`（默认前 `reviveCars` 辆）复活后能动或珠子已全部锁定。
-   */
-  reviveUseful(order: readonly number[] = this.defaultReviveOrder()): boolean {
-    if (this.revivesUsed >= this.config.reviveLimit || this.waiting.length === 0) return false;
-    const sim = this.clone();
-    sim.applyRevive(order, undefined);
-    return sim.canAct() || sim.allBeadsLocked();
+  /** 车位数（开放的）。 */
+  dockCount(): number {
+    return this.docks;
   }
 
   allBeadsLocked(): boolean {
@@ -343,101 +283,58 @@ export class Attempt {
     return this.core.isWin(this.state, 0);
   }
 
-  /** 卡住：没有可发的列且未胜（出路与复活另判）。 */
+  /** 卡住：没有可发的列且未胜（道具与复活能不能救由游戏另判）。 */
   isStuck(): boolean {
     return this.dispatchable().length === 0 && !this.isWon();
   }
 
   // ---- 动作 ----------------------------------------------------------------------------------------------------
 
-  /** 点车：任选模式里点可选后排车即任选发出；否则必须是队首且可发。被拒时局面与计数不变。 */
+  /** 点车：必须是队首且规则上可发。被拒时局面与计数不变。 */
   tap(id: string, observer?: AttemptObserver): TapOutcome {
-    const c = this.mutable(id);
-    if (this.pickMode && this.pickable(id)) {
-      const refusal = this.pickRefusal(id);
-      if (refusal !== null) return refusal;
-      this.core = this.coreWithFront(c.col, id);
-      this.columns[c.col] = [id, ...(this.columns[c.col] as string[]).filter((x) => x !== id)];
-      const group = this.dispatch(id, "pick", observer);
-      this.pickMode = false;
-      return { group, via: "pick" };
-    }
-    if (this.frontCar(c.col) !== id) return "notFront";
-    const refusal = this.refusal(c.col);
+    const col = this.mutable(id).col;
+    if (this.frontCar(col) !== id) return "notFront";
+    const refusal = this.refusal(col);
     if (refusal !== null) return refusal;
-    const group = this.dispatch(id, "column", observer);
-    this.pickMode = false;
-    return { group, via: "column" };
-  }
-
-  /** 进入任选：任选无用时不进。 */
-  enterPick(): "done" | "noTarget" {
-    if (!this.pickUseful()) return "noTarget";
-    this.pickMode = true;
-    return "done";
-  }
-
-  /** 取消任选：回到进入前的局面。 */
-  cancelPick(): void {
-    if (!this.pickMode) throw new Error("cancelPick outside the pick mode");
-    this.pickMode = false;
-  }
-
-  /** 任选模式里没有可选的车时退出；退出返回 true。 */
-  leavePickIfEmpty(): boolean {
-    if (!this.pickMode || this.columns.some((column) => column.some((id) => this.pickable(id)))) return false;
-    this.pickMode = false;
-    return true;
+    return { group: this.dispatch(id, observer) };
   }
 
   /**
-   * A4 重排（D2-13）：可动的普通车按 (列, 位置) 收集，SplitMix64 洗牌（种子 `shuffleSeed(level_seed, 已重排次数)`）；看得见
-   * 的位置没变时退为交换一对（H4，R50）。返回换了位置的车。
+   * 按新顺序排列还在列里的车（道具用：任选把后排车提到队首、重排打乱）。`columns` 必须是现在各列的车换个位置：每列
+   * 车数不变、车的集合不变；车换列时随之换列。结算核心按新车队重建，机制的合法性由它检查，不合法直接报错。
    */
-  shuffle(): { readonly moved: readonly string[] } | "noTarget" {
-    if (!this.shuffleUseful()) return "noTarget";
-    const slots = this.movableSlots();
-    const before = slots.map((s) => s.id);
-    let after = fisherYates(before, shuffleSeed(BigInt(this.levelSeed), this.shufflesDone));
-    if (slots.every((s, i) => !this.seen(s) || this.kind(after[i] as string) === this.kind(before[i] as string))) {
-      after = [...before];
-      const xi = slots.findIndex((s) => this.seen(s));
-      const yi = before.findIndex((id) => this.kind(id) !== this.kind(before[xi] as string));
-      const t = after[xi] as string;
-      after[xi] = after[yi] as string;
-      after[yi] = t;
-    }
-    const moved: string[] = [];
-    slots.forEach((slot, i) => {
-      const id = after[i] as string;
-      (this.columns[slot.col] as string[])[slot.pos] = id;
-      if (id !== before[i]) moved.push(id);
-      this.mutable(id).col = slot.col;
+  reorder(columns: readonly (readonly string[])[]): void {
+    if (columns.length !== this.n) throw new Error(`reorder: ${columns.length} columns, expected ${this.n}`);
+    const before = this.columns.flat().sort();
+    const after = columns.flat().sort();
+    if (
+      columns.some((queue, col) => queue.length !== (this.columns[col] as string[]).length) ||
+      before.join() !== after.join()
+    )
+      throw new Error("reorder: the new columns are not a rearrangement of the cars in the columns");
+    this.columns = columns.map((queue) => [...queue]);
+    this.columns.forEach((queue, col) => {
+      for (const id of queue) this.mutable(id).col = col;
     });
-    this.shufflesDone += 1;
     this.core = this.buildCore();
-    return { moved };
   }
 
-  /** 开第六车位（规则上立即生效）。 */
-  openExtraDock(): "done" | "noTarget" {
-    if (this.extraOpen || this.config.extraDocks === 0) return "noTarget";
-    this.extraOpen = true;
+  /** 改车位数（道具用：第六车位）；不超过 `config.slots`。 */
+  setDocks(docks: number): void {
+    if (!Number.isInteger(docks) || docks < 1 || docks > this.config.slots)
+      throw new Error(`setDocks: ${docks} out of 1..${this.config.slots}`);
+    this.docks = docks;
     this.core = this.buildCore();
-    return "done";
   }
 
   /**
-   * 复活（D2-11）：`order` 是要复活的等待车序号（严格升序，默认前 `reviveCars` 辆）；无用时不复活，返回 null，否则返回
-   * 本次锁到豆子的车。
+   * 复活锁定（D2-11）：`order` 是要复活的等待车序号（严格升序），这几辆不受阻挡锁满，再对全部等待车正常锁一遍；选中的
+   * 车之间按发车先后抢珠子。次数、取哪几辆、有没有用由游戏定。返回本次锁到豆子的车。
    */
-  revive(
-    order: readonly number[] = this.defaultReviveOrder(),
-    observer?: AttemptObserver,
-  ): { readonly revived: readonly string[] } | null {
-    if (!this.reviveUseful(order)) return null;
+  revive(order: readonly number[], observer?: AttemptObserver): { readonly revived: readonly string[] } {
     const before = new Map(this.waiting.map((id) => [id, this.mutable(id).locked]));
-    this.applyRevive(order, observer);
+    this.state = this.core.revive(this.state, order, this.sink(observer)).state;
+    this.waiting = this.waiting.filter((x) => this.freeSeats(x) > 0);
     return { revived: [...before].filter(([id, n]) => this.mutable(id).locked > n).map(([id]) => id) };
   }
 
@@ -449,64 +346,28 @@ export class Attempt {
     return c;
   }
 
-  /** 队列位置 p 此刻露出给玩家（位置 0、1；任选模式下 0..K−1）。 */
-  private shown(p: number): boolean {
-    return p <= 1 || (this.pickMode && p < this.config.revealK);
-  }
-
-  private pairLink(c: MutableCar, index: number): PairLink | null {
+  private pairLink(c: MutableCar, index: number, rows: number): PairLink | null {
     const partnerCol = this.core.pairColAt(c.col, index);
     if (partnerCol < 0) return null;
     const at = this.core.pairIndexAt(c.col, index) - this.sentCount(partnerCol);
     const partner = (this.columns[partnerCol] as string[])[at];
     if (partner === undefined) throw new Error(`pair partner of ${c.id} is not in column ${partnerCol}`);
-    return { side: partnerCol < c.col ? "left" : "right", partner: this.shown(at) ? partner : null };
-  }
-
-  private kind(id: string): string {
-    const c = this.mutable(id);
-    return `${c.color}/${c.seats}`;
-  }
-
-  /** 重排的车位：列中的普通车，按 (列, 位置)；机制车不进来，所以原位不动，遮罩也不动。 */
-  private movableSlots(): { id: string; col: number; pos: number }[] {
-    return this.columns.flatMap((column, col) =>
-      column.flatMap((id, pos) => (mechanismOf(this.mutable(id).spec) === null ? [{ id, col, pos }] : [])),
-    );
-  }
-
-  /** 这个车位上的车玩家此刻看得见（位置 0、1 且没被遮）。 */
-  private seen(slot: { col: number; pos: number }): boolean {
-    return slot.pos <= 1 && !this.core.isHidden(this.state, 0, slot.col, slot.pos);
-  }
-
-  private defaultReviveOrder(): number[] {
-    return this.waiting.slice(0, this.config.reviveCars).map((_, i) => i);
+    return { side: partnerCol < c.col ? "left" : "right", partner: at < rows ? partner : null };
   }
 
   /** 按「已发的车 + 当前队列」建核心：已发数就是核心状态里的指针。 */
-  private buildCore(columns: readonly (readonly string[])[] = this.columns): RuleCore {
-    const specs = columns.map((queue, col) =>
+  private buildCore(): RuleCore {
+    const specs = this.columns.map((queue, col) =>
       [...(this.sent[col] as string[]), ...queue].map((id) => this.mutable(id).spec),
     );
-    const { docks, extraDocks } = this.config;
-    return new RuleCore(new Board(this.geometry, specs), {
-      docks: this.extraOpen ? docks + extraDocks : docks,
-      slots: docks + extraDocks,
-    });
-  }
-
-  /** 把后排车 `id` 挪到列首的核心（任选用）。 */
-  private coreWithFront(col: number, id: string): RuleCore {
-    const columns = this.columns.map((queue, k) => (k === col ? [id, ...queue.filter((x) => x !== id)] : queue));
-    return this.buildCore(columns);
+    return new RuleCore(new Board(this.geometry, specs), { docks: this.docks, slots: this.config.slots });
   }
 
   /**
    * 发出队首车 `id`（核心的列首必须就是它）：双车一次发两辆，按列号升序入等待车（与核心追加等待车的次序一致），两列
    * 各前移；再由结算核心锁定。返回发车组。
    */
-  private dispatch(id: string, via: "column" | "pick", observer: AttemptObserver | undefined): readonly string[] {
+  private dispatch(id: string, observer: AttemptObserver | undefined): readonly string[] {
     const col = this.mutable(id).col;
     if (this.frontCar(col) !== id) throw new Error(`car ${id} is not at the front of column ${col}`);
     const partnerCol = this.core.pairColAt(col, this.sentCount(col));
@@ -528,15 +389,8 @@ export class Attempt {
     if (locks < 0) throw new Error(`dispatch of ${id} was refused by the settlement core`);
     this.state = next;
     this.waiting = this.waiting.filter((x) => this.freeSeats(x) > 0);
-    this.lastVia = via;
     observer?.dispatched?.(group);
     return group;
-  }
-
-  private applyRevive(order: readonly number[], observer: AttemptObserver | undefined): void {
-    this.state = this.core.revive(this.state, order, this.sink(observer)).state;
-    this.waiting = this.waiting.filter((x) => this.freeSeats(x) > 0);
-    this.revivesUsed += 1;
   }
 
   private sink(observer: AttemptObserver | undefined) {

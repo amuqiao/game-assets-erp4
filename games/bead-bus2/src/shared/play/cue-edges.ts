@@ -12,7 +12,6 @@ export function visibleToPlayer(session: Session, carId: string): boolean {
 /** 谓词边沿检测：对比上一步的谓词值，给出变化。 */
 export class CueEdges {
   private free = 0;
-  private open = 0;
   /** 已亮起的双车：标签 → 两辆车（列号升序）。 */
   private armed = new Map<string, string[]>();
   /** 每列上一步被遮罩盖住的位置 1 的车（没有为 null）。 */
@@ -21,7 +20,6 @@ export class CueEdges {
   /** 开局（或重新开始）时记下谓词初值，不产生 cue。 */
   reset(session: Session): void {
     this.free = session.freeDocks().length;
-    this.open = session.open.filter(Boolean).length;
     this.armed = this.armedPairs(session);
     this.covered = this.coveredCars(session);
   }
@@ -29,16 +27,14 @@ export class CueEdges {
   /** 对比上一步，按 `dock.free`、`pair.armed`、`pair.disarmed`、`tunnel.revealed` 的顺序产生变化的 cue。 */
   detect(session: Session, sink: CueSink): void {
     const free = session.freeDocks().length;
-    const open = session.open.filter(Boolean).length;
-    if (free !== this.free || open !== this.open) sink("dock.free", { free, open });
+    if (free !== this.free) sink("dock.free", { free });
     this.free = free;
-    this.open = open;
     const armed = this.armedPairs(session);
     for (const [label, carIds] of armed) if (!this.armed.has(label)) sink("pair.armed", { carIds });
     for (const [label, carIds] of this.armed) if (!armed.has(label)) sink("pair.disarmed", { carIds });
     this.armed = armed;
     this.covered.forEach((carId, col) => {
-      // 被遮的车进入本列的第一排（重排换到别的列不算）。
+      // 被遮的车进入本列的第一排。
       if (carId !== null && session.position(carId) === 0 && session.car(carId).col === col)
         sink("tunnel.revealed", { col, carId });
     });

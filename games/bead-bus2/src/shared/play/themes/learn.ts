@@ -32,9 +32,6 @@ export const LEARN_THEME: Theme = {
     reveal: slot(6, "ease-out"),
     "tunnel.open": slot(20, "ease-in"),
     "bead.pop": slot(8, "ease-out"),
-    "pick.mode": slot(32, "ease-out", { exitTicks: 24 }),
-    "tool.deny": slot(12, "sine"),
-    "sixth.open": slot(30, "ease-out"),
     popup: slot(8, "back-out", { closeTicks: 6, failTitleTicks: 20 }),
     "level.win": slot(24, "ease-out", { titleTicks: 16 }),
     "level.transition": slot(0, "linear"),
@@ -50,8 +47,6 @@ export const LEARN_THEME: Theme = {
     "sfx.pair_link": sfx(-12, 1, 1),
     "sfx.counter": sfx(-15, 2, 2),
     "sfx.break": sfx(-9, 1, 4),
-    "sfx.tool": sfx(-9, 1, 3),
-    "sfx.popup": sfx(-6, 1, 6),
     "sfx.end": sfx(-3, 1, 6),
   },
   colors: {

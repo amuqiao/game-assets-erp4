@@ -24,9 +24,6 @@ export const SLOT_IDS = [
   "reveal",
   "tunnel.open",
   "bead.pop",
-  "pick.mode",
-  "tool.deny",
-  "sixth.open",
   "popup",
   "level.win",
   "level.transition",
@@ -45,8 +42,6 @@ export const SFX_IDS = [
   "sfx.pair_link",
   "sfx.counter",
   "sfx.break",
-  "sfx.tool",
-  "sfx.popup",
   "sfx.end",
 ] as const;
 export type SfxId = (typeof SFX_IDS)[number];
@@ -145,7 +140,6 @@ const TIMING_KEYS = [
   "crowdSpread",
   "doorTicks",
   "departTicks",
-  "sixthTicks",
 ] as const;
 
 /** 读时长方案：速度与倍数 ≥ 1 的整数，各时长 ≥ 0 的整数，`driveMaxTicks` 为 null 或 ≥ 1 的整数，`crowdSpread` 为非负数。 */
@@ -162,7 +156,6 @@ export function readTimingPlan(value: unknown): TimingPlan {
     crowdSpread: nonNegative(o.crowdSpread, "plan.crowdSpread"),
     doorTicks: integer(o.doorTicks, "plan.doorTicks", 0),
     departTicks: integer(o.departTicks, "plan.departTicks", 1),
-    sixthTicks: integer(o.sixthTicks, "plan.sixthTicks", 0),
   };
 }
 
@@ -176,9 +169,9 @@ function readRect(value: unknown, path: string): Rect {
   };
 }
 
-const LAYOUT_KEYS = ["art", "hud", "lane", "docks", "carSize", "columns", "rows", "tools", "pickShift"] as const;
+const LAYOUT_KEYS = ["art", "hud", "lane", "docks", "carSize", "columns", "rows"] as const;
 
-/** 读舞台版面：几何是非负的有限数（参考像素，按原值存储），6 个车位、3 个道具按钮，`rows.shown` 是 ≥ 1 的整数。 */
+/** 读舞台版面：几何是非负的有限数（参考像素，按原值存储），6 个车位，`rows.shown` 是 ≥ 1 的整数。 */
 export function readStageLayout(value: unknown): StageLayout {
   const o = record(value, "layout", LAYOUT_KEYS);
   const carSize = record(o.carSize, "layout.carSize", ["w", "h"]);
@@ -199,8 +192,6 @@ export function readStageLayout(value: unknown): StageLayout {
       pitch: nonNegative(rows.pitch, "layout.rows.pitch"),
       shown: integer(rows.shown, "layout.rows.shown", 1),
     },
-    tools: list(o.tools, "layout.tools", 3).map((t, i) => readRect(t, `layout.tools[${i}]`)),
-    pickShift: nonNegative(o.pickShift, "layout.pickShift"),
   };
 }
 

@@ -1,5 +1,5 @@
 // 时长方案（B2-0018 §6）：呈现时间线读的全部时长与速度，整数 tick（60 tps）与 du / tick（du = 参考像素的 1/10）。
-// 归还时序（车到位、前移停稳、珠子起身与速度、满载到车位释放、第六车位开放）决定会话阶段何时切换；`departTicks`
+// 归还时序（车到位、前移停稳、珠子起身与速度、满载到车位释放）决定会话阶段何时切换；`departTicks`
 // 只影响离场的位置，不切换任何阶段。同一个被接受的动作序列，在任何方案下结局都相同（T1）。
 import { centreOf, LEARN_LAYOUT, type StageLayout } from "./stage.ts";
 
@@ -23,8 +23,6 @@ export interface TimingPlan {
   readonly doorTicks: number;
   /** 离场出屏，只影响位置。 */
   readonly departTicks: number;
-  /** 第六车位开放演出。 */
-  readonly sixthTicks: number;
 }
 
 /** 舍入统一用 floor(x + 0.5)：与 JS 的 `Math.round` 在本游戏的取值域内一致（T6 证明），C# 端用 `Math.Floor(x + 0.5)`。 */
@@ -42,7 +40,6 @@ export const DEFAULT_PLAN: TimingPlan = {
   crowdSpread: 0.15,
   doorTicks: 14,
   departTicks: 30,
-  sixthTicks: 30,
 };
 
 /** 学习版版面里相邻车位的平均间距（du）。 */
@@ -64,7 +61,6 @@ export const LEARN_PLAN: TimingPlan = {
   crowdSpread: 0.15,
   doorTicks: 70,
   departTicks: 50,
-  sixthTicks: 30,
 };
 
 /** 驶入 / 前移的时长（tick）：clamp(base + ceil(路程 / carSpeed), 1, max ?? ∞)。前移用 base = 0、无上限。 */

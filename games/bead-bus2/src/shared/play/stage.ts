@@ -1,6 +1,6 @@
 // 参考舞台（B2-0009 §2、B2-0018 §6）：参考设备 390×844 上各部件的位置与大小，单位是参考像素。呈现时间线按版面算路程
 // （与真实屏幕无关，D2-41），试玩器按它画、按它判命中（乘以渲染倍数）。版面是可注入的数据 `StageLayout`：`DEFAULT_LAYOUT`
-// 是关卡试玩的现值（几何结构按 ERP3 的 D5 参考版面：上方画作，中间一排 6 个车位与车道，下方各列车队，底部道具栏；列与
+// 是关卡试玩的现值（几何结构按 ERP3 的 D5 参考版面：上方画作，中间一排 6 个车位与车道，下方各列车队；列与
 // 车位同间距、整体居中，D2 `colDock` 的前提），`LEARN_LAYOUT` 是学习版的初值。颜色与形状是占位。
 
 export interface Rect {
@@ -23,18 +23,14 @@ export interface StageLayout {
   readonly hud: Rect;
   /** 车道：满载的车从这里驶离。 */
   readonly lane: Rect;
-  /** 6 个物理车位（0–4 开局开放，5 号是第六车位）。 */
+  /** 6 个物理车位（0–4 开局开放，5 号留给游戏的第六车位，试玩器不开）。 */
   readonly docks: readonly Rect[];
   /** 一辆车的大小。 */
   readonly carSize: { readonly w: number; readonly h: number };
   /** n 列（1–6）：第 col 列中心 = centreX + (col − (n − 1) / 2) × pitch。 */
   readonly columns: { readonly centreX: number; readonly pitch: number };
-  /** 队列里画出的排数 `shown`（任选露出 K = 4 排；位置 ≥ 2 平时画成剪影）、首排上沿 `top`、排距 `pitch`。 */
+  /** 队列里画出的排数 `shown`（位置 ≥ 2 画成剪影）、首排上沿 `top`、排距 `pitch`。 */
   readonly rows: { readonly top: number; readonly pitch: number; readonly shown: number };
-  /** 道具栏：任选、重排、第六车位。 */
-  readonly tools: readonly Rect[];
-  /** 任选模式整体上移量（参考像素，只给视图用）。 */
-  readonly pickShift: number;
 }
 
 /** 参考设备的逻辑尺寸（CSS 像素）。 */
@@ -58,9 +54,6 @@ export const DEFAULT_LAYOUT: StageLayout = {
   carSize: { w: 44, h: 52 },
   columns: { centreX: DEFAULT_CENTRE_X, pitch: DEFAULT_PITCH },
   rows: { top: 532, pitch: 58, shown: 4 },
-  tools: [0, 1, 2].map((i) => ({ x: MARGIN + i * 124, y: 772, w: 110, h: 56 })),
-  // 现有试玩器不做任选上移。
-  pickShift: 0,
 };
 
 /** 学习版的版面（B2-0018 §6，量自竞品录屏，参考像素）。车位与列不对齐，车会走斜线。 */
@@ -73,8 +66,6 @@ export const LEARN_LAYOUT: StageLayout = {
   carSize: { w: 52, h: 62 },
   columns: { centreX: STAGE_SIZE.width / 2, pitch: 65 },
   rows: { top: 646, pitch: 72, shown: 4 },
-  tools: [0, 1, 2].map((i) => ({ x: MARGIN + i * 124, y: 768, w: 110, h: 76 })),
-  pickShift: 114,
 };
 
 /** n 列中第 col 列的中心 x。 */

@@ -1,4 +1,4 @@
-// 画布尺寸与试玩器自己的界面部件（浮窗按钮、重来）。舞台几何（画作、车位、列、道具栏）在共用的参考舞台
+// 画布尺寸与试玩器自己的界面部件（浮窗按钮、重来）。舞台几何（画作、车位、列）在共用的参考舞台
 // `src/shared/play/stage.ts` 的 `StageLayout`，呈现时间线按它算路程，这里只加呈现时间线不管的界面。
 import { DEFAULT_LAYOUT, type Rect, STAGE_SIZE } from "../../src/shared/index.ts";
 
@@ -13,10 +13,7 @@ const HUD = DEFAULT_LAYOUT.hud;
 /** 顶栏右侧的「重来」。 */
 export const RESTART_BUTTON: Rect = { x: HUD.x + HUD.w - 64, y: HUD.y + 4, w: 64, h: HUD.h - 8 };
 
-/** 浮窗（复活、通关、失败）。 */
+/** 浮窗（通关、失败）。 */
 export const POPUP: Rect = { x: 45, y: 290, w: 300, h: 200 };
-/** 浮窗里的主按钮（复活 / 再玩一次 / 重来）与次按钮（放弃）。 */
-export const POPUP_PRIMARY: Rect = { x: 65, y: 420, w: 125, h: 48 };
-export const POPUP_SECONDARY: Rect = { x: 200, y: 420, w: 125, h: 48 };
-/** 只有一个按钮时居中。 */
+/** 浮窗的按钮（再玩一次 / 重来），居中。 */
 export const POPUP_SINGLE: Rect = { x: 132, y: 420, w: 126, h: 48 };

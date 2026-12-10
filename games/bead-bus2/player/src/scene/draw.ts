@@ -1,4 +1,4 @@
-// 按一局游戏的此刻画整个画面：顶栏、画作与豆子、车位（含锁定）、车道、各列车队、在途豆子、道具栏、反馈与浮窗。
+// 按一局游戏的此刻画整个画面：顶栏、画作与豆子、车位（含锁定）、车道、各列车队、在途豆子、反馈与浮窗。
 // 只画，不判规则、不走时钟：场景每帧调用。坐标先按参考舞台（参考像素）算，再乘渲染倍数 `k`。
 import type Phaser from "phaser";
 import {
@@ -7,15 +7,16 @@ import {
   carHalf,
   cellCentre,
   cellSize,
+  DOCKS,
   EMPTY_CELL,
   type Game,
   type Level,
   type Rect,
   STAGE_SIZE,
 } from "../../../src/shared/index.ts";
-import { POPUP, POPUP_PRIMARY, POPUP_SECONDARY, POPUP_SINGLE, RESTART_BUTTON } from "../layout.ts";
+import { POPUP, POPUP_SINGLE, RESTART_BUTTON } from "../layout.ts";
 import { queueCars } from "../targets.ts";
-import { feedbackText, TOOL_TITLES, usableDocksText } from "../texts.ts";
+import { feedbackText } from "../texts.ts";
 
 const INK = 0x1f2937;
 const FAINT = 0xe5e7eb;
@@ -72,15 +73,15 @@ export class Labels {
 }
 
 /**
- * 三层，从下到上：棋盘（顶栏、画作、车位、车）与它的文字；界面（在途豆子、道具栏、任选描边）与它的文字；浮窗与它的
+ * 三层，从下到上：棋盘（顶栏、画作、车位、车）与它的文字；界面（在途豆子、反馈）与它的文字；浮窗与它的
  * 文字。一帧最多用到的文字：棋盘层顶栏 3、车位 5、车 ≤ 6 列 × 4 排 × 2（座位或问号，加冰冻数字）+ 停靠与驶入 12
- * （每车至多 2 行）；界面层道具 6、反馈 1；浮窗 4。
+ * （每车至多 2 行）；界面层反馈 1；浮窗 4。
  */
-const LAYERS = { board: { depth: 0, labels: 80 }, ui: { depth: 10, labels: 8 }, popup: { depth: 20, labels: 6 } };
+const LAYERS = { board: { depth: 0, labels: 80 }, ui: { depth: 10, labels: 2 }, popup: { depth: 20, labels: 6 } };
 type Layer = keyof typeof LAYERS;
 
-/** 最近一次「不行」的反馈：拒绝点车或道具用不了；下次受理（或重新开始）时清除。 */
-export type Refusal = Cue<"tap.rejected"> | Cue<"tool.refused">;
+/** 最近一次「不行」的反馈：拒绝点车；下次受理（或重新开始）时清除。 */
+export type Refusal = Cue<"tap.rejected">;
 
 export class Painter {
   /** 最近一次拒绝（B2-0018 §1 约定 9：提示读 cue，不读 `Game` 上的字段）。 */
@@ -107,15 +108,8 @@ export class Painter {
   /** 消费本步的 cue：记下最近一次拒绝，受理或重新开始时清除。 */
   observe(cues: readonly Cue[]): void {
     for (const cue of cues) {
-      if (cue.kind === "tap.rejected" || cue.kind === "tool.refused") this.refusal = cue;
-      else if (
-        cue.kind === "tap.accepted" ||
-        cue.kind === "sixth.claimed" ||
-        cue.kind === "shuffle.done" ||
-        cue.kind === "pick.entered" ||
-        cue.kind === "level.started"
-      )
-        this.refusal = null;
+      if (cue.kind === "tap.rejected") this.refusal = cue;
+      else if (cue.kind === "tap.accepted" || cue.kind === "level.started") this.refusal = null;
     }
   }
 
@@ -157,7 +151,6 @@ export class Painter {
     this.docks(game);
     this.cars(game);
     this.beadsInFlight(game);
-    this.tools(game);
     this.feedback(game);
     this.popup(game);
     for (const labels of Object.values(this.labels)) labels.end();
@@ -166,7 +159,6 @@ export class Painter {
   private hud(game: Game): void {
     const s = game.session;
     const HUD = game.layout.hud;
-    this.text(HUD.x + 62, HUD.y + HUD.h / 2, usableDocksText(game.usableDocks()), 14, "#1f2937");
     this.text(HUD.x + HUD.w / 2 + 20, HUD.y + HUD.h / 2, `已发 ${s.dispatched} / ${game.cars}`, 14, "#6b7280");
     this.outline(this.g, RESTART_BUTTON, SLOT, 1.5, 8);
     this.text(RESTART_BUTTON.x + RESTART_BUTTON.w / 2, RESTART_BUTTON.y + RESTART_BUTTON.h / 2, "重来", 14, "#1f2937");
@@ -201,10 +193,9 @@ export class Painter {
   }
 
   private docks(game: Game): void {
-    const s = game.session;
     const { docks, lane: LANE } = game.layout;
     docks.forEach((r, d) => {
-      if (s.open[d] === true) this.outline(this.g, r, SLOT, 1.5, 8);
+      if (d < DOCKS) this.outline(this.g, r, SLOT, 1.5, 8);
       else {
         const k = this.k;
         this.g.lineStyle(1 * k, FAINT, 1).strokeRoundedRect(r.x * k, r.y * k, r.w * k, r.h * k, 8 * k);
@@ -233,14 +224,9 @@ export class Painter {
       const left = c.seats - (p.boarded.get(id) ?? 0);
       if (left > 0) this.text(box.x + box.w / 2, box.y + box.h / 2, String(left), 18);
     }
-    // 列中的车：按呈现（剪影、问号、遮罩、冰冻、双车）画；任选模式里可选的后排车描蓝边。
+    // 列中的车：按呈现（剪影、问号、遮罩、冰冻、双车）画。
     const boxes = queueCars(game);
-    for (const box of boxes) {
-      const view = s.display(box.id);
-      this.queueCar(box, view);
-      if (game.state === "pick" && s.isSelectableBack(box.id) && game.tapRefusal(box.id) === null)
-        this.outline(this.overlay, box, PRIMARY, 3, 8);
-    }
+    for (const box of boxes) this.queueCar(box, s.display(box.id));
     // 双车的链子画在两辆车之上：两辆都露出时由左边那辆画一条连到另一辆；另一辆看不见时只朝它的一侧露一小截。
     const k = this.k;
     for (const box of boxes) {
@@ -311,24 +297,6 @@ export class Painter {
     }
   }
 
-  private tools(game: Game): void {
-    const k = this.k;
-    const { tools, lane: LANE } = game.layout;
-    const top = (tools[0] as Rect).y - 8;
-    // 道具栏盖住从屏幕下方前移上来的车。
-    this.overlay.fillStyle(0xffffff, 1).fillRect(0, top * k, LANE.w * k, (STAGE_SIZE.height - top) * k);
-    const active = game.state === "playing" || game.state === "reaction" || game.state === "pick";
-    (["pick", "shuffle", "sixth"] as const).forEach((tool, i) => {
-      const r = tools[i] as Rect;
-      const left = game.toolsLeft(tool);
-      const usable = active && left > 0;
-      this.rect(this.overlay, r, usable ? PRIMARY : FAINT, 1, 12);
-      const color = usable ? "#ffffff" : "#9ca3af";
-      this.text(r.x + r.w / 2, r.y + r.h / 2 - 8, TOOL_TITLES[tool], 15, color, "ui");
-      this.text(r.x + r.w / 2, r.y + r.h / 2 + 12, `剩 ${left} 次`, 11, color, "ui");
-    });
-  }
-
   private feedback(game: Game): void {
     const f = this.refusal;
     if (f === null || game.tick - f.tick >= FEEDBACK_TICKS) return;
@@ -338,7 +306,7 @@ export class Painter {
 
   private popup(game: Game): void {
     const state = game.state;
-    if (state !== "revive" && state !== "won" && state !== "failed") return;
+    if (state !== "won" && state !== "failed") return;
     const k = this.k;
     const g = this.graphics.popup;
     g.fillStyle(0xffffff, 0.6).fillRect(0, 0, STAGE_SIZE.width * k, STAGE_SIZE.height * k);
@@ -351,16 +319,9 @@ export class Painter {
       else this.outline(g, r, SLOT, 1.5, 10);
       this.text(r.x + r.w / 2, r.y + r.h / 2, label, 15, primary ? "#ffffff" : "#1f2937", "popup");
     };
-    if (state === "revive") {
-      this.text(cx, POPUP.y + 50, "卡住了", 22, "#1f2937", "popup");
-      this.text(cx, POPUP.y + 88, "复活：让最先发出的几辆车直接坐满", 13, "#6b7280", "popup");
-      button(POPUP_PRIMARY, `复活（剩 ${s.config.reviveLimit - s.revivesUsed} 次）`, true);
-      button(POPUP_SECONDARY, "放弃", false);
-      return;
-    }
     const won = state === "won";
     this.text(cx, POPUP.y + 50, won ? "通关！" : "没有出路了", 22, won ? "#1f2937" : DANGER, "popup");
-    this.text(cx, POPUP.y + 88, `发车 ${s.dispatched} 辆 · 复活 ${s.revivesUsed} 次`, 13, "#6b7280", "popup");
+    this.text(cx, POPUP.y + 88, `发车 ${s.dispatched} 辆`, 13, "#6b7280", "popup");
     button(POPUP_SINGLE, won ? "再玩一次" : "重来", true);
   }
 }
