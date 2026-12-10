@@ -25,8 +25,16 @@ import {
   templateMaxLength,
 } from "../../../card/index.ts";
 import { IMAGES_GENERATE, TEXTS_GENERATE, TextsResult } from "../../jobs.ts";
+import { measureReadability, readabilityReport, readableAttribute } from "../../review/readability.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
-import { type ChainCandidate, type ChainInfo, finishSingle, type SingleCommon, singleParams } from "../kit.ts";
+import {
+  type ChainCandidate,
+  type ChainInfo,
+  finishSingle,
+  landingGrid,
+  type SingleCommon,
+  singleParams,
+} from "../kit.ts";
 import { gridSentence } from "./grid.ts";
 
 // 加载时校验：每个生图模板的最长可能长度不超过上限，付费前不会因长度失败（B2-0005 §1.5）。
@@ -244,7 +252,15 @@ export async function runPaidChain<P extends PaidCommon>(
     },
   };
   const report = paidReport(spec, { title, drafted, model: bought.model, notes: outcome.notes }, story, ask);
-  return landing.finish(ctx, spec.chain, params, seed, candidate, [report], { vocab_version: version });
+  if (landing !== ARTWORK_LANDING)
+    return landing.finish(ctx, spec.chain, params, seed, candidate, [report], { vocab_version: version });
+  // 画作落件前做可读性评审（B2-0005 §3.12）：只记读数，不影响准入。
+  const subject = subjectOf(CARDS, drafted.card);
+  const reading = await measureReadability(ctx, subject, landingGrid(candidate.grid, size));
+  return landing.finish(ctx, spec.chain, params, seed, candidate, [report, readabilityReport(subject, reading)], {
+    vocab_version: version,
+    ...readableAttribute(reading),
+  });
 }
 
 /** 故事：给了 `story` 就校验它（不调模型）；重放且没给故事时不写（null）；否则一个可选的写故事子 Job。 */

@@ -67,7 +67,7 @@ export const artPixelOpenai = defineJob({
   execution: "ORCHESTRATED",
   product: "artwork",
   max_items: 1,
-  child_types: ["texts.generate", "images.generate"],
+  child_types: ["texts.generate", "images.generate", "images.match"],
   paid: true,
   errors: [
     "BEAD_BUS2_NO_CANDIDATE",

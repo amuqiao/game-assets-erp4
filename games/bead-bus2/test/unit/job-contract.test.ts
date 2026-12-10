@@ -40,6 +40,11 @@ const BACKDROP_PNG = encodePng(
 const images = async () => ({ result: { evidence_id: "ev-1", model: "fake-flat" } });
 // 平台子 Job `texts.generate` 的替身：给一份合格的故事（像素链路）。
 const texts = async () => ({ result: textsResult(PIXEL_STORY) });
+// 平台子 Job `images.match` 的替身：真题材排第 1（认得出）。
+const match = async (call: { params: unknown }) => {
+  const { labels } = call.params as { labels: string[] };
+  return { result: { model: "fake-clip", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.01)) } };
+};
 
 describeJobContract(beadBus2Game, [
   // 免费、确定的出画：程序生图与程序 Q 版（B2-0016 §5、§7）。
@@ -66,7 +71,7 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.art_pixel_openai",
     params: { seed: 7 },
     evidence: [evidence("ev-1", pixelArt())],
-    stubs: { "images.generate": images, "texts.generate": texts },
+    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
     name: "sprite_openai",
@@ -90,7 +95,7 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.art_pixel_openai_batch",
     params: { seed: 7, n: 2 },
     evidence: [evidence("ev-1", pixelArt())],
-    stubs: { "images.generate": images, "texts.generate": texts },
+    stubs: { "images.generate": images, "images.match": match, "texts.generate": texts },
   },
   {
     name: "sprite_openai_batch",

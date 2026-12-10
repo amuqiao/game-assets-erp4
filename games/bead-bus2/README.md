@@ -27,14 +27,14 @@
 
 | Job | 说明 |
 | --- | --- |
-| `bead_bus2.art_pixel_openai` | 整张出图（付费）：种子抽一张卡 → `texts.generate` 子 Job 写小故事 → 代码按模板拼提示词 → `images.generate` 子 Job 按预设网格出像素画，还原只裁不缩，经共用评估器准入后落成画作（[B2-0017](docs/adr/0017-sprites-backdrops-and-composition.md)） |
+| `bead_bus2.art_pixel_openai` | 整张出图（付费）：种子抽一张卡 → `texts.generate` 子 Job 写小故事 → 代码按模板拼提示词 → `images.generate` 子 Job 按预设网格出像素画，还原只裁不缩，经共用评估器准入、本机 CLIP 可读性评审（只记录）后落成画作（[B2-0017](docs/adr/0017-sprites-backdrops-and-composition.md)） |
 | `bead_bus2.sprite_openai` / `backdrop_openai` | 分开出图（付费）：角色层、背景各一张，落成可复用的角色件 `sprite`、背景件 `backdrop`；可单独提交，也由一键分开出图调用 |
 | `bead_bus2.art_compose` | 合成（免费）：选一个角色件与一个背景件合成画作，来源记这两个件 |
 | `bead_bus2.art_split_openai` | 一键分开出图：角色 + 背景 + 合成，一次出画作 |
 | `bead_bus2.*_batch` | 上面三种付费单张的批量版：每条一个种子，按偏好排名，前 `recommend` 张打推荐（B2-0017 §4） |
 | `bead_bus2.art_procedural` | 程序生图（免费、确定）：按结构旋钮（颜色数、区域数、耦合强度、描边、权重离散度、对称）构造网格，多候选挑选；用来标定「画面结构 → 可达难度」 |
 | `bead_bus2.art_chibi` | 程序 Q 版（免费、确定）：对称 Q 版角色叠色带背景，多候选挑选；不花钱的出画对照 |
-| `bead_bus2.art_import` | 导入外部原图（人工绘制、开放授权素材）：五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
+| `bead_bus2.art_import` | 导入外部原图（人工绘制、开放授权素材）：像素画按格还原，插画或照片（`kind = illustration`）按保轮廓的像素化缩成格子；五个预设尺寸都可导入，照样过规整与准入；开发种子用它导入设计包画作 |
 | `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `bead_bus2.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
@@ -50,6 +50,7 @@
 | `artwork_decode` 解码画作 | 评估前的预处理：调色板 PNG（一格一像素）→ 网格 `rows`、认出的预设尺寸、颜色数与空格数，可直接交给 `artwork_evaluate` / `picture_readings` |
 | `artwork_compose` 合成画作 | 把角色层盖在背景上，规则同合成链路 `art_compose`；输出的 `rows` 可直接交给 `artwork_evaluate` |
 | `layer_evaluate` 评估角色层与背景 | 角色件或背景件网格 → 读数、区间、越界量、损失与是否合格，与落件时的判定相同（B2-0017） |
+| `artwork_close_lines` 补线 | 补上网格里轮廓线的孤立断口（断口即锁失效），返回补好的 `rows` 与改了几格；对现行出图实测变差，出画链路不调它，留作对比与以后的游戏用（B2-0016 目录） |
 | `art_card` 抽卡预览 | 付费单张出图链路 + 种子 → 抽到的卡、颜色数与写故事请求；给了 `story` 再返回拼好的生图提示词，与链路实际提交的逐字相同；不调模型、不花钱 |
 | `artwork_pick` 挑选画作 | 所有出画链路共用的选择器：若干候选的评估结果与网格 → 按挑选规则 `pick_craft`（`profile` / `admitted`）挑 `count` 张，重复的跳过（B2-0006 §10） |
 

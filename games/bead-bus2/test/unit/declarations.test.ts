@@ -113,6 +113,7 @@ describe("products", () => {
       "pick_craft",
       "pick_craft_version",
       "colors",
+      "readable",
       "fidelity",
       "edge_density",
       "mean_region",
@@ -158,6 +159,7 @@ describe("products", () => {
       "size",
       "chain",
       "colors",
+      "readable",
       "fidelity",
       "picture_hit",
     ]);

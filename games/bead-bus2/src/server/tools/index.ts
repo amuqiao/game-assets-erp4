@@ -1,6 +1,7 @@
 // 珠车 2 的工具（ADR-0027 §8）：一个工具一个文件，这里按对外顺序列出。增删工具只动这里的一行和对应文件；
 // 本目录只被 `module.ts` 与测试引用（dependency-cruiser `game-tools-leaf`），删掉工具不会牵连管线与 Job。
 import { artCardTool } from "./art-card.ts";
+import { artworkCloseLinesTool } from "./artwork-close-lines.ts";
 import { artworkComposeTool } from "./artwork-compose.ts";
 import { artworkDecodeTool } from "./artwork-decode.ts";
 import { artworkEvaluateTool } from "./artwork-evaluate.ts";
@@ -14,6 +15,7 @@ export const TOOLS = [
   artworkEvaluateTool,
   artworkPickTool,
   artworkComposeTool,
+  artworkCloseLinesTool,
   artCardTool,
   layerEvaluateTool,
 ];

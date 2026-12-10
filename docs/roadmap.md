@@ -1054,7 +1054,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 一把尺子：画面层模拟局数统一为 256（`PICTURE_GAMES`），画作属性的画面损失与评估器一致（查漏 must-fix：64 局与 256 局在测试集 13 张里有 6 张损失不同）。
 - 查漏：过时注释与文档（插画链路遗留、README、B2-0008/0010、ARCHITECTURE、ADR 路径）、死代码（`CUE_PRIORITY`、`isChoiceKey`、`DifficultyRulerEntry`）。
 - 试玩器（R76）：只留「关卡试玩」模拟基础玩法，删除学习版、二创页面（约 3000 行，含 WebAudio 合成与二创主题）；关卡预览、画作查看保留；Vite 入口改为按根目录 html 推出，测试核对声明与 html 一致。
-- 未做：平台 `images.match`（CLIP 图文匹配，`@huggingface/transformers` 与 154 MB 模型）已无调用方，用户裁定保留为通用能力（R76）；性能快照（`test/perf`）在调色板与 Smax 改动后可能过期，需空闲机器跑 `pnpm perf` 复核；未用导出的盘点工具（knip）未引入。
+- 补回有实测效果的出画功能（R77）：可读性评审（本机 CLIP，`images.match` 重新有调用方）接回整张出图收尾；补线成工具（对现行出图 66 张实测变差，不接进链路）；插画转像素接进导入；其余写进 B2-0016「已删除链路与算法目录」。
+- 未做：性能快照（`test/perf`）在调色板与 Smax 改动后可能过期，需空闲机器跑 `pnpm perf` 复核；未用导出的盘点工具（knip）未引入。
 
 ## 4. 每个里程碑的流程
 

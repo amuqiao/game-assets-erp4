@@ -1,15 +1,18 @@
 // 外部画作导入（B2-0005 §1「外部画作导入」、R23）：把一张外部原图（人工绘制、开放授权素材、竞品画作作校准用）走画作阶段
 // 同一套规整——还原成预设尺寸的格子、映射到调色板、合并到颜色上限与同图色差——再过共用评估器的准入，落成来源为「外部
-// 导入」的画作件。原图两种：
+// 导入」的画作件。原图三种：
 // - 一格一像素（宽高正好是预设尺寸）：逐像素取最近的调色板色，透明为空格；
-// - 放大过的像素画（任意大小）：同 OpenAI 像素画的还原（按已知格数找格界、每格取众数）。
+// - 放大过的像素画（任意大小）：同 OpenAI 像素画的还原（按已知格数找格界、每格取众数）；
+// - 插画或照片（`kind = illustration`，须不透明）：保轮廓的像素化（`pixelize.ts`：PixelOE 轮廓扩张 + 对比度感知降采样，
+//   叠回 1 珠描边），居中取景。
 // 五个预设尺寸都可导入（17×18 留空，可有空格）。原图随参数传入（base64 PNG）：平台没有上传证据的接口，导入只在 CLI、
 // 种子与调研脚本里用，原图小（≤ 512 KB）。免费、确定。
-import { defineJob, type GameContext, z } from "@erp4/sdk";
+import { choice, defineJob, type GameContext, z } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 import { EMPTY_CELL, PALETTE } from "../../../../shared/palette.ts";
-import type { Grid } from "../../image.ts";
+import { centerFrame, type Grid, transparentPixels } from "../../image.ts";
 import { mergeToN } from "../../merge.ts";
+import { pixelize } from "../../pixelize.ts";
 import { ART_SIZES, type ArtSize, artSizeByKey } from "../../sizes.ts";
 import { type ChainCandidate, type ChainCommon, type ChainInfo, chainParams, finishChain } from "../kit.ts";
 import { sceneLabels } from "../pixel-openai/pixel.ts";
@@ -18,13 +21,21 @@ import { restorePixelArt } from "../pixel-openai/pixel-art.ts";
 export const IMPORT: ChainInfo = {
   key: "art_import",
   title: "外部导入",
-  version: 2,
+  version: 3,
   source_kind: "imported",
 };
 
 /** 原图上限（PNG 字节）；base64 后约 700 KB，在接口的请求体上限之内。 */
 export const IMPORT_PNG_MAX = 512 * 1024;
 const BASE64_MAX = Math.ceil(IMPORT_PNG_MAX / 3) * 4;
+
+const KINDS = {
+  pixel_art: "像素画：一格一像素或放大过的像素画，按格还原",
+  illustration: "插画或照片：保轮廓的像素化（不透明）",
+} as const;
+
+/** 插画像素化的做法与参数（`pixelize.ts`）：轮廓扩张后降采样作颜色层，叠回 1 珠描边。 */
+const ILLUSTRATION = { method: "hybrid", patch: 8, thickness: 2, line_lightness: 35, line_share: 0.15 } as const;
 
 const Params = chainParams(
   {
@@ -34,6 +45,9 @@ const Params = chainParams(
       .max(BASE64_MAX)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/)
       .meta({ title: "原图", description: `PNG 的 base64（至多 ${IMPORT_PNG_MAX / 1024} KB）` }),
+    kind: choice(KINDS)
+      .default("pixel_art")
+      .meta({ title: "原图类型", description: "像素画按格还原；插画或照片按保轮廓的像素化缩成格子" }),
     title: z.string().min(1).max(40).meta({ title: "名称", description: "画作名" }),
     source: z.string().min(1).max(200).meta({ title: "来源与授权", description: "原图从哪来、能怎么用（写进报告）" }),
     colors: z
@@ -67,7 +81,20 @@ function fromCells(image: RgbaImage, colors: number): { grid: Grid; fidelity: nu
   return { grid: merged.grid, fidelity: beads === 0 ? 0 : kept / beads };
 }
 
-/** 原图 → 候选：宽高正好是预设尺寸按一格一像素读，否则按放大过的像素画还原。 */
+/** 插画原图 → 候选：居中取景、保轮廓的像素化；有透明像素是原图不合格（返回问题）。 */
+export function illustrationCandidate(image: RgbaImage, size: ArtSize, colors: number): ChainCandidate | string {
+  const clear = transparentPixels(image);
+  if (clear > 0) return `插画原图有 ${clear} 个透明像素，像素化要不透明的整张图`;
+  const frame = centerFrame(image.width, image.height, size.width, size.height);
+  const out = pixelize(image, frame, size.width, size.height, { ...ILLUSTRATION, colors });
+  return {
+    grid: out.grid,
+    fidelity: Math.round(out.fidelity * 1000) / 1000,
+    detail: `${image.width}×${image.height} 插画像素化到 ${size.width}×${size.height}（${ILLUSTRATION.method}），描边 ${out.outline_cells} 格`,
+  };
+}
+
+/** 像素画原图 → 候选：宽高正好是预设尺寸按一格一像素读，否则按放大过的像素画还原。 */
 export function importCandidate(image: RgbaImage, size: ArtSize, colors: number): ChainCandidate {
   if (image.width === size.width && image.height === size.height) {
     const { grid, fidelity } = fromCells(image, colors);
@@ -85,7 +112,7 @@ export const artImport = defineJob({
   type: `bead_bus2.${IMPORT.key}`,
   title: "导入外部画作",
   description:
-    "把一张外部原图（一格一像素或放大过的像素画）还原成预设尺寸的格子、映射到调色板、合并到颜色上限，过共用评估器的准入后落成来源为「外部导入」的画作；免费、同图同结果",
+    "把一张外部原图还原成预设尺寸的格子、映射到调色板、合并到颜色上限，过共用评估器的准入后落成来源为「外部导入」的画作：像素画（一格一像素或放大过）按格还原，插画或照片按保轮廓的像素化缩成格子。免费、同图同结果",
   kind: "PRODUCTION",
   execution: "LEAF",
   product: "artwork",
@@ -104,7 +131,11 @@ export const artImport = defineJob({
         return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", `原图不是可读的 PNG（${error.code}）：${error.message}`);
       throw error;
     }
-    const candidate = { ...importCandidate(image, size, p.colors ?? size.colors.max), title: p.title };
+    const colors = p.colors ?? size.colors.max;
+    const made =
+      p.kind === "illustration" ? illustrationCandidate(image, size, colors) : importCandidate(image, size, colors);
+    if (typeof made === "string") return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", made);
+    const candidate = { ...made, title: p.title };
     // 评估器要至少一颗珠子才能量画面；整张透明的原图在这里就拒收。
     if (candidate.grid.rows.every((row) => row.replaceAll(EMPTY_CELL, "") === ""))
       return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", "原图还原后没有一颗珠子（整张透明）");

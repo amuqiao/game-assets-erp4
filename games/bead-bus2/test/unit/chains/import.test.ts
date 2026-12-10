@@ -94,6 +94,28 @@ describe("art_import", () => {
     });
   });
 
+  test("an illustration is pixelized to the preset grid; one with transparent pixels is not admitted", async () => {
+    // 模糊放大的场景当「插画」：按格还原之外的另一条路，同样落成画作、过准入。
+    const image = renderFakeAi(pixelArtGrid(38, 52, 3n), {
+      scale: 6,
+      jitter: 0.15,
+      blur: 2,
+      shift: 4,
+      noise: 2,
+      seed: 1n,
+    }).image;
+    const out = await run(encodePng(image), { kind: "illustration" });
+    const grid = gridOf(out.items[0]?.content.bytes);
+    expect([grid.width, grid.height]).toEqual([size.width, size.height]);
+    expect(colorsIn(grid.rows)).toBeLessThanOrEqual(size.colors.max);
+    expect(attributeIssuesOf(artwork, out.items[0]?.attributes ?? {})).toEqual([]);
+    const clear = { ...image, data: Uint8Array.from(image.data, (v, i) => (i === 3 ? 0 : v)) };
+    await expect(run(encodePng(clear), { kind: "illustration" })).rejects.toMatchObject({
+      code: "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
+      detail: expect.stringContaining("透明像素"),
+    });
+  });
+
   test("same picture, same artwork", async () => {
     const bytes = artworkPng(presetGrid("s38x52"));
     const [a, b] = [await run(bytes), await run(bytes)];

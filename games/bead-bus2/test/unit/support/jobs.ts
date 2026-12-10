@@ -42,6 +42,20 @@ const platformStub =
       : { failed: outcome.code, retryable: outcome.retryable };
   };
 
+/**
+ * 本机图文匹配 `images.match` 的假实现（可读性评审）：真题材（第一条标签）概率 0.5，其余平分剩下的 0.5，即「认得出」。
+ * 用例按调用键给了结局时用给的。
+ */
+const fakeMatch =
+  (children: Children) =>
+  async (call: ChildCall): Promise<StubOutcome> => {
+    const given = typeof children === "function" ? undefined : children[call.callKey];
+    if (given !== undefined || typeof children === "function") return platformStub(children)(call);
+    const { labels } = call.params as { labels: string[] };
+    const rest = 0.5 / (labels.length - 1);
+    return { result: { model: "fake-clip", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : rest)) } };
+  };
+
 export async function runOrchestrated(
   job: Job,
   rawParams: unknown,
@@ -52,7 +66,7 @@ export async function runOrchestrated(
   const stub = platformStub(children ?? {});
   const run = await runProduction(beadBus2Game, job.type, withRefs(rawParams, options.inputs), {
     ...rest,
-    stubs: { "images.generate": stub, "images.match": stub, "texts.generate": stub },
+    stubs: { "images.generate": stub, "images.match": fakeMatch(children ?? {}), "texts.generate": stub },
   });
   return { output: run.output, steps: run.steps, submitted: run.submitted };
 }

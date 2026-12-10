@@ -1,6 +1,8 @@
-// 调色板色的网格工具：调色板序号、明度、色系判断、色差与按条件取色；角色件、合成与描边共用。
-import { PALETTE } from "../../shared/palette.ts";
+// 调色板色的网格工具：调色板序号、明度、色系判断、色差、按条件取色、4 邻接同色连通块（同 scikit-image
+// `measure.label(connectivity=1)` 的口径，行优先编号，结果确定）与改写格色；角色件、合成、描边与补线共用。
+import { EMPTY_CELL, PALETTE } from "../../shared/palette.ts";
 import { PALETTE_LAB, paletteDistance } from "./color.ts";
+import type { Grid } from "./image.ts";
 
 const INDEX = new Map(PALETTE.map((c, i) => [c.key, i]));
 
@@ -93,4 +95,66 @@ function pickOnce(
     if (best === null || score < best.score) best = { key: c.key, score };
   }
   return best?.key ?? null;
+}
+
+export interface Regions {
+  /** 每格所属块的编号（空格为 -1）。 */
+  readonly ids: Int32Array;
+  /** 每块的格数、颜色、碰到几条画布边（0–4）、格位（升序）。 */
+  readonly blocks: readonly {
+    readonly size: number;
+    readonly color: string;
+    readonly edges: number;
+    readonly cells: readonly number[];
+  }[];
+}
+
+/** 4 邻接同色连通块。 */
+export function labelRegions(grid: Grid): Regions {
+  const { width, height } = grid;
+  const cells = grid.rows.join("");
+  const ids = new Int32Array(width * height).fill(-1);
+  const blocks: { size: number; color: string; edges: number; cells: number[] }[] = [];
+  for (let start = 0; start < cells.length; start++) {
+    const color = cells[start] as string;
+    if (color === EMPTY_CELL || (ids[start] as number) >= 0) continue;
+    const id = blocks.length;
+    const block = { size: 0, color, edges: 0, cells: [] as number[] };
+    let touched = 0;
+    const stack = [start];
+    ids[start] = id;
+    while (stack.length > 0) {
+      const p = stack.pop() as number;
+      block.cells.push(p);
+      const [x, y] = [p % width, Math.floor(p / width)];
+      touched |= (x === 0 ? 1 : 0) | (y === 0 ? 2 : 0) | (x === width - 1 ? 4 : 0) | (y === height - 1 ? 8 : 0);
+      for (const [nx, ny] of [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ] as const) {
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const q = ny * width + nx;
+        if ((ids[q] as number) >= 0 || cells[q] !== color) continue;
+        ids[q] = id;
+        stack.push(q);
+      }
+    }
+    block.cells.sort((a, b) => a - b);
+    block.size = block.cells.length;
+    block.edges = [1, 2, 4, 8].filter((bit) => (touched & bit) !== 0).length;
+    blocks.push(block);
+  }
+  return { ids, blocks };
+}
+
+/** 改写若干格的颜色，返回新网格。 */
+export function paint(grid: Grid, changes: ReadonlyMap<number, string>): Grid {
+  if (changes.size === 0) return grid;
+  const cells = [...grid.rows.join("")];
+  for (const [p, color] of changes) cells[p] = color;
+  const rows: string[] = [];
+  for (let y = 0; y < grid.height; y++) rows.push(cells.slice(y * grid.width, (y + 1) * grid.width).join(""));
+  return { width: grid.width, height: grid.height, rows };
 }

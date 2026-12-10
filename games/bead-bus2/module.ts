@@ -47,6 +47,7 @@ import {
   OPENAI_SPRITE_ASSET,
   PICK_CRAFTS,
   PICTURE_MODEL,
+  READABLE_VALUES,
   runLevelMake,
   SPRITE_MODEL,
   SPRITE_TITLE_MAX,
@@ -309,6 +310,17 @@ export const artwork = defineProduct({
     // 画面：颜色、保真与层叠（B2-0005 §6，只读数，不拦截）。
     integer("colors", "颜色数", 1, PALETTE_SIZE, { key: true }),
     {
+      name: "readable",
+      title: "可读性",
+      type: "ENUM",
+      enum_values: [...READABLE_VALUES],
+      required: false,
+      source: "MEASURED",
+      key: true,
+      description:
+        "评审读数（付费出画默认评审，没测成时为空）：本机图文匹配模型在通用干扰题材里把卡的题材排第 1 为认得出，否则存疑；只记录，不参与准入与挑选",
+    },
+    {
       name: "fidelity",
       title: "保真分",
       type: "DECIMAL",
@@ -446,7 +458,7 @@ export const artwork = defineProduct({
     integer("ceiling_dock", "车位压力估计", 1, DOCKS),
   ],
   title_attribute: "title",
-  summary_attributes: ["size", "card", "chain", "colors", "fidelity", "picture_hit", "choice", "big_share"],
+  summary_attributes: ["size", "card", "chain", "colors", "fidelity", "picture_hit", "readable", "choice", "big_share"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
   // 合成的画作记下用的角色与背景（B2-0017 §5）；其余来源没有。
   sources: [

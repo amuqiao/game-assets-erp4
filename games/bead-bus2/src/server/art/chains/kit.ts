@@ -194,6 +194,9 @@ export function finishChain(
  * 单张落件（B2-0017 §4）：规范化 → 评估 → 合格即落一件、不合格以 `BEAD_BUS2_ARTWORK_NOT_ADMITTED` 失败。没有挑选，
  * 不记挑选规则；多张的比较交给批量（按偏好打推荐）。
  */
+/** 落件前的规范化：合并到尺寸的颜色上限（评估与可读性评审都量它）。 */
+export const landingGrid = (grid: Grid, size: ArtSize): Grid => mergeToN(grid, size.colors.max).grid;
+
 export function finishSingle(
   ctx: Pick<GameContext<unknown>, "fail">,
   chain: ChainInfo,
@@ -204,7 +207,7 @@ export function finishSingle(
   extraAttributes: Readonly<Record<string, string>> = {},
 ): ProductionOutput {
   const size = artSizeByKey(params.size);
-  const candidate = { ...raw, grid: mergeToN(raw.grid, size.colors.max).grid };
+  const candidate = { ...raw, grid: landingGrid(raw.grid, size) };
   const evaluation = evaluate(candidate.grid, size, candidate.fidelity);
   const e: Evaluated = { candidate, evaluation, problems: [...evaluation.problems, ...(candidate.problems ?? [])] };
   if (e.problems.length > 0) return ctx.fail("BEAD_BUS2_ARTWORK_NOT_ADMITTED", e.problems.join("；"));

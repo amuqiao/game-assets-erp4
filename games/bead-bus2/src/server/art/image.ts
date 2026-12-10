@@ -151,6 +151,20 @@ export function subjectBox(labels: Labels): { box: Rect; pixels: number } | null
   return x1 < 0 ? null : { box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, pixels };
 }
 
+/** 居中、按目标宽高比取最大的取景框（不缩放原图）。 */
+export function centerFrame(imageWidth: number, imageHeight: number, width: number, height: number): Frame {
+  const h = Math.min(imageHeight, (imageWidth * height) / width);
+  const w = (h * width) / height;
+  return { x: (imageWidth - w) / 2, y: (imageHeight - h) / 2, w, h };
+}
+
+/** 透明像素（alpha 低于阈值）的个数。 */
+export function transparentPixels(image: RgbaImage): number {
+  let n = 0;
+  for (let p = 3; p < image.data.length; p += 4) if ((image.data[p] as number) < ALPHA_THRESHOLD) n += 1;
+  return n;
+}
+
 /** 网格：行字符串，`.` 为空格，其余字符是调色板键。 */
 export interface Grid {
   readonly width: number;
