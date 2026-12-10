@@ -94,6 +94,7 @@ export async function executeArtProcedural(
           { title: proceduralTitle(seed, index), size, source_kind: "procedural" },
           c.generated.grid,
           null,
+          c.evaluation.picture,
         ),
         ...knobAttributes(c.knobs, params.pick_craft),
       },

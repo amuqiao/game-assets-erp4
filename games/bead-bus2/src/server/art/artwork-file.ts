@@ -3,11 +3,11 @@
 // 出关时按 N 现算合并，R28）。
 import type { AttributeValues } from "@erp4/sdk";
 import { decodePng, encodePng, PngError } from "@erp4/sdk/png";
-import { artworkFeatures, OCCLUSION_SCALE, pictureReadings, structureReadings } from "../../shared/features/index.ts";
+import { artworkFeatures, OCCLUSION_SCALE, structureReadings } from "../../shared/features/index.ts";
 import { EMPTY_CELL, PALETTE, paletteColor } from "../../shared/palette.ts";
 import { accentColors, gridStats } from "./admission.ts";
 import type { Grid } from "./image.ts";
-import { assessPicture } from "./picture/index.ts";
+import { assessPicture, CHOICE_KEYS, type PictureAssessment } from "./picture/index.ts";
 import { referenceDistances } from "./reference.ts";
 import { ART_SIZES, type ArtSize, withTransparent } from "./sizes.ts";
 import { textureOf } from "./texture.ts";
@@ -71,28 +71,22 @@ const ratio3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
  * 画作件的属性（B2-0005 §6）：名称是写画面时起的中文名（尺寸是属性，不进名称）；量由网格测得；`fidelity` 是前景的像素
- * 一致率（只进属性与报告），没有原图可比时为 null、不写。
+ * 一致率（只进属性与报告），没有原图可比时为 null、不写。画面层读数与判定取评估器的 `picture`（一把尺子、只模拟一次）；
+ * 不传时现量（测试与夹具用）。
  */
 export function artworkAttributes(
   given: { readonly title: string; readonly size: ArtSize; readonly source_kind: SourceKind },
   grid: Grid,
   fidelity: number | null,
+  picture: PictureAssessment = assessPicture(grid, given.size, fidelity),
 ): AttributeValues {
   return {
     source_kind: given.source_kind,
     title: given.title,
     size: given.size.key,
     transparent: given.size.composition === "SUBJECT",
-    ...measuredAttributes(grid, given.size),
+    ...measuredAttributes(grid, given.size, picture),
     ...(fidelity === null ? {} : { fidelity: ratio3(fidelity) }),
-    ...pictureAttributes(grid, given.size, fidelity),
-  };
-}
-
-/** 画面规格的判定（B2-0006 §8.5）：模型、版本、命中与损失；读数本身在 `measuredAttributes`。 */
-function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number | null): AttributeValues {
-  const picture = assessPicture(grid, size, fidelity);
-  return {
     picture_model: picture.resolved.model.key,
     picture_model_version: picture.resolved.model.version,
     picture_hit: picture.hit,
@@ -104,11 +98,11 @@ function pictureAttributes(grid: Grid, size: ArtSize, fidelity: number | null): 
  * 由原件测得的属性：量与画作特征（B2-0006 §5）。特征按原件与该预设的默认 Smax 算（S4）；出关时另按合并到 N 后的
  * 网格与规格 Smax 重算 `ceiling_dock`（关卡属性）。
  */
-function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
+function measuredAttributes(grid: Grid, size: ArtSize, picture: PictureAssessment): Record<string, number> {
   const stats = gridStats(grid);
   const features = artworkFeatures(grid, size.smax);
   const texture = textureOf(grid);
-  const picture = pictureReadings(grid, size.smax);
+  const v = picture.values;
   const structure = structureReadings(grid);
   const reference = referenceDistances(grid);
   return {
@@ -124,16 +118,16 @@ function measuredAttributes(grid: Grid, size: ArtSize): Record<string, number> {
     ceiling_dock: features.ceilingDock,
     edge_density: texture.edgeDensity,
     mean_region: texture.meanRegion,
-    choice: picture.choice,
-    narrow: picture.narrow,
-    occluded_share: picture.occludedShare,
-    top_region: picture.topRegion,
-    row_colors: picture.rowColors,
-    ...Object.fromEntries(picture.bandChoice.map((v, b) => [`choice_${b + 1}`, v])),
-    big_share: picture.bigShare,
-    locked: picture.locked,
-    leak: picture.leak,
-    noise: picture.noise,
+    choice: picture.recorded.choice,
+    narrow: v.narrow,
+    occluded_share: v.occluded_share,
+    top_region: v.top_region,
+    row_colors: v.row_colors,
+    ...Object.fromEntries(CHOICE_KEYS.map((k) => [k, v[k]])),
+    big_share: v.big_share,
+    locked: v.locked,
+    leak: v.leak,
+    noise: v.noise,
     region_cv: structure.regionCv,
     max_gate_share: structure.maxGateShare,
     lock_depth: structure.lockDepth,
@@ -161,7 +155,8 @@ export function validateArtworkContent(content: Uint8Array, attributes: Attribut
   const empty = grid.rows.join("").split(EMPTY_CELL).length - 1;
   if (size.composition === "SCENE" && empty > 0) problems.push(`铺满构图不允许空格（透明像素），原件有 ${empty} 格`);
   if (empty === grid.width * grid.height) return [...problems, "原件没有珠子"];
-  for (const [name, value] of Object.entries(measuredAttributes(grid, size)))
+  // 保真分不影响读数，核对时按无原图量。
+  for (const [name, value] of Object.entries(measuredAttributes(grid, size, assessPicture(grid, size, null))))
     if (attributes[name] !== value) problems.push(`属性 ${name} 为 ${String(attributes[name])}，画作实际为 ${value}`);
   return problems;
 }

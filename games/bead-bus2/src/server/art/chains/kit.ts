@@ -174,6 +174,7 @@ export function finishChain(
           { title: titleOf(index), size, source_kind: chain.source_kind },
           e.candidate.grid,
           e.candidate.fidelity,
+          e.evaluation.picture,
         ),
         chain: chain.key,
         chain_version: chain.version,
@@ -216,7 +217,12 @@ export function finishSingle(
     items: [
       {
         attributes: {
-          ...artworkAttributes({ title, size, source_kind: chain.source_kind }, candidate.grid, candidate.fidelity),
+          ...artworkAttributes(
+            { title, size, source_kind: chain.source_kind },
+            candidate.grid,
+            candidate.fidelity,
+            evaluation.picture,
+          ),
           chain: chain.key,
           chain_version: chain.version,
           ...extraAttributes,

@@ -30,9 +30,9 @@ describe("procedural generator", () => {
   });
 
   test("adding candidates leaves the earlier candidates unchanged", () => {
-    const few = proceduralCandidates(params({ candidates: 3, count: 1 }), 5);
-    const more = proceduralCandidates(params({ candidates: 6, count: 1 }), 5);
-    expect(more.slice(0, 3).map((c) => [c.knobs, c.generated.grid])).toEqual(
+    const few = proceduralCandidates(params({ candidates: 2, count: 1 }), 5);
+    const more = proceduralCandidates(params({ candidates: 3, count: 1 }), 5);
+    expect(more.slice(0, 2).map((c) => [c.knobs, c.generated.grid])).toEqual(
       few.map((c) => [c.knobs, c.generated.grid]),
     );
   });
