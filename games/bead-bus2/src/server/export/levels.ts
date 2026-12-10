@@ -19,13 +19,14 @@ import {
   PALETTE,
   PUBLISHED_LEVEL_FORMAT,
   publishedLevelBody,
+  RULES_VERSION,
   readLevelText,
 } from "../../shared/index.ts";
 import { MANIFEST_FIELDS } from "./fields.ts";
 import type { ExportProfile } from "./profiles.ts";
 import { RuleVector, ruleVector } from "./rule-vector.ts";
 
-export const PACK_FORMAT = "bead-bus2-pack@1";
+export const PACK_FORMAT = "bead-bus2-pack@2";
 const JSON_TYPE = "application/json";
 
 const PALETTE_HEX = PALETTE.map((p) => p.hex);
@@ -72,6 +73,7 @@ export function manifestSchema(profile: ExportProfile) {
   );
   return z.strictObject({
     format: z.literal(PACK_FORMAT),
+    rules_version: z.literal(RULES_VERSION),
     profile: z.strictObject({ key: z.literal(profile.key), digest: z.string() }),
     album: z.strictObject({
       id: z.string(),
@@ -201,6 +203,7 @@ export function exportPack(snapshot: ExportSnapshot, profile: ExportProfile): Ex
   });
   const manifest = {
     format: PACK_FORMAT,
+    rules_version: RULES_VERSION,
     profile: { key: profile.key, digest: profileDigest(profile) },
     album: {
       id: snapshot.album.id,

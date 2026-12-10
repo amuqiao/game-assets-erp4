@@ -30,6 +30,7 @@ import {
   type Level,
   levelFacts,
   PALETTE,
+  RULES_VERSION,
   readLevel,
   readPublishedLevel,
   type SizeKey,
@@ -204,7 +205,8 @@ describe("the client pack", () => {
     const manifest = fileNamed(files, "manifest.json");
     expect(manifestSchema(CLIENT()).safeParse(manifest).success).toBe(true);
     expect(manifest).toMatchObject({
-      format: "bead-bus2-pack@1",
+      format: "bead-bus2-pack@2",
+      rules_version: RULES_VERSION,
       profile: { key: "client", digest: profileDigest(CLIENT()) },
       album: { id: "album-1", name: "第一册", revision: 2 },
     });

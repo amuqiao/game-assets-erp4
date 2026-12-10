@@ -9,3 +9,4 @@ export * from "./rules/algorithms.ts";
 export * from "./rules/board.ts";
 export * from "./rules/core.ts";
 export * from "./rules/mechanisms.ts";
+export * from "./version.ts";

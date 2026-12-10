@@ -34,14 +34,14 @@
 
 | 文件 | 内容 | 哪些档案有 |
 | --- | --- | --- |
-| `manifest.json` | `{ format: "bead-bus2-pack@1", profile: { key, digest }, album: { id, name, revision, published_at }, levels: [{ index, file, fingerprint, [solution], [rules], …档案选的字段 }] }` | 全部 |
+| `manifest.json` | `{ format: "bead-bus2-pack@2", rules_version, profile: { key, digest }, album: { id, name, revision, published_at }, levels: [{ index, file, fingerprint, [solution], [rules], …档案选的字段 }] }` | 全部 |
 | `level-NNNN.json` | 发布关卡 `{ format: "bead-bus2-published-level@2", id, artwork, columns, level_seed }`；`id` = 册内序号；车 `{ color, seats }` 加至多一个机制字段 `freeze` / `pair` / `mystery` / `tunnel` | 全部 |
 | `solution-NNNN.json` | 原件 `bead-bus2-level@2`（含获胜见证），共享读取器 `readLevel` 可读 | `solutions: true` |
 | `rules-NNNN.json` | 规则核对向量 `bead-bus2-rule-vector@2`：头写 `rules: { docks, release, reveal_k }`；沿见证逐步记录可点的列、各列位置 0、1 的车与可见视图（`Attempt.view`：剪影、问号、遮罩数字、冰冻数、双车连接）、点的列、本步发出的车（双车两辆）、锁定、累计发车、等待车、本步机制结算事件（cue 名同 [B2-0018](0018-level-page-presentation.md)：`mystery.revealed`、`freeze.thawed`、`tunnel.opened`、`tunnel.revealed`）、是否获胜 | `rule_vectors: true` |
 | `manifest.schema.json`、`level.schema.json`、`rule-vector.schema.json` | 各一份 JSON Schema（2020-12，由 zod 经 SDK `jsonSchemaOf` 生成），对接方可用 json-schema-to-typescript / quicktype 生成类型 | 后者只在带向量时 |
 
 - `fingerprint` = 发布关卡规范内容（`artwork`、`columns`、`level_seed`，不含 `id`）的 sha256 前 16 位，与档案无关、与册序无关。
-- 版本：`bead-bus2-pack@N` 管包骨架（文件种类与清单外层）；`published-level@N`、`rule-vector@N` 管各自格式；清单的字段形状由 `profile.key` + `profile.digest` 认（摘要 = 档案内容 + 它的 schema 文件字节，自动推出，不手工记版本）。
+- 版本：`bead-bus2-pack@N` 管包骨架（文件种类与清单外层）；`rules_version` 是规则版本 `RULES_VERSION`（`bead-bus2-rules@N`，在 core，[B2-0002](0002-rules.md) §6），core 里改变结局的改动才升，引用方据此判断规则是否一致；`published-level@N`、`rule-vector@N` 管各自格式；清单的字段形状由 `profile.key` + `profile.digest` 认（摘要 = 档案内容 + 它的 schema 文件字节，自动推出，不手工记版本）。
 - 确定性：同一代码、同一快照，字节相同（键序、数字格式、文件顺序固定；清单字段按目录顺序，与档案里的书写顺序无关）。
 - 分包（小游戏主包 4 MB）由客户端构建决定；ERP4 只给每关一个文件。
 
