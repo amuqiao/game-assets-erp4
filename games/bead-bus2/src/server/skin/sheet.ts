@@ -37,6 +37,14 @@ import {
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { styledPrompt } from "../style/content.ts";
+import {
+  REFERENCE_ROLE,
+  readSpecified,
+  SKIN_ROLE,
+  type SpecifiedRole,
+  specifiedParams,
+  specifiedProblems,
+} from "../style/specified.ts";
 import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
 import { buyGrid, CANVASES, generateStep, layeredRow, processText, readStyle, report } from "./index.ts";
 import {
@@ -205,13 +213,33 @@ export const assetSheet = defineProduct({
   title_attribute: "label",
   summary_attributes: ["columns", "rows", "width", "height"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  sources: [{ role: "style", title: "画风", product: "style", required: true }],
+  sources: [
+    { role: "style", title: "画风", product: "style", required: true },
+    {
+      role: "derived_from_reference",
+      title: "衍生自参考图",
+      product: "reference_image",
+      required: false,
+      many: { min: 1, max: 2 },
+      reference: true,
+    },
+    {
+      role: "derived_from_skin",
+      title: "衍生自皮肤图",
+      product: "skin_image",
+      required: false,
+      many: { min: 1, max: 2 },
+      reference: true,
+    },
+  ],
   validate_content: validateAssetSheet,
   measure_content: measureStrip,
   appearance: { icon: "APPSTORE", color: "CYAN" },
 });
 
 // ---- 组图生成 ----------------------------------------------------------------------------------------------------
+
+const SHEET_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
 
 const Cell = z.strictObject({
   target_product: choice({ skin_image: "皮肤图", ui_image: "界面图" })
@@ -249,8 +277,11 @@ export const AssetSheetGenerateParams = z
       .optional()
       .meta({ title: "零件套", description: "切出的皮肤图都带上这个套名" }),
     quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("medium").meta({ title: "生图质量" }),
+    ...specifiedParams(SHEET_SPECIFIED),
   })
   .superRefine((p, issue) => {
+    for (const { path, message } of specifiedProblems(p, SHEET_SPECIFIED))
+      issue.addIssue({ code: "custom", path: [path], message });
     const slots = p.cells.map((c) => c.target_slot);
     if (new Set(slots).size !== slots.length)
       issue.addIssue({ code: "custom", path: ["cells"], message: "目标槽有重复" });
@@ -277,14 +308,26 @@ export function sheetLayout(p: Pick<SheetParams, "cells" | "grid">): GridLayout 
  * 组图提示词（分节：参考的作用、格内容、统一视角与光照、背景、禁止项，再加键色指令）；画风前缀与禁止事项由
  * `styledPrompt` 并入。
  */
-export function sheetPrompt(p: SheetParams, layout: GridLayout, hasReferences: boolean): string {
+export function sheetPrompt(
+  p: Pick<SheetParams, "cells" | "prompt" | "key">,
+  layout: GridLayout,
+  references: { readonly specified: number; readonly style: number },
+): string {
   const cells = layout.columns * layout.rows;
+  const first =
+    references.specified === 1
+      ? "the first reference image shows"
+      : `the first ${references.specified} reference images show`;
   return [
-    ...(hasReferences
+    ...(references.specified > 0
       ? [
-          "REFERENCE ROLE: the reference images set the art style only (rendering, palette, lighting); do not copy their subjects or layout.",
+          `REFERENCE ROLE: ${first} the exact subject the cells derive from (keep its shape, proportions, colors and viewpoint)${references.style > 0 ? "; the rest set the art style only" : ""}.`,
         ]
-      : []),
+      : references.style > 0
+        ? [
+            "REFERENCE ROLE: the reference images set the art style only (rendering, palette, lighting); do not copy their subjects or layout.",
+          ]
+        : []),
     `SHEET: ${layout.columns} columns × ${layout.rows} rows of equal invisible cells filling the whole image, read left to right, then top to bottom.`,
     "CELL CONTENTS:",
     ...p.cells.map((cell, i) => `Cell ${i + 1}: ${cell.prompt}`),
@@ -372,19 +415,23 @@ export const assetSheetGenerate = defineJob({
   product: "asset_sheet",
   max_items: 1,
   execution: "ORCHESTRATED",
-  inputs: ["style"],
+  inputs: ["style", ...SHEET_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_TOO_LONG"],
+  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_PROMPT_TOO_LONG", "BEAD_BUS2_REFERENCE_UNUSABLE"],
   params: AssetSheetGenerateParams,
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
+    const specified = await readSpecified(ctx, params, SHEET_SPECIFIED);
     const layout = sheetLayout(params);
-    const prompt = styledPrompt(styled.content, sheetPrompt(params, layout, styled.references.length > 0));
+    const prompt = styledPrompt(
+      styled.content,
+      sheetPrompt(params, layout, { specified: specified.length, style: styled.references.length }),
+    );
     if (prompt.length > SHEET_PROMPT_MAX)
       return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `组图提示词 ${prompt.length} 字，上限 ${SHEET_PROMPT_MAX}`);
-    const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, styled);
+    const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, styled, specified);
     const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
     const trial = sliceSheet(bought.image, {
       columns: layout.columns,
@@ -408,7 +455,7 @@ export const assetSheetGenerate = defineJob({
           verdict: crossing === 0 ? "通过" : "注意（按重心归格，仍可切）",
         },
       ]),
-      generateStep(prompt, bought, styled, layout, params.quality),
+      generateStep(prompt, bought, styled, layout, params.quality, specified),
       sliceStep("试切", trial, cells),
     ];
     return {

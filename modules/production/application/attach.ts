@@ -71,6 +71,40 @@ export async function attachInputs(
 }
 
 /**
+ * Specified references (ADR-0042 §6, source roles declared `reference`): the items a Job binds directly in those roles
+ * (already locked as parameters), in role order then position order, PNG only. They go ahead of the attached ones.
+ */
+export async function specifiedReferences(
+  tx: Tx,
+  deps: ProductionDeps,
+  gameId: string,
+  roles: readonly string[],
+  params: Readonly<Record<string, unknown>>,
+): Promise<ImageReferenceGrant[]> {
+  const ids = [
+    ...new Set(
+      roles.flatMap((role) => {
+        const value = params[role];
+        return typeof value === "string" ? [value] : Array.isArray(value) ? value.map(String) : [];
+      }),
+    ),
+  ];
+  if (ids.length === 0) return [];
+  const facts = new Map((await deps.items.facts(tx, gameId, ids)).map((f) => [f.id, f]));
+  const notPng = ids.filter((id) => facts.get(id)?.content.media_type !== REFERENCE_MEDIA_TYPE);
+  if (notPng.length > 0)
+    throw new AppError("IMAGE_REFERENCE_MEDIA_TYPE", {
+      detail: `指定参考 ${notPng.join(", ")} 不是 ${REFERENCE_MEDIA_TYPE}`,
+    });
+  return ids.map((id) => ({ item_id: id, sha256: facts.get(id)?.content.sha256 as string }));
+}
+
+/** Specified references first, then the attached ones; one grant per digest. */
+export const mergeGrants = (...lists: readonly (readonly ImageReferenceGrant[])[]): ImageReferenceGrant[] => [
+  ...new Map(lists.flat().map((g) => [g.sha256, g])).values(),
+];
+
+/**
  * The basis part granting `grants` to `images.generate` (ADR-0042 §6). The root's grant covers the whole tree: a Job
  * under a root that already granted references may only use some of them (a batch grants all its entries' at once).
  * Before anything is bought, the frozen image model must take the largest single Job's references (`largest`).

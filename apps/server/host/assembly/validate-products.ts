@@ -329,9 +329,14 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
       if (!isNonEmptyText(source.title)) problems.add(sat, "has no title");
       if (!game.products.some((p) => p.id === source.product))
         problems.add(sat, `names unknown product "${source.product}"`);
-      for (const flag of ["required_on_restore", "propagate"] as const)
+      for (const flag of ["required_on_restore", "propagate", "reference"] as const)
         if (source[flag] !== undefined && typeof source[flag] !== "boolean")
           problems.add(sat, `${flag} must be a boolean`);
+      if (
+        source.reference === true &&
+        !(game.products.find((p) => p.id === source.product)?.media?.content ?? []).includes("image/png")
+      )
+        problems.add(sat, "reference needs a source product delivering image/png");
       if (source.many !== undefined) {
         const { min, max } = source.many;
         if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || max < 1 || min > max)

@@ -207,7 +207,12 @@ describe("a broken game fails start-up with every problem at once", () => {
             },
             {
               ...deck,
-              sources: (deck.sources ?? []).map((s) => ({ ...s, required_on_restore: true, propagate: true })),
+              sources: (deck.sources ?? []).map((s) => ({
+                ...s,
+                required_on_restore: true,
+                propagate: true,
+                reference: true,
+              })),
             },
           ),
         ]),
@@ -228,7 +233,15 @@ describe("a broken game fails start-up with every problem at once", () => {
                 },
                 importable: true,
               },
-              { ...deck, media: { ...deck.media, frames: { count: "nope" } }, measure_content: measure },
+              {
+                ...deck,
+                media: { ...deck.media, frames: { count: "nope" } },
+                measure_content: measure,
+                sources: [
+                  ...(deck.sources ?? []),
+                  { role: "copy_of", title: "抄自", product: "deck", required: false, reference: true },
+                ],
+              },
             ),
           ]),
         ),
@@ -245,6 +258,7 @@ describe("a broken game fails start-up with every problem at once", () => {
       'game card-lab product "deck": media.frames.count "nope" must name a required INTEGER attribute',
       'game card-lab product "deck": measure_content needs validate_content (the content is validated before it is measured)',
       'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
+      'game card-lab product "deck" source "copy_of": reference needs a source product delivering image/png',
     ]);
   });
 

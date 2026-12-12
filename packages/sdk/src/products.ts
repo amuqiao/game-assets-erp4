@@ -35,6 +35,12 @@ export interface SourceDeclaration {
    * may hand their digests to `images.generate` as references. E.g. a style's reference images.
    */
   readonly propagate?: boolean;
+  /**
+   * Items a production or batch binds directly in this role are specified references (ADR-0042 §6): admission grants
+   * their digests to `images.generate` (PNG only), ahead of the `propagate` ones, so the game may pass them as the
+   * first references (e.g. derive a car body from the whole car). The role's product must deliver `image/png`.
+   */
+  readonly reference?: boolean;
 }
 
 /** Pure check of produced or imported content; returns the problems (empty when the content is acceptable). */

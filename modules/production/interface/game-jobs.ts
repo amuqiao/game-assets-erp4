@@ -43,7 +43,7 @@ import {
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
-import { attachedIds, attachInputs, grantReferences } from "../application/attach.ts";
+import { attachedIds, attachInputs, grantReferences, mergeGrants, specifiedReferences } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
 import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
@@ -264,6 +264,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const params = productionParams(declaration);
   const schema = jsonSchemaOf(params, "input");
   const attached = attachedInputRoles(game.products, params);
+  const referenceRoles = referenceRolesOf(game, declaration);
   const recommend = declaration.recommend ?? (declaration.preferences === undefined ? 0 : 1);
   const preferenceOf = (id: unknown) => (id === undefined ? undefined : game.preferences?.find((p) => p.id === id));
   const store = (output: ProductionOutput) =>
@@ -276,7 +277,11 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const extra = await attachInputs(tx, deps, gameId, attached, request.params);
     const inputs = [...refs, ...extra.inputs];
     const inherited = request.parent?.basis ?? null;
-    const granted = await grantReferences(tx, deps, gameId, extra.grants, extra.grants.length, inherited);
+    const grants = mergeGrants(
+      await specifiedReferences(tx, deps, gameId, referenceRoles, request.params),
+      extra.grants,
+    );
+    const granted = await grantReferences(tx, deps, gameId, grants, grants.length, inherited);
     const target = request.params.target_grade as string | undefined;
     if (target === undefined) return { inputs, basis: granted };
     const snapshot = await freezeGrade(
@@ -354,6 +359,14 @@ function batchFailure(failed: readonly { key: string; code: string; retryable: b
 /** Entry failures that leave spending unknown: a ranking batch fails on them too, they must not hide in a success. */
 const COST_UNCERTAIN: ReadonlySet<string> = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
 
+/** Input roles of a production whose source declaration is `reference` (specified references, ADR-0042 §6). */
+function referenceRolesOf(game: GameDeclaration, declaration: ProductionJobDeclaration): string[] {
+  const product = game.products.find((p) => p.id === declaration.product);
+  return (declaration.inputs ?? []).filter(
+    (role) => product?.sources?.find((s) => s.role === role)?.reference === true,
+  );
+}
+
 function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: BatchJobDeclaration) {
   const entry = game.jobs.find((j) => j.type === declaration.entry_type) as ProductionJobDeclaration;
   const rankingOf = (p: Params): BatchRanking | null => {
@@ -367,6 +380,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
   const entryParams = productionParams(entry);
   const entrySchema = jsonSchemaOf(entryParams, "input");
   const entryAttached = attachedInputRoles(game.products, entryParams);
+  const entryReferenceRoles = referenceRolesOf(game, entry);
   return defineJob({
     ...common(declaration),
     kind: "BATCH",
@@ -390,10 +404,16 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
       );
       // Each entry's attached inputs are bound to the batch too; the batch grants all their digests at once.
       const attached = [];
-      for (const entryParamsValue of plan)
-        attached.push(await attachInputs(tx, deps, gameId, entryAttached, entryParamsValue));
-      const grants = [...new Map(attached.flatMap((a) => a.grants).map((g) => [g.sha256, g])).values()];
-      const largest = Math.max(0, ...attached.map((a) => a.grants.length));
+      const perEntry: ReturnType<typeof mergeGrants>[] = [];
+      for (const entryParamsValue of plan) {
+        const one = await attachInputs(tx, deps, gameId, entryAttached, entryParamsValue);
+        attached.push(one);
+        perEntry.push(
+          mergeGrants(await specifiedReferences(tx, deps, gameId, entryReferenceRoles, entryParamsValue), one.grants),
+        );
+      }
+      const grants = mergeGrants(...perEntry);
+      const largest = Math.max(0, ...perEntry.map((g) => g.length));
       const granted = await grantReferences(tx, deps, gameId, grants, largest, request.parent?.basis ?? null);
       const target = (request.params as Params).target_grade as string | undefined;
       const grade =

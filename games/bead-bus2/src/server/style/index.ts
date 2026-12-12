@@ -28,6 +28,15 @@ import {
   validateStyleContent,
 } from "./content.ts";
 
+import {
+  REFERENCE_ROLE,
+  readSpecified,
+  referencesTable,
+  specifiedParams,
+  specifiedProblems,
+  specifiedPrompt,
+} from "./specified.ts";
+
 export * from "./content.ts";
 
 /** 一件画风最多几张参考图（OpenAI `images.edit` 最多收 16 张；留余量给以后的衍生参考）。 */
@@ -75,8 +84,18 @@ export const referenceImage = defineProduct({
   title_attribute: "name",
   summary_attributes: ["width", "height"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE] },
-  // 生成时带的画风（可选）：来源链看得出这张参考按哪版画风生成；导入的参考没有。
-  sources: [{ role: "style", title: "画风", product: "style", required: false }],
+  // 生成时带的画风（可选）：来源链看得出这张参考按哪版画风生成；导入的参考没有。派生自的参考图是指定参考（ADR-0042 §6）。
+  sources: [
+    { role: "style", title: "画风", product: "style", required: false },
+    {
+      role: "derived_from_reference",
+      title: "衍生自参考图",
+      product: "reference_image",
+      required: false,
+      many: { min: 1, max: 2 },
+      reference: true,
+    },
+  ],
   validate_content: validateReferenceImage,
   measure_content: measureReferenceImage,
   importable: true,
@@ -229,18 +248,24 @@ export const styleFinalize = defineJob({
   },
 });
 
-export const ReferenceGenerateParams = z.strictObject({
-  name: z.string().min(1).max(NAME_MAX).meta({ title: "名称" }),
-  prompt: z.string().min(1).max(STYLE_TEXT_MAX).meta({ title: "画面", description: "这张参考图画什么" }),
-  style: itemRef("style")
-    .optional()
-    .meta({ title: "画风", description: "给了就带着它的参考图生图，前缀与禁止事项并入提示词" }),
-  size: choice({ "1024x1024": "方图", "1536x1024": "横图", "1024x1536": "竖图" })
-    .default("1024x1024")
-    .meta({ title: "尺寸" }),
-  quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("low").meta({ title: "生图质量" }),
-  background: choice({ auto: "自动", opaque: "不透明", transparent: "透明" }).default("auto").meta({ title: "背景" }),
-});
+export const ReferenceGenerateParams = z
+  .strictObject({
+    name: z.string().min(1).max(NAME_MAX).meta({ title: "名称" }),
+    prompt: z.string().min(1).max(STYLE_TEXT_MAX).meta({ title: "画面", description: "这张参考图画什么" }),
+    style: itemRef("style")
+      .optional()
+      .meta({ title: "画风", description: "给了就带着它的参考图生图，前缀与禁止事项并入提示词" }),
+    size: choice({ "1024x1024": "方图", "1536x1024": "横图", "1024x1536": "竖图" })
+      .default("1024x1024")
+      .meta({ title: "尺寸" }),
+    quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("low").meta({ title: "生图质量" }),
+    background: choice({ auto: "自动", opaque: "不透明", transparent: "透明" }).default("auto").meta({ title: "背景" }),
+    ...specifiedParams([REFERENCE_ROLE]),
+  })
+  .superRefine((p, issue) => {
+    for (const { path, message } of specifiedProblems(p, [REFERENCE_ROLE]))
+      issue.addIssue({ code: "custom", path: [path], message });
+  });
 type ReferenceGenerateParams = z.output<typeof ReferenceGenerateParams>;
 
 const IMAGE_KEY = "image";
@@ -268,6 +293,7 @@ function generateReport(
   bought: { evidence_id: string; model: string },
   styled: Awaited<ReturnType<typeof readStyle>>,
   size: { width: number; height: number },
+  specified: readonly InputItem[],
 ): ReportBlock[] {
   return [
     conclusionTable([
@@ -302,26 +328,7 @@ function generateReport(
           },
         ],
       },
-      ...(styled === null || styled.references.length === 0
-        ? []
-        : [
-            {
-              kind: "TABLE" as const,
-              title: "交给模型的参考",
-              columns: [
-                { key: "order", label: "顺序" },
-                { key: "name", label: "名称" },
-                { key: "item", label: "件" },
-                { key: "sha256", label: "摘要" },
-              ],
-              rows: styled.references.map((r, i) => ({
-                order: i + 1,
-                name: String(r.attributes.name),
-                item: r.item_id,
-                sha256: r.sha256.slice(0, 12),
-              })),
-            },
-          ]),
+      ...referencesTable(specified, styled?.references ?? []),
       {
         kind: "IMAGES",
         title: "出图",
@@ -339,16 +346,19 @@ export const referenceImageGenerate = defineJob({
   product: "reference_image",
   max_items: 1,
   execution: "ORCHESTRATED",
-  inputs: ["style"],
+  inputs: ["style", REFERENCE_ROLE.role],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE"],
+  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_REFERENCE_UNUSABLE"],
   params: ReferenceGenerateParams,
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const prompt = styledPrompt(styled?.content ?? null, params.prompt);
-    const references = styled?.references ?? [];
+    const specified = await readSpecified(ctx, params, [REFERENCE_ROLE]);
+    const body = specified.length === 0 ? params.prompt : `${specifiedPrompt(specified.length)}\n${params.prompt}`;
+    const prompt = styledPrompt(styled?.content ?? null, body);
+    // 指定参考在前，画风参考在后；同一件只送一次。
+    const references = [...new Map([...specified, ...(styled?.references ?? [])].map((r) => [r.sha256, r])).values()];
     await ctx.submitChild(
       IMAGE_KEY,
       IMAGES_GENERATE,
@@ -378,7 +388,7 @@ export const referenceImageGenerate = defineJob({
         {
           attributes: { name: params.name },
           content: { bytes: image.content, media_type: "image/png" },
-          report: report(generateReport(params, prompt, bought, styled, size)),
+          report: report(generateReport(params, prompt, bought, styled, size, specified)),
         },
       ],
     };

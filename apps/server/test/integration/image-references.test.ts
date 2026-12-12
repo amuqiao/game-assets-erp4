@@ -2,7 +2,8 @@
 // process, the fake image provider: a production referencing a style-like item binds and locks the item's `propagate`
 // sources as inputs (`look.refs`), grants their digests in its basis, reads them with `readInput("look.refs", i)` and
 // sends them to `images.generate`; a batch grants all its entries' at once; a model that takes no references refuses
-// at the root's admission.
+// at the root's admission. Specified references (a `reference` source role bound directly, here `pic.derived`) are
+// granted too, ahead of the propagated ones.
 import { exampleGame } from "@erp4/game-example/module";
 import { defineErrors, defineGame, defineJob, defineProduct, type InputItem, itemRef, z } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
@@ -18,6 +19,9 @@ const pic = defineProduct({
   attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
   title_attribute: "name",
   media: { content: ["image/png"] },
+  sources: [
+    { role: "derived", title: "派生自", product: "pic", required: false, many: { min: 1, max: 2 }, reference: true },
+  ],
 });
 
 const look = defineProduct({
@@ -68,13 +72,16 @@ const paint = defineJob({
   max_items: 1,
   execution: "ORCHESTRATED",
   child_types: ["images.generate"],
+  inputs: ["derived"],
   params: z.strictObject({
     name: z.string().meta({ title: "名称" }),
+    derived: z.array(itemRef("pic")).min(1).max(2).optional().meta({ title: "派生自" }),
     look: itemRef("look").optional().meta({ title: "画风" }),
     board: itemRef("board").optional().meta({ title: "便条板" }),
   }),
   async run(ctx, params) {
     const refs: InputItem[] = [];
+    for (let i = 0; i < (params.derived?.length ?? 0); i += 1) refs.push(await ctx.readInput("derived", i));
     for (let i = 0; ; i += 1) {
       const ref = await ctx.readOptionalInput("look.refs", i);
       if (ref === null) break;
@@ -254,6 +261,35 @@ test("a production binds the style's references, grants their digests and sends 
     )
   ).rows;
   expect(evidence?.references).toEqual(job.basis.image_references);
+});
+
+test("specified references are granted ahead of the style's, sent first, and become the item's sources", async () => {
+  await chooseModel("fake-flat");
+  const [a, whole] = [await picOf("指定画风参考", 15), await picOf("整车", 120)];
+  const style = await lookOf("指定参考的画风", [a]);
+  const accepted = await call("POST", "/jobs", {
+    type: "pic.paint",
+    params: { name: "车身", derived: [whole], look: style },
+  });
+  expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
+  const job = await settled(accepted.body.id);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const digests = await Promise.all(
+    [whole, a].map(async (id) => (await call("GET", `/items/${id}`)).body.content.sha256),
+  );
+  expect(job.basis.image_references).toEqual([
+    { item_id: whole, sha256: digests[0] },
+    { item_id: a, sha256: digests[1] },
+  ]);
+  const [evidence] = (
+    await harness.sql.query<{ references: unknown }>(
+      `SELECT e."references" FROM images.evidence e JOIN jobs.jobs j ON j.id = e.job_id WHERE j.root_job_id = $1`,
+      [job.id],
+    )
+  ).rows;
+  expect(evidence?.references).toEqual(job.basis.image_references);
+  const item = (await call("GET", `/items/${job.result.items[0].item_id}`)).body;
+  expect(JSON.stringify(item.sources)).toContain(whole);
 });
 
 test("a batch binds and grants every entry's references at once", async () => {

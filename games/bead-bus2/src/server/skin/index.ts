@@ -41,6 +41,17 @@ import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
 import { decodeStyle, type StyleContent, styledPrompt } from "../style/content.ts";
 import {
+  REFERENCE_ROLE,
+  readSpecified,
+  referencesTable,
+  SKIN_ROLE,
+  type SpecifiedRole,
+  specifiedParams,
+  specifiedProblems,
+  specifiedPrompt,
+  UI_ROLE,
+} from "../style/specified.ts";
+import {
   FRAME_SIDE_MAX,
   FRAMES_MAX,
   hasAlpha,
@@ -214,13 +225,22 @@ const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
 const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] => [
   { role: "style", title: "画风", product: "style", required: false },
   { role: "sliced_from", title: "切自组图", product: "asset_sheet", required: false },
-  { role: derivedRole, title: derivedTitle, product, required: false, many: { min: 1, max: DERIVED_MAX } },
+  // 衍生参考是指定参考（`reference`）：生成时直接绑定的件经参考通道交给生图（ADR-0042 §6）。
+  {
+    role: derivedRole,
+    title: derivedTitle,
+    product,
+    required: false,
+    many: { min: 1, max: DERIVED_MAX },
+    reference: true,
+  },
   {
     role: "derived_from_reference",
     title: "衍生自参考图",
     product: "reference_image",
     required: false,
     many: { min: 1, max: DERIVED_MAX },
+    reference: true,
   },
 ];
 
@@ -349,15 +369,22 @@ export const layeredParams = {
     .meta({ title: "零件套", description: "同一套零件的套名（如 bus），写进件的属性" }),
 };
 
-export const SkinImageGenerateParams = z.strictObject({ ...common, ...layeredParams }).superRefine((p, issue) => {
-  for (const { path, message } of commonProblems(p)) issue.addIssue({ code: "custom", path: [path], message });
-  for (const message of anchorProblems(p.anchors)) issue.addIssue({ code: "custom", path: ["anchors"], message });
-});
+const SKIN_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
+const UI_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, UI_ROLE];
+
+export const SkinImageGenerateParams = z
+  .strictObject({ ...common, ...layeredParams, ...specifiedParams(SKIN_SPECIFIED) })
+  .superRefine((p, issue) => {
+    for (const { path, message } of [...commonProblems(p), ...specifiedProblems(p, SKIN_SPECIFIED)])
+      issue.addIssue({ code: "custom", path: [path], message });
+    for (const message of anchorProblems(p.anchors)) issue.addIssue({ code: "custom", path: ["anchors"], message });
+  });
 
 const sliceSide = (title: string) => z.int().min(0).max(SLICE_MAX).meta({ title });
 export const UiImageGenerateParams = z
   .strictObject({
     ...common,
+    ...specifiedParams(UI_SPECIFIED),
     slice: z
       .strictObject({
         top: sliceSide("上"),
@@ -368,7 +395,8 @@ export const UiImageGenerateParams = z
       .meta({ title: "九宫格边距", description: "交付尺寸下的像素；四角不拉伸，边带单向拉伸，中心双向拉伸" }),
   })
   .superRefine((p, issue) => {
-    for (const { path, message } of commonProblems(p)) issue.addIssue({ code: "custom", path: [path], message });
+    for (const { path, message } of [...commonProblems(p), ...specifiedProblems(p, UI_SPECIFIED)])
+      issue.addIssue({ code: "custom", path: [path], message });
     if (p.slice.left + p.slice.right >= p.frame_width)
       issue.addIssue({ code: "custom", path: ["slice"], message: "左右边距之和要小于帧宽" });
     if (p.slice.top + p.slice.bottom >= p.frame_height)
@@ -416,6 +444,10 @@ export function gridPrompt(
   return lines.join("\n");
 }
 
+/** 有指定参考时，在画面前说明前几张参考是照着派生的主体。 */
+export const withSpecified = (count: number, body: string) =>
+  count === 0 ? body : `${specifiedPrompt(count)}\n${body}`;
+
 export interface Styled {
   readonly item: InputItem;
   readonly content: StyleContent;
@@ -452,9 +484,12 @@ export async function buyGrid(
   layout: GridLayout,
   p: { readonly alpha: boolean; readonly quality: string },
   styled: Styled,
+  specified: readonly InputItem[] = [],
 ): Promise<Bought> {
   if (prompt.length > PROMPT_MAX)
     return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `提示词 ${prompt.length} 字，上限 ${PROMPT_MAX}`);
+  // 指定参考在前（照着派生的主体），画风参考在后；同一件只送一次。
+  const references = [...new Map([...specified, ...styled.references].map((r) => [r.sha256, r])).values()];
   await ctx.submitChild(
     IMAGE_KEY,
     IMAGES_GENERATE,
@@ -463,7 +498,7 @@ export async function buyGrid(
       size: sizeOf(layout.canvas),
       quality: p.quality,
       background: p.alpha ? "transparent" : "opaque",
-      ...(styled.references.length === 0 ? {} : { references: styled.references.map((r) => ({ sha256: r.sha256 })) }),
+      ...(references.length === 0 ? {} : { references: references.map((r) => ({ sha256: r.sha256 })) }),
     },
     { required: false },
   );
@@ -544,6 +579,7 @@ export function generateStep(
   styled: Styled,
   layout: GridLayout,
   quality: string,
+  specified: readonly InputItem[] = [],
 ): ReportBlock {
   const label = String(styled.item.attributes.label);
   return step("生成", `模型 ${bought.model}，画风「${label}」，网格 ${layout.columns} × ${layout.rows}`, [
@@ -563,26 +599,7 @@ export function generateStep(
         { field: "画风", value: `${styled.item.attributes.name}（${label}）${styled.item.item_id}` },
       ],
     },
-    ...(styled.references.length === 0
-      ? []
-      : [
-          {
-            kind: "TABLE" as const,
-            title: "交给模型的参考",
-            columns: [
-              { key: "order", label: "顺序" },
-              { key: "name", label: "名称" },
-              { key: "item", label: "件" },
-              { key: "sha256", label: "摘要" },
-            ],
-            rows: styled.references.map((r, i) => ({
-              order: i + 1,
-              name: String(r.attributes.name),
-              item: r.item_id,
-              sha256: r.sha256.slice(0, 12),
-            })),
-          },
-        ]),
+    ...referencesTable(specified, styled.references),
     {
       kind: "IMAGES",
       title: "出图",
@@ -620,21 +637,30 @@ export const skinImageGenerate = defineJob({
   product: "skin_image",
   max_items: 1,
   execution: "ORCHESTRATED",
-  inputs: ["style"],
+  inputs: ["style", ...SKIN_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_GRID_UNMET", "BEAD_BUS2_PROMPT_TOO_LONG"],
+  errors: [
+    "BEAD_BUS2_NO_CANDIDATE",
+    "BEAD_BUS2_GRID_UNMET",
+    "BEAD_BUS2_PROMPT_TOO_LONG",
+    "BEAD_BUS2_REFERENCE_UNUSABLE",
+  ],
   params: SkinImageGenerateParams,
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
+    const specified = await readSpecified(ctx, params, SKIN_SPECIFIED);
     const layout = layoutFor(params);
     const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
     const prompt = styledPrompt(
       styled.content,
-      gridPrompt(subject, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
+      withSpecified(
+        specified.length,
+        gridPrompt(subject, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
+      ),
     );
-    const bought = await buyGrid(ctx, prompt, layout, params, styled);
+    const bought = await buyGrid(ctx, prompt, layout, params, styled, specified);
     const result = gridToStrip(bought.image, layout, {
       frames: params.frames,
       frame_width: params.frame_width,
@@ -654,7 +680,7 @@ export const skinImageGenerate = defineJob({
         ...conclusionRows(params, strip, layout, result.cells),
         ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
       ]),
-      generateStep(prompt, bought, styled, layout, params.quality),
+      generateStep(prompt, bought, styled, layout, params.quality, specified),
       step(
         "网格转横条",
         `切 ${layout.columns * layout.rows} 格，取前 ${params.frames} 格拼成 ${strip.width} × ${strip.height} 的横条${
@@ -736,21 +762,27 @@ export const uiImageGenerate = defineJob({
   product: "ui_image",
   max_items: 1,
   execution: "ORCHESTRATED",
-  inputs: ["style"],
+  inputs: ["style", ...UI_SPECIFIED.map((r) => r.role)],
   child_types: [IMAGES_GENERATE],
   paid: true,
-  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_GRID_UNMET", "BEAD_BUS2_PROMPT_TOO_LONG"],
+  errors: [
+    "BEAD_BUS2_NO_CANDIDATE",
+    "BEAD_BUS2_GRID_UNMET",
+    "BEAD_BUS2_PROMPT_TOO_LONG",
+    "BEAD_BUS2_REFERENCE_UNUSABLE",
+  ],
   params: UiImageGenerateParams,
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
+    const specified = await readSpecified(ctx, params, UI_SPECIFIED);
     const layout = layoutFor(params);
     const notes = params.frame_notes ?? params.states?.map((state) => `the "${state}" state`);
     const prompt = styledPrompt(
       styled.content,
-      gridPrompt(uiSubject(params.prompt), layout, params.frames, params.alpha, notes),
+      withSpecified(specified.length, gridPrompt(uiSubject(params.prompt), layout, params.frames, params.alpha, notes)),
     );
-    const bought = await buyGrid(ctx, prompt, layout, params, styled);
+    const bought = await buyGrid(ctx, prompt, layout, params, styled, specified);
     const cells = readGrid(bought.image, layout);
     failOnEmpty(ctx, cells, params.frames, layout);
     const fitted: NineSliceResult[] = cells.slice(0, params.frames).map((c) => {
@@ -783,7 +815,7 @@ export const uiImageGenerate = defineJob({
               },
             ]),
       ]),
-      generateStep(prompt, bought, styled, layout, params.quality),
+      generateStep(prompt, bought, styled, layout, params.quality, specified),
       step(
         "九宫格规整",
         `${params.frames} 帧各按 ${params.frame_width} × ${params.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}）`,
