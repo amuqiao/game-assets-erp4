@@ -210,8 +210,10 @@ const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
   description: "九宫格边距，取自槽的规格",
 });
 
+// 画风不是必有来源：组图切出的块只有来源 `sliced_from`，画风在组图上（生成 Job 仍总是绑定画风）。
 const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] => [
-  { role: "style", title: "画风", product: "style", required: true },
+  { role: "style", title: "画风", product: "style", required: false },
+  { role: "sliced_from", title: "切自组图", product: "asset_sheet", required: false },
   { role: derivedRole, title: derivedTitle, product, required: false, many: { min: 1, max: DERIVED_MAX } },
   {
     role: "derived_from_reference",

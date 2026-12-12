@@ -1,0 +1,203 @@
+// 组图（ADR-0042 §4、§6，M11 阶段 2a++）：组图原件的核对（格的格式、槽不重复、锚点指向有的槽）；生成按分节模板拼提示词、
+// 组图提示词上限 2500、试切写进报告、布局清单写进属性；切分按产品各取各的格，件数不符即失败，统一帧尺寸保持相对大小，
+// 带键色时拆层，锚点换算成帧坐标；界面图切分按交付规格做九宫格规整。
+import { ReportDocumentSchema } from "@erp4/sdk";
+import { blankImage, decodePng, encodePng, pickGrid } from "@erp4/sdk/png";
+import { runJob, type TestInputItem } from "@erp4/sdk/testing";
+import { describe, expect, test } from "vitest";
+import { beadBus2Game } from "../../module.ts";
+import { CANVASES, validateSkinImage, validateUiImage } from "../../src/server/skin/index.ts";
+import { SHEET_PROMPT_MAX, sheetLayout, validateAssetSheet } from "../../src/server/skin/sheet.ts";
+import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
+import { gridSheetPixels, keyedSheet } from "./support/grid-sheet.ts";
+
+const STYLE_ITEM: TestInputItem = {
+  item_id: "st-1",
+  product: "style",
+  attributes: { name: "玩具", label: "v1", reference_count: 0 },
+  content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat toy style" }),
+  media_type: STYLE_MEDIA_TYPE,
+};
+const prompts: string[] = [];
+const generate = (params: Record<string, unknown>, sheet: Uint8Array) =>
+  runJob(beadBus2Game, "bead_bus2.asset_sheet_generate", params, {
+    inputs: { style: [STYLE_ITEM] },
+    stubs: {
+      "images.generate": (call) => {
+        prompts.push(String((call.params as { prompt?: string }).prompt));
+        return {
+          result: { evidence_id: "ev-1", model: "fake-flat" },
+          evidence: [{ id: "ev-1", media_type: "image/png", content: sheet }],
+        };
+      },
+    },
+  });
+const sheetItem = (content: Uint8Array, attributes: Record<string, unknown>): TestInputItem => ({
+  item_id: "sheet-1",
+  product: "asset_sheet",
+  attributes: { label: "车", ...attributes },
+  content,
+  media_type: "image/png",
+});
+const slice = (type: string, params: Record<string, unknown>, sheet: TestInputItem) =>
+  runJob(beadBus2Game, type, { sliced_from: sheet.item_id, ...params }, { inputs: { sliced_from: [sheet] } });
+const sections = (bytes: Uint8Array | undefined) =>
+  ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array()))).blocks.map((b) =>
+    b.kind === "SECTION" ? b.title : b.kind,
+  );
+
+const CELLS = [
+  { target_slot: "car.red", prompt: "a small car", anchors: ["hinge@0,0.5"] },
+  { target_slot: "car.blue", prompt: "a small van" },
+  { target_product: "ui_image", target_slot: "ui.play", prompt: "a round play button" },
+];
+const layout = sheetLayout({ cells: CELLS as never, grid: undefined });
+const keyed = keyedSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [3, 4, 5, 6, 7, 8]);
+const ATTRS = {
+  columns: layout.columns,
+  rows: layout.rows,
+  cells: ["skin_image:car.red", "skin_image:car.blue", "ui_image:ui.play"],
+  anchors: ["car.red:hinge@0,0.5"],
+  key_color: "#FF00FF",
+  assembly: "cars",
+};
+
+describe("asset_sheet content", () => {
+  test("cells are product:slot, fit the grid and do not repeat; anchors name a slot of the sheet", () => {
+    const png = encodePng(blankImage(8, 8));
+    expect(validateAssetSheet(png, ATTRS)).toEqual([]);
+    expect(validateAssetSheet(png, { ...ATTRS, columns: 1, rows: 1 })).toEqual(["3 格放不进 1 × 1"]);
+    expect(validateAssetSheet(png, { ...ATTRS, cells: ["skin_image:a", "audio:b", "ui_image:a"] })).toEqual([
+      "格的格式不对（产品:目标槽）：audio:b",
+      "目标槽有重复",
+      "锚点指向没有的槽：car.red:hinge@0,0.5",
+    ]);
+    expect(
+      validateAssetSheet(png, { ...ATTRS, anchors: ["car.red:hinge@2,0", "car.red:x@0,0", "car.red:x@1,1"] }),
+    ).toEqual(["锚点格式不对（槽:名字@x,y）：car.red:hinge@2,0", "锚点名字有重复：car.red:x@1,1"]);
+  });
+});
+
+describe("bead_bus2.asset_sheet_generate", () => {
+  test("the prompt follows the sectioned template; the layout goes into the attributes; a trial slice is reported", async () => {
+    prompts.length = 0;
+    const { output } = await generate(
+      {
+        label: "车",
+        style: "st-1",
+        prompt: "toy cars from the front above",
+        cells: CELLS,
+        key: { regions: "the paint" },
+        assembly: "cars",
+      },
+      keyed,
+    );
+    const prompt = prompts[0] ?? "";
+    for (const section of [
+      "SHEET:",
+      "CELL CONTENTS:",
+      "SHARED VIEW & LIGHT:",
+      "BACKGROUND:",
+      "FORBIDDEN:",
+      "Cell 3: a round play button",
+    ])
+      expect(prompt).toContain(section);
+    expect(prompt).not.toContain("REFERENCE ROLE");
+    const [item] = output?.items ?? [];
+    expect(item?.attributes).toEqual({ label: "车", ...ATTRS });
+    expect(validateAssetSheet(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
+    expect(sections(item?.report?.bytes)).toEqual(["TABLE", "生成", "试切"]);
+  });
+
+  test("a prompt over the sheet limit fails before buying", async () => {
+    prompts.length = 0;
+    const cells = Array.from({ length: 16 }, (_, i) => ({ target_slot: `s${i}`, prompt: "x".repeat(200) }));
+    await expect(
+      generate({ label: "x", style: "st-1", prompt: "y".repeat(600), cells }, new Uint8Array()),
+    ).rejects.toMatchObject({
+      code: "BEAD_BUS2_PROMPT_TOO_LONG",
+      message: expect.stringContaining(`上限 ${SHEET_PROMPT_MAX}`),
+    });
+    expect(prompts).toEqual([]);
+  });
+});
+
+describe("bead_bus2.asset_sheet_slice", () => {
+  test("skin cells become one layered item each, sourced from the sheet, with assembly and frame anchors", async () => {
+    const { output } = await slice(
+      "bead_bus2.asset_sheet_slice",
+      { frame: { width: 96, height: 96 } },
+      sheetItem(keyed, ATTRS),
+    );
+    const items = output?.items ?? [];
+    expect(items.map((i) => [i.attributes.target_slot, i.attributes.assembly, i.attributes.frame_width])).toEqual([
+      ["car.red", "cars", 96],
+      ["car.blue", "cars", 96],
+    ]);
+    expect(items.map((i) => decodePng(i.content.bytes)).map((p) => [p.width, p.height])).toEqual([
+      [96, 288],
+      [96, 288],
+    ]);
+    expect(items[0]?.attributes.layers).toEqual(["shade", "detail", "highlight"]);
+    expect(items[0]?.attributes.anchors).toHaveLength(1);
+    expect(items[1]?.attributes.anchors).toBeUndefined();
+    for (const item of items) expect(validateSkinImage(item.content.bytes, item.attributes)).toEqual([]);
+    expect(sections(items[0]?.report?.bytes)).toEqual(["TABLE", "切分", "拆层", "锚点"]);
+  });
+
+  test("one scale for the whole sheet keeps relative sizes; without a key color nothing is layered", async () => {
+    const { key_color: _, ...plain } = ATTRS;
+    const { output } = await slice("bead_bus2.asset_sheet_slice", { scale: 0.5, padding: 0 }, sheetItem(keyed, plain));
+    const sizes = (output?.items ?? []).map((i) => decodePng(i.content.bytes)).map((p) => [p.width, p.height]);
+    const cell = layout.cell;
+    const block = [
+      Math.round((Math.floor((cell.width * 3) / 4) - Math.floor(cell.width / 4)) / 2),
+      Math.round((Math.floor((cell.height * 3) / 4) - Math.floor(cell.height / 4)) / 2),
+    ];
+    expect(sizes).toEqual([block, block]);
+    expect(output?.items[0]?.attributes.layers).toBeUndefined();
+  });
+
+  test("an empty cell or an object in a cell that should be empty fails with BEAD_BUS2_SHEET_UNMET", async () => {
+    const missing = encodePng(
+      gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [1, 3, 4, 5, 6, 7, 8]),
+    );
+    await expect(slice("bead_bus2.asset_sheet_slice", {}, sheetItem(missing, ATTRS))).rejects.toMatchObject({
+      code: "BEAD_BUS2_SHEET_UNMET",
+      message: expect.stringContaining("cell 2 is empty"),
+    });
+    const extra = encodePng(gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows));
+    if (layout.columns * layout.rows > 3)
+      await expect(slice("bead_bus2.asset_sheet_slice", {}, sheetItem(extra, ATTRS))).rejects.toMatchObject({
+        code: "BEAD_BUS2_SHEET_UNMET",
+        message: expect.stringContaining("should be empty"),
+      });
+  });
+});
+
+describe("bead_bus2.asset_sheet_slice_ui", () => {
+  test("ui cells are nine-sliced to their delivery size; every ui slot needs a target", async () => {
+    const target = {
+      target_slot: "ui.play",
+      frame_width: 64,
+      frame_height: 32,
+      slice: { top: 8, right: 8, bottom: 8, left: 8 },
+    };
+    const { output } = await slice("bead_bus2.asset_sheet_slice_ui", { targets: [target] }, sheetItem(keyed, ATTRS));
+    const [item] = output?.items ?? [];
+    expect(item?.attributes).toMatchObject({ target_slot: "ui.play", frame_width: 64, slice_left: 8 });
+    expect(validateUiImage(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
+    expect(sections(item?.report?.bytes)).toEqual(["TABLE", "切分", "九宫格规整"]);
+    await expect(
+      slice(
+        "bead_bus2.asset_sheet_slice_ui",
+        { targets: [{ ...target, target_slot: "ui.other" }] },
+        sheetItem(keyed, ATTRS),
+      ),
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_SHEET_UNMET", message: expect.stringContaining("缺交付规格：ui.play") });
+  });
+});
+
+test("the sheet grid prefers square cells among the canvases", () => {
+  expect(sheetLayout({ cells: CELLS as never, grid: undefined })).toEqual(pickGrid(3, 1, CANVASES));
+});

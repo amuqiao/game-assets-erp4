@@ -45,6 +45,7 @@ describe("game", () => {
       "style",
       "skin_image",
       "ui_image",
+      "asset_sheet",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -63,6 +64,9 @@ describe("game", () => {
       "bead_bus2.skin_image_generate",
       "bead_bus2.ui_image_generate",
       "bead_bus2.skin_parts_generate",
+      "bead_bus2.asset_sheet_generate",
+      "bead_bus2.asset_sheet_slice",
+      "bead_bus2.asset_sheet_slice_ui",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -94,6 +98,7 @@ describe("game", () => {
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_ASSET_NOT_ADMITTED",
       "BEAD_BUS2_GRID_UNMET",
+      "BEAD_BUS2_SHEET_UNMET",
       "BEAD_BUS2_PROMPT_TOO_LONG",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
@@ -366,13 +371,23 @@ describe("jobs", () => {
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.reference_image_generate")?.timeout_ms ?? null,
       ],
       // 皮肤图与界面图（ADR-0042 §4）：各买一张网格图（超时取声明本身）。
-      ...["skin_image_generate", "ui_image_generate", "skin_parts_generate"].map((key) => [
+      ...["skin_image_generate", "ui_image_generate", "skin_parts_generate", "asset_sheet_generate"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "ORCHESTRATED",
         "PUBLIC",
         null,
         true,
+        beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
+      ]),
+      // 组图切分（ADR-0042 §6）：免费的叶子。
+      ...["asset_sheet_slice", "asset_sheet_slice_ui"].map((key) => [
+        `bead_bus2.${key}`,
+        "PRODUCTION",
+        "LEAF",
+        "PUBLIC",
+        null,
+        false,
         beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
       ]),
     ]);

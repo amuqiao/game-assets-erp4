@@ -58,6 +58,7 @@ import {
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
+import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
@@ -124,6 +125,13 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "网格图少画了帧",
     hint: "看详情里哪几格是空的；图已买下（报告与证据可看），重新提交会重买；可改逐帧说明、指定网格或减少帧数",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_SHEET_UNMET",
+    status: null,
+    title: "组图切不开",
+    hint: "详情里列出哪几格是空的、哪几格多出物体（或应空的格画了东西）；看组图的报告与原图，重新生成组图或换网格",
     retryable: false,
   },
   {
@@ -987,7 +995,7 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS],
+  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS, assetSheet],
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,
@@ -1000,6 +1008,7 @@ export const beadBus2Game = defineGame({
     ...STYLE_JOBS,
     ...SKIN_JOBS,
     skinPartsGenerate,
+    ...SHEET_JOBS,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

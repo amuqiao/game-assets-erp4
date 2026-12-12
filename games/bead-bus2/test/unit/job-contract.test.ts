@@ -25,6 +25,31 @@ const partsSheet = keyedSheet(
   [3, 4, 5, 6, 7, 8],
 );
 
+/** 组图：3 格（两格皮肤图、一格界面图），按 Job 自己挑的网格画，余下的格留空。 */
+const sheetLayout = pickGrid(3, 1, CANVASES);
+const sheetPng = keyedSheet(
+  sheetLayout.canvas.width,
+  sheetLayout.canvas.height,
+  sheetLayout.columns,
+  sheetLayout.rows,
+  [3, 4, 5, 6, 7, 8],
+);
+const SHEET_ITEM = {
+  item_id: "sheet-1",
+  product: "asset_sheet",
+  attributes: {
+    label: "第 1 关的车",
+    columns: sheetLayout.columns,
+    rows: sheetLayout.rows,
+    cells: ["skin_image:car.red", "skin_image:car.blue", "ui_image:ui.button.play"],
+    anchors: ["car.red:hinge@0.1,0.5"],
+    key_color: "#FF00FF",
+    assembly: "cars",
+  },
+  content: sheetPng,
+  media_type: "image/png",
+};
+
 const art = artworkInput("s17x18", "猫");
 /** 参考图与画风的输入件。 */
 const REFERENCE = {
@@ -253,6 +278,48 @@ describeJobContract(beadBus2Game, [
     inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
     evidence: [evidence("ev-1", partsSheet)],
     stubs: { "images.generate": images },
+  },
+  // 组图（M11 阶段 2a++）：一张图画三格，试切写进报告；切分按产品各一个叶子 Job。
+  {
+    name: "asset_sheet_generate (skin and ui cells, key mode)",
+    type: "bead_bus2.asset_sheet_generate",
+    params: {
+      label: "第 1 关的车",
+      style: STYLE_ITEM.item_id,
+      prompt: "toy cars seen from the front above",
+      cells: [
+        { target_slot: "car.red", prompt: "a small car", anchors: ["hinge@0.1,0.5"] },
+        { target_slot: "car.blue", prompt: "a small van" },
+        { target_product: "ui_image", target_slot: "ui.button.play", prompt: "a round play button" },
+      ],
+      key: { regions: "the car paint" },
+      assembly: "cars",
+    },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", sheetPng)],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "asset_sheet_slice (uniform frames, layers, anchors)",
+    type: "bead_bus2.asset_sheet_slice",
+    params: { sliced_from: SHEET_ITEM.item_id, frame: { width: 96, height: 96 } },
+    inputs: { sliced_from: [SHEET_ITEM] },
+  },
+  {
+    name: "asset_sheet_slice_ui (nine-slice)",
+    type: "bead_bus2.asset_sheet_slice_ui",
+    params: {
+      sliced_from: SHEET_ITEM.item_id,
+      targets: [
+        {
+          target_slot: "ui.button.play",
+          frame_width: 64,
+          frame_height: 32,
+          slice: { top: 8, right: 8, bottom: 8, left: 8 },
+        },
+      ],
+    },
+    inputs: { sliced_from: [SHEET_ITEM] },
   },
   {
     name: "ui_image_generate (states)",

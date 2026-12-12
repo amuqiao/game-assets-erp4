@@ -20,7 +20,7 @@ export interface SheetOptions {
   readonly opaque_alpha: number;
   /** 面积小于它（像素数）的块是噪点。 */
   readonly min_area: number;
-  /** 贴格边且小于本格主体这个比例的块是邻格溢出的碎片；粘连块在每格的面积都不低于它乘总面积时劈开。 */
+  /** 贴格边且小于本格主体这个比例的块是邻格溢出的碎片；一块在至少两格里的面积都不低于它乘最大一格的面积时算粘连、劈开。 */
   readonly fragment_ratio: number;
   /** 裁切时包围盒外留的边（像素，缩放前）。 */
   readonly padding: number;
@@ -189,15 +189,16 @@ export interface SheetSliceResult {
   readonly options: SheetOptions;
 }
 
-/** 按网格切组图（每格应有 `expected` 块，默认 1）。 */
+/** 按网格切组图：每格应有 `expected` 块（一个数对所有格，或逐格给；默认 1；0 表示该格应空着）。 */
 export function sliceSheet(
   image: RgbaImage,
-  grid: { readonly columns: number; readonly rows: number; readonly expected?: number },
+  grid: { readonly columns: number; readonly rows: number; readonly expected?: number | readonly number[] },
   options: Partial<SheetOptions> = {},
 ): SheetSliceResult {
   const o = { ...SHEET_DEFAULTS, ...options };
   const { width, height } = image;
-  const expected = grid.expected ?? 1;
+  const expectedOf = (c: number) =>
+    typeof grid.expected === "object" ? (grid.expected[c] ?? 0) : (grid.expected ?? 1);
   const cleaned = cleanAlpha(image, o);
   const data = cleaned.image.data;
   const solid = new Uint8Array(width * height);
@@ -219,7 +220,9 @@ export function sliceSheet(
       list.push(p);
       byCell.set(c, list);
     }
-    const heavy = [...byCell.values()].filter((list) => list.length >= o.fragment_ratio * pixels.length);
+    // 粘连：至少两格各占到最大一格的 `fragment_ratio`（越格一点点的物体不算）。
+    const largest = Math.max(...[...byCell.values()].map((list) => list.length));
+    const heavy = [...byCell.values()].filter((list) => list.length >= o.fragment_ratio * largest);
     if (heavy.length >= 2) {
       // 粘连：在格线处劈开，格内重新标号。
       for (const [c, list] of byCell) {
@@ -260,7 +263,10 @@ export function sliceSheet(
       dropped: dropped.map((u) => u.pixels.length),
       noise: noise[c] ?? 0,
     });
-    if (keep.length === 0) problems.push(`cell ${c + 1} is empty`);
+    const expected = expectedOf(c);
+    if (expected === 0) {
+      if (keep.length > 0) problems.push(`cell ${c + 1} should be empty, has ${keep.length} pieces`);
+    } else if (keep.length === 0) problems.push(`cell ${c + 1} is empty`);
     else if (keep.length !== expected)
       problems.push(
         `cell ${c + 1} has ${keep.length} pieces (expected ${expected}), areas ${keep.map((u) => u.pixels.length).join(", ")}`,
@@ -274,6 +280,7 @@ export function sliceSheet(
   if (problems.length === 0)
     for (let c = 0; c < cells; c++) {
       const list = kept[c] ?? [];
+      if (list.length === 0) continue;
       const mask = new Uint8Array(width * height);
       for (const u of list) for (const p of u.pixels) mask[p] = 1;
       const region = dilate(mask, width, height, o.edge_radius);

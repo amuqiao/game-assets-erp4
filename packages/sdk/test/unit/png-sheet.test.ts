@@ -65,6 +65,19 @@ describe("sliceSheet", () => {
     ]);
   });
 
+  test("one block spread evenly over four cells is split into four pieces", () => {
+    const image = blankImage(80, 80);
+    rect(image, 10, 10, 60, 60, RED);
+    const result = sliceSheet(image, { columns: 2, rows: 2 }, OPTIONS);
+    expect(result.problems).toEqual([]);
+    expect(result.pieces.map((p) => [p.cell, p.split, p.area])).toEqual([
+      [0, true, 900],
+      [1, true, 900],
+      [2, true, 900],
+      [3, true, 900],
+    ]);
+  });
+
   test("a small fragment at the cell edge is dropped; a stray dot is noise", () => {
     const image = sheet();
     rect(image, 10, 10, 20, 20, RED);
@@ -86,6 +99,18 @@ describe("sliceSheet", () => {
     const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
     expect(result.problems).toEqual(["cell 1 has 2 pieces (expected 1), areas 144, 144", "cell 2 is empty"]);
     expect(result.pieces).toEqual([]);
+  });
+
+  test("a cell expected empty must stay empty; it yields no piece", () => {
+    const image = sheet();
+    rect(image, 10, 10, 20, 20, RED);
+    expect(sliceSheet(image, { columns: 2, rows: 1, expected: [1, 0] }, OPTIONS).pieces.map((p) => p.cell)).toEqual([
+      0,
+    ]);
+    rect(image, 50, 10, 20, 20, BLUE);
+    expect(sliceSheet(image, { columns: 2, rows: 1, expected: [1, 0] }, OPTIONS).problems).toEqual([
+      "cell 2 should be empty, has 1 pieces",
+    ]);
   });
 
   test("one scale for the whole sheet keeps relative sizes", () => {

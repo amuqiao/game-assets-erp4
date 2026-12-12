@@ -202,3 +202,47 @@ test("skin parts: one sheet makes a body and two doors, each layered with anchor
     anchors: "anchors",
   });
 });
+
+test("asset sheet: one 2 × 2 sheet, sliced into three skin images and one ui image sourced from it (M11 2a++)", async () => {
+  // The fake provider draws one centred block over the transparent canvas: it spans all four cells, so slicing splits it
+  // at the grid lines (one piece per cell).
+  const generated = await run("bead_bus2.asset_sheet_generate", {
+    label: "第 1 关的车",
+    style,
+    prompt: "toy cars seen from the front above",
+    cells: [
+      { target_slot: "car.red", prompt: "a small car", anchors: ["hinge@0,0.5"] },
+      { target_slot: "car.blue", prompt: "a small van" },
+      { target_slot: "car.green", prompt: "a small truck" },
+      { target_product: "ui_image", target_slot: "ui.play", prompt: "a round play button" },
+    ],
+    grid: { columns: 2, rows: 2 },
+    key: { regions: "the car paint" },
+    assembly: "cars",
+  });
+  const sheet = generated.result.items[0].item_id as string;
+  const sheetItem = (await call("GET", `/items/${sheet}`)).body;
+  expect(sheetItem.attributes).toMatchObject({ columns: 2, rows: 2, key_color: "#FF00FF", width: 1024, height: 1024 });
+
+  const skins = await run("bead_bus2.asset_sheet_slice", { sliced_from: sheet, frame: { width: 128, height: 128 } });
+  const items = await Promise.all(
+    (skins.result.items as Json[]).map(async (i) => (await call("GET", `/items/${i.item_id}`)).body),
+  );
+  expect(items.map((i) => [i.attributes.target_slot, i.attributes.assembly, i.attributes.width])).toEqual([
+    ["car.red", "cars", 128],
+    ["car.blue", "cars", 128],
+    ["car.green", "cars", 128],
+  ]);
+  expect(items[0]?.attributes.anchors).toHaveLength(1);
+  expect(((items[0]?.sources ?? []) as Json[]).map((s) => s.role)).toEqual(["sliced_from"]);
+  expect(JSON.stringify(items[0]?.sources)).toContain(sheet);
+
+  const ui = await run("bead_bus2.asset_sheet_slice_ui", {
+    sliced_from: sheet,
+    targets: [
+      { target_slot: "ui.play", frame_width: 96, frame_height: 48, slice: { top: 8, right: 8, bottom: 8, left: 8 } },
+    ],
+  });
+  const button = (await call("GET", `/items/${ui.result.items[0].item_id}`)).body;
+  expect(button.attributes).toMatchObject({ target_slot: "ui.play", width: 96, height: 48 });
+});
