@@ -125,6 +125,7 @@ export function splitStep(key: KeyParams, readings: KeySplitReadings): ReportBlo
           { field: "键色亮度上限（归一前）", value: readings.shade_max.toFixed(3) },
           { field: "高光底色（已减去）", value: readings.highlight_floor.toFixed(3) },
           { field: "有明显高光的键色像素", value: percent(readings.highlight_share) },
+          { field: "键色区外圈去溢色的像素", value: String(readings.despilled) },
           { field: "工序", value: `${KEY_SPLIT_PROCESS.id} v${KEY_SPLIT_PROCESS.version}` },
         ],
       },

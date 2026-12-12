@@ -4,7 +4,7 @@
 // - `shade`：灰度明暗（RGB 同值），运行时乘以颜色；
 // - `highlight`：白色，alpha 为强度，以滤色叠加在上色后的明暗层上；
 // - `detail`：原色细节，正常盖在最上面。
-// 合成：B = shade × 颜色；B' = B + (1 − B) × 高光；结果 = detail over B'（`composeLayers`）。
+// 合成：B = 上色底色（中间色为 shade × 颜色，深色改按亮度偏移，`tintBase`）；B' = B + (1 − B) × 高光；结果 = detail over B'。
 // 拆层（`splitKeyLayers`）：
 // - 每个像素按与键色的色相距离和色度算键色权重 k（0–1，抗锯齿边缘是中间值）；
 // - 键色部分按「明暗 s × 键色，再滤色高光 h」的模型反解：键色为 0 的通道就是 h，为 1 的通道满足 1 − (1 − s)(1 − h)；
@@ -86,6 +86,8 @@ export interface KeySplitReadings {
   readonly highlight_floor: number;
   /** 键色区域里有明显高光（> 0.1）的占比。 */
   readonly highlight_share: number;
+  /** 键色区外圈去了溢色的细节像素数。 */
+  readonly despilled: number;
 }
 
 export interface KeySplitResult {
@@ -113,7 +115,31 @@ function keyColorOf(hex: string): Rgb {
  */
 function despill(px: readonly number[], zero: readonly number[], one: readonly number[]): number[] {
   const excess = Math.min(...one.map((c) => px[c] as number)) - Math.max(...zero.map((c) => px[c] as number));
-  return excess <= 0 ? [...px] : px.map((v, c) => (one.includes(c) ? v - excess : v));
+  if (excess <= 0) return [...px];
+  // 扣掉的溢色补一小部分到其余通道，亮度不至于掉得太多（试样参数）。
+  return px.map((v, c) => (one.includes(c) ? v - excess : Math.min(255, v + DESPILL_KEEP * excess)));
+}
+
+/** 去溢色时补回其余通道的比例。 */
+const DESPILL_KEEP = 0.3;
+/** 键色区（权重 ≥ 0.5）外多少像素以内的细节去溢色（抗锯齿与反光带来的 1–2 px 粉边）。 */
+export const DESPILL_RING = 4;
+
+/** 掩码按切比雪夫距离向外扩 `radius` 像素（先横后竖两遍最大值）。 */
+function dilate(mask: Uint8Array, width: number, height: number, radius: number): Uint8Array {
+  const pass = (src: Uint8Array, horizontal: boolean) => {
+    const out = new Uint8Array(src.length);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        if (src[y * width + x] === 0) continue;
+        for (let d = -radius; d <= radius; d++) {
+          const [nx, ny] = horizontal ? [x + d, y] : [x, y + d];
+          if (nx >= 0 && nx < width && ny >= 0 && ny < height) out[ny * width + nx] = 1;
+        }
+      }
+    return out;
+  };
+  return pass(pass(mask, true), false);
 }
 
 /** 键色部分（0–255）反解出明暗 s 与高光 h（0–1）：为 0 的通道是 h，为 1 的通道 = 1 − (1 − s)(1 − h)。 */
@@ -153,12 +179,12 @@ export function splitKeyLayers(
     }
     const despilled = despill(px, zero, one);
     const keyed = px.map((v, c) => clamp255((v - (1 - weight) * (despilled[c] as number)) / weight));
-    // 键色部分被截到 0–255 时，细节按截后的键色部分重新反混合，合回去仍是原色。
-    if (weight < 1)
-      detailRgb.set(
-        px.map((v, c) => clamp255((v - weight * (keyed[c] as number)) / (1 - weight))),
-        i * 3,
-      );
+    // 键色部分被截到 0–255 时，细节按截后的键色部分重新反混合，合回去接近原色。
+    if (weight < 1) {
+      const unmixed = px.map((v, c) => clamp255((v - weight * (keyed[c] as number)) / (1 - weight)));
+      // 反混合后再去一次溢色：键色部分被截断时，细节里会回来一点键色。
+      detailRgb.set(despill(unmixed, zero, one).map(Math.round), i * 3);
+    }
     const [si, hi] = solveKey(keyed, zero, one);
     k[i] = weight;
     s[i] = si;
@@ -167,6 +193,18 @@ export function splitKeyLayers(
       solidS.push(si);
       solidH.push(hi);
     }
+  }
+  // 键色区外 `DESPILL_RING` 像素以内、权重不足的细节再去一次溢色：反光与抗锯齿留下的粉边多半色相已偏出键色。
+  const core = new Uint8Array(count);
+  for (let i = 0; i < count; i++) if ((k[i] as number) >= 0.5) core[i] = 1;
+  const ring = dilate(core, image.width, image.height, DESPILL_RING);
+  let despilled = 0;
+  for (let i = 0; i < count; i++) {
+    if (ring[i] === 0 || (k[i] as number) > 0 || d[i * 4 + 3] === 0) continue;
+    const px = [detailRgb[i * 3] as number, detailRgb[i * 3 + 1] as number, detailRgb[i * 3 + 2] as number];
+    const clean = despill(px, zero, one).map(Math.round);
+    if (clean.some((v, c) => v !== px[c])) despilled++;
+    detailRgb.set(clean, i * 3);
   }
   const shadeMax = Math.max(1 / 255, percentile([...solidS], 0.99, 1));
   const floor = Math.min(254 / 255, percentile([...solidH], 0.05, 0));
@@ -211,11 +249,40 @@ export function splitKeyLayers(
       shade_max: shadeMax,
       highlight_floor: floor,
       highlight_share: solidS.length === 0 ? 0 : strongHighlights / solidS.length,
+      despilled,
     },
   };
 }
 
-/** 按着色约定合成三层：shade × 颜色 → 滤色高光 → detail 盖上（颜色 0–255）。 */
+/**
+ * 上色的明暗部分（着色约定，0–1）：中间色是 shade × 颜色；深色相乘几乎全黑、看不出体积，改为以颜色为底按明暗做亮度偏移
+ * （颜色 + (shade − 参考明暗) × 偏移强度）；浅色压低一点，高光才看得见。深、浅之间按颜色亮度平滑过渡。
+ */
+export const TINT = Object.freeze({
+  /** 颜色亮度低于它开始按亮度偏移，到 0 时全按偏移。 */
+  dark_below: 0.3,
+  /** 亮度偏移的参考明暗与强度。 */
+  shade_ref: 0.7,
+  lift: 0.55,
+  /** 颜色亮度高于它开始压低，到 1 时压低 `light_dim`。 */
+  light_above: 0.75,
+  light_dim: 0.12,
+});
+
+/** 一个像素的上色底色（不含高光，0–1）：`shade` 为 0–1 的明暗，颜色为 0–255。 */
+export function tintBase(shade: number, color: Rgb): [number, number, number] {
+  const lum = (0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]) / 255;
+  const dark = Math.min(1, Math.max(0, (TINT.dark_below - lum) / TINT.dark_below));
+  const light = Math.min(1, Math.max(0, (lum - TINT.light_above) / (1 - TINT.light_above)));
+  return [0, 1, 2].map((c) => {
+    const t = (color[c] as number) / 255;
+    const multiplied = t * shade * (1 - TINT.light_dim * light);
+    const lifted = Math.min(1, Math.max(0, t + (shade - TINT.shade_ref) * TINT.lift));
+    return multiplied * (1 - dark) + lifted * dark;
+  }) as [number, number, number];
+}
+
+/** 按着色约定合成三层：上色底色（`tintBase`）→ 滤色高光（向白混合）→ detail 盖上（颜色 0–255）。 */
 export function composeLayers(shade: RgbaImage, detail: RgbaImage, highlight: RgbaImage, color: Rgb): RgbaImage {
   const out = blankImage(shade.width, shade.height);
   for (let o = 0; o < out.data.length; o += 4) {
@@ -224,8 +291,9 @@ export function composeLayers(shade: RgbaImage, detail: RgbaImage, highlight: Rg
     const hl = (highlight.data[o + 3] as number) / 255;
     const alpha = ad + as * (1 - ad);
     if (alpha === 0) continue;
+    const tinted = tintBase((shade.data[o] as number) / 255, color);
     for (let c = 0; c < 3; c++) {
-      const base = ((shade.data[o + c] as number) / 255) * ((color[c] as number) / 255);
+      const base = tinted[c] as number;
       const lit = base + (1 - base) * hl;
       const value = (((detail.data[o + c] as number) / 255) * ad + lit * as * (1 - ad)) / alpha;
       out.data[o + c] = Math.round(value * 255);

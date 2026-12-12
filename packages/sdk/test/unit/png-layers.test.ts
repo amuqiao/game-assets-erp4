@@ -11,6 +11,7 @@ import {
   rowOf,
   splitKeyLayers,
   stackRows,
+  tintBase,
 } from "../../src/png/index.ts";
 
 const MAGENTA = parseHexColor("#FF00FF");
@@ -60,7 +61,8 @@ describe("splitKeyLayers", () => {
       }
     }
     expect(total / n).toBeLessThan(2);
-    expect(worst).toBeLessThanOrEqual(8);
+    // Edge pixels trade exactness for despill (no key color left in detail), so the worst pixel is off by a little.
+    expect(worst).toBeLessThanOrEqual(24);
     expect(readings.key_share).toBeGreaterThan(0.5);
     expect(readings.key_share).toBeLessThan(0.95);
     expect(readings.highlight_share).toBeGreaterThan(0.05);
@@ -83,12 +85,40 @@ describe("splitKeyLayers", () => {
     const green = composeLayers(shade, detail, highlight, [0, 200, 0]);
     // The glare band (source rows 20–25 → 10–12) stays bright on a black body; plain body is black.
     expect(pixel(black, 50, 11)[0]).toBeGreaterThan(120);
-    expect(pixel(black, 40, 24)).toEqual([0, 0, 0, 255]);
+    // A black body is not flat black: the shade lifts it (volume), and it stays neutral.
+    const body = pixel(black, 40, 24);
+    expect(body[0]).toBeLessThan(60);
+    expect(new Set(body.slice(0, 3)).size).toBe(1);
+    expect(pixel(black, 54, 16)[0]).toBeGreaterThan((pixel(black, 10, 16)[0] as number) + 20);
     // The window and the lamp keep their colors whatever the tint.
     expect(pixel(green, 22, 18)).toEqual(pixel(image, 22, 18));
     expect(pixel(black, 52, 21)).toEqual(pixel(image, 52, 21));
     expect(pixel(green, 40, 24)[1]).toBeGreaterThan(100);
     expect(pixel(green, 40, 24)[0]).toBe(0);
+  });
+
+  test("black and white tints leave no pink fringe where the key met other colors", () => {
+    const { shade, detail, highlight, readings } = splitKeyLayers(car());
+    expect(readings.residual).toBe(0);
+    for (const color of [
+      [0, 0, 0],
+      [255, 255, 255],
+    ] as const) {
+      const out = composeLayers(shade, detail, highlight, color);
+      for (let i = 0; i < out.data.length; i += 4) {
+        if ((out.data[i + 3] as number) < 128) continue;
+        const [r, g, b] = [out.data[i], out.data[i + 1], out.data[i + 2]] as number[];
+        expect(Math.min(r as number, b as number) - (g as number)).toBeLessThanOrEqual(10);
+      }
+    }
+  });
+
+  test("tintBase: mid colors multiply; dark colors lift by the shade so volume shows; light colors dim a little", () => {
+    expect(tintBase(0.5, [200, 100, 0]).map((v) => Math.round(v * 255))).toEqual([100, 50, 0]);
+    const [lit, low] = [tintBase(1, [0, 0, 0])[0], tintBase(0.4, [0, 0, 0])[0]];
+    expect(lit).toBeGreaterThan(0.1);
+    expect(low).toBe(0);
+    expect(tintBase(1, [255, 255, 255])[0]).toBeLessThan(1);
   });
 
   test("the key color must be one of the six pure colors", () => {

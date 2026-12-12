@@ -125,7 +125,7 @@ const pixelsOf = (label: string) => {
   return [0, 1, 2, 3].map((p) => [...data.subarray(p * 4, p * 4 + 4)]);
 };
 
-test("composeInto: the tint multiplies shade, the highlight screens, detail stays as drawn", () => {
+test("composeInto: a mid color multiplies shade, the highlight screens, detail stays as drawn", () => {
   const layer = (rgba: number[][]) => ({ width: 2, height: 1, data: new Uint8ClampedArray(rgba.flat()) });
   const out = new Uint8ClampedArray(8);
   composeInto(
@@ -142,9 +142,9 @@ test("composeInto: the tint multiplies shade, the highlight screens, detail stay
       [255, 255, 255, 0],
       [0, 0, 0, 0],
     ]),
-    [200, 0, 100],
+    [200, 100, 0],
   );
-  expect([...out]).toEqual([100, 0, 50, 255, 10, 20, 30, 255]);
+  expect([...out]).toEqual([100, 50, 0, 255, 10, 20, 30, 255]);
 });
 
 test("a layered skin composes with any color; detail keeps its color; a black tint keeps the highlight", async () => {
@@ -158,7 +158,8 @@ test("a layered skin composes with any color; detail keeps its color; a black ti
   expect(red[1]).toEqual([30, 60, 230, 255]);
   fireEvent.click(original.getByRole("button", { name: "上色 黑" }));
   const black = pixelsOf("bus.door.l #000000");
-  expect(black[0]).toEqual([0, 0, 0, 255]);
+  // Black is lifted by the shade (volume), not multiplied to flat black.
+  expect(black[0]).toEqual([42, 42, 42, 255]);
   expect(black[1]).toEqual([30, 60, 230, 255]);
   expect(black[2]).toEqual([128, 128, 128, 255]);
   expect(black[3]?.[3]).toBe(0);
