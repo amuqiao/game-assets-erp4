@@ -32,7 +32,7 @@
 | 风格 | `style` 画风 | 画风定版 Job | `references` → `reference_image`，多件（恢复必需、随件并入原料） | 名称、版本标签 `label`、参考图张数 G | 描述、禁止事项、提示词前缀（`application/vnd.erp4.style+json`，按字段展示） | 不进 |
 | 风格 | `reference_audio` 参考音频 | 生成音频 Job，或导入 | 无 | 名称 G；时长 M | `audio/wav` | 不进，只作来源 |
 | 风格 | `sound_style` 声音风格 | 声音风格定版 Job | `references` → `reference_audio`，多件 | 名称、版本标签 `label` G | 音色与调性描述、生成目标响度（不作验收）、禁止事项、提示词前缀（`application/vnd.erp4.sound-style+json`） | 不进 |
-| 素材 | `skin_image` 皮肤图 | 皮肤图生产 Job | `style` 必填；`derived_from_skin` → `skin_image`、`derived_from_reference` → `reference_image`，多件可选 | `target_slot`、帧数、帧宽、状态通道与状态名（可选） G；宽、高、透明 M | `image/png`（单图或横条） | 美术包 |
+| 素材 | `skin_image` 皮肤图 | 皮肤图生产 Job | `style` 必填；`derived_from_skin` → `skin_image`、`derived_from_reference` → `reference_image`，多件可选 | `target_slot`、帧数、帧宽、状态通道与状态名（可选）、层名、锚点、零件套（可选） G；宽、高、透明 M | `image/png`（单图或横条；分层时各层按行叠放） | 美术包 |
 | 素材 | `ui_image` 界面图 | 界面图生产 Job | 同皮肤图（`derived_from_ui` → `ui_image`） | `target_slot`、帧数、帧宽、九宫格边距上右下左、状态通道与状态名（可选） G；宽、高、透明 M | `image/png`（单图或横条） | 界面包 |
 | 素材 | `sfx` 音效 | 音效生产 Job | `sound_style` 必填；`derived_from_sfx`、`derived_from_reference_audio`，多件可选 | `target_slot` G；时长、积分响度、真峰值、首尾静音 M | `audio/wav` | 音效包 |
 | 素材 | `music` 音乐 | 音乐生产 Job | `sound_style` 必填；`derived_from_music`、`derived_from_reference_audio`，多件可选 | 音效的全部属性 + 可循环 G、循环接缝 M | `audio/wav` | 音乐包 |
@@ -81,6 +81,7 @@
 - 模型字典加能力标记：支持参考（最多张数）、原生透明、最长时长、可循环、**返回格式**。冻结的模型总是压过 `model?` 参数，所以能力在受理时判得准：生产与批量的根受理按冻结模型核对并入的参考张数（批量按最大的单个条目），`images.generate` 子 Job 受理再按自己的请求核对，`images.custom` 受理核对透明；不支持即 `IMAGE_MODEL_UNSUPPORTED`（422，不可重试），不静默降级。
 - **工序**（SDK 普通函数，带身份常量写进报告，不登记成工艺，每处只有一种做法，过不了 ADR-0027 §10）：缩放与留白（出图只有 `IMAGE_SIZES` 几档）、网格转横条、九宫格规整、裁切或外扩（宣发）、音频规整（解码、重采样到 48 kHz 并转规范 WAV、响度按生成目标归一、修首尾静音）。
   - 图片工序在 `@erp4/sdk/png`（M11 阶段 2a）：面积平均缩放 `resizeRgba`（预乘 alpha）；网格挑选 `pickGrid`（放得下 N 帧、行列各不超过 4，格的宽高比与帧的对数偏差加空格代价最小）；网格转横条 `gridToStrip`（透明底：各帧按内容框共同比例缩放、底边居中留白，即脚底基线对齐；不透明：按帧宽高比居中裁切铺满；读出空格、多画的格与触边，该有内容的格为空由游戏判失败）；九宫格规整 `nineSliceFit`（按 `min(源宽 / 宽, 源高 / 高)` 量出源上的边距，四角等比、边带单向、中心双向，再把边带沿拉伸方向取平均，读出规整前的残差）。身份常量 `RESIZE_PROCESS`、`GRID_STRIP_PROCESS`、`NINE_SLICE_PROCESS`。
+  - 着色分层 `splitKeyLayers`（M11 阶段 2a+）：出图把要上色的部分画成键色（六种纯色之一，默认 `#FF00FF`）。每个像素按色相距离与色度得到键色权重 k；边缘像素看作「k × 键色部分 + (1 − k) × 细节」，细节取原色去掉键色溢出，键色部分反混合后按「明暗 × 键色，再滤色高光」解出 `shade` 与 `highlight`（明暗按区域亮度上限归一，高光减去底色）；读数包括键色占比、残留键色、亮度上限、高光底色与高光占比。身份 `KEY_SPLIT_PROCESS`；合成公式见 §12「着色约定」。
   - 衍生参考（`derived_from_*`）目前只作来源：授予只给 `propagate` 并入的件，直接引用的件要经参考通道交给生图需改授予规则（roadmap 待议）。
 - 证据记所用参考的件 id 与摘要；报告记生效提示词、供应商与模型、工序身份、网格布局。
 
@@ -176,6 +177,14 @@
 - **导入**：产品声明加可选 `importable: true`，工作台只对这样的产品显示导入入口，这次是 `reference_image` 与 `reference_audio`。这是前端职责：I11 服务端合同不变（除按产品的上限与 `metadata` 在前），CLI 与测试照旧可导入任意产品（客户端不能传 `MEASURED` 属性，所以没声明 `measure_content` 却有必填 `MEASURED` 属性的产品只能由产件给出，导入时 422 并指出原因）；「哪个产品给导入入口」不属于 ADR-0041 §3 的硬判据，服务端已按媒体类型、`validate_content` 与 `measure_content` 把关。前端在打开导入对话框时生成一次 UUID 作 `import_key`，只保证网络重试幂等（同一个文件可以换名字、换产品再导入）；重试拿回的件（`200`）已在回收站时单独提示「该文件对应的件在回收站」，不算导入成功；上限前端提前提示，文件类型以服务端嗅探为准，`X-Client` 已覆盖 multipart。
 - **JSON 原件按字段展示**：产品声明可选 `media.fields: [{ key, title }]`（只限 JSON 媒体类型），件详情的原件按这些字段与标题显示（antd `Descriptions`），不显示 JSON 原文；画风、声音风格声明它。前端不认具体产品。
 - **横条原件按帧展示**：产品声明可选 `media.frames: { count, labels? }`（只限图片媒体类型）：帧数取自哪个必填 `INTEGER` 属性、各帧状态名取自哪个 `LIST`（`STRING`）属性。件详情据此显示「帧 / 播放 / 原图」，素材库「对比」据此同步并排；帧尺寸从图本身量（自然宽 ÷ 帧数）。皮肤图、界面图声明它。前端不认具体产品（M11 阶段 2a）。
+  - 可选 `layers`：层名属性（`LIST` of `STRING`），各层同尺寸、同帧布局，按层名顺序自上而下叠放。
+  - 可选 `anchors`：锚点属性（`LIST` of `STRING`），格式为 `名字@x,y`，帧的归一化坐标（0–1，原点左上，SDK `parseAnchor`）。
+  - 件详情对分层件显示「分层 / 原图」（白名单部件 `LayerView`）：逐层或叠加查看，任选颜色实时上色，黑 / 白 / 红并排，锚点标记，单帧件可按选中的锚点旋转（M11 阶段 2a+）。
+- **着色约定**（平台通用，M11 阶段 2a+）：`shade` 为灰度明暗，运行时乘以颜色；`highlight` 为白色、alpha 为强度，以滤色叠加；`detail` 为原色，不上色，正常盖在最上面。合成为 B = shade × 颜色，B' = B + (1 − B) × 高光，结果 = detail over B'。SDK `composeLayers` 与工作台用同一公式。
+- **分层与零件的件模型**（M11 阶段 2a+ 实施偏差，agent 裁决）：
+  - 一件仍是一个 PNG，层按行叠放。没有选「每层一件」，因为那样一槽要对应多件；也没有选「一件多文件」，因为那要改存储、合同与导出。
+  - 零件（车身、左门、右门）各是一件、各占一槽，靠 `assembly` 与同一个产出 Job 关联。同一次产出的兄弟件不能互为来源，所以不用来源关系表达零件。
+  - 锚点在生成参数里按内容框的相对位置给，入库前换算成帧坐标。
 - **来源图墙**：件详情的原件区把「来源产品是图片」的来源按角色、按位置排成图墙（antd `Image.PreviewGroup`，点开全屏左右切换）；画风即参考图墙，皮肤图即衍生参考。缩略图沿用 ADR-0024 §4「沿来源找最近一张图」（层级、角色声明顺序、位置），画风的缩略图因此是第一张参考图，不另写规则。
 - **音频**：列表与件详情（ADR-0034）可播放；并排试听 2–4 件（同一播放条，切换时保持进度）；报告的 `AUDIO` 块可播放候选。
 - **界面图**：边距预览（按几种目标尺寸拉伸显示，标出四条边距线）。
