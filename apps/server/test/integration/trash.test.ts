@@ -60,7 +60,23 @@ const deck = defineProduct({
   ],
 });
 
-const vault = defineGame({ id: GAME, title: "书架", errorPrefix: "SHELF", products: [card, deck], jobs: [] });
+/** A binder cannot do without its cover (ADR-0042 §3): restoring it is refused once the cover was purged. */
+const binder = defineProduct({
+  id: "binder",
+  title: "卡册",
+  attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+  title_attribute: "name",
+  media: { content: ["image/png"] },
+  sources: [{ role: "cover", title: "封面", product: "card", required: true, required_on_restore: true }],
+});
+
+const vault = defineGame({
+  id: GAME,
+  title: "书架",
+  errorPrefix: "SHELF",
+  products: [card, deck, binder],
+  jobs: [],
+});
 
 let h: AlbumsHarness;
 
@@ -343,6 +359,21 @@ describe("T3: batch purge", () => {
       [lead],
     );
     expect(record).toEqual({ action: "ITEM_PURGE", object_name: "清除源" });
+  });
+
+  test("a source required on restore that was purged refuses the restore with TRASH_SOURCE_PURGED", async () => {
+    const cover = await cardOf("必需封面");
+    const [made] = await make(GAME, "binder", [
+      { attributes: { name: "必需卡册" }, sources: [{ role: "cover", position: null, item_id: cover }] },
+    ]);
+    expect((await batchDelete([made as string, cover])).status).toBe(207);
+    expect((await purge([entry("ITEM", cover)])).body.results[0].status).toBe(204);
+    expect((await list("?kind=ITEM&q=必需卡册")).items[0].actions.restore).toMatchObject({
+      allowed: false,
+      reason_code: "TRASH_SOURCE_PURGED",
+    });
+    const answer = await restore([entry("ITEM", made as string)]);
+    expect(answer.body.results[0]).toMatchObject({ status: 409, problem: { code: "TRASH_SOURCE_PURGED" } });
   });
 
   test("albums and items in one batch, the source named before its derived item; a held item is refused", async () => {

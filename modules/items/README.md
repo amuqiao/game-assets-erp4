@@ -9,7 +9,7 @@
 | 子路径 | 内容 | 谁能用 |
 | --- | --- | --- |
 | `@erp4/mod-items` | 共享 schema（`ItemSummary`、`ItemRow`、`ItemQuery`、`CandidateQuery`、`itemFilters`、`Condition`、`AttributeValue`、`SortOrder`）；服务接口 `ItemsService` 与它的类型（`CreateItemsInput`、`NewItem`、`ItemSourceInput`、`AliveItem`、`GradeLadderSnapshot`、`FrozenGrade`、`MatchGradeInput`、`GradeMatch`、`LadderSyncReport`、`CandidateSelection`、`CandidateFacts`、`SnapshotItem`、`DirectSource`） | host、其他模块 |
-| `@erp4/mod-items/module` | `itemsModule`（`depends: ["games", "jobs", "images"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
+| `@erp4/mod-items/module` | `itemsModule`（`depends: ["games", "jobs", "images"]`，设置 `ERP4_ITEMS_IMPORT_MAX_BYTES`：没声明 `media.max_bytes` 的产品的原件上限与导入报告上限，默认 32 MiB）；`itemsParts`（同一套装配，供测试） | 只有 host 与本模块测试 |
 | `@erp4/mod-items/tables` | `items` schema 的表 | 只有迁移 |
 
 依赖 `games`：已离开代码的产品，其件仍要显示标题、按属性类型读取，声明取自 `GamesService.deactivatedProducts`（最后一次同步的声明）。依赖 `images`：导入件时钉住报告（`IMAGES` 块）引用的证据，找不到 → 422 `ITEM_REPORT_INVALID`；永久清除与开发期清库在同一事务里解钉（ADR-0018 §4）。
@@ -19,6 +19,7 @@
 | 方法 | 用途 |
 | --- | --- |
 | `createItems(tx, input)` | 产件结果事务内建件，返回件 id（按输入顺序）。锁序固定：阶梯行 `FOR SHARE` → 插入件与来源 → 台账置空 `unreferenced_since`；档位从锁住的阶梯行读规则；来源件不再加锁（受理时已锁）。错误：`PRODUCT_NOT_FOUND` / `PRODUCT_DEACTIVATED`、`ITEM_ATTRIBUTE_INVALID`、`MEDIA_TYPE_NOT_ALLOWED`、`VALIDATION_FAILED`（来源，指针 `/items/<i>/sources/<j>/…`）、`ITEM_CONTENT_MISSING`（台账行已被回收：重跑步骤） |
+| `contentMaxBytes(game_id, product_id)` | 产品原件上限：声明的 `media.max_bytes`，否则设置值；导入与产件同一值（ADR-0042 §7） |
 | `registerBlob(tx, { sha256, size_bytes })` | 步骤在独立小事务里登记台账并提交，之后再写对象：新行 `unreferenced_since = now()`，无引用的行刷新时间，有引用的行保持空 |
 | `putBlob(bytes, media_type)` | 登记之后写对象（已存在则不写，幂等） |
 | `facts(tx, game_id, ids)` | 按输入顺序返回存在的件（含已删除）的产品、属性与原件引用，不加锁；不存在、已清除或格式不对的 id 不返回（受理校验引用、读输入件用） |
@@ -42,7 +43,7 @@
 | I4 | `GET /api/games/{game_id}/items/{item_id}` | `Item`；直接来源按角色声明顺序与 `position` 排；已清除的来源为 `{ id, purged: true }` 且 `missing = true` |
 | I5 | `GET /api/games/{game_id}/items/{item_id}/lineage` | 递归 CTE，不限层数；单件角色 `position` 为 `null` |
 | I6 / I7 | `…/content`、`…/report` | 经对象存储流式转发；`ETag: "<sha256>"`、`Cache-Control: private, max-age=31536000, immutable`、`Content-Disposition`（「件-<名称>-<短码>.<扩展名>」，报告名带「-报告」，未知媒体类型扩展名为 `bin`）；`If-None-Match`（弱比较，`*` 亦可）命中 → `304`；对象不在 → `404 ITEM_CONTENT_MISSING`；无报告 → `404 ITEM_HAS_NO_REPORT` |
-| I11 | `POST /api/games/{game_id}/items:import` | `multipart/form-data`：`metadata`（JSON 字段）、`content`、可选 `report`（文件部分，部分的 `Content-Type` 即媒体类型）。顺序：登记台账（独立事务）→ 写对象 → 建件事务（导入键 advisory lock → 同键同内容 `200`、异内容 `409 IMPORT_KEY_CONFLICT` → 阶梯行 `FOR SHARE` → 来源件 `FOR SHARE` → 建件）；`validate_content` 在登记前执行；单个文件超过上限 `413`；记操作记录 `ITEM_IMPORT` |
+| I11 | `POST /api/games/{game_id}/items:import` | `multipart/form-data`：`metadata`（JSON 字段）、`content`、可选 `report`（文件部分，部分的 `Content-Type` 即媒体类型）。顺序：登记台账（独立事务）→ 写对象 → 建件事务（导入键 advisory lock → 同键同内容 `200`、异内容 `409 IMPORT_KEY_CONFLICT` → 阶梯行 `FOR SHARE` → 来源件 `FOR SHARE` → 建件）；`metadata` 须在文件之前（否则 `400 INVALID_REQUEST`，指针 `/metadata`，不读剩下的请求体并关连接）；原件上限按产品 `media.max_bytes`，缺省与报告上限为设置值，超过 `413`；`MEASURED` 属性不能传（`422 ITEM_ATTRIBUTE_INVALID`，`NOT_ALLOWED`），声明了 `measure_content` 的产品由服务端量出写入，量出值不合约束 `422 ITEM_CONTENT_INVALID`；没有 `measure_content` 却有必填 `MEASURED` 属性的产品不能导入（只由产件给出）；导入键比对只比给出的属性、来源与文件，不比量出值；`validate_content` 在登记前执行；记操作记录 `ITEM_IMPORT`（ADR-0042 §1、§7） |
 | L2 | `GET /api/games/{game_id}/grade-ladders/{product_id}` | `GradeLadder` + `ETag`（修订号、代码默认摘要与规则摘要）；无规则 `source = NONE`；`tombstones = []`、`updated_at = null`（运行时保存在 M5） |
 | I8 | `DELETE /api/games/{game_id}/items/{item_id}` | 件行 `FOR UPDATE` → 不存在 404、已删 `ITEM_DELETED` → 持有者（本模块的未删派生件 + 平台 `references.holders`：未删的册、未完成 Job 的原料）→ 有则 409 `ITEM_HAS_HOLDERS` + `holders[]`（每个持有者一次，派生件在前）→ `deleted_at = now()`、代次 +1、`ITEM_DELETE`（M5 2B，`application/delete-items.ts`） |
 | I9 | `POST /api/games/{game_id}/items:batch-delete` | 一个事务：先按 id 一次 `FOR UPDATE` 锁全本批件，再按本批内的来源关系排成「产物在前」（同级保持请求顺序），每项一个保存点，207 按请求顺序；每项同 I8 |
@@ -53,9 +54,9 @@
 
 | 成员 | 说明 |
 | --- | --- |
-| `list` | 已删件按 `deleted_at`（同时刻按 id，同向）取前 `limit` 条与总数；`q` 同 `items:search`（标题属性或 ≥6 位 id 后缀）；`actions.restore` 直接来源有在回收站的 → `TRASH_SOURCE_MISSING`，`actions.purge` 有持有者 → `ITEM_HAS_HOLDERS` |
+| `list` | 已删件按 `deleted_at`（同时刻按 id，同向）取前 `limit` 条与总数；`q` 同 `items:search`（标题属性或 ≥6 位 id 后缀）；`actions.restore` 声明了 `required_on_restore` 的来源角色里有已清除的来源 → `TRASH_SOURCE_PURGED`，直接来源有在回收站的 → `TRASH_SOURCE_MISSING`，`actions.purge` 有持有者 → `ITEM_HAS_HOLDERS` |
 | `order` | 锁序 阶梯行 → 件 → 册行 → 格：清除先读本批件与其全部后代（递归，含已删）所在产品，按 `(game_id, product_id)` 对阶梯行 `FOR SHARE`（再读一次后代，有新产品再补锁，直到不变），再按 id `FOR UPDATE` 本批件；恢复只锁件。恢复「来源在前」，清除「产物在前」 |
-| `restore` | 不存在 404 → 不在回收站 `TRASH_NOT_DELETED` → 代次不符 `TRASH_GENERATION_MISMATCH` → 直接来源在回收站（行在且已删）`TRASH_SOURCE_MISSING`（已清除的来源不挡）→ `deleted_at = NULL`（代次不变）、`ITEM_RESTORE` |
+| `restore` | 不存在 404 → 不在回收站 `TRASH_NOT_DELETED` → 代次不符 `TRASH_GENERATION_MISMATCH` → `required_on_restore` 角色的来源已清除 `TRASH_SOURCE_PURGED`（ADR-0042 §3）→ 直接来源在回收站（行在且已删）`TRASH_SOURCE_MISSING`（已清除的来源不挡）→ `deleted_at = NULL`（代次不变）、`ITEM_RESTORE` |
 | `purge` | 同上三项判定 → 持有者 `ITEM_HAS_HOLDERS` + `holders[]` → 删行（自己的来源链接随之删除，指向它的链接保留，读出 `{ id, purged: true }`）→ 同事务按各自阶梯重判它的全部后代（条件可经来源路径读它的属性）→ 原件与报告若已无任何件行引用，台账记 `unreferenced_since = now()` → `ITEM_PURGE`（前快照含属性） |
 
 ## 表（迁移 `migrations/sql/0003_items.sql`、`0004_items_fillfactor.sql`）

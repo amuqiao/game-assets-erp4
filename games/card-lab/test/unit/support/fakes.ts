@@ -1,16 +1,21 @@
 // Test helpers: input fixtures, running a production against the SDK's fake contexts, and narrowing of the job
 // declaration union. Source-role parameters are filled from the given inputs (the platform binds the two together).
-import type { AttributeValues, GameContext, InputItem, ProductionOutput, z } from "@erp4/sdk";
-import { createFakeContext, createFakeOrchestrationContext, type FakeContextOptions } from "@erp4/sdk/testing";
+import type { AttributeValues, GameContext, ProductionOutput, z } from "@erp4/sdk";
+import {
+  createFakeContext,
+  createFakeOrchestrationContext,
+  type FakeContextOptions,
+  type TestInputItem,
+} from "@erp4/sdk/testing";
 import type { cardLabGame } from "../../../module.ts";
 
 type Job = (typeof cardLabGame.jobs)[number];
 
-export function input(product: string, attributes: AttributeValues, item_id = `${product}-item`): InputItem {
+export function input(product: string, attributes: AttributeValues, item_id = `${product}-item`): TestInputItem {
   return { item_id, product, attributes, content: new Uint8Array(), media_type: "text/plain" };
 }
 
-export function card(element: string, power: number, cost = 0, rarity = "common"): InputItem {
+export function card(element: string, power: number, cost = 0, rarity = "common"): TestInputItem {
   return input("card", { title: `${element}-${power}`, element, rarity, cost, power });
 }
 

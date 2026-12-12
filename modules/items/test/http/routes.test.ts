@@ -126,6 +126,8 @@ const useCases: ItemsUseCases = {
   prepareImport: async (_tx, request) => {
     imports.push(request);
     return {
+      attributes: request.metadata.attributes,
+      measured: [],
       content: { sha256: SHA, size_bytes: request.content.bytes.byteLength, media_type: request.content.media_type },
       report: null,
       evidence: [],
@@ -188,7 +190,7 @@ beforeAll(async () => {
       },
     },
     useCases,
-    importMaxBytes: 16,
+    importLimits: { ceiling: 32, content: (_game, product) => (product === "big" ? 32 : 16), report: 16 },
   });
   for (const route of routes) app.route(route);
   await app.ready();
@@ -261,16 +263,18 @@ test("L2 answers the ladder with its ETag", async () => {
   expect(response.json()).toMatchObject({ product_id: "note", source: "NONE", code_default: null });
 });
 
-function form(metadata: string, content: Buffer) {
+function form(metadata: string, content: Buffer, order: "metadata-first" | "file-first" = "metadata-first") {
   const boundary = "b0undary";
-  const payload = Buffer.concat([
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${metadata}\r\n`),
+  const field = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${metadata}\r\n`);
+  const file = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="content"; filename="n.txt"\r\nContent-Type: text/plain\r\n\r\n`,
     ),
     content,
-    Buffer.from(`\r\n--${boundary}--\r\n`),
+    Buffer.from("\r\n"),
   ]);
+  const parts = order === "metadata-first" ? [field, file] : [file, field];
+  const payload = Buffer.concat([...parts, Buffer.from(`--${boundary}--\r\n`)]);
   return { payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
 }
 
@@ -327,6 +331,30 @@ test("I11: a file over the limit is 413; metadata is validated as the ItemImport
   });
   expect(invalid.statusCode).toBe(400);
   expect(invalid.json()).toMatchObject({ errors: [{ pointer: "/metadata/import_key", code: "REQUIRED" }] });
+});
+
+test("I11: the content limit is the product's, read from metadata, which must come before the file (ADR-0042 §7)", async () => {
+  const send = (body: ReturnType<typeof form>) =>
+    app.inject({
+      method: "POST",
+      url: "/api/games/example/items:import",
+      headers: { ...HOST, "x-client": "CLI", ...body.headers },
+      payload: body.payload,
+    });
+  const metadata = (product: string) =>
+    JSON.stringify({ product_id: product, attributes: {}, sources: [], import_key: `k-${product}` });
+  expect((await send(form(metadata("big"), Buffer.alloc(30, 1)))).statusCode).toBe(201);
+  const small = await send(form(metadata("note"), Buffer.alloc(30, 1)));
+  expect([small.statusCode, small.json().code]).toEqual([413, "PAYLOAD_TOO_LARGE"]);
+  const overCeiling = await send(form(metadata("big"), Buffer.alloc(33, 1)));
+  expect(overCeiling.statusCode).toBe(413);
+  const fileFirst = await send(form(metadata("big"), Buffer.alloc(30, 1), "file-first"));
+  expect(fileFirst.statusCode).toBe(400);
+  expect(fileFirst.headers.connection).toBe("close");
+  expect(fileFirst.json()).toMatchObject({
+    code: "INVALID_REQUEST",
+    errors: [{ pointer: "/metadata", code: "REQUIRED" }],
+  });
 });
 
 test("I9 answers 207 with one result per item, the held one with its holders; over 200 items is BATCH_LIMIT_EXCEEDED", async () => {

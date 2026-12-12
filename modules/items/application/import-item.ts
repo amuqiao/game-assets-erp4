@@ -1,11 +1,20 @@
 // Importing one item (I11; CLI, tests and seeds; ADR-0024 §1, ADR-0018 §1–§3, ADR-0009). Three steps the route runs in
 // order: `prepareImport` (checks and ledger registration, own transaction, committed) → writing the objects → `commitImport`
 // (the import key, then creation under the same lock order as production). The import key is a business key: the same
-// key with the same content returns the existing item, with other content 409.
+// key with the same content returns the existing item, with other content 409. `MEASURED` attributes come only from the
+// product's `measure_content` (ADR-0042 §1): a client that sends one is refused, and the key compares what the client
+// gave (`GIVEN` attributes, files, sources), not the readings, which a newer measure may change.
 
 import type { ImagesService } from "@erp4/mod-images";
 import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
-import { checkAttributes, REPORT_MEDIA_TYPE, ReportDocumentSchema, reportEvidenceIds, reportProblems } from "@erp4/sdk";
+import {
+  checkAttributes,
+  type ProductDeclaration,
+  REPORT_MEDIA_TYPE,
+  ReportDocumentSchema,
+  reportEvidenceIds,
+  reportProblems,
+} from "@erp4/sdk";
 import { canonicalJson } from "../domain/digest.ts";
 import { under } from "../domain/issues.ts";
 import { activeProduct, type CreateDeps, checkMedia, createItemsIn } from "./create-items.ts";
@@ -30,6 +39,10 @@ export interface ImportRequest {
 }
 
 export interface PreparedImport {
+  /** What the item is created with: the given attributes plus the measured ones. */
+  readonly attributes: Readonly<Record<string, unknown>>;
+  /** The product's `MEASURED` attribute names (left out when comparing with an existing item). */
+  readonly measured: readonly string[];
   readonly content: BlobRef;
   readonly report: BlobRef | null;
   /** Evidence the report references: pinned with the item; evidence of this game that is gone refuses the import. */
@@ -47,23 +60,57 @@ const refOf = (file: UploadedFile): BlobRef => ({
   media_type: file.media_type,
 });
 
+/** The product's `MEASURED` attributes the client may not send, and whether a server-side reading supplies them. */
+function measuredOf(declaration: ProductDeclaration): { names: string[]; required: string[] } {
+  const measured = declaration.attributes.filter((a) => a.source === "MEASURED");
+  return { names: measured.map((a) => a.name), required: measured.filter((a) => a.required).map((a) => a.name) };
+}
+
 /**
- * Checks what can be checked without the store (product, attribute types, media types, the game's content check) and
- * registers the files in the ledger. Commit before writing the objects.
+ * Checks what can be checked without the store (product, attribute types, media types, the game's content check),
+ * reads the `MEASURED` attributes from the content and registers the files in the ledger. Commit before writing the
+ * objects.
  */
 export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportRequest): Promise<PreparedImport> {
   const game = deps.catalogs.game(request.game_id);
   const catalog = await deps.catalogs.load(tx, request.game_id);
   const product = activeProduct(catalog, request.metadata.product_id);
-  const attributes = checkAttributes(product, request.metadata.attributes);
-  if (attributes.issues.length > 0)
-    throw issuesError("ITEM_ATTRIBUTE_INVALID", under(["metadata", "attributes"], attributes.issues));
+  const declaration = game.products.find((p) => p.id === product.id) as ProductDeclaration;
+  const measured = measuredOf(declaration);
+  const sent = measured.names.filter((name) => Object.hasOwn(request.metadata.attributes, name));
+  if (sent.length > 0)
+    throw issuesError(
+      "ITEM_ATTRIBUTE_INVALID",
+      sent.map((name) => ({
+        path: ["metadata", "attributes", name],
+        code: "NOT_ALLOWED",
+        message: "由服务端从原件量出，不能传",
+      })),
+    );
+  if (declaration.measure_content === undefined && measured.required.length > 0)
+    throw issuesError("ITEM_ATTRIBUTE_INVALID", [
+      {
+        path: ["metadata", "product_id"],
+        code: "NOT_ALLOWED",
+        message: `产品 ${product.id} 的量出属性（${measured.required.join("、")}）只由产件给出，不能导入`,
+      },
+    ]);
+  const givenSpec = { attributes: product.attributes.filter((a) => !measured.names.includes(a.name)) };
+  const given = checkAttributes(givenSpec, request.metadata.attributes);
+  if (given.issues.length > 0)
+    throw issuesError("ITEM_ATTRIBUTE_INVALID", under(["metadata", "attributes"], given.issues));
   const files = { content: refOf(request.content), report: request.report === null ? null : refOf(request.report) };
   const media = checkMedia(product, files);
   if (media.length > 0) throw issuesError("MEDIA_TYPE_NOT_ALLOWED", media);
-  const validate = game.products.find((p) => p.id === product.id)?.validate_content;
-  const problems = validate === undefined ? [] : validate(request.content.bytes, attributes.values);
+  const problems = declaration.validate_content?.(request.content.bytes, given.values) ?? [];
   if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
+  const read = measureContent(declaration, request.content.bytes, measured.names);
+  const attributes = checkAttributes(product, { ...given.values, ...read });
+  // A reading the product's declaration refuses says something about the content, not about what the client sent.
+  if (attributes.issues.length > 0)
+    throw new AppError("ITEM_CONTENT_INVALID", {
+      detail: attributes.issues.map((i) => `${i.path.join(".")}：${i.message}`).join("；"),
+    });
   let evidence: string[] = [];
   if (request.report !== null && request.report.media_type === REPORT_MEDIA_TYPE) {
     const invalid = reportProblems(request.report.bytes);
@@ -74,8 +121,24 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   }
   for (const file of [files.content, ...(files.report === null ? [] : [files.report])])
     await deps.ledger.register(tx, file.sha256, file.size_bytes);
-  return { ...files, evidence };
+  return { attributes: attributes.values, measured: measured.names, ...files, evidence };
 }
+
+/** The product's reading of the content; reading anything but a MEASURED attribute is a bug of the game. */
+export function measureContent(
+  declaration: ProductDeclaration,
+  bytes: Uint8Array,
+  names: readonly string[],
+): Readonly<Record<string, unknown>> {
+  const read = declaration.measure_content?.(bytes) ?? {};
+  const stray = Object.keys(read).filter((name) => !names.includes(name));
+  if (stray.length > 0)
+    throw new Error(`measure_content of ${declaration.id} read non-MEASURED attributes: ${stray.join(", ")}`);
+  return read;
+}
+
+const withoutKeys = (values: Readonly<Record<string, unknown>>, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
 
 /** Whether an existing item is what this request would create. */
 function sameImport(
@@ -93,7 +156,8 @@ function sameImport(
     .sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
   return (
     existing.product_id === request.metadata.product_id &&
-    canonicalJson(existing.attributes) === canonicalJson(request.metadata.attributes) &&
+    canonicalJson(withoutKeys(existing.attributes, prepared.measured)) ===
+      canonicalJson(withoutKeys(prepared.attributes, prepared.measured)) &&
     canonicalJson(existing.content) === canonicalJson(prepared.content) &&
     canonicalJson(existing.report) === canonicalJson(prepared.report) &&
     canonicalJson(stored) === canonicalJson(asked)
@@ -138,7 +202,7 @@ export async function commitImport(
       producer_job_id: null,
       items: [
         {
-          attributes: request.metadata.attributes,
+          attributes: prepared.attributes,
           content: prepared.content,
           report: prepared.report,
           sources: request.metadata.sources.map((s) => ({ ...s, item_id: s.item_id.toLowerCase() })),

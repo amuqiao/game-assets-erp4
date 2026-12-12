@@ -27,10 +27,33 @@ export interface SourceDeclaration {
   readonly required: boolean;
   /** Several items in this role (absent: exactly one). */
   readonly many?: { readonly min: number; readonly max: number };
+  /** Restoring the item is refused once one of these sources was purged (ADR-0020 §3, ADR-0042 §3). */
+  readonly required_on_restore?: boolean;
+  /**
+   * Whoever consumes the item consumes these sources too (ADR-0042 §6): a production or batch that references the item
+   * in a top-level parameter gets them bound and locked as inputs (`<parameter>.<role>`, read with `readInput`) and
+   * may hand their digests to `images.generate` as references. E.g. a style's reference images.
+   */
+  readonly propagate?: boolean;
 }
 
 /** Pure check of produced or imported content; returns the problems (empty when the content is acceptable). */
 export type ContentValidator = (content: Uint8Array, attributes: AttributeValues) => readonly string[];
+
+/**
+ * Pure: the product's `MEASURED` attributes read from the content (ADR-0042 §1). The server calls it on import and
+ * when production output is stored, after `validate_content` accepted the content; nobody else supplies them.
+ */
+export type ContentMeasurer = (content: Uint8Array) => AttributeValues;
+
+/** A top-level field of a JSON content and its title (`media.fields`). */
+export interface ContentField {
+  readonly key: string;
+  readonly title: string;
+}
+
+/** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */
+export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
 export interface ProductDeclaration {
   /** snake_case, unique within the game. */
@@ -45,10 +68,24 @@ export interface ProductDeclaration {
    * not the title attribute, no repeats, may be empty. Absent: every attribute is shown.
    */
   readonly summary_attributes?: readonly string[];
-  /** Exact allowed media types; without `report` items carry no report. */
-  readonly media: { readonly content: readonly string[]; readonly report?: readonly string[] };
+  /**
+   * Exact allowed media types; without `report` items carry no report. `max_bytes`: the largest content accepted on
+   * import and from production (absent: the server's default, `DEFAULT_CONTENT_MAX_BYTES` unless configured).
+   * `fields`: a JSON content (an object) is shown field by field with these titles, in this order, instead of as raw
+   * JSON (ADR-0042 §12); only for JSON media types.
+   */
+  readonly media: {
+    readonly content: readonly string[];
+    readonly report?: readonly string[];
+    readonly max_bytes?: number;
+    readonly fields?: readonly ContentField[];
+  };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;
+  /** Server-side reading of the `MEASURED` attributes (ADR-0042 §1); then no one else may supply them. */
+  readonly measure_content?: ContentMeasurer;
+  /** The workbench offers an import entry for it (ADR-0042 §12); the import endpoint itself takes any product. */
+  readonly importable?: boolean;
   readonly default_grades?: readonly GradeDeclaration[];
   readonly appearance?: { readonly icon?: AppearanceIcon; readonly color?: AppearanceColor };
 }

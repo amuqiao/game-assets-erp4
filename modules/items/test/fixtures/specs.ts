@@ -49,8 +49,8 @@ export const deck: ProductSpec = {
   ],
   media: { content: ["application/json"], report: ["application/vnd.erp4.report+json"] },
   sources: [
-    { role: "lead", product: "card", required: true, many: null },
-    { role: "extra", product: "card", required: false, many: { min: 1, max: 3 } },
+    { role: "lead", product: "card", required: true, many: null, required_on_restore: false },
+    { role: "extra", product: "card", required: false, many: { min: 1, max: 3 }, required_on_restore: false },
   ],
 };
 
@@ -60,7 +60,7 @@ export const box: ProductSpec = {
   title_attribute: "name",
   attributes: [{ name: "name", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true }],
   media: { content: ["application/json"], report: [] },
-  sources: [{ role: "core", product: "deck", required: true, many: null }],
+  sources: [{ role: "core", product: "deck", required: true, many: null, required_on_restore: false }],
 };
 
 export const catalog: Catalog = catalogOf("cards", [card, deck, box]);

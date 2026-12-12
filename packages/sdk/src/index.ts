@@ -91,10 +91,20 @@ export {
   type RankedCandidate,
   type ScheduleDeclaration,
 } from "./operators.ts";
-export { batchParams, entryPlatformParams, productionParams, RECOMMEND_MAX } from "./platform-params.ts";
+export {
+  type AttachedInputRole,
+  attachedInputRoles,
+  batchParams,
+  entryPlatformParams,
+  productionParams,
+  RECOMMEND_MAX,
+} from "./platform-params.ts";
 export {
   type Condition,
+  type ContentField,
+  type ContentMeasurer,
   type ContentValidator,
+  DEFAULT_CONTENT_MAX_BYTES,
   defineProduct,
   type GradeDeclaration,
   type ProductDeclaration,

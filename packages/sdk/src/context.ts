@@ -7,6 +7,8 @@ export interface InputItem {
   readonly attributes: AttributeValues;
   readonly content: Uint8Array;
   readonly media_type: string;
+  /** SHA-256 of `content` (lower-case hex, checked when read): what `images.generate` takes as a reference. */
+  readonly sha256: string;
 }
 
 export interface Evidence {
@@ -55,7 +57,9 @@ export interface GameContext<P> {
   readonly params: P;
   /**
    * The input item bound to a source role (`index`, from 0, for a many-role; none for a single role); its content is
-   * checked against its digest. The role must be bound: an unbound role is a bug in the game code. An item whose
+   * checked against its digest. A role `<parameter>.<source role>` reads the sources admission bound with a single
+   * item reference whose source role is `propagate` (ADR-0042 §6), e.g. `readInput("style.references", 0)`.
+   * The role must be bound: an unbound role is a bug in the game code. An item whose
    * content is gone ends the Job with `JOB_INPUT_MISSING` (not retried).
    */
   readInput(role: string, index?: number): Promise<InputItem>;

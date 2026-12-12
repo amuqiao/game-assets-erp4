@@ -5,7 +5,8 @@
 //   order — restore sources first, purge derived first. Purging regrades the items made from it, which reads their
 //   ladders: those rows are locked FOR SHARE (in (game, product) order) before any item, as creation does, so a purge
 //   and a ladder save (ladder FOR UPDATE → items) never wait on each other in a cycle.
-// - restore: back to the library when no direct source is in the trash (in the library, or purged: `{ id, purged }`).
+// - restore: back to the library when no direct source is in the trash (in the library, or purged: `{ id, purged }`),
+//   and no purged source fills a role the product declares `required_on_restore` (ADR-0020 §3, ADR-0042 §3).
 // - purge: holders checked again; the row deleted; the items made from it regraded in the same transaction; a file no
 //   row references any more is marked unreferenced (reclaimed later, ADR-0018 §4).
 import {
@@ -62,6 +63,7 @@ export async function listDeletedItems(
   const ids = rows.map((r) => r.id);
   const thumbnails = await thumbnailsOf(tx, deps.items, catalog, ids);
   const inTrash = await deps.trash.sourcesInTrash(tx, ids);
+  const lost = await lostRequiredSources(tx, deps, catalog, rows);
   const held = await holdersOf(tx, deps, catalog, ids);
   const entries = rows.map(
     (record): TrashEntry => ({
@@ -72,12 +74,41 @@ export async function listDeletedItems(
       deleted_at: record.deleted_at as Date,
       deletion_generation: record.deletion_generation,
       actions: {
-        restore: inTrash.has(record.id) ? refused(deps.errors, "TRASH_SOURCE_MISSING") : { allowed: true },
+        restore: lost.has(record.id)
+          ? refused(deps.errors, "TRASH_SOURCE_PURGED")
+          : inTrash.has(record.id)
+            ? refused(deps.errors, "TRASH_SOURCE_MISSING")
+            : { allowed: true },
         purge: held.has(record.id) ? refused(deps.errors, "ITEM_HAS_HOLDERS") : { allowed: true },
       },
     }),
   );
   return { entries, total };
+}
+
+/**
+ * For each of `records`, the purged sources it cannot be restored without: those filling a source role its product
+ * declares `required_on_restore`.
+ */
+async function lostRequiredSources(
+  tx: Tx,
+  deps: ItemsDeps,
+  catalog: Catalog,
+  records: readonly { id: string; product_id: string }[],
+): Promise<Map<string, string[]>> {
+  const purged = await deps.trash.purgedSources(
+    tx,
+    records.map((r) => r.id),
+  );
+  const lost = new Map<string, string[]>();
+  for (const record of records) {
+    const required = new Set(
+      (catalog.product(record.product_id)?.sources ?? []).filter((s) => s.required_on_restore).map((s) => s.role),
+    );
+    const gone = (purged.get(record.id) ?? []).filter((s) => required.has(s.role)).map((s) => s.source_item_id);
+    if (gone.length > 0) lost.set(record.id, gone);
+  }
+  return lost;
 }
 
 const thumbnailOf = (itemId: string | null | undefined) =>
@@ -143,6 +174,9 @@ export async function restoreItem(
 ): Promise<TrashRestoreOutput | null> {
   const catalog = await deps.catalogs.load(tx, gameId);
   const record = await deletedRecord(tx, deps, gameId, target);
+  const lost = (await lostRequiredSources(tx, deps, catalog, [record])).get(record.id);
+  if (lost !== undefined)
+    throw new AppError("TRASH_SOURCE_PURGED", { detail: `恢复必需的来源件已永久清除：${lost.join("、")}` });
   const inTrash = (await deps.trash.sourcesInTrash(tx, [record.id])).get(record.id);
   if (inTrash !== undefined)
     throw new AppError("TRASH_SOURCE_MISSING", { detail: `来源件在回收站中：${inTrash.join("、")}` });

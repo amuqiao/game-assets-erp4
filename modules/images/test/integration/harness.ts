@@ -26,6 +26,7 @@ import { createProbe, createTestClock, type Probe, recordingAudit, type TestCloc
 import pg from "pg";
 import { z } from "zod";
 import { IMAGES_ERRORS } from "../../contract/errors.ts";
+import { IMAGE_REFERENCES_BASIS_KEY } from "../../contract/index.ts";
 import {
   createFakeMatcher,
   createFakeProvider,
@@ -196,6 +197,49 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
       return { outcomes };
     },
   });
+  // A root that grants references through its basis as a production does (ADR-0042 §6) and buys one image after the
+  // digests it is told to send (granted or not).
+  const refer = defineJob({
+    type: "fixture.refer",
+    title: "夹具：带参考买图",
+    description: "Grants references in its basis and buys one image sending the given digests.",
+    visibility: "PUBLIC",
+    kind: "PLAIN",
+    execution: "ORCHESTRATED",
+    queue: ORCHESTRATION_QUEUE.name,
+    childTypes: ["images.generate"],
+    params: z.strictObject({
+      prompt: z.string(),
+      granted: z.array(z.strictObject({ item_id: z.string(), sha256: z.string() })),
+      send: z.array(z.string()),
+    }),
+    result: z.strictObject({ outcome: z.string(), evidence_id: z.string().nullable() }),
+    errors: ["IMAGE_MODEL_UNSUPPORTED", "IMAGE_REFERENCE_NOT_GRANTED"],
+    admit: async (_tx, request) => ({
+      basis: request.params.granted.length === 0 ? {} : { [IMAGE_REFERENCES_BASIS_KEY]: request.params.granted },
+    }),
+    async run(ctx, params) {
+      await ctx.submitChild(
+        "img",
+        "images.generate",
+        {
+          prompt: params.prompt,
+          size: "1024x1024",
+          quality: "low",
+          references: params.send.map((sha256) => ({ sha256 })),
+        },
+        { required: false },
+      );
+      const child = (await ctx.awaitChildren(["img"])).children.img as {
+        state: string;
+        code?: string;
+        result?: { evidence_id: string };
+      };
+      return child.state === "SUCCEEDED"
+        ? { outcome: "ok", evidence_id: child.result?.evidence_id ?? null }
+        : { outcome: `${child.state}:${child.code}`, evidence_id: null };
+    },
+  });
   const hold = defineJob({
     type: "fixture.hold",
     title: "夹具：持有证据",
@@ -213,7 +257,7 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
     },
   });
   engine.register({
-    types: [...parts.jobs.types, buy, hold],
+    types: [...parts.jobs.types, buy, hold, refer],
     queues: [...parts.jobs.queues, ORCHESTRATION_QUEUE, DEFAULT_QUEUE],
   });
   engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...IMAGES_ERRORS]));

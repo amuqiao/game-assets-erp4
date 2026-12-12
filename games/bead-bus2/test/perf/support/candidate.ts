@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { InputItem } from "@erp4/sdk";
+import type { TestInputItem } from "@erp4/sdk/testing";
 import { runMake } from "../../unit/support/make.ts";
 import { admissiblePng } from "../../unit/support/testset.ts";
 
@@ -25,7 +25,7 @@ export const gateFile = (): GateFile => JSON.parse(readFileSync(GATES, "utf8")) 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /** testset-v3 的一张画做成画作件（色数按当前预设区间放进来，见 `admissiblePng`）。 */
-export function artworkOf(file: string): InputItem {
+export function artworkOf(file: string): TestInputItem {
   const match = /^(s\d+x\d+)_(.+)\.png$/.exec(file);
   if (match === null) throw new Error(`not a testset artwork: ${file}`);
   const bytes = admissiblePng(file);

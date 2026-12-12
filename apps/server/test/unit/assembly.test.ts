@@ -185,6 +185,58 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("content products: max_bytes, fields, measure_content, importable and source flags (ADR-0042 §1, §12)", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    if (card === undefined || deck === undefined) throw new Error("fixture has card and deck");
+    const withProducts = (first: typeof card, second: typeof deck = deck): GameDeclaration => ({
+      ...game,
+      products: [first, second, ...game.products.slice(2)],
+    });
+    const measure = () => ({ power: 1 });
+    expect(() =>
+      collect(
+        input([
+          withProducts(
+            {
+              ...card,
+              media: { ...card.media, max_bytes: 1024 },
+              validate_content: () => [],
+              measure_content: measure,
+              importable: true,
+            },
+            {
+              ...deck,
+              sources: (deck.sources ?? []).map((s) => ({ ...s, required_on_restore: true, propagate: true })),
+            },
+          ),
+        ]),
+      ),
+    ).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withProducts(
+              {
+                ...card,
+                media: { ...card.media, max_bytes: 0, fields: [{ key: "a", title: "甲" }] },
+                importable: true,
+              },
+              { ...deck, measure_content: measure },
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab product "card": media.max_bytes must be a positive safe integer',
+      'game card-lab product "card": media.fields is only for JSON contents',
+      'game card-lab product "card": importable but required MEASURED attributes power have no measure_content',
+      'game card-lab product "deck": measure_content needs validate_content (the content is validated before it is measured)',
+      'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
+    ]);
+  });
+
   test("grade conditions must name attributes that exist and fit the operator", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

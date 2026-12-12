@@ -6,6 +6,7 @@ import { encodePng } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
+import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
@@ -13,6 +14,21 @@ import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
 const art = artworkInput("s17x18", "猫");
+/** 参考图与画风的输入件。 */
+const REFERENCE = {
+  item_id: "ref-1",
+  product: "reference_image",
+  attributes: { name: "参考", width: 2, height: 2 },
+  content: encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }),
+  media_type: "image/png",
+};
+const STYLE_ITEM = {
+  item_id: "style-1",
+  product: "style",
+  attributes: { name: "暖色", label: "v1", reference_count: 1 },
+  content: encodeStyle({ description: "", forbidden: "", prompt_prefix: "flat" }),
+  media_type: STYLE_MEDIA_TYPE,
+};
 /** 合成的输入件：画面大小的角色层或背景（属性只给合成读的几项）。 */
 const layerInput = (
   item_id: string,
@@ -147,5 +163,20 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.levels_make",
     params: { entries: [{ artwork: art.item_id, spec: "easy", seed: 7 }], seed: 1, candidates: 1, count: 1 },
     inputs: { artwork: [art] },
+  },
+  // 风格（ADR-0042 §3）：定版读两张参考；参考图生成带画风（随附输入 style.references）。
+  {
+    name: "style_finalize",
+    type: "bead_bus2.style_finalize",
+    params: { name: "暖色", label: "v1", references: [REFERENCE.item_id], prompt_prefix: "flat" },
+    inputs: { references: [REFERENCE] },
+  },
+  {
+    name: "reference_image_generate (with a style)",
+    type: "bead_bus2.reference_image_generate",
+    params: { name: "猫", prompt: "a cat", style: STYLE_ITEM.item_id },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", pixelArt())],
+    stubs: { "images.generate": images },
   },
 ]);

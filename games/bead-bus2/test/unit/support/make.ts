@@ -1,8 +1,14 @@
 // 测试辅助：出关编排在 `runJob` 里跑（B2-0010；ADR-0027 §7）。预设尺寸夹具 → 画作件输入；`level_build` /
 // `level_measure` 子 Job 由夹具按声明递归真实执行（真实的任务函数、检查点纯 JSON、子结果经 jsonb），这里不再自带一份。
 // 要控制耗时只用根 Job 的公开参数 `config.stop`（夹具不提供改写子 Job 参数的口子）。
-import type { InputItem, ProductionOutput, z } from "@erp4/sdk";
-import { type ChildCall, type ChildOverrides, type RunJobOptions, runProduction } from "@erp4/sdk/testing";
+import type { ProductionOutput, z } from "@erp4/sdk";
+import {
+  type ChildCall,
+  type ChildOverrides,
+  type RunJobOptions,
+  runProduction,
+  type TestInputItem,
+} from "@erp4/sdk/testing";
 import { beadBus2Game, type levelMake } from "../../../module.ts";
 import { artSizeByKey, artworkAttributes, artworkPng, PNG_MEDIA_TYPE } from "../../../src/server/index.ts";
 import type { SizeKey } from "../../../src/shared/index.ts";
@@ -14,7 +20,7 @@ export function artworkInput(
   title = presetGrid(size).name,
   /** 要换掉夹具网格时给（须是该预设尺寸）。 */
   source: { readonly width: number; readonly height: number; readonly rows: readonly string[] } = presetGrid(size),
-): InputItem {
+): TestInputItem {
   const grid = { width: source.width, height: source.height, rows: [...source.rows] };
   return {
     item_id: `artwork-${size}`,
@@ -48,7 +54,7 @@ type MakeParams = Omit<z.input<(typeof levelMake)["params"]>, "artwork">;
  */
 export async function runMake(
   raw: MakeParams,
-  art: InputItem,
+  art: TestInputItem,
   options: {
     readonly overrides?: ChildOverrides;
     readonly seed?: number;

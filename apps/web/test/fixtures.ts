@@ -53,9 +53,10 @@ export const NOTE = {
   ],
   title_attribute: "title",
   summary_attributes: null,
-  media: { content: ["text/plain"], report: null },
+  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null },
   sources: [],
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
+  importable: false,
   deactivated_at: null,
 } satisfies Schemas["Product"];
 

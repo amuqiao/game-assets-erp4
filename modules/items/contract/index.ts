@@ -155,6 +155,11 @@ export interface StockQuery {
 
 export interface ItemsService {
   /**
+   * The largest content an item of the product may have (ADR-0042 §7): its `media.max_bytes`, else the configured
+   * default. Import and production check the same value.
+   */
+  contentMaxBytes(gameId: string, productId: string): number;
+  /**
    * Creates items of one product in the caller's transaction (a production result, ADR-0024 §1) and returns their ids
    * in input order. Lock order is fixed: the product's ladder row FOR SHARE → insert items and sources → clear the
    * ledger's `unreferenced_since` of their files. The grade comes from the locked row's rules. Source items are not

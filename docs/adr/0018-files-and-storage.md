@@ -27,7 +27,7 @@
 - Job 临时文件：`GET /jobs/{job_id}/files/{name}`（Job `result.files[]` 列出），按 `jobs.job_files.expires_at` 判断，过期返回 `410 JOB_FILE_EXPIRED`（物理删除之前也一样）；下载不删除文件，刷新可重下；中文文件名用 RFC 5987 的 `Content-Disposition: attachment; filename*=UTF-8''…`（agent 裁决，M3 审查）。
 - 单人本机不必暴露对象存储签名地址；对外部署时再改为签名重定向。
 - Job 内读输入原件：`ctx.readInput(role, index?)`，按摘要校验，缺失 → 不可重试失败。
-- 生成模块读参考原件：`images.generate`、`audio.generate` 经 host 注入的端口按摘要读，端口只放行本根 Job `job_inputs` 里的件（ADR-0042 §6）。
+- 生成模块读参考原件：`images.generate`、`audio.generate` 按摘要（`blobKey`）读对象存储，只放行根 Job 在依据里授予的摘要（ADR-0042 §6）。
 - Job 内读证据：`ctx.readEvidence(id)`，证据行或对象缺失（已过期清理）→ 不可重试失败 `EVIDENCE_EXPIRED`；证据缺失只用这一个码（agent 裁决，M4 审查）。
 
 ### 3. 写入

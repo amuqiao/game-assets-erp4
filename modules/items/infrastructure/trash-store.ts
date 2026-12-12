@@ -145,6 +145,25 @@ export function itemTrashStore(): ItemTrashStore {
       return bySource;
     },
 
+    async purgedSources(tx, ids) {
+      const wanted = wellFormed(ids);
+      if (wanted.length === 0) return new Map();
+      const found = await rows(
+        tx,
+        sql`SELECT s.item_id, s.role, s.source_item_id FROM items.item_sources s
+            WHERE s.item_id = ANY(${arrayOf(wanted, "uuid")})
+              AND NOT EXISTS (SELECT 1 FROM items.items src WHERE src.id = s.source_item_id)
+            ORDER BY s.item_id, s.role, s.position`,
+      );
+      const byItem = new Map<string, { role: string; source_item_id: string }[]>();
+      for (const r of found)
+        byItem.set(r.item_id as string, [
+          ...(byItem.get(r.item_id as string) ?? []),
+          { role: r.role as string, source_item_id: r.source_item_id as string },
+        ]);
+      return byItem;
+    },
+
     markDeleted: (tx, id) =>
       single(
         tx,

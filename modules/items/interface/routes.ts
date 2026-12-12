@@ -131,8 +131,15 @@ export interface ItemsRouteDeps {
   readonly errors: ErrorRegistry;
   readonly storage: Pick<ObjectStorage, "openStream" | "putBlob">;
   readonly useCases: ItemsUseCases;
-  /** Largest file part `items:import` accepts (bytes). */
-  readonly importMaxBytes: number;
+  /**
+   * File limits of `items:import` (ADR-0042 §7): the content part by the product named in `metadata` (which must come
+   * first), the report part by the default limit; `ceiling` is the largest of them all.
+   */
+  readonly importLimits: {
+    readonly ceiling: number;
+    content(gameId: string, productId: string): number;
+    report: number;
+  };
 }
 
 /** Weak comparison (RFC 9110 §13.1.2): `*` or any listed tag equal to the current one, `W/` ignored. */
@@ -178,6 +185,21 @@ async function download(
     disposition: contentDisposition(downloadName(title, id, file.media_type, kind), id, file.media_type),
     object,
   };
+}
+
+/**
+ * The product a form's `metadata` field names, or undefined when it has not been read yet. Malformed metadata names no
+ * product: the default limit applies and the body schema reports the field.
+ */
+function productOfMetadata(metadata: unknown): string | undefined {
+  if (typeof metadata !== "string") return undefined;
+  try {
+    const parsed: unknown = JSON.parse(metadata);
+    const id = typeof parsed === "object" && parsed !== null ? (parsed as { product_id?: unknown }).product_id : null;
+    return typeof id === "string" ? id : "";
+  } catch {
+    return "";
+  }
 }
 
 /** Content never changes for a digest: cache it for good (ADR-0018 §2). */
@@ -227,11 +249,25 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
     defineRoute({
       method: "POST",
       url: collectionMethodPath(ITEMS, "import"),
-      preValidation: multipartBody(deps.importMaxBytes),
+      preValidation: multipartBody({
+        ceiling: deps.importLimits.ceiling,
+        limitFor: (fieldname, fields, request) => {
+          if (fieldname !== "content") return deps.importLimits.report;
+          const productId = productOfMetadata(fields.metadata);
+          if (productId === undefined)
+            throw new AppError("INVALID_REQUEST", {
+              errors: [
+                { pointer: "/metadata", code: "REQUIRED", message: "metadata 须是表单的第一个字段，在文件之前" },
+              ],
+            });
+          return deps.importLimits.content((request.params as { game_id: string }).game_id, productId);
+        },
+      }),
       schema: {
         operationId: "importItem",
         tags: [TAG],
-        summary: "导入件（CLI、测试与种子；同导入键同内容返回已有的件）",
+        summary:
+          "导入件（metadata 须在文件之前；原件上限按产品；MEASURED 属性由服务端量出；同导入键同内容返回已有的件）",
         params: gameParams,
         headers: clientHeaders,
         body: { content: { "multipart/form-data": { schema: ItemImportForm } } },

@@ -34,10 +34,35 @@ test("a product publishes its facts with nulls for what it does not declare", ()
     ],
     title_attribute: "name",
     summary_attributes: null,
-    media: { content: ["application/json"], report: ["application/vnd.erp4.report+json"] },
-    sources: [{ role: "cover", title: "封面", product_id: "sticker", required: true, many: { min: 1, max: 3 } }],
+    media: {
+      content: ["application/json"],
+      report: ["application/vnd.erp4.report+json"],
+      max_bytes: null,
+      fields: null,
+    },
+    sources: [
+      {
+        role: "cover",
+        title: "封面",
+        product_id: "sticker",
+        required: true,
+        many: { min: 1, max: 3 },
+        required_on_restore: false,
+      },
+    ],
+    importable: false,
     appearance: null,
   });
+});
+
+test("content products publish their limit, import entry and restore rule (ADR-0042)", () => {
+  const view = productDeclarationView({
+    ...album,
+    media: { ...album.media, max_bytes: 1024 },
+    importable: true,
+    sources: (album.sources ?? []).map((s) => ({ ...s, required_on_restore: true })),
+  });
+  expect([view.media.max_bytes, view.importable, view.sources[0]?.required_on_restore]).toEqual([1024, true, true]);
 });
 
 test("a product publishes the attributes lists show by default, in declared order", () => {

@@ -44,7 +44,16 @@ test("fields are the product's attributes and, through single source roles, its 
 test("a many-role is not a path", () => {
   const collection = {
     ...COMBO,
-    sources: [{ role: "cards", title: "卡", product_id: "card", required: true, many: { min: 2, max: 3 } }],
+    sources: [
+      {
+        role: "cards",
+        title: "卡",
+        product_id: "card",
+        required: true,
+        many: { min: 2, max: 3 },
+        required_on_restore: false,
+      },
+    ],
   };
   expect(conditionFields(collection, products).map((f) => f.name)).toEqual(["title", "synergy"]);
 });

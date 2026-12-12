@@ -3,6 +3,7 @@
 export * from "./attributes.ts";
 export * from "./contract.ts";
 export * from "./fake-context.ts";
+export type { TestInputItem } from "./inputs.ts";
 export * from "./registry-contract.ts";
 export * from "./run-job.ts";
 export * from "./tool-contract.ts";

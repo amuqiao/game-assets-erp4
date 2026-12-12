@@ -51,6 +51,8 @@ export interface EvidenceRecord {
   readonly size_bytes: number;
   readonly sha256: string;
   readonly object_key: string;
+  /** The references the image was made after (ADR-0042 §6), in request order. */
+  readonly references: readonly { readonly item_id: string; readonly sha256: string }[];
   readonly created_at: Date;
   readonly expires_at: Date;
 }
@@ -127,13 +129,20 @@ export interface SettingsStore {
   save(tx: Tx, record: SettingsRecord, now: Date): Promise<void>;
 }
 
-/** What `images.generate` asks a provider for: one image. */
+/** A reference image sent with a request: the bytes of an input item's content (PNG), checked against its digest. */
+export interface ImageReference {
+  readonly sha256: string;
+  readonly bytes: Uint8Array;
+}
+
+/** What `images.generate` asks a provider for: one image, optionally after reference images (ADR-0042 §6). */
 export interface ImageRequest {
   readonly model: string;
   readonly prompt: string;
   readonly size: ImageSize;
   readonly quality: ImageQuality;
   readonly background: ImageBackground;
+  readonly references: readonly ImageReference[];
 }
 
 /** Why an outcome is unknown (each is logged on its own, ADR-0019 §2). */

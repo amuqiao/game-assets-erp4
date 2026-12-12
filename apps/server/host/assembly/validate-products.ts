@@ -233,6 +233,26 @@ function checkGrades(
     problems.add(where, `default grades hold more than ${LADDER_LIMITS.values} values`);
 }
 
+/**
+ * `measure_content` reads the MEASURED attributes on the server (ADR-0042 §1): it needs some to read; an importable
+ * product whose required attributes include a MEASURED one needs it, or no import could ever supply that value.
+ */
+function checkMeasuring(problems: Problems, at: string, product: ProductDeclaration): void {
+  const measured = product.attributes.filter((a) => a.source === "MEASURED");
+  if (product.measure_content !== undefined && typeof product.measure_content !== "function")
+    problems.add(at, "measure_content must be a function");
+  // Measuring reads content that validation has already accepted: a measurer never sees malformed bytes.
+  if (product.measure_content !== undefined && product.validate_content === undefined)
+    problems.add(at, "measure_content needs validate_content (the content is validated before it is measured)");
+  if (product.measure_content !== undefined && measured.length === 0)
+    problems.add(at, "measure_content is declared but the product has no MEASURED attribute");
+  if (product.importable !== undefined && typeof product.importable !== "boolean")
+    problems.add(at, "importable must be a boolean");
+  const required = measured.filter((a) => a.required).map((a) => a.name);
+  if (product.importable === true && product.measure_content === undefined && required.length > 0)
+    problems.add(at, `importable but required MEASURED attributes ${required.join(", ")} have no measure_content`);
+}
+
 export function checkProducts(problems: Problems, game: GameDeclaration): void {
   const where = `game ${game.id}`;
   problems.duplicates(where, "product id", game.products, (p) => p.id);
@@ -264,6 +284,20 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     if (product.media.content.length === 0) problems.add(at, "media.content lists no media type");
     for (const type of [...product.media.content, ...(product.media.report ?? [])])
       if (!MEDIA_TYPE.test(type)) problems.add(at, `"${type}" is not a media type`);
+    const maxBytes = product.media.max_bytes;
+    if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1))
+      problems.add(at, "media.max_bytes must be a positive safe integer");
+    const fields = product.media.fields;
+    if (fields !== undefined) {
+      if (!product.media.content.every((type) => type === "application/json" || type.endsWith("+json")))
+        problems.add(at, "media.fields is only for JSON contents");
+      if (fields.length === 0) problems.add(at, "media.fields lists no field");
+      problems.duplicates(at, "content field", fields, (f) => f.key);
+      for (const field of fields)
+        if (!isNonEmptyText(field.key) || !isNonEmptyText(field.title))
+          problems.add(at, "every media.fields entry needs a key and a title");
+    }
+    checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];
     problems.duplicates(at, "source role", sources, (s) => s.role);
@@ -273,6 +307,9 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
       if (!isNonEmptyText(source.title)) problems.add(sat, "has no title");
       if (!game.products.some((p) => p.id === source.product))
         problems.add(sat, `names unknown product "${source.product}"`);
+      for (const flag of ["required_on_restore", "propagate"] as const)
+        if (source[flag] !== undefined && typeof source[flag] !== "boolean")
+          problems.add(sat, `${flag} must be a boolean`);
       if (source.many !== undefined) {
         const { min, max } = source.many;
         if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || max < 1 || min > max)

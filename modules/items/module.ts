@@ -57,7 +57,10 @@ import { type ItemsUseCases, itemsRoutes } from "./interface/routes.ts";
 import { itemTrashKind } from "./interface/trash-kind.ts";
 
 export const ItemsSettings = z.strictObject({
-  /** Largest file part `items:import` accepts (`ERP4_ITEMS_IMPORT_MAX_BYTES`), 32 MiB by default (ADR-0018 §3). */
+  /**
+   * The content limit of a product that declares no `media.max_bytes` (`ERP4_ITEMS_IMPORT_MAX_BYTES`, 32 MiB by
+   * default), on import and from production alike; also the limit of an imported report (ADR-0018 §3, ADR-0042 §7).
+   */
   import_max_bytes: z.preprocess(integerFromText, z.int().min(1)).default(32 * 1024 * 1024),
 });
 
@@ -113,7 +116,11 @@ export function itemsParts(options: ItemsPartsOptions) {
     for await (const chunk of object.body) chunks.push(chunk as Buffer);
     return new Uint8Array(Buffer.concat(chunks));
   };
+  /** A product's content limit: its own `media.max_bytes`, else the default (an unknown product gets the default). */
+  const contentMaxBytes = (gameId: string, productId: string): number =>
+    options.registry.game(gameId)?.products.find((p) => p.id === productId)?.media.max_bytes ?? options.importMaxBytes;
   const service: ItemsService = {
+    contentMaxBytes,
     createItems: (tx, input) =>
       createItemsIn(tx, create, input, { at: (index) => ["items", index], action: "ITEM_CREATE", import_key: null }),
     registerBlob: (tx, file) => ledger.register(tx, file.sha256, file.size_bytes),
@@ -179,7 +186,14 @@ export function itemsParts(options: ItemsPartsOptions) {
     errors: options.errors,
     storage: options.storage,
     useCases,
-    importMaxBytes: options.importMaxBytes,
+    importLimits: {
+      ceiling: Math.max(
+        options.importMaxBytes,
+        ...options.registry.games.flatMap((g) => g.products.map((p) => p.media.max_bytes ?? 0)),
+      ),
+      content: contentMaxBytes,
+      report: options.importMaxBytes,
+    },
   });
   const trashKind = itemTrashKind(deps);
   const configChecker = gradeLadderChecker(deps);

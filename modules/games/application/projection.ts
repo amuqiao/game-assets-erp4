@@ -42,14 +42,21 @@ export function productDeclarationView(product: ProductDeclaration): Omit<Produc
     attributes: product.attributes.map(attributeView),
     title_attribute: product.title_attribute,
     summary_attributes: product.summary_attributes ? [...product.summary_attributes] : null,
-    media: { content: [...product.media.content], report: product.media.report ? [...product.media.report] : null },
+    media: {
+      content: [...product.media.content],
+      report: product.media.report ? [...product.media.report] : null,
+      max_bytes: product.media.max_bytes ?? null,
+      fields: product.media.fields ? product.media.fields.map((f) => ({ key: f.key, title: f.title })) : null,
+    },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,
       title: source.title,
       product_id: source.product,
       required: source.required,
       many: source.many ? { min: source.many.min, max: source.many.max } : null,
+      required_on_restore: source.required_on_restore ?? false,
     })),
+    importable: product.importable ?? false,
     appearance: product.appearance
       ? { icon: product.appearance.icon ?? null, color: product.appearance.color ?? null }
       : null,

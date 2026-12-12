@@ -2,7 +2,9 @@
 // 按它们检查预设，`@erp4/sdk/testing` 的 Job 夹具按它们解析参数，三处用同一份纯函数（ADR-0027 §7）。
 import { z } from "zod";
 import type { BatchJobDeclaration, ProductionJobDeclaration } from "./jobs.ts";
-import { gradeRef } from "./refs.ts";
+import type { ProductDeclaration } from "./products.ts";
+import { gradeRef, X_REF } from "./refs.ts";
+import { jsonSchemaOf } from "./schema.ts";
 
 /** 声明了偏好的类型的 `preference` 参数（取值限于允许的偏好，默认取声明的默认）。 */
 function preferenceParam(job: ProductionJobDeclaration): Record<string, z.ZodType> {
@@ -59,4 +61,38 @@ export function entryPlatformParams(
     ...(batch.ranking !== undefined || params.preference === undefined ? {} : { preference: params.preference }),
     ...(params.target_grade === undefined ? {} : { target_grade: params.target_grade }),
   };
+}
+
+/**
+ * 生产与批量受理时一并绑定的「随附输入」（ADR-0042 §6）：顶层参数 `parameter` 是单件件引用（`itemRef(product)`）时，
+ * 该产品里声明了 `propagate` 的来源角色 `source` 的直接来源，按角色 `<parameter>.<source>` 并入本 Job 的输入并加锁，
+ * 游戏用 `readInput("<parameter>.<source>", i)` 读（如画风的参考图 `style.references`）。由参数 schema 与产品声明静态
+ * 推出；引擎与测试夹具同一份。
+ */
+export interface AttachedInputRole {
+  /** `<parameter>.<source>`。 */
+  readonly role: string;
+  readonly parameter: string;
+  readonly product: string;
+  readonly source: string;
+  /** 来源角色是多件的：按来源顺序读，要给 index。 */
+  readonly many: boolean;
+}
+
+/** 顶层属性的件引用（`x-ref`，可选参数也算）；数组里的引用不算单件。 */
+function singleItemRef(property: unknown): string | null {
+  if (typeof property !== "object" || property === null) return null;
+  const ref = (property as Record<string, unknown>)[X_REF] as { kind?: unknown; product?: unknown } | undefined;
+  return ref?.kind === "ITEM" && typeof ref.product === "string" ? ref.product : null;
+}
+
+export function attachedInputRoles(products: readonly ProductDeclaration[], params: z.ZodObject): AttachedInputRole[] {
+  const properties = (jsonSchemaOf(params, "input").properties ?? {}) as Record<string, unknown>;
+  return Object.entries(properties).flatMap(([parameter, property]) => {
+    const product = singleItemRef(property);
+    if (product === null) return [];
+    return (products.find((p) => p.id === product)?.sources ?? [])
+      .filter((s) => s.propagate === true)
+      .map((s) => ({ role: `${parameter}.${s.role}`, parameter, product, source: s.role, many: s.many !== undefined }));
+  });
 }

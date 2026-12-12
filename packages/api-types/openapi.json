@@ -2733,11 +2733,51 @@
                     "type": "null"
                   }
                 ]
+              },
+              "max_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fields": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "content",
-              "report"
+              "report",
+              "max_bytes",
+              "fields"
             ],
             "additionalProperties": false
           },
@@ -2786,6 +2826,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "required_on_restore": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -2793,10 +2836,14 @@
                 "title",
                 "product_id",
                 "required",
-                "many"
+                "many",
+                "required_on_restore"
               ],
               "additionalProperties": false
             }
+          },
+          "importable": {
+            "type": "boolean"
           },
           "appearance": {
             "anyOf": [
@@ -2856,6 +2903,7 @@
           "summary_attributes",
           "media",
           "sources",
+          "importable",
           "appearance",
           "deactivated_at"
         ],
@@ -9850,7 +9898,7 @@
     "/api/games/{game_id}/items:import": {
       "post": {
         "operationId": "importItem",
-        "summary": "导入件（CLI、测试与种子；同导入键同内容返回已有的件）",
+        "summary": "导入件（metadata 须在文件之前；原件上限按产品；MEASURED 属性由服务端量出；同导入键同内容返回已有的件）",
         "tags": [
           "items"
         ],

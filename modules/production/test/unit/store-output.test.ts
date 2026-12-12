@@ -30,7 +30,7 @@ describe("storeOutput report check", () => {
   test("an invalid report fails the output with the field path, before any write", async () => {
     const deps = {} as ProductionDeps; // touched only after the check passes
     const bad = output({ blocks: [{ kind: "LIST", entries: [1] }] });
-    const error = await storeOutput(deps, product, 10, bad).catch((e: unknown) => e);
+    const error = await storeOutput(deps, product, 10, 1024, bad).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
     expect((error as AppError).detail).toContain("第 1 件报告：blocks.0.entries.0");
@@ -79,7 +79,7 @@ describe("evidence a report references (ADR-0018 §4)", () => {
 
   test("the success transaction pins each item's referenced evidence once", async () => {
     const d = deps();
-    const stored = await storeOutput(d.value, product, 10, output(images("e1", "e2", "e1")));
+    const stored = await storeOutput(d.value, product, 10, 1024, output(images("e1", "e2", "e1")));
     expect(stored.items[0]?.evidence).toEqual(["e1", "e2"]);
     await commit(d.value, stored);
     expect(d.pinned).toEqual([{ item: "item-1", ids: ["e1", "e2"] }]);
@@ -87,9 +87,47 @@ describe("evidence a report references (ADR-0018 §4)", () => {
 
   test("evidence removed underneath fails the commit with EVIDENCE_EXPIRED naming it", async () => {
     const d = deps(["e2"]);
-    const stored = await storeOutput(d.value, product, 10, output(images("e1", "e2")));
+    const stored = await storeOutput(d.value, product, 10, 1024, output(images("e1", "e2")));
     const error = await commit(d.value, stored).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: "EVIDENCE_EXPIRED" });
     expect((error as AppError).detail).toContain("e2");
+  });
+});
+
+describe("size and MEASURED attributes (ADR-0042 §1, §7)", () => {
+  const strip = defineProduct({
+    id: "strip",
+    title: "条",
+    attributes: [
+      { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN" },
+      { name: "length", title: "长度", type: "INTEGER", required: true, source: "MEASURED" },
+    ],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+    measure_content: (content) => ({ length: content.byteLength }),
+  });
+  const made = (attributes: ProductionOutput["items"][number]["attributes"], size: number): ProductionOutput => ({
+    items: [{ attributes, content: { bytes: new Uint8Array(size), media_type: "text/plain" } }],
+  });
+  const deps = {
+    database: { transaction: async (work: (tx: never) => Promise<unknown>) => work({} as never) },
+    items: {
+      registerBlob: async () => undefined,
+      putBlob: async (_b: Uint8Array, media_type: string) => ({ sha256: "0".repeat(64), size_bytes: 1, media_type }),
+    },
+  } as unknown as ProductionDeps;
+
+  test("the server reads the MEASURED attributes; the game may not give them", async () => {
+    const stored = await storeOutput(deps, strip, 1, 16, made({ name: "a" }, 5));
+    expect(stored.items[0]?.attributes).toEqual({ name: "a", length: 5 });
+    await expect(storeOutput(deps, strip, 1, 16, made({ name: "a", length: 5 }, 5))).rejects.toMatchObject({
+      code: "PRODUCTION_OUTPUT_INVALID",
+    });
+  });
+
+  test("content over the product's limit is refused before anything is written", async () => {
+    await expect(storeOutput({} as ProductionDeps, strip, 1, 4, made({ name: "a" }, 5))).rejects.toMatchObject({
+      code: "PRODUCTION_OUTPUT_INVALID",
+    });
   });
 });

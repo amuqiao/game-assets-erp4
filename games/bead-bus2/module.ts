@@ -56,6 +56,7 @@ import {
   validateSpriteContent,
 } from "./src/server/index.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
+import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
   DOCKS,
@@ -970,7 +971,7 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, sprite, backdrop, level],
+  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS],
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,
@@ -980,6 +981,7 @@ export const beadBus2Game = defineGame({
     levelBuild,
     levelMeasure,
     levelsMake,
+    ...STYLE_JOBS,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

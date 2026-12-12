@@ -474,7 +474,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 导入件（CLI、测试与种子；同导入键同内容返回已有的件） */
+        /** 导入件（metadata 须在文件之前；原件上限按产品；MEASURED 属性由服务端量出；同导入键同内容返回已有的件） */
         post: operations["importItem"];
         delete?: never;
         options?: never;
@@ -1797,6 +1797,11 @@ export interface components {
             media: {
                 content: string[];
                 report: string[] | null;
+                max_bytes: number | null;
+                fields: {
+                    key: string;
+                    title: string;
+                }[] | null;
             };
             sources: {
                 role: string;
@@ -1809,7 +1814,9 @@ export interface components {
                     /** Format: int32 */
                     max: number;
                 } | null;
+                required_on_restore: boolean;
             }[];
+            importable: boolean;
             appearance: {
                 icon: components["schemas"]["AppearanceIcon"] | null;
                 color: components["schemas"]["AppearanceColor"] | null;

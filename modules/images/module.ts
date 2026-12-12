@@ -39,7 +39,7 @@ import { callStore, evidenceStore, settingsStore } from "./infrastructure/images
 import { createOpenAIProvider } from "./infrastructure/openai-provider.ts";
 import { pngSize } from "./infrastructure/png.ts";
 import { imageProviderChecker } from "./interface/config-checker.ts";
-import { imagesJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
+import { checkModel, imagesJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
 import { type ImagesUseCases, imagesRoutes } from "./interface/routes.ts";
 
 export { type CleanupReport, purgeExpiredImages } from "./application/cleanup.ts";
@@ -143,6 +143,7 @@ export function imagesParts(options: ImagesPartsOptions) {
   };
   const service: ImagesService = {
     frozenProvider: (tx, gameId) => frozenProvider(tx, settingsDeps, gameId),
+    checkModel,
     lockEvidence: (tx, gameId, ids) => lockEvidence(tx, evidenceDeps, gameId, ids),
     readEvidence: (gameId, id) => readEvidence(options.database, evidenceDeps, gameId, id),
     pinEvidence: (tx, gameId, itemId, ids) => pinEvidence(tx, evidenceDeps, gameId, itemId, ids),

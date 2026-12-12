@@ -88,6 +88,8 @@ export const evidence = imagesSchema.table(
     sha256: text("sha256").notNull(),
     /** `evidence/<game_id>/<id>` (ADR-0018 §1). */
     object_key: text("object_key").notNull(),
+    /** The references the image was made after: `[{ item_id, sha256 }]` in request order (ADR-0042 §6). */
+    references: jsonb("references").notNull().default(sql`'[]'::jsonb`),
     created_at: at("created_at").notNull(),
     expires_at: at("expires_at").notNull(),
   },

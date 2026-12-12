@@ -1,9 +1,8 @@
 // Job 接入测试（ADR-0027 §7）：模板游戏声明的每个 Job 类型经 SDK 的 runJob 夹具跑通、同输入同种子同产出、批量的计划合法、
 // 每个类型都被执行到。新游戏复制这个文件：把用例换成自己的 Job，用最小尺寸与最少候选（unit 单例上限 5 秒，ADR-0037 §1）。
 // 平台类型（`images.generate`）的子 Job 与 PRODUCTION 子 Job 由用例给替身；同游戏的 PLAIN / COMPOSITE 子 Job 夹具会真实执行。
-import type { InputItem } from "@erp4/sdk";
 import { encodePng } from "@erp4/sdk/png";
-import { type ChildCall, describeJobContract } from "@erp4/sdk/testing";
+import { type ChildCall, describeJobContract, type TestInputItem } from "@erp4/sdk/testing";
 import { exampleGame } from "../../module.ts";
 
 const solid = (rgb: readonly [number, number, number]) => {
@@ -15,7 +14,7 @@ const evidence = [
   { id: "e-a", media_type: "image/png", content: solid([10, 20, 30]) },
   { id: "e-b", media_type: "image/png", content: solid([200, 200, 200]) },
 ];
-const noteItem = (id: string, body: string): InputItem => ({
+const noteItem = (id: string, body: string): TestInputItem => ({
   item_id: id,
   product: "note",
   attributes: { title: id, lines: 1, mood: "CALM" },

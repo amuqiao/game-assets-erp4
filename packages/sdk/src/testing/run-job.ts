@@ -17,8 +17,9 @@ import type { ChildOutcome, ChildrenOutcome, ComputeTask, Evidence, InputItem } 
 import { GameFailure, isGameFailure } from "../errors.ts";
 import type { GameDeclaration } from "../game.ts";
 import type { ProductionJobDeclaration, ProductionOutput } from "../jobs.ts";
-import { batchParams, productionParams } from "../platform-params.ts";
+import { attachedInputRoles, batchParams, productionParams } from "../platform-params.ts";
 import { createFakeContext, type FakeContext } from "./fake-context.ts";
+import { type TestInputItem, withDigest } from "./inputs.ts";
 import { pureJsonProblem, seedOfJobId, throughJsonb } from "./json.ts";
 
 type AnyJob = GameDeclaration["jobs"][number];
@@ -61,8 +62,11 @@ export interface ComputeInfo {
 }
 
 export interface RunJobOptions {
-  /** 根 Job（PRODUCTION）的输入件，按来源角色；按参数里绑定的件 id 取。 */
-  readonly inputs?: Readonly<Record<string, readonly InputItem[]>>;
+  /**
+   * 根 Job（PRODUCTION）的输入件，按来源角色；按参数里绑定的件 id 取。随附输入（`<输入角色>.<来源角色>`，ADR-0042 §6）
+   * 按给出的顺序取（它们是输入件的来源，不在参数里）。摘要由内容算出。
+   */
+  readonly inputs?: Readonly<Record<string, readonly TestInputItem[]>>;
   /** 根 Job 起步时就有的证据；替身给出的证据在运行中加入。 */
   readonly evidence?: readonly Evidence[];
   readonly job_id?: string;
@@ -159,24 +163,40 @@ function start(game: GameDeclaration, job: AnyJob, stored: Params): Params {
   return params;
 }
 
-/** 生产类型读输入：按参数里绑定的件 id 取（`modules/production/domain/inputs.ts` 的口径）。 */
+/**
+ * 生产类型读输入：按参数里绑定的件 id 取（`modules/production/domain/inputs.ts` 的口径）；随附输入按测试给的顺序取
+ * （`attachedInputRoles`，引擎在受理时按来源顺序并入）。
+ */
 function inputReaders(state: RunState, job: AnyJob, params: Params, enabled: boolean) {
   const product = job.kind === "PRODUCTION" ? state.game.products.find((p) => p.id === job.product) : undefined;
   const roles = enabled && job.kind === "PRODUCTION" ? (job.inputs ?? []) : [];
-  const read = (role: string, index: number | undefined): InputItem | null => {
-    if (!roles.includes(role)) throw new Error(`"${role}" is not an input role: ${job.type} reads no such input`);
-    const many = product?.sources?.find((s) => s.role === role)?.many !== undefined;
+  const attached = enabled && job.kind === "PRODUCTION" ? attachedInputRoles(state.game.products, job.params) : [];
+  const indexed = (role: string, many: boolean, index: number | undefined) => {
     if (!many && index !== undefined && index !== 0)
       throw new Error(`Input role ${role} holds one item; it takes no index`);
     if (many && index === undefined) throw new Error(`Input role ${role} holds several items; give an index`);
+    return index ?? 0;
+  };
+  // 副本：compute 的 transfer 会让缓冲失效，不能波及测试给的原件。
+  const copy = (item: TestInputItem): InputItem =>
+    withDigest({ ...item, attributes: structuredClone(item.attributes), content: Uint8Array.from(item.content) });
+  const read = (role: string, index: number | undefined): InputItem | null => {
+    const extra = attached.find((a) => a.role === role);
+    if (extra !== undefined) {
+      if (params[extra.parameter] === undefined || params[extra.parameter] === null) return null;
+      const item = state.options.inputs?.[role]?.[indexed(role, extra.many, index)];
+      return item === undefined ? null : copy(item);
+    }
+    if (!roles.includes(role)) throw new Error(`"${role}" is not an input role: ${job.type} reads no such input`);
+    const many = product?.sources?.find((s) => s.role === role)?.many !== undefined;
+    const at = indexed(role, many, index);
     const bound = params[role];
     const ids = bound === undefined || bound === null ? [] : many ? (bound as string[]) : [bound as string];
-    const id = ids[index ?? 0];
+    const id = ids[at];
     if (id === undefined) return null;
     const item = state.options.inputs?.[role]?.find((i) => i.item_id === id);
     if (item === undefined) throw new GameFailure("JOB_INPUT_MISSING", `${role}: ${id}`);
-    // 副本：compute 的 transfer 会让缓冲失效，不能波及测试给的原件。
-    return { ...item, attributes: structuredClone(item.attributes), content: Uint8Array.from(item.content) };
+    return copy(item);
   };
   return {
     readInput: async (role: string, index?: number): Promise<InputItem> => {

@@ -17,6 +17,13 @@ export const TRASH_ERRORS = defineErrors([
     hint: "先恢复它的来源件（可在同一批里一起恢复）",
     retryable: false,
   },
+  {
+    code: "TRASH_SOURCE_PURGED",
+    status: 409,
+    title: "恢复必需的来源件已永久清除",
+    hint: "这件离不开那件来源（产品声明了恢复约束），来源已清除，只能重新生产",
+    retryable: false,
+  },
   { code: "TRASH_NOT_DELETED", status: 409, title: "对象不在回收站中", retryable: false },
 ]);
 

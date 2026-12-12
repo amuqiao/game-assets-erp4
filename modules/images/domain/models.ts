@@ -15,9 +15,18 @@ export type ImageQuality = (typeof IMAGE_QUALITIES)[number];
 export const IMAGE_BACKGROUNDS = ["auto", "opaque", "transparent"] as const;
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];
 
+/** What a model can do (ADR-0042 §6): a request it cannot serve is refused at admission, never degraded silently. */
+export interface ModelCapabilities {
+  /** How many reference images one request may carry; 0 = no references. */
+  readonly max_references: number;
+  /** Whether `background: transparent` gives a real alpha channel (not a painted checkerboard). */
+  readonly native_transparency: boolean;
+}
+
 export interface ModelEntry {
   readonly id: string;
   readonly title: string;
+  readonly capabilities: ModelCapabilities;
 }
 
 export interface ProviderEntry {
@@ -27,21 +36,25 @@ export interface ProviderEntry {
   readonly models: readonly ModelEntry[];
 }
 
+const OPENAI_CAPABILITIES: ModelCapabilities = { max_references: 16, native_transparency: true };
+
 export const PROVIDERS: readonly ProviderEntry[] = [
   {
     id: "OPENAI",
     title: "OpenAI 图像（真实付费）",
     models: [
-      { id: "gpt-image-2.5-flare", title: "GPT Image 2.5 Flare" },
-      { id: "gpt-image-2.5-sunburst", title: "GPT Image 2.5 Sunburst" },
+      // OpenAI SDK 7.57 `images.edit`: up to 16 input images; both support transparent backgrounds.
+      { id: "gpt-image-2.5-flare", title: "GPT Image 2.5 Flare", capabilities: OPENAI_CAPABILITIES },
+      { id: "gpt-image-2.5-sunburst", title: "GPT Image 2.5 Sunburst", capabilities: OPENAI_CAPABILITIES },
     ],
   },
   {
     id: "FAKE",
     title: "假供应商（免费，确定性色块图）",
     models: [
-      { id: "fake-flat", title: "确定性三色色块图" },
-      { id: "fake-multi", title: "确定性多色主体图" },
+      // 参考图摘要并进配色的哈希（同参考同图）；fake-multi 不收参考，用来测「不支持即拒」。
+      { id: "fake-flat", title: "确定性三色色块图", capabilities: { max_references: 16, native_transparency: true } },
+      { id: "fake-multi", title: "确定性多色主体图", capabilities: { max_references: 0, native_transparency: true } },
     ],
   },
 ];
@@ -54,6 +67,27 @@ export function providerEntry(id: ProviderId): ProviderEntry {
 
 export function hasModel(provider: ProviderId, model: string): boolean {
   return providerEntry(provider).models.some((m) => m.id === model);
+}
+
+/** What one request needs of its model. */
+export interface ModelNeeds {
+  readonly references: number;
+  readonly transparent: boolean;
+}
+
+/** Why the model cannot serve `needs` (empty when it can); an unknown model is a wiring bug (checked when set). */
+export function unsupported(provider: ProviderId, model: string, needs: ModelNeeds): string[] {
+  const entry = providerEntry(provider).models.find((m) => m.id === model);
+  if (entry === undefined) throw new Error(`Image provider ${provider} has no model ${model}`);
+  const problems: string[] = [];
+  if (needs.references > entry.capabilities.max_references)
+    problems.push(
+      entry.capabilities.max_references === 0
+        ? `模型 ${model} 不收参考图`
+        : `模型 ${model} 最多收 ${entry.capabilities.max_references} 张参考图，这次 ${needs.references} 张`,
+    );
+  if (needs.transparent && !entry.capabilities.native_transparency) problems.push(`模型 ${model} 不能原生出透明背景`);
+  return problems;
 }
 
 /** Width and height of a size (`<w>x<h>`). */

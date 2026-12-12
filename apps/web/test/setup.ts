@@ -29,6 +29,20 @@ class NoResizeObserver {
 }
 Object.defineProperty(window, "ResizeObserver", { writable: true, value: NoResizeObserver });
 
+// jsdom's Blob (and File) has no stream(), which fetch needs to send a multipart body with a file (the import form).
+if (Blob.prototype.stream === undefined)
+  Object.defineProperty(Blob.prototype, "stream", {
+    writable: true,
+    value(this: Blob) {
+      return new ReadableStream<Uint8Array>({
+        start: async (controller) => {
+          controller.enqueue(new Uint8Array(await this.arrayBuffer()));
+          controller.close();
+        },
+      });
+    },
+  });
+
 beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
   warmUpAntd();
