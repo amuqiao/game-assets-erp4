@@ -1075,6 +1075,24 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 阶段 1–3 依次开工，每阶段走 §4 的流程；阶段 1.5 放在最重的册重构之前，先验证生成效果（agent 2026-12-12 裁定：风险最大的不确定性前置）；阶段 4 在上架准备时开工；阶段 5 动手前先问用户。
 
+#### 阶段 1 细化计划（agent 定稿，2026-12-12）
+
+分支 `m11`（worktree `../game-assets-erp4-m11`），按块提交，不合入 main。合同里程碑保持 M9：阶段 1 没有新端点（A20、V1–V4 属阶段 2、3），只改 `Product` 与 I11 的字段和校验。
+
+| # | 块 | 内容 | 验证 |
+| --- | --- | --- | --- |
+| 1 | SDK 与装配 | `ProductDeclaration` 加 `measure_content`、`importable`、`media.max_bytes`；`SourceDeclaration` 加 `required_on_restore`；`InputItem` 加 `sha256`（游戏把参考摘要交给 `images.generate`）；装配校验；G2 `Product` 投影加 `importable`、`media.max_bytes`、`sources[].required_on_restore`；`api-types` 重新生成 | unit（装配校验）、http（G2）、contract |
+| 2 | I11 与产件 | multipart 要求 `metadata` 在文件之前（否则 422）；上限按产品 `max_bytes`，缺省沿用 `ERP4_ITEMS_IMPORT_MAX_BYTES`；客户端传 `MEASURED` 属性 422；声明了 `measure_content` 的产品由服务端量出写入（导入与产件同一函数，幂等键比对用量出后的属性）；产件同样按产品上限校验体积 | unit（用例）、http（multipart 顺序与上限）、integration（导入） |
+| 3 | 回收站 | 来源角色声明 `required_on_restore` 时，来源已永久清除即拒绝恢复（新码 `TRASH_SOURCE_PURGED`）；列表的 `actions.restore` 同口径 | integration（恢复） |
+| 4 | 参考通道 | 游戏 Job 受理时，顶层单件件引用所属产品里声明 `required_on_restore` 的来源角色，其直接来源并入 `job_inputs`（角色 `<参数>.<来源角色>`）并 `lockAlive`；生产类型把并入的件按序冻结进依据，`readInput("style.references", i)` 可读；本根可用的参考 `{ item_id, sha256 }` 冻结进根依据、子 Job 继承；`images.generate` 收 `references: [{ sha256 }]`，只放行依据里的摘要，按摘要读原件并核对；模型字典加能力（参考张数上限、原生透明），子 Job 受理即拒 `IMAGE_MODEL_UNSUPPORTED`（422）；OpenAI 有参考时走图像编辑接口；证据记参考的件 id 与摘要（新列，迁移） | unit（并入、能力、适配器 msw）、integration（受理加锁、生图读参考） |
+| 5 | bead-bus2 | `reference_image`（PNG、可导入、量宽高；可选来源 `style`）、`style`（`application/vnd.erp4.style+json`，`references` 多件且 `required_on_restore`）；Job：画风定版 `style.finalize`、参考图生成 `reference_image.generate`（可选带画风：前缀与禁止事项并入提示词，参考图经参考通道传给生图；报告记生效提示词、模型、参考件与摘要、证据图） | unit（`runJob`、接入合同） |
+| 6 | 工作台 | 素材库对 `importable` 产品显示「导入」：选文件 → 前端算 SHA-256 生成 `import_key` → 填 `GIVEN` 属性 → I11；超过产品上限（缺省 32 MiB）前端先提示 | web（msw） |
+| 7 | 文档 | 受影响 ADR 的实施偏差、模块 README、本节状态 | — |
+
+**风险**：① 并入规则要通用而不点名 `style`：以来源角色的 `required_on_restore` 为判据（「这件离不开这些来源」），与恢复规则同源，写进 ADR-0042 §6 的实施偏差；② 批量的子 Job 继承批量的依据（父依据优先），所以根依据里的参考白名单取全部条目的并集，单条目的并入映射用批量不写的键；③ `images` 不依赖 `items`：参考字节按内容寻址从对象存储读并核对摘要，白名单来自根依据，不需要装配后延迟绑定的端口（实施偏差）；④ 旧开发库里已停用产品的注册快照没有新字段，读取时按缺省处理，不做迁移。
+
+**不做**：`slot_attribute`、册与清单（阶段 2）；`RefKind.EVIDENCE` 改名与 `AUDIO` 块（阶段 3）；真实付费生图（阶段 1.5 由用户授权后进行）。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：
