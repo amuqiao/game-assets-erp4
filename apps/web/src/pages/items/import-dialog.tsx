@@ -1,6 +1,7 @@
 // 导入（ADR-0042 §12，I11）：只对声明了 `importable` 的产品显示。选一个文件、填产品的 GIVEN 属性（MEASURED 属性由服务端
-// 量出，这里不收），按内容摘要生成导入键提交；产品声明了上限就在选文件时先提示，文件类型与内容以服务端的校验为准。
-// 成功后打开新件的详情。
+// 量出，这里不收）提交；导入键在打开对话框时生成一次，只保证网络重试幂等（同一个文件可以换名字、换产品再导入）。
+// 产品声明了上限就在选文件时先提示，文件类型与内容以服务端的校验为准。成功后打开新件的详情；重试拿回的件已在回收站时
+// 单独提示，不算导入成功。
 import { InboxOutlined, UploadOutlined } from "@ant-design/icons";
 import type { components } from "@erp4/api-types";
 import { Alert, App, Form, Input, InputNumber, Modal, Select, Switch, Typography, Upload } from "antd";
@@ -65,6 +66,8 @@ export function ImportDialog({
   const { message } = App.useApp();
   const [form] = Form.useForm<Record<string, unknown>>();
   const [file, setFile] = useState<File | null>(null);
+  const [importKey] = useState(() => crypto.randomUUID());
+  const [binned, setBinned] = useState(false);
   const importItem = useImportItem(gameId);
   const given = product.attributes.filter((a) => a.source === "GIVEN");
   const limit = product.media.max_bytes;
@@ -73,11 +76,16 @@ export function ImportDialog({
   const submit = async () => {
     const values = await form.validateFields();
     if (file === null) return;
-    const item = await importItem.mutateAsync({
+    const { item, created } = await importItem.mutateAsync({
       productId: product.id,
       attributes: attributesOf(product, values),
       file,
+      importKey,
     });
+    if (!created && item.deleted_at !== null) {
+      setBinned(true);
+      return;
+    }
     message.success(`已导入「${item.title}」`);
     onImported(item.id, item.title);
   };
@@ -99,6 +107,7 @@ export function ImportDialog({
             maxCount={1}
             beforeUpload={(picked) => {
               setFile(picked);
+              setBinned(false);
               importItem.reset();
               return false;
             }}
@@ -138,6 +147,14 @@ export function ImportDialog({
         ))}
       </Form>
       {importItem.isError ? <Alert type="error" showIcon title={errorTitle(importItem.error)} /> : null}
+      {binned ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="该文件对应的件在回收站"
+          description="到回收站恢复它，或重新打开导入另起一件"
+        />
+      ) : null}
     </Modal>
   );
 }

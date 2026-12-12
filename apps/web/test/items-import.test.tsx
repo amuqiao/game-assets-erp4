@@ -133,10 +133,15 @@ function partsOf(contentType: string, body: string): { name: string; body: strin
     });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** What the import answers; a test may switch it to the retry of an item since put in the bin. */
+let answer: { status: number; item: Schemas["Item"] };
+
 let imports: { client: string | null; parts: string[]; metadata: unknown }[];
 
 beforeEach(() => {
   imports = [];
+  answer = { status: 201, item: IMPORTED };
   server.use(
     http.get("/api/games/card-lab/products", () => HttpResponse.json(page([REF, LOOK]))),
     http.post(/\/api\/games\/card-lab\/items:search$/, () => HttpResponse.json({ ...page([]), page_size: 50 })),
@@ -151,7 +156,7 @@ beforeEach(() => {
         parts: parts.map((p) => p.name),
         metadata: JSON.parse(parts.find((p) => p.name === "metadata")?.body ?? "null"),
       });
-      return HttpResponse.json(IMPORTED, { status: 201 });
+      return HttpResponse.json(answer.item, { status: answer.status });
     }),
     http.get(`/api/games/card-lab/items/${itemId(40)}`, () => HttpResponse.json(IMPORTED)),
     http.get(`/api/games/card-lab/items/${itemId(50)}`, () => HttpResponse.json(LOOK_ITEM)),
@@ -172,12 +177,7 @@ const pick = (dialog: HTMLElement, file: File) => {
   fireEvent.change(input, { target: { files: [file] } });
 };
 
-async function sha256(text: string) {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-test("导入 sends metadata before the file, the content digest as the key and only GIVEN attributes", async () => {
+test("导入 sends metadata before the file, a key made when the dialog opened and only GIVEN attributes", async () => {
   renderApp("/games/card-lab/items?product=ref");
   fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
   const dialog = await screen.findByRole("dialog");
@@ -189,11 +189,24 @@ test("导入 sends metadata before the file, the content digest as the key and o
   expect(imports[0]).toEqual({
     client: "WORKBENCH",
     parts: ["metadata", "content"],
-    metadata: { product_id: "ref", attributes: { name: "猫" }, sources: [], import_key: await sha256("png") },
+    metadata: { product_id: "ref", attributes: { name: "猫" }, sources: [], import_key: expect.stringMatching(UUID) },
   });
   // The import dialog closes and the new item opens in the drawer.
   await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
   expect(await within(screen.getByRole("dialog")).findByText("猫")).toBeDefined();
+});
+
+test("a retry answering with an item now in the bin is not 已导入: it says so and keeps the dialog", async () => {
+  answer = { status: 200, item: { ...IMPORTED, deleted_at: "2026-12-12T00:00:00.000Z" } };
+  renderApp("/games/card-lab/items?product=ref");
+  fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
+  const dialog = await screen.findByRole("dialog");
+  pick(dialog, new File(["png"], "cat.png", { type: "image/png" }));
+  fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "猫" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+  expect(await within(dialog).findByText("该文件对应的件在回收站")).toBeDefined();
+  expect(screen.queryByText(/已导入/)).toBeNull();
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
 });
 
 test("a file over the product's limit is stopped before anything is sent; non-importable products have no 导入", async () => {
