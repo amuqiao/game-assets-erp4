@@ -47,6 +47,11 @@ export interface ItemTrashStore {
   descendants(tx: Tx, gameId: string, ids: readonly string[]): Promise<{ id: string; product_id: string }[]>;
   /** For each of `ids`, its direct sources that are in the trash (their row exists, deleted). */
   sourcesInTrash(tx: Tx, ids: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
+  /** For each of `ids`, its direct sources that were purged (no row any more), with the role they fill. */
+  purgedSources(
+    tx: Tx,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly { role: string; source_item_id: string }[]>>;
   /** Soft deletion: `deleted_at` = now, generation +1; returns the new row. */
   markDeleted(tx: Tx, id: string): Promise<TrashItemRecord>;
   /** Back to the library: `deleted_at` cleared (the generation stays); returns the new row. */

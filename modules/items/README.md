@@ -54,9 +54,9 @@
 
 | 成员 | 说明 |
 | --- | --- |
-| `list` | 已删件按 `deleted_at`（同时刻按 id，同向）取前 `limit` 条与总数；`q` 同 `items:search`（标题属性或 ≥6 位 id 后缀）；`actions.restore` 直接来源有在回收站的 → `TRASH_SOURCE_MISSING`，`actions.purge` 有持有者 → `ITEM_HAS_HOLDERS` |
+| `list` | 已删件按 `deleted_at`（同时刻按 id，同向）取前 `limit` 条与总数；`q` 同 `items:search`（标题属性或 ≥6 位 id 后缀）；`actions.restore` 声明了 `required_on_restore` 的来源角色里有已清除的来源 → `TRASH_SOURCE_PURGED`，直接来源有在回收站的 → `TRASH_SOURCE_MISSING`，`actions.purge` 有持有者 → `ITEM_HAS_HOLDERS` |
 | `order` | 锁序 阶梯行 → 件 → 册行 → 格：清除先读本批件与其全部后代（递归，含已删）所在产品，按 `(game_id, product_id)` 对阶梯行 `FOR SHARE`（再读一次后代，有新产品再补锁，直到不变），再按 id `FOR UPDATE` 本批件；恢复只锁件。恢复「来源在前」，清除「产物在前」 |
-| `restore` | 不存在 404 → 不在回收站 `TRASH_NOT_DELETED` → 代次不符 `TRASH_GENERATION_MISMATCH` → 直接来源在回收站（行在且已删）`TRASH_SOURCE_MISSING`（已清除的来源不挡）→ `deleted_at = NULL`（代次不变）、`ITEM_RESTORE` |
+| `restore` | 不存在 404 → 不在回收站 `TRASH_NOT_DELETED` → 代次不符 `TRASH_GENERATION_MISMATCH` → `required_on_restore` 角色的来源已清除 `TRASH_SOURCE_PURGED`（ADR-0042 §3）→ 直接来源在回收站（行在且已删）`TRASH_SOURCE_MISSING`（已清除的来源不挡）→ `deleted_at = NULL`（代次不变）、`ITEM_RESTORE` |
 | `purge` | 同上三项判定 → 持有者 `ITEM_HAS_HOLDERS` + `holders[]` → 删行（自己的来源链接随之删除，指向它的链接保留，读出 `{ id, purged: true }`）→ 同事务按各自阶梯重判它的全部后代（条件可经来源路径读它的属性）→ 原件与报告若已无任何件行引用，台账记 `unreferenced_since = now()` → `ITEM_PURGE`（前快照含属性） |
 
 ## 表（迁移 `migrations/sql/0003_items.sql`、`0004_items_fillfactor.sql`）

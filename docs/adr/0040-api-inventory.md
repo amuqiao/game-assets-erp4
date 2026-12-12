@@ -395,12 +395,12 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 #### 2.8 trash
 
-`TrashEntry`：`kind: TrashKind`、`id`、`title`、`thumbnail: { item_id } \| null`、`deleted_at`、`deletion_generation: int32`、`actions: { restore, purge }`（reason ∈ `TRASH_SOURCE_MISSING` / `ITEM_HAS_HOLDERS`）。抽屉直接读 `GET /items/{id}` 或 `GET /albums/{id}`；删除代次只在本表示上出现。
+`TrashEntry`：`kind: TrashKind`、`id`、`title`、`thumbnail: { item_id } \| null`、`deleted_at`、`deletion_generation: int32`、`actions: { restore, purge }`（reason ∈ `TRASH_SOURCE_MISSING` / `TRASH_SOURCE_PURGED`（M11） / `ITEM_HAS_HOLDERS`）。抽屉直接读 `GET /items/{id}` 或 `GET /albums/{id}`；删除代次只在本表示上出现。
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T1 | GET | `/trash-entries` | 回收站列表 | `kind[]`、`q`、`deleted_at_from/to`；sort ∈ `deleted_at` | `Page<TrashEntry>` | — | 按删除时间归并各种类 | C-trash-01 | AGG | M5 |
-| T2 | POST | `/trash-entries:batch-restore` | 批量恢复 | `{ entries: [{ kind, id, deletion_generation: int32 }] (1–100) }` | `207 BatchResult<RestoreOutput>` | 每项：`TRASH_GENERATION_MISMATCH` 409、`TRASH_SOURCE_MISSING` 409、`TRASH_NOT_DELETED` 409 | 先来源后产物、先件后册；已发布册恢复为草稿 | C-trash-01 | JUDGE | M5 |
+| T2 | POST | `/trash-entries:batch-restore` | 批量恢复 | `{ entries: [{ kind, id, deletion_generation: int32 }] (1–100) }` | `207 BatchResult<RestoreOutput>` | 每项：`TRASH_GENERATION_MISMATCH` 409、`TRASH_SOURCE_MISSING` 409、`TRASH_SOURCE_PURGED` 409（恢复必需的来源已清除，M11）、`TRASH_NOT_DELETED` 409 | 先来源后产物、先件后册；已发布册恢复为草稿 | C-trash-01 | JUDGE | M5 |
 | T3 | POST | `/trash-entries:batch-purge` | 批量永久清除 | 同 T2 体 | `207 BatchResult` | 每项：`TRASH_GENERATION_MISMATCH` 409、`TRASH_NOT_DELETED` 409、`ITEM_HAS_HOLDERS` 409 | 顺序相反；确认文字只在前端 | C-trash-01 | JUDGE | M5 |
 
 #### 2.9 audit

@@ -8,7 +8,8 @@ import type { ItemsDeps } from "../../application/deps.ts";
 import { purgeItem, restoreItem } from "../../application/trash-items.ts";
 import type { ItemTrashStore, TrashItemRecord } from "../../application/trash-ports.ts";
 import { PENDING_LADDER } from "../../domain/ladders.ts";
-import { catalog } from "../fixtures/specs.ts";
+import { type Catalog, catalogOf } from "../../domain/products.ts";
+import { box, card, catalog, deck } from "../fixtures/specs.ts";
 
 const tx = {} as Tx;
 const GAME = "cards";
@@ -18,6 +19,8 @@ interface World {
   readonly rows: Map<string, TrashItemRecord>;
   /** item → its direct sources. */
   readonly links: Map<string, string[]>;
+  /** source → the role it fills (default `lead`). */
+  readonly roles: Map<string, string>;
   readonly holders: Holding[];
   readonly graded: { ids: readonly string[]; grades: unknown }[];
   readonly unreferenced: string[][];
@@ -78,6 +81,15 @@ function store(world: World): ItemTrashStore {
           return missing.length === 0 ? [] : [[i, missing] as const];
         }),
       ),
+    purgedSources: async (_tx, ids) =>
+      new Map(
+        ids.flatMap((i) => {
+          const gone = (world.links.get(i) ?? [])
+            .filter((s) => !world.rows.has(s))
+            .map((s) => ({ role: world.roles.get(s) ?? "lead", source_item_id: s }));
+          return gone.length === 0 ? [] : [[i, gone] as const];
+        }),
+      ),
     markDeleted: async (_tx, i) => {
       const row = world.rows.get(i) as TrashItemRecord;
       const next = { ...row, deleted_at: new Date(), deletion_generation: row.deletion_generation + 1 };
@@ -100,10 +112,12 @@ function setup(
   links: Record<string, string[]> = {},
   holders: Holding[] = [],
   ladder: object = { source: "CODE", invalid: false, grades: [] },
+  products: Catalog = catalog,
 ) {
   const world: World = {
     rows: new Map(rows.map((r) => [r.id, r])),
     links: new Map(Object.entries(links)),
+    roles: new Map(),
     holders,
     graded: [],
     unreferenced: [],
@@ -111,7 +125,7 @@ function setup(
     audit: [],
   };
   const deps = {
-    catalogs: { game: () => ({}), load: async () => catalog },
+    catalogs: { game: () => ({}), load: async () => products },
     trash: store(world),
     items: {
       grade: async (_tx: Tx, ids: readonly string[], grades: unknown) => {
@@ -163,6 +177,19 @@ describe("restore", () => {
       ["ITEM_RESTORE", "c3"],
     ]);
     expect([...world.rows.values()].every((r) => r.deleted_at === null)).toBe(true);
+  });
+
+  test("a purged source in a role declared required_on_restore refuses with TRASH_SOURCE_PURGED (ADR-0042 §3)", async () => {
+    const strict = catalogOf("cards", [
+      card,
+      { ...deck, sources: deck.sources.map((s) => ({ ...s, required_on_restore: s.role === "lead" })) },
+      box,
+    ]);
+    const rows = [record(2, { product_id: "deck" }), record(3, { product_id: "deck" })];
+    const { deps, world } = setup(rows, { [id(2)]: [id(98)], [id(3)]: [id(99)] }, [], undefined, strict);
+    world.roles.set(id(99), "extra");
+    expect(await code(restoreItem(tx, deps, GAME, { id: id(2), deletion_generation: 1 }))).toBe("TRASH_SOURCE_PURGED");
+    expect(await restoreItem(tx, deps, GAME, { id: id(3), deletion_generation: 1 })).toBeNull();
   });
 });
 
