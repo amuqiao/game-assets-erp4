@@ -284,6 +284,16 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     const maxBytes = product.media.max_bytes;
     if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1))
       problems.add(at, "media.max_bytes must be a positive safe integer");
+    const fields = product.media.fields;
+    if (fields !== undefined) {
+      if (!product.media.content.every((type) => type === "application/json" || type.endsWith("+json")))
+        problems.add(at, "media.fields is only for JSON contents");
+      if (fields.length === 0) problems.add(at, "media.fields lists no field");
+      problems.duplicates(at, "content field", fields, (f) => f.key);
+      for (const field of fields)
+        if (!isNonEmptyText(field.key) || !isNonEmptyText(field.title))
+          problems.add(at, "every media.fields entry needs a key and a title");
+    }
     checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];

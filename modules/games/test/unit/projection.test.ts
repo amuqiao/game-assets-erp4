@@ -34,7 +34,12 @@ test("a product publishes its facts with nulls for what it does not declare", ()
     ],
     title_attribute: "name",
     summary_attributes: null,
-    media: { content: ["application/json"], report: ["application/vnd.erp4.report+json"], max_bytes: null },
+    media: {
+      content: ["application/json"],
+      report: ["application/vnd.erp4.report+json"],
+      max_bytes: null,
+      fields: null,
+    },
     sources: [
       {
         role: "cover",

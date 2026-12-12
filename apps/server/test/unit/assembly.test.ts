@@ -185,7 +185,7 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
-  test("content products: max_bytes, measure_content, importable and required_on_restore (ADR-0042 §1)", () => {
+  test("content products: max_bytes, fields, measure_content, importable and source flags (ADR-0042 §1, §12)", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);
     if (card === undefined || deck === undefined) throw new Error("fixture has card and deck");
@@ -212,7 +212,11 @@ describe("a broken game fails start-up with every problem at once", () => {
         collect(
           input([
             withProducts(
-              { ...card, media: { ...card.media, max_bytes: 0 }, importable: true },
+              {
+                ...card,
+                media: { ...card.media, max_bytes: 0, fields: [{ key: "a", title: "甲" }] },
+                importable: true,
+              },
               { ...deck, measure_content: measure },
             ),
           ]),
@@ -220,6 +224,7 @@ describe("a broken game fails start-up with every problem at once", () => {
       ),
     ).toEqual([
       'game card-lab product "card": media.max_bytes must be a positive safe integer',
+      'game card-lab product "card": media.fields is only for JSON contents',
       'game card-lab product "card": importable but required MEASURED attributes power have no measure_content',
       'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
     ]);

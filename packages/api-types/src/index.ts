@@ -1798,6 +1798,10 @@ export interface components {
                 content: string[];
                 report: string[] | null;
                 max_bytes: number | null;
+                fields: {
+                    key: string;
+                    title: string;
+                }[] | null;
             };
             sources: {
                 role: string;

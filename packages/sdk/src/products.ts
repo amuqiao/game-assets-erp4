@@ -46,6 +46,12 @@ export type ContentValidator = (content: Uint8Array, attributes: AttributeValues
  */
 export type ContentMeasurer = (content: Uint8Array) => AttributeValues;
 
+/** A top-level field of a JSON content and its title (`media.fields`). */
+export interface ContentField {
+  readonly key: string;
+  readonly title: string;
+}
+
 /** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */
 export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -65,11 +71,14 @@ export interface ProductDeclaration {
   /**
    * Exact allowed media types; without `report` items carry no report. `max_bytes`: the largest content accepted on
    * import and from production (absent: the server's default, `DEFAULT_CONTENT_MAX_BYTES` unless configured).
+   * `fields`: a JSON content (an object) is shown field by field with these titles, in this order, instead of as raw
+   * JSON (ADR-0042 §12); only for JSON media types.
    */
   readonly media: {
     readonly content: readonly string[];
     readonly report?: readonly string[];
     readonly max_bytes?: number;
+    readonly fields?: readonly ContentField[];
   };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;

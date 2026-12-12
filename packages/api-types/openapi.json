@@ -2745,12 +2745,39 @@
                     "type": "null"
                   }
                 ]
+              },
+              "fields": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "content",
               "report",
-              "max_bytes"
+              "max_bytes",
+              "fields"
             ],
             "additionalProperties": false
           },

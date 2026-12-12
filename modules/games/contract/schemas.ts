@@ -51,6 +51,8 @@ export const Product = z
       report: z.array(z.string()).nullable(),
       /** The content limit the product declares (bytes); null: the server's default (32 MiB unless configured). */
       max_bytes: z.int().min(1).nullable(),
+      /** JSON contents shown field by field with these titles (ADR-0042 §12); null: shown as JSON. */
+      fields: z.array(z.strictObject({ key: z.string(), title: z.string() })).nullable(),
     }),
     sources: z.array(
       z.strictObject({

@@ -101,6 +101,7 @@ export {
 } from "./platform-params.ts";
 export {
   type Condition,
+  type ContentField,
   type ContentMeasurer,
   type ContentValidator,
   DEFAULT_CONTENT_MAX_BYTES,

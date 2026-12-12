@@ -125,11 +125,16 @@ function checkProduced(game: GameDeclaration, run: JobRun): void {
   const product = game.products.find((p) => p.id === job.product);
   if (product === undefined) throw new Error(`Product ${job.product} of ${job.type} is not declared`);
   expect(run.output.items.length).toBeGreaterThan(0);
+  const measure = product.measure_content;
+  const measured = product.attributes.filter((a) => a.source === "MEASURED").map((a) => a.name);
   run.output.items.forEach((item, index) => {
+    // As production stores it (ADR-0042 §1): with `measure_content` the server reads the MEASURED attributes; the
+    // game may not supply them.
+    if (measure !== undefined)
+      expect(Object.keys(item.attributes).filter((name) => measured.includes(name))).toEqual([]);
+    const attributes = measure === undefined ? item.attributes : { ...item.attributes, ...measure(item.content.bytes) };
     expect(
-      attributeIssuesOf(product, item.attributes).map(
-        (i) => `item ${index} ${i.path.join("/")}: ${i.code} ${i.message}`,
-      ),
+      attributeIssuesOf(product, attributes).map((i) => `item ${index} ${i.path.join("/")}: ${i.code} ${i.message}`),
     ).toEqual([]);
   });
 }

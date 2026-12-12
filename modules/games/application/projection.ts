@@ -46,6 +46,7 @@ export function productDeclarationView(product: ProductDeclaration): Omit<Produc
       content: [...product.media.content],
       report: product.media.report ? [...product.media.report] : null,
       max_bytes: product.media.max_bytes ?? null,
+      fields: product.media.fields ? product.media.fields.map((f) => ({ key: f.key, title: f.title })) : null,
     },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,
