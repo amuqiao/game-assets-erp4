@@ -104,6 +104,9 @@ describe("assembleHost", () => {
       ["bead_bus2.level_build", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "jobs.compute"],
       ["bead_bus2.levels_make", "BATCH", "ORCHESTRATED", "production.batch"],
+      // 风格（ADR-0042 §3）：定版是叶子，参考图生成编排一个生图子 Job。
+      ["bead_bus2.style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.reference_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([

@@ -36,7 +36,14 @@ const optionalAttributes = (product: ProductDeclaration) =>
 describe("game", () => {
   test("珠车 2 declares its products, jobs, allocator, exporters and players", () => {
     expect(beadBus2Game).toMatchObject({ id: "bead-bus2", title: "珠车 2", errorPrefix: "BEAD_BUS2" });
-    expect(beadBus2Game.products.map((p) => p.id)).toEqual(["artwork", "sprite", "backdrop", "level"]);
+    expect(beadBus2Game.products.map((p) => p.id)).toEqual([
+      "artwork",
+      "sprite",
+      "backdrop",
+      "level",
+      "reference_image",
+      "style",
+    ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
       "bead_bus2.sprite_openai",
@@ -49,6 +56,8 @@ describe("game", () => {
       "bead_bus2.level_build",
       "bead_bus2.level_measure",
       "bead_bus2.levels_make",
+      "bead_bus2.style_finalize",
+      "bead_bus2.reference_image_generate",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -338,6 +347,17 @@ describe("jobs", () => {
       ["bead_bus2.level_build", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.level_measure", "PLAIN", "LEAF", "INTERNAL", "jobs.compute", false, 30 * MINUTE],
       ["bead_bus2.levels_make", "BATCH", null, "PUBLIC", null, false, null],
+      // 风格（ADR-0042 §3）：定版是免费的叶子；参考图生成买一张图（超时取声明本身）。
+      ["bead_bus2.style_finalize", "PRODUCTION", "LEAF", "PUBLIC", null, false, null],
+      [
+        "bead_bus2.reference_image_generate",
+        "PRODUCTION",
+        "ORCHESTRATED",
+        "PUBLIC",
+        null,
+        true,
+        beadBus2Game.jobs.find((j) => j.type === "bead_bus2.reference_image_generate")?.timeout_ms ?? null,
+      ],
     ]);
   });
 

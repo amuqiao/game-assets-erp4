@@ -1085,7 +1085,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 2 | I11 与产件 | multipart 要求 `metadata` 在文件之前（否则 400 `INVALID_REQUEST`）；上限按产品 `max_bytes`，缺省沿用 `ERP4_ITEMS_IMPORT_MAX_BYTES`；客户端传 `MEASURED` 属性 422；声明了 `measure_content` 的产品由服务端量出写入（导入与产件同一函数，幂等键比对用量出后的属性）；产件同样按产品上限校验体积 | unit（用例）、http（multipart 顺序与上限）、integration（导入） |
 | 3 | 回收站 | 来源角色声明 `required_on_restore` 时，来源已永久清除即拒绝恢复（新码 `TRASH_SOURCE_PURGED`）；列表的 `actions.restore` 同口径 | integration（恢复） |
 | 4 | 参考通道 | 游戏 Job 受理时，顶层单件件引用所属产品里声明 `required_on_restore` 的来源角色，其直接来源并入 `job_inputs`（角色 `<参数>.<来源角色>`）并 `lockAlive`；生产类型把并入的件按序冻结进依据，`readInput("style.references", i)` 可读；本根可用的参考 `{ item_id, sha256 }` 冻结进根依据、子 Job 继承；`images.generate` 收 `references: [{ sha256 }]`，只放行依据里的摘要，按摘要读原件并核对；模型字典加能力（参考张数上限、原生透明），子 Job 受理即拒 `IMAGE_MODEL_UNSUPPORTED`（422）；OpenAI 有参考时走图像编辑接口；证据记参考的件 id 与摘要（新列，迁移） | unit（并入、能力、适配器 msw）、integration（受理加锁、生图读参考） |
-| 5 | bead-bus2 | `reference_image`（PNG、可导入、量宽高；可选来源 `style`）、`style`（`application/vnd.erp4.style+json`，`references` 多件且 `required_on_restore`）；Job：画风定版 `style.finalize`、参考图生成 `reference_image.generate`（可选带画风：前缀与禁止事项并入提示词，参考图经参考通道传给生图；报告记生效提示词、模型、参考件与摘要、证据图） | unit（`runJob`、接入合同） |
+| 5 | bead-bus2 | `reference_image`（PNG、可导入、量宽高；可选来源 `style`）、`style`（`application/vnd.erp4.style+json`，`references` 多件且 `required_on_restore`）；Job：画风定版 `style_finalize`、参考图生成 `reference_image_generate`（可选带画风：前缀与禁止事项并入提示词，参考图经参考通道传给生图；报告记生效提示词、模型、参考件与摘要、证据图） | unit（`runJob`、接入合同） |
 | 6 | 工作台 | 素材库对 `importable` 产品显示「导入」：选文件 → 前端算 SHA-256 生成 `import_key` → 填 `GIVEN` 属性 → I11；超过产品上限（缺省 32 MiB）前端先提示 | web（msw） |
 | 7 | 文档 | 受影响 ADR 的实施偏差、模块 README、本节状态 | — |
 

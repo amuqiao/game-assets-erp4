@@ -22,6 +22,8 @@
 | --- | --- | --- |
 | `artwork` 画作 | PNG（调色板像素，一像素一珠，透明为空格） | — |
 | `level` 关卡 | JSON `bead-bus2-level@2`（含获胜见证） | `artwork` |
+| `reference_image` 参考图 | PNG（宽高由服务端量出；可在素材库导入） | `style` 可选（生成时带的画风） |
+| `style` 画风 | JSON `application/vnd.erp4.style+json`（描述、禁止事项、提示词前缀；抽屉按字段显示） | `references` → `reference_image` 1–8 张（恢复必需、随件并入原料） |
 
 关卡属性用于比较、定档、导出与原件校验。关卡报告先给结论与「规格要求、成品精测、判定」，再按出关链路逐步写准入、底稿、摆机制、加难、精测、挑选与出件，关键步配图。目标点、搜索损失、压力估计和随机胜率在报告中查看。[关卡属性](docs/adr/0003-level-format-and-witness.md#4-关卡属性件上阶梯与分配只读这些) · [出关报告](docs/adr/0010-production-orchestration.md#5-报告reportdocument)
 
@@ -38,6 +40,8 @@
 | `bead_bus2.level_make` | 编排根：准入（取 N、合并、目标点）→ 每波至多 8 个 `level_build` → `level_measure` 精测 → 挑选 → 落件与报告。常用参数为画作、规格、种子、候选数、产出数；规格接受 `easy`、`regular`、`hard` 或内联规格，未命中保留最近候选。可选的出关配置 `config` 只调停止规则（每候选评估上限、换起点耐心）与快测局数，留空取难度模型的默认；排布、加难与挑选是骨架的固定做法，规格里的难度模型同时决定搜索与验收，见 [B2-0010](docs/adr/0010-production-orchestration.md) §2–§4 |
 | `bead_bus2.level_build` / `level_measure` | INTERNAL 叶子，队列 `jobs.compute`；一候选一个 |
 | `bead_bus2.levels_make` | 批量出关（`select: ALL`，plan 显式写种子，可混合画作与规格） |
+| `bead_bus2.style_finalize` | 画风定版（免费叶子）：选参考图、写描述、禁止事项与提示词前缀，落成一件画风；件 id 即版本（ERP4 ADR-0042 §3） |
+| `bead_bus2.reference_image_generate` | 参考图生成（付费）：按画面买一张图；给了画风就把它的参考图（随附输入 `style.references`）作 `references` 交给 `images.generate`，前缀与禁止事项并入提示词；报告记生效提示词、模型、画风与参考摘要、出图（ERP4 ADR-0042 §6） |
 
 ## 工具
 
