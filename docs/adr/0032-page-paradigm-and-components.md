@@ -57,6 +57,9 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `VariantField` | `components/params-form/` | 用一个下拉框选择具名分支，其字段与校验由 RJSF 处理 | 80 | @rjsf/antd、antd |
 | `TuningTemplate` | `components/params-form/` | 根调参字段折叠区，保留 antd 对象模板 | 60 | @rjsf/antd |
 | `CopyRef` | `components/` | 复制引用 | 80 | antd |
+| `FrameView` | `components/content/` | 横条原图按帧切开、标 1…N（界面图按状态通道的状态名标注），可叠网格与脚底基线；按像素放大、不平滑；背景棋盘格 / 深 / 浅切换（ADR-0042 §12，M11 阶段 2） | 200 | antd |
+| `FramePlayer` | `components/content/` | 序列帧播放：播放、暂停、循环、单步前后、速度（默认 8 fps，只在预览里，不保存）；洋葱皮（上一帧半透明叠在下面）（ADR-0042 §12，M11 阶段 2） | 200 | antd |
+| `FrameCompare` | `components/content/` | 2–4 件序列帧并排、同一时钟同步播放（ADR-0042 §12，M11 阶段 2） | 120 | antd |
 | `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 
 M11 的报告 `AUDIO` 块、音频播放与并排试听、界面图九宫格边距预览（ADR-0042 §12）实现时登记进本表，用 antd 与浏览器原生 `<audio>`，不引新库。
