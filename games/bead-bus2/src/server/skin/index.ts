@@ -1,0 +1,750 @@
+// 游戏素材类的图片产品与它们的 Job（ADR-0042 §1、§4、§6、§12，M11 阶段 2a）：皮肤图 `skin_image`（车、小人、珠子、
+// 场景、图标、特效、序列帧横条）与界面图 `ui_image`（按钮、面板等，带九宫格边距）。生产都带画风：画风的参考图经
+// `readInput("style.references", i)` 读出，作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
+// 多帧时让模型在一张图里按网格画 N 帧（一次买一张），再由 SDK 工序切开、对齐、拼成横条；界面图每帧按交付尺寸与边距做
+// 九宫格规整。报告先结论（要求、实测、判定对照），再按生产链路一步一节（ADR-0023 §2）。
+import {
+  type AttributeDeclaration,
+  choice,
+  defineJob,
+  defineProduct,
+  type InputItem,
+  itemRef,
+  type OrchestrationContext,
+  REPORT_MEDIA_TYPE,
+  type ReportBlock,
+  type SourceDeclaration,
+  z,
+} from "@erp4/sdk";
+import {
+  type Canvas,
+  type CellReading,
+  cellBox,
+  cropImage,
+  decodePng,
+  encodePng,
+  GRID_MAX,
+  GRID_STRIP_PROCESS,
+  type GridLayout,
+  gridLayout,
+  gridToStrip,
+  joinStrip,
+  NINE_SLICE_PROCESS,
+  type NineSliceResult,
+  nineSliceFit,
+  pickGrid,
+  RESIZE_PROCESS,
+  type RgbaImage,
+  readGrid,
+} from "@erp4/sdk/png";
+import { IMAGES_GENERATE } from "../art/jobs.ts";
+import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import { decodeStyle, type StyleContent, styledPrompt } from "../style/content.ts";
+import {
+  FRAME_SIDE_MAX,
+  FRAMES_MAX,
+  hasAlpha,
+  measureStrip,
+  SLOT_NAME,
+  STATE_NAME,
+  validateSkinImage,
+  validateUiImage,
+} from "./content.ts";
+
+export * from "./content.ts";
+
+/** 生图画布：`images.generate` 的三档（ADR-0042 §4 按它们挑网格）。 */
+export const CANVASES: readonly Canvas[] = [
+  { width: 1024, height: 1024 },
+  { width: 1536, height: 1024 },
+  { width: 1024, height: 1536 },
+];
+const sizeOf = (canvas: Canvas) => `${canvas.width}x${canvas.height}`;
+
+/** 透明底时每边留白占帧的比例（缩放与留白，可调令牌）。 */
+export const STRIP_PADDING = 0.06;
+/** `images.generate` 的提示词上限。 */
+const PROMPT_MAX = 4000;
+/** 衍生参考每个角色最多几件。 */
+const DERIVED_MAX = 8;
+/** 九宫格每条边距的上限（像素）。 */
+const SLICE_MAX = 1024;
+
+// ---- 产品 --------------------------------------------------------------------------------------------------------
+
+const px = { unit: "px" } as const;
+const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
+  {
+    name: "target_slot",
+    title: "目标槽",
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 80 },
+    required: true,
+    source: "GIVEN",
+    key: true,
+    description: "游戏槽表里的槽名；只用于筛选与分配时的优先顺序，不是硬条件",
+  },
+  {
+    name: "frames",
+    title: "帧数",
+    type: "INTEGER",
+    constraints: { min: 1, max: FRAMES_MAX },
+    required: true,
+    source: "GIVEN",
+    key: keyFrames,
+    description: "横条自左向右的等宽帧数（1 = 单图），取自槽的规格",
+  },
+  {
+    name: "frame_width",
+    title: "帧宽",
+    type: "INTEGER",
+    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    required: true,
+    source: "GIVEN",
+    ...px,
+    description: "取自槽的规格；入库时核对宽 = 帧宽 × 帧数",
+  },
+  {
+    name: "width",
+    title: "宽",
+    type: "INTEGER",
+    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    required: true,
+    source: "MEASURED",
+    key: true,
+    ...px,
+    description: "整条横条的宽",
+  },
+  {
+    name: "height",
+    title: "高",
+    type: "INTEGER",
+    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    required: true,
+    source: "MEASURED",
+    key: true,
+    ...px,
+  },
+  {
+    name: "alpha",
+    title: "透明",
+    type: "BOOLEAN",
+    required: true,
+    source: "MEASURED",
+    description: "有不完全不透明的像素",
+  },
+  {
+    name: "channel",
+    title: "状态通道",
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 32 },
+    required: false,
+    source: "GIVEN",
+    description: "游戏里按哪个姿态通道选帧（皮肤登记的 channel）",
+  },
+  {
+    name: "states",
+    title: "状态名",
+    type: "LIST",
+    item_type: "STRING",
+    constraints: { min_items: 1, max_items: FRAMES_MAX, min_length: 1, max_length: 32 },
+    required: false,
+    source: "GIVEN",
+    description: "按帧顺序一帧一个；工作台按它给帧标注",
+  },
+];
+
+const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
+  name,
+  title,
+  type: "INTEGER",
+  constraints: { min: 0, max: SLICE_MAX },
+  required: true,
+  source: "GIVEN",
+  key: true,
+  ...px,
+  description: "九宫格边距，取自槽的规格",
+});
+
+const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] => [
+  { role: "style", title: "画风", product: "style", required: true },
+  { role: derivedRole, title: derivedTitle, product, required: false, many: { min: 1, max: DERIVED_MAX } },
+  {
+    role: "derived_from_reference",
+    title: "衍生自参考图",
+    product: "reference_image",
+    required: false,
+    many: { min: 1, max: DERIVED_MAX },
+  },
+];
+
+const FRAMES_MEDIA = { count: "frames", labels: "states" } as const;
+
+export const skinImage = defineProduct({
+  id: "skin_image",
+  title: "皮肤图",
+  description: "游戏里的图：车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条",
+  attributes: stripAttributes(true).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
+  title_attribute: "target_slot",
+  summary_attributes: ["frames", "width", "height", "alpha"],
+  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: FRAMES_MEDIA },
+  sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
+  validate_content: validateSkinImage,
+  measure_content: measureStrip,
+  appearance: { icon: "STAR", color: "LIME" },
+});
+
+export const uiImage = defineProduct({
+  id: "ui_image",
+  title: "界面图",
+  description: "按钮、面板、标签底、适龄提示图标等界面图；PNG，带九宫格边距，可有状态帧横条",
+  attributes: [
+    ...stripAttributes(true),
+    sliceAttribute("slice_top", "上边距"),
+    sliceAttribute("slice_right", "右边距"),
+    sliceAttribute("slice_bottom", "下边距"),
+    sliceAttribute("slice_left", "左边距"),
+  ],
+  title_attribute: "target_slot",
+  summary_attributes: ["frames", "width", "height", "slice_top", "slice_right", "slice_bottom", "slice_left"],
+  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: FRAMES_MEDIA },
+  sources: sourcesOf("derived_from_ui", "衍生自界面图", "ui_image"),
+  validate_content: validateUiImage,
+  measure_content: measureStrip,
+  appearance: { icon: "BUILD", color: "ORANGE" },
+});
+
+// ---- 参数 --------------------------------------------------------------------------------------------------------
+
+const frameSide = (title: string) =>
+  z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
+
+const common = {
+  target_slot: z
+    .string()
+    .regex(SLOT_NAME)
+    .meta({ title: "目标槽", description: "游戏槽表里的槽名，如 bead.body；写进件的属性" }),
+  prompt: z.string().min(1).max(1000).meta({ title: "画面", description: "画什么（英文更稳）" }),
+  style: itemRef("style").meta({ title: "画风", description: "带着画风的参考图生图，前缀与禁止事项并入提示词" }),
+  frames: z
+    .int()
+    .min(1)
+    .max(FRAMES_MAX)
+    .default(1)
+    .meta({ title: "帧数", description: "1 = 单图；多帧时在一张图里按网格画，再切开拼成横条" }),
+  frame_width: frameSide("帧宽"),
+  frame_height: frameSide("帧高"),
+  grid: z
+    .strictObject({
+      columns: z.int().min(1).max(GRID_MAX).meta({ title: "列" }),
+      rows: z.int().min(1).max(GRID_MAX).meta({ title: "行" }),
+    })
+    .optional()
+    .meta({ title: "网格", description: "不填按帧宽高比在三档画布里自动挑；填了按它画（列 × 行放得下帧数）" }),
+  frame_notes: z
+    .array(z.string().min(1).max(80))
+    .min(1)
+    .max(FRAMES_MAX)
+    .optional()
+    .meta({ title: "逐帧说明", description: "按帧顺序一帧一句（如 left foot forward），写进提示词" }),
+  channel: z
+    .string()
+    .regex(STATE_NAME)
+    .optional()
+    .meta({ title: "状态通道", description: "游戏里按哪个姿态通道选帧；写进件的属性" }),
+  states: z
+    .array(z.string().regex(STATE_NAME))
+    .min(1)
+    .max(FRAMES_MAX)
+    .optional()
+    .meta({ title: "状态名", description: "按帧顺序一帧一个（如 normal、pressed、disabled）；写进提示词与件的属性" }),
+  alpha: z.boolean().default(true).meta({ title: "透明底", description: "透明底取内容对齐留白；不透明则铺满裁切" }),
+  quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("medium").meta({ title: "生图质量" }),
+};
+
+interface CommonParams {
+  readonly frames: number;
+  readonly frame_width: number;
+  readonly frame_height: number;
+  readonly grid?: { readonly columns: number; readonly rows: number } | undefined;
+  readonly frame_notes?: readonly string[] | undefined;
+  readonly states?: readonly string[] | undefined;
+}
+
+function commonProblems(p: CommonParams): { path: string; message: string }[] {
+  const problems: { path: string; message: string }[] = [];
+  if (p.frames * p.frame_width > FRAME_SIDE_MAX)
+    problems.push({ path: "frame_width", message: `横条宽 ${p.frames} × ${p.frame_width} 超过 ${FRAME_SIDE_MAX}` });
+  if (p.grid !== undefined && p.grid.columns * p.grid.rows < p.frames)
+    problems.push({ path: "grid", message: `网格 ${p.grid.columns} × ${p.grid.rows} 放不下 ${p.frames} 帧` });
+  for (const [path, list] of [
+    ["states", p.states],
+    ["frame_notes", p.frame_notes],
+  ] as const)
+    if (list !== undefined && list.length !== p.frames)
+      problems.push({ path, message: `${list.length} 个，帧数是 ${p.frames}` });
+  if (p.states !== undefined && new Set(p.states).size !== p.states.length)
+    problems.push({ path: "states", message: "状态名有重复" });
+  return problems;
+}
+
+export const SkinImageGenerateParams = z.strictObject(common).superRefine((p, issue) => {
+  for (const { path, message } of commonProblems(p)) issue.addIssue({ code: "custom", path: [path], message });
+});
+type SkinParams = z.output<typeof SkinImageGenerateParams>;
+
+const sliceSide = (title: string) => z.int().min(0).max(SLICE_MAX).meta({ title });
+export const UiImageGenerateParams = z
+  .strictObject({
+    ...common,
+    slice: z
+      .strictObject({
+        top: sliceSide("上"),
+        right: sliceSide("右"),
+        bottom: sliceSide("下"),
+        left: sliceSide("左"),
+      })
+      .meta({ title: "九宫格边距", description: "交付尺寸下的像素；四角不拉伸，边带单向拉伸，中心双向拉伸" }),
+  })
+  .superRefine((p, issue) => {
+    for (const { path, message } of commonProblems(p)) issue.addIssue({ code: "custom", path: [path], message });
+    if (p.slice.left + p.slice.right >= p.frame_width)
+      issue.addIssue({ code: "custom", path: ["slice"], message: "左右边距之和要小于帧宽" });
+    if (p.slice.top + p.slice.bottom >= p.frame_height)
+      issue.addIssue({ code: "custom", path: ["slice"], message: "上下边距之和要小于帧高" });
+  });
+type UiParams = z.output<typeof UiImageGenerateParams>;
+
+// ---- 生成 --------------------------------------------------------------------------------------------------------
+
+/** 网格：指定了就在三档画布里挑格的宽高比最贴近帧的那档，否则连行列一起挑（ADR-0042 §4）。 */
+export function layoutFor(p: CommonParams): GridLayout {
+  const aspect = p.frame_width / p.frame_height;
+  if (p.grid === undefined) return pickGrid(p.frames, aspect, CANVASES);
+  const { columns, rows } = p.grid;
+  const off = (layout: GridLayout) => Math.abs(Math.log(layout.cell.width / layout.cell.height / aspect));
+  return CANVASES.map((canvas) => gridLayout(columns, rows, canvas)).reduce((best, next) =>
+    off(next) < off(best) - 1e-12 ? next : best,
+  );
+}
+
+/**
+ * 交给模型的画面：单帧就是画面本身（透明底时要求居中、不画地面）；多帧写清网格、阅读顺序、空格、每格一帧且不触边、
+ * 同一角色同一大小同一地面线，再逐帧列出说明。
+ */
+export function gridPrompt(
+  subject: string,
+  layout: GridLayout,
+  frames: number,
+  alpha: boolean,
+  notes: readonly string[] | undefined,
+): string {
+  const background = alpha ? "Fully transparent background, no ground shadow, no frame or border." : "";
+  if (frames === 1)
+    return [subject, alpha ? `Single subject centred with margin around it. ${background}` : ""]
+      .filter((part) => part !== "")
+      .join("\n");
+  const cells = layout.columns * layout.rows;
+  const lines = [
+    `A sheet of ${frames} frames of: ${subject}`,
+    `Layout: a grid of ${layout.columns} columns × ${layout.rows} rows of equal cells filling the whole image; frames go left to right, then top to bottom.`,
+    ...(cells > frames ? [`Leave the last ${cells - frames} cell(s) completely empty.`] : []),
+    "Each cell holds exactly one complete frame, centred and not touching the cell edges; the same subject at the same size, viewpoint and ground line in every cell. No grid lines, borders, labels or numbers.",
+    ...(background === "" ? [] : [background]),
+    ...(notes ?? []).map((note, i) => `Frame ${i + 1}: ${note}`),
+  ];
+  return lines.join("\n");
+}
+
+interface Styled {
+  readonly item: InputItem;
+  readonly content: StyleContent;
+  readonly references: readonly InputItem[];
+}
+
+type GenerateContext = OrchestrationContext<SkinParams> | OrchestrationContext<UiParams>;
+
+/** 读画风原件与它的参考图（随附输入 `style.references`，按定版顺序）。 */
+async function readStyle(ctx: GenerateContext): Promise<Styled> {
+  const item = await ctx.readInput("style");
+  const references: InputItem[] = [];
+  for (let i = 0; ; i += 1) {
+    const reference = await ctx.readOptionalInput("style.references", i);
+    if (reference === null) break;
+    references.push(reference);
+  }
+  return { item, content: decodeStyle(item.content), references };
+}
+
+const IMAGE_KEY = "image";
+const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
+
+interface Bought {
+  readonly evidence_id: string;
+  readonly model: string;
+  readonly image: RgbaImage;
+}
+
+/** 买一张网格图（一个 `images.generate` 子 Job）；买不到即失败（结果未知时报买图中止）。 */
+async function buyGrid(
+  ctx: GenerateContext,
+  prompt: string,
+  layout: GridLayout,
+  p: { readonly alpha: boolean; readonly quality: string },
+  styled: Styled,
+): Promise<Bought> {
+  if (prompt.length > PROMPT_MAX)
+    return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `提示词 ${prompt.length} 字，上限 ${PROMPT_MAX}`);
+  await ctx.submitChild(
+    IMAGE_KEY,
+    IMAGES_GENERATE,
+    {
+      prompt,
+      size: sizeOf(layout.canvas),
+      quality: p.quality,
+      background: p.alpha ? "transparent" : "opaque",
+      ...(styled.references.length === 0 ? {} : { references: styled.references.map((r) => ({ sha256: r.sha256 })) }),
+    },
+    { required: false },
+  );
+  const child = (await ctx.awaitChildren([IMAGE_KEY])).children[IMAGE_KEY];
+  if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${IMAGE_KEY}`);
+  if (child.state !== "SUCCEEDED")
+    return ctx.fail(
+      ["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"].includes(child.code)
+        ? "IMAGE_PURCHASE_HALTED"
+        : "BEAD_BUS2_NO_CANDIDATE",
+      `生图失败（${child.code}）`,
+    );
+  const bought = ImagesResult.parse(child.result);
+  const image = decodePng((await ctx.readEvidence(bought.evidence_id)).content);
+  if (image.width !== layout.canvas.width || image.height !== layout.canvas.height)
+    throw new Error(`images.generate returned ${image.width}×${image.height} for ${sizeOf(layout.canvas)}`);
+  return { ...bought, image };
+}
+
+/** 该有内容的格是空的：不落件（重买由用户决定）。 */
+function failOnEmpty(ctx: GenerateContext, cells: readonly CellReading[], frames: number, layout: GridLayout): void {
+  const empty = cells.slice(0, frames).filter((c) => c.content === null);
+  if (empty.length > 0)
+    ctx.fail(
+      "BEAD_BUS2_GRID_UNMET",
+      `网格 ${layout.columns} × ${layout.rows} 的第 ${empty.map((c) => c.index + 1).join("、")} 格是空的（要 ${frames} 帧）`,
+    );
+}
+
+// ---- 报告 --------------------------------------------------------------------------------------------------------
+
+const report = (blocks: readonly ReportBlock[]) => ({
+  bytes: new TextEncoder().encode(JSON.stringify({ blocks })),
+  media_type: REPORT_MEDIA_TYPE,
+});
+const processText = (p: { id: string; version: number }) => `${p.id} v${p.version}`;
+const boxText = (c: CellReading) =>
+  c.content === null ? "空" : `${c.content.width} × ${c.content.height}（@${c.content.x},${c.content.y}）`;
+const gridText = (layout: GridLayout) =>
+  `${layout.columns} × ${layout.rows}（画布 ${layout.canvas.width} × ${layout.canvas.height}，每格 ${layout.cell.width} × ${layout.cell.height}）`;
+const frameName = (states: readonly string[] | undefined, i: number) =>
+  states === undefined ? `第 ${i + 1} 帧` : `第 ${i + 1} 帧（${states[i]}）`;
+
+function conclusionRows(
+  p: CommonParams & { readonly alpha: boolean },
+  strip: RgbaImage,
+  layout: GridLayout,
+  cells: readonly CellReading[],
+): ConclusionRow[] {
+  const filled = cells.slice(0, p.frames).filter((c) => c.content !== null).length;
+  const transparent = hasAlpha(strip);
+  return [
+    { item: "帧数", requirement: `${p.frames} 帧`, measured: `${filled} 格有内容`, verdict: "通过" },
+    {
+      item: "帧尺寸",
+      requirement: `${p.frame_width} × ${p.frame_height}`,
+      measured: `横条 ${strip.width} × ${strip.height}`,
+      verdict: strip.width === p.frame_width * p.frames && strip.height === p.frame_height ? "通过" : "不通过",
+    },
+    {
+      item: "透明",
+      requirement: p.alpha ? "透明底" : "不透明",
+      measured: transparent ? "有透明像素" : "全不透明",
+      verdict: transparent === p.alpha ? "通过" : "不符",
+    },
+    { item: "网格", requirement: "—", measured: gridText(layout), verdict: "—" },
+  ];
+}
+
+function generateStep(
+  prompt: string,
+  bought: Bought,
+  styled: Styled,
+  layout: GridLayout,
+  quality: string,
+): ReportBlock {
+  const label = String(styled.item.attributes.label);
+  return step("生成", `模型 ${bought.model}，画风「${label}」，网格 ${layout.columns} × ${layout.rows}`, [
+    { kind: "LIST", title: "生效提示词", entries: [prompt] },
+    {
+      kind: "TABLE",
+      title: "生图",
+      columns: [
+        { key: "field", label: "项" },
+        { key: "value", label: "值" },
+      ],
+      rows: [
+        { field: "模型", value: bought.model },
+        { field: "画布", value: sizeOf(layout.canvas) },
+        { field: "网格布局", value: gridText(layout) },
+        { field: "质量", value: quality },
+        { field: "画风", value: `${styled.item.attributes.name}（${label}）${styled.item.item_id}` },
+      ],
+    },
+    ...(styled.references.length === 0
+      ? []
+      : [
+          {
+            kind: "TABLE" as const,
+            title: "交给模型的参考",
+            columns: [
+              { key: "order", label: "顺序" },
+              { key: "name", label: "名称" },
+              { key: "item", label: "件" },
+              { key: "sha256", label: "摘要" },
+            ],
+            rows: styled.references.map((r, i) => ({
+              order: i + 1,
+              name: String(r.attributes.name),
+              item: r.item_id,
+              sha256: r.sha256.slice(0, 12),
+            })),
+          },
+        ]),
+    {
+      kind: "IMAGES",
+      title: "出图",
+      images: [{ label: "网格图", source: { kind: "EVIDENCE", evidence_id: bought.evidence_id } }],
+    },
+  ]);
+}
+
+function cellsTable(cells: readonly CellReading[], frames: number, states: readonly string[] | undefined): ReportBlock {
+  return {
+    kind: "TABLE",
+    title: "各格",
+    columns: [
+      { key: "cell", label: "格" },
+      { key: "use", label: "用途" },
+      { key: "box", label: "内容框" },
+      { key: "edge", label: "触边" },
+    ],
+    rows: cells.map((c) => ({
+      cell: c.index + 1,
+      use: c.index < frames ? frameName(states, c.index) : c.content === null ? "空格" : "多画的格（不用）",
+      box: boxText(c),
+      edge: c.touches_edge ? "是（可能跨格或被切）" : "否",
+    })),
+  };
+}
+
+// ---- Job ---------------------------------------------------------------------------------------------------------
+
+export const skinImageGenerate = defineJob({
+  type: "bead_bus2.skin_image_generate",
+  title: "皮肤图生成",
+  description: "带画风生成一件皮肤图：单图，或在一张图里按网格画 N 帧再切开、对齐、拼成横条；透明底按内容底边居中留白",
+  kind: "PRODUCTION",
+  product: "skin_image",
+  max_items: 1,
+  execution: "ORCHESTRATED",
+  inputs: ["style"],
+  child_types: [IMAGES_GENERATE],
+  paid: true,
+  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_GRID_UNMET", "BEAD_BUS2_PROMPT_TOO_LONG"],
+  params: SkinImageGenerateParams,
+  timeout_ms: 600_000,
+  async run(ctx, params) {
+    const styled = await readStyle(ctx);
+    const layout = layoutFor(params);
+    const prompt = styledPrompt(
+      styled.content,
+      gridPrompt(params.prompt, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
+    );
+    const bought = await buyGrid(ctx, prompt, layout, params, styled);
+    const result = gridToStrip(bought.image, layout, {
+      frames: params.frames,
+      frame_width: params.frame_width,
+      frame_height: params.frame_height,
+      alpha: params.alpha,
+      padding: STRIP_PADDING,
+    });
+    failOnEmpty(ctx, result.cells, params.frames, layout);
+    const { strip } = result;
+    const blocks: ReportBlock[] = [
+      conclusionTable(conclusionRows(params, strip, layout, result.cells)),
+      generateStep(prompt, bought, styled, layout, params.quality),
+      step(
+        "网格转横条",
+        `切 ${layout.columns * layout.rows} 格，取前 ${params.frames} 格拼成 ${strip.width} × ${strip.height} 的横条${
+          result.extra.length === 0 ? "" : `；多画了 ${result.extra.length} 格`
+        }`,
+        [cellsTable(result.cells, params.frames, params.states)],
+      ),
+      step(
+        "规整（缩放与留白）",
+        params.alpha
+          ? `各帧按内容框共同缩放 ${result.scale.toFixed(3)}，底边居中，留白 ${STRIP_PADDING * 100}%`
+          : `各格按帧宽高比居中裁切后铺满，缩放 ${result.scale.toFixed(3)}`,
+        [
+          {
+            kind: "TABLE",
+            title: "工序",
+            columns: [
+              { key: "field", label: "项" },
+              { key: "value", label: "值" },
+            ],
+            rows: [
+              { field: "工序", value: `${processText(GRID_STRIP_PROCESS)}、${processText(RESIZE_PROCESS)}` },
+              { field: "对齐", value: params.alpha ? "内容框底边居中（脚底基线）" : "居中裁切铺满" },
+              { field: "比例", value: result.scale.toFixed(4) },
+              { field: "留白", value: params.alpha ? `每边 ${STRIP_PADDING * 100}%` : "—" },
+            ],
+          },
+        ],
+      ),
+    ];
+    return {
+      items: [
+        {
+          attributes: givenAttributes(params),
+          content: { bytes: encodePng(strip), media_type: "image/png" },
+          report: report(blocks),
+        },
+      ],
+    };
+  },
+});
+
+/** 件的 `GIVEN` 属性（宽、高、透明由服务端量）。 */
+function givenAttributes(p: CommonParams & { readonly target_slot: string; readonly channel?: string | undefined }) {
+  return {
+    target_slot: p.target_slot,
+    frames: p.frames,
+    frame_width: p.frame_width,
+    ...(p.channel === undefined ? {} : { channel: p.channel }),
+    ...(p.states === undefined ? {} : { states: [...p.states] }),
+  };
+}
+
+/** 界面图提示词：九宫格友好（装饰只在四角，边与中心平直，不写字），状态名逐帧写进去。 */
+const uiSubject = (prompt: string) =>
+  `${prompt}. A game UI element designed for 9-slice scaling: decoration only in the four corners, straight plain edges, a plain centre, no text.`;
+
+export const uiImageGenerate = defineJob({
+  type: "bead_bus2.ui_image_generate",
+  title: "界面图生成",
+  description:
+    "带画风生成一件界面图：按交付尺寸与九宫格边距规整四角与边带；有状态时在一张图里按网格画各状态，再拼成横条",
+  kind: "PRODUCTION",
+  product: "ui_image",
+  max_items: 1,
+  execution: "ORCHESTRATED",
+  inputs: ["style"],
+  child_types: [IMAGES_GENERATE],
+  paid: true,
+  errors: ["BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_GRID_UNMET", "BEAD_BUS2_PROMPT_TOO_LONG"],
+  params: UiImageGenerateParams,
+  timeout_ms: 600_000,
+  async run(ctx, params) {
+    const styled = await readStyle(ctx);
+    const layout = layoutFor(params);
+    const notes = params.frame_notes ?? params.states?.map((state) => `the "${state}" state`);
+    const prompt = styledPrompt(
+      styled.content,
+      gridPrompt(uiSubject(params.prompt), layout, params.frames, params.alpha, notes),
+    );
+    const bought = await buyGrid(ctx, prompt, layout, params, styled);
+    const cells = readGrid(bought.image, layout);
+    failOnEmpty(ctx, cells, params.frames, layout);
+    const fitted: NineSliceResult[] = cells.slice(0, params.frames).map((c) => {
+      const box = cellBox(layout, c.index);
+      const source =
+        params.alpha && c.content !== null
+          ? cropImage(bought.image, { ...c.content, x: box.x + c.content.x, y: box.y + c.content.y })
+          : cropImage(bought.image, box);
+      return nineSliceFit(source, params.frame_width, params.frame_height, params.slice);
+    });
+    const strip = joinStrip(fitted.map((f) => f.image));
+    const { top, right, bottom, left } = params.slice;
+    const blocks: ReportBlock[] = [
+      conclusionTable([
+        ...conclusionRows(params, strip, layout, cells),
+        {
+          item: "九宫格边距",
+          requirement: `上 ${top} 右 ${right} 下 ${bottom} 左 ${left}`,
+          measured: "四角等比，边带已沿拉伸方向取平均",
+          verdict: "通过",
+        },
+        ...(params.states === undefined
+          ? []
+          : [
+              {
+                item: "状态帧",
+                requirement: params.states.join("、"),
+                measured: `${params.frames} 帧`,
+                verdict: "通过",
+              },
+            ]),
+      ]),
+      generateStep(prompt, bought, styled, layout, params.quality),
+      step(
+        "九宫格规整",
+        `${params.frames} 帧各按 ${params.frame_width} × ${params.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}）`,
+        [
+          cellsTable(cells, params.frames, params.states),
+          {
+            kind: "TABLE",
+            title: "各帧规整",
+            columns: [
+              { key: "frame", label: "帧" },
+              { key: "scale", label: "比例" },
+              { key: "residual", label: "规整前边带残差（上 / 右 / 下 / 左）" },
+            ],
+            rows: fitted.map((f, i) => ({
+              frame: frameName(params.states, i),
+              scale: f.scale.toFixed(4),
+              residual: `${f.residual.top} / ${f.residual.right} / ${f.residual.bottom} / ${f.residual.left}`,
+            })),
+          },
+        ],
+      ),
+      ...(params.frames === 1
+        ? []
+        : [
+            step("横条", `${params.frames} 帧自左向右拼成 ${strip.width} × ${strip.height}`, [
+              {
+                kind: "LIST",
+                title: "帧顺序",
+                entries: Array.from({ length: params.frames }, (_, i) => frameName(params.states, i)),
+              },
+            ]),
+          ]),
+    ];
+    return {
+      items: [
+        {
+          attributes: {
+            ...givenAttributes(params),
+            slice_top: top,
+            slice_right: right,
+            slice_bottom: bottom,
+            slice_left: left,
+          },
+          content: { bytes: encodePng(strip), media_type: "image/png" },
+          report: report(blocks),
+        },
+      ],
+    };
+  },
+});
+
+export const SKIN_PRODUCTS = [skinImage, uiImage] as const;
+export const SKIN_JOBS = [skinImageGenerate, uiImageGenerate] as const;

@@ -56,6 +56,7 @@ import {
   validateSpriteContent,
 } from "./src/server/index.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
+import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
@@ -115,6 +116,20 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "素材不合格",
     hint: "看失败详情各候选越界的读数（背景：硬边、平均区域、孤立像素、保真）；重新出图会重新抽场景",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_GRID_UNMET",
+    status: null,
+    title: "网格图少画了帧",
+    hint: "看详情里哪几格是空的；图已买下（报告与证据可看），重新提交会重买；可改逐帧说明、指定网格或减少帧数",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_PROMPT_TOO_LONG",
+    status: null,
+    title: "提示词太长",
+    hint: "画风前缀、禁止事项、画面与逐帧说明合起来超过生图上限；缩短画面或逐帧说明；没有买图",
     retryable: false,
   },
   {
@@ -971,7 +986,7 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS],
+  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS],
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,
@@ -982,6 +997,7 @@ export const beadBus2Game = defineGame({
     levelMeasure,
     levelsMake,
     ...STYLE_JOBS,
+    ...SKIN_JOBS,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

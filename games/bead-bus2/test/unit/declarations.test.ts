@@ -43,6 +43,8 @@ describe("game", () => {
       "level",
       "reference_image",
       "style",
+      "skin_image",
+      "ui_image",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -58,6 +60,8 @@ describe("game", () => {
       "bead_bus2.levels_make",
       "bead_bus2.style_finalize",
       "bead_bus2.reference_image_generate",
+      "bead_bus2.skin_image_generate",
+      "bead_bus2.ui_image_generate",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -88,6 +92,8 @@ describe("game", () => {
       "BEAD_BUS2_NO_CANDIDATE",
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_ASSET_NOT_ADMITTED",
+      "BEAD_BUS2_GRID_UNMET",
+      "BEAD_BUS2_PROMPT_TOO_LONG",
       "BEAD_BUS2_SPEC_INVALID",
       "BEAD_BUS2_BASE_UNBUILDABLE",
       "BEAD_BUS2_READINGS_UNKNOWN",
@@ -358,6 +364,16 @@ describe("jobs", () => {
         true,
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.reference_image_generate")?.timeout_ms ?? null,
       ],
+      // 皮肤图与界面图（ADR-0042 §4）：各买一张网格图（超时取声明本身）。
+      ...["skin_image_generate", "ui_image_generate"].map((key) => [
+        `bead_bus2.${key}`,
+        "PRODUCTION",
+        "ORCHESTRATED",
+        "PUBLIC",
+        null,
+        true,
+        beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
+      ]),
     ]);
   });
 

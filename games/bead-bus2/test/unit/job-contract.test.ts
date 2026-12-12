@@ -8,6 +8,7 @@ import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
+import { gridSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
 import { PIXEL_STORY, textsResult } from "./support/plans.ts";
@@ -177,6 +178,39 @@ describeJobContract(beadBus2Game, [
     params: { name: "猫", prompt: "a cat", style: STYLE_ITEM.item_id },
     inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
     evidence: [evidence("ev-1", pixelArt())],
+    stubs: { "images.generate": images },
+  },
+  // 皮肤图与界面图（ADR-0042 §4）：带画风买一张网格图，切成横条或九宫格规整。
+  {
+    name: "skin_image_generate (2 frames)",
+    type: "bead_bus2.skin_image_generate",
+    params: {
+      target_slot: "bead.body",
+      prompt: "a bead",
+      style: STYLE_ITEM.item_id,
+      frames: 2,
+      frame_width: 32,
+      frame_height: 32,
+    },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", gridSheet(1536, 1024, 2, 1))],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "ui_image_generate (states)",
+    type: "bead_bus2.ui_image_generate",
+    params: {
+      target_slot: "ui.button",
+      prompt: "a round button",
+      style: STYLE_ITEM.item_id,
+      frames: 2,
+      states: ["normal", "pressed"],
+      frame_width: 64,
+      frame_height: 32,
+      slice: { top: 8, right: 8, bottom: 8, left: 8 },
+    },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", gridSheet(1024, 1024, 1, 2))],
     stubs: { "images.generate": images },
   },
 ]);

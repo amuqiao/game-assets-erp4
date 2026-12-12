@@ -1,0 +1,254 @@
+// 皮肤图与界面图（ADR-0042 §1、§4、§6、§12）：原件核对（宽 = 帧宽 × 帧数、状态名、边距）与量属性；网格的挑选与提示词；
+// 两个生产 Job 带画风买一张网格图，切成横条（底边对齐）或按九宫格规整，空格即失败，报告按结论 → 生成 → 工序。
+
+import { createHash } from "node:crypto";
+import { type Evidence, ReportDocumentSchema } from "@erp4/sdk";
+import { contentBox, decodePng, encodePng } from "@erp4/sdk/png";
+import { type ChildCall, runJob, type TestInputItem } from "@erp4/sdk/testing";
+import { describe, expect, test } from "vitest";
+import { beadBus2Game } from "../../module.ts";
+import {
+  gridPrompt,
+  layoutFor,
+  measureStrip,
+  SkinImageGenerateParams,
+  UiImageGenerateParams,
+  validateSkinImage,
+  validateUiImage,
+} from "../../src/server/skin/index.ts";
+import { encodeStyle, STYLE_MEDIA_TYPE, styledPrompt } from "../../src/server/style/index.ts";
+import { gridSheet } from "./support/grid-sheet.ts";
+
+const solid = (width: number, height: number, alpha = 255) =>
+  encodePng({ width, height, data: new Uint8Array(width * height * 4).fill(alpha) });
+
+const REFERENCE: TestInputItem = {
+  item_id: "ref-1",
+  product: "reference_image",
+  attributes: { name: "参考", width: 2, height: 2 },
+  content: solid(2, 2),
+  media_type: "image/png",
+};
+const STYLE = { description: "", forbidden: "copying shapes", prompt_prefix: "flat toy style" };
+const STYLE_ITEM: TestInputItem = {
+  item_id: "st-1",
+  product: "style",
+  attributes: { name: "玩具", label: "v1", reference_count: 1 },
+  content: encodeStyle(STYLE),
+  media_type: STYLE_MEDIA_TYPE,
+};
+const INPUTS = { style: [STYLE_ITEM], "style.references": [REFERENCE] };
+const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const reportOf = (bytes: Uint8Array | undefined) =>
+  ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())));
+const titles = (bytes: Uint8Array | undefined) =>
+  reportOf(bytes).blocks.map((b) => (b.kind === "SECTION" ? b.title : b.kind));
+
+describe("content", () => {
+  test("a strip's width is frames × frame width; states are one per frame; measured size and alpha", () => {
+    const bytes = solid(64, 16, 0);
+    expect(validateSkinImage(bytes, { frames: 4, frame_width: 16 })).toEqual([]);
+    expect(validateSkinImage(bytes, { frames: 3, frame_width: 16 })[0]).toMatch(/不等于帧宽/);
+    expect(validateSkinImage(bytes, { frames: 4, frame_width: 16, states: ["a", "b"] })[0]).toMatch(/状态名 2 个/);
+    expect(validateSkinImage(new TextEncoder().encode("x"), { frames: 1, frame_width: 1 })[0]).toMatch(
+      /不是可用的 PNG/,
+    );
+    expect(measureStrip(bytes)).toEqual({ width: 64, height: 16, alpha: true });
+    expect(measureStrip(solid(3, 2))).toEqual({ width: 3, height: 2, alpha: false });
+  });
+
+  test("a ui image's slice must fit one frame", () => {
+    const bytes = solid(40, 20);
+    const base = { frames: 2, frame_width: 20, slice_top: 4, slice_bottom: 4, slice_left: 4, slice_right: 4 };
+    expect(validateUiImage(bytes, base)).toEqual([]);
+    expect(validateUiImage(bytes, { ...base, slice_left: 10, slice_right: 10 })[0]).toMatch(/左右边距/);
+    expect(validateUiImage(bytes, { ...base, slice_top: 10, slice_bottom: 10 })[0]).toMatch(/上下边距/);
+  });
+});
+
+describe("grid and prompt", () => {
+  test("a given grid takes the canvas whose cells fit the frame best; frames beyond the grid are refused", () => {
+    const layout = layoutFor({ frames: 3, frame_width: 64, frame_height: 32, grid: { columns: 1, rows: 3 } });
+    expect([layout.columns, layout.rows]).toEqual([1, 3]);
+    expect(layout.cell.width / layout.cell.height).toBeGreaterThan(1.5);
+    const parsed = SkinImageGenerateParams.safeParse({
+      target_slot: "bead.body",
+      prompt: "x",
+      style: "st-1",
+      frames: 5,
+      frame_width: 32,
+      frame_height: 32,
+      grid: { columns: 2, rows: 2 },
+      states: ["a"],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((i) => i.path[0])).toEqual(["grid", "states"]);
+  });
+
+  test("a sheet prompt names the grid, the empty cells and each frame; a single frame is the subject", () => {
+    const layout = layoutFor({ frames: 3, frame_width: 32, frame_height: 32 });
+    const prompt = gridPrompt("a runner", layout, 3, true, ["step 1", "step 2", "step 3"]);
+    expect(prompt).toContain(`${layout.columns} columns × ${layout.rows} rows`);
+    expect(prompt).toContain("Frame 3: step 3");
+    if (layout.columns * layout.rows > 3) expect(prompt).toContain("completely empty");
+    expect(gridPrompt("a car", layoutFor({ frames: 1, frame_width: 64, frame_height: 32 }), 1, false, undefined)).toBe(
+      "a car",
+    );
+  });
+
+  test("ui params refuse a slice wider than the frame", () => {
+    const parsed = UiImageGenerateParams.safeParse({
+      target_slot: "ui.button",
+      prompt: "x",
+      style: "st-1",
+      frame_width: 32,
+      frame_height: 32,
+      slice: { top: 4, right: 16, bottom: 4, left: 16 },
+    });
+    expect(parsed.error?.issues.map((i) => i.path[0])).toEqual(["slice"]);
+  });
+});
+
+const evidence = (id: string, content: Uint8Array): Evidence => ({ id, media_type: "image/png", content });
+
+function run(type: string, params: Record<string, unknown>, sheet: Uint8Array) {
+  const calls: ChildCall[] = [];
+  return {
+    calls,
+    done: runJob(beadBus2Game, type, params, {
+      inputs: INPUTS,
+      stubs: {
+        "images.generate": (call) => {
+          calls.push(call);
+          return { result: { evidence_id: "ev-1", model: "fake-flat" }, evidence: [evidence("ev-1", sheet)] };
+        },
+      },
+    }),
+  };
+}
+
+describe("bead_bus2.skin_image_generate", () => {
+  const params = {
+    target_slot: "bead.run",
+    prompt: "a running bead person",
+    style: "st-1",
+    frames: 4,
+    frame_width: 48,
+    frame_height: 48,
+    frame_notes: ["contact", "down", "pass", "up"],
+  };
+
+  test("one grid image with the style's references becomes a 4-frame strip, feet on one baseline", async () => {
+    const layout = layoutFor(params);
+    const { calls, done } = run(
+      "bead_bus2.skin_image_generate",
+      params,
+      gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows),
+    );
+    const { output } = await done;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.params).toMatchObject({
+      size: `${layout.canvas.width}x${layout.canvas.height}`,
+      background: "transparent",
+      references: [{ sha256: sha(REFERENCE.content) }],
+    });
+    expect(String((calls[0]?.params as { prompt?: string } | undefined)?.prompt)).toBe(
+      styledPrompt(STYLE, gridPrompt(params.prompt, layout, 4, true, params.frame_notes)),
+    );
+    const [item] = output?.items ?? [];
+    // Only GIVEN attributes: width, height and alpha are measured by the server.
+    expect(item?.attributes).toEqual({ target_slot: "bead.run", frames: 4, frame_width: 48 });
+    const strip = decodePng(item?.content.bytes ?? new Uint8Array());
+    expect([strip.width, strip.height]).toEqual([192, 48]);
+    expect(validateSkinImage(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
+    const bottoms = [0, 1, 2, 3].map((f) => {
+      const box = contentBox(strip, { x: f * 48, y: 0, width: 48, height: 48 });
+      return box === null ? null : box.y + box.height;
+    });
+    expect(new Set(bottoms).size).toBe(1);
+    expect(titles(item?.report?.bytes)).toEqual(["TABLE", "生成", "网格转横条", "规整（缩放与留白）"]);
+    expect(JSON.stringify(reportOf(item?.report?.bytes))).toContain('"evidence_id":"ev-1"');
+  });
+
+  test("an empty frame cell fails with BEAD_BUS2_GRID_UNMET", async () => {
+    const layout = layoutFor(params);
+    const { done } = run(
+      "bead_bus2.skin_image_generate",
+      params,
+      gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [2]),
+    );
+    await expect(done).rejects.toMatchObject({ code: "BEAD_BUS2_GRID_UNMET" });
+  });
+
+  test("a prompt past the image limit fails before buying", async () => {
+    const long = {
+      ...STYLE_ITEM,
+      content: encodeStyle({ ...STYLE, prompt_prefix: "p".repeat(1000), forbidden: "f".repeat(1000) }),
+    };
+    const calls: ChildCall[] = [];
+    const done = runJob(
+      beadBus2Game,
+      "bead_bus2.skin_image_generate",
+      {
+        ...params,
+        frames: 16,
+        prompt: "x".repeat(1000),
+        frame_notes: Array.from({ length: 16 }, () => "y".repeat(80)),
+      },
+      {
+        inputs: { ...INPUTS, style: [long] },
+        stubs: {
+          "images.generate": (call) => {
+            calls.push(call);
+            return { failed: "IMAGE_PROVIDER_UNAVAILABLE", retryable: false };
+          },
+        },
+      },
+    );
+    await expect(done).rejects.toMatchObject({ code: "BEAD_BUS2_PROMPT_TOO_LONG" });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("bead_bus2.ui_image_generate", () => {
+  const params = {
+    target_slot: "ui.button",
+    prompt: "a round play button",
+    style: "st-1",
+    frames: 3,
+    states: ["normal", "pressed", "disabled"],
+    channel: "state",
+    frame_width: 96,
+    frame_height: 40,
+    slice: { top: 10, right: 12, bottom: 10, left: 12 },
+  };
+
+  test("each state cell is fitted to the delivery size by its slice and joined into a strip", async () => {
+    const layout = layoutFor(params);
+    const { calls, done } = run(
+      "bead_bus2.ui_image_generate",
+      params,
+      gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows),
+    );
+    const { output } = await done;
+    const prompt = String((calls[0]?.params as { prompt?: string } | undefined)?.prompt);
+    for (const state of params.states) expect(prompt).toContain(`"${state}" state`);
+    expect(prompt).toContain("9-slice");
+    const [item] = output?.items ?? [];
+    expect(item?.attributes).toEqual({
+      target_slot: "ui.button",
+      frames: 3,
+      frame_width: 96,
+      channel: "state",
+      states: ["normal", "pressed", "disabled"],
+      slice_top: 10,
+      slice_right: 12,
+      slice_bottom: 10,
+      slice_left: 12,
+    });
+    const bytes = item?.content.bytes ?? new Uint8Array();
+    expect([decodePng(bytes).width, decodePng(bytes).height]).toEqual([288, 40]);
+    expect(validateUiImage(bytes, item?.attributes ?? {})).toEqual([]);
+    expect(titles(item?.report?.bytes)).toEqual(["TABLE", "生成", "九宫格规整", "横条"]);
+  });
+});
