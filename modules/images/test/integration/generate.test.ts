@@ -253,13 +253,14 @@ describe("references (ADR-0042 §6)", () => {
     expect(await providerCalls("plain:stray")).toBe(0);
   });
 
-  test("a granted reference whose content is gone fails before sending: no ledger row, nothing bought", async () => {
+  test("a granted reference whose content is gone fails before sending: the call never left OPENED, nothing bought", async () => {
     const a = { item_id: randomUUID(), sha256: "e".repeat(64) };
     const id = await refer("plain:gone", [a], [a.sha256]);
     const job = await wait(id, "SUCCEEDED");
     expect(job.result).toEqual({ outcome: "FAILED:IMAGE_REFERENCE_MISSING", evidence_id: null });
     const [child] = await children(id);
-    expect(await call(child as string)).toBeUndefined();
+    // References are read only once the attempt decided to send, before the call is marked sent.
+    expect(await call(child as string)).toMatchObject({ state: "OPENED", sent_by_attempt: null, sha256: null });
     expect(await providerCalls("plain:gone")).toBe(0);
   });
 

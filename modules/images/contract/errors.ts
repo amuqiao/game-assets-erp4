@@ -29,6 +29,13 @@ export const IMAGES_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "IMAGE_REFERENCE_MEDIA_TYPE",
+    status: 422,
+    title: "参考件不是 PNG 图片",
+    hint: "参考通道只发 PNG（ADR-0042 §6）：被并入的来源件须是 image/png",
+    retryable: false,
+  },
+  {
     code: "IMAGE_REFERENCE_MISSING",
     status: 422,
     title: "参考图的原件已不在",

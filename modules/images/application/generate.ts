@@ -153,19 +153,19 @@ function grantedReferences(
 }
 
 /**
- * Reads the reference bytes by digest and checks them (outside any transaction). What is gone is returned as the
- * error to throw if this attempt decides to send: before anything is paid; an attempt that takes over or delivers an
- * image already paid for does not need them.
+ * Reads the reference bytes by digest and checks them, outside any transaction. Only an attempt that decided to send
+ * reads them, before marking the call sent (nothing paid yet); one that takes over, waits or delivers an image
+ * already paid for never does. What is gone fails the Job, not retried.
  */
 async function readReferences(
   deps: GenerateDeps,
   references: readonly { sha256: string }[],
-): Promise<ImageReference[] | AppError> {
+): Promise<ImageReference[]> {
   const read: ImageReference[] = [];
   for (const { sha256 } of references) {
     const bytes = await deps.objects.readBytes(blobKey(sha256));
     if (bytes === null || deps.sha256(bytes) !== sha256)
-      return new AppError("IMAGE_REFERENCE_MISSING", { detail: `参考原件 ${sha256.slice(0, 12)} 读不到或摘要不符` });
+      throw new AppError("IMAGE_REFERENCE_MISSING", { detail: `参考原件 ${sha256.slice(0, 12)} 读不到或摘要不符` });
     read.push({ sha256, bytes });
   }
   return read;
@@ -182,23 +182,23 @@ type Decided =
   | { readonly kind: "AWAIT"; readonly done: Promise<unknown> }
   | { readonly kind: "ADOPT"; readonly call: CallRecord }
   | { readonly kind: "DELIVER"; readonly generated: Generated }
-  | { readonly kind: "COST_UNKNOWN" };
+  | { readonly kind: "COST_UNKNOWN" }
+  /** Would send, but the references are not read yet: read them outside the transaction, then decide again. */
+  | { readonly kind: "READ_REFERENCES" };
 
-export async function generateImage(
+/**
+ * One decision under the root lock (ADR-0019 §3). A send needs the references read first (`references` null: not yet),
+ * so it answers READ_REFERENCES without marking anything; the caller reads them and decides again.
+ */
+function decideOnce(
   deps: GenerateDeps,
   ctx: GenerateContext,
-  params: GenerateParams,
-): Promise<Generated> {
-  const frozen = frozenProviderOf(ctx.basis);
-  const job = await deps.database.transaction((tx) => deps.jobs.readJob(tx, ctx.job_id));
-  if (job === undefined) throw new Error(`Job ${ctx.job_id} does not exist`);
-  const rootJobId = job.root_job_id;
-  const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
-  const granted = grantedReferences(ctx.basis, params);
-  const references = await readReferences(deps, granted);
-  await deps.failpoint?.("decided", ctx.job_id);
-
-  const decided = await deps.database.transaction(async (tx): Promise<Decided> => {
+  frozen: z.output<typeof FrozenProvider>,
+  rootJobId: string,
+  key: CallKey,
+  references: readonly ImageReference[] | null,
+): Promise<Decided> {
+  return deps.database.transaction(async (tx): Promise<Decided> => {
     await ctx.guard(tx);
     await deps.calls.lockRoot(tx, rootJobId);
     const now = deps.now();
@@ -224,7 +224,7 @@ export async function generateImage(
           throw new AppError("JOB_TIMEOUT", { detail: `剩余 ${Math.max(left, 0)} ms，不够一次完整发送` });
         if (deps.sends.stopping) throw new AppError("IMAGE_SEND_DEFERRED");
         if (await deps.calls.halted(tx, rootJobId, deps.sends.bootId, key)) throw new AppError("IMAGE_PURCHASE_HALTED");
-        if (references instanceof AppError) throw references;
+        if (references === null) return { kind: "READ_REFERENCES" };
         const provider = deps.provider(frozen.provider);
         await deps.calls.markSending(tx, key, ctx.attempt, deps.sends.bootId, now);
         return { kind: "SEND", provider, references };
@@ -250,6 +250,28 @@ export async function generateImage(
       }
     }
   });
+}
+
+export async function generateImage(
+  deps: GenerateDeps,
+  ctx: GenerateContext,
+  params: GenerateParams,
+): Promise<Generated> {
+  const frozen = frozenProviderOf(ctx.basis);
+  const job = await deps.database.transaction((tx) => deps.jobs.readJob(tx, ctx.job_id));
+  if (job === undefined) throw new Error(`Job ${ctx.job_id} does not exist`);
+  const rootJobId = job.root_job_id;
+  const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
+  const granted = grantedReferences(ctx.basis, params);
+  await deps.failpoint?.("decided", ctx.job_id);
+
+  let references: readonly ImageReference[] | null = granted.length === 0 ? [] : null;
+  let decided = await decideOnce(deps, ctx, frozen, rootJobId, key, references);
+  if (decided.kind === "READ_REFERENCES") {
+    references = await readReferences(deps, granted);
+    decided = await decideOnce(deps, ctx, frozen, rootJobId, key, references);
+    if (decided.kind === "READ_REFERENCES") throw new Error("decided to read references twice");
+  }
 
   switch (decided.kind) {
     case "COST_UNKNOWN":

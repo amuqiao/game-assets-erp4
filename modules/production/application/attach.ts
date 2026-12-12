@@ -10,6 +10,7 @@ import {
   IMAGE_PROVIDER_BASIS_KEY,
   IMAGE_REFERENCES_BASIS_KEY,
   type ImageReferenceGrant,
+  IMAGE_REFERENCE_MEDIA_TYPE as REFERENCE_MEDIA_TYPE,
 } from "@erp4/mod-images";
 import { AppError, type Tx } from "@erp4/platform";
 import type { AttachedInputRole } from "@erp4/sdk";
@@ -57,6 +58,12 @@ export async function attachInputs(
   const gone = ids.filter((id) => !alive.has(id));
   if (gone.length > 0) throw new AppError("ITEM_DELETED", { detail: gone.join(", ") });
   const facts = new Map((await deps.items.facts(tx, gameId, ids)).map((f) => [f.id, f]));
+  // The reference channel sends PNG files only (ADR-0042 §6): anything else is refused before anything is bought.
+  const notPng = ids.filter((id) => facts.get(id)?.content.media_type !== REFERENCE_MEDIA_TYPE);
+  if (notPng.length > 0)
+    throw new AppError("IMAGE_REFERENCE_MEDIA_TYPE", {
+      detail: `参考 ${notPng.join(", ")} 不是 ${REFERENCE_MEDIA_TYPE}`,
+    });
   return {
     inputs: bound.flatMap(({ role, ids: of }) => of.map((id) => ({ role: role.role, ref_kind: "ITEM", ref_id: id }))),
     grants: ids.map((id) => ({ item_id: id, sha256: facts.get(id)?.content.sha256 as string })),

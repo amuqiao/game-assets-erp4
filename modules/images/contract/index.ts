@@ -50,6 +50,8 @@ export const IMAGE_PROVIDER_BASIS_KEY = "image_provider";
  * reference outside it is refused at the child's admission.
  */
 export const IMAGE_REFERENCES_BASIS_KEY = "image_references";
+/** The only media type the reference channel sends (the OpenAI adapter uploads references as PNG files). */
+export const IMAGE_REFERENCE_MEDIA_TYPE = "image/png";
 
 /** A reference `images.generate` may send: an input item's content, by digest. */
 export interface ImageReferenceGrant {

@@ -196,6 +196,7 @@ describe("game Job types", () => {
       "IMAGE_PURCHASE_HALTED",
       "IMAGE_MODEL_UNSUPPORTED",
       "IMAGE_REFERENCE_NOT_GRANTED",
+      "IMAGE_REFERENCE_MEDIA_TYPE",
       "IMAGE_REFERENCE_MISSING",
     ]);
   });

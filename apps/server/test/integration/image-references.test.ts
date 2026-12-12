@@ -39,6 +39,26 @@ const look = defineProduct({
   ],
 });
 
+/** Propagates text items: the reference channel refuses them (it sends PNG only). */
+const memo = defineProduct({
+  id: "memo",
+  title: "便条",
+  attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+  title_attribute: "name",
+  media: { content: ["text/plain"] },
+});
+
+const board = defineProduct({
+  id: "board",
+  title: "便条板",
+  attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+  title_attribute: "name",
+  media: { content: ["application/json"] },
+  sources: [
+    { role: "memos", title: "便条", product: "memo", required: true, many: { min: 1, max: 2 }, propagate: true },
+  ],
+});
+
 const paint = defineJob({
   type: "pic.paint",
   title: "照画风画",
@@ -51,6 +71,7 @@ const paint = defineJob({
   params: z.strictObject({
     name: z.string().meta({ title: "名称" }),
     look: itemRef("look").optional().meta({ title: "画风" }),
+    board: itemRef("board").optional().meta({ title: "便条板" }),
   }),
   async run(ctx, params) {
     const refs: InputItem[] = [];
@@ -100,7 +121,7 @@ const stylesGame = defineGame({
   id: GAME,
   title: "画风",
   errorPrefix: "STYLES",
-  products: [pic, look],
+  products: [pic, look, memo, board],
   jobs: [paint, paintMany],
   errors: defineErrors([{ code: "STYLES_IMAGE_FAILED", status: null, title: "画风：生图失败", retryable: false }]),
 });
@@ -268,5 +289,28 @@ test("a model that takes no references refuses at the root's admission, validate
     expect(plain.status).toBe(200);
   } finally {
     await chooseModel("fake-flat");
+  }
+});
+
+test("propagated sources that are not PNG are refused at the root's admission, validate_only too", async () => {
+  const note = await importItem(
+    { product_id: "memo", attributes: { name: "便条甲" }, sources: [], import_key: "便条甲" },
+    new TextEncoder().encode("hello"),
+    "text/plain",
+  );
+  const memos = await importItem(
+    {
+      product_id: "board",
+      attributes: { name: "板一" },
+      sources: [{ role: "memos", position: 0, item_id: note }],
+      import_key: "板一",
+    },
+    new TextEncoder().encode("{}"),
+    "application/json",
+  );
+  for (const query of ["?validate_only=true", ""]) {
+    const refused = await call("POST", `/jobs${query}`, { type: "pic.paint", params: { name: "不行", board: memos } });
+    expect(refused.status, query).toBe(422);
+    expect(refused.body).toMatchObject({ code: "IMAGE_REFERENCE_MEDIA_TYPE" });
   }
 });
