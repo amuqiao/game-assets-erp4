@@ -107,6 +107,7 @@ export const style = defineProduct({
       required: true,
       source: "GIVEN",
       key: true,
+      description: "定版 Job 按实际绑定的参考件数写入，并核对与来源数一致（原件里没有参考，不能由平台量出）",
     },
   ],
   title_attribute: "name",
@@ -202,8 +203,15 @@ export const styleFinalize = defineJob({
   inputs: ["references"],
   params: StyleFinalizeParams,
   async execute(ctx, params) {
+    // 读实际绑定的参考（直到没有），张数写进属性；与参数里的件数对不上是平台违约，不落件。
     const references: InputItem[] = [];
-    for (let i = 0; i < params.references.length; i += 1) references.push(await ctx.readInput("references", i));
+    for (let i = 0; ; i += 1) {
+      const reference = await ctx.readOptionalInput("references", i);
+      if (reference === null) break;
+      references.push(reference);
+    }
+    if (references.length !== params.references.length)
+      throw new Error(`bound ${references.length} references, the parameters name ${params.references.length}`);
     const content: StyleContent = {
       description: params.description,
       forbidden: params.forbidden,
