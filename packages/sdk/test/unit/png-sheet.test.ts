@@ -1,0 +1,112 @@
+// 组图切分（ADR-0042 §6）：清 alpha 雾、实心区抬成不透明；按重心归格（越格的块整块归重心所在格）；粘连块在格线处劈开；
+// 贴格边的小碎片丢掉；空格与多出物体列为问题；裁切留边、只带本块；整张一个缩放系数；fitContain 底边居中。
+import { describe, expect, test } from "vitest";
+import { blankImage, cleanAlpha, fitContain, type RgbaImage, sliceSheet } from "../../src/png/index.ts";
+
+function rect(image: RgbaImage, x: number, y: number, w: number, h: number, rgba: readonly number[]) {
+  for (let yy = y; yy < y + h; yy++)
+    for (let xx = x; xx < x + w; xx++) image.data.set(rgba, (yy * image.width + xx) * 4);
+}
+const RED = [200, 30, 30, 255];
+const BLUE = [30, 40, 200, 255];
+const OPTIONS = { min_area: 20, padding: 2 };
+
+/** 2 × 1 grid of 40 × 40 cells. */
+const sheet = () => blankImage(80, 40);
+
+describe("cleanAlpha", () => {
+  test("haze far from solid pixels and very faint pixels go; edges stay; near-opaque becomes opaque", () => {
+    const image = blankImage(20, 10);
+    rect(image, 2, 2, 4, 4, [10, 10, 10, 250]);
+    rect(image, 6, 2, 1, 4, [10, 10, 10, 40]); // edge next to solid: kept
+    rect(image, 15, 2, 2, 2, [10, 10, 10, 40]); // haze far away: cleared
+    rect(image, 7, 7, 1, 1, [10, 10, 10, 10]); // too faint: cleared
+    const { image: out, readings } = cleanAlpha(image);
+    expect(readings).toMatchObject({ haze_cleared: 5, lifted: 16 });
+    expect(out.data[(2 * 20 + 2) * 4 + 3]).toBe(255);
+    expect(out.data[(2 * 20 + 6) * 4 + 3]).toBe(40);
+    expect(out.data[(2 * 20 + 15) * 4 + 3]).toBe(0);
+  });
+});
+
+describe("sliceSheet", () => {
+  test("one piece per cell, cropped with padding, carrying only its own pixels", () => {
+    const image = sheet();
+    rect(image, 10, 10, 20, 15, RED);
+    rect(image, 50, 5, 10, 30, BLUE);
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
+    expect(result.problems).toEqual([]);
+    expect(result.pieces.map((p) => [p.cell, p.content, p.image.width, p.image.height, p.crosses])).toEqual([
+      [0, { x: 10, y: 10, width: 20, height: 15 }, 24, 19, false],
+      [1, { x: 50, y: 5, width: 10, height: 30 }, 14, 34, false],
+    ]);
+  });
+
+  test("a piece reaching over the grid line belongs to the cell of its centroid, and is marked as crossing", () => {
+    const image = sheet();
+    rect(image, 10, 10, 34, 10, RED); // x 10–43: centroid in cell 1, 4 px into cell 2
+    rect(image, 55, 10, 10, 10, BLUE);
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
+    expect(result.problems).toEqual([]);
+    expect(result.pieces[0]?.crosses).toBe(true);
+    expect(result.pieces[0]?.content.width).toBe(34);
+    expect(result.pieces[1]?.crosses).toBe(false);
+  });
+
+  test("two objects stuck together across the grid line are split there", () => {
+    const image = sheet();
+    rect(image, 15, 10, 25, 10, RED);
+    rect(image, 40, 10, 25, 10, BLUE);
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
+    expect(result.problems).toEqual([]);
+    expect(result.pieces.map((p) => [p.split, p.content.x, p.content.width])).toEqual([
+      [true, 15, 25],
+      [true, 40, 25],
+    ]);
+  });
+
+  test("a small fragment at the cell edge is dropped; a stray dot is noise", () => {
+    const image = sheet();
+    rect(image, 10, 10, 20, 20, RED);
+    rect(image, 41, 10, 4, 6, RED); // 24 px touching cell 2's left edge: neighbour spill
+    rect(image, 55, 10, 15, 15, BLUE);
+    rect(image, 70, 35, 2, 2, BLUE); // 4 px: noise
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
+    expect(result.problems).toEqual([]);
+    expect(result.cells[1]).toEqual({ cell: 1, pieces: 1, dropped: [24], noise: 1 });
+    // The crop of cell 2 carries no pixel of the dropped fragment.
+    const piece = result.pieces[1];
+    expect(piece?.content).toEqual({ x: 55, y: 10, width: 15, height: 15 });
+  });
+
+  test("an empty cell and an extra object are both reported; no pieces are cut", () => {
+    const image = sheet();
+    rect(image, 2, 10, 12, 12, RED);
+    rect(image, 22, 10, 12, 12, RED);
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, OPTIONS);
+    expect(result.problems).toEqual(["cell 1 has 2 pieces (expected 1), areas 144, 144", "cell 2 is empty"]);
+    expect(result.pieces).toEqual([]);
+  });
+
+  test("one scale for the whole sheet keeps relative sizes", () => {
+    const image = sheet();
+    rect(image, 10, 10, 20, 20, RED);
+    rect(image, 50, 10, 10, 10, BLUE);
+    const result = sliceSheet(image, { columns: 2, rows: 1 }, { ...OPTIONS, padding: 0, scale: 0.5 });
+    expect(result.pieces.map((p) => [p.image.width, p.image.height])).toEqual([
+      [10, 10],
+      [5, 5],
+    ]);
+  });
+});
+
+test("fitContain scales down to fit, bottom-aligned and centred; never scales up", () => {
+  const image = blankImage(20, 10);
+  rect(image, 0, 0, 20, 10, RED);
+  const out = fitContain(image, 10, 10);
+  expect([out.width, out.height]).toEqual([10, 10]);
+  expect(out.data[(4 * 10 + 5) * 4 + 3]).toBe(0);
+  expect(out.data[(9 * 10 + 5) * 4 + 3]).toBe(255);
+  const small = fitContain(blankImage(4, 4), 10, 10);
+  expect([small.width, small.height]).toEqual([10, 10]);
+});

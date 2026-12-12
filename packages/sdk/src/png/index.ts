@@ -380,3 +380,4 @@ export function encodePng(image: EncodableImage): Uint8Array {
 }
 export * from "./frames.ts";
 export * from "./layers.ts";
+export * from "./sheet.ts";
