@@ -36,7 +36,7 @@ const REF = {
   attributes: [attribute("name", "名称"), attribute("width", "宽", { type: "INTEGER", source: "MEASURED", key: true })],
   title_attribute: "name",
   summary_attributes: null,
-  media: { content: ["image/png"], report: null, max_bytes: LIMIT, fields: null },
+  media: { content: ["image/png"], report: null, max_bytes: LIMIT, fields: null, frames: null },
   sources: [],
   appearance: null,
   importable: true,
@@ -58,6 +58,7 @@ const LOOK = {
       { key: "description", title: "描述" },
       { key: "forbidden", title: "禁止事项" },
     ],
+    frames: null,
   },
   sources: [
     {

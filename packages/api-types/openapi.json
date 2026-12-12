@@ -2771,13 +2771,40 @@
                     "type": "null"
                   }
                 ]
+              },
+              "frames": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "string"
+                      },
+                      "labels": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "labels"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "content",
               "report",
               "max_bytes",
-              "fields"
+              "fields",
+              "frames"
             ],
             "additionalProperties": false
           },

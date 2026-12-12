@@ -53,6 +53,11 @@ export const Product = z
       max_bytes: z.int().min(1).nullable(),
       /** JSON contents shown field by field with these titles (ADR-0042 §12); null: shown as JSON. */
       fields: z.array(z.strictObject({ key: z.string(), title: z.string() })).nullable(),
+      /**
+       * An image content that is a horizontal strip of equal frames (ADR-0042 §12): the attribute holding the frame
+       * count, and the one naming each frame (state names); null: a single picture.
+       */
+      frames: z.strictObject({ count: z.string(), labels: z.string().nullable() }).nullable(),
     }),
     sources: z.array(
       z.strictObject({

@@ -39,6 +39,7 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       report: ["application/vnd.erp4.report+json"],
       max_bytes: null,
       fields: null,
+      frames: null,
     },
     sources: [
       {
@@ -58,11 +59,13 @@ test("a product publishes its facts with nulls for what it does not declare", ()
 test("content products publish their limit, import entry and restore rule (ADR-0042)", () => {
   const view = productDeclarationView({
     ...album,
-    media: { ...album.media, max_bytes: 1024 },
+    media: { ...album.media, max_bytes: 1024, frames: { count: "pages" } },
     importable: true,
     sources: (album.sources ?? []).map((s) => ({ ...s, required_on_restore: true })),
   });
   expect([view.media.max_bytes, view.importable, view.sources[0]?.required_on_restore]).toEqual([1024, true, true]);
+  // An undeclared `labels` publishes as null.
+  expect(view.media.frames).toEqual({ count: "pages", labels: null });
 });
 
 test("a product publishes the attributes lists show by default, in declared order", () => {

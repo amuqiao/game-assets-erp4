@@ -52,6 +52,16 @@ export interface ContentField {
   readonly title: string;
 }
 
+/**
+ * A content that is a horizontal strip of equal frames (`media.frames`, ADR-0042 §12): `count` names the INTEGER
+ * attribute holding the frame count, `labels` the optional LIST of STRING attribute naming each frame (state names).
+ * The workbench cuts and labels the frames by them; it knows no product.
+ */
+export interface ContentFrames {
+  readonly count: string;
+  readonly labels?: string;
+}
+
 /** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */
 export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -72,13 +82,15 @@ export interface ProductDeclaration {
    * Exact allowed media types; without `report` items carry no report. `max_bytes`: the largest content accepted on
    * import and from production (absent: the server's default, `DEFAULT_CONTENT_MAX_BYTES` unless configured).
    * `fields`: a JSON content (an object) is shown field by field with these titles, in this order, instead of as raw
-   * JSON (ADR-0042 §12); only for JSON media types.
+   * JSON (ADR-0042 §12); only for JSON media types. `frames`: an image content is a strip of frames (only for image
+   * media types).
    */
   readonly media: {
     readonly content: readonly string[];
     readonly report?: readonly string[];
     readonly max_bytes?: number;
     readonly fields?: readonly ContentField[];
+    readonly frames?: ContentFrames;
   };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;

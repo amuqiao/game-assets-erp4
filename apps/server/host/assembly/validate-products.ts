@@ -253,6 +253,24 @@ function checkMeasuring(problems: Problems, at: string, product: ProductDeclarat
     problems.add(at, `importable but required MEASURED attributes ${required.join(", ")} have no measure_content`);
 }
 
+/**
+ * `media.frames` (ADR-0042 §12): an image content is a strip of frames; the count comes from a required INTEGER
+ * attribute, the optional state names from a LIST of STRING attribute.
+ */
+function checkFrames(problems: Problems, at: string, product: ProductDeclaration): void {
+  const frames = product.media.frames;
+  if (frames === undefined) return;
+  if (!product.media.content.every((type) => type.startsWith("image/")))
+    problems.add(at, "media.frames is only for image contents");
+  const count = product.attributes.find((a) => a.name === frames.count);
+  if (count === undefined || count.type !== "INTEGER" || !count.required)
+    problems.add(at, `media.frames.count "${frames.count}" must name a required INTEGER attribute`);
+  if (frames.labels === undefined) return;
+  const labels = product.attributes.find((a) => a.name === frames.labels);
+  if (labels === undefined || labels.type !== "LIST" || labels.item_type !== "STRING")
+    problems.add(at, `media.frames.labels "${frames.labels}" must name a LIST of STRING attribute`);
+}
+
 export function checkProducts(problems: Problems, game: GameDeclaration): void {
   const where = `game ${game.id}`;
   problems.duplicates(where, "product id", game.products, (p) => p.id);
@@ -297,6 +315,7 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
         if (!isNonEmptyText(field.key) || !isNonEmptyText(field.title))
           problems.add(at, "every media.fields entry needs a key and a title");
     }
+    checkFrames(problems, at, product);
     checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];

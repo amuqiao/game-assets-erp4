@@ -1802,6 +1802,10 @@ export interface components {
                     key: string;
                     title: string;
                 }[] | null;
+                frames: {
+                    count: string;
+                    labels: string | null;
+                } | null;
             };
             sources: {
                 role: string;

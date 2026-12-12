@@ -185,7 +185,7 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
-  test("content products: max_bytes, fields, measure_content, importable and source flags (ADR-0042 §1, §12)", () => {
+  test("content products: max_bytes, fields, frames, measure_content, importable and source flags (ADR-0042 §1, §12)", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);
     if (card === undefined || deck === undefined) throw new Error("fixture has card and deck");
@@ -200,7 +200,7 @@ describe("a broken game fails start-up with every problem at once", () => {
           withProducts(
             {
               ...card,
-              media: { ...card.media, max_bytes: 1024 },
+              media: { content: ["image/png"], max_bytes: 1024, frames: { count: "power" } },
               validate_content: () => [],
               measure_content: measure,
               importable: true,
@@ -220,10 +220,15 @@ describe("a broken game fails start-up with every problem at once", () => {
             withProducts(
               {
                 ...card,
-                media: { ...card.media, max_bytes: 0, fields: [{ key: "a", title: "甲" }] },
+                media: {
+                  ...card.media,
+                  max_bytes: 0,
+                  fields: [{ key: "a", title: "甲" }],
+                  frames: { count: "title", labels: "rarity" },
+                },
                 importable: true,
               },
-              { ...deck, measure_content: measure },
+              { ...deck, media: { ...deck.media, frames: { count: "nope" } }, measure_content: measure },
             ),
           ]),
         ),
@@ -231,7 +236,11 @@ describe("a broken game fails start-up with every problem at once", () => {
     ).toEqual([
       'game card-lab product "card": media.max_bytes must be a positive safe integer',
       'game card-lab product "card": media.fields is only for JSON contents',
+      'game card-lab product "card": media.frames.count "title" must name a required INTEGER attribute',
+      'game card-lab product "card": media.frames.labels "rarity" must name a LIST of STRING attribute',
       'game card-lab product "card": importable but required MEASURED attributes power have no measure_content',
+      'game card-lab product "deck": media.frames is only for image contents',
+      'game card-lab product "deck": media.frames.count "nope" must name a required INTEGER attribute',
       'game card-lab product "deck": measure_content needs validate_content (the content is validated before it is measured)',
       'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
     ]);

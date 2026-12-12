@@ -102,6 +102,7 @@ export {
 export {
   type Condition,
   type ContentField,
+  type ContentFrames,
   type ContentMeasurer,
   type ContentValidator,
   DEFAULT_CONTENT_MAX_BYTES,
