@@ -4,19 +4,34 @@
 
 import { Writable } from "node:stream";
 import { blobKey, createAudit, createHttpServer, createLogger, type HttpServer } from "@erp4/platform";
-import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
+import { defineProduct, REPORT_MEDIA_TYPE } from "@erp4/sdk";
 import { parse } from "content-disposition";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { itemsParts } from "../../module.ts";
 import { asCli, cardGame, frozenReferences, GAME, type Harness, openHarness, registryOf } from "./harness.ts";
 
 const HOST = { host: "127.0.0.1:5401" };
+
+/** A product whose size the server reads from the content, with its own limit above the default 64 bytes. */
+const stripProduct = defineProduct({
+  id: "strip",
+  title: "条",
+  attributes: [
+    { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
+    { name: "length", title: "长度", type: "INTEGER", constraints: { max: 120 }, required: true, source: "MEASURED" },
+  ],
+  title_attribute: "name",
+  media: { content: ["text/plain"], max_bytes: 128 },
+  importable: true,
+  measure_content: (content) => ({ length: content.byteLength }),
+});
 let h: Harness;
 let app: HttpServer;
 
 beforeAll(async () => {
   h = await openHarness();
-  const registry = registryOf([cardGame()]);
+  const cards = cardGame();
+  const registry = registryOf([{ ...cards, products: [...cards.products, stripProduct] }]);
   const parts = itemsParts({
     registry,
     errors: registry.errors,
@@ -222,6 +237,32 @@ describe("I11 import", () => {
     ]);
     expect(response.statusCode).toBe(413);
     expect(response.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+  });
+
+  test("MEASURED attributes are read by the server, never sent; the limit is the product's (ADR-0042 §1, §7)", async () => {
+    const strip = (key: string, attributes: Record<string, unknown>, size: number) =>
+      importItem([
+        { name: "metadata", value: JSON.stringify({ product_id: "strip", attributes, sources: [], import_key: key }) },
+        { name: "content", value: new Uint8Array(size).fill(1), type: "text/plain" },
+      ]);
+    const created = await strip("s1", { name: "条" }, 100);
+    expect(created.statusCode).toBe(201);
+    expect(created.json().attributes).toEqual({ name: "条", length: 100 });
+    expect((await strip("s1", { name: "条" }, 100)).statusCode).toBe(200);
+    const sent = await strip("s2", { name: "条", length: 100 }, 100);
+    expect(sent.statusCode).toBe(422);
+    expect(sent.json()).toMatchObject({
+      code: "ITEM_ATTRIBUTE_INVALID",
+      errors: [{ pointer: "/metadata/attributes/length", code: "NOT_ALLOWED" }],
+    });
+    const refused = await strip("s3", { name: "条" }, 121);
+    expect(refused.json()).toMatchObject({ code: "ITEM_CONTENT_INVALID" });
+    expect((await strip("s4", { name: "条" }, 129)).statusCode).toBe(413);
+    const card = await importItem([
+      { name: "metadata", value: metadata({ import_key: "k10", attributes: { name: "卡", power: 1.5 } }) },
+      { name: "content", value: bytes("p"), type: "image/png" },
+    ]);
+    expect(card.json()).toMatchObject({ errors: [{ pointer: "/metadata/attributes/power", code: "NOT_ALLOWED" }] });
   });
 
   test("I6 streams the content with ETag, immutable caching and the download name; If-None-Match answers 304", async () => {

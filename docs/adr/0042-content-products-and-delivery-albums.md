@@ -88,7 +88,7 @@
 - 供应商：`FAKE`（免费、确定性）、音乐模型供应商、音效模型供应商；具体厂商接入前核对商用条款、价格、返回格式与模型能力，写进模型字典。每游戏设置 `/audio-settings`，根受理冻结 `{ provider, model }`（同 ADR-0019 §1–§2）。
 - **只买一次与熔断**照搬 ADR-0019 §3–§4 的状态机与同根咨询锁；按次计价的静态价格表；免费供应商不记 `cost`；付费调用的授权同 ADR-0039 §3。
 - **证据**：7 天过期，被报告引用即钉住、件永久清除时解钉（同 ADR-0019 §5、ADR-0018 §4）；按游戏定时清理，做法同 `images.purge_evidence`（ADR-0017 §3）。`RefKind` 加 `AUDIO_EVIDENCE`，开发期把 `EVIDENCE` 改名为 `IMAGE_EVIDENCE` 与之对称；`ReportDocument` 加 `AUDIO` 块（`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`），供报告列出候选与被选中的一段。
-- **体积**：内容上限改为按产品声明（产品 `media` 加 `max_bytes`，缺省沿用现行 32 MiB），音乐产品声明更大的上限。导入（I11）与产件按同一值校验：I11 的 multipart 要求 `metadata` 字段在前，服务端先读出产品再按该产品的上限收文件，全局上限改为按产品生效。
+- **体积**：内容上限改为按产品声明（产品 `media` 加 `max_bytes`，缺省沿用现行 32 MiB），音乐产品声明更大的上限。导入（I11）与产件按同一值校验：I11 的 multipart 要求 `metadata` 字段在前，服务端先读出产品再按该产品的上限收文件（文件先到即 400 `INVALID_REQUEST`、不读完），全局上限改为按产品生效；报告部分仍按缺省上限。
 
 ### 8. 音频属性的量法
 
@@ -170,7 +170,7 @@
 
 ### 12. 工作台
 
-- **导入**：产品声明加可选 `importable: true`，工作台只对这样的产品显示导入入口，这次是 `reference_image` 与 `reference_audio`。这是前端职责：I11 服务端合同不变（除按产品的上限与 `metadata` 在前），CLI 与测试照旧可导入任意产品；「哪个产品给导入入口」不属于 ADR-0041 §3 的硬判据，服务端已按媒体类型、`validate_content` 与 `measure_content` 把关。前端用内容摘要生成 `import_key`（同内容幂等），上限前端提前提示，文件类型以服务端嗅探为准，`X-Client` 已覆盖 multipart。
+- **导入**：产品声明加可选 `importable: true`，工作台只对这样的产品显示导入入口，这次是 `reference_image` 与 `reference_audio`。这是前端职责：I11 服务端合同不变（除按产品的上限与 `metadata` 在前），CLI 与测试照旧可导入任意产品（客户端不能传 `MEASURED` 属性，所以没声明 `measure_content` 却有必填 `MEASURED` 属性的产品只能由产件给出，导入时 422 并指出原因）；「哪个产品给导入入口」不属于 ADR-0041 §3 的硬判据，服务端已按媒体类型、`validate_content` 与 `measure_content` 把关。前端用内容摘要生成 `import_key`（同内容幂等），上限前端提前提示，文件类型以服务端嗅探为准，`X-Client` 已覆盖 multipart。
 - **音频**：列表与件详情（ADR-0034）可播放；并排试听 2–4 件（同一播放条，切换时保持进度）；报告的 `AUDIO` 块可播放候选。
 - **界面图**：边距预览（按几种目标尺寸拉伸显示，标出四条边距线）。
 

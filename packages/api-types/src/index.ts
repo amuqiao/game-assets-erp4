@@ -474,7 +474,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 导入件（CLI、测试与种子；同导入键同内容返回已有的件） */
+        /** 导入件（metadata 须在文件之前；原件上限按产品；MEASURED 属性由服务端量出；同导入键同内容返回已有的件） */
         post: operations["importItem"];
         delete?: never;
         options?: never;

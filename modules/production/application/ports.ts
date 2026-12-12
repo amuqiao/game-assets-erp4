@@ -16,6 +16,7 @@ export type ItemsPort = Pick<
   | "readBlob"
   | "gradeLadderSnapshot"
   | "matchGrade"
+  | "contentMaxBytes"
 >;
 
 /** Evidence as game Jobs bind and read it (ADR-0018 §2, ADR-0019 §5). */

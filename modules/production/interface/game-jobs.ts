@@ -233,7 +233,8 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const schema = jsonSchemaOf(params, "input");
   const recommend = declaration.recommend ?? (declaration.preferences === undefined ? 0 : 1);
   const preferenceOf = (id: unknown) => (id === undefined ? undefined : game.preferences?.find((p) => p.id === id));
-  const store = (output: ProductionOutput) => storeOutput(deps, product, declaration.max_items, output);
+  const store = (output: ProductionOutput) =>
+    storeOutput(deps, product, declaration.max_items, deps.items.contentMaxBytes(game.id, product.id), output);
   const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
