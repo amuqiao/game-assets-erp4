@@ -29,6 +29,8 @@ export interface SourceSpec {
   readonly required: boolean;
   /** Absent: exactly one item (stored at position 0). */
   readonly many: { readonly min: number; readonly max: number } | null;
+  /** Restoring is refused once such a source was purged (ADR-0020 §3, ADR-0042 §3). */
+  readonly required_on_restore: boolean;
 }
 
 export interface ProductSpec {

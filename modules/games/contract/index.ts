@@ -47,6 +47,7 @@ export interface DeactivatedProduct {
     readonly product_id: string;
     readonly required: boolean;
     readonly many: { readonly min: number; readonly max: number } | null;
+    readonly required_on_restore: boolean;
   }[];
 }
 

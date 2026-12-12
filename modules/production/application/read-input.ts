@@ -18,5 +18,6 @@ export async function readInputItem(deps: ProductionDeps, gameId: string, itemId
     attributes: fact.attributes as InputItem["attributes"],
     content: bytes,
     media_type: fact.content.media_type,
+    sha256: fact.content.sha256,
   };
 }

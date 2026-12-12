@@ -2733,11 +2733,24 @@
                     "type": "null"
                   }
                 ]
+              },
+              "max_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "content",
-              "report"
+              "report",
+              "max_bytes"
             ],
             "additionalProperties": false
           },
@@ -2786,6 +2799,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "required_on_restore": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -2793,10 +2809,14 @@
                 "title",
                 "product_id",
                 "required",
-                "many"
+                "many",
+                "required_on_restore"
               ],
               "additionalProperties": false
             }
+          },
+          "importable": {
+            "type": "boolean"
           },
           "appearance": {
             "anyOf": [
@@ -2856,6 +2876,7 @@
           "summary_attributes",
           "media",
           "sources",
+          "importable",
           "appearance",
           "deactivated_at"
         ],

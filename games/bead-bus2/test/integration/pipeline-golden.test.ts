@@ -7,8 +7,7 @@
 // 期望值录自组件化重构前的代码（c0c3b14），重构全程不变；`level_make` 一条在 M6-2 改用小画作后按当前代码重录（原用 24×28 要 11 秒，超 unit 的 5 秒上限）。
 // 2026-12-08 按 51 色调色板重录：夹具颜色键随调色板重映射（f2bbd42），颜色键与色值变了，算法与版本未变（精测读数摘要不变）。
 import { createHash } from "node:crypto";
-import type { InputItem } from "@erp4/sdk";
-import type { ChildCall } from "@erp4/sdk/testing";
+import type { ChildCall, TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { canonicalJson } from "../../src/server/index.ts";
 import { DIFFICULTY_RULERS } from "../../src/server/registries.ts";
@@ -182,7 +181,7 @@ describe("preciseReadings() golden output", () => {
 });
 
 /** testset-v3 的冻结画作做成画作件输入（色数按当前预设区间放进来，见 `admissiblePng`）。 */
-function testsetArtwork(file: string): InputItem {
+function testsetArtwork(file: string): TestInputItem {
   const content = admissiblePng(file);
   return {
     item_id: `testset-${file}`,

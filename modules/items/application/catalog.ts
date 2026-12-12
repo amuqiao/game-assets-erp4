@@ -24,6 +24,7 @@ export function declaredSpec(product: ProductDeclaration): ProductSpec {
       product: s.product,
       required: s.required,
       many: s.many ?? null,
+      required_on_restore: s.required_on_restore ?? false,
     })),
   };
 }
@@ -47,6 +48,7 @@ function deactivatedSpec(product: DeactivatedProduct): ProductSpec {
       product: s.product_id,
       required: s.required,
       many: s.many,
+      required_on_restore: s.required_on_restore,
     })),
   };
 }

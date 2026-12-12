@@ -1797,6 +1797,7 @@ export interface components {
             media: {
                 content: string[];
                 report: string[] | null;
+                max_bytes: number | null;
             };
             sources: {
                 role: string;
@@ -1809,7 +1810,9 @@ export interface components {
                     /** Format: int32 */
                     max: number;
                 } | null;
+                required_on_restore: boolean;
             }[];
+            importable: boolean;
             appearance: {
                 icon: components["schemas"]["AppearanceIcon"] | null;
                 color: components["schemas"]["AppearanceColor"] | null;

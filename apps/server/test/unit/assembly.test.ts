@@ -185,6 +185,46 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("content products: max_bytes, measure_content, importable and required_on_restore (ADR-0042 §1)", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    if (card === undefined || deck === undefined) throw new Error("fixture has card and deck");
+    const withProducts = (first: typeof card, second: typeof deck = deck): GameDeclaration => ({
+      ...game,
+      products: [first, second, ...game.products.slice(2)],
+    });
+    const measure = () => ({ power: 1 });
+    expect(() =>
+      collect(
+        input([
+          withProducts(
+            { ...card, media: { ...card.media, max_bytes: 1024 }, measure_content: measure, importable: true },
+            {
+              ...deck,
+              sources: (deck.sources ?? []).map((s) => ({ ...s, required_on_restore: true, propagate: true })),
+            },
+          ),
+        ]),
+      ),
+    ).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withProducts(
+              { ...card, media: { ...card.media, max_bytes: 0 }, importable: true },
+              { ...deck, measure_content: measure },
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab product "card": media.max_bytes must be a positive safe integer',
+      'game card-lab product "card": importable but required MEASURED attributes power have no measure_content',
+      'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
+    ]);
+  });
+
   test("grade conditions must name attributes that exist and fit the operator", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

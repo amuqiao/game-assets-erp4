@@ -12,12 +12,13 @@ import type {
   OrchestrationContext,
 } from "../context.ts";
 import { GameFailure } from "../errors.ts";
+import { type TestInputItem, withDigest } from "./inputs.ts";
 
 export interface FakeContextOptions<P> {
   readonly params: P;
   readonly job_id?: string;
-  /** Input items by source role, in order. */
-  readonly inputs?: Readonly<Record<string, readonly InputItem[]>>;
+  /** Input items by source role, in order; `sha256` is computed from the content, as the engine checks it. */
+  readonly inputs?: Readonly<Record<string, readonly TestInputItem[]>>;
   /** Evidence `readEvidence` returns by id (ADR-0027 §5); any other id fails with EVIDENCE_EXPIRED. */
   readonly evidence?: readonly Evidence[];
   /** RFC 3339; default 2026-01-01T00:00:00Z. */
@@ -56,10 +57,11 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
     async readInput(role, index = 0) {
       const item = options.inputs?.[role]?.[index];
       if (item === undefined) throw new Error(`Fake context: no input ${role}[${index}]`);
-      return item;
+      return withDigest(item);
     },
-    async readOptionalInput(role, index = 0) {
-      return options.inputs?.[role]?.[index] ?? null;
+    async readOptionalInput(role, index = 0): Promise<InputItem | null> {
+      const item = options.inputs?.[role]?.[index];
+      return item === undefined ? null : withDigest(item);
     },
     // As the engine: evidence that is not there (never given, or cleaned up after 7 days) ends the Job with
     // EVIDENCE_EXPIRED, not retried (ADR-0018 §2). The bytes are a copy, so a test's buffer cannot be changed.

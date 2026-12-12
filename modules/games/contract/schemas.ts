@@ -46,7 +46,12 @@ export const Product = z
     title_attribute: z.string(),
     /** Attributes lists show by default besides the title, in order; null: not declared, every attribute shown. */
     summary_attributes: z.array(z.string()).nullable(),
-    media: z.strictObject({ content: z.array(z.string()), report: z.array(z.string()).nullable() }),
+    media: z.strictObject({
+      content: z.array(z.string()),
+      report: z.array(z.string()).nullable(),
+      /** The content limit the product declares (bytes); null: the server's default (32 MiB unless configured). */
+      max_bytes: z.int().min(1).nullable(),
+    }),
     sources: z.array(
       z.strictObject({
         role: z.string(),
@@ -54,8 +59,12 @@ export const Product = z
         product_id: z.string(),
         required: z.boolean(),
         many: z.strictObject({ min: z.int32(), max: z.int32() }).nullable(),
+        /** Restoring the item is refused once such a source was purged (ADR-0020 §3, ADR-0042 §3). */
+        required_on_restore: z.boolean(),
       }),
     ),
+    /** The workbench offers an import entry (ADR-0042 §12); the import endpoint itself takes any product. */
+    importable: z.boolean(),
     appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),
     deactivated_at: z.iso.datetime().nullable(),
   })

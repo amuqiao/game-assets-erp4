@@ -1,12 +1,12 @@
 // 示例的生产、编排与批量代码，经 SDK 的 `runJob` 夹具跑（与引擎同形，ADR-0027 §7）：可选与多来源角色、
 // 编排步骤、子 Job 替身、偏好与批量计划。
-import { type InputItem, jsonSchemaOf } from "@erp4/sdk";
-import { type ChildCall, runJob, runProduction, type StubOutcome } from "@erp4/sdk/testing";
+import { jsonSchemaOf } from "@erp4/sdk";
+import { type ChildCall, runJob, runProduction, type StubOutcome, type TestInputItem } from "@erp4/sdk/testing";
 import { expect, test } from "vitest";
 import { exampleGame, longest, notesBatch, notesWrite, shortest } from "../../module.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-const noteItem = (id: string, body: string): InputItem => ({
+const noteItem = (id: string, body: string): TestInputItem => ({
   item_id: id,
   product: "note",
   attributes: { title: id, lines: 1, mood: "CALM" },

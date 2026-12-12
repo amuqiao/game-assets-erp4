@@ -1,9 +1,8 @@
 // 角色＋背景合成（B2-0017 §5）：角色格原样保留；背景里贴着角色浅色边的一圈改成描边色（角色最常见的深色剪影色，没有
 // 用黑）；背景只在看得见的格里合并到「颜色上限 − 角色色数」，预算不足 4 色不合成；与角色色太近的背景色改成角色色；
 // 尺寸不同不合成。Job：读两件输入，落成来源为「合成」的画作（属性过产品校验、原件过 validate_content、取景不复制）。
-import type { InputItem } from "@erp4/sdk";
 import { reportProblems } from "@erp4/sdk";
-import { attributeIssuesOf } from "@erp4/sdk/testing";
+import { attributeIssuesOf, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { artwork } from "../../../module.ts";
 import { artworkPng, readArtworkPng } from "../../../src/server/art/artwork-file.ts";
@@ -99,7 +98,7 @@ describe("composeLayers", () => {
   });
 });
 
-const item = (id: string, product: string, grid: Grid, attributes: Record<string, string | number>): InputItem => ({
+const item = (id: string, product: string, grid: Grid, attributes: Record<string, string | number>): TestInputItem => ({
   item_id: id,
   product,
   attributes,

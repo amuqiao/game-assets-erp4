@@ -1,6 +1,7 @@
 // runJob 逐条对应 ADR-0027 §7 的对照表（引擎语义 → 夹具做法），再加 describeJobContract 的接入测试。
 import { describe, expect, test } from "vitest";
 import {
+  attachedInputRoles,
   defineComputeTask,
   defineGame,
   defineJob,
@@ -492,3 +493,82 @@ describeJobContract(defineGame({ ...game, jobs: game.jobs.filter((j) => !["t.lea
   { name: "make", type: ENTRY, params: { base: "b" }, inputs: { base: [item("b", 2)] } },
   { name: "batch", type: "t.batch", params: { count: 2 } },
 ]);
+
+// 随附输入（ADR-0042 §6）：顶层单件件引用所属产品里 `propagate` 的来源角色并入输入，`readInput("<参数>.<角色>", i)` 读。
+describe("随附输入按 <参数>.<来源角色> 读", () => {
+  const picture = defineProduct({
+    id: "picture",
+    title: "图",
+    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+  });
+  const look = defineProduct({
+    id: "look",
+    title: "画风",
+    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+    sources: [
+      { role: "refs", title: "参考", product: "picture", required: true, many: { min: 1, max: 4 }, propagate: true },
+      { role: "note", title: "备注", product: "picture", required: false },
+    ],
+  });
+  const make = defineJob({
+    type: "t.paint",
+    title: "画",
+    description: "读画风的参考",
+    kind: "PRODUCTION",
+    product: "picture",
+    max_items: 1,
+    execution: "LEAF",
+    params: z.strictObject({ look: itemRef("look").optional().meta({ title: "画风" }) }),
+    async execute(ctx) {
+      const first = await ctx.readOptionalInput("look.refs", 0);
+      const second = await ctx.readOptionalInput("look.refs", 1);
+      const name = [first, second].map((i) =>
+        i === null ? "-" : `${new TextDecoder().decode(i.content)}:${i.sha256.slice(0, 8)}`,
+      );
+      return {
+        items: [
+          { attributes: { name: name.join(",") }, content: { bytes: text.encode("x"), media_type: "text/plain" } },
+        ],
+      };
+    },
+  });
+  const paintGame = defineGame({
+    id: "paint",
+    title: "画",
+    errorPrefix: "PAINT",
+    products: [picture, look],
+    jobs: [make],
+  });
+  const ref = (id: string) => ({
+    item_id: id,
+    product: "picture",
+    attributes: { name: id },
+    content: text.encode(id),
+    media_type: "text/plain",
+  });
+
+  test("attachedInputRoles lists only propagate roles of single top-level references", () => {
+    expect(attachedInputRoles(paintGame.products, make.params)).toEqual([
+      { role: "look.refs", parameter: "look", product: "look", source: "refs", many: true },
+    ]);
+  });
+
+  test("the attached items are read in the given order, with their digest", async () => {
+    const run = await runProduction(
+      paintGame,
+      "t.paint",
+      { look: "l1" },
+      { inputs: { "look.refs": [ref("a"), ref("b")] } },
+    );
+    expect(run.output.items[0]?.attributes.name).toBe("a:ca978112,b:3e23e816");
+  });
+
+  test("without the reference nothing is attached", async () => {
+    const run = await runProduction(paintGame, "t.paint", {});
+    expect(run.output.items[0]?.attributes.name).toBe("-,-");
+  });
+});
