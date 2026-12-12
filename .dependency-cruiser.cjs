@@ -6,6 +6,8 @@ const GAME_SERVER = "^games/([^/]+)/(module\\.ts$|src/server/)";
 const GAME_OWN = "^games/$1/(module\\.ts$|src/(shared|server)/)";
 const GAME_CLIENT = "^games/[^/]+/(src/shared|player)/";
 const SDK = "^packages/sdk/";
+// `erp4 png` and its test: the only CLI code allowed to use @erp4/sdk/png (ADR-0038 §3).
+const CLI_PNG = "^apps/cli/(src/png/|test/unit/png\\.test\\.ts$)";
 const CONFIG = "^(apps|packages|modules|games)/[^/]+/[^/]+\\.config\\.ts$";
 const asMatch = (m) => (typeof m === "string" || Array.isArray(m) ? { path: m } : m);
 const rule = (name, from, to) => ({ name, severity: "error", from: asMatch(from), to: asMatch(to) });
@@ -89,11 +91,11 @@ module.exports = {
     }),
     rule(
       "cli-only-contract",
-      { path: "^apps/cli/", pathNot: "^apps/cli/src/png/" },
+      { path: "^apps/cli/", pathNot: CLI_PNG },
       { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] },
     ),
     // `erp4 png` (ADR-0038 §3): local PNG steps, only through @erp4/sdk/png.
-    rule("cli-png-only-sdk-png", "^apps/cli/src/png/", { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/png/"] }),
+    rule("cli-png-only-sdk-png", CLI_PNG, { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/png/"] }),
     rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
 
     // Games (ADR-0028, ADR-0003 §3): module.ts and src/server only the SDK (subpaths by resolved path), their own

@@ -62,7 +62,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | 命令 | 做什么 |
 | --- | --- |
 | `erp4 openapi` | 打印 api 的 OpenAPI 合同 |
-| `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--json]`：按合同调任意接口，参数与请求体按合同校验 |
+| `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--out <文件>] [--json]`：按合同调任意接口，参数与请求体按合同校验；`--out` 只用于 GET，把响应字节原样写进文件（取件原件：`erp4 api getItemContent --param game_id=<游戏> --param item_id=<件 id> --out <文件>`） |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
 | `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536\|1536x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
 | `erp4 mcp` | `mcp`：stdio MCP 服务器，把各游戏声明的工具（G10）交给 agent，调用转发 G11；配置 `claude mcp add erp4 -- pnpm --silent erp4 mcp`（仓库已带 `.mcp.json`）；标准输入关闭时退出 0 |
@@ -70,7 +70,18 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |
 | `erp4 dev clear-items` | `dev clear-items --game 游戏 --product 产品 --confirm 产品`：清空某产品的全部件（有持有者整体拒绝） |
 | `erp4 dev new-game` | `dev new-game <id>`：复制 `games/example` 为新游戏并改名，打印接入步骤 |
+| `erp4 png clean` | `png clean <in.png> --out <out.png> [--json]`：清 alpha 雾（零散的淡像素），近不透明的抬成不透明 |
+| `erp4 png slice` | `png slice <组图.png> --grid <行>x<列> --out <目录> [--expected n\|n,n,…] [--padding px] [--scale s] [--json]`：按网格切组图，逐块写 `cell-<i>.png` 与 `slice.json`；有问题（空格、件数不符）写进 `slice.json` 并退出 1 |
+| `erp4 png layers` | `png layers <in.png> --out <out.png> [--key #FF00FF] [--json]`：键色拆成明暗、细节、高光三层，按行叠放（分层皮肤的格式） |
+| `erp4 png tint` | `png tint <in.png> --colors <#RRGGBB,…> --out <out.png> [--layered] [--key #FF00FF]`：每个颜色上色一份并排；`--layered` 表示输入已是分层图 |
+| `erp4 png sheet` | `png sheet <a.png> <b.png>… --out <out.png> [--columns n] [--background checker\|#RRGGBB] [--title 文字] [--labels a,b,…]`：带标签的对照图（标签默认取文件名） |
+| `erp4 png strip` | `png strip <网格.png> --grid <行>x<列> --frames n --frame <宽>x<高> --out <out.png> [--opaque] [--padding 0–0.4] [--json]`：网格转等帧横条 |
+| `erp4 png nine` | `png nine <in.png> --size <宽>x<高> --slice <上,右,下,左> --out <out.png> [--trim] [--json]`：九宫格规整，报边带残差 |
+| `erp4 png resize` | `png resize <in.png> --size <宽>x<高> --out <out.png> [--fit stretch\|contain]`：面积平均缩放；`contain` 等比放进透明画布、底边居中、不放大 |
+| `erp4 png measure` | `png measure <in.png>… [--key #FF00FF]`：打印 JSON 读数：尺寸、内容框、alpha 分布、键色占比、左右对称度、去溢色残留 |
 | `erp4 help` | 帮助（也可 `-h`、`--help`） |
+
+`png` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
 
 不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。游戏工具也不设逐工具命令：列出 `erp4 api listTools --param game_id=<游戏>`，调用 `erp4 api callTool --param game_id=<游戏> --param tool_name=<工具> --body @入参.json`（请求体 `{ "input": {...} }`，ADR-0027 §8）。
 

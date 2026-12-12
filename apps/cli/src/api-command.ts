@@ -1,7 +1,7 @@
 // `erp4 openapi` 与 `erp4 api <operationId>`（ADR-0038 §3）：按合同调任意接口，参数与请求体都对照合同检查。
 import type { components } from "@erp4/api-types";
 import { apiUrl, type Call, type Command, flag, type Io, list, text, UsageError } from "./cli-types.ts";
-import { request } from "./http.ts";
+import { download, request } from "./http.ts";
 
 type OpenApi = components["schemas"]["OpenApiDocument"];
 
@@ -152,18 +152,20 @@ export const openapiCommand: Command = {
 
 export const apiCommand: Command = {
   name: "api",
-  usage: "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--json]",
+  usage: "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--out <文件>] [--json]",
   summary: "按合同调用任意接口",
   details: [
     "--param 名=值   路径、查询、头参数，可重复（数组参数重复给出）；头参数名大小写不敏感",
     "--body 请求体   JSON 文本、@文件 或 -（标准输入，须是管道）；Content-Type 取合同声明的媒体类型",
     "--json          机读输出（成功时只把结果 JSON 写到标准输出）",
+    "--out 文件      只用于 GET：把响应字节原样写进文件（件原件、证据原图等二进制），如 getItemContent",
     "写请求自动带 X-Client: CLI；请求体与合同不符（必填缺失、没声明却给、媒体类型不唯一）以 2 退出。",
   ],
   options: {
     param: { type: "string", multiple: true },
     body: { type: "string" },
     json: { type: "boolean" },
+    out: { type: "string" },
   },
   async run(call: Call) {
     const [operationId, ...extra] = call.positionals;
@@ -177,6 +179,19 @@ export const apiCommand: Command = {
     if (spec === undefined) return 1;
     const operation = findOperation(spec, operationId);
     const { url, headers } = buildRequest(base, operation, list(call, "param"));
+    const out = text(call, "out");
+    if (out !== undefined) {
+      if (operation.method !== "GET" || source !== undefined) throw new UsageError("--out 只用于不带请求体的 GET 接口");
+      const bytes = await download(call.io, url, headers);
+      if (bytes === undefined) return 1;
+      await call.io.writeFile(out, bytes);
+      call.io.out(
+        flag(call, "json")
+          ? JSON.stringify({ file: out, bytes: bytes.length })
+          : `已写入 ${out}（${bytes.length} 字节）`,
+      );
+      return 0;
+    }
     const plan = bodyPlan(operation, source !== undefined);
     const body = plan === undefined || source === undefined ? undefined : await readBody(call.io, source);
     const answer = await request(call.io, operation.method, url, {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// erp4 CLI（ADR-0038 §3）：只经 HTTP 调 api。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
+// erp4 CLI（ADR-0038 §3）：业务命令只经 HTTP 调 api（例外：`dev new-game` 改仓库文件，`png` 处理本地 PNG）。`erp4 openapi` 打印合同（AI 助手借此发现接口），`erp4 api` 按合同调任意
 // 接口，`erp4 mcp` 是把游戏工具交给 agent 的 stdio MCP 服务器，`erp4 job wait` 等 Job 到终态，`erp4 image generate` 按自定义提示词生图并取回原图，`erp4 status` 是就绪口径的唯一实现。每个请求带 `X-Request-Id`，写请求带
 // `X-Client: CLI`（ADR-0039）。默认人读输出，`--json` 机读。
 // 命令表 COMMANDS 同时用于分发、生成帮助与命令索引的一致性测试（ADR-0038 §5）；每个子命令自己声明选项表，
@@ -14,6 +14,7 @@ import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-c
 import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { mcpCommand } from "./mcp.ts";
+import { PNG_COMMANDS } from "./png/commands.ts";
 import { statusCommand } from "./status.ts";
 
 export type { Io } from "./cli-types.ts";
@@ -41,6 +42,7 @@ export const COMMANDS: readonly Command[] = [
   devSeedCommand,
   devClearItemsCommand,
   devNewGameCommand,
+  ...PNG_COMMANDS,
   helpCommand,
 ];
 
@@ -53,6 +55,20 @@ function generalHelp(): string {
     "",
     "任意位置的 -h / --help 显示该命令的帮助。api 地址取自环境变量 ERP4_API_URL（见 .env.example）。",
     "退出码：0 完成；1 步骤或检查失败（含 Job 失败、等待超时、api 不可达）；2 用法错误。",
+  ].join("\n");
+}
+
+/** 命令组（`png`、`dev`、`job`）的帮助：列出组内子命令；不是命令组时为 undefined。 */
+function groupHelp(word: string | undefined): string | undefined {
+  const members = COMMANDS.filter((c) => c.name.startsWith(`${word} `));
+  if (word === undefined || members.length === 0) return undefined;
+  const lines = members.flatMap((c) => [`  erp4 ${c.usage}`, `      ${c.summary}`]);
+  return [
+    `用法：erp4 ${word} <子命令> [选项]`,
+    "",
+    ...lines,
+    "",
+    `erp4 ${word} <子命令> --help 显示该子命令的帮助。`,
   ].join("\n");
 }
 
@@ -106,7 +122,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     const found = locate(argv);
     if (argv.includes("-h") || argv.includes("--help")) {
-      io.out(found === undefined ? generalHelp() : commandHelp(found.command));
+      io.out(found === undefined ? (groupHelp(argv[0]) ?? generalHelp()) : commandHelp(found.command));
       return 0;
     }
     if (found === undefined) throw unknownCommand(argv);

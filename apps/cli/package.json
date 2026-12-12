@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@erp4/api-types": "workspace:*",
+    "@erp4/sdk": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "devDependencies": {

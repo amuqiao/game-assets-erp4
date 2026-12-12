@@ -184,6 +184,29 @@ describe("erp4 api 带请求体", () => {
   });
 });
 
+describe("erp4 api --out", () => {
+  test("GET 的响应字节原样写进文件（件原件）；非 GET 退出 2；problem 退出 1", async () => {
+    const bytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255);
+    server.use(
+      http.get(`${API}/api/games/:game/items/:item/content`, ({ params }) =>
+        params.item === "i1"
+          ? HttpResponse.arrayBuffer(bytes.buffer, { headers: { "Content-Type": "image/png" } })
+          : problem(404, "ITEM_NOT_FOUND", "件不存在"),
+      ),
+    );
+    const cli = io();
+    const argv = ["api", "getItemContent", "--param", "game_id=g", "--param", "item_id=i1", "--out", "car.png"];
+    expect(await run(argv, cli.value)).toBe(0);
+    expect(cli.written.get("car.png")).toEqual(bytes);
+    const missing = io();
+    expect(await run([...argv.slice(0, 5), "item_id=i2", "--out", "x.png"], missing.value)).toBe(1);
+    expect(missing.err.join("\n")).toContain("ITEM_NOT_FOUND");
+    expect(missing.written.size).toBe(0);
+    const write = io();
+    expect(await run(["api", "submitJob", "--param", "game_id=g", "--body", "{}", "--out", "x"], write.value)).toBe(2);
+  });
+});
+
 describe("erp4 job wait", () => {
   function sequence(...states: Record<string, unknown>[]) {
     let at = 0;

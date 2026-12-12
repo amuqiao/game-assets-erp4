@@ -1208,6 +1208,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 组图提示词：画风前缀加禁止事项约 1340 字，组图模板也写得长，第一次超过 2500 上限（没有买图）。模板改得更简短，各节标题不变。
 - 组图切分的报告里，拆层一节不再显示空括号。
 
+**`erp4 png` 本地命令**（用户 2026-12-13 确认 ADR 改动草案，「按建议」）：ADR-0038 §3 与 ADR-0003 改为 CLI 只经 HTTP 的两个例外（`dev new-game`、`png`），`apps/cli/src/png/` 只许依赖 `@erp4/sdk/png`（依赖规则 `cli-png-only-sdk-png`）。9 个子命令：clean、slice、layers、tint、sheet、strip、nine、resize、measure；SDK 新增 `measureImage`、`contactSheet`、`drawText`。`png` 不认件 id，取件原件用 `erp4 api getItemContent … --out <文件>`（`erp4 api` 新增 `--out`，只用于 GET）。示例见 `apps/cli/README.md`。
+
 **1536 画布**（块 4）：`IMAGE_SIZES` 加 `1536x1536`，fake 供应商按尺寸出图无需改动。只有组图用这一档（`SHEET_CANVASES`，排在最前，格形状相同时优先），所以 2 × 2、3 × 3 这类方网格每格从 512 变为 768；皮肤图与零件套仍用原来三档，免得每张都按大图付费（agent 裁决）。
 
 ## 4. 每个里程碑的流程
