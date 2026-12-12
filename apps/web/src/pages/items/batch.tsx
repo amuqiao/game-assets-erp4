@@ -76,7 +76,10 @@ function CompareModal({
   // 横条原件（`media.frames`）在属性表上方同步并排播放（ADR-0042 §12）。
   const strips = ordered.flatMap((item) => {
     const strip = stripFramesOf(product, item.attributes);
-    return strip === null ? [] : [{ key: item.id, title: item.title, src: itemContentUrl(gameId, item.id), ...strip }];
+    // 分层的横条（层按行叠放）不并排播放：各帧的高包含了全部层。
+    return strip === null || strip.layers !== null
+      ? []
+      : [{ key: item.id, title: item.title, src: itemContentUrl(gameId, item.id), ...strip }];
   });
   return (
     <Modal open title={`对比 ${ids.length} 件${product.title}`} width={960} footer={null} onCancel={onClose}>

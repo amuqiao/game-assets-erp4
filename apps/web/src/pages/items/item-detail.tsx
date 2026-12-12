@@ -1,6 +1,6 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
 // 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%；声明了 `media.fields`
-// 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」，图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
+// 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」（分层的显示「分层 / 原图」），图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
 // 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
@@ -37,6 +37,7 @@ import {
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
 import { FramePlayer } from "../../components/content/frame-player.tsx";
 import { FrameView } from "../../components/content/frame-view.tsx";
+import { LayerView } from "../../components/content/layer-view.tsx";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
@@ -240,12 +241,30 @@ function ContentPreview({
         <Tabs
           size="small"
           items={[
-            {
-              key: "frames",
-              label: "帧",
-              children: <FrameView src={url} frames={strip.frames} labels={strip.labels} alt={item.title} />,
-            },
-            ...(strip.frames > 1
+            ...(strip.layers !== null
+              ? [
+                  {
+                    key: "layers",
+                    label: "分层",
+                    children: (
+                      <LayerView
+                        src={url}
+                        frames={strip.frames}
+                        layers={strip.layers}
+                        anchors={strip.anchors}
+                        alt={item.title}
+                      />
+                    ),
+                  },
+                ]
+              : [
+                  {
+                    key: "frames",
+                    label: "帧",
+                    children: <FrameView src={url} frames={strip.frames} labels={strip.labels} alt={item.title} />,
+                  },
+                ]),
+            ...(strip.layers === null && strip.frames > 1
               ? [
                   {
                     key: "play",
