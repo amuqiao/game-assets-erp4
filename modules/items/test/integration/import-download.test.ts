@@ -23,6 +23,7 @@ const stripProduct = defineProduct({
   title_attribute: "name",
   media: { content: ["text/plain"], max_bytes: 128 },
   importable: true,
+  validate_content: () => [],
   measure_content: (content) => ({ length: content.byteLength }),
 });
 let h: Harness;

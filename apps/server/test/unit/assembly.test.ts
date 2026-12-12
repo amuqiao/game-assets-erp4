@@ -198,7 +198,13 @@ describe("a broken game fails start-up with every problem at once", () => {
       collect(
         input([
           withProducts(
-            { ...card, media: { ...card.media, max_bytes: 1024 }, measure_content: measure, importable: true },
+            {
+              ...card,
+              media: { ...card.media, max_bytes: 1024 },
+              validate_content: () => [],
+              measure_content: measure,
+              importable: true,
+            },
             {
               ...deck,
               sources: (deck.sources ?? []).map((s) => ({ ...s, required_on_restore: true, propagate: true })),
@@ -226,6 +232,7 @@ describe("a broken game fails start-up with every problem at once", () => {
       'game card-lab product "card": media.max_bytes must be a positive safe integer',
       'game card-lab product "card": media.fields is only for JSON contents',
       'game card-lab product "card": importable but required MEASURED attributes power have no measure_content',
+      'game card-lab product "deck": measure_content needs validate_content (the content is validated before it is measured)',
       'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
     ]);
   });

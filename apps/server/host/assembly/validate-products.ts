@@ -241,6 +241,9 @@ function checkMeasuring(problems: Problems, at: string, product: ProductDeclarat
   const measured = product.attributes.filter((a) => a.source === "MEASURED");
   if (product.measure_content !== undefined && typeof product.measure_content !== "function")
     problems.add(at, "measure_content must be a function");
+  // Measuring reads content that validation has already accepted: a measurer never sees malformed bytes.
+  if (product.measure_content !== undefined && product.validate_content === undefined)
+    problems.add(at, "measure_content needs validate_content (the content is validated before it is measured)");
   if (product.measure_content !== undefined && measured.length === 0)
     problems.add(at, "measure_content is declared but the product has no MEASURED attribute");
   if (product.importable !== undefined && typeof product.importable !== "boolean")

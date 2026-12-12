@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { type Evidence, REPORT_MEDIA_TYPE, ReportDocumentSchema } from "@erp4/sdk";
-import { encodePng } from "@erp4/sdk/png";
+import { encodePng, PngError } from "@erp4/sdk/png";
 import { type ChildCall, runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
@@ -48,6 +48,8 @@ describe("reference_image content", () => {
     expect(measureReferenceImage(bytes)).toEqual({ width: 5, height: 7 });
     expect(validateReferenceImage(new TextEncoder().encode("not a png"))[0]).toMatch(/不是可用的 PNG/);
     expect(referenceImage.importable).toBe(true);
+    // Truncated input is a content error (PngError), not an out-of-bounds read.
+    expect(() => measureReferenceImage(bytes.subarray(0, 20))).toThrow(PngError);
   });
 });
 

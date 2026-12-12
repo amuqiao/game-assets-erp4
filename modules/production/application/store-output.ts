@@ -61,10 +61,6 @@ function problemsOf(
   return problems;
 }
 
-/**
- * `maxBytes` is the product's content limit (`ItemsService.contentMaxBytes`, the same one import checks). A product
- * with `measure_content` gets its `MEASURED` attributes read here, as import reads them (ADR-0042 §1).
- */
 /** What `measure_content` reads; reading a non-MEASURED attribute is a bug of the game. */
 function readings(product: ProductDeclaration, bytes: Uint8Array): Readonly<Record<string, unknown>> {
   const read = product.measure_content?.(bytes) ?? {};
@@ -75,6 +71,10 @@ function readings(product: ProductDeclaration, bytes: Uint8Array): Readonly<Reco
   return read;
 }
 
+/**
+ * `maxBytes` is the product's content limit (`ItemsService.contentMaxBytes`, the same one import checks). A product
+ * with `measure_content` gets its `MEASURED` attributes read here, as import reads them (ADR-0042 §1).
+ */
 export async function storeOutput(
   deps: ProductionDeps,
   product: ProductDeclaration,

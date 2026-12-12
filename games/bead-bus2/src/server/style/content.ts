@@ -54,10 +54,12 @@ export function validateReferenceImage(bytes: Uint8Array): string[] {
   }
 }
 
-/** 宽高读 IHDR（校验已先解码过整张图）。 */
+/**
+ * 宽高取自解码结果：平台先校验再量，这里照样解码一次，截断或不合格的输入抛 `PngError`（内容错误），不会越界读。
+ */
 export function measureReferenceImage(bytes: Uint8Array): AttributeValues {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
+  const { width, height } = decodePng(bytes);
+  return { width, height };
 }
 
 /** 生图提示词：前缀 + 本次的画面 + 禁止事项（画风缺省时就是画面本身）。 */
