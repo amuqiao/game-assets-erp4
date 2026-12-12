@@ -17,7 +17,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | --- | --- | --- |
 | `./run.sh <动作>` | 本机环境的生命周期：容器、迁移、进程、日志、种子、清库 | 检查与测试（归 `pnpm`）、业务操作（归 CLI） |
 | `pnpm <脚本>` | 质量与生成：lint、格式、类型、依赖规则、各层测试、验收、合同导出、试玩器构建、迁移生成 | 起停进程 |
-| `pnpm erp4 <命令>`（CLI，`apps/cli`） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令 | 起停进程、跑测试 |
+| `pnpm erp4 <命令>`（CLI，`apps/cli`） | 业务与诊断：经 HTTP 调 api、等 Job、看系统状态、开发命令；本地 PNG 工序（`png`） | 起停进程、跑测试 |
 
 - 一个动作只有一个入口；新增命令先判归哪层，再写进命令索引（§5）。
 - 游戏的「量一下、算一下」优先声明成**工具**（ADR-0027 §8）：经 `erp4 api callTool` 与 `erp4 mcp` 直接调用，不另写离线脚本。要读写文件、跑很久或组合多步的游戏专属脚本（性能对比、批量实验）仍写在游戏自己的 `package.json`，用 `pnpm --filter @erp4/game-<游戏> <脚本>` 调用；一次性调研脚本只放本地 `docs/research`，不进项目（划分见 ADR-0027 §6）；平台入口不登记游戏特例。
@@ -61,7 +61,7 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 
 ### 3. CLI（`apps/cli`）
 
-- 只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）；每个请求带 `X-Request-Id`，写请求带 `X-Client: CLI`；api 地址取环境变量 `ERP4_API_URL`。本机用 `pnpm erp4 …`（读 `.env`）。
+- 业务命令只经 HTTP 调用 api，类型来自 `@erp4/api-types`（与工作台共用）。例外两个，都不碰 api 与数据库：`dev new-game`（改仓库文件，见下）与 `png`（处理本地 PNG，见下；用户 2026-12-13「按建议」）。HTTP 命令每个请求带 `X-Request-Id`，写请求带 `X-Client: CLI`；api 地址取环境变量 `ERP4_API_URL`。本机用 `pnpm erp4 …`（读 `.env`）。
 - 命令：
 
 | 命令 | 做什么 |
@@ -75,11 +75,13 @@ M6 收口前的实测问题（2026-12-02，P2 收口）：`./run.sh up` 返回�
 | `erp4 dev seed [游戏]...` | 种子（§4） |
 | `erp4 dev clear-items --game <游戏> --product <产品> --confirm <产品>` | 原型期清空某产品的全部件（见下） |
 | `erp4 dev new-game <id>` | 游戏脚手架（见下） |
+| `erp4 png <子命令> …` | 本地 PNG 工序（见下）：`clean`、`slice`、`layers`、`tint`、`sheet`、`strip`、`nine`、`resize`、`measure` |
 | `erp4 help` / `-h` / `--help` | 中文帮助 |
 
 - 不另设 `jobs submit|get|retry|cancel`、`items …`、`albums …`、`tool …` 一类按资源的命令：这些都是 `erp4 api <operationId>` 的薄包装，合同一变就要跟着改；只为通用调用做不到的事加命令——等待（轮询到终态）、体检（就绪口径）、开发命令。
 - `clear-items` 经 D1 `POST /items:clear`（ADR-0040），`--confirm` 的值作请求体 `confirm` 发出，与产品 id 不等时 api 回 422 `DEV_CONFIRMATION_MISMATCH`：清空前同样过引用检查，产品下任何件被册、产物或未完成 Job 持有即整体拒绝（409 `ITEM_HAS_HOLDERS` + `holders[]`），由用户先处理持有者；不提供强制清空。缺 `--confirm` 时 CLI 直接以 `2` 退出，不发请求。D1 在离线导出 OpenAPI 时一律包含，运行时只在 `ERP4_DEV_ENDPOINTS=true` 时注册。
-- `new-game <id>` 改仓库文件（复制 `games/example` 并改名，ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的唯一例外；不涉及数据库。Job 类型改名：脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。一个游戏一个命名空间。
+- `new-game <id>` 改仓库文件（复制 `games/example` 并改名，ADR-0027 §6），不调用 api，是「CLI 只经 HTTP」的两个例外之一（另一个是 `png`）；不涉及数据库。Job 类型改名：脚手架从模板 `module.ts` 找出声明的 Job 类型（`defineJob({ type: "…" })`），在所有复制的文件里按整词改成 `<游戏 id 的 snake>.<原命名空间>_<原名>`（`space-cats` → `space_cats.notes_write`）；只认声明，模板引用的平台类型（`images.generate`）与 `notes.txt` 这类非类型词不动。一个游戏一个命名空间。
+- `png <子命令>` 处理本地 PNG 文件，只调 `@erp4/sdk/png`（与 Job 同一套工序，CLI 不另写图像算法），不调 api、不读 `.env`、不写数据库、不产件；产物不追溯，要进素材库仍走 Job。理由：agent 与人在本地试样、复查真实出图时要用同一套工序（M11 阶段 2a++ 打磨时靠一次性脚本做拆层预览、九宫格拉伸、像素采样），放进 CLI 后结果与 Job 一致。取件原件到本地用 `erp4 api` 下载，`png` 不认件 id。子命令：`clean`（清 alpha 雾）、`slice --grid 行x列`（逐块 PNG 与 `slice.json`）、`layers [--key]`（键色拆层，默认 `#FF00FF`）、`tint --colors`（原图或分层图上色）、`sheet`（带标签的对照图：棋盘格或纯色底、列数、标题）、`strip`（网格转横条）、`nine`（九宫格规整）、`resize`、`measure`（JSON：尺寸、内容框、键色占比、左右对称度、去溢色残留、alpha 分布）。错误消息为英文一行，用法错误退出 `2`，读写或工序失败退出 `1`（用户 2026-12-13「按建议」）。
 - 输出默认人读，`--json` 机读（成功时只把结果 JSON 写到标准输出；失败的 problem 写到标准错误）。
 - 选项按子命令各自声明（一张命令表同时用于分发、生成帮助与索引测试，§5）；`-h` / `--help` 在任何位置都打印帮助并以 `0` 退出。网络错误（api 不可达）以 `1` 退出并给中文提示，不打印堆栈。
 - 「全部能力可用」由单元测试守住（msw）：带 `idempotency-key` 头与请求体提交 J3、带 `if-match` 头的写操作、`merge-patch+json` 请求体各一例。

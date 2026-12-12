@@ -87,7 +87,13 @@ module.exports = {
       path: "^apps/web/src/api/",
       dependencyTypesNot: ["type-only"],
     }),
-    rule("cli-only-contract", "^apps/cli/", { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] }),
+    rule(
+      "cli-only-contract",
+      { path: "^apps/cli/", pathNot: "^apps/cli/src/png/" },
+      { path: WS, pathNot: ["^apps/cli/", "^packages/api-types/"] },
+    ),
+    // `erp4 png` (ADR-0038 §3): local PNG steps, only through @erp4/sdk/png.
+    rule("cli-png-only-sdk-png", "^apps/cli/src/png/", { path: WS, pathNot: ["^apps/cli/", "^packages/sdk/src/png/"] }),
     rule("api-types-pure", "^packages/api-types/", { pathNot: "^packages/api-types/" }),
 
     // Games (ADR-0028, ADR-0003 §3): module.ts and src/server only the SDK (subpaths by resolved path), their own

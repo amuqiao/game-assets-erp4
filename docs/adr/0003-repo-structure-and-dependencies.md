@@ -41,7 +41,7 @@ tooling/           OpenAPI 导出与规则检查、依赖规则、脚手架
 | --- | --- | --- |
 | `apps/web` | `@erp4/api-types`、`@erp4/sdk/play` | 任何后端包、模块、游戏服务端代码 |
 | `apps/server/host` | 全部模块 `./module`、`packages/*`、`games/*` 的 `module.ts` | — |
-| `apps/cli` | `@erp4/api-types`；只经 HTTP 调用 api | 模块与平台内部 |
+| `apps/cli` | `@erp4/api-types`；业务命令只经 HTTP 调用 api。`apps/cli/src/png/`（`erp4 png` 子命令）另可依赖 `@erp4/sdk/png`（用户 2026-12-13「按建议」，ADR-0038 §3） | 模块与平台内部；SDK 的其他入口 |
 | `packages/api-types` | 无（纯生成的类型） | 任何运行时代码 |
 | 模块 | `packages/platform`、`packages/jobs` 公开入口、其他模块的 `.`（contract） | 其他模块内部文件与表 |
 | 模块内 | `interface → application → domain`；`infrastructure` 实现 `application` 的端口；`domain` 只依赖本模块 contract | 反向 |
