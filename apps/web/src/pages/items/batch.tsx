@@ -19,6 +19,7 @@ import {
   useExportItems,
   useItemsByIds,
 } from "../../api/queries/items.ts";
+import { FrameCompare } from "../../components/content/frame-compare.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
 import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/batch-bar.tsx";
@@ -27,6 +28,8 @@ import { RESERVED_GRADES } from "../../dicts/index.ts";
 import { isRatio } from "../../lib/attribute-number.ts";
 import { type CsvValue, downloadText, toCsv } from "../../lib/csv.ts";
 import { formatAbsolute } from "../../lib/format.ts";
+import { stripFramesOf } from "../../lib/frames.ts";
+import { itemContentUrl } from "../../lib/urls.ts";
 import { ExportDialog } from "./export-dialog.tsx";
 
 type Product = components["schemas"]["Product"];
@@ -70,6 +73,11 @@ function CompareModal({
       })),
     { key: "created_at", label: "创建时间", render: (item) => formatAbsolute(item.created_at) },
   ];
+  // 横条原件（`media.frames`）在属性表上方同步并排播放（ADR-0042 §12）。
+  const strips = ordered.flatMap((item) => {
+    const strip = stripFramesOf(product, item.attributes);
+    return strip === null ? [] : [{ key: item.id, title: item.title, src: itemContentUrl(gameId, item.id), ...strip }];
+  });
   return (
     <Modal open title={`对比 ${ids.length} 件${product.title}`} width={960} footer={null} onCancel={onClose}>
       {items.isError ? (
@@ -77,26 +85,35 @@ function CompareModal({
       ) : items.isPending ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : (
-        <Table<CompareRow>
-          size="small"
-          bordered
-          pagination={false}
-          rowKey="key"
-          dataSource={rows}
-          columns={[
-            { key: "label", title: "", render: (_, row) => <Typography.Text strong>{row.label}</Typography.Text> },
-            ...ordered.map((item) => ({
-              key: item.id,
-              title: (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={32} />
-                  <span>{item.title}</span>
-                </div>
-              ),
-              render: (_: unknown, row: CompareRow) => row.render(item),
-            })),
-          ]}
-        />
+        <>
+          {strips.length === 0 ? null : <FrameCompare strips={strips} />}
+          <Table<CompareRow>
+            size="small"
+            bordered
+            pagination={false}
+            rowKey="key"
+            dataSource={rows}
+            columns={[
+              { key: "label", title: "", render: (_, row) => <Typography.Text strong>{row.label}</Typography.Text> },
+              ...ordered.map((item) => ({
+                key: item.id,
+                title: (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <ItemThumb
+                      gameId={gameId}
+                      thumbnail={item.thumbnail}
+                      product={product}
+                      alt={item.title}
+                      size={32}
+                    />
+                    <span>{item.title}</span>
+                  </div>
+                ),
+                render: (_: unknown, row: CompareRow) => row.render(item),
+              })),
+            ]}
+          />
+        </>
       )}
     </Modal>
   );

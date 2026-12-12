@@ -1,6 +1,6 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
 // 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%；声明了 `media.fields`
-// 的 JSON 按字段显示，图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
+// 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」，图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
 // 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
@@ -35,6 +35,8 @@ import {
   useItemText,
 } from "../../api/queries/items.ts";
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
+import { FramePlayer } from "../../components/content/frame-player.tsx";
+import { FrameView } from "../../components/content/frame-view.tsx";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
@@ -42,6 +44,7 @@ import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
+import { stripFramesOf } from "../../lib/frames.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { ItemAuditTrail } from "./audit-trail.tsx";
 import { ITEM_DRAWER_WIDTH, ItemReport, KeyAttributes } from "./item-report.tsx";
@@ -229,9 +232,32 @@ function ContentPreview({
   else preview = <TextPreview text={text.data} json={word === "JSON"} />;
   const players = usePlayers(gameId);
   const previewPlayer = players.data ? playerFor(players.data.items, item.product_id, "PREVIEW") : null;
+  // 横条原件（产品声明了 `media.frames`）：帧视图、播放（多帧时）与原图（ADR-0042 §12）。
+  const strip = word === "图片" ? stripFramesOf(product, item.attributes) : null;
   return (
     <Flex vertical gap="small">
-      {previewPlayer === null ? (
+      {strip !== null ? (
+        <Tabs
+          size="small"
+          items={[
+            {
+              key: "frames",
+              label: "帧",
+              children: <FrameView src={url} frames={strip.frames} labels={strip.labels} alt={item.title} />,
+            },
+            ...(strip.frames > 1
+              ? [
+                  {
+                    key: "play",
+                    label: "播放",
+                    children: <FramePlayer src={url} frames={strip.frames} labels={strip.labels} alt={item.title} />,
+                  },
+                ]
+              : []),
+            { key: "raw", label: "原图", children: preview },
+          ]}
+        />
+      ) : previewPlayer === null ? (
         preview
       ) : (
         <Tabs
