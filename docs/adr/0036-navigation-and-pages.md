@@ -5,7 +5,7 @@
 
 ## 背景
 
-ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）：首页 + 生产 / 素材 / 编排 / 设置，最多两级，顶栏切游戏。本轮裁定：算子页改为只读说明；不提供导入；曲线只服务自动分配；失败 Job 可标记已处理（需求 §9）。
+ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）：首页 + 生产 / 素材 / 编排 / 设置，最多两级，顶栏切游戏。本轮裁定：算子页改为只读说明；导入只对声明 `importable` 的产品开放（2026-12-12 改，ADR-0042 §12）；曲线只服务自动分配；失败 Job 可标记已处理（需求 §9）。
 
 ## 决定
 
@@ -31,13 +31,13 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 | Job 详情 | 详情抽屉 | 产出（候选排名）、输入件、过程（尝试、步骤、子树；子树默认不显示内部类型的 Job，勾选「显示内部子 Job」才显示，当前 Job 总在）、失败、参数与结果、费用、操作记录；重试、以此参数再生产、取消、标记已处理 | jobs/{id}、attempts、jobs（子树）、items:search、image-evidence、jobs/{id}/files、audit-records |
 | 定时生产 | 列表页 | 只管理不新增；默认不显示已完成的一次性定时；系统定时折叠在页末 | schedules |
 | 定时详情 | 详情抽屉 | 规则、Job 与参数、条件、状态与暂停原因、执行记录、操作记录；修改（与新建同一表单）、暂停、恢复、立即执行、删除 | schedules/{id}、runs、audit-records |
-| 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选（选中档位逐个显示在框内，不折叠）、属性条件、属性列（可点表头按属性、名称、档位、创建时间排序；档位按阶梯高低，未分档在最后）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成） | items:search、items:count、items:batch-delete、items:export（原件 ZIP） |
+| 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选（选中档位逐个显示在框内，不折叠）、属性条件、属性列（可点表头按属性、名称、档位、创建时间排序；档位按阶梯高低，未分档在最后）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成）；`importable` 产品的页签有「导入」；音频件可播放、并排试听（ADR-0042 §12，M11） | items:search、items:count、items:batch-delete、items:export（原件 ZIP）、items:import |
 | 件详情 | 详情抽屉 | 头部与关键属性、原件（图 / 结构 / 原文）、报告（结论 + 各步原地展开）、全部属性（收起）、来源与去向、操作记录；试玩、下载、复制引用、用它生产（ADR-0034 §8） | items/{id}、lineage、content、report、items:search（派生件）、album-placements、jobs、play-shares、audit-records |
 | 报告整页 | 整页 `items/$itemId/report`（件详情报告右上「整页」） | 产出它的 Job 一行、结论、各步展开与跳步导航，可定位到某一步（ADR-0034 §8） | items/{id}、report、jobs/{id}、job-types |
-| 册 | 列表页（可切卡片） | 填充进度、册位数；新建（册位模板 × N）、复制、删除；点行直接进册编辑（ADR-0034 例外） | albums |
+| 册 | 列表页（可切卡片） | 填充进度、册位数；新建（册位模板 × N，必选交付导出器，ADR-0042 §9）、复制、删除；点行直接进册编辑（ADR-0034 例外） | albums |
 | 册编辑 | 编辑器 | 册位地图（红黄绿）、册位列表 + 选中格面板（候选、放入、替换、移出、试玩）；自动分配 → 方案预览（前端组合 Job 结果、格与 `items:search`）→ 应用；发布 / 撤回；导出（问题定位到格）；设置册位 | albums/{id}、cells、candidates:search、:set-slots、:set-cells、:allocate、jobs/{id}（方案 = 分配 Job 结果）、items:search、:apply-plan、:export、jobs/{id}/files（检查类均用 `validate_only`） |
 | 产品与档位 | 列表页（可切卡片） | 产品属性声明、来源角色、档位阶梯编辑（条件构建器、试算、回到默认）、各档件数；详情在抽屉 | products、grade-ladders、items:count |
-| 算子 | 列表页（只读） | 偏好与分配算子说明（用于哪里、默认；偏好内嵌在 Job 类型里，「用于哪里」前端按 Job 类型反推）；生图供应商设置一节 | job-types、allocators、image-settings |
+| 算子 | 列表页（只读） | 偏好与分配算子说明（用于哪里、默认；偏好内嵌在 Job 类型里，「用于哪里」前端按 Job 类型反推）；生图与音频供应商设置各一节 | job-types、allocators、image-settings、audio-settings（M11） |
 | 游戏接入 | 列表页 | 游戏信息与各类注册数量、Job 类型说明书（入参字段表、调用关系、失败码）、配置问题 | games、products、job-types、presets、players、exporters、error-codes、config-issues、schedules |
 | 试玩分享 | 列表页 | 列表与撤销；分享只从件的「试玩」创建；默认只列 `PLAY`，可按用途筛出预览分享（预览在 10 分钟内按「件 × 试玩器」复用，ADR-0029 §3，agent 裁决，M4） | play-shares |
 | 回收站 | 列表页 | 件与册；批量恢复、永久清除（输入确认文字） | trash-entries |

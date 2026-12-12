@@ -62,7 +62,7 @@ export default defineModule({
 | 错误码 | 对外公布、校验唯一与前缀 |
 | 引用检查器 `{ kind, check(tx, ids) → holders[] }` | 删除前列出持有者（id、种类、名称）；用例经平台服务 `references.holders(tx, kind, ids)` 调用全部检查器，不直接依赖登记方模块（agent 裁决，M5） |
 | 回收站种类 `{ kind, restoreAfter[], list, order, restore, purge }` | 统一回收站与恢复顺序（ADR-0020）；`list` 带筛选与 `count`，`order(tx, ids, action)` 给出同种类内的执行顺序，`restore` / `purge` 带删除代次，`restore` 有输出（agent 裁决，M5） |
-| 配置检查器 `{ code, check(tx, game) → issues[] }` | 读时汇总运行时配置问题（未设生图供应商、阶梯失效、定时定义失效），由 host 汇总为 `GET /config-issues`（Y2）；进程级问题不另设管道（ADR-0040 Y1，agent 裁决，M5） |
+| 配置检查器 `{ code, check(tx, game) → issues[] }` | 读时汇总运行时配置问题（未设生图或音频供应商、阶梯失效、定时定义失效、册上的交付导出器已不存在，音频与导出器两项见 ADR-0042 §7、§9），由 host 汇总为 `GET /config-issues`（Y2）；进程级问题不另设管道（ADR-0040 Y1，agent 裁决，M5） |
 
 路由分组（agent 裁决，M4 审查）：
 - `build` 返回的路由可带 `group`；同一组的路由由 host 放进一个带专用 prefix 的 Fastify 封装作用域注册，组需要的插件（如试玩网关的 `@fastify/cors`）只在这个作用域里注册（ADR-0029 §3）。没有 `group` 的路由照旧注册在根作用域。

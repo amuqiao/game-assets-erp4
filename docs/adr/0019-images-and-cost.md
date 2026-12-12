@@ -17,7 +17,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 
 ### 1. 生图子 Job
 
-- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, model? }`，结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 实测：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
+- 平台 Job 类型 `images.generate`（内部可见性）：参数 `{ prompt, size, quality, background?, references?, model? }`（`references: [{ sha256 }]` 是参考原件，只放行本根 Job `job_inputs` 里的件，经 host 端口按摘要读；证据记所用参考的件 id 与摘要；`images.custom` 不开放，ADR-0042 §6），结果 `{ evidence_id, model }`（`model` 是本次实际调用的模型，即根受理时冻结的模型；游戏据此记画作的生图模型）。`background` 取 `auto` / `opaque` / `transparent`，不填为 `auto`，原样传给供应商（OpenAI 同名参数）：游戏要透明 PNG 时传 `transparent`，要铺满的画面时传 `opaque`，免得模型自作主张画出透明底（bead-bus2 实测：铺满尺寸 9 张有 6 张因此失败，2026-12-05 用户确认加参数）。**一个 `images.generate` 只买一张图**，不设 `count`（agent 裁决，M4）。
 - 平台 Job 类型 `images.custom`「自定义生图」（公开、编排，用户 2026-12-05「先做一个通用生图job,支持自定义提示词,作为基建功能」「先不用做页面,作为 cli 命令支持即可」）：参数 `{ prompt, size, quality（不填为 low）, background?, count（1–4，不填为 1）}`；按 `count` 提交 `image_1` … `image_<n>` 必需子 Job `images.generate`（同一份请求，每张单独买、单独计费），结果 `{ images: [{ evidence_id, model }] }`，按调用键顺序。不入库、不经游戏管线，原图就是证据（7 天，§5）。任一张失败，本 Job 以引擎的 `JOB_CHILD_FAILED` 失败，已买到的图仍可按根 Job 在证据列表（M1 `root_job_id`）里取到。用途是调研与试验（如按任意提示词对照出图），经 CLI `erp4 image generate` 提交、等待并下载原图（ADR-0038 §3）；工作台不另做页面（「新建生产」按参数 schema 通用渲染，自然可选）。不新增接口：提交走 J3，取图走 M1、M2。
 - 由产件编排提交为子 Job；「买 2 挑 1」由产件并发提交两个可选子 Job（ADR-0015 §1），读两份证据挑选、规整后入库。证据不是件。
 - 前置检查（agent 裁决，M4 审查）：沿装配期已算的调用闭包（ADR-0015 §3 死锁检查用的同一份）判断，根 Job 类型的任一后代类型（不只看直接 `child_types`）是 `images.generate` 时，受理阶段（`POST /jobs`，`validate_only=true` 同样适用）就预检本游戏已设置供应商，未设置 → 422 `IMAGE_PROVIDER_NOT_SET`，不等子 Job 受理时才失败。通过则把 `{ provider, model }` 冻结进根的执行依据 `basis`；子 Job 继承父冻结的依据（ADR-0015 §1），父冻结的值优先于子参数里的 `model?`。
@@ -25,6 +25,7 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 ### 2. 供应商
 
 - 供应商是平台内置的适配器：`openai`（gpt-image 系列，模型字典参数化，默认 flare）、`fake`（免费、确定性，测试与开发用；模型 `fake-flat`：白底中央三条横带，三色色相由提示词哈希决定、彼此相差 120°，同参数同字节——纯色图过不了珠车「至少 2 种颜色」的准入，链路会断，agent 裁决，M4 第 4 步）；模型 `fake-multi`：纯白背景 + 居中的椭圆主体，从正上方顺时针等分成 N 个同面积扇形、一扇一色，N 读提示词里第一处「N colors」（`at most 6 distinct colors`、`5 colours` 都认，夹到 1–12），没写取提示词哈希（3–8）；色相从哈希起步按 360°/N 等分、奇数序号用暗色拉开；主体占画面面积取哈希，30%–60%；同模型、同提示词、同尺寸同字节（agent 裁决，B2：bead-bus2 休闲、挑战档要 4–7 色的画作，三色横带只能过入门档；不加 `images.generate` 参数，颜色数从提示词推出，因为真实供应商同样只从提示词得知颜色要求）。`fake-flat` 的画法与测试不变。两个假模型收到 `background: transparent` 时，同一张图的白色背景像素改成全透明（RGBA），主体不变；`opaque` 与 `auto` 同字节。
+- 模型字典带能力标记（支持参考、原生透明等），不支持的组合受理即 422，不静默降级（ADR-0042 §6）。
 - 每个游戏的供应商设置：`/image-settings`（`{ provider, default_model }`，带修订号与操作记录）；未设置 → `IMAGE_PROVIDER_NOT_SET`（§1）。
 - 根受理时冻结所选供应商与模型（§1）；台账行也冻结 `provider` / `model`。
 - OpenAI 配置（agent 裁决，M4；密钥键名是用户裁定，见需求 §9「付费调用与密钥名」与 ADR-0039 §2；构造写法为 M4 调研结论）：
@@ -113,6 +114,10 @@ M4 开工前推演「只买一次」发现三处缺口：台账若以尝试为�
 - `ctx.readEvidence` 经 `ImagesService.readEvidence`（按 Job 的游戏）；证据已清理 → `EVIDENCE_EXPIRED`（不可重试），每个游戏类型都允许以它结束。人工重试不重跑受理钩子，所以「失败后证据过期被清理、再人工重试」的结局是执行时的 `EVIDENCE_EXPIRED`，带注册表的标题与提示。
 - 停止购买（需求 C-images-03，agent 裁决，M4）：production 包装给游戏的编排上下文记下每个子的类型；等待返回某个付费子（`images.generate` 或本游戏声明 `paid` 的类型）以 `COST_UNKNOWN` 或 `IMAGE_PURCHASE_HALTED` 失败后，本次编排再提交付费子即以 `IMAGE_PURCHASE_HALTED` 结束，不提交。状态由同样的提交与检查点里的等待结果重建，重放一致；不改 SDK 公开面。明确拒绝（`IMAGE_PROVIDER_REJECTED`）、坏图（`IMAGE_CORRUPT`）的花费已知，不触发停止。批量一次提交全部条目，后续条目的发送由 §4 的同根熔断拦下（三层树的根是批量）。
 - 前置检查与冻结经引擎 `rootAdmit` 沿调用闭包生效：批量 → `art.draw` → `images.generate` 的根（含 `validate_only`）在受理时就 422 `IMAGE_PROVIDER_NOT_SET`；`{ provider, model }` 冻结在批量根上，经继承到达每个 `images.generate`。
+
+### 7a. 音频：`audio` 模块（ADR-0042 §7，未实现，M11）
+
+音频生成 `audio.generate` 放在与 `images` 平行的 `audio` 模块，§1–§7 的子 Job、供应商设置、根受理冻结、只买一次、熔断、证据、费用与付费授权照搬，参数、返回格式与证据细节只写在 ADR-0042 §7、§11。
 
 ### 8. 文本模块：`texts`（归属与首版不计费）
 

@@ -5,15 +5,15 @@
 
 ## 背景
 
-用户：「产件的原料只有是产品的时候,才继承属性……只记录自己的属性,需要用的时候联表查询,所以需要记录来源产品」；「缩略图 很简单,默认用默认图填充」（原件是图用自己，否则沿来源找最近一张图）；「一件产品可以放入多册,但是在同册中,就不能放多个册位了」；界面裁定「暂不支持导入」（需求 §9）。
+用户：「产件的原料只有是产品的时候,才继承属性……只记录自己的属性,需要用的时候联表查询,所以需要记录来源产品」；「缩略图 很简单,默认用默认图填充」（原件是图用自己，否则沿来源找最近一张图）；「一件产品可以放入多册,但是在同册中,就不能放多个册位了」；界面导入后改为「只对声明可导入的产品开放」（需求 §9，2026-12-12，ADR-0042 §12）。
 
 ## 决定
 
 ### 1. 件
 
 - 字段：`id`、`game_id`、`product_id`、`attributes`（按产品声明类型）、`content`（原件引用）、`report?`、`grade`、`recommended`、`producer_job_id`、`created_at`、删除字段（ADR-0020）。
-- 只由产件 Job 成功结果创建（经 `items` 服务的 `createItems(tx, …)`），或由导入接口创建（仅 CLI 与测试）。
-- 建件时（结果事务内）：校验属性类型与约束、媒体类型；判档；写来源关系；upsert 原件台账（ADR-0018）。`validate_content` 在事务之前的步骤里执行（ADR-0023）。
+- 只由产件 Job 成功结果创建（经 `items` 服务的 `createItems(tx, …)`），或由导入接口创建（CLI 与测试可导入任意产品；工作台只对 `importable` 产品给入口，ADR-0042 §12）。
+- 建件时（结果事务内）：校验属性类型与约束、媒体类型；判档；写来源关系；upsert 原件台账（ADR-0018）。`validate_content` 与 `measure_content` 在事务之前的步骤里执行：`MEASURED` 属性由服务端量出写入，客户端传了即拒（ADR-0023 §2、ADR-0042 §1）。
 
 ### 2. 来源
 
@@ -33,7 +33,7 @@
 
 ### 5. 接口要点
 
-`POST /items:search`（件的一切列表读取，含按 id 批量读 `id[]`、派生件 `source_item_id`、某 Job 产出 `producer_job_id`）、`POST /items:count`、`GET /items/{id}`（含直接来源与 `actions: { delete, play }`）、`/lineage`、`/content`、`/report`、`DELETE /items/{id}`、`POST /items:batch-delete`、`POST /items:export`（原件 ZIP；是 Job，经 Job 临时文件下载；属性表 CSV 由前端用 `items:search { id[] }` 生成并防注入，ADR-0010）、`POST /items:import`（仅 CLI 与测试）。并排对比 2–4 件由前端用 `items:search { id[] }` 完成，不开专用接口。完整清单见 ADR-0040 §2.3。
+`POST /items:search`（件的一切列表读取，含按 id 批量读 `id[]`、派生件 `source_item_id`、某 Job 产出 `producer_job_id`）、`POST /items:count`、`GET /items/{id}`（含直接来源与 `actions: { delete, play }`）、`/lineage`、`/content`、`/report`、`DELETE /items/{id}`、`POST /items:batch-delete`、`POST /items:export`（原件 ZIP；是 Job，经 Job 临时文件下载；属性表 CSV 由前端用 `items:search { id[] }` 生成并防注入，ADR-0010）、`POST /items:import`（multipart 要求 `metadata` 在前，上限按产品；工作台只对 `importable` 产品开放）。并排对比 2–4 件由前端用 `items:search { id[] }` 完成，不开专用接口。完整清单见 ADR-0040 §2.3。
 
 ### 6. 原型期清空
 

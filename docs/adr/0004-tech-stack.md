@@ -137,6 +137,16 @@
 | 传递依赖 | onnxruntime-node 1.30.0（MIT，约 292 MB；内含 darwin-arm64、linux-x64/arm64、win32-x64/arm64 的 CPU 二进制，没有 darwin-x64）；onnxruntime-web 1.31.0-dev（MIT，预发布，约 143 MB，Node 下不用）；sharp ^0.35（Apache-2.0，预编译包经可选依赖安装）；@huggingface/tokenizers、@huggingface/jinja（MIT） | 同上 | onnxruntime-node 的安装脚本只为 CUDA 下载额外文件，CPU 不需要；在 `pnpm-workspace.yaml` 的 `allowBuilds` 里写 `onnxruntime-node: false`、`sharp: false` | 接受；磁盘约 480 MB，写进交付说明 |
 | 模型 `Xenova/clip-vit-base-patch32` | 修订号 6b7c523（2026-10-28），模型卡 `license: mit`；上游 openai/CLIP 仓库 MIT；OpenAI 模型卡把任何部署用途列为超出范围 | `var/models/`，由 `./run.sh models` 下载 | 合并模型 q8 约 154 MB | 只用作开发期内部的参考读数（ADR-0019 §16）。放弃 MobileCLIP：`LICENSE_MODELS` 仅限研究用途。放弃直接调用 onnxruntime-node：要自写 CLIP 的分词与归一化，而 Transformers.js 是官方实现 |
 
+### 音频编解码依赖（待准入，ADR-0042 §11）
+
+M11 阶段 3（`audio`）用到：供应商返回 MP3、OGG 时在生成侧解码，交付时由音频导出器转 MP3。要求 JS 或内联 WASM 的 npm 包，不用 ffmpeg 等外部二进制。下列只是候选，**实现音频阶段时**按本 ADR 的做法读源码、实测并核对许可后再定。
+
+| 用途 | 候选 | 已知许可（准入时复核） |
+| --- | --- | --- |
+| MP3 解码 | `mpg123-decoder`（wasm-audio-decoders） | 封装 MIT；mpg123 为 LGPL-2.1 |
+| OGG Vorbis 解码 | `@wasm-audio-decoders/ogg-vorbis` | 封装 MIT；libvorbis 为 BSD-3 |
+| MP3 编码 | `@breezystack/lamejs`（纯 JS）；`@mediabunny/mp3-encoder`（LAME 编译成 WASM） | LGPL-3.0；封装 MPL-2.0、LAME 部分 LGPL |
+
 ## 备选方案
 
 | 方案 | 不选的理由 |

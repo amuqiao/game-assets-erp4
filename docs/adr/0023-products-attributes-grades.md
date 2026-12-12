@@ -50,11 +50,13 @@
 
 ### 2. 产品声明
 
-`{ id, title, description?, attributes[], title_attribute, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型] }, sources: [{ role, title, product, required, many?: { min, max } }], validate_content?, default_grades?, appearance?: { icon?, color? } }`
+`{ id, title, description?, attributes[], title_attribute, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型], max_bytes? }, sources: [{ role, title, product, required, many?: { min, max }, required_on_restore? }], validate_content?, measure_content?, importable?, slot_attribute?, default_grades?, appearance?: { icon?, color? } }`
+
+- 内容产品（ADR-0042）加的字段：`media.max_bytes` 按产品的内容上限（缺省 32 MiB）；`measure_content(bytes) → MEASURED 属性` 由服务端在导入与产件入库时量出写入，客户端只传 `GIVEN` 属性；`importable` 只决定工作台是否给导入入口；`slot_attribute` 是分配时按「该属性 = 册位名」排优先的属性名；`required_on_restore` 见 ADR-0020 §3。用法与取舍见 ADR-0042 §1、§7、§12。
 
 - `summary_attributes` 是列表默认显示的属性：有序的属性名列表，必须是本产品已声明的属性，不含标题属性，不重复，可以为空；未知属性、标题属性、重复项 → 装配失败。它是业务事实（哪些属性最该一眼看到），由游戏声明。工作台列表默认只显示标题列和这些列（按声明顺序），其余属性列由用户在「列」设置里勾出；没声明时默认显示全部属性。
 - 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
-- 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | IMAGES | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
+- 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | IMAGES | AUDIO | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
 - `CHART` 是与图表库无关的声明式数据图（用户 2026-12-03「按建议」）：`{ title, summary, x, y, series, bands?, rules? }`。
   - 轴 `x` / `y`：`{ title, scale: "NUMBER" | "PERCENT" | "CATEGORY", min?, max?, categories? }`。`PERCENT` 的值取 0–1、显示为百分比，未给 `min` / `max` 时范围为 [0, 1]；`CATEGORY` 必须给 `categories`（有序、不重复），该轴上的坐标必须是其中之一。
   - 序列 `series`：`{ name, mark: "LINE" | "POINT" | "BAR", emphasis?: "NORMAL" | "MUTED" | "HIGHLIGHT", points: [{ x, y, note? }] }`。`emphasis` 写语义不写颜色：`NORMAL`（缺省）按声明顺序取 [ADR-0035](0035-visual-tags-terms.md) §2 的分类色，`MUTED` 为灰（如撤回的步），`HIGHLIGHT` 为强调色（如选中的候选）；同一个点不同时出现在普通序列与高亮序列里。`LINE` 的 `y` 可为 `null`，表示断开（如换起点），不连线。`note` 是悬停说明（只在悬停时看到，结论性的数不要只放在这里）。
@@ -70,6 +72,7 @@
   - `highlight: true` 标出被选中的那张（语义，不写颜色；前端用强调色描边）。`label` ≤ 80 字、`caption` ≤ 200 字；每块 1–60 张。
   - 被引用的证据钉住、不过期，件永久清除时解钉（ADR-0018 §4）；产件时引用的证据不存在或不属于本游戏 → 不可重试失败 `EVIDENCE_EXPIRED`。`reportProblems` 只查结构（纯函数）；证据是否存在由产件与导入时钉住那一步判定。
   - 前端：缩略图网格，点击放大（antd `Image` 与 `Image.PreviewGroup`，同块的图可左右切换）；`INLINE` 图按像素放大（`image-rendering: pixelated`），证据原图平滑缩放；证据已清理（410，钉住以前产出的旧件）显示「原图已清理」。不预生成缩略图（ADR-0024 §4）。
+- `AUDIO` 是一组音频片段，与 `IMAGES` 同形：`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`，引用的音频证据同样钉住（ADR-0042 §7，未实现，M11）。
 - `SECTION` 可带 `collapsed: true`：默认收起，点标题展开（[GOV.UK 按需展示](https://design-system.service.gov.uk/components/details/#when-to-use-this-component)、[手风琴](https://design-system.service.gov.uk/components/accordion/)）。
 - `SECTION` 可带 `summary`（一行，≤ 200 字）：收起时也跟在标题后显示。
 - **结论与步骤**（先判定后明细、渐进披露；用户 2026-12-04「按建议」，同日「不喜欢现在准入到出件的跳转，很突兀，会丢失焦点，还不如放在一屏，可以用角标展开」后改为同屏展开）。不加新字段，由顶层块推出：

@@ -35,7 +35,7 @@ M7 调查（2026-12-03，开发库 bead-bus2 1089 个 Job）：链路层失败�
    - 防重：唯一约束 `UNIQUE NULLS NOT DISTINCT (game_id, idempotency_key)`（ADR-0009）；
    - 锁原料：对 `x-ref` 引用的件调用 `items.lockAlive(tx, ids)`（`FOR SHARE`），与并发删除互斥（ADR-0012）；
    - 冻结执行依据：参数、所选实现与配置、规则快照、**代码指纹**（参数 schema 哈希 + 游戏包版本哈希）；
-   - 受理钩子：Job 类型可声明 `admit(tx, request)`（由登记该类型的业务模块提供，如产件由 `production` 实现 `lockAlive` 原料、校验产品仍在用），引擎在防重之后、建行之前调用；`/jobs` 接口只「找类型 → 调钩子 → 受理」，不认识业务；
+   - 受理钩子：Job 类型可声明 `admit(tx, request)`（由登记该类型的业务模块提供，如产件由 `production` 实现 `lockAlive` 原料、校验产品仍在用，并把单件风格来源的直接来源一并并入 `job_inputs` 加锁，ADR-0042 §6），引擎在防重之后、建行之前调用；`/jobs` 接口只「找类型 → 调钩子 → 受理」，不认识业务；
    - 子 Job 同样经受理钩子：`submitChild` 在锁路径之后、建行之前调用业务模块登记的 `admitChild(tx, request)`（产件由 `production` 实现：`lockAlive` 原料、校验产品仍在用）；批量根受理时用 `plan(params)` 算出全部计划原料，一并锁住并登记到根的 `job_inputs`，批量期间这些件不能删除；
    - 写 Job（含受理来源 `source: RequestSource` 与 `request_id`，ADR-0021）、第 1 次尝试、原料绑定 `job_inputs`（从 `x-ref` 提取件与证据，锁定原料、支撑按件反查）；
    - `DBOSClient.enqueueInTransaction(<本事务的 pg client>, options, …args)` 事务内入队（5.6.0 签名，5.7.0 锁版本前复核）。
