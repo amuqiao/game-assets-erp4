@@ -55,11 +55,40 @@ export interface ContentField {
 /**
  * A content that is a horizontal strip of equal frames (`media.frames`, ADR-0042 §12): `count` names the INTEGER
  * attribute holding the frame count, `labels` the optional LIST of STRING attribute naming each frame (state names).
- * The workbench cuts and labels the frames by them; it knows no product.
+ * `layers` the optional LIST of STRING attribute naming layers stacked as rows top to bottom (equal height, same frame
+ * layout; `shade` / `detail` / `highlight` follow the tinting convention), `anchors` the optional LIST of STRING
+ * attribute of anchors `name@x,y` in frame-normalized coordinates (0–1, origin top left; `parseAnchor`).
+ * The workbench cuts, labels, composes and marks by them; it knows no product.
  */
 export interface ContentFrames {
   readonly count: string;
   readonly labels?: string;
+  readonly layers?: string;
+  readonly anchors?: string;
+}
+
+/** An anchor point of a frame: a name and frame-normalized coordinates (0–1, origin top left). */
+export interface Anchor {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** `name@x,y`: a lower-case dotted name, coordinates 0–1 with up to 4 decimals. */
+export const ANCHOR_PATTERN =
+  /^([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)@(0(?:\.\d{1,4})?|1(?:\.0{1,4})?),(0(?:\.\d{1,4})?|1(?:\.0{1,4})?)$/;
+
+/** Parses `name@x,y`; null when it does not match `ANCHOR_PATTERN`. */
+export function parseAnchor(text: string): Anchor | null {
+  const match = ANCHOR_PATTERN.exec(text);
+  if (match === null) return null;
+  return { name: match[1] as string, x: Number(match[2]), y: Number(match[3]) };
+}
+
+/** `name@x,y` with coordinates rounded to 4 decimals and clamped to 0–1. */
+export function formatAnchor(anchor: Anchor): string {
+  const fix = (v: number) => String(Math.round(Math.min(1, Math.max(0, v)) * 10_000) / 10_000);
+  return `${anchor.name}@${fix(anchor.x)},${fix(anchor.y)}`;
 }
 
 /** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */

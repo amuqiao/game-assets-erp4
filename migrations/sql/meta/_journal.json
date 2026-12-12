@@ -134,6 +134,13 @@
       "when": 1797091311104,
       "tag": "0018_product_media_frames",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797094054990,
+      "tag": "0019_product_media_frames_layers",
+      "breakpoints": true
     }
   ]
 }

@@ -2785,11 +2785,25 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "layers": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "anchors": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
                       "count",
-                      "labels"
+                      "labels",
+                      "layers",
+                      "anchors"
                     ],
                     "additionalProperties": false
                   },

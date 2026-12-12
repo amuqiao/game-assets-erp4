@@ -100,6 +100,8 @@ export {
   RECOMMEND_MAX,
 } from "./platform-params.ts";
 export {
+  ANCHOR_PATTERN,
+  type Anchor,
   type Condition,
   type ContentField,
   type ContentFrames,
@@ -107,8 +109,10 @@ export {
   type ContentValidator,
   DEFAULT_CONTENT_MAX_BYTES,
   defineProduct,
+  formatAnchor,
   type GradeDeclaration,
   type ProductDeclaration,
+  parseAnchor,
   type SourceDeclaration,
 } from "./products.ts";
 export { evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";

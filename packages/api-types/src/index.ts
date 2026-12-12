@@ -1805,6 +1805,8 @@ export interface components {
                 frames: {
                     count: string;
                     labels: string | null;
+                    layers: string | null;
+                    anchors: string | null;
                 } | null;
             };
             sources: {

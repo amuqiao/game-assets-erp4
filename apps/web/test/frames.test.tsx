@@ -44,7 +44,7 @@ const SKIN = {
     report: null,
     max_bytes: null,
     fields: null,
-    frames: { count: "frames", labels: "states" },
+    frames: { count: "frames", labels: "states", layers: null, anchors: null },
   },
   sources: [],
   appearance: null,

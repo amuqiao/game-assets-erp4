@@ -265,10 +265,13 @@ function checkFrames(problems: Problems, at: string, product: ProductDeclaration
   const count = product.attributes.find((a) => a.name === frames.count);
   if (count === undefined || count.type !== "INTEGER" || !count.required)
     problems.add(at, `media.frames.count "${frames.count}" must name a required INTEGER attribute`);
-  if (frames.labels === undefined) return;
-  const labels = product.attributes.find((a) => a.name === frames.labels);
-  if (labels === undefined || labels.type !== "LIST" || labels.item_type !== "STRING")
-    problems.add(at, `media.frames.labels "${frames.labels}" must name a LIST of STRING attribute`);
+  for (const field of ["labels", "layers", "anchors"] as const) {
+    const name = frames[field];
+    if (name === undefined) continue;
+    const list = product.attributes.find((a) => a.name === name);
+    if (list === undefined || list.type !== "LIST" || list.item_type !== "STRING")
+      problems.add(at, `media.frames.${field} "${name}" must name a LIST of STRING attribute`);
+  }
 }
 
 export function checkProducts(problems: Problems, game: GameDeclaration): void {

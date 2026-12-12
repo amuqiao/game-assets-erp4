@@ -55,9 +55,17 @@ export const Product = z
       fields: z.array(z.strictObject({ key: z.string(), title: z.string() })).nullable(),
       /**
        * An image content that is a horizontal strip of equal frames (ADR-0042 §12): the attribute holding the frame
-       * count, and the one naming each frame (state names); null: a single picture.
+       * count, the one naming each frame (state names), the one naming the layers stacked as rows top to bottom, and the
+       * one holding anchors `name@x,y` (frame-normalized); null: a single picture.
        */
-      frames: z.strictObject({ count: z.string(), labels: z.string().nullable() }).nullable(),
+      frames: z
+        .strictObject({
+          count: z.string(),
+          labels: z.string().nullable(),
+          layers: z.string().nullable(),
+          anchors: z.string().nullable(),
+        })
+        .nullable(),
     }),
     sources: z.array(
       z.strictObject({
