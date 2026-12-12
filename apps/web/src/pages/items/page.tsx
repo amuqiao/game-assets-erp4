@@ -5,7 +5,9 @@
 // Rows and cards can be selected across pages: the batch bar compares 2–4 of them, exports their attribute sheet as
 // CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 picks the
 // attribute columns (the product's summary attributes until the user chooses), kept in this browser; 「常用视图」 keeps
-// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5).
+// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5). An `importable` product
+// has 「导入」 in the header (ADR-0042 §12), which opens the new item's detail once imported.
+import { UploadOutlined } from "@ant-design/icons";
 import { getRouteApi } from "@tanstack/react-router";
 import { Alert, Button, Empty, Flex, Result, Skeleton, Tooltip, Typography } from "antd";
 import { type ReactNode, useState } from "react";
@@ -36,6 +38,7 @@ import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
 import { ConditionPanel, ConditionToggle, filterChips, GradeFilter, SortSelect } from "./filters.tsx";
+import { ImportDialog } from "./import-dialog.tsx";
 import { CardPlayButton } from "./play.tsx";
 import { DEFAULT_SORT, type ItemsSearch, itemsViewOf, itemsViewSearch, PAGE_SIZE } from "./search.ts";
 
@@ -68,6 +71,7 @@ export function ItemsPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const [panelOpen, setPanelOpen] = useState(search.conditions !== undefined);
+  const [importing, setImporting] = useState(false);
   const products = useProducts(gameId);
   const active = products.data?.items.filter((p) => p.deactivated_at === null) ?? [];
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
@@ -269,6 +273,13 @@ export function ItemsPage() {
         ),
       }))}
       activeTab={product.id}
+      extra={
+        product.importable ? (
+          <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
+            导入
+          </Button>
+        ) : null
+      }
       onTabChange={(key) => void navigate({ search: { product: key, ...(search.view ? { view: search.view } : {}) } })}
     >
       <Flex vertical gap="small">
@@ -331,6 +342,17 @@ export function ItemsPage() {
         <ItemBatchActions gameId={gameId} selection={selection} product={product} ladder={ladder.data} />
       </BatchBar>
       <ObjectDrawer gameId={gameId} openRef={search.open} history={drawer} />
+      {importing ? (
+        <ImportDialog
+          gameId={gameId}
+          product={product}
+          onClose={() => setImporting(false)}
+          onImported={(id) => {
+            setImporting(false);
+            drawer.openFromList(`item:${id}`);
+          }}
+        />
+      ) : null}
     </PageContainer>
   );
 }

@@ -1,5 +1,6 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
-// 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%）→ 报告（结论 + 各步
+// 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%；声明了 `media.fields`
+// 的 JSON 按字段显示，图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
 // 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
@@ -48,6 +49,7 @@ import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
 type Product = components["schemas"]["Product"];
+type ContentField = NonNullable<Product["media"]["fields"]>[number];
 
 /** 原件预览的高度上限：屏高的 70%（ADR-0034 §8），宽度撑满抽屉；试玩器画面只缩不放（放大会糊）。 */
 const previewMaxHeight = () => Math.round(window.innerHeight * 0.7);
@@ -98,8 +100,114 @@ function TextPreview({ text, json }: { readonly text: string; readonly json: boo
   );
 }
 
-function ContentPreview({ gameId, item }: { readonly gameId: string; readonly item: Item }) {
+/** A JSON content the product declares `media.fields` for, field by field (ADR-0042 §12); otherwise why not. */
+function FieldsPreview({ text, fields }: { readonly text: string; readonly fields: readonly ContentField[] }) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    return (
+      <Flex vertical gap={4}>
+        <Alert type="warning" showIcon title="内容不是 JSON 对象，按原文显示" />
+        <TextPreview text={text} json={false} />
+      </Flex>
+    );
+  const record = parsed as Record<string, unknown>;
+  return (
+    <Descriptions
+      size="small"
+      bordered
+      column={1}
+      items={fields.map((field) => {
+        const value = record[field.key];
+        return {
+          key: field.key,
+          label: field.title,
+          children:
+            value === undefined || value === "" ? (
+              <Typography.Text type="secondary">（空）</Typography.Text>
+            ) : (
+              <Typography.Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+                {typeof value === "string" ? value : JSON.stringify(value)}
+              </Typography.Paragraph>
+            ),
+        };
+      })}
+    />
+  );
+}
+
+const isImageProduct = (product: Product | undefined) =>
+  product?.media.content.every((type) => type.startsWith("image/")) === true;
+
+/**
+ * The item's image sources as a wall, by role in declaration order (a style's reference images, ADR-0042 §12): click one
+ * to preview them all full screen. Items without image sources show nothing.
+ */
+function SourceImageWall({
+  gameId,
+  item,
+  products,
+}: {
+  readonly gameId: string;
+  readonly item: Item;
+  readonly products: readonly Product[];
+}) {
+  const product = products.find((p) => p.id === item.product_id);
+  const roles = (product?.sources ?? []).filter((role) =>
+    isImageProduct(products.find((p) => p.id === role.product_id)),
+  );
+  const walls = roles
+    .map((role) => ({
+      role,
+      sources: item.sources
+        .filter((s) => s.role === role.role)
+        .flatMap((s) => (s.item === null || s.item.purged ? [] : [{ position: s.position ?? 0, item: s.item }]))
+        .sort((a, b) => a.position - b.position),
+    }))
+    .filter((wall) => wall.sources.length > 0);
+  if (walls.length === 0) return null;
+  return (
+    <Flex vertical gap="small">
+      {walls.map(({ role, sources }) => (
+        <Flex key={role.role} vertical gap={4} role="group" aria-label={role.title}>
+          <Typography.Text type="secondary">
+            {role.title}（{sources.length}）
+          </Typography.Text>
+          <Flex gap="small" wrap>
+            <Image.PreviewGroup>
+              {sources.map((source) => (
+                <Image
+                  key={source.item.id}
+                  src={itemContentUrl(gameId, source.item.id)}
+                  alt={source.item.title}
+                  width={96}
+                  height={96}
+                  style={{ objectFit: "contain", imageRendering: "pixelated" }}
+                />
+              ))}
+            </Image.PreviewGroup>
+          </Flex>
+        </Flex>
+      ))}
+    </Flex>
+  );
+}
+
+function ContentPreview({
+  gameId,
+  item,
+  product,
+}: {
+  readonly gameId: string;
+  readonly item: Item;
+  readonly product: Product | undefined;
+}) {
   const word = mediaTypeWord(item.content.media_type);
+  const fields = product?.media.fields ?? null;
   const text = useItemText(gameId, item.id, isText(item.content.media_type));
   const url = itemContentUrl(gameId, item.id);
   let preview: ReactNode;
@@ -117,6 +225,7 @@ function ContentPreview({ gameId, item }: { readonly gameId: string; readonly it
     preview = <Typography.Text type="secondary">这种类型不能预览</Typography.Text>;
   else if (text.isPending) preview = <Skeleton active paragraph={{ rows: 2 }} />;
   else if (text.isError) preview = <Alert type="error" showIcon title={errorTitle(text.error)} />;
+  else if (fields !== null) preview = <FieldsPreview text={text.data} fields={fields} />;
   else preview = <TextPreview text={text.data} json={word === "JSON"} />;
   const players = usePlayers(gameId);
   const previewPlayer = players.data ? playerFor(players.data.items, item.product_id, "PREVIEW") : null;
@@ -305,7 +414,10 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
       </Flex>
       <KeyAttributes item={item} product={product} />
       <Section title="原件">
-        <ContentPreview gameId={gameId} item={item} />
+        <Flex vertical gap="middle">
+          <ContentPreview gameId={gameId} item={item} product={product} />
+          <SourceImageWall gameId={gameId} item={item} products={products} />
+        </Flex>
       </Section>
       {item.report === null ? null : (
         <Section title="报告">

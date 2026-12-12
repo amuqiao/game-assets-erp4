@@ -200,3 +200,49 @@ export function useExportItems(gameId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: [gameId, "jobs"] }),
   });
 }
+
+/** The SHA-256 of bytes as lowercase hex (Web Crypto). */
+export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export interface ImportInput {
+  readonly productId: string;
+  readonly attributes: Readonly<Record<string, Schemas["AttributeValue"]>>;
+  readonly file: File;
+}
+
+/**
+ * I11: imports one file as an item of an importable product (ADR-0042 §12). `metadata` goes first in the form (the
+ * server reads the product's limit from it before the file); the import key is the content's digest, so importing the
+ * same file again with the same attributes answers with the item already there.
+ */
+export function useImportItem(gameId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ productId, attributes, file }: ImportInput): Promise<Item> => {
+      const metadata: Schemas["ItemImportMetadata"] = {
+        product_id: productId,
+        attributes: { ...attributes },
+        sources: [],
+        import_key: await sha256Hex(await file.arrayBuffer()),
+      };
+      const form = new FormData();
+      form.append("metadata", JSON.stringify(metadata));
+      form.append("content", file, file.name);
+      return unwrap(
+        await api.POST("/api/games/{game_id}/items:import", {
+          params: { path: { game_id: gameId }, header: CLIENT },
+          // The typed form describes the parts; the body sent is the FormData built above, in that order.
+          body: { metadata, content: "" },
+          bodySerializer: () => form,
+        }),
+      );
+    },
+    onSuccess: () =>
+      Promise.all(
+        ["items", "item-counts"].map((resource) => client.invalidateQueries({ queryKey: [gameId, resource] })),
+      ),
+  });
+}
