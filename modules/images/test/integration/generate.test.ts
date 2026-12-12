@@ -211,6 +211,71 @@ describe("buying", () => {
   });
 });
 
+describe("references (ADR-0042 §6)", () => {
+  const refer = async (prompt: string, granted: { item_id: string; sha256: string }[], send: string[]) =>
+    (
+      await submit(h.engine, h.database, "fixture.refer", {
+        prompt,
+        granted: granted.map((g) => ({ item_id: g.item_id, sha256: g.sha256 })),
+        send,
+      })
+    ).job.id;
+  const stored = async (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const ref = await h.storage.putBlob(bytes, "image/png");
+    return { item_id: randomUUID(), sha256: ref.sha256, bytes };
+  };
+
+  test("granted references reach the provider in order and are recorded on the evidence", async () => {
+    const [a, b] = [await stored("ref-a"), await stored("ref-b")];
+    const id = await refer("plain:refs", [a, b], [b.sha256, a.sha256]);
+    const job = await wait(id, "SUCCEEDED");
+    const evidenceId = (job.result as { evidence_id: string }).evidence_id;
+    const content = await h.parts.service.readEvidence("example", evidenceId);
+    const expected = fakeImage({
+      model: "fake-flat",
+      prompt: "plain:refs",
+      size: "1024x1024",
+      references: [b, a].map((r) => ({ sha256: r.sha256, bytes: r.bytes })),
+    });
+    expect(Buffer.from(content.content).equals(Buffer.from(expected))).toBe(true);
+    const row = await sql.query('SELECT "references" FROM images.evidence WHERE id = $1', [evidenceId]);
+    expect(row.rows[0].references).toEqual([
+      { item_id: b.item_id, sha256: b.sha256 },
+      { item_id: a.item_id, sha256: a.sha256 },
+    ]);
+  });
+
+  test("a digest the root did not grant refuses the child's admission: the root fails, nothing is bought", async () => {
+    const a = await stored("ref-c");
+    const id = await refer("plain:stray", [a], ["f".repeat(64)]);
+    expect(failure(await wait(id, "FAILED"))).toBe("IMAGE_REFERENCE_NOT_GRANTED");
+    expect(await providerCalls("plain:stray")).toBe(0);
+  });
+
+  test("a granted reference whose content is gone fails before sending: no ledger row, nothing bought", async () => {
+    const a = { item_id: randomUUID(), sha256: "e".repeat(64) };
+    const id = await refer("plain:gone", [a], [a.sha256]);
+    const job = await wait(id, "SUCCEEDED");
+    expect(job.result).toEqual({ outcome: "FAILED:IMAGE_REFERENCE_MISSING", evidence_id: null });
+    const [child] = await children(id);
+    expect(await call(child as string)).toBeUndefined();
+    expect(await providerCalls("plain:gone")).toBe(0);
+  });
+
+  test("a model that takes no references refuses at the child's admission (no silent fallback)", async () => {
+    await setProvider("FAKE", "fake-multi");
+    try {
+      const a = await stored("ref-d");
+      const id = await refer("plain:multi", [a], [a.sha256]);
+      expect(failure(await wait(id, "FAILED"))).toBe("IMAGE_MODEL_UNSUPPORTED");
+      expect(await providerCalls("plain:multi")).toBe(0);
+    } finally {
+      await setProvider("FAKE", "fake-flat");
+    }
+  });
+});
+
 describe("the deadline gate", () => {
   test("too little time left for one whole send: JOB_TIMEOUT, nothing sent, no ledger row", async () => {
     await h.probe.openGate(`arm:decided:${h.bootId}`);

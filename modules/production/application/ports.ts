@@ -17,10 +17,14 @@ export type ItemsPort = Pick<
   | "gradeLadderSnapshot"
   | "matchGrade"
   | "contentMaxBytes"
+  | "directSources"
 >;
 
 /** Evidence as game Jobs bind and read it (ADR-0018 §2, ADR-0019 §5). */
-export type ImagesPort = Pick<ImagesService, "lockEvidence" | "readEvidence" | "pinEvidence">;
+export type ImagesPort = Pick<
+  ImagesService,
+  "lockEvidence" | "readEvidence" | "pinEvidence" | "frozenProvider" | "checkModel"
+>;
 
 export interface ProductionDeps {
   readonly items: ItemsPort;

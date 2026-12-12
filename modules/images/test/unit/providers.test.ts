@@ -21,6 +21,7 @@ const request = {
   size: "1536x1024",
   quality: "low",
   background: "auto",
+  references: [],
 } as const;
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 

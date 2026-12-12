@@ -3,7 +3,9 @@
 // admission hook (lock inputs, freeze the target grade's ladder), a step that writes files and returns references, and
 // the success hook (create items, rank, judge `matched`); batches freeze their plan, run one optional production child
 // per entry and register the selection; composite and plain types only run the game's code. Every game type binds the
-// items and evidence its parameters reference (`x-ref`) at admission; `readEvidence` reads through the images service;
+// items and evidence its parameters reference (`x-ref`) at admission, productions and batches also the attached inputs
+// (`propagate` sources of a referenced item, granted to `images.generate` as references, ADR-0042 §6); `readEvidence`
+// reads through the images service;
 // an orchestration stops buying once a paid child's spending turned unknown or the breaker refused it (ADR-0019 §4).
 import {
   type AdmitDecision,
@@ -25,6 +27,8 @@ import { IMAGES_GENERATE_JOB_TYPE } from "@erp4/mod-images";
 import { AppError, type Tx } from "@erp4/platform";
 import {
   type AnyJobDeclaration,
+  type AttachedInputRole,
+  attachedInputRoles,
   type BatchJobDeclaration,
   batchParams,
   type GameContext,
@@ -39,6 +43,7 @@ import {
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
+import { attachedIds, attachInputs, grantReferences } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
 import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
@@ -66,9 +71,26 @@ const noInputs: InputReader = async (role) => {
   throw new Error(`"${role}" is not an input role: this Job type reads no inputs`);
 };
 
-function inputReader(deps: ProductionDeps, gameId: string, roles: readonly RoleBinding[]): InputReader {
+function inputReader(
+  deps: ProductionDeps,
+  gameId: string,
+  roles: readonly RoleBinding[],
+  attached: readonly AttachedInputRole[] = [],
+  params: Readonly<Record<string, unknown>> = {},
+): InputReader {
   return async (role, index) => {
-    const id = boundId(roles, role, index);
+    const extra = attached.find((a) => a.role === role);
+    if (extra === undefined) {
+      const id = boundId(roles, role, index);
+      return id === undefined ? null : readInputItem(deps, gameId, id);
+    }
+    if (extra.many && index === undefined) throw new Error(`Input role ${role} holds several items; give an index`);
+    if (!extra.many && index !== undefined && index !== 0)
+      throw new Error(`Input role ${role} holds one item; it takes no index`);
+    const owner = params[extra.parameter];
+    if (typeof owner !== "string") return null;
+    const ids = await deps.database.transaction((tx) => attachedIds(tx, deps, gameId, owner, extra.source));
+    const id = ids[index ?? 0];
     return id === undefined ? null : readInputItem(deps, gameId, id);
   };
 }
@@ -188,8 +210,17 @@ function common(declaration: AnyJobDeclaration) {
 
 /** Codes every game type may end with besides its own: evidence that is gone (`readEvidence`, ADR-0018 §2). */
 const GAME_CODES = ["EVIDENCE_EXPIRED"];
-/** Codes an orchestrated game type may end with besides those: it stopped buying (`orchestrationContext`). */
-const ORCHESTRATION_CODES = [...GAME_CODES, "IMAGE_PURCHASE_HALTED"];
+/**
+ * Codes an orchestrated game type may end with besides those: it stopped buying (`orchestrationContext`), or an
+ * `images.generate` child was refused at its admission or could not read a reference (ADR-0042 §6).
+ */
+const ORCHESTRATION_CODES = [
+  ...GAME_CODES,
+  "IMAGE_PURCHASE_HALTED",
+  "IMAGE_MODEL_UNSUPPORTED",
+  "IMAGE_REFERENCE_NOT_GRANTED",
+  "IMAGE_REFERENCE_MISSING",
+];
 
 /** The child types that may cost money: `images.generate` and the game's types declared `paid`. */
 function paidTypes(game: GameDeclaration): ReadonlySet<string> {
@@ -231,6 +262,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   }));
   const params = productionParams(declaration);
   const schema = jsonSchemaOf(params, "input");
+  const attached = attachedInputRoles(game.products, params);
   const recommend = declaration.recommend ?? (declaration.preferences === undefined ? 0 : 1);
   const preferenceOf = (id: unknown) => (id === undefined ? undefined : game.preferences?.find((p) => p.id === id));
   const store = (output: ProductionOutput) =>
@@ -239,9 +271,13 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
     requireProduct(game, declaration.product);
-    const inputs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
+    const refs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
+    const extra = await attachInputs(tx, deps, gameId, attached, request.params);
+    const inputs = [...refs, ...extra.inputs];
+    const inherited = request.parent?.basis ?? null;
+    const granted = await grantReferences(tx, deps, gameId, extra.grants, extra.grants.length, inherited);
     const target = request.params.target_grade as string | undefined;
-    if (target === undefined) return { inputs };
+    if (target === undefined) return { inputs, basis: granted };
     const snapshot = await freezeGrade(
       tx,
       deps,
@@ -251,7 +287,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       request.parent?.basis ?? null,
       "/params/target_grade",
     );
-    return { inputs, basis: { [GRADE_LADDER]: snapshot } };
+    return { inputs, basis: { ...granted, [GRADE_LADDER]: snapshot } };
   };
   const commit = (tx: Tx, success: SuccessInput<Params, StoredOutput>) =>
     commitProduction(tx, deps, {
@@ -275,7 +311,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   } as const;
   const errorsWith = (extra: readonly string[]) =>
     unique([...(declaration.errors ?? []), ...PRODUCTION_CODES, ...extra]);
-  const readerOf = (p: Params) => inputReader(deps, game.id, bindings(roles, p));
+  const readerOf = (p: Params) => inputReader(deps, game.id, bindings(roles, p), attached, p);
   if (declaration.execution === "LEAF") {
     const execute = declaration.execute;
     return defineJob({
@@ -329,6 +365,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
   const entryType = productionType(deps, game, entry);
   const entryParams = productionParams(entry);
   const entrySchema = jsonSchemaOf(entryParams, "input");
+  const entryAttached = attachedInputRoles(game.products, entryParams);
   return defineJob({
     ...common(declaration),
     kind: "BATCH",
@@ -350,6 +387,13 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
         plan.flatMap((entryParamsValue) => refsIn(entrySchema, entryParamsValue)),
         () => "/params",
       );
+      // Each entry's attached inputs are bound to the batch too; the batch grants all their digests at once.
+      const attached = [];
+      for (const entryParamsValue of plan)
+        attached.push(await attachInputs(tx, deps, gameId, entryAttached, entryParamsValue));
+      const grants = [...new Map(attached.flatMap((a) => a.grants).map((g) => [g.sha256, g])).values()];
+      const largest = Math.max(0, ...attached.map((a) => a.grants.length));
+      const granted = await grantReferences(tx, deps, gameId, grants, largest, request.parent?.basis ?? null);
       const target = (request.params as Params).target_grade as string | undefined;
       const grade =
         target === undefined
@@ -365,7 +409,10 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
                 "/params/target_grade",
               ),
             };
-      return { inputs, basis: { [BATCH_PLAN]: plan, ...grade } };
+      return {
+        inputs: [...inputs, ...attached.flatMap((a) => a.inputs)],
+        basis: { [BATCH_PLAN]: plan, ...grade, ...granted },
+      };
     },
     async run(ctx): Promise<BatchRun> {
       const plan = ctx.basis[BATCH_PLAN] as Params[] | undefined;

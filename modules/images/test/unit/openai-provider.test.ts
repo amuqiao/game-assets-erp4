@@ -21,6 +21,7 @@ const request = {
   size: "1024x1024",
   quality: "low",
   background: "auto",
+  references: [],
 } as const;
 const image = solidPng(1024, 1024, [9, 9, 9]);
 const usage = {
@@ -31,12 +32,19 @@ const usage = {
 };
 
 const seen: Request[] = [];
+/** The multipart bodies `images.edit` sent, read inside the handler (the body is a stream). */
+const edits: FormData[] = [];
 let answer: () => Response;
 const json = (body: unknown, status = 200) => HttpResponse.json(body as never, { status });
 
 const server = setupServer(
   http.post(`${account.baseUrl}/images/generations`, ({ request: sent }) => {
     seen.push(sent.clone());
+    return answer();
+  }),
+  http.post(`${account.baseUrl}/images/edits`, async ({ request: sent }) => {
+    seen.push(sent.clone());
+    edits.push(await sent.formData());
     return answer();
   }),
 );
@@ -81,6 +89,31 @@ test("a response: the image, the usage priced, the raw response without the imag
   const stored = JSON.parse(new TextDecoder().decode(outcome.response));
   expect(stored).toMatchObject({ provider: "OPENAI", usage });
   expect(stored.data).toBeUndefined();
+});
+
+test("with references: images.edit, the references as PNG files in order (ADR-0042 §6)", async () => {
+  const first = solidPng(4, 4, [1, 2, 3]);
+  const second = solidPng(4, 4, [4, 5, 6]);
+  const outcome = await provider().generate({
+    ...request,
+    references: [
+      { sha256: "a".repeat(64), bytes: first },
+      { sha256: "b".repeat(64), bytes: second },
+    ],
+  });
+  expect(outcome.kind).toBe("RECEIVED");
+  expect(seen).toHaveLength(1);
+  expect(seen[0]?.url).toBe("https://images.test/v1/images/edits");
+  const form = edits[0] as FormData;
+  expect([form.get("model"), form.get("prompt"), form.get("size"), form.get("background")]).toEqual([
+    "gpt-image-2.5-flare",
+    "猫",
+    "1024x1024",
+    "auto",
+  ]);
+  const files = form.getAll("image[]") as File[];
+  expect(files.map((f) => f.type)).toEqual(["image/png", "image/png"]);
+  expect(await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())))).toEqual([first, second]);
 });
 
 test("OPENAI_* variables are not read: our key and base URL, no organization or project headers", async () => {

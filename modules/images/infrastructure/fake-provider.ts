@@ -160,17 +160,24 @@ export function multiSubjectPng(width: number, height: number, plan: MultiPlan, 
   return encodeWithBackground(width, height, data, plan.background, transparent);
 }
 
-/** 一次 `IMAGE` 动作的图，按模型画；模型已在受理时核对过（`hasModel`），这里遇到别的模型是接线错误。 */
+/**
+ * 一次 `IMAGE` 动作的图，按模型画；模型已在受理时核对过（`hasModel`），这里遇到别的模型是接线错误。带参考图时，参考
+ * 的摘要按序接在提示词后面一起取哈希：同参考同图，换参考换图（ADR-0042 §6）。
+ */
 export function fakeImage(
-  request: Pick<ImageRequest, "model" | "prompt" | "size"> & { readonly background?: ImageRequest["background"] },
+  request: Pick<ImageRequest, "model" | "prompt" | "size"> & {
+    readonly background?: ImageRequest["background"];
+    readonly references?: ImageRequest["references"];
+  },
 ): Uint8Array {
   const { width, height } = dimensionsOf(request.size);
   const transparent = request.background === "transparent";
+  const seed = [request.prompt, ...(request.references ?? []).map((r) => r.sha256)].join("\n");
   switch (request.model) {
     case "fake-flat":
-      return flatIconPng(width, height, fakeColors(request.prompt), transparent);
+      return flatIconPng(width, height, fakeColors(seed), transparent);
     case "fake-multi":
-      return multiSubjectPng(width, height, multiPlan(request.prompt), transparent);
+      return multiSubjectPng(width, height, multiPlan(seed), transparent);
     default:
       throw new Error(`The fake provider has no model ${request.model}`);
   }
@@ -188,6 +195,7 @@ export function createFakeProvider(options: FakeProviderOptions = {}): ImageProv
             size: request.size,
             quality: request.quality,
             background: request.background,
+            ...(request.references.length === 0 ? {} : { references: request.references.map((r) => r.sha256) }),
             ...extra,
           }),
         );

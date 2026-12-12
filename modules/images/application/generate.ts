@@ -9,12 +9,19 @@
 //   4. write the image and the raw response as objects (transient errors retried a few times).
 //   5. RECEIVED and the evidence row, in one transaction.
 //   6. the engine's success transaction (`commitGenerated`) marks it RECORDED.
+// References (ADR-0042 §6) are read from object storage by digest and checked before step 1: a reference that is gone
+// fails the Job (IMAGE_REFERENCE_MISSING) before anything is paid for. Admission let only the root's granted ones in.
 // A rerun or a new attempt reading SENDING follows `decide` (domain/ledger.ts): await, IMAGE_IN_FLIGHT, take over,
 // IMAGE_LOST or UNKNOWN + COST_UNKNOWN. Taking over never charges again.
 import { type AttemptCharge, AttemptClosedError } from "@erp4/jobs";
-import { AppError, type Database, type Logger, type Tx } from "@erp4/platform";
+import { AppError, blobKey, type Database, type Logger, type Tx } from "@erp4/platform";
 import { z } from "zod";
-import { IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";
+import {
+  IMAGE_PROVIDER_BASIS_KEY,
+  IMAGE_PROVIDER_TIMEOUT_MS,
+  IMAGE_REFERENCES_BASIS_KEY,
+  type ImageReferenceGrant,
+} from "../contract/index.ts";
 import { IMAGE_PROVIDERS } from "../contract/schemas.ts";
 import { type CallFacts, decide } from "../domain/ledger.ts";
 import {
@@ -32,6 +39,7 @@ import type {
   EvidenceStore,
   ImageObjects,
   ImageProvider,
+  ImageReference,
   ImagesJobs,
 } from "./ports.ts";
 import type { ImageSends } from "./sends.ts";
@@ -53,7 +61,7 @@ export const IMAGE_MEDIA_TYPE = "image/png";
 const RESPONSE_MEDIA_TYPE = "application/json";
 
 /** The provider and model frozen into the root's basis at admission (ADR-0019 §1), inherited by the child. */
-export const FROZEN_BASIS_KEY = "image_provider";
+export const FROZEN_BASIS_KEY = IMAGE_PROVIDER_BASIS_KEY;
 
 const FrozenProvider = z.strictObject({ provider: z.enum(IMAGE_PROVIDERS), model: z.string().min(1) });
 
@@ -97,6 +105,7 @@ export interface GenerateParams {
   readonly size: ImageSize;
   readonly quality: ImageQuality;
   readonly background?: ImageBackground | undefined;
+  readonly references?: readonly { readonly sha256: string }[] | undefined;
   readonly model?: string | undefined;
 }
 
@@ -119,6 +128,49 @@ export function evidenceIdOf(imageKey: string): string {
   return id;
 }
 
+const Grants = z.array(z.strictObject({ item_id: z.string(), sha256: z.string() }));
+
+/** The references the root granted (`IMAGE_REFERENCES_BASIS_KEY`), empty when it granted none. */
+export function grantsOf(basis: Readonly<Record<string, unknown>>): ImageReferenceGrant[] {
+  const value = basis[IMAGE_REFERENCES_BASIS_KEY];
+  return value === undefined ? [] : Grants.parse(value);
+}
+
+/**
+ * The requested references with the item each was granted for; a digest the root did not grant is a bug here
+ * (admission refuses it).
+ */
+function grantedReferences(
+  basis: Readonly<Record<string, unknown>>,
+  params: GenerateParams,
+): { item_id: string; sha256: string }[] {
+  const grants = grantsOf(basis);
+  return (params.references ?? []).map(({ sha256 }) => {
+    const grant = grants.find((g) => g.sha256 === sha256);
+    if (grant === undefined) throw new Error(`Reference ${sha256} was not granted by the root`);
+    return { item_id: grant.item_id, sha256 };
+  });
+}
+
+/**
+ * Reads the reference bytes by digest and checks them (outside any transaction). What is gone is returned as the
+ * error to throw if this attempt decides to send: before anything is paid; an attempt that takes over or delivers an
+ * image already paid for does not need them.
+ */
+async function readReferences(
+  deps: GenerateDeps,
+  references: readonly { sha256: string }[],
+): Promise<ImageReference[] | AppError> {
+  const read: ImageReference[] = [];
+  for (const { sha256 } of references) {
+    const bytes = await deps.objects.readBytes(blobKey(sha256));
+    if (bytes === null || deps.sha256(bytes) !== sha256)
+      return new AppError("IMAGE_REFERENCE_MISSING", { detail: `参考原件 ${sha256.slice(0, 12)} 读不到或摘要不符` });
+    read.push({ sha256, bytes });
+  }
+  return read;
+}
+
 export function frozenProviderOf(basis: Readonly<Record<string, unknown>>): z.output<typeof FrozenProvider> {
   const parsed = FrozenProvider.safeParse(basis[FROZEN_BASIS_KEY]);
   if (!parsed.success) throw new Error(`images.generate runs without a frozen ${FROZEN_BASIS_KEY} in its basis`);
@@ -126,7 +178,7 @@ export function frozenProviderOf(basis: Readonly<Record<string, unknown>>): z.ou
 }
 
 type Decided =
-  | { readonly kind: "SEND"; readonly provider: ImageProvider }
+  | { readonly kind: "SEND"; readonly provider: ImageProvider; readonly references: readonly ImageReference[] }
   | { readonly kind: "AWAIT"; readonly done: Promise<unknown> }
   | { readonly kind: "ADOPT"; readonly call: CallRecord }
   | { readonly kind: "DELIVER"; readonly generated: Generated }
@@ -142,6 +194,8 @@ export async function generateImage(
   if (job === undefined) throw new Error(`Job ${ctx.job_id} does not exist`);
   const rootJobId = job.root_job_id;
   const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
+  const granted = grantedReferences(ctx.basis, params);
+  const references = await readReferences(deps, granted);
   await deps.failpoint?.("decided", ctx.job_id);
 
   const decided = await deps.database.transaction(async (tx): Promise<Decided> => {
@@ -170,9 +224,10 @@ export async function generateImage(
           throw new AppError("JOB_TIMEOUT", { detail: `剩余 ${Math.max(left, 0)} ms，不够一次完整发送` });
         if (deps.sends.stopping) throw new AppError("IMAGE_SEND_DEFERRED");
         if (await deps.calls.halted(tx, rootJobId, deps.sends.bootId, key)) throw new AppError("IMAGE_PURCHASE_HALTED");
+        if (references instanceof AppError) throw references;
         const provider = deps.provider(frozen.provider);
         await deps.calls.markSending(tx, key, ctx.attempt, deps.sends.bootId, now);
-        return { kind: "SEND", provider };
+        return { kind: "SEND", provider, references };
       }
       case "AWAIT":
         return { kind: "AWAIT", done: (inFlight as { done: Promise<unknown> }).done };
@@ -204,9 +259,9 @@ export async function generateImage(
     case "AWAIT":
       return (await decided.done) as Generated;
     case "ADOPT":
-      return adopt(deps, ctx, decided.call, params);
+      return adopt(deps, ctx, decided.call, params, granted);
     case "SEND": {
-      const done = sendAndStore(deps, ctx, decided.provider, frozen.model, params);
+      const done = sendAndStore(deps, ctx, decided.provider, frozen.model, params, decided.references, granted);
       deps.sends.track(key.job_id, key.seq, ctx.attempt, done);
       return done;
     }
@@ -220,6 +275,8 @@ async function sendAndStore(
   provider: ImageProvider,
   model: string,
   params: GenerateParams,
+  references: readonly ImageReference[],
+  granted: readonly ImageReferenceGrant[],
 ): Promise<Generated> {
   const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
   await deps.failpoint?.("sending", ctx.job_id);
@@ -229,6 +286,7 @@ async function sendAndStore(
     size: params.size,
     quality: params.quality,
     background: params.background ?? "auto",
+    references,
   });
   const log = { event: "images.send", job_id: ctx.job_id, attempt: ctx.attempt };
 
@@ -300,7 +358,7 @@ async function sendAndStore(
     throw new AppError("IMAGE_CORRUPT", { detail: problem });
   }
   // A closed attempt still gets its evidence: the bought image can be picked again later (ADR-0019 §3, §5).
-  const generated = await deliver(deps, ctx, key, evidenceId, outcome.image as Uint8Array, digest);
+  const generated = await deliver(deps, ctx, key, evidenceId, outcome.image as Uint8Array, digest, granted);
   if (closed) throw new AttemptClosedError(ctx.job_id, ctx.attempt);
   return generated;
 }
@@ -311,6 +369,7 @@ async function adopt(
   ctx: GenerateContext,
   call: CallRecord,
   params: GenerateParams,
+  granted: readonly ImageReferenceGrant[],
 ): Promise<Generated> {
   const imageKey = call.image_key as string;
   const [image, response] = await Promise.all([
@@ -322,7 +381,7 @@ async function adopt(
   const problem = imageProblem(deps, image, params.size);
   if (problem !== null) throw new AppError("IMAGE_CORRUPT", { detail: problem });
   deps.logger.info({ event: "images.adopted", job_id: ctx.job_id, attempt: ctx.attempt }, "image taken over");
-  return deliver(deps, ctx, call, evidenceIdOf(imageKey), image, call.sha256 as string);
+  return deliver(deps, ctx, call, evidenceIdOf(imageKey), image, call.sha256 as string, granted);
 }
 
 /** Step 5: RECEIVED and the evidence row together. */
@@ -333,6 +392,7 @@ async function deliver(
   evidenceId: string,
   image: Uint8Array,
   digest: string,
+  references: readonly ImageReferenceGrant[],
 ): Promise<Generated> {
   const model = await deps.database.transaction(async (tx) => {
     const call = await deps.calls.lock(tx, key);
@@ -349,6 +409,7 @@ async function deliver(
       size_bytes: image.length,
       sha256: digest,
       object_key: evidenceKeys(ctx.game_id, evidenceId).image,
+      references: references.map((r) => ({ item_id: r.item_id, sha256: r.sha256 })),
       created_at: now,
       expires_at: new Date(now.getTime() + EVIDENCE_TTL_MS),
     });

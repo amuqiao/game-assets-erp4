@@ -4,16 +4,27 @@
 // children inherit it, and the frozen model wins over the `model?` parameter. Also the daily per-game cleanup of
 // expired evidence and ledger rows (`images.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule; and the
 // free image–text matcher `images.match` (ADR-0019 §16) on its own one-at-a-time queue. 「自定义生图」`images.custom`
-// 是公开的编排：按 `count` 提交必需的 `images.generate` 子 Job（每个只买一张），结果列出各张证据。
+// 是公开的编排：按 `count` 提交必需的 `images.generate` 子 Job（每个只买一张），结果列出各张证据；它不收参考图。
+// 受理时按冻结的模型核对能力（参考张数、透明，ADR-0042 §6）：不支持即 422，不静默降级；`images.generate` 只放行
+// 根 Job 授予的参考（`IMAGE_REFERENCES_BASIS_KEY`）。
 import { DEFAULT_QUEUE, defineJob, defineQueue } from "@erp4/jobs";
 import type { ModuleSchedule } from "@erp4/platform";
+import { AppError, type Tx } from "@erp4/platform";
 import { z } from "zod";
 import type { CleanupReport } from "../application/cleanup.ts";
-import { commitGenerated, FROZEN_BASIS_KEY, type GenerateDeps, generateImage } from "../application/generate.ts";
+import {
+  commitGenerated,
+  FROZEN_BASIS_KEY,
+  frozenProviderOf,
+  type GenerateDeps,
+  generateImage,
+  grantsOf,
+} from "../application/generate.ts";
 import { type ImageMatcher, MATCH_IMAGE_BYTES_MAX, matchImage } from "../application/match.ts";
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
+import type { FrozenImageProvider, ImageModelNeeds } from "../contract/index.ts";
 import { IMAGES_CUSTOM_JOB_TYPE, IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
-import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, IMAGE_SIZES } from "../domain/models.ts";
+import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, IMAGE_SIZES, unsupported } from "../domain/models.ts";
 
 export const IMAGES_QUEUE = defineQueue({ name: "images.generate", globalConcurrency: 4 });
 /** CPU inference, one at a time per deployment (ADR-0019 §16); polled like the hot queues. */
@@ -57,6 +68,12 @@ export const GenerateParams = z.strictObject({
     .enum(IMAGE_BACKGROUNDS)
     .optional()
     .meta({ title: "背景", description: "auto 由模型自定（不填即此）；transparent 透明；opaque 不透明" }),
+  references: z
+    .array(z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }))
+    .min(1)
+    .max(16)
+    .optional()
+    .meta({ title: "参考图", description: "原件摘要；只能是根 Job 受理时绑定的参考（ADR-0042 §6）" }),
   model: z.string().min(1).optional().meta({ title: "模型（根受理时冻结的模型优先）" }),
 });
 
@@ -64,6 +81,12 @@ export const GenerateResult = z.strictObject({ evidence_id: z.string(), model: z
 
 /** 一次自定义生图最多买几张（每张一个子 Job）。 */
 export const CUSTOM_COUNT_MAX = 4;
+
+/** Refuses at admission what the frozen model cannot serve (ADR-0042 §6). */
+export function checkModel(frozen: FrozenImageProvider, needs: ImageModelNeeds): void {
+  const problems = unsupported(frozen.provider, frozen.model, needs);
+  if (problems.length > 0) throw new AppError("IMAGE_MODEL_UNSUPPORTED", { detail: problems.join("；") });
+}
 
 export const CustomParams = z.strictObject({
   prompt: GenerateParams.shape.prompt,
@@ -88,6 +111,9 @@ const GENERATE_CODES = [
   "IMAGE_SEND_DEFERRED",
   "IMAGE_CORRUPT",
   "IMAGE_PURCHASE_HALTED",
+  "IMAGE_MODEL_UNSUPPORTED",
+  "IMAGE_REFERENCE_NOT_GRANTED",
+  "IMAGE_REFERENCE_MISSING",
 ];
 
 function gameOf(gameId: string | null): string {
@@ -128,6 +154,28 @@ export function imagesJobTypes(deps: {
     rootAdmit: async (tx, request) => ({
       basis: { [FROZEN_BASIS_KEY]: await frozenProvider(tx, deps.settings, request.game_id) },
     }),
+    admit: async (tx, request) => {
+      const inherited = request.parent?.basis ?? null;
+      const references = request.params.references ?? [];
+      const grants = inherited === null ? [] : grantsOf(inherited);
+      const errors = references.flatMap((r, index) =>
+        grants.some((g) => g.sha256 === r.sha256)
+          ? []
+          : [
+              {
+                pointer: `/params/references/${index}/sha256`,
+                code: "NOT_ALLOWED" as const,
+                message: "不是根 Job 绑定的参考",
+              },
+            ],
+      );
+      if (errors.length > 0) throw new AppError("IMAGE_REFERENCE_NOT_GRANTED", { errors });
+      checkModel(await frozenOf(tx, inherited, request.game_id), {
+        references: references.length,
+        transparent: request.params.background === "transparent",
+      });
+      return {};
+    },
     execute: (ctx, params) =>
       generateImage(
         deps.generate,
@@ -146,6 +194,11 @@ export function imagesJobTypes(deps: {
       result: await commitGenerated(deps.generate, tx, success.job_id, success.result),
     }),
   });
+  /** The provider frozen into the inherited basis, or (a root) the one its root admission is freezing now. */
+  const frozenOf = async (tx: Tx, inherited: Readonly<Record<string, unknown>> | null, gameId: string | null) =>
+    inherited?.[FROZEN_BASIS_KEY] === undefined
+      ? await frozenProvider(tx, deps.settings, gameId)
+      : frozenProviderOf(inherited);
   const purge = defineJob({
     type: PURGE_EVIDENCE_JOB_TYPE,
     title: "清理过期证据",
@@ -186,6 +239,13 @@ export function imagesJobTypes(deps: {
     errors: GENERATE_CODES,
     queue: DEFAULT_QUEUE.name,
     childTypes: [IMAGES_GENERATE_JOB_TYPE],
+    admit: async (tx, request) => {
+      checkModel(await frozenOf(tx, null, request.game_id), {
+        references: 0,
+        transparent: request.params.background === "transparent",
+      });
+      return {};
+    },
     run: async (ctx, params) => {
       const keys = customImageKeys(params.count);
       const { count: _count, ...request } = params;

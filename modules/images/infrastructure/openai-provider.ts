@@ -2,9 +2,11 @@
 // (`@erp4/platform/openai`, ADR-0019 §8: no OPENAI_* variable read, no SDK retries, `fetch` per request, errors
 // classified), with its responses parsed by zod (the SDK does not check them). 4xx but 408 is a refusal (nothing
 // spent); 408, 5xx, network errors, timeouts, aborts and malformed responses are unknown outcomes. The provider's
-// message never leaves this file (it may quote the key): only status and cause.
+// message never leaves this file (it may quote the key): only status and cause. A request with reference images goes to
+// `images.edit` with the references as PNG files, in order (ADR-0042 §6); without, to `images.generate`.
 import { classifyOpenAIError, createOpenAIClient, type OpenAIAccount } from "@erp4/platform/openai";
 import type OpenAI from "openai";
+import { toFile } from "openai";
 import { z } from "zod";
 import type { ImageProvider, ProviderOutcome } from "../application/ports.ts";
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";
@@ -41,7 +43,7 @@ export function createOpenAIProvider(
     async generate(request): Promise<ProviderOutcome> {
       let body: unknown;
       try {
-        body = await client.images.generate({
+        const common = {
           model: request.model,
           prompt: request.prompt,
           n: 1,
@@ -49,7 +51,16 @@ export function createOpenAIProvider(
           quality: request.quality,
           background: request.background,
           output_format: "png",
-        } as OpenAI.Images.ImageGenerateParamsNonStreaming);
+        } as const;
+        body =
+          request.references.length === 0
+            ? await client.images.generate(common as OpenAI.Images.ImageGenerateParamsNonStreaming)
+            : await client.images.edit({
+                ...common,
+                image: await Promise.all(
+                  request.references.map((r, i) => toFile(r.bytes, `reference-${i + 1}.png`, { type: "image/png" })),
+                ),
+              } as OpenAI.Images.ImageEditParamsNonStreaming);
       } catch (error) {
         const classified = classifyOpenAIError(error);
         return classified.kind === "REJECTED"

@@ -117,7 +117,7 @@ const evidenceOf = (row: EvidenceRow): StoredEvidence => ({
 });
 
 const EVIDENCE_COLUMNS = sql`id, game_id, job_id, seq, root_job_id, media_type, size_bytes, sha256, object_key,
-  created_at, expires_at`;
+  "references", created_at, expires_at`;
 /** Whether an item's report pins the evidence row (ADR-0018 §4). */
 const PINNED = sql`EXISTS (SELECT 1 FROM images.evidence_pins p WHERE p.evidence_id = images.evidence.id)`;
 /** The read columns: the stored ones and `pinned`. */
@@ -130,7 +130,8 @@ export function evidenceStore(): EvidenceStore {
       await connOf(tx).db.execute(
         sql`INSERT INTO images.evidence (${EVIDENCE_COLUMNS})
             VALUES (${e.id}::uuid, ${e.game_id}, ${e.job_id}::uuid, ${e.seq}, ${e.root_job_id}::uuid, ${e.media_type},
-              ${e.size_bytes}, ${e.sha256}, ${e.object_key}, ${iso(e.created_at)}, ${iso(e.expires_at)})`,
+              ${e.size_bytes}, ${e.sha256}, ${e.object_key}, ${JSON.stringify(e.references)}::jsonb,
+              ${iso(e.created_at)}, ${iso(e.expires_at)})`,
       );
     },
     async ofCall(tx, key) {

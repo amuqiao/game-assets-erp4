@@ -133,6 +133,8 @@ const deps = {
   images: {
     lockEvidence: async () => [],
     pinEvidence: async () => [],
+    frozenProvider: async () => ({ provider: "FAKE" as const, model: "fake-flat" }),
+    checkModel: () => undefined,
     readEvidence: async (gameId: string, id: string) => {
       evidenceReads.push(`${gameId}/${id}`);
       return { id, media_type: "image/png", content: new Uint8Array(3) };
@@ -188,8 +190,14 @@ describe("game Job types", () => {
       "EVIDENCE_EXPIRED",
     ]);
     expect(all.get("card.draw_many")?.errors).toContain("JOB_BATCH_ENTRY_FAILED");
-    // Orchestrations may also stop buying.
-    expect(all.get("card.combo")?.errors).toEqual(["EVIDENCE_EXPIRED", "IMAGE_PURCHASE_HALTED"]);
+    // Orchestrations may also stop buying, or have an images.generate child refused (ADR-0042 §6).
+    expect(all.get("card.combo")?.errors).toEqual([
+      "EVIDENCE_EXPIRED",
+      "IMAGE_PURCHASE_HALTED",
+      "IMAGE_MODEL_UNSUPPORTED",
+      "IMAGE_REFERENCE_NOT_GRANTED",
+      "IMAGE_REFERENCE_MISSING",
+    ]);
   });
 
   test("a production type takes target_grade; a MATCHED batch requires it", () => {
