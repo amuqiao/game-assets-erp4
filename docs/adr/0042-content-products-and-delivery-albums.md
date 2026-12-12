@@ -32,8 +32,8 @@
 | 风格 | `style` 画风 | 画风定版 Job | `references` → `reference_image`，多件（恢复必需、随件并入原料） | 名称、版本标签 `label`、参考图张数 G | 描述、禁止事项、提示词前缀（`application/vnd.erp4.style+json`，按字段展示） | 不进 |
 | 风格 | `reference_audio` 参考音频 | 生成音频 Job，或导入 | 无 | 名称 G；时长 M | `audio/wav` | 不进，只作来源 |
 | 风格 | `sound_style` 声音风格 | 声音风格定版 Job | `references` → `reference_audio`，多件 | 名称、版本标签 `label` G | 音色与调性描述、生成目标响度（不作验收）、禁止事项、提示词前缀（`application/vnd.erp4.sound-style+json`） | 不进 |
-| 素材 | `skin_image` 皮肤图 | 皮肤图生产 Job | `style` 必填；`derived_from_skin` → `skin_image`、`derived_from_reference` → `reference_image`，多件可选 | `target_slot` G；宽、高、帧数、透明 M | `image/png`（单图或横条） | 美术包 |
-| 素材 | `ui_image` 界面图 | 界面图生产 Job | 同皮肤图（`derived_from_ui` → `ui_image`） | `target_slot`、九宫格边距上右下左、状态通道（可选） G；宽、高、帧数、透明 M | `image/png`（单图或横条） | 界面包 |
+| 素材 | `skin_image` 皮肤图 | 皮肤图生产 Job | `style` 必填；`derived_from_skin` → `skin_image`、`derived_from_reference` → `reference_image`，多件可选 | `target_slot`、帧数、帧宽、状态通道与状态名（可选） G；宽、高、透明 M | `image/png`（单图或横条） | 美术包 |
+| 素材 | `ui_image` 界面图 | 界面图生产 Job | 同皮肤图（`derived_from_ui` → `ui_image`） | `target_slot`、帧数、帧宽、九宫格边距上右下左、状态通道与状态名（可选） G；宽、高、透明 M | `image/png`（单图或横条） | 界面包 |
 | 素材 | `sfx` 音效 | 音效生产 Job | `sound_style` 必填；`derived_from_sfx`、`derived_from_reference_audio`，多件可选 | `target_slot` G；时长、积分响度、真峰值、首尾静音 M | `audio/wav` | 音效包 |
 | 素材 | `music` 音乐 | 音乐生产 Job | `sound_style` 必填；`derived_from_music`、`derived_from_reference_audio`，多件可选 | 音效的全部属性 + 可循环 G、循环接缝 M | `audio/wav` | 音乐包 |
 | 宣发 | `promo_image` 宣发图 | 宣发图生产 Job（**上架前实现**） | `style` 必填；`derived_from_skin` 多件可选 | `target_slot`、平台 G；宽、高 M | `image/png` | 宣发包 |
@@ -43,6 +43,7 @@
 - 现有 `artwork`、`sprite`、`backdrop`、`level` 不动。皮肤图不叫 `sprite`，避免与现有「角色」产品撞名。
 - 一个来源角色只绑一个产品（平台不改），所以衍生参考按产品拆角色。
 - **量属性**：产品声明新增钩子 `measure_content(bytes) → MEASURED 属性`。导入（I11）与产件入库时都由服务端调用它量出并写入；客户端只传 `GIVEN` 属性，传了 `MEASURED` 属性即 422。参考图、参考音频是生成还是导入，由件上的 `producer_job_id` 推出。
+- **帧数与帧宽是 `GIVEN`**：`measure_content` 只拿到字节，量不出帧数；帧数、帧宽、状态通道与状态名取自槽的规格，由 `validate_content` 按解码后的宽核对「宽 = 帧宽 × 帧数」、状态名一帧一个（M11 阶段 2a 落地时由 `M` 改为 `G`）。
 - **槽属性**：产品声明可选 `slot_attribute`（这次的素材产品都声明为 `target_slot`），只用于筛选和自动分配时的优先顺序，不是册位的硬条件（§9）。
 
 ### 2. 素材库
@@ -79,6 +80,8 @@
 - **传给生成模块**：`images.generate` 与 `audio.generate` 都收 `references: [{ sha256 }]`。受理时把并入件的 `{ item_id, sha256 }` 写进依据 `image_references`（批量取全部条目的并集；子 Job 继承，只能用其中的；已有授予的根下再受理的生产只能用其子集），子 Job 的受理钩子只放行其中的摘要（否则 `IMAGE_REFERENCE_NOT_GRANTED`）。参考通道只发 PNG：并入的件不是 `image/png` 时受理即拒 `IMAGE_REFERENCE_MEDIA_TYPE`（422）；阶段 3 声音风格并入音频参考时，按媒体类型分开授予键（音频另用自己的键），不再把非图片件当图片参考拒掉。生成模块只在决定发送之后、标记发送之前按摘要（`blobKey`）从对象存储读原件并核对摘要，读不到即 `IMAGE_REFERENCE_MISSING`（不可重试，未付费）；接手已付费的发送不读参考。不另设 host 端口：授予在依据里冻结，读取只用平台对象存储，`images`、`audio` 都不依赖 `items` 包。游戏代码先 `readInput` 取摘要再提交生图。`images.custom` 不开放 `references`。
 - 模型字典加能力标记：支持参考（最多张数）、原生透明、最长时长、可循环、**返回格式**。冻结的模型总是压过 `model?` 参数，所以能力在受理时判得准：生产与批量的根受理按冻结模型核对并入的参考张数（批量按最大的单个条目），`images.generate` 子 Job 受理再按自己的请求核对，`images.custom` 受理核对透明；不支持即 `IMAGE_MODEL_UNSUPPORTED`（422，不可重试），不静默降级。
 - **工序**（SDK 普通函数，带身份常量写进报告，不登记成工艺，每处只有一种做法，过不了 ADR-0027 §10）：缩放与留白（出图只有 `IMAGE_SIZES` 几档）、网格转横条、九宫格规整、裁切或外扩（宣发）、音频规整（解码、重采样到 48 kHz 并转规范 WAV、响度按生成目标归一、修首尾静音）。
+  - 图片工序在 `@erp4/sdk/png`（M11 阶段 2a）：面积平均缩放 `resizeRgba`（预乘 alpha）；网格挑选 `pickGrid`（放得下 N 帧、行列各不超过 4，格的宽高比与帧的对数偏差加空格代价最小）；网格转横条 `gridToStrip`（透明底：各帧按内容框共同比例缩放、底边居中留白，即脚底基线对齐；不透明：按帧宽高比居中裁切铺满；读出空格、多画的格与触边，该有内容的格为空由游戏判失败）；九宫格规整 `nineSliceFit`（按 `min(源宽 / 宽, 源高 / 高)` 量出源上的边距，四角等比、边带单向、中心双向，再把边带沿拉伸方向取平均，读出规整前的残差）。身份常量 `RESIZE_PROCESS`、`GRID_STRIP_PROCESS`、`NINE_SLICE_PROCESS`。
+  - 衍生参考（`derived_from_*`）目前只作来源：授予只给 `propagate` 并入的件，直接引用的件要经参考通道交给生图需改授予规则（roadmap 待议）。
 - 证据记所用参考的件 id 与摘要；报告记生效提示词、供应商与模型、工序身份、网格布局。
 
 ### 7. `audio` 模块
@@ -172,6 +175,7 @@
 
 - **导入**：产品声明加可选 `importable: true`，工作台只对这样的产品显示导入入口，这次是 `reference_image` 与 `reference_audio`。这是前端职责：I11 服务端合同不变（除按产品的上限与 `metadata` 在前），CLI 与测试照旧可导入任意产品（客户端不能传 `MEASURED` 属性，所以没声明 `measure_content` 却有必填 `MEASURED` 属性的产品只能由产件给出，导入时 422 并指出原因）；「哪个产品给导入入口」不属于 ADR-0041 §3 的硬判据，服务端已按媒体类型、`validate_content` 与 `measure_content` 把关。前端在打开导入对话框时生成一次 UUID 作 `import_key`，只保证网络重试幂等（同一个文件可以换名字、换产品再导入）；重试拿回的件（`200`）已在回收站时单独提示「该文件对应的件在回收站」，不算导入成功；上限前端提前提示，文件类型以服务端嗅探为准，`X-Client` 已覆盖 multipart。
 - **JSON 原件按字段展示**：产品声明可选 `media.fields: [{ key, title }]`（只限 JSON 媒体类型），件详情的原件按这些字段与标题显示（antd `Descriptions`），不显示 JSON 原文；画风、声音风格声明它。前端不认具体产品。
+- **横条原件按帧展示**：产品声明可选 `media.frames: { count, labels? }`（只限图片媒体类型）：帧数取自哪个必填 `INTEGER` 属性、各帧状态名取自哪个 `LIST`（`STRING`）属性。件详情据此显示「帧 / 播放 / 原图」，素材库「对比」据此同步并排；帧尺寸从图本身量（自然宽 ÷ 帧数）。皮肤图、界面图声明它。前端不认具体产品（M11 阶段 2a）。
 - **来源图墙**：件详情的原件区把「来源产品是图片」的来源按角色、按位置排成图墙（antd `Image.PreviewGroup`，点开全屏左右切换）；画风即参考图墙，皮肤图即衍生参考。缩略图沿用 ADR-0024 §4「沿来源找最近一张图」（层级、角色声明顺序、位置），画风的缩略图因此是第一张参考图，不另写规则。
 - **音频**：列表与件详情（ADR-0034）可播放；并排试听 2–4 件（同一播放条，切换时保持进度）；报告的 `AUDIO` 块可播放候选。
 - **界面图**：边距预览（按几种目标尺寸拉伸显示，标出四条边距线）。
@@ -185,15 +189,15 @@
 | --- | --- | --- | --- | --- | --- |
 | 参考图 | 宽、高 | 原图，按像素放大，点开全屏 | 生成的：结论（出图尺寸、带不带画风）→ 生成（生效提示词、模型与参数、画风版本与参考摘要、出图证据）；导入的：无报告 | 原图 | 阶段 1 |
 | 画风 | 版本标签、参考图张数 | 按字段（描述、禁止事项、提示词前缀）+ 参考图墙 | 结论（参考张数）→ 定版（选中的参考、写入的说明） | 第一张参考图（沿来源） | 阶段 1 |
-| 皮肤图 | 目标槽、宽、高、帧数、透明 | **横条原图**全屏、按像素放大、不平滑；**帧视图**按帧切开标 1…N，可叠网格与脚底基线；**播放**：播放、暂停、循环、单步前后、速度可调（默认 8 fps，只在预览里，不保存）；**洋葱皮**：上一帧半透明叠在当前帧下；**背景**：棋盘格 / 深 / 浅切换；**并排**：2–4 件同步播放对比；来源图墙（衍生参考） | 结论（槽的规格：尺寸、帧数、透明）→ 生成（生效提示词、模型、画风与参考摘要、网格布局、出图证据）→ 网格转横条（切分与重排、帧数与帧尺寸核对）→ 规整（缩放与留白） | 原图 | 阶段 2 |
-| 界面图 | 目标槽、宽、高、九宫格边距、帧数 | 同皮肤图；状态帧按清单 `spec` 状态通道里的**状态名**标注，不按序号；另有边距预览（几种目标尺寸拉伸，标四条边距线） | 结论（尺寸、边距、状态帧）→ 生成 → 九宫格规整 → 横条（有状态时） | 原图 | 阶段 2 |
+| 皮肤图 | 目标槽、宽、高、帧数、透明 | **横条原图**全屏、按像素放大、不平滑；**帧视图**按帧切开标 1…N，可叠网格与脚底基线；**播放**：播放、暂停、循环、单步前后、速度可调（默认 8 fps，只在预览里，不保存）；**洋葱皮**：上一帧半透明叠在当前帧下；**背景**：棋盘格 / 深 / 浅切换；**并排**：2–4 件同步播放对比；来源图墙（衍生参考） | 结论（槽的规格：尺寸、帧数、透明）→ 生成（生效提示词、模型、画风与参考摘要、网格布局、出图证据）→ 网格转横条（切分与重排、帧数与帧尺寸核对）→ 规整（缩放与留白） | 原图 | 阶段 2a |
+| 界面图 | 目标槽、宽、高、九宫格边距、帧数 | 同皮肤图；状态帧按件的状态名属性 `states`（取自清单 `spec` 的状态通道）标注，不按序号；另有边距预览（几种目标尺寸拉伸，标四条边距线） | 结论（尺寸、边距、状态帧）→ 生成 → 九宫格规整 → 横条（有状态时） | 原图 | 阶段 2a（边距预览 2b） |
 | 参考音频 | 时长 | 播放条 | 生成的：结论 → 生成（提示词、模型、证据）；导入的：无报告 | 波形图 | 阶段 3 |
 | 声音风格 | 版本标签、参考张数 | 按字段（音色与调性、生成目标响度、禁止事项、提示词前缀）+ 参考音频列表（可播放） | 结论 → 定版 | 波形图（第一段参考） | 阶段 3 |
 | 音效 | 目标槽、时长、积分响度、真峰值 | 播放条 + 波形；并排试听 2–4 件 | 结论（时长、响度、真峰值、静音，对照槽的规格）→ 生成（提示词、模型、参考、证据 `AUDIO` 块）→ 规整（解码、重采样、归一、修静音） | 波形图 | 阶段 3 |
 | 音乐 | 音效的关键属性 + 可循环、循环接缝 | 同音效，另可循环播放听接缝 | 同音效，结论加循环接缝 | 波形图 | 阶段 3 |
 | 宣发图 | 目标槽、平台、宽、高 | 原图，按平台尺寸框线 | 结论（平台尺寸与比例）→ 生成 → 裁切或外扩 | 原图 | 上架前 |
 
-皮肤图与界面图的帧视图、播放、洋葱皮、并排同步只是前端预览：不新增产品与属性，播放速度不保存。新增的自写部件 `FrameView`、`FramePlayer`、`FrameCompare` 已在 ADR-0032 §2 白名单登记（M11 阶段 2 实现，行数门禁同样生效）。
+皮肤图与界面图的帧视图、播放、洋葱皮、并排同步只是前端预览：不新增产品与属性，播放速度不保存。新增的自写部件 `FrameView`、`FramePlayer`、`FrameCompare` 已在 ADR-0032 §2 白名单登记（M11 阶段 2a 实现，行数门禁同样生效）。
 
 ### 13. 游戏仓库要配合的合同
 
@@ -209,7 +213,7 @@
 | `GET /audio-evidence`、`GET /audio-evidence/{evidence_id}/content`、`GET /audio-settings`、`PUT /audio-settings` | **新增**（与 M1–M4 同形） | 新模块的资源本身；① 给 `/image-evidence` 加媒体参数会让 `images` 拥有音频数据，违反模块归属。`STATE`、`BYTES`、`SERVER` |
 | A2 加必填 `exporter`；A17 `format` 改可选；`Album` 加 `exporter`、`manifest`；册位加 `spec`、`conditions`、`state`；新原因与码 `ALBUM_SPEC_UNMET`、`ALBUM_SLOTS_STALE`、`CELL_SPEC_MISMATCH`、`ALBUM_EXPORTER_MISMATCH`、`ALBUM_MANIFEST_DIGEST_MISMATCH`；音频设置码 `AUDIO_MODEL_UNKNOWN`、`AUDIO_PROVIDER_NOT_CONFIGURED`（同生图） | 现有接口改字段 | §18 |
 | I11：multipart 要求 `metadata` 在前、上限按产品；传 `MEASURED` 属性即 422 | 现有接口改校验 | §18 |
-| `Product` 加 `importable`、`media.max_bytes`、`media.fields`、`slot_attribute`、`measure_content`；来源角色加 `required_on_restore`；导出器声明加 `task`、`needs_source_bytes` | 注册数据字段 | §18 |
+| `Product` 加 `importable`、`media.max_bytes`、`media.fields`、`media.frames`、`slot_attribute`、`measure_content`；来源角色加 `required_on_restore`；导出器声明加 `task`、`needs_source_bytes` | 注册数据字段 | §18 |
 | `images.generate` 加 `references`；新类型 `audio.generate` | Job 参数 | 不是 HTTP 端点 |
 | 枚举：`RefKind` 的 `EVIDENCE` 改名 `IMAGE_EVIDENCE`、加 `AUDIO_EVIDENCE`；`ReportBlockKind` 加 `AUDIO`（同时补上已有的 `IMAGES`）；`ObjectKind` 加 `AUDIO_SETTINGS`；`AuditAction` 加 `ALBUM_APPLY_MANIFEST`、`AUDIO_SETTINGS_UPDATE`；新 `AudioProvider` | 平台枚举 | §18 |
 
@@ -253,7 +257,7 @@
 | ADR-0018 §3、ADR-0024 §1、§5 | 界面可导入 `importable` 产品；`MEASURED` 属性由服务端 `measure_content` 量出写入；内容上限按产品；`items:import` 的 multipart 要求 `metadata` 在前，全局上限改为按产品生效 |
 | ADR-0019 §1–§7 | `images.generate` 加 `references`；音频生成照搬只买一次、熔断、证据与费用；证据记参考摘要；模型字典加返回格式 |
 | ADR-0020 §3 | 来源角色声明了 `required_on_restore` 时，来源已被永久清除即拒绝恢复 |
-| ADR-0023 §1–§2 | 产品声明加 `importable?`、`media.max_bytes?`、`media.fields?`、`slot_attribute?`、`measure_content`；来源角色加 `required_on_restore?`、`propagate?`；`ReportDocument` 加 `AUDIO` 块 |
+| ADR-0023 §1–§2 | 产品声明加 `importable?`、`media.max_bytes?`、`media.fields?`、`media.frames?`、`slot_attribute?`、`measure_content`；来源角色加 `required_on_restore?`、`propagate?`；`ReportDocument` 加 `AUDIO` 块 |
 | ADR-0026 §1–§5 | 册固定交付导出器、导出可投影；册位 `spec`、`conditions`、`state` 与清单绑定；发布、放件、候选、分配、应用方案按条件把关；按 `slot_attribute` 的通用分配优先；`:apply-manifest`；`pack.json`；§5 导出上限按输出计、`needs_source_bytes`、音频导出器的转码 `task` |
 | ADR-0027 §2 | SDK：各产品辅助、`measure_content` 钩子、`packManifest`、`@erp4/sdk/audio`、`ExporterDeclaration.task` 与 `needs_source_bytes`、`ExportSnapshot.album` 加 `exporter` 与 `manifest`、`readInput("<参数>.<来源角色>", i)`、`attachedInputRoles`、`media.fields` |
 | ADR-0032、ADR-0034、ADR-0036 | 产品页导入入口；件详情按字段展示 JSON 原件、来源图墙；音频播放、并排试听、界面图边距预览；白名单登记 `FrameView`、`FramePlayer`、`FrameCompare`（§12） |
