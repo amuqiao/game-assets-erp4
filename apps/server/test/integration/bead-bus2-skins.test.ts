@@ -156,5 +156,49 @@ test("ui image: three named states, each fitted by the slice, joined into one st
     slice_left: 12,
   });
   const products = (await call("GET", "/products")).body.items as Json[];
-  expect(products.find((p) => p.id === "ui_image")?.media.frames).toEqual({ count: "frames", labels: "states" });
+  expect(products.find((p) => p.id === "ui_image")?.media.frames).toEqual({
+    count: "frames",
+    labels: "states",
+    layers: null,
+    anchors: null,
+  });
+});
+
+test("skin parts: one sheet makes a body and two doors, each layered with anchors on the frame (M11 2a+)", async () => {
+  const done = await run("bead_bus2.skin_parts_generate", {
+    assembly: "bus",
+    prompt: "a small bus",
+    style,
+    parts: [
+      { target_slot: "bus.body", prompt: "the body", frame_width: 96, frame_height: 48, anchors: ["hinge.l@0.2,0.5"] },
+      {
+        target_slot: "bus.door.l",
+        prompt: "the left door",
+        frame_width: 24,
+        frame_height: 32,
+        anchors: ["hinge@0,0.5"],
+      },
+      { target_slot: "bus.door.r", prompt: "the right door", frame_width: 24, frame_height: 32 },
+    ],
+    key: { regions: "the body paint" },
+  });
+  const items = await Promise.all(
+    (done.result.items as Json[]).map(async (i) => (await call("GET", `/items/${i.item_id}`)).body),
+  );
+  expect(
+    items.map((i) => [i.attributes.target_slot, i.attributes.assembly, i.attributes.width, i.attributes.height]),
+  ).toEqual([
+    ["bus.body", "bus", 96, 144],
+    ["bus.door.l", "bus", 24, 96],
+    ["bus.door.r", "bus", 24, 96],
+  ]);
+  expect(items[0]?.attributes.layers).toEqual(["shade", "detail", "highlight"]);
+  expect(items[1]?.attributes.anchors).toHaveLength(1);
+  const products = (await call("GET", "/products")).body.items as Json[];
+  expect(products.find((p) => p.id === "skin_image")?.media.frames).toEqual({
+    count: "frames",
+    labels: "states",
+    layers: "layers",
+    anchors: "anchors",
+  });
 });

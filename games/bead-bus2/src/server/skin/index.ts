@@ -50,6 +50,17 @@ import {
   validateSkinImage,
   validateUiImage,
 } from "./content.ts";
+import {
+  ANCHORS_MAX,
+  AnchorsParam,
+  anchorProblems,
+  anchorsStep,
+  frameAnchors,
+  KeyParam,
+  keyPrompt,
+  layerStrip,
+  splitStep,
+} from "./layered.ts";
 
 export * from "./content.ts";
 
@@ -154,6 +165,39 @@ const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
   },
 ];
 
+/** 皮肤图的分层、锚点与零件套（M11 阶段 2a+）。 */
+const layeredAttributes: AttributeDeclaration[] = [
+  {
+    name: "layers",
+    title: "层",
+    type: "LIST",
+    item_type: "STRING",
+    constraints: { min_items: 1, max_items: 4, min_length: 1, max_length: 32 },
+    required: false,
+    source: "GIVEN",
+    description: "各层自上而下按行叠放（高 = 帧高 × 层数）；shade 乘颜色、highlight 滤色、detail 原色",
+  },
+  {
+    name: "anchors",
+    title: "锚点",
+    type: "LIST",
+    item_type: "STRING",
+    constraints: { min_items: 1, max_items: ANCHORS_MAX, min_length: 5, max_length: 80 },
+    required: false,
+    source: "GIVEN",
+    description: "名字@x,y，帧的归一化坐标（0–1，原点左上），如门的铰链、数字位置",
+  },
+  {
+    name: "assembly",
+    title: "零件套",
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 80 },
+    required: false,
+    source: "GIVEN",
+    description: "同一套零件（如一辆车的车身与左右门）共用的套名，由同一次生成一起画出",
+  },
+];
+
 const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
   name,
   title,
@@ -179,15 +223,19 @@ const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): 
 ];
 
 const FRAMES_MEDIA = { count: "frames", labels: "states" } as const;
+const SKIN_FRAMES_MEDIA = { ...FRAMES_MEDIA, layers: "layers", anchors: "anchors" } as const;
 
 export const skinImage = defineProduct({
   id: "skin_image",
   title: "皮肤图",
   description: "游戏里的图：车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条",
-  attributes: stripAttributes(true).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
+  attributes: [
+    ...stripAttributes(true).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
+    ...layeredAttributes,
+  ],
   title_attribute: "target_slot",
   summary_attributes: ["frames", "width", "height", "alpha"],
-  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: FRAMES_MEDIA },
+  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: SKIN_FRAMES_MEDIA },
   sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
   validate_content: validateSkinImage,
   measure_content: measureStrip,
@@ -288,10 +336,21 @@ function commonProblems(p: CommonParams): { path: string; message: string }[] {
   return problems;
 }
 
-export const SkinImageGenerateParams = z.strictObject(common).superRefine((p, issue) => {
+/** 皮肤图生成另有：键色模式、锚点与零件套名（M11 阶段 2a+）。 */
+export const layeredParams = {
+  key: KeyParam.optional(),
+  anchors: AnchorsParam.optional(),
+  assembly: z
+    .string()
+    .regex(SLOT_NAME)
+    .optional()
+    .meta({ title: "零件套", description: "同一套零件的套名（如 bus），写进件的属性" }),
+};
+
+export const SkinImageGenerateParams = z.strictObject({ ...common, ...layeredParams }).superRefine((p, issue) => {
   for (const { path, message } of commonProblems(p)) issue.addIssue({ code: "custom", path: [path], message });
+  for (const message of anchorProblems(p.anchors)) issue.addIssue({ code: "custom", path: ["anchors"], message });
 });
-type SkinParams = z.output<typeof SkinImageGenerateParams>;
 
 const sliceSide = (title: string) => z.int().min(0).max(SLICE_MAX).meta({ title });
 export const UiImageGenerateParams = z
@@ -313,7 +372,6 @@ export const UiImageGenerateParams = z
     if (p.slice.top + p.slice.bottom >= p.frame_height)
       issue.addIssue({ code: "custom", path: ["slice"], message: "上下边距之和要小于帧高" });
   });
-type UiParams = z.output<typeof UiImageGenerateParams>;
 
 // ---- 生成 --------------------------------------------------------------------------------------------------------
 
@@ -356,16 +414,16 @@ export function gridPrompt(
   return lines.join("\n");
 }
 
-interface Styled {
+export interface Styled {
   readonly item: InputItem;
   readonly content: StyleContent;
   readonly references: readonly InputItem[];
 }
 
-type GenerateContext = OrchestrationContext<SkinParams> | OrchestrationContext<UiParams>;
+type GenerateContext = OrchestrationContext<unknown>;
 
 /** 读画风原件与它的参考图（随附输入 `style.references`，按定版顺序）。 */
-async function readStyle(ctx: GenerateContext): Promise<Styled> {
+export async function readStyle(ctx: GenerateContext): Promise<Styled> {
   const item = await ctx.readInput("style");
   const references: InputItem[] = [];
   for (let i = 0; ; i += 1) {
@@ -379,14 +437,14 @@ async function readStyle(ctx: GenerateContext): Promise<Styled> {
 const IMAGE_KEY = "image";
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
-interface Bought {
+export interface Bought {
   readonly evidence_id: string;
   readonly model: string;
   readonly image: RgbaImage;
 }
 
 /** 买一张网格图（一个 `images.generate` 子 Job）；买不到即失败（结果未知时报买图中止）。 */
-async function buyGrid(
+export async function buyGrid(
   ctx: GenerateContext,
   prompt: string,
   layout: GridLayout,
@@ -424,7 +482,12 @@ async function buyGrid(
 }
 
 /** 该有内容的格是空的：不落件（重买由用户决定）。 */
-function failOnEmpty(ctx: GenerateContext, cells: readonly CellReading[], frames: number, layout: GridLayout): void {
+export function failOnEmpty(
+  ctx: GenerateContext,
+  cells: readonly CellReading[],
+  frames: number,
+  layout: GridLayout,
+): void {
   const empty = cells.slice(0, frames).filter((c) => c.content === null);
   if (empty.length > 0)
     ctx.fail(
@@ -435,19 +498,19 @@ function failOnEmpty(ctx: GenerateContext, cells: readonly CellReading[], frames
 
 // ---- 报告 --------------------------------------------------------------------------------------------------------
 
-const report = (blocks: readonly ReportBlock[]) => ({
+export const report = (blocks: readonly ReportBlock[]) => ({
   bytes: new TextEncoder().encode(JSON.stringify({ blocks })),
   media_type: REPORT_MEDIA_TYPE,
 });
-const processText = (p: { id: string; version: number }) => `${p.id} v${p.version}`;
-const boxText = (c: CellReading) =>
+export const processText = (p: { id: string; version: number }) => `${p.id} v${p.version}`;
+export const boxText = (c: CellReading) =>
   c.content === null ? "空" : `${c.content.width} × ${c.content.height}（@${c.content.x},${c.content.y}）`;
 const gridText = (layout: GridLayout) =>
   `${layout.columns} × ${layout.rows}（画布 ${layout.canvas.width} × ${layout.canvas.height}，每格 ${layout.cell.width} × ${layout.cell.height}）`;
 const frameName = (states: readonly string[] | undefined, i: number) =>
   states === undefined ? `第 ${i + 1} 帧` : `第 ${i + 1} 帧（${states[i]}）`;
 
-function conclusionRows(
+export function conclusionRows(
   p: CommonParams & { readonly alpha: boolean },
   strip: RgbaImage,
   layout: GridLayout,
@@ -473,7 +536,7 @@ function conclusionRows(
   ];
 }
 
-function generateStep(
+export function generateStep(
   prompt: string,
   bought: Bought,
   styled: Styled,
@@ -564,9 +627,10 @@ export const skinImageGenerate = defineJob({
   async run(ctx, params) {
     const styled = await readStyle(ctx);
     const layout = layoutFor(params);
+    const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
     const prompt = styledPrompt(
       styled.content,
-      gridPrompt(params.prompt, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
+      gridPrompt(subject, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
     );
     const bought = await buyGrid(ctx, prompt, layout, params, styled);
     const result = gridToStrip(bought.image, layout, {
@@ -578,8 +642,16 @@ export const skinImageGenerate = defineJob({
     });
     failOnEmpty(ctx, result.cells, params.frames, layout);
     const { strip } = result;
+    const layered = params.key === undefined ? null : layerStrip(strip, params.key);
+    const anchors =
+      params.anchors === undefined
+        ? null
+        : frameAnchors(strip, params.frame_width, params.frame_height, params.anchors);
     const blocks: ReportBlock[] = [
-      conclusionTable(conclusionRows(params, strip, layout, result.cells)),
+      conclusionTable([
+        ...conclusionRows(params, strip, layout, result.cells),
+        ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
+      ]),
       generateStep(prompt, bought, styled, layout, params.quality),
       step(
         "网格转横条",
@@ -610,17 +682,32 @@ export const skinImageGenerate = defineJob({
           },
         ],
       ),
+      ...(layered === null || params.key === undefined ? [] : [splitStep(params.key, layered.readings)]),
+      ...(anchors === null || params.anchors === undefined ? [] : [anchorsStep(params.anchors, anchors)]),
     ];
     return {
       items: [
         {
-          attributes: givenAttributes(params),
-          content: { bytes: encodePng(strip), media_type: "image/png" },
+          attributes: {
+            ...givenAttributes(params),
+            ...(layered === null ? {} : { layers: [...layered.layers] }),
+            ...(anchors === null ? {} : { anchors }),
+            ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
+          },
+          content: { bytes: encodePng(layered?.image ?? strip), media_type: "image/png" },
           report: report(blocks),
         },
       ],
     };
   },
+});
+
+/** 结论里的分层一行（键色占比只记录，不判定）。 */
+export const layeredRow = (layers: readonly string[], keyShare: number): ConclusionRow => ({
+  item: "分层",
+  requirement: layers.join(" / "),
+  measured: `键色像素 ${(keyShare * 100).toFixed(1)}%`,
+  verdict: keyShare > 0 ? "通过" : "不通过",
 });
 
 /** 件的 `GIVEN` 属性（宽、高、透明由服务端量）。 */

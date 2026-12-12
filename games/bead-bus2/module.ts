@@ -57,6 +57,7 @@ import {
 } from "./src/server/index.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
+import { skinPartsGenerate } from "./src/server/skin/parts.ts";
 import { STYLE_JOBS, STYLE_PRODUCTS } from "./src/server/style/index.ts";
 import { TOOLS } from "./src/server/tools/index.ts";
 import {
@@ -998,6 +999,7 @@ export const beadBus2Game = defineGame({
     levelsMake,
     ...STYLE_JOBS,
     ...SKIN_JOBS,
+    skinPartsGenerate,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

@@ -62,6 +62,7 @@ describe("game", () => {
       "bead_bus2.reference_image_generate",
       "bead_bus2.skin_image_generate",
       "bead_bus2.ui_image_generate",
+      "bead_bus2.skin_parts_generate",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -365,7 +366,7 @@ describe("jobs", () => {
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.reference_image_generate")?.timeout_ms ?? null,
       ],
       // 皮肤图与界面图（ADR-0042 §4）：各买一张网格图（超时取声明本身）。
-      ...["skin_image_generate", "ui_image_generate"].map((key) => [
+      ...["skin_image_generate", "ui_image_generate", "skin_parts_generate"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "ORCHESTRATED",

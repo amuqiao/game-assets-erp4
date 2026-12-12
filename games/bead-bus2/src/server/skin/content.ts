@@ -1,7 +1,8 @@
 // 皮肤图与界面图的原件（ADR-0042 §1、§4）：一张 PNG 横条，等宽的 `frames` 帧自左向右（单图即 1 帧）。帧数、帧宽、状态
 // 通道与状态名取自槽的规格（`GIVEN`）；宽、高、透明由服务端从 PNG 量出（`MEASURED`）。`measure_content` 只拿到字节、
-// 量不出帧数，所以「宽 = 帧宽 × 帧数」由 `validate_content` 按解码后的宽核对。
-import type { AttributeValues } from "@erp4/sdk";
+// 量不出帧数，所以「宽 = 帧宽 × 帧数」由 `validate_content` 按解码后的宽核对。皮肤图可以分层：各层同尺寸、同帧布局，
+// 按 `layers` 的顺序自上而下叠放（高 = 帧高 × 层数，M11 阶段 2a+）。
+import { type AttributeValues, parseAnchor } from "@erp4/sdk";
 import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
 
 /** 一帧的边长与整条的宽都不超过 PNG 的解码上限（2048）；帧数最多 16（一张图 4 × 4 网格）。 */
@@ -45,8 +46,27 @@ function stripProblems(
   return { image, problems };
 }
 
+/**
+ * 皮肤图另核对：层名（有的话）不重名、高能按层数等分（层按行叠放）；锚点（有的话）是 `名字@x,y`（帧的归一化坐标）且
+ * 不重名。
+ */
 export function validateSkinImage(bytes: Uint8Array, attributes: AttributeValues): string[] {
-  return stripProblems(bytes, attributes).problems;
+  const { image, problems } = stripProblems(bytes, attributes);
+  const layers = attributes.layers;
+  if (Array.isArray(layers)) {
+    if (new Set(layers).size !== layers.length) problems.push("层名有重复");
+    if (image !== null && image.height % layers.length !== 0)
+      problems.push(`高 ${image.height} 不能按 ${layers.length} 层等分`);
+  }
+  const anchors = attributes.anchors;
+  if (Array.isArray(anchors)) {
+    const parsed = anchors.map((a) => parseAnchor(String(a)));
+    const bad = anchors.filter((_, i) => parsed[i] === null);
+    if (bad.length > 0) problems.push(`锚点格式不对（名字@x,y，0–1）：${bad.join("、")}`);
+    const names = parsed.flatMap((a) => (a === null ? [] : [a.name]));
+    if (new Set(names).size !== names.length) problems.push("锚点名字有重复");
+  }
+  return problems;
 }
 
 /** 界面图另核对九宫格边距放得进一帧（左 + 右 < 帧宽、上 + 下 < 高）。 */

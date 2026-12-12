@@ -2,17 +2,28 @@
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
 
-import { encodePng } from "@erp4/sdk/png";
+import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
+import { CANVASES } from "../../src/server/skin/index.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
-import { gridSheet } from "./support/grid-sheet.ts";
+import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
 import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
+
+/** 零件套的网格图按 Job 自己挑的网格画（第一个零件 64 × 32），第 4 格留空。 */
+const partsLayout = pickGrid(3, 2, CANVASES);
+const partsSheet = keyedSheet(
+  partsLayout.canvas.width,
+  partsLayout.canvas.height,
+  partsLayout.columns,
+  partsLayout.rows,
+  [3, 4, 5, 6, 7, 8],
+);
 
 const art = artworkInput("s17x18", "猫");
 /** 参考图与画风的输入件。 */
@@ -194,6 +205,53 @@ describeJobContract(beadBus2Game, [
     },
     inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
     evidence: [evidence("ev-1", gridSheet(1536, 1024, 2, 1))],
+    stubs: { "images.generate": images },
+  },
+  // 着色分层（M11 阶段 2a+）：键色模式拆成三层按行叠放，锚点换算成帧坐标；零件套一张图出三件。
+  {
+    name: "skin_image_generate (key mode, anchors)",
+    type: "bead_bus2.skin_image_generate",
+    params: {
+      target_slot: "bead.body",
+      prompt: "a bead person",
+      style: STYLE_ITEM.item_id,
+      frame_width: 32,
+      frame_height: 32,
+      key: { regions: "the body" },
+      anchors: ["head@0.5,0"],
+    },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", keyedSheet(1024, 1024, 1, 1))],
+    stubs: { "images.generate": images },
+  },
+  {
+    name: "skin_parts_generate (body and two doors)",
+    type: "bead_bus2.skin_parts_generate",
+    params: {
+      assembly: "bus",
+      prompt: "a small bus",
+      style: STYLE_ITEM.item_id,
+      parts: [
+        {
+          target_slot: "bus.body",
+          prompt: "the body",
+          frame_width: 64,
+          frame_height: 32,
+          anchors: ["hinge.l@0.2,0.5"],
+        },
+        {
+          target_slot: "bus.door.l",
+          prompt: "the left door",
+          frame_width: 16,
+          frame_height: 24,
+          anchors: ["hinge@0,0.5"],
+        },
+        { target_slot: "bus.door.r", prompt: "the right door", frame_width: 16, frame_height: 24 },
+      ],
+      key: { color: "#FF00FF", regions: "the paint" },
+    },
+    inputs: { style: [STYLE_ITEM], "style.references": [REFERENCE] },
+    evidence: [evidence("ev-1", partsSheet)],
     stubs: { "images.generate": images },
   },
   {

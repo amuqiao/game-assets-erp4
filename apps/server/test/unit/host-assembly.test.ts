@@ -107,9 +107,10 @@ describe("assembleHost", () => {
       // 风格（ADR-0042 §3）：定版是叶子，参考图生成编排一个生图子 Job。
       ["bead_bus2.style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.reference_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
-      // 皮肤图与界面图（ADR-0042 §4）：各编排一个生图子 Job。
+      // 皮肤图、界面图与零件套（ADR-0042 §4）：各编排一个生图子 Job。
       ["bead_bus2.skin_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.ui_image_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.skin_parts_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([

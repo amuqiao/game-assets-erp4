@@ -23,3 +23,21 @@ export function gridSheetPixels(
 
 export const gridSheet = (width: number, height: number, columns: number, rows: number, skip: readonly number[] = []) =>
   encodePng(gridSheetPixels(width, height, columns, rows, skip));
+
+/**
+ * 键色网格图替身（M11 阶段 2a+）：每格的色块改成纯品红（左浅右深的明暗），中间留一块蓝色「车窗」作不上色的细节。
+ */
+export function keyedSheet(width: number, height: number, columns: number, rows: number, skip: readonly number[] = []) {
+  const image = gridSheetPixels(width, height, columns, rows, skip);
+  const [cw, ch] = [Math.floor(width / columns), Math.floor(height / rows)];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      if (image.data[o + 3] === 0) continue;
+      const [cx, cy] = [(x % cw) / cw, (y % ch) / ch];
+      const window = cx > 0.4 && cx < 0.6 && cy > 0.4 && cy < 0.6;
+      const v = Math.round(255 * (1 - 0.5 * (cx - 0.25) * 2));
+      image.data.set(window ? [30, 60, 230, 255] : [v, 0, v, 255], o);
+    }
+  return encodePng(image);
+}
