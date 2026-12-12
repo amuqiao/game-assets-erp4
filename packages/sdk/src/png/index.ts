@@ -8,6 +8,7 @@
 import { crc32 } from "node:zlib";
 import { decode, encode } from "fast-png";
 import { Unzlib } from "fflate";
+import type { RgbaImage } from "./frames.ts";
 
 /** Limits of decoding: larger files and dimensions are refused before anything is inflated. */
 export const PNG_LIMITS = {
@@ -41,13 +42,6 @@ export class PngError extends Error {
     this.name = "PngError";
     this.code = code;
   }
-}
-
-/** Pixels as RGBA8, row-major, `data.length === width * height * 4`. */
-export interface RgbaImage {
-  readonly width: number;
-  readonly height: number;
-  readonly data: Uint8Array;
 }
 
 /** What `encodePng` accepts: RGBA8 (4 channels, the default) or RGB8 (3). */

@@ -5,7 +5,13 @@
 //   （不透明时按帧宽高比铺满裁切）→ 横向拼接；读出每格是否为空、是否触边、多画了哪几格；
 // - 九宫格规整 `nineSliceFit`：按交付尺寸与边距把四角等比搬运、边带单向拉伸、中心双向拉伸，再把边带沿拉伸方向取
 //   平均，游戏里拉伸时边带不变形；读出规整前的边带残差。
-import type { RgbaImage } from "./index.ts";
+
+/** Pixels as RGBA8, row-major, `data.length === width * height * 4`. */
+export interface RgbaImage {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
 
 /** 工序身份：改了做法就 version + 1，报告据此知道件是哪一版工序做的。 */
 export interface ProcessIdentity {
