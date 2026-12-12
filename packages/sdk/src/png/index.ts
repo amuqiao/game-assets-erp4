@@ -379,5 +379,6 @@ export function encodePng(image: EncodableImage): Uint8Array {
   return encode({ width, height, data, depth: 8, channels }, { zlib: { level: PNG_ENCODE_LEVEL } });
 }
 export * from "./frames.ts";
+export * from "./inspect.ts";
 export * from "./layers.ts";
 export * from "./sheet.ts";
