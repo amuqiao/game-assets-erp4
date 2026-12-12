@@ -384,3 +384,4 @@ export function encodePng(image: EncodableImage): Uint8Array {
     throw new RangeError(`encodePng: ${data.length} bytes for ${width}×${height}×${channels}`);
   return encode({ width, height, data, depth: 8, channels }, { zlib: { level: PNG_ENCODE_LEVEL } });
 }
+export * from "./frames.ts";
