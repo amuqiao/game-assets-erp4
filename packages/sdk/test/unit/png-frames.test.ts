@@ -162,6 +162,17 @@ describe("gridToStrip", () => {
 });
 
 describe("nineSliceFit", () => {
+  test("a side that bulges in the middle is flattened to the corners' profile, so band and corners join", () => {
+    // 30 × 30 opaque panel inset by 3 px; the left side bulges out to x = 0 in its middle rows only.
+    const source = blankImage(30, 30);
+    for (let y = 3; y < 27; y++) for (let x = 3; x < 27; x++) source.data.set([200, 180, 150, 255], (y * 30 + x) * 4);
+    for (let y = 12; y < 18; y++) for (let x = 0; x < 3; x++) source.data.set([200, 180, 150, 255], (y * 30 + x) * 4);
+    const { image, residual } = nineSliceFit(source, 30, 60, { top: 10, right: 10, bottom: 10, left: 10 });
+    for (let y = 10; y < 50; y++) expect(image.data[(y * 30 + 0) * 4 + 3]).toBe(0);
+    expect(image.data[(30 * 30 + 8) * 4 + 3]).toBe(255);
+    expect(residual.left).toBeGreaterThan(0);
+  });
+
   // A 60×60 panel: a 10-pixel red frame, a noisy top band, a blue centre.
   const panel = () => {
     const image = blankImage(60, 60);

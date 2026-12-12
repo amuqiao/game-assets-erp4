@@ -328,13 +328,13 @@ export function sheetPrompt(
             "REFERENCE ROLE: the reference images set the art style only (rendering, palette, lighting); do not copy their subjects or layout.",
           ]
         : []),
-    `SHEET: ${layout.columns} columns × ${layout.rows} rows of equal invisible cells filling the whole image, read left to right, then top to bottom.`,
+    `SHEET: ${layout.columns} × ${layout.rows} grid of equal invisible cells, read left to right, top to bottom.`,
     "CELL CONTENTS:",
     ...p.cells.map((cell, i) => `Cell ${i + 1}: ${cell.prompt}`),
     ...(cells > p.cells.length ? [`Cells ${p.cells.length + 1}–${cells}: completely empty.`] : []),
-    `SHARED VIEW & LIGHT: ${p.prompt}. Every object uses the same camera angle, the same scale and the same light; each is one complete object, centred in its cell with clear margin, not touching the cell edges.`,
-    "BACKGROUND: fully transparent; no ground, no cast shadow, no scenery.",
-    "FORBIDDEN: grid lines, borders, frames, labels, numbers, text, objects reaching into another cell, extra or duplicated objects.",
+    `SHARED VIEW & LIGHT: ${p.prompt}. Same camera, scale and light in every cell; each object whole and centred with margin.`,
+    "BACKGROUND: transparent; no ground or shadow.",
+    "FORBIDDEN: grid lines, borders, labels, text, extra objects, objects crossing into another cell.",
     ...(p.key === undefined ? [] : [keyPrompt(p.key)]),
   ].join("\n");
 }
@@ -603,7 +603,10 @@ export const assetSheetSlice = defineJob({
             params.frame.width,
             params.frame.height,
           );
-    const key = params.layers && sheet.keyColor !== null ? ({ color: sheet.keyColor, regions: "" } as KeyParams) : null;
+    const key =
+      params.layers && sheet.keyColor !== null
+        ? ({ color: sheet.keyColor, regions: "组图里画成键色的部分" } as KeyParams)
+        : null;
     const sliced = sliceStep("切分", sheet.result, sheet.cells, [
       {
         kind: "LIST",

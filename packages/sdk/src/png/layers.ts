@@ -32,8 +32,8 @@ export interface KeyTolerance {
 }
 
 export const DEFAULT_KEY_TOLERANCE: KeyTolerance = Object.freeze({
-  hue_inner: 20,
-  hue_outer: 45,
+  hue_inner: 40,
+  hue_outer: 60,
   chroma_min: 0.03,
   chroma_full: 0.1,
 });

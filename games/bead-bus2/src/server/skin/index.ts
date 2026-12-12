@@ -749,9 +749,12 @@ function givenAttributes(p: CommonParams & { readonly target_slot: string; reado
   };
 }
 
-/** 界面图提示词：九宫格友好（装饰只在四角，边与中心平直，不写字），状态名逐帧写进去。 */
-const uiSubject = (prompt: string) =>
-  `${prompt}. A game UI element designed for 9-slice scaling: decoration only in the four corners, straight plain edges, a plain centre, no text.`;
+/**
+ * 界面图提示词：九宫格友好（边平直、粗细一致，中心平整，不写字），状态名逐帧写进去。不写「装饰放在四角」：模型会把它
+ * 当成要加装饰（真实出图在素净的托盘四角加了彩色装饰）。要求正投影、对边平行：带透视的梯形两条侧边对不上四角。
+ */
+export const uiSubject = (prompt: string) =>
+  `${prompt}. Made for 9-slice stretching: flat orthographic view with no perspective, opposite edges parallel, straight edges of constant thickness and a plain, even centre; add nothing that is not described above; no text.`;
 
 export const uiImageGenerate = defineJob({
   type: "bead_bus2.ui_image_generate",

@@ -21,7 +21,7 @@ export interface ProcessIdentity {
 
 export const RESIZE_PROCESS: ProcessIdentity = Object.freeze({ id: "resize_area", version: 1 });
 export const GRID_STRIP_PROCESS: ProcessIdentity = Object.freeze({ id: "grid_strip", version: 1 });
-export const NINE_SLICE_PROCESS: ProcessIdentity = Object.freeze({ id: "nine_slice", version: 1 });
+export const NINE_SLICE_PROCESS: ProcessIdentity = Object.freeze({ id: "nine_slice", version: 2 });
 
 /** alpha 不低于它的像素算内容（低于它的是抗锯齿的淡边或杂点，不撑大内容框）。 */
 export const CONTENT_ALPHA_MIN = 32;
@@ -343,8 +343,9 @@ const premultipliedAt = (image: RgbaImage, x: number, y: number): [number, numbe
 };
 
 /**
- * 把一条边带沿拉伸方向取平均：`horizontal` 为真时边带横向拉伸（上、下边带），每行取一个平均色；否则每列一个。返回
- * 规整前的平均绝对偏差。
+ * 把一条边带沿拉伸方向拉平：`horizontal` 为真时边带横向拉伸（上、下边带），每行一个颜色；否则每列一个。颜色取边带两端
+ * （紧挨着两个角的那两个像素）的平均，所以边带和四角接得上；取整条的平均会在边微微鼓出时和角错开一个台阶（真实出图的
+ * 托盘）。返回规整前的平均绝对偏差。
  */
 function flattenBand(image: RgbaImage, band: Box, horizontal: boolean): number {
   if (band.width < 1 || band.height < 1) return 0;
@@ -354,9 +355,9 @@ function flattenBand(image: RgbaImage, band: Box, horizontal: boolean): number {
   let deviation = 0;
   for (let line = 0; line < lines; line++) {
     const mean = [0, 0, 0, 0];
-    for (let i = 0; i < span; i++) {
+    for (const i of [0, span - 1]) {
       const p = premultipliedAt(image, ...at(line, i));
-      for (let c = 0; c < 4; c++) mean[c] = (mean[c] as number) + (p[c] as number) / span;
+      for (let c = 0; c < 4; c++) mean[c] = (mean[c] as number) + (p[c] as number) / 2;
     }
     const alpha = mean[3] as number;
     const color = [0, 1, 2].map((c) =>
@@ -375,7 +376,8 @@ function flattenBand(image: RgbaImage, band: Box, horizontal: boolean): number {
 
 /**
  * 九宫格规整（`NINE_SLICE_PROCESS`）：源图按共同比例 `scale = min(源宽 / 宽, 源高 / 高)` 量出源上的边距，九块各自
- * 缩放到交付尺寸下的位置（四角等比、上下边带只横向拉伸、左右边带只纵向拉伸、中心双向），再把四条边带沿拉伸方向取平均。
+ * 缩放到交付尺寸下的位置（四角等比、上下边带只横向拉伸、左右边带只纵向拉伸、中心双向），再把四条边带沿拉伸方向拉平（取
+ * 两端紧挨角的像素的平均）。
  * 边距必须放得进交付尺寸（左 + 右 < 宽、上 + 下 < 高）。
  */
 export function nineSliceFit(source: RgbaImage, width: number, height: number, slice: Slice): NineSliceResult {

@@ -46,7 +46,13 @@ function car(): RgbaImage {
 describe("splitKeyLayers", () => {
   test("splitting and composing back with the key color reproduces the image within a small error", () => {
     const image = car();
-    const { shade, detail, highlight, readings } = splitKeyLayers(image);
+    // Exactness depends on how wide the hue ramp is (blends of the key and the blue window): fix a narrow one here.
+    const { shade, detail, highlight, readings } = splitKeyLayers(image, "#FF00FF", {
+      hue_inner: 20,
+      hue_outer: 45,
+      chroma_min: 0.03,
+      chroma_full: 0.1,
+    });
     const back = composeLayers(shade, detail, highlight, [255 * readings.shade_max, 0, 255 * readings.shade_max]);
     let total = 0;
     let worst = 0;
@@ -119,6 +125,13 @@ describe("splitKeyLayers", () => {
     expect(lit).toBeGreaterThan(0.1);
     expect(low).toBe(0);
     expect(tintBase(1, [255, 255, 255])[0]).toBeLessThan(1);
+  });
+
+  test("a rim-lit edge of the key surface whose hue drifted toward red still counts as key; pure red and blue do not", () => {
+    // Renders light the key surface's rim warmer: hue about 335° (35° from magenta).
+    expect(keyWeight(255, 60, 160, [255, 0, 255])).toBe(1);
+    expect(keyWeight(255, 0, 0, [255, 0, 255])).toBe(0);
+    expect(keyWeight(0, 0, 255, [255, 0, 255])).toBe(0);
   });
 
   test("the key color must be one of the six pure colors", () => {
