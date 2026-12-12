@@ -6,8 +6,8 @@ import { blankImage, decodePng, encodePng, pickGrid } from "@erp4/sdk/png";
 import { runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
-import { CANVASES, validateSkinImage, validateUiImage } from "../../src/server/skin/index.ts";
-import { SHEET_PROMPT_MAX, sheetLayout, validateAssetSheet } from "../../src/server/skin/sheet.ts";
+import { validateSkinImage, validateUiImage } from "../../src/server/skin/index.ts";
+import { SHEET_CANVASES, SHEET_PROMPT_MAX, sheetLayout, validateAssetSheet } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { gridSheetPixels, keyedSheet } from "./support/grid-sheet.ts";
 
@@ -199,5 +199,11 @@ describe("bead_bus2.asset_sheet_slice_ui", () => {
 });
 
 test("the sheet grid prefers square cells among the canvases", () => {
-  expect(sheetLayout({ cells: CELLS as never, grid: undefined })).toEqual(pickGrid(3, 1, CANVASES));
+  expect(sheetLayout({ cells: CELLS as never, grid: undefined })).toEqual(pickGrid(3, 1, SHEET_CANVASES));
+});
+
+test("a square grid uses the big square canvas; a row keeps a wide canvas", () => {
+  const big = { width: 1536, height: 1536 };
+  expect(sheetLayout({ cells: CELLS as never, grid: { columns: 2, rows: 2 } }).canvas).toEqual(big);
+  expect(sheetLayout({ cells: CELLS as never, grid: { columns: 3, rows: 1 } }).canvas).not.toEqual(big);
 });

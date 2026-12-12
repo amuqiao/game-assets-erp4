@@ -16,6 +16,7 @@ import {
   z,
 } from "@erp4/sdk";
 import {
+  type Canvas,
   decodePng,
   encodePng,
   fitContain,
@@ -294,12 +295,18 @@ export const AssetSheetGenerateParams = z
   });
 type SheetParams = z.output<typeof AssetSheetGenerateParams>;
 
+/**
+ * 组图的画布档位：在皮肤图的三档前加 1536 × 1536。格形状一样时先选它（档位按顺序比，平局取先到的），所以 2 × 2、3 × 3
+ * 这类方网格每格更大；横条、竖条照旧选长方形画布。皮肤图与零件套不加这一档，免得每张都按大图付费。
+ */
+export const SHEET_CANVASES: readonly Canvas[] = [{ width: 1536, height: 1536 }, ...CANVASES];
+
 /** 网格：指定了就挑格最接近方的画布档位，否则连行列一起挑（格按方的挑）。 */
 export function sheetLayout(p: Pick<SheetParams, "cells" | "grid">): GridLayout {
-  if (p.grid === undefined) return pickGrid(p.cells.length, 1, CANVASES);
+  if (p.grid === undefined) return pickGrid(p.cells.length, 1, SHEET_CANVASES);
   const { columns, rows } = p.grid;
   const off = (layout: GridLayout) => Math.abs(Math.log(layout.cell.width / layout.cell.height));
-  return CANVASES.map((canvas) => gridLayout(columns, rows, canvas)).reduce((best, next) =>
+  return SHEET_CANVASES.map((canvas) => gridLayout(columns, rows, canvas)).reduce((best, next) =>
     off(next) < off(best) - 1e-12 ? next : best,
   );
 }

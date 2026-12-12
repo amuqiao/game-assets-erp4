@@ -7,6 +7,7 @@ import { describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
 import { artworkPng } from "../../src/server/art/artwork-file.ts";
 import { CANVASES } from "../../src/server/skin/index.ts";
+import { SHEET_CANVASES } from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from "./chains/pixel-openai/render.ts";
 import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
@@ -26,7 +27,7 @@ const partsSheet = keyedSheet(
 );
 
 /** 组图：3 格（两格皮肤图、一格界面图），按 Job 自己挑的网格画，余下的格留空。 */
-const sheetLayout = pickGrid(3, 1, CANVASES);
+const sheetLayout = pickGrid(3, 1, SHEET_CANVASES);
 const sheetPng = keyedSheet(
   sheetLayout.canvas.width,
   sheetLayout.canvas.height,

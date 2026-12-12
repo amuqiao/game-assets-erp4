@@ -222,7 +222,7 @@ test("asset sheet: one 2 × 2 sheet, sliced into three skin images and one ui im
   });
   const sheet = generated.result.items[0].item_id as string;
   const sheetItem = (await call("GET", `/items/${sheet}`)).body;
-  expect(sheetItem.attributes).toMatchObject({ columns: 2, rows: 2, key_color: "#FF00FF", width: 1024, height: 1024 });
+  expect(sheetItem.attributes).toMatchObject({ columns: 2, rows: 2, key_color: "#FF00FF", width: 1536, height: 1536 });
 
   const skins = await run("bead_bus2.asset_sheet_slice", { sliced_from: sheet, frame: { width: 128, height: 128 } });
   const items = await Promise.all(

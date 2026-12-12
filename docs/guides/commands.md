@@ -64,7 +64,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 openapi` | 打印 api 的 OpenAPI 合同 |
 | `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--json]`：按合同调任意接口，参数与请求体按合同校验 |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
-| `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
+| `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536\|1536x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
 | `erp4 mcp` | `mcp`：stdio MCP 服务器，把各游戏声明的工具（G10）交给 agent，调用转发 G11；配置 `claude mcp add erp4 -- pnpm --silent erp4 mcp`（仓库已带 `.mcp.json`）；标准输入关闭时退出 0 |
 | `erp4 status` | `status [--since <ISO 时间>] [--json]`：就绪口径的唯一实现，全部就绪退出 0，否则（含 api 未响应）退出 1 |
 | `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |

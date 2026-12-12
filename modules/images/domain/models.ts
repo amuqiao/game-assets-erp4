@@ -5,7 +5,8 @@
 /** The providers, by the contract's enum values. */
 export type ProviderId = "OPENAI" | "FAKE";
 
-export const IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536"] as const;
+/** `1536x1536`（2.36 MP）给组图用：格多时每格才够大（M11 阶段 2a++）。 */
+export const IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536", "1536x1536"] as const;
 export type ImageSize = (typeof IMAGE_SIZES)[number];
 
 export const IMAGE_QUALITIES = ["low", "medium", "high"] as const;
