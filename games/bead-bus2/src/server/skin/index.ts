@@ -61,6 +61,7 @@ import {
   UI_ROLE,
 } from "../style/specified.ts";
 import {
+  deriveAnchorNames,
   FRAME_SIDE_MAX,
   FRAMES_MAX,
   hasAlpha,
@@ -309,6 +310,7 @@ export const skinImage = defineProduct({
   sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
   validate_content: validateSkinImage,
   measure_content: measureStrip,
+  derive_produced: deriveAnchorNames,
   appearance: { icon: "STAR", color: "LIME" },
 });
 

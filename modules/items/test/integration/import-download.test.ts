@@ -20,12 +20,14 @@ const stripProduct = defineProduct({
     { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
     { name: "length", title: "长度", type: "INTEGER", constraints: { max: 120 }, required: true, source: "MEASURED" },
     { name: "made_by", title: "产自", type: "STRING", required: false, source: "PRODUCED" },
+    { name: "maker", title: "制作者", type: "STRING", required: false, source: "GIVEN" },
   ],
   title_attribute: "name",
   media: { content: ["text/plain"], max_bytes: 128 },
   importable: true,
   validate_content: () => [],
   measure_content: (content) => ({ length: content.byteLength }),
+  derive_produced: (attributes) => (attributes.maker === undefined ? {} : { made_by: `by ${attributes.maker}` }),
 });
 let h: Harness;
 let app: HttpServer;
@@ -142,6 +144,21 @@ describe("I11 import", () => {
       item.content.sha256,
     ]);
     expect(ledger.rows).toEqual([{ unreferenced_since: null }]);
+  });
+
+  test("PRODUCED attributes the product derives from the given ones are stored; sending them is refused", async () => {
+    const strip = (attributes: Record<string, unknown>) =>
+      importItem([
+        {
+          name: "metadata",
+          value: JSON.stringify({ product_id: "strip", attributes, sources: [], import_key: "derive-1" }),
+        },
+        { name: "content", value: bytes("abc"), type: "text/plain" },
+      ]);
+    const ok = await strip({ name: "条", maker: "ann" });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().attributes.made_by).toBe("by ann");
+    expect((await strip({ name: "条", maker: "ann", made_by: "x" })).statusCode).toBe(422);
   });
 
   test("the same key with other content is 409 IMPORT_KEY_CONFLICT", async () => {

@@ -8,6 +8,7 @@ import { type ChildCall, runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
 import {
+  deriveAnchorNames,
   gridPrompt,
   layoutFor,
   measureStrip,
@@ -46,6 +47,18 @@ const titles = (bytes: Uint8Array | undefined) =>
   reportOf(bytes).blocks.map((b) => (b.kind === "SECTION" ? b.title : b.kind));
 
 describe("content", () => {
+  test("imported anchors: names are lower-case dotted, no repeats; anchor_names follow the anchors in order", () => {
+    const bytes = solid(16, 16);
+    const base = { frames: 1, frame_width: 16 };
+    expect(validateSkinImage(bytes, { ...base, anchors: ["door.l@0.5,1", "hinge@0,0.25"] })).toEqual([]);
+    expect(validateSkinImage(bytes, { ...base, anchors: ["doorL@0.5,1"] })[0]).toMatch(/锚点格式不对/);
+    expect(validateSkinImage(bytes, { ...base, anchors: ["a@0,0", "a@1,1"] })[0]).toMatch(/重复/);
+    expect(deriveAnchorNames({ anchors: ["door.l@0.5,1", "hinge@0,0.25"] })).toEqual({
+      anchor_names: ["door.l", "hinge"],
+    });
+    expect(deriveAnchorNames({})).toEqual({});
+  });
+
   test("a strip's width is frames × frame width; states are one per frame; measured size and alpha", () => {
     const bytes = solid(64, 16, 0);
     expect(validateSkinImage(bytes, { frames: 4, frame_width: 16 })).toEqual([]);

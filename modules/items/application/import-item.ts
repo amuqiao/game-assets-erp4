@@ -118,7 +118,12 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   const problems = declaration.validate_content?.(request.content.bytes, given.values) ?? [];
   if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
   const read = measureContent(declaration, request.content.bytes, measured.read);
-  const attributes = checkAttributes(product, { ...given.values, ...read });
+  const derived = declaration.derive_produced?.(given.values) ?? {};
+  const produced = declaration.attributes.filter((a) => a.source === "PRODUCED").map((a) => a.name);
+  const stray = Object.keys(derived).filter((name) => !produced.includes(name));
+  if (stray.length > 0)
+    throw new Error(`derive_produced of ${declaration.id} wrote non-PRODUCED attributes: ${stray.join(", ")}`);
+  const attributes = checkAttributes(product, { ...given.values, ...read, ...derived });
   // A reading the product's declaration refuses says something about the content, not about what the client sent.
   if (attributes.issues.length > 0)
     throw new AppError("ITEM_CONTENT_INVALID", {

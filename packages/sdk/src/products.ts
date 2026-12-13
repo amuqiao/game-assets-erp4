@@ -55,6 +55,12 @@ export type ContentValidator = (content: Uint8Array, attributes: AttributeValues
  */
 export type ContentMeasurer = (content: Uint8Array) => AttributeValues;
 
+/**
+ * Pure: `PRODUCED` attributes that follow from the given ones, written when the item is IMPORTED (production Jobs write
+ * their own). E.g. a skin image's `anchor_names` from its `anchors`. The server calls it after `validate_content`.
+ */
+export type ProducedDeriver = (attributes: AttributeValues) => AttributeValues;
+
 /** A top-level field of a JSON content and its title (`media.fields`). */
 export interface ContentField {
   readonly key: string;
@@ -255,6 +261,8 @@ export interface ProductDeclaration {
   readonly validate_content?: ContentValidator;
   /** Server-side reading of the `MEASURED` attributes (ADR-0042 §1); then no one else may supply them. */
   readonly measure_content?: ContentMeasurer;
+  /** Import-time derivation of `PRODUCED` attributes from the given ones (ADR-0042 §1); may only name `PRODUCED` attributes. */
+  readonly derive_produced?: ProducedDeriver;
   /**
    * A STRING attribute naming the slot the item is for (ADR-0042 §9, M12): allocation prefers, for each target cell, the
    * item whose value equals the slot's name (rotation suffix `.<n>` removed). It is a preference, never a condition.

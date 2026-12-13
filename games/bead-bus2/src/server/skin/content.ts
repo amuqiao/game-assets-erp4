@@ -99,3 +99,10 @@ export function measureStrip(bytes: Uint8Array): AttributeValues {
   const image = decodePng(bytes, { max_dimension: UPSCALE_SIDE_MAX });
   return { width: image.width, height: image.height, alpha: hasAlpha(image) };
 }
+
+/** 导入时由 `anchors` 推出 `anchor_names`（与产件 Job 同一写法；`validate_content` 已核对锚点格式）。 */
+export function deriveAnchorNames(attributes: AttributeValues): AttributeValues {
+  const anchors = attributes.anchors;
+  if (!Array.isArray(anchors)) return {};
+  return { anchor_names: anchors.map((text) => (parseAnchor(String(text)) as { name: string }).name) };
+}

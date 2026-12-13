@@ -130,6 +130,7 @@ export {
   formatAnchor,
   type GradeDeclaration,
   type ItemMedia,
+  type ProducedDeriver,
   type ProductDeclaration,
   parseAnchor,
   type SlotSpecDeclaration,

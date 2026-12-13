@@ -74,7 +74,7 @@
 | `key` | 交付键，等于册位名，ERP4 不解析它。字符集 `^[a-z0-9][a-z0-9._-]*$`，在包内不区分大小写唯一 |
 | `slot_id` | 册位 id，改名后不变；导入器靠它保留引擎里的 GUID 与 uuid |
 | `target` | 这件素材给游戏里哪个对象用（游戏的 id），缺省等于 `key` |
-| `part` | null，或多文件组装时的零件名 |
+| `part` | null，或多文件组装时的零件名；零件名同册位名，只收小写（`key` 的字符集） |
 | `variant` | 轮换序号。每个 `(target, part)` 从 1 起连续编号；1.0 里零件不能有大于 1 的 `variant` |
 | `group` | 同一次生成的一套零件共用的组装 id（来自件的 `assembly`），没有则为 null |
 | `kind` | `image` 或 `audio` |
@@ -100,7 +100,7 @@
 | `grid`（图片必有） | `frame_width`、`frame_height`、`columns`、`rows`、`frames`、`margin`、`spacing` | 单帧也写成 1×1；`margin`、`spacing` 在 1.0 固定为 0；帧按行优先排布；`width = columns × frame_width`，`height = rows × frame_height × 层数`（不分层时层数按 1 算），导出时核对，除不尽就失败 |
 | `layers` | `[{ name, row, blend: normal \| multiply \| screen, tint }]` | `row` 是该层在图里的起始帧行；数组顺序就是自下而上的合成顺序，与行序无关；`tint` 为真的层先乘运行时颜色再按 `blend` 合成 |
 | `pivot` | `{ x, y }` | 省略即 (0.5, 0.5)，这是格式的缺省值 |
-| `anchors` | `[{ name, x, y }]` | 所有帧共用；锚点名由清单的 `spec` 给出（就是游戏的名字），生产按这些名字写入 |
+| `anchors` | `[{ name, x, y }]` | 所有帧共用；锚点名由清单的 `spec` 给出（就是游戏的名字），生产按这些名字写入。名字只收小写：`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$`（ERP4 的 `ANCHOR_PATTERN`，生产与导入都拒大写），游戏的驼峰名（如 `doorL`）由游戏改成小写（`doorl` 或 `door.l`）；读取器不校验名字字符 |
 | `nine_slice` | `{ left, top, right, bottom }` | 帧内像素；`left + right < frame_width`，`top + bottom < frame_height` |
 | `audio`（必有） | `type`、`codec`、`sample_rate`、`channels`、`sample_frames`、`duration_ms`、`loop`、`loudness` | 见下 |
 
