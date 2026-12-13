@@ -25,12 +25,12 @@ export function journal(): readonly JournalEntry[] {
   return raw.entries;
 }
 
-/** Applies every pending migration to the database at `url`. */
-export async function runMigrations(url: string): Promise<void> {
+/** Applies every pending migration to the database at `url`; `folder` is another drizzle output (an upgrade test's older state). */
+export async function runMigrations(url: string, folder: string = MIGRATIONS_FOLDER): Promise<void> {
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   try {
     await migrate(drizzle({ client: pool }), {
-      migrationsFolder: MIGRATIONS_FOLDER,
+      migrationsFolder: folder,
       migrationsSchema: MIGRATIONS_TABLE.schema,
       migrationsTable: MIGRATIONS_TABLE.table,
     });
