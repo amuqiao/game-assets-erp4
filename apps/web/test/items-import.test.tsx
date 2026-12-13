@@ -40,7 +40,7 @@ const REF = {
   sources: [],
   appearance: null,
   importable: true,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 const LOOK = {
@@ -73,7 +73,7 @@ const LOOK = {
   ],
   appearance: null,
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 const refSummary = (n: number, title: string) => ({

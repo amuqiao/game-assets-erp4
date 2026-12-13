@@ -45,7 +45,7 @@ export function judgePlan(entries: readonly PlanEntryValue[], facts: PlanFacts):
       const product = facts.alive.get(entry.item_id);
       if (product === undefined) conflict("ITEM_DELETED");
       else if (product !== cell.product_id) conflict("PRODUCT_MISMATCH");
-      else if (!facts.active(cell.product_id)) conflict("PRODUCT_DEACTIVATED");
+      else if (!facts.active(cell.product_id)) conflict("PRODUCT_FROZEN");
     }
   }
   if (conflicts.length > 0) return conflicts;

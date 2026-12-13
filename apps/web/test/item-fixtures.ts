@@ -59,7 +59,7 @@ export const CARD = {
   sources: [],
   appearance: { icon: "STAR", color: "PURPLE" },
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 export const COMBO = {
@@ -86,7 +86,7 @@ export const COMBO = {
   ],
   appearance: { icon: "EXPERIMENT", color: "ORANGE" },
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 export const DECK = {
@@ -113,7 +113,7 @@ export const DECK = {
   ],
   appearance: { icon: "TROPHY", color: "GEEKBLUE" },
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 export const CARD_LAB_PRODUCTS = page([CARD, COMBO, DECK]);

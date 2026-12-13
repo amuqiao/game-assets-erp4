@@ -1,5 +1,7 @@
 // Registry resources other modules reuse in their own responses (ADR-0040 §2.1): the product declaration (`Product`, the
 // G2 representation, also in the play gateway's W1) and its enums, each a named component defined once.
+
+import { RequestSourceSchema } from "@erp4/platform";
 import {
   APPEARANCE_COLORS,
   APPEARANCE_ICONS,
@@ -36,6 +38,21 @@ export const AttributeDeclaration = z
     key: z.boolean(),
   })
   .meta({ id: "AttributeDeclaration" });
+
+/** What waits for the user on a product (ADR-0043 §3): it is frozen until the plan entry is confirmed. */
+export const ProductPlanKind = z.enum(["IMPACT", "RENAME", "DELETE"]).meta({ id: "ProductPlanKind" });
+export const ProductChangeCategory = z
+  .enum(["LOSSLESS", "IMPACT", "RENAME", "DELETE"])
+  .meta({ id: "ProductChangeCategory" });
+
+export const ProductPending = z
+  .strictObject({
+    kind: ProductPlanKind,
+    /** A rename in progress: the product it takes over (set on the new one) or becomes (set on the old one). */
+    renamed_from: z.string().nullable(),
+    renamed_to: z.string().nullable(),
+  })
+  .meta({ id: "ProductPending" });
 
 export const Product = z
   .strictObject({
@@ -83,6 +100,68 @@ export const Product = z
     /** The workbench offers an import entry (ADR-0042 §12); the import endpoint itself takes any product. */
     importable: z.boolean(),
     appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),
-    deactivated_at: z.iso.datetime().nullable(),
+    /** A change waits for confirmation (the product is frozen); null: none. Registered products the code dropped carry one. */
+    pending: ProductPending.nullable(),
   })
   .meta({ id: "Product" });
+
+/** One difference between the effective declaration and the code's (ADR-0043 §3); values as the declaration holds them. */
+export const ProductPlanChange = z
+  .strictObject({
+    category: ProductChangeCategory,
+    /** Dotted path: `title`, `attributes.<name>.<field>`, `sources.<role>.<field>`, `media.<field>`, … */
+    path: z.string(),
+    before: z.unknown(),
+    after: z.unknown(),
+  })
+  .meta({ id: "ProductPlanChange" });
+
+/** What the entry would do to the items; `null` in the plan until the api has counted. */
+export const ProductPlanImpact = z
+  .strictObject({
+    items: z.int().min(0),
+    /** Items (trashed ones included) that no longer fit the new declaration, by attributes alone (content is read on apply). */
+    noncompliant: z.int().min(0),
+    /** Up to 20 of them: id and the problem codes. */
+    samples: z.array(z.strictObject({ item_id: z.string(), codes: z.array(z.string()) })),
+  })
+  .meta({ id: "ProductPlanImpact" });
+
+export const ProductPlanEntry = z
+  .strictObject({
+    /** The registered product; the old id when the entry is a rename. */
+    product_id: z.string(),
+    kind: ProductPlanKind,
+    renamed_to: z.string().nullable(),
+    attribute_renames: z.array(z.strictObject({ from: z.string(), to: z.string() })),
+    /** Asked for with `:recheck`: the code's functions changed. */
+    recheck: z.boolean(),
+    changes: z.array(ProductPlanChange),
+    impact: ProductPlanImpact.nullable(),
+    /** Digest of what is decided; `:apply` must quote it. */
+    digest: z.string(),
+  })
+  .meta({ id: "ProductPlanEntry" });
+
+export const ProductPlan = z
+  .strictObject({ entries: z.array(ProductPlanEntry), computed_at: z.iso.datetime().nullable() })
+  .meta({ id: "ProductPlan" });
+
+export const ProductChangeRecordCategory = z
+  .enum(["REGISTER", "LOSSLESS", "IMPACT", "RENAME", "DELETE"])
+  .meta({ id: "ProductChangeRecordCategory" });
+
+/** A change that took effect (ADR-0043 §1): by the start-up sync (lossless, new) or by a confirmed `products.apply`. */
+export const ProductChangeRecord = z
+  .strictObject({
+    id: z.string(),
+    product_id: z.string(),
+    category: ProductChangeRecordCategory,
+    changes: z.array(ProductPlanChange),
+    items_affected: z.int().min(0),
+    items_trashed: z.int().min(0),
+    source: RequestSourceSchema,
+    job_id: z.string().nullable(),
+    created_at: z.iso.datetime(),
+  })
+  .meta({ id: "ProductChangeRecord" });

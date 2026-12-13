@@ -75,7 +75,7 @@ export function ItemsPage() {
   const [panelOpen, setPanelOpen] = useState(search.conditions !== undefined);
   const [importing, setImporting] = useState(false);
   const products = useProducts(gameId);
-  const active = products.data?.items.filter((p) => p.deactivated_at === null) ?? [];
+  const active = products.data?.items.filter((p) => p.pending === null) ?? [];
   const product = search.product === undefined ? active[0] : products.data?.items.find((p) => p.id === search.product);
   const ladder = useGradeLadder(gameId, product?.id);
   const graded = hasGradeLadder(ladder.data);

@@ -191,7 +191,7 @@ export function SlotsDialog({ gameId, album, products, onClose }: SlotsDialogPro
 function Requirements({ slotField, products }: { readonly slotField: number; readonly products: readonly Product[] }) {
   const options = products.map((product) => ({
     value: product.id,
-    label: product.deactivated_at === null ? product.title : `${product.title}（已停用）`,
+    label: product.pending === null ? product.title : `${product.title}（待确认）`,
   }));
   return (
     <Form.List name={[slotField, "requirements"]}>

@@ -239,7 +239,7 @@ function refsAdmit(deps: ProductionDeps, game: GameDeclaration, schema: Record<s
 /** Codes a production may end with besides the game's: invalid output and what creating its items may refuse. */
 const PRODUCTION_CODES = [
   "PRODUCTION_OUTPUT_INVALID",
-  "PRODUCT_DEACTIVATED",
+  "PRODUCT_FROZEN",
   "ITEM_ATTRIBUTE_INVALID",
   "MEDIA_TYPE_NOT_ALLOWED",
   "ITEM_CONTENT_MISSING",
@@ -272,7 +272,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
-    requireProduct(game, declaration.product);
+    await requireProduct(tx, deps, game, declaration.product);
     const refs = await lockRefs(tx, deps, gameId, refsIn(schema, request.params), (r) => `/params${r.pointer}`);
     const extra = await attachInputs(tx, deps, gameId, attached, request.params);
     const inputs = [...refs, ...extra.inputs];
@@ -392,7 +392,7 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
     childTypes: [entry.type],
     async admit(tx, request) {
       const gameId = sameGame(game, request.game_id);
-      requireProduct(game, entry.product);
+      await requireProduct(tx, deps, game, entry.product);
       const plan = planEntries(declaration, entryParams, request.params as Params);
       // Every planned input (items and evidence) is locked and bound to the batch: none can be deleted while it runs.
       const inputs = await lockRefs(

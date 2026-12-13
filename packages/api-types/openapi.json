@@ -216,7 +216,10 @@
           "SCHEDULE_TRIGGER",
           "PLAY_SHARE_CREATE",
           "PLAY_SHARE_REVOKE",
-          "AUDIT_SETTINGS_UPDATE"
+          "AUDIT_SETTINGS_UPDATE",
+          "PRODUCT_SYNC",
+          "PRODUCT_RECHECK",
+          "PRODUCT_APPLY"
         ]
       },
       "AuditExportFormat": {
@@ -2114,7 +2117,7 @@
           "ITEM_ALREADY_IN_ALBUM",
           "PRODUCT_MISMATCH",
           "ITEM_DELETED",
-          "PRODUCT_DEACTIVATED"
+          "PRODUCT_FROZEN"
         ]
       },
       "BatchResult": {
@@ -2933,11 +2936,10 @@
               }
             ]
           },
-          "deactivated_at": {
+          "pending": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "$ref": "#/components/schemas/ProductPending"
               },
               {
                 "type": "null"
@@ -2956,7 +2958,7 @@
           "sources",
           "importable",
           "appearance",
-          "deactivated_at"
+          "pending"
         ],
         "additionalProperties": false
       },
@@ -3137,6 +3139,40 @@
           "GEEKBLUE",
           "LIME",
           "ORANGE"
+        ]
+      },
+      "ProductPending": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProductPlanKind"
+          },
+          "renamed_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renamed_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "renamed_from",
+          "renamed_to"
+        ],
+        "additionalProperties": false
+      },
+      "ProductPlanKind": {
+        "type": "string",
+        "enum": [
+          "IMPACT",
+          "RENAME",
+          "DELETE"
         ]
       },
       "JobTypePage": {
@@ -8780,7 +8816,7 @@
     "/api/games/{game_id}/products": {
       "get": {
         "operationId": "listProducts",
-        "summary": "产品与属性声明（停用的产品也返回）",
+        "summary": "产品与属性声明（代码里不再声明、待删除或改名的登记产品也返回，带 pending）",
         "tags": [
           "games"
         ],

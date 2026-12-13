@@ -25,10 +25,10 @@ const route = getRouteApi("/games/$gameId/products");
 const LOCAL_PAGE_SIZE = 50;
 
 function ProductState({ product }: { readonly product: Product }) {
-  return product.deactivated_at === null ? (
+  return product.pending === null ? (
     <StatusTag tone={{ kind: "settled", dot: "success" }}>启用</StatusTag>
   ) : (
-    <StatusTag tone={{ kind: "settled", dot: "default" }}>已停用</StatusTag>
+    <StatusTag tone={{ kind: "settled", dot: "default" }}>待确认</StatusTag>
   );
 }
 

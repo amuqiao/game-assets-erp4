@@ -266,7 +266,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 产品与属性声明（停用的产品也返回） */
+        /** 产品与属性声明（代码里不再声明、待删除或改名的登记产品也返回，带 pending） */
         get: operations["listProducts"];
         put?: never;
         post?: never;
@@ -1221,7 +1221,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1659,7 +1659,7 @@ export interface components {
             actual_item_id: string | null;
         };
         /** @enum {string} */
-        CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_DEACTIVATED";
+        CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_FROZEN";
         BatchResult: {
             results: {
                 id: string;
@@ -1828,7 +1828,7 @@ export interface components {
                 icon: components["schemas"]["AppearanceIcon"] | null;
                 color: components["schemas"]["AppearanceColor"] | null;
             } | null;
-            deactivated_at: string | null;
+            pending: components["schemas"]["ProductPending"] | null;
         };
         AttributeDeclaration: {
             name: string;
@@ -1869,6 +1869,13 @@ export interface components {
         AppearanceIcon: "PICTURE" | "FILE_TEXT" | "APPSTORE" | "BUILD" | "TROPHY" | "STAR" | "CROWN" | "FIRE" | "THUNDERBOLT" | "EXPERIMENT" | "CAR" | "GIFT" | "SOUND";
         /** @enum {string} */
         AppearanceColor: "CYAN" | "PURPLE" | "MAGENTA" | "GEEKBLUE" | "LIME" | "ORANGE";
+        ProductPending: {
+            kind: components["schemas"]["ProductPlanKind"];
+            renamed_from: string | null;
+            renamed_to: string | null;
+        };
+        /** @enum {string} */
+        ProductPlanKind: "IMPACT" | "RENAME" | "DELETE";
         JobTypePage: {
             items: components["schemas"]["JobType"][];
             /** Format: int64 */

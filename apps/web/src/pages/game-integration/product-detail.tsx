@@ -4,10 +4,10 @@ import { Descriptions, Flex, Table, Typography } from "antd";
 import type { AttributeDeclaration, JobType, Product } from "../../api/queries/games.ts";
 import { orDash } from "../../components/list-table.tsx";
 import { DictTag, StatusTag } from "../../components/status-tag.tsx";
-import { ATTRIBUTE_ITEM_TYPE, ATTRIBUTE_SOURCE, ATTRIBUTE_TYPE } from "../../dicts/index.ts";
+import { ATTRIBUTE_ITEM_TYPE, ATTRIBUTE_SOURCE, ATTRIBUTE_TYPE, PLAN_KIND } from "../../dicts/index.ts";
 import { MARK } from "../../dicts/tone.ts";
 import { attributeRange } from "../../lib/attribute-number.ts";
-import { formatAbsolute, formatRange } from "../../lib/format.ts";
+import { formatRange } from "../../lib/format.ts";
 import type { DetailLinks } from "./job-type-detail.tsx";
 
 function constraintsOf(attribute: AttributeDeclaration): string | null {
@@ -83,7 +83,7 @@ export function ProductDetail({
           {
             key: "deactivated",
             label: "停用时间",
-            children: product.deactivated_at === null ? "—" : formatAbsolute(product.deactivated_at),
+            children: product.pending === null ? "—" : PLAN_KIND[product.pending.kind].title,
           },
         ]}
       />

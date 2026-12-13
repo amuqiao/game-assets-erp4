@@ -33,7 +33,7 @@ export interface AlbumsDeps {
     | "directSources"
     | "readBlob"
   >;
-  readonly games: Pick<GamesService, "deactivatedProducts">;
+  readonly games: Pick<GamesService, "leftProducts" | "readPlan">;
   /** Reads the allocation Job whose result `:apply-plan` applies. */
   readonly jobs: Pick<JobEngine, "readJob">;
   readonly registry: Pick<FrozenRegistry, "game" | "errors">;
@@ -48,15 +48,25 @@ export function requireGame(deps: Pick<AlbumsDeps, "registry">, gameId: string):
   return game;
 }
 
-/** Declared products are active; registered ones that left the code are deactivated; anything else is missing. */
+/**
+ * Declared products are active unless a plan entry freezes them (ADR-0043 §4); registered ones that left the code are
+ * frozen; anything else is missing.
+ */
 export async function productStatusOf(
   tx: Tx,
   deps: Pick<AlbumsDeps, "registry" | "games">,
   gameId: string,
 ): Promise<(productId: string) => ProductStatus> {
   const declared = new Set(requireGame(deps, gameId).products.map((p) => p.id));
-  const gone = new Set((await deps.games.deactivatedProducts(tx, gameId)).map((p) => p.id));
-  return (productId) => (declared.has(productId) ? "ACTIVE" : gone.has(productId) ? "DEACTIVATED" : "MISSING");
+  const gone = new Set((await deps.games.leftProducts(tx, gameId)).map((p) => p.id));
+  const frozen = new Set(
+    (await deps.games.readPlan(tx, gameId)).entries.flatMap((e) => [
+      e.product_id,
+      ...(e.renamed_to === null ? [] : [e.renamed_to]),
+    ]),
+  );
+  return (productId) =>
+    frozen.has(productId) || gone.has(productId) ? "FROZEN" : declared.has(productId) ? "ACTIVE" : "MISSING";
 }
 
 /** The album head's entity tag: its revision (ADR-0009 §1). */

@@ -11,10 +11,17 @@ import type { GameDeclaration } from "@erp4/sdk";
 import type { FoundRef } from "../domain/refs.ts";
 import { GRADE_LADDER, type ProductionDeps } from "./ports.ts";
 
-/** The product must still be declared by the game (a production cannot make items of a deactivated product). */
-export function requireProduct(game: GameDeclaration, productId: string): void {
-  if (!game.products.some((p) => p.id === productId))
-    throw new AppError("PRODUCT_DEACTIVATED", { detail: `${game.id}/${productId}` });
+/**
+ * The product the type makes must not be frozen (ADR-0043 §4): its registration row is shared until the admission
+ * transaction ends, so a confirmed plan entry (exclusive) waits for it.
+ */
+export async function requireProduct(
+  tx: Tx,
+  deps: ProductionDeps,
+  game: GameDeclaration,
+  productId: string,
+): Promise<void> {
+  await deps.games.lockProducts(tx, game.id, [productId]);
 }
 
 /**
@@ -47,6 +54,12 @@ export async function lockItemRefs(
   if (errors.length > 0) throw new AppError("VALIDATION_FAILED", { errors });
   const deleted = ids.filter((id) => facts.get(id)?.deleted_at !== null);
   if (deleted.length > 0) throw new AppError("ITEM_DELETED", { detail: deleted.join(", ") });
+  // Items of a frozen product cannot be used either (ADR-0043 §4).
+  await deps.games.lockProducts(
+    tx,
+    gameId,
+    [...facts.values()].map((f) => f.product_id),
+  );
   const alive = new Set((await deps.items.lockAlive(tx, gameId, ids)).map((a) => a.id));
   // Deleted between reading and locking (the deletion committed while we waited for the row).
   const gone = ids.filter((id) => !alive.has(id));

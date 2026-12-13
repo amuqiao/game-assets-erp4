@@ -308,6 +308,6 @@ describe("lineage, sources and thumbnails", () => {
           }),
         ),
       ),
-    ).rejects.toMatchObject({ code: "PRODUCT_DEACTIVATED" });
+    ).rejects.toMatchObject({ code: "PRODUCT_FROZEN" });
   });
 });

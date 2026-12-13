@@ -187,7 +187,7 @@ const SOUND = {
   sources: [],
   appearance: { icon: "SOUND", color: "CYAN" },
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 const soundRow = (n: number, title: string, waveform: number[] | null): Schemas["ItemRow"] => ({

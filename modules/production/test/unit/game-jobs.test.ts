@@ -142,6 +142,7 @@ const deps = {
     },
   },
   database: {} as ProductionDeps["database"],
+  games: { lockProducts: async () => undefined },
   registry: {
     games: [game],
     game: (id: string) => (id === "lab" ? game : undefined),
@@ -183,7 +184,7 @@ describe("game Job types", () => {
     const all = types();
     expect(all.get("card.draw")?.errors).toEqual([
       "PRODUCTION_OUTPUT_INVALID",
-      "PRODUCT_DEACTIVATED",
+      "PRODUCT_FROZEN",
       "ITEM_ATTRIBUTE_INVALID",
       "MEDIA_TYPE_NOT_ALLOWED",
       "ITEM_CONTENT_MISSING",

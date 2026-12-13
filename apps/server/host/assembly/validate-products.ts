@@ -285,14 +285,46 @@ function checkWaveform(problems: Problems, at: string, product: ProductDeclarati
     problems.add(at, `media.waveform "${name}" must name a MEASURED LIST of DECIMAL attribute`);
 }
 
+/** `formerly` names (ADR-0043 §6): snake_case, none still declared, none claimed twice. */
+function checkFormerly(
+  problems: Problems,
+  at: string,
+  claimant: string,
+  formerly: readonly string[] | undefined,
+  declared: ReadonlySet<string>,
+  claimed: Map<string, string>,
+): void {
+  for (const old of formerly ?? []) {
+    if (!SNAKE.test(old)) problems.add(at, `formerly "${old}" must be snake_case`);
+    if (declared.has(old)) problems.add(at, `formerly "${old}" is still declared`);
+    const other = claimed.get(old);
+    if (other !== undefined) problems.add(at, `formerly "${old}" is also claimed by ${other}`);
+    claimed.set(old, claimant);
+  }
+}
+
 export function checkProducts(problems: Problems, game: GameDeclaration): void {
   const where = `game ${game.id}`;
   problems.duplicates(where, "product id", game.products, (p) => p.id);
+  const productIds = new Set(game.products.map((p) => p.id));
+  const claimedProducts = new Map<string, string>();
   for (const product of game.products) {
     const at = `${where} product "${product.id}"`;
     if (!SNAKE.test(product.id)) problems.add(at, "id must be snake_case");
     if (!isNonEmptyText(product.title)) problems.add(at, "has no title");
 
+    checkFormerly(problems, at, `product "${product.id}"`, product.formerly, productIds, claimedProducts);
+    const attributeNames = new Set(product.attributes.map((a) => a.name));
+    const claimedAttributes = new Map<string, string>();
+    for (const attribute of product.attributes)
+      checkFormerly(
+        problems,
+        `${at} attribute "${attribute.name}"`,
+        `attribute "${attribute.name}"`,
+        attribute.formerly,
+        attributeNames,
+        claimedAttributes,
+      );
     problems.duplicates(at, "attribute", product.attributes, (a) => a.name);
     for (const attribute of product.attributes) checkAttribute(problems, at, attribute);
 

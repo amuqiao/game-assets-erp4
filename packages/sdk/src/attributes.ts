@@ -30,6 +30,8 @@ export interface EnumValue {
 export interface AttributeDeclaration {
   /** snake_case, unique within the product. */
   readonly name: string;
+  /** Former names of this attribute (ADR-0043 §6), like `ProductDeclaration.formerly`. */
+  readonly formerly?: readonly string[];
   readonly title: string;
   readonly type: AttributeType;
   /** LIST only: the element type. */

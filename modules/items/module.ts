@@ -71,7 +71,7 @@ export interface ItemsPartsOptions {
   readonly database: Pick<Database, "transaction">;
   readonly storage: Pick<ObjectStorage, "openStream" | "putBlob" | "delete">;
   readonly audit: Audit;
-  readonly games: Pick<GamesService, "deactivatedProducts">;
+  readonly games: Pick<GamesService, "leftProducts" | "lockProducts">;
   /** Every holder of items (the platform service, frozen after assembly). */
   readonly references: References;
   /** The jobs service: the export Job (I10). */

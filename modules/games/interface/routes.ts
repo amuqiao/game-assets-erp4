@@ -52,7 +52,7 @@ export function gamesRoutes(deps: GamesRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "listProducts",
         tags: [TAG],
-        summary: "产品与属性声明（停用的产品也返回）",
+        summary: "产品与属性声明（代码里不再声明、待删除或改名的登记产品也返回，带 pending）",
         params: gameParams,
         querystring: pageQuery,
         response: { 200: pageOf(Product).meta({ id: "ProductPage" }), ...problemResponses(404) },

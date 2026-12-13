@@ -162,6 +162,20 @@
       "when": 1797136130363,
       "tag": "0022_product_media_waveform",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797138427632,
+      "tag": "0023_drop_product_deactivation",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797138430544,
+      "tag": "0024_product_lifecycle",
+      "breakpoints": true
     }
   ]
 }

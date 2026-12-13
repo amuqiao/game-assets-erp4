@@ -1,7 +1,7 @@
-// Deactivated products in albums (ADR-0023 §2, ADR-0026 §2): a product that left the code keeps its cells; `:set-slots`
-// may keep or reduce its requirement but not add or increase it (422 PRODUCT_DEACTIVATED, also on creation); placing
-// one of its items is a PRODUCT_DEACTIVATED conflict while clearing works; candidates are an empty page; copying is not
-// affected. The product is registered by a first assembly and deactivated by the product sync of a second one.
+// Frozen products in albums (ADR-0043 §4, ADR-0026 §2): a product waiting to be deleted keeps its cells; `:set-slots`
+// may keep or reduce its requirement but not add or increase it (422 PRODUCT_FROZEN, also on creation); placing
+// one of its items is a PRODUCT_FROZEN conflict while clearing works; candidates are an empty page; copying is not
+// affected. The product is registered by a first assembly and frozen (a DELETE plan entry) by the sync of a second one.
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   type AlbumsHarness,
@@ -59,7 +59,7 @@ const setSlots = async (relic: number, extra: unknown[] = []) =>
     },
   });
 
-test("the deactivated product's cells and items stay readable", async () => {
+test("the frozen product's cells and items stay readable", async () => {
   const cells = await cellsOf(h, albumId);
   expect(cells.filter((c) => c.product_id === "relic").map((c) => c.item?.id ?? null)).toEqual([
     relicItems[0],
@@ -72,29 +72,29 @@ test("the deactivated product's cells and items stay readable", async () => {
   ]);
 });
 
-test(":set-slots keeps or reduces a deactivated requirement, refuses adding or increasing it", async () => {
+test(":set-slots keeps or reduces a frozen requirement, refuses adding or increasing it", async () => {
   expect((await setSlots(3)).status).toBe(200);
   expect((await setSlots(1)).body).toEqual({ ok: true, removed: [] });
   expect((await setSlots(0)).body.removed.map((r: { item: { id: string } }) => r.item.id)).toEqual([relicItems[0]]);
   const increased = await setSlots(4);
   expect(increased.status).toBe(422);
   expect(increased.body).toMatchObject({
-    code: "PRODUCT_DEACTIVATED",
+    code: "PRODUCT_FROZEN",
     errors: [{ pointer: "/slots/0/requirements/0/product_id", code: "NOT_ALLOWED" }],
   });
   const added = await setSlots(3, [{ name: "新", requirements: [{ product_id: "relic", count: 1 }] }]);
-  expect(added.body).toMatchObject({ status: 422, code: "PRODUCT_DEACTIVATED" });
+  expect(added.body).toMatchObject({ status: 422, code: "PRODUCT_FROZEN" });
   const created = await call(h, "POST", "/albums", {
     body: { name: "新册", slots: [{ name: "一", requirements: [{ product_id: "relic", count: 1 }] }] },
   });
-  expect(created.body).toMatchObject({ status: 422, code: "PRODUCT_DEACTIVATED" });
+  expect(created.body).toMatchObject({ status: 422, code: "PRODUCT_FROZEN" });
 });
 
-test(":set-cells refuses placing the deactivated product's items and still clears its cells", async () => {
+test(":set-cells refuses placing the frozen product's items and still clears its cells", async () => {
   const placing = await place(h, albumId, [[relicCells[1] as string, relicItems[1] as string]]);
   expect(placing.status).toBe(409);
   expect(placing.body.conflicts).toEqual([
-    { cell_id: relicCells[1], reason_code: "PRODUCT_DEACTIVATED", expected_item_id: null, actual_item_id: null },
+    { cell_id: relicCells[1], reason_code: "PRODUCT_FROZEN", expected_item_id: null, actual_item_id: null },
   ]);
   const clearing = await call(h, "POST", `/albums/${albumId}:set-cells`, {
     body: { changes: [{ cell_id: relicCells[0], expected_item_id: relicItems[0], item_id: null }] },
@@ -105,7 +105,7 @@ test(":set-cells refuses placing the deactivated product's items and still clear
   await h.sql.query("UPDATE albums.cells SET item_id = $1 WHERE id = $2", [relicItems[0], relicCells[0]]);
 });
 
-test("candidates of a deactivated product are an empty page; copying keeps its cells and items", async () => {
+test("candidates of a frozen product are an empty page; copying keeps its cells and items", async () => {
   const candidates = await call(h, "POST", `/albums/${albumId}/candidates:search`, { body: { product_id: "relic" } });
   expect(candidates.status).toBe(200);
   expect(candidates.body).toEqual({ items: [], total: 0, page: 1, page_size: 50 });
@@ -116,7 +116,7 @@ test("candidates of a deactivated product are an empty page; copying keeps its c
   ).toEqual([relicItems[0], null, null]);
 });
 
-test("reducing a deactivated requirement for real removes its empty cells first", async () => {
+test("reducing a frozen requirement for real removes its empty cells first", async () => {
   const written = await call(h, "POST", `/albums/${albumId}:set-slots`, {
     body: {
       slots: [

@@ -223,6 +223,16 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   PLAY_SHARE_CREATE: neutral("创建试玩分享"),
   PLAY_SHARE_REVOKE: neutral("撤销试玩分享"),
   AUDIT_SETTINGS_UPDATE: neutral("修改操作记录保留期"),
+  PRODUCT_SYNC: neutral("同步产品声明"),
+  PRODUCT_RECHECK: neutral("按新代码重校产品"),
+  PRODUCT_APPLY: neutral("确认并执行产品变更"),
+};
+
+/** `ProductPlanKind` (ADR-0043 §3): what waits on a product. */
+export const PLAN_KIND: Dict<Schemas["ProductPlanKind"]> = {
+  IMPACT: { title: "影响旧件", tone: failed },
+  RENAME: { title: "改名", tone: failed },
+  DELETE: { title: "删除产品", tone: failed },
 };
 
 export const AUDIT_EXPORT_FORMAT: Dict<Schemas["AuditExportFormat"]> = { CSV: neutral("CSV"), JSON: neutral("JSON") };
@@ -242,7 +252,7 @@ export const CELL_CONFLICT_REASON: Dict<Schemas["CellConflictReason"]> = {
   ITEM_ALREADY_IN_ALBUM: { title: "件已在本册的其他格里", tone: failed },
   PRODUCT_MISMATCH: { title: "件不是这一格要的产品", tone: failed },
   ITEM_DELETED: { title: "件已删除", tone: failed },
-  PRODUCT_DEACTIVATED: { title: "这一格的产品已停用", tone: failed },
+  PRODUCT_FROZEN: { title: "这一格的产品已冻结，待确认变更", tone: failed },
 };
 
 /**
@@ -339,6 +349,7 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   ScheduleRunOutcome: SCHEDULE_RUN_OUTCOME,
   TrashKind: TRASH_KIND,
   AuditAction: AUDIT_ACTION,
+  ProductPlanKind: PLAN_KIND,
   AuditExportFormat: AUDIT_EXPORT_FORMAT,
 };
 

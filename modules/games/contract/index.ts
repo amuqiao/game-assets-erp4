@@ -1,8 +1,8 @@
 // Public contract of the games module (pure declarations): what the host and other modules may call.
-import type { Tx } from "@erp4/platform";
+import type { Page, PageQuery, Tx } from "@erp4/platform";
 import type { AttributeConstraints, AttributeItemType, AttributeType, EnumValue } from "@erp4/sdk";
 import type { z } from "zod";
-import type { Product } from "./schemas.ts";
+import type { Product, ProductChangeRecord, ProductPlan, ProductPlanEntry, ProductPlanImpact } from "./schemas.ts";
 
 /** Constraints as the stored JSON carries them (an absent bound may read as undefined). */
 type StoredConstraints = { readonly [K in keyof AttributeConstraints]?: AttributeConstraints[K] | undefined };
@@ -17,20 +17,31 @@ export {
   AttributeSource,
   AttributeType,
   Product,
+  ProductChangeRecord,
+  ProductChangeRecordCategory,
+  ProductPending,
+  ProductPlan,
+  ProductPlanChange,
+  ProductPlanEntry,
+  ProductPlanImpact,
+  ProductPlanKind,
 } from "./schemas.ts";
 
 /** What one start-up sync changed, as `<game>/<product>` keys. */
 export interface ProductSyncReport {
+  /** Registered now (new products, and the frozen targets of renames). */
   readonly registered: readonly string[];
-  readonly reactivated: readonly string[];
-  readonly deactivated: readonly string[];
+  /** Lossless differences taken into effect. */
+  readonly adopted: readonly string[];
+  /** Products with an entry in the plan, waiting for confirmation (frozen). */
+  readonly pending: readonly string[];
 }
 
 /**
- * A registered product that left the code: the last declaration the sync saw (the G2 representation), so items of it
- * stay readable (titles, attribute types, source roles) after it is deactivated (ADR-0023 §2).
+ * A registered product the code no longer declares (it waits for deletion or rename): the declaration in effect (the G2
+ * representation), so items of it stay readable (titles, attribute types, source roles; ADR-0023 §4, ADR-0043 §4).
  */
-export interface DeactivatedProduct {
+export interface LeftProduct {
   readonly id: string;
   readonly title_attribute: string;
   readonly attributes: readonly {
@@ -51,17 +62,54 @@ export interface DeactivatedProduct {
   }[];
 }
 
+export type PlanEntryView = z.output<typeof ProductPlanEntry>;
+export type ProductPlanView = z.output<typeof ProductPlan>;
+export type ProductChangeRecordView = z.output<typeof ProductChangeRecord>;
+export type ProductImpact = z.output<typeof ProductPlanImpact>;
+/** The effective declaration of a registered product (the G2 representation without `pending`). */
+export type EffectiveDeclaration = Omit<z.output<typeof Product>, "pending">;
+
 export interface GamesService {
   /**
-   * The start-up task of ADR-0023 §2: registers products new in the code, refreshes declared ones and deactivates the
-   * ones that left it (their rows and items stay). Runs in the caller's transaction; concurrent runs serialise.
+   * The start-up task of ADR-0043 (api only): registers new products, takes lossless differences into effect and writes
+   * the change plan of every game, freezing the products it names. Runs in the caller's transaction; concurrent runs
+   * of a game serialise.
    */
   syncProducts(tx: Tx): Promise<ProductSyncReport>;
-  /** The game's registered products no longer declared in the code, with their last declaration. */
-  deactivatedProducts(tx: Tx, gameId: string): Promise<readonly DeactivatedProduct[]>;
+  /** The worker's check (ADR-0043 §2): the games whose effective declarations differ from this process's code. */
+  staleGames(tx: Tx): Promise<readonly string[]>;
+  /** The game's registered products no longer declared in the code, with the declaration in effect. */
+  leftProducts(tx: Tx, gameId: string): Promise<readonly LeftProduct[]>;
   /**
-   * A product the game declares in the code, as G2 publishes it (`Product`, `deactivated_at: null`); undefined when the
-   * game or the product is not declared. The single projection other modules hand out (W1, ADR-0040 §2.7).
+   * Admission, import, placement and storing take a shared lock on the products' registrations and refuse a frozen one
+   * (422 `PRODUCT_FROZEN`, ADR-0043 §4). Locks in id order.
    */
+  lockProducts(tx: Tx, gameId: string, productIds: readonly string[]): Promise<void>;
+  /** A product the game declares in the code, as G2 publishes it (`pending: null`); undefined when not declared. */
   declaredProduct(gameId: string, productId: string): z.output<typeof Product> | undefined;
+
+  /** The game's current plan. */
+  readPlan(tx: Tx, gameId: string): Promise<ProductPlanView>;
+  /** Recomputes the plan now (what the start-up does for one game), asking for `recheck` of these products. */
+  recompute(tx: Tx, gameId: string, recheck?: readonly string[]): Promise<ProductPlanView>;
+  /** Stores the counted impact on one entry. */
+  setImpact(tx: Tx, gameId: string, productId: string, impact: ProductImpact): Promise<void>;
+  /** The registered product's row under an exclusive lock (applying owns it); null: not registered. */
+  lockForApply(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+  ): Promise<{ effective: EffectiveDeclaration; frozen: boolean } | null>;
+  /**
+   * Finishes a confirmed entry in the applying transaction: the code's declaration becomes the effective one (a deleted
+   * product's row goes, a renamed one's old row goes), the entry leaves the plan, the product thaws, one change record
+   * is written and audited.
+   */
+  completeEntry(
+    tx: Tx,
+    gameId: string,
+    entry: PlanEntryView,
+    outcome: { readonly items_affected: number; readonly items_trashed: number },
+  ): Promise<void>;
+  listChanges(tx: Tx, gameId: string, productId: string, query: PageQuery): Promise<Page<ProductChangeRecordView>>;
 }

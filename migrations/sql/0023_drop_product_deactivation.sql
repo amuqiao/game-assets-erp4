@@ -1,0 +1,1 @@
+ALTER TABLE "games"."products" DROP COLUMN "deactivated_at";

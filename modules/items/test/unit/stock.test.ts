@@ -19,6 +19,7 @@ const spec = (id: string, active: boolean): ProductSpec => ({
 });
 const catalogs: Catalogs = {
   game: () => ({}) as never,
+  lockProducts: async () => undefined,
   load: async (_tx, gameId) => catalogOf(gameId, [spec("card", true), spec("old", false)]),
 };
 const facts = (extra: Partial<StockFacts> = {}): StockFacts => ({
@@ -49,9 +50,9 @@ describe("countStock", () => {
     expect(graded.asked).toEqual([["cards", "card", "rare"]]);
   });
 
-  test("an unknown product is PRODUCT_NOT_FOUND, a deactivated one PRODUCT_DEACTIVATED", async () => {
+  test("an unknown product is PRODUCT_NOT_FOUND, one that left the code PRODUCT_FROZEN", async () => {
     await expect(count({ product_id: "ghost" }).result).rejects.toMatchObject({ code: "PRODUCT_NOT_FOUND" });
-    await expect(count({ product_id: "old" }).result).rejects.toMatchObject({ code: "PRODUCT_DEACTIVATED" });
+    await expect(count({ product_id: "old" }).result).rejects.toMatchObject({ code: "PRODUCT_FROZEN" });
   });
 
   test("PENDING items or an invalid runtime ladder are GRADE_LADDER_PENDING, not a stock of 0", async () => {

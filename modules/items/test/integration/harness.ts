@@ -2,7 +2,7 @@
 // attribute type, single and many source roles, a two-level path, a default ladder) and the module wired as the host
 // wires it, with a fake games service for deactivated products.
 import { randomUUID } from "node:crypto";
-import type { DeactivatedProduct } from "@erp4/mod-games";
+import { GAMES_ERRORS, type LeftProduct } from "@erp4/mod-games";
 import {
   createAudit,
   createDatabase,
@@ -108,7 +108,7 @@ export function registryOf(games: readonly GameDeclaration[]): FrozenRegistry {
   return {
     games,
     game: (id) => games.find((g) => g.id === id),
-    errors: createErrorRegistry([...PLATFORM_ERRORS, ...ITEMS_ERRORS]),
+    errors: createErrorRegistry([...PLATFORM_ERRORS, ...GAMES_ERRORS, ...ITEMS_ERRORS]),
   };
 }
 
@@ -124,7 +124,7 @@ export interface Harness {
   readonly database: Database;
   readonly storage: S3Storage;
   /** Products the fake games service reports as deactivated. */
-  readonly deactivated: DeactivatedProduct[];
+  readonly deactivated: LeftProduct[];
   /** What items asked the images service (ADR-0018 §4); ids listed in `missing` are reported not found. */
   readonly pins: {
     pinned: { item_id: string; ids: readonly string[] }[];
@@ -150,7 +150,7 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
   const { s3 } = testServices();
   const storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
   await storage.ensureBucket();
-  const deactivated: DeactivatedProduct[] = [];
+  const deactivated: LeftProduct[] = [];
   /** What items asked the images service: evidence pinned per item, items unpinned (ADR-0018 §4). */
   const pins = {
     pinned: [] as { item_id: string; ids: readonly string[] }[],
@@ -194,7 +194,10 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         database,
         storage,
         audit: createAudit(),
-        games: { deactivatedProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []) },
+        games: {
+          leftProducts: async (_tx, gameId) => (gameId === GAME ? deactivated : []),
+          lockProducts: async () => undefined,
+        },
         references: frozenReferences(),
         jobs: {} as never,
         images,

@@ -4,13 +4,6 @@ import { defineErrors } from "@erp4/platform";
 
 export const ITEMS_ERRORS = defineErrors([
   { code: "PRODUCT_NOT_FOUND", status: 422, title: "产品不存在", retryable: false },
-  {
-    code: "PRODUCT_DEACTIVATED",
-    status: 422,
-    title: "产品已停用",
-    hint: "产品已离开代码，不能再建件；它的件仍可查看",
-    retryable: false,
-  },
   { code: "ITEM_ATTRIBUTE_INVALID", status: 422, title: "属性不合产品声明", retryable: false },
   { code: "ITEM_CONTENT_INVALID", status: 422, title: "原件内容不合格", retryable: false },
   { code: "ITEM_REPORT_INVALID", status: 422, title: "报告不合 ReportDocument", retryable: false },

@@ -56,7 +56,7 @@ test("every per-cell conflict at once, the first failing rule of each", () => {
     { cell_id: "c1", reason_code: "CELL_ITEM_CHANGED", expected_item_id: "z", actual_item_id: null },
     { cell_id: "c2", reason_code: "ITEM_DELETED", expected_item_id: "x", actual_item_id: "x" },
     { cell_id: "c4", reason_code: "PRODUCT_MISMATCH", expected_item_id: null, actual_item_id: null },
-    { cell_id: "c5", reason_code: "PRODUCT_DEACTIVATED", expected_item_id: null, actual_item_id: null },
+    { cell_id: "c5", reason_code: "PRODUCT_FROZEN", expected_item_id: null, actual_item_id: null },
   ]);
 });
 

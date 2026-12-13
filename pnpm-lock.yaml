@@ -692,6 +692,9 @@ importers:
       '@erp4/mod-audio':
         specifier: workspace:*
         version: link:../audio
+      '@erp4/mod-games':
+        specifier: workspace:*
+        version: link:../games
       '@erp4/mod-images':
         specifier: workspace:*
         version: link:../images

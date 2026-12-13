@@ -163,7 +163,7 @@ export interface ItemsService {
    * Creates items of one product in the caller's transaction (a production result, ADR-0024 §1) and returns their ids
    * in input order. Lock order is fixed: the product's ladder row FOR SHARE → insert items and sources → clear the
    * ledger's `unreferenced_since` of their files. The grade comes from the locked row's rules. Source items are not
-   * locked again (admission did). Throws AppError: PRODUCT_NOT_FOUND / PRODUCT_DEACTIVATED, ITEM_ATTRIBUTE_INVALID,
+   * locked again (admission did). Throws AppError: PRODUCT_NOT_FOUND / PRODUCT_FROZEN, ITEM_ATTRIBUTE_INVALID,
    * MEDIA_TYPE_NOT_ALLOWED, VALIDATION_FAILED (sources; pointers `/items/<i>/sources/<j>/…`), ITEM_CONTENT_MISSING (a
    * file's ledger row was reclaimed: run the step again).
    */
@@ -227,7 +227,7 @@ export interface ItemsService {
   /**
    * The stock of a schedule's condition (ADR-0017 §2, M5 2A): the product's items not deleted (exactly `grade` when
    * given), items in albums included. Throws AppError instead of counting when the stock cannot be told: unknown
-   * product PRODUCT_NOT_FOUND, deactivated PRODUCT_DEACTIVATED, PENDING items GRADE_LADDER_PENDING, a grade not in the
+   * product PRODUCT_NOT_FOUND, deactivated PRODUCT_FROZEN, PENDING items GRADE_LADDER_PENDING, a grade not in the
    * ladder in effect VALIDATION_FAILED (pointer `/grade`).
    */
   countStock(tx: Tx, gameId: string, query: StockQuery): Promise<number>;

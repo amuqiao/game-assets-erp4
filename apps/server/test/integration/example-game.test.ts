@@ -99,9 +99,9 @@ test("G2 shows the synced example products and G3 its Job types", async () => {
   expect(products).toMatchObject({
     total: 3,
     items: [
-      { id: "note", title: "便签", deactivated_at: null },
-      { id: "collection", title: "合集", deactivated_at: null },
-      { id: "art", title: "画作", deactivated_at: null },
+      { id: "note", title: "便签", pending: null },
+      { id: "collection", title: "合集", pending: null },
+      { id: "art", title: "画作", pending: null },
     ],
   });
   expect(products.items[0].attributes.map((a: { name: string; type: string }) => `${a.name}:${a.type}`)).toEqual([

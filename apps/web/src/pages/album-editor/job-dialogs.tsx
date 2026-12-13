@@ -21,9 +21,9 @@ import { ALLOCATION_MODE } from "../../dicts/index.ts";
 import { validValues } from "../../lib/forms.ts";
 import { useWriteFailure } from "./feedback.ts";
 
-/** The products the album's slots want, deactivated ones left out (their cells are never allocated, ADR-0023 §2). */
+/** The products the album's slots want, frozen ones left out (their cells are never allocated, ADR-0043 §4). */
 const albumProducts = (album: Album, products: readonly Product[]): string[] => {
-  const live = new Set(products.filter((product) => product.deactivated_at === null).map((product) => product.id));
+  const live = new Set(products.filter((product) => product.pending === null).map((product) => product.id));
   return [...new Set(album.slots.flatMap((slot) => slot.requirements.map((entry) => entry.product_id)))].filter((id) =>
     live.has(id),
   );

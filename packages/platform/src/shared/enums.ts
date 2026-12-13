@@ -94,6 +94,9 @@ export const AUDIT_ACTIONS = [
   "PLAY_SHARE_CREATE",
   "PLAY_SHARE_REVOKE",
   "AUDIT_SETTINGS_UPDATE",
+  "PRODUCT_SYNC",
+  "PRODUCT_RECHECK",
+  "PRODUCT_APPLY",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -105,6 +108,6 @@ export const CELL_CONFLICT_REASONS = [
   "ITEM_ALREADY_IN_ALBUM",
   "PRODUCT_MISMATCH",
   "ITEM_DELETED",
-  "PRODUCT_DEACTIVATED",
+  "PRODUCT_FROZEN",
 ] as const;
 export type CellConflictReason = (typeof CELL_CONFLICT_REASONS)[number];

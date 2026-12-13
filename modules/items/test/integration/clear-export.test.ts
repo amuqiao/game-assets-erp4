@@ -36,7 +36,7 @@ beforeAll(async () => {
     database: h.database,
     storage: h.storage,
     audit: createAudit(),
-    games: { deactivatedProducts: async () => [] },
+    games: { leftProducts: async () => [], lockProducts: async () => undefined },
     references: registries.references,
     jobs: {} as never,
     images: h.images,

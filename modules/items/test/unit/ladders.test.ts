@@ -278,7 +278,7 @@ describe("save (L3)", () => {
     const w = world();
     expect(await codeOf(save(w, [top, cheap], null))).toBe("PRECONDITION_REQUIRED");
     expect(await codeOf(save(w, [top, cheap], '"old"'))).toBe("PRECONDITION_FAILED");
-    expect(await codeOf(save(world({ active: false }), [top]))).toBe("PRODUCT_DEACTIVATED");
+    expect(await codeOf(save(world({ active: false }), [top]))).toBe("PRODUCT_FROZEN");
     expect(w.regraded).toEqual([]);
   });
 

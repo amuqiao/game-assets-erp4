@@ -1,6 +1,6 @@
 // One game's products as items see them: the declarations in the code (active), then the registered products that
 // left it (their last declaration, from the games service), so items of a deactivated product stay readable.
-import type { DeactivatedProduct, GamesService } from "@erp4/mod-games";
+import type { GamesService, LeftProduct } from "@erp4/mod-games";
 import { AppError, type FrozenRegistry, type Tx } from "@erp4/platform";
 import type { GameDeclaration, ProductDeclaration } from "@erp4/sdk";
 import { type Catalog, catalogOf, type ProductSpec } from "../domain/products.ts";
@@ -29,7 +29,7 @@ export function declaredSpec(product: ProductDeclaration): ProductSpec {
   };
 }
 
-function deactivatedSpec(product: DeactivatedProduct): ProductSpec {
+function deactivatedSpec(product: LeftProduct): ProductSpec {
   return {
     id: product.id,
     active: false,
@@ -58,9 +58,14 @@ export interface Catalogs {
   game(gameId: string): GameDeclaration;
   /** Declared and deactivated products of the game. */
   load(tx: Tx, gameId: string): Promise<Catalog>;
+  /** Shares the products' registration rows and refuses a frozen one (PRODUCT_FROZEN, ADR-0043 §4). */
+  lockProducts(tx: Tx, gameId: string, productIds: readonly string[]): Promise<void>;
 }
 
-export function catalogs(registry: FrozenRegistry, games: Pick<GamesService, "deactivatedProducts">): Catalogs {
+export function catalogs(
+  registry: FrozenRegistry,
+  games: Pick<GamesService, "leftProducts" | "lockProducts">,
+): Catalogs {
   const game = (gameId: string): GameDeclaration => {
     const declaration = registry.game(gameId);
     if (declaration === undefined) throw new AppError("GAME_NOT_FOUND", { detail: gameId });
@@ -70,8 +75,9 @@ export function catalogs(registry: FrozenRegistry, games: Pick<GamesService, "de
     game,
     async load(tx, gameId) {
       const declared = game(gameId).products.map(declaredSpec);
-      const gone = (await games.deactivatedProducts(tx, gameId)).map(deactivatedSpec);
+      const gone = (await games.leftProducts(tx, gameId)).map(deactivatedSpec);
       return catalogOf(gameId, [...declared, ...gone]);
     },
+    lockProducts: (tx, gameId, productIds) => games.lockProducts(tx, gameId, productIds),
   };
 }

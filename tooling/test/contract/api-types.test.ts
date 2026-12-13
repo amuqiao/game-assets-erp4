@@ -9,8 +9,7 @@ type Schemas = components["schemas"];
 test("api-types generates literal enums, nullable fields and optional numeric query parameters", () => {
   expectTypeOf<"DRAFT">().toExtend<Schemas["AlbumState"]>();
   expectTypeOf<string>().not.toExtend<Schemas["AlbumState"]>();
-  expectTypeOf<null>().toExtend<Schemas["Product"]["deactivated_at"]>();
-  expectTypeOf<string>().toExtend<Schemas["Product"]["deactivated_at"]>();
+  expectTypeOf<null>().toExtend<Schemas["Product"]["pending"]>();
   expectTypeOf<NonNullable<paths["/api/games"]["get"]["parameters"]["query"]>>().toEqualTypeOf<{
     page?: number;
     page_size?: number;

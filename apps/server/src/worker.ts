@@ -5,13 +5,13 @@ import { AUDIO_PROVIDER_TIMEOUT_MS } from "@erp4/mod-audio";
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "@erp4/mod-images";
 import { assembleHost, clipMatcher, createAudioSends, createImageSends, createTextSends } from "../host/index.ts";
 import {
+  assertProductsSynced,
   geminiAccount,
   jobsSettings,
   onShutdown,
   openaiAccount,
   openProcess,
   syncGradeLadders,
-  syncProducts,
 } from "../host/process.ts";
 
 const parts = openProcess("worker", process.env);
@@ -30,7 +30,7 @@ const host = assembleHost({
   texts: { openai: openaiAccount(parts.config.platform), sends: textSends },
 });
 const { engine } = host;
-await syncProducts(host, parts);
+await assertProductsSynced(host, parts);
 await syncGradeLadders(host, parts, { regrade: false });
 await engine.launchWorker();
 parts.logger.info({ event: "worker.started", types: host.types.map((t) => t.type) }, "worker started");

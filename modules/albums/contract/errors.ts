@@ -1,6 +1,6 @@
 // Error codes of the albums module (ADR-0040 §1.4, §2.5, ADR-0026): problem codes of its endpoints, the reason codes
 // of album `actions` (the same code serves both), and the failure codes of its allocation and export Jobs (status
-// null). PRODUCT_NOT_FOUND / PRODUCT_DEACTIVATED (items) and ITEM_CONTENT_MISSING (items) are reused, not repeated.
+// null). PRODUCT_NOT_FOUND / PRODUCT_FROZEN (items) and ITEM_CONTENT_MISSING (items) are reused, not repeated.
 import { defineErrors } from "@erp4/platform";
 
 export const ALBUMS_ERRORS = defineErrors([

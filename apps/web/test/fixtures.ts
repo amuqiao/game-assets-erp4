@@ -57,7 +57,7 @@ export const NOTE = {
   sources: [],
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 export const PRODUCTS = page([NOTE]) satisfies Json<"/api/games/{game_id}/products">;

@@ -120,7 +120,7 @@ test("output check: every way of breaking 'exactly one per target' is listed", (
   ).toEqual(["格 t1 有件却带了留空原因"]);
 });
 
-test("EMPTY_ONLY: a filled target is in the plan, an empty one keeps its reason, deactivated empty cells explain why", () => {
+test("EMPTY_ONLY: a filled target is in the plan, an empty one keeps its reason, frozen empty cells explain why", () => {
   const cells = [cell("c1", null), cell("c2", null), cell("c3", "x"), cell("c4", null, "gone")];
   const plan = normalizePlan(cells, "EMPTY_ONLY", [give("c1", "a"), none("c2")], new Set(["c4"]));
   expect(plan).toEqual([
@@ -130,7 +130,7 @@ test("EMPTY_ONLY: a filled target is in the plan, an empty one keeps its reason,
       cell_id: "c4",
       from_item_id: null,
       item_id: null,
-      empty_reason: { code: "PRODUCT_DEACTIVATED", message: "产品 gone 已停用，这格不自动分配" },
+      empty_reason: { code: "PRODUCT_FROZEN", message: "产品 gone 已冻结，这格不自动分配" },
     },
   ]);
 });

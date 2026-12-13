@@ -91,7 +91,20 @@ export function jobsSettings(config: LoadedConfig): z.output<typeof JobsSettings
   return config.modules.jobs as z.output<typeof JobsSettings>;
 }
 
-/** The start-up product sync (ADR-0023 §2), as a STARTUP unit of work in its own transaction. */
+/**
+ * The worker's start-up check (ADR-0043 §2): the api has synced this code, so the effective declarations of the
+ * products not frozen are the code's. A mismatch means the api runs other code or has not started: refuse to start.
+ */
+export async function assertProductsSynced(host: Host, parts: ProcessParts): Promise<void> {
+  const games = host.assembled.services.get("games") as GamesService;
+  const stale = await parts.database.transaction((tx) => games.staleGames(tx));
+  if (stale.length > 0)
+    throw new Error(
+      `Product declarations of ${stale.join(", ")} differ from this code: start the api first (it syncs them)`,
+    );
+}
+
+/** The start-up product sync (ADR-0023 §2, ADR-0043), api process only, as a STARTUP unit of work in its own transaction. */
 export async function syncProducts(host: Host, parts: ProcessParts): Promise<void> {
   const games = host.assembled.services.get("games") as GamesService;
   const report = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>

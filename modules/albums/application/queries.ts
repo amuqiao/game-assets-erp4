@@ -115,7 +115,7 @@ export async function searchAlbumCandidates(
 ): Promise<Page<ItemRow>> {
   const album = await findAlbum(tx, deps, gameId, albumId);
   const status = await productStatusOf(tx, deps, gameId);
-  if (status(query.product_id) === "DEACTIVATED") return pageResult([], 0, query);
+  if (status(query.product_id) === "FROZEN") return pageResult([], 0, query);
   return deps.items.searchCandidates(tx, gameId, query, await deps.store.itemIds(tx, album.id));
 }
 

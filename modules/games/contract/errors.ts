@@ -12,6 +12,21 @@ export const GAMES_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "PRODUCT_FROZEN",
+    status: 422,
+    title: "产品有待确认的变更，已冻结",
+    hint: "到「产品与档位」页确认或处理该产品的变更计划；冻结期间不能受理、导入、放件，可查看与导出",
+    retryable: false,
+  },
+  {
+    code: "PRODUCT_PLAN_STALE",
+    status: 409,
+    title: "产品的变更计划已变化",
+    hint: "刷新计划，核对变化后重新确认",
+    retryable: false,
+  },
+  { code: "PRODUCT_NOT_PENDING", status: 409, title: "产品没有待确认的变更", retryable: false },
+  {
     code: "TOOL_OUTPUT_INVALID",
     status: 500,
     title: "工具结果不合出参 schema",

@@ -103,6 +103,12 @@ export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 export interface ProductDeclaration {
   /** snake_case, unique within the game. */
   readonly id: string;
+  /**
+   * Former ids of this product (ADR-0043 §6): when one of them is registered and no longer declared, the product is a
+   * rename and the confirmed plan migrates its items and every reference. All earlier names in a chain; removable once
+   * the rename is in effect.
+   */
+  readonly formerly?: readonly string[];
   readonly title: string;
   readonly description?: string;
   readonly attributes: readonly AttributeDeclaration[];

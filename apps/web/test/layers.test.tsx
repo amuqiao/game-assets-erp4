@@ -50,7 +50,7 @@ const SKIN = {
   sources: [],
   appearance: null,
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 const DOOR = {

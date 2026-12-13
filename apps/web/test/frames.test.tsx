@@ -50,7 +50,7 @@ const SKIN = {
   sources: [],
   appearance: null,
   importable: false,
-  deactivated_at: null,
+  pending: null,
 } satisfies Schemas["Product"];
 
 const skinItem = (n: number, title: string, attributes: Record<string, Schemas["AttributeValue"]>) =>

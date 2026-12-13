@@ -1,6 +1,8 @@
 // What the production use cases need: the items, images and audio services (through their contracts), transactions and the
 // frozen registry.
+
 import type { AudioService } from "@erp4/mod-audio";
+import type { GamesService } from "@erp4/mod-games";
 import type { ImagesService } from "@erp4/mod-images";
 import type { ItemsService } from "@erp4/mod-items";
 import type { Database, FrozenRegistry } from "@erp4/platform";
@@ -36,6 +38,8 @@ export interface ProductionDeps {
   readonly audio: AudioPort;
   readonly database: Pick<Database, "transaction">;
   readonly registry: FrozenRegistry;
+  /** The frozen check of products (ADR-0043 §4). */
+  readonly games: Pick<GamesService, "lockProducts">;
 }
 
 /** The basis key of the frozen ladder of the target grade's product (ADR-0023, ADR-0025 §1). */

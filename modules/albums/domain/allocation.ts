@@ -47,7 +47,7 @@ export const ALLOCATION_READ_MAX = 5000;
 export const RECOMMENDED_FIRST = "recommended_first";
 
 export const NO_CANDIDATE = "NO_CANDIDATE";
-export const PRODUCT_DEACTIVATED = "PRODUCT_DEACTIVATED";
+export const PRODUCT_FROZEN = "PRODUCT_FROZEN";
 
 /**
  * Whether the allocation may fill a cell (ADR-0026 §3): its product is still declared and, under `EMPTY_ONLY`, it is
@@ -135,7 +135,7 @@ export function outputProblems(
  * The plan from checked assignments (ADR-0026 §3), in album order: keeping an item in its own cell is no change; under
  * `ALL` a target left empty keeps its item unless that item went to another cell (then it stays empty with the
  * reason); an empty target left empty stays in the plan to show why. `deactivatedEmpty` are the empty cells of
- * products the game no longer declares: never targets, listed with PRODUCT_DEACTIVATED.
+ * products the game no longer declares: never targets, listed with PRODUCT_FROZEN.
  */
 export function normalizePlan(
   cells: readonly PlanCell[],
@@ -153,7 +153,7 @@ export function normalizePlan(
         cell_id: cell.cell_id,
         from_item_id: null,
         item_id: null,
-        empty_reason: { code: PRODUCT_DEACTIVATED, message: `产品 ${cell.product_id} 已停用，这格不自动分配` },
+        empty_reason: { code: PRODUCT_FROZEN, message: `产品 ${cell.product_id} 已冻结，这格不自动分配` },
       });
       continue;
     }

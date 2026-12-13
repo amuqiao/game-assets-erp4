@@ -10,7 +10,7 @@ import {
   type Tx,
 } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
-import type { DeactivatedProduct } from "../contract/index.ts";
+import type { LeftProduct, PlanEntryView } from "../contract/index.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
 import {
   type GameView,
@@ -37,9 +37,20 @@ export function listGames(registry: FrozenRegistry, query: PageQuery): Page<Game
   return pageOfAll(registry.games.map(gameView), query);
 }
 
+/** What waits on a product in the plan (ADR-0043 §4): its own entry, or the rename it is the target of. */
+export function pendingOf(
+  entries: readonly Pick<PlanEntryView, "product_id" | "kind" | "renamed_to">[],
+  productId: string,
+): ProductView["pending"] {
+  const own = entries.find((e) => e.product_id === productId);
+  if (own !== undefined) return { kind: own.kind, renamed_from: null, renamed_to: own.renamed_to };
+  const from = entries.find((e) => e.renamed_to === productId);
+  return from === undefined ? null : { kind: "RENAME", renamed_from: from.product_id, renamed_to: null };
+}
+
 /**
- * Declared products first (fresh from the code, active), then registered products that left the code, with the last
- * declaration they had and their deactivation time.
+ * Declared products first (fresh from the code), then registered products that left the code (waiting for deletion or
+ * rename) with the declaration in effect; each carries what waits on it.
  */
 export async function listProducts(
   tx: Tx,
@@ -50,23 +61,24 @@ export async function listProducts(
 ): Promise<Page<ProductView>> {
   const game = requireGame(registry, gameId);
   const declared = new Set(game.products.map((p) => p.id));
-  const active: ProductView[] = game.products.map((p) => ({ ...productDeclarationView(p), deactivated_at: null }));
+  const entries = (await registrations.readPlan(tx, gameId))?.entries ?? [];
+  const live: ProductView[] = game.products.map((p) => ({
+    ...productDeclarationView(p),
+    pending: pendingOf(entries, p.id),
+  }));
   const gone: ProductView[] = (await registrations.listGame(tx, gameId))
     .filter((row) => !declared.has(row.product_id))
-    .map((row) => ({
-      ...row.declaration,
-      deactivated_at: row.deactivated_at === null ? null : row.deactivated_at.toISOString(),
-    }));
-  return pageOfAll([...active, ...gone], query);
+    .map((row) => ({ ...row.declaration, pending: pendingOf(entries, row.product_id) }));
+  return pageOfAll([...live, ...gone], query);
 }
 
 /** Registered products of the game that the code no longer declares (an unknown game has none). */
-export async function deactivatedProducts(
+export async function leftProducts(
   tx: Tx,
   registry: FrozenRegistry,
   registrations: ProductRegistrations,
   gameId: string,
-): Promise<DeactivatedProduct[]> {
+): Promise<LeftProduct[]> {
   const declared = new Set((registry.game(gameId)?.products ?? []).map((p) => p.id));
   return (await registrations.listGame(tx, gameId))
     .filter((row) => !declared.has(row.product_id))

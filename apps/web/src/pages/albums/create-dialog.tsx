@@ -32,7 +32,7 @@ export function CreateAlbumDialog({
   const [form] = Form.useForm<Values>();
   const create = useCreateAlbum(gameId);
   const [problem, setProblem] = useState<{ title: string; lines: string[] } | null>(null);
-  const live = products.filter((product) => product.deactivated_at === null);
+  const live = products.filter((product) => product.pending === null);
   const options = live.map((product) => ({ value: product.id, label: product.title }));
 
   const submit = async () => {

@@ -26,7 +26,7 @@ export interface CreateDeps {
 export function activeProduct(catalog: Catalog, productId: string): ProductSpec {
   const product = catalog.product(productId);
   if (product === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: productId });
-  if (!product.active) throw new AppError("PRODUCT_DEACTIVATED", { detail: productId });
+  if (!product.active) throw new AppError("PRODUCT_FROZEN", { detail: productId });
   return product;
 }
 
@@ -79,6 +79,7 @@ export async function createItemsIn(
   if (input.items.length === 0) return [];
   const catalog = await deps.catalogs.load(tx, input.game_id);
   const product = activeProduct(catalog, input.product_id);
+  await deps.catalogs.lockProducts(tx, input.game_id, [input.product_id]);
 
   // 1. The rules in effect, locked against a concurrent save / start-up regrade until this transaction ends.
   const ladder = await deps.ladders.lockShare(tx, input.game_id, input.product_id);

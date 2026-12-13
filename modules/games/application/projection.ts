@@ -9,7 +9,8 @@ import {
   jsonSchemaOf,
   type ProductDeclaration,
 } from "@erp4/sdk";
-import type { AttributeView, GameView, JobTypeView, JsonSchemaValue, ProductView } from "./views.ts";
+import type { Decl } from "../domain/diff.ts";
+import type { AttributeView, GameView, JobTypeView, JsonSchemaValue } from "./views.ts";
 
 export type { AttributeView, GameView, JobTypeView, ProductView } from "./views.ts";
 
@@ -33,8 +34,8 @@ function attributeView(attribute: AttributeDeclaration): AttributeView {
   };
 }
 
-/** A declared product as G2 publishes it, before the registration adds `deactivated_at`. */
-export function productDeclarationView(product: ProductDeclaration): Omit<ProductView, "deactivated_at"> {
+/** A declared product as G2 publishes it, before the plan adds `pending`. */
+export function productDeclarationView(product: ProductDeclaration): Decl {
   return {
     id: product.id,
     title: product.title,

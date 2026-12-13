@@ -106,7 +106,7 @@ function viewOf(deps: ItemsDeps, at: LadderProduct, row: LadderRow, tombstones: 
     row.source !== "RUNTIME"
       ? refused(deps, "GRADE_LADDER_NOT_OVERRIDDEN")
       : at.code === null
-        ? refused(deps, "PRODUCT_DEACTIVATED")
+        ? refused(deps, "PRODUCT_FROZEN")
         : { allowed: true };
   return {
     product_id: row.product_id,
@@ -116,7 +116,7 @@ function viewOf(deps: ItemsDeps, at: LadderProduct, row: LadderRow, tombstones: 
     code_default: at.code === null || at.code.source === "NONE" ? null : gradeViews(at.code.grades),
     tombstones: [...tombstones],
     updated_at: row.updated_at?.toISOString() ?? null,
-    actions: { save: at.product.active ? { allowed: true } : refused(deps, "PRODUCT_DEACTIVATED"), reset },
+    actions: { save: at.product.active ? { allowed: true } : refused(deps, "PRODUCT_FROZEN"), reset },
   };
 }
 
@@ -142,7 +142,7 @@ function judgeLadder(
   grades: readonly GradeView[],
   tombstones: readonly string[],
 ): readonly ResolvedGrade[] {
-  if (!at.product.active) throw new AppError("PRODUCT_DEACTIVATED", { detail: at.product.id });
+  if (!at.product.active) throw new AppError("PRODUCT_FROZEN", { detail: at.product.id });
   const codeIds = new Set(at.code?.grades.map((g) => g.id) ?? []);
   const check = checkLadder(at.catalog, at.product, grades, new Set(tombstones.filter((id) => !codeIds.has(id))));
   if (!check.ok) throw issuesError(check.problem.code, check.problem.issues);
@@ -276,7 +276,7 @@ export async function resetLadder(
   checkIfMatch(ifMatch, etagOfRow(row));
   if (row.source !== "RUNTIME") throw new AppError("GRADE_LADDER_NOT_OVERRIDDEN", { detail: productId });
   // A product that left the code has no default to go back to.
-  if (at.code === null) throw new AppError("PRODUCT_DEACTIVATED", { detail: productId });
+  if (at.code === null) throw new AppError("PRODUCT_FROZEN", { detail: productId });
   const tombstones = await tombstonesOf(tx, deps, gameId, productId);
   return writeLadder(
     tx,

@@ -4,7 +4,7 @@
 // ladder the code no longer fits (items PENDING, Jobs refused, the configuration issue, back to normal), and creation
 // (ladder FOR SHARE) never interleaving with a save (ladder FOR UPDATE).
 import { Writable } from "node:stream";
-import type { DeactivatedProduct } from "@erp4/mod-games";
+import type { LeftProduct } from "@erp4/mod-games";
 import { createHttpServer, createLogger, type HttpServer } from "@erp4/platform";
 import { curveAllocator, defineGame, type GameDeclaration, type GradeDeclaration } from "@erp4/sdk";
 import { waitUntil } from "@erp4/testkit/jobs";
@@ -205,12 +205,12 @@ test("L3 rejects reserved ids, limits, conditions that do not fit (with pointers
     expect(goneLadder.json()).toMatchObject({
       source: "NONE",
       code_default: null,
-      actions: { save: { allowed: false, reason_code: "PRODUCT_DEACTIVATED" } },
+      actions: { save: { allowed: false, reason_code: "PRODUCT_FROZEN" } },
     });
     const refused = await write(app, "PUT", `${LADDERS}/gone`, { grades: [] }, goneLadder.headers.etag as string);
-    expect(refused.json()).toMatchObject({ code: "PRODUCT_DEACTIVATED", status: 422 });
+    expect(refused.json()).toMatchObject({ code: "PRODUCT_FROZEN", status: 422 });
     expect((await write(app, "POST", `${LADDERS}/gone:preview`, { grades: [] })).json()).toMatchObject({
-      code: "PRODUCT_DEACTIVATED",
+      code: "PRODUCT_FROZEN",
     });
   } finally {
     h.deactivated.length = 0;
@@ -219,7 +219,7 @@ test("L3 rejects reserved ids, limits, conditions that do not fit (with pointers
 });
 
 /** A product the fake games service reports as deactivated. */
-const gone: DeactivatedProduct = {
+const gone: LeftProduct = {
   id: "gone",
   title_attribute: "name",
   attributes: [{ name: "name", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true }],

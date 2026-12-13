@@ -17,7 +17,7 @@ const LIMITS = { slots: 3, cells: 6 };
 const status =
   (deactivated: string[] = [], missing: string[] = []) =>
   (id: string): ProductStatus =>
-    missing.includes(id) ? "MISSING" : deactivated.includes(id) ? "DEACTIVATED" : "ACTIVE";
+    missing.includes(id) ? "MISSING" : deactivated.includes(id) ? "FROZEN" : "ACTIVE";
 const empty = { slotIds: new Set<string>(), cells: [] };
 
 function sequence(prefix: string) {
@@ -73,7 +73,7 @@ describe("checkStructure", () => {
         status(["relic"]),
         LIMITS,
       )?.code,
-    ).toBe("PRODUCT_DEACTIVATED");
+    ).toBe("PRODUCT_FROZEN");
     expect(
       checkStructure([{ name: "一", requirements: [{ product_id: "card", count: 7 }] }], empty, status(), LIMITS)?.code,
     ).toBe("ALBUM_LIMIT_EXCEEDED");
@@ -101,11 +101,9 @@ describe("checkStructure", () => {
     expect(check([{ id: "s1", name: "一", requirements: [{ product_id: "relic", count: 2 }] }])).toBeNull();
     expect(check([{ id: "s1", name: "一", requirements: [{ product_id: "relic", count: 1 }] }])).toBeNull();
     expect(check([{ id: "s1", name: "一", requirements: [] }])).toBeNull();
-    expect(check([{ id: "s1", name: "一", requirements: [{ product_id: "relic", count: 3 }] }])).toBe(
-      "PRODUCT_DEACTIVATED",
-    );
+    expect(check([{ id: "s1", name: "一", requirements: [{ product_id: "relic", count: 3 }] }])).toBe("PRODUCT_FROZEN");
     // Moving it to a new slot is adding it there.
-    expect(check([{ name: "新", requirements: [{ product_id: "relic", count: 1 }] }])).toBe("PRODUCT_DEACTIVATED");
+    expect(check([{ name: "新", requirements: [{ product_id: "relic", count: 1 }] }])).toBe("PRODUCT_FROZEN");
   });
 });
 

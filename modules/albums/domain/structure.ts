@@ -21,7 +21,7 @@ export interface StructureLimits {
 }
 
 /** Whether the game declares a product, only knows it as deactivated (left the code), or not at all. */
-export type ProductStatus = "ACTIVE" | "DEACTIVATED" | "MISSING";
+export type ProductStatus = "ACTIVE" | "FROZEN" | "MISSING";
 
 /** A stored slot as the rules see it; `position` is the repository's internal sort key. */
 export interface SlotState {
@@ -45,7 +45,7 @@ export interface StructureRefusal {
     | "VALIDATION_FAILED"
     | "ALBUM_SLOT_NOT_FOUND"
     | "PRODUCT_NOT_FOUND"
-    | "PRODUCT_DEACTIVATED"
+    | "PRODUCT_FROZEN"
     | "ALBUM_LIMIT_EXCEEDED";
   readonly issues: readonly Issue[];
   readonly detail: string;
@@ -127,7 +127,7 @@ export function checkStructure(
       const path = ["slots", s, "requirements", r, "product_id"];
       if (status === "MISSING")
         missing.push({ path, code: "REF_NOT_FOUND", message: `产品 ${requirement.product_id} 不存在` });
-      else if (status === "DEACTIVATED" && requirement.count > (had.get(requirement.product_id) ?? 0))
+      else if (status === "FROZEN" && requirement.count > (had.get(requirement.product_id) ?? 0))
         deactivated.push({
           path,
           code: "NOT_ALLOWED",
@@ -138,7 +138,7 @@ export function checkStructure(
   if (missing.length > 0)
     return { code: "PRODUCT_NOT_FOUND", issues: missing, detail: missing.map((i) => i.message).join("；") };
   if (deactivated.length > 0)
-    return { code: "PRODUCT_DEACTIVATED", issues: deactivated, detail: deactivated.map((i) => i.message).join("；") };
+    return { code: "PRODUCT_FROZEN", issues: deactivated, detail: deactivated.map((i) => i.message).join("；") };
 
   const cellCount = slots.reduce((sum, slot) => sum + slot.requirements.reduce((n, r) => n + r.count, 0), 0);
   if (slots.length > limits.slots || cellCount > limits.cells)

@@ -111,7 +111,7 @@ describe("cell changes", () => {
       ["c1", "ITEM_DELETED", null],
       ["c3", "ITEM_NOT_ELIGIBLE", null],
       ["c4", "PRODUCT_MISMATCH", null],
-      ["c5", "PRODUCT_DEACTIVATED", null],
+      ["c5", "PRODUCT_FROZEN", null],
     ]);
   });
 

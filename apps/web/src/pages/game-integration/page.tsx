@@ -95,10 +95,10 @@ export function GameIntegrationPage() {
       title: "状态",
       nowrap: true,
       render: (_, row) =>
-        row.deactivated_at === null ? (
+        row.pending === null ? (
           <StatusTag tone={{ kind: "settled", dot: "success" }}>启用</StatusTag>
         ) : (
-          <StatusTag tone={{ kind: "settled", dot: "default" }}>已停用</StatusTag>
+          <StatusTag tone={{ kind: "settled", dot: "default" }}>待确认</StatusTag>
         ),
     },
     {

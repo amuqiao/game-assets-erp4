@@ -109,7 +109,7 @@ export function NewProductionPage() {
     return <Result status="warning" title={`「${schedule.name}」不能修改`} subTitle={schedule.actions.edit.reason} />;
 
   const all = jobTypes.data.items;
-  const active = products.data.items.filter((p) => p.deactivated_at === null);
+  const active = products.data.items.filter((p) => p.pending === null);
   const preset = presets.data.items.find((p) => p.key === search.preset);
   const typeKey = schedule?.job.type ?? search.type ?? preset?.job_type ?? fromJob.data?.type;
   const jobType = all.find((entry) => entry.type === typeKey);

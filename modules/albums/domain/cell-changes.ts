@@ -18,7 +18,7 @@ export type ConflictReason =
   | "ITEM_ALREADY_IN_ALBUM"
   | "PRODUCT_MISMATCH"
   | "ITEM_DELETED"
-  | "PRODUCT_DEACTIVATED";
+  | "PRODUCT_FROZEN";
 
 export interface Conflict {
   readonly cell_id: string;
@@ -87,7 +87,7 @@ export function judgeChanges(changes: readonly CellChange[], facts: ChangeFacts)
       const product = facts.alive.get(change.item_id);
       if (product === undefined) conflict(facts.deleted.has(change.item_id) ? "ITEM_DELETED" : "ITEM_NOT_ELIGIBLE");
       else if (product !== cell.product_id) conflict("PRODUCT_MISMATCH");
-      else if (!facts.active(cell.product_id)) conflict("PRODUCT_DEACTIVATED");
+      else if (!facts.active(cell.product_id)) conflict("PRODUCT_FROZEN");
     }
   }
   return conflicts;

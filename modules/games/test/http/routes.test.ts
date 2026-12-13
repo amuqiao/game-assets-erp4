@@ -23,10 +23,30 @@ const gone: RegistrationRow = {
   declaration: { ...productDeclarationView(sticker), id: "poster", title: "海报" },
   position: 2,
   registered_at: new Date("2026-10-01T00:00:00Z"),
-  deactivated_at: new Date("2026-11-01T00:00:00Z"),
+  frozen: true,
+  renamed_from: null,
 };
 const registrations = {
   listGame: async (_tx: Tx, gameId: string) => (gameId === "stickers" ? [gone] : []),
+  readPlan: async (_tx: Tx, gameId: string) =>
+    gameId === "stickers"
+      ? {
+          entries: [
+            {
+              product_id: "poster",
+              kind: "DELETE",
+              renamed_to: null,
+              attribute_renames: [],
+              recheck: false,
+              changes: [],
+              impact: null,
+              digest: "d",
+            },
+          ],
+          code_digest: "c",
+          computed_at: new Date("2026-11-01T00:00:00Z"),
+        }
+      : null,
 } as unknown as ProductRegistrations;
 
 let app: HttpServer;
@@ -63,15 +83,17 @@ test("G1 lists the games in declaration order, paged", async () => {
   expect(second.json()).toMatchObject({ items: [{ id: "other" }], total: 2, page: 2, page_size: 1 });
 });
 
-test("G2 lists declared products, then deactivated ones with their last declaration", async () => {
+test("G2 lists declared products, then registered ones the code dropped with their effective declaration and pending", async () => {
   const response = await get("/api/games/stickers/products");
   expect(response.statusCode).toBe(200);
   const body = response.json();
   expect(body.total).toBe(3);
-  expect(body.items.map((p: { id: string; deactivated_at: string | null }) => [p.id, p.deactivated_at])).toEqual([
+  expect(
+    body.items.map((p: { id: string; pending: { kind: string } | null }) => [p.id, p.pending?.kind ?? null]),
+  ).toEqual([
     ["sticker", null],
     ["album", null],
-    ["poster", "2026-11-01T00:00:00.000Z"],
+    ["poster", "DELETE"],
   ]);
   expect(body.items[1].summary_attributes).toBeNull();
   expect(body.items[0]).toMatchObject({
