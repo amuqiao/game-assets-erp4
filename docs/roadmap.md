@@ -1140,7 +1140,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - `highlight` 是白色，alpha 为强度，以滤色叠加，不上色。
   - 合成顺序：`shade` × 颜色 → `highlight` 滤色 → `detail` 正常盖上。
 - **锚点**：写成 `名字@x,y`，x、y 是相对帧的归一化坐标（0–1，原点在左上），与交付尺寸无关。生成时参数按**内容框**的相对位置给（如左门铰链 `hinge@0.05,0.5`），由 Job 换算成帧坐标后写入，因为 AI 画在帧里的什么位置事先不知道，按内容框给更稳。
-- **零件**：每个零件是一件，有自己的 `target_slot`（如 `bus.body`、`bus.door.l`、`bus.door.r`），仍然一槽一件。同一套零件由一次 Job 在一张图里一起画，保证画风一致；它们靠 `GIVEN` 属性 `assembly`（套名）与同一个产出 Job 关联。没用来源关系，因为来源只能引用已入库的件，同一次产出的兄弟件互相引用不了。
+- **零件**：每个零件是一件，有自己的 `target_slot`（写游戏的槽 id，如 `car.body`、`car.body.doorL`、`car.body.doorR`），仍然一槽一件。同一套零件由一次 Job 在一张图里一起画，保证画风一致；它们靠 `GIVEN` 属性 `assembly`（套名）与同一个产出 Job 关联。没用来源关系，因为来源只能引用已入库的件，同一次产出的兄弟件互相引用不了。
 
 | # | 块 | 内容 | 测试 |
 | --- | --- | --- | --- |
@@ -1169,7 +1169,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 **件模型的裁定**（agent 裁决，记进 ADR-0042 实施偏差）：
 - **组图 `asset_sheet` 是一件**：原件是一张透明底大图。布局清单写在 `GIVEN` 属性里：
   - `columns`、`rows`：行列数；
-  - `cells`：按格顺序，每格一条 `产品:目标槽`，如 `skin_image:bus.body`；
+  - `cells`：按格顺序，每格一条 `产品:目标槽`，如 `skin_image:car.body`；
   - `anchors`（可选）：每条 `目标槽:名字@x,y`，按内容框坐标；
   - `key_color`（可选）：键色。
   每格画什么只写在生成报告里。
@@ -1295,53 +1295,63 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 未跑：工作台 e2e（需要 Docker）；全量测试。`packages/platform/test/unit/config.test.ts` 的「`.env.example` 是合法配置」一条在本次之前就失败（`.env.example` 里的 `ERP4_*_EVIDENCE_RETENTION_DAYS` 不是已知变量），与本次无关，未动。
 - 仍待首次真实调用核对（用户批准后）：见 `modules/audio/README.md` 的「待核对」。
 
-#### 阶段 2b 细化计划（agent 定稿，2026-12-13）
+#### 阶段 2b 细化计划（agent 定稿，2026-12-13，已按对抗审查修订）
 
-**为什么**：2a 系列与 3c 之后，ERP4 能产出皮肤图、界面图和规范音频，但产出到游戏仓库还缺一段：册不知道自己是哪个包，册位没有规格，放错规格的件也能发布，游戏拿到导出包对不上自己的槽。2b 把「一本槽位册 = 一个交付包 = 一次导出 = 游戏里一个同步单位」落成代码（[ADR-0042](adr/0042-content-products-and-delivery-albums.md) §9、§10）。做完后，游戏导出槽位清单，经 A20 建册，生产、分配、发布、导出，游戏同步后对账零缺口。
+**为什么**：2a 系列与 3c 做完后，ERP4 能产出皮肤图、界面图和规范音频，但交给游戏仓库这一段还缺：册不知道自己是哪个包，册位没有规格，规格不对的件也能发布，游戏拿到导出包对不上自己的槽。2b 把「一本槽位册 = 一个交付包 = 一次导出 = 游戏里一个同步单位」落成代码（[ADR-0042](adr/0042-content-products-and-delivery-albums.md) §9、§10）。做完后的流程是：游戏导出槽位清单，经 A20 建册，生产、分配、发布、导出，游戏同步后对账零缺口。
 
-**动手前的决定**（agent 裁决，已并入 ADR-0042 §9、§10 与 ADR-0040）：
-- ① **册位只存 `spec`，条件由它推出、不存**：产品声明 `slot_spec: { schema, conditions(spec) }`，`conditions` 是游戏的纯函数，可以读游戏令牌（如音频的响度目标与 `loudness_tolerance_lu`）。每次放件、候选、分配、发布、导出时现算；A3 返回算出的 `conditions`，只读。这样调一个令牌不必重新应用清单，产品生命周期改属性名时也没有要迁移的存储（ADR-0043 §5 的「册位条件」由此免迁移）。
-- ② **清单摘要 = 规范 JSON 的 SHA-256**：对 `{ format, game_id, pack, slots }` 做规范 JSON（逐层按键排序、无空白，与 RFC 8785 JCS 对这类数据一致；ERP4 现有的 `canonicalJson` 同一口径），取十六进制 SHA-256。ERP4 收到后重算，不一致即 422 `VALIDATION_FAILED`。两边共用一份样例与期望摘要做测试。
-- ③ **差异只有一个纯函数**：`validate_only` 与正式应用调同一个函数（同 `:set-slots` 的 `removed[]`），差异分新增、更新、改名、失效、恢复（失效的槽重新出现）、换产品、冲突七类。
-- ④ **同名槽优先分两轮**：`recommended_first` 先给每个目标格找「`slot_attribute` = 册位名」且满足条件的件，再按原顺序（推荐、最新）补齐其余；候选按「产品 + 条件」分组读，同名一组另读。游戏的分配算子多拿到册位名，输出另按条件核对（`ALLOCATION_RESULT_INVALID`）。
-- ⑤ **导出上限分两道**：交付上限 512 MB 按导出器输出的文件计；另设载入上限 1 GiB 按载入的件字节计，保护 worker 内存。导出器声明 `needs_source_bytes: false` 时不载入来源件字节（皮肤导出器只要格内件，不要组图与画风）。
-- ⑥ **已有册的交付导出器回填为 `zip`**：迁移给已有册写平台的 `zip`；关卡册导出关卡格式时在 A17 填 `format`，作为投影。不为历史数据另做识别。
-- ⑦ **2b 的音频导出器原样导出规范 WAV**：只收 `canonical` 为真的件，文件名 `<槽名>.wav`；MP3 转码（线程池 `task`）与真机验证在 3b。音效、音乐的清单与对账随 2b 一起做。
-- ⑧ **A2、A6 不收 `spec`**：手动建的册（关卡包、复制出的册）没有规格；只有 A20 写 `spec`。复制册时保留 `spec` 与状态、不保留清单绑定。
-- ⑨ **九宫格预览用浏览器原生的 `border-image`**：产品声明 `media.nine_slice` 指向四个边距属性，前端部件 `NineSlicePreview` 按几种目标尺寸拉伸显示并标边距线，不在前端算像素。
+**已定的产品决定**：
+- **包的划分**（用户 2026-12-13 选「每皮肤四包（推荐）」）：每个皮肤四个包 `<皮肤>.art`、`<皮肤>.ui`、`<皮肤>.sfx`、`<皮肤>.music`，各一本册。默认皮肤的 art、ui、sfx 进首包；音乐与其他皮肤远程加载。
+- **验收素材**（主 agent 定）：用 fake 出图加已有的规整音频，不花钱。
+
+**动手前的决定**（agent 裁决，2026-12-13，按对抗审查修订，已并入 ADR-0042 §9、§10，ADR-0040，ADR-0023 §3）：
+- ① **册位只存 `spec`，条件由它推出、不存**：产品声明 `slot_spec: { schema, conditions(spec) }`。`conditions` 是游戏的纯函数，可以读游戏令牌，如音频的响度目标与 `loudness_tolerance_lu`。条件在放件、候选、分配与发布时现算，A3 把算出的 `conditions` 返回，只读。这样调令牌不必重新应用清单，产品生命周期改属性名时也没有存储要迁移。
+- ② **条件只在放件与发布时核对，导出不再核对**：调令牌后，配置检查器对「已发布、但已不满足条件的册」告警（ADR-0013 §3）。
+- ③ **条件操作符加有序列表相等**：`EQ` 可用于 `LIST`，按 jsonb 相等比较（有序），写进 ADR-0023 §3，实现在 `modules/items/domain/conditions.ts`。层名、状态名、锚点名都用它比较。锚点只比名字：皮肤图加 `LIST` 属性 `anchor_names`（来源 `PRODUCED`），由产件 Job 与 `anchors` 一起写入；坐标不比。
+- ④ **清单摘要由 ERP4 计算**：请求里不带摘要，两个仓库也不共用规范 JSON 写法。ERP4 对 `{ format, game_id, pack, slots }` 求紧凑的规范 JSON（SDK 的 `slotManifestDigest`，与 `modules/albums/domain/export.ts` 的 `canonicalJson` 不是同一个函数），取 SHA-256，存在册上，由 A20 返回，并写进 `pack.json`。游戏把清单与返回的摘要一起提交。
+- ⑤ **A20 的前置条件只有 `base_digest`，不用 `If-Match`**。差异是一个纯函数，`validate_only` 与正式应用调用它，结果相同。差异分新增、更新、改名、失效、恢复、换产品、冲突七类；`renamed_from` 幂等：旧名缺席、新名已在时不算变化；一个槽同时有几种变化时，记为改名加上其余各类；差异为空时不写库。
+- ⑥ **同名槽优先**：`recommended_first` 第一轮给每个目标格挑「`slot_attribute` 的值 = 册位名（去掉轮换后缀 `.<n>`）」且满足条件的件。第二轮「按条件补齐」是显式模式（A14 的 `fill_unmatched`）：产品声明了 `slot_attribute` 时缺省关闭，没挑到的格留空并写明原因。`target_slot` 一律写游戏的槽 id，零件也一样，如 `car.body.doorL`。候选按「产品 + 条件」分组读，每组读取上限 = 该产品的目标格总数。游戏的分配算子会拿到册位名与算出的 `conditions`，输出的件不满足条件即判 `ALLOCATION_RESULT_INVALID`。
+- ⑦ **导出上限只有一道 512 MB**，载入的件字节与导出器输出各自都不得超过它。导出器声明 `needs_source_bytes: false` 时不载入来源件字节。
+- ⑧ **一槽一个文件；别名只在游戏侧处理**：清单脚本按皮肤登记的路径去重，同一路径只导出一个属主槽；同步时把文件写到共用该路径的每一条登记。ERP4 保持「一件在一本册里只占一格」。
+- ⑨ **`pack.json` 的 `files[]` 带 `attributes`**：交付导出器声明带出哪些属性，至少包括锚点、帧宽、帧高与九宫格边距。游戏的同步脚本把它们写回皮肤登记。
+- ⑩ **`(game_id, pack)` 在整张表里唯一，已删除的册也算**：绑定的册在回收站时，A20 报 `ALBUM_DELETED`，要先恢复或永久清除。
+- ⑪ **已有册的交付导出器回填为 `zip`**；关卡册导出关卡格式时，在 A17 填 `format` 作为投影。
+- ⑫ **2b 的音频导出器原样导出规范 WAV**（`<槽名>.wav`）；MP3 转码与真机验证在 3b。
+- ⑬ **A2、A6 不收 `spec`**，只有 A20 写入；复制册时保留 `spec` 与状态，不复制清单绑定。
+- ⑭ **九宫格预览用浏览器原生的 `border-image`**，由 `media.nine_slice` 指向四个边距属性。
 
 | # | 块 | 内容 | 测试 |
 | --- | --- | --- | --- |
-| 1 | SDK 声明与快照 | 产品声明加可选 `slot_attribute`（必须是 `STRING` 属性）、`slot_spec: { schema, conditions(spec) }`（schema 为 zod，`conditions` 纯函数，返回 ADR-0023 §3 的条件）、`media.nine_slice: { top, right, bottom, left }`（四个 `INTEGER` 属性名，只限图片）；装配校验。导出器声明加 `needs_source_bytes?`（缺省为真）。`ExportSnapshot.album` 加 `exporter`（册上的）、`format`（本次实际的）、`manifest: { pack, digest } \| null`；`slots[]` 加 `spec`、`state`、`title`。`AllocationInput.slots[]` 加 `name`。SDK 纯函数 `slotManifestDigest(manifest)`、`packManifest(snapshot, files)`。G2 `Product` 投影加 `slot_attribute`、`slot_spec: { schema } \| null`（JSON Schema）、`media.nine_slice`；`api-types` 重新生成 | unit（装配校验、摘要样例、`packManifest` 确定性）、contract |
-| 2 | 册的数据与交付导出器 | 迁移：`albums` 加 `exporter`（已有行回填 `zip`）、`manifest_pack`、`manifest_digest`，未删除的册上 `(game_id, manifest_pack)` 部分唯一；`slots` 加 `spec`、`state`（缺省 `ACTIVE`）、`title`、`brief`。A2 必填 `exporter`（`EXPORTER_NOT_FOUND` 422）；A3 带 `exporter`、`manifest`、册位的 `spec`、算出的 `conditions`、`state`、`title`、`brief`；A6 对绑定了清单的册只允许移除 `STALE` 册位，否则 409 `ALBUM_MANIFEST_BOUND`；A10 复制导出器与 `spec`，不复制绑定；A17 `format` 改可选，不填用册上的；配置检查器加「册上的导出器已不存在」 | unit、http、integration（迁移回填、部分唯一） |
-| 3 | 条件把关 | albums 的领域函数按产品声明从 `spec` 推出条件；items 合同加「这些件是否满足这些条件」（复用条件编译器，编译成 SQL，不另写 JS 求值）。A12 放件不满足 → 冲突 `CELL_SPEC_MISMATCH`；A16 应用方案同样核对；A8 发布：每格满足条件（`ALBUM_SPEC_UNMET`，`problems[]` 定位到格）、没有失效册位（`ALBUM_SLOTS_STALE`）、册上导出器存在；`actions.publish` 同口径；A19 加可选 `slot_id`：叠加该册位的条件、同名件排前 | unit（条件推出、判定顺序）、integration（A12、A16、A8、A19） |
-| 4 | 分配 | 候选按「产品 + 条件」分组读，同名件另读一组；`recommended_first` 两轮（先同名、再补齐）；游戏算子的输出按条件核对；冻结产品、空格原因照旧 | unit（两轮、条件过滤、上限）、integration（自动分配 → 应用） |
-| 5 | A20 `:apply-manifest` | 校验：`format`、`game_id` 等于路径上的游戏、`pack` 字符集、槽名包内唯一且合文件名规则、`product_id` 已登记且有 `slot_spec`、`spec` 按产品 schema 校验（错误指针 `/manifest/slots/<i>/spec/...`）、摘要重算、不超过 1000 个槽；冻结产品 `PRODUCT_FROZEN`。按 `(game_id, pack)` 找册，没有就建草稿册（名称 = 包键）；导出器不一致 `ALBUM_EXPORTER_MISMATCH`，已删除 `ALBUM_DELETED`，已发布 `ALBUM_PUBLISHED`，`If-Match`（新建与 `validate_only` 不要），`base_digest` 不符 `ALBUM_MANIFEST_DIGEST_MISMATCH`。差异七类（决定 ③）；换产品的槽移出旧格、建新空格，移出的件列进差异；已放的件不再满足新条件只列为冲突、不移出；缺席的槽标 `STALE`，重新出现即恢复 `ACTIVE`。成功后修订号 +1，审计 `ALBUM_APPLY_MANIFEST` 写差异；ADR-0040 §5.1 登记 `validate_only`；`CONTRACT_MILESTONE` 推到 M12，`pnpm contract:export` | unit（差异各类的金样本；`validate_only` 与正式结果相等）、http、integration（同包并发只建一本、绑定唯一） |
-| 6 | 导出 | 快照按 `needs_source_bytes` 决定是否载入来源件字节；载入上限 1 GiB、输出上限 512 MB（都报 `ALBUM_EXPORT_TOO_LARGE`）；执行时重新核对条件与失效册位（Job 失败 `ALBUM_SPEC_UNMET`、`ALBUM_SLOTS_STALE`，`problems[]` 定位到格）；交付导出器用 SDK `packManifest` 写 `pack.json` | unit（上限、`pack.json`）、integration（线程池导出、投影与交付两种格式） |
-| 7 | bead-bus2 | `skin_image`、`ui_image`、`audio` 声明 `slot_attribute: "target_slot"` 与 `slot_spec`（各产品的 `spec` 与推出的条件见 ADR-0042 §10；音频的响度区间取 `audio-conform.json` 的目标 ± `loudness_tolerance_lu`）；`ui_image` 声明 `media.nine_slice`。新导出器 `bead-bus2.skin`（每槽 `<槽名>.png` + `pack.json`，只收 PNG，`needs_source_bytes: false`）、`bead-bus2.audio`（每槽 `<槽名>.wav` + `pack.json`，只收规范件，`needs_source_bytes: false`）；关卡导出器不变。清单样例与期望摘要放进测试夹具，游戏仓库共用同一份。B2-0013 补「建册时选交付导出器」 | unit（`spec` → 条件、两个导出器）、job-contract、integration（fake：A20 建册 → 生产 → 分配 → 发布 → 导出） |
-| 8 | 工作台 | 建册对话框选交付导出器（G7）；导出对话框默认册上的导出器，可选投影；册编辑页：册头显示包键与清单摘要，册位显示规格摘要、算出的条件与 `STALE` 标记（可移除），不满足条件的格标红并显示原因，候选按 `slot_id` 取；件详情「所在册位」显示槽的 `title` 与 `brief`；白名单部件 `NineSlicePreview`（ADR-0032 §2 登记，原生 `border-image`，几种目标尺寸，四条边距线；多帧取当前帧） | web unit（msw）、component-lines、e2e（fake） |
-| 9 | 文档 | ADR-0026（交付导出器、条件、分配、`pack.json`、上限）、ADR-0023（`slot_attribute`、`slot_spec`、`media.nine_slice`）、ADR-0027（SDK）、ADR-0032（白名单）、ADR-0043（册位条件免迁移）、需求基线 C-albums-01、C-albums-10、C-exports-02 的落地；模块 README；`docs/guides/commands.md` 加 `erp4 api applyManifest` 与下载导出包的示例；本节落地结果 | contract |
-| 10 | 游戏侧（主 agent 负责，在游戏仓库提交，ERP4 不改它） | ① 皮肤的 `sprite` 登记补 `frameW`、`frameH`；新增「界面图」登记（九宫格边距，沿用帧数与姿态通道）。② 清单导出脚本：读槽表与各皮肤，按包生成清单（见 ADR-0042 §10「游戏怎么出清单」），算摘要，与 ERP4 共用的样例对过摘要。③ 同步脚本：调 `erp4 api` 应用清单（先 `validate_only` 给人看差异）、下载交付包，核对 `pack.json`（格式、`delivery` 为真、清单摘要等于本地当前清单、每个文件的 SHA-256），把文件写到皮肤登记的路径，对账零缺口（每个 `sprite`、`layered`、`sample` 登记都有文件，没有多出的文件），通过后提交 | 游戏仓库的单元测试（样例摘要、对账的缺件与多件） |
+| 1 | SDK 声明与快照 | 产品声明加可选的 `slot_attribute`（必须是 `STRING` 属性）、`slot_spec: { schema, conditions(spec) }` 与 `media.nine_slice: { top, right, bottom, left }`。导出器声明加 `needs_source_bytes?`（缺省为真）与 `pack_attributes?`（`pack.json` 带出的属性名）。`ExportSnapshot.album` 加 `exporter`、`format`、`manifest: { pack, digest } \| null`，`slots[]` 加 `spec`、`state`、`title`。`AllocationInput.slots[]` 加 `name` 与 `conditions`。新增 SDK 纯函数 `slotManifestDigest`、`packManifest(snapshot, files)`。G2 投影加 `slot_attribute`、`slot_spec: { schema } \| null`、`media.nine_slice`，重新生成 `api-types` | unit（装配校验、摘要与 `packManifest` 的确定性）、contract |
+| 2 | 册的数据与交付导出器 | 迁移：`albums` 加 `exporter`（已有行回填 `zip`）、`manifest_pack`、`manifest_digest`，`(game_id, manifest_pack)` 全表唯一；`slots` 加 `spec`、`state`、`title`、`brief`。A2 必填 `exporter`，同步改 `apps/web` 的 `create-dialog.tsx` 与 `apps/cli/src/seed.ts`。A3 返回新字段与算出的 `conditions`。A6 对绑定了清单的册只允许移除 `STALE` 册位，其余改动报 `ALBUM_MANIFEST_BOUND`。A10 复制时带上导出器与 `spec`，不复制清单绑定。A17 的 `format` 改为可选。配置检查器加两项告警：「册上的导出器已不存在」「已发布的册不再满足条件」 | unit、http、integration（迁移回填、全表唯一） |
+| 3 | 条件把关 | `modules/items/domain/conditions.ts` 给 `LIST` 加有序 `EQ`（jsonb 相等），守卫与编译成 SQL 的路径同其余操作符。albums 按产品声明由 `spec` 推出条件；items 合同加「这些件是否满足这些条件」。A12 与 A16 不满足时报冲突 `CELL_SPEC_MISMATCH`。A8 发布要求每格满足条件（`ALBUM_SPEC_UNMET`）且没有失效册位（`ALBUM_SLOTS_STALE`），`problems[]` 定位到格。A19 加可选 `slot_id`。皮肤图加 `anchor_names`（`PRODUCED`） | unit（`LIST` 的有序 `EQ`、条件推出、判定顺序）、integration（A12、A16、A8、A19） |
+| 4 | 分配 | 候选按「产品 + 条件」分组读，每组上限 = 该产品的目标格总数。同名匹配去掉轮换后缀。A14 加 `fill_unmatched`：声明了 `slot_attribute` 的产品缺省关闭。游戏算子拿到 `conditions`，输出按条件核对 | unit（同名匹配、后缀、补齐开关、上限）、integration（自动分配 → 应用） |
+| 5 | A20 `:apply-manifest` | 校验 `format`；`game_id` 必须等于路径上的游戏；`pack` 的字符集；槽名在包内唯一且符合文件名规则；`product_id` 已登记且声明了 `slot_spec`；`spec` 按产品的 schema 校验；不超过 1000 个槽；冻结产品报 `PRODUCT_FROZEN`。ERP4 计算摘要。按 `(game_id, pack)` 找册，找不到就建草稿册；还会报 `ALBUM_EXPORTER_MISMATCH`、`ALBUM_DELETED`、`ALBUM_PUBLISHED`，已有册缺 `base_digest` 报 428，不符报 409 `ALBUM_MANIFEST_DIGEST_MISMATCH`。七类差异见决定 ⑤；失效册位保留格里的件，直到它被移除。成功后修订号 +1，写审计 `ALBUM_APPLY_MANIFEST`。`CONTRACT_MILESTONE` 推到 M12，执行 `pnpm contract:export` | unit（各类差异的金样本、`renamed_from` 重放、组合变化、按槽名比对 `validate_only` 与正式结果）、http、integration（同包并发只建一本） |
+| 6 | 导出 | 快照按 `needs_source_bytes` 决定是否载入来源件字节。载入与输出都按 512 MB 判（`ALBUM_EXPORT_TOO_LARGE`）。交付导出器用 `packManifest` 写 `pack.json`（含 `manifest_digest` 与各文件的 `attributes`） | unit（上限、`pack.json`）、integration（线程池导出，投影与交付两种格式） |
+| 7 | bead-bus2 | `skin_image`、`ui_image`、`audio` 声明 `slot_attribute: "target_slot"` 与 `slot_spec`（ADR-0042 §10）。产件 Job 写 `anchor_names`。`ui_image` 声明 `media.nine_slice`。新增两个导出器：`bead-bus2.skin`（每槽 `<槽名>.png`；带出锚点、帧宽、帧高与边距；同一个分层槽的零件必须来自同一次生成（`assembly`），混用即拒绝）与 `bead-bus2.audio`（每槽 `<槽名>.wav`，只收规范件）；两者都是 `needs_source_bytes: false`。关卡导出器不变。B2-0013 补上交付导出器。部件说明里的零件槽名示例改为游戏的写法 | unit（`spec` → 条件、两个导出器、混用零件被拒）、job-contract、integration（fake：A20 建册 → 生产 → 分配 → 发布 → 导出） |
+| 8 | 工作台 | 建册对话框选交付导出器。导出对话框默认用册上的导出器，可选投影。册编辑页显示包键与摘要、册位的规格与算出的条件、`STALE` 标记（可移除）、不满足条件的格，候选按 `slot_id` 取；A14 对话框加「按条件补齐」开关。件详情「所在册位」显示槽的 `title` 与 `brief`。新增 `NineSlicePreview`，登记进 ADR-0032 §2 | web unit（msw）、component-lines、e2e（fake） |
+| 9 | 文档 | ADR-0026、0027、0032 与 README；需求 C-albums-01、C-albums-10、C-exports-02；`docs/guides/commands.md` 加 `erp4 api applyManifest` 与下载导出包；本节的落地结果 | contract |
+| 10 | 游戏侧（主 agent 负责，在游戏仓库提交，ERP4 不改它） | ① `sprite` 登记补 `frameW`、`frameH`，新增界面图登记（九宫格边距）。② 清单导出脚本：读槽表与各皮肤，按包生成清单，按登记路径去重，选定属主槽。③ 同步脚本：先用 `validate_only` 看差异，再应用清单，把清单与返回的摘要一起提交；下载交付包，核对 `pack.json` 的 `delivery`、`manifest_digest` 与各文件的 SHA-256；把文件写到所有共用该路径的登记，把 `attributes` 写回登记；对账零缺口后提交。④ 远程包按需加载：游戏现在一次加载一个皮肤的全部图片，首包与远程还没有分开 | 游戏仓库的单元测试（去重与属主、对账时的缺件与多件、属性写回） |
 
-**验收**（同 M11 阶段 2）：bead-bus2 的皮肤图、界面图两类清单经 A20 建册（`validate_only` 差异与正式一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交；不满足条件的件放不进格；改名的槽沿用旧册位与件，缺席的槽标 `STALE`、挡住发布，只能移除或在清单里恢复。音效、音乐两类清单用 fake 与规整件走通同一条链路，游戏登记 `sample` 实现后再做真实同步。
+**验收**（同 M11 阶段 2）：bead-bus2 的皮肤图、界面图两类清单经 A20 建册（`validate_only` 的差异与正式应用一致）→ 生产 → 自动分配（同名槽优先）→ 发布 → 导出，游戏同步后对账零缺口并提交。不满足条件的件放不进格。改名的槽沿用旧册位与件；缺席的槽标 `STALE`，挡住发布，只能移除，或在清单里恢复。音效、音乐两类清单用已有的规整音频走通同一条链路。素材用 fake，不花钱。
 
 **不做**：
-- MP3 转码、语音包、真机验证（3b）；宣发包与平台宣发规格清单（阶段 4）。
-- 册位的 `style.*` 来源路径条件：游戏仓库不知道 ERP4 的画风件 id，清单里写不了；登记进 §5 待议，触发条件是「需要按画风锁定整包」。
-- 发行清单资源、ERP4 主动推送到游戏仓库：`pack.json` 加游戏仓库的 Git 历史已够（ADR-0042 §9）。
+- MP3 转码、语音包与真机验证（3b）；宣发包（阶段 4）。
+- 册位的 `style.*` 条件（见 §5 待议）；发行清单资源；ERP4 主动推送到游戏仓库。
 - 不新增运行时依赖。
 
 **风险**：
-- ① 条件现算：调令牌后，已发布的册可能在导出时才被拦下。缓解：A3 返回算出的条件，导出失败按格列出原因；重新发布前分配一次即可。
-- ② 摘要跨两个仓库：规范 JSON 写法有出入时，每次应用都会 422。缓解：两边测试同一份样例与期望摘要。
-- ③ 已有关卡册回填为 `zip`：默认导出格式变了。关卡同步沿用游戏现有的导入脚本，导出时显式填 `format`。
-- ④ 一本音乐包载入的 WAV 可能接近 1 GiB（单件上限 64 MiB）：超出即失败，不截断；真到了再按导出器的流式读取改（先改 ADR-0026 §5）。
-- ⑤ 验收依赖游戏侧块 10 先补 `frameW`、`frameH` 与界面图登记；没有它们，清单出不了界面图的槽。
-- ⑥ 产品生命周期：删除产品会连册位一起清掉，游戏的清单还写着它时，下次应用报 `PRODUCT_NOT_FOUND`，要游戏同步改清单；改名同理（清单里的 `product_id` 必须是当前登记的 id）。
+- ① 调令牌后，已发布的册不再自动拦下，只有配置检查器告警；重新发布前要先分配一次。
+- ② `anchor_names` 是 `PRODUCED`，永不回填：已有的皮肤图件没有它，锚点条件不满足，要重新产件。
+- ③ 已有的关卡册回填为 `zip` 后，导出关卡格式时要显式填 `format`。
+- ④ 一个音乐包载入的 WAV 可能超过 512 MB（单件上限 64 MiB）：超出即失败，不截断。
+- ⑤ 验收要等块 10 补齐 `frameW`、`frameH` 与界面图登记。
+- ⑥ 产品被删除或改名后，游戏侧要同步改清单，否则报 `PRODUCT_NOT_FOUND`。
 
-**需用户决定**：
-1. **bead-bus2 的包怎么划分**（ADR-0042 §9：包按谁消费、何时加载划分）。推荐每个皮肤四个包 `<皮肤>.art`、`<皮肤>.ui`、`<皮肤>.sfx`、`<皮肤>.music`，各一本册；默认皮肤的 `art`、`ui`、`sfx` 进首包，其余皮肤与音乐走远程。
-2. **验收用什么素材**。推荐用 fake 出图与已有的规整音频走通链路，真实素材在内容打磨阶段按槽生产；若要用真实出图验收，需授权并给出预算上限。
+**后续**（记录在案）：
+- 零件套必须来自同一次生成（`assembly`），游戏导出器拒绝混用（块 7）。
+- 3b 把音频的扩展名从 `.wav` 改成 `.mp3`，同步脚本要随之改写登记里的扩展名。
+- A2 的迁移会连带改动 `apps/web/src/pages/albums/create-dialog.tsx`、`apps/cli/src/seed.ts` 与 A17 的 `format`（块 2）。
+- 失效的册位在移除之前，格里的件一直保留。
 
 ## 4. 每个里程碑的流程
 

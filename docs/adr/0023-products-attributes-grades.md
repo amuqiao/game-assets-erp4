@@ -93,7 +93,7 @@
 Condition = { attribute: string; op: "EXISTS"|"EQ"|"IN"|"NOT_IN"|"RANGE"|"CONTAINS"|"LENGTH"; value: … }
 ```
 
-- `value` 按 `op` 判别：`EQ` 单值、`IN / NOT_IN` 数组、`RANGE { min?, max? }`、`CONTAINS` 单值（用于 `LIST`）、`LENGTH { min?, max? }`（用于 `STRING`、`LIST`）、`EXISTS` 无值。
+- `value` 按 `op` 判别：`EQ` 单值（用于 `LIST` 时是整个数组，按 jsonb 相等比较，有序：元素与顺序都相同才满足；M12 阶段 2b，册位条件用它比层名、状态名、锚点名，ADR-0042 §9，实现在 `modules/items/domain/conditions.ts`，agent 裁决 2026-12-13）、`IN / NOT_IN` 数组、`RANGE { min?, max? }`、`CONTAINS` 单值（用于 `LIST`）、`LENGTH { min?, max? }`（用于 `STRING`、`LIST`）、`EXISTS` 无值。
 - 服务端按属性类型校验 `op` 与 `value` 是否适用；路径可经来源角色（如 `lead.rarity`，最多 4 层，不能经多件角色）。
 - 缺失属性不满足任何约束。
 
