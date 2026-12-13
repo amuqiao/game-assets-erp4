@@ -352,7 +352,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | A17 | POST | `/albums/{album_id}:export` | 导出（Job） | 头 `Idempotency-Key`；`{ format? }`（不填用册上的交付导出器，填别的即投影，M11） | `202` + `Job`（`target = { ALBUM, id, export }`） | `ALBUM_NOT_PUBLISHED` 409、`EXPORTER_NOT_FOUND` 422 | 受理时冻结册修订号；成功 `result.files[]`；拒绝 = FAILED `ALBUM_EXPORT_REJECTED` + `failure.problems[]`；执行开始的快照事务里修订号不符或已撤回 = FAILED `ALBUM_CHANGED`；超过 512 MB = FAILED `ALBUM_EXPORT_TOO_LARGE`；原件缺失 = FAILED `ITEM_CONTENT_MISSING`；文件名或 ZIP 条目路径不合格 = FAILED `EXPORT_OUTPUT_INVALID`；Job 参数 `{ album_id, format? }`；带 `pack.json`、上限按导出器输出计（M11，ADR-0042 §9）；字节相同的范围是同一修订号且件数据未变（以上 agent 裁决，M3 审查）；防重回放先于对象状态检查（0014 §3） | C-exports-01、C-exports-02、C-exports-03、C-exports-05 | BYTES | M3 |
 | A18 | GET | `/album-placements` | 件详情「所在册位」 | `item_id`（必填） | `Page<Placement>` | — | 固定按册 id；排除已删除的册（agent 裁决，M3）；归 albums（items 不能依赖 albums，0012）；册状态前端本地筛 | C-items-03 | AGG | M3 |
 | A19 | POST | `/albums/{album_id}/candidates:search` | 册格候选 | `ItemQuery`（`product_id` 必填；`sort` 缺省 `["-recommended", "-created_at"]`，业务挑选序） | `Page<ItemRow>` | 同 I2 | 只读 POST；albums 调 items 服务（带排除集的候选查询与计数）并排除本册已放的件，分页与 `total` 必须服务端算；停用产品不出候选，返回空页（agent 裁决，M3 审查） | C-albums-02 | AGG | M3 |
-| A20 | POST | `/albums:apply-manifest` | 按槽位清单建册或更新册位（CLI 上传游戏仓库导出的清单） | `If-Match`（新建时不要，`validate_only` 时可选）；查询 `validate_only?`；`{ exporter, base_digest?, manifest: { format: "erp4.slot-manifest/1", game_id, pack, digest, slots: [{ name, renamed_from?, product_id, spec }] } }` | `200` + `Album` + 差异（新增、更新、改名、失效、冲突）；新建 `201`；`validate_only` 时 `200` 同一份差异，不写库 | `PRECONDITION_*`、`ALBUM_EXPORTER_MISMATCH` 409、`ALBUM_DELETED` 409、`ALBUM_PUBLISHED` 409、`ALBUM_MANIFEST_DIGEST_MISMATCH` 409（`base_digest` 不符）、`EXPORTER_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422 | 按 `(game_id, pack)` 找未删除的册；修订号 +1；审计 `ALBUM_APPLY_MANIFEST` 写差异；缺席的槽不删、标 `STALE`（ADR-0042 §10） | C-albums-10 | JUDGE、SAME | M11 |
+| A20 | POST | `/albums:apply-manifest` | 按槽位清单建册或更新册位（CLI 上传游戏仓库导出的清单） | `If-Match`（新建时不要，`validate_only` 时可选）；查询 `validate_only?`；`{ exporter, base_digest?, manifest: { format: "erp4.slot-manifest/1", game_id, pack, digest, slots: [{ name, renamed_from?, product_id, spec }] } }` | `200` + `Album` + 差异（新增、更新、改名、失效、冲突）；新建 `201`；`validate_only` 时 `200` 同一份差异，不写库 | `PRECONDITION_*`、`ALBUM_EXPORTER_MISMATCH` 409、`ALBUM_DELETED` 409、`ALBUM_PUBLISHED` 409、`ALBUM_MANIFEST_DIGEST_MISMATCH` 409（`base_digest` 不符）、`EXPORTER_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422 | 按 `(game_id, pack)` 找未删除的册；修订号 +1；审计 `ALBUM_APPLY_MANIFEST` 写差异；缺席的槽不删、标 `STALE`（ADR-0042 §10） | C-albums-10 | JUDGE、SAME | M12 |
 
 #### 2.6 schedules
 
@@ -434,7 +434,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 #### 2.12 端点数与里程碑分组
 
-不另列：每个端点的模块与里程碑就是上面各表的行，数量与分组从表里数（能推出的不存）。端点按里程碑累计进入 OpenAPI，由 `tooling/test/contract/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。G6、G7 计在 games tag，路由由 `albums` 模块提供（§2.1）。M6–M8 未新增接口，M9 的 G10、G11 编号接续；M11 新增 A20 与 V1–V4，并改 A2、A6、A8、A12、A17、I11 的字段（ADR-0042 §14）。
+不另列：每个端点的模块与里程碑就是上面各表的行，数量与分组从表里数（能推出的不存）。端点按里程碑累计进入 OpenAPI，由 `tooling/test/contract/openapi-rules.test.ts` 与 `openapi.json` 双向比对（ADR-0041 §5）。G6、G7 计在 games tag，路由由 `albums` 模块提供（§2.1）。M6–M8 未新增接口，M9 的 G10、G11 编号接续；M11 新增 V1–V4，并改 I11 与音频相关字段；M12 新增 A20，并改 A2、A6、A8、A12、A17 的册字段（ADR-0042 §14、§19：音频 3a 先于册 2b，用户 2026-12-13）。
 
 ### 3. 页面 → 接口
 

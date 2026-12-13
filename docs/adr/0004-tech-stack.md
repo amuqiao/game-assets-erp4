@@ -137,9 +137,9 @@
 | 传递依赖 | onnxruntime-node 1.30.0（MIT，约 292 MB；内含 darwin-arm64、linux-x64/arm64、win32-x64/arm64 的 CPU 二进制，没有 darwin-x64）；onnxruntime-web 1.31.0-dev（MIT，预发布，约 143 MB，Node 下不用）；sharp ^0.35（Apache-2.0，预编译包经可选依赖安装）；@huggingface/tokenizers、@huggingface/jinja（MIT） | 同上 | onnxruntime-node 的安装脚本只为 CUDA 下载额外文件，CPU 不需要；在 `pnpm-workspace.yaml` 的 `allowBuilds` 里写 `onnxruntime-node: false`、`sharp: false` | 接受；磁盘约 480 MB，写进交付说明 |
 | 模型 `Xenova/clip-vit-base-patch32` | 修订号 6b7c523（2026-10-28），模型卡 `license: mit`；上游 openai/CLIP 仓库 MIT；OpenAI 模型卡把任何部署用途列为超出范围 | `var/models/`，由 `./run.sh models` 下载 | 合并模型 q8 约 154 MB | 只用作开发期内部的参考读数（ADR-0019 §16）。放弃 MobileCLIP：`LICENSE_MODELS` 仅限研究用途。放弃直接调用 onnxruntime-node：要自写 CLIP 的分词与归一化，而 Transformers.js 是官方实现 |
 
-### 音频编解码依赖（待准入，ADR-0042 §11）
+### 音频依赖（3a 三项用户 2026-12-13 同意，ADR-0042 §11）
 
-M11 阶段 3（`audio`）用到：供应商返回 MP3、OGG 时在生成侧解码，交付时由音频导出器转 MP3。要求 JS 或内联 WASM 的 npm 包，不用 ffmpeg 等外部二进制。下列只是候选，**实现音频阶段时**按本 ADR 的做法读源码、实测并核对许可后再定。
+M11 阶段 3a（`audio`）：Lyria 用官方 SDK `@google/genai` 3.6.1（Apache-2.0，2026-11-18），只在 `@erp4/platform/gemini`；`interactions.create` 默认 `maxRetries: 4`，每次调用显式传 `maxRetries: 0`，用 msw 测 503 只发 1 次；响应用 zod 解析。模型返回 MP3、导入的参考音频为 MP3 或 OGG 时在游戏 Job 里解码（`mpg123-decoder` 1.0.3、`@wasm-audio-decoders/ogg-vorbis` 0.1.20，均为 MIT 封装，只在 `@erp4/sdk/audio`；解码出错放在返回的 `errors` 里，见到即失败）。要求 JS 或内联 WASM，不用 ffmpeg 等外部二进制；锁精确版本，实现时读源码与实测的结论补进本节。重采样自写（多相窗函数 sinc）：只有「任意采样率到 48 kHz」一种用法，确定性要自己守住。MP3 编码器在阶段 3b 另行准入。
 
 | 用途 | 候选 | 已知许可（准入时复核） |
 | --- | --- | --- |
