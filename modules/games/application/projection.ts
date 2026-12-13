@@ -9,7 +9,7 @@ import {
   jsonSchemaOf,
   type ProductDeclaration,
 } from "@erp4/sdk";
-import type { Decl } from "../domain/diff.ts";
+import { type Decl, type PublicDecl, publicDecl } from "../domain/diff.ts";
 import type { AttributeView, GameView, JobTypeView, JsonSchemaValue } from "./views.ts";
 
 export type { AttributeView, GameView, JobTypeView, ProductView } from "./views.ts";
@@ -65,13 +65,20 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
       required: source.required,
       many: source.many ? { min: source.many.min, max: source.many.max } : null,
       required_on_restore: source.required_on_restore ?? false,
+      propagate: source.propagate ?? false,
+      reference: source.reference ?? false,
     })),
     importable: product.importable ?? false,
     appearance: product.appearance
       ? { icon: product.appearance.icon ?? null, color: product.appearance.color ?? null }
       : null,
+    default_grades: product.default_grades ? structuredClone([...product.default_grades]) : null,
   };
 }
+
+/** A declared product as G2 publishes it (`pending` is the plan's to add). */
+export const publicProductView = (product: ProductDeclaration): PublicDecl =>
+  publicDecl(productDeclarationView(product));
 
 /** Assembly validation guarantees declared references resolve; a miss here is a wiring bug. */
 function assembled<T>(value: T | undefined, what: string): T {

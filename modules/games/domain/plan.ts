@@ -76,6 +76,14 @@ function mapAttributes(
     attributes: effective.attributes.map((a) => ({ ...a, name: name(a.name) })),
     title_attribute: name(effective.title_attribute),
     summary_attributes: effective.summary_attributes?.map(name) ?? null,
+    // A grade condition on the product's own attribute (a bare name; a dotted path reads another product's) follows it.
+    default_grades:
+      effective.default_grades?.map((grade) => ({
+        ...grade,
+        groups: grade.groups.map((group) =>
+          group.map((c) => (c.attribute.includes(".") ? c : { ...c, attribute: name(c.attribute) })),
+        ),
+      })) ?? null,
     media: {
       ...effective.media,
       frames: effective.media.frames

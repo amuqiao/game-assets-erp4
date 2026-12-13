@@ -11,6 +11,7 @@ import {
 } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type { LeftProduct, PlanEntryView } from "../contract/index.ts";
+import { publicDecl } from "../domain/diff.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
 import {
   type GameView,
@@ -18,7 +19,7 @@ import {
   type JobTypeView,
   jobTypeView,
   type ProductView,
-  productDeclarationView,
+  publicProductView,
 } from "./projection.ts";
 import type { ErrorCodeView, PresetView } from "./views.ts";
 
@@ -63,12 +64,12 @@ export async function listProducts(
   const declared = new Set(game.products.map((p) => p.id));
   const entries = (await registrations.readPlan(tx, gameId))?.entries ?? [];
   const live: ProductView[] = game.products.map((p) => ({
-    ...productDeclarationView(p),
+    ...publicProductView(p),
     pending: pendingOf(entries, p.id),
   }));
   const gone: ProductView[] = (await registrations.listGame(tx, gameId))
     .filter((row) => !declared.has(row.product_id))
-    .map((row) => ({ ...row.declaration, pending: pendingOf(entries, row.product_id) }));
+    .map((row) => ({ ...publicDecl(row.declaration), pending: pendingOf(entries, row.product_id) }));
   return pageOfAll([...live, ...gone], query);
 }
 

@@ -2,6 +2,7 @@
 import type { Page, PageQuery, Tx } from "@erp4/platform";
 import type { AttributeConstraints, AttributeItemType, AttributeType, EnumValue } from "@erp4/sdk";
 import type { z } from "zod";
+import type { Decl } from "../domain/diff.ts";
 import type { Product, ProductChangeRecord, ProductPlan, ProductPlanEntry, ProductPlanImpact } from "./schemas.ts";
 
 /** Constraints as the stored JSON carries them (an absent bound may read as undefined). */
@@ -66,8 +67,8 @@ export type PlanEntryView = z.output<typeof ProductPlanEntry>;
 export type ProductPlanView = z.output<typeof ProductPlan>;
 export type ProductChangeRecordView = z.output<typeof ProductChangeRecord>;
 export type ProductImpact = z.output<typeof ProductPlanImpact>;
-/** The effective declaration of a registered product (the G2 representation without `pending`). */
-export type EffectiveDeclaration = Omit<z.output<typeof Product>, "pending">;
+/** The effective declaration of a registered product: the normalized declaration (ADR-0043 §1). */
+export type EffectiveDeclaration = Decl;
 
 export interface GamesService {
   /**

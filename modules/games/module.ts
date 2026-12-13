@@ -13,7 +13,7 @@ import {
   setImpact,
 } from "./application/lifecycle.ts";
 import type { JobCatalog } from "./application/ports.ts";
-import { productDeclarationView } from "./application/projection.ts";
+import { publicProductView } from "./application/projection.ts";
 import { leftProducts } from "./application/queries.ts";
 import { isSynced, syncProducts } from "./application/sync-products.ts";
 import { GAMES_ERRORS } from "./contract/errors.ts";
@@ -36,7 +36,7 @@ export const gamesModule = defineModule({
       lockProducts: (tx, gameId, ids) => lockProducts(tx, lifecycle, gameId, ids),
       declaredProduct: (gameId, productId) => {
         const product = ctx.registry.game(gameId)?.products.find((p) => p.id === productId);
-        return product === undefined ? undefined : { ...productDeclarationView(product), pending: null };
+        return product === undefined ? undefined : { ...publicProductView(product), pending: null };
       },
       readPlan: (tx, gameId) => readPlan(tx, lifecycle, gameId),
       recompute: (tx, gameId, recheck = []) => recompute(tx, lifecycle, gameId, recheck),

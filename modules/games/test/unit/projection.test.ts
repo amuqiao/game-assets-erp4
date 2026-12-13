@@ -50,10 +50,13 @@ test("a product publishes its facts with nulls for what it does not declare", ()
         required: true,
         many: { min: 1, max: 3 },
         required_on_restore: false,
+        propagate: false,
+        reference: false,
       },
     ],
     importable: false,
     appearance: null,
+    default_grades: null,
   });
 });
 

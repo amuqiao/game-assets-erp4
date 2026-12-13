@@ -15,6 +15,8 @@ const withSource = (): Decl => ({
       required: true,
       many: { min: 1, max: 3 },
       required_on_restore: false,
+      propagate: false,
+      reference: false,
     },
   ],
 });
@@ -184,6 +186,8 @@ test("lossless: media added or widened, a new optional source role, a looser sou
         required: false,
         many: null,
         required_on_restore: false,
+        propagate: false,
+        reference: false,
       }),
     ),
   );
@@ -414,6 +418,8 @@ test("impact: source roles removed, re-pointed, made required, narrowed", () => 
         required: true,
         many: null,
         required_on_restore: false,
+        propagate: false,
+        reference: false,
       }),
     ),
   );
@@ -454,5 +460,52 @@ test("a reordered list of attributes or roles alone is lossless", () => {
   lossless(
     stickerBase(),
     edit(stickerBase(), (d) => void d.attributes.reverse()),
+  );
+});
+
+test("propagate, reference and the default ladder only touch later work: lossless", () => {
+  lossless(
+    withSource(),
+    edit(withSource(), (d) => {
+      first(d).propagate = true;
+    }),
+  );
+  lossless(
+    withSource(),
+    edit(withSource(), (d) => {
+      first(d).reference = true;
+    }),
+  );
+  const ladder = [{ id: "A", title: "甲", groups: [[{ attribute: "size", op: "RANGE" as const, value: { min: 1 } }]] }];
+  const graded = edit(stickerBase(), (d) => {
+    d.default_grades = ladder;
+  });
+  lossless(stickerBase(), graded);
+  lossless(
+    graded,
+    edit(graded, (d) => {
+      d.default_grades = [{ id: "A", title: "甲", groups: [[{ attribute: "size", op: "RANGE", value: { min: 2 } }]] }];
+    }),
+  );
+  lossless(
+    graded,
+    edit(graded, (d) => {
+      d.default_grades = null;
+    }),
+  );
+});
+
+test("a member of the declaration no rule knows is impact, whichever level it sits on", () => {
+  impact(
+    stickerBase(),
+    edit(stickerBase(), (d) => {
+      (d as Record<string, unknown>).future = 1;
+    }),
+  );
+  impact(
+    withSource(),
+    edit(withSource(), (d) => {
+      (first(d) as Record<string, unknown>).future = 1;
+    }),
   );
 });

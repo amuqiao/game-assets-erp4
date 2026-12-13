@@ -1,15 +1,32 @@
 // Classifying the difference between a product's effective declaration and the one in the code (ADR-0043 §3). Each
 // recognised field has a rule; a changed field no rule knows is always IMPACT (a miss would let a lossy change take
 // effect on its own). Pure: both sides are the G2 representation (`Product`).
-import { DEFAULT_CONTENT_MAX_BYTES } from "@erp4/sdk";
+import { DEFAULT_CONTENT_MAX_BYTES, type GradeDeclaration } from "@erp4/sdk";
 import type { z } from "zod";
 import type { AttributeDeclaration, Product } from "../contract/schemas.ts";
 import { canonicalJson } from "./digest.ts";
 
-/** The declaration without `pending`, the part that is declared (and stored as in effect). */
-export type Decl = Omit<z.output<typeof Product>, "pending">;
+/** What G2 publishes of a declaration (no `pending`). */
+export type PublicDecl = Omit<z.output<typeof Product>, "pending">;
+
+/**
+ * The normalized declaration: every serializable field the code declares (ADR-0043 §1), stored as the one in effect.
+ * G2's representation plus what only the platform reads: a source's `propagate` / `reference` and the default grade
+ * ladder.
+ */
+export type Decl = Omit<PublicDecl, "sources"> & {
+  sources: (PublicDecl["sources"][number] & { propagate: boolean; reference: boolean })[];
+  /** The code's default ladder; null: the product declares none. */
+  default_grades: GradeDeclaration[] | null;
+};
 type Attr = z.output<typeof AttributeDeclaration>;
 type Source = Decl["sources"][number];
+
+/** A declaration as G2 publishes it: the platform-only fields left out. */
+export function publicDecl(decl: Decl): PublicDecl {
+  const { default_grades: _grades, sources, ...rest } = decl;
+  return { ...rest, sources: sources.map(({ propagate: _p, reference: _r, ...source }) => source) };
+}
 
 /** LOSSLESS takes effect on its own; the others wait for confirmation. RENAME is added by the plan, not by `diff`. */
 export type ChangeCategory = "LOSSLESS" | "IMPACT" | "RENAME" | "DELETE";
@@ -137,8 +154,17 @@ function diffAttributes(emit: Emit, before: Decl["attributes"], after: Decl["att
 
 function diffSource(emit: Emit, before: Source, after: Source): void {
   const at = `sources.${after.role}`;
-  unknownMembers(emit, at, ["role", "title", "product_id", "required", "many", "required_on_restore"], before, after);
+  unknownMembers(
+    emit,
+    at,
+    ["role", "title", "product_id", "required", "many", "required_on_restore", "propagate", "reference"],
+    before,
+    after,
+  );
   lossless(emit, `${at}.title`, before.title, after.title);
+  // Only how later Jobs consume the source: no item is touched.
+  lossless(emit, `${at}.propagate`, before.propagate, after.propagate);
+  lossless(emit, `${at}.reference`, before.reference, after.reference);
   strict(emit, `${at}.product_id`, before.product_id, after.product_id);
   strict(emit, `${at}.required_on_restore`, before.required_on_restore, after.required_on_restore);
   if (before.required !== after.required)
@@ -189,7 +215,15 @@ function diffMedia(emit: Emit, before: Decl["media"], after: Decl["media"]): voi
       strict(emit, `media.${key}`, (before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key]);
 }
 
-const PRODUCT_LOSSLESS = ["title", "description", "importable", "appearance", "summary_attributes"] as const;
+// `default_grades`: ladders are judged again at start-up (ADR-0043 §3), they never wait in the plan.
+const PRODUCT_LOSSLESS = [
+  "title",
+  "description",
+  "importable",
+  "appearance",
+  "summary_attributes",
+  "default_grades",
+] as const;
 const PRODUCT_HANDLED = new Set<string>([
   "id",
   ...PRODUCT_LOSSLESS,

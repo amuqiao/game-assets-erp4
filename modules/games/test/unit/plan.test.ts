@@ -118,6 +118,19 @@ test("an attribute's formerly renames it in the effective declaration before com
   expect(result.entries[0]?.changes.map((c) => c.category)).toEqual(["RENAME"]);
 });
 
+test("the default ladder follows an attribute rename: only the rename is listed", () => {
+  const ladder = (attribute: string) => [
+    { id: "A", title: "甲", groups: [[{ attribute, op: "RANGE" as const, value: { min: 1 } }]] },
+  ];
+  const effective = { ...stickerView(), default_grades: ladder("size") };
+  const code = structuredClone(effective);
+  (code.attributes[1] as { name: string }).name = "width";
+  code.summary_attributes = ["width"];
+  code.default_grades = ladder("width");
+  const result = plan([declared(code, { attribute_formerly: { width: ["size"] } })], [registered(effective)]);
+  expect(result.entries[0]?.changes.map((c) => c.category)).toEqual(["RENAME"]);
+});
+
 test("a recheck makes an unchanged product an IMPACT entry, and survives as long as it is asked for", () => {
   const result = plan([declared(stickerView())], [registered(stickerView())], ["sticker"]);
   expect(result.entries).toMatchObject([{ product_id: "sticker", kind: "IMPACT", recheck: true }]);
