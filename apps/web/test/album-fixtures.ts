@@ -76,7 +76,9 @@ export const albumCells = (
   album: Schemas["Album"],
   fill: (slot: number, position: number) => number | null = () => null,
   actions: Partial<Schemas["AlbumCells"]["actions"]> = {},
+  problems: Schemas["AlbumCells"]["problems"] = [],
 ): Schemas["AlbumCells"] => ({
+  problems,
   cells: album.slots.flatMap((slot, index) =>
     Array.from({ length: CELLS_PER_SLOT }, (_, position) => {
       const n = fill(index, position);

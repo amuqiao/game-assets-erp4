@@ -6622,11 +6622,18 @@
               "export"
             ],
             "additionalProperties": false
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumCellProblem"
+            }
           }
         },
         "required": [
           "cells",
-          "actions"
+          "actions",
+          "problems"
         ],
         "additionalProperties": false
       },
@@ -6658,6 +6665,36 @@
           "slot_id",
           "product_id",
           "item"
+        ],
+        "additionalProperties": false
+      },
+      "AlbumCellProblem": {
+        "type": "object",
+        "properties": {
+          "slot_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "cell_id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "SLOT_STALE",
+              "CELL_SPEC_MISMATCH"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_index",
+          "code",
+          "message"
         ],
         "additionalProperties": false
       },

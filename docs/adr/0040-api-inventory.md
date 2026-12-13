@@ -340,7 +340,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | `AlbumRow`（列表行，无 ETag） | `id`、`name`、`state`、`revision`、`slot_count`、`fill: AlbumFill`、`cover: { item_id } \| null`、`created_at`、`updated_at`（含放置）、`actions: { copy, delete }` |
 | `Album`（册头，带 `ETag`） | `id`、`name`、`state`、`revision: int64`、`exporter`（交付导出器 `format`，建册时固定，M12）、`manifest: { pack, digest } \| null`（清单绑定与 ERP4 算出的最后一次应用的摘要，M12）、`slots: [{ id, name, requirements: [{ product_id, count: int32 }], spec: object \| null, conditions: Condition[], state: SlotState, title: string \| null, brief: string \| null }]`（后五项 M12，ADR-0042 §9：`spec` 只由 A20 写入；`conditions` 由产品的 `slot_spec` 从 `spec` 现算、只读，没有 `spec` 为空数组）（顺序即位置；格数 = `count` 之和，前端求）、`published_at \| null`、`created_at`、`deleted_at \| null`、`actions: { edit, withdraw, allocate, copy, delete }`；**不含**依赖格填充的字段 |
 | `Cell` | `id`、`slot_id`、`product_id`、`item: ItemSummary \| null` |
-| `AlbumCells`（`/cells`，无 ETag） | `cells: Cell[]`、`actions: { publish, export }`；册位状态、填充计数、进度由前端按 `cells` 分组算出 |
+| `AlbumCells`（`/cells`，无 ETag） | `cells: Cell[]`、`actions: { publish, export }`、`problems[]`（清单里已不存在的册位与件不再满足条件的格，含原因，2b 块 8）；册位状态、填充计数、进度由前端按 `cells` 分组算出 |
 | `RemovedCell` | `slot_id`、`cell_id`、`item: ItemSummary`（`:set-slots?validate_only=true` 的预览数据，不是 problem 扩展） |
 | `Placement` | `album: ObjectRef`、`album_state`、`slot_id`、`slot_index: int32`、`cell_id`、`item_id` |
 

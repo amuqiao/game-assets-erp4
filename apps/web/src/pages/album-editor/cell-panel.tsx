@@ -44,6 +44,7 @@ export function CellPanel({ gameId, albumId, place, product, edit, locate }: Cel
   const [refusal, setRefusal] = useState<{ title: string; conflicts: readonly CellConflict[] } | null>(null);
   const candidates = useAlbumCandidates(gameId, albumId, {
     product_id: cell.product_id,
+    slot_id: row.slot.id,
     ...(q === "" ? {} : { q }),
     page,
     page_size: CANDIDATE_PAGE_SIZE,

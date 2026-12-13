@@ -2758,12 +2758,21 @@ export interface components {
                 publish: components["schemas"]["ActionState"];
                 export: components["schemas"]["ActionState"];
             };
+            problems: components["schemas"]["AlbumCellProblem"][];
         };
         Cell: {
             id: string;
             slot_id: string;
             product_id: string;
             item: components["schemas"]["ItemSummary"] | null;
+        };
+        AlbumCellProblem: {
+            /** Format: int32 */
+            slot_index: number;
+            cell_id?: string;
+            /** @enum {string} */
+            code: "SLOT_STALE" | "CELL_SPEC_MISMATCH";
+            message: string;
         };
         ChangedCells: {
             cells: components["schemas"]["Cell"][];

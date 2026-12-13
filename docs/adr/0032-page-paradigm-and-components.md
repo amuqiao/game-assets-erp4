@@ -62,6 +62,7 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `FramePlayer` | `components/content/` | 序列帧播放：播放、暂停、循环、单步前后、速度（默认 8 fps，只在预览里，不保存）；洋葱皮（上一帧半透明叠在下面）（ADR-0042 §12，M11 阶段 2a） | 200 | antd |
 | `FrameCompare` | `components/content/` | 2–4 件序列帧并排、同一时钟同步播放（ADR-0042 §12，M11 阶段 2a） | 120 | antd |
 | `LayerView` | `components/content/` | 分层横条的逐层与叠加查看：按着色约定实时上色（任选颜色、黑白红并排对比）、锚点标记、按锚点旋转（ADR-0042 §12，M11 阶段 2a+） | 200 | antd |
+| `NineSlicePreview` | `components/content/` | 界面图的九宫格边距预览：浏览器原生 CSS `border-image` 按四个边距（`media.nine_slice` 指向的属性）切图，在最小、原尺寸、两倍与宽扁条几个尺寸下拉伸显示（ADR-0042 §12，M12 阶段 2b） | 120 | antd |
 | `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 
 | `Waveform` | `components/content/` | 按 96 段峰值画 SVG 波形，可显示播放进度、点击定位、接缝标线（ADR-0042 §12，M11 阶段 3a） | 80 | antd |

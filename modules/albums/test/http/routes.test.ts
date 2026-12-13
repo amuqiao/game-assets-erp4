@@ -145,6 +145,7 @@ const useCases: AlbumsUseCases = {
       publish: { allowed: false, reason_code: "ALBUM_NOT_FULL", reason: "还有 1 格未填" },
       export: { allowed: false, reason_code: "ALBUM_NOT_PUBLISHED", reason: "册不是已发布状态" },
     },
+    problems: [{ slot_index: 0, cell_id: "c1", code: "CELL_SPEC_MISMATCH", message: "不满足条件" }],
   }),
   setCells: async (_tx, _game, _album, changes) => {
     if (changes[0]?.item_id === "taken")
@@ -353,6 +354,9 @@ test("A11 answers the cells and the filling-dependent actions, without ETag", as
   expect(cells.statusCode).toBe(200);
   expect(cells.headers.etag).toBeUndefined();
   expect(cells.json().actions.publish).toMatchObject({ allowed: false, reason_code: "ALBUM_NOT_FULL" });
+  expect(cells.json().problems).toEqual([
+    { slot_index: 0, cell_id: "c1", code: "CELL_SPEC_MISMATCH", message: "不满足条件" },
+  ]);
 });
 
 test("A12 answers the changed cells; a conflict is 409 with conflicts[]; a request of more than 200 changes is 400", async () => {

@@ -94,11 +94,23 @@ export const Cell = z
   .strictObject({ id: z.string(), slot_id: z.string(), product_id: z.string(), item: ItemSummary.nullable() })
   .meta({ id: "Cell" });
 
+/** Why a slot or a cell stops the publishing: `cell_id` is absent for a slot problem. */
+export const AlbumCellProblem = z
+  .strictObject({
+    slot_index: z.int32().min(0),
+    cell_id: z.string().optional(),
+    code: z.enum(["SLOT_STALE", "CELL_SPEC_MISMATCH"]),
+    message: z.string(),
+  })
+  .meta({ id: "AlbumCellProblem" });
+
 /** Every cell of the album in order (A11, ≤5000, no paging, no `ETag`) and the actions that depend on the filling. */
 export const AlbumCells = z
   .strictObject({
     cells: z.array(Cell),
     actions: z.strictObject({ publish: ActionState, export: ActionState }),
+    /** Slots gone from the manifest and cells whose item no longer meets the slot's conditions (ADR-0042 §9). */
+    problems: z.array(AlbumCellProblem),
   })
   .meta({ id: "AlbumCells" });
 

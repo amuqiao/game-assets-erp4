@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
 import { rememberAlbum } from "../src/app/recent-albums.ts";
-import { ALBUM_ID, albumRow, cellId } from "./album-fixtures.ts";
+import { ALBUM_ID, albumHead, albumRow, cellId } from "./album-fixtures.ts";
 import { page } from "./fixtures.ts";
 import { CARD_ITEM, CARD_LADDER, CARD_LINEAGE, CARD_ROWS, itemId } from "./item-fixtures.ts";
 import { CARD_LAB_JOB_TYPES, job } from "./job-fixtures.ts";
@@ -34,7 +34,22 @@ beforeEach(() => {
 
 test("an item's 所在册位 lists each album and slot; a link opens the editor with its cell selected", async () => {
   const queries: URLSearchParams[] = [];
+  const slotOf = (id: string, title: string, brief: string) => ({
+    ...(albumHead(1).slots[0] as Schemas["Slot"]),
+    id,
+    title,
+    brief,
+  });
   server.use(
+    http.get(`/api/games/card-lab/albums/${ALBUM_ID}`, () =>
+      HttpResponse.json({ ...albumHead(1), slots: [slotOf("s", "第三关", "教学关")] }, { headers: { ETag: '"r"' } }),
+    ),
+    http.get(`/api/games/card-lab/albums/${OTHER_ID}`, () =>
+      HttpResponse.json(
+        { ...albumHead(1), id: OTHER_ID, slots: [slotOf("t", "首页底图", "主页背景")] },
+        { headers: { ETag: '"r"' } },
+      ),
+    ),
     http.get("/api/games/card-lab/album-placements", ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       return HttpResponse.json(
@@ -62,8 +77,11 @@ test("an item's 所在册位 lists each album and slot; a link opens the editor 
   const router = renderApp(`/games/card-lab/items/${CARD_ITEM.id}`);
   const list = within(await screen.findByRole("list", { name: "所在册位" }));
   expect(queries[0]?.get("item_id")).toBe(CARD_ITEM.id);
+  // The slot's title and brief come from the album head.
+  expect(await list.findByText("教学关")).toBeDefined();
+  expect(await list.findByText("主页背景")).toBeDefined();
   const entries = list.getAllByRole("listitem").map((entry) => entry.textContent);
-  expect(entries).toEqual(["新手册 · 第 3 册位草稿", "进阶册 · 第 1 册位已发布"]);
+  expect(entries).toEqual(["新手册 · 第 3 册位草稿第三关教学关", "进阶册 · 第 1 册位已发布首页底图主页背景"]);
   fireEvent.click(list.getByRole("link", { name: "新手册 · 第 3 册位" }));
   await waitFor(() => expect(router.state.location.pathname).toBe(`/games/card-lab/albums/${ALBUM_ID}`));
   expect(router.state.location.search).toEqual({ cell: cellId(2, 1) });
@@ -137,6 +155,7 @@ test("opening an album in the editor records it for 继续上次的册", async (
       HttpResponse.json({
         cells: [],
         actions: { publish: { allowed: false }, export: { allowed: false } },
+        problems: [],
       } satisfies Schemas["AlbumCells"]),
     ),
   );

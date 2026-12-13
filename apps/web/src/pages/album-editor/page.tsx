@@ -22,6 +22,7 @@ import { PlanPanel, usePlanPreview } from "./plan-panel.tsx";
 import type { AlbumEditorSearch } from "./search.ts";
 import { SlotMap } from "./slot-map.tsx";
 import { SlotRows, type SlotRowsHandle } from "./slot-rows.tsx";
+import { conditionLine, SlotSpec, UnsatisfiedList, unsatisfiedPlaces } from "./spec-panel.tsx";
 
 const route = getRouteApi("/games/$gameId/albums/$albumId");
 
@@ -92,6 +93,9 @@ export function AlbumEditorPage() {
     const place = findCell(rows, cellId);
     return place ? `#${place.row.index + 1} ${place.row.slot.name} · 第 ${place.position + 1} 格` : "已不存在的格";
   };
+  const unsatisfied = unsatisfiedPlaces(rows, cells.data.problems);
+  const locatePlace = (place: { readonly slotIndex: number; readonly cellId: string | undefined }) =>
+    locateProblem({ slot_index: place.slotIndex, ...(place.cellId === undefined ? {} : { cell_id: place.cellId }) });
   const selectedGhost = selected === undefined ? undefined : plan.ghostOf?.(selected.cell);
   const planSelection =
     selected === undefined || selectedGhost === undefined
@@ -164,6 +168,10 @@ export function AlbumEditorPage() {
               onLocate={locateProblem}
               onClose={() => patch({ export: undefined })}
             />
+          )}
+          <UnsatisfiedList places={unsatisfied} onLocate={locatePlace} />
+          {selected === undefined ? null : (
+            <SlotSpec slot={selected.row.slot} conditionsOf={conditionLine(productById, selected.row)} />
           )}
           {selected === undefined ? (
             <Typography.Text type="secondary">选择一格，查看它的件与候选</Typography.Text>

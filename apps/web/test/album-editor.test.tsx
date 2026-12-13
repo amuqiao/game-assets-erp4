@@ -145,12 +145,18 @@ test("an empty cell's candidates come from A19 and are searchable; putting one i
   const selected = await panel();
   expect(selected.getByText("这一格还是空的")).toBeDefined();
   expect(await selected.findByRole("listitem", { name: "fire-21-1" })).toBeDefined();
-  expect(candidateQueries.at(-1)).toEqual({ product_id: "card", page: 1, page_size: 5 });
+  expect(candidateQueries.at(-1)).toEqual({ product_id: "card", slot_id: slotId(0), page: 1, page_size: 5 });
 
   fireEvent.change(selected.getByRole("searchbox", { name: "搜索候选" }), { target: { value: "water" } });
   fireEvent.keyDown(selected.getByRole("searchbox", { name: "搜索候选" }), { key: "Enter", code: "Enter" });
   await waitFor(() =>
-    expect(candidateQueries.at(-1)).toEqual({ product_id: "card", q: "water", page: 1, page_size: 5 }),
+    expect(candidateQueries.at(-1)).toEqual({
+      product_id: "card",
+      slot_id: slotId(0),
+      q: "water",
+      page: 1,
+      page_size: 5,
+    }),
   );
   const water = await selected.findByRole("listitem", { name: "water-31-2" });
   await waitFor(() => expect(selected.queryByRole("listitem", { name: "fire-21-1" })).toBeNull());

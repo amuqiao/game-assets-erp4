@@ -104,6 +104,19 @@ export async function albumCellsView(
       publish: actionState(deps.registry.errors, publishRefusal(facts, ordered, checks)),
       export: actionState(deps.registry.errors, exportRefusal(facts)),
     },
+    problems: [
+      ...checks.stale.map((s) => ({
+        slot_index: s.slot_index,
+        code: "SLOT_STALE" as const,
+        message: `册位「${s.name}」已不在清单里`,
+      })),
+      ...checks.unmet.map((c) => ({
+        slot_index: c.slot_index,
+        cell_id: c.cell_id,
+        code: "CELL_SPEC_MISMATCH" as const,
+        message: `册位「${c.slot_name}」的格里的件不满足条件`,
+      })),
+    ],
   };
 }
 

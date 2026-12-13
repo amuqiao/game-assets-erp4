@@ -39,6 +39,7 @@ import { AudioPlayer } from "../../components/content/audio-player.tsx";
 import { FramePlayer } from "../../components/content/frame-player.tsx";
 import { FrameView } from "../../components/content/frame-view.tsx";
 import { LayerView } from "../../components/content/layer-view.tsx";
+import { NineSlicePreview } from "../../components/content/nine-slice-preview.tsx";
 import type { DetailKind, DetailProps, OpenRef } from "../../components/detail-drawer.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../components/item/item-thumb.tsx";
@@ -48,6 +49,7 @@ import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
 import { defaultLoop, descriptionOf, isAudio, waveformOf } from "../../lib/audio.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
+import { nineSliceOf } from "../../lib/nine-slice.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { AudioOriginal } from "./audio-original.tsx";
 import { ItemAuditTrail } from "./audit-trail.tsx";
@@ -263,6 +265,8 @@ function ContentPreview({
     );
   // 横条原件（产品声明了 `media.frames`）：帧视图、播放（多帧时）与原图（ADR-0042 §12）。
   const strip = word === "图片" ? stripFramesOf(product, item.attributes) : null;
+  // 界面图（产品声明了 `media.nine_slice`）：九宫格预览与原图（ADR-0042 §12）。
+  const nine = word === "图片" ? nineSliceOf(product, item.attributes) : ({ kind: "none" } as const);
   return (
     <Flex vertical gap="small">
       {strip !== null ? (
@@ -301,6 +305,23 @@ function ContentPreview({
                   },
                 ]
               : []),
+            { key: "raw", label: "原图", children: preview },
+          ]}
+        />
+      ) : nine.kind !== "none" ? (
+        <Tabs
+          size="small"
+          items={[
+            {
+              key: "nine",
+              label: "九宫格",
+              children:
+                nine.kind === "invalid" ? (
+                  <Alert type="warning" showIcon title={`边距属性「${nine.attribute}」缺失或不是非负整数`} />
+                ) : (
+                  <NineSlicePreview src={url} margins={nine.margins} alt={item.title} />
+                ),
+            },
             { key: "raw", label: "原图", children: preview },
           ]}
         />
