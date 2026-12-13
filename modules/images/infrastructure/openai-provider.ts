@@ -4,9 +4,13 @@
 // spent); 408, 5xx, network errors, timeouts, aborts and malformed responses are unknown outcomes. The provider's
 // message never leaves this file (it may quote the key): only status and cause. A request with reference images goes to
 // `images.edit` with the references as PNG files, in order (ADR-0042 §6); without, to `images.generate`.
-import { classifyOpenAIError, createOpenAIClient, type OpenAIAccount } from "@erp4/platform/openai";
-import type OpenAI from "openai";
-import { toFile } from "openai";
+import {
+  classifyOpenAIError,
+  createOpenAIClient,
+  type OpenAI,
+  type OpenAIAccount,
+  toFile,
+} from "@erp4/platform/openai";
 import { z } from "zod";
 import type { ImageProvider, ProviderOutcome } from "../application/ports.ts";
 import { IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";

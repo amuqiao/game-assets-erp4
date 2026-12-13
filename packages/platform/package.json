@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./connection": "./src/connection/index.ts",
     "./tables": "./src/tables.ts",
-    "./openai": "./src/openai/index.ts"
+    "./openai": "./src/openai/index.ts",
+    "./gemini": "./src/gemini/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -17,6 +18,7 @@
     "@erp4/sdk": "workspace:*",
     "@fastify/multipart": "10.1.8",
     "@fastify/swagger": "9.9.5",
+    "@google/genai": "3.6.1",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
     "fastify-zod-openapi": "5.7.0",

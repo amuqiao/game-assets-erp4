@@ -9,7 +9,10 @@
 //   = the caller's provider timeout;
 // - thrown errors classified: 4xx but 408 is a refusal; 408, 5xx, network errors, timeouts, aborts and anything else are
 //   unknown. The provider's message never leaves the caller's adapter (it may quote the key or the request).
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
+
+/** The SDK itself, for adapters and tests: one instance in the workspace, so `instanceof` on its errors holds. */
+export { OpenAI, toFile };
 
 /** The OpenAI account from the process configuration (ERP4_OPENAI_API_KEY, ERP4_OPENAI_BASE_URL). */
 export interface OpenAIAccount {

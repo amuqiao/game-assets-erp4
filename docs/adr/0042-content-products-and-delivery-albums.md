@@ -104,7 +104,7 @@
 | `GEMINI` | `lyria-3-clip-preview` | 固定 30 秒 | MP3 | 按次 $0.04 | 短乐素材、短循环 |
 | `GEMINI` | `lyria-3.5`（官方推荐的新一代） | 由提示词控制，字典给上限，超出由规整截断 | WAV 或 MP3（以字典为准） | 按次 $0.08 | 背景音乐 |
 
-  - 密钥 `ERP4_GEMINI_API_KEY`（可选 `ERP4_GEMINI_BASE_URL`）进严格配置；客户端在 `@erp4/platform/gemini`，用官方 SDK `@google/genai`，入口按官方音乐生成文档（`interactions.create`）。**关掉 SDK 自带重试**：`interactions` 默认 `maxRetries: 4`（408、409、429、5xx 与连接错误都会重发），每次调用显式传 `maxRetries: 0`，重试只由 Job 引擎决定；用 msw 测「返回 503 只发出 1 个请求」。
+  - 密钥 `ERP4_GEMINI_API_KEY`（可选 `ERP4_GEMINI_BASE_URL`）进严格配置；客户端在 `@erp4/platform/gemini`，用官方 SDK `@google/genai`，入口用 `models.generateContent`（gaa 已用它实际出过 Lyria 音乐；不传 `retryOptions` 时只发一次）。不用 `interactions.create`：它默认 `maxRetries: 4`（408、409、429、5xx 与连接错误都会重发）并自动续传，要关的东西更多；若官方停用 `generateContent` 的 Lyria 入口再换，并显式传 `maxRetries: 0`、`automatic_continuation: false`。重试只由 Job 引擎决定；用 msw 测「返回 503 只发出 1 个请求」。
   - 响应成功但没有音频块（Clip 总带歌词文本块，音频可能缺）→ `AUDIO_NO_OUTPUT`，按已计费处理（花费记为确定、计入熔断），同 gaa 的做法。
   - 每游戏设置 `/audio-settings` 记**按 `kind` 的两对**默认 `{ provider, model }`；根受理时两对一起冻结（根受理时还不知道子 Job 的 `kind`），预检要求两对都已设置，否则 `AUDIO_PROVIDER_NOT_SET`（同生图的未设置码）。
 - **只买一次与熔断**照搬 ADR-0019 §3–§4 的状态机与同根咨询锁；按次计价的静态价格表（`modules/audio/domain/pricing.ts`）；`FAKE` 不记 `cost`；付费调用的授权同 ADR-0039 §3。
@@ -113,7 +113,7 @@
   - 规整 `normalizeAudio`（`AUDIO_NORMALIZE_PROCESS`）：解码（WAV 任意采样率与位深、MP3、OGG Vorbis；解码器报出错误即失败，不静默截短）→ 重采样到 48 kHz（多相窗函数 sinc，自写，确定性）→ 声道按游戏参数（音效下混单声道，音乐保留立体声）→ 响度按游戏给的目标归一：先线性增益，真峰值超上限时用前视限幅补足，补增益至多 8 dB（瞬态音效常差几个 LU，同 gaa）→ 修首尾静音 → 写规范 WAV；超出产品上限的长度先截断。读出原格式、原采样率、增益、限幅量、裁掉的静音。
   - 按乐句截取 `trimPhrase`（`AUDIO_TRIM_PROCESS`）：在目标长度的 0.7–1.0 倍之间找能量最低的 50 ms 处截断，尾部淡出（默认 300 ms），起点由游戏 Job 给（同 gaa 的 `cut_phrase`；配合提示词里带时间的结构描述）。
   - 循环交叉淡化 `loopCrossfade`（`AUDIO_LOOP_PROCESS`）：把尾部一段与开头等功率交叉淡化，使首尾可接（同 gaa 的 `loop_crossfade`）；读出淡化前后的接缝读数。
-  - 本地合成 `synthesize`（`AUDIO_SYNTH_PROCESS`）：分层配方（振荡器或噪声、起止频率与音高曲线、起音与衰减、增益；种子；房间混响），确定性，直接出规范 WAV（单声道）。配方是游戏的数据（预设在游戏代码里，平台 SDK 不放游戏类别）；不经文本模型生成配方。
+  - 本地合成 `synthesize`（`AUDIO_SYNTH_PROCESS`）：分层配方（振荡器或噪声、起止频率与音高曲线、起音与衰减、增益、声像；种子；房间混响），确定性，出 48 kHz PCM，再经规整定声道与响度（规整只有一处）。配方是游戏的数据（预设在游戏代码里，平台 SDK 不放游戏类别）；不经文本模型生成配方。
   - 平台 SDK 不放运行时变体（轮换、变调）：那是游戏运行时的事（§13）。
 - **体积**：内容上限按产品声明（产品 `media` 加 `max_bytes`，缺省沿用现行 32 MiB）；音乐与参考音频声明 64 MiB。导入（I11）与产件按同一值校验（I11 的 `metadata` 在前、按产品限额已实现）。
 

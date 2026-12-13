@@ -139,7 +139,7 @@
 
 ### 音频依赖（3a 三项用户 2026-12-13 同意，ADR-0042 §11）
 
-M11 阶段 3a（`audio`）：Lyria 用官方 SDK `@google/genai` 3.6.1（Apache-2.0，2026-11-18），只在 `@erp4/platform/gemini`；`interactions.create` 默认 `maxRetries: 4`，每次调用显式传 `maxRetries: 0`，用 msw 测 503 只发 1 次；响应用 zod 解析。模型返回 MP3、导入的参考音频为 MP3 或 OGG 时在游戏 Job 里解码（`mpg123-decoder` 1.0.3、`@wasm-audio-decoders/ogg-vorbis` 0.1.20，均为 MIT 封装，只在 `@erp4/sdk/audio`；解码出错放在返回的 `errors` 里，见到即失败）。要求 JS 或内联 WASM，不用 ffmpeg 等外部二进制；锁精确版本，实现时读源码与实测的结论补进本节。重采样自写（多相窗函数 sinc）：只有「任意采样率到 48 kHz」一种用法，确定性要自己守住。MP3 编码器在阶段 3b 另行准入。
+M11 阶段 3a（`audio`）：Lyria 用官方 SDK `@google/genai` 3.6.1（Apache-2.0，2026-11-18），只在 `@erp4/platform/gemini`；调用 `models.generateContent`（不传 `retryOptions` 时只发一次；不用默认重试 4 次的 `interactions.create`），用 msw 测 503 只发 1 次；响应用 zod 解析。模型返回 MP3、导入的参考音频为 MP3 或 OGG 时在游戏 Job 里解码（`mpg123-decoder` 1.0.3、`@wasm-audio-decoders/ogg-vorbis` 0.1.20，均为 MIT 封装，只在 `@erp4/sdk/audio`；解码出错放在返回的 `errors` 里，见到即失败）。要求 JS 或内联 WASM，不用 ffmpeg 等外部二进制；锁精确版本，实现时读源码与实测的结论补进本节。重采样自写（多相窗函数 sinc）：只有「任意采样率到 48 kHz」一种用法，确定性要自己守住。MP3 编码器在阶段 3b 另行准入。
 
 | 用途 | 候选 | 已知许可（准入时复核） |
 | --- | --- | --- |

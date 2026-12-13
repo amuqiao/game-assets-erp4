@@ -6,8 +6,7 @@
 // tokens included). 4xx but 408 is a refusal; 408, 5xx, network errors, timeouts and aborts leave it unavailable; a
 // response that came but is cut short (`incomplete`), refused or of another shape is invalid output. The provider's
 // message never leaves this file (it may echo the request).
-import { classifyOpenAIError, createOpenAIClient, type OpenAIAccount } from "@erp4/platform/openai";
-import type OpenAI from "openai";
+import { classifyOpenAIError, createOpenAIClient, type OpenAI, type OpenAIAccount } from "@erp4/platform/openai";
 import { z } from "zod";
 import type { TextOutcome, TextProviderAdapter, TextRequest, TextUsage } from "../application/ports.ts";
 import { TEXT_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";

@@ -41,6 +41,9 @@ export const PlatformConfigSchema = z
     /** OpenAI image provider (ADR-0019 §2): passed to the SDK explicitly; unset means the provider is not configured. */
     ERP4_OPENAI_API_KEY: z.string().min(1).optional(),
     ERP4_OPENAI_BASE_URL: httpUrl.optional(),
+    /** Google Gemini 音频供应商（Lyria，ADR-0042 §7）：显式传给 SDK；不设即未配置。 */
+    ERP4_GEMINI_API_KEY: z.string().min(1).optional(),
+    ERP4_GEMINI_BASE_URL: httpUrl.optional(),
     ERP4_DEV_ENDPOINTS: textBoolean(),
     ERP4_LOG_LEVEL: z.enum(LOG_LEVELS),
     /** Readable log lines on stdout (pino-pretty) for local development; JSON otherwise (ADR-0022 §2). */

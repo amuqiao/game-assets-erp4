@@ -5,10 +5,9 @@
 // an SDK holding the `fetch` it saw at construction would bypass the interception (and msw refuses what it does not
 // handle, so nothing leaves the process).
 
-import { CUSTOM_HEADERS_VARIABLE, classifyOpenAIError, createOpenAIClient } from "@erp4/platform/openai";
+import { CUSTOM_HEADERS_VARIABLE, classifyOpenAIError, createOpenAIClient, OpenAI } from "@erp4/platform/openai";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { solidPng } from "../../infrastructure/fake-provider.ts";
 import { createOpenAIProvider } from "../../infrastructure/openai-provider.ts";
