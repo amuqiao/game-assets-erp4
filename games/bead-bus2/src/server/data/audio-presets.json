@@ -142,7 +142,7 @@
       "decay_seconds": 0.12,
       "duration_seconds": 0.3,
       "description": "轻拒绝：柔和的低音一声，提示这一步不行但不责备",
-      "category": "user_interface"
+      "category": "impacts"
     },
     {
       "name": "reject_dull",
@@ -175,7 +175,7 @@
       "decay_seconds": 0.3,
       "duration_seconds": 0.8,
       "description": "胜利：上行的短乐句，通关",
-      "category": "games"
+      "category": "music"
     },
     {
       "name": "fail",
@@ -186,7 +186,7 @@
       "decay_seconds": 0.4,
       "duration_seconds": 0.8,
       "description": "失败：下滑的短乐句，未通关",
-      "category": "games"
+      "category": "music"
     }
   ]
 }
