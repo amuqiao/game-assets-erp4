@@ -18,6 +18,7 @@ import {
   createLogger,
   createS3Storage,
   type Database,
+  IMAGE_REFERENCES_BASIS_KEY,
   PLATFORM_ERRORS,
   type S3Storage,
   type S3StorageOptions,
@@ -51,6 +52,12 @@ export const EVIDENCE_EXPIRED = {
   retryable: false,
 } as const;
 
+/** The two reference codes `audio.generate` may fail with, owned by the images module; stood in here for the same reason. */
+export const REFERENCE_ERRORS = [
+  { code: "IMAGE_REFERENCE_NOT_GRANTED", status: 422, title: "参考图不在本根 Job 的输入里", retryable: false },
+  { code: "IMAGE_REFERENCE_MISSING", status: 422, title: "参考图的原件已不在", retryable: false },
+] as const;
+
 const poll = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 /** Which of the named gates are open (`fixture.gates`). */
@@ -71,8 +78,8 @@ function gatesOf(pool: pg.Pool): Gates {
  * `no-audio:` is a response without audio (charged PAID). Anything else is a free clip.
  */
 function script(probe: Probe, gates: Gates) {
-  return async (request: { prompt: string }): Promise<FakeAction | undefined> => {
-    const prompt = request.prompt;
+  return async (request: { params: { prompt: string } }): Promise<FakeAction | undefined> => {
+    const { prompt } = request.params;
     await probe.record(PROVIDER_LOG, 0, `provider:${prompt}`);
     if (prompt.startsWith("hold:"))
       for (;;) {
@@ -105,7 +112,7 @@ function failpoints(probe: Probe, gates: Gates, bootId: string) {
 const BuyParams = z.strictObject({
   prompts: z.array(z.string()).min(1),
   sequential: z.boolean(),
-  kind: z.enum(["SFX", "MUSIC"]).default("SFX"),
+  type: z.enum(["SFX", "MUSIC", "VOICE"]).default("SFX"),
   duration_ms: z.int().default(500),
 });
 const BuyResult = z.strictObject({ outcomes: z.array(z.string()) });
@@ -162,7 +169,7 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
     sends,
     now: clock.now,
     // The same scripted fake also stands in for Gemini (a paid provider without an account), so a game can pick its
-    // models for a kind and admission checks run against real model limits.
+    // models for a type and admission checks run against real model limits.
     providers: { FAKE: standIn, GEMINI: standIn },
     failpoint: failpoints(probe, gates, bootId),
     delay: async () => undefined,
@@ -193,7 +200,7 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
         ctx.submitChild(
           keys[i] as string,
           "audio.generate",
-          { kind: params.kind, prompt: params.prompts[i] as string, duration_ms: params.duration_ms },
+          { type: params.type, prompt: params.prompts[i] as string, duration_ms: params.duration_ms },
           { required: false },
         );
       const outcomes: string[] = [];
@@ -213,6 +220,38 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
       return { outcomes };
     },
   });
+  // A root that grants image references (as a production does) and buys one clip that asks for `references` of them.
+  const refs = defineJob({
+    type: "fixture.refs",
+    title: "夹具：带参考买音频",
+    description: "Grants references in its basis and buys one clip using `references`.",
+    visibility: "PUBLIC",
+    kind: "PLAIN",
+    execution: "ORCHESTRATED",
+    queue: ORCHESTRATION_QUEUE.name,
+    childTypes: ["audio.generate"],
+    params: z.strictObject({
+      prompt: z.string(),
+      granted: z.array(z.strictObject({ item_id: z.string(), sha256: z.string() })),
+      references: z.array(z.strictObject({ sha256: z.string() })),
+    }),
+    result: z.strictObject({ evidence_id: z.string() }),
+    errors: ["AUDIO_MODEL_UNSUPPORTED", "IMAGE_REFERENCE_NOT_GRANTED", "IMAGE_REFERENCE_MISSING"],
+    admit: async (_tx, request) => ({
+      basis: request.params.granted.length === 0 ? {} : { [IMAGE_REFERENCES_BASIS_KEY]: request.params.granted },
+    }),
+    async run(ctx, params) {
+      await ctx.submitChild(
+        "clip",
+        "audio.generate",
+        { type: "MUSIC", prompt: params.prompt, image_references: params.references },
+        { required: true },
+      );
+      const child = (await ctx.awaitChildren(["clip"])).children.clip;
+      if (child?.state !== "SUCCEEDED") throw new Error("required child did not succeed");
+      return { evidence_id: (child.result as { evidence_id: string }).evidence_id };
+    },
+  });
   const hold = defineJob({
     type: "fixture.hold",
     title: "夹具：持有证据",
@@ -230,10 +269,12 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
     },
   });
   engine.register({
-    types: [...parts.jobs.types, buy, hold],
+    types: [...parts.jobs.types, buy, refs, hold],
     queues: [...parts.jobs.queues, ORCHESTRATION_QUEUE, DEFAULT_QUEUE],
   });
-  engine.freeze(createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...AUDIO_ERRORS, EVIDENCE_EXPIRED]));
+  engine.freeze(
+    createErrorRegistry([...PLATFORM_ERRORS, ...JOBS_ERRORS, ...AUDIO_ERRORS, EVIDENCE_EXPIRED, ...REFERENCE_ERRORS]),
+  );
   return {
     database,
     storage,

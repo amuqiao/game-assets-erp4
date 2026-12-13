@@ -6,7 +6,7 @@
 // deferred, in-flight ones awaited). Crash windows are in crash.test.ts.
 import { randomUUID } from "node:crypto";
 import type { JobView } from "@erp4/jobs";
-import { AppError, runInContext } from "@erp4/platform";
+import { AppError, blobKey, runInContext, sha256Hex } from "@erp4/platform";
 import { createTestDatabase, type TestDatabase } from "@erp4/testkit";
 import {
   applyJobsSchema,
@@ -42,7 +42,7 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-const SFX = { kind: "SFX", duration_ms: 500 } as const;
+const SFX = { type: "SFX", duration_ms: 500 } as const;
 const wait = (id: string, until: Parameters<typeof waitForJob>[3]) => waitForJob(h.engine, h.database, id, until);
 const root = async (prompt: string, over: Record<string, unknown> = {}) =>
   (await submit(h.engine, h.database, "audio.generate", { prompt, ...SFX, ...over }, { source: "DEV" })).job.id;
@@ -74,11 +74,17 @@ type Pair = { provider: "FAKE" | "GEMINI"; default_model: string };
 const FAKE_PAIR: Pair = { provider: "FAKE", default_model: "fake-audio" };
 const CLIP_PAIR: Pair = { provider: "GEMINI", default_model: "lyria-3-clip-preview" };
 
-async function setProviders(sfx: Pair, music: Pair) {
+const EMPTY: { provider: null; default_model: null } = { provider: null, default_model: null };
+
+async function setProviders(
+  sfx: Pair | typeof EMPTY,
+  music: Pair | typeof EMPTY,
+  voice: Pair | typeof EMPTY = FAKE_PAIR,
+) {
   return asClient(() =>
     h.database.transaction(async (tx) => {
       const current = await h.parts.useCases.readSettings(tx, "example");
-      return h.parts.useCases.updateSettings(tx, "example", current.etag, { sfx, music });
+      return h.parts.useCases.updateSettings(tx, "example", current.etag, { sfx, music, voice });
     }),
   );
 }
@@ -94,7 +100,7 @@ async function refused(work: () => Promise<unknown>): Promise<string> {
 }
 
 describe("admission (ADR-0042 §7)", () => {
-  test("a root whose call closure reaches audio.generate needs the game's two pairs, validate_only too", async () => {
+  test("a root whose call closure reaches audio.generate needs the game's audio setting, validate_only too", async () => {
     expect(await refused(() => root("x"))).toBe("AUDIO_PROVIDER_NOT_SET");
     expect(await refused(() => buy(["x"], true))).toBe("AUDIO_PROVIDER_NOT_SET");
     expect(
@@ -117,12 +123,17 @@ describe("admission (ADR-0042 §7)", () => {
     await h.probe.openGate("never-mind");
   });
 
-  test("settings: unknown models are refused; both pairs are saved together with a new revision and audited", async () => {
+  test("settings: unknown models are refused; the three pairs are saved together with a new revision and audited", async () => {
     expect(await refused(() => setProviders(FAKE_PAIR, { provider: "FAKE", default_model: "lyria-3.5" }))).toBe(
       "AUDIO_MODEL_UNKNOWN",
     );
+    // The default model of a pair must serve its type (the speech model does not serve music).
+    expect(
+      await refused(() => setProviders(FAKE_PAIR, { provider: "GEMINI", default_model: "gemini-3.8-flash-tts" })),
+    ).toBe("AUDIO_MODEL_UNSUPPORTED");
     const saved = await setProviders(FAKE_PAIR, FAKE_PAIR);
-    expect(saved.view).toMatchObject({ sfx: FAKE_PAIR, music: FAKE_PAIR, revision: 1 });
+    expect(saved.view).toMatchObject({ sfx: FAKE_PAIR, music: FAKE_PAIR, voice: FAKE_PAIR, revision: 1 });
+    expect(saved.view.models.map((m) => m.id)).toContain("gemini-3.8-flash-tts");
     // The Gemini stand-in counts as a configured account here; the fake needs none.
     expect(saved.view.providers.map((p) => [p.id, p.configured])).toEqual([
       ["GEMINI", true],
@@ -131,41 +142,46 @@ describe("admission (ADR-0042 §7)", () => {
     const stale = await refused(() =>
       asClient(() =>
         h.database.transaction((tx) =>
-          h.parts.useCases.updateSettings(tx, "example", '"stale"', { sfx: FAKE_PAIR, music: FAKE_PAIR }),
+          h.parts.useCases.updateSettings(tx, "example", '"stale"', {
+            sfx: FAKE_PAIR,
+            music: FAKE_PAIR,
+            voice: FAKE_PAIR,
+          }),
         ),
       ),
     );
     expect(stale).toBe("PRECONDITION_FAILED");
   });
 
-  test("the two pairs are frozen into the root's basis and inherited by the child", async () => {
+  test("the three pairs are frozen into the root's basis and inherited by the child", async () => {
     const id = await buy(["plain:frozen"], true);
     const parent = await wait(id, "SUCCEEDED");
-    const frozen = { sfx: { provider: "FAKE", model: "fake-audio" }, music: { provider: "FAKE", model: "fake-audio" } };
+    const pair = { provider: "FAKE", model: "fake-audio" };
+    const frozen = { sfx: pair, music: pair, voice: pair };
     expect(parent.basis).toMatchObject({ audio_provider: frozen });
     const [child] = await children(id);
     expect((await readJob(h.engine, h.database, child as string)).basis).toMatchObject({ audio_provider: frozen });
   });
 
-  test("each kind runs on its own pair; a duration or a prompt beyond the frozen model is refused, nothing bought", async () => {
+  test("each type runs on its own pair; a duration or a prompt beyond the frozen model is refused, nothing bought", async () => {
     await setProviders(FAKE_PAIR, CLIP_PAIR);
     try {
       const sfx = await wait(await root("plain:sfx-pair"), "SUCCEEDED");
-      const music = await wait(await root("plain:music-pair", { kind: "MUSIC", duration_ms: 20_000 }), "SUCCEEDED");
+      const music = await wait(await root("plain:music-pair", { type: "MUSIC", duration_ms: 20_000 }), "SUCCEEDED");
       expect([(await call(sfx.id))?.model, (await call(music.id))?.model]).toEqual([
         "fake-audio",
         "lyria-3-clip-preview",
       ]);
       expect([(await call(sfx.id))?.provider, (await call(music.id))?.provider]).toEqual(["FAKE", "GEMINI"]);
 
-      expect(await refused(() => root("plain:too-long", { kind: "MUSIC", duration_ms: 45_000 }))).toBe(
+      expect(await refused(() => root("plain:too-long", { type: "MUSIC", duration_ms: 45_000 }))).toBe(
         "AUDIO_MODEL_UNSUPPORTED",
       );
-      expect(await refused(() => root("p".repeat(2500), { kind: "MUSIC", duration_ms: 10_000 }))).toBe(
+      expect(await refused(() => root("p".repeat(2500), { type: "MUSIC", duration_ms: 10_000 }))).toBe(
         "AUDIO_PROMPT_TOO_LONG",
       );
       // The same request as an effect runs on the fake, which has no such limit.
-      expect(await refused(() => root("p".repeat(2500), { kind: "SFX" })).catch(() => "none")).toBe("none");
+      expect(await refused(() => root("p".repeat(2500), { type: "SFX" })).catch(() => "none")).toBe("none");
       expect(await providerCalls("plain:too-long")).toBe(0);
     } finally {
       await setProviders(FAKE_PAIR, FAKE_PAIR);
@@ -185,7 +201,7 @@ describe("buying", () => {
     expect(content.media_type).toBe("audio/wav");
     expect(
       Buffer.from(content.content).equals(
-        Buffer.from(fakeAudio({ model: "fake-audio", kind: "SFX", prompt: "plain:ping", duration_ms: 500 })),
+        Buffer.from(fakeAudio({ model: "fake-audio", type: "SFX", prompt: "plain:ping", duration_ms: 500 })),
       ),
     ).toBe(true);
     const page = await h.database.transaction((tx) =>
@@ -234,6 +250,112 @@ describe("buying", () => {
     expect(failure(job)).toBe("COST_UNKNOWN");
     expect(await call(id)).toMatchObject({ state: "UNKNOWN", sha256: null });
     expect((await attempts(id))[0]?.cost?.status).toBe("PENDING");
+  });
+});
+
+describe("types, model override, references, audio.custom (ADR-0042 §6, §7)", () => {
+  const FAKE_BYTES = new TextEncoder().encode("a png, pretending");
+  const digest = sha256Hex(FAKE_BYTES);
+  const withRefs = (prompt: string, granted: boolean, references = [{ sha256: digest }]) =>
+    submit(h.engine, h.database, "fixture.refs", {
+      prompt,
+      granted: granted ? [{ item_id: "item-1", sha256: digest }] : [],
+      references,
+    });
+
+  test("a request of a type whose pair is empty is refused with AUDIO_PROVIDER_NOT_SET; the other types are not", async () => {
+    await setProviders(FAKE_PAIR, FAKE_PAIR, EMPTY);
+    try {
+      expect(await refused(() => root("plain:voice", { type: "VOICE", duration_ms: undefined }))).toBe(
+        "AUDIO_PROVIDER_NOT_SET",
+      );
+      expect((await wait(await root("plain:music-still"), "SUCCEEDED")).state).toBe("SUCCEEDED");
+      // The root freezes the empty pair as empty (it does not know its children's type).
+      const id = await buy(["plain:frozen-empty"], true);
+      expect((await wait(id, "SUCCEEDED")).basis).toMatchObject({ audio_provider: { voice: null } });
+    } finally {
+      await setProviders(FAKE_PAIR, FAKE_PAIR);
+    }
+  });
+
+  test("`model?` overrides the default within the type's frozen provider only; capabilities are checked on it", async () => {
+    await setProviders(FAKE_PAIR, CLIP_PAIR);
+    try {
+      const other = await wait(
+        await root("plain:override", { type: "MUSIC", duration_ms: 20_000, model: "lyria-3.5" }),
+        "SUCCEEDED",
+      );
+      expect((await call(other.id))?.model).toBe("lyria-3.5");
+      // A model of another provider than the type's frozen one is refused; the speech model does not serve music.
+      expect(await refused(() => root("plain:foreign", { type: "MUSIC", model: "fake-audio" }))).toBe(
+        "AUDIO_MODEL_UNSUPPORTED",
+      );
+      expect(await refused(() => root("plain:tts", { type: "MUSIC", model: "gemini-3.8-flash-tts" }))).toBe(
+        "AUDIO_MODEL_UNSUPPORTED",
+      );
+      // Parameters the model does not take are refused, never dropped.
+      expect(await refused(() => root("plain:style", { type: "MUSIC", style: "calm" }))).toBe(
+        "AUDIO_MODEL_UNSUPPORTED",
+      );
+      expect(await providerCalls("plain:foreign")).toBe(0);
+    } finally {
+      await setProviders(FAKE_PAIR, FAKE_PAIR);
+    }
+  });
+
+  test("the model's own text comes back in the result and survives a rerun's delivery", async () => {
+    const job = await wait(await root("plain:lyrics", { type: "MUSIC", lyrics: "[Verse]\nla la" }), "SUCCEEDED");
+    expect(job.result).toMatchObject({ model: "fake-audio", text: "[Verse]\nla la" });
+  });
+
+  test("image references must be granted by the root: none granted → IMAGE_REFERENCE_NOT_GRANTED, nothing bought", async () => {
+    // The child is refused when the parent submits it: the parent ends with the code, no child Job exists.
+    const asked = await wait((await withRefs("plain:no-grant", false)).job.id, "FAILED");
+    expect(failure(asked)).toBe("IMAGE_REFERENCE_NOT_GRANTED");
+    expect(await children(asked.id)).toEqual([]);
+    expect(await providerCalls("plain:no-grant")).toBe(0);
+  });
+
+  test("a granted reference whose original is gone fails before anything is paid; present, it reaches the provider", async () => {
+    const gone = await wait((await withRefs("plain:gone", true)).job.id, "FAILED");
+    const [child] = await children(gone.id);
+    expect(failure(await readJob(h.engine, h.database, child as string))).toBe("IMAGE_REFERENCE_MISSING");
+    expect(await providerCalls("plain:gone")).toBe(0);
+    // The ledger row was opened but never marked sent: nothing was paid.
+    expect(await call(child as string)).toMatchObject({ state: "OPENED", cost: null, sha256: null });
+
+    await h.storage.put(blobKey(digest), FAKE_BYTES, "image/png");
+    const ok = await wait((await withRefs("plain:present", true)).job.id, "SUCCEEDED");
+    const evidenceId = (ok.result as { evidence_id: string }).evidence_id;
+    const document = await h.storage.readBytes(`evidence/example/${evidenceId}.response.json`);
+    expect(JSON.parse(new TextDecoder().decode(document as Uint8Array))).toMatchObject({ references: [digest] });
+  });
+
+  test("audio.custom buys 1–4 clips as evidence under its own root, nothing else", async () => {
+    const created = await submit(h.engine, h.database, "audio.custom", {
+      type: "SFX",
+      prompt: "plain:custom",
+      duration_ms: 500,
+      count: 2,
+    });
+    const done = await wait(created.job.id, "SUCCEEDED");
+    const clips = (done.result as { clips: { evidence_id: string; model: string }[] }).clips;
+    expect(clips).toHaveLength(2);
+    expect(new Set(clips.map((c) => c.evidence_id)).size).toBe(2);
+    const page = await h.database.transaction((tx) =>
+      h.parts.useCases.listEvidence(tx, "example", { root_job_id: done.id, page: 1, page_size: 50 }),
+    );
+    expect(page.items).toHaveLength(2);
+    // The request has no references to give (the schema is strict).
+    expect(
+      await refused(() =>
+        submit(h.engine, h.database, "audio.custom", {
+          type: "SFX",
+          prompt: "x",
+          image_references: [{ sha256: digest }],
+        }),
+      ),
+    ).toBe("VALIDATION_FAILED");
   });
 });
 

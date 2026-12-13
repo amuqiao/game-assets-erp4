@@ -73,8 +73,8 @@ export function checkBackfill(
       issues.push({ name, code: "NOT_ALLOWED", message: "只给这次新增的必填属性回填" });
       continue;
     }
-    if (source === "MEASURED") {
-      issues.push({ name, code: "NOT_ALLOWED", message: "由平台从原件量出，不接受回填" });
+    if (source !== "GIVEN") {
+      issues.push({ name, code: "NOT_ALLOWED", message: "由平台量出或由产件 Job 写入，不接受回填" });
       continue;
     }
     if (isMap(value)) {

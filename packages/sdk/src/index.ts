@@ -20,6 +20,7 @@ export {
 } from "./check-attributes.ts";
 export { choice } from "./choice.ts";
 export {
+  type AudioModelNeeds,
   type ChildOutcome,
   type ChildrenOutcome,
   type ComputeTask,

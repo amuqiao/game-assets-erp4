@@ -154,6 +154,12 @@ export {
   type PlatformRegistries,
 } from "./module/platform-registries.ts";
 export * from "./shared/enums.ts";
+export {
+  IMAGE_REFERENCE_MEDIA_TYPE,
+  IMAGE_REFERENCES_BASIS_KEY,
+  type ImageReferenceGrant,
+  ungrantedReferences,
+} from "./shared/image-references.ts";
 export { arrayFromText, booleanFromText, integerFromText } from "./shared/preprocess.ts";
 export {
   ActionState,

@@ -75,6 +75,7 @@ describe("assembleHost", () => {
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
       ["audio.generate", "PLAIN", "LEAF", "audio.generate"],
+      ["audio.custom", "PLAIN", "ORCHESTRATED", "jobs.default"],
       ["audio.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
       ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
@@ -247,6 +248,7 @@ describe("game Job types", () => {
     expect(host.types.map((t) => t.type)).toEqual([
       "jobs.purge_files",
       "audio.generate",
+      "audio.custom",
       "audio.purge_evidence",
       "audit.purge_expired",
       "images.generate",

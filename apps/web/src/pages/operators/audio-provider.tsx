@@ -1,6 +1,7 @@
-// 算子 ▸ 音频供应商 (ADR-0042 §7, ADR-0040 V3 / V4): one pair of provider and default model per kind (音效、音乐), under one
-// `ETag` and saved together (a root Job freezes both, since it does not know the kind of its children yet). Not the
-// single-pair `ProviderSettingsForm`: two pairs, one save. The key itself never reaches the workbench; a provider
+// 算子 ▸ 音频供应商 (ADR-0042 §7, ADR-0040 V3 / V4): one pair of provider and default model per type (音效、音乐、语音),
+// under one `ETag` and saved together (a root Job freezes all three, since it does not know the type of its children
+// yet). A model is offered under a type only when its capabilities (V3 `models`) serve that type. Not the single-pair
+// `ProviderSettingsForm`: three pairs, one save; an empty pair stays empty (the type then cannot be generated). The key itself never reaches the workbench; a provider
 // without one says which environment variable the api reads.
 import { Alert, App, Button, Descriptions, Flex, Select, Skeleton, Typography } from "antd";
 import { useState } from "react";
@@ -21,11 +22,14 @@ const AUDIO_KEY_VARIABLE: Readonly<Record<AudioProvider, string | null>> = {
 };
 
 const KINDS = [
-  { kind: "sfx", title: "音效" },
-  { kind: "music", title: "音乐" },
+  { kind: "sfx", title: "音效", type: "SFX" },
+  { kind: "music", title: "音乐", type: "MUSIC" },
+  { kind: "voice", title: "语音", type: "VOICE" },
 ] as const;
 type Kind = (typeof KINDS)[number]["kind"];
 type Pair = { provider: AudioProvider | null; model: string | null };
+
+const bodyOf = (pair: Pair) => ({ provider: pair.provider, default_model: pair.model });
 
 const pairOf = (settings: AudioSettings, kind: Kind): Pair => ({
   provider: settings[kind].provider,
@@ -38,7 +42,13 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
   const [pairs, setPairs] = useState<Record<Kind, Pair>>({
     sfx: pairOf(settings, "sfx"),
     music: pairOf(settings, "music"),
+    voice: pairOf(settings, "voice"),
   });
+  /** The provider's models that serve the type. */
+  const modelsFor = (provider: AudioProvider | null, type: (typeof KINDS)[number]["type"]) =>
+    (settings.providers.find((p) => p.id === provider)?.models ?? []).filter((m) =>
+      settings.models.find((info) => info.id === m.id)?.capabilities.types.includes(type),
+    );
   const optionOf = (provider: AudioProvider | null) => settings.providers.find((p) => p.id === provider);
   const changed = KINDS.some(({ kind }) => {
     const stored = pairOf(settings, kind);
@@ -48,15 +58,12 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
     const option = optionOf(pairs[kind].provider);
     return option !== undefined && !option.configured ? [option] : [];
   });
-  const complete = KINDS.every(({ kind }) => pairs[kind].provider !== null && pairs[kind].model !== null);
+  // A pair is whole or empty, never half.
+  const complete = KINDS.every(({ kind }) => (pairs[kind].provider === null) === (pairs[kind].model === null));
   const save = () => {
-    const { sfx, music } = pairs;
-    if (sfx.provider === null || sfx.model === null || music.provider === null || music.model === null) return;
+    if (!complete) return;
     update.mutate(
-      {
-        sfx: { provider: sfx.provider, default_model: sfx.model },
-        music: { provider: music.provider, default_model: music.model },
-      },
+      { sfx: bodyOf(pairs.sfx), music: bodyOf(pairs.music), voice: bodyOf(pairs.voice) },
       {
         onSuccess: () => void message.success("已保存音频设置"),
         onError: (error) =>
@@ -72,7 +79,7 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
     <Flex vertical gap="middle">
       <Descriptions
         size="small"
-        column={2}
+        column={3}
         items={KINDS.map(({ kind, title }) => ({
           key: kind,
           label: `${title}当前`,
@@ -84,14 +91,14 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
             ),
         }))}
       />
-      {settings.sfx.provider === null || settings.music.provider === null ? (
+      {KINDS.some(({ kind }) => settings[kind].provider === null) ? (
         <Alert
           type="info"
           showIcon
-          title="音效与音乐的供应商都设好后，会生成音频的 Job 才能提交（不会悄悄改用假供应商）；两对一起保存"
+          title="某个类型的供应商没设时，生成这个类型音频的 Job 提交即被拒（不会悄悄改用假供应商）；三对一起保存"
         />
       ) : null}
-      {KINDS.map(({ kind, title }) => {
+      {KINDS.map(({ kind, title, type }) => {
         const pair = pairs[kind];
         const option = optionOf(pair.provider);
         return (
@@ -100,6 +107,7 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
             <Select<AudioProvider>
               aria-label={`${title}供应商`}
               placeholder="选择供应商"
+              allowClear
               style={{ minWidth: 200 }}
               value={pair.provider}
               options={settings.providers.map((p) => ({
@@ -114,12 +122,13 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
                   </Flex>
                 ),
               }))}
+              onClear={() => setPairs({ ...pairs, [kind]: { provider: null, model: null } })}
               onChange={(next) =>
                 setPairs({
                   ...pairs,
                   [kind]: {
                     provider: next,
-                    model: settings.providers.find((p) => p.id === next)?.models[0]?.id ?? null,
+                    model: modelsFor(next, type)[0]?.id ?? null,
                   },
                 })
               }
@@ -130,7 +139,7 @@ function AudioProviderForm({ gameId, settings }: { readonly gameId: string; read
               style={{ minWidth: 200 }}
               value={pair.model}
               disabled={option === undefined}
-              options={(option?.models ?? []).map((m) => ({ value: m.id, label: m.title }))}
+              options={modelsFor(pair.provider, type).map((m) => ({ value: m.id, label: m.title }))}
               onChange={(next) => setPairs({ ...pairs, [kind]: { ...pair, model: next } })}
             />
           </Flex>

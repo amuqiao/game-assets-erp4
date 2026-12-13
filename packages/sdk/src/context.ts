@@ -107,7 +107,36 @@ export interface ChildrenOutcome {
   readonly children: Readonly<Record<string, ChildOutcome>>;
 }
 
+/**
+ * What one `audio.generate` request needs of the model frozen for its type: its own parameters with the prompt reduced to
+ * its length (`prompt_length`) and the image references to their number (ADR-0042 §7).
+ */
+export interface AudioModelNeeds {
+  readonly type: "SFX" | "MUSIC" | "VOICE";
+  readonly prompt_length: number;
+  readonly duration_ms?: number | undefined;
+  readonly image_references?: number | undefined;
+  readonly lyrics?: string | undefined;
+  readonly instrumental?: boolean | undefined;
+  readonly sections?:
+    | readonly { readonly start_ms: number; readonly end_ms: number; readonly text: string }[]
+    | undefined;
+  readonly bpm?: number | undefined;
+  readonly musical_key?: string | undefined;
+  readonly vocals?: string | undefined;
+  readonly speakers?: readonly { readonly name: string; readonly voice: string }[] | undefined;
+  readonly style?: string | undefined;
+  readonly output_format?: "MP3" | "WAV" | undefined;
+}
+
 export interface OrchestrationContext<P> extends GameContext<P> {
+  /**
+   * Why the model frozen for this tree (the root's audio setting of `needs.type`; `model` is the request's own override)
+   * cannot serve `needs`: one line per problem, empty when it can. Ask before submitting an `audio.generate` child, to
+   * fail with the game's own code instead of the platform's admission refusal; the Job type must reach `audio.generate`
+   * through `child_types`. An empty pair of that type throws (AUDIO_PROVIDER_NOT_SET).
+   */
+  audioModelProblems(needs: AudioModelNeeds, model?: string): readonly string[];
   /** A checkpointed step: done once, replayed from its stored result. */
   step<T>(name: string, work: () => Promise<T>): Promise<T>;
   /** Submits a child Job under a stable key unique within this parent. */

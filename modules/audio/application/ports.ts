@@ -2,7 +2,8 @@
 // the rows they exchange. Lock order (ADR-0019 §3, ADR-0015): the engine's Job path (`ctx.guard`) first, then the root's
 // advisory lock, then the call row, then evidence.
 import type { Tx } from "@erp4/platform";
-import type { AudioKind, AudioProvider } from "../contract/schemas.ts";
+import type { AudioGenerateParams } from "../contract/params.ts";
+import type { AudioProvider } from "../contract/schemas.ts";
 import type { CallFacts, CallState } from "../domain/ledger.ts";
 import type { CallCost } from "../domain/pricing.ts";
 
@@ -68,16 +69,17 @@ export interface EvidenceFilter {
   readonly alive_since: Date | null;
 }
 
-export interface KindSetting {
+export interface TypeSetting {
   readonly provider: AudioProvider;
   readonly default_model: string;
 }
 
-/** The game's setting: both kinds at once (a row exists only when both are set). */
+/** The game's setting: the three types at once, a pair may be empty (a row exists once the setting was first saved). */
 export interface SettingsRecord {
   readonly game_id: string;
-  readonly sfx: KindSetting;
-  readonly music: KindSetting;
+  readonly sfx: TypeSetting | null;
+  readonly music: TypeSetting | null;
+  readonly voice: TypeSetting | null;
   readonly revision: number;
 }
 
@@ -132,12 +134,17 @@ export interface SettingsStore {
   save(tx: Tx, record: SettingsRecord, now: Date): Promise<void>;
 }
 
-/** What `audio.generate` asks a provider for: one clip. */
+/** The reference images of a request, read from the object storage and checked against their digests. */
+export interface AudioReference {
+  readonly sha256: string;
+  readonly bytes: Uint8Array;
+}
+
+/** What `audio.generate` asks a provider for: one clip. The adapter renders the structured parameters per model. */
 export interface AudioRequest {
   readonly model: string;
-  readonly kind: AudioKind;
-  readonly prompt: string;
-  readonly duration_ms: number;
+  readonly params: Omit<AudioGenerateParams, "image_references" | "model">;
+  readonly references: readonly AudioReference[];
 }
 
 /** Why an outcome is unknown (each is logged on its own, ADR-0019 §2). */
@@ -145,12 +152,15 @@ export type UnknownCause = "TIMEOUT" | "ABORTED" | "NETWORK" | "SERVER" | "MALFO
 
 export type ProviderOutcome =
   /**
-   * A response came (money spent): `audio` is null when it carried no audio part; `response` is the raw response
-   * (without the audio bytes) to keep as evidence; `cost` from the price table.
+   * A response came (money spent): `audio` is null when it carried no usable audio part (otherwise a file a decoder can
+   * read: a raw PCM return is wrapped as WAV by the adapter); `text` is what the model wrote besides (lyrics, structure);
+   * `response` is the evidence document (the request actually sent, the original media type and the raw response without
+   * the audio bytes) to keep; `cost` from the price table.
    */
   | {
       readonly kind: "RECEIVED";
       readonly audio: { readonly bytes: Uint8Array; readonly media_type: string } | null;
+      readonly text: string | null;
       readonly response: Uint8Array;
       readonly usage: unknown;
       readonly cost: CallCost;

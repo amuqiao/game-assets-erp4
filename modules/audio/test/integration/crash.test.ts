@@ -60,7 +60,7 @@ beforeAll(async () => {
     h.database.transaction(async (tx) => {
       const current = await h.parts.useCases.readSettings(tx, "example");
       const pair = { provider: "FAKE", default_model: "fake-audio" } as const;
-      await h.parts.useCases.updateSettings(tx, "example", current.etag, { sfx: pair, music: pair });
+      await h.parts.useCases.updateSettings(tx, "example", current.etag, { sfx: pair, music: pair, voice: pair });
     }),
   );
 });

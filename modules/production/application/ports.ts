@@ -30,7 +30,10 @@ export type ImagesPort = Pick<
 >;
 
 /** Audio evidence as game Jobs bind, read and pin it (ADR-0018 §4, ADR-0042 §7). */
-export type AudioPort = Pick<AudioService, "lockEvidence" | "readEvidence" | "pinEvidence">;
+export type AudioPort = Pick<
+  AudioService,
+  "lockEvidence" | "readEvidence" | "pinEvidence" | "modelProblems" | "canTakeReferences" | "frozenProviders"
+>;
 
 export interface ProductionDeps {
   readonly items: ItemsPort;

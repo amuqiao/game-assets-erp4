@@ -7,8 +7,11 @@ export type AttributeType = (typeof ATTRIBUTE_TYPES)[number];
 export const ATTRIBUTE_ITEM_TYPES = ["STRING", "INTEGER", "DECIMAL", "ENUM"] as const;
 export type AttributeItemType = (typeof ATTRIBUTE_ITEM_TYPES)[number];
 
-/** `GIVEN`: set by whoever made the item; `MEASURED`: computed from the content. */
-export const ATTRIBUTE_SOURCES = ["GIVEN", "MEASURED"] as const;
+/**
+ * `GIVEN`: set by whoever made the item; `MEASURED`: computed from the content; `PRODUCED`: written by the producing
+ * Job (a fact of how it was made, such as the model; optional, read-only for clients, never backfilled; ADR-0023 §1).
+ */
+export const ATTRIBUTE_SOURCES = ["GIVEN", "MEASURED", "PRODUCED"] as const;
 export type AttributeSource = (typeof ATTRIBUTE_SOURCES)[number];
 
 export const CONDITION_OPS = ["EXISTS", "EQ", "IN", "NOT_IN", "RANGE", "CONTAINS", "LENGTH"] as const;

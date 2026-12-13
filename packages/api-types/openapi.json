@@ -186,11 +186,25 @@
             "type": "object",
             "properties": {
               "provider": {
-                "$ref": "#/components/schemas/AudioProvider"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AudioProvider"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "default_model": {
-                "type": "string",
-                "minLength": 1
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -203,11 +217,56 @@
             "type": "object",
             "properties": {
               "provider": {
-                "$ref": "#/components/schemas/AudioProvider"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AudioProvider"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "default_model": {
-                "type": "string",
-                "minLength": 1
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "default_model"
+            ],
+            "additionalProperties": false
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AudioProvider"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "default_model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -219,7 +278,8 @@
         },
         "required": [
           "sfx",
-          "music"
+          "music",
+          "voice"
         ],
         "additionalProperties": false
       },
@@ -2657,10 +2717,13 @@
         "type": "object",
         "properties": {
           "sfx": {
-            "$ref": "#/components/schemas/AudioKindSetting"
+            "$ref": "#/components/schemas/AudioTypeSetting"
           },
           "music": {
-            "$ref": "#/components/schemas/AudioKindSetting"
+            "$ref": "#/components/schemas/AudioTypeSetting"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/AudioTypeSetting"
           },
           "revision": {
             "type": "integer",
@@ -2672,17 +2735,25 @@
             "items": {
               "$ref": "#/components/schemas/AudioProviderOption"
             }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioModelInfo"
+            }
           }
         },
         "required": [
           "sfx",
           "music",
+          "voice",
           "revision",
-          "providers"
+          "providers",
+          "models"
         ],
         "additionalProperties": false
       },
-      "AudioKindSetting": {
+      "AudioTypeSetting": {
         "type": "object",
         "properties": {
           "provider": {
@@ -2750,6 +2821,118 @@
           "title"
         ],
         "additionalProperties": false
+      },
+      "AudioModelInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/AudioModelCapabilities"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "capabilities"
+        ],
+        "additionalProperties": false
+      },
+      "AudioModelCapabilities": {
+        "type": "object",
+        "properties": {
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioType"
+            }
+          },
+          "max_image_references": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "max_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixed_duration": {
+            "type": "boolean"
+          },
+          "output_formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MP3",
+                "WAV"
+              ]
+            }
+          },
+          "lyrics": {
+            "type": "boolean"
+          },
+          "sections": {
+            "type": "boolean"
+          },
+          "tempo_and_key": {
+            "type": "boolean"
+          },
+          "style": {
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_prompt_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "types",
+          "max_image_references",
+          "max_duration_ms",
+          "fixed_duration",
+          "output_formats",
+          "lyrics",
+          "sections",
+          "tempo_and_key",
+          "style",
+          "max_speakers",
+          "voices",
+          "max_prompt_chars"
+        ],
+        "additionalProperties": false
+      },
+      "AudioType": {
+        "type": "string",
+        "enum": [
+          "SFX",
+          "MUSIC",
+          "VOICE"
+        ]
       },
       "AuditRecordPage": {
         "type": "object",
@@ -3378,7 +3561,8 @@
         "type": "string",
         "enum": [
           "GIVEN",
-          "MEASURED"
+          "MEASURED",
+          "PRODUCED"
         ]
       },
       "AppearanceIcon": {
@@ -9145,7 +9329,7 @@
     "/api/games/{game_id}/audio-settings": {
       "get": {
         "operationId": "getAudioSettings",
-        "summary": "本游戏的音频供应商设置（音效与音乐各一对）与可选项（带 ETag）；未设置时各 provider 为 null",
+        "summary": "本游戏的音频供应商设置（音效、音乐与语音各一对）与可选项和各模型的能力（带 ETag）；未设置的一对为 null",
         "tags": [
           "audio"
         ],
@@ -9204,7 +9388,7 @@
       },
       "put": {
         "operationId": "putAudioSettings",
-        "summary": "设置音效与音乐的供应商与默认模型（需 If-Match；修订号 +1，写操作记录）",
+        "summary": "设置音效、音乐与语音的供应商与默认模型（默认模型须服务该对的类型；一对可为空）（需 If-Match；修订号 +1，写操作记录）",
         "tags": [
           "audio"
         ],

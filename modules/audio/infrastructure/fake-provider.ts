@@ -1,10 +1,12 @@
-// 假供应商（ADR-0042 §7）：免费、确定性，同模型、同种类、同提示词、同时长得到同样的字节。出规范 WAV（48 kHz 16 位
-// PCM）：种子与音高取自「模型、种类、提示词」的 sha256，用 `@erp4/sdk/audio` 的 `synthesize` 合成一小段，重复铺到
-// 所要的时长，再经 `conformAudio` 定声道与响度、`encodeWav` 写出。音效单声道，音乐立体声。
+// 假供应商（ADR-0042 §7）：免费、确定性，同模型、同类型、同提示词、同时长得到同样的字节。出规范 WAV（48 kHz 16 位
+// PCM）：种子与音高取自「模型、类型、提示词」的 sha256，用 `@erp4/sdk/audio` 的 `synthesize` 合成一小段，重复铺到
+// 所要的时长（不给时长为 2 秒），再经 `conformAudio` 定声道与响度、`encodeWav` 写出。音乐立体声，音效与语音单声道；
+// 给了歌词就把它当作模型写的文本原样返回。
 // 不会被悄悄选中：游戏在设置里选它。测试经 `script` 按请求编排失败（拒绝、结果未知、缺音频或等待）。
 import { createHash } from "node:crypto";
 import { CANONICAL_SAMPLE_RATE, conformAudio, encodeWav, type Pcm, synthesize } from "@erp4/sdk/audio";
 import type { AudioProviderAdapter, AudioRequest, ProviderOutcome, UnknownCause } from "../application/ports.ts";
+import type { AudioType } from "../contract/schemas.ts";
 import { type CallCost, FREE_COST } from "../domain/pricing.ts";
 
 export type FakeAction =
@@ -36,8 +38,8 @@ const FAKE_CONFORM = {
 } as const;
 
 /** Two partials whose pitch and spread come from the digest: the same request always plays the same notes. */
-function block(request: Pick<AudioRequest, "model" | "kind" | "prompt">, seconds: number): Pcm {
-  const digest = createHash("sha256").update(`${request.model}\n${request.kind}\n${request.prompt}`).digest();
+function block(request: FakeFacts, seconds: number): Pcm {
+  const digest = createHash("sha256").update(`${request.model}\n${request.type}\n${request.prompt}`).digest();
   const seed = digest.readUInt32BE(0);
   const base = 220 * 2 ** (((digest[4] as number) / 255) * 2);
   const second = base * (1 + (digest[5] as number) / 255);
@@ -54,11 +56,31 @@ function block(request: Pick<AudioRequest, "model" | "kind" | "prompt">, seconds
   return synthesize({ duration_seconds: seconds, layers: [layer(base, 0), layer(second, -6)], seed });
 }
 
+/** What the fake's clip depends on. */
+export interface FakeFacts {
+  readonly model: string;
+  readonly type: AudioType;
+  readonly prompt: string;
+  readonly duration_ms?: number | undefined;
+}
+
+/** The length of a clip asked without one. */
+export const FAKE_DEFAULT_DURATION_MS = 2000;
+
+/** The facts of a request the clip depends on. */
+export const factsOf = (request: AudioRequest): FakeFacts => ({
+  model: request.model,
+  type: request.params.type,
+  prompt: request.params.prompt,
+  duration_ms: request.params.duration_ms,
+});
+
 /** A canonical WAV of `duration_ms`, deterministic for the request (the clip a `AUDIO` action returns). */
-export function fakeAudio(request: Pick<AudioRequest, "model" | "kind" | "prompt" | "duration_ms">): Uint8Array {
-  const seconds = Math.min(BLOCK_SECONDS, request.duration_ms / 1000);
+export function fakeAudio(request: FakeFacts): Uint8Array {
+  const durationMs = request.duration_ms ?? FAKE_DEFAULT_DURATION_MS;
+  const seconds = Math.min(BLOCK_SECONDS, durationMs / 1000);
   const unit = block(request, Math.max(0.05, seconds));
-  const frames = Math.round((request.duration_ms * CANONICAL_SAMPLE_RATE) / 1000);
+  const frames = Math.round((durationMs * CANONICAL_SAMPLE_RATE) / 1000);
   const channels = unit.channels.map((source) => {
     const out = new Float32Array(frames);
     for (let i = 0; i < frames; i += 1) out[i] = source[i % source.length] as number;
@@ -66,7 +88,7 @@ export function fakeAudio(request: Pick<AudioRequest, "model" | "kind" | "prompt
   });
   const { pcm } = conformAudio(
     { sampleRate: CANONICAL_SAMPLE_RATE, channels },
-    { ...FAKE_CONFORM, channels: request.kind === "SFX" ? 1 : 2, max_duration_ms: request.duration_ms },
+    { ...FAKE_CONFORM, channels: request.type === "MUSIC" ? 2 : 1, max_duration_ms: durationMs },
   );
   return encodeWav(pcm);
 }
@@ -80,8 +102,8 @@ export function createFakeProvider(options: FakeProviderOptions = {}): AudioProv
           JSON.stringify({
             provider: "FAKE",
             model: request.model,
-            kind: request.kind,
-            duration_ms: request.duration_ms,
+            type: request.params.type,
+            duration_ms: request.params.duration_ms ?? null,
             ...extra,
           }),
         );
@@ -94,6 +116,7 @@ export function createFakeProvider(options: FakeProviderOptions = {}): AudioProv
           return {
             kind: "RECEIVED",
             audio: null,
+            text: null,
             response: response({ parts: [] }),
             usage: null,
             cost: action.cost ?? FREE_COST,
@@ -101,8 +124,12 @@ export function createFakeProvider(options: FakeProviderOptions = {}): AudioProv
         case "AUDIO":
           return {
             kind: "RECEIVED",
-            audio: { bytes: fakeAudio(request), media_type: FAKE_MEDIA_TYPE },
-            response: response(),
+            audio: { bytes: fakeAudio(factsOf(request)), media_type: FAKE_MEDIA_TYPE },
+            text: request.params.lyrics ?? null,
+            response: response({
+              text: request.params.lyrics ?? null,
+              references: request.references.map((r) => r.sha256),
+            }),
             usage: null,
             cost: action.cost ?? FREE_COST,
           };

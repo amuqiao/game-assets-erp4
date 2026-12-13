@@ -106,11 +106,13 @@ export const settings = audioSchema.table(
   "settings",
   {
     game_id: text("game_id").primaryKey(),
-    /** One provider and default model per kind, saved together: a row exists only when both are set. */
-    sfx_provider: text("sfx_provider").notNull(),
-    sfx_model: text("sfx_model").notNull(),
-    music_provider: text("music_provider").notNull(),
-    music_model: text("music_model").notNull(),
+    /** One provider and default model per type, saved together; either column of a pair is null only with the other (an empty pair). */
+    sfx_provider: text("sfx_provider"),
+    sfx_model: text("sfx_model"),
+    music_provider: text("music_provider"),
+    music_model: text("music_model"),
+    voice_provider: text("voice_provider"),
+    voice_model: text("voice_model"),
     /** +1 on every save; the `ETag`. */
     revision: bigint("revision", { mode: "number" }).notNull(),
     updated_at: at("updated_at").notNull(),
@@ -118,6 +120,10 @@ export const settings = audioSchema.table(
   (t) => [
     check("settings_sfx_provider", sql`${t.sfx_provider} IN ('GEMINI', 'FAKE')`),
     check("settings_music_provider", sql`${t.music_provider} IN ('GEMINI', 'FAKE')`),
+    check("settings_voice_provider", sql`${t.voice_provider} IN ('GEMINI', 'FAKE')`),
+    check("settings_sfx_pair", sql`(${t.sfx_provider} IS NULL) = (${t.sfx_model} IS NULL)`),
+    check("settings_music_pair", sql`(${t.music_provider} IS NULL) = (${t.music_model} IS NULL)`),
+    check("settings_voice_pair", sql`(${t.voice_provider} IS NULL) = (${t.voice_model} IS NULL)`),
     check("settings_revision", sql`${t.revision} >= 1`),
   ],
 );

@@ -354,6 +354,106 @@ describe("erp4 image generate", () => {
   });
 });
 
+describe("erp4 audio generate", () => {
+  const WAV = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3]);
+  const evidence = (id: string) => ({
+    id,
+    job_id: `c-${id}`,
+    root_job_id: "j1",
+    media_type: "audio/wav",
+    size_bytes: WAV.length,
+    created_at: "2026-12-13T10:00:03Z",
+    expires_at: null,
+    pinned: false,
+  });
+  /** 提交、等到终态、按根 Job 列音频证据（接口倒序）、逐段下载。 */
+  function serve(final: ReturnType<typeof job>, evidenceIds: string[]) {
+    let polls = 0;
+    server.use(
+      http.post(`${API}/api/games/:game/jobs`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json(job("QUEUED", { type: "audio.custom" }), { status: 202 });
+      }),
+      http.get(`${API}/api/games/:game/jobs/:id`, () =>
+        HttpResponse.json(polls++ === 0 ? job("RUNNING", { type: "audio.custom" }) : final),
+      ),
+      http.get(`${API}/api/games/:game/audio-evidence`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({
+          items: [...evidenceIds].reverse().map(evidence),
+          total: evidenceIds.length,
+          page: 1,
+          page_size: 50,
+        });
+      }),
+      http.get(`${API}/api/games/:game/audio-evidence/:id/content`, () =>
+        HttpResponse.arrayBuffer(WAV.buffer, { headers: { "Content-Type": "audio/wav" } }),
+      ),
+    );
+  }
+
+  test("提交 audio.custom（只发给了的参数，歌词与段落可读自 @文件），等到成功，按购买顺序把音频写进 --out", async () => {
+    serve(job("SUCCEEDED", { type: "audio.custom", finished_at: "2026-12-13T10:00:09Z" }), ["e1", "e2"]);
+    const cli = io({
+      files: { "l.txt": " [Verse]\nla \n", "s.json": '[{"start_ms":0,"end_ms":1000,"text":"intro"}]' },
+    });
+    const argv = ["audio", "generate", "example", "--type", "MUSIC", "--prompt", "calm", "--duration", "30000"];
+    const more = ["--lyrics", "@l.txt", "--sections", "@s.json", "--instrumental", "--bpm", "90", "--key", "G major"];
+    expect(await run([...argv, ...more, "--format", "WAV", "--count", "2", "--out", "out"], cli.value)).toBe(0);
+    const [submit, list] = seen;
+    expect(submit?.headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(submit?.body).toEqual({
+      type: "audio.custom",
+      params: {
+        type: "MUSIC",
+        prompt: "calm",
+        duration_ms: 30_000,
+        lyrics: "[Verse]\nla",
+        instrumental: true,
+        sections: [{ start_ms: 0, end_ms: 1000, text: "intro" }],
+        bpm: 90,
+        musical_key: "G major",
+        output_format: "WAV",
+        count: 2,
+      },
+    });
+    expect(list?.url.searchParams.get("root_job_id")).toBe("j1");
+    expect([...cli.written.keys()]).toEqual(["out/j1-1.wav", "out/j1-2.wav"]);
+    expect(cli.out.join("\n")).toContain("音频：out/j1-2.wav");
+  });
+
+  test("Job 失败时仍下载已买到的音频，退出 1，摘要写标准错误", async () => {
+    const failed = job("FAILED", {
+      type: "audio.custom",
+      finished_at: "2026-12-13T10:00:09Z",
+      failure: { code: "JOB_CHILD_FAILED", title: "子 Job 失败", retryable: true },
+    });
+    serve(failed, ["e1"]);
+    const cli = io();
+    expect(await run(["audio", "generate", "example", "--type", "SFX", "--prompt", "x", "--out", "o"], cli.value)).toBe(
+      1,
+    );
+    expect([...cli.written.keys()]).toEqual(["o/j1-1.wav"]);
+    expect(cli.err.join("\n")).toContain("失败原因：JOB_CHILD_FAILED");
+  });
+
+  test("服务端拒绝参数（如模型不支持）时不等待，退出 1；缺 --type、--prompt、--out、数字或 JSON 不合法退出 2", async () => {
+    server.use(
+      http.post(`${API}/api/games/:game/jobs`, () => problem(422, "AUDIO_MODEL_UNSUPPORTED", "所选模型不支持这次请求")),
+    );
+    const refused = io();
+    const base = ["audio", "generate", "example", "--type", "VOICE", "--prompt", "x", "--out", "o"];
+    expect(await run([...base, "--duration", "100"], refused.value)).toBe(1);
+    expect(refused.err.join("\n")).toContain("AUDIO_MODEL_UNSUPPORTED");
+    expect(refused.written.size).toBe(0);
+    expect(await run(["audio", "generate", "example", "--prompt", "x", "--out", "o"], io().value)).toBe(2);
+    expect(await run(["audio", "generate", "example", "--type", "SFX", "--out", "o"], io().value)).toBe(2);
+    expect(await run(["audio", "generate", "example", "--type", "SFX", "--prompt", "x"], io().value)).toBe(2);
+    expect(await run([...base, "--bpm", "1.5"], io().value)).toBe(2);
+    expect(await run([...base, "--speakers", "{nope"], io().value)).toBe(2);
+  });
+});
+
 describe("erp4 status", () => {
   const up = (beat: string | null) => ({
     database: { status: "UP", migration_version: "0001_init" },

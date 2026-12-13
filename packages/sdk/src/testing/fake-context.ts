@@ -3,6 +3,7 @@
 // orchestration fake runs steps once (in order, recorded), records submitted children and answers `awaitChildren` from
 // the outcomes the test gives (or from a `children` function that plays the child).
 import type {
+  AudioModelNeeds,
   ChildOutcome,
   ChildrenOutcome,
   ComputeTask,
@@ -102,6 +103,8 @@ export interface FakeSubmittedChild {
 }
 
 export interface FakeOrchestrationOptions<P> extends FakeContextOptions<P> {
+  /** What `audioModelProblems` answers (default: the frozen model can serve everything). */
+  readonly audio_model_problems?: (needs: AudioModelNeeds, model?: string) => readonly string[];
   /**
    * How each submitted child ends: an outcome per call key, or a function playing the child (e.g. running the
    * child type's own `execute` with a fake context). A missing outcome makes `awaitChildren` throw.
@@ -132,6 +135,7 @@ export function createFakeOrchestrationContext<P>(options: FakeOrchestrationOpti
     ...base,
     steps,
     submitted,
+    audioModelProblems: (needs, model) => options.audio_model_problems?.(needs, model) ?? [],
     async step(name, work) {
       steps.push(name);
       return work();

@@ -13,7 +13,7 @@
 // 设计参考：Temporal `TestWorkflowEnvironment` 的活动 / 子工作流替身（测试按类型登记、未登记即失败）与 DBOS 的
 // 步骤检查点（步骤结果落库后重放时从库里读回，所以结果必须能序列化往返）。
 import type { z } from "zod";
-import type { ChildOutcome, ChildrenOutcome, ComputeTask, Evidence, InputItem } from "../context.ts";
+import type { AudioModelNeeds, ChildOutcome, ChildrenOutcome, ComputeTask, Evidence, InputItem } from "../context.ts";
 import { GameFailure, isGameFailure } from "../errors.ts";
 import type { GameDeclaration } from "../game.ts";
 import type { ProductionJobDeclaration, ProductionOutput } from "../jobs.ts";
@@ -71,6 +71,8 @@ export interface RunJobOptions {
   readonly evidence?: readonly Evidence[];
   /** 同 `evidence`，音频证据（`ctx.readAudioEvidence`）。 */
   readonly audio_evidence?: readonly Evidence[];
+  /** 编排里 `ctx.audioModelProblems` 的回答；默认冻结的模型什么都能服务。 */
+  readonly audio_model_problems?: (needs: AudioModelNeeds, model?: string) => readonly string[];
   readonly job_id?: string;
   /** RFC 3339；默认 2026-01-01T00:00:00Z。 */
   readonly now?: string;
@@ -272,6 +274,8 @@ async function execute(
       ...base,
       ...readers,
       step: checkpoint,
+      audioModelProblems: (needs: AudioModelNeeds, model?: string) =>
+        state.options.audio_model_problems?.(needs, model) ?? [],
       // 编排里的 compute 是一个步骤（`runtime.ts`：`step("compute:<id>")`）：结果是检查点。
       compute: <I, O>(task: ComputeTask<I, O>, input: I) =>
         checkpoint(`compute:${task.id}`, () => base.compute(task, input)),

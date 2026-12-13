@@ -12,11 +12,17 @@ export const EvidenceListQuery = z.strictObject({
   ...pageParams,
 });
 
-const KindUpdate = z.strictObject({ provider: AudioProviderSchema, default_model: z.string().min(1) });
+const TypeUpdate = z.strictObject({
+  provider: AudioProviderSchema.nullable(),
+  default_model: z.string().min(1).nullable(),
+});
 
-/** V4 body: the provider and default model of each kind (one of `providers[].models`), saved together. */
+/**
+ * V4 body: the provider and default model of each type (one of `providers[].models`), saved together; a pair is both null
+ * to leave that type unset.
+ */
 export const AudioSettingsUpdate = z
-  .strictObject({ sfx: KindUpdate, music: KindUpdate })
+  .strictObject({ sfx: TypeUpdate, music: TypeUpdate, voice: TypeUpdate })
   .meta({ id: "AudioSettingsUpdate" });
 
 /** V4: `If-Match` (the V3 `ETag`) is required by the use case (428 when missing). */

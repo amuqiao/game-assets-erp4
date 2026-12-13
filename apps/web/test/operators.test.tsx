@@ -32,15 +32,35 @@ const textSettings = (
   ],
 });
 type AudioSettings = components["schemas"]["AudioSettings"];
+const capabilities = (types: AudioSettings["models"][number]["capabilities"]["types"]) => ({
+  types,
+  max_image_references: 0,
+  max_duration_ms: null,
+  fixed_duration: false,
+  output_formats: ["WAV" as const],
+  lyrics: false,
+  sections: false,
+  tempo_and_key: false,
+  style: false,
+  max_speakers: 0,
+  voices: [],
+  max_prompt_chars: 1000,
+});
 const AUDIO_SETTINGS = "/api/games/card-lab/audio-settings";
 const audioSettings = (
   revision: number,
   sfx: AudioSettings["sfx"] = { provider: null, default_model: null },
   music: AudioSettings["music"] = { provider: null, default_model: null },
+  voice: AudioSettings["voice"] = { provider: null, default_model: null },
 ): AudioSettings => ({
   sfx,
   music,
+  voice,
   revision,
+  models: [
+    { id: "clip", title: "Clip", capabilities: capabilities(["MUSIC"]) },
+    { id: "fake-tone", title: "合成音", capabilities: capabilities(["SFX", "MUSIC", "VOICE"]) },
+  ],
   providers: [
     { id: "GEMINI", title: "Gemini", configured: false, models: [{ id: "clip", title: "Clip" }] },
     { id: "FAKE", title: "假供应商（免费）", configured: true, models: [{ id: "fake-tone", title: "合成音" }] },
@@ -67,12 +87,12 @@ beforeEach(() => {
   server.use(
     http.get(AUDIO_SETTINGS, () => HttpResponse.json(storedAudio.settings, { headers: { ETag: storedAudio.etag } })),
     http.put(AUDIO_SETTINGS, async ({ request }) => {
-      const body = (await request.json()) as { sfx: AudioSettings["sfx"]; music: AudioSettings["music"] };
+      const body = (await request.json()) as Pick<AudioSettings, "sfx" | "music" | "voice">;
       const ifMatch = request.headers.get("If-Match");
       audioPuts.push({ ifMatch, body });
       if (ifMatch !== storedAudio.etag) return problem(412, "PRECONDITION_FAILED", "设置已被修改");
       const revision = storedAudio.settings.revision + 1;
-      storedAudio = { settings: audioSettings(revision, body.sfx, body.music), etag: `"a-${revision}"` };
+      storedAudio = { settings: audioSettings(revision, body.sfx, body.music, body.voice), etag: `"a-${revision}"` };
       return HttpResponse.json(storedAudio.settings, { headers: { ETag: storedAudio.etag } });
     }),
     http.get(TEXT_SETTINGS, () => HttpResponse.json(storedText.settings, { headers: { ETag: storedText.etag } })),
@@ -198,7 +218,7 @@ test("the text model section sits beside the image one: unset, then FAKE / fake-
   expect(puts).toHaveLength(0);
 });
 
-test("the audio section keeps two pairs under one ETag: saved together, names only the key variable", async () => {
+test("the audio section keeps three pairs under one ETag: saved together, names only the key variable", async () => {
   renderApp("/games/card-lab/operators");
   const view = within(await screen.findByRole("region", { name: "音频供应商" }));
   const save = await view.findByRole("button", { name: "保存" });
@@ -206,14 +226,15 @@ test("the audio section keeps two pairs under one ETag: saved together, names on
     fireEvent.mouseDown(view.getByRole("combobox", { name }));
     fireEvent.click((await screen.findAllByTitle(title)).at(-1) as HTMLElement);
   };
-  // Only the sound effects pair is chosen: the save stays closed until both are.
+  // A half pair (provider without a model) cannot be saved; choosing a provider fills its first model.
   await pick("音效供应商", "假供应商（免费）");
-  expect(save.hasAttribute("disabled")).toBe(true);
+  await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
   // A provider without its key names the variable, never a key, and cannot be saved.
   await pick("音乐供应商", "Gemini");
   expect(await view.findByText(/ERP4_GEMINI_API_KEY/)).toBeDefined();
   expect(save.hasAttribute("disabled")).toBe(true);
   await pick("音乐供应商", "假供应商（免费）");
+  await pick("语音供应商", "假供应商（免费）");
   await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
   fireEvent.click(save);
   await waitFor(() =>
@@ -223,6 +244,7 @@ test("the audio section keeps two pairs under one ETag: saved together, names on
         body: {
           sfx: { provider: "FAKE", default_model: "fake-tone" },
           music: { provider: "FAKE", default_model: "fake-tone" },
+          voice: { provider: "FAKE", default_model: "fake-tone" },
         },
       },
     ]),

@@ -50,8 +50,29 @@ const settings = (revision: number, provider: "FAKE" | null) => ({
   view: {
     sfx: pair(provider),
     music: pair(provider),
+    voice: pair(null),
     revision,
     providers: [{ id: "FAKE" as const, title: "假", configured: true, models: [{ id: "fake-audio", title: "合成" }] }],
+    models: [
+      {
+        id: "fake-audio",
+        title: "合成",
+        capabilities: {
+          types: ["SFX" as const],
+          max_image_references: 0,
+          max_duration_ms: 1000,
+          fixed_duration: false,
+          output_formats: ["WAV" as const],
+          lyrics: false,
+          sections: false,
+          tempo_and_key: false,
+          style: false,
+          max_speakers: 0,
+          voices: [],
+          max_prompt_chars: 100,
+        },
+      },
+    ],
   },
   etag: `"rev-${revision}"`,
 });
@@ -188,8 +209,11 @@ test("V3 answers the setting with its ETag", async () => {
   expect(response.json()).toMatchObject({
     sfx: { provider: null, default_model: null },
     music: { provider: null, default_model: null },
+    voice: { provider: null, default_model: null },
     revision: 0,
   });
+  // The capability dictionary's projection rides along (the generation form renders by it).
+  expect(response.json().models[0]).toMatchObject({ id: "fake-audio", capabilities: { max_duration_ms: 1000 } });
 });
 
 test("V4: If-Match handed through; 428 without it, 412 when stale, 422 for an unknown model, 400 for a bad body", async () => {
@@ -201,7 +225,11 @@ test("V4: If-Match handed through; 428 without it, 412 when stale, 422 for an un
       payload: body as Record<string, unknown>,
     });
   const pairOf = (provider: string, model: string) => ({ provider, default_model: model });
-  const body = { sfx: pairOf("FAKE", "fake-audio"), music: pairOf("FAKE", "fake-audio") };
+  const body = {
+    sfx: pairOf("FAKE", "fake-audio"),
+    music: pairOf("FAKE", "fake-audio"),
+    voice: { provider: null, default_model: null },
+  };
   const saved = await put({ "if-match": ETAG }, body);
   expect(saved.statusCode).toBe(200);
   expect(saved.headers.etag).toBe('"rev-2"');
@@ -211,7 +239,7 @@ test("V4: If-Match handed through; 428 without it, 412 when stale, 422 for an un
   const unknown = await put({ "if-match": ETAG }, { ...body, sfx: pairOf("FAKE", "x") });
   expect(unknown.statusCode).toBe(422);
   expect(unknown.json()).toMatchObject({ code: "AUDIO_MODEL_UNKNOWN" });
-  // Both kinds are required, and the provider must be one of the enum.
+  // All three types are required (a pair may be null), , and the provider must be one of the enum.
   expect((await put({ "if-match": ETAG }, { sfx: body.sfx })).statusCode).toBe(400);
   expect((await put({ "if-match": ETAG }, { ...body, music: pairOf("SUNO", "m") })).statusCode).toBe(400);
 });

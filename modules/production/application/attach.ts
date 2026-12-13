@@ -5,15 +5,16 @@
 // references. Game code reads them with `readInput("<parameter>.<role>", i)`, resolved from the item's sources, which
 // never change once the item exists.
 import type { InputRef } from "@erp4/jobs";
+import { AUDIO_GENERATE_JOB_TYPE, AUDIO_PROVIDER_BASIS_KEY, type FrozenAudio } from "@erp4/mod-audio";
+import { type FrozenImageProvider, IMAGE_PROVIDER_BASIS_KEY, IMAGES_GENERATE_JOB_TYPE } from "@erp4/mod-images";
 import {
-  type FrozenImageProvider,
-  IMAGE_PROVIDER_BASIS_KEY,
+  AppError,
   IMAGE_REFERENCES_BASIS_KEY,
   type ImageReferenceGrant,
   IMAGE_REFERENCE_MEDIA_TYPE as REFERENCE_MEDIA_TYPE,
-} from "@erp4/mod-images";
-import { AppError, type Tx } from "@erp4/platform";
-import type { AttachedInputRole } from "@erp4/sdk";
+  type Tx,
+} from "@erp4/platform";
+import type { AttachedInputRole, GameDeclaration } from "@erp4/sdk";
 import type { ProductionDeps } from "./ports.ts";
 
 export interface Attached {
@@ -101,10 +102,33 @@ export const mergeGrants = (...lists: readonly (readonly ImageReferenceGrant[])[
   ...new Map(lists.flat().map((g) => [g.sha256, g])).values(),
 ];
 
+/** Which module's model the granted references go to (ADR-0042 §6): their frozen model is the one to check. */
+export type ReferenceConsumer = "IMAGES" | "AUDIO";
+
+/**
+ * The consumer of the references a game Job type grants: the module whose generator its call closure (the type and every
+ * descendant through `child_types`) reaches; `images.generate` unless it reaches only `audio.generate`.
+ */
+export function consumerOf(game: GameDeclaration, jobType: string): ReferenceConsumer {
+  const children = new Map(game.jobs.map((j) => [j.type, "child_types" in j ? j.child_types : []]));
+  const seen = new Set<string>();
+  const reached = new Set<string>();
+  const pending = [jobType];
+  for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
+    reached.add(type);
+    if (seen.has(type)) continue;
+    seen.add(type);
+    pending.push(...(children.get(type) ?? []));
+  }
+  return reached.has(AUDIO_GENERATE_JOB_TYPE) && !reached.has(IMAGES_GENERATE_JOB_TYPE) ? "AUDIO" : "IMAGES";
+}
+
 /**
  * The basis part granting `grants` to `images.generate` (ADR-0042 §6). The root's grant covers the whole tree: a Job
  * under a root that already granted references may only use some of them (a batch grants all its entries' at once).
- * Before anything is bought, the frozen image model must take the largest single Job's references (`largest`).
+ * Before anything is bought, the consumer's frozen model must take the largest single Job's references (`largest`): the
+ * image model for a generator of images; for audio the root does not know its children's type yet, so it checks that
+ * some frozen pair's model can take them (`audio.generate` checks its own type exactly at its admission).
  */
 export async function grantReferences(
   tx: Tx,
@@ -113,6 +137,7 @@ export async function grantReferences(
   grants: readonly ImageReferenceGrant[],
   largest: number,
   inherited: Readonly<Record<string, unknown>> | null,
+  consumer: ReferenceConsumer,
 ): Promise<Record<string, unknown>> {
   if (grants.length === 0) return {};
   const granted = inherited?.[IMAGE_REFERENCES_BASIS_KEY] as readonly ImageReferenceGrant[] | undefined;
@@ -123,9 +148,17 @@ export async function grantReferences(
         detail: `参考 ${outside.map((g) => g.item_id).join(", ")} 不在根 Job 绑定的参考里`,
       });
   }
-  const frozen =
-    (inherited?.[IMAGE_PROVIDER_BASIS_KEY] as FrozenImageProvider | undefined) ??
-    (await deps.images.frozenProvider(tx, gameId));
-  deps.images.checkModel(frozen, { references: largest, transparent: false });
+  if (consumer === "AUDIO") {
+    const frozen =
+      (inherited?.[AUDIO_PROVIDER_BASIS_KEY] as FrozenAudio | undefined) ??
+      (await deps.audio.frozenProviders(tx, gameId));
+    if (!deps.audio.canTakeReferences(frozen, largest))
+      throw new AppError("AUDIO_MODEL_UNSUPPORTED", { detail: `冻结的音频模型都不能带 ${largest} 张图片参考` });
+  } else {
+    const frozen =
+      (inherited?.[IMAGE_PROVIDER_BASIS_KEY] as FrozenImageProvider | undefined) ??
+      (await deps.images.frozenProvider(tx, gameId));
+    deps.images.checkModel(frozen, { references: largest, transparent: false });
+  }
   return granted === undefined ? { [IMAGE_REFERENCES_BASIS_KEY]: grants } : {};
 }

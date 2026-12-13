@@ -231,9 +231,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 本游戏的音频供应商设置（音效与音乐各一对）与可选项（带 ETag）；未设置时各 provider 为 null */
+        /** 本游戏的音频供应商设置（音效、音乐与语音各一对）与可选项和各模型的能力（带 ETag）；未设置的一对为 null */
         get: operations["getAudioSettings"];
-        /** 设置音效与音乐的供应商与默认模型（需 If-Match；修订号 +1，写操作记录） */
+        /** 设置音效、音乐与语音的供应商与默认模型（默认模型须服务该对的类型；一对可为空）（需 If-Match；修订号 +1，写操作记录） */
         put: operations["putAudioSettings"];
         post?: never;
         delete?: never;
@@ -1342,12 +1342,16 @@ export interface components {
         };
         AudioSettingsUpdate: {
             sfx: {
-                provider: components["schemas"]["AudioProvider"];
-                default_model: string;
+                provider: components["schemas"]["AudioProvider"] | null;
+                default_model: string | null;
             };
             music: {
-                provider: components["schemas"]["AudioProvider"];
-                default_model: string;
+                provider: components["schemas"]["AudioProvider"] | null;
+                default_model: string | null;
+            };
+            voice: {
+                provider: components["schemas"]["AudioProvider"] | null;
+                default_model: string | null;
             };
         };
         /** @enum {string} */
@@ -1901,13 +1905,15 @@ export interface components {
             pinned: boolean;
         };
         AudioSettings: {
-            sfx: components["schemas"]["AudioKindSetting"];
-            music: components["schemas"]["AudioKindSetting"];
+            sfx: components["schemas"]["AudioTypeSetting"];
+            music: components["schemas"]["AudioTypeSetting"];
+            voice: components["schemas"]["AudioTypeSetting"];
             /** Format: int64 */
             revision: number;
             providers: components["schemas"]["AudioProviderOption"][];
+            models: components["schemas"]["AudioModelInfo"][];
         };
-        AudioKindSetting: {
+        AudioTypeSetting: {
             provider: components["schemas"]["AudioProvider"] | null;
             default_model: string | null;
         };
@@ -1921,6 +1927,30 @@ export interface components {
             id: string;
             title: string;
         };
+        AudioModelInfo: {
+            id: string;
+            title: string;
+            capabilities: components["schemas"]["AudioModelCapabilities"];
+        };
+        AudioModelCapabilities: {
+            types: components["schemas"]["AudioType"][];
+            /** Format: int64 */
+            max_image_references: number;
+            max_duration_ms: number | null;
+            fixed_duration: boolean;
+            output_formats: ("MP3" | "WAV")[];
+            lyrics: boolean;
+            sections: boolean;
+            tempo_and_key: boolean;
+            style: boolean;
+            /** Format: int64 */
+            max_speakers: number;
+            voices: string[];
+            /** Format: int64 */
+            max_prompt_chars: number;
+        };
+        /** @enum {string} */
+        AudioType: "SFX" | "MUSIC" | "VOICE";
         AuditRecordPage: {
             items: components["schemas"]["AuditRecord"][];
             /** Format: int64 */
@@ -2047,7 +2077,7 @@ export interface components {
         /** @enum {string} */
         AttributeItemType: "STRING" | "INTEGER" | "DECIMAL" | "ENUM";
         /** @enum {string} */
-        AttributeSource: "GIVEN" | "MEASURED";
+        AttributeSource: "GIVEN" | "MEASURED" | "PRODUCED";
         /** @enum {string} */
         AppearanceIcon: "PICTURE" | "FILE_TEXT" | "APPSTORE" | "BUILD" | "TROPHY" | "STAR" | "CROWN" | "FIRE" | "THUNDERBOLT" | "EXPERIMENT" | "CAR" | "GIFT" | "SOUND";
         /** @enum {string} */

@@ -183,6 +183,13 @@
       "when": 1797139316149,
       "tag": "0025_item_deletion_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797167477957,
+      "tag": "0026_audio_voice_setting",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ const stripProduct = defineProduct({
   attributes: [
     { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
     { name: "length", title: "长度", type: "INTEGER", constraints: { max: 120 }, required: true, source: "MEASURED" },
+    { name: "made_by", title: "产自", type: "STRING", required: false, source: "PRODUCED" },
   ],
   title_attribute: "name",
   media: { content: ["text/plain"], max_bytes: 128 },
@@ -256,6 +257,13 @@ describe("I11 import", () => {
     expect(sent.json()).toMatchObject({
       code: "ITEM_ATTRIBUTE_INVALID",
       errors: [{ pointer: "/metadata/attributes/length", code: "NOT_ALLOWED" }],
+    });
+    // A PRODUCED attribute is written by the producing Job only: an import may not send it either (ADR-0023 §1).
+    const produced = await strip("s2b", { name: "条", made_by: "someone" }, 100);
+    expect(produced.statusCode).toBe(422);
+    expect(produced.json()).toMatchObject({
+      code: "ITEM_ATTRIBUTE_INVALID",
+      errors: [{ pointer: "/metadata/attributes/made_by", code: "NOT_ALLOWED" }],
     });
     const refused = await strip("s3", { name: "条" }, 121);
     expect(refused.json()).toMatchObject({ code: "ITEM_CONTENT_INVALID" });

@@ -1,8 +1,10 @@
 // `audio.generate`'s execution (ADR-0042 §7, ADR-0019 §3): buy one clip at most once per Job. The steps, each its own
 // transaction where it writes:
 //   1. guard the attempt (engine lock order: the Job path first), lock the root (advisory) and the call row, decide;
-//      to send: the remaining deadline must fit one whole send, the process must not be stopping, the breaker must not
-//      trip (§4); then SENDING with this attempt and this process's boot id, commit, and track the send in flight.
+//      to send: the remaining deadline must fit one whole send of this model, the process must not be stopping, the
+//      breaker must not trip (§4); the image references are read and checked outside the transaction (a missing one
+//      fails the Job before anything is paid, IMAGE_REFERENCE_MISSING) and the decision is taken again; then SENDING
+//      with this attempt and this process's boot id, commit, and track the send in flight.
 //   2. call the provider (no cancel signal: aborting a paid request makes its spending unknown).
 //   3. on receipt: guard again (lock order only: a canceled attempt still records what it spent), record usage, cost
 //      and digest (still SENDING) and charge the cost to the sending attempt under `audio:<job_id>:<seq>`.
@@ -13,21 +15,31 @@
 // for the breaker like any bought clip). A rerun or a new attempt reading SENDING follows `decide` (domain/ledger.ts):
 // await, AUDIO_IN_FLIGHT, take over, AUDIO_LOST or UNKNOWN + COST_UNKNOWN. Taking over never charges again.
 import { type AttemptCharge, AttemptClosedError } from "@erp4/jobs";
-import { AppError, type Database, type Logger, type Tx } from "@erp4/platform";
+import {
+  AppError,
+  blobKey,
+  type Database,
+  IMAGE_REFERENCES_BASIS_KEY,
+  type ImageReferenceGrant,
+  type Logger,
+  type Tx,
+} from "@erp4/platform";
 import { z } from "zod";
 import {
   AUDIO_PROVIDER_BASIS_KEY,
-  AUDIO_PROVIDER_TIMEOUT_MS,
-  type AudioKind,
+  type AudioGenerateParams,
   type AudioProvider,
+  type AudioType,
 } from "../contract/index.ts";
 import { AUDIO_PROVIDERS } from "../contract/schemas.ts";
 import { type CallFacts, decide } from "../domain/ledger.ts";
+import { modelEntry } from "../domain/models.ts";
 import { isFree } from "../domain/pricing.ts";
 import type {
   AudioJobs,
   AudioObjects,
   AudioProviderAdapter,
+  AudioReference,
   CallKey,
   CallRecord,
   CallStore,
@@ -51,7 +63,7 @@ const RESPONSE_MEDIA_TYPE = "application/json";
 export const FROZEN_BASIS_KEY = AUDIO_PROVIDER_BASIS_KEY;
 
 const Pair = z.strictObject({ provider: z.enum(AUDIO_PROVIDERS), model: z.string().min(1) });
-const Frozen = z.strictObject({ sfx: Pair, music: Pair });
+const Frozen = z.strictObject({ sfx: Pair.nullable(), music: Pair.nullable(), voice: Pair.nullable() });
 
 /** Points a test can pause at (crash windows): after step 1, 3, 4 and 5. Production passes none. */
 export type Failpoint = "decided" | "sending" | "receipt-recorded" | "objects-written" | "evidence-created";
@@ -86,17 +98,14 @@ export interface GenerateContext {
   recordCost(tx: Tx, charge: AttemptCharge): Promise<boolean>;
 }
 
-export interface GenerateParams {
-  readonly kind: AudioKind;
-  readonly prompt: string;
-  readonly duration_ms: number;
-  readonly model?: string | undefined;
-}
+/** The parameters of one clip; the image references are the digests the root granted. */
+export type GenerateParams = AudioGenerateParams;
 
-/** The job result: the evidence and the model the call was made with (the one frozen at admission). */
+/** The job result: the evidence, the model the call was made with, and the text the model wrote (lyrics, structure). */
 export interface Generated {
   readonly evidence_id: string;
   readonly model: string;
+  readonly text?: string;
 }
 
 /** The objects of one piece of evidence (ADR-0018 §1): the audio at `evidence/<game>/<id>`, the raw response beside. */
@@ -118,12 +127,47 @@ export function frozenOf(basis: Readonly<Record<string, unknown>>): z.output<typ
   return parsed.data;
 }
 
-/** The pair a request of `kind` runs on. */
-export const pairOf = (frozen: z.output<typeof Frozen>, kind: AudioKind): z.output<typeof Pair> =>
-  kind === "SFX" ? frozen.sfx : frozen.music;
+const PAIR_OF_TYPE = { SFX: "sfx", MUSIC: "music", VOICE: "voice" } as const;
+
+/** The pair a request of `type` runs on; an empty pair refuses the request (AUDIO_PROVIDER_NOT_SET). */
+export function pairOf(frozen: z.output<typeof Frozen>, type: AudioType): z.output<typeof Pair> {
+  const pair = frozen[PAIR_OF_TYPE[type]];
+  if (pair === null)
+    throw new AppError("AUDIO_PROVIDER_NOT_SET", { detail: `本游戏没有设置类型 ${type} 的音频供应商` });
+  return pair;
+}
+
+const Grants = z.array(z.strictObject({ item_id: z.string(), sha256: z.string() }));
+
+/** The references the root granted (`IMAGE_REFERENCES_BASIS_KEY`), empty when it granted none. */
+export function grantsOf(basis: Readonly<Record<string, unknown>>): ImageReferenceGrant[] {
+  const value = basis[IMAGE_REFERENCES_BASIS_KEY];
+  return value === undefined ? [] : Grants.parse(value);
+}
+
+/**
+ * Reads the reference bytes by digest and checks them, outside any transaction. Only an attempt that decided to send
+ * reads them, before marking the call sent (nothing paid yet); one that takes over, waits or delivers a clip already
+ * paid for never does. What is gone fails the Job, not retried.
+ */
+async function readReferences(
+  deps: GenerateDeps,
+  references: readonly { sha256: string }[],
+): Promise<AudioReference[]> {
+  const read: AudioReference[] = [];
+  for (const { sha256 } of references) {
+    const bytes = await deps.objects.readBytes(blobKey(sha256));
+    if (bytes === null || deps.sha256(bytes) !== sha256)
+      throw new AppError("IMAGE_REFERENCE_MISSING", { detail: `参考原件 ${sha256.slice(0, 12)} 读不到或摘要不符` });
+    read.push({ sha256, bytes });
+  }
+  return read;
+}
 
 type Decided =
-  | { readonly kind: "SEND"; readonly provider: AudioProviderAdapter }
+  | { readonly kind: "SEND"; readonly provider: AudioProviderAdapter; readonly references: readonly AudioReference[] }
+  /** Would send, but the references are not read yet: read them outside the transaction, then decide again. */
+  | { readonly kind: "READ_REFERENCES" }
   | { readonly kind: "AWAIT"; readonly done: Promise<unknown> }
   | { readonly kind: "ADOPT"; readonly call: CallRecord }
   | { readonly kind: "DELIVER"; readonly generated: Generated }
@@ -136,6 +180,7 @@ function decideOnce(
   pair: z.output<typeof Pair>,
   rootJobId: string,
   key: CallKey,
+  references: readonly AudioReference[] | null,
 ): Promise<Decided> {
   return deps.database.transaction(async (tx): Promise<Decided> => {
     await ctx.guard(tx);
@@ -158,13 +203,14 @@ function decideOnce(
     switch (verdict.kind) {
       case "SEND": {
         const left = ctx.deadline_ms === null ? null : ctx.deadline_ms - now.getTime();
-        if (left !== null && left < AUDIO_PROVIDER_TIMEOUT_MS + OBJECT_WRITE_BUDGET_MS)
+        if (left !== null && left < modelEntry(pair.provider, pair.model).timeout_ms + OBJECT_WRITE_BUDGET_MS)
           throw new AppError("JOB_TIMEOUT", { detail: `剩余 ${Math.max(left, 0)} ms，不够一次完整发送` });
         if (deps.sends.stopping) throw new AppError("AUDIO_SEND_DEFERRED");
         if (await deps.calls.halted(tx, rootJobId, deps.sends.bootId, key)) throw new AppError("AUDIO_PURCHASE_HALTED");
+        if (references === null) return { kind: "READ_REFERENCES" };
         const provider = deps.provider(pair.provider);
         await deps.calls.markSending(tx, key, ctx.attempt, deps.sends.bootId, now);
-        return { kind: "SEND", provider };
+        return { kind: "SEND", provider, references };
       }
       case "AWAIT":
         return { kind: "AWAIT", done: (inFlight as { done: Promise<unknown> }).done };
@@ -183,7 +229,7 @@ function decideOnce(
       case "DELIVER": {
         const evidence = await deps.evidence.ofCall(tx, key);
         if (evidence === undefined) throw new Error(`Call ${key.job_id}/${key.seq} is ${call.state} without evidence`);
-        return { kind: "DELIVER", generated: { evidence_id: evidence.id, model: call.model } };
+        return { kind: "DELIVER", generated: await generatedOf(deps, evidence.id, call.model, call.response_key) };
       }
     }
   });
@@ -194,13 +240,26 @@ export async function generateAudio(
   ctx: GenerateContext,
   params: GenerateParams,
 ): Promise<Generated> {
-  const pair = pairOf(frozenOf(ctx.basis), params.kind);
+  const frozenPair = pairOf(frozenOf(ctx.basis), params.type);
+  // `model?` overrides the type's default model within the frozen provider (admission checked it belongs to it).
+  const pair = { provider: frozenPair.provider, model: params.model ?? frozenPair.model };
   const job = await deps.database.transaction((tx) => deps.jobs.readJob(tx, ctx.job_id));
   if (job === undefined) throw new Error(`Job ${ctx.job_id} does not exist`);
   const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
   await deps.failpoint?.("decided", ctx.job_id);
 
-  const decided = await decideOnce(deps, ctx, pair, job.root_job_id, key);
+  const granted = grantsOf(ctx.basis);
+  const asked = (params.image_references ?? []).map(({ sha256 }) => {
+    if (!granted.some((g) => g.sha256 === sha256)) throw new Error(`Reference ${sha256} was not granted by the root`);
+    return { sha256 };
+  });
+  let references: readonly AudioReference[] | null = asked.length === 0 ? [] : null;
+  let decided = await decideOnce(deps, ctx, pair, job.root_job_id, key, references);
+  if (decided.kind === "READ_REFERENCES") {
+    references = await readReferences(deps, asked);
+    decided = await decideOnce(deps, ctx, pair, job.root_job_id, key, references);
+    if (decided.kind === "READ_REFERENCES") throw new Error("decided to read references twice");
+  }
   switch (decided.kind) {
     case "COST_UNKNOWN":
       throw new AppError("COST_UNKNOWN", { detail: "上一次发送的结果不明" });
@@ -211,7 +270,7 @@ export async function generateAudio(
     case "ADOPT":
       return adopt(deps, ctx, decided.call);
     case "SEND": {
-      const done = sendAndStore(deps, ctx, decided.provider, pair.model, params);
+      const done = sendAndStore(deps, ctx, decided.provider, pair.model, params, decided.references);
       deps.sends.track(key.job_id, key.seq, ctx.attempt, done);
       return done;
     }
@@ -225,15 +284,12 @@ async function sendAndStore(
   provider: AudioProviderAdapter,
   model: string,
   params: GenerateParams,
+  references: readonly AudioReference[],
 ): Promise<Generated> {
   const key: CallKey = { job_id: ctx.job_id, seq: CALL_SEQ };
   await deps.failpoint?.("sending", ctx.job_id);
-  const outcome = await provider.generate({
-    model,
-    kind: params.kind,
-    prompt: params.prompt,
-    duration_ms: params.duration_ms,
-  });
+  const { image_references: _references, model: _model, ...asked } = params;
+  const outcome = await provider.generate({ model, params: asked, references });
   const log = { event: "audio.send", job_id: ctx.job_id, attempt: ctx.attempt };
 
   if (outcome.kind === "REJECTED") {
@@ -304,7 +360,7 @@ async function sendAndStore(
     throw new AppError("AUDIO_NO_OUTPUT", { detail: "响应里没有音频" });
   }
   // A closed attempt still gets its evidence: the bought clip can be picked again later (ADR-0018 §4).
-  const generated = await deliver(deps, ctx, key, evidenceId, outcome.audio, digest);
+  const generated = await deliver(deps, ctx, key, evidenceId, outcome.audio, digest, outcome.text);
   if (closed) throw new AttemptClosedError(ctx.job_id, ctx.attempt);
   return generated;
 }
@@ -320,7 +376,16 @@ async function adopt(deps: GenerateDeps, ctx: GenerateContext, call: CallRecord)
   if (bytes === null || response === null) throw new AppError("AUDIO_LOST", { detail: "收到的音频未写进对象存储" });
   if (deps.sha256(bytes) !== call.sha256) throw new AppError("AUDIO_LOST", { detail: "音频的摘要与台账不符" });
   deps.logger.info({ event: "audio.adopted", job_id: ctx.job_id, attempt: ctx.attempt }, "audio taken over");
-  return deliver(deps, ctx, call, evidenceIdOf(audioKey), { bytes, media_type: mediaType }, call.sha256 as string);
+  const text = (await documentOf(deps, call.response_key)).text;
+  return deliver(
+    deps,
+    ctx,
+    call,
+    evidenceIdOf(audioKey),
+    { bytes, media_type: mediaType },
+    call.sha256 as string,
+    text,
+  );
 }
 
 /** Step 5: RECEIVED and the evidence row together. */
@@ -331,6 +396,7 @@ async function deliver(
   evidenceId: string,
   audio: { readonly bytes: Uint8Array; readonly media_type: string },
   digest: string,
+  text: string | null,
 ): Promise<Generated> {
   const model = await deps.database.transaction(async (tx) => {
     const call = await deps.calls.lock(tx, key);
@@ -352,7 +418,35 @@ async function deliver(
     return call.model;
   });
   await deps.failpoint?.("evidence-created", ctx.job_id);
-  return { evidence_id: evidenceId, model };
+  return resultOf(evidenceId, model, text);
+}
+
+const resultOf = (evidenceId: string, model: string, text: string | null): Generated => ({
+  evidence_id: evidenceId,
+  model,
+  ...(text === null ? {} : { text }),
+});
+
+/** The evidence document of a call: the request sent, the text the model wrote and the raw response. */
+async function documentOf(
+  deps: Pick<GenerateDeps, "objects">,
+  responseKey: string | null,
+): Promise<{ text: string | null }> {
+  const bytes = responseKey === null ? null : await deps.objects.readBytes(responseKey);
+  if (bytes === null) throw new AppError("AUDIO_LOST", { detail: "证据文档未写进对象存储" });
+  const parsed = z
+    .looseObject({ text: z.string().nullable().optional() })
+    .parse(JSON.parse(new TextDecoder().decode(bytes)));
+  return { text: parsed.text ?? null };
+}
+
+async function generatedOf(
+  deps: Pick<GenerateDeps, "objects">,
+  evidenceId: string,
+  model: string,
+  responseKey: string | null,
+): Promise<Generated> {
+  return resultOf(evidenceId, model, (await documentOf(deps, responseKey)).text);
 }
 
 /** The call row this send set to SENDING: anything else is a broken invariant (only this send may move it). */
@@ -396,5 +490,5 @@ export async function commitGenerated(
   if (call === undefined || evidence?.id !== result.evidence_id || !["RECEIVED", "RECORDED"].includes(call.state))
     throw new Error(`Call ${jobId}/${CALL_SEQ} has no received audio ${result.evidence_id}`);
   if (call.state === "RECEIVED") await deps.calls.setState(tx, key, "RECORDED", deps.now());
-  return { evidence_id: evidence.id, model: call.model };
+  return resultOf(evidence.id, call.model, result.text ?? null);
 }

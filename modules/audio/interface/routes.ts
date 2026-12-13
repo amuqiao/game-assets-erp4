@@ -108,7 +108,8 @@ export function audioRoutes(deps: AudioRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "getAudioSettings",
         tags: [TAG],
-        summary: "本游戏的音频供应商设置（音效与音乐各一对）与可选项（带 ETag）；未设置时各 provider 为 null",
+        summary:
+          "本游戏的音频供应商设置（音效、音乐与语音各一对）与可选项和各模型的能力（带 ETag）；未设置的一对为 null",
         params: gameParams,
         response: { 200: AudioSettings, ...problemResponses(404) },
       },
@@ -124,7 +125,8 @@ export function audioRoutes(deps: AudioRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "putAudioSettings",
         tags: [TAG],
-        summary: "设置音效与音乐的供应商与默认模型（需 If-Match；修订号 +1，写操作记录）",
+        summary:
+          "设置音效、音乐与语音的供应商与默认模型（默认模型须服务该对的类型；一对可为空）（需 If-Match；修订号 +1，写操作记录）",
         params: gameParams,
         headers: settingsHeaders,
         body: AudioSettingsUpdate,

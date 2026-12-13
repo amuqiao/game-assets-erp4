@@ -18,6 +18,7 @@ import {
 } from "@erp4/platform";
 import type { GeminiAccount } from "@erp4/platform/gemini";
 import { z } from "zod";
+import { canTakeReferences, modelProblems } from "./application/check.ts";
 import { type CleanupDeps, purgeExpiredAudio } from "./application/cleanup.ts";
 import {
   type EvidenceDeps,
@@ -38,7 +39,7 @@ import { callStore, evidenceStore, settingsStore } from "./infrastructure/audio-
 import { createFakeProvider } from "./infrastructure/fake-provider.ts";
 import { createGeminiProvider } from "./infrastructure/gemini-provider.ts";
 import { audioProviderChecker } from "./interface/config-checker.ts";
-import { audioJobTypes, checkModel, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
+import { audioJobTypes, PURGE_EVIDENCE_SCHEDULE } from "./interface/jobs.ts";
 import { type AudioUseCases, audioRoutes } from "./interface/routes.ts";
 
 export { type CleanupReport, purgeExpiredAudio } from "./application/cleanup.ts";
@@ -93,7 +94,8 @@ export function audioParts(options: AudioPartsOptions) {
   const retentionMs = options.evidenceRetentionDays === null ? null : options.evidenceRetentionDays * 86_400_000;
   const settings = settingsStore();
   const fake = options.providers?.FAKE ?? createFakeProvider();
-  const gemini = options.providers?.GEMINI ?? (options.gemini === null ? null : createGeminiProvider(options.gemini));
+  const gemini =
+    options.providers?.GEMINI ?? (options.gemini === null ? null : createGeminiProvider(options.gemini, { now }));
   const settingsDeps: SettingsDeps = {
     settings,
     audit: options.audit,
@@ -148,7 +150,8 @@ export function audioParts(options: AudioPartsOptions) {
   };
   const service: AudioService = {
     frozenProviders: (tx, gameId) => frozenProviders(tx, settingsDeps, gameId),
-    checkModel,
+    modelProblems,
+    canTakeReferences,
     lockEvidence: (tx, gameId, ids) => lockEvidence(tx, evidenceDeps, gameId, ids),
     readEvidence: (gameId, id) => readEvidence(options.database, evidenceDeps, gameId, id),
     pinEvidence: (tx, gameId, itemId, ids) => pinEvidence(tx, evidenceDeps, gameId, itemId, ids),

@@ -10,6 +10,7 @@ import type {
   SettingsRecord,
   SettingsStore,
   StoredEvidence,
+  TypeSetting,
 } from "../application/ports.ts";
 import type { AudioProvider } from "../contract/schemas.ts";
 
@@ -213,17 +214,24 @@ export function evidenceStore(): EvidenceStore {
 
 interface SettingsRow {
   readonly game_id: string;
-  readonly sfx_provider: AudioProvider;
-  readonly sfx_model: string;
-  readonly music_provider: AudioProvider;
-  readonly music_model: string;
+  readonly sfx_provider: AudioProvider | null;
+  readonly sfx_model: string | null;
+  readonly music_provider: AudioProvider | null;
+  readonly music_model: string | null;
+  readonly voice_provider: AudioProvider | null;
+  readonly voice_model: string | null;
   readonly revision: string | number;
 }
 
+/** A pair is empty when both columns are null (the table's check keeps them together). */
+const pairOf = (provider: AudioProvider | null, model: string | null): TypeSetting | null =>
+  provider === null || model === null ? null : { provider, default_model: model };
+
 const settingsOf = (row: SettingsRow): SettingsRecord => ({
   game_id: row.game_id,
-  sfx: { provider: row.sfx_provider, default_model: row.sfx_model },
-  music: { provider: row.music_provider, default_model: row.music_model },
+  sfx: pairOf(row.sfx_provider, row.sfx_model),
+  music: pairOf(row.music_provider, row.music_model),
+  voice: pairOf(row.voice_provider, row.voice_model),
   revision: Number(row.revision),
 });
 
@@ -232,7 +240,8 @@ export function settingsStore(): SettingsStore {
     (
       await rowsOf<SettingsRow>(
         tx,
-        sql`SELECT game_id, sfx_provider, sfx_model, music_provider, music_model, revision FROM audio.settings
+        sql`SELECT game_id, sfx_provider, sfx_model, music_provider, music_model, voice_provider, voice_model, revision
+            FROM audio.settings
             WHERE game_id = ${gameId} ${lock ? sql`FOR UPDATE` : sql``}`,
       )
     ).map(settingsOf)[0];
@@ -245,12 +254,14 @@ export function settingsStore(): SettingsStore {
     },
     async save(tx, record, now) {
       await connOf(tx).db.execute(
-        sql`INSERT INTO audio.settings (game_id, sfx_provider, sfx_model, music_provider, music_model, revision,
-              updated_at)
-            VALUES (${record.game_id}, ${record.sfx.provider}, ${record.sfx.default_model}, ${record.music.provider},
-              ${record.music.default_model}, ${record.revision}, ${iso(now)})
+        sql`INSERT INTO audio.settings (game_id, sfx_provider, sfx_model, music_provider, music_model, voice_provider,
+              voice_model, revision, updated_at)
+            VALUES (${record.game_id}, ${record.sfx?.provider ?? null}, ${record.sfx?.default_model ?? null},
+              ${record.music?.provider ?? null}, ${record.music?.default_model ?? null},
+              ${record.voice?.provider ?? null}, ${record.voice?.default_model ?? null}, ${record.revision}, ${iso(now)})
             ON CONFLICT (game_id) DO UPDATE SET sfx_provider = EXCLUDED.sfx_provider, sfx_model = EXCLUDED.sfx_model,
               music_provider = EXCLUDED.music_provider, music_model = EXCLUDED.music_model,
+              voice_provider = EXCLUDED.voice_provider, voice_model = EXCLUDED.voice_model,
               revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
       );
     },

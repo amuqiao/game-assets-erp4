@@ -14,14 +14,17 @@
 // A rerun or a new attempt reading SENDING follows `decide` (domain/ledger.ts): await, IMAGE_IN_FLIGHT, take over,
 // IMAGE_LOST or UNKNOWN + COST_UNKNOWN. Taking over never charges again.
 import { type AttemptCharge, AttemptClosedError } from "@erp4/jobs";
-import { AppError, blobKey, type Database, type Logger, type Tx } from "@erp4/platform";
-import { z } from "zod";
 import {
-  IMAGE_PROVIDER_BASIS_KEY,
-  IMAGE_PROVIDER_TIMEOUT_MS,
+  AppError,
+  blobKey,
+  type Database,
   IMAGE_REFERENCES_BASIS_KEY,
   type ImageReferenceGrant,
-} from "../contract/index.ts";
+  type Logger,
+  type Tx,
+} from "@erp4/platform";
+import { z } from "zod";
+import { IMAGE_PROVIDER_BASIS_KEY, IMAGE_PROVIDER_TIMEOUT_MS } from "../contract/index.ts";
 import { IMAGE_PROVIDERS } from "../contract/schemas.ts";
 import { type CallFacts, decide } from "../domain/ledger.ts";
 import {

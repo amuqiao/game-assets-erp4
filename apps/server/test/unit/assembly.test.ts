@@ -159,7 +159,7 @@ describe("a broken game fails start-up with every problem at once", () => {
       'game card-lab product "card" attribute "level": constraint max must be a safe integer',
       'game card-lab product "card" attribute "level": min is greater than max',
       'game card-lab product "card" attribute "level": enum_values is only for ENUM',
-      'game card-lab product "card" attribute "items": source must be one of GIVEN, MEASURED',
+      'game card-lab product "card" attribute "items": source must be one of GIVEN, MEASURED, PRODUCED',
       'game card-lab product "card" attribute "items": LIST needs item_type, one of STRING, INTEGER, DECIMAL, ENUM',
       'game card-lab product "card" attribute "flag": item_type is only for LIST',
       'game card-lab product "card": title_attribute "power" must be a required STRING',
@@ -259,6 +259,20 @@ describe("a broken game fails start-up with every problem at once", () => {
       'game card-lab product "deck": measure_content needs validate_content (the content is validated before it is measured)',
       'game card-lab product "deck": measure_content is declared but the product has no MEASURED attribute',
       'game card-lab product "deck" source "copy_of": reference needs a source product delivering image/png',
+    ]);
+  });
+
+  test("a PRODUCED attribute (written by the producing Job) must be optional (ADR-0023 §1)", () => {
+    const game = validGame();
+    const [card] = productsOf(game);
+    const model = { name: "model", title: "模型", type: "STRING", source: "PRODUCED" } as const;
+    const withModel = (required: boolean): GameDeclaration => ({
+      ...game,
+      products: [{ ...card, attributes: [...card.attributes, { ...model, required }] }, ...game.products.slice(1)],
+    });
+    expect(() => collect(input([withModel(false)]))).not.toThrow();
+    expect(problemsOf(() => collect(input([withModel(true)])))).toEqual([
+      'game card-lab product "card": PRODUCED attribute "model" must not be required',
     ]);
   });
 

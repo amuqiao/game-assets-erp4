@@ -10,7 +10,7 @@ export const AUDIO_ERRORS = defineErrors([
     code: "AUDIO_PROVIDER_NOT_SET",
     status: 422,
     title: "本游戏还没有选择音频供应商",
-    hint: "在算子页的音频一节为音效与音乐各选供应商与模型",
+    hint: "在算子页的音频一节为音效、音乐与语音选供应商与模型（该类型的一对不能为空）",
     retryable: false,
   },
   { code: "AUDIO_MODEL_UNKNOWN", status: 422, title: "该供应商没有这个模型", retryable: false },
@@ -18,7 +18,7 @@ export const AUDIO_ERRORS = defineErrors([
     code: "AUDIO_MODEL_UNSUPPORTED",
     status: 422,
     title: "所选模型不支持这次请求",
-    hint: "要的时长超出模型能力（ADR-0042 §7）：在音频设置里换模型，或缩短时长",
+    hint: "要的类型、时长、参考张数或参数超出模型能力（ADR-0042 §7）：在音频设置里换模型，或改请求",
     retryable: false,
   },
   {

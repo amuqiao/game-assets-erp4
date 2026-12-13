@@ -1,14 +1,17 @@
 // `audio.generate` (ADR-0042 §7): the internal platform leaf that buys one clip, on its own queue with a global limit of
 // 4 (the worst loss under one root when outcomes turn unknown, ADR-0019 §4). Its root admission hook freezes the game's
-// two provider/model pairs (SFX and MUSIC) into the basis of every root whose call closure reaches it (`validate_only`
-// included); children inherit them, and the frozen model of the request's kind wins over the `model?` parameter. The
-// child's admission refuses what that model cannot serve (the duration beyond its limit, a prompt over its limit; 422,
-// nothing is paid). No `loop`, no `references`. Also the daily per-game cleanup of expired evidence and ledger rows
+// three provider/model pairs (SFX, MUSIC, VOICE; a pair may be empty) into the basis of every root whose call closure
+// reaches it (`validate_only` included); children inherit them. A child's admission refuses what its model cannot serve
+// (the type, a duration beyond its limit, parameters it does not take, a prompt over its limit; 422, nothing is paid),
+// an empty pair of its own type (AUDIO_PROVIDER_NOT_SET), a `model?` outside the type's frozen provider, and image
+// references the root did not grant. `audio.custom` is the public orchestrated job that buys 1–4 clips for listening
+// (evidence only, no references). Also the daily per-game cleanup of expired evidence and ledger rows
 // (`audio.purge_evidence`, INTERNAL, ADR-0017 §3) and its system schedule.
 import { DEFAULT_QUEUE, defineJob, defineQueue } from "@erp4/jobs";
 import type { ModuleSchedule } from "@erp4/platform";
-import { AppError, type Tx } from "@erp4/platform";
+import { AppError, type Tx, ungrantedReferences } from "@erp4/platform";
 import { z } from "zod";
+import { checkModel } from "../application/check.ts";
 import type { CleanupReport } from "../application/cleanup.ts";
 import {
   commitGenerated,
@@ -16,40 +19,53 @@ import {
   frozenOf as frozenOfBasis,
   type GenerateDeps,
   generateAudio,
-  pairOf,
+  grantsOf,
 } from "../application/generate.ts";
 import { frozenProviders, type SettingsDeps } from "../application/settings.ts";
-import { AUDIO_GENERATE_JOB_TYPE, AUDIO_KINDS, type AudioModelNeeds, type FrozenAudio } from "../contract/index.ts";
-import { AUDIO_DURATION_MAX_MS, AUDIO_PROMPT_MAX, unsupported } from "../domain/models.ts";
+import {
+  AUDIO_CUSTOM_JOB_TYPE,
+  AUDIO_GENERATE_JOB_TYPE,
+  AudioGenerateParams,
+  AudioGenerateResult,
+  type AudioModelNeeds,
+} from "../contract/index.ts";
 
 export const AUDIO_QUEUE = defineQueue({ name: "audio.generate", globalConcurrency: 4 });
 
 /**
- * The attempt window: one whole send (provider timeout + object writes) must fit, with room for the queue wait; the
- * deadline check before sending refuses what would not finish in time (JOB_TIMEOUT).
+ * The attempt window: one whole send (the model's request timeout, at most five minutes, plus object writes) must fit,
+ * with room for the queue wait; the deadline check before sending refuses what would not finish in time (JOB_TIMEOUT).
  */
-export const GENERATE_TIMEOUT_MS = 10 * 60 * 1000;
+export const GENERATE_TIMEOUT_MS = 15 * 60 * 1000;
 
-export const GenerateParams = z.strictObject({
-  kind: z
-    .enum(AUDIO_KINDS)
-    .meta({ title: "种类", description: "SFX 音效；MUSIC 音乐（各用设置里对应的供应商与模型）" }),
-  prompt: z.string().min(1).max(AUDIO_PROMPT_MAX).meta({ title: "提示词" }),
-  duration_ms: z
-    .int()
-    .min(100)
-    .max(AUDIO_DURATION_MAX_MS)
-    .meta({ title: "时长（毫秒）", description: "超出所选模型能力即拒；固定时长的模型出它的长度，由产件截取" }),
-  model: z.string().min(1).optional().meta({ title: "模型（根受理时冻结的模型优先）" }),
+export const GenerateParams = AudioGenerateParams;
+export const GenerateResult = AudioGenerateResult;
+
+/** One custom request buys at most this many clips (one child Job each). */
+export const CUSTOM_COUNT_MAX = 4;
+
+// A custom request has no image references (the root binds none, ADR-0042 §6).
+const { image_references: _noReferences, ...CUSTOM_SHAPE } = AudioGenerateParams.shape;
+
+/** `audio.custom`: the generation parameters without image references, and how many clips. */
+export const CustomParams = z.strictObject({
+  ...CUSTOM_SHAPE,
+  count: z.int().min(1).max(CUSTOM_COUNT_MAX).default(1).meta({ title: "条数", description: "每条单独买、单独计费" }),
 });
 
-export const GenerateResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
+export const CustomResult = z.strictObject({ clips: z.array(AudioGenerateResult).min(1) });
 
-/** Refuses at admission what the frozen model of the request's kind cannot serve (ADR-0042 §7). */
-export function checkModel(frozen: FrozenAudio, needs: AudioModelNeeds): void {
-  const { provider, model } = pairOf(frozen, needs.kind);
-  const [problem] = unsupported(provider, model, needs);
-  if (problem !== undefined) throw new AppError(problem.code, { detail: problem.message });
+/** Child call keys: `clip_1` … `clip_<count>`. */
+export const customClipKeys = (count: number): string[] => Array.from({ length: count }, (_, i) => `clip_${i + 1}`);
+
+/** What a request needs of its model (the prompt by its length, the references by their number). */
+export function needsOf(params: AudioGenerateParams): AudioModelNeeds {
+  const { prompt, image_references, model: _model, ...rest } = params;
+  return {
+    ...rest,
+    prompt_length: prompt.length,
+    image_references: image_references?.length,
+  };
 }
 
 /** The codes it may fail with (COST_UNKNOWN and JOB_TIMEOUT are the engine's, always allowed). */
@@ -64,6 +80,8 @@ const GENERATE_CODES = [
   "AUDIO_PURCHASE_HALTED",
   "AUDIO_MODEL_UNSUPPORTED",
   "AUDIO_PROMPT_TOO_LONG",
+  "IMAGE_REFERENCE_NOT_GRANTED",
+  "IMAGE_REFERENCE_MISSING",
 ];
 
 function gameOf(gameId: string | null): string {
@@ -109,11 +127,18 @@ export function audioJobTypes(deps: {
       basis: { [FROZEN_BASIS_KEY]: await frozenProviders(tx, deps.settings, request.game_id) },
     }),
     admit: async (tx, request) => {
-      checkModel(await frozenFor(tx, request.parent?.basis ?? null, request.game_id), {
-        kind: request.params.kind,
-        duration_ms: request.params.duration_ms,
-        prompt_length: request.params.prompt.length,
-      });
+      const inherited = request.parent?.basis ?? null;
+      const references = request.params.image_references ?? [];
+      const outside = ungrantedReferences(references, inherited === null ? [] : grantsOf(inherited));
+      if (outside.length > 0)
+        throw new AppError("IMAGE_REFERENCE_NOT_GRANTED", {
+          errors: outside.map((index) => ({
+            pointer: `/params/image_references/${index}/sha256`,
+            code: "NOT_ALLOWED" as const,
+            message: "不是根 Job 绑定的参考",
+          })),
+        });
+      checkModel(await frozenFor(tx, inherited, request.game_id), needsOf(request.params), request.params.model);
       return {};
     },
     execute: (ctx, params) =>
@@ -134,6 +159,38 @@ export function audioJobTypes(deps: {
       result: await commitGenerated(deps.generate, tx, success.job_id, success.result),
     }),
   });
+  const custom = defineJob({
+    type: AUDIO_CUSTOM_JOB_TYPE,
+    title: "自定义生成音频",
+    description: "按给定的参数向本游戏选定的供应商买 1–4 段音频，存为证据，不入库",
+    visibility: "PUBLIC",
+    kind: "PLAIN",
+    execution: "ORCHESTRATED",
+    params: CustomParams,
+    result: CustomResult,
+    // 子 Job 是必需的：任一条失败，引擎以 JOB_CHILD_FAILED 结束本 Job；已买到的音频仍是证据，可按根 Job 查到。
+    errors: GENERATE_CODES,
+    queue: DEFAULT_QUEUE.name,
+    childTypes: [AUDIO_GENERATE_JOB_TYPE],
+    admit: async (tx, request) => {
+      const { count: _count, ...asked } = request.params;
+      checkModel(await frozenFor(tx, null, request.game_id), needsOf(asked), request.params.model);
+      return {};
+    },
+    run: async (ctx, params) => {
+      const keys = customClipKeys(params.count);
+      const { count: _count, ...request } = params;
+      for (const key of keys) await ctx.submitChild(key, AUDIO_GENERATE_JOB_TYPE, request, { required: true });
+      const { children } = await ctx.awaitChildren(keys);
+      return {
+        clips: keys.map((key) => {
+          const child = children[key];
+          if (child?.state !== "SUCCEEDED") throw new Error(`required child ${key} did not succeed`);
+          return GenerateResult.parse(child.result);
+        }),
+      };
+    },
+  });
   const purge = defineJob({
     type: PURGE_EVIDENCE_JOB_TYPE,
     title: "清理过期音频证据",
@@ -147,5 +204,5 @@ export function audioJobTypes(deps: {
     queue: DEFAULT_QUEUE.name,
     execute: async (ctx) => ({ ...(await deps.purge(gameOf(ctx.game_id))) }),
   });
-  return { types: [generate, purge], queues: [AUDIO_QUEUE] };
+  return { types: [generate, custom, purge], queues: [AUDIO_QUEUE] };
 }

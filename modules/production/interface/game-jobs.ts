@@ -23,6 +23,7 @@ import {
   type OrchestrationContext,
   type SuccessInput,
 } from "@erp4/jobs";
+import { AUDIO_GENERATE_JOB_TYPE, AUDIO_PROVIDER_BASIS_KEY, type FrozenAudio } from "@erp4/mod-audio";
 import { IMAGES_GENERATE_JOB_TYPE } from "@erp4/mod-images";
 import { AppError, type Tx } from "@erp4/platform";
 import {
@@ -43,7 +44,14 @@ import {
   productionParams,
 } from "@erp4/sdk";
 import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
-import { attachedIds, attachInputs, grantReferences, mergeGrants, specifiedReferences } from "../application/attach.ts";
+import {
+  attachedIds,
+  attachInputs,
+  consumerOf,
+  grantReferences,
+  mergeGrants,
+  specifiedReferences,
+} from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
 import {
@@ -107,6 +115,8 @@ type AudioEvidenceReader = AudioPort["readEvidence"];
 interface EvidenceReaders {
   readonly image: EvidenceReader;
   readonly audio: AudioEvidenceReader;
+  /** The audio model problems of a request against the pairs a tree froze (`audioModelProblems`). */
+  readonly audioProblems: AudioPort["modelProblems"];
 }
 
 function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readers: EvidenceReaders): GameContext<P> {
@@ -150,12 +160,16 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readers: Ev
  * Failure codes of a paid child after which the orchestration buys nothing more (ADR-0019 §4, requirement
  * C-images-03 「停止购买」): its spending is unknown, or the purchase breaker refused it.
  */
-const PURCHASE_STOPPERS: ReadonlySet<string> = new Set(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"]);
+const PURCHASE_STOPPERS: ReadonlySet<string> = new Set([
+  "COST_UNKNOWN",
+  "IMAGE_PURCHASE_HALTED",
+  "AUDIO_PURCHASE_HALTED",
+]);
 
 /**
  * The game's orchestration context. Stop buying: once waiting returned a paid child (`paid` types, `images.generate`
- * among them) that failed with a stopper code, submitting another paid child ends the Job with IMAGE_PURCHASE_HALTED
- * instead (nothing is submitted). Replay-safe: the state is rebuilt from the same submissions and the same awaited
+ * and `audio.generate` among them) that failed with a stopper code, submitting another paid child ends the Job with
+ * IMAGE_PURCHASE_HALTED (AUDIO_PURCHASE_HALTED for an `audio.generate` child) instead (nothing is submitted). Replay-safe: the state is rebuilt from the same submissions and the same awaited
  * outcomes (a checkpoint) on every replay.
  */
 function orchestrationContext<P>(
@@ -168,10 +182,18 @@ function orchestrationContext<P>(
   let stopped: { readonly callKey: string; readonly code: string } | null = null;
   return {
     ...gameContext(ctx, read, readers),
+    audioModelProblems: (needs, model) => {
+      const frozen = ctx.basis[AUDIO_PROVIDER_BASIS_KEY] as FrozenAudio | undefined;
+      if (frozen === undefined)
+        throw new Error(
+          "audioModelProblems: no frozen audio provider in the basis (the type must reach audio.generate)",
+        );
+      return readers.audioProblems(frozen, needs, model).map((problem) => problem.message);
+    },
     step: (name, work) => ctx.step(name, () => work()),
     submitChild: async (callKey, type, params, options) => {
       if (stopped !== null && paid.has(type))
-        throw new AppError("IMAGE_PURCHASE_HALTED", {
+        throw new AppError(type === AUDIO_GENERATE_JOB_TYPE ? "AUDIO_PURCHASE_HALTED" : "IMAGE_PURCHASE_HALTED", {
           detail: `${stopped.callKey} 以 ${stopped.code} 结束，不再提交付费子 ${callKey}`,
         });
       typeOf.set(callKey, type);
@@ -233,15 +255,23 @@ const GAME_CODES = ["EVIDENCE_EXPIRED"];
 const ORCHESTRATION_CODES = [
   ...GAME_CODES,
   "IMAGE_PURCHASE_HALTED",
+  "AUDIO_PURCHASE_HALTED",
+  "AUDIO_MODEL_UNSUPPORTED",
+  "AUDIO_PROMPT_TOO_LONG",
+  "AUDIO_PROVIDER_NOT_SET",
   "IMAGE_MODEL_UNSUPPORTED",
   "IMAGE_REFERENCE_NOT_GRANTED",
   "IMAGE_REFERENCE_MEDIA_TYPE",
   "IMAGE_REFERENCE_MISSING",
 ];
 
-/** The child types that may cost money: `images.generate` and the game's types declared `paid`. */
+/** The child types that may cost money: `images.generate`, `audio.generate` and the game's types declared `paid`. */
 function paidTypes(game: GameDeclaration): ReadonlySet<string> {
-  return new Set([IMAGES_GENERATE_JOB_TYPE, ...game.jobs.filter((j) => j.paid === true).map((j) => j.type)]);
+  return new Set([
+    IMAGES_GENERATE_JOB_TYPE,
+    AUDIO_GENERATE_JOB_TYPE,
+    ...game.jobs.filter((j) => j.paid === true).map((j) => j.type),
+  ]);
 }
 
 /** The admission hook of a game type: binds the items and evidence its parameters reference. */
@@ -288,6 +318,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const evidence: EvidenceReaders = {
     image: (gameId, id) => deps.images.readEvidence(gameId, id),
     audio: (gameId, id) => deps.audio.readEvidence(gameId, id),
+    audioProblems: (frozen, needs, model) => deps.audio.modelProblems(frozen, needs, model),
   };
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
@@ -300,7 +331,15 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       await specifiedReferences(tx, deps, gameId, referenceRoles, request.params),
       extra.grants,
     );
-    const granted = await grantReferences(tx, deps, gameId, grants, grants.length, inherited);
+    const granted = await grantReferences(
+      tx,
+      deps,
+      gameId,
+      grants,
+      grants.length,
+      inherited,
+      consumerOf(game, declaration.type),
+    );
     const target = request.params.target_grade as string | undefined;
     if (target === undefined) return { inputs, basis: granted };
     const snapshot = await freezeGrade(
@@ -433,7 +472,15 @@ function batchType(deps: ProductionDeps, game: GameDeclaration, declaration: Bat
       }
       const grants = mergeGrants(...perEntry);
       const largest = Math.max(0, ...perEntry.map((g) => g.length));
-      const granted = await grantReferences(tx, deps, gameId, grants, largest, request.parent?.basis ?? null);
+      const granted = await grantReferences(
+        tx,
+        deps,
+        gameId,
+        grants,
+        largest,
+        request.parent?.basis ?? null,
+        consumerOf(game, declaration.type),
+      );
       const target = (request.params as Params).target_grade as string | undefined;
       const grade =
         target === undefined
@@ -510,6 +557,7 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
   const evidence: EvidenceReaders = {
     image: (gameId, id) => deps.images.readEvidence(gameId, id),
     audio: (gameId, id) => deps.audio.readEvidence(gameId, id),
+    audioProblems: (frozen, needs, model) => deps.audio.modelProblems(frozen, needs, model),
   };
   if (declaration.execution === "LEAF") {
     const execute = declaration.execute;

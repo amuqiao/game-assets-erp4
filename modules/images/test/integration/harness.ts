@@ -18,6 +18,7 @@ import {
   createLogger,
   createS3Storage,
   type Database,
+  IMAGE_REFERENCES_BASIS_KEY,
   PLATFORM_ERRORS,
   type S3Storage,
   type S3StorageOptions,
@@ -26,7 +27,6 @@ import { createProbe, createTestClock, type Probe, recordingAudit, type TestCloc
 import pg from "pg";
 import { z } from "zod";
 import { IMAGES_ERRORS } from "../../contract/errors.ts";
-import { IMAGE_REFERENCES_BASIS_KEY } from "../../contract/index.ts";
 import {
   createFakeMatcher,
   createFakeProvider,

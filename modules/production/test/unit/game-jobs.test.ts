@@ -104,6 +104,29 @@ const rounds = defineJob({
   },
 });
 
+/** Asks the frozen audio model first, then buys clips one after another until one succeeds. */
+const sounds = defineJob({
+  type: "card.sounds",
+  title: "买音频",
+  description: "先问冻结的模型，再买",
+  kind: "PLAIN",
+  execution: "ORCHESTRATED",
+  child_types: ["audio.generate"],
+  params: z.strictObject({ type: z.enum(["MUSIC", "VOICE"]), rounds: z.int().min(1) }),
+  result: z.unknown(),
+  async run(ctx, params) {
+    const problems = ctx.audioModelProblems({ type: params.type, prompt_length: 3 });
+    if (problems.length > 0) return ctx.fail("LAB_NO_MODEL", problems.join("；"));
+    for (let round = 0; round < params.rounds; round++) {
+      const key = `clip${round}`;
+      await ctx.submitChild(key, "audio.generate", { type: params.type, prompt: "p" }, { required: false });
+      const child = (await ctx.awaitChildren([key])).children[key];
+      if (child?.state === "SUCCEEDED") return { round };
+    }
+    return { round: null };
+  },
+});
+
 /** Game code that uses a code the engine alone writes (ADR-0014 §5), through `ctx.fail` or a thrown GameFailure. */
 const reserved = defineJob({
   type: "card.reserved",
@@ -125,7 +148,7 @@ const game: GameDeclaration = defineGame({
   title: "实验",
   errorPrefix: "LAB",
   products: [card],
-  jobs: [draw, drawMany, combo, rounds, reserved],
+  jobs: [draw, drawMany, combo, rounds, sounds, reserved],
 });
 
 const evidenceReads: string[] = [];
@@ -136,6 +159,10 @@ const deps = {
   audio: {
     lockEvidence: async () => [],
     pinEvidence: async () => [],
+    frozenProviders: async () => ({ sfx: null, music: null, voice: null }),
+    modelProblems: (_frozen: unknown, needs: { type: string }) =>
+      needs.type === "VOICE" ? [{ code: "AUDIO_MODEL_UNSUPPORTED", message: "no voice model" }] : [],
+    canTakeReferences: () => true,
     readEvidence: async (gameId: string, id: string) => {
       audioReads.push(`${gameId}/${id}`);
       return { id, media_type: "audio/mpeg", content: new Uint8Array(5) };
@@ -179,6 +206,7 @@ describe("game Job types", () => {
       ["card.draw_many", "BATCH", "ORCHESTRATED", "production.batch", ["card.draw"], "function", "function"],
       ["card.combo", "COMPOSITE", "ORCHESTRATED", "jobs.orchestration", ["card.draw"], "function", "undefined"],
       ["card.rounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["images.generate"], "function", "undefined"],
+      ["card.sounds", "PLAIN", "ORCHESTRATED", "jobs.orchestration", ["audio.generate"], "function", "undefined"],
       ["card.reserved", "PLAIN", "ORCHESTRATED", "jobs.orchestration", [], "function", "undefined"],
     ]);
   });
@@ -206,6 +234,10 @@ describe("game Job types", () => {
     expect(all.get("card.combo")?.errors).toEqual([
       "EVIDENCE_EXPIRED",
       "IMAGE_PURCHASE_HALTED",
+      "AUDIO_PURCHASE_HALTED",
+      "AUDIO_MODEL_UNSUPPORTED",
+      "AUDIO_PROMPT_TOO_LONG",
+      "AUDIO_PROVIDER_NOT_SET",
       "IMAGE_MODEL_UNSUPPORTED",
       "IMAGE_REFERENCE_NOT_GRANTED",
       "IMAGE_REFERENCE_MEDIA_TYPE",
@@ -383,6 +415,46 @@ describe("buying in an orchestration", () => {
       expect(submitted).toEqual(["img0"]);
     },
   );
+
+  describe("audio children", () => {
+    const frozen = { sfx: null, music: { provider: "FAKE", model: "fake-audio" }, voice: null };
+    const runSounds = (ctx: OrchestrationContext<unknown>, params: { type: "MUSIC" | "VOICE"; rounds: number }) => {
+      const type = types().get("card.sounds");
+      if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
+      return type.run(ctx, params);
+    };
+    const withBasis = (outcomes: readonly Outcome[]) => {
+      const made = engineContext(outcomes);
+      return {
+        ...made,
+        ctx: { ...made.ctx, basis: { audio_provider: frozen } } as unknown as OrchestrationContext<unknown>,
+      };
+    };
+
+    test("audioModelProblems asks the frozen pairs of the tree: the game fails with its own code before submitting", async () => {
+      const ok = withBasis([{ state: "SUCCEEDED", result: { evidence_id: "e" } }]);
+      await expect(runSounds(ok.ctx, { type: "MUSIC", rounds: 1 })).resolves.toEqual({ round: 0 });
+      const refused = withBasis([]);
+      await expect(runSounds(refused.ctx, { type: "VOICE", rounds: 1 })).rejects.toMatchObject({
+        code: "LAB_NO_MODEL",
+      });
+      expect(refused.submitted).toEqual([]);
+    });
+
+    test("a tree without frozen audio pairs is a wiring bug, not an empty answer", async () => {
+      const made = engineContext([]);
+      const ctx = { ...made.ctx, basis: {} } as unknown as OrchestrationContext<unknown>;
+      await expect(runSounds(ctx, { type: "MUSIC", rounds: 1 })).rejects.toThrow(/no frozen audio provider/);
+    });
+
+    test("after an audio child's spending turned unknown, the next one is AUDIO_PURCHASE_HALTED", async () => {
+      const { ctx, submitted } = withBasis([{ state: "FAILED", code: "COST_UNKNOWN", retryable: true }]);
+      await expect(runSounds(ctx, { type: "MUSIC", rounds: 3 })).rejects.toMatchObject({
+        code: "AUDIO_PURCHASE_HALTED",
+      });
+      expect(submitted).toEqual(["clip0"]);
+    });
+  });
 
   test("a refusal or a bad image costs nothing unknown: the next round still buys", async () => {
     const { ctx, submitted } = engineContext([

@@ -246,6 +246,10 @@ function checkMeasuring(problems: Problems, at: string, product: ProductDeclarat
     problems.add(at, "measure_content needs validate_content (the content is validated before it is measured)");
   if (product.measure_content !== undefined && measured.length === 0)
     problems.add(at, "measure_content is declared but the product has no MEASURED attribute");
+  // A PRODUCED attribute is a fact of how a Job made the item: optional, so imports and old items need not have it.
+  for (const attribute of product.attributes)
+    if (attribute.source === "PRODUCED" && attribute.required)
+      problems.add(at, `PRODUCED attribute "${attribute.name}" must not be required`);
   if (product.importable !== undefined && typeof product.importable !== "boolean")
     problems.add(at, "importable must be a boolean");
   const required = measured.filter((a) => a.required).map((a) => a.name);

@@ -51,10 +51,17 @@ export const ATTRIBUTE_ITEM_TYPE: Dict<Schemas["AttributeItemType"]> = {
   ENUM: neutral("枚举"),
 };
 
+export const AUDIO_TYPE: Dict<Schemas["AudioType"]> = {
+  SFX: neutral("音效"),
+  MUSIC: neutral("音乐"),
+  VOICE: neutral("语音"),
+};
+
 /** A measured attribute is a mark (ADR-0035 §2 「实测属性」); a given one is plain. */
 export const ATTRIBUTE_SOURCE: Dict<Schemas["AttributeSource"]> = {
   GIVEN: neutral("给定"),
   MEASURED: { title: "实测", tone: MARK },
+  PRODUCED: { title: "产件写入", tone: MARK },
 };
 
 export const OBJECT_KIND: Dict<Schemas["ObjectKind"]> = {
@@ -130,6 +137,12 @@ export const ALLOCATION_MODE: Dict<Schemas["AllocationMode"]> = {
 /** The platform's image providers (ADR-0019 §2): an option, not a state. */
 export const IMAGE_PROVIDER: Dict<Schemas["ImageProvider"]> = {
   OPENAI: neutral("OpenAI"),
+  FAKE: neutral("假供应商（免费）"),
+};
+
+/** The platform's audio providers (ADR-0042 §7): an option, not a state. */
+export const AUDIO_PROVIDER: Dict<Schemas["AudioProvider"]> = {
+  GEMINI: neutral("Gemini"),
   FAKE: neutral("假供应商（免费）"),
 };
 
@@ -345,6 +358,7 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   AttributeType: ATTRIBUTE_TYPE,
   AttributeItemType: ATTRIBUTE_ITEM_TYPE,
   AttributeSource: ATTRIBUTE_SOURCE,
+  AudioType: AUDIO_TYPE,
   ObjectKind: OBJECT_KIND,
   JobState: JOB_STATE,
   StepState: STEP_STATE,
@@ -358,6 +372,7 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   CellConflictReason: CELL_CONFLICT_REASON,
   ImageProvider: IMAGE_PROVIDER,
   TextProvider: TEXT_PROVIDER,
+  AudioProvider: AUDIO_PROVIDER,
   PlayerUse: PLAYER_USE,
   PlayShareState: PLAY_SHARE_STATE,
   ScheduleOrigin: SCHEDULE_ORIGIN,

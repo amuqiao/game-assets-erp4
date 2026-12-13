@@ -7,12 +7,12 @@ import type { PlanEntry } from "../../api/queries/product-plan.ts";
 import { useApplyProduct } from "../../api/queries/product-plan.ts";
 import { PLAN_KIND } from "../../dicts/index.ts";
 
-/** 新增的必填属性（差异里 `attributes.<名>` 由无到有且必填）；MEASURED 的由平台量出，不回填。 */
+/** 新增的必填属性（差异里 `attributes.<名>` 由无到有且必填）；MEASURED 的由平台量出、PRODUCED 的由产件 Job 写入（且必为可选），都不回填。 */
 export function addedRequiredGiven(entry: PlanEntry): { name: string; title: string }[] {
   return entry.changes.flatMap((c) => {
     const match = /^attributes\.([^.]+)$/.exec(c.path);
     const after = c.after as { title?: string; required?: boolean; source?: string } | null;
-    if (match === null || c.before !== null || after?.required !== true || after.source === "MEASURED") return [];
+    if (match === null || c.before !== null || after?.required !== true || after.source !== "GIVEN") return [];
     return [{ name: match[1] as string, title: after.title ?? (match[1] as string) }];
   });
 }

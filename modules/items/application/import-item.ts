@@ -65,10 +65,18 @@ const refOf = (file: UploadedFile): BlobRef => ({
   media_type: file.media_type,
 });
 
-/** The product's `MEASURED` attributes the client may not send, and whether a server-side reading supplies them. */
-function measuredOf(declaration: ProductDeclaration): { names: string[]; required: string[] } {
+/**
+ * The attributes the client may not send: the `MEASURED` ones (read from the content) and the `PRODUCED` ones (written
+ * by the producing Job, ADR-0023 §1); `read` are the ones the server-side reading supplies, `required` the required of those.
+ */
+function measuredOf(declaration: ProductDeclaration): { names: string[]; read: string[]; required: string[] } {
   const measured = declaration.attributes.filter((a) => a.source === "MEASURED");
-  return { names: measured.map((a) => a.name), required: measured.filter((a) => a.required).map((a) => a.name) };
+  const forbidden = declaration.attributes.filter((a) => a.source !== "GIVEN");
+  return {
+    names: forbidden.map((a) => a.name),
+    read: measured.map((a) => a.name),
+    required: measured.filter((a) => a.required).map((a) => a.name),
+  };
 }
 
 /**
@@ -89,7 +97,7 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
       sent.map((name) => ({
         path: ["metadata", "attributes", name],
         code: "NOT_ALLOWED",
-        message: "由服务端从原件量出，不能传",
+        message: "由服务端从原件量出或由产件 Job 写入，不能传",
       })),
     );
   if (declaration.measure_content === undefined && measured.required.length > 0)
@@ -109,7 +117,7 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   if (media.length > 0) throw issuesError("MEDIA_TYPE_NOT_ALLOWED", media);
   const problems = declaration.validate_content?.(request.content.bytes, given.values) ?? [];
   if (problems.length > 0) throw new AppError("ITEM_CONTENT_INVALID", { detail: problems.join("；") });
-  const read = measureContent(declaration, request.content.bytes, measured.names);
+  const read = measureContent(declaration, request.content.bytes, measured.read);
   const attributes = checkAttributes(product, { ...given.values, ...read });
   // A reading the product's declaration refuses says something about the content, not about what the client sent.
   if (attributes.issues.length > 0)

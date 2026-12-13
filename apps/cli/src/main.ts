@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { apiCommand, humanize, openapiCommand } from "./api-command.ts";
 import { AUDIO_COMMANDS } from "./audio/commands.ts";
+import { audioGenerateCommand } from "./audio-generate.ts";
 import { type Call, type Command, Failure, type Io, UsageError } from "./cli-types.ts";
 import { devClearItemsCommand, devNewGameCommand, devSeedCommand } from "./dev-commands.ts";
 import { imageGenerateCommand } from "./image-generate.ts";
@@ -39,6 +40,7 @@ export const COMMANDS: readonly Command[] = [
   apiCommand,
   jobWaitCommand,
   imageGenerateCommand,
+  audioGenerateCommand,
   mcpCommand,
   statusCommand,
   devSeedCommand,
