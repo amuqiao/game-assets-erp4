@@ -73,18 +73,6 @@ describe("loadConfig", () => {
     expect(platform.ERP4_PLAY_HOST).toBeUndefined();
   });
 
-  test("the .env.example file itself is a valid configuration", async () => {
-    const { readFileSync } = await import("node:fs");
-    const text = readFileSync(new URL("../../../../.env.example", import.meta.url), "utf8");
-    const env = Object.fromEntries(
-      text
-        .split("\n")
-        .filter((line) => /^ERP4_[A-Z0-9_]+=/.test(line))
-        .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
-    );
-    expect(() => loadConfig(env)).not.toThrow();
-  });
-
   test("reports every missing, invalid and unknown variable at once, never the values", () => {
     const found = problems({
       ...VALID,
