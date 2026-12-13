@@ -64,8 +64,8 @@ const REFERENCE = {
 /** 参考音频的输入件：1.2 秒确定的双声道 WAV。 */
 const AUDIO_REFERENCE = {
   item_id: "ra-1",
-  product: "reference_audio",
-  attributes: { name: "导入的音频", description: "一段导入的测试音" },
+  product: "audio",
+  attributes: { name: "导入的音频", description: "一段导入的测试音", type: "SFX" },
   content: encodeWav({
     sampleRate: 48_000,
     channels: [0, 1].map(() => Float32Array.from({ length: 57_600 }, (_, i) => 0.3 * Math.sin(i / 8))),
@@ -221,39 +221,41 @@ describeJobContract(beadBus2Game, [
     params: { name: "暖色", label: "v1", references: [REFERENCE.item_id], prompt_prefix: "flat" },
     inputs: { references: [REFERENCE] },
   },
-  // 音频（ADR-0042 §7）：定版读参考音频；合成不要输入；规整读一件参考音频。
+  // 音频（ADR-0042 §7）：合成不要输入；规整读一件音频；生成买一段再规整。
   {
-    name: "sound_style_finalize",
-    type: "bead_bus2.sound_style_finalize",
-    params: { name: "玩具声", label: "v1", references: [AUDIO_REFERENCE.item_id], prompt_prefix: "wooden" },
-    inputs: { references: [AUDIO_REFERENCE] },
-  },
-  {
-    name: "sfx_synthesize (preset)",
-    type: "bead_bus2.sfx_synthesize",
+    name: "audio_synthesize (preset)",
+    type: "bead_bus2.audio_synthesize",
     params: { target_slot: "sfx.board", preset: "board" },
   },
   {
-    name: "sfx_conform",
-    type: "bead_bus2.sfx_conform",
-    params: {
-      target_slot: "sfx.board",
-      category: "toys",
-      derived_from_reference_audio: [AUDIO_REFERENCE.item_id],
-    },
-    inputs: { derived_from_reference_audio: [AUDIO_REFERENCE] },
+    name: "audio_conform (sfx)",
+    type: "bead_bus2.audio_conform",
+    params: { target_slot: "sfx.board", category: "toys", derived_from: [AUDIO_REFERENCE.item_id] },
+    inputs: { derived_from: [AUDIO_REFERENCE] },
   },
   {
-    name: "music_conform (trim and loop)",
-    type: "bead_bus2.music_conform",
+    name: "audio_conform (music, trim and loop)",
+    type: "bead_bus2.audio_conform",
     params: {
+      type: "MUSIC",
       target_slot: "music.bgm",
       category: "music",
-      derived_from_reference_audio: [AUDIO_REFERENCE.item_id],
+      derived_from: [AUDIO_REFERENCE.item_id],
       trim: { start_ms: 0, length_ms: 800 },
       loop: { crossfade_ms: 100 },
     },
-    inputs: { derived_from_reference_audio: [AUDIO_REFERENCE] },
+    inputs: { derived_from: [AUDIO_REFERENCE] },
+  },
+  {
+    name: "audio_generate",
+    type: "bead_bus2.audio_generate",
+    params: { type: "MUSIC", prompt: "calm", name: "关内音乐", description: "轻快的背景音乐" },
+    stubs: {
+      "audio.generate": () => ({
+        result: { evidence_id: "ea-1", model: "lyria-3.5" },
+        audio_evidence: [{ id: "ea-1", media_type: "audio/wav", content: AUDIO_REFERENCE.content }],
+      }),
+    },
   },
   {
     name: "reference_image_generate (with a style)",

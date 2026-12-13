@@ -1,5 +1,5 @@
 {
-  "note": "音频规整令牌（ERP4 ADR-0042 §7、§17）：规整工序的目标与上限，按产品给；初值取自 gaa 的经验。验收阈值不在这里，在册位条件里。`loudness_tolerance_lu` 只用于报告里电平尺的区间带（目标 ± 容差），不判定。",
+  "note": "音频规整令牌（ERP4 ADR-0042 §7、§17）：规整工序的目标与上限，按 `type` 给（音效、音乐、语音）；音效与音乐的初值取自 gaa 的经验，语音（单声道，−18 LUFS）无 gaa 初值，首次听感核对后再定。验收阈值不在这里，在册位条件里。`loudness_tolerance_lu` 只用于报告里电平尺的区间带（目标 ± 容差），不判定。",
   "loudness_tolerance_lu": 1,
   "sfx": {
     "channels": 1,
@@ -18,6 +18,15 @@
     "max_head_silence_ms": 0,
     "max_tail_silence_ms": 0,
     "max_duration_ms": 300000
+  },
+  "voice": {
+    "channels": 1,
+    "target_lufs": -18,
+    "true_peak_ceiling_db": -1,
+    "max_limiter_gain_db": 8,
+    "max_head_silence_ms": 100,
+    "max_tail_silence_ms": 200,
+    "max_duration_ms": 120000
   },
   "trim": { "fade_ms": 300 },
   "loop": { "crossfade_ms": 2000 }

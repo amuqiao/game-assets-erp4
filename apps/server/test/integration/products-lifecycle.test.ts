@@ -32,6 +32,8 @@ interface Variant {
   readonly described?: boolean;
   /** A new required `note` GIVEN attribute on the relic, which decks are made from. */
   readonly relicNote?: boolean;
+  /** A `sleeve` product whose source role names the card (`card`, or `unit` once renamed): the code drops it later. */
+  readonly sleeve?: boolean;
 }
 
 function lifeGame(v: Variant = {}): GameDeclaration {
@@ -149,12 +151,20 @@ function lifeGame(v: Variant = {}): GameDeclaration {
       };
     },
   });
+  const sleeve = defineProduct({
+    id: "sleeve",
+    title: "卡套",
+    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+    sources: [{ role: "of", title: "套的卡", product: cardId, required: false }],
+  });
   const withRelic = v.relic !== false;
   return defineGame({
     id: GAME,
     title: "书架",
     errorPrefix: "SHELF",
-    products: [card, ...(withRelic ? [relic, deck] : [])],
+    products: [card, ...(withRelic ? [relic, deck] : []), ...(v.sleeve === true ? [sleeve] : [])],
     jobs: [makeCard, ...(withRelic ? [makeRelic] : [])],
   });
 }
@@ -621,6 +631,37 @@ describe("renaming a product and an attribute", () => {
       { product_id: "unit" },
     ]);
     expect((await call(h, "GET", "/products/card/changes")).body.items[0]).toMatchObject({ category: "RENAME" });
+  });
+});
+
+describe("renaming a product that a dropped product's source role still names", () => {
+  let h: AlbumsHarness;
+  beforeAll(async () => {
+    // The first code has the sleeve, whose source role names `card`; the second renames the card to `unit` and no
+    // longer declares the sleeve: its stored declaration is retired but still says `card`.
+    h = await scenario({ sleeve: true }, { renamed: true }, async (first) => {
+      await cardsOf(first, 20, 60);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("the catalog loads and the plan holds the rename and the deletion; both confirm in either order", async () => {
+    const entries = (await plan(h)).entries.map((e: { product_id: string; kind: string }) => [e.product_id, e.kind]);
+    expect(entries.sort()).toEqual([
+      ["card", "RENAME"],
+      ["sleeve", "DELETE"],
+    ]);
+    expect((await call(h, "GET", "/products")).status).toBe(200);
+    const renamed = await confirm(h, "card");
+    expect(renamed.state, JSON.stringify(renamed.failure)).toBe("SUCCEEDED");
+    // The rename is applied while the retired sleeve still names the old id: the catalog still loads.
+    const listed = await call(h, "GET", "/products");
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+    expect((await plan(h)).entries.map((e: { product_id: string }) => e.product_id)).toEqual(["sleeve"]);
+    const dropped = await confirm(h, "sleeve");
+    expect(dropped.state, JSON.stringify(dropped.failure)).toBe("SUCCEEDED");
+    expect((await plan(h)).entries).toEqual([]);
+    expect((await call(h, "GET", "/products")).status).toBe(200);
   });
 });
 

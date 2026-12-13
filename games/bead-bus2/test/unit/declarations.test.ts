@@ -46,10 +46,7 @@ describe("game", () => {
       "skin_image",
       "ui_image",
       "asset_sheet",
-      "reference_audio",
-      "sound_style",
-      "sfx",
-      "music",
+      "audio",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -71,10 +68,9 @@ describe("game", () => {
       "bead_bus2.asset_sheet_generate",
       "bead_bus2.asset_sheet_slice",
       "bead_bus2.asset_sheet_slice_ui",
-      "bead_bus2.sound_style_finalize",
-      "bead_bus2.sfx_synthesize",
-      "bead_bus2.sfx_conform",
-      "bead_bus2.music_conform",
+      "bead_bus2.audio_generate",
+      "bead_bus2.audio_synthesize",
+      "bead_bus2.audio_conform",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -108,6 +104,7 @@ describe("game", () => {
       "BEAD_BUS2_GRID_UNMET",
       "BEAD_BUS2_REFERENCE_UNUSABLE",
       "BEAD_BUS2_AUDIO_UNUSABLE",
+      "BEAD_BUS2_AUDIO_NOT_BOUGHT",
       "BEAD_BUS2_AUDIO_RANGE",
       "BEAD_BUS2_SHEET_UNMET",
       "BEAD_BUS2_PROMPT_TOO_LONG",
@@ -118,7 +115,7 @@ describe("game", () => {
     ]);
     for (const error of beadBus2Game.errors ?? [])
       expect(error.retryable, error.code).toBe(
-        ["BEAD_BUS2_WRITE_FAILED", "BEAD_BUS2_NO_CANDIDATE"].includes(error.code),
+        ["BEAD_BUS2_WRITE_FAILED", "BEAD_BUS2_NO_CANDIDATE", "BEAD_BUS2_AUDIO_NOT_BOUGHT"].includes(error.code),
       );
     for (const error of beadBus2Game.errors ?? []) expect(error.title).toMatch(/[一-鿿]/);
     for (const job of beadBus2Game.jobs) for (const code of job.errors ?? []) expect(codes).toContain(code);
@@ -401,8 +398,17 @@ describe("jobs", () => {
         false,
         beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
       ]),
-      // 音频（ADR-0042 §7）：定版、本地合成与规整都是免费的叶子。
-      ...["sound_style_finalize", "sfx_synthesize", "sfx_conform", "music_conform"].map((key) => [
+      // 音频（ADR-0042 §7）：生成是付费的编排（买一段再规整）；本地合成与规整是免费的叶子。
+      [
+        "bead_bus2.audio_generate",
+        "PRODUCTION",
+        "ORCHESTRATED",
+        "PUBLIC",
+        null,
+        true,
+        beadBus2Game.jobs.find((j) => j.type === "bead_bus2.audio_generate")?.timeout_ms ?? null,
+      ],
+      ...["audio_synthesize", "audio_conform"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "LEAF",
@@ -412,6 +418,17 @@ describe("jobs", () => {
         beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
       ]),
     ]);
+  });
+
+  test("audio generation (ADR-0042 §7): a paid orchestration over one audio.generate child", () => {
+    expect(beadBus2Game.jobs.find((j) => j.type === "bead_bus2.audio_generate")).toMatchObject({
+      kind: "PRODUCTION",
+      product: "audio",
+      execution: "ORCHESTRATED",
+      child_types: ["audio.generate"],
+      paid: true,
+      inputs: ["image_references"],
+    });
   });
 
   test("level making (B2-0010 §1): a run over one build child per candidate and measure children", () => {

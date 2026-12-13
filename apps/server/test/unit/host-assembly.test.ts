@@ -131,11 +131,10 @@ describe("assembleHost", () => {
       ["bead_bus2.asset_sheet_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.asset_sheet_slice", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.asset_sheet_slice_ui", "PRODUCTION", "LEAF", "jobs.default"],
-      // 音频（ADR-0042 §7）：定版、本地合成与规整都是叶子。
-      ["bead_bus2.sound_style_finalize", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.sfx_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.sfx_conform", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.music_conform", "PRODUCTION", "LEAF", "jobs.default"],
+      // 音频（ADR-0042 §7）：生成编排一个音频子 Job；本地合成与规整是叶子。
+      ["bead_bus2.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
+      ["bead_bus2.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([

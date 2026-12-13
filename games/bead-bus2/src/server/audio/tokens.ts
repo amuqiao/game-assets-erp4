@@ -1,4 +1,4 @@
-// 音频令牌与预设（ERP4 ADR-0042 §7、§17，M11 阶段 3a）：规整的目标与上限按产品各一份，本地合成的预设一张表，都写在
+// 音频令牌与预设（ERP4 ADR-0042 §7、§17，M11 阶段 3a、3c）：规整的目标与上限按 `type`（音效、音乐、语音）各一份，本地合成的预设一张表，都写在
 // `data/` 的 JSON 里（可调值不进 Job 代码）；读不合格时在游戏装配时即抛出，消息列出全部问题。
 import { readFileSync } from "node:fs";
 import { z } from "@erp4/sdk";
@@ -21,11 +21,19 @@ const Conform = z.strictObject({
   loudness_tolerance_lu: z.number().min(0).max(6),
   sfx: Target,
   music: Target,
+  voice: Target,
   trim: z.strictObject({ fade_ms: z.int().min(0).max(5000) }),
   loop: z.strictObject({ crossfade_ms: z.int().min(1).max(30_000) }),
 });
 
-export type AudioTarget = keyof Pick<z.output<typeof Conform>, "sfx" | "music">;
+export type AudioTarget = keyof Pick<z.output<typeof Conform>, "sfx" | "music" | "voice">;
+
+/** 件的 `type` 取哪一份规整令牌。 */
+export const AUDIO_TARGET_OF = { SFX: "sfx", MUSIC: "music", VOICE: "voice" } as const satisfies Record<
+  string,
+  AudioTarget
+>;
+export type AudioType = keyof typeof AUDIO_TARGET_OF;
 export type AudioTokens = z.output<typeof Conform>;
 
 export function readAudioTokens(value: unknown): AudioTokens {
@@ -38,8 +46,8 @@ export const AUDIO_TOKENS: AudioTokens = readAudioTokens(
   JSON.parse(readFileSync(new URL("../data/audio-conform.json", import.meta.url), "utf8")),
 );
 
-/** 一种产品的规整参数（交给 `conformAudio`）。 */
-export const conformOptions = (target: AudioTarget): ConformOptions => ({ ...AUDIO_TOKENS[target] });
+/** 一种 `type` 的规整参数（交给 `conformAudio`）。 */
+export const conformOptions = (type: AudioType): ConformOptions => ({ ...AUDIO_TOKENS[AUDIO_TARGET_OF[type]] });
 
 // ---- 音效预设 ------------------------------------------------------------------------------------------------------
 

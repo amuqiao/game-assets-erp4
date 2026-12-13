@@ -1,7 +1,8 @@
-// 音频类产品与它们的 Job（ERP4 ADR-0042 §1、§3、§7、§8、§12，M11 阶段 3a）：参考音频 `reference_audio`（导入，原样存）、
-// 声音风格 `sound_style`（定版）、音效 `sfx` 与音乐 `music`（规范 WAV）。音效由本地合成（预设或配方）或「规整」参考音频产出，
-// 音乐由「规整」参考音频产出（可截取、可循环）；模型生成等 `audio.generate` 合入后再接。规整的目标与上限是游戏令牌
-// （`data/audio-conform.json`），工序身份与参数、原格式、增益与读数都写进报告（ADR-0023 §2：先结论，再按链路一步一节）。
+// 音频产品与它的 Job（ERP4 ADR-0042 §1、§3、§4、§7、§8、§12，M11 阶段 3c）：一个产品 `audio`，按 `type`（音效 SFX、音乐 MUSIC、
+// 语音 VOICE，即引擎的音频总线）分，参考与成品不分、只记来源。三个 Job：`audio_generate`（模型生成，编排子 `audio.generate`，
+// 再规整成规范件、写 `model`）、`audio_synthesize`（本地合成音效，免费）、`audio_conform`（任一音频规整成新的规范件，可截取、可循环）。
+// 规整的目标与上限是游戏令牌（`data/audio-conform.json`，每种 `type` 一份）；工序身份与参数、原格式、增益与读数都写进报告
+// （ADR-0023 §2：先结论，再按链路一步一节）。导入的与模型返回的原件原样存，规范件由规整产出。
 import {
   type AttributeDeclaration,
   choice,
@@ -36,327 +37,272 @@ import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.t
 import { SLOT_NAME } from "../skin/content.ts";
 import { AUDIO_CATEGORIES } from "./categories.ts";
 import {
+  AUDIO_CONTENT_MEDIA_TYPES,
   AUDIO_MAX_BYTES,
-  encodeSoundStyle,
-  measureMusic,
-  measureSfx,
-  REFERENCE_AUDIO_MEDIA_TYPES,
+  measureAudioAttributes,
   SOUND_MEDIA_TYPE,
-  SOUND_STYLE_FIELDS,
-  SOUND_STYLE_MEDIA_TYPE,
-  SOUND_STYLE_TEXT_MAX,
-  type SoundStyleContent,
-  validateReferenceAudio,
-  validateSoundContent,
-  validateSoundStyleContent,
+  validateAudioContent,
 } from "./content.ts";
 import { conformWaveform, levelRuler, seamChart, spectrogramBlock } from "./report-charts.ts";
-import { AUDIO_TOKENS, type AudioTarget, conformOptions, presetRecipe, SFX_PRESETS, type SfxPreset } from "./tokens.ts";
+import {
+  AUDIO_TARGET_OF,
+  AUDIO_TOKENS,
+  type AudioType,
+  conformOptions,
+  presetRecipe,
+  SFX_PRESETS,
+  type SfxPreset,
+} from "./tokens.ts";
 
 export * from "./categories.ts";
 export * from "./content.ts";
 export * from "./report-charts.ts";
 export * from "./tokens.ts";
 
-/** 一件声音风格最多几段参考音频。 */
-export const SOUND_STYLE_REFERENCES_MAX = 8;
-/** 名称与版本标签的长度上限。 */
+/** 名称的长度上限。 */
 const NAME_MAX = 60;
-const LABEL_MAX = 40;
-/** 描述（一两句话写听起来是什么）、来路、调性的长度上限；BPM 的范围。 */
+/** 描述（一两句话写听起来是什么）、来路、调性、语音各项的长度上限；BPM 的范围。 */
 const DESCRIPTION_MAX = 600;
 const ORIGIN_MAX = 200;
 const KEY_MAX = 20;
+const VOICE_FIELD_MAX = 80;
+const TRANSCRIPT_MAX = 2000;
 const BPM_RANGE = { min: 20, max: 400 } as const;
-/** 每次规整最多取几件参考音频（一件）。 */
+/** 一次规整最多取几件来源（现在一件）；生成最多带几张图片参考。 */
 const DERIVED_MAX = 4;
+const IMAGE_REFERENCES_MAX = 10;
+
+/** 平台的音频生成 Job 类型与它给游戏的结果（`{ evidence_id, model, text? }`）。 */
+const AUDIO_GENERATE = "audio.generate";
+const GenerateResult = z.object({ evidence_id: z.string(), model: z.string(), text: z.string().optional() });
+
+export const AUDIO_TYPES = ["SFX", "MUSIC", "VOICE"] as const;
+const TYPE_TITLES = { SFX: "音效", MUSIC: "音乐", VOICE: "语音" } as const;
 
 // ---- 产品 --------------------------------------------------------------------------------------------------------
 
-const name = {
-  name: "name",
-  title: "名称",
-  type: "STRING",
-  constraints: { min_length: 1, max_length: NAME_MAX },
-  required: true,
+const given = (a: Omit<AttributeDeclaration, "required" | "source">, required = false): AttributeDeclaration => ({
+  ...a,
+  required,
   source: "GIVEN",
-} as const;
+});
 
-/** 描述：一两句话写听起来是什么（件详情标题下与卡片次要文字显示，ADR-0042 §4）；槽的要求不抄到件上。 */
-const description: AttributeDeclaration = {
-  name: "description",
-  title: "描述",
-  type: "STRING",
-  constraints: { min_length: 1, max_length: DESCRIPTION_MAX },
-  required: true,
-  source: "GIVEN",
-  description: "一两句话写这段声音听起来是什么；槽的要求在游戏槽表里，不写在这",
-};
+const measured = (a: Omit<AttributeDeclaration, "required" | "source">, required: boolean): AttributeDeclaration => ({
+  ...a,
+  required,
+  source: "MEASURED",
+});
 
-export const referenceAudio = defineProduct({
-  id: "reference_audio",
-  title: "参考音频",
-  description: "导入的音频原样存下（WAV、MP3、OGG），不进游戏：给声音风格作参考，或经「规整」产成音效、音乐",
+/** 听感读数：只有规范件才有，全静音时也没有，所以都可选。 */
+const listening = (a: Omit<AttributeDeclaration, "required" | "source">) => measured(a, false);
+
+export const audio = defineProduct({
+  id: "audio",
+  title: "音频",
+  description:
+    "游戏里的音频，按类型分音效、音乐、语音（引擎的音频总线）：导入的与模型返回的原件原样存，规整后得到 48 kHz 16 位 PCM 的规范 WAV；参考与成品不分，只记来源",
+  formerly: ["reference_audio"],
   attributes: [
-    { ...name, key: true, description: "短名，如「豆子落盒啵」；来路写在「来路」里" },
-    description,
-    {
+    given(
+      {
+        name: "name",
+        title: "名称",
+        type: "STRING",
+        constraints: { min_length: 1, max_length: NAME_MAX },
+        key: true,
+        description: "短名，如「豆子落盒啵」；来路写在「来路」里",
+      },
+      true,
+    ),
+    given(
+      {
+        name: "description",
+        title: "描述",
+        type: "STRING",
+        constraints: { min_length: 1, max_length: DESCRIPTION_MAX },
+        description: "一两句话写这段声音听起来是什么；槽的要求在游戏槽表里，不写在这",
+      },
+      true,
+    ),
+    given(
+      {
+        name: "type",
+        title: "类型",
+        type: "ENUM",
+        enum_values: AUDIO_TYPES.map((value) => ({ value, title: TYPE_TITLES[value] })),
+        key: true,
+        description: "音效、音乐、语音：引擎的音频总线，决定规整参数、默认模型与分包",
+      },
+      true,
+    ),
+    given({
+      name: "target_slot",
+      title: "目标槽",
+      type: "STRING",
+      constraints: { min_length: 1, max_length: 80 },
+      key: true,
+      description: "游戏槽表里的槽名；只用于筛选与分配时的优先顺序，不是硬条件",
+    }),
+    given({
+      name: "category",
+      title: "分类",
+      type: "ENUM",
+      enum_values: AUDIO_CATEGORIES.map((c) => ({ value: c.key, title: `${c.title}（${c.ucs}）` })),
+      key: true,
+      description: "照 UCS 的 Category 分类，取值只列本游戏槽表与 gaa 来源覆盖的类",
+    }),
+    given({
       name: "origin",
       title: "来路",
       type: "STRING",
       constraints: { max_length: ORIGIN_MAX },
-      required: false,
-      source: "GIVEN",
       description: "如 gaa 的项目、键与版本；批量导入的键也写在这",
-    },
-  ],
-  title_attribute: "name",
-  description_attribute: "description",
-  media: { content: REFERENCE_AUDIO_MEDIA_TYPES, max_bytes: AUDIO_MAX_BYTES },
-  validate_content: validateReferenceAudio,
-  importable: true,
-  appearance: { icon: "SOUND", color: "GEEKBLUE" },
-});
-
-export const soundStyle = defineProduct({
-  id: "sound_style",
-  title: "声音风格",
-  description: "定版的声音风格：选中的参考音频与音色、调性描述、禁止事项、提示词前缀；件 id 就是版本；不含响度",
-  attributes: [
-    name,
-    {
-      name: "label",
-      title: "版本标签",
-      type: "STRING",
-      constraints: { min_length: 1, max_length: LABEL_MAX },
-      required: true,
-      source: "GIVEN",
-      key: true,
-      description: "只给人读，不查重",
-    },
-    {
-      name: "reference_count",
-      title: "参考段数",
-      type: "INTEGER",
-      constraints: { min: 1, max: SOUND_STYLE_REFERENCES_MAX },
-      required: true,
-      source: "GIVEN",
-      key: true,
-      description: "定版 Job 按实际绑定的参考音频件数写入，并核对与来源数一致",
-    },
-  ],
-  title_attribute: "name",
-  summary_attributes: ["label", "reference_count"],
-  media: { content: [SOUND_STYLE_MEDIA_TYPE], report: [REPORT_MEDIA_TYPE], fields: SOUND_STYLE_FIELDS },
-  sources: [
-    {
-      role: "references",
-      title: "参考音频",
-      product: "reference_audio",
-      required: true,
-      many: { min: 1, max: SOUND_STYLE_REFERENCES_MAX },
-      required_on_restore: true,
-      propagate: true,
-    },
-  ],
-  validate_content: validateSoundStyleContent,
-  appearance: { icon: "SOUND", color: "PURPLE" },
-});
-
-/** 分类（UCS 的 Category 一级名，取值在 `data/audio-categories.json`）：音效与音乐都有，必填。 */
-const categoryAttribute: AttributeDeclaration = {
-  name: "category",
-  title: "分类",
-  type: "ENUM",
-  enum_values: AUDIO_CATEGORIES.map((c) => ({ value: c.key, title: `${c.title}（${c.ucs}）` })),
-  required: true,
-  source: "GIVEN",
-  key: true,
-  description: "照 UCS 的 Category 分类，取值只列本游戏槽表与 gaa 来源覆盖的类",
-};
-
-const slotAttribute: AttributeDeclaration = {
-  name: "target_slot",
-  title: "目标槽",
-  type: "STRING",
-  constraints: { min_length: 1, max_length: 80 },
-  required: true,
-  source: "GIVEN",
-  key: true,
-  description: "游戏槽表里的槽名；只用于筛选与分配时的优先顺序，不是硬条件",
-};
-
-const measured = (a: Omit<AttributeDeclaration, "required" | "source">): AttributeDeclaration => ({
-  ...a,
-  required: true,
-  source: "MEASURED",
-});
-
-/** 音效与音乐共有的读数（`measureAudio`，ADR-0042 §8）。 */
-const soundReadings: AttributeDeclaration[] = [
-  measured({
-    name: "duration_ms",
-    title: "时长",
-    type: "INTEGER",
-    constraints: { min: 1 },
-    unit: "ms",
-    key: true,
-  }),
-  measured({ name: "channels", title: "声道", type: "INTEGER", constraints: { min: 1, max: 2 } }),
-  measured({
-    name: "loudness_lufs",
-    title: "积分响度",
-    type: "DECIMAL",
-    constraints: { min: -100, max: 20 },
-    unit: "LUFS",
-    key: true,
-    description: "BS.1770：K 加权、400 ms 块、双门限；不足 400 ms 补静音再量",
-  }),
-  measured({
-    name: "true_peak_db",
-    title: "真峰值",
-    type: "DECIMAL",
-    constraints: { min: -100, max: 20 },
-    unit: "dBTP",
-    key: true,
-    description: "4 倍过采样",
-  }),
-  measured({
-    name: "head_silence_ms",
-    title: "首静音",
-    type: "INTEGER",
-    constraints: { min: 0 },
-    unit: "ms",
-    description: "开头低于 -60 dBFS 的时长",
-  }),
-  measured({
-    name: "tail_silence_ms",
-    title: "尾静音",
-    type: "INTEGER",
-    constraints: { min: 0 },
-    unit: "ms",
-    description: "结尾低于 -60 dBFS 的时长",
-  }),
-  measured({
-    name: "waveform",
-    title: "波形",
-    type: "LIST",
-    item_type: "DECIMAL",
-    constraints: { min_items: 96, max_items: 96, min: 0, max: 1 },
-    description: "96 段峰值（0–1），工作台画缩略波形",
-  }),
-];
-
-const soundSources = (derivedFrom: string, derivedTitle: string, product: string) =>
-  [
-    // 模型生成时必绑声音风格；本地合成与规整的不带（同皮肤图 2a++）。
-    { role: "sound_style", title: "声音风格", product: "sound_style", required: false },
-    {
-      role: derivedFrom,
-      title: derivedTitle,
-      product,
-      required: false,
-      many: { min: 1, max: DERIVED_MAX },
-    },
-    {
-      role: "derived_from_reference_audio",
-      title: "规整自参考音频",
-      product: "reference_audio",
-      required: false,
-      many: { min: 1, max: DERIVED_MAX },
-    },
-  ] as const;
-
-export const sfx = defineProduct({
-  id: "sfx",
-  title: "音效",
-  description: "游戏里的短音效：规范 WAV（48 kHz 16 位单声道）；本地合成或规整参考音频而来",
-  attributes: [
-    { ...name, description: "短名，如「小人上车」" },
-    description,
-    slotAttribute,
-    categoryAttribute,
-    ...soundReadings,
-  ],
-  title_attribute: "name",
-  description_attribute: "description",
-  summary_attributes: ["duration_ms", "loudness_lufs"],
-  media: { content: [SOUND_MEDIA_TYPE], report: [REPORT_MEDIA_TYPE], waveform: "waveform" },
-  sources: soundSources("derived_from_sfx", "衍生自音效", "sfx"),
-  validate_content: validateSoundContent,
-  measure_content: measureSfx,
-  appearance: { icon: "SOUND", color: "CYAN" },
-});
-
-export const music = defineProduct({
-  id: "music",
-  title: "音乐",
-  description: "游戏里的背景音乐：规范 WAV（48 kHz 16 位立体声），可循环；规整参考音频而来",
-  attributes: [
-    { ...name, description: "短名，如「关内音乐」" },
-    description,
-    slotAttribute,
-    categoryAttribute,
-    {
+    }),
+    given({
       name: "loopable",
       title: "可循环",
       type: "BOOLEAN",
-      required: true,
-      source: "GIVEN",
       key: true,
-      description: "做过循环交叉淡化，首尾可接",
-    },
-    {
+      description: "做过循环交叉淡化，首尾可接；不填即单发",
+    }),
+    given({
       name: "bpm",
       title: "速度（BPM）",
       type: "INTEGER",
       constraints: BPM_RANGE,
-      required: false,
-      source: "GIVEN",
-      key: true,
       description: "来自提示词或来源清单，给不出就空；暂不自动检测",
-    },
-    {
+    }),
+    given({
       name: "musical_key",
       title: "调性",
       type: "STRING",
       constraints: { max_length: KEY_MAX },
-      required: false,
-      source: "GIVEN",
-      key: true,
       description: "如 C 大调；来自提示词或来源清单，给不出就空",
+    }),
+    given({ name: "speaker", title: "说话人", type: "STRING", constraints: { max_length: VOICE_FIELD_MAX } }),
+    given({ name: "voice", title: "音色", type: "STRING", constraints: { max_length: VOICE_FIELD_MAX } }),
+    given({ name: "language", title: "语言", type: "STRING", constraints: { max_length: VOICE_FIELD_MAX } }),
+    given({ name: "transcript", title: "文稿", type: "STRING", constraints: { max_length: TRANSCRIPT_MAX } }),
+    {
+      name: "model",
+      title: "生成模型",
+      type: "STRING",
+      constraints: { max_length: VOICE_FIELD_MAX },
+      required: false,
+      source: "PRODUCED",
+      description: "由模型生成的件记所用的模型；产件 Job 写入，只读",
     },
-    ...soundReadings,
-    measured({
+    measured(
+      {
+        name: "duration_ms",
+        title: "时长",
+        type: "INTEGER",
+        constraints: { min: 1 },
+        unit: "ms",
+        key: true,
+        description: "读文件头（MP3 按帧头扫描，OGG 按最后一页的位置），不解码",
+      },
+      true,
+    ),
+    measured({ name: "channels", title: "声道", type: "INTEGER", constraints: { min: 1, max: 8 } }, true),
+    measured({ name: "sample_rate", title: "采样率", type: "INTEGER", constraints: { min: 1 }, unit: "Hz" }, true),
+    measured(
+      {
+        name: "canonical",
+        title: "规范格式",
+        type: "BOOLEAN",
+        description: "只看格式：48 kHz 16 位 PCM WAV；能不能交付另看响度与目标槽",
+      },
+      true,
+    ),
+    listening({
+      name: "loudness_lufs",
+      title: "积分响度",
+      type: "DECIMAL",
+      constraints: { min: -100, max: 20 },
+      unit: "LUFS",
+      key: true,
+      description: "BS.1770：K 加权、400 ms 块、双门限；不足 400 ms 补静音再量；只有规范件才有",
+    }),
+    listening({
+      name: "true_peak_db",
+      title: "真峰值",
+      type: "DECIMAL",
+      constraints: { min: -100, max: 20 },
+      unit: "dBTP",
+      description: "4 倍过采样；只有规范件才有",
+    }),
+    listening({
+      name: "head_silence_ms",
+      title: "首静音",
+      type: "INTEGER",
+      constraints: { min: 0 },
+      unit: "ms",
+      description: "开头低于 -60 dBFS 的时长",
+    }),
+    listening({
+      name: "tail_silence_ms",
+      title: "尾静音",
+      type: "INTEGER",
+      constraints: { min: 0 },
+      unit: "ms",
+      description: "结尾低于 -60 dBFS 的时长",
+    }),
+    listening({
+      name: "waveform",
+      title: "波形",
+      type: "LIST",
+      item_type: "DECIMAL",
+      constraints: { min_items: 96, max_items: 96, min: 0, max: 1 },
+      description: "96 段峰值（0–1），工作台画缩略波形",
+    }),
+    listening({
       name: "seam_level_db",
       title: "接缝电平差",
       type: "DECIMAL",
       constraints: { min: 0, max: 96 },
       unit: "dB",
-      description: "首尾各 20 ms 的均方根电平差",
+      description: "首尾各 20 ms 的均方根电平差；循环音乐才看",
     }),
-    measured({
+    listening({
       name: "seam_jump",
       title: "接缝跳变",
       type: "DECIMAL",
       constraints: { min: 0, max: 2 },
-      description: "首尾拼接处的样本跳变",
+      description: "首尾拼接处的样本跳变；循环音乐才看",
     }),
   ],
   title_attribute: "name",
   description_attribute: "description",
-  summary_attributes: ["duration_ms", "loudness_lufs"],
+  summary_attributes: ["type", "duration_ms", "loudness_lufs", "model"],
   media: {
-    content: [SOUND_MEDIA_TYPE],
+    content: AUDIO_CONTENT_MEDIA_TYPES,
     report: [REPORT_MEDIA_TYPE],
     max_bytes: AUDIO_MAX_BYTES,
     waveform: "waveform",
     loop: "loopable",
   },
-  sources: soundSources("derived_from_music", "衍生自音乐", "music"),
-  validate_content: validateSoundContent,
-  measure_content: measureMusic,
-  appearance: { icon: "SOUND", color: "PURPLE" },
+  sources: [
+    {
+      role: "image_references",
+      title: "图片参考",
+      product: "reference_image",
+      required: false,
+      many: { min: 1, max: IMAGE_REFERENCES_MAX },
+      reference: true,
+    },
+    {
+      role: "derived_from",
+      title: "衍生自音频",
+      product: "audio",
+      required: false,
+      many: { min: 1, max: DERIVED_MAX },
+    },
+  ],
+  validate_content: validateAudioContent,
+  measure_content: measureAudioAttributes,
+  importable: true,
+  appearance: { icon: "SOUND", color: "CYAN" },
 });
 
 // ---- 报告 --------------------------------------------------------------------------------------------------------
@@ -561,9 +507,9 @@ const RecipeParam = z.strictObject({
   seed: z.int().min(0).max(0xffffffff).optional().meta({ title: "随机种子" }),
 });
 
-export const SfxSynthesizeParams = z
+export const AudioSynthesizeParams = z
   .strictObject({
-    target_slot: slotParam,
+    target_slot: slotParam.optional(),
     name: nameParam.optional().meta({ description: "预设类别时默认取预设的标题；配方必填" }),
     description: descriptionParam.optional().meta({ description: "预设类别时默认取预设的描述；配方必填" }),
     category: categoryParam.optional().meta({ description: "预设类别时默认取预设的分类；配方必填" }),
@@ -593,10 +539,10 @@ export const SfxSynthesizeParams = z
     if (p.recipe !== undefined && (p.duration_seconds !== undefined || p.seed !== undefined))
       issue.addIssue({ code: "custom", path: ["recipe"], message: "时长与种子只用于预设类别；配方里自带" });
   });
-type SfxSynthesizeParams = z.output<typeof SfxSynthesizeParams>;
+type AudioSynthesizeParams = z.output<typeof AudioSynthesizeParams>;
 
 /** 合成件的身份：参数优先，预设补默认；配方三项必填（参数校验已保证，缺了是校验被绕过）。 */
-function synthesizedIdentity(params: SfxSynthesizeParams, preset: SfxPreset | undefined) {
+function synthesizedIdentity(params: AudioSynthesizeParams, preset: SfxPreset | undefined) {
   const name = params.name ?? preset?.title;
   const description = params.description ?? preset?.description;
   const category = params.category ?? preset?.category;
@@ -605,24 +551,24 @@ function synthesizedIdentity(params: SfxSynthesizeParams, preset: SfxPreset | un
   return { name, description, category };
 }
 
-export const sfxSynthesize = defineJob({
-  type: "bead_bus2.sfx_synthesize",
-  title: "音效合成",
+export const audioSynthesize = defineJob({
+  type: "bead_bus2.audio_synthesize",
+  title: "音频合成（音效）",
   description: "按游戏预设类别或分层配方本地合成一段音效，规整成规范 WAV（免费、确定性）",
   kind: "PRODUCTION",
-  product: "sfx",
+  product: "audio",
   max_items: 1,
   execution: "LEAF",
   errors: ["BEAD_BUS2_AUDIO_UNUSABLE"],
-  params: SfxSynthesizeParams,
-  async execute(ctx, params: SfxSynthesizeParams) {
+  params: AudioSynthesizeParams,
+  async execute(ctx, params: AudioSynthesizeParams) {
     const preset = params.preset === undefined ? undefined : SFX_PRESETS.find((p) => p.name === params.preset);
     if (params.preset !== undefined && preset === undefined) throw new Error(`unknown preset ${params.preset}`);
     const recipe =
       preset === undefined
         ? (params.recipe as NonNullable<typeof params.recipe>)
         : presetRecipe(preset, { duration_seconds: params.duration_seconds, seed: params.seed });
-    const options = conformOptions("sfx");
+    const options = conformOptions("SFX");
     const { source, pcm, readings } = await failing(ctx, () => {
       const source = synthesize(recipe as Parameters<typeof synthesize>[0]);
       return { source, ...conformAudio(source, options) };
@@ -633,7 +579,11 @@ export const sfxSynthesize = defineJob({
     return {
       items: [
         {
-          attributes: { ...synthesizedIdentity(params, preset), target_slot: params.target_slot },
+          attributes: {
+            ...synthesizedIdentity(params, preset),
+            type: "SFX",
+            ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
+          },
           content: { bytes, media_type: SOUND_MEDIA_TYPE },
           report: report([
             conclusionTable(conclusionRows(options, measuredReadings, false)),
@@ -656,7 +606,7 @@ export const sfxSynthesize = defineJob({
   },
 });
 
-// ---- 规整参考音频 ------------------------------------------------------------------------------------------------
+// ---- 规整与生成共用的工序 ----------------------------------------------------------------------------------------
 
 const TrimParam = z
   .strictObject({
@@ -683,69 +633,37 @@ const LoopParam = z
   .optional()
   .meta({ title: "循环交叉淡化", description: "填了就把尾部与开头等功率交叉淡化，首尾可接；成品「可循环」" });
 
-/** 件的身份：参数给了用参数，没给继承参考音频（它的名称与描述必填，平台保证有）。 */
-const inherited = (
-  source: InputItem,
-  params: { readonly name?: string | undefined; readonly description?: string | undefined; readonly category: string },
-) => ({
-  name: params.name ?? String(source.attributes.name),
-  description: params.description ?? String(source.attributes.description),
-  category: params.category,
+const typeParam = choice({ SFX: "音效", MUSIC: "音乐", VOICE: "语音" }).meta({
+  title: "类型",
+  description: "引擎的音频总线：决定规整的目标响度与声道、默认模型",
 });
-
-const derivedFromReference = z
-  .array(itemRef("reference_audio"))
+const bpmParam = z
+  .int()
+  .min(BPM_RANGE.min)
+  .max(BPM_RANGE.max)
+  .optional()
+  .meta({ title: "速度（BPM）", description: "来自提示词或来源清单；不知道就不填" });
+const keyParam = z
+  .string()
   .min(1)
-  .max(1)
-  .meta({ title: "参考音频", description: "要规整的那一件导入的音频" });
-
-/** 规整的身份参数：名称与描述默认继承来源参考音频，分类必填（参考音频没有分类）。 */
-const conformIdentity = {
-  name: nameParam.optional().meta({ description: "不填就继承参考音频的名称" }),
-  description: descriptionParam.optional().meta({ description: "不填就继承参考音频的描述" }),
-  category: categoryParam,
-};
-
-export const SfxConformParams = z.strictObject({
-  target_slot: slotParam,
-  ...conformIdentity,
-  derived_from_reference_audio: derivedFromReference,
-  trim: TrimParam,
-});
-type SfxConformParams = z.output<typeof SfxConformParams>;
-
-export const MusicConformParams = z.strictObject({
-  target_slot: slotParam,
-  ...conformIdentity,
-  bpm: z
-    .int()
-    .min(BPM_RANGE.min)
-    .max(BPM_RANGE.max)
-    .optional()
-    .meta({ title: "速度（BPM）", description: "来自提示词或来源清单；不知道就不填" }),
-  musical_key: z
-    .string()
-    .min(1)
-    .max(KEY_MAX)
-    .optional()
-    .meta({ title: "调性", description: "如 C 大调；不知道就不填" }),
-  derived_from_reference_audio: derivedFromReference,
-  trim: TrimParam,
-  loop: LoopParam,
-});
-type MusicConformParams = z.output<typeof MusicConformParams>;
+  .max(KEY_MAX)
+  .optional()
+  .meta({ title: "调性", description: "如 C 大调；不知道就不填" });
 
 interface ConformInput {
-  readonly target: AudioTarget;
-  readonly source: InputItem;
+  readonly type: AudioType;
+  /** 要规整的音频原件（WAV、MP3 或 OGG）。 */
+  readonly bytes: Uint8Array;
   readonly trim: { start_ms: number; length_ms: number; fade_ms: number } | undefined;
   readonly loop: { crossfade_ms: number } | undefined;
+  /** 报告里「来源」一步：参考音频的件，或生成的请求与结果。 */
+  readonly origin: ReportBlock;
 }
 
-/** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。 */
+/** 解码 → 截取（可选）→ 规整 → 循环（可选）→ 写规范 WAV；报告记各步的工序身份、参数与读数。生成与规整两条来路共用。 */
 async function conformReference(input: ConformInput) {
-  const options = conformOptions(input.target);
-  const decoded = await decodeAudio(input.source.content);
+  const options = conformOptions(input.type);
+  const decoded = await decodeAudio(input.bytes);
   const steps: ReportBlock[] = [];
   let pcm: Pcm = decoded.pcm;
   if (input.trim !== undefined) {
@@ -810,80 +728,91 @@ async function conformReference(input: ConformInput) {
     conformWaveform(before, conformedPcm, conformed.readings),
   );
   steps.splice(conformAt < 0 ? steps.length : conformAt, 0, conformBlock);
-  const origin = step("来源", `参考音频「${String(input.source.attributes.name)}」`, [
-    table("参考音频", [
-      ["名称", String(input.source.attributes.name)],
-      ["件", input.source.item_id],
-      ["格式", sniffAudio(input.source.content) ?? "?"],
-      ["摘要", input.source.sha256.slice(0, 12)],
-    ]),
-  ]);
   return {
     bytes,
     blocks: [
       conclusionTable(conclusionRows(options, final, input.loop !== undefined)),
       levelRuler(levelSpec(options), conformed.readings, final),
-      origin,
+      input.origin,
       ...steps,
       spectrogramStep(pcm),
     ],
   };
 }
 
-export const sfxConform = defineJob({
-  type: "bead_bus2.sfx_conform",
-  title: "音效规整",
-  description:
-    "把一件参考音频（可先按乐句截取）规整成规范 WAV 音效：解码、重采样、下混单声道、按目标响度归一、修首尾静音",
-  kind: "PRODUCTION",
-  product: "sfx",
-  max_items: 1,
-  execution: "LEAF",
-  inputs: ["derived_from_reference_audio"],
-  errors: ["BEAD_BUS2_AUDIO_UNUSABLE", "BEAD_BUS2_AUDIO_RANGE"],
-  params: SfxConformParams,
-  async execute(ctx, params: SfxConformParams) {
-    const source = await ctx.readInput("derived_from_reference_audio", 0);
-    const done = await failing(ctx, () =>
-      conformReference({ target: "sfx", source, trim: params.trim, loop: undefined }),
-    );
-    return {
-      items: [
-        {
-          attributes: { ...inherited(source, params), target_slot: params.target_slot },
-          content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
-          report: report(done.blocks),
-        },
-      ],
-    };
-  },
-});
+// ---- 规整音频 ----------------------------------------------------------------------------------------------------
 
-export const musicConform = defineJob({
-  type: "bead_bus2.music_conform",
-  title: "音乐规整",
-  description: "把一件参考音频（可先按乐句截取、可做循环交叉淡化）规整成规范 WAV 音乐：保留立体声，按目标响度归一",
+export const AudioConformParams = z.strictObject({
+  derived_from: z
+    .array(itemRef("audio"))
+    .min(1)
+    .max(1)
+    .meta({ title: "来源音频", description: "要规整的那一件音频（导入的、模型生成的或已规整的）" }),
+  type: typeParam.optional().meta({ description: "不填就继承来源音频的类型" }),
+  target_slot: slotParam.optional(),
+  name: nameParam.optional().meta({ description: "不填就继承来源音频的名称" }),
+  description: descriptionParam.optional().meta({ description: "不填就继承来源音频的描述" }),
+  category: categoryParam.optional().meta({ description: "不填就继承来源音频的分类（它有的话）" }),
+  bpm: bpmParam,
+  musical_key: keyParam,
+  trim: TrimParam,
+  loop: LoopParam,
+});
+type AudioConformParams = z.output<typeof AudioConformParams>;
+
+const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
+export const audioConform = defineJob({
+  type: "bead_bus2.audio_conform",
+  title: "音频规整",
+  description:
+    "把一件音频（可先按乐句截取、可做循环交叉淡化）规整成规范 WAV 的新件：解码、重采样、按类型取声道、按目标响度归一、修首尾静音；来源记 derived_from",
   kind: "PRODUCTION",
-  product: "music",
+  product: "audio",
   max_items: 1,
   execution: "LEAF",
-  inputs: ["derived_from_reference_audio"],
+  inputs: ["derived_from"],
   errors: ["BEAD_BUS2_AUDIO_UNUSABLE", "BEAD_BUS2_AUDIO_RANGE"],
-  params: MusicConformParams,
-  async execute(ctx, params: MusicConformParams) {
-    const source = await ctx.readInput("derived_from_reference_audio", 0);
+  params: AudioConformParams,
+  async execute(ctx, params: AudioConformParams) {
+    const source = await ctx.readInput("derived_from", 0);
+    const type = params.type ?? stringOf(source.attributes.type);
+    if (type === undefined || !(type in AUDIO_TARGET_OF)) throw new Error(`source ${source.item_id} has no valid type`);
+    const sourceFormat = sniffAudio(source.content) ?? "?";
     const done = await failing(ctx, () =>
-      conformReference({ target: "music", source, trim: params.trim, loop: params.loop }),
+      conformReference({
+        type: type as AudioType,
+        bytes: source.content,
+        trim: params.trim,
+        loop: params.loop,
+        origin: step("来源", `音频「${String(source.attributes.name)}」`, [
+          table("来源音频", [
+            ["名称", String(source.attributes.name)],
+            ["件", source.item_id],
+            ["格式", sourceFormat],
+            ["摘要", source.sha256.slice(0, 12)],
+          ]),
+        ]),
+      }),
     );
+    const model = stringOf(source.attributes.model);
+    const category = params.category ?? stringOf(source.attributes.category);
+    const slot = params.target_slot ?? stringOf(source.attributes.target_slot);
+    const loopable = params.loop !== undefined;
     return {
       items: [
         {
           attributes: {
-            ...inherited(source, params),
-            target_slot: params.target_slot,
-            loopable: params.loop !== undefined,
+            name: params.name ?? String(source.attributes.name),
+            description: params.description ?? String(source.attributes.description),
+            type,
+            ...(category === undefined ? {} : { category }),
+            ...(slot === undefined ? {} : { target_slot: slot }),
+            ...(loopable ? { loopable } : {}),
             ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
             ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
+            // 来源的生成模型只在恰好一件来源有值时继承（现在来源只有一件）。
+            ...(model === undefined ? {} : { model }),
           },
           content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
           report: report(done.blocks),
@@ -893,102 +822,221 @@ export const musicConform = defineJob({
   },
 });
 
-// ---- 声音风格定版 ------------------------------------------------------------------------------------------------
+// ---- 模型生成 ----------------------------------------------------------------------------------------------------
 
-const text = (title: string, description: string) =>
-  z.string().max(SOUND_STYLE_TEXT_MAX).default("").meta({ title, description });
-
-export const SoundStyleFinalizeParams = z.strictObject({
-  name: z.string().min(1).max(NAME_MAX).meta({ title: "名称" }),
-  label: z.string().min(1).max(LABEL_MAX).meta({ title: "版本标签", description: "只给人读，如 v1、偏暖" }),
-  references: z
-    .array(itemRef("reference_audio"))
-    .min(1)
-    .max(SOUND_STYLE_REFERENCES_MAX)
-    .meta({ title: "参考音频", description: "按顺序；供人试听、写提示词前缀时对照" }),
-  timbre: text("音色与调性", "这套声音是什么样子（给人读，也可写进提示词前缀）"),
-  forbidden: text("禁止事项", "生成时并在提示词最后，如「参考只学音色，不照搬旋律」"),
-  prompt_prefix: text("提示词前缀", "生成时放在提示词最前"),
+const SectionParam = z.strictObject({
+  start_ms: z.int().min(0),
+  end_ms: z.int().min(1),
+  text: z.string().min(1).max(500),
 });
+const SpeakerParam = z.strictObject({ name: z.string().min(1).max(40), voice: z.string().min(1).max(40) });
 
-const summaryOf = (value: string) => (value === "" ? "（空）" : value);
+/** 生成的参数：与平台 `audio.generate` 同名同义（ADR-0042 §7），原样交给它，模型不支持的由受理即拒；再加件的身份与规整。 */
+export const AudioGenerateParams = z.strictObject({
+  type: typeParam,
+  prompt: z.string().min(1).max(4000).meta({ title: "提示词" }),
+  name: nameParam,
+  description: descriptionParam,
+  target_slot: slotParam.optional(),
+  category: categoryParam.optional(),
+  language: z
+    .string()
+    .min(1)
+    .max(VOICE_FIELD_MAX)
+    .optional()
+    .meta({ title: "语言", description: "语音件的语言，如 zh-CN" }),
+  duration_ms: z.int().min(1).max(600_000).optional().meta({ title: "时长（毫秒）", description: "模型支持时才能给" }),
+  lyrics: z.string().min(1).max(4000).optional().meta({ title: "歌词" }),
+  instrumental: z.boolean().optional().meta({ title: "纯器乐" }),
+  sections: z.array(SectionParam).min(1).max(32).optional().meta({ title: "按时间的段落" }),
+  bpm: bpmParam,
+  musical_key: keyParam,
+  vocals: z.string().min(1).max(200).optional().meta({ title: "人声" }),
+  speakers: z.array(SpeakerParam).min(1).max(2).optional().meta({ title: "说话人（最多 2 个）" }),
+  style: z.string().min(1).max(500).optional().meta({ title: "说话风格" }),
+  output_format: choice({ MP3: "MP3", WAV: "WAV" }).optional().meta({ title: "输出格式" }),
+  model: z
+    .string()
+    .min(1)
+    .optional()
+    .meta({ title: "模型", description: "不填用游戏设置里该类型的默认模型；须属于该类型的供应商" }),
+  image_references: z
+    .array(itemRef("reference_image"))
+    .min(1)
+    .max(IMAGE_REFERENCES_MAX)
+    .optional()
+    .meta({ title: "图片参考", description: "只对能收图的模型；记成新件的来源" }),
+  trim: TrimParam,
+  loop: LoopParam,
+});
+type AudioGenerateParams = z.output<typeof AudioGenerateParams>;
 
-function finalizeReport(references: readonly InputItem[], content: SoundStyleContent): ReportBlock[] {
-  return [
-    conclusionTable([
-      {
-        item: "参考音频",
-        requirement: `1–${SOUND_STYLE_REFERENCES_MAX} 段`,
-        measured: `${references.length} 段`,
-        verdict: "通过",
-      },
-    ]),
-    step("定版", `选了 ${references.length} 段参考，写入音色与调性、禁止事项与提示词前缀`, [
-      {
-        kind: "TABLE",
-        title: "选中的参考",
-        columns: [
-          { key: "order", label: "顺序" },
-          { key: "name", label: "名称" },
-          { key: "format", label: "格式" },
-          { key: "item", label: "件" },
-        ],
-        rows: references.map((r, i) => ({
-          order: i + 1,
-          name: String(r.attributes.name),
-          format: sniffAudio(r.content) ?? "?",
-          item: r.item_id,
-        })),
-      },
-      {
-        kind: "TABLE",
-        title: "写入的说明",
-        columns: [
-          { key: "field", label: "字段" },
-          { key: "value", label: "内容" },
-        ],
-        rows: SOUND_STYLE_FIELDS.map((f) => ({ field: f.title, value: summaryOf(content[f.key]) })),
-      },
-    ]),
-  ];
+const REQUEST_FIELDS = [
+  "type",
+  "prompt",
+  "duration_ms",
+  "lyrics",
+  "instrumental",
+  "sections",
+  "bpm",
+  "musical_key",
+  "vocals",
+  "speakers",
+  "style",
+  "output_format",
+  "model",
+] as const;
+
+/** 报告里的请求：给了的字段，原样（对象写成 JSON）。 */
+function requestTable(params: AudioGenerateParams, references: readonly InputItem[]): ReportBlock {
+  const rows: [string, string][] = REQUEST_FIELDS.flatMap((key) => {
+    const value = params[key];
+    if (value === undefined) return [];
+    return [[key, typeof value === "object" ? JSON.stringify(value) : String(value)] as [string, string]];
+  });
+  if (references.length > 0) rows.push(["image_references", references.map((r) => r.sha256.slice(0, 12)).join("、")]);
+  return table("请求", rows);
 }
 
-export const soundStyleFinalize = defineJob({
-  type: "bead_bus2.sound_style_finalize",
-  title: "声音风格定版",
-  description: "选参考音频、写音色与调性、禁止事项与提示词前缀，定版成一件声音风格（件 id 即版本）",
+/** 平台受理核对用：提示词只报长度，图片参考只报张数（SDK `AudioModelNeeds`）。 */
+const needsOf = (params: AudioGenerateParams, references: number) => ({
+  type: params.type,
+  prompt_length: params.prompt.length,
+  duration_ms: params.duration_ms,
+  image_references: references,
+  lyrics: params.lyrics,
+  instrumental: params.instrumental,
+  sections: params.sections,
+  bpm: params.bpm,
+  musical_key: params.musical_key,
+  vocals: params.vocals,
+  speakers: params.speakers,
+  style: params.style,
+  output_format: params.output_format,
+});
+
+const CHILD_KEY = "audio";
+/** 子 Job 带着这些码失败时，原码交还（它们讲的是模型与设置，不是这个 Job 的错）。 */
+const PASSED_ON = ["AUDIO_MODEL_UNSUPPORTED", "AUDIO_PROMPT_TOO_LONG", "AUDIO_PROVIDER_NOT_SET"] as const;
+const PURCHASE_STOPPERS = ["COST_UNKNOWN", "AUDIO_PURCHASE_HALTED"] as const;
+
+export const audioGenerate = defineJob({
+  type: "bead_bus2.audio_generate",
+  title: "音频生成",
+  description:
+    "按类型用游戏设置里的模型生成一段音频（Lyria 出音乐与音效，语音模型出人声），再规整成规范 WAV 的新件并记所用模型；请求与返回的歌词写进报告（真实供应商会花钱）",
   kind: "PRODUCTION",
-  product: "sound_style",
+  product: "audio",
   max_items: 1,
-  execution: "LEAF",
-  inputs: ["references"],
-  params: SoundStyleFinalizeParams,
-  async execute(ctx, params) {
-    // 读实际绑定的参考（直到没有），段数写进属性；与参数里的件数对不上是平台违约，不落件。
+  execution: "ORCHESTRATED",
+  inputs: ["image_references"],
+  child_types: [AUDIO_GENERATE],
+  paid: true,
+  errors: ["BEAD_BUS2_AUDIO_NOT_BOUGHT", "BEAD_BUS2_AUDIO_UNUSABLE", "BEAD_BUS2_AUDIO_RANGE"],
+  params: AudioGenerateParams,
+  timeout_ms: 1_200_000,
+  async run(ctx, params: AudioGenerateParams) {
     const references: InputItem[] = [];
-    for (let i = 0; ; i += 1) {
-      const reference = await ctx.readOptionalInput("references", i);
-      if (reference === null) break;
-      references.push(reference);
-    }
-    if (references.length !== params.references.length)
-      throw new Error(`bound ${references.length} references, the parameters name ${params.references.length}`);
-    const content: SoundStyleContent = {
-      timbre: params.timbre,
-      forbidden: params.forbidden,
-      prompt_prefix: params.prompt_prefix,
+    for (let i = 0; i < (params.image_references?.length ?? 0); i += 1)
+      references.push(await ctx.readInput("image_references", i));
+    // 先问平台冻结的模型能不能做：不能就用本游戏的码结束，不买、不提交子 Job。
+    const problems = ctx.audioModelProblems(needsOf(params, references.length), params.model);
+    if (problems.length > 0) return ctx.fail("AUDIO_MODEL_UNSUPPORTED", problems.join("；"));
+    const request = {
+      type: params.type,
+      prompt: params.prompt,
+      ...Object.fromEntries(
+        (
+          [
+            "duration_ms",
+            "lyrics",
+            "instrumental",
+            "sections",
+            "bpm",
+            "musical_key",
+            "vocals",
+            "speakers",
+            "style",
+            "output_format",
+            "model",
+          ] as const
+        )
+          .filter((key) => params[key] !== undefined)
+          .map((key) => [key, params[key]]),
+      ),
+      ...(references.length === 0 ? {} : { image_references: references.map((r) => ({ sha256: r.sha256 })) }),
     };
+    await ctx.submitChild(CHILD_KEY, AUDIO_GENERATE, request, { required: false });
+    const child = (await ctx.awaitChildren([CHILD_KEY])).children[CHILD_KEY];
+    if (child === undefined) throw new Error(`awaitChildren returned no outcome for ${CHILD_KEY}`);
+    if (child.state !== "SUCCEEDED") {
+      if ((PURCHASE_STOPPERS as readonly string[]).includes(child.code))
+        return ctx.fail("AUDIO_PURCHASE_HALTED", `生成失败（${child.code}）`);
+      if ((PASSED_ON as readonly string[]).includes(child.code))
+        return ctx.fail(child.code, `生成失败（${child.code}）`);
+      return ctx.fail("BEAD_BUS2_AUDIO_NOT_BOUGHT", `生成失败（${child.code}）`);
+    }
+    const bought = GenerateResult.parse(child.result);
+    const clip = await ctx.readAudioEvidence(bought.evidence_id);
+    const type = params.type;
+    const done = await failing(ctx, () =>
+      conformReference({
+        type,
+        bytes: clip.content,
+        trim: params.trim,
+        loop: params.loop,
+        origin: step("生成", `${TYPE_TITLES[type]}，模型 ${bought.model}`, [
+          {
+            kind: "AUDIO",
+            title: "生成的原始音频",
+            clips: [{ label: "模型返回", source: { kind: "AUDIO_EVIDENCE", evidence_id: bought.evidence_id } }],
+          },
+          requestTable(params, references),
+          table("结果", [
+            ["模型", bought.model],
+            ["格式", clip.media_type],
+          ]),
+          ...(bought.text === undefined
+            ? []
+            : [
+                {
+                  kind: "LIST",
+                  title: "模型返回的歌词与结构",
+                  entries: bought.text.split("\n").filter((line) => line.trim() !== ""),
+                } as const,
+              ]),
+        ]),
+      }),
+    );
+    const speaker = params.speakers?.[0];
     return {
       items: [
         {
-          attributes: { name: params.name, label: params.label, reference_count: references.length },
-          content: { bytes: encodeSoundStyle(content), media_type: SOUND_STYLE_MEDIA_TYPE },
-          report: report(finalizeReport(references, content)),
+          attributes: {
+            name: params.name,
+            description: params.description,
+            type,
+            ...(params.target_slot === undefined ? {} : { target_slot: params.target_slot }),
+            ...(params.category === undefined ? {} : { category: params.category }),
+            ...(params.loop === undefined ? {} : { loopable: true }),
+            ...(params.bpm === undefined ? {} : { bpm: params.bpm }),
+            ...(params.musical_key === undefined ? {} : { musical_key: params.musical_key }),
+            ...(type === "VOICE"
+              ? {
+                  transcript: params.prompt.slice(0, TRANSCRIPT_MAX),
+                  ...(speaker === undefined ? {} : { speaker: speaker.name, voice: speaker.voice }),
+                  ...(params.language === undefined ? {} : { language: params.language }),
+                }
+              : {}),
+            model: bought.model,
+          },
+          content: { bytes: done.bytes, media_type: SOUND_MEDIA_TYPE },
+          report: report(done.blocks),
         },
       ],
     };
   },
 });
 
-export const AUDIO_PRODUCTS = [referenceAudio, soundStyle, sfx, music] as const;
-export const AUDIO_JOBS = [soundStyleFinalize, sfxSynthesize, sfxConform, musicConform] as const;
+export const AUDIO_PRODUCTS = [audio] as const;
+export const AUDIO_JOBS = [audioGenerate, audioSynthesize, audioConform] as const;

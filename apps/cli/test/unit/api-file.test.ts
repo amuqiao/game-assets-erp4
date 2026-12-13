@@ -36,7 +36,12 @@ afterAll(() => server.close());
 
 /** `--body`：表单的文本字段，`metadata` 本身是 JSON。 */
 const METADATA = JSON.stringify({
-  metadata: { product_id: "reference_audio", attributes: { name: "背景音乐 v1" }, sources: [], import_key: "bgm@1" },
+  metadata: {
+    product_id: "audio",
+    attributes: { name: "背景音乐 v1", type: "MUSIC" },
+    sources: [],
+    import_key: "bgm@1",
+  },
 });
 const WAV = new TextEncoder().encode("RIFF....WAVEdata");
 

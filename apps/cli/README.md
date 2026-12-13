@@ -84,6 +84,6 @@ pnpm --silent erp4 audio synth recipe.json --out blip.wav
 
 ```sh
 pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
-  --body '{"metadata":{"product_id":"reference_audio","attributes":{"name":"主界面音乐","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
+  --body '{"metadata":{"product_id":"audio","attributes":{"name":"主界面音乐","type":"MUSIC","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
   --file content=var/audio/bgm.mp3
 ```

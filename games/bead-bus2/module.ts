@@ -143,6 +143,13 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "BEAD_BUS2_AUDIO_NOT_BOUGHT",
+    status: null,
+    title: "没买到音频",
+    hint: "看生成子任务的失败原因（供应商无音频、超时、被拒）；可以重试，没出音频的调用也可能已计费，看费用记录",
+    retryable: true,
+  },
+  {
     code: "BEAD_BUS2_AUDIO_RANGE",
     status: null,
     title: "截取或循环的范围不对",
