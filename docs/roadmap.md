@@ -1363,8 +1363,8 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
   - `ManifestDiff.updated.fields` 用字符串数组（枚举规则）；A20 的 `validate_only` 应答是 `{ ok, digest, diff }`，不是册；空差异的 A20 返回册上已有的摘要。
   - A19 的候选与槽的产品不符时报 422 `VALIDATION_FAILED`（`NOT_ALLOWED`）。
   - 新增审计动作 `ALBUM_APPLY_MANIFEST`、配置检查器 `EXPORTER_NOT_FOUND` 与 `ALBUM_SPEC_UNMET`；A6 改绑定册时，产品变了的册位清掉规格。
-  - 块 7 的集成测试（A20 → 产出 → 分配 → 发布 → 导出的 fake 全链路）未单独写，各段由 `albums-manifest`、`albums-allocation`、`albums-export` 集成测试与游戏 unit 覆盖。
-  - 块 8 未做：`NineSlicePreview` 九宫格预览与件详情「所在册位」的 title / brief；册编辑器只加了包键、摘要、STALE 标记与 title、brief，没有逐槽展示规格与条件、未满足格的列表。留待后续。
+  - 块 7 的全链路集成测试补在 `apps/server/test/integration/bead-bus2-delivery.test.ts`：皮肤包与音效包各走一遍 A20（`validate_only` 与正式应用的差异按槽名一致）→ fake 生产 → 同名优先分配 → 发布 → `bead-bus2.skin` / `bead-bus2.audio` 导出，`pack.json` 零缺口；不满足条件的件放不进格（`CELL_SPEC_MISMATCH`）。音效用 `audio_generate`（fake 模型）出件：`audio_synthesize` 的 `ui_click` 预设响度约 -24 LUFS，不在音效目标 ±容差内，放不进音效槽（待议：合成预设是否也按目标响度规整）。
+  - 块 8 的工作台部分已做：`NineSlicePreview`（CSS `border-image`，已登记 ADR-0032）接入界面图件详情；件详情「所在册位」显示槽的 `title` 与 `brief`（读册头，不改 A18）；册编辑器选中册位显示规格与算出的条件，并列出未满足的格（失效册位、条件不符、必填空格）及原因。为列出条件不符的格，`AlbumCells`（A11）加了 `problems[]`（既有响应加字段，复用发布判定；ADR-0040 同步），前端不做条件判定；候选请求带 `slot_id`。
 
 ## 4. 每个里程碑的流程
 

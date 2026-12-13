@@ -1,0 +1,204 @@
+// bead-bus2 的交付全链路（假供应商，PostgreSQL + MinIO，worker 在本进程；ADR-0042 §9、§10，M12 阶段 2b 块 7）：
+// 槽位清单经 A20 建册（`validate_only` 的差异与正式应用按槽名一致）→ 假供应商生产皮肤图、界面图，本地合成音效 →
+// 自动分配（同名槽优先）→ 发布 → 用 `bead-bus2.skin`、`bead-bus2.audio` 导出 → `pack.json` 列出清单的每个槽且各有文件
+// （零缺口）。不满足条件的件放不进格（A12 报 `CELL_SPEC_MISMATCH`）。
+import { beadBus2Game } from "@erp4/game-bead-bus2/module";
+import { encodePng } from "@erp4/sdk/png";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { type AlbumsHarness, call, HOST, type JobBody, openAlbumsHarness, readZip, settled } from "./albums-harness.ts";
+
+const GAME = "bead-bus2";
+let h: AlbumsHarness;
+
+beforeAll(async () => {
+  h = await openAlbumsHarness({ worker: true, games: [beadBus2Game] });
+});
+afterAll(() => h.close());
+
+const api = (method: "GET" | "POST", path: string, options: { body?: unknown; ifMatch?: string } = {}) =>
+  call(h, method, path, { ...options, game: GAME });
+
+/** Submits a Job of the game and waits for it; it must succeed. */
+async function run(type: string, params: object): Promise<JobBody> {
+  const accepted = await api("POST", "/jobs", { body: { type, params } });
+  expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
+  const done = await settled(h, accepted.body.id, GAME);
+  expect(done.state, JSON.stringify(done.failure)).toBe("SUCCEEDED");
+  return done;
+}
+
+async function importReference(bytes: Uint8Array): Promise<string> {
+  const boundary = "----delivery";
+  const metadata = { product_id: "reference_image", attributes: { name: "参考" }, sources: [], import_key: "ref" };
+  const payload = Buffer.concat([
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+    ),
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="content"; filename="r.png"\r\nContent-Type: image/png\r\n\r\n`,
+    ),
+    Buffer.from(bytes),
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const response = await h.app.inject({
+    method: "POST",
+    url: `/api/games/${GAME}/items:import`,
+    headers: { ...HOST, "x-client": "CLI", "content-type": `multipart/form-data; boundary=${boundary}` },
+    payload,
+  });
+  expect(response.statusCode, response.body).toBe(201);
+  return response.json().id;
+}
+
+async function put(path: string, body: object) {
+  const current = await api("GET", path);
+  const saved = await h.app.inject({
+    method: "PUT",
+    url: `/api/games/${GAME}${path}`,
+    headers: { ...HOST, "x-client": "CLI", "if-match": current.etag as string },
+    payload: body as Record<string, unknown>,
+  });
+  expect(saved.statusCode, saved.body).toBe(200);
+}
+
+const skinSpec = (frame: number) => ({ frame_width: frame, frame_height: frame, frames: 1, alpha: true });
+const slotOf = (name: string, spec: object, product_id = "skin_image") => ({ name, product_id, title: name, spec });
+const manifest = (pack: string, slots: object[]) => ({
+  format: "erp4.slot-manifest/1",
+  game_id: GAME,
+  pack,
+  slots,
+});
+const apply = (exporter: string, body: object, validateOnly = false, baseDigest?: string) =>
+  api("POST", `/albums:apply-manifest${validateOnly ? "?validate_only=true" : ""}`, {
+    body: { exporter, manifest: body, ...(baseDigest === undefined ? {} : { base_digest: baseDigest }) },
+  });
+const names = (list: { name: string }[]) => list.map((entry) => entry.name).sort();
+
+async function allocateAndPublish(albumId: string) {
+  const head = await api("GET", `/albums/${albumId}`);
+  const submitted = await api("POST", `/albums/${albumId}:allocate`, {
+    body: { mode: "EMPTY_ONLY" },
+    ifMatch: head.etag as string,
+  });
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
+  const job = await settled(h, submitted.body.id, GAME);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const applied = await api("POST", `/albums/${albumId}:apply-plan`, {
+    body: { job_id: job.id },
+    ifMatch: (await api("GET", `/albums/${albumId}`)).etag as string,
+  });
+  expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+  const published = await api("POST", `/albums/${albumId}:publish`, {
+    ifMatch: (await api("GET", `/albums/${albumId}`)).etag as string,
+  });
+  expect(published.status, JSON.stringify(published.body)).toBe(200);
+}
+
+async function exportPack(albumId: string) {
+  const submitted = await api("POST", `/albums/${albumId}:export`, { body: {} });
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
+  const job = await settled(h, submitted.body.id, GAME);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const file = job.result.files[0];
+  const response = await h.app.inject({
+    method: "GET",
+    url: `/api/games/${GAME}/jobs/${job.id}/files/${encodeURIComponent(file.name)}`,
+    headers: HOST,
+  });
+  expect(response.statusCode).toBe(200);
+  const entries = readZip(new Uint8Array(response.rawPayload));
+  return { entries, pack: JSON.parse(new TextDecoder().decode(entries["pack.json"])) };
+}
+
+test("fake chain: A20 → produce → allocate (same name first) → publish → export; zero gaps, mismatching items kept out", async () => {
+  await put("/image-settings", { provider: "FAKE", default_model: "fake-flat" });
+  const reference = await importReference(
+    encodePng({ width: 4, height: 4, data: new Uint8Array(48).fill(180), channels: 3 }),
+  );
+  const finalized = await run("bead_bus2.style_finalize", {
+    name: "玩具",
+    label: "v1",
+    references: [reference],
+    prompt_prefix: "flat toy style",
+  });
+  const style = finalized.result.items[0].item_id as string;
+
+  // ── A20: the skin pack. `validate_only` and the real run give the same diff, compared by slot name.
+  const first = await apply("bead-bus2.skin", manifest("toy.art", [slotOf("car.body", skinSpec(64))]));
+  expect(first.status, JSON.stringify(first.body)).toBe(201);
+  const albumId = first.body.album.id as string;
+  const second = manifest("toy.art", [slotOf("car.body", skinSpec(64)), slotOf("car.wheel", skinSpec(64))]);
+  const checked = await apply("bead-bus2.skin", second, true);
+  expect(checked.status, JSON.stringify(checked.body)).toBe(200);
+  const real = await apply("bead-bus2.skin", second, false, first.body.digest);
+  expect(real.status, JSON.stringify(real.body)).toBe(200);
+  expect(names(checked.body.diff.added)).toEqual(["car.wheel"]);
+  expect(names(checked.body.diff.added)).toEqual(names(real.body.diff.added));
+  expect(checked.body.digest).toBe(real.body.digest);
+
+  // ── Produce with the fake provider: the wheel's item first, then the body's, so recommended order alone would
+  // hand the slots the wrong way round; a 32 px item for car.body fails the conditions (frame width 64).
+  const produce = async (target_slot: string, frame: number) =>
+    (
+      await run("bead_bus2.skin_image_generate", {
+        target_slot,
+        prompt: target_slot,
+        style,
+        frames: 1,
+        frame_width: frame,
+        frame_height: frame,
+      })
+    ).result.items[0].item_id as string;
+  const wheel = await produce("car.wheel", 64);
+  const body = await produce("car.body", 64);
+  const small = await produce("car.body", 32);
+
+  // An item failing the conditions cannot be placed.
+  const cells = (await api("GET", `/albums/${albumId}/cells`)).body.cells as { id: string; slot_id: string }[];
+  const bodyCell = cells[0] as { id: string };
+  const refused = await api("POST", `/albums/${albumId}:set-cells`, {
+    body: { changes: [{ cell_id: bodyCell.id, expected_item_id: null, item_id: small }] },
+    ifMatch: (await api("GET", `/albums/${albumId}`)).etag as string,
+  });
+  expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+  expect(refused.body.conflicts).toMatchObject([{ cell_id: bodyCell.id, reason_code: "CELL_SPEC_MISMATCH" }]);
+
+  // Allocation fills each slot with the item of its own name; the 32 px one is nobody's.
+  await allocateAndPublish(albumId);
+  const placed = (await api("GET", `/albums/${albumId}/cells`)).body.cells as { id: string; item: { id: string } }[];
+  expect(placed.map((c) => c.item.id)).toEqual([body, wheel]);
+
+  const skin = await exportPack(albumId);
+  expect(skin.pack).toMatchObject({ delivery: true, exporter: "bead-bus2.skin", pack: "toy.art" });
+  expect(skin.pack.manifest_digest).toBe(real.body.digest);
+  expect(skin.pack.files.map((f: { slot: string }) => f.slot).sort()).toEqual(["car.body", "car.wheel"]);
+  for (const file of skin.pack.files as { path: string }[]) expect(skin.entries[file.path]).toBeDefined();
+
+  // ── Audio: a pack of one canonical sound effect synthesized locally (free).
+  await put("/audio-settings", {
+    sfx: { provider: "FAKE", default_model: "fake-audio" },
+    music: { provider: "FAKE", default_model: "fake-audio" },
+    voice: { provider: null, default_model: null },
+  });
+  const audioManifest = manifest("toy.sfx", [slotOf("sfx.ui", { type: "SFX", loop: false }, "audio")]);
+  const audio = await apply("bead-bus2.audio", audioManifest);
+  expect(audio.status, JSON.stringify(audio.body)).toBe(201);
+  // The synthesized click is too quiet for the SFX target (its short transient hits the true-peak limit first), so
+  // the fake model's clip, normalized by the conform step to the target loudness, is the sound for the slot.
+  await run("bead_bus2.audio_generate", {
+    type: "SFX",
+    prompt: "a short pop",
+    name: "啵",
+    description: "一声短促的啵",
+    duration_ms: 500,
+    target_slot: "sfx.ui",
+  });
+  await allocateAndPublish(audio.body.album.id);
+  const sfx = await exportPack(audio.body.album.id);
+  expect(sfx.pack).toMatchObject({ delivery: true, exporter: "bead-bus2.audio", pack: "toy.sfx" });
+  expect(sfx.pack.files.map((f: { slot: string; path: string }) => [f.slot, f.path])).toEqual([
+    ["sfx.ui", "sfx.ui.wav"],
+  ]);
+  expect(sfx.entries["sfx.ui.wav"]).toBeDefined();
+});
