@@ -2007,8 +2007,7 @@ export interface components {
             size_bytes: number;
             /** Format: date-time */
             created_at: string;
-            /** Format: date-time */
-            expires_at: string;
+            expires_at: string | null;
             pinned: boolean;
         };
         ImageSettings: {

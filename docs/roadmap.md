@@ -381,7 +381,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 表 | 归属 | 主键 | 跨表关系 |
 | --- | --- | --- | --- |
 | `images.calls` | images | `(job_id, seq)` | `job_id`、`root_job_id` 只存 id（跨模块不建外键）；列含 `sent_by_attempt`、`sender_boot_id`、`state`（`OPENED` / `SENDING` / `RECEIVED` / `RECORDED` / `REJECTED` / `UNKNOWN`）、冻结的 `provider` / `model`、`usage`、`cost`、`sha256`、对象键、`expires_at`；部分索引 `(root_job_id) WHERE state IN ('SENDING', 'UNKNOWN')`（ADR-0019 §3–§4） |
-| `images.evidence` | images | `id`（UUIDv7） | `(job_id, seq)` → `images.calls`（同模块外键，唯一）；台账进入 `RECEIVED` 时建；`expires_at` = 创建 + 7 天（ADR-0018 §4） |
+| `images.evidence` | images | `id`（UUIDv7） | `(job_id, seq)` → `images.calls`（同模块外键，唯一）；台账进入 `RECEIVED` 时建；保留期由模块设置 `evidence_retention_days` 决定、表里无到期列（ADR-0018 §4，2026-12-13） |
 | `images.settings` | images | `game_id` | 带修订号；`game_id` 只存 id |
 | `play.shares` | play | `id`（UUIDv7，即令牌前半段） | `token_hash` 唯一；`item_id` 只存 id，不建外键 |
 | `jobs.job_inputs` | jobs | 已有 | 证据引用复用（`ref_kind = EVIDENCE`），不另建表 |
@@ -1006,7 +1006,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 平台：`ReportDocument` 加 `IMAGES` 块（`EVIDENCE` 引用证据、`INLINE` 内嵌 ≤ 32 KB 的 PNG，ADR-0023 §2）；证据被件的报告引用即钉住、不过期，件永久清除时解钉（`images.evidence_pins`，ADR-0018 §4、ADR-0019 §5）；`Evidence` 加 `pinned`；前端 `ReportImages`（缩略图、点击放大，ADR-0032）。
 - bead-bus2：画作报告「⑦ 加工」按固定记录点给出每张原图一组图（B2-0005 §4.5，含增删策略的规范做法）。
 - bead-bus2 出画骨架收口（同日）：回环改为链路内束搜索（每步入围 `loop_candidates`、保留 `loop_keep` 个，每条链路交出 `loop_keep` 个候选）；链路内挑选、最终挑选各是一张带版本的登记表（`picks.ts`），生成参数点名，凭证据重放即生效；报告加回环每步的入围表与保留状态图；「不加工」方案改名「无固定步骤」（B2-0005 §4.3、§4.5）。下一步：在骨架上加策略、按记录的结果反向调优。
-- 未做：钉住以前产出的画作，报告里没有图，它们的原图仍按 7 天过期。
+- 未做：钉住以前产出的画作，报告里没有图，它们的原图是否过期取决于保留设置（默认永久）。
 
 ### 登记表基建（2026-12-06）
 

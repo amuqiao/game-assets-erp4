@@ -14,7 +14,7 @@ export type AudioKind = (typeof AUDIO_KINDS)[number];
 
 export const AudioKindSchema = z.enum(AUDIO_KINDS).meta({ id: "AudioKind" });
 
-/** Evidence of one bought clip (ADR-0042 §7): kept 7 days unless an item's report pins it; its bytes are V2. */
+/** Evidence of one bought clip (ADR-0042 §7): kept per the `evidence_retention_days` setting (for ever when unset) unless an item's report pins it; its bytes are V2. */
 export const AudioEvidence = z
   .strictObject({
     id: z.string(),
@@ -24,7 +24,8 @@ export const AudioEvidence = z
     media_type: z.string(),
     size_bytes: z.int().min(0),
     created_at: z.iso.datetime(),
-    expires_at: z.iso.datetime(),
+    /** created_at + the module setting `evidence_retention_days`; null when evidence is kept for ever. */
+    expires_at: z.iso.datetime().nullable(),
     /** An item's report references it: it does not expire until every such item is removed for good (ADR-0018 §4). */
     pinned: z.boolean(),
   })

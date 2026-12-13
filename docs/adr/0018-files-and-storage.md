@@ -5,7 +5,7 @@
 
 ## 背景
 
-需求：原件按 SHA-256 内容寻址；原件与报告可下载、内容不变可永久缓存；原件不再被任何件（含已软删除）引用满 30 天才删除；证据（生图原图与供应商响应）7 天过期，被未完成 Job 引用的保留、被件的报告引用的不过期（用户 2026-12-06「以实际记录为准，删产品的时候级联删除」）；上传上限 32 MiB（按产品可调，ADR-0042 §7）、原始字节（不用 base64）；DBOS 检查点不能装二进制（Kiln KILN-0003）。
+需求：原件按 SHA-256 内容寻址；原件与报告可下载、内容不变可永久缓存；原件不再被任何件（含已软删除）引用满 30 天才删除；证据（生图原图与供应商响应）默认永久保留，设了保留天数才过期（用户 2026-12-13：默认永久，按模块环境变量设保留天数「证据暂时不要清理吧,这个是我个人项目,这个清理机制可以有,但是是否有必要限制 7 天」），被未完成 Job 引用的保留、被件的报告引用的不过期（用户 2026-12-06「以实际记录为准，删产品的时候级联删除」）；上传上限 32 MiB（按产品可调，ADR-0042 §7）、原始字节（不用 base64）；DBOS 检查点不能装二进制（Kiln KILN-0003）。
 
 ## 决定
 
@@ -41,9 +41,9 @@
 | 对象 | 规则 | 执行者 |
 | --- | --- | --- |
 | 原件 / 报告 | `unreferenced_since` 满 30 天（可配置）删除：同一事务内 `FOR UPDATE SKIP LOCKED` 锁住过期行 → 删对象 → 删行 → 提交；登记与建件会等待该行锁，不会出现「台账在、对象已删」 | 平台级系统定时（`items`） |
-| 证据 | 证据行在生图台账进入 `RECEIVED` 时建（ADR-0019 §3，agent 裁决，M4 审查）；`images.evidence.expires_at` = 创建 + 7 天，过期后删对象与行；保留条件（任一成立即不删）：被件的报告引用（`images.evidence_pins` 有行，见下）、被未结束 Job 的 `job_inputs` 引用，或所属根 Job 未结束。**报告引用 = 钉住**（用户 2026-12-06）：产件成功事务里，平台从件的报告取出引用的证据（`ReportDocument` 的 `IMAGES` 块里 `EVIDENCE` 来源，`@erp4/sdk` 的 `reportEvidenceIds`），经 `ImagesService.pinEvidence` 加 `FOR SHARE` 锁（同游戏、存在，否则不可重试失败 `EVIDENCE_EXPIRED`；锁序先件后证据）并为每件写一行钉；件永久清除（回收站清除、开发期清库）在同一事务里经 `ImagesService.unpinItems` 删它的钉。钉住的证据不进 ①（`NOT EXISTS` 钉，同模块的表），所以清理批次不会被永久保留的证据占满；最后一个钉删掉后，已过期的证据在下一次清理时删除。导入件时报告引用的证据同样钉住，不存在则 422 `ITEM_REPORT_INVALID`。没有进报告的中间数据（未被挑走的买图失败、链路中间网格）不受影响。清理分两条语句（agent 裁决，M4 审查）：① `SELECT … WHERE expires_at < now() AND NOT EXISTS (钉) FOR UPDATE SKIP LOCKED` 锁住一批过期行；② 对这批 id 调 `engine.inputHolders(tx, EVIDENCE, ids)`，再按证据所属根 Job 的状态（经引擎已有的 `readJob`）判断是否仍被引用，不再引用的删对象与行。Job 受理锁证据用 `FOR SHARE`，与 ① 的 `FOR UPDATE` 互斥：已删的证据不会被新受理的 Job 引用，被受理锁住的证据不会被删 | M4 写成 `images` 的用例并测试；M5 有定时表后登记为每游戏系统定时（同 M3 临时文件的先例，agent 裁决，M4） |
+| 证据 | 证据行在生图台账进入 `RECEIVED` 时建（ADR-0019 §3，agent 裁决，M4 审查）；保留期是模块设置 `evidence_retention_days`（`ERP4_IMAGES_EVIDENCE_RETENTION_DAYS`、`ERP4_AUDIO_EVIDENCE_RETENTION_DAYS`，正整数；不设 = 永久，用户 2026-12-13：默认永久，按模块环境变量设保留天数），表里不存到期时刻，清理与读取按「创建时间 + 当前设置」判断，设置一改对已有行也生效；设置了天数时创建满该天数即过期，过期后删对象与行；未设置时清理 Job 照常运行但什么都不删，读取永不因过期失败；保留条件（任一成立即不删）：被件的报告引用（`images.evidence_pins` 有行，见下）、被未结束 Job 的 `job_inputs` 引用，或所属根 Job 未结束。**报告引用 = 钉住**（用户 2026-12-06）：产件成功事务里，平台从件的报告取出引用的证据（`ReportDocument` 的 `IMAGES` 块里 `EVIDENCE` 来源，`@erp4/sdk` 的 `reportEvidenceIds`），经 `ImagesService.pinEvidence` 加 `FOR SHARE` 锁（同游戏、存在，否则不可重试失败 `EVIDENCE_EXPIRED`；锁序先件后证据）并为每件写一行钉；件永久清除（回收站清除、开发期清库）在同一事务里经 `ImagesService.unpinItems` 删它的钉。钉住的证据不进 ①（`NOT EXISTS` 钉，同模块的表），所以清理批次不会被永久保留的证据占满；最后一个钉删掉后，已过期的证据在下一次清理时删除。导入件时报告引用的证据同样钉住，不存在则 422 `ITEM_REPORT_INVALID`。没有进报告的中间数据（未被挑走的买图失败、链路中间网格）不受影响。清理分两条语句（agent 裁决，M4 审查）：① `SELECT … WHERE created_at < now() - 保留期 AND NOT EXISTS (钉) FOR UPDATE SKIP LOCKED` 锁住一批过期行；② 对这批 id 调 `engine.inputHolders(tx, EVIDENCE, ids)`，再按证据所属根 Job 的状态（经引擎已有的 `readJob`）判断是否仍被引用，不再引用的删对象与行。Job 受理锁证据用 `FOR SHARE`，与 ① 的 `FOR UPDATE` 互斥：已删的证据不会被新受理的 Job 引用，被受理锁住的证据不会被删 | M4 写成 `images` 的用例并测试；M5 有定时表后登记为每游戏系统定时（同 M3 临时文件的先例，agent 裁决，M4） |
 | 音频证据与台账 | 与生图证据、生图台账同一规则（`audio.evidence_pins`、`AUDIO` 块里的 `AUDIO_EVIDENCE` 来源、`AudioService.pinEvidence` / `unpinItems`），按游戏定时清理（ADR-0017 §3、ADR-0042 §7） | `audio` 的用例与每游戏系统定时（未实现，M11） |
-| 生图台账 | `images.calls.expires_at` = 建行 + 7 天；过期且「状态不是 `RECORDED`、所属 Job 已终态」的行连同对象一并删除（含 `UNKNOWN`、`IMAGE_LOST` 留下的行与已买未登记的图，ADR-0019 §3，agent 裁决，M4 审查）；所属 Job 状态同样经引擎 `readJob` 读取 | 与证据清理同一用例 |
+| 生图台账 | 保留期同证据（`created_at` + 设置，未设置不清理）；过期且「状态不是 `RECORDED`、所属 Job 已终态」的行连同对象一并删除（含 `UNKNOWN`、`IMAGE_LOST` 留下的行与已买未登记的图，ADR-0019 §3，agent 裁决，M4 审查）；所属 Job 状态同样经引擎 `readJob` 读取 | 与证据清理同一用例 |
 | Job 临时文件（导出） | 24 小时后删除（不在下载时删），连同未登记的孤儿对象 | 删除写成 `jobs` 的用例并测试；M5 有定时表后登记为平台级系统定时（同原件回收的先例，agent 裁决，M3） |
 
 ## 备选方案
@@ -57,7 +57,7 @@
 ## 后果
 
 - 下载经 API 转发，多一跳；本机可忽略。
-- 已失败的 Job 树超过 7 天再人工重试，证据可能已清理，续跑以 `EVIDENCE_EXPIRED` 不可重试失败（同一 code 兼作 Job 失败码，同 `ALBUM_DELETED` 先例）。可以接受（agent 裁决，M4）：失败树不算「未结束」，为它无限期保留证据会让清理失去意义；7 天后用户改用「以此参数再生产」新开 Job（生图类会重新买图，费用另记）。
+- 已失败的 Job 树超过保留天数（设置了才有）再人工重试，证据可能已清理，续跑以 `EVIDENCE_EXPIRED` 不可重试失败（同一 code 兼作 Job 失败码，同 `ALBUM_DELETED` 先例）。可以接受（agent 裁决，M4）：失败树不算「未结束」，为它无限期保留证据会让清理失去意义；过期后用户改用「以此参数再生产」新开 Job（生图类会重新买图，费用另记）。
 - 内容寻址天然去重。
 
 ## 依据

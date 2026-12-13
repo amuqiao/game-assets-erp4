@@ -81,7 +81,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 | `sha256` | `text` 可空 | 收到的图的摘要（hex；响应里没有图时为原始响应的摘要）；`CHECK` 形如 64 位小写十六进制 |
 | `image_key`、`response_key` | `text` 可空 | 原图与供应商原始响应的对象键：`evidence/<game_id>/<evidence_id>` 与其后加 `.response.json`（证据 id 在 ③ 生成，由键推出，不另存）；响应里没有图时 `image_key` 为空 |
 | `created_at`、`updated_at` | `timestamptz` | |
-| `expires_at` | `timestamptz` | 建行 + 7 天；清理「不是 `RECORDED` 且所属 Job 已终态」的过期行与对象（ADR-0018 §4） |
+| `expires_at` | `timestamptz` | 已删除：到期按「创建时间 + 模块设置」判断；清理「不是 `RECORDED` 且所属 Job 已终态」的过期行与对象（ADR-0018 §4） |
 
 约束：`calls_sender`（`OPENED` 之外的状态必须有 `sent_by_attempt` 与 `sender_boot_id`）、`calls_received`（`RECEIVED` / `RECORDED` 必须有 `sha256` 与 `cost`）。索引：部分索引 `calls_root_inflight_idx (root_job_id) WHERE state IN ('SENDING', 'UNKNOWN')`（熔断只读它）；`calls_expires_idx (expires_at) WHERE state <> 'RECORDED'`（清理）。
 
@@ -98,7 +98,7 @@ PNG：一律用 `@erp4/sdk/png`。假供应商的图由 `encodePng` 写（RGB8�
 | `sha256` | `text` | 64 位小写十六进制 |
 | `object_key` | `text` | `evidence/<game_id>/<id>`（ADR-0018 §1） |
 | `created_at` | `timestamptz` | |
-| `expires_at` | `timestamptz` | 创建 + 7 天；`CHECK > created_at` |
+| `expires_at` | `timestamptz` | 已删除：到期按「创建时间 + 模块设置 `evidence_retention_days`」判断，不设永久 |
 
 索引：`evidence_game_created_idx (game_id, created_at)`（M1）、`evidence_root_idx (root_job_id)`、`evidence_expires_idx (expires_at)`（清理）。
 

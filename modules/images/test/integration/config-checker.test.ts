@@ -39,6 +39,7 @@ beforeAll(async () => {
   sql = new pg.Pool({ connectionString: testDb.url, max: 1 });
   const { configChecker } = imagesParts({
     openai: null,
+    evidenceRetentionDays: null,
     sends: createImageSends(),
     matcher: createFakeMatcher(),
     registry: { game: (id) => games.find((g) => g.id === id) },

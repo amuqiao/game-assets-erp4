@@ -63,7 +63,7 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
       const item = options.inputs?.[role]?.[index];
       return item === undefined ? null : withDigest(item);
     },
-    // As the engine: evidence that is not there (never given, or cleaned up after 7 days) ends the Job with
+    // As the engine: evidence that is not there (never given, or cleaned up after the retention setting) ends the Job with
     // EVIDENCE_EXPIRED, not retried (ADR-0018 §2). The bytes are a copy, so a test's buffer cannot be changed.
     async readEvidence(id) {
       const evidence = options.evidence?.find((e) => e.id === id);

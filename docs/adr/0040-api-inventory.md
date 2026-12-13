@@ -280,7 +280,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 
 | 类型 | 主要字段 |
 | --- | --- |
-| `Evidence` | `id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at`、`pinned`（被件的报告引用、不过期，ADR-0018 §4） |
+| `Evidence` | `id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at: string \| null`（派生值：`created_at` + 模块设置 `evidence_retention_days`，未设为 null 即永久；用户 2026-12-13：默认永久，按模块环境变量设保留天数）、`pinned`（被件的报告引用、不过期，ADR-0018 §4） |
 | `ImageSettings` | `provider: ImageProvider \| null`、`default_model \| null`、`revision: int64`、`providers: [{ id: ImageProvider, title, configured: boolean, models: [{ id, title }] }]`（只读选项；`configured` = 密钥是否存在，不返回密钥） |
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
@@ -307,7 +307,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 
 | 类型 | 主要字段 |
 | --- | --- |
-| `AudioEvidence` | 与 `Evidence` 同形：`id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at`、`pinned` |
+| `AudioEvidence` | 与 `Evidence` 同形：`id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at: string \| null`（同 `Evidence`）、`pinned` |
 | `AudioSettings` | 与 `ImageSettings` 同形：`provider: AudioProvider \| null`、`default_model \| null`、`revision: int64`、`providers: [{ id: AudioProvider, title, configured: boolean, models: [{ id, title }] }]` |
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |

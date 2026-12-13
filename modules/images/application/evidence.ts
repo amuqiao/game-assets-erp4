@@ -12,14 +12,20 @@ export interface EvidenceDeps {
   readonly objects: ImageObjects;
   readonly sha256: (bytes: Uint8Array) => string;
   readonly now: () => Date;
+  /** How long evidence is kept after creation, in ms; null keeps it for ever (module setting `evidence_retention_days`). */
+  readonly retention_ms: number | null;
 }
+
+/** The time before which evidence is expired (unless pinned) at `now`; null when it never expires. */
+export const aliveSince = (now: Date, retentionMs: number | null): Date | null =>
+  retentionMs === null ? null : new Date(now.getTime() - retentionMs);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Ids that can be evidence or Job ids (uuid); anything else matches nothing instead of failing the cast. */
 export const uuidsOf = (ids: readonly string[]) => ids.filter((id) => UUID.test(id));
 
-export function evidenceView(row: StoredEvidence): z.output<typeof Evidence> {
+export function evidenceView(row: StoredEvidence, retentionMs: number | null): z.output<typeof Evidence> {
   return {
     id: row.id,
     job_id: row.job_id,
@@ -27,7 +33,7 @@ export function evidenceView(row: StoredEvidence): z.output<typeof Evidence> {
     media_type: row.media_type,
     size_bytes: row.size_bytes,
     created_at: row.created_at.toISOString(),
-    expires_at: row.expires_at.toISOString(),
+    expires_at: retentionMs === null ? null : new Date(row.created_at.getTime() + retentionMs).toISOString(),
     pinned: row.pinned,
   };
 }
@@ -54,7 +60,7 @@ export async function listEvidence(
     tx,
     {
       game_id: gameId,
-      alive_at: deps.now(),
+      alive_since: aliveSince(deps.now(), deps.retention_ms),
       ...(ids === undefined ? {} : { ids }),
       ...(jobIds === undefined ? {} : { job_ids: jobIds }),
       ...(root === undefined ? {} : { root_job_id: root }),
@@ -62,7 +68,11 @@ export async function listEvidence(
     pageOffset(query),
     query.page_size,
   );
-  return pageResult(rows.map(evidenceView), total, query);
+  return pageResult(
+    rows.map((row) => evidenceView(row, deps.retention_ms)),
+    total,
+    query,
+  );
 }
 
 /** M2: the evidence row to stream; NOT_FOUND when there is none, EVIDENCE_EXPIRED once it expired unpinned. */
@@ -74,7 +84,8 @@ export async function evidenceToDownload(
 ): Promise<StoredEvidence> {
   const row = uuidsOf([evidenceId]).length === 0 ? undefined : await deps.evidence.get(tx, gameId, evidenceId);
   if (row === undefined) throw new AppError("NOT_FOUND", { detail: `证据 ${evidenceId}` });
-  if (!row.pinned && row.expires_at.getTime() <= deps.now().getTime()) throw new AppError("EVIDENCE_EXPIRED");
+  if (!row.pinned && deps.retention_ms !== null && row.created_at.getTime() + deps.retention_ms <= deps.now().getTime())
+    throw new AppError("EVIDENCE_EXPIRED");
   return row;
 }
 
@@ -87,7 +98,7 @@ export async function lockEvidence(
 ): Promise<readonly string[]> {
   const candidates = uuidsOf(ids);
   if (candidates.length === 0) return [];
-  return deps.evidence.lockShared(tx, gameId, candidates, deps.now());
+  return deps.evidence.lockShared(tx, gameId, candidates, aliveSince(deps.now(), deps.retention_ms));
 }
 
 /**

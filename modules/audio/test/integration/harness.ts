@@ -111,6 +111,8 @@ const BuyParams = z.strictObject({
 const BuyResult = z.strictObject({ outcomes: z.array(z.string()) });
 
 export interface AudioHarnessOptions {
+  /** Days evidence is kept; 7 by default (the module itself keeps it for ever when unset), null for ever. */
+  readonly evidenceRetentionDays?: number | null;
   readonly databaseUrl: string;
   readonly storage: S3StorageOptions;
   readonly bootId?: string;
@@ -126,6 +128,8 @@ export interface AudioHarness {
   readonly sends: AudioSends;
   readonly bootId: string;
   readonly parts: ReturnType<typeof audioParts>;
+  /** The same wiring under another retention setting (the module setting changed after rows were written). */
+  partsWith(evidenceRetentionDays: number | null): ReturnType<typeof audioParts>;
   close(): Promise<void>;
 }
 
@@ -153,7 +157,7 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
     ...(options.executorId === undefined ? {} : { executorId: options.executorId }),
   });
   const standIn = createFakeProvider({ script: script(probe, gates) });
-  const parts = audioParts({
+  const partsOptions: Omit<Parameters<typeof audioParts>[0], "evidenceRetentionDays"> = {
     gemini: null,
     sends,
     now: clock.now,
@@ -168,7 +172,9 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
     audit,
     logger,
     jobs: engine,
-  });
+  };
+  const partsWith = (evidenceRetentionDays: number | null) => audioParts({ ...partsOptions, evidenceRetentionDays });
+  const parts = partsWith(options.evidenceRetentionDays === undefined ? 7 : options.evidenceRetentionDays);
   const buy = defineJob({
     type: "fixture.buy",
     title: "夹具：买音频",
@@ -237,6 +243,7 @@ export function createAudioHarness(options: AudioHarnessOptions): AudioHarness {
     sends,
     bootId,
     parts,
+    partsWith,
     async close() {
       await engine.shutdown();
       await probe.close();
