@@ -1239,6 +1239,13 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 不出具体音效与音乐。
 - gaa 复用挂起，留到内容打磨阶段。
 
+**落地结果**（2026-12-13）：
+- 块 1 合同推到 M11（`374f298`）：audio 模块返回 V1–V4；`CONTRACT_MILESTONE` 为 M11；OpenAPI 与 `api-types` 已重新导出；ADR-0040 的 `AudioSettings`、V4 请求体改为按 `kind` 的两对 `{ sfx, music }`，A20 与册字段说明改记 M12，里程碑列表补 M12；本文拆出 M11 内容产品与音频、M12 册即交付包。
+- 块 2 平台（`f0cbd02`）：production 的 `AudioPort` 加 `readEvidence`；SDK `GameContext.readAudioEvidence(id)` 在游戏上下文与编排上下文接线，过期同样 `EVIDENCE_EXPIRED`；假上下文与 `runJob` 夹具加 `audio_evidence`。
+- 块 3 工作台（`f7a9fa1`）：算子页「音频供应商」一节，音效与音乐两对共用一个 `ETag`、一起保存，只写密钥变量名 `ERP4_GEMINI_API_KEY`，不套单对表单；Job 详情对会到达 `audio.generate` 的类型显示「候选音频」（V1 按 `root_job_id` 或 `job_id` 子树筛，V2 经 `AudioToggle` 播放，播放失败时再取 V2 显示 410 的原因）；只用白名单里的 `AudioToggle`。
+- 块 4 暂缓（用户 2026-12-13 要重做音频产品，可能把 sfx 与 music 并成一个 `audio` 产品并去掉 sound_style）：不落 `bead_bus2.sfx_generate`、`music_generate`。设计结论留作后用：声音风格可选（用户「支持提示词生成音乐」）；游戏读不到冻结的模型，需要平台给编排上下文一个 `audioModelProblems(needs)`，列出冻结模型放不下的项，由游戏用自己的失败码结束（不是计划里的「用 checkModel」，这是实施偏差）；编排类型要允许 `AUDIO_PURCHASE_HALTED`、`AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`，`audio.generate` 计入付费类型与停止购买；规整抽出 `conformReference` 供生成与参考音频两种来路共用；MP3 证据用自制的 `tone.mp3` 夹具走解码路径。
+- 未跑：工作台 e2e（需要 Docker，留给全量）。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：
