@@ -1,0 +1,79 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "audio": {
+        "channels": 1,
+        "codec": "wav_pcm16",
+        "duration_ms": 20,
+        "loop": null,
+        "loudness": {
+          "integrated_lufs": -16.4,
+          "sample_peak_dbfs": null,
+          "true_peak_dbtp": -1.2
+        },
+        "sample_frames": 960,
+        "sample_rate": 48000,
+        "type": "SFX"
+      },
+      "group": null,
+      "item_id": "00000000-0000-4000-8000-000000001023",
+      "key": "sfx.hit",
+      "kind": "audio",
+      "media_type": "audio/wav",
+      "part": null,
+      "path": "sfx.hit.wav",
+      "sha256": "09d0f9dcecf3c51e853da4227fc5b536fb06e77376fe47d84e40c7594ba8e657",
+      "size_bytes": 1964,
+      "slot_id": "00000000-0000-4000-8000-000000000023",
+      "target": "sfx.hit",
+      "variant": 1
+    },
+    {
+      "audio": {
+        "channels": 1,
+        "codec": "wav_pcm16",
+        "duration_ms": 20,
+        "loop": null,
+        "loudness": {
+          "integrated_lufs": -16.4,
+          "sample_peak_dbfs": null,
+          "true_peak_dbtp": -1.2
+        },
+        "sample_frames": 960,
+        "sample_rate": 48000,
+        "type": "SFX"
+      },
+      "group": null,
+      "item_id": "00000000-0000-4000-8000-000000001024",
+      "key": "sfx.hit.3",
+      "kind": "audio",
+      "media_type": "audio/wav",
+      "part": null,
+      "path": "sfx.hit.3.wav",
+      "sha256": "09d0f9dcecf3c51e853da4227fc5b536fb06e77376fe47d84e40c7594ba8e657",
+      "size_bytes": 1964,
+      "slot_id": "00000000-0000-4000-8000-000000000024",
+      "target": "sfx.hit",
+      "variant": 3
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}

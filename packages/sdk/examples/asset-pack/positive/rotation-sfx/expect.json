@@ -1,0 +1,13 @@
+{
+  "reader": {
+    "entries": [
+      "sfx.hit",
+      "sfx.hit.2",
+      "sfx.hit.3"
+    ],
+    "outcome": "ok",
+    "rejected": 0,
+    "skipped": 0
+  },
+  "schema_valid": true
+}

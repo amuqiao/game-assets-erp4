@@ -1,0 +1,11 @@
+{
+  "reader": {
+    "entries": [
+      "car.body"
+    ],
+    "outcome": "ok",
+    "rejected": 0,
+    "skipped": 0
+  },
+  "schema_valid": true
+}

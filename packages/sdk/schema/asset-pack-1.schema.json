@@ -1,0 +1,735 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:erp4:schema:asset-pack:1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "erp4.asset-pack"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$"
+    },
+    "generator": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "contract"
+      ],
+      "additionalProperties": {}
+    },
+    "game_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pack": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "album": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "published_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "published_at"
+      ],
+      "additionalProperties": {}
+    },
+    "manifest_digest": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "delivery": {
+      "type": "boolean"
+    },
+    "projection": {
+      "type": "boolean"
+    },
+    "extensions_used": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "extensions_required": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "slot_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "part": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "variant": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "group": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              },
+              "kind": {
+                "type": "string",
+                "const": "image"
+              },
+              "image": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "scale": {
+                    "type": "number",
+                    "const": 1
+                  },
+                  "color_space": {
+                    "type": "string",
+                    "const": "srgb"
+                  },
+                  "alpha": {
+                    "type": "string",
+                    "enum": [
+                      "straight",
+                      "none"
+                    ]
+                  },
+                  "trimmed": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "width",
+                  "height",
+                  "scale",
+                  "color_space",
+                  "alpha",
+                  "trimmed"
+                ],
+                "additionalProperties": {}
+              },
+              "grid": {
+                "type": "object",
+                "properties": {
+                  "frame_width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "frame_height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "columns": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "rows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "margin": {
+                    "type": "number",
+                    "const": 0
+                  },
+                  "spacing": {
+                    "type": "number",
+                    "const": 0
+                  }
+                },
+                "required": [
+                  "frame_width",
+                  "frame_height",
+                  "columns",
+                  "rows",
+                  "frames",
+                  "margin",
+                  "spacing"
+                ],
+                "additionalProperties": {}
+              },
+              "layers": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "row": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "blend": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "multiply",
+                        "screen"
+                      ]
+                    },
+                    "tint": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "row",
+                    "blend",
+                    "tint"
+                  ],
+                  "additionalProperties": {}
+                }
+              },
+              "pivot": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": {}
+              },
+              "anchors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": {}
+                }
+              },
+              "nine_slice": {
+                "type": "object",
+                "properties": {
+                  "left": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "top": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "right": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "bottom": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "left",
+                  "top",
+                  "right",
+                  "bottom"
+                ],
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "key",
+              "slot_id",
+              "path",
+              "media_type",
+              "size_bytes",
+              "sha256",
+              "item_id",
+              "kind",
+              "image",
+              "grid"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "slot_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "part": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "variant": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "group": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              },
+              "kind": {
+                "type": "string",
+                "const": "audio"
+              },
+              "audio": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "SFX",
+                      "MUSIC",
+                      "VOICE"
+                    ]
+                  },
+                  "codec": {
+                    "type": "string",
+                    "enum": [
+                      "wav_pcm16",
+                      "mp3"
+                    ]
+                  },
+                  "sample_rate": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "channels": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "sample_frames": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "loop": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "start_sample": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "end_sample": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "start_sample",
+                          "end_sample"
+                        ],
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "loudness": {
+                    "type": "object",
+                    "properties": {
+                      "integrated_lufs": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "true_peak_dbtp": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "sample_peak_dbfs": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "integrated_lufs",
+                      "true_peak_dbtp",
+                      "sample_peak_dbfs"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "type",
+                  "codec",
+                  "sample_rate",
+                  "channels",
+                  "sample_frames",
+                  "duration_ms",
+                  "loop",
+                  "loudness"
+                ],
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "key",
+              "slot_id",
+              "path",
+              "media_type",
+              "size_bytes",
+              "sha256",
+              "item_id",
+              "kind",
+              "audio"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "slot_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "part": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "variant": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "group": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "enum": [
+                    "image",
+                    "audio"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "key",
+              "slot_id",
+              "path",
+              "media_type",
+              "size_bytes",
+              "sha256",
+              "item_id",
+              "kind"
+            ],
+            "additionalProperties": {}
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "generator",
+    "game_id",
+    "pack",
+    "album",
+    "manifest_digest",
+    "delivery",
+    "projection",
+    "extensions_used",
+    "extensions_required",
+    "entries"
+  ],
+  "additionalProperties": {},
+  "title": "erp4.asset-pack 1.x 索引（asset-pack.json）"
+}

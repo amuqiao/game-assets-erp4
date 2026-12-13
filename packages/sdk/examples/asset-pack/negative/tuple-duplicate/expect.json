@@ -1,0 +1,7 @@
+{
+  "reader": {
+    "code": "TUPLE_DUPLICATE",
+    "outcome": "rejected"
+  },
+  "schema_valid": true
+}

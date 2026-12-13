@@ -1,0 +1,7 @@
+{
+  "reader": {
+    "code": "KEY_DUPLICATE",
+    "outcome": "rejected"
+  },
+  "schema_valid": true
+}

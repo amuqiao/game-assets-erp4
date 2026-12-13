@@ -15,7 +15,10 @@
       "!pnpm-lock.yaml",
       "!packages/api-types/openapi.json",
       "!packages/api-types/src/index.ts",
-      "!migrations/sql/meta"
+      "!migrations/sql/meta",
+      "!packages/sdk/schema",
+      "!packages/sdk/examples/asset-pack/positive",
+      "!packages/sdk/examples/asset-pack/negative"
     ]
   },
   "formatter": {

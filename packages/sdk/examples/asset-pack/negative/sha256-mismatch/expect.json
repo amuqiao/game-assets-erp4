@@ -1,0 +1,7 @@
+{
+  "reader": {
+    "code": "FILE_SHA256_MISMATCH",
+    "outcome": "rejected"
+  },
+  "schema_valid": true
+}

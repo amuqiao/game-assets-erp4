@@ -1,0 +1,54 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "audio": {
+        "channels": 1,
+        "codec": "wav_pcm16",
+        "duration_ms": 100,
+        "loop": {
+          "end_sample": 4800,
+          "start_sample": 480
+        },
+        "loudness": {
+          "integrated_lufs": null,
+          "sample_peak_dbfs": -3.5,
+          "true_peak_dbtp": null
+        },
+        "sample_frames": 4800,
+        "sample_rate": 48000,
+        "type": "MUSIC"
+      },
+      "group": null,
+      "item_id": "00000000-0000-4000-8000-000000001011",
+      "key": "music.menu",
+      "kind": "audio",
+      "media_type": "audio/wav",
+      "part": null,
+      "path": "music.menu.wav",
+      "sha256": "15fe35a3c55c5a81754ff8afbf5b93c6e9e12bb985e3b69c582096214a49decc",
+      "size_bytes": 9644,
+      "slot_id": "00000000-0000-4000-8000-000000000011",
+      "target": "music.menu",
+      "variant": 1
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}

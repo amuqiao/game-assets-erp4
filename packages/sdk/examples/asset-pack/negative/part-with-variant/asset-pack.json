@@ -1,0 +1,85 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "grid": {
+        "columns": 1,
+        "frame_height": 8,
+        "frame_width": 8,
+        "frames": 1,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": null,
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 8,
+        "scale": 1,
+        "trimmed": false,
+        "width": 8
+      },
+      "item_id": "00000000-0000-4000-8000-000000001025",
+      "key": "x.door",
+      "kind": "image",
+      "media_type": "image/png",
+      "part": "door",
+      "path": "x.door.png",
+      "sha256": "ea2407bc02927847d305aabc869491c684a0955575a4a7aa724e0b417114ea8d",
+      "size_bytes": 144,
+      "slot_id": "00000000-0000-4000-8000-000000000025",
+      "target": "x",
+      "variant": 1
+    },
+    {
+      "grid": {
+        "columns": 1,
+        "frame_height": 8,
+        "frame_width": 8,
+        "frames": 1,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": null,
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 8,
+        "scale": 1,
+        "trimmed": false,
+        "width": 8
+      },
+      "item_id": "00000000-0000-4000-8000-000000001026",
+      "key": "x.door.2",
+      "kind": "image",
+      "media_type": "image/png",
+      "part": "door",
+      "path": "x.door.2.png",
+      "sha256": "ae6597a4bbea7b871ab0be9786066df30b4699623d4659705944b77e4ca624a8",
+      "size_bytes": 145,
+      "slot_id": "00000000-0000-4000-8000-000000000026",
+      "target": "x",
+      "variant": 2
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}

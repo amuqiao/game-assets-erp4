@@ -1,0 +1,7 @@
+{
+  "reader": {
+    "code": "NOT_A_DELIVERY",
+    "outcome": "rejected"
+  },
+  "schema_valid": true
+}

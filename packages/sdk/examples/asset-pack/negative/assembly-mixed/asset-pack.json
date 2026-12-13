@@ -1,0 +1,85 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "grid": {
+        "columns": 1,
+        "frame_height": 8,
+        "frame_width": 16,
+        "frames": 1,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": "bus-1",
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 8,
+        "scale": 1,
+        "trimmed": false,
+        "width": 16
+      },
+      "item_id": "00000000-0000-4000-8000-000000001030",
+      "key": "car.body",
+      "kind": "image",
+      "media_type": "image/png",
+      "part": null,
+      "path": "car.body.png",
+      "sha256": "0bff67340e4a2346f83801d4d34bd497ebdfc865d7b4d6d5499adbf2207c0bd5",
+      "size_bytes": 232,
+      "slot_id": "00000000-0000-4000-8000-000000000030",
+      "target": "car.body",
+      "variant": 1
+    },
+    {
+      "grid": {
+        "columns": 1,
+        "frame_height": 8,
+        "frame_width": 8,
+        "frames": 1,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": null,
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 8,
+        "scale": 1,
+        "trimmed": false,
+        "width": 8
+      },
+      "item_id": "00000000-0000-4000-8000-000000001031",
+      "key": "car.body.doorl",
+      "kind": "image",
+      "media_type": "image/png",
+      "part": "doorL",
+      "path": "car.body.doorl.png",
+      "sha256": "9471683d3ac901ac0391b876ba0ea25a9fd895a410a787ae89645c1804cb9cbb",
+      "size_bytes": 145,
+      "slot_id": "00000000-0000-4000-8000-000000000031",
+      "target": "car.body",
+      "variant": 1
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}

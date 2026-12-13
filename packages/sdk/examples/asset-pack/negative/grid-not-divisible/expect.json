@@ -1,0 +1,7 @@
+{
+  "reader": {
+    "code": "GRID_MISMATCH",
+    "outcome": "rejected"
+  },
+  "schema_valid": true
+}

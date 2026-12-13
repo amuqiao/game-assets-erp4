@@ -1,0 +1,96 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "anchors": [
+        {
+          "name": "count",
+          "x": 0.5,
+          "y": 0.42
+        },
+        {
+          "name": "hinge",
+          "x": 0.1469,
+          "y": 0.0944
+        }
+      ],
+      "extensions": {
+        "bead-bus2": {
+          "channel": "door",
+          "states": [
+            "closed"
+          ]
+        }
+      },
+      "grid": {
+        "columns": 1,
+        "frame_height": 8,
+        "frame_width": 12,
+        "frames": 1,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": null,
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 24,
+        "scale": 1,
+        "trimmed": false,
+        "width": 12
+      },
+      "item_id": "00000000-0000-4000-8000-000000001003",
+      "key": "car.body",
+      "kind": "image",
+      "layers": [
+        {
+          "blend": "multiply",
+          "name": "shade",
+          "row": 0,
+          "tint": true
+        },
+        {
+          "blend": "screen",
+          "name": "highlight",
+          "row": 2,
+          "tint": false
+        },
+        {
+          "blend": "normal",
+          "name": "detail",
+          "row": 1,
+          "tint": false
+        }
+      ],
+      "media_type": "image/png",
+      "part": null,
+      "path": "car.body.png",
+      "sha256": "1601500f7dfd201e69d015723760f1be37352b94ca28cd3afb4ceaad450b21f8",
+      "size_bytes": 388,
+      "slot_id": "00000000-0000-4000-8000-000000000003",
+      "target": "car.body",
+      "variant": 1
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [
+    "bead-bus2"
+  ],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}

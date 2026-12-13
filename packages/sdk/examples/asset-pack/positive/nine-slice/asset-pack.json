@@ -1,0 +1,60 @@
+{
+  "album": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "name": "toy.art",
+    "published_at": "2026-12-14T00:00:00.000Z",
+    "revision": 3
+  },
+  "delivery": true,
+  "entries": [
+    {
+      "grid": {
+        "columns": 3,
+        "frame_height": 12,
+        "frame_width": 8,
+        "frames": 3,
+        "margin": 0,
+        "rows": 1,
+        "spacing": 0
+      },
+      "group": null,
+      "image": {
+        "alpha": "straight",
+        "color_space": "srgb",
+        "height": 12,
+        "scale": 1,
+        "trimmed": false,
+        "width": 24
+      },
+      "item_id": "00000000-0000-4000-8000-000000001004",
+      "key": "ui.button",
+      "kind": "image",
+      "media_type": "image/png",
+      "nine_slice": {
+        "bottom": 1,
+        "left": 3,
+        "right": 2,
+        "top": 4
+      },
+      "part": null,
+      "path": "ui.button.png",
+      "sha256": "696c617a5d1ff5125dcc4f233a0460242c451021699636712b6893cbff5cc81d",
+      "size_bytes": 408,
+      "slot_id": "00000000-0000-4000-8000-000000000004",
+      "target": "ui.button",
+      "variant": 1
+    }
+  ],
+  "extensions_required": [],
+  "extensions_used": [],
+  "format": "erp4.asset-pack",
+  "game_id": "bead-bus2",
+  "generator": {
+    "contract": "M13",
+    "name": "erp4"
+  },
+  "manifest_digest": "4bbe3f0d77874465ff09996dbbf2ea75a340fa4e6d64739d41ad1b7a3b5fdfb7",
+  "pack": "toy.art",
+  "projection": false,
+  "version": "1.0"
+}
