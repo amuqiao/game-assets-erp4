@@ -64,6 +64,7 @@ import {
 import {
   ANCHORS_MAX,
   AnchorsParam,
+  anchorNames,
   anchorProblems,
   anchorsStep,
   frameAnchors,
@@ -72,6 +73,7 @@ import {
   layerStrip,
   splitStep,
 } from "./layered.ts";
+import { SKIN_SLOT_SPEC, UI_SLOT_SPEC } from "./slot-spec.ts";
 
 export * from "./content.ts";
 
@@ -199,6 +201,16 @@ const layeredAttributes: AttributeDeclaration[] = [
     description: "名字@x,y，帧的归一化坐标（0–1，原点左上），如门的铰链、数字位置",
   },
   {
+    name: "anchor_names",
+    title: "锚点名",
+    type: "LIST",
+    item_type: "STRING",
+    constraints: { min_items: 1, max_items: ANCHORS_MAX, min_length: 1, max_length: 80 },
+    required: false,
+    source: "PRODUCED",
+    description: "锚点的名字，按锚点顺序；产件 Job 与 anchors 一起写入，槽规格按它核对锚点（只读）",
+  },
+  {
     name: "assembly",
     title: "零件套",
     type: "STRING",
@@ -258,6 +270,8 @@ export const skinImage = defineProduct({
   title_attribute: "target_slot",
   summary_attributes: ["frames", "width", "height", "alpha"],
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: SKIN_FRAMES_MEDIA },
+  slot_attribute: "target_slot",
+  slot_spec: SKIN_SLOT_SPEC,
   sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
   validate_content: validateSkinImage,
   measure_content: measureStrip,
@@ -277,7 +291,14 @@ export const uiImage = defineProduct({
   ],
   title_attribute: "target_slot",
   summary_attributes: ["frames", "width", "height", "slice_top", "slice_right", "slice_bottom", "slice_left"],
-  media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: FRAMES_MEDIA },
+  media: {
+    content: ["image/png"],
+    report: [REPORT_MEDIA_TYPE],
+    frames: FRAMES_MEDIA,
+    nine_slice: { top: "slice_top", right: "slice_right", bottom: "slice_bottom", left: "slice_left" },
+  },
+  slot_attribute: "target_slot",
+  slot_spec: UI_SLOT_SPEC,
   sources: sourcesOf("derived_from_ui", "衍生自界面图", "ui_image"),
   validate_content: validateUiImage,
   measure_content: measureStrip,
@@ -719,7 +740,7 @@ export const skinImageGenerate = defineJob({
           attributes: {
             ...givenAttributes(params),
             ...(layered === null ? {} : { layers: [...layered.layers] }),
-            ...(anchors === null ? {} : { anchors }),
+            ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
             ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
           },
           content: { bytes: encodePng(layered?.image ?? strip), media_type: "image/png" },

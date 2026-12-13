@@ -50,6 +50,7 @@ import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
 import { buyGrid, CANVASES, generateStep, layeredRow, processText, readStyle, report } from "./index.ts";
 import {
   AnchorsParam,
+  anchorNames,
   anchorProblems,
   anchorsStep,
   frameAnchors,
@@ -121,7 +122,7 @@ const sheetAttributes: AttributeDeclaration[] = [
     constraints: { min_items: 1, max_items: SHEET_CELLS_MAX, min_length: 3, max_length: 100 },
     required: true,
     source: "GIVEN",
-    description: "按格顺序（先行后列）每格一条「产品:目标槽」，如 skin_image:bus.body；格数少于行 × 列时余下的格空着",
+    description: "按格顺序（先行后列）每格一条「产品:目标槽」，如 skin_image:car.body；格数少于行 × 列时余下的格空着",
   },
   {
     name: "anchors",
@@ -246,7 +247,7 @@ const Cell = z.strictObject({
   target_product: choice({ skin_image: "皮肤图", ui_image: "界面图" })
     .default("skin_image")
     .meta({ title: "目标产品" }),
-  target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 bus.body、ui.button.play" }),
+  target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 car.body、ui.button.play" }),
   prompt: z.string().min(1).max(200).meta({ title: "这一格", description: "这一格画什么（英文更稳）" }),
   anchors: AnchorsParam.optional(),
 });
@@ -652,7 +653,7 @@ export const assetSheetSlice = defineJob({
           frames: 1,
           frame_width: image.width,
           ...(layered === null ? {} : { layers: [...layered.layers] }),
-          ...(anchors === null ? {} : { anchors }),
+          ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
           ...(sheet.assembly === null ? {} : { assembly: sheet.assembly }),
         },
         content: { bytes: encodePng(layered?.image ?? image), media_type: "image/png" },

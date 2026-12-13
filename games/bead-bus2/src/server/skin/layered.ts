@@ -53,6 +53,18 @@ export const AnchorsParam = z.array(z.string().regex(ANCHOR_PATTERN)).min(1).max
   description: "名字@x,y，相对内容框的归一化坐标（0–1，原点左上），如 hinge@0.05,0.5；入库时换算成帧坐标",
 });
 
+/**
+ * 锚点名，按锚点的顺序（件的 `anchor_names`，由产件 Job 与 `anchors` 一起写；槽规格的锚点名按有序列表比对，
+ * ADR-0042 §10）。
+ */
+export function anchorNames(anchors: readonly string[]): string[] {
+  return anchors.map((text) => {
+    const parsed = parseAnchor(text);
+    if (parsed === null) throw new Error(`Stored anchor is not well formed: ${text}`);
+    return parsed.name;
+  });
+}
+
 export function anchorProblems(anchors: readonly string[] | undefined): string[] {
   if (anchors === undefined) return [];
   const names = anchors.map((a) => parseAnchor(a)?.name);

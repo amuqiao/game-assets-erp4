@@ -33,6 +33,7 @@ import {
 } from "./index.ts";
 import {
   AnchorsParam,
+  anchorNames,
   anchorProblems,
   anchorsStep,
   frameAnchors,
@@ -48,7 +49,10 @@ export const PARTS_MAX = 6;
 const side = (title: string) => z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
 const Part = z.strictObject({
-  target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 bus.body、bus.door.l" }),
+  target_slot: z
+    .string()
+    .regex(SLOT_NAME)
+    .meta({ title: "目标槽", description: "游戏的槽 id，如 car.body、car.body.doorL" }),
   prompt: z.string().min(1).max(300).meta({ title: "零件", description: "这一格画什么（英文更稳）" }),
   frame_width: side("宽"),
   frame_height: side("高"),
@@ -170,7 +174,7 @@ export const skinPartsGenerate = defineJob({
           frame_width: part.frame_width,
           assembly: params.assembly,
           ...(layered === null ? {} : { layers: [...layered.layers] }),
-          ...(anchors === null ? {} : { anchors }),
+          ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
         },
         content: { bytes: encodePng(layered?.image ?? strip), media_type: "image/png" },
         report: report(blocks),

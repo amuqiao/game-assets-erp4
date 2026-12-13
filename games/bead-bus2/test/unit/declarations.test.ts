@@ -76,8 +76,12 @@ describe("game", () => {
       ["level_curve", true, ["level"]],
     ]);
     expect(levelCurveAllocator.curves).toEqual([levelCurve]);
-    // 每个导出档案一个导出格式（B2-0013 §2）。
-    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual(EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`));
+    // 每个导出档案一个导出格式（B2-0013 §2），再加两个交付包导出器（皮肤、音频）。
+    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual([
+      ...EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`),
+      "bead-bus2.skin",
+      "bead-bus2.audio",
+    ]);
     expect(levelExporters.map((e) => e.format)).toContain("bead-bus2.client");
   });
 

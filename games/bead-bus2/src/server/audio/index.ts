@@ -44,6 +44,7 @@ import {
   validateAudioContent,
 } from "./content.ts";
 import { conformWaveform, levelRuler, seamChart, spectrogramBlock } from "./report-charts.ts";
+import { AUDIO_SLOT_SPEC } from "./slot-spec.ts";
 import {
   AUDIO_TARGET_OF,
   AUDIO_TOKENS,
@@ -299,6 +300,8 @@ export const audio = defineProduct({
       many: { min: 1, max: DERIVED_MAX },
     },
   ],
+  slot_attribute: "target_slot",
+  slot_spec: AUDIO_SLOT_SPEC,
   validate_content: validateAudioContent,
   measure_content: measureAudioAttributes,
   importable: true,
