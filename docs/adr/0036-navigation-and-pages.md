@@ -31,7 +31,7 @@ ERP3 第三版导航经用户确认（「同意,按照建议 ,先做原型」）
 | Job 详情 | 详情抽屉 | 产出（候选排名）、输入件、过程（尝试、步骤、子树；子树默认不显示内部类型的 Job，勾选「显示内部子 Job」才显示，当前 Job 总在）、失败、参数与结果、费用、操作记录；重试、以此参数再生产、取消、标记已处理 | jobs/{id}、attempts、jobs（子树）、items:search、image-evidence、jobs/{id}/files、audit-records |
 | 定时生产 | 列表页 | 只管理不新增；默认不显示已完成的一次性定时；系统定时折叠在页末 | schedules |
 | 定时详情 | 详情抽屉 | 规则、Job 与参数、条件、状态与暂停原因、执行记录、操作记录；修改（与新建同一表单）、暂停、恢复、立即执行、删除 | schedules/{id}、runs、audit-records |
-| 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选（选中档位逐个显示在框内，不折叠）、属性条件、属性列（可点表头按属性、名称、档位、创建时间排序；档位按阶梯高低，未分档在最后）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成）；`importable` 产品的页签有「导入」；音频件可播放、并排试听（ADR-0042 §12，M11） | items:search、items:count、items:batch-delete、items:export（原件 ZIP）、items:import |
+| 素材库 | 列表页（可切卡片） | 产品页签（各带件数）→ 档位筛选（选中档位逐个显示在框内，不折叠）、属性条件、属性列（可点表头按属性、名称、档位、创建时间排序；档位按阶梯高低，未分档在最后）；批量删除 / 下载 / 对比 / 导出 CSV（前端生成）；`importable` 产品的页签有「导入」；音频件可试听（波形、空格试听，ADR-0042 §12，M11） | items:search、items:count、items:batch-delete、items:export（原件 ZIP）、items:import |
 | 件详情 | 详情抽屉 | 头部与关键属性、原件（图 / 结构 / 原文）、报告（结论 + 各步原地展开）、全部属性（收起）、来源与去向、操作记录；试玩、下载、复制引用、用它生产（ADR-0034 §8） | items/{id}、lineage、content、report、items:search（派生件）、album-placements、jobs、play-shares、audit-records |
 | 报告整页 | 整页 `items/$itemId/report`（件详情报告右上「整页」） | 产出它的 Job 一行、结论、各步展开与跳步导航，可定位到某一步（ADR-0034 §8） | items/{id}、report、jobs/{id}、job-types |
 | 册 | 列表页（可切卡片） | 填充进度、册位数；新建（册位模板 × N，必选交付导出器，ADR-0042 §9）、复制、删除；点行直接进册编辑（ADR-0034 例外） | albums |

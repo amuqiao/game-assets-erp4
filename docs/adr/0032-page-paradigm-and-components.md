@@ -63,7 +63,12 @@ antd 6 原生组件 → 成熟社区库（按 ADR-0004 准入：`@rjsf/antd`、`
 | `LayerView` | `components/content/` | 分层横条的逐层与叠加查看：按着色约定实时上色（任选颜色、黑白红并排对比）、锚点标记、按锚点旋转（ADR-0042 §12，M11 阶段 2a+） | 200 | antd |
 | `ItemThumb` / `GradeTag` / `ProductIcon` | `components/item/item-thumb.tsx` | 件的缩略图（无图时产品图标 + 分类色）、档位标签、产品图标；五个页面共用的纯展示（agent 裁决，M2） | 120 | antd、@ant-design/icons |
 
-M11 的报告 `AUDIO` 块、音频播放与并排试听、界面图九宫格边距预览（ADR-0042 §12）实现时登记进本表，用 antd 与浏览器原生 `<audio>`，不引新库。
+| `Waveform` | `components/content/` | 按 96 段峰值画 SVG 波形，可显示播放进度、点击定位、接缝标线（ADR-0042 §12，M11 阶段 3a） | 80 | antd |
+| `AudioPlayer` | `components/content/` | 件详情原件区的播放：大波形 + 播放 / 暂停、时间、循环开关；经全页共用的试听上下文播放（同一时刻只响一个） | 200 | antd |
+| `AudioToggle` | `components/content/` | 行内与缩略格的播放 / 暂停小按钮，经同一个试听上下文；列表、对比、证据、选件弹窗共用 | 80 | antd、@ant-design/icons |
+| `ReportAudio` | `components/report/` | 报告 `AUDIO` 块：每段一行标签 + `AudioToggle` + 时长 | 120 | antd |
+
+音频试听全页共用一个原生 `<audio>`（`preload="none"`），不引新库；界面图九宫格边距预览（ADR-0042 §12）实现时登记进本表。
 
 行数上限按文件计：位置写到目录时，部件的文件名以部件名的 kebab-case 开头（`ConditionBuilder` → `condition-builder.tsx`，拆出的行编辑与组编辑为 `condition-builder-value.tsx`、`condition-builder-group.tsx`），每个文件各守上限；由 `tooling/test/unit/component-lines.test.ts` 按本表检查。
 
