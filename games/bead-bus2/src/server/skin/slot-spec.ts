@@ -1,7 +1,7 @@
 // 皮肤图与界面图的槽规格（ADR-0042 §9、§10）：游戏仓库的槽表导出的 `spec` 按这里的 schema 校验，再由 `conditions` 推出
 // 件要满足的条件（放件、候选、分配、发布按它把关）。条件是规格的纯函数，现算、不存。
 import { type Condition, defineSlotSpec, z } from "@erp4/sdk";
-import { FRAME_SIDE_MAX, FRAMES_MAX, STATE_NAME } from "./content.ts";
+import { FRAME_SIDE_MAX, FRAMES_MAX, STATE_NAME, UPSCALE_SIDE_MAX } from "./content.ts";
 import { ANCHORS_MAX } from "./layered.ts";
 
 const side = z.int().min(1).max(FRAME_SIDE_MAX);
@@ -12,10 +12,14 @@ const unique = (list: readonly string[] | undefined) => list === undefined || ne
 const sameList = (attribute: string, value: readonly string[] | undefined): Condition[] =>
   value === undefined ? [] : [{ attribute, op: "EQ", value: [...value] }];
 
+const largeSide = z.int().min(1).max(UPSCALE_SIDE_MAX);
+
 const SkinSpec = z
   .strictObject({
-    frame_width: side,
-    frame_height: side,
+    frame_width: largeSide,
+    frame_height: largeSide,
+    /** 声明放大（不透明背景 @3x）：边长可到 `UPSCALE_SIDE_MAX`，件须带产件属性 `upscaled_from`；否则不超过 `FRAME_SIDE_MAX`。 */
+    upscale: z.literal(true).optional(),
     frames: z.int().min(1).max(FRAMES_MAX),
     alpha: z.boolean(),
     layers: names(4).optional(),
@@ -25,8 +29,15 @@ const SkinSpec = z
     anchors: names(ANCHORS_MAX).optional(),
   })
   .superRefine((spec, issue) => {
-    if (spec.frame_width * spec.frames > FRAME_SIDE_MAX)
-      issue.addIssue({ code: "custom", path: ["frames"], message: `横条宽超过 ${FRAME_SIDE_MAX}` });
+    const limit = spec.upscale === true ? UPSCALE_SIDE_MAX : FRAME_SIDE_MAX;
+    if (spec.frame_width * spec.frames > limit)
+      issue.addIssue({ code: "custom", path: ["frames"], message: `横条宽超过 ${limit}` });
+    if (spec.frame_height * (spec.layers?.length ?? 1) > limit)
+      issue.addIssue({
+        code: "custom",
+        path: ["frame_height"],
+        message: `高超过 ${limit}（没写 upscale 时上限是 ${FRAME_SIDE_MAX}）`,
+      });
     if (spec.states !== undefined && spec.states.length !== spec.frames)
       issue.addIssue({
         code: "custom",
@@ -49,6 +60,7 @@ export const SKIN_SLOT_SPEC = defineSlotSpec({
     ...sameList("layers", spec.layers),
     ...sameList("states", spec.states),
     ...sameList("anchor_names", spec.anchors),
+    ...(spec.upscale === true ? [{ attribute: "upscaled_from", op: "EXISTS" as const }] : []),
   ],
 });
 

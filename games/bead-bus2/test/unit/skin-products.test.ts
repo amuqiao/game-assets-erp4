@@ -16,6 +16,7 @@ import {
   validateSkinImage,
   validateUiImage,
 } from "../../src/server/skin/index.ts";
+import { SKIN_SLOT_SPEC } from "../../src/server/skin/slot-spec.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE, styledPrompt } from "../../src/server/style/index.ts";
 import { gridSheet, gridSheetPixels } from "./support/grid-sheet.ts";
 
@@ -346,5 +347,65 @@ describe("nine-slice judgement in ui_image_generate", () => {
     const suggested = Number(/建议边距 上 (\d+)/.exec(small.measured ?? "")?.[1]);
     expect(suggested).toBeGreaterThan(5);
     expect((await generate(Math.min(suggested, 99))).verdict).toBe("通过");
+  });
+});
+
+describe("opaque background upscale (@3x)", () => {
+  const params = {
+    target_slot: "scene.backdrop",
+    prompt: "a soft backdrop",
+    style: "st-1",
+    frames: 1,
+    frame_width: 1170,
+    frame_height: 2532,
+    alpha: false,
+    upscale: true,
+  };
+
+  test("a delivery side above 2048 is refused unless the job declares the upscale", () => {
+    expect(SkinImageGenerateParams.safeParse({ ...params, upscale: false }).success).toBe(false);
+    expect(SkinImageGenerateParams.safeParse(params).success).toBe(true);
+    expect(SkinImageGenerateParams.safeParse({ ...params, frame_height: 4097 }).success).toBe(false);
+    expect(SkinImageGenerateParams.safeParse({ ...params, alpha: true }).success).toBe(false);
+    expect(SkinImageGenerateParams.safeParse({ ...params, frames: 2, states: ["a", "b"] }).success).toBe(false);
+  });
+
+  test("produces the spec size with Lanczos, records provenance, and the product accepts it", async () => {
+    const layout = layoutFor(params);
+    const { width, height } = layout.canvas;
+    const backdrop = new Uint8Array(width * height * 4);
+    for (let p = 0; p < width * height; p++)
+      backdrop.set([(p % width) % 256, Math.floor(p / width) % 256, 120, 255], p * 4);
+    const { output } = await run("bead_bus2.skin_image_generate", params, encodePng({ width, height, data: backdrop }))
+      .done;
+    const item = output?.items[0];
+    const bytes = item?.content.bytes ?? new Uint8Array();
+    const image = decodePng(bytes, { max_dimension: 4096 });
+    expect([image.width, image.height]).toEqual([1170, 2532]);
+    expect(item?.attributes.upscaled_from).toMatch(/^\d+x\d+$/);
+    expect(item?.attributes.upscale_process).toBe("resize_lanczos v1");
+    expect(titles(item?.report?.bytes)).toContain("放大");
+    expect(measureStrip(bytes)).toMatchObject({ width: 1170, height: 2532, alpha: false });
+    expect(validateSkinImage(bytes, item?.attributes ?? {})).toEqual([]);
+  });
+
+  test("content over 2048 without the provenance attribute is a problem", () => {
+    const bytes = encodePng({
+      width: 100,
+      height: 2100,
+      data: new Uint8Array(100 * 2100 * 4).fill(255),
+      max_dimension: 4096,
+    });
+    const attributes = { frames: 1, frame_width: 100 };
+    expect(validateSkinImage(bytes, attributes).join()).toContain("超过 2048");
+    expect(validateSkinImage(bytes, { ...attributes, upscaled_from: "50x1000" })).toEqual([]);
+  });
+
+  test("the slot spec allows large sides only when it declares upscale, and then requires the provenance", () => {
+    const spec = { frame_width: 1170, frame_height: 2532, frames: 1, alpha: false };
+    expect(SKIN_SLOT_SPEC.schema.safeParse(spec).success).toBe(false);
+    const declared = SKIN_SLOT_SPEC.schema.parse({ ...spec, upscale: true });
+    expect(SKIN_SLOT_SPEC.conditions(declared)).toContainEqual({ attribute: "upscaled_from", op: "EXISTS" });
+    expect(SKIN_SLOT_SPEC.schema.safeParse({ ...spec, frame_height: 5000, upscale: true }).success).toBe(false);
   });
 });

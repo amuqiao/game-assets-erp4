@@ -3,10 +3,15 @@
 // 量不出帧数，所以「宽 = 帧宽 × 帧数」由 `validate_content` 按解码后的宽核对。皮肤图可以分层：各层同尺寸、同帧布局，
 // 按 `layers` 的顺序自上而下叠放（高 = 帧高 × 层数，M11 阶段 2a+）。
 import { type AttributeValues, parseAnchor } from "@erp4/sdk";
-import { decodePng, PngError, type RgbaImage } from "@erp4/sdk/png";
+import { decodePng, PNG_LIMITS, PngError, type RgbaImage } from "@erp4/sdk/png";
 
 /** 一帧的边长与整条的宽都不超过 PNG 的解码上限（2048）；帧数最多 16（一张图 4 × 4 网格）。 */
 export const FRAME_SIDE_MAX = 2048;
+/**
+ * 声明放大的皮肤图（不透明背景放大到 @3x，ADR-0042 §6）可到的边长；只有带产件属性 `upscaled_from` 的件、槽规格写了
+ * `upscale` 的槽才用得到，其余仍是 `FRAME_SIDE_MAX`。
+ */
+export const UPSCALE_SIDE_MAX = PNG_LIMITS.largeDimension;
 export const FRAMES_MAX = 16;
 /** 槽名、通道名与状态名：单段、无路径分隔与控制字符（与导出文件名规则对齐，ADR-0042 §10）。 */
 export const SLOT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}$/;
@@ -20,7 +25,7 @@ export function hasAlpha(image: RgbaImage): boolean {
 
 function decoded(bytes: Uint8Array): RgbaImage | string {
   try {
-    return decodePng(bytes);
+    return decodePng(bytes, { max_dimension: UPSCALE_SIDE_MAX });
   } catch (error) {
     if (error instanceof PngError) return `不是可用的 PNG：${error.message}`;
     throw error;
@@ -38,6 +43,8 @@ function stripProblems(
   const [frames, frameWidth] = [attributes.frames, attributes.frame_width];
   if (typeof frames === "number" && typeof frameWidth === "number" && image.width !== frames * frameWidth)
     problems.push(`宽 ${image.width} 不等于帧宽 ${frameWidth} × 帧数 ${frames}`);
+  if (typeof attributes.upscaled_from !== "string" && (image.width > FRAME_SIDE_MAX || image.height > FRAME_SIDE_MAX))
+    problems.push(`宽高 ${image.width} × ${image.height} 超过 ${FRAME_SIDE_MAX}（只有声明放大的件可以更大）`);
   const states = attributes.states;
   if (Array.isArray(states)) {
     if (states.length !== frames) problems.push(`状态名 ${states.length} 个，帧数是 ${String(frames)}`);
@@ -89,6 +96,6 @@ export function validateUiImage(bytes: Uint8Array, attributes: AttributeValues):
 
 /** 宽、高与透明：平台先校验再量，这里照样解码一次（截断的输入抛 `PngError`，是内容错误）。 */
 export function measureStrip(bytes: Uint8Array): AttributeValues {
-  const image = decodePng(bytes);
+  const image = decodePng(bytes, { max_dimension: UPSCALE_SIDE_MAX });
   return { width: image.width, height: image.height, alpha: hasAlpha(image) };
 }

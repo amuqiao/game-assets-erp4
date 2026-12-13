@@ -239,6 +239,8 @@ export interface GridStripOptions {
   readonly alpha: boolean;
   /** 留白占帧宽、帧高的比例（每边，0–0.4），只在透明底时用。 */
   readonly padding: number;
+  /** 不透明时每格裁切框缩到帧尺寸用的重采样；默认面积平均 `resizeRgba`（放大等于最近邻），放大背景传 `resizeLanczos`。 */
+  readonly resample?: (image: RgbaImage, width: number, height: number) => RgbaImage;
 }
 
 export interface GridStripResult {
@@ -251,6 +253,8 @@ export interface GridStripResult {
   readonly extra: readonly number[];
   /** 源像素到帧像素的比例（透明底时各帧共用；铺满时是裁切框到帧的比例）。 */
   readonly scale: number;
+  /** 不透明（铺满）时每格的裁切框尺寸（源像素）；透明底时没有。 */
+  readonly crop?: { readonly width: number; readonly height: number };
 }
 
 /**
@@ -282,10 +286,10 @@ export function gridToStrip(image: RgbaImage, layout: GridLayout, options: GridS
           width: cropWidth,
           height: cropHeight,
         };
-        return resizeRgba(cropImage(image, crop), fw, fh);
+        return (options.resample ?? resizeRgba)(cropImage(image, crop), fw, fh);
       }),
     );
-    return { strip, cells, empty, extra, scale: fw / cropWidth };
+    return { strip, cells, empty, extra, scale: fw / cropWidth, crop: { width: cropWidth, height: cropHeight } };
   }
   const boxes = used.flatMap((c) => (c.content === null ? [] : [c.content]));
   const [availWidth, availHeight] = [fw * (1 - 2 * padding), fh * (1 - 2 * padding)];

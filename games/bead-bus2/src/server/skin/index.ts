@@ -31,6 +31,7 @@ import {
   gridLayout,
   gridToStrip,
   joinStrip,
+  LANCZOS_PROCESS,
   measureNineSlice,
   NINE_SLICE_PROCESS,
   NINE_SLICE_RESIDUAL_MAX,
@@ -42,6 +43,7 @@ import {
   RESIZE_PROCESS,
   type RgbaImage,
   readGrid,
+  resizeLanczos,
 } from "@erp4/sdk/png";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
@@ -65,6 +67,7 @@ import {
   measureStrip,
   SLOT_NAME,
   STATE_NAME,
+  UPSCALE_SIDE_MAX,
   validateSkinImage,
   validateUiImage,
 } from "./content.ts";
@@ -104,7 +107,7 @@ const SLICE_MAX = 1024;
 // ---- 产品 --------------------------------------------------------------------------------------------------------
 
 const px = { unit: "px" } as const;
-const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
+const stripAttributes = (keyFrames: boolean, sideMax = FRAME_SIDE_MAX): AttributeDeclaration[] => [
   {
     name: "target_slot",
     title: "目标槽",
@@ -129,7 +132,7 @@ const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
     name: "frame_width",
     title: "帧宽",
     type: "INTEGER",
-    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    constraints: { min: 1, max: sideMax },
     required: true,
     source: "GIVEN",
     ...px,
@@ -139,7 +142,7 @@ const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
     name: "width",
     title: "宽",
     type: "INTEGER",
-    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    constraints: { min: 1, max: sideMax },
     required: true,
     source: "MEASURED",
     key: true,
@@ -150,7 +153,7 @@ const stripAttributes = (keyFrames: boolean): AttributeDeclaration[] => [
     name: "height",
     title: "高",
     type: "INTEGER",
-    constraints: { min: 1, max: FRAME_SIDE_MAX },
+    constraints: { min: 1, max: sideMax },
     required: true,
     source: "MEASURED",
     key: true,
@@ -228,6 +231,28 @@ const layeredAttributes: AttributeDeclaration[] = [
   },
 ];
 
+/** 放大的产件属性（ADR-0042 §6）：有它的件可以超过 `FRAME_SIDE_MAX`；只读，由生成 Job 写入。 */
+const upscaleAttributes: AttributeDeclaration[] = [
+  {
+    name: "upscaled_from",
+    title: "放大自",
+    type: "STRING",
+    constraints: { min_length: 3, max_length: 20 },
+    required: false,
+    source: "PRODUCED",
+    description: "放大前的尺寸（宽x高）；有它说明这件是放大出来的，可以超过 2048",
+  },
+  {
+    name: "upscale_process",
+    title: "放大工序",
+    type: "STRING",
+    constraints: { min_length: 1, max_length: 40 },
+    required: false,
+    source: "PRODUCED",
+    description: "放大用的工序与版本（如 resize_lanczos v1）",
+  },
+];
+
 const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
   name,
   title,
@@ -271,8 +296,9 @@ export const skinImage = defineProduct({
   title: "皮肤图",
   description: "游戏里的图：车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条",
   attributes: [
-    ...stripAttributes(true).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
+    ...stripAttributes(true, UPSCALE_SIDE_MAX).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
     ...layeredAttributes,
+    ...upscaleAttributes,
   ],
   title_attribute: "target_slot",
   summary_attributes: ["frames", "width", "height", "alpha"],
@@ -366,6 +392,8 @@ interface CommonParams {
   readonly frames: number;
   readonly frame_width: number;
   readonly frame_height: number;
+  /** 声明放大（只有皮肤图生成有）：交付边长可超过 `FRAME_SIDE_MAX`，到 `UPSCALE_SIDE_MAX`。 */
+  readonly upscale?: boolean | undefined;
   readonly grid?: { readonly columns: number; readonly rows: number } | undefined;
   readonly frame_notes?: readonly string[] | undefined;
   readonly states?: readonly string[] | undefined;
@@ -373,8 +401,14 @@ interface CommonParams {
 
 function commonProblems(p: CommonParams): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = [];
-  if (p.frames * p.frame_width > FRAME_SIDE_MAX)
-    problems.push({ path: "frame_width", message: `横条宽 ${p.frames} × ${p.frame_width} 超过 ${FRAME_SIDE_MAX}` });
+  const limit = p.upscale === true ? UPSCALE_SIDE_MAX : FRAME_SIDE_MAX;
+  if (p.frames * p.frame_width > limit)
+    problems.push({ path: "frame_width", message: `横条宽 ${p.frames} × ${p.frame_width} 超过 ${limit}` });
+  if (p.frame_height > limit)
+    problems.push({
+      path: "frame_height",
+      message: `帧高 ${p.frame_height} 超过 ${limit}（超过 ${FRAME_SIDE_MAX} 要声明 upscale）`,
+    });
   if (p.grid !== undefined && p.grid.columns * p.grid.rows < p.frames)
     problems.push({ path: "grid", message: `网格 ${p.grid.columns} × ${p.grid.rows} 放不下 ${p.frames} 帧` });
   for (const [path, list] of [
@@ -402,9 +436,30 @@ export const layeredParams = {
 const SKIN_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
 const UI_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, UI_ROLE];
 
+const largeFrameSide = (title: string) =>
+  z.int().min(8).max(UPSCALE_SIDE_MAX).meta({ title, description: "交付尺寸（像素）；超过 2048 要声明放大" });
+
 export const SkinImageGenerateParams = z
-  .strictObject({ ...common, ...layeredParams, ...specifiedParams(SKIN_SPECIFIED) })
+  .strictObject({
+    ...common,
+    frame_width: largeFrameSide("帧宽"),
+    frame_height: largeFrameSide("帧高"),
+    upscale: z.boolean().default(false).meta({
+      title: "放大到交付尺寸",
+      description:
+        "不透明单帧背景：裁切框用 Lanczos-3 放大到交付尺寸（生图画布最大 1536，@3x 背景要 2532）；声明后交付边长可到 4096，件记放大自与放大工序",
+    }),
+    ...layeredParams,
+    ...specifiedParams(SKIN_SPECIFIED),
+  })
   .superRefine((p, issue) => {
+    if (p.upscale) {
+      if (p.alpha)
+        issue.addIssue({ code: "custom", path: ["upscale"], message: "只放大不透明的背景（alpha = false）" });
+      if (p.frames !== 1) issue.addIssue({ code: "custom", path: ["upscale"], message: "只放大单帧" });
+      if (p.key !== undefined || p.anchors !== undefined)
+        issue.addIssue({ code: "custom", path: ["upscale"], message: "放大不与键色分层、锚点同用" });
+    }
     for (const { path, message } of [...commonProblems(p), ...specifiedProblems(p, SKIN_SPECIFIED)])
       issue.addIssue({ code: "custom", path: [path], message });
     for (const message of anchorProblems(p.anchors)) issue.addIssue({ code: "custom", path: ["anchors"], message });
@@ -752,9 +807,12 @@ export const skinImageGenerate = defineJob({
       frame_height: params.frame_height,
       alpha: params.alpha,
       padding: STRIP_PADDING,
+      ...(params.upscale ? { resample: resizeLanczos } : {}),
     });
     failOnEmpty(ctx, result.cells, params.frames, layout);
     const { strip } = result;
+    const upscaledFrom =
+      params.upscale && result.crop !== undefined ? `${result.crop.width}x${result.crop.height}` : null;
     const layered = params.key === undefined ? null : layerStrip(strip, params.key);
     const anchors =
       params.anchors === undefined
@@ -795,6 +853,15 @@ export const skinImageGenerate = defineJob({
           },
         ],
       ),
+      ...(upscaledFrom === null
+        ? []
+        : [
+            step(
+              "放大",
+              `裁切框 ${upscaledFrom.replace("x", " × ")} 按 ${processText(LANCZOS_PROCESS)} 放大到 ${params.frame_width} × ${params.frame_height}`,
+              [],
+            ),
+          ]),
       ...(layered === null || params.key === undefined ? [] : [splitStep(params.key, layered.readings)]),
       ...(anchors === null || params.anchors === undefined ? [] : [anchorsStep(params.anchors, anchors)]),
     ];
@@ -803,11 +870,17 @@ export const skinImageGenerate = defineJob({
         {
           attributes: {
             ...givenAttributes(params),
+            ...(upscaledFrom === null
+              ? {}
+              : { upscaled_from: upscaledFrom, upscale_process: processText(LANCZOS_PROCESS) }),
             ...(layered === null ? {} : { layers: [...layered.layers] }),
             ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
             ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
           },
-          content: { bytes: encodePng(layered?.image ?? strip), media_type: "image/png" },
+          content: {
+            bytes: encodePng({ ...(layered?.image ?? strip), max_dimension: UPSCALE_SIDE_MAX }),
+            media_type: "image/png",
+          },
           report: report(blocks),
         },
       ],

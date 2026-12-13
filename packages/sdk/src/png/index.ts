@@ -14,6 +14,8 @@ import type { RgbaImage } from "./frames.ts";
 export const PNG_LIMITS = {
   /** Width and height, each 1–2048. */
   maxDimension: 2048,
+  /** The ceiling a product that declares large images (opaque backgrounds at @3x, ADR-0042 §6) may raise its own limit to. */
+  largeDimension: 4096,
   /** The whole file (an RGBA16 2048² image needs about 33.6 MB inflated; its compressed file is smaller). */
   maxFileBytes: 32 * 1024 * 1024,
 } as const;
@@ -50,6 +52,8 @@ export interface EncodableImage {
   readonly height: number;
   readonly data: Uint8Array;
   readonly channels?: 3 | 4;
+  /** Raises the per-side limit (default 2048) up to `PNG_LIMITS.largeDimension`. */
+  readonly max_dimension?: number;
 }
 
 const SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
@@ -114,7 +118,19 @@ function typeOf(bytes: Uint8Array, at: number): string {
   return type;
 }
 
-function parseHeader(data: Uint8Array): Header {
+/** Options of decoding: `max_dimension` raises the per-side limit (default 2048) up to `PNG_LIMITS.largeDimension`. */
+export interface PngDecodeOptions {
+  readonly max_dimension?: number;
+}
+
+function dimensionLimit(requested: number | undefined): number {
+  if (requested === undefined) return PNG_LIMITS.maxDimension;
+  if (!Number.isInteger(requested) || requested < 1 || requested > PNG_LIMITS.largeDimension)
+    throw new RangeError(`max_dimension ${requested} is outside 1–${PNG_LIMITS.largeDimension}`);
+  return requested;
+}
+
+function parseHeader(data: Uint8Array, max: number): Header {
   if (data.length !== 13) fail("PNG_HEADER", `IHDR has ${data.length} bytes, not 13`);
   const width = readUint32(data, 0);
   const height = readUint32(data, 4);
@@ -125,7 +141,6 @@ function parseHeader(data: Uint8Array): Header {
     number,
     number,
   ];
-  const max = PNG_LIMITS.maxDimension;
   if (width < 1 || width > max || height < 1 || height > max)
     fail("PNG_TOO_LARGE", `${width}×${height} is outside 1–${max} per side`);
   if (!(DEPTHS[colorType]?.includes(depth) ?? false))
@@ -139,7 +154,7 @@ function parseHeader(data: Uint8Array): Header {
 }
 
 /** Walks every chunk: signature, CRC, order and which chunks are kept, before a single byte is inflated. */
-function walk(bytes: Uint8Array): Walked {
+function walk(bytes: Uint8Array, max: number): Walked {
   if (bytes.length > PNG_LIMITS.maxFileBytes)
     fail("PNG_TOO_LARGE", `the file has ${bytes.length} bytes, more than ${PNG_LIMITS.maxFileBytes}`);
   if (bytes.length < SIGNATURE.length || SIGNATURE.some((b, i) => bytes[i] !== b))
@@ -168,7 +183,7 @@ function walk(bytes: Uint8Array): Walked {
     switch (type) {
       case "IHDR":
         if (header !== null) fail("PNG_CHUNK_ORDER", "a second IHDR");
-        header = parseHeader(data);
+        header = parseHeader(data, max);
         break;
       case "PLTE":
         if (palette !== null) fail("PNG_CHUNK_ORDER", "a second PLTE");
@@ -348,8 +363,8 @@ function toRgba(walked: Walked, data: Uint8Array | Uint16Array): Uint8Array {
  * (too large, malformed, out of order, CRC mismatch, an inflate bomb, sub-byte interlaced). Ancillary chunks other than
  * tRNS (iCCP, zTXt, iTXt, tEXt, …) are never inflated or read.
  */
-export function decodePng(bytes: Uint8Array): RgbaImage {
-  const walked = walk(bytes);
+export function decodePng(bytes: Uint8Array, options: PngDecodeOptions = {}): RgbaImage {
+  const walked = walk(bytes, dimensionLimit(options.max_dimension));
   inflateBounded(walked.idat, inflatedSize(walked.header));
   const checked = concat([SIGNATURE, ...walked.kept]);
   let decoded: ReturnType<typeof decode>;
@@ -371,7 +386,7 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
 export function encodePng(image: EncodableImage): Uint8Array {
   const channels = image.channels ?? 4;
   const { width, height, data } = image;
-  const max = PNG_LIMITS.maxDimension;
+  const max = dimensionLimit(image.max_dimension);
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > max || height > max)
     throw new RangeError(`encodePng: ${width}×${height} is outside 1–${max} per side`);
   if (data.length !== width * height * channels)
@@ -380,6 +395,7 @@ export function encodePng(image: EncodableImage): Uint8Array {
 }
 export * from "./frames.ts";
 export * from "./inspect.ts";
+export * from "./lanczos.ts";
 export * from "./layers.ts";
 export * from "./nine-check.ts";
 export * from "./sheet.ts";
