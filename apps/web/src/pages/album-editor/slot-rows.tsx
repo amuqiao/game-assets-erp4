@@ -11,7 +11,8 @@ import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef,
 import type { Cell } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
 import { ItemThumb } from "../../components/item/item-thumb.tsx";
-import { ITEM_MARKS } from "../../dicts/index.ts";
+import { DictTag } from "../../components/status-tag.tsx";
+import { ITEM_MARKS, SLOT_STATE } from "../../dicts/index.ts";
 import { SLOT_STATUS_TITLE, type SlotRow } from "./model.ts";
 
 /** Every row's height: padding, a 48 px thumbnail, its title line and room for the row's own sideways scrollbar. */
@@ -167,8 +168,9 @@ function SlotHeader({ row }: { readonly row: SlotRow }) {
         borderRight: `1px solid ${token.colorBorderSecondary}`,
       }}
     >
-      <Typography.Text ellipsis={{ tooltip: row.slot.name }}>
-        <Typography.Text type="secondary">#{row.index + 1}</Typography.Text> {row.slot.name}
+      <Typography.Text ellipsis={{ tooltip: row.slot.brief ?? row.slot.name }}>
+        <Typography.Text type="secondary">#{row.index + 1}</Typography.Text> {row.slot.title ?? row.slot.name}
+        {row.slot.state === "STALE" ? <DictTag dict={SLOT_STATE} value="STALE" /> : null}
       </Typography.Text>
       <Flex align="center" gap={6}>
         <span aria-hidden style={{ width: 8, height: 8, borderRadius: "50%", background: dot }} />

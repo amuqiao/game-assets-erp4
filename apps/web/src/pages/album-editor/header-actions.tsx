@@ -80,7 +80,13 @@ export function HeaderActions({ gameId, album, cells, products, onPlan, onExport
         />
       ) : null}
       {dialog === "export" ? (
-        <ExportDialog gameId={gameId} albumId={album.id} onExport={onExport} onClose={() => setDialog(null)} />
+        <ExportDialog
+          gameId={gameId}
+          albumId={album.id}
+          exporter={album.exporter}
+          onExport={onExport}
+          onClose={() => setDialog(null)}
+        />
       ) : null}
     </Flex>
   );

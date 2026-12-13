@@ -5,7 +5,7 @@
 // `412` or a refused write) and reloads keep them; a cell that no longer exists after a reread just leaves nothing
 // selected. Opening an album records it for the home page's 「继续上次的册」.
 import { getRouteApi } from "@tanstack/react-router";
-import { Alert, Flex, Skeleton, Typography, theme } from "antd";
+import { Alert, Flex, Skeleton, Tag, Tooltip, Typography, theme } from "antd";
 import { useEffect, useMemo, useRef } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useAlbum, useAlbumCells } from "../../api/queries/albums.ts";
@@ -105,6 +105,11 @@ export function AlbumEditorPage() {
         <Flex align="center" gap="small">
           {album.name}
           <DictTag dict={ALBUM_STATE} value={album.state} />
+          {album.manifest === null ? null : (
+            <Tooltip title={`清单摘要 ${album.manifest.digest}`}>
+              <Tag>包 {album.manifest.pack}</Tag>
+            </Tooltip>
+          )}
         </Flex>
       }
       extra={

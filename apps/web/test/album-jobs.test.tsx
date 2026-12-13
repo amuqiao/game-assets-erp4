@@ -249,6 +249,24 @@ test("「默认」 sends no allocator, and a double submit reuses the dialog's i
   expect(new Set(writes.map((sent) => sent.key)).size).toBe(1);
 });
 
+test("「按条件补齐」 is off by default and sends fill_unmatched once switched on", async () => {
+  server.use(
+    http.post(action("allocate"), async ({ request }) => {
+      await record(request);
+      return HttpResponse.json(allocationJob("QUEUED"), { status: 202 });
+    }),
+  );
+  jobAnswers[PLAN_JOB] = [allocationJob("RUNNING")];
+  renderApp(EDITOR);
+  await map();
+  fireEvent.click(screen.getByRole("button", { name: "自动分配" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("switch", { name: "按条件补齐" }));
+  fireEvent.click(dialog.getByRole("button", { name: "开始分配" }));
+  await waitFor(() => expect(writes.length).toBeGreaterThan(0));
+  expect(writes[0]?.body).toEqual({ mode: "EMPTY_ONLY", fill_unmatched: true });
+});
+
 test("the plan lays ghosts over its cells: replace and fill with the planned item, empty with the API's reason", async () => {
   jobAnswers[PLAN_JOB] = [allocationJob("SUCCEEDED", PLAN)];
   renderApp(`${EDITOR}?plan="${PLAN_JOB}"`);

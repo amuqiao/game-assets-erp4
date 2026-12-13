@@ -3,7 +3,7 @@
 // (G6, filtered locally by `product_ids`, `[]` meaning every product) and 「默认」, which sends no allocator and names
 // the one ADR-0026 §3 says the API will pick — plus 「找回最近的方案」 (J1). 导出 (A17): the format (G7, the platform's
 // generic ZIP first). Each dialog keeps one idempotency key while open, so a double submit returns the same Job.
-import { Alert, App, Button, Flex, Form, Modal, Radio, Select, Skeleton } from "antd";
+import { Alert, App, Button, Flex, Form, Modal, Radio, Select, Skeleton, Switch } from "antd";
 import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import {
@@ -51,6 +51,7 @@ const DEFAULT = "";
 interface AllocateValues {
   readonly mode: AllocationMode;
   readonly allocator: string;
+  readonly fill_unmatched: boolean;
 }
 
 export function AllocateDialog({
@@ -83,7 +84,14 @@ export function AllocateDialog({
     const values = await validValues(form);
     if (values === undefined) return;
     allocate.mutate(
-      { request: { mode: values.mode, ...(values.allocator === DEFAULT ? {} : { allocator: values.allocator }) }, key },
+      {
+        request: {
+          mode: values.mode,
+          ...(values.fill_unmatched ? { fill_unmatched: true } : {}),
+          ...(values.allocator === DEFAULT ? {} : { allocator: values.allocator }),
+        },
+        key,
+      },
       {
         onSuccess: (job) => {
           onPlan(job.id);
@@ -129,7 +137,11 @@ export function AllocateDialog({
         </Flex>
       }
     >
-      <Form<AllocateValues> form={form} layout="vertical" initialValues={{ mode: "EMPTY_ONLY", allocator: DEFAULT }}>
+      <Form<AllocateValues>
+        form={form}
+        layout="vertical"
+        initialValues={{ mode: "EMPTY_ONLY", allocator: DEFAULT, fill_unmatched: false }}
+      >
         <Form.Item label="模式" name="mode">
           <Radio.Group
             options={(["EMPTY_ONLY", "ALL"] as const).map((mode) => ({
@@ -137,6 +149,14 @@ export function AllocateDialog({
               label: ALLOCATION_MODE[mode].title,
             }))}
           />
+        </Form.Item>
+        <Form.Item
+          label="按条件补齐"
+          name="fill_unmatched"
+          valuePropName="checked"
+          extra="同名的件优先；开启后，没有同名件的槽改按条件挑满足规格的件"
+        >
+          <Switch aria-label="按条件补齐" />
         </Form.Item>
         <Form.Item label="算子" name="allocator" extra="分配完成后先预览方案，确认后才写进册">
           <Select
@@ -156,11 +176,14 @@ export function AllocateDialog({
 export function ExportDialog({
   gameId,
   albumId,
+  exporter,
   onExport,
   onClose,
 }: {
   readonly gameId: string;
   readonly albumId: string;
+  /** The album's own exporter, the default format (ADR-0042 §10); other formats are projections. */
+  readonly exporter: string;
   /** Watches the export Job. */
   readonly onExport: (jobId: string) => void;
   readonly onClose: () => void;
@@ -170,7 +193,7 @@ export function ExportDialog({
   const [form] = Form.useForm<{ format: string }>();
   const exporters = useExporters(gameId);
   const start = useExportAlbum(gameId, albumId);
-  const first = exporters.data?.items[0]?.format;
+  const first = exporters.data?.items.find((e) => e.format === exporter)?.format ?? exporters.data?.items[0]?.format;
 
   const submit = async () => {
     if (first === undefined) return;
