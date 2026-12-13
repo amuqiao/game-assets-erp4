@@ -3,6 +3,7 @@
 export * from "./conform.ts";
 export * from "./decode.ts";
 export * from "./edit.ts";
+export * from "./header.ts";
 export * from "./loudness.ts";
 export * from "./measure.ts";
 export * from "./pcm.ts";

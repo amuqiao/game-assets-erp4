@@ -1,6 +1,7 @@
 // 音频读数（ADR-0042 §8）：规范 WAV 的时长、声道、积分响度、真峰值、首尾静音、循环接缝与波形。
 // 音效与音乐产品的 `measure_content` 调用 `measureAudio`；读数的阈值不在这里，在册位与档位条件里。
 import { AudioError } from "./decode.ts";
+import { type AudioHeader, readAudioHeader } from "./header.ts";
 import { integratedLoudness, truePeak } from "./loudness.ts";
 import { CANONICAL_SAMPLE_RATE, checkPcm, frameCount, type Pcm } from "./pcm.ts";
 import { decodeWav, WavError } from "./wav.ts";
@@ -159,4 +160,25 @@ export function measureAudio(bytes: Uint8Array): AudioReadings {
   if (pcm.sampleRate !== CANONICAL_SAMPLE_RATE || bits !== 16)
     throw new AudioError("AUDIO_UNSUPPORTED", `not a canonical WAV: ${pcm.sampleRate} Hz ${bits}-bit`);
   return readPcm(pcm);
+}
+
+/** 听感读数：只有规范件才有（`AudioReadings` 去掉头部读到的时长与声道）。 */
+export type ListeningReadings = Omit<AudioReadings, "duration_ms" | "channels">;
+
+export interface AudioMeasurement extends AudioHeader {
+  /** 规范件且不是全静音才有；其余为 `null`（不写听感读数，不报错）。 */
+  readonly listening: ListeningReadings | null;
+}
+
+/**
+ * 量一件音频原件（`measure_content` 用，ADR-0042 §8）：先读文件头；非规范件到此为止，不解码；规范件再量听感读数，
+ * 全静音时只是没有听感读数，不抛错。
+ */
+export function measureAudioContent(bytes: Uint8Array): AudioMeasurement {
+  const header = readAudioHeader(bytes);
+  if (!header.canonical) return { ...header, listening: null };
+  const pcm = decodeWav(bytes);
+  if (!Number.isFinite(integratedLoudness(pcm))) return { ...header, listening: null };
+  const { duration_ms: _duration, channels: _channels, ...listening } = readPcm(pcm);
+  return { ...header, listening };
 }
