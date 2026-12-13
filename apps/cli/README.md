@@ -1,6 +1,6 @@
 # apps/cli
 
-`erp4` 命令行。全部命令与退出码见 [docs/guides/commands.md](../../docs/guides/commands.md)，边界见 ADR-0038 §3。本文只写 `erp4 png` 的用法示例，以及怎样把件的原件取到本地。
+`erp4` 命令行。全部命令与退出码见 [docs/guides/commands.md](../../docs/guides/commands.md)，边界见 ADR-0038 §3。本文写 `erp4 png`、`erp4 audio` 的用法示例，以及怎样把件的原件取到本地、把本地文件导入成件。
 
 ## 取件原件到本地
 
@@ -39,4 +39,31 @@ pnpm --silent erp4 png resize piece.png --size 192x256 --fit contain --out piece
 
 # 读数（JSON）：尺寸、内容框、alpha 分布、键色占比、左右对称度、去溢色残留
 pnpm --silent erp4 png measure car.png out/cell-0.png
+```
+
+## `erp4 audio` 示例
+
+同样在本地运行，只处理文件、不认件 id。负数选项写成 `--lufs=-14`（单独的 `-14` 会被当成选项）。规整的目标与上限是游戏令牌（bead-bus2 在 `data/audio-conform.json`），这里只是试听前的快速试样。
+
+```sh
+# 规整成单声道规范 WAV，目标 -14 LUFS
+pnpm --silent erp4 audio normalize bgm.mp3 --channels 1 --lufs=-14 --out sfx.wav
+
+# 从 12 秒处取约 30 秒的一段，再做 2 秒交叉淡化让首尾可接
+pnpm --silent erp4 audio trim bgm.wav --start 12000 --length 30000 --out cut.wav
+pnpm --silent erp4 audio loop cut.wav --crossfade 2000 --out loop.wav
+
+# 读数（JSON）与按配方合成
+pnpm --silent erp4 audio measure loop.wav
+pnpm --silent erp4 audio synth recipe.json --out blip.wav
+```
+
+## 导入本地文件为件
+
+导入接口（`importItem`）是 multipart：`--body` 的各字段按顺序成文本部分（`metadata` 须在文件之前），`--file 字段=路径` 是文件部分，媒体类型按扩展名定（认不出的用 `;type=` 指明）。导入键相同且内容相同时返回已有的件：
+
+```sh
+pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
+  --body '{"metadata":{"product_id":"reference_audio","attributes":{"name":"gaa 背景音乐 v1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
+  --file content=var/audio/bgm.mp3
 ```

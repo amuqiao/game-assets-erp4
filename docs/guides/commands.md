@@ -62,7 +62,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | 命令 | 做什么 |
 | --- | --- |
 | `erp4 openapi` | 打印 api 的 OpenAPI 合同 |
-| `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--out <文件>] [--json]`：按合同调任意接口，参数与请求体按合同校验；`--out` 只用于 GET，把响应字节原样写进文件（取件原件：`erp4 api getItemContent --param game_id=<游戏> --param item_id=<件 id> --out <文件>`） |
+| `erp4 api` | `api <operationId> [--param 名=值]... [--body <JSON 文本\|@文件\|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json]`：按合同调任意接口，参数与请求体按合同校验；`--file` 用于 multipart 接口（如导入件 `importItem`）：`--body` 的各字段按顺序成文本部分（导入的 `metadata` 须在文件之前，写成 `{"metadata":{…}}`），`--file` 是文件部分，字段名与必填对照合同，媒体类型按扩展名（png、wav、mp3、ogg、json、txt）或 `;type=` 指明；`--out` 只用于 GET，把响应字节原样写进文件（取件原件：`erp4 api getItemContent --param game_id=<游戏> --param item_id=<件 id> --out <文件>`） |
 | `erp4 job wait` | `job wait <游戏> <job_id> [--timeout 秒] [--json]`：等 Job 到终态，成功退出 0，失败、取消、超时退出 1 |
 | `erp4 image generate` | `image generate <游戏> --prompt <文本\|@文件> --size <1024x1024\|1536x1024\|1024x1536\|1536x1536> --out <目录> [--quality low\|medium\|high] [--background auto\|opaque\|transparent] [--count 1–4] [--timeout 秒] [--json]`：按自定义提示词生图（平台 `images.custom`，真实供应商会花钱），等到终态并把原图下载到 `--out`；失败时也下载已买到的图 |
 | `erp4 mcp` | `mcp`：stdio MCP 服务器，把各游戏声明的工具（G10）交给 agent，调用转发 G11；配置 `claude mcp add erp4 -- pnpm --silent erp4 mcp`（仓库已带 `.mcp.json`）；标准输入关闭时退出 0 |
@@ -79,9 +79,14 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 png nine` | `png nine <in.png> --size <宽>x<高> --slice <上,右,下,左> --out <out.png> [--trim] [--json]`：九宫格规整，报边带残差 |
 | `erp4 png resize` | `png resize <in.png> --size <宽>x<高> --out <out.png> [--fit stretch\|contain]`：面积平均缩放；`contain` 等比放进透明画布、底边居中、不放大 |
 | `erp4 png measure` | `png measure <in.png>… [--key #FF00FF]`：打印 JSON 读数：尺寸、内容框、alpha 分布、键色占比、左右对称度、去溢色残留 |
+| `erp4 audio normalize` | `audio normalize <in> --out <out.wav> --channels 1\|2 --lufs <n> [--true-peak <dBTP>] [--max-limiter-gain <dB>] [--max-head-silence <ms>] [--max-tail-silence <ms>] [--max-duration <ms>] [--json]`：解码 WAV、MP3、OGG，规整成规范 WAV（48 kHz 16 位）并按目标响度归一；负数要写成 `--lufs=-14` |
+| `erp4 audio trim` | `audio trim <in> --start <ms> --length <ms> [--fade <ms>] --out <out.wav> [--json]`：按乐句截取（目标长度 0.7–1.0 倍间能量最低处截断，尾部淡出） |
+| `erp4 audio loop` | `audio loop <in> --crossfade <ms> --out <out.wav> [--json]`：把尾部与开头等功率交叉淡化，首尾可接 |
+| `erp4 audio measure` | `audio measure <in.wav>…`：打印规范 WAV 的 JSON 读数：时长、声道、积分响度、真峰值、首尾静音、循环接缝、波形 |
+| `erp4 audio synth` | `audio synth <recipe.json> --out <out.wav> [--json]`：按分层配方本地合成 48 kHz 双声道 WAV（确定性，不规整） |
 | `erp4 help` | 帮助（也可 `-h`、`--help`） |
 
-`png` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
+`png`、`audio` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
 
 不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。游戏工具也不设逐工具命令：列出 `erp4 api listTools --param game_id=<游戏>`，调用 `erp4 api callTool --param game_id=<游戏> --param tool_name=<工具> --body @入参.json`（请求体 `{ "input": {...} }`，ADR-0027 §8）。
 

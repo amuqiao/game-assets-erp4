@@ -19,6 +19,8 @@ export interface IoOptions {
   readonly stdin?: string;
   readonly stdinIsTerminal?: boolean;
   readonly files?: Record<string, string>;
+  /** `readBytes` 读到的二进制文件。 */
+  readonly binaries?: Record<string, Uint8Array>;
 }
 
 export function io(options: IoOptions = {}): TestIo {
@@ -35,6 +37,11 @@ export function io(options: IoOptions = {}): TestIo {
     readStdin: async () => options.stdin ?? "",
     readFile: async (path) => {
       const content = options.files?.[path];
+      if (content === undefined) throw new Error(`ENOENT: ${path}`);
+      return content;
+    },
+    readBytes: async (path) => {
+      const content = options.binaries?.[path];
       if (content === undefined) throw new Error(`ENOENT: ${path}`);
       return content;
     },

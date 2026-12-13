@@ -12,6 +12,8 @@ export interface Io {
   readonly stdinIsTerminal: boolean;
   readonly readStdin: () => Promise<string>;
   readonly readFile: (path: string) => Promise<string>;
+  /** 读二进制文件；`api --file` 上传用。 */
+  readonly readBytes: (path: string) => Promise<Uint8Array>;
   /** 写二进制文件（父目录不存在时先建）；`image generate` 存原图用。 */
   readonly writeFile: (path: string, bytes: Uint8Array) => Promise<void>;
   /** 两次轮询之间的等待；测试注入伪造时钟，不按真实时间等。 */

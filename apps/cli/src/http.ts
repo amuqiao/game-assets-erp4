@@ -28,6 +28,8 @@ export interface RequestOptions {
   /** 请求体（已解析的 JSON）与它的媒体类型。 */
   readonly body?: unknown;
   readonly contentType?: string;
+  /** multipart 请求体（`api --file`）：Content-Type 由 fetch 带上分界线，不另设。 */
+  readonly form?: FormData;
 }
 
 export interface Answer {
@@ -38,7 +40,7 @@ export interface Answer {
 
 /** 一次 HTTP 调用；网络错误抛 Failure（一行中文，无堆栈），HTTP 错误状态原样返回。 */
 export async function call(method: string, url: string, options: RequestOptions = {}): Promise<Answer> {
-  const { headers = {}, body, contentType = "application/json" } = options;
+  const { headers = {}, body, contentType = "application/json", form } = options;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -50,7 +52,7 @@ export async function call(method: string, url: string, options: RequestOptions 
         ...(body === undefined ? {} : { "Content-Type": contentType }),
         ...headers,
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(form !== undefined ? { body: form } : body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch (error) {
     throw new Failure(`无法连接 api（${new URL(url).origin}）：${reasonOf(error)}`);

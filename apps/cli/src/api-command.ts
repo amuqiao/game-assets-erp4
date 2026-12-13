@@ -16,15 +16,47 @@ interface Operation {
   readonly path: string;
   readonly parameters: readonly Parameter[];
   /** 合同声明的请求体；没声明为 `undefined`。 */
-  readonly requestBody: { readonly required: boolean; readonly mediaTypes: readonly string[] } | undefined;
+  readonly requestBody:
+    | {
+        readonly required: boolean;
+        readonly mediaTypes: readonly string[];
+        /** multipart 请求体的表单模式（已解开 `$ref`）：字段名 → 是否文件，与必填字段。 */
+        readonly form: FormShape | undefined;
+      }
+    | undefined;
 }
+
+interface FormShape {
+  readonly fields: ReadonlyMap<string, { readonly file: boolean }>;
+  readonly required: readonly string[];
+}
+
+const MULTIPART = "multipart/form-data";
 
 const METHODS = ["get", "put", "post", "delete", "patch", "head", "options", "trace"] as const;
 
 interface RawOperation {
   operationId?: string;
   parameters?: Parameter[];
-  requestBody?: { required?: boolean; content?: Record<string, unknown> };
+  requestBody?: { required?: boolean; content?: Record<string, { schema?: unknown }> };
+}
+
+interface SchemaNode {
+  $ref?: string;
+  properties?: Record<string, { format?: string; type?: string }>;
+  required?: string[];
+}
+
+/** multipart 的表单模式：解开一层 `#/components/schemas/<名>` 引用；`format: binary` 的字段是文件。 */
+function formShape(spec: OpenApi, schema: unknown): FormShape | undefined {
+  let node = schema as SchemaNode | undefined;
+  if (node?.$ref?.startsWith("#/components/schemas/"))
+    node = ((spec.components ?? {}) as { schemas?: Record<string, SchemaNode> }).schemas?.[node.$ref.slice(21)];
+  if (node?.properties === undefined) return undefined;
+  return {
+    fields: new Map(Object.entries(node.properties).map(([name, p]) => [name, { file: p.format === "binary" }])),
+    required: node.required ?? [],
+  };
 }
 
 function findOperation(spec: OpenApi, operationId: string): Operation {
@@ -41,7 +73,11 @@ function findOperation(spec: OpenApi, operationId: string): Operation {
         requestBody:
           body === undefined
             ? undefined
-            : { required: body.required === true, mediaTypes: Object.keys(body.content ?? {}) },
+            : {
+                required: body.required === true,
+                mediaTypes: Object.keys(body.content ?? {}),
+                form: formShape(spec, body.content?.[MULTIPART]?.schema),
+              },
       };
     }
   throw new UsageError(`合同里没有 operationId「${operationId}」（erp4 openapi 可查看全部）`);
@@ -98,18 +134,89 @@ async function readBody(io: Io, source: string): Promise<unknown> {
   }
 }
 
-/** 请求体对照合同：必填而缺、没声明而给、媒体类型不唯一，都是用法错误。 */
-function bodyPlan(operation: Operation, given: boolean): { mediaType: string } | undefined {
+/** 请求体对照合同：必填而缺、没声明而给、媒体类型不唯一、`--file` 用在非 multipart 接口，都是用法错误。 */
+function bodyPlan(operation: Operation, given: boolean, files: boolean): { mediaType: string } | undefined {
   const declared = operation.requestBody;
   if (!given) {
-    if (declared?.required) throw new UsageError("该接口必须带请求体：用 --body <JSON 文本 | @文件 | ->");
+    if (declared?.required)
+      throw new UsageError("该接口必须带请求体：用 --body <JSON 文本 | @文件 | ->，文件用 --file 字段=路径");
     return undefined;
   }
-  if (declared === undefined) throw new UsageError("该接口没有声明请求体，不能带 --body");
+  if (declared === undefined) throw new UsageError("该接口没有声明请求体，不能带 --body 或 --file");
   const [only, ...rest] = declared.mediaTypes;
   if (only === undefined || rest.length > 0)
     throw new UsageError(`合同为该接口声明了 ${declared.mediaTypes.length} 种请求体媒体类型，--body 无法选择`);
+  if (files && only !== MULTIPART) throw new UsageError(`--file 只用于 ${MULTIPART} 接口，该接口的请求体是 ${only}`);
   return { mediaType: only };
+}
+
+/** 按文件扩展名定媒体类型（文件部分的 Content-Type 就是件的媒体类型）；认不出的要用 `;type=` 指明。 */
+const EXTENSION_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  json: "application/json",
+  txt: "text/plain",
+};
+
+function parseFile(spec: string): { field: string; path: string; mediaType: string } {
+  const at = spec.indexOf("=");
+  if (at <= 0) throw new UsageError("--file 需要 字段=路径");
+  const field = spec.slice(0, at);
+  const typed = /^(.*);type=([^;]+)$/.exec(spec.slice(at + 1));
+  const path = typed?.[1] ?? spec.slice(at + 1);
+  if (path === "") throw new UsageError(`--file ${field}= 缺少路径`);
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const mediaType = typed?.[2] ?? EXTENSION_TYPES[extension];
+  if (mediaType === undefined)
+    throw new UsageError(
+      `认不出「${path}」的媒体类型：在路径后加 ;type=<媒体类型>（如 --file ${field}=${path};type=audio/wav）`,
+    );
+  return { field, path, mediaType };
+}
+
+/**
+ * multipart 请求体：`--body`（JSON 对象）的每个字段是一个文本部分（对象与数组写成 JSON 文本），按对象里的顺序排在前面
+ * （导入的 `metadata` 须在文件之前）；`--file 字段=路径` 是文件部分，按给出的顺序排在后面。字段名与必填都对照合同。
+ */
+async function buildForm(io: Io, shape: FormShape | undefined, body: unknown, files: readonly string[]) {
+  if (shape === undefined) throw new UsageError("合同没有给出该 multipart 请求体的字段，无法检查");
+  const form = new FormData();
+  const given = new Set<string>();
+  if (body !== undefined) {
+    if (typeof body !== "object" || body === null || Array.isArray(body))
+      throw new UsageError("multipart 接口的 --body 必须是 JSON 对象（每个字段一个文本部分）");
+    for (const [name, value] of Object.entries(body)) {
+      const field = shape.fields.get(name);
+      if (field === undefined) throw new UsageError(`接口不接受表单字段「${name}」`);
+      if (field.file) throw new UsageError(`表单字段「${name}」是文件：用 --file ${name}=<路径>`);
+      given.add(name);
+      form.append(name, typeof value === "string" ? value : JSON.stringify(value));
+    }
+  }
+  for (const spec of files) {
+    const { field, path, mediaType } = parseFile(spec);
+    const declared = shape.fields.get(field);
+    if (declared === undefined) throw new UsageError(`接口不接受表单字段「${field}」`);
+    if (!declared.file) throw new UsageError(`表单字段「${field}」不是文件：放进 --body`);
+    if (given.has(field)) throw new UsageError(`表单字段「${field}」给了不止一次`);
+    given.add(field);
+    let bytes: Uint8Array;
+    try {
+      bytes = await io.readBytes(path);
+    } catch (error) {
+      throw new UsageError(`读不到文件「${path}」：${error instanceof Error ? error.message : String(error)}`);
+    }
+    form.append(
+      field,
+      new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mediaType }),
+      path.slice(path.lastIndexOf("/") + 1),
+    );
+  }
+  const missing = shape.required.filter((name) => !given.has(name));
+  if (missing.length > 0) throw new UsageError(`缺少必填表单字段：${missing.join("、")}`);
+  return form;
 }
 
 /** 人读视图：分页结果显示成标量字段的表，其余是缩进 JSON。 */
@@ -152,25 +259,30 @@ export const openapiCommand: Command = {
 
 export const apiCommand: Command = {
   name: "api",
-  usage: "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--out <文件>] [--json]",
+  usage:
+    "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json]",
   summary: "按合同调用任意接口",
   details: [
     "--param 名=值   路径、查询、头参数，可重复（数组参数重复给出）；头参数名大小写不敏感",
     "--body 请求体   JSON 文本、@文件 或 -（标准输入，须是管道）；Content-Type 取合同声明的媒体类型",
     "--json          机读输出（成功时只把结果 JSON 写到标准输出）",
+    "--file 字段=路径 multipart 接口的文件部分，可重复；媒体类型按扩展名（png、wav、mp3、ogg、json、txt），认不出用 ;type= 指明；--body 的各字段排在前面成文本部分（导入的 metadata 须在文件之前）",
     "--out 文件      只用于 GET：把响应字节原样写进文件（件原件、证据原图等二进制），如 getItemContent",
     "写请求自动带 X-Client: CLI；请求体与合同不符（必填缺失、没声明却给、媒体类型不唯一）以 2 退出。",
   ],
   options: {
     param: { type: "string", multiple: true },
     body: { type: "string" },
+    file: { type: "string", multiple: true },
     json: { type: "boolean" },
     out: { type: "string" },
   },
   async run(call: Call) {
     const [operationId, ...extra] = call.positionals;
     if (operationId === undefined || extra.length > 0)
-      throw new UsageError("用法：erp4 api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--json]");
+      throw new UsageError(
+        "用法：erp4 api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径]... [--json]",
+      );
     const base = apiUrl(call.io.env);
     const source = text(call, "body");
     if (source === "-" && call.io.stdinIsTerminal)
@@ -181,7 +293,8 @@ export const apiCommand: Command = {
     const { url, headers } = buildRequest(base, operation, list(call, "param"));
     const out = text(call, "out");
     if (out !== undefined) {
-      if (operation.method !== "GET" || source !== undefined) throw new UsageError("--out 只用于不带请求体的 GET 接口");
+      if (operation.method !== "GET" || source !== undefined || list(call, "file").length > 0)
+        throw new UsageError("--out 只用于不带请求体的 GET 接口");
       const bytes = await download(call.io, url, headers);
       if (bytes === undefined) return 1;
       await call.io.writeFile(out, bytes);
@@ -192,11 +305,14 @@ export const apiCommand: Command = {
       );
       return 0;
     }
-    const plan = bodyPlan(operation, source !== undefined);
+    const files = list(call, "file");
+    const plan = bodyPlan(operation, source !== undefined || files.length > 0, files.length > 0);
     const body = plan === undefined || source === undefined ? undefined : await readBody(call.io, source);
+    const form =
+      plan?.mediaType === MULTIPART ? await buildForm(call.io, operation.requestBody?.form, body, files) : undefined;
     const answer = await request(call.io, operation.method, url, {
       headers,
-      ...(plan === undefined ? {} : { body, contentType: plan.mediaType }),
+      ...(plan === undefined ? {} : form === undefined ? { body, contentType: plan.mediaType } : { form }),
     });
     if (answer === undefined) return 1;
     if (answer !== "") call.io.out(flag(call, "json") ? JSON.stringify(answer) : humanize(answer));
