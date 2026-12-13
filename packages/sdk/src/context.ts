@@ -69,6 +69,8 @@ export interface GameContext<P> {
    */
   readOptionalInput(role: string, index?: number): Promise<InputItem | null>;
   readEvidence(id: string): Promise<Evidence>;
+  /** The audio candidate an `audio.generate` child returned (`evidence_id`); gone after the retention setting: EVIDENCE_EXPIRED. */
+  readAudioEvidence(id: string): Promise<Evidence>;
   compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O>;
   progress(done: number, total: number): Promise<void>;
   /** The time the Job was accepted, frozen: the same on every retry and replay. */

@@ -21,6 +21,8 @@ export interface FakeContextOptions<P> {
   readonly inputs?: Readonly<Record<string, readonly TestInputItem[]>>;
   /** Evidence `readEvidence` returns by id (ADR-0027 §5); any other id fails with EVIDENCE_EXPIRED. */
   readonly evidence?: readonly Evidence[];
+  /** Audio evidence `readAudioEvidence` returns by id; any other id fails with EVIDENCE_EXPIRED. */
+  readonly audio_evidence?: readonly Evidence[];
   /** RFC 3339; default 2026-01-01T00:00:00Z. */
   readonly now?: string;
   readonly seed?: number;
@@ -68,6 +70,11 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
     async readEvidence(id) {
       const evidence = options.evidence?.find((e) => e.id === id);
       if (evidence === undefined) throw new GameFailure("EVIDENCE_EXPIRED", `evidence ${id}`);
+      return { id: evidence.id, media_type: evidence.media_type, content: Uint8Array.from(evidence.content) };
+    },
+    async readAudioEvidence(id) {
+      const evidence = options.audio_evidence?.find((e) => e.id === id);
+      if (evidence === undefined) throw new GameFailure("EVIDENCE_EXPIRED", `audio evidence ${id}`);
       return { id: evidence.id, media_type: evidence.media_type, content: Uint8Array.from(evidence.content) };
     },
     async compute<I, O>(task: ComputeTask<I, O>, input: I): Promise<O> {

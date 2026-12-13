@@ -46,7 +46,13 @@ import { freezeGrade, lockRefs, requireProduct } from "../application/admit.ts";
 import { attachedIds, attachInputs, grantReferences, mergeGrants, specifiedReferences } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
 import { planEntries } from "../application/plan.ts";
-import { BATCH_PLAN, GRADE_LADDER, type ImagesPort, type ProductionDeps } from "../application/ports.ts";
+import {
+  type AudioPort,
+  BATCH_PLAN,
+  GRADE_LADDER,
+  type ImagesPort,
+  type ProductionDeps,
+} from "../application/ports.ts";
 import { readInputItem } from "../application/read-input.ts";
 import { type StoredOutput, storeOutput } from "../application/store-output.ts";
 import { BATCH_RESULT, PRODUCTION_RESULT } from "../contract/shapes.ts";
@@ -97,8 +103,13 @@ function inputReader(
 
 /** What the SDK context reads besides inputs: evidence of the Job's game, through the images service. */
 type EvidenceReader = ImagesPort["readEvidence"];
+type AudioEvidenceReader = AudioPort["readEvidence"];
+interface EvidenceReaders {
+  readonly image: EvidenceReader;
+  readonly audio: AudioEvidenceReader;
+}
 
-function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidence: EvidenceReader): GameContext<P> {
+function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readers: EvidenceReaders): GameContext<P> {
   const gameId = ctx.game_id;
   return {
     job_id: ctx.job_id,
@@ -112,7 +123,12 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidenc
     // Missing evidence (cleaned up after the retention setting, ADR-0018 §2, §4) ends the Job with EVIDENCE_EXPIRED, not retried.
     readEvidence: async (id) => {
       if (gameId === null) throw new Error(`readEvidence(${id}): a game Job runs without a game`);
-      const evidence = await infrastructureCall(() => readEvidence(gameId, id));
+      const evidence = await infrastructureCall(() => readers.image(gameId, id));
+      return { id: evidence.id, media_type: evidence.media_type, content: evidence.content };
+    },
+    readAudioEvidence: async (id) => {
+      if (gameId === null) throw new Error(`readAudioEvidence(${id}): a game Job runs without a game`);
+      const evidence = await infrastructureCall(() => readers.audio(gameId, id));
       return { id: evidence.id, media_type: evidence.media_type, content: evidence.content };
     },
     compute: (task, input) => ctx.compute(task, input),
@@ -145,13 +161,13 @@ const PURCHASE_STOPPERS: ReadonlySet<string> = new Set(["COST_UNKNOWN", "IMAGE_P
 function orchestrationContext<P>(
   ctx: OrchestrationContext<P>,
   read: InputReader,
-  readEvidence: EvidenceReader,
+  readers: EvidenceReaders,
   paid: ReadonlySet<string>,
 ): GameOrchestrationContext<P> {
   const typeOf = new Map<string, string>();
   let stopped: { readonly callKey: string; readonly code: string } | null = null;
   return {
-    ...gameContext(ctx, read, readEvidence),
+    ...gameContext(ctx, read, readers),
     step: (name, work) => ctx.step(name, () => work()),
     submitChild: async (callKey, type, params, options) => {
       if (stopped !== null && paid.has(type))
@@ -269,7 +285,10 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
   const preferenceOf = (id: unknown) => (id === undefined ? undefined : game.preferences?.find((p) => p.id === id));
   const store = (output: ProductionOutput) =>
     storeOutput(deps, product, declaration.max_items, deps.items.contentMaxBytes(game.id, product.id), output);
-  const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
+  const evidence: EvidenceReaders = {
+    image: (gameId, id) => deps.images.readEvidence(gameId, id),
+    audio: (gameId, id) => deps.audio.readEvidence(gameId, id),
+  };
   const admit = async (tx: Tx, request: AdmitRequest<Params>): Promise<AdmitDecision> => {
     const gameId = sameGame(game, request.game_id);
     await requireProduct(tx, deps, game, declaration.product);
@@ -488,7 +507,10 @@ function plainOrComposite(deps: ProductionDeps, game: GameDeclaration, declarati
     admit: refsAdmit(deps, game, jsonSchemaOf(params, "input")),
   };
   const errorsWith = (extra: readonly string[]) => unique([...(declaration.errors ?? []), ...extra]);
-  const evidence: EvidenceReader = (gameId, id) => deps.images.readEvidence(gameId, id);
+  const evidence: EvidenceReaders = {
+    image: (gameId, id) => deps.images.readEvidence(gameId, id),
+    audio: (gameId, id) => deps.audio.readEvidence(gameId, id),
+  };
   if (declaration.execution === "LEAF") {
     const execute = declaration.execute;
     return defineJob({

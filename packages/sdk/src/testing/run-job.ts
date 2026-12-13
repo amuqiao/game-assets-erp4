@@ -37,7 +37,7 @@ export interface ChildCall {
 
 /** 替身怎样结束：给出结果（及这个结果引用的证据字节），或以某个错误码失败。 */
 export type StubOutcome =
-  | { readonly result: unknown; readonly evidence?: readonly Evidence[] }
+  | { readonly result: unknown; readonly evidence?: readonly Evidence[]; readonly audio_evidence?: readonly Evidence[] }
   | { readonly failed: string; readonly retryable?: boolean };
 
 /** 平台类型或 PRODUCTION 类型的子 Job 的替身；按类型给。 */
@@ -69,6 +69,8 @@ export interface RunJobOptions {
   readonly inputs?: Readonly<Record<string, readonly TestInputItem[]>>;
   /** 根 Job 起步时就有的证据；替身给出的证据在运行中加入。 */
   readonly evidence?: readonly Evidence[];
+  /** 同 `evidence`，音频证据（`ctx.readAudioEvidence`）。 */
+  readonly audio_evidence?: readonly Evidence[];
   readonly job_id?: string;
   /** RFC 3339；默认 2026-01-01T00:00:00Z。 */
   readonly now?: string;
@@ -116,6 +118,7 @@ interface RunState {
   readonly game: GameDeclaration;
   readonly options: RunJobOptions;
   readonly evidence: Evidence[];
+  readonly audioEvidence: Evidence[];
   readonly executed: Set<string>;
 }
 
@@ -243,6 +246,7 @@ async function execute(
     params,
     job_id: root.jobId,
     evidence: state.evidence,
+    audio_evidence: state.audioEvidence,
     seed: root.seed ?? seedOfJobId(root.jobId),
     ...(state.options.now === undefined ? {} : { now: state.options.now }),
     compute: computeIn(state, job, path, orchestrated),
@@ -353,6 +357,7 @@ async function settleChildOutcome(state: RunState, call: ChildCall): Promise<Chi
       const outcome = await stub(call);
       if ("failed" in outcome) return failedOutcome(state, job_id, outcome.failed, outcome.retryable);
       state.evidence.push(...(outcome.evidence ?? []));
+      state.audioEvidence.push(...(outcome.audio_evidence ?? []));
       result = throughJsonb(outcome.result);
     } else {
       const job = declarationOf(state.game, call.type);
@@ -376,7 +381,13 @@ export async function runJob(
   options: RunJobOptions = {},
 ): Promise<JobRun> {
   const job = declarationOf(game, type);
-  const state: RunState = { game, options, evidence: [...(options.evidence ?? [])], executed: new Set() };
+  const state: RunState = {
+    game,
+    options,
+    evidence: [...(options.evidence ?? [])],
+    audioEvidence: [...(options.audio_evidence ?? [])],
+    executed: new Set(),
+  };
   const stored = admit(game, job, params);
   for (const stubbed of Object.keys(options.stubs ?? {})) {
     const declared = game.jobs.find((j) => j.type === stubbed);

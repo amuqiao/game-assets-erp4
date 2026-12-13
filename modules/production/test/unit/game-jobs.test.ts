@@ -81,9 +81,11 @@ const rounds = defineJob({
   kind: "PLAIN",
   execution: "ORCHESTRATED",
   child_types: ["images.generate"],
-  params: z.strictObject({ rounds: z.int().min(1) }),
+  params: z.strictObject({ rounds: z.int().min(1), audio_id: z.string().optional() }),
   result: z.unknown(),
   async run(ctx, params) {
+    if (params.audio_id !== undefined)
+      return { audio_bytes: (await ctx.readAudioEvidence(params.audio_id)).content.length };
     for (let round = 0; round < params.rounds; round++) {
       const key = `img${round}`;
       await ctx.submitChild(
@@ -127,10 +129,18 @@ const game: GameDeclaration = defineGame({
 });
 
 const evidenceReads: string[] = [];
+const audioReads: string[] = [];
 
 const deps = {
   items: {} as ProductionDeps["items"],
-  audio: { lockEvidence: async () => [], pinEvidence: async () => [] },
+  audio: {
+    lockEvidence: async () => [],
+    pinEvidence: async () => [],
+    readEvidence: async (gameId: string, id: string) => {
+      audioReads.push(`${gameId}/${id}`);
+      return { id, media_type: "audio/mpeg", content: new Uint8Array(5) };
+    },
+  },
   images: {
     lockEvidence: async () => [],
     pinEvidence: async () => [],
@@ -343,7 +353,7 @@ describe("buying in an orchestration", () => {
     } as unknown as OrchestrationContext<unknown>;
     return { ctx, submitted };
   }
-  const run = (ctx: OrchestrationContext<unknown>, params: { rounds: number }) => {
+  const run = (ctx: OrchestrationContext<unknown>, params: { rounds: number; audio_id?: string }) => {
     const type = types().get("card.rounds");
     if (type?.execution !== "ORCHESTRATED") throw new Error("expected an orchestrated type");
     return type.run(ctx, params);
@@ -354,6 +364,15 @@ describe("buying in an orchestration", () => {
     const { ctx } = engineContext([{ state: "SUCCEEDED", result: { evidence_id: "e1" } }]);
     await expect(run(ctx, { rounds: 2 })).resolves.toEqual({ round: 0, bytes: 3 });
     expect(evidenceReads).toEqual(["lab/e1"]);
+  });
+
+  test("audio evidence is read through the audio service, under the Job's game", async () => {
+    audioReads.length = 0;
+    evidenceReads.length = 0;
+    const { ctx } = engineContext([]);
+    await expect(run(ctx, { rounds: 1, audio_id: "a1" })).resolves.toEqual({ audio_bytes: 5 });
+    expect(audioReads).toEqual(["lab/a1"]);
+    expect(evidenceReads).toEqual([]);
   });
 
   test.each(["COST_UNKNOWN", "IMAGE_PURCHASE_HALTED"])(
