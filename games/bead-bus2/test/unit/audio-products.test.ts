@@ -7,6 +7,7 @@ import { runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
 import {
+  AUDIO_CATEGORIES,
   AUDIO_TOKENS,
   decodeSoundStyle,
   encodeSoundStyle,
@@ -14,6 +15,7 @@ import {
   measureSfx,
   music,
   presetRecipe,
+  readAudioCategories,
   readAudioTokens,
   readSfxPresets,
   referenceAudio,
@@ -41,7 +43,7 @@ const reference = (pcm: Pcm): TestInputItem => {
   return {
     item_id: "ra-1",
     product: "reference_audio",
-    attributes: { name: "导入的音频" },
+    attributes: { name: "导入的音频", description: "一段导入的测试音" },
     content,
     media_type: "audio/wav",
   };
@@ -117,6 +119,49 @@ describe("sound style content", () => {
   });
 });
 
+describe("identity attributes (ADR-0042 §4)", () => {
+  test("every audio product shows its description under the name, and music loops by its loopable flag", () => {
+    for (const product of [referenceAudio, sfx, music]) {
+      expect(product.title_attribute).toBe("name");
+      expect(product.description_attribute).toBe("description");
+      const byName = new Map(product.attributes.map((a) => [a.name, a]));
+      expect(byName.get("name")).toMatchObject({ type: "STRING", required: true, source: "GIVEN" });
+      expect(byName.get("description")).toMatchObject({ type: "STRING", required: true, source: "GIVEN" });
+    }
+    expect(music.media.loop).toBe("loopable");
+    expect(sfx.media.loop).toBeUndefined();
+    expect(music.attributes.find((a) => a.name === music.media.loop)).toMatchObject({ type: "BOOLEAN", key: true });
+  });
+
+  test("sfx and music have a required category enum from the data file; the reference has an optional origin", () => {
+    const values = AUDIO_CATEGORIES.map((c) => c.key);
+    for (const product of [sfx, music]) {
+      const category = product.attributes.find((a) => a.name === "category");
+      expect(category).toMatchObject({ type: "ENUM", required: true, source: "GIVEN", key: true });
+      expect(category?.enum_values?.map((e) => e.value)).toEqual(values);
+    }
+    expect(referenceAudio.attributes.find((a) => a.name === "category")).toBeUndefined();
+    expect(referenceAudio.attributes.find((a) => a.name === "origin")).toMatchObject({ required: false });
+  });
+
+  test("music alone has optional BPM and key; both appear in the key attributes", () => {
+    for (const name of ["bpm", "musical_key"]) {
+      expect(music.attributes.find((a) => a.name === name)).toMatchObject({
+        required: false,
+        source: "GIVEN",
+        key: true,
+      });
+      expect(sfx.attributes.find((a) => a.name === name)).toBeUndefined();
+    }
+  });
+
+  test("the category file is validated at read time", () => {
+    const [first] = AUDIO_CATEGORIES;
+    expect(() => readAudioCategories({ note: "", categories: [first, first] })).toThrow(/duplicate/);
+    expect(() => readAudioCategories({ note: "", categories: [{ ...first, key: "Bad Key" }] })).toThrow(/invalid/);
+  });
+});
+
 describe("tokens and presets", () => {
   test("every preset expands to a recipe the synthesizer accepts", () => {
     for (const preset of SFX_PRESETS) expect(() => synthesize(presetRecipe(preset))).not.toThrow();
@@ -134,7 +179,13 @@ describe("bead_bus2.sfx_synthesize", () => {
     const preset = SFX_PRESETS[0]?.name as string;
     const { output } = await runJob(beadBus2Game, "bead_bus2.sfx_synthesize", { target_slot: "sfx.board", preset });
     const [item] = output?.items ?? [];
-    expect(item?.attributes).toEqual({ target_slot: "sfx.board" });
+    const chosen = SFX_PRESETS[0];
+    expect(item?.attributes).toEqual({
+      name: chosen?.title,
+      description: chosen?.description,
+      category: chosen?.category,
+      target_slot: "sfx.board",
+    });
     expect(item?.content.media_type).toBe("audio/wav");
     const readings = measureAudio(item?.content.bytes ?? new Uint8Array());
     expect(readings.channels).toBe(AUDIO_TOKENS.sfx.channels);
@@ -158,13 +209,24 @@ describe("bead_bus2.sfx_synthesize", () => {
 
   test("a recipe works; neither or both of preset and recipe are refused", async () => {
     const recipe = { duration_seconds: 0.3, layers: [{ source: "sine", decay_seconds: 0.2 }] };
-    const { output } = await runJob(beadBus2Game, "bead_bus2.sfx_synthesize", { target_slot: "sfx.r", recipe });
+    const identity = { name: "测试音", description: "一声测试用的正弦", category: "designed" };
+    const { output } = await runJob(beadBus2Game, "bead_bus2.sfx_synthesize", {
+      target_slot: "sfx.r",
+      recipe,
+      ...identity,
+    });
     expect(output?.items).toHaveLength(1);
+    expect(output?.items[0]?.attributes).toMatchObject(identity);
     await expect(runJob(beadBus2Game, "bead_bus2.sfx_synthesize", { target_slot: "sfx.r" })).rejects.toThrow();
+    // 配方没有预设可继承，名称、描述与分类缺一不可。
+    await expect(
+      runJob(beadBus2Game, "bead_bus2.sfx_synthesize", { target_slot: "sfx.r", recipe, name: "测试音" }),
+    ).rejects.toThrow();
     await expect(
       runJob(beadBus2Game, "bead_bus2.sfx_synthesize", {
         target_slot: "sfx.r",
         recipe,
+        ...identity,
         preset: SFX_PRESETS[0]?.name,
       }),
     ).rejects.toThrow();
@@ -176,7 +238,7 @@ describe("bead_bus2.sfx_conform and music_conform", () => {
     runJob(
       beadBus2Game,
       type,
-      { target_slot: "sfx.in", derived_from_reference_audio: ["ra-1"], ...extra },
+      { target_slot: "sfx.in", category: "toys", derived_from_reference_audio: ["ra-1"], ...extra },
       { inputs: { derived_from_reference_audio: [reference(pcm)] } },
     );
 
@@ -190,6 +252,37 @@ describe("bead_bus2.sfx_conform and music_conform", () => {
     const text = JSON.stringify(reportOf(item?.report?.bytes ?? new Uint8Array()));
     expect(text).toContain("WAV");
     expect(text).toContain("44100");
+  });
+
+  test("name and description are inherited from the reference unless given; the category is required", async () => {
+    const inherited = await run("bead_bus2.sfx_conform", tone(0.5));
+    expect(inherited.output?.items[0]?.attributes).toMatchObject({
+      name: "导入的音频",
+      description: "一段导入的测试音",
+      category: "toys",
+    });
+    const given = await run("bead_bus2.sfx_conform", tone(0.5), { name: "新名", description: "新描述" });
+    expect(given.output?.items[0]?.attributes).toMatchObject({ name: "新名", description: "新描述" });
+    await expect(
+      runJob(
+        beadBus2Game,
+        "bead_bus2.sfx_conform",
+        { target_slot: "sfx.in", derived_from_reference_audio: ["ra-1"] },
+        { inputs: { derived_from_reference_audio: [reference(tone(0.5))] } },
+      ),
+    ).rejects.toThrow();
+    await expect(run("bead_bus2.sfx_conform", tone(0.5), { category: "not_a_category" })).rejects.toThrow();
+  });
+
+  test("music takes optional BPM and key and stores them only when given", async () => {
+    const plain = await run("bead_bus2.music_conform", tone(2), { category: "music" });
+    expect(Object.keys(plain.output?.items[0]?.attributes ?? {})).not.toContain("bpm");
+    const tagged = await run("bead_bus2.music_conform", tone(2), {
+      category: "music",
+      bpm: 120,
+      musical_key: "C 大调",
+    });
+    expect(tagged.output?.items[0]?.attributes).toMatchObject({ bpm: 120, musical_key: "C 大调" });
   });
 
   test("trim shortens the sound and adds a 截取 step", async () => {
@@ -220,7 +313,7 @@ describe("bead_bus2.sfx_conform and music_conform", () => {
       runJob(
         beadBus2Game,
         "bead_bus2.sfx_conform",
-        { target_slot: "sfx.in", derived_from_reference_audio: ["ra-1"] },
+        { target_slot: "sfx.in", category: "toys", derived_from_reference_audio: ["ra-1"] },
         {
           inputs: {
             derived_from_reference_audio: [

@@ -14,12 +14,20 @@ type Product = components["schemas"]["Product"];
 type Attribute = components["schemas"]["AttributeDeclaration"];
 type Value = components["schemas"]["AttributeValue"];
 
+/** A string attribute that may be longer than this gets a multi-line input. */
+const LONG_TEXT = 200;
+
 /** The input for one GIVEN attribute, by its type (the direct child of its `Form.Item`, which binds it). */
 function attributeInput(attribute: Attribute) {
   const options = (attribute.enum_values ?? []).map((v) => ({ value: v.value, label: v.title }));
   switch (attribute.type) {
     case "STRING":
-      return <Input maxLength={attribute.constraints.max_length} />;
+      // 长文本（如音频的描述，上限几百字）给多行框，短名与键仍是单行。
+      return (attribute.constraints.max_length ?? 0) > LONG_TEXT ? (
+        <Input.TextArea maxLength={attribute.constraints.max_length} autoSize={{ minRows: 2, maxRows: 6 }} />
+      ) : (
+        <Input maxLength={attribute.constraints.max_length} />
+      );
     case "INTEGER":
     case "DECIMAL":
       return (

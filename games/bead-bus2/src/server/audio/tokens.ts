@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "@erp4/sdk";
 import type { ConformOptions, SynthRecipeInput } from "@erp4/sdk/audio";
+import { AUDIO_CATEGORY_KEYS } from "./categories.ts";
 
 const Target = z.strictObject({
   channels: z.union([z.literal(1), z.literal(2)]),
@@ -50,6 +51,8 @@ const Preset = z.strictObject({
   end_hz: z.number().min(10).max(16_000),
   decay_seconds: z.number().min(0).max(10),
   duration_seconds: z.number().min(0.05).max(10),
+  description: z.string().min(1).max(600),
+  category: z.enum(AUDIO_CATEGORY_KEYS),
 });
 export type SfxPreset = z.output<typeof Preset>;
 

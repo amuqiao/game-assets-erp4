@@ -28,6 +28,8 @@ interface Variant {
   /** The card is declared as `unit` with `strength`, formerly `card` with `power`. */
   readonly renamed?: boolean;
   readonly relic?: boolean;
+  /** A new required `description` STRING attribute, which the product also declares as its `description_attribute`. */
+  readonly described?: boolean;
 }
 
 function lifeGame(v: Variant = {}): GameDeclaration {
@@ -44,6 +46,18 @@ function lifeGame(v: Variant = {}): GameDeclaration {
       source: "GIVEN",
       constraints: { min: 0, max: v.powerMax ?? 100 },
     } as const,
+    ...(v.described === true
+      ? [
+          {
+            name: "description",
+            title: "描述",
+            type: "STRING",
+            constraints: { min_length: 1, max_length: 600 },
+            required: true,
+            source: "GIVEN",
+          } as const,
+        ]
+      : []),
     ...(v.faction === true
       ? [
           {
@@ -66,6 +80,7 @@ function lifeGame(v: Variant = {}): GameDeclaration {
     title: "卡",
     attributes: attributes(power),
     title_attribute: "name",
+    ...(v.described === true ? { description_attribute: "description" } : {}),
     media: { content: ["text/plain"] },
     default_grades: [{ id: "strong", title: "强", groups: [[{ attribute: power, op: "RANGE", value: { min: 50 } }]] }],
   });
@@ -338,6 +353,38 @@ describe("a new required attribute given per item", () => {
     const factionOf = (id: string) =>
       (state.find((r) => r.id === id)?.attributes as { faction?: string } | undefined)?.faction;
     expect(ids.map(factionOf)).toEqual(["A", "B", "A"]);
+  });
+});
+
+describe("a new required description, with the display declaration that points at it", () => {
+  let h: AlbumsHarness;
+  let ids: string[];
+  beforeAll(async () => {
+    h = await scenario({}, { described: true }, async (first) => {
+      ids = await cardsOf(first, 10, 60);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("the plan holds the entry; a per-item map fills each item, then the declaration shows the description", async () => {
+    const entry = await entryOf(h, "card");
+    expect(entry.impact).toMatchObject({ items: 2, noncompliant: 2 });
+    const byPath = new Map(entry.changes.map((c: { path: string; category: string }) => [c.path, c.category]));
+    expect(byPath.get("attributes.description")).toBe("IMPACT");
+    expect(byPath.get("description_attribute")).toBe("LOSSLESS");
+    const descriptions = { [ids[0] as string]: "第一张", [ids[1] as string]: "第二张" };
+    const job = await confirm(h, "card", { description: descriptions });
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    const state = await rows(h, "SELECT id, attributes FROM items.items");
+    const descriptionOf = (id: string) =>
+      (state.find((r) => r.id === id)?.attributes as { description?: string } | undefined)?.description;
+    expect(ids.map(descriptionOf)).toEqual(["第一张", "第二张"]);
+    const products = (await call(h, "GET", "/products")).body.items as {
+      id: string;
+      description_attribute: string | null;
+    }[];
+    expect(products.find((p) => p.id === "card")?.description_attribute).toBe("description");
+    expect((await plan(h)).entries.filter((e: { product_id: string }) => e.product_id === "card")).toEqual([]);
   });
 });
 

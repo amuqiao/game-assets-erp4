@@ -65,7 +65,7 @@ const REFERENCE = {
 const AUDIO_REFERENCE = {
   item_id: "ra-1",
   product: "reference_audio",
-  attributes: { name: "导入的音频" },
+  attributes: { name: "导入的音频", description: "一段导入的测试音" },
   content: encodeWav({
     sampleRate: 48_000,
     channels: [0, 1].map(() => Float32Array.from({ length: 57_600 }, (_, i) => 0.3 * Math.sin(i / 8))),
@@ -236,7 +236,11 @@ describeJobContract(beadBus2Game, [
   {
     name: "sfx_conform",
     type: "bead_bus2.sfx_conform",
-    params: { target_slot: "sfx.board", derived_from_reference_audio: [AUDIO_REFERENCE.item_id] },
+    params: {
+      target_slot: "sfx.board",
+      category: "toys",
+      derived_from_reference_audio: [AUDIO_REFERENCE.item_id],
+    },
     inputs: { derived_from_reference_audio: [AUDIO_REFERENCE] },
   },
   {
@@ -244,6 +248,7 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.music_conform",
     params: {
       target_slot: "music.bgm",
+      category: "music",
       derived_from_reference_audio: [AUDIO_REFERENCE.item_id],
       trim: { start_ms: 0, length_ms: 800 },
       loop: { crossfade_ms: 100 },

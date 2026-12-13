@@ -1,5 +1,5 @@
 {
-  "note": "本地合成音效的预设（ERP4 ADR-0042 §7「本地合成」）：类别名用本游戏的槽语义，一个类别 = 一个声源 + 起止音高 + 衰减；声源、音高与衰减是起点，听感不对改这里或在生产参数里覆盖。照 gaa 的 PRESETS 与 `_preset_layers`。",
+  "note": "本地合成音效的预设（ERP4 ADR-0042 §7「本地合成」）：类别名用本游戏的槽语义，一个类别 = 一个声源 + 起止音高 + 衰减；声源、音高与衰减是起点，听感不对改这里或在生产参数里覆盖。照 gaa 的 PRESETS 与 `_preset_layers`。 每个预设另带描述（写进件的 `description`，一两句说这是什么声音）与分类（`category`，取值见 audio-categories.json）；件的名称取预设的 `title`。",
   "presets": [
     {
       "name": "ui_click",
@@ -8,7 +8,9 @@
       "start_hz": 950,
       "end_hz": 620,
       "decay_seconds": 0.04,
-      "duration_seconds": 0.12
+      "duration_seconds": 0.12,
+      "description": "界面点击：一声干脆的短促点击，按钮与界面确认",
+      "category": "user_interface"
     },
     {
       "name": "popup",
@@ -17,7 +19,9 @@
       "start_hz": 520,
       "end_hz": 780,
       "decay_seconds": 0.1,
-      "duration_seconds": 0.25
+      "duration_seconds": 0.25,
+      "description": "弹窗弹出：音高柔和上扬的一声，弹窗进场",
+      "category": "user_interface"
     },
     {
       "name": "tick",
@@ -26,7 +30,9 @@
       "start_hz": 1400,
       "end_hz": 1200,
       "decay_seconds": 0.03,
-      "duration_seconds": 0.1
+      "duration_seconds": 0.1,
+      "description": "计数滴答：极短的高音滴答，数字与滚轮跳动",
+      "category": "user_interface"
     },
     {
       "name": "board",
@@ -35,7 +41,9 @@
       "start_hz": 540,
       "end_hz": 310,
       "decay_seconds": 0.1,
-      "duration_seconds": 0.25
+      "duration_seconds": 0.25,
+      "description": "小人上车：短促下行的圆润一声，小人落进车里",
+      "category": "toys"
     },
     {
       "name": "full",
@@ -44,7 +52,9 @@
       "start_hz": 620,
       "end_hz": 920,
       "decay_seconds": 0.12,
-      "duration_seconds": 0.4
+      "duration_seconds": 0.4,
+      "description": "车坐满：明亮上行的双音，车厢坐满的确认",
+      "category": "games"
     },
     {
       "name": "depart",
@@ -53,7 +63,9 @@
       "start_hz": 220,
       "end_hz": 480,
       "decay_seconds": 0.18,
-      "duration_seconds": 0.5
+      "duration_seconds": 0.5,
+      "description": "发车：低频上扬的呼声，车辆驶离",
+      "category": "vehicles"
     },
     {
       "name": "honk",
@@ -62,7 +74,9 @@
       "start_hz": 360,
       "end_hz": 330,
       "decay_seconds": 0.2,
-      "duration_seconds": 0.45
+      "duration_seconds": 0.45,
+      "description": "鸣笛：玩具小喇叭的短促一声",
+      "category": "vehicles"
     },
     {
       "name": "car_roll",
@@ -71,7 +85,9 @@
       "start_hz": 70,
       "end_hz": 140,
       "decay_seconds": 0.35,
-      "duration_seconds": 0.6
+      "duration_seconds": 0.6,
+      "description": "车辆滚动：颗粒感的轻微行驶声",
+      "category": "vehicles"
     },
     {
       "name": "car_brake",
@@ -80,7 +96,9 @@
       "start_hz": 380,
       "end_hz": 900,
       "decay_seconds": 0.18,
-      "duration_seconds": 0.35
+      "duration_seconds": 0.35,
+      "description": "刹车：短促的轮胎摩擦收住",
+      "category": "vehicles"
     },
     {
       "name": "door_open",
@@ -89,7 +107,9 @@
       "start_hz": 380,
       "end_hz": 900,
       "decay_seconds": 0.12,
-      "duration_seconds": 0.3
+      "duration_seconds": 0.3,
+      "description": "开门：气压释放的一声",
+      "category": "doors"
     },
     {
       "name": "door_close",
@@ -98,7 +118,9 @@
       "start_hz": 460,
       "end_hz": 220,
       "decay_seconds": 0.12,
-      "duration_seconds": 0.3
+      "duration_seconds": 0.3,
+      "description": "关门：干脆的闭合声",
+      "category": "doors"
     },
     {
       "name": "door_bump",
@@ -107,7 +129,9 @@
       "start_hz": 180,
       "end_hz": 90,
       "decay_seconds": 0.15,
-      "duration_seconds": 0.3
+      "duration_seconds": 0.3,
+      "description": "门磕碰：门开到头的闷响",
+      "category": "doors"
     },
     {
       "name": "reject_soft",
@@ -116,7 +140,9 @@
       "start_hz": 340,
       "end_hz": 250,
       "decay_seconds": 0.12,
-      "duration_seconds": 0.3
+      "duration_seconds": 0.3,
+      "description": "轻拒绝：柔和的低音一声，提示这一步不行但不责备",
+      "category": "user_interface"
     },
     {
       "name": "reject_dull",
@@ -125,7 +151,9 @@
       "start_hz": 340,
       "end_hz": 170,
       "decay_seconds": 0.18,
-      "duration_seconds": 0.4
+      "duration_seconds": 0.4,
+      "description": "闷拒绝：低沉的短促闷响，操作被拒绝",
+      "category": "impacts"
     },
     {
       "name": "warn",
@@ -134,7 +162,9 @@
       "start_hz": 880,
       "end_hz": 660,
       "decay_seconds": 0.15,
-      "duration_seconds": 0.4
+      "duration_seconds": 0.4,
+      "description": "警示：两声轻促的提示音，车位将满",
+      "category": "alarms"
     },
     {
       "name": "win",
@@ -143,7 +173,9 @@
       "start_hz": 780,
       "end_hz": 1120,
       "decay_seconds": 0.3,
-      "duration_seconds": 0.8
+      "duration_seconds": 0.8,
+      "description": "胜利：上行的短乐句，通关",
+      "category": "games"
     },
     {
       "name": "fail",
@@ -152,7 +184,9 @@
       "start_hz": 300,
       "end_hz": 120,
       "decay_seconds": 0.4,
-      "duration_seconds": 0.8
+      "duration_seconds": 0.8,
+      "description": "失败：下滑的短乐句，未通关",
+      "category": "games"
     }
   ]
 }
