@@ -67,10 +67,10 @@ const named = (id: string, title: string) =>
   });
 
 /** A product with a slot attribute (ADR-0042 §9): items name the slot they are for; a slot's spec caps the height. */
-const skin = () =>
+const skin = (id = "skin") =>
   defineProduct({
-    id: "skin",
-    title: "皮肤",
+    id,
+    title: id,
     attributes: [
       { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
       { name: "target_slot", title: "目标册位", type: "STRING", required: false, source: "GIVEN" },
@@ -89,7 +89,7 @@ const skin = () =>
 export function shelfGame(
   options: {
     relic?: boolean;
-    /** Adds the `skin` product (slot attribute and spec). */
+    /** Adds the `skin` and `badge` products (slot attribute and spec). */
     slotted?: boolean;
     allocators?: readonly AllocatorDeclaration[];
     exporters?: readonly ExporterDeclaration[];
@@ -103,7 +103,7 @@ export function shelfGame(
       named("card", "卡"),
       named("deck", "卡组"),
       ...(options.relic === false ? [] : [named("relic", "遗物")]),
-      ...(options.slotted === true ? [skin()] : []),
+      ...(options.slotted === true ? [skin(), skin("badge")] : []),
     ],
     jobs: [],
     ...(options.allocators === undefined ? {} : { allocators: options.allocators }),

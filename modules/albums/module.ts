@@ -20,6 +20,7 @@ import {
   zipInPool,
 } from "@erp4/platform";
 import { ALLOCATE_JOB_TYPE, allocationPrecheck } from "./application/allocation.ts";
+import { applyManifest } from "./application/commands/apply-manifest.ts";
 import { applyPlan } from "./application/commands/apply-plan.ts";
 import { copyAlbum } from "./application/commands/copy-album.ts";
 import { createAlbum } from "./application/commands/create-album.ts";
@@ -100,6 +101,10 @@ export function albumsParts(options: AlbumsPartsOptions) {
     withdraw: async (tx, gameId, albumId, ifMatch) =>
       headOf(tx, deps, await withdrawAlbum(tx, deps, gameId, albumId, ifMatch)),
     copy: async (tx, gameId, albumId, name) => headOf(tx, deps, await copyAlbum(tx, deps, gameId, albumId, name)),
+    applyManifest: async (tx, gameId, request, validateOnly) => {
+      const outcome = await applyManifest(tx, deps, gameId, request, { validateOnly });
+      return outcome.kind === "CHECKED" ? outcome : { ...outcome, head: await headOf(tx, deps, outcome.album) };
+    },
     cells: (tx, gameId, albumId) => getAlbumCells(tx, deps, gameId, albumId),
     setCells: (tx, gameId, albumId, changes) => setCells(tx, deps, gameId, albumId, changes),
     placements: (tx, gameId, query) => listPlacements(tx, deps, gameId, query),

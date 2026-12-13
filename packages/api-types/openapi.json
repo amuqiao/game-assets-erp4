@@ -1241,6 +1241,80 @@
         ],
         "additionalProperties": false
       },
+      "ManifestApplication": {
+        "type": "object",
+        "properties": {
+          "exporter": {
+            "type": "string"
+          },
+          "base_digest": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "const": "erp4.slot-manifest/1"
+              },
+              "game_id": {
+                "type": "string"
+              },
+              "pack": {
+                "type": "string"
+              },
+              "slots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "renamed_from": {
+                      "type": "string"
+                    },
+                    "product_id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "brief": {
+                      "type": "string"
+                    },
+                    "spec": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "product_id",
+                    "spec"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "format",
+              "game_id",
+              "pack",
+              "slots"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "exporter",
+          "manifest"
+        ],
+        "additionalProperties": false
+      },
       "AlbumCopy": {
         "type": "object",
         "properties": {
@@ -6320,6 +6394,207 @@
           "slot_id",
           "cell_id",
           "item"
+        ],
+        "additionalProperties": false
+      },
+      "ManifestCheck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "digest": {
+            "type": "string"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/ManifestDiff"
+          }
+        },
+        "required": [
+          "ok",
+          "digest",
+          "diff"
+        ],
+        "additionalProperties": false
+      },
+      "ManifestDiff": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "product_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "product_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "变了的字段：spec、title、brief"
+                }
+              },
+              "required": [
+                "name",
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "renamed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "stale": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "revived": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "product_changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "from_product_id": {
+                  "type": "string"
+                },
+                "to_product_id": {
+                  "type": "string"
+                },
+                "removed_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "from_product_id",
+                "to_product_id",
+                "removed_item_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "cell_id": {
+                  "type": "string"
+                },
+                "item_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "cell_id",
+                "item_id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "added",
+          "updated",
+          "renamed",
+          "stale",
+          "revived",
+          "product_changed",
+          "conflicts"
+        ],
+        "additionalProperties": false,
+        "description": "stale：清单里已不存在的槽，保留到册位被移除；conflicts：格里的件不满足新条件，只列出、不移出；product_changed：旧格连件移出，建新空格"
+      },
+      "ManifestApplied": {
+        "type": "object",
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/Album"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/ManifestDiff"
+          }
+        },
+        "required": [
+          "album",
+          "digest",
+          "diff"
         ],
         "additionalProperties": false
       },
@@ -13570,6 +13845,143 @@
           },
           "412": {
             "description": "If-Match 不符",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "缺少 If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/albums:apply-manifest": {
+      "post": {
+        "operationId": "applyManifest",
+        "summary": "按槽位清单建册或更新册位（游戏仓库导出的清单；validate_only=true 只算差异与摘要）",
+        "tags": [
+          "albums"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManifestApplication"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "validate_only"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已应用（差异为空时不写库）；validate_only=true 时为预检结果（ok: true, digest, diff）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ManifestCheck"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ManifestApplied"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "已建册（带 ETag 与 Location）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestApplied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态不允许",
             "content": {
               "application/problem+json": {
                 "schema": {

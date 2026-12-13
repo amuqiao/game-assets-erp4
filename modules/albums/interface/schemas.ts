@@ -11,8 +11,16 @@ import {
   sortParam,
   validationPassedWith,
 } from "@erp4/platform";
+import { SLOT_MANIFEST_FORMAT } from "@erp4/sdk";
 import { z } from "zod";
-import { AlbumStateSchema, AllocationModeSchema, Cell, RemovedCell, SlotRequirement } from "../contract/schemas.ts";
+import {
+  AlbumStateSchema,
+  AllocationModeSchema,
+  Cell,
+  ManifestDiff,
+  RemovedCell,
+  SlotRequirement,
+} from "../contract/schemas.ts";
 
 const dateTime = z.iso.datetime();
 const AlbumName = z.string().trim().min(1).max(100);
@@ -112,4 +120,36 @@ export const exportHeaders = clientHeaders.extend({ "idempotency-key": idempoten
  */
 export const AlbumCandidateQuery = CandidateQuery.extend({ slot_id: z.string().optional() }).meta({
   id: "AlbumCandidateQuery",
+});
+
+/** One slot of a manifest: the shape is the contract (ADR-0042 §10); names, products and `spec` are judged with 422. */
+const ManifestSlotInput = z.strictObject({
+  name: z.string(),
+  renamed_from: z.string().optional(),
+  product_id: z.string(),
+  title: z.string().optional(),
+  brief: z.string().optional(),
+  spec: z.record(z.string(), z.unknown()),
+});
+
+/**
+ * A20: the exporter of the album the manifest creates or must already have, the digest of the manifest the client
+ * last applied (`base_digest`, required for an existing album unless `validate_only`), and the manifest itself.
+ */
+export const ManifestApplication = z
+  .strictObject({
+    exporter: z.string(),
+    base_digest: z.string().optional(),
+    manifest: z.strictObject({
+      format: z.literal(SLOT_MANIFEST_FORMAT),
+      game_id: z.string(),
+      pack: z.string(),
+      slots: z.array(ManifestSlotInput),
+    }),
+  })
+  .meta({ id: "ManifestApplication" });
+
+/** A20 `validate_only`: the digest and the diff, nothing written. */
+export const ManifestCheck = validationPassedWith({ digest: z.string(), diff: ManifestDiff }).meta({
+  id: "ManifestCheck",
 });

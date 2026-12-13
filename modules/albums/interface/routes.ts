@@ -31,6 +31,8 @@ import {
   Allocator,
   type Cell,
   Exporter,
+  ManifestApplied,
+  type ManifestDiff,
   Placement,
   type RemovedCell,
 } from "../contract/schemas.ts";
@@ -48,6 +50,8 @@ import {
   ExportRequest,
   exportHeaders,
   ifMatchHeaders,
+  ManifestApplication,
+  ManifestCheck,
   PlacementQuery,
   PlanApplication,
   SlotsCheck,
@@ -85,6 +89,15 @@ export interface AlbumsUseCases {
   publish(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
   withdraw(tx: Tx, gameId: string, albumId: string, ifMatch: string | undefined): Promise<Head>;
   copy(tx: Tx, gameId: string, albumId: string, name: string | undefined): Promise<Head>;
+  applyManifest(
+    tx: Tx,
+    gameId: string,
+    request: z.output<typeof ManifestApplication>,
+    validateOnly: boolean,
+  ): Promise<
+    | { kind: "CHECKED"; digest: string; diff: z.output<typeof ManifestDiff> }
+    | { kind: "WRITTEN"; head: Head; digest: string; diff: z.output<typeof ManifestDiff>; created: boolean }
+  >;
   cells(tx: Tx, gameId: string, albumId: string): Promise<z.output<typeof AlbumCells>>;
   setCells(tx: Tx, gameId: string, albumId: string, changes: z.output<typeof CellChanges>["changes"]): Promise<Cell[]>;
   placements(tx: Tx, gameId: string, query: z.output<typeof PlacementQuery>): Promise<Page<z.output<typeof Placement>>>;
@@ -264,6 +277,39 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         );
         if (outcome.kind === "CHECKED") return reply.send({ ok: true as const, removed: outcome.removed });
         return reply.header("etag", outcome.head.etag).send(outcome.head.view);
+      },
+    }),
+    defineRoute({
+      method: "POST",
+      url: collectionMethodPath(ALBUMS, "apply-manifest"),
+      schema: {
+        operationId: "applyManifest",
+        tags: [TAG],
+        summary: "按槽位清单建册或更新册位（游戏仓库导出的清单；validate_only=true 只算差异与摘要）",
+        params: gameParams,
+        querystring: validateOnlyQuery,
+        headers: clientHeaders,
+        body: ManifestApplication,
+        response: {
+          200: json(
+            "已应用（差异为空时不写库）；validate_only=true 时为预检结果（ok: true, digest, diff）",
+            z.union([ManifestCheck, ManifestApplied]).meta({ unionOneOf: true }),
+          ),
+          201: json("已建册（带 ETag 与 Location）", ManifestApplied),
+          ...problemResponses(404, 409, 422, 428),
+        },
+      },
+      handler: async (request, reply) => {
+        const gameId = request.params.game_id;
+        const outcome = await run(gameId, (tx) =>
+          useCases.applyManifest(tx, gameId, request.body, request.query.validate_only),
+        );
+        if (outcome.kind === "CHECKED")
+          return reply.send({ ok: true as const, digest: outcome.digest, diff: outcome.diff });
+        reply.header("etag", outcome.head.etag);
+        const body = { album: outcome.head.view, digest: outcome.digest, diff: outcome.diff };
+        if (!outcome.created) return reply.send(body);
+        return reply.code(201).header("location", location(gameId, outcome.head.view.id)).send(body);
       },
     }),
     defineRoute({

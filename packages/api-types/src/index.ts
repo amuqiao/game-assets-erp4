@@ -761,6 +761,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/albums:apply-manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按槽位清单建册或更新册位（游戏仓库导出的清单；validate_only=true 只算差异与摘要） */
+        post: operations["applyManifest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{game_id}/albums/{album_id}:publish": {
         parameters: {
             query?: never;
@@ -1557,6 +1574,26 @@ export interface components {
             name: string;
             requirements: components["schemas"]["SlotRequirement"][];
             id?: string;
+        };
+        ManifestApplication: {
+            exporter: string;
+            base_digest?: string;
+            manifest: {
+                /** @constant */
+                format: "erp4.slot-manifest/1";
+                game_id: string;
+                pack: string;
+                slots: {
+                    name: string;
+                    renamed_from?: string;
+                    product_id: string;
+                    title?: string;
+                    brief?: string;
+                    spec: {
+                        [key: string]: unknown;
+                    };
+                }[];
+            };
         };
         AlbumCopy: {
             name?: string;
@@ -2670,6 +2707,50 @@ export interface components {
             slot_id: string;
             cell_id: string;
             item: components["schemas"]["ItemSummary"];
+        };
+        ManifestCheck: {
+            /** @constant */
+            ok: true;
+            digest: string;
+            diff: components["schemas"]["ManifestDiff"];
+        };
+        /** @description stale：清单里已不存在的槽，保留到册位被移除；conflicts：格里的件不满足新条件，只列出、不移出；product_changed：旧格连件移出，建新空格 */
+        ManifestDiff: {
+            added: {
+                name: string;
+                product_id: string;
+            }[];
+            updated: {
+                name: string;
+                /** @description 变了的字段：spec、title、brief */
+                fields: string[];
+            }[];
+            renamed: {
+                from: string;
+                to: string;
+            }[];
+            stale: {
+                name: string;
+            }[];
+            revived: {
+                name: string;
+            }[];
+            product_changed: {
+                name: string;
+                from_product_id: string;
+                to_product_id: string;
+                removed_item_id: string | null;
+            }[];
+            conflicts: {
+                name: string;
+                cell_id: string;
+                item_id: string;
+            }[];
+        };
+        ManifestApplied: {
+            album: components["schemas"]["Album"];
+            digest: string;
+            diff: components["schemas"]["ManifestDiff"];
         };
         AlbumCells: {
             cells: components["schemas"]["Cell"][];
@@ -6582,6 +6663,99 @@ export interface operations {
             };
             /** @description If-Match 不符 */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 缺少 If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    applyManifest: {
+        parameters: {
+            query?: {
+                validate_only?: boolean;
+            };
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManifestApplication"];
+            };
+        };
+        responses: {
+            /** @description 已应用（差异为空时不写库）；validate_only=true 时为预检结果（ok: true, digest, diff） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManifestCheck"] | components["schemas"]["ManifestApplied"];
+                };
+            };
+            /** @description 已建册（带 ETag 与 Location） */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManifestApplied"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

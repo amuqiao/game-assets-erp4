@@ -128,6 +128,13 @@ const useCases: AlbumsUseCases = {
     guarded(ifMatch);
     throw new AppError("ALBUM_NOT_PUBLISHED");
   },
+  applyManifest: async (_tx, _game, request, validateOnly) => {
+    calls.push({ pack: request.manifest.pack, validateOnly });
+    const diff = { added: [], updated: [], renamed: [], stale: [], revived: [], product_changed: [], conflicts: [] };
+    if (request.base_digest === "bad") throw new AppError("ALBUM_MANIFEST_DIGEST_MISMATCH");
+    if (validateOnly) return { kind: "CHECKED", digest: "d1", diff };
+    return { kind: "WRITTEN", head, digest: "d1", diff, created: request.manifest.pack === "new" };
+  },
   copy: async (_tx, _game, _album, name) => ({
     view: { ...album, id: "copy-1", name: name ?? "第一册 副本" },
     etag: '"c"',
@@ -492,4 +499,30 @@ test("G6 / G7 list the platform's items (pages, no transaction needed)", async (
   const exporters = await app.inject({ method: "GET", url: url("/exporters?page_size=5"), headers: HOST });
   expect(exporters.statusCode).toBe(200);
   expect(exporters.json().items[0]).toMatchObject({ format: "zip", origin: "PLATFORM" });
+});
+
+const manifest = (pack: string, extra: object = {}) => ({
+  exporter: "zip",
+  manifest: { format: "erp4.slot-manifest/1", game_id: "example", pack, slots: [], ...extra },
+});
+
+test("A20 creates with 201, ETag and Location; an existing pack answers 200; validate_only answers ok with the diff", async () => {
+  const post = (payload: object, query = "") =>
+    app.inject({ method: "POST", url: url(`/albums:apply-manifest${query}`), headers: WRITE, payload });
+  const created = await post(manifest("new"));
+  expect(created.statusCode).toBe(201);
+  expect(created.headers.etag).toBe(ETAG);
+  expect(created.headers.location).toBe(`/api/games/example/albums/${ID}`);
+  expect(created.json()).toMatchObject({ album: { id: ID }, digest: "d1", diff: { added: [] } });
+  const existing = await post({ ...manifest("old"), base_digest: "d0" });
+  expect(existing.statusCode).toBe(200);
+  expect(existing.json()).toMatchObject({ digest: "d1" });
+  const checked = await post(manifest("old"), "?validate_only=true");
+  expect(checked.statusCode).toBe(200);
+  expect(checked.json()).toMatchObject({ ok: true, digest: "d1" });
+  expect((await post({ ...manifest("old"), base_digest: "bad" })).json()).toMatchObject({
+    code: "ALBUM_MANIFEST_DIGEST_MISMATCH",
+  });
+  // The shape is the contract: another format is a 400.
+  expect((await post(manifest("old", { format: "other/1" }))).statusCode).toBe(400);
 });

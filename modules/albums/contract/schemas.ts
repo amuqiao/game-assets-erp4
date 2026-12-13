@@ -169,3 +169,40 @@ export type Placement = z.output<typeof Placement>;
 export type Allocator = z.output<typeof Allocator>;
 export type Exporter = z.output<typeof Exporter>;
 export type AllocationResult = z.output<typeof AllocationResult>;
+
+/** What one application of a slot manifest changes (ADR-0042 §10); a slot with several changes appears under each. */
+export const ManifestDiff = z
+  .strictObject({
+    added: z.array(z.strictObject({ name: z.string(), product_id: z.string() })),
+    updated: z.array(
+      z.strictObject({
+        name: z.string(),
+        fields: z.array(z.string()).meta({ description: "变了的字段：spec、title、brief" }),
+      }),
+    ),
+    renamed: z.array(z.strictObject({ from: z.string(), to: z.string() })),
+    stale: z.array(z.strictObject({ name: z.string() })),
+    revived: z.array(z.strictObject({ name: z.string() })),
+    product_changed: z.array(
+      z.strictObject({
+        name: z.string(),
+        from_product_id: z.string(),
+        to_product_id: z.string(),
+        removed_item_id: z.string().nullable(),
+      }),
+    ),
+    conflicts: z.array(z.strictObject({ name: z.string(), cell_id: z.string(), item_id: z.string() })),
+  })
+  .meta({
+    id: "ManifestDiff",
+    description:
+      "stale：清单里已不存在的槽，保留到册位被移除；conflicts：格里的件不满足新条件，只列出、不移出；product_changed：旧格连件移出，建新空格",
+  });
+
+/**
+ * A20's result: the album as it is now, the manifest digest the album holds afterwards (the one to send as
+ * `base_digest` next time) and the diff. An empty diff writes nothing and the digest is the one already held.
+ */
+export const ManifestApplied = z
+  .strictObject({ album: Album, digest: z.string(), diff: ManifestDiff })
+  .meta({ id: "ManifestApplied" });
