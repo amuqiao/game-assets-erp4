@@ -20,7 +20,7 @@
 
 ```
 domain/          structure.ts（结构检查、展开、:set-slots 协调；预检 removed[] 与正式请求同一函数）、rules.ts（actions 与用例共用的判定）、cell-changes.ts（:set-cells 请求内重复、逐格冲突）、allocation.ts（目标格、recommended_first、算子输出检查、规范化、应用后唯一性、读取量）、plan.ts（:apply-plan 逐格核对与应用后唯一性）、export.ts（512 MB、规范化清单、下载文件名）
-application/     ports.ts（AlbumStore）、deps.ts（写操作共同步骤：404 → 锁册行 → ALBUM_DELETED → If-Match）、views.ts、queries.ts（A1、A3、A11、A18、A19、引用检查器）、operators.ts（G6 / G7 列表、默认算子规则、平台算子与导出器）、allocation.ts（A14 前置检查、受理钩子、执行）、export.ts（A17 前置检查、受理钩子、执行）、commands/（一个写操作一个文件，含 apply-plan.ts）
+application/     ports.ts（AlbumStore）、deps.ts（写操作共同步骤：404 → 锁册行 → ALBUM_DELETED → If-Match）、views.ts、queries.ts（A1、A3、A11、A18、A19、引用检查器）、asset-pack.ts（平台导出器 `asset-pack`：交付映射 → 条目 → 包；提前拒绝与发布预跑 `deliveryProblems`）、media.ts（从 WAV 头读 `sample_frames`，按摘要记住）、operators.ts（G6 / G7 列表、默认算子规则、平台算子与导出器）、allocation.ts（A14 前置检查、受理钩子、执行）、export.ts（A17 前置检查、受理钩子、执行）、commands/（一个写操作一个文件，含 apply-plan.ts）
 infrastructure/  album-store.ts（SQL；排序键在册行锁内重写；可延迟唯一约束的切换与 23505 映射；`snapshot` = REPEATABLE READ READ ONLY）、tables.ts
 interface/       routes.ts（解析、拒绝未知游戏、开事务、ETag / Location / Idempotency-Replayed 头）、jobs.ts（两个 Job 类型、两个分区队列、对象动作提交）
 ```

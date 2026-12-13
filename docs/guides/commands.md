@@ -28,7 +28,7 @@
 | `pnpm drill:game` | 游戏接入演练：临时 worktree 里用脚手架建游戏、按接入步骤接入 host、合同导出，再跑类型检查、依赖规则、新游戏 unit（含 Job 与工具接入测试）、工具 G10/G11（http）与合同测试，无论成败清理 worktree 与分支；约一两分钟，不进 `verify:full`；改脚手架、SDK 公开面、host 装配、example 模板时跑；日志 `var/drill-<时间>.log`；基于当前树，有未跟踪文件时先 `git add` |
 | `pnpm db:generate` | 由表定义生成迁移 |
 | `pnpm db:check` | 检查迁移与表定义一致 |
-| `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types` |
+| `pnpm contract:export` | 导出 OpenAPI 合同与 `@erp4/api-types`，并重生成素材包的 JSON Schema 与示例包（`packages/sdk/schema`、`packages/sdk/examples/asset-pack`） |
 | `pnpm players:build` | 构建全部游戏的试玩器（`--watch` 由 PM2 的 `players` 进程使用） |
 | `pnpm erp4` | CLI 入口，读 `.env`（见 §4） |
 
@@ -92,7 +92,7 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 
 `png`、`audio` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
 
-交付包的同步用两个调用：`erp4 api applyManifest --param game_id=<游戏> --body @清单.json`（请求体 `{ exporter, base_digest?, manifest }`，加 `--param validate_only=true` 只看差异；已存在的册必须带上次的 `base_digest`），发布后 `erp4 api exportAlbum --param game_id=<游戏> --param album_id=<册> --body '{}'` 受理导出 Job，文件按 J12 下载，其中 `pack.json` 是 `erp4.pack/1`（ADR-0042 §9–§10）。
+交付包的同步用两个调用：`erp4 api applyManifest --param game_id=<游戏> --body @清单.json`（请求体 `{ exporter, base_digest?, manifest }`，加 `--param validate_only=true` 只看差异；已存在的册必须带上次的 `base_digest`），发布后 `erp4 api exportAlbum --param game_id=<游戏> --param album_id=<册> --body '{}'` 受理导出 Job，文件按 J12 下载，册的交付导出器是 `asset-pack` 时，包里的 `asset-pack.json` 是 `erp4.asset-pack` 1.0，用 `@erp4/sdk/asset-pack` 的 `readAssetPack` 读（ADR-0044）。
 
 不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。游戏工具也不设逐工具命令：列出 `erp4 api listTools --param game_id=<游戏>`，调用 `erp4 api callTool --param game_id=<游戏> --param tool_name=<工具> --body @入参.json`（请求体 `{ "input": {...} }`，ADR-0027 §8）。
 

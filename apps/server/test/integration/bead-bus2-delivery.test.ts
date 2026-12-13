@@ -1,8 +1,9 @@
-// bead-bus2 的交付全链路（假供应商，PostgreSQL + MinIO，worker 在本进程；ADR-0042 §9、§10，M12 阶段 2b 块 7）：
+// bead-bus2 的交付全链路（假供应商，PostgreSQL + MinIO，worker 在本进程；ADR-0042 §9、ADR-0044 §7，阶段 2c 块 5）：
 // 槽位清单经 A20 建册（`validate_only` 的差异与正式应用按槽名一致）→ 假供应商生产皮肤图、界面图，本地合成音效 →
-// 自动分配（同名槽优先）→ 发布 → 用 `bead-bus2.skin`、`bead-bus2.audio` 导出 → `pack.json` 列出清单的每个槽且各有文件
-// （零缺口）。不满足条件的件放不进格（A12 报 `CELL_SPEC_MISMATCH`）。
+// 自动分配（同名槽优先）→ 发布 → 用平台的 `asset-pack` 导出 → `readAssetPack` 读出清单的每个槽且各有文件
+// （零缺口，校验和与大小全对）。不满足条件的件放不进格（A12 报 `CELL_SPEC_MISMATCH`）。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
+import { readAssetPack } from "@erp4/sdk/asset-pack";
 import { encodePng } from "@erp4/sdk/png";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type AlbumsHarness, call, HOST, type JobBody, openAlbumsHarness, readZip, settled } from "./albums-harness.ts";
@@ -108,7 +109,10 @@ async function exportPack(albumId: string) {
   });
   expect(response.statusCode).toBe(200);
   const entries = readZip(new Uint8Array(response.rawPayload));
-  return { entries, pack: JSON.parse(new TextDecoder().decode(entries["pack.json"])) };
+  // readAssetPack checks every file's presence, size and sha256 and every cross-entry rule; a gap or a mismatch throws.
+  const pack = readAssetPack(entries);
+  expect(pack.rejected).toEqual([]);
+  return { entries, pack };
 }
 
 test("fake chain: A20 → produce → allocate (same name first) → publish → export; zero gaps, mismatching items kept out", async () => {
@@ -125,13 +129,13 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   const style = finalized.result.items[0].item_id as string;
 
   // ── A20: the skin pack. `validate_only` and the real run give the same diff, compared by slot name.
-  const first = await apply("bead-bus2.skin", manifest("toy.art", [slotOf("car.body", skinSpec(64))]));
+  const first = await apply("asset-pack", manifest("toy.art", [slotOf("car.body", skinSpec(64))]));
   expect(first.status, JSON.stringify(first.body)).toBe(201);
   const albumId = first.body.album.id as string;
   const second = manifest("toy.art", [slotOf("car.body", skinSpec(64)), slotOf("car.wheel", skinSpec(64))]);
-  const checked = await apply("bead-bus2.skin", second, true);
+  const checked = await apply("asset-pack", second, true);
   expect(checked.status, JSON.stringify(checked.body)).toBe(200);
-  const real = await apply("bead-bus2.skin", second, false, first.body.digest);
+  const real = await apply("asset-pack", second, false, first.body.digest);
   expect(real.status, JSON.stringify(real.body)).toBe(200);
   expect(names(checked.body.diff.added)).toEqual(["car.wheel"]);
   expect(names(checked.body.diff.added)).toEqual(names(real.body.diff.added));
@@ -170,10 +174,15 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   expect(placed.map((c) => c.item.id)).toEqual([body, wheel]);
 
   const skin = await exportPack(albumId);
-  expect(skin.pack).toMatchObject({ delivery: true, exporter: "bead-bus2.skin", pack: "toy.art" });
+  expect(skin.pack).toMatchObject({ delivery: true, projection: false, game_id: GAME, pack: "toy.art" });
   expect(skin.pack.manifest_digest).toBe(real.body.digest);
-  expect(skin.pack.files.map((f: { slot: string }) => f.slot).sort()).toEqual(["car.body", "car.wheel"]);
-  for (const file of skin.pack.files as { path: string }[]) expect(skin.entries[file.path]).toBeDefined();
+  expect(
+    skin.pack.entries.map((e) => [e.key, e.kind, (e as { grid?: { frames: number } }).grid?.frames]).sort(),
+  ).toEqual([
+    ["car.body", "image", 1],
+    ["car.wheel", "image", 1],
+  ]);
+  expect(Object.keys(skin.entries).sort()).toEqual(["asset-pack.json", "car.body.png", "car.wheel.png"]);
 
   // ── Audio: a pack of one canonical sound effect synthesized locally (free).
   await put("/audio-settings", {
@@ -182,7 +191,7 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
     voice: { provider: null, default_model: null },
   });
   const audioManifest = manifest("toy.sfx", [slotOf("sfx.ui", { type: "SFX", loop: false }, "audio")]);
-  const audio = await apply("bead-bus2.audio", audioManifest);
+  const audio = await apply("asset-pack", audioManifest);
   expect(audio.status, JSON.stringify(audio.body)).toBe(201);
   // The synthesized click is too quiet for the SFX target (its short transient hits the true-peak limit first), so
   // the fake model's clip, normalized by the conform step to the target loudness, is the sound for the slot.
@@ -196,9 +205,7 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   });
   await allocateAndPublish(audio.body.album.id);
   const sfx = await exportPack(audio.body.album.id);
-  expect(sfx.pack).toMatchObject({ delivery: true, exporter: "bead-bus2.audio", pack: "toy.sfx" });
-  expect(sfx.pack.files.map((f: { slot: string; path: string }) => [f.slot, f.path])).toEqual([
-    ["sfx.ui", "sfx.ui.wav"],
-  ]);
-  expect(sfx.entries["sfx.ui.wav"]).toBeDefined();
+  expect(sfx.pack).toMatchObject({ delivery: true, pack: "toy.sfx" });
+  expect(sfx.pack.entries.map((e) => [e.key, e.path, e.kind])).toEqual([["sfx.ui", "sfx.ui.wav", "audio"]]);
+  expect((sfx.pack.entries[0] as { audio?: { sample_frames: number } }).audio?.sample_frames).toBeGreaterThan(0);
 });
