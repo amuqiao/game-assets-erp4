@@ -90,7 +90,7 @@ export function mergeChart(a: Admission): ChartBlock | null {
           ...a.merges.map((m, i) => ({
             x: i + 1,
             y: m.fidelity,
-            note: `${colorName(m.from)} 并入 ${colorName(m.into)}，色差 ${round(m.deltaE, 2)}，改色 ${m.changedCells} 格，剩 ${m.colors} 色`,
+            note: `${colorName(m.from)} 并入 ${colorName(m.into)}，色差 ${round(m.deltaE, 2)}${m.reason === "distinct" ? "（< 同图最小色差）" : ""}，改色 ${m.changedCells} 格，剩 ${m.colors} 色`,
           })),
         ],
       },

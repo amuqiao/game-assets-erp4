@@ -1,8 +1,10 @@
 // 五个预设尺寸的测试夹具（B2-0014 §1）：用设计包真实画作（test/fixtures/artworks）按最近邻放大到预设格数，确定、
 // 不依赖生图。17×18 取留空的单主体（cat，3 色）；其余取铺满的场景（14×19，7 色），38×42 与 38×52 再把右半边的
-// 每种颜色换成新键（颜色翻倍到 14 色），让颜色数落进该尺寸的区间。
+// 每种颜色换成与全图所有颜色色差都不小于 `PICTURE_MIN_DELTA_E` 的新键（颜色翻倍到 14 色），让颜色数落进该尺寸的区间。
 import { readFileSync } from "node:fs";
-import { type SizeKey, sizePreset } from "../../../src/shared/index.ts";
+import { paletteDistance } from "../../../src/server/art/color.ts";
+import { PALETTE, type SizeKey, sizePreset } from "../../../src/shared/index.ts";
+import { PICTURE_MIN_DELTA_E } from "../../../src/shared/limits.ts";
 
 interface Art {
   readonly name: string;
@@ -40,17 +42,35 @@ export interface PresetGrid {
   readonly rows: readonly string[];
 }
 
-/** 预设尺寸的夹具网格（最近邻放大；`split` 时右半边每色换成「原键 + 颜色数」的新键）。 */
+const paletteIndex = (key: string) => PALETTE.findIndex((c) => c.key === key);
+
+/** 给每个原键按序挑一个新键：与已选的全部键色差都 ≥ 门槛（贪心、确定）。 */
+function splitKeys(keys: readonly string[]): ReadonlyMap<string, string> {
+  const taken = [...keys];
+  const map = new Map<string, string>();
+  for (const k of keys) {
+    const next = PALETTE.find((c) =>
+      taken.every((t) => paletteDistance(paletteIndex(c.key), paletteIndex(t)) >= PICTURE_MIN_DELTA_E),
+    );
+    if (next === undefined) throw new Error(`no palette color is distinct enough to split ${k}`);
+    taken.push(next.key);
+    map.set(k, next.key);
+  }
+  return map;
+}
+
+/** 预设尺寸的夹具网格（最近邻放大；`split` 时右半边每色换成色差足够的新键）。 */
 export function presetGrid(size: SizeKey): PresetGrid {
   const { width, height } = sizePreset(size);
   const { art, split } = SOURCES[size];
   const keys = [...new Set(art.rows.join("").replaceAll(".", ""))].sort();
+  const right = split ? splitKeys(keys) : new Map<string, string>();
   const rows = Array.from({ length: height }, (_, r) => {
     const src = art.rows[Math.floor((r * art.height) / height)] as string;
     return Array.from({ length: width }, (_, c) => {
       const ch = src[Math.floor((c * art.width) / width)] as string;
       if (!split || ch === "." || c < width / 2) return ch;
-      return String.fromCharCode(97 + keys.length + keys.indexOf(ch));
+      return right.get(ch) as string;
     }).join("");
   });
   return { size, name: art.name, width, height, rows };

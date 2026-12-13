@@ -31,6 +31,8 @@ export interface MergeStep extends PairReading {
   readonly from: string;
   /** 并入的颜色键（珠子多的一色，仍是调色板里已有的那一色）。 */
   readonly into: string;
+  /** 本轮为何合并：`count` = 颜色数超过上限；`distinct` = 颜色数已够，但这一对色差 < `PICTURE_MIN_DELTA_E`。 */
+  readonly reason: "count" | "distinct";
   /** 本轮改色的格数（被并掉的颜色在本轮之前的珠子数）。 */
   readonly changedCells: number;
   /** 本轮之后的颜色数。 */
@@ -183,6 +185,7 @@ export function mergeToN(grid: Grid, n: number): MergeResult {
     for (let k = 0; k < cells.length; k++) if ((original[k] as number) >= 0 && cells[k] === original[k]) same += 1;
     steps.push({
       ...chosen,
+      reason: tooMany ? "count" : "distinct",
       from: keyOf(from),
       into: keyOf(into),
       changedCells: adj.counts[from] as number,

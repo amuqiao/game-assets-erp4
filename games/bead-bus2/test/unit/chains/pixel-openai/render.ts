@@ -115,7 +115,7 @@ export function pixelArtGrid(
   width: number,
   height: number,
   seed: bigint,
-  keys = "jouqwltd",
+  keys = "jouqwdKB",
 ): {
   width: number;
   height: number;

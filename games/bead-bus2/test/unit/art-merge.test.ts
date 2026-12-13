@@ -35,16 +35,16 @@ describe("pair readings: shared edges, perimeters, contact ratio and cost", () =
 });
 
 describe("mergeToN: the criterion", () => {
-  // Blue (J) background; lemon (x) sun touching gold (w); green (A) bush and grass green (B) bush far apart.
-  const scene = grid(["JJJJJJJJ", "JxxwwJJJ", "JxxwwJJJ", "JJJJJJJJ", "JAAJJBBB", "JAAJJBBB"]);
+  // Blue (J) background; rose (g) sun touching watermelon red (h); green (A) bush and grass green (B) bush far apart.
+  const scene = grid(["JJJJJJJJ", "JgghhJJJ", "JgghhJJJ", "JJJJJJJJ", "JAAJJBBB", "JAAJJBBB"]);
 
   test("colors that do not touch merge before a nearer pair that shares a boundary", () => {
-    // Lemon–gold is the nearest pair here, yet it touches; green–grass green is farther apart in color but never touch.
-    expect(dE("w", "x")).toBeLessThan(dE("A", "B"));
+    // Rose–watermelon red is the nearest pair here, yet it touches; green–grass green is farther apart in color but never touch.
+    expect(dE("g", "h")).toBeLessThan(dE("A", "B"));
     const all = pairReadings(scene);
     const nearest = all.reduce((best, r) => (r.deltaE < best.deltaE ? r : best));
-    expect(nearest.pair).toEqual(["w", "x"]);
-    expect(reading(scene, "w", "x")?.r).toBeCloseTo(2 / 8, 12);
+    expect(nearest.pair).toEqual(["g", "h"]);
+    expect(reading(scene, "g", "h")?.r).toBeCloseTo(2 / 8, 12);
     expect(reading(scene, "A", "B")?.r).toBe(0);
 
     expect(colorsOf(scene)).toBe(5);
@@ -55,14 +55,14 @@ describe("mergeToN: the criterion", () => {
     expect(step).toMatchObject({ pair: ["A", "B"], from: "A", into: "B", r: 0, changedCells: 4, colors: 4 });
     expect(step?.cost).toBe(dE("A", "B"));
     expect(step?.fidelity).toBeCloseTo(1 - 4 / beadsOf(scene), 12);
-    expect(merged.grid.rows).toEqual(["JJJJJJJJ", "JxxwwJJJ", "JxxwwJJJ", "JJJJJJJJ", "JBBJJBBB", "JBBJJBBB"]);
+    expect(merged.grid.rows).toEqual(["JJJJJJJJ", "JgghhJJJ", "JgghhJJJ", "JJJJJJJJ", "JBBJJBBB", "JBBJJBBB"]);
   });
 
   test("the touching pair waits until it is the cheapest; equal beads merge the later color into the earlier", () => {
     const merged = mergeToN(scene, 3);
     expect(merged.steps.map((s) => [s.pair.join(""), s.from, s.into])).toEqual([
       ["AB", "A", "B"],
-      ["wx", "x", "w"],
+      ["gh", "h", "g"],
     ]);
     expect(merged.steps[1]?.r).toBeCloseTo(2 / 8, 12);
   });
@@ -97,7 +97,7 @@ describe("mergeToN: steps, fidelity and determinism", () => {
   const picture = grid([
     "KKKKKKKKKK",
     "KKffKKKxxK",
-    "KfffwKKxxK",
+    "KfffKKKxxK",
     "KKKKKKKKKK",
     "BBBBAAABBB",
     "ByyyBBAABB",
