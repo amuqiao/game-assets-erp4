@@ -1,0 +1,158 @@
+{
+  "note": "本地合成音效的预设（ERP4 ADR-0042 §7「本地合成」）：类别名用本游戏的槽语义，一个类别 = 一个声源 + 起止音高 + 衰减；声源、音高与衰减是起点，听感不对改这里或在生产参数里覆盖。照 gaa 的 PRESETS 与 `_preset_layers`。",
+  "presets": [
+    {
+      "name": "ui_click",
+      "title": "界面点击",
+      "source": "triangle",
+      "start_hz": 950,
+      "end_hz": 620,
+      "decay_seconds": 0.04,
+      "duration_seconds": 0.12
+    },
+    {
+      "name": "popup",
+      "title": "弹窗弹出",
+      "source": "sine",
+      "start_hz": 520,
+      "end_hz": 780,
+      "decay_seconds": 0.1,
+      "duration_seconds": 0.25
+    },
+    {
+      "name": "tick",
+      "title": "计数滴答",
+      "source": "triangle",
+      "start_hz": 1400,
+      "end_hz": 1200,
+      "decay_seconds": 0.03,
+      "duration_seconds": 0.1
+    },
+    {
+      "name": "board",
+      "title": "小人上车",
+      "source": "triangle",
+      "start_hz": 540,
+      "end_hz": 310,
+      "decay_seconds": 0.1,
+      "duration_seconds": 0.25
+    },
+    {
+      "name": "full",
+      "title": "车坐满",
+      "source": "sine",
+      "start_hz": 620,
+      "end_hz": 920,
+      "decay_seconds": 0.12,
+      "duration_seconds": 0.4
+    },
+    {
+      "name": "depart",
+      "title": "发车",
+      "source": "saw",
+      "start_hz": 220,
+      "end_hz": 480,
+      "decay_seconds": 0.18,
+      "duration_seconds": 0.5
+    },
+    {
+      "name": "honk",
+      "title": "鸣笛",
+      "source": "square",
+      "start_hz": 360,
+      "end_hz": 330,
+      "decay_seconds": 0.2,
+      "duration_seconds": 0.45
+    },
+    {
+      "name": "car_roll",
+      "title": "车辆滚动",
+      "source": "saw",
+      "start_hz": 70,
+      "end_hz": 140,
+      "decay_seconds": 0.35,
+      "duration_seconds": 0.6
+    },
+    {
+      "name": "car_brake",
+      "title": "刹车",
+      "source": "noise",
+      "start_hz": 380,
+      "end_hz": 900,
+      "decay_seconds": 0.18,
+      "duration_seconds": 0.35
+    },
+    {
+      "name": "door_open",
+      "title": "开门",
+      "source": "noise",
+      "start_hz": 380,
+      "end_hz": 900,
+      "decay_seconds": 0.12,
+      "duration_seconds": 0.3
+    },
+    {
+      "name": "door_close",
+      "title": "关门",
+      "source": "noise",
+      "start_hz": 460,
+      "end_hz": 220,
+      "decay_seconds": 0.12,
+      "duration_seconds": 0.3
+    },
+    {
+      "name": "door_bump",
+      "title": "门磕碰",
+      "source": "noise",
+      "start_hz": 180,
+      "end_hz": 90,
+      "decay_seconds": 0.15,
+      "duration_seconds": 0.3
+    },
+    {
+      "name": "reject_soft",
+      "title": "轻拒绝",
+      "source": "triangle",
+      "start_hz": 340,
+      "end_hz": 250,
+      "decay_seconds": 0.12,
+      "duration_seconds": 0.3
+    },
+    {
+      "name": "reject_dull",
+      "title": "闷拒绝",
+      "source": "square",
+      "start_hz": 340,
+      "end_hz": 170,
+      "decay_seconds": 0.18,
+      "duration_seconds": 0.4
+    },
+    {
+      "name": "warn",
+      "title": "警示",
+      "source": "square",
+      "start_hz": 880,
+      "end_hz": 660,
+      "decay_seconds": 0.15,
+      "duration_seconds": 0.4
+    },
+    {
+      "name": "win",
+      "title": "胜利",
+      "source": "sine",
+      "start_hz": 780,
+      "end_hz": 1120,
+      "decay_seconds": 0.3,
+      "duration_seconds": 0.8
+    },
+    {
+      "name": "fail",
+      "title": "失败",
+      "source": "saw",
+      "start_hz": 300,
+      "end_hz": 120,
+      "decay_seconds": 0.4,
+      "duration_seconds": 0.8
+    }
+  ]
+}

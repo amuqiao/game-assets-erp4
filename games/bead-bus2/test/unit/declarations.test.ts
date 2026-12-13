@@ -46,6 +46,10 @@ describe("game", () => {
       "skin_image",
       "ui_image",
       "asset_sheet",
+      "reference_audio",
+      "sound_style",
+      "sfx",
+      "music",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -67,6 +71,10 @@ describe("game", () => {
       "bead_bus2.asset_sheet_generate",
       "bead_bus2.asset_sheet_slice",
       "bead_bus2.asset_sheet_slice_ui",
+      "bead_bus2.sound_style_finalize",
+      "bead_bus2.sfx_synthesize",
+      "bead_bus2.sfx_conform",
+      "bead_bus2.music_conform",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -99,6 +107,8 @@ describe("game", () => {
       "BEAD_BUS2_ASSET_NOT_ADMITTED",
       "BEAD_BUS2_GRID_UNMET",
       "BEAD_BUS2_REFERENCE_UNUSABLE",
+      "BEAD_BUS2_AUDIO_UNUSABLE",
+      "BEAD_BUS2_AUDIO_RANGE",
       "BEAD_BUS2_SHEET_UNMET",
       "BEAD_BUS2_PROMPT_TOO_LONG",
       "BEAD_BUS2_SPEC_INVALID",
@@ -383,6 +393,16 @@ describe("jobs", () => {
       ]),
       // 组图切分（ADR-0042 §6）：免费的叶子。
       ...["asset_sheet_slice", "asset_sheet_slice_ui"].map((key) => [
+        `bead_bus2.${key}`,
+        "PRODUCTION",
+        "LEAF",
+        "PUBLIC",
+        null,
+        false,
+        beadBus2Game.jobs.find((j) => j.type === `bead_bus2.${key}`)?.timeout_ms ?? null,
+      ]),
+      // 音频（ADR-0042 §7）：定版、本地合成与规整都是免费的叶子。
+      ...["sound_style_finalize", "sfx_synthesize", "sfx_conform", "music_conform"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "LEAF",

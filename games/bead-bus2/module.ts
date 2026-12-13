@@ -12,6 +12,7 @@ import {
   defineProduct,
   REPORT_MEDIA_TYPE,
 } from "@erp4/sdk";
+import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import {
   ART_CELLS_MAX,
   ART_PREFERENCES,
@@ -132,6 +133,20 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "指定参考不能用",
     hint: "分层的皮肤图按行叠着几层，交给模型会误导；改用未分层的整图（如参考图）作指定参考；没有买图",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_AUDIO_UNUSABLE",
+    status: null,
+    title: "音频不能用",
+    hint: "详情里是音频工序的错误码与原因（认不出格式、解码失败、不是规范 WAV）；换一件参考音频，或重新导出源文件",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_AUDIO_RANGE",
+    status: null,
+    title: "截取或循环的范围不对",
+    hint: "起点超出音频、目标长度为空，或交叉淡化放不进这段音频；改截取与循环参数",
     retryable: false,
   },
   {
@@ -1002,7 +1017,7 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS, assetSheet],
+  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS, assetSheet, ...AUDIO_PRODUCTS],
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,
@@ -1016,6 +1031,7 @@ export const beadBus2Game = defineGame({
     ...SKIN_JOBS,
     skinPartsGenerate,
     ...SHEET_JOBS,
+    ...AUDIO_JOBS,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

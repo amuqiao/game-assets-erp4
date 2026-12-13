@@ -2,6 +2,7 @@
 // 合法、每个类型（含内部子类型 level_build / level_measure）都被执行到。与 `conformance.test.ts`（出关组件合格测试，
 // B2-0014 §1.1）是两回事。用例用最小尺寸与最少候选，守 unit 单例 5 秒上限。
 
+import { encodeWav } from "@erp4/sdk/audio";
 import { encodePng, pickGrid } from "@erp4/sdk/png";
 import { describeJobContract } from "@erp4/sdk/testing";
 import { beadBus2Game } from "../../module.ts";
@@ -59,6 +60,17 @@ const REFERENCE = {
   attributes: { name: "参考", width: 2, height: 2 },
   content: encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }),
   media_type: "image/png",
+};
+/** 参考音频的输入件：1.2 秒确定的双声道 WAV。 */
+const AUDIO_REFERENCE = {
+  item_id: "ra-1",
+  product: "reference_audio",
+  attributes: { name: "导入的音频" },
+  content: encodeWav({
+    sampleRate: 48_000,
+    channels: [0, 1].map(() => Float32Array.from({ length: 57_600 }, (_, i) => 0.3 * Math.sin(i / 8))),
+  }),
+  media_type: "audio/wav",
 };
 const STYLE_ITEM = {
   item_id: "style-1",
@@ -208,6 +220,35 @@ describeJobContract(beadBus2Game, [
     type: "bead_bus2.style_finalize",
     params: { name: "暖色", label: "v1", references: [REFERENCE.item_id], prompt_prefix: "flat" },
     inputs: { references: [REFERENCE] },
+  },
+  // 音频（ADR-0042 §7）：定版读参考音频；合成不要输入；规整读一件参考音频。
+  {
+    name: "sound_style_finalize",
+    type: "bead_bus2.sound_style_finalize",
+    params: { name: "玩具声", label: "v1", references: [AUDIO_REFERENCE.item_id], prompt_prefix: "wooden" },
+    inputs: { references: [AUDIO_REFERENCE] },
+  },
+  {
+    name: "sfx_synthesize (preset)",
+    type: "bead_bus2.sfx_synthesize",
+    params: { target_slot: "sfx.board", preset: "board" },
+  },
+  {
+    name: "sfx_conform",
+    type: "bead_bus2.sfx_conform",
+    params: { target_slot: "sfx.board", derived_from_reference_audio: [AUDIO_REFERENCE.item_id] },
+    inputs: { derived_from_reference_audio: [AUDIO_REFERENCE] },
+  },
+  {
+    name: "music_conform (trim and loop)",
+    type: "bead_bus2.music_conform",
+    params: {
+      target_slot: "music.bgm",
+      derived_from_reference_audio: [AUDIO_REFERENCE.item_id],
+      trim: { start_ms: 0, length_ms: 800 },
+      loop: { crossfade_ms: 100 },
+    },
+    inputs: { derived_from_reference_audio: [AUDIO_REFERENCE] },
   },
   {
     name: "reference_image_generate (with a style)",

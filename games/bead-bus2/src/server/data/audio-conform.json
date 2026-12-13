@@ -1,0 +1,23 @@
+{
+  "note": "音频规整令牌（ERP4 ADR-0042 §7、§17）：规整工序的目标与上限，按产品给；初值取自 gaa 的经验。验收阈值不在这里，在册位条件里。",
+  "sfx": {
+    "channels": 1,
+    "target_lufs": -14,
+    "true_peak_ceiling_db": -1,
+    "max_limiter_gain_db": 8,
+    "max_head_silence_ms": 10,
+    "max_tail_silence_ms": 50,
+    "max_duration_ms": 10000
+  },
+  "music": {
+    "channels": 2,
+    "target_lufs": -16,
+    "true_peak_ceiling_db": -1,
+    "max_limiter_gain_db": 8,
+    "max_head_silence_ms": 0,
+    "max_tail_silence_ms": 0,
+    "max_duration_ms": 300000
+  },
+  "trim": { "fade_ms": 300 },
+  "loop": { "crossfade_ms": 2000 }
+}
