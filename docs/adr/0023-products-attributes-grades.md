@@ -22,7 +22,7 @@
 
 - 属性名 snake_case；游戏声明属性必须给 `type`；类型不在集合内、约束与类型不符、`ENUM` 缺值或缺中文 → 装配失败。
 - OpenAPI 中 `AttributeType` 是枚举，`AttributeValue` 是上述值形状的联合；每种类型的值形状写在 schema 描述里。
-- 属性声明：`{ name, title, type, item_type?, constraints, enum_values?, required, source: GIVEN | MEASURED, unit?, description?, key? }`（不含渲染、格式、列宽）；`key` 标记关键属性：最能代表该件的事实（1–8 个，游戏事实），怎么展示由前端决定（件详情头部的关键属性条，ADR-0034 §8）。
+- 属性声明：`{ name, title, type, item_type?, constraints, enum_values?, required, source: GIVEN | MEASURED | PRODUCED, unit?, description?, key? }`（不含渲染、格式、列宽）；`PRODUCED` 由产件 Job 写入、客户端只读：必须可选（装配校验 `PRODUCED` ⇒ `required: false`），永不回填（ADR-0043 的回填与工作台回填对话框跳过它），产品生命周期不碰它，导入与属性编辑拒 422（同 `MEASURED`）；ADR-0042 §1，2026-12-13 用户「应该成为可选属性,支持作为只读属性」；`key` 标记关键属性：最能代表该件的事实（1–8 个，游戏事实），怎么展示由前端决定（件详情头部的关键属性条，ADR-0034 §8）。
 - 比例约定：`DECIMAL` 声明 `unit: "%"` 表示存 0–1 的比例，工作台在列表、详情和筛选输入里都按 ×100 显示与输入（如 0.512 显示为「51.2 %」）；存储、接口、CSV 导出与档位条件仍是 0–1（CSV 表头注「（0–1）」）。别的单位原样跟在数值后面。三套口径不同：属性的 `%` 是 0–1 比例；报告 METRIC 的 `unit` 只是显示文字，值是游戏已换算好的；CHART 的 `PERCENT` 轴是 0–1。（用户 2026-12-03「显示成百分比」）
 - 产品必须指定一个 `STRING` 类型、必填的**标题属性**（名称搜索与显示用）。
 - 件的属性产出后不再改变；大块诊断放报告附件。
