@@ -47,7 +47,7 @@
 | `bead_bus2.skin_image_generate` | 皮肤图生成（付费）：带画风（参考经 `style.references` 交给生图）；按帧宽高比在三档画布里挑网格（可指定 `grid`），一张图画 N 帧，再网格转横条（`@erp4/sdk/png` `gridToStrip`：透明底按内容框共同缩放、底边居中留白；不透明铺满裁切）；该有内容的格为空即 `BEAD_BUS2_GRID_UNMET`；可选 `key`（键色模式：提示词要求把指定部分画成纯键色，出图后拆成 shade / detail / highlight 按行叠放）、`anchors`（按内容框给）、`assembly`；报告：结论 → 生成 → 网格转横条 → 规整（→ 拆层 → 锚点）（ERP4 ADR-0042 §4、§12） |
 | `bead_bus2.skin_parts_generate` | 零件套生成（付费）：带画风在一张图里按网格画 1–6 个零件（如车身、左门、右门），各按自己的交付尺寸规整成一件单帧皮肤图，共用 `assembly`；可选 `key` 键色拆层；锚点按内容框给，换算成帧坐标 |
 | `bead_bus2.asset_sheet_generate` | 组图生成（付费）：带画风在一张透明底大图里按网格画 1–16 格（每格目标为皮肤图或界面图），提示词按分节模板拼（参考的作用、格内容、统一视角与光照、背景、禁止项、键色），上限 2500 字；试切一遍写进报告（件数不符只记录） |
-| `bead_bus2.asset_sheet_slice` | 组图切分到皮肤图（免费叶子）：按连通域归格（`sliceSheet`），件数不符即 `BEAD_BUS2_SHEET_UNMET`；`scale` 整张一个系数，或 `frame` 统一帧尺寸；组图带键色时拆层；锚点换算成帧坐标；带套名 |
+| `bead_bus2.asset_sheet_slice` | 组图切分到皮肤图（免费叶子）：按连通域归格（`sliceSheet`），件数不符即 `BEAD_BUS2_SHEET_UNMET`；`scale` 整张一个系数，或 `frame` 统一帧尺寸（`item_frames` 让个别件用自己的尺寸）；组图的格可跨多个位（`span`）；组图带键色时拆层；锚点换算成帧坐标；带套名 |
 | `bead_bus2.asset_sheet_slice_ui` | 组图切分到界面图（免费叶子）：`targets` 给每个界面图槽的交付尺寸与九宫格边距（缺一个或多给都失败） |
 | `bead_bus2.ui_image_generate` | 界面图生成（付费）：同上，提示词要求九宫格友好；每帧按交付尺寸与边距九宫格规整（`nineSliceFit`）后拼横条，状态名逐帧写进提示词与属性；报告：结论 → 生成 → 九宫格规整 → 横条 |
 | `bead_bus2.reference_image_generate` | 参考图生成（付费）：按画面买一张图；给了画风就把它的参考图（随附输入 `style.references`）作 `references` 交给 `images.generate`，前缀与禁止事项并入提示词；报告记生效提示词、模型、画风与参考摘要、出图（ERP4 ADR-0042 §6） |

@@ -7,7 +7,15 @@ import { runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
 import { validateSkinImage, validateUiImage } from "../../src/server/skin/index.ts";
-import { SHEET_CANVASES, SHEET_PROMPT_MAX, sheetLayout, validateAssetSheet } from "../../src/server/skin/sheet.ts";
+import {
+  AssetSheetGenerateParams,
+  parseSpan,
+  placeCells,
+  SHEET_CANVASES,
+  SHEET_PROMPT_MAX,
+  sheetLayout,
+  validateAssetSheet,
+} from "../../src/server/skin/sheet.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { gridSheetPixels, keyedSheet } from "./support/grid-sheet.ts";
 
@@ -41,6 +49,8 @@ const sheetItem = (content: Uint8Array, attributes: Record<string, unknown>): Te
 });
 const slice = (type: string, params: Record<string, unknown>, sheet: TestInputItem) =>
   runJob(beadBus2Game, type, { sliced_from: sheet.item_id, ...params }, { inputs: { sliced_from: [sheet] } });
+const reportOf = (bytes: Uint8Array | undefined) =>
+  ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array())));
 const sections = (bytes: Uint8Array | undefined) =>
   ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array()))).blocks.map((b) =>
     b.kind === "SECTION" ? b.title : b.kind,
@@ -206,4 +216,137 @@ test("a square grid uses the big square canvas; a row keeps a wide canvas", () =
   const big = { width: 1536, height: 1536 };
   expect(sheetLayout({ cells: CELLS as never, grid: { columns: 2, rows: 2 } }).canvas).toEqual(big);
   expect(sheetLayout({ cells: CELLS as never, grid: { columns: 3, rows: 1 } }).canvas).not.toEqual(big);
+});
+
+describe("cells spanning several grid slots", () => {
+  const SPAN_CELLS = [
+    { target_product: "ui_image", target_slot: "ui.bar", prompt: "a wide bottom bar", span: { columns: 2, rows: 1 } },
+    { target_slot: "car.red", prompt: "a small car" },
+    { target_slot: "car.blue", prompt: "a small van" },
+  ];
+  const grid = { columns: 2, rows: 2 };
+  const spanLayout = sheetLayout({ cells: SPAN_CELLS as never, grid });
+  const SPAN_ATTRS = {
+    columns: 2,
+    rows: 2,
+    cells: ["ui_image:ui.bar", "skin_image:car.red", "skin_image:car.blue"],
+    spans: ["2x1", "1x1", "1x1"],
+  };
+
+  /** The bar is one block across the top two slots (over the line between them); one car in each bottom slot. */
+  const spanSheet = () => {
+    const { width, height } = spanLayout.canvas;
+    const image = blankImage(width, height);
+    const [cw, ch] = [width / 2, height / 2];
+    const paint = (fx: number, fy: number, fw: number, fh: number, rgb: number[]) => {
+      const [x, y, w, h] = [fx, fy, fw, fh].map(Math.floor) as [number, number, number, number];
+      for (let yy = y; yy < y + h; yy++)
+        for (let xx = x; xx < x + w; xx++) image.data.set([...rgb, 255], (yy * width + xx) * 4);
+    };
+    paint(cw * 0.2, ch * 0.3, cw * 1.6, ch * 0.4, [200, 40, 40]);
+    paint(cw * 0.3, ch + ch * 0.3, cw * 0.4, ch * 0.4, [40, 200, 40]);
+    paint(cw + cw * 0.3, ch + ch * 0.3, cw * 0.4, ch * 0.4, [40, 40, 200]);
+    return encodePng(image);
+  };
+
+  test("placeCells puts each object at the next free slot and reports what does not fit", () => {
+    const whole = { columns: 1, rows: 1 };
+    expect(placeCells([{ columns: 2, rows: 1 }, whole, whole], grid)).toEqual({ slots: [0, 2, 3], problems: [] });
+    expect(placeCells([whole, { columns: 2, rows: 1 }], grid).problems).toHaveLength(1);
+    expect(placeCells([whole, whole, whole, whole, whole], grid).problems).toHaveLength(1);
+    expect(parseSpan("2x1")).toEqual({ columns: 2, rows: 1 });
+    expect(parseSpan("5x1")).toBeNull();
+  });
+
+  test("validation: spans match the cells, parse, and fit the grid", () => {
+    const png = encodePng(blankImage(8, 8));
+    expect(validateAssetSheet(png, SPAN_ATTRS)).toEqual([]);
+    expect(validateAssetSheet(png, { ...SPAN_ATTRS, spans: ["2x1"] })).toEqual(["跨度 1 条，格是 3 个"]);
+    expect(validateAssetSheet(png, { ...SPAN_ATTRS, spans: ["9x1", "1x1", "1x1"] })).toEqual([
+      "跨度格式不对（列x行，各 1–4）",
+    ]);
+    expect(validateAssetSheet(png, { ...SPAN_ATTRS, spans: ["1x1", "2x1", "1x1"] })).toHaveLength(1);
+  });
+
+  test("generation tells the model which slots one wide object covers, records the spans, and the trial slice keeps it whole", async () => {
+    prompts.length = 0;
+    const { output } = await generate(
+      { label: "底条", style: "st-1", prompt: "flat ui", cells: SPAN_CELLS, grid },
+      spanSheet(),
+    );
+    expect(prompts[0]).toContain("Cells 1, 2 (ONE wide object spanning all of them");
+    expect(prompts[0]).toContain("Cell 3: a small car");
+    expect(prompts[0]).toContain("Cell 4: a small van");
+    expect(output?.items[0]?.attributes).toMatchObject({ cells: SPAN_ATTRS.cells, spans: SPAN_ATTRS.spans });
+    const table = reportOf(output?.items[0]?.report?.bytes).blocks.find((b) => b.kind === "TABLE");
+    expect(JSON.stringify(table)).toContain("通过");
+  });
+
+  test("a span that does not fit is refused when the params are parsed", () => {
+    const parsed = AssetSheetGenerateParams.safeParse({
+      label: "x",
+      style: "st-1",
+      prompt: "p",
+      grid,
+      cells: [
+        { target_slot: "a", prompt: "a" },
+        { ...SPAN_CELLS[0], target_slot: "b" },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  test("slicing keeps the wide piece whole; per-item frame sizes override the shared frame", async () => {
+    const sheet = sheetItem(spanSheet(), SPAN_ATTRS);
+    const ui = await slice(
+      "bead_bus2.asset_sheet_slice_ui",
+      {
+        targets: [
+          {
+            target_slot: "ui.bar",
+            frame_width: 300,
+            frame_height: 60,
+            slice: { top: 10, right: 10, bottom: 10, left: 10 },
+          },
+        ],
+      },
+      sheet,
+    );
+    expect(decodePng(ui.output?.items[0]?.content.bytes ?? new Uint8Array())).toMatchObject({ width: 300, height: 60 });
+    const skin = await slice(
+      "bead_bus2.asset_sheet_slice",
+      {
+        frame: { width: 64, height: 64 },
+        item_frames: [{ target_slot: "car.blue", width: 128, height: 96 }],
+        layers: false,
+      },
+      sheet,
+    );
+    const dims = (skin.output?.items ?? []).map((i) => [
+      i.attributes.target_slot,
+      decodePng(i.content.bytes).width,
+      decodePng(i.content.bytes).height,
+    ]);
+    expect(dims).toEqual([
+      ["car.red", 64, 64],
+      ["car.blue", 128, 96],
+    ]);
+  });
+
+  test("item_frames naming a slot the sheet does not have fails; it needs the shared frame", async () => {
+    await expect(
+      slice(
+        "bead_bus2.asset_sheet_slice",
+        { frame: { width: 64, height: 64 }, item_frames: [{ target_slot: "nope", width: 64, height: 64 }] },
+        sheetItem(spanSheet(), SPAN_ATTRS),
+      ),
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_SHEET_UNMET" });
+    await expect(
+      slice(
+        "bead_bus2.asset_sheet_slice",
+        { item_frames: [{ target_slot: "car.red", width: 64, height: 64 }] },
+        sheetItem(spanSheet(), SPAN_ATTRS),
+      ),
+    ).rejects.toBeDefined();
+  });
 });

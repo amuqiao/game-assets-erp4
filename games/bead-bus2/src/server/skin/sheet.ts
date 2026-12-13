@@ -22,6 +22,7 @@ import {
   fitContain,
   GRID_MAX,
   type GridLayout,
+  type GridSpan,
   gridLayout,
   NINE_SLICE_PROCESS,
   nineSliceFit,
@@ -94,6 +95,66 @@ export const parseCell = (text: string): SheetCell | null => {
 };
 export const formatCell = (cell: SheetCell) => `${cell.product}:${cell.slot}`;
 
+/** 一格的跨度：横跨几列、纵跨几行（默认 1 × 1）；组图里的底条、长车这类宽件占多格。 */
+export interface CellSpan {
+  readonly columns: number;
+  readonly rows: number;
+}
+const SPAN_PATTERN = /^([1-4])x([1-4])$/;
+export const formatSpan = (span: CellSpan) => `${span.columns}x${span.rows}`;
+export function parseSpan(text: string): CellSpan | null {
+  const match = SPAN_PATTERN.exec(text);
+  return match === null ? null : { columns: Number(match[1]), rows: Number(match[2]) };
+}
+
+/**
+ * 把各格按顺序摆进网格：每格从下一个空位开始（先行后列），占 `columns × rows` 个位；摆不下（出界或压到前面的格）即问题，
+ * 不跳过空位去找别处（免得位置难以预期）。返回每格的起始位（从 0 起）。
+ */
+export function placeCells(
+  spans: readonly CellSpan[],
+  grid: { readonly columns: number; readonly rows: number },
+): { slots: number[]; problems: string[] } {
+  const used = new Array<boolean>(grid.columns * grid.rows).fill(false);
+  const [slots, problems]: [number[], string[]] = [[], []];
+  let cursor = 0;
+  spans.forEach((span, i) => {
+    while (cursor < used.length && used[cursor]) cursor++;
+    const [col, row] = [cursor % grid.columns, Math.floor(cursor / grid.columns)];
+    const free =
+      cursor < used.length &&
+      col + span.columns <= grid.columns &&
+      row + span.rows <= grid.rows &&
+      Array.from({ length: span.rows }, (_, r) =>
+        Array.from({ length: span.columns }, (_, c) => used[(row + r) * grid.columns + col + c] === false).every(
+          Boolean,
+        ),
+      ).every(Boolean);
+    if (!free) {
+      problems.push(
+        `第 ${i + 1} 个物体（${formatSpan(span)}）在第 ${cursor + 1} 格放不下（网格 ${grid.columns} × ${grid.rows}）`,
+      );
+      return;
+    }
+    for (let r = 0; r < span.rows; r++)
+      for (let c = 0; c < span.columns; c++) used[(row + r) * grid.columns + col + c] = true;
+    slots.push(cursor);
+  });
+  return { slots, problems };
+}
+
+const areaOf = (spans: readonly CellSpan[]) => spans.reduce((sum, s) => sum + s.columns * s.rows, 0);
+const WHOLE: CellSpan = { columns: 1, rows: 1 };
+/** 组图格的跨度表（没写的算 1 × 1），与格同序。 */
+const spansOfCells = (cells: readonly { readonly span?: CellSpan | undefined }[]) => cells.map((c) => c.span ?? WHOLE);
+const gridSpans = (spans: readonly CellSpan[], slots: readonly number[]): GridSpan[] =>
+  spans.flatMap((span, i) =>
+    span.columns === 1 && span.rows === 1 ? [] : [{ cell: slots[i] as number, columns: span.columns, rows: span.rows }],
+  );
+/** 每个位应有几块：有物体的起始位 1，其余（空位、被并入的位）0。 */
+const expectedSlots = (slots: readonly number[], total: number) =>
+  Array.from({ length: total }, (_, i) => (slots.includes(i) ? 1 : 0));
+
 /** 组图锚点 `槽:名字@x,y`（按该块的内容框，0–1）。 */
 export function parseSheetAnchor(text: string): { slot: string; anchor: string } | null {
   const match = SHEET_ANCHOR_PATTERN.exec(text);
@@ -134,6 +195,16 @@ const sheetAttributes: AttributeDeclaration[] = [
     required: true,
     source: "GIVEN",
     description: "按格顺序（先行后列）每格一条「产品:目标槽」，如 skin_image:car.body；格数少于行 × 列时余下的格空着",
+  },
+  {
+    name: "spans",
+    title: "跨度",
+    type: "LIST",
+    item_type: "STRING",
+    constraints: { min_items: 1, max_items: SHEET_CELLS_MAX, min_length: 3, max_length: 3 },
+    required: false,
+    source: "GIVEN",
+    description: "与「格」同序，每格一条「列x行」（如 2x1 = 横跨两列）；只在有跨格的宽件时写，没写的格都是 1x1",
   },
   {
     name: "anchors",
@@ -193,10 +264,17 @@ export function validateAssetSheet(bytes: Uint8Array, attributes: AttributeValue
     if (!(error instanceof PngError)) throw error;
     problems.push(`不是可用的 PNG：${error.message}`);
   }
-  const { columns, rows, cells, anchors } = attributes;
+  const { columns, rows, cells, anchors, spans } = attributes;
   if (!Array.isArray(cells)) return problems;
   if (typeof columns === "number" && typeof rows === "number" && cells.length > columns * rows)
     problems.push(`${cells.length} 格放不进 ${columns} × ${rows}`);
+  if (Array.isArray(spans)) {
+    const parsedSpans = spans.map((t) => parseSpan(String(t)));
+    if (spans.length !== cells.length) problems.push(`跨度 ${spans.length} 条，格是 ${cells.length} 个`);
+    else if (parsedSpans.some((x) => x === null)) problems.push("跨度格式不对（列x行，各 1–4）");
+    else if (typeof columns === "number" && typeof rows === "number")
+      problems.push(...placeCells(parsedSpans as CellSpan[], { columns, rows }).problems);
+  }
   const parsed = cells.map((c) => parseCell(String(c)));
   const bad = cells.filter((_, i) => parsed[i] === null);
   if (bad.length > 0) problems.push(`格的格式不对（产品:目标槽）：${bad.join("、")}`);
@@ -261,6 +339,16 @@ const Cell = z.strictObject({
   target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 car.body、ui.button.play" }),
   prompt: z.string().min(1).max(200).meta({ title: "这一格", description: "这一格画什么（英文更稳）" }),
   anchors: AnchorsParam.optional(),
+  span: z
+    .strictObject({
+      columns: z.int().min(1).max(GRID_MAX).meta({ title: "列" }),
+      rows: z.int().min(1).max(GRID_MAX).meta({ title: "行" }),
+    })
+    .optional()
+    .meta({
+      title: "跨格",
+      description: "这个物体占几格（底条、长车这类宽件）：横跨列数 × 纵跨行数，默认 1 × 1；按顺序从下一个空位起摆",
+    }),
 });
 
 export const AssetSheetGenerateParams = z
@@ -298,8 +386,12 @@ export const AssetSheetGenerateParams = z
     const slots = p.cells.map((c) => c.target_slot);
     if (new Set(slots).size !== slots.length)
       issue.addIssue({ code: "custom", path: ["cells"], message: "目标槽有重复" });
-    if (p.grid !== undefined && p.grid.columns * p.grid.rows < p.cells.length)
-      issue.addIssue({ code: "custom", path: ["grid"], message: `网格放不下 ${p.cells.length} 格` });
+    const spans = spansOfCells(p.cells);
+    if (p.grid !== undefined && p.grid.columns * p.grid.rows < areaOf(spans))
+      issue.addIssue({ code: "custom", path: ["grid"], message: `网格放不下 ${areaOf(spans)} 格` });
+    else
+      for (const message of placeCells(spans, sheetLayout(p)).problems)
+        issue.addIssue({ code: "custom", path: ["cells"], message });
     p.cells.forEach((cell, i) => {
       for (const message of anchorProblems(cell.anchors))
         issue.addIssue({ code: "custom", path: ["cells", i, "anchors"], message });
@@ -315,7 +407,7 @@ export const SHEET_CANVASES: readonly Canvas[] = [{ width: 1536, height: 1536 },
 
 /** 网格：指定了就挑格最接近方的画布档位，否则连行列一起挑（格按方的挑）。 */
 export function sheetLayout(p: Pick<SheetParams, "cells" | "grid">): GridLayout {
-  if (p.grid === undefined) return pickGrid(p.cells.length, 1, SHEET_CANVASES);
+  if (p.grid === undefined) return pickGrid(areaOf(spansOfCells(p.cells)), 1, SHEET_CANVASES);
   const { columns, rows } = p.grid;
   const off = (layout: GridLayout) => Math.abs(Math.log(layout.cell.width / layout.cell.height));
   return SHEET_CANVASES.map((canvas) => gridLayout(columns, rows, canvas)).reduce((best, next) =>
@@ -332,7 +424,12 @@ export function sheetPrompt(
   layout: GridLayout,
   references: { readonly specified: number; readonly style: number },
 ): string {
-  const cells = layout.columns * layout.rows;
+  const total = layout.columns * layout.rows;
+  const spans = spansOfCells(p.cells);
+  const { slots } = placeCells(spans, layout);
+  const number = (slot: number) => slot + 1;
+  const covered = new Set(slots.flatMap((slot, i) => cellsOf(slot, spans[i] as CellSpan, layout)));
+  const empty = Array.from({ length: total }, (_, i) => i).filter((i) => !covered.has(i));
   const first =
     references.specified === 1
       ? "the first reference image shows"
@@ -349,8 +446,14 @@ export function sheetPrompt(
         : []),
     `SHEET: ${layout.columns} × ${layout.rows} grid of equal invisible cells, read left to right, top to bottom.`,
     "CELL CONTENTS:",
-    ...p.cells.map((cell, i) => `Cell ${i + 1}: ${cell.prompt}`),
-    ...(cells > p.cells.length ? [`Cells ${p.cells.length + 1}–${cells}: completely empty.`] : []),
+    ...p.cells.map((cell, i) => {
+      const span = spans[i] as CellSpan;
+      const area = cellsOf(slots[i] as number, span, layout).map(number);
+      return span.columns * span.rows === 1
+        ? `Cell ${area[0]}: ${cell.prompt}`
+        : `Cells ${area.join(", ")} (ONE wide object spanning all of them, drawn across the inner grid lines, centred in that block): ${cell.prompt}`;
+    }),
+    ...(empty.length > 0 ? [`Cells ${empty.map(number).join(", ")}: completely empty.`] : []),
     `SHARED VIEW & LIGHT: ${p.prompt}. Same camera, scale and light in every cell; each object whole and centred with margin.`,
     "BACKGROUND: transparent; no ground or shadow.",
     "FORBIDDEN: grid lines, borders, labels, text, extra objects, objects crossing into another cell.",
@@ -358,19 +461,40 @@ export function sheetPrompt(
   ].join("\n");
 }
 
-/** 每格应有几块：有内容的格 1，余下的格 0（应空着）。 */
-const expectedOf = (cellCount: number, layout: GridLayout) =>
-  Array.from({ length: layout.columns * layout.rows }, (_, i) => (i < cellCount ? 1 : 0));
+/** 一个物体（起始位 `slot`、跨度 `span`）占的全部位（从 0 起）。 */
+const cellsOf = (slot: number, span: CellSpan, layout: { readonly columns: number }): number[] =>
+  Array.from({ length: span.rows }, (_, r) =>
+    Array.from({ length: span.columns }, (_, c) => slot + r * layout.columns + c),
+  ).flat();
 
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`;
 const boxOf = (b: { x: number; y: number; width: number; height: number }) =>
   `${b.width} × ${b.height}（@${b.x},${b.y}）`;
 
+/** 一个物体在网格里的位置：目标、起始位（从 0 起）、占的全部位。 */
+interface Placed {
+  readonly cell: SheetCell;
+  readonly slot: number;
+  readonly area: readonly number[];
+}
+
+/** 组图的格按跨度摆进网格（摆不下抛错：入口都已校验过）。 */
+function placeAll(cells: readonly SheetCell[], spans: readonly CellSpan[], grid: { columns: number; rows: number }) {
+  const { slots, problems } = placeCells(spans, grid);
+  if (problems.length > 0) throw new Error(`asset sheet cells do not fit the grid: ${problems.join("; ")}`);
+  const placed: Placed[] = cells.map((cell, i) => ({
+    cell,
+    slot: slots[i] as number,
+    area: cellsOf(slots[i] as number, spans[i] as CellSpan, grid),
+  }));
+  return { slots, placed, spans: gridSpans(spans, slots) };
+}
+
 /** 切分读数：问题、每格的块数与丢掉的碎片、每块的包围盒与是否越格。 */
 function sliceStep(
   title: string,
   result: SheetSliceResult,
-  cells: readonly SheetCell[],
+  placed: readonly Placed[],
   extra: readonly ReportBlock[] = [],
 ): ReportBlock {
   const { clean, options } = result;
@@ -409,10 +533,15 @@ function sliceStep(
         ],
         rows: result.cells.map((c) => {
           const piece = result.pieces.find((p) => p.cell === c.cell);
-          const cell = cells[c.cell];
+          const owner = placed.find((x) => x.area.includes(c.cell));
           return {
             cell: c.cell + 1,
-            target: cell === undefined ? "空格" : formatCell(cell),
+            target:
+              owner === undefined
+                ? "空格"
+                : owner.slot === c.cell
+                  ? formatCell(owner.cell)
+                  : `并入第 ${owner.slot + 1} 格的跨格物体`,
             pieces: c.pieces,
             box: piece === undefined ? "—" : `${boxOf(piece.content)}${piece.split ? "，在格线处劈开" : ""}`,
             crosses: piece === undefined ? "—" : piece.crosses ? "是" : "否",
@@ -452,10 +581,13 @@ export const assetSheetGenerate = defineJob({
       return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `组图提示词 ${prompt.length} 字，上限 ${SHEET_PROMPT_MAX}`);
     const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, styled, specified);
     const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
+    const cellSpans = spansOfCells(params.cells);
+    const layoutPlaced = placeAll(cells, cellSpans, layout);
     const trial = sliceSheet(bought.image, {
       columns: layout.columns,
       rows: layout.rows,
-      expected: expectedOf(cells.length, layout),
+      expected: expectedSlots(layoutPlaced.slots, layout.columns * layout.rows),
+      spans: layoutPlaced.spans,
     });
     const anchors = params.cells.flatMap((c) => (c.anchors ?? []).map((a) => `${c.target_slot}:${a}`));
     const crossing = trial.pieces.filter((p) => p.crosses).length;
@@ -475,7 +607,7 @@ export const assetSheetGenerate = defineJob({
         },
       ]),
       generateStep(prompt, bought, styled, layout, params.quality, specified),
-      sliceStep("试切", trial, cells),
+      sliceStep("试切", trial, layoutPlaced.placed),
     ];
     return {
       items: [
@@ -485,6 +617,7 @@ export const assetSheetGenerate = defineJob({
             columns: layout.columns,
             rows: layout.rows,
             cells: cells.map(formatCell),
+            ...(layoutPlaced.spans.length === 0 ? {} : { spans: cellSpans.map(formatSpan) }),
             ...(anchors.length === 0 ? {} : { anchors }),
             ...(params.key === undefined ? {} : { key_color: params.key.color }),
             ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
@@ -502,6 +635,8 @@ export const assetSheetGenerate = defineJob({
 interface ReadSheet {
   readonly item: InputItem;
   readonly cells: readonly SheetCell[];
+  /** 每格在网格里的位置（含跨格）。 */
+  readonly placed: readonly Placed[];
   readonly anchors: readonly string[];
   readonly keyColor: string | null;
   readonly assembly: string | null;
@@ -516,9 +651,13 @@ function readSheet(ctx: FailContext, item: InputItem, padding: number, scale: nu
   const [columns, rows] = [Number(a.columns), Number(a.rows)];
   const cells = (a.cells as readonly string[]).map((c) => parseCell(c) as SheetCell);
   const layout = { columns, rows };
+  const spans = Array.isArray(a.spans)
+    ? (a.spans as string[]).map((t) => parseSpan(t) as CellSpan)
+    : cells.map(() => WHOLE);
+  const laid = placeAll(cells, spans, layout);
   const result = sliceSheet(
     decodePng(item.content),
-    { ...layout, expected: Array.from({ length: columns * rows }, (_, i) => (i < cells.length ? 1 : 0)) },
+    { ...layout, expected: expectedSlots(laid.slots, columns * rows), spans: laid.spans },
     { padding, scale },
   );
   if (result.problems.length > 0)
@@ -526,6 +665,7 @@ function readSheet(ctx: FailContext, item: InputItem, padding: number, scale: nu
   return {
     item,
     cells,
+    placed: laid.placed,
     anchors: Array.isArray(a.anchors) ? (a.anchors as string[]) : [],
     keyColor: typeof a.key_color === "string" ? a.key_color : null,
     assembly: typeof a.assembly === "string" ? a.assembly : null,
@@ -541,8 +681,8 @@ const anchorsOf = (sheet: ReadSheet, slot: string) =>
 
 /** 本产品的格与它们的块（按格顺序）。 */
 const piecesFor = (sheet: ReadSheet, product: SheetProduct) =>
-  sheet.cells.flatMap((cell, i) => {
-    const piece = sheet.result.pieces.find((p) => p.cell === i);
+  sheet.placed.flatMap(({ cell, slot }) => {
+    const piece = sheet.result.pieces.find((p) => p.cell === slot);
     return cell.product === product && piece !== undefined ? [{ cell, piece }] : [];
   });
 
@@ -556,30 +696,70 @@ const padding = z
 const frameSide = (title: string) =>
   z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
-export const AssetSheetSliceParams = z.strictObject({
-  sliced_from: sheetRef,
-  padding,
-  scale: z
-    .number()
-    .min(0.05)
-    .max(4)
-    .default(1)
-    .meta({ title: "缩放", description: "整张一个系数；给了统一帧尺寸时不用它" }),
-  frame: z
-    .strictObject({ width: frameSide("帧宽"), height: frameSide("帧高") })
-    .optional()
-    .meta({
-      title: "统一帧尺寸",
-      description: "每块放进同一尺寸的帧：整张取一个系数让最大的块放得下，底边居中（相对大小不变）",
-    }),
-  layers: z.boolean().default(true).meta({ title: "拆层", description: "组图带键色时按键色拆成明暗、细节、高光三层" }),
-});
+export const AssetSheetSliceParams = z
+  .strictObject({
+    sliced_from: sheetRef,
+    padding,
+    scale: z
+      .number()
+      .min(0.05)
+      .max(4)
+      .default(1)
+      .meta({ title: "缩放", description: "整张一个系数；给了统一帧尺寸时不用它" }),
+    frame: z
+      .strictObject({ width: frameSide("帧宽"), height: frameSide("帧高") })
+      .optional()
+      .meta({
+        title: "统一帧尺寸",
+        description: "每块放进同一尺寸的帧：整张取一个系数让最大的块放得下，底边居中（相对大小不变）",
+      }),
+    item_frames: z
+      .array(
+        z.strictObject({
+          target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽" }),
+          width: frameSide("帧宽"),
+          height: frameSide("帧高"),
+        }),
+      )
+      .min(1)
+      .max(SHEET_CELLS_MAX)
+      .optional()
+      .meta({
+        title: "逐件帧尺寸",
+        description:
+          "个别件用自己的交付尺寸（盖过统一帧尺寸）：尺寸相同的件共用一个系数（相对大小不变），各尺寸互不影响；没列出的件用统一帧尺寸",
+      }),
+    layers: z
+      .boolean()
+      .default(true)
+      .meta({ title: "拆层", description: "组图带键色时按键色拆成明暗、细节、高光三层" }),
+  })
+  .superRefine((p, issue) => {
+    const slots = (p.item_frames ?? []).map((f) => f.target_slot);
+    if (new Set(slots).size !== slots.length)
+      issue.addIssue({ code: "custom", path: ["item_frames"], message: "目标槽有重复" });
+    if (p.item_frames !== undefined && p.frame === undefined)
+      issue.addIssue({ code: "custom", path: ["frame"], message: "没列在逐件帧尺寸里的件要有统一帧尺寸" });
+  });
 
-/** 统一帧尺寸：整张一个系数（最紧的块刚好放下），每块缩放后底边居中放进帧。 */
-function uniformFrames(pieces: readonly SlicePiece[], width: number, height: number) {
-  const factor = Math.min(...pieces.map((p) => Math.min(width / p.image.width, height / p.image.height)));
-  const images = pieces.map((p) =>
-    fitContain(
+/**
+ * 帧尺寸：`sizes[i]` 是第 i 块的交付尺寸。尺寸相同的块共用一个系数（其中最紧的块刚好放下，相对大小不变），每块缩放后
+ * 底边居中放进帧；尺寸不同的块互不影响。返回每块的帧图与系数。
+ */
+function uniformFrames(pieces: readonly SlicePiece[], sizes: readonly { width: number; height: number }[]) {
+  const key = (i: number) => `${sizes[i]?.width}x${sizes[i]?.height}`;
+  const factors = new Map<string, number>();
+  pieces.forEach((p, i) => {
+    const { width, height } = sizes[i] as { width: number; height: number };
+    factors.set(
+      key(i),
+      Math.min(factors.get(key(i)) ?? Number.POSITIVE_INFINITY, width / p.image.width, height / p.image.height),
+    );
+  });
+  const images = pieces.map((p, i) => {
+    const { width, height } = sizes[i] as { width: number; height: number };
+    const factor = factors.get(key(i)) as number;
+    return fitContain(
       resizeRgba(
         p.image,
         Math.max(1, Math.min(width, Math.round(p.image.width * factor))),
@@ -587,9 +767,9 @@ function uniformFrames(pieces: readonly SlicePiece[], width: number, height: num
       ),
       width,
       height,
-    ),
-  );
-  return { factor, images };
+    );
+  });
+  return { factors: images.map((_, i) => factors.get(key(i)) as number), images };
 }
 
 export const assetSheetSlice = defineJob({
@@ -614,26 +794,38 @@ export const assetSheetSlice = defineJob({
     );
     const mine = piecesFor(sheet, "skin_image");
     if (mine.length === 0) return ctx.fail("BEAD_BUS2_SHEET_UNMET", "组图里没有目标为皮肤图的格");
+    const unknownFrames = (params.item_frames ?? []).filter((f) => !mine.some((m) => m.cell.slot === f.target_slot));
+    if (unknownFrames.length > 0)
+      return ctx.fail(
+        "BEAD_BUS2_SHEET_UNMET",
+        `逐件帧尺寸里有组图里没有的皮肤图槽：${unknownFrames.map((f) => f.target_slot).join("、")}`,
+      );
     const framed =
       params.frame === undefined
         ? null
         : uniformFrames(
             mine.map((m) => m.piece),
-            params.frame.width,
-            params.frame.height,
+            mine.map((m) => {
+              const own = params.item_frames?.find((f) => f.target_slot === m.cell.slot);
+              return own ?? (params.frame as { width: number; height: number });
+            }),
           );
     const key =
       params.layers && sheet.keyColor !== null
         ? ({ color: sheet.keyColor, regions: "组图里画成键色的部分" } as KeyParams)
         : null;
-    const sliced = sliceStep("切分", sheet.result, sheet.cells, [
+    const sliced = sliceStep("切分", sheet.result, sheet.placed, [
       {
         kind: "LIST",
         title: "尺寸",
         entries: [
           framed === null || params.frame === undefined
             ? `整张缩放 ${params.scale}，每块按自己的包围盒（含留边 ${params.padding} px）`
-            : `统一帧 ${params.frame.width} × ${params.frame.height}，整张系数 ${framed.factor.toFixed(4)}，底边居中（${processText(RESIZE_PROCESS)}）`,
+            : `统一帧 ${params.frame.width} × ${params.frame.height}${
+                params.item_frames === undefined
+                  ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
+                  : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
+              }，底边居中（${processText(RESIZE_PROCESS)}）`,
         ],
       },
     ]);
@@ -649,7 +841,12 @@ export const assetSheetSlice = defineJob({
           measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
           verdict: piece.crosses ? "注意（越格）" : "通过",
         },
-        { item: "帧", requirement: "—", measured: `${image.width} × ${image.height}`, verdict: "—" },
+        {
+          item: "帧",
+          requirement: params.item_frames?.some((f) => f.target_slot === cell.slot) ? "逐件帧尺寸" : "—",
+          measured: `${image.width} × ${image.height}`,
+          verdict: "—",
+        },
         ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
       ];
       const blocks: ReportBlock[] = [
@@ -737,7 +934,7 @@ export const assetSheetSliceUi = defineJob({
           ...(unknown.length === 0 ? [] : [`组图里没有这些界面图槽：${unknown.join("、")}`]),
         ].join("；"),
       );
-    const sliced = sliceStep("切分", sheet.result, sheet.cells);
+    const sliced = sliceStep("切分", sheet.result, sheet.placed);
     const items = mine.map(({ cell, piece }) => {
       const target = params.targets.find((t) => t.target_slot === cell.slot) as z.output<typeof UiTarget>;
       const fitted = nineSliceFit(piece.image, target.frame_width, target.frame_height, target.slice);

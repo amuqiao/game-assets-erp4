@@ -135,3 +135,56 @@ test("fitContain scales down to fit, bottom-aligned and centred; never scales up
   const small = fitContain(blankImage(4, 4), 10, 10);
   expect([small.width, small.height]).toEqual([10, 10]);
 });
+
+describe("sliceSheet spans", () => {
+  /** 3 × 2 grid of 40 × 40 cells: a wide bar over cells 1–2 (top row), items in cell 3, 4, 5. */
+  const wide = () => {
+    const image = blankImage(120, 80);
+    rect(image, 5, 10, 70, 20, RED); // crosses the line at x = 40 and sits in cells 0–1
+    rect(image, 90, 10, 20, 20, BLUE);
+    rect(image, 10, 50, 20, 20, BLUE);
+    rect(image, 50, 50, 20, 20, RED);
+    rect(image, 90, 50, 20, 20, BLUE);
+    return image;
+  };
+
+  test("without spans a wide piece spanning two cells is split at the grid line", () => {
+    const result = sliceSheet(wide(), { columns: 3, rows: 2, expected: [1, 0, 1, 1, 1, 1] }, OPTIONS);
+    expect(result.problems.length).toBeGreaterThan(0);
+  });
+
+  test("a declared span keeps the wide piece whole, owned by the region's first cell, and covered cells are not judged", () => {
+    const result = sliceSheet(
+      wide(),
+      { columns: 3, rows: 2, expected: [1, 0, 1, 1, 1, 1], spans: [{ cell: 0, columns: 2, rows: 1 }] },
+      OPTIONS,
+    );
+    expect(result.problems).toEqual([]);
+    const bar = result.pieces.find((p) => p.cell === 0);
+    expect(bar?.content).toEqual({ x: 5, y: 10, width: 70, height: 20 });
+    expect(bar?.crosses).toBe(false);
+    expect(bar?.split).toBe(false);
+    expect(result.pieces.map((p) => p.cell)).toEqual([0, 2, 3, 4, 5]);
+    expect(result.cells[1]).toMatchObject({ pieces: 0 });
+  });
+
+  test("a piece sticking out of the whole region still crosses; bad spans throw", () => {
+    const image = wide();
+    rect(image, 5, 10, 80, 20, RED);
+    const result = sliceSheet(
+      image,
+      { columns: 3, rows: 2, expected: [1, 0, 1, 1, 1, 1], spans: [{ cell: 0, columns: 2, rows: 1 }] },
+      OPTIONS,
+    );
+    expect(result.pieces.find((p) => p.cell === 0)?.crosses).toBe(true);
+    const bad = (spans: { cell: number; columns: number; rows: number }[]) => () =>
+      sliceSheet(blankImage(120, 80), { columns: 3, rows: 2, spans }, OPTIONS);
+    expect(bad([{ cell: 2, columns: 2, rows: 1 }])).toThrow(RangeError);
+    expect(
+      bad([
+        { cell: 0, columns: 2, rows: 1 },
+        { cell: 1, columns: 2, rows: 1 },
+      ]),
+    ).toThrow(RangeError);
+  });
+});

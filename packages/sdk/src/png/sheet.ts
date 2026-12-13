@@ -189,10 +189,25 @@ export interface SheetSliceResult {
   readonly options: SheetOptions;
 }
 
-/** 按网格切组图：每格应有 `expected` 块（一个数对所有格，或逐格给；默认 1；0 表示该格应空着）。 */
+/** 一个跨格的区域：左上角在第 `cell` 格（从 0 起，先行后列），横跨 `columns` 列、纵跨 `rows` 行（像电子表格的合并单元格）。 */
+export interface GridSpan {
+  readonly cell: number;
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/**
+ * 按网格切组图：每格应有 `expected` 块（一个数对所有格，或逐格给；默认 1；0 表示该格应空着）。`spans` 声明跨格的宽件
+ * （底条、长车）：区域内按一格算（块不在格线处劈开，期望块数按区域左上角那格给，被并入的格不判），越格也按整个区域算。
+ */
 export function sliceSheet(
   image: RgbaImage,
-  grid: { readonly columns: number; readonly rows: number; readonly expected?: number | readonly number[] },
+  grid: {
+    readonly columns: number;
+    readonly rows: number;
+    readonly expected?: number | readonly number[];
+    readonly spans?: readonly GridSpan[];
+  },
   options: Partial<SheetOptions> = {},
 ): SheetSliceResult {
   const o = { ...SHEET_DEFAULTS, ...options };
@@ -205,11 +220,35 @@ export function sliceSheet(
   for (let i = 0; i < solid.length; i++) if ((data[i * 4 + 3] as number) >= o.solid_alpha) solid[i] = 1;
   const { labels, count } = labelComponents(solid, width, height);
   const [cw, ch] = [width / grid.columns, height / grid.rows];
+  const cells = grid.columns * grid.rows;
+  // `master[c]`：第 c 格归哪个区域（没有跨格时就是自己）；`extent[c]`：区域左上角那格的跨度。
+  const master = Int32Array.from({ length: cells }, (_, c) => c);
+  const extent = new Map<number, { columns: number; rows: number }>();
+  for (const span of grid.spans ?? []) {
+    const [col, row] = [span.cell % grid.columns, Math.floor(span.cell / grid.columns)];
+    if (
+      !Number.isInteger(span.cell) ||
+      span.cell < 0 ||
+      span.columns < 1 ||
+      span.rows < 1 ||
+      col + span.columns > grid.columns ||
+      row + span.rows > grid.rows
+    )
+      throw new RangeError(`span ${JSON.stringify(span)} does not fit the ${grid.columns} × ${grid.rows} grid`);
+    for (let r = row; r < row + span.rows; r++)
+      for (let c = col; c < col + span.columns; c++) {
+        const slot = r * grid.columns + c;
+        if (master[slot] !== slot) throw new RangeError(`span ${JSON.stringify(span)} overlaps another span`);
+        master[slot] = span.cell;
+      }
+    extent.set(span.cell, { columns: span.columns, rows: span.rows });
+  }
   const cellAt = (x: number, y: number) =>
-    Math.min(grid.rows - 1, Math.floor(y / ch)) * grid.columns + Math.min(grid.columns - 1, Math.floor(x / cw));
+    master[
+      Math.min(grid.rows - 1, Math.floor(y / ch)) * grid.columns + Math.min(grid.columns - 1, Math.floor(x / cw))
+    ] as number;
   const groups: number[][] = Array.from({ length: count + 1 }, () => []);
   for (let p = 0; p < labels.length; p++) if (labels[p] !== 0) groups[labels[p] as number]?.push(p);
-  const cells = grid.columns * grid.rows;
   const units: Unit[][] = Array.from({ length: cells }, () => []);
   const noise = new Array<number>(cells).fill(0);
   for (const pixels of groups.slice(1)) {
@@ -246,14 +285,21 @@ export function sliceSheet(
   const kept: Unit[][] = [];
   const cellReadings: SliceCell[] = [];
   for (let c = 0; c < cells; c++) {
+    if (master[c] !== c) {
+      // 被并入跨格区域的格：块都归了区域左上角那格，这里不判。
+      kept.push([]);
+      cellReadings.push({ cell: c, pieces: 0, dropped: [], noise: 0 });
+      continue;
+    }
     const [x0, y0] = [(c % grid.columns) * cw, Math.floor(c / grid.columns) * ch];
+    const [rw, rh] = [cw * (extent.get(c)?.columns ?? 1), ch * (extent.get(c)?.rows ?? 1)];
     const list = units[c] ?? [];
     const main = Math.max(0, ...list.map((u) => u.pixels.length));
     const touches = (u: Unit) =>
       u.box.x <= x0 + 1 ||
       u.box.y <= y0 + 1 ||
-      u.box.x + u.box.width >= x0 + cw - 1 ||
-      u.box.y + u.box.height >= y0 + ch - 1;
+      u.box.x + u.box.width >= x0 + rw - 1 ||
+      u.box.y + u.box.height >= y0 + rh - 1;
     const dropped = list.filter((u) => u.pixels.length < o.fragment_ratio * main && touches(u));
     const keep = list.filter((u) => !dropped.includes(u));
     kept.push(keep);
@@ -306,6 +352,7 @@ export function sliceSheet(
           out.data.set(data.subarray(p * 4, p * 4 + 4), (y * crop.width + x) * 4);
         }
       const [cx0, cy0] = [(c % grid.columns) * cw, Math.floor(c / grid.columns) * ch];
+      const [rw, rh] = [cw * (extent.get(c)?.columns ?? 1), ch * (extent.get(c)?.rows ?? 1)];
       pieces.push({
         cell: c,
         image:
@@ -322,8 +369,8 @@ export function sliceSheet(
         crosses:
           content.x < cx0 ||
           content.y < cy0 ||
-          content.x + content.width > cx0 + cw ||
-          content.y + content.height > cy0 + ch,
+          content.x + content.width > cx0 + rw ||
+          content.y + content.height > cy0 + rh,
         split: list.some((u) => u.split),
       });
     }
