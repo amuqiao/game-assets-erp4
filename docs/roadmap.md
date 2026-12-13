@@ -1087,7 +1087,7 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 | 2a 皮肤图与界面图 | `skin_image`、`ui_image`；网格转横条、九宫格规整工序；皮肤图生成、界面图生成两个 Job；件详情的帧视图、播放与洋葱皮、背景切换、2–4 件同步并排（见下文「阶段 2a 细化计划」） | 已完成（2026-12-13） |
 | 2a+ 着色分层与零件 | 皮肤图分层（`shade` / `detail` / `highlight`）、锚点、零件套；抠色键拆层工序；皮肤图生成的键色模式与零件套生成 Job；件详情的逐层 / 叠加查看、任意颜色实时上色、锚点标记、按铰链旋转（见下文「阶段 2a+ 细化计划」） | 已完成（2026-12-13） |
 | 2a++ 组图与切图 | `asset_sheet` 组图产品、组图生成与组图切分 Job、SDK 切图工序（alpha 雾清理、连通域按重心归格、粘连劈开、碎片丢弃、件数校验、统一缩放）；随后 1536 × 1536 画布、组图提示词上限、生成类 Job 的指定参考（见下文「阶段 2a++ 细化计划」） | 进行中 |
-| 2b 册与清单 | A2 必填交付导出器、A17 投影；册位 `spec`、`conditions`、`state`；A20 `:apply-manifest`；`slot_attribute` 分配优先；`pack.json`；导出上限按输出计；界面图边距预览；音频原样导出 WAV（见下文「阶段 2b 细化计划」） | 计划已定稿，未开工 |
+| 2b 册与清单 | A2 必填交付导出器、A17 投影；册位 `spec`、`conditions`、`state`；A20 `:apply-manifest`；`slot_attribute` 分配优先；`pack.json`；导出上限按输出计；界面图边距预览；音频原样导出 WAV（见下文「阶段 2b 细化计划」） | 块 1–9 已完成（2026-12-13），块 10 在游戏仓库 |
 
 #### 阶段 1 细化计划（agent 定稿，2026-12-12；已在分支 `m11` 完成，待合入）
 
@@ -1352,6 +1352,19 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - 3b 把音频的扩展名从 `.wav` 改成 `.mp3`，同步脚本要随之改写登记里的扩展名。
 - A2 的迁移会连带改动 `apps/web/src/pages/albums/create-dialog.tsx`、`apps/cli/src/seed.ts` 与 A17 的 `format`（块 2）。
 - 失效的册位在移除之前，格里的件一直保留。
+
+**落地结果（块 1–9，2026-12-13）**：
+- 清单合同与样例：`games/bead-bus2/test/fixtures/delivery/slot-manifest.json`（请求体）、`expected-validate.json`（`validate_only` 的期望应答，摘要由 SDK `slotManifestDigest` 算），由 `games/bead-bus2/test/unit/delivery-manifest-fixture.test.ts` 守住。应用清单：`erp4 api applyManifest --param game_id=bead-bus2 --body @manifest.json`（加 `--param validate_only=true` 只看差异）；导出交付包：A17 `exportAlbum`，`format` 缺省为册的导出器，文件经 J12 下载。
+- 实施偏差：
+  - 块 2、3 合并提交，块 3 的一部分落在块 4 的提交里。
+  - `ExportSnapshot.album.manifest` 多带 `game_id`；`needs_source_bytes: false` 时 `snapshot.sources` 为 `{}`。
+  - 同名分配按「分组 × 槽名」各开一个选择器（上限 = 要这个名字的格数），不按产品总目标数读一次分组：后者会漏掉同名件。
+  - A17 的默认格式在受理时定下并写进 `basis.format`，Job 参数 `format` 可选。
+  - `ManifestDiff.updated.fields` 用字符串数组（枚举规则）；A20 的 `validate_only` 应答是 `{ ok, digest, diff }`，不是册；空差异的 A20 返回册上已有的摘要。
+  - A19 的候选与槽的产品不符时报 422 `VALIDATION_FAILED`（`NOT_ALLOWED`）。
+  - 新增审计动作 `ALBUM_APPLY_MANIFEST`、配置检查器 `EXPORTER_NOT_FOUND` 与 `ALBUM_SPEC_UNMET`；A6 改绑定册时，产品变了的册位清掉规格。
+  - 块 7 的集成测试（A20 → 产出 → 分配 → 发布 → 导出的 fake 全链路）未单独写，各段由 `albums-manifest`、`albums-allocation`、`albums-export` 集成测试与游戏 unit 覆盖。
+  - 块 8 未做：`NineSlicePreview` 九宫格预览与件详情「所在册位」的 title / brief；册编辑器只加了包键、摘要、STALE 标记与 title、brief，没有逐槽展示规格与条件、未满足格的列表。留待后续。
 
 ## 4. 每个里程碑的流程
 

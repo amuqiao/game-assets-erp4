@@ -92,6 +92,8 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 
 `png`、`audio` 子命令只处理本地文件，不调 api、不认件 id（ADR-0038 §3）；示例见 `apps/cli/README.md`。
 
+交付包的同步用两个调用：`erp4 api applyManifest --param game_id=<游戏> --body @清单.json`（请求体 `{ exporter, base_digest?, manifest }`，加 `--param validate_only=true` 只看差异；已存在的册必须带上次的 `base_digest`），发布后 `erp4 api exportAlbum --param game_id=<游戏> --param album_id=<册> --body '{}'` 受理导出 Job，文件按 J12 下载，其中 `pack.json` 是 `erp4.pack/1`（ADR-0042 §9–§10）。
+
 不设 `jobs`、`items`、`albums` 一类按资源的命令：它们都是 `erp4 api <operationId>` 的薄包装。游戏工具也不设逐工具命令：列出 `erp4 api listTools --param game_id=<游戏>`，调用 `erp4 api callTool --param game_id=<游戏> --param tool_name=<工具> --body @入参.json`（请求体 `{ "input": {...} }`，ADR-0027 §8）。
 
 ## 5. 退出码（三层一致）
