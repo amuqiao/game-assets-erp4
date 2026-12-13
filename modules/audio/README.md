@@ -2,7 +2,7 @@
 
 音频生成子 Job、供应商、模型能力字典、价格、证据与每游戏的三对音频设置（细节层）。规则与理由以 [ADR-0042](../../docs/adr/0042-content-products-and-delivery-albums.md) §6–§8、§12，[ADR-0040](../../docs/adr/0040-api-inventory.md) §2.4b 与 [ADR-0019](../../docs/adr/0019-images-and-cost.md) 的只买一次、证据与熔断为准；与 `images` 同一套发送与台账机制，本文只写音频自己的部分。
 
-> 状态：阶段 3c 已实现（2026-12-13）。入口是 Gemini Interactions API，按类型（`SFX` / `MUSIC` / `VOICE`）取供应商与模型，模型能力受理即拒；`FAKE` 供应商（`fake-audio`）免费。没有发出过真实付费调用：每个模型第一次真实调用要用户批准（见「待核对」）。
+> 状态：阶段 3c 已实现（2026-12-13）。入口是 Gemini Interactions API，按类型（`SFX` / `MUSIC` / `VOICE`）取供应商与模型，模型能力受理即拒；`FAKE` 供应商（`fake-audio`）免费。四个真实模型都已各调用一次核对（2026-12-14，见「核对结果」）。
 
 ## 入口
 
@@ -45,9 +45,21 @@
 
 `audio.settings` 加 `voice_provider`、`voice_default_model`；三对列都可空，每对「同有同无」的检查约束；已有行 `voice` 为空。
 
-## 待核对（首次真实调用，用户批准后各一次）
+## 核对结果
 
-Clip、3.5、Pro、`gemini-3.8-flash-tts`：入口与 `Api-Revision`、实际时长、返回格式、用量与计费；TTS 的 `response_format` 与「裸 L16 为小端、采样率取自 mime」两条假设；3.5 与 Pro 的最长时长。未核对的模型不开批量。
+首次真实调用（用户 2026-12-14 批准「同意花费验证真实链路」，各一次，共约 $0.20），经 `erp4 audio generate`（`audio.custom`）：
+
+| 模型 | 入口 | 返回 | 实际时长 | 计费 |
+| --- | --- | --- | --- | --- |
+| `lyria-3-clip-preview` | Interactions，成功 | MP3，44.1 kHz 立体声，约 192 kbps（没要 WAV） | 28.7 秒（不是整 30 秒） | $0.04，确定 |
+| `lyria-3.5` | 同上 | 要 WAV 就给 WAV：48 kHz 16 位立体声，已是规范格式 | 85.5 秒（分段只写到 48 秒，模型没照着收尾） | $0.08，确定 |
+| `lyria-3-pro-preview` | 同上 | WAV 同上（文档说只出 MP3，实测可出 WAV） | 92.4 秒 | $0.08，确定 |
+| `gemini-3.8-flash-tts` | 同上 | 裸 L16 由适配器包成 WAV：24 kHz 单声道，小端假设成立 | 1.8 秒（一句话） | $0.000414，按 token |
+
+- Lyria 返回的文本是结构标记（如 `[[A0]] [[B1]]`，纯器乐的 Clip 为 `<instrumental>`），不是歌词正文。
+- 时长靠提示词控制得不准：要短乐就截取（`trim`），不要指望分段结构。
+- 3.5 与 Pro 的最长时长仍未知；字典的 180 秒上限覆盖了这两次实测。
+- 原件留在本地调研目录，不进仓库。
 
 ## 测试
 
