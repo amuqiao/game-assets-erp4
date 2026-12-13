@@ -1,6 +1,6 @@
 // Audio (ADR-0042 §7, ADR-0040 §2.4b): the audio evidence list (V1: candidates of a Job's detail; the bytes are a plain
 // URL, `lib/urls.ts`, V2) and the game's audio setting (V3 with its `ETag`, V4 with `If-Match`). The setting holds one
-// pair per kind (`sfx`, `music`) under one `ETag`; a write sends both. A `412` rereads the setting before the error
+// pair per type (`sfx`, `music`, `voice`) under one `ETag`; a write sends all three. A `412` rereads the setting before the error
 // reaches the page.
 import type { components, operations } from "@erp4/api-types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,15 +46,16 @@ export const useAudioEvidence = (
     enabled,
   });
 
-/** V3: the game's providers and default models per kind, and the options. */
-export const useAudioSettings = (gameId: string) =>
+/** V3: the game's providers and default models per type, the options and the models' capabilities. */
+export const useAudioSettings = (gameId: string, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: settingsKey(gameId),
     queryFn: async () =>
       headOf(await api.GET("/api/games/{game_id}/audio-settings", { params: { path: { game_id: gameId } } })),
   });
 
-/** V4: replaces both pairs under the cached `ETag`. */
+/** V4: replaces all three pairs under the cached `ETag`. */
 export function useUpdateAudioSettings(gameId: string) {
   const client = useQueryClient();
   return useMutation({

@@ -14,8 +14,9 @@
 import type { RJSFSchema } from "@rjsf/utils";
 import { Link } from "@tanstack/react-router";
 import { Alert, App, Button, Flex, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
+import { useAudioSettings } from "../../api/queries/audio.ts";
 import type { JobType, Product } from "../../api/queries/games.ts";
 import { useGradeLadder } from "../../api/queries/items.ts";
 import { type Job, useSubmitJob, validateJob } from "../../api/queries/jobs.ts";
@@ -23,6 +24,13 @@ import { type Schedule, useCreateSchedule, useReplaceSchedule, validateSchedule 
 import { ParamsForm, withDeclaredDefaults } from "../../components/params-form/params-form.tsx";
 import { ScheduleRuleEditor } from "../../components/schedule/schedule-rule-editor.tsx";
 import { RESERVED_PARAMS } from "../../dicts/index.ts";
+import {
+  AUDIO_GENERATE_TYPE,
+  filledUnsupported,
+  modelOf,
+  unsupportedParams,
+  withoutProperties,
+} from "../../lib/audio-capabilities.ts";
 import { browserTimezone } from "../../lib/cron.ts";
 import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
 import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "./ref-widgets.tsx";
@@ -123,6 +131,16 @@ export function ProductionForm({
   const scheduled = execution.mode !== "now";
   const ladder = useGradeLadder(gameId, execution.mode === "condition" ? execution.condition.product_id : undefined);
   const sequence = useRef(0);
+  // A Job that buys audio shows only what the model it will use can take (ADR-0042 §7).
+  const buysAudio = jobType.child_types.includes(AUDIO_GENERATE_TYPE) && schema.properties?.type !== undefined;
+  const audioSettings = useAudioSettings(gameId, buysAudio);
+  const audioModel = buysAudio && audioSettings.data ? modelOf(audioSettings.data.settings, params) : undefined;
+  const hidden = useMemo(
+    () => (audioModel === undefined ? [] : unsupportedParams(audioModel.capabilities)),
+    [audioModel],
+  );
+  const shownSchema = useMemo(() => withoutProperties(schema, hidden), [schema, hidden]);
+  const unsupportedFilled = filledUnsupported(params, hidden);
 
   useEffect(() => {
     for (const what of start.discarded)
@@ -244,8 +262,32 @@ export function ProductionForm({
           title={`这个预设留给你填写：${toFill.map((key) => paramTitle(jobType, key)).join("、")}`}
         />
       )}
+      {unsupportedFilled.length === 0 ? null : (
+        <Alert
+          type="warning"
+          showIcon
+          title={`所选模型（${audioModel?.title ?? ""}）不支持已填的：${unsupportedFilled.map((key) => paramTitle(jobType, key)).join("、")}`}
+          description="这些项不显示、也不会被悄悄丢掉：提交会被拒绝。换回支持的模型，或清除它们。"
+          action={
+            <Button
+              size="small"
+              onClick={() => {
+                const next = Object.fromEntries(
+                  Object.entries(params).filter(([key]) => !unsupportedFilled.includes(key)),
+                );
+                setParams(next);
+                setTouched(true);
+                setDirty(true);
+                if (editing === undefined) saveDraft(gameId, jobType.type, next);
+              }}
+            >
+              清除这些项
+            </Button>
+          }
+        />
+      )}
       <ParamsForm
-        schema={schema}
+        schema={shownSchema}
         formData={params}
         onChange={(next, edited) => {
           setParams(next);
