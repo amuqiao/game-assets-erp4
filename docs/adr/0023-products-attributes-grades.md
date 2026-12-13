@@ -50,10 +50,11 @@
 
 ### 2. 产品声明
 
-`{ id, title, description?, attributes[], title_attribute, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型], max_bytes?, fields?: [{ key, title }] }, sources: [{ role, title, product, required, many?: { min, max }, required_on_restore?, propagate? }], validate_content?, measure_content?, importable?, slot_attribute?, default_grades?, appearance?: { icon?, color? } }`
+`{ id, title, description?, attributes[], title_attribute, description_attribute?, summary_attributes?, media: { content: [媒体类型], report?: [媒体类型], max_bytes?, fields?: [{ key, title }] }, sources: [{ role, title, product, required, many?: { min, max }, required_on_restore?, propagate? }], validate_content?, measure_content?, importable?, slot_attribute?, default_grades?, appearance?: { icon?, color? } }`
 
 - 内容产品（ADR-0042）加的字段：`media.max_bytes` 按产品的内容上限（缺省 32 MiB）；`media.fields` 让 JSON 原件在件详情按字段与标题显示（只限 JSON 媒体类型，ADR-0042 §12）；`media.frames: { count, labels? }` 说明图片原件是等宽帧的横条，帧数与各帧状态名取自哪两个属性（必填 `INTEGER`、`LIST` of `STRING`，只限图片媒体类型，ADR-0042 §12），另可声明 `layers`（层按行叠放的层名属性）与 `anchors`（锚点属性），两者都须是 `LIST` of `STRING`；`measure_content(bytes) → MEASURED 属性` 由服务端在导入与产件入库时量出写入（声明它就必须同时声明 `validate_content`：先校验再量，量法不会碰到不合格的字节），客户端只传 `GIVEN` 属性；`importable` 只决定工作台是否给导入入口；`slot_attribute` 是分配时按「该属性 = 册位名」排优先的属性名；`required_on_restore` 见 ADR-0020 §3；`propagate`（消费这件即一并消费这些来源：生产与批量受理时并入原料并加锁，ADR-0042 §6）。用法与取舍见 ADR-0042 §1、§6、§7、§12。
 
+- `description_attribute?` 是描述属性（可选，必须是本产品的 `STRING` 属性，不是标题属性）：件详情头部在标题下显示一行，卡片次要文字优先显示它；与 `title_attribute` 同一个模式，任何产品可用（ADR-0042 §12，用户 2026-12-13「我打开音频抽屉详情我看哪些数据……有哪些属性,怎么展示」「这些都是有行业规范的,我没必要自研」，选「全部按这个定」）。
 - `summary_attributes` 是列表默认显示的属性：有序的属性名列表，必须是本产品已声明的属性，不含标题属性，不重复，可以为空；未知属性、标题属性、重复项 → 装配失败。它是业务事实（哪些属性最该一眼看到），由游戏声明。工作台列表默认只显示标题列和这些列（按声明顺序），其余属性列由用户在「列」设置里勾出；没声明时默认显示全部属性。
 - 媒体类型是精确允许列表；未声明 `report` 则不能带报告。
 - 报告内容可用平台固定数据格式 `ReportDocument { blocks: METRIC | TABLE | LIST | CHART | IMAGES | AUDIO | SECTION }`（媒体类型 `application/vnd.erp4.report+json`，纯数据），前端用固定组件渲染；产品声明不描述报告布局。
