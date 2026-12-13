@@ -79,6 +79,7 @@ const useCases: AudioUseCases = {
   },
 };
 
+const opened: Array<{ start: number; end: number } | undefined> = [];
 let app: HttpServer;
 beforeAll(async () => {
   const logger = createLogger({ level: "fatal", destination: new Writable({ write: (_c, _e, done) => done() }) });
@@ -86,10 +87,12 @@ beforeAll(async () => {
   const routes = audioRoutes({
     database: { transaction: (work) => work({} as Tx) },
     storage: {
-      openStream: async (key) =>
-        key.endsWith(GONE)
-          ? null
-          : { body: Readable.from([BYTES]), size_bytes: BYTES.length, media_type: "audio/mpeg" },
+      openStream: async (key, range) => {
+        opened.push(range);
+        if (key.endsWith(GONE)) return null;
+        const bytes = BYTES.subarray(range?.start, range === undefined ? undefined : range.end + 1);
+        return { body: Readable.from([bytes]), size_bytes: bytes.length, media_type: "audio/mpeg" };
+      },
     },
     useCases,
   });
@@ -123,6 +126,51 @@ test("V2 streams the bytes with their type, length and digest", async () => {
   expect(response.headers["content-length"]).toBe(String(BYTES.length));
   expect(response.headers.etag).toBe(`"${"b".repeat(64)}"`);
   expect(response.rawPayload.equals(BYTES)).toBe(true);
+});
+
+test("V2: Range answers 206 with the range, 416 beyond the object, the whole object when ignored; HEAD opens nothing", async () => {
+  const url = `/audio-evidence/${ID}/content`;
+  const etag = `"${"b".repeat(64)}"`;
+  const total = BYTES.length;
+  expect((await get(url)).headers["accept-ranges"]).toBe("bytes");
+
+  const partial = await app.inject({
+    method: "GET",
+    url: `/api/games/example${url}`,
+    headers: { ...HOST, range: "bytes=1-2" },
+  });
+  expect(partial.statusCode).toBe(206);
+  expect(partial.rawPayload.equals(BYTES.subarray(1, 3))).toBe(true);
+  expect(partial.headers).toMatchObject({
+    "content-range": `bytes 1-2/${total}`,
+    "content-length": "2",
+    "content-type": "audio/mpeg",
+    etag,
+    "cache-control": "private, max-age=604800, immutable",
+  });
+  expect(opened.at(-1)).toEqual({ start: 1, end: 2 });
+
+  const withRange = (range: string, extra: Record<string, string> = {}) =>
+    app.inject({ method: "GET", url: `/api/games/example${url}`, headers: { ...HOST, range, ...extra } });
+  const suffix = await withRange("bytes=-1");
+  expect([suffix.statusCode, suffix.headers["content-range"]]).toEqual([
+    206,
+    `bytes ${total - 1}-${total - 1}/${total}`,
+  ]);
+  const beyond = await withRange(`bytes=${total}-`);
+  expect(beyond.statusCode).toBe(416);
+  expect(beyond.headers["content-range"]).toBe(`bytes */${total}`);
+  expect(beyond.json()).toMatchObject({ code: "RANGE_NOT_SATISFIABLE" });
+  const multi = await withRange("bytes=0-0,2-2");
+  expect([multi.statusCode, multi.rawPayload.equals(BYTES)]).toEqual([200, true]);
+  expect((await withRange("bytes=0-0", { "if-range": etag })).statusCode).toBe(206);
+  const stale = await withRange("bytes=0-0", { "if-range": `"${"c".repeat(64)}"` });
+  expect([stale.statusCode, stale.rawPayload.equals(BYTES)]).toEqual([200, true]);
+
+  const before = opened.length;
+  const head = await app.inject({ method: "HEAD", url: `/api/games/example${url}`, headers: HOST });
+  expect([head.statusCode, head.body, head.headers["content-length"]]).toEqual([200, "", String(total)]);
+  expect(opened.length).toBe(before);
 });
 
 test("V2: 410 when expired or when the object is gone, 404 for an unknown id", async () => {

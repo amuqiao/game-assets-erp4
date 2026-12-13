@@ -24,3 +24,6 @@ export const settingsHeaders = clientHeaders.extend({ "if-match": z.string().opt
 
 /** The bytes of a download (V2). */
 export const Binary = z.string().meta({ format: "binary" });
+
+/** Partial download (V2, ADR-0042 §12). */
+export const rangeHeaders = z.looseObject({ range: z.string().optional(), "if-range": z.string().optional() });
