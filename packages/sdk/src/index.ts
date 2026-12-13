@@ -67,6 +67,21 @@ export {
   type RetryPolicy,
 } from "./jobs.ts";
 export {
+  canonicalJson,
+  type ManifestSlot,
+  PACK_FILE_NAME,
+  PACK_FORMAT,
+  PACK_KEY,
+  type PackFileInput,
+  type PackManifest,
+  packManifest,
+  packManifestFile,
+  SLOT_MANIFEST_FORMAT,
+  SLOT_NAME_MAX,
+  type SlotManifest,
+  slotManifestDigest,
+} from "./manifest.ts";
+export {
   type AllocationCandidate,
   type AllocationCell,
   type AllocationInput,
@@ -107,13 +122,16 @@ export {
   type ContentField,
   type ContentFrames,
   type ContentMeasurer,
+  type ContentNineSlice,
   type ContentValidator,
   DEFAULT_CONTENT_MAX_BYTES,
   defineProduct,
+  defineSlotSpec,
   formatAnchor,
   type GradeDeclaration,
   type ProductDeclaration,
   parseAnchor,
+  type SlotSpecDeclaration,
   type SourceDeclaration,
 } from "./products.ts";
 export { audioEvidenceRef, evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";

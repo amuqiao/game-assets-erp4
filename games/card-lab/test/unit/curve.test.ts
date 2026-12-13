@@ -17,6 +17,8 @@ const candidate = (id: string, grade: string, created: number, recommended = fal
 const cells = (items: readonly (string | null)[], targets: readonly boolean[]) => [
   {
     slot_id: "s1",
+    name: "s1",
+    conditions: [],
     cells: items.map((item_id, i) => ({ cell_id: `c${i}`, product: "card", item_id, target: targets[i] ?? false })),
   },
 ];

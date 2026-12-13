@@ -10,7 +10,8 @@ type Bounds = { readonly min?: number | undefined; readonly max?: number | undef
 
 export type Condition = { readonly attribute: string } & (
   | { readonly op: "EXISTS" }
-  | { readonly op: "EQ"; readonly value: Scalar }
+  // On a LIST attribute the value is the whole list: equal element by element, in order (ADR-0023 §3).
+  | { readonly op: "EQ"; readonly value: Scalar | readonly (string | number)[] }
   | { readonly op: "IN" | "NOT_IN"; readonly value: readonly Scalar[] }
   | { readonly op: "RANGE" | "LENGTH"; readonly value: Bounds }
   | { readonly op: "CONTAINS"; readonly value: string | number }
@@ -28,7 +29,7 @@ export const MAX_PATH_DEPTH = 4;
 /** Ops by the attribute types they apply to. */
 const OP_TYPES: Readonly<Record<Condition["op"], readonly AttributeSpec["type"][]>> = {
   EXISTS: ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM", "LIST"],
-  EQ: ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM"],
+  EQ: ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM", "LIST"],
   IN: ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM"],
   NOT_IN: ["STRING", "INTEGER", "DECIMAL", "BOOLEAN", "ENUM"],
   RANGE: ["INTEGER", "DECIMAL"],
@@ -95,6 +96,12 @@ export function checkCondition(attribute: AttributeSpec, condition: Condition): 
     case "LENGTH":
       return [];
     case "EQ":
+      if (attribute.type === "LIST") {
+        const list = condition.value;
+        if (!Array.isArray(list)) return at(issue([], "TYPE_MISMATCH", "列表属性的 EQ 值应为数组"), []);
+        return list.flatMap((value, index) => at(fitsScalar(attribute, value), [index]));
+      }
+      return at(fitsScalar(attribute, condition.value), []);
     case "CONTAINS":
       return at(fitsScalar(attribute, condition.value), []);
     case "IN":

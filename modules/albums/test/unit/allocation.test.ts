@@ -61,7 +61,14 @@ test("the platform allocator adapts the SDK input (products = [] covers every pr
   expect(recommendedFirstAllocator.products).toEqual([]);
   const output = recommendedFirstAllocator.allocate({
     mode: "EMPTY_ONLY",
-    slots: [{ slot_id: "s", cells: [{ cell_id: "c1", product: "deck", item_id: null, target: true }] }],
+    slots: [
+      {
+        slot_id: "s",
+        name: "s",
+        conditions: [],
+        cells: [{ cell_id: "c1", product: "deck", item_id: null, target: true }],
+      },
+    ],
     candidates: [
       {
         item_id: "d1",

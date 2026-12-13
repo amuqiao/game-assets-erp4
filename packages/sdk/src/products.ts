@@ -1,11 +1,13 @@
 // Products (ADR-0023 §2–§4): what a game produces, its attributes, accepted media, sources, default grade ladder.
+import type { z } from "zod";
 import type { AttributeDeclaration, AttributeScalar, AttributeValues } from "./attributes.ts";
 import type { AppearanceColor, AppearanceIcon } from "./enums.ts";
 
 /** One condition on an attribute (or a source path such as `lead.rarity`, ≤4 levels, never through a many-role). */
 export type Condition = { readonly attribute: string } & (
   | { readonly op: "EXISTS" }
-  | { readonly op: "EQ"; readonly value: AttributeScalar }
+  /** On a LIST attribute the value is the whole list: equal element by element, in order (ADR-0023 §3, M12). */
+  | { readonly op: "EQ"; readonly value: AttributeScalar | readonly (string | number)[] }
   | { readonly op: "IN" | "NOT_IN"; readonly value: readonly AttributeScalar[] }
   | { readonly op: "RANGE" | "LENGTH"; readonly value: { readonly min?: number; readonly max?: number } }
   | { readonly op: "CONTAINS"; readonly value: string | number }
@@ -97,6 +99,33 @@ export function formatAnchor(anchor: Anchor): string {
   return `${anchor.name}@${fix(anchor.x)},${fix(anchor.y)}`;
 }
 
+/**
+ * The four attributes holding a nine-slice image's margins in pixels (`media.nine_slice`, ADR-0042 §12): each names a
+ * required INTEGER attribute. The workbench stretches the image by them with the browser's own `border-image`.
+ */
+export interface ContentNineSlice {
+  readonly top: string;
+  readonly right: string;
+  readonly bottom: string;
+  readonly left: string;
+}
+
+/**
+ * What a slot of a delivery album asks of its item (ADR-0042 §9–§10): `schema` validates the `spec` a slot manifest
+ * carries for this product (published as JSON Schema); `conditions` is a pure function of the spec (and of the game's
+ * tokens it may read) giving the conditions an item must satisfy to sit in the slot. They are computed when used,
+ * never stored.
+ */
+export interface SlotSpecDeclaration<S extends z.ZodType = z.ZodType> {
+  readonly schema: S;
+  conditions(spec: z.output<S>): readonly Condition[];
+}
+
+/** Types a slot spec declaration: the schema fixes what `conditions` receives. */
+export function defineSlotSpec<S extends z.ZodType>(declaration: SlotSpecDeclaration<S>): SlotSpecDeclaration {
+  return declaration as SlotSpecDeclaration;
+}
+
 /** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */
 export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -132,6 +161,8 @@ export interface ProductDeclaration {
    * media types). `waveform`: the attribute holding the peak waveform of an audio content (a `MEASURED` LIST of
    * DECIMAL; ADR-0042 §12), which the workbench draws as the thumbnail (only for audio media types). `loop`: the
    * BOOLEAN attribute that sets the player's loop switch by default (only for audio media types; display only).
+   * `nine_slice`: the four INTEGER attributes holding the margins of a nine-slice image (only for image media types;
+   * display only, M12).
    */
   readonly media: {
     readonly content: readonly string[];
@@ -141,11 +172,19 @@ export interface ProductDeclaration {
     readonly frames?: ContentFrames;
     readonly waveform?: string;
     readonly loop?: string;
+    readonly nine_slice?: ContentNineSlice;
   };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;
   /** Server-side reading of the `MEASURED` attributes (ADR-0042 §1); then no one else may supply them. */
   readonly measure_content?: ContentMeasurer;
+  /**
+   * A STRING attribute naming the slot the item is for (ADR-0042 §9, M12): allocation prefers, for each target cell, the
+   * item whose value equals the slot's name (rotation suffix `.<n>` removed). It is a preference, never a condition.
+   */
+  readonly slot_attribute?: string;
+  /** What this product's slots in a slot manifest ask of an item (ADR-0042 §10); without it the product has no manifest slots. */
+  readonly slot_spec?: SlotSpecDeclaration;
   /** The workbench offers an import entry for it (ADR-0042 §12); the import endpoint itself takes any product. */
   readonly importable?: boolean;
   readonly default_grades?: readonly GradeDeclaration[];

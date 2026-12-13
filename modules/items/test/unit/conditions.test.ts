@@ -56,7 +56,7 @@ describe("resolveConditions", () => {
     expect(issues(card, allowed)).toEqual([]);
     expect(
       issues(card, [
-        { attribute: "tags", op: "EQ", value: "a" },
+        { attribute: "name", op: "CONTAINS", value: "a" },
         { attribute: "name", op: "RANGE", value: { min: 1 } },
         { attribute: "foil", op: "RANGE", value: { min: 1 } },
         { attribute: "cost", op: "CONTAINS", value: 1 },
@@ -70,6 +70,26 @@ describe("resolveConditions", () => {
       ["3/op", "NOT_ALLOWED"],
       ["4/op", "NOT_ALLOWED"],
       ["5/op", "NOT_ALLOWED"],
+    ]);
+  });
+
+  test("EQ on a LIST takes the whole list, its elements fitting the item type; a list for a scalar is refused", () => {
+    expect(
+      issues(card, [
+        { attribute: "tags", op: "EQ", value: ["a", "b"] },
+        { attribute: "tags", op: "EQ", value: [] },
+      ]),
+    ).toEqual([]);
+    expect(
+      issues(card, [
+        { attribute: "tags", op: "EQ", value: "a" },
+        { attribute: "tags", op: "EQ", value: ["a", 1] },
+        { attribute: "cost", op: "EQ", value: [1] },
+      ]),
+    ).toEqual([
+      ["0/value", "TYPE_MISMATCH"],
+      ["1/value/1", "TYPE_MISMATCH"],
+      ["2/value", "TYPE_MISMATCH"],
     ]);
   });
 

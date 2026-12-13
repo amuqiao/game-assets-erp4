@@ -37,7 +37,8 @@ function bestFirst(a: AllocationCandidate, b: AllocationCandidate): number {
   );
 }
 
-const cellsOf = (slots: AllocationInput["slots"]): AllocationCell[] => slots.flatMap((slot) => slot.cells);
+const cellsOf = (slots: readonly { readonly cells: readonly AllocationCell[] }[]): AllocationCell[] =>
+  slots.flatMap((slot) => slot.cells);
 
 /** Target cells per product, in first-appearance order. */
 function targetCounts(cells: readonly AllocationCell[]): Map<string, number> {
@@ -160,7 +161,10 @@ export function curveSelectors(curve: CurveDeclaration, cells: readonly Allocati
  */
 export function allocationSelectors(
   allocator: Pick<AllocatorDeclaration, "products" | "curves">,
-  input: Pick<AllocationInput, "mode" | "slots">,
+  input: {
+    readonly mode: AllocationInput["mode"];
+    readonly slots: readonly { readonly slot_id: string; readonly cells: readonly AllocationCell[] }[];
+  },
 ): CandidateSelector[] {
   const cells = cellsOf(input.slots);
   const curves = allocator.curves ?? [];

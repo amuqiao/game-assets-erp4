@@ -66,7 +66,11 @@ function input(
   candidates: readonly AllocationCandidate[],
   mode: AllocationInput["mode"] = "EMPTY_ONLY",
 ): AllocationInput {
-  return { mode, slots: cells.map((c, i) => ({ slot_id: `s${i + 1}`, cells: [c] })), candidates };
+  return {
+    mode,
+    slots: cells.map((c, i) => ({ slot_id: `s${i + 1}`, name: `s${i + 1}`, conditions: [], cells: [c] })),
+    candidates,
+  };
 }
 
 describe("rows by order", () => {

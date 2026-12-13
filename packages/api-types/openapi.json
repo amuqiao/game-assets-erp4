@@ -563,18 +563,40 @@
               "value": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  {
-                    "type": "number",
-                    "format": "double"
-                  },
-                  {
-                    "type": "boolean"
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        {
+                          "type": "number",
+                          "format": "double"
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -3273,6 +3295,37 @@
                   "string",
                   "null"
                 ]
+              },
+              "nine_slice": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "top": {
+                        "type": "string"
+                      },
+                      "right": {
+                        "type": "string"
+                      },
+                      "bottom": {
+                        "type": "string"
+                      },
+                      "left": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "top",
+                      "right",
+                      "bottom",
+                      "left"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -3282,7 +3335,8 @@
               "fields",
               "frames",
               "waveform",
-              "loop"
+              "loop",
+              "nine_slice"
             ],
             "additionalProperties": false
           },
@@ -3347,6 +3401,35 @@
               "additionalProperties": false
             }
           },
+          "slot_attribute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slot_spec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "schema": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "schema"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "importable": {
             "type": "boolean"
           },
@@ -3408,6 +3491,8 @@
           "summary_attributes",
           "media",
           "sources",
+          "slot_attribute",
+          "slot_spec",
           "importable",
           "appearance",
           "pending"

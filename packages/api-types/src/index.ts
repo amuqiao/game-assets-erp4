@@ -1420,7 +1420,7 @@ export interface components {
             attribute: string;
             /** @constant */
             op: "EQ";
-            value: string | number | boolean;
+            value: (string | number | boolean) | (string | number)[];
         } | {
             /** @description 属性名，或经来源角色的路径（如 lead.rarity），最多 4 层，不经多件角色 */
             attribute: string;
@@ -2022,6 +2022,12 @@ export interface components {
                 } | null;
                 waveform: string | null;
                 loop: string | null;
+                nine_slice: {
+                    top: string;
+                    right: string;
+                    bottom: string;
+                    left: string;
+                } | null;
             };
             sources: {
                 role: string;
@@ -2036,6 +2042,12 @@ export interface components {
                 } | null;
                 required_on_restore: boolean;
             }[];
+            slot_attribute: string | null;
+            slot_spec: {
+                schema: {
+                    [key: string]: unknown;
+                };
+            } | null;
             importable: boolean;
             appearance: {
                 icon: components["schemas"]["AppearanceIcon"] | null;

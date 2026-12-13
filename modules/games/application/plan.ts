@@ -99,7 +99,17 @@ function mapAttributes(
         : null,
       waveform: effective.media.waveform === null ? null : name(effective.media.waveform),
       loop: effective.media.loop == null ? null : name(effective.media.loop),
+      nine_slice:
+        effective.media.nine_slice == null
+          ? null
+          : {
+              top: name(effective.media.nine_slice.top),
+              right: name(effective.media.nine_slice.right),
+              bottom: name(effective.media.nine_slice.bottom),
+              left: name(effective.media.nine_slice.left),
+            },
     },
+    slot_attribute: effective.slot_attribute == null ? null : name(effective.slot_attribute),
   };
   return { mapped, renames };
 }

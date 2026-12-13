@@ -116,6 +116,8 @@ function firstPerProduct(cells: readonly PlanCell[], targets: ReadonlySet<string
 function inputSlots(snapshot: Pick<Snapshot, "slots" | "cells" | "slotOf">, targets: ReadonlySet<string>) {
   return snapshot.slots.map((slot) => ({
     slot_id: slot.id,
+    name: slot.name,
+    conditions: [],
     cells: snapshot.cells
       .filter((c) => snapshot.slotOf.get(c.cell_id) === slot.id)
       .map((c) => ({ cell_id: c.cell_id, product: c.product_id, item_id: c.item_id, target: targets.has(c.cell_id) })),

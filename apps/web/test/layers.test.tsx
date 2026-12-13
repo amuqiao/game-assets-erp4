@@ -48,9 +48,12 @@ const SKIN = {
     frames: { count: "frames", labels: null, layers: "layers", anchors: "anchors" },
     waveform: null,
     loop: null,
+    nine_slice: null,
   },
   sources: [],
   appearance: null,
+  slot_attribute: null,
+  slot_spec: null,
   importable: false,
   pending: null,
 } satisfies Schemas["Product"];

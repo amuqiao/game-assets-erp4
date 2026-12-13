@@ -179,7 +179,7 @@ function diffSources(emit: Emit, before: Decl["sources"], after: Decl["sources"]
     emit("LOSSLESS", "sources.order", common(before, next), common(after, old));
 }
 
-const MEDIA_DISPLAY = ["loop"] as const;
+const MEDIA_DISPLAY = ["loop", "nine_slice"] as const;
 
 function diffMedia(emit: Emit, before: Decl["media"], after: Decl["media"]): void {
   allowedSet(emit, "media.content", before.content, after.content);
@@ -215,6 +215,9 @@ const PRODUCT_LOSSLESS = [
   "appearance",
   "summary_attributes",
   "default_grades",
+  // How an album's slots are filled and checked (ADR-0042 §9–§10): no item is touched.
+  "slot_attribute",
+  "slot_spec",
 ] as const;
 const PRODUCT_HANDLED = new Set<string>([
   "id",

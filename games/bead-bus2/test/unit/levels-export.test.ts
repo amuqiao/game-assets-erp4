@@ -146,10 +146,21 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
   const sources: Record<string, ExportSnapshotItem> = {};
   for (const a of artworkItems.values()) sources[a.item_id] = a;
   return {
-    album: { id: "album-1", name: "第一册", revision: 2, published_at: "2026-11-30T00:00:00Z" },
+    album: {
+      id: "album-1",
+      name: "第一册",
+      revision: 2,
+      published_at: "2026-11-30T00:00:00Z",
+      exporter: "zip",
+      format: "zip",
+      manifest: null,
+    },
     slots: items.map((item, i) => ({
       slot_id: `slot-${i}`,
       name: `第 ${i + 1} 位`,
+      spec: null,
+      state: "ACTIVE" as const,
+      title: null,
       cells: [{ cell_id: `cell-${i}`, item }],
     })),
     sources,

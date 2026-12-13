@@ -137,6 +137,20 @@ describe("LIST (tags of STRING, scores of INTEGER)", () => {
   ])("%j", async (condition, expected) => {
     expect(await matching("card", [condition])).toEqual(expected);
   });
+
+  // EQ on a LIST is the whole list in order (jsonb equality), not containment: no subset, no reorder.
+  test.each<[Condition, string[]]>([
+    [{ attribute: "tags", op: "EQ", value: ["x", "y"] }, ["a"]],
+    [{ attribute: "tags", op: "EQ", value: ["y", "x"] }, []],
+    [{ attribute: "tags", op: "EQ", value: ["x"] }, []],
+    [{ attribute: "tags", op: "EQ", value: ["y"] }, ["b"]],
+    [{ attribute: "tags", op: "EQ", value: [] }, ["c"]],
+    [{ attribute: "scores", op: "EQ", value: [1, 2] }, ["a"]],
+    [{ attribute: "scores", op: "EQ", value: [2, 1] }, []],
+    [{ attribute: "scores", op: "EQ", value: [3] }, ["b"]],
+  ])("EQ %j", async (condition, expected) => {
+    expect(await matching("card", [condition])).toEqual(expected);
+  });
 });
 
 describe("conditions combine and follow source paths", () => {
@@ -197,6 +211,23 @@ describe("grading and matched use the same compiler", () => {
       parts.service.matchGrade(tx, { snapshot: frozen, target_grade: "cheap", item_ids: created }),
     );
     expect(cheap.map((m) => m.matched)).toEqual([false, false, true, true]);
+  });
+
+  test("EQ on a LIST judges the whole list in order in grading too", async () => {
+    const created = await create(h, parts, "card", [
+      { attributes: { name: "l-xy", cost: 1, tags: ["x", "y"] } },
+      { attributes: { name: "l-yx", cost: 1, tags: ["y", "x"] } },
+      { attributes: { name: "l-x", cost: 1, tags: ["x"] } },
+    ]);
+    const snapshot = await h.database.transaction((tx) => parts.service.gradeLadderSnapshot(tx, GAME, "card"));
+    const frozen = {
+      ...snapshot,
+      grades: [{ id: "xy", title: "xy", groups: [[{ attribute: "tags", op: "EQ" as const, value: ["x", "y"] }]] }],
+    };
+    const judged = await h.database.transaction((tx) =>
+      parts.service.matchGrade(tx, { snapshot: frozen, target_grade: "xy", item_ids: created }),
+    );
+    expect(judged.map((m) => m.matched)).toEqual([true, false, false]);
   });
 
   test("an old item of the wrong types is graded UNGRADED, not an error", async () => {

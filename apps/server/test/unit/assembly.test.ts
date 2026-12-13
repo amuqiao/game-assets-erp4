@@ -318,6 +318,53 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("slot_attribute names a STRING attribute; media.nine_slice four required INTEGER attributes of an image product; slot_spec has a schema JSON Schema can express", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    const withProducts = (first: typeof card, second: typeof deck): GameDeclaration => ({
+      ...game,
+      products: [first, second, ...game.products.slice(2)],
+    });
+    const margin = (name: string) => ({ name, title: name, type: "INTEGER", required: true, source: "GIVEN" }) as const;
+    const margins = ["top", "right", "bottom", "left"].map((side) => margin(`m_${side}`));
+    const slotted = {
+      ...card,
+      attributes: [...card.attributes, ...margins],
+      media: {
+        content: ["image/png"],
+        nine_slice: { top: "m_top", right: "m_right", bottom: "m_bottom", left: "m_left" },
+      },
+      slot_attribute: card.title_attribute,
+      slot_spec: { schema: z.strictObject({ frames: z.int() }), conditions: () => [] },
+    };
+    expect(() => collect(input([withProducts(slotted, deck)]))).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withProducts(
+              {
+                ...slotted,
+                media: {
+                  content: ["audio/wav"],
+                  nine_slice: { top: "rarity", right: "m_right", bottom: "m_bottom", left: "m_left" },
+                },
+                slot_attribute: "power",
+                slot_spec: { schema: z.strictObject({ at: z.date() }), conditions: () => [] },
+              },
+              deck,
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab product "card": media.nine_slice is only for image contents',
+      'game card-lab product "card": media.nine_slice.top "rarity" must name a required INTEGER attribute',
+      'game card-lab product "card": slot_attribute "power" must name a STRING attribute',
+      expect.stringContaining('game card-lab product "card": slot_spec.schema cannot be expressed as JSON Schema'),
+    ]);
+  });
+
   test("description_attribute must be a STRING attribute other than the title; media.loop a BOOLEAN of an audio product", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

@@ -17,8 +17,19 @@ const item = (id: string, product: string, title: string, pinned?: boolean): Exp
   sources: [],
 });
 
+/** The delivery fields of a slot (ADR-0042 §9) these tests do not use. */
+const plain = { spec: null, state: "ACTIVE", title: null } as const;
+
 const snapshot = (slots: ExportSnapshot["slots"]): ExportSnapshot => ({
-  album: { id: "a1", name: "周报", revision: 4, published_at: "2026-11-29T00:00:00.000Z" },
+  album: {
+    id: "a1",
+    name: "周报",
+    revision: 4,
+    published_at: "2026-11-29T00:00:00.000Z",
+    exporter: "zip",
+    format: "zip",
+    manifest: null,
+  },
   slots,
   sources: {},
 });
@@ -30,9 +41,10 @@ test("the exporter is declared by the game", () => {
 test("a refusal lists every problem, each located to its slot and cell", () => {
   const output = pinnedNotesExporter.export(
     snapshot([
-      { slot_id: "s1", name: "周一", cells: [{ cell_id: "c1", item: item("n1", "note", "晨会", true) }] },
+      { slot_id: "s1", name: "周一", ...plain, cells: [{ cell_id: "c1", item: item("n1", "note", "晨会", true) }] },
       {
         slot_id: "s2",
+        ...plain,
         name: "周二",
         cells: [
           { cell_id: "c2", item: item("n2", "note", "复盘") },
@@ -54,8 +66,8 @@ test("a refusal lists every problem, each located to its slot and cell", () => {
 test("an album of pinned notes becomes notes.txt in album order", () => {
   const output = pinnedNotesExporter.export(
     snapshot([
-      { slot_id: "s1", name: "周一", cells: [{ cell_id: "c1", item: item("n1", "note", "晨会", true) }] },
-      { slot_id: "s2", name: "周二", cells: [{ cell_id: "c2", item: item("n2", "note", "复盘", true) }] },
+      { slot_id: "s1", name: "周一", ...plain, cells: [{ cell_id: "c1", item: item("n1", "note", "晨会", true) }] },
+      { slot_id: "s2", name: "周二", ...plain, cells: [{ cell_id: "c2", item: item("n2", "note", "复盘", true) }] },
     ]),
   );
   if (!("files" in output)) throw new Error("files expected");

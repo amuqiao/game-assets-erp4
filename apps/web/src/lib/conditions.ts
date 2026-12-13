@@ -170,8 +170,9 @@ export function describeCondition(condition: Condition, fields: readonly Conditi
     case "EXISTS":
       return `${label} 有值`;
     case "EQ":
+      return `${label} ${OP_TITLES.EQ} ${Array.isArray(condition.value) ? condition.value.join("、") : show(condition.value)}`;
     case "CONTAINS":
-      return `${label} ${OP_TITLES[condition.op]} ${show(condition.value)}`;
+      return `${label} ${OP_TITLES.CONTAINS} ${show(condition.value)}`;
     case "IN":
     case "NOT_IN":
       return `${label} ${OP_TITLES[condition.op]} ${condition.value.map(show).join("、")}`;

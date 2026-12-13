@@ -1,3 +1,4 @@
+import { z } from "@erp4/sdk";
 import { expect, test } from "vitest";
 import { gameView, jobTypeView, productDeclarationView } from "../../application/projection.ts";
 import { album, engineTypes, sticker, stickers } from "../fixtures/registry.ts";
@@ -43,7 +44,10 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       frames: null,
       waveform: null,
       loop: null,
+      nine_slice: null,
     },
+    slot_attribute: null,
+    slot_spec: null,
     sources: [
       {
         role: "cover",
@@ -126,4 +130,16 @@ test("plain and platform types publish their own result schema", () => {
   expect(plain.result_schema).toMatchObject({ properties: { total: { type: "integer" } } });
   const platform = jobTypeView(exportType, undefined, undefined);
   expect(platform).toMatchObject({ origin: "PLATFORM", kind: "OBJECT_ACTION", execution: "ORCHESTRATED", paid: false });
+});
+
+test("a product publishes its slot attribute, its slot spec as JSON Schema and its nine-slice margins", () => {
+  const view = productDeclarationView({
+    ...album,
+    slot_attribute: "name",
+    slot_spec: { schema: z.strictObject({ frames: z.int() }), conditions: () => [] },
+    media: { ...album.media, nine_slice: { top: "a", right: "b", bottom: "c", left: "d" } },
+  });
+  expect(view.slot_attribute).toBe("name");
+  expect(view.slot_spec?.schema).toMatchObject({ type: "object", properties: { frames: { type: "integer" } } });
+  expect(view.media.nine_slice).toEqual({ top: "a", right: "b", bottom: "c", left: "d" });
 });

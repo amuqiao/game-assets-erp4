@@ -90,6 +90,13 @@ export const Product = z
       waveform: z.string().nullable(),
       /** An audio content: the BOOLEAN attribute that defaults the player's loop switch (ADR-0042 §4); null: off. */
       loop: z.string().nullable(),
+      /**
+       * An image content with nine-slice margins (ADR-0042 §12): the four INTEGER attributes holding them in pixels;
+       * null: none.
+       */
+      nine_slice: z
+        .strictObject({ top: z.string(), right: z.string(), bottom: z.string(), left: z.string() })
+        .nullable(),
     }),
     sources: z.array(
       z.strictObject({
@@ -102,6 +109,16 @@ export const Product = z
         required_on_restore: z.boolean(),
       }),
     ),
+    /**
+     * A STRING attribute naming the slot the item is for (ADR-0042 §9): allocation prefers the item whose value equals
+     * the slot's name; null: none. A preference, never a condition.
+     */
+    slot_attribute: z.string().nullable(),
+    /**
+     * What the product's slots in a slot manifest carry (ADR-0042 §10): the JSON Schema 2020-12 of the manifest slot's
+     * `spec`; null: the product has no manifest slots.
+     */
+    slot_spec: z.strictObject({ schema: z.record(z.string(), z.unknown()) }).nullable(),
     /** The workbench offers an import entry (ADR-0042 §12); the import endpoint itself takes any product. */
     importable: z.boolean(),
     appearance: z.strictObject({ icon: AppearanceIcon.nullable(), color: AppearanceColor.nullable() }).nullable(),

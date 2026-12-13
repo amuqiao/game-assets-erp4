@@ -405,6 +405,9 @@ function checkOperators(problems: Problems, game: GameDeclaration): void {
     if (!EXPORT_FORMAT.test(exporter.format)) problems.add(at, "format must be lower case segments separated by dots");
     if (!isNonEmptyText(exporter.title)) problems.add(at, "has no title");
     if (typeof exporter.export !== "function") problems.add(at, "export must be a function");
+    for (const name of exporter.pack_attributes ?? [])
+      if (!game.products.some((p) => p.attributes.some((a) => a.name === name)))
+        problems.add(at, `pack_attributes names "${name}", which no product declares`);
     checkCurves(problems, at, game, exporter.curves ?? []);
   }
   for (const player of game.players ?? []) {

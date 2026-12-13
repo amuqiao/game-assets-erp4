@@ -29,6 +29,7 @@ export function valuesOf(condition: Condition): number {
     case "EXISTS":
       return 0;
     case "EQ":
+      return Array.isArray(condition.value) ? Math.max(1, condition.value.length) : 1;
     case "CONTAINS":
       return 1;
     case "IN":

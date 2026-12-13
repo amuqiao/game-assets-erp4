@@ -3,6 +3,7 @@
 import type { AttributeValues } from "./attributes.ts";
 import type { CurveDeclaration } from "./curves.ts";
 import type { AllocationMode, PlayerUse } from "./enums.ts";
+import type { Condition } from "./products.ts";
 
 export interface PresetDeclaration {
   readonly key: string;
@@ -53,11 +54,17 @@ export interface AllocationCell {
 /**
  * What an allocator receives (ADR-0026 §3): every cell of the album in album order (slots in order, cells in order),
  * targets marked, the mode, and the candidates the platform read for it — items of the album are left out under
- * `EMPTY_ONLY` and included under `ALL`.
+ * `EMPTY_ONLY` and included under `ALL`. A slot carries its name and the conditions its spec asks of an item (computed
+ * from the spec, empty for a slot without one): an item the allocator gives a cell must satisfy them (M12).
  */
 export interface AllocationInput {
   readonly mode: AllocationMode;
-  readonly slots: readonly { readonly slot_id: string; readonly cells: readonly AllocationCell[] }[];
+  readonly slots: readonly {
+    readonly slot_id: string;
+    readonly name: string;
+    readonly conditions: readonly Condition[];
+    readonly cells: readonly AllocationCell[];
+  }[];
   readonly candidates: readonly AllocationCandidate[];
 }
 
@@ -127,13 +134,26 @@ export interface ExportSnapshot {
     readonly name: string;
     readonly revision: number;
     readonly published_at: string;
+    /** The album's delivery exporter (fixed at creation; `zip` is the platform's). */
+    readonly exporter: string;
+    /** The format of this export: the delivery exporter, or another one as a projection. */
+    readonly format: string;
+    /** The slot manifest the album is bound to and its digest (ERP4 computes it); null: not bound. */
+    readonly manifest: { readonly game_id: string; readonly pack: string; readonly digest: string } | null;
   };
   readonly slots: readonly {
     readonly slot_id: string;
     readonly name: string;
+    /** The slot's delivery spec as the manifest gave it; null: none. */
+    readonly spec: Readonly<Record<string, unknown>> | null;
+    readonly state: "ACTIVE" | "STALE";
+    readonly title: string | null;
     readonly cells: readonly { readonly cell_id: string; readonly item: ExportSnapshotItem }[];
   }[];
-  /** Direct source items of the cells' items, by id. */
+  /**
+   * Direct source items of the cells' items, by id. Empty when the exporter declares `needs_source_bytes: false`
+   * (then every item's `sources` is empty too).
+   */
   readonly sources: Readonly<Record<string, ExportSnapshotItem>>;
 }
 
@@ -165,6 +185,16 @@ export interface ExporterDeclaration {
   readonly description: string;
   /** The curves it checks the album against (same checks as allocation: `matchesRow`, `meetsRow`). */
   readonly curves?: readonly CurveDeclaration[];
+  /**
+   * Whether the snapshot carries the direct source items with their bytes (default true). An exporter that reads only
+   * the cells' items declares `false`: the sources are then not loaded at all (M12, ADR-0042 §9).
+   */
+  readonly needs_source_bytes?: boolean;
+  /**
+   * The item attributes a delivery exporter hands to the game in `pack.json` (`files[].attributes`): at least the
+   * anchors, frame width and height and nine-slice margins the game writes back into its registry (ADR-0042 §10).
+   */
+  readonly pack_attributes?: readonly string[];
   export(snapshot: ExportSnapshot): ExportOutput;
 }
 

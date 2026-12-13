@@ -23,6 +23,7 @@ import {
   EXPORT_MAX_BYTES,
   exportBytes,
   fileBase,
+  GENERIC_FORMAT,
   type ManifestItem,
   manifestOf,
   originalPath,
@@ -195,10 +196,16 @@ function snapshotOf(read: ExportRead, bytes: ReadonlyMap<string, Uint8Array>): E
       name: read.album.name,
       revision: read.album.revision,
       published_at: (read.album.published_at as Date).toISOString(),
+      exporter: GENERIC_FORMAT,
+      format: GENERIC_FORMAT,
+      manifest: null,
     },
     slots: read.slots.map((slot) => ({
       slot_id: slot.id,
       name: slot.name,
+      spec: null,
+      state: "ACTIVE" as const,
+      title: null,
       cells: read.cells
         .filter((c) => c.slot_id === slot.id)
         .map((c) => ({ cell_id: c.id, item: view(c.item_id, true) })),

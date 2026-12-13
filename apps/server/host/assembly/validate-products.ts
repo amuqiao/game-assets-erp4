@@ -14,6 +14,7 @@ import {
   type Condition,
   type GameDeclaration,
   type GradeDeclaration,
+  jsonSchemaOf,
   type ProductDeclaration,
   RESERVED_GRADE_IDS,
 } from "@erp4/sdk";
@@ -180,8 +181,11 @@ function checkCondition(
     case "EXISTS":
       return 0;
     case "EQ":
-      if (!scalar) bad("needs a scalar attribute");
-      else if (!scalarFits(attribute, condition.value)) bad("value does not fit the attribute");
+      // On a LIST the value is the whole list, equal element by element in order (ADR-0023 §3).
+      if (!scalar) {
+        if (!Array.isArray(condition.value)) bad("needs a list value");
+        else if (!condition.value.every((v) => scalarFits(attribute, v))) bad("an element does not fit the list");
+      } else if (!scalarFits(attribute, condition.value)) bad("value does not fit the attribute");
       return 1;
     case "IN":
     case "NOT_IN":
@@ -300,6 +304,37 @@ function checkLoop(problems: Problems, at: string, product: ProductDeclaration):
     problems.add(at, `media.loop "${name}" must name a BOOLEAN attribute`);
 }
 
+/** `media.nine_slice` (ADR-0042 §12): an image content's margins come from four required INTEGER attributes. */
+function checkNineSlice(problems: Problems, at: string, product: ProductDeclaration): void {
+  const slice = product.media.nine_slice;
+  if (slice === undefined) return;
+  if (!product.media.content.every((type) => type.startsWith("image/")))
+    problems.add(at, "media.nine_slice is only for image contents");
+  for (const side of ["top", "right", "bottom", "left"] as const) {
+    const margin = product.attributes.find((a) => a.name === slice[side]);
+    if (margin === undefined || margin.type !== "INTEGER" || !margin.required)
+      problems.add(at, `media.nine_slice.${side} "${String(slice[side])}" must name a required INTEGER attribute`);
+  }
+}
+
+/** `slot_attribute` (ADR-0042 §9) names a STRING attribute; `slot_spec` has a schema and a conditions function. */
+function checkSlotDeclarations(problems: Problems, at: string, product: ProductDeclaration): void {
+  const name = product.slot_attribute;
+  if (name !== undefined) {
+    const attribute = product.attributes.find((a) => a.name === name);
+    if (attribute === undefined || attribute.type !== "STRING")
+      problems.add(at, `slot_attribute "${name}" must name a STRING attribute`);
+  }
+  const spec = product.slot_spec;
+  if (spec === undefined) return;
+  if (typeof spec.conditions !== "function") problems.add(at, "slot_spec.conditions must be a function");
+  try {
+    jsonSchemaOf(spec.schema);
+  } catch (error) {
+    problems.add(at, `slot_spec.schema cannot be expressed as JSON Schema: ${(error as Error).message}`);
+  }
+}
+
 /** `formerly` names (ADR-0043 §6): snake_case, none still declared, none claimed twice. */
 function checkFormerly(
   problems: Problems,
@@ -388,6 +423,8 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     checkFrames(problems, at, product);
     checkWaveform(problems, at, product);
     checkLoop(problems, at, product);
+    checkNineSlice(problems, at, product);
+    checkSlotDeclarations(problems, at, product);
     checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];

@@ -56,9 +56,12 @@ const SOUND = {
     frames: null,
     waveform: null,
     loop: "loopable",
+    nine_slice: null,
   },
   sources: [],
   appearance: { icon: "SOUND", color: "CYAN" },
+  slot_attribute: null,
+  slot_spec: null,
   importable: false,
   pending: null,
 } satisfies Schemas["Product"];

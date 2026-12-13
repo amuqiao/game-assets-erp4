@@ -32,14 +32,14 @@ function bounds<T extends z.ZodNumber>(bound: T) {
 }
 
 /**
- * One condition on an attribute (ADR-0023 §3), judged by `op`: EQ a scalar, IN / NOT_IN a non-empty array, RANGE
+ * One condition on an attribute (ADR-0023 §3), judged by `op`: EQ a scalar (a LIST attribute: the whole list, in order), IN / NOT_IN a non-empty array, RANGE
  * numeric bounds, CONTAINS a list element, LENGTH length bounds, EXISTS nothing. The same schema serves item queries
  * and grade ladders.
  */
 export const Condition = z
   .discriminatedUnion("op", [
     z.strictObject({ attribute: AttributePath, op: z.literal("EXISTS") }),
-    z.strictObject({ attribute: AttributePath, op: z.literal("EQ"), value: Scalar }),
+    z.strictObject({ attribute: AttributePath, op: z.literal("EQ"), value: z.union([Scalar, z.array(ListElement)]) }),
     z.strictObject({ attribute: AttributePath, op: z.literal("IN"), value: z.array(Scalar).min(1) }),
     z.strictObject({ attribute: AttributePath, op: z.literal("NOT_IN"), value: z.array(Scalar).min(1) }),
     z.strictObject({ attribute: AttributePath, op: z.literal("RANGE"), value: bounds(z.number()) }),

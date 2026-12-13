@@ -45,9 +45,12 @@ const REF = {
     frames: null,
     waveform: null,
     loop: null,
+    nine_slice: null,
   },
   sources: [],
   appearance: null,
+  slot_attribute: null,
+  slot_spec: null,
   importable: true,
   pending: null,
 } satisfies Schemas["Product"];
@@ -71,6 +74,7 @@ const LOOK = {
     frames: null,
     waveform: null,
     loop: null,
+    nine_slice: null,
   },
   sources: [
     {
@@ -83,6 +87,8 @@ const LOOK = {
     },
   ],
   appearance: null,
+  slot_attribute: null,
+  slot_spec: null,
   importable: false,
   pending: null,
 } satisfies Schemas["Product"];

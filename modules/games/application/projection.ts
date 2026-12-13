@@ -60,6 +60,7 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
         : null,
       waveform: product.media.waveform ?? null,
       loop: product.media.loop ?? null,
+      nine_slice: product.media.nine_slice ? { ...product.media.nine_slice } : null,
     },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,
@@ -71,6 +72,8 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
       propagate: source.propagate ?? false,
       reference: source.reference ?? false,
     })),
+    slot_attribute: product.slot_attribute ?? null,
+    slot_spec: product.slot_spec ? { schema: asJson(jsonSchemaOf(product.slot_spec.schema, "input")) } : null,
     importable: product.importable ?? false,
     appearance: product.appearance
       ? { icon: product.appearance.icon ?? null, color: product.appearance.color ?? null }

@@ -18,7 +18,12 @@ const attribute = z.string().min(1);
 
 export const conditionSchema = z.discriminatedUnion("op", [
   z.strictObject({ attribute, op: z.literal("EXISTS") }),
-  z.strictObject({ attribute, op: z.literal("EQ"), value: scalar }),
+  // On a LIST attribute (not offered by the editor, which never builds it) the value is the whole list.
+  z.strictObject({
+    attribute,
+    op: z.literal("EQ"),
+    value: z.union([scalar, z.array(z.union([z.string(), z.number()]))]),
+  }),
   z.strictObject({ attribute, op: z.literal("IN"), value: z.array(scalar).min(1) }),
   z.strictObject({ attribute, op: z.literal("NOT_IN"), value: z.array(scalar).min(1) }),
   z.strictObject({ attribute, op: z.literal("RANGE"), value: bounds }),

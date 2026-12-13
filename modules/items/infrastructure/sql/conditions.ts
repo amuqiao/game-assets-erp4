@@ -68,6 +68,8 @@ function leaf(resolved: ResolvedCondition, attributes: SQL): SQL {
     case "EXISTS":
       return typed;
     case "EQ":
+      // A list is equal as a whole, in order (jsonb equality); containment `@>` would also match subsets and reorders.
+      if (Array.isArray(condition.value)) return sql`(${typed} AND ${v} = ${jsonParam(condition.value)})`;
       return sql`(${typed} AND ${has(condition.value)})`;
     case "IN":
       return sql`(${typed} AND (${sql.join(condition.value.map(has), sql` OR `)}))`;
@@ -278,6 +280,7 @@ function extractedLeaf(resolved: ResolvedCondition, extraction: Extraction, item
     case "EXISTS":
       return x.typed;
     case "EQ":
+      if (Array.isArray(condition.value)) return sql`(${x.typed} AND ${x.value()} = ${jsonParam(condition.value)})`;
       return sql`(${x.typed} AND ${x.scalar()} = ${scalarParam(attribute, condition.value)})`;
     case "IN":
       return sql`(${x.typed} AND ${anyOf(condition.value)})`;
