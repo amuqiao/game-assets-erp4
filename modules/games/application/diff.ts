@@ -229,7 +229,9 @@ const PRODUCT_HANDLED = new Set<string>([
 /** The changes from `effective` to `code`, in a stable order. Product ids are the same on both sides. */
 export function diffDeclarations(effective: Decl, code: Decl): readonly Change[] {
   const changes: Change[] = [];
-  const emit: Emit = (category, path, before, after) => changes.push({ category, path, before, after });
+  // An absent member (a field one side does not declare) is written as null: changes are JSON (G12, change records).
+  const emit: Emit = (category, path, before, after) =>
+    changes.push({ category, path, before: before ?? null, after: after ?? null });
   for (const field of PRODUCT_LOSSLESS) lossless(emit, field, effective[field], code[field]);
   strict(emit, "title_attribute", effective.title_attribute, code.title_attribute);
   diffAttributes(emit, effective.attributes, code.attributes);

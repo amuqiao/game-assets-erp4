@@ -535,3 +535,16 @@ test("a member of the declaration no rule knows is impact, whichever level it si
     }),
   );
 });
+
+test("a member one side does not declare is written as null, so every change is JSON", () => {
+  const { description_attribute: _absent, ...older } = { ...base(), description_attribute: undefined } as Record<
+    string,
+    unknown
+  >;
+  const changes = diffDeclarations(older as Decl, { ...base(), description_attribute: "title" } as Decl);
+  expect(changes.length).toBeGreaterThan(0);
+  for (const c of changes) {
+    expect(c.before).not.toBeUndefined();
+    expect(c.after).not.toBeUndefined();
+  }
+});
