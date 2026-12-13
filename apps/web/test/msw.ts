@@ -22,6 +22,8 @@ export const server = setupServer(
   http.get("/api/games/:gameId/audit-records", () => HttpResponse.json(page([]))),
   http.get("/api/games/:gameId/config-issues", () => HttpResponse.json(page([]))),
   http.get("/api/games/:gameId/schedules", () => HttpResponse.json(page([]))),
+  http.get("/api/games/:gameId/product-plan", () => HttpResponse.json({ entries: [], computed_at: null })),
+  http.get("/api/games/:gameId/products/:productId/changes", () => HttpResponse.json(page([]))),
 );
 
 export const problem = (status: number, code: string, title: string) =>

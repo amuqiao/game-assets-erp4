@@ -17,6 +17,7 @@ import { type ListColumn, ListTable, orDash } from "../../components/list-table.
 import { PageContainer } from "../../components/page-container.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { formatNumber } from "../../lib/format.ts";
+import { PlanPanel } from "./plan-panel.tsx";
 import { ProductDetail } from "./product-detail.tsx";
 import type { ProductsSearch } from "./search.ts";
 
@@ -105,6 +106,7 @@ export function ProductsPage() {
   return (
     <PageContainer title="产品与档位">
       <Flex vertical gap="small">
+        <PlanPanel gameId={gameId} products={list} />
         <Toolbar view={{ value: view, onChange: (next) => set({ view: next === "table" ? undefined : next }) }} />
         {view === "card" ? (
           <CardGrid<Product>

@@ -16,6 +16,7 @@ import { MARK } from "../../dicts/tone.ts";
 import { attributeRange } from "../../lib/attribute-number.ts";
 import { type ConditionField, conditionFields, describeCondition } from "../../lib/conditions.ts";
 import { formatNumber, formatRange } from "../../lib/format.ts";
+import { ChangeHistory } from "./change-history.tsx";
 import { LadderEditor } from "./ladder-editor.tsx";
 
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -252,6 +253,9 @@ export function ProductDetail({
             }))}
           />
         )}
+      </Section>
+      <Section title="变更历史">
+        <ChangeHistory gameId={gameId} productId={product.id} />
       </Section>
     </Flex>
   );

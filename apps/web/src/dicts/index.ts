@@ -235,6 +235,23 @@ export const PLAN_KIND: Dict<Schemas["ProductPlanKind"]> = {
   DELETE: { title: "删除产品", tone: failed },
 };
 
+/** `ProductChangeCategory`: how one difference of a plan entry is classified (ADR-0043 §3). */
+export const PRODUCT_CHANGE_CATEGORY: Dict<Schemas["ProductChangeCategory"]> = {
+  LOSSLESS: neutral("无损"),
+  IMPACT: neutral("影响旧件"),
+  RENAME: neutral("改名"),
+  DELETE: neutral("删除"),
+};
+
+/** `ProductChangeRecordCategory`: what a change that took effect was (ADR-0043 §1). */
+export const PRODUCT_CHANGE_RECORD_CATEGORY: Dict<Schemas["ProductChangeRecordCategory"]> = {
+  REGISTER: neutral("登记"),
+  LOSSLESS: neutral("无损生效"),
+  IMPACT: neutral("影响旧件"),
+  RENAME: neutral("改名"),
+  DELETE: neutral("删除产品"),
+};
+
 export const AUDIT_EXPORT_FORMAT: Dict<Schemas["AuditExportFormat"]> = { CSV: neutral("CSV"), JSON: neutral("JSON") };
 
 /** What an entry of an allocation plan does to its cell (not an enum of the contract: read from the entry). */
@@ -350,6 +367,8 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   TrashKind: TRASH_KIND,
   AuditAction: AUDIT_ACTION,
   ProductPlanKind: PLAN_KIND,
+  ProductChangeCategory: PRODUCT_CHANGE_CATEGORY,
+  ProductChangeRecordCategory: PRODUCT_CHANGE_RECORD_CATEGORY,
   AuditExportFormat: AUDIT_EXPORT_FORMAT,
 };
 

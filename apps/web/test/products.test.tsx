@@ -271,3 +271,67 @@ test("a runtime ladder broken by a code change shows its configuration problem: 
   expect(await section.findByText("运行时档位阶梯失效")).toBeDefined();
   expect(section.getByText("产品「卡」的件待判定：属性 power 已不存在")).toBeDefined();
 });
+
+const PLAN_ENTRY: components["schemas"]["ProductPlanEntry"] = {
+  product_id: "card",
+  kind: "IMPACT",
+  renamed_to: null,
+  attribute_renames: [],
+  recheck: false,
+  changes: [
+    {
+      category: "IMPACT",
+      path: "attributes.faction",
+      before: null,
+      after: { title: "阵营", required: true, source: "GIVEN" },
+    },
+  ],
+  impact: { items: 31, noncompliant: 5, samples: [{ item_id: "i-1", codes: ["REQUIRED:faction"] }] },
+  job_id: null,
+  digest: "digest-1",
+};
+
+test("the pending changes sit above the list; confirming needs the product typed again and sends the digest and backfill", async () => {
+  let body: unknown;
+  server.use(
+    http.get("/api/games/card-lab/product-plan", () => HttpResponse.json({ entries: [PLAN_ENTRY], computed_at: null })),
+    http.post("/api/games/card-lab/products/card\\:apply", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ id: "j1" }, { status: 202 });
+    }),
+  );
+  renderApp("/games/card-lab/products");
+  expect(await screen.findByText("31 件，5 件不合规")).toBeDefined();
+  fireEvent.click(screen.getByText("确认…"));
+  const ok = await screen.findByRole("button", { name: /确认并执行/ });
+  expect((ok as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("回填 阵营"), { target: { value: "A" } });
+  fireEvent.change(screen.getByLabelText("再输入一遍产品 id"), { target: { value: "card" } });
+  await waitFor(() => expect((ok as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(ok);
+  await waitFor(() => expect(body).toEqual({ plan_digest: "digest-1", backfill: { faction: "A" } }));
+});
+
+test("a refusal with holders is shown in the dialog as the problem's title", async () => {
+  server.use(
+    http.get("/api/games/card-lab/product-plan", () => HttpResponse.json({ entries: [PLAN_ENTRY], computed_at: null })),
+    http.post("/api/games/card-lab/products/card\\:apply", () =>
+      problem(409, "PRODUCT_APPLY_BLOCKED", "产品还有东西挂着，不能执行变更"),
+    ),
+  );
+  renderApp("/games/card-lab/products");
+  fireEvent.click(await screen.findByText("确认…"));
+  fireEvent.change(await screen.findByLabelText("再输入一遍产品 id"), { target: { value: "card" } });
+  fireEvent.click(screen.getByRole("button", { name: /确认并执行/ }));
+  expect(await screen.findByText("产品还有东西挂着，不能执行变更")).toBeDefined();
+});
+
+test("a confirmation already running disables its button", async () => {
+  server.use(
+    http.get("/api/games/card-lab/product-plan", () =>
+      HttpResponse.json({ entries: [{ ...PLAN_ENTRY, job_id: "j1" }], computed_at: null }),
+    ),
+  );
+  renderApp("/games/card-lab/products");
+  expect(((await screen.findByText("执行中")).closest("button") as HTMLButtonElement).disabled).toBe(true);
+});
