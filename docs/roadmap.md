@@ -32,7 +32,7 @@
 | M9 游戏工具 ✅（2026-12-06，`3a21f40`） | 平台通用的「工具」合同：游戏声明同步纯函数工具（`defineTool`，对齐 MCP 工具规范），经 G10 列出、G11 调用，CLI 用 `erp4 api`，agent 用 `erp4 mcp`（stdio MCP）；一键插拔（一个工具一个文件 + `TOOLS` 一行，依赖规则 `game-tools-leaf`，合同与 CLI 不随工具变）；珠车 2 首个工具「画面读数」 | bead-bus2 | 无（工作台不做工具页面） |
 | M10 基建收口（进行中） | 合同清单单一来源（测试与文档不再手抄路径、计数与枚举全集，从 `openapi.json` 与 0040 推出）；测试不锁可调值（金样本与 perf 样本不读预设，测试集按当前区间放入）；模板 example 带示例工具、演练覆盖工具；超预算用例减负；文档漂移收口（§3「M10」） | 全部 | 无 |
 | P-关卡页 关卡页原型（完成，2026-12-09） | 游戏内迭代 + 平台多试玩器基建：一个产品挂多个试玩器可选；四机制齐全的展示关；试玩器 2（竞品学习版，只学行为与时序，灰盒）与试玩器 3（二创，拼豆工坊）；关卡页表现合同（机制、状态机、动画槽、音效槽、令牌）供 Cocos / Unity 移植（§3「P-关卡页」） | bead-bus2 | 试玩器 2、3 截图自查（无人值守） |
-| M11 内容产品与音频（进行中：阶段 1、2a、2a+ 已完成，2a++ 进行中，3a 收尾中，3c 音频产品重做待实施） | 平台补齐做精品游戏内容所需的通用能力：参考输入、服务端量属性、可导入产品、`audio` 模块与转码、九宫格；珠车 2 声明画风、皮肤图、界面图、音频（按 `type` 分音效、音乐、语音）等产品；合同到 M11 含 V1–V4（ADR-0042 §19，§3「M11」） | bead-bus2 | 件详情音频播放、算子页音频一节 |
+| M11 内容产品与音频（进行中：阶段 1、2a、2a+ 已完成，2a++ 进行中，3a 收尾中，3c 块 1–4、6 已落地、块 5 迁移待执行） | 平台补齐做精品游戏内容所需的通用能力：参考输入、服务端量属性、可导入产品、`audio` 模块与转码、九宫格；珠车 2 声明画风、皮肤图、界面图、音频（按 `type` 分音效、音乐、语音）等产品；合同到 M11 含 V1–V4（ADR-0042 §19，§3「M11」） | bead-bus2 | 件详情音频播放、算子页音频一节 |
 | M12 册即交付包（未开始，阶段 2b） | 册即交付包：交付导出器、册位规格与条件、槽位清单（A20 与册字段），随后 3b 音频交付（ADR-0042 §9、§10、§19，§3「M11」阶段 2b） | bead-bus2 | 建册（选交付导出器）、界面图边距预览 |
 
 各里程碑交付的接口见 ADR-0040 各表的里程碑列（数量从表里数，不另抄，ADR-0005 §2）。
@@ -1275,6 +1275,25 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 - ⑤ **V3 返回各模型的能力**：`AudioSettings` 带只读的 `models`，内容是能力字典的投影，工作台的生成表单按它渲染。ADR-0040 V3 行同步改。
 - ⑥ **语音的规整目标写进游戏数据文件**，与音效、音乐同一个文件 `audio-conform.json`：单声道，初值 −18 LUFS、真峰值 −1 dBTP，是可调令牌。
 - ⑦ **对抗审查后的补充**（agent 裁决，2026-12-13，已并入 ADR-0042、0040、0023、0004）：非规范件到处只读文件头，全静音不报错只是不写听感读数；`canonical` 只看格式，能进交付包另要积分响度在目标 ± `loudness_tolerance_lu` 内且有 `target_slot`；`PRODUCED` 必须可选、永不回填、生命周期不碰、导入与编辑拒 422；`model` 显示取件属性，规整只在恰好一件来源有 `model` 时继承；图片参考授予分消费方；三对设置可有空对，空对在子 Job 受理时报；`model?` 覆盖必须属于该类型冻结的供应商；字典只放 `gemini-3.8-flash-tts` 一个 TTS。
+
+**落地结果**（2026-12-13，块 1–4、6；块 5 的迁移由主 agent 经用户逐步确认执行）：
+- 块 1（`f1cb49c`）：Interactions 入口（`maxRetries: 0`、`Api-Revision`、`store: false`）；`audio.generate` 结构化参数与结果 `{ evidence_id, model, text? }`；能力字典与按模型的请求超时；价格表带生效日期、TTS 按 token、无用量记 `PENDING`；TTS 的 L16 由适配器包 WAV；三对设置与迁移 `0026`；V3 `models`、V4 `AUDIO_MODEL_UNSUPPORTED`；`audio.custom` 与 `erp4 audio generate`；图片参考授予分消费方（授予键移到 `@erp4/platform`）；`PRODUCED` 来源；SDK `audioModelProblems`；`pnpm contract:export` 已重生成。工作台的音频设置页同一提交改为三对，使提交自洽。
+- 块 2（`3d5f118`）：`@erp4/sdk/audio` 的 `readAudioHeader`（WAV、MP3 帧头扫描并跳过 ID3v2 与 Xing/Info、OGG Vorbis 末页 granule）与 `measureAudioContent`（非规范件只给头；规范件全静音时听感读数为 `null`，不抛错）。
+- 块 3（`8776503`）：产品 `audio`（`formerly: ["reference_audio"]`；`model` 为 `PRODUCED`）取代 `reference_audio`、`sound_style`、`sfx`、`music`；`audio-conform.json` 按 `type` 给目标（语音单声道 −18 LUFS）；Job `audio_generate`（编排）、`audio_synthesize`、`audio_conform`；错误码 `BEAD_BUS2_AUDIO_NOT_BOUGHT`。块 5 的集成测试「改名已生效而停用产品仍引用旧 id 时目录照常加载」在 `apps/server/test/integration/products-lifecycle.test.ts`，通过（目录无需改代码）。
+- 块 4（`a9127b2`）：新建生产表单对买音频的 Job 按所选模型的能力隐藏不支持的参数，已填的列出并可清除，不悄悄丢。类型标签、件详情的 `model`、导入表单由产品声明与既有的通用渲染承担，没有新增页面代码。
+- 块 6：本节、`modules/audio/README.md`、`docs/guides/commands.md` 的 `erp4 audio generate`。
+
+**实施偏差**：
+- `audio.generate` 的证据没有 `references` 列：参考摘要记在证据文档的 `request` 里（图片只留摘要）。证据的 `media_type` 是交付的类型（TTS 是包了头的 WAV），原始 mime 在文档的 `original_media_type`。
+- 根受理时音频的授予核对是「冻结的三对里有一对的模型能带这么多张」；精确核对在 `audio.generate` 受理时（按自己的类型）。
+- `AUDIO_PROVIDER_TIMEOUT_MS` 取字典里最长的模型超时 300 s，`ecosystem.config.cjs` 的 worker `kill_timeout` 从 200 s 升到 320 s（有单测守住）。
+- V3 的 `models` 是顶层数组（带能力），与 `providers[].models` 的 `{ id, title }` 并存。
+- `measure_content` 只拿到字节、不知道 `loopable`，所以接缝读数对所有规范件都写；是否有意义看 `loopable`。
+- 产品的关键属性上限 8 个：`name`、`type`、`target_slot`、`category`、`loopable`、`duration_ms`、`loudness_lufs` 是关键属性，`bpm`、`musical_key`、`true_peak_db` 不是。
+- `audioModelProblems` 只返回信息（不带码），游戏统一用 `AUDIO_MODEL_UNSUPPORTED` 结束；子 Job 受理时的 `AUDIO_PROMPT_TOO_LONG`、`AUDIO_PROVIDER_NOT_SET` 原码交还。
+- `audio_conform` 一次规整一件来源（来源角色 `derived_from` 声明为 1–4 件，Job 只取 1 件）；`type` 不填就继承来源的。
+- 未跑：工作台 e2e（需要 Docker）；全量测试。`packages/platform/test/unit/config.test.ts` 的「`.env.example` 是合法配置」一条在本次之前就失败（`.env.example` 里的 `ERP4_*_EVIDENCE_RETENTION_DAYS` 不是已知变量），与本次无关，未动。
+- 仍待首次真实调用核对（用户批准后）：见 `modules/audio/README.md` 的「待核对」。
 
 ## 4. 每个里程碑的流程
 
