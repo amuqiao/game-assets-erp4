@@ -382,7 +382,7 @@ describe("cleanup (ADR-0018 §4)", () => {
         "fixture.hold",
         { gate: "release-holder" },
         {
-          inputs: [{ role: "pick", ref_kind: "EVIDENCE", ref_id: keptEvidence }],
+          inputs: [{ role: "pick", ref_kind: "IMAGE_EVIDENCE", ref_id: keptEvidence }],
         },
       )
     ).job.id;

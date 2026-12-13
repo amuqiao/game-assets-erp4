@@ -40,6 +40,7 @@ beforeAll(async () => {
     references: registries.references,
     jobs: {} as never,
     images: h.images,
+    audio: h.audio,
     importMaxBytes: 1024,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));
@@ -175,6 +176,38 @@ test("import: evidence an IMAGES block references is pinned with the item; evide
   expect(h.pins.pinned).toContainEqual({ item_id: id, ids: [evidence] });
   h.pins.missing.push(gone);
   const refused = await run("pin-2", gone).catch((e: AppError) => e);
+  expect(refused).toMatchObject({ code: "ITEM_REPORT_INVALID" });
+  expect((refused as AppError).detail).toContain(gone);
+});
+
+test("import: evidence an AUDIO block references is pinned by the audio service; gone audio evidence refuses it", async () => {
+  const clip = "0e0f6a3c-1f0f-4c5e-9a0a-0000000000a1";
+  const gone = "0e0f6a3c-1f0f-4c5e-9a0a-0000000000a2";
+  const encoder = new TextEncoder();
+  const request = (key: string, id: string) => ({
+    game_id: GAME,
+    metadata: { product_id: "deck", attributes: { name: key }, sources: [], import_key: key },
+    content: { bytes: encoder.encode(`{"k":"${key}"}`), media_type: "application/json" },
+    report: {
+      bytes: encoder.encode(
+        JSON.stringify({
+          blocks: [{ kind: "AUDIO", clips: [{ label: "试听", source: { kind: "AUDIO_EVIDENCE", evidence_id: id } }] }],
+        }),
+      ),
+      media_type: REPORT_MEDIA_TYPE,
+    },
+  });
+  const run = (key: string, id: string) =>
+    asCli(async () => {
+      const r = request(key, id);
+      const prepared = await h.database.transaction((tx) => parts.useCases.prepareImport(tx, r));
+      return h.database.transaction((tx) => parts.useCases.commitImport(tx, r, prepared));
+    });
+  const { id } = await run("audio-pin-1", clip);
+  expect(h.pins.audioPinned).toContainEqual({ item_id: id, ids: [clip] });
+  expect(h.pins.pinned.filter((p) => p.item_id === id).flatMap((p) => p.ids)).toEqual([]);
+  h.pins.missing.push(gone);
+  const refused = await run("audio-pin-2", gone).catch((e: AppError) => e);
   expect(refused).toMatchObject({ code: "ITEM_REPORT_INVALID" });
   expect((refused as AppError).detail).toContain(gone);
 });

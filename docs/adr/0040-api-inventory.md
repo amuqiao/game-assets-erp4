@@ -82,6 +82,7 @@
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | 同键异参 |
 | `PRECONDITION_FAILED` | 412 | `If-Match` 不符 |
 | `PAYLOAD_TOO_LARGE` | 413 | 上传超上限 |
+| `RANGE_NOT_SATISFIABLE` | 416 | 取件的 `Range` 超出对象（带 `Content-Range: bytes */<总长>`；ADR-0042 §12） |
 | `VALIDATION_FAILED` | 422 | 参数合法但业务不成立；带 `errors[]` |
 | `PRECONDITION_REQUIRED` | 428 | 缺 `If-Match` |
 | `INTERNAL_ERROR` | 500 | 不暴露内部信息 |
@@ -263,8 +264,8 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | I3 | POST | `/items:count` | 产品页签件数、各档件数 | `ItemQuery` 去分页排序 + `group_by: CountGroupBy` | `{ groups: [{ key: string, count: int64 }], total: int64 }` | 同 I2 | | C-items-02 | AGG | M2 |
 | I4 | GET | `/items/{item_id}` | 件详情抽屉 | — | `Item` | — | 已删件仍可读 | C-items-03 | STATE、JUDGE | M2 |
 | I5 | GET | `/items/{item_id}/lineage` | 来源链（最上游 → 本件） | — | `{ nodes: ItemSummary[], edges: [{ item_id, source_item_id, role, position }] }` | — | 有界单对象，递归 CTE；`nodes` 不承诺展示顺序，前端按 `edges` 排 | C-items-03 | AGG | M2 |
-| I6 | GET | `/items/{item_id}/content` | 原件查看 / 下载 / 缩略图 | `If-None-Match` | 字节流 + `ETag: "<sha256>"`、`Cache-Control: immutable`；`304` | `ITEM_CONTENT_MISSING` 404 | 文件名「件-<名称>-<短码>.<扩展名>」；缩略图 = `ItemSummary.thumbnail.item_id` 的原件 | C-items-03、C-items-04 | BYTES | M2 |
-| I7 | GET | `/items/{item_id}/report` | 报告 | 同上 | 同上 | `ITEM_HAS_NO_REPORT` 404 | `application/vnd.erp4.report+json` 时为 `ReportDocument` | C-items-03 | BYTES | M2 |
+| I6 | GET | `/items/{item_id}/content` | 原件查看 / 下载 / 缩略图 | `If-None-Match`、`Range`、`If-Range` | 字节流 + `ETag: "<sha256>"`、`Cache-Control: immutable`、`Accept-Ranges: bytes`；`304`；单区间 `206` + `Content-Range` | `ITEM_CONTENT_MISSING` 404、`RANGE_NOT_SATISFIABLE` 416 | 单区间 `Range`（`a-b`、`a-`、`-n`），多区间、非 `bytes` 单位、写法不对与 `If-Range` 不是当前 ETag 时忽略、整段 `200`；`If-None-Match` 先于 `Range`；HEAD 不开流；文件名「件-<名称>-<短码>.<扩展名>」；缩略图 = `ItemSummary.thumbnail.item_id` 的原件 | C-items-03、C-items-04 | BYTES | M2 |
+| I7 | GET | `/items/{item_id}/report` | 报告 | 同上 | 同上 | `ITEM_HAS_NO_REPORT` 404、`RANGE_NOT_SATISFIABLE` 416 | `application/vnd.erp4.report+json` 时为 `ReportDocument` | C-items-03 | BYTES | M2 |
 | I8 | DELETE | `/items/{item_id}` | 删除进回收站 | — | `204` | `ITEM_HAS_HOLDERS` 409（`holders[]`）、`ITEM_DELETED` 409 | 先 `FOR UPDATE` 锁件行再查持有者；删除代次 +1 | C-items-05 | JUDGE | M5 |
 | I9 | POST | `/items:batch-delete` | 批量删除 | `{ item_ids: string[1–200] }` | `207 BatchResult` | 每项同 I8 | 同批先产物后来源 | C-items-05 | JUDGE | M5 |
 | I10 | POST | `/items:export` | 所选件原件 ZIP | 头 `Idempotency-Key`；`{ item_ids: string[1–200] }` | `202` + `Job`（`result.files[]`，经 J12 下载） | `VALIDATION_FAILED` 422（`/item_ids/3` `REF_NOT_FOUND`） | Job 类型 `items.export` 为 `PLAIN` + `PUBLIC`（没有单一目标对象，不走对象动作端点，agent 裁决，M5 实施）；Job 失败码 `ITEM_EXPORT_TOO_LARGE`、`ITEM_CONTENT_MISSING`（受理后软删的件照常导出，已清除的件报此码）；同输入字节相同；属性表 CSV 由前端生成（ADR-0010） | C-items-06 | BYTES | M5 |
@@ -285,7 +286,7 @@ G6、G7 的路由由 `albums` 模块提供（OpenAPI tag 仍为 `games`），列
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | M1 | GET | `/image-evidence` | 证据选择器（`x-ref EVIDENCE`）、Job 详情候选 | `id[]`、`job_id[]`、`root_job_id` | `Page<Evidence>` | — | 固定按 `-created_at`；过期行与对象一并清理 | C-images-05 | STATE | M4 |
-| M2 | GET | `/image-evidence/{evidence_id}/content` | 查看原图 | — | 字节流 | `EVIDENCE_EXPIRED` 410 | | C-images-05 | BYTES | M4 |
+| M2 | GET | `/image-evidence/{evidence_id}/content` | 查看原图 | `Range`、`If-Range` | 字节流 + `ETag: "<sha256>"`、`Accept-Ranges: bytes`；单区间 `206` + `Content-Range` | `EVIDENCE_EXPIRED` 410、`RANGE_NOT_SATISFIABLE` 416 | 区间规则同 I6；HEAD 不开流 | C-images-05 | BYTES | M4 |
 | M3 | GET | `/image-settings` | 算子页生图一节 | — | `ImageSettings` + `ETag` | — | 每游戏一份；`configured` 只有服务端知道 | C-images-01 | STATE、SERVER | M4 |
 | M4 | PUT | `/image-settings` | 设置供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `ImageSettings` + 新 `ETag` | `PRECONDITION_*`、`IMAGE_MODEL_UNKNOWN` 422、`IMAGE_PROVIDER_NOT_CONFIGURED` 422 | 审计 before/after | C-images-01 | STATE | M4 |
 

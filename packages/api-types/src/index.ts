@@ -1185,9 +1185,9 @@ export interface components {
         /** @enum {string} */
         RequestSource: "WORKBENCH" | "CLI" | "SCHEDULE" | "JOB" | "STARTUP" | "DEV";
         /** @enum {string} */
-        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
+        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIO_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
         /** @enum {string} */
-        RefKind: "ITEM" | "GRADE" | "EVIDENCE";
+        RefKind: "ITEM" | "GRADE" | "IMAGE_EVIDENCE" | "AUDIO_EVIDENCE";
         JobSubmission: {
             type: string;
             params: {
@@ -1221,7 +1221,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -2257,6 +2257,20 @@ export interface components {
                     /** @constant */
                     media_type: "image/png";
                     data: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            kind: "AUDIO";
+            title?: string;
+            clips: {
+                label: string;
+                caption?: string;
+                highlight?: boolean;
+                source: {
+                    /** @constant */
+                    kind: "AUDIO_EVIDENCE";
+                    evidence_id: string;
                 };
             }[];
         } | {
@@ -4149,7 +4163,10 @@ export interface operations {
     getImageEvidenceContent: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                range?: string;
+                "if-range"?: string;
+            };
             path: {
                 game_id: string;
                 evidence_id: string;
@@ -4160,6 +4177,15 @@ export interface operations {
         responses: {
             /** @description 原图 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4187,6 +4213,15 @@ export interface operations {
             };
             /** @description 对象已删除或已过期 */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4852,6 +4887,8 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string;
+                range?: string;
+                "if-range"?: string;
             };
             path: {
                 game_id: string;
@@ -4863,6 +4900,15 @@ export interface operations {
         responses: {
             /** @description 原件 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4895,6 +4941,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description 服务内部错误 */
             500: {
                 headers: {
@@ -4911,6 +4966,8 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string;
+                range?: string;
+                "if-range"?: string;
             };
             path: {
                 game_id: string;
@@ -4922,6 +4979,16 @@ export interface operations {
         responses: {
             /** @description 报告 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.erp4.report+json": components["schemas"]["ReportDocument"];
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4948,6 +5015,15 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };

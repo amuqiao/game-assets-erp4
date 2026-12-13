@@ -59,7 +59,7 @@ async function purgeBatch(deps: CleanupDeps, gameId: string): Promise<CleanupRep
       (
         await deps.jobs.inputHolders(
           tx,
-          "EVIDENCE",
+          "IMAGE_EVIDENCE",
           expired.map((e) => e.id),
         )
       ).map((h) => h.ref_id),

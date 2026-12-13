@@ -23,11 +23,12 @@ import {
   type ModuleRoute,
   multipartBody,
   type ObjectStorage,
-  type ObjectStream,
   type Page,
   pageOf,
   problemResponses,
+  type RangeRequest,
   requireContext,
+  sendRanged,
   type Tx,
 } from "@erp4/platform";
 import { REPORT_MEDIA_TYPE } from "@erp4/sdk";
@@ -68,8 +69,14 @@ const devHeaders = z.looseObject({ "x-client": z.enum(["CLI"]) });
 
 type Ladder = z.output<typeof GradeLadder>;
 /** Download GETs answer `304` when `If-None-Match` names the current digest. */
-const conditionalHeaders = z.looseObject({ "if-none-match": z.string().optional() });
+const conditionalHeaders = z.looseObject({
+  "if-none-match": z.string().optional(),
+  range: z.string().optional(),
+  "if-range": z.string().optional(),
+});
 const notModified = { 304: { description: "未修改（If-None-Match 命中）" } };
+const partialDescription = "单个字节区间（Range；Content-Range 给出区间与总长）";
+const partial = { 206: { description: partialDescription, content: { "*/*": { schema: Binary } } } };
 
 /** The use cases the routes call (bound to their stores by module.ts; http tests pass fakes). */
 export interface ItemsUseCases {
@@ -159,10 +166,9 @@ type Download =
       readonly media_type: string;
       readonly size_bytes: number;
       readonly disposition: string;
-      readonly object: ObjectStream;
+      readonly sha256: string;
     };
 
-/** I6 / I7: the stored file of the item, or "unchanged" when `If-None-Match` names its digest. */
 async function download(
   deps: ItemsRouteDeps,
   params: { game_id: string; item_id: string },
@@ -175,16 +181,38 @@ async function download(
   );
   const etag = `"${file.sha256}"`;
   if (notChanged(ifNoneMatch, etag)) return { etag, unchanged: true };
-  const object = await deps.storage.openStream(blobKey(file.sha256));
-  if (object === null) throw new AppError("ITEM_CONTENT_MISSING", { detail: `原件 ${file.sha256} 不在对象存储中` });
   return {
     etag,
     unchanged: false,
     media_type: file.media_type,
     size_bytes: file.size_bytes,
     disposition: contentDisposition(downloadName(title, id, file.media_type, kind), id, file.media_type),
-    object,
+    sha256: file.sha256,
   };
+}
+
+/** 304 on a matching `If-None-Match` (before any `Range`, RFC 9110 §13.2.2), else the object as 200 / 206 / 416. */
+async function sendDownload(
+  deps: ItemsRouteDeps,
+  request: RangeRequest & { params: { game_id: string; item_id: string } },
+  reply: Parameters<typeof sendRanged>[1],
+  kind: "content" | "report",
+): ReturnType<typeof sendRanged> {
+  const file = await download(
+    deps,
+    request.params,
+    (request.headers as { "if-none-match"?: string })["if-none-match"],
+    kind,
+  );
+  reply.header("etag", file.etag).header("cache-control", IMMUTABLE);
+  if (file.unchanged) return reply.code(304).send();
+  reply.type(file.media_type).header("content-disposition", file.disposition);
+  return sendRanged(request, reply, {
+    etag: file.etag,
+    size_bytes: file.size_bytes,
+    open: (range) => deps.storage.openStream(blobKey(file.sha256), range),
+    missing: () => new AppError("ITEM_CONTENT_MISSING", { detail: `原件 ${file.sha256} 不在对象存储中` }),
+  });
 }
 
 /**
@@ -343,20 +371,12 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
         headers: conditionalHeaders,
         response: {
           200: { description: "原件", content: { "*/*": { schema: Binary } } },
+          ...partial,
           ...notModified,
-          ...problemResponses(404),
+          ...problemResponses(404, 416),
         },
       },
-      handler: async (request, reply) => {
-        const file = await download(deps, request.params, request.headers["if-none-match"], "content");
-        reply.header("etag", file.etag).header("cache-control", IMMUTABLE);
-        if (file.unchanged) return reply.code(304).send();
-        return reply
-          .type(file.media_type)
-          .header("content-length", file.size_bytes)
-          .header("content-disposition", file.disposition)
-          .send(file.object.body);
-      },
+      handler: (request, reply) => sendDownload(deps, request, reply, "content"),
     }),
     defineRoute({
       method: "GET",
@@ -372,20 +392,16 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
             description: "报告",
             content: { [REPORT_MEDIA_TYPE]: { schema: ReportDocument }, "*/*": { schema: Binary } },
           },
+          206: {
+            description: partialDescription,
+            content: { [REPORT_MEDIA_TYPE]: { schema: ReportDocument }, "*/*": { schema: Binary } },
+          },
+
           ...notModified,
-          ...problemResponses(404),
+          ...problemResponses(404, 416),
         },
       },
-      handler: async (request, reply) => {
-        const file = await download(deps, request.params, request.headers["if-none-match"], "report");
-        reply.header("etag", file.etag).header("cache-control", IMMUTABLE);
-        if (file.unchanged) return reply.code(304).send();
-        return reply
-          .type(file.media_type)
-          .header("content-length", file.size_bytes)
-          .header("content-disposition", file.disposition)
-          .send(file.object.body);
-      },
+      handler: (request, reply) => sendDownload(deps, request, reply, "report"),
     }),
     defineRoute({
       method: "GET",

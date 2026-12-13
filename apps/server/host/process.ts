@@ -21,6 +21,7 @@ import {
   runInContext,
   type S3Storage,
 } from "@erp4/platform";
+import type { GeminiAccount } from "@erp4/platform/gemini";
 import type { OpenAIAccount } from "@erp4/platform/openai";
 import type { z } from "zod";
 import { type Host, MODULES } from "./index.ts";
@@ -78,6 +79,12 @@ export function openProcess(name: "api" | "worker" | "migrate", env: Environment
 export function openaiAccount(platform: PlatformConfig): OpenAIAccount | null {
   if (platform.ERP4_OPENAI_API_KEY === undefined) return null;
   return { apiKey: platform.ERP4_OPENAI_API_KEY, baseUrl: platform.ERP4_OPENAI_BASE_URL ?? null };
+}
+
+/** The Gemini account from the platform configuration (ADR-0042 §7); null when ERP4_GEMINI_API_KEY is unset. */
+export function geminiAccount(platform: PlatformConfig): GeminiAccount | null {
+  if (platform.ERP4_GEMINI_API_KEY === undefined) return null;
+  return { apiKey: platform.ERP4_GEMINI_API_KEY, baseUrl: platform.ERP4_GEMINI_BASE_URL ?? null };
 }
 
 export function jobsSettings(config: LoadedConfig): z.output<typeof JobsSettings> {

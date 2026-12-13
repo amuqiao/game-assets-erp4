@@ -1,6 +1,6 @@
 // The parameter form's reference widgets (ADR-0033): `x-ref.kind = ITEM` is the item picker over the referenced
 // product's items (`items:search`, the chosen item read by id); `GRADE` is a select of the referenced product's grades
-// (the ladder, L2); `EVIDENCE` is the evidence picker over the game's live evidence (M1, optionally one Job tree's; the
+// (the ladder, L2); `IMAGE_EVIDENCE` is the evidence picker over the game's live evidence (M1, optionally one Job tree's; the
 // chosen evidence read by id). They are rjsf widgets the page hands to `ParamsForm`; the game comes from the route.
 import type { WidgetProps } from "@rjsf/utils";
 import { getRouteApi } from "@tanstack/react-router";

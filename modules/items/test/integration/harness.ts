@@ -126,8 +126,15 @@ export interface Harness {
   /** Products the fake games service reports as deactivated. */
   readonly deactivated: DeactivatedProduct[];
   /** What items asked the images service (ADR-0018 §4); ids listed in `missing` are reported not found. */
-  readonly pins: { pinned: { item_id: string; ids: readonly string[] }[]; unpinned: string[]; missing: string[] };
+  readonly pins: {
+    pinned: { item_id: string; ids: readonly string[] }[];
+    unpinned: string[];
+    audioPinned: { item_id: string; ids: readonly string[] }[];
+    audioUnpinned: string[];
+    missing: string[];
+  };
   readonly images: ItemsPartsOptions["images"];
+  readonly audio: ItemsPartsOptions["audio"];
   parts(games?: readonly GameDeclaration[]): ReturnType<typeof itemsParts>;
   close(): Promise<void>;
 }
@@ -148,6 +155,9 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
   const pins = {
     pinned: [] as { item_id: string; ids: readonly string[] }[],
     unpinned: [] as string[],
+    /** The same asked of the audio service. */
+    audioPinned: [] as { item_id: string; ids: readonly string[] }[],
+    audioUnpinned: [] as string[],
     missing: [] as string[],
   };
   const images = {
@@ -159,6 +169,15 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
       pins.unpinned.push(...itemIds);
     },
   };
+  const audio = {
+    pinEvidence: async (_tx: Tx, _gameId: string, itemId: string, ids: readonly string[]) => {
+      pins.audioPinned.push({ item_id: itemId, ids });
+      return ids.filter((id) => pins.missing.includes(id));
+    },
+    unpinItems: async (_tx: Tx, itemIds: readonly string[]) => {
+      pins.audioUnpinned.push(...itemIds);
+    },
+  };
   return {
     testDb,
     database,
@@ -166,6 +185,7 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
     deactivated,
     pins,
     images,
+    audio,
     parts: (games = [cardGame()]) => {
       const registry = registryOf(games);
       return itemsParts({
@@ -178,6 +198,7 @@ export async function openHarness(options: { poolMax?: number } = {}): Promise<H
         references: frozenReferences(),
         jobs: {} as never,
         images,
+        audio,
         importMaxBytes: 1024 * 1024,
       });
     },

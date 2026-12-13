@@ -7,6 +7,7 @@ import { Alert, Anchor, Collapse, Flex, Spin, Statistic, Table, Typography, them
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { StatusTag } from "../status-tag.tsx";
 import { type ChartBlock, chartHeight } from "./chart-option.ts";
+import { ReportAudio } from "./report-audio.tsx";
 import { ReportImages } from "./report-images.tsx";
 
 type ReportBlock = components["schemas"]["ReportBlock"];
@@ -157,6 +158,7 @@ export function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) 
         </Suspense>,
       );
     else if (block.kind === "IMAGES") out.push(<ReportImages key={key} block={block} />);
+    else if (block.kind === "AUDIO") out.push(<ReportAudio key={key} block={block} />);
     else out.push(<Section key={key} block={block} />);
   }
   flush();

@@ -61,7 +61,7 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps
   if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
     ui["ui:widget"] = ref.kind === "ITEM" ? "itemRef" : "gradeRef";
     ui["ui:options"] = { product: ref.product };
-  } else if (ref?.kind === "EVIDENCE") ui["ui:widget"] = "evidenceRef";
+  } else if (ref?.kind === "IMAGE_EVIDENCE") ui["ui:widget"] = "evidenceRef";
   if (name !== undefined && schema.title === undefined && props.paramTitles[name] !== undefined)
     ui["ui:title"] = props.paramTitles[name];
   const titles = name === undefined ? undefined : props.enumTitles[name];
@@ -103,9 +103,9 @@ export function evidenceParam(schema: RJSFSchema, evidenceId: string): Record<st
   for (const [key, child] of Object.entries(schema.properties ?? {})) {
     const node = asSchema(child);
     if (node === undefined) continue;
-    if (refOf(node)?.kind === "EVIDENCE") return { [key]: evidenceId };
+    if (refOf(node)?.kind === "IMAGE_EVIDENCE") return { [key]: evidenceId };
     const items = asSchema(node.items);
-    if (items !== undefined && refOf(items)?.kind === "EVIDENCE") return { [key]: [evidenceId] };
+    if (items !== undefined && refOf(items)?.kind === "IMAGE_EVIDENCE") return { [key]: [evidenceId] };
   }
   return null;
 }

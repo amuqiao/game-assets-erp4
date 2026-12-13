@@ -91,6 +91,27 @@ const ImagesBlock = z.strictObject({
     .max(IMAGES_LIMITS.images),
 });
 
+/** Limits of one AUDIO block (same shape as IMAGES, ADR-0042 §7). */
+export const AUDIO_LIMITS = { clips: 60, label: 80, caption: 200 } as const;
+
+const AudioBlock = z.strictObject({
+  kind: z.literal("AUDIO"),
+  title: z.string().optional(),
+  clips: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1).max(AUDIO_LIMITS.label),
+        caption: z.string().max(AUDIO_LIMITS.caption).optional(),
+        /** The chosen one (semantic: the front end draws it with the accent colour). */
+        highlight: z.boolean().optional(),
+        /** A bought clip of this game (its audio evidence id); referencing it in a stored report pins it (ADR-0018 §4). */
+        source: z.strictObject({ kind: z.literal("AUDIO_EVIDENCE"), evidence_id: z.string().min(1) }),
+      }),
+    )
+    .min(1)
+    .max(AUDIO_LIMITS.clips),
+});
+
 const ChartAxis = z.strictObject({
   title: name,
   scale: z.enum(CHART_AXIS_SCALES),
@@ -224,6 +245,7 @@ type ReportBlockValue =
   | z.output<typeof ListBlock>
   | z.output<typeof ChartBlock>
   | z.output<typeof ImagesBlock>
+  | z.output<typeof AudioBlock>
   | {
       kind: "SECTION";
       title: string;
@@ -243,6 +265,7 @@ export const ReportBlockSchema: z.ZodType<ReportBlockValue> = z
     ListBlock,
     ChartBlock,
     ImagesBlock,
+    AudioBlock,
     z.strictObject({
       kind: z.literal("SECTION"),
       title: z.string(),
@@ -271,6 +294,19 @@ export function reportEvidenceIds(report: ReportDocument): string[] {
       if (block.kind === "SECTION") walk(block.blocks);
       else if (block.kind === "IMAGES")
         for (const image of block.images) if (image.source.kind === "EVIDENCE") ids.add(image.source.evidence_id);
+    }
+  };
+  walk(report.blocks);
+  return [...ids];
+}
+
+/** The audio evidence ids a report's AUDIO blocks reference, each once, in order (pinned like image evidence). */
+export function reportAudioEvidenceIds(report: ReportDocument): string[] {
+  const ids = new Set<string>();
+  const walk = (blocks: readonly ReportBlock[]) => {
+    for (const block of blocks) {
+      if (block.kind === "SECTION") walk(block.blocks);
+      else if (block.kind === "AUDIO") for (const clip of block.clips) ids.add(clip.source.evidence_id);
     }
   };
   walk(report.blocks);

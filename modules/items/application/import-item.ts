@@ -5,6 +5,7 @@
 // product's `measure_content` (ADR-0042 §1): a client that sends one is refused, and the key compares what the client
 // gave (`GIVEN` attributes, files, sources), not the readings, which a newer measure may change.
 
+import type { AudioService } from "@erp4/mod-audio";
 import type { ImagesService } from "@erp4/mod-images";
 import { AppError, type BlobRef, sha256Hex, type Tx } from "@erp4/platform";
 import {
@@ -12,6 +13,7 @@ import {
   type ProductDeclaration,
   REPORT_MEDIA_TYPE,
   ReportDocumentSchema,
+  reportAudioEvidenceIds,
   reportEvidenceIds,
   reportProblems,
 } from "@erp4/sdk";
@@ -47,11 +49,14 @@ export interface PreparedImport {
   readonly report: BlobRef | null;
   /** Evidence the report references: pinned with the item; evidence of this game that is gone refuses the import. */
   readonly evidence: readonly string[];
+  /** Audio evidence the report references (AUDIO blocks): pinned the same way, by the audio module. */
+  readonly audio_evidence: readonly string[];
 }
 
 /** Creation plus the evidence pins of an imported report (ADR-0018 §4). */
 export interface ImportDeps extends CreateDeps {
   readonly images: Pick<ImagesService, "pinEvidence">;
+  readonly audio: Pick<AudioService, "pinEvidence">;
 }
 
 const refOf = (file: UploadedFile): BlobRef => ({
@@ -112,16 +117,17 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
       detail: attributes.issues.map((i) => `${i.path.join(".")}：${i.message}`).join("；"),
     });
   let evidence: string[] = [];
+  let audioEvidence: string[] = [];
   if (request.report !== null && request.report.media_type === REPORT_MEDIA_TYPE) {
     const invalid = reportProblems(request.report.bytes);
     if (invalid.length > 0) throw new AppError("ITEM_REPORT_INVALID", { detail: invalid.join("；") });
-    evidence = reportEvidenceIds(
-      ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(request.report.bytes))),
-    );
+    const document = ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(request.report.bytes)));
+    evidence = reportEvidenceIds(document);
+    audioEvidence = reportAudioEvidenceIds(document);
   }
   for (const file of [files.content, ...(files.report === null ? [] : [files.report])])
     await deps.ledger.register(tx, file.sha256, file.size_bytes);
-  return { attributes: attributes.values, measured: measured.names, ...files, evidence };
+  return { attributes: attributes.values, measured: measured.names, ...files, evidence, audio_evidence: audioEvidence };
 }
 
 /** The product's reading of the content; reading anything but a MEASURED attribute is a bug of the game. */
@@ -214,7 +220,10 @@ export async function commitImport(
   );
   if (id === undefined) throw new Error("Import created no item");
   // Lock order as production: items, then evidence.
-  const missing = await deps.images.pinEvidence(tx, game_id, id, prepared.evidence);
+  const missing = [
+    ...(await deps.images.pinEvidence(tx, game_id, id, prepared.evidence)),
+    ...(await deps.audio.pinEvidence(tx, game_id, id, prepared.audio_evidence)),
+  ];
   if (missing.length > 0)
     throw new AppError("ITEM_REPORT_INVALID", { detail: `报告引用的证据不存在：${missing.join("、")}` });
   return { id, created: true };

@@ -115,7 +115,7 @@ export {
   parseAnchor,
   type SourceDeclaration,
 } from "./products.ts";
-export { evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";
+export { audioEvidenceRef, evidenceRef, gradeRef, itemRef, type RefMeta, X_REF } from "./refs.ts";
 export {
   type AnyRegistry,
   type ContractStage,
@@ -133,12 +133,14 @@ export {
   registryContract,
 } from "./registry.ts";
 export {
+  AUDIO_LIMITS,
   CHART_LIMITS,
   IMAGES_LIMITS,
   type ReportBlock,
   ReportBlockSchema,
   type ReportDocument,
   ReportDocumentSchema,
+  reportAudioEvidenceIds,
   reportEvidenceIds,
   reportProblems,
 } from "./report.ts";

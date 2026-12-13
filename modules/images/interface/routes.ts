@@ -8,6 +8,7 @@ import {
   type Page,
   pageOf,
   problemResponses,
+  sendRanged,
   type Tx,
 } from "@erp4/platform";
 import { z } from "zod";
@@ -15,7 +16,7 @@ import type { EvidenceQuery } from "../application/evidence.ts";
 import type { EvidenceRecord } from "../application/ports.ts";
 import type { SettingsView } from "../application/settings.ts";
 import { Evidence, ImageSettings } from "../contract/schemas.ts";
-import { Binary, EvidenceListQuery, ImageSettingsUpdate, settingsHeaders } from "./schemas.ts";
+import { Binary, EvidenceListQuery, ImageSettingsUpdate, rangeHeaders, settingsHeaders } from "./schemas.ts";
 
 const TAG = "images";
 const GAME = "/api/games/:game_id";
@@ -78,25 +79,27 @@ export function imagesRoutes(deps: ImagesRouteDeps): ModuleRoute[] {
         tags: [TAG],
         summary: "证据原图字节",
         params: evidenceParams,
+        headers: rangeHeaders,
         response: {
           200: { description: "原图", content: { "*/*": { schema: Binary } } },
-          ...problemResponses(404, 410),
+          206: {
+            description: "单个字节区间（Range；Content-Range 给出区间与总长）",
+            content: { "*/*": { schema: Binary } },
+          },
+          ...problemResponses(404, 410, 416),
         },
       },
       handler: async (request, reply) => {
         const { game_id, evidence_id } = request.params;
         const row = await run(game_id, (tx) => useCases.evidenceToDownload(tx, game_id, evidence_id));
-        const object = await deps.storage.openStream(row.object_key);
-        if (object === null) throw new AppError("EVIDENCE_EXPIRED", { detail: `证据 ${evidence_id} 的对象已清理` });
-        return (
-          reply
-            .type(row.media_type)
-            .header("content-length", row.size_bytes)
-            .header("etag", `"${row.sha256}"`)
-            .header("cache-control", IMMUTABLE)
-            // The schema shows the bytes as an OpenAPI binary string; Fastify streams the object's body.
-            .send(object.body as unknown as string)
-        );
+        const etag = `"${row.sha256}"`;
+        reply.type(row.media_type).header("etag", etag).header("cache-control", IMMUTABLE);
+        return sendRanged(request, reply, {
+          etag,
+          size_bytes: row.size_bytes,
+          open: (range) => deps.storage.openStream(row.object_key, range),
+          missing: () => new AppError("EVIDENCE_EXPIRED", { detail: `证据 ${evidence_id} 的对象已清理` }),
+        });
       },
     }),
     defineRoute({

@@ -38,7 +38,7 @@ test("a titled const union renders as a select showing the Chinese titles, and p
       onChange={onChange}
       onSubmit={() => {}}
       serverErrors={[]}
-      refWidgets={{ ITEM: noWidget, GRADE: noWidget, EVIDENCE: noWidget }}
+      refWidgets={{ ITEM: noWidget, GRADE: noWidget, IMAGE_EVIDENCE: noWidget }}
       enumTitles={{}}
       paramTitles={{}}
       disabled={false}
@@ -79,7 +79,7 @@ function StatefulForm({
       onChange={setData}
       onSubmit={submit}
       serverErrors={[]}
-      refWidgets={{ ITEM: noWidget, GRADE: noWidget, EVIDENCE: noWidget }}
+      refWidgets={{ ITEM: noWidget, GRADE: noWidget, IMAGE_EVIDENCE: noWidget }}
       enumTitles={{}}
       paramTitles={{}}
       disabled={false}

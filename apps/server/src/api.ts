@@ -5,8 +5,9 @@ import { configIssueSource } from "../host/config-issues.ts";
 import { createApiApp, servedRoutes } from "../host/http/api-app.ts";
 import { createLanApp } from "../host/http/lan-app.ts";
 import { playerBuilds } from "../host/http/players.ts";
-import { assembleHost, clipMatcher, createImageSends } from "../host/index.ts";
+import { assembleHost, clipMatcher, createAudioSends, createImageSends } from "../host/index.ts";
 import {
+  geminiAccount,
   jobsSettings,
   onShutdown,
   openaiAccount,
@@ -35,6 +36,7 @@ const host = assembleHost({
   engine: { databaseUrl: platform.ERP4_DATABASE_URL, computeThreads: jobsSettings(parts.config).compute_threads },
   play: { apiUrl: platform.ERP4_API_URL.replace(/\/+$/, ""), lanUrl: lan?.publicUrl ?? null },
   images: { openai: openaiAccount(platform), sends: createImageSends(), matcher: clipMatcher() },
+  audio: { gemini: geminiAccount(platform), sends: createAudioSends() },
   texts: { openai: openaiAccount(platform) },
 });
 const players = playerBuilds(host.assembled.registry.games);

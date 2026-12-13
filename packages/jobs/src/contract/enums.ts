@@ -26,7 +26,7 @@ export const JOB_EXECUTIONS = ["LEAF", "ORCHESTRATED"] as const;
 export type JobExecution = (typeof JOB_EXECUTIONS)[number];
 
 /** Kinds of neutral references in `job_inputs` (the `x-ref` kinds, ADR-0012 §2). */
-export const REF_KINDS = ["ITEM", "GRADE", "EVIDENCE"] as const;
+export const REF_KINDS = ["ITEM", "GRADE", "IMAGE_EVIDENCE", "AUDIO_EVIDENCE"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
 export const COST_STATUSES = ["CONFIRMED", "PENDING"] as const;

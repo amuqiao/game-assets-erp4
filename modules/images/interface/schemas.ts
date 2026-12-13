@@ -20,5 +20,8 @@ export const ImageSettingsUpdate = z
 /** M4: `If-Match` (the M3 `ETag`) is required by the use case (428 when missing). */
 export const settingsHeaders = clientHeaders.extend({ "if-match": z.string().optional() });
 
+/** Partial download (M2, ADR-0042 §12). */
+export const rangeHeaders = z.looseObject({ range: z.string().optional(), "if-range": z.string().optional() });
+
 /** The bytes of a download (M2). */
 export const Binary = z.string().meta({ format: "binary" });

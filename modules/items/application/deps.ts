@@ -3,6 +3,7 @@
 // froze it; items builds before albums and jobs register theirs). A block that adds a store adds it here and in
 // module.ts.
 import type { JobEngine } from "@erp4/jobs";
+import type { AudioService } from "@erp4/mod-audio";
 import type { ImagesService } from "@erp4/mod-images";
 import type { Audit, ErrorRegistry, FrozenRegistry, References } from "@erp4/platform";
 import type { Catalogs } from "./catalog.ts";
@@ -27,6 +28,8 @@ export interface ItemsDeps {
   readonly references: References;
   /** Pins of evidence that item reports reference: removing an item for good deletes its pins (ADR-0018 §4). */
   readonly images: Pick<ImagesService, "unpinItems">;
+  /** The same for audio evidence (AUDIO blocks, ADR-0042 §7). */
+  readonly audio: Pick<AudioService, "unpinItems">;
   /** Admitting the export Job (I10) and reading it back. */
   readonly jobs: Pick<JobEngine, "admit" | "readJob">;
 }

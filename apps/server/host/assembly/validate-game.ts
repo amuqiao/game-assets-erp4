@@ -88,7 +88,11 @@ function checkSchema(
   for (const path of nonStrictObjectPaths(strictness))
     problems.add(at, `${what} object at ${path} is not strict: write it with z.strictObject (ADR-0027 §7)`);
   for (const ref of refsIn(json)) {
-    if (ref.kind !== "EVIDENCE" && !game.products.some((p) => p.id === ref.product))
+    if (
+      ref.kind !== "IMAGE_EVIDENCE" &&
+      ref.kind !== "AUDIO_EVIDENCE" &&
+      !game.products.some((p) => p.id === ref.product)
+    )
       problems.add(at, `${what} references unknown product "${String(ref.product)}"`);
   }
   return json;

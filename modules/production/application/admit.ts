@@ -55,7 +55,7 @@ export async function lockItemRefs(
 }
 
 /**
- * Checks and locks the evidence references (`kind = EVIDENCE`, ADR-0019 §5) through the images service: evidence that
+ * Checks and locks the evidence references (`kind = IMAGE_EVIDENCE`, ADR-0019 §5) through the images service: evidence that
  * does not exist in this game or has expired is `REF_NOT_FOUND` at its pointer (`pointerOf(ref)`). Returns them as
  * inputs bound under their top-level key.
  */
@@ -66,14 +66,35 @@ export async function lockEvidenceRefs(
   refs: readonly FoundRef[],
   pointerOf: (ref: FoundRef) => string,
 ): Promise<InputRef[]> {
-  const evidence = refs.filter((r) => r.kind === "EVIDENCE");
+  const evidence = refs.filter((r) => r.kind === "IMAGE_EVIDENCE");
   if (evidence.length === 0) return [];
   const found = new Set(await deps.images.lockEvidence(tx, gameId, [...new Set(evidence.map((r) => r.id))]));
   const errors: FieldError[] = evidence
     .filter((ref) => !found.has(ref.id))
     .map((ref) => ({ pointer: pointerOf(ref), code: "REF_NOT_FOUND", message: `证据 ${ref.id} 不存在或已过期` }));
   if (errors.length > 0) throw new AppError("VALIDATION_FAILED", { errors });
-  return evidence.map((r) => ({ role: r.key, ref_kind: "EVIDENCE", ref_id: r.id }));
+  return evidence.map((r) => ({ role: r.key, ref_kind: "IMAGE_EVIDENCE", ref_id: r.id }));
+}
+
+/**
+ * The same for audio evidence (`kind = AUDIO_EVIDENCE`, ADR-0042 §7) through the audio service: missing or expired audio
+ * evidence is `REF_NOT_FOUND` at its pointer.
+ */
+export async function lockAudioEvidenceRefs(
+  tx: Tx,
+  deps: ProductionDeps,
+  gameId: string,
+  refs: readonly FoundRef[],
+  pointerOf: (ref: FoundRef) => string,
+): Promise<InputRef[]> {
+  const evidence = refs.filter((r) => r.kind === "AUDIO_EVIDENCE");
+  if (evidence.length === 0) return [];
+  const found = new Set(await deps.audio.lockEvidence(tx, gameId, [...new Set(evidence.map((r) => r.id))]));
+  const errors: FieldError[] = evidence
+    .filter((ref) => !found.has(ref.id))
+    .map((ref) => ({ pointer: pointerOf(ref), code: "REF_NOT_FOUND", message: `音频证据 ${ref.id} 不存在或已过期` }));
+  if (errors.length > 0) throw new AppError("VALIDATION_FAILED", { errors });
+  return evidence.map((r) => ({ role: r.key, ref_kind: "AUDIO_EVIDENCE", ref_id: r.id }));
 }
 
 /** Items, then evidence (the order every game admission takes its locks in). */
@@ -87,6 +108,7 @@ export async function lockRefs(
   return [
     ...(await lockItemRefs(tx, deps, gameId, refs, pointerOf)),
     ...(await lockEvidenceRefs(tx, deps, gameId, refs, pointerOf)),
+    ...(await lockAudioEvidenceRefs(tx, deps, gameId, refs, pointerOf)),
   ];
 }
 

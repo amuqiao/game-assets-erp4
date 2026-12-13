@@ -10,6 +10,7 @@ import {
   type ProductionOutput,
   REPORT_MEDIA_TYPE,
   ReportDocumentSchema,
+  reportAudioEvidenceIds,
   reportEvidenceIds,
   reportProblems,
 } from "@erp4/sdk";
@@ -22,6 +23,8 @@ export interface StoredItem {
   readonly report: BlobRef | null;
   /** Evidence the report references (its IMAGES blocks); the success transaction pins it (ADR-0018 §4). */
   readonly evidence: readonly string[];
+  /** Audio evidence the report references (its AUDIO blocks), pinned through the audio service. */
+  readonly audio_evidence: readonly string[];
 }
 
 export interface StoredOutput {
@@ -98,10 +101,18 @@ export async function storeOutput(
       attributes: { ...item.attributes, ...readings(product, item.content.bytes) },
       content: await put(item.content),
       report: item.report === undefined ? null : await put(item.report),
-      evidence:
-        item.report?.media_type === REPORT_MEDIA_TYPE
-          ? reportEvidenceIds(ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(item.report.bytes))))
-          : [],
+      evidence: reported(item.report, reportEvidenceIds),
+      audio_evidence: reported(item.report, reportAudioEvidenceIds),
     });
   return { items };
+}
+
+/** The evidence ids `pick` reads from a `ReportDocument` report (none for any other attachment). */
+function reported(
+  report: ProducedFile | undefined,
+  pick: (document: ReturnType<typeof ReportDocumentSchema.parse>) => string[],
+): string[] {
+  return report?.media_type === REPORT_MEDIA_TYPE
+    ? pick(ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(report.bytes))))
+    : [];
 }

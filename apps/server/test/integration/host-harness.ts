@@ -20,6 +20,7 @@ import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import {
   assembleHost,
+  createAudioSends,
   createFakeMatcher,
   createImageSends,
   GAMES,
@@ -73,6 +74,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
       ...(options.minuteSchedule === undefined ? {} : { minuteSchedule: options.minuteSchedule }),
     },
     images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher(), ...options.images },
+    audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null, ...options.texts },
     games: options.games ?? GAMES,
   });

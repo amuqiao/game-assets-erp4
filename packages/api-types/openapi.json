@@ -53,6 +53,7 @@
           "GRADE_LADDER",
           "IMAGE_SETTINGS",
           "TEXT_SETTINGS",
+          "AUDIO_SETTINGS",
           "AUDIT_SETTINGS",
           "PRODUCT",
           "JOB_TYPE",
@@ -65,7 +66,8 @@
         "enum": [
           "ITEM",
           "GRADE",
-          "EVIDENCE"
+          "IMAGE_EVIDENCE",
+          "AUDIO_EVIDENCE"
         ]
       },
       "JobSubmission": {
@@ -194,6 +196,7 @@
           "GRADE_LADDER_RESET",
           "IMAGE_SETTINGS_UPDATE",
           "TEXT_SETTINGS_UPDATE",
+          "AUDIO_SETTINGS_UPDATE",
           "ALBUM_CREATE",
           "ALBUM_RENAME",
           "ALBUM_SET_SLOTS",
@@ -4939,6 +4942,68 @@
             "properties": {
               "kind": {
                 "type": "string",
+                "const": "AUDIO"
+              },
+              "title": {
+                "type": "string"
+              },
+              "clips": {
+                "minItems": 1,
+                "maxItems": 60,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "caption": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "highlight": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "AUDIO_EVIDENCE"
+                        },
+                        "evidence_id": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "evidence_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
                 "const": "SECTION"
               },
               "title": {
@@ -9342,11 +9407,36 @@
             "in": "path",
             "name": "evidence_id",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "range"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-range"
           }
         ],
         "responses": {
           "200": {
             "description": "原图",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "单个字节区间（Range；Content-Range 给出区间与总长）",
             "content": {
               "*/*": {
                 "schema": {
@@ -9378,6 +9468,16 @@
           },
           "410": {
             "description": "对象已删除或已过期",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range 超出对象（Content-Range: bytes */<总长>）",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10316,11 +10416,36 @@
             },
             "in": "header",
             "name": "if-none-match"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "range"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-range"
           }
         ],
         "responses": {
           "200": {
             "description": "原件",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "单个字节区间（Range；Content-Range 给出区间与总长）",
             "content": {
               "*/*": {
                 "schema": {
@@ -10345,6 +10470,16 @@
           },
           "404": {
             "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range 超出对象（Content-Range: bytes */<总长>）",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10396,11 +10531,41 @@
             },
             "in": "header",
             "name": "if-none-match"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "range"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-range"
           }
         ],
         "responses": {
           "200": {
             "description": "报告",
+            "content": {
+              "application/vnd.erp4.report+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDocument"
+                }
+              },
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "单个字节区间（Range；Content-Range 给出区间与总长）",
             "content": {
               "application/vnd.erp4.report+json": {
                 "schema": {
@@ -10430,6 +10595,16 @@
           },
           "404": {
             "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range 超出对象（Content-Range: bytes */<总长>）",
             "content": {
               "application/problem+json": {
                 "schema": {

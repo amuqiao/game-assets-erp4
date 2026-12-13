@@ -16,7 +16,7 @@ describe("references in parameters", () => {
       lead: { type: "string", "x-ref": { kind: "ITEM", product: "card" } },
       extras: { type: "array", items: { type: "string", "x-ref": { kind: "ITEM", product: "card" } } },
       target: { type: "string", "x-ref": { kind: "GRADE", product: "card" } },
-      evidence: { type: "string", "x-ref": { kind: "EVIDENCE" } },
+      evidence: { type: "string", "x-ref": { kind: "IMAGE_EVIDENCE" } },
     });
   });
 
