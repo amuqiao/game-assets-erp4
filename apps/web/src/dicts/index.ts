@@ -226,6 +226,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   ALBUM_RENAME: neutral("册改名"),
   ALBUM_SET_SLOTS: neutral("设置册位"),
   ALBUM_APPLY_MANIFEST: neutral("应用槽位清单"),
+  ALBUM_MIGRATE_EXPORTER: neutral("交付导出器迁到素材包"),
   ALBUM_SET_CELLS: neutral("编辑格"),
   ALBUM_PUBLISH: neutral("发布册"),
   ALBUM_WITHDRAW: neutral("撤回册"),

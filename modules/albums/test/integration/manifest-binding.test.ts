@@ -23,7 +23,7 @@ afterAll(async () => {
 const insert = (game: string, pack: string | null, digest: string | null, deleted = false) =>
   client.query(
     `INSERT INTO albums.albums (id, game_id, name, exporter, manifest_pack, manifest_digest, state, created_at, updated_at, deleted_at)
-     VALUES ($1, $2, '册', 'bead-bus2.skin', $3, $4, 'DRAFT', now(), now(), ${deleted ? "now()" : "NULL"})`,
+     VALUES ($1, $2, '册', 'asset-pack', $3, $4, 'DRAFT', now(), now(), ${deleted ? "now()" : "NULL"})`,
     [randomUUID(), game, pack, digest],
   );
 

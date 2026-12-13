@@ -312,6 +312,7 @@
           "ALBUM_RENAME",
           "ALBUM_SET_SLOTS",
           "ALBUM_APPLY_MANIFEST",
+          "ALBUM_MIGRATE_EXPORTER",
           "ALBUM_SET_CELLS",
           "ALBUM_PUBLISH",
           "ALBUM_WITHDRAW",

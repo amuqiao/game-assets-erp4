@@ -93,7 +93,7 @@
 ### 5. 导出
 
 - 只限已发布的册。
-- 导出器：默认用册上的交付导出器；A17 的 `format` 可选，填别的即同一修订号的**投影**（如通用 ZIP）。交付包带 `pack.json`（册 id、修订号、发布时间、实际导出器、清单摘要），由导出器经 SDK 的 `packManifest(snapshot)` 写；不建发行清单，游戏仓库提交同步结果（ADR-0042 §9）。册上的导出器已被游戏删除 → `EXPORTER_NOT_FOUND`。
+- 导出器：默认用册上的交付导出器；A17 的 `format` 可选，填别的即同一修订号的**投影**（如通用 ZIP）。交付包是 `erp4.asset-pack`（平台导出器 `asset-pack`，索引 `asset-pack.json` 带册 id、修订号、发布时间、清单摘要，ADR-0044）；不建发行清单，游戏仓库提交同步结果（ADR-0042 §9）。册上的导出器已被游戏删除 → `EXPORTER_NOT_FOUND`。
 - 通用格式：清单 + 原件的 ZIP（册名、修订号、发布时间、按顺序的册位 → 格 → 件：产品、属性、档位、摘要、媒体类型、文件名）；「字节相同」的范围是**同一修订号且件数据未变**（M5 改档位会重判件、但不加册修订号，导出随之不同）；上限 512 MB（agent 裁决，M3 审查）。
 - 游戏导出器：游戏声明 `{ format, title, export(snapshot) → { files } | { problems: [{ slot_index?, cell_id?, code, message }] } }`，纯函数、确定，收集全部问题再返回（不在第一个问题处抛出）；快照含原件与**直接**来源件的字节，各附 `sha256`。快照条目 `ExportSnapshotItem` 含 `title`、`recommended` 与 `sources: [{ role, position, item_id }]`（指向快照里的直接来源件，agent 裁决，M3）。通用 ZIP 导出器是 `origin = PLATFORM` 的一项，归 `albums`。
 - 运行位置（agent 裁决，M4）：

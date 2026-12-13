@@ -76,12 +76,14 @@ describe("game", () => {
       ["level_curve", true, ["level"]],
     ]);
     expect(levelCurveAllocator.curves).toEqual([levelCurve]);
-    // 每个导出档案一个导出格式（B2-0013 §2），再加两个交付包导出器（皮肤、音频）。
-    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual([
-      ...EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`),
-      "bead-bus2.skin",
-      "bead-bus2.audio",
-    ]);
+    // 每个导出档案一个导出格式（B2-0013 §2）；交付包用平台的 asset-pack，游戏只声明各产品的交付映射（ADR-0044 §7）。
+    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual(EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`));
+    expect(
+      beadBus2Game.products
+        .filter((p) => p.delivery !== undefined)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(["audio", "skin_image", "ui_image"]);
     expect(levelExporters.map((e) => e.format)).toContain("bead-bus2.client");
   });
 

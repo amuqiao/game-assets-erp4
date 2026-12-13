@@ -204,6 +204,13 @@
       "when": 1797179830239,
       "tag": "0028_albums_slot_target_part_variant",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797185000000,
+      "tag": "0029_albums_exporter_asset_pack",
+      "breakpoints": true
     }
   ]
 }

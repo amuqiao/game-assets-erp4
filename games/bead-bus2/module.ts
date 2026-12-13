@@ -15,12 +15,6 @@ import {
 } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import {
-  AUDIO_PACK_ATTRIBUTES,
-  exportAudioPack,
-  exportSkinPack,
-  SKIN_PACK_ATTRIBUTES,
-} from "./src/server/export/delivery.ts";
-import {
   ART_CELLS_MAX,
   ART_PREFERENCES,
   ART_SIZES,
@@ -1003,25 +997,6 @@ export const levelExporters = EXPORT_PROFILES.map((profile) =>
   }),
 );
 
-/** 交付包（ADR-0042 §10，B2-0013）：皮肤图与界面图，每槽一个 PNG；音频，每槽一个规范 WAV。都带 `pack.json`。 */
-export const skinPackExporter = defineExporter({
-  format: "bead-bus2.skin",
-  title: "皮肤包",
-  description: "每槽 <槽名>.png 与 pack.json（锚点、帧宽、帧高、九宫格边距、摘要）；同一个零件套必须来自同一次生成",
-  needs_source_bytes: false,
-  pack_attributes: [...SKIN_PACK_ATTRIBUTES],
-  export: exportSkinPack,
-});
-
-export const audioPackExporter = defineExporter({
-  format: "bead-bus2.audio",
-  title: "音频包",
-  description: "每槽 <槽名>.wav（规范件原样）与 pack.json",
-  needs_source_bytes: false,
-  pack_attributes: [...AUDIO_PACK_ATTRIBUTES],
-  export: exportAudioPack,
-});
-
 export const levelPlayer = definePlayer({
   id: "level_play",
   title: "关卡试玩",
@@ -1068,7 +1043,7 @@ export const beadBus2Game = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
-  exporters: [...levelExporters, skinPackExporter, audioPackExporter],
+  exporters: [...levelExporters],
   players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,

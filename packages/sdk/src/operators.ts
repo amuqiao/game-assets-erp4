@@ -200,11 +200,6 @@ export interface ExporterDeclaration {
    * the cells' items declares `false`: the sources are then not loaded at all (M12, ADR-0042 §9).
    */
   readonly needs_source_bytes?: boolean;
-  /**
-   * The item attributes a delivery exporter hands to the game in `pack.json` (`files[].attributes`): at least the
-   * anchors, frame width and height and nine-slice margins the game writes back into its registry (ADR-0042 §10).
-   */
-  readonly pack_attributes?: readonly string[];
   export(snapshot: ExportSnapshot): ExportOutput;
 }
 

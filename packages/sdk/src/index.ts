@@ -69,13 +69,7 @@ export {
 export {
   canonicalJson,
   type ManifestSlot,
-  PACK_FILE_NAME,
-  PACK_FORMAT,
   PACK_KEY,
-  type PackFileInput,
-  type PackManifest,
-  packManifest,
-  packManifestFile,
   SLOT_MANIFEST_FORMAT,
   SLOT_NAME_MAX,
   type SlotManifest,

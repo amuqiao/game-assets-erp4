@@ -1,15 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
-import {
-  canonicalJson,
-  type ExportSnapshot,
-  PACK_FORMAT,
-  packManifest,
-  packManifestFile,
-  SLOT_MANIFEST_FORMAT,
-  type SlotManifest,
-  slotManifestDigest,
-} from "../../src/index.ts";
+import { SLOT_MANIFEST_FORMAT, type SlotManifest, slotManifestDigest } from "../../src/index.ts";
 
 const manifest: SlotManifest = {
   format: SLOT_MANIFEST_FORMAT,
@@ -75,69 +66,4 @@ describe("slotManifestDigest", () => {
     };
     expect(slotManifestDigest(changed)).not.toBe(slotManifestDigest(manifest));
   });
-});
-
-const snapshot = (over: Partial<ExportSnapshot["album"]> = {}): ExportSnapshot => ({
-  album: {
-    id: "alb",
-    game_id: "g",
-    name: "default.art",
-    revision: 3,
-    published_at: "2026-12-13T00:00:00.000Z",
-    exporter: "game.skin",
-    format: "game.skin",
-    manifest: { game_id: "g", pack: "default.art", digest: "d".repeat(64) },
-    ...over,
-  },
-  slots: [],
-  sources: {},
-});
-
-const file = (slot: string) => ({
-  slot,
-  path: `${slot}.png`,
-  item_id: `i-${slot}`,
-  sha256: "0".repeat(64),
-  media_type: "image/png",
-  size_bytes: 10,
-  attributes: { frames: 1 },
-});
-
-describe("packManifest", () => {
-  test("files are sorted by slot name; delivery is true only for the album's own exporter", () => {
-    const pack = packManifest(snapshot(), [file("b"), file("a")]);
-    expect(pack.format).toBe(PACK_FORMAT);
-    expect(pack.files.map((f) => f.slot)).toEqual(["a", "b"]);
-    expect([pack.delivery, pack.exporter, pack.pack, pack.game_id, pack.manifest_digest]).toEqual([
-      true,
-      "game.skin",
-      "default.art",
-      "g",
-      "d".repeat(64),
-    ]);
-    const projection = packManifest(snapshot({ format: "zip" }), []);
-    expect([projection.delivery, projection.exporter]).toEqual([false, "zip"]);
-  });
-
-  test("an album without a manifest binding has null pack, game and digest", () => {
-    const pack = packManifest(snapshot({ manifest: null }), []);
-    expect([pack.game_id, pack.pack, pack.manifest_digest]).toEqual([null, null, null]);
-  });
-
-  test("the file is canonical, indented and ends with a newline; the same input gives the same bytes", () => {
-    const a = packManifestFile(snapshot(), [file("a")]);
-    const b = packManifestFile(snapshot(), [file("a")]);
-    expect(a.name).toBe("pack.json");
-    expect(a.media_type).toBe("application/json");
-    expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
-    const text = new TextDecoder().decode(a.bytes);
-    expect(text.endsWith("}\n")).toBe(true);
-    expect(JSON.parse(text)).toEqual(packManifest(snapshot(), [file("a")]));
-  });
-});
-
-test("canonicalJson sorts keys at every level", () => {
-  expect(canonicalJson({ b: { d: 1, c: [{ z: 1, y: 2 }] }, a: null })).toBe(
-    '{"a":null,"b":{"c":[{"y":2,"z":1}],"d":1}}',
-  );
 });

@@ -3,7 +3,7 @@
 // every problem located to its cell (byte equality across time zones is proven on threads started in each zone, in
 // modules/albums/test/integration/export-pool.test.ts); a bad output name is EXPORT_OUTPUT_INVALID; stored sizes over
 // 512 MB are refused before any byte is read; a missing original is ITEM_CONTENT_MISSING; the endpoint's checks.
-import { type ExporterDeclaration, type ExportSnapshot, packManifestFile } from "@erp4/sdk";
+import type { ExporterDeclaration, ExportSnapshot } from "@erp4/sdk";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   type AlbumsHarness,
@@ -49,13 +49,28 @@ const badName: ExporterDeclaration = {
 /** The snapshots the delivery exporters were handed, by format (the exporter runs in this process). */
 const seen = new Map<string, ExportSnapshot>();
 
-/** A delivery exporter: `<slot>.png` per slot and `pack.json`; it reads only the cells' items. */
+/** What the exporters below write about the album they were handed (the platform's own pack is the `asset-pack` exporter). */
+const deliveryFile = (snapshot: ExportSnapshot, files: readonly unknown[]) => ({
+  name: "delivery.json",
+  media_type: "application/json",
+  bytes: new TextEncoder().encode(
+    JSON.stringify({
+      game_id: snapshot.album.manifest?.game_id ?? null,
+      pack: snapshot.album.manifest?.pack ?? null,
+      delivery: snapshot.album.exporter === snapshot.album.format,
+      exporter: snapshot.album.format,
+      manifest_digest: snapshot.album.manifest?.digest ?? null,
+      files,
+    }),
+  ),
+});
+
+/** A delivery exporter: `<slot>.png` per slot and `delivery.json`; it reads only the cells' items. */
 const deliver = (format: string): ExporterDeclaration => ({
   format,
   title: format,
-  description: "每个册位一个文件与 pack.json",
+  description: "每个册位一个文件与 delivery.json",
   needs_source_bytes: false,
-  pack_attributes: ["height"],
   export: (snapshot) => {
     seen.set(format, snapshot);
     const files = snapshot.slots.map((slot) => {
@@ -73,7 +88,7 @@ const deliver = (format: string): ExporterDeclaration => ({
     });
     return {
       files: [
-        packManifestFile(snapshot, files as never),
+        deliveryFile(snapshot, files),
         ...snapshot.slots.map((slot) => ({
           name: `${slot.name}.png`,
           media_type: "image/png",
@@ -296,9 +311,8 @@ test("a delivery album: the default format is its exporter and writes pack.json 
   // needs_source_bytes: false: no source is read.
   expect(delivered.sources).toEqual({});
   const entries = readZip((await download(job)).bytes);
-  const pack = JSON.parse(new TextDecoder().decode(entries["pack.json"]));
+  const pack = JSON.parse(new TextDecoder().decode(entries["delivery.json"]));
   expect(pack).toMatchObject({
-    format: "erp4.pack/1",
     game_id: GAME,
     pack: "export.pack",
     delivery: true,
@@ -309,11 +323,11 @@ test("a delivery album: the default format is its exporter and writes pack.json 
       { slot: "car.door", path: "car.door.png", item_id: two, attributes: { height: 10 } },
     ],
   });
-  expect(Object.keys(entries).sort()).toEqual(["car.body.png", "car.door.png", "pack.json"]);
+  expect(Object.keys(entries).sort()).toEqual(["car.body.png", "car.door.png", "delivery.json"]);
 
   // Another exporter is a projection: the same pack, `delivery: false`.
   const projected = await exportJob(album.id, "shelf.proj");
-  const projection = JSON.parse(new TextDecoder().decode(readZip((await download(projected)).bytes)["pack.json"]));
+  const projection = JSON.parse(new TextDecoder().decode(readZip((await download(projected)).bytes)["delivery.json"]));
   expect(projection).toMatchObject({ delivery: false, exporter: "shelf.proj", manifest_digest: applied.body.digest });
 });
 

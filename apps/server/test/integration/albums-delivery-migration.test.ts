@@ -140,3 +140,36 @@ test("an album of the platform's ZIP keeps its names (they are no delivery keys)
     ["Level.3", "Level", null, 3],
   ]);
 });
+
+test("the game's delivery exporters become asset-pack, one audit record each; the generic ZIP stays", async () => {
+  const { rows } = await client.query<{ exporter: string; n: string }>(
+    "SELECT exporter, count(*) AS n FROM albums.albums GROUP BY exporter ORDER BY exporter",
+  );
+  expect(rows.map((r) => [r.exporter, Number(r.n)])).toEqual([
+    ["asset-pack", 3],
+    ["zip", 1],
+  ]);
+  const audit = await client.query<{ before: unknown; after: unknown; action: string; source: string }>(
+    "SELECT before, after, action, source FROM audit.records WHERE request_id = 'migration-0029' ORDER BY before->>'exporter'",
+  );
+  expect(audit.rows).toEqual([
+    {
+      before: { exporter: "bead-bus2.audio" },
+      after: { exporter: "asset-pack" },
+      action: "ALBUM_MIGRATE_EXPORTER",
+      source: "STARTUP",
+    },
+    {
+      before: { exporter: "bead-bus2.skin" },
+      after: { exporter: "asset-pack" },
+      action: "ALBUM_MIGRATE_EXPORTER",
+      source: "STARTUP",
+    },
+    {
+      before: { exporter: "bead-bus2.skin" },
+      after: { exporter: "asset-pack" },
+      action: "ALBUM_MIGRATE_EXPORTER",
+      source: "STARTUP",
+    },
+  ]);
+});
