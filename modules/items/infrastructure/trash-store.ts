@@ -173,7 +173,11 @@ export function itemTrashStore(): ItemTrashStore {
       ),
 
     markRestored: (tx, id) =>
-      single(tx, sql`UPDATE items.items i SET deleted_at = NULL WHERE i.id = ${id}::uuid RETURNING ${COLUMNS}`, id),
+      single(
+        tx,
+        sql`UPDATE items.items i SET deleted_at = NULL, deletion_reason = NULL WHERE i.id = ${id}::uuid RETURNING ${COLUMNS}`,
+        id,
+      ),
 
     async remove(tx, id) {
       const result = await connOf(tx).db.execute(sql`DELETE FROM items.items WHERE id = ${id}::uuid`);

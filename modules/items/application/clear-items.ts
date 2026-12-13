@@ -18,10 +18,23 @@ export async function clearItems(
 ): Promise<{ deleted: number }> {
   if (request.confirm !== request.product_id)
     throw new AppError("DEV_CONFIRMATION_MISMATCH", { detail: `确认文字应为产品 id「${request.product_id}」` });
+  const deleted = await clearProductItems(tx, deps, gameId, request.product_id);
+  await withContext({ source: "DEV" }, () =>
+    deps.audit.record(tx, {
+      object: { kind: "PRODUCT", id: request.product_id, name: request.product_id },
+      action: "ITEM_CLEAR",
+      before: { items: deleted },
+      after: { items: 0 },
+    }),
+  );
+  return { deleted };
+}
+
+/** The removal itself, no confirmation and no audit: the dev clear and the deletion of a product (ADR-0043 §5) share it. */
+export async function clearProductItems(tx: Tx, deps: ItemsDeps, gameId: string, productId: string): Promise<number> {
   const catalog = await deps.catalogs.load(tx, gameId);
-  if (catalog.product(request.product_id) === undefined)
-    throw new AppError("NOT_FOUND", { detail: `产品 ${request.product_id}` });
-  const ids = await deps.clear.productItemIds(tx, gameId, request.product_id);
+  if (catalog.product(productId) === undefined) throw new AppError("NOT_FOUND", { detail: `产品 ${productId}` });
+  const ids = await deps.clear.productItemIds(tx, gameId, productId);
   await lockPurgeLadders(tx, deps, gameId, ids);
   const records = await deps.trash.lock(tx, gameId, ids);
   const clearing = new Set(records.map((r) => r.id));
@@ -42,15 +55,7 @@ export async function clearItems(
     tx,
     records.flatMap((r) => [r.content_sha256, ...(r.report_sha256 === null ? [] : [r.report_sha256])]),
   );
-  await withContext({ source: "DEV" }, () =>
-    deps.audit.record(tx, {
-      object: { kind: "PRODUCT", id: request.product_id, name: request.product_id },
-      action: "ITEM_CLEAR",
-      before: { items: deleted },
-      after: { items: 0 },
-    }),
-  );
-  return { deleted };
+  return deleted;
 }
 
 const sameRef = (a: ObjectRef, b: ObjectRef) => a.kind === b.kind && a.id === b.id;

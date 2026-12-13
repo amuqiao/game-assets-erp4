@@ -19,6 +19,13 @@ export const ITEMS_ERRORS = defineErrors([
   { code: "ITEM_HAS_NO_REPORT", status: 404, title: "件没有报告", retryable: false },
   { code: "ITEM_DELETED", status: 409, title: "件已删除", retryable: false },
   { code: "ITEM_HAS_HOLDERS", status: 409, title: "件仍被引用", hint: "先处理列出的持有者", retryable: false },
+  {
+    code: "TRASH_ITEM_NONCOMPLIANT",
+    status: 409,
+    title: "件不合产品当前声明，不能恢复",
+    hint: "声明改动确认后，进回收站的件按新声明判过",
+    retryable: false,
+  },
   { code: "PRODUCT_HAS_NO_PLAYER", status: 422, title: "产品没有试玩器", retryable: false },
   { code: "GRADE_LADDER_NOT_OVERRIDDEN", status: 409, title: "阶梯没有运行时覆盖，已是代码默认", retryable: false },
   // Grade ladder editing (L3–L5, ADR-0023 §4; agent 裁决，M5).

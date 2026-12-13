@@ -9,6 +9,7 @@
 //   and no purged source fills a role the product declares `required_on_restore` (ADR-0020 §3, ADR-0042 §3).
 // - purge: holders checked again; the row deleted; the items made from it regraded in the same transaction; a file no
 //   row references any more is marked unreferenced (reclaimed later, ADR-0018 §4).
+
 import {
   type ActionState,
   AppError,
@@ -19,6 +20,7 @@ import {
   type TrashTarget,
   type Tx,
 } from "@erp4/platform";
+import { judgeRow, specTarget } from "../domain/lifecycle.ts";
 import type { Catalog } from "../domain/products.ts";
 import { derivedFirst, sourcesFirst } from "../domain/trash-order.ts";
 import { itemNotFound, itemRefOf, trashSnapshot } from "./delete-items.ts";
@@ -180,6 +182,22 @@ export async function restoreItem(
   const inTrash = (await deps.trash.sourcesInTrash(tx, [record.id])).get(record.id);
   if (inTrash !== undefined)
     throw new AppError("TRASH_SOURCE_MISSING", { detail: `来源件在回收站中：${inTrash.join("、")}` });
+  // The declaration in effect may have changed while it was in the trash (ADR-0043 §5): it must still fit.
+  const spec = catalog.product(record.product_id);
+  const [row] = await deps.lifecycle.lock(tx, gameId, [record.id]);
+  if (spec !== undefined && row !== undefined) {
+    const sources = new Map<string, number>();
+    for (const link of await deps.items.sourcesOf(tx, [record.id]))
+      sources.set(link.role, (sources.get(link.role) ?? 0) + 1);
+    const codes = judgeRow(
+      specTarget(spec),
+      { ...row, content_size_bytes: row.content_size_bytes },
+      row.attributes,
+      sources,
+    );
+    if (codes.length > 0)
+      throw new AppError("TRASH_ITEM_NONCOMPLIANT", { detail: `件不合产品当前声明，不能恢复：${codes.join("、")}` });
+  }
   const restored = await deps.trash.markRestored(tx, record.id);
   await deps.audit.record(tx, {
     object: itemRefOf(catalog, record),

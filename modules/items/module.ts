@@ -29,6 +29,16 @@ import { getLadder, listLadders, previewLadder, resetLadder, saveLadder } from "
 import { exportItems } from "./application/export-items.ts";
 import { commitImport, prepareImport } from "./application/import-item.ts";
 import { gradeLadderSnapshot, matchGrade, syncGradeLadders } from "./application/ladders.ts";
+import {
+  auditProduct,
+  deleteProduct,
+  followRename,
+  judgeTargetOf,
+  productBlockers,
+  readBatch,
+  regradeProduct,
+  writeBatch,
+} from "./application/lifecycle.ts";
 import { isItemId } from "./application/problems.ts";
 import {
   countItems,
@@ -46,10 +56,12 @@ import { countStock } from "./application/stock.ts";
 import { summariesOf } from "./application/views.ts";
 import { ITEMS_ERRORS } from "./contract/errors.ts";
 import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
+import { judgeRow, migratedAttributes } from "./domain/lifecycle.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemClearStore } from "./infrastructure/clear-store.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
 import { ladderStore } from "./infrastructure/ladder-store.ts";
+import { itemLifecycleStore } from "./infrastructure/lifecycle-store.ts";
 import { stockQuery } from "./infrastructure/stock-query.ts";
 import { itemTrashStore } from "./infrastructure/trash-store.ts";
 import { gradeLadderChecker } from "./interface/config-checkers.ts";
@@ -106,6 +118,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     trash,
     stock: stockQuery(),
     clear: itemClearStore(),
+    lifecycle: itemLifecycleStore(),
     audit: options.audit,
     references: options.references,
     images: options.images,
@@ -164,6 +177,16 @@ export function itemsParts(options: ItemsPartsOptions) {
     snapshotItems: (tx, gameId, ids) => snapshotItems(tx, queries, gameId, ids),
     directSources: (tx, gameId, ids) => directSources(tx, queries, gameId, ids),
     countStock: (tx, gameId, query) => countStock(tx, deps, gameId, query),
+    migrateAttributes: (target, attributes) => migratedAttributes(judgeTargetOf(target), attributes),
+    judgeItem: (target, row, attributes) =>
+      judgeRow(judgeTargetOf(target), row, attributes, new Map(Object.entries(row.source_counts))),
+    auditProduct: (tx, gameId, productId, target) => auditProduct(tx, deps, gameId, productId, target),
+    readLifecycleBatch: (tx, gameId, productId, after) => readBatch(tx, deps, gameId, productId, after),
+    writeLifecycleBatch: (tx, gameId, request) => writeBatch(tx, deps, gameId, request),
+    productBlockers: (tx, gameId, productId) => productBlockers(tx, deps, gameId, productId),
+    deleteProduct: (tx, gameId, productId) => deleteProduct(tx, deps, gameId, productId),
+    followRename: (tx, gameId, rename) => followRename(tx, deps, gameId, rename),
+    regradeProduct: (tx, gameId, productId) => regradeProduct(tx, deps, gameId, productId),
   };
   const useCases: ItemsUseCases = {
     requireGame: (gameId) => void catalog.game(gameId),

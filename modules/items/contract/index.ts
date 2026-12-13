@@ -1,7 +1,8 @@
 // Public contract of the items module (pure declarations): the shared item schemas other modules' routes reuse, and the
 // items service the host injects into modules that depend on `items` (production creates items, locks inputs, freezes
 // ladders and judges `matched` through it; it never reaches into items' internals).
-import type { BlobRef, Page, Tx } from "@erp4/platform";
+import type { BlobRef, ObjectRef, Page, Tx } from "@erp4/platform";
+import type { AttributeCheckSpec } from "@erp4/sdk";
 import type { CandidateQuery, Condition, ItemRow, ItemSummary } from "./schemas.ts";
 
 export const ITEMS_MODULE_ID = "items";
@@ -153,7 +154,112 @@ export interface StockQuery {
   readonly grade?: string;
 }
 
+/** What a declaration asks of an item (ADR-0043 §5): its attributes, media, sources, and what migrating to it does. */
+export interface LifecycleTargetInput {
+  readonly attributes: readonly AttributeCheckSpec[];
+  readonly media: {
+    readonly content: readonly string[];
+    readonly report: readonly string[];
+    /** Null: no size limit is judged. */
+    readonly max_bytes: number | null;
+  };
+  readonly sources: readonly {
+    readonly role: string;
+    readonly required: boolean;
+    readonly many: { readonly min: number; readonly max: number } | null;
+  }[];
+  /** Attribute renames, old to new. */
+  readonly renames: readonly { readonly from: string; readonly to: string }[];
+  /** Values the confirmation gives to new required attributes. */
+  readonly backfill: Readonly<Record<string, unknown>>;
+}
+
+/** An item as the lifecycle reads it (deleted ones too) with the number of sources it has in each role. */
+export interface LifecycleBatchRow {
+  readonly id: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly media_type: string;
+  readonly content_sha256: string;
+  readonly content_size_bytes: number;
+  readonly report_media_type: string | null;
+  readonly deleted: boolean;
+  readonly source_counts: Readonly<Record<string, number>>;
+}
+
+export interface LifecycleBatch {
+  readonly rows: readonly LifecycleBatchRow[];
+  /** The id to continue after; null: that was the last page. */
+  readonly next: string | null;
+}
+
+/** The judged result for one item: the attributes it will have, and the problem codes (null: it fits). */
+export interface LifecycleOutcome {
+  readonly id: string;
+  /** The attributes as they were read; the write is refused for a row that changed since. */
+  readonly before: Readonly<Record<string, unknown>>;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly invalid: readonly string[] | null;
+}
+
+export interface LifecycleWriteResult {
+  readonly written: number;
+  readonly trashed: number;
+  /** Ids whose rows changed after they were read: judge them again. */
+  readonly retry: readonly string[];
+}
+
+export interface ProductAudit {
+  readonly items: number;
+  readonly noncompliant: number;
+  readonly samples: readonly { readonly item_id: string; readonly codes: readonly string[] }[];
+}
+
 export interface ItemsService {
+  /** The attributes under the new names with the backfill (ADR-0043 §5); pure. */
+  migrateAttributes(
+    target: LifecycleTargetInput,
+    attributes: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown>;
+  /** Problem codes of an item under a target, `[]` when it fits; `attributes` are the migrated ones; pure. */
+  judgeItem(
+    target: LifecycleTargetInput,
+    row: LifecycleBatchRow,
+    attributes: Readonly<Record<string, unknown>>,
+  ): string[];
+  /** Counts a product's items (trashed ones too) and those not fitting `target` by attributes alone; `null` target: only counts. */
+  auditProduct(tx: Tx, gameId: string, productId: string, target: LifecycleTargetInput | null): Promise<ProductAudit>;
+  /** The next page of a product's items after `after`. */
+  readLifecycleBatch(tx: Tx, gameId: string, productId: string, after: string | null): Promise<LifecycleBatch>;
+  /**
+   * Writes one judged batch in the caller's transaction: fitting items are rewritten under the new names (and product
+   * id), the others go to the trash with their problem codes, held ones refuse (409 ITEM_HAS_HOLDERS).
+   */
+  writeLifecycleBatch(
+    tx: Tx,
+    gameId: string,
+    request: {
+      readonly product_id: string;
+      readonly to_product_id: string;
+      readonly outcomes: readonly LifecycleOutcome[];
+    },
+  ): Promise<LifecycleWriteResult>;
+  /** Live and deleted items of other products made from this product's items. */
+  productBlockers(tx: Tx, gameId: string, productId: string): Promise<ObjectRef[]>;
+  /** Removes a product's items and ladder; ITEM_HAS_HOLDERS when something outside holds them. */
+  deleteProduct(tx: Tx, gameId: string, productId: string): Promise<{ deleted: number }>;
+  /** After a rename: ladder row to the new id, conditions to the new names. */
+  followRename(
+    tx: Tx,
+    gameId: string,
+    rename: {
+      readonly from: string;
+      readonly to: string;
+      readonly attribute_renames: readonly { from: string; to: string }[];
+    },
+  ): Promise<void>;
+  /** Regrades a product's items under its ladder as it is. */
+  regradeProduct(tx: Tx, gameId: string, productId: string): Promise<void>;
+
   /**
    * The largest content an item of the product may have (ADR-0042 §7): its `media.max_bytes`, else the configured
    * default. Import and production check the same value.

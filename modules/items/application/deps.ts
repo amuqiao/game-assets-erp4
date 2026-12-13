@@ -8,6 +8,7 @@ import type { ImagesService } from "@erp4/mod-images";
 import type { Audit, ErrorRegistry, FrozenRegistry, References } from "@erp4/platform";
 import type { Catalogs } from "./catalog.ts";
 import type { ItemClearStore } from "./clear-ports.ts";
+import type { ItemLifecycleStore } from "./lifecycle-ports.ts";
 import type { BlobLedger, ItemStore, LadderStore, StockReader } from "./ports.ts";
 import type { ItemTrashStore } from "./trash-ports.ts";
 
@@ -24,6 +25,8 @@ export interface ItemsDeps {
   readonly stock: StockReader;
   /** The dev clear of a product (2E). */
   readonly clear: ItemClearStore;
+  /** The product lifecycle (ADR-0043). */
+  readonly lifecycle: ItemLifecycleStore;
   readonly audit: Audit;
   readonly references: References;
   /** Pins of evidence that item reports reference: removing an item for good deletes its pins (ADR-0018 §4). */

@@ -1,0 +1,1 @@
+ALTER TABLE "items"."items" ADD COLUMN "deletion_reason" text;

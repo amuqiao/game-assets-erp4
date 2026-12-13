@@ -47,6 +47,8 @@ export const items = itemsSchema.table(
     created_at: at("created_at").notNull(),
     deleted_at: at("deleted_at"),
     deletion_generation: integer("deletion_generation").notNull().default(0),
+    /** Why a confirmed product change moved the item to the trash (problem codes, ADR-0043 §5); null for a deletion by hand. */
+    deletion_reason: text("deletion_reason"),
   },
   (t) => [
     check("items_attributes_object", sql`jsonb_typeof(${t.attributes}) = 'object'`),
