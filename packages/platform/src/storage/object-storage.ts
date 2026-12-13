@@ -22,8 +22,15 @@ export interface BlobRef {
   readonly media_type: string;
 }
 
+/** An inclusive byte range (HTTP `bytes=start-end`), already resolved against the object's size. */
+export interface ObjectRange {
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface ObjectStream {
   readonly body: Readable;
+  /** The length of the stream: the whole object, or the requested range. */
   readonly size_bytes: number;
   readonly media_type: string;
 }
@@ -46,8 +53,8 @@ export interface ObjectStorage {
   list(prefix: string): Promise<ListedObject[]>;
   /** Writes `body` content-addressed (`blobs/sha256/<2>/<hash>`) and returns its reference. */
   putBlob(body: Uint8Array, mediaType: string): Promise<BlobRef>;
-  /** Streams the object, or null when the key does not exist. */
-  openStream(key: string): Promise<ObjectStream | null>;
+  /** Streams the object (or only `range`, inclusive and within the object), or null when the key does not exist. */
+  openStream(key: string, range?: ObjectRange): Promise<ObjectStream | null>;
   /** Reads the whole object, or null when the key does not exist. */
   readBytes(key: string): Promise<Uint8Array | null>;
   /** Removes the object; removing a missing key is not an error (S3 semantics). */
@@ -109,9 +116,15 @@ export function createS3Storage(options: S3StorageOptions): S3Storage {
     }
   }
 
-  async function openStream(key: string): Promise<ObjectStream | null> {
+  async function openStream(key: string, range?: ObjectRange): Promise<ObjectStream | null> {
     try {
-      const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+      const out = await client.send(
+        new GetObjectCommand({
+          Bucket,
+          Key: key,
+          ...(range === undefined ? {} : { Range: `bytes=${range.start}-${range.end}` }),
+        }),
+      );
       if (!(out.Body instanceof Readable)) throw new Error(`Object ${key} came back without a Node stream body`);
       if (out.ContentLength === undefined || out.ContentType === undefined)
         throw new Error(`Object ${key} came back without its length or media type`);

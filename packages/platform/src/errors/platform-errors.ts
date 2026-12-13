@@ -23,6 +23,7 @@ export const PLATFORM_ERRORS = defineErrors([
     retryable: false,
   },
   { code: "PAYLOAD_TOO_LARGE", status: 413, title: "上传内容超过上限", retryable: false },
+  { code: "RANGE_NOT_SATISFIABLE", status: 416, title: "请求的字节区间超出对象", retryable: false },
   { code: "VALIDATION_FAILED", status: 422, title: "参数不成立", retryable: false },
   { code: "PRECONDITION_REQUIRED", status: 428, title: "缺少 If-Match 请求头", retryable: false },
   INTERNAL_ERROR,

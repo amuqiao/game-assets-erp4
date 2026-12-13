@@ -4148,7 +4148,10 @@ export interface operations {
     getImageEvidenceContent: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                range?: string;
+                "if-range"?: string;
+            };
             path: {
                 game_id: string;
                 evidence_id: string;
@@ -4159,6 +4162,15 @@ export interface operations {
         responses: {
             /** @description 原图 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4186,6 +4198,15 @@ export interface operations {
             };
             /** @description 对象已删除或已过期 */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4851,6 +4872,8 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string;
+                range?: string;
+                "if-range"?: string;
             };
             path: {
                 game_id: string;
@@ -4862,6 +4885,15 @@ export interface operations {
         responses: {
             /** @description 原件 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4894,6 +4926,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description 服务内部错误 */
             500: {
                 headers: {
@@ -4910,6 +4951,8 @@ export interface operations {
             query?: never;
             header?: {
                 "if-none-match"?: string;
+                range?: string;
+                "if-range"?: string;
             };
             path: {
                 game_id: string;
@@ -4921,6 +4964,16 @@ export interface operations {
         responses: {
             /** @description 报告 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.erp4.report+json": components["schemas"]["ReportDocument"];
+                    "*/*": string;
+                };
+            };
+            /** @description 单个字节区间（Range；Content-Range 给出区间与总长） */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4947,6 +5000,15 @@ export interface operations {
             };
             /** @description 对象不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Range 超出对象（Content-Range: bytes *\/<总长>） */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };

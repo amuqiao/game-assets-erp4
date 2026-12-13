@@ -93,6 +93,7 @@ export {
 } from "./http/params.ts";
 export { ProblemSchema, type ProblemStatus, problemResponses } from "./http/problem-schema.ts";
 export { type ProblemsOptions, problemsPlugin } from "./http/problems.ts";
+export { decideRange, type RangeDecision, type RangedObject, type RangeRequest, sendRanged } from "./http/range.ts";
 export { isClientKind, REQUEST_ID_PATTERN, requestContextPlugin } from "./http/request-context.ts";
 export {
   clientHeaders,
@@ -171,6 +172,7 @@ export {
   blobKey,
   createS3Storage,
   type ListedObject,
+  type ObjectRange,
   type ObjectStorage,
   type ObjectStream,
   type S3Storage,
