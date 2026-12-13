@@ -31,6 +31,23 @@ const textSettings = (
     },
   ],
 });
+type AudioSettings = components["schemas"]["AudioSettings"];
+const AUDIO_SETTINGS = "/api/games/card-lab/audio-settings";
+const audioSettings = (
+  revision: number,
+  sfx: AudioSettings["sfx"] = { provider: null, default_model: null },
+  music: AudioSettings["music"] = { provider: null, default_model: null },
+): AudioSettings => ({
+  sfx,
+  music,
+  revision,
+  providers: [
+    { id: "GEMINI", title: "Gemini", configured: false, models: [{ id: "clip", title: "Clip" }] },
+    { id: "FAKE", title: "假供应商（免费）", configured: true, models: [{ id: "fake-tone", title: "合成音" }] },
+  ],
+});
+let storedAudio = { settings: audioSettings(0), etag: '"a-0"' };
+const audioPuts: { ifMatch: string | null; body: unknown }[] = [];
 let storedText = { settings: textSettings(0), etag: '"t-0"' };
 const textPuts: { ifMatch: string | null; body: unknown }[] = [];
 
@@ -45,7 +62,19 @@ beforeEach(() => {
   reads = 0;
   storedText = { settings: textSettings(0), etag: '"t-0"' };
   textPuts.length = 0;
+  storedAudio = { settings: audioSettings(0), etag: '"a-0"' };
+  audioPuts.length = 0;
   server.use(
+    http.get(AUDIO_SETTINGS, () => HttpResponse.json(storedAudio.settings, { headers: { ETag: storedAudio.etag } })),
+    http.put(AUDIO_SETTINGS, async ({ request }) => {
+      const body = (await request.json()) as { sfx: AudioSettings["sfx"]; music: AudioSettings["music"] };
+      const ifMatch = request.headers.get("If-Match");
+      audioPuts.push({ ifMatch, body });
+      if (ifMatch !== storedAudio.etag) return problem(412, "PRECONDITION_FAILED", "设置已被修改");
+      const revision = storedAudio.settings.revision + 1;
+      storedAudio = { settings: audioSettings(revision, body.sfx, body.music), etag: `"a-${revision}"` };
+      return HttpResponse.json(storedAudio.settings, { headers: { ETag: storedAudio.etag } });
+    }),
     http.get(TEXT_SETTINGS, () => HttpResponse.json(storedText.settings, { headers: { ETag: storedText.etag } })),
     http.put(TEXT_SETTINGS, async ({ request }) => {
       const body = (await request.json()) as { provider: "FAKE" | "OPENAI"; default_model: string };
@@ -167,4 +196,61 @@ test("the text model section sits beside the image one: unset, then FAKE / fake-
   expect(await view.findByText("按 schema 造实例", { selector: ".ant-descriptions *" })).toBeDefined();
   // The image section was not written.
   expect(puts).toHaveLength(0);
+});
+
+test("the audio section keeps two pairs under one ETag: saved together, names only the key variable", async () => {
+  renderApp("/games/card-lab/operators");
+  const view = within(await screen.findByRole("region", { name: "音频供应商" }));
+  const save = await view.findByRole("button", { name: "保存" });
+  const pick = async (name: string, title: string) => {
+    fireEvent.mouseDown(view.getByRole("combobox", { name }));
+    fireEvent.click((await screen.findAllByTitle(title)).at(-1) as HTMLElement);
+  };
+  // Only the sound effects pair is chosen: the save stays closed until both are.
+  await pick("音效供应商", "假供应商（免费）");
+  expect(save.hasAttribute("disabled")).toBe(true);
+  // A provider without its key names the variable, never a key, and cannot be saved.
+  await pick("音乐供应商", "Gemini");
+  expect(await view.findByText(/ERP4_GEMINI_API_KEY/)).toBeDefined();
+  expect(save.hasAttribute("disabled")).toBe(true);
+  await pick("音乐供应商", "假供应商（免费）");
+  await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(audioPuts).toEqual([
+      {
+        ifMatch: '"a-0"',
+        body: {
+          sfx: { provider: "FAKE", default_model: "fake-tone" },
+          music: { provider: "FAKE", default_model: "fake-tone" },
+        },
+      },
+    ]),
+  );
+  expect(await screen.findByText("已保存音频设置")).toBeDefined();
+  expect(puts).toHaveLength(0);
+});
+
+test("a 412 on the audio section rereads it and starts the form again", async () => {
+  renderApp("/games/card-lab/operators");
+  const view = within(await screen.findByRole("region", { name: "音频供应商" }));
+  await view.findByRole("button", { name: "保存" });
+  for (const name of ["音效供应商", "音乐供应商"]) {
+    fireEvent.mouseDown(view.getByRole("combobox", { name }));
+    fireEvent.click((await screen.findAllByTitle("假供应商（免费）")).at(-1) as HTMLElement);
+  }
+  // Someone else saved meanwhile.
+  storedAudio = {
+    settings: audioSettings(
+      1,
+      { provider: "FAKE", default_model: "fake-tone" },
+      { provider: "FAKE", default_model: "fake-tone" },
+    ),
+    etag: '"a-1"',
+  };
+  const save = view.getByRole("button", { name: "保存" });
+  await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(save);
+  expect(await screen.findByText(/音频设置刚被别处修改/)).toBeDefined();
+  await waitFor(() => expect(view.getAllByText(/假供应商（免费） \/ 合成音/)).toHaveLength(2));
 });

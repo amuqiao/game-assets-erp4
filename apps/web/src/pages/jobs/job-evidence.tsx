@@ -44,7 +44,7 @@ export function reselectTypes(all: readonly JobType[], product: string | null): 
 }
 
 /** The ids of `job` and every Job below it among `tree` (the root's whole tree). */
-const subtreeOf = (job: Job, tree: readonly Job[]): string[] => {
+export const subtreeOf = (job: Job, tree: readonly Job[]): string[] => {
   const ids = [job.id];
   for (let i = 0; i < ids.length; i++) for (const t of tree) if (t.parent_job_id === ids[i]) ids.push(t.id);
   return ids;

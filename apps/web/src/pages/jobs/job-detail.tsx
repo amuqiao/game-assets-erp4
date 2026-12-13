@@ -34,6 +34,7 @@ import { DictTag } from "../../components/status-tag.tsx";
 import { COST_STATUS } from "../../dicts/index.ts";
 import { formatAbsolute, formatCost, formatElapsed, shortCode } from "../../lib/format.ts";
 import { JobAuditTrail } from "./audit-trail.tsx";
+import { generatesAudio, JobAudioEvidence } from "./job-audio-evidence.tsx";
 import { buysImages, JobEvidence } from "./job-evidence.tsx";
 import { JobInputs, JobOutputs } from "./job-outputs.tsx";
 import { JobAttempts, JobTree } from "./job-process.tsx";
@@ -267,6 +268,11 @@ export function JobDetail({ gameId, job, open }: JobDetailProps) {
       {jobTypes.data !== undefined && buysImages(job.type, jobTypes.data.items) ? (
         <Section title="候选图">
           <JobEvidence gameId={gameId} job={job} all={jobTypes.data.items} />
+        </Section>
+      ) : null}
+      {jobTypes.data !== undefined && generatesAudio(job.type, jobTypes.data.items) ? (
+        <Section title="候选音频">
+          <JobAudioEvidence gameId={gameId} job={job} />
         </Section>
       ) : null}
       <Section title="输入件">
