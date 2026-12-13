@@ -9,8 +9,11 @@ import { beadBus2Game } from "../../module.ts";
 import {
   AUDIO_CATEGORIES,
   AUDIO_TOKENS,
+  conformWaveform,
   decodeSoundStyle,
   encodeSoundStyle,
+  LEVEL_AXIS_DEFAULT,
+  levelRuler,
   measureMusic,
   measureSfx,
   music,
@@ -21,7 +24,9 @@ import {
   referenceAudio,
   SFX_PRESETS,
   SOUND_STYLE_MEDIA_TYPE,
+  seamChart,
   sfx,
+  spectrogramBlock,
   validateReferenceAudio,
   validateSoundContent,
   validateSoundStyleContent,
@@ -119,6 +124,100 @@ describe("sound style content", () => {
   });
 });
 
+/** 报告里（含收起的节）所有某种块。 */
+function blocksOf(bytes: Uint8Array, kind: "CHART" | "HEATMAP") {
+  const found: { kind: string; title: string; summary: string; view?: string }[] = [];
+  const walk = (blocks: readonly { kind: string }[]) => {
+    for (const block of blocks) {
+      if (block.kind === "SECTION") walk((block as unknown as { blocks: { kind: string }[] }).blocks);
+      else if (block.kind === kind) found.push(block as never);
+    }
+  };
+  walk(reportOf(bytes).blocks);
+  return found;
+}
+
+describe("audio report charts (ADR-0042 §12)", () => {
+  test("a conformed sfx carries the level ruler, the waveform and the spectrogram, each with a one-line summary", async () => {
+    const { output } = await runJob(
+      beadBus2Game,
+      "bead_bus2.sfx_conform",
+      { target_slot: "sfx.in", category: "toys", derived_from_reference_audio: ["ra-1"] },
+      { inputs: { derived_from_reference_audio: [reference(tone(0.8, 44_100, 0.1))] } },
+    );
+    const bytes = output?.items[0]?.report?.bytes ?? new Uint8Array();
+    const charts = blocksOf(bytes, "CHART");
+    expect(charts.map((c) => c.title)).toEqual(["电平尺", "规整前后的波形"]);
+    const [heat] = blocksOf(bytes, "HEATMAP");
+    expect(heat?.view).toBe("SPECTROGRAM");
+    for (const block of [...charts, heat]) expect(block?.summary.length).toBeGreaterThan(0);
+  });
+
+  test("a looped music adds the seam chart in its 循环 step", async () => {
+    const { output } = await runJob(
+      beadBus2Game,
+      "bead_bus2.music_conform",
+      {
+        target_slot: "music.bgm",
+        category: "music",
+        derived_from_reference_audio: ["ra-1"],
+        loop: { crossfade_ms: 300 },
+      },
+      { inputs: { derived_from_reference_audio: [reference(tone(3))] } },
+    );
+    const titlesOf = blocksOf(output?.items[0]?.report?.bytes ?? new Uint8Array(), "CHART").map((c) => c.title);
+    expect(titlesOf).toEqual(["电平尺", "规整前后的波形", "循环接缝"]);
+  });
+
+  test("the level ruler widens its axis to hold every point, band and rule, and says whether the target was met", () => {
+    const spec = { target_lufs: -14, true_peak_ceiling_db: -1, tolerance_lu: 1 };
+    const conform = {
+      source_sample_rate: 48_000,
+      source_channels: 1,
+      source_loudness_lufs: -62.3,
+      source_true_peak_db: 3.4,
+      truncated_ms: 0,
+      trimmed_head_ms: 0,
+      trimmed_tail_ms: 0,
+      gain_db: 48.1,
+      limiter_gain_db: 0,
+    };
+    const final = { loudness_lufs: -14.2, true_peak_db: -1.4 } as Parameters<typeof levelRuler>[2];
+    const wide = levelRuler(spec, conform, final);
+    expect(wide.x.min).toBeLessThan(LEVEL_AXIS_DEFAULT.min);
+    expect(wide.x.max).toBeGreaterThan(LEVEL_AXIS_DEFAULT.max);
+    expect(wide.summary).toContain("在目标 ±1 内");
+    const missed = levelRuler(spec, conform, { ...final, loudness_lufs: -18 });
+    expect(missed.summary).toContain("偏离目标");
+    const calm = levelRuler(spec, { ...conform, source_loudness_lufs: -20, source_true_peak_db: -6 }, final);
+    expect([calm.x.min, calm.x.max]).toEqual([LEVEL_AXIS_DEFAULT.min, LEVEL_AXIS_DEFAULT.max]);
+    for (const chart of [wide, missed, calm])
+      expect(() => reportOf(new TextEncoder().encode(JSON.stringify({ blocks: [chart] })))).not.toThrow();
+  });
+
+  test("the waveform chart marks what was cut, and the seam chart and spectrogram validate as blocks", () => {
+    const padded = new Float32Array(48_000 * 2);
+    padded.set(tone(1).channels[0] as Float32Array, 24_000);
+    const before: Pcm = { sampleRate: 48_000, channels: [padded] };
+    const conformed: Pcm = { sampleRate: 48_000, channels: [(tone(1).channels[0] as Float32Array).slice()] };
+    const chart = conformWaveform(before, conformed, {
+      source_sample_rate: 48_000,
+      source_channels: 1,
+      source_loudness_lufs: -20,
+      source_true_peak_db: -6,
+      truncated_ms: 0,
+      trimmed_head_ms: 500,
+      trimmed_tail_ms: 500,
+      gain_db: 3,
+      limiter_gain_db: 0,
+    });
+    expect(chart.bands?.map((b) => b.name)).toEqual([expect.stringContaining("首部"), expect.stringContaining("尾部")]);
+    const seam = seamChart(conformed, { seam_level_db: 0.4, seam_jump: 0.01 });
+    const heat = spectrogramBlock(conformed);
+    expect(() => reportOf(new TextEncoder().encode(JSON.stringify({ blocks: [chart, seam, heat] })))).not.toThrow();
+  });
+});
+
 describe("identity attributes (ADR-0042 §4)", () => {
   test("every audio product shows its description under the name, and music loops by its loopable flag", () => {
     for (const product of [referenceAudio, sfx, music]) {
@@ -191,7 +290,13 @@ describe("bead_bus2.sfx_synthesize", () => {
     expect(readings.channels).toBe(AUDIO_TOKENS.sfx.channels);
     expect(readings.true_peak_db).toBeLessThanOrEqual(AUDIO_TOKENS.sfx.true_peak_ceiling_db);
     expect(item?.report?.media_type).toBe(REPORT_MEDIA_TYPE);
-    expect(titles(item?.report?.bytes ?? new Uint8Array())).toEqual(["TABLE", "SECTION:合成", "SECTION:规整"]);
+    expect(titles(item?.report?.bytes ?? new Uint8Array())).toEqual([
+      "TABLE",
+      "CHART",
+      "SECTION:合成",
+      "SECTION:规整",
+      "SECTION:声谱",
+    ]);
   });
 
   test("the same params give the same bytes; a different seed with a noise preset differs", async () => {
@@ -248,7 +353,13 @@ describe("bead_bus2.sfx_conform and music_conform", () => {
     const readings = measureAudio(item?.content.bytes ?? new Uint8Array());
     expect(readings.channels).toBe(AUDIO_TOKENS.sfx.channels);
     expect(readings.true_peak_db).toBeLessThanOrEqual(AUDIO_TOKENS.sfx.true_peak_ceiling_db);
-    expect(titles(item?.report?.bytes ?? new Uint8Array())).toEqual(["TABLE", "SECTION:来源", "SECTION:规整"]);
+    expect(titles(item?.report?.bytes ?? new Uint8Array())).toEqual([
+      "TABLE",
+      "CHART",
+      "SECTION:来源",
+      "SECTION:规整",
+      "SECTION:声谱",
+    ]);
     const text = JSON.stringify(reportOf(item?.report?.bytes ?? new Uint8Array()));
     expect(text).toContain("WAV");
     expect(text).toContain("44100");

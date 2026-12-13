@@ -17,6 +17,8 @@ const Target = z.strictObject({
 
 const Conform = z.strictObject({
   note: z.string(),
+  /** 电平尺里目标响度的容差（LU）：区间带是目标 ± 它（只画在报告里，不判定）。 */
+  loudness_tolerance_lu: z.number().min(0).max(6),
   sfx: Target,
   music: Target,
   trim: z.strictObject({ fade_ms: z.int().min(0).max(5000) }),

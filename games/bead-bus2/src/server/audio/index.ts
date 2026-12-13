@@ -50,10 +50,12 @@ import {
   validateSoundContent,
   validateSoundStyleContent,
 } from "./content.ts";
+import { conformWaveform, levelRuler, seamChart, spectrogramBlock } from "./report-charts.ts";
 import { AUDIO_TOKENS, type AudioTarget, conformOptions, presetRecipe, SFX_PRESETS, type SfxPreset } from "./tokens.ts";
 
 export * from "./categories.ts";
 export * from "./content.ts";
+export * from "./report-charts.ts";
 export * from "./tokens.ts";
 
 /** 一件声音风格最多几段参考音频。 */
@@ -427,11 +429,17 @@ function conclusionRows(options: ConformOptions, r: AudioReadings, loop: boolean
 }
 
 /** 规整一步：工序身份与参数、原格式与增益、限幅量。 */
-function conformStep(options: ConformOptions, conform: ConformReadings, format: string): ReportBlock {
+function conformStep(
+  options: ConformOptions,
+  conform: ConformReadings,
+  format: string,
+  waveform: ReportBlock,
+): ReportBlock {
   return step(
     "规整",
     `${format} → 48 kHz 16 位 WAV，增益 ${conform.gain_db} dB（限幅补 ${conform.limiter_gain_db} dB）`,
     [
+      waveform,
       table("工序", [
         ["工序", processText(AUDIO_NORMALIZE_PROCESS)],
         ["声道", options.channels],
@@ -454,6 +462,19 @@ function conformStep(options: ConformOptions, conform: ConformReadings, format: 
       ]),
     ],
   );
+}
+
+/** 电平尺的规格：规整目标与上限，加容差令牌。 */
+const levelSpec = (options: ConformOptions) => ({
+  target_lufs: options.target_lufs,
+  true_peak_ceiling_db: options.true_peak_ceiling_db,
+  tolerance_lu: AUDIO_TOKENS.loudness_tolerance_lu,
+});
+
+/** 声谱一步（收起）：块自带 `summary`，也是件详情「声谱」页签读的那一块。 */
+function spectrogramStep(pcm: Pcm): ReportBlock {
+  const block = spectrogramBlock(pcm);
+  return step("声谱", block.summary, [block]);
 }
 
 /** 工序的失败转成声明的错误码：全静音是平台的 `AUDIO_SILENT`，其余音频与范围问题是本游戏的码。 */
@@ -602,9 +623,10 @@ export const sfxSynthesize = defineJob({
         ? (params.recipe as NonNullable<typeof params.recipe>)
         : presetRecipe(preset, { duration_seconds: params.duration_seconds, seed: params.seed });
     const options = conformOptions("sfx");
-    const { pcm, readings } = await failing(ctx, () =>
-      conformAudio(synthesize(recipe as Parameters<typeof synthesize>[0]), options),
-    );
+    const { source, pcm, readings } = await failing(ctx, () => {
+      const source = synthesize(recipe as Parameters<typeof synthesize>[0]);
+      return { source, ...conformAudio(source, options) };
+    });
     const bytes = encodeWav(pcm);
     const measuredReadings = measureAudio(bytes);
     const layers = (recipe.layers as readonly unknown[]).length;
@@ -615,6 +637,7 @@ export const sfxSynthesize = defineJob({
           content: { bytes, media_type: SOUND_MEDIA_TYPE },
           report: report([
             conclusionTable(conclusionRows(options, measuredReadings, false)),
+            levelRuler(levelSpec(options), readings, measuredReadings),
             step("合成", preset === undefined ? `配方，${layers} 层` : `预设「${preset.title}」（${preset.name}）`, [
               table("工序", [
                 ["工序", processText(AUDIO_SYNTH_PROCESS)],
@@ -624,7 +647,8 @@ export const sfxSynthesize = defineJob({
                 ["随机种子", recipe.seed ?? 0],
               ]),
             ]),
-            conformStep(options, readings, "合成（48 kHz 双声道）"),
+            conformStep(options, readings, "合成（48 kHz 双声道）", conformWaveform(source, pcm, readings)),
+            spectrogramStep(pcm),
           ]),
         },
       ],
@@ -744,9 +768,10 @@ async function conformReference(input: ConformInput) {
       ]),
     );
   }
-  const conformed = conformAudio(pcm, options);
-  steps.push(conformStep(options, conformed.readings, decoded.format));
-  pcm = conformed.pcm;
+  const before = pcm;
+  const conformed = conformAudio(before, options);
+  const conformedPcm = conformed.pcm;
+  pcm = conformedPcm;
   if (input.loop !== undefined) {
     const loop = input.loop;
     const looped = loopCrossfade(pcm, loop.crossfade_ms);
@@ -756,6 +781,10 @@ async function conformReference(input: ConformInput) {
         "循环",
         `交叉淡化 ${looped.readings.crossfade_ms} ms，接缝跳变 ${looped.readings.seam_jump_before} → ${looped.readings.seam_jump_after}`,
         [
+          seamChart(pcm, {
+            seam_level_db: looped.readings.seam_level_db_after,
+            seam_jump: looped.readings.seam_jump_after,
+          }),
           table("工序", [
             ["工序", processText(AUDIO_LOOP_PROCESS)],
             ["交叉淡化（ms）", loop.crossfade_ms],
@@ -772,6 +801,15 @@ async function conformReference(input: ConformInput) {
   }
   const bytes = encodeWav(pcm);
   const final = measureAudio(bytes);
+  // 规整一步排在截取之后、循环之前：照工序顺序（截取 → 规整 → 循环）。
+  const conformAt = steps.findIndex((b) => b.kind === "SECTION" && b.title === "循环");
+  const conformBlock = conformStep(
+    options,
+    conformed.readings,
+    decoded.format,
+    conformWaveform(before, conformedPcm, conformed.readings),
+  );
+  steps.splice(conformAt < 0 ? steps.length : conformAt, 0, conformBlock);
   const origin = step("来源", `参考音频「${String(input.source.attributes.name)}」`, [
     table("参考音频", [
       ["名称", String(input.source.attributes.name)],
@@ -782,7 +820,13 @@ async function conformReference(input: ConformInput) {
   ]);
   return {
     bytes,
-    blocks: [conclusionTable(conclusionRows(options, final, input.loop !== undefined)), origin, ...steps],
+    blocks: [
+      conclusionTable(conclusionRows(options, final, input.loop !== undefined)),
+      levelRuler(levelSpec(options), conformed.readings, final),
+      origin,
+      ...steps,
+      spectrogramStep(pcm),
+    ],
   };
 }
 
