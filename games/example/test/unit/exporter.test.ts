@@ -14,15 +14,17 @@ const item = (id: string, product: string, title: string, pinned?: boolean): Exp
   content: new Uint8Array([1]),
   media_type: "text/plain",
   sha256: "00",
+  media: { sample_frames: null },
   sources: [],
 });
 
 /** The delivery fields of a slot (ADR-0042 §9) these tests do not use. */
-const plain = { spec: null, state: "ACTIVE", title: null } as const;
+const plain = { target: "t", part: null, variant: 1, spec: null, state: "ACTIVE", title: null } as const;
 
 const snapshot = (slots: ExportSnapshot["slots"]): ExportSnapshot => ({
   album: {
     id: "a1",
+    game_id: "example",
     name: "周报",
     revision: 4,
     published_at: "2026-11-29T00:00:00.000Z",

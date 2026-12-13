@@ -110,12 +110,14 @@ const item = (
   content: new TextEncoder().encode(`bytes-${id}`),
   media_type: media,
   sha256: `sha-${id}`,
+  media: { sample_frames: null },
   sources: [],
 });
 
 const snapshot = (slots: readonly { name: string; item: ExportSnapshotItem }[]): ExportSnapshot => ({
   album: {
     id: "album-1",
+    game_id: "bead-bus2",
     name: "皮肤册",
     revision: 3,
     published_at: "2026-12-13T00:00:00.000Z",
@@ -126,6 +128,9 @@ const snapshot = (slots: readonly { name: string; item: ExportSnapshotItem }[]):
   slots: slots.map((s, i) => ({
     slot_id: `s${i}`,
     name: s.name,
+    target: s.name,
+    part: null,
+    variant: 1,
     spec: null,
     state: "ACTIVE" as const,
     title: null,

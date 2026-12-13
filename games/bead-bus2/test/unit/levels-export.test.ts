@@ -93,6 +93,7 @@ function snapshotItem(
     content: produced.content.bytes,
     media_type: produced.content.media_type,
     sha256: sha(produced.content.bytes),
+    media: { sample_frames: null },
     sources: artwork === undefined ? [] : [{ role: "artwork", position: null, item_id: artwork }],
   };
 }
@@ -148,6 +149,7 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
   return {
     album: {
       id: "album-1",
+      game_id: "bead-bus2",
       name: "第一册",
       revision: 2,
       published_at: "2026-11-30T00:00:00Z",
@@ -158,6 +160,9 @@ function album(items: readonly ExportSnapshotItem[]): ExportSnapshot {
     slots: items.map((item, i) => ({
       slot_id: `slot-${i}`,
       name: `第 ${i + 1} 位`,
+      target: `第 ${i + 1} 位`,
+      part: null,
+      variant: 1,
       spec: null,
       state: "ACTIVE" as const,
       title: null,

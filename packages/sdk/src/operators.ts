@@ -3,7 +3,7 @@
 import type { AttributeValues } from "./attributes.ts";
 import type { CurveDeclaration } from "./curves.ts";
 import type { AllocationMode, PlayerUse } from "./enums.ts";
-import type { Condition } from "./products.ts";
+import type { Condition, ItemMedia } from "./products.ts";
 
 export interface PresetDeclaration {
   readonly key: string;
@@ -124,6 +124,8 @@ export interface ExportSnapshotItem {
   readonly media_type: string;
   /** Hex SHA-256 of `content`. */
   readonly sha256: string;
+  /** What the platform read from the content for delivery (ADR-0044 §5); never an item attribute. */
+  readonly media: ItemMedia;
   /** Its direct sources, in role then position order; each is in the snapshot's `sources`. */
   readonly sources: readonly ExportSnapshotSource[];
 }
@@ -131,6 +133,8 @@ export interface ExportSnapshotItem {
 export interface ExportSnapshot {
   readonly album: {
     readonly id: string;
+    /** The game the album belongs to (the pack header's `game_id`, ADR-0044 §3). */
+    readonly game_id: string;
     readonly name: string;
     readonly revision: number;
     readonly published_at: string;
@@ -144,6 +148,12 @@ export interface ExportSnapshot {
   readonly slots: readonly {
     readonly slot_id: string;
     readonly name: string;
+    /** Which object of the game the slot's item is for (ADR-0044 §4); the name unless a manifest said otherwise. */
+    readonly target: string;
+    /** The part name of a multi-file assembly, or null. */
+    readonly part: string | null;
+    /** The rotation number within `(target, part)`, from 1. */
+    readonly variant: number;
     /** The slot's delivery spec as the manifest gave it; null: none. */
     readonly spec: Readonly<Record<string, unknown>> | null;
     readonly state: "ACTIVE" | "STALE";

@@ -30,6 +30,7 @@ import {
 import { exportRefusal } from "../domain/rules.ts";
 import { orderCells } from "../domain/structure.ts";
 import { type AlbumsDeps, notFound, refusalError, requireGame } from "./deps.ts";
+import { mediaOf } from "./media.ts";
 import { exporterOf } from "./operators.ts";
 import type { AlbumRecord, SlotRecord } from "./ports.ts";
 
@@ -205,12 +206,14 @@ function snapshotOf(
       content: bytes.get(item.content.sha256) as Uint8Array,
       media_type: item.content.media_type,
       sha256: item.content.sha256,
+      media: mediaOf(item.content.sha256, item.content.media_type, bytes.get(item.content.sha256) as Uint8Array),
       sources: withSources ? (read.sources.get(id) ?? []) : [],
     };
   };
   return {
     album: {
       id: read.album.id,
+      game_id: gameId,
       name: read.album.name,
       revision: read.album.revision,
       published_at: (read.album.published_at as Date).toISOString(),
@@ -224,6 +227,9 @@ function snapshotOf(
     slots: read.slots.map((slot) => ({
       slot_id: slot.id,
       name: slot.name,
+      target: slot.target,
+      part: slot.part,
+      variant: slot.variant,
       spec: slot.spec,
       state: slot.state,
       title: slot.title,

@@ -65,6 +65,7 @@ describe("readAudioHeader", () => {
       sample_rate: CANONICAL_SAMPLE_RATE,
       channels: 1,
       duration_ms: 500,
+      sample_frames: CANONICAL_SAMPLE_RATE / 2,
       canonical: true,
     });
   });
@@ -108,8 +109,17 @@ describe("readAudioHeader", () => {
       sample_rate: 44_100,
       channels: 2,
       duration_ms: 1000,
+      sample_frames: 44_100,
       canonical: false,
     });
+  });
+
+  it("counts the sample frames of a WAV and of MP3 frames", () => {
+    expect(
+      readAudioHeader(encodeWav({ sampleRate: 24_000, channels: [sine(440, 1, 24_000), sine(220, 1, 24_000)] }))
+        .sample_frames,
+    ).toBe(24_000);
+    expect(readAudioHeader(mp3(100)).sample_frames).toBe(100 * 1152);
   });
 
   it("refuses what it cannot read, with a code: unknown format, empty MP3, OGG that is not Vorbis, no granule", () => {

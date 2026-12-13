@@ -219,12 +219,13 @@ test("G6 lists the platform's recommended_first first, then the game's allocator
   });
 });
 
-test("G7 lists the platform's generic ZIP first, then the game's exporters", async () => {
+test("G7 lists the platform's exporters (generic ZIP, asset pack) first, then the game's", async () => {
   for (const game of GAMES) {
     const response = await injectM3(game.id, "GET", "/exporters", undefined);
     expect(response.statusCode).toBe(200);
     expect(response.json().items.map((e: { format: string; origin: string }) => [e.format, e.origin])).toEqual([
       ["zip", "PLATFORM"],
+      ["asset-pack", "PLATFORM"],
       ...(game.exporters ?? []).map((e) => [e.format, "GAME"]),
     ]);
   }

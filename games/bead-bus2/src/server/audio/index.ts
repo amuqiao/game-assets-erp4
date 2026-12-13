@@ -34,6 +34,7 @@ import {
   trimPhrase,
 } from "@erp4/sdk/audio";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import { audioDelivery } from "../export/asset-delivery.ts";
 import { SLOT_NAME } from "../skin/content.ts";
 import { AUDIO_CATEGORIES } from "./categories.ts";
 import {
@@ -302,6 +303,7 @@ export const audio = defineProduct({
   ],
   slot_attribute: "target_slot",
   slot_spec: AUDIO_SLOT_SPEC,
+  delivery: audioDelivery,
   validate_content: validateAudioContent,
   measure_content: measureAudioAttributes,
   importable: true,

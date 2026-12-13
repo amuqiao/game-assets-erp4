@@ -18,6 +18,7 @@ import {
   pairSlots,
   planManifest,
 } from "../../domain/manifest.ts";
+import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
 import { hasExporter } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
@@ -163,6 +164,18 @@ export async function applyManifest(
       message: "包键只能用小写字母、数字与 . _ -，最长 64",
     });
   shape.push(...manifestNameIssues(manifest.slots));
+  if (request.exporter === ASSET_PACK)
+    // Delivered as an asset pack (ADR-0044 §7): slot names are delivery keys, products must declare a mapping.
+    shape.push(
+      ...deliverySlotNameIssues(
+        manifest.slots.map((s) => ({ name: s.name, checked: true })),
+        (i) => ["manifest", "slots", i, "name"],
+      ),
+      ...deliveryProductIssues(
+        game,
+        manifest.slots.map((s, i) => ({ product_id: s.product_id, path: ["manifest", "slots", i, "product_id"] })),
+      ),
+    );
   const status = await productStatusOf(tx, deps, gameId);
   const { issues, slots: incoming } = incomingSlots(deps, gameId, request, status);
   shape.push(...issues);

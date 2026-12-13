@@ -6718,10 +6718,7 @@
           },
           "code": {
             "type": "string",
-            "enum": [
-              "SLOT_STALE",
-              "CELL_SPEC_MISMATCH"
-            ]
+            "description": "SLOT_STALE、CELL_SPEC_MISMATCH，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL）"
           },
           "message": {
             "type": "string"

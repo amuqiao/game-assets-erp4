@@ -58,6 +58,13 @@ export const ALBUMS_ERRORS = defineErrors([
     retryable: false,
   },
   {
+    code: "ALBUM_DELIVERY_UNMET",
+    status: 409,
+    title: "有格的件交付不了",
+    hint: "按 problems 列出的格看原因（属性缺失、尺寸除不尽、违反唯一或连续规则等），换件或改清单后再发布",
+    retryable: false,
+  },
+  {
     code: "ALBUM_SLOTS_STALE",
     status: 409,
     title: "有册位已不在清单里",

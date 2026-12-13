@@ -1,5 +1,6 @@
 // Products (ADR-0023 §2–§4): what a game produces, its attributes, accepted media, sources, default grade ladder.
 import type { z } from "zod";
+import type { AssetPackAudioEntry, AssetPackImageEntry } from "./asset-pack/schema.ts";
 import type { AttributeDeclaration, AttributeScalar, AttributeValues } from "./attributes.ts";
 import type { AppearanceColor, AppearanceIcon } from "./enums.ts";
 
@@ -126,6 +127,82 @@ export function defineSlotSpec<S extends z.ZodType>(declaration: SlotSpecDeclara
   return declaration as SlotSpecDeclaration;
 }
 
+/** Facts the platform reads from an item's file header: `sample_frames` of a WAV (per channel), else null. */
+export interface ItemMedia {
+  readonly sample_frames: number | null;
+}
+
+/** An item as a delivery mapping sees it (ADR-0044 §7): its attributes and what the platform read from its file. */
+export interface DeliveryItem {
+  readonly item_id: string;
+  readonly product: string;
+  readonly title: string;
+  readonly attributes: AttributeValues;
+  readonly grade: string;
+  readonly media_type: string;
+  readonly media: ItemMedia;
+}
+
+/** The slot an item sits in: its name (the delivery key) and the delivery fields, and the spec the manifest gave. */
+export interface DeliverySlot {
+  readonly slot_id: string;
+  readonly name: string;
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
+  readonly spec: Readonly<Record<string, unknown>> | null;
+}
+
+/** A named extension of an entry: `{ "<namespace>": { … } }`, the namespace being the game's id or `erp4` (ADR-0044 §2). */
+export type DeliveryExtensions = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+type BlocksOf<E> = Omit<E, keyof DeliveryCommon | "kind">;
+type DeliveryCommon = Pick<
+  AssetPackImageEntry,
+  | "key"
+  | "slot_id"
+  | "target"
+  | "part"
+  | "variant"
+  | "group"
+  | "path"
+  | "media_type"
+  | "size_bytes"
+  | "sha256"
+  | "item_id"
+  | "extensions"
+>;
+
+/** What a mapping gives for one item: the standard blocks of the entry kind (the platform adds the identity and file fields). */
+export type DeliveryOutput =
+  | {
+      readonly kind: "image";
+      /** The assembly id of a set of parts drawn together (ADR-0044 §4); absent: none. */
+      readonly group?: string | null;
+      readonly blocks: BlocksOf<AssetPackImageEntry>;
+      readonly extensions?: DeliveryExtensions;
+    }
+  | {
+      readonly kind: "audio";
+      readonly group?: string | null;
+      readonly blocks: BlocksOf<AssetPackAudioEntry>;
+      readonly extensions?: DeliveryExtensions;
+    };
+
+export interface DeliveryProblem {
+  readonly code: string;
+  readonly message: string;
+}
+
+/**
+ * A pure mapping from an item to its delivery entry (ADR-0044 §7): the product's internal attribute names stay on this
+ * side, the pack carries the standard blocks. A missing attribute or an unusable file is a problem, never a guess.
+ */
+export type DeliveryMapping = (
+  item: DeliveryItem,
+  slot: DeliverySlot,
+) => DeliveryOutput | { readonly problems: readonly DeliveryProblem[] };
+
 /** The content limit of a product that declares no `media.max_bytes` (ADR-0042 §7; the server may configure it). */
 export const DEFAULT_CONTENT_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -185,6 +262,11 @@ export interface ProductDeclaration {
   readonly slot_attribute?: string;
   /** What this product's slots in a slot manifest ask of an item (ADR-0042 §10); without it the product has no manifest slots. */
   readonly slot_spec?: SlotSpecDeclaration;
+  /**
+   * How an item of this product becomes an entry of an `asset-pack` delivery (ADR-0044 §7). A product without it cannot
+   * be asked for by an album that is delivered as an asset pack.
+   */
+  readonly delivery?: DeliveryMapping;
   /** The workbench offers an import entry for it (ADR-0042 §12); the import endpoint itself takes any product. */
   readonly importable?: boolean;
   readonly default_grades?: readonly GradeDeclaration[];

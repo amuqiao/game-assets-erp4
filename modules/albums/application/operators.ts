@@ -6,6 +6,7 @@ import type { AllocationInput, AllocatorDeclaration, ExporterDeclaration, GameDe
 import type { Allocator, Exporter } from "../contract/schemas.ts";
 import { RECOMMENDED_FIRST, recommendedFirst } from "../domain/allocation.ts";
 import { GENERIC_FORMAT } from "../domain/export.ts";
+import { ASSET_PACK, ASSET_PACK_EXPORTER, assetPackExporter } from "./asset-pack.ts";
 
 /** The platform allocator: `products = []` means every product. */
 export const recommendedFirstAllocator: AllocatorDeclaration = {
@@ -56,14 +57,20 @@ export function defaultAllocator(game: GameDeclaration, products: readonly strin
   return recommendedFirstAllocator;
 }
 
-/** Whether `format` is the platform's generic ZIP or one of the game's exporters. */
+/** Whether `format` is one of the platform's (the generic ZIP, the asset pack) or one of the game's exporters. */
 export function hasExporter(game: GameDeclaration, format: string): boolean {
-  return format === GENERIC_FORMAT || game.exporters?.some((e) => e.format === format) === true;
+  return (
+    format === GENERIC_FORMAT || format === ASSET_PACK || game.exporters?.some((e) => e.format === format) === true
+  );
 }
 
-/** The game's exporter for `format`, or null for the platform's generic ZIP; EXPORTER_NOT_FOUND (422) otherwise. */
+/**
+ * The exporter for `format`: null for the platform's generic ZIP, the platform's `asset-pack` over the game's products,
+ * or the game's own; EXPORTER_NOT_FOUND (422) otherwise.
+ */
 export function exporterOf(game: GameDeclaration, format: string): ExporterDeclaration | null {
   if (format === GENERIC_FORMAT) return null;
+  if (format === ASSET_PACK) return assetPackExporter(game);
   const exporter = game.exporters?.find((e) => e.format === format);
   if (exporter === undefined) throw new AppError("EXPORTER_NOT_FOUND", { detail: format });
   return exporter;
@@ -83,6 +90,7 @@ export function allocatorRows(game: GameDeclaration): Allocator[] {
 export function exporterRows(game: GameDeclaration): Exporter[] {
   return [
     { ...GENERIC_EXPORTER, origin: "PLATFORM" as const },
+    { ...ASSET_PACK_EXPORTER, origin: "PLATFORM" as const },
     ...(game.exporters ?? []).map((e) => ({
       format: e.format,
       title: e.title,
@@ -102,7 +110,7 @@ export function reservedNameProblems(games: readonly GameDeclaration[]): string[
       .filter((a) => a.id === RECOMMENDED_FIRST)
       .map((a) => `game ${game.id} allocator "${a.id}": the id is the platform's`),
     ...(game.exporters ?? [])
-      .filter((e) => e.format === GENERIC_FORMAT)
+      .filter((e) => e.format === GENERIC_FORMAT || e.format === ASSET_PACK)
       .map((e) => `game ${game.id} exporter "${e.format}": the format is the platform's`),
   ]);
 }

@@ -101,7 +101,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | --- | --- | --- | --- |
 | `holders[]` | `ObjectRef` | 409 problem | `ITEM_HAS_HOLDERS`（删除、永久清除、D1 清空） |
 | `conflicts[]` | `CellConflict { cell_id, reason_code: CellConflictReason, expected_item_id: string \| null, actual_item_id: string \| null }` | 409 problem | `ALBUM_CELL_CONFLICT`（`:set-cells`：件已在本册请求之外的格 `ITEM_ALREADY_IN_ALBUM`、往冻结产品的格放件 `PRODUCT_FROZEN` 等）、`ALLOCATION_PLAN_STALE`（`:apply-plan`：格内件已变 `CELL_ITEM_CHANGED`（双空条目不核对）、格已不存在 `CELL_NOT_FOUND`、分配的件已删 `ITEM_DELETED`、分配的件已在本册方案未涉及的格 `ITEM_ALREADY_IN_ALBUM`）（口径 agent 裁决，M3 审查） |
-| `problems[]` | `ExportProblem { slot_index?: int32, cell_id?, code, message }` | Job `failure`；409 problem（M12） | `ALBUM_EXPORT_REJECTED`（不可重试）；`ALBUM_SPEC_UNMET`、`ALBUM_SLOTS_STALE`（A8 发布，定位到格或册位，M12） |
+| `problems[]` | `ExportProblem { slot_index?: int32, cell_id?, code, message }` | Job `failure`；409 problem（M12） | `ALBUM_EXPORT_REJECTED`（不可重试）；`ALBUM_SPEC_UNMET`、`ALBUM_SLOTS_STALE`、`ALBUM_DELIVERY_UNMET`（A8 发布，定位到格或册位，M12；后者 M13，交付映射报的问题） |
 
 批量 `output` 的具名类型：`RestoreOutput { cleared_cells: [{ slot_id, cell_id, item_id }] }`（`trash-entries:batch-restore` 恢复册时）；其余批量端点无 `output`。
 
@@ -166,7 +166,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 - **能力**：需求 §3 的能力编号 `C-<领域>-<序号>`。
 - **准入**：成立所依据的 ADR-0041 §3 硬判据代码——`AGG`（需全量数据或一致性）、`SAME`（必须与执行同一实现，如权威校验 `validate_only`）、`BYTES`（产出文件字节）、`JUDGE`（业务判定）、`SERVER`（只有服务端知道的值，含游戏注册的事实），或 `STATE`（读写持久业务资源本身）。准入第 3 条（不含展示信息）与第 4 条（对 CLI 同样有意义）是全体端点的共同约束，由规则测试与评审检查，不逐行写。
-- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
+- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）、M13 素材包交付（册位交付字段、平台导出器 `asset-pack`、`ALBUM_DELIVERY_UNMET`，ADR-0044）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
@@ -358,7 +358,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | A4 | PATCH | `/albums/{album_id}` | 改名 | `If-Match`；merge-patch `{ name }` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409 | 修订号 +1 | C-albums-01 | STATE | M3 |
 | A6 | POST | `/albums/{album_id}:set-slots` | 设置册位；`validate_only=true` 为改结构前预检 | `If-Match`（`validate_only` 时可选）；查询 `validate_only?`；`{ slots: [{ id?, name, requirements[] }] }` | `200` + `Album`；`validate_only` 时 `200 { ok: true, removed: RemovedCell[] }` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409、`ALBUM_LIMIT_EXCEEDED` 422、`ALBUM_SLOT_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422（同 A2） | 修订号 +1；≤1000 册位 / 5000 格；缩小时同一产品内先移除空格、不够再从末尾移除已填格，预检 `removed[]` 与正式请求同一函数（ADR-0026）；冻结产品只能保留或减少（`PRODUCT_FROZEN`，M10）；不收 `spec`，按 id 保留的册位保留 `spec`、`state`、`title`、`brief`；绑定了清单的册只允许移除 `STALE` 册位，其余改动 409 `ALBUM_MANIFEST_BOUND`（M12） | C-albums-01 | STATE、SAME | M3 |
 | A7 | DELETE | `/albums/{album_id}` | 删除进回收站 | `If-Match` | `204` | `PRECONDITION_*`、`ALBUM_DELETED` 409 | 修订号与代次 +1 | C-albums-01 | JUDGE | M3 |
-| A8 | POST | `/albums/{album_id}:publish` | 发布 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_FULL` 409、`ALBUM_PUBLISHED` 409、`ALBUM_SPEC_UNMET` 409（`problems[]` 定位到格）、`ALBUM_SLOTS_STALE` 409、`EXPORTER_NOT_FOUND` 422（册上的导出器已不存在）（后三项 M12） | 修订号 +1；条件按格内件当前的属性现算（M12） | C-albums-03、C-albums-09 | JUDGE | M3 |
+| A8 | POST | `/albums/{album_id}:publish` | 发布 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_FULL` 409、`ALBUM_PUBLISHED` 409、`ALBUM_SPEC_UNMET` 409（`problems[]` 定位到格）、`ALBUM_SLOTS_STALE` 409、`ALBUM_DELIVERY_UNMET` 409（`problems[]` 定位到格，M13）、`EXPORTER_NOT_FOUND` 422（册上的导出器已不存在）（除 `ALBUM_DELIVERY_UNMET` 外 M12） | 修订号 +1；条件按格内件当前的属性现算（M12） | C-albums-03、C-albums-09 | JUDGE | M3 |
 | A9 | POST | `/albums/{album_id}:withdraw` | 撤回为草稿 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_PUBLISHED` 409 | 修订号 +1 | C-albums-03 | JUDGE | M3 |
 | A10 | POST | `/albums/{album_id}:copy` | 复制为新草稿（结构与件） | `{ name? }` | `201` + `Album` + `Location` | `ALBUM_DELETED` 409 | | C-albums-01 | STATE | M3 |
 | A11 | GET | `/albums/{album_id}/cells` | 格、发布 / 导出可用性（册位地图与填充前端算） | — | `AlbumCells` | — | 分页豁免（≤5000，§5.3）；无 ETag | C-albums-02、C-albums-07 | AGG、JUDGE | M3 |

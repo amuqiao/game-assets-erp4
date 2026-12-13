@@ -6,6 +6,7 @@ import type { Tx } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type { Album } from "../contract/schemas.ts";
 import type { PublishChecks } from "../domain/rules.ts";
+import { deliveryProblems } from "./asset-pack.ts";
 import { type AlbumsDeps, requireGame } from "./deps.ts";
 import { hasExporter } from "./operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
@@ -104,6 +105,12 @@ export async function publishChecks(
           ]
         : [],
     ),
+    delivery: (await deliveryProblems(tx, deps, game, album, slots, cells)).map((p) => ({
+      ...(p.slot_index === undefined ? {} : { slot_index: p.slot_index }),
+      ...(p.cell_id === undefined ? {} : { cell_id: p.cell_id }),
+      code: p.code,
+      message: p.message,
+    })),
     exporter_missing: !hasExporter(game, album.exporter),
   };
 }

@@ -80,6 +80,7 @@ describe("slotManifestDigest", () => {
 const snapshot = (over: Partial<ExportSnapshot["album"]> = {}): ExportSnapshot => ({
   album: {
     id: "alb",
+    game_id: "g",
     name: "default.art",
     revision: 3,
     published_at: "2026-12-13T00:00:00.000Z",

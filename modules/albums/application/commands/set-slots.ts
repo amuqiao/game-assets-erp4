@@ -6,6 +6,7 @@ import type { RemovedCell } from "../../contract/schemas.ts";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { editRefusal } from "../../domain/rules.ts";
 import { checkStructure, reconcileStructure, requirementsOf, type SlotInput } from "../../domain/structure.ts";
+import { ASSET_PACK, deliveryProductIssues, deliverySlotNameIssues } from "../asset-pack.ts";
 import {
   type AlbumsDeps,
   albumRef,
@@ -70,6 +71,29 @@ export async function setSlots(
   );
   if (structureRefusal !== null)
     throw issuesError(structureRefusal.code, structureRefusal.issues, structureRefusal.detail);
+  if (album.exporter === ASSET_PACK) {
+    // Names and products of new or renamed slots are judged for delivery (ADR-0044 §7); the others keep what they were.
+    const before = new Map(slots.map((s) => [s.id, s.name]));
+    const changed = input.slots.map((s) => s.id === undefined || before.get(s.id) !== s.name);
+    const issues = [
+      ...deliverySlotNameIssues(
+        input.slots.map((s, i) => ({ name: s.name, checked: changed[i] as boolean })),
+        (i) => ["slots", i, "name"],
+      ),
+      ...deliveryProductIssues(
+        requireGame(deps, gameId),
+        input.slots.flatMap((s, i) =>
+          changed[i] === true
+            ? s.requirements.map((r, j) => ({
+                product_id: r.product_id,
+                path: ["slots", i, "requirements", j, "product_id"],
+              }))
+            : [],
+        ),
+      ),
+    ];
+    if (issues.length > 0) throw issuesError("VALIDATION_FAILED", issues, "册位不能作为素材包交付");
+  }
   const plan = reconcileStructure(input.slots, { slots, cells }, deps.newId);
   const leaving = plan.removed.filter((c) => c.item_id !== null);
 

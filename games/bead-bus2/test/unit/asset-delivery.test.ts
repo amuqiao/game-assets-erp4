@@ -1,0 +1,107 @@
+import type { DeliveryItem, DeliverySlot } from "@erp4/sdk";
+import { describe, expect, test } from "vitest";
+import { audioDelivery, skinDelivery, uiDelivery } from "../../src/server/export/asset-delivery.ts";
+
+const item = (
+  attributes: Record<string, unknown>,
+  media_type = "image/png",
+  frames: number | null = null,
+): DeliveryItem => ({
+  item_id: "i1",
+  product: "p",
+  title: "t",
+  attributes: attributes as DeliveryItem["attributes"],
+  grade: "none",
+  media_type,
+  media: { sample_frames: frames },
+});
+const slot: DeliverySlot = { slot_id: "s1", name: "a", target: "a", part: null, variant: 1, spec: null };
+
+const problems = (out: unknown) =>
+  "problems" in (out as object) ? (out as { problems: { code: string }[] }).problems.map((p) => p.code) : [];
+
+describe("skinDelivery", () => {
+  test("a strip becomes a one-row grid and its layers get the composite order", () => {
+    const out = skinDelivery(
+      item({
+        frames: 3,
+        frame_width: 10,
+        width: 30,
+        height: 30,
+        layers: ["shade", "detail", "highlight"],
+        anchors: ["door@0.5,1"],
+        channel: "body",
+      }),
+      slot,
+    );
+    if ("problems" in out) throw new Error(JSON.stringify(out));
+    expect(out.blocks).toMatchObject({
+      grid: { frame_width: 10, frame_height: 10, columns: 3, rows: 1, frames: 3 },
+      anchors: [{ name: "door", x: 0.5, y: 1 }],
+    });
+    const layers = (out.blocks as { layers: { name: string; row: number; blend: string }[] }).layers;
+    expect(layers.map((l) => l.name)).toEqual(["shade", "highlight", "detail"]);
+    expect(layers.find((l) => l.name === "detail")?.row).toBe(1);
+    expect(out.extensions).toEqual({ "bead-bus2": { channel: "body" } });
+  });
+
+  test("missing attributes, a height not divisible by the layers and non-PNG are problems", () => {
+    expect(problems(skinDelivery(item({ frames: 1 }), slot))).toEqual([
+      "ATTRIBUTE_MISSING",
+      "ATTRIBUTE_MISSING",
+      "ATTRIBUTE_MISSING",
+    ]);
+    expect(
+      problems(
+        skinDelivery(
+          item({ frames: 1, frame_width: 4, width: 4, height: 10, layers: ["shade", "detail", "highlight"] }),
+          slot,
+        ),
+      ),
+    ).toEqual(["GRID_INDIVISIBLE"]);
+    expect(problems(skinDelivery(item({}, "image/jpeg"), slot))).toEqual(["NOT_PNG"]);
+  });
+});
+
+describe("uiDelivery", () => {
+  test("slice margins become the nine_slice block", () => {
+    const out = uiDelivery(
+      item({
+        frames: 1,
+        frame_width: 8,
+        width: 8,
+        height: 8,
+        slice_top: 1,
+        slice_right: 2,
+        slice_bottom: 3,
+        slice_left: 4,
+      }),
+      slot,
+    );
+    if ("problems" in out) throw new Error(JSON.stringify(out));
+    expect(out.blocks).toMatchObject({ nine_slice: { left: 4, top: 1, right: 2, bottom: 3 } });
+  });
+});
+
+describe("audioDelivery", () => {
+  const wav = {
+    canonical: true,
+    sample_rate: 48000,
+    channels: 1,
+    duration_ms: 1000,
+    type: "SFX",
+    loudness_lufs: -20,
+    true_peak_db: -3,
+  };
+  test("a canonical WAV carries the header's frames; loopable covers the whole span", () => {
+    const out = audioDelivery(item({ ...wav, loopable: true }, "audio/wav", 48000), slot);
+    if ("problems" in out) throw new Error(JSON.stringify(out));
+    expect(out.blocks).toMatchObject({ audio: { sample_frames: 48000, loop: { start_sample: 0, end_sample: 48000 } } });
+  });
+  test("a non-canonical file or an unread header is a problem", () => {
+    expect(problems(audioDelivery(item({ ...wav, canonical: false }, "audio/wav", 1), slot))).toEqual([
+      "NOT_CANONICAL",
+    ]);
+    expect(problems(audioDelivery(item(wav, "audio/wav", null), slot))).toEqual(["MEDIA_UNREADABLE"]);
+  });
+});

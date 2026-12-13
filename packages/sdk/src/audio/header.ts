@@ -9,6 +9,8 @@ export interface AudioHeader {
   readonly sample_rate: number;
   readonly channels: number;
   readonly duration_ms: number;
+  /** 每声道的样本数（素材包的 `sample_frames`，ADR-0044 §5）。 */
+  readonly sample_frames: number;
   /** 规范格式：48 kHz 16 位整数 PCM WAV，单声道或立体声（只看格式，不看内容）。 */
   readonly canonical: boolean;
 }
@@ -54,6 +56,7 @@ function wavHeader(bytes: Uint8Array): AudioHeader {
         sample_rate: fmt.rate,
         channels: fmt.channels,
         duration_ms: ms(frames, fmt.rate),
+        sample_frames: frames,
         canonical: fmt.code === 1 && fmt.bits === 16 && fmt.rate === CANONICAL_SAMPLE_RATE && fmt.channels <= 2,
       };
     }
@@ -143,7 +146,14 @@ function mp3Header(bytes: Uint8Array): AudioHeader {
     at = next;
   }
   if (rate === 0 || samples === 0) return fail("MP3 has no audio frames");
-  return { format: "MP3", sample_rate: rate, channels, duration_ms: ms(samples, rate), canonical: false };
+  return {
+    format: "MP3",
+    sample_rate: rate,
+    channels,
+    duration_ms: ms(samples, rate),
+    sample_frames: samples,
+    canonical: false,
+  };
 }
 
 // ---- OGG ---------------------------------------------------------------------------------------------------------
@@ -169,7 +179,14 @@ function oggHeader(bytes: Uint8Array): AudioHeader {
     at += 27 + segments + body;
   }
   if (granule <= 0n) return fail("OGG has no granule position");
-  return { format: "OGG", sample_rate: rate, channels, duration_ms: ms(Number(granule), rate), canonical: false };
+  return {
+    format: "OGG",
+    sample_rate: rate,
+    channels,
+    duration_ms: ms(Number(granule), rate),
+    sample_frames: Number(granule),
+    canonical: false,
+  };
 }
 
 /** 读文件头：格式、采样率、声道、时长与是否规范格式。认不出格式抛 `AUDIO_UNSUPPORTED`，头不合规抛 `AUDIO_DECODE`。 */

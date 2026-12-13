@@ -2783,8 +2783,8 @@ export interface components {
             /** Format: int32 */
             slot_index: number;
             cell_id?: string;
-            /** @enum {string} */
-            code: "SLOT_STALE" | "CELL_SPEC_MISMATCH";
+            /** @description SLOT_STALE、CELL_SPEC_MISMATCH，或交付映射报的码（如 GRID_MISMATCH、NOT_CANONICAL） */
+            code: string;
             message: string;
         };
         ChangedCells: {

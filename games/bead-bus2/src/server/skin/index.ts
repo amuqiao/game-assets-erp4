@@ -39,6 +39,7 @@ import {
 } from "@erp4/sdk/png";
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { type ConclusionRow, conclusionTable, step } from "../art/report-parts.ts";
+import { skinDelivery, uiDelivery } from "../export/asset-delivery.ts";
 import { decodeStyle, type StyleContent, styledPrompt } from "../style/content.ts";
 import {
   REFERENCE_ROLE,
@@ -272,6 +273,7 @@ export const skinImage = defineProduct({
   media: { content: ["image/png"], report: [REPORT_MEDIA_TYPE], frames: SKIN_FRAMES_MEDIA },
   slot_attribute: "target_slot",
   slot_spec: SKIN_SLOT_SPEC,
+  delivery: skinDelivery,
   sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
   validate_content: validateSkinImage,
   measure_content: measureStrip,
@@ -299,6 +301,7 @@ export const uiImage = defineProduct({
   },
   slot_attribute: "target_slot",
   slot_spec: UI_SLOT_SPEC,
+  delivery: uiDelivery,
   sources: sourcesOf("derived_from_ui", "衍生自界面图", "ui_image"),
   validate_content: validateUiImage,
   measure_content: measureStrip,
