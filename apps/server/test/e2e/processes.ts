@@ -133,14 +133,27 @@ export async function startBackend(options: {
     const code = await migrate.exited;
     if (code !== 0) throw new Error(`migrate exited with ${code}\n${output()}`);
 
-    running.push(start("worker", env, cwd), start("api", env, cwd));
+    // The api first: it syncs the product declarations before listening, and the worker refuses to start on
+    // declarations the api has not synced (ADR-0043 §2).
+    running.push(start("api", env, cwd));
     await waitUntil(
       async () => {
         const dead = running.find((r) => r.name !== "migrate" && r.child.exitCode !== null);
         if (dead !== undefined) throw new Error(`${dead.name} exited with ${dead.child.exitCode}`);
         // Refused while the api is still starting: not an answer yet.
         const response = await fetch(`${apiUrl}/api/system-status`).catch(() => null);
-        if (response === null || response.status !== 200) return false;
+        return response !== null && response.status === 200;
+      },
+      options.readyTimeoutMs,
+      "api answering",
+    );
+    running.push(start("worker", env, cwd));
+    await waitUntil(
+      async () => {
+        const dead = running.find((r) => r.name !== "migrate" && r.child.exitCode !== null);
+        if (dead !== undefined) throw new Error(`${dead.name} exited with ${dead.child.exitCode}`);
+        const response = await fetch(`${apiUrl}/api/system-status`);
+        if (response.status !== 200) return false;
         const status = (await response.json()) as { worker: { status: string } };
         return status.worker.status === "UP";
       },

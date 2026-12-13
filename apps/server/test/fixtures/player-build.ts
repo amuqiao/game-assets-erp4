@@ -31,7 +31,7 @@ export const tower = defineProduct({
   sources: [{ role: "floors", title: "楼层", product: "block", required: true, many: { min: 1, max: 3 } }],
 });
 
-/** The toy game: `level` plays and previews blocks and towers, `viewer` only previews blocks. */
+/** The toy game: `level` only plays blocks and towers, `viewer` only previews blocks. */
 export function toyGame(): GameDeclaration {
   return defineGame({
     id: TOY,
@@ -40,7 +40,7 @@ export function toyGame(): GameDeclaration {
     products: [block, tower],
     jobs: [],
     players: [
-      { id: "level", title: "关卡", products: ["block", "tower"], uses: ["PLAY", "PREVIEW"], entry: "level.html" },
+      { id: "level", title: "关卡", products: ["block", "tower"], uses: ["PLAY"], entry: "level.html" },
       { id: "viewer", title: "查看", products: ["block"], uses: ["PREVIEW"], entry: "view/index.html" },
     ],
   });

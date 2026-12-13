@@ -60,6 +60,7 @@ test("schedule → trigger → held delete → album delete → item delete → 
   const card = drawn[0] as string;
   const album = await json("POST", "/albums", {
     name: "e2e 持有册",
+    exporter: "zip",
     slots: [{ name: "第 1 关", requirements: [{ product_id: "card", count: 1 }] }],
   });
   expect(album.status, JSON.stringify(album.body)).toBe(201);

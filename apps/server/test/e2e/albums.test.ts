@@ -27,6 +27,7 @@ test("draw → album → allocate → apply → publish → export twice → wit
   // A2: two slots of three cards.
   const created = await json("POST", "/albums", {
     name: "e2e 册",
+    exporter: "zip",
     slots: [
       { name: "第 1 关", requirements: [{ product_id: "card", count: 3 }] },
       { name: "第 2 关", requirements: [{ product_id: "card", count: 3 }] },

@@ -24,14 +24,20 @@ afterAll(async () => {
 test("creates every module schema and table", async () => {
   const { rows } = await client.query<{ name: string }>(
     `SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
-     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'texts', 'play', 'schedules') ORDER BY 1`,
+     WHERE table_schema IN ('audit', 'jobs', 'games', 'items', 'albums', 'images', 'audio', 'texts', 'play', 'schedules') ORDER BY 1`,
   );
   expect(rows.map((r) => r.name)).toEqual([
     "albums.albums",
     "albums.cells",
     "albums.slots",
+    "audio.calls",
+    "audio.evidence",
+    "audio.evidence_pins",
+    "audio.settings",
     "audit.records",
     "audit.settings",
+    "games.product_changes",
+    "games.product_plans",
     "games.products",
     "images.calls",
     "images.evidence",
@@ -102,14 +108,13 @@ test("the images ledger keys calls by Job, guards its states and indexes only wh
   );
   expect(index.rows[0]?.def).toContain("(root_job_id) WHERE (state = ANY (ARRAY['SENDING'::text, 'UNKNOWN'::text]))");
   const key = await client.query<{ def: string }>(
-    "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'calls_pkey'",
+    "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'calls_pkey' AND connamespace = 'images'::regnamespace",
   );
   expect(key.rows).toEqual([{ def: "PRIMARY KEY (job_id, seq)" }]);
   const insert = (state: string, extra = "") =>
     client.query(
-      `INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at,
-         expires_at${extra === "" ? "" : ", sent_by_attempt, sender_boot_id"})
-       VALUES (gen_random_uuid(), 0, 'g', gen_random_uuid(), $1, 'FAKE', 'fake-1', now(), now(), now() + interval '7 days'
+      `INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at${extra === "" ? "" : ", sent_by_attempt, sender_boot_id"})
+       VALUES (gen_random_uuid(), 0, 'g', gen_random_uuid(), $1, 'FAKE', 'fake-1', now(), now()
          ${extra})`,
       [state],
     );

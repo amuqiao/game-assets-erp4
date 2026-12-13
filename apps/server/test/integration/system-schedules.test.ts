@@ -101,7 +101,7 @@ async function runsOf(scheduleId: string): Promise<Json[]> {
 
 const GAME_IDS = GAMES.map((g) => g.id);
 const EXPECTED = [
-  ...GAME_IDS.flatMap((g) => [`${g}/audit/purge_expired`, `${g}/images/purge_evidence`]),
+  ...GAME_IDS.flatMap((g) => [`${g}/audio/purge_evidence`, `${g}/audit/purge_expired`, `${g}/images/purge_evidence`]),
   "/items/reclaim_blobs",
   "/jobs/purge_files",
 ].sort();
