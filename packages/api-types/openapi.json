@@ -3724,8 +3724,15 @@
             "format": "date-time"
           },
           "expires_at": {
-            "type": "string",
-            "format": "date-time"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pinned": {
             "type": "boolean"

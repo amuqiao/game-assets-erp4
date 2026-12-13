@@ -10,12 +10,14 @@ import {
   type Database,
   defineModule,
   type FrozenRegistry,
+  integerFromText,
   type Logger,
   newId,
   type ObjectStorage,
   sha256Hex,
 } from "@erp4/platform";
 import type { OpenAIAccount } from "@erp4/platform/openai";
+import { z } from "zod";
 import { type CleanupDeps, purgeExpiredImages } from "./application/cleanup.ts";
 import {
   type EvidenceDeps,
@@ -56,6 +58,11 @@ export {
 export { createFakeMatcher, FAKE_MATCHER_MODEL, type FakeMatcherOptions } from "./infrastructure/fake-matcher.ts";
 export { createFakeProvider, type FakeAction, type FakeProviderOptions } from "./infrastructure/fake-provider.ts";
 
+/** Module settings (`ERP4_IMAGES_EVIDENCE_RETENTION_DAYS`): not set keeps evidence and the ledger for ever (user 2026-12-13, ADR-0018 §4). */
+export const ImagesSettings = z.strictObject({
+  evidence_retention_days: z.preprocess(integerFromText, z.int().min(1)).optional(),
+});
+
 /** What the host binds the module to (one value per process). */
 export interface ImagesModuleOptions {
   /** The OpenAI account from the platform configuration; null when ERP4_OPENAI_API_KEY is unset (not configured). */
@@ -78,6 +85,8 @@ export interface ImagesModuleOptions {
 }
 
 export interface ImagesPartsOptions extends ImagesModuleOptions {
+  /** Days evidence and ledger rows are kept after creation (`evidence_retention_days`); null keeps them for ever. */
+  readonly evidenceRetentionDays: number | null;
   readonly registry: Pick<FrozenRegistry, "game">;
   readonly database: Pick<Database, "transaction">;
   readonly storage: ObjectStorage;
@@ -93,6 +102,7 @@ export function imagesParts(options: ImagesPartsOptions) {
   const now = options.now ?? (() => new Date());
   const calls = callStore();
   const evidence = evidenceStore();
+  const retentionMs = options.evidenceRetentionDays === null ? null : options.evidenceRetentionDays * 86_400_000;
   const fake = options.providers?.FAKE ?? createFakeProvider();
   const openai = options.providers?.OPENAI ?? (options.openai === null ? null : createOpenAIProvider(options.openai));
   const settingsDeps: SettingsDeps = {
@@ -101,7 +111,13 @@ export function imagesParts(options: ImagesPartsOptions) {
     openaiConfigured: options.openai !== null || options.providers?.OPENAI !== undefined,
     now,
   };
-  const evidenceDeps: EvidenceDeps = { evidence, objects: options.storage, sha256: sha256Hex, now };
+  const evidenceDeps: EvidenceDeps = {
+    evidence,
+    objects: options.storage,
+    sha256: sha256Hex,
+    now,
+    retention_ms: retentionMs,
+  };
   const generateDeps: GenerateDeps = {
     database: options.database,
     calls,
@@ -129,6 +145,7 @@ export function imagesParts(options: ImagesPartsOptions) {
     objects: options.storage,
     jobs: options.jobs,
     now,
+    retention_ms: retentionMs,
     logger: options.logger,
   };
   const requireGame = (gameId: string) => {
@@ -160,12 +177,14 @@ const declaration = { name: IMAGES_MODULE_ID, depends: ["jobs"], errors: IMAGES_
 
 /** The images module bound to this process's options; the host builds this one. */
 export function imagesModuleWith(options: ImagesModuleOptions) {
-  return defineModule<undefined, ImagesService>({
+  return defineModule<typeof ImagesSettings, ImagesService>({
+    settings: ImagesSettings,
     ...declaration,
     depends: [...declaration.depends],
     build(ctx) {
       const { routes, service, jobs, configChecker } = imagesParts({
         ...options,
+        evidenceRetentionDays: ctx.settings.evidence_retention_days ?? null,
         registry: ctx.registry,
         database: ctx.platform.database,
         storage: ctx.platform.storage,
@@ -190,6 +209,7 @@ export function imagesModuleWith(options: ImagesModuleOptions) {
  * a wiring bug, not a fallback to "OpenAI not configured".
  */
 export const imagesModule = defineModule({
+  settings: ImagesSettings,
   ...declaration,
   depends: [...declaration.depends],
   build() {

@@ -20,7 +20,6 @@ export interface CallRecord extends CallFacts, CallKey {
   readonly sent_by_attempt: number | null;
   readonly cost: CallCost | null;
   readonly response_key: string | null;
-  readonly expires_at: Date;
 }
 
 export interface NewCall extends CallKey {
@@ -29,7 +28,6 @@ export interface NewCall extends CallKey {
   readonly provider: ProviderId;
   readonly model: string;
   readonly now: Date;
-  readonly expires_at: Date;
 }
 
 /** What step 3 records on receipt (the row stays SENDING). */
@@ -54,7 +52,6 @@ export interface EvidenceRecord {
   /** The references the image was made after (ADR-0042 §6), in request order. */
   readonly references: readonly { readonly item_id: string; readonly sha256: string }[];
   readonly created_at: Date;
-  readonly expires_at: Date;
 }
 
 /** Evidence as read back: whether an item's report pins it (then it never expires, ADR-0018 §4). */
@@ -67,8 +64,8 @@ export interface EvidenceFilter {
   readonly ids?: readonly string[];
   readonly job_ids?: readonly string[];
   readonly root_job_id?: string;
-  /** Only evidence alive at this time: not expired, or pinned. */
-  readonly alive_at: Date;
+  /** Only evidence created after this (not expired), or pinned; null when evidence never expires. */
+  readonly alive_since: Date | null;
 }
 
 export interface SettingsRecord {
@@ -108,8 +105,8 @@ export interface EvidenceStore {
     offset: number,
     limit: number,
   ): Promise<{ rows: StoredEvidence[]; total: number }>;
-  /** Locks FOR SHARE the evidence among `ids` that exists and is alive (not expired, or pinned) at `at` (admission). */
-  lockShared(tx: Tx, gameId: string, ids: readonly string[], at: Date): Promise<string[]>;
+  /** Locks FOR SHARE the evidence among `ids` that exists and is alive (created after `aliveSince`, or pinned; any when null) (admission). */
+  lockShared(tx: Tx, gameId: string, ids: readonly string[], aliveSince: Date | null): Promise<string[]>;
   /**
    * Pins the game's evidence among `ids` for `itemId`: locks the existing rows FOR SHARE (against the cleanup's FOR
    * UPDATE; expiry is not checked — the producing Job holds them) and writes the pins; returns the ids not found.

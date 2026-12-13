@@ -8,6 +8,7 @@
 // images included) lose their objects and rows, once their evidence (if any) is gone.
 import { isTerminal, type JobState } from "@erp4/jobs";
 import type { Database, Logger } from "@erp4/platform";
+import { aliveSince } from "./evidence.ts";
 import { evidenceKeys } from "./generate.ts";
 import type { CallKey, CallStore, EvidenceStore, ImageObjects, ImagesJobs } from "./ports.ts";
 
@@ -18,6 +19,8 @@ export interface CleanupDeps {
   readonly objects: ImageObjects;
   readonly jobs: ImagesJobs;
   readonly now: () => Date;
+  /** How long evidence and ledger rows are kept after creation, in ms; null keeps them for ever (nothing is deleted). */
+  readonly retention_ms: number | null;
   readonly logger: Logger;
 }
 
@@ -53,8 +56,10 @@ export async function purgeExpiredImages(deps: CleanupDeps, gameId: string): Pro
 async function purgeBatch(deps: CleanupDeps, gameId: string): Promise<CleanupReport> {
   return deps.database.transaction(async (tx) => {
     const now = deps.now();
+    const cutoff = aliveSince(now, deps.retention_ms);
+    if (cutoff === null) return { evidence: 0, kept: 0, calls: 0 };
     // ① and ②: evidence.
-    const expired = await deps.evidence.lockExpired(tx, gameId, now, BATCH);
+    const expired = await deps.evidence.lockExpired(tx, gameId, cutoff, BATCH);
     const held = new Set(
       (
         await deps.jobs.inputHolders(
@@ -77,7 +82,7 @@ async function purgeBatch(deps: CleanupDeps, gameId: string): Promise<CleanupRep
 
     // The ledger: rows past expiry that never reached RECORDED, their Job ended and no evidence left.
     const removable: CallKey[] = [];
-    for (const call of await deps.calls.lockExpired(tx, gameId, now, BATCH)) {
+    for (const call of await deps.calls.lockExpired(tx, gameId, cutoff, BATCH)) {
       if (!ended(await deps.jobs.readJob(tx, call.job_id))) continue;
       if ((await deps.evidence.ofCall(tx, call)) !== undefined) continue;
       if (call.image_key !== null) await deps.objects.delete(call.image_key);

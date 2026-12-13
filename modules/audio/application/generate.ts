@@ -38,9 +38,6 @@ import type { AudioSends } from "./sends.ts";
 /** One `audio.generate` buys one clip: its single call is `seq` 0. */
 export const CALL_SEQ = 0;
 
-/** How long the ledger rows and the evidence are kept (ADR-0018 §4). */
-export const EVIDENCE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
 /** What writing the objects and the evidence may take after a response arrived (part of the deadline check). */
 export const OBJECT_WRITE_BUDGET_MS = 30_000;
 
@@ -151,7 +148,6 @@ function decideOnce(
       provider: pair.provider,
       model: pair.model,
       now,
-      expires_at: new Date(now.getTime() + EVIDENCE_TTL_MS),
     });
     const inFlight = deps.sends.get(key.job_id, key.seq);
     const verdict = decide(call satisfies CallFacts, {
@@ -352,7 +348,6 @@ async function deliver(
       sha256: digest,
       object_key: evidenceKeys(ctx.game_id, evidenceId).audio,
       created_at: now,
-      expires_at: new Date(now.getTime() + EVIDENCE_TTL_MS),
     });
     return call.model;
   });

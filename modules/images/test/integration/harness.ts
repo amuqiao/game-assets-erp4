@@ -101,6 +101,8 @@ const BuyParams = z.strictObject({ prompts: z.array(z.string()).min(1), sequenti
 const BuyResult = z.strictObject({ outcomes: z.array(z.string()) });
 
 export interface ImagesHarnessOptions {
+  /** Days evidence is kept; 7 by default (the module itself keeps it for ever when unset), null for ever. */
+  readonly evidenceRetentionDays?: number | null;
   readonly databaseUrl: string;
   readonly storage: S3StorageOptions;
   readonly bootId?: string;
@@ -118,6 +120,8 @@ export interface ImagesHarness {
   readonly sends: ImageSends;
   readonly bootId: string;
   readonly parts: ReturnType<typeof imagesParts>;
+  /** The same wiring under another retention setting (the module setting changed after rows were written). */
+  partsWith(evidenceRetentionDays: number | null): ReturnType<typeof imagesParts>;
   close(): Promise<void>;
 }
 
@@ -144,7 +148,7 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
     clock,
     ...(options.executorId === undefined ? {} : { executorId: options.executorId }),
   });
-  const parts = imagesParts({
+  const partsOptions: Omit<Parameters<typeof imagesParts>[0], "evidenceRetentionDays"> = {
     openai: null,
     sends,
     matcher: options.matcher ?? createFakeMatcher(),
@@ -158,7 +162,9 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
     audit,
     logger,
     jobs: engine,
-  });
+  };
+  const partsWith = (evidenceRetentionDays: number | null) => imagesParts({ ...partsOptions, evidenceRetentionDays });
+  const parts = partsWith(options.evidenceRetentionDays === undefined ? 7 : options.evidenceRetentionDays);
   const buy = defineJob({
     type: "fixture.buy",
     title: "夹具：买图",
@@ -270,6 +276,7 @@ export function createImagesHarness(options: ImagesHarnessOptions): ImagesHarnes
     sends,
     bootId,
     parts,
+    partsWith,
     async close() {
       await engine.shutdown();
       await probe.close();

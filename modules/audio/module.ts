@@ -10,12 +10,14 @@ import {
   type Database,
   defineModule,
   type FrozenRegistry,
+  integerFromText,
   type Logger,
   newId,
   type ObjectStorage,
   sha256Hex,
 } from "@erp4/platform";
 import type { GeminiAccount } from "@erp4/platform/gemini";
+import { z } from "zod";
 import { type CleanupDeps, purgeExpiredAudio } from "./application/cleanup.ts";
 import {
   type EvidenceDeps,
@@ -49,6 +51,11 @@ export {
   fakeAudio,
 } from "./infrastructure/fake-provider.ts";
 
+/** Module settings (`ERP4_AUDIO_EVIDENCE_RETENTION_DAYS`): not set keeps evidence and the ledger for ever (user 2026-12-13, ADR-0018 §4). */
+export const AudioSettings = z.strictObject({
+  evidence_retention_days: z.preprocess(integerFromText, z.int().min(1)).optional(),
+});
+
 /** What the host binds the module to (one value per process). */
 export interface AudioModuleOptions {
   /** The Gemini account from the platform configuration; null when ERP4_GEMINI_API_KEY is unset (not configured). */
@@ -66,6 +73,8 @@ export interface AudioModuleOptions {
 }
 
 export interface AudioPartsOptions extends AudioModuleOptions {
+  /** Days evidence and ledger rows are kept after creation (`evidence_retention_days`); null keeps them for ever. */
+  readonly evidenceRetentionDays: number | null;
   readonly registry: Pick<FrozenRegistry, "game">;
   readonly database: Pick<Database, "transaction">;
   readonly storage: ObjectStorage;
@@ -81,6 +90,7 @@ export function audioParts(options: AudioPartsOptions) {
   const now = options.now ?? (() => new Date());
   const calls = callStore();
   const evidence = evidenceStore();
+  const retentionMs = options.evidenceRetentionDays === null ? null : options.evidenceRetentionDays * 86_400_000;
   const settings = settingsStore();
   const fake = options.providers?.FAKE ?? createFakeProvider();
   const gemini = options.providers?.GEMINI ?? (options.gemini === null ? null : createGeminiProvider(options.gemini));
@@ -90,7 +100,13 @@ export function audioParts(options: AudioPartsOptions) {
     geminiConfigured: options.gemini !== null || options.providers?.GEMINI !== undefined,
     now,
   };
-  const evidenceDeps: EvidenceDeps = { evidence, objects: options.storage, sha256: sha256Hex, now };
+  const evidenceDeps: EvidenceDeps = {
+    evidence,
+    objects: options.storage,
+    sha256: sha256Hex,
+    now,
+    retention_ms: retentionMs,
+  };
   const generateDeps: GenerateDeps = {
     database: options.database,
     calls,
@@ -117,6 +133,7 @@ export function audioParts(options: AudioPartsOptions) {
     objects: options.storage,
     jobs: options.jobs,
     now,
+    retention_ms: retentionMs,
     logger: options.logger,
   };
   const requireGame = (gameId: string) => {
@@ -148,12 +165,14 @@ const declaration = { name: AUDIO_MODULE_ID, depends: ["jobs"], errors: AUDIO_ER
 
 /** The audio module bound to this process's options; the host builds this one. */
 export function audioModuleWith(options: AudioModuleOptions) {
-  return defineModule<undefined, AudioService>({
+  return defineModule<typeof AudioSettings, AudioService>({
+    settings: AudioSettings,
     ...declaration,
     depends: [...declaration.depends],
     build(ctx) {
       const { service, jobs, configChecker } = audioParts({
         ...options,
+        evidenceRetentionDays: ctx.settings.evidence_retention_days ?? null,
         registry: ctx.registry,
         database: ctx.platform.database,
         storage: ctx.platform.storage,
@@ -180,6 +199,7 @@ export function audioModuleWith(options: AudioModuleOptions) {
  * a wiring bug, not a fallback to "Gemini not configured".
  */
 export const audioModule = defineModule({
+  settings: AudioSettings,
   ...declaration,
   depends: [...declaration.depends],
   build() {

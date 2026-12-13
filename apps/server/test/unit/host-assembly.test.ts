@@ -44,7 +44,7 @@ describe("assembleHost", () => {
     ) as { type: string; execution: string }[];
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
       engine,
       images,
       audio,
@@ -173,7 +173,7 @@ describe("assembleHost", () => {
   test("the CPU queue runs as many leaves as the pool has threads; every queue games may declare exists", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 } },
+      settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
       engine: { ...engine, computeThreads: 3 },
       images,
       audio,
@@ -189,7 +189,7 @@ describe("assembleHost", () => {
   test("the games module received the jobs service: a view of the engine, frozen with every assembled type", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
       engine,
       images,
       audio,
@@ -228,7 +228,7 @@ describe("game Job types", () => {
   test("the host assembles and freezes a game with production, batch and orchestrated types", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
       engine,
       images,
       audio,
@@ -258,7 +258,7 @@ describe("game Job types", () => {
 });
 
 describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调用」)", () => {
-  const settings = { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } };
+  const settings = { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} };
   const probe = (onBuild: (platform: PlatformServices) => void): HostModule => ({
     module: defineModule({
       name: "probe",
@@ -326,7 +326,7 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
     if (example === undefined) throw new Error("the example game is not listed");
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
+      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
       engine,
       images,
       audio,

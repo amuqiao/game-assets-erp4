@@ -53,7 +53,7 @@ export const IMAGES_ERRORS = defineErrors([
     code: "EVIDENCE_EXPIRED",
     status: 410,
     title: "证据已过期清理",
-    hint: "证据保留 7 天，请重新生成",
+    hint: "证据已过期，请重新生成",
     retryable: false,
   },
   // Failure codes of images.generate.

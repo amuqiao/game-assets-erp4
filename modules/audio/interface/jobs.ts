@@ -96,7 +96,7 @@ export function audioJobTypes(deps: {
   const generate = defineJob({
     type: AUDIO_GENERATE_JOB_TYPE,
     title: "生成音频",
-    description: "向本游戏选定的供应商买一段音频，存为证据（7 天）",
+    description: "向本游戏选定的供应商买一段音频，存为证据",
     visibility: "INTERNAL",
     kind: "PLAIN",
     execution: "LEAF",

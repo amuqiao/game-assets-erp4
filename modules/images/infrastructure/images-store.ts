@@ -25,10 +25,10 @@ async function rowsOf<T>(tx: Tx, query: SQL): Promise<T[]> {
 
 type CallRow = Omit<CallRecord, "seq" | "sent_by_attempt"> & { seq: number | string; sent_by_attempt: number | null };
 
-const callOf = (row: CallRow): CallRecord => ({ ...row, seq: Number(row.seq), expires_at: new Date(row.expires_at) });
+const callOf = (row: CallRow): CallRecord => ({ ...row, seq: Number(row.seq) });
 
 const CALL_COLUMNS = sql`job_id, seq, game_id, root_job_id, state, provider, model, sent_by_attempt, sender_boot_id,
-  cost, sha256, image_key, response_key, expires_at`;
+  cost, sha256, image_key, response_key`;
 
 export function callStore(): CallStore {
   const lock = async (tx: Tx, key: CallKey) =>
@@ -44,10 +44,9 @@ export function callStore(): CallStore {
     },
     async lockOrOpen(tx, call) {
       await connOf(tx).db.execute(
-        sql`INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at,
-              expires_at)
+        sql`INSERT INTO images.calls (job_id, seq, game_id, root_job_id, state, provider, model, created_at, updated_at)
             VALUES (${call.job_id}::uuid, ${call.seq}, ${call.game_id}, ${call.root_job_id}::uuid, 'OPENED',
-              ${call.provider}, ${call.model}, ${iso(call.now)}, ${iso(call.now)}, ${iso(call.expires_at)})
+              ${call.provider}, ${call.model}, ${iso(call.now)}, ${iso(call.now)})
             ON CONFLICT (job_id, seq) DO NOTHING`,
       );
       const row = await lock(tx, call);
@@ -92,8 +91,8 @@ export function callStore(): CallStore {
         await rowsOf<CallRow>(
           tx,
           sql`SELECT ${CALL_COLUMNS} FROM images.calls
-              WHERE game_id = ${gameId} AND state <> 'RECORDED' AND expires_at < ${iso(cutoff)}
-              ORDER BY expires_at, job_id, seq LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
+              WHERE game_id = ${gameId} AND state <> 'RECORDED' AND created_at < ${iso(cutoff)}
+              ORDER BY created_at, job_id, seq LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
         )
       ).map(callOf);
     },
@@ -113,16 +112,16 @@ const evidenceOf = (row: EvidenceRow): StoredEvidence => ({
   seq: Number(row.seq),
   size_bytes: Number(row.size_bytes),
   created_at: new Date(row.created_at),
-  expires_at: new Date(row.expires_at),
 });
 
 const EVIDENCE_COLUMNS = sql`id, game_id, job_id, seq, root_job_id, media_type, size_bytes, sha256, object_key,
-  "references", created_at, expires_at`;
+  "references", created_at`;
 /** Whether an item's report pins the evidence row (ADR-0018 §4). */
 const PINNED = sql`EXISTS (SELECT 1 FROM images.evidence_pins p WHERE p.evidence_id = images.evidence.id)`;
 /** The read columns: the stored ones and `pinned`. */
 const READ_COLUMNS = sql`${EVIDENCE_COLUMNS}, ${PINNED} AS pinned`;
-const aliveAt = (at: Date) => sql`(expires_at > ${iso(at)} OR ${PINNED})`;
+const aliveSince = (since: Date | null) =>
+  since === null ? sql`TRUE` : sql`(created_at > ${iso(since)} OR ${PINNED})`;
 
 export function evidenceStore(): EvidenceStore {
   return {
@@ -131,7 +130,7 @@ export function evidenceStore(): EvidenceStore {
         sql`INSERT INTO images.evidence (${EVIDENCE_COLUMNS})
             VALUES (${e.id}::uuid, ${e.game_id}, ${e.job_id}::uuid, ${e.seq}, ${e.root_job_id}::uuid, ${e.media_type},
               ${e.size_bytes}, ${e.sha256}, ${e.object_key}, ${JSON.stringify(e.references)}::jsonb,
-              ${iso(e.created_at)}, ${iso(e.expires_at)})`,
+              ${iso(e.created_at)})`,
       );
     },
     async ofCall(tx, key) {
@@ -149,7 +148,7 @@ export function evidenceStore(): EvidenceStore {
       return rows.map(evidenceOf)[0];
     },
     async list(tx, filter, offset, limit) {
-      const conditions = [sql`game_id = ${filter.game_id}`, aliveAt(filter.alive_at)];
+      const conditions = [sql`game_id = ${filter.game_id}`, aliveSince(filter.alive_since)];
       if (filter.ids !== undefined) conditions.push(sql`id = ANY(${uuids(filter.ids)})`);
       if (filter.job_ids !== undefined) conditions.push(sql`job_id = ANY(${uuids(filter.job_ids)})`);
       if (filter.root_job_id !== undefined) conditions.push(sql`root_job_id = ${filter.root_job_id}::uuid`);
@@ -165,11 +164,11 @@ export function evidenceStore(): EvidenceStore {
       );
       return { rows: rows.map(evidenceOf), total: count?.n ?? 0 };
     },
-    async lockShared(tx, gameId, ids, at) {
+    async lockShared(tx, gameId, ids, since) {
       const rows = await rowsOf<{ id: string }>(
         tx,
         sql`SELECT id FROM images.evidence WHERE game_id = ${gameId} AND id = ANY(${uuids(ids)})
-              AND ${aliveAt(at)}
+              AND ${aliveSince(since)}
             ORDER BY id FOR SHARE`,
       );
       return rows.map((r) => r.id);
@@ -179,8 +178,8 @@ export function evidenceStore(): EvidenceStore {
         await rowsOf<EvidenceRow>(
           tx,
           sql`SELECT ${READ_COLUMNS} FROM images.evidence
-              WHERE game_id = ${gameId} AND expires_at < ${iso(cutoff)} AND NOT ${PINNED}
-              ORDER BY expires_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
+              WHERE game_id = ${gameId} AND created_at < ${iso(cutoff)} AND NOT ${PINNED}
+              ORDER BY created_at, id LIMIT ${limit} FOR UPDATE SKIP LOCKED`,
         )
       ).map(evidenceOf);
     },

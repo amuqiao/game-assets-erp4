@@ -295,8 +295,8 @@ describe("the breaker (ADR-0019 §4)", () => {
     await sql.query("DELETE FROM fixture.gates WHERE name = $1", [`arm:decided:${h.bootId}`]);
     await sql.query(
       `INSERT INTO audio.calls (job_id, seq, game_id, root_job_id, state, provider, model, sent_by_attempt,
-         sender_boot_id, created_at, updated_at, expires_at)
-       VALUES ($1, 0, 'example', $2, 'SENDING', 'FAKE', 'fake-audio', 1, $3, now(), now(), now() + interval '7 days')`,
+         sender_boot_id, created_at, updated_at)
+       VALUES ($1, 0, 'example', $2, 'SENDING', 'FAKE', 'fake-audio', 1, $3, now(), now())`,
       [randomUUID(), id, randomUUID()],
     );
     await h.probe.openGate(`go:decided:${child}`);
@@ -470,6 +470,63 @@ describe("cleanup (ADR-0018 §4)", () => {
     await h.parts.purge("example");
     expect((await sql.query("SELECT 1 FROM audio.evidence WHERE id = $1", [evidenceId])).rowCount).toBe(0);
     expect(await h.storage.readBytes(`evidence/example/${evidenceId}`)).toBeNull();
+  });
+});
+
+describe("evidence retention setting (user 2026-12-13)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const evidenceOf = async (prompt: string) =>
+    ((await wait(await root(prompt), "SUCCEEDED")).result as { evidence_id: string }).evidence_id;
+  const exists = async (id: string) =>
+    (await sql.query("SELECT 1 FROM audio.evidence WHERE id = $1", [id])).rowCount === 1;
+  const listed = (parts: AudioHarness["parts"], id: string) =>
+    h.database.transaction((tx) => parts.useCases.listEvidence(tx, "example", { id: [id], page: 1, page_size: 10 }));
+  const download = (parts: AudioHarness["parts"], id: string) =>
+    h.database.transaction((tx) => parts.useCases.evidenceToDownload(tx, "example", id));
+
+  test("unset: the cleanup deletes nothing and reads never expire", async () => {
+    const id = await evidenceOf("plain:forever");
+    h.clock.advance(400 * DAY);
+    const forever = h.partsWith(null);
+    expect(await forever.purge("example")).toMatchObject({ evidence: 0, calls: 0 });
+    expect(await exists(id)).toBe(true);
+    expect((await listed(forever, id)).items).toMatchObject([{ id, expires_at: null }]);
+    await expect(download(forever, id)).resolves.toMatchObject({ id });
+    await expect(forever.service.readEvidence("example", id)).resolves.toMatchObject({ id });
+  });
+
+  test("N days: older unpinned evidence goes, pinned and held evidence stays, the setting applies to old rows", async () => {
+    const old = await evidenceOf("plain:retention-old");
+    const pinned = await evidenceOf("plain:retention-pinned");
+    const held = await evidenceOf("plain:retention-held");
+    await h.database.transaction((tx) => h.parts.service.pinEvidence(tx, "example", randomUUID(), [pinned]));
+    const holder = (
+      await submit(
+        h.engine,
+        h.database,
+        "fixture.hold",
+        { gate: "release-retention-holder" },
+        { inputs: [{ role: "pick", ref_kind: "AUDIO_EVIDENCE", ref_id: held }] },
+      )
+    ).job.id;
+    h.clock.advance(10 * DAY);
+    // Written under a long setting, then the setting is shortened: the old rows follow it.
+    const thirty = h.partsWith(30);
+    await thirty.purge("example");
+    expect(await exists(old)).toBe(true);
+    const [view] = (await listed(thirty, old)).items;
+    expect(new Date(view?.expires_at as string).getTime() - new Date(view?.created_at as string).getTime()).toBe(
+      30 * DAY,
+    );
+    const seven = h.partsWith(7);
+    await expect(download(seven, old)).rejects.toMatchObject({ code: "EVIDENCE_EXPIRED" });
+    await expect(download(seven, pinned)).resolves.toMatchObject({ id: pinned });
+    await seven.purge("example");
+    expect(await exists(old)).toBe(false);
+    expect(await exists(pinned)).toBe(true);
+    expect(await exists(held)).toBe(true);
+    await h.probe.openGate("release-retention-holder");
+    await wait(holder, "SUCCEEDED");
   });
 });
 

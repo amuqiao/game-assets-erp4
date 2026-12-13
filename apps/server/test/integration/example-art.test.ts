@@ -414,7 +414,7 @@ test("evidence cleaned up after a failure: the manual retry fails with EVIDENCE_
   expect(done.failure).toMatchObject({
     code: "EVIDENCE_EXPIRED",
     title: "证据已过期清理",
-    hint: "证据保留 7 天，请重新生成",
+    hint: "证据已过期，请重新生成",
     retryable: false,
   });
 });

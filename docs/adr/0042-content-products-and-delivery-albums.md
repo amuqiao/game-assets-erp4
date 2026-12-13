@@ -108,7 +108,7 @@
   - 响应成功但没有音频块（Clip 总带歌词文本块，音频可能缺）→ `AUDIO_NO_OUTPUT`，按已计费处理（花费记为确定、计入熔断），同 gaa 的做法。
   - 每游戏设置 `/audio-settings` 记**按 `kind` 的两对**默认 `{ provider, model }`；根受理时两对一起冻结（根受理时还不知道子 Job 的 `kind`），预检要求两对都已设置，否则 `AUDIO_PROVIDER_NOT_SET`（同生图的未设置码）。
 - **只买一次与熔断**照搬 ADR-0019 §3–§4 的状态机与同根咨询锁；按次计价的静态价格表（`modules/audio/domain/pricing.ts`）；`FAKE` 不记 `cost`；付费调用的授权同 ADR-0039 §3。
-- **证据**：7 天过期，被报告引用即钉住、件永久清除时解钉（同 ADR-0019 §5、ADR-0018 §4）；按游戏定时清理，做法同 `images.purge_evidence`（ADR-0017 §3）。`RefKind` 加 `AUDIO_EVIDENCE`，开发期把 `EVIDENCE` 改名为 `IMAGE_EVIDENCE` 与之对称；`ReportDocument` 加 `AUDIO` 块（`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`），报告钉住时一并收集 `AUDIO` 块里的证据；规整后的成品就是件本身，件详情的播放部件放它，报告不引用件。
+- **证据**：默认永久，设了 `ERP4_AUDIO_EVIDENCE_RETENTION_DAYS` 才按天过期（用户 2026-12-13：默认永久，按模块环境变量设保留天数），被报告引用即钉住、件永久清除时解钉（同 ADR-0019 §5、ADR-0018 §4）；按游戏定时清理，做法同 `images.purge_evidence`（ADR-0017 §3）。`RefKind` 加 `AUDIO_EVIDENCE`，开发期把 `EVIDENCE` 改名为 `IMAGE_EVIDENCE` 与之对称；`ReportDocument` 加 `AUDIO` 块（`{ title?, clips: [{ label, caption?, highlight?, source: { kind: "AUDIO_EVIDENCE", evidence_id } }] }`），报告钉住时一并收集 `AUDIO` 块里的证据；规整后的成品就是件本身，件详情的播放部件放它，报告不引用件。
 - **工序**（`@erp4/sdk/audio`，身份常量与参数写进报告，每处一种做法；解码器要先 `await` 初始化，所以规整是异步函数，其余同步）：
   - 规整 `normalizeAudio`（`AUDIO_NORMALIZE_PROCESS`）：解码（WAV 任意采样率与位深、MP3、OGG Vorbis；解码器报出错误即失败，不静默截短）→ 重采样到 48 kHz（多相窗函数 sinc，自写，确定性）→ 声道按游戏参数（音效下混单声道，音乐保留立体声）→ 响度按游戏给的目标归一：先线性增益，真峰值超上限时用前视限幅补足，补增益至多 8 dB（瞬态音效常差几个 LU，同 gaa）→ 修首尾静音 → 写规范 WAV；超出产品上限的长度先截断。读出原格式、原采样率、增益、限幅量、裁掉的静音。
   - 按乐句截取 `trimPhrase`（`AUDIO_TRIM_PROCESS`）：在目标长度的 0.7–1.0 倍之间找能量最低的 50 ms 处截断，尾部淡出（默认 300 ms），起点由游戏 Job 给（同 gaa 的 `cut_phrase`；配合提示词里带时间的结构描述）。

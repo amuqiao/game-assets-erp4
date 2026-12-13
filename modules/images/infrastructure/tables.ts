@@ -49,7 +49,6 @@ export const calls = imagesSchema.table(
     response_key: text("response_key"),
     created_at: at("created_at").notNull(),
     updated_at: at("updated_at").notNull(),
-    expires_at: at("expires_at").notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.job_id, t.seq], name: "calls_pkey" }),
@@ -70,11 +69,11 @@ export const calls = imagesSchema.table(
     // The breaker reads only these (ADR-0019 §4).
     index("calls_root_inflight_idx").on(t.root_job_id).where(sql`${t.state} IN ('SENDING', 'UNKNOWN')`),
     // The cleanup reads only rows that never reached RECORDED (ADR-0018 §4).
-    index("calls_expires_idx").on(t.expires_at).where(sql`${t.state} <> 'RECORDED'`),
+    index("calls_created_idx").on(t.created_at).where(sql`${t.state} <> 'RECORDED'`),
   ],
 );
 
-/** Evidence of a bought image (ADR-0019 §5): created when its call reaches RECEIVED, kept 7 days. */
+/** Evidence of a bought image (ADR-0019 §5): created when its call reaches RECEIVED, kept as long as the `evidence_retention_days` setting says (no expiry column). */
 export const evidence = imagesSchema.table(
   "evidence",
   {
@@ -91,17 +90,14 @@ export const evidence = imagesSchema.table(
     /** The references the image was made after: `[{ item_id, sha256 }]` in request order (ADR-0042 §6). */
     references: jsonb("references").notNull().default(sql`'[]'::jsonb`),
     created_at: at("created_at").notNull(),
-    expires_at: at("expires_at").notNull(),
   },
   (t) => [
     unique("evidence_call").on(t.job_id, t.seq),
     foreignKey({ name: "evidence_call_fk", columns: [t.job_id, t.seq], foreignColumns: [calls.job_id, calls.seq] }),
     check("evidence_size", sql`${t.size_bytes} >= 0`),
     check("evidence_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
-    check("evidence_expiry", sql`${t.expires_at} > ${t.created_at}`),
     index("evidence_game_created_idx").on(t.game_id, t.created_at),
     index("evidence_root_idx").on(t.root_job_id),
-    index("evidence_expires_idx").on(t.expires_at),
   ],
 );
 

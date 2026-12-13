@@ -88,7 +88,7 @@ export function JobEvidence({
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="这棵 Job 树还没有未过期的候选图" />;
   return (
     <Flex vertical gap="small">
-      <Typography.Text type="secondary">候选图证据保留 7 天；凭证据重选不再花钱。</Typography.Text>
+      <Typography.Text type="secondary">候选图证据按保留设置清理；凭证据重选不再花钱。</Typography.Text>
       <Flex gap="middle" wrap role="list" aria-label="候选图">
         {evidence.data.items.map((e) => (
           <Flex

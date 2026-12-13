@@ -65,7 +65,7 @@ export async function openHostHarness(options: HostHarnessOptions = {}): Promise
   const logger = createLogger({ level: "error", destination: new Writable({ write: (_c, _e, done) => done() }) });
   const host = assembleHost({
     platform: { database, storage, audit: createAudit(), logger },
-    settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
+    settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 }, images: {}, audio: {} },
     engine: {
       databaseUrl: testDb.url,
       computeThreads: 1,

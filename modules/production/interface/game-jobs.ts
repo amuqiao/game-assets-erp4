@@ -109,7 +109,7 @@ function gameContext<P>(ctx: ComputingContext<P>, read: InputReader, readEvidenc
       return item;
     },
     readOptionalInput: (role, index) => infrastructureCall(() => read(role, index)),
-    // Missing evidence (cleaned up after 7 days, ADR-0018 §2, §4) ends the Job with EVIDENCE_EXPIRED, not retried.
+    // Missing evidence (cleaned up after the retention setting, ADR-0018 §2, §4) ends the Job with EVIDENCE_EXPIRED, not retried.
     readEvidence: async (id) => {
       if (gameId === null) throw new Error(`readEvidence(${id}): a game Job runs without a game`);
       const evidence = await infrastructureCall(() => readEvidence(gameId, id));

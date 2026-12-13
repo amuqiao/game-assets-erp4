@@ -142,7 +142,7 @@ export function imagesJobTypes(deps: {
   const generate = defineJob({
     type: IMAGES_GENERATE_JOB_TYPE,
     title: "生图",
-    description: "向本游戏选定的供应商买一张图，存为证据（7 天）",
+    description: "向本游戏选定的供应商买一张图，存为证据",
     visibility: "INTERNAL",
     kind: "PLAIN",
     execution: "LEAF",
@@ -229,7 +229,7 @@ export function imagesJobTypes(deps: {
   const custom = defineJob({
     type: IMAGES_CUSTOM_JOB_TYPE,
     title: "自定义生图",
-    description: "按给定的提示词向本游戏选定的供应商买 1–4 张图，存为证据（7 天），不入库",
+    description: "按给定的提示词向本游戏选定的供应商买 1–4 张图，存为证据，不入库",
     visibility: "PUBLIC",
     kind: "PLAIN",
     execution: "ORCHESTRATED",

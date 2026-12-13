@@ -37,7 +37,6 @@ const record: EvidenceRecord = {
   object_key: `evidence/example/${ID}`,
   references: [],
   created_at: new Date("2026-11-29T00:00:00Z"),
-  expires_at: new Date("2026-12-06T00:00:00Z"),
 };
 const settings = (revision: number, provider: "FAKE" | null) => ({
   view: {
