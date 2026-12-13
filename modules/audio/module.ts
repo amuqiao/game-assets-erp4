@@ -170,7 +170,7 @@ export function audioModuleWith(options: AudioModuleOptions) {
     ...declaration,
     depends: [...declaration.depends],
     build(ctx) {
-      const { service, jobs, configChecker } = audioParts({
+      const { routes, service, jobs, configChecker } = audioParts({
         ...options,
         evidenceRetentionDays: ctx.settings.evidence_retention_days ?? null,
         registry: ctx.registry,
@@ -181,9 +181,7 @@ export function audioModuleWith(options: AudioModuleOptions) {
         jobs: ctx.use<AudioJobs>("jobs"),
       });
       return {
-        // V1–V4 (`audioParts().routes`) are recorded M11 in ADR-0040; the contract milestone is still earlier, and the
-        // 0040 ↔ OpenAPI comparison refuses an endpoint after the delivered milestone. They join here (`routes`) when
-        // the milestone moves to M11.
+        routes,
         service,
         jobs: jobs.types,
         queues: jobs.queues,

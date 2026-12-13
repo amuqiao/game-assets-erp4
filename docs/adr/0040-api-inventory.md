@@ -136,8 +136,8 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `ChartAxisKey` | `X`、`Y` |
 | `AlbumState` | `DRAFT`、`PUBLISHED` |
 | `AllocationMode` | `EMPTY_ONLY`、`ALL` |
-| `SlotState` | `ACTIVE`、`STALE`（清单里已不存在的册位，M11，ADR-0042 §10） |
-| `CellConflictReason` | `CELL_ITEM_CHANGED`、`CELL_NOT_FOUND`、`ITEM_NOT_ELIGIBLE`、`ITEM_ALREADY_IN_ALBUM`、`PRODUCT_MISMATCH`、`ITEM_DELETED`、`PRODUCT_FROZEN`（格的产品有待确认的变更，已冻结；ADR-0043 §4）、`CELL_SPEC_MISMATCH`（件不满足册位条件，M11） |
+| `SlotState` | `ACTIVE`、`STALE`（清单里已不存在的册位，M12，ADR-0042 §10） |
+| `CellConflictReason` | `CELL_ITEM_CHANGED`、`CELL_NOT_FOUND`、`ITEM_NOT_ELIGIBLE`、`ITEM_ALREADY_IN_ALBUM`、`PRODUCT_MISMATCH`、`ITEM_DELETED`、`PRODUCT_FROZEN`（格的产品有待确认的变更，已冻结；ADR-0043 §4）、`CELL_SPEC_MISMATCH`（件不满足册位条件，M12） |
 | `ScheduleState` | `ACTIVE`、`PAUSED`、`EXPIRED`、`DONE` |
 | `ScheduleOrigin` | `USER`、`SYSTEM` |
 | `ScheduleRuleKind` | `ONCE`、`RECURRING` |
@@ -151,7 +151,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `PlayShareState` | `ACTIVE`、`EXPIRED`、`REVOKED`（读时由 `expires_at` / `revoked_at` 算出，可筛选） |
 | `TrashKind` | `ITEM`、`ALBUM` |
 | `Scope` | `GAME`、`PLATFORM`（后者为 `game_id` 为空的平台级记录；操作记录、定时、Job 共用） |
-| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M11）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10；平台固定集合，中文在前端字典，ADR-0021） |
+| `AuditAction` | `JOB_SUBMIT`、`JOB_RETRY`、`JOB_CANCEL`、`JOB_SET_HANDLED`、`ITEM_CREATE`、`ITEM_IMPORT`、`ITEM_DELETE`、`ITEM_RESTORE`、`ITEM_PURGE`、`ITEM_CLEAR`、`GRADE_LADDER_SAVE`、`GRADE_LADDER_RESET`、`IMAGE_SETTINGS_UPDATE`、`TEXT_SETTINGS_UPDATE`、`AUDIO_SETTINGS_UPDATE`（M11）、`ALBUM_CREATE`、`ALBUM_RENAME`、`ALBUM_SET_SLOTS`、`ALBUM_SET_CELLS`、`ALBUM_PUBLISH`、`ALBUM_WITHDRAW`、`ALBUM_COPY`、`ALBUM_APPLY_PLAN`、`ALBUM_APPLY_MANIFEST`（M12）、`ALBUM_DELETE`、`ALBUM_RESTORE`、`ALBUM_PURGE`、`SCHEDULE_CREATE`、`SCHEDULE_UPDATE`、`SCHEDULE_DELETE`、`SCHEDULE_PAUSE`、`SCHEDULE_RESUME`、`SCHEDULE_TRIGGER`、`PLAY_SHARE_CREATE`、`PLAY_SHARE_REVOKE`、`AUDIT_SETTINGS_UPDATE`、`PRODUCT_SYNC`、`PRODUCT_RECHECK`、`PRODUCT_APPLY`（后三项 M10；平台固定集合，中文在前端字典，ADR-0021） |
 | `ProductPlanKind` | `IMPACT`（影响旧件）、`RENAME`（改名）、`DELETE`（删除产品）（M10，ADR-0043 §3） |
 | `ProductChangeCategory` | `LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：计划条目里一条差异的分类（M10） |
 | `ProductChangeRecordCategory` | `REGISTER`、`LOSSLESS`、`IMPACT`、`RENAME`、`DELETE`：已生效变更的类别（M10） |
@@ -166,7 +166,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 
 - **能力**：需求 §3 的能力编号 `C-<领域>-<序号>`。
 - **准入**：成立所依据的 ADR-0041 §3 硬判据代码——`AGG`（需全量数据或一致性）、`SAME`（必须与执行同一实现，如权威校验 `validate_only`）、`BYTES`（产出文件字节）、`JUDGE`（业务判定）、`SERVER`（只有服务端知道的值，含游戏注册的事实），或 `STATE`（读写持久业务资源本身）。准入第 3 条（不含展示信息）与第 4 条（对 CLI 同样有意义）是全体端点的共同约束，由规则测试与评审检查，不逐行写。
-- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M11 内容产品与交付包、M10 基建收口（含产品生命周期，ADR-0043）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
+- **里程碑**：M1 骨架与合同、M2 生产与素材（card-lab）、M3 册与导出、M4 珠车（生图、试玩）、M5 运营能力、M10 基建收口（含产品生命周期，ADR-0043）、M11 内容产品与音频（含 V1–V4）、M12 册即交付包（A20 与册字段，ADR-0042 §19）。写操作端点晚到不等于判定晚到：例如 Job 的 `actions` 判定随 M2 实现，审计记录从 M2 起随每个写操作写入，M5 才开放查询端点。
 
 端点编号沿用第二轮清单，删除与合并留下的空号（G5、J4、J10、I1、A5、A13、A15、S4、S5）不复用，便于与审计记录对照。
 
@@ -323,14 +323,14 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | 类型 | 主要字段 |
 | --- | --- |
 | `AudioEvidence` | 与 `Evidence` 同形：`id`、`job_id`、`root_job_id`、`media_type`、`size_bytes: int64`、`created_at`、`expires_at: string \| null`（同 `Evidence`）、`pinned` |
-| `AudioSettings` | 与 `ImageSettings` 同形：`provider: AudioProvider \| null`、`default_model \| null`、`revision: int64`、`providers: [{ id: AudioProvider, title, configured: boolean, models: [{ id, title }] }]` |
+| `AudioSettings` | 按 `kind` 两对：`sfx: AudioKindSetting`、`music: AudioKindSetting`（`{ provider: AudioProvider \| null, default_model \| null }`，两对一起保存：根 Job 受理时不知道子 Job 的种类，两对一并冻结）、`revision: int64`、`providers: [{ id: AudioProvider, title, configured: boolean, models: [{ id, title }] }]` |
 
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | V1 | GET | `/audio-evidence` | Job 详情的音频候选、证据选择器 | `id[]`、`job_id[]`、`root_job_id` | `Page<AudioEvidence>` | — | 固定按 `-created_at`；过期行与对象一并清理；不并入 `/image-evidence`（模块归属） | C-audio-01 | STATE | M11 |
 | V2 | GET | `/audio-evidence/{evidence_id}/content` | 试听原始返回 | — | 字节流 | `EVIDENCE_EXPIRED` 410 | | C-audio-01 | BYTES | M11 |
 | V3 | GET | `/audio-settings` | 算子页音频一节 | — | `AudioSettings` + `ETag` | — | 每游戏一份；`configured` 只有服务端知道 | C-audio-01 | STATE、SERVER | M11 |
-| V4 | PUT | `/audio-settings` | 设置音频供应商与默认模型 | `If-Match`；`{ provider, default_model }` | `200` + `AudioSettings` + 新 `ETag` | `PRECONDITION_*`、`AUDIO_MODEL_UNKNOWN` 422、`AUDIO_PROVIDER_NOT_CONFIGURED` 422 | 审计 `AUDIO_SETTINGS_UPDATE` before/after | C-audio-01 | STATE | M11 |
+| V4 | PUT | `/audio-settings` | 设置音频供应商与默认模型 | `If-Match`；`{ sfx: { provider, default_model }, music: { provider, default_model } }` | `200` + `AudioSettings` + 新 `ETag` | `PRECONDITION_*`、`AUDIO_MODEL_UNKNOWN` 422、`AUDIO_PROVIDER_NOT_CONFIGURED` 422 | 审计 `AUDIO_SETTINGS_UPDATE` before/after | C-audio-01 | STATE | M11 |
 
 #### 2.5 albums（册、格、候选、分配、导出、所在册位）
 
@@ -338,7 +338,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | --- | --- |
 | `AlbumFill` | `cell_count: int32`、`filled_count: int32` |
 | `AlbumRow`（列表行，无 ETag） | `id`、`name`、`state`、`revision`、`slot_count`、`fill: AlbumFill`、`cover: { item_id } \| null`、`created_at`、`updated_at`（含放置）、`actions: { copy, delete }` |
-| `Album`（册头，带 `ETag`） | `id`、`name`、`state`、`revision: int64`、`exporter`（交付导出器 `format`，M11）、`manifest: { pack, digest } \| null`（M11）、`slots: [{ id, name, requirements: [{ product_id, count: int32 }], spec?, conditions?: Condition[], state: SlotState }]`（后三项 M11，ADR-0042 §9）（顺序即位置；格数 = `count` 之和，前端求）、`published_at \| null`、`created_at`、`deleted_at \| null`、`actions: { edit, withdraw, allocate, copy, delete }`；**不含**依赖格填充的字段 |
+| `Album`（册头，带 `ETag`） | `id`、`name`、`state`、`revision: int64`、`exporter`（交付导出器 `format`，M12）、`manifest: { pack, digest } \| null`（M12）、`slots: [{ id, name, requirements: [{ product_id, count: int32 }], spec?, conditions?: Condition[], state: SlotState }]`（后三项 M12，ADR-0042 §9）（顺序即位置；格数 = `count` 之和，前端求）、`published_at \| null`、`created_at`、`deleted_at \| null`、`actions: { edit, withdraw, allocate, copy, delete }`；**不含**依赖格填充的字段 |
 | `Cell` | `id`、`slot_id`、`product_id`、`item: ItemSummary \| null` |
 | `AlbumCells`（`/cells`，无 ETag） | `cells: Cell[]`、`actions: { publish, export }`；册位状态、填充计数、进度由前端按 `cells` 分组算出 |
 | `RemovedCell` | `slot_id`、`cell_id`、`item: ItemSummary`（`:set-slots?validate_only=true` 的预览数据，不是 problem 扩展） |
@@ -353,19 +353,19 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | # | 方法 | 路径 | 用途 | 主要请求（类型） | 主要响应（类型） | 错误码 | 备注 | 能力 | 准入 | 里程碑 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A1 | GET | `/albums` | 册列表、首页未填满草稿册 | `state[]`、`filled: boolean`（已填满且至少一格）、`q`、`created_at_from/to`、`updated_at_from/to`；sort ∈ `updated_at`、`created_at`、`name` | `Page<AlbumRow>` | — | `fill`、`cover` 需全量格，批量算出 | C-albums-08 | STATE、AGG | M3 |
-| A2 | POST | `/albums` | 新建 | `{ name, exporter, slots?: [{ name, requirements[] }] }`（模板展开在前端；`exporter` 必填，M11） | `201` + `Album` + `ETag` | `EXPORTER_NOT_FOUND` 422（M11）、`ALBUM_LIMIT_EXCEEDED` 422、`PRODUCT_NOT_FOUND` 422、`PRODUCT_FROZEN` 422、`VALIDATION_FAILED` 422（同一册位内产品重复 `DUPLICATE`、`count < 1`） | 无幂等键 | C-albums-01 | STATE | M3 |
+| A2 | POST | `/albums` | 新建 | `{ name, exporter, slots?: [{ name, requirements[] }] }`（模板展开在前端；`exporter` 必填，M12） | `201` + `Album` + `ETag` | `EXPORTER_NOT_FOUND` 422（M12）、`ALBUM_LIMIT_EXCEEDED` 422、`PRODUCT_NOT_FOUND` 422、`PRODUCT_FROZEN` 422、`VALIDATION_FAILED` 422（同一册位内产品重复 `DUPLICATE`、`count < 1`） | 无幂等键 | C-albums-01 | STATE | M3 |
 | A3 | GET | `/albums/{album_id}` | 册编辑册头 | — | `Album` + `ETag` | — | 已删册可读 | C-albums-01 | STATE | M3 |
 | A4 | PATCH | `/albums/{album_id}` | 改名 | `If-Match`；merge-patch `{ name }` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409 | 修订号 +1 | C-albums-01 | STATE | M3 |
-| A6 | POST | `/albums/{album_id}:set-slots` | 设置册位；`validate_only=true` 为改结构前预检 | `If-Match`（`validate_only` 时可选）；查询 `validate_only?`；`{ slots: [{ id?, name, requirements[] }] }` | `200` + `Album`；`validate_only` 时 `200 { ok: true, removed: RemovedCell[] }` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409、`ALBUM_LIMIT_EXCEEDED` 422、`ALBUM_SLOT_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422（同 A2） | 修订号 +1；≤1000 册位 / 5000 格；缩小时同一产品内先移除空格、不够再从末尾移除已填格，预检 `removed[]` 与正式请求同一函数（ADR-0026）；冻结产品只能保留或减少（`PRODUCT_FROZEN`，M10）；绑定了清单的册只允许移除 `STALE` 册位（M11） | C-albums-01 | STATE、SAME | M3 |
+| A6 | POST | `/albums/{album_id}:set-slots` | 设置册位；`validate_only=true` 为改结构前预检 | `If-Match`（`validate_only` 时可选）；查询 `validate_only?`；`{ slots: [{ id?, name, requirements[] }] }` | `200` + `Album`；`validate_only` 时 `200 { ok: true, removed: RemovedCell[] }` | `PRECONDITION_*`、`ALBUM_PUBLISHED` 409、`ALBUM_LIMIT_EXCEEDED` 422、`ALBUM_SLOT_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422（同 A2） | 修订号 +1；≤1000 册位 / 5000 格；缩小时同一产品内先移除空格、不够再从末尾移除已填格，预检 `removed[]` 与正式请求同一函数（ADR-0026）；冻结产品只能保留或减少（`PRODUCT_FROZEN`，M10）；绑定了清单的册只允许移除 `STALE` 册位（M12） | C-albums-01 | STATE、SAME | M3 |
 | A7 | DELETE | `/albums/{album_id}` | 删除进回收站 | `If-Match` | `204` | `PRECONDITION_*`、`ALBUM_DELETED` 409 | 修订号与代次 +1 | C-albums-01 | JUDGE | M3 |
-| A8 | POST | `/albums/{album_id}:publish` | 发布 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_FULL` 409、`ALBUM_PUBLISHED` 409、`ALBUM_SPEC_UNMET` 409、`ALBUM_SLOTS_STALE` 409、`EXPORTER_NOT_FOUND` 422（后三项 M11） | 修订号 +1 | C-albums-03、C-albums-09 | JUDGE | M3 |
+| A8 | POST | `/albums/{album_id}:publish` | 发布 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_FULL` 409、`ALBUM_PUBLISHED` 409、`ALBUM_SPEC_UNMET` 409、`ALBUM_SLOTS_STALE` 409、`EXPORTER_NOT_FOUND` 422（后三项 M12） | 修订号 +1 | C-albums-03、C-albums-09 | JUDGE | M3 |
 | A9 | POST | `/albums/{album_id}:withdraw` | 撤回为草稿 | `If-Match` | `200` + `Album` | `PRECONDITION_*`、`ALBUM_NOT_PUBLISHED` 409 | 修订号 +1 | C-albums-03 | JUDGE | M3 |
 | A10 | POST | `/albums/{album_id}:copy` | 复制为新草稿（结构与件） | `{ name? }` | `201` + `Album` + `Location` | `ALBUM_DELETED` 409 | | C-albums-01 | STATE | M3 |
 | A11 | GET | `/albums/{album_id}/cells` | 格、发布 / 导出可用性（册位地图与填充前端算） | — | `AlbumCells` | — | 分页豁免（≤5000，§5.3）；无 ETag | C-albums-02、C-albums-07 | AGG、JUDGE | M3 |
-| A12 | POST | `/albums/{album_id}:set-cells` | 放入 / 替换 / 移出 / 多格清空（原子） | `{ changes: [{ cell_id, expected_item_id: string \| null, item_id: string \| null }] (1–200) }`，不带 `If-Match`；放入的件经 `items.lockAlive` 加锁 | `200 { cells: Cell[] }`（被改的格） | `ALBUM_CELL_CONFLICT` 409（`conflicts[]`，整批不改）、`ALBUM_PUBLISHED` 409、`VALIDATION_FAILED` 422（请求内同一格两次或同一件放两格，指针 `/changes/<i>`） | 修订号不加（0009 §2）；册行 `FOR UPDATE`，锁序件 → 册行 → 格（ADR-0026 §2）；唯一性按写入后的整册状态判，同请求换位合法，件在请求之外的格 → `ITEM_ALREADY_IN_ALBUM`；冻结产品的格放件 → `PRODUCT_FROZEN`（M10）；不满足册位条件 → `CELL_SPEC_MISMATCH`（M11） | C-albums-02 | JUDGE | M3 |
+| A12 | POST | `/albums/{album_id}:set-cells` | 放入 / 替换 / 移出 / 多格清空（原子） | `{ changes: [{ cell_id, expected_item_id: string \| null, item_id: string \| null }] (1–200) }`，不带 `If-Match`；放入的件经 `items.lockAlive` 加锁 | `200 { cells: Cell[] }`（被改的格） | `ALBUM_CELL_CONFLICT` 409（`conflicts[]`，整批不改）、`ALBUM_PUBLISHED` 409、`VALIDATION_FAILED` 422（请求内同一格两次或同一件放两格，指针 `/changes/<i>`） | 修订号不加（0009 §2）；册行 `FOR UPDATE`，锁序件 → 册行 → 格（ADR-0026 §2）；唯一性按写入后的整册状态判，同请求换位合法，件在请求之外的格 → `ITEM_ALREADY_IN_ALBUM`；冻结产品的格放件 → `PRODUCT_FROZEN`（M10）；不满足册位条件 → `CELL_SPEC_MISMATCH`（M12） | C-albums-02 | JUDGE | M3 |
 | A14 | POST | `/albums/{album_id}:allocate` | 自动分配（对象动作 Job）；`validate_only=true` 为分配前检查 | 头 `Idempotency-Key`、`If-Match`（`validate_only` 时均可省）；查询 `validate_only?`；`{ allocator?, mode: AllocationMode }` | `202` + `Job`（`target = { ALBUM, id, allocate }`）；`validate_only` 时 `200 { ok: true }`，不产生 Job | `ALBUM_PUBLISHED` 409、`ALBUM_HAS_NO_CELLS` 409、`ALLOCATOR_NOT_FOUND` 422、`PRECONDITION_*`、`IDEMPOTENCY_KEY_CONFLICT` 409 | 队列按册分区（0015 §3）；`result` 即方案（ADR-0026 §3）；一个 Job 一个算子，未传时目标产品默认算子一致则用它、否则 `recommended_first`；先回放后 `If-Match`（0009）；Job 参数 = `{ album_id }` + 请求体原样，算子（按册位结构解析）与冻结的修订号进 `basis`、不进 `params`，分区键 `album_id`；执行时修订号、格、候选同一 `REPEATABLE READ READ ONLY` 事务读；候选先匹配后限量（每选择器前 T 件，T = 该产品目标格数）；输出对每个目标格恰好一条，平台规范化后写结果（ADR-0026 §3）；Job 失败码 `ALLOCATION_TOO_LARGE`（选择器数 × T > 5000）、`ALLOCATION_RESULT_INVALID`、`ALBUM_PUBLISHED`、`ALBUM_DELETED`（agent 裁决，M3 审查） | C-albums-04、C-production-14 | JUDGE、SAME | M3 |
 | A16 | POST | `/albums/{album_id}:apply-plan` | 应用方案（原子）；`validate_only=true` 判方案是否仍可应用 | `If-Match`（`validate_only` 时可选）；查询 `validate_only?`；`{ job_id }` | `200` + `Album`（修订号 +1）；`validate_only` 时 `200 { ok: true }`，不写库 | `PRECONDITION_*`、`ALLOCATION_PLAN_STALE` 409（`conflicts[]`）、`ALLOCATION_PLAN_NOT_READY` 409（本册的分配 Job 尚未成功）、`ALBUM_PUBLISHED` 409、`ALLOCATION_PLAN_INVALID` 422（`job_id` 格式不对或不是本册的分配 Job） | 放弃方案只在前端；册行 `FOR UPDATE` 并在锁内复核状态与修订号；唯一性按应用后的整册状态判，件在本册方案未涉及的格 → `ITEM_ALREADY_IN_ALBUM`（agent 裁决，M3 审查） | C-albums-04 | JUDGE、SAME | M3 |
-| A17 | POST | `/albums/{album_id}:export` | 导出（Job） | 头 `Idempotency-Key`；`{ format? }`（不填用册上的交付导出器，填别的即投影，M11） | `202` + `Job`（`target = { ALBUM, id, export }`） | `ALBUM_NOT_PUBLISHED` 409、`EXPORTER_NOT_FOUND` 422 | 受理时冻结册修订号；成功 `result.files[]`；拒绝 = FAILED `ALBUM_EXPORT_REJECTED` + `failure.problems[]`；执行开始的快照事务里修订号不符或已撤回 = FAILED `ALBUM_CHANGED`；超过 512 MB = FAILED `ALBUM_EXPORT_TOO_LARGE`；原件缺失 = FAILED `ITEM_CONTENT_MISSING`；文件名或 ZIP 条目路径不合格 = FAILED `EXPORT_OUTPUT_INVALID`；Job 参数 `{ album_id, format? }`；带 `pack.json`、上限按导出器输出计（M11，ADR-0042 §9）；字节相同的范围是同一修订号且件数据未变（以上 agent 裁决，M3 审查）；防重回放先于对象状态检查（0014 §3） | C-exports-01、C-exports-02、C-exports-03、C-exports-05 | BYTES | M3 |
+| A17 | POST | `/albums/{album_id}:export` | 导出（Job） | 头 `Idempotency-Key`；`{ format? }`（不填用册上的交付导出器，填别的即投影，M12） | `202` + `Job`（`target = { ALBUM, id, export }`） | `ALBUM_NOT_PUBLISHED` 409、`EXPORTER_NOT_FOUND` 422 | 受理时冻结册修订号；成功 `result.files[]`；拒绝 = FAILED `ALBUM_EXPORT_REJECTED` + `failure.problems[]`；执行开始的快照事务里修订号不符或已撤回 = FAILED `ALBUM_CHANGED`；超过 512 MB = FAILED `ALBUM_EXPORT_TOO_LARGE`；原件缺失 = FAILED `ITEM_CONTENT_MISSING`；文件名或 ZIP 条目路径不合格 = FAILED `EXPORT_OUTPUT_INVALID`；Job 参数 `{ album_id, format? }`；带 `pack.json`、上限按导出器输出计（M12，ADR-0042 §9）；字节相同的范围是同一修订号且件数据未变（以上 agent 裁决，M3 审查）；防重回放先于对象状态检查（0014 §3） | C-exports-01、C-exports-02、C-exports-03、C-exports-05 | BYTES | M3 |
 | A18 | GET | `/album-placements` | 件详情「所在册位」 | `item_id`（必填） | `Page<Placement>` | — | 固定按册 id；排除已删除的册（agent 裁决，M3）；归 albums（items 不能依赖 albums，0012）；册状态前端本地筛 | C-items-03 | AGG | M3 |
 | A19 | POST | `/albums/{album_id}/candidates:search` | 册格候选 | `ItemQuery`（`product_id` 必填；`sort` 缺省 `["-recommended", "-created_at"]`，业务挑选序） | `Page<ItemRow>` | 同 I2 | 只读 POST；albums 调 items 服务（带排除集的候选查询与计数）并排除本册已放的件，分页与 `total` 必须服务端算；冻结产品不出候选，返回空页（ADR-0043 §4） | C-albums-02 | AGG | M3 |
 | A20 | POST | `/albums:apply-manifest` | 按槽位清单建册或更新册位（CLI 上传游戏仓库导出的清单） | `If-Match`（新建时不要，`validate_only` 时可选）；查询 `validate_only?`；`{ exporter, base_digest?, manifest: { format: "erp4.slot-manifest/1", game_id, pack, digest, slots: [{ name, renamed_from?, product_id, spec }] } }` | `200` + `Album` + 差异（新增、更新、改名、失效、冲突）；新建 `201`；`validate_only` 时 `200` 同一份差异，不写库 | `PRECONDITION_*`、`ALBUM_EXPORTER_MISMATCH` 409、`ALBUM_DELETED` 409、`ALBUM_PUBLISHED` 409、`ALBUM_MANIFEST_DIGEST_MISMATCH` 409（`base_digest` 不符）、`EXPORTER_NOT_FOUND` 422、`PRODUCT_*` 422、`VALIDATION_FAILED` 422 | 按 `(game_id, pack)` 找未删除的册；修订号 +1；审计 `ALBUM_APPLY_MANIFEST` 写差异；缺席的槽不删、标 `STALE`（ADR-0042 §10） | C-albums-10 | JUDGE、SAME | M12 |
@@ -517,7 +517,7 @@ X1、X2 为文本模型设置（ADR-0019 §12），记在 M5 名下（合同里�
 | games | `tools/{tool_name}:call`、`products/{product_id}:apply`、`products/{product_id}:recheck`（M10） |
 | jobs | `jobs/{id}:retry`、`jobs/{id}:cancel`、`jobs:batch-retry`、`jobs:batch-cancel` |
 | items | `items:search`、`items:count`、`items:batch-delete`、`items:export`、`items:import`、`items:clear`（dev）、`grade-ladders/{product_id}:preview` |
-| albums | `albums:apply-manifest`（M11）、`candidates:search`、`:set-slots`、`:publish`、`:withdraw`、`:copy`、`:set-cells`、`:allocate`、`:apply-plan`、`:export` |
+| albums | `albums:apply-manifest`（M12）、`candidates:search`、`:set-slots`、`:publish`、`:withdraw`、`:copy`、`:set-cells`、`:allocate`、`:apply-plan`、`:export` |
 | schedules | `:pause`、`:resume`、`:trigger` |
 | play | `play-shares/{id}:revoke` |
 | trash | `trash-entries:batch-restore`、`trash-entries:batch-purge` |
