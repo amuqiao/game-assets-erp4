@@ -2,7 +2,7 @@
 // the album's (rename first, then by name) and the plan that follows — one pure function chain, so `validate_only` and
 // the real application answer the same diff. A slot of a manifest-bound album is one slot with one cell of one
 // product; the plan keeps that: a changed product removes the old cell (its item leaves) and adds an empty one.
-import { canonicalJson, SLOT_NAME_MAX } from "@erp4/sdk";
+import { canonicalJson } from "./export.ts";
 import type { Issue } from "./issues.ts";
 
 /** One manifest slot as the use case hands it over: the `spec` already parsed by the product's schema. */
@@ -26,6 +26,9 @@ export interface ExistingSlot {
   readonly brief: string | null;
   readonly cell: { readonly id: string; readonly product_id: string; readonly item_id: string | null };
 }
+
+/** The longest slot name, in characters; the SDK publishes the same limit to clients (`SLOT_NAME_MAX`). */
+export const SLOT_NAME_MAX = 80;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what the rule refuses.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/u;

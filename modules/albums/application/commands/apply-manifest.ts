@@ -18,13 +18,29 @@ import {
   pairSlots,
   planManifest,
 } from "../../domain/manifest.ts";
-import type { ManifestApplication } from "../../interface/schemas.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
 import { hasExporter } from "../operators.ts";
 import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
 import { unmetCells } from "../spec.ts";
 
-export type ManifestRequest = z.output<typeof ManifestApplication>;
+/** A20's body as the interface parsed it (`ManifestApplication`). */
+export interface ManifestRequest {
+  readonly exporter: string;
+  readonly base_digest?: string | undefined;
+  readonly manifest: {
+    readonly format: string;
+    readonly game_id: string;
+    readonly pack: string;
+    readonly slots: readonly {
+      readonly name: string;
+      readonly renamed_from?: string | undefined;
+      readonly product_id: string;
+      readonly title?: string | undefined;
+      readonly brief?: string | undefined;
+      readonly spec: Record<string, unknown>;
+    }[];
+  };
+}
 
 export type ManifestOutcome =
   | { readonly kind: "CHECKED"; readonly digest: string; readonly diff: ManifestDiff }
