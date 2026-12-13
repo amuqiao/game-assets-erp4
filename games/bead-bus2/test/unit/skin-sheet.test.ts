@@ -2,7 +2,7 @@
 // 组图提示词上限 2500、试切写进报告、布局清单写进属性；切分按产品各取各的格，件数不符即失败，统一帧尺寸保持相对大小，
 // 带键色时拆层，锚点换算成帧坐标；界面图切分按交付规格做九宫格规整。
 import { ReportDocumentSchema } from "@erp4/sdk";
-import { blankImage, decodePng, encodePng, pickGrid } from "@erp4/sdk/png";
+import { blankImage, contentBox, decodePng, encodePng, pickGrid } from "@erp4/sdk/png";
 import { runJob, type TestInputItem } from "@erp4/sdk/testing";
 import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
@@ -168,6 +168,28 @@ describe("bead_bus2.asset_sheet_slice", () => {
     expect(output?.items[0]?.attributes.layers).toBeUndefined();
   });
 
+  test("fit_anchor decides where the content sits in the frame: bottom by default, center on request", async () => {
+    const { key_color: _, ...plain } = ATTRS;
+    const rows = async (params: Record<string, unknown>) => {
+      const { output } = await slice(
+        "bead_bus2.asset_sheet_slice",
+        { frame: { width: 96, height: 160 }, layers: false, ...params },
+        sheetItem(keyed, plain),
+      );
+      const frame = decodePng(output?.items[0]?.content.bytes ?? new Uint8Array());
+      const box = contentBox(frame) as { y: number; height: number };
+      return { top: box.y, bottom: frame.height - (box.y + box.height) };
+    };
+    const bottom = await rows({});
+    expect(bottom.bottom).toBe(0);
+    const centred = await rows({ fit_anchor: "center" });
+    expect(Math.abs(centred.top - centred.bottom)).toBeLessThanOrEqual(1);
+    const perItem = await rows({
+      item_frames: [{ target_slot: "car.red", width: 96, height: 160, fit_anchor: "center" }],
+    });
+    expect(perItem).toEqual(centred);
+  });
+
   test("an empty cell or an object in a cell that should be empty fails with BEAD_BUS2_SHEET_UNMET", async () => {
     const missing = encodePng(
       gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows, [1, 3, 4, 5, 6, 7, 8]),
@@ -205,6 +227,38 @@ describe("bead_bus2.asset_sheet_slice_ui", () => {
         sheetItem(keyed, ATTRS),
       ),
     ).rejects.toMatchObject({ code: "BEAD_BUS2_SHEET_UNMET", message: expect.stringContaining("缺交付规格：ui.play") });
+  });
+});
+
+describe("asset_sheet_slice_ui trims the block's transparent padding", () => {
+  const target = {
+    target_slot: "ui.play",
+    frame_width: 64,
+    frame_height: 32,
+    slice: { top: 8, right: 8, bottom: 8, left: 8 },
+  };
+  const bytesOf = async (params: Record<string, unknown>) => {
+    const { output } = await slice("bead_bus2.asset_sheet_slice_ui", params, sheetItem(keyed, ATTRS));
+    return output?.items[0]?.content.bytes ?? new Uint8Array();
+  };
+
+  test("margins are relative to the visible panel: the padding around the block does not change the result", async () => {
+    const tight = await bytesOf({ padding: 0, targets: [target] });
+    const padded = await bytesOf({ padding: 24, targets: [target] });
+    expect(padded).toEqual(tight);
+  });
+
+  test("zero margins (an icon) are contained and centred on both axes, not stretched", async () => {
+    const icon = { ...target, frame_width: 48, frame_height: 32, slice: { top: 0, right: 0, bottom: 0, left: 0 } };
+    const image = decodePng(await bytesOf({ padding: 24, targets: [icon] }));
+    expect([image.width, image.height]).toEqual([48, 32]);
+    const box = contentBox(image) as { x: number; y: number; width: number; height: number };
+    expect(Math.abs(box.x + (box.x + box.width) - 48)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.y + (box.y + box.height) - 32)).toBeLessThanOrEqual(1);
+    const bottomAnchored = decodePng(await bytesOf({ padding: 24, targets: [{ ...icon, fit_anchor: "bottom" }] }));
+    expect(contentBox(bottomAnchored)).toMatchObject({ y: expect.any(Number) });
+    const low = contentBox(bottomAnchored) as { y: number; height: number };
+    expect(low.y + low.height).toBeGreaterThanOrEqual(31);
   });
 });
 

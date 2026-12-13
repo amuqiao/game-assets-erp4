@@ -439,6 +439,13 @@ const UI_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, UI_ROLE];
 const largeFrameSide = (title: string) =>
   z.int().min(8).max(UPSCALE_SIDE_MAX).meta({ title, description: "交付尺寸（像素）；超过 2048 要声明放大" });
 
+/** 透明底内容在帧里的锚点；皮肤图默认 `bottom`（游戏对象的脚底基线），图标类给 `center`。 */
+export const FitAnchorChoice = choice({ bottom: "底边居中（脚底）", center: "水平垂直居中（图标）" });
+export const FitAnchorParam = FitAnchorChoice.default("bottom").meta({
+  title: "锚点",
+  description: "bottom：水平居中、底边贴留白线；center：水平垂直居中（图标）",
+});
+
 export const SkinImageGenerateParams = z
   .strictObject({
     ...common,
@@ -449,6 +456,7 @@ export const SkinImageGenerateParams = z
       description:
         "不透明单帧背景：裁切框用 Lanczos-3 放大到交付尺寸（生图画布最大 1536，@3x 背景要 2532）；声明后交付边长可到 4096，件记放大自与放大工序",
     }),
+    fit_anchor: FitAnchorParam,
     ...layeredParams,
     ...specifiedParams(SKIN_SPECIFIED),
   })
@@ -807,6 +815,7 @@ export const skinImageGenerate = defineJob({
       frame_height: params.frame_height,
       alpha: params.alpha,
       padding: STRIP_PADDING,
+      anchor: params.fit_anchor,
       ...(params.upscale ? { resample: resizeLanczos } : {}),
     });
     failOnEmpty(ctx, result.cells, params.frames, layout);
@@ -834,7 +843,7 @@ export const skinImageGenerate = defineJob({
       step(
         "规整（缩放与留白）",
         params.alpha
-          ? `各帧按内容框共同缩放 ${result.scale.toFixed(3)}，底边居中，留白 ${STRIP_PADDING * 100}%`
+          ? `各帧按内容框共同缩放 ${result.scale.toFixed(3)}，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}，留白 ${STRIP_PADDING * 100}%`
           : `各格按帧宽高比居中裁切后铺满，缩放 ${result.scale.toFixed(3)}`,
         [
           {

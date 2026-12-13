@@ -136,6 +136,21 @@ test("fitContain scales down to fit, bottom-aligned and centred; never scales up
   expect([small.width, small.height]).toEqual([10, 10]);
 });
 
+test("fitContain with the center anchor centres on both axes; bottom stays the default", () => {
+  const image = blankImage(10, 10);
+  rect(image, 0, 0, 10, 10, RED);
+  const alphaAt = (out: RgbaImage, x: number, y: number) => out.data[(y * out.width + x) * 4 + 3];
+  const center = fitContain(image, 30, 20, "center");
+  expect([alphaAt(center, 15, 5), alphaAt(center, 15, 14), alphaAt(center, 15, 4), alphaAt(center, 15, 15)]).toEqual([
+    255, 255, 0, 0,
+  ]);
+  expect([alphaAt(center, 10, 10), alphaAt(center, 19, 10), alphaAt(center, 9, 10), alphaAt(center, 20, 10)]).toEqual([
+    255, 255, 0, 0,
+  ]);
+  expect(fitContain(image, 30, 30).data).toEqual(fitContain(image, 30, 30, "bottom").data);
+  expect(alphaAt(fitContain(image, 30, 30), 15, 29)).toBe(255);
+});
+
 describe("sliceSheet spans", () => {
   /** 3 × 2 grid of 40 × 40 cells: a wide bar over cells 1–2 (top row), items in cell 3, 4, 5. */
   const wide = () => {

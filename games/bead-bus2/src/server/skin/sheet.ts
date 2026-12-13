@@ -17,8 +17,11 @@ import {
 } from "@erp4/sdk";
 import {
   type Canvas,
+  contentBox,
+  cropImage,
   decodePng,
   encodePng,
+  type FitAnchor,
   fitContain,
   GRID_MAX,
   type GridLayout,
@@ -51,6 +54,8 @@ import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
 import {
   buyGrid,
   CANVASES,
+  FitAnchorChoice,
+  FitAnchorParam,
   generateStep,
   layeredRow,
   nineSliceJudgement,
@@ -719,6 +724,7 @@ export const AssetSheetSliceParams = z
           target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽" }),
           width: frameSide("帧宽"),
           height: frameSide("帧高"),
+          fit_anchor: FitAnchorChoice.optional(),
         }),
       )
       .min(1)
@@ -729,6 +735,11 @@ export const AssetSheetSliceParams = z
         description:
           "个别件用自己的交付尺寸（盖过统一帧尺寸）：尺寸相同的件共用一个系数（相对大小不变），各尺寸互不影响；没列出的件用统一帧尺寸",
       }),
+    fit_anchor: FitAnchorParam.meta({
+      title: "锚点",
+      description:
+        "帧里内容的位置（统一帧尺寸与逐件帧尺寸都用）：bottom 水平居中、底边贴帧底；center 水平垂直居中；逐件可覆盖",
+    }),
     layers: z
       .boolean()
       .default(true)
@@ -744,9 +755,18 @@ export const AssetSheetSliceParams = z
 
 /**
  * 帧尺寸：`sizes[i]` 是第 i 块的交付尺寸。尺寸相同的块共用一个系数（其中最紧的块刚好放下，相对大小不变），每块缩放后
- * 底边居中放进帧；尺寸不同的块互不影响。返回每块的帧图与系数。
+ * 按锚点（`fit_anchor`，默认底边居中）放进帧；尺寸不同的块互不影响。返回每块的帧图与系数。
  */
-function uniformFrames(pieces: readonly SlicePiece[], sizes: readonly { width: number; height: number }[]) {
+function uniformFrames(
+  blocks: readonly SlicePiece[],
+  sizes: readonly { width: number; height: number }[],
+  anchors: readonly FitAnchor[],
+) {
+  // 块带切分留的透明边：先裁到内容框，锚点与系数才相对可见的内容（脚底才真正贴帧底）。
+  const pieces = blocks.map((b) => {
+    const box = contentBox(b.image);
+    return { ...b, image: box === null ? b.image : cropImage(b.image, box) };
+  });
   const key = (i: number) => `${sizes[i]?.width}x${sizes[i]?.height}`;
   const factors = new Map<string, number>();
   pieces.forEach((p, i) => {
@@ -767,6 +787,7 @@ function uniformFrames(pieces: readonly SlicePiece[], sizes: readonly { width: n
       ),
       width,
       height,
+      anchors[i],
     );
   });
   return { factors: images.map((_, i) => factors.get(key(i)) as number), images };
@@ -809,6 +830,9 @@ export const assetSheetSlice = defineJob({
               const own = params.item_frames?.find((f) => f.target_slot === m.cell.slot);
               return own ?? (params.frame as { width: number; height: number });
             }),
+            mine.map(
+              (m) => params.item_frames?.find((f) => f.target_slot === m.cell.slot)?.fit_anchor ?? params.fit_anchor,
+            ),
           );
     const key =
       params.layers && sheet.keyColor !== null
@@ -825,7 +849,7 @@ export const assetSheetSlice = defineJob({
                 params.item_frames === undefined
                   ? `，整张系数 ${(framed.factors[0] as number).toFixed(4)}`
                   : `，另有 ${params.item_frames.length} 件按自己的帧尺寸（同尺寸的件共用一个系数）`
-              }，底边居中（${processText(RESIZE_PROCESS)}）`,
+              }，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
         ],
       },
     ]);
@@ -882,6 +906,10 @@ const UiTarget = z
       .strictObject({ top: sliceSide("上"), right: sliceSide("右"), bottom: sliceSide("下"), left: sliceSide("左") })
       .meta({ title: "九宫格边距" }),
     residual_max: residualMax,
+    fit_anchor: choice({ bottom: "底边居中（脚底）", center: "水平垂直居中（图标）" }).default("center").meta({
+      title: "锚点",
+      description: "边距全为 0（图标）时不做九宫格，等比放进帧、按锚点放置；界面图默认 center",
+    }),
   })
   .superRefine((t, issue) => {
     if (t.slice.left + t.slice.right >= t.frame_width)
@@ -937,8 +965,44 @@ export const assetSheetSliceUi = defineJob({
     const sliced = sliceStep("切分", sheet.result, sheet.placed);
     const items = mine.map(({ cell, piece }) => {
       const target = params.targets.find((t) => t.target_slot === cell.slot) as z.output<typeof UiTarget>;
-      const fitted = nineSliceFit(piece.image, target.frame_width, target.frame_height, target.slice);
       const { top, right, bottom, left } = target.slice;
+      // 块带切分留的透明边：先裁到内容框再量边距与规整，边距才是相对可见的面板。
+      const content = contentBox(piece.image);
+      if (content === null) return ctx.fail("BEAD_BUS2_SHEET_UNMET", `${cell.slot} 的块没有内容`);
+      const trimmed = cropImage(piece.image, content);
+      const icon = top + right + bottom + left === 0;
+      if (icon) {
+        const image = fitContain(trimmed, target.frame_width, target.frame_height, target.fit_anchor);
+        return {
+          attributes: {
+            target_slot: cell.slot,
+            frames: 1,
+            frame_width: target.frame_width,
+            slice_top: 0,
+            slice_right: 0,
+            slice_bottom: 0,
+            slice_left: 0,
+          },
+          content: { bytes: encodePng(image), media_type: "image/png" },
+          report: report([
+            conclusionTable([
+              {
+                item: "块",
+                requirement: `第 ${piece.cell + 1} 格 ${formatCell(cell)}`,
+                measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
+                verdict: piece.crosses ? "注意（越格）" : "通过",
+              },
+            ]),
+            sliced,
+            step(
+              "放进帧",
+              `裁到内容框后等比放进 ${target.frame_width} × ${target.frame_height}，${target.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}（${processText(RESIZE_PROCESS)}）`,
+              [],
+            ),
+          ]),
+        };
+      }
+      const fitted = nineSliceFit(trimmed, target.frame_width, target.frame_height, target.slice);
       const blocks: ReportBlock[] = [
         conclusionTable([
           {
@@ -949,7 +1013,7 @@ export const assetSheetSliceUi = defineJob({
           },
           nineSliceRow(target.slice, [
             {
-              ...nineSliceJudgement(piece.image, fitted, target.slice, target.residual_max),
+              ...nineSliceJudgement(trimmed, fitted, target.slice, target.residual_max),
               residual: `${fitted.residual.top} / ${fitted.residual.right} / ${fitted.residual.bottom} / ${fitted.residual.left}`,
             },
           ]),

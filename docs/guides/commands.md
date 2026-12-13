@@ -79,9 +79,9 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 png layers` | `png layers <in.png> --out <out.png> [--key #FF00FF] [--json]`：键色拆成明暗、细节、高光三层，按行叠放（分层皮肤的格式） |
 | `erp4 png tint` | `png tint <in.png> --colors <#RRGGBB,…> --out <out.png> [--layered] [--key #FF00FF]`：每个颜色上色一份并排；`--layered` 表示输入已是分层图 |
 | `erp4 png sheet` | `png sheet <a.png> <b.png>… --out <out.png> [--columns n] [--background checker\|#RRGGBB] [--title 文字] [--labels a,b,…]`：带标签的对照图（标签默认取文件名） |
-| `erp4 png strip` | `png strip <网格.png> --grid <行>x<列> --frames n --frame <宽>x<高> --out <out.png> [--opaque] [--padding 0–0.4] [--json]`：网格转等帧横条 |
+| `erp4 png strip` | `png strip <网格.png> --grid <行>x<列> --frames n --frame <宽>x<高> --out <out.png> [--opaque] [--padding 0–0.4] [--anchor bottom\|center] [--json]`：网格转等帧横条（默认底边居中，`center` 水平垂直居中） |
 | `erp4 png nine` | `png nine <in.png> --size <宽>x<高> --slice <上,右,下,左> --out <out.png> [--trim] [--json]`：九宫格规整，报边带残差 |
-| `erp4 png resize` | `png resize <in.png> --size <宽>x<高> --out <out.png> [--fit stretch\|contain]`：面积平均缩放；`contain` 等比放进透明画布、底边居中、不放大 |
+| `erp4 png resize` | `png resize <in.png> --size <宽>x<高> --out <out.png> [--fit stretch\|contain] [--anchor bottom\|center]`：面积平均缩放；`contain` 等比放进透明画布、不放大，默认底边居中，`--anchor center` 水平垂直居中 |
 | `erp4 png measure` | `png measure <in.png>… [--key #FF00FF]`：打印 JSON 读数：尺寸、内容框、alpha 分布、键色占比、左右对称度、去溢色残留 |
 | `erp4 audio normalize` | `audio normalize <in> --out <out.wav> --channels 1\|2 --lufs <n> [--true-peak <dBTP>] [--max-limiter-gain <dB>] [--max-head-silence <ms>] [--max-tail-silence <ms>] [--max-duration <ms>] [--json]`：解码 WAV、MP3、OGG，规整成规范 WAV（48 kHz 16 位）并按目标响度归一；负数要写成 `--lufs=-14` |
 | `erp4 audio trim` | `audio trim <in> --start <ms> --length <ms> [--fade <ms>] --out <out.wav> [--json]`：按乐句截取（目标长度 0.7–1.0 倍间能量最低处截断，尾部淡出） |

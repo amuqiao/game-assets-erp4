@@ -11,6 +11,7 @@ import {
   DEFAULT_KEY_COLOR,
   decodePng,
   encodePng,
+  type FitAnchor,
   fitContain,
   gridLayout,
   gridToStrip,
@@ -294,13 +295,22 @@ const sheet: Command = {
 const strip: Command = {
   name: "png strip",
   usage:
-    "png strip <grid.png> --grid <rows>x<columns> --frames <n> --frame <W>x<H> --out <out.png> [--opaque] [--padding <0–0.4>] [--json]",
+    "png strip <grid.png> --grid <rows>x<columns> --frames <n> --frame <W>x<H> --out <out.png> [--opaque] [--padding <0–0.4>] [--anchor bottom|center] [--json]",
   summary: "Turn a grid of frames into a horizontal strip of equal frames",
   details: [
-    "Transparent (default): each frame is cut to its content, all scaled by one factor and bottom-centred.",
+    "Transparent (default): each frame is cut to its content, all scaled by one factor and placed by --anchor (bottom: bottom-centred, default; center: centred on both axes).",
     "--opaque: each cell is centre-cropped to the frame's aspect and scaled to fill.",
   ],
-  options: { grid: str, frames: str, frame: str, out: str, opaque: { type: "boolean" }, padding: str, json },
+  options: {
+    grid: str,
+    frames: str,
+    frame: str,
+    out: str,
+    opaque: { type: "boolean" },
+    padding: str,
+    anchor: str,
+    json,
+  },
   async run(call) {
     const [input] = inputs(call, 1, 1) as [string];
     const [rows, columns] = pair(required(call, "grid"), "--grid");
@@ -308,6 +318,7 @@ const strip: Command = {
     const [fw, fh] = pair(required(call, "frame"), "--frame");
     const out = required(call, "out");
     const padding = decimal(call, "padding", 0.06, 0, 0.4);
+    const anchor = anchorOf(call);
     const image = await load(input);
     const result = step("strip", () =>
       gridToStrip(image, gridLayout(columns, rows, { width: image.width, height: image.height }), {
@@ -316,6 +327,7 @@ const strip: Command = {
         frame_height: fh,
         alpha: !flag(call, "opaque"),
         padding,
+        anchor,
       }),
     );
     const readings = { scale: result.scale, empty: result.empty, extra: result.extra, cells: result.cells };
@@ -356,11 +368,19 @@ const nine: Command = {
   },
 };
 
+function anchorOf(call: Call): FitAnchor {
+  const anchor = text(call, "anchor") ?? "bottom";
+  if (anchor !== "bottom" && anchor !== "center")
+    throw new UsageError(`--anchor must be bottom or center, got "${anchor}"`);
+  return anchor;
+}
+
 const resize: Command = {
   name: "png resize",
-  usage: "png resize <in.png> --size <W>x<H> --out <out.png> [--fit stretch|contain]",
-  summary: "Resize by area average; contain keeps the aspect on a transparent canvas, bottom-centred, never enlarging",
-  options: { size: str, out: str, fit: str },
+  usage: "png resize <in.png> --size <W>x<H> --out <out.png> [--fit stretch|contain] [--anchor bottom|center]",
+  summary:
+    "Resize by area average; contain keeps the aspect on a transparent canvas, never enlarging, placed by --anchor (bottom-centred by default)",
+  options: { size: str, out: str, fit: str, anchor: str },
   async run(call) {
     const [input] = inputs(call, 1, 1) as [string];
     const [width, height] = pair(required(call, "size"), "--size");
@@ -369,7 +389,7 @@ const resize: Command = {
     if (fit !== "stretch" && fit !== "contain") throw new UsageError(`--fit must be stretch or contain, got "${fit}"`);
     const image = await load(input);
     const resized = step("resize", () =>
-      fit === "stretch" ? resizeRgba(image, width, height) : fitContain(image, width, height),
+      fit === "stretch" ? resizeRgba(image, width, height) : fitContain(image, width, height, anchorOf(call)),
     );
     await save(out, encodePng(resized));
     call.io.out(`${out}: ${width}x${height}`);

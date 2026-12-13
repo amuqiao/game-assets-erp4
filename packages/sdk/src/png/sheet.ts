@@ -5,7 +5,7 @@
 // 4. 每格丢掉贴格边的小碎片（邻格溢出）与噪点，校验件数（空格、多出物体都是问题）；
 // 5. 按包围盒裁切并留边（只留本块与它的抗锯齿边），整张一个缩放系数。
 // 全部纯 TS、确定性；问题全部列出，由调用方决定失败。
-import { type Box, blankImage, type ProcessIdentity, type RgbaImage, resizeRgba } from "./frames.ts";
+import { type Box, blankImage, type FitAnchor, type ProcessIdentity, type RgbaImage, resizeRgba } from "./frames.ts";
 
 export const SHEET_SLICE_PROCESS: ProcessIdentity = Object.freeze({ id: "sheet_slice", version: 1 });
 
@@ -377,13 +377,13 @@ export function sliceSheet(
   return { pieces, cells: cellReadings, problems, clean: cleaned.readings, options: o };
 }
 
-/** 等比放进 `width` × `height` 的透明画布：底边对齐、水平居中（放得下就不放大）。 */
-export function fitContain(image: RgbaImage, width: number, height: number): RgbaImage {
+/** 等比放进 `width` × `height` 的透明画布（放得下就不放大）：`bottom`（默认）底边对齐、水平居中；`center` 水平垂直居中。 */
+export function fitContain(image: RgbaImage, width: number, height: number, anchor: FitAnchor = "bottom"): RgbaImage {
   const scale = Math.min(1, width / image.width, height / image.height);
   const [w, h] = [Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale))];
   const scaled = scale === 1 ? image : resizeRgba(image, w, h);
   const out = blankImage(width, height);
-  const [ox, oy] = [Math.floor((width - w) / 2), height - h];
+  const [ox, oy] = [Math.floor((width - w) / 2), anchor === "center" ? Math.floor((height - h) / 2) : height - h];
   for (let y = 0; y < h; y++)
     out.data.set(scaled.data.subarray(y * w * 4, (y + 1) * w * 4), ((oy + y) * width + ox) * 4);
   return out;

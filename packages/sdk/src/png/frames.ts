@@ -1,7 +1,7 @@
 // 帧素材的工序（ADR-0042 §6，M11 阶段 2a）：普通函数，不登记成工艺，每处只有一种做法；带身份常量 `{ id, version }`，
 // 由游戏写进报告。全部是纯 TS、确定性（同输入同输出，只用固定的遍历顺序）。
 // - 缩放 `resizeRgba`：面积平均（盒式滤波按覆盖比例加权），在预乘 alpha 下做，透明边不发黑；
-// - 网格转横条 `gridToStrip`：一张按网格画了 N 帧的图 → 按格切开 → 各帧取内容框 → 共同比例缩放、底边居中、留白
+// - 网格转横条 `gridToStrip`：一张按网格画了 N 帧的图 → 按格切开 → 各帧取内容框 → 共同比例缩放、按锚点（`FitAnchor`，默认底边居中，图标用水平垂直居中）放置、留白
 //   （不透明时按帧宽高比铺满裁切）→ 横向拼接；读出每格是否为空、是否触边、多画了哪几格；
 // - 九宫格规整 `nineSliceFit`：按交付尺寸与边距把四角等比搬运、边带单向拉伸、中心双向拉伸，再把边带沿拉伸方向取
 //   平均，游戏里拉伸时边带不变形；读出规整前的边带残差。
@@ -22,6 +22,12 @@ export interface ProcessIdentity {
 export const RESIZE_PROCESS: ProcessIdentity = Object.freeze({ id: "resize_area", version: 1 });
 export const GRID_STRIP_PROCESS: ProcessIdentity = Object.freeze({ id: "grid_strip", version: 1 });
 export const NINE_SLICE_PROCESS: ProcessIdentity = Object.freeze({ id: "nine_slice", version: 2 });
+
+/**
+ * 内容放进帧时的锚点：`bottom` 水平居中、底边贴留白线（脚底基线对齐，游戏对象的皮肤图）；`center` 水平垂直都居中
+ * （图标、按钮）。
+ */
+export type FitAnchor = "bottom" | "center";
 
 /** alpha 不低于它的像素算内容（低于它的是抗锯齿的淡边或杂点，不撑大内容框）。 */
 export const CONTENT_ALPHA_MIN = 32;
@@ -239,6 +245,8 @@ export interface GridStripOptions {
   readonly alpha: boolean;
   /** 留白占帧宽、帧高的比例（每边，0–0.4），只在透明底时用。 */
   readonly padding: number;
+  /** 透明底时内容在帧里的锚点；默认 `bottom`。 */
+  readonly anchor?: FitAnchor;
   /** 不透明时每格裁切框缩到帧尺寸用的重采样；默认面积平均 `resizeRgba`（放大等于最近邻），放大背景传 `resizeLanczos`。 */
   readonly resample?: (image: RgbaImage, width: number, height: number) => RgbaImage;
 }
@@ -311,7 +319,8 @@ export function gridToStrip(image: RgbaImage, layout: GridLayout, options: GridS
         Math.max(1, Math.min(fw, Math.round(c.content.width * scale))),
         Math.max(1, Math.min(baseline, Math.round(c.content.height * scale))),
       ];
-      paste(frame, resizeRgba(source, w, h), Math.floor((fw - w) / 2), baseline - h);
+      const y = (options.anchor ?? "bottom") === "center" ? Math.floor((fh - h) / 2) : baseline - h;
+      paste(frame, resizeRgba(source, w, h), Math.floor((fw - w) / 2), y);
       return frame;
     }),
   );

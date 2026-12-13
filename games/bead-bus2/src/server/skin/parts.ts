@@ -23,6 +23,7 @@ import {
   buyGrid,
   CANVASES,
   conclusionRows,
+  FitAnchorParam,
   failOnEmpty,
   generateStep,
   layeredRow,
@@ -57,6 +58,7 @@ const Part = z.strictObject({
   frame_width: side("宽"),
   frame_height: side("高"),
   anchors: AnchorsParam.optional(),
+  fit_anchor: FitAnchorParam,
 });
 
 export const SkinPartsGenerateParams = z
@@ -129,6 +131,7 @@ export const skinPartsGenerate = defineJob({
         frame_height: part.frame_height,
         alpha: params.alpha,
         padding: STRIP_PADDING,
+        anchor: part.fit_anchor,
       });
       const { strip } = fitted;
       const layered = params.key === undefined ? null : layerStrip(strip, params.key);

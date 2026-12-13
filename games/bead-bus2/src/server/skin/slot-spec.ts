@@ -12,6 +12,9 @@ const unique = (list: readonly string[] | undefined) => list === undefined || ne
 const sameList = (attribute: string, value: readonly string[] | undefined): Condition[] =>
   value === undefined ? [] : [{ attribute, op: "EQ", value: [...value] }];
 
+/** 内容在帧里的锚点（工序见 `FitAnchor`）；不写按产品取默认：皮肤图 `bottom`（脚底基线），界面图 `center`。 */
+const fitAnchor = z.enum(["bottom", "center"]).optional();
+
 const largeSide = z.int().min(1).max(UPSCALE_SIDE_MAX);
 
 const SkinSpec = z
@@ -22,6 +25,7 @@ const SkinSpec = z
     upscale: z.literal(true).optional(),
     frames: z.int().min(1).max(FRAMES_MAX),
     alpha: z.boolean(),
+    fit_anchor: fitAnchor,
     layers: names(4).optional(),
     channel: z.string().regex(STATE_NAME).optional(),
     states: names(FRAMES_MAX).optional(),
@@ -70,6 +74,7 @@ const UiSpec = z
     width: side,
     height: side,
     alpha: z.boolean(),
+    fit_anchor: fitAnchor,
     slice: z.strictObject({
       top: z.int().min(0),
       right: z.int().min(0),

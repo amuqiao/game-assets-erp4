@@ -118,6 +118,20 @@ describe("gridToStrip", () => {
     );
   });
 
+  test("the center anchor centres every frame on both axes; the default stays bottom", () => {
+    const options = { frames: 3, frame_width: 20, frame_height: 20, alpha: true, padding: 0.1 } as const;
+    const centred = gridToStrip(sheet(), layout, { ...options, anchor: "center" });
+    for (let f = 0; f < 3; f++) {
+      const box = contentBox(centred.strip, { x: f * 20, y: 0, width: 20, height: 20 });
+      expect(box && Math.abs(box.y + (box.y + box.height) - 20)).toBeLessThanOrEqual(1);
+      expect(box && Math.abs(box.x - f * 20 + (box.x + box.width - (f + 1) * 20))).toBeLessThanOrEqual(1);
+    }
+    expect(gridToStrip(sheet(), layout, { ...options, anchor: "bottom" }).strip.data).toEqual(
+      gridToStrip(sheet(), layout, options).strip.data,
+    );
+    expect(centred.scale).toBeCloseTo(0.8);
+  });
+
   test("an empty frame cell and a drawn cell past the frames are both reported", () => {
     const image = sheet();
     const result = gridToStrip(image, layout, {
