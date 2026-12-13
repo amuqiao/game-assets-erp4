@@ -1213,6 +1213,29 @@ M1 已有的 `jobs.job_inputs` / `jobs.job_outputs` 承载原料绑定与产出�
 
 **1536 画布**（块 4）：`IMAGE_SIZES` 加 `1536x1536`，fake 供应商按尺寸出图无需改动。只有组图用这一档（`SHEET_CANVASES`，排在最前，格形状相同时优先），所以 2 × 2、3 × 3 这类方网格每格从 512 变为 768；皮肤图与零件套仍用原来三档，免得每张都按大图付费（agent 裁决）。
 
+#### 阶段 3a 收尾细化计划（agent 定稿，2026-12-13，已按对抗审查修订）
+
+**为什么**：3a 已落地 SDK 工序、`audio` 模块的生成与证据、导入与规整、合成和工作台的试听。还差几件事，补齐后音频的「生成 → 规整 → 看证据」才是完整的基建：
+- V1–V4 的路由已写好，但没有挂上合同；
+- 工作台不能设音频供应商，也看不到音频证据；
+- 游戏 Job 读不到音频证据，也没有调用模型的生产 Job。
+
+用户 2026-12-13 定下这一步只做基建，不出具体内容、不花钱。
+
+| # | 块 | 内容 | 测试 |
+| --- | --- | --- | --- |
+| 1 | 合同推到 M11 | `modules/audio/module.ts` 把 V1–V4 并入返回的 `routes`；`CONTRACT_MILESTONE` 改为 M11；`pnpm contract:export` 并重新生成 `api-types`。ADR-0040 改两处：`AudioSettings` 与 V4 请求体改为按 `kind` 的两对 `{ sfx, music }`（与代码一致）；A20 与册字段的说明改记 M12，里程碑列表补 M12。roadmap 按 ADR-0042 §19 拆成「M11 内容产品与音频」与「M12 册即交付包」 | contract |
+| 2 | 平台：游戏读音频证据 | production 的 `AudioPort` 加 `readEvidence`；SDK `GameContext` 加 `readAudioEvidence(id)`，在 `gameContext` 接线；证据过期同样报 `EVIDENCE_EXPIRED` | unit、integration |
+| 3 | 工作台 | 算子页加音频一节：两对默认值（音效、音乐）共用一个 `ETag`、一起保存，密钥变量名 `ERP4_GEMINI_API_KEY`；不硬套图片的单对表单。Job 详情加音频证据：V1 按 `job_id` 子树筛（照图片证据），V2 播放，过期显示 410 的原因 | web unit、e2e（fake） |
+| 4 | 珠车：模型生成 | 新建两个 `ORCHESTRATED` 类型 `bead_bus2.sfx_generate`、`bead_bus2.music_generate`（`child_types: [audio.generate]`）。现有的合成、规整、定版保持 `LEAF`，不花钱，不冻结音频设置。<br>流程如下：<br>1. 必绑一件声音风格。<br>2. 表单的描述是提示词主体，原样写入件；名称、分类为必填参数。<br>3. 提示词 = 风格前缀 + 描述 + 时长与结构（如「2 秒，上扬后收住」）+ 禁止事项。<br>4. 提交子 Job 前，按冻结模型核对提示词上限与时长，超出用游戏自己的失败码。<br>5. 子 Job 返回后，`readAudioEvidence` 解码，按乐句截取（音效与音乐都可截；音乐还可循环），再规整产出件。<br>6. 来源与报告记模型、完整提示词、证据（`AUDIO` 块）；规整失败时，失败信息带上 `evidence_id`。<br>表单说明写明：音效的模型生成只用于有音高的短提示音，写实音效用合成。参考音频不加生成 Job（声音风格靠导入就够，暂无使用方） | unit（注入一段 MP3 证据，走解码路径）、job-contract、integration（fake） |
+| 5 | 文档 | ADR-0042：§7 官方核对（已写）；§6 的 `audio.generate` 统一为不收 `references`；README、本节落地结果 | contract |
+| 6 | 全量测试 | 机器空闲时跑全量 | 全量 |
+
+**不做**：
+- 不发真实付费调用。第一次真实调用要用户批准：Clip 与 3.5 各试一次，约 $0.12，核对入口和 3.5 的实际时长；先单次，确认后才开批量。
+- 不出具体音效与音乐。
+- gaa 复用挂起，留到内容打磨阶段。
+
 ## 4. 每个里程碑的流程
 
 按 [ADR-0041 §6](adr/0041-fullstack-layers-and-contracts.md) 推进，一个里程碑一个竖切片：
