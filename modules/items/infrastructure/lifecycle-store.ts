@@ -44,13 +44,25 @@ export function itemLifecycleStore(): ItemLifecycleStore {
 
     async renameLadder(tx, gameId, from, to) {
       const { db } = connOf(tx);
-      await db.execute(sql`DELETE FROM items.grade_ladders WHERE game_id = ${gameId} AND product_id = ${to}`);
+      const found = await db.execute(
+        sql`SELECT product_id, source FROM items.grade_ladders WHERE game_id = ${gameId} AND product_id IN (${from}, ${to})`,
+      );
+      const ladders = found.rows as { product_id: string; source: string }[];
+      const old = ladders.find((l) => l.product_id === from);
+      const target = ladders.find((l) => l.product_id === to);
       const buried = await db.execute(
         sql`DELETE FROM items.grade_tombstones WHERE game_id = ${gameId} AND product_id = ${from} RETURNING grade_id, created_at`,
       );
-      await db.execute(
-        sql`UPDATE items.grade_ladders SET product_id = ${to} WHERE game_id = ${gameId} AND product_id = ${from}`,
-      );
+      // A ladder of the code's default is the code's to write: the renamed product's own row (the new code's default)
+      // stays. A runtime ladder is the user's: it moves, and the target's own row is dropped.
+      if (old !== undefined && old.source !== "RUNTIME" && target !== undefined)
+        await db.execute(sql`DELETE FROM items.grade_ladders WHERE game_id = ${gameId} AND product_id = ${from}`);
+      else {
+        await db.execute(sql`DELETE FROM items.grade_ladders WHERE game_id = ${gameId} AND product_id = ${to}`);
+        await db.execute(
+          sql`UPDATE items.grade_ladders SET product_id = ${to} WHERE game_id = ${gameId} AND product_id = ${from}`,
+        );
+      }
       for (const t of buried.rows as { grade_id: string; created_at: Date }[])
         await db.execute(
           sql`INSERT INTO items.grade_tombstones (game_id, product_id, grade_id, created_at) VALUES (${gameId}, ${to}, ${t.grade_id}, ${t.created_at})`,

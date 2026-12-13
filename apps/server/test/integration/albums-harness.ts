@@ -97,6 +97,8 @@ export interface AlbumsHarness {
   /** Plain SQL for assertions and arranging rows. */
   readonly sql: pg.Pool;
   readonly storage: S3Storage;
+  /** The object bucket: a later harness on the same database passes it as `bucket` to read the same files. */
+  readonly bucket: string;
   close(options?: { keepDatabase?: boolean }): Promise<void>;
 }
 
@@ -105,6 +107,7 @@ export async function openAlbumsHarness(
   options: {
     games?: readonly GameDeclaration[];
     testDb?: TestDatabase;
+    bucket?: string;
     poolMax?: number;
     /** Runs the Job engine's worker in this process. */
     worker?: boolean;
@@ -118,7 +121,8 @@ export async function openAlbumsHarness(
     await migrateEngine(testDb.url);
   }
   const { s3 } = testServices();
-  const storage: S3Storage = createS3Storage({ ...s3, forcePathStyle: true, bucket: uniqueBucketName() });
+  const bucket = options.bucket ?? uniqueBucketName();
+  const storage: S3Storage = createS3Storage({ ...s3, forcePathStyle: true, bucket });
   await storage.ensureBucket();
   const database = createDatabase({
     url: testDb.url,
@@ -160,6 +164,7 @@ export async function openAlbumsHarness(
     holders,
     sql,
     storage,
+    bucket,
     async close(closeOptions = {}) {
       await sql.end();
       await app.close();

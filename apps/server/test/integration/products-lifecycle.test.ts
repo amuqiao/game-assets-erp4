@@ -1,0 +1,537 @@
+// The product lifecycle on the assembled host (ADR-0043), PostgreSQL + MinIO: a first assembly registers the products
+// and the data, a second one with changed code (and the Job engine's worker) syncs them into a plan, which is read,
+// confirmed (`products.apply` runs as a Job) and judged by what it leaves behind. One scenario per describe.
+import { randomUUID } from "node:crypto";
+import { runInContext, sha256Hex } from "@erp4/platform";
+import { defineGame, defineJob, defineProduct, type GameDeclaration, z } from "@erp4/sdk";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  type AlbumsHarness,
+  call,
+  cellsOf,
+  createAlbum,
+  etagOf,
+  GAME,
+  type JobBody,
+  openAlbumsHarness,
+  place,
+  settled,
+} from "./albums-harness.ts";
+
+const control = { gate: null as Promise<void> | null };
+
+interface Variant {
+  /** The upper bound of the card's `power`. */
+  readonly powerMax?: number;
+  /** A new required `faction` GIVEN attribute. */
+  readonly faction?: boolean;
+  /** The card is declared as `unit` with `strength`, formerly `card` with `power`. */
+  readonly renamed?: boolean;
+  readonly relic?: boolean;
+}
+
+function lifeGame(v: Variant = {}): GameDeclaration {
+  const cardId = v.renamed === true ? "unit" : "card";
+  const power = v.renamed === true ? "strength" : "power";
+  const attributes = (powerName: string) => [
+    { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true } as const,
+    {
+      name: powerName,
+      ...(v.renamed === true ? { formerly: ["power"] } : {}),
+      title: "强度",
+      type: "INTEGER",
+      required: true,
+      source: "GIVEN",
+      constraints: { min: 0, max: v.powerMax ?? 100 },
+    } as const,
+    ...(v.faction === true
+      ? [
+          {
+            name: "faction",
+            title: "阵营",
+            type: "ENUM",
+            enum_values: [
+              { value: "A", title: "甲" },
+              { value: "B", title: "乙" },
+            ],
+            required: true,
+            source: "GIVEN",
+          } as const,
+        ]
+      : []),
+  ];
+  const card = defineProduct({
+    id: cardId,
+    ...(v.renamed === true ? { formerly: ["card"] } : {}),
+    title: "卡",
+    attributes: attributes(power),
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+    default_grades: [{ id: "strong", title: "强", groups: [[{ attribute: power, op: "RANGE", value: { min: 50 } }]] }],
+  });
+  const relic = defineProduct({
+    id: "relic",
+    title: "遗物",
+    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+  });
+  const deck = defineProduct({
+    id: "deck",
+    title: "卡组",
+    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    title_attribute: "name",
+    media: { content: ["text/plain"] },
+    sources: [{ role: "base", title: "底", product: "relic", required: false }],
+  });
+  const makeCard = defineJob({
+    type: "card.make",
+    title: "做卡",
+    description: "做一张卡",
+    kind: "PRODUCTION",
+    execution: "LEAF",
+    product: cardId,
+    max_items: 1,
+    params: z.strictObject({ name: z.string().meta({ title: "名称" }), power: z.int().meta({ title: "强度" }) }),
+    errors: [],
+    async execute(_ctx, params) {
+      await control.gate;
+      return {
+        items: [
+          {
+            attributes: { name: params.name, [power]: params.power },
+            content: { bytes: new TextEncoder().encode(params.name), media_type: "text/plain" },
+          },
+        ],
+      };
+    },
+  });
+  const makeRelic = defineJob({
+    type: "relic.make",
+    title: "做遗物",
+    description: "做一件遗物",
+    kind: "PRODUCTION",
+    execution: "LEAF",
+    product: "relic",
+    max_items: 1,
+    params: z.strictObject({ name: z.string().meta({ title: "名称" }) }),
+    errors: [],
+    async execute(_ctx, params) {
+      return {
+        items: [
+          {
+            attributes: { name: params.name },
+            content: { bytes: new TextEncoder().encode(params.name), media_type: "text/plain" },
+          },
+        ],
+      };
+    },
+  });
+  const withRelic = v.relic !== false;
+  return defineGame({
+    id: GAME,
+    title: "书架",
+    errorPrefix: "SHELF",
+    products: [card, ...(withRelic ? [relic, deck] : [])],
+    jobs: [makeCard, ...(withRelic ? [makeRelic] : [])],
+  });
+}
+
+interface Made {
+  readonly attributes: Record<string, unknown>;
+  readonly sources?: readonly { role: string; position: number | null; item_id: string }[];
+}
+
+/** Creates items of a product through the items service (ledger first, then the bytes, as production does). */
+async function makeItems(h: AlbumsHarness, productId: string, items: readonly Made[]): Promise<string[]> {
+  const prepared = items.map((item) => {
+    const bytes = new TextEncoder().encode(`${productId}-${randomUUID()}`);
+    return {
+      bytes,
+      item: {
+        attributes: item.attributes,
+        content: { sha256: sha256Hex(bytes), size_bytes: bytes.byteLength, media_type: "text/plain" },
+        report: null,
+        sources: item.sources ?? [],
+        recommended: false,
+      },
+    };
+  });
+  await h.database.transaction(async (tx) => {
+    for (const p of prepared) await h.items.registerBlob(tx, p.item.content);
+  });
+  for (const p of prepared) await h.items.putBlob(p.bytes, "text/plain");
+  const ids = await runInContext({ request_id: randomUUID(), source: "CLI", game_id: GAME }, () =>
+    h.database.transaction((tx) =>
+      h.items.createItems(tx, {
+        game_id: GAME,
+        product_id: productId,
+        producer_job_id: null,
+        items: prepared.map((p) => p.item),
+      }),
+    ),
+  );
+  return [...ids];
+}
+
+const cardsOf = (h: AlbumsHarness, ...powers: number[]) =>
+  makeItems(
+    h,
+    "card",
+    powers.map((power) => ({ attributes: { name: `卡${power}`, power } })),
+  );
+
+/** A first assembly arranges the data under `before`; the second, with the worker, runs `after` on the same database. */
+async function scenario(
+  before: Variant,
+  after: Variant,
+  arrange: (h: AlbumsHarness) => Promise<void>,
+  options: { client?: boolean } = {},
+): Promise<AlbumsHarness> {
+  const first = await openAlbumsHarness({ games: [lifeGame(before)], ...(options.client ? { client: true } : {}) });
+  await arrange(first);
+  await first.close({ keepDatabase: true });
+  return openAlbumsHarness({ games: [lifeGame(after)], testDb: first.testDb, bucket: first.bucket, worker: true });
+}
+
+const plan = async (h: AlbumsHarness) => (await call(h, "GET", "/product-plan")).body;
+const entryOf = async (h: AlbumsHarness, productId: string) =>
+  (await plan(h)).entries.find((e: { product_id: string }) => e.product_id === productId);
+const apply = (h: AlbumsHarness, productId: string, digest: string, backfill?: Record<string, unknown>) =>
+  call(h, "POST", `/products/${productId}:apply`, {
+    body: { plan_digest: digest, ...(backfill === undefined ? {} : { backfill }) },
+  });
+/** Confirms the product's entry and waits for its Job. */
+async function confirm(h: AlbumsHarness, productId: string, backfill?: Record<string, unknown>): Promise<JobBody> {
+  const entry = await entryOf(h, productId);
+  const accepted = await apply(h, productId, entry.digest, backfill);
+  expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
+  return settled(h, accepted.body.id);
+}
+const rows = async (h: AlbumsHarness, text: string, values: unknown[] = []) =>
+  (await h.sql.query(text, values)).rows as Record<string, unknown>[];
+
+describe("tightening a constraint", () => {
+  let h: AlbumsHarness;
+  let ids: string[];
+  let albumId: string;
+  beforeAll(async () => {
+    h = await scenario({ powerMax: 100 }, { powerMax: 50 }, async (first) => {
+      const made = await cardsOf(first, 10, 30, 80, 90);
+      ids = made;
+      const album = await createAlbum(first, "册", [{ name: "一", requirements: [{ product_id: "card", count: 2 }] }]);
+      albumId = album.id;
+      const cells = await cellsOf(first, album.id);
+      await place(first, album.id, [
+        [cells[0]?.id as string, made[0] as string],
+        [cells[1]?.id as string, made[2] as string],
+      ]);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("the plan counts what no longer fits, and freezes only that product", async () => {
+    const entry = await entryOf(h, "card");
+    expect(entry).toMatchObject({ kind: "IMPACT", job_id: null, impact: { items: 4, noncompliant: 2 } });
+    expect(entry.impact.samples.map((s: { item_id: string }) => s.item_id).sort()).toEqual([ids[2], ids[3]].sort());
+    await expect(makeItems(h, "card", [{ attributes: { name: "新", power: 1 } }])).rejects.toMatchObject({
+      code: "PRODUCT_FROZEN",
+    });
+    await expect(makeItems(h, "relic", [{ attributes: { name: "遗" } }])).resolves.toHaveLength(1);
+  });
+
+  test("a stale digest is refused, and of two confirmations at once the later one fails", async () => {
+    const entry = await entryOf(h, "card");
+    expect((await apply(h, "card", "0".repeat(64))).body).toMatchObject({ status: 409, code: "PRODUCT_PLAN_STALE" });
+    const both = await Promise.all([apply(h, "card", entry.digest), apply(h, "card", entry.digest)]);
+    expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
+    expect(both.find((r) => r.status === 409)?.body.code).toBe("PRODUCT_PLAN_STALE");
+    const job = await settled(h, both.find((r) => r.status === 202)?.body.id);
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ kind: "IMPACT", items_trashed: 2 });
+  });
+
+  test("the noncompliant items sit in the trash and cannot come back, the album cell is emptied and audited", async () => {
+    const state = await rows(h, "SELECT id, deleted_at, deletion_reason FROM items.items WHERE product_id = 'card'");
+    const trashed = state.filter((r) => r.deleted_at !== null).map((r) => r.id);
+    expect(trashed.sort()).toEqual([ids[2], ids[3]].sort());
+    expect(state.find((r) => r.id === ids[2])?.deletion_reason).toContain("RANGE");
+    const restored = await call(h, "POST", "/trash-entries:batch-restore", {
+      body: { entries: [{ kind: "ITEM", id: ids[2], deletion_generation: 1 }] },
+    });
+    expect(restored.body.results[0].problem.code).toBe("TRASH_ITEM_NONCOMPLIANT");
+    const cells = await cellsOf(h, albumId);
+    expect(cells.map((c) => c.item?.id ?? null)).toEqual([ids[0], null]);
+    const audit = await rows(
+      h,
+      "SELECT after FROM audit.records WHERE object_kind = 'ALBUM' AND object_id = $1 AND action = 'ALBUM_SET_CELLS'",
+      [albumId],
+    );
+    expect(audit.some((r) => JSON.stringify(r.after).includes("reason"))).toBe(true);
+  });
+
+  test("the entry leaves the plan, the product thaws, one change record remains", async () => {
+    expect((await plan(h)).entries).toEqual([]);
+    await expect(makeItems(h, "card", [{ attributes: { name: "新", power: 1 } }])).resolves.toHaveLength(1);
+    const changes = (await call(h, "GET", "/products/card/changes")).body;
+    expect(changes.items.filter((c: { category: string }) => c.category === "IMPACT")).toEqual([
+      expect.objectContaining({ items_affected: 4, items_trashed: 2 }),
+    ]);
+    expect(await etagOf(h, albumId)).toBeDefined();
+  });
+});
+
+describe("a new required attribute", () => {
+  let h: AlbumsHarness;
+  beforeAll(async () => {
+    h = await scenario({}, { faction: true }, async (first) => {
+      await cardsOf(first, 10, 60, 70);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("a backfill that does not fit is refused, a fitting one migrates every item", async () => {
+    const entry = await entryOf(h, "card");
+    expect(entry.impact).toMatchObject({ items: 3, noncompliant: 3 });
+    const bad = await apply(h, "card", entry.digest, { faction: "Z" });
+    expect(bad.body).toMatchObject({ status: 422, code: "PRODUCT_BACKFILL_INVALID" });
+    const other = await apply(h, "card", entry.digest, { name: "改名" });
+    expect(other.body.code).toBe("PRODUCT_BACKFILL_INVALID");
+    const job = await confirm(h, "card", { faction: "A" });
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ items_affected: 3, items_trashed: 0 });
+    const state = await rows(h, "SELECT attributes, grade, deleted_at FROM items.items WHERE product_id = 'card'");
+    expect(state.every((r) => (r.attributes as { faction: string }).faction === "A" && r.deleted_at === null)).toBe(
+      true,
+    );
+    expect(state.filter((r) => r.grade === "strong")).toHaveLength(2);
+  });
+});
+
+describe("deleting a product", () => {
+  let h: AlbumsHarness;
+  let scheduleId: string;
+  beforeAll(async () => {
+    h = await scenario({}, { relic: false }, async (first) => {
+      const relics = await makeItems(first, "relic", [
+        { attributes: { name: "遗一" } },
+        { attributes: { name: "遗二" } },
+        { attributes: { name: "遗三" } },
+      ]);
+      await call(first, "DELETE", `/items/${relics[2]}`);
+      const [card] = await cardsOf(first, 5);
+      const album = await createAlbum(first, "册", [
+        {
+          name: "一",
+          requirements: [
+            { product_id: "relic", count: 1 },
+            { product_id: "card", count: 1 },
+          ],
+        },
+        { name: "二", requirements: [{ product_id: "relic", count: 1 }] },
+      ]);
+      const cells = await cellsOf(first, album.id);
+      const relicCells = cells.filter((c) => c.product_id === "relic");
+      const cardCell = cells.find((c) => c.product_id === "card");
+      await place(first, album.id, [
+        [relicCells[0]?.id as string, relics[0] as string],
+        [cardCell?.id as string, card as string],
+      ]);
+      const created = await call(first, "POST", "/schedules", {
+        body: {
+          name: "补遗物",
+          rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
+          job: { type: "relic.make", params: { name: "补" } },
+          condition: { kind: "ITEMS_STOCK_BELOW", product_id: "relic", threshold: 5 },
+        },
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      scheduleId = created.body.id;
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("the plan has a deletion entry; confirming leaves no reference behind", async () => {
+    expect(await entryOf(h, "relic")).toMatchObject({ kind: "DELETE", impact: { items: 3 } });
+    const job = await confirm(h, "relic");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ kind: "DELETE", items_affected: 3 });
+    // The game's other dropped product (deck, no items) is still waiting for its own confirmation.
+    expect((await plan(h)).entries.map((e: { product_id: string }) => e.product_id)).toEqual(["deck"]);
+    expect(await rows(h, "SELECT id FROM items.items WHERE product_id = 'relic'")).toEqual([]);
+    expect(await rows(h, "SELECT product_id FROM items.grade_ladders WHERE product_id = 'relic'")).toEqual([]);
+    expect(await rows(h, "SELECT product_id FROM items.grade_tombstones WHERE product_id = 'relic'")).toEqual([]);
+    expect(await rows(h, "SELECT id FROM albums.cells WHERE product_id = 'relic'")).toEqual([]);
+    expect(await rows(h, "SELECT product_id FROM games.products WHERE product_id = 'relic'")).toEqual([]);
+    const slots = await rows(h, "SELECT id FROM albums.slots");
+    expect(slots).toHaveLength(1);
+    const schedule = (await call(h, "GET", `/schedules/${scheduleId}`)).body;
+    expect(schedule).toMatchObject({ state: "PAUSED", pause_reason: { reason: "DEFINITION_INVALID" } });
+    const card = await rows(h, "SELECT id FROM items.items WHERE product_id = 'card' AND deleted_at IS NULL");
+    expect(card).toHaveLength(1);
+    expect((await call(h, "GET", "/products/relic/changes")).body.items[0]).toMatchObject({ category: "DELETE" });
+  });
+});
+
+describe("what blocks a change", () => {
+  let h: AlbumsHarness;
+  let albumId: string;
+  let deckItem: string;
+  beforeAll(async () => {
+    h = await scenario({}, { relic: false }, async (first) => {
+      const [relic] = await makeItems(first, "relic", [{ attributes: { name: "遗" } }]);
+      const [deck] = await makeItems(first, "deck", [
+        { attributes: { name: "组" }, sources: [{ role: "base", position: null, item_id: relic as string }] },
+      ]);
+      deckItem = deck as string;
+      const album = await createAlbum(first, "册", [{ name: "一", requirements: [{ product_id: "relic", count: 1 }] }]);
+      albumId = album.id;
+      const cells = await cellsOf(first, album.id);
+      await place(first, album.id, [[cells[0]?.id as string, relic as string]]);
+      const published = await call(first, "POST", `/albums/${album.id}:publish`, {
+        ifMatch: await etagOf(first, album.id),
+      });
+      expect(published.status, JSON.stringify(published.body)).toBe(200);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("a published album and an item made from it refuse, then each is dealt with", async () => {
+    const entry = await entryOf(h, "relic");
+    const refused = await apply(h, "relic", entry.digest);
+    expect(refused.body).toMatchObject({ status: 409, code: "PRODUCT_APPLY_BLOCKED" });
+    const kinds = refused.body.holders.map((x: { kind: string }) => x.kind).sort();
+    expect(kinds).toEqual(["ALBUM", "ITEM"]);
+    await call(h, "POST", `/albums/${albumId}:withdraw`, { ifMatch: await etagOf(h, albumId) });
+    expect((await apply(h, "relic", entry.digest)).body.holders.map((x: { kind: string }) => x.kind)).toEqual(["ITEM"]);
+    expect((await call(h, "DELETE", `/items/${deckItem}`)).status).toBe(204);
+    const purged = await call(h, "POST", "/trash-entries:batch-purge", {
+      body: { entries: [{ kind: "ITEM", id: deckItem, deletion_generation: 1 }] },
+    });
+    expect(purged.body.results[0].status).toBe(204);
+    const job = await confirm(h, "relic");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  });
+});
+
+describe("an unfinished Job of the product", () => {
+  let h: AlbumsHarness;
+  let release: () => void;
+  beforeAll(async () => {
+    control.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    h = await scenario(
+      {},
+      { powerMax: 50 },
+      async (first) => {
+        await cardsOf(first, 10, 80);
+        const submitted = await call(first, "POST", "/jobs", {
+          body: { type: "card.make", params: { name: "新卡", power: 20 } },
+        });
+        expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
+      },
+      { client: true },
+    );
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("it refuses while the Job runs and accepts once it has ended", async () => {
+    const entry = await entryOf(h, "card");
+    const refused = await apply(h, "card", entry.digest);
+    expect(refused.body).toMatchObject({ status: 409, code: "PRODUCT_APPLY_BLOCKED" });
+    expect(refused.body.holders.map((x: { kind: string }) => x.kind)).toContain("JOB");
+    control.gate = null;
+    release();
+    const [running] = await rows(h, "SELECT id FROM jobs.jobs WHERE type = 'card.make'");
+    await settled(h, running?.id as string);
+    const job = await confirm(h, "card");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  });
+});
+
+describe("renaming a product and an attribute", () => {
+  let h: AlbumsHarness;
+  let ids: string[];
+  let albumId: string;
+  let scheduleId: string;
+  beforeAll(async () => {
+    h = await scenario({}, { renamed: true }, async (first) => {
+      ids = await cardsOf(first, 20, 60, 70);
+      const album = await createAlbum(first, "册", [{ name: "一", requirements: [{ product_id: "card", count: 2 }] }]);
+      albumId = album.id;
+      const cells = await cellsOf(first, album.id);
+      await place(first, album.id, [[cells[0]?.id as string, ids[1] as string]]);
+      const created = await call(first, "POST", "/schedules", {
+        body: {
+          name: "补卡",
+          rule: { kind: "RECURRING", cron: "0 9 * * *", timezone: "Asia/Shanghai" },
+          job: { type: "card.make", params: { name: "补", power: 1 } },
+          condition: { kind: "ITEMS_STOCK_BELOW", product_id: "card", threshold: 5 },
+        },
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      scheduleId = created.body.id;
+      // A run interrupted after its first pages: one item is already under the new names.
+      await first.sql.query("UPDATE items.items SET product_id = 'unit', attributes = $2::jsonb WHERE id = $1", [
+        ids[2],
+        JSON.stringify({ name: "卡70", strength: 70 }),
+      ]);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("items, the album's cells and requirements and the schedule's condition follow the new names", async () => {
+    expect(await entryOf(h, "card")).toMatchObject({ kind: "RENAME", renamed_to: "unit" });
+    const job = await confirm(h, "card");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ kind: "RENAME", items_trashed: 0 });
+    const state = await rows(h, "SELECT id, product_id, attributes, grade FROM items.items ORDER BY id");
+    expect(state.every((r) => r.product_id === "unit")).toBe(true);
+    for (const r of state) {
+      const attributes = r.attributes as Record<string, unknown>;
+      expect(Object.keys(attributes).sort()).toEqual(["name", "strength"]);
+    }
+    expect(state.filter((r) => r.grade === "strong")).toHaveLength(2);
+    const album = (await call(h, "GET", `/albums/${albumId}`)).body;
+    expect(album.slots[0].requirements).toEqual([{ product_id: "unit", count: 2 }]);
+    expect((await cellsOf(h, albumId)).map((c) => [c.product_id, c.item?.id ?? null])).toEqual([
+      ["unit", ids[1]],
+      ["unit", null],
+    ]);
+    const schedule = (await call(h, "GET", `/schedules/${scheduleId}`)).body;
+    expect(schedule.condition).toMatchObject({ product_id: "unit" });
+    expect(await rows(h, "SELECT product_id FROM games.products ORDER BY product_id")).toEqual([
+      { product_id: "deck" },
+      { product_id: "relic" },
+      { product_id: "unit" },
+    ]);
+    expect((await call(h, "GET", "/products/card/changes")).body.items[0]).toMatchObject({ category: "RENAME" });
+  });
+});
+
+describe("recheck", () => {
+  let h: AlbumsHarness;
+  beforeAll(async () => {
+    h = await scenario({}, {}, async (first) => {
+      await cardsOf(first, 10);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("a product in the code goes into the plan with its items counted, one the code lacks is refused", async () => {
+    expect((await call(h, "POST", "/products/ghost:recheck")).body).toMatchObject({
+      status: 422,
+      code: "PRODUCT_NOT_FOUND",
+    });
+    const answer = await call(h, "POST", "/products/card:recheck");
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect(answer.body.entries[0]).toMatchObject({ product_id: "card", recheck: true, impact: { items: 1 } });
+    const again = await call(h, "POST", "/products/card:recheck");
+    expect(again.body).toEqual(answer.body);
+    const audit = await rows(h, "SELECT id FROM audit.records WHERE action = 'PRODUCT_RECHECK'");
+    expect(audit).toHaveLength(1);
+    const job = await confirm(h, "card");
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  });
+});

@@ -22,7 +22,10 @@ export interface ItemLifecycleStore {
   rewrite(tx: Tx, id: string, attributes: Readonly<Record<string, unknown>>, productId: string): Promise<void>;
   /** To the trash with the reason (problem codes); generation +1. */
   trash(tx: Tx, id: string, reason: string): Promise<void>;
-  /** Moves the product's ladder row and tombstones to another product id (the target's own row, if any, is dropped first). */
+  /**
+   * The renamed product's ladder: a runtime ladder (the user's) and the tombstones move to the new id, replacing the target's
+   * own row; a code-default ladder is dropped and the target's own row (the new code's default) stays.
+   */
   renameLadder(tx: Tx, gameId: string, from: string, to: string): Promise<void>;
   /** Drops the product's ladder row (tombstones go with it). */
   dropLadder(tx: Tx, gameId: string, productId: string): Promise<void>;

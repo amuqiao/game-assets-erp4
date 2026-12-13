@@ -32,7 +32,12 @@ export interface ProblemExtension {
 
 /** The registered extension members (ADR-0040 §1.5); the OpenAPI rule test allows nothing else. */
 export const PROBLEM_EXTENSIONS: readonly ProblemExtension[] = [
-  { member: "holders", codes: ["ITEM_HAS_HOLDERS"], schema: z.array(ObjectRef), in: "PROBLEM" },
+  {
+    member: "holders",
+    codes: ["ITEM_HAS_HOLDERS", "PRODUCT_APPLY_BLOCKED"],
+    schema: z.array(ObjectRef),
+    in: "PROBLEM",
+  },
   {
     member: "conflicts",
     codes: ["ALBUM_CELL_CONFLICT", "ALLOCATION_PLAN_STALE"],
