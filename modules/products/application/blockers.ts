@@ -1,5 +1,7 @@
 // What must be dealt with before a plan entry can be applied (ADR-0043 §5): unfinished Jobs that produce, use or hold the
-// product's items, items of other products made from them (the holding chain), and published albums with its cells.
+// product's items, items of other products made from them (the holding chain; deleting only: any other entry keeps the
+// items, and trashing a held non-compliant one is refused item by item, 409 ITEM_HAS_HOLDERS), and published albums with
+// its cells.
 // The admission refuses with them and the execution asks again, so a late change is refused too.
 
 import type { PlanEntryView } from "@erp4/mod-games";
@@ -28,13 +30,14 @@ export async function blockersOf(
   tx: Tx,
   deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs">,
   gameId: string,
-  entry: Pick<PlanEntryView, "product_id" | "renamed_to">,
+  entry: Pick<PlanEntryView, "product_id" | "renamed_to" | "kind">,
 ): Promise<ObjectRef[]> {
   const holders: ObjectRef[] = [];
   const add = (ref: ObjectRef) => {
     if (!holders.some((h) => same(h, ref))) holders.push(ref);
   };
-  for (const ref of await deps.items.productBlockers(tx, gameId, entry.product_id)) add(ref);
+  if (entry.kind === "DELETE")
+    for (const ref of await deps.items.productBlockers(tx, gameId, entry.product_id)) add(ref);
   for (const ref of await deps.albums.publishedHolders(tx, gameId, entry.product_id)) add(ref);
 
   const types = producingTypes(deps, gameId, [
@@ -67,7 +70,7 @@ export async function requireUnblocked(
   tx: Tx,
   deps: Pick<ProductsDeps, "registry" | "items" | "albums" | "jobs">,
   gameId: string,
-  entry: Pick<PlanEntryView, "product_id" | "renamed_to">,
+  entry: Pick<PlanEntryView, "product_id" | "renamed_to" | "kind">,
 ): Promise<void> {
   const holders = await blockersOf(tx, deps, gameId, entry);
   if (holders.length > 0)

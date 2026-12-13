@@ -30,6 +30,8 @@ interface Variant {
   readonly relic?: boolean;
   /** A new required `description` STRING attribute, which the product also declares as its `description_attribute`. */
   readonly described?: boolean;
+  /** A new required `note` GIVEN attribute on the relic, which decks are made from. */
+  readonly relicNote?: boolean;
 }
 
 function lifeGame(v: Variant = {}): GameDeclaration {
@@ -87,7 +89,12 @@ function lifeGame(v: Variant = {}): GameDeclaration {
   const relic = defineProduct({
     id: "relic",
     title: "遗物",
-    attributes: [{ name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true }],
+    attributes: [
+      { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
+      ...(v.relicNote === true
+        ? [{ name: "note", title: "备注", type: "STRING" as const, required: true, source: "GIVEN" as const }]
+        : []),
+    ],
     title_attribute: "name",
     media: { content: ["text/plain"] },
   });
@@ -491,6 +498,33 @@ describe("what blocks a change", () => {
     expect(purged.body.results[0].status).toBe(204);
     const job = await confirm(h, "relic");
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  });
+});
+
+describe("an item made from the product's items, on a change that keeps them", () => {
+  let h: AlbumsHarness;
+  let relicItem: string;
+  let deckItem: string;
+  beforeAll(async () => {
+    h = await scenario({}, { relicNote: true }, async (first) => {
+      const [relic] = await makeItems(first, "relic", [{ attributes: { name: "遗" } }]);
+      relicItem = relic as string;
+      const [deck] = await makeItems(first, "deck", [
+        { attributes: { name: "组" }, sources: [{ role: "base", position: null, item_id: relicItem }] },
+      ]);
+      deckItem = deck as string;
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("does not block: the backfilled item stays and so does the item made from it", async () => {
+    const job = await confirm(h, "relic", { note: { [relicItem]: "注" } });
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ items_affected: 1, items_trashed: 0 });
+    const [relic] = await rows(h, "SELECT attributes, deleted_at FROM items.items WHERE id = $1", [relicItem]);
+    expect(relic).toMatchObject({ attributes: { name: "遗", note: "注" }, deleted_at: null });
+    const links = await rows(h, "SELECT source_item_id FROM items.item_sources WHERE item_id = $1", [deckItem]);
+    expect(links).toEqual([{ source_item_id: relicItem }]);
   });
 });
 
