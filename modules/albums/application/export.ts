@@ -23,7 +23,6 @@ import {
   EXPORT_MAX_BYTES,
   exportBytes,
   fileBase,
-  GENERIC_FORMAT,
   type ManifestItem,
   manifestOf,
   originalPath,
@@ -124,7 +123,18 @@ interface ExportRead {
 const missing = (ids: readonly string[]) =>
   new AppError("ITEM_CONTENT_MISSING", { detail: `件的原件不可用：${[...new Set(ids)].sort().join("、")}` });
 
-async function readExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams, basis: ExportBasis) {
+/** Whether the snapshot carries the direct sources with their bytes: the generic exporter and the default say yes. */
+const needsSources = (exporter: ExporterDeclaration | null) =>
+  exporter === null || exporter.needs_source_bytes !== false;
+
+async function readExport(
+  tx: Tx,
+  deps: ExportDeps,
+  gameId: string,
+  params: ExportParams,
+  basis: ExportBasis,
+  withSources: boolean,
+) {
   await deps.store.snapshot(tx);
   const album = await deps.store.find(tx, gameId, params.album_id);
   // Purged since admission: no row to read (ADR-0020 §3).
@@ -139,7 +149,7 @@ async function readExport(tx: Tx, deps: ExportDeps, gameId: string, params: Expo
     return { id: c.id, slot_id: c.slot_id, item_id: c.item_id };
   });
   const ids = cells.map((c) => c.item_id);
-  const relations = await deps.items.directSources(tx, gameId, ids);
+  const relations = withSources ? await deps.items.directSources(tx, gameId, ids) : [];
   const sourceIds = [...new Set(relations.map((r) => r.source_item_id))];
   const found = await deps.items.snapshotItems(tx, gameId, [...new Set([...ids, ...sourceIds])]);
   const items = new Map(found.map((i) => [i.id, i]));
@@ -148,7 +158,7 @@ async function readExport(tx: Tx, deps: ExportDeps, gameId: string, params: Expo
   const total = exportBytes(found.map((i) => i.content));
   if (total > EXPORT_MAX_BYTES)
     throw new AppError("ALBUM_EXPORT_TOO_LARGE", {
-      detail: `原件与直接来源件共 ${total} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
+      detail: `载入的原件共 ${total} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
     });
   const sources = new Map<string, { role: string; position: number | null; item_id: string }[]>();
   for (const r of relations)
@@ -176,7 +186,12 @@ async function readBytes(deps: ExportDeps, read: ExportRead): Promise<Map<string
   return bytes;
 }
 
-function snapshotOf(read: ExportRead, bytes: ReadonlyMap<string, Uint8Array>): ExportSnapshot {
+function snapshotOf(
+  read: ExportRead,
+  bytes: ReadonlyMap<string, Uint8Array>,
+  gameId: string,
+  format: string,
+): ExportSnapshot {
   const view = (id: string, withSources: boolean): ExportSnapshotItem => {
     const item = read.items.get(id);
     if (item === undefined) throw new Error(`Item ${id} is not in the export snapshot`);
@@ -199,16 +214,19 @@ function snapshotOf(read: ExportRead, bytes: ReadonlyMap<string, Uint8Array>): E
       name: read.album.name,
       revision: read.album.revision,
       published_at: (read.album.published_at as Date).toISOString(),
-      exporter: GENERIC_FORMAT,
-      format: GENERIC_FORMAT,
-      manifest: null,
+      exporter: read.album.exporter,
+      format,
+      manifest:
+        read.album.manifest === null
+          ? null
+          : { game_id: gameId, pack: read.album.manifest.pack, digest: read.album.manifest.digest },
     },
     slots: read.slots.map((slot) => ({
       slot_id: slot.id,
       name: slot.name,
-      spec: null,
-      state: "ACTIVE" as const,
-      title: null,
+      spec: slot.spec,
+      state: slot.state,
+      title: slot.title,
       cells: read.cells
         .filter((c) => c.slot_id === slot.id)
         .map((c) => ({ cell_id: c.id, item: view(c.item_id, true) })),
@@ -296,11 +314,19 @@ export async function runExport(
   basis: ExportBasis,
 ) {
   const exporter = exporterOf(requireGame(deps, gameId), basis.format);
-  const read = await deps.database.transaction((tx) => readExport(tx, deps, gameId, params, basis));
-  const snapshot = snapshotOf(read, await readBytes(deps, read));
+  const read = await deps.database.transaction((tx) =>
+    readExport(tx, deps, gameId, params, basis, needsSources(exporter)),
+  );
+  const snapshot = snapshotOf(read, await readBytes(deps, read), gameId, basis.format);
   const entries = exporter === null ? genericEntries(snapshot) : gameEntries(exporter, snapshot);
   const paths = entryPathProblems(entries);
   if (paths.length > 0) throw outputInvalid(basis.format, paths);
+  // The same limit holds for what the exporter writes (a decoded or derived file may be larger than its source).
+  const written = entries.reduce((sum, e) => sum + e.bytes.byteLength, 0);
+  if (written > EXPORT_MAX_BYTES)
+    throw new AppError("ALBUM_EXPORT_TOO_LARGE", {
+      detail: `导出文件共 ${written} 字节，上限 ${EXPORT_MAX_BYTES} 字节`,
+    });
   const base = fileBase(read.album.name);
   const name = exporter === null ? `${base}.zip` : `${base}.${basis.format}.zip`;
   const zip = await io.zip(entries);

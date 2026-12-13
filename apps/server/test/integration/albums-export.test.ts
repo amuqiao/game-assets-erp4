@@ -3,7 +3,7 @@
 // every problem located to its cell (byte equality across time zones is proven on threads started in each zone, in
 // modules/albums/test/integration/export-pool.test.ts); a bad output name is EXPORT_OUTPUT_INVALID; stored sizes over
 // 512 MB are refused before any byte is read; a missing original is ITEM_CONTENT_MISSING; the endpoint's checks.
-import type { ExporterDeclaration, ExportSnapshot } from "@erp4/sdk";
+import { type ExporterDeclaration, type ExportSnapshot, packManifestFile } from "@erp4/sdk";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   type AlbumsHarness,
@@ -46,7 +46,57 @@ const badName: ExporterDeclaration = {
   export: () => ({ files: [{ name: "../escape.txt", media_type: "text/plain", bytes: new Uint8Array([1]) }] }),
 };
 
-const game = () => shelfGame({ exporters: [srOnly, badName] });
+/** The snapshots the delivery exporters were handed, by format (the exporter runs in this process). */
+const seen = new Map<string, ExportSnapshot>();
+
+/** A delivery exporter: `<slot>.png` per slot and `pack.json`; it reads only the cells' items. */
+const deliver = (format: string): ExporterDeclaration => ({
+  format,
+  title: format,
+  description: "每个册位一个文件与 pack.json",
+  needs_source_bytes: false,
+  pack_attributes: ["height"],
+  export: (snapshot) => {
+    seen.set(format, snapshot);
+    const files = snapshot.slots.map((slot) => {
+      const item = slot.cells[0]?.item;
+      if (item === undefined) throw new Error("empty slot");
+      return {
+        slot: slot.name,
+        path: `${slot.name}.png`,
+        item_id: item.item_id,
+        sha256: item.sha256,
+        media_type: item.media_type,
+        size_bytes: item.content.byteLength,
+        attributes: { height: item.attributes.height ?? null },
+      };
+    });
+    return {
+      files: [
+        packManifestFile(snapshot, files as never),
+        ...snapshot.slots.map((slot) => ({
+          name: `${slot.name}.png`,
+          media_type: "image/png",
+          bytes: slot.cells[0]?.item.content as Uint8Array,
+        })),
+      ],
+    };
+  },
+});
+
+/** Writes more than the 512 MB an export may output (its input is small). */
+const huge: ExporterDeclaration = {
+  format: "shelf.huge",
+  title: "过大输出",
+  description: "输出超过上限",
+  needs_source_bytes: false,
+  export: () => ({
+    files: [{ name: "huge.wav", media_type: "audio/wav", bytes: new Uint8Array(513 * 1024 * 1024) }],
+  }),
+};
+
+const game = () =>
+  shelfGame({ slotted: true, exporters: [srOnly, badName, deliver("shelf.pack"), deliver("shelf.proj"), huge] });
 
 let h: AlbumsHarness;
 beforeAll(async () => {
@@ -197,4 +247,78 @@ test("endpoint checks: a draft is ALBUM_NOT_PUBLISHED, an unknown format EXPORTE
   expect(
     (await call(h, "POST", "/albums/01930000-0000-7000-8000-000000000000:export", { body: { format: "zip" } })).status,
   ).toBe(404);
+});
+
+const apply = (payload: object) => call(h, "POST", "/albums:apply-manifest", { body: payload });
+
+test("a delivery album: the default format is its exporter and writes pack.json with the digest and attributes; a projection says so", async () => {
+  const [one, two] = await createItems(h, "skin", [
+    { name: "车身", attributes: { target_slot: "car.body", height: 20 } },
+    { name: "车门", attributes: { target_slot: "car.door", height: 10 } },
+  ]);
+  const manifest = {
+    exporter: "shelf.pack",
+    manifest: {
+      format: "erp4.slot-manifest/1",
+      game_id: GAME,
+      pack: "export.pack",
+      slots: [
+        { name: "car.body", product_id: "skin", spec: { max_height: 30 } },
+        { name: "car.door", product_id: "skin", spec: { max_height: 30 } },
+      ],
+    },
+  };
+  const applied = await apply(manifest);
+  expect(applied.status).toBe(201);
+  const album = applied.body.album;
+  const cells = await cellsOf(h, album.id);
+  await place(h, album.id, [
+    [cells[0]?.id as string, one as string],
+    [cells[1]?.id as string, two as string],
+  ]);
+  expect((await call(h, "POST", `/albums/${album.id}:publish`, { ifMatch: await etagOf(h, album.id) })).status).toBe(
+    200,
+  );
+
+  // No `format`: the album's delivery exporter.
+  const submitted = await call(h, "POST", `/albums/${album.id}:export`, { body: {} });
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
+  const job = await settled(h, submitted.body.id);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  expect(job.basis).toMatchObject({ format: "shelf.pack" });
+  const delivered = seen.get("shelf.pack") as ExportSnapshot;
+  expect(delivered.album).toMatchObject({
+    exporter: "shelf.pack",
+    format: "shelf.pack",
+    manifest: { game_id: GAME, pack: "export.pack", digest: applied.body.digest },
+  });
+  expect(delivered.slots[0]).toMatchObject({ name: "car.body", spec: { max_height: 30 }, state: "ACTIVE" });
+  // needs_source_bytes: false: no source is read.
+  expect(delivered.sources).toEqual({});
+  const entries = readZip((await download(job)).bytes);
+  const pack = JSON.parse(new TextDecoder().decode(entries["pack.json"]));
+  expect(pack).toMatchObject({
+    format: "erp4.pack/1",
+    game_id: GAME,
+    pack: "export.pack",
+    delivery: true,
+    exporter: "shelf.pack",
+    manifest_digest: applied.body.digest,
+    files: [
+      { slot: "car.body", path: "car.body.png", item_id: one, attributes: { height: 20 } },
+      { slot: "car.door", path: "car.door.png", item_id: two, attributes: { height: 10 } },
+    ],
+  });
+  expect(Object.keys(entries).sort()).toEqual(["car.body.png", "car.door.png", "pack.json"]);
+
+  // Another exporter is a projection: the same pack, `delivery: false`.
+  const projected = await exportJob(album.id, "shelf.proj");
+  const projection = JSON.parse(new TextDecoder().decode(readZip((await download(projected)).bytes)["pack.json"]));
+  expect(projection).toMatchObject({ delivery: false, exporter: "shelf.proj", manifest_digest: applied.body.digest });
+});
+
+test("the output of an exporter is held to 512 MB too: ALBUM_EXPORT_TOO_LARGE", async () => {
+  const album = await published("大输出", await createItems(h, "card", [{ name: "小" }]));
+  const job = await exportJob(album.id, "shelf.huge");
+  expect(job.failure).toMatchObject({ code: "ALBUM_EXPORT_TOO_LARGE", retryable: false });
 });
