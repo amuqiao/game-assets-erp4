@@ -47,6 +47,25 @@ describe("S3 object storage", () => {
     expect(await storage.putBlob(body, "image/png")).toEqual(ref);
   });
 
+  test("openStream with a range streams only those bytes, reporting their length", async () => {
+    const body = new Uint8Array(1000).map((_, i) => i % 251);
+    const ref = await storage.putBlob(body, "application/octet-stream");
+    const read = async (range: { start: number; end: number }) => {
+      const object = await storage.openStream(blobKey(ref.sha256), range);
+      const chunks: Buffer[] = [];
+      for await (const chunk of object?.body ?? []) chunks.push(chunk as Buffer);
+      return { size: object?.size_bytes, bytes: Buffer.concat(chunks) };
+    };
+    const middle = await read({ start: 10, end: 19 });
+    expect(middle.size).toBe(10);
+    expect(middle.bytes.equals(Buffer.from(body.subarray(10, 20)))).toBe(true);
+    const tail = await read({ start: 990, end: 999 });
+    expect(tail.bytes.equals(Buffer.from(body.subarray(990)))).toBe(true);
+    const single = await read({ start: 0, end: 0 });
+    expect([single.size, single.bytes[0]]).toEqual([1, body[0]]);
+    expect(await storage.openStream("exports/missing", { start: 0, end: 1 })).toBeNull();
+  });
+
   test("openStream streams the object with its length and media type", async () => {
     const body = new Uint8Array(256 * 1024).map((_, i) => i % 251);
     const ref = await storage.putBlob(body, "application/octet-stream");

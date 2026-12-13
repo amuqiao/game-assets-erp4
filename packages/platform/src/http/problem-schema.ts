@@ -29,12 +29,13 @@ const DESCRIPTIONS: Readonly<Record<number, string>> = {
   410: "对象已删除或已过期",
   412: "If-Match 不符",
   413: "上传超过上限",
+  416: "Range 超出对象（Content-Range: bytes */<总长>）",
   422: "参数不成立",
   428: "缺少 If-Match",
   500: "服务内部错误",
 };
 
-export type ProblemStatus = 400 | 404 | 409 | 410 | 412 | 413 | 422 | 428 | 500;
+export type ProblemStatus = 400 | 404 | 409 | 410 | 412 | 413 | 416 | 422 | 428 | 500;
 
 /**
  * Error responses for a route schema: `problemResponses(404)` → 400, 404 and 500 as problem+json. Every operation can

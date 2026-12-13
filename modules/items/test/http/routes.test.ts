@@ -173,6 +173,7 @@ const useCases: ItemsUseCases = {
 };
 
 const written: string[] = [];
+const opened: Array<{ key: string; range: { start: number; end: number } | undefined }> = [];
 let app: HttpServer;
 beforeAll(async () => {
   const logger = createLogger({ level: "fatal", destination: new Writable({ write: (_c, _e, done) => done() }) });
@@ -181,10 +182,12 @@ beforeAll(async () => {
     database: { transaction: (work) => work({} as Tx) },
     errors,
     storage: {
-      openStream: async (key) =>
-        key.endsWith(SHA)
-          ? { body: Readable.from([Buffer.from("hello")]), size_bytes: 5, media_type: "text/plain" }
-          : null,
+      openStream: async (key, range) => {
+        opened.push({ key, range });
+        if (!key.endsWith(SHA)) return null;
+        const bytes = Buffer.from("hello").subarray(range?.start, range === undefined ? undefined : range.end + 1);
+        return { body: Readable.from([bytes]), size_bytes: bytes.length, media_type: "text/plain" };
+      },
       putBlob: async (body, mediaType) => {
         written.push(`${mediaType}:${Buffer.from(body).toString()}`);
         return { sha256: SHA, size_bytes: body.byteLength, media_type: mediaType };
@@ -255,6 +258,75 @@ test("I6 streams with ETag and caching headers, answers 304 on a match, 404 when
   expect(gone.statusCode).toBe(404);
   expect(gone.json()).toMatchObject({ code: "ITEM_CONTENT_MISSING" });
   expect((await get(`/api/games/example/items/${ID}/report`)).json()).toMatchObject({ code: "ITEM_HAS_NO_REPORT" });
+});
+
+test("I6: Range answers 206, 416, or the whole object (ADR-0042 §12)", async () => {
+  const url = `/api/games/example/items/${ID}/content`;
+  const whole = await get(url);
+  expect(whole.statusCode).toBe(200);
+  expect(whole.headers["accept-ranges"]).toBe("bytes");
+
+  const partial = await get(url, { range: "bytes=1-3" });
+  expect(partial.statusCode).toBe(206);
+  expect(partial.body).toBe("ell");
+  expect(partial.headers).toMatchObject({
+    "content-range": "bytes 1-3/5",
+    "content-length": "3",
+    "accept-ranges": "bytes",
+    etag: `"${SHA}"`,
+    "cache-control": "private, max-age=31536000, immutable",
+    "content-type": "text/plain",
+  });
+  expect(partial.headers["content-disposition"]).toContain(encodeURIComponent("件-便签-abc123.txt"));
+  expect(opened.at(-1)?.range).toEqual({ start: 1, end: 3 });
+
+  const open = await get(url, { range: "bytes=3-" });
+  expect([open.statusCode, open.body, open.headers["content-range"]]).toEqual([206, "lo", "bytes 3-4/5"]);
+  const suffix = await get(url, { range: "bytes=-2" });
+  expect([suffix.statusCode, suffix.body, suffix.headers["content-range"]]).toEqual([206, "lo", "bytes 3-4/5"]);
+  const clamped = await get(url, { range: "bytes=2-99" });
+  expect([clamped.statusCode, clamped.body, clamped.headers["content-range"]]).toEqual([206, "llo", "bytes 2-4/5"]);
+
+  const beyond = await get(url, { range: "bytes=5-" });
+  expect(beyond.statusCode).toBe(416);
+  expect(beyond.headers["content-range"]).toBe("bytes */5");
+  expect(beyond.headers["content-type"]).toContain("application/problem+json");
+  expect(beyond.json()).toMatchObject({ code: "RANGE_NOT_SATISFIABLE", status: 416 });
+  expect((await get(url, { range: "bytes=-0" })).statusCode).toBe(416);
+
+  for (const range of ["bytes=0-1,3-4", "items=0-1", "bytes=3-1", "bytes=a-b", "bytes=-"]) {
+    const ignored = await get(url, { range });
+    expect([range, ignored.statusCode, ignored.body, ignored.headers["content-range"]]).toEqual([
+      range,
+      200,
+      "hello",
+      undefined,
+    ]);
+  }
+
+  const matching = await get(url, { range: "bytes=0-1", "if-range": `"${SHA}"` });
+  expect([matching.statusCode, matching.body]).toEqual([206, "he"]);
+  const stale = await get(url, { range: "bytes=0-1", "if-range": `"${"c".repeat(64)}"` });
+  expect([stale.statusCode, stale.body]).toEqual([200, "hello"]);
+  const dated = await get(url, { range: "bytes=0-1", "if-range": "Wed, 21 Oct 2015 07:28:00 GMT" });
+  expect(dated.statusCode).toBe(200);
+  // If-None-Match wins over Range (RFC 9110 §13.2.2).
+  expect((await get(url, { range: "bytes=0-1", "if-none-match": `"${SHA}"` })).statusCode).toBe(304);
+});
+
+test("I6: HEAD answers the headers without opening the object", async () => {
+  const before = opened.length;
+  const head = await app.inject({ method: "HEAD", url: `/api/games/example/items/${ID}/content`, headers: HOST });
+  expect(head.statusCode).toBe(200);
+  expect(head.body).toBe("");
+  expect(head.headers).toMatchObject({ "content-length": "5", "accept-ranges": "bytes", etag: `"${SHA}"` });
+  const headRange = await app.inject({
+    method: "HEAD",
+    url: `/api/games/example/items/${ID}/content`,
+    headers: { ...HOST, range: "bytes=1-2" },
+  });
+  expect([headRange.statusCode, headRange.headers["content-range"]]).toEqual([206, "bytes 1-2/5"]);
+  expect(opened.length).toBe(before);
 });
 
 test("L2 answers the ladder with its ETag", async () => {
