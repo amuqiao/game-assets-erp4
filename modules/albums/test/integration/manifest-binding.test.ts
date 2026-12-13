@@ -45,9 +45,9 @@ test("a slot's state is ACTIVE or STALE", async () => {
   await insert("bus", null, null);
   const [row] = (await client.query<{ id: string }>("SELECT id FROM albums.albums LIMIT 1")).rows;
   await expect(
-    client.query(`INSERT INTO albums.slots (id, album_id, name, position, state) VALUES ($1, $2, 's', 0, 'GONE')`, [
-      randomUUID(),
-      row?.id ?? album,
-    ]),
+    client.query(
+      `INSERT INTO albums.slots (id, album_id, name, position, state, target) VALUES ($1, $2, 's', 0, 'GONE', 's')`,
+      [randomUUID(), row?.id ?? album],
+    ),
   ).rejects.toMatchObject({ code: "23514" });
 });

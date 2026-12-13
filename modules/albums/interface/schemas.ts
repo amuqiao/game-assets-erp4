@@ -129,6 +129,9 @@ const ManifestSlotInput = z.strictObject({
   product_id: z.string(),
   title: z.string().optional(),
   brief: z.string().optional(),
+  target: z.string().optional(),
+  part: z.string().nullable().optional(),
+  variant: z.int32().min(1).optional(),
   spec: z.record(z.string(), z.unknown()),
 });
 

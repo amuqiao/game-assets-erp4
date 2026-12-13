@@ -51,6 +51,22 @@ describe("slotManifestDigest", () => {
     );
   });
 
+  test("members that spell out a default (target = name, part null, variant 1) do not change the digest", () => {
+    const spelled: SlotManifest = {
+      ...manifest,
+      slots: manifest.slots.map((s) => ({ ...s, target: s.name, part: null, variant: 1 })),
+    };
+    expect(slotManifestDigest(spelled)).toBe(slotManifestDigest(manifest));
+  });
+
+  test("a target other than the name, a part or a variant above 1 changes the digest, each on its own", () => {
+    const first = manifest.slots[0] as SlotManifest["slots"][number];
+    const digests = [{ target: "a" }, { part: "doorL" }, { variant: 2 }].map((extra) =>
+      slotManifestDigest({ ...manifest, slots: [{ ...first, ...extra }, ...manifest.slots.slice(1)] }),
+    );
+    expect(new Set([...digests, slotManifestDigest(manifest)]).size).toBe(4);
+  });
+
   test("any change to a spec changes the digest", () => {
     const first = manifest.slots[0] as SlotManifest["slots"][number];
     const changed = {

@@ -68,10 +68,10 @@ async function insertSlots(tx: Tx, albumId: string, slots: readonly (NewSlot & {
   if (slots.length === 0) return;
   await query(
     tx,
-    `INSERT INTO albums.slots (id, album_id, name, position, spec, state, title, brief)
-     SELECT s.id, $1, s.name, s.position, s.spec, s.state, s.title, s.brief
-     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::jsonb[], $6::text[], $7::text[], $8::text[])
-          AS s(id, name, position, spec, state, title, brief)`,
+    `INSERT INTO albums.slots (id, album_id, name, position, spec, state, title, brief, target, part, variant)
+     SELECT s.id, $1, s.name, s.position, s.spec, s.state, s.title, s.brief, s.target, s.part, s.variant
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::jsonb[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::int[])
+          AS s(id, name, position, spec, state, title, brief, target, part, variant)`,
     [
       albumId,
       slots.map((s) => s.id),
@@ -81,6 +81,9 @@ async function insertSlots(tx: Tx, albumId: string, slots: readonly (NewSlot & {
       slots.map((s) => s.state ?? "ACTIVE"),
       slots.map((s) => s.title ?? null),
       slots.map((s) => s.brief ?? null),
+      slots.map((s) => s.target ?? s.name),
+      slots.map((s) => s.part ?? null),
+      slots.map((s) => s.variant ?? 1),
     ],
   );
 }
@@ -157,7 +160,7 @@ export function albumStore(): AlbumStore {
     async slots(tx, albumId) {
       const rows = await query(
         tx,
-        "SELECT id, name, position, spec, state, title, brief FROM albums.slots WHERE album_id = $1 ORDER BY position, id",
+        "SELECT id, name, position, spec, state, title, brief, target, part, variant FROM albums.slots WHERE album_id = $1 ORDER BY position, id",
         [albumId],
       );
       return rows.map(
@@ -169,6 +172,9 @@ export function albumStore(): AlbumStore {
           state: r.state as SlotStateValue,
           title: (r.title as string | null) ?? null,
           brief: (r.brief as string | null) ?? null,
+          target: r.target as string,
+          part: (r.part as string | null) ?? null,
+          variant: r.variant as number,
         }),
       );
     },
@@ -259,7 +265,12 @@ export function albumStore(): AlbumStore {
       if (kept.length > 0)
         await query(
           tx,
-          `UPDATE albums.slots AS t SET name = s.name, position = s.position
+          // A renamed slot of an album nobody binds to a manifest is its own target again (ADR-0044 §7: ERP4 never parses a name).
+          `UPDATE albums.slots AS t SET
+             target = CASE WHEN t.name <> s.name THEN s.name ELSE t.target END,
+             part = CASE WHEN t.name <> s.name THEN NULL ELSE t.part END,
+             variant = CASE WHEN t.name <> s.name THEN 1 ELSE t.variant END,
+             name = s.name, position = s.position
            FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)
            WHERE t.id = s.id AND t.album_id = $1`,
           [albumId, kept.map((s) => s.id), kept.map((s) => s.name), kept.map((s) => s.position)],
@@ -292,8 +303,10 @@ export function albumStore(): AlbumStore {
       if (slots.length === 0) return;
       await query(
         tx,
-        `UPDATE albums.slots AS t SET name = v.name, spec = v.spec, state = v.state, title = v.title, brief = v.brief
-         FROM unnest($2::uuid[], $3::text[], $4::jsonb[], $5::text[], $6::text[], $7::text[]) AS v(id, name, spec, state, title, brief)
+        `UPDATE albums.slots AS t SET name = v.name, spec = v.spec, state = v.state, title = v.title, brief = v.brief,
+                target = v.target, part = v.part, variant = v.variant
+         FROM unnest($2::uuid[], $3::text[], $4::jsonb[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::int[])
+              AS v(id, name, spec, state, title, brief, target, part, variant)
          WHERE t.id = v.id AND t.album_id = $1`,
         [
           albumId,
@@ -303,6 +316,9 @@ export function albumStore(): AlbumStore {
           slots.map((s) => s.state),
           slots.map((s) => s.title),
           slots.map((s) => s.brief),
+          slots.map((s) => s.target),
+          slots.map((s) => s.part),
+          slots.map((s) => s.variant),
         ],
       );
     },

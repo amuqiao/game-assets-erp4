@@ -72,6 +72,9 @@ async function copyOnce(
       state: s.state,
       title: s.title,
       brief: s.brief,
+      target: s.target,
+      part: s.part,
+      variant: s.variant,
     })),
     cells: cells.map((c) => ({
       id: deps.newId(),

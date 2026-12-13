@@ -9,6 +9,7 @@ import {
   duplicatesAfter,
   type GroupedCell,
   isEligible,
+  matchNameOf,
   namedKey,
   normalizePlan,
   outputProblems,
@@ -16,7 +17,6 @@ import {
   readVolume,
   recommendedFirst,
   recommendedFirstGrouped,
-  slotNameKey,
 } from "../../domain/allocation.ts";
 
 const cell = (id: string, item: string | null, product = "card"): PlanCell => ({
@@ -235,11 +235,11 @@ const target = (id: string, name: string | null, fill: boolean, group = "skin\n[
   fill,
 });
 
-test("the rotation suffix of a slot name is dropped, nothing else", () => {
-  expect(slotNameKey("car.body.2")).toBe("car.body");
-  expect(slotNameKey("car.body")).toBe("car.body");
-  expect(slotNameKey("level.10")).toBe("level");
-  expect(slotNameKey("a2")).toBe("a2");
+test("the match name is `<target>.<part>` for a part, else the target; a rotation shares the target's items", () => {
+  expect(matchNameOf({ target: "car.body", part: "doorL" })).toBe("car.body.doorL");
+  expect(matchNameOf({ target: "car.body", part: null })).toBe("car.body");
+  // The slot's own name (`car.body.2`, `level.10`) never takes part: ERP4 does not parse it.
+  expect(matchNameOf({ target: "level", part: null })).toBe("level");
 });
 
 test("grouped: each cell takes the best item named for it; without fill an unnamed cell stays empty with the reason", () => {

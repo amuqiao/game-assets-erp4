@@ -37,6 +37,9 @@ export interface ManifestRequest {
       readonly product_id: string;
       readonly title?: string | undefined;
       readonly brief?: string | undefined;
+      readonly target?: string | undefined;
+      readonly part?: string | null | undefined;
+      readonly variant?: number | undefined;
       readonly spec: Record<string, unknown>;
     }[];
   };
@@ -97,6 +100,9 @@ function incomingSlots(deps: AlbumsDeps, gameId: string, request: ManifestReques
       product_id: slot.product_id,
       title: slot.title,
       brief: slot.brief,
+      target: slot.target ?? slot.name,
+      part: slot.part ?? null,
+      variant: slot.variant ?? 1,
       // The parsed value: the stored spec is what the product's schema means, not stray members of the upload.
       spec: parsed.data as Record<string, unknown>,
     });
@@ -119,6 +125,9 @@ function existingSlots(slots: readonly SlotRecord[], cells: readonly CellRecord[
       state: s.state,
       title: s.title,
       brief: s.brief,
+      target: s.target,
+      part: s.part,
+      variant: s.variant,
       cell: { id: cell.id, product_id: cell.product_id, item_id: cell.item_id },
     };
   });
@@ -153,7 +162,7 @@ export async function applyManifest(
       code: "NOT_ALLOWED",
       message: "包键只能用小写字母、数字与 . _ -，最长 64",
     });
-  shape.push(...manifestNameIssues(manifest.slots.map((s) => ({ name: s.name, renamed_from: s.renamed_from }))));
+  shape.push(...manifestNameIssues(manifest.slots));
   const status = await productStatusOf(tx, deps, gameId);
   const { issues, slots: incoming } = incomingSlots(deps, gameId, request, status);
   shape.push(...issues);

@@ -2,6 +2,7 @@
 // plan with its seven kinds of difference. The same functions answer `validate_only` and the real application.
 import { expect, test } from "vitest";
 import {
+  deliveryNameIssues,
   type ExistingSlot,
   type IncomingSlot,
   isEmptyDiff,
@@ -23,6 +24,9 @@ const existing = (name: string, extra: Partial<ExistingSlot> = {}, product = "sk
     state: "ACTIVE",
     title: null,
     brief: null,
+    target: name,
+    part: null,
+    variant: 1,
     cell: { id: `c-${name}`, product_id: product, item_id: item },
     ...extra,
   }) satisfies ExistingSlot;
@@ -30,6 +34,9 @@ const existing = (name: string, extra: Partial<ExistingSlot> = {}, product = "sk
 const incoming = (name: string, extra: Partial<IncomingSlot> = {}): IncomingSlot => ({
   name,
   product_id: "skin",
+  target: name,
+  part: null,
+  variant: 1,
   spec: { h: 1 },
   ...extra,
 });
@@ -135,5 +142,37 @@ test("an item that no longer meets the new conditions is listed as a conflict an
 test("a rename together with a spec change is a rename plus an update", () => {
   const result = plan([existing("old")], [incoming("new", { renamed_from: "old", spec: { h: 3 } })]);
   expect(result.diff.renamed).toHaveLength(1);
-  expect(result.diff.updated).toEqual([{ name: "new", fields: ["spec"] }]);
+  // The target follows the name when the manifest does not give one, so it changes with the rename.
+  expect(result.diff.updated).toEqual([{ name: "new", fields: ["spec", "target"] }]);
+});
+
+test("target, part and variant are fields of their own: a change is a field-level update with the final values", () => {
+  const have = [existing("car.body.doorl", { target: "car.body", part: "doorL" })];
+  const same = plan(have, [incoming("car.body.doorl", { target: "car.body", part: "doorL" })]);
+  expect(isEmptyDiff(same.diff)).toBe(true);
+  const changed = plan(have, [incoming("car.body.doorl", { target: "car.door", part: null, variant: 2 })]);
+  expect(changed.diff.updated).toEqual([{ name: "car.body.doorl", fields: ["target", "part", "variant"] }]);
+  expect(changed.updates[0]).toMatchObject({ target: "car.door", part: null, variant: 2 });
+  const added = plan([], [incoming("car.body.doorl", { target: "car.body", part: "doorL" })]);
+  expect(added.addedSlots[0]).toMatchObject({ target: "car.body", part: "doorL", variant: 1 });
+});
+
+test("names of a manifest slot's target and part follow the slot name rule", () => {
+  const issues = manifestNameIssues([
+    { name: "a", target: "x/y", part: "p..q" },
+    { name: "b", target: "t", part: null },
+  ]);
+  expect(issues.map((i) => [i.path.join("."), i.code])).toEqual([
+    ["manifest.slots.0.target", "NOT_ALLOWED"],
+    ["manifest.slots.0.part", "NOT_ALLOWED"],
+  ]);
+});
+
+test("delivery keys: lower-case charset and unique ignoring case", () => {
+  const issues = deliveryNameIssues(["car.body", "Car.Body", "a b", "ok_1-2"], (i) => ["slots", i, "name"]);
+  expect(issues.map((i) => [i.path.join("."), i.code])).toEqual([
+    ["slots.1.name", "NOT_ALLOWED"],
+    ["slots.1.name", "DUPLICATE"],
+    ["slots.2.name", "NOT_ALLOWED"],
+  ]);
 });

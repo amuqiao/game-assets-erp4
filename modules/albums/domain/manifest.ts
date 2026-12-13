@@ -12,7 +12,18 @@ export interface IncomingSlot {
   readonly product_id: string;
   readonly title?: string | undefined;
   readonly brief?: string | undefined;
+  /** The delivery fields with their defaults applied: `target` = `name`, no part, variant 1 (ADR-0044 §7). */
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
   readonly spec: Readonly<Record<string, unknown>>;
+}
+
+/** The delivery fields of a slot. */
+export interface Delivery {
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
 }
 
 /** A slot of the bound album with its one cell. */
@@ -24,6 +35,9 @@ export interface ExistingSlot {
   readonly state: "ACTIVE" | "STALE";
   readonly title: string | null;
   readonly brief: string | null;
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
   readonly cell: { readonly id: string; readonly product_id: string; readonly item_id: string | null };
 }
 
@@ -43,8 +57,39 @@ export function slotNameProblem(name: string): string | null {
   return null;
 }
 
-/** Issues of the slot names and renames, paths relative to the request body (`/manifest/slots/<i>/…`). */
-export function manifestNameIssues(slots: readonly Pick<IncomingSlot, "name" | "renamed_from">[]): Issue[] {
+/** What the request says about a slot's names, before defaults are applied. */
+export interface NamedSlot {
+  readonly name: string;
+  readonly renamed_from?: string | undefined;
+  readonly target?: string | undefined;
+  readonly part?: string | null | undefined;
+}
+
+/** The characters of a delivery key (ADR-0044 §4): the slot name of an album delivered as an asset pack. */
+export const DELIVERY_KEY = /^[a-z0-9][a-z0-9._-]*$/;
+
+/** Why a slot name cannot be a delivery key (the charset, and no collision ignoring case with `others`). */
+export function deliveryKeyProblem(name: string): string | null {
+  return DELIVERY_KEY.test(name) ? null : "交付键只能用小写字母、数字与 . _ -，并以字母或数字开头";
+}
+
+/** Issues of the slot names of an album delivered as an asset pack: the key charset, unique ignoring case. */
+export function deliveryNameIssues(names: readonly string[], path: (index: number) => (string | number)[]): Issue[] {
+  const issues: Issue[] = [];
+  const seen = new Map<string, number>();
+  for (const [i, name] of names.entries()) {
+    const problem = deliveryKeyProblem(name);
+    if (problem !== null) issues.push({ path: path(i), code: "NOT_ALLOWED", message: problem });
+    const folded = name.toLowerCase();
+    if (seen.has(folded) && seen.get(folded) !== i)
+      issues.push({ path: path(i), code: "DUPLICATE", message: "槽名在包内重复（不区分大小写）" });
+    seen.set(folded, i);
+  }
+  return issues;
+}
+
+/** Issues of the slot names, renames, targets and parts, paths relative to the request body (`/manifest/slots/<i>/…`). */
+export function manifestNameIssues(slots: readonly NamedSlot[]): Issue[] {
   const issues: Issue[] = [];
   const at = (i: number, field: string) => ["manifest", "slots", i, field];
   const names = new Map<string, number>();
@@ -54,6 +99,14 @@ export function manifestNameIssues(slots: readonly Pick<IncomingSlot, "name" | "
     if (problem !== null) issues.push({ path: at(i, "name"), code: "NOT_ALLOWED", message: problem });
     else if (names.has(slot.name)) issues.push({ path: at(i, "name"), code: "DUPLICATE", message: "槽名在包内重复" });
     names.set(slot.name, i);
+    if (slot.target !== undefined) {
+      const target = slotNameProblem(slot.target);
+      if (target !== null) issues.push({ path: at(i, "target"), code: "NOT_ALLOWED", message: target });
+    }
+    if (slot.part !== undefined && slot.part !== null) {
+      const part = slotNameProblem(slot.part);
+      if (part !== null) issues.push({ path: at(i, "part"), code: "NOT_ALLOWED", message: part });
+    }
     if (slot.renamed_from === undefined) continue;
     const old = slotNameProblem(slot.renamed_from);
     if (old !== null) issues.push({ path: at(i, "renamed_from"), code: "NOT_ALLOWED", message: old });
@@ -108,10 +161,13 @@ export function pairSlots(existing: readonly ExistingSlot[], incoming: readonly 
   return { pairs, fresh, absent: existing.filter((s) => !taken.has(s.id)) };
 }
 
+/** The fields of a slot a manifest application can change in place. */
+export type UpdatedField = "spec" | "title" | "brief" | "target" | "part" | "variant";
+
 /** The seven kinds of difference (ADR-0042 §10); a slot with several changes appears under each. */
 export interface ManifestDiff {
   added: { name: string; product_id: string }[];
-  updated: { name: string; fields: ("spec" | "title" | "brief")[] }[];
+  updated: { name: string; fields: UpdatedField[] }[];
   renamed: { from: string; to: string }[];
   stale: { name: string }[];
   revived: { name: string }[];
@@ -138,6 +194,9 @@ export interface ManifestPlan {
     readonly state: "ACTIVE" | "STALE";
     readonly title: string | null;
     readonly brief: string | null;
+    readonly target: string;
+    readonly part: string | null;
+    readonly variant: number;
   }[];
   readonly removedCellIds: readonly string[];
   /** New slots, appended after the existing ones in manifest order. */
@@ -148,6 +207,9 @@ export interface ManifestPlan {
     readonly spec: Readonly<Record<string, unknown>>;
     readonly title: string | null;
     readonly brief: string | null;
+    readonly target: string;
+    readonly part: string | null;
+    readonly variant: number;
   }[];
   /** The empty cells to add: one for each new slot and one for each slot whose product changed. */
   readonly addedCells: readonly {
@@ -171,7 +233,7 @@ export function planManifest(
   newId: () => string,
 ): ManifestPlan {
   const added: { name: string; product_id: string }[] = [];
-  const updated: { name: string; fields: ("spec" | "title" | "brief")[] }[] = [];
+  const updated: { name: string; fields: UpdatedField[] }[] = [];
   const renamed: { from: string; to: string }[] = [];
   const stale: { name: string }[] = [];
   const revived: { name: string }[] = [];
@@ -185,10 +247,13 @@ export function planManifest(
   for (const { slot, incoming, renamed: isRenamed } of pairing.pairs) {
     const title = incoming.title ?? null;
     const brief = incoming.brief ?? null;
-    const fields: ("spec" | "title" | "brief")[] = [];
+    const fields: UpdatedField[] = [];
     if (!same(slot.spec, incoming.spec)) fields.push("spec");
     if (slot.title !== title) fields.push("title");
     if (slot.brief !== brief) fields.push("brief");
+    if (slot.target !== incoming.target) fields.push("target");
+    if (slot.part !== incoming.part) fields.push("part");
+    if (slot.variant !== incoming.variant) fields.push("variant");
     const wasStale = slot.state === "STALE";
     if (isRenamed) renamed.push({ from: slot.name, to: incoming.name });
     if (wasStale) revived.push({ name: incoming.name });
@@ -204,7 +269,17 @@ export function planManifest(
     } else if (slot.cell.item_id !== null && unmetCells.has(slot.cell.id))
       conflicts.push({ name: incoming.name, cell_id: slot.cell.id, item_id: slot.cell.item_id });
     if (isRenamed || wasStale || fields.length > 0)
-      updates.push({ id: slot.id, name: incoming.name, spec: incoming.spec, state: "ACTIVE", title, brief });
+      updates.push({
+        id: slot.id,
+        name: incoming.name,
+        spec: incoming.spec,
+        state: "ACTIVE",
+        title,
+        brief,
+        target: incoming.target,
+        part: incoming.part,
+        variant: incoming.variant,
+      });
   }
   for (const slot of pairing.absent)
     if (slot.state === "ACTIVE") {
@@ -216,6 +291,9 @@ export function planManifest(
         state: "STALE",
         title: slot.title,
         brief: slot.brief,
+        target: slot.target,
+        part: slot.part,
+        variant: slot.variant,
       });
     }
   let position = existing.reduce((max, s) => Math.max(max, s.position), -1);
@@ -230,6 +308,9 @@ export function planManifest(
       spec: slot.spec,
       title: slot.title ?? null,
       brief: slot.brief ?? null,
+      target: slot.target,
+      part: slot.part,
+      variant: slot.variant,
     });
     addedCells.push({ id: newId(), slot_id: id, product_id: slot.product_id, ordinal: 0 });
   }

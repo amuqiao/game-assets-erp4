@@ -5,7 +5,7 @@ import type { CandidateQuery, ItemRow } from "@erp4/mod-items";
 import type { Holding, Page, PageQuery, Tx } from "@erp4/platform";
 import { AppError, pageOffset, pageResult } from "@erp4/platform";
 import type { AlbumCells, AlbumRow, Placement } from "../contract/schemas.ts";
-import { slotNameKey } from "../domain/allocation.ts";
+import { matchNameOf } from "../domain/allocation.ts";
 import type { AlbumStateValue } from "../domain/rules.ts";
 import { type AlbumsDeps, albumEtag, issuesError, notFound, productStatusOf, requireGame } from "./deps.ts";
 import type { AlbumListFilter, AlbumRecord } from "./ports.ts";
@@ -135,7 +135,7 @@ export async function searchAlbumCandidates(
   const prefer =
     declared?.slot_attribute === undefined
       ? undefined
-      : { attribute: declared.slot_attribute, value: slotNameKey(slot.name) };
+      : { attribute: declared.slot_attribute, value: matchNameOf(slot) };
   return deps.items.searchCandidates(
     tx,
     gameId,

@@ -26,7 +26,10 @@ beforeAll(async () => {
     `INSERT INTO albums.albums (id, game_id, name, exporter, state, created_at, updated_at) VALUES ($1, 'g', '册', 'zip', 'DRAFT', now(), now())`,
     [ALBUM],
   );
-  await other.query(`INSERT INTO albums.slots (id, album_id, name, position) VALUES ($1, $2, '位', 0)`, [SLOT, ALBUM]);
+  await other.query(`INSERT INTO albums.slots (id, album_id, name, position, target) VALUES ($1, $2, '位', 0, '位')`, [
+    SLOT,
+    ALBUM,
+  ]);
   await other.query(
     `INSERT INTO albums.cells (id, album_id, slot_id, product_id, item_id, ordinal) VALUES ($1, $2, $3, 'card', NULL, 0)`,
     [CELL, ALBUM, SLOT],

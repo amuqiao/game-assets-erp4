@@ -71,9 +71,16 @@ export const slots = albumsSchema.table(
     state: text("state").notNull().default("ACTIVE"),
     title: text("title"),
     brief: text("brief"),
+    /** Which object of the game the slot's item is for (ADR-0044 §4): a manifest says it, else it is the slot's name. */
+    target: text("target").notNull(),
+    /** The part name of a multi-file assembly, or null. The match name of allocation is `<target>.<part>`, else `target`. */
+    part: text("part"),
+    /** The rotation number within `(target, part)`, from 1. */
+    variant: integer("variant").notNull().default(1),
   },
   (t) => [
     check("slots_state", sql`${t.state} IN ('ACTIVE', 'STALE')`),
+    check("slots_variant", sql`${t.variant} >= 1`),
     // Target of the cells' composite foreign key: a cell's `album_id` is its slot's.
     unique("slots_id_album").on(t.id, t.album_id),
     check("slots_position", sql`${t.position} >= 0`),

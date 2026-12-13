@@ -31,10 +31,10 @@ beforeAll(async () => {
       `INSERT INTO albums.albums (id, game_id, name, exporter, state, created_at, updated_at) VALUES ($1, 'cards', '册', 'zip', 'DRAFT', $2, $2)`,
       [album, now],
     );
-    await client.query(`INSERT INTO albums.slots (id, album_id, name, position) VALUES ($1, $2, '第 1 位', 0)`, [
-      slot,
-      album,
-    ]);
+    await client.query(
+      `INSERT INTO albums.slots (id, album_id, name, position, target) VALUES ($1, $2, '第 1 位', 0, '第 1 位')`,
+      [slot, album],
+    );
   }
   for (const [ordinal, cell] of [CELL_A, CELL_B, CELL_C].entries())
     await client.query(

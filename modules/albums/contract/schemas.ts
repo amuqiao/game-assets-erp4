@@ -39,6 +39,9 @@ export const Slot = z
     state: SlotStateSchema,
     title: z.string().nullable(),
     brief: z.string().nullable(),
+    target: z.string().meta({ description: "这个册位的素材给游戏里哪个对象用；清单没写时等于名字（ADR-0044 §4）" }),
+    part: z.string().nullable().meta({ description: "多文件组装时的零件名，否则 null" }),
+    variant: z.int32().min(1).meta({ description: "轮换序号，每个 (target, part) 从 1 起" }),
   })
   .meta({ id: "Slot" });
 
@@ -189,7 +192,7 @@ export const ManifestDiff = z
     updated: z.array(
       z.strictObject({
         name: z.string(),
-        fields: z.array(z.string()).meta({ description: "变了的字段：spec、title、brief" }),
+        fields: z.array(z.string()).meta({ description: "变了的字段：spec、title、brief、target、part、variant" }),
       }),
     ),
     renamed: z.array(z.strictObject({ from: z.string(), to: z.string() })),

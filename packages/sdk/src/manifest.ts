@@ -21,6 +21,12 @@ export interface ManifestSlot {
   readonly product_id: string;
   readonly title?: string;
   readonly brief?: string;
+  /** Which object of the game the slot is for (default: `name`); ERP4 never parses `name` (ADR-0044 §7). */
+  readonly target?: string;
+  /** The part name of a multi-file assembly (default: none). */
+  readonly part?: string | null;
+  /** The rotation number within `(target, part)`, from 1 (default 1). */
+  readonly variant?: number;
   readonly spec: Readonly<Record<string, unknown>>;
 }
 
@@ -50,10 +56,27 @@ export function canonicalJson(value: unknown, space?: number): string {
   return JSON.stringify(sorted(value), null, space);
 }
 
-/** SHA-256 (hex) of the compact canonical JSON of `{ format, game_id, pack, slots }`; the slot order is the manifest's. */
+/** A slot with the members that only say the default left out: `target` equal to `name`, `part` null, `variant` 1. */
+function withoutDefaults(slot: ManifestSlot): ManifestSlot {
+  const { target, part, variant, ...rest } = slot;
+  return {
+    ...rest,
+    ...(target === undefined || target === slot.name ? {} : { target }),
+    ...(part === undefined || part === null ? {} : { part }),
+    ...(variant === undefined || variant === 1 ? {} : { variant }),
+  };
+}
+
+/**
+ * SHA-256 (hex) of the compact canonical JSON of `{ format, game_id, pack, slots }`; the slot order is the manifest's.
+ * Members that spell out a default (`target` = `name`, `part` null, `variant` 1) are left out first, so writing them
+ * does not change the digest (ADR-0044 §7).
+ */
 export function slotManifestDigest(manifest: SlotManifest): string {
   const { format, game_id, pack, slots } = manifest;
-  return createHash("sha256").update(canonicalJson({ format, game_id, pack, slots })).digest("hex");
+  return createHash("sha256")
+    .update(canonicalJson({ format, game_id, pack, slots: slots.map(withoutDefaults) }))
+    .digest("hex");
 }
 
 export interface PackFileInput {

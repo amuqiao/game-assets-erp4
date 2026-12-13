@@ -25,13 +25,13 @@ import {
   duplicatesAfter,
   type GroupedCell,
   isEligible,
+  matchNameOf,
   namedKey,
   normalizePlan,
   outputProblems,
   type PlanCell,
   readVolume,
   recommendedFirstGrouped,
-  slotNameKey,
 } from "../domain/allocation.ts";
 import { allocateRefusal } from "../domain/rules.ts";
 import { orderCells } from "../domain/structure.ts";
@@ -136,7 +136,7 @@ interface Snapshot {
  */
 function groupedReads(
   game: GameDeclaration,
-  cells: readonly (PlanCell & { readonly slot_name: string; readonly conditions: readonly Condition[] })[],
+  cells: readonly (PlanCell & { readonly match_name: string; readonly conditions: readonly Condition[] })[],
   targets: ReadonlySet<string>,
   fillUnmatched: boolean | undefined,
 ) {
@@ -146,7 +146,7 @@ function groupedReads(
   for (const cell of cells) {
     const attribute = game.products.find((p) => p.id === cell.product_id)?.slot_attribute;
     const group = `${cell.product_id}\n${JSON.stringify(cell.conditions)}`;
-    const nameKey = attribute === undefined ? null : slotNameKey(cell.slot_name);
+    const nameKey = attribute === undefined ? null : cell.match_name;
     const fills = attribute === undefined || fillUnmatched === true;
     grouped.push({ ...cell, target: targets.has(cell.cell_id), group, name_key: nameKey, fill: fills });
     if (!targets.has(cell.cell_id)) continue;
@@ -230,7 +230,7 @@ async function readSnapshot(
           { allocator: platformAllocator, cells: eligible.filter((c) => !covers(chosen, c.product_id)) },
         ];
   const view = { slots, cells, slotOf, conditionsOf };
-  const slotNameOf = new Map(slots.map((s) => [s.id, s.name]));
+  const matchNameOfSlot = new Map(slots.map((s) => [s.id, matchNameOf(s)]));
   const passes = shares
     .filter((share) => share.cells.length > 0)
     .map((share): Pass => {
@@ -240,7 +240,11 @@ async function readSnapshot(
           game,
           cells.map((c) => {
             const slotId = slotOf.get(c.cell_id) as string;
-            return { ...c, slot_name: slotNameOf.get(slotId) as string, conditions: conditionsOf.get(slotId) ?? [] };
+            return {
+              ...c,
+              match_name: matchNameOfSlot.get(slotId) as string,
+              conditions: conditionsOf.get(slotId) ?? [],
+            };
           }),
           targets,
           params.fill_unmatched,

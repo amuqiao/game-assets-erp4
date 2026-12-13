@@ -20,7 +20,17 @@ beforeAll(async () => {
 });
 afterAll(() => h.close());
 
-type Slot = { name: string; renamed_from?: string; product_id: string; title?: string; brief?: string; spec: object };
+type Slot = {
+  name: string;
+  renamed_from?: string;
+  product_id: string;
+  title?: string;
+  brief?: string;
+  target?: string;
+  part?: string | null;
+  variant?: number;
+  spec: object;
+};
 const slot = (name: string, max_height: number, extra: Partial<Slot> = {}): Slot => ({
   name,
   product_id: "skin",
@@ -266,4 +276,75 @@ test("two first applications of one pack meet: one creates, the other finds the 
   expect(
     (await h.sql.query("SELECT count(*)::int AS n FROM albums.albums WHERE manifest_pack = 'p.race'")).rows[0].n,
   ).toBe(1);
+});
+
+test("target, part and variant are stored and returned (A3), default to the name, and a change is a field-level update", async () => {
+  const first = await apply(
+    body("p.delivery", [
+      slot("car.body", 30),
+      slot("car.body.doorl", 30, { target: "car.body", part: "doorL" }),
+      slot("car.wheel.2", 30, { target: "car.wheel", variant: 2 }),
+    ]),
+  );
+  expect(first.status, JSON.stringify(first.body)).toBe(201);
+  const album = first.body.album;
+  expect(
+    album.slots.map((s: { name: string; target: string; part: string | null; variant: number }) => [
+      s.name,
+      s.target,
+      s.part,
+      s.variant,
+    ]),
+  ).toEqual([
+    ["car.body", "car.body", null, 1],
+    ["car.body.doorl", "car.body", "doorL", 1],
+    ["car.wheel.2", "car.wheel", null, 2],
+  ]);
+
+  // Spelling out the defaults is no change: same digest, empty diff.
+  const spelled = await apply(
+    body(
+      "p.delivery",
+      [
+        slot("car.body", 30, { target: "car.body", part: null, variant: 1 }),
+        slot("car.body.doorl", 30, { target: "car.body", part: "doorL" }),
+        slot("car.wheel.2", 30, { target: "car.wheel", variant: 2 }),
+      ],
+      { base_digest: album.manifest.digest },
+    ),
+  );
+  expect(spelled.status).toBe(200);
+  expect(spelled.body.digest).toBe(album.manifest.digest);
+  expect(spelled.body.diff.updated).toEqual([]);
+
+  const changed = await apply(
+    body(
+      "p.delivery",
+      [
+        slot("car.body", 30),
+        slot("car.body.doorl", 30, { target: "car.body", part: "doorR" }),
+        slot("car.wheel.2", 30, { target: "car.wheel", variant: 3 }),
+      ],
+      { base_digest: album.manifest.digest },
+    ),
+  );
+  expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+  expect(changed.body.diff.updated).toEqual([
+    { name: "car.body.doorl", fields: ["part"] },
+    { name: "car.wheel.2", fields: ["variant"] },
+  ]);
+  expect(changed.body.album.slots.map((s: { part: string | null; variant: number }) => [s.part, s.variant])).toEqual([
+    [null, 1],
+    ["doorR", 1],
+    [null, 3],
+  ]);
+});
+
+test("a target or part that is not one safe segment is refused with a pointer", async () => {
+  const refused = await apply(body("p.badnames", [slot("a", 30, { target: "x/y", part: "p..q" })]));
+  expect(refused.status).toBe(422);
+  expect(refused.body.errors.map((e: { pointer: string }) => e.pointer)).toEqual([
+    "/manifest/slots/0/target",
+    "/manifest/slots/0/part",
+  ]);
 });

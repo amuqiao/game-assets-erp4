@@ -366,17 +366,22 @@ test("object-action checks: If-Match, validate_only, replay before the precheck,
   expect((await applyPlan(failedJob.album, failedJob.id)).body).toMatchObject({ code: "ALLOCATION_PLAN_NOT_READY" });
 });
 
-/** Slots named like items (rotations `.2` share the base name) with a spec that caps the height. */
-async function skinAlbum(name: string, slots: readonly { name: string; max_height: number }[]) {
+/** Slots named like items (a rotation names its `target` and `variant`, ADR-0044) with a spec that caps the height. */
+async function skinAlbum(
+  name: string,
+  slots: readonly { name: string; max_height: number; target?: string; variant?: number }[],
+) {
   const album = await createAlbum(
     h,
     name,
     slots.map((s) => ({ name: s.name, requirements: [{ product_id: "skin", count: 1 }] })),
   );
   for (const [i, s] of slots.entries())
-    await h.sql.query("UPDATE albums.slots SET spec = $1 WHERE id = $2", [
+    await h.sql.query("UPDATE albums.slots SET spec = $1, target = $3, variant = $4 WHERE id = $2", [
       JSON.stringify({ max_height: s.max_height }),
       album.slots[i]?.id,
+      s.target ?? s.name,
+      s.variant ?? 1,
     ]);
   return album;
 }
@@ -390,12 +395,12 @@ test("slot names and conditions: named items first, conditions held, unnamed cel
   ]);
   const album = await skinAlbum("皮肤册", [
     { name: "car.body", max_height: 30 },
-    { name: "car.door.2", max_height: 30 },
+    { name: "car.door.2", max_height: 30, target: "car.door", variant: 2 },
     { name: "car.wheel", max_height: 30 },
   ]);
   const cells = await cellsOf(h, album.id);
 
-  // The tall body fails the 30 cap although it is named for the slot; the door's rotation suffix is dropped; nothing is
+  // The tall body fails the 30 cap although it is named for the slot; the door's rotation takes its target's name; nothing is
   // named car.wheel, and fill is off for a product that declares a slot attribute.
   const strict = await allocate(h, album.id, { mode: "EMPTY_ONLY" });
   expect(strict.result).toMatchObject({

@@ -28,9 +28,13 @@ export interface SlotRecord extends SlotState {
   readonly state: SlotStateValue;
   readonly title: string | null;
   readonly brief: string | null;
+  /** ADR-0044 §4: which object the slot's item is for, the part name (or null) and the rotation number from 1. */
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
 }
 
-/** A slot to insert: the delivery fields default to none, ACTIVE. */
+/** A slot to insert: the delivery fields default to none, ACTIVE, `target` = the name, no part, variant 1. */
 export interface NewSlot {
   readonly id: string;
   readonly name: string;
@@ -38,6 +42,9 @@ export interface NewSlot {
   readonly spec?: Readonly<Record<string, unknown>> | null;
   readonly title?: string | null;
   readonly brief?: string | null;
+  readonly target?: string;
+  readonly part?: string | null;
+  readonly variant?: number;
 }
 export type CellRecord = CellState;
 
@@ -61,6 +68,9 @@ export interface SlotUpdate {
   readonly state: SlotStateValue;
   readonly title: string | null;
   readonly brief: string | null;
+  readonly target: string;
+  readonly part: string | null;
+  readonly variant: number;
 }
 
 export interface NewAlbum {

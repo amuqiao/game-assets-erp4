@@ -99,7 +99,7 @@ export interface GroupedCell extends PlanCell {
   readonly target: boolean;
   /** Cells of one product with the same slot conditions share a group (and a candidate read). */
   readonly group: string;
-  /** The slot name without its rotation suffix when the product declares a slot attribute, else null. */
+  /** The slot's match name when the product declares a slot attribute, else null. */
   readonly name_key: string | null;
   /** Whether a cell the named round did not fill takes any candidate of its group (the second round). */
   readonly fill: boolean;
@@ -244,9 +244,9 @@ export function readVolume(selectors: readonly { readonly limit: number }[]): nu
 }
 
 /**
- * The name a slot's items are named for: the slot name with its rotation suffix `.<n>` removed (a slot `car.body.2`
- * takes the same items as `car.body`, ADR-0042 §9).
+ * The name a slot's items are named for (ADR-0044 §7): `<target>.<part>` for a part (`car.body.doorL`), else `target`;
+ * rotation variants of one target all take the target's items. ERP4 never parses a slot name for it.
  */
-export function slotNameKey(name: string): string {
-  return name.replace(/\.\d+$/, "");
+export function matchNameOf(slot: { readonly target: string; readonly part: string | null }): string {
+  return slot.part === null ? slot.target : `${slot.target}.${slot.part}`;
 }

@@ -1589,6 +1589,10 @@ export interface components {
                     product_id: string;
                     title?: string;
                     brief?: string;
+                    target?: string;
+                    part?: string | null;
+                    /** Format: int32 */
+                    variant?: number;
                     spec: {
                         [key: string]: unknown;
                     };
@@ -2695,6 +2699,15 @@ export interface components {
             state: components["schemas"]["SlotState"];
             title: string | null;
             brief: string | null;
+            /** @description 这个册位的素材给游戏里哪个对象用；清单没写时等于名字（ADR-0044 §4） */
+            target: string;
+            /** @description 多文件组装时的零件名，否则 null */
+            part: string | null;
+            /**
+             * Format: int32
+             * @description 轮换序号，每个 (target, part) 从 1 起
+             */
+            variant: number;
         };
         /** @enum {string} */
         SlotState: "ACTIVE" | "STALE";
@@ -2722,7 +2735,7 @@ export interface components {
             }[];
             updated: {
                 name: string;
-                /** @description 变了的字段：spec、title、brief */
+                /** @description 变了的字段：spec、title、brief、target、part、variant */
                 fields: string[];
             }[];
             renamed: {

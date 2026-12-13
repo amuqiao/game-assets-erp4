@@ -188,10 +188,10 @@ export async function openExportHarness(): Promise<ExportHarness> {
          VALUES ($1, $2, '导出册', 'zip', 'PUBLISHED', 1, now(), now(), now())`,
         [album, GAME],
       );
-      await sql.query(`INSERT INTO albums.slots (id, album_id, name, position) VALUES ($1, $2, '位', 0)`, [
-        slot,
-        album,
-      ]);
+      await sql.query(
+        `INSERT INTO albums.slots (id, album_id, name, position, target) VALUES ($1, $2, '位', 0, '位')`,
+        [slot, album],
+      );
       for (const [ordinal, itemId] of itemIds.entries())
         await sql.query(
           `INSERT INTO albums.cells (id, album_id, slot_id, product_id, item_id, ordinal) VALUES ($1, $2, $3, 'card', $4, $5)`,
