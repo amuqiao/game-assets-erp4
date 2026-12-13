@@ -27,6 +27,7 @@ export const APPEARANCE_ICONS = [
   "EXPERIMENT",
   "CAR",
   "GIFT",
+  "SOUND",
 ] as const;
 export type AppearanceIcon = (typeof APPEARANCE_ICONS)[number];
 

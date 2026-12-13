@@ -82,7 +82,7 @@ export const referenceAudio = defineProduct({
   media: { content: REFERENCE_AUDIO_MEDIA_TYPES, max_bytes: AUDIO_MAX_BYTES },
   validate_content: validateReferenceAudio,
   importable: true,
-  appearance: { icon: "FILE_TEXT", color: "GEEKBLUE" },
+  appearance: { icon: "SOUND", color: "GEEKBLUE" },
 });
 
 export const soundStyle = defineProduct({
@@ -127,7 +127,7 @@ export const soundStyle = defineProduct({
     },
   ],
   validate_content: validateSoundStyleContent,
-  appearance: { icon: "EXPERIMENT", color: "PURPLE" },
+  appearance: { icon: "SOUND", color: "PURPLE" },
 });
 
 const slotAttribute: AttributeDeclaration = {
@@ -233,7 +233,7 @@ export const sfx = defineProduct({
   sources: soundSources("derived_from_sfx", "衍生自音效", "sfx"),
   validate_content: validateSoundContent,
   measure_content: measureSfx,
-  appearance: { icon: "THUNDERBOLT", color: "CYAN" },
+  appearance: { icon: "SOUND", color: "CYAN" },
 });
 
 export const music = defineProduct({
@@ -273,7 +273,7 @@ export const music = defineProduct({
   sources: soundSources("derived_from_music", "衍生自音乐", "music"),
   validate_content: validateSoundContent,
   measure_content: measureMusic,
-  appearance: { icon: "TROPHY", color: "PURPLE" },
+  appearance: { icon: "SOUND", color: "PURPLE" },
 });
 
 // ---- 报告 --------------------------------------------------------------------------------------------------------

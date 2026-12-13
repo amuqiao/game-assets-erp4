@@ -1866,7 +1866,7 @@ export interface components {
         /** @enum {string} */
         AttributeSource: "GIVEN" | "MEASURED";
         /** @enum {string} */
-        AppearanceIcon: "PICTURE" | "FILE_TEXT" | "APPSTORE" | "BUILD" | "TROPHY" | "STAR" | "CROWN" | "FIRE" | "THUNDERBOLT" | "EXPERIMENT" | "CAR" | "GIFT";
+        AppearanceIcon: "PICTURE" | "FILE_TEXT" | "APPSTORE" | "BUILD" | "TROPHY" | "STAR" | "CROWN" | "FIRE" | "THUNDERBOLT" | "EXPERIMENT" | "CAR" | "GIFT" | "SOUND";
         /** @enum {string} */
         AppearanceColor: "CYAN" | "PURPLE" | "MAGENTA" | "GEEKBLUE" | "LIME" | "ORANGE";
         JobTypePage: {

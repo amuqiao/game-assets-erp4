@@ -128,7 +128,7 @@ problem 与 Job `failure` 只允许出现本表登记的扩展成员；规则测
 | `CountGroupBy` | `PRODUCT`、`GRADE`（分组 `key` 一律字符串） |
 | `GradeLadderSource` | `CODE`、`RUNTIME`、`NONE` |
 | `AppearanceColor` | `CYAN`、`PURPLE`、`MAGENTA`、`GEEKBLUE`、`LIME`、`ORANGE`（ADR-0035 分类色槽位） |
-| `AppearanceIcon` | `PICTURE`、`FILE_TEXT`、`APPSTORE`、`BUILD`、`TROPHY`、`STAR`、`CROWN`、`FIRE`、`THUNDERBOLT`、`EXPERIMENT`、`CAR`、`GIFT`（前端映射到 antd 图标） |
+| `AppearanceIcon` | `PICTURE`、`FILE_TEXT`、`APPSTORE`、`BUILD`、`TROPHY`、`STAR`、`CROWN`、`FIRE`、`THUNDERBOLT`、`EXPERIMENT`、`CAR`、`GIFT`、`SOUND`（前端映射到 antd 图标） |
 | `ReportBlockKind` | `METRIC`、`TABLE`、`LIST`、`CHART`、`IMAGES`、`AUDIO`（M11）、`SECTION` |
 | `ChartScale` | `NUMBER`、`PERCENT`、`CATEGORY` |
 | `ChartMark` | `LINE`、`POINT`、`BAR` |

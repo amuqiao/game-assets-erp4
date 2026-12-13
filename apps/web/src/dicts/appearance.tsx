@@ -10,6 +10,7 @@ import {
   FireOutlined,
   GiftOutlined,
   PictureOutlined,
+  SoundOutlined,
   StarOutlined,
   ThunderboltOutlined,
   TrophyOutlined,
@@ -35,6 +36,7 @@ export const APPEARANCE_ICONS: Readonly<Record<Icon, ComponentType>> = {
   EXPERIMENT: ExperimentOutlined,
   CAR: CarOutlined,
   GIFT: GiftOutlined,
+  SOUND: SoundOutlined,
 };
 
 /** A product without a declared icon. */
