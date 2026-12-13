@@ -1,0 +1,34 @@
+{
+  "exporter": "bead-bus2.skin",
+  "manifest": {
+    "format": "erp4.slot-manifest/1",
+    "game_id": "bead-bus2",
+    "pack": "toy.art",
+    "slots": [
+      {
+        "name": "car.body",
+        "product_id": "skin_image",
+        "title": "车身",
+        "spec": {
+          "frame_width": 64,
+          "frame_height": 48,
+          "frames": 1,
+          "alpha": true,
+          "layers": ["shade", "detail", "highlight"],
+          "anchors": ["hinge"]
+        }
+      },
+      {
+        "name": "ui.button",
+        "product_id": "ui_image",
+        "title": "按钮",
+        "spec": {
+          "width": 96,
+          "height": 48,
+          "alpha": true,
+          "slice": { "top": 8, "right": 12, "bottom": 8, "left": 12 }
+        }
+      }
+    ]
+  }
+}
