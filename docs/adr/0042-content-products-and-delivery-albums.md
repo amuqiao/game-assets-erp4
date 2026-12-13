@@ -2,15 +2,15 @@
 
 - 状态：已采纳（2026-12-12，用户「按建议」）；音频部分 2026-12-13 重做（用户：「之前这么设计是借鉴了生图模型,声音模型应该有自己的产品,参考音频我认可,声音风格,既然现在不支持,就不支持吧」；「我要支持这些,支持区分模型,支持入参和出参,生成的是产品」；「按照行业来…完全不区分参考音频和音频,都属于音频,只需要记录来源即可」（agent 提议，用户「同意」）；「生成的模型是音频产品属性么,还是属于 job 属性,job 记录就可以了」；「可以，继续,应该成为可选属性,支持作为只读属性」；「如果是生成的音频,必须记录使用的模型,导入的可以不填,可为空」）。音频只留一个产品 `audio`，`model` 是只读的产件属性，由产件 Job 写入。此前「3a 先于 2b」「音频依赖准入」「可只读查 gaa 的音频清单」等裁定保留
 - 日期：2026-12-12
-- 关联：ADR-0004、ADR-0012 §1、ADR-0013 §3、ADR-0014 §6、ADR-0017 §3、ADR-0018 §2–§4、ADR-0019 §1–§7、ADR-0020 §3、ADR-0023 §1–§3、ADR-0024 §1–§2、§5、ADR-0025 §1、ADR-0026 §1–§5、ADR-0027 §2、§10、ADR-0032、ADR-0034、ADR-0039 §3、ADR-0040 §1.6、§2.3–§2.5、ADR-0041 §4
+- 关联：ADR-0004、ADR-0012 §1、ADR-0013 §3、ADR-0014 §6、ADR-0017 §3、ADR-0018 §2–§4、ADR-0019 §1–§7、ADR-0020 §3、ADR-0023 §1–§3、ADR-0024 §1–§2、§5、ADR-0025 §1、ADR-0026 §1–§5、ADR-0027 §2、§10、ADR-0032、ADR-0034、ADR-0039 §3、ADR-0040 §1.6、§2.3–§2.5、ADR-0041 §4、ADR-0044（交付包格式）
 
 ## 结论
 
 1. 出发点是「做出一款能上架的精品珠车需要哪些内容」，由 ERP4 提供对应的**产品**。一切围绕产品：素材库就是全部件的视图；产品都由游戏声明，SDK 给辅助函数，平台不写素材特例。
 2. 产品平铺声明，按用途说明分三类（只是说明，不是新概念，§1）：**风格**（参考图、画风，不进游戏）、**游戏素材**（皮肤图、界面图、音频，进交付包；音频按 `type` 分音效、音乐、语音）、**宣发**（宣发图，不进游戏包，上架前实现）。
 3. 风格的件 id 就是版本；素材生产引用一件风格，风格的参考来源并入原料加锁，根 Job 把它们的摘要授予生成模块，生成模块按摘要从对象存储读取。
-4. **一本槽位册 = 一个交付包 = 一次导出 = 游戏里一个同步单位**。册不分类型：包的种类由交付导出器决定，内容由册位绑定的产品决定。
-5. 音频：只有一个产品 `audio`（§4），参考与成品不分，只记来源；`type`（音效、音乐、语音，即引擎的音频总线）决定规整参数、默认模型与分包。`audio` 生成模块走 Gemini Interactions API，入参与出参结构化，按模型的能力字典受理即拒；生成的件记所用模型（只读属性，由产件 Job 写入，§4）（§7）。`@erp4/sdk/audio`（规整、截取、循环交叉淡化、本地合成、量法）；规整产出 48 kHz 16 位 PCM WAV 规范件，模型返回与导入的压缩格式由游戏 Job 解码；交付时音频导出器先原样导出规范 WAV（阶段 2b），再由导出器转 MP3（阶段 3b）；外部音频（如 gaa 已生成的背景音乐与上车音效）原样导入，再由「规整」Job 产成规范件（§12）；`measure_content` 由服务端量出 `MEASURED` 属性（非规范件只读文件头、不解码；听感读数只有规范件才有，§8）；九宫格；工作台的音频试听与边距预览。文案、多语言与字体不进 ERP4。
+4. **一本槽位册 = 一个交付包 = 一次导出 = 游戏里一个同步单位**。册不分类型：包的种类由交付导出器决定，内容由册位绑定的产品决定。素材包一律用平台导出器 `asset-pack`，包格式 `erp4.asset-pack` 与引擎无关，见 [ADR-0044](0044-engine-neutral-asset-pack.md)。
+5. 音频：只有一个产品 `audio`（§4），参考与成品不分，只记来源；`type`（音效、音乐、语音，即引擎的音频总线）决定规整参数、默认模型与分包。`audio` 生成模块走 Gemini Interactions API，入参与出参结构化，按模型的能力字典受理即拒；生成的件记所用模型（只读属性，由产件 Job 写入，§4）（§7）。`@erp4/sdk/audio`（规整、截取、循环交叉淡化、本地合成、量法）；规整产出 48 kHz 16 位 PCM WAV 规范件，模型返回与导入的压缩格式由游戏 Job 解码；交付的是规范 WAV（源格式），转成运行时编码（如 MP3）归引擎侧导入（ADR-0044）；外部音频（如 gaa 已生成的背景音乐与上车音效）原样导入，再由「规整」Job 产成规范件（§12）；`measure_content` 由服务端量出 `MEASURED` 属性（非规范件只读文件头、不解码；听感读数只有规范件才有，§8）；九宫格；工作台的音频试听与边距预览。文案、多语言与字体不进 ERP4。
 
 ## 背景
 
@@ -146,7 +146,7 @@
 
 ### 8. 音频属性的量法
 
-- 规范格式：48 kHz 16 位 PCM WAV（单声道或立体声；交付是 MP3，16 位足够，体积是 24 位的 2/3）。件的 `canonical` 只看格式，标记它是不是规范格式（`MEASURED`）。非规范件（导入的或模型返回的 MP3、OGG、任意 WAV）不论在哪条路径都只读文件头：量格式、采样率、声道、时长与 `canonical`（MP3 的时长按帧头扫描，OGG 按最后一页的 granule 位置，都不解码；api 进程不解码），`canonical` 为假。听感读数（积分响度、真峰值、首尾静音、波形、循环接缝）是可选的 `MEASURED` 属性，只给规范件写；非规范件经「规整」得到规范件与完整读数。
+- 规范格式：48 kHz 16 位 PCM WAV（单声道或立体声；交付也是它，引擎侧再转运行时编码；16 位足够，体积是 24 位的 2/3）。件的 `canonical` 只看格式，标记它是不是规范格式（`MEASURED`）。非规范件（导入的或模型返回的 MP3、OGG、任意 WAV）不论在哪条路径都只读文件头：量格式、采样率、声道、时长与 `canonical`（MP3 的时长按帧头扫描，OGG 按最后一页的 granule 位置，都不解码；api 进程不解码），`canonical` 为假。听感读数（积分响度、真峰值、首尾静音、波形、循环接缝）是可选的 `MEASURED` 属性，只给规范件写；非规范件经「规整」得到规范件与完整读数。
 - 量法是 SDK 普通函数（`@erp4/sdk/audio`，纯 TS、确定性）：WAV 读写、时长、声道、积分响度（ITU-R BS.1770 / EBU R128：K 加权、400 ms 块、−70 LUFS 绝对门限与 −10 LU 相对门限；**不足 400 ms 的补静音到 400 ms 再量**，同 gaa）、真峰值（4 倍过采样）、首尾静音（低于 −60 dBFS 的首尾时长）、循环接缝（`seam_level_db` 首尾各 20 ms 的电平差、`seam_jump` 拼接处的样本跳变，只量 `loopable` 为真的件）、波形（96 段峰值，0–1，`LIST` of `DECIMAL`，§12），以及读文件头的格式、采样率、声道与时长（WAV、MP3、OGG；SDK 现有的 `sniffAudio` 只认格式，3c 补全文件头读取）。`audio` 的 `measure_content` 调用它们；**全静音不报错**：`measure_content` 遇全静音的规范件只是不写听感读数，不抛错、不会让导入或产件 500；规整工序遇全静音照旧失败 `AUDIO_SILENT`（规整不出规范件）。单测用自己合成的确定测试音（正弦、粉噪声）对照公开的 BS.1770 读数，不引入外部测试文件。
 - **在哪量**：生成与规整的件在产件入库时量（生产 Job 的进程，`modules/production/application/store-output.ts`）；导入的件在导入时由服务端 `measure_content` 量（I11）。两处是同一个同步函数：规范件量全部读数，非规范件只读文件头，api 进程不解码。
 - 读数是 `MEASURED` 属性（ADR-0023 §1）。验收阈值（响度区间、真峰值上限、静音上限、接缝上限）只放在册位条件（由 `audio` 的 `slot_spec.conditions` 从清单 `spec` 与游戏令牌推出，§9）与档位条件里，不写死在量法里；游戏仓库的清单只写类型、是否循环与时长上限，响度目标与容差是 ERP4 里游戏的令牌。
@@ -161,28 +161,28 @@
 | 册（包） | 册位绑定的产品 | 交付导出器 | 册位来路 | 加载 |
 | --- | --- | --- | --- | --- |
 | 关卡包 | `level` | 游戏的关卡导出器 | 手动 `:set-slots` | 现在一本；以后按发布节奏拆 |
-| 美术包 `<皮肤>.art` | `skin_image` | 皮肤导出器 | 清单 | 默认皮肤首包，其余远程 |
-| 界面包 `<皮肤>.ui` | `ui_image` | 皮肤导出器 | 清单 | 默认皮肤首包，其余远程 |
-| 音效包 `<皮肤>.sfx` | `audio`，`type` 为 SFX | 音频导出器 | 清单 | 默认皮肤首包，其余远程 |
-| 音乐包 `<皮肤>.music` | `audio`，`type` 为 MUSIC | 音频导出器 | 清单 | 远程 |
+| 美术包 `<皮肤>.art` | `skin_image` | `asset-pack` | 清单 | 默认皮肤首包，其余远程 |
+| 界面包 `<皮肤>.ui` | `ui_image` | `asset-pack` | 清单 | 默认皮肤首包，其余远程 |
+| 音效包 `<皮肤>.sfx` | `audio`，`type` 为 SFX | `asset-pack` | 清单 | 默认皮肤首包，其余远程 |
+| 音乐包 `<皮肤>.music` | `audio`，`type` 为 MUSIC | `asset-pack` | 清单 | 远程 |
 | 宣发包 | `promo_image` | 宣发导出器（按上架平台分目录） | 手动，或绑定平台宣发规格清单 | 不进游戏 |
 
 | 项 | 现状 | 本 ADR |
 | --- | --- | --- |
-| 导出器 | 导出时在 A17 选 `format`，册上不记 | 建册时必填交付导出器 `exporter`，平台的 `zip` 也可以。它决定同步单位与 `pack.json`，建册后不能改。A17 的 `format?` 改为可选：不填就用册上的；填别的即同一修订号的**投影**。已有的册由迁移回填 `zip` |
+| 导出器 | 导出时在 A17 选 `format`，册上不记 | 建册时必填交付导出器 `exporter`，平台的 `zip` 也可以。它决定同步单位与包的索引（素材包是 `asset-pack.json`，ADR-0044），建册后不能改；唯一例外是 ADR-0044 §7 的一次性迁移（`bead-bus2.skin`、`bead-bus2.audio` → `asset-pack`，记审计）。交付导出器为 `asset-pack` 的册，在 A2、`:set-slots`、A20 拒收没有 `delivery` 映射的产品，册位名须满足交付键的字符集且不区分大小写唯一。A17 的 `format?` 改为可选：不填就用册上的；填别的即同一修订号的**投影**。已有的册由迁移回填 `zip` |
 | 册位字段 | `id`、`name`、`requirements` | 加交付规格 `spec`（只由 A20 写入；A2、A6 不收；复制册时保留）、状态 `state: ACTIVE \| STALE`、槽的显示名 `title` 与要求 `brief`。条件 `conditions` 由 `spec` 推出、不存，A3 返回算出的值，只读 |
 | 发布 | 至少一格且填满 | 填满；每格满足册位条件（否则 `ALBUM_SPEC_UNMET`，`problems[]` 定位到格）；没有失效册位（否则 `ALBUM_SLOTS_STALE`）；册上的导出器仍存在（否则 `EXPORTER_NOT_FOUND`） |
-| 放件与分配 | 按产品 | `:set-cells`、`:apply-plan` 与分配输出都按条件把关（`CELL_SPEC_MISMATCH`、`ALLOCATION_RESULT_INVALID`）。A19 加可选 `slot_id`。**同名槽优先**：产品声明了 `slot_attribute` 时，`recommended_first` 第一轮给每个目标格挑「该属性值 = 册位名」且满足条件的件，册位名先去掉轮换后缀 `.<n>`（§10）。第二轮「按条件补齐」是显式模式（A14 的 `fill_unmatched`），声明了 `slot_attribute` 的产品缺省关闭，没挑到的格留空并写明原因。候选按「产品 + 条件」分组读，每组读取上限 = 该产品的目标格总数。游戏的分配算子收到 `slots[].name` 与算出的 `conditions`。平台不认识 `target_slot`，它也不是硬条件 |
-| 导出包 | 游戏导出器自定 | 交付导出器写 `pack.json`（§10），由 SDK 纯函数 `packManifest(snapshot, files)` 生成。`ExportSnapshot.album` 加 `exporter`、`format`、`manifest: { pack, digest } \| null`，`slots[]` 加 `spec`、`state`、`title`。导出不再核对条件 |
-| 导出上限 | 512 MB，按快照计 | 只有一道 512 MB：载入的件字节与导出器输出的文件分别不得超过（`ALBUM_EXPORT_TOO_LARGE`）。导出器声明 `needs_source_bytes: false` 时，快照不载入来源件字节。导出器可声明线程池任务 `task`（音频转码，阶段 3b） |
+| 放件与分配 | 按产品 | `:set-cells`、`:apply-plan` 与分配输出都按条件把关（`CELL_SPEC_MISMATCH`、`ALLOCATION_RESULT_INVALID`）。A19 加可选 `slot_id`。**同名槽优先**：产品声明了 `slot_attribute` 时，`recommended_first` 第一轮给每个目标格挑「该属性值 = 册位名」且满足条件的件，匹配名由册位的 `target` 与 `part` 拼出（ADR-0044 §7），不从册位名里拆。第二轮「按条件补齐」是显式模式（A14 的 `fill_unmatched`），声明了 `slot_attribute` 的产品缺省关闭，没挑到的格留空并写明原因。候选按「产品 + 条件」分组读，每组读取上限 = 该产品的目标格总数。游戏的分配算子收到 `slots[].name` 与算出的 `conditions`。平台不认识 `target_slot`，它也不是硬条件 |
+| 导出包 | 游戏导出器自定 | 素材包由平台导出器 `asset-pack` 写 `asset-pack.json`，条目由产品声明的 `delivery` 映射生成（ADR-0044 §7）；关卡包仍由游戏的关卡导出器写。`ExportSnapshot.album` 加 `exporter`、`format`、`manifest: { pack, digest } \| null`，`slots[]` 加 `spec`、`state`、`title`。导出不再核对条件 |
+| 导出上限 | 512 MB，按快照计 | 只有一道 512 MB：载入的件字节与导出器输出的文件分别不得超过（`ALBUM_EXPORT_TOO_LARGE`）。导出器声明 `needs_source_bytes: false` 时，快照不载入来源件字节。导出器可声明线程池任务 `task`（目前没有导出器用它） |
 
 - **规格与条件**：产品声明可选的 `slot_spec: { schema, conditions(spec) }`。`schema` 用来校验清单里该产品的 `spec`，G2 投影成 JSON Schema。`conditions` 是游戏的纯函数，从 `spec` 与游戏令牌推出 ADR-0023 §3 的条件。条件只在放件（含分配与应用方案）、候选与发布时现算，不存：调一个令牌不必重新应用清单，产品生命周期改属性名时也没有存储要迁移。导出时不再核对；调令牌后，配置检查器对「已发布、但不再满足条件的册」告警（ADR-0013 §3）。条件由 items 的条件编译器判定。有序列表（层名、状态名、锚点名）用 `LIST` 的 `EQ` 比较（ADR-0023 §3）。
-- **锚点只比名字**：皮肤图的 `anchors` 是 `名字@x,y`，坐标由生成决定，不进条件。产件 Job 同时写入 `anchor_names`（`LIST`，来源 `PRODUCED`），条件用 `anchor_names EQ [...]` 比较；实际坐标经 `pack.json` 的 `attributes` 交给游戏（§10）。
-- **音频能进交付包**（由 `audio` 的 `conditions` 推出）：`type` 等于规格；`canonical` 为真；积分响度在该 `type` 的目标 ± `loudness_tolerance_lu` 之内（两者都在 `audio-conform.json`）；`target_slot` 有值（§4）；规格要求循环时，`loopable` 还须为真。导入的件与模型返回的件要先规整成规范件，才能放进交付包。阶段 2b 的音频导出器原样导出规范 WAV（`<槽名>.wav`），阶段 3b 加 MP3 转码（§11）。
+- **锚点只比名字**：锚点名由清单 `spec` 给出，就是游戏的名字，生产按这些名字写入；皮肤图的 `anchors` 是 `名字@x,y`，坐标由生成决定，不进条件。产件 Job 同时写入 `anchor_names`（`LIST`，来源 `PRODUCED`），条件用 `anchor_names EQ [...]` 比较；实际坐标经交付包条目的 `anchors` 块交给游戏（ADR-0044 §5）。
+- **音频能进交付包**（由 `audio` 的 `conditions` 推出）：`type` 等于规格；`canonical` 为真；积分响度在该 `type` 的目标 ± `loudness_tolerance_lu` 之内（两者都在 `audio-conform.json`）；`target_slot` 有值（§4）；规格要求循环时，`loopable` 还须为真。导入的件与模型返回的件要先规整成规范件，才能放进交付包。交付包原样带规范 WAV（`<槽名>.wav`），循环点来自件的 `loopable`、样本数读 WAV 头；转运行时编码归引擎侧导入（§11）。
 - 册上的导出器被游戏删掉时，发布与导出报 `EXPORTER_NOT_FOUND`，配置检查器告警（ADR-0013 §3）。
 - **与产品生命周期**（ADR-0043）：清单里的 `product_id` 必须是当前登记的产品，否则报 `PRODUCT_NOT_FOUND`；冻结的产品不能新增册位（`PRODUCT_FROZEN`）。产品改名时格跟着迁移，游戏同步改清单。删除产品时，未发布册里该产品的册位与格一并清掉。不合规的旧件在移进回收站之前，先从草稿册的格里摘下。
 - **关卡包**：唯一的影响是建册时选交付导出器，其余格式照旧作为投影导出。拆主线时要给曲线分配算子与导出器加起始位置参数（ADR-0026 §4）。
-- **不建发行清单**：每个包都有 `pack.json`，游戏仓库提交同步结果，Git 历史就是发行记录与回滚依据。
+- **不建发行清单**：每个包都有索引 `asset-pack.json`，游戏仓库提交同步结果，Git 历史就是发行记录与回滚依据。
 
 ### 10. 槽位清单与 `POST /albums:apply-manifest`
 
@@ -195,6 +195,7 @@
   slots: [{                      // 不超过 1000 个
     name,                        // 槽名，包内唯一；单段，不含 / \ .. 与控制字符，不超过 80 个字符
     renamed_from?,               // 改名迁移：沿用旧册位的 id、格与件
+    target?, part?, variant?,    // 给游戏里哪个对象（缺省 = name）、零件名（缺省 null）、轮换序号（缺省 1）；ERP4 不从 name 里拆（ADR-0044 §7）
     product_id,                  // 必须声明了 slot_spec
     title?, brief?,              // 槽表里的中文名与做法说明，只在件详情里对照
     spec                         // 按产品的 slot_spec.schema 校验，见下表
@@ -209,13 +210,13 @@
 | `audio` | `type`（SFX / MUSIC）、`loop`，可选 `max_duration_ms` | 见 §9「音频能进交付包」；时长不超过上限 |
 | `promo_image` | `width`、`height`、`platform` | 上架前定 |
 
-- **槽名**：一个槽对应一个册位、一格、一件，一个文件。`target_slot` 一律写游戏的槽 id，零件也一样（如 `car.body.doorL`）。轮换变体的槽名是 `<槽 id>.<n>`（n 从 2 起）；同名匹配时去掉这个后缀，所以变体槽也挑 `target_slot` 等于槽 id 的件。
-- **摘要**：由 ERP4 计算，请求里不带。对 `{ format, game_id, pack, slots }` 取紧凑的规范 JSON（逐层按键排序、无空白，SDK `slotManifestDigest`），再取 SHA-256。摘要存在册上，由 A20 返回，并写进 `pack.json`。游戏仓库把清单与返回的摘要一起提交。
+- **槽名**：一个槽对应一个册位、一格、一件，一个文件；槽名就是交付键，ERP4 不解析它。零件与轮换写成显式字段 `target`、`part`、`variant`（ADR-0044 §7）。同名匹配的匹配名：零件为 `<target>.<part>`，其余为 `target`；件的 `target_slot` 写匹配名（零件如 `car.body.doorL`），轮换变体也挑 `target_slot` 等于 `target` 的件。
+- **摘要**：由 ERP4 计算，请求里不带。对 `{ format, game_id, pack, slots }` 取紧凑的规范 JSON（逐层按键排序、无空白，SDK `slotManifestDigest`），再取 SHA-256；取摘要前先省略取缺省值的 `target`（等于 `name`）、`part`（null）、`variant`（1），显式写缺省值不改变摘要（ADR-0044 §7）。摘要存在册上，由 A20 返回，并写进交付包的 `manifest_digest`。游戏仓库把清单与返回的摘要一起提交。
 - **绑定**：`(game_id, manifest.pack)` 在整张表里唯一，已删除的册也算在内。绑定的册在回收站时，A20 报 409 `ALBUM_DELETED`，要先恢复或永久清除。复制册不复制清单绑定。
 - **应用**：按 `pack` 找册。找不到就建草稿册（名称 = 包键），导出器取请求里给的，并固定在册上。已存在的册：导出器不一致报 409 `ALBUM_EXPORTER_MISMATCH`；已发布报 409 `ALBUM_PUBLISHED`，要先撤回。前置条件只有 `base_digest`（上次应用的摘要），不用 `If-Match`：已存在的册缺它报 428 `PRECONDITION_REQUIRED`，不符报 409 `ALBUM_MANIFEST_DIGEST_MISMATCH`；`validate_only` 时可以不带。
 - **比对**：先按 `renamed_from` 改名，再按槽名比对。差异分七类：
   - 新增：建册位与空格。
-  - 更新：规格或显示名变了。
+  - 更新：规格、显示名、`target`、`part` 或 `variant` 变了（字段级）。
   - 改名：`renamed_from` 幂等，旧名已缺席、新名已在时不算变化。
   - 失效：清单里没有的槽**不删**，标为 `STALE`，格里的件保留到这个册位被移除为止。
   - 恢复：`STALE` 的槽重新出现，回到 `ACTIVE`。
@@ -227,33 +228,17 @@
 
 **游戏怎么出清单**（bead-bus2，游戏仓库的脚本；合同以本节为准）：
 - 只有皮肤里登记成素材的槽进清单：外观槽登记为 `sprite` 或 `layered` 的，进美术包或界面包；音效槽与音乐槽登记为 `sample` 的，进音效包或音乐包。登记为 `procedural`、`synth` 的槽，以及 `tween`、`program`、`fx`、`haptic` 槽，都不进清单，也不进 ERP4。皮肤沿 `base` 继承来的槽不进本皮肤的清单。
-- 零件各占一槽，槽名为 `<槽 id>.<零件名>`。`sample` 的多个轮换文件中，第一个用槽 id，其后用 `<槽 id>.<n>`。
+- 零件各占一槽，槽名为 `<槽 id>.<零件名>` 的小写形式（交付键只用小写，ADR-0044 §4），`target` 为槽 id、`part` 为零件名。`sample` 的多个轮换文件中，第一个用槽 id，其后用 `<槽 id>.<n>`，`target` 为槽 id、`variant` 为 n。
 - **别名只在游戏侧处理**：几条登记共用同一个文件路径时，清单脚本按路径去重，只导出一个属主槽；同步脚本把这个文件写到共用该路径的每一条登记。ERP4 保持「一件在一本册里只占一格」。
 - `spec` 取自皮肤登记（帧数、帧宽高、层、姿态通道、锚点名、九宫格边距；音频的类型与是否循环）；`title`、`brief` 取自槽表。
 
-**交付包**（交付导出器的输出，在 ZIP 根目录）：每槽一个文件 `<槽名>.<扩展名>`，再加一个 `pack.json`：
+**交付包**：素材包的格式是 `erp4.asset-pack`，由平台导出器 `asset-pack` 写出，见 [ADR-0044](0044-engine-neutral-asset-pack.md)（包头、条目、标准块、版本规则、游戏导入器的责任）。游戏导入器只收 `delivery` 为真、`manifest_digest` 等于已提交摘要的包，逐个核对 SHA-256，全有或全无。
 
-```text
-{
-  format: "erp4.pack/1",
-  game_id, pack,                                   // 来自册的清单绑定；没有绑定的册为 null
-  delivery: true | false,                          // 本次格式是不是册上的交付导出器（投影为 false）
-  exporter,                                        // 本次实际用的导出格式
-  album: { id, name, revision, published_at },
-  manifest_digest,                                 // 册上的清单摘要；没有绑定时为 null
-  files: [{ slot, path, item_id, sha256, media_type, size_bytes, attributes }]   // 按槽名排序
-}
-```
-
-- `attributes` 是导出器声明 `pack_attributes` 列出的那些件属性，至少包括锚点、帧宽、帧高与九宫格边距。同步脚本把它们写回皮肤登记（`anchors`、`frameW`、`frameH`、边距）。
-- bead-bus2 的皮肤导出器要求同一个分层槽的零件来自同一次生成（同一个 `assembly`），混用即拒绝导出。
-- 游戏的同步脚本只收 `delivery` 为真、`manifest_digest` 等于已提交摘要的包，并逐个核对 SHA-256。**对账零缺口**指：清单里每个槽在 `files` 里都有文件，`files` 里也没有清单外的槽。核对通过后提交同步结果。阶段 3b 把音频改成 MP3 后，同步脚本随之改写登记里的扩展名。
-
-### 11. 解码、交付转码与新依赖
+### 11. 解码、交付编码与新依赖
 
 - 生成与规整的音频件存规范格式（§8）。模型返回的 MP3 与导入的 MP3、OGG、任意 WAV 都由游戏 Job 里的规整工序解码；解码只在 Job 进程，api 进程不解码（导入时只读文件头，§8）。
-- 交付格式由导出器决定，推荐 MP3：微信小游戏 `InnerAudioContext` 的格式表里 iOS、Android 都支持 mp3、m4a、aac、wav，ogg 只有 Android 支持；抖音小游戏官方文档未列格式，同为 `tt.` 接口的飞书文档列 MP3、WAV、M4A。MP3 是两端都有依据的公共格式，落地前在两端真机各验一次。
-- 转码由音频导出器的线程池任务 `task` 执行（ADR-0026 §5 的触发条件已到），由游戏声明，不放进平台。
+- 交付包带规范 WAV（源格式，ADR-0044）；运行时编码由引擎侧导入决定，小游戏推荐 MP3：微信小游戏 `InnerAudioContext` 的格式表里 iOS、Android 都支持 mp3、m4a、aac、wav，ogg 只有 Android 支持；抖音小游戏官方文档未列格式，同为 `tt.` 接口的飞书文档列 MP3、WAV、M4A。MP3 是两端都有依据的公共格式，落地前在两端真机各验一次。
+- ERP4 不转运行时编码：Unity 收 WAV 源自己压缩，Phaser 与 Cocos 由游戏的导入器或构建步骤转码（ADR-0044 §8）。
 - 新运行时依赖都**过 ADR-0004 门槛**（锁精确版本、复核许可）；要求 JS 或内联 WASM 的 npm 包，不用 ffmpeg 等外部二进制：
 
 | 用途 | 依赖 | 许可 | 何时要 |
@@ -261,7 +246,6 @@
 | Gemini 客户端 | `@google/genai`（官方 SDK） | Apache-2.0 | 阶段 3a |
 | MP3 解码 | `mpg123-decoder`（wasm-audio-decoders 系列，mpg123 编译成 WASM，可在 Node 运行；出错放在返回的 `errors` 里，规整工序见到即失败；无缝去延迟靠 Xing/LAME 头，落地时核对 Lyria 的 MP3 有没有） | 封装 MIT；mpg123 为 LGPL-2.1 | 阶段 3a |
 | OGG Vorbis 解码 | `@wasm-audio-decoders/ogg-vorbis`（同系列，libvorbis） | 封装 MIT；libvorbis 为 BSD-3 | 阶段 3a（gaa 的两首背景音乐原件是 OGG） |
-| MP3 编码 | `@breezystack/lamejs`（lamejs 的维护分支，纯 JS）；或 `@mediabunny/mp3-encoder`（LAME 编译成 WASM） | lamejs 系 LGPL-3.0；mediabunny 封装 MPL-2.0，LAME 部分 LGPL | 阶段 3b（导出器） |
 
 - 编解码的可用实现多源自 LGPL 库；它们只是本机工具的依赖，不随游戏分发，产出的音频不受其约束。重采样自己写（多相窗函数 sinc，确定性），不另引依赖：只有一种用法（任意采样率到 48 kHz），过不了「成熟依赖优先」的门槛理由写进 ADR-0004。
 
@@ -322,11 +306,12 @@
 
 ### 13. 游戏仓库要配合的合同
 
-游戏与 ERP4 只绑两份合同：槽位清单（游戏 → ERP4）与交付包的 `pack.json`（ERP4 → 游戏），格式都在 §10。游戏仓库要做的（bead-bus2 现状，2026-12-13）：
-- 皮肤登记：`layered` 已带帧宽、帧高、层、锚点与零件；`sprite` 还没有帧宽与帧高（尺寸由图本身决定），要补上；新增「界面图」登记，带九宫格边距，沿用 `sprite` 的帧数与姿态通道。
-- 音效槽与音乐槽按槽在皮肤的 `sounds` 里登记实现：`synth`（运行时合成）或 `sample`（音频文件，多个文件按顺序轮换，可变调、跟随音高）（已落地）。只有 `sample` 进清单；运行时合成的槽不进清单，也不进 ERP4。
-- 两个脚本：清单导出脚本（槽表 + 皮肤 → 每包一份清单，按登记路径去重、定属主槽）与同步脚本（应用清单并把返回的摘要与清单一起提交、下载交付包、核对 `pack.json`、写到共用路径的每条登记、把 `attributes` 写回登记、对账零缺口），同步结果提交进游戏仓库。上架前补平台宣发规格清单。
-- 远程包的按需加载：游戏现在一次加载一个皮肤的全部图片，没有首包与远程之分，要由游戏实现（§9 的划分）。
+游戏与 ERP4 只绑两份合同：交付包 `erp4.asset-pack`（ERP4 → 游戏，ADR-0044，必需）与槽位清单（游戏 → ERP4，§10，可选的建册手段）。游戏仓库要做的（bead-bus2，2026-12-14）：
+- **导入器**（必需）：按 ADR-0044 §8 读交付包，只取自己映射到的条目，写文件与引擎设置，全有或全无。映射、落盘位置与登记写回是游戏自己的事，ERP4 不认识游戏仓库。
+- **清单脚本**（可选）：从皮肤登记导出每包一份清单，按登记路径去重、定属主槽，并写明零件与轮换的 `target`、`part`、`variant`。
+- 皮肤登记：`layered` 已带帧宽、帧高、层、锚点与零件；`sprite` 要补帧宽与帧高；界面图登记（带九宫格边距）等第一个要用图片的界面控件出现时再加。
+- 音效槽与音乐槽在皮肤的 `sounds` 里登记实现：`synth`（运行时合成）或 `sample`（音频文件）（已落地）。只有 `sample` 进 ERP4。
+- 首包与远程包的按需加载、音频转运行时编码，都是游戏构建的事（§9 的划分，ADR-0044 §8）。
 
 ### 14. 接口（ADR-0041 §4）
 
@@ -338,7 +323,7 @@
 | `erp4 api` 加 `--file`（multipart） | CLI | ADR-0038 |
 | A2 加必填 `exporter`；A17 `format` 改可选；A19 加可选 `slot_id`；`Album` 加 `exporter`、`manifest`；册位加 `spec`、算出的 `conditions`（只读）、`state`、`title`、`brief`；A14 加 `fill_unmatched`；A20 返回 ERP4 算出的清单摘要、前置条件只用 `base_digest`；新原因与码 `ALBUM_SPEC_UNMET`、`ALBUM_SLOTS_STALE`、`CELL_SPEC_MISMATCH`、`ALBUM_EXPORTER_MISMATCH`、`ALBUM_MANIFEST_DIGEST_MISMATCH`、`ALBUM_MANIFEST_BOUND`（M12）；音频设置码 `AUDIO_MODEL_UNKNOWN`、`AUDIO_PROVIDER_NOT_CONFIGURED`（同生图）、`AUDIO_MODEL_UNSUPPORTED`（默认模型不服务该对的 `type`） | 现有接口改字段 | §18 |
 | I11：multipart 要求 `metadata` 在前、上限按产品；传 `MEASURED` 或 `PRODUCED` 属性即 422 | 现有接口改校验 | §18 |
-| `Product` 加 `importable`、`media.max_bytes`、`media.fields`、`media.frames`、`media.nine_slice`、`slot_attribute`、`slot_spec`（投影为 `{ schema }`，JSON Schema）、`measure_content`（函数，不投影）；来源角色加 `required_on_restore`；导出器声明加 `task`、`needs_source_bytes`；导出器声明加 `pack_attributes`；`ExportSnapshot` 与 `AllocationInput`（含 `slots[].conditions`）的字段（§9）；条件操作符 `EQ` 可用于 `LIST`（有序，ADR-0023 §3） | 注册数据字段 | §18 |
+| `Product` 加 `importable`、`media.max_bytes`、`media.fields`、`media.frames`、`media.nine_slice`、`slot_attribute`、`slot_spec`（投影为 `{ schema }`，JSON Schema）、`measure_content`（函数，不投影）；来源角色加 `required_on_restore`；导出器声明加 `task`、`needs_source_bytes`；产品声明加 `delivery`（交付映射，ADR-0044 §7）；`ExportSnapshot` 与 `AllocationInput`（含 `slots[].conditions`）的字段（§9）；条件操作符 `EQ` 可用于 `LIST`（有序，ADR-0023 §3） | 注册数据字段 | §18 |
 | `images.generate` 加 `references`；新类型 `audio.generate`（参数与结果见 §7） | Job 参数 | 不是 HTTP 端点 |
 | 枚举：`RefKind` 的 `EVIDENCE` 改名 `IMAGE_EVIDENCE`、加 `AUDIO_EVIDENCE`；`ReportBlockKind` 加 `AUDIO`（同时补上已有的 `IMAGES`）；`ObjectKind` 加 `AUDIO_SETTINGS`；`AuditAction` 加 `ALBUM_APPLY_MANIFEST`、`AUDIO_SETTINGS_UPDATE`；新 `AudioProvider`（`FAKE`、`GEMINI`）、`AudioType`（`SFX`、`MUSIC`、`VOICE`）；来源种类 `PRODUCED`（§1，属性声明的 `source` 加一值）；新码 `AUDIO_MODEL_UNSUPPORTED`、`AUDIO_PROMPT_TOO_LONG`、`AUDIO_NO_OUTPUT`、`AUDIO_SILENT`、`AUDIO_PROVIDER_NOT_SET` | 平台枚举 | §18 |
 | `Product.media` 加 `waveform`、`loop` | 注册数据字段 | §18 |
@@ -379,7 +364,7 @@
 
 | 决定 | 改什么 |
 | --- | --- |
-| ADR-0004 | `@google/genai`、MP3 与 OGG 解码器（阶段 3a）、MP3 编码器（阶段 3b）；重采样自写的理由（§11）；3c 起入口改为 Interactions API（§7） |
+| ADR-0004 | `@google/genai`、MP3 与 OGG 解码器（阶段 3a）；不引入 MP3 编码器（ADR-0044）；重采样自写的理由（§11）；3c 起入口改为 Interactions API（§7） |
 | ADR-0038 §3 | CLI 第三个例外 `erp4 audio`（只处理本地文件的音频工序）；`erp4 api` 加 `--file` 发 multipart（§12） |
 | ADR-0018、平台存储端口 | 取件 `Range`：`openStream` 加区间、`416`、`If-Range`、HEAD 不开流（§12） |
 | ADR-0022 | 严格配置加 `ERP4_GEMINI_API_KEY`、`ERP4_GEMINI_BASE_URL` |
@@ -392,17 +377,17 @@
 | ADR-0020 §3 | 来源角色声明了 `required_on_restore` 时，来源已被永久清除即拒绝恢复 |
 | ADR-0023 §3 | 条件操作符 `EQ` 可用于 `LIST`（有序、jsonb 相等） |
 | ADR-0023 §1–§2 | 产品声明加 `importable?`、`media.max_bytes?`、`media.fields?`、`media.frames?`、`media.nine_slice?`、`slot_attribute?`、`slot_spec?`、`measure_content`；来源角色加 `required_on_restore?`、`propagate?`；属性声明的 `source` 加 `PRODUCED`（产件 Job 写入、客户端只读，必须可选、永不回填、生命周期不碰，导入与属性编辑拒 422，同 `MEASURED`；§1）；`ReportDocument` 加 `AUDIO` 块 |
-| ADR-0026 §1–§5 | 册固定交付导出器（已有册回填 `zip`）、导出可投影；册位 `spec`、`state` 与清单绑定（全表唯一），条件由 `spec` 推出、不存；放件、候选、分配、应用方案、发布按条件把关，导出不核对；同名槽优先与显式的按条件补齐；`:apply-manifest`；`pack.json`；§5 上限 512 MB 同时管载入与输出、`needs_source_bytes`、音频导出器的转码 `task` |
+| ADR-0026 §1–§5 | 册固定交付导出器（已有册回填 `zip`）、导出可投影；册位 `spec`、`state` 与清单绑定（全表唯一），条件由 `spec` 推出、不存；放件、候选、分配、应用方案、发布按条件把关，导出不核对；同名槽优先与显式的按条件补齐；`:apply-manifest`；交付包索引 `asset-pack.json`（ADR-0044）；§5 上限 512 MB 同时管载入与输出、`needs_source_bytes`、线程池任务 `task` |
 | ADR-0043 §5 | 改属性名时册位条件不需迁移（由 `spec` 现算）；清单里的 `product_id` 跟着改名与删除走（§9「与产品生命周期」） |
-| ADR-0027 §2 | SDK：各产品辅助、`measure_content` 钩子、`slot_spec`、`slotManifestDigest`、`packManifest(snapshot, files)`、`AllocationInput.slots[].name`、`@erp4/sdk/audio`、`ExporterDeclaration.task` 与 `needs_source_bytes`、`ExportSnapshot.album` 加 `exporter` 与 `manifest`、`readInput("<参数>.<来源角色>", i)`、`attachedInputRoles`、`media.fields` |
+| ADR-0027 §2 | SDK：各产品辅助、`measure_content` 钩子、`slot_spec`、`slotManifestDigest`、`@erp4/sdk/asset-pack`（交付包的 schema、示例与 `readAssetPack`，ADR-0044）、`AllocationInput.slots[].name`、`@erp4/sdk/audio`、`ExporterDeclaration.task` 与 `needs_source_bytes`、`ExportSnapshot.album` 加 `exporter` 与 `manifest`、`readInput("<参数>.<来源角色>", i)`、`attachedInputRoles`、`media.fields` |
 | ADR-0032、ADR-0034、ADR-0036 | 产品页导入入口；件详情按字段展示 JSON 原件、来源图墙；音频试听、界面图边距预览；白名单登记 `FrameView`、`FramePlayer`、`FrameCompare`（§12），阶段 2b 登记 `NineSlicePreview`，阶段 3a 再登记 `AudioPlayer`、`AudioToggle`、`Waveform`、`ReportAudio`，都只用 antd 与原生 `<audio>`；ADR-0034 §5 加空格试听 |
 | ADR-0039 §3 | 音频付费调用的授权与预算同生图 |
-| ADR-0040 §1.6、§2.3–§2.5 | 新端点（`apply-manifest` 改记 M12、音频四个仍记 M11，见 §19）；A2、A17、I11、`Album`、册位、`Product` 的字段；`RefKind.EVIDENCE` 改名 `IMAGE_EVIDENCE`；新原因与码、枚举、审计动作 |
+| ADR-0040 §1.6、§2.3–§2.5 | 素材交付格式的字段与校验、A2 的迁移例外、合同 M13 见 ADR-0044 §10；新端点（`apply-manifest` 改记 M12、音频四个仍记 M11，见 §19）；A2、A17、I11、`Album`、册位、`Product` 的字段；`RefKind.EVIDENCE` 改名 `IMAGE_EVIDENCE`；新原因与码、枚举、审计动作 |
 | 需求 C-items-07、§2.4（导入）、§8 矛盾 5 与对应裁定 | 「界面不导入」改为「只对声明可导入的产品开放界面导入」 |
 | 需求 C-albums-01、C-exports-02；新增能力编号 | 建册选交付导出器；导出器可作投影；`:apply-manifest` 与 `audio` 的能力登记 |
 | 工作台页面 | 建册对话框（选交付导出器）、导出对话框（默认交付导出器，可选投影）、册编辑页（包键与清单摘要、册位规格与条件、`STALE` 标记、不合条件的格）、件详情所在册位的槽名与要求、产品页导入入口、音频播放条 |
 | 测试与种子 | 建册种子与测试带 `exporter`；导出测试覆盖默认与投影；`audio` 的只买一次与崩溃测试照 `images`；`measure_content` 的导入与产件路径 |
-| B2-0013（bead-bus2 导出与交付） | 建册时选交付导出器；新增皮肤导出器 `bead-bus2.skin` 与音频导出器 `bead-bus2.audio`（§10「交付包」） |
+| B2-0013（bead-bus2 导出与交付） | 关卡册建册时选交付导出器；素材包用平台导出器 `asset-pack`，游戏不写素材导出器（ADR-0044） |
 | 游戏仓库的皮肤与槽表合同 | §13 |
 
 ### 19. 音频的分期（2026-12-13 修订）
@@ -411,8 +396,8 @@
 | --- | --- | --- |
 | 3a | `@erp4/sdk/audio`（WAV、规整、截取、循环、合成、量法、波形）；`audio` 模块的证据、设置、价格与熔断，`FAKE` 与 Gemini 的生成入口；导入与 `erp4 api --file`、`erp4 audio`；件详情、列表、对比、报告的音频部件；Range | 无（不依赖 2b） |
 | 3c | 音频产品重做与模型能力基建：单一产品 `audio`（§1、§4）；`audio.generate` 结构化参数、Interactions API 入口、模型能力字典、三对设置（§7）；`PRODUCED` 属性与 `model`；三个生产 Job（`audio_generate`、`audio_synthesize`、`audio_conform`）与数据文件；`audio.custom`；CLI `erp4 audio generate`；工作台的设置与生成表单；旧产品的迁移（ADR-0043 生命周期，逐步经用户确认，roadmap §3「阶段 3c」） | 3a；ADR-0043 |
-| 2b（音频部分） | 音频导出器 `bead-bus2.audio` 原样导出规范 WAV 与 `pack.json`；`audio` 的 `slot_spec`（册格条件见 §9）；音效包、音乐包的清单与对账 | 3c |
-| 3b | 音频导出器加 MP3 转码（线程池 `task`）；语音包；微信、抖音真机各验一次（含循环点） | 阶段 2b、3c |
+| 2b（音频部分） | 交付包原样带规范 WAV（2b 时由游戏导出器 `bead-bus2.audio` 落地，2c 改为平台导出器 `asset-pack`，ADR-0044）；`audio` 的 `slot_spec`（册格条件见 §9）；音效包、音乐包的清单与对账 | 3c |
+| 3b | 语音包；与游戏一起在微信、抖音真机各验一次（游戏侧转码后的循环点）；ERP4 不做 MP3 转码（ADR-0044） | 阶段 2b、3c |
 
 - **顺序与合同里程碑**：3a 先做（游戏马上要用音频，且不依赖 2b）；3c 在 3a 之后，只动产品与模型能力，合同里程碑仍为 M11（V3、V4 的请求体与 `AudioSettings` 按 `type` 三对）。里程碑比对要求「不超过当前里程碑的行都在 OpenAPI 里、更晚的都不在」，A20（2b）与 V1–V4（3a）原都记 M11，单推任一组都会失败；所以 V1–V4 与 3a 的字段改动记 **M11**，A20 与 2b 的册字段改动改记 **M12**。3a 完成推到 M11（M10 没有新接口，从 M9 直接到 M11），2b 完成推到 M12；roadmap 把 M11 拆为「M11 内容产品与音频」与「M12 册即交付包」，ADR-0040 的 A20 行与 §437 的说明同步改；不改里程碑的正则。用户 2026-12-13 确认 3a 先做。
 
@@ -423,7 +408,7 @@
 - 参考并入原料：锁定、存活与来源链由受理钩子保证；端口只放行本根 Job 的原料，生成模块读不到无关的件。
 - 册固定交付导出器：一本册就是一个包，与游戏里的同步单位一一对应；其他格式只是投影。
 - 量属性由服务端钩子量出：读数可信，阈值进档位与册位条件，运行时可改、可试算，不必为单一口径登记尺子。
-- 规范格式只有一种（48 kHz WAV）：量法与工序只需一条路径，压缩格式的差异收在解码与转码两端。
+- 规范格式只有一种（48 kHz WAV）：量法与工序只需一条路径，压缩格式的差异收在解码（ERP4）与转码（引擎侧）两端。
 - 音频一个产品、按 `type` 分：参考与成品只差来源，同一规范件、同一量法；分类与分包都是 `type`，与 Wwise、FMOD、Unity 的混音总线一致，也与 UCS 的分类一致。生成模型是 Job 的事实，件上只留只读的 `model`，改模型不改件的结构。
 
 ## 备选与放弃理由
@@ -445,7 +430,7 @@
 | 把响度等量法登记成尺子 | 每个读数只有一种口径，过不了 ADR-0027 §10 |
 | `target_slot` 作册位硬条件 | 改名迁移与一图多用会被挡 |
 | 文案、多语言、字体进 ERP4 | 见 §15 |
-| 建发行清单资源 | `pack.json` 加游戏仓库的 Git 历史已够回滚与对账 |
+| 建发行清单资源 | 交付包索引加游戏仓库的 Git 历史已够回滚与对账 |
 | 册位存条件（应用清单时算好写库） | 调一个令牌就要重新应用全部清单；产品改属性名还要迁移存下的条件。条件由 `spec` 现算，代价只是每次判定多调一次纯函数 |
 | 游戏在清单里带摘要、两个仓库共用规范 JSON 写法 | 两边口径一有出入就每次 422；摘要由 ERP4 算、随 A20 返回，游戏提交即可 |
 | 导出时再核一次条件 | 调令牌就让已发布的包导不出来；改为配置检查器告警 |
@@ -458,21 +443,21 @@
 - 新增：七个游戏产品（含宣发图，上架前实现；音频只一个产品）、`audio` 模块与四个端点（V1–V4）、`measure_content` 钩子、`PRODUCED` 属性来源、`@erp4/sdk/audio`、音频编解码依赖；A2 加必填字段、`RefKind.EVIDENCE` 改名，开发期按「不留兼容层」直接改并同步调用方。
 - 供应商差异（参考张数、尺寸、透明、时长、循环、返回格式）靠模型字典受理即拒；Lyria、TTS 的商用条款、价格与正式入口在首次真实调用前核对；TTS 与 Lyria 的水印情况未核对。
 - 网格生成再重排可能帧数或间距不准，核对不过即重买或改走备选。
-- 抖音小游戏的音频格式没有官方列表，MP3 须真机验证。
+- 抖音小游戏的音频格式没有官方列表，游戏侧转出的 MP3 须真机验证。
 - 册位条件现算、只在放件与发布时核对：调令牌或改游戏的 `conditions` 后，已发布的册不会自动拦下，只由配置检查器告警，重新发布前再分配一次。
 - `anchor_names` 是 `PRODUCED`、永不回填：2b 之前产出的皮肤图没有它，锚点条件不满足，要重新产件。
 - 音乐的规范 WAV 体积大：按产品放宽内容上限；导出上限按导出器输出计。
 - Lyria 出的音乐带 SynthID 水印；Clip 固定 30 秒；首尾不保证可循环（靠交叉淡化与接缝读数，最终人试听）；商用条款、正式入口与 MP3 的无缝头接入时再核对一次。
-- 循环音乐交付成 MP3 时，编码延迟与尾部补齐可能在循环点留下空隙：规范 WAV 上的接缝读数代表不了游戏里的循环，3b 导出器落地时在微信、抖音真机各验一次，不行就换交付格式或由游戏按样本数裁掉延迟。
+- 引擎侧把循环音乐转成 MP3 时，编码延迟与尾部补齐可能在循环点留下空隙：规范 WAV 上的接缝读数代表不了游戏里的循环，3b 在微信、抖音真机各验一次，不行就由游戏换编码或按样本数裁掉延迟。
 - 从 gaa 导入的音频没有生成报告，`model` 为空，只能靠试听与量出的读数判档。
 - **阶段 3c 动手前的决定**（agent 裁决，2026-12-13）：
   - ① **非规范件到处只读文件头，api 进程不解码**：`measure_content` 保持同步，导入与产件同一函数，非规范件只读文件头量技术参数，包括格式、采样率、声道、时长和 `canonical`。MP3 的时长按帧头扫描得出，OGG 的时长按最后一页的 granule 位置得出，两者都不解码。积分响度、真峰值、首尾静音、波形与循环接缝这些听感读数是可选的 `MEASURED` 属性，只有规范格式的件才有；全静音时不写、不报错。非规范的件经「规整」得到完整读数。
-  - ② **语音包随 3b 一起定**：音频导出器按 `type` 分包（音效包、音乐包、语音包），册位条件按 `type` 筛选。3c 不做。
+  - ② **语音包随 3b 一起定**：按 `type` 分包（音效包、音乐包、语音包），册位条件按 `type` 筛选。3c 不做。
   - ③ **未核实价格的模型不进字典**：价格表必须有条目，所以 3c 不放 `gemini-3.8-flash-lite-tts`，核实价格后另起一个提交加入。Lyria 3.5 与 Pro 的最长时长，在首次真实调用时核对。
   - ④ **游戏读冻结模型能力，用编排上下文的 `audioModelProblems(needs)`**：由平台按根受理时冻结的设置核对，游戏用自己的失败码结束（沿用前次方案）。
   - ⑤ **V3 返回各模型的能力**：`AudioSettings` 带只读的 `models`，内容是能力字典的投影，工作台的生成表单按它渲染。ADR-0040 V3 行同步改。
   - ⑥ **语音的规整目标写进游戏数据文件**，与音效、音乐同一个文件 `audio-conform.json`：单声道，初值 −18 LUFS、真峰值 −1 dBTP，是可调令牌。
-- **验证**：bead-bus2 定版一件画风 → 四类清单 `:apply-manifest` → 生产皮肤图（网格重排，量帧间一致性与费用）、界面图、音效、音乐（供应商返回压缩格式时解码）→ 放件 → 发布 → 导出（音频转 MP3）→ 游戏同步，对账零缺口；**同步结果必须提交进游戏仓库**；按旧风格件反查能列出全部旧产物。
+- **验证**：bead-bus2 定版一件画风 → 四类清单 `:apply-manifest` → 生产皮肤图（网格重排，量帧间一致性与费用）、界面图、音效、音乐（供应商返回压缩格式时解码）→ 放件 → 发布 → `asset-pack` 导出 → 游戏导入，对账零缺口；**同步结果必须提交进游戏仓库**；按旧风格件反查能列出全部旧产物。
 - **gaa 停用**：ERP4 覆盖 bead-bus2 的素材生产后停用 gaa；历史数据只导入已通过的版本，这一步先问用户。
 
 ## 依据
