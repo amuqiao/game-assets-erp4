@@ -35,8 +35,17 @@ const REF = {
   description: null,
   attributes: [attribute("name", "名称"), attribute("width", "宽", { type: "INTEGER", source: "MEASURED", key: true })],
   title_attribute: "name",
+  description_attribute: null,
   summary_attributes: null,
-  media: { content: ["image/png"], report: null, max_bytes: LIMIT, fields: null, frames: null, waveform: null },
+  media: {
+    content: ["image/png"],
+    report: null,
+    max_bytes: LIMIT,
+    fields: null,
+    frames: null,
+    waveform: null,
+    loop: null,
+  },
   sources: [],
   appearance: null,
   importable: true,
@@ -49,6 +58,7 @@ const LOOK = {
   description: null,
   attributes: [attribute("name", "名称")],
   title_attribute: "name",
+  description_attribute: null,
   summary_attributes: null,
   media: {
     content: ["application/vnd.erp4.style+json"],
@@ -60,6 +70,7 @@ const LOOK = {
     ],
     frames: null,
     waveform: null,
+    loop: null,
   },
   sources: [
     {

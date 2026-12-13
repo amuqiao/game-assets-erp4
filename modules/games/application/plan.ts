@@ -76,6 +76,8 @@ function mapAttributes(
     ...effective,
     attributes: effective.attributes.map((a) => ({ ...a, name: name(a.name) })),
     title_attribute: name(effective.title_attribute),
+    // The stored declaration may predate these display fields (the key is then absent).
+    description_attribute: effective.description_attribute == null ? null : name(effective.description_attribute),
     summary_attributes: effective.summary_attributes?.map(name) ?? null,
     // A grade condition on the product's own attribute (a bare name; a dotted path reads another product's) follows it.
     default_grades:
@@ -96,6 +98,7 @@ function mapAttributes(
           }
         : null,
       waveform: effective.media.waveform === null ? null : name(effective.media.waveform),
+      loop: effective.media.loop == null ? null : name(effective.media.loop),
     },
   };
   return { mapped, renames };

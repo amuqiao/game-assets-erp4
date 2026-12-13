@@ -2,7 +2,7 @@
 // The zod schema here is the only definition: the TS types are inferred from it, `items` generates OpenAPI from it, and
 // production and import check report bytes against it before anything is stored (`reportProblems`).
 import { z } from "zod";
-import { CHART_AXIS_SCALES, CHART_EMPHASES, CHART_MARKS } from "./enums.ts";
+import { CHART_AXIS_SCALES, CHART_EMPHASES, CHART_MARKS, HEATMAP_VIEWS } from "./enums.ts";
 
 /** Limits of one CHART block (ADR-0023 §2). */
 export const CHART_LIMITS = {
@@ -138,6 +138,50 @@ const ChartBand = z.strictObject({
 });
 const ChartRule = z.strictObject({ axis: z.enum(["X", "Y"]), at: z.union([z.number(), z.string()]), name });
 
+/** Limits of one HEATMAP block (ADR-0042 §12): at most 256 columns (x) by 64 rows (y). */
+export const HEATMAP_LIMITS = { columns: 256, rows: 64 } as const;
+
+const HeatmapAxis = z.strictObject({
+  title: name,
+  /** The centre of each cell along the axis, ascending (a log-spaced axis is plotted by cell, not by value). */
+  bins: z.array(z.number()).min(1),
+});
+
+const HeatmapBlock = z
+  .strictObject({
+    kind: z.literal("HEATMAP"),
+    title: name,
+    summary: text,
+    /** Where the workbench shows it; absent: with the other blocks of the report. */
+    view: z.enum(HEATMAP_VIEWS).optional(),
+    x: HeatmapAxis,
+    y: HeatmapAxis,
+    /** `z[row][column]`: one row per `y` bin, one column per `x` bin; whole numbers inside `z_range`. */
+    z: z.array(z.array(z.number())),
+    z_range: z.strictObject({ min: z.number(), max: z.number(), unit: name }),
+  })
+  .superRefine((heat, ctx) => {
+    const fail = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+    const ascending = (bins: readonly number[]) => bins.every((v, i) => i === 0 || v > (bins[i - 1] as number));
+    if (heat.x.bins.length > HEATMAP_LIMITS.columns)
+      fail(["x", "bins"], `${heat.x.bins.length} 列超过上限 ${HEATMAP_LIMITS.columns}`);
+    if (heat.y.bins.length > HEATMAP_LIMITS.rows)
+      fail(["y", "bins"], `${heat.y.bins.length} 行超过上限 ${HEATMAP_LIMITS.rows}`);
+    if (!ascending(heat.x.bins)) fail(["x", "bins"], "bins 须严格递增");
+    if (!ascending(heat.y.bins)) fail(["y", "bins"], "bins 须严格递增");
+    if (heat.z_range.min >= heat.z_range.max) fail(["z_range"], "min 必须小于 max");
+    if (heat.z.length !== heat.y.bins.length)
+      fail(["z"], `z 有 ${heat.z.length} 行，y 有 ${heat.y.bins.length} 个 bin`);
+    heat.z.forEach((row, ri) => {
+      if (row.length !== heat.x.bins.length)
+        fail(["z", ri], `该行有 ${row.length} 格，x 有 ${heat.x.bins.length} 个 bin`);
+      row.forEach((value, ci) => {
+        if (!Number.isInteger(value)) fail(["z", ri, ci], "强度须取整");
+        else if (value < heat.z_range.min || value > heat.z_range.max) fail(["z", ri, ci], "超出 z_range");
+      });
+    });
+  });
+
 type Axis = z.output<typeof ChartAxis>;
 
 /** The numeric range an axis shows: PERCENT defaults to [0, 1]; NUMBER only when given; CATEGORY has none. */
@@ -246,6 +290,7 @@ type ReportBlockValue =
   | z.output<typeof ChartBlock>
   | z.output<typeof ImagesBlock>
   | z.output<typeof AudioBlock>
+  | z.output<typeof HeatmapBlock>
   | {
       kind: "SECTION";
       title: string;
@@ -266,6 +311,7 @@ export const ReportBlockSchema: z.ZodType<ReportBlockValue> = z
     ChartBlock,
     ImagesBlock,
     AudioBlock,
+    HeatmapBlock,
     z.strictObject({
       kind: z.literal("SECTION"),
       title: z.string(),

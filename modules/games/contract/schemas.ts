@@ -62,6 +62,8 @@ export const Product = z
     description: z.string().nullable(),
     attributes: z.array(AttributeDeclaration),
     title_attribute: z.string(),
+    /** A STRING attribute holding a one-line description (drawer under the title, card secondary text); null: none. */
+    description_attribute: z.string().nullable(),
     /** Attributes lists show by default besides the title, in order; null: not declared, every attribute shown. */
     summary_attributes: z.array(z.string()).nullable(),
     media: z.strictObject({
@@ -86,6 +88,8 @@ export const Product = z
         .nullable(),
       /** An audio content: the MEASURED attribute holding its peak waveform (ADR-0042 §12); null: none. */
       waveform: z.string().nullable(),
+      /** An audio content: the BOOLEAN attribute that defaults the player's loop switch (ADR-0042 §4); null: off. */
+      loop: z.string().nullable(),
     }),
     sources: z.array(
       z.strictObject({

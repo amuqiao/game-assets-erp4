@@ -498,22 +498,27 @@ test("propagate, reference and the default ladder only touch later work: lossles
 
 test("display-only declarations (description_attribute, media.loop) are lossless", () => {
   const added = edit(base(), (d) => {
-    Object.assign(d, { description_attribute: "name" });
-    Object.assign(d.media, { loop: true });
+    d.description_attribute = "name";
+    d.media.loop = "loopable";
   });
   lossless(base(), added);
   lossless(
     added,
     edit(added, (d) => {
-      Object.assign(d, { description_attribute: "other" });
+      d.description_attribute = "other";
     }),
   );
   lossless(
     added,
     edit(added, (d) => {
-      Object.assign(d.media, { loop: false });
+      d.media.loop = null;
     }),
   );
+  // A declaration stored before these fields existed has no key at all: absent equals null.
+  const stored = structuredClone(base()) as Record<string, unknown>;
+  delete stored.description_attribute;
+  delete (stored.media as Record<string, unknown>).loop;
+  expect(diffDeclarations(stored as unknown as Parameters<typeof diffDeclarations>[0], base())).toEqual([]);
 });
 
 test("a member of the declaration no rule knows is impact, whichever level it sits on", () => {

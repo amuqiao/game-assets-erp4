@@ -7,5 +7,6 @@ export * from "./loudness.ts";
 export * from "./measure.ts";
 export * from "./pcm.ts";
 export * from "./resample.ts";
+export * from "./spectrum.ts";
 export * from "./synth.ts";
 export * from "./wav.ts";

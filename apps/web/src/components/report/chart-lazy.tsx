@@ -3,10 +3,11 @@
 import { Alert, Spin } from "antd";
 import { lazy, Suspense } from "react";
 import { type ChartBlock, chartHeight } from "./chart-option.ts";
+import { HEATMAP_HEIGHT, type HeatmapBlock } from "./heatmap-option.ts";
 
 const ChartView = lazy(() =>
   import("./chart-view.tsx").catch((error: unknown) => ({
-    default: ({ block }: { readonly block: ChartBlock }) => (
+    default: ({ block }: { readonly block: ChartBlock | HeatmapBlock }) => (
       <Alert
         type="error"
         showIcon
@@ -17,9 +18,13 @@ const ChartView = lazy(() =>
   })),
 );
 
-export function LazyChart({ block }: { readonly block: ChartBlock }) {
+export function LazyChart({ block }: { readonly block: ChartBlock | HeatmapBlock }) {
   return (
-    <Suspense fallback={<Spin style={{ display: "block", height: chartHeight(block) }} />}>
+    <Suspense
+      fallback={
+        <Spin style={{ display: "block", height: block.kind === "HEATMAP" ? HEATMAP_HEIGHT : chartHeight(block) }} />
+      }
+    >
       <ChartView block={block} />
     </Suspense>
   );

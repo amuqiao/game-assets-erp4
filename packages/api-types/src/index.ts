@@ -1868,6 +1868,7 @@ export interface components {
             description: string | null;
             attributes: components["schemas"]["AttributeDeclaration"][];
             title_attribute: string;
+            description_attribute: string | null;
             summary_attributes: string[] | null;
             media: {
                 content: string[];
@@ -1884,6 +1885,7 @@ export interface components {
                     anchors: string | null;
                 } | null;
                 waveform: string | null;
+                loop: string | null;
             };
             sources: {
                 role: string;
@@ -2354,6 +2356,29 @@ export interface components {
                     evidence_id: string;
                 };
             }[];
+        } | {
+            /** @constant */
+            kind: "HEATMAP";
+            title: string;
+            summary: string;
+            /** @enum {string} */
+            view?: "SPECTROGRAM";
+            x: {
+                title: string;
+                bins: number[];
+            };
+            y: {
+                title: string;
+                bins: number[];
+            };
+            z: number[][];
+            z_range: {
+                /** Format: double */
+                min: number;
+                /** Format: double */
+                max: number;
+                unit: string;
+            };
         } | {
             /** @constant */
             kind: "SECTION";

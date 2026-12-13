@@ -28,6 +28,9 @@ export interface ConformOptions {
 export interface ConformReadings {
   readonly source_sample_rate: number;
   readonly source_channels: number;
+  /** 增益前（截断与裁静音之后、已重采样与变声道）的积分响度（LUFS）与真峰值（dBTP），保留一位小数；电平尺的「原始」。 */
+  readonly source_loudness_lufs: number;
+  readonly source_true_peak_db: number;
   readonly truncated_ms: number;
   readonly trimmed_head_ms: number;
   readonly trimmed_tail_ms: number;
@@ -149,6 +152,8 @@ export function conformAudio(input: Pcm, options: ConformOptions): { pcm: Pcm; r
     readings: {
       source_sample_rate: input.sampleRate,
       source_channels: input.channels.length,
+      source_loudness_lufs: round1(loudness),
+      source_true_peak_db: round1(peak),
       truncated_ms: ms(truncated),
       trimmed_head_ms: ms(cutHead),
       trimmed_tail_ms: ms(cutTail),

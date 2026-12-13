@@ -72,18 +72,57 @@ export function seam(pcm: Pcm): { level_db: number; jump: number } {
   return { level_db: round(level, 1), jump: round(jump, 3) };
 }
 
-/** 波形：把全长等分成 `bins` 段，每段取各声道的最大绝对值。 */
-export function waveform(pcm: Pcm, bins = WAVEFORM_BINS): number[] {
+/**
+ * 包络：把 `[from, to)` 帧等分成 `bins` 段，每段取各声道的最大绝对值（0–1，三位小数）。`waveform` 是它对全长的特例；
+ * 循环接缝图取接缝两侧各一段，用同一口径。
+ */
+export function envelope(pcm: Pcm, bins: number, from = 0, to = frameCount(pcm)): number[] {
   checkPcm(pcm);
   const n = frameCount(pcm);
+  if (!Number.isInteger(bins) || bins < 1) throw new RangeError(`bins ${bins} must be a positive integer`);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > n || to - from < 1)
+    throw new RangeError(`frame range [${from}, ${to}) is outside 0–${n}`);
+  const span = to - from;
   return Array.from({ length: bins }, (_, b) => {
-    const from = Math.floor((b * n) / bins);
-    const to = Math.max(from + 1, Math.floor(((b + 1) * n) / bins));
+    const start = from + Math.floor((b * span) / bins);
+    const end = from + Math.max(Math.floor((b * span) / bins) + 1, Math.floor(((b + 1) * span) / bins));
     let peak = 0;
     for (const c of pcm.channels)
-      for (let i = from; i < Math.min(to, n); i += 1) peak = Math.max(peak, Math.abs(c[i] as number));
+      for (let i = start; i < Math.min(end, to); i += 1) peak = Math.max(peak, Math.abs(c[i] as number));
     return round(Math.min(1, peak), 3);
   });
+}
+
+/** 波形：全长的 `bins`（默认 96）段包络。 */
+export function waveform(pcm: Pcm, bins = WAVEFORM_BINS): number[] {
+  return envelope(pcm, bins);
+}
+
+/** 循环接缝图每侧的包络点数。 */
+export const SEAM_ENVELOPE_BINS = 100;
+/** 循环接缝图每侧最长取多少毫秒（不超过时长的一半）。 */
+export const SEAM_ENVELOPE_MS = 500;
+
+/**
+ * 接缝两侧的包络：以接缝为 0，前一侧是结尾、后一侧是开头，各取 min(500 ms, 时长一半)，每侧 `SEAM_ENVELOPE_BINS` 点；
+ * `points` 的 `ms` 是各点的段中心（结尾为负、开头为正），前后连起来是一条连续的线。
+ */
+export function seamEnvelope(pcm: Pcm): { window_ms: number; points: { ms: number; peak: number }[] } {
+  checkPcm(pcm);
+  const n = frameCount(pcm);
+  const window = Math.min(Math.round((SEAM_ENVELOPE_MS * pcm.sampleRate) / 1000), Math.floor(n / 2));
+  if (window < 1) throw new RangeError("audio is too short for a seam envelope");
+  const tail = envelope(pcm, SEAM_ENVELOPE_BINS, n - window, n);
+  const head = envelope(pcm, SEAM_ENVELOPE_BINS, 0, window);
+  const windowMs = (window * 1000) / pcm.sampleRate;
+  const at = (b: number) => round(((b + 0.5) * windowMs) / SEAM_ENVELOPE_BINS, 1);
+  return {
+    window_ms: round(windowMs, 1),
+    points: [
+      ...tail.map((peak, b) => ({ ms: round(at(b) - windowMs, 1), peak })),
+      ...head.map((peak, b) => ({ ms: at(b), peak })),
+    ],
+  };
 }
 
 /** 量 PCM（不要求规范格式）。全静音抛 `AUDIO_SILENT`。 */

@@ -115,6 +115,11 @@ export interface ProductDeclaration {
   /** A required STRING attribute: the item's name in lists and search. */
   readonly title_attribute: string;
   /**
+   * A STRING attribute (not the title attribute) holding the item's one-line description: the drawer shows it under the
+   * title and cards use it as secondary text (ADR-0023 §1, ADR-0042 §4). Display only.
+   */
+  readonly description_attribute?: string;
+  /**
    * Attributes the workbench lists show by default besides the title, in this order (ADR-0023 §2): declared attributes,
    * not the title attribute, no repeats, may be empty. Absent: every attribute is shown.
    */
@@ -125,7 +130,8 @@ export interface ProductDeclaration {
    * `fields`: a JSON content (an object) is shown field by field with these titles, in this order, instead of as raw
    * JSON (ADR-0042 §12); only for JSON media types. `frames`: an image content is a strip of frames (only for image
    * media types). `waveform`: the attribute holding the peak waveform of an audio content (a `MEASURED` LIST of
-   * DECIMAL; ADR-0042 §12), which the workbench draws as the thumbnail (only for audio media types).
+   * DECIMAL; ADR-0042 §12), which the workbench draws as the thumbnail (only for audio media types). `loop`: the
+   * BOOLEAN attribute that sets the player's loop switch by default (only for audio media types; display only).
    */
   readonly media: {
     readonly content: readonly string[];
@@ -134,6 +140,7 @@ export interface ProductDeclaration {
     readonly fields?: readonly ContentField[];
     readonly frames?: ContentFrames;
     readonly waveform?: string;
+    readonly loop?: string;
   };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;

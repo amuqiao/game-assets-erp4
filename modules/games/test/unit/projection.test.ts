@@ -33,6 +33,7 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       },
     ],
     title_attribute: "name",
+    description_attribute: null,
     summary_attributes: null,
     media: {
       content: ["application/json"],
@@ -41,6 +42,7 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       fields: null,
       frames: null,
       waveform: null,
+      loop: null,
     },
     sources: [
       {
@@ -76,6 +78,17 @@ test("an audio product publishes the attribute holding its waveform", () => {
   const view = productDeclarationView({ ...album, media: { ...album.media, waveform: "peaks" } });
   expect(view.media.waveform).toBe("peaks");
   expect(productDeclarationView(album).media.waveform).toBeNull();
+});
+
+test("a product publishes its description attribute and its loop switch attribute", () => {
+  const view = productDeclarationView({
+    ...album,
+    description_attribute: "blurb",
+    media: { ...album.media, loop: "loopable" },
+  });
+  expect([view.description_attribute, view.media.loop]).toEqual(["blurb", "loopable"]);
+  const plain = productDeclarationView(album);
+  expect([plain.description_attribute, plain.media.loop]).toEqual([null, null]);
 });
 
 test("a product publishes the attributes lists show by default, in declared order", () => {

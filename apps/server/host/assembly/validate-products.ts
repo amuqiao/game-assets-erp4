@@ -285,6 +285,17 @@ function checkWaveform(problems: Problems, at: string, product: ProductDeclarati
     problems.add(at, `media.waveform "${name}" must name a MEASURED LIST of DECIMAL attribute`);
 }
 
+/** `media.loop` (ADR-0042 §4): the default of an audio player's loop switch comes from a BOOLEAN attribute. */
+function checkLoop(problems: Problems, at: string, product: ProductDeclaration): void {
+  const name = product.media.loop;
+  if (name === undefined) return;
+  if (!product.media.content.every((type) => type.startsWith("audio/")))
+    problems.add(at, "media.loop is only for audio contents");
+  const flag = product.attributes.find((a) => a.name === name);
+  if (flag === undefined || flag.type !== "BOOLEAN")
+    problems.add(at, `media.loop "${name}" must name a BOOLEAN attribute`);
+}
+
 /** `formerly` names (ADR-0043 §6): snake_case, none still declared, none claimed twice. */
 function checkFormerly(
   problems: Problems,
@@ -333,6 +344,15 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     else if (title.type !== "STRING" || !title.required)
       problems.add(at, `title_attribute "${product.title_attribute}" must be a required STRING`);
 
+    const describing = product.description_attribute;
+    if (describing !== undefined) {
+      const description = product.attributes.find((a) => a.name === describing);
+      if (description === undefined) problems.add(at, `description_attribute "${describing}" is not an attribute`);
+      else if (description.type !== "STRING")
+        problems.add(at, `description_attribute "${describing}" must be a STRING`);
+      if (describing === product.title_attribute) problems.add(at, "description_attribute is the title attribute");
+    }
+
     const summary = product.summary_attributes ?? [];
     problems.duplicates(at, "summary attribute", summary, (name) => name);
     for (const name of new Set(summary)) {
@@ -363,6 +383,7 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
     }
     checkFrames(problems, at, product);
     checkWaveform(problems, at, product);
+    checkLoop(problems, at, product);
     checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];

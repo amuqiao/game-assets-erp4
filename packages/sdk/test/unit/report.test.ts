@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
   AUDIO_LIMITS,
   CHART_LIMITS,
+  HEATMAP_LIMITS,
   IMAGES_LIMITS,
   type ReportDocument,
   ReportDocumentSchema,
@@ -284,5 +285,98 @@ describe("AUDIO block", () => {
     ) as ReportDocument;
     expect(reportAudioEvidenceIds(report)).toEqual(["a", "b", "c"]);
     expect(reportEvidenceIds(report)).toEqual(["img"]);
+  });
+});
+
+describe("HEATMAP block", () => {
+  const heat = (over: Json = {}): Json => ({
+    kind: "HEATMAP",
+    title: "声谱",
+    summary: "能量集中在低频",
+    view: "SPECTROGRAM",
+    x: { title: "时间（ms）", bins: [10, 20, 30] },
+    y: { title: "频率（Hz）", bins: [100, 1000] },
+    z: [
+      [-10, -20, -30],
+      [-90, 0, -50],
+    ],
+    z_range: { min: -90, max: 0, unit: "dB" },
+    ...over,
+  });
+  const ok = (block: Json) => ReportDocumentSchema.safeParse({ blocks: [block] }).success;
+
+  test("a well-formed spectrogram is accepted, with or without a view, also inside a SECTION", () => {
+    expect(ok(heat())).toBe(true);
+    const { view: _view, ...plain } = heat();
+    expect(ok(plain)).toBe(true);
+    expect(ok({ kind: "SECTION", title: "s", blocks: [heat()] })).toBe(true);
+  });
+
+  test("the view is a platform enum", () => {
+    expect(ok(heat({ view: "WATERFALL" }))).toBe(false);
+  });
+
+  test("z must match the bins, be whole numbers and stay inside z_range", () => {
+    expect(ok(heat({ z: [[-10, -20, -30]] }))).toBe(false);
+    expect(
+      ok(
+        heat({
+          z: [
+            [-10, -20],
+            [-1, -2],
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      ok(
+        heat({
+          z: [
+            [-10.5, -20, -30],
+            [-1, -2, -3],
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      ok(
+        heat({
+          z: [
+            [-10, -20, 5],
+            [-1, -2, -3],
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(ok(heat({ z_range: { min: 0, max: 0, unit: "dB" } }))).toBe(false);
+  });
+
+  test("bins must ascend and the grid has an upper limit", () => {
+    expect(ok(heat({ x: { title: "t", bins: [10, 10, 30] } }))).toBe(false);
+    const grid = (columns: number, rows: number) =>
+      heat({
+        x: { title: "t", bins: Array.from({ length: columns }, (_, i) => i) },
+        y: { title: "f", bins: Array.from({ length: rows }, (_, i) => i) },
+        z: Array.from({ length: rows }, () => new Array(columns).fill(-3)),
+      });
+    expect(ok(grid(HEATMAP_LIMITS.columns, HEATMAP_LIMITS.rows))).toBe(true);
+    expect(ok(grid(HEATMAP_LIMITS.columns + 1, 2))).toBe(false);
+    expect(ok(grid(2, HEATMAP_LIMITS.rows + 1))).toBe(false);
+  });
+
+  test("reportProblems names the offending cell", () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        blocks: [
+          heat({
+            z: [
+              [-10, -20, 5],
+              [-1, -2, -3],
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(reportProblems(bytes).join("\n")).toContain("blocks.0.z.0.2");
   });
 });

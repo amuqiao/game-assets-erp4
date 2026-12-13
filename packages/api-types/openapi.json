@@ -2725,6 +2725,12 @@
           "title_attribute": {
             "type": "string"
           },
+          "description_attribute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "summary_attributes": {
             "anyOf": [
               {
@@ -2843,6 +2849,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "loop": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -2851,7 +2863,8 @@
               "max_bytes",
               "fields",
               "frames",
-              "waveform"
+              "waveform",
+              "loop"
             ],
             "additionalProperties": false
           },
@@ -2973,6 +2986,7 @@
           "description",
           "attributes",
           "title_attribute",
+          "description_attribute",
           "summary_attributes",
           "media",
           "sources",
@@ -5060,6 +5074,116 @@
             "required": [
               "kind",
               "clips"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "HEATMAP"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "SPECTROGRAM"
+                ]
+              },
+              "x": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "bins": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "format": "double"
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "bins"
+                ],
+                "additionalProperties": false
+              },
+              "y": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "bins": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "format": "double"
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "bins"
+                ],
+                "additionalProperties": false
+              },
+              "z": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "format": "double"
+                  }
+                }
+              },
+              "z_range": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "max": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "min",
+                  "max",
+                  "unit"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "title",
+              "summary",
+              "x",
+              "y",
+              "z",
+              "z_range"
             ],
             "additionalProperties": false
           },

@@ -4,7 +4,7 @@
 
 import type { GlobalToken } from "antd";
 import { Alert, Flex, theme } from "antd";
-import { BarChart, LineChart, ScatterChart } from "echarts/charts";
+import { BarChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
 import {
   AriaComponent,
   GridComponent,
@@ -13,6 +13,7 @@ import {
   MarkLineComponent,
   TitleComponent,
   TooltipComponent,
+  VisualMapComponent,
 } from "echarts/components";
 import { type ECharts, type EChartsCoreOption, init, use } from "echarts/core";
 import { LabelLayout } from "echarts/features";
@@ -20,11 +21,14 @@ import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENUM_COLORS } from "../status-tag.tsx";
 import { type ChartBlock, type ChartColors, chartHeight, chartOption } from "./chart-option.ts";
+import { HEATMAP_HEIGHT, type HeatmapBlock, heatmapOption } from "./heatmap-option.ts";
 
 use([
   LineChart,
   ScatterChart,
   BarChart,
+  HeatmapChart,
+  VisualMapComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
@@ -104,13 +108,27 @@ function useChart(
   };
 }
 
-export default function ChartView({ block }: { readonly block: ChartBlock }) {
+/** 色带：低强度融进背景，经主色、警示色到错误色。 */
+const rampOf = (token: GlobalToken) => [
+  token.colorBgLayout,
+  token.colorPrimaryBorder,
+  token.colorPrimary,
+  token.colorWarning,
+  token.colorError,
+];
+
+/** CHART 与 HEATMAP 共用一个外壳（实例生命周期、主题、尺寸跟随）；option 与高度按块种类定。 */
+export default function ChartView({ block }: { readonly block: ChartBlock | HeatmapBlock }) {
   const { token } = theme.useToken();
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<Error | null>(null);
   const chartTheme = useMemo(() => themeOf(token), [token]);
-  const option = useMemo(() => chartOption(block, colorsOf(token)), [block, token]);
-  const height = chartHeight(block);
+  const option = useMemo(
+    () =>
+      block.kind === "HEATMAP" ? heatmapOption(block, { ramp: rampOf(token) }) : chartOption(block, colorsOf(token)),
+    [block, token],
+  );
+  const height = block.kind === "HEATMAP" ? HEATMAP_HEIGHT : chartHeight(block);
   const apply = useChart(box, chartTheme, height, setError);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `apply` 每次渲染都是新函数，数据与主题才是依赖
   useEffect(() => {

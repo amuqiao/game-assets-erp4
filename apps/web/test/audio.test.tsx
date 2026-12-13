@@ -175,6 +175,7 @@ const SOUND = {
     attribute("waveform", "波形", { type: "LIST", item_type: "DECIMAL", source: "MEASURED" }),
   ],
   title_attribute: "title",
+  description_attribute: null,
   summary_attributes: null,
   media: {
     content: ["audio/wav"],
@@ -183,6 +184,7 @@ const SOUND = {
     fields: null,
     frames: null,
     waveform: "waveform",
+    loop: null,
   },
   sources: [],
   appearance: { icon: "SOUND", color: "CYAN" },

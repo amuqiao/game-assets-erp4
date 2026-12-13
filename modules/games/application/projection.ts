@@ -43,6 +43,7 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
     description: product.description ?? null,
     attributes: product.attributes.map(attributeView),
     title_attribute: product.title_attribute,
+    description_attribute: product.description_attribute ?? null,
     summary_attributes: product.summary_attributes ? [...product.summary_attributes] : null,
     media: {
       content: [...product.media.content],
@@ -58,6 +59,7 @@ export function productDeclarationView(product: ProductDeclaration): Decl {
           }
         : null,
       waveform: product.media.waveform ?? null,
+      loop: product.media.loop ?? null,
     },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,

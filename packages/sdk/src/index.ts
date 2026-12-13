@@ -135,6 +135,7 @@ export {
 export {
   AUDIO_LIMITS,
   CHART_LIMITS,
+  HEATMAP_LIMITS,
   IMAGES_LIMITS,
   type ReportBlock,
   ReportBlockSchema,

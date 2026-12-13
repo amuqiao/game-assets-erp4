@@ -5,17 +5,25 @@ import {
   conformAudio,
   decodeAudio,
   encodeWav,
+  envelope,
   integratedLoudness,
   loopCrossfade,
   measureAudio,
   normalizeAudio,
   type Pcm,
   resample,
+  SPECTROGRAM_BANDS,
+  SPECTROGRAM_DB_MAX,
+  SPECTROGRAM_DB_MIN,
+  SPECTROGRAM_MAX_COLUMNS,
   seam,
+  seamEnvelope,
   sniffAudio,
+  spectrogram,
   synthesize,
   trimPhrase,
   truePeak,
+  waveform,
 } from "../../src/audio/index.ts";
 
 const RATE = CANONICAL_SAMPLE_RATE;
@@ -116,6 +124,9 @@ describe("conformAudio", () => {
     expect(truePeak(pcm)).toBeLessThanOrEqual(-1 + 1e-6);
     expect(readings.trimmed_head_ms).toBeGreaterThan(400);
     expect(readings.trimmed_tail_ms).toBeGreaterThan(400);
+    // 原始读数是增益前的：规整后的响度被拉到目标，原始读数留着挪了多少。
+    expect(readings.source_loudness_lufs).toBeLessThan(-16);
+    expect(readings.source_true_peak_db).toBeLessThan(truePeak(pcm));
   });
 
   it("uses the limiter for transient sounds and keeps the ceiling", () => {
@@ -187,5 +198,80 @@ describe("synthesize", () => {
       ],
     };
     expect(encodeWav(synthesize(recipe))).toEqual(encodeWav(synthesize(recipe)));
+  });
+});
+
+describe("envelope and seamEnvelope", () => {
+  it("peaks over a frame range, and waveform is the full-length case", () => {
+    const pcm = mono(Float32Array.from({ length: 1000 }, (_, i) => (i < 500 ? 0.2 : -0.8)));
+    expect(envelope(pcm, 2)).toEqual([0.2, 0.8]);
+    expect(envelope(pcm, 2, 500, 1000)).toEqual([0.8, 0.8]);
+    expect(waveform(pcm, 4)).toEqual(envelope(pcm, 4));
+    expect(() => envelope(pcm, 2, 900, 1100)).toThrow(RangeError);
+    expect(() => envelope(pcm, 0)).toThrow(RangeError);
+  });
+
+  it("joins the tail and the head around the seam as one ascending line of 2 x 100 points", () => {
+    const { window_ms, points } = seamEnvelope(mono(sine(220, 2, 0.5)));
+    expect(window_ms).toBe(500);
+    expect(points).toHaveLength(200);
+    expect(points.every((p, i) => i === 0 || p.ms > (points[i - 1] as { ms: number }).ms)).toBe(true);
+    expect(points[0]?.ms).toBeLessThan(0);
+    expect(points[199]?.ms).toBeGreaterThan(0);
+    expect(points.every((p) => p.peak >= 0 && p.peak <= 1)).toBe(true);
+  });
+
+  it("takes half the duration on a short clip and exposes a click at the seam", () => {
+    const clicky = Float32Array.from({ length: RATE / 5 }, (_, i) => (i < RATE / 10 ? 0 : 0.9));
+    const { window_ms, points } = seamEnvelope(mono(clicky));
+    expect(window_ms).toBe(100);
+    const before = points.filter((p) => p.ms < 0).at(-1)?.peak;
+    const after = points.find((p) => p.ms > 0)?.peak;
+    expect(before).toBe(0.9);
+    expect(after).toBe(0);
+  });
+});
+
+describe("spectrogram", () => {
+  it("is deterministic and bounded: at most 256 columns by 64 bands, whole dB inside the range", () => {
+    const pcm = mono(sine(1000, 30, 0.5));
+    const a = spectrogram(pcm);
+    expect(a).toEqual(spectrogram(pcm));
+    expect(a.db).toHaveLength(SPECTROGRAM_BANDS);
+    expect(a.frequencies_hz).toHaveLength(SPECTROGRAM_BANDS);
+    expect(a.times_ms.length).toBeLessThanOrEqual(SPECTROGRAM_MAX_COLUMNS);
+    for (const row of a.db) {
+      expect(row).toHaveLength(a.times_ms.length);
+      for (const v of row) {
+        expect(Number.isInteger(v)).toBe(true);
+        expect(v).toBeGreaterThanOrEqual(SPECTROGRAM_DB_MIN);
+        expect(v).toBeLessThanOrEqual(SPECTROGRAM_DB_MAX);
+      }
+    }
+    expect(a.frequencies_hz.every((f, i) => i === 0 || f > (a.frequencies_hz[i - 1] as number))).toBe(true);
+    expect(a.times_ms.every((t, i) => i === 0 || t > (a.times_ms[i - 1] as number))).toBe(true);
+  });
+
+  it("puts a sine at its own frequency band, near its level, and silence at the floor", () => {
+    const peakBand = (hz: number, amplitude: number) => {
+      const s = spectrogram(mono(sine(hz, 1, amplitude)));
+      const mid = Math.floor(s.times_ms.length / 2);
+      const column = s.db.map((row) => row[mid] as number);
+      const band = column.indexOf(Math.max(...column));
+      return { hz: s.frequencies_hz[band] as number, level: column[band] as number };
+    };
+    const low = peakBand(300, 0.5);
+    const high = peakBand(6000, 0.5);
+    expect(Math.abs(Math.log2(low.hz / 300))).toBeLessThan(0.2);
+    expect(Math.abs(Math.log2(high.hz / 6000))).toBeLessThan(0.2);
+    expect(low.level).toBeGreaterThan(-9);
+    expect(low.level).toBeLessThan(-3);
+    const quiet = spectrogram(mono(new Float32Array(RATE)));
+    expect(quiet.db.every((row) => row.every((v) => v === SPECTROGRAM_DB_MIN))).toBe(true);
+  });
+
+  it("handles a clip shorter than one window", () => {
+    const s = spectrogram(mono(sine(1000, 0.01, 0.5)));
+    expect(s.times_ms).toHaveLength(1);
   });
 });

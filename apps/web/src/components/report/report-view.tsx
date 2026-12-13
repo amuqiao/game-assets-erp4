@@ -136,7 +136,7 @@ export function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) 
           </ul>
         </Flex>,
       );
-    else if (block.kind === "CHART") out.push(<LazyChart key={key} block={block} />);
+    else if (block.kind === "CHART" || block.kind === "HEATMAP") out.push(<LazyChart key={key} block={block} />);
     else if (block.kind === "IMAGES") out.push(<ReportImages key={key} block={block} />);
     else if (block.kind === "AUDIO") out.push(<ReportAudio key={key} block={block} />);
     else out.push(<Section key={key} block={block} />);

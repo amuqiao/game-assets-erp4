@@ -38,6 +38,7 @@ const SKIN = {
     attribute("states", "状态名", { type: "LIST", item_type: "STRING", required: false }),
   ],
   title_attribute: "slot",
+  description_attribute: null,
   summary_attributes: null,
   media: {
     content: ["image/png"],
@@ -46,6 +47,7 @@ const SKIN = {
     fields: null,
     frames: { count: "frames", labels: "states", layers: null, anchors: null },
     waveform: null,
+    loop: null,
   },
   sources: [],
   appearance: null,

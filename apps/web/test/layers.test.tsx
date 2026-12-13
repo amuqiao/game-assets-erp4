@@ -38,6 +38,7 @@ const SKIN = {
     list("anchors", "锚点"),
   ],
   title_attribute: "slot",
+  description_attribute: null,
   summary_attributes: null,
   media: {
     content: ["image/png"],
@@ -46,6 +47,7 @@ const SKIN = {
     fields: null,
     frames: { count: "frames", labels: null, layers: "layers", anchors: "anchors" },
     waveform: null,
+    loop: null,
   },
   sources: [],
   appearance: null,

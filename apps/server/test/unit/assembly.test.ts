@@ -304,6 +304,45 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("description_attribute must be a STRING attribute other than the title; media.loop a BOOLEAN of an audio product", () => {
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    const flag = { name: "flag", title: "旗", type: "BOOLEAN", required: false, source: "GIVEN" } as const;
+    const blurb = { name: "blurb", title: "说明", type: "STRING", required: false, source: "GIVEN" } as const;
+    const withProducts = (first: typeof card, second: typeof deck): GameDeclaration => ({
+      ...game,
+      products: [first, second, ...game.products.slice(2)],
+    });
+    const sound = {
+      ...card,
+      attributes: [...card.attributes, flag, blurb],
+      description_attribute: "blurb",
+      media: { content: ["audio/wav"], loop: "flag" },
+    };
+    expect(() => collect(input([withProducts(sound, deck)]))).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withProducts(
+              {
+                ...sound,
+                description_attribute: card.title_attribute,
+                media: { content: ["image/png"], loop: "nope" },
+              },
+              { ...deck, description_attribute: "missing" },
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab product "card": description_attribute is the title attribute',
+      'game card-lab product "card": media.loop is only for audio contents',
+      'game card-lab product "card": media.loop "nope" must name a BOOLEAN attribute',
+      'game card-lab product "deck": description_attribute "missing" is not an attribute',
+    ]);
+  });
+
   test("grade conditions must name attributes that exist and fit the operator", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

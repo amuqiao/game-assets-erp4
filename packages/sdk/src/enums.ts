@@ -63,8 +63,21 @@ export type GameQueue = (typeof GAME_QUEUES)[number];
 export const BATCH_SELECTS = ["ALL", "MATCHED"] as const;
 export type BatchSelect = (typeof BATCH_SELECTS)[number];
 
-export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "CHART", "IMAGES", "AUDIO", "SECTION"] as const;
+export const REPORT_BLOCK_KINDS = [
+  "METRIC",
+  "TABLE",
+  "LIST",
+  "CHART",
+  "IMAGES",
+  "AUDIO",
+  "HEATMAP",
+  "SECTION",
+] as const;
 export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
+
+/** What a HEATMAP block is, for the workbench to place it (ADR-0042 §12): a platform enum, not a game's block name. */
+export const HEATMAP_VIEWS = ["SPECTROGRAM"] as const;
+export type HeatmapView = (typeof HEATMAP_VIEWS)[number];
 
 export const CHART_AXIS_SCALES = ["NUMBER", "PERCENT", "CATEGORY"] as const;
 export type ChartAxisScale = (typeof CHART_AXIS_SCALES)[number];
