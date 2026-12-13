@@ -53,4 +53,24 @@ describe("judgeRow", () => {
       ]),
     );
   });
+
+  test("an optional role with `many` may be absent; once present its count must lie within `many` (as on creation)", () => {
+    const t = target({
+      sources: [
+        { role: "derived", required: false, many: { min: 2, max: 3 } },
+        { role: "lead", required: true, many: { min: 1, max: 2 } },
+      ],
+    });
+    const judge = (counts: [string, number][]) =>
+      judgeRow(t, row, { title: "a" }, new Map(counts)).filter((c) => c.startsWith("SOURCE_"));
+    expect(judge([["lead", 1]])).toEqual([]);
+    expect(
+      judge([
+        ["lead", 1],
+        ["derived", 1],
+      ]),
+    ).toEqual(["SOURCE_REQUIRED:derived"]);
+    expect(judge([["lead", 3]])).toEqual(["SOURCE_TOO_MANY:lead"]);
+    expect(judge([])).toEqual(["SOURCE_REQUIRED:lead"]);
+  });
 });

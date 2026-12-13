@@ -60,14 +60,13 @@ export function judgeRow(
   for (const role of sourceCounts.keys()) if (!roles.has(role)) codes.push(`SOURCE_ROLE_UNKNOWN:${role}`);
   for (const source of target.sources) {
     const count = sourceCounts.get(source.role) ?? 0;
-    const min =
-      source.many === null
-        ? source.required
-          ? 1
-          : 0
-        : source.required
-          ? Math.max(source.many.min, 1)
-          : source.many.min;
+    // Same rule as creating an item (domain/sources.ts): none is fine unless the role is required; once present, the
+    // count must lie within `many` (one at most without `many`).
+    if (count === 0) {
+      if (source.required) codes.push(`SOURCE_REQUIRED:${source.role}`);
+      continue;
+    }
+    const min = source.many === null ? 1 : source.many.min;
     const max = source.many === null ? 1 : source.many.max;
     if (count < min) codes.push(`SOURCE_REQUIRED:${source.role}`);
     else if (count > max) codes.push(`SOURCE_TOO_MANY:${source.role}`);
