@@ -2811,6 +2811,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "waveform": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -2818,7 +2824,8 @@
               "report",
               "max_bytes",
               "fields",
-              "frames"
+              "frames",
+              "waveform"
             ],
             "additionalProperties": false
           },

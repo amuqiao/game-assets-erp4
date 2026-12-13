@@ -45,6 +45,7 @@ const SKIN = {
     max_bytes: null,
     fields: null,
     frames: { count: "frames", labels: null, layers: "layers", anchors: "anchors" },
+    waveform: null,
   },
   sources: [],
   appearance: null,

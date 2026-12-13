@@ -2,7 +2,7 @@
 // process, the fake image provider: a production referencing a style-like item binds and locks the item's `propagate`
 // sources as inputs (`look.refs`), grants their digests in its basis, reads them with `readInput("look.refs", i)` and
 // sends them to `images.generate`; a batch grants all its entries' at once; a model that takes no references refuses
-// at the root's admission. Specified references (a `reference` source role bound directly, here `pic.derived`) are
+// at the root's admission; propagated non-PNG items are inputs only. Specified references (a `reference` source role bound directly, here `pic.derived`) are
 // granted too, ahead of the propagated ones.
 import { exampleGame } from "@erp4/game-example/module";
 import { defineErrors, defineGame, defineJob, defineProduct, type InputItem, itemRef, z } from "@erp4/sdk";
@@ -43,7 +43,7 @@ const look = defineProduct({
   ],
 });
 
-/** Propagates text items: the reference channel refuses them (it sends PNG only). */
+/** Propagates text items: the reference channel sends PNG only, so they are inputs but never references. */
 const memo = defineProduct({
   id: "memo",
   title: "便条",
@@ -328,25 +328,42 @@ test("a model that takes no references refuses at the root's admission, validate
   }
 });
 
-test("propagated sources that are not PNG are refused at the root's admission, validate_only too", async () => {
-  const note = await importItem(
-    { product_id: "memo", attributes: { name: "便条甲" }, sources: [], import_key: "便条甲" },
-    new TextEncoder().encode("hello"),
-    "text/plain",
-  );
-  const memos = await importItem(
-    {
-      product_id: "board",
-      attributes: { name: "板一" },
-      sources: [{ role: "memos", position: 0, item_id: note }],
-      import_key: "板一",
-    },
-    new TextEncoder().encode("{}"),
-    "application/json",
-  );
-  for (const query of ["?validate_only=true", ""]) {
-    const refused = await call("POST", `/jobs${query}`, { type: "pic.paint", params: { name: "不行", board: memos } });
-    expect(refused.status, query).toBe(422);
-    expect(refused.body).toMatchObject({ code: "IMAGE_REFERENCE_MEDIA_TYPE" });
+test("propagated sources that are not PNG are locked and recorded as inputs, never granted or refused", async () => {
+  await chooseModel("fake-multi");
+  try {
+    const note = await importItem(
+      { product_id: "memo", attributes: { name: "便条甲" }, sources: [], import_key: "便条甲" },
+      new TextEncoder().encode("hello"),
+      "text/plain",
+    );
+    const memos = await importItem(
+      {
+        product_id: "board",
+        attributes: { name: "板一" },
+        sources: [{ role: "memos", position: 0, item_id: note }],
+        import_key: "板一",
+      },
+      new TextEncoder().encode("{}"),
+      "application/json",
+    );
+    // Not counted against the image model either: fake-multi takes no references and still accepts.
+    const checked = await call("POST", "/jobs?validate_only=true", {
+      type: "pic.paint",
+      params: { name: "可以", board: memos },
+    });
+    expect(checked.status, JSON.stringify(checked.body)).toBe(200);
+    const accepted = await call("POST", "/jobs", { type: "pic.paint", params: { name: "照板画", board: memos } });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
+    const job = await settled(accepted.body.id);
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(await inputsOf(job.id)).toEqual(
+      expect.arrayContaining([
+        { role: "board", ref_id: memos },
+        { role: "board.memos", ref_id: note },
+      ]),
+    );
+    expect(job.basis.image_references).toBeUndefined();
+  } finally {
+    await chooseModel("fake-flat");
   }
 });

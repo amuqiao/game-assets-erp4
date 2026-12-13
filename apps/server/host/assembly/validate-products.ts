@@ -274,6 +274,17 @@ function checkFrames(problems: Problems, at: string, product: ProductDeclaration
   }
 }
 
+/** `media.waveform` (ADR-0042 §12): an audio content's peaks come from a MEASURED LIST of DECIMAL attribute. */
+function checkWaveform(problems: Problems, at: string, product: ProductDeclaration): void {
+  const name = product.media.waveform;
+  if (name === undefined) return;
+  if (!product.media.content.every((type) => type.startsWith("audio/")))
+    problems.add(at, "media.waveform is only for audio contents");
+  const peaks = product.attributes.find((a) => a.name === name);
+  if (peaks === undefined || peaks.type !== "LIST" || peaks.item_type !== "DECIMAL" || peaks.source !== "MEASURED")
+    problems.add(at, `media.waveform "${name}" must name a MEASURED LIST of DECIMAL attribute`);
+}
+
 export function checkProducts(problems: Problems, game: GameDeclaration): void {
   const where = `game ${game.id}`;
   problems.duplicates(where, "product id", game.products, (p) => p.id);
@@ -319,6 +330,7 @@ export function checkProducts(problems: Problems, game: GameDeclaration): void {
           problems.add(at, "every media.fields entry needs a key and a title");
     }
     checkFrames(problems, at, product);
+    checkWaveform(problems, at, product);
     checkMeasuring(problems, at, product);
 
     const sources = product.sources ?? [];

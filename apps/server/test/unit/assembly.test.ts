@@ -262,6 +262,48 @@ describe("a broken game fails start-up with every problem at once", () => {
     ]);
   });
 
+  test("media.waveform must name a MEASURED LIST of DECIMAL attribute of an audio product", () => {
+    const peaks = {
+      name: "peaks",
+      title: "波形",
+      type: "LIST",
+      item_type: "DECIMAL",
+      required: true,
+      source: "MEASURED",
+    } as const;
+    const game = validGame();
+    const [card, deck] = productsOf(game);
+    const withProducts = (first: typeof card, second: typeof deck): GameDeclaration => ({
+      ...game,
+      products: [first, second, ...game.products.slice(2)],
+    });
+    const sound = {
+      ...card,
+      attributes: [...card.attributes, peaks],
+      media: { content: ["audio/wav"], waveform: "peaks" },
+      validate_content: () => [],
+      measure_content: () => ({ power: 1, peaks: [0.5] }),
+    };
+    expect(() => collect(input([withProducts(sound, deck)]))).not.toThrow();
+    expect(
+      problemsOf(() =>
+        collect(
+          input([
+            withProducts(
+              { ...sound, media: { content: ["image/png"], waveform: "power" } },
+              { ...deck, media: { ...deck.media, waveform: "peaks" } },
+            ),
+          ]),
+        ),
+      ),
+    ).toEqual([
+      'game card-lab product "card": media.waveform is only for audio contents',
+      'game card-lab product "card": media.waveform "power" must name a MEASURED LIST of DECIMAL attribute',
+      'game card-lab product "deck": media.waveform is only for audio contents',
+      'game card-lab product "deck": media.waveform "peaks" must name a MEASURED LIST of DECIMAL attribute',
+    ]);
+  });
+
   test("grade conditions must name attributes that exist and fit the operator", () => {
     const game = validGame();
     const [card, deck] = productsOf(game);

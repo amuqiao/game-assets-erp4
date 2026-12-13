@@ -40,6 +40,7 @@ test("a product publishes its facts with nulls for what it does not declare", ()
       max_bytes: null,
       fields: null,
       frames: null,
+      waveform: null,
     },
     sources: [
       {
@@ -66,6 +67,12 @@ test("content products publish their limit, import entry and restore rule (ADR-0
   expect([view.media.max_bytes, view.importable, view.sources[0]?.required_on_restore]).toEqual([1024, true, true]);
   // Undeclared `labels`, `layers` and `anchors` publish as null.
   expect(view.media.frames).toEqual({ count: "pages", labels: null, layers: null, anchors: null });
+});
+
+test("an audio product publishes the attribute holding its waveform", () => {
+  const view = productDeclarationView({ ...album, media: { ...album.media, waveform: "peaks" } });
+  expect(view.media.waveform).toBe("peaks");
+  expect(productDeclarationView(album).media.waveform).toBeNull();
 });
 
 test("a product publishes the attributes lists show by default, in declared order", () => {

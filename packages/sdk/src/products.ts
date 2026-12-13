@@ -118,7 +118,8 @@ export interface ProductDeclaration {
    * import and from production (absent: the server's default, `DEFAULT_CONTENT_MAX_BYTES` unless configured).
    * `fields`: a JSON content (an object) is shown field by field with these titles, in this order, instead of as raw
    * JSON (ADR-0042 §12); only for JSON media types. `frames`: an image content is a strip of frames (only for image
-   * media types).
+   * media types). `waveform`: the attribute holding the peak waveform of an audio content (a `MEASURED` LIST of
+   * DECIMAL; ADR-0042 §12), which the workbench draws as the thumbnail (only for audio media types).
    */
   readonly media: {
     readonly content: readonly string[];
@@ -126,6 +127,7 @@ export interface ProductDeclaration {
     readonly max_bytes?: number;
     readonly fields?: readonly ContentField[];
     readonly frames?: ContentFrames;
+    readonly waveform?: string;
   };
   readonly sources?: readonly SourceDeclaration[];
   readonly validate_content?: ContentValidator;

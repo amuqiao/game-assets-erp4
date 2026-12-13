@@ -1808,6 +1808,7 @@ export interface components {
                     layers: string | null;
                     anchors: string | null;
                 } | null;
+                waveform: string | null;
             };
             sources: {
                 role: string;

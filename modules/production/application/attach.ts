@@ -1,7 +1,7 @@
 // Attached inputs (ADR-0042 §6): a production or batch whose parameter references a single item of a product with
 // `propagate` source roles (a style and its reference images) consumes those sources too. Admission binds them as
 // inputs under `<parameter>.<role>` and locks them like any input (none can be deleted while the Job runs), grants
-// their digests to `images.generate` through the basis, and checks the frozen image model can take that many
+// the digests of the PNG ones to `images.generate` through the basis, and checks the frozen image model can take that many
 // references. Game code reads them with `readInput("<parameter>.<role>", i)`, resolved from the item's sources, which
 // never change once the item exists.
 import type { InputRef } from "@erp4/jobs";
@@ -58,15 +58,12 @@ export async function attachInputs(
   const gone = ids.filter((id) => !alive.has(id));
   if (gone.length > 0) throw new AppError("ITEM_DELETED", { detail: gone.join(", ") });
   const facts = new Map((await deps.items.facts(tx, gameId, ids)).map((f) => [f.id, f]));
-  // The reference channel sends PNG files only (ADR-0042 §6): anything else is refused before anything is bought.
-  const notPng = ids.filter((id) => facts.get(id)?.content.media_type !== REFERENCE_MEDIA_TYPE);
-  if (notPng.length > 0)
-    throw new AppError("IMAGE_REFERENCE_MEDIA_TYPE", {
-      detail: `参考 ${notPng.join(", ")} 不是 ${REFERENCE_MEDIA_TYPE}`,
-    });
+  // The reference channel sends PNG files only (ADR-0042 §6): other attached items (a sound style's reference audio) are
+  // locked and recorded as inputs but neither granted nor counted against the image model.
+  const png = ids.filter((id) => facts.get(id)?.content.media_type === REFERENCE_MEDIA_TYPE);
   return {
     inputs: bound.flatMap(({ role, ids: of }) => of.map((id) => ({ role: role.role, ref_kind: "ITEM", ref_id: id }))),
-    grants: ids.map((id) => ({ item_id: id, sha256: facts.get(id)?.content.sha256 as string })),
+    grants: png.map((id) => ({ item_id: id, sha256: facts.get(id)?.content.sha256 as string })),
   };
 }
 

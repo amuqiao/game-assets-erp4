@@ -55,6 +55,7 @@ export function productDeclarationView(product: ProductDeclaration): Omit<Produc
             anchors: product.media.frames.anchors ?? null,
           }
         : null,
+      waveform: product.media.waveform ?? null,
     },
     sources: (product.sources ?? []).map((source) => ({
       role: source.role,

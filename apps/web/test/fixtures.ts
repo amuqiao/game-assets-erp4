@@ -53,7 +53,7 @@ export const NOTE = {
   ],
   title_attribute: "title",
   summary_attributes: null,
-  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null },
+  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null, waveform: null },
   sources: [],
   appearance: { icon: "FILE_TEXT", color: "CYAN" },
   importable: false,

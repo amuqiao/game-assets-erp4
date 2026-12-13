@@ -66,6 +66,8 @@ export const Product = z
           anchors: z.string().nullable(),
         })
         .nullable(),
+      /** An audio content: the MEASURED attribute holding its peak waveform (ADR-0042 §12); null: none. */
+      waveform: z.string().nullable(),
     }),
     sources: z.array(
       z.strictObject({

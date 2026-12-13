@@ -55,7 +55,7 @@ export const CARD = {
   ],
   title_attribute: "title",
   summary_attributes: null,
-  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null },
+  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null, waveform: null },
   sources: [],
   appearance: { icon: "STAR", color: "PURPLE" },
   importable: false,
@@ -72,7 +72,14 @@ export const COMBO = {
   ],
   title_attribute: "title",
   summary_attributes: null,
-  media: { content: ["text/plain"], report: [REPORT_TYPE], max_bytes: null, fields: null, frames: null },
+  media: {
+    content: ["text/plain"],
+    report: [REPORT_TYPE],
+    max_bytes: null,
+    fields: null,
+    frames: null,
+    waveform: null,
+  },
   sources: [
     { role: "lead", title: "主卡", product_id: "card", required: true, many: null, required_on_restore: false },
     { role: "support", title: "辅卡", product_id: "card", required: true, many: null, required_on_restore: false },
@@ -99,7 +106,7 @@ export const DECK = {
   ],
   title_attribute: "title",
   summary_attributes: null,
-  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null },
+  media: { content: ["text/plain"], report: null, max_bytes: null, fields: null, frames: null, waveform: null },
   sources: [
     { role: "core", title: "核心组合", product_id: "combo", required: true, many: null, required_on_restore: false },
     { role: "extra", title: "补充卡", product_id: "card", required: false, many: null, required_on_restore: false },
