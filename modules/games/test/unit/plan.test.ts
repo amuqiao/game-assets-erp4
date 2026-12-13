@@ -1,8 +1,8 @@
 // The change plan of a game (ADR-0043 §3–§4, §6): registration, adoption, entries, renames by `formerly`, errors.
 import { expect, test } from "vitest";
+import { type DeclaredProduct, frozenIds, planGame, type RegisteredProduct } from "../../application/plan.ts";
 import { productDeclarationView } from "../../application/projection.ts";
-import type { Decl } from "../../domain/diff.ts";
-import { type DeclaredProduct, frozenIds, planGame, type RegisteredProduct } from "../../domain/plan.ts";
+import type { Decl } from "../../contract/schemas.ts";
 import { album, sticker } from "../fixtures/registry.ts";
 
 const declared = (view: Decl, extra: Partial<DeclaredProduct> = {}, position = 0): DeclaredProduct => ({

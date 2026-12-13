@@ -1507,6 +1507,26 @@
           "EXPIRED"
         ]
       },
+      "ProductApplication": {
+        "type": "object",
+        "properties": {
+          "plan_digest": {
+            "type": "string",
+            "description": "G12 该条目的 digest"
+          },
+          "backfill": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "plan_digest"
+        ],
+        "additionalProperties": false
+      },
       "JobPage": {
         "type": "object",
         "properties": {
@@ -6525,6 +6545,281 @@
           "detail"
         ],
         "additionalProperties": false
+      },
+      "ProductPlan": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPlanEntry"
+            }
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "computed_at"
+        ],
+        "additionalProperties": false
+      },
+      "ProductPlanEntry": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProductPlanKind"
+          },
+          "renamed_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attribute_renames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recheck": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPlanChange"
+            }
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductPlanImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "kind",
+          "renamed_to",
+          "attribute_renames",
+          "recheck",
+          "changes",
+          "impact",
+          "job_id",
+          "digest"
+        ],
+        "additionalProperties": false
+      },
+      "ProductPlanChange": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ProductChangeCategory"
+          },
+          "path": {
+            "type": "string"
+          },
+          "before": {},
+          "after": {}
+        },
+        "required": [
+          "category",
+          "path",
+          "before",
+          "after"
+        ],
+        "additionalProperties": false
+      },
+      "ProductChangeCategory": {
+        "type": "string",
+        "enum": [
+          "LOSSLESS",
+          "IMPACT",
+          "RENAME",
+          "DELETE"
+        ]
+      },
+      "ProductPlanImpact": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "noncompliant": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "item_id",
+                "codes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items",
+          "noncompliant",
+          "samples"
+        ],
+        "additionalProperties": false
+      },
+      "ProductChangeRecordPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductChangeRecord"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "additionalProperties": false
+      },
+      "ProductChangeRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ProductChangeRecordCategory"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPlanChange"
+            }
+          },
+          "items_affected": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "items_trashed": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RequestSource"
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "category",
+          "changes",
+          "items_affected",
+          "items_trashed",
+          "source",
+          "job_id",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "ProductChangeRecordCategory": {
+        "type": "string",
+        "enum": [
+          "REGISTER",
+          "LOSSLESS",
+          "IMPACT",
+          "RENAME",
+          "DELETE"
+        ]
       },
       "SystemStatus": {
         "type": "object",
@@ -14908,6 +15203,378 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScheduleRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/product-plan": {
+      "get": {
+        "operationId": "getProductPlan",
+        "summary": "产品变更计划（待确认的影响旧件、改名与删除）",
+        "tags": [
+          "products"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/products/{product_id}:apply": {
+      "post": {
+        "operationId": "applyProduct",
+        "summary": "确认一条计划条目并执行（对象动作 Job）",
+        "tags": [
+          "products"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductApplication"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "product_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^(?!schedule:)"
+            },
+            "in": "header",
+            "name": "idempotency-key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "同一幂等键与参数的重放（Job，带 Idempotency-Replayed）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "已受理（target = PRODUCT / apply）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态不允许",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/products/{product_id}:recheck": {
+      "post": {
+        "operationId": "recheckProduct",
+        "summary": "声明里的函数改了，按新代码重校（把产品作为影响旧件的条目加入计划并冻结）",
+        "tags": [
+          "products"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "product_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORKBENCH",
+                "CLI"
+              ]
+            },
+            "in": "header",
+            "name": "x-client",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不合法（INVALID_REQUEST）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不成立",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{game_id}/products/{product_id}/changes": {
+      "get": {
+        "operationId": "listProductChanges",
+        "summary": "产品的变更历史（按时间倒序，已删除的产品也可查）",
+        "tags": [
+          "products"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "format": "int32"
+            },
+            "in": "query",
+            "name": "page_size"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "game_id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "product_id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductChangeRecordPage"
                 }
               }
             }

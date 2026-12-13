@@ -5,9 +5,9 @@
 import { type Audit, type Tx, withContext } from "@erp4/platform";
 import type { GameDeclaration, ProductDeclaration } from "@erp4/sdk";
 import type { ProductSyncReport } from "../contract/index.ts";
-import type { Change } from "../domain/diff.ts";
 import { digestOf } from "../domain/digest.ts";
-import { type DeclaredProduct, frozenIds, planGame } from "../domain/plan.ts";
+import type { Change } from "./diff.ts";
+import { type DeclaredProduct, frozenIds, planGame } from "./plan.ts";
 import type { NewChange, ProductRegistrations, StoredEntry, StoredPlan } from "./ports.ts";
 import { productDeclarationView } from "./projection.ts";
 

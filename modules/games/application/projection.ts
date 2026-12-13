@@ -9,7 +9,8 @@ import {
   jsonSchemaOf,
   type ProductDeclaration,
 } from "@erp4/sdk";
-import { type Decl, type PublicDecl, publicDecl } from "../domain/diff.ts";
+import type { Decl, PublicDecl } from "../contract/schemas.ts";
+import { publicDecl } from "./diff.ts";
 import type { AttributeView, GameView, JobTypeView, JsonSchemaValue } from "./views.ts";
 
 export type { AttributeView, GameView, JobTypeView, ProductView } from "./views.ts";

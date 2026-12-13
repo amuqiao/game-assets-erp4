@@ -1,6 +1,6 @@
 // 声明改动后对件的判定（ADR-0043 §5）：改名、回填、媒体、来源角色。
 import { describe, expect, test } from "vitest";
-import { type JudgeTarget, judgeRow, migratedAttributes } from "../../domain/lifecycle.ts";
+import { type JudgeTarget, judgeRow, migratedAttributes } from "../../application/lifecycle-judge.ts";
 
 const target = (over: Partial<JudgeTarget> = {}): JudgeTarget => ({
   attributes: [{ name: "title", type: "STRING", item_type: null, constraints: {}, enum_values: null, required: true }],

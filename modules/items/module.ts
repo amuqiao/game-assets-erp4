@@ -39,6 +39,7 @@ import {
   regradeProduct,
   writeBatch,
 } from "./application/lifecycle.ts";
+import { judgeRow, migratedAttributes } from "./application/lifecycle-judge.ts";
 import { isItemId } from "./application/problems.ts";
 import {
   countItems,
@@ -56,7 +57,6 @@ import { countStock } from "./application/stock.ts";
 import { summariesOf } from "./application/views.ts";
 import { ITEMS_ERRORS } from "./contract/errors.ts";
 import { ITEMS_MODULE_ID, type ItemsService } from "./contract/index.ts";
-import { judgeRow, migratedAttributes } from "./domain/lifecycle.ts";
 import { blobLedger } from "./infrastructure/blob-ledger.ts";
 import { itemClearStore } from "./infrastructure/clear-store.ts";
 import { itemStore } from "./infrastructure/item-store.ts";
@@ -183,6 +183,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     auditProduct: (tx, gameId, productId, target) => auditProduct(tx, deps, gameId, productId, target),
     readLifecycleBatch: (tx, gameId, productId, after) => readBatch(tx, deps, gameId, productId, after),
     writeLifecycleBatch: (tx, gameId, request) => writeBatch(tx, deps, gameId, request),
+    lockLifecycleItems: async (tx, gameId, itemIds) => void (await deps.lifecycle.lock(tx, gameId, itemIds)),
     productBlockers: (tx, gameId, productId) => productBlockers(tx, deps, gameId, productId),
     deleteProduct: (tx, gameId, productId) => deleteProduct(tx, deps, gameId, productId),
     followRename: (tx, gameId, rename) => followRename(tx, deps, gameId, rename),

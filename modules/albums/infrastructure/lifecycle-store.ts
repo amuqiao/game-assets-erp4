@@ -59,6 +59,38 @@ export function productLifecycleStore(): ProductLifecycleStore {
       return { albums: albums.length, cells: removed.length, slots: gone.length };
     },
 
+    async releaseItems(tx, gameId, itemIds) {
+      const albums = await query(
+        tx,
+        `SELECT a.id, a.name FROM albums.albums a
+         WHERE a.game_id = $1 AND a.state <> 'PUBLISHED'
+           AND EXISTS (SELECT 1 FROM albums.cells c WHERE c.album_id = a.id AND c.item_id = ANY($2::uuid[]))
+         ORDER BY a.id FOR UPDATE`,
+        [gameId, itemIds],
+      );
+      const released: { album_id: string; album_name: string; cells: { cell_id: string; item_id: string }[] }[] = [];
+      for (const album of albums) {
+        const cells = await query(
+          tx,
+          `UPDATE albums.cells c SET item_id = NULL
+           FROM (SELECT id, item_id FROM albums.cells WHERE album_id = $1 AND item_id = ANY($2::uuid[]) ORDER BY id) old
+           WHERE c.id = old.id RETURNING c.id AS cell_id, old.item_id AS item_id`,
+          [album.id, itemIds],
+        );
+        released.push({
+          album_id: album.id as string,
+          album_name: album.name as string,
+          cells: cells.map((c) => ({ cell_id: c.cell_id as string, item_id: c.item_id as string })),
+        });
+      }
+      if (released.length > 0)
+        await bump(
+          tx,
+          released.map((r) => r.album_id),
+        );
+      return released;
+    },
+
     async renameProduct(tx, gameId, from, to) {
       const albums = await lockAffected(tx, gameId, from);
       if (albums.length === 0) return { albums: 0, cells: 0 };

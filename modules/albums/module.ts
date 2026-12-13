@@ -31,7 +31,7 @@ import { withdrawAlbum } from "./application/commands/withdraw-album.ts";
 import { type AlbumsDeps, requireGame } from "./application/deps.ts";
 import { EXPORT_JOB_TYPE, exportPrecheck } from "./application/export.ts";
 import { allocatorRows, exporterRows, reservedNameProblems } from "./application/operators.ts";
-import { publishedHolders, removeProduct, renameProduct } from "./application/product-lifecycle.ts";
+import { publishedHolders, releaseItems, removeProduct, renameProduct } from "./application/product-lifecycle.ts";
 import {
   albumHolders,
   getAlbum,
@@ -149,14 +149,15 @@ const itemHolders: ReferenceChecker = {
   check: (tx, ids) => albumHolders(tx, { store: albumStore() }, ids),
 };
 
-const productLifecycle: AlbumsService = (() => {
-  const deps = { lifecycle: productLifecycleStore() };
+const productLifecycle = (audit: Audit): AlbumsService => {
+  const deps = { lifecycle: productLifecycleStore(), audit };
   return {
     publishedHolders: (tx, gameId, productId) => publishedHolders(tx, deps, gameId, productId),
     removeProduct: (tx, gameId, productId) => removeProduct(tx, deps, gameId, productId),
+    releaseItems: (tx, gameId, itemIds, reason) => releaseItems(tx, deps, gameId, itemIds, reason),
     renameProduct: (tx, gameId, rename) => renameProduct(tx, deps, gameId, rename),
   };
-})();
+};
 
 export const albumsModule = defineModule<undefined, AlbumsService>({
   name: ALBUMS_MODULE_ID,
@@ -174,6 +175,12 @@ export const albumsModule = defineModule<undefined, AlbumsService>({
       games: ctx.use<GamesService>("games"),
       jobs: ctx.use<AlbumsJobs>("jobs"),
     });
-    return { routes, jobs: jobs.types, queues: jobs.queues, trashKinds: [trashKind], service: productLifecycle };
+    return {
+      routes,
+      jobs: jobs.types,
+      queues: jobs.queues,
+      trashKinds: [trashKind],
+      service: productLifecycle(ctx.platform.audit),
+    };
   },
 });

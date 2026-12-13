@@ -59,6 +59,7 @@ describe("assembleHost", () => {
       "albums",
       "production",
       "schedules",
+      "products",
     ]);
     // 路由集合不在这里列：它就是提交的 openapi.json 的 paths（漂移测试比对，0040 双向比对），分组由装配时的
     // routeGroupProblems 强制。唯一能绕开文档与 0040 准入的是 `schema.hide`：模块路由一律不许隐藏（ADR-0005 §2）。
@@ -85,6 +86,7 @@ describe("assembleHost", () => {
       ["items.reclaim_blobs", "PLAIN", "LEAF", "jobs.default"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
+      ["products.apply", "OBJECT_ACTION", "LEAF", "products.apply"],
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
       ["notes.write", "PRODUCTION", "LEAF", "jobs.default"],
       ["notes.compose", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
@@ -163,6 +165,7 @@ describe("assembleHost", () => {
       "albums.allocate",
       "albums.export",
       "production.batch",
+      "products.apply",
     ]);
     // 维护定时（ADR-0017 §3）：每个都在，cron 是 6 段以内的合法写法；具体时刻是可调默认值，不在这里锁。
     expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope}`)).toEqual([
@@ -204,8 +207,8 @@ describe("assembleHost", () => {
     const service = host.assembled.services.get("jobs") as JobsService;
     expect(Object.keys(service).sort()).toEqual(
       [
-        ...["admit", "cancel", "cancelIn", "cancelWorkflows", "checkDefinition", "inputHolders", "readAttempts"],
-        ...["jobSummaries", "readJob", "retry", "retryIn", "setHandled", "types", "validate"],
+        ...["admit", "cancel", "cancelIn", "cancelWorkflows", "checkDefinition", "inputHolders", "listJobs"],
+        ...["jobSummaries", "readAttempts", "readJob", "retry", "retryIn", "setHandled", "types", "validate"],
       ].sort(),
     );
     expect(service.types()).toEqual(host.engine.types());
@@ -255,6 +258,7 @@ describe("game Job types", () => {
       "items.reclaim_blobs",
       "albums.allocate",
       "albums.export",
+      "products.apply",
       "card.draw",
       "deck.build",
       "card.draw_many",

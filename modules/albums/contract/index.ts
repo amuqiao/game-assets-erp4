@@ -10,6 +10,16 @@ export interface AlbumsService {
   publishedHolders(tx: Tx, gameId: string, productId: string): Promise<ObjectRef[]>;
   /** A deleted product leaves the unpublished albums: its cells go, and the slots left without cells. */
   removeProduct(tx: Tx, gameId: string, productId: string): Promise<{ albums: number; cells: number; slots: number }>;
+  /**
+   * Items leaving for the trash: their cells in unpublished albums are emptied and audited with `reason`
+   * (a cell stays, without an item), so the move does not fail on them as holders.
+   */
+  releaseItems(
+    tx: Tx,
+    gameId: string,
+    itemIds: readonly string[],
+    reason: string,
+  ): Promise<{ albums: number; cells: number }>;
   /** A renamed product: unpublished albums' cells move to the new id. */
   renameProduct(
     tx: Tx,

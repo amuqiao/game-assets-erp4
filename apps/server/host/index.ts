@@ -27,6 +27,7 @@ import { itemsModule } from "@erp4/mod-items/module";
 import { createPlayModule, type PlayAddresses, playModule } from "@erp4/mod-play/module";
 import type { ProductionService } from "@erp4/mod-production";
 import { productionModule } from "@erp4/mod-production/module";
+import { productsModule } from "@erp4/mod-products/module";
 import type { SystemScheduleRow } from "@erp4/mod-schedules";
 import { schedulesModule } from "@erp4/mod-schedules/module";
 import { type TextsModuleOptions, textsModule, textsModuleWith } from "@erp4/mod-texts/module";
@@ -69,6 +70,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(audioModule, "@erp4/mod-audio/module"),
   hostModule(textsModule, "@erp4/mod-texts/module"),
   hostModule(productionModule, "@erp4/mod-production/module"),
+  hostModule(productsModule, "@erp4/mod-products/module"),
   hostModule(albumsModule, "@erp4/mod-albums/module"),
   hostModule(playModule, "@erp4/mod-play/module"),
   hostModule(schedulesModule, "@erp4/mod-schedules/module"),

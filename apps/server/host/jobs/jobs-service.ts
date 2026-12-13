@@ -19,6 +19,7 @@ export type JobsService = Pick<
   | "jobSummaries"
   | "readAttempts"
   | "inputHolders"
+  | "listJobs"
   | "types"
 >;
 
@@ -38,6 +39,7 @@ export function jobsServiceOf(engine: JobEngine): JobsService {
     jobSummaries: engine.jobSummaries,
     readAttempts: engine.readAttempts,
     inputHolders: engine.inputHolders,
+    listJobs: engine.listJobs,
     types: engine.types,
   } satisfies JobsService);
 }

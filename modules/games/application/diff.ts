@@ -1,24 +1,11 @@
 // Classifying the difference between a product's effective declaration and the one in the code (ADR-0043 §3). Each
 // recognised field has a rule; a changed field no rule knows is always IMPACT (a miss would let a lossy change take
 // effect on its own). Pure: both sides are the G2 representation (`Product`).
-import { DEFAULT_CONTENT_MAX_BYTES, type GradeDeclaration } from "@erp4/sdk";
+import { DEFAULT_CONTENT_MAX_BYTES } from "@erp4/sdk";
 import type { z } from "zod";
-import type { AttributeDeclaration, Product } from "../contract/schemas.ts";
-import { canonicalJson } from "./digest.ts";
+import type { AttributeDeclaration, Decl, PublicDecl } from "../contract/schemas.ts";
+import { canonicalJson } from "../domain/digest.ts";
 
-/** What G2 publishes of a declaration (no `pending`). */
-export type PublicDecl = Omit<z.output<typeof Product>, "pending">;
-
-/**
- * The normalized declaration: every serializable field the code declares (ADR-0043 §1), stored as the one in effect.
- * G2's representation plus what only the platform reads: a source's `propagate` / `reference` and the default grade
- * ladder.
- */
-export type Decl = Omit<PublicDecl, "sources"> & {
-  sources: (PublicDecl["sources"][number] & { propagate: boolean; reference: boolean })[];
-  /** The code's default ladder; null: the product declares none. */
-  default_grades: GradeDeclaration[] | null;
-};
 type Attr = z.output<typeof AttributeDeclaration>;
 type Source = Decl["sources"][number];
 

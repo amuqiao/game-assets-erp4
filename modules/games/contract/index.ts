@@ -2,8 +2,14 @@
 import type { Page, PageQuery, Tx } from "@erp4/platform";
 import type { AttributeConstraints, AttributeItemType, AttributeType, EnumValue } from "@erp4/sdk";
 import type { z } from "zod";
-import type { Decl } from "../domain/diff.ts";
-import type { Product, ProductChangeRecord, ProductPlan, ProductPlanEntry, ProductPlanImpact } from "./schemas.ts";
+import type {
+  Decl,
+  Product,
+  ProductChangeRecord,
+  ProductPlan,
+  ProductPlanEntry,
+  ProductPlanImpact,
+} from "./schemas.ts";
 
 /** Constraints as the stored JSON carries them (an absent bound may read as undefined). */
 type StoredConstraints = { readonly [K in keyof AttributeConstraints]?: AttributeConstraints[K] | undefined };

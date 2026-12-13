@@ -2,9 +2,8 @@
 import type { AnyJobType } from "@erp4/jobs";
 import type { PageQuery, Tx } from "@erp4/platform";
 import type { z } from "zod";
-import type { ProductChangeRecord, ProductPlanImpact } from "../contract/schemas.ts";
-import type { Decl } from "../domain/diff.ts";
-import type { PlanEntry } from "../domain/plan.ts";
+import type { Decl, ProductChangeRecord, ProductPlanImpact } from "../contract/schemas.ts";
+import type { PlanEntry } from "./plan.ts";
 
 /** A registration row as G2 reads it. */
 export interface RegistrationRow {

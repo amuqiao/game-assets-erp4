@@ -245,6 +245,9 @@ importers:
       '@erp4/mod-production':
         specifier: workspace:*
         version: link:../../modules/production
+      '@erp4/mod-products':
+        specifier: workspace:*
+        version: link:../../modules/products
       '@erp4/mod-schedules':
         specifier: workspace:*
         version: link:../../modules/schedules
@@ -701,6 +704,43 @@ importers:
       '@erp4/mod-items':
         specifier: workspace:*
         version: link:../items
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
+  modules/products:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/mod-albums':
+        specifier: workspace:*
+        version: link:../albums
+      '@erp4/mod-games':
+        specifier: workspace:*
+        version: link:../games
+      '@erp4/mod-items':
+        specifier: workspace:*
+        version: link:../items
+      '@erp4/mod-schedules':
+        specifier: workspace:*
+        version: link:../schedules
       '@erp4/platform':
         specifier: workspace:*
         version: link:../../packages/platform

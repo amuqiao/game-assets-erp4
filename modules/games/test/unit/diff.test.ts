@@ -1,7 +1,8 @@
 // The difference classification (ADR-0043 §3): every row of the table has a case; a field no rule knows is IMPACT.
 import { expect, test } from "vitest";
+import { diffDeclarations } from "../../application/diff.ts";
 import { productDeclarationView } from "../../application/projection.ts";
-import { type Decl, diffDeclarations } from "../../domain/diff.ts";
+import type { Decl } from "../../contract/schemas.ts";
 import { album, sticker } from "../fixtures/registry.ts";
 
 const base = (): Decl => structuredClone(productDeclarationView(album));

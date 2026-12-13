@@ -11,7 +11,7 @@ import {
 } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
 import type { LeftProduct, PlanEntryView } from "../contract/index.ts";
-import { publicDecl } from "../domain/diff.ts";
+import { publicDecl } from "./diff.ts";
 import type { JobCatalog, ProductRegistrations } from "./ports.ts";
 import {
   type GameView,

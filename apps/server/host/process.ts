@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { JobsSettings } from "@erp4/jobs";
 import type { GamesService } from "@erp4/mod-games";
 import type { ItemsService } from "@erp4/mod-items";
+import type { ProductsService } from "@erp4/mod-products";
 import type { SystemSyncReport } from "@erp4/mod-schedules";
 import {
   type Audit,
@@ -107,9 +108,15 @@ export async function assertProductsSynced(host: Host, parts: ProcessParts): Pro
 /** The start-up product sync (ADR-0023 §2, ADR-0043), api process only, as a STARTUP unit of work in its own transaction. */
 export async function syncProducts(host: Host, parts: ProcessParts): Promise<void> {
   const games = host.assembled.services.get("games") as GamesService;
+  const products = host.assembled.services.get("products") as ProductsService;
   const report = await runInContext({ request_id: newId(), source: "STARTUP" }, () =>
     parts.database.transaction((tx) => games.syncProducts(tx)),
   );
+  // Counting reads every item of a product with a pending entry: its own transaction, after the sync's locks are released.
+  for (const { id } of host.assembled.registry.games)
+    await runInContext({ request_id: newId(), source: "STARTUP", game_id: id }, () =>
+      parts.database.transaction((tx) => products.countImpact(tx, id)),
+    );
   parts.logger.info({ event: "games.products_synced", ...report }, "products synced");
 }
 

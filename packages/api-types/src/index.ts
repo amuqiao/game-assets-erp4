@@ -1070,6 +1070,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{game_id}/product-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产品变更计划（待确认的影响旧件、改名与删除） */
+        get: operations["getProductPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/products/{product_id}:apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认一条计划条目并执行（对象动作 Job） */
+        post: operations["applyProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/products/{product_id}:recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 声明里的函数改了，按新代码重校（把产品作为影响旧件的条目加入计划并冻结） */
+        post: operations["recheckProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{game_id}/products/{product_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产品的变更历史（按时间倒序，已删除的产品也可查） */
+        get: operations["listProductChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system-status": {
         parameters: {
             query?: never;
@@ -1526,6 +1594,13 @@ export interface components {
         };
         /** @enum {string} */
         ScheduleRunOutcome: "SUBMITTED" | "SKIPPED_RUNNING" | "CONDITION_FALSE" | "REJECTED" | "MISSED" | "PAUSED" | "EXPIRED";
+        ProductApplication: {
+            /** @description G12 该条目的 digest */
+            plan_digest: string;
+            backfill?: {
+                [key: string]: unknown;
+            };
+        };
         JobPage: {
             items: components["schemas"]["Job"][];
             /** Format: int64 */
@@ -2616,6 +2691,67 @@ export interface components {
             job: components["schemas"]["JobSummary"] | null;
             detail: string | null;
         };
+        ProductPlan: {
+            entries: components["schemas"]["ProductPlanEntry"][];
+            computed_at: string | null;
+        };
+        ProductPlanEntry: {
+            product_id: string;
+            kind: components["schemas"]["ProductPlanKind"];
+            renamed_to: string | null;
+            attribute_renames: {
+                from: string;
+                to: string;
+            }[];
+            recheck: boolean;
+            changes: components["schemas"]["ProductPlanChange"][];
+            impact: components["schemas"]["ProductPlanImpact"] | null;
+            job_id: string | null;
+            digest: string;
+        };
+        ProductPlanChange: {
+            category: components["schemas"]["ProductChangeCategory"];
+            path: string;
+            before: unknown;
+            after: unknown;
+        };
+        /** @enum {string} */
+        ProductChangeCategory: "LOSSLESS" | "IMPACT" | "RENAME" | "DELETE";
+        ProductPlanImpact: {
+            /** Format: int64 */
+            items: number;
+            /** Format: int64 */
+            noncompliant: number;
+            samples: {
+                item_id: string;
+                codes: string[];
+            }[];
+        };
+        ProductChangeRecordPage: {
+            items: components["schemas"]["ProductChangeRecord"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            page_size: number;
+        };
+        ProductChangeRecord: {
+            id: string;
+            product_id: string;
+            category: components["schemas"]["ProductChangeRecordCategory"];
+            changes: components["schemas"]["ProductPlanChange"][];
+            /** Format: int64 */
+            items_affected: number;
+            /** Format: int64 */
+            items_trashed: number;
+            source: components["schemas"]["RequestSource"];
+            job_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        ProductChangeRecordCategory: "REGISTER" | "LOSSLESS" | "IMPACT" | "RENAME" | "DELETE";
         SystemStatus: {
             database: {
                 status: components["schemas"]["ComponentStatus"];
@@ -7690,6 +7826,253 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleRunPage"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPlan"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    applyProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+                "idempotency-key"?: string;
+            };
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductApplication"];
+            };
+        };
+        responses: {
+            /** @description 同一幂等键与参数的重放（Job，带 Idempotency-Replayed） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 已受理（target = PRODUCT / apply） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recheckProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-client": "WORKBENCH" | "CLI";
+            };
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPlan"];
+                };
+            };
+            /** @description 请求不合法（INVALID_REQUEST） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 对象不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 参数不成立 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description 服务内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listProductChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                game_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductChangeRecordPage"];
                 };
             };
             /** @description 请求不合法（INVALID_REQUEST） */

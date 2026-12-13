@@ -12,13 +12,13 @@ import type {
 } from "../contract/index.ts";
 import type { Condition, GradeRules } from "../domain/conditions.ts";
 import { digestOf } from "../domain/digest.ts";
-import { type JudgeTarget, judgeRow, migratedAttributes } from "../domain/lifecycle.ts";
 import type { Catalog, ProductSpec } from "../domain/products.ts";
 import { clearProductItems } from "./clear-items.ts";
 import { itemRefOf, trashSnapshot } from "./delete-items.ts";
 import type { ItemsDeps } from "./deps.ts";
 import { heldError, holdersOf } from "./holders.ts";
 import { frozenGrades } from "./ladders.ts";
+import { type JudgeTarget, judgeRow, migratedAttributes } from "./lifecycle-judge.ts";
 import type { LifecycleRow } from "./lifecycle-ports.ts";
 import { regrade } from "./trash-items.ts";
 

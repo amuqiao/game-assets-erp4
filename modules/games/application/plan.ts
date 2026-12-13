@@ -1,8 +1,9 @@
 // The change plan of one game (ADR-0043 §1–§4, §6): the declarations in the code against the registered, effective ones.
 // New products are registered, lossless differences adopted; renames, deletions and impactful differences become
 // entries that wait for confirmation and freeze their product. Pure.
-import { type Change, type Decl, diffDeclarations, isLossless } from "./diff.ts";
-import { digestOf } from "./digest.ts";
+import type { Decl } from "../contract/schemas.ts";
+import { digestOf } from "../domain/digest.ts";
+import { type Change, diffDeclarations, isLossless } from "./diff.ts";
 
 export interface DeclaredProduct {
   readonly id: string;

@@ -8,6 +8,7 @@ import {
   ATTRIBUTE_ITEM_TYPES,
   ATTRIBUTE_SOURCES,
   ATTRIBUTE_TYPES,
+  type GradeDeclaration,
 } from "@erp4/sdk";
 import { z } from "zod";
 
@@ -167,3 +168,17 @@ export const ProductChangeRecord = z
     created_at: z.iso.datetime(),
   })
   .meta({ id: "ProductChangeRecord" });
+
+/** What G2 publishes of a declaration (no `pending`). */
+export type PublicDecl = Omit<z.output<typeof Product>, "pending">;
+
+/**
+ * The normalized declaration: every serializable field the code declares (ADR-0043 §1), stored as the one in effect.
+ * G2's representation plus what only the platform reads: a source's `propagate` / `reference` and the default grade
+ * ladder.
+ */
+export type Decl = Omit<PublicDecl, "sources"> & {
+  sources: (PublicDecl["sources"][number] & { propagate: boolean; reference: boolean })[];
+  /** The code's default ladder; null: the product declares none. */
+  default_grades: GradeDeclaration[] | null;
+};

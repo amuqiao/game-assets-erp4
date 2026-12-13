@@ -1,5 +1,5 @@
 // The last delivered milestone (ADR-0006 §3, ADR-0041 §5): endpoints of ADR-0040 up to it must be in the OpenAPI
 // document, later ones must not. Moved forward when a milestone's contract is written (M3: on the `m3` branch, before
-// its handlers are implemented; M4: on the `m4` branch, step 1; M5: on the `m5` branch, step 1; M9: game tools, with
+// its handlers are implemented; M4: on the `m4` branch, step 1; M5: on the `m5` branch, step 1; M9: game tools; M10: product lifecycle, with
 // their handlers).
-export const CONTRACT_MILESTONE = "M9" as const;
+export const CONTRACT_MILESTONE = "M10" as const;

@@ -243,6 +243,11 @@ export interface ItemsService {
       readonly outcomes: readonly LifecycleOutcome[];
     },
   ): Promise<LifecycleWriteResult>;
+  /**
+   * Locks these items (deleted ones too) FOR UPDATE in id order. The lifecycle takes the items before the albums' rows
+   * (lock order: ladder, items, albums, cells) when it empties cells that hold them.
+   */
+  lockLifecycleItems(tx: Tx, gameId: string, itemIds: readonly string[]): Promise<void>;
   /** Live and deleted items of other products made from this product's items. */
   productBlockers(tx: Tx, gameId: string, productId: string): Promise<ObjectRef[]>;
   /** Removes a product's items and ladder; ITEM_HAS_HOLDERS when something outside holds them. */

@@ -55,7 +55,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | --- | --- | --- |
 | 平台 `jobs`（`packages/jobs`） | Job 引擎、`/jobs` 接口、唯一的 DBOS 定时 | — |
 | 平台操作记录（`packages/platform`） | `audit.records` 的写入端口 `audit.record`、表与查询函数 | — |
-| `games` | 游戏注册的只读投影、产品同步与停用、游戏工具的列出与调用（G10 / G11） | `jobs` |
+| `games` | 游戏注册的只读投影、产品登记与已生效声明、变更计划与冻结、游戏工具的列出与调用（G10 / G11） | `jobs` |
 | `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、件导出 | `games`、`jobs`、`images`（导入件读证据） |
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
 | `audio`（未实现，M11） | 音频生成子 Job、证据、供应商设置、只买一次；与 `images` 平行（[ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) §7） | `jobs`；被 `production`、`items` 依赖 |
@@ -64,6 +64,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | `albums` | 册、格、自动分配、导出、册的回收站种类 | `items`、`games`、`jobs` |
 | `play` | 试玩分享、只读网关、试玩器托管 | `items`、`games` |
 | `schedules` | 定时生产（用户定时与系统定时同一张表）、每分钟扫描 | `jobs`、`items`、`games` |
+| `products` | 产品生命周期的编排：计划查询、确认与重校、`products.apply` Job（不合规的件进回收站，改名与删除迁移或清理件、档位、册位、定时的引用）、变更历史（G12–G15，[ADR-0043](docs/adr/0043-product-lifecycle.md)）；无表 | `games`、`items`、`albums`、`schedules`、`jobs`（上层编排，同 `production`、`trash` 的位置，不被别的模块依赖） |
 | `trash` | 回收站统一视图，恢复与清除委托登记的种类 | 只经平台注册表读种类，不依赖 `items`、`albums` |
 | `audit`（`modules/audit`） | 操作记录接口（U1–U4）、保留期设置 `audit.settings` 与清理 Job | `jobs`；读写记录只经平台端口与查询函数 |
 

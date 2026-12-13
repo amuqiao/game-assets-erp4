@@ -20,13 +20,13 @@ import {
   type TrashTarget,
   type Tx,
 } from "@erp4/platform";
-import { judgeRow, specTarget } from "../domain/lifecycle.ts";
 import type { Catalog } from "../domain/products.ts";
 import { derivedFirst, sourcesFirst } from "../domain/trash-order.ts";
 import { itemNotFound, itemRefOf, trashSnapshot } from "./delete-items.ts";
 import type { ItemsDeps } from "./deps.ts";
 import { heldError, holdersOf } from "./holders.ts";
 import { gradingOf } from "./ladders.ts";
+import { judgeRow, specTarget } from "./lifecycle-judge.ts";
 import { isItemId } from "./problems.ts";
 import type { TrashItemRecord } from "./trash-ports.ts";
 import { thumbnailsOf, titleOf } from "./views.ts";
