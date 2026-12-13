@@ -19,9 +19,43 @@ export function waveformOf(
     : null;
 }
 
-/** 默认是否循环：件带 BOOLEAN 属性 `loopable` 且为真（音乐做过循环交叉淡化）；没有这个属性就默认关。 */
-export const defaultLoop = (attributes: Readonly<Record<string, AttributeValue>>): boolean =>
-  attributes.loopable === true;
+/** 默认是否循环：产品声明的 `media.loop` 指向的 BOOLEAN 属性在这件上为真；没声明就默认关。 */
+export function defaultLoop(
+  product: Product | undefined,
+  attributes: Readonly<Record<string, AttributeValue>>,
+): boolean {
+  const name = product?.media.loop ?? null;
+  return name !== null && attributes[name] === true;
+}
+
+type ReportDocument = components["schemas"]["ReportDocument"];
+type ReportBlock = ReportDocument["blocks"][number];
+export type HeatmapBlock = Extract<ReportBlock, { kind: "HEATMAP" }>;
+
+/** 报告里（含收起的节）第一块标为 `SPECTROGRAM` 视图的热力图；没有就 null。前端只认 `view`，不认游戏的块名。 */
+export function spectrogramOf(document: ReportDocument): HeatmapBlock | null {
+  const walk = (blocks: readonly ReportBlock[]): HeatmapBlock | null => {
+    for (const block of blocks) {
+      if (block.kind === "HEATMAP" && block.view === "SPECTROGRAM") return block;
+      if (block.kind === "SECTION") {
+        const found = walk(block.blocks);
+        if (found !== null) return found;
+      }
+    }
+    return null;
+  };
+  return walk(document.blocks);
+}
+
+/** 产品声明的描述属性（`description_attribute`）在这件上的文字；没声明或没填则 null。 */
+export function descriptionOf(
+  product: Product | undefined,
+  attributes: Readonly<Record<string, AttributeValue>>,
+): string | null {
+  const name = product?.description_attribute ?? null;
+  const value = name === null ? undefined : attributes[name];
+  return typeof value === "string" && value !== "" ? value : null;
+}
 
 /** 一件音频在列表里的显示：它的声音地址与波形（没有则 null）。 */
 export interface AudioCover {
@@ -44,7 +78,7 @@ export function audioCoverOf(
     ? {
         src: itemContentUrl(gameId, item.id),
         peaks: waveformOf(product, item.attributes),
-        loop: defaultLoop(item.attributes),
+        loop: defaultLoop(product, item.attributes),
       }
     : undefined;
 }

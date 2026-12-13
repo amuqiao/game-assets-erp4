@@ -25,7 +25,10 @@ export const ITEM_DRAWER_WIDTH = 840;
 /** 关键属性条：产品声明里 `key` 的属性横排（标签在上、值在下），每格最小宽 96，放不下折行（ADR-0034 §8）。 */
 export function KeyAttributes({ item, product }: { readonly item: Item; readonly product: Product | undefined }) {
   const { token } = theme.useToken();
-  const keys = (product?.attributes ?? []).filter((attribute) => attribute.key);
+  // 没填的可选关键属性（如音乐的 BPM、调性）不占格；必填的缺了照常显示破折号。
+  const keys = (product?.attributes ?? []).filter(
+    (attribute) => attribute.key && (attribute.required || item.attributes[attribute.name] !== undefined),
+  );
   if (keys.length === 0) return null;
   return (
     <Flex

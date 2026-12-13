@@ -283,7 +283,7 @@ test("the detail's original is a waveform when the product declares one and meas
   expect(original.getByRole("img", { name: "波形" })).toBeTruthy();
   expect(original.queryByRole("slider", { name: "时间条" })).toBeNull();
   expect(original.getByRole("switch", { name: "循环" }).getAttribute("aria-checked")).toBe("false");
-  expect(original.getByText(/音频/)).toBeTruthy();
+  expect(original.getByText(/^音频 · /)).toBeTruthy();
 });
 
 test("without a waveform attribute the detail shows only a time bar", async () => {

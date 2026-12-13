@@ -45,10 +45,11 @@ import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../componen
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
-import { defaultLoop, isAudio, waveformOf } from "../../lib/audio.ts";
+import { defaultLoop, descriptionOf, isAudio, waveformOf } from "../../lib/audio.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
+import { AudioOriginal } from "./audio-original.tsx";
 import { ItemAuditTrail } from "./audit-trail.tsx";
 import { ITEM_DRAWER_WIDTH, ItemReport, KeyAttributes } from "./item-report.tsx";
 import { Placements } from "./placements.tsx";
@@ -234,7 +235,7 @@ function ContentPreview({
         src={url}
         label={item.title}
         peaks={waveformOf(product, item.attributes)}
-        defaultLoop={defaultLoop(item.attributes)}
+        defaultLoop={defaultLoop(product, item.attributes)}
       />
     );
   else if (!isText(item.content.media_type))
@@ -245,6 +246,21 @@ function ContentPreview({
   else preview = <TextPreview text={text.data} json={word === "JSON"} />;
   const players = usePlayers(gameId);
   const previewPlayer = players.data ? playerFor(players.data.items, item.product_id, "PREVIEW") : null;
+  // 音频原件：页签「波形 | 声谱」，声谱取报告里的热力图块（ADR-0042 §12）。
+  if (isAudio(item.content.media_type))
+    return (
+      <Flex vertical gap="small">
+        <AudioOriginal gameId={gameId} item={item} waveform={preview} />
+        <Flex align="center" gap="small">
+          <Button size="small" icon={<DownloadOutlined />} href={url} download>
+            下载原件
+          </Button>
+          <Typography.Text type="secondary">
+            {word} · {formatBytes(item.content.size_bytes)}
+          </Typography.Text>
+        </Flex>
+      </Flex>
+    );
   // 横条原件（产品声明了 `media.frames`）：帧视图、播放（多帧时）与原图（ADR-0042 §12）。
   const strip = word === "图片" ? stripFramesOf(product, item.attributes) : null;
   return (
@@ -421,8 +437,14 @@ export interface ItemDetailProps {
 export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
   const product = products.find((p) => p.id === item.product_id);
   const ladder = useGradeLadder(gameId, item.product_id);
+  const description = descriptionOf(product, item.attributes);
   return (
     <Flex vertical gap="large">
+      {description === null ? null : (
+        <Typography.Paragraph type="secondary" style={{ margin: 0 }} aria-label="描述">
+          {description}
+        </Typography.Paragraph>
+      )}
       <Flex gap="middle" align="flex-start">
         <ItemThumb gameId={gameId} thumbnail={item.thumbnail} product={product} alt={item.title} size={96} preview />
         <Flex vertical gap="small" style={{ flex: 1, minWidth: 0 }}>

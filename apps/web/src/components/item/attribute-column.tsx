@@ -7,6 +7,7 @@ import type { components } from "@erp4/api-types";
 import { Flex, Typography } from "antd";
 import type { ReactNode } from "react";
 import { attributeNumber } from "../../lib/attribute-number.ts";
+import { descriptionOf } from "../../lib/audio.ts";
 import type { ListColumn } from "../list-table.tsx";
 import { StatusTag } from "../status-tag.tsx";
 
@@ -99,7 +100,8 @@ export function listAttributes(product: Product): { readonly attributes: Attribu
 
 /**
  * 卡片上的关键属性（ADR-0034 §2）：产品声明里 `key` 的属性，按表格默认列的顺序（`listAttributes`）取，枚举成彩色标签，
- * 数值与布尔拼成「名 值」用「 · 」隔开；缺值的不出，文本与列表不上卡片（名称已在卡上，列表放不下）。
+ * 数值与布尔拼成「名 值」用「 · 」隔开；缺值的不出，文本与列表不上卡片（名称已在卡上，列表放不下）。产品声明了
+ * `description_attribute` 且这件填了描述时，次要文字（`line`）就是描述（ADR-0042 §12）。
  */
 export function cardKeyAttributes(
   product: Product,
@@ -116,5 +118,5 @@ export function cardKeyAttributes(
     else if (typeof value === "number" && NUMERIC.has(attribute.type))
       parts.push(`${attribute.title} ${attributeNumber(attribute, value)}`);
   }
-  return { tags, line: parts.join(" · ") };
+  return { tags, line: descriptionOf(product, attributes) ?? parts.join(" · ") };
 }
