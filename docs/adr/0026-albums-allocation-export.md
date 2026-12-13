@@ -40,7 +40,7 @@
 
 ### 3. 自动分配（对象动作 Job）
 
-- `POST /albums/{album_id}:allocate`（`If-Match`）→ 202 + Job；请求体 `{ allocator?, mode: EMPTY_ONLY | ALL }`。先检查用 `:allocate?validate_only=true`（`200 { ok: true }`，不产生 Job、不要幂等键）。
+- `POST /albums/{album_id}:allocate`（`If-Match`）→ 202 + Job；请求体 `{ allocator?, mode: EMPTY_ONLY | ALL, fill_unmatched? }`；`fill_unmatched` 为真（或产品没声明 `slot_attribute`）时，同名没挑满的槽再按条件补齐（ADR-0042 §10）。先检查用 `:allocate?validate_only=true`（`200 { ok: true }`，不产生 Job、不要幂等键）。
 - Job 参数 = 路径里的 `album_id` + 请求体原样内容（`{ album_id, allocator?, mode }`）；受理时解析出的算子与冻结的册修订号放进执行依据 `basis`，不放进 `params`；队列分区键取 `album_id`（agent 裁决，M3 审查）。
 - **一个分配 Job 只用一个算子**，在受理时按**册位结构**（要求的产品集合，与填充无关）解析并冻结进 `basis`，执行时不再解析，`result.allocator` 照抄 `basis`（agent 裁决，M3 审查）。未传 `allocator` 时：册内全部目标产品的默认算子相同则用它，否则用平台的 `recommended_first`（推荐优先，归 `albums`）。平台算子的 `product_ids = []` 表示全部产品。不在所用算子 `product_ids` 里的目标格由平台按推荐优先填，填不上写留空原因（agent 裁决，M3）。产品声明了 `slot_attribute` 时，平台算子先挑「该属性值 = 册位名」的件，再推荐优先；这是通用参数，平台代码不认识具体属性名，也不是硬条件（ADR-0042 §9）。
 - 执行：册修订号、格与候选在同一个 `REPEATABLE READ READ ONLY` 事务里读，算子看到的是一致快照；此时册已不是草稿 → 不可重试失败 `ALBUM_PUBLISHED`，已删除 → 不可重试失败 `ALBUM_DELETED`（两者登记为 Job 失败码，agent 裁决，M3 审查）。
