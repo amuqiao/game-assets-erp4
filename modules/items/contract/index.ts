@@ -18,6 +18,12 @@ export {
   SortOrder,
 } from "./schemas.ts";
 
+/** Candidates whose string attribute equals `value` come first (the slot attribute against the slot's name). */
+export interface CandidatePreference {
+  readonly attribute: string;
+  readonly value: string;
+}
+
 /** A source of a new item: `position` is null for a single role, the order within a many-role otherwise. */
 export interface ItemSourceInput {
   readonly role: string;
@@ -320,7 +326,13 @@ export interface ItemsService {
    * out `exclude` (the items already in the album); paging and `total` computed with the exclusion. Same problems as
    * `items:search` (VALIDATION_FAILED, PRODUCT_NOT_FOUND). Items does not know albums: the caller passes the set.
    */
-  searchCandidates(tx: Tx, gameId: string, query: CandidateQuery, exclude: readonly string[]): Promise<Page<ItemRow>>;
+  searchCandidates(
+    tx: Tx,
+    gameId: string,
+    query: CandidateQuery,
+    exclude: readonly string[],
+    prefer?: CandidatePreference,
+  ): Promise<Page<ItemRow>>;
   /**
    * The ids among `itemIds` (live items of `productId`) that satisfy `conditions`, by the same check an item search
    * runs (ADR-0042 §9: placement and publishing judge an item as the candidate list shows it).

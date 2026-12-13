@@ -94,6 +94,55 @@ export function recommendedFirst(
   return assignments;
 }
 
+/** A target of the platform's grouped allocation (ADR-0042 §9): its group, the slot name it wants items named for. */
+export interface GroupedCell extends PlanCell {
+  readonly target: boolean;
+  /** Cells of one product with the same slot conditions share a group (and a candidate read). */
+  readonly group: string;
+  /** The slot name without its rotation suffix when the product declares a slot attribute, else null. */
+  readonly name_key: string | null;
+  /** Whether a cell the named round did not fill takes any candidate of its group (the second round). */
+  readonly fill: boolean;
+}
+
+/** The key of the candidates named `nameKey` within a group. */
+export const namedKey = (group: string, nameKey: string): string => `${group}\n${nameKey}`;
+
+/**
+ * `recommended_first` with slot names and conditions (ADR-0042 §9). Round one: each target with a name, in album
+ * order, takes the best unused candidate named for it (`named`, already matching the cell's conditions). Round two,
+ * only for cells that allow it: a cell still empty takes the best unused candidate of its group (`filled`). Items held
+ * by cells that are not targets are never used. A cell without a candidate stays empty with NO_CANDIDATE.
+ */
+export function recommendedFirstGrouped(
+  cells: readonly GroupedCell[],
+  named: ReadonlyMap<string, readonly CandidateValue[]>,
+  filled: ReadonlyMap<string, readonly CandidateValue[]>,
+): Assignment[] {
+  const used = new Set(cells.filter((c) => !c.target && c.item_id !== null).map((c) => c.item_id as string));
+  const targets = cells.filter((c) => c.target);
+  const picked = new Map<string, string>();
+  const take = (cell: GroupedCell, pool: readonly CandidateValue[] | undefined) => {
+    const pick = [...(pool ?? [])].sort(bestFirst).find((c) => c.product === cell.product_id && !used.has(c.item_id));
+    if (pick === undefined) return;
+    used.add(pick.item_id);
+    picked.set(cell.cell_id, pick.item_id);
+  };
+  for (const cell of targets) if (cell.name_key !== null) take(cell, named.get(namedKey(cell.group, cell.name_key)));
+  for (const cell of targets) if (!picked.has(cell.cell_id) && cell.fill) take(cell, filled.get(cell.group));
+  return targets.map((cell): Assignment => {
+    const item = picked.get(cell.cell_id);
+    if (item !== undefined) return { cell_id: cell.cell_id, item_id: item, empty_reason: null };
+    const wanted =
+      cell.name_key !== null && !cell.fill ? `叫「${cell.name_key}」的 ${cell.product_id}` : cell.product_id;
+    return {
+      cell_id: cell.cell_id,
+      item_id: null,
+      empty_reason: { code: NO_CANDIDATE, message: `没有可用的 ${wanted} 候选件` },
+    };
+  });
+}
+
 /**
  * Every way an allocator's answer breaks the contract (ADR-0026 §3, empty when it holds): exactly one assignment per
  * target cell — a cell that is not in the album or not a target, a cell answered twice or never, an item that is not
@@ -192,4 +241,12 @@ export function duplicatesAfter(
 /** Candidates the selectors would read in all (selectors × T); over `max` refuses instead of truncating. */
 export function readVolume(selectors: readonly { readonly limit: number }[]): number {
   return selectors.reduce((sum, s) => sum + s.limit, 0);
+}
+
+/**
+ * The name a slot's items are named for: the slot name with its rotation suffix `.<n>` removed (a slot `car.body.2`
+ * takes the same items as `car.body`, ADR-0042 §9).
+ */
+export function slotNameKey(name: string): string {
+  return name.replace(/\.\d+$/, "");
 }

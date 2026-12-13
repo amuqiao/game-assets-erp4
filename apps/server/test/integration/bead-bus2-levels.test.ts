@@ -284,6 +284,7 @@ describe("curve allocation and export", () => {
     expect(grades).toContain("intro");
     const created = await call("POST", "/albums", {
       name: "小房子",
+      exporter: "zip",
       slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);

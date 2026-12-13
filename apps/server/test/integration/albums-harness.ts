@@ -25,12 +25,14 @@ import {
   type AllocatorDeclaration,
   defineGame,
   defineProduct,
+  defineSlotSpec,
   type ExporterDeclaration,
   type GameDeclaration,
 } from "@erp4/sdk";
 import { createTestDatabase, migrateDatabase, type TestDatabase, testServices, uniqueBucketName } from "@erp4/testkit";
 import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
+import { z } from "zod";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
 import { assembleHost, createAudioSends, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
@@ -64,10 +66,31 @@ const named = (id: string, title: string) =>
     default_grades: [{ id: "top", title: "顶级", groups: [[{ attribute: "rarity", op: "EQ", value: "SR" }]] }],
   });
 
+/** A product with a slot attribute (ADR-0042 §9): items name the slot they are for; a slot's spec caps the height. */
+const skin = () =>
+  defineProduct({
+    id: "skin",
+    title: "皮肤",
+    attributes: [
+      { name: "name", title: "名称", type: "STRING", required: true, source: "GIVEN", key: true },
+      { name: "target_slot", title: "目标册位", type: "STRING", required: false, source: "GIVEN" },
+      { name: "height", title: "高", type: "INTEGER", required: false, source: "GIVEN" },
+    ],
+    title_attribute: "name",
+    media: { content: ["image/png"] },
+    slot_attribute: "target_slot",
+    slot_spec: defineSlotSpec({
+      schema: z.strictObject({ max_height: z.int() }),
+      conditions: (spec) => [{ attribute: "height", op: "RANGE", value: { max: spec.max_height } }],
+    }),
+  });
+
 /** The test game; without `relic` once the product left the code (deactivated by the next product sync). */
 export function shelfGame(
   options: {
     relic?: boolean;
+    /** Adds the `skin` product (slot attribute and spec). */
+    slotted?: boolean;
     allocators?: readonly AllocatorDeclaration[];
     exporters?: readonly ExporterDeclaration[];
   } = {},
@@ -80,6 +103,7 @@ export function shelfGame(
       named("card", "卡"),
       named("deck", "卡组"),
       ...(options.relic === false ? [] : [named("relic", "遗物")]),
+      ...(options.slotted === true ? [skin()] : []),
     ],
     jobs: [],
     ...(options.allocators === undefined ? {} : { allocators: options.allocators }),
@@ -180,14 +204,24 @@ export async function openAlbumsHarness(
 export async function createItems(
   h: AlbumsHarness,
   productId: string,
-  items: readonly { name: string; rarity?: "N" | "SR"; recommended?: boolean }[],
+  items: readonly {
+    name: string;
+    rarity?: "N" | "SR";
+    recommended?: boolean;
+    /** Further attributes (the `skin` product's `target_slot`, `height`). */
+    attributes?: Readonly<Record<string, string | number>>;
+  }[],
 ): Promise<string[]> {
   const prepared = items.map((item) => {
     const bytes = new TextEncoder().encode(`${productId}-${item.name}-${randomUUID()}`);
     return {
       bytes,
       item: {
-        attributes: { name: item.name, ...(item.rarity === undefined ? {} : { rarity: item.rarity }) },
+        attributes: {
+          name: item.name,
+          ...(item.rarity === undefined ? {} : { rarity: item.rarity }),
+          ...item.attributes,
+        },
         content: { sha256: sha256Hex(bytes), size_bytes: bytes.byteLength, media_type: "image/png" },
         report: null,
         sources: [],
@@ -243,8 +277,9 @@ export async function createAlbum(
   h: AlbumsHarness,
   name: string,
   slots: readonly { name: string; requirements: { product_id: string; count: number }[] }[],
+  exporter = "zip",
 ): Promise<CreatedAlbum> {
-  const created = await call(h, "POST", "/albums", { body: { name, slots } });
+  const created = await call(h, "POST", "/albums", { body: { name, exporter, slots } });
   if (created.status !== 201) throw new Error(`Album not created: ${JSON.stringify(created.body)}`);
   return { id: created.body.id, etag: created.etag as string, slots: created.body.slots };
 }
@@ -295,7 +330,7 @@ export async function settled(h: AlbumsHarness, jobId: string, game = GAME): Pro
 export async function allocate(
   h: AlbumsHarness,
   albumId: string,
-  body: { mode: "EMPTY_ONLY" | "ALL"; allocator?: string },
+  body: { mode: "EMPTY_ONLY" | "ALL"; allocator?: string; fill_unmatched?: boolean },
 ): Promise<JobBody> {
   const submitted = await call(h, "POST", `/albums/${albumId}:allocate`, { body, ifMatch: await etagOf(h, albumId) });
   if (submitted.status !== 202) throw new Error(`Allocation not accepted: ${JSON.stringify(submitted.body)}`);

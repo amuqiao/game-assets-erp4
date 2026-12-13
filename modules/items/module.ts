@@ -173,7 +173,8 @@ export function itemsParts(options: ItemsPartsOptions) {
     },
     syncGradeLadders: (tx, syncOptions) =>
       syncGradeLadders(tx, { registry: options.registry, catalogs: catalog, items, ladders }, syncOptions),
-    searchCandidates: (tx, gameId, query, exclude) => searchCandidates(tx, queries, gameId, query, exclude),
+    searchCandidates: (tx, gameId, query, exclude, prefer) =>
+      searchCandidates(tx, queries, gameId, query, exclude, prefer),
     meetConditions: (tx, gameId, productId, conditions, itemIds) =>
       meetConditions(tx, queries, gameId, productId, conditions, itemIds),
     selectCandidates: (tx, gameId, selectors, exclude) => selectCandidates(tx, queries, gameId, selectors, exclude),

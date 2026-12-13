@@ -45,6 +45,9 @@ const scripted: AllocatorDeclaration = {
   },
 };
 
+/** The same, covering skins (its candidates carry the slot names and conditions the allocator is handed). */
+const scriptedSkins: AllocatorDeclaration = { ...scripted, id: "scripted_skin", products: ["skin"] };
+
 /** The same, covering cards (to script ALL swaps and broken outputs on card cells). */
 const scriptedCards: AllocatorDeclaration = { ...scripted, id: "scripted_cards", products: ["card"] };
 
@@ -84,7 +87,9 @@ let failedJob: { id: string; album: string } | undefined;
 beforeAll(async () => {
   h = await openAlbumsHarness({
     worker: true,
-    games: [shelfGame({ allocators: [scripted, scriptedCards, recordingCurve, twoRows] })],
+    games: [
+      shelfGame({ slotted: true, allocators: [scripted, scriptedCards, scriptedSkins, recordingCurve, twoRows] }),
+    ],
   });
 });
 afterAll(() => h.close());
@@ -359,4 +364,73 @@ test("object-action checks: If-Match, validate_only, replay before the precheck,
   expect((await applyPlan(album.id, otherJob.id)).body).toMatchObject({ code: "ALLOCATION_PLAN_INVALID" });
   if (failedJob === undefined) throw new Error("the ALLOCATION_TOO_LARGE test runs first");
   expect((await applyPlan(failedJob.album, failedJob.id)).body).toMatchObject({ code: "ALLOCATION_PLAN_NOT_READY" });
+});
+
+/** Slots named like items (rotations `.2` share the base name) with a spec that caps the height. */
+async function skinAlbum(name: string, slots: readonly { name: string; max_height: number }[]) {
+  const album = await createAlbum(
+    h,
+    name,
+    slots.map((s) => ({ name: s.name, requirements: [{ product_id: "skin", count: 1 }] })),
+  );
+  for (const [i, s] of slots.entries())
+    await h.sql.query("UPDATE albums.slots SET spec = $1 WHERE id = $2", [
+      JSON.stringify({ max_height: s.max_height }),
+      album.slots[i]?.id,
+    ]);
+  return album;
+}
+
+test("slot names and conditions: named items first, conditions held, unnamed cells stay empty unless fill_unmatched", async () => {
+  const [tall, short, shortOther, spare] = await createItems(h, "skin", [
+    { name: "高车身", attributes: { target_slot: "car.body", height: 90 } },
+    { name: "矮车身", attributes: { target_slot: "car.body", height: 20 } },
+    { name: "矮车门", attributes: { target_slot: "car.door", height: 10 } },
+    { name: "备用", attributes: { target_slot: "other", height: 5 } },
+  ]);
+  const album = await skinAlbum("皮肤册", [
+    { name: "car.body", max_height: 30 },
+    { name: "car.door.2", max_height: 30 },
+    { name: "car.wheel", max_height: 30 },
+  ]);
+  const cells = await cellsOf(h, album.id);
+
+  // The tall body fails the 30 cap although it is named for the slot; the door's rotation suffix is dropped; nothing is
+  // named car.wheel, and fill is off for a product that declares a slot attribute.
+  const strict = await allocate(h, album.id, { mode: "EMPTY_ONLY" });
+  expect(strict.result).toMatchObject({
+    assignments: [
+      { cell_id: cells[0]?.id, item_id: short, empty_reason: null },
+      { cell_id: cells[1]?.id, item_id: shortOther, empty_reason: null },
+      { cell_id: cells[2]?.id, item_id: null, empty_reason: { code: "NO_CANDIDATE" } },
+    ],
+  });
+
+  // fill_unmatched: the wheel takes any item that meets the conditions and is not used (the tall one never qualifies).
+  const filled = await allocate(h, album.id, { mode: "EMPTY_ONLY", fill_unmatched: true });
+  expect((filled.result as { assignments: { item_id: string | null }[] }).assignments.map((a) => a.item_id)).toEqual([
+    short,
+    shortOther,
+    spare,
+  ]);
+  expect(tall).toBeDefined();
+});
+
+test("an allocator's pick that fails the slot's conditions is ALLOCATION_RESULT_INVALID", async () => {
+  const [tall] = await createItems(h, "skin", [{ name: "过高", attributes: { target_slot: "bad", height: 99 } }]);
+  const album = await skinAlbum("条件册", [{ name: "bad", max_height: 30 }]);
+  const cells = await cellsOf(h, album.id);
+  script = (input) => ({
+    assignments: input.slots
+      .flatMap((s) => s.cells.filter((c) => c.target))
+      .map((c) => ({ cell_id: c.cell_id, item_id: tall as string, empty_reason: null })),
+  });
+  try {
+    const job = await allocate(h, album.id, { mode: "EMPTY_ONLY", allocator: "scripted_skin" });
+    expect(job.state).toBe("FAILED");
+    expect(job.failure).toMatchObject({ code: "ALLOCATION_RESULT_INVALID" });
+    expect(cells).toHaveLength(1);
+  } finally {
+    script = null;
+  }
 });

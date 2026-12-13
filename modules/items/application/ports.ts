@@ -47,7 +47,9 @@ export type OrderKey =
   | { readonly kind: "title"; readonly title_attribute: string; readonly desc: boolean }
   /** 按档位在阶梯里的位置；`desc` 是高档在前，未分档与待分档总在最后。 */
   | { readonly kind: "grade"; readonly desc: boolean }
-  | { readonly kind: "attribute"; readonly attribute: AttributeSpec; readonly desc: boolean };
+  | { readonly kind: "attribute"; readonly attribute: AttributeSpec; readonly desc: boolean }
+  /** Items whose string attribute equals `value` first (a preference, not a filter). */
+  | { readonly kind: "match"; readonly attribute: string; readonly value: string; readonly desc: true };
 
 /** The filters of an item list or count, validated and resolved. */
 export interface ItemFilter {

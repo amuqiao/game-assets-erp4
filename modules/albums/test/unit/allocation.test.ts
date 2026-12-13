@@ -7,12 +7,16 @@ import { defaultAllocator, recommendedFirstAllocator } from "../../application/o
 import {
   type Assignment,
   duplicatesAfter,
+  type GroupedCell,
   isEligible,
+  namedKey,
   normalizePlan,
   outputProblems,
   type PlanCell,
   readVolume,
   recommendedFirst,
+  recommendedFirstGrouped,
+  slotNameKey,
 } from "../../domain/allocation.ts";
 
 const cell = (id: string, item: string | null, product = "card"): PlanCell => ({
@@ -215,4 +219,68 @@ test("default rule: one default shared by every product, else recommended_first"
   expect(defaultAllocator(game([both]), ["card", "deck"]).id).toBe("both");
   expect(defaultAllocator(game([allocator("plain", ["card"], false)]), ["card"]).id).toBe("recommended_first");
   expect(defaultAllocator(game(undefined), []).id).toBe("recommended_first");
+});
+
+const candidate = (item_id: string, recommended = false, created_at = "2026-01-01T00:00:00.000Z") => ({
+  item_id,
+  product: "skin",
+  recommended,
+  created_at,
+});
+const target = (id: string, name: string | null, fill: boolean, group = "skin\n[]"): GroupedCell => ({
+  ...cell(id, null, "skin"),
+  target: true,
+  group,
+  name_key: name,
+  fill,
+});
+
+test("the rotation suffix of a slot name is dropped, nothing else", () => {
+  expect(slotNameKey("car.body.2")).toBe("car.body");
+  expect(slotNameKey("car.body")).toBe("car.body");
+  expect(slotNameKey("level.10")).toBe("level");
+  expect(slotNameKey("a2")).toBe("a2");
+});
+
+test("grouped: each cell takes the best item named for it; without fill an unnamed cell stays empty with the reason", () => {
+  const cells = [target("c1", "car.body", false), target("c2", "car.door", false), target("c3", "car.wheel", false)];
+  const named = new Map([
+    [namedKey("skin\n[]", "car.body"), [candidate("old"), candidate("rec", true)]],
+    [namedKey("skin\n[]", "car.door"), [candidate("door")]],
+  ]);
+  const result = recommendedFirstGrouped(cells, named, new Map());
+  expect(result.map((a) => [a.cell_id, a.item_id])).toEqual([
+    ["c1", "rec"],
+    ["c2", "door"],
+    ["c3", null],
+  ]);
+  expect(result[2]?.empty_reason?.message).toContain("car.wheel");
+});
+
+test("grouped: a rotation of one name takes distinct items; fill covers what the names did not, never reusing an item", () => {
+  const cells = [target("c1", "car.body", true), target("c2", "car.body", true), target("c3", "car.wheel", true)];
+  const named = new Map([[namedKey("skin\n[]", "car.body"), [candidate("b1"), candidate("b2")]]]);
+  const filled = new Map([["skin\n[]", [candidate("b1", true), candidate("x1"), candidate("x2", true)]]]);
+  const result = recommendedFirstGrouped(cells, named, filled);
+  // c1, c2 take the two named items; c3 takes the group's best unused item.
+  expect(
+    result
+      .slice(0, 2)
+      .map((a) => a.item_id)
+      .sort(),
+  ).toEqual(["b1", "b2"]);
+  expect(result[2]?.item_id).toBe("x2");
+});
+
+test("grouped: items held by cells that are not targets are never used", () => {
+  const held: GroupedCell = {
+    ...cell("h", "b1", "skin"),
+    target: false,
+    group: "skin\n[]",
+    name_key: "car.body",
+    fill: false,
+  };
+  const named = new Map([[namedKey("skin\n[]", "car.body"), [candidate("b1"), candidate("b2")]]]);
+  const result = recommendedFirstGrouped([held, target("c1", "car.body", false)], named, new Map());
+  expect(result.map((a) => a.item_id)).toEqual(["b2"]);
 });

@@ -26,6 +26,7 @@ const AllocationParams = z.strictObject({
   album_id: z.string().meta({ title: "册" }),
   allocator: z.string().optional().meta({ title: "分配算子" }),
   mode: AllocationModeSchema.meta({ title: "范围" }),
+  fill_unmatched: z.boolean().optional().meta({ title: "没有同名件时按条件补齐" }),
 });
 
 const ExportParams = z.strictObject({

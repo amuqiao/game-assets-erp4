@@ -85,7 +85,7 @@ test(":set-slots keeps or reduces a frozen requirement, refuses adding or increa
   const added = await setSlots(3, [{ name: "新", requirements: [{ product_id: "relic", count: 1 }] }]);
   expect(added.body).toMatchObject({ status: 422, code: "PRODUCT_FROZEN" });
   const created = await call(h, "POST", "/albums", {
-    body: { name: "新册", slots: [{ name: "一", requirements: [{ product_id: "relic", count: 1 }] }] },
+    body: { name: "新册", exporter: "zip", slots: [{ name: "一", requirements: [{ product_id: "relic", count: 1 }] }] },
   });
   expect(created.body).toMatchObject({ status: 422, code: "PRODUCT_FROZEN" });
 });

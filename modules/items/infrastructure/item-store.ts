@@ -129,6 +129,8 @@ function orderKeySql(key: OrderKey): SQL {
       return sql`(CASE WHEN jsonb_typeof(i.attributes -> ${key.title_attribute}::text) = 'string' THEN i.attributes ->> ${key.title_attribute}::text END) ${direction}`;
     case "attribute":
       return sql`${sortKey(key.attribute, I.attributes)} ${direction}`;
+    case "match":
+      return sql`(CASE WHEN jsonb_typeof(i.attributes -> ${key.attribute}::text) = 'string' THEN i.attributes ->> ${key.attribute}::text = ${key.value}::text ELSE false END) DESC`;
     case "grade":
       // 阶梯高档在前，位置 1 最高：高档在前即位置升序；未分档、待分档不在阶梯里，取空排最后。
       return sql`(SELECT g.ord FROM items.grade_ladders l, jsonb_array_elements(l.grades) WITH ORDINALITY AS g(grade, ord)

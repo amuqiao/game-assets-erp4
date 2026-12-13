@@ -186,6 +186,7 @@ test("albums: the example's exporter refuses with every problem located to its c
   const noteIds = (note.result as { items: { item_id: string }[] }).items.map((i) => i.item_id);
   const created = await post("/api/games/example/albums", {
     name: "便签册",
+    exporter: "zip",
     slots: [{ name: "周一", requirements: [{ product_id: "note", count: 2 }] }],
   });
   expect(created.statusCode).toBe(201);

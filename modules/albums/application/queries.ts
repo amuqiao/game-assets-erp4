@@ -3,11 +3,13 @@
 // never locks: a lock here would close a cycle with "lock items → lock album" writers).
 import type { CandidateQuery, ItemRow } from "@erp4/mod-items";
 import type { Holding, Page, PageQuery, Tx } from "@erp4/platform";
-import { pageOffset, pageResult } from "@erp4/platform";
+import { AppError, pageOffset, pageResult } from "@erp4/platform";
 import type { AlbumCells, AlbumRow, Placement } from "../contract/schemas.ts";
+import { slotNameKey } from "../domain/allocation.ts";
 import type { AlbumStateValue } from "../domain/rules.ts";
-import { type AlbumsDeps, albumEtag, notFound, productStatusOf, requireGame } from "./deps.ts";
+import { type AlbumsDeps, albumEtag, issuesError, notFound, productStatusOf, requireGame } from "./deps.ts";
 import type { AlbumListFilter, AlbumRecord } from "./ports.ts";
+import { slotConditions } from "./spec.ts";
 import { albumCellsView, albumRowView, readAlbumView } from "./views.ts";
 
 async function findAlbum(tx: Tx, deps: AlbumsDeps, gameId: string, albumId: string): Promise<AlbumRecord> {
@@ -111,12 +113,36 @@ export async function searchAlbumCandidates(
   deps: AlbumsDeps,
   gameId: string,
   albumId: string,
-  query: CandidateQuery,
+  query: CandidateQuery & { readonly slot_id?: string | undefined },
 ): Promise<Page<ItemRow>> {
   const album = await findAlbum(tx, deps, gameId, albumId);
   const status = await productStatusOf(tx, deps, gameId);
   if (status(query.product_id) === "FROZEN") return pageResult([], 0, query);
-  return deps.items.searchCandidates(tx, gameId, query, await deps.store.itemIds(tx, album.id));
+  const exclude = await deps.store.itemIds(tx, album.id);
+  if (query.slot_id === undefined) return deps.items.searchCandidates(tx, gameId, query, exclude);
+
+  // A slot: its conditions join the query's, and a product with a slot attribute prefers items named for the slot.
+  const slots = await deps.store.slots(tx, album.id);
+  const slot = slots.find((s) => s.id === query.slot_id);
+  if (slot === undefined) throw new AppError("ALBUM_SLOT_NOT_FOUND", { detail: query.slot_id });
+  const cells = await deps.store.cells(tx, album.id);
+  if (!cells.some((c) => c.slot_id === slot.id && c.product_id === query.product_id))
+    throw issuesError("VALIDATION_FAILED", [
+      { path: ["product_id"], code: "NOT_ALLOWED", message: "这个册位没有该产品的格" },
+    ]);
+  const declared = requireGame(deps, gameId).products.find((p) => p.id === query.product_id);
+  const conditions = slotConditions(requireGame(deps, gameId), query.product_id, slot.spec);
+  const prefer =
+    declared?.slot_attribute === undefined
+      ? undefined
+      : { attribute: declared.slot_attribute, value: slotNameKey(slot.name) };
+  return deps.items.searchCandidates(
+    tx,
+    gameId,
+    { ...query, conditions: [...(query.conditions ?? []), ...conditions] },
+    exclude,
+    prefer,
+  );
 }
 
 /** The items reference checker: which albums (not deleted) hold each item. */

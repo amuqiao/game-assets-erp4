@@ -1,5 +1,7 @@
 // Request schemas of the albums routes (ADR-0040 §2.5) and the responses no other module reuses. Business rules that
 // answer 422 (duplicate products in a slot, count < 1, limits) are the use cases' to judge, not zod's (zod answers 400).
+
+import { CandidateQuery } from "@erp4/mod-items";
 import {
   arrayParam,
   booleanParam,
@@ -72,9 +74,16 @@ export const CellChanges = z
 /** A12: the changed cells. */
 export const ChangedCells = z.strictObject({ cells: z.array(Cell) }).meta({ id: "ChangedCells" });
 
-/** A14: one allocator (default rule when absent) and the mode. */
+/**
+ * A14: one allocator (default rule when absent), the mode, and `fill_unmatched` for products that declare a slot
+ * attribute: a cell no item is named for takes any item that meets the conditions (default off, ADR-0042 §9).
+ */
 export const AllocationRequest = z
-  .strictObject({ allocator: z.string().optional(), mode: AllocationModeSchema })
+  .strictObject({
+    allocator: z.string().optional(),
+    mode: AllocationModeSchema,
+    fill_unmatched: z.boolean().optional(),
+  })
   .meta({ id: "AllocationRequest" });
 
 /** A16: the allocation Job whose result is the plan. */
@@ -96,3 +105,11 @@ export const allocateHeaders = ifMatchHeaders.extend({ "idempotency-key": idempo
 
 /** `:export`: an optional idempotency key. */
 export const exportHeaders = clientHeaders.extend({ "idempotency-key": idempotencyKey });
+
+/**
+ * A19: an item query for the cells of one product (`product_id` required); `slot_id` adds that slot's conditions and,
+ * for a product that declares a slot attribute, puts items named for the slot first (ADR-0042 §9).
+ */
+export const AlbumCandidateQuery = CandidateQuery.extend({ slot_id: z.string().optional() }).meta({
+  id: "AlbumCandidateQuery",
+});

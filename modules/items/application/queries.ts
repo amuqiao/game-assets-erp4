@@ -12,6 +12,7 @@ import {
 } from "@erp4/platform";
 import type {
   CandidateFacts,
+  CandidatePreference,
   CandidateQuery,
   CandidateSelection,
   Condition,
@@ -269,11 +270,15 @@ export async function searchCandidates(
   gameId: string,
   query: CandidateQuery,
   exclude: readonly string[],
+  prefer?: CandidatePreference,
 ): Promise<Page<ItemRow>> {
   const game = deps.catalogs.game(gameId);
   const catalog = await deps.catalogs.load(tx, gameId);
   const filter: ItemFilter = { ...filterOf(catalog, query, null), include_deleted: false, exclude };
-  const order = orderOf(catalog, query);
+  const order: OrderKey[] = [
+    ...(prefer === undefined ? [] : [{ kind: "match" as const, ...prefer, desc: true as const }]),
+    ...orderOf(catalog, query),
+  ];
   const { rows, total } = await deps.items.search(tx, {
     filter,
     order,

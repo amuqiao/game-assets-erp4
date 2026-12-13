@@ -33,6 +33,7 @@ test("A2 / A3: a new draft with its cells; the head carries an ETag and actions;
   const created = await call(h, "POST", "/albums", {
     body: {
       name: "第一册",
+      exporter: "zip",
       slots: [
         {
           name: "第 1 位",
@@ -83,7 +84,7 @@ test("A2 / A3: a new draft with its cells; the head carries an ETag and actions;
 
 test("A2 refuses invalid structures with the right code: 422 duplicates and count, unknown product, limits", async () => {
   const create = (requirements: unknown[]) =>
-    call(h, "POST", "/albums", { body: { name: "坏", slots: [{ name: "位", requirements }] } });
+    call(h, "POST", "/albums", { body: { name: "坏", exporter: "zip", slots: [{ name: "位", requirements }] } });
   const duplicate = await create([
     { product_id: "card", count: 1 },
     { product_id: "card", count: 0 },

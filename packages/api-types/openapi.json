@@ -1300,6 +1300,9 @@
           },
           "mode": {
             "$ref": "#/components/schemas/AllocationMode"
+          },
+          "fill_unmatched": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1335,7 +1338,7 @@
         },
         "additionalProperties": false
       },
-      "CandidateQuery": {
+      "AlbumCandidateQuery": {
         "type": "object",
         "properties": {
           "id": {
@@ -1435,6 +1438,9 @@
               "order"
             ],
             "additionalProperties": false
+          },
+          "slot_id": {
+            "type": "string"
           }
         },
         "required": [
@@ -14698,7 +14704,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CandidateQuery"
+                "$ref": "#/components/schemas/AlbumCandidateQuery"
               }
             }
           }

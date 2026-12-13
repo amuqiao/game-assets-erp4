@@ -1571,6 +1571,7 @@ export interface components {
         AllocationRequest: {
             allocator?: string;
             mode: components["schemas"]["AllocationMode"];
+            fill_unmatched?: boolean;
         };
         /** @enum {string} */
         AllocationMode: "EMPTY_ONLY" | "ALL";
@@ -1580,7 +1581,7 @@ export interface components {
         ExportRequest: {
             format?: string;
         };
-        CandidateQuery: {
+        AlbumCandidateQuery: {
             id?: string[];
             product_id: string;
             grade?: string[];
@@ -1614,6 +1615,7 @@ export interface components {
                 attribute: string;
                 order: components["schemas"]["SortOrder"];
             };
+            slot_id?: string;
         };
         PlayShareCreation: {
             item_id: string;
@@ -7322,7 +7324,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CandidateQuery"];
+                "application/json": components["schemas"]["AlbumCandidateQuery"];
             };
         };
         responses: {

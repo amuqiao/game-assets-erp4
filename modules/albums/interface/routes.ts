@@ -4,7 +4,7 @@
 // object actions (A14 `:allocate`, A17 `:export`) answer 202 + Job, a same-key replay 200 + `Idempotency-Replayed`.
 
 import { JobSchema } from "@erp4/jobs";
-import { CandidateQuery, ItemRow } from "@erp4/mod-items";
+import { ItemRow } from "@erp4/mod-items";
 import {
   clientHeaders,
   collectionMethodPath,
@@ -36,6 +36,7 @@ import {
 } from "../contract/schemas.ts";
 import type { SubmissionOutcome } from "./jobs.ts";
 import {
+  AlbumCandidateQuery,
   AlbumCopy,
   AlbumCreation,
   AlbumListQuery,
@@ -91,7 +92,7 @@ export interface AlbumsUseCases {
     tx: Tx,
     gameId: string,
     albumId: string,
-    query: z.output<typeof CandidateQuery>,
+    query: z.output<typeof AlbumCandidateQuery>,
   ): Promise<Page<z.output<typeof ItemRow>>>;
   allocate(
     tx: Tx,
@@ -475,7 +476,7 @@ export function albumsRoutes(deps: AlbumsRouteDeps): ModuleRoute[] {
         summary: "册格候选：该产品、不在本册的在库件（推荐优先再最新；只读）",
         params: albumParams,
         headers: clientHeaders,
-        body: CandidateQuery,
+        body: AlbumCandidateQuery,
         response: { 200: pageOf(ItemRow).meta({ id: "CandidatePage" }), ...problemResponses(404, 422) },
       },
       handler: async (request) => {

@@ -63,6 +63,49 @@ describe("searchCandidates", () => {
   });
 });
 
+describe("meetConditions and the name preference", () => {
+  test("meetConditions answers the ids that satisfy the conditions, by the compiler an item search uses", async () => {
+    const [cheap, dear, gone] = await create(h, parts, "card", [
+      { attributes: { name: "meet-cheap", cost: 1 } },
+      { attributes: { name: "meet-dear", cost: 7 } },
+      { attributes: { name: "meet-gone", cost: 1 } },
+    ]);
+    await execute("UPDATE items.items SET deleted_at = now() WHERE id = $1", [gone]);
+    const met = await h.database.transaction((tx) =>
+      parts.service.meetConditions(
+        tx,
+        GAME,
+        "card",
+        [{ attribute: "cost", op: "RANGE", value: { max: 5 } }],
+        [cheap as string, dear as string, gone as string],
+      ),
+    );
+    expect([...met]).toEqual([cheap]);
+    await expect(
+      h.database.transaction((tx) =>
+        parts.service.meetConditions(tx, GAME, "card", [{ attribute: "nope", op: "EXISTS" }], []),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  test("a preferred attribute value puts its items first without filtering the others out", async () => {
+    const [plain, named] = await create(h, parts, "card", [
+      { attributes: { name: "pref-plain" } },
+      { attributes: { name: "pref-named" } },
+    ]);
+    const page = await h.database.transaction((tx) =>
+      parts.service.searchCandidates(
+        tx,
+        GAME,
+        { page: 1, page_size: 50, sort: ["-created_at"], product_id: "card", q: "pref-" },
+        [],
+        { attribute: "name", value: "pref-plain" },
+      ),
+    );
+    expect(page.items.map((i) => i.id)).toEqual([plain, named]);
+  });
+});
+
 describe("selectCandidates", () => {
   test("each selector matches its conditions and grade in SQL before its limit, leaving out the excluded items", async () => {
     // Ten cheap items created after two expensive ones: a limit before matching would see only the cheap ones.

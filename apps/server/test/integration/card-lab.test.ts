@@ -150,6 +150,7 @@ test("albums: the grade curve allocator is the card default; entries cycle 入�
   for (const seed of [21, 22, 23, 24]) await produce("card.draw", { seed, count: 5 });
   const created = await albumCall("POST", "/albums", {
     name: "曲线册",
+    exporter: "zip",
     slots: [
       { name: "第 1 关", requirements: [{ product_id: "card", count: 3 }] },
       { name: "第 2 关", requirements: [{ product_id: "card", count: 3 }] },
