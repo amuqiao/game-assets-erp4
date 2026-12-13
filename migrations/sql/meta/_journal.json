@@ -141,6 +141,13 @@
       "when": 1797094054990,
       "tag": "0019_product_media_frames_layers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797133239027,
+      "tag": "0020_audio_module",
+      "breakpoints": true
     }
   ]
 }

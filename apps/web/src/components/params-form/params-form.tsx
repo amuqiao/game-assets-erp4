@@ -21,7 +21,7 @@ export interface ParamsFormProps {
   readonly onSubmit: (formData: Record<string, unknown>) => void;
   /** The server check's field errors (`errors[]` of the problem). */
   readonly serverErrors: readonly { readonly pointer: string; readonly message: string }[];
-  readonly refWidgets: { readonly ITEM: RefWidget; readonly GRADE: RefWidget; readonly EVIDENCE: RefWidget };
+  readonly refWidgets: { readonly ITEM: RefWidget; readonly GRADE: RefWidget; readonly IMAGE_EVIDENCE: RefWidget };
   /** Titles of enum values by parameter name, where the schema carries none (`preference`). */
   readonly enumTitles: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Titles of parameters the schema leaves untitled (the reserved `preference`, `target_grade`). */
@@ -101,7 +101,7 @@ export function serverErrorSchema(
 
 export function ParamsForm(props: ParamsFormProps) {
   const form = useRef<{ submit: () => void } | null>(null);
-  const { ITEM: itemRef, GRADE: gradeRef, EVIDENCE: evidenceRef } = props.refWidgets;
+  const { ITEM: itemRef, GRADE: gradeRef, IMAGE_EVIDENCE: evidenceRef } = props.refWidgets;
   // Ajv's hints show from the first edit on (`liveValidate`); until then every server error is shown.
   const [edited, setEdited] = useState(false);
   const local = edited

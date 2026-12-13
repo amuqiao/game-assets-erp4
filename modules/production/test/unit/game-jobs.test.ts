@@ -130,6 +130,7 @@ const evidenceReads: string[] = [];
 
 const deps = {
   items: {} as ProductionDeps["items"],
+  audio: { lockEvidence: async () => [], pinEvidence: async () => [] },
   images: {
     lockEvidence: async () => [],
     pinEvidence: async () => [],

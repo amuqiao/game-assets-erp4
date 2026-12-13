@@ -19,3 +19,7 @@ export const isFileExpired = (expiresAt: string, now: Date = new Date()): boolea
 /** M2: a piece of evidence's image (a bought candidate, kept 7 days; 410 once it has expired). */
 export const evidenceContentUrl = (gameId: string, evidenceId: string): string =>
   `/api/games/${encodeURIComponent(gameId)}/image-evidence/${encodeURIComponent(evidenceId)}/content`;
+
+/** V2: a piece of audio evidence's bytes as the provider returned them (kept 7 days; 410 once it has expired). */
+export const audioEvidenceContentUrl = (gameId: string, evidenceId: string): string =>
+  `/api/games/${encodeURIComponent(gameId)}/audio-evidence/${encodeURIComponent(evidenceId)}/content`;

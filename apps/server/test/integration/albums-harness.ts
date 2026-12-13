@@ -33,7 +33,7 @@ import { waitUntil } from "@erp4/testkit/jobs";
 import pg from "pg";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
+import { assembleHost, createAudioSends, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -131,6 +131,7 @@ export async function openAlbumsHarness(
     settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 } },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
     images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
+    audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null },
     games: options.games ?? [shelfGame()],
   });

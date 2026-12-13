@@ -57,7 +57,7 @@ const failedCheck = (error: unknown): Check => ({
 const INCOMPLETE = "INCOMPLETE";
 const incomplete = (title: string): Check => ({ state: "failed", code: INCOMPLETE, title, errors: [] });
 
-const REF_WIDGETS = { ITEM: ItemRefWidget, GRADE: GradeRefWidget, EVIDENCE: EvidenceRefWidget };
+const REF_WIDGETS = { ITEM: ItemRefWidget, GRADE: GradeRefWidget, IMAGE_EVIDENCE: EvidenceRefWidget };
 
 /** The titles of the `preference` values: the type's declared preferences, or those of the child type it runs. */
 function preferenceTitles(jobType: JobType, all: readonly JobType[]): Record<string, Record<string, string>> {

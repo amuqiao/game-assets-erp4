@@ -1,7 +1,7 @@
 // A Job's candidate images (ADR-0036 §2 Job 详情, ADR-0019 §5): for a Job that buys images — `images.generate` itself or
 // a type whose call closure reaches it — the live evidence of its tree (M1: the root's whole tree, else this Job and
 // its descendants), as images (M2), polled while the Job runs. 「用它重选」 opens 新建生产 with the evidence in the
-// evidence parameter of a type that takes one (`x-ref EVIDENCE` in its schema, read by `evidenceParam`; no game is
+// evidence parameter of a type that takes one (`x-ref IMAGE_EVIDENCE` in its schema, read by `evidenceParam`; no game is
 // named here), of the product the tree makes; several such types are offered in a menu.
 import { DownOutlined } from "@ant-design/icons";
 import type { RJSFSchema } from "@rjsf/utils";

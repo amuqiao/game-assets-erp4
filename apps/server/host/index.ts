@@ -19,6 +19,7 @@ import {
   type QueueDeclaration,
 } from "@erp4/jobs";
 import { albumsModule } from "@erp4/mod-albums/module";
+import { type AudioModuleOptions, audioModule, audioModuleWith } from "@erp4/mod-audio/module";
 import { auditModule } from "@erp4/mod-audit/module";
 import { gamesModule } from "@erp4/mod-games/module";
 import { createClipMatcher, type ImagesModuleOptions, imagesModule, imagesModuleWith } from "@erp4/mod-images/module";
@@ -45,6 +46,9 @@ import { routeGroupProblems } from "./http/route-groups.ts";
 import { jobsServiceOf } from "./jobs/jobs-service.ts";
 import { maintenanceScanners, systemScheduleProblems, systemScheduleRows } from "./system-schedules.ts";
 
+/** The in-flight audio sends each process binds the audio module to. */
+export { createAudioSends, createFakeProvider as createFakeAudioProvider } from "@erp4/mod-audio/module";
+
 /** The in-flight image sends each process binds the images module to. */
 export { createFakeMatcher, createFakeProvider, createImageSends } from "@erp4/mod-images/module";
 
@@ -62,6 +66,7 @@ export const MODULES: readonly HostModule[] = [
   hostModule(gamesModule, "@erp4/mod-games/module"),
   hostModule(itemsModule, "@erp4/mod-items/module"),
   hostModule(imagesModule, "@erp4/mod-images/module"),
+  hostModule(audioModule, "@erp4/mod-audio/module"),
   hostModule(textsModule, "@erp4/mod-texts/module"),
   hostModule(productionModule, "@erp4/mod-production/module"),
   hostModule(albumsModule, "@erp4/mod-albums/module"),
@@ -104,6 +109,8 @@ export interface HostOptions {
   readonly engine: HostEngineOptions;
   /** The images module's process options: the OpenAI account (null when not configured) and the in-flight sends. */
   readonly images: ImagesModuleOptions;
+  /** The audio module's process options: the Gemini account (null when not configured) and the in-flight sends. */
+  readonly audio: AudioModuleOptions;
   /** The texts module's process options: the same OpenAI account (null when not configured). */
   readonly texts: TextsModuleOptions;
   readonly modules?: readonly HostModule[];
@@ -156,6 +163,11 @@ function withImages(module: HostModule, images: ImagesModuleOptions): HostModule
   return module.module.name === "images" ? { ...module, module: imagesModuleWith(images) } : module;
 }
 
+/** The audio module bound to the process's options (ADR-0042 §7: the module reads no environment variable). */
+function withAudio(module: HostModule, audio: AudioModuleOptions): HostModule {
+  return module.module.name === "audio" ? { ...module, module: audioModuleWith(audio) } : module;
+}
+
 /** The texts module bound to the process's options (ADR-0019 §11: the module reads no environment variable). */
 function withTexts(module: HostModule, texts: TextsModuleOptions): HostModule {
   return module.module.name === "texts" ? { ...module, module: textsModuleWith(texts) } : module;
@@ -186,7 +198,10 @@ export function assembleHost(options: HostOptions): Host {
     ...(options.engine.minuteSchedule === undefined ? {} : { minuteSchedule: options.engine.minuteSchedule }),
   });
   const modules = (options.modules ?? MODULES).map((m) =>
-    withTexts(withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images), options.texts),
+    withTexts(
+      withAudio(withImages(withPlayAddresses(withEngine(m, engine), options.play), options.images), options.audio),
+      options.texts,
+    ),
   );
   const assembled = assemble({ modules, games: options.games ?? GAMES }, { platform, settings: options.settings });
   const scheduleProblems = systemScheduleProblems(assembled);

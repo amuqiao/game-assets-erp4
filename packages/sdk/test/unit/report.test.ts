@@ -2,10 +2,12 @@
 // problems `reportProblems` gives for report bytes.
 import { describe, expect, test } from "vitest";
 import {
+  AUDIO_LIMITS,
   CHART_LIMITS,
   IMAGES_LIMITS,
   type ReportDocument,
   ReportDocumentSchema,
+  reportAudioEvidenceIds,
   reportEvidenceIds,
   reportProblems,
 } from "../../src/index.ts";
@@ -245,5 +247,42 @@ describe("IMAGES block", () => {
       }),
     ) as ReportDocument;
     expect(reportEvidenceIds(report)).toEqual(["a", "b"]);
+  });
+});
+
+describe("AUDIO block", () => {
+  const clip = (evidenceId: string, over: Json = {}): Json => ({
+    label: "候选 1",
+    source: { kind: "AUDIO_EVIDENCE", evidence_id: evidenceId },
+    ...over,
+  });
+  const audio = (...list: Json[]): Json => ({ kind: "AUDIO", title: "试听", clips: list });
+
+  test("audio evidence clips with caption and highlight are accepted, also inside a SECTION", () => {
+    const block = audio(clip("a"), clip("b", { caption: "更好", highlight: true }));
+    expect(ok(block)).toBe(true);
+    expect(ok({ kind: "SECTION", title: "s", blocks: [block] })).toBe(true);
+  });
+
+  test("no empty block, no other source kind, text and count limits", () => {
+    expect(ok(audio())).toBe(false);
+    expect(ok(audio({ label: "x", source: { kind: "EVIDENCE", evidence_id: "a" } }))).toBe(false);
+    expect(ok(audio(clip("a", { label: "x".repeat(AUDIO_LIMITS.label + 1) })))).toBe(false);
+    expect(ok(audio(...Array.from({ length: AUDIO_LIMITS.clips + 1 }, (_, i) => clip(`e${i}`))))).toBe(false);
+  });
+
+  test("reportAudioEvidenceIds lists clips once, nested sections included, and ignores image evidence", () => {
+    const report = ReportDocumentSchema.parse(
+      doc(
+        audio(clip("a"), clip("b")),
+        {
+          kind: "IMAGES",
+          images: [{ label: "图", source: { kind: "EVIDENCE", evidence_id: "img" } }],
+        },
+        { kind: "SECTION", title: "s", blocks: [audio(clip("c"), clip("a"))] },
+      ),
+    ) as ReportDocument;
+    expect(reportAudioEvidenceIds(report)).toEqual(["a", "b", "c"]);
+    expect(reportEvidenceIds(report)).toEqual(["img"]);
   });
 });

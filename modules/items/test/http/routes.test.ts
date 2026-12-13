@@ -130,6 +130,7 @@ const useCases: ItemsUseCases = {
       measured: [],
       content: { sha256: SHA, size_bytes: request.content.bytes.byteLength, media_type: request.content.media_type },
       report: null,
+      audio_evidence: [],
       evidence: [],
     };
   },

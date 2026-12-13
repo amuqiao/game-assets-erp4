@@ -84,7 +84,7 @@ export interface ImagesService {
    */
   checkModel(frozen: FrozenImageProvider, needs: ImageModelNeeds): void;
   /**
-   * Locks the evidence among `ids` FOR SHARE at Job admission (`x-ref EVIDENCE`), mutually exclusive with the cleanup's
+   * Locks the evidence among `ids` FOR SHARE at Job admission (`x-ref IMAGE_EVIDENCE`), mutually exclusive with the cleanup's
    * FOR UPDATE (ADR-0018 §4), and returns the ids found (expired or unknown ones are left out: the caller reports them
    * as `REF_NOT_FOUND`).
    */

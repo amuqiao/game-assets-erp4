@@ -48,6 +48,7 @@ describe("evidence a report references (ADR-0018 §4)", () => {
   });
   const deps = (missing: readonly string[] = []) => {
     const pinned: { item: string; ids: readonly string[] }[] = [];
+    const pinnedAudio: { item: string; ids: readonly string[] }[] = [];
     const value = {
       database: { transaction: async (work: (tx: never) => Promise<unknown>) => work({} as never) },
       items: {
@@ -61,8 +62,14 @@ describe("evidence a report references (ADR-0018 §4)", () => {
           return ids.filter((id) => missing.includes(id));
         },
       },
+      audio: {
+        pinEvidence: async (_tx: unknown, _game: string, item: string, ids: readonly string[]) => {
+          pinnedAudio.push({ item, ids });
+          return ids.filter((id) => missing.includes(id));
+        },
+      },
     } as unknown as ProductionDeps;
-    return { value, pinned };
+    return { value, pinned, pinnedAudio };
   };
   const commit = (d: ProductionDeps, stored: Awaited<ReturnType<typeof storeOutput>>) =>
     commitProduction({} as never, d, {
@@ -83,6 +90,40 @@ describe("evidence a report references (ADR-0018 §4)", () => {
     expect(stored.items[0]?.evidence).toEqual(["e1", "e2"]);
     await commit(d.value, stored);
     expect(d.pinned).toEqual([{ item: "item-1", ids: ["e1", "e2"] }]);
+  });
+
+  test("audio evidence of AUDIO blocks is collected apart and pinned through the audio service", async () => {
+    const d = deps();
+    const audio = {
+      blocks: [
+        {
+          kind: "AUDIO",
+          clips: ["a1", "a2", "a1"].map((id) => ({ label: id, source: { kind: "AUDIO_EVIDENCE", evidence_id: id } })),
+        },
+        ...images("e1").blocks,
+      ],
+    };
+    const stored = await storeOutput(d.value, product, 10, 1024, output(audio));
+    expect(stored.items[0]).toMatchObject({ evidence: ["e1"], audio_evidence: ["a1", "a2"] });
+    await commit(d.value, stored);
+    expect(d.pinned).toEqual([{ item: "item-1", ids: ["e1"] }]);
+    expect(d.pinnedAudio).toEqual([{ item: "item-1", ids: ["a1", "a2"] }]);
+  });
+
+  test("audio evidence removed underneath fails the commit with EVIDENCE_EXPIRED naming it", async () => {
+    const d = deps(["a2"]);
+    const audio = {
+      blocks: [
+        {
+          kind: "AUDIO",
+          clips: ["a1", "a2"].map((id) => ({ label: id, source: { kind: "AUDIO_EVIDENCE", evidence_id: id } })),
+        },
+      ],
+    };
+    const stored = await storeOutput(d.value, product, 10, 1024, output(audio));
+    const error = await commit(d.value, stored).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "EVIDENCE_EXPIRED" });
+    expect((error as AppError).detail).toContain("a2");
   });
 
   test("evidence removed underneath fails the commit with EVIDENCE_EXPIRED naming it", async () => {

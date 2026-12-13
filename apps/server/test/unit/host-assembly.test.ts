@@ -14,7 +14,14 @@ import { GAME_QUEUES } from "@erp4/sdk";
 import { describe, expect, test } from "vitest";
 import type { HostModule } from "../../host/assembly/assemble.ts";
 import { servedRoutes } from "../../host/http/api-app.ts";
-import { assembleHost, createFakeMatcher, createImageSends, GAMES, MODULES } from "../../host/index.ts";
+import {
+  assembleHost,
+  createAudioSends,
+  createFakeMatcher,
+  createImageSends,
+  GAMES,
+  MODULES,
+} from "../../host/index.ts";
 import { type JobsService, jobsServiceOf } from "../../host/jobs/jobs-service.ts";
 import { validGame } from "./fixtures.ts";
 
@@ -26,6 +33,7 @@ const platform = {
 } as unknown as PlatformServices;
 const engine = { databaseUrl: "postgres://unused/unused", computeThreads: 1 };
 const images = { openai: null, sends: createImageSends(), matcher: createFakeMatcher() };
+const audio = { gemini: null, sends: createAudioSends() };
 const texts = { openai: null };
 
 describe("assembleHost", () => {
@@ -39,10 +47,12 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      audio,
       texts,
     });
     expect([...host.assembled.services.keys()]).toEqual([
       "jobs",
+      "audio",
       "games",
       "images",
       "items",
@@ -62,6 +72,8 @@ describe("assembleHost", () => {
       // limited queues, the item export one at a time, the albums object actions on their partitioned queues), then the games'
       // adapted types (batches wait on their own queue: their entries may orchestrate).
       ["jobs.purge_files", "PLAIN", "LEAF", "jobs.default"],
+      ["audio.generate", "PLAIN", "LEAF", "audio.generate"],
+      ["audio.purge_evidence", "PLAIN", "LEAF", "jobs.default"],
       ["audit.purge_expired", "PLAIN", "LEAF", "jobs.default"],
       ["images.generate", "PLAIN", "LEAF", "images.generate"],
       ["images.match", "PLAIN", "LEAF", "images.match"],
@@ -126,6 +138,7 @@ describe("assembleHost", () => {
       "module albums ALBUM after [ITEM]",
     ]);
     expect(host.assembled.configCheckers.map((c) => `${c.owner} ${c.value.code}`)).toEqual([
+      "module audio AUDIO_PROVIDER_NOT_SET",
       "module images IMAGE_PROVIDER_NOT_SET",
       "module texts TEXT_PROVIDER_NOT_SET",
       "module items GRADE_LADDER_INVALID",
@@ -136,6 +149,7 @@ describe("assembleHost", () => {
       "jobs.default",
       "jobs.compute",
       "jobs.compute_orchestration",
+      "audio.generate",
       "images.generate",
       "images.match",
       "texts.generate",
@@ -147,6 +161,7 @@ describe("assembleHost", () => {
     // 维护定时（ADR-0017 §3）：每个都在，cron 是 6 段以内的合法写法；具体时刻是可调默认值，不在这里锁。
     expect(host.assembled.schedules.map((s) => `${s.owner} ${s.value.key} ${s.value.scope}`)).toEqual([
       "module jobs purge_files PLATFORM",
+      "module audio purge_evidence GAME",
       "module audit purge_expired GAME",
       "module images purge_evidence GAME",
       "module items reclaim_blobs PLATFORM",
@@ -161,6 +176,7 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 } },
       engine: { ...engine, computeThreads: 3 },
       images,
+      audio,
       texts,
     });
     // The CPU queue is as wide as the pool; the compute-orchestration queue twice that (ADR-0015 §3, M7).
@@ -176,6 +192,7 @@ describe("assembleHost", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      audio,
       texts,
     });
     const service = host.assembled.services.get("jobs") as JobsService;
@@ -214,11 +231,14 @@ describe("game Job types", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      audio,
       texts,
       games: [validGame()],
     });
     expect(host.types.map((t) => t.type)).toEqual([
       "jobs.purge_files",
+      "audio.generate",
+      "audio.purge_evidence",
       "audit.purge_expired",
       "images.generate",
       "images.match",
@@ -254,9 +274,9 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
 
   test("a module that calls them while building fails assembly: they are frozen only after phase 2", () => {
     const calling = probe((platform) => void platform.trash.all());
-    expect(() => assembleHost({ platform, settings, engine, images, texts, modules: [...MODULES, calling] })).toThrow(
-      /not frozen/,
-    );
+    expect(() =>
+      assembleHost({ platform, settings, engine, images, audio, texts, modules: [...MODULES, calling] }),
+    ).toThrow(/not frozen/);
   });
 
   test("a module keeps them while building and calls them after assembly, bound to every module's registration", async () => {
@@ -266,6 +286,7 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
       settings,
       engine,
       images,
+      audio,
       texts,
       modules: [
         ...MODULES,
@@ -285,14 +306,14 @@ describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调
       ...game,
       schedules: [{ ...(game.schedules?.[0] as NonNullable<typeof game.schedules>[number]), cron: "0 0 30 2 *" }],
     };
-    expect(() => assembleHost({ platform, settings, engine, images, texts, games: [never] })).toThrow(
+    expect(() => assembleHost({ platform, settings, engine, images, audio, texts, games: [never] })).toThrow(
       /game card-lab: schedule nightly: cron "0 0 30 2 \*" never fires/,
     );
     const zone = {
       ...game,
       schedules: [{ ...(game.schedules?.[0] as NonNullable<typeof game.schedules>[number]), timezone: "Mars/Base" }],
     };
-    expect(() => assembleHost({ platform, settings, engine, images, texts, games: [zone] })).toThrow(
+    expect(() => assembleHost({ platform, settings, engine, images, audio, texts, games: [zone] })).toThrow(
       /time zone "Mars\/Base"/,
     );
   });
@@ -308,6 +329,7 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 } },
       engine,
       images,
+      audio,
       texts,
       games: [example, game],
     });
@@ -315,6 +337,8 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
       host.systemSchedules.find((r) => r.game_id === gameId && r.owner === owner && r.key === key);
     expect(host.systemSchedules.map((r) => `${r.game_id ?? "-"} ${r.owner} ${r.key}`)).toEqual([
       "- jobs purge_files",
+      "example audio purge_evidence",
+      "card-lab audio purge_evidence",
       "example audit purge_expired",
       "card-lab audit purge_expired",
       "example images purge_evidence",

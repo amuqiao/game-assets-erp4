@@ -23,7 +23,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createFakeMatcher, createImageSends } from "../../host/index.ts";
+import { assembleHost, createAudioSends, createFakeMatcher, createImageSends } from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 import { TOY, toyGame } from "../fixtures/player-build.ts";
@@ -56,6 +56,7 @@ beforeAll(async () => {
     games: [toyGame()],
     play: { apiUrl: API_URL, lanUrl: LAN_URL },
     images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
+    audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null },
   });
   const parts = { database, logger } as Parameters<typeof syncProducts>[1];

@@ -224,6 +224,9 @@ importers:
       '@erp4/mod-albums':
         specifier: workspace:*
         version: link:../../modules/albums
+      '@erp4/mod-audio':
+        specifier: workspace:*
+        version: link:../../modules/audio
       '@erp4/mod-audit':
         specifier: workspace:*
         version: link:../../modules/audit
@@ -489,6 +492,37 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  modules/audio:
+    dependencies:
+      '@erp4/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp4/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
+      '@erp4/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@erp4/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      msw:
+        specifier: 3.0.7
+        version: 3.0.7(@types/node@26.6.11)(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
   modules/audit:
     dependencies:
       '@erp4/jobs':
@@ -584,6 +618,9 @@ importers:
       '@erp4/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp4/mod-audio':
+        specifier: workspace:*
+        version: link:../audio
       '@erp4/mod-games':
         specifier: workspace:*
         version: link:../games
@@ -652,6 +689,9 @@ importers:
       '@erp4/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp4/mod-audio':
+        specifier: workspace:*
+        version: link:../audio
       '@erp4/mod-images':
         specifier: workspace:*
         version: link:../images

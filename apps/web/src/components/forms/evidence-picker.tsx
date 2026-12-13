@@ -1,4 +1,4 @@
-// The evidence picker (ADR-0033, ADR-0032 §2): the field of an `x-ref EVIDENCE` parameter, showing the chosen evidence;
+// The evidence picker (ADR-0033, ADR-0032 §2): the field of an `x-ref IMAGE_EVIDENCE` parameter, showing the chosen evidence;
 // its dialog is a thumbnail grid of the game's live evidence, newest first, narrowed to one Job tree by the root's id.
 // It takes data, never fetches: the page reads M1 for the query and the chosen evidence by id; images are M2 URLs.
 import { CloseCircleFilled } from "@ant-design/icons";

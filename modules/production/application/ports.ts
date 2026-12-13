@@ -1,5 +1,6 @@
-// What the production use cases need: the items and images services (through their contracts), transactions and the
+// What the production use cases need: the items, images and audio services (through their contracts), transactions and the
 // frozen registry.
+import type { AudioService } from "@erp4/mod-audio";
 import type { ImagesService } from "@erp4/mod-images";
 import type { ItemsService } from "@erp4/mod-items";
 import type { Database, FrozenRegistry } from "@erp4/platform";
@@ -26,9 +27,13 @@ export type ImagesPort = Pick<
   "lockEvidence" | "readEvidence" | "pinEvidence" | "frozenProvider" | "checkModel"
 >;
 
+/** Audio evidence as game Jobs bind and pin it (ADR-0018 §4, ADR-0042 §7). */
+export type AudioPort = Pick<AudioService, "lockEvidence" | "pinEvidence">;
+
 export interface ProductionDeps {
   readonly items: ItemsPort;
   readonly images: ImagesPort;
+  readonly audio: AudioPort;
   readonly database: Pick<Database, "transaction">;
   readonly registry: FrozenRegistry;
 }

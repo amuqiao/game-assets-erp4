@@ -10,7 +10,14 @@ import type { SystemScheduleRow } from "@erp4/mod-schedules";
 import { createAudit, createLogger } from "@erp4/platform";
 import { waitUntil } from "@erp4/testkit/jobs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { assembleHost, createFakeMatcher, createImageSends, GAMES, type Host } from "../../host/index.ts";
+import {
+  assembleHost,
+  createAudioSends,
+  createFakeMatcher,
+  createImageSends,
+  GAMES,
+  type Host,
+} from "../../host/index.ts";
 import { syncSystemSchedules } from "../../host/process.ts";
 import { HOST, type HostHarness, openHostHarness } from "./host-harness.ts";
 
@@ -222,6 +229,7 @@ describe("the minute task runs the schedules scan", () => {
         minuteSchedule: false,
       },
       images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
+      audio: { gemini: null, sends: createAudioSends() },
       texts: { openai: null },
     });
     await restarted.engine.launchWorker();

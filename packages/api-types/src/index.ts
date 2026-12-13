@@ -1185,9 +1185,9 @@ export interface components {
         /** @enum {string} */
         RequestSource: "WORKBENCH" | "CLI" | "SCHEDULE" | "JOB" | "STARTUP" | "DEV";
         /** @enum {string} */
-        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
+        ObjectKind: "ITEM" | "ALBUM" | "JOB" | "SCHEDULE" | "PLAY_SHARE" | "GRADE_LADDER" | "IMAGE_SETTINGS" | "TEXT_SETTINGS" | "AUDIO_SETTINGS" | "AUDIT_SETTINGS" | "PRODUCT" | "JOB_TYPE" | "PRESET" | "PLAYER";
         /** @enum {string} */
-        RefKind: "ITEM" | "GRADE" | "EVIDENCE";
+        RefKind: "ITEM" | "GRADE" | "IMAGE_EVIDENCE" | "AUDIO_EVIDENCE";
         JobSubmission: {
             type: string;
             params: {
@@ -1221,7 +1221,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -2256,6 +2256,20 @@ export interface components {
                     /** @constant */
                     media_type: "image/png";
                     data: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            kind: "AUDIO";
+            title?: string;
+            clips: {
+                label: string;
+                caption?: string;
+                highlight?: boolean;
+                source: {
+                    /** @constant */
+                    kind: "AUDIO_EVIDENCE";
+                    evidence_id: string;
                 };
             }[];
         } | {

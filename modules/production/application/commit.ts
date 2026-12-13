@@ -55,7 +55,10 @@ export async function commitProduction(
   // Evidence the reports reference is pinned with the items (lock order: items, then evidence; ADR-0018 §4). The
   // producing Job holds it, so a missing piece means it was removed underneath: the output cannot be stored as is.
   for (const [index, item] of commit.stored.items.entries()) {
-    const missing = await deps.images.pinEvidence(tx, commit.game_id, ids[index] as string, item.evidence);
+    const missing = [
+      ...(await deps.images.pinEvidence(tx, commit.game_id, ids[index] as string, item.evidence)),
+      ...(await deps.audio.pinEvidence(tx, commit.game_id, ids[index] as string, item.audio_evidence)),
+    ];
     if (missing.length > 0)
       throw new AppError("EVIDENCE_EXPIRED", { detail: `报告引用的证据不存在：${missing.join("、")}` });
   }
