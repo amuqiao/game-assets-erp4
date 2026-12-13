@@ -10,6 +10,26 @@
 pnpm --silent erp4 api getItemContent --param game_id=bead-bus2 --param item_id=<件 id> --out var/png/car.png
 ```
 
+## `erp4 products`：产品变更怎么确认
+
+代码里改了产品声明（ADR-0043）：无损的变更 api 启动时自动生效；影响旧件、改名、删除要先看计划、再确认。确认前只冻结该产品，其他产品照常。
+
+```sh
+# 看计划：每条的类别、差异、件数、不合规件样例
+pnpm --silent erp4 products plan --game bead-bus2
+
+# 确认一条（再输入一遍产品 id；新增必填属性可回填；等 Job 执行完）
+pnpm --silent erp4 products apply --game bead-bus2 --product theme --confirm theme
+pnpm --silent erp4 products apply --game card-lab --product card --confirm card --backfill faction=A
+# 每件不同（名称、描述一类）：按件映射，须覆盖全部缺值件
+pnpm --silent erp4 products apply --game card-lab --product card --confirm card --backfill-file title=@titles.json
+
+# 函数（校验、测量）改了，计划里看不出：先重校，再 plan 与 apply
+pnpm --silent erp4 products recheck --game card-lab --product card
+```
+
+有未结束的 Job、被别的产品的件派生或在已发布的册里时，apply 退出 1 并列出持有者：先处理它们再确认。
+
 ## `erp4 png` 示例
 
 都在本地运行，不需要 api 在线。用法错误退出 `2`，读写或工序失败退出 `1`，错误消息是英文的一行。`erp4 png --help` 列出全部子命令。

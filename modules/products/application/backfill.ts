@@ -27,16 +27,40 @@ export function addedRequired(changes: readonly ChangeLike[]): { name: string; s
 }
 
 /**
- * Checks the values given for the entry: each must name a new required `GIVEN` attribute and fit its declaration.
- * Returns the problems and the stored form of the values (what the items will hold).
+ * The stored form of what a confirmation gives: a value for every item lacking the attribute (`single`), or a value per
+ * item (`per_item`, attribute name → item id → value). No attribute type holds an object, so an object given for an
+ * attribute is the per-item map.
+ */
+export interface ParsedBackfill {
+  readonly single: Readonly<Record<string, StoredValue>>;
+  readonly per_item: Readonly<Record<string, Readonly<Record<string, StoredValue>>>>;
+}
+
+export const NO_BACKFILL: ParsedBackfill = { single: {}, per_item: {} };
+
+/** The values one item takes: the single ones, and what the per-item maps hold for it. */
+export function backfillFor(parsed: ParsedBackfill, itemId: string): Record<string, StoredValue> {
+  const values: Record<string, StoredValue> = { ...parsed.single };
+  for (const [name, byItem] of Object.entries(parsed.per_item))
+    if (Object.hasOwn(byItem, itemId)) values[name] = byItem[itemId] as StoredValue;
+  return values;
+}
+
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Checks the values given for the entry: each must name a new required `GIVEN` attribute and fit its declaration, as one
+ * value or a map from item id to value. Returns the problems and the stored form (what the items will hold).
  */
 export function checkBackfill(
   specs: ReadonlyMap<string, AttributeCheckSpec>,
   added: readonly { name: string; source: string }[],
   backfill: Readonly<Record<string, unknown>>,
-): { issues: BackfillIssue[]; values: Record<string, StoredValue> } {
+): { issues: BackfillIssue[]; values: ParsedBackfill } {
   const issues: BackfillIssue[] = [];
-  const values: Record<string, StoredValue> = {};
+  const single: Record<string, StoredValue> = {};
+  const perItem: Record<string, Record<string, StoredValue>> = {};
   const takes = new Map(added.map((a) => [a.name, a.source]));
   for (const [name, value] of Object.entries(backfill)) {
     const spec = specs.get(name);
@@ -53,9 +77,20 @@ export function checkBackfill(
       issues.push({ name, code: "NOT_ALLOWED", message: "由平台从原件量出，不接受回填" });
       continue;
     }
+    if (isMap(value)) {
+      const map: Record<string, StoredValue> = {};
+      for (const [itemId, given] of Object.entries(value)) {
+        const checked = checkAttributes({ attributes: [spec] }, { [name]: given });
+        for (const issue of checked.issues)
+          issues.push({ name: `${name}/${itemId}`, code: issue.code, message: issue.message });
+        if (checked.issues.length === 0) map[itemId] = checked.values[name] as StoredValue;
+      }
+      perItem[name] = map;
+      continue;
+    }
     const checked = checkAttributes({ attributes: [spec] }, { [name]: value });
     for (const issue of checked.issues) issues.push({ name, code: issue.code, message: issue.message });
-    if (checked.issues.length === 0) Object.assign(values, checked.values);
+    if (checked.issues.length === 0) Object.assign(single, checked.values);
   }
-  return { issues, values };
+  return { issues, values: { single, per_item: perItem } };
 }

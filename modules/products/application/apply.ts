@@ -9,7 +9,7 @@ import { AppError, sha256Hex, type Tx } from "@erp4/platform";
 import type { z } from "zod";
 import type { ProductApplyResult } from "../contract/schemas.ts";
 import { backfillOf } from "./admit.ts";
-import { addedRequired } from "./backfill.ts";
+import { addedRequired, backfillFor } from "./backfill.ts";
 import { producingTypes, requireUnblocked } from "./blockers.ts";
 import { type EntryView, entryOf, judgeTarget, type ProductsDeps, requireGame, targetDeclaration } from "./deps.ts";
 
@@ -71,7 +71,7 @@ export async function executeApply(
   const declaration = targetDeclaration(game, entry);
   if (declaration === undefined) throw new Error(`Plan entry ${entry.product_id} has no declaration to apply`);
   const backfill = backfillOf(deps, gameId, entry, params.backfill);
-  const target = judgeTarget(deps, gameId, entry, backfill);
+  const target = judgeTarget(deps, gameId, entry, {});
   const toProduct = entry.renamed_to ?? entry.product_id;
   const reading = readingPlan(entry);
   const needsOriginal = reading.validate || reading.measure.length > 0;
@@ -82,7 +82,8 @@ export async function executeApply(
   const judge = async (rows: readonly LifecycleBatchRow[]): Promise<LifecycleOutcome[]> => {
     const outcomes: LifecycleOutcome[] = [];
     for (const row of rows) {
-      const attributes = deps.items.migrateAttributes(target, row.attributes);
+      const own = { ...target, backfill: backfillFor(backfill, row.id) };
+      const attributes = deps.items.migrateAttributes(own, row.attributes);
       const extra: string[] = [];
       if (needsOriginal) {
         const bytes = await originalOf(deps, row);
@@ -97,7 +98,7 @@ export async function executeApply(
           for (const name of readNames) if (Object.hasOwn(read, name)) attributes[name] = read[name];
         }
       }
-      const codes = [...deps.items.judgeItem(target, row, attributes), ...extra];
+      const codes = [...deps.items.judgeItem(own, row, attributes), ...extra];
       outcomes.push({ id: row.id, before: row.attributes, attributes, invalid: codes.length === 0 ? null : codes });
     }
     return outcomes;

@@ -308,6 +308,39 @@ describe("a new required attribute", () => {
   });
 });
 
+describe("a new required attribute given per item", () => {
+  let h: AlbumsHarness;
+  let ids: string[];
+  beforeAll(async () => {
+    h = await scenario({}, { faction: true }, async (first) => {
+      ids = await cardsOf(first, 10, 60, 70);
+    });
+  }, 60_000);
+  afterAll(() => h.close());
+
+  test("a map must cover every item that lacks it, then each item keeps its own value", async () => {
+    const entry = await entryOf(h, "card");
+    const partial = await apply(h, "card", entry.digest, {
+      faction: { [ids[0] as string]: "A", [ids[1] as string]: "B" },
+    });
+    expect(partial.body).toMatchObject({ status: 422, code: "PRODUCT_BACKFILL_INVALID" });
+    expect(partial.body.errors.map((e: { pointer: string }) => e.pointer)).toEqual([`/backfill/faction/${ids[2]}`]);
+    const badValue = await apply(h, "card", entry.digest, {
+      faction: { [ids[0] as string]: "A", [ids[1] as string]: "B", [ids[2] as string]: "Z" },
+    });
+    expect(badValue.body.code).toBe("PRODUCT_BACKFILL_INVALID");
+    const job = await confirm(h, "card", {
+      faction: { [ids[0] as string]: "A", [ids[1] as string]: "B", [ids[2] as string]: "A" },
+    });
+    expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+    expect(job.result).toMatchObject({ items_affected: 3, items_trashed: 0 });
+    const state = await rows(h, "SELECT id, attributes FROM items.items");
+    const factionOf = (id: string) =>
+      (state.find((r) => r.id === id)?.attributes as { faction?: string } | undefined)?.faction;
+    expect(ids.map(factionOf)).toEqual(["A", "B", "A"]);
+  });
+});
+
 describe("deleting a product", () => {
   let h: AlbumsHarness;
   let scheduleId: string;

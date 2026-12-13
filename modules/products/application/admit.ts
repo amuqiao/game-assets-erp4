@@ -4,7 +4,7 @@
 import { jobBody } from "@erp4/jobs";
 import { AppError, type FieldError, jsonPointer, requireContext, type Tx } from "@erp4/platform";
 import { PRODUCT_APPLY_JOB_TYPE } from "../contract/index.ts";
-import { addedRequired, checkBackfill } from "./backfill.ts";
+import { addedRequired, backfillFor, checkBackfill, NO_BACKFILL, type ParsedBackfill } from "./backfill.ts";
 import { requireUnblocked } from "./blockers.ts";
 import { type EntryView, entryOf, judgeTarget, type ProductsDeps, requireGame } from "./deps.ts";
 
@@ -19,9 +19,9 @@ export function backfillOf(
   gameId: string,
   entry: EntryView,
   given: Readonly<Record<string, unknown>> | undefined,
-): Record<string, unknown> {
+): ParsedBackfill {
   const wanted = given ?? {};
-  if (Object.keys(wanted).length === 0) return {};
+  if (Object.keys(wanted).length === 0) return NO_BACKFILL;
   const specs =
     entry.kind === "DELETE"
       ? new Map()
@@ -41,6 +41,55 @@ export function backfillOf(
   return values;
 }
 
+/**
+ * A per-item map must cover every item that lacks the attribute (deleted ones too, they must be able to come back):
+ * PRODUCT_BACKFILL_INVALID naming the items it misses.
+ */
+export async function requireCovered(
+  tx: Tx,
+  deps: Pick<ProductsDeps, "games" | "items">,
+  gameId: string,
+  entry: EntryView,
+  parsed: ParsedBackfill,
+): Promise<void> {
+  const mapped = Object.keys(parsed.per_item);
+  if (mapped.length === 0) return;
+  const target = judgeTarget(deps, gameId, entry, {});
+  const missing = new Map<string, string[]>();
+  for (let after: string | null = null; ; ) {
+    const batch = await deps.items.readLifecycleBatch(tx, gameId, entry.product_id, after);
+    for (const row of batch.rows) {
+      const attributes = deps.items.migrateAttributes(
+        { ...target, backfill: backfillFor(parsed, row.id) },
+        row.attributes,
+      );
+      const bare = deps.items.migrateAttributes(target, row.attributes);
+      for (const name of mapped)
+        if (!Object.hasOwn(bare, name) && !Object.hasOwn(attributes, name)) {
+          const ids = missing.get(name) ?? [];
+          ids.push(row.id);
+          missing.set(name, ids);
+        }
+    }
+    if (batch.next === null) break;
+    after = batch.next;
+  }
+  if (missing.size === 0) return;
+  const errors: FieldError[] = [...missing].flatMap(([name, ids]) =>
+    ids.slice(0, 20).map((id) => ({
+      pointer: jsonPointer(["backfill", name, id]),
+      code: "REQUIRED" as FieldError["code"],
+      message: "按件回填缺这一件",
+    })),
+  );
+  throw new AppError("PRODUCT_BACKFILL_INVALID", {
+    detail: [...missing]
+      .map(([name, ids]) => `${name} 缺 ${ids.length} 件（如 ${ids.slice(0, 3).join("、")}）`)
+      .join("；"),
+    errors,
+  });
+}
+
 export async function applyPrecheck(
   tx: Tx,
   deps: ProductsDeps,
@@ -58,7 +107,7 @@ export async function applyPrecheck(
     if (running !== undefined && (running.state === "QUEUED" || running.state === "RUNNING"))
       throw new AppError("PRODUCT_PLAN_STALE", { detail: "已有一次确认在执行" });
   }
-  backfillOf(deps, gameId, entry, body.backfill);
+  await requireCovered(tx, deps, gameId, entry, backfillOf(deps, gameId, entry, body.backfill));
   await requireUnblocked(tx, deps, gameId, entry);
 }
 

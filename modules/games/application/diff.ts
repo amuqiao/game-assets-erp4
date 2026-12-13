@@ -179,6 +179,8 @@ function diffSources(emit: Emit, before: Decl["sources"], after: Decl["sources"]
     emit("LOSSLESS", "sources.order", common(before, next), common(after, old));
 }
 
+const MEDIA_DISPLAY = ["loop"] as const;
+
 function diffMedia(emit: Emit, before: Decl["media"], after: Decl["media"]): void {
   allowedSet(emit, "media.content", before.content, after.content);
   allowedSet(emit, "media.report", before.report ?? [], after.report ?? []);
@@ -196,10 +198,13 @@ function diffMedia(emit: Emit, before: Decl["media"], after: Decl["media"]): voi
   );
   strict(emit, "media.frames", before.frames, after.frames);
   strict(emit, "media.waveform", before.waveform, after.waveform);
-  const handled = new Set(["content", "report", "max_bytes", "fields", "frames", "waveform"]);
+  const handled = new Set(["content", "report", "max_bytes", "fields", "frames", "waveform", ...MEDIA_DISPLAY]);
+  const b = before as Record<string, unknown>;
+  const a = after as Record<string, unknown>;
+  // Display-only declarations (how the workbench draws the content): never touch an item.
+  for (const key of MEDIA_DISPLAY) lossless(emit, `media.${key}`, b[key], a[key]);
   for (const key of Object.keys({ ...before, ...after }))
-    if (!handled.has(key))
-      strict(emit, `media.${key}`, (before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key]);
+    if (!handled.has(key)) strict(emit, `media.${key}`, b[key], a[key]);
 }
 
 // `default_grades`: ladders are judged again at start-up (ADR-0043 §3), they never wait in the plan.
@@ -215,6 +220,7 @@ const PRODUCT_HANDLED = new Set<string>([
   "id",
   ...PRODUCT_LOSSLESS,
   "title_attribute",
+  "description_attribute",
   "attributes",
   "media",
   "sources",
@@ -231,6 +237,7 @@ export function diffDeclarations(effective: Decl, code: Decl): readonly Change[]
   diffSources(emit, effective.sources, code.sources);
   const e = effective as Record<string, unknown>;
   const c = code as Record<string, unknown>;
+  lossless(emit, "description_attribute", e.description_attribute, c.description_attribute);
   for (const key of Object.keys({ ...e, ...c })) if (!PRODUCT_HANDLED.has(key)) strict(emit, key, e[key], c[key]);
   return changes;
 }

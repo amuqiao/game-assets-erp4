@@ -16,6 +16,7 @@ import { imageGenerateCommand } from "./image-generate.ts";
 import { jobWaitCommand } from "./job-wait.ts";
 import { mcpCommand } from "./mcp.ts";
 import { PNG_COMMANDS } from "./png/commands.ts";
+import { PRODUCTS_COMMANDS } from "./products-commands.ts";
 import { statusCommand } from "./status.ts";
 
 export type { Io } from "./cli-types.ts";
@@ -43,6 +44,7 @@ export const COMMANDS: readonly Command[] = [
   devSeedCommand,
   devClearItemsCommand,
   devNewGameCommand,
+  ...PRODUCTS_COMMANDS,
   ...PNG_COMMANDS,
   ...AUDIO_COMMANDS,
   helpCommand,

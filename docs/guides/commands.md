@@ -70,6 +70,9 @@ pnpm exec vitest run --project <层> [文件]...   # 层：unit | contract | htt
 | `erp4 dev seed` | `dev seed [游戏]...`：经 api 写入种子（固定幂等键，可重复运行） |
 | `erp4 dev clear-items` | `dev clear-items --game 游戏 --product 产品 --confirm 产品`：清空某产品的全部件（有持有者整体拒绝） |
 | `erp4 dev new-game` | `dev new-game <id>`：复制 `games/example` 为新游戏并改名，打印接入步骤 |
+| `erp4 products plan` | `products plan [--game 游戏] [--json]`：产品变更计划（G12）：待确认的影响旧件、改名、删除，含差异与不合规件样例；不传游戏列全部游戏 |
+| `erp4 products apply` | `products apply --game 游戏 --product 产品 --confirm 产品 [--backfill 属性=值]... [--backfill-file 属性=@映射.json]... [--timeout 秒] [--json]`：确认计划里该产品的一条变更并等 `products.apply` 执行完（G13）；`--confirm` 再输入一遍产品 id（改名时是旧 id），缺它退出 2；`--backfill` 给新增必填 GIVEN 属性回填一个值（值先按 JSON 读，全部缺值件同一值），`--backfill-file` 按件回填（`{ "<件 id>": 值 }`，须覆盖全部缺值件）；有持有者时 api 回 409 并列出，退出 1 |
+| `erp4 products recheck` | `products recheck --game 游戏 --product 产品 [--json]`：声明里的函数改了，把产品作为「影响旧件」条目加入计划并冻结（G14），之后用 apply 确认 |
 | `erp4 png clean` | `png clean <in.png> --out <out.png> [--json]`：清 alpha 雾（零散的淡像素），近不透明的抬成不透明 |
 | `erp4 png slice` | `png slice <组图.png> --grid <行>x<列> --out <目录> [--expected n\|n,n,…] [--padding px] [--scale s] [--json]`：按网格切组图，逐块写 `cell-<i>.png` 与 `slice.json`；有问题（空格、件数不符）写进 `slice.json` 并退出 1 |
 | `erp4 png layers` | `png layers <in.png> --out <out.png> [--key #FF00FF] [--json]`：键色拆成明暗、细节、高光三层，按行叠放（分层皮肤的格式） |

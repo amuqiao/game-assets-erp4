@@ -255,3 +255,93 @@ test("dev new-game on the real template leaves no example Job type behind", asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+const planEntry = {
+  product_id: "note",
+  kind: "IMPACT",
+  renamed_to: null,
+  attribute_renames: [],
+  recheck: false,
+  changes: [{ category: "IMPACT", path: "attributes.power.constraints", before: { max: 100 }, after: { max: 50 } }],
+  impact: { items: 4, noncompliant: 2, samples: [{ item_id: "i1", codes: ["RANGE:power"] }] },
+  job_id: null,
+  digest: "d1",
+};
+
+test("products plan lists every game's entries with their differences and samples", async () => {
+  server.use(
+    http.get(`${API}/api/games/example/product-plan`, () =>
+      HttpResponse.json({ entries: [planEntry], computed_at: "2026-12-13T00:00:00Z" }),
+    ),
+  );
+  const cli = io();
+  expect(await run(["products", "plan"], cli.value)).toBe(0);
+  expect(cli.out.join("\n")).toContain("example：1 条待确认");
+  expect(cli.out.join("\n")).toContain("影响旧件 note：4 件，其中 2 件按属性与媒体判不合规");
+  expect(cli.out.join("\n")).toContain("不合规 i1：RANGE:power");
+});
+
+test("products apply quotes the plan's digest and the backfill, waits for the Job and reports the counts", async () => {
+  let body: unknown;
+  server.use(
+    http.get(`${API}/api/games/example/product-plan`, () =>
+      HttpResponse.json({ entries: [planEntry], computed_at: "2026-12-13T00:00:00Z" }),
+    ),
+    http.post(`${API}/api/games/example/products/note\\:apply`, async ({ request }) => {
+      seen.push(request.clone());
+      body = await request.json();
+      return HttpResponse.json({ id: "j1", state: "QUEUED" }, { status: 202 });
+    }),
+    http.get(`${API}/api/games/example/jobs/j1`, () =>
+      HttpResponse.json({
+        id: "j1",
+        type: "products.apply",
+        state: "SUCCEEDED",
+        created_at: "2026-12-13T00:00:00Z",
+        started_at: "2026-12-13T00:00:00Z",
+        finished_at: "2026-12-13T00:00:01Z",
+        outputs: { count: 0, first: null },
+        failure: null,
+        result: { kind: "IMPACT", items_affected: 4, items_trashed: 2 },
+      }),
+    ),
+  );
+  const cli = makeIo({ files: { "map.json": '{"i1":"A","i2":"B"}' } });
+  expect(
+    await run(
+      [
+        ...["products", "apply", "--game", "example", "--product", "note", "--confirm", "note"],
+        ...["--backfill", "level=3", "--backfill-file", "faction=@map.json"],
+      ],
+      cli.value,
+    ),
+  ).toBe(0);
+  expect(body).toEqual({ plan_digest: "d1", backfill: { level: 3, faction: { i1: "A", i2: "B" } } });
+  expect(seen[0]?.headers.get("x-client")).toBe("CLI");
+  expect(cli.out.at(-1)).toBe("已完成：涉及 4 件，其中 2 件进了回收站");
+});
+
+test("products apply without the product typed twice sends nothing, and a product not in the plan exits 1", async () => {
+  const cli = io();
+  expect(await run(["products", "apply", "--game", "example", "--product", "note"], cli.value)).toBe(2);
+  expect(cli.err[0]).toContain("--confirm note");
+  server.use(
+    http.get(`${API}/api/games/example/product-plan`, () => HttpResponse.json({ entries: [], computed_at: null })),
+  );
+  const missing = io();
+  expect(
+    await run(["products", "apply", "--game", "example", "--product", "note", "--confirm", "note"], missing.value),
+  ).toBe(1);
+  expect(missing.err[0]).toContain("计划里没有产品「note」");
+});
+
+test("products recheck posts G14 and prints the entry", async () => {
+  server.use(
+    http.post(`${API}/api/games/example/products/note\\:recheck`, () =>
+      HttpResponse.json({ entries: [{ ...planEntry, recheck: true }], computed_at: null }),
+    ),
+  );
+  const cli = io();
+  expect(await run(["products", "recheck", "--game", "example", "--product", "note"], cli.value)).toBe(0);
+  expect(cli.out[0]).toContain("（按新代码重校）");
+});

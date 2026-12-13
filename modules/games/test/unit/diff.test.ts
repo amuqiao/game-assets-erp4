@@ -496,6 +496,26 @@ test("propagate, reference and the default ladder only touch later work: lossles
   );
 });
 
+test("display-only declarations (description_attribute, media.loop) are lossless", () => {
+  const added = edit(base(), (d) => {
+    Object.assign(d, { description_attribute: "name" });
+    Object.assign(d.media, { loop: true });
+  });
+  lossless(base(), added);
+  lossless(
+    added,
+    edit(added, (d) => {
+      Object.assign(d, { description_attribute: "other" });
+    }),
+  );
+  lossless(
+    added,
+    edit(added, (d) => {
+      Object.assign(d.media, { loop: false });
+    }),
+  );
+});
+
 test("a member of the declaration no rule knows is impact, whichever level it sits on", () => {
   impact(
     stickerBase(),
