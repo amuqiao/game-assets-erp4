@@ -5,7 +5,7 @@
 // Rows and cards can be selected across pages: the batch bar compares 2–4 of them, exports their attribute sheet as
 // CSV, downloads their originals as a ZIP and deletes them into the recycle bin (one result per item). 「列」 picks the
 // attribute columns (the product's summary attributes until the user chooses), kept in this browser; 「常用视图」 keeps
-// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows (ADR-0034 §5). An `importable` product
+// named filter / sort / view combinations; j / k and ↑ / ↓ move through the rows and Space plays the highlighted audio item (ADR-0034 §5). An `importable` product
 // has 「导入」 in the header (ADR-0042 §12), which opens the new item's detail once imported.
 import { UploadOutlined } from "@ant-design/icons";
 import { getRouteApi } from "@tanstack/react-router";
@@ -14,6 +14,7 @@ import { type ReactNode, useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { type ItemQuery, type ItemRow, useGradeLadder, useItemCounts, useItemSearch } from "../../api/queries/items.ts";
+import { useListen } from "../../components/content/audio-listen.tsx";
 import { ObjectDrawer, useDrawerHistory } from "../../components/detail-drawer.tsx";
 import {
   attributeColumn,
@@ -34,6 +35,7 @@ import { type ListColumn, ListTable, type SortOrder } from "../../components/lis
 import { PageContainer } from "../../components/page-container.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS } from "../../dicts/index.ts";
+import { audioCoverOf } from "../../lib/audio.ts";
 import { conditionFields } from "../../lib/conditions.ts";
 import { formatAbsolute, formatRelative } from "../../lib/format.ts";
 import { ItemBatchActions } from "./batch.tsx";
@@ -114,11 +116,19 @@ export function ItemsPage() {
         state: options.drawer === undefined ? {} : { drawer: options.drawer },
       }),
   );
+  const listen = useListen();
   const cursor = useRowCursor({
     keys: items.data?.items.map((row) => row.id) ?? [],
     drawerOpen: search.open !== undefined,
     openKey: openId,
     onOpen: (id) => drawer.openFromList(`item:${id}`),
+    onPlay: (id) => {
+      const row = items.data?.items.find((r) => r.id === id);
+      const audio = row === undefined ? undefined : audioCoverOf(gameId, row, product);
+      if (audio === undefined) return false;
+      listen.toggle(audio.src, { loop: audio.loop });
+      return true;
+    },
   });
 
   if (products.isPending) return <Skeleton active style={{ padding: 16 }} paragraph={{ rows: 8 }} />;
@@ -148,7 +158,14 @@ export function ItemsPage() {
       key: "thumbnail",
       title: "图",
       render: (_, row) => (
-        <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size={40} />
+        <ItemThumb
+          gameId={gameId}
+          thumbnail={row.thumbnail}
+          product={product}
+          alt={row.title}
+          size={40}
+          audio={audioCoverOf(gameId, row, product)}
+        />
       ),
     },
     {
@@ -224,7 +241,14 @@ export function ItemsPage() {
         loading={items.isFetching}
         rowKey={(row) => row.id}
         cover={(row) => (
-          <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size="cover" />
+          <ItemThumb
+            gameId={gameId}
+            thumbnail={row.thumbnail}
+            product={product}
+            alt={row.title}
+            size="cover"
+            audio={audioCoverOf(gameId, row, product)}
+          />
         )}
         title={(row) => row.title}
         meta={(row) => cardKeyAttributes(product, row.attributes).line}

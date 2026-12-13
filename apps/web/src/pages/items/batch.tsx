@@ -26,6 +26,7 @@ import { BatchOutcome, batchBlocked, isFailure } from "../../components/list/bat
 import type { Selection } from "../../components/list/use-selection.ts";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
 import { isRatio } from "../../lib/attribute-number.ts";
+import { audioCoverOf } from "../../lib/audio.ts";
 import { type CsvValue, downloadText, toCsv } from "../../lib/csv.ts";
 import { formatAbsolute } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
@@ -108,6 +109,7 @@ function CompareModal({
                       product={product}
                       alt={item.title}
                       size={32}
+                      audio={audioCoverOf(gameId, item, product)}
                     />
                     <span>{item.title}</span>
                   </div>

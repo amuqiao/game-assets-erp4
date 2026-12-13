@@ -9,7 +9,7 @@ import { useState } from "react";
 import { errorTitle } from "../../api/client.ts";
 import { useProducts } from "../../api/queries/games.ts";
 import { useEvidence } from "../../api/queries/images.ts";
-import { useGradeLadder, useItemSearch, useItemsByIds } from "../../api/queries/items.ts";
+import { type ItemRow, useGradeLadder, useItemSearch, useItemsByIds } from "../../api/queries/items.ts";
 import {
   EVIDENCE_PAGE_SIZE,
   EvidencePicker,
@@ -17,6 +17,7 @@ import {
 } from "../../components/forms/evidence-picker.tsx";
 import { ItemPicker, PICKER_PAGE_SIZE, type PickerQuery } from "../../components/forms/item-picker.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
+import { audioCoverOf } from "../../lib/audio.ts";
 import { evidenceContentUrl } from "../../lib/urls.ts";
 
 const route = getRouteApi("/games/$gameId/production/new");
@@ -49,8 +50,15 @@ export function ItemRefWidget(props: WidgetProps) {
     open,
   );
   const chosen = useItemsByIds(gameId, value === undefined ? [] : [value]).data?.get(value ?? "");
-  const thumb = (row: { title: string; thumbnail: { item_id: string } | null }, size: number | "cover") => (
-    <ItemThumb gameId={gameId} thumbnail={row.thumbnail} product={product} alt={row.title} size={size} />
+  const thumb = (row: ItemRow, size: number | "cover") => (
+    <ItemThumb
+      gameId={gameId}
+      thumbnail={row.thumbnail}
+      product={product}
+      alt={row.title}
+      size={size}
+      audio={audioCoverOf(gameId, row, product)}
+    />
   );
   return (
     <ItemPicker

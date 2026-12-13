@@ -72,6 +72,7 @@ export const shortCode = (id: string): string => id.slice(-6);
 export function mediaTypeWord(mediaType: string): string {
   const base = (mediaType.split(";")[0] ?? "").trim().toLowerCase();
   if (base.startsWith("image/")) return "图片";
+  if (base.startsWith("audio/")) return "音频";
   if (base === "application/json" || base.endsWith("+json")) return "JSON";
   if (base.startsWith("text/")) return "文本";
   return base;

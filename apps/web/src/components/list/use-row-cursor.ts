@@ -1,5 +1,5 @@
 // The list's keyboard cursor (ADR-0032 §2 `useRowCursor`, ADR-0034 §5), shared by the table and the cards: j / ↓ and
-// k / ↑ move to the next / previous shown row, Enter opens the highlighted one. While the drawer is open, moving opens
+// k / ↑ move to the next / previous shown row, Enter opens the highlighted one, Space plays it when it is audio. While the drawer is open, moving opens
 // the next row in it at once (the page's `openFromList`: a replace that drops the way back, ADR-0034 §4); while it is
 // closed, moving highlights and focuses the row, so the row's own Enter handler and the browser's scrolling apply.
 //
@@ -20,6 +20,11 @@ export interface RowCursorOptions {
   readonly openKey: string | undefined;
   /** Opens a row from the list (`DrawerHistory.openFromList`). */
   readonly onOpen: (key: string) => void;
+  /**
+   * 空格试听高亮行（ADR-0034 §5，ADR-0042 §12）：返回这一行是否处理了它（不是音频件就返回 false，空格照常）。
+   * 焦点在输入框或按钮、链接上时不响应（它们自己处理空格）。
+   */
+  readonly onPlay?: (key: string) => boolean;
 }
 
 /** Whether a key press belongs to an IME composition. */
@@ -32,6 +37,13 @@ const MOVE: Options = { useKey: true, preventDefault: true, ignoreEventWhen: blo
 // Enter only when nothing has focus: a focused row, button or link handles its own Enter.
 const OPEN: Options = { useKey: true, ignoreEventWhen: (event) => blocked(event) || event.target !== document.body };
 
+// Space leaves buttons and links alone: they handle it themselves (a play button would toggle twice). It matches the
+// physical key (`code`): the library cannot name the space character with `useKey`, and Space is the same on every layout.
+const PLAY: Options = {
+  ignoreEventWhen: (event) =>
+    blocked(event) || (event.target instanceof Element && event.target.closest("button, a, [role=button]") !== null),
+};
+
 function focusRow(key: string): void {
   const row = [...document.querySelectorAll<HTMLElement>("[data-row-key]")].find(
     (element) => element.getAttribute("data-row-key") === key,
@@ -40,7 +52,7 @@ function focusRow(key: string): void {
 }
 
 /** The highlighted row's key: the row open in the drawer, else the one the keys moved to. */
-export function useRowCursor({ keys, drawerOpen, openKey, onOpen }: RowCursorOptions): string | undefined {
+export function useRowCursor({ keys, drawerOpen, openKey, onOpen, onPlay }: RowCursorOptions): string | undefined {
   const [cursor, setCursor] = useState<string | undefined>(openKey);
   // A row opened by a click becomes the cursor, so closing the drawer leaves the highlight on it; an object browsed to
   // inside the drawer that is not a shown row leaves the cursor where it was.
@@ -60,5 +72,12 @@ export function useRowCursor({ keys, drawerOpen, openKey, onOpen }: RowCursorOpt
   useHotkeys("j, down", () => move(1), MOVE);
   useHotkeys("k, up", () => move(-1), MOVE);
   useHotkeys("enter", () => current !== undefined && !drawerOpen && onOpen(current), OPEN);
+  useHotkeys(
+    "space",
+    (event) => {
+      if (current !== undefined && onPlay?.(current) === true) event.preventDefault();
+    },
+    PLAY,
+  );
   return current;
 }

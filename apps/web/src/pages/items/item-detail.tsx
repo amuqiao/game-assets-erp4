@@ -1,6 +1,6 @@
 // 件详情（ADR-0034 §8，ADR-0036 §2），抽屉与整页共用一个主体，回答「这件好不好」：头部（缩略图、档位、推荐、短码；
 // 产品、创建时间、产出它的 Job）→ 关键属性条 → 原件（有预览试玩器时「图 / 结构」，限高屏高 70%；声明了 `media.fields`
-// 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」（分层的显示「分层 / 原图」），图片来源排成图墙，ADR-0042 §12）→ 报告（结论 + 各步
+// 的 JSON 按字段显示，声明了 `media.frames` 的横条显示「帧 / 播放 / 原图」（分层的显示「分层 / 原图」），图片来源排成图墙；音频原件是 `AudioPlayer`，ADR-0042 §12）→ 报告（结论 + 各步
 // 原地展开，右上「整页」）→ 全部属性（收起）→ 来源链 → 所在册位 → 操作记录。
 // 按钮看件的 `actions`，不按状态推断。
 // Sources and the Job that made the item open inside the same drawer (`open`), or on their own pages from the item page.
@@ -35,6 +35,7 @@ import {
   useItemText,
 } from "../../api/queries/items.ts";
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
+import { AudioPlayer } from "../../components/content/audio-player.tsx";
 import { FramePlayer } from "../../components/content/frame-player.tsx";
 import { FrameView } from "../../components/content/frame-view.tsx";
 import { LayerView } from "../../components/content/layer-view.tsx";
@@ -44,6 +45,7 @@ import { GradeTag, hasGradeLadder, ItemThumb, ProductIcon } from "../../componen
 import { LineageSteps } from "../../components/item/lineage-steps.tsx";
 import { StatusTag } from "../../components/status-tag.tsx";
 import { ITEM_MARKS, OBJECT_KIND } from "../../dicts/index.ts";
+import { defaultLoop, isAudio, waveformOf } from "../../lib/audio.ts";
 import { formatAbsolute, formatBytes, mediaTypeWord, shortCode } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
@@ -223,6 +225,16 @@ function ContentPreview({
         alt={item.title}
         width="100%"
         style={{ maxHeight: "70vh", objectFit: "contain", imageRendering: "pixelated" }}
+      />
+    );
+  else if (isAudio(item.content.media_type))
+    // 音频原件：大波形（产品声明了 `media.waveform` 且量出了）或只有时间条，经全页共用的试听上下文播放。
+    preview = (
+      <AudioPlayer
+        src={url}
+        label={item.title}
+        peaks={waveformOf(product, item.attributes)}
+        defaultLoop={defaultLoop(item.attributes)}
       />
     );
   else if (!isText(item.content.media_type))

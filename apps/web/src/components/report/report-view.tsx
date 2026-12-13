@@ -3,10 +3,10 @@
 // 顶层不收起的块是「结论」，顶层收起的 SECTION 是「步骤」：件详情（report-accordion.tsx）结论 + 各步一行原地展开；
 // `ReportView`（整页）结论 + 各步展开、锚点跳步、可定位到某步，步里再收起的节仍收起。只画游戏给的数据，不带布局。
 import type { components } from "@erp4/api-types";
-import { Alert, Anchor, Collapse, Flex, Spin, Statistic, Table, Typography, theme } from "antd";
-import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Alert, Anchor, Collapse, Flex, Statistic, Table, Typography, theme } from "antd";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { StatusTag } from "../status-tag.tsx";
-import { type ChartBlock, chartHeight } from "./chart-option.ts";
+import { LazyChart } from "./chart-lazy.tsx";
 import { ReportAudio } from "./report-audio.tsx";
 import { ReportImages } from "./report-images.tsx";
 
@@ -14,20 +14,6 @@ type ReportBlock = components["schemas"]["ReportBlock"];
 type Metric = Extract<ReportBlock, { kind: "METRIC" }>;
 type TableBlock = Extract<ReportBlock, { kind: "TABLE" }>;
 type SectionBlock = Extract<ReportBlock, { kind: "SECTION" }>;
-
-/** 图表库只在报告里有图时才下载；下载失败显式显示错误与 `summary`（不留空白）。 */
-const ChartView = lazy(() =>
-  import("./chart-view.tsx").catch((error: unknown) => ({
-    default: ({ block }: { readonly block: ChartBlock }) => (
-      <Alert
-        type="error"
-        showIcon
-        title={`图表加载失败：${error instanceof Error ? error.message : String(error)}`}
-        description={block.summary}
-      />
-    ),
-  })),
-);
 
 /** A table cell's value as text: scalars as they are, anything else as compact JSON. */
 const cellText = (value: unknown): string =>
@@ -150,13 +136,7 @@ export function Blocks({ blocks }: { readonly blocks: readonly ReportBlock[] }) 
           </ul>
         </Flex>,
       );
-    else if (block.kind === "CHART")
-      out.push(
-        // 占位与图同高：图晚到时不把后面的内容（和已定位的步）往下推。
-        <Suspense key={key} fallback={<Spin style={{ display: "block", height: chartHeight(block) }} />}>
-          <ChartView block={block} />
-        </Suspense>,
-      );
+    else if (block.kind === "CHART") out.push(<LazyChart key={key} block={block} />);
     else if (block.kind === "IMAGES") out.push(<ReportImages key={key} block={block} />);
     else if (block.kind === "AUDIO") out.push(<ReportAudio key={key} block={block} />);
     else out.push(<Section key={key} block={block} />);

@@ -7,8 +7,10 @@ import { Image, theme } from "antd";
 import type { GradeLadder } from "../../api/queries/items.ts";
 import { APPEARANCE_ICONS, appearanceColors, DEFAULT_ICON } from "../../dicts/appearance.tsx";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
+import type { AudioCover } from "../../lib/audio.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { StatusTag } from "../status-tag.tsx";
+import { AudioThumb } from "./item-thumb-audio.tsx";
 
 type Product = components["schemas"]["Product"];
 
@@ -32,14 +34,21 @@ export interface ItemThumbProps {
   readonly size: number | "cover";
   /** Click to enlarge (the detail header); off in lists, where a click opens the item. */
   readonly preview?: boolean;
+  /** 音频件（`audioCoverOf`）：画波形（没有就产品图标）加 ▶，不画图片；点 ▶ 试听（ADR-0042 §12）。 */
+  readonly audio?: AudioCover | undefined;
 }
 
-export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = false }: ItemThumbProps) {
+export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = false, audio }: ItemThumbProps) {
   const { token } = theme.useToken();
   const box =
     size === "cover"
       ? { width: "100%", aspectRatio: "4 / 3" }
       : { width: size, height: size, borderRadius: token.borderRadiusSM };
+  if (audio !== undefined) {
+    const { bg } = appearanceColors(token, product?.appearance?.color ?? null);
+    const icon = <ProductIcon product={product} size={Math.round((size === "cover" ? 80 : size) * 0.5)} />;
+    return <AudioThumb audio={audio} alt={alt} box={box} background={bg} icon={icon} />;
+  }
   if (thumbnail !== null) {
     // Pixel art scaled up stays crisp instead of blurred by smooth interpolation (the games' pictures are pixel grids).
     const style = {
