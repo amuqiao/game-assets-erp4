@@ -22,6 +22,7 @@ import { resumeSchedule } from "./application/commands/resume-schedule.ts";
 import { triggerSchedule } from "./application/commands/trigger-schedule.ts";
 import { requireGame, type SchedulesDeps, type SchedulesJobs } from "./application/deps.ts";
 import type { ScheduleStore } from "./application/ports.ts";
+import { pauseForProduct, renameProduct } from "./application/product-lifecycle.ts";
 import { getSchedule, listRuns, listSchedules } from "./application/queries.ts";
 import { scanSchedules } from "./application/scan.ts";
 import { syncSystemSchedules } from "./application/sync-system.ts";
@@ -84,6 +85,8 @@ export function schedulesParts(options: SchedulesPartsOptions) {
     scan: (tx, now) => scanSchedules(tx, deps, now),
     syncSystem: (tx, declared, now) => syncSystemSchedules(tx, deps, declared, now),
     cronProblem: (cron, timezone) => cronProblem(cron, timezone ?? SYSTEM_TIMEZONE, deps.now()),
+    pauseForProduct: (tx, gameId, product) => pauseForProduct(tx, deps, gameId, product),
+    renameProduct: (tx, gameId, rename) => renameProduct(tx, deps, gameId, rename),
   };
   const routes = schedulesRoutes({ database: options.database, useCases });
   return { deps, useCases, service, routes, configChecker: scheduleDefinitionChecker(deps) };

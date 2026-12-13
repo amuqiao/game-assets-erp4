@@ -95,6 +95,8 @@ export interface GamesService {
   recompute(tx: Tx, gameId: string, recheck?: readonly string[]): Promise<ProductPlanView>;
   /** Stores the counted impact on one entry. */
   setImpact(tx: Tx, gameId: string, productId: string, impact: ProductImpact): Promise<void>;
+  /** Records the Job a confirmation started on its entry. PRODUCT_NOT_PENDING when the product has none. */
+  markApplying(tx: Tx, gameId: string, productId: string, jobId: string): Promise<void>;
   /** The registered product's row under an exclusive lock (applying owns it); null: not registered. */
   lockForApply(
     tx: Tx,

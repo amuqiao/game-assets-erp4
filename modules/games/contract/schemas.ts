@@ -138,6 +138,8 @@ export const ProductPlanEntry = z
     recheck: z.boolean(),
     changes: z.array(ProductPlanChange),
     impact: ProductPlanImpact.nullable(),
+    /** The `products.apply` Job a confirmation started; null: not confirmed (or that Job ended without finishing it). */
+    job_id: z.string().nullable(),
     /** Digest of what is decided; `:apply` must quote it. */
     digest: z.string(),
   })

@@ -120,10 +120,11 @@ export async function syncGame(
     await record(product.id, "LOSSLESS", changes);
   }
 
-  const entries: StoredEntry[] = plan.entries.map((e) => ({
-    ...e,
-    impact: previous?.entries.find((p) => p.digest === e.digest)?.impact ?? null,
-  }));
+  // What was counted or confirmed for an entry stays with it while its digest (what is decided) does not change.
+  const entries: StoredEntry[] = plan.entries.map((e) => {
+    const same = previous?.entries.find((p) => p.digest === e.digest);
+    return { ...e, impact: same?.impact ?? null, job_id: same?.job_id ?? null };
+  });
   const frozen = frozenIds(entries);
   for (const d of declared) {
     const row = rowOf.get(d.id);

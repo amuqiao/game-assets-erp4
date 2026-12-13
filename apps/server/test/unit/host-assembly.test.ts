@@ -56,6 +56,7 @@ describe("assembleHost", () => {
       "games",
       "images",
       "items",
+      "albums",
       "production",
       "schedules",
     ]);

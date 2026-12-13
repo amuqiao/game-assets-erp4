@@ -31,6 +31,7 @@ import { withdrawAlbum } from "./application/commands/withdraw-album.ts";
 import { type AlbumsDeps, requireGame } from "./application/deps.ts";
 import { EXPORT_JOB_TYPE, exportPrecheck } from "./application/export.ts";
 import { allocatorRows, exporterRows, reservedNameProblems } from "./application/operators.ts";
+import { publishedHolders, removeProduct, renameProduct } from "./application/product-lifecycle.ts";
 import {
   albumHolders,
   getAlbum,
@@ -41,8 +42,9 @@ import {
   searchAlbumCandidates,
 } from "./application/queries.ts";
 import { ALBUMS_ERRORS } from "./contract/errors.ts";
-import { ALBUMS_MODULE_ID } from "./contract/index.ts";
+import { ALBUMS_MODULE_ID, type AlbumsService } from "./contract/index.ts";
 import { albumStore } from "./infrastructure/album-store.ts";
+import { productLifecycleStore } from "./infrastructure/lifecycle-store.ts";
 import { albumTrashStore } from "./infrastructure/trash-store.ts";
 import { albumsJobTypes, submitObjectAction } from "./interface/jobs.ts";
 import { type AlbumsUseCases, albumsRoutes } from "./interface/routes.ts";
@@ -147,7 +149,16 @@ const itemHolders: ReferenceChecker = {
   check: (tx, ids) => albumHolders(tx, { store: albumStore() }, ids),
 };
 
-export const albumsModule = defineModule({
+const productLifecycle: AlbumsService = (() => {
+  const deps = { lifecycle: productLifecycleStore() };
+  return {
+    publishedHolders: (tx, gameId, productId) => publishedHolders(tx, deps, gameId, productId),
+    removeProduct: (tx, gameId, productId) => removeProduct(tx, deps, gameId, productId),
+    renameProduct: (tx, gameId, rename) => renameProduct(tx, deps, gameId, rename),
+  };
+})();
+
+export const albumsModule = defineModule<undefined, AlbumsService>({
   name: ALBUMS_MODULE_ID,
   depends: ["jobs", "games", "items"],
   errors: ALBUMS_ERRORS,
@@ -163,6 +174,6 @@ export const albumsModule = defineModule({
       games: ctx.use<GamesService>("games"),
       jobs: ctx.use<AlbumsJobs>("jobs"),
     });
-    return { routes, jobs: jobs.types, queues: jobs.queues, trashKinds: [trashKind] };
+    return { routes, jobs: jobs.types, queues: jobs.queues, trashKinds: [trashKind], service: productLifecycle };
   },
 });

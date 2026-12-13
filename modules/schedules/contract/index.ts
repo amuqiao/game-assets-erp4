@@ -74,4 +74,20 @@ export interface SchedulesService {
    * unknown time zone), or null. Assembly reports every system schedule's problem at once (ADR-0013 §4).
    */
   cronProblem(cron: string, timezone: string | undefined): string | null;
+  /**
+   * The product's deletion (ADR-0043 §5), in the caller's transaction: every ACTIVE schedule of the game whose stock
+   * condition names the product, or whose Job type is one of `jobTypes` (the types bound to it), is paused
+   * (`DEFINITION_INVALID`, the reason in its detail) and audited; the user deletes them. Returns their ids.
+   */
+  pauseForProduct(
+    tx: Tx,
+    gameId: string,
+    product: { readonly id: string; readonly job_types: readonly string[] },
+  ): Promise<readonly string[]>;
+  /** A product's rename (ADR-0043 §5), in the caller's transaction: stock conditions follow the new id. Returns the schedule ids. */
+  renameProduct(
+    tx: Tx,
+    gameId: string,
+    rename: { readonly from: string; readonly to: string },
+  ): Promise<readonly string[]>;
 }

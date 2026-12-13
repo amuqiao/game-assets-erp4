@@ -37,6 +37,7 @@ const planView = (plan: StoredPlan | null): ProductPlanView => ({
     recheck: e.recheck,
     changes: e.changes.map((c) => ({ ...c })),
     impact: e.impact,
+    job_id: e.job_id,
     digest: e.digest,
   })),
   computed_at: plan === null ? null : plan.computed_at.toISOString(),
@@ -70,12 +71,31 @@ export async function setImpact(
   productId: string,
   impact: ProductImpact,
 ): Promise<void> {
+  await deps.registrations.lock(tx, gameId);
   const plan = await deps.registrations.readPlan(tx, gameId);
   if (plan === null || !plan.entries.some((e) => e.product_id === productId))
     throw new AppError("PRODUCT_NOT_PENDING", { detail: `${gameId}/${productId}` });
   await deps.registrations.writePlan(tx, gameId, {
     ...plan,
     entries: plan.entries.map((e) => (e.product_id === productId ? { ...e, impact } : e)),
+  });
+}
+
+/** Records the Job a confirmation started on its entry (taken at admission, under the game's lifecycle lock). */
+export async function markApplying(
+  tx: Tx,
+  deps: LifecycleDeps,
+  gameId: string,
+  productId: string,
+  jobId: string,
+): Promise<void> {
+  await deps.registrations.lock(tx, gameId);
+  const plan = await deps.registrations.readPlan(tx, gameId);
+  if (plan === null || !plan.entries.some((e) => e.product_id === productId))
+    throw new AppError("PRODUCT_NOT_PENDING", { detail: `${gameId}/${productId}` });
+  await deps.registrations.writePlan(tx, gameId, {
+    ...plan,
+    entries: plan.entries.map((e) => (e.product_id === productId ? { ...e, job_id: jobId } : e)),
   });
 }
 

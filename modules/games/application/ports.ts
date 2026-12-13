@@ -18,7 +18,11 @@ export interface RegistrationRow {
   readonly renamed_from: string | null;
 }
 
-export type StoredEntry = PlanEntry & { readonly impact: z.output<typeof ProductPlanImpact> | null };
+export type StoredEntry = PlanEntry & {
+  readonly impact: z.output<typeof ProductPlanImpact> | null;
+  /** The Job a confirmation started (set at admission, cleared with the entry). */
+  readonly job_id: string | null;
+};
 
 export interface StoredPlan {
   readonly entries: readonly StoredEntry[];
