@@ -126,10 +126,15 @@ export async function syncGame(
     return { ...e, impact: same?.impact ?? null, job_id: same?.job_id ?? null };
   });
   const frozen = frozenIds(entries);
+  const adopted = new Set(plan.adopt.map((a) => a.product.id));
   for (const d of declared) {
     const row = rowOf.get(d.id);
     if (row === undefined) continue;
+    // Same meaning, other spelling (a member the normalized form gained, stored before as absent): take the code's
+    // spelling, so the worker's digest check (`isSynced`) agrees with what the plan found. Not a change: no record.
+    const respell = !frozen.has(d.id) && !adopted.has(d.id) && digestOf(row.declaration) !== digestOf(d.view);
     const patch = {
+      ...(respell ? { declaration: d.view } : {}),
       ...(row.position === d.position ? {} : { position: d.position }),
       ...(row.frozen === frozen.has(d.id) ? {} : { frozen: frozen.has(d.id) }),
       ...(!frozen.has(d.id) && row.renamed_from !== null ? { renamed_from: null } : {}),

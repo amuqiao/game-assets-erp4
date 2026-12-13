@@ -222,3 +222,23 @@ test("concurrent syncs (api restarting twice) serialise and register once", asyn
   const reports = await Promise.all([1, 2, 3].map(() => sync([fresh], "2026-11-12T00:00:00Z")));
   expect(reports.flatMap((r) => r.registered)).toEqual(["fresh/sticker"]);
 });
+
+test("a stored declaration spelled differently (a null member absent) is respelled by sync, unrecorded, so the worker's check passes", async () => {
+  const game = { ...stickers, id: "respell", products: [album], jobs: [] } as GameDeclaration;
+  const check = () => database.transaction((tx) => isSynced(tx, { registrations }, [game]));
+  await sync([game]);
+  const [row] = await rows("respell");
+  if (row === undefined) throw new Error("not registered");
+  const { default_grades: _dropped, ...older } = row.declaration as Record<string, unknown>;
+  await database.transaction((tx) => registrations.update(tx, "respell", "album", { declaration: older as never }));
+  expect(await check()).toEqual(["respell"]);
+  const before = (
+    await database.transaction((tx) => registrations.listChanges(tx, "respell", "album", { page: 1, page_size: 50 }))
+  ).items.length;
+  expect(await sync([game], "2026-11-09T00:00:00Z")).toMatchObject({ adopted: [], pending: [] });
+  expect(await check()).toEqual([]);
+  const after = (
+    await database.transaction((tx) => registrations.listChanges(tx, "respell", "album", { page: 1, page_size: 50 }))
+  ).items.length;
+  expect(after).toBe(before);
+});
