@@ -47,7 +47,18 @@ import {
   specifiedProblems,
 } from "../style/specified.ts";
 import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
-import { buyGrid, CANVASES, generateStep, layeredRow, processText, readStyle, report } from "./index.ts";
+import {
+  buyGrid,
+  CANVASES,
+  generateStep,
+  layeredRow,
+  nineSliceJudgement,
+  nineSliceRow,
+  processText,
+  readStyle,
+  report,
+  residualMax,
+} from "./index.ts";
 import {
   AnchorsParam,
   anchorNames,
@@ -673,6 +684,7 @@ const UiTarget = z
     slice: z
       .strictObject({ top: sliceSide("上"), right: sliceSide("右"), bottom: sliceSide("下"), left: sliceSide("左") })
       .meta({ title: "九宫格边距" }),
+    residual_max: residualMax,
   })
   .superRefine((t, issue) => {
     if (t.slice.left + t.slice.right >= t.frame_width)
@@ -738,12 +750,12 @@ export const assetSheetSliceUi = defineJob({
             measured: `包围盒 ${boxOf(piece.content)}，实心 ${piece.area} 像素`,
             verdict: piece.crosses ? "注意（越格）" : "通过",
           },
-          {
-            item: "九宫格边距",
-            requirement: `上 ${top} 右 ${right} 下 ${bottom} 左 ${left}`,
-            measured: `规整前边带残差 ${fitted.residual.top} / ${fitted.residual.right} / ${fitted.residual.bottom} / ${fitted.residual.left}`,
-            verdict: "通过",
-          },
+          nineSliceRow(target.slice, [
+            {
+              ...nineSliceJudgement(piece.image, fitted, target.slice, target.residual_max),
+              residual: `${fitted.residual.top} / ${fitted.residual.right} / ${fitted.residual.bottom} / ${fitted.residual.left}`,
+            },
+          ]),
         ]),
         sliced,
         step(

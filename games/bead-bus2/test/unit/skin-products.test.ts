@@ -17,7 +17,7 @@ import {
   validateUiImage,
 } from "../../src/server/skin/index.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE, styledPrompt } from "../../src/server/style/index.ts";
-import { gridSheet } from "./support/grid-sheet.ts";
+import { gridSheet, gridSheetPixels } from "./support/grid-sheet.ts";
 
 const solid = (width: number, height: number, alpha = 255) =>
   encodePng({ width, height, data: new Uint8Array(width * height * 4).fill(alpha) });
@@ -250,5 +250,101 @@ describe("bead_bus2.ui_image_generate", () => {
     expect([decodePng(bytes).width, decodePng(bytes).height]).toEqual([288, 40]);
     expect(validateUiImage(bytes, item?.attributes ?? {})).toEqual([]);
     expect(titles(item?.report?.bytes)).toEqual(["TABLE", "生成", "九宫格规整", "横条"]);
+  });
+});
+
+/** 单格网格图：色块 alpha 只到 254（模型的透明底常这样），四角按 `radius` 切成圆角，块外撒一点 alpha 雾。 */
+function foggyRoundedSheet(layout: ReturnType<typeof layoutFor>, radius: number, alpha = 254): Uint8Array {
+  const image = gridSheetPixels(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows);
+  const { data, width } = image;
+  const [x0, y0, x1, y1] = [
+    layout.cell.width / 4,
+    layout.cell.height / 4,
+    (layout.cell.width * 3) / 4,
+    (layout.cell.height * 3) / 4,
+  ];
+  for (let y = Math.floor(y0); y < y1; y++)
+    for (let x = Math.floor(x0); x < x1; x++) {
+      const [dx, dy] = [
+        Math.max(x0 + radius - x, x - (x1 - radius), 0),
+        Math.max(y0 + radius - y, y - (y1 - radius), 0),
+      ];
+      const o = (y * width + x) * 4;
+      if (dx * dx + dy * dy > radius * radius) data.fill(0, o, o + 4);
+      else data[o + 3] = alpha;
+    }
+  for (let x = 2; x < 30; x++) data.set([200, 200, 200, 8], (3 * width + x) * 4);
+  return encodePng(image);
+}
+
+describe("alpha cleanup of single generations", () => {
+  const base = { prompt: "a panel", style: "st-1", frames: 1, frame_width: 120, frame_height: 120 };
+
+  test("ui_image_generate lifts alpha 254 to opaque and clears haze, so the product measures as clean alpha", async () => {
+    const params = { ...base, target_slot: "ui.panel", slice: { top: 30, right: 30, bottom: 30, left: 30 } };
+    const layout = layoutFor(params);
+    const { output } = await run("bead_bus2.ui_image_generate", params, foggyRoundedSheet(layout, 20)).done;
+    const image = decodePng(output?.items[0]?.content.bytes ?? new Uint8Array());
+    const alphas = new Set<number>();
+    for (let p = 3; p < image.data.length; p += 4) alphas.add(image.data[p] as number);
+    expect(alphas.has(254)).toBe(false);
+    expect(alphas.has(8)).toBe(false);
+    expect(alphas.has(255)).toBe(true);
+  });
+
+  test("skin_image_generate does the same", async () => {
+    const params = { ...base, target_slot: "scene.panel" };
+    const layout = layoutFor(params);
+    const { output } = await run("bead_bus2.skin_image_generate", params, foggyRoundedSheet(layout, 20)).done;
+    const image = decodePng(output?.items[0]?.content.bytes ?? new Uint8Array());
+    for (let p = 3; p < image.data.length; p += 4) expect(image.data[p]).not.toBe(254);
+  });
+
+  test("opaque products keep the model image untouched", async () => {
+    const params = {
+      ...base,
+      target_slot: "ui.panel",
+      alpha: false,
+      slice: { top: 30, right: 30, bottom: 30, left: 30 },
+    };
+    const layout = layoutFor(params);
+    const { output } = await run("bead_bus2.ui_image_generate", params, foggyRoundedSheet(layout, 0)).done;
+    expect(output?.items).toHaveLength(1);
+  });
+});
+
+describe("nine-slice judgement in ui_image_generate", () => {
+  const base = {
+    prompt: "a panel",
+    style: "st-1",
+    frames: 1,
+    frame_width: 200,
+    frame_height: 200,
+    target_slot: "ui.panel",
+  };
+  const rowOf = (bytes: Uint8Array | undefined) => {
+    const table = reportOf(bytes).blocks.find((b) => b.kind === "TABLE" && b.title === "结论");
+    const rows = (table as unknown as { rows: Record<string, string>[] }).rows;
+    return rows.find((r) => r.item === "九宫格边距") as Record<string, string>;
+  };
+  const generate = async (slice: number, extra: Record<string, unknown> = {}) => {
+    const params = { ...base, slice: { top: slice, right: slice, bottom: slice, left: slice }, ...extra };
+    const layout = layoutFor(params);
+    const { output } = await run("bead_bus2.ui_image_generate", params, foggyRoundedSheet(layout, 60, 255)).done;
+    return rowOf(output?.items[0]?.report?.bytes);
+  };
+
+  test("a margin smaller than the measured corner is a problem (corner would be cut), and the suggestion is reported", async () => {
+    const row = await generate(5);
+    expect(row.verdict).toBe("不通过");
+    expect(row.measured).toContain("四角会被切到");
+    expect(row.measured).toContain("建议边距");
+  });
+
+  test("a margin at the suggestion passes", async () => {
+    const small = await generate(5);
+    const suggested = Number(/建议边距 上 (\d+)/.exec(small.measured ?? "")?.[1]);
+    expect(suggested).toBeGreaterThan(5);
+    expect((await generate(Math.min(suggested, 99))).verdict).toBe("通过");
   });
 });

@@ -19,7 +19,9 @@ import {
 import {
   type Canvas,
   type CellReading,
+  type CleanReadings,
   cellBox,
+  cleanAlpha,
   cropImage,
   decodePng,
   encodePng,
@@ -29,9 +31,13 @@ import {
   gridLayout,
   gridToStrip,
   joinStrip,
+  measureNineSlice,
   NINE_SLICE_PROCESS,
+  NINE_SLICE_RESIDUAL_MAX,
+  type NineSliceMeasure,
   type NineSliceResult,
   nineSliceFit,
+  nineSliceProblems,
   pickGrid,
   RESIZE_PROCESS,
   type RgbaImage,
@@ -405,6 +411,43 @@ export const SkinImageGenerateParams = z
   });
 
 const sliceSide = (title: string) => z.int().min(0).max(SLICE_MAX).meta({ title });
+/** 规整前边带残差的上限令牌（不给就用 SDK 的默认）。 */
+export const residualMax = z
+  .number()
+  .min(0)
+  .max(255)
+  .default(NINE_SLICE_RESIDUAL_MAX)
+  .meta({ title: "边带残差上限", description: "规整前边带沿拉伸方向的平均绝对偏差（0–255），超过即判不通过" });
+
+/** 一帧的九宫格判定：量源图圆角与描边，给建议边距；残差超限、边距小于圆角都列为问题。 */
+export function nineSliceJudgement(
+  source: RgbaImage,
+  fitted: NineSliceResult,
+  slice: { top: number; right: number; bottom: number; left: number },
+  limit: number,
+): { measure: NineSliceMeasure; problems: string[] } {
+  const measure = measureNineSlice(source, fitted.scale);
+  return { measure, problems: nineSliceProblems(fitted, measure, slice, limit) };
+}
+
+/** 结论里的九宫格一行：要求边距、实测残差与圆角、建议边距，问题全部写进实测栏。 */
+export function nineSliceRow(
+  slice: { top: number; right: number; bottom: number; left: number },
+  judged: readonly { measure: NineSliceMeasure; problems: string[]; residual: string }[],
+): ConclusionRow {
+  const problems = judged.flatMap((j, i) => j.problems.map((m) => (judged.length > 1 ? `第 ${i + 1} 帧：${m}` : m)));
+  const { suggested: s, corners } = (judged[0] as { measure: NineSliceMeasure }).measure;
+  return {
+    item: "九宫格边距",
+    requirement: `上 ${slice.top} 右 ${slice.right} 下 ${slice.bottom} 左 ${slice.left}`,
+    measured: [
+      `规整前边带残差 ${judged.map((j) => j.residual).join("；")}`,
+      `量得圆角半径 ${corners.join(" / ")}（左上 / 右上 / 右下 / 左下），建议边距 上 ${s.top} 右 ${s.right} 下 ${s.bottom} 左 ${s.left}`,
+      ...problems,
+    ].join("；"),
+    verdict: problems.length === 0 ? "通过" : "不通过",
+  };
+}
 export const UiImageGenerateParams = z
   .strictObject({
     ...common,
@@ -417,6 +460,7 @@ export const UiImageGenerateParams = z
         left: sliceSide("左"),
       })
       .meta({ title: "九宫格边距", description: "交付尺寸下的像素；四角不拉伸，边带单向拉伸，中心双向拉伸" }),
+    residual_max: residualMax,
   })
   .superRefine((p, issue) => {
     for (const { path, message } of [...commonProblems(p), ...specifiedProblems(p, UI_SPECIFIED)])
@@ -498,7 +542,10 @@ const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string()
 export interface Bought {
   readonly evidence_id: string;
   readonly model: string;
+  /** 透明底时是清过 alpha 雾的图（原图在证据里）；不透明时是原图。 */
   readonly image: RgbaImage;
+  /** 透明底时的清理读数；不透明时为 null。 */
+  readonly clean: CleanReadings | null;
 }
 
 /** 买一张网格图（一个 `images.generate` 子 Job）；买不到即失败（结果未知时报买图中止）。 */
@@ -539,7 +586,13 @@ export async function buyGrid(
   const image = decodePng((await ctx.readEvidence(bought.evidence_id)).content);
   if (image.width !== layout.canvas.width || image.height !== layout.canvas.height)
     throw new Error(`images.generate returned ${image.width}×${image.height} for ${sizeOf(layout.canvas)}`);
-  return { ...bought, image };
+  // 模型给的透明底 alpha 最高常只到 254、边缘有雾：和组图切分同一个 `cleanAlpha`（SDK 单一出处）清掉，再往下用。
+  const cleaned = p.alpha ? cleanAlpha(image) : null;
+  return {
+    ...bought,
+    image: cleaned === null ? image : cleaned.image,
+    clean: cleaned === null ? null : cleaned.readings,
+  };
 }
 
 /** 该有内容的格是空的：不落件（重买由用户决定）。 */
@@ -620,6 +673,14 @@ export function generateStep(
         { field: "画布", value: sizeOf(layout.canvas) },
         { field: "网格布局", value: gridText(layout) },
         { field: "质量", value: quality },
+        ...(bought.clean === null
+          ? []
+          : [
+              {
+                field: "透明清理",
+                value: `清雾 ${bought.clean.haze_cleared} 像素，抬成不透明 ${bought.clean.lifted} 像素（cleanAlpha，同组图切分）`,
+              },
+            ]),
         { field: "画风", value: `${styled.item.attributes.name}（${label}）${styled.item.item_id}` },
       ],
     },
@@ -812,25 +873,25 @@ export const uiImageGenerate = defineJob({
     const bought = await buyGrid(ctx, prompt, layout, params, styled, specified);
     const cells = readGrid(bought.image, layout);
     failOnEmpty(ctx, cells, params.frames, layout);
-    const fitted: NineSliceResult[] = cells.slice(0, params.frames).map((c) => {
+    const sources = cells.slice(0, params.frames).map((c) => {
       const box = cellBox(layout, c.index);
-      const source =
-        params.alpha && c.content !== null
-          ? cropImage(bought.image, { ...c.content, x: box.x + c.content.x, y: box.y + c.content.y })
-          : cropImage(bought.image, box);
-      return nineSliceFit(source, params.frame_width, params.frame_height, params.slice);
+      return params.alpha && c.content !== null
+        ? cropImage(bought.image, { ...c.content, x: box.x + c.content.x, y: box.y + c.content.y })
+        : cropImage(bought.image, box);
     });
+    const fitted: NineSliceResult[] = sources.map((source) =>
+      nineSliceFit(source, params.frame_width, params.frame_height, params.slice),
+    );
+    const judged = fitted.map((f, i) => ({
+      ...nineSliceJudgement(sources[i] as RgbaImage, f, params.slice, params.residual_max),
+      residual: `${f.residual.top} / ${f.residual.right} / ${f.residual.bottom} / ${f.residual.left}`,
+    }));
     const strip = joinStrip(fitted.map((f) => f.image));
     const { top, right, bottom, left } = params.slice;
     const blocks: ReportBlock[] = [
       conclusionTable([
         ...conclusionRows(params, strip, layout, cells),
-        {
-          item: "九宫格边距",
-          requirement: `上 ${top} 右 ${right} 下 ${bottom} 左 ${left}`,
-          measured: "四角等比，边带已沿拉伸方向取平均",
-          verdict: "通过",
-        },
+        nineSliceRow(params.slice, judged),
         ...(params.states === undefined
           ? []
           : [
@@ -855,11 +916,13 @@ export const uiImageGenerate = defineJob({
               { key: "frame", label: "帧" },
               { key: "scale", label: "比例" },
               { key: "residual", label: "规整前边带残差（上 / 右 / 下 / 左）" },
+              { key: "suggested", label: "建议边距（上 / 右 / 下 / 左）" },
             ],
             rows: fitted.map((f, i) => ({
               frame: frameName(params.states, i),
               scale: f.scale.toFixed(4),
-              residual: `${f.residual.top} / ${f.residual.right} / ${f.residual.bottom} / ${f.residual.left}`,
+              residual: judged[i]?.residual,
+              suggested: `${judged[i]?.measure.suggested.top} / ${judged[i]?.measure.suggested.right} / ${judged[i]?.measure.suggested.bottom} / ${judged[i]?.measure.suggested.left}`,
             })),
           },
         ],
