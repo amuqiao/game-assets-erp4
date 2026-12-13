@@ -21,7 +21,12 @@ export function gradeRef(product: string) {
   return z.string().meta({ [X_REF]: { kind: "GRADE", product } satisfies RefMeta });
 }
 
-/** A piece of evidence (a generated image and its provider response, ADR-0019). */
+/** A piece of image evidence (a generated image and its provider response, ADR-0019). */
 export function evidenceRef() {
-  return z.string().meta({ [X_REF]: { kind: "EVIDENCE" } satisfies RefMeta });
+  return z.string().meta({ [X_REF]: { kind: "IMAGE_EVIDENCE" } satisfies RefMeta });
+}
+
+/** A piece of audio evidence (a bought clip as the provider returned it, ADR-0042 §7). */
+export function audioEvidenceRef() {
+  return z.string().meta({ [X_REF]: { kind: "AUDIO_EVIDENCE" } satisfies RefMeta });
 }

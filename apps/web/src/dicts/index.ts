@@ -66,6 +66,7 @@ export const OBJECT_KIND: Dict<Schemas["ObjectKind"]> = {
   GRADE_LADDER: neutral("档位阶梯"),
   IMAGE_SETTINGS: neutral("生图设置"),
   TEXT_SETTINGS: neutral("文本模型设置"),
+  AUDIO_SETTINGS: neutral("音频设置"),
   AUDIT_SETTINGS: neutral("操作记录设置"),
   PRODUCT: neutral("产品"),
   JOB_TYPE: neutral("Job 类型"),
@@ -201,6 +202,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   GRADE_LADDER_RESET: neutral("阶梯回到代码默认"),
   IMAGE_SETTINGS_UPDATE: neutral("修改生图设置"),
   TEXT_SETTINGS_UPDATE: neutral("修改文本模型设置"),
+  AUDIO_SETTINGS_UPDATE: neutral("修改音频设置"),
   ALBUM_CREATE: neutral("新建册"),
   ALBUM_RENAME: neutral("册改名"),
   ALBUM_SET_SLOTS: neutral("设置册位"),
@@ -250,7 +252,8 @@ export const CELL_CONFLICT_REASON: Dict<Schemas["CellConflictReason"]> = {
 export const REF_KIND: Readonly<Record<string, DictEntry>> = {
   ITEM: neutral("引用件"),
   GRADE: neutral("引用档位"),
-  EVIDENCE: neutral("引用证据"),
+  IMAGE_EVIDENCE: neutral("引用图片证据"),
+  AUDIO_EVIDENCE: neutral("引用音频证据"),
 };
 
 /**

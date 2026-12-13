@@ -557,7 +557,7 @@ describe("jobs", () => {
     const replay = jsonSchemaOf(typeOf("bead_bus2.art_pixel_openai").params) as {
       properties: { evidence: Record<string, unknown> };
     };
-    expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "EVIDENCE" });
+    expect(replay.properties.evidence["x-ref"]).toEqual({ kind: "IMAGE_EVIDENCE" });
     const imported = jsonSchemaOf(typeOf("bead_bus2.art_import").params) as { properties: { size: unknown } };
     expect(imported.properties.size).toMatchObject({
       type: "string",

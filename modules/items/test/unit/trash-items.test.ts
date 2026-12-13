@@ -135,6 +135,7 @@ function setup(
     },
     ladders: { lockShare: async () => ladder },
     images: { unpinItems: async (_tx: Tx, ids: readonly string[]) => void world.unpinned.push(...ids) },
+    audio: { unpinItems: async () => undefined },
     references: {
       holders: async (_tx: Tx, _kind: string, ids: readonly string[]) => holders.filter((h) => ids.includes(h.id)),
     },

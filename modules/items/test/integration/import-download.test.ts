@@ -43,6 +43,7 @@ beforeAll(async () => {
     references: frozenReferences(),
     jobs: {} as never,
     images: h.images,
+    audio: h.audio,
     importMaxBytes: 64,
   });
   await asCli(() => h.database.transaction((tx) => parts.service.syncGradeLadders(tx, { regrade: true })));

@@ -301,7 +301,7 @@ describe("the three-level tree", () => {
     const picked = await run("example", "art.pick", { title: "重选", evidence: evidence?.id });
     expect(picked.state, JSON.stringify(picked.failure)).toBe("SUCCEEDED");
     expect(picked.cost).toBeNull();
-    expect(picked.inputs).toEqual([{ role: "evidence", ref_kind: "EVIDENCE", ref_id: evidence?.id }]);
+    expect(picked.inputs).toEqual([{ role: "evidence", ref_kind: "IMAGE_EVIDENCE", ref_id: evidence?.id }]);
     expect(sent).toEqual([]);
     expect(await query<{ n: number }>("SELECT count(*)::int AS n FROM images.calls")).toEqual(calls);
     // Evidence that does not exist is refused at admission, located to its parameter.
@@ -400,7 +400,7 @@ test("evidence cleaned up after a failure: the manual retry fails with EVIDENCE_
   flaky.on = true;
   const failed = await run("sketch", "sketch.pick", { evidence: evidence.id });
   expect(failed.failure).toMatchObject({ code: "SKETCH_FLAKY", retryable: true });
-  expect(failed.inputs).toEqual([{ role: "evidence", ref_kind: "EVIDENCE", ref_id: evidence.id }]);
+  expect(failed.inputs).toEqual([{ role: "evidence", ref_kind: "IMAGE_EVIDENCE", ref_id: evidence.id }]);
   // Seven days later the cleanup removes it (no unfinished Job holds it, its root ended): objects, then the row.
   await harness.storage.delete(evidence.object_key);
   await harness.storage.delete(`${evidence.object_key}.response.json`);

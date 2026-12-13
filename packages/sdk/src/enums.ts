@@ -34,7 +34,7 @@ export const APPEARANCE_COLORS = ["CYAN", "PURPLE", "MAGENTA", "GEEKBLUE", "LIME
 export type AppearanceColor = (typeof APPEARANCE_COLORS)[number];
 
 /** `x-ref.kind` in parameter schemas. */
-export const REF_KINDS = ["ITEM", "GRADE", "EVIDENCE"] as const;
+export const REF_KINDS = ["ITEM", "GRADE", "IMAGE_EVIDENCE", "AUDIO_EVIDENCE"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
 export const PLAYER_USES = ["PLAY", "PREVIEW"] as const;
@@ -62,7 +62,7 @@ export type GameQueue = (typeof GAME_QUEUES)[number];
 export const BATCH_SELECTS = ["ALL", "MATCHED"] as const;
 export type BatchSelect = (typeof BATCH_SELECTS)[number];
 
-export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "CHART", "SECTION"] as const;
+export const REPORT_BLOCK_KINDS = ["METRIC", "TABLE", "LIST", "CHART", "IMAGES", "AUDIO", "SECTION"] as const;
 export type ReportBlockKind = (typeof REPORT_BLOCK_KINDS)[number];
 
 export const CHART_AXIS_SCALES = ["NUMBER", "PERCENT", "CATEGORY"] as const;

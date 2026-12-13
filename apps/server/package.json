@@ -16,6 +16,7 @@
     "@erp4/jobs": "workspace:*",
     "@erp4/migrations": "workspace:*",
     "@erp4/mod-albums": "workspace:*",
+    "@erp4/mod-audio": "workspace:*",
     "@erp4/mod-audit": "workspace:*",
     "@erp4/mod-games": "workspace:*",
     "@erp4/mod-images": "workspace:*",

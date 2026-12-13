@@ -89,7 +89,7 @@ test("x-ref EVIDENCE fields get the evidence picker; evidenceParam fills the fir
     onChange: () => {},
     onSubmit: () => {},
     serverErrors: [],
-    refWidgets: { ITEM: noWidget, GRADE: noWidget, EVIDENCE: noWidget },
+    refWidgets: { ITEM: noWidget, GRADE: noWidget, IMAGE_EVIDENCE: noWidget },
     enumTitles: {},
     paramTitles: {},
     disabled: false,

@@ -53,6 +53,7 @@
           "GRADE_LADDER",
           "IMAGE_SETTINGS",
           "TEXT_SETTINGS",
+          "AUDIO_SETTINGS",
           "AUDIT_SETTINGS",
           "PRODUCT",
           "JOB_TYPE",
@@ -65,7 +66,8 @@
         "enum": [
           "ITEM",
           "GRADE",
-          "EVIDENCE"
+          "IMAGE_EVIDENCE",
+          "AUDIO_EVIDENCE"
         ]
       },
       "JobSubmission": {
@@ -194,6 +196,7 @@
           "GRADE_LADDER_RESET",
           "IMAGE_SETTINGS_UPDATE",
           "TEXT_SETTINGS_UPDATE",
+          "AUDIO_SETTINGS_UPDATE",
           "ALBUM_CREATE",
           "ALBUM_RENAME",
           "ALBUM_SET_SLOTS",
@@ -4924,6 +4927,68 @@
             "required": [
               "kind",
               "images"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "AUDIO"
+              },
+              "title": {
+                "type": "string"
+              },
+              "clips": {
+                "minItems": 1,
+                "maxItems": 60,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "caption": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "highlight": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "AUDIO_EVIDENCE"
+                        },
+                        "evidence_id": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "evidence_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "clips"
             ],
             "additionalProperties": false
           },

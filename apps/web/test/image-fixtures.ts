@@ -9,7 +9,7 @@ import { job, jobId } from "./job-fixtures.ts";
 type Schemas = components["schemas"];
 
 const PRODUCTION_RESULT = { type: "object", properties: { items: { type: "array" } }, required: ["items"] };
-const EVIDENCE_REF = { type: "string", "x-ref": { kind: "EVIDENCE" } };
+const EVIDENCE_REF = { type: "string", "x-ref": { kind: "IMAGE_EVIDENCE" } };
 
 export const PAINT = jobType("art.draw", "画一张卡面", {
   kind: "PRODUCTION",
