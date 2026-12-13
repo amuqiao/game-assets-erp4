@@ -207,7 +207,8 @@ export async function seedAlbum(client: SeedClient, spec: SeedAlbum): Promise<st
     .body as AlbumRowPage;
   const existing = found.items.find((row) => row.name === name);
   const albumId =
-    existing?.id ?? ((await client.request(game, "POST", "/albums", { name, slots: spec.slots })).body as Album).id;
+    existing?.id ??
+    ((await client.request(game, "POST", "/albums", { name, exporter: "zip", slots: spec.slots })).body as Album).id;
   client.log(`  ${game} 册「${name}」${existing === undefined ? "已新建" : "已存在"}`);
 
   const head = await client.request(game, "GET", `/albums/${albumId}`);
@@ -326,6 +327,7 @@ async function seedTrashAlbum(client: SeedClient, item: string): Promise<void> {
       (
         await client.request(game, "POST", "/albums", {
           name,
+          exporter: "zip",
           slots: [{ name: "第 1 关", requirements: [{ product_id: "card", count: 2 }] }],
         })
       ).body as Album

@@ -14,6 +14,8 @@ const album: TrashAlbumRecord = {
   id: "a1",
   game_id: GAME,
   name: "春季册",
+  exporter: "zip",
+  manifest: null,
   state: "PUBLISHED",
   revision: 4,
   published_at: at,

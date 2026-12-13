@@ -114,7 +114,7 @@ export interface AlbumsUseCases {
     tx: Tx,
     gameId: string,
     albumId: string,
-    input: { idempotencyKey: string | undefined; format: string },
+    input: { idempotencyKey: string | undefined; format: string | undefined },
   ): Promise<SubmissionOutcome>;
   /** G6 / G7: registry reads, no transaction. */
   allocators(gameId: string, page: PageQuery): Page<z.output<typeof Allocator>>;

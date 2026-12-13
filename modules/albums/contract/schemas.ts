@@ -1,7 +1,7 @@
 // The album resources (ADR-0040 §2.5, ADR-0026), defined once: the response schemas of A1–A19, G6 and G7, and the
 // result schema of the allocation Job (the plan, ADR-0026 §3). Declarations only: the OpenAPI document and request
 // validation are generated from them; M5's trash reuses `Album`.
-import { ItemSummary } from "@erp4/mod-items";
+import { Condition as ItemCondition, ItemSummary } from "@erp4/mod-items";
 import { ActionState, ObjectRef, OriginSchema } from "@erp4/platform";
 import { ALLOCATION_MODES } from "@erp4/sdk";
 import { z } from "zod";
@@ -21,16 +21,37 @@ export const SlotRequirement = z.strictObject({ product_id: z.string(), count: z
   description: "同一册位内 product_id 不重复、count ≥ 1（否则 422 VALIDATION_FAILED）",
 });
 
-/** A slot of the album head; its position is its place in `slots`, its cell count the sum of `count`. */
+export const SLOT_STATES = ["ACTIVE", "STALE"] as const;
+export const SlotStateSchema = z.enum(SLOT_STATES).meta({ id: "SlotState" });
+
+/**
+ * A slot of the album head; its position is its place in `slots`, its cell count the sum of `count`. `spec` is what
+ * the manifest gave (null: none), `conditions` the item conditions it means, computed now from the product's
+ * declaration; `state` is STALE once the manifest no longer lists the slot (ADR-0042 §10).
+ */
 export const Slot = z
-  .strictObject({ id: z.string(), name: z.string(), requirements: z.array(SlotRequirement) })
+  .strictObject({
+    id: z.string(),
+    name: z.string(),
+    requirements: z.array(SlotRequirement),
+    spec: z.record(z.string(), z.unknown()).nullable(),
+    conditions: z.array(ItemCondition),
+    state: SlotStateSchema,
+    title: z.string().nullable(),
+    brief: z.string().nullable(),
+  })
   .meta({ id: "Slot" });
+
+/** The slot manifest an album is bound to: its pack key and the digest of the manifest last applied. */
+export const AlbumManifest = z.strictObject({ pack: z.string(), digest: z.string() }).meta({ id: "AlbumManifest" });
 
 /** The album head (A3, with `ETag`): no field that depends on how the cells are filled. */
 export const Album = z
   .strictObject({
     id: z.string(),
     name: z.string(),
+    exporter: z.string(),
+    manifest: AlbumManifest.nullable(),
     state: AlbumStateSchema,
     revision: z.int().min(0),
     slots: z.array(Slot),

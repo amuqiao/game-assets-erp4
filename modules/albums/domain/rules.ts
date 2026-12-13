@@ -9,13 +9,26 @@ export interface AlbumFacts {
   readonly deleted: boolean;
 }
 
-/** A refusal: a registered code, and a specific reason when the code's title is not enough. */
+/** One problem located to a slot or a cell (the `problems[]` of a refusal, ADR-0040 §1.5). */
+export interface LocatedProblem {
+  readonly slot_index?: number;
+  readonly cell_id?: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+/** A refusal: a registered code, a specific reason when the code's title is not enough, and located problems. */
 export interface Refusal {
   readonly code: string;
   readonly reason?: string;
+  readonly problems?: readonly LocatedProblem[];
 }
 
-const refuse = (code: string, reason?: string): Refusal => (reason === undefined ? { code } : { code, reason });
+const refuse = (code: string, reason?: string, problems?: readonly LocatedProblem[]): Refusal => ({
+  code,
+  ...(reason === undefined ? {} : { reason }),
+  ...(problems === undefined ? {} : { problems }),
+});
 
 /** Writes to a draft's content (rename, structure, cells, plans). */
 export function editRefusal(album: AlbumFacts): Refusal | null {
@@ -51,16 +64,54 @@ export function isFull(cells: readonly { readonly item_id: string | null }[]): b
   return cells.length > 0 && emptyCellCount(cells) === 0;
 }
 
-/** Only a full draft is published. */
+/** What publishing checks besides the filling (ADR-0042 §9), judged by the use case from the slots and the items. */
+export interface PublishChecks {
+  /** Slots the manifest no longer lists. */
+  readonly stale: readonly { readonly slot_index: number; readonly name: string }[];
+  /** Cells whose item does not satisfy its slot's conditions. */
+  readonly unmet: readonly { readonly slot_index: number; readonly cell_id: string; readonly slot_name: string }[];
+  /** The album's delivery exporter is no longer declared. */
+  readonly exporter_missing: boolean;
+}
+
+export const NO_PUBLISH_CHECKS: PublishChecks = { stale: [], unmet: [], exporter_missing: false };
+
+/**
+ * Only a full draft is published, in this order: filled → no stale slot (ALBUM_SLOTS_STALE) → every item meets its
+ * slot's conditions (ALBUM_SPEC_UNMET) → the delivery exporter still exists (EXPORTER_NOT_FOUND).
+ */
 export function publishRefusal(
   album: AlbumFacts,
   cells: readonly { readonly item_id: string | null }[],
+  checks: PublishChecks = NO_PUBLISH_CHECKS,
 ): Refusal | null {
   if (album.deleted) return refuse("ALBUM_DELETED");
   if (album.state === "PUBLISHED") return refuse("ALBUM_PUBLISHED");
   if (cells.length === 0) return refuse("ALBUM_NOT_FULL", "册没有格");
   const empty = emptyCellCount(cells);
-  return empty > 0 ? refuse("ALBUM_NOT_FULL", `还有 ${empty} 格未填`) : null;
+  if (empty > 0) return refuse("ALBUM_NOT_FULL", `还有 ${empty} 格未填`);
+  if (checks.stale.length > 0)
+    return refuse(
+      "ALBUM_SLOTS_STALE",
+      `${checks.stale.length} 个册位已不在清单里，先移除`,
+      checks.stale.map((s) => ({
+        slot_index: s.slot_index,
+        code: "SLOT_STALE",
+        message: `册位「${s.name}」已不在清单里`,
+      })),
+    );
+  if (checks.unmet.length > 0)
+    return refuse(
+      "ALBUM_SPEC_UNMET",
+      `${checks.unmet.length} 格的件不满足册位的条件`,
+      checks.unmet.map((c) => ({
+        slot_index: c.slot_index,
+        cell_id: c.cell_id,
+        code: "CELL_SPEC_MISMATCH",
+        message: `册位「${c.slot_name}」的格里的件不满足条件`,
+      })),
+    );
+  return checks.exporter_missing ? refuse("EXPORTER_NOT_FOUND", "册上的导出格式已不存在") : null;
 }
 
 /** Only a published album is exported. */

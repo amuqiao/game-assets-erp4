@@ -5,13 +5,7 @@
 // writes and checked in a savepoint, so swaps within the request pass and a duplicate becomes a 409, never a 500.
 import { AppError, type Tx } from "@erp4/platform";
 import type { Cell } from "../../contract/schemas.ts";
-import {
-  type CellChange,
-  duplicateConflicts,
-  type JudgedCell,
-  judgeChanges,
-  requestIssues,
-} from "../../domain/cell-changes.ts";
+import { type CellChange, duplicateConflicts, judgeChanges, requestIssues } from "../../domain/cell-changes.ts";
 import { editRefusal } from "../../domain/rules.ts";
 import {
   type AlbumsDeps,
@@ -22,6 +16,8 @@ import {
   refusalError,
   requireGame,
 } from "../deps.ts";
+import type { CellRecord } from "../ports.ts";
+import { unmetCells } from "../spec.ts";
 import { cellViews } from "../views.ts";
 
 export async function setCells(
@@ -47,17 +43,25 @@ export async function setCells(
     album.id,
     changes.map((c) => c.cell_id),
   );
-  const cells = new Map<string, JudgedCell>(locked.map((c) => [c.id, c]));
+  const cells = new Map<string, CellRecord>(locked.map((c) => [c.id, c]));
   const notAlive = placing.filter((id) => !alive.has(id));
   const deleted = new Set(
     (await deps.items.facts(tx, gameId, notAlive)).flatMap((f) => (f.deleted_at === null ? [] : [f.id])),
   );
   const status = await productStatusOf(tx, deps, gameId);
+  const placedCells = changes.flatMap((c) => {
+    const cell = cells.get(c.cell_id);
+    const product = c.item_id === null ? undefined : alive.get(c.item_id);
+    return cell === undefined || c.item_id === null || product !== cell.product_id
+      ? []
+      : [{ cell_id: c.cell_id, slot_id: cell.slot_id, product_id: cell.product_id, item_id: c.item_id }];
+  });
   const conflicts = judgeChanges(changes, {
     cells,
     alive,
     deleted,
     active: (productId) => status(productId) === "ACTIVE",
+    specUnmet: await unmetCells(tx, deps, gameId, await deps.store.slots(tx, album.id), placedCells),
   });
   if (conflicts.length > 0) throw new AppError("ALBUM_CELL_CONFLICT", { extensions: { conflicts } });
 

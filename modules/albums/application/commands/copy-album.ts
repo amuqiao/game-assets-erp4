@@ -63,7 +63,16 @@ async function copyOnce(
     id: deps.newId(),
     game_id: gameId,
     name: name ?? `${source.name}${COPY_SUFFIX}`.slice(0, NAME_MAX),
-    slots: slots.map((s, position) => ({ id: slotIds.get(s.id) as string, name: s.name, position })),
+    exporter: source.exporter,
+    slots: slots.map((s, position) => ({
+      id: slotIds.get(s.id) as string,
+      name: s.name,
+      position,
+      spec: s.spec,
+      state: s.state,
+      title: s.title,
+      brief: s.brief,
+    })),
     cells: cells.map((c) => ({
       id: deps.newId(),
       slot_id: slotIds.get(c.slot_id) as string,

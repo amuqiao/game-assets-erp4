@@ -4,6 +4,7 @@ import type { Tx } from "@erp4/platform";
 import { publishRefusal } from "../../domain/rules.ts";
 import { type AlbumsDeps, albumRef, auditHead, lockForWrite, refusalError } from "../deps.ts";
 import type { AlbumRecord } from "../ports.ts";
+import { publishChecks } from "../spec.ts";
 
 export async function publishAlbum(
   tx: Tx,
@@ -13,7 +14,9 @@ export async function publishAlbum(
   ifMatch: string | undefined,
 ): Promise<AlbumRecord> {
   const album = await lockForWrite(tx, deps, gameId, albumId, ifMatch);
-  const refusal = publishRefusal({ state: album.state, deleted: false }, await deps.store.cells(tx, album.id));
+  const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
+  const checks = await publishChecks(tx, deps, album, slots, cells);
+  const refusal = publishRefusal({ state: album.state, deleted: false }, cells, checks);
   if (refusal !== null) throw refusalError(refusal);
   const published = await deps.store.update(tx, album.id, { state: "PUBLISHED", published: true });
   await deps.audit.record(tx, {

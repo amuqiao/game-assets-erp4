@@ -30,7 +30,7 @@ const AllocationParams = z.strictObject({
 
 const ExportParams = z.strictObject({
   album_id: z.string().meta({ title: "册" }),
-  format: z.string().meta({ title: "导出格式" }),
+  format: z.string().optional().meta({ title: "导出格式" }),
 });
 
 /** The export type's own result; the engine adds the shell's `files[]` next to it. */
@@ -117,7 +117,10 @@ export function albumsJobTypes({ deps, database, zip }: AlbumsJobDeps) {
         },
         gameOf(ctx.game_id),
         params,
-        { album_revision: ctx.basis.album_revision as number } satisfies ExportBasis,
+        {
+          album_revision: ctx.basis.album_revision as number,
+          format: ctx.basis.format as string,
+        } satisfies ExportBasis,
       ),
   });
   return { types: [allocate, exportType], queues: [ALLOCATE_QUEUE, EXPORT_QUEUE] };

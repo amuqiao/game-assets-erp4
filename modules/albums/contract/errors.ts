@@ -35,6 +35,35 @@ export const ALBUMS_ERRORS = defineErrors([
     hint: "重新自动分配",
     retryable: false,
   },
+  {
+    code: "ALBUM_MANIFEST_BOUND",
+    status: 409,
+    title: "册绑定了槽位清单",
+    hint: "册位由清单管理，只能移除已不在清单里的册位；其余改动请改游戏仓库后重新应用清单",
+    retryable: false,
+  },
+  {
+    code: "ALBUM_MANIFEST_DIGEST_MISMATCH",
+    status: 409,
+    title: "册上的清单已不是你基于的那一版",
+    hint: "重新读取册的 manifest.digest 作为 base_digest",
+    retryable: false,
+  },
+  { code: "ALBUM_EXPORTER_MISMATCH", status: 409, title: "清单的导出器与册上的不同", retryable: false },
+  {
+    code: "ALBUM_SPEC_UNMET",
+    status: 409,
+    title: "有格的件不满足册位的条件",
+    hint: "按 problems 列出的格换件后再发布",
+    retryable: false,
+  },
+  {
+    code: "ALBUM_SLOTS_STALE",
+    status: 409,
+    title: "有册位已不在清单里",
+    hint: "先移除这些册位，或把它们加回清单后重新应用",
+    retryable: false,
+  },
   { code: "EXPORTER_NOT_FOUND", status: 422, title: "导出格式不存在", retryable: false },
   // Failure codes of the allocation and export Jobs.
   {

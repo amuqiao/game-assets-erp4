@@ -5,6 +5,7 @@
 // draft only → every cell read under the row lock. The revision must still be the plan's and every entry must still
 // fit (judgePlan); any conflict voids the plan: 409 ALLOCATION_PLAN_STALE with `conflicts[]`. Writing defers the
 // unique constraint and checks it in a savepoint, so swaps pass and a duplicate is a 409, never a 500. Revision +1.
+
 import { AppError, type Tx } from "@erp4/platform";
 import { AllocationResult } from "../../contract/schemas.ts";
 import { duplicateConflicts, judgePlan, writingEntries } from "../../domain/plan.ts";
@@ -21,6 +22,7 @@ import {
   requireGame,
 } from "../deps.ts";
 import type { AlbumRecord } from "../ports.ts";
+import { unmetCells } from "../spec.ts";
 
 export interface PlanApplicationInput {
   readonly ifMatch: string | undefined;
@@ -59,10 +61,18 @@ export async function applyPlan(
   if (refusal !== null) throw refusalError(refusal);
   const cells = await deps.store.cells(tx, album.id);
   const status = await productStatusOf(tx, deps, gameId);
+  const cellOf = new Map(cells.map((c) => [c.id, c]));
+  const placedCells = writing.flatMap((e) => {
+    const cell = cellOf.get(e.cell_id);
+    return cell === undefined || e.item_id === null || alive.get(e.item_id) !== cell.product_id
+      ? []
+      : [{ cell_id: e.cell_id, slot_id: cell.slot_id, product_id: cell.product_id, item_id: e.item_id }];
+  });
   const conflicts = judgePlan(plan.assignments, {
     cells,
     alive,
     active: (productId) => status(productId) === "ACTIVE",
+    specUnmet: await unmetCells(tx, deps, gameId, await deps.store.slots(tx, album.id), placedCells),
   });
   const changed = album.revision !== plan.album_revision;
   if (changed || conflicts.length > 0)

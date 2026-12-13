@@ -588,7 +588,11 @@ test("bead-bus2: design-pack pictures imported as one 17×18 artwork each → a 
   });
   expect(submissions[4]?.params).toEqual({ artwork: "job-2-a", spec: "regular", seed: 9 });
   expect(state.created).toEqual([
-    { name: BEAD_BUS2_ALBUM, slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }] },
+    {
+      name: BEAD_BUS2_ALBUM,
+      exporter: "zip",
+      slots: [{ name: "第一章", requirements: [{ product_id: "level", count: 1 }] }],
+    },
   ]);
   expect(state.allocate).toEqual([
     { body: { mode: "EMPTY_ONLY", allocator: "level_curve" }, key: "seed-v1:bead-bus2:album-allocate:album-2" },

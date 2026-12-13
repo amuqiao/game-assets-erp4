@@ -12,6 +12,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgSchema,
   text,
   timestamp,
@@ -38,9 +39,17 @@ export const albums = albumsSchema.table(
     updated_at: at("updated_at").notNull(),
     deleted_at: at("deleted_at"),
     deletion_generation: integer("deletion_generation").notNull().default(0),
+    /** The delivery exporter's format (`zip` is the platform's), fixed at creation (ADR-0042 §9). */
+    exporter: text("exporter").notNull(),
+    /** The slot manifest the album is bound to: its pack key and the digest ERP4 computed at the last application. */
+    manifest_pack: text("manifest_pack"),
+    manifest_digest: text("manifest_digest"),
   },
   (t) => [
     check("albums_state", sql`${t.state} IN ('DRAFT', 'PUBLISHED')`),
+    check("albums_manifest_pair", sql`(${t.manifest_pack} IS NULL) = (${t.manifest_digest} IS NULL)`),
+    // One album per pack of a game over the whole table, deleted albums included (ADR-0042 §10).
+    unique("albums_game_pack").on(t.game_id, t.manifest_pack),
     check("albums_revision", sql`${t.revision} >= 0`),
     index("albums_game_updated_idx").on(t.game_id, t.updated_at),
   ],
@@ -56,8 +65,15 @@ export const slots = albumsSchema.table(
     name: text("name").notNull(),
     /** Internal sort key (the contract's position is the order). */
     position: integer("position").notNull(),
+    /** The delivery spec a slot manifest gave (only A20 writes it); the conditions are computed from it, never stored. */
+    spec: jsonb("spec"),
+    /** `STALE`: the manifest no longer lists the slot (kept with its cells until removed, ADR-0042 §10). */
+    state: text("state").notNull().default("ACTIVE"),
+    title: text("title"),
+    brief: text("brief"),
   },
   (t) => [
+    check("slots_state", sql`${t.state} IN ('ACTIVE', 'STALE')`),
     // Target of the cells' composite foreign key: a cell's `album_id` is its slot's.
     unique("slots_id_album").on(t.id, t.album_id),
     check("slots_position", sql`${t.position} >= 0`),

@@ -56,6 +56,22 @@ describe("album rules", () => {
     expect(publishRefusal(draft, [])).toEqual({ code: "ALBUM_NOT_FULL", reason: "册没有格" });
     expect(publishRefusal(published, filled)?.code).toBe("ALBUM_PUBLISHED");
   });
+
+  test("publishing refuses in order: filled, stale slots, unmet conditions, missing exporter; with located problems", () => {
+    const stale = [{ slot_index: 1, name: "旧" }];
+    const unmet = [{ slot_index: 0, cell_id: "c9", slot_name: "新" }];
+    const all = { stale, unmet, exporter_missing: true };
+    expect(publishRefusal(draft, partial, all)?.code).toBe("ALBUM_NOT_FULL");
+    const staleRefusal = publishRefusal(draft, filled, all);
+    expect(staleRefusal?.code).toBe("ALBUM_SLOTS_STALE");
+    expect(staleRefusal?.problems).toEqual([expect.objectContaining({ slot_index: 1 })]);
+    const unmetRefusal = publishRefusal(draft, filled, { ...all, stale: [] });
+    expect(unmetRefusal?.code).toBe("ALBUM_SPEC_UNMET");
+    expect(unmetRefusal?.problems).toEqual([expect.objectContaining({ slot_index: 0, cell_id: "c9" })]);
+    expect(publishRefusal(draft, filled, { stale: [], unmet: [], exporter_missing: true })?.code).toBe(
+      "EXPORTER_NOT_FOUND",
+    );
+  });
 });
 
 describe("cell changes", () => {
@@ -103,6 +119,7 @@ describe("cell changes", () => {
         ]),
         deleted: new Set(["dead"]),
         active: (p) => p !== "relic",
+        specUnmet: new Set<string>(["c5"]),
       },
     );
     expect(conflicts.map((c) => [c.cell_id, c.reason_code, c.actual_item_id])).toEqual([
@@ -113,6 +130,27 @@ describe("cell changes", () => {
       ["c4", "PRODUCT_MISMATCH", null],
       ["c5", "PRODUCT_FROZEN", null],
     ]);
+  });
+
+  test("an item that fails its slot's conditions is a CELL_SPEC_MISMATCH after the other checks pass", () => {
+    const conflicts = judgeChanges(
+      [
+        { cell_id: "c1", expected_item_id: null, item_id: "i1" },
+        { cell_id: "c2", expected_item_id: "old", item_id: null },
+      ],
+      {
+        cells: new Map([
+          ["c1", { product_id: "card", item_id: null }],
+          ["c2", { product_id: "card", item_id: "old" }],
+        ]),
+        alive: new Map([["i1", "card"]]),
+        deleted: new Set<string>(),
+        active: () => true,
+        specUnmet: new Set(["c1", "c2"]),
+      },
+    );
+    // Clearing a cell needs no condition.
+    expect(conflicts.map((c) => [c.cell_id, c.reason_code])).toEqual([["c1", "CELL_SPEC_MISMATCH"]]);
   });
 
   test("after writing, duplicated items are reported on the changes that placed them", () => {

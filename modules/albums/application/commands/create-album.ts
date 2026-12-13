@@ -4,10 +4,13 @@ import type { Tx } from "@erp4/platform";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { checkStructure, expandStructure, type SlotInput } from "../../domain/structure.ts";
 import { type AlbumsDeps, albumRef, auditHead, issuesError, productStatusOf, requireGame } from "../deps.ts";
+import { exporterOf } from "../operators.ts";
 import type { AlbumRecord } from "../ports.ts";
 
 export interface CreateAlbumInput {
   readonly name: string;
+  /** The delivery exporter's format (`zip` is the platform's). */
+  readonly exporter: string;
   readonly slots?: readonly Omit<SlotInput, "id">[] | undefined;
 }
 
@@ -17,7 +20,8 @@ export async function createAlbum(
   gameId: string,
   input: CreateAlbumInput,
 ): Promise<AlbumRecord> {
-  requireGame(deps, gameId);
+  const game = requireGame(deps, gameId);
+  exporterOf(game, input.exporter);
   const slots = input.slots ?? [];
   const refusal = checkStructure(
     slots,
@@ -31,13 +35,18 @@ export async function createAlbum(
     id: deps.newId(),
     game_id: gameId,
     name: input.name,
+    exporter: input.exporter,
     slots: structure.slots,
     cells: structure.cells.map((c) => ({ ...c, item_id: null })),
   });
   await deps.audit.record(tx, {
     object: albumRef(album),
     action: "ALBUM_CREATE",
-    after: { ...auditHead(album), slots: slots.map((s) => ({ name: s.name, requirements: s.requirements })) },
+    after: {
+      ...auditHead(album),
+      exporter: album.exporter,
+      slots: slots.map((s) => ({ name: s.name, requirements: s.requirements })),
+    },
   });
   return album;
 }

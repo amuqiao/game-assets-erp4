@@ -4,7 +4,7 @@
 import { Alert, App, Button, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
 import { useState } from "react";
 import { ApiError, errorTitle } from "../../api/client.ts";
-import { type Album, type SlotRequirement, useCreateAlbum } from "../../api/queries/albums.ts";
+import { type Album, type SlotRequirement, useCreateAlbum, useExporters } from "../../api/queries/albums.ts";
 import type { Product } from "../../api/queries/games.ts";
 import { validValues } from "../../lib/forms.ts";
 
@@ -13,6 +13,8 @@ export const MAX_SLOTS = 1000;
 
 interface Values {
   readonly name: string;
+  /** The delivery exporter's format: fixed once the album exists. */
+  readonly exporter: string;
   readonly requirements: SlotRequirement[];
   readonly count: number;
 }
@@ -31,6 +33,7 @@ export function CreateAlbumDialog({
   const { message } = App.useApp();
   const [form] = Form.useForm<Values>();
   const create = useCreateAlbum(gameId);
+  const exporters = useExporters(gameId);
   const [problem, setProblem] = useState<{ title: string; lines: string[] } | null>(null);
   const live = products.filter((product) => product.pending === null);
   const options = live.map((product) => ({ value: product.id, label: product.title }));
@@ -42,6 +45,7 @@ export function CreateAlbumDialog({
     create.mutate(
       {
         name: values.name.trim(),
+        exporter: values.exporter,
         slots: Array.from({ length: values.count }, (_, index) => ({
           name: `册位 ${index + 1}`,
           requirements: values.requirements.map((entry) => ({ ...entry })),
@@ -84,10 +88,17 @@ export function CreateAlbumDialog({
       <Form<Values>
         form={form}
         layout="vertical"
-        initialValues={{ name: "", requirements: [{ product_id: live[0]?.id, count: 1 }], count: 10 }}
+        initialValues={{ name: "", exporter: "zip", requirements: [{ product_id: live[0]?.id, count: 1 }], count: 10 }}
       >
         <Form.Item label="名称" name="name" rules={[{ required: true, whitespace: true, message: "请填写名称" }]}>
           <Input maxLength={80} />
+        </Form.Item>
+        <Form.Item label="导出格式" name="exporter" rules={[{ required: true, message: "请选择导出格式" }]}>
+          <Select
+            aria-label="导出格式"
+            loading={exporters.isPending}
+            options={(exporters.data?.items ?? []).map((e) => ({ value: e.format, label: e.title }))}
+          />
         </Form.Item>
         <Typography.Text strong>每个册位要的产品</Typography.Text>
         <Form.List

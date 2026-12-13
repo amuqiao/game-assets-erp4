@@ -14,6 +14,7 @@ import type {
   CandidateFacts,
   CandidateQuery,
   CandidateSelection,
+  Condition,
   DirectSource,
   ItemQuery,
   ItemRow,
@@ -293,6 +294,40 @@ const PICKING_ORDER: readonly OrderKey[] = [
  * ladders and matched in SQL before the limit. A selector naming an unknown product is PRODUCT_NOT_FOUND; conditions
  * that do not fit the product are VALIDATION_FAILED at `/selectors/<i>/conditions/...`.
  */
+/**
+ * Which of `itemIds` (live items of `productId`) satisfy `conditions`: the same condition check item searches use, so
+ * a placement or a publish judges an item exactly as the candidate list shows it (ADR-0042 §9).
+ */
+export async function meetConditions(
+  tx: Tx,
+  deps: QueryDeps,
+  gameId: string,
+  productId: string,
+  conditions: readonly Condition[],
+  itemIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  deps.catalogs.game(gameId);
+  const catalog = await deps.catalogs.load(tx, gameId);
+  const product = catalog.product(productId);
+  if (product === undefined) throw new AppError("PRODUCT_NOT_FOUND", { detail: productId });
+  const check = resolveConditions(catalog, product, conditions);
+  if (!check.ok) throw issuesError("VALIDATION_FAILED", check.issues, ["conditions"]);
+  if (itemIds.length === 0) return new Set();
+  const records = await deps.items.pick(
+    tx,
+    {
+      game_id: gameId,
+      product_id: productId,
+      ids: itemIds.map((id) => id.toLowerCase()),
+      conditions: check.resolved,
+      include_deleted: false,
+    },
+    PICKING_ORDER,
+    itemIds.length,
+  );
+  return new Set(records.map((r) => r.id));
+}
+
 export async function selectCandidates(
   tx: Tx,
   deps: QueryDeps,

@@ -47,6 +47,7 @@ import {
   getItem,
   itemFile,
   itemLineage,
+  meetConditions,
   type QueryDeps,
   searchCandidates,
   searchItems,
@@ -173,6 +174,8 @@ export function itemsParts(options: ItemsPartsOptions) {
     syncGradeLadders: (tx, syncOptions) =>
       syncGradeLadders(tx, { registry: options.registry, catalogs: catalog, items, ladders }, syncOptions),
     searchCandidates: (tx, gameId, query, exclude) => searchCandidates(tx, queries, gameId, query, exclude),
+    meetConditions: (tx, gameId, productId, conditions, itemIds) =>
+      meetConditions(tx, queries, gameId, productId, conditions, itemIds),
     selectCandidates: (tx, gameId, selectors, exclude) => selectCandidates(tx, queries, gameId, selectors, exclude),
     snapshotItems: (tx, gameId, ids) => snapshotItems(tx, queries, gameId, ids),
     directSources: (tx, gameId, ids) => directSources(tx, queries, gameId, ids),

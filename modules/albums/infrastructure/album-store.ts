@@ -10,8 +10,10 @@ import type {
   AlbumRecord,
   AlbumStore,
   CellRecord,
+  NewSlot,
   PlacementRecord,
   SlotRecord,
+  SlotStateValue,
 } from "../application/ports.ts";
 import type { AlbumStateValue } from "../domain/rules.ts";
 
@@ -31,13 +33,18 @@ async function query(tx: Tx, text: string, values: readonly unknown[] = []): Pro
 }
 
 const ALBUM_COLUMNS =
-  "a.id, a.game_id, a.name, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at";
+  "a.id, a.game_id, a.name, a.exporter, a.manifest_pack, a.manifest_digest, a.state, a.revision, a.published_at, a.created_at, a.updated_at, a.deleted_at";
 
 function albumOf(row: Row): AlbumRecord {
   return {
     id: row.id as string,
     game_id: row.game_id as string,
     name: row.name as string,
+    exporter: row.exporter as string,
+    manifest:
+      row.manifest_pack === null || row.manifest_pack === undefined
+        ? null
+        : { pack: row.manifest_pack as string, digest: row.manifest_digest as string },
     state: row.state as AlbumStateValue,
     revision: Number(row.revision),
     published_at: (row.published_at as Date | null) ?? null,
@@ -55,6 +62,27 @@ function cellOf(row: Row): CellRecord {
     item_id: (row.item_id as string | null) ?? null,
     ordinal: row.ordinal as number,
   };
+}
+
+async function insertSlots(tx: Tx, albumId: string, slots: readonly (NewSlot & { state?: SlotStateValue })[]) {
+  if (slots.length === 0) return;
+  await query(
+    tx,
+    `INSERT INTO albums.slots (id, album_id, name, position, spec, state, title, brief)
+     SELECT s.id, $1, s.name, s.position, s.spec, s.state, s.title, s.brief
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::jsonb[], $6::text[], $7::text[], $8::text[])
+          AS s(id, name, position, spec, state, title, brief)`,
+    [
+      albumId,
+      slots.map((s) => s.id),
+      slots.map((s) => s.name),
+      slots.map((s) => s.position),
+      slots.map((s) => (s.spec === undefined || s.spec === null ? null : JSON.stringify(s.spec))),
+      slots.map((s) => s.state ?? "ACTIVE"),
+      slots.map((s) => s.title ?? null),
+      slots.map((s) => s.brief ?? null),
+    ],
+  );
 }
 
 const CELL_ORDER = "s.position, s.id, c.product_id, c.ordinal, c.id";
@@ -115,14 +143,33 @@ export function albumStore(): AlbumStore {
       return row === undefined ? undefined : albumOf(row);
     },
 
+    async lockPack(tx, gameId, pack) {
+      // Applications of one pack wait for each other here, so two first applications cannot both create the album.
+      await query(tx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`albums.pack:${gameId}:${pack}`]);
+      const [row] = await query(
+        tx,
+        `SELECT ${ALBUM_COLUMNS} FROM albums.albums a WHERE a.game_id = $1 AND a.manifest_pack = $2 FOR UPDATE`,
+        [gameId, pack],
+      );
+      return row === undefined ? undefined : albumOf(row);
+    },
+
     async slots(tx, albumId) {
       const rows = await query(
         tx,
-        "SELECT id, name, position FROM albums.slots WHERE album_id = $1 ORDER BY position, id",
+        "SELECT id, name, position, spec, state, title, brief FROM albums.slots WHERE album_id = $1 ORDER BY position, id",
         [albumId],
       );
       return rows.map(
-        (r): SlotRecord => ({ id: r.id as string, name: r.name as string, position: r.position as number }),
+        (r): SlotRecord => ({
+          id: r.id as string,
+          name: r.name as string,
+          position: r.position as number,
+          spec: (r.spec as Record<string, unknown> | null) ?? null,
+          state: r.state as SlotStateValue,
+          title: (r.title as string | null) ?? null,
+          brief: (r.brief as string | null) ?? null,
+        }),
       );
     },
 
@@ -151,17 +198,18 @@ export function albumStore(): AlbumStore {
     async insert(tx, album) {
       const [row] = await query(
         tx,
-        `INSERT INTO albums.albums AS a (id, game_id, name, state, revision, created_at, updated_at)
-         VALUES ($1, $2, $3, 'DRAFT', 0, now(), now()) RETURNING ${ALBUM_COLUMNS}`,
-        [album.id, album.game_id, album.name],
+        `INSERT INTO albums.albums AS a (id, game_id, name, exporter, manifest_pack, manifest_digest, state, revision, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'DRAFT', 0, now(), now()) RETURNING ${ALBUM_COLUMNS}`,
+        [
+          album.id,
+          album.game_id,
+          album.name,
+          album.exporter,
+          album.manifest?.pack ?? null,
+          album.manifest?.digest ?? null,
+        ],
       );
-      if (album.slots.length > 0)
-        await query(
-          tx,
-          `INSERT INTO albums.slots (id, album_id, name, position)
-           SELECT s.id, $1, s.name, s.position FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)`,
-          [album.id, album.slots.map((s) => s.id), album.slots.map((s) => s.name), album.slots.map((s) => s.position)],
-        );
+      await insertSlots(tx, album.id, album.slots);
       await insertCells(tx, album.id, album.cells);
       return albumOf(row as Row);
     },
@@ -176,6 +224,10 @@ export function albumStore(): AlbumStore {
       if (change.state !== undefined) {
         values.push(change.state);
         sets.push(`state = $${values.length}`);
+      }
+      if (change.manifest_digest !== undefined) {
+        values.push(change.manifest_digest);
+        sets.push(`manifest_digest = $${values.length}`);
       }
       if (change.published !== undefined) sets.push(change.published ? "published_at = now()" : "published_at = NULL");
       if (change.deleted === true) sets.push("deleted_at = now()", "deletion_generation = a.deletion_generation + 1");
@@ -212,14 +264,16 @@ export function albumStore(): AlbumStore {
            WHERE t.id = s.id AND t.album_id = $1`,
           [albumId, kept.map((s) => s.id), kept.map((s) => s.name), kept.map((s) => s.position)],
         );
-      const fresh = plan.slots.filter((s) => s.isNew);
-      if (fresh.length > 0)
-        await query(
-          tx,
-          `INSERT INTO albums.slots (id, album_id, name, position)
-           SELECT s.id, $1, s.name, s.position FROM unnest($2::uuid[], $3::text[], $4::int[]) AS s(id, name, position)`,
-          [albumId, fresh.map((s) => s.id), fresh.map((s) => s.name), fresh.map((s) => s.position)],
-        );
+      if (plan.clearedSpecSlotIds.length > 0)
+        await query(tx, "UPDATE albums.slots SET spec = NULL WHERE album_id = $1 AND id = ANY($2::uuid[])", [
+          albumId,
+          plan.clearedSpecSlotIds,
+        ]);
+      await insertSlots(
+        tx,
+        albumId,
+        plan.slots.filter((s) => s.isNew),
+      );
       if (plan.renumbered.length > 0)
         await query(
           tx,
@@ -232,6 +286,35 @@ export function albumStore(): AlbumStore {
         albumId,
         plan.added.map((c) => ({ ...c, item_id: null })),
       );
+    },
+
+    async updateSlots(tx, albumId, slots) {
+      if (slots.length === 0) return;
+      await query(
+        tx,
+        `UPDATE albums.slots AS t SET name = v.name, spec = v.spec, state = v.state, title = v.title, brief = v.brief
+         FROM unnest($2::uuid[], $3::text[], $4::jsonb[], $5::text[], $6::text[], $7::text[]) AS v(id, name, spec, state, title, brief)
+         WHERE t.id = v.id AND t.album_id = $1`,
+        [
+          albumId,
+          slots.map((s) => s.id),
+          slots.map((s) => s.name),
+          slots.map((s) => (s.spec === null ? null : JSON.stringify(s.spec))),
+          slots.map((s) => s.state),
+          slots.map((s) => s.title),
+          slots.map((s) => s.brief),
+        ],
+      );
+    },
+
+    async addSlots(tx, albumId, slots, cells) {
+      await insertSlots(tx, albumId, slots);
+      await insertCells(tx, albumId, cells);
+    },
+
+    async removeCells(tx, albumId, cellIds) {
+      if (cellIds.length === 0) return;
+      await query(tx, "DELETE FROM albums.cells WHERE album_id = $1 AND id = ANY($2::uuid[])", [albumId, cellIds]);
     },
 
     async deferItemUniqueness(tx) {
@@ -262,6 +345,23 @@ export function albumStore(): AlbumStore {
         [albumId],
       );
       return new Set(rows.map((r) => r.item_id as string));
+    },
+
+    async configRows(tx, gameId) {
+      const found = await query(
+        tx,
+        `SELECT a.id, a.name, a.exporter, a.state,
+                EXISTS (SELECT 1 FROM albums.slots s WHERE s.album_id = a.id AND s.spec IS NOT NULL) AS has_spec
+         FROM albums.albums a WHERE a.game_id = $1 AND a.deleted_at IS NULL ORDER BY a.created_at, a.id`,
+        [gameId],
+      );
+      return found.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        exporter: r.exporter as string,
+        state: r.state as AlbumStateValue,
+        has_spec: r.has_spec as boolean,
+      }));
     },
 
     async itemIds(tx, albumId) {

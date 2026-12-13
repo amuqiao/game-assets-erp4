@@ -38,7 +38,7 @@ export const SlotInput = SlotDraft.extend({ id: z.string().optional() }).meta({ 
 
 /** A2: a name and optionally the slots (templates are expanded by the client). */
 export const AlbumCreation = z
-  .strictObject({ name: AlbumName, slots: z.array(SlotDraft).optional() })
+  .strictObject({ name: AlbumName, exporter: z.string(), slots: z.array(SlotDraft).optional() })
   .meta({ id: "AlbumCreation" });
 
 /** A4: JSON Merge Patch of the only flat field. */
@@ -80,8 +80,8 @@ export const AllocationRequest = z
 /** A16: the allocation Job whose result is the plan. */
 export const PlanApplication = z.strictObject({ job_id: z.string() }).meta({ id: "PlanApplication" });
 
-/** A17: the exporter's format. */
-export const ExportRequest = z.strictObject({ format: z.string() }).meta({ id: "ExportRequest" });
+/** A17: the exporter's format; absent, the album's delivery exporter (another format is a projection). */
+export const ExportRequest = z.strictObject({ format: z.string().optional() }).meta({ id: "ExportRequest" });
 
 /** A18: the item whose placements are listed. */
 export const PlacementQuery = z.strictObject({ item_id: z.string(), ...pageParams });

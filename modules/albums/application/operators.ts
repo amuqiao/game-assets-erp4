@@ -56,6 +56,11 @@ export function defaultAllocator(game: GameDeclaration, products: readonly strin
   return recommendedFirstAllocator;
 }
 
+/** Whether `format` is the platform's generic ZIP or one of the game's exporters. */
+export function hasExporter(game: GameDeclaration, format: string): boolean {
+  return format === GENERIC_FORMAT || game.exporters?.some((e) => e.format === format) === true;
+}
+
 /** The game's exporter for `format`, or null for the platform's generic ZIP; EXPORTER_NOT_FOUND (422) otherwise. */
 export function exporterOf(game: GameDeclaration, format: string): ExporterDeclaration | null {
   if (format === GENERIC_FORMAT) return null;

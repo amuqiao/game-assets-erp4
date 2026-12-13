@@ -114,6 +114,8 @@ test("opening an album in the editor records it for 继续上次的册", async (
         {
           id: ALBUM_ID,
           name: "新手册",
+          exporter: "zip",
+          manifest: null,
           state: "DRAFT",
           revision: 1,
           slots: [],

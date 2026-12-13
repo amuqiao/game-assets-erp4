@@ -28,6 +28,7 @@ export interface AlbumsDeps {
     | "facts"
     | "summaries"
     | "searchCandidates"
+    | "meetConditions"
     | "selectCandidates"
     | "snapshotItems"
     | "directSources"
@@ -83,9 +84,10 @@ export function notFound(albumId: string): AppError {
 }
 
 export function refusalError(refusal: Refusal): AppError {
-  return refusal.reason === undefined
-    ? new AppError(refusal.code)
-    : new AppError(refusal.code, { detail: refusal.reason });
+  return new AppError(refusal.code, {
+    ...(refusal.reason === undefined ? {} : { detail: refusal.reason }),
+    ...(refusal.problems === undefined ? {} : { extensions: { problems: refusal.problems } }),
+  });
 }
 
 export function issuesError(code: string, issues: readonly Issue[], detail?: string): AppError {

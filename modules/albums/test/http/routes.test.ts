@@ -28,9 +28,22 @@ const allowed = { allowed: true };
 const album: Album = {
   id: ID,
   name: "第一册",
+  exporter: "zip",
+  manifest: null,
   state: "DRAFT",
   revision: 3,
-  slots: [{ id: "s1", name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }],
+  slots: [
+    {
+      id: "s1",
+      name: "第 1 位",
+      requirements: [{ product_id: "note", count: 2 }],
+      spec: null,
+      conditions: [],
+      state: "ACTIVE",
+      title: null,
+      brief: null,
+    },
+  ],
   published_at: null,
   created_at: "2026-11-29T00:00:00.000Z",
   deleted_at: null,
@@ -204,7 +217,11 @@ test("A2 creates with 201, ETag and Location; a business rule failure is 422 wit
     method: "POST",
     url: url("/albums"),
     headers: WRITE,
-    payload: { name: "第一册", slots: [{ name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }] },
+    payload: {
+      name: "第一册",
+      exporter: "zip",
+      slots: [{ name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }],
+    },
   });
   expect(created.statusCode).toBe(201);
   expect(created.headers.etag).toBe(ETAG);
@@ -215,7 +232,11 @@ test("A2 creates with 201, ETag and Location; a business rule failure is 422 wit
     method: "POST",
     url: url("/albums"),
     headers: WRITE,
-    payload: { name: "第一册", slots: [{ name: "位", requirements: [{ product_id: "note", count: 0 }] }] },
+    payload: {
+      name: "第一册",
+      exporter: "zip",
+      slots: [{ name: "位", requirements: [{ product_id: "note", count: 0 }] }],
+    },
   });
   expect(invalid.statusCode).toBe(422);
   expect(invalid.json()).toMatchObject({
@@ -451,7 +472,7 @@ test("A16 answers the head with its new ETag, ok for validate_only, 409 with con
   expect((await apply("", {})).statusCode).toBe(428);
 });
 
-test("A17 admits with 202 + Job; an unknown format is 422; the body needs a format", async () => {
+test("A17 admits with 202 + Job; an unknown format is 422; a missing format means the album's exporter", async () => {
   const exported = (payload: object, headers: Record<string, string> = {}) =>
     app.inject({ method: "POST", url: url(`/albums/${ID}:export`), headers: { ...WRITE, ...headers }, payload });
   const accepted = await exported({ format: "zip" }, { "idempotency-key": "e1" });
@@ -459,7 +480,9 @@ test("A17 admits with 202 + Job; an unknown format is 422; the body needs a form
   expect(accepted.headers.location).toBe("/api/games/example/jobs/job-e");
   expect(calls.at(-1)).toEqual({ idempotencyKey: "e1", format: "zip" });
   expect((await exported({ format: "nope" })).statusCode).toBe(422);
-  expect((await exported({})).statusCode).toBe(400);
+  expect((await exported({ format: 1 })).statusCode).toBe(400);
+  expect((await exported({}, { "idempotency-key": "e2" })).statusCode).toBe(202);
+  expect(calls.at(-1)).toEqual({ idempotencyKey: "e2", format: undefined });
 });
 
 test("G6 / G7 list the platform's items (pages, no transaction needed)", async () => {

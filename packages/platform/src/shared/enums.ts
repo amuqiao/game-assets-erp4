@@ -77,6 +77,7 @@ export const AUDIT_ACTIONS = [
   "ALBUM_CREATE",
   "ALBUM_RENAME",
   "ALBUM_SET_SLOTS",
+  "ALBUM_APPLY_MANIFEST",
   "ALBUM_SET_CELLS",
   "ALBUM_PUBLISH",
   "ALBUM_WITHDRAW",
@@ -109,5 +110,6 @@ export const CELL_CONFLICT_REASONS = [
   "PRODUCT_MISMATCH",
   "ITEM_DELETED",
   "PRODUCT_FROZEN",
+  "CELL_SPEC_MISMATCH",
 ] as const;
 export type CellConflictReason = (typeof CELL_CONFLICT_REASONS)[number];

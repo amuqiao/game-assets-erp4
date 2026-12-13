@@ -311,6 +311,7 @@
           "ALBUM_CREATE",
           "ALBUM_RENAME",
           "ALBUM_SET_SLOTS",
+          "ALBUM_APPLY_MANIFEST",
           "ALBUM_SET_CELLS",
           "ALBUM_PUBLISH",
           "ALBUM_WITHDRAW",
@@ -1130,6 +1131,9 @@
             "minLength": 1,
             "maxLength": 100
           },
+          "exporter": {
+            "type": "string"
+          },
           "slots": {
             "type": "array",
             "items": {
@@ -1138,7 +1142,8 @@
           }
         },
         "required": [
-          "name"
+          "name",
+          "exporter"
         ],
         "additionalProperties": false
       },
@@ -1328,9 +1333,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "format"
-        ],
         "additionalProperties": false
       },
       "CandidateQuery": {
@@ -2200,6 +2202,12 @@
             "items": {
               "$ref": "#/components/schemas/CellConflict"
             }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportProblem"
+            }
           }
         },
         "required": [
@@ -2270,7 +2278,8 @@
           "ITEM_ALREADY_IN_ALBUM",
           "PRODUCT_MISMATCH",
           "ITEM_DELETED",
-          "PRODUCT_FROZEN"
+          "PRODUCT_FROZEN",
+          "CELL_SPEC_MISMATCH"
         ]
       },
       "BatchResult": {
@@ -6085,6 +6094,19 @@
           "name": {
             "type": "string"
           },
+          "exporter": {
+            "type": "string"
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlbumManifest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/AlbumState"
           },
@@ -6157,6 +6179,8 @@
         "required": [
           "id",
           "name",
+          "exporter",
+          "manifest",
           "state",
           "revision",
           "slots",
@@ -6164,6 +6188,22 @@
           "created_at",
           "deleted_at",
           "actions"
+        ],
+        "additionalProperties": false
+      },
+      "AlbumManifest": {
+        "type": "object",
+        "properties": {
+          "pack": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "digest"
         ],
         "additionalProperties": false
       },
@@ -6181,14 +6221,61 @@
             "items": {
               "$ref": "#/components/schemas/SlotRequirement"
             }
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/SlotState"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brief": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "id",
           "name",
-          "requirements"
+          "requirements",
+          "spec",
+          "conditions",
+          "state",
+          "title",
+          "brief"
         ],
         "additionalProperties": false
+      },
+      "SlotState": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "STALE"
+        ]
       },
       "SlotsCheck": {
         "type": "object",

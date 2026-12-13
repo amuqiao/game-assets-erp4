@@ -18,7 +18,8 @@ export type ConflictReason =
   | "ITEM_ALREADY_IN_ALBUM"
   | "PRODUCT_MISMATCH"
   | "ITEM_DELETED"
-  | "PRODUCT_FROZEN";
+  | "PRODUCT_FROZEN"
+  | "CELL_SPEC_MISMATCH";
 
 export interface Conflict {
   readonly cell_id: string;
@@ -63,12 +64,14 @@ export interface ChangeFacts {
   readonly deleted: ReadonlySet<string>;
   /** Whether the game still declares a product. */
   readonly active: (productId: string) => boolean;
+  /** Cells whose slot's conditions the item to place does not satisfy (judged by the use case, M12). */
+  readonly specUnmet: ReadonlySet<string>;
 }
 
 /**
  * One conflict per failing change, the first failing rule: the cell exists → it holds what the client saw → the item
  * is live (deleted: ITEM_DELETED; unknown: ITEM_NOT_ELIGIBLE) → it is the cell's product → the product is still
- * declared. Clearing a cell needs only the first two.
+ * declared → it satisfies the slot's conditions (CELL_SPEC_MISMATCH). Clearing a cell needs only the first two.
  */
 export function judgeChanges(changes: readonly CellChange[], facts: ChangeFacts): Conflict[] {
   const conflicts: Conflict[] = [];
@@ -88,6 +91,7 @@ export function judgeChanges(changes: readonly CellChange[], facts: ChangeFacts)
       if (product === undefined) conflict(facts.deleted.has(change.item_id) ? "ITEM_DELETED" : "ITEM_NOT_ELIGIBLE");
       else if (product !== cell.product_id) conflict("PRODUCT_MISMATCH");
       else if (!facts.active(cell.product_id)) conflict("PRODUCT_FROZEN");
+      else if (facts.specUnmet.has(change.cell_id)) conflict("CELL_SPEC_MISMATCH");
     }
   }
   return conflicts;

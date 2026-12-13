@@ -160,6 +160,8 @@ export interface StructurePlan {
     readonly isNew: boolean;
   }[];
   readonly removedSlotIds: readonly string[];
+  /** Kept slots whose set of products changed (a slot's spec belongs to its products, ADR-0042 §10). */
+  readonly productChangedSlotIds: readonly string[];
   /** Kept cells whose ordinal changes. */
   readonly renumbered: readonly { readonly id: string; readonly ordinal: number }[];
   readonly added: readonly Omit<CellState, "item_id">[];
@@ -185,12 +187,17 @@ export function reconcileStructure(
   const renumbered: { id: string; ordinal: number }[] = [];
   const added: Omit<CellState, "item_id">[] = [];
   const removedIds = new Set<string>();
+  const productChanged: string[] = [];
 
   for (const [position, slot] of slots.entries()) {
     const id = slot.id ?? newId();
     planned.push({ id, name: slot.name, position, isNew: slot.id === undefined });
     const cells = current.cells.filter((c) => c.slot_id === id);
     const wanted = new Map(slot.requirements.map((r) => [r.product_id, r.count]));
+    if (slot.id !== undefined) {
+      const had = new Set(cells.map((c) => c.product_id));
+      if (had.size !== wanted.size || [...wanted.keys()].some((p) => !had.has(p))) productChanged.push(id);
+    }
     for (const product of new Set(cells.map((c) => c.product_id)))
       if (!wanted.has(product)) for (const c of cells) if (c.product_id === product) removedIds.add(c.id);
     for (const [product, count] of wanted) {
@@ -219,6 +226,7 @@ export function reconcileStructure(
   return {
     slots: planned,
     removedSlotIds,
+    productChangedSlotIds: productChanged,
     renumbered,
     added,
     removed: orderCells(current.slots, current.cells).filter((c) => removedIds.has(c.id)),

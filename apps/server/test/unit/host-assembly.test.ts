@@ -150,6 +150,8 @@ describe("assembleHost", () => {
       "module images IMAGE_PROVIDER_NOT_SET",
       "module texts TEXT_PROVIDER_NOT_SET",
       "module items GRADE_LADDER_INVALID",
+      "module albums EXPORTER_NOT_FOUND",
+      "module albums ALBUM_SPEC_UNMET",
       "module schedules SCHEDULE_DEFINITION_INVALID",
     ]);
     expect(host.queues.map((q) => q.name)).toEqual([

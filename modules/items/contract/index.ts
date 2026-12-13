@@ -322,6 +322,17 @@ export interface ItemsService {
    */
   searchCandidates(tx: Tx, gameId: string, query: CandidateQuery, exclude: readonly string[]): Promise<Page<ItemRow>>;
   /**
+   * The ids among `itemIds` (live items of `productId`) that satisfy `conditions`, by the same check an item search
+   * runs (ADR-0042 §9: placement and publishing judge an item as the candidate list shows it).
+   */
+  meetConditions(
+    tx: Tx,
+    gameId: string,
+    productId: string,
+    conditions: readonly Condition[],
+    itemIds: readonly string[],
+  ): Promise<ReadonlySet<string>>;
+  /**
    * An allocation's candidates (ADR-0026 §3): for each selector, in input order, its first `limit` live items leaving
    * out `exclude` — conditions matched in SQL before the limit, never a limit before matching.
    */

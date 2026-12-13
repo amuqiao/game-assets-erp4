@@ -129,6 +129,12 @@ export const ALBUM_STATE: Dict<Schemas["AlbumState"]> = {
   PUBLISHED: { title: "已发布", tone: { kind: "settled", dot: "success" } },
 };
 
+/** A slot the manifest no longer lists stays with its cells until someone removes it (ADR-0042 §10). */
+export const SLOT_STATE: Dict<Schemas["SlotState"]> = {
+  ACTIVE: { title: "在清单里", tone: { kind: "settled", dot: "success" } },
+  STALE: { title: "已不在清单里", tone: { kind: "settled", dot: "default" } },
+};
+
 export const ALLOCATION_MODE: Dict<Schemas["AllocationMode"]> = {
   EMPTY_ONLY: neutral("只填空格"),
   ALL: neutral("全部重排"),
@@ -219,6 +225,7 @@ export const AUDIT_ACTION: Dict<Schemas["AuditAction"]> = {
   ALBUM_CREATE: neutral("新建册"),
   ALBUM_RENAME: neutral("册改名"),
   ALBUM_SET_SLOTS: neutral("设置册位"),
+  ALBUM_APPLY_MANIFEST: neutral("应用槽位清单"),
   ALBUM_SET_CELLS: neutral("编辑格"),
   ALBUM_PUBLISH: neutral("发布册"),
   ALBUM_WITHDRAW: neutral("撤回册"),
@@ -283,6 +290,7 @@ export const CELL_CONFLICT_REASON: Dict<Schemas["CellConflictReason"]> = {
   PRODUCT_MISMATCH: { title: "件不是这一格要的产品", tone: failed },
   ITEM_DELETED: { title: "件已删除", tone: failed },
   PRODUCT_FROZEN: { title: "这一格的产品已冻结，待确认变更", tone: failed },
+  CELL_SPEC_MISMATCH: { title: "件不满足册位的条件", tone: failed },
 };
 
 /**
@@ -368,6 +376,7 @@ export const DICTS: Readonly<Record<string, Readonly<Record<string, DictEntry>>>
   GradeLadderSource: GRADE_LADDER_SOURCE,
   RefKind: REF_KIND,
   AlbumState: ALBUM_STATE,
+  SlotState: SLOT_STATE,
   AllocationMode: ALLOCATION_MODE,
   CellConflictReason: CELL_CONFLICT_REASON,
   ImageProvider: IMAGE_PROVIDER,

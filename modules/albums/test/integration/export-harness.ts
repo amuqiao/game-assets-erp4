@@ -184,8 +184,8 @@ export async function openExportHarness(): Promise<ExportHarness> {
       const album = randomUUID();
       const slot = randomUUID();
       await sql.query(
-        `INSERT INTO albums.albums (id, game_id, name, state, revision, published_at, created_at, updated_at)
-         VALUES ($1, $2, '导出册', 'PUBLISHED', 1, now(), now(), now())`,
+        `INSERT INTO albums.albums (id, game_id, name, exporter, state, revision, published_at, created_at, updated_at)
+         VALUES ($1, $2, '导出册', 'zip', 'PUBLISHED', 1, now(), now(), now())`,
         [album, GAME],
       );
       await sql.query(`INSERT INTO albums.slots (id, album_id, name, position) VALUES ($1, $2, '位', 0)`, [

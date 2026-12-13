@@ -150,6 +150,13 @@ describe("problems", () => {
     );
   });
 
+  test("a publish refusal carries its located problems on the HTTP problem, an export rejection only on the failure", () => {
+    const problems = [{ slot_index: 2, cell_id: "c1", code: "CELL_SPEC_MISMATCH", message: "高不符" }];
+    expect(checkedExtensions("ALBUM_SPEC_UNMET", { problems })).toEqual({ problems });
+    expect(checkedExtensions("ALBUM_SLOTS_STALE", { problems })).toEqual({ problems });
+    expect(() => checkedExtensions("ALBUM_SPEC_UNMET", { problems }, FAILURE_EXTENSIONS)).toThrow(ProblemMappingError);
+  });
+
   test("the internal problem says nothing about the cause", () => {
     expect(internalProblem("r")).toEqual({
       type: "about:blank",

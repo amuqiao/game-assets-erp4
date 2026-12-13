@@ -1,6 +1,7 @@
 // Album representations (ADR-0040 §2.5): the head (A3, with ETag), the cells with the filling-dependent actions (A11),
 // and list rows (A1). `actions` come from the same rule functions the use cases refuse with (ADR-0010).
 import type { ActionState, ErrorRegistry, Tx } from "@erp4/platform";
+import type { GameDeclaration } from "@erp4/sdk";
 import type { Album, AlbumCells, AlbumRow, Cell } from "../contract/schemas.ts";
 import {
   allocateRefusal,
@@ -13,8 +14,9 @@ import {
   withdrawRefusal,
 } from "../domain/rules.ts";
 import { orderCells, requirementsOf } from "../domain/structure.ts";
-import type { AlbumsDeps } from "./deps.ts";
+import { type AlbumsDeps, requireGame } from "./deps.ts";
 import type { AlbumListRecord, AlbumRecord, CellRecord, SlotRecord } from "./ports.ts";
+import { publishChecks, slotConditions } from "./spec.ts";
 
 export function actionState(errors: ErrorRegistry, refusal: Refusal | null): ActionState {
   if (refusal === null) return { allowed: true };
@@ -27,6 +29,7 @@ const factsOf = (album: AlbumRecord) => ({ state: album.state, deleted: album.de
 
 export function albumView(
   errors: ErrorRegistry,
+  game: GameDeclaration,
   album: AlbumRecord,
   slots: readonly SlotRecord[],
   cells: readonly CellRecord[],
@@ -36,9 +39,20 @@ export function albumView(
   return {
     id: album.id,
     name: album.name,
+    exporter: album.exporter,
+    manifest: album.manifest,
     state: album.state,
     revision: album.revision,
-    slots: slots.map((s) => ({ id: s.id, name: s.name, requirements: requirements.get(s.id) ?? [] })),
+    slots: slots.map((s) => ({
+      id: s.id,
+      name: s.name,
+      requirements: requirements.get(s.id) ?? [],
+      spec: s.spec === null ? null : { ...s.spec },
+      conditions: slotConditions(game, cells.find((c) => c.slot_id === s.id)?.product_id, s.spec),
+      state: s.state,
+      title: s.title,
+      brief: s.brief,
+    })),
     published_at: album.published_at?.toISOString() ?? null,
     created_at: album.created_at.toISOString(),
     deleted_at: album.deleted_at?.toISOString() ?? null,
@@ -55,7 +69,7 @@ export function albumView(
 /** The head as it is now in the transaction. */
 export async function readAlbumView(tx: Tx, deps: Pick<AlbumsDeps, "store" | "registry">, album: AlbumRecord) {
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
-  return albumView(deps.registry.errors, album, slots, cells);
+  return albumView(deps.registry.errors, requireGame(deps, album.game_id), album, slots, cells);
 }
 
 /** Cells with their items' summaries, in the given order. */
@@ -83,10 +97,11 @@ export async function albumCellsView(
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
   const ordered = orderCells(slots, cells);
   const facts = factsOf(album);
+  const checks = await publishChecks(tx, deps, album, slots, ordered);
   return {
     cells: await cellViews(tx, deps, album.game_id, ordered),
     actions: {
-      publish: actionState(deps.registry.errors, publishRefusal(facts, ordered)),
+      publish: actionState(deps.registry.errors, publishRefusal(facts, ordered, checks)),
       export: actionState(deps.registry.errors, exportRefusal(facts)),
     },
   };

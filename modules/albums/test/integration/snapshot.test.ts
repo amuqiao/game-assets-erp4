@@ -23,7 +23,7 @@ beforeAll(async () => {
   other = new pg.Client({ connectionString: testDb.url });
   await other.connect();
   await other.query(
-    `INSERT INTO albums.albums (id, game_id, name, state, created_at, updated_at) VALUES ($1, 'g', '册', 'DRAFT', now(), now())`,
+    `INSERT INTO albums.albums (id, game_id, name, exporter, state, created_at, updated_at) VALUES ($1, 'g', '册', 'zip', 'DRAFT', now(), now())`,
     [ALBUM],
   );
   await other.query(`INSERT INTO albums.slots (id, album_id, name, position) VALUES ($1, $2, '位', 0)`, [SLOT, ALBUM]);

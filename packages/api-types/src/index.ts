@@ -1357,7 +1357,7 @@ export interface components {
         /** @enum {string} */
         AudioProvider: "GEMINI" | "FAKE";
         /** @enum {string} */
-        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
+        AuditAction: "JOB_SUBMIT" | "JOB_RETRY" | "JOB_CANCEL" | "JOB_SET_HANDLED" | "ITEM_CREATE" | "ITEM_IMPORT" | "ITEM_DELETE" | "ITEM_RESTORE" | "ITEM_PURGE" | "ITEM_CLEAR" | "GRADE_LADDER_SAVE" | "GRADE_LADDER_RESET" | "IMAGE_SETTINGS_UPDATE" | "TEXT_SETTINGS_UPDATE" | "AUDIO_SETTINGS_UPDATE" | "ALBUM_CREATE" | "ALBUM_RENAME" | "ALBUM_SET_SLOTS" | "ALBUM_APPLY_MANIFEST" | "ALBUM_SET_CELLS" | "ALBUM_PUBLISH" | "ALBUM_WITHDRAW" | "ALBUM_COPY" | "ALBUM_APPLY_PLAN" | "ALBUM_DELETE" | "ALBUM_RESTORE" | "ALBUM_PURGE" | "SCHEDULE_CREATE" | "SCHEDULE_UPDATE" | "SCHEDULE_DELETE" | "SCHEDULE_PAUSE" | "SCHEDULE_RESUME" | "SCHEDULE_TRIGGER" | "PLAY_SHARE_CREATE" | "PLAY_SHARE_REVOKE" | "AUDIT_SETTINGS_UPDATE" | "PRODUCT_SYNC" | "PRODUCT_RECHECK" | "PRODUCT_APPLY";
         /** @enum {string} */
         AuditExportFormat: "CSV" | "JSON";
         AuditSettings: {
@@ -1534,6 +1534,7 @@ export interface components {
         AlbumState: "DRAFT" | "PUBLISHED";
         AlbumCreation: {
             name: string;
+            exporter: string;
             slots?: components["schemas"]["SlotDraft"][];
         };
         SlotDraft: {
@@ -1577,7 +1578,7 @@ export interface components {
             job_id: string;
         };
         ExportRequest: {
-            format: string;
+            format?: string;
         };
         CandidateQuery: {
             id?: string[];
@@ -1789,6 +1790,7 @@ export interface components {
             request_id: string;
             holders?: components["schemas"]["ObjectRef"][];
             conflicts?: components["schemas"]["CellConflict"][];
+            problems?: components["schemas"]["ExportProblem"][];
         };
         ObjectRef: {
             kind: components["schemas"]["ObjectKind"];
@@ -1802,7 +1804,7 @@ export interface components {
             actual_item_id: string | null;
         };
         /** @enum {string} */
-        CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_FROZEN";
+        CellConflictReason: "CELL_ITEM_CHANGED" | "CELL_NOT_FOUND" | "ITEM_NOT_ELIGIBLE" | "ITEM_ALREADY_IN_ALBUM" | "PRODUCT_MISMATCH" | "ITEM_DELETED" | "PRODUCT_FROZEN" | "CELL_SPEC_MISMATCH";
         BatchResult: {
             results: {
                 id: string;
@@ -2621,6 +2623,8 @@ export interface components {
         Album: {
             id: string;
             name: string;
+            exporter: string;
+            manifest: components["schemas"]["AlbumManifest"] | null;
             state: components["schemas"]["AlbumState"];
             /** Format: int64 */
             revision: number;
@@ -2637,11 +2641,24 @@ export interface components {
                 delete: components["schemas"]["ActionState"];
             };
         };
+        AlbumManifest: {
+            pack: string;
+            digest: string;
+        };
         Slot: {
             id: string;
             name: string;
             requirements: components["schemas"]["SlotRequirement"][];
+            spec: {
+                [key: string]: unknown;
+            } | null;
+            conditions: components["schemas"]["Condition"][];
+            state: components["schemas"]["SlotState"];
+            title: string | null;
+            brief: string | null;
         };
+        /** @enum {string} */
+        SlotState: "ACTIVE" | "STALE";
         SlotsCheck: {
             /** @constant */
             ok: true;

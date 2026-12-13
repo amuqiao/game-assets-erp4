@@ -15,6 +15,7 @@ const facts = (alive: Record<string, string>) => ({
   cells,
   alive: new Map(Object.entries(alive)),
   active: (p: string) => p !== "relic",
+  specUnmet: new Set<string>(),
 });
 
 test("a plan that still fits has no conflict; swaps within the plan pass", () => {

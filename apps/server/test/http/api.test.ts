@@ -160,7 +160,7 @@ const ALBUM_ROUTES = [
   [
     "POST",
     "/albums",
-    { name: "第一册", slots: [{ name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }] },
+    { name: "第一册", exporter: "zip", slots: [{ name: "第 1 位", requirements: [{ product_id: "note", count: 2 }] }] },
   ],
   ["GET", "/albums/a1", undefined],
   ["DELETE", "/albums/a1", undefined],

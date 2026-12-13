@@ -18,6 +18,8 @@ export interface PlanFacts {
   readonly alive: ReadonlyMap<string, string>;
   /** Whether the game still declares a product. */
   readonly active: (productId: string) => boolean;
+  /** Cells whose slot's conditions the planned item does not satisfy (judged by the use case, M12). */
+  readonly specUnmet: ReadonlySet<string>;
 }
 
 /** The entries that write: both values null only carries an empty reason. */
@@ -46,6 +48,7 @@ export function judgePlan(entries: readonly PlanEntryValue[], facts: PlanFacts):
       if (product === undefined) conflict("ITEM_DELETED");
       else if (product !== cell.product_id) conflict("PRODUCT_MISMATCH");
       else if (!facts.active(cell.product_id)) conflict("PRODUCT_FROZEN");
+      else if (facts.specUnmet.has(entry.cell_id)) conflict("CELL_SPEC_MISMATCH");
     }
   }
   if (conflicts.length > 0) return conflicts;

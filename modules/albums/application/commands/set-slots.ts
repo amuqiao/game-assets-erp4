@@ -1,7 +1,7 @@
 // A6 (ADR-0026 §2, ADR-0040 A6): replace the whole slot structure of a draft; revision +1. The `validate_only` check
 // runs the same steps and the same reconciliation, and answers the cells (with items) it would remove instead of
 // writing. The album row is locked FOR UPDATE (no item is locked: the change only removes items or adds empty cells).
-import type { Tx } from "@erp4/platform";
+import { AppError, type Tx } from "@erp4/platform";
 import type { RemovedCell } from "../../contract/schemas.ts";
 import { ALBUM_LIMITS } from "../../contract/schemas.ts";
 import { editRefusal } from "../../domain/rules.ts";
@@ -15,7 +15,7 @@ import {
   refusalError,
   requireGame,
 } from "../deps.ts";
-import type { AlbumRecord } from "../ports.ts";
+import type { AlbumRecord, CellRecord, SlotRecord } from "../ports.ts";
 
 export interface SetSlotsInput {
   readonly ifMatch: string | undefined;
@@ -26,6 +26,27 @@ export interface SetSlotsInput {
 export type SetSlotsOutcome =
   | { readonly kind: "CHECKED"; readonly removed: RemovedCell[] }
   | { readonly kind: "WRITTEN"; readonly album: AlbumRecord };
+
+/**
+ * A manifest-bound album only loses STALE slots: the request must be the current structure minus some of the STALE
+ * slots, names and order unchanged (its requirements are compared by the caller's structure check against the cells).
+ */
+function checkBoundEdit(
+  requested: readonly SlotInput[],
+  slots: readonly SlotRecord[],
+  cells: readonly CellRecord[],
+): void {
+  const had = requirementsOf(cells);
+  const same = (r: SlotInput) =>
+    JSON.stringify([...r.requirements].sort((a, b) => a.product_id.localeCompare(b.product_id))) ===
+    JSON.stringify(had.get(r.id as string) ?? []);
+  const kept = slots.filter((s) => requested.some((r) => r.id === s.id));
+  const sameKept =
+    requested.length === kept.length &&
+    requested.every((r, i) => r.id === kept[i]?.id && r.name === kept[i]?.name && same(r)) &&
+    slots.every((s) => s.state === "STALE" || requested.some((r) => r.id === s.id));
+  if (!sameKept) throw new AppError("ALBUM_MANIFEST_BOUND");
+}
 
 export async function setSlots(
   tx: Tx,
@@ -40,6 +61,7 @@ export async function setSlots(
   if (refusal !== null) throw refusalError(refusal);
 
   const [slots, cells] = [await deps.store.slots(tx, album.id), await deps.store.cells(tx, album.id)];
+  if (album.manifest !== null) checkBoundEdit(input.slots, slots, cells);
   const structureRefusal = checkStructure(
     input.slots,
     { slotIds: new Set(slots.map((s) => s.id)), cells },
@@ -70,6 +92,7 @@ export async function setSlots(
   await deps.store.writeStructure(tx, album.id, {
     slots: plan.slots,
     removedSlotIds: plan.removedSlotIds,
+    clearedSpecSlotIds: plan.productChangedSlotIds,
     removedCellIds: plan.removed.map((c) => c.id),
     renumbered: plan.renumbered,
     added: plan.added,

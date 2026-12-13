@@ -8,6 +8,10 @@ export interface AlbumRecord {
   readonly id: string;
   readonly game_id: string;
   readonly name: string;
+  /** The delivery exporter's format, fixed at creation (`zip` is the platform's). */
+  readonly exporter: string;
+  /** The slot manifest the album is bound to: its pack key and the digest of the last application; null: not bound. */
+  readonly manifest: { readonly pack: string; readonly digest: string } | null;
   readonly state: AlbumStateValue;
   readonly revision: number;
   readonly published_at: Date | null;
@@ -16,7 +20,25 @@ export interface AlbumRecord {
   readonly deleted_at: Date | null;
 }
 
-export type SlotRecord = SlotState;
+export type SlotStateValue = "ACTIVE" | "STALE";
+
+/** A slot with its delivery fields (ADR-0042 §9): `spec` only a manifest application writes. */
+export interface SlotRecord extends SlotState {
+  readonly spec: Readonly<Record<string, unknown>> | null;
+  readonly state: SlotStateValue;
+  readonly title: string | null;
+  readonly brief: string | null;
+}
+
+/** A slot to insert: the delivery fields default to none, ACTIVE. */
+export interface NewSlot {
+  readonly id: string;
+  readonly name: string;
+  readonly position: number;
+  readonly spec?: Readonly<Record<string, unknown>> | null;
+  readonly title?: string | null;
+  readonly brief?: string | null;
+}
 export type CellRecord = CellState;
 
 /** The fields one write changes; `revision` +1 and `updated_at` = now are always applied. */
@@ -27,13 +49,28 @@ export interface AlbumChange {
   readonly published?: boolean;
   /** Soft deletion: sets `deleted_at` and a new deletion generation. */
   readonly deleted?: true;
+  /** The digest of the manifest just applied. */
+  readonly manifest_digest?: string;
+}
+
+/** The delivery fields one slot is overwritten with (A20). */
+export interface SlotUpdate {
+  readonly id: string;
+  readonly name: string;
+  readonly spec: Readonly<Record<string, unknown>> | null;
+  readonly state: SlotStateValue;
+  readonly title: string | null;
+  readonly brief: string | null;
 }
 
 export interface NewAlbum {
   readonly id: string;
   readonly game_id: string;
   readonly name: string;
-  readonly slots: readonly { readonly id: string; readonly name: string; readonly position: number }[];
+  readonly exporter: string;
+  /** Binds the album to a slot manifest (only A20 creates bound albums). */
+  readonly manifest?: { readonly pack: string; readonly digest: string };
+  readonly slots: readonly (NewSlot & { readonly state?: SlotStateValue })[];
   readonly cells: readonly CellRecord[];
 }
 
@@ -83,6 +120,12 @@ export interface AlbumStore {
   snapshot(tx: Tx): Promise<void>;
   /** The album of the game, deleted ones included, without locking; malformed ids name none. */
   find(tx: Tx, gameId: string, albumId: string): Promise<AlbumRecord | undefined>;
+  /**
+   * Serialises manifest applications of one pack until the transaction ends (the first one creates the album, the next
+   * ones find it), then the album bound to `(game, pack)` locked FOR UPDATE — deleted ones included, the pair is unique
+   * over the whole table.
+   */
+  lockPack(tx: Tx, gameId: string, pack: string): Promise<AlbumRecord | undefined>;
   /** The album row locked FOR UPDATE (every multi-cell write and head write) or FOR SHARE (copy's source). */
   lock(tx: Tx, gameId: string, albumId: string, mode: "UPDATE" | "SHARE"): Promise<AlbumRecord | undefined>;
   /** Slots in order. */
@@ -108,11 +151,19 @@ export interface AlbumStore {
         readonly isNew: boolean;
       }[];
       readonly removedSlotIds: readonly string[];
+      /** Kept slots whose spec goes (their products changed). */
+      readonly clearedSpecSlotIds: readonly string[];
       readonly removedCellIds: readonly string[];
       readonly renumbered: readonly { readonly id: string; readonly ordinal: number }[];
       readonly added: readonly Omit<CellRecord, "item_id">[];
     },
   ): Promise<void>;
+  /** A manifest application (A20): overwrites these slots' delivery fields (and names). */
+  updateSlots(tx: Tx, albumId: string, slots: readonly SlotUpdate[]): Promise<void>;
+  /** A manifest application: appends slots (state ACTIVE) and their cells. */
+  addSlots(tx: Tx, albumId: string, slots: readonly NewSlot[], cells: readonly CellRecord[]): Promise<void>;
+  /** A manifest application: removes cells (their items leave the album). */
+  removeCells(tx: Tx, albumId: string, cellIds: readonly string[]): Promise<void>;
   /** Defers `cells_album_item` for the rest of the transaction, so swaps within one write pass. */
   deferItemUniqueness(tx: Tx): Promise<void>;
   setItems(tx: Tx, changes: readonly { readonly cell_id: string; readonly item_id: string | null }[]): Promise<void>;
@@ -123,6 +174,11 @@ export interface AlbumStore {
   duplicatedItems(tx: Tx, albumId: string): Promise<ReadonlySet<string>>;
   /** Distinct items placed in the album (no lock). */
   itemIds(tx: Tx, albumId: string): Promise<string[]>;
+  /** The game's albums that are not deleted: id, name, delivery exporter, state, and whether some slot has a spec. */
+  configRows(
+    tx: Tx,
+    gameId: string,
+  ): Promise<{ id: string; name: string; exporter: string; state: AlbumStateValue; has_spec: boolean }[]>;
   list(tx: Tx, plan: AlbumListPlan): Promise<{ rows: AlbumListRecord[]; total: number }>;
   /** Placements of an item in the game's albums that are not deleted, by album id. */
   placements(

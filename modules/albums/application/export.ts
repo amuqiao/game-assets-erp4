@@ -38,12 +38,14 @@ export const EXPORT_JOB_TYPE = "albums.export";
 
 export interface ExportParams {
   readonly album_id: string;
-  readonly format: string;
+  /** Absent: the album's delivery exporter (resolved at admission and frozen in the basis). */
+  readonly format?: string | undefined;
 }
 
-/** What admission freezes: the revision of the published album the request saw. */
+/** What admission freezes: the revision of the published album the request saw, and the format it resolved to. */
 export interface ExportBasis {
   readonly album_revision: number;
+  readonly format: string;
 }
 
 /** The type's own result (the engine adds `files[]` next to it). */
@@ -102,10 +104,11 @@ export async function exportPrecheck(tx: Tx, deps: ExportDeps, gameId: string, a
 
 /** The admission hook: the format exists (EXPORTER_NOT_FOUND) and the revision is frozen. */
 export async function admitExport(tx: Tx, deps: ExportDeps, gameId: string, params: ExportParams) {
-  exporterOf(requireGame(deps, gameId), params.format);
   const album = await deps.store.find(tx, gameId, params.album_id);
   if (album === undefined) throw notFound(params.album_id);
-  return { album_revision: album.revision } satisfies ExportBasis;
+  const format = params.format ?? album.exporter;
+  exporterOf(requireGame(deps, gameId), format);
+  return { album_revision: album.revision, format } satisfies ExportBasis;
 }
 
 interface ExportRead {
@@ -292,17 +295,17 @@ export async function runExport(
   params: ExportParams,
   basis: ExportBasis,
 ) {
-  const exporter = exporterOf(requireGame(deps, gameId), params.format);
+  const exporter = exporterOf(requireGame(deps, gameId), basis.format);
   const read = await deps.database.transaction((tx) => readExport(tx, deps, gameId, params, basis));
   const snapshot = snapshotOf(read, await readBytes(deps, read));
   const entries = exporter === null ? genericEntries(snapshot) : gameEntries(exporter, snapshot);
   const paths = entryPathProblems(entries);
-  if (paths.length > 0) throw outputInvalid(params.format, paths);
+  if (paths.length > 0) throw outputInvalid(basis.format, paths);
   const base = fileBase(read.album.name);
-  const name = exporter === null ? `${base}.zip` : `${base}.${params.format}.zip`;
+  const name = exporter === null ? `${base}.zip` : `${base}.${basis.format}.zip`;
   const zip = await io.zip(entries);
   // Aborted after the packing finished: the ZIP is dropped, not written.
   io.signal.throwIfAborted();
   const file = await io.writeFile(name, ZIP_MEDIA_TYPE, zip);
-  return { value: { album_revision: read.album.revision, format: params.format } satisfies ExportValue, files: [file] };
+  return { value: { album_revision: read.album.revision, format: basis.format } satisfies ExportValue, files: [file] };
 }

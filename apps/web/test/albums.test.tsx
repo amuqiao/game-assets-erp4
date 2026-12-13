@@ -90,6 +90,14 @@ test("the card view shows a card per album with its state and fill; a card opens
 
 test("新建 builds N slots from the product × count template, then opens the new album", async () => {
   server.use(
+    http.get("/api/games/:gameId/exporters", () =>
+      HttpResponse.json({
+        items: [{ format: "zip", title: "通用 ZIP", description: "d", origin: "PLATFORM" }],
+        page: 1,
+        page_size: 100,
+        total: 1,
+      }),
+    ),
     http.post(LIST, async ({ request }) => {
       await record(request);
       return HttpResponse.json({ ...albumHead(2), id: NEW_ID, name: "第三册" }, { status: 201 });
@@ -119,6 +127,7 @@ test("新建 builds N slots from the product × count template, then opens the n
       ifMatch: null,
       body: {
         name: "第三册",
+        exporter: "zip",
         slots: [1, 2, 3].map((n) => ({ name: `册位 ${n}`, requirements })),
       },
     },
