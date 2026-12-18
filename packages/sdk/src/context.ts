@@ -53,8 +53,8 @@ export interface GameLogger {
 }
 
 export interface GameContext<P> {
-  /** 仅声明了 model_render 的生产叶子可用，固定读取已绑定的两件。 */
-  renderModel?(): Promise<{ png: Uint8Array; image_id: string; width: number; height: number }>;
+  /** 仅模型转皮肤任务可用，平台读取已绑定模型的正式渲染记录。 */
+  readModelRender?(): Promise<{ png: Uint8Array; image_id: string; width: number; height: number }>;
   readonly job_id: string;
   readonly params: P;
   /**

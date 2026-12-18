@@ -41,8 +41,8 @@
 
 ## 三维生产原件
 
-将 `modelAsset`、`renderRecipe` 从 `@erp4/sdk` 加入游戏的 `products`。各游戏分别登记，原件可以独立换版。两类原件都不进游戏素材包。出图由游戏另行登记生产任务，见[执行器操作手册](../../tooling/blender/README.md)。
+将 `modelAsset` 从 `@erp4/sdk` 加入游戏的 `products`。渲染参数用 `RenderRecipeContent` 校验，模型的持久渲染记录由平台管理。模型原件不进游戏素材包。出图使用平台任务，见[执行器操作手册](../../tooling/blender/README.md)。
 
 - **三维模型**　导入 `model_asset` 时填写名称 `name`、实际来源 `origin`、许可 `license`。服务端从自包含的 GLB 2.0 读取网格、材质、图元数量。文件最多 64 MiB，JSON 块最多 4 MiB。只支持单一内嵌缓冲区，图片须以缓冲视图内嵌 PNG 或 JPEG。拒绝 URI、扩展和稀疏访问器。顶点位置须为浮点 VEC3。其余结构上限见 [静态检查](src/glb.ts)。入库不验证完整场景、图片解码或最终渲染效果。
-- **渲染配方**　导入 `render_recipe` 时只填写名称，配方文件为 UTF-8 JSON，最多 16 KiB。[单张出图示例](examples/render-recipe.json) 的字段均必填。用途为 `preview` 或 `render`，投影为 `orthographic` 或 `perspective`，水平角与俯仰角分别在 ±180°、±90° 内，灯光为 `studio` 或 `daylight`，宽高分别为 1–4096 像素的整数，透明背景由布尔值指定。禁止添加路径、指令和其他字段。用途只描述预期效果，导入不会启动任务。
-- **管理**　从工作台素材库按产品导入和查询。更换原件或调整配方时新建件，旧件保留。在库件按现有引用检查移入回收站，恢复后可重新下载。原件 ZIP 保留 GLB 和 JSON 字节，名称按件 ID 生成。命令示例见 [CLI](../../apps/cli/README.md#三维原件导入)。
+- **渲染配方**　共享渲染预设在模型详情或 API 维护，参数为 JSON。[单张出图示例](examples/render-recipe.json) 的字段均必填。用途为 `PREVIEW` 或 `RENDER`，投影为 `ORTHOGRAPHIC` 或 `PERSPECTIVE`，水平角与俯仰角分别在 ±180°、±90° 内，灯光为 `STUDIO` 或 `DAYLIGHT`，`pixel_width` 和 `pixel_height` 为 1–4096 像素的整数（首个接入游戏的正式图单边最多 2048），透明背景由布尔值指定。禁止添加路径、指令和其他字段。选择预设只复制参数，提交渲染任务才启动计算。
+- **管理**　从工作台素材库按产品导入和查询。更换模型原件时新建件，旧件保留。调整预设不改历史记录，模型按现有引用检查移入回收站，恢复后可重新下载。原件 ZIP 保留 GLB，交接包另含选定渲染图及参数。命令示例见 [CLI](../../apps/cli/README.md#三维原件导入与渲染)。

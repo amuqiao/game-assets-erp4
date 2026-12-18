@@ -93,6 +93,7 @@ describe("assembleHost", () => {
       ["items.reclaim_blobs", "PLAIN", "LEAF", "jobs.default"],
       ["albums.allocate", "OBJECT_ACTION", "LEAF", "albums.allocate"],
       ["albums.export", "OBJECT_ACTION", "LEAF", "albums.export"],
+      ["production.render_model", "PLAIN", "LEAF", "production.render"],
       ["products.apply", "OBJECT_ACTION", "LEAF", "products.apply"],
       ["notes.tally", "PLAIN", "LEAF", "jobs.default"],
       ["notes.write", "PRODUCTION", "LEAF", "jobs.default"],
@@ -141,8 +142,8 @@ describe("assembleHost", () => {
       ["bead_bus2.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
-      ["bead_bus2.model_preview", "PRODUCTION", "LEAF", "production.render"],
-      ["bead_bus2.model_render", "PRODUCTION", "LEAF", "production.render"],
+
+      ["bead_bus2.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
@@ -288,6 +289,7 @@ describe("game Job types", () => {
       "items.reclaim_blobs",
       "albums.allocate",
       "albums.export",
+      "production.render_model",
       "products.apply",
       "card.draw",
       "deck.build",

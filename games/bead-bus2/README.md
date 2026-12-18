@@ -23,8 +23,7 @@
 | `artwork` 画作 | PNG（调色板像素，一像素一珠，透明为空格） | — |
 | `level` 关卡 | JSON `bead-bus2-level@2`（含获胜见证） | `artwork` |
 | `model_asset` 三维模型 | 自包含 GLB 2.0，记录来源和许可 | 独立原稿，不进游戏素材包 |
-| `render_recipe` 渲染配方 | 单张出图规格 JSON，见 [SDK 导入说明](../../packages/sdk/README.md#三维生产原件) | 独立配方，可供不同模型选用 |
-| `model_preview` 模型预览 | 单张 PNG，只供评审 | [模型出图](src/server/model-render.ts)用 `bead_bus2.model_preview` 绑定模型和预览配方。正式配方通过 `bead_bus2.model_render` 生成单帧 `skin_image`，见[操作手册](../../tooling/blender/README.md) |
+| 模型渲染与转皮肤 | 模型详情管理渲染记录和共享预设 | 平台任务 `production.render_model` 生成记录，`bead_bus2.model_skin` 将指定正式图登记为 `skin_image`，保留模型来源并沿用槽校验 |
 | `reference_image` 参考图 | PNG（宽高由服务端量出；可在素材库导入） | `style` 可选（生成时带的画风） |
 | `style` 画风 | JSON `application/vnd.erp4.style+json`（描述、禁止事项、提示词前缀；抽屉按字段显示） | `references` → `reference_image` 1–8 张（恢复必需、随件并入原料） |
 | `skin_image` 皮肤图 | PNG 单图或等宽帧横条（GIVEN 目标槽、帧数、帧宽、可选状态通道与状态名，以及可选的层名 `layers`、锚点 `anchors`、零件套 `assembly`；宽、高、透明由服务端量出；入库核对宽 = 帧宽 × 帧数、高能按层数等分；抽屉显示帧 / 播放 / 原图，分层件显示分层 / 原图） | `style`（生成时绑定，切出的块不带）；`sliced_from` → `asset_sheet`；`derived_from_skin`、`derived_from_reference` 多件可选（目前只作来源） |

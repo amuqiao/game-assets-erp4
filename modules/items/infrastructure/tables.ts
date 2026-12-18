@@ -162,3 +162,34 @@ export const gradeTombstones = itemsSchema.table(
     }).onDelete("cascade"),
   ],
 );
+
+/** 渲染记录随模型清除。封面采用同模型唯一的标记。 */
+export const modelRenders = itemsSchema.table(
+  "model_renders",
+  {
+    id: uuid("id").primaryKey(),
+    model_id: uuid("model_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    recipe: jsonb("recipe").notNull(),
+    model_sha256: text("model_sha256").notNull(),
+    image_id: text("image_id").notNull(),
+    content_sha256: text("content_sha256").notNull(),
+    content_size_bytes: bytes("content_size_bytes").notNull(),
+    is_cover: boolean("is_cover").notNull().default(false),
+    created_at: at("created_at").notNull(),
+  },
+  (t) => [
+    index("model_renders_model_created").on(t.model_id, t.created_at, t.id),
+    index("model_renders_content").on(t.content_sha256),
+    uniqueIndex("model_renders_cover").on(t.model_id).where(sql`${t.is_cover}`),
+    check("model_renders_digest", sql`${t.content_sha256} ~ '^[a-f0-9]{64}$' AND ${t.model_sha256} ~ '^[a-f0-9]{64}$'`),
+    check("model_renders_size", sql`${t.content_size_bytes} > 0`),
+  ],
+);
+export const renderPresets = itemsSchema.table("render_presets", {
+  game_id: text("game_id").primaryKey(),
+  presets: jsonb("presets").notNull(),
+  revision: integer("revision").notNull(),
+});

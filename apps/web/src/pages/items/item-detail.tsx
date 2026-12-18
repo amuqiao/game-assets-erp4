@@ -34,6 +34,7 @@ import {
   useItemLineage,
   useItemText,
 } from "../../api/queries/items.ts";
+import { isModelProduct } from "../../api/queries/model-renders.ts";
 import { playerFor, usePlayers } from "../../api/queries/play.ts";
 import { AudioPlayer } from "../../components/content/audio-player.tsx";
 import { FramePlayer } from "../../components/content/frame-player.tsx";
@@ -54,6 +55,7 @@ import { itemContentUrl } from "../../lib/urls.ts";
 import { AudioOriginal } from "./audio-original.tsx";
 import { ItemAuditTrail } from "./audit-trail.tsx";
 import { ITEM_DRAWER_WIDTH, ItemReport, KeyAttributes } from "./item-report.tsx";
+import { ModelRenders } from "./model-renders.tsx";
 import { Placements } from "./placements.tsx";
 import { PlayButton, PreviewPicture } from "./play.tsx";
 
@@ -513,12 +515,22 @@ export function ItemDetail({ gameId, item, products, open }: ItemDetailProps) {
         </Flex>
       </Flex>
       <KeyAttributes item={item} product={product} />
-      <Section title="原件">
-        <Flex vertical gap="middle">
-          <ContentPreview gameId={gameId} item={item} product={product} />
-          <SourceImageWall gameId={gameId} item={item} products={products} />
-        </Flex>
-      </Section>
+      {isModelProduct(product) ? (
+        <ModelRenders
+          key={item.id}
+          gameId={gameId}
+          modelId={item.id}
+          title={item.title}
+          deleted={item.deleted_at !== null}
+        />
+      ) : (
+        <Section title="原件">
+          <Flex vertical gap="middle">
+            <ContentPreview gameId={gameId} item={item} product={product} />
+            <SourceImageWall gameId={gameId} item={item} products={products} />
+          </Flex>
+        </Section>
+      )}
       {item.report === null ? null : (
         <Section title="报告">
           <ItemReport gameId={gameId} item={item} />

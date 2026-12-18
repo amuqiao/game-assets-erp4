@@ -13,7 +13,6 @@ import {
   defineProduct,
   modelAsset,
   REPORT_MEDIA_TYPE,
-  renderRecipe,
 } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import {
@@ -59,7 +58,7 @@ import {
   validateLevelContent,
   validateSpriteContent,
 } from "./src/server/index.ts";
-import { modelPreview, modelPreviewJob, modelRenderJob } from "./src/server/model-render.ts";
+import { modelSkinJob } from "./src/server/model-render.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
@@ -1038,8 +1037,6 @@ export const beadBus2Game = defineGame({
     assetSheet,
     ...AUDIO_PRODUCTS,
     modelAsset,
-    renderRecipe,
-    modelPreview,
   ],
   jobs: [
     ...CHAIN_JOBS,
@@ -1055,8 +1052,7 @@ export const beadBus2Game = defineGame({
     skinPartsGenerate,
     ...SHEET_JOBS,
     ...AUDIO_JOBS,
-    modelPreviewJob,
-    modelRenderJob,
+    modelSkinJob,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

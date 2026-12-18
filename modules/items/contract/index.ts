@@ -1,3 +1,7 @@
+import type { ModelRender } from "./model-renders.ts";
+
+export type { ModelRender, RenderPreset } from "./model-renders.ts";
+
 // Public contract of the items module (pure declarations): the shared item schemas other modules' routes reuse, and the
 // items service the host injects into modules that depend on `items` (production creates items, locks inputs, freezes
 // ladders and judges `matched` through it; it never reaches into items' internals).
@@ -221,6 +225,8 @@ export interface ProductAudit {
 }
 
 export interface ItemsService {
+  saveRender(tx: Tx, gameId: string, render: ModelRender): Promise<void>;
+  rendersByIds(tx: Tx, gameId: string, ids: readonly string[]): Promise<readonly ModelRender[]>;
   /** The attributes under the new names with the backfill (ADR-0043 §5); pure. */
   migrateAttributes(
     target: LifecycleTargetInput,

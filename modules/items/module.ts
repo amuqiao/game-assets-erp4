@@ -1,3 +1,5 @@
+import { saveRender } from "./application/model-renders.ts";
+import { modelRenderRoutes } from "./interface/model-render-routes.ts";
 // The items module (ADR-0012 §1): items, their files, sources and grades. Depends on `games` for the last declaration
 // of products that left the code and on `jobs` for the export Job (I10). Builds the items service (other modules create
 // items, lock inputs, freeze ladders, judge `matched` and count stock through it), the routes I2–I11, L1–L5 and D1, the
@@ -137,6 +139,8 @@ export function itemsParts(options: ItemsPartsOptions) {
   const contentMaxBytes = (gameId: string, productId: string): number =>
     options.registry.game(gameId)?.products.find((p) => p.id === productId)?.media.max_bytes ?? options.importMaxBytes;
   const service: ItemsService = {
+    saveRender: (tx, gameId, render) => saveRender(tx, deps, gameId, render),
+    rendersByIds: (tx, gameId, ids) => items.rendersByIds(tx, gameId, ids),
     contentMaxBytes,
     createItems: (tx, input) =>
       createItemsIn(tx, create, input, { at: (index) => ["items", index], action: "ITEM_CREATE", import_key: null }),
@@ -246,7 +250,7 @@ export function itemsParts(options: ItemsPartsOptions) {
     deps,
     useCases,
     service,
-    routes,
+    routes: [...routes, ...modelRenderRoutes({ database: options.database, storage: options.storage, deps })],
     trashKind,
     configChecker,
     jobs,

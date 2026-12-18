@@ -33,6 +33,7 @@ export interface RequestOptions {
 }
 
 export interface Answer {
+  readonly etag: string | null;
   readonly status: number;
   readonly ok: boolean;
   readonly body: unknown;
@@ -64,7 +65,7 @@ export async function call(method: string, url: string, options: RequestOptions 
   } catch (error) {
     throw new Failure(`api 的响应不是合法 JSON（${response.status}）：${reasonOf(error)}`);
   }
-  return { status: response.status, ok: response.ok, body: answer };
+  return { status: response.status, ok: response.ok, body: answer, etag: response.headers.get("etag") };
 }
 
 /** 一次调用；失败的 problem 写到标准错误并返回 `undefined`。 */

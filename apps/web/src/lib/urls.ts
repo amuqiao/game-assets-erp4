@@ -23,3 +23,7 @@ export const evidenceContentUrl = (gameId: string, evidenceId: string): string =
 /** V2: a piece of audio evidence's bytes as the provider returned them (kept 7 days; 410 once it has expired). */
 export const audioEvidenceContentUrl = (gameId: string, evidenceId: string): string =>
   `/api/games/${encodeURIComponent(gameId)}/audio-evidence/${encodeURIComponent(evidenceId)}/content`;
+
+/** I13，模型拥有的渲染原图。 */
+export const modelRenderUrl = (gameId: string, modelId: string, renderId: string) =>
+  `/api/games/${encodeURIComponent(gameId)}/items/${encodeURIComponent(modelId)}/renders/${encodeURIComponent(renderId)}/content`;

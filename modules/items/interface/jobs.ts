@@ -5,11 +5,13 @@
 //   (ADR-0018 §4), INTERNAL (only the system schedule submits it, agent 裁决，M5), batch by batch in transactions of
 //   their own until a batch comes back short.
 import { DEFAULT_QUEUE, defineJob, defineQueue, type FilesLeafContext } from "@erp4/jobs";
-import { BATCH_LIMIT, type Database, type ModuleSchedule, type ObjectStorage, zipInPool } from "@erp4/platform";
+import { type Database, type ModuleSchedule, type ObjectStorage, zipInPool } from "@erp4/platform";
 import { z } from "zod";
-import { checkExportIds, EXPORT_JOB_TYPE, type ExportDeps, runItemExport } from "../application/export-items.ts";
-import type { BlobLedger, ItemStore } from "../application/ports.ts";
+import { checkExportIds, EXPORT_JOB_TYPE, runItemExport } from "../application/export-items.ts";
+import { selectModels } from "../application/model-export.ts";
+import type { BlobLedger, ExportDeps, ItemStore } from "../application/ports.ts";
 import { reclaimBlobs } from "../application/reclaim-blobs.ts";
+import { ItemExport as ExportParams } from "./schemas.ts";
 
 export const EXPORT_QUEUE = defineQueue({ name: "items.export", workerConcurrency: 1 });
 
@@ -23,10 +25,6 @@ export const RECLAIM_SCHEDULE: ModuleSchedule = {
   cron: "30 3 * * *",
   job: { type: RECLAIM_JOB_TYPE, params: { retention_days: 30 } },
 };
-
-const ExportParams = z.strictObject({
-  item_ids: z.array(z.string()).min(1).max(BATCH_LIMIT).meta({ title: "件" }),
-});
 
 const ReclaimParams = z.strictObject({ retention_days: z.int().min(1).meta({ title: "无引用保留天数" }) });
 
@@ -42,7 +40,7 @@ function gameOf(gameId: string | null): string {
 
 export interface ItemsJobDeps {
   readonly database: Pick<Database, "transaction">;
-  readonly items: Pick<ItemStore, "records">;
+  readonly items: Pick<ItemStore, "records" | "rendersByIds">;
   readonly ledger: BlobLedger;
   readonly storage: Pick<ObjectStorage, "delete">;
   readonly readObject: ExportDeps["readObject"];
@@ -52,7 +50,7 @@ export function itemsJobTypes(deps: ItemsJobDeps) {
   const exportType = defineJob({
     type: EXPORT_JOB_TYPE,
     title: "导出原件",
-    description: "把所选件的原件打包成 ZIP，经 Job 下载",
+    description: "打包所选原件、模型交接包或渲染图，经 Job 下载",
     visibility: "PUBLIC",
     kind: "PLAIN",
     execution: "LEAF",
@@ -63,6 +61,16 @@ export function itemsJobTypes(deps: ItemsJobDeps) {
     queue: EXPORT_QUEUE.name,
     admit: async (tx, request) => {
       await checkExportIds(tx, deps.items, gameOf(request.game_id), request.params.item_ids, "/params");
+      if (request.params.model_export)
+        await selectModels(
+          tx,
+          deps.items,
+          gameOf(request.game_id),
+          request.params.item_ids,
+          request.params.model_export,
+          "/params",
+          true,
+        );
       return {};
     },
     execute: (ctx: FilesLeafContext<z.output<typeof ExportParams>>, params) =>

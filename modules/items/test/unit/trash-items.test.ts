@@ -128,6 +128,7 @@ function setup(
     catalogs: { game: () => ({}), load: async () => products },
     trash: store(world),
     items: {
+      renderDigests: async () => [],
       grade: async (_tx: Tx, ids: readonly string[], grades: unknown) => {
         world.graded.push({ ids, grades });
         return new Map();

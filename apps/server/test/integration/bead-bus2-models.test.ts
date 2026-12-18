@@ -63,24 +63,16 @@ const model = {
   bytes: triangle(1),
 };
 const recipe = {
-  product: "render_recipe",
-  attributes: { name: "侧面小样" },
-  type: "application/json",
-  ext: "json",
-  bytes: Buffer.from(
-    JSON.stringify({
-      version: 1,
-      purpose: "preview",
-      projection: "orthographic",
-      yaw_deg: -45,
-      pitch_deg: 20,
-      light: "studio",
-      width: 512,
-      height: 256,
-      transparent: true,
-    }),
-  ),
-};
+  version: 1,
+  purpose: "PREVIEW",
+  projection: "ORTHOGRAPHIC",
+  yaw_deg: -45,
+  pitch_deg: 20,
+  light: "STUDIO",
+  pixel_width: 512,
+  pixel_height: 256,
+  transparent: true,
+} as const;
 const skin = {
   product: "skin_image",
   attributes: { target_slot: "home.bus", frames: 1, frame_width: 2 },
@@ -88,7 +80,7 @@ const skin = {
   ext: "png",
   bytes: Buffer.from(encodePng({ width: 2, height: 1, data: new Uint8Array([180, 10, 20, 255, 0, 0, 0, 0]) })),
 };
-type Original = typeof model | typeof recipe | typeof skin;
+type Original = typeof model | typeof skin;
 
 async function trashAction(action: "purge" | "restore", id: string) {
   const entries = [{ kind: "ITEM", id, deletion_generation: 1 }];
@@ -119,7 +111,7 @@ async function upload(
 }
 
 test("refuses disguised content and caller-provided measurements before registration", async () => {
-  for (const file of [model, recipe]) {
+  for (const file of [model]) {
     const rejected = await upload({ ...file, bytes: Buffer.from("{}") }, `bad-${file.ext}`);
     expect(rejected.body).toMatchObject({ code: "ITEM_CONTENT_INVALID" });
   }
@@ -128,13 +120,14 @@ test("refuses disguised content and caller-provided measurements before registra
 });
 
 test("independent, game-scoped originals survive trash, restore and raw ZIP export", async () => {
-  expect(products).toHaveLength(2);
+  expect(products.map((p) => p.id)).toEqual(["model_asset"]);
+  expect(beadBus2Game.products.some((p) => p.id === "model_preview")).toBe(false);
   for (const product of products) {
     expect(product.importable).toBe(true);
     expect(product.delivery).toBeUndefined();
   }
   const originals = new Map<string, Original>();
-  for (const file of [model, recipe]) {
+  for (const file of [model]) {
     const key = `first-${file.ext}`;
     const created = await upload(file, key);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -145,8 +138,7 @@ test("independent, game-scoped originals survive trash, restore and raw ZIP expo
     expect(detail.body).toMatchObject({
       product_id: file.product,
       title: file.attributes.name,
-      attributes:
-        file === model ? { ...model.attributes, mesh_count: 1, material_count: 0 } : { width: 512, height: 256 },
+      attributes: { ...model.attributes, mesh_count: 1, material_count: 0 },
       content: { sha256: createHash("sha256").update(file.bytes).digest("hex"), media_type: file.type },
     });
     const other = await upload(file, key, "studio");
@@ -196,102 +188,147 @@ test("independent, game-scoped originals survive trash, restore and raw ZIP expo
     expect(Buffer.from(entries[`${id}.${file.ext}`] as Uint8Array)).toEqual(file.bytes);
 });
 
-// 真机出图包含两次容器冷启动与两次 CPU 渲染。
-test("model jobs use frozen inputs, or refuse execution if no renderer was deployed", async () => {
+test("shared presets are scoped, versioned and cannot overwrite a concurrent edit", async () => {
+  const path = "/render-presets";
+  const list = await call(h, "GET", path, { game });
+  expect(list.body).toEqual({ presets: [] });
+  const body = { presets: [{ name: "斜侧面", recipe }] };
+  expect((await call(h, "PUT", path, { game, body })).status).toBe(428);
+  const put = () => call(h, "PUT", path, { game, body, ifMatch: list.etag as string });
+  const writes = await Promise.all([put(), put()]);
+  expect(writes.map((r) => r.status).sort()).toEqual([200, 412]);
+  expect((await call(h, "GET", path, { game: "studio" })).body).toEqual({ presets: [] });
+  const saved = await call(h, "GET", path, { game });
+  expect(saved.body).toEqual(body);
+  expect(saved.etag).not.toBe(list.etag);
+  const invalid = await call(h, "PUT", path, {
+    game,
+    body: { presets: [...body.presets, ...body.presets] },
+    ifMatch: saved.etag as string,
+  });
+  expect(invalid.status).toBe(400);
+});
+
+test("model jobs keep exact records, refuse forged sources and protect shared images", async () => {
   const original = await upload(model, "job-model");
-  const plan = await upload(recipe, "job-preview");
   expect(original.status).toBe(201);
-  expect(plan.status).toBe(201);
-  const submit = (type: string, params: Record<string, string>) =>
-    call(h, "POST", "/jobs", { game, body: { type, params } });
-  const input = { model: original.body.id, recipe: plan.body.id };
-  for (const role of ["model", "recipe"] as const) {
-    const forged = await upload(skin, `forged-${role}`, game, [{ role, item_id: input[role], position: null }]);
-    expect(forged.body).toMatchObject({
-      code: "ITEM_ATTRIBUTE_INVALID",
-      errors: [expect.objectContaining({ pointer: "/metadata/sources/0/role", code: "NOT_ALLOWED" })],
-    });
-  }
+  const id: string = original.body.id;
+  const other = (await upload({ ...model, bytes: triangle(4) }, "job-other")).body.id;
+  const forged = await upload(skin, "forged-model", game, [{ role: "model", item_id: id, position: null }]);
+  expect(forged.body).toMatchObject({
+    code: "ITEM_ATTRIBUTE_INVALID",
+    errors: [expect.objectContaining({ pointer: "/metadata/sources/0/role", code: "NOT_ALLOWED" })],
+  });
   const existing = await upload(skin, "flat-skin");
-  expect(existing.status, JSON.stringify(existing.body)).toBe(201);
+  expect(existing.status).toBe(201);
   expect((await call(h, "DELETE", `/items/${existing.body.id}`, { game })).status).toBe(204);
   expect((await trashAction("restore", existing.body.id)).status).toBe(200);
-  const preview = await submit("bead_bus2.model_preview", { ...input, name: "三角形预览" });
+  const submit = (type: string, params: Record<string, unknown>) =>
+    call(h, "POST", "/jobs", { game, body: { type, params } });
+  const jobType = "production.render_model";
+  const input = { model: id, name: "三角形", recipe };
+  const records = `/items/${id}/renders`;
+  expect((await call(h, "GET", records, { game })).body).toMatchObject({ items: [], cover_id: null });
+  expect((await call(h, "GET", records, { game: "studio" })).status).toBe(404);
+  const preview = await submit(jobType, input);
   if (!blenderImage) {
     expect(preview.status, JSON.stringify(preview.body)).toBe(422);
-    expect(preview.body).toMatchObject({ code: "VALIDATION_FAILED" });
     expect(preview.body.detail).toContain("Blender");
     return;
   }
   expect(preview.status, JSON.stringify(preview.body)).toBe(202);
-  const wrong = await submit("bead_bus2.model_render", { ...input, target_slot: "home.bus" });
-  expect(wrong.status).toBe(422);
-  const formal = await upload(
-    {
-      ...recipe,
-      bytes: Buffer.from(
-        JSON.stringify({
-          ...JSON.parse(recipe.bytes.toString()),
-          purpose: "render",
-          projection: "perspective",
-          yaw_deg: 25,
-          width: 256,
-        }),
-      ),
-    },
-    "job-formal",
-  );
-  const oversized = await upload(
-    {
-      ...recipe,
-      bytes: Buffer.from(JSON.stringify({ ...JSON.parse(recipe.bytes.toString()), purpose: "render", width: 2049 })),
-    },
-    "job-too-wide",
-  );
-  expect(oversized.status).toBe(201);
-  const rejected = await submit("bead_bus2.model_render", {
-    ...input,
-    recipe: oversized.body.id,
-    target_slot: "home.bus",
-  });
+  const formal = { ...recipe, purpose: "RENDER", projection: "PERSPECTIVE", pixel_width: 256 };
+  const rejected = await submit(jobType, { ...input, recipe: { ...formal, pixel_width: 2049 } });
   expect(rejected.status).toBe(422);
   expect(rejected.body.errors).toContainEqual(
     expect.objectContaining({ pointer: "/params/recipe", code: "OUT_OF_RANGE" }),
   );
-  const render = await submit("bead_bus2.model_render", { ...input, recipe: formal.body.id, target_slot: "home.bus" });
-  expect(render.status, JSON.stringify(render.body)).toBe(202);
-  const outputs: { id: string; source: string }[] = [];
-  for (const [jobId, product, source, width] of [
-    [preview.body.id, "model_preview", plan.body.id, 512],
-    [render.body.id, "skin_image", formal.body.id, 256],
+  const render = await submit(jobType, { ...input, recipe: formal });
+  expect(render.status).toBe(202);
+  for (const [jobId, params] of [
+    [preview.body.id, recipe],
+    [render.body.id, formal],
   ] as const) {
     const job = await settled(h, jobId, game);
     expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
     expect(job.basis.model_render).toMatchObject({
       image_id: blenderImage,
       model_sha256: original.body.content.sha256,
-      recipe_sha256: (source === plan.body.id ? plan : formal).body.content.sha256,
+      recipe: params,
     });
-    const item = (await call(h, "GET", `/items/${job.result.items[0].item_id}`, { game })).body;
-    expect(item).toMatchObject({
-      product_id: product,
-      attributes: { render_image_id: blenderImage, width, height: 256 },
-      content: { media_type: "image/png" },
+    expect(job.result.render_id).toBe(jobId);
+  }
+  const old = await call(h, "GET", "/render-presets", { game });
+  expect(
+    (await call(h, "PUT", "/render-presets", { game, ifMatch: old.etag as string, body: { presets: [] } })).status,
+  ).toBe(200);
+  const list = await call(h, "GET", records, { game });
+  expect(list.body.total).toBe(2);
+  const renderId = render.body.id;
+  const previewId = preview.body.id;
+  expect(list.body.items).toContainEqual(expect.objectContaining({ id: renderId, recipe: formal, model_id: id }));
+  const cover = { render_id: renderId };
+  expect((await call(h, "PUT", `/items/${other}/render-cover`, { game, body: cover })).status).toBe(404);
+  expect((await call(h, "PUT", `/items/${id}/render-cover`, { game, body: cover })).status).toBe(204);
+  const thumb = { item_id: id, ...cover };
+  expect((await call(h, "GET", `/items/${id}`, { game })).body.thumbnail).toEqual(thumb);
+  const download = () =>
+    h.app.inject({ method: "GET", url: `/api/games/${game}${records}/${renderId}/content`, headers: HOST });
+  const png = await download();
+  expect(png.statusCode).toBe(200);
+  const promote = (r: string) => submit("bead_bus2.model_skin", { model: id, render_id: r, target_slot: "home.bus" });
+  expect((await promote(previewId)).status).toBe(422);
+  const registered = await promote(renderId);
+  expect(registered.status, JSON.stringify(registered.body)).toBe(202);
+  const job = await settled(h, registered.body.id, game);
+  expect(job.state, JSON.stringify(job.failure)).toBe("SUCCEEDED");
+  const skinId = job.result.items[0].item_id;
+  const item = (await call(h, "GET", `/items/${skinId}`, { game })).body;
+  expect(item).toMatchObject({
+    product_id: "skin_image",
+    attributes: { render_id: renderId, render_image_id: blenderImage, width: 256, height: 256 },
+    content: { sha256: createHash("sha256").update(png.rawPayload).digest("hex") },
+  });
+  expect(item.sources).toContainEqual(
+    expect.objectContaining({ role: "model", item: expect.objectContaining({ id }) }),
+  );
+  const pack = (modelId: string) =>
+    call(h, "POST", "/items:export", {
+      game,
+      body: { item_ids: [modelId], model_export: { kind: "HANDOFF", render_ids: [renderId], include_recipes: true } },
     });
-    outputs.push({ id: item.id, source });
-    expect(item.sources).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ role: "model", item: expect.objectContaining({ id: input.model }) }),
-        expect.objectContaining({ role: "recipe", item: expect.objectContaining({ id: source }) }),
-      ]),
-    );
-  }
-  expect((await call(h, "DELETE", `/items/${input.model}`, { game })).status).toBe(409);
-  for (const { id, source } of outputs) {
-    expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
-    expect((await call(h, "DELETE", `/items/${source}`, { game })).status).toBe(204);
-    expect(await trashAction("restore", id)).toMatchObject({ status: 409, problem: { code: "TRASH_SOURCE_MISSING" } });
-    expect((await trashAction("purge", source)).status).toBe(204);
-    expect(await trashAction("restore", id)).toMatchObject({ status: 409, problem: { code: "TRASH_SOURCE_PURGED" } });
-  }
+  expect((await pack(other)).status).toBe(422);
+  const packed = await pack(id);
+  expect(packed.status, JSON.stringify(packed.body)).toBe(202);
+  const exportJob = await settled(h, packed.body.id, game);
+  expect(exportJob.state, JSON.stringify(exportJob.failure)).toBe("SUCCEEDED");
+  const zip = await h.app.inject({
+    method: "GET",
+    url: `/api/games/${game}/jobs/${exportJob.id}/files/model-handoff.zip`,
+    headers: HOST,
+  });
+  const files = readZip(zip.rawPayload);
+  expect(Buffer.from(files[`${id}/renders/${renderId}.png`] as Uint8Array)).toEqual(png.rawPayload);
+  expect(JSON.parse(new TextDecoder().decode(files[`${id}/recipes/${renderId}.json`]))).toEqual(formal);
+  expect(files["asset-pack.json"]).toBeUndefined();
+  expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(409);
+  expect((await call(h, "DELETE", `/items/${skinId}`, { game })).status).toBe(204);
+  expect((await trashAction("purge", skinId)).status).toBe(204);
+  const blob = async () =>
+    (await h.sql.query("SELECT unreferenced_since FROM items.blobs WHERE sha256=$1", [item.content.sha256])).rows[0];
+  expect(await blob()).toEqual({ unreferenced_since: null });
+  expect((await download()).rawPayload).toEqual(png.rawPayload);
+  expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
+  expect((await trashAction("restore", id)).status).toBe(200);
+  expect((await call(h, "GET", records, { game })).body.cover_id).toBe(renderId);
+  expect((await call(h, "DELETE", `/items/${id}`, { game })).status).toBe(204);
+  expect(
+    (
+      await call(h, "POST", "/trash-entries:batch-purge", {
+        game,
+        body: { entries: [{ id, kind: "ITEM", deletion_generation: 2 }] },
+      })
+    ).body.results[0].status,
+  ).toBe(204);
+  expect((await blob()).unreferenced_since).toBeInstanceOf(Date);
 }, 90000);

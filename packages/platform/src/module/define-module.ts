@@ -78,7 +78,7 @@ export interface TrashEntry {
   readonly id: string;
   readonly title: string;
   /** The item whose content is the thumbnail, null without one. */
-  readonly thumbnail: { readonly item_id: string } | null;
+  readonly thumbnail: { readonly item_id: string; readonly render_id?: string | undefined } | null;
   readonly deleted_at: Date;
   readonly deletion_generation: number;
   /** Judged by the kind with the same rules as `restore` and `purge` (AGENTS §3 #12). */

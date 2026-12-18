@@ -16,7 +16,7 @@ import { type JobRun, type RunJobOptions, runJob } from "./run-job.ts";
 export interface JobContractCase
   extends Pick<
     RunJobOptions,
-    | "renderModel"
+    | "readModelRender"
     | "inputs"
     | "evidence"
     | "audio_evidence"
@@ -80,7 +80,7 @@ export function describeJobContract(game: GameDeclaration, cases: readonly JobCo
   }
   const optionsOf = (c: JobContractCase): RunJobOptions => ({
     ...(c.inputs === undefined ? {} : { inputs: c.inputs }),
-    ...(c.renderModel === undefined ? {} : { renderModel: c.renderModel }),
+    ...(c.readModelRender === undefined ? {} : { readModelRender: c.readModelRender }),
     ...(c.evidence === undefined ? {} : { evidence: c.evidence }),
     ...(c.audio_evidence === undefined ? {} : { audio_evidence: c.audio_evidence }),
     ...(c.audio_model_problems === undefined ? {} : { audio_model_problems: c.audio_model_problems }),

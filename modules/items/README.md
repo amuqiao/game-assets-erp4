@@ -4,6 +4,14 @@
 
 > 状态：M5 完成（2026-11-30）。I2–I11、L1–L5、D1 全部实现。M2：表、用例、服务与 I2–I7、I11、L2。M5：件删除 I8 / I9 与回收站种类 `ITEM`（2B，见下「回收站种类」）；档位阶梯编辑 L1、L3–L5、墓碑与配置检查器 `GRADE_LADDER_INVALID`（2C；阶梯表的 `RUNTIME` / `code_digest` / `invalid` / `updated_at` 与 `items.grade_tombstones`，迁移 `0012_grade_ladders_runtime.sql`；判档一条语句、关 JIT，十万件 L3 / L5 达标）；服务方法 `countStock`（2A：`application/stock.ts` 判定、`infrastructure/stock-query.ts` 一条语句读件数与 PENDING）；I10（`items:export`：`items.export` Job，见下「Job 类型」）、D1（`erp4 dev clear-items`）与原件回收的维护 Job `items.reclaim_blobs`（2E，系统定时由 api 启动同步）。M3 第 2 步实现了给 `albums` 的四个服务方法（`searchCandidates`、`selectCandidates`、`snapshotItems`、`directSources`，`test/integration/candidates.test.ts`）。
 
+## 模型渲染记录与预设
+
+I10 省略 `model_export` 沿用原件 ZIP。选图和交接见 [model-export.ts](application/model-export.ts) 与 [ADR-0047](../../docs/adr/0047-on-demand-export.md)。工作台、CLI 和 Job 在受理与执行时使用同一套选择校验。
+
+M14 的 I12–I16 由 [模型接口](interface/model-render-routes.ts) 提供。生产通过 ItemsService.saveRender 登记不可变图及实际参数，ItemsService.rendersByIds 按游戏查询指定记录。封面引用携带 item_id 与 render_id，消费者使用渲染下载接口。
+
+渲染图片参与原件账本的持有检查。模型软删除仍保留渲染记录，最终清除和开发清库先收集附属图摘要再删除，待全部模型及普通件都不持有才计入回收。预设在游戏内按 ETag 整体替换，修改不会改变历史结果。定向验证运行 `pnpm exec vitest run modules/items/test/unit/model-renders.test.ts` 以及 `pnpm exec vitest run --project integration modules/items/test/integration/model-renders.test.ts`。
+
 ## 入口
 
 | 子路径 | 内容 | 谁能用 |

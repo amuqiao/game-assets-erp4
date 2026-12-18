@@ -47,14 +47,15 @@ export async function clearProductItems(tx: Tx, deps: ItemsDeps, gameId: string,
   const descendants = (await deps.trash.descendants(tx, gameId, [...clearing])).filter((d) => !clearing.has(d.id));
   await deps.images.unpinItems(tx, [...clearing]);
   await deps.audio.unpinItems(tx, [...clearing]);
+  const renderDigests = await deps.items.renderDigests(tx, [...clearing]);
   const deleted = await deps.clear.removeAll(tx, [...clearing]);
   if (deleted !== clearing.size) throw new Error(`Cleared ${deleted} of ${clearing.size} locked items`);
   // Conditions may follow source paths: what was made from them loses the attributes it read (ADR-0023 §4).
   await regrade(tx, deps, catalog, gameId, descendants);
-  await deps.trash.unreference(
-    tx,
-    records.flatMap((r) => [r.content_sha256, ...(r.report_sha256 === null ? [] : [r.report_sha256])]),
-  );
+  await deps.trash.unreference(tx, [
+    ...renderDigests,
+    ...records.flatMap((r) => [r.content_sha256, ...(r.report_sha256 === null ? [] : [r.report_sha256])]),
+  ]);
   return deleted;
 }
 

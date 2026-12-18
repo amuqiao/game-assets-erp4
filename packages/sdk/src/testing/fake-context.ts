@@ -19,7 +19,7 @@ export interface FakeContextOptions<P> {
   readonly params: P;
   readonly job_id?: string;
   /** 平台渲染能力的显式替身，未提供时不绑定。 */
-  readonly renderModel?: GameContext<P>["renderModel"];
+  readonly readModelRender?: GameContext<P>["readModelRender"];
   /** Input items by source role, in order; `sha256` is computed from the content, as the engine checks it. */
   readonly inputs?: Readonly<Record<string, readonly TestInputItem[]>>;
   /** Evidence `readEvidence` returns by id (ADR-0027 §5); any other id fails with EVIDENCE_EXPIRED. */
@@ -57,7 +57,7 @@ export function createFakeContext<P>(options: FakeContextOptions<P>): FakeContex
   return {
     job_id: options.job_id ?? "00000000-0000-7000-8000-000000000000",
     params: options.params,
-    ...(options.renderModel === undefined ? {} : { renderModel: options.renderModel }),
+    ...(options.readModelRender === undefined ? {} : { readModelRender: options.readModelRender }),
     progressCalls,
     logLines,
     async readInput(role, index = 0) {

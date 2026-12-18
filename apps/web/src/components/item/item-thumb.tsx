@@ -8,7 +8,7 @@ import type { GradeLadder } from "../../api/queries/items.ts";
 import { APPEARANCE_ICONS, appearanceColors, DEFAULT_ICON } from "../../dicts/appearance.tsx";
 import { RESERVED_GRADES } from "../../dicts/index.ts";
 import type { AudioCover } from "../../lib/audio.ts";
-import { itemContentUrl } from "../../lib/urls.ts";
+import { itemContentUrl, modelRenderUrl } from "../../lib/urls.ts";
 import { StatusTag } from "../status-tag.tsx";
 import { AudioThumb } from "./item-thumb-audio.tsx";
 
@@ -27,7 +27,7 @@ export function ProductIcon({ product, size }: { readonly product: Product | und
 
 export interface ItemThumbProps {
   readonly gameId: string;
-  readonly thumbnail: { readonly item_id: string } | null;
+  readonly thumbnail: { readonly item_id: string; readonly render_id?: string } | null;
   readonly product: Product | undefined;
   readonly alt: string;
   /** A square of this many pixels, or `cover`: the full width of a card at 4:3. */
@@ -55,10 +55,12 @@ export function ItemThumb({ gameId, thumbnail, product, alt, size, preview = fal
       ...box,
       display: "block",
       objectFit: "cover",
-      imageRendering: "pixelated",
+      imageRendering: thumbnail.render_id ? "auto" : "pixelated",
       background: token.colorFillQuaternary,
     } as const;
-    const src = itemContentUrl(gameId, thumbnail.item_id);
+    const src = thumbnail.render_id
+      ? modelRenderUrl(gameId, thumbnail.item_id, thumbnail.render_id)
+      : itemContentUrl(gameId, thumbnail.item_id);
     return preview ? (
       <Image src={src} alt={alt} style={style} />
     ) : (

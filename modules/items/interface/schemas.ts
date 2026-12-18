@@ -108,7 +108,16 @@ export const ItemBatch = z.strictObject({ item_ids: batchItems(z.string(), BATCH
 
 /** I10: the items whose originals go into the ZIP (1–200). */
 export const ItemExport = z
-  .strictObject({ item_ids: z.array(z.string()).min(1).max(BATCH_LIMIT) })
+  .strictObject({
+    item_ids: z.array(z.string()).min(1).max(BATCH_LIMIT),
+    model_export: z
+      .strictObject({
+        kind: z.enum(["RENDERS", "HANDOFF"]),
+        render_ids: z.array(z.uuid()).max(BATCH_LIMIT),
+        include_recipes: z.boolean(),
+      })
+      .optional(),
+  })
   .meta({ id: "ItemExport" });
 
 /** D1: the product to empty and its id typed again as the confirmation (ADR-0040 §2.11). */

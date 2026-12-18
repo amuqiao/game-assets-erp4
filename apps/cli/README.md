@@ -88,18 +88,56 @@ pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
   --file content=var/audio/bgm.mp3
 ```
 
-## 三维原件导入
+## 三维原件导入与渲染
 
-在仓库根目录执行。第一条命令假定已有自制模型 `var/bus.glb`，请按实际来源和许可填写。第二条可以独立使用仓库内的[示例配方](../../packages/sdk/examples/render-recipe.json)。重试时复用同一导入键，换版时使用新键。
+在仓库根目录执行。示例用 jq 提取 JSON 字段，Agent 也可直接解析标准输出。将 `var/bus.glb`、来源、许可和导入键换成真实值。同一次写入的网络重试复用导入键或幂等键，新一轮生产换键。
 
 ```sh
-pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
+erp4_api() { pnpm --silent erp4 api "$@" --param game_id=bead-bus2 --json; }
+model=$(erp4_api importItem \
   --body '{"metadata":{"product_id":"model_asset","attributes":{"name":"小巴","origin":"自行建模","license":"自有版权"},"sources":[],"import_key":"bus-v1"}}' \
-  --file content=var/bus.glb
-
-pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
-  --body '{"metadata":{"product_id":"render_recipe","attributes":{"name":"斜侧面小样"},"sources":[],"import_key":"side-preview-v1"}}' \
-  --file content=packages/sdk/examples/render-recipe.json
+  --file content=var/bus.glb | jq -er .id)
+recipe=$(jq '.purpose="RENDER"' packages/sdk/examples/render-recipe.json)
+view=$(jq -nc --argjson recipe "$recipe" '{name:"斜侧面",recipe:$recipe}')
+plan=$(jq -nc --arg m "$model" --argjson v "$view" '{input:{models:[$m],views:[$v]}}' | \
+  erp4_api callTool --param tool_name=model_render_plan --body -)
+echo "$plan" | jq .output.jobs
 ```
 
-两者只登记为独立的件。返回的件 ID 用于查询、下载与回收。格式边界见 [SDK](../../packages/sdk/README.md#三维生产原件)。
+`erp4 mcp` 提供 `bead-bus2_model_render_plan`，参数直接传 `models` 和 `views`。模型数乘视角数最多 200。计划仅校验参数与生成请求体，不查询库存。要批量出图，逐条检查并提交 `output.jobs[]`，按模型和视角记录任务 ID 与失败原因。
+
+共享预设可选。以下示例读取整个集合并追加一个新名称。若保存遇到版本冲突，重新读取、核对差异后编辑。保留 ETag 的双引号。
+
+```sh
+current=$(erp4_api getRenderPresets --with-etag)
+echo "$current" | jq --argjson v "$view" '.body | .presets += [$v]' | \
+  erp4_api saveRenderPresets --param "If-Match=$(echo "$current" | jq -er .etag)" --body -
+```
+
+下列命令显式启动一次渲染。检查任务成功后用记录 ID 下载，设封面时传 `null` 可取消。预览使用 `PREVIEW`，仅 `RENDER` 可转皮肤。
+
+```sh
+job=$(echo "$plan" | jq '.output.jobs[0]' | erp4_api submitJob --param Idempotency-Key=bus-v1-side-1 --body - | jq -er .id)
+render=$(pnpm --silent erp4 job wait bead-bus2 "$job" --json | jq -er '.result.render_id')
+erp4_api listModelRenders --param "item_id=$model"
+erp4_api getModelRenderContent --param "item_id=$model" --param "render_id=$render" --out var/side.png
+erp4_api setModelRenderCover --param "item_id=$model" --body "$(jq -nc --arg r "$render" '{render_id:$r}')"
+```
+
+按需导出只读取已有文件。交接包附原件与清单。只取所选图时用 `RENDERS`、`include_recipes: false` 和文件名 `renders.zip`。省略整个 `model_export` 仍导出原件 ZIP。
+
+```sh
+export_job=$(jq -nc --arg m "$model" --arg r "$render" \
+  '{item_ids:[$m],model_export:{kind:"HANDOFF",render_ids:[$r],include_recipes:true}}' | \
+  erp4_api exportItems --param Idempotency-Key=bus-v1-review-1 --body - | jq -er .id)
+pnpm --silent erp4 job wait bead-bus2 "$export_job" --json
+erp4_api getJobFile --param "job_id=$export_job" --param name=model-handoff.zip --out var/model-handoff.zip
+```
+
+只有确需登记为皮肤图时才执行以下操作。它复核目标槽并复用 PNG，随后仍通过册选件和发布。
+
+```sh
+jq -nc --arg m "$model" --arg r "$render" \
+  '{type:"bead_bus2.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus"}}' | \
+  erp4_api submitJob --param Idempotency-Key=bus-v1-skin-1 --body -
+```

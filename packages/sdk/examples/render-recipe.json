@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "purpose": "preview",
-  "projection": "orthographic",
+  "purpose": "PREVIEW",
+  "projection": "ORTHOGRAPHIC",
   "yaw_deg": -45,
   "pitch_deg": 20,
-  "light": "studio",
-  "width": 512,
-  "height": 256,
+  "light": "STUDIO",
+  "pixel_width": 512,
+  "pixel_height": 256,
   "transparent": true
 }

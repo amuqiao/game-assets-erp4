@@ -17,11 +17,13 @@ export function ExportDialog({
   jobId,
   count,
   onClose,
+  title = "下载原件",
 }: {
   readonly gameId: string;
   readonly jobId: string;
   readonly count: number;
   readonly onClose: () => void;
+  readonly title?: string;
 }) {
   const job = useJob(gameId, jobId);
   let body: ReactNode;
@@ -30,7 +32,7 @@ export function ExportDialog({
     body = (
       <Flex gap="small" align="center">
         <Spin size="small" />
-        <Typography.Text>正在打包 {count} 件的原件…</Typography.Text>
+        <Typography.Text>正在打包 {count} 件资源…</Typography.Text>
       </Flex>
     );
   else if (job.data.state === "SUCCEEDED") {
@@ -75,7 +77,7 @@ export function ExportDialog({
       />
     );
   return (
-    <Modal open title="下载原件" onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>}>
+    <Modal open title={title} onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>}>
       {body}
     </Modal>
   );

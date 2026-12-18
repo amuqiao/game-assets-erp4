@@ -58,7 +58,7 @@ const liveSummary = {
   grade: z.string(),
   recommended: z.boolean(),
   /** The item whose content is the thumbnail, computed on read. */
-  thumbnail: z.strictObject({ item_id: z.string() }).nullable(),
+  thumbnail: z.strictObject({ item_id: z.string(), render_id: z.string().optional() }).nullable(),
   deleted_at: z.iso.datetime().nullable(),
   purged: z.literal(false),
 };

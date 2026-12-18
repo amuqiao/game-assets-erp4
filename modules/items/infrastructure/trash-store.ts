@@ -187,11 +187,16 @@ export function itemTrashStore(): ItemTrashStore {
     async unreference(tx, sha256s) {
       const wanted = [...new Set(sha256s)];
       if (wanted.length === 0) return;
+      // 先锁摘要，再以新语句快照检查全部持有者，和并发登记串行。
+      await connOf(tx).db.execute(
+        sql`SELECT sha256 FROM items.blobs WHERE sha256=ANY(${arrayOf(wanted, "text")}) ORDER BY sha256 FOR UPDATE`,
+      );
       await connOf(tx).db.execute(
         sql`UPDATE items.blobs b SET unreferenced_since = now()
             WHERE b.sha256 = ANY(${arrayOf(wanted, "text")}) AND b.unreferenced_since IS NULL
               AND NOT EXISTS (SELECT 1 FROM items.items i WHERE i.content_sha256 = b.sha256)
-              AND NOT EXISTS (SELECT 1 FROM items.items i WHERE i.report_sha256 = b.sha256)`,
+              AND NOT EXISTS (SELECT 1 FROM items.items i WHERE i.report_sha256 = b.sha256)
+              AND NOT EXISTS (SELECT 1 FROM items.model_renders r WHERE r.content_sha256=b.sha256)`,
       );
     },
 

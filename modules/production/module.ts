@@ -12,6 +12,7 @@ import { PRODUCTION_ERRORS } from "./contract/errors.ts";
 import { PRODUCTION_MODULE_ID, type ProductionService } from "./contract/index.ts";
 import { BlenderExecutionError, runBlender } from "./infrastructure/blender.ts";
 import { BATCH_QUEUE, gameJobTypes, MODEL_RENDER_QUEUE } from "./interface/game-jobs.ts";
+import { modelRenderJob } from "./interface/model-jobs.ts";
 
 async function render(...args: Parameters<typeof runBlender>) {
   try {
@@ -35,7 +36,7 @@ export const productionModule = defineModule({
   }),
   build(ctx) {
     const imageId = ctx.settings.blender_image;
-    const types = gameJobTypes({
+    const deps = {
       ...(imageId === undefined ? {} : { blender: { imageId, run: render } }),
       items: ctx.use<ItemsService>("items"),
       images: ctx.use<ImagesService>("images"),
@@ -43,8 +44,9 @@ export const productionModule = defineModule({
       database: ctx.platform.database,
       registry: ctx.registry,
       games: ctx.use<GamesService>("games"),
-    });
+    };
+    const types = gameJobTypes(deps);
     const service: ProductionService = { gameJobTypes: () => types };
-    return { service, queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE] };
+    return { service, jobs: [modelRenderJob(deps)], queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE] };
   },
 });

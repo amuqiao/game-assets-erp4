@@ -4,8 +4,9 @@
 // after packing writes nothing.
 import { blobKey, deterministicZip, sha256Hex, type Tx } from "@erp4/platform";
 import { describe, expect, test } from "vitest";
-import { type ExportIo, runItemExport } from "../../application/export-items.ts";
-import type { ItemRecord } from "../../application/ports.ts";
+import { runItemExport } from "../../application/export-items.ts";
+import type { ExportIo, ItemRecord } from "../../application/ports.ts";
+import type { ModelRender } from "../../contract/index.ts";
 import { entryPath, exportBytes, ITEM_EXPORT_MAX_BYTES, levelOf } from "../../domain/export.ts";
 
 const A = "0193a000-0000-7000-8000-00000000000a";
@@ -31,12 +32,17 @@ function record(id: string, bytes: Uint8Array, mediaType: string, size = bytes.b
   };
 }
 
-function setup(records: readonly ItemRecord[], objects: ReadonlyMap<string, Uint8Array>) {
+function setup(
+  records: readonly ItemRecord[],
+  objects: ReadonlyMap<string, Uint8Array>,
+  renders: readonly ModelRender[] = [],
+) {
   const reads: string[] = [];
   const written: { name: string; bytes: Uint8Array }[] = [];
   const deps = {
     database: { transaction: <T>(work: (tx: Tx) => Promise<T>) => work({} as Tx) },
     items: {
+      rendersByIds: async () => renders,
       records: async (_tx: Tx, _game: string, ids: readonly string[]) => records.filter((r) => ids.includes(r.id)),
     },
     readObject: async (key: string) => {
@@ -136,5 +142,117 @@ describe("export rules", () => {
         { sha256: "y", size_bytes: 4 },
       ]),
     ).toBe(7);
+  });
+});
+
+describe("model handoff and render downloads", () => {
+  const raw = text("glb");
+  const model = {
+    ...record(A, raw, "model/gltf-binary"),
+    product_id: "model_asset",
+    attributes: { name: "../bus", license: "自制", origin: "本机" },
+  };
+  const render = {
+    id: B,
+    model_id: A,
+    name: "../../preview",
+    model_sha256: model.content.sha256,
+    recipe: {
+      version: 1,
+      purpose: "PREVIEW",
+      projection: "ORTHOGRAPHIC",
+      yaw_deg: 0,
+      pitch_deg: 0,
+      light: "STUDIO",
+      pixel_width: 12,
+      pixel_height: 12,
+      transparent: true,
+    },
+    content: record(B, png, "image/png").content,
+    image_id: `sha256:${"4".repeat(64)}`,
+    created_at: new Date(0).toISOString(),
+  } as const;
+  const selection = {
+    item_ids: [A],
+    model_export: { kind: "HANDOFF", render_ids: [B], include_recipes: true },
+  } as const;
+  const env = () =>
+    setup(
+      [model],
+      new Map([
+        [blobKey(model.content.sha256), raw],
+        [blobKey(render.content.sha256), png],
+      ]),
+      [render],
+    );
+  test("only selected images are fetched for renders; handoff includes model and parameters", async () => {
+    const first = env();
+    await runItemExport(first.deps, first.io, "g", {
+      item_ids: [A],
+      model_export: { kind: "RENDERS", render_ids: [B], include_recipes: false },
+    });
+    expect(first.reads).toEqual([blobKey(render.content.sha256)]);
+    expect(first.written[0]?.bytes).toEqual(
+      deterministicZip([{ path: `${A}/renders/${B}.png`, bytes: png, level: 0 }]),
+    );
+    const second = env();
+    const files = new Map<string, Uint8Array>();
+    await runItemExport(
+      second.deps,
+      {
+        ...second.io,
+        zip: async (entries) => {
+          for (const e of entries) files.set(e.path, e.bytes);
+          return deterministicZip(entries);
+        },
+      },
+      "g",
+      selection,
+    );
+    expect([...files.keys()].sort()).toEqual([
+      `${A}/model.glb`,
+      `${A}/recipes/${B}.json`,
+      `${A}/renders/${B}.png`,
+      "manifest.json",
+    ]);
+    expect(JSON.parse(new TextDecoder().decode(files.get("manifest.json")))).toMatchObject({
+      format: "erp4.model-handoff",
+      models: [{ id: A, license: "自制", renders: [{ id: B, sha256: render.content.sha256 }] }],
+    });
+    expect(JSON.parse(new TextDecoder().decode(files.get(`${A}/recipes/${B}.json`)))).toEqual(render.recipe);
+  });
+  test("handoff rejects lost and corrupt bytes even when the render record still exists", async () => {
+    for (const content of [null, text("bad-bytes")]) {
+      const files = new Map([[blobKey(model.content.sha256), raw]]);
+      if (content) files.set(blobKey(render.content.sha256), content);
+      const s = setup([model], files, [render]);
+      await expect(runItemExport(s.deps, s.io, "g", selection)).rejects.toMatchObject({ code: "ITEM_CONTENT_MISSING" });
+      expect(s.written).toEqual([]);
+    }
+  });
+  test("the expanded size counts identical GLBs separately before downloading any bytes", async () => {
+    const large = { ...model, content: { ...model.content, size_bytes: Math.floor(ITEM_EXPORT_MAX_BYTES / 2) + 1 } };
+    const s = setup([large, { ...large, id: C }], new Map(), [render]);
+    await expect(runItemExport(s.deps, s.io, "g", { ...selection, item_ids: [C, A] })).rejects.toMatchObject({
+      code: "ITEM_EXPORT_TOO_LARGE",
+    });
+    expect(s.reads).toEqual([]);
+    expect(s.written).toEqual([]);
+  });
+  test("wrong owners, missing images and duplicates never produce a partial file", async () => {
+    for (const rows of [[], [{ ...render, model_id: C }], [{ ...render, model_sha256: "0".repeat(64) }]]) {
+      const s = setup([model], objects, rows);
+      await expect(runItemExport(s.deps, s.io, "g", selection)).rejects.toThrow();
+      expect(s.reads).toEqual([]);
+      expect(s.written).toEqual([]);
+    }
+    const s = env();
+    await expect(
+      runItemExport(s.deps, s.io, "g", {
+        ...selection,
+        model_export: { ...selection.model_export, render_ids: [B, B] },
+      }),
+    ).rejects.toThrow();
+    expect(s.written).toEqual([]);
   });
 });

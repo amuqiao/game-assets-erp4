@@ -8,16 +8,18 @@
 // same items give the same bytes whatever their order. An item deleted after admission is still exported; a purged one
 // fails the Job.
 import type { JobView } from "@erp4/jobs";
-import { AppError, blobKey, type Database, type FieldError, requireContext, sha256Hex, type Tx } from "@erp4/platform";
+import { AppError, blobKey, type FieldError, requireContext, sha256Hex, type Tx } from "@erp4/platform";
 import { EXPORT_FILE_TYPES, zipEntryProblems } from "@erp4/sdk";
 import { entryPath, exportBytes, ITEM_EXPORT_FILE, ITEM_EXPORT_MAX_BYTES, levelOf } from "../domain/export.ts";
 import type { ItemsDeps } from "./deps.ts";
-import type { ItemRecord, ItemStore } from "./ports.ts";
+import { exportModels, type ModelExport, selectModels } from "./model-export.ts";
+import type { ExportDeps, ExportIo, ItemRecord, ItemStore } from "./ports.ts";
 
 export const EXPORT_JOB_TYPE = "items.export";
 
 export interface ExportParams {
   readonly item_ids: readonly string[];
+  readonly model_export?: ModelExport | undefined;
 }
 
 /**
@@ -47,47 +49,26 @@ export async function exportItems(
   tx: Tx,
   deps: ItemsDeps,
   gameId: string,
-  request: { readonly item_ids: readonly string[]; readonly idempotencyKey: string | undefined },
+  request: ExportParams & { readonly idempotencyKey: string | undefined },
 ): Promise<{ readonly job: JobView; readonly replayed: boolean }> {
   const context = requireContext();
   if (context.source === undefined) throw new Error("A write request runs without a source");
   const admitted = await deps.jobs.admit(tx, {
     game_id: gameId,
     type: EXPORT_JOB_TYPE,
-    params: { item_ids: request.item_ids },
+    params: { item_ids: request.item_ids, ...(request.model_export ? { model_export: request.model_export } : {}) },
     source: context.source,
     request_id: context.request_id,
-    precheck: (checkTx) => checkExportIds(checkTx, deps.items, gameId, request.item_ids, ""),
+    precheck: async (checkTx) => {
+      await checkExportIds(checkTx, deps.items, gameId, request.item_ids, "");
+      if (request.model_export)
+        await selectModels(checkTx, deps.items, gameId, request.item_ids, request.model_export, "", true);
+    },
     ...(request.idempotencyKey === undefined ? {} : { idempotency_key: request.idempotencyKey }),
   });
   const job = await deps.jobs.readJob(tx, admitted.job.id);
   if (job === undefined) throw new Error(`Job ${admitted.job.id} vanished after admission`);
   return { job, replayed: admitted.replayed };
-}
-
-/** One ZIP entry before packing. */
-export interface PackEntry {
-  readonly path: string;
-  readonly bytes: Uint8Array;
-  readonly level: 0 | 6;
-}
-
-/** What the execution writes through (`ctx.writeFile`), packs with (the thread pool) and is aborted by (`ctx.signal`). */
-export interface ExportIo {
-  readonly writeFile: (
-    name: string,
-    mediaType: string,
-    bytes: Uint8Array,
-  ) => Promise<{ name: string; media_type: string; size_bytes: number }>;
-  readonly zip: (entries: readonly PackEntry[]) => Promise<Uint8Array>;
-  readonly signal: AbortSignal;
-}
-
-export interface ExportDeps {
-  readonly database: Pick<Database, "transaction">;
-  readonly items: Pick<ItemStore, "records">;
-  /** The bytes of a stored file by object key, null when the object is missing. */
-  readonly readObject: (key: string) => Promise<Uint8Array | null>;
 }
 
 const missing = (ids: readonly string[]) =>
@@ -110,6 +91,7 @@ async function readOriginals(deps: ExportDeps, records: readonly ItemRecord[]): 
 
 /** The execution of `items.export`: the type's own result is the number of items packed. */
 export async function runItemExport(deps: ExportDeps, io: ExportIo, gameId: string, params: ExportParams) {
+  if (params.model_export) return exportModels(deps, io, gameId, params.item_ids, params.model_export);
   const ids = [...new Set(params.item_ids.map((id) => id.toLowerCase()))];
   const records = await deps.database.transaction((tx) => deps.items.records(tx, gameId, ids));
   const found = new Set(records.map((r) => r.id.toLowerCase()));

@@ -2,4 +2,5 @@
 // document, later ones must not. Moved forward when a milestone's contract is written (M3: on the `m3` branch, before
 // its handlers are implemented; M4: on the `m4` branch, step 1; M5: on the `m5` branch, step 1; M9: game tools; M10: product lifecycle, with
 // their handlers; M11: audio, V1–V4, with their handlers. M12: albums as delivery packs; M13: asset-pack delivery, ADR-0044).
-export const CONTRACT_MILESTONE = "M13" as const;
+// M14 模型渲染记录与共享预设，见 ADR-0040 I12–I16。
+export const CONTRACT_MILESTONE = "M14" as const;

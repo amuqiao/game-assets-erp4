@@ -126,7 +126,7 @@ export interface ItemsUseCases {
   exportItems(
     tx: Tx,
     gameId: string,
-    request: { item_ids: readonly string[]; idempotencyKey: string | undefined },
+    request: z.output<typeof ItemExport> & { idempotencyKey: string | undefined },
   ): Promise<{ job: JobView; replayed: boolean }>;
   /** D1 (M5 2E). */
   clearItems(tx: Tx, gameId: string, request: z.output<typeof ItemsClear>): Promise<z.output<typeof ItemsCleared>>;
@@ -474,7 +474,7 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
       schema: {
         operationId: "exportItems",
         tags: [TAG],
-        summary: "所选件的原件打包成 ZIP（Job；完成后经 Job 文件下载）",
+        summary: "导出原件、所选渲染图或模型交接包（Job；完成后经 Job 文件下载）",
         params: gameParams,
         headers: clientHeaders.extend({ "idempotency-key": idempotencyKeyHeader }),
         body: ItemExport,
@@ -492,7 +492,7 @@ export function itemsRoutes(deps: ItemsRouteDeps): ModuleRoute[] {
         useCases.requireGame(gameId);
         const { job, replayed } = await database.transaction((tx) =>
           useCases.exportItems(tx, gameId, {
-            item_ids: request.body.item_ids,
+            ...request.body,
             idempotencyKey: request.headers["idempotency-key"],
           }),
         );

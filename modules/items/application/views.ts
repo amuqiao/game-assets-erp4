@@ -1,5 +1,5 @@
 // Item representations (ADR-0040 §1.3, §2.3): summaries, list rows and details, with the title read from the product's
-// title attribute, the thumbnail computed on read (one query per batch) and `actions` judged the same way for rows and
+// title attribute, the thumbnail computed on read (batched candidates and covers) and `actions` judged the same way for rows and
 // details (one holder query per batch).
 import type { ActionState, ErrorRegistry, References, Tx } from "@erp4/platform";
 import type { GameDeclaration } from "@erp4/sdk";
@@ -19,13 +19,13 @@ export function titleOf(catalog: Catalog, record: Pick<ItemRecord, "product_id" 
   return typeof value === "string" ? value : "";
 }
 
-/** The thumbnail item of each root (ADR-0024 §4), from one query over the batch. */
+/** 来源图和模型封面分别批量读取，封面优先（ADR-0024 §4）。 */
 export async function thumbnailsOf(
   tx: Tx,
   items: ItemStore,
   catalog: Catalog,
   roots: readonly string[],
-): Promise<ReadonlyMap<string, string | null>> {
+): Promise<ReadonlyMap<string, string | { item_id: string; render_id: string } | null>> {
   const byRoot = new Map<string, ImageCandidate[]>(roots.map((id) => [id, []]));
   if (roots.length === 0) return new Map();
   for (const row of await items.imageCandidates(tx, roots)) {
@@ -38,17 +38,27 @@ export async function thumbnailsOf(
       })),
     });
   }
-  return new Map([...byRoot].map(([root, candidates]) => [root, pickThumbnail(candidates)]));
+  const covers = await items.renderCovers(tx, catalog.game_id, roots);
+  return new Map(
+    [...byRoot].map(([root, candidates]) => [
+      root,
+      covers.has(root) ? { item_id: root, render_id: covers.get(root) as string } : pickThumbnail(candidates),
+    ]),
+  );
 }
 
-export function summaryOf(catalog: Catalog, record: ItemRecord, thumbnail: string | null): LiveSummary {
+export function summaryOf(
+  catalog: Catalog,
+  record: ItemRecord,
+  thumbnail: string | { item_id: string; render_id: string } | null,
+): LiveSummary {
   return {
     id: record.id,
     product_id: record.product_id,
     title: titleOf(catalog, record),
     grade: record.grade,
     recommended: record.recommended,
-    thumbnail: thumbnail === null ? null : { item_id: thumbnail },
+    thumbnail: typeof thumbnail === "string" ? { item_id: thumbnail } : thumbnail,
     deleted_at: record.deleted_at?.toISOString() ?? null,
     purged: false,
   };

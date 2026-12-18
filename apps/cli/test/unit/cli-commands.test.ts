@@ -575,3 +575,16 @@ describe("用法与帮助", () => {
     expect(cli.err[0]).toContain("无法连接 api（http://127.0.0.1:5999）");
   });
 });
+
+test("erp4 api exposes the ETag alongside structured output for safe updates", async () => {
+  server.use(
+    http.get(`${API}/api/games/:game/image-settings`, () =>
+      HttpResponse.json({ provider: "FAKE" }, { headers: { ETag: '"revision"' } }),
+    ),
+  );
+  const cli = io();
+  expect(await run(["api", "getImageSettings", "--param", "game_id=example", "--with-etag", "--json"], cli.value)).toBe(
+    0,
+  );
+  expect(JSON.parse(cli.out.join(""))).toEqual({ etag: '"revision"', body: { provider: "FAKE" } });
+});

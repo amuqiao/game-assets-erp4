@@ -36,7 +36,7 @@ export const ASSET_PACK_EXPORTER = {
 } as const;
 
 /** The contract milestone written into pack headers for tracing only (a test keeps it equal to the delivered one). */
-export const ASSET_PACK_CONTRACT = "M13";
+export const ASSET_PACK_CONTRACT = "M14";
 
 /** The game's mapping of a product, if it declares one. */
 export const mappingOf =

@@ -15,7 +15,9 @@ host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型�
 
 ## 模型出图
 
-[游戏声明](../../games/bead-bus2/src/server/model-render.ts)选择用途和单边上限。平台在受理时[冻结环境和输入摘要](application/model-render.ts)，通过独立的 `production.render` 队列串行执行。游戏只调用 `ctx.renderModel()` 获取 PNG 和环境信息。提交时核对环境，来源沿用任务输入登记。`production_only` 来源禁止由导入者指定。镜像配置、取消和故障处理见[执行器操作手册](../../tooling/blender/README.md)。
+平台任务 `production.render_model` 以模型 ID、名称与完整渲染参数为输入，在受理时冻结模型摘要和执行环境，成功事务保存模型持有的渲染记录。详情或 CLI 可按记录 ID 下载。渲染预设的调整不改变旧图。
+
+游戏的 `model_render_source` 生产叶子通过 `ctx.readModelRender()` 读取受理时绑定的正式记录。平台核对模型归属、用途、摘要与原始字节，游戏沿用目标皮肤槽校验。转皮肤不启动 Blender。镜像与故障处理见[操作手册](../../tooling/blender/README.md)。
 
 ## 参数约定
 

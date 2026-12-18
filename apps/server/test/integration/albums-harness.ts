@@ -35,7 +35,14 @@ import pg from "pg";
 import { z } from "zod";
 import { configIssueSource } from "../../host/config-issues.ts";
 import { createApiApp } from "../../host/http/api-app.ts";
-import { assembleHost, createAudioSends, createFakeMatcher, createImageSends, type Host } from "../../host/index.ts";
+import {
+  assembleHost,
+  createAudioSends,
+  createFakeMatcher,
+  createImageSends,
+  type Host,
+  type HostOptions,
+} from "../../host/index.ts";
 import { syncGradeLadders, syncProducts } from "../../host/process.ts";
 import { systemStatusProbe } from "../../host/system-status.ts";
 
@@ -131,6 +138,7 @@ export async function openAlbumsHarness(
   options: {
     games?: readonly GameDeclaration[];
     blenderImage?: string;
+    imageProviders?: HostOptions["images"]["providers"];
     testDb?: TestDatabase;
     bucket?: string;
     poolMax?: number;
@@ -165,7 +173,12 @@ export async function openAlbumsHarness(
       audio: {},
     },
     engine: { databaseUrl: testDb.url, computeThreads: 1, applicationName: "erp4-test", queuePollingMs: 50 },
-    images: { openai: null, sends: createImageSends(), matcher: createFakeMatcher() },
+    images: {
+      openai: null,
+      sends: createImageSends(),
+      matcher: createFakeMatcher(),
+      ...(options.imageProviders ? { providers: options.imageProviders } : {}),
+    },
     audio: { gemini: null, sends: createAudioSends() },
     texts: { openai: null },
     games: options.games ?? [shelfGame()],
@@ -249,7 +262,7 @@ export async function createItems(
   return [...ids];
 }
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
 
 /** One albums request of the test game; writes carry `X-Client`, `ifMatch` adds `If-Match`. */
 export async function call(

@@ -48,6 +48,8 @@ test("creates every module schema and table", async () => {
     "items.grade_tombstones",
     "items.item_sources",
     "items.items",
+    "items.model_renders",
+    "items.render_presets",
     "jobs.attempts",
     "jobs.job_files",
     "jobs.job_inputs",

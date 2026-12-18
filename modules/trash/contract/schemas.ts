@@ -12,7 +12,7 @@ export const TrashEntry = z
     kind: TrashKindSchema,
     id: z.string(),
     title: z.string(),
-    thumbnail: z.strictObject({ item_id: z.string() }).nullable(),
+    thumbnail: z.strictObject({ item_id: z.string(), render_id: z.string().optional() }).nullable(),
     deleted_at: z.iso.datetime(),
     /** Only shown here: restore and purge name it so a stale view cannot act on a newer deletion. */
     deletion_generation: z.int32().min(0),

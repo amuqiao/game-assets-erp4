@@ -4,15 +4,35 @@
 // （零缺口，校验和与大小全对）。不满足条件的件放不进格（A12 报 `CELL_SPEC_MISMATCH`）。
 import { beadBus2Game } from "@erp4/game-bead-bus2/module";
 import { readAssetPack } from "@erp4/sdk/asset-pack";
-import { encodePng } from "@erp4/sdk/png";
+import { decodePng, encodePng } from "@erp4/sdk/png";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { createFakeProvider } from "../../host/index.ts";
 import { type AlbumsHarness, call, HOST, type JobBody, openAlbumsHarness, readZip, settled } from "./albums-harness.ts";
 
 const GAME = "bead-bus2";
 let h: AlbumsHarness;
 
 beforeAll(async () => {
-  h = await openAlbumsHarness({ worker: true, games: [beadBus2Game] });
+  // 默认假图是三条彩色横带。交付样例需要可染色的白色车身，保留透明边缘和随提示词变化的装饰色。
+  const fake = createFakeProvider();
+  h = await openAlbumsHarness({
+    worker: true,
+    games: [beadBus2Game],
+    imageProviders: {
+      FAKE: {
+        async generate(request) {
+          const reply = await fake.generate(request);
+          if (reply.kind !== "RECEIVED" || !reply.image) return reply;
+          const image = decodePng(reply.image);
+          const { width, height, data } = image;
+          for (let y = Math.floor(height / 4); y < (height * 3) / 4; y++) {
+            data.fill(255, (y * width + Math.floor(width / 4)) * 4, (y * width + Math.ceil((width * 3) / 4)) * 4);
+          }
+          return { ...reply, image: encodePng(image) };
+        },
+      },
+    },
+  });
 });
 afterAll(() => h.close());
 

@@ -1,7 +1,7 @@
 // `erp4 openapi` 与 `erp4 api <operationId>`（ADR-0038 §3）：按合同调任意接口，参数与请求体都对照合同检查。
 import type { components } from "@erp4/api-types";
 import { apiUrl, type Call, type Command, flag, type Io, list, text, UsageError } from "./cli-types.ts";
-import { download, request } from "./http.ts";
+import { describeProblem, download, request, call as send } from "./http.ts";
 
 type OpenApi = components["schemas"]["OpenApiDocument"];
 
@@ -261,9 +261,10 @@ export const openapiCommand: Command = {
 export const apiCommand: Command = {
   name: "api",
   usage:
-    "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json]",
+    "api <operationId> [--param 名=值]... [--body <JSON 文本|@文件|->] [--file 字段=路径[;type=媒体类型]]... [--out <文件>] [--json] [--with-etag]",
   summary: "按合同调用任意接口",
   details: [
+    "--with-etag     读取 JSON 资源时，返回 {etag, body}，保留引号供 If-Match 使用",
     "--param 名=值   路径、查询、头参数，可重复（数组参数重复给出）；头参数名大小写不敏感",
     "--body 请求体   JSON 文本、@文件 或 -（标准输入，须是管道）；Content-Type 取合同声明的媒体类型",
     "--json          机读输出（成功时只把结果 JSON 写到标准输出）",
@@ -277,6 +278,7 @@ export const apiCommand: Command = {
     file: { type: "string", multiple: true },
     json: { type: "boolean" },
     out: { type: "string" },
+    "with-etag": { type: "boolean" },
   },
   async run(call: Call) {
     const [operationId, ...extra] = call.positionals;
@@ -293,6 +295,21 @@ export const apiCommand: Command = {
     const operation = findOperation(spec, operationId);
     const { url, headers } = buildRequest(base, operation, list(call, "param"));
     const out = text(call, "out");
+    if (flag(call, "with-etag")) {
+      if (operation.method !== "GET" || out !== undefined || source !== undefined || list(call, "file").length > 0)
+        throw new UsageError("--with-etag 仅支持不带 --out 的 GET 请求");
+      const response = await send(operation.method, url, { headers });
+      if (!response.ok) {
+        call.io.err(describeProblem(response.status, response.body));
+        return 1;
+      }
+      if (!response.etag) {
+        call.io.err("该接口没有返回 ETag");
+        return 1;
+      }
+      call.io.out(JSON.stringify({ etag: response.etag, body: response.body }));
+      return 0;
+    }
     if (out !== undefined) {
       if (operation.method !== "GET" || source !== undefined || list(call, "file").length > 0)
         throw new UsageError("--out 只用于不带请求体的 GET 接口");

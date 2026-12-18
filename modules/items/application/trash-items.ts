@@ -113,8 +113,8 @@ async function lostRequiredSources(
   return lost;
 }
 
-const thumbnailOf = (itemId: string | null | undefined) =>
-  itemId === null || itemId === undefined ? null : { item_id: itemId };
+const thumbnailOf = (itemId: string | { item_id: string; render_id: string } | null | undefined) =>
+  itemId === null || itemId === undefined ? null : typeof itemId === "string" ? { item_id: itemId } : itemId;
 
 const productKey = (gameId: string, productId: string) => `${gameId}\u0000${productId}`;
 
@@ -238,10 +238,12 @@ export async function purgeItem(tx: Tx, deps: ItemsDeps, gameId: string, target:
   const descendants = await deps.trash.descendants(tx, gameId, [record.id]);
   await deps.images.unpinItems(tx, [record.id]);
   await deps.audio.unpinItems(tx, [record.id]);
+  const renderDigests = await deps.items.renderDigests(tx, [record.id]);
   await deps.trash.remove(tx, record.id);
   // Conditions may follow source paths: what was made from it loses the attributes it read (ADR-0023 §4).
   await regrade(tx, deps, catalog, gameId, descendants);
   await deps.trash.unreference(tx, [
+    ...renderDigests,
     record.content_sha256,
     ...(record.report_sha256 === null ? [] : [record.report_sha256]),
   ]);

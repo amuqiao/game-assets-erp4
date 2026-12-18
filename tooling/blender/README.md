@@ -1,6 +1,6 @@
 # 本机 Blender 单帧出图
 
-[模型和配方](../../packages/sdk/README.md#三维生产原件)可以单独导入、查找和恢复。只有执行预览或正式出图任务时才会启动 Blender。当前只接受自包含 GLB 和有固定字段的 JSON 配方。执行范围见 [ADR-0046](../../docs/adr/0046-blender-execution.md)。
+[三维模型](../../packages/sdk/README.md#三维生产原件)可独立导入、查找和恢复。只有执行预览或正式出图任务时才会启动 Blender。当前只接受自包含 GLB 和有固定字段的 JSON 配方。执行范围见 [ADR-0046](../../docs/adr/0046-blender-execution.md)。
 
 ## 启用与换版
 
@@ -17,17 +17,9 @@ docker image inspect --format '{{.Id}}' erp4-blender:local
 
 ## 从一辆车得到两种图
 
-按 [CLI 示例](../../apps/cli/README.md#三维原件导入)导入一次模型、两份配方。可从 [预览配方](../../packages/sdk/examples/render-recipe.json) 改出第二份，设 `purpose` 为 `render`、`projection` 为 `perspective`，使用新的导入键。用返回的件 ID 替换下方占位值。重复同一请求时沿用幂等键，变更输入时换键。
-
-```sh
-pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param Idempotency-Key=bus-preview-v1 \
-  --body '{"type":"bead_bus2.model_preview","params":{"model":"模型ID","recipe":"预览配方ID","name":"小巴斜侧面"}}'
-pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param Idempotency-Key=bus-render-v1 \
-  --body '{"type":"bead_bus2.model_render","params":{"model":"模型ID","recipe":"正式配方ID","target_slot":"home.bus"}}'
-pnpm --silent erp4 api getJob --param game_id=bead-bus2 --param job_id=任务ID
-```
-
-在工作台的生产任务中查看结果，或在素材库打开「模型预览」和「皮肤图」查看原图与来源。每张图都有模型和配方两项来源、渲染环境 ID。任务的 `basis.model_render` 还记录两份原件的摘要。预览单边最多 4096 像素，不进入交付包。正式图为单帧，单边最多 2048 像素，仍受皮肤槽的尺寸、透明度和染色规则约束。出图成功后仍需选件交付。
+1. 素材库选择「三维模型」，导入 GLB 后点名称打开详情抽屉。新建渲染时选择用途、投影、视角、灯光、尺寸和透明背景。常用参数可存为本游戏的共享预设。
+2. 先出预览确认构图，再提交正式图。预览单边最多 4096 像素，正式图最多 2048 像素。两次渲染分别保存参数快照和镜像 ID，均可设为封面。勾选多个模型可批量应用同一规格。
+3. 可直接下载原件或 PNG，也可指定一组记录导出图片 ZIP 或交接包。正式图可通过目标槽校验登记为皮肤图，沿用册发布。执行命令见 [CLI 示例](../../apps/cli/README.md#三维原件导入与渲染)。
 
 ## 画面与执行边界
 

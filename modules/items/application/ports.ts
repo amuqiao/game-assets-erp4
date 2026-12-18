@@ -1,6 +1,7 @@
 // Ports of the items module: the stores infrastructure implements (SQL lives there only) and the shapes they exchange.
-import type { BlobRef, Tx } from "@erp4/platform";
+import type { BlobRef, Database, Tx } from "@erp4/platform";
 import type { AliveItem, FrozenGrade, RankableItem } from "../contract/index.ts";
+import type { ModelRenderStore } from "../contract/model-renders.ts";
 import type { ResolvedCondition, ResolvedGrade } from "../domain/conditions.ts";
 import type { AttributeSpec } from "../domain/products.ts";
 import type { StoredLink } from "../domain/sources.ts";
@@ -89,7 +90,7 @@ export interface ImageCandidateRow {
   readonly hops: readonly { readonly product_id: string; readonly role: string; readonly position: number }[];
 }
 
-export interface ItemStore {
+export interface ItemStore extends ModelRenderStore {
   /** Live (not deleted) items among `ids` in the game, without locking. */
   findLive(tx: Tx, gameId: string, ids: readonly string[]): Promise<ReadonlyMap<string, { product_id: string }>>;
   lockAlive(tx: Tx, gameId: string, ids: readonly string[]): Promise<AliveItem[]>;
@@ -233,4 +234,29 @@ export interface StockFacts {
 
 export interface StockReader {
   read(tx: Tx, gameId: string, productId: string, grade: string | undefined): Promise<StockFacts>;
+}
+
+/** One ZIP entry before packing. */
+export interface PackEntry {
+  readonly path: string;
+  readonly bytes: Uint8Array;
+  readonly level: 0 | 6;
+}
+
+/** What the execution writes through (`ctx.writeFile`), packs with (the thread pool) and is aborted by (`ctx.signal`). */
+export interface ExportIo {
+  readonly writeFile: (
+    name: string,
+    mediaType: string,
+    bytes: Uint8Array,
+  ) => Promise<{ name: string; media_type: string; size_bytes: number }>;
+  readonly zip: (entries: readonly PackEntry[]) => Promise<Uint8Array>;
+  readonly signal: AbortSignal;
+}
+
+export interface ExportDeps {
+  readonly database: Pick<Database, "transaction">;
+  readonly items: Pick<ItemStore, "records" | "rendersByIds">;
+  /** The bytes of a stored file by object key, null when the object is missing. */
+  readonly readObject: (key: string) => Promise<Uint8Array | null>;
 }

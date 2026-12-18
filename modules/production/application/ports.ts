@@ -9,6 +9,8 @@ import type { Database, FrozenRegistry } from "@erp4/platform";
 
 export type ItemsPort = Pick<
   ItemsService,
+  | "saveRender"
+  | "rendersByIds"
   | "createItems"
   | "registerBlob"
   | "putBlob"

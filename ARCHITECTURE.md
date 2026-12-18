@@ -56,7 +56,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | 平台 `jobs`（`packages/jobs`） | Job 引擎、`/jobs` 接口、唯一的 DBOS 定时 | — |
 | 平台操作记录（`packages/platform`） | `audit.records` 的写入端口 `audit.record`、表与查询函数 | — |
 | `games` | 游戏注册的只读投影、产品登记与已生效声明、变更计划与冻结、游戏工具的列出与调用（G10 / G11） | `jobs` |
-| `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、件导出 | `games`、`jobs`、`images`（导入件读证据） |
+| `items` | 件、原件、来源、档位阶梯与判档、件删除与回收站种类、模型的渲染记录和共享预设、[按需导出](docs/adr/0047-on-demand-export.md) | `games`、`jobs`、`images`（导入件读证据） |
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
 | `audio`（未实现，M11） | 音频生成子 Job、证据、供应商设置、只买一次；与 `images` 平行（[ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) §7） | `jobs`；被 `production`、`items` 依赖 |
 | `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0019 §8–§15） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |

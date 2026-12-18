@@ -19,6 +19,7 @@ import {
   useExportItems,
   useItemsByIds,
 } from "../../api/queries/items.ts";
+import { isModelProduct } from "../../api/queries/model-renders.ts";
 import { FrameCompare } from "../../components/content/frame-compare.tsx";
 import { AttributeValueView } from "../../components/item/attribute-column.tsx";
 import { GradeTag, hasGradeLadder, ItemThumb } from "../../components/item/item-thumb.tsx";
@@ -32,6 +33,7 @@ import { formatAbsolute } from "../../lib/format.ts";
 import { stripFramesOf } from "../../lib/frames.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { ExportDialog } from "./export-dialog.tsx";
+import { ModelBatchActions } from "./model-batch.tsx";
 
 type Product = components["schemas"]["Product"];
 type Attribute = components["schemas"]["AttributeDeclaration"];
@@ -200,6 +202,7 @@ export function ItemBatchActions({
       onSuccess: (job) => setZipJob({ id: job.id, count: ids.length }),
       onError: (error) => void message.error(errorTitle(error)),
     });
+  const modelSelection = selection.rows.map((row) => ({ id: row.id, title: row.title }));
   const canCompare = ids.length >= COMPARE_MIN && ids.length <= COMPARE_MAX;
   const exportCsv = async () => {
     setExporting(true);
@@ -216,6 +219,7 @@ export function ItemBatchActions({
   };
   return (
     <>
+      {isModelProduct(product) ? <ModelBatchActions gameId={gameId} models={modelSelection} /> : null}
       <Tooltip title={canCompare ? null : `选 ${COMPARE_MIN}–${COMPARE_MAX} 件才能对比`}>
         <span>
           <Button icon={<DiffOutlined />} disabled={!canCompare} onClick={() => setComparing(true)}>

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 // Game Job declarations (ADR-0027) as engine types (ADR-0014 §2), built once at assembly. Game code sees only the SDK's
 // `GameContext` / `OrchestrationContext`; the engine's contexts stay in the platform. Production types get the
 // admission hook (lock inputs, freeze the target grade's ladder), a step that writes files and returns references, and
@@ -53,7 +54,7 @@ import {
   specifiedReferences,
 } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
-import { checkRenderEnvironment, freezeRender, renderBound } from "../application/model-render.ts";
+import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
 import {
   type AudioPort,
@@ -305,21 +306,12 @@ type Params = Record<string, unknown>;
 
 function productionType(deps: ProductionDeps, game: GameDeclaration, declaration: ProductionJobDeclaration) {
   const product = game.products.find((p) => p.id === declaration.product) as ProductDeclaration;
-  const purpose = declaration.model_render;
-  const maxDimension = declaration.model_render_max_dimension;
+  const fromRender = declaration.model_render_source === true;
   if (
-    purpose &&
-    (maxDimension === undefined || !Number.isInteger(maxDimension) || maxDimension < 1 || maxDimension > 4096)
+    fromRender &&
+    (declaration.execution !== "LEAF" || declaration.max_items !== 1 || !declaration.inputs?.includes("model"))
   )
-    throw new Error(`Invalid model render dimensions: ${declaration.type}`);
-  if (
-    purpose &&
-    (declaration.execution !== "LEAF" ||
-      declaration.max_items !== 1 ||
-      !declaration.inputs?.includes("model") ||
-      !declaration.inputs.includes("recipe"))
-  )
-    throw new Error(`Invalid model render declaration: ${declaration.type}`);
+    throw new Error(`Invalid model render source declaration: ${declaration.type}`);
   const roles = (declaration.inputs ?? []).map((role) => ({
     role,
     many: product.sources?.find((s) => s.role === role)?.many !== undefined,
@@ -358,10 +350,16 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       consumerOf(game, declaration.type),
     );
     const target = request.params.target_grade as string | undefined;
-    const basis = purpose
+    const basis = fromRender
       ? {
           ...granted,
-          model_render: await freezeRender(tx, deps, game.id, request.params, purpose, maxDimension as number),
+          model_render_source: await bindModelRender(
+            tx,
+            deps,
+            game.id,
+            String(request.params.model),
+            String(request.params.render_id),
+          ),
         }
       : granted;
     if (target === undefined) return { inputs, basis };
@@ -376,11 +374,21 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     );
     return { inputs, basis: { ...basis, [GRADE_LADDER]: snapshot } };
   };
-  const commit = (tx: Tx, success: SuccessInput<Params, StoredOutput>) => {
-    if (purpose) {
-      const frozen = checkRenderEnvironment(deps.blender, success.basis.model_render, purpose);
-      if (success.result.items[0]?.attributes.render_image_id !== frozen.image_id)
-        throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "产件的渲染镜像与受理记录不符" });
+  const commit = async (tx: Tx, success: SuccessInput<Params, StoredOutput>) => {
+    if (fromRender) {
+      const record = await bindModelRender(
+        tx,
+        deps,
+        game.id,
+        String(success.params.model),
+        String(success.params.render_id),
+      );
+      if (
+        !isDeepStrictEqual(record, success.basis.model_render_source) ||
+        success.result.items[0]?.attributes.render_id !== record.render_id ||
+        success.result.items[0]?.content.sha256 !== record.content_sha256
+      )
+        throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "产件与绑定渲染图不一致" });
     }
     return commitProduction(tx, deps, {
       job_id: success.job_id,
@@ -409,18 +417,16 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const execute = declaration.execute;
     return defineJob({
       ...base,
-      errors: errorsWith(purpose ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES),
+      errors: errorsWith(fromRender ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES),
       execution: "LEAF",
-      queue: purpose ? MODEL_RENDER_QUEUE.name : (declaration.queue ?? DEFAULT_QUEUE.name),
+      queue: declaration.queue ?? DEFAULT_QUEUE.name,
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
       execute: async (ctx, p: Params): Promise<StoredOutput> => {
         const context = gameContext(ctx, readerOf(p), evidence);
-        if (!purpose) return store(await asGameRun(() => execute(context, p as never)));
-        const renderModel = async () => {
-          const [model, recipe] = await Promise.all([context.readInput("model"), context.readInput("recipe")]);
-          return renderBound(deps.blender, ctx.basis.model_render, purpose, model, recipe, ctx.signal);
-        };
-        const output = await asGameRun(() => execute({ ...context, renderModel }, p as never));
+        if (!fromRender) return store(await asGameRun(() => execute(context, p as never)));
+        const read = () =>
+          readModelRender(deps, game.id, String(p.model), String(p.render_id), ctx.basis.model_render_source);
+        const output = await asGameRun(() => execute({ ...context, readModelRender: read }, p as never));
         ctx.signal.throwIfAborted();
         return store(output);
       },

@@ -27,7 +27,7 @@ test("reclaims batch by batch until a short one, from the accepted time minus th
         return work({} as Tx);
       },
     },
-    items: { records: async () => [] },
+    items: { records: async () => [], rendersByIds: async () => [] },
     ledger,
     storage: { delete: async (key: string) => void deleted.push(key) },
     readObject: async () => null,

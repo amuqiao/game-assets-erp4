@@ -12,6 +12,7 @@ import type {
   OrderKey,
   SourceRecord,
 } from "../application/ports.ts";
+import { modelRenderStore } from "./model-render-store.ts";
 import { allOf, arrayOf, gradedItems, type JudgedItem, sortKey, UNGRADED } from "./sql/conditions.ts";
 import { withoutJit } from "./sql/jit.ts";
 import { itemSources, items } from "./tables.ts";
@@ -149,6 +150,7 @@ function orderOf(order: readonly OrderKey[]): SQL {
 
 export function itemStore(): ItemStore {
   return {
+    ...modelRenderStore(),
     async findLive(tx, gameId, ids) {
       const wanted = wellFormed(ids);
       if (wanted.length === 0) return new Map();

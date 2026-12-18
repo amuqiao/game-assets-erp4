@@ -48,8 +48,6 @@ describe("game", () => {
       "asset_sheet",
       "audio",
       "model_asset",
-      "render_recipe",
-      "model_preview",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -74,8 +72,7 @@ describe("game", () => {
       "bead_bus2.audio_generate",
       "bead_bus2.audio_synthesize",
       "bead_bus2.audio_conform",
-      "bead_bus2.model_preview",
-      "bead_bus2.model_render",
+      "bead_bus2.model_skin",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -419,7 +416,7 @@ describe("jobs", () => {
         true,
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.audio_generate")?.timeout_ms ?? null,
       ],
-      ...["audio_synthesize", "audio_conform", "model_preview", "model_render"].map((key) => [
+      ...["audio_synthesize", "audio_conform", "model_skin"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "LEAF",
