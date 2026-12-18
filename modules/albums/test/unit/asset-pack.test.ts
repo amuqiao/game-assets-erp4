@@ -96,3 +96,15 @@ test("the contract milestone written into pack headers is the delivered one", ()
   const text = readFileSync(new URL("../../../../tooling/contract-milestone.ts", import.meta.url), "utf8");
   expect(text).toContain(`CONTRACT_MILESTONE = "${ASSET_PACK_CONTRACT}"`);
 });
+
+test("delivery content errors block export and identify the offending cell", async () => {
+  const g = game(mapping);
+  const out = await assetPackExporter({
+    ...g,
+    products: g.products.map((p) => ({
+      ...p,
+      delivery_check: (slot) => (slot.target === "bad" ? () => ["bad bytes"] : undefined),
+    })),
+  }).export(snapshot(["good", "bad"]));
+  expect(out).toMatchObject({ problems: [{ code: "DELIVERY_CONTENT_INVALID", cell_id: "c1" }] });
+});

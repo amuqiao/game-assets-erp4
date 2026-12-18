@@ -3,6 +3,7 @@
 // `readInput("style.references", i)` 读出，作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
 // 多帧时让模型在一张图里按网格画 N 帧（一次买一张），再由 SDK 工序切开、对齐、拼成横条；界面图每帧按交付尺寸与边距做
 // 九宫格规整。报告先结论（要求、实测、判定对照），再按生产链路一步一节（ADR-0023 §2）。
+
 import {
   type AttributeDeclaration,
   choice,
@@ -66,6 +67,7 @@ import {
   FRAMES_MAX,
   hasAlpha,
   measureStrip,
+  paletteDeliveryCheck,
   SLOT_NAME,
   STATE_NAME,
   UPSCALE_SIDE_MAX,
@@ -307,6 +309,7 @@ export const skinImage = defineProduct({
   slot_attribute: "target_slot",
   slot_spec: SKIN_SLOT_SPEC,
   delivery: skinDelivery,
+  delivery_check: paletteDeliveryCheck,
   sources: sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
   validate_content: validateSkinImage,
   measure_content: measureStrip,

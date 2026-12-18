@@ -13,6 +13,7 @@ import {
   parseAnchor,
 } from "@erp4/sdk";
 import { SHADE_LAYERS } from "@erp4/sdk/png";
+import { hasPaletteFace, PALETTE_FACE } from "../skin/content.ts";
 
 /** 扩展的命名空间：游戏的 id（ADR-0044 §2）。 */
 const EXTENSION = "bead-bus2";
@@ -49,8 +50,9 @@ const stringList = (value: unknown): string[] | null =>
   Array.isArray(value) && value.every((v) => typeof v === "string") ? (value as string[]) : null;
 
 /** 状态通道与状态名进扩展（件有的才带）。 */
-function extensionOf(attributes: Attributes): DeliveryExtensions {
+function extensionOf(attributes: Attributes, face = false): DeliveryExtensions {
   const body: Record<string, unknown> = {};
+  if (face) body.palette_face = PALETTE_FACE;
   if (typeof attributes.channel === "string") body.channel = attributes.channel;
   const states = stringList(attributes.states);
   if (states !== null) body.states = states;
@@ -75,7 +77,7 @@ function imageBlock(item: DeliveryItem, width: number, height: number) {
 }
 
 /** 皮肤图：横条（帧数 × 1 行）、各层按行叠放。 */
-export const skinDelivery: DeliveryMapping = (item) => {
+export const skinDelivery: DeliveryMapping = (item, slot) => {
   const wrong = pngOnly(item);
   if (wrong.length > 0) return { problems: wrong };
   const read = integers(item.attributes, ["frames", "frame_width", "width", "height"]);
@@ -114,7 +116,7 @@ export const skinDelivery: DeliveryMapping = (item) => {
         ? {}
         : { anchors: anchors.map((a) => ({ name: a?.name as string, x: a?.x as number, y: a?.y as number })) }),
     },
-    extensions: extensionOf(item.attributes),
+    extensions: extensionOf(item.attributes, slot.part === null && hasPaletteFace(slot.target)),
   };
   return out;
 };

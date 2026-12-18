@@ -275,6 +275,8 @@ export interface ProductDeclaration {
    * be asked for by an album that is delivered as an asset pack.
    */
   readonly delivery?: DeliveryMapping;
+  /** 由目标槽选出发布和导出都要执行的原件校验。无需原件时不读取对象存储。 */
+  readonly delivery_check?: (slot: DeliverySlot) => ContentValidator | undefined;
   /** The workbench offers an import entry for it (ADR-0042 §12); the import endpoint itself takes any product. */
   readonly importable?: boolean;
   readonly default_grades?: readonly GradeDeclaration[];

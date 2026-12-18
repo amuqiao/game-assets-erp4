@@ -53,6 +53,21 @@ export function assetPackExporter(game: GameDeclaration): ExporterDeclaration {
   };
 }
 
+// 发布和导出使用相同的产品校验器。这里仅负责读原件与定位问题。
+function deliveryCheck(game: GameDeclaration, cell: PackCell) {
+  const check = game.products.find((p) => p.id === cell.item.product)?.delivery_check?.(cell.slot);
+  if (!check) return undefined;
+  return (bytes: Uint8Array | null): PackProblem[] => {
+    const errors = bytes === null ? ["找不到交付原件"] : check(bytes, cell.item.attributes);
+    return errors.map((message) => ({
+      slot_index: cell.slot_index,
+      cell_id: cell.cell_id,
+      code: "DELIVERY_CONTENT_INVALID",
+      message: `册位「${cell.slot.name}」：${message}`,
+    }));
+  };
+}
+
 /** The pack of a snapshot: the index and the files, or every problem. */
 export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration): ExportOutput {
   const cells = snapshot.slots.flatMap((slot, slot_index) =>
@@ -99,6 +114,10 @@ export function exportAssetPack(snapshot: ExportSnapshot, game: GameDeclaration)
   const contents = new Map(
     snapshot.slots.flatMap((s) => s.cells.map((c) => [c.item.item_id, c.item.content] as const)),
   );
+  const problems = cells.flatMap(
+    (cell) => deliveryCheck(game, cell)?.(contents.get(cell.item.item_id) as Uint8Array) ?? [],
+  );
+  if (problems.length) return { problems };
   const files: ExportFile[] = [
     { name: ASSET_PACK_FILE_NAME, bytes: assetPackIndexBytes(document), media_type: "application/json" },
     ...built.entries.map((e) => ({
@@ -165,6 +184,7 @@ export async function deliveryProblems(
   );
   const index = new Map(slots.map((s, i) => [s.id, i]));
   const packCells: PackCell[] = [];
+  const problems: PackProblem[] = [];
   for (const cell of placed) {
     const item = found.get(cell.item_id);
     const slotIndex = index.get(cell.slot_id);
@@ -175,7 +195,7 @@ export async function deliveryProblems(
       const bytes = await deps.items.readBlob(item.content);
       media = bytes === null ? { sample_frames: null } : mediaOf(item.content.sha256, item.content.media_type, bytes);
     }
-    packCells.push({
+    const placedCell: PackCell = {
       slot_index: slotIndex,
       cell_id: cell.id,
       slot: {
@@ -197,8 +217,11 @@ export async function deliveryProblems(
         sha256: item.content.sha256,
         size_bytes: item.content.size_bytes,
       },
-    });
+    };
+    packCells.push(placedCell);
+    const check = deliveryCheck(game, placedCell);
+    if (check) problems.push(...check(await deps.items.readBlob(item.content)));
   }
   const built = buildEntries(packCells, mappingOf(game));
-  return "problems" in built ? [...built.problems] : [];
+  return "problems" in built ? [...built.problems, ...problems] : problems;
 }

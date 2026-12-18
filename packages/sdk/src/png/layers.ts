@@ -326,3 +326,42 @@ export function rowOf(image: RgbaImage, count: number, index: number): RgbaImage
   const size = image.width * height * 4;
   return { width: image.width, height, data: image.data.slice(index * size, (index + 1) * size) };
 }
+
+/** 可染色区域的逐帧检查。返回首个不符合的帧和帧内像素，帧号从 1 起。区域是归一化的左上、右下坐标。 */
+export function tintRegionIssue(
+  image: RgbaImage,
+  frames: number,
+  rows: readonly string[],
+  region: readonly [number, number, number, number],
+  limits: { readonly minShade: number; readonly maxHighlight: number },
+): { frame: number; x: number; y: number; layer: string } | null {
+  const w = image.width / frames;
+  const h = image.height / rows.length;
+  const [left, top, right, bottom] = region;
+  if (
+    !Number.isInteger(frames) ||
+    frames < 1 ||
+    !Number.isInteger(w) ||
+    !Number.isInteger(h) ||
+    !(0 <= left && left < right && right <= 1 && 0 <= top && top < bottom && bottom <= 1) ||
+    rows.filter((name) => name === "shade").length !== 1
+  )
+    throw new Error("Invalid tint region or frame grid");
+  for (let f = 0; f < frames; f++) {
+    for (const [row, layer] of rows.entries()) {
+      for (let y = Math.floor(h * top); y < Math.ceil(h * bottom); y++) {
+        for (let x = Math.floor(w * left); x < Math.ceil(w * right); x++) {
+          const i = ((row * h + y) * image.width + f * w + x) * 4;
+          const rgb = image.data;
+          const alpha = rgb[i + 3] as number;
+          const ok =
+            layer === "shade"
+              ? alpha === 255 && rgb[i] === rgb[i + 1] && rgb[i] === rgb[i + 2] && (rgb[i] as number) >= limits.minShade
+              : alpha <= (layer === "highlight" ? limits.maxHighlight : 0);
+          if (!ok) return { frame: f + 1, x, y, layer };
+        }
+      }
+    }
+  }
+  return null;
+}

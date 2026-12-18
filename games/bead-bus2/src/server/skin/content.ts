@@ -2,8 +2,10 @@
 // 通道与状态名取自槽的规格（`GIVEN`）；宽、高、透明由服务端从 PNG 量出（`MEASURED`）。`measure_content` 只拿到字节、
 // 量不出帧数，所以「宽 = 帧宽 × 帧数」由 `validate_content` 按解码后的宽核对。皮肤图可以分层：各层同尺寸、同帧布局，
 // 按 `layers` 的顺序自上而下叠放（高 = 帧高 × 层数，M11 阶段 2a+）。
+
+import type { ContentValidator, DeliverySlot } from "@erp4/sdk";
 import { type AttributeValues, parseAnchor } from "@erp4/sdk";
-import { decodePng, PNG_LIMITS, PngError, type RgbaImage } from "@erp4/sdk/png";
+import { decodePng, PNG_LIMITS, PngError, type RgbaImage, tintRegionIssue } from "@erp4/sdk/png";
 
 /** 一帧的边长与整条的宽都不超过 PNG 的解码上限（2048）；帧数最多 16（一张图 4 × 4 网格）。 */
 export const FRAME_SIDE_MAX = 2048;
@@ -53,6 +55,13 @@ function stripProblems(
   return { image, problems };
 }
 
+export const PALETTE_FACE = "bead-bus2.palette-face@1";
+export const hasPaletteFace = (target: string) => ["art.cell", "bead.body", "car.body"].includes(target);
+export const paletteDeliveryCheck = (slot: DeliverySlot): ContentValidator | undefined =>
+  slot.part === null && hasPaletteFace(slot.target)
+    ? (bytes, attributes) => validateSkinImage(bytes, { ...attributes, target_slot: slot.target })
+    : undefined;
+
 /**
  * 皮肤图另核对：层名（有的话）不重名、高能按层数等分（层按行叠放）；锚点（有的话）是 `名字@x,y`（帧的归一化坐标）且
  * 不重名。
@@ -64,6 +73,27 @@ export function validateSkinImage(bytes: Uint8Array, attributes: AttributeValues
     if (new Set(layers).size !== layers.length) problems.push("层名有重复");
     if (image !== null && image.height % layers.length !== 0)
       problems.push(`高 ${image.height} 不能按 ${layers.length} 层等分`);
+  }
+  if (
+    image &&
+    !problems.length &&
+    typeof attributes.target_slot === "string" &&
+    hasPaletteFace(attributes.target_slot)
+  ) {
+    const frames = attributes.frames;
+    if (typeof frames !== "number" || !Number.isSafeInteger(frames) || frames < 1 || image.width % frames !== 0)
+      return ["识色面缺少有效的帧网格"];
+    const rows = Array.isArray(layers) ? layers.map(String) : ["shade"];
+    if (!rows.includes("shade")) return ["识色面缺少 shade 层"];
+    const covered = attributes.target_slot === "car.body" && Array.isArray(layers);
+    const bad = tintRegionIssue(
+      image,
+      frames,
+      rows,
+      [0.4, 0.35, 0.6, 0.45],
+      covered ? { minShade: 0, maxHighlight: 32 } : { minShade: 255, maxHighlight: 0 },
+    );
+    if (bad) problems.push(`第 ${bad.frame} 帧识色面 ${bad.layer} 层像素 (${bad.x},${bad.y}) 不符合染色要求`);
   }
   const anchors = attributes.anchors;
   if (Array.isArray(anchors)) {

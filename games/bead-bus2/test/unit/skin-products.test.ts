@@ -422,3 +422,40 @@ describe("opaque background upscale (@3x)", () => {
     expect(SKIN_SLOT_SPEC.schema.safeParse({ ...spec, frame_height: 5000, upscale: true }).success).toBe(false);
   });
 });
+
+test("the palette face must remain unpainted in every runner frame", () => {
+  const attrs = { target_slot: "bead.body", frames: 2, frame_width: 10 };
+  const data = new Uint8Array(20 * 10 * 4).fill(255);
+  const issues = () => validateSkinImage(encodePng({ width: 20, height: 10, data }), attrs);
+  data[0] = 0;
+  expect(issues()).toEqual([]);
+  data[(4 * 20 + 15) * 4] = 0;
+  expect(issues().join(" ")).toMatch(/第 2 帧/);
+});
+
+test("only the covered layered roof accepts neutral shading and a faint highlight", () => {
+  const data = new Uint8Array(10 * 30 * 4).fill(255, 0, 400);
+  const issues = (target_slot = "car.body") =>
+    validateSkinImage(encodePng({ width: 10, height: 30, data, channels: 4 }), {
+      target_slot,
+      frames: 1,
+      frame_width: 10,
+      layers: ["shade", "detail", "highlight"],
+    });
+  const i = (4 * 10 + 5) * 4;
+  data.fill(80, i, i + 3);
+  data[i + 803] = 32;
+  expect(issues()).toEqual([]);
+  expect(issues("art.cell").length).toBeGreaterThan(0);
+  for (const [offset, value] of [
+    [803, 33],
+    [403, 1],
+    [3, 254],
+    [0, 79],
+  ] as const) {
+    const saved = data[i + offset] as number;
+    data[i + offset] = value;
+    expect(issues().length).toBeGreaterThan(0);
+    data[i + offset] = saved;
+  }
+});

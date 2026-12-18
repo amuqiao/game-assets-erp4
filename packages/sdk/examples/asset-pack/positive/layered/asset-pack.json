@@ -23,6 +23,7 @@
       "extensions": {
         "bead-bus2": {
           "channel": "door",
+          "palette_face": "bead-bus2.palette-face@1",
           "states": [
             "closed"
           ]
@@ -72,8 +73,8 @@
       "media_type": "image/png",
       "part": null,
       "path": "car.body.png",
-      "sha256": "1601500f7dfd201e69d015723760f1be37352b94ca28cd3afb4ceaad450b21f8",
-      "size_bytes": 388,
+      "sha256": "5ee20af1da293ec4be745723ea8da8dfdc28feb8da29e26691c875cee7028a0f",
+      "size_bytes": 80,
       "slot_id": "00000000-0000-4000-8000-000000000003",
       "target": "car.body",
       "variant": 1

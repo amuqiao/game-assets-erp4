@@ -99,10 +99,11 @@ const image = (
   seed: number,
   blocks: Blocks,
   extra?: Record<string, unknown>,
+  bytes: Uint8Array = png(width, height, seed),
 ): Item => ({
   key,
   path: `${key}.png`,
-  bytes: png(width, height, seed),
+  bytes,
   media_type: "image/png",
   kind: "image",
   blocks: {
@@ -248,7 +249,12 @@ export function buildExamples(): Example[] {
             { name: "hinge", x: 0.1469, y: 0.0944 },
           ],
         },
-        { extensions: { "bead-bus2": { channel: "door", states: ["closed"] } } },
+        {
+          extensions: {
+            "bead-bus2": { channel: "door", states: ["closed"], palette_face: "bead-bus2.palette-face@1" },
+          },
+        },
+        encodePng({ width: 12, height: 24, data: new Uint8Array(12 * 24 * 4).fill(255, 0, 12 * 8 * 4), channels: 4 }),
       ),
     ],
     ok(["car.body"]),

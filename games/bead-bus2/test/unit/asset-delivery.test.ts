@@ -105,3 +105,13 @@ describe("audioDelivery", () => {
     expect(problems(audioDelivery(item(wav, "audio/wav", null), slot))).toEqual(["MEDIA_UNREADABLE"]);
   });
 });
+
+test("palette faces carry a version on primary gameplay images only", () => {
+  const source = item({ frames: 2, frame_width: 10, width: 20, height: 10 });
+  for (const target of ["car.body", "bead.body", "art.cell"]) {
+    expect(skinDelivery(source, { ...slot, target })).toMatchObject({
+      extensions: { "bead-bus2": { palette_face: "bead-bus2.palette-face@1" } },
+    });
+  }
+  expect(skinDelivery(source, { ...slot, target: "car.body", part: "door" })).toMatchObject({ extensions: {} });
+});
