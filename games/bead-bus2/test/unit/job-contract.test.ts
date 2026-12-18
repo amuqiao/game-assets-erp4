@@ -14,6 +14,7 @@ import { calmBackdropGrid, outlinedSpriteGrid, pixelArtGrid, renderFakeAi } from
 import { gridSheet, keyedSheet } from "./support/grid-sheet.ts";
 import { evidence } from "./support/jobs.ts";
 import { artworkInput } from "./support/make.ts";
+import { modelGlb } from "./support/model.ts";
 import { PIXEL_STORY, textsResult } from "./support/plans.ts";
 import { presetGrid } from "./support/presets.ts";
 
@@ -126,6 +127,12 @@ const renderInputs = {
   ],
 };
 describeJobContract(beadBus2Game, [
+  {
+    name: "橘园小巴固定建模器",
+    type: "bead_bus2.orchard_coach_v1",
+    params: { name: "橘园小巴", paint: "CORAL", luggage: true },
+    buildModel: async () => modelGlb(),
+  },
   {
     name: "正式渲染图转皮肤",
     type: "bead_bus2.model_skin",

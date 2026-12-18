@@ -60,7 +60,7 @@ pnpm workspaces：`apps/server`（api、worker，`host/` 是组合根）、`apps
 | `images` | 生图子 Job、证据、供应商设置、只买一次 | `jobs` |
 | `audio`（未实现，M11） | 音频生成子 Job、证据、供应商设置、只买一次；与 `images` 平行（[ADR-0042](docs/adr/0042-content-products-and-delivery-albums.md) §7） | `jobs`；被 `production`、`items` 依赖 |
 | `texts` | 文本生成子 Job（结构化输出，首版不计费）、供应商与每游戏文本模型设置（ADR-0019 §8–§15） | `jobs`；OpenAI 客户端构造与 `images` 共用 `@erp4/platform/openai` |
-| `production` | 产件、批量、选交、偏好排名的执行侧，可选[隔离的 Blender 单帧渲染](tooling/blender/README.md)（固定 Python 入口） | `items`、`images`、`jobs` |
+| `production` | 产件、批量、选交、偏好排名的执行侧，可选[隔离的 Blender 建模与单帧渲染](tooling/blender/README.md)（固定 Python 入口） | `items`、`images`、`jobs` |
 | `albums` | 册、格、自动分配、导出、册的回收站种类 | `items`、`games`、`jobs` |
 | `play` | 试玩分享、只读网关、试玩器托管 | `items`、`games` |
 | `schedules` | 定时生产（用户定时与系统定时同一张表）、每分钟扫描 | `jobs`、`items`、`games` |

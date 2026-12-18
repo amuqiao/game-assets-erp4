@@ -144,6 +144,7 @@ describe("assembleHost", () => {
       ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
 
       ["bead_bus2.model_skin", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.orchard_coach_v1", "PRODUCTION", "LEAF", "production.render"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([

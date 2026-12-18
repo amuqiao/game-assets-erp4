@@ -19,7 +19,7 @@ async function render(...args: Parameters<typeof runBlender>) {
     return await runBlender(...args);
   } catch (error) {
     if (error instanceof BlenderExecutionError)
-      throw new AppError("PRODUCTION_RENDER_FAILED", { detail: `隔离执行器未能完成出图（${error.code}）` });
+      throw new AppError("PRODUCTION_RENDER_FAILED", { detail: `隔离执行器未能完成三维计算（${error.code}）` });
     throw error;
   }
 }

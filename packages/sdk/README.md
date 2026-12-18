@@ -41,6 +41,8 @@
 
 ## 三维生产原件
 
+游戏可在生产叶子任务上声明 `model_builder`。仅支持单件 `model_asset`，`params` 将已校验的任务参数映射为构建输入。执行时调用无参的 `ctx.buildModel()` 取得 GLB，按普通生产任务声明来源、许可和名称。普通任务无此能力。游戏不传执行路径、镜像或命令。详见[建模器发布](../../tooling/blender/README.md#发布一个建模器)。
+
 将 `modelAsset` 从 `@erp4/sdk` 加入游戏的 `products`。渲染参数用 `RenderRecipeContent` 校验，模型的持久渲染记录由平台管理。模型原件不进游戏素材包。出图使用平台任务，见[执行器操作手册](../../tooling/blender/README.md)。
 
 - **三维模型**　导入 `model_asset` 时填写名称 `name`、实际来源 `origin`、许可 `license`。服务端从自包含的 GLB 2.0 读取网格、材质、图元数量。文件最多 64 MiB，JSON 块最多 4 MiB。只支持单一内嵌缓冲区，图片须以缓冲视图内嵌 PNG 或 JPEG。拒绝 URI、扩展和稀疏访问器。顶点位置须为浮点 VEC3。其余结构上限见 [静态检查](src/glb.ts)。入库不验证完整场景、图片解码或最终渲染效果。

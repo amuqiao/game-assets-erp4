@@ -54,6 +54,7 @@ import {
   specifiedReferences,
 } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
+import { buildModel, checkBuildEnvironment, freezeBuild, validateBuilder } from "../application/model-build.ts";
 import { bindModelRender, readModelRender } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
 import {
@@ -307,6 +308,12 @@ type Params = Record<string, unknown>;
 function productionType(deps: ProductionDeps, game: GameDeclaration, declaration: ProductionJobDeclaration) {
   const product = game.products.find((p) => p.id === declaration.product) as ProductDeclaration;
   const fromRender = declaration.model_render_source === true;
+  const builder = declaration.model_builder;
+  if (builder !== undefined) {
+    if (declaration.execution !== "LEAF" || declaration.max_items !== 1 || product.id !== "model_asset" || fromRender)
+      throw new Error(`Invalid model builder declaration: ${declaration.type}`);
+    validateBuilder(game.id, builder);
+  }
   if (
     fromRender &&
     (declaration.execution !== "LEAF" || declaration.max_items !== 1 || !declaration.inputs?.includes("model"))
@@ -350,18 +357,21 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       consumerOf(game, declaration.type),
     );
     const target = request.params.target_grade as string | undefined;
-    const basis = fromRender
-      ? {
-          ...granted,
-          model_render_source: await bindModelRender(
-            tx,
-            deps,
-            game.id,
-            String(request.params.model),
-            String(request.params.render_id),
-          ),
-        }
-      : granted;
+    const basis =
+      builder !== undefined
+        ? { ...granted, model_build: freezeBuild(deps.blender, game.id, builder, request.params) }
+        : fromRender
+          ? {
+              ...granted,
+              model_render_source: await bindModelRender(
+                tx,
+                deps,
+                game.id,
+                String(request.params.model),
+                String(request.params.render_id),
+              ),
+            }
+          : granted;
     if (target === undefined) return { inputs, basis };
     const snapshot = await freezeGrade(
       tx,
@@ -375,6 +385,8 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     return { inputs, basis: { ...basis, [GRADE_LADDER]: snapshot } };
   };
   const commit = async (tx: Tx, success: SuccessInput<Params, StoredOutput>) => {
+    if (builder !== undefined)
+      checkBuildEnvironment(deps.blender, game.id, builder, success.params, success.basis.model_build);
     if (fromRender) {
       const record = await bindModelRender(
         tx,
@@ -417,12 +429,34 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const execute = declaration.execute;
     return defineJob({
       ...base,
-      errors: errorsWith(fromRender ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES),
+      errors: errorsWith(
+        fromRender || builder !== undefined ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES,
+      ),
       execution: "LEAF",
-      queue: declaration.queue ?? DEFAULT_QUEUE.name,
+      queue: builder === undefined ? (declaration.queue ?? DEFAULT_QUEUE.name) : MODEL_RENDER_QUEUE.name,
+      ...(builder === undefined
+        ? {}
+        : {
+            timeout_ms: 160000,
+            // 受理指纹用于在重试前拒绝换包或换镜像。建模调用或产件语义变化时同步升版。
+            codeVersion: JSON.stringify([
+              "model-build/1",
+              builder.id,
+              builder.version,
+              builder.source_sha256,
+              deps.blender?.imageId,
+            ]),
+          }),
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
       execute: async (ctx, p: Params): Promise<StoredOutput> => {
         const context = gameContext(ctx, readerOf(p), evidence);
+        if (builder !== undefined) {
+          checkBuildEnvironment(deps.blender, game.id, builder, p, ctx.basis.model_build);
+          const build = () => buildModel(deps.blender, game.id, builder, p, ctx.basis.model_build, ctx.signal);
+          const output = await asGameRun(() => execute({ ...context, buildModel: build }, p as never));
+          ctx.signal.throwIfAborted();
+          return store(output);
+        }
         if (!fromRender) return store(await asGameRun(() => execute(context, p as never)));
         const read = () =>
           readModelRender(deps, game.id, String(p.model), String(p.render_id), ctx.basis.model_render_source);

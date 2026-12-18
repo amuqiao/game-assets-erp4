@@ -53,6 +53,8 @@ export interface GameLogger {
 }
 
 export interface GameContext<P> {
+  /** 仅声明建模器的生产叶子可用，执行平台已冻结的建模参数。 */
+  buildModel?(): Promise<Uint8Array>;
   /** 仅模型转皮肤任务可用，平台读取已绑定模型的正式渲染记录。 */
   readModelRender?(): Promise<{ png: Uint8Array; image_id: string; width: number; height: number }>;
   readonly job_id: string;

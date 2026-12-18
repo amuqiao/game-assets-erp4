@@ -58,6 +58,7 @@ import {
   validateLevelContent,
   validateSpriteContent,
 } from "./src/server/index.ts";
+import { orchardCoachJob } from "./src/server/model-builder.ts";
 import { modelSkinJob } from "./src/server/model-render.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
@@ -1053,6 +1054,7 @@ export const beadBus2Game = defineGame({
     ...SHEET_JOBS,
     ...AUDIO_JOBS,
     modelSkinJob,
+    orchardCoachJob,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

@@ -70,6 +70,8 @@ export interface ComputeInfo {
 }
 
 export interface RunJobOptions {
+  /** 仅为声明了受信建模器的生产类型绑定固定替身。 */
+  readonly buildModel?: GameContext<unknown>["buildModel"];
   /** 仅为声明了三维出图用途的生产类型绑定固定替身。 */
   readonly readModelRender?: GameContext<unknown>["readModelRender"];
   /**
@@ -256,6 +258,9 @@ async function execute(
   const orchestrated = job.execution === "ORCHESTRATED";
   const base: FakeContext<Params> = createFakeContext({
     params,
+    ...(job.kind === "PRODUCTION" && job.model_builder !== undefined && state.options.buildModel !== undefined
+      ? { buildModel: state.options.buildModel }
+      : {}),
     ...(job.kind === "PRODUCTION" && job.model_render_source === true && state.options.readModelRender !== undefined
       ? { readModelRender: state.options.readModelRender }
       : {}),

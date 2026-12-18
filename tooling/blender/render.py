@@ -1,6 +1,7 @@
-"""固定 GLB 单帧入口。仅从 stdin 接收配方行和 GLB，stdout 只写已完成的 PNG。"""
+"""隔离执行单帧渲染与封存制作包。标准输出只写完整的 PNG 或 GLB。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -86,25 +87,91 @@ def validate_glb(raw: bytes) -> None:
             raise ValueError("GLB JSON exceeds complexity limit")
 
 
+def verify_package(package: Path, request: dict) -> dict:
+    """在 Blender 导入任何制作脚本之前，核对只读目录的所有实际字节。"""
+    if set(request) != {"operation", "game_id", "builder_id", "version", "source_sha256", "params"}:
+        raise ValueError("Unexpected builder fields")
+    if package.is_symlink() or not package.is_dir():
+        raise ValueError("Builder unavailable")
+    entries = []
+    for file in sorted(package.iterdir()):
+        if file.is_symlink() or not file.is_file() or not file.name.isascii():
+            raise ValueError("Unexpected file")
+        entries.append([file.name, file.stat().st_size, hashlib.sha256(file.read_bytes()).hexdigest()])
+    digest = hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
+    if digest != request["source_sha256"]:
+        raise ValueError("Builder source mismatch")
+    spec = load_json((package / "builder.json").read_bytes())
+    if sorted(["builder.json", *spec["files"]]) != [row[0] for row in entries] or spec["entry"] != "entry.py":
+        raise ValueError("Unexpected package contents")
+    if type(request["version"]) is not int or any(request[k] != spec[k] for k in ("game_id", "builder_id", "version")):
+        raise ValueError("Builder identity mismatch")
+    op = request["operation"]
+    params = request["params"]
+    if op == "BUILD":
+        if not isinstance(params, dict) or set(params) != set(spec["params"]):
+            raise ValueError("Unexpected build parameters")
+        for key, choices in spec["params"].items():
+            if not (type(params[key]) is bool if choices == "boolean" else isinstance(choices, list) and params[key] in choices):
+                raise ValueError("Invalid build parameter")
+    elif not isinstance(op, str) or op not in spec["outputs"] or params != {}:
+        raise ValueError("Unexpected operation")
+    return spec
+
+
+def run_package(request: dict, raw: bytes, work: Path) -> None:
+    package = Path("/opt/erp4/package")
+    spec = verify_package(package, request)
+    op = request["operation"]
+    model = work / "model.glb"
+    if op != "BUILD" and spec["outputs"][op]["model"]:
+        validate_glb(raw)
+        model.write_bytes(raw)
+    elif raw:
+        raise ValueError("Unexpected model bytes")
+    if op == "BUILD":
+        (work / "params.json").write_text(json.dumps(request["params"]), encoding="utf-8")
+        blender(package / "entry.py", op)
+        if model.is_symlink() or not model.is_file() or model.stat().st_size > MAX_GLB:
+            raise ValueError("Invalid model output")
+        data = model.read_bytes()
+        validate_glb(data)
+        sys.stdout.buffer.write(data)
+        return
+    blender(package / "entry.py", op)
+    send_png(work / "image.png", *spec["outputs"][op]["size"])
+
+
 def launch() -> None:
     # 容器 PID1 的固定 timeout 同时覆盖这里的阻塞读取和 Blender 运行。
     line = sys.stdin.buffer.readline(MAX_RECIPE + 2)
     if not line.endswith(b"\n"):
         raise ValueError("Recipe line is missing or too long")
+    if len(line) > MAX_RECIPE + 1:
+        raise ValueError("Recipe exceeds byte limit")
+    request = load_json(line[:-1])
+    work = Path("/tmp/render")
+    work.mkdir(mode=0o700)
+    if isinstance(request, dict) and "operation" in request:
+        run_package(request, sys.stdin.buffer.read(MAX_GLB + 1), work)
+        return
     recipe = validate_recipe(line[:-1])
     raw = sys.stdin.buffer.read(MAX_GLB + 1)
     validate_glb(raw)
-    work = Path("/tmp/render")
-    work.mkdir(mode=0o700)
     model = work / "model.glb"
     config = work / "recipe.json"
     output = work / "image.png"
     model.write_bytes(raw)
     config.write_text(json.dumps(recipe), encoding="utf-8")
+    blender(Path(__file__), "scene")
+    send_png(output, recipe["width"], recipe["height"])
+
+
+def blender(script: Path, arg: str) -> None:
     # 日志使用有上限的转发，持续排空管道，防止 Blender 阻塞或向 stdout 混入文字。
     process = subprocess.Popen([
         "/usr/bin/blender", "--background", "--factory-startup", "--disable-autoexec",
-        "--threads", "2", "--python-exit-code", "1", "--python", __file__, "--", "scene",
+        "--threads", "2", "--python-exit-code", "1", "--python", str(script), "--", arg,
     ], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     assert process.stdout is not None
     left = MAX_LOG
@@ -115,6 +182,11 @@ def launch() -> None:
             left -= min(left, len(block))
     if process.wait() != 0:
         raise RuntimeError("Blender failed")
+
+
+def send_png(output: Path, width: int, height: int) -> None:
+    if output.is_symlink() or not output.is_file():
+        raise ValueError("Invalid image output")
     size = output.stat().st_size
     if not 24 <= size <= MAX_PNG:
         raise ValueError("PNG output exceeds size limit")
@@ -122,7 +194,7 @@ def launch() -> None:
         header = source.read(24)
         if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
             raise ValueError("Invalid PNG output")
-        if struct.unpack_from(">2I", header, 16) != (recipe["width"], recipe["height"]):
+        if struct.unpack_from(">2I", header, 16) != (width, height):
             raise ValueError("PNG dimensions differ from recipe")
         sys.stdout.buffer.write(header)
         while block := source.read(65536):

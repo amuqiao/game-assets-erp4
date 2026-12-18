@@ -8,7 +8,7 @@ import { type AlbumsHarness, call, HOST, openAlbumsHarness, readZip, settled, WR
 
 const game = "bead-bus2";
 // 常规测试验证禁用时仍能管理原件。显式指定本地镜像的验收运行还会经过真实的隔离执行器。
-const blenderImage = process.env.ERP4_TEST_BLENDER_IMAGE;
+const blenderImage = process.env.ERP4_TEST_MODEL_IMAGE ?? process.env.ERP4_TEST_BLENDER_IMAGE;
 const products = beadBus2Game.products.filter((p) => ["model_asset", "render_recipe"].includes(p.id));
 let h: AlbumsHarness;
 beforeAll(async () => {
@@ -332,3 +332,51 @@ test("model jobs keep exact records, refuse forged sources and protect shared im
   ).toBe(204);
   expect((await blob()).unreferenced_since).toBeInstanceOf(Date);
 }, 90000);
+
+test("a sealed builder registers a measured GLB with frozen inputs, or refuses missing execution", async () => {
+  const params = { name: "小巴验收", paint: "TEAL", luggage: false };
+  const submit = (input: Record<string, unknown>) =>
+    call(h, "POST", "/jobs", { game, body: { type: "bead_bus2.orchard_coach_v1", params: input } });
+  expect((await submit({ ...params, script: "unexpected.py" })).status).toBe(422);
+  const job = await submit(params);
+  if (!blenderImage) {
+    expect(job.status, JSON.stringify(job.body)).toBe(422);
+    expect(job.body.detail).toContain("Blender");
+    return;
+  }
+  expect(job.status, JSON.stringify(job.body)).toBe(202);
+  const built = await settled(h, job.body.id, game);
+  if (!process.env.ERP4_TEST_MODEL_IMAGE) {
+    // 仅部署旧版单帧镜像时，建模必须失败，不能把普通渲染结果登记为模型。
+    expect(built.state).toBe("FAILED");
+    expect(built.failure.code).toBe("PRODUCTION_RENDER_FAILED");
+    return;
+  }
+  expect(built.state, JSON.stringify(built.failure)).toBe("SUCCEEDED");
+  expect(built.basis.model_build).toEqual({
+    image_id: blenderImage,
+    game_id: game,
+    builder_id: "orchard_coach",
+    version: 1,
+    source_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    params: { paint: "TEAL", luggage: false },
+  });
+  expect(built.result.items).toHaveLength(1);
+  const modelId = built.result.items[0].item_id;
+  const item = await call(h, "GET", `/items/${modelId}`, { game });
+  expect(item.body).toMatchObject({
+    product_id: "model_asset",
+    attributes: { name: params.name, origin: expect.stringContaining(built.basis.model_build.source_sha256) },
+  });
+  expect(item.body.attributes.mesh_count).toBeGreaterThan(0);
+  const file = await h.app.inject({ method: "GET", headers: HOST, url: `/api/games/${game}/items/${modelId}/content` });
+  expect(file.rawPayload.subarray(0, 4).toString()).toBe("glTF");
+  // 首页会还原程序材质，必须单独看原件，避免把全车发光或车窗纯白的问题藏起来。
+  const json = file.rawPayload.subarray(20, 20 + file.rawPayload.readUInt32LE(12)).toString();
+  const materials: { name: string; emissiveFactor?: number[]; pbrMetallicRoughness: { baseColorFactor?: number[] } }[] =
+    JSON.parse(json).materials;
+  expect(materials.filter((m) => m.emissiveFactor?.some((v) => v > 0)).map((m) => m.name)).toEqual(["Coach_Headlight"]);
+  const glass = materials.find((m) => m.name === "Coach_Deep_teal_glass");
+  expect(glass?.pbrMetallicRoughness.baseColorFactor?.slice(0, 3).every((v) => v < 1)).toBe(true);
+  expect(createHash("sha256").update(file.rawPayload).digest("hex")).toBe(item.body.content.sha256);
+}, 60000);

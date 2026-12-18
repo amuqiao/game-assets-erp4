@@ -59,6 +59,7 @@ export {
   type CompositeJobDeclaration,
   defineJob,
   type JobDeclaration,
+  type ModelBuilderDeclaration,
   type PlainJobDeclaration,
   type ProducedFile,
   type ProducedItem,

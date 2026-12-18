@@ -27,6 +27,14 @@ export interface ProductionOutput {
   readonly items: readonly ProducedItem[];
 }
 
+/** 随受信镜像部署的建模器；只映射声明允许进入执行器的参数。 */
+export interface ModelBuilderDeclaration<P extends z.ZodObject = z.ZodObject> {
+  readonly id: string;
+  readonly version: number;
+  readonly source_sha256: string;
+  params(params: z.output<P>): Readonly<Record<string, unknown>>;
+}
+
 interface JobBase<P extends z.ZodObject> {
   /** `<namespace>.<name>`, lower snake segments, unique in the game and across platform module types. */
   readonly type: string;
@@ -73,6 +81,7 @@ export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobB
   readonly kind: "PRODUCTION";
   /** 使用已生成的正式渲染记录，平台校验 model 与 render_id 的归属。 */
   readonly model_render_source?: boolean;
+  readonly model_builder?: ModelBuilderDeclaration<P>;
   /** The product it makes. */
   readonly product: string;
   /** Source roles of that product whose items it consumes. */

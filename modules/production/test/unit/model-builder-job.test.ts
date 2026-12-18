@@ -1,0 +1,220 @@
+import type { FilesLeafContext } from "@erp4/jobs";
+import { sha256Hex, type Tx } from "@erp4/platform";
+import { defineGame, defineJob, type GameDeclaration, modelAsset, z } from "@erp4/sdk";
+import { expect, test, vi } from "vitest";
+import type { ProductionDeps } from "../../application/ports.ts";
+import { gameJobTypes, MODEL_RENDER_QUEUE } from "../../interface/game-jobs.ts";
+
+const imageId = `sha256:${"a".repeat(64)}`;
+const params = { name: "小巴", paint: "CORAL", luggage: true };
+const job = defineJob({
+  type: "lab.build",
+  title: "建模",
+  description: "建模",
+  kind: "PRODUCTION",
+  execution: "LEAF",
+  product: "model_asset",
+  max_items: 1,
+  model_builder: {
+    id: "coach",
+    version: 1,
+    source_sha256: "b".repeat(64),
+    params: (p) => ({ paint: p.paint, luggage: p.luggage }),
+  },
+  params: z.strictObject({ name: z.string(), paint: z.enum(["CORAL", "TEAL"]), luggage: z.boolean() }),
+  execute: async (ctx, p) => {
+    if (!ctx.buildModel) throw new Error("missing builder");
+    return {
+      items: [
+        {
+          attributes: { name: p.name, origin: "lab/coach@1", license: "project" },
+          content: { bytes: await ctx.buildModel(), media_type: "model/gltf-binary" },
+        },
+      ],
+    };
+  },
+});
+
+function glb() {
+  const json = {
+    asset: { version: "2.0" },
+    buffers: [{ byteLength: 36 }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  };
+  const raw = new TextEncoder().encode(JSON.stringify(json));
+  const length = Math.ceil(raw.length / 4) * 4;
+  const bytes = new Uint8Array(length + 64);
+  const view = new DataView(bytes.buffer);
+  for (const [offset, value] of [
+    [0, 0x46546c67],
+    [4, 2],
+    [8, bytes.length],
+    [12, length],
+    [16, 0x4e4f534a],
+    [20 + length, 36],
+    [24 + length, 0x004e4942],
+  ] as const)
+    view.setUint32(offset, value, true);
+  bytes.fill(32, 20, 20 + length);
+  bytes.set(raw, 20);
+  return bytes;
+}
+
+function setup(declaration = job) {
+  const bytes = glb();
+  const tx = {} as Tx;
+  const blender = { imageId, run: vi.fn(async () => bytes) };
+  const items = {
+    contentMaxBytes: () => 64 * 1024 * 1024,
+    registerBlob: vi.fn(async () => undefined),
+    putBlob: vi.fn(async (content: Uint8Array, media_type: string) => ({
+      sha256: sha256Hex(content),
+      size_bytes: content.length,
+      media_type,
+    })),
+    createItems: vi.fn(async () => ["created"]),
+  };
+  const game = defineGame({
+    id: "lab",
+    title: "实验",
+    errorPrefix: "LAB",
+    products: [modelAsset],
+    jobs: [declaration],
+  });
+  const deps = {
+    blender,
+    items,
+    games: { lockProducts: vi.fn(async () => undefined) },
+    images: { pinEvidence: async () => [] },
+    audio: { pinEvidence: async () => [] },
+    database: { transaction: async (fn: (tx: Tx) => unknown) => fn(tx) },
+    registry: { games: [game], game: () => game },
+  } as unknown as ProductionDeps;
+  const type = gameJobTypes(deps)[0];
+  if (type?.execution !== "LEAF" || !type.admit || !type.commit) throw new Error("expected production leaf");
+  const admit = () => type.admit?.(tx, { game_id: "lab", type: type.type, params, parent: null });
+  const context = (basis: Record<string, unknown>) =>
+    ({
+      job_id: "job",
+      game_id: "lab",
+      params,
+      basis,
+      signal: new AbortController().signal,
+      log: {},
+    }) as FilesLeafContext<typeof params>;
+  const success = (basis: Record<string, unknown>, result: unknown) => ({
+    job_id: "job",
+    game_id: "lab",
+    attempt: 1,
+    params,
+    basis,
+    result,
+  });
+  return { type, admit, context, success, bytes, blender, items, deps, tx, game };
+}
+
+test("one model uses the shared queue, measured storage and existing producer commit", async () => {
+  const f = setup();
+  expect(f.type.queue).toBe(MODEL_RENDER_QUEUE.name);
+  expect(f.type.timeout_ms).toBe(160000);
+  const basis = (await f.admit())?.basis ?? {};
+  expect(basis).toMatchObject({
+    model_build: { game_id: "lab", builder_id: "coach", params: { paint: "CORAL", luggage: true } },
+  });
+  const stored = await f.type.execute(f.context(basis), params);
+  expect(stored).toMatchObject({
+    items: [
+      { attributes: { mesh_count: 1, material_count: 0, primitive_count: 1 }, content: { sha256: sha256Hex(f.bytes) } },
+    ],
+  });
+  expect(f.items.registerBlob).toHaveBeenCalledOnce();
+  const result = await f.type.commit?.(f.tx, f.success(basis, stored));
+  expect(result).toMatchObject({ outputs: [{ ref_kind: "ITEM", ref_id: "created" }] });
+  expect(f.items.createItems).toHaveBeenCalledWith(
+    f.tx,
+    expect.objectContaining({ producer_job_id: "job", product_id: "model_asset", game_id: "lab" }),
+  );
+});
+
+test("invalid output is rejected before any blob or item persistence", async () => {
+  const f = setup();
+  const basis = (await f.admit())?.basis ?? {};
+  f.blender.run.mockResolvedValueOnce(new Uint8Array([1, 2, 3]));
+  await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_OUTPUT_INVALID" });
+  expect(f.items.registerBlob).not.toHaveBeenCalled();
+  expect(f.items.putBlob).not.toHaveBeenCalled();
+  expect(f.items.createItems).not.toHaveBeenCalled();
+});
+
+test("environment changes fail before execution or committing a previously stored output", async () => {
+  const f = setup();
+  const basis = (await f.admit())?.basis ?? {};
+  const stored = await f.type.execute(f.context(basis), params);
+  f.blender.imageId = `sha256:${"c".repeat(64)}`;
+  await expect(f.type.commit?.(f.tx, f.success(basis, stored))).rejects.toMatchObject({
+    code: "PRODUCTION_RENDER_FAILED",
+  });
+  f.blender.run.mockClear();
+  await expect(f.type.execute(f.context(basis), params)).rejects.toMatchObject({ code: "PRODUCTION_RENDER_FAILED" });
+  expect(f.blender.run).not.toHaveBeenCalled();
+  expect(f.items.createItems).not.toHaveBeenCalled();
+});
+
+test("missing deployment and a mismatched game cannot admit builds", async () => {
+  const f = setup();
+  const { blender: _, ...unconfigured } = f.deps;
+  const type = gameJobTypes(unconfigured)[0];
+  await expect(type?.admit?.(f.tx, { game_id: "lab", type: "lab.build", params, parent: null })).rejects.toMatchObject({
+    code: "VALIDATION_FAILED",
+  });
+  await expect(f.type.admit?.(f.tx, { game_id: "other", type: "lab.build", params, parent: null })).rejects.toThrow(
+    /admitted under/,
+  );
+  expect(f.items.createItems).not.toHaveBeenCalled();
+});
+
+test("ordinary tasks never receive the builder capability and invalid builder shapes cannot assemble", async () => {
+  const { model_builder: _, ...ordinary } =
+    job.kind === "PRODUCTION"
+      ? job
+      : (() => {
+          throw new Error("production");
+        })();
+  const execute = vi.fn(async (ctx: unknown) => {
+    expect(ctx).not.toHaveProperty("buildModel");
+    return {
+      items: [
+        {
+          attributes: { name: "m", origin: "lab", license: "project" },
+          content: { bytes: glb(), media_type: "model/gltf-binary" },
+        },
+      ],
+    };
+  });
+  const f = setup({ ...ordinary, execution: "LEAF", execute });
+  await f.type.execute(f.context({}), params);
+  expect(f.blender.run).not.toHaveBeenCalled();
+  for (const patch of [
+    { max_items: 2 },
+    { product: "other" },
+    { model_render_source: true },
+    { model_builder: { ...job.model_builder, source_sha256: "bad" } },
+  ]) {
+    const game = { ...f.game, jobs: [{ ...job, ...patch }] } as GameDeclaration;
+    expect(() => gameJobTypes({ ...f.deps, registry: { ...f.deps.registry, games: [game] } })).toThrow();
+  }
+});
+
+test("retry identity follows deployed builder and image changes", () => {
+  const f = setup();
+  const original = f.type.codeVersion;
+  expect(original).toBeTruthy();
+  expect(gameJobTypes(f.deps)[0]?.codeVersion).toBe(original);
+  f.blender.imageId = `sha256:${"f".repeat(64)}`;
+  expect(gameJobTypes(f.deps)[0]?.codeVersion).not.toBe(original);
+  if (job.kind !== "PRODUCTION" || !job.model_builder) throw new Error("expected a model builder");
+  const other = setup({ ...job, model_builder: { ...job.model_builder, source_sha256: "e".repeat(64) } });
+  expect(other.type.codeVersion).not.toBe(original);
+});

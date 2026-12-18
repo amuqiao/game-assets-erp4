@@ -73,6 +73,7 @@ describe("game", () => {
       "bead_bus2.audio_synthesize",
       "bead_bus2.audio_conform",
       "bead_bus2.model_skin",
+      "bead_bus2.orchard_coach_v1",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -416,7 +417,7 @@ describe("jobs", () => {
         true,
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.audio_generate")?.timeout_ms ?? null,
       ],
-      ...["audio_synthesize", "audio_conform", "model_skin"].map((key) => [
+      ...["audio_synthesize", "audio_conform", "model_skin", "orchard_coach_v1"].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "LEAF",
