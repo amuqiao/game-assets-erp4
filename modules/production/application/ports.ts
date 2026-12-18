@@ -35,7 +35,13 @@ export type AudioPort = Pick<
   "lockEvidence" | "readEvidence" | "pinEvidence" | "modelProblems" | "canTakeReferences" | "frozenProviders"
 >;
 
+export interface BlenderExecutor {
+  readonly imageId: string;
+  run(imageId: string, model: Uint8Array, recipe: Uint8Array, signal: AbortSignal): Promise<Uint8Array>;
+}
+
 export interface ProductionDeps {
+  readonly blender?: BlenderExecutor;
   readonly items: ItemsPort;
   readonly images: ImagesPort;
   readonly audio: AudioPort;

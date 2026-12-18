@@ -53,6 +53,7 @@ import {
   specifiedReferences,
 } from "../application/attach.ts";
 import { type BatchRanking, type BatchRun, commitBatch, commitProduction } from "../application/commit.ts";
+import { checkRenderEnvironment, freezeRender, renderBound } from "../application/model-render.ts";
 import { planEntries } from "../application/plan.ts";
 import {
   type AudioPort,
@@ -73,6 +74,7 @@ import { select } from "../domain/selection.ts";
  * themselves on `jobs.orchestration` (art.draw → images.generate), so batches wait on a queue of their own; no batch
  * descendant runs on it (the engine's dead-lock check refuses one that would). Unlimited but per worker.
  */
+export const MODEL_RENDER_QUEUE = defineQueue({ name: "production.render", workerConcurrency: 1 });
 export const BATCH_QUEUE = defineQueue({ name: "production.batch", workerConcurrency: 16 });
 
 /** What both engine contexts offer game code (leaf and orchestration). */
@@ -303,6 +305,21 @@ type Params = Record<string, unknown>;
 
 function productionType(deps: ProductionDeps, game: GameDeclaration, declaration: ProductionJobDeclaration) {
   const product = game.products.find((p) => p.id === declaration.product) as ProductDeclaration;
+  const purpose = declaration.model_render;
+  const maxDimension = declaration.model_render_max_dimension;
+  if (
+    purpose &&
+    (maxDimension === undefined || !Number.isInteger(maxDimension) || maxDimension < 1 || maxDimension > 4096)
+  )
+    throw new Error(`Invalid model render dimensions: ${declaration.type}`);
+  if (
+    purpose &&
+    (declaration.execution !== "LEAF" ||
+      declaration.max_items !== 1 ||
+      !declaration.inputs?.includes("model") ||
+      !declaration.inputs.includes("recipe"))
+  )
+    throw new Error(`Invalid model render declaration: ${declaration.type}`);
   const roles = (declaration.inputs ?? []).map((role) => ({
     role,
     many: product.sources?.find((s) => s.role === role)?.many !== undefined,
@@ -341,7 +358,13 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       consumerOf(game, declaration.type),
     );
     const target = request.params.target_grade as string | undefined;
-    if (target === undefined) return { inputs, basis: granted };
+    const basis = purpose
+      ? {
+          ...granted,
+          model_render: await freezeRender(tx, deps, game.id, request.params, purpose, maxDimension as number),
+        }
+      : granted;
+    if (target === undefined) return { inputs, basis };
     const snapshot = await freezeGrade(
       tx,
       deps,
@@ -351,10 +374,15 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       request.parent?.basis ?? null,
       "/params/target_grade",
     );
-    return { inputs, basis: { ...granted, [GRADE_LADDER]: snapshot } };
+    return { inputs, basis: { ...basis, [GRADE_LADDER]: snapshot } };
   };
-  const commit = (tx: Tx, success: SuccessInput<Params, StoredOutput>) =>
-    commitProduction(tx, deps, {
+  const commit = (tx: Tx, success: SuccessInput<Params, StoredOutput>) => {
+    if (purpose) {
+      const frozen = checkRenderEnvironment(deps.blender, success.basis.model_render, purpose);
+      if (success.result.items[0]?.attributes.render_image_id !== frozen.image_id)
+        throw new AppError("PRODUCTION_OUTPUT_INVALID", { detail: "产件的渲染镜像与受理记录不符" });
+    }
+    return commitProduction(tx, deps, {
       job_id: success.job_id,
       game_id: game.id,
       product_id: declaration.product,
@@ -365,6 +393,7 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
       basis: success.basis,
       stored: success.result,
     });
+  };
   const base = {
     ...common(declaration),
     kind: "PRODUCTION",
@@ -380,12 +409,21 @@ function productionType(deps: ProductionDeps, game: GameDeclaration, declaration
     const execute = declaration.execute;
     return defineJob({
       ...base,
-      errors: errorsWith(GAME_CODES),
+      errors: errorsWith(purpose ? [...GAME_CODES, "PRODUCTION_RENDER_FAILED"] : GAME_CODES),
       execution: "LEAF",
-      queue: declaration.queue ?? DEFAULT_QUEUE.name,
+      queue: purpose ? MODEL_RENDER_QUEUE.name : (declaration.queue ?? DEFAULT_QUEUE.name),
       ...(declaration.retry === undefined ? {} : { retry: declaration.retry }),
-      execute: async (ctx, p: Params): Promise<StoredOutput> =>
-        store(await asGameRun(() => execute(gameContext(ctx, readerOf(p), evidence), p as never))),
+      execute: async (ctx, p: Params): Promise<StoredOutput> => {
+        const context = gameContext(ctx, readerOf(p), evidence);
+        if (!purpose) return store(await asGameRun(() => execute(context, p as never)));
+        const renderModel = async () => {
+          const [model, recipe] = await Promise.all([context.readInput("model"), context.readInput("recipe")]);
+          return renderBound(deps.blender, ctx.basis.model_render, purpose, model, recipe, ctx.signal);
+        };
+        const output = await asGameRun(() => execute({ ...context, renderModel }, p as never));
+        ctx.signal.throwIfAborted();
+        return store(output);
+      },
     });
   }
   const run = declaration.run;

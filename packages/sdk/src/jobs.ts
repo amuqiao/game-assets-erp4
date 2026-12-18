@@ -71,6 +71,10 @@ type Orchestrated<P extends z.ZodObject, R> = {
 
 export type ProductionJobDeclaration<P extends z.ZodObject = z.ZodObject> = JobBase<P> & {
   readonly kind: "PRODUCTION";
+  /** 单帧出图，输入固定为 model 与 recipe，执行环境仅由平台提供。 */
+  readonly model_render?: "preview" | "render";
+  /** 目标产品接受的最大单边像素数，受理时拒绝超限配方。 */
+  readonly model_render_max_dimension?: number;
   /** The product it makes. */
   readonly product: string;
   /** Source roles of that product whose items it consumes. */

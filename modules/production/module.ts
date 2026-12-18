@@ -6,17 +6,37 @@ import type { AudioService } from "@erp4/mod-audio";
 import type { GamesService } from "@erp4/mod-games";
 import type { ImagesService } from "@erp4/mod-images";
 import type { ItemsService } from "@erp4/mod-items";
-import { defineModule } from "@erp4/platform";
+import { AppError, defineModule } from "@erp4/platform";
+import { z } from "zod";
 import { PRODUCTION_ERRORS } from "./contract/errors.ts";
 import { PRODUCTION_MODULE_ID, type ProductionService } from "./contract/index.ts";
-import { BATCH_QUEUE, gameJobTypes } from "./interface/game-jobs.ts";
+import { BlenderExecutionError, runBlender } from "./infrastructure/blender.ts";
+import { BATCH_QUEUE, gameJobTypes, MODEL_RENDER_QUEUE } from "./interface/game-jobs.ts";
+
+async function render(...args: Parameters<typeof runBlender>) {
+  try {
+    return await runBlender(...args);
+  } catch (error) {
+    if (error instanceof BlenderExecutionError)
+      throw new AppError("PRODUCTION_RENDER_FAILED", { detail: `隔离执行器未能完成出图（${error.code}）` });
+    throw error;
+  }
+}
 
 export const productionModule = defineModule({
   name: PRODUCTION_MODULE_ID,
   depends: ["jobs", "games", "items", "images", "audio"],
   errors: PRODUCTION_ERRORS,
+  settings: z.strictObject({
+    blender_image: z
+      .string()
+      .regex(/^sha256:[a-f0-9]{64}$/)
+      .optional(),
+  }),
   build(ctx) {
+    const imageId = ctx.settings.blender_image;
     const types = gameJobTypes({
+      ...(imageId === undefined ? {} : { blender: { imageId, run: render } }),
       items: ctx.use<ItemsService>("items"),
       images: ctx.use<ImagesService>("images"),
       audio: ctx.use<AudioService>("audio"),
@@ -25,6 +45,6 @@ export const productionModule = defineModule({
       games: ctx.use<GamesService>("games"),
     });
     const service: ProductionService = { gameJobTypes: () => types };
-    return { service, queues: [BATCH_QUEUE] };
+    return { service, queues: [BATCH_QUEUE, MODEL_RENDER_QUEUE] };
   },
 });

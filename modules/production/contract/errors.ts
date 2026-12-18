@@ -3,6 +3,13 @@ import { defineErrors } from "@erp4/platform";
 
 export const PRODUCTION_ERRORS = defineErrors([
   {
+    code: "PRODUCTION_RENDER_FAILED",
+    status: null,
+    title: "三维出图失败",
+    hint: "核对任务绑定的模型、配方和本机镜像，确认 Docker 可用后重新生产",
+    retryable: false,
+  },
+  {
     code: "PRODUCTION_OUTPUT_INVALID",
     status: null,
     title: "产出不合产品声明",

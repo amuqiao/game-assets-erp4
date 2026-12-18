@@ -220,7 +220,13 @@ describe("the minute task runs the schedules scan", () => {
     await h.engine.shutdown();
     const restarted = assembleHost({
       platform: { database: h.database, storage: h.storage, audit: createAudit(), logger },
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 * 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 1 },
+        production: {},
+        items: { import_max_bytes: 1024 * 1024 },
+        images: {},
+        audio: {},
+      },
       engine: {
         databaseUrl: h.testDb.url,
         computeThreads: 1,

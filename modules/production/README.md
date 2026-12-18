@@ -13,6 +13,10 @@
 
 host 装配完成后向本模块的服务取 `gameJobTypes()`，与模块类型一起登记给引擎并冻结。游戏类型保留游戏自己的名字（如 `card.draw`），以游戏为归属登记，不当作本模块的类型：类型的命名空间、错误码与 G3 的 `origin = GAME` 都属于游戏，本模块只提供执行（受理钩子、步骤、成功钩子）。模块类型 `<模块>.<名称>` 的装配约束因此不涉及游戏类型。
 
+## 模型出图
+
+[游戏声明](../../games/bead-bus2/src/server/model-render.ts)选择用途和单边上限。平台在受理时[冻结环境和输入摘要](application/model-render.ts)，通过独立的 `production.render` 队列串行执行。游戏只调用 `ctx.renderModel()` 获取 PNG 和环境信息。提交时核对环境，来源沿用任务输入登记。`production_only` 来源禁止由导入者指定。镜像配置、取消和故障处理见[执行器操作手册](../../tooling/blender/README.md)。
+
 ## 参数约定
 
 - 产件：游戏参数 + `preference`（声明了偏好时）+ 可选 `target_grade`（该产品的档位引用）。

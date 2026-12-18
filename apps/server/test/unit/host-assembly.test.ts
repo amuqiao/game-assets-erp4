@@ -44,7 +44,13 @@ describe("assembleHost", () => {
     ) as { type: string; execution: string }[];
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 1 },
+        production: {},
+        items: { import_max_bytes: 1024 },
+        images: {},
+        audio: {},
+      },
       engine,
       images,
       audio,
@@ -135,6 +141,8 @@ describe("assembleHost", () => {
       ["bead_bus2.audio_generate", "PRODUCTION", "ORCHESTRATED", "jobs.orchestration"],
       ["bead_bus2.audio_synthesize", "PRODUCTION", "LEAF", "jobs.default"],
       ["bead_bus2.audio_conform", "PRODUCTION", "LEAF", "jobs.default"],
+      ["bead_bus2.model_preview", "PRODUCTION", "LEAF", "production.render"],
+      ["bead_bus2.model_render", "PRODUCTION", "LEAF", "production.render"],
     ]);
     // Reference checkers are static declarations (phase 1); trash kinds and config checkers come from builds.
     expect(host.assembled.referenceCheckers.map((c) => `${c.owner} ${c.value.kind}`)).toEqual([
@@ -167,6 +175,7 @@ describe("assembleHost", () => {
       "albums.allocate",
       "albums.export",
       "production.batch",
+      "production.render",
       "products.apply",
     ]);
     // 维护定时（ADR-0017 §3）：每个都在，cron 是 6 段以内的合法写法；具体时刻是可调默认值，不在这里锁。
@@ -184,7 +193,13 @@ describe("assembleHost", () => {
   test("the CPU queue runs as many leaves as the pool has threads; every queue games may declare exists", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 3 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 3 },
+        production: {},
+        items: { import_max_bytes: 1024 },
+        images: {},
+        audio: {},
+      },
       engine: { ...engine, computeThreads: 3 },
       images,
       audio,
@@ -200,7 +215,13 @@ describe("assembleHost", () => {
   test("the games module received the jobs service: a view of the engine, frozen with every assembled type", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 1 },
+        production: {},
+        items: { import_max_bytes: 1024 },
+        images: {},
+        audio: {},
+      },
       engine,
       images,
       audio,
@@ -239,7 +260,13 @@ describe("game Job types", () => {
   test("the host assembles and freezes a game with production, batch and orchestrated types", () => {
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 1 },
+        production: {},
+        items: { import_max_bytes: 1024 },
+        images: {},
+        audio: {},
+      },
       engine,
       images,
       audio,
@@ -271,7 +298,13 @@ describe("game Job types", () => {
 });
 
 describe("the platform registries (ADR-0013 §2「装配前建、冻结后可调用」)", () => {
-  const settings = { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} };
+  const settings = {
+    jobs: { compute_threads: 1 },
+    production: {},
+    items: { import_max_bytes: 1024 },
+    images: {},
+    audio: {},
+  };
   const probe = (onBuild: (platform: PlatformServices) => void): HostModule => ({
     module: defineModule({
       name: "probe",
@@ -339,7 +372,13 @@ describe("system schedules (ADR-0017 §1, §3)", () => {
     if (example === undefined) throw new Error("the example game is not listed");
     const host = assembleHost({
       platform,
-      settings: { jobs: { compute_threads: 1 }, items: { import_max_bytes: 1024 }, images: {}, audio: {} },
+      settings: {
+        jobs: { compute_threads: 1 },
+        production: {},
+        items: { import_max_bytes: 1024 },
+        images: {},
+        audio: {},
+      },
       engine,
       images,
       audio,

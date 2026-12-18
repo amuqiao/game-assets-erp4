@@ -89,6 +89,19 @@ export async function prepareImport(tx: Tx, deps: CreateDeps, request: ImportReq
   const catalog = await deps.catalogs.load(tx, request.game_id);
   const product = activeProduct(catalog, request.metadata.product_id);
   const declaration = game.products.find((p) => p.id === product.id) as ProductDeclaration;
+  const forbiddenRoles = new Set(declaration.sources?.filter((s) => s.production_only).map((s) => s.role));
+  const invalidSources = request.metadata.sources.flatMap((source, i) =>
+    forbiddenRoles.has(source.role)
+      ? [
+          {
+            path: ["metadata", "sources", i, "role"],
+            code: "NOT_ALLOWED" as const,
+            message: "该来源只能由生产任务绑定",
+          },
+        ]
+      : [],
+  );
+  if (invalidSources.length) throw issuesError("ITEM_ATTRIBUTE_INVALID", invalidSources);
   const measured = measuredOf(declaration);
   const sent = measured.names.filter((name) => Object.hasOwn(request.metadata.attributes, name));
   if (sent.length > 0)

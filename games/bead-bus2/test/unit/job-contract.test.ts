@@ -112,7 +112,43 @@ const match = async (call: { params: unknown }) => {
   return { result: { model: "fake-clip", probabilities: labels.map((_, i) => (i === 0 ? 0.5 : 0.01)) } };
 };
 
+const renderPng = encodePng({ width: 4, height: 3, data: new Uint8Array(4 * 3 * 4).fill(255) });
+const renderModel = async () => ({ png: renderPng, image_id: `sha256:${"a".repeat(64)}`, width: 4, height: 3 });
+const renderInputs = {
+  model: [
+    {
+      item_id: "model-1",
+      product: "model_asset",
+      attributes: { name: "三角形" },
+      content: new Uint8Array(),
+      media_type: "model/gltf-binary",
+    },
+  ],
+  recipe: [
+    {
+      item_id: "recipe-1",
+      product: "render_recipe",
+      attributes: { name: "侧面" },
+      content: new Uint8Array(),
+      media_type: "application/json",
+    },
+  ],
+};
 describeJobContract(beadBus2Game, [
+  {
+    name: "独立模型预览",
+    type: "bead_bus2.model_preview",
+    params: { name: "三角形侧面", model: "model-1", recipe: "recipe-1" },
+    inputs: renderInputs,
+    renderModel,
+  },
+  {
+    name: "模型正式出图",
+    type: "bead_bus2.model_render",
+    params: { target_slot: "home.bus", model: "model-1", recipe: "recipe-1" },
+    inputs: renderInputs,
+    renderModel,
+  },
   // 免费、确定的出画：程序生图与程序 Q 版（B2-0016 §5、§7）。
   {
     name: "art_procedural (two candidates, pick one)",

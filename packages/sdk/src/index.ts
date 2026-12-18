@@ -154,7 +154,7 @@ export {
   RegistryDefinitionError,
   registryContract,
 } from "./registry.ts";
-export { renderRecipe } from "./render-recipe.ts";
+export { decodeRenderRecipe, type RenderRecipeContent, renderRecipe } from "./render-recipe.ts";
 export {
   AUDIO_LIMITS,
   CHART_LIMITS,

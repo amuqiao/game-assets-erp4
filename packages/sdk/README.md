@@ -41,7 +41,7 @@
 
 ## 三维生产原件
 
-将 `modelAsset`、`renderRecipe` 从 `@erp4/sdk` 加入游戏的 `products`。各游戏分别登记，原件可以独立换版。首期仅管理规格和文件，不生成预览或成品，也不向游戏素材包提供这两类件。
+将 `modelAsset`、`renderRecipe` 从 `@erp4/sdk` 加入游戏的 `products`。各游戏分别登记，原件可以独立换版。两类原件都不进游戏素材包。出图由游戏另行登记生产任务，见[执行器操作手册](../../tooling/blender/README.md)。
 
 - **三维模型**　导入 `model_asset` 时填写名称 `name`、实际来源 `origin`、许可 `license`。服务端从自包含的 GLB 2.0 读取网格、材质、图元数量。文件最多 64 MiB，JSON 块最多 4 MiB。只支持单一内嵌缓冲区，图片须以缓冲视图内嵌 PNG 或 JPEG。拒绝 URI、扩展和稀疏访问器。顶点位置须为浮点 VEC3。其余结构上限见 [静态检查](src/glb.ts)。入库不验证完整场景、图片解码或最终渲染效果。
 - **渲染配方**　导入 `render_recipe` 时只填写名称，配方文件为 UTF-8 JSON，最多 16 KiB。[单张出图示例](examples/render-recipe.json) 的字段均必填。用途为 `preview` 或 `render`，投影为 `orthographic` 或 `perspective`，水平角与俯仰角分别在 ±180°、±90° 内，灯光为 `studio` 或 `daylight`，宽高分别为 1–4096 像素的整数，透明背景由布尔值指定。禁止添加路径、指令和其他字段。用途只描述预期效果，导入不会启动任务。

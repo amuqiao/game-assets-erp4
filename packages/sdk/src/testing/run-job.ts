@@ -13,7 +13,15 @@
 // 设计参考：Temporal `TestWorkflowEnvironment` 的活动 / 子工作流替身（测试按类型登记、未登记即失败）与 DBOS 的
 // 步骤检查点（步骤结果落库后重放时从库里读回，所以结果必须能序列化往返）。
 import type { z } from "zod";
-import type { AudioModelNeeds, ChildOutcome, ChildrenOutcome, ComputeTask, Evidence, InputItem } from "../context.ts";
+import type {
+  AudioModelNeeds,
+  ChildOutcome,
+  ChildrenOutcome,
+  ComputeTask,
+  Evidence,
+  GameContext,
+  InputItem,
+} from "../context.ts";
 import { GameFailure, isGameFailure } from "../errors.ts";
 import type { GameDeclaration } from "../game.ts";
 import type { ProductionJobDeclaration, ProductionOutput } from "../jobs.ts";
@@ -62,6 +70,8 @@ export interface ComputeInfo {
 }
 
 export interface RunJobOptions {
+  /** 仅为声明了三维出图用途的生产类型绑定固定替身。 */
+  readonly renderModel?: GameContext<unknown>["renderModel"];
   /**
    * 根 Job（PRODUCTION）的输入件，按来源角色；按参数里绑定的件 id 取。随附输入（`<输入角色>.<来源角色>`，ADR-0042 §6）
    * 按给出的顺序取（它们是输入件的来源，不在参数里）。摘要由内容算出。
@@ -246,6 +256,9 @@ async function execute(
   const orchestrated = job.execution === "ORCHESTRATED";
   const base: FakeContext<Params> = createFakeContext({
     params,
+    ...(job.kind === "PRODUCTION" && job.model_render !== undefined && state.options.renderModel !== undefined
+      ? { renderModel: state.options.renderModel }
+      : {}),
     job_id: root.jobId,
     evidence: state.evidence,
     audio_evidence: state.audioEvidence,

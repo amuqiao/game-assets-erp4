@@ -32,6 +32,8 @@ export interface SourceDeclaration {
   readonly many?: { readonly min: number; readonly max: number };
   /** Restoring the item is refused once one of these sources was purged (ADR-0020 §3, ADR-0042 §3). */
   readonly required_on_restore?: boolean;
+  /** 只允许产件任务绑定，禁止导入者声称该生产关系。 */
+  readonly production_only?: boolean;
   /**
    * Whoever consumes the item consumes these sources too (ADR-0042 §6): a production or batch that references the item
    * in a top-level parameter gets them bound and locked as inputs (`<parameter>.<role>`, read with `readInput`) and
