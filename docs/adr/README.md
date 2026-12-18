@@ -66,6 +66,8 @@ ERP4 动工前先写完全部 ADR：逐组撰写 → 需要用户决定的点交
 | [0042](0042-content-products-and-delivery-albums.md) | 精品游戏内容：风格、素材与宣发产品，册即交付包 | 七个平铺声明的产品（风格：参考图、画风；游戏素材：皮肤图、界面图、组图、音频（按 `type` 分音效、音乐、语音）；宣发：宣发图）；参考并入原料、根 Job 授予摘要、生成模块按摘要读取；`measure_content` 服务端量属性；`audio` 模块（Interactions API、模型能力字典）、48 kHz WAV 规范格式与编解码依赖；册固定交付导出器（导出可投影）、册位规格与条件、槽位清单与 `:apply-manifest`；交付转 MP3；九宫格与状态通道；可导入产品；文案、字体不进 ERP4；延后项 | 已采纳 |
 | [0043](0043-product-lifecycle.md) | 产品生命周期：声明变更先出计划，确认后执行 | 已生效声明与变更计划、无损自动生效、影响旧件 / 删除 / 改名 / 重校需确认、只冻结该产品、`products.apply` Job、`formerly` 改名、取消停用、产品不设版本 | 已采纳 |
 | [0044](0044-engine-neutral-asset-pack.md) | 引擎无关的素材交付格式 | 交付源素材、引擎各自导入；`erp4.asset-pack` 1.0（包头、条目、标准块、坐标约定、版本与扩展规则）；SDK 的 schema、示例与 `readAssetPack`；平台导出器 `asset-pack` 与产品的 `delivery` 映射；清单加 `target`、`part`、`variant`；游戏导入器的责任；不合图集、不转运行时编码 | 已采纳 |
+| [0045](0045-model-asset-lifecycle.md) | 三维生产资产的归属与生命周期 | 平台与游戏边界、建模器发布包、模型、配方、出图、换版与移除 | 草稿 |
+| [0046](0046-blender-execution.md) | 建模代码发布与 Blender 执行边界 | 源码发布、隔离执行、授权撤销与故障恢复 | 草稿 |
 
 ## E. 游戏
 

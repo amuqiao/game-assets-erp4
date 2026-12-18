@@ -8,6 +8,7 @@
 export const EXPORT_FILE_TYPES: Readonly<Record<string, readonly string[]>> = {
   "application/zip": ["zip"],
   "application/json": ["json"],
+  "model/gltf-binary": ["glb"],
   "application/vnd.erp4.report+json": ["json"],
   "text/csv": ["csv"],
   "text/plain": ["txt"],

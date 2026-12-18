@@ -153,6 +153,7 @@ function bodyPlan(operation: Operation, given: boolean, files: boolean): { media
 /** 按文件扩展名定媒体类型（文件部分的 Content-Type 就是件的媒体类型）；认不出的要用 `;type=` 指明。 */
 const EXTENSION_TYPES: Readonly<Record<string, string>> = {
   png: "image/png",
+  glb: "model/gltf-binary",
   wav: "audio/wav",
   mp3: "audio/mpeg",
   ogg: "audio/ogg",

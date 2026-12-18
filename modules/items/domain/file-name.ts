@@ -8,6 +8,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   "text/csv": "csv",
   "text/markdown": "md",
   "application/json": "json",
+  "model/gltf-binary": "glb",
   "application/vnd.erp4.report+json": "json",
   "application/zip": "zip",
   "application/pdf": "pdf",

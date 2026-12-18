@@ -4,7 +4,7 @@
 import type { components } from "@erp4/api-types";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "./fixtures.ts";
 import { CARD_ITEM, CARD_LADDER, itemId } from "./item-fixtures.ts";
 import { server } from "./msw.ts";
@@ -256,4 +256,76 @@ test("a style's detail shows its fields, not raw JSON, and its reference images 
   const wall = within(original.getByRole("group", { name: "参考图" }));
   expect(wall.getAllByRole("img").map((img) => img.getAttribute("alt"))).toEqual(["第一张", "第二张"]);
   expect(wall.getAllByRole("img")[0]?.getAttribute("src")).toBe(`/api/games/card-lab/items/${itemId(42)}/content`);
+});
+
+// jsdom 文件在 undici 序列化时丢失媒体类型，此处在 FormData 的实际接缝读文件。
+afterEach(() => vi.restoreAllMocks());
+
+test.each([
+  ["coach.glb", "", "model/gltf-binary"],
+  ["coach.GLB", "application/octet-stream", "model/gltf-binary"],
+  ["coach.glb", "model/gltf-binary", "model/gltf-binary"],
+  ["recipe.json", "", "application/json"],
+  ["recipe.json", "application/octet-stream", "application/json"],
+])("imports %s with browser type '%s' using the declared media type", async (name, browserType, mediaType) => {
+  server.use(
+    http.get("/api/games/card-lab/products", () =>
+      HttpResponse.json(page([{ ...REF, media: { ...REF.media, content: [mediaType] } }])),
+    ),
+  );
+  const append = vi.spyOn(FormData.prototype, "append");
+  renderApp("/games/card-lab/items?product=ref");
+  fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
+  const dialog = await screen.findByRole("dialog");
+  const extension = name.toLowerCase().endsWith(".glb") ? ".glb" : ".json";
+  expect(dialog.querySelector("input[type=file]")?.getAttribute("accept")?.split(",")).toContain(extension);
+  expect(dialog.textContent).toContain(extension);
+  pick(dialog, new File(["original bytes"], name, { type: browserType, lastModified: 123 }));
+  fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "猫" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+  await waitFor(() => expect(imports).toHaveLength(1));
+  const file = append.mock.calls.find(([field]) => field === "content")?.[1] as File;
+  expect(file).toMatchObject({ name, type: mediaType, size: 14, lastModified: 123 });
+  const text = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+  expect(text).toBe("original bytes");
+});
+
+test("a conflicting GLB media type reaches the server and its error stays visible", async () => {
+  server.use(
+    http.get("/api/games/card-lab/products", () =>
+      HttpResponse.json(page([{ ...REF, media: { ...REF.media, content: ["model/gltf-binary"] } }])),
+    ),
+    http.post(/\/api\/games\/card-lab\/items:import$/, () =>
+      HttpResponse.json({ code: "ITEM_MEDIA_INVALID", title: "文件类型与产品声明不符", status: 422 }, { status: 422 }),
+    ),
+  );
+  const append = vi.spyOn(FormData.prototype, "append");
+  renderApp("/games/card-lab/items?product=ref");
+  fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
+  const dialog = await screen.findByRole("dialog");
+  pick(dialog, new File(["fake GLB"], "coach.glb", { type: "text/plain" }));
+  fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "猫" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+  expect(await within(dialog).findByText("文件类型与产品声明不符")).toBeDefined();
+  expect(append.mock.calls.find(([field]) => field === "content")?.[1]).toMatchObject({ type: "text/plain" });
+});
+
+test("an undeclared GLB MIME is not inferred for another product", async () => {
+  const append = vi.spyOn(FormData.prototype, "append");
+  renderApp("/games/card-lab/items?product=ref");
+  fireEvent.click(await screen.findByRole("button", { name: /导入/ }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.querySelector("input[type=file]")?.getAttribute("accept")).toBe("image/png");
+  pick(dialog, new File(["fake GLB"], "coach.glb", { type: "application/octet-stream" }));
+  fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "猫" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+  await waitFor(() => expect(imports).toHaveLength(1));
+  expect(append.mock.calls.find(([field]) => field === "content")?.[1]).toMatchObject({
+    type: "application/octet-stream",
+  });
 });

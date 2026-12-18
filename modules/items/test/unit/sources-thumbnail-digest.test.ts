@@ -111,6 +111,8 @@ describe("download names", () => {
     const id = "0193a000-0000-7000-8000-00000abc1234";
     expect(downloadName("火龙/卡:1", id, "image/png", "content")).toBe("件-火龙_卡_1-bc1234.png");
     expect(downloadName("便签", id, "application/vnd.erp4.report+json", "report")).toBe("件-便签-报告-bc1234.json");
+    expect(downloadName("小巴", id, "model/gltf-binary", "content")).toBe("件-小巴-bc1234.glb");
+    expect(contentDisposition("件-小巴-bc1234.glb", id, "model/gltf-binary")).toContain("filename=item-bc1234.glb");
     expect(downloadName("x", id, "application/x-unknown", "content")).toBe("件-x-bc1234.bin");
     const header = parse(contentDisposition("件-a(1)'b-bc1234.txt", id, "text/plain"));
     expect(header.type).toBe("inline");

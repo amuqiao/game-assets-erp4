@@ -75,6 +75,7 @@ export {
   type SlotManifest,
   slotManifestDigest,
 } from "./manifest.ts";
+export { modelAsset } from "./model-asset.ts";
 export {
   type AllocationCandidate,
   type AllocationCell,
@@ -153,6 +154,7 @@ export {
   RegistryDefinitionError,
   registryContract,
 } from "./registry.ts";
+export { renderRecipe } from "./render-recipe.ts";
 export {
   AUDIO_LIMITS,
   CHART_LIMITS,

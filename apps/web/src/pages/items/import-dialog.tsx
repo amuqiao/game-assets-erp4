@@ -17,6 +17,23 @@ type Value = components["schemas"]["AttributeValue"];
 /** A string attribute that may be longer than this gets a multi-line input. */
 const LONG_TEXT = 200;
 
+// 浏览器可能不识别 GLB，也可能不给 JSON 类型。后缀只补产品已声明的类型，具体内容仍由服务端校验。
+const FILE_EXTENSIONS: Readonly<Record<string, string>> = {
+  "model/gltf-binary": ".glb",
+  "application/json": ".json",
+};
+
+function fileForImport(file: File, mediaTypes: readonly string[]): File {
+  if (file.type !== "" && file.type !== "application/octet-stream") return file;
+  const mediaType = mediaTypes.find((type) => {
+    const extension = FILE_EXTENSIONS[type];
+    return extension !== undefined && file.name.toLowerCase().endsWith(extension);
+  });
+  return mediaType === undefined
+    ? file
+    : new File([file], file.name, { type: mediaType, lastModified: file.lastModified });
+}
+
 /** The input for one GIVEN attribute, by its type (the direct child of its `Form.Item`, which binds it). */
 function attributeInput(attribute: Attribute) {
   const options = (attribute.enum_values ?? []).map((v) => ({ value: v.value, label: v.title }));
@@ -111,10 +128,12 @@ export function ImportDialog({
       <Form form={form} layout="vertical">
         <Form.Item label="文件" required>
           <Upload.Dragger
-            accept={product.media.content.join(",")}
+            accept={product.media.content
+              .flatMap((type) => [type, ...(FILE_EXTENSIONS[type] ? [FILE_EXTENSIONS[type]] : [])])
+              .join(",")}
             maxCount={1}
             beforeUpload={(picked) => {
-              setFile(picked);
+              setFile(fileForImport(picked, product.media.content));
               setBinned(false);
               importItem.reset();
               return false;
@@ -128,7 +147,7 @@ export function ImportDialog({
             <Typography.Text>点击或拖入文件</Typography.Text>
             <br />
             <Typography.Text type="secondary">
-              {product.media.content.join("、")}
+              {product.media.content.map((type) => FILE_EXTENSIONS[type] ?? type).join("、")}
               {limit === null ? "" : `，不超过 ${formatBytes(limit)}`}
             </Typography.Text>
           </Upload.Dragger>

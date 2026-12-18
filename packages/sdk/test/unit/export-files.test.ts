@@ -11,6 +11,7 @@ describe("exported file names", () => {
         { name: "关卡.json", media_type: "application/json" },
         { name: "levels.v2.zip", media_type: "application/zip" },
         { name: "cover.JPEG", media_type: "image/jpeg" },
+        { name: "coach.glb", media_type: "model/gltf-binary" },
       ]),
     ).toEqual([]);
   });
@@ -50,4 +51,10 @@ describe("ZIP entry paths", () => {
     expect(zipEntryProblems("/abs.json")).toEqual(["第 1 段：段为空"]);
     expect(zipEntryProblems("a\\b/c\u0000")).toEqual(["第 1 段：文件名含 / 或 \\", "第 2 段：文件名含控制字符"]);
   });
+});
+
+test("a GLB original cannot be exported under a different extension", () => {
+  expect(exportFileProblems([{ name: "coach.bin", media_type: "model/gltf-binary" }])).toEqual([
+    { index: 0, name: "coach.bin", message: "扩展名 .bin 与媒体类型 model/gltf-binary 不一致" },
+  ]);
 });

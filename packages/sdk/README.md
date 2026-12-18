@@ -38,3 +38,11 @@
 - 分配合同：`AllocationInput { mode, slots: [{ slot_id, cells: [{ cell_id, product, item_id, target }] }], candidates }`（全部格、标出目标格）；输出对**每个目标格恰好一条**（件或留空原因）。`allocationSelectors(allocator, input)` 给出平台要读的候选选择器 `{ product, grade?, match: Condition[], limit }`：有曲线的产品按行条件去重、带范围的另出一个不带范围的，`limit` = 该产品目标格数；其余覆盖的产品取前 T 件（先匹配后限量）。
 - 素材包（ADR-0044）：子路径 `@erp4/sdk/asset-pack`，zod 为单一出处，`schema/asset-pack-1.schema.json` 由它生成，示例包在 `examples/asset-pack/`；`readAssetPack`（跨运行时、不引 `node:*`）读包，`buildEntries`、`assetPackDocument` 写包；产品用 `delivery(item, slot)` 声明条目映射（`DeliveryMapping`）。
 - 导出合同：`ExportSnapshotItem` 含 `title`、`recommended`、`sources: [{ role, position, item_id }]`（指向快照 `sources` 里的直接来源件）。导出器输出的文件约定：`exportFileProblems(files)`（唯一、单段，不含 `/`、`\`、`..`、控制字符，≤128 字符，扩展名与媒体类型一致，媒体类型见 `EXPORT_FILE_TYPES`）、`zipEntryProblems(path)`（ZIP 条目逐段同一规则）；平台在叶子步骤用同一函数校验，不合格为 `EXPORT_OUTPUT_INVALID`。
+
+## 三维生产原件
+
+将 `modelAsset`、`renderRecipe` 从 `@erp4/sdk` 加入游戏的 `products`。各游戏分别登记，原件可以独立换版。首期仅管理规格和文件，不生成预览或成品，也不向游戏素材包提供这两类件。
+
+- **三维模型**　导入 `model_asset` 时填写名称 `name`、实际来源 `origin`、许可 `license`。服务端从自包含的 GLB 2.0 读取网格、材质、图元数量。文件最多 64 MiB，JSON 块最多 4 MiB。只支持单一内嵌缓冲区，图片须以缓冲视图内嵌 PNG 或 JPEG。拒绝 URI、扩展和稀疏访问器。顶点位置须为浮点 VEC3。其余结构上限见 [静态检查](src/glb.ts)。入库不验证完整场景、图片解码或最终渲染效果。
+- **渲染配方**　导入 `render_recipe` 时只填写名称，配方文件为 UTF-8 JSON，最多 16 KiB。[单张出图示例](examples/render-recipe.json) 的字段均必填。用途为 `preview` 或 `render`，投影为 `orthographic` 或 `perspective`，水平角与俯仰角分别在 ±180°、±90° 内，灯光为 `studio` 或 `daylight`，宽高分别为 1–4096 像素的整数，透明背景由布尔值指定。禁止添加路径、指令和其他字段。用途只描述预期效果，导入不会启动任务。
+- **管理**　从工作台素材库按产品导入和查询。更换原件或调整配方时新建件，旧件保留。在库件按现有引用检查移入回收站，恢复后可重新下载。原件 ZIP 保留 GLB 和 JSON 字节，名称按件 ID 生成。命令示例见 [CLI](../../apps/cli/README.md#三维原件导入)。

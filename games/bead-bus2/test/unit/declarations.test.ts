@@ -47,6 +47,8 @@ describe("game", () => {
       "ui_image",
       "asset_sheet",
       "audio",
+      "model_asset",
+      "render_recipe",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),

@@ -95,3 +95,24 @@ test("--file on a JSON endpoint and --out with --file are usage errors", async (
   );
   expect([code, t.err.join("\n")]).toEqual([2, expect.stringContaining("--file 只用于 multipart/form-data")]);
 });
+
+test.each([
+  ["coach.glb", "model/gltf-binary"],
+  ["coach.GLB", "model/gltf-binary"],
+  ["recipe.json", "application/json"],
+])("infers %s for model and recipe import without changing bytes", async (name, mediaType) => {
+  const original = new TextEncoder().encode("original bytes");
+  const result = await erp4(["--body", METADATA, "--file", `content=/tmp/${name}`], {
+    [`/tmp/${name}`]: original,
+  });
+  expect(result.code).toBe(0);
+  expect(seen[0]?.parts[1]).toMatchObject({ filename: name, type: mediaType, text: "original bytes" });
+});
+
+test("an explicit media type on a GLB remains explicit", async () => {
+  const result = await erp4(["--body", METADATA, "--file", "content=/tmp/coach.glb;type=text/plain"], {
+    "/tmp/coach.glb": WAV,
+  });
+  expect(result.code).toBe(0);
+  expect(seen[0]?.parts[1]?.type).toBe("text/plain");
+});

@@ -11,7 +11,9 @@ import {
   defineJob,
   definePlayer,
   defineProduct,
+  modelAsset,
   REPORT_MEDIA_TYPE,
+  renderRecipe,
 } from "@erp4/sdk";
 import { AUDIO_JOBS, AUDIO_PRODUCTS } from "./src/server/audio/index.ts";
 import {
@@ -1025,7 +1027,18 @@ export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
   errorPrefix: "BEAD_BUS2",
-  products: [artwork, sprite, backdrop, level, ...STYLE_PRODUCTS, ...SKIN_PRODUCTS, assetSheet, ...AUDIO_PRODUCTS],
+  products: [
+    artwork,
+    sprite,
+    backdrop,
+    level,
+    ...STYLE_PRODUCTS,
+    ...SKIN_PRODUCTS,
+    assetSheet,
+    ...AUDIO_PRODUCTS,
+    modelAsset,
+    renderRecipe,
+  ],
   jobs: [
     ...CHAIN_JOBS,
     ...ASSET_CHAIN_JOBS,

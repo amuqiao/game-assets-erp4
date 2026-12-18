@@ -87,3 +87,19 @@ pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
   --body '{"metadata":{"product_id":"audio","attributes":{"name":"主界面音乐","type":"MUSIC","description":"温暖的尤克里里与马林巴循环曲","origin":"gaa 背景音乐@1"},"sources":[],"import_key":"gaa-bgm@1"}}' \
   --file content=var/audio/bgm.mp3
 ```
+
+## 三维原件导入
+
+在仓库根目录执行。第一条命令假定已有自制模型 `var/bus.glb`，请按实际来源和许可填写。第二条可以独立使用仓库内的[示例配方](../../packages/sdk/examples/render-recipe.json)。重试时复用同一导入键，换版时使用新键。
+
+```sh
+pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
+  --body '{"metadata":{"product_id":"model_asset","attributes":{"name":"小巴","origin":"自行建模","license":"自有版权"},"sources":[],"import_key":"bus-v1"}}' \
+  --file content=var/bus.glb
+
+pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
+  --body '{"metadata":{"product_id":"render_recipe","attributes":{"name":"斜侧面小样"},"sources":[],"import_key":"side-preview-v1"}}' \
+  --file content=packages/sdk/examples/render-recipe.json
+```
+
+两者只登记为独立的件。返回的件 ID 用于查询、下载与回收。格式边界见 [SDK](../../packages/sdk/README.md#三维生产原件)。
