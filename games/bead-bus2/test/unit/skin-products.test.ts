@@ -13,7 +13,9 @@ import {
   layoutFor,
   measureStrip,
   SkinImageGenerateParams,
+  skinImage,
   UiImageGenerateParams,
+  uiImage,
   validateSkinImage,
   validateUiImage,
 } from "../../src/server/skin/index.ts";
@@ -47,6 +49,21 @@ const titles = (bytes: Uint8Array | undefined) =>
   reportOf(bytes).blocks.map((b) => (b.kind === "SECTION" ? b.title : b.kind));
 
 describe("content", () => {
+  test("game art classification is optional, freely named and importable without changing UI products", () => {
+    expect(skinImage).toMatchObject({ id: "skin_image", title: "游戏美术图", importable: true });
+    expect(skinImage.description).toContain("首页插画");
+    for (const name of ["usage", "theme"]) {
+      expect(skinImage.attributes.find((a) => a.name === name)).toMatchObject({
+        type: "STRING",
+        source: "GIVEN",
+        required: false,
+        key: true,
+        constraints: { min_length: 1, max_length: 80 },
+      });
+      expect(uiImage.attributes.some((a) => a.name === name)).toBe(false);
+    }
+  });
+
   test("imported anchors: names are lower-case dotted, no repeats; anchor_names follow the anchors in order", () => {
     const bytes = solid(16, 16);
     const base = { frames: 1, frame_width: 16 };
@@ -125,12 +142,17 @@ describe("grid and prompt", () => {
 
 const evidence = (id: string, content: Uint8Array): Evidence => ({ id, media_type: "image/png", content });
 
-function run(type: string, params: Record<string, unknown>, sheet: Uint8Array) {
+function run(
+  type: string,
+  params: Record<string, unknown>,
+  sheet: Uint8Array,
+  inputs: Record<string, TestInputItem[]> = INPUTS,
+) {
   const calls: ChildCall[] = [];
   return {
     calls,
     done: runJob(beadBus2Game, type, params, {
-      inputs: INPUTS,
+      inputs,
       stubs: {
         "images.generate": (call) => {
           calls.push(call);
@@ -151,6 +173,87 @@ describe("bead_bus2.skin_image_generate", () => {
     frame_height: 48,
     frame_notes: ["contact", "down", "pass", "up"],
   };
+
+  test.each([false, true])(
+    "style-free generation accepts text and optional references (reference = %s)",
+    async (withReference) => {
+      const { style: _style, ...plain } = params;
+      const input = withReference ? { ...plain, derived_from_reference: [REFERENCE.item_id] } : plain;
+      const layout = layoutFor(input);
+      const { calls, done } = run(
+        "bead_bus2.skin_image_generate",
+        input,
+        gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows),
+        withReference ? { derived_from_reference: [REFERENCE] } : {},
+      );
+      const { output } = await done;
+      expect(calls).toHaveLength(1);
+      const sent = calls[0]?.params as { prompt: string; references?: { sha256: string }[] };
+      expect(sent.prompt).toContain(gridPrompt(plain.prompt, layout, plain.frames, true, plain.frame_notes));
+      expect(sent.prompt).not.toContain(STYLE.prompt_prefix);
+      expect(sent.prompt).not.toContain(STYLE.forbidden);
+      if (withReference) expect(sent.references).toEqual([{ sha256: sha(REFERENCE.content) }]);
+      else expect(sent).not.toHaveProperty("references");
+      const produced = output?.items[0];
+      expect(validateSkinImage(produced?.content.bytes ?? new Uint8Array(), produced?.attributes ?? {})).toEqual([]);
+      const report = JSON.stringify(reportOf(produced?.report?.bytes));
+      expect(report).toContain("fake-flat");
+      expect(report).not.toContain(STYLE_ITEM.item_id);
+      expect(report.includes(REFERENCE.item_id)).toBe(withReference);
+    },
+  );
+
+  test.each([{ style: "missing-style" }, { style: "" }, { derived_from_reference: ["missing-reference"] }])(
+    "explicit missing input is rejected before buying: %j",
+    async (extra) => {
+      const { style: _style, ...plain } = params;
+      const layout = layoutFor(plain);
+      const { calls, done } = run(
+        "bead_bus2.skin_image_generate",
+        { ...plain, ...extra },
+        gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows),
+        {},
+      );
+      await expect(done).rejects.toMatchObject({ code: "JOB_INPUT_MISSING" });
+      expect(calls).toEqual([]);
+    },
+  );
+
+  test("omitting a style is allowed for game art only; invalid explicit values remain invalid", () => {
+    const { style: _style, ...plain } = params;
+    expect(SkinImageGenerateParams.safeParse(plain).success).toBe(true);
+    for (const style of [null, 12]) expect(SkinImageGenerateParams.safeParse({ ...plain, style }).success).toBe(false);
+    const ui = UiImageGenerateParams.safeParse({ ...plain, slice: { top: 4, right: 4, bottom: 4, left: 4 } });
+    expect(ui.success).toBe(false);
+    expect(ui.error?.issues.map((i) => i.path[0])).toContain("style");
+  });
+
+  test("usage and theme are copied verbatim without affecting the image or prompt", async () => {
+    const layout = layoutFor(params);
+    const png = gridSheet(layout.canvas.width, layout.canvas.height, layout.columns, layout.rows);
+    const base = run("bead_bus2.skin_image_generate", params, png);
+    const classified = run(
+      "bead_bus2.skin_image_generate",
+      { ...params, usage: "首页插画", theme: "自由主题：月下果园" },
+      png,
+    );
+    const plain = (await base.done).output?.items[0];
+    const item = (await classified.done).output?.items[0];
+    expect(item?.attributes).toEqual({ ...plain?.attributes, usage: "首页插画", theme: "自由主题：月下果园" });
+    expect(item?.content.bytes).toEqual(plain?.content.bytes);
+    expect(classified.calls[0]?.params).toEqual(base.calls[0]?.params);
+  });
+
+  test.each(["usage", "theme"])("%s allows omission and 1–80 characters but rejects invalid values", (name) => {
+    expect(SkinImageGenerateParams.safeParse(params).success).toBe(true);
+    for (const value of ["家", "自".repeat(80)])
+      expect(SkinImageGenerateParams.safeParse({ ...params, [name]: value }).success).toBe(true);
+    for (const value of ["", "自".repeat(81), 1, null])
+      expect(SkinImageGenerateParams.safeParse({ ...params, [name]: value }).success).toBe(false);
+    const uiParams = { ...params, slice: { top: 4, right: 4, bottom: 4, left: 4 } };
+    expect(UiImageGenerateParams.safeParse(uiParams).success).toBe(true);
+    expect(UiImageGenerateParams.safeParse({ ...uiParams, [name]: "首页插画" }).success).toBe(false);
+  });
 
   test("one grid image with the style's references becomes a 4-frame strip, feet on one baseline", async () => {
     const layout = layoutFor(params);

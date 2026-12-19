@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import { beadBus2Game } from "../../module.ts";
 import { CANVASES, layoutFor, validateSkinImage } from "../../src/server/skin/index.ts";
 import { frameAnchors, keyPrompt } from "../../src/server/skin/layered.ts";
+import { SkinPartsGenerateParams } from "../../src/server/skin/parts.ts";
 import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/index.ts";
 import { keyedSheet } from "./support/grid-sheet.ts";
 
@@ -106,6 +107,19 @@ describe("key mode", () => {
 });
 
 describe("bead_bus2.skin_parts_generate", () => {
+  test("each part validates classification without accepting a global classification", () => {
+    const part = { target_slot: "home.bus", prompt: "bus", frame_width: 16, frame_height: 16 };
+    const base = { assembly: "bus", prompt: "a bus", style: "st-1", parts: [part] };
+    for (const name of ["usage", "theme"]) {
+      expect(
+        SkinPartsGenerateParams.safeParse({ ...base, parts: [{ ...part, [name]: "自".repeat(80) }] }).success,
+      ).toBe(true);
+      for (const value of ["", "自".repeat(81), 1])
+        expect(SkinPartsGenerateParams.safeParse({ ...base, parts: [{ ...part, [name]: value }] }).success).toBe(false);
+      expect(SkinPartsGenerateParams.safeParse({ ...base, [name]: "首页插画" }).success).toBe(false);
+    }
+  });
+
   test("one sheet makes one layered single-frame item per part, sharing the assembly name", async () => {
     const layout = pickGrid(3, 2, CANVASES);
     const { output } = await run(
@@ -115,13 +129,22 @@ describe("bead_bus2.skin_parts_generate", () => {
         prompt: "a small bus",
         style: "st-1",
         parts: [
-          { target_slot: "bus.body", prompt: "body", frame_width: 64, frame_height: 32, anchors: ["hinge.l@0.2,0.5"] },
+          {
+            target_slot: "bus.body",
+            prompt: "body",
+            frame_width: 64,
+            frame_height: 32,
+            anchors: ["hinge.l@0.2,0.5"],
+            usage: "首页插画",
+            theme: "果园",
+          },
           {
             target_slot: "bus.door.l",
             prompt: "left door",
             frame_width: 16,
             frame_height: 24,
             anchors: ["hinge@0,0.5"],
+            theme: "太空",
           },
           { target_slot: "bus.door.r", prompt: "right door", frame_width: 16, frame_height: 24 },
         ],
@@ -141,6 +164,11 @@ describe("bead_bus2.skin_parts_generate", () => {
       [16, 72],
     ]);
     expect(items[2]?.attributes.anchors).toBeUndefined();
+    expect(items.map((i) => [i.attributes.usage, i.attributes.theme])).toEqual([
+      ["首页插画", "果园"],
+      [undefined, "太空"],
+      [undefined, undefined],
+    ]);
     for (const item of items) expect(validateSkinImage(item.content.bytes, item.attributes)).toEqual([]);
     expect(sections(items[1]?.report?.bytes)).toEqual(["TABLE", "生成", "切格与规整", "拆层", "锚点"]);
   });

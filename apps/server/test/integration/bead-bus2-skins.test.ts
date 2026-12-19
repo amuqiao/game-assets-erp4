@@ -37,9 +37,14 @@ async function call(method: "GET" | "POST" | "PUT", url: string, payload?: unkno
   };
 }
 
-async function importReference(name: string, bytes: Uint8Array): Promise<string> {
+async function importImage(
+  product_id: string,
+  attributes: Record<string, unknown>,
+  bytes: Uint8Array,
+  import_key: string,
+) {
   const boundary = "----skins";
-  const metadata = { product_id: "reference_image", attributes: { name }, sources: [], import_key: name };
+  const metadata = { product_id, attributes, sources: [], import_key };
   const payload = Buffer.concat([
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,
@@ -50,12 +55,16 @@ async function importReference(name: string, bytes: Uint8Array): Promise<string>
     Buffer.from(bytes),
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
-  const response = await harness.app.inject({
+  return harness.app.inject({
     method: "POST",
     url: `/api/games/${GAME}/items:import`,
     headers: { ...HOST, "x-client": "CLI", "content-type": `multipart/form-data; boundary=${boundary}` },
     payload,
   });
+}
+
+async function importReference(name: string, bytes: Uint8Array): Promise<string> {
+  const response = await importImage("reference_image", { name }, bytes, name);
   expect(response.statusCode, response.body).toBe(201);
   return response.json().id;
 }
@@ -78,6 +87,50 @@ async function run(type: string, params: Json): Promise<Json> {
 
 let style = "";
 let reference = "";
+
+test("imported game art keeps optional classifications and is searchable by usage and theme", async () => {
+  const bytes = encodePng({ width: 8, height: 8, data: new Uint8Array(8 * 8 * 4).fill(255) });
+  const base = { target_slot: "home.illustration", frames: 1, frame_width: 8 };
+  const products = (await call("GET", "/products")).body.items as Json[];
+  expect(products.find((p) => p.id === "skin_image")).toMatchObject({ title: "游戏美术图", importable: true });
+  const classified = await importImage(
+    "skin_image",
+    { ...base, usage: "首页插画", theme: "月下果园" },
+    bytes,
+    "art-classified",
+  );
+  expect(classified.statusCode, classified.body).toBe(201);
+  expect(classified.json().attributes).toMatchObject({
+    ...base,
+    usage: "首页插画",
+    theme: "月下果园",
+    width: 8,
+    height: 8,
+    alpha: false,
+  });
+  const plain = await importImage("skin_image", base, bytes, "art-unclassified");
+  expect(plain.statusCode, plain.body).toBe(201);
+  expect(plain.json().attributes).not.toHaveProperty("usage");
+  expect(plain.json().attributes).not.toHaveProperty("theme");
+  const filtered = await call("POST", "/items:search", {
+    product_id: "skin_image",
+    conditions: [
+      { attribute: "usage", op: "EQ", value: "首页插画" },
+      { attribute: "theme", op: "EQ", value: "月下果园" },
+    ],
+  });
+  expect(filtered.status, JSON.stringify(filtered.body)).toBe(200);
+  expect((filtered.body.items as Json[]).map((i) => i.id)).toEqual([classified.json().id]);
+  expect((await call("GET", `/items/${plain.json().id}`)).status).toBe(200);
+  for (const attributes of [
+    { ...base, usage: "" },
+    { ...base, theme: "自".repeat(81) },
+  ]) {
+    const invalid = await importImage("skin_image", attributes, bytes, "art-invalid");
+    expect(invalid.statusCode, invalid.body).toBe(422);
+    expect(invalid.json().code).toBe("ITEM_ATTRIBUTE_INVALID");
+  }
+});
 
 test("a style over one imported reference, with the fake image provider", async () => {
   const current = await call("GET", "/image-settings");
@@ -133,6 +186,100 @@ test("skin image: one grid image becomes a 4-frame strip; width, height and alph
   const content = await call("GET", `/items/${item.id}/content`);
   const strip = decodePng(new Uint8Array(content.raw));
   expect([strip.width, strip.height]).toEqual([256, 64]);
+});
+
+test("game art without style persists text-only and reference-only sources and image inputs", async () => {
+  for (const withReference of [false, true]) {
+    const done = await run("bead_bus2.skin_image_generate", {
+      target_slot: "home.illustration",
+      prompt: "a simple sunny bus stop",
+      frame_width: 32,
+      frame_height: 32,
+      alpha: false,
+      ...(withReference ? { derived_from_reference: [reference] } : {}),
+    });
+    const inputs = (
+      await harness.sql.query<{ role: string; ref_id: string }>(
+        "SELECT role, ref_id FROM jobs.job_inputs WHERE job_id = $1 ORDER BY role",
+        [done.id],
+      )
+    ).rows;
+    expect(inputs).toEqual(withReference ? [{ role: "derived_from_reference", ref_id: reference }] : []);
+    const item = (await call("GET", `/items/${done.result.items[0].item_id}`)).body;
+    expect(item.attributes).toMatchObject({ width: 32, height: 32, alpha: false });
+    expect(item.sources.map((source: Json) => [source.role, source.item?.id])).toEqual(
+      withReference ? [["derived_from_reference", reference]] : [],
+    );
+    const imageJobs = (
+      await harness.sql.query<{ params: Json }>("SELECT params FROM jobs.jobs WHERE parent_job_id = $1", [done.id])
+    ).rows;
+    expect(imageJobs).toHaveLength(1);
+    const sent = imageJobs[0]?.params;
+    if (withReference) expect(sent?.prompt).toContain("a simple sunny bus stop");
+    else expect(sent?.prompt).toBe("a simple sunny bus stop");
+    if (withReference) expect(sent?.references).toHaveLength(1);
+    else expect(sent).not.toHaveProperty("references");
+  }
+});
+
+test("home illustrations are one game art item per theme and can derive from a previous scene", async () => {
+  const type = "bead_bus2.home_image_generate";
+  const invalid = await call("POST", "/jobs?validate_only=true", { type, params: { theme: "  " } });
+  expect(invalid.status).toBe(422);
+  const snow = await run(type, { theme: "雪山" });
+  expect(snow.result.items).toHaveLength(1);
+  const snowId = snow.result.items[0].item_id;
+  const lake = await run(type, { theme: "湖泊", artwork: "撑荷叶伞的水獭", style, derived_from_skin: [snowId] });
+  expect(lake.result.items).toHaveLength(1);
+  const lakeId = lake.result.items[0].item_id;
+  expect(lakeId).not.toBe(snowId);
+  for (const [job, theme] of [
+    [snow, "雪山"],
+    [lake, "湖泊"],
+  ] as const) {
+    const id = job.result.items[0].item_id;
+    const item = (await call("GET", `/items/${id}`)).body;
+    expect(item.attributes).toMatchObject({
+      usage: "首页插画",
+      theme,
+      frames: 1,
+      frame_width: 1024,
+      width: 1024,
+      height: 1536,
+      alpha: false,
+    });
+    const filtered = await call("POST", "/items:search", {
+      product_id: "skin_image",
+      conditions: [
+        { attribute: "usage", op: "EQ", value: "首页插画" },
+        { attribute: "theme", op: "EQ", value: theme },
+      ],
+    });
+    expect((filtered.body.items as Json[]).map((i) => i.id)).toEqual([id]);
+    const children = (
+      await harness.sql.query<{ type: string; params: Json }>(
+        "SELECT type, params FROM jobs.jobs WHERE parent_job_id = $1",
+        [job.id],
+      )
+    ).rows;
+    expect(children).toHaveLength(1);
+    expect(children[0]).toMatchObject({
+      type: "images.generate",
+      params: { prompt: expect.stringContaining(theme), background: "opaque" },
+    });
+    const sent = children[0]?.params;
+    if (job === snow) {
+      expect(sent).not.toHaveProperty("references");
+      expect(item.sources).toEqual([]);
+    } else {
+      expect(sent?.prompt).toContain("撑荷叶伞的水獭");
+      expect(sent?.references).toHaveLength(2);
+      expect(item.sources.map((s: Json) => [s.role, s.item?.id]).sort()).toEqual([
+        ["derived_from_skin", snowId],
+        ["style", style],
+      ]);
+    }
+  }
 });
 
 test("ui image: three named states, each fitted by the slice, joined into one strip", async () => {

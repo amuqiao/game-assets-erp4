@@ -1,6 +1,6 @@
 // 游戏素材类的图片产品与它们的 Job（ADR-0042 §1、§4、§6、§12，M11 阶段 2a）：皮肤图 `skin_image`（车、小人、珠子、
-// 场景、图标、特效、序列帧横条）与界面图 `ui_image`（按钮、面板等，带九宫格边距）。生产都带画风：画风的参考图经
-// `readInput("style.references", i)` 读出，作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
+// 场景、图标、特效、序列帧横条）与界面图 `ui_image`（按钮、面板等，带九宫格边距）。游戏美术图可直接文生图，也可选画风与
+// 指定参考；界面图仍须画风。画风参考作为 `references` 交给 `images.generate`，提示词前缀与禁止事项并入提示词。
 // 多帧时让模型在一张图里按网格画 N 帧（一次买一张），再由 SDK 工序切开、对齐、拼成横条；界面图每帧按交付尺寸与边距做
 // 九宫格规整。报告先结论（要求、实测、判定对照），再按生产链路一步一节（ADR-0023 §2）。
 
@@ -52,15 +52,18 @@ import { skinDelivery, uiDelivery } from "../export/asset-delivery.ts";
 import { decodeStyle, type StyleContent, styledPrompt } from "../style/content.ts";
 import {
   REFERENCE_ROLE,
+  type ReferencePlan,
   readSpecified,
+  referencePlan,
   referencesTable,
-  SKIN_ROLE,
+  SKIN_SPECIFIED,
   type SpecifiedRole,
   specifiedParams,
   specifiedProblems,
   specifiedPrompt,
   UI_ROLE,
 } from "../style/specified.ts";
+import { skinClassificationAttributes, skinClassificationOf, skinClassificationParams } from "./classification.ts";
 import {
   deriveAnchorNames,
   FRAME_SIDE_MAX,
@@ -74,6 +77,7 @@ import {
   validateSkinImage,
   validateUiImage,
 } from "./content.ts";
+import { HomeImageGenerateParams, homeImagePrompt, homeReferencePrompt } from "./home.ts";
 import {
   ANCHORS_MAX,
   AnchorsParam,
@@ -268,7 +272,7 @@ const sliceAttribute = (name: string, title: string): AttributeDeclaration => ({
   description: "九宫格边距，取自槽的规格",
 });
 
-// 画风不是必有来源：组图切出的块只有来源 `sliced_from`，画风在组图上（生成 Job 仍总是绑定画风）。
+// 游戏美术图可省略画风。组图切出的块通过 sliced_from 追溯组图的画风。
 const sourcesOf = (derivedRole: string, derivedTitle: string, product: string): SourceDeclaration[] => [
   { role: "style", title: "画风", product: "style", required: false },
   { role: "sliced_from", title: "切自组图", product: "asset_sheet", required: false },
@@ -296,10 +300,13 @@ const SKIN_FRAMES_MEDIA = { ...FRAMES_MEDIA, layers: "layers", anchors: "anchors
 
 export const skinImage = defineProduct({
   id: "skin_image",
-  title: "皮肤图",
-  description: "游戏里的图：车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条",
+  title: "游戏美术图",
+  description:
+    "游戏中的美术图片，如首页插画、车、小人、珠子、场景、图标、特效与序列帧横条；PNG，单图或等宽帧的横条；可按用途与主题整理",
+  importable: true,
   attributes: [
     ...stripAttributes(true, UPSCALE_SIDE_MAX).map((a) => (a.name === "alpha" ? { ...a, key: true } : a)),
+    ...skinClassificationAttributes,
     ...layeredAttributes,
     ...upscaleAttributes,
     { name: "render_id", title: "渲染记录", type: "STRING", source: "PRODUCED", required: false },
@@ -313,7 +320,7 @@ export const skinImage = defineProduct({
   delivery: skinDelivery,
   delivery_check: paletteDeliveryCheck,
   sources: [
-    ...sourcesOf("derived_from_skin", "衍生自皮肤图", "skin_image"),
+    ...sourcesOf("derived_from_skin", "衍生自游戏美术图", "skin_image"),
     {
       role: "model",
       title: "三维模型",
@@ -450,7 +457,6 @@ export const layeredParams = {
     .meta({ title: "零件套", description: "同一套零件的套名（如 bus），写进件的属性" }),
 };
 
-const SKIN_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
 const UI_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, UI_ROLE];
 
 const largeFrameSide = (title: string) =>
@@ -466,6 +472,10 @@ export const FitAnchorParam = FitAnchorChoice.default("bottom").meta({
 export const SkinImageGenerateParams = z
   .strictObject({
     ...common,
+    style: itemRef("style")
+      .optional()
+      .meta({ title: "画风", description: "可不选；给了就带着画风的参考图生图，前缀与禁止事项并入提示词" }),
+    ...skinClassificationParams,
     frame_width: largeFrameSide("帧宽"),
     frame_height: largeFrameSide("帧高"),
     upscale: z.boolean().default(false).meta({
@@ -592,9 +602,9 @@ export function gridPrompt(
   return lines.join("\n");
 }
 
-/** 有指定参考时，在画面前说明前几张参考是照着派生的主体。 */
-export const withSpecified = (count: number, body: string) =>
-  count === 0 ? body : `${specifiedPrompt(count)}\n${body}`;
+/** 有指定参考时，在画面前说明前几张参考的作用。 */
+export const withSpecified = (count: number, body: string, purpose = specifiedPrompt) =>
+  count === 0 ? body : `${purpose(count)}\n${body}`;
 
 export interface Styled {
   readonly item: InputItem;
@@ -620,6 +630,7 @@ const IMAGE_KEY = "image";
 const ImagesResult = z.strictObject({ evidence_id: z.string(), model: z.string() });
 
 export interface Bought {
+  readonly references: ReferencePlan;
   readonly evidence_id: string;
   readonly model: string;
   /** 透明底时是清过 alpha 雾的图（原图在证据里）；不透明时是原图。 */
@@ -634,13 +645,11 @@ export async function buyGrid(
   prompt: string,
   layout: GridLayout,
   p: { readonly alpha: boolean; readonly quality: string },
-  styled: Styled,
-  specified: readonly InputItem[] = [],
+  plan: ReferencePlan,
 ): Promise<Bought> {
   if (prompt.length > PROMPT_MAX)
     return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `提示词 ${prompt.length} 字，上限 ${PROMPT_MAX}`);
-  // 指定参考在前（照着派生的主体），画风参考在后；同一件只送一次。
-  const references = [...new Map([...specified, ...styled.references].map((r) => [r.sha256, r])).values()];
+  const { images: references } = plan;
   await ctx.submitChild(
     IMAGE_KEY,
     IMAGES_GENERATE,
@@ -670,6 +679,7 @@ export async function buyGrid(
   const cleaned = p.alpha ? cleanAlpha(image) : null;
   return {
     ...bought,
+    references: plan,
     image: cleaned === null ? image : cleaned.image,
     clean: cleaned === null ? null : cleaned.readings,
   };
@@ -733,13 +743,12 @@ export function conclusionRows(
 export function generateStep(
   prompt: string,
   bought: Bought,
-  styled: Styled,
+  styled: Styled | null,
   layout: GridLayout,
   quality: string,
-  specified: readonly InputItem[] = [],
 ): ReportBlock {
-  const label = String(styled.item.attributes.label);
-  return step("生成", `模型 ${bought.model}，画风「${label}」，网格 ${layout.columns} × ${layout.rows}`, [
+  const styleSummary = styled === null ? "未指定画风" : `画风「${styled.item.attributes.label}」`;
+  return step("生成", `模型 ${bought.model}，${styleSummary}，网格 ${layout.columns} × ${layout.rows}`, [
     { kind: "LIST", title: "生效提示词", entries: [prompt] },
     {
       kind: "TABLE",
@@ -761,10 +770,17 @@ export function generateStep(
                 value: `清雾 ${bought.clean.haze_cleared} 像素，抬成不透明 ${bought.clean.lifted} 像素（cleanAlpha，同组图切分）`,
               },
             ]),
-        { field: "画风", value: `${styled.item.attributes.name}（${label}）${styled.item.item_id}` },
+        ...(styled === null
+          ? []
+          : [
+              {
+                field: "画风",
+                value: `${styled.item.attributes.name}（${styled.item.attributes.label}）${styled.item.item_id}`,
+              },
+            ]),
       ],
     },
-    ...referencesTable(specified, styled.references),
+    ...referencesTable(bought.references),
     {
       kind: "IMAGES",
       title: "出图",
@@ -794,10 +810,8 @@ function cellsTable(cells: readonly CellReading[], frames: number, states: reado
 
 // ---- Job ---------------------------------------------------------------------------------------------------------
 
-export const skinImageGenerate = defineJob({
-  type: "bead_bus2.skin_image_generate",
-  title: "皮肤图生成",
-  description: "带画风生成一件皮肤图：单图，或在一张图里按网格画 N 帧再切开、对齐、拼成横条；透明底按内容底边居中留白",
+// 两种创作入口共用同一产品、来源、错误和单次购图合同。
+const skinProduction = {
   kind: "PRODUCTION",
   product: "skin_image",
   max_items: 1,
@@ -811,108 +825,149 @@ export const skinImageGenerate = defineJob({
     "BEAD_BUS2_PROMPT_TOO_LONG",
     "BEAD_BUS2_REFERENCE_UNUSABLE",
   ],
-  params: SkinImageGenerateParams,
   timeout_ms: 600_000,
+} as const;
+
+export const skinImageGenerate = defineJob({
+  type: "bead_bus2.skin_image_generate",
+  title: "游戏美术图生成",
+  description:
+    "按画面生成一件游戏美术图，画风与指定参考均可不选：单图，或在一张图里按网格画 N 帧再切开、对齐、拼成横条；透明底按内容底边居中留白",
+  ...skinProduction,
+  params: SkinImageGenerateParams,
+  run: (ctx, params) => generateSkinImage(ctx, params),
+});
+
+export const homeImageGenerate = defineJob({
+  type: "bead_bus2.home_image_generate",
+  title: "首页图生成",
+  description: "按自由主题创作完整首页插画，可独立指定窗口内像素画与补充创意；固定不透明竖屏单图，产出一件游戏美术图",
+  ...skinProduction,
+  params: HomeImageGenerateParams,
   async run(ctx, params) {
-    const styled = await readStyle(ctx);
-    const specified = await readSpecified(ctx, params, SKIN_SPECIFIED);
-    const layout = layoutFor(params);
-    const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
-    const prompt = styledPrompt(
-      styled.content,
-      withSpecified(
-        specified.length,
-        gridPrompt(subject, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
-      ),
+    // 模板生成的画面不经过用户手写 prompt 的 1000 字限制；最终完整请求仍由 buyGrid 守住 4000 字。
+    return generateSkinImage(
+      ctx,
+      {
+        ...params,
+        prompt: homeImagePrompt(params),
+        usage: "首页插画",
+        frames: 1,
+        frame_width: 1024,
+        frame_height: 1536,
+        alpha: false,
+        upscale: false,
+        fit_anchor: "bottom",
+      },
+      homeReferencePrompt,
     );
-    const bought = await buyGrid(ctx, prompt, layout, params, styled, specified);
-    const result = gridToStrip(bought.image, layout, {
-      frames: params.frames,
-      frame_width: params.frame_width,
-      frame_height: params.frame_height,
-      alpha: params.alpha,
-      padding: STRIP_PADDING,
-      anchor: params.fit_anchor,
-      ...(params.upscale ? { resample: resizeLanczos } : {}),
-    });
-    failOnEmpty(ctx, result.cells, params.frames, layout);
-    const { strip } = result;
-    const upscaledFrom =
-      params.upscale && result.crop !== undefined ? `${result.crop.width}x${result.crop.height}` : null;
-    const layered = params.key === undefined ? null : layerStrip(strip, params.key);
-    const anchors =
-      params.anchors === undefined
-        ? null
-        : frameAnchors(strip, params.frame_width, params.frame_height, params.anchors);
-    const blocks: ReportBlock[] = [
-      conclusionTable([
-        ...conclusionRows(params, strip, layout, result.cells),
-        ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
-      ]),
-      generateStep(prompt, bought, styled, layout, params.quality, specified),
-      step(
-        "网格转横条",
-        `切 ${layout.columns * layout.rows} 格，取前 ${params.frames} 格拼成 ${strip.width} × ${strip.height} 的横条${
-          result.extra.length === 0 ? "" : `；多画了 ${result.extra.length} 格`
-        }`,
-        [cellsTable(result.cells, params.frames, params.states)],
-      ),
-      step(
-        "规整（缩放与留白）",
-        params.alpha
-          ? `各帧按内容框共同缩放 ${result.scale.toFixed(3)}，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}，留白 ${STRIP_PADDING * 100}%`
-          : `各格按帧宽高比居中裁切后铺满，缩放 ${result.scale.toFixed(3)}`,
-        [
-          {
-            kind: "TABLE",
-            title: "工序",
-            columns: [
-              { key: "field", label: "项" },
-              { key: "value", label: "值" },
-            ],
-            rows: [
-              { field: "工序", value: `${processText(GRID_STRIP_PROCESS)}、${processText(RESIZE_PROCESS)}` },
-              { field: "对齐", value: params.alpha ? "内容框底边居中（脚底基线）" : "居中裁切铺满" },
-              { field: "比例", value: result.scale.toFixed(4) },
-              { field: "留白", value: params.alpha ? `每边 ${STRIP_PADDING * 100}%` : "—" },
-            ],
-          },
-        ],
-      ),
-      ...(upscaledFrom === null
-        ? []
-        : [
-            step(
-              "放大",
-              `裁切框 ${upscaledFrom.replace("x", " × ")} 按 ${processText(LANCZOS_PROCESS)} 放大到 ${params.frame_width} × ${params.frame_height}`,
-              [],
-            ),
-          ]),
-      ...(layered === null || params.key === undefined ? [] : [splitStep(params.key, layered.readings)]),
-      ...(anchors === null || params.anchors === undefined ? [] : [anchorsStep(params.anchors, anchors)]),
-    ];
-    return {
-      items: [
-        {
-          attributes: {
-            ...givenAttributes(params),
-            ...(upscaledFrom === null
-              ? {}
-              : { upscaled_from: upscaledFrom, upscale_process: processText(LANCZOS_PROCESS) }),
-            ...(layered === null ? {} : { layers: [...layered.layers] }),
-            ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
-            ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
-          },
-          content: {
-            bytes: encodePng({ ...(layered?.image ?? strip), max_dimension: UPSCALE_SIDE_MAX }),
-            media_type: "image/png",
-          },
-          report: report(blocks),
-        },
-      ],
-    };
   },
 });
+
+/** 同游戏的单次游戏美术图生产；调用方提供画面与参考用途，不再嵌套生产 Job。 */
+async function generateSkinImage(
+  ctx: GenerateContext,
+  params: z.output<typeof SkinImageGenerateParams>,
+  referencePrompt: (count: number) => string = specifiedPrompt,
+) {
+  const styled = params.style === undefined ? null : await readStyle(ctx);
+  const plan = referencePlan(await readSpecified(ctx, params, SKIN_SPECIFIED), styled?.references ?? []);
+  const layout = layoutFor(params);
+  const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
+  const prompt = styledPrompt(
+    styled?.content ?? null,
+    withSpecified(
+      plan.specifiedCount,
+      gridPrompt(subject, layout, params.frames, params.alpha, params.frame_notes ?? params.states),
+      referencePrompt,
+    ),
+  );
+  const bought = await buyGrid(ctx, prompt, layout, params, plan);
+  const result = gridToStrip(bought.image, layout, {
+    frames: params.frames,
+    frame_width: params.frame_width,
+    frame_height: params.frame_height,
+    alpha: params.alpha,
+    padding: STRIP_PADDING,
+    anchor: params.fit_anchor,
+    ...(params.upscale ? { resample: resizeLanczos } : {}),
+  });
+  failOnEmpty(ctx, result.cells, params.frames, layout);
+  const { strip } = result;
+  const upscaledFrom =
+    params.upscale && result.crop !== undefined ? `${result.crop.width}x${result.crop.height}` : null;
+  const layered = params.key === undefined ? null : layerStrip(strip, params.key);
+  const anchors =
+    params.anchors === undefined ? null : frameAnchors(strip, params.frame_width, params.frame_height, params.anchors);
+  const blocks: ReportBlock[] = [
+    conclusionTable([
+      ...conclusionRows(params, strip, layout, result.cells),
+      ...(layered === null ? [] : [layeredRow(layered.layers, layered.readings.key_share)]),
+    ]),
+    generateStep(prompt, bought, styled, layout, params.quality),
+    step(
+      "网格转横条",
+      `切 ${layout.columns * layout.rows} 格，取前 ${params.frames} 格拼成 ${strip.width} × ${strip.height} 的横条${
+        result.extra.length === 0 ? "" : `；多画了 ${result.extra.length} 格`
+      }`,
+      [cellsTable(result.cells, params.frames, params.states)],
+    ),
+    step(
+      "规整（缩放与留白）",
+      params.alpha
+        ? `各帧按内容框共同缩放 ${result.scale.toFixed(3)}，${params.fit_anchor === "center" ? "水平垂直居中" : "底边居中"}，留白 ${STRIP_PADDING * 100}%`
+        : `各格按帧宽高比居中裁切后铺满，缩放 ${result.scale.toFixed(3)}`,
+      [
+        {
+          kind: "TABLE",
+          title: "工序",
+          columns: [
+            { key: "field", label: "项" },
+            { key: "value", label: "值" },
+          ],
+          rows: [
+            { field: "工序", value: `${processText(GRID_STRIP_PROCESS)}、${processText(RESIZE_PROCESS)}` },
+            { field: "对齐", value: params.alpha ? "内容框底边居中（脚底基线）" : "居中裁切铺满" },
+            { field: "比例", value: result.scale.toFixed(4) },
+            { field: "留白", value: params.alpha ? `每边 ${STRIP_PADDING * 100}%` : "—" },
+          ],
+        },
+      ],
+    ),
+    ...(upscaledFrom === null
+      ? []
+      : [
+          step(
+            "放大",
+            `裁切框 ${upscaledFrom.replace("x", " × ")} 按 ${processText(LANCZOS_PROCESS)} 放大到 ${params.frame_width} × ${params.frame_height}`,
+            [],
+          ),
+        ]),
+    ...(layered === null || params.key === undefined ? [] : [splitStep(params.key, layered.readings)]),
+    ...(anchors === null || params.anchors === undefined ? [] : [anchorsStep(params.anchors, anchors)]),
+  ];
+  return {
+    items: [
+      {
+        attributes: {
+          ...givenAttributes(params),
+          ...skinClassificationOf(params),
+          ...(upscaledFrom === null
+            ? {}
+            : { upscaled_from: upscaledFrom, upscale_process: processText(LANCZOS_PROCESS) }),
+          ...(layered === null ? {} : { layers: [...layered.layers] }),
+          ...(anchors === null ? {} : { anchors, anchor_names: anchorNames(anchors) }),
+          ...(params.assembly === undefined ? {} : { assembly: params.assembly }),
+        },
+        content: {
+          bytes: encodePng({ ...(layered?.image ?? strip), max_dimension: UPSCALE_SIDE_MAX }),
+          media_type: "image/png",
+        },
+        report: report(blocks),
+      },
+    ],
+  };
+}
 
 /** 结论里的分层一行（键色占比只记录，不判定）。 */
 export const layeredRow = (layers: readonly string[], keyShare: number): ConclusionRow => ({
@@ -962,14 +1017,17 @@ export const uiImageGenerate = defineJob({
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const specified = await readSpecified(ctx, params, UI_SPECIFIED);
+    const plan = referencePlan(await readSpecified(ctx, params, UI_SPECIFIED), styled.references);
     const layout = layoutFor(params);
     const notes = params.frame_notes ?? params.states?.map((state) => `the "${state}" state`);
     const prompt = styledPrompt(
       styled.content,
-      withSpecified(specified.length, gridPrompt(uiSubject(params.prompt), layout, params.frames, params.alpha, notes)),
+      withSpecified(
+        plan.specifiedCount,
+        gridPrompt(uiSubject(params.prompt), layout, params.frames, params.alpha, notes),
+      ),
     );
-    const bought = await buyGrid(ctx, prompt, layout, params, styled, specified);
+    const bought = await buyGrid(ctx, prompt, layout, params, plan);
     const cells = readGrid(bought.image, layout);
     failOnEmpty(ctx, cells, params.frames, layout);
     const sources = cells.slice(0, params.frames).map((c) => {
@@ -1002,7 +1060,7 @@ export const uiImageGenerate = defineJob({
               },
             ]),
       ]),
-      generateStep(prompt, bought, styled, layout, params.quality, specified),
+      generateStep(prompt, bought, styled, layout, params.quality),
       step(
         "九宫格规整",
         `${params.frames} 帧各按 ${params.frame_width} × ${params.frame_height} 与边距规整（${processText(NINE_SLICE_PROCESS)}）`,
@@ -1057,4 +1115,4 @@ export const uiImageGenerate = defineJob({
 });
 
 export const SKIN_PRODUCTS = [skinImage, uiImage] as const;
-export const SKIN_JOBS = [skinImageGenerate, uiImageGenerate] as const;
+export const SKIN_JOBS = [skinImageGenerate, homeImageGenerate, uiImageGenerate] as const;

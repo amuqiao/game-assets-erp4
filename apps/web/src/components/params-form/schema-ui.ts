@@ -55,8 +55,28 @@ export const isTuning = (schema: unknown): boolean =>
 const refOf = (schema: RJSFSchema): { kind: string; product?: string } | undefined =>
   asSchema((schema as Record<string, unknown>)["x-ref"]) as { kind: string; product?: string } | undefined;
 
+/** 示例只投影到普通文本控件，不改变默认值、引用或枚举。 */
+export function textExample(schema: RJSFSchema): string | undefined {
+  if (
+    schema.type !== "string" ||
+    schema.format ||
+    schema.enum ||
+    schema.const !== undefined ||
+    schema.oneOf ||
+    schema.anyOf ||
+    refOf(schema) ||
+    !Array.isArray(schema.examples)
+  )
+    return undefined;
+  return schema.examples
+    ?.find((value): value is string => typeof value === "string" && value.trim().length > 0)
+    ?.trim();
+}
+
 function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps): UiSchema {
   const ui: UiSchema = {};
+  const example = textExample(schema);
+  if (example !== undefined) ui["ui:placeholder"] = `例如：${example}`;
   const ref = refOf(schema);
   if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
     ui["ui:widget"] = ref.kind === "ITEM" ? "itemRef" : "gradeRef";

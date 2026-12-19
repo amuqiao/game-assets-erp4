@@ -1,6 +1,6 @@
 // 指定参考（ERP4 ADR-0042 §6，M11 阶段 2a++）：生成类 Job 除画风外，可以再带 1–2 件指定的图作参考（如先定整车，再拿
 // 整车派生车身与车门）。它们绑在来源角色 `derived_from_*`（声明为 `reference`）上：平台受理时授予生图、记成新件的来源；
-// 游戏按角色顺序读出，排在画风参考之前交给 `images.generate`，提示词说明前几张是要照着派生的主体。
+// 游戏按角色顺序读出，排在画风参考之前交给 `images.generate`，各任务的提示词说明参考用途。
 import { type InputItem, itemRef, type ReportBlock, z } from "@erp4/sdk";
 
 /** 一次最多几件指定参考（各角色合计）。 */
@@ -18,11 +18,12 @@ export const REFERENCE_ROLE: SpecifiedRole = {
   product: "reference_image",
   title: "派生自参考图",
 };
-export const SKIN_ROLE: SpecifiedRole = { role: "derived_from_skin", product: "skin_image", title: "派生自皮肤图" };
+export const SKIN_ROLE: SpecifiedRole = { role: "derived_from_skin", product: "skin_image", title: "派生自游戏美术图" };
+export const SKIN_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
 export const UI_ROLE: SpecifiedRole = { role: "derived_from_ui", product: "ui_image", title: "派生自界面图" };
 
 /** 各角色一个可选的件数组参数。 */
-export function specifiedParams(roles: readonly SpecifiedRole[]) {
+export function specifiedParams(roles: readonly SpecifiedRole[], description?: string) {
   return Object.fromEntries(
     roles.map((r) => [
       r.role,
@@ -33,7 +34,7 @@ export function specifiedParams(roles: readonly SpecifiedRole[]) {
         .optional()
         .meta({
           title: r.title,
-          description: `指定参考：照着它派生（形状、比例、颜色与视角），排在画风参考之前；各角色合计至多 ${SPECIFIED_MAX} 件`,
+          description: `${description ?? "指定参考：照着它派生（形状、比例、颜色与视角）"}，排在画风参考之前；各角色合计至多 ${SPECIFIED_MAX} 件`,
         }),
     ]),
   );
@@ -72,7 +73,7 @@ export async function readSpecified(
   if (layered.length > 0)
     ctx.fail(
       "BEAD_BUS2_REFERENCE_UNUSABLE",
-      `分层的皮肤图不能作指定参考：${layered.map((i) => i.item_id).join("、")}；改用未分层的整图（如参考图）`,
+      `分层的游戏美术图不能作指定参考：${layered.map((i) => i.item_id).join("、")}；改用未分层的整图（如参考图）`,
     );
   return items;
 }
@@ -84,9 +85,32 @@ export function specifiedPrompt(count: number): string {
   return `${which} the exact subject to derive from: keep its shape, proportions, colors, viewpoint and scale; any further references set the art style only.`;
 }
 
+/** 按实际送图顺序合并相同内容。多件共用一张图时，报告保留每个件号和用途。 */
+export function referencePlan(specified: readonly InputItem[], style: readonly InputItem[]) {
+  const groups = new Map<string, { uses: Set<string>; items: Map<string, string> }>();
+  function add(item: InputItem, use: string) {
+    const group = groups.get(item.sha256) ?? { uses: new Set<string>(), items: new Map<string, string>() };
+    group.uses.add(use);
+    group.items.set(item.item_id, String(item.attributes.name ?? item.attributes.target_slot ?? item.product));
+    groups.set(item.sha256, group);
+  }
+  for (const item of specified) add(item, "指定参考（派生自）");
+  const specifiedCount = groups.size;
+  for (const item of style) add(item, "画风参考");
+  const images = Array.from(groups, ([sha256, { uses, items }]) => ({
+    sha256,
+    use: [...uses].join("、"),
+    name: [...items.values()].join("、"),
+    item: [...items.keys()].join("、"),
+  }));
+  return { specifiedCount, images };
+}
+
+export type ReferencePlan = ReturnType<typeof referencePlan>;
+
 /** 报告里的派生关系（指定参考在前，画风参考在后）。 */
-export function referencesTable(specified: readonly InputItem[], style: readonly InputItem[]): ReportBlock[] {
-  if (specified.length + style.length === 0) return [];
+export function referencesTable({ images }: ReferencePlan): ReportBlock[] {
+  if (images.length === 0) return [];
   return [
     {
       kind: "TABLE",
@@ -98,15 +122,10 @@ export function referencesTable(specified: readonly InputItem[], style: readonly
         { key: "item", label: "件" },
         { key: "sha256", label: "摘要" },
       ],
-      rows: [
-        ...specified.map((r) => ({ use: "指定参考（派生自）", r })),
-        ...style.map((r) => ({ use: "画风参考", r })),
-      ].map(({ use, r }, i) => ({
+      rows: images.map(({ sha256, ...row }, i) => ({
         order: i + 1,
-        use,
-        name: String(r.attributes.name ?? r.attributes.target_slot ?? r.product),
-        item: r.item_id,
-        sha256: r.sha256.slice(0, 12),
+        ...row,
+        sha256: sha256.slice(0, 12),
       })),
     },
   ];

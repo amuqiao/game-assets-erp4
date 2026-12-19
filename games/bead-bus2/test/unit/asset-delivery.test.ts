@@ -21,6 +21,13 @@ const problems = (out: unknown) =>
   "problems" in (out as object) ? (out as { problems: { code: string }[] }).problems.map((p) => p.code) : [];
 
 describe("skinDelivery", () => {
+  test("classification stays out of the delivery contract", () => {
+    const attrs = { frames: 1, frame_width: 8, width: 8, height: 8 };
+    expect(skinDelivery(item({ ...attrs, usage: "首页插画", theme: "果园" }), slot)).toEqual(
+      skinDelivery(item(attrs), slot),
+    );
+  });
+
   test("a strip becomes a one-row grid and its layers get the composite order", () => {
     const out = skinDelivery(
       item({

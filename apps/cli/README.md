@@ -88,6 +88,38 @@ pnpm --silent erp4 api importItem --param game_id=bead-bus2 \
   --file content=var/audio/bgm.mp3
 ```
 
+## 直接生成游戏美术图
+
+要把成图登记到珠车 2 的素材库，提交 `bead_bus2.skin_image_generate`。下面仅校验请求，不购买或保存图片。
+
+```sh
+pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
+  --body '{"type":"bead_bus2.skin_image_generate","params":{"target_slot":"home.orchard.scene","usage":"首页插画","theme":"橘园公路","prompt":"A little bus on a winding country road","alpha":false,"frame_width":1024,"frame_height":1536}}'
+```
+
+纯文生图省略画风和指定参考。按需在 `params` 中加入画风件 ID `style`，或指定参考件 ID 数组 `derived_from_reference` 和游戏美术图件 ID 数组 `derived_from_skin`。两种指定参考合计最多两件，也可以和画风一起用。任务报告记录生效提示词及实际参考顺序。
+
+Agent 可通过 `listJobTypes` 读取「首页图生成」各字段的说明和示例。下例用 `jq` 筛选当前页的结果。示例供创作参考，不要把 `examples` 当成 `default` 写入请求。
+
+```sh
+pnpm --silent erp4 api listJobTypes --param game_id=bead-bus2 --param page_size=100 --json |
+  jq '.items[] | select(.type == "bead_bus2.home_image_generate") | .params_schema.properties | with_entries(select(.value.examples != null))'
+```
+
+只提供旅行主题时用「首页图生成」。第一条由主题决定场景和像素画，第二条另行指定画窗内的像素画内容。两条命令都只做受理校验。
+
+```sh
+pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
+  --body '{"type":"bead_bus2.home_image_generate","params":{"theme":"雪山"}}'
+
+pnpm --silent erp4 api submitJob --param game_id=bead-bus2 --param validate_only=true --json \
+  --body '{"type":"bead_bus2.home_image_generate","params":{"theme":"湖泊","artwork":"撑荷叶伞的水獭","direction":"清晨，巴士刚停靠木栈桥"}}'
+```
+
+正式提交去掉 `--param validate_only=true`。真实供应商会计费。成功后在珠车 2 的「游戏美术图」按用途「首页插画」和主题筛选。画风与指定参考的参数同上，详见[游戏美术图的用途与主题](../../games/bead-bus2/README.md#游戏美术图的用途与主题)。
+
+平台的 `erp4 image generate` 使用 `images.custom`，只接受文字提示，保留出图证据，不自动入库。这些入口都在已登记的游戏下使用，由平台管理供应商、费用和证据。
+
 ## 三维原件导入与渲染
 
 可直接导入现成 GLB，也可用生产任务从已部署的建模器生成模型。查看[建模器发布与橘园首页制作](../../tooling/blender/README.md#制作橘园首页)。两种来源共用模型抽屉、预设和交接包。
@@ -116,7 +148,7 @@ echo "$current" | jq --argjson v "$view" '.body | .presets += [$v]' | \
   erp4_api saveRenderPresets --param "If-Match=$(echo "$current" | jq -er .etag)" --body -
 ```
 
-下列命令显式启动一次渲染。检查任务成功后用记录 ID 下载，设封面时传 `null` 可取消。预览使用 `PREVIEW`，仅 `RENDER` 可转皮肤。
+下列命令显式启动一次渲染。检查任务成功后用记录 ID 下载，设封面时传 `null` 可取消。预览使用 `PREVIEW`，仅 `RENDER` 可转游戏美术图。
 
 ```sh
 job=$(echo "$plan" | jq '.output.jobs[0]' | erp4_api submitJob --param Idempotency-Key=bus-v1-side-1 --body - | jq -er .id)
@@ -136,10 +168,10 @@ pnpm --silent erp4 job wait bead-bus2 "$export_job" --json
 erp4_api getJobFile --param "job_id=$export_job" --param name=model-handoff.zip --out var/model-handoff.zip
 ```
 
-只有确需登记为皮肤图时才执行以下操作。它复核目标槽并复用 PNG，随后仍通过册选件和发布。
+只有确需登记为游戏美术图时才执行以下操作。可选填用途和主题。它复核目标槽并复用 PNG，随后仍通过册选件和发布。
 
 ```sh
 jq -nc --arg m "$model" --arg r "$render" \
-  '{type:"bead_bus2.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus"}}' | \
+  '{type:"bead_bus2.model_skin",params:{model:$m,render_id:$r,target_slot:"home.bus",usage:"汽车",theme:"橘园海岸"}}' | \
   erp4_api submitJob --param Idempotency-Key=bus-v1-skin-1 --body -
 ```

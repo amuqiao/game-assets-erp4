@@ -136,7 +136,7 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     code: "BEAD_BUS2_REFERENCE_UNUSABLE",
     status: null,
     title: "指定参考不能用",
-    hint: "分层的皮肤图按行叠着几层，交给模型会误导；改用未分层的整图（如参考图）作指定参考；没有买图",
+    hint: "分层的游戏美术图按行叠着几层，交给模型会误导；改用未分层的整图（如参考图）作指定参考；没有买图",
     retryable: false,
   },
   {

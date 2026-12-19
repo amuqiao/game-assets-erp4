@@ -30,7 +30,9 @@ import {
 
 import {
   REFERENCE_ROLE,
+  type ReferencePlan,
   readSpecified,
+  referencePlan,
   referencesTable,
   specifiedParams,
   specifiedProblems,
@@ -293,15 +295,15 @@ function generateReport(
   bought: { evidence_id: string; model: string },
   styled: Awaited<ReturnType<typeof readStyle>>,
   size: { width: number; height: number },
-  specified: readonly InputItem[],
+  plan: ReferencePlan,
 ): ReportBlock[] {
   return [
     conclusionTable([
       { item: "出图", requirement: params.size, measured: `${size.width} × ${size.height}`, verdict: "通过" },
       {
         item: "画风",
-        requirement: styled === null ? "不带" : `参考 ${styled.references.length} 张`,
-        measured: styled === null ? "—" : `已交给模型 ${styled.references.length} 张`,
+        requirement: styled === null ? "不带" : `画风来源 ${styled.references.length} 件`,
+        measured: styled === null ? "—" : `实际送图共 ${plan.images.length} 张（含指定参考，按内容去重）`,
         verdict: "—",
       },
     ]),
@@ -328,7 +330,7 @@ function generateReport(
           },
         ],
       },
-      ...referencesTable(specified, styled?.references ?? []),
+      ...referencesTable(plan),
       {
         kind: "IMAGES",
         title: "出图",
@@ -354,11 +356,14 @@ export const referenceImageGenerate = defineJob({
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const specified = await readSpecified(ctx, params, [REFERENCE_ROLE]);
-    const body = specified.length === 0 ? params.prompt : `${specifiedPrompt(specified.length)}\n${params.prompt}`;
+    const plan = referencePlan(await readSpecified(ctx, params, [REFERENCE_ROLE]), styled?.references ?? []);
+    const { images: references, specifiedCount } = plan;
+    const body =
+      specifiedCount === 0
+        ? params.prompt
+        : `${specifiedPrompt(specifiedCount)}
+${params.prompt}`;
     const prompt = styledPrompt(styled?.content ?? null, body);
-    // 指定参考在前，画风参考在后；同一件只送一次。
-    const references = [...new Map([...specified, ...(styled?.references ?? [])].map((r) => [r.sha256, r])).values()];
     await ctx.submitChild(
       IMAGE_KEY,
       IMAGES_GENERATE,
@@ -388,7 +393,7 @@ export const referenceImageGenerate = defineJob({
         {
           attributes: { name: params.name },
           content: { bytes: image.content, media_type: "image/png" },
-          report: report(generateReport(params, prompt, bought, styled, size, specified)),
+          report: report(generateReport(params, prompt, bought, styled, size, plan)),
         },
       ],
     };

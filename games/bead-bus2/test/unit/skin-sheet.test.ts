@@ -9,6 +9,7 @@ import { beadBus2Game } from "../../module.ts";
 import { validateSkinImage, validateUiImage } from "../../src/server/skin/index.ts";
 import {
   AssetSheetGenerateParams,
+  AssetSheetSliceParams,
   parseSpan,
   placeCells,
   SHEET_CANVASES,
@@ -133,6 +134,61 @@ describe("bead_bus2.asset_sheet_generate", () => {
 });
 
 describe("bead_bus2.asset_sheet_slice", () => {
+  test("classification validates optional text independently of frame sizing", () => {
+    for (const name of ["usage", "theme"]) {
+      for (const value of ["家", "自".repeat(80)])
+        expect(
+          AssetSheetSliceParams.safeParse({
+            sliced_from: "sheet-1",
+            item_classifications: [{ target_slot: "car.red", [name]: value }],
+          }).success,
+        ).toBe(true);
+      for (const value of ["", "自".repeat(81), 1])
+        expect(
+          AssetSheetSliceParams.safeParse({
+            sliced_from: "sheet-1",
+            item_classifications: [{ target_slot: "car.red", [name]: value }],
+          }).success,
+        ).toBe(false);
+    }
+  });
+
+  test("classification follows the target slot and unlisted art pieces stay unclassified", async () => {
+    const { output } = await slice(
+      "bead_bus2.asset_sheet_slice",
+      {
+        frame: { width: 48, height: 48 },
+        item_classifications: [{ target_slot: "car.blue", usage: "首页插画", theme: "月下果园" }],
+      },
+      sheetItem(keyed, ATTRS),
+    );
+    expect(output?.items.map((i) => [i.attributes.target_slot, i.attributes.usage, i.attributes.theme])).toEqual([
+      ["car.red", undefined, undefined],
+      ["car.blue", "首页插画", "月下果园"],
+    ]);
+  });
+
+  test.each(["missing.slot", "ui.play"])("classification rejects unknown or non-art slot %s", async (target_slot) => {
+    await expect(
+      slice(
+        "bead_bus2.asset_sheet_slice",
+        { item_classifications: [{ target_slot, usage: "首页插画" }] },
+        sheetItem(keyed, ATTRS),
+      ),
+    ).rejects.toMatchObject({ code: "BEAD_BUS2_SHEET_UNMET", message: expect.stringContaining(target_slot) });
+  });
+
+  test("classification rejects duplicate target slots", async () => {
+    const classification = { target_slot: "car.red", theme: "果园" };
+    await expect(
+      slice(
+        "bead_bus2.asset_sheet_slice",
+        { item_classifications: [classification, classification] },
+        sheetItem(keyed, ATTRS),
+      ),
+    ).rejects.toThrow(/目标槽有重复/);
+  });
+
   test("skin cells become one layered item each, sourced from the sheet, with assembly and frame anchors", async () => {
     const { output } = await slice(
       "bead_bus2.asset_sheet_slice",

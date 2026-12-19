@@ -17,6 +17,8 @@ import {
 import { IMAGES_GENERATE } from "../art/jobs.ts";
 import { conclusionTable, step } from "../art/report-parts.ts";
 import { styledPrompt } from "../style/content.ts";
+import { referencePlan } from "../style/specified.ts";
+import { skinClassificationOf, skinClassificationParams } from "./classification.ts";
 import { FRAME_SIDE_MAX, SLOT_NAME } from "./content.ts";
 import {
   boxText,
@@ -50,6 +52,7 @@ export const PARTS_MAX = 6;
 const side = (title: string) => z.int().min(8).max(FRAME_SIDE_MAX).meta({ title, description: "交付尺寸（像素）" });
 
 const Part = z.strictObject({
+  ...skinClassificationParams,
   target_slot: z
     .string()
     .regex(SLOT_NAME)
@@ -104,7 +107,7 @@ export const skinPartsGenerate = defineJob({
   type: "bead_bus2.skin_parts_generate",
   title: "零件套生成",
   description:
-    "带画风在一张图里画一套零件（如车身与左右门），切开后各按交付尺寸规整成一件单帧皮肤图；可选键色模式拆层，锚点换算成帧坐标",
+    "带画风在一张图里画一套零件（如车身与左右门），切开后各按交付尺寸规整成一件单帧游戏美术图；可选键色模式拆层，锚点换算成帧坐标",
   kind: "PRODUCTION",
   product: "skin_image",
   max_items: PARTS_MAX,
@@ -119,7 +122,7 @@ export const skinPartsGenerate = defineJob({
     const styled = await readStyle(ctx);
     const layout = layoutOf(params);
     const prompt = styledPrompt(styled.content, partsPrompt(params, layout));
-    const bought = await buyGrid(ctx, prompt, layout, params, styled);
+    const bought = await buyGrid(ctx, prompt, layout, params, referencePlan([], styled.references));
     const cells = readGrid(bought.image, layout);
     failOnEmpty(ctx, cells, params.parts.length, layout);
     const generated = generateStep(prompt, bought, styled, layout, params.quality);
@@ -173,6 +176,7 @@ export const skinPartsGenerate = defineJob({
       return {
         attributes: {
           target_slot: part.target_slot,
+          ...skinClassificationOf(part),
           frames: 1,
           frame_width: part.frame_width,
           assembly: params.assembly,

@@ -229,3 +229,77 @@ test("batch rows each have one spec selector and a historic value can be correct
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() => expect(submit).toHaveBeenLastCalledWith({ entries: [{ spec: "easy" }, { spec: "hard" }] }));
 });
+
+const CREATIVE_SCHEMA: RJSFSchema = {
+  type: "object",
+  properties: {
+    theme: {
+      type: "string",
+      title: "主题",
+      minLength: 1,
+      description: "填写这次旅行的地点或节日。",
+      examples: ["", "  ", "晴日公路", "深海奇遇"],
+    },
+    artwork: {
+      type: "string",
+      title: "画作内容",
+      minLength: 1,
+      description: "留空时自由创作。",
+      examples: ["小奶牛举起向日葵"],
+    },
+    quality: { type: "string", title: "质量", default: "medium", enum: ["medium", "high"] },
+    note: { type: "string", title: "备注", description: "原有说明保持可见。" },
+  },
+  required: ["theme"],
+  additionalProperties: false,
+};
+
+test("text examples are placeholders and suggestions, never initial values or submitted defaults", async () => {
+  const submit = vi.fn();
+  render(<StatefulForm schema={CREATIVE_SCHEMA} initial={{ quality: "medium" }} submit={submit} />);
+  const theme = screen.getByLabelText("主题", { exact: true }) as HTMLInputElement;
+  expect(theme.placeholder).toBe("例如：晴日公路");
+  expect(theme.value).toBe("");
+  const suggestions = document.getElementById(theme.getAttribute("list") ?? "");
+  expect(suggestions?.querySelector('option[value="深海奇遇"]')).not.toBeNull();
+  expect(screen.getByText("原有说明保持可见。")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(theme, { target: { value: "樱花季" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ theme: "樱花季", quality: "medium" }));
+});
+
+test("example field help opens on hover, focus and click without editing or submitting", async () => {
+  const submit = vi.fn();
+  render(<StatefulForm schema={CREATIVE_SCHEMA} initial={{ theme: "原主题" }} submit={submit} />);
+  const help = screen.getByRole("button", { name: "主题填写说明" });
+  expect(help.getAttribute("type")).toBe("button");
+  expect(help.tabIndex).toBe(0);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.focus(help);
+  await waitFor(() => expect(screen.getByRole("tooltip").textContent).toContain("填写这次旅行的地点或节日。"));
+  fireEvent.blur(help);
+  fireEvent.mouseOver(help);
+  await waitFor(() => expect(screen.getByRole("tooltip")).toBeDefined());
+  fireEvent.click(help);
+  expect(submit).not.toHaveBeenCalled();
+  expect((screen.getByLabelText("主题", { exact: true }) as HTMLInputElement).value).toBe("原主题");
+});
+
+test("prefilled text survives examples and clearing an optional field submits without its example", async () => {
+  const submit = vi.fn();
+  render(
+    <StatefulForm
+      schema={CREATIVE_SCHEMA}
+      initial={{ theme: "旧主题", artwork: "旧画作", quality: "high" }}
+      submit={submit}
+    />,
+  );
+  const theme = screen.getByLabelText("主题", { exact: true }) as HTMLInputElement;
+  expect(theme.value).toBe("旧主题");
+  expect(theme.placeholder).toBe("例如：晴日公路");
+  fireEvent.change(screen.getByLabelText("画作内容", { exact: true }), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ theme: "旧主题", quality: "high" }));
+});

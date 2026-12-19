@@ -308,6 +308,18 @@ describeJobContract(beadBus2Game, [
     evidence: [evidence("ev-1", gridSheet(1536, 1024, 2, 1))],
     stubs: { "images.generate": images },
   },
+  {
+    name: "home_image_generate (theme only)",
+    type: "bead_bus2.home_image_generate",
+    params: { theme: "雪山" },
+    evidence: [
+      evidence(
+        "ev-1",
+        encodePng({ width: 1024, height: 1536, data: new Uint8Array(1024 * 1536 * 3).fill(180), channels: 3 }),
+      ),
+    ],
+    stubs: { "images.generate": images },
+  },
   // 着色分层（M11 阶段 2a+）：键色模式拆成三层按行叠放，锚点换算成帧坐标；零件套一张图出三件。
   {
     name: "skin_image_generate (key mode, anchors)",

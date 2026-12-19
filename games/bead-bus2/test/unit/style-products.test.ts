@@ -140,6 +140,19 @@ describe("bead_bus2.reference_image_generate", () => {
     for (const r of references) expect(report).toContain(r.item_id);
   });
 
+  test("two style items with the same PNG are counted once in both the request and report", async () => {
+    const { calls, done } = run(
+      { name: "猫", prompt: "a cat", style: "st-1" },
+      { style: [styleItem], "style.references": [reference("r-1"), reference("r-2")] },
+    );
+    const { output } = await done;
+    expect(calls[0]?.params).toMatchObject({ references: [{ sha256: sha(reference("r-1").content) }] });
+    const report = JSON.stringify(reportOf(output?.items[0]?.report?.bytes ?? new Uint8Array()));
+    expect(report).toContain("画风来源 2 件");
+    expect(report).toContain("实际送图共 1 张");
+    expect(report).toContain("r-1、r-2");
+  });
+
   test("a failed purchase is BEAD_BUS2_NO_CANDIDATE", async () => {
     await expect(
       runJob(

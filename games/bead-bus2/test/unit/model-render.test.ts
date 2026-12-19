@@ -42,6 +42,21 @@ test("registering a skin reuses the exact PNG and records render identity", asyn
   if (!item) throw new Error("missing output");
   expect(skinImage.validate_content?.(item.content.bytes, item.attributes)).toEqual([]);
 });
+test("model render classification is optional and does not change render identity or bytes", async () => {
+  const p = { ...params, usage: "首页插画", theme: "果园" };
+  const output = await modelSkin(createFakeContext({ params: p, readModelRender: async () => rendered }), p);
+  const item = output.items[0];
+  expect(item?.attributes).toMatchObject({
+    usage: p.usage,
+    theme: p.theme,
+    render_id: params.render_id,
+    render_image_id: imageId,
+  });
+  expect(item?.content.bytes).toEqual(png);
+  expect(modelSkinJob.params.safeParse(p).success).toBe(true);
+  expect(modelSkinJob.params.safeParse({ ...p, usage: "" }).success).toBe(false);
+  expect(modelSkinJob.params.safeParse({ ...p, theme: "自".repeat(81) }).success).toBe(false);
+});
 test("normal tint slot validation still rejects a colored render", async () => {
   const data = new Uint8Array(4 * 3 * 4);
   for (let i = 0; i < data.length; i += 4) data.set([230, 70, 30, 255], i);

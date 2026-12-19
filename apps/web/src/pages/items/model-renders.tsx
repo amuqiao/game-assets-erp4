@@ -82,12 +82,15 @@ function ModelSkinDialog({
   const types = useJobTypes(gameId),
     submit = useModelTask(gameId),
     [target, setTarget] = useState(""),
+    [usage, setUsage] = useState(""),
+    [theme, setTheme] = useState(""),
     [job, setJob] = useState<string>();
   const type = types.data?.items.find((t) => t.type.endsWith(".model_skin"));
+  const fields = type?.params_schema?.properties as Record<string, { maxLength?: number }> | undefined;
   return (
     <Modal
       open
-      title="生产为皮肤图"
+      title="生产为游戏美术图"
       onCancel={onClose}
       footer={
         <Flex justify="end" gap="small">
@@ -101,13 +104,19 @@ function ModelSkinDialog({
                 submit.mutate(
                   {
                     type: type.type,
-                    params: { model: modelId, render_id: record.id, target_slot: target.trim() },
+                    params: {
+                      model: modelId,
+                      render_id: record.id,
+                      target_slot: target.trim(),
+                      ...(fields?.usage && usage.trim() ? { usage: usage.trim() } : {}),
+                      ...(fields?.theme && theme.trim() ? { theme: theme.trim() } : {}),
+                    },
                   },
                   { onSuccess: (j) => setJob(j.id) },
                 );
             }}
           >
-            登记皮肤图
+            登记游戏美术图
           </Button>
         </Flex>
       }
@@ -116,10 +125,34 @@ function ModelSkinDialog({
         <Typography.Text>使用当前正式图的原始 PNG，按目标槽检查后登记。</Typography.Text>
         <label htmlFor="model-target-slot">目标槽</label>
         <Input id="model-target-slot" value={target} onChange={(e) => setTarget(e.target.value)} maxLength={80} />
+        {fields?.usage && (
+          <>
+            <label htmlFor="model-art-usage">用途</label>
+            <Input
+              id="model-art-usage"
+              placeholder="选填，例如首页插画"
+              value={usage}
+              onChange={(e) => setUsage(e.target.value)}
+              maxLength={fields.usage.maxLength}
+            />
+          </>
+        )}
+        {fields?.theme && (
+          <>
+            <label htmlFor="model-art-theme">主题</label>
+            <Input
+              id="model-art-theme"
+              placeholder="选填，例如橘园海岸"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
+              maxLength={fields.theme.maxLength}
+            />
+          </>
+        )}
         {types.isError ? (
           <Alert type="error" title={errorTitle(types.error)} />
         ) : !types.isLoading && !type ? (
-          <Alert type="warning" title="本游戏尚未登记模型转皮肤任务" />
+          <Alert type="warning" title="本游戏尚未登记模型转游戏美术图任务" />
         ) : null}
         {submit.isError ? <Alert type="error" title={errorTitle(submit.error)} /> : null}
         {job ? <RenderJobStatus gameId={gameId} modelId={modelId} jobId={job} /> : null}
@@ -221,7 +254,7 @@ export function ModelRenders({
                 </Button>
                 {record.recipe.purpose === "RENDER" ? (
                   <Button disabled={deleted} onClick={() => setSkin(record)}>
-                    生产为皮肤图
+                    生产为游戏美术图
                   </Button>
                 ) : null}
               </Flex>

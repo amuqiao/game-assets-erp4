@@ -174,6 +174,50 @@ test("render retry reuses its admission key after a lost response and rotates af
   await waitFor(() => expect(keys).toHaveLength(3));
   expect(keys[2]).not.toBe(keys[1]);
 });
+test("art registration submits only classification fields declared by the job", async () => {
+  server.use(
+    http.get(`${base}/items/:id/renders`, () =>
+      HttpResponse.json({
+        items: [{ ...record, recipe: { ...record.recipe, purpose: "RENDER" } }],
+        page: 1,
+        page_size: 12,
+        total: 1,
+        cover_id: null,
+      }),
+    ),
+    http.get(`${base}/job-types`, () =>
+      HttpResponse.json({
+        items: [
+          {
+            type: "card.model_skin",
+            params_schema: {
+              properties: {
+                usage: { type: "string", maxLength: 80 },
+                theme: { type: "string", maxLength: 80 },
+              },
+            },
+          },
+        ],
+        page: 1,
+        page_size: 200,
+        total: 1,
+      }),
+    ),
+  );
+  show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "生产为游戏美术图" }));
+  fireEvent.change(screen.getByLabelText("目标槽"), { target: { value: "home.bus" } });
+  fireEvent.change(await screen.findByLabelText("用途"), { target: { value: " 首页插画 " } });
+  fireEvent.change(screen.getByLabelText("主题"), { target: { value: " 橘园海岸 " } });
+  fireEvent.click(screen.getByRole("button", { name: "登记游戏美术图" }));
+  await screen.findByText("渲染任务已受理");
+  expect(requests).toEqual([
+    {
+      type: "card.model_skin",
+      params: { model, render_id: result, target_slot: "home.bus", usage: "首页插画", theme: "橘园海岸" },
+    },
+  ]);
+});
 test("skin registration retry reuses its admission key after a lost response", async () => {
   const keys: string[] = [];
   server.use(
@@ -195,14 +239,19 @@ test("skin registration retry reuses its admission key after a lost response", a
     }),
   );
   show(<ModelRenders gameId="card-lab" modelId={model} title="小巴" deleted={false} />);
-  fireEvent.click(await screen.findByRole("button", { name: "生产为皮肤图" }));
+  fireEvent.click(await screen.findByRole("button", { name: "生产为游戏美术图" }));
   fireEvent.change(screen.getByLabelText("目标槽"), { target: { value: "home.bus" } });
-  await waitFor(() => expect(screen.getByRole("button", { name: "登记皮肤图" }).hasAttribute("disabled")).toBe(false));
-  fireEvent.click(screen.getByRole("button", { name: "登记皮肤图" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "登记游戏美术图" }).hasAttribute("disabled")).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "登记游戏美术图" }));
   await waitFor(() => expect(keys).toHaveLength(1));
   await screen.findByText(/无法连接 api/);
-  await waitFor(() => expect(screen.getByRole("button", { name: "登记皮肤图" }).hasAttribute("disabled")).toBe(false));
-  fireEvent.click(screen.getByRole("button", { name: "登记皮肤图" }));
+  expect(screen.queryByLabelText("用途")).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "登记游戏美术图" }).hasAttribute("disabled")).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "登记游戏美术图" }));
   await screen.findByText("渲染任务已受理");
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);

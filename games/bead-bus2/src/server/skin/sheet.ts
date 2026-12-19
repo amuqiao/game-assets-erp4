@@ -45,11 +45,13 @@ import { styledPrompt } from "../style/content.ts";
 import {
   REFERENCE_ROLE,
   readSpecified,
+  referencePlan,
   SKIN_ROLE,
   type SpecifiedRole,
   specifiedParams,
   specifiedProblems,
 } from "../style/specified.ts";
+import { skinClassificationOf, skinClassificationParams } from "./classification.ts";
 import { FRAME_SIDE_MAX, measureStrip, SLOT_NAME } from "./content.ts";
 import {
   buyGrid,
@@ -228,7 +230,7 @@ const sheetAttributes: AttributeDeclaration[] = [
     constraints: { min_length: 7, max_length: 7 },
     required: false,
     source: "GIVEN",
-    description: "画成这个纯色的部分在切分时拆成明暗、细节、高光三层（只对皮肤图）",
+    description: "画成这个纯色的部分在切分时拆成明暗、细节、高光三层（只对游戏美术图）",
   },
   {
     name: "assembly",
@@ -237,7 +239,7 @@ const sheetAttributes: AttributeDeclaration[] = [
     constraints: { min_length: 1, max_length: 80 },
     required: false,
     source: "GIVEN",
-    description: "切出的皮肤图都带上这个套名",
+    description: "切出的游戏美术图都带上这个套名",
   },
   {
     name: "width",
@@ -304,7 +306,8 @@ export function validateAssetSheet(bytes: Uint8Array, attributes: AttributeValue
 export const assetSheet = defineProduct({
   id: "asset_sheet",
   title: "组图",
-  description: "一张透明底大图按网格画多个物体（一关的车与小人、整车与零件），由组图切分落成一块一件的皮肤图或界面图",
+  description:
+    "一张透明底大图按网格画多个物体（一关的车与小人、整车与零件），由组图切分落成一块一件的游戏美术图或界面图",
   attributes: sheetAttributes,
   title_attribute: "label",
   summary_attributes: ["columns", "rows", "width", "height"],
@@ -321,7 +324,7 @@ export const assetSheet = defineProduct({
     },
     {
       role: "derived_from_skin",
-      title: "衍生自皮肤图",
+      title: "衍生自游戏美术图",
       product: "skin_image",
       required: false,
       many: { min: 1, max: 2 },
@@ -338,7 +341,7 @@ export const assetSheet = defineProduct({
 const SHEET_SPECIFIED: readonly SpecifiedRole[] = [REFERENCE_ROLE, SKIN_ROLE];
 
 const Cell = z.strictObject({
-  target_product: choice({ skin_image: "皮肤图", ui_image: "界面图" })
+  target_product: choice({ skin_image: "游戏美术图", ui_image: "界面图" })
     .default("skin_image")
     .meta({ title: "目标产品" }),
   target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽", description: "如 car.body、ui.button.play" }),
@@ -381,7 +384,7 @@ export const AssetSheetGenerateParams = z
       .string()
       .regex(SLOT_NAME)
       .optional()
-      .meta({ title: "零件套", description: "切出的皮肤图都带上这个套名" }),
+      .meta({ title: "零件套", description: "切出的游戏美术图都带上这个套名" }),
     quality: choice({ low: "低（最便宜）", medium: "中", high: "高" }).default("medium").meta({ title: "生图质量" }),
     ...specifiedParams(SHEET_SPECIFIED),
   })
@@ -563,7 +566,7 @@ export const assetSheetGenerate = defineJob({
   type: "bead_bus2.asset_sheet_generate",
   title: "组图生成",
   description:
-    "带画风在一张透明底大图里按网格画多个物体（皮肤图或界面图的格），落成一件组图；试切一遍，把每格的块数与越格写进报告",
+    "带画风在一张透明底大图里按网格画多个物体（游戏美术图或界面图的格），落成一件组图；试切一遍，把每格的块数与越格写进报告",
   kind: "PRODUCTION",
   product: "asset_sheet",
   max_items: 1,
@@ -576,15 +579,15 @@ export const assetSheetGenerate = defineJob({
   timeout_ms: 600_000,
   async run(ctx, params) {
     const styled = await readStyle(ctx);
-    const specified = await readSpecified(ctx, params, SHEET_SPECIFIED);
+    const plan = referencePlan(await readSpecified(ctx, params, SHEET_SPECIFIED), styled.references);
     const layout = sheetLayout(params);
     const prompt = styledPrompt(
       styled.content,
-      sheetPrompt(params, layout, { specified: specified.length, style: styled.references.length }),
+      sheetPrompt(params, layout, { specified: plan.specifiedCount, style: plan.images.length - plan.specifiedCount }),
     );
     if (prompt.length > SHEET_PROMPT_MAX)
       return ctx.fail("BEAD_BUS2_PROMPT_TOO_LONG", `组图提示词 ${prompt.length} 字，上限 ${SHEET_PROMPT_MAX}`);
-    const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, styled, specified);
+    const bought = await buyGrid(ctx, prompt, layout, { alpha: true, quality: params.quality }, plan);
     const cells: SheetCell[] = params.cells.map((c) => ({ product: c.target_product, slot: c.target_slot }));
     const cellSpans = spansOfCells(params.cells);
     const layoutPlaced = placeAll(cells, cellSpans, layout);
@@ -611,7 +614,7 @@ export const assetSheetGenerate = defineJob({
           verdict: crossing === 0 ? "通过" : "注意（按重心归格，仍可切）",
         },
       ]),
-      generateStep(prompt, bought, styled, layout, params.quality, specified),
+      generateStep(prompt, bought, styled, layout, params.quality),
       sliceStep("试切", trial, layoutPlaced.placed),
     ];
     return {
@@ -704,6 +707,17 @@ const frameSide = (title: string) =>
 export const AssetSheetSliceParams = z
   .strictObject({
     sliced_from: sheetRef,
+    item_classifications: z
+      .array(
+        z.strictObject({
+          target_slot: z.string().regex(SLOT_NAME).meta({ title: "目标槽" }),
+          ...skinClassificationParams,
+        }),
+      )
+      .min(1)
+      .max(SHEET_CELLS_MAX)
+      .optional()
+      .meta({ title: "逐件分类", description: "按目标槽填写游戏美术图的用途与主题；没列出的件不填分类" }),
     padding,
     scale: z
       .number()
@@ -746,6 +760,9 @@ export const AssetSheetSliceParams = z
       .meta({ title: "拆层", description: "组图带键色时按键色拆成明暗、细节、高光三层" }),
   })
   .superRefine((p, issue) => {
+    const classifiedSlots = (p.item_classifications ?? []).map((c) => c.target_slot);
+    if (new Set(classifiedSlots).size !== classifiedSlots.length)
+      issue.addIssue({ code: "custom", path: ["item_classifications"], message: "目标槽有重复" });
     const slots = (p.item_frames ?? []).map((f) => f.target_slot);
     if (new Set(slots).size !== slots.length)
       issue.addIssue({ code: "custom", path: ["item_frames"], message: "目标槽有重复" });
@@ -795,9 +812,9 @@ function uniformFrames(
 
 export const assetSheetSlice = defineJob({
   type: "bead_bus2.asset_sheet_slice",
-  title: "组图切分（皮肤图）",
+  title: "组图切分（游戏美术图）",
   description:
-    "把组图里目标为皮肤图的格切成一块一件：按连通域归格、件数不符即失败；整张一个缩放系数或统一帧尺寸；组图带键色时拆层，锚点换算成帧坐标",
+    "把组图里目标为游戏美术图的格切成一块一件：按连通域归格、件数不符即失败；整张一个缩放系数或统一帧尺寸；组图带键色时拆层，锚点换算成帧坐标",
   kind: "PRODUCTION",
   product: "skin_image",
   max_items: SHEET_CELLS_MAX,
@@ -814,12 +831,20 @@ export const assetSheetSlice = defineJob({
       params.frame === undefined ? params.scale : 1,
     );
     const mine = piecesFor(sheet, "skin_image");
-    if (mine.length === 0) return ctx.fail("BEAD_BUS2_SHEET_UNMET", "组图里没有目标为皮肤图的格");
+    if (mine.length === 0) return ctx.fail("BEAD_BUS2_SHEET_UNMET", "组图里没有目标为游戏美术图的格");
+    const unknownClassifications = (params.item_classifications ?? []).filter(
+      (c) => !mine.some((m) => m.cell.slot === c.target_slot),
+    );
+    if (unknownClassifications.length > 0)
+      return ctx.fail(
+        "BEAD_BUS2_SHEET_UNMET",
+        `逐件分类里有组图里没有的游戏美术图槽：${unknownClassifications.map((c) => c.target_slot).join("、")}`,
+      );
     const unknownFrames = (params.item_frames ?? []).filter((f) => !mine.some((m) => m.cell.slot === f.target_slot));
     if (unknownFrames.length > 0)
       return ctx.fail(
         "BEAD_BUS2_SHEET_UNMET",
-        `逐件帧尺寸里有组图里没有的皮肤图槽：${unknownFrames.map((f) => f.target_slot).join("、")}`,
+        `逐件帧尺寸里有组图里没有的游戏美术图槽：${unknownFrames.map((f) => f.target_slot).join("、")}`,
       );
     const framed =
       params.frame === undefined
@@ -882,6 +907,7 @@ export const assetSheetSlice = defineJob({
       return {
         attributes: {
           target_slot: cell.slot,
+          ...skinClassificationOf(params.item_classifications?.find((c) => c.target_slot === cell.slot) ?? {}),
           frames: 1,
           frame_width: image.width,
           ...(layered === null ? {} : { layers: [...layered.layers] }),
