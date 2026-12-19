@@ -33,6 +33,7 @@ import {
 } from "../../lib/audio-capabilities.ts";
 import { browserTimezone } from "../../lib/cron.ts";
 import { type Execution, executionOf, initialExecution, scheduleInputOf } from "../../lib/schedule-rule.ts";
+import { ProductionPreview } from "./draft-preview.tsx";
 import { EvidenceRefWidget, GradeRefWidget, ItemRefWidget } from "./ref-widgets.tsx";
 import { discardDraft, rememberSubmitted, saveDraft, startingParams } from "./remembered.ts";
 
@@ -286,82 +287,89 @@ export function ProductionForm({
           }
         />
       )}
-      <ParamsForm
-        schema={shownSchema}
-        formData={params}
-        onChange={(next, edited) => {
-          setParams(next);
-          if (!edited) return;
-          setTouched(true);
-          setDirty(true);
-          if (editing === undefined) saveDraft(gameId, jobType.type, next);
-        }}
-        onSubmit={send}
-        serverErrors={fieldErrors}
-        refWidgets={REF_WIDGETS}
-        enumTitles={preferenceTitles(jobType, all)}
-        paramTitles={RESERVED_PARAMS}
-        disabled={pending}
-      >
-        <Flex vertical gap="small">
-          <ScheduleRuleEditor
-            value={execution}
-            disabled={pending}
-            scheduleOnly={editing !== undefined}
-            products={products.map((p) => ({ id: p.id, title: p.title }))}
-            grades={(ladder.data?.grades ?? []).map((g) => ({ id: g.id, title: g.title }))}
-            onChange={(next) => {
-              setExecution(next);
-              // Switching to a schedule checks it at once; edits of a schedule are edits of what is checked.
-              if (next.mode !== "now" || execution.mode !== "now") setDirty(true);
+      <Flex align="start" gap="large" wrap>
+        <div style={{ flex: 1, minWidth: 250 }}>
+          <ParamsForm
+            schema={shownSchema}
+            formData={params}
+            onChange={(next, edited) => {
+              setParams(next);
+              if (!edited) return;
+              setTouched(true);
+              setDirty(true);
+              if (editing === undefined) saveDraft(gameId, jobType.type, next);
             }}
-          />
-          {general === null ? null : general.code === PROVIDER_NOT_SET ? (
-            <Alert
-              type="warning"
-              showIcon
-              title={general.title}
-              description={
-                <span>
-                  这个 Job 会买图，先给本游戏选好生图供应商：
-                  <Link to="/games/$gameId/operators" params={{ gameId }} hash="image-provider">
-                    去设置生图供应商
-                  </Link>
-                </span>
-              }
-            />
-          ) : (
-            <Alert
-              type="error"
-              showIcon
-              title={general.title}
-              description={general.errors.length === 0 ? undefined : general.errors.map((e) => e.message).join("；")}
-            />
-          )}
-          <Flex align="center" gap="middle">
-            <Button type="primary" htmlType="submit" loading={pending}>
-              {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}
-            </Button>
-            <Typography.Text type="secondary">
-              {check.state === "checking"
-                ? scheduled
-                  ? "正在检查定时…"
-                  : "正在检查参数…"
-                : check.state === "ok"
-                  ? scheduled
-                    ? "定时检查通过"
-                    : "参数检查通过"
-                  : missing !== null
-                    ? `还需${missing}`
-                    : fieldErrors.length > 0
-                      ? "参数有问题，见标出的字段"
-                      : flagged
-                        ? "检查未通过，见上方说明"
-                        : "⌘/Ctrl + Enter 提交"}
-            </Typography.Text>
-          </Flex>
-        </Flex>
-      </ParamsForm>
+            onSubmit={send}
+            serverErrors={fieldErrors}
+            refWidgets={REF_WIDGETS}
+            enumTitles={preferenceTitles(jobType, all)}
+            paramTitles={RESERVED_PARAMS}
+            disabled={pending}
+          >
+            <Flex vertical gap="small">
+              <ScheduleRuleEditor
+                value={execution}
+                disabled={pending}
+                scheduleOnly={editing !== undefined}
+                products={products.map((p) => ({ id: p.id, title: p.title }))}
+                grades={(ladder.data?.grades ?? []).map((g) => ({ id: g.id, title: g.title }))}
+                onChange={(next) => {
+                  setExecution(next);
+                  // Switching to a schedule checks it at once; edits of a schedule are edits of what is checked.
+                  if (next.mode !== "now" || execution.mode !== "now") setDirty(true);
+                }}
+              />
+              {general === null ? null : general.code === PROVIDER_NOT_SET ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={general.title}
+                  description={
+                    <span>
+                      这个 Job 会买图，先给本游戏选好生图供应商：
+                      <Link to="/games/$gameId/operators" params={{ gameId }} hash="image-provider">
+                        去设置生图供应商
+                      </Link>
+                    </span>
+                  }
+                />
+              ) : (
+                <Alert
+                  type="error"
+                  showIcon
+                  title={general.title}
+                  description={
+                    general.errors.length === 0 ? undefined : general.errors.map((e) => e.message).join("；")
+                  }
+                />
+              )}
+              <Flex align="center" gap="middle">
+                <Button type="primary" htmlType="submit" loading={pending}>
+                  {editing !== undefined ? "保存修改" : scheduled ? "创建定时" : "立即生产"}
+                </Button>
+                <Typography.Text type="secondary">
+                  {check.state === "checking"
+                    ? scheduled
+                      ? "正在检查定时…"
+                      : "正在检查参数…"
+                    : check.state === "ok"
+                      ? scheduled
+                        ? "定时检查通过"
+                        : "参数检查通过"
+                      : missing !== null
+                        ? `还需${missing}`
+                        : fieldErrors.length > 0
+                          ? "参数有问题，见标出的字段"
+                          : flagged
+                            ? "检查未通过，见上方说明"
+                            : "⌘/Ctrl + Enter 提交"}
+                </Typography.Text>
+              </Flex>
+            </Flex>
+          </ParamsForm>
+        </div>
+        <ProductionPreview gameId={gameId} productId={productId} schema={shownSchema} params={params} />
+      </Flex>
     </Flex>
   );
 }

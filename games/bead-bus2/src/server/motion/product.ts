@@ -1,15 +1,20 @@
 import { type AttributeValues, defineProduct, defineSlotSpec, z } from "@erp4/sdk";
 import { MOTION_MAX_BYTES, MotionConfigError, readMotion } from "../../shared/motion/config.ts";
 
-import { motionTemplates } from "../../shared/motion/manifest.ts";
+import { isMotionTemplate, motionTemplates, tunedHashes } from "../../shared/motion/manifest.ts";
 
 export const MOTION_SLOT_SPEC = defineSlotSpec({
-  schema: z.strictObject({
-    use: z.literal("departure"),
-    template: z.enum(Object.keys(motionTemplates)),
-    version: z.literal(1),
-    source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  }),
+  schema: z
+    .strictObject({
+      use: z.literal("departure"),
+      template: z.enum(Object.keys(motionTemplates)),
+      version: z.union([z.literal(1), z.literal(2)]),
+      source_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .refine(
+      (s) => s.version === 1 || (isMotionTemplate(s.template) && s.source_sha256 === tunedHashes[s.template]),
+      "Invalid tuned template digest",
+    ),
   conditions: (spec) => [
     { attribute: "use", op: "EQ", value: spec.use },
     { attribute: "template", op: "EQ", value: spec.template },
@@ -74,7 +79,7 @@ export const proceduralMotion = defineProduct({
       name: "version",
       title: "模板版本",
       type: "INTEGER",
-      constraints: { min: 1, max: 1 },
+      constraints: { min: 1, max: 2 },
       required: true,
       source: "MEASURED",
       key: true,

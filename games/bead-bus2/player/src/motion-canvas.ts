@@ -4,6 +4,8 @@ import type { MotionConfig } from "../../src/shared/motion/config.ts";
 import { drawHeart } from "../../src/shared/motion/heart-v1.ts";
 import { drawPuppy } from "../../src/shared/motion/puppy-v1.ts";
 
+import { tunedFrame, tunedPen } from "../../src/shared/motion/tuned-v2.ts";
+
 const buses = { line_bus: drawBus, puppy_bus: drawPuppy, heart_bus: drawHeart };
 
 /** Canvas 只翻译有限画笔；几何、颜色透明度与动作均来自锁定模板。 */
@@ -42,7 +44,7 @@ export function canvasPen(context: CanvasRenderingContext2D): CatPen {
 export function createMotionCanvas(canvas: HTMLCanvasElement, config: MotionConfig, pixelRatio: number) {
   const context = canvas.getContext("2d");
   if (context === null) throw new Error("无法创建程序动效画布");
-  const pen = canvasPen(context);
+  const basePen = canvasPen(context);
   const {
     template,
     params: { ink },
@@ -63,7 +65,8 @@ export function createMotionCanvas(canvas: HTMLCanvasElement, config: MotionConf
       context.translate(width / 2, height / 2 + 8);
       const scale = Math.min(zoom, width / 154, (height - 16) / 86);
       context.scale(scale, scale);
-      const frame = motion.frame;
+      const frame = config.version === 1 ? motion.frame : tunedFrame(motion.frame, config.params);
+      const pen = config.version === 1 ? basePen : tunedPen(basePen, template, frame.elapsed, config.params);
       if (template !== "cat_pixel") {
         const alpha = Math.round(frame.opacity * 255)
           .toString(16)

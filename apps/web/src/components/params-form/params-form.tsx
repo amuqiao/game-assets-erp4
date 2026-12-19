@@ -5,6 +5,7 @@ import { customizeValidator } from "@rjsf/validator-ajv8";
 import Ajv2020 from "ajv/dist/2020.js";
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import { ExampleFieldTemplate } from "./params-form-example-field.tsx";
+import { PercentWidget } from "./percent-widget.tsx";
 import { uiSchemaOf } from "./schema-ui.ts";
 import { TuningTemplate } from "./tuning-template.tsx";
 import { VariantField } from "./variant-field.tsx";
@@ -125,7 +126,7 @@ export function ParamsForm(props: ParamsFormProps) {
         uiSchema={uiSchemaOf(props)}
         formData={props.formData}
         validator={validator}
-        widgets={{ itemRef, gradeRef, evidenceRef }}
+        widgets={{ itemRef, gradeRef, evidenceRef, percent: PercentWidget }}
         fields={{ variant: VariantField }}
         templates={{ ObjectFieldTemplate: TuningTemplate, FieldTemplate: ExampleFieldTemplate }}
         experimental_defaultFormStateBehavior={{

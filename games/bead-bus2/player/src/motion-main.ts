@@ -8,7 +8,10 @@ const host = createHost(window.parent);
 try {
   const root = document.getElementById("player");
   if (root === null) throw new Error("player: #player element missing");
-  mountMotionPage(root, createGateway(location.href, tokenFromHash(location.hash)), host, window, document);
+  const source = new URLSearchParams(location.hash.slice(1)).has("draft")
+    ? { draft: location.hash }
+    : createGateway(location.href, tokenFromHash(location.hash));
+  mountMotionPage(root, source, host, window, document);
 } catch (error) {
   host.fail(error);
   showError(describeError(error));

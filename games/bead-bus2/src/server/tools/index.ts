@@ -8,6 +8,7 @@ import { artworkEvaluateTool } from "./artwork-evaluate.ts";
 import { artworkPickTool } from "./artwork-pick.ts";
 import { layerEvaluateTool } from "./layer-evaluate.ts";
 import { modelRenderPlanTool } from "./model-render-plan.ts";
+import { motionPlanTool } from "./motion-plan.ts";
 import { pictureReadingsTool } from "./picture-readings.ts";
 
 export const TOOLS = [
@@ -20,4 +21,5 @@ export const TOOLS = [
   artCardTool,
   layerEvaluateTool,
   modelRenderPlanTool,
+  motionPlanTool,
 ];

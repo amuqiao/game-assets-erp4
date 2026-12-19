@@ -26,3 +26,11 @@ export type MotionTemplate = keyof typeof motionTemplates;
 export function isMotionTemplate(value: unknown): value is MotionTemplate {
   return typeof value === "string" && Object.hasOwn(motionTemplates, value);
 }
+
+// 按固定顺序核验原画、共享时钟和调参画笔。
+export const tunedHashes: Readonly<Record<MotionTemplate, string>> = {
+  cat_pixel: "82a44afb9e24778d7a13a470efd3103653e44c3ff70d3a2f633c2cc9d869525a",
+  line_bus: "ecee09fede70fa56d9adcfa787b4c15c19e3f8a82b7eca87fb1ed699be653465",
+  puppy_bus: "9e9d60c88317423f1984e630f2eb44d24645aa1f2b04b1b6983f54acd866449d",
+  heart_bus: "95b8a4196952531bd9a7ff47b51d89f8a8cd8fd75440133a1df38d069e175e3f",
+};

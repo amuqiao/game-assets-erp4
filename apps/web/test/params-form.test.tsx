@@ -303,3 +303,31 @@ test("prefilled text survives examples and clearing an optional field submits wi
   fireEvent.click(screen.getByRole("button", { name: "提交" }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith({ theme: "旧主题", quality: "high" }));
 });
+
+test("percentage controls share one accessible slider and number value without changing other fields", async () => {
+  const submitted = vi.fn();
+  const schema = {
+    type: "object",
+    required: ["speed"],
+    properties: {
+      speed: {
+        type: "integer",
+        title: "播放速度",
+        minimum: 50,
+        maximum: 150,
+        multipleOf: 5,
+        "x-parameter-role": "PERCENT",
+      },
+      title: { type: "string", title: "名称" },
+    },
+  } as RJSFSchema;
+  render(<StatefulForm schema={schema} initial={{ speed: 100, title: "原名" }} submit={submitted} />);
+  const number = screen.getByRole("spinbutton", { name: "播放速度" });
+  const slider = screen.getByRole("slider", { name: "播放速度滑块" });
+  expect(slider.getAttribute("aria-valuenow")).toBe("100");
+  fireEvent.change(number, { target: { value: "125" } });
+  await waitFor(() => expect(slider.getAttribute("aria-valuenow")).toBe("125"));
+  fireEvent.keyDown(slider, { key: "ArrowRight", keyCode: 39 });
+  await waitFor(() => expect((number as HTMLInputElement).value).toBe("130"));
+  expect((screen.getByRole("textbox", { name: "名称" }) as HTMLInputElement).value).toBe("原名");
+});

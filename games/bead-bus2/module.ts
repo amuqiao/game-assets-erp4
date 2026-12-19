@@ -61,6 +61,7 @@ import {
 import { orchardCoachJob } from "./src/server/model-builder.ts";
 import { modelSkinJob } from "./src/server/model-render.ts";
 import { motionExporter } from "./src/server/motion/export.ts";
+import { motionGenerate } from "./src/server/motion/job.ts";
 import { proceduralMotion } from "./src/server/motion/product.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
@@ -1066,6 +1067,7 @@ export const beadBus2Game = defineGame({
     ...AUDIO_JOBS,
     modelSkinJob,
     orchardCoachJob,
+    motionGenerate,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

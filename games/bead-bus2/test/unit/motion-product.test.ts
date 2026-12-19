@@ -6,7 +6,13 @@ import {
   proceduralMotion,
   validateMotionContent,
 } from "../../src/server/motion/product.ts";
-import { defaultMotion, MOTION_MAX_BYTES, MotionConfigError, readMotion } from "../../src/shared/motion/config.ts";
+import {
+  defaultMotion,
+  MOTION_MAX_BYTES,
+  MotionConfigError,
+  motionConfig,
+  readMotion,
+} from "../../src/shared/motion/config.ts";
 import { catV1Sha256 } from "../../src/shared/motion/manifest.ts";
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
@@ -144,5 +150,27 @@ test("each departure template requires its own source and retains its identity o
   });
   for (const name of ["line_bus", "puppy_bus", "heart_bus"]) {
     expect(() => readMotion(bytes({ ...defaultMotion, template: name }))).toThrow(MotionConfigError);
+  }
+});
+
+test("custom playback parameters survive serialization without making v1 slots interchangeable", () => {
+  const params = { stroke: 120, speed: 150, amplitude: 80 };
+  const next = motionConfig("cat_pixel", "#ffd36a", params);
+  expect(next.version).toBe(2);
+  expect(readMotion(bytes(next))).toEqual(next);
+  expect(() => readMotion(bytes({ ...next, source_sha256: catV1Sha256 }))).toThrow(MotionConfigError);
+  expect(() => readMotion(bytes({ ...next, version: 1 }))).toThrow(MotionConfigError);
+  expect(() => readMotion(bytes({ ...defaultMotion, params: next.params }))).toThrow(MotionConfigError);
+  expect(motionConfig("cat_pixel", "#ffffff", { stroke: 100, speed: 100, amplitude: 100 })).toEqual(defaultMotion);
+  for (const change of [
+    { speed: 0 },
+    { speed: 52 },
+    { amplitude: 150 },
+    { stroke: 200 },
+    { stroke: "100" },
+    { script: "noop" },
+    { speed: undefined },
+  ]) {
+    expect(() => readMotion(bytes({ ...next, params: { ...next.params, ...change } }))).toThrow(MotionConfigError);
   }
 });

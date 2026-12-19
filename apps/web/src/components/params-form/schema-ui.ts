@@ -77,6 +77,9 @@ function uiOf(schema: RJSFSchema, name: string | undefined, props: SchemaUiProps
   const ui: UiSchema = {};
   const example = textExample(schema);
   if (example !== undefined) ui["ui:placeholder"] = `例如：${example}`;
+  if (schema["x-parameter-role"] === "PERCENT" && (schema.type === "integer" || schema.type === "number"))
+    ui["ui:widget"] = "percent";
+  if (schema.type === "string" && schema.pattern === "^#[0-9a-fA-F]{6}$") ui["ui:widget"] = "color";
   const ref = refOf(schema);
   if (ref?.kind === "ITEM" || ref?.kind === "GRADE") {
     ui["ui:widget"] = ref.kind === "ITEM" ? "itemRef" : "gradeRef";

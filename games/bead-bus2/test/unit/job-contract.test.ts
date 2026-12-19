@@ -128,6 +128,11 @@ const renderInputs = {
 };
 describeJobContract(beadBus2Game, [
   {
+    name: "程序动效调参制作",
+    type: "bead_bus2.motion_generate",
+    params: { title: "小猫扑像素", template: "cat_pixel", ink: "#ffffff", stroke: 110, speed: 90, amplitude: 100 },
+  },
+  {
     name: "橘园小巴固定建模器",
     type: "bead_bus2.orchard_coach_v1",
     params: { name: "橘园小巴", paint: "CORAL", luggage: true },

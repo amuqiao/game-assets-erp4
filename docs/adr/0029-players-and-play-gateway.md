@@ -32,7 +32,8 @@
 
 - 协议标记 `erp4.play/1`；工作台以 iframe（`sandbox="allow-scripts"`，不给 `allow-same-origin`）嵌入。此时 iframe 的 origin 是 `"null"`，宿主不校验 `origin`，改为校验 `event.source === iframe.contentWindow` 加协议标记。
 - 试玩器 → 宿主：`READY`、`SIZE { width, height }`、`ERROR { code, message }`、`EVENT { name, data }`（如 `level_won`）、`PREVIEW_DONE`（预览用途画完）。
-- 宿主 → 试玩器：无（取数一律经网关，单一路径）。
+- 宿主不向试玩器发送消息。已登记件仍由试玩器凭分享令牌从网关读取。
+- **生产前预览（2026-12-20，用户同意接入）**。与分享互斥的本地草稿模式只用于尚未提交的参数。表单复用已登记的同游戏、同产品播放器和沙箱。入口片段 `#draft=` 只带声明允许的简单参数，游戏端再作严格校验。禁止件内容、令牌、路径或脚本。草稿不调用网关，不登记分享或任务。仅复用 SIZE、READY 和 ERROR，切换草稿即释放旧实例。
 - 本协议（ADR-0041 合同 ⑤）只有上述 postMessage 消息；试玩器向网关取数的 HTTP 属于合同 ①，见 §3。
 - 实现用薄的类型化 postMessage 封装；若引入 penpal 一类库，按依赖门槛写进 ADR-0004。
 

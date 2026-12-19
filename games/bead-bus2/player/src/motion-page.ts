@@ -11,7 +11,13 @@ export const MOTION_SIZE = { width: 390, height: 640 };
 const previewSize = { width: 390, height: 220 };
 
 /** 每次打开拥有独立取消标记；晚到的网关响应不能重建已关闭的页面。 */
-export function mountMotionPage(root: HTMLElement, gateway: Gateway, host: Host, target: Window, doc: Document) {
+export function mountMotionPage(
+  root: HTMLElement,
+  gateway: Gateway | { draft: string },
+  host: Host,
+  target: Window,
+  doc: Document,
+) {
   const loading = doc.createElement("p");
   loading.className = "notice";
   loading.setAttribute("role", "status");
@@ -50,7 +56,7 @@ export function mountMotionPage(root: HTMLElement, gateway: Gateway, host: Host,
       const asset = await loadMotion(gateway, controller.signal);
       if (controller.signal.aborted) return;
       root.dataset.purpose = asset.purpose;
-      const preview = asset.purpose === "PREVIEW";
+      const preview = asset.purpose !== "PLAY";
       if (preview) zoom = 2;
       const heading = doc.createElement("h1");
       heading.textContent = asset.title;
@@ -58,8 +64,8 @@ export function mountMotionPage(root: HTMLElement, gateway: Gateway, host: Host,
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", motionTemplates[asset.config.template].title);
       const footer = doc.createElement("footer");
-      footer.hidden = asset.purpose === "PREVIEW";
-      heading.hidden = asset.purpose === "PREVIEW";
+      footer.hidden = preview;
+      heading.hidden = preview;
       const status = doc.createElement("output");
       status.setAttribute("aria-live", "polite");
       const controls = doc.createElement("nav");
@@ -91,7 +97,7 @@ export function mountMotionPage(root: HTMLElement, gateway: Gateway, host: Host,
       root.replaceChildren(canvas, heading, footer);
       const draw = createMotionCanvas(canvas, asset.config, target.devicePixelRatio);
       runtime = createMotionRuntime({
-        purpose: asset.purpose,
+        purpose: asset.purpose === "DRAFT" ? "PLAY" : asset.purpose,
         create: () => new DepartureMotion(),
         draw: (motion) => draw(motion, zoom),
         scheduler: {
@@ -123,7 +129,7 @@ export function mountMotionPage(root: HTMLElement, gateway: Gateway, host: Host,
       simulate.addEventListener("click", onReady);
       scale.addEventListener("click", onZoom);
       target.addEventListener("resize", onResize);
-      if (asset.purpose === "PLAY") doc.addEventListener("visibilitychange", onVisibility);
+      if (asset.purpose !== "PREVIEW") doc.addEventListener("visibilitychange", onVisibility);
       detach = () => {
         pause.removeEventListener("click", onPause);
         replay.removeEventListener("click", onReplay);

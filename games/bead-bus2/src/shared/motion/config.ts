@@ -1,26 +1,65 @@
 // 程序动效原件只选已内置的模板与参数；两端共用此数据合同，不执行原件里的任何内容。
 import { validInk } from "./cat-v1.ts";
-import { isMotionTemplate, type MotionTemplate, motionTemplates } from "./manifest.ts";
+import { isMotionTemplate, type MotionTemplate, motionTemplates, tunedHashes } from "./manifest.ts";
 
 export const MOTION_MAX_BYTES = 4096;
 
-export interface MotionConfig {
+export const tuningLimits = {
+  stroke: { min: 70, max: 140 },
+  speed: { min: 50, max: 200 },
+  amplitude: { min: 50, max: 130 },
+} as const;
+export type Tuning = { readonly [K in keyof typeof tuningLimits]: number };
+export const standardTuning = { stroke: 100, speed: 100, amplitude: 100 } as const;
+export type MotionConfig = {
   readonly format: "bead-bus2.motion@1";
   readonly use: "departure";
   readonly template: MotionTemplate;
-  readonly version: 1;
   readonly source_sha256: string;
-  readonly params: { readonly ink: string };
+} & (
+  | { readonly version: 1; readonly params: { readonly ink: string } }
+  | { readonly version: 2; readonly params: Tuning & { readonly ink: string } }
+);
+
+function percent(name: keyof Tuning, value: unknown) {
+  const { min, max } = tuningLimits[name];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max || value % 5 !== 0)
+    throw new MotionConfigError(`Invalid motion percentage: ${name}`);
+  return value;
 }
 
-export function motionConfig(template: MotionTemplate, ink = "#ffffff"): MotionConfig {
+export function motionConfig(template: MotionTemplate, ink = "#ffffff", tuning: Tuning = standardTuning): MotionConfig {
+  if (!isMotionTemplate(template) || !validInk(ink)) throw new MotionConfigError("Invalid motion template or ink");
+  const { stroke, speed, amplitude } = object(tuning, ["stroke", "speed", "amplitude"], "tuning");
+  const base = { format: "bead-bus2.motion@1", use: "departure", template } as const;
+  if (stroke === 100 && speed === 100 && amplitude === 100)
+    return Object.freeze({
+      ...base,
+      version: 1 as const,
+      source_sha256: motionTemplates[template].sha,
+      params: Object.freeze({ ink }),
+    });
+  const params = {
+    ink,
+    stroke: percent("stroke", stroke),
+    speed: percent("speed", speed),
+    amplitude: percent("amplitude", amplitude),
+  };
   return Object.freeze({
-    format: "bead-bus2.motion@1",
-    use: "departure",
-    template,
-    version: 1,
-    source_sha256: motionTemplates[template].sha,
-    params: Object.freeze({ ink }),
+    ...base,
+    version: 2 as const,
+    source_sha256: tunedHashes[template],
+    params: Object.freeze(params),
+  });
+}
+
+export function draftMotion(input: unknown): MotionConfig {
+  const v = object(input, ["template", "ink", "stroke", "speed", "amplitude"], "draft");
+  if (!isMotionTemplate(v.template) || !validInk(v.ink)) throw new MotionConfigError("Invalid draft template or ink");
+  return motionConfig(v.template, v.ink, {
+    stroke: percent("stroke", v.stroke),
+    speed: percent("speed", v.speed),
+    amplitude: percent("amplitude", v.amplitude),
   });
 }
 
@@ -59,11 +98,19 @@ export function readMotion(bytes: Uint8Array): MotionConfig {
   const value = object(parsed, ["format", "use", "template", "version", "source_sha256", "params"], "motion");
   if (value.format !== "bead-bus2.motion@1") throw new MotionConfigError("Unknown motion format");
   if (value.use !== "departure") throw new MotionConfigError("Unsupported motion use");
-  if (!isMotionTemplate(value.template) || value.version !== 1)
+  if (!isMotionTemplate(value.template) || (value.version !== 1 && value.version !== 2))
     throw new MotionConfigError("Unknown motion template/version");
-  if (value.source_sha256 !== motionTemplates[value.template].sha)
-    throw new MotionConfigError("Motion source_sha256 mismatch");
-  const params = object(value.params, ["ink"], "motion.params");
+  const params = object(
+    value.params,
+    value.version === 1 ? ["ink"] : ["ink", "stroke", "speed", "amplitude"],
+    "motion.params",
+  );
   if (!validInk(params.ink)) throw new MotionConfigError("Motion ink must be #rrggbb");
-  return motionConfig(value.template, params.ink);
+  const config =
+    value.version === 1
+      ? motionConfig(value.template, params.ink)
+      : draftMotion({ ...params, template: value.template });
+  if (value.version !== config.version || value.source_sha256 !== config.source_sha256)
+    throw new MotionConfigError("Motion source_sha256 mismatch");
+  return config;
 }

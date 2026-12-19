@@ -100,3 +100,27 @@ test.each(Object.keys(motionTemplates) as MotionTemplate[])(
     }
   },
 );
+
+test.each(Object.keys(motionTemplates) as MotionTemplate[])(
+  "tuned %s requires its own v2 slot and manifest",
+  (name) => {
+    const config = motionConfig(name, "#ff9933", { stroke: 95, speed: 110, amplitude: 120 });
+    const versioned = manifestForMotion(config);
+    const original = new TextEncoder().encode(JSON.stringify(config));
+    const cells = [{ ...cell, item: { ...item, content: original, sha256: hash(original) } }];
+    const slots = [{ ...slot, spec: versioned.slots[0].spec, cells }];
+    const delivery = {
+      ...snapshot,
+      slots,
+      album: { ...album, manifest: { ...manifest, digest: slotManifestDigest(versioned) } },
+    };
+    expect(exportMotion(delivery)).toMatchObject({ files: [{ name: "departure.json" }] });
+    const v1 = manifestForMotion(motionConfig(name));
+    expect(exportMotion({ ...delivery, slots: [{ ...slot, spec: v1.slots[0].spec, cells }] })).toHaveProperty(
+      "problems",
+    );
+    expect(
+      exportMotion({ ...delivery, album: { ...album, manifest: { ...manifest, digest: slotManifestDigest(v1) } } }),
+    ).toHaveProperty("problems");
+  },
+);

@@ -26,7 +26,7 @@ export default defineConfig(({ command }) => ({
           host: "127.0.0.1",
           port: port("ERP4_WEB_PORT"),
           strictPort: true,
-          proxy: { "/api": { target: env("ERP4_API_URL") } },
+          proxy: { "/api": { target: env("ERP4_API_URL") }, "/players": { target: env("ERP4_API_URL") } },
         }
       : {},
 }));

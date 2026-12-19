@@ -1,9 +1,20 @@
-import { MotionConfigError, readMotion } from "../../src/shared/motion/config.ts";
+import { draftMotion, MotionConfigError, readMotion } from "../../src/shared/motion/config.ts";
 import { PlayerError } from "./errors.ts";
 import type { Gateway } from "./gateway.ts";
 
-export async function loadMotion(gateway: Gateway, signal: AbortSignal) {
+// 草稿不创建分享，也不能借用令牌读取已登记的原件。
+export function loadDraft(hash: string) {
+  try {
+    if (!hash.startsWith("#draft=") || hash.length > 2048 || hash.includes("&")) throw Error("Invalid draft");
+    const config = draftMotion(JSON.parse(decodeURIComponent(hash.slice(7))));
+    return { title: "动效预览", purpose: "DRAFT" as const, config };
+  } catch {
+    throw new PlayerError("PLAYER_MOTION_DRAFT_INVALID", "请检查模板、颜色和动效参数范围");
+  }
+}
+export async function loadMotion(gateway: Gateway | { draft: string }, signal: AbortSignal) {
   signal.throwIfAborted();
+  if ("draft" in gateway) return loadDraft(gateway.draft);
   const context = await gateway.share();
   signal.throwIfAborted();
   if (

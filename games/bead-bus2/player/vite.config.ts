@@ -1,13 +1,19 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
-import { motionTemplates } from "../src/shared/motion/manifest.ts";
+import { isMotionTemplate, motionTemplates, tunedHashes } from "../src/shared/motion/manifest.ts";
 
+const clock = readFileSync(new URL("../src/shared/motion/cat-v1.ts", import.meta.url));
+const adapter = readFileSync(new URL("../src/shared/motion/tuned-v2.ts", import.meta.url));
 // 校验实际进入构建的独立模板。禁止同一身份下替换或引入未锁定的共享画法。
 for (const [template, { file, sha }] of Object.entries(motionTemplates)) {
   const source = readFileSync(new URL(`../src/shared/motion/${file}`, import.meta.url));
   if (createHash("sha256").update(source).digest("hex") !== sha)
     throw new Error(`${template}@1 source changed: publish a new template version`);
+  const digest = createHash("sha256").update(clock);
+  if (template !== "cat_pixel") digest.update(source);
+  if (!isMotionTemplate(template) || digest.update(adapter).digest("hex") !== tunedHashes[template])
+    throw new Error(`${template}@2 source changed: publish a new template version`);
 }
 
 // 珠车 2 试玩器的独立 Vite 根（ADR-0029 §1）：根目录下每个 html 是一个入口，一次构建（增删试玩器只改 `module.ts` 的

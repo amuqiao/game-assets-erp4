@@ -173,3 +173,31 @@ test.each(["line_bus", "puppy_bus", "heart_bus"] as const)(
     expect(window.requestAnimationFrame).not.toHaveBeenCalled();
   },
 );
+
+test("draft starts a live loop without share, content requests, or PREVIEW_DONE", async () => {
+  const h = setup();
+  const params = { template: "puppy_bus", ink: "#ffca54", speed: 120, amplitude: 90, stroke: 125 };
+  const draft = `#draft=${encodeURIComponent(JSON.stringify(params))}`;
+  const player = mountMotionPage(h.root, { draft }, h.host, window, document);
+  cleanups.push(player.close);
+  await player.ready;
+  expect(h.host.fail).not.toHaveBeenCalled();
+  expect(h.host.send.mock.calls.map(([body]) => body.type)).toEqual(["SIZE", "READY"]);
+  expect(h.root.dataset.purpose).toBe("DRAFT");
+  expect(window.requestAnimationFrame).toHaveBeenCalledTimes(1);
+  player.close();
+  expect(window.cancelAnimationFrame).toHaveBeenCalledTimes(1);
+  for (const invalid of [
+    `${draft}&token=invalid`,
+    "#draft=%",
+    `#draft=${encodeURIComponent(JSON.stringify({ ...params, speed: 301 }))}`,
+    `#draft=${encodeURIComponent(JSON.stringify({ ...params, title: "private" }))}`,
+  ]) {
+    const h2 = setup();
+    const bad = mountMotionPage(h2.root, { draft: invalid }, h2.host, window, document);
+    await bad.ready;
+    expect(h2.host.fail).toHaveBeenCalledTimes(1);
+    expect(h2.root.querySelector("canvas")).toBeNull();
+    bad.close();
+  }
+});

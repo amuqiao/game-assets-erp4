@@ -108,3 +108,42 @@ test("motion: import, restore, publish a single selected config and recover orig
     original_sha256: createHash("sha256").update(raw).digest("hex"),
   });
 });
+
+test("motion production creates one tuned original, retaining its source and rejecting invalid settings", async () => {
+  const type = "bead_bus2.motion_generate";
+  const accepted = await api("POST", "/jobs", { type, params: { title: "初始白线" } });
+  expect(accepted.status, JSON.stringify(accepted.body)).toBe(202);
+  const first = await settled(h, accepted.body.id, game);
+  expect(first.state, JSON.stringify(first.failure)).toBe("SUCCEEDED");
+  const source = first.result.items[0].item_id;
+  const params = {
+    title: "小猫暖黄",
+    template: "cat_pixel",
+    ink: "#FFD36A",
+    stroke: 110,
+    speed: 85,
+    amplitude: 120,
+    derived_from_motion: source,
+  };
+  const bad = await api("POST", "/jobs", { type, params: { ...params, speed: 51 } });
+  expect(bad.status).toBe(422);
+  const result = await api("POST", "/jobs", { type, params });
+  expect(result.status, JSON.stringify(result.body)).toBe(202);
+  const made = await settled(h, result.body.id, game);
+  expect(made.state, JSON.stringify(made.failure)).toBe("SUCCEEDED");
+  expect(made.result.items).toHaveLength(1);
+  const id = made.result.items[0].item_id;
+  const item = await api("GET", `/items/${id}`);
+  expect(item.body).toMatchObject({
+    product_id: "procedural_motion",
+    title: params.title,
+    attributes: { version: 2, ink: params.ink, template: params.template },
+  });
+  const original = await h.app.inject({ method: "GET", url: `/api/games/${game}/items/${id}/content`, headers: HOST });
+  expect(original.statusCode).toBe(200);
+  expect(original.json()).toMatchObject({
+    version: 2,
+    params: { ink: params.ink, speed: 85, stroke: 110, amplitude: 120 },
+  });
+  expect((await api("DELETE", `/items/${source}`)).body.code).toBe("ITEM_HAS_HOLDERS");
+});
