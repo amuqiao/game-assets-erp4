@@ -26,6 +26,7 @@
 | 模型渲染与转游戏美术图 | 模型详情管理渲染记录和共享预设 | 平台任务 `production.render_model` 生成记录，`bead_bus2.model_skin` 将指定正式图登记为 `skin_image`，保留模型来源并沿用槽校验 |
 | `reference_image` 参考图 | PNG（宽高由服务端量出；可在素材库导入） | `style` 可选（生成时带的画风） |
 | `style` 画风 | JSON `application/vnd.erp4.style+json`（描述、禁止事项、提示词前缀；抽屉按字段显示） | `references` → `reference_image` 1–8 张（恢复必需、随件并入原料） |
+| `procedural_motion` 程序动效 | 参数 JSON，按用途、模板、版本与源码摘要校验。见[加载过场](#加载过场)。 | 可选 `derived_from_motion` |
 | `skin_image` 游戏美术图 | PNG 单图或等宽帧横条（GIVEN 目标槽、帧数、帧宽、可选状态通道与状态名，以及可选的层名 `layers`、锚点 `anchors`、零件套 `assembly`；宽、高、透明由服务端量出；入库核对宽 = 帧宽 × 帧数、高能按层数等分；抽屉显示帧 / 播放 / 原图，分层件显示分层 / 原图） | `style`（直接生成可选，零件套必选，切出的块不带）；`sliced_from` → `asset_sheet`；`derived_from_skin`、`derived_from_reference` 均可选（指定参考随请求送入模型，并记录为来源） |
 | `ui_image` 界面图 | 单图或状态帧横条，带九宫格边距上右下左（GIVEN，入库核对放得进一帧） | 直接生成必选 `style`，可加 `derived_from_ui` 和 `derived_from_reference`；切出的块通过 `sliced_from` 追溯组图 |
 | `asset_sheet` 组图 | 透明底 PNG 大图；GIVEN 名称、行、列、格 `cells`（`产品:目标槽`，先行后列）、可选锚点（`槽:名字@x,y`）、键色、零件套；宽、高、透明由服务端量出 | `style` 必填 |
@@ -91,6 +92,30 @@
 首页图任务一次生成一张 1024 × 1536 不透明插画。用途固定为「首页插画」，主题随件保存，在素材库按两者筛选。默认目标槽 `home.illustration`，可用 `target_slot` 改为项目所需的槽。入库不会自动发布素材册或切换游戏首页。两种任务均可设置 `quality`、`style` 和上方的指定参考，详情报告可核对生效提示词与图片来源。共用生产流程见 [skin/index.ts](src/server/skin/index.ts)。
 
 自由生图的用途与主题各自可选，均为 1–80 字符的文本，不改变槽校验与导出。导入或单张生产、模型渲染转图时直接填写。生成零件套时填写在各个 `parts[]` 内。组图切分时用 `item_classifications` 指定目标槽及其分类。未提供的字段留空，旧件不会自动获得分类。自定义生图任务只保留原图证据，选定后再导入素材库。
+
+## 加载过场
+
+「小猫扑像素」用 [纯 TypeScript 模板](src/shared/motion/cat-v1.ts) 计算运动、绘制轮廓。ERP4 的 Canvas 与 Pixel Bus 的 Cocos Graphics 各自适配画笔。模板由 Git 维护。改变运动或画法时另发版本，保留已交付源码与[版本摘要](src/shared/motion/manifest.ts)，同步更新读取、播放、交付与游戏侧验收。详见 [B2-0019](docs/adr/0019-procedural-motion.md)。
+
+| 模板键 | 画法 | 当前用途 |
+| --- | --- | --- |
+| `cat_pixel` | [小猫扑像素](src/shared/motion/cat-v1.ts) | 游戏已内置，独立册选用 |
+| `line_bus` | [白线小巴](src/shared/motion/bus-v1.ts) | 素材库候选 |
+| `puppy_bus` | [小狗追小巴](src/shared/motion/puppy-v1.ts) | 素材库候选 |
+| `heart_bus` | [像素心小巴](src/shared/motion/heart-v1.ts) | 素材库候选 |
+
+三款小巴按保留画面重建为独立的首版画法。登记候选无需改册。要让游戏切换模板，先同步并接入相应画法和版本校验，再调整游戏声明的册位规格并重新交付。只改颜色可以复用同模板的现有规格。
+
+**制作一件**　在 ERP4 根目录运行以下样例。脚本只在新目录生成原件和导入元数据，打印可复查的 CLI 导入命令。当前模板只开放线条颜色。新方案换目录和导入键，基于已有件调整时加 `--source <件ID>`。
+
+```sh
+node games/bead-bus2/scripts/motion-sample.ts --out var/motion-example-white \
+  --template cat_pixel --title 小猫扑像素 --import-key motion-cat-pixel-v1-white --ink '#ffffff'
+```
+
+**验收一件**　执行打印的 `importItem` 命令后，到「珠车 2 → 素材库 → 程序动效」查找。详情的「图」看固定代表帧，「试玩」检查暂停、缩放、重播和模拟就绪。用 `getItemContent` 取回原件核对字节和摘要。回收派生件后才能回收来源，恢复时顺序相反。
+
+**交给游戏**　使用 Pixel Bus 的 `tools/motion-manifest.json`。首次建册或变更清单先用 `applyManifest` 的 `validate_only=true` 预检，检查仅涉及 `home.motion`。在草稿用 `setAlbumCells` 选定唯一的 `departure` 件，经授权后按最新 ETag 用 `publishAlbum` 发布。运行 `exportAlbum`，等待任务成功后用 `getJobFile` 下载 ZIP。向游戏交付 ZIP 及核对所需的册 ID、已发布修订、件 ID 和原件 SHA-256。ZIP 只含 `departure.json`，其中保存原件原文和交付身份。游戏在构建前离线校验。单件原件下载用于复查，不能代替正式册。
 
 ## 工具
 

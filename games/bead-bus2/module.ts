@@ -1,6 +1,6 @@
 // 珠车 2（bead-bus2）：珠车的正式项目（B2-0001）。规则沿用设计包 D2，出关按规格 + 种子生产（v2，R32–R35）。本文件
 // 是游戏的全部声明：角色与背景素材（B2-0017）、画作（抽签 + 写画面 + 真实生图，R59）→ 关卡（出关编排：每候选一个构造子 Job）→ 曲线分配
-// → 导出，以及三个试玩器入口。设计见 `docs/`。
+// → 导出，以及试玩器入口。设计见 `docs/`。
 
 import {
   type AttributeDeclaration,
@@ -60,6 +60,8 @@ import {
 } from "./src/server/index.ts";
 import { orchardCoachJob } from "./src/server/model-builder.ts";
 import { modelSkinJob } from "./src/server/model-render.ts";
+import { motionExporter } from "./src/server/motion/export.ts";
+import { proceduralMotion } from "./src/server/motion/product.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
@@ -1024,6 +1026,14 @@ export const artworkPlayer = definePlayer({
   entry: "artwork.html",
 });
 
+const motionPlayer = definePlayer({
+  id: "motion_view",
+  title: "程序动效试播",
+  products: ["procedural_motion"],
+  uses: ["PLAY", "PREVIEW"],
+  entry: "motion.html",
+});
+
 export const beadBus2Game = defineGame({
   id: "bead-bus2",
   title: "珠车 2",
@@ -1038,6 +1048,7 @@ export const beadBus2Game = defineGame({
     assetSheet,
     ...AUDIO_PRODUCTS,
     modelAsset,
+    proceduralMotion,
   ],
   jobs: [
     ...CHAIN_JOBS,
@@ -1058,8 +1069,8 @@ export const beadBus2Game = defineGame({
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],
-  exporters: [...levelExporters],
-  players: [levelPlayer, levelPreviewPlayer, artworkPlayer],
+  exporters: [...levelExporters, motionExporter],
+  players: [levelPlayer, levelPreviewPlayer, artworkPlayer, motionPlayer],
   errors: BEAD_BUS2_ERRORS,
   tools: TOOLS,
   // 登记表（ADR-0027 §9）：出画在前、出关在后，按链路顺序。

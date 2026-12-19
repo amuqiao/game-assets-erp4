@@ -48,6 +48,7 @@ describe("game", () => {
       "asset_sheet",
       "audio",
       "model_asset",
+      "procedural_motion",
     ]);
     expect(beadBus2Game.jobs.map((j) => j.type)).toEqual([
       ...CHAIN_JOBS.map((j) => j.type),
@@ -81,7 +82,10 @@ describe("game", () => {
     ]);
     expect(levelCurveAllocator.curves).toEqual([levelCurve]);
     // 每个导出档案一个导出格式（B2-0013 §2）；交付包用平台的 asset-pack，游戏只声明各产品的交付映射（ADR-0044 §7）。
-    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual(EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`));
+    expect(beadBus2Game.exporters?.map((e) => e.format)).toEqual([
+      ...EXPORT_PROFILES.map((p) => `bead-bus2.${p.key}`),
+      "bead-bus2.motion",
+    ]);
     expect(
       beadBus2Game.products
         .filter((p) => p.delivery !== undefined)
@@ -96,6 +100,7 @@ describe("game", () => {
       ["level_play", "level.html", ["PLAY"], ["level"]],
       ["level_preview", "level-preview.html", ["PREVIEW"], ["level"]],
       ["artwork_view", "artwork.html", ["PREVIEW"], ["artwork"]],
+      ["motion_view", "motion.html", ["PLAY", "PREVIEW"], ["procedural_motion"]],
     ]);
     // Vite 按根目录的 html 建入口：多一个没声明的 html 就是孤儿入口。
     const htmls = readdirSync(new URL("../../player/", import.meta.url)).filter((f) => f.endsWith(".html"));

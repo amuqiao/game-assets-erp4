@@ -1,0 +1,113 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#player {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: #080b0e;
+  color: #faf7f1;
+  font:
+    14px system-ui,
+    "PingFang SC",
+    sans-serif;
+}
+#player {
+  position: relative;
+  min-height: 220px;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+h1 {
+  position: absolute;
+  top: calc(22px + env(safe-area-inset-top));
+  left: 16px;
+  right: 16px;
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  overflow-wrap: anywhere;
+}
+footer {
+  position: absolute;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+output {
+  display: block;
+  color: #bdc7ce;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+nav {
+  display: inline-flex;
+  gap: 3px;
+  border-radius: 17px;
+  background: #ffffff0e;
+  padding: 4px;
+  border: 1px solid #ffffff20;
+}
+button {
+  font: inherit;
+  min-height: 44px;
+  min-width: 45px;
+  padding: 0 clamp(8px, 3vw, 17px);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+button:hover,
+button[aria-pressed="true"] {
+  background: #ffffff19;
+}
+button:focus-visible {
+  outline: 2px solid #f5cf89;
+  outline-offset: 1px;
+}
+button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  padding: 24px;
+  margin: 0;
+  text-align: center;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: #ffb8b8;
+}
+[data-purpose="PREVIEW"] h1,
+[data-purpose="PREVIEW"] footer {
+  display: none;
+}
+@media (max-height: 320px) {
+  h1 {
+    display: none;
+  }
+  footer {
+    bottom: 2px;
+  }
+  output {
+    display: none;
+  }
+}
