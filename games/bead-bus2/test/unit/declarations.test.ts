@@ -77,6 +77,7 @@ describe("game", () => {
       "bead_bus2.model_skin",
       "bead_bus2.orchard_coach_v1",
       "bead_bus2.motion_generate",
+      "bead_bus2.home_image_focus",
     ]);
     expect(beadBus2Game.allocators?.map((a) => [a.id, a.default, a.products])).toEqual([
       ["level_curve", true, ["level"]],
@@ -118,6 +119,7 @@ describe("game", () => {
       "BEAD_BUS2_ARTWORK_NOT_ADMITTED",
       "BEAD_BUS2_ASSET_NOT_ADMITTED",
       "BEAD_BUS2_GRID_UNMET",
+      "BEAD_BUS2_HOME_FOCUS_INVALID",
       "BEAD_BUS2_REFERENCE_UNUSABLE",
       "BEAD_BUS2_AUDIO_UNUSABLE",
       "BEAD_BUS2_AUDIO_NOT_BOUGHT",
@@ -430,7 +432,14 @@ describe("jobs", () => {
         true,
         beadBus2Game.jobs.find((j) => j.type === "bead_bus2.audio_generate")?.timeout_ms ?? null,
       ],
-      ...["audio_synthesize", "audio_conform", "model_skin", "orchard_coach_v1", "motion_generate"].map((key) => [
+      ...[
+        "audio_synthesize",
+        "audio_conform",
+        "model_skin",
+        "orchard_coach_v1",
+        "motion_generate",
+        "home_image_focus",
+      ].map((key) => [
         `bead_bus2.${key}`,
         "PRODUCTION",
         "LEAF",

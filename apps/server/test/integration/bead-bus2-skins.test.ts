@@ -245,7 +245,7 @@ test("home illustrations are one game art item per theme and can derive from a p
       frames: 1,
       frame_width: 1024,
       width: 1024,
-      height: 1536,
+      height: 2048,
       alpha: false,
     });
     const filtered = await call("POST", "/items:search", {
@@ -265,7 +265,7 @@ test("home illustrations are one game art item per theme and can derive from a p
     expect(children).toHaveLength(1);
     expect(children[0]).toMatchObject({
       type: "images.generate",
-      params: { prompt: expect.stringContaining(theme), background: "opaque" },
+      params: { prompt: expect.stringContaining(theme), background: "opaque", size: "1024x2048" },
     });
     const sent = children[0]?.params;
     if (job === snow) {
@@ -280,6 +280,28 @@ test("home illustrations are one game art item per theme and can derive from a p
       ]);
     }
   }
+  // 取景只复制原件和写入标准锚点，不再购买图片，也不回写原件。
+  const focusType = "bead_bus2.home_image_focus";
+  const focus = { derived_from_skin: [snowId], left: 134, top: 350, right: 890, bottom: 1374 };
+  const rejected = await call("POST", "/jobs?validate_only=true", { type: focusType, params: { ...focus, left: 900 } });
+  expect(rejected.status).toBe(422);
+  const focused = await run(focusType, focus);
+  expect(focused.child_count).toBe(0);
+  const original = (await call("GET", `/items/${snowId}`)).body;
+  const saved = (await call("GET", `/items/${focused.result.items[0].item_id}`)).body;
+  expect(saved.content.sha256).toBe(original.content.sha256);
+  expect(saved.id).not.toBe(original.id);
+  expect(original.attributes.anchors).toBeUndefined();
+  expect(saved.attributes).toMatchObject({
+    theme: "雪山",
+    anchor_names: ["focus_min", "focus_max"],
+    anchors: ["focus_min@0.1309,0.1709", "focus_max@0.8691,0.6709"],
+  });
+  expect(saved.sources).toMatchObject([{ role: "derived_from_skin", item: { id: snowId } }]);
+  const revised = await run(focusType, { ...focus, derived_from_skin: [saved.id], left: 0 });
+  const next = (await call("GET", `/items/${revised.result.items[0].item_id}`)).body;
+  expect(next.attributes.anchors[0]).toBe("focus_min@0,0.1709");
+  expect(next.sources[0].item.id).toBe(saved.id);
 });
 
 test("ui image: three named states, each fitted by the slice, joined into one strip", async () => {

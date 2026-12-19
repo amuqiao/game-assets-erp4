@@ -9,6 +9,7 @@ import { decodePng, PNG_LIMITS, PngError, type RgbaImage, tintRegionIssue } from
 
 /** 一帧的边长与整条的宽都不超过 PNG 的解码上限（2048）；帧数最多 16（一张图 4 × 4 网格）。 */
 export const FRAME_SIDE_MAX = 2048;
+export const HOME_CORNERS = ["focus_min", "focus_max"] as const;
 /**
  * 声明放大的皮肤图（不透明背景放大到 @3x，ADR-0042 §6）可到的边长；只有带产件属性 `upscaled_from` 的件、槽规格写了
  * `upscale` 的槽才用得到，其余仍是 `FRAME_SIDE_MAX`。
@@ -102,6 +103,17 @@ export function validateSkinImage(bytes: Uint8Array, attributes: AttributeValues
     if (bad.length > 0) problems.push(`锚点格式不对（名字@x,y，0–1）：${bad.join("、")}`);
     const names = parsed.flatMap((a) => (a === null ? [] : [a.name]));
     if (new Set(names).size !== names.length) problems.push("锚点名字有重复");
+    if (image && attributes.usage === "首页插画" && HOME_CORNERS.some((name) => names.includes(name))) {
+      const [a, b] = parsed;
+      if (
+        parsed.length !== 2 ||
+        a?.name !== HOME_CORNERS[0] ||
+        b?.name !== HOME_CORNERS[1] ||
+        Math.round(a.x * image.width) >= Math.round(b.x * image.width) ||
+        Math.round(a.y * image.height) >= Math.round(b.y * image.height)
+      )
+        problems.push("首页主体框必须按左上、右下顺序提供两个锚点，且至少有一个像素");
+    }
   }
   return problems;
 }

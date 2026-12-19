@@ -24,7 +24,7 @@ import { type ImageMatcher, MATCH_IMAGE_BYTES_MAX, matchImage } from "../applica
 import { frozenProvider, type SettingsDeps } from "../application/settings.ts";
 import type { FrozenImageProvider, ImageModelNeeds } from "../contract/index.ts";
 import { IMAGES_CUSTOM_JOB_TYPE, IMAGES_GENERATE_JOB_TYPE, IMAGES_MATCH_JOB_TYPE } from "../contract/index.ts";
-import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, IMAGE_SIZES, unsupported } from "../domain/models.ts";
+import { IMAGE_BACKGROUNDS, IMAGE_QUALITIES, isImageSize, unsupported } from "../domain/models.ts";
 
 export const IMAGES_QUEUE = defineQueue({ name: "images.generate", globalConcurrency: 4 });
 /** CPU inference, one at a time per deployment (ADR-0019 §16); polled like the hot queues. */
@@ -62,7 +62,14 @@ export const GENERATE_TIMEOUT_MS = 10 * 60 * 1000;
 
 export const GenerateParams = z.strictObject({
   prompt: z.string().min(1).max(4000).meta({ title: "提示词" }),
-  size: z.enum(IMAGE_SIZES).meta({ title: "尺寸" }),
+  size: z
+    .templateLiteral([z.int().positive(), "x", z.int().positive()])
+    .refine(isImageSize, "尺寸宽高须为16的倍数，最长边3840，比例1:3至3:1，总像素655360至8294400")
+    .meta({
+      title: "尺寸",
+      description: "WIDTHxHEIGHT，宽高为16的倍数，最长边3840，比例1:3至3:1，总像素655360至8294400",
+      examples: ["1024x1024", "1024x1536", "1024x2048"],
+    }),
   quality: z.enum(IMAGE_QUALITIES).meta({ title: "质量" }),
   background: z
     .enum(IMAGE_BACKGROUNDS)

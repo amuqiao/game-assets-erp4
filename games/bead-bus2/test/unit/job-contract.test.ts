@@ -128,6 +128,30 @@ const renderInputs = {
 };
 describeJobContract(beadBus2Game, [
   {
+    name: "首页插画取景",
+    type: "bead_bus2.home_image_focus",
+    params: { derived_from_skin: ["island"], left: 1, top: 2, right: 7, bottom: 12 },
+    inputs: {
+      derived_from_skin: [
+        {
+          item_id: "island",
+          product: "skin_image",
+          media_type: "image/png",
+          attributes: {
+            usage: "首页插画",
+            frames: 1,
+            alpha: false,
+            width: 8,
+            height: 16,
+            frame_width: 8,
+            target_slot: "home.illustration",
+          },
+          content: encodePng({ width: 8, height: 16, data: new Uint8Array(8 * 16 * 4).fill(255) }),
+        },
+      ],
+    },
+  },
+  {
     name: "程序动效调参制作",
     type: "bead_bus2.motion_generate",
     params: { title: "小猫扑像素", template: "cat_pixel", ink: "#ffffff", stroke: 110, speed: 90, amplitude: 100 },
@@ -320,7 +344,7 @@ describeJobContract(beadBus2Game, [
     evidence: [
       evidence(
         "ev-1",
-        encodePng({ width: 1024, height: 1536, data: new Uint8Array(1024 * 1536 * 3).fill(180), channels: 3 }),
+        encodePng({ width: 1024, height: 2048, data: new Uint8Array(1024 * 2048 * 3).fill(180), channels: 3 }),
       ),
     ],
     stubs: { "images.generate": images },

@@ -229,3 +229,36 @@ test("fake chain: A20 → produce → allocate (same name first) → publish →
   expect(sfx.pack.entries.map((e) => [e.key, e.path, e.kind])).toEqual([["sfx.ui", "sfx.ui.wav", "audio"]]);
   expect((sfx.pack.entries[0] as { audio?: { sample_frames: number } }).audio?.sample_frames).toBeGreaterThan(0);
 });
+
+test("home focus: only a framed illustration fills the slot, and the published PNG carries both corners", async () => {
+  await put("/image-settings", { provider: "FAKE", default_model: "fake-flat" });
+  const generated = await run("bead_bus2.home_image_generate", { theme: "湖泊" });
+  const framed = await run("bead_bus2.home_image_focus", {
+    derived_from_skin: [generated.result.items[0].item_id],
+    left: 134,
+    top: 350,
+    right: 890,
+    bottom: 1374,
+  });
+  const slot = slotOf("home.illustration", {
+    frame_width: 1024,
+    frame_height: 2048,
+    frames: 1,
+    alpha: false,
+    anchors: ["focus_min", "focus_max"],
+  });
+  const album = await apply("asset-pack", manifest("home.scene", [slot]));
+  expect(album.status, JSON.stringify(album.body)).toBe(201);
+  await allocateAndPublish(album.body.album.id);
+  const { pack } = await exportPack(album.body.album.id);
+  expect(pack.entries).toMatchObject([
+    {
+      item_id: framed.result.items[0].item_id,
+      image: { width: 1024, height: 2048, trimmed: false, alpha: "none" },
+      anchors: [
+        { name: "focus_min", x: 0.1309, y: 0.1709 },
+        { name: "focus_max", x: 0.8691, y: 0.6709 },
+      ],
+    },
+  ]);
+}, 30000);

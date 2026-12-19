@@ -54,6 +54,7 @@ import { nineSliceOf } from "../../lib/nine-slice.ts";
 import { itemContentUrl } from "../../lib/urls.ts";
 import { AudioOriginal } from "./audio-original.tsx";
 import { ItemAuditTrail } from "./audit-trail.tsx";
+import { ImageFocusAction } from "./image-focus-editor.tsx";
 import { ITEM_DRAWER_WIDTH, ItemReport, KeyAttributes } from "./item-report.tsx";
 import { ModelRenders } from "./model-renders.tsx";
 import { Placements } from "./placements.tsx";
@@ -445,6 +446,9 @@ export function ItemActions({ gameId, item }: { readonly gameId: string; readonl
   return (
     <Flex gap="small">
       <PlayButton gameId={gameId} item={item} />
+      {item.media_type.startsWith("image/") && item.deleted_at === null ? (
+        <ImageFocusAction key={`${gameId}:${item.id}`} gameId={gameId} item={item} />
+      ) : null}
       <DeleteItem gameId={gameId} item={item} />
     </Flex>
   );

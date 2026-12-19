@@ -7,7 +7,23 @@ export type ProviderId = "OPENAI" | "FAKE";
 
 /** `1536x1536`（2.36 MP）给组图用：格多时每格才够大（M11 阶段 2a++）。 */
 export const IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536", "1536x1536"] as const;
-export type ImageSize = (typeof IMAGE_SIZES)[number];
+export const IMAGE_MAX_DIMENSION = 3840;
+export type ImageSize = `${number}x${number}`;
+
+/** Sunburst/Flare 的原生画布约束，FAKE 同样遵守以便在付费前预检。 */
+export function isImageSize(size: string): size is ImageSize {
+  if (!/^[1-9]\d{0,3}x[1-9]\d{0,3}$/.test(size)) return false;
+  const [width, height] = size.split("x").map(Number) as [number, number];
+  return (
+    width % 16 === 0 &&
+    height % 16 === 0 &&
+    Math.max(width, height) <= IMAGE_MAX_DIMENSION &&
+    width <= height * 3 &&
+    height <= width * 3 &&
+    width * height >= 655360 &&
+    width * height <= 8294400
+  );
+}
 
 export const IMAGE_QUALITIES = ["low", "medium", "high"] as const;
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number];

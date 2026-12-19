@@ -10,7 +10,7 @@ import { encodeStyle, STYLE_MEDIA_TYPE } from "../../src/server/style/content.ts
 
 const solid = (width: number, height: number) =>
   encodePng({ width, height, data: new Uint8Array(width * height * 4).fill(255) });
-const PNG = solid(1024, 1536);
+const PNG = solid(1024, 2048);
 const REFERENCE: TestInputItem = {
   item_id: "reference-1",
   product: "reference_image",
@@ -146,7 +146,12 @@ describe("home image input and composition", () => {
       "画芯宽约占画面一半",
       "中下部",
       "车头和车尾",
-      "中间约三分之二宽",
+      "主体约占全图70%的宽、46%的高",
+      "横向15%至85%、纵向19%至65%",
+      "顶部约19%",
+      "底部约35%",
+      "左右各约15%",
+      "不画留白块、示意框、参考线、坐标或百分比",
       "左右留可裁切的环境空间",
       "依主题自由创作",
       "禁止文字",
@@ -165,13 +170,15 @@ describe("home image input and composition", () => {
     expect(prompt).toContain("补充创意：\n黄昏暖光\n");
   });
 
-  test("custom artwork and direction stay intact and take precedence over defaults", () => {
+  test("custom artwork and direction keep their details within the shared composition", () => {
     const artwork = "小奶牛举起向日葵。";
     const direction = "  雪山中的悬浮小巴，在圆形画窗前停靠。  ";
     const prompt = homeImagePrompt(HomeImageGenerateParams.parse({ theme: "雪山", artwork, direction }));
     expect(prompt).toContain(`窗口内像素画独立内容：\n${artwork}\n`);
     expect(prompt).toContain(`补充创意：\n${direction.trim()}\n`);
-    expect(prompt).toContain("与默认建议冲突时，以补充创意为准");
+    expect(prompt).toContain("造型采用补充创意");
+    expect(prompt).toContain("补充创意和参考图均不覆盖这些构图要求");
+    expect(prompt).not.toContain("以补充创意为准");
     expect(prompt).not.toContain("依主题自由创作像素画内容");
     expect(prompt).not.toContain("履带巴士");
     expect(prompt).not.toMatch(/[。！？][。！？]/);
@@ -203,6 +210,8 @@ describe("home image production", () => {
       const { calls, done } = run(params, inputs);
       const { output } = await done;
       expect(calls).toHaveLength(1);
+      expect(imageParams(calls).size).toBe("1024x2048");
+      expect(output.items[0]?.content.bytes).toEqual(PNG);
       const prompt = imageParams(calls).prompt;
       for (const rule of [
         "每名立体方块乘客的头只有一张脸",
@@ -210,6 +219,8 @@ describe("home image production", () => {
         "侧面、背面和顶面不画五官",
         "不在相邻面重复、镜像或跨棱再画脸",
         "参考图中同头多脸必须纠正",
+        "横向15%至85%、纵向19%至65%",
+        "帽子、耳朵和尾巴也收在主体范围内",
       ])
         expect(prompt).toContain(rule);
       const report = new TextDecoder().decode(output.items[0]?.report?.bytes);
@@ -218,6 +229,8 @@ describe("home image production", () => {
         expect(prompt).toContain(params.artwork);
         expect(prompt).toContain(params.direction);
         expect(prompt).toContain("soft toy world");
+        expect(prompt).toContain("参考图中的近景、大车和贴边构图须重新安排");
+        expect(prompt).toContain("遵循本次主体范围与环境余量");
         expect(imageParams(calls).references).toHaveLength(1);
       }
     },
@@ -230,7 +243,7 @@ describe("home image production", () => {
     const { calls, done } = run({ theme: "  月下果园  ", quality: "high" });
     const result = await done;
     expect(calls).toHaveLength(1);
-    expect(imageParams(calls)).toMatchObject({ size: "1024x1536", background: "opaque", quality: "high" });
+    expect(imageParams(calls)).toMatchObject({ size: "1024x2048", background: "opaque", quality: "high" });
     expect(imageParams(calls).references).toBeUndefined();
     expect(result.submitted.map((child) => child.type)).toEqual(["images.generate"]);
     expect(result.output.items).toHaveLength(1);
@@ -243,7 +256,7 @@ describe("home image production", () => {
       theme: "月下果园",
     });
     const image = decodePng(item?.content.bytes ?? new Uint8Array());
-    expect([image.width, image.height]).toEqual([1024, 1536]);
+    expect([image.width, image.height]).toEqual([1024, 2048]);
     expect(validateSkinImage(item?.content.bytes ?? new Uint8Array(), item?.attributes ?? {})).toEqual([]);
     expect(item?.content.bytes).toEqual(PNG);
     const report = ReportDocumentSchema.parse(JSON.parse(new TextDecoder().decode(item?.report?.bytes)));

@@ -64,6 +64,7 @@ import { motionExporter } from "./src/server/motion/export.ts";
 import { motionGenerate } from "./src/server/motion/job.ts";
 import { proceduralMotion } from "./src/server/motion/product.ts";
 import { DIFFICULTY_RULERS } from "./src/server/registries.ts";
+import { homeImageFocus } from "./src/server/skin/home-focus.ts";
 import { SKIN_JOBS, SKIN_PRODUCTS } from "./src/server/skin/index.ts";
 import { skinPartsGenerate } from "./src/server/skin/parts.ts";
 import { assetSheet, SHEET_JOBS } from "./src/server/skin/sheet.ts";
@@ -133,6 +134,13 @@ export const BEAD_BUS2_ERRORS = defineErrors([
     status: null,
     title: "网格图少画了帧",
     hint: "看详情里哪几格是空的；图已买下（报告与证据可看），重新提交会重买；可改逐帧说明、指定网格或减少帧数",
+    retryable: false,
+  },
+  {
+    code: "BEAD_BUS2_HOME_FOCUS_INVALID",
+    status: null,
+    title: "首页插画取景无效",
+    hint: "检查原图的用途、尺寸、帧数、透明度与主体框范围",
     retryable: false,
   },
   {
@@ -1068,6 +1076,7 @@ export const beadBus2Game = defineGame({
     modelSkinJob,
     orchardCoachJob,
     motionGenerate,
+    homeImageFocus,
   ],
   preferences: ART_PREFERENCES,
   allocators: [levelCurveAllocator],

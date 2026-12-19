@@ -77,7 +77,7 @@ import {
   validateSkinImage,
   validateUiImage,
 } from "./content.ts";
-import { HomeImageGenerateParams, homeImagePrompt, homeReferencePrompt } from "./home.ts";
+import { HOME_CANVAS, HomeImageGenerateParams, homeImagePrompt, homeReferencePrompt } from "./home.ts";
 import {
   ANCHORS_MAX,
   AnchorsParam,
@@ -841,7 +841,7 @@ export const skinImageGenerate = defineJob({
 export const homeImageGenerate = defineJob({
   type: "bead_bus2.home_image_generate",
   title: "首页图生成",
-  description: "按自由主题创作完整首页插画，可独立指定窗口内像素画与补充创意；固定不透明竖屏单图，产出一件游戏美术图",
+  description: `按自由主题创作完整首页插画，可独立指定窗口内像素画与补充创意；原生${HOME_CANVAS.width}×${HOME_CANVAS.height}不透明竖屏单图，产出一件游戏美术图`,
   ...skinProduction,
   params: HomeImageGenerateParams,
   async run(ctx, params) {
@@ -853,13 +853,14 @@ export const homeImageGenerate = defineJob({
         prompt: homeImagePrompt(params),
         usage: "首页插画",
         frames: 1,
-        frame_width: 1024,
-        frame_height: 1536,
+        frame_width: HOME_CANVAS.width,
+        frame_height: HOME_CANVAS.height,
         alpha: false,
         upscale: false,
         fit_anchor: "bottom",
       },
       homeReferencePrompt,
+      gridLayout(1, 1, HOME_CANVAS),
     );
   },
 });
@@ -869,10 +870,11 @@ async function generateSkinImage(
   ctx: GenerateContext,
   params: z.output<typeof SkinImageGenerateParams>,
   referencePrompt: (count: number) => string = specifiedPrompt,
+  nativeLayout?: GridLayout,
 ) {
   const styled = params.style === undefined ? null : await readStyle(ctx);
   const plan = referencePlan(await readSpecified(ctx, params, SKIN_SPECIFIED), styled?.references ?? []);
-  const layout = layoutFor(params);
+  const layout = nativeLayout ?? layoutFor(params);
   const subject = params.key === undefined ? params.prompt : `${params.prompt}. ${keyPrompt(params.key)}`;
   const prompt = styledPrompt(
     styled?.content ?? null,

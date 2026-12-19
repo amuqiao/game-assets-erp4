@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { encodePng } from "@erp4/sdk/png";
 import type { ImageProvider, ImageRequest, ProviderOutcome, UnknownCause } from "../application/ports.ts";
-import { dimensionsOf } from "../domain/models.ts";
+import { dimensionsOf, IMAGE_MAX_DIMENSION } from "../domain/models.ts";
 import { type CallCost, FREE_COST } from "../domain/pricing.ts";
 
 export type FakeAction =
@@ -62,7 +62,7 @@ export function fakeColors(prompt: string): readonly [Rgb, Rgb, Rgb] {
 export function solidPng(width: number, height: number, rgb: Rgb): Uint8Array {
   const data = new Uint8Array(width * height * 3);
   for (let at = 0; at < data.length; at += 3) data.set(rgb, at);
-  return encodePng({ width, height, data, channels: 3 });
+  return encodePng({ width, height, data, channels: 3, max_dimension: IMAGE_MAX_DIMENSION });
 }
 
 /**
@@ -76,14 +76,14 @@ function encodeWithBackground(
   background: Rgb,
   transparent: boolean,
 ): Uint8Array {
-  if (!transparent) return encodePng({ width, height, data: rgb, channels: 3 });
+  if (!transparent) return encodePng({ width, height, data: rgb, channels: 3, max_dimension: IMAGE_MAX_DIMENSION });
   const data = new Uint8Array(width * height * 4);
   for (let p = 0; p < width * height; p++) {
     const [r, g, b] = [rgb[p * 3] as number, rgb[p * 3 + 1] as number, rgb[p * 3 + 2] as number];
     const clear = r === background[0] && g === background[1] && b === background[2];
     data.set([r, g, b, clear ? 0 : 255], p * 4);
   }
-  return encodePng({ width, height, data, channels: 4 });
+  return encodePng({ width, height, data, channels: 4, max_dimension: IMAGE_MAX_DIMENSION });
 }
 
 /** White, with the middle 80% of each side filled by three horizontal bands of `colors`. */

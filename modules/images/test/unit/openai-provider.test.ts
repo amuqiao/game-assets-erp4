@@ -191,3 +191,18 @@ test("the two abort kinds are told apart, both unknown", () => {
   });
   expect(classifyOpenAIError(new OpenAI.APIConnectionError({ message: "reset" }))).toMatchObject({ cause: "NETWORK" });
 });
+
+test.each([false, true])(
+  "custom portrait dimensions reach the provider unchanged, references=%s",
+  async (referenced) => {
+    const outcome = await provider().generate({
+      ...request,
+      size: "1024x2048",
+      references: referenced ? [{ sha256: "a".repeat(64), bytes: image }] : [],
+    });
+    expect(outcome.kind).toBe("RECEIVED");
+    expect(seen).toHaveLength(1);
+    if (referenced) expect(edits.at(-1)?.get("size")).toBe("1024x2048");
+    else expect(await seen[0]?.json()).toMatchObject({ size: "1024x2048" });
+  },
+);

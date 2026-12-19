@@ -11,7 +11,7 @@ type Job = components["schemas"]["Job"];
 type EvidencePage = components["schemas"]["EvidencePage"];
 
 const USAGE =
-  "image generate <游戏> --prompt <文本|@文件> --size <1024x1024|1536x1024|1024x1536|1536x1536> --out <目录> [--quality low|medium|high] [--background auto|opaque|transparent] [--count 1–4] [--timeout 秒] [--json]";
+  "image generate <游戏> --prompt <文本|@文件> --size <WIDTHxHEIGHT> --out <目录> [--quality low|medium|high] [--background auto|opaque|transparent] [--count 1–4] [--timeout 秒] [--json]";
 
 const EXTENSIONS: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
